@@ -18802,6 +18802,9 @@ Repeat from `e2e/tui` with
 ## Links in the rows of the custom rail section
 
 `TestRailCustomRowLinkOpensOnClickAndEnter` in `rail_custom_test.go` (issue #2179). The section's command prints a row with no link, a row with one OSC 8 link and a row with two. A click on a link must open it, a click on the rest of a row must open the row's first link, and a click on the row with no link must open nothing. Enter with the rail cursor on a row must open its first link. What opened is read from the link opener's record.
+## A workspace tab that follows its pane's title
+
+`TestWorkspaceTabFollowsPaneTitle` in `workspace_tab_title_test.go` (issue #2090). The tab format is `"{index} {title}"`. A pane on workspace 2, which the client does not show, sets its title twice, and the tab must follow both. The focused pane on workspace 1 sets its title, and its tab must show it. An empty title must leave the tab its number.
 
 Run on Linux on 2026-11-19. The branch passes the test.
 
@@ -20056,3 +20059,8 @@ Run on 2026-11-22 on Linux, real backend, daemon mode, against main at 439add5fa
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestAFileStreamIsPlacedWithEachFrame$' .
 ```
+| `workspaceTabTitle` returns nothing | "ASSERTION: workspace 2's tab shows its pane's title" | **caught** |
+| `dockTabsReadListing` returns false, so the listing is not refreshed | "ASSERTION: workspace 2's tab shows its pane's title" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestWorkspaceTabFollowsPaneTitle$' -v .`.
