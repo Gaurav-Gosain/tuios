@@ -146,6 +146,9 @@ func (m *OS) dockCustomCell(name string) string {
 	if strings.HasPrefix(name, config.DockPluginPrefix) {
 		return m.pluginCellDrawn(name)
 	}
+	if name == config.DockComponentHelp {
+		return m.dockHelpCell()
+	}
 	text := m.dockEngine.Text(name)
 	if name == config.DockComponentClock && text == "" {
 		text = m.DockClockText()
@@ -228,11 +231,24 @@ func (m *OS) dockCustomCells(names []string) (cells []string, widths []int, keys
 
 func dockCellComponent(name string) bool {
 	return strings.HasPrefix(name, config.DockCustomPrefix) || strings.HasPrefix(name, config.DockPluginPrefix) || name == config.DockComponentClock ||
-		name == config.DockComponentTransfers || name == config.DockComponentSession
+		name == config.DockComponentTransfers || name == config.DockComponentSession || name == config.DockComponentHelp
 }
 
 func dockCellClickable(name string) bool {
-	return strings.HasPrefix(name, config.DockCustomPrefix) || strings.HasPrefix(name, config.DockPluginPrefix) || name == config.DockComponentTransfers
+	return strings.HasPrefix(name, config.DockCustomPrefix) || strings.HasPrefix(name, config.DockPluginPrefix) ||
+		name == config.DockComponentTransfers || name == config.DockComponentHelp
+}
+
+func (m *OS) dockHelpCell() string {
+	pal := m.groundUI()
+	if !m.hoverHelp.on {
+		return renderDockCell("?", config.DockCellStyle{}, pal)
+	}
+	if pal.Depth == chromekit.Depth16 {
+		return pal.Mark(renderDockCell("?", config.DockCellStyle{}, pal), chromekit.RowState{Cursor: true, Focused: true})
+	}
+	return lipgloss.NewStyle().Background(pal.Accent).Foreground(pal.PillFg).
+		Bold(true).Render(" ? ")
 }
 
 func (m *OS) dockCustomWidth(names []string) int {
