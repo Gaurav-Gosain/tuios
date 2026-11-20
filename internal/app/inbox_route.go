@@ -33,16 +33,24 @@ func (m *OS) inboxElsewhere(it session.AttentionItem, what string) bool {
 type InboxRewatchMsg struct{}
 
 func (m *OS) restartInboxWatch() tea.Cmd {
+	ck := &m.Inbox.ck
+	ck.farCards, ck.dispatch, ck.dispatchBoard, ck.dispatchBusy, ck.card = nil, nil, "", false, nil
+	ck.cardsGen++
+	var board tea.Cmd
+	if ck.board {
+		board = tea.Batch(m.cockpitFarCardsCmd(), m.cockpitDispatchCmd())
+	}
 	if m.inboxEvents == nil {
-		return m.startInboxWatch()
+		ck.cards = nil
+		return tea.Batch(m.startInboxWatch(), board)
 	}
 	m.endInboxWatch()
 	m.inboxEvents = nil
 	m.Inbox.Items = nil
-	m.Inbox.ck.cards = nil
+	ck.cards = nil
 	m.Inbox.Live = false
 	m.MarkAllDirty()
-	return m.startInboxWatch()
+	return tea.Batch(m.startInboxWatch(), board)
 }
 
 func inboxActErr(err error, host string) string {

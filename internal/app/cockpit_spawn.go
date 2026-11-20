@@ -212,7 +212,8 @@ func (m *OS) spawnPlaceCmd(s *spawnSheet, start bool) tea.Cmd {
 	if s.origin != "" {
 		params["repo_url"], params["local_origin"] = s.origin, s.origin
 	}
-	if c := s.card; c != nil {
+	// The pick is this machine's daemon's, which knows its own cards only.
+	if c := s.card; c != nil && c.host == "" {
 		params["task"], params["task_session"] = c.id, c.session
 	}
 	if m.AttachedHost == "" {
@@ -1323,7 +1324,10 @@ func (m *OS) spawnStart() tea.Cmd {
 		if s.folder != "" {
 			params["cwd"] = s.folder
 		}
-		if m.AttachedHost == "" && m.SessionName != "" {
+		// The attached session is on the attached machine. A client attached
+		// through a host names it only to that host: this machine has no
+		// session of that name to start in.
+		if (m.AttachedHost == "" || host == m.AttachedHost) && m.SessionName != "" {
 			params["session"] = m.SessionName
 		}
 		if name := strings.TrimPrefix(spawnBranchName(task), "agent/"); name != "" {
@@ -1347,9 +1351,12 @@ func (m *OS) spawnStart() tea.Cmd {
 	}
 	call, nonce, card := m.inboxCaller(), m.inboxNonce(), s.card
 	parts, stashIn := s.task.Parts(), m.SessionName
-	if host != "" {
-		if card != nil && verb == "start-agent" && placedTaskHost != "" {
+	elsewhere := ""
+	if card != nil && host != card.host {
+		if card.host == "" && verb == "start-agent" && placedTaskHost != "" {
 			params["task"], params["task_host"], params["task_session"] = card.id, placedTaskHost, card.session
+		} else if card.host != "" {
+			elsewhere = " " + card.id + " stays free: it is on " + printableTitle(card.host) + "."
 		}
 		card = nil
 	}
@@ -1423,6 +1430,8 @@ func (m *OS) spawnStart() tea.Cmd {
 			held = " " + printableTitle(res.TaskNote)
 		case leftOut != "" && verb == "fan":
 			held = " " + taskID + " was left out: " + printableTitle(leftOut)
+		case elsewhere != "":
+			held = elsewhere
 		}
 		switch {
 		case verb == "fan" && res.Total > 1:

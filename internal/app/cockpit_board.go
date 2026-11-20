@@ -93,6 +93,9 @@ func (m *OS) cockpitFarCardsCmd() tea.Cmd {
 }
 
 func (m *OS) applyFarCards(msg ckFarCardsMsg) {
+	if m.AttachedHost != "" {
+		return
+	}
 	ck := &m.Inbox.ck
 	local := ck.cards[:0:0]
 	for _, c := range ck.cards {
@@ -327,7 +330,7 @@ func (m *OS) cockpitCard() (ckRow, session.TaskRow, bool) {
 }
 
 func (m *OS) ckTakeWindow(c session.TaskRow) string {
-	if m.AttachedHost != "" || !m.IsDaemonSession || c.Host != "" || c.Session != m.SessionName {
+	if !m.IsDaemonSession || c.Host != "" || c.Session != m.SessionName {
 		return ""
 	}
 	if w := m.GetFocusedWindow(); w != nil {
@@ -355,7 +358,7 @@ func (m *OS) CockpitTake() tea.Cmd {
 	if !ok {
 		return nil
 	}
-	call := m.inboxCaller()
+	call := m.inboxActCaller()
 	return func() tea.Msg {
 		raw, err := call("claim-task", map[string]any{"session": c.Session, "id": c.ID, "window": win, "human_nonce": nonce}, 5*time.Second)
 		msg := ckTakeMsg{err: err}
@@ -368,7 +371,7 @@ func (m *OS) CockpitTake() tea.Cmd {
 
 func (m *OS) applyTake(msg ckTakeMsg) {
 	if msg.err != nil {
-		m.ShowNotification("The card was not taken: "+printableTitle(msg.err.Error()), "error", m.Settings.NotificationDuration)
+		m.ShowNotification("The card was not taken: "+printableTitle(inboxActErr(msg.err, m.AttachedHost)), "error", m.Settings.NotificationDuration)
 		return
 	}
 	m.applyTaskEvent(session.TaskActionClaimed, msg.row)
@@ -398,18 +401,22 @@ func (m *OS) CockpitNewAgentFor(c session.TaskRow) tea.Cmd {
 	}
 	s.task.SetText(text)
 	m.spawnFollowTask(s)
-	s.card = &spawnCard{session: c.Session, id: c.ID}
+	s.card = &spawnCard{session: c.Session, id: c.ID, host: m.AttachedHost}
+	machine := c.Machine
+	if machine == "" {
+		machine = m.AttachedHost
+	}
 	for i, mc := range s.machines {
 		switch {
-		case c.Machine == session.TaskMachineAny && mc.any,
-			c.Machine != session.TaskMachineAny && !mc.any && mc.host == c.Machine && mc.up:
+		case machine == session.TaskMachineAny && mc.any,
+			machine != session.TaskMachineAny && !mc.any && mc.host == machine && mc.up:
 			s.machine = i
 		}
 	}
 	return cmd
 }
 
-type spawnCard struct{ session, id string }
+type spawnCard struct{ session, id, host string }
 
 func spawnClaim(call inboxVerbCall, nonce string, card *spawnCard, sess, win string) string {
 	if card == nil || win == "" || sess != card.session {
@@ -452,7 +459,7 @@ func (m *OS) cockpitCardFetch() tea.Cmd {
 		return nil
 	}
 	ck.card = &ckTaskDetail{key: key, loading: true}
-	call, sess, id := m.inboxCaller(), c.Session, c.ID
+	call, sess, id := m.inboxActCaller(), c.Session, c.ID
 	return func() tea.Msg {
 		raw, err := call("get-task", map[string]any{"session": sess, "id": id}, threadReadTimeout)
 		msg := ckTaskMsg{key: key, err: err}
@@ -488,7 +495,7 @@ func (m *OS) applyCard(msg ckTaskMsg) {
 		case ok && verr.Code == session.ErrVerbUnknownVerb:
 			d.err = "This daemon has no task cards. " + m.restartHint()
 		default:
-			d.err = "tuios cannot read the card now: " + printableTitle(msg.err.Error())
+			d.err = "tuios cannot read the card now: " + printableTitle(inboxActErr(msg.err, m.AttachedHost))
 		}
 	}
 	m.cockpitTouch()
@@ -716,7 +723,11 @@ func (m *OS) ckBoardEmptyLines() []string {
 	case st.ck.boardErr != "":
 		return []string{"tuios cannot list the cards: " + printableTitle(st.ck.boardErr), back}
 	case m.ckScope() != "" && m.ckScope() != "local":
-		return []string{"The board lists only the cards on this machine.", "It does not list the cards on " + ckHostLabel(m.ckScope()) + ". " + back}
+		where := "this machine"
+		if m.AttachedHost != "" {
+			where = printableTitle(m.AttachedHost)
+		}
+		return []string{"The board lists only the cards on " + where + ".", "It does not list the cards on " + ckHostLabel(m.ckScope()) + ". " + back}
 	case st.Select != "" || st.agents.query != "":
 		return []string{"No card matches the search.", "/ changes the search. " + back}
 	}

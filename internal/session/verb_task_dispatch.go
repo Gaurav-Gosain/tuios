@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
+	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 )
 
 type taskDispatchParams struct {
@@ -14,6 +15,7 @@ type taskDispatchParams struct {
 	Mode           string `json:"mode"`
 	Session        string `json:"session"`
 	Project        string `json:"project"`
+	Window         string `json:"window"`
 	Quiet          string `json:"quiet"`
 	HumanNonce     string `json:"human_nonce"`
 	Agent          string `json:"agent"`
@@ -67,6 +69,13 @@ func (d *Daemon) verbGetTaskDispatch(cs *connState, params json.RawMessage) (any
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
 	}
+	if p.Project == "" && p.Window != "" {
+		sess, verr := d.resolveVerbSession(cs, p.Session)
+		if verr != nil {
+			return nil, verr
+		}
+		p.Project = FolderProject(sess.windowCwd(p.Window))
+	}
 	board, _, verr := d.dispatchBoardParam(cs, p, false)
 	if verr != nil {
 		return nil, verr
@@ -77,6 +86,21 @@ func (d *Daemon) verbGetTaskDispatch(cs *connState, params json.RawMessage) (any
 	return st, nil
 }
 
+// FolderProject is the project of dir, its origin URL, "" for a folder with
+// no origin or a file: one. The board applies it to the focused pane's
+// folder: on the client, or here for a client attached from another machine,
+// which cannot read the folder itself.
+func FolderProject(dir string) string {
+	if dir == "" {
+		return ""
+	}
+	url, err := worktree.OriginURL(dir)
+	if n := worktree.NormalizeRemote(url); err != nil || n == "" || strings.HasPrefix(n, "file:") {
+		return ""
+	}
+	return url
+}
+
 func (d *Daemon) verbSetTaskDispatch(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p taskDispatchParams
 	if verr := decodeParams(params, &p); verr != nil {
@@ -84,9 +108,6 @@ func (d *Daemon) verbSetTaskDispatch(cs *connState, params json.RawMessage) (any
 	}
 	if !slices.Contains(dispatchActions, p.Action) {
 		return nil, invalidParam("action", "action is one of mode, pause, resume, quiet, preset, cap or verify", dispatchActions...)
-	}
-	if cs != nil && cs.viaLink {
-		return nil, newVerbError(ErrVerbForbidden, "set-task-dispatch is refused over the link: each machine's dispatch is set on that machine")
 	}
 	board, sess, verr := d.dispatchBoardParam(cs, p, p.Action == dispatchActionMode || p.Action == dispatchActionPreset || p.Action == dispatchActionVerify)
 	if verr != nil {
@@ -100,6 +121,12 @@ func (d *Daemon) verbSetTaskDispatch(cs *connState, params json.RawMessage) (any
 	caller, verr := d.taskCallerOf(cs, "set-task-dispatch", sess, p.HumanNonce)
 	if verr != nil {
 		return nil, verr
+	}
+	// Each machine's dispatch is set on that machine. The person on a client
+	// attached here through a link is on this machine: the attach nonce it
+	// signs with is this daemon's (#2306).
+	if cs != nil && cs.viaLink && caller.by != queueByHuman {
+		return nil, newVerbError(ErrVerbForbidden, "set-task-dispatch is refused over the link: each machine's dispatch is set on that machine")
 	}
 	if p.Action != dispatchActionPause && caller.window != "" && !caller.admin {
 		return nil, hintedVerbError(ErrVerbForbidden, "set-task-dispatch "+p.Action+" is refused from a pane: only pause is open to every pane", &VerbHint{
@@ -220,11 +247,12 @@ func taskDispatchVerbs(humanNonce verbParam) map[string]verbEntry {
 		sessionParam,
 		{Name: "project", Type: "string"},
 	}
+	window := verbParam{Name: "window", Type: "string"}
 	return map[string]verbEntry{
 		"get-task-dispatch": {
 			scope:   scopeRead,
 			link:    needList,
-			params:  board,
+			params:  append(slices.Clone(board), window),
 			returns: status,
 			handler: (*Daemon).verbGetTaskDispatch,
 		},
