@@ -1390,6 +1390,10 @@ type KeybindingsConfig struct {
 	// Review binds are live while the review overlay is open and no note is
 	// being typed: its hunk and file motions. See getDefaultReviewKeybinds.
 	Review map[string][]string `toml:"review"`
+	// Help binds are live while hover help is up and nothing else owns the
+	// keyboard: the walk between components and parts, the scroll, and the
+	// whole key set. See getDefaultHelpKeybinds.
+	Help map[string][]string `toml:"help"`
 	// GUI binds are read only by a native GUI client (tuios-gpui), through
 	// the GUI bridge's keybinds event. They are desktop chords that need no
 	// leader, such as ctrl+shift+t. The terminal client never looks them up,
@@ -1716,6 +1720,7 @@ func DefaultConfig() *UserConfig {
 				ActionEditScrollback:        {"E"},
 				ActionCopyLastOutput:        {"y"},
 				"set_note":                  {"I"},
+				ActionToggleHoverHelp:       {"h"},
 			},
 			WindowPrefix: map[string][]string{
 				"new_window":           {"n"},
@@ -1828,6 +1833,7 @@ func DefaultConfig() *UserConfig {
 			Files:           getDefaultFilesKeybinds(),
 			CopyMode:        getDefaultCopyModeKeybinds(),
 			Review:          getDefaultReviewKeybinds(),
+			Help:            getDefaultHelpKeybinds(),
 			GUI:             getDefaultGUIKeybinds(),
 			Global: map[string][]string{
 				"command_palette": {"ctrl+p"},
@@ -3558,6 +3564,7 @@ func fillMissingKeybinds(cfg, defaultCfg *UserConfig) {
 	fillMapDefaults(cfg.Keybindings.Files, defaultCfg.Keybindings.Files)
 	cfg.YieldedDefaults = append(cfg.YieldedDefaults, fillCopyModeDefaults(cfg.Keybindings.CopyMode, defaultCfg.Keybindings.CopyMode)...)
 	fillMapDefaults(cfg.Keybindings.Review, defaultCfg.Keybindings.Review)
+	fillMapDefaults(cfg.Keybindings.Help, defaultCfg.Keybindings.Help)
 	guiYield := fillMapDefaultsYielding(cfg.Keybindings.GUI, defaultCfg.Keybindings.GUI)
 	for i := range guiYield {
 		guiYield[i].Section = SectionGUI
@@ -3649,6 +3656,7 @@ var yieldingDefaults = map[string]bool{
 	"inbox_compare":        true,
 	"inbox_prompt_prev":    true,
 	"inbox_prompt_next":    true,
+	ActionToggleHoverHelp:  true,
 }
 
 func windowModeTables(cfg *UserConfig) map[string][]string {

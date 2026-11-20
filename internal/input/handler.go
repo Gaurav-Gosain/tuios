@@ -60,6 +60,11 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 		if o.ReviewOpen() {
 			return handleReviewMouseClick(msg, o)
 		}
+		// The explainer is text to read, so a click on it does nothing. A
+		// click anywhere else reaches what it lands on. See hover_help.go.
+		if o.HelpExplainerAt(msg.X, msg.Y) {
+			return o, nil
+		}
 		if o.ShowScrollbackBrowser {
 			result, cmd = handleScrollbackBrowserMouseClick(msg, o)
 		} else {
@@ -76,6 +81,9 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 			o.ReviewMouseDrag(msg.X, msg.Y)
 			return o, nil
 		}
+		// Hover help explains what the pointer is over. The motion then goes
+		// on to whatever else wants it.
+		o.HelpHoverAt(msg.X, msg.Y)
 		if o.ShowScrollbackBrowser {
 			result, cmd = handleScrollbackBrowserMouseMotion(msg, o)
 			return result, cmd
@@ -123,6 +131,16 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 				o.ReviewMouseWheelX(-1)
 			case tea.MouseWheelRight:
 				o.ReviewMouseWheelX(1)
+			}
+			return o, nil
+		}
+		// The wheel scrolls the explainer only over the explainer.
+		if o.HelpExplainerAt(msg.X, msg.Y) {
+			switch msg.Button {
+			case tea.MouseWheelUp:
+				o.HelpScroll(-3)
+			case tea.MouseWheelDown:
+				o.HelpScroll(3)
 			}
 			return o, nil
 		}
@@ -303,6 +321,10 @@ func HandleKeyPress(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 
 	if o.ShowKeys {
 		o.CaptureKeyEvent(msg)
+	}
+
+	if hoverHelpKey(msg, o) {
+		return o, nil
 	}
 
 	if !o.Locked() && !o.WindowModeOff() && o.PressHoldKey(msg) {
