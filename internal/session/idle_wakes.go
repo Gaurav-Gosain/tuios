@@ -84,18 +84,27 @@ func (s *Session) detectPending() bool {
 }
 
 func (s *Session) nextStallAt(stall time.Duration, lastOutput func(ptyID string) int64) (int64, bool) {
+	// The clocks are read after the state lock is let go: see
+	// applyStallHeuristic.
+	type working struct {
+		ptyID   string
+		stateAt int64
+	}
+	var panes []working
 	s.stateMu.RLock()
-	defer s.stateMu.RUnlock()
-	var next int64
-	found := false
 	for i := range s.state.Windows {
 		w := &s.state.Windows[i]
-		if w.AgentState != AgentStateWorking {
-			continue
+		if w.AgentState == AgentStateWorking {
+			panes = append(panes, working{w.PTYID, w.AgentStateAt})
 		}
-		at := w.AgentStateAt
-		if w.PTYID != "" {
-			at = max(at, lastOutput(w.PTYID))
+	}
+	s.stateMu.RUnlock()
+	var next int64
+	found := false
+	for _, w := range panes {
+		at := w.stateAt
+		if w.ptyID != "" {
+			at = max(at, lastOutput(w.ptyID))
 		}
 		at += int64(stall)
 		if !found || at < next {

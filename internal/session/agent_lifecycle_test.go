@@ -63,6 +63,7 @@ func TestUnhookedAgentLifecycleAnswersBlockedOrThinking(t *testing.T) {
 		t.Fatalf("silence: claim source = %q, want stall", src)
 	}
 
+	paintPane(t, sess.GetPTY(ptyID), "Running tests...\r\n")
 	if !sess.reconcileAgentOnOutput(ptyID, running, agent.identifyDetail) {
 		t.Fatal("resume: output from the agent did not move the pane back to working")
 	}

@@ -666,6 +666,15 @@ func (s *Session) reconcileAgentOnOutput(
 		return false
 	}
 
+	// The text clock is read here, with no state lock held: it takes the PTY
+	// table, the clock's lock and the emulator's, and a chunk being applied
+	// holds the last for as long as it takes. Read before the lock, it can only
+	// be older than the state it is compared with, which keeps a pane quiet.
+	var textAt int64
+	if s.paneQuiet(ptyID) {
+		textAt = s.textChangedAt(ptyID)
+	}
+
 	changed := false
 	_ = s.mutateState(func(st *SessionState) error {
 		for i := range st.Windows {
@@ -682,6 +691,13 @@ func (s *Session) reconcileAgentOnOutput(
 			if running && stillAgent {
 				quiet := w.AgentState == AgentStateIdle || w.AgentState == AgentStateUnknown
 				if !quiet || claim.source.Rank() > AgentSourceDetect.Rank() {
+					return errNoAgentDetectChange
+				}
+				// Spoke, and not only repainted: a cursor the agent blinks
+				// for itself is output with no text in it, and taking that
+				// for work undid every demotion within half a second. See
+				// textClock.
+				if textAt <= w.AgentStateAt {
 					return errNoAgentDetectChange
 				}
 				w.AgentState = AgentStateWorking
@@ -721,6 +737,18 @@ func (s *Session) ownsAutoAgent(ptyID string) bool {
 	for i := range s.state.Windows {
 		if s.state.Windows[i].PTYID == ptyID {
 			return s.agentClaims[s.state.Windows[i].ID].auto
+		}
+	}
+	return false
+}
+
+func (s *Session) paneQuiet(ptyID string) bool {
+	s.stateMu.RLock()
+	defer s.stateMu.RUnlock()
+	for i := range s.state.Windows {
+		w := &s.state.Windows[i]
+		if w.PTYID == ptyID {
+			return w.AgentState == AgentStateIdle || w.AgentState == AgentStateUnknown
 		}
 	}
 	return false

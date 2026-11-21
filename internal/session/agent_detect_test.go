@@ -481,13 +481,15 @@ func TestAgentResumesAfterStall(t *testing.T) {
 	}
 
 	const stall = 30 * time.Second
-	if n := sess.applyStallHeuristic(time.Now().Add(stall+time.Second), stall, func(string) int64 { return 0 }, nil); n != 1 {
+	backdateAgentClaim(t, sess, id, stall+time.Second)
+	if n := sess.applyStallHeuristic(time.Now(), stall, func(string) int64 { return 0 }, nil); n != 1 {
 		t.Fatalf("stall heuristic demoted %d windows, want 1", n)
 	}
 	if got := agentStateOf(t, sess, id); got != AgentStateIdle {
 		t.Fatalf("state after stall = %q, want idle", got)
 	}
 
+	paintPane(t, sess.GetPTY(ptyID), "Thinking...\r\n")
 	if !sess.reconcileAgentOnOutput(ptyID, running, agent.identifyDetail) {
 		t.Fatal("output from a resumed agent did not change the pane's state")
 	}
@@ -653,5 +655,43 @@ func TestAPaneThatNeverRanAnAgentKeepsItsState(t *testing.T) {
 
 	if got := agentStateOf(t, sess, id); got != AgentStateWorking {
 		t.Errorf("a pane that never ran an agent lost its state: %q", got)
+	}
+}
+
+// TestAgentResumesFromABurstTheEmulatorAppliedLate is a demoted pane whose one
+// line of output is stamped before the emulator has the text. The reconcile
+// that output raises sees no new text and leaves the pane quiet; the one the
+// settle look runs after the emulator has caught up takes it back to working.
+func TestAgentResumesFromABurstTheEmulatorAppliedLate(t *testing.T) {
+	sess, id := bareSessionWithWindow(t)
+	ptyID := ptyIDOfWindow(t, sess, id)
+	agent := newAgentMatcher(nil)
+	running := fakeResolver(map[string]fakeProc{ptyID: {foregroundInfo{comm: "claude", argv: []string{"claude"}}, true}})
+	if n := sess.applyAgentDetection(running, agent.identifyDetail); n != 1 {
+		t.Fatalf("promotion changed %d windows, want 1", n)
+	}
+	pty := sess.GetPTY(ptyID)
+	applyToPane(pty, clearScreen+"prompt> ")
+	pty.lastOutput.Store(time.Now().UnixNano())
+	_ = pty.TextChangedAt()
+	const stall = 30 * time.Second
+	backdateAgentClaim(t, sess, id, stall+time.Second)
+	if n := sess.applyStallHeuristic(time.Now(), stall, func(string) int64 { return 0 }, nil); n != 1 {
+		t.Fatalf("stall heuristic demoted %d windows, want 1", n)
+	}
+
+	// The burst is stamped; the emulator has nothing from it yet.
+	pty.lastOutput.Store(time.Now().UnixNano())
+	if sess.reconcileAgentOnOutput(ptyID, running, agent.identifyDetail) {
+		t.Fatal("the pane resumed before any new text was on the screen")
+	}
+
+	// The emulator catches up, and the settle look reconciles again.
+	applyToPane(pty, clearScreen+"Thinking...\r\n")
+	if !sess.reconcileAgentOnOutput(ptyID, running, agent.identifyDetail) {
+		t.Fatal("the reconcile after the emulator applied the burst did not resume the pane")
+	}
+	if got := agentStateOf(t, sess, id); got != AgentStateWorking {
+		t.Fatalf("state after the burst = %q, want working", got)
 	}
 }

@@ -603,16 +603,36 @@ func (s *Session) applyStallHeuristic(now time.Time, stall time.Duration, lastOu
 	}
 	cutoff := now.Add(-stall).UnixNano()
 
-	type candidate struct{ windowID, ptyID string }
+	type candidate struct {
+		windowID, ptyID string
+		stateAt         int64
+	}
 	var pending []candidate
 	s.stateMu.RLock()
 	for i := range s.state.Windows {
 		w := &s.state.Windows[i]
-		if w.AgentState == AgentStateWorking && stalledAt(w.AgentStateAt, w.PTYID, cutoff, lastOutput) {
-			pending = append(pending, candidate{w.ID, w.PTYID})
+		if w.AgentState == AgentStateWorking {
+			pending = append(pending, candidate{w.ID, w.PTYID, w.AgentStateAt})
 		}
 	}
 	s.stateMu.RUnlock()
+	clocks := make(map[string]int64, len(pending))
+	readClocks := func() {
+		for _, c := range pending {
+			if c.ptyID != "" {
+				clocks[c.ptyID] = lastOutput(c.ptyID)
+			}
+		}
+	}
+	clock := func(ptyID string) int64 { return clocks[ptyID] }
+	readClocks()
+	kept := pending[:0]
+	for _, c := range pending {
+		if stalledAt(c.stateAt, c.ptyID, cutoff, clock) {
+			kept = append(kept, c)
+		}
+	}
+	pending = kept
 	if len(pending) == 0 {
 		return 0
 	}
@@ -631,6 +651,9 @@ func (s *Session) applyStallHeuristic(now time.Time, stall time.Duration, lastOu
 			kept = append(kept, c)
 		}
 		pending = kept
+		// Output that landed while look ran counts, so the clocks are read
+		// again here and not under the write lock below.
+		readClocks()
 	}
 
 	flipped := 0
@@ -641,12 +664,15 @@ func (s *Session) applyStallHeuristic(now time.Time, stall time.Duration, lastOu
 				continue
 			}
 			w := &st.Windows[idx]
-			if w.AgentState != AgentStateWorking || !stalledAt(w.AgentStateAt, w.PTYID, cutoff, lastOutput) {
+			if w.PTYID != c.ptyID {
+				continue
+			}
+			if w.AgentState != AgentStateWorking || !stalledAt(w.AgentStateAt, w.PTYID, cutoff, clock) {
 				continue
 			}
 			workEnd := w.AgentStateAt
 			if w.PTYID != "" {
-				workEnd = max(workEnd, lastOutput(w.PTYID))
+				workEnd = max(workEnd, clock(w.PTYID))
 			}
 			s.noteWorkEndLocked(w.ID, workEnd)
 			w.AgentState = quiet

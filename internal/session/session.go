@@ -1194,6 +1194,8 @@ type PTY struct {
 
 	lastOutput atomic.Int64
 
+	textClock textClock
+
 	humanKeyAt atomic.Int64
 	draftWatch atomic.Pointer[func()]
 
