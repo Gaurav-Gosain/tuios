@@ -2695,6 +2695,11 @@ func (m *OS) Cleanup() {
 	// A move on the rail the person made just before the client went, and
 	// the client had not sent yet.
 	m.flushSessionOrders(time.Second)
+	// A settings change the person made just before the client went: its
+	// write waits in a command that would end with the client.
+	if m.settingsSaves != nil {
+		m.settingsSaves.flush()
+	}
 
 	m.stopSidebarSessions()
 	// The copy of an image the desktop viewer was given.

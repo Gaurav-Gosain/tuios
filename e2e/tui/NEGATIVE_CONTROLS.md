@@ -19087,6 +19087,9 @@ TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestKeysLost
 ## A question the agent takes back, and the end of its turn
 
 `TestProtocolPaneACPv2CancelAndWait` sends "withdraw it": the fake ACP agent asks a permission, takes it back with `$/cancel_request`, and ends its turn as soon as it has the answer. The pane must say "answered: cancelled (the agent withdrew the question)". The knob `acp_withdraw_hold_ms=500` holds the pane between its two steps for the withdrawal, answering the agent and telling the session, so the turn always ends inside the gap when the answer goes first.
+## A settings change and a quit right after it
+
+`TestASettingSurvivesAQuitRightAfterIt` runs `tuios set-config appearance.border_style double` against an attached client and closes the client as soon as set-config answers. The knob `settings_save_hold_ms=3000` holds the write on its way to config.toml, so the client always quits while the write is out. config.toml must hold the value after the client is gone.
 
 Run on 2026-11-21 on Linux, real backend.
 
@@ -20064,3 +20067,9 @@ TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestAFileStr
 
 Repeat from `e2e/tui` with
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestWorkspaceTabFollowsPaneTitle$' -v .`.
+| No write on the way out (main with the knob) | `TestASettingSurvivesAQuitRightAfterIt` | 3 of 3 runs: "config.toml has no border_style = \"double\" after the client quit: the write was lost" | **caught** |
+| This change | `TestASettingSurvivesAQuitRightAfterIt` | 8 of 8 runs pass | fixed |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestASettingSurvivesAQuitRightAfterIt$' .
+```
