@@ -20656,3 +20656,11 @@ at e41e32f with this change.
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios \
   go test -count=1 -v -run '^TestSessionCloseNamesHiddenScratchPane$' .
 ```
+## pane-view on a host
+
+Run on 2026-11-21 on branch `fix/pane-view-host`. The control cuts one thing
+from the fixed build and runs `TestPaneViewOnAHost`.
+
+| Control: what was cut | Tests that fail | Verdict |
+| --- | --- | --- |
+| `paneView.dial` calling `dialVerb` for every host (the host branch cut) | `TestPaneViewOnAHost` ("pane-view -s build:pv-far did not reach the pane on build") | **caught** |
