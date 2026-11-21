@@ -2813,6 +2813,8 @@ func buildVerbRegistry() map[string]verbEntry {
 			params: []verbParam{
 				{Name: "prompt", Type: "string"},
 				{Name: "timeout", Type: "int", Default: "300000"},
+				{Name: "terminal", Type: "bool"},
+				{Name: "no_inbox", Type: "bool"},
 			},
 			returns: []verbParam{
 				{Name: "request_id", Type: "string"},
