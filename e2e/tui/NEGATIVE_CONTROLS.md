@@ -20623,3 +20623,16 @@ The gate control has its positive half in the same fixture: the test reads `fore
 Not covered: `get-window` answered by an attached client. The unit tests have no client, so the `addForeground` call on that path is held only by the control that removes both calls.
 
 Repeat with `go test ./internal/session/ -run 'TestForeground' -count=1`.
+## Dock and rail refresh on daemon pane visibility changes
+
+TestRailCustomRefreshesOnDaemonMinimizeAndRestore uses a real attached client
+and changes the second pane with set-window --minimize and --restore. It checks
+the custom rail row with layout-changed and with the specific window events.
+
+Run on 2026-11-22 on Linux amd64 with the real backend, against main at 407f15954.
+
+| Control | Result | Verdict |
+| --- | --- | --- |
+| Main | The layout subtest kept SHOWN after --minimize. | **caught** |
+| Remove the two notifyDockWindowVisibility calls from ApplyStateSyncFrom | Both subtests failed with 'after --minimize: the rail never showed "MINIMIZED"'. | **caught** |
+| This change | Both subtests passed on all three runs, through minimize and restore. | fixed |
