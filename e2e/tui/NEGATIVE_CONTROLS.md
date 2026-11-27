@@ -20605,3 +20605,21 @@ The control adds a pause after the setup of `agent title on a hidden workspace`,
 | A review with no changes opens on the side focus names | whole fix, build `origin/main` (73f4c2d4): `applyReviewDiff` opens a review with no files on the diff | "the empty review opened on the diff with focus = files" | **caught** |
 | u keeps the side tab picked | `ReviewToggleUncommitted` sets `r.listFocus = m.reviewOpensOnFiles()` before it reads | "u to the empty scope moved the keys off the diff tab picked" | **caught** |
 | The base line keeps the side tab picked | `ReviewEditorSubmit` sets `r.listFocus = m.reviewOpensOnFiles()` for the base line | "the base line moved the keys off the diff tab picked" | **caught** |
+## list-windows and get-window say what holds a pane's terminal
+
+Run on 2026-11-27 on macOS (darwin/arm64). Six controls, each this branch with one change, against the `TestForeground*` tests of `internal/session/pane_foreground_test.go`:
+
+| Change | Failing test | Failure | Verdict |
+| --- | --- | --- | --- |
+| Cuts the wiring: `if p.Foreground {` in `verbListWindows` is `if false {` | all four | `the pane at its prompt: foreground_state <nil>, want shell` | caught |
+| Cuts the gate: `if p.Foreground {` in `verbListWindows` is `if true {` | `TestForegroundStateTellsAPromptFromAProgram` | `list-windows read the foreground without being asked` | caught |
+| Cuts the wiring: both `d.addForeground` calls in `verbGetWindow` are removed | `TestForegroundStateTellsAPromptFromAProgram`, `TestForegroundStateIsUnknownWhenTheKernelDoesNotSay`, `TestForegroundArgumentsNeedMoreThanRead` | `get-window, the pane running sleep: foreground_state <nil>, want program` | caught |
+| The state is the bare group check: `case pgid != fg.shellPID:` in `readPaneForeground` | `TestForegroundStateOfAPaneThatRunsNoShell` | `a pane that runs sleep and no shell: foreground_state shell` | caught |
+| A read that fails starts as `shell`, not `unknown` | `TestForegroundStateIsUnknownWhenTheKernelDoesNotSay` | `list-windows: foreground_state shell, want unknown` | caught |
+| `seesArguments` answers true for every caller | `TestForegroundArgumentsNeedMoreThanRead` | `get-window gave a read-only pane another pane's argv: [sleep 4321]` | caught |
+
+The gate control has its positive half in the same fixture: the test reads `foreground_state` with `foreground: true` before it checks that a plain `list-windows` has none.
+
+Not covered: `get-window` answered by an attached client. The unit tests have no client, so the `addForeground` call on that path is held only by the control that removes both calls.
+
+Repeat with `go test ./internal/session/ -run 'TestForeground' -count=1`.
