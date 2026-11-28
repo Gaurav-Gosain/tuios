@@ -114,3 +114,20 @@ func TestRestoreCursorStyleRoundTrips(t *testing.T) {
 		_ = dst.Close()
 	}
 }
+
+// TestCursorStyleResetByRIS holds both backends to what xterm and Ghostty do on
+// a full reset: the shape goes back to the default. A guest that crashed with a
+// bar cursor, followed by a reset(1), must not leave the pane drawing a bar.
+// The ghostty backend keeps its own copy of the shape, so the library putting
+// its cursor back is not enough on its own.
+func TestCursorStyleResetByRIS(t *testing.T) {
+	term := New(10, 5)
+	defer func() { _ = term.Close() }()
+	if _, err := term.Write([]byte("\x1b[5 q\x1bc")); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if style, steady := term.CursorStyle(); style != defaultCursorStyle || steady != defaultCursorSteady {
+		t.Errorf("after RIS: style %d steady %v, want style %d steady %v",
+			style, steady, defaultCursorStyle, defaultCursorSteady)
+	}
+}

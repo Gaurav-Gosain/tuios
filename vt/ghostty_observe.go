@@ -104,6 +104,8 @@ func (t *GhosttyTerminal) resetShadowState() {
 	t.savedLRMM = false
 	t.kittyKbd.Reset()
 	t.modifyOtherKeys.Store(0)
+	// The library puts its cursor shape back, but CursorStyle reads this copy.
+	t.cursorStyle, t.cursorSteady = defaultCursorStyle, defaultCursorSteady
 	t.semanticMarkers.Clear()
 	t.tabstops = uv.DefaultTabStops(t.width)
 	t.iconName = ""

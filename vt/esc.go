@@ -88,6 +88,8 @@ func (e *Emulator) fullReset() {
 
 	e.resetModes()
 
+	e.cursorStyle, e.cursorSteady = defaultCursorStyle, defaultCursorSteady
+
 	e.colors = [256]color.Color{}
 	e.refreshPaletteClaims()
 
