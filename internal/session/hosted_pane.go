@@ -112,6 +112,13 @@ type hostedPane struct {
 	// inMu serialises writes into the pty, so an answer this side writes to
 	// the process (kittyReply) is not cut into the owner's keystrokes.
 	inMu sync.Mutex
+	// winsizeMu serializes the writes of the pty's window size, from the
+	// owner's resizes and from keepWinsize, and guards the rest of this
+	// group. winsizeKeep finds a size the process put back over the last
+	// write; wroteXpixel and wroteYpixel are the pixels of that write.
+	winsizeMu                sync.Mutex
+	winsizeKeep              winsizeKeep
+	wroteXpixel, wroteYpixel int
 	// kittyLink reads the files kitty graphics commands name, for the owner.
 	// Nil when the owner did not ask or the link may not read files. See
 	// kitty_link_far.go.
@@ -414,7 +421,41 @@ func (d *Daemon) closeHostedPanes() {
 // (see ptyspawn.SetWinsize), never zero, which kitten icat refuses.
 func (hp *hostedPane) resize(width, height, xpixel, ypixel int) error {
 	clampPx := func(v int) int { return min(max(v, 0), 65535) }
-	return ptyspawn.SetWinsize(hp.pty, clampHostedDim(width), clampHostedDim(height), clampPx(xpixel), clampPx(ypixel))
+	hp.winsizeMu.Lock()
+	defer hp.winsizeMu.Unlock()
+	return hp.writeWinsizeLocked(clampHostedDim(width), clampHostedDim(height), clampPx(xpixel), clampPx(ypixel))
+}
+
+// writeWinsizeLocked writes the size and records it for keepWinsize. The
+// caller holds winsizeMu.
+func (hp *hostedPane) writeWinsizeLocked(width, height, xpixel, ypixel int) error {
+	oldW, oldH, readOld := kernelCells(hp.pty)
+	if err := ptyspawn.SetWinsize(hp.pty, width, height, xpixel, ypixel); err != nil {
+		return err
+	}
+	hp.winsizeKeep.wrote(oldW, oldH, readOld, width, height)
+	hp.wroteXpixel, hp.wroteYpixel = xpixel, ypixel
+	return nil
+}
+
+// keepWinsize writes the owner's size again when the process put back the
+// size the last resize replaced, as PTY.keepWinsize does for a pane of this
+// machine's own (see winsizeKeep). pump calls it after each chunk of output.
+func (hp *hostedPane) keepWinsize() {
+	if !hp.winsizeKeep.armed.Load() {
+		return
+	}
+	hp.winsizeMu.Lock()
+	defer hp.winsizeMu.Unlock()
+	w, h, ok := kernelCells(hp.pty)
+	if !ok || !hp.winsizeKeep.putBack(w, h) {
+		return
+	}
+	k := &hp.winsizeKeep
+	LogBasic("Pane %s put its window size back to %dx%d over %dx%d; written again", shortID(hp.id), w, h, k.wroteW, k.wroteH)
+	if err := hp.writeWinsizeLocked(k.wroteW, k.wroteH, hp.wroteXpixel, hp.wroteYpixel); err != nil {
+		debugLog("[DEBUG] Pane %s: writing the window size %dx%d again failed: %v", shortID(hp.id), k.wroteW, k.wroteH, err)
+	}
 }
 
 // close kills the process, releases the pty, ends the owner's connection and

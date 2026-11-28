@@ -564,7 +564,11 @@ A pane with a live subscription is now sized by that subscription:
   the one from before a resize. The emulator and the subscribers are not
   held; only the guest hears about a burst later. The reason is macOS
   `/bin/bash` 3.2, which a SIGWINCH during its startup can kill, and a new pane
-  gets one resize per attached client in its first milliseconds.
+  gets one resize per attached client in its first milliseconds. The guest
+  can also undo a size the daemon wrote: readline reads the window size and
+  writes it straight back each time bash returns to its prompt, and a resize
+  between the two calls is lost. The reader sees the old size back on the
+  pane's next output and writes the daemon's size again (`winsizeKeep`).
 - The daemon announces it as `MsgPTYResized`, which ends the output batch in
   front of it and travels on its own. Coalescing it into the bytes either side
   would put the client's emulator at the wrong width for one of them.

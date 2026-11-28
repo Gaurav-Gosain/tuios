@@ -1359,6 +1359,9 @@ type PTY struct {
 	heldWidth, heldHeight int
 	winsizeTimer          *time.Timer
 	winsizeClosed         bool
+	// winsizeKeep finds a window size the pane's shell put back over the
+	// last write. See pty_winsize.go.
+	winsizeKeep winsizeKeep
 
 	// vtSeq is the stream position the emulator has consumed, guarded by
 	// terminalMu. It trails outputSeq by whatever is still queued.
@@ -5867,6 +5870,10 @@ func (p *PTY) readOutput() {
 			}
 			p.streamMu.Unlock()
 			p.reportPacing()
+
+			// A shell that put back the window size the daemon replaced
+			// has printed after doing it. See winsizeKeep.
+			p.keepWinsize()
 
 			// Record the activity time for the agent-state stall heuristic before
 			// anything that can block, so a demotion decision is made against when

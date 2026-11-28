@@ -102,6 +102,7 @@ func (hp *hostedPane) pump() {
 		n, err := hp.pty.Read(buf)
 		if n > 0 {
 			out(buf[:n])
+			hp.keepWinsize()
 		}
 		if err != nil {
 			if filter != nil {

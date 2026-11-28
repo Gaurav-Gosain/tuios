@@ -1,6 +1,7 @@
 package session
 
 import (
+	"sync/atomic"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/ptyspawn"
@@ -77,9 +78,11 @@ func (p *PTY) writeWinsizeLocked(width, height int, now time.Time) error {
 		p.winsizeTimer = nil
 	}
 	p.winsizeWritten = now
+	oldW, oldH, readOld := kernelCells(p.pty)
 	err := ptyspawn.SetWinsize(p.pty, width, height, width*p.cellWidth, height*p.cellHeight)
 	if err == nil {
 		p.checkWinsizeLocked(width, height)
+		p.winsizeKeep.wrote(oldW, oldH, readOld, width, height)
 	}
 	// Cleared once the kernel has the size, not before. flushWinsize reads the
 	// flag without the lock, and a clear ahead of the ioctl let a keystroke
@@ -88,20 +91,133 @@ func (p *PTY) writeWinsizeLocked(width, height int, now time.Time) error {
 	return err
 }
 
-// flushWinsize writes a held size now, if there is one. Write calls it before
-// input, so a guest that reads its size after a resize and a keystroke reads
-// the size the resize set: `stty size` typed straight after a resize answers
-// with the new size, not the one before the burst.
-func (p *PTY) flushWinsize() {
-	if !p.winsizeHeld.Load() {
+// A pane's shell can put back the window size the daemon has just replaced.
+// GNU readline, which bash reads its command lines with, reads the window
+// size and writes the same value straight back each time it starts reading a
+// line (set_winsize in rltty.c, called from rl_prep_terminal; the write is
+// there to stop a shell in the background with SIGTTOU). The read and the
+// write are two ioctls, not one step: a resize the daemon writes between them
+// is undone by the write, the kernel is back at the old size, and the
+// daemon's record still says the new one, so nothing writes it again. The
+// pane's programs, `stty size` among them, see the old size until the next
+// resize. macOS /bin/bash (bash 3.2, readline 5.2) was caught doing it under
+// load, to a resize that landed as the shell went back to its prompt (issue
+// #1827); readline 8.2 has the same code.
+//
+// tuios cannot make readline's two calls one, but it can see what they leave:
+// readline draws its prompt after the write, so the reader takes that output
+// after the kernel has the old size. After each chunk of output the reader
+// compares the kernel's size with the size the daemon's last write replaced,
+// and when the kernel holds that size again, writes the daemon's size again.
+// Input does the same check first (flushWinsize), for a command typed before
+// the reader got to the prompt.
+//
+// Only that size is undone: a program in the pane that sets a size of its
+// own, or a pixel size of its own (e2e/tui/cellsize), is not fought. Only the
+// last replaced size is known: a shell held between its two calls across two
+// writes, at least the quiet period apart, puts back a size that is not
+// caught. Cells only: a write that changes the pixels alone has no cell size
+// to be put back.
+
+// winsizeKeep is what it takes to find a replaced window size put back.
+// armed is read without the lock on each chunk of output and each input; the
+// rest is guarded by the lock that serializes the pane's window size writes.
+type winsizeKeep struct {
+	armed atomic.Bool
+	// wroteW and wroteH are the cells of the last write, replacedW and
+	// replacedH the cells the kernel had before the last write that changed
+	// them.
+	wroteW, wroteH       int
+	replacedW, replacedH int
+}
+
+// wrote records a successful write of w by h cells over oldW by oldH, which
+// readOld says were read.
+func (k *winsizeKeep) wrote(oldW, oldH int, readOld bool, w, h int) {
+	k.wroteW, k.wroteH = w, h
+	if readOld && (oldW != w || oldH != h) {
+		k.replacedW, k.replacedH = oldW, oldH
+		k.armed.Store(true)
+	}
+}
+
+// putBack reports whether a kernel size of w by h cells is the replaced size
+// put back over the last write.
+func (k *winsizeKeep) putBack(w, h int) bool {
+	return k.armed.Load() && w == k.replacedW && h == k.replacedH && (w != k.wroteW || h != k.wroteH)
+}
+
+// kernelCells reads the pty's window size in cells from the kernel. ok is
+// false for a pane with no size of its own to read, such as a remote pane.
+func kernelCells(p any) (w, h int, ok bool) {
+	s, isSizer := p.(interface{ Size() (int, int, error) })
+	if !isSizer {
+		return 0, 0, false
+	}
+	w, h, err := s.Size()
+	return w, h, err == nil
+}
+
+// keepWinsize writes the pane's window size again when the kernel holds the
+// size the last write replaced. The reader calls it after each chunk of
+// output; see winsizeKeep. The write goes through setWinsizeLocked, so it
+// keeps the quiet period between two writes a starting bash 3.2 needs.
+func (p *PTY) keepWinsize() {
+	if !p.winsizeKeep.armed.Load() || p.frozen.Load() {
 		return
 	}
 	p.winsizeMu.Lock()
 	defer p.winsizeMu.Unlock()
-	if !p.winsizeHeld.Load() || p.winsizeClosed {
+	// A held size is about to be written over whatever the kernel has.
+	if p.winsizeClosed || p.winsizeHeld.Load() {
 		return
 	}
-	p.writeHeldWinsizeLocked()
+	p.rewritePutBackLocked(false)
+}
+
+// rewritePutBackLocked writes the last size again if the kernel holds the
+// size it replaced: at once when now is set, else by the burst rule. The
+// caller holds winsizeMu.
+func (p *PTY) rewritePutBackLocked(now bool) {
+	w, h, ok := kernelCells(p.pty)
+	if !ok || !p.winsizeKeep.putBack(w, h) {
+		return
+	}
+	k := &p.winsizeKeep
+	LogBasic("PTY %s: the pane put its window size back to %dx%d over %dx%d; written again", shortID(p.ID), w, h, k.wroteW, k.wroteH)
+	var err error
+	if now {
+		err = p.writeWinsizeLocked(k.wroteW, k.wroteH, time.Now())
+	} else {
+		err = p.setWinsizeLocked(k.wroteW, k.wroteH)
+	}
+	if err != nil {
+		debugLog("[DEBUG] PTY %s: writing the window size %dx%d again failed: %v", shortID(p.ID), k.wroteW, k.wroteH, err)
+	}
+}
+
+// flushWinsize writes a held size now, if there is one, and otherwise writes
+// the last size again if the guest put back the one it replaced. Write calls
+// it before input, so a guest that reads its size after a resize and a
+// keystroke reads the size the resize set: `stty size` typed straight after a
+// resize answers with the new size, not the one before the burst, nor the one
+// a shell put back before the reader saw its prompt (see winsizeKeep).
+func (p *PTY) flushWinsize() {
+	if !p.winsizeHeld.Load() && !p.winsizeKeep.armed.Load() {
+		return
+	}
+	p.winsizeMu.Lock()
+	defer p.winsizeMu.Unlock()
+	if p.winsizeClosed {
+		return
+	}
+	if p.winsizeHeld.Load() {
+		p.writeHeldWinsizeLocked()
+		return
+	}
+	if !p.frozen.Load() {
+		p.rewritePutBackLocked(true)
+	}
 }
 
 // winsizeTimerFired writes a held size once it is due. A timer that was

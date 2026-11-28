@@ -3,9 +3,15 @@
 package session
 
 import (
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/xpty"
 	"golang.org/x/sys/unix"
 )
 
@@ -74,5 +80,166 @@ func TestPTYResizeKeepsThePixelSize(t *testing.T) {
 	ws = settledWinsize(t, pty)
 	if ws.Xpixel != 500 || ws.Ypixel != 200 {
 		t.Errorf("after a cell size change the pixel size is %dx%d, want 500x200", ws.Xpixel, ws.Ypixel)
+	}
+}
+
+// The pane scripts below stand in for readline's set_winsize (see
+// winsizeKeep): told by a line of input, the script sets the window size to
+// ROWS by COLS with stty, as readline writes back the size it read before a
+// resize. Echo is off, so the pane prints only what a script prints.
+const (
+	// putBackThenPrint prints after it puts the size back, as readline draws
+	// its prompt, and then reads nothing more.
+	putBackThenPrint = `stty -echo; echo READY; read x; stty rows $ROWS cols $COLS; echo PUT; exec sleep 600`
+	// putBackSilently prints nothing after it, so only the next input can
+	// find it.
+	putBackSilently = `stty -echo; echo READY; read x; stty rows $ROWS cols $COLS; read y; exec sleep 600`
+	// putBackPrintThenRead prints PUT, and AFTER on the next line of input:
+	// reading AFTER means the reader is done with the chunk that holds PUT.
+	putBackPrintThenRead = `stty -echo; echo READY; read x; stty rows $ROWS cols $COLS; echo PUT; read y; echo AFTER; exec sleep 600`
+)
+
+// waitOutput waits for want in what tap has collected into seen.
+func waitOutput(t *testing.T, tap *outputTap, seen *strings.Builder, want string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for !strings.Contains(seen.String(), want) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the pane never printed %q; it printed %q", want, seen.String())
+		}
+		time.Sleep(5 * time.Millisecond)
+		seen.Write(tap.take())
+	}
+}
+
+// waitKernelCells waits up to 5 seconds for the kernel to hold cols by rows,
+// and returns what it holds.
+func waitKernelCells(t *testing.T, p *PTY, cols, rows uint16) *unix.Winsize {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		ws := settledWinsize(t, p)
+		if ws.Col == cols && ws.Row == rows || time.Now().After(deadline) {
+			return ws
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// putBackPane starts script at 40x12, resizes it to 50x10 and types the line
+// that makes it set rows by cols.
+func putBackPane(t *testing.T, script string, rows, cols int) (*PTY, *outputTap, *strings.Builder) {
+	t.Helper()
+	_, sess := newTestDaemonSession(t)
+	pty, err := sess.createPTY(40, 12, ptySpawn{windowID: "w-put-back", command: []string{"/bin/sh", "-c", script},
+		env: []string{"ROWS=" + strconv.Itoa(rows), "COLS=" + strconv.Itoa(cols)}})
+	if err != nil {
+		t.Fatalf("createPTY: %v", err)
+	}
+	tap := pty.addOutputTap()
+	seen := &strings.Builder{}
+	waitOutput(t, tap, seen, "READY")
+	if err := pty.Resize(50, 10); err != nil {
+		t.Fatalf("Resize: %v", err)
+	}
+	if ws := settledWinsize(t, pty); ws.Col != 50 || ws.Row != 10 {
+		t.Fatalf("after Resize the kernel has %dx%d, want 50x10", ws.Col, ws.Row)
+	}
+	if _, err := pty.Write([]byte("\n")); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	return pty, tap, seen
+}
+
+// A shell that writes back the window size it read before a resize, as
+// readline does each time it goes back to its prompt, has the daemon's size
+// written again: by the reader once the shell prints, or before the next
+// input when it has not printed yet. Without that the kernel kept the old
+// size and the daemon's record the new one, and nothing wrote it again
+// (issue #1827).
+//
+// How this could pass wrongly: a daemon that writes its size over any size
+// the pane sets would pass the first two cases, so the third checks that a
+// size of the pane's own, not the replaced one, is kept through output and
+// input both.
+func TestPTYWritesTheSizeAgainWhenThePanePutsTheOldOneBack(t *testing.T) {
+	t.Run("put back, then output", func(t *testing.T) {
+		pty, tap, seen := putBackPane(t, putBackThenPrint, 12, 40)
+		waitOutput(t, tap, seen, "PUT")
+		if ws := waitKernelCells(t, pty, 50, 10); ws.Col != 50 || ws.Row != 10 {
+			t.Errorf("ASSERTION: the pane put 40x12 back over 50x10 and printed, and the kernel kept %dx%d: the reader did not write the size again", ws.Col, ws.Row)
+		}
+	})
+	t.Run("put back, then input", func(t *testing.T) {
+		pty, _, _ := putBackPane(t, putBackSilently, 12, 40)
+		if ws := waitKernelCells(t, pty, 40, 12); ws.Col != 40 || ws.Row != 12 {
+			t.Fatalf("the pane never put 40x12 back; the kernel has %dx%d", ws.Col, ws.Row)
+		}
+		if _, err := pty.Write([]byte("\n")); err != nil {
+			t.Fatalf("write: %v", err)
+		}
+		if ws := readWinsize(t, pty); ws.Col != 50 || ws.Row != 10 {
+			t.Errorf("ASSERTION: the pane put 40x12 back over 50x10 and was typed to, and the kernel had %dx%d once the input was written: the input did not write the size first", ws.Col, ws.Row)
+		}
+	})
+	t.Run("a size of its own", func(t *testing.T) {
+		pty, tap, seen := putBackPane(t, putBackPrintThenRead, 8, 33)
+		waitOutput(t, tap, seen, "PUT")
+		if _, err := pty.Write([]byte("\n")); err != nil {
+			t.Fatalf("write: %v", err)
+		}
+		waitOutput(t, tap, seen, "AFTER")
+		if ws := settledWinsize(t, pty); ws.Col != 33 || ws.Row != 8 {
+			t.Errorf("ASSERTION: the pane set 33x8 and the kernel has %dx%d: the daemon fought a size of the pane's own", ws.Col, ws.Row)
+		}
+	})
+}
+
+// A hosted pane, run here for another machine's daemon, has its pump write
+// the owner's size again the same way.
+func TestHostedPaneWritesTheSizeAgainWhenThePanePutsTheOldOneBack(t *testing.T) {
+	p, err := xpty.NewPty(40, 12)
+	if err != nil {
+		t.Fatalf("NewPty: %v", err)
+	}
+	cmd := exec.Command("/bin/sh", "-c", putBackThenPrint)
+	cmd.Env = append(os.Environ(), "ROWS=12", "COLS=40")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
+	if err := p.Start(cmd); err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	hp := &hostedPane{id: "hp-put-back", pty: p, cmd: cmd}
+	t.Cleanup(func() { hp.close(); _ = cmd.Wait() })
+	go hp.pump()
+	printed := func(want string) {
+		t.Helper()
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			hp.out.Lock()
+			ring := string(hp.ring)
+			hp.out.Unlock()
+			if strings.Contains(ring, want) {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("the pane never printed %q; it printed %q", want, ring)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	printed("READY")
+	if err := hp.resize(50, 10, 500, 200); err != nil {
+		t.Fatalf("resize: %v", err)
+	}
+	hp.writeInput([]byte("\n"))
+	printed("PUT")
+	deadline := time.Now().Add(5 * time.Second)
+	w, h, _ := p.Size()
+	for (w != 50 || h != 10) && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+		w, h, _ = p.Size()
+	}
+	if w != 50 || h != 10 {
+		t.Errorf("ASSERTION: the pane put 40x12 back over 50x10 and printed, and the kernel kept %dx%d: the hosted pane did not write the owner's size again", w, h)
 	}
 }
