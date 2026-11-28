@@ -200,7 +200,7 @@ func (m agentMatcher) nameRule(p harness.ProcInfo) (string, bool) {
 		if base := agentBaseName(run); m.named(base) {
 			return "name run token=" + base, true
 		}
-		if strings.Contains(run, "/") {
+		if strings.ContainsAny(run, `/\`) {
 			for name := range m.names {
 				if harness.PackageNamed(run, name) {
 					return "name package=" + name, true
@@ -274,7 +274,7 @@ func (m agentMatcher) mentions(info foregroundInfo) []string {
 
 func namedComponents(token string, known map[string]struct{}) []string {
 	var out []string
-	for comp := range strings.SplitSeq(strings.TrimRight(token, "\x00"), "/") {
+	for comp := range strings.FieldsFuncSeq(strings.TrimRight(token, "\x00"), isPathSeparator) {
 		base := agentBaseName(comp)
 		if base == "" {
 			continue
@@ -285,6 +285,8 @@ func namedComponents(token string, known map[string]struct{}) []string {
 	}
 	return out
 }
+
+func isPathSeparator(r rune) bool { return r == '/' || r == '\\' }
 
 func agentBaseName(s string) string { return harness.BaseName(s) }
 

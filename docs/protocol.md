@@ -6391,9 +6391,13 @@ Failures, each with nothing typed:
   holds anything but letters, digits and `_ . / : -`; or a window whose
   process runs on another machine.
 - `not_ready`: the pane's shell does not hold its terminal's foreground, so a
-  program is running there. Where the kernel does not report the foreground
-  process group (Windows, the BSDs), the daemon falls back to the detector's
-  last reading: no foreground program and agent state `none`.
+  program is running there. On Windows, which has no process groups, the
+  shell holds it while no program it started runs on the pane's console, read
+  from a process table taken then, and a pane started on a program rather
+  than a shell is never ready. Where the daemon reads no foreground at all
+  (the BSDs, or Windows when the process table cannot be read), it falls back
+  to the detector's last reading: no foreground program and agent state
+  `none`.
 
 Security: what a caller can make it type is fixed by the manifest and by an id
 already stored on the window, and the manifest loader and the id check hold

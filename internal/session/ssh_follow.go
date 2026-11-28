@@ -101,7 +101,7 @@ func safeFolder(dir string, me int) bool {
 }
 
 func findRemoteClient(shellPID int) (login remoteLogin, ok, seen bool, why string) {
-	if shellPID <= 0 {
+	if shellPID <= 0 || !readsArgvExact {
 		return remoteLogin{}, false, false, ""
 	}
 	leader, found := foregroundPGID(shellPID)

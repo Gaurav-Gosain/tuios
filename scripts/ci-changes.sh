@@ -40,7 +40,7 @@ set -uo pipefail
 
 ALL=(./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/... ./acp/... ./harness/... ./nitpick/... ./progresume/...)
 LIBS=(progstatus vt swatch shot tml plot loom sketch acp harness nitpick progresume)
-WINDOWS=(./internal/shimlink/ ./internal/herdrplugin/ ./internal/stopevent/ ./internal/herdrcli/ ./cmd/tuios-web/ ./internal/transcriptview/ ./internal/winacl/ ./internal/ptyspawn/ ./cmd/tuios/ ./internal/app/)
+WINDOWS=(./internal/shimlink/ ./internal/herdrplugin/ ./internal/stopevent/ ./internal/herdrcli/ ./cmd/tuios-web/ ./internal/transcriptview/ ./internal/winacl/ ./internal/ptyspawn/ ./cmd/tuios/ ./internal/app/ ./internal/session/)
 MACOS=(./internal/transcriptview/ ./internal/herdrplugin/ ./internal/session/)
 WASM=(./cmd/tuios-wasm/... ./internal/webshell/ ./internal/learn/)
 SELF=$(dirname "$0")

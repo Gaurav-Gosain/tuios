@@ -290,8 +290,8 @@ func shellHoldsForeground(pty *PTY, w WindowState) bool {
 	if pid <= 0 || pty.IsExited() {
 		return false
 	}
-	if pgid, ok := readForegroundPGID(pid); ok {
-		return pgid == pid
+	if pgid, ok := freshForegroundPGID(pid); ok {
+		return pgid == pid && (foregroundIsGroup || loginShells[agentBaseName(readProcessInfo(pid).comm)])
 	}
 	return w.ForegroundCmd == "" && w.AgentState == AgentStateNone
 }

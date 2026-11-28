@@ -1,8 +1,12 @@
-//go:build !linux && !darwin
+//go:build !linux && !darwin && !windows
 
 package session
 
+const foregroundIsGroup = false
+
 func readForegroundPGID(int) (int, bool) { return 0, false }
+
+func freshForegroundPGID(int) (int, bool) { return 0, false }
 
 func readProcessInfo(int) foregroundInfo { return foregroundInfo{} }
 

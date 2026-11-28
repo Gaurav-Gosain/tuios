@@ -748,7 +748,7 @@ A refused call answers error `forbidden`, and nothing changes.
 | `pane.split` | `split-window` | the new pane goes right of or below the target, with or without an attached client. Without a target, the calling pane is split, else the focused one |
 | `pane.close` | `close-window` | |
 | `pane.wait_for_output` | `wait-for window-output` | |
-| `pane.process_info` | `list-windows` | the pane's shell, and the processes in its foreground process group: pid and name. argv, the command line and the directory are given to you, to the pane itself, and to a pane that holds `write` on the pane's session or `admin`. A pane with `read` only gets the pid and the name, because arguments can carry secrets that never show on the screen. `tty` is not given |
+| `pane.process_info` | `list-windows` | the pane's shell, and the processes in its foreground process group: pid and name. On Windows, which has no process groups, these are the program on the pane's console and its descendants, and `foreground_process_group_id` is not given. argv, the command line and the directory are given to you, to the pane itself, and to a pane that holds `write` on the pane's session or `admin`. A pane with `read` only gets the pid and the name, because arguments can carry secrets that never show on the screen. `tty` is not given |
 | `pane.neighbor`, `pane.edges` | `list-windows` | from the pane rectangles of the tab's layout. See [Where tuios differs from herdr](#where-tuios-differs-from-herdr) |
 | `pane.focus_direction` | `focus-window` | the pane that `pane.neighbor` names. With none, `changed` is false and `reason` is `no_neighbor` |
 | `pane.swap` | `swap-window` | by direction or by `source_pane_id` and `target_pane_id`. The source keeps the focus. A swap that cannot happen answers `reason` `no_neighbor`, `same_pane`, `not_found` or `cross_tab`. Works without an attached client |
@@ -1187,7 +1187,8 @@ it finds. `explain-agent-detect` names the wrapper chain. A leader that is
 neither an agent nor a wrapper, an editor say, ends the search: its children are
 not its identity. On Linux the walk reads `/proc/<pid>/task/*/children`; on
 macOS one `kern.proc.pgrp` sysctl lists the group. A process in another process
-group, a background job, is never read.
+group, a background job, is never read. Windows has no process groups, so there
+the walk reads every descendant of the leader from the same process table.
 
 Not covered by the walk: an agent in a container or over `ssh`, whose process
 is not a descendant of the pane, and an agent run under `go run` or `cargo run`,
@@ -1291,9 +1292,63 @@ name shorter than five characters must carry such a block.
 Linux reads all of this from procfs. macOS reads it from two sysctls,
 `kern.proc.pid` for the terminal's foreground process group and `kern.procargs2`
 for the executable path and arguments; both are readable by an ordinary user for
-their own processes, and neither needs cgo or a subprocess. Platforms with
-neither report no foreground process, so auto-detection simply has no opinion and
-a harness reporting for itself still works.
+their own processes, and neither needs cgo or a subprocess.
+
+Windows has no process groups, and a console does not say which of its
+processes reads input, so the daemon picks the program from the process tree.
+One `NtQuerySystemInformation` call lists every process with its parent, its
+creation time and its image name, and that one table serves a whole detection
+pass. A pane started on a program has that program in the foreground. A pane at
+a shell has the newest running child on the shell's console, followed down
+through a nested shell (`cmd /c claude.cmd`), or the shell itself when it has
+none. A window of its own, a `Start-Job` and a detached process have another
+console, or none, and are passed over. `comm` is the image name without `.exe`.
+The path and the arguments are read with a limited handle, which Windows gives
+an ordinary user for their own processes; for another user's process or the
+system's they are empty, and a manifest that asks for them refuses the process.
+A child the daemon cannot open is still the foreground, known by its image name
+alone, rather than the shell: the pane is not called idle while it runs a
+program tuios may not open. Only a process table that cannot be read, or a pane
+whose own process has exited, gives no reading at all.
+
+What Windows reads is a program, not a process group, so the checks that need a
+group or a shell at its prompt still refuse there: no pane is taken to be at its
+prompt for `type-at-prompt`, herdr's `agent.start` into an existing pane, or a
+pane's typing into a pane it did not open; a pane moved off `needs_input` from
+outside stays held on its prompt until it reports for itself; program status
+records carry no group; and `pane.process_info` gives no
+`foreground_process_group_id`. PowerShell runs cmdlets, scripts and `Read-Host`
+in its own process, so a shell with no child is often busy. `resume-agent` does
+use the reading, from a process table it reads afresh: it refuses while a
+program runs on the pane's console, and in a pane whose own process is not a
+shell tuios knows by name, such as a pane started on an agent. `TUIOS_AGENT` is
+not read on Windows: reading another process's environment needs access to its
+memory.
+
+Known limits on Windows:
+
+- A program the shell's console children do not lead to reads as the shell, or
+  as the bridge program itself: one whose parent has exited (`cmd /c start /b
+  agy`, a launcher that exits after starting it), and anything behind a shell
+  that runs its programs elsewhere (`wsl.exe`, `ssh.exe` or `docker.exe` as the
+  pane's shell). Linux's process group outlives a dead parent; a parent pid tree
+  does not.
+- An agy that winget installed with Developer Mode on is linked from
+  `WinGet\Packages` rather than `WinGet\Links`, which the Antigravity manifest
+  does not claim, so it is not identified.
+- `Start-Process -NoNewWindow` and `start /b` share the console, so such a child
+  can read as the foreground.
+- A program the shell has just started reads as the shell for its first tens
+  of milliseconds: until a process attaches to its console, Windows names the
+  process that created it as its console host, so it is not yet on the
+  shell's console. The next read finds it.
+- A prompt helper (oh-my-posh, starship, posh-git's `git.exe`) runs as a short
+  child at each prompt. A read that catches one counts a miss rather than
+  clearing an exited agent at once, and can change a row label for one tick.
+
+Platforms other than Linux, macOS and Windows report no foreground process, so
+auto-detection simply has no opinion and a harness reporting for itself still
+works.
 
 ### Seeing what the detector saw
 
@@ -4639,7 +4694,8 @@ the one that owns the pane. These filters keep those events off the pane:
   chosen with `--window` by a harness whose environment names another pane, or
   none, is the caller's choice and is taken. A report with no `harness_pid`, a
   call over a link, a pane on another machine, a harness that has already
-  exited and a platform with no process reader (Windows) are not checked.
+  exited and a platform that does not read a process's start time and
+  ancestors (Windows) are not checked.
 
 ### Session identity
 

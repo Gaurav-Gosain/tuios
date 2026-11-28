@@ -60,6 +60,9 @@ func (p *PTY) reportGroup(id string) int {
 
 func (p *PTY) foregroundReportGroup() int {
 	if shell := p.ShellPID(); shell > 0 {
+		if !foregroundIsGroup {
+			return 0
+		}
 		if pgid, ok := readForegroundPGID(shell); ok && pgid > 0 && pgid != shell {
 			return pgid
 		}

@@ -10,6 +10,10 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
 )
 
+const foregroundIsGroup = true
+
+func freshForegroundPGID(pid int) (int, bool) { return readForegroundPGID(pid) }
+
 func readForegroundPGID(pid int) (int, bool) {
 	stat, ok := procinfo.Stat(pid)
 	if !ok {

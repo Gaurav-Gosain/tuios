@@ -1,6 +1,8 @@
 package session
 
 import (
+	"slices"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -120,6 +122,174 @@ func fakeResolver(table map[string]fakeProc) func(string) (foregroundInfo, bool)
 			return foregroundInfo{}, false
 		}
 		return p.info, p.running
+	}
+}
+
+// treeProc is one process of a table a leader test builds: its row, and what
+// probing it reads.
+type treeProc struct {
+	row   tableProc
+	probe procProbe
+}
+
+// onConsole is a running process attached to the console host host.
+func onConsole(host int) procProbe {
+	return procProbe{readable: true, alive: true, console: host, consoleKnown: true}
+}
+
+// winProc is a treeProc running on console 5, the pane's in these tests.
+func winProc(pid, ppid int, created int64, name string) treeProc {
+	return treeProc{tableProc{pid: pid, ppid: ppid, created: created, name: name}, onConsole(5)}
+}
+
+// with is p with what probing it reads replaced.
+func (p treeProc) with(probe procProbe) treeProc { p.probe = probe; return p }
+
+// TestConsoleLeader checks the rules that pick a Windows pane's foreground
+// from its process tree where a live pane cannot be made to show them: a
+// process this user may not open, a console host that cannot be read, rows
+// of a snapshot that are no tree (a parent pid an older process holds, a
+// child made in its parent's clock tick, pid 0, a cycle, a root not listed),
+// and a shell root that has exited. TestForegroundReadsAConsoleTreeOnWindows
+// holds the rest on real panes.
+func TestConsoleLeader(t *testing.T) {
+	cases := []struct {
+		name   string
+		root   int
+		procs  []treeProc
+		want   int
+		wantOK bool
+	}{
+		{
+			name: "a child whose console cannot be read stays a candidate",
+			root: 10,
+			procs: []treeProc{winProc(10, 1, 1, "pwsh.exe"), winProc(11, 10, 2, "git.exe"),
+				winProc(12, 10, 3, "claude.exe").with(procProbe{readable: true, alive: true})},
+			want: 12, wantOK: true,
+		},
+		{
+			name: "a root whose console cannot be read keeps every child",
+			root: 10,
+			procs: []treeProc{winProc(10, 1, 1, "pwsh.exe").with(procProbe{readable: true, alive: true}),
+				winProc(11, 10, 2, "claude.exe").with(onConsole(9))},
+			want: 11, wantOK: true,
+		},
+		{
+			name: "a newest candidate that cannot be read leads",
+			root: 10,
+			procs: []treeProc{winProc(10, 1, 1, "pwsh.exe"), winProc(11, 10, 2, "claude.exe"),
+				winProc(12, 10, 3, "agy.exe").with(procProbe{})},
+			want: 12, wantOK: true,
+		},
+		{
+			name: "an unreadable shell is not descended into",
+			root: 10,
+			procs: []treeProc{winProc(10, 1, 1, "pwsh.exe"), winProc(11, 10, 2, "cmd.exe").with(procProbe{}),
+				winProc(12, 11, 3, "claude.exe")},
+			want: 11, wantOK: true,
+		},
+		{
+			name:  "a process older than the root holds a reused parent pid and is no child",
+			root:  10,
+			procs: []treeProc{winProc(10, 1, 5, "pwsh.exe"), winProc(11, 10, 3, "claude.exe")},
+			want:  10, wantOK: true,
+		},
+		{
+			name:  "a child made in its parent's clock tick is a child",
+			root:  10,
+			procs: []treeProc{winProc(10, 1, 5, "pwsh.exe"), winProc(11, 10, 5, "claude.exe")},
+			want:  11, wantOK: true,
+		},
+		{
+			name:  "pid 0 is no pane",
+			root:  0,
+			procs: []treeProc{winProc(0, 0, 0, ""), winProc(4, 0, 0, "System")},
+			want:  0, wantOK: false,
+		},
+		{
+			name: "two shells that name each other end the walk",
+			root: 10,
+			procs: []treeProc{winProc(10, 11, 5, "cmd.exe"), winProc(11, 10, 5, "cmd.exe"),
+				winProc(12, 12, 6, "claude.exe")},
+			want: 11, wantOK: true,
+		},
+		{
+			name: "a shell root that has exited is no answer, whatever it left",
+			root: 10,
+			procs: []treeProc{winProc(10, 1, 1, "pwsh.exe").with(procProbe{readable: true}),
+				winProc(11, 10, 2, "node.exe").with(onConsole(0))},
+			want: 0, wantOK: false,
+		},
+		{
+			name: "a shell root that cannot be read still leads to its child",
+			root: 10,
+			procs: []treeProc{winProc(10, 1, 1, "pwsh.exe").with(procProbe{}),
+				winProc(11, 10, 2, "claude.exe")},
+			want: 11, wantOK: true,
+		},
+		{
+			name:  "a root the table does not list is no answer",
+			root:  10,
+			procs: []treeProc{winProc(11, 1, 1, "pwsh.exe")},
+			want:  0, wantOK: false,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			rows := make([]tableProc, 0, len(c.procs))
+			probes := map[int]procProbe{}
+			for _, p := range c.procs {
+				rows = append(rows, p.row)
+				probes[p.row.pid] = p.probe
+			}
+			got, ok := consoleLeader(newProcTable(rows), c.root, func(pid int) procProbe { return probes[pid] })
+			if got != c.want || ok != c.wantOK {
+				t.Fatalf("consoleLeader(%d) = %d, %v; want %d, %v", c.root, got, ok, c.want, c.wantOK)
+			}
+		})
+	}
+}
+
+// TestProcTableWalk checks the walk behind a wrapper on Windows stops at limit
+// processes, which a process that has exited since the snapshot does not
+// count toward, and comes to an end on rows that loop. read stands in for
+// processInfo, which reads an exited process as nothing.
+// TestForegroundReadsAConsoleTreeOnWindows holds the depth order on a real
+// pane.
+func TestProcTableWalk(t *testing.T) {
+	table := newProcTable([]tableProc{
+		{pid: 10, ppid: 1, created: 1, name: "npx.exe"},
+		{pid: 11, ppid: 10, created: 2, name: "node.exe"},
+		{pid: 12, ppid: 11, created: 3, name: "claude.exe"},
+		{pid: 14, ppid: 10, created: 5, name: "exited.exe"},
+		{pid: 15, ppid: 10, created: 6, name: "conhost.exe"},
+		{pid: 20, ppid: 21, created: 7, name: "a.exe"},
+		{pid: 21, ppid: 20, created: 7, name: "b.exe"},
+	})
+	read := func(pid int) foregroundInfo {
+		if name := table.procs[pid].name; name != "exited.exe" {
+			return foregroundInfo{comm: name}
+		}
+		return foregroundInfo{}
+	}
+	walked := func(leader, limit, depth int) []string {
+		var out []string
+		for info := range table.walk(leader, limit, depth, read) {
+			out = append(out, info.comm+"@"+strconv.Itoa(info.depth)+"#"+strconv.Itoa(info.pid))
+		}
+		return out
+	}
+	for _, c := range []struct {
+		name                 string
+		leader, limit, depth int
+		want                 []string
+	}{
+		{"at most limit", 10, 2, 4, []string{"conhost.exe@1#15", "node.exe@1#11"}},
+		{"rows that loop", 20, 24, 4, []string{"b.exe@1#21"}},
+	} {
+		if got := walked(c.leader, c.limit, c.depth); !slices.Equal(got, c.want) {
+			t.Errorf("%s: walk(%d, %d, %d) = %v, want %v", c.name, c.leader, c.limit, c.depth, got, c.want)
+		}
 	}
 }
 

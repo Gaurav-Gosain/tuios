@@ -2,7 +2,6 @@ package session
 
 import (
 	"cmp"
-	"path/filepath"
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/integration"
@@ -489,9 +488,9 @@ func herdrPaneShell(pid int) string {
 	info := readProcessInfo(pid)
 	name := info.comm
 	if len(info.argv) > 0 {
-		name = filepath.Base(info.argv[0])
+		name = info.argv[0]
 	}
-	return strings.TrimPrefix(name, "-")
+	return agentBaseName(name)
 }
 
 func herdrPlainWord(s string) bool {

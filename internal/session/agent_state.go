@@ -468,6 +468,9 @@ func (s *Session) paneForeground(ptyID string) (int, bool) {
 }
 
 func (s *Session) notePromptHoldFg(windowID, ptyID string, holdAt int64) {
+	if !foregroundIsGroup {
+		return
+	}
 	fg, ok := s.paneForeground(ptyID)
 	if !ok {
 		return

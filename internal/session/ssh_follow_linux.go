@@ -28,6 +28,8 @@ func readParentAndOwner(pid int) (ppid, uid int, ok bool) {
 	return ppid, int(st.Uid), true
 }
 
+const readsArgvExact = true
+
 func readArgvExact(pid int) []string {
 	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cmdline")
 	if err != nil || len(data) == 0 {

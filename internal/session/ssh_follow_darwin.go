@@ -19,6 +19,8 @@ func readParentAndOwner(pid int) (ppid, uid int, ok bool) {
 	return int(kp.Eproc.Ppid), int(kp.Eproc.Ucred.Uid), true
 }
 
+const readsArgvExact = true
+
 func readArgvExact(pid int) []string {
 	buf, err := unix.SysctlRaw("kern.procargs2", pid)
 	if err != nil || len(buf) < 4 {

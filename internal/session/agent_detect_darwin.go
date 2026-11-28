@@ -10,6 +10,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+const foregroundIsGroup = true
+
+func freshForegroundPGID(pid int) (int, bool) { return readForegroundPGID(pid) }
+
 func readForegroundPGID(pid int) (int, bool) {
 	if pid <= 0 {
 		return 0, false

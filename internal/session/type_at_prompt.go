@@ -43,7 +43,7 @@ type PromptTypedPayload struct {
 }
 
 func shellAtPrompt(pty *PTY) bool {
-	if pty == nil || pty.IsExited() {
+	if !foregroundIsGroup || pty == nil || pty.IsExited() {
 		return false
 	}
 	pid := pty.ShellPID()

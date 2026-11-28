@@ -315,9 +315,12 @@ jobs:
     # owner and DACL checks of service.json and of the tuios-web password
     # file, the job object of the opencode export, the choice between a
     # conpty.dll beside tuios.exe and the inbox ConPTY, the host capability
-    # probe on a console, the web daemon E2E tests, and tuios.exe itself on a
-    # console with TERM unset.
-    # The whole suite has never run on Windows and does not run here.
+    # probe on a console, the web daemon E2E tests, tuios.exe itself on a
+    # console with TERM unset, and the process reader agent detection reads a
+    # pane's foreground with.
+    # The whole suite has never run on Windows and does not run here: of
+    # internal/session, internal/app and cmd/tuios only the tests the steps
+    # below name run.
     timeout-minutes: 15
 
     steps:
@@ -330,6 +333,34 @@ jobs:
 
       - name: Test
         run: go test -count=1 -timeout 10m ./internal/shimlink/ ./internal/herdrplugin/ ./internal/stopevent/ ./internal/herdrcli/ ./cmd/tuios-web/
+
+      - name: Test the foreground reader of agent detection
+        # Windows has no process groups, so agent detection picks a pane's
+        # foreground from the process table (agent_detect_windows.go). The
+        # tests open panes on the inbox ConPTY and read them back: a program
+        # behind a nested shell, children off the shell's console, a child
+        # that has exited or whose pid is reused, a pane started on a program
+        # and an idle shell; then the table shared while it is fresh. The
+        # leader rules themselves run with the Linux suite.
+        #
+        # TestRefusedOpenKeepsTheTableName is not named: the runner is an
+        # administrator, whom a process seldom refuses a handle, so it may
+        # skip. The tree test holds the ".exe" strip it checks.
+        #
+        # Each test named below must print its PASS line, so a rename or a
+        # skip fails the step.
+        shell: bash
+        run: |
+          go test -count=1 -timeout 5m -v \
+            -run '^(TestForegroundReadsAConsoleTreeOnWindows|TestProcessTableIsSharedWhileFresh|TestConsoleLeader|TestProcTableWalk)$' \
+            ./internal/session/ | tee "$RUNNER_TEMP/foreground-tests.log"
+          for name in TestForegroundReadsAConsoleTreeOnWindows TestProcessTableIsSharedWhileFresh \
+            TestConsoleLeader TestProcTableWalk; do
+            if ! grep -q -- "^--- PASS: $name " "$RUNNER_TEMP/foreground-tests.log"; then
+              echo "::error::$name did not run and pass"
+              exit 1
+            fi
+          done
 
       - name: Test the opencode and password file checks
         # The rest of internal/transcriptview runs shell scripts, so only the

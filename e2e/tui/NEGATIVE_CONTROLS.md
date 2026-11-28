@@ -21049,3 +21049,31 @@ With the OSC 7 cuts, no probe of the reported repository runs: childproc.Git alr
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios \
   go test -count=1 -v -run '^(TestRailGitIgnoresAReportedFolder|TestShipFromAPaneRunsNoRepositoryHook|TestGitRunsNoProgramOfThePaneRepository|TestSpawnSheetIgnoresAReportedFolder|TestCheckpointIgnoresAReportedFolderWithoutProcessCwd)$' .
 ```
+## An agy.exe from winget is Antigravity, and one elsewhere is not
+
+`TestAnAgyExeInWingetLinksIsAntigravity` copies the e2e fakeclaude program to
+`WinGet/Links/agy.exe` and runs it in a pane, so comm reads `agy.exe` and exe
+the copy's path, as a winget install of Antigravity's CLI reads on Windows. It
+waits for the pane's harness to read `antigravity` on `comm=agy`. The same
+binary, linked as `tools/agy.exe`, runs next and must match no manifest.
+
+Run on 2026-11-28 on Linux, against main at 2e6daf6c3. Each control is this
+change with one cut, run alone and then restored; a manifest cut runs
+`go generate` in `harness/`.
+
+| Control | Failure |
+| --- | --- |
+| main at 2e6daf6c3, without the change | `the pane runs agy.exe from WinGet/Links and reads antigravity`, antigravity refused with `require unmet: exe ".../WinGet/Links/agy.exe" is none of exe_base[] exe_glob[**/bin/agy]` |
+| `BaseName` keeps `.exe` (the `CutSuffix(lower, ".exe")` block removed) | `the pane runs agy.exe from WinGet/Links and reads antigravity`, antigravity refused with `comm "agy.exe" not in [agy]; argv0 "agy.exe" not in [agy]` |
+| The winget glob removed from `antigravity.toml`'s `[detect.require]` | `the pane runs agy.exe from WinGet/Links and reads antigravity`, antigravity refused with `require unmet: exe ".../WinGet/Links/agy.exe" is none of exe_base[] exe_glob[**/bin/agy]` |
+| The winget glob widened to `**/agy.exe` | `the pane runs agy.exe from tools and leaves antigravity`, antigravity matched on `comm=agy` |
+
+Each failure shows the test reached its case: the first three read comm
+`agy.exe` and exe the copy in `WinGet/Links`, and in the fourth the winget
+case passed before the `tools` copy was taken for Antigravity. A cut that
+drops `[detect.require]` cannot be run: the manifest loader refuses a
+manifest that matches on the generic name `agy` alone, and the suite stops
+before any test.
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestAnAgyExeInWingetLinksIsAntigravity$' -v .`.
