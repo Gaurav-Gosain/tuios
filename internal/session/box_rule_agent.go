@@ -12,8 +12,10 @@ func (d *Daemon) boxRuleHarness(sess *Session, target WindowState, pty *PTY) str
 	if pid <= 0 {
 		return hid
 	}
-	if pgid, ok := readForegroundPGID(pid); ok && pgid == pid && !d.agentMatcher.isAgent(readProcessInfo(pid)) {
-		return ""
+	if pgid, ok := readForegroundPGID(pid); ok && pgid == pid {
+		if _, agent := d.agentMatcher.matchProc(readProcessInfo(pid)); !agent {
+			return ""
+		}
 	}
 	return hid
 }
