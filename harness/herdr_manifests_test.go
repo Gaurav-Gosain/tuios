@@ -180,6 +180,8 @@ func TestHerdrManifestsIdentifyTheirProcesses(t *testing.T) {
 		{"amp native install", ProcInfo{Comm: "amp", Argv: []string{"amp"}, Exe: "/home/u/.amp/bin/amp"}, "amp"},
 		{"amp moved elsewhere is not claimed", ProcInfo{Comm: "amp", Argv: []string{"amp"}, Exe: "/usr/local/bin/amp"}, ""},
 		{"antigravity", ProcInfo{Comm: "agy", Argv: []string{"agy"}, Exe: "/home/u/.local/bin/agy"}, "antigravity"},
+		{"antigravity from winget on Windows", ProcInfo{Comm: "agy.exe", Argv: []string{`C:\Users\u\AppData\Local\Microsoft\WinGet\Links\agy.exe`}, Exe: `C:\Users\u\AppData\Local\Microsoft\WinGet\Links\agy.exe`}, "antigravity"},
+		{"an agy.exe outside winget is not claimed", ProcInfo{Comm: "agy.exe", Argv: []string{"agy.exe"}, Exe: `C:\tools\agy.exe`}, ""},
 		{"cline native child", ProcInfo{Comm: "cline", Argv: []string{"cline"}, Exe: ""}, "cline"},
 		{"cline npm shim", ProcInfo{Comm: "node", Argv: []string{"node", "/n/node_modules/cline/bin/cline"}, Exe: "/usr/bin/node"}, "cline"},
 		{"devin", ProcInfo{Comm: "devin", Argv: []string{"devin"}, Exe: "/home/u/.local/bin/devin"}, "devin"},

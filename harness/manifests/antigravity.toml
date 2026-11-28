@@ -26,8 +26,15 @@ argv0 = ["agy"]
 # really is a binary named agy sitting in a bin directory. That still refuses
 # a shell function, an alias, or a renamed process, which is what the
 # corroboration policy is for.
+#
+# Measured on agy 1.5.19 installed by winget on Windows 11: it runs from
+# C:\Users\<user>\AppData\Local\Microsoft\WinGet\Links\agy.exe, a plain file
+# and not a link. The glob names agy.exe because exe_glob matches the path as
+# it is and only BaseName drops ".exe". Not measured: with Developer Mode on,
+# winget links into WinGet\Packages\... instead, which this glob does not
+# claim.
 [detect.require]
-exe_glob = ["**/bin/agy"]
+exe_glob = ["**/bin/agy", "**/winget/links/agy.exe"]
 
 [screen]
 enabled   = true

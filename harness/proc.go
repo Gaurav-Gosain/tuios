@@ -130,8 +130,8 @@ func (p ProcInfo) RunToken() string {
 }
 
 // BaseName reduces a comm value or an argv token to the name used for matching:
-// no directory, no trailing NUL, no login-shell "-" prefix, no script extension,
-// lowercased.
+// no directory, no trailing NUL, no login-shell "-" prefix, no ".exe", no script
+// extension, lowercased.
 func BaseName(s string) string {
 	s = strings.TrimSpace(strings.TrimRight(s, "\x00"))
 	if s == "" {
@@ -139,6 +139,13 @@ func BaseName(s string) string {
 	}
 	s = strings.TrimPrefix(path.Base(slashed(s)), "-")
 	lower := strings.ToLower(s)
+	// A native Windows binary's name carries ".exe". On Windows exe and argv[0]
+	// keep it, and so does comm on a host that names a process by its file.
+	// Kept, it would make "agy.exe" match no manifest's name and "node.exe" no
+	// exe_base, so a Windows agent would never be identified.
+	if before, ok := strings.CutSuffix(lower, ".exe"); ok {
+		return before
+	}
 	for _, ext := range scriptExtensions {
 		if before, ok := strings.CutSuffix(lower, ext); ok {
 			return before
