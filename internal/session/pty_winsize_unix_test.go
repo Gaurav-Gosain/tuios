@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -241,5 +242,146 @@ func TestHostedPaneWritesTheSizeAgainWhenThePanePutsTheOldOneBack(t *testing.T) 
 	}
 	if w != 50 || h != 10 {
 		t.Errorf("ASSERTION: the pane put 40x12 back over 50x10 and printed, and the kernel kept %dx%d: the hosted pane did not write the owner's size again", w, h)
+	}
+}
+
+// The put-back check disarms once a check at least winsizeKeepFor after the
+// write that armed it finds no put-back, so output and input stop taking the
+// lock and reading the kernel's size for the rest of the pane's life.
+//
+// How this could pass wrongly: a keep that disarms on any check that finds no
+// put-back would pass the second case, so the first checks that a check
+// inside the window leaves it armed, and the third that a put-back is still
+// reported inside the window.
+func TestWinsizeKeepDisarmsAfterTheWindow(t *testing.T) {
+	armedAt := time.Unix(1000, 0)
+	armed := func() *winsizeKeep {
+		k := &winsizeKeep{}
+		k.wrote(40, 12, true, 50, 10, armedAt)
+		if !k.armed.Load() {
+			t.Fatal("a write from 40x12 to 50x10 left the keep disarmed")
+		}
+		return k
+	}
+	t.Run("inside the window", func(t *testing.T) {
+		k := armed()
+		if k.check(50, 10, armedAt.Add(winsizeKeepFor-time.Millisecond)) || !k.armed.Load() {
+			t.Errorf("ASSERTION: a check inside the window found the written size and disarmed the keep: a put-back right after it is lost")
+		}
+	})
+	t.Run("after the window", func(t *testing.T) {
+		k := armed()
+		if k.check(50, 10, armedAt.Add(winsizeKeepFor)) || k.armed.Load() {
+			t.Fatalf("ASSERTION: a check after the window found the written size and left the keep armed: every chunk of output still reads the kernel's size")
+		}
+		// The trade-off: a put-back later than the window is not caught.
+		if k.check(40, 12, armedAt.Add(winsizeKeepFor+time.Millisecond)) {
+			t.Errorf("a disarmed keep reported 40x12 as put back")
+		}
+	})
+	t.Run("put back inside the window", func(t *testing.T) {
+		k := armed()
+		if !k.check(40, 12, armedAt.Add(winsizeKeepFor/2)) || !k.armed.Load() {
+			t.Errorf("ASSERTION: 40x12 put back inside the window was not reported")
+		}
+	})
+}
+
+// setKeepArmedAt moves the time the keep was armed at, as a test's stand-in
+// for waiting.
+func setKeepArmedAt(mu *sync.Mutex, k *winsizeKeep, at time.Time) {
+	mu.Lock()
+	defer mu.Unlock()
+	k.armedAt = at
+}
+
+// quietPane starts a pane that prints nothing at 40x12 and resizes it to
+// 50x10, which arms its put-back check.
+func quietPane(t *testing.T) *PTY {
+	t.Helper()
+	_, sess := newTestDaemonSession(t)
+	pty, err := sess.createPTY(40, 12, ptySpawn{windowID: "w-keep-window", command: []string{"/bin/sh", "-c", "exec sleep 600"}})
+	if err != nil {
+		t.Fatalf("createPTY: %v", err)
+	}
+	if err := pty.Resize(50, 10); err != nil {
+		t.Fatalf("Resize: %v", err)
+	}
+	if ws := settledWinsize(t, pty); ws.Col != 50 || ws.Row != 10 {
+		t.Fatalf("after Resize the kernel has %dx%d, want 50x10", ws.Col, ws.Row)
+	}
+	if !pty.winsizeKeep.armed.Load() {
+		t.Fatal("the resize from 40x12 to 50x10 left the put-back check disarmed")
+	}
+	return pty
+}
+
+// putBackKernel sets the kernel's size to cols by rows, as a shell that puts
+// back the size it read does.
+func putBackKernel(t *testing.T, p *PTY, cols, rows uint16) {
+	t.Helper()
+	fd, ok := p.pty.(interface{ Fd() uintptr })
+	if !ok {
+		t.Skip("the pane has no local pty")
+	}
+	if err := unix.IoctlSetWinsize(int(fd.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Col: cols, Row: rows}); err != nil {
+		t.Fatalf("TIOCSWINSZ: %v", err)
+	}
+}
+
+// A pane's put-back check is disarmed by the first check after the window
+// that finds the size the daemon wrote, and a put-back inside the window is
+// still written over, with a fresh window from that write.
+func TestPTYPutBackCheckEndsAfterTheWindow(t *testing.T) {
+	t.Run("disarmed after the window", func(t *testing.T) {
+		pty := quietPane(t)
+		setKeepArmedAt(&pty.winsizeMu, &pty.winsizeKeep, time.Now().Add(-winsizeKeepFor))
+		pty.keepWinsize()
+		if pty.winsizeKeep.armed.Load() {
+			t.Fatalf("ASSERTION: a check after the window found 50x10 and left the check armed: every chunk of output still takes the lock and reads the kernel's size")
+		}
+		// The trade-off: a put-back later than the window is kept.
+		putBackKernel(t, pty, 40, 12)
+		pty.flushWinsize()
+		if ws := readWinsize(t, pty); ws.Col != 40 || ws.Row != 12 {
+			t.Errorf("a put-back after the window was written over: the kernel has %dx%d, want 40x12", ws.Col, ws.Row)
+		}
+	})
+	t.Run("put back inside the window", func(t *testing.T) {
+		pty := quietPane(t)
+		half := time.Now().Add(-winsizeKeepFor / 2)
+		setKeepArmedAt(&pty.winsizeMu, &pty.winsizeKeep, half)
+		putBackKernel(t, pty, 40, 12)
+		pty.flushWinsize()
+		if ws := readWinsize(t, pty); ws.Col != 50 || ws.Row != 10 {
+			t.Errorf("ASSERTION: 40x12 put back inside the window was kept: the kernel has %dx%d, want 50x10", ws.Col, ws.Row)
+		}
+		pty.winsizeMu.Lock()
+		at := pty.winsizeKeep.armedAt
+		pty.winsizeMu.Unlock()
+		if !pty.winsizeKeep.armed.Load() || !at.After(half) {
+			t.Errorf("the write over the put-back did not arm the check again from its own time")
+		}
+	})
+}
+
+// A hosted pane's put-back check ends after the window the same way.
+func TestHostedPanePutBackCheckEndsAfterTheWindow(t *testing.T) {
+	p, err := xpty.NewPty(40, 12)
+	if err != nil {
+		t.Fatalf("NewPty: %v", err)
+	}
+	t.Cleanup(func() { _ = p.Close() })
+	hp := &hostedPane{id: "hp-keep-window", pty: p}
+	if err := hp.resize(50, 10, 500, 200); err != nil {
+		t.Fatalf("resize: %v", err)
+	}
+	if !hp.winsizeKeep.armed.Load() {
+		t.Fatal("the resize from 40x12 to 50x10 left the put-back check disarmed")
+	}
+	setKeepArmedAt(&hp.winsizeMu, &hp.winsizeKeep, time.Now().Add(-winsizeKeepFor))
+	hp.keepWinsize()
+	if hp.winsizeKeep.armed.Load() {
+		t.Errorf("ASSERTION: a check after the window found 50x10 and left the hosted pane's check armed")
 	}
 }

@@ -433,7 +433,7 @@ func (hp *hostedPane) writeWinsizeLocked(width, height, xpixel, ypixel int) erro
 	if err := ptyspawn.SetWinsize(hp.pty, width, height, xpixel, ypixel); err != nil {
 		return err
 	}
-	hp.winsizeKeep.wrote(oldW, oldH, readOld, width, height)
+	hp.winsizeKeep.wrote(oldW, oldH, readOld, width, height, time.Now())
 	hp.wroteXpixel, hp.wroteYpixel = xpixel, ypixel
 	return nil
 }
@@ -448,7 +448,7 @@ func (hp *hostedPane) keepWinsize() {
 	hp.winsizeMu.Lock()
 	defer hp.winsizeMu.Unlock()
 	w, h, ok := kernelCells(hp.pty)
-	if !ok || !hp.winsizeKeep.putBack(w, h) {
+	if !ok || !hp.winsizeKeep.check(w, h, time.Now()) {
 		return
 	}
 	k := &hp.winsizeKeep

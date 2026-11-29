@@ -82,7 +82,7 @@ func (p *PTY) writeWinsizeLocked(width, height int, now time.Time) error {
 	err := ptyspawn.SetWinsize(p.pty, width, height, width*p.cellWidth, height*p.cellHeight)
 	if err == nil {
 		p.checkWinsizeLocked(width, height)
-		p.winsizeKeep.wrote(oldW, oldH, readOld, width, height)
+		p.winsizeKeep.wrote(oldW, oldH, readOld, width, height, now)
 	}
 	// Cleared once the kernel has the size, not before. flushWinsize reads the
 	// flag without the lock, and a clear ahead of the ioctl let a keystroke
@@ -118,12 +118,29 @@ func (p *PTY) writeWinsizeLocked(width, height int, now time.Time) error {
 // writes, at least the quiet period apart, puts back a size that is not
 // caught. Cells only: a write that changes the pixels alone has no cell size
 // to be put back.
+//
+// The check is armed by a write that changes the cells, and costs the lock
+// and a TIOCGWINSZ on each chunk of output and each input while it is. The
+// first check at least winsizeKeepFor after that write that does not find
+// the replaced size disarms it, and output and input go back to one atomic
+// load. A put-back later than that is not caught.
+
+// winsizeKeepFor is how long after the write that armed it a check keeps
+// looking for the replaced size. The shell's read comes before the write and
+// its put-back straight after its read (125 us apart in the #1827 log), so
+// the put-back follows the write closely; a second leaves room for a shell
+// held between its two calls on a loaded machine.
+const winsizeKeepFor = time.Second
 
 // winsizeKeep is what it takes to find a replaced window size put back.
 // armed is read without the lock on each chunk of output and each input; the
 // rest is guarded by the lock that serializes the pane's window size writes.
 type winsizeKeep struct {
+	// armed is set by a write that changes the cells, and cleared by the
+	// first check at least winsizeKeepFor after it that finds no put-back.
 	armed atomic.Bool
+	// armedAt is when the write that last set armed happened.
+	armedAt time.Time
 	// wroteW and wroteH are the cells of the last write, replacedW and
 	// replacedH the cells the kernel had before the last write that changed
 	// them.
@@ -131,20 +148,31 @@ type winsizeKeep struct {
 	replacedW, replacedH int
 }
 
-// wrote records a successful write of w by h cells over oldW by oldH, which
-// readOld says were read.
-func (k *winsizeKeep) wrote(oldW, oldH int, readOld bool, w, h int) {
+// wrote records a successful write at now of w by h cells over oldW by oldH,
+// which readOld says were read.
+func (k *winsizeKeep) wrote(oldW, oldH int, readOld bool, w, h int, now time.Time) {
 	k.wroteW, k.wroteH = w, h
 	if readOld && (oldW != w || oldH != h) {
 		k.replacedW, k.replacedH = oldW, oldH
+		k.armedAt = now
 		k.armed.Store(true)
 	}
 }
 
-// putBack reports whether a kernel size of w by h cells is the replaced size
-// put back over the last write.
-func (k *winsizeKeep) putBack(w, h int) bool {
-	return k.armed.Load() && w == k.replacedW && h == k.replacedH && (w != k.wroteW || h != k.wroteH)
+// check reports whether a kernel size of w by h cells, read at now, is the
+// replaced size put back over the last write. Any other size read at least
+// winsizeKeepFor after the write that armed the keep disarms it.
+func (k *winsizeKeep) check(w, h int, now time.Time) (putBack bool) {
+	if !k.armed.Load() {
+		return false
+	}
+	if w == k.replacedW && h == k.replacedH && (w != k.wroteW || h != k.wroteH) {
+		return true
+	}
+	if now.Sub(k.armedAt) >= winsizeKeepFor {
+		k.armed.Store(false)
+	}
+	return false
 }
 
 // kernelCells reads the pty's window size in cells from the kernel. ok is
@@ -180,7 +208,7 @@ func (p *PTY) keepWinsize() {
 // caller holds winsizeMu.
 func (p *PTY) rewritePutBackLocked(now bool) {
 	w, h, ok := kernelCells(p.pty)
-	if !ok || !p.winsizeKeep.putBack(w, h) {
+	if !ok || !p.winsizeKeep.check(w, h, time.Now()) {
 		return
 	}
 	k := &p.winsizeKeep
