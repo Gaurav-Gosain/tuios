@@ -144,10 +144,10 @@ func TestKittyImageComesBackAfterLeavingThePane(t *testing.T) {
 			}
 			host.mark("shown")
 			runToExit(t, term, "clear; cat "+seq+"; echo; echo AFT''ER")
-			time.Sleep(time.Second)
-			if len(switchPlacements(sinceMark(host.bytes(), "shown"))) == 0 {
-				t.Fatalf("the host never placed the image\n%s", graphicsReport(host.bytes()))
-			}
+			waitUntil(t, "the host places the image", uiTimeout, func() (bool, string) {
+				shown := sinceMark(host.bytes(), "shown")
+				return len(switchPlacements(shown)) > 0, graphicsReport(shown)
+			})
 
 			shownAt := lastPlacedAt(sinceMark(host.bytes(), "shown"))
 			report := &strings.Builder{}
@@ -167,7 +167,12 @@ func TestKittyImageComesBackAfterLeavingThePane(t *testing.T) {
 				}
 				waitNoClientOn(t, base, "main")
 			}
-			time.Sleep(time.Second)
+			if how != "reattach" {
+				waitUntil(t, "the host takes the image down while its pane is away", uiTimeout, func() (bool, string) {
+					away := sinceMark(host.bytes(), "away")
+					return bytes.Contains(away, []byte("a=d")), graphicsReport(away)
+				})
+			}
 			away := sinceMark(host.bytes(), "away")
 			fmt.Fprintf(report, "away:\n%s\n", graphicsReport(away))
 			if how != "reattach" && !bytes.Contains(away, []byte("a=d")) {
@@ -193,7 +198,10 @@ func TestKittyImageComesBackAfterLeavingThePane(t *testing.T) {
 			if err := term.WaitForText("AFTER", uiTimeout); err != nil {
 				t.Fatalf("the pane's text did not come back: %v\n%s", err, term.Snapshot())
 			}
-			time.Sleep(2 * time.Second)
+			waitUntil(t, "the host places the image again, where it was, after the "+how, uiTimeout, func() (bool, string) {
+				back := sinceMark(host.bytes(), "back")
+				return lastPlacedAt(back) == shownAt, report.String() + "back:\n" + graphicsReport(back)
+			})
 			back := sinceMark(host.bytes(), "back")
 			fmt.Fprintf(report, "back:\n%s\n", graphicsReport(back))
 			saveFrame(t, term, "kitty-back-"+how)
@@ -257,11 +265,13 @@ func TestKittyImageRemovedStaysGone(t *testing.T) {
 				runToExit(t, term, "clear; cat "+seq+"; cat "+seq+"; echo")
 			default:
 				runToExit(t, term, "clear; cat "+seq+"; echo")
-				time.Sleep(time.Second)
+				waitUntil(t, "the host places the image", uiTimeout, func() (bool, string) {
+					return len(switchPlacements(host.bytes())) > 0, graphicsReport(host.bytes())
+				})
 				runToExit(t, term, c.cmd)
 			}
 			runToExit(t, term, "echo AFT''ER")
-			time.Sleep(time.Second)
+			pause(t, "the daemon's emulator reads the pane's output on its own goroutine, and the log must have taken the last command before the switch", time.Second)
 
 			if out, err := tuiosCLI(t, base, "switch-session", "-s", "main", "other"); err != nil {
 				t.Fatalf("switch to other: %v: %s", err, out)
@@ -275,7 +285,7 @@ func TestKittyImageRemovedStaysGone(t *testing.T) {
 			if err := term.WaitForText("AFTER", uiTimeout); err != nil {
 				t.Fatalf("the pane's text did not come back: %v\n%s", err, term.Snapshot())
 			}
-			time.Sleep(2 * time.Second)
+			pause(t, "nothing may be placed after the switch back, and only time shows that the replay sent nothing", 2*time.Second)
 			back := sinceMark(host.bytes(), "back")
 			report := graphicsReport(back)
 			if err := os.WriteFile(filepath.Join(artifactDir(t), "kitty-removed-"+c.name+".txt"), []byte(report), 0o644); err != nil {
