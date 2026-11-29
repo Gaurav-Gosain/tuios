@@ -35,6 +35,7 @@ var internalEnvVars = map[string]string{
 	"TUIOS_NO_PRESHAPED":         "a developer sets it to compare two render paths",
 	"TUIOS_RAIL_CHECK":           "a developer sets it to find a stale rail cache",
 	"TUIOS_INTEGRATION_ID":       "a marker in the files tuios integration install writes",
+	"TUIOS_INTEGRATION_VERSION":  "a marker in the files tuios integration install writes",
 	"TUIOS_PANE":                 "a prefix that plugin commands match, not a variable",
 }
 

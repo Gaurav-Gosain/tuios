@@ -20,15 +20,17 @@ import (
 	"charm.land/lipgloss/v2"
 	xpty "github.com/charmbracelet/x/xpty"
 
+	"tuios.dev/vt"
+
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/debuglog"
+	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/guestenv"
 	"github.com/Gaurav-Gosain/tuios/internal/ptyspawn"
 	"github.com/Gaurav-Gosain/tuios/internal/scrollclear"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
 	"github.com/Gaurav-Gosain/tuios/internal/shellinteg"
 	"github.com/Gaurav-Gosain/tuios/internal/textedit"
-	"tuios.dev/vt"
 )
 
 // ioMu guards the emulator cell buffer: the PTY reader and the daemon output
@@ -1008,7 +1010,7 @@ func NewWindowInCell(dir, id, title string, x, y, width, height, z int, exitChan
 			"COLORTERM="+colorTerm,
 			"TERM_PROGRAM="+guestTermProgram(command),             // Terminal identity guests can act on
 			"TERM_PROGRAM_VERSION="+guestenv.TermProgramVersion(), // Version for compatibility checking
-			"TUIOS_WINDOW_ID="+id,
+			envvars.WindowID+"="+id,
 			guestKittyAnimation(), // whether a=f frame edits reach the host
 		)
 		// The shell starts with the prompt marks on, as a daemon pane's does.

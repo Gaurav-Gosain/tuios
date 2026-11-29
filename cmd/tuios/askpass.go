@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -100,7 +101,7 @@ func runAsAskpass(args []string) int {
 // answer and the daemon's status: answered, terminal (ask on the terminal
 // instead), no_inbox, or how the prompt ended.
 func askpassDaemon(prompt string, terminal, noInbox bool) ([]byte, string, error) {
-	sock := os.Getenv("TUIOS_SOCKET")
+	sock := os.Getenv(envvars.Socket)
 	if sock == "" {
 		return nil, "", errors.New("no tuios daemon runs this pane")
 	}

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/childproc"
+	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/shquote"
 )
 
@@ -227,7 +228,7 @@ func probeSocketTool(tool string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	cmd := childproc.CommandContext(ctx, "sh", "-c", "w="+strconv.Itoa(forwarderShortWait)+"; "+connector(tool))
-	cmd.Env = append(os.Environ(), "TUIOS_SOCKET="+path)
+	cmd.Env = append(os.Environ(), envvars.Socket+"="+path)
 	cmd.Stdin = strings.NewReader("{}\n")
 	out, err := cmd.Output()
 	return err == nil && bytes.Equal(out, []byte(want))

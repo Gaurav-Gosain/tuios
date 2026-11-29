@@ -10,10 +10,12 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/spf13/cobra"
+
+	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
-	"github.com/spf13/cobra"
 )
 
 // taskAttachment is one attachment as the task verbs return it.
@@ -220,7 +222,7 @@ func readAttachFile(path string) ([]byte, error) {
 // card another machine owns is attached through this machine's daemon, for
 // the pane the command runs in, as a claim is.
 func attachCall(f taskFlags, params map[string]any) error {
-	if host, sess, _, err := resolveTarget(f.session, ""); err == nil && host != "" && os.Getenv("TUIOS_PANE_ID") != "" {
+	if host, sess, _, err := resolveTarget(f.session, ""); err == nil && host != "" && os.Getenv(envvars.PaneID) != "" {
 		return attachForward(f, host, sess, params)
 	}
 	t, err := dialSessionTarget(f.session)

@@ -1,13 +1,17 @@
 package config
 
-import "os"
+import (
+	"os"
+
+	"github.com/Gaurav-Gosain/tuios/internal/envvars"
+)
 
 // ThisMachine is the name this machine signs a request with when the far side
 // is another machine: TUIOS_HOST inside a pane, which the daemon set from the
 // hostname, else the hostname. It is a claim the far side cannot check, and it
 // is shown there as one.
 func ThisMachine() string {
-	if h := os.Getenv("TUIOS_HOST"); h != "" {
+	if h := os.Getenv(envvars.Host); h != "" {
 		return h
 	}
 	h, err := os.Hostname()
