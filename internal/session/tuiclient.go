@@ -1842,15 +1842,28 @@ func (c *TUIClient) KillSessionByName(name string) error {
 // use: an emulator that survived keeps its own history and merges just what
 // scrolled off while it was away. Pass zero for a fresh emulator.
 func (c *TUIClient) GetTerminalState(ptyID string, maxScrollback, have int) (*TerminalState, error) {
+	state, _, err := c.getTerminalState(ptyID, maxScrollback, have, false)
+	return state, err
+}
+
+// GetTerminalStateWithGraphics is GetTerminalState with the pane's kitty
+// graphics commands, for a client that draws kitty images and restores the
+// pane into a fresh emulator. See kitty_replay.go.
+func (c *TUIClient) GetTerminalStateWithGraphics(ptyID string, maxScrollback, have int) (*TerminalState, []KittyReplay, error) {
+	return c.getTerminalState(ptyID, maxScrollback, have, true)
+}
+
+func (c *TUIClient) getTerminalState(ptyID string, maxScrollback, have int, graphics bool) (*TerminalState, []KittyReplay, error) {
 	msg, err := NewMessage(MsgGetTerminalState, &GetTerminalStatePayload{
 		PTYID:              ptyID,
 		IncludeScrollback:  maxScrollback >= 0,
 		MaxScrollbackLines: max(maxScrollback, 0),
 		HaveScrollback:     max(have, 0),
 		Packed:             true,
+		Graphics:           graphics,
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	// A daemon that tags its replies answers this request and no other with
@@ -1877,7 +1890,7 @@ func (c *TUIClient) GetTerminalState(ptyID string, maxScrollback, have int) (*Te
 	}
 	resp, err := c.sendAndWaitMatching(msg, forThisPane, MsgTerminalState, MsgError)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	switch resp.Type {
@@ -1886,29 +1899,29 @@ func (c *TUIClient) GetTerminalState(ptyID string, maxScrollback, have int) (*Te
 		if payload == nil {
 			payload = &TerminalStatePayload{}
 			if err := resp.ParsePayload(payload); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 		}
 		if payload.PTYID != ptyID {
 			// A tagged reply is the answer to this request, so this is a
 			// daemon fault, and the state is not applied to the wrong pane.
-			return nil, errfmt.Errorf("get terminal state: the daemon answered for pane %s, not %s", shortID(payload.PTYID), shortID(ptyID))
+			return nil, nil, errfmt.Errorf("get terminal state: the daemon answered for pane %s, not %s", shortID(payload.PTYID), shortID(ptyID))
 		}
 		// The cells were asked for packed and stay packed: ApplyTerminalState
 		// reads them in that form. They are checked here, so a malformed
 		// snapshot fails the request rather than being half applied.
 		if err := payload.State.CheckPacked(); err != nil {
-			return nil, errfmt.Errorf("get terminal state: %w", err)
+			return nil, nil, errfmt.Errorf("get terminal state: %w", err)
 		}
-		return payload.State, nil
+		return payload.State, payload.Graphics, nil
 
 	case MsgError:
 		var errPayload ErrorPayload
 		_ = resp.ParsePayload(&errPayload)
-		return nil, errfmt.Errorf("get terminal state failed: %s", errPayload.Message)
+		return nil, nil, errfmt.Errorf("get terminal state failed: %s", errPayload.Message)
 
 	default:
-		return nil, errfmt.Errorf("unexpected response: %d", resp.Type)
+		return nil, nil, errfmt.Errorf("unexpected response: %d", resp.Type)
 	}
 }
 

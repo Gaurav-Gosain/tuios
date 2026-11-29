@@ -33,6 +33,11 @@ type KittyPassthrough struct {
 
 	mu      sync.Mutex
 	enabled bool
+	// replayWin is the window whose kept commands are being run again, and
+	// replayX, replayY the cell the current one was given at. See
+	// kitty_replay.go.
+	replayWin        string
+	replayX, replayY int
 	// inlineGraphics indicates the host terminal is the browser client, whose
 	// vendored webterm bundle carries a kitty overlay that renders placements
 	// as absolutely-positioned DOM canvases. In this mode, file-based

@@ -1208,13 +1208,15 @@ func (d *Daemon) handleGetTerminalState(cs *connState, msg *Message) error {
 		maxScrollback = payload.MaxScrollbackLines
 	}
 	var state *TerminalState
+	var graphics []KittyReplay
 	if payload.Packed {
-		state = pty.GetTerminalStatePacked(maxScrollback, payload.HaveScrollback)
+		state, graphics = pty.terminalStatePacked(maxScrollback, payload.HaveScrollback, payload.Graphics)
 	} else {
-		state = pty.GetTerminalState(maxScrollback, payload.HaveScrollback)
+		state, graphics = pty.terminalState(maxScrollback, payload.HaveScrollback, payload.Graphics)
 	}
 	return d.reply(cs, msg, MsgTerminalState, &TerminalStatePayload{
-		PTYID: payload.PTYID,
-		State: state,
+		PTYID:    payload.PTYID,
+		State:    state,
+		Graphics: graphics,
 	})
 }

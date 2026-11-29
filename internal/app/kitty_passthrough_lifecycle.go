@@ -218,6 +218,12 @@ func (m *OS) setupKittyPassthrough(window *terminal.Window) {
 		// come a round trip later. See session.Session.SetKittyAnimation.
 		answer := clientAnswersKittyCommand(win.DaemonMode, cmd.Action)
 
+		// A kept command run again for a restored pane goes at the cell it
+		// was given at, and the program hears nothing of it. See
+		// kitty_replay.go.
+		replayX, replayY, replayed := kp.replayCell(win.ID)
+		answer = answer && !replayed
+
 		// On a host without graphics a kitty picture is drawn as glyphs,
 		// as a sixel one is (kitty_symbols.go). The passthrough below then
 		// sends nothing, and still answers a query as before.
@@ -234,6 +240,8 @@ func (m *OS) setupKittyPassthrough(window *terminal.Window) {
 		cursorPos := win.Terminal.CursorPosition()
 		if cmd.Placeholder {
 			cursorPos.X, cursorPos.Y = cmd.CellX, cmd.CellY
+		} else if replayed {
+			cursorPos.X, cursorPos.Y = replayX, replayY
 		}
 		scrollbackLen := win.Terminal.ScrollbackLen() //tuios:allow-history the kitty and text sizing placements count rows in the client emulator
 		// This callback runs on the PTY-reader goroutine while the update loop
@@ -265,7 +273,7 @@ func (m *OS) setupKittyPassthrough(window *terminal.Window) {
 		)
 		// Reserve space in guest terminal for the image placement
 		// Only move cursor when C=0 (default behavior), not when C=1 (no cursor move)
-		if result != nil && result.Rows > 0 && result.CursorMove == 0 {
+		if result != nil && result.Rows > 0 && result.CursorMove == 0 && !replayed {
 			win.Terminal.ReserveImageSpace(result.Rows, result.Cols)
 		}
 	})

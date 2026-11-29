@@ -967,6 +967,11 @@ type GetTerminalStatePayload struct {
 	// the Packed fields) instead of as [][]CellState. A daemon that predates
 	// the field ignores it and sends cells, which every client reads.
 	Packed bool `json:"packed,omitempty"`
+	// Graphics asks for the pane's kitty graphics commands with the state,
+	// for a client that draws kitty images. See kitty_replay.go. A daemon
+	// that predates the field sends none, and the pane shows its text alone,
+	// as it did before.
+	Graphics bool `json:"graphics,omitempty"`
 }
 
 // TerminalStatePayload contains the terminal state response.
@@ -974,6 +979,9 @@ type GetTerminalStatePayload struct {
 type TerminalStatePayload struct {
 	PTYID string         `json:"pty_id"`
 	State *TerminalState `json:"state"`
+	// Graphics is the pane's kitty graphics commands, when they were asked
+	// for.
+	Graphics []KittyReplay `json:"graphics,omitempty"`
 }
 
 // ExecuteCommandPayload requests execution of a tape command.

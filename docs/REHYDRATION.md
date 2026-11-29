@@ -657,6 +657,39 @@ program that repaints on SIGWINCH draws its screen whole again. A shell prompt
 is not repainted, and what scrolled by during the hole is not in the
 scrollback. See [SESSIONS.md](SESSIONS.md#limits).
 
+## Kitty images
+
+A snapshot holds cells. A kitty image is not in a cell: the host terminal draws
+it. So a pane restored from a snapshot came back with its text and without its
+images, on attach and on a switch back to its session (#2616).
+
+The daemon keeps the kitty graphics commands of each pane
+(`internal/session/kitty_replay.go`). It keeps each command as the program sent
+it, with the cell the cursor was on. On the main screen the row counts from the
+start of the scrollback, so it stays correct while the pane scrolls. A client
+that draws kitty images asks for the commands with the snapshot
+(`GetTerminalStatePayload.Graphics`). It runs them through the pane's emulator
+after the snapshot, with the cursor that the passthrough reads set to each
+command's cell (`internal/app/kitty_replay.go`). The program gets no reply,
+and its cursor does not move.
+
+The log keeps only what can still be on the screen:
+
+- A new upload of a named image replaces the old one and its placements, as in
+  kitty.
+- A delete of an image, or of all images, removes those commands.
+- A screen clear removes the commands of that screen. A change to or from the
+  alternate screen removes the commands of the alternate screen.
+- A command on a row that left the scrollback goes when a client asks.
+
+The log does not keep uploads that name a file or a shared memory object, or
+animation frames. One pane keeps at most 16 MiB, and the daemon keeps at most
+64 MiB for all panes. Past either limit, the oldest commands go first. An idle
+pane costs nothing.
+
+A workspace switch does not use the log. The client keeps the image on the
+host, hides it, and shows it again.
+
 ## What the wire still does not carry
 
 Known and deliberate, so the next person does not have to rediscover them:

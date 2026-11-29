@@ -1846,7 +1846,11 @@ func (kp *KittyPassthrough) forwardPlace(
 	buf.WriteString("\x1b\\")
 	buf.WriteString("\x1b8") // Restore cursor position
 
-	if fits {
+	// A command run again for a pane just restored (kitty_replay.go) is given
+	// at its row, which can be in the scrollback, and before the pane has
+	// its place on the screen. The refresh pass places it.
+	replayed := kp.replayWin != "" && kp.replayWin == windowID
+	if fits && !replayed {
 		kp.pendingOutput = append(kp.pendingOutput, buf.Bytes()...)
 	}
 
@@ -1857,9 +1861,9 @@ func (kp *KittyPassthrough) forwardPlace(
 		PlacementID:      base,
 		GuestPlacementID: cmd.PlacementID,
 		placedSlices:     1,
-		sentAsIs:         fits,
+		sentAsIs:         fits && !replayed,
 		// Not on the host yet, so the refresh pass places it.
-		Hidden:       !fits,
+		Hidden:       !fits || replayed,
 		WindowID:     windowID,
 		GuestX:       cursorX,
 		AbsoluteLine: scrollbackLen + cursorY,

@@ -1893,7 +1893,16 @@ func (m *OS) RestoreTerminalStates() error {
 
 	for _, w := range m.Windows {
 		if w.DaemonMode && w.PTYID != "" {
-			state, err := m.DaemonClient.GetTerminalState(w.PTYID, m.SnapshotScrollback, m.snapshotHave(w))
+			// The pane's kitty images come with its text, for a client that
+			// draws them. See kitty_replay.go.
+			var state *session.TerminalState
+			var graphics []session.KittyReplay
+			var err error
+			if m.KittyPassthrough != nil && m.KittyPassthrough.IsEnabled() {
+				state, graphics, err = m.DaemonClient.GetTerminalStateWithGraphics(w.PTYID, m.SnapshotScrollback, m.snapshotHave(w))
+			} else {
+				state, err = m.DaemonClient.GetTerminalState(w.PTYID, m.SnapshotScrollback, m.snapshotHave(w))
+			}
 			if err != nil {
 				m.LogError("Failed to get terminal state for PTY %s: %v", shortID(w.PTYID), err)
 				continue
@@ -1906,6 +1915,7 @@ func (m *OS) RestoreTerminalStates() error {
 				// size is wider or taller than the snapshot as often as not.
 				w.ResizeEmulatorToSnapshot(state.Width, state.Height)
 				m.restoreTerminalContent(w, state)
+				m.replayKittyGraphics(w, graphics)
 				// Remembered for the subscribe that SetupPTYOutputHandlers is
 				// about to make, so the stream resumes where this snapshot
 				// ends. The two halves are in different functions because the

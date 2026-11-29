@@ -2548,6 +2548,11 @@ func (m *OS) rebuildForSession(state *session.SessionState, savedWidth, savedHei
 		if w.DaemonMode && w.PTYID != "" {
 			m.DaemonClient.UnsubscribePTY(w.PTYID)
 		}
+		// The host lets go of the pane's images. A switch back restores the
+		// pane from the daemon, images and all (kitty_replay.go).
+		if m.KittyPassthrough != nil {
+			m.KittyPassthrough.OnWindowClose(w.ID)
+		}
 		w.Close()
 	}
 

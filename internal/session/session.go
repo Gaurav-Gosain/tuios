@@ -1087,6 +1087,9 @@ type paneIO interface {
 // PTY represents a daemon-managed pseudo-terminal.
 type PTY struct {
 	ID string
+	// kittyReplay is the pane's kitty graphics commands, for a client that
+	// restores the pane later. See kitty_replay.go.
+	kittyReplay kittyReplayLog
 	// largeSlot is the pane's one slot for a write of more than largeFrame
 	// bytes, and largeSince when the write holding it took it, in unix
 	// nanoseconds, or 0. See Write.
@@ -5258,11 +5261,20 @@ func (p *PTY) resizeStreamLocked(width, height int) error {
 // only those are sent. ScrollbackLen in the reply is always the true length, so
 // the caller's own arithmetic against it is unaffected by either bound.
 func (p *PTY) GetTerminalState(maxScrollback, have int) *TerminalState {
+	state, _ := p.terminalState(maxScrollback, have, false)
+	return state
+}
+
+// terminalState is GetTerminalState, with the pane's kitty graphics commands
+// when graphics is set. Both are read under one hold of terminalMu, which the
+// emulator holds while it takes a command, so every command is either in the
+// log or in the stream after the snapshot's Seq, never in both.
+func (p *PTY) terminalState(maxScrollback, have int, graphics bool) (*TerminalState, []KittyReplay) {
 	p.terminalMu.RLock()
 	defer p.terminalMu.RUnlock()
 
 	if p.terminal == nil {
-		return nil
+		return nil, nil
 	}
 
 	// The emulator's own size, not the pane's announced one. They differ only
@@ -5271,7 +5283,10 @@ func (p *PTY) GetTerminalState(maxScrollback, have int) *TerminalState {
 	// about to be handed one row of cells short.
 	state := TerminalStateOf(p.terminal, p.terminal.Width(), p.terminal.Height(), maxScrollback, have)
 	state.Seq = p.vtSeq
-	return state
+	if !graphics {
+		return state, nil
+	}
+	return state, p.kittyReplayLocked()
 }
 
 // GetTerminalStatePacked is GetTerminalState with the cells packed as they are
@@ -5285,16 +5300,27 @@ func (p *PTY) GetTerminalState(maxScrollback, have int) *TerminalState {
 // few bytes a cell and not for the packing: 1000 rows of a 207-column pane
 // held it for about 50 ms.
 func (p *PTY) GetTerminalStatePacked(maxScrollback, have int) *TerminalState {
+	state, _ := p.terminalStatePacked(maxScrollback, have, false)
+	return state
+}
+
+// terminalStatePacked is GetTerminalStatePacked, with the kitty graphics
+// commands as terminalState reads them.
+func (p *PTY) terminalStatePacked(maxScrollback, have int, graphics bool) (*TerminalState, []KittyReplay) {
 	p.terminalMu.RLock()
 	if p.terminal == nil {
 		p.terminalMu.RUnlock()
-		return nil
+		return nil, nil
 	}
 	state, finish := snapshot.CapturePacked(p.terminal, p.terminal.Width(), p.terminal.Height(), maxScrollback, have)
 	state.Seq = p.vtSeq
+	var gfx []KittyReplay
+	if graphics {
+		gfx = p.kittyReplayLocked()
+	}
 	p.terminalMu.RUnlock()
 	finish()
-	return state
+	return state, gfx
 }
 
 // CaptureContent renders the PTY's current screen (and optionally its
@@ -5490,6 +5516,8 @@ func (p *PTY) Close() error {
 	if p.gate != nil {
 		p.gate.wake()
 	}
+
+	p.kittyReplay.close()
 
 	// Mark the VT emulator closed so forwardTerminalResponses returns EOF on
 	// its next read. (A read already blocked in the response pipe is only
@@ -5811,6 +5839,9 @@ func (s *Session) setUpPaneTerminal(pty *PTY, terminal vt.Terminal) {
 			}
 		},
 		AltScreen: func(on bool) {
+			// Entered or left, the alternate screen starts over, and the
+			// images on it are gone.
+			pty.kittyReplay.clearScreen(true)
 			pty.emit(SessionEvent{Type: EventModeChanged, Mode: "alt-screen", Enabled: on})
 		},
 		// Recorded, not applied: this fires with the terminal lock held, and
@@ -5891,6 +5922,9 @@ func (s *Session) setUpPaneTerminal(pty *PTY, terminal vt.Terminal) {
 	// payload of a frame that only the clients draw.
 	remotePane := pty.host != ""
 	terminal.SetKittyHeaderOnly(true)
+	// A screen clear takes that screen's images with it, here as on the host.
+	terminal.KittyMainState().SetClearCallback(func() { pty.kittyReplay.clearScreen(false) })
+	terminal.KittyAltState().SetClearCallback(func() { pty.kittyReplay.clearScreen(true) })
 	// A file a pane on another machine names for an upload is a path over
 	// there. Checked here, the answer would tell that pane what files this
 	// machine has.
@@ -5905,6 +5939,7 @@ func (s *Session) setUpPaneTerminal(pty *PTY, terminal vt.Terminal) {
 		if response := kittyAnimationRefusal(cmd, remotePane, pty.owner().kittyAnimation.Load()); response != nil {
 			terminal.WriteResponse(response)
 		}
+		pty.kittyReplay.note(cmd, rawData, kittyReplayPosOf(terminal))
 		// With no client attached to this pane, nothing will read the object
 		// a shared memory frame names. See kitty_medium.go.
 		if !remotePane && pty.subscriberCount.Load() == 0 {
