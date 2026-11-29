@@ -42,8 +42,8 @@ type startupRig struct {
 // newStartupRig brings all of that up with the given [startup] config.
 //
 // It does not reuse the rehydration rig's attachClientOS: that one hardcodes a
-// default config, and the whole question here is what a non-default [startup]
-// section does on the attach path.
+// config with [startup] tiling off, and the whole question here is what a
+// [startup] section does on the attach path.
 func newStartupRig(t *testing.T, cfg *config.UserConfig, arrange bool) *startupRig {
 	t.Helper()
 	ownSocket(t)

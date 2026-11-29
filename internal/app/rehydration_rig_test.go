@@ -209,6 +209,15 @@ func (r *rig) attach() {
 // attachClientOS is the client-side attach sequence on its own, so a test that
 // needs two clients on one session gets the second one by the same route as the
 // first rather than by a second implementation of it.
+//
+// The client's config is the default one with [startup] tiling off. This client
+// never pushes its state, so the daemon keeps every window of a rig session
+// Unplaced, and a switch back to the rig's own session would apply [startup]
+// tiling to a session a real client would already have arranged by its first
+// push. The layout a switch lands on is covered elsewhere: by
+// TestSwitchToAnUnarrangedSessionAppliesStartup and
+// TestInboxJumpTilesAnUnarrangedFarSession in e2e/tui, and on the attach path by
+// the startup tests of this package.
 func attachClientOS(t *testing.T, name string, cols, rows int, keepExits bool) (*OS, *session.TUIClient) {
 	t.Helper()
 
@@ -223,8 +232,10 @@ func attachClientOS(t *testing.T, name string, cols, rows int, keepExits bool) (
 	c.StartReadLoop()
 	t.Cleanup(func() { _ = c.Close() })
 
+	cfg := config.DefaultConfig()
+	cfg.Startup.Tiled = false
 	m := NewOS(OSOptions{
-		UserConfig:      config.DefaultConfig(),
+		UserConfig:      cfg,
 		IsDaemonSession: true,
 		DaemonClient:    c,
 		SessionName:     c.SessionName(),
