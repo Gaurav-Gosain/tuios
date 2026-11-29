@@ -510,9 +510,15 @@ Two things had to be true for that rule to hold, and neither was:
   row the snapshot ended to the row under it. `ApplyTerminalState` sets them
   last, through `RestoreSoftWraps`. A daemon from before the fields sends
   neither, which reads as no row wrapped. The ghostty backend reproduces each
-  flag by typing the row out to the edge in its restore synthesis; the one it
-  cannot reproduce is the newest history row carrying on into the screen,
-  which it reads as ending. `TestApplyTerminalStateClearsStaleWraps` and
+  flag by typing the row out to the edge in its restore synthesis. The newest
+  history row carries on into the screen, which is painted separately, so
+  the synthesis prints one blank after it to make the library wrap it, and
+  erases only that blank, which keeps the top screen row marked as its
+  continuation. The library reflows its whole history on a width change, so
+  a client that read that row as ending broke the line at the seam, one row
+  apart from the daemon. A surviving emulator types its rows with autowrap
+  on whatever the guest left, and gets the guest's mode back after.
+  `TestApplyTerminalStateClearsStaleWraps` and
   `TestApplyTerminalStateCarriesWraps` run on both backends.
 - **A snapshot is matched to the request it answers.** The client matched
   replies by message type, and the daemon answers a failed subscribe, which

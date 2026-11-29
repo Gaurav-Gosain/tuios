@@ -1,6 +1,8 @@
 package session
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -85,35 +87,73 @@ func TestApplyTerminalStateWithoutWrapBitsClearsFlags(t *testing.T) {
 	}
 }
 
-// The positive half, and the loss on attach this fixes: a fresh emulator
-// rebuilt from a snapshot gets the wraps the pane had, on the screen and in
-// the history.
+// The positive half, and the loss on attach this fixes: an emulator rebuilt
+// from a snapshot gets the wraps the pane had, on the screen and in the
+// history, the newest history row included. That row carries on into the
+// screen, so it is where a later width change joins the history to the
+// screen: rebuilt and daemon emulators must reflow to the same rows, wider
+// and narrower. Row one of each input pair wraps and the pairs end with a
+// newline, enough of them to push the first pairs into history. "fresh" is
+// the emulator an attach rebuilds; "surviving" is one a workspace switch
+// kept, which already holds the oldest history rows and is sent only the
+// rest. "surviving-autowrap-off" left while the guest had autowrap off, after
+// the rows the snapshot sends had wrapped. The guest ends with its cursor on
+// the second row: libghostty keeps the rows above the cursor in place when
+// the pane grows, and counts the rows that continue a wrapped one to do it.
 func TestApplyTerminalStateCarriesWraps(t *testing.T) {
-	// Row one of each pair wraps; the pairs end with a newline. Enough of
-	// them to push the first pairs into history.
-	input := strings.Repeat("0123456789abc\r\n", 4)
-	daemon := wrapTerm(t, input)
-	fresh := vt.NewWithScrollback(wrapW, wrapH, 100)
-	t.Cleanup(func() { _ = fresh.Close() })
+	pair := "0123456789abc\r\n"
+	awmOff := "h\r\n" + pair + "0123456789abc\x1b[?7l"
+	for _, tc := range []struct {
+		name, stream, prior string
+	}{
+		{"fresh", strings.Repeat(pair, 4), ""},
+		{"surviving", strings.Repeat(pair, 4), strings.Repeat(pair, 3)},
+		{"surviving-autowrap-off", awmOff + "\r\nc\r\nd\r\ne", awmOff},
+	} {
+		for _, size := range [][2]int{{wrapW + 6, wrapH}, {wrapW - 4, wrapH}, {wrapW - 4, wrapH + 3}} {
+			t.Run(fmt.Sprintf("%s/to-%dx%d", tc.name, size[0], size[1]), func(t *testing.T) {
+				daemon := wrapTerm(t, tc.stream+"\x1b[2;1H")
+				client := wrapTerm(t, tc.prior)
 
-	state := TerminalStateOf(daemon, wrapW, wrapH, 100, 0)
-	ApplyTerminalState(fresh, state)
+				state := TerminalStateOf(daemon, wrapW, wrapH, 100, client.ScrollbackLen())
+				ApplyTerminalState(client, state)
 
-	if got, want := rowWraps(t, fresh), rowWraps(t, daemon); !sameFlags(got, want) {
-		t.Errorf("screen wrap flags %v, want %v", got, want)
-	}
-	n := daemon.ScrollbackLen()
-	if fresh.ScrollbackLen() != n {
-		t.Fatalf("history holds %d rows, want %d", fresh.ScrollbackLen(), n)
-	}
-	// The newest history row carries on into the screen; the ghostty
-	// synthesis cannot reproduce that one (see ghosttyRestore), so it is
-	// left out of the comparison on both backends.
-	for i := range n - 1 {
-		got, _ := fresh.ScrollbackSoftWrapped(i)
-		want, _ := daemon.ScrollbackSoftWrapped(i)
-		if got != want {
-			t.Errorf("history row %d (%q): wrapped = %v, want %v", i, fresh.ScrollbackLine(i).String(), got, want)
+				if got, want := rowWraps(t, client), rowWraps(t, daemon); !sameFlags(got, want) {
+					t.Errorf("screen wrap flags %v, want %v", got, want)
+				}
+				n := daemon.ScrollbackLen()
+				if client.ScrollbackLen() != n {
+					t.Fatalf("history holds %d rows, want %d", client.ScrollbackLen(), n)
+				}
+				for i := range n {
+					got, _ := client.ScrollbackSoftWrapped(i)
+					want, _ := daemon.ScrollbackSoftWrapped(i)
+					if got != want {
+						t.Errorf("history row %d (%q): wrapped = %v, want %v", i, client.ScrollbackLine(i).String(), got, want)
+					}
+				}
+
+				daemon.Resize(size[0], size[1])
+				client.Resize(size[0], size[1])
+				if got, want := historyText(client), historyText(daemon); !slices.Equal(got, want) {
+					t.Errorf("history after a resize %q, want %q", got, want)
+				}
+				if got, want := client.String(), daemon.String(); got != want {
+					t.Errorf("screen after a resize %q, want %q", got, want)
+				}
+				if got, want := client.CursorPosition(), daemon.CursorPosition(); got != want {
+					t.Errorf("cursor after a resize %v, want %v", got, want)
+				}
+			})
 		}
 	}
+}
+
+// historyText is each history row's text, oldest first.
+func historyText(term vt.Terminal) []string {
+	out := make([]string, term.ScrollbackLen())
+	for i := range out {
+		out[i] = term.ScrollbackLine(i).String()
+	}
+	return out
 }

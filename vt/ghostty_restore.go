@@ -96,7 +96,7 @@ func (t *GhosttyTerminal) flushRestoreLocked() {
 		if t.activeAltLiveLocked() {
 			seq.WriteString("\x1b[?1049l\x1b[?1047l")
 		}
-		seq.WriteString("\x1b[?40l\x1b[?69l\x1b[r\x1b[?6l\x1b[4l\x1b[20l\x1b(B\x1b)B\x1b*B\x1b+B\x0f\x1b[0m\x1b[0\"q\x1b]8;;\x1b\\\x1b[2J\x1b[H")
+		seq.WriteString("\x1b[?40l\x1b[?69l\x1b[r\x1b[?6l\x1b[?7h\x1b[4l\x1b[20l\x1b(B\x1b)B\x1b*B\x1b+B\x0f\x1b[0m\x1b[0\"q\x1b]8;;\x1b\\\x1b[2J\x1b[H")
 	} else {
 		seq.WriteString("\x1bc")
 	}
@@ -116,8 +116,10 @@ func (t *GhosttyTerminal) flushRestoreLocked() {
 
 	if len(r.scrollback) > 0 {
 		off := len(r.historyWraps) - len(r.scrollback)
+		wrapped := func(i int) bool { return off+i >= 0 && r.historyWraps[off+i] }
+		seam := wrapped(len(r.scrollback) - 1)
 		for i, line := range r.scrollback {
-			if i < len(r.scrollback)-1 && off+i >= 0 && r.historyWraps[off+i] {
+			if wrapped(i) {
 				appendStyledLine(&seq, padLine(line, t.width))
 				seq.WriteString("\x1b[0m")
 				continue
@@ -125,12 +127,19 @@ func (t *GhosttyTerminal) flushRestoreLocked() {
 			appendStyledLine(&seq, trimTrailingBlanks(line))
 			seq.WriteString("\x1b[0m\r\n")
 		}
+		if seam {
+			seq.WriteByte(' ')
+		}
 		rows := min(len(r.scrollback), t.height-1)
 		fmt.Fprintf(&seq, "\x1b[%d;1H", t.height)
 		for range rows {
 			seq.WriteByte('\n')
 		}
-		seq.WriteString("\x1b[2J\x1b[H")
+		if seam {
+			seq.WriteString("\x1b[H\x1b[X")
+		} else {
+			seq.WriteString("\x1b[2J\x1b[H")
+		}
 	}
 
 	altActive := r.hasAltScreen && r.altScreen
