@@ -561,15 +561,26 @@ func (m *OS) applyRailGitChanged(msg railGitChangedMsg) tea.Cmd {
 func (m *OS) railGitStop() {
 	lv := &m.railGitLive
 	m.railGit = railGitState{gen: m.railGit.gen + 1, seq: m.railGit.seq + 1}
-	go func() {
-		lv.mu.Lock()
-		defer lv.mu.Unlock()
-		if lv.set != nil {
-			lv.set.Close()
-			lv.set = nil
-		}
-		lv.closeStop()
-		lv.ch, lv.key = nil, ""
-		lv.gen++
-	}()
+	go railGitEndWatch(lv)
+}
+
+// stopRailGitWatch ends the marks' watch for good, when the client exits. An
+// SSH or web client is a goroutine in a long-lived server, so a watch left up
+// would keep its listener and the model alive after the session ended.
+func (m *OS) stopRailGitWatch() {
+	m.railGit = railGitState{gen: m.railGit.gen + 1, seq: m.railGit.seq + 1}
+	railGitEndWatch(&m.railGitLive)
+}
+
+// railGitEndWatch closes the watch's set and its stop channel.
+func railGitEndWatch(lv *reviewLive) {
+	lv.mu.Lock()
+	defer lv.mu.Unlock()
+	if lv.set != nil {
+		lv.set.Close()
+		lv.set = nil
+	}
+	lv.closeStop()
+	lv.ch, lv.key = nil, ""
+	lv.gen++
 }

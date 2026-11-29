@@ -2697,6 +2697,7 @@ func (m *OS) Cleanup() {
 	// The git watch first: it nudges the files watch's channel, which
 	// stopFileWatch closes.
 	m.stopGitWatch()
+	m.stopRailGitWatch()
 	m.stopFileWatch()
 	m.stopThreadWatch()
 	// Ends every listener command the model armed, and the video frame writer.
