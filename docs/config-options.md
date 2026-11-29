@@ -77,6 +77,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="appearance.kitty_placeholders"></a>`appearance.kitty_placeholders` | string | `auto` | Draw images an app positions with kitty Unicode placeholders: auto, on, off Values: `auto`, `on`, `off`. |
 | <a id="appearance.link_click"></a>`appearance.link_click` | string | `both` | The click that opens a link: ctrl or shift, ctrl only, shift only, or none. Ctrl+click also works on macOS in Ghostty, kitty, WezTerm and Terminal.app. Cmd+click does not open a link there Values: `both`, `ctrl`, `shift`, `off`. |
 | <a id="appearance.link_hover"></a>`appearance.link_hover` | string | `safe` | The hover highlight: safe skips a pane whose guest tracks the mouse, always draws it everywhere Values: `safe`, `always`. |
+| <a id="appearance.link_label"></a>`appearance.link_label` | string | `on` | The label under a hovered link that shows the address and the click. Off hides the label. The underline and the click still work Values: `on`, `off`. |
 | <a id="appearance.link_opener"></a>`appearance.link_opener` | string | empty | The command that opens a web link. tuios puts the URL where %s is, or at the end. If this is empty, tuios uses $BROWSER, then the system opener. |
 | <a id="appearance.links"></a>`appearance.links` | string | `all` | Links the pointer picks up: off, only marked links (OSC 8), or plain URLs too Values: `off`, `marked`, `all`. |
 | <a id="appearance.master_count"></a>`appearance.master_count` | int | `1` | How many panes are master panes in the master-stack layout Range: 1 to 9. |
@@ -132,6 +133,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="appearance.window_button_style"></a>`appearance.window_button_style` | string | `dots` | Window controls as a filled pill or as macOS traffic lights Values: `pill`, `dots`. `--window-button-style` sets it for one run. |
 | <a id="appearance.window_button_zoom"></a>`appearance.window_button_zoom` | bool | `true` | Carry the third title bar control on a tiled pane, where it toggles the zoom |
 | <a id="appearance.window_chrome_background"></a>`appearance.window_chrome_background` | string | empty | Background under pane borders and title bars, the lines between shared-border panes and the capture marquee: off, theme, or a colour (#rrggbb, 0-255, a slot name or a role name); empty follows appearance.background |
+| <a id="appearance.window_mode_indicator"></a>`appearance.window_mode_indicator` | string | `bar` | What shows window mode as well as the dock's mode pill: bar shows the pill alone, border draws the focused border in the pill's colour, tint dims the text of every pane Values: `bar`, `border`, `tint`. |
 | <a id="appearance.window_title_align"></a>`appearance.window_title_align` | string | `auto` | Where a pane's title sits on its row. auto is the end away from the window buttons on the top row, and the middle on the bottom row. left, center and right are that place in the room the buttons leave Values: `auto`, `left`, `center`, `right`. |
 | <a id="appearance.window_title_format"></a>`appearance.window_title_format` | string | empty | Title template accepting {title}, {index} and {cwd} |
 | <a id="appearance.window_title_position"></a>`appearance.window_title_position` | string | `top` | Edge of the pane the title is drawn on Values: `bottom`, `top`, `hidden`. `--window-title-position` sets it for one run. |
@@ -660,7 +662,7 @@ The description of a table names its keys.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| <a id="profile"></a>`profile` | string | `keyboard` | A set of defaults. simple turns window mode off, puts the dock at the bottom with a row of buttons, and calls a workspace a tab. A key you set wins Values: `keyboard`, `simple`. |
+| <a id="profile"></a>`profile` | string | `keyboard` | A set of defaults. simple turns window mode off, puts the dock at the bottom with a row of buttons, gives the focus to the pane under the mouse, and calls a workspace a tab. A key you set wins Values: `keyboard`, `simple`. |
 
 ### sidebar
 

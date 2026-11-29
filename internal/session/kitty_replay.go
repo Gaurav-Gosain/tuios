@@ -3,6 +3,7 @@ package session
 import (
 	"bytes"
 	"encoding/base64"
+	"fmt"
 	"io"
 	"slices"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	uv "github.com/charmbracelet/ultraviolet"
 	"tuios.dev/vt"
 )
 
@@ -51,9 +53,11 @@ import (
 // bounded by kittyReplayPaneBytes per pane and kittyReplayTotalBytes for the
 // daemon. Past either bound the oldest commands go first.
 //
-// An image drawn with Unicode placeholder cells does not come back yet: the
-// daemon's emulator drops placeholder cells, so the snapshot has no cells for
-// the image to fill.
+// The daemon's emulator drops Unicode placeholder cells, so the snapshot has
+// none for an image drawn with them. The log keeps a placement at the image's
+// top-left cell instead (notePlaceholderLocked). A sixel image is kept too,
+// under an id its marker cells carry (noteSixel), and comes back where those
+// cells are.
 
 const (
 	// kittyReplayPaneBytes bounds the commands one pane keeps.
@@ -68,7 +72,21 @@ const (
 	// kept.
 	kittyReplayReadRate  = 16 << 20
 	kittyReplayReadBurst = 32 << 20
+	// maxKittyReplayBoxes bounds the virtual placement boxes one pane keeps.
+	// Past it they are forgotten together, and a placeholder image placed
+	// after that is drawn at its own size.
+	maxKittyReplayBoxes = 1024
 )
+
+// SixelReplay is one sixel image a client registers again when it restores a
+// pane. Its cells come back with the snapshot as marker cells that name ID.
+type SixelReplay struct {
+	// ID is the id the daemon gave the image, which the snapshot's marker
+	// cells carry.
+	ID uint32 `json:"id"`
+	// Data is the DCS payload: the parameters, the q and the sixel data.
+	Data []byte `json:"data"`
+}
 
 // KittyReplay is one graphics command a client runs again when it restores a
 // pane.
@@ -89,6 +107,12 @@ type kittyReplayEntry struct {
 	image uint32 // the guest's image id, or 0 for an unnamed upload
 	place uint32 // the guest's placement id, for a=p
 	act   vt.KittyGraphicsAction
+	// placeholder marks a place the log made for an image drawn with
+	// placeholder cells (notePlaceholderLocked).
+	placeholder bool
+	// sixel is the id the daemon gave a sixel image, whose body is its DCS
+	// payload, the parameters through the data. See noteSixel.
+	sixel uint32
 	alt   bool
 	row   int64 // main screen: scrollback base + scrollback length + cursor row. Alternate screen: cursor row.
 	col   int
@@ -107,6 +131,15 @@ type kittyReplayLog struct {
 	chunkAct          vt.KittyGraphicsAction
 	// first is the oldest scrollback row the log has pruned to.
 	first int64
+	// boxes is the cells each virtual placement declared, by image and
+	// placement id.
+	boxes map[[2]uint32][2]int
+	// sixelID is the last id given to a sixel image, and sixels how many
+	// entries hold one.
+	sixelID uint32
+	sixels  int
+	// marked says the pane's cells have carried a sixel id the log gave.
+	marked bool
 	// elsewhere says the pane runs on another machine, where the files its
 	// uploads name are.
 	elsewhere bool
@@ -135,15 +168,56 @@ type kittyReplayPos struct {
 // note keeps cmd, whose APC body is body. body is the parser's buffer, and
 // is copied when it is kept.
 func (l *kittyReplayLog) note(cmd *vt.KittyCommand, body []byte, at kittyReplayPos) {
-	if l == nil || cmd == nil || len(body) == 0 {
+	if l == nil || cmd == nil || (len(body) == 0 && !cmd.Placeholder) {
 		return
 	}
 	l.mu.Lock()
-	grew := l.noteLocked(cmd, body, at)
+	var grew bool
+	if cmd.Placeholder {
+		grew = l.notePlaceholderLocked(cmd, at)
+	} else {
+		grew = l.noteLocked(cmd, body, at)
+	}
 	l.mu.Unlock()
 	if grew {
 		trimKittyReplayLogs()
 	}
+}
+
+// notePlaceholderLocked keeps the place command the emulator makes when it
+// drops the top-left placeholder cell of an image (vt placeDroppedPlaceholder).
+// The daemon's emulator drops placeholder cells, so a snapshot holds blanks
+// where they were, and the replayed upload alone would draw nothing. Kept as
+// a plain placement at that cell, sized to the box the guest declared for
+// the image's virtual placement, it puts the picture back where its cells
+// were on any host. The caller holds l.mu.
+func (l *kittyReplayLog) notePlaceholderLocked(cmd *vt.KittyCommand, at kittyReplayPos) bool {
+	if cmd.ImageID == 0 {
+		return false
+	}
+	l.drop(func(e *kittyReplayEntry) bool {
+		return e.placeholder && e.alt == at.alt && e.image == cmd.ImageID && e.place == cmd.PlacementID
+	})
+	body := fmt.Appendf(nil, "Ga=p,i=%d,C=1,q=2", cmd.ImageID)
+	if cmd.PlacementID != 0 {
+		body = fmt.Appendf(body, ",p=%d", cmd.PlacementID)
+	}
+	if box, ok := l.boxes[[2]uint32{cmd.ImageID, cmd.PlacementID}]; ok {
+		body = fmt.Appendf(body, ",c=%d,r=%d", box[0], box[1])
+	}
+	return l.add(kittyReplayEntry{body: body, image: cmd.ImageID, place: cmd.PlacementID, act: vt.KittyActionPlace, placeholder: true, alt: at.alt, row: at.row, col: at.col}, nil, true)
+}
+
+// noteBox records the box a virtual placement declares, which a placeholder
+// place is sized to. The caller holds l.mu.
+func (l *kittyReplayLog) noteBox(cmd *vt.KittyCommand) {
+	if !cmd.Virtual || cmd.ImageID == 0 || cmd.Columns <= 0 || cmd.Rows <= 0 {
+		return
+	}
+	if l.boxes == nil || len(l.boxes) >= maxKittyReplayBoxes {
+		l.boxes = make(map[[2]uint32][2]int)
+	}
+	l.boxes[[2]uint32{cmd.ImageID, cmd.PlacementID}] = [2]int{cmd.Columns, cmd.Rows}
 }
 
 // noteLocked is note under l.mu. It reports whether the log grew.
@@ -163,6 +237,7 @@ func (l *kittyReplayLog) noteLocked(cmd *vt.KittyCommand, body []byte, at kittyR
 		return l.add(kittyReplayEntry{body: body, image: l.chunkImage, act: l.chunkAct, alt: at.alt, row: at.row, col: at.col}, nil, false)
 	}
 	body = byNumber(cmd, body)
+	l.noteBox(cmd)
 	switch cmd.Action {
 	case vt.KittyActionTransmit, vt.KittyActionTransmitPlace:
 		keep, owned := true, false
@@ -370,6 +445,9 @@ func (l *kittyReplayLog) add(e kittyReplayEntry, spare []byte, owned bool) bool 
 
 // dropFirst drops the oldest entry. The caller holds l.mu.
 func (l *kittyReplayLog) dropFirst() {
+	if l.entries[0].sixel != 0 {
+		l.sixels--
+	}
 	n := len(l.entries[0].body)
 	l.entries[0] = kittyReplayEntry{}
 	l.entries = l.entries[1:]
@@ -385,6 +463,9 @@ func (l *kittyReplayLog) drop(match func(*kittyReplayEntry) bool) {
 	l.entries = slices.DeleteFunc(l.entries, func(e kittyReplayEntry) bool {
 		if match(&e) {
 			freed += len(e.body)
+			if e.sixel != 0 {
+				l.sixels--
+			}
 			return true
 		}
 		return false
@@ -453,7 +534,7 @@ func (l *kittyReplayLog) replay(alt bool, top, first int64) []KittyReplay {
 	}
 	out := make([]KittyReplay, 0, len(l.entries))
 	for _, e := range l.entries {
-		if e.alt != alt {
+		if e.alt != alt || e.sixel != 0 {
 			continue
 		}
 		row := int(e.row)
@@ -502,6 +583,15 @@ func trimKittyReplayLogs() {
 	}
 }
 
+// kittyReplayCellPos is cell x, y of t's screen, as the log counts rows.
+func kittyReplayCellPos(t vt.Terminal, x, y int) kittyReplayPos {
+	if t.IsAltScreen() {
+		return kittyReplayPos{alt: true, row: int64(y), col: x}
+	}
+	base, _ := t.ScrollbackBase()
+	return kittyReplayPos{row: base + int64(t.ScrollbackLen()) + int64(y), col: x, first: base} //tuios:allow-history the log numbers rows as the scrollback does
+}
+
 // kittyReplayPosOf is where t's cursor is, as the log counts rows.
 func kittyReplayPosOf(t vt.Terminal) kittyReplayPos {
 	c := t.CursorPosition()
@@ -531,4 +621,159 @@ func (l *kittyReplayLog) setElsewhere(on bool) {
 	l.mu.Lock()
 	l.elsewhere = on
 	l.mu.Unlock()
+}
+
+// noteSixel keeps a sixel image the pane drew at the cursor and returns the
+// id its marker cells are written with (vt sixel_marker.go). A client that
+// restores the pane registers the image again and gives the snapshot's
+// marker cells its own id for it (internal/app kitty_replay.go). Without an
+// id here the cells came back marked with no image, and drawn blank.
+//
+// It returns 0, and keeps nothing, when the pane is over its read budget or
+// the image is too large to keep: a program that plays video as sixel keeps
+// few of its frames. cmd.RawSequence is built for this command and not
+// written again, so it is kept as it is.
+func (l *kittyReplayLog) noteSixel(cmd *vt.SixelCommand, at kittyReplayPos) uint32 {
+	if l == nil || cmd == nil || len(cmd.RawSequence) == 0 {
+		return 0
+	}
+	l.mu.Lock()
+	id := l.noteSixelLocked(cmd, at)
+	l.mu.Unlock()
+	if id != 0 {
+		trimKittyReplayLogs()
+	}
+	return id
+}
+
+func (l *kittyReplayLog) noteSixelLocked(cmd *vt.SixelCommand, at kittyReplayPos) uint32 {
+	if at.first > l.first {
+		l.first = at.first
+		l.drop(func(e *kittyReplayEntry) bool { return !e.alt && e.row < at.first })
+	}
+	n := len(cmd.RawSequence)
+	if n > kittyReplayPaneBytes || !l.spend(int64(n)) {
+		return 0
+	}
+	used := make(map[uint32]bool, l.sixels)
+	for _, e := range l.entries {
+		if e.sixel != 0 {
+			used[e.sixel] = true
+		}
+	}
+	var id uint32
+	for range vt.SixelMaxID {
+		l.sixelID = l.sixelID%vt.SixelMaxID + 1
+		if !used[l.sixelID] {
+			id = l.sixelID
+			break
+		}
+	}
+	if id == 0 {
+		return 0
+	}
+	if !l.add(kittyReplayEntry{body: cmd.RawSequence, sixel: id, alt: at.alt, row: at.row, col: at.col}, nil, true) {
+		return 0
+	}
+	l.sixels++
+	l.marked = true
+	return id
+}
+
+// markedSixels reports whether a sixel id the log gave can be on the pane's
+// cells.
+func (l *kittyReplayLog) markedSixels() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.marked
+}
+
+// hasSixels reports whether the log keeps any sixel image.
+func (l *kittyReplayLog) hasSixels() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.sixels > 0
+}
+
+// sixelReplay is the kept sixel images whose ids are in shown, the ids the
+// marker cells of a snapshot carry. The others are on no cell the snapshot
+// has, and the log forgets them.
+func (l *kittyReplayLog) sixelReplay(shown map[uint32]bool) []SixelReplay {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.sixels == 0 {
+		return nil
+	}
+	l.drop(func(e *kittyReplayEntry) bool { return e.sixel != 0 && !shown[e.sixel] })
+	var out []SixelReplay
+	for _, e := range l.entries {
+		if e.sixel != 0 {
+			out = append(out, SixelReplay{ID: e.sixel, Data: slices.Clone(e.body)})
+		}
+	}
+	return out
+}
+
+// sixelReplayLocked is the pane's kept sixel images whose marker cells are on
+// its screens or in its scrollback, for a client restoring the pane from the
+// snapshot taken under the same hold. The caller holds terminalMu.
+func (p *PTY) sixelReplayLocked() []SixelReplay {
+	t := p.terminal
+	if t == nil || !p.kittyReplay.hasSixels() {
+		return nil
+	}
+	shown := map[uint32]bool{}
+	note := func(c *uv.Cell) {
+		if c != nil && vt.IsSixelMarker(c.Content) {
+			if id, _, _, ok := vt.ParseSixelMarker(c.Content); ok && id != 0 {
+				shown[id] = true
+			}
+		}
+	}
+	w, h := t.Width(), t.Height()
+	for y := range h {
+		for x := range w {
+			note(t.CellAt(x, y))
+			if t.IsAltScreen() {
+				note(t.MainCellAt(x, y))
+			}
+		}
+	}
+	t.ScrollbackRows(0, t.ScrollbackLen(), func(_ int, line uv.Line) bool { //tuios:allow-history the kept sixel images are the ones a client can still scroll to
+		for i := range line {
+			note(&line[i])
+		}
+		return true
+	})
+	return p.kittyReplay.sixelReplay(shown)
+}
+
+// RemapSixelMarkers gives the sixel marker cells of state the ids in ids, by
+// the id they carry, and id 0, which draws blank, to a marker whose id is not
+// there. A nil ids blanks every marker. A client that registers the images a
+// snapshot names (SixelReplay) gives the cells its own ids with it, and a
+// reader that did not ask for them gets no id that could name another image.
+func RemapSixelMarkers(state *TerminalState, ids map[uint32]uint32) error {
+	if state == nil {
+		return nil
+	}
+	packed := state.Packed()
+	if err := state.Unpack(); err != nil {
+		return err
+	}
+	for _, grid := range [][][]CellState{state.Screen, state.Scrollback, state.MainScreen} {
+		for _, row := range grid {
+			for i := range row {
+				id, r, c, ok := vt.ParseSixelMarker(row[i].Content)
+				if !ok || id == 0 {
+					continue
+				}
+				row[i].Content = vt.SixelMarker(ids[id], r, c)
+			}
+		}
+	}
+	if packed {
+		state.Pack()
+	}
+	return nil
 }

@@ -1100,6 +1100,9 @@ type PTY struct {
 	largeSlot     chan struct{}
 	largeSlotOnce sync.Once
 	largeSince    atomic.Int64
+	// deliveryHold keeps other input out while the daemon types a prompt
+	// and its Enter. See delivery_hold.go.
+	deliveryHold deliveryHold
 	// sessionID is the session the pane was made in. home is the session
 	// it belongs to now, which move-window with to_session changes. Every
 	// callback the pane makes reads home, so its events, focus and place
@@ -5016,7 +5019,16 @@ func (p *PTY) unsubscribe(clientID string, only *ptySubscriber) int64 {
 // client input, send-text, paste-buffer, send-keys, submit-prompt and
 // respond. Only a caller that may already write to the pane can make it hold
 // that memory. See frame_budget.go.
+//
+// While the daemon types a prompt into the pane, Write first waits for the
+// prompt's Enter, so the input does not join the prompt. See delivery_hold.go.
 func (p *PTY) Write(data []byte) (int, error) {
+	p.deliveryHold.wait()
+	return p.writeNow(data)
+}
+
+// writeNow is Write without the wait for a delivery hold.
+func (p *PTY) writeNow(data []byte) (int, error) {
 	if p.pty == nil {
 		return 0, errfmt.Errorf("PTY not available")
 	}
@@ -5280,12 +5292,12 @@ func (p *PTY) GetTerminalState(maxScrollback, have int) *TerminalState {
 // when graphics is set. Both are read under one hold of terminalMu, which the
 // emulator holds while it takes a command, so every command is either in the
 // log or in the stream after the snapshot's Seq, never in both.
-func (p *PTY) terminalState(maxScrollback, have int, graphics bool) (*TerminalState, []KittyReplay) {
+func (p *PTY) terminalState(maxScrollback, have int, graphics bool) (*TerminalState, paneGraphics) {
 	p.terminalMu.RLock()
 	defer p.terminalMu.RUnlock()
 
 	if p.terminal == nil {
-		return nil, nil
+		return nil, paneGraphics{}
 	}
 
 	// The emulator's own size, not the pane's announced one. They differ only
@@ -5294,10 +5306,7 @@ func (p *PTY) terminalState(maxScrollback, have int, graphics bool) (*TerminalSt
 	// about to be handed one row of cells short.
 	state := TerminalStateOf(p.terminal, p.terminal.Width(), p.terminal.Height(), maxScrollback, have)
 	state.Seq = p.vtSeq
-	if !graphics {
-		return state, nil
-	}
-	return state, p.kittyReplayLocked()
+	return state, p.graphicsLocked(state, graphics)
 }
 
 // GetTerminalStatePacked is GetTerminalState with the cells packed as they are
@@ -5317,21 +5326,59 @@ func (p *PTY) GetTerminalStatePacked(maxScrollback, have int) *TerminalState {
 
 // terminalStatePacked is GetTerminalStatePacked, with the kitty graphics
 // commands as terminalState reads them.
-func (p *PTY) terminalStatePacked(maxScrollback, have int, graphics bool) (*TerminalState, []KittyReplay) {
+func (p *PTY) terminalStatePacked(maxScrollback, have int, graphics bool) (*TerminalState, paneGraphics) {
 	p.terminalMu.RLock()
 	if p.terminal == nil {
 		p.terminalMu.RUnlock()
-		return nil, nil
+		return nil, paneGraphics{}
 	}
 	state, finish := snapshot.CapturePacked(p.terminal, p.terminal.Width(), p.terminal.Height(), maxScrollback, have)
 	state.Seq = p.vtSeq
-	var gfx []KittyReplay
-	if graphics {
-		gfx = p.kittyReplayLocked()
-	}
+	gfx := p.graphicsLocked(nil, graphics)
 	p.terminalMu.RUnlock()
 	finish()
+	if gfx.remap {
+		_ = RemapSixelMarkers(state, gfx.keep)
+	}
 	return state, gfx
+}
+
+// paneGraphics is the images a client restoring a pane runs again: kitty
+// commands and sixel images (kitty_replay.go). When remap is set the caller
+// still has to give the snapshot's sixel marker cells the ids in keep, and id
+// 0 to the rest (RemapSixelMarkers), after it packs.
+type paneGraphics struct {
+	kitty  []KittyReplay
+	sixels []SixelReplay
+	keep   map[uint32]uint32
+	remap  bool
+}
+
+// graphicsLocked is the pane's images for a snapshot, when graphics asks for
+// them. Once the pane has drawn a sixel image the daemon kept, its marker
+// cells carry the daemon's ids. Only the ids of the images sent along stay:
+// the reader cannot know any other, and one could name another picture on
+// its side. They are rewritten in state now when it is given, or by the
+// caller (remap). The caller holds terminalMu.
+func (p *PTY) graphicsLocked(state *TerminalState, graphics bool) paneGraphics {
+	var g paneGraphics
+	if graphics {
+		g.kitty = p.kittyReplayLocked()
+		g.sixels = p.sixelReplayLocked()
+	}
+	if !p.kittyReplay.markedSixels() {
+		return g
+	}
+	g.keep = make(map[uint32]uint32, len(g.sixels))
+	for _, s := range g.sixels {
+		g.keep[s.ID] = s.ID
+	}
+	if state != nil {
+		_ = RemapSixelMarkers(state, g.keep)
+		return g
+	}
+	g.remap = true
+	return g
 }
 
 // CaptureContent renders the PTY's current screen (and optionally its
@@ -5933,6 +5980,11 @@ func (s *Session) setUpPaneTerminal(pty *PTY, terminal vt.Terminal) {
 
 	// DA1 and XTSMGRAPHICS answer from what the attached clients can show.
 	terminal.SetSixelAdvertised(func() bool { return pty.owner().SixelAdvertised() })
+	// A sixel image is kept for a client that restores the pane later, and
+	// its marker cells carry the id it is kept under. See kitty_replay.go.
+	terminal.SetSixelPassthroughFunc(func(cmd *vt.SixelCommand, x, y int) uint32 {
+		return pty.kittyReplay.noteSixel(cmd, kittyReplayCellPos(terminal, x, y))
+	})
 
 	// Handle kitty graphics queries on the daemon side for low-latency
 	// responses. All other commands flow through the raw PTY broadcast.
@@ -5958,7 +6010,13 @@ func (s *Session) setUpPaneTerminal(pty *PTY, terminal vt.Terminal) {
 		if response := kittyAnimationRefusal(cmd, remotePane, pty.owner().kittyAnimation.Load()); response != nil {
 			terminal.WriteResponse(response)
 		}
-		pty.kittyReplay.note(cmd, rawData, kittyReplayPosOf(terminal))
+		at := kittyReplayPosOf(terminal)
+		if cmd.Placeholder {
+			// The emulator dropped the top-left cell of an image drawn with
+			// placeholder cells. See kittyReplayLog.notePlaceholderLocked.
+			at = kittyReplayCellPos(terminal, cmd.CellX, cmd.CellY)
+		}
+		pty.kittyReplay.note(cmd, rawData, at)
 		// The daemon's grid makes room for the image as the client's
 		// terminal does, so a snapshot of it (an attach, a guios resize)
 		// keeps the text under the picture where the client drew it, and

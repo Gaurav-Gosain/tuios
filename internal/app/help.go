@@ -625,6 +625,8 @@ func generateCopyModeBindings(registry *config.KeybindRegistry, s *config.Settin
 	out = slices.Insert(out, at, copyModeMotionBindings(registry)...)
 	for _, row := range []struct{ action, desc string }{
 		{config.ActionCopyModeExit, "Leave copy mode"},
+		{config.ActionCopyModeSinglePane, "Multi copy mode: keep copy mode on this pane only"},
+		{config.ActionCopyModeAllPanes, "Go to multi copy mode on the multifocus set"},
 		{config.ActionEditScrollback, "Open the scrollback in the editor"},
 		{config.ActionHints, "Label the text in view to copy it"},
 	} {
@@ -702,7 +704,7 @@ func copyModeKeys(enter ...string) []HelpBinding {
 	}
 	return append(out, []HelpBinding{
 		{Keys: []string{"f, F, t, T"}, Description: "Jump to a character on the line", Category: "Copy Mode"},
-		{Keys: []string{"/, ?"}, Description: "Search forward/backward", Category: "Copy Mode"},
+		{Keys: []string{"/, ?"}, Description: "Search forward/backward. In a selection, the match moves its end", Category: "Copy Mode"},
 		{Keys: []string{"n, N"}, Description: "Repeat search/reverse", Category: "Copy Mode"},
 		{Keys: []string{"ctrl+l"}, Description: "Clear the search highlights", Category: "Copy Mode"},
 		{Keys: []string{"v, V"}, Description: "Visual char/line", Category: "Copy Mode"},

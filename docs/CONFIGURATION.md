@@ -316,6 +316,7 @@ profile = "simple"   # simple or keyboard (default)
 - Every key goes to the pane. Window mode is off (`[keybindings] window_mode = false`).
 - The dock is at the bottom. It shows the tabs on the left and a row of buttons on the right: Menu, New, Split, Close, Help and Settings.
 - The Menu button opens the short menu. A right-click on a pane opens the pane menu.
+- The pane under the mouse pointer gets the focus (`[appearance] focus_follows_mouse = true`).
 - The window controls are a pill on the right of the title bar.
 - The UI calls a workspace a "tab".
 
@@ -371,10 +372,13 @@ look (see [Paths in a pane or the agents view](KEYBINDINGS.md#paths-in-a-pane-or
 links = "all"          # off, marked (OSC 8 only), all
 link_click = "both"    # both, ctrl, shift, off
 link_hover = "safe"    # safe, always
+link_label = "on"      # on, off
 link_opener = ""       # for example "firefox --new-tab" or "open -a Safari %s"
 ```
 
-These options are in the [option reference](config-options.md): [`appearance.links`](config-options.md#appearance.links), [`appearance.link_click`](config-options.md#appearance.link_click), [`appearance.link_hover`](config-options.md#appearance.link_hover), [`appearance.link_opener`](config-options.md#appearance.link_opener).
+These options are in the [option reference](config-options.md): [`appearance.links`](config-options.md#appearance.links), [`appearance.link_click`](config-options.md#appearance.link_click), [`appearance.link_hover`](config-options.md#appearance.link_hover), [`appearance.link_label`](config-options.md#appearance.link_label), [`appearance.link_opener`](config-options.md#appearance.link_opener).
+
+A hover over a link underlines it and shows a label under the pointer. The label shows the address and the click that opens it. Set `link_label = "off"` to hide the label. The underline and the click still work.
 
 The system opener is `open` on macOS, `rundll32` on Windows, `wslview` under
 WSL, and `xdg-open` on other systems. tuios runs no shell. It gives the URL to
@@ -473,6 +477,10 @@ a program reads the mouse. That is why `Ctrl+click` is the main click.
 | iTerm2 | Yes | Yes | Yes, with `Cmd+click` |
 | Windows Terminal | No. `Shift` bypasses mouse mode. | Yes | Yes, with `Ctrl+click` when it gets the click |
 | xterm | No. `Shift` bypasses mouse reporting. | Yes | No |
+
+kitty also keeps `Ctrl+Shift+click`, which tuios uses for multifocus. See
+[Multifocus](LAYOUT_MODES.md#multifocus) for the two `kitty.conf` lines that
+give it to tuios.
 
 `Cmd` is not part of the mouse protocol, so tuios never sees `Cmd+click`. On
 macOS, `Cmd+click` opens a link through the terminal, from the OSC 8 that
@@ -2301,9 +2309,16 @@ default list. `[dock.session]` takes `format` (`{session}`, `{workspace}`,
 A custom component's first line of stdout becomes its cell, it is hidden when
 the command fails, and `tuios list-dock-components` says which and why.
 The `command` and the `on-click` command get `TUIOS_SESSION`, `TUIOS_SOCKET`
-and `TUIOS_DOCK_COMPONENT`, the name of the component. The `on-click` command
+and `TUIOS_DOCK_COMPONENT`, the name of the component. They also get
+`TUIOS_ATTACHED_HOST`. It is the `[hosts]` name of the machine that the client
+is attached to, such as `build` after `tuios attach --host build`. It is empty
+for a session on this machine. The `on-click` command
 also gets `TUIOS_CLICK_BUTTON`, the mouse button: `1` for left, `2` for middle
 and `3` for right.
+The commands run on the machine of the client. To act on the attached machine,
+send the work there, for example with `tuios run --host "$TUIOS_ATTACHED_HOST"`.
+When the `on-click` command fails, tuios shows a notice with the exit status
+and the last line that the command wrote to stderr.
 tuios runs one copy of the command at a time. When an event arrives while the
 command runs, tuios runs the command one more time when it ends. An interval
 that comes due while the command runs is skipped.

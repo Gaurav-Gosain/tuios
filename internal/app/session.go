@@ -5,11 +5,13 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/hooks"
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"github.com/Gaurav-Gosain/tuios/internal/ui"
 	"tuios.dev/vt/snapshot"
 )
@@ -947,6 +949,11 @@ func (m *OS) ApplyStateSyncFrom(state *session.SessionState, sourceID string) er
 		if m.UseScrollingLayout {
 			m.ScrollingOnWindowRemoved(intID)
 		}
+		// A floating pane draws its own frame, as liftFromLayout gives it on
+		// the client that floated it. settleBorderMode skips a floating pane,
+		// so without this the peer kept the pane borderless and drew it as
+		// tiled: the two clients disagreed on which pane floats.
+		w.SetTiled(false)
 	}
 	for _, w := range unfloated {
 		if w.Workspace != m.CurrentWorkspace || !m.AutoTiling {
@@ -968,6 +975,11 @@ func (m *OS) ApplyStateSyncFrom(state *session.SessionState, sourceID string) er
 				m.AddWindowToBSPTree(w)
 			}
 		}
+	}
+	// A pane tiled again takes the border the other tiled panes have, as it
+	// does on the client that tiled it.
+	if len(unfloated) > 0 {
+		m.settleBorderMode(m.CurrentWorkspace)
 	}
 
 	// Input mode is not synced: it is per-viewer. Applying another client's mode
@@ -1915,9 +1927,10 @@ func (m *OS) RestoreTerminalStates() error {
 			// draws them. See kitty_replay.go.
 			var state *session.TerminalState
 			var graphics []session.KittyReplay
+			var sixels []session.SixelReplay
 			var err error
-			if m.KittyPassthrough != nil && m.KittyPassthrough.IsEnabled() {
-				state, graphics, err = m.DaemonClient.GetTerminalStateWithGraphics(w.PTYID, m.SnapshotScrollback, m.snapshotHave(w))
+			if m.drawsImages() {
+				state, graphics, sixels, err = m.DaemonClient.GetTerminalStateWithGraphics(w.PTYID, m.SnapshotScrollback, m.snapshotHave(w))
 			} else {
 				state, err = m.DaemonClient.GetTerminalState(w.PTYID, m.SnapshotScrollback, m.snapshotHave(w))
 			}
@@ -1932,6 +1945,7 @@ func (m *OS) RestoreTerminalStates() error {
 				// as primePaneFromDaemon does. A window built at the layout's
 				// size is wider or taller than the snapshot as often as not.
 				w.ResizeEmulatorToSnapshot(state.Width, state.Height)
+				m.replaySixels(w, state, sixels)
 				m.restoreTerminalContent(w, state)
 				m.replayKittyGraphics(w, graphics)
 				// Remembered for the subscribe that SetupPTYOutputHandlers is
@@ -2167,6 +2181,17 @@ func (m *OS) wireDaemonPTY(window *terminal.Window, subscribe func()) {
 	})
 }
 
+// holdPanePrimeForTest lets the end-to-end tests hold a pane's priming. The
+// hold_pane_prime knob names a file, and while it exists the client waits here
+// before it takes the daemon's copy of the screen. A test uses it to put a
+// shell's first output into that copy rather than the live stream, the order a
+// fast shell gets by itself. Ordinary runs pay one map read per priming.
+func holdPanePrimeForTest() {
+	if hold := testknob.String("hold_pane_prime"); hold != "" {
+		testknob.WaitWhile(hold, 2*time.Millisecond, time.Minute)
+	}
+}
+
 // primePaneFromDaemon fills a pane's local emulator with the daemon's copy of
 // the screen and then starts the live stream, in that order.
 //
@@ -2183,6 +2208,7 @@ func (m *OS) primePaneFromDaemon(window *terminal.Window) {
 	if m.DaemonClient == nil || window.PTYID == "" {
 		return
 	}
+	holdPanePrimeForTest()
 
 	// Everything already queued for this emulator is applied before the
 	// snapshot is fetched, not thrown away. The pane is unsubscribed by the

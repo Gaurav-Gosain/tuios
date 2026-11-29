@@ -83,6 +83,29 @@ func TestKittyReplayLogStaysBounded(t *testing.T) {
 		}
 	})
 
+	t.Run("sixel images stop at the pane bound and only shown ones come back", func(t *testing.T) {
+		var l kittyReplayLog
+		defer l.close()
+		var ids []uint32
+		for range 400 {
+			raw := append([]byte("0;1;0q"), bytes.Repeat([]byte("~"), 64<<10)...)
+			if id := l.noteSixel(&vt.SixelCommand{RawSequence: raw}, at); id != 0 {
+				ids = append(ids, id)
+			}
+		}
+		if l.bytes > kittyReplayPaneBytes {
+			t.Fatalf("the pane keeps %d bytes of sixel images, over its bound of %d", l.bytes, kittyReplayPaneBytes)
+		}
+		newest := ids[len(ids)-1]
+		got := l.sixelReplay(map[uint32]bool{newest: true, ids[0]: true})
+		if len(got) != 1 || got[0].ID != newest {
+			t.Fatalf("replayed %d images, want only the newest one shown, %d", len(got), newest)
+		}
+		if l.sixels != 1 {
+			t.Fatalf("the log keeps %d sixel images after a replay that showed one", l.sixels)
+		}
+	})
+
 	t.Run("a clear and a change of screen drop their commands", func(t *testing.T) {
 		var l kittyReplayLog
 		defer l.close()

@@ -219,6 +219,10 @@ type Settings struct {
 	// constants. Set via appearance.link_hover.
 	LinkHover string `opt:"appearance.link_hover,keep"`
 
+	// LinkLabel shows or hides the label under a hovered link: one of the
+	// LinkLabel* constants. Set via appearance.link_label.
+	LinkLabel string `opt:"appearance.link_label,keep"`
+
 	// LinkRules are the compiled [[links.rules]]: plain text that is turned
 	// into a link with a target built from the match. Nil when there are
 	// none, which is what keeps the frame from scanning lines for them.
@@ -473,6 +477,13 @@ type Settings struct {
 	// or window icon, so the two modes differ by more than colour. The split
 	// letter follows either icon.
 	DockModePill string
+
+	// WindowModeIndicator is what shows window mode beside the dock's mode
+	// pill: "bar" the pill alone, "border" the focused border in the pill's
+	// window mode colour, "tint" every pane's content carried toward its
+	// ground. Discussion 2249: people came back from another window and
+	// typed into the wrong mode, because a pill colour is easy to miss.
+	WindowModeIndicator string
 
 	// BorderFocusedGradient and BorderGradientAngle are
 	// appearance.border_focused_gradient and border_gradient_angle. Read the
@@ -1098,6 +1109,7 @@ func DefaultSettings() Settings {
 		ZenMode:                     ZenModeDisabled,
 		Links:                       LinksAll,
 		LinkClick:                   LinkClickBoth,
+		LinkLabel:                   LinkLabelOn,
 		DropPreview:                 DropPreviewOutline,
 		DropPreviewDelay:            DefaultDropPreviewDelay,
 		DockbarPosition:             DefaultDockbarPosition,
@@ -1136,6 +1148,7 @@ func DefaultSettings() Settings {
 		DockModeSplitLetter:         true,
 		DockPrefixIndicator:         DefaultDockPrefixIndicator,
 		DockModePill:                DefaultDockModePill,
+		WindowModeIndicator:         DefaultWindowModeIndicator,
 		BorderGradientAngle:         DefaultBorderGradientAngle,
 		HideWindowButtons:           false,
 		WindowButtonStyle:           WindowButtonStyleDots,

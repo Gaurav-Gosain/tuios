@@ -1006,6 +1006,9 @@ type TerminalStatePayload struct {
 	// Graphics is the pane's kitty graphics commands, when they were asked
 	// for.
 	Graphics []KittyReplay `json:"graphics,omitempty"`
+	// Sixels is the pane's sixel images whose marker cells the snapshot
+	// holds, when graphics were asked for. See RemapSixelMarkers.
+	Sixels []SixelReplay `json:"sixels,omitempty"`
 }
 
 // ExecuteCommandPayload requests execution of a tape command.

@@ -1068,6 +1068,9 @@ func (m *OS) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.settleChrome()
 	// Focus reports for every path that moved the focus without FocusWindow.
 	m.reportFocusChange()
+	if tape := m.tapeFollowFocus(); tape != nil {
+		cmd = tea.Batch(cmd, tape)
+	}
 	m.reconcilePrevFocus()
 	// A session switch does not land in FocusWindow. By now a switch-then-focus
 	// route has focused its pane, so only the pane left in front is marked.
@@ -1709,6 +1712,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 		return m, tea.Batch(cmds...)
 
+	case dockClickFailedMsg:
+		m.handleDockClickFailed(msg)
+		return m, nil
 	case dockComponentMsg:
 		// A component said something. The frame is drawn only if what it said
 		// changed the bar: an interval component polling a value that has not
@@ -3125,7 +3131,11 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			// This ensures PTYs match the new window dimensions even if no animation was created
 			// (e.g., when window was already at target position but PTY had stale dimensions)
 			m.SyncDaemonPTYDimensions()
-			if sizeChanged {
+			// A client alone in its session sets the size itself, so the size
+			// it hears back is its own terminal's. That is no news, and on an
+			// attach the message took the dock's right block for two seconds,
+			// where a click on the Simple profile's buttons landed on it.
+			if sizeChanged && msg.ClientCount > 1 {
 				m.showAmbientNotification(fmt.Sprintf("Session size: %dx%d (%d clients)", msg.Width, msg.Height, msg.ClientCount), "info", 2*time.Second)
 			}
 		} else if m.DaemonClient.SessionSizedBySelf() {

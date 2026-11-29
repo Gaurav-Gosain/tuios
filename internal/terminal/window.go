@@ -408,6 +408,10 @@ type Window struct {
 	// looking at, as the app last set it. The PTY reader reads it when the
 	// guest turns on focus reporting. See SetHasFocus.
 	hasFocus atomic.Bool
+	// pointerCapture is whether the guest asked for pointer capture (OSC
+	// 7731). Written by the PTY reader, read by the input handlers. See
+	// pointer_capture.go.
+	pointerCapture atomic.Bool
 	// focusReporting is whether the guest had focus reporting on after the
 	// last PTY read. Only the PTY reader goroutine touches it.
 	focusReporting bool
@@ -644,6 +648,15 @@ func (s CopyModeState) InVisual() bool {
 	return s == CopyModeVisualChar || s == CopyModeVisualLine || s == CopyModeVisualBlock
 }
 
+// SelectionState is the kind of selection the pane draws: the visual state,
+// or the one the search prompt opened from, or normal when there is none.
+func (cm *CopyMode) SelectionState() CopyModeState {
+	if cm.State == CopyModeSearch {
+		return cm.SearchReturn
+	}
+	return cm.State
+}
+
 // Position represents a 2D coordinate
 type Position struct {
 	X, Y int
@@ -718,6 +731,11 @@ type CopyMode struct {
 	// Each key typed into the prompt searches again from here, not from the
 	// match the previous key jumped to, and Esc puts the cursor back here.
 	SearchOrigin SearchOrigin
+	// SearchReturn is the state the search prompt goes back to: the visual
+	// selection it opened from, or normal. While the prompt is open over a
+	// selection, the selection stays drawn and its end follows the cursor to
+	// each match, as in tmux.
+	SearchReturn CopyModeState
 
 	// Character search state (f/F/t/T commands)
 	PendingCharCount   int  // The count typed before f/F/t/T, 1 when none
@@ -766,6 +784,10 @@ type SearchOrigin struct {
 // absolute. Matches from an earlier search are dropped, so an empty query
 // shows none.
 func (cm *CopyMode) BeginSearch(backward bool, scrollbackLen int) {
+	cm.SearchReturn = CopyModeNormal
+	if cm.State.InVisual() {
+		cm.SearchReturn = cm.State
+	}
 	cm.State = CopyModeSearch
 	cm.Search.Set("")
 	cm.SearchBackward = backward
@@ -837,6 +859,9 @@ func newWindowBase(id, title string, x, y, width, height, z int, ptyDataChan cha
 				if !enabled && window.NvimNavResetFunc != nil {
 					window.NvimNavResetFunc()
 				}
+				if !enabled {
+					window.pointerCapture.Store(false)
+				}
 			}
 		},
 		Title: func(title string) {
@@ -882,6 +907,12 @@ func newWindowBase(id, title string, x, y, width, height, z int, ptyDataChan cha
 					if dnd, ok := dnd.Parse(data); ok {
 						window.DnDFunc(dnd)
 					}
+				}
+				return
+			}
+			if cmd == pointerCaptureOSC {
+				if on, ok := parsePointerCapture(data); ok {
+					window.pointerCapture.Store(on)
 				}
 				return
 			}

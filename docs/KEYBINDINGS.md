@@ -992,6 +992,25 @@ pane and only a second click closes it.
 
 Drag a tiled pane by its title bar, or `Ctrl+click` anywhere in it and drag. In BSP tiling, dropping it on the middle of another pane swaps the two, and dropping it near an edge of another pane splits that pane and puts the dragged pane in the half toward that edge. While the button is down, the place the pane will land is highlighted. See [LAYOUT_MODES.md](LAYOUT_MODES.md#moving-a-pane-with-the-mouse).
 
+## A drag that leaves the pane
+
+A program in a pane can ask TUIOS to keep the mouse after the pointer leaves the pane. A remote desktop viewer that shows one display in each pane uses this. You can then drag a window from the display in one pane to the display in the next pane.
+
+The program turns pointer capture on and off with these private OSC 7731 messages:
+
+```text
+OSC 7731 ; tuios-pointer-capture ; on BEL
+OSC 7731 ; tuios-pointer-capture ; off BEL
+```
+
+While pointer capture is on:
+
+- A drag that starts in the pane goes to that pane until you release the button. The pane keeps the focus for the whole drag.
+- While the pane has the focus, it also gets pointer motion without a button over the rest of the screen.
+- Outside the pane, the reports use the SGR form (mode 1006), in pixels when the program uses mode 1016. The positions continue past the pane edge, so they can be below 1 or larger than the pane.
+
+Leaving the alternate screen turns pointer capture off. A program that does not send the message gets the same mouse reports as before.
+
 ## Scratch terminal
 
 `Ctrl+B g` shows the scratch terminal, a small layout of panes in a box over
@@ -1948,6 +1967,7 @@ in the middle row, set `appearance.selection.copy_entry` to `center`.
 | `?` | Search backward, up into the scrollback |
 | `n` | Go to the next match in the direction of the last search |
 | `N` | Go to the next match in the opposite direction |
+| `/` `?` `n` `N` in a selection | Search, and move the end of the selection to the match. See [Search in copy mode](#search-in-copy-mode) |
 | `Esc` in the search prompt | Cancel the search and move the cursor back |
 | `v` | Start a character selection |
 | `V` | Start a line selection |
@@ -1956,6 +1976,8 @@ in the middle row, set `appearance.selection.copy_entry` to `center`.
 | `q` or `Esc` | Leave copy mode. In a selection, `Esc` and `q` only end the selection |
 | `Enter` | Leave copy mode. In a selection, copy the selection, then leave. In the search prompt, `Enter` runs the search. The action is `copy_mode_exit` in the `copy_mode` section |
 | `Ctrl+C` | Leave copy mode from normal mode, a selection, the search prompt or `f`/`t`. Nothing is copied |
+| `O` | In multi copy mode, keep copy mode on the focused pane only. The action is `copy_mode_single_pane` |
+| `A` | Go to multi copy mode on the multifocus set of this pane. The action is `copy_mode_all_panes`. See [Multi copy mode](LAYOUT_MODES.md#multi-copy-mode) |
 
 A block selection is a rectangle. The cursor is one corner, and every motion
 moves that corner. `y` writes one line for each row, with a newline between
@@ -3448,6 +3470,8 @@ The key hints at the foot of a panel stay on one row. When they do not fit, they
 ## Search in copy mode
 
 The prompt shows `/` or `?` for the direction. The search starts at the copy cursor. When no match is found in that direction, the search continues from the other end of the buffer. <kbd>n</kbd> and <kbd>N</kbd> also start at the copy cursor. After you move the cursor, they find the nearest match. When a search finds more than 1000 matches, the prompt shows `1000+`.
+
+In a selection, <kbd>/</kbd> and <kbd>?</kbd> open the same prompt. The selection stays on the screen. Each match moves the copy cursor, and the end of the selection moves with it, as in tmux. <kbd>Enter</kbd> keeps the selection with its new end. <kbd>Esc</kbd> puts the cursor and the end back. <kbd>n</kbd> and <kbd>N</kbd> also move the end of the selection to the next match. Then <kbd>y</kbd> copies the selection.
 
 Two actions start copy mode and open the search prompt with one key. They have no default key.
 

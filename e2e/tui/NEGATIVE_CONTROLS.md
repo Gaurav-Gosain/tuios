@@ -19618,6 +19618,9 @@ TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestLocalKey
 ## Keys a dropped link took are dropped, and the person is told (#2364 review)
 
 `TestKeysLostWithALinkAreDroppedAndThePersonIsTold` in `link_bad_keys_test.go` stops the link to build. Then the `resize` verb puts a size for a pane on build in the queue, and send-text queues `echo LOST""KEYS-7` behind it. Then the test kills the link. The dock must say "Some keys did not reach far-pane on build. The link dropped." `list-windows` must count the loss, and the resize verb must fail with host_unreachable. When the link is back, LOSTKEYS-7 must not run on build.
+## Pane goroutines end when a window closes
+
+`TestClientClosesWindowGoroutines` runs a client with `--pprof` and opens and closes 50 windows through the CLI. The client must then run as many output writers, render coalescers and video frame writers as before, and at most 10 more goroutines in all. `TestMain` in `internal/app` fails the package when a test leaves an output writer, a render coalescer or a video frame writer running after the last test.
 
 Run on 2026-11-21 on Linux. Each control is one change to the branch, run alone and then restored.
 
@@ -19635,6 +19638,9 @@ TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestKeysLost
 ## A launcher scan that found nothing
 
 `TestLauncherSaysWhenTheScanFoundNothing` opens the launcher with an empty $PATH and no desktop entry. The knob `hold_scan` holds the scan, so the panel says "Scanning for programs" first. Once the scan is let go, the panel must say "No programs found on PATH." and not go back to scanning.
+## A question the agent takes back, and the end of its turn
+
+`TestProtocolPaneACPv2CancelAndWait` sends "withdraw it": the fake ACP agent asks a permission, takes it back with `$/cancel_request`, and ends its turn as soon as it has the answer. The pane must say "answered: cancelled (the agent withdrew the question)". The knob `acp_withdraw_hold_ms=500` holds the pane between its two steps for the withdrawal, answering the agent and telling the session, so the turn always ends inside the gap when the answer goes first.
 
 Run on 2026-11-21 on Linux, real backend.
 
@@ -19649,11 +19655,42 @@ TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestLauncher
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestKeybindManagerChangesTheLeader$' .
+## Two clients agree on a floated pane
+
+`TestTwoClientsAgreeOnTilingAndFloat` attaches two clients to one tiled session with shared borders. The peer turns tiling off, the first client turns it on and floats a pane, then tiles it again. Both clients must draw the same pane corners after each step.
+
+Run on 2026-11-21 on Linux, real and sim backends. Controls: main at 6419a7d9f, and v0.13.3.
+
+| Control | Test | Result | Verdict |
+| --- | --- | --- | --- |
+| Main | `TestTwoClientsAgreeOnTilingAndFloat` | "the peer, after the client floated a pane: 0 pane corners on screen, want 1". Last state "client [0,61], peer []" | **caught** |
+| v0.13.3 | `TestTwoClientsAgreeOnTilingAndFloat` | the same failure | **caught** |
+| Main, sim backend | `TestTwoClientsAgreeOnTilingAndFloat` | the same failure | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTwoClientsAgreeOnTilingAndFloat$' .
+## The window mode indicator
+
+`TestWindowModeIndicator` prints a coloured marker in a pane at truecolor, 256 and 16 colours, then leaves terminal mode. Under `bar` the marker keeps its colour. Under `border` the focused border must take the colour of the dock's mode pill. Under `tint` the marker must dim, and come back in terminal mode.
+
+Run on 2026-11-21 on Linux, real backend, against main at 6419a7d9f, which has no such option.
+
+| Control | Test | Result | Verdict |
+| --- | --- | --- | --- |
+| Main | `TestWindowModeIndicator/*/border` | "the focused border to wear the mode pill's window mode colour" timed out, at all three depths | **caught** |
+| Main | `TestWindowModeIndicator/*/tint` | "the marker to dim in window mode" timed out, at all three depths | **caught** |
+| Main | `TestWindowModeIndicator/*/bar` | passes: bar is the look main has | not a control |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestWindowModeIndicator$' .
 ```
 
 ## A rail move and a quit right after it
 
 `TestARailMoveSurvivesAQuitRightAfterIt` drags bravo above alpha on the rail and closes the client as soon as the rail draws the move. The knob `session_order_hold_ms=3000` holds the move on its way to the daemon, so the client always quits while the move is out. The daemon must list bravo above alpha after the client is gone.
+## A project shell whose first prompt beat its client
+
+`TestAShellThatStartsInAProjectShowsItsTape` starts tuios in a project folder and opens a pane there. Its shell names the folder with OSC 7 at its first prompt. The knob `hold_pane_prime` holds a daemon client before it primes the pane, until the daemon shows the prompt. The OSC 7 then reaches the client only inside the daemon's copy of the screen.
 
 Run on 2026-11-21 on Linux, real backend.
 
@@ -20502,3 +20539,64 @@ cursor:
 The frame `files-cursor-after-j` under `TUIOS_E2E_FRAMES` shows the base
 with no cursor. Repeat from `e2e/tui` with
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestFilesViewCursorInsideAFile$' -v .`.
+## Search in a copy-mode selection
+
+`TestCopyModeVisualOtherEnd` starts a line selection at ROW05, in the scrollback, and searches with `/ROW0`. The prompt must move the cursor to ROW06 with ROW05 still on the screen. Enter, `n` and `n` then end the selection on ROW08. `?` from ROW30 and esc from ROW40 are checked the same way (#2302).
+
+Run on 2026-11-21 on Linux, on main at 177fb9260 with this change.
+
+| Control | Failure | Verdict |
+| --- | --- | --- |
+| A build of main | `from ROW05, ["V" "/ROW0" "\r" "n" "n" "y"] copied "ROW05\nROW06"` | **caught** |
+| `jumpToMatch` scrolls the match to the top in a selection too | `the prompt did not move the cursor to ROW06 with ROW05 on screen` | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios \
+  go test -count=1 -run '^TestCopyModeVisualOtherEnd$' -v .
+```
+## TestDeliveredPromptStaysWhole
+
+The daemon types a queued prompt as a paste and then its Enter, up to 300 ms
+apart. Text that another caller types into the pane in that gap must wait for
+the Enter. The prompt and the text must each arrive whole, the prompt first.
+
+Run on 2026-11-21 on Linux (amd64). The branch passes 20 of 20 runs.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main (no delivery hold) | "the agent read \"the queued prompta line typed meanwhile\\r\\r\", want \"the queued prompt\\ra line typed meanwhile\\r\"" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestDeliveredPromptStaysWhole$' -v .`.
+| The client does not close a window the daemon removed (`w.Close()` cut from the end of the sync removal in `internal/app/session.go`) | `TestClientClosesWindowGoroutines` | "the client let go of the goroutines of the 50 windows it closed": "total 201, map[outputWriter:51 renderCoalescer:51] (before: total 62, map[outputWriter:1 renderCoalescer:1])" | **caught** |
+| `closeWindowsAtEnd` cut from `tileDaemonWindowsMode` | `TestSidebarTilingPartitionsContentWidth` and the `internal/app` `TestMain` | "tests left pane goroutines running after the last test: 24 terminal.(*Window).outputWriter, 24 terminal.(*Window).renderCoalescer" | **caught** |
+| The video frame writer started in `NewKittyPassthroughWithOptions` again | `TestSidebarFitsNarrowScreens` and the `internal/app` `TestMain` | "tests left pane goroutines running after the last test: 10 app.(*KittyPassthrough).asyncFrameWriter" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestClientClosesWindowGoroutines$' .
+go test -count=1 -run '^TestSidebarTilingPartitionsContentWidth$' ./internal/app/
+| Answer first, then tell the session (main with the knob) | `TestProtocolPaneACPv2CancelAndWait` | 3 of 3 runs: "the pane never showed answered: cancelled (the agent withdrew the question)". The pane said "(the turn ended)". | **caught** |
+| This change | `TestProtocolPaneACPv2CancelAndWait` | 8 of 8 runs pass | fixed |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestProtocolPaneACPv2CancelAndWait$' .
+| Detection keyed on an OSC 7 the client parsed (the focus follow call removed) | `TestAShellThatStartsInAProjectShowsItsTape/daemon` | 3 of 3 runs: no tape badge in the dock | **caught** |
+| This change | `TestAShellThatStartsInAProjectShowsItsTape` | 6 of 6 runs pass, both subtests | fixed |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestAShellThatStartsInAProjectShowsItsTape$' .
+## The Inbox key after the file turns the agent features on
+
+`TestAgentsOnAfterStartingOffStartsTheInbox` starts a client with the agent features off, turns them on in config.toml, and presses the Inbox key. The daemon and the client each read the file with their own watcher. The test waited for the daemon only, so on a slow runner the key reached a client that still had the features off. The client showed "Agent features are off. Turn them on in Settings." and the Inbox stayed shut. The test now waits for the rail's agents section, which the client draws once it has the features on.
+
+Run on 2026-11-22 on Linux, real backend, against main at 6389da637. The control holds every config reload in the client for 3 s, in `configWatchHub.deliver`. The daemon reads the file at the usual time.
+
+| Control | Test | Result | Verdict |
+| --- | --- | --- | --- |
+| Old test, client reload held 3 s | `TestAgentsOnAfterStartingOffStartsTheInbox` | 3 of 3 runs: "the Inbox never showed the other session's prompt". The dock showed the off notice. | **caught** |
+| This change, client reload held 3 s | `TestAgentsOnAfterStartingOffStartsTheInbox` | 3 of 3 runs pass | fixed |
+| This change, no hold | `TestAgentsOnAfterStartingOffStartsTheInbox` | 5 of 5 runs pass | fixed |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestAgentsOnAfterStartingOffStartsTheInbox$' .
+```

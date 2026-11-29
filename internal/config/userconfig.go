@@ -557,6 +557,7 @@ type AppearanceConfig struct {
 	Links                    string                  `toml:"links"`                        // Links tuios acts on: off, marked, all (default: all)
 	LinkClick                string                  `toml:"link_click"`                   // The click that opens a link: both, ctrl, shift, off (default: both)
 	LinkHover                string                  `toml:"link_hover"`                   // The hover highlight: safe (skips a pane whose guest tracks the mouse) or always (default: safe)
+	LinkLabel                string                  `toml:"link_label"`                   // The label under a hovered link: on or off (default: on)
 	LinkOpener               string                  `toml:"link_opener"`                  // Command that opens a web link; empty uses $BROWSER, then the system opener
 	HideWindowButtons        bool                    `toml:"hide_window_buttons"`          // Hide window control buttons (minimize, maximize, close)
 	WindowButtonStyle        string                  `toml:"window_button_style"`          // Window control style: pill, dots (default: dots)
@@ -640,6 +641,7 @@ type AppearanceConfig struct {
 	DockWorkspaceLabelMax  *int     `toml:"dock_workspace_label_max"`  // Cell cap on a workspace pill's label; 0 draws the whole name (default: 12)
 	DockPrefixIndicator    string   `toml:"dock_prefix_indicator"`     // Where an armed leader shows: pill (default) or badge
 	DockModePill           string   `toml:"dock_mode_pill"`            // What the mode pill shows while tiling is on: tiling (default) or input
+	WindowModeIndicator    string   `toml:"window_mode_indicator"`     // What else shows window mode: bar (the dock alone, default), border or tint
 	DockPillCaps           *bool    `toml:"dock_pill_caps"`            // Rounded caps on every dock pill (default: true; false draws flat pills)
 	DockModeSplitLetter    *bool    `toml:"dock_mode_split_letter"`    // V or H after the tiling icon in the mode pill (default: true)
 	DockModeIconWindow     *string  `toml:"dock_mode_icon_window"`     // Mode pill icon in window mode; "" draws none (default: the glyph set's)
@@ -898,6 +900,18 @@ const (
 
 // LinkHoverModes lists the valid values for appearance.link_hover.
 var LinkHoverModes = []string{LinkHoverSafe, LinkHoverAlways}
+
+// Link labels. See AppearanceConfig.LinkLabel. Off hides the label that
+// names the address and the click. The underline and the click stay.
+const (
+	// LinkLabelOn shows the label under a hovered link.
+	LinkLabelOn = "on"
+	// LinkLabelOff hides it.
+	LinkLabelOff = "off"
+)
+
+// LinkLabelModes lists the valid values for appearance.link_label.
+var LinkLabelModes = []string{LinkLabelOn, LinkLabelOff}
 
 // Window control styles. See AppearanceConfig.WindowButtonStyle.
 const (
@@ -1351,6 +1365,7 @@ func DefaultConfig() *UserConfig {
 			Links:                    LinksAll,
 			LinkClick:                LinkClickBoth,
 			LinkHover:                LinkHoverSafe,
+			LinkLabel:                LinkLabelOn,
 			DropPreview:              DropPreviewOutline,
 			DropPreviewDelay:         DefaultDropPreviewDelay.String(),
 			HideWindowButtons:        false,
@@ -1361,6 +1376,7 @@ func DefaultConfig() *UserConfig {
 			DockbarPosition:          DefaultDockbarPosition,
 			DockPrefixIndicator:      DefaultDockPrefixIndicator,
 			DockModePill:             DefaultDockModePill,
+			WindowModeIndicator:      DefaultWindowModeIndicator,
 			WindowTitlePosition:      DefaultWindowTitlePosition,
 			WindowTitleStyle:         DefaultWindowTitleStyle,
 			WindowTitleAlign:         DefaultWindowTitleAlign,
@@ -3052,6 +3068,9 @@ func fillMissingAppearance(cfg, defaultCfg *UserConfig) {
 	if cfg.Appearance.LinkHover == "" {
 		cfg.Appearance.LinkHover = defaultCfg.Appearance.LinkHover
 	}
+	if cfg.Appearance.LinkLabel == "" {
+		cfg.Appearance.LinkLabel = defaultCfg.Appearance.LinkLabel
+	}
 	if cfg.Appearance.DropPreview == "" {
 		cfg.Appearance.DropPreview = defaultCfg.Appearance.DropPreview
 	}
@@ -3306,6 +3325,11 @@ func ApplyAppearanceConfig(cfg *UserConfig, s *Settings) {
 		s.DockModePill = cfg.Appearance.DockModePill
 	} else {
 		s.DockModePill = DefaultDockModePill
+	}
+	if slices.Contains(WindowModeIndicators, cfg.Appearance.WindowModeIndicator) {
+		s.WindowModeIndicator = cfg.Appearance.WindowModeIndicator
+	} else {
+		s.WindowModeIndicator = DefaultWindowModeIndicator
 	}
 	// The mode icons are pointers so an empty string can hide the icon, which is
 	// different from unset. They are assigned unconditionally so a key removed

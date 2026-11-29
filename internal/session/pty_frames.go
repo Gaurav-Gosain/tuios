@@ -133,8 +133,14 @@ func (p *PTY) frameState() (state *TerminalState, open bool) {
 	open = p.terminal.IsSyncActive()
 	state, finish := snapshot.CapturePacked(p.terminal, p.terminal.Width(), p.terminal.Height(), -1, 0)
 	state.Seq = p.vtSeq
+	gfx := p.graphicsLocked(nil, false)
 	p.terminalMu.RUnlock()
 	finish()
+	if gfx.remap {
+		// A frame carries no images, so the daemon's sixel ids on its marker
+		// cells could only name another picture on the client.
+		_ = RemapSixelMarkers(state, nil)
+	}
 	return state, open
 }
 

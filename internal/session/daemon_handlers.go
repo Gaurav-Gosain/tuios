@@ -1219,7 +1219,7 @@ func (d *Daemon) handleGetTerminalState(cs *connState, msg *Message) error {
 		maxScrollback = payload.MaxScrollbackLines
 	}
 	var state *TerminalState
-	var graphics []KittyReplay
+	var graphics paneGraphics
 	if payload.Packed {
 		state, graphics = pty.terminalStatePacked(maxScrollback, payload.HaveScrollback, payload.Graphics)
 	} else {
@@ -1228,6 +1228,7 @@ func (d *Daemon) handleGetTerminalState(cs *connState, msg *Message) error {
 	return d.reply(cs, msg, MsgTerminalState, &TerminalStatePayload{
 		PTYID:    payload.PTYID,
 		State:    state,
-		Graphics: graphics,
+		Graphics: graphics.kitty,
+		Sixels:   graphics.sixels,
 	})
 }
