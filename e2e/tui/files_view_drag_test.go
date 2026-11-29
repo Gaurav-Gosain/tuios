@@ -243,7 +243,11 @@ func TestFilesViewDragAndDrop(t *testing.T) {
 	}
 	copiesFrame(t, term, "files-drag-shelf")
 	mouseRelease(t, term, tx, hy, tuitest.MouseLeft, 0)
-	if err := term.WaitForText("big/part2.bin", uiTimeout); err != nil {
+	// The path wraps at the pane's edge, at a column that moves with the
+	// length of the test's temp folder, so read it with the lines joined.
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return strings.Contains(unwrapped(paneBorderRows(s.Text())), "big/part2.bin")
+	}, uiTimeout); err != nil {
 		t.Fatalf("the pane did not get the path: %v\n%s", err, term.Snapshot())
 	}
 	copiesFrame(t, term, "files-drag-pane")
