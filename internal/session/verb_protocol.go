@@ -2794,6 +2794,8 @@ func buildVerbRegistry() map[string]verbEntry {
 				{Name: "human_nonce", Type: "string"},
 				{Name: "question", Type: "string"},
 				{Name: "upgrade_dialog", Type: "bool"},
+				{Name: "secret", Type: "string"},
+				{Name: "cancel", Type: "bool"},
 			},
 			returns: []verbParam{
 				{Name: "request_id", Type: "string"},
@@ -2803,6 +2805,21 @@ func buildVerbRegistry() map[string]verbEntry {
 				{Name: "answered_by", Type: "string"},
 			},
 			handler: (*Daemon).verbAnswerAsk,
+		},
+		"askpass": {
+			scope: scopeSelf,
+			// askpass's own handler refuses every link caller as well.
+			link: needWrite,
+			params: []verbParam{
+				{Name: "prompt", Type: "string"},
+				{Name: "timeout", Type: "int", Default: "300000"},
+			},
+			returns: []verbParam{
+				{Name: "request_id", Type: "string"},
+				{Name: "status", Type: "string"},
+				{Name: "secret", Type: "string"},
+			},
+			handler: (*Daemon).verbAskpass,
 		},
 		"prompt": {
 			scope: scopeSelf,

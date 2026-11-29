@@ -160,6 +160,14 @@
       {
         "name": "upgrade_dialog",
         "description": "The answer is a key pressed in a client's live upgrade dialog. A live upgrade's ask takes only an answer that carries it. The TUI sends it from that dialog alone, and gui-bridge drops it."
+      },
+      {
+        "name": "secret",
+        "description": "The answer to a secret prompt (see askpass), base64, at most 4096 bytes. A secret prompt takes secret or cancel in place of answer, and only on this machine."
+      },
+      {
+        "name": "cancel",
+        "description": "End a secret prompt with no answer."
       }
     ],
     "returns": [
@@ -186,6 +194,36 @@
     ],
     "examples": [
       "{\"id\":1,\"verb\":\"answer-ask\",\"params\":{\"request_id\":\"9f86d081884c7d65\",\"answer\":\"yes\",\"human_nonce\":\"<from the attach reply>\"}}"
+    ]
+  },
+  "askpass": {
+    "description": "Ask the person for a secret on behalf of a program in the caller's pane, such as an ssh key's passphrase, and wait for the answer. tuios's askpass program calls it: ssh, git and gpg run that program when they have no terminal to ask on. The prompt goes in the Inbox as an ask marked secret, and a client opens it as a dialog with a hidden field. Only the person answers, with answer-ask. The daemon finds the pane and the program that asks from the kernel. The secret is held in memory for this one answer and is never saved, logged or sent in an event. Only from inside a pane. Refused over a link.",
+    "params": [
+      {
+        "name": "prompt",
+        "description": "The program's prompt as it wrote it, such as Enter passphrase for key '/home/u/.ssh/id_ed25519':. Printable text, at most 1024 bytes."
+      },
+      {
+        "name": "timeout",
+        "description": "Milliseconds to wait for the answer, at most one hour. The prompt closes when the wait ends."
+      }
+    ],
+    "returns": [
+      {
+        "name": "request_id",
+        "description": "The prompt's id."
+      },
+      {
+        "name": "status",
+        "description": "answered, cancelled (the person cancelled, or the program went away), timeout, dismissed, window_closed, session_closed or shutdown."
+      },
+      {
+        "name": "secret",
+        "description": "The answer, base64, when answered."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"askpass\",\"params\":{\"prompt\":\"Enter passphrase for key '/home/u/.ssh/id_ed25519': \"}}"
     ]
   },
   "answer-prompt": {
