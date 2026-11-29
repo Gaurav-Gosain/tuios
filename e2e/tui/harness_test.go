@@ -104,6 +104,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"github.com/Gaurav-Gosain/tuios/internal/testutil"
 	"github.com/Gaurav-Gosain/tuitest"
 )
@@ -112,8 +113,11 @@ const (
 	welcomeText = "Terminal UI Operating System"
 	welcomeHint = "new window"
 
-	// insertGuard is tuios's post-terminal-mode suppression window for
-	// unmodified single-character keys (internal/input/keyboard_terminal.go).
+	// insertGuard was tuios's window after entering terminal mode in which it
+	// dropped unmodified single-character keys. tuios lost it in 815cb8a02,
+	// and the tests no longer wait it out. sendKeys still waits the span after
+	// a lone esc, so the esc and the next key are not read as alt and that
+	// key.
 	insertGuard = 150 * time.Millisecond
 
 	// bootTimeout is generous because the first run also starts the daemon.
@@ -151,14 +155,26 @@ func TestMain(m *testing.M) {
 	runRelayClientIfAsked()
 	runThrottleIfAsked()
 	runStandInIfAsked()
+	runAsTuiosIfAsked()
 	os.Exit(runE2E(m))
 }
 
-func runE2E(m *testing.M) int {
+func runE2E(m *testing.M) (code int) {
 	if os.Getenv("TUIOS_E2E") == "" {
 		fmt.Fprintln(os.Stderr, "e2e: skipping, set TUIOS_E2E=1 to run (spawns real multiplexer daemons)")
 		return 0
 	}
+	if err := setupBackend(); err != nil {
+		fmt.Fprintf(os.Stderr, "e2e: %v\n", err)
+		return 1
+	}
+	// Everything the run makes in the temp dir goes under one folder, removed at
+	// the end; a folder a test left in it fails the run. See runtemp_test.go.
+	if err := startRunTemp(); err != nil {
+		fmt.Fprintf(os.Stderr, "e2e: temp dir: %v\n", err)
+		return 1
+	}
+	defer func() { code = finishRunTemp(code) }()
 	// The runtime directories that had to be moved out of the isolation roots
 	// live under one root, removed once here rather than per test: a test's own
 	// cleanup runs while another test may still be deriving the same path.
@@ -183,7 +199,7 @@ func runE2E(m *testing.M) int {
 	// Every daemon checks each task card after each move and logs a broken
 	// rule (internal/session/task_move.go); killDaemon fails the test that
 	// left such a line.
-	_ = os.Setenv("TUIOS_TEST_CARD_CHECK", "1")
+	_ = os.Setenv(testknob.Env, testknob.Merge(os.Getenv(testknob.Env), "card_check=1"))
 	// No test reaches a real agent CLI (agent_stubs_test.go).
 	unstub, err := installAgentStubs()
 	if err != nil {
@@ -216,7 +232,7 @@ func runE2E(m *testing.M) int {
 		}
 		defer os.RemoveAll(dir)
 		tuiosBin = filepath.Join(dir, "tuios")
-		build := exec.Command("go", "build", "-o", tuiosBin, "./cmd/tuios")
+		build := goBuild("-o", tuiosBin, "./cmd/tuios")
 		build.Dir = "../.."
 		build.Stderr = os.Stderr
 		build.Stdout = os.Stderr
@@ -226,13 +242,38 @@ func runE2E(m *testing.M) int {
 		}
 	}
 
-	return m.Run()
+	if simOn {
+		_ = os.Setenv(simBinEnv, tuiosBin)
+	}
+
+	// A bare tuios in a pane or a stand-in's script is the build under test
+	// (own_tuios_test.go).
+	unown, err := ownTuiosOnPath()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "e2e: %v\n", err)
+		return 1
+	}
+	defer unown()
+
+	// No test may change the person's own user services
+	// (user_services_guard_test.go).
+	before := snapshotUserServices()
+	code = m.Run()
+	if diff := before.changes(); diff != "" {
+		fmt.Fprintf(os.Stderr, "e2e: the run changed the user services of the person who ran it. Restore them by hand:\n%s", diff)
+		code = 1
+	}
+	return code
 }
 
 // startOpts configures a tuios instance for a test.
 type startOpts struct {
 	// cols and rows size the PTY. Zero means 120x40.
 	cols, rows int
+	// noSettleProbe starts the client without the settle_marks knob, so it
+	// runs as it ships: the idle-cost tests measure that client. settled
+	// pauses for such a client.
+	noSettleProbe bool
 	// dir is the calling client's directory. Empty uses the harness workdir.
 	dir string
 	// args are extra tuios command-line flags, e.g. "--shared-borders".
@@ -323,7 +364,7 @@ var xdgKeys = []string{
 var harnessDirKeys = []string{
 	"CLAUDE_CONFIG_DIR", "CODEX_HOME", "COPILOT_HOME", "CURSOR_CONFIG_DIR",
 	"GROK_HOME", "HERMES_HOME", "KIMI_CODE_HOME", "PI_CODING_AGENT_DIR",
-	"QODER_CONFIG_DIR", "QWEN_HOME", "ANTIGRAVITY_CLI_CONFIG_DIR",
+	"QODER_CONFIG_DIR", "QWEN_HOME", "ANTIGRAVITY_CLI_CONFIG_DIR", "VIBE_HOME",
 	// Windows only, cleared all the same. Hermes and Devin read them there.
 	"APPDATA", "LOCALAPPDATA",
 }
@@ -382,6 +423,8 @@ func startIn(t *testing.T, base string, o startOpts) *tuitest.Terminal {
 	// A client given its own config home reads that one, so that is the
 	// one pinned.
 	configHome := xdgDir(base, "XDG_CONFIG_HOME")
+	ownTuiosGuard(t, os.Getenv("PATH"))
+	ownTuiosEnvGuard(t, o.env)
 	for _, kv := range o.env {
 		agentPathGuard(t, kv)
 		if v, ok := strings.CutPrefix(kv, "XDG_CONFIG_HOME="); ok {
@@ -402,6 +445,11 @@ func startIn(t *testing.T, base string, o startOpts) *tuitest.Terminal {
 	// test against a tuios built with -cover, and a client that never sees the
 	// directory writes no coverage, which would make the test look like it
 	// never reached the client code.
+	// TUIOS_CELL_FRAME is forwarded so the suite can run every client on
+	// either frame path (appearance.cell_frames): 1 is all, 0 is off.
+	if v := os.Getenv("TUIOS_CELL_FRAME"); v != "" {
+		env = append(env, "TUIOS_CELL_FRAME="+v)
+	}
 	if dir := os.Getenv("GOCOVERDIR"); dir != "" {
 		env = append(env, "GOCOVERDIR="+dir)
 	}
@@ -411,7 +459,46 @@ func startIn(t *testing.T, base string, o startOpts) *tuitest.Terminal {
 	// come, so a lost key says whether the client ever read it.
 	eventsLog := filepath.Join(t.TempDir(), "events.log")
 	env = append(env, "TUIOS_EVENTS_LOG="+eventsLog)
+	// Every client checks the rail it serves from its cache against a fresh
+	// build (internal/app/rail_check.go). A miss is an input the cache key
+	// does not hold, and fails the test that drew it.
+	railCheck := filepath.Join(t.TempDir(), "rail-check.log")
+	env = append(env, "TUIOS_RAIL_CHECK="+railCheck)
+	t.Cleanup(func() {
+		if b, err := os.ReadFile(railCheck); err == nil && len(b) > 0 {
+			t.Errorf("the rail cache served a stale rail:\n%s", b)
+		}
+	})
+	// And every frame that draws a pane from its emulator, kept or not,
+	// against a fresh compose (internal/app/frame_check.go). A miss is a
+	// write to the canvas the keep rule does not know of, or a layer drawn
+	// under the pane's cells.
+	frameCheck := filepath.Join(t.TempDir(), "frame-check.log")
+	env = append(env, "TUIOS_FRAME_CHECK="+frameCheck)
+	t.Cleanup(func() {
+		if b, err := os.ReadFile(frameCheck); err == nil && len(b) > 0 {
+			t.Errorf("a frame differs from a fresh compose:\n%s", b)
+		}
+	})
 	env = append(env, o.env...)
+	// The client answers settle probes in a file of its own, so a test can
+	// wait for it to catch up rather than pause (see settled). A client in the
+	// test process shares the process's knobs, so it does not answer.
+	marks := ""
+	if !simOn && !o.noSettleProbe {
+		// A folder of its own, not t.TempDir: the knobs are a comma-separated
+		// list, and a subtest name with a comma in it would cut the path.
+		dir, err := os.MkdirTemp("", "settle")
+		if err != nil {
+			t.Fatalf("start: make the settle marks folder: %v", err)
+		}
+		t.Cleanup(func() { _ = os.RemoveAll(dir) })
+		marks = filepath.Join(dir, "marks")
+		if strings.ContainsAny(marks, ",=") {
+			t.Fatalf("start: the settle marks path %q holds a comma or an equals sign, which the knob list cannot carry", marks)
+		}
+		env = withKnobs(append(env, testknob.Env+"=settle_marks="+marks))
+	}
 
 	cols, rows := o.cols, o.rows
 	if cols == 0 {
@@ -468,19 +555,55 @@ func startIn(t *testing.T, base string, o startOpts) *tuitest.Terminal {
 		tuitest.WithEnv(env...),
 		tuitest.WithLog(logFile),
 		tuitest.WithDir(clientDir),
+		// The terminal the suite was written against says it draws sixel in
+		// its answer to DA1, as tuitest v0.1.0 did on its own. The
+		// tuios.dev/vt emulator does not unless it is told.
+		tuitest.WithSixel(),
+		tuitest.WithCellSize(hostCellSize(o.env)),
 	}
 	if o.out != nil {
 		opts = append(opts, tuitest.WithOutputMirror(o.out))
 	}
-	term := tuitest.StartT(t, argv, opts...)
-	clientStarts.Store(term, clientStart{at: time.Now(), events: eventsLog})
+	opts = append(opts, traceOptions(t)...)
+	var term *tuitest.Terminal
+	if simOn {
+		term = simStart(t, base, o, argv[len(o.wrap)+1:], env, clientDir, opts)
+	}
+	if term == nil {
+		term = tuitest.StartT(t, argv, opts...)
+	}
+	traceClient(t, term)
+	clientStarts.Store(term, clientStart{at: time.Now(), events: eventsLog, marks: marks})
 	return term
+}
+
+// hostCellSize is the cell, in pixels, of the terminal the client runs in. A
+// test that tells tuios the cell with TUIOS_CELL_SIZE gets a terminal with that
+// cell, so the PTY size, the answers to CSI 14 t and 16 t, and the size the
+// terminal gives a sixel image all agree with what tuios was told. Any other
+// test gets 8 by 16, the cell tuitest v0.1.0 reported.
+func hostCellSize(env []string) (int, int) {
+	w, h := 8, 16
+	for _, kv := range env {
+		v, ok := strings.CutPrefix(kv, "TUIOS_CELL_SIZE=")
+		if !ok {
+			continue
+		}
+		var cw, ch int
+		if n, _ := fmt.Sscanf(v, "%dx%d", &cw, &ch); n == 2 && cw > 0 && ch > 0 {
+			w, h = cw, ch
+		}
+	}
+	return w, h
 }
 
 // clientStart is when startIn started a client and where it logs its keys.
 type clientStart struct {
 	at     time.Time
 	events string
+	// marks is the file the client answers settle probes in, "" for a client
+	// that does not answer them. See settled.
+	marks string
 }
 
 // clientStarts maps each client startIn started to its clientStart.
@@ -579,6 +702,10 @@ func logSurvivors(t *testing.T, base string) {
 			daemons[pid] = true
 		}
 	}
+	if simOn {
+		// The in-process daemon's shells are this process's children.
+		daemons[os.Getpid()] = true
+	}
 	underDaemon := func(pid int) bool {
 		for seen := 0; pid > 1 && seen < 64; seen++ {
 			if daemons[pid] {
@@ -670,9 +797,10 @@ func windowManagementMode(t *testing.T, term *tuitest.Terminal) {
 		t.Fatalf("never settled in window management mode: %v\n%s\n%s", err,
 			keyEvidence(term, "Alt+Esc (bytes \\x1b\\x1b)", sentAt), term.Snapshot())
 	}
-	// The mode switch re-arms input handling; give it the same beat a mode
-	// change gets everywhere else.
-	time.Sleep(insertGuard)
+	// A client that just booted can still lose the next keys, and nothing on
+	// screen says when it is ready for them. A client that answers settle
+	// probes has read every key before the probe when it answers.
+	settled(t, term, "no sign on screen says a client that just booted is ready for keys", insertGuard)
 }
 
 // killDaemonNow shuts the daemon under base down immediately rather than at the
@@ -739,6 +867,13 @@ func waitDockWorkspace(t *testing.T, term *tuitest.Terminal, ws int) {
 // transient misread does not self-correct, it poisons the assertion.
 func settledWindowCount(t *testing.T, term *tuitest.Terminal) int {
 	t.Helper()
+	// A client that answers settle probes has the whole dock on screen once
+	// it settles, so one read is the count.
+	if settleMarksOf(term) != "" && settleScreen(term, uiTimeout) == nil {
+		if n := countWindows(term.Screen()); n >= 0 {
+			return n
+		}
+	}
 	prev := -2
 	deadline := time.Now().Add(uiTimeout)
 	for time.Now().Before(deadline) {
@@ -805,17 +940,13 @@ func waitWindowCount(t *testing.T, term *tuitest.Terminal, n int, what string) {
 	}
 }
 
-// enterTerminalMode switches the focused window into terminal mode and waits out
-// the 150ms single-character suppression guard, after which typed text reaches
-// the shell instead of being eaten as a window-manager binding.
+// enterTerminalMode switches the focused window into terminal mode and waits
+// for tuios to say so, after which typed text reaches the shell instead of
+// being read as a window-manager binding.
 //
-// The "i" is retried because a single one is not reliably delivered: tuios
-// suppresses unmodified single-character keys for a window after several mode
-// transitions, and a keystroke that lands inside one of those windows is
-// silently dropped with no feedback. Retrying is what a user does, and it keeps
-// the tests from failing for a reason that has nothing to do with what they are
-// asserting. Terminal mode is idempotent, so a duplicate "i" that does arrive
-// costs nothing.
+// The "i" is retried, as a person would. tuios once dropped plain keys for a
+// moment after a mode switch, and the retry dates from then. Terminal mode is
+// idempotent, so a duplicate "i" that does arrive costs nothing.
 func enterTerminalMode(t *testing.T, term *tuitest.Terminal) {
 	t.Helper()
 	const attempts = 4
@@ -824,7 +955,10 @@ func enterTerminalMode(t *testing.T, term *tuitest.Terminal) {
 			t.Fatalf("send 'i': %v", err)
 		}
 		if err := term.WaitForText("Terminal mode", terminalModeProbe); err == nil {
-			time.Sleep(insertGuard + 150*time.Millisecond)
+			// A tiling animation can still be resizing the pane, and nothing
+			// on screen says when it is done. A client that answers settle
+			// probes says when no animation runs.
+			settled(t, term, "no sign on screen says the tiling animation is done", insertGuard+150*time.Millisecond)
 			return
 		}
 		if _, exited := term.ExitCode(); exited {
@@ -843,8 +977,6 @@ func leaveTerminalMode(t *testing.T, term *tuitest.Terminal) {
 	if err := term.WaitForText("Window management mode", uiTimeout); err != nil {
 		t.Fatalf("did not return to window management mode: %v", err)
 	}
-	// The mode switch also re-arms input handling; give it the same beat.
-	time.Sleep(insertGuard)
 }
 
 // runInShell types a command into the focused pane's shell and waits for a
@@ -1001,6 +1133,17 @@ func resolvedPath(t *testing.T, p string) string {
 // living under an isolation root, and returns its combined output.
 func tuiosCLI(t *testing.T, base string, args ...string) (string, error) {
 	t.Helper()
+	traceCLI(t, args)
+	if out, done := simBeforeCLI(t, base, args); done {
+		return out, nil
+	}
+	return tuiosCLIRun(t, base, args...)
+}
+
+// tuiosCLIRun is tuiosCLI without the trace and the sim daemon: the
+// teardown's own calls.
+func tuiosCLIRun(t *testing.T, base string, args ...string) (string, error) {
+	t.Helper()
 	// A subcommand that loads the config writes the default file when there
 	// is none, and a file written with the shipped values would read as the
 	// test's own choice when the client starts. So the pins go in first here
@@ -1012,6 +1155,7 @@ func tuiosCLI(t *testing.T, base string, args ...string) (string, error) {
 	for _, key := range xdgKeys {
 		cmd.Env = append(cmd.Env, key+"="+xdgDir(base, key))
 	}
+	ownTuiosEnvGuard(t, cmd.Env)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
@@ -1057,12 +1201,22 @@ var registeredKills sync.Map
 // one test ends up running against another's daemon, and a suite where that can
 // happen cannot claim its tests are isolated.
 // cardInvariantLine starts the daemon's log line for a task card that broke
-// a rule of its lifecycle, under TUIOS_TEST_CARD_CHECK.
+// a rule of its lifecycle, under knob card_check.
 const cardInvariantLine = "Task invariant broken"
 
 func killDaemon(t *testing.T, base string) {
 	t.Helper()
 	if _, already := registeredKills.LoadOrStore(daemonKey{t, base}, true); already {
+		return
+	}
+	if simOn && !simFar(base) {
+		// The in-process daemon stops in its own cleanup, and here for a
+		// daemon started after this was registered. kill-server would find
+		// no pid file: the daemon's process is this one.
+		t.Cleanup(func() {
+			simStopDaemon(base)
+			simRealDaemonCheck(t, base)
+		})
 		return
 	}
 	t.Cleanup(func() {
@@ -1073,12 +1227,12 @@ func killDaemon(t *testing.T, base string) {
 				}
 			}
 		}
-		if out, err := tuiosCLI(t, base, "kill-server"); err != nil {
+		if out, err := tuiosCLIRun(t, base, "kill-server"); err != nil {
 			t.Logf("kill-server (best effort): %v: %s", err, strings.TrimSpace(out))
 		}
 		deadline := time.Now().Add(5 * time.Second)
 		for {
-			out, err := tuiosCLI(t, base, "ls", "--json")
+			out, err := tuiosCLIRun(t, base, "ls", "--json")
 			var sessions []struct {
 				Name string `json:"name"`
 			}
@@ -1141,7 +1295,7 @@ const (
 	// multiClickHold is how long a button of a multi-click gesture stays down,
 	// and multiClickGap is the pause before the next one goes down. Together
 	// they set the press-to-press interval, which is the figure that has to stay
-	// inside internal/input.multiClickInterval for tuios to read the clicks as
+	// inside mouse.double_click_ms (300 ms by default) for tuios to read the clicks as
 	// one gesture: 40ms against a 300ms window.
 	//
 	// They are shorter than mouseGap, and deliberately so. mouseGap is spaced
@@ -1229,7 +1383,6 @@ func clickToType(t *testing.T, term *tuitest.Terminal, col, row int) {
 	if err := term.WaitForText("Terminal mode", uiTimeout); err != nil {
 		t.Fatalf("a click at %d,%d did not start typing in the pane: %v\n%s", col, row, err, term.Snapshot())
 	}
-	time.Sleep(insertGuard + 150*time.Millisecond)
 }
 
 // mouseClick is one complete click: press then release at the same cell.
@@ -1312,6 +1465,10 @@ func tilingIsOn(s tuitest.Screen) bool {
 // itself, it toggles the session the wrong way.
 func settledTiling(t *testing.T, term *tuitest.Terminal) bool {
 	t.Helper()
+	// As settledWindowCount: once the client settles, one read is the state.
+	if settleMarksOf(term) != "" && settleScreen(term, uiTimeout) == nil {
+		return tilingIsOn(term.Screen())
+	}
 	prev, seen := false, false
 	deadline := time.Now().Add(uiTimeout)
 	for time.Now().Before(deadline) {
@@ -1626,6 +1783,7 @@ func mustMkdir(dir string) {
 // Negative control: dropping XDG_CONFIG_DIRS from xdgKeys fails this on macOS
 // and passes on Linux, which is exactly how it went unnoticed.
 func TestTheSuiteReadsNoConfigButItsOwn(t *testing.T) {
+	requireReal(t, "asserts on OS processes (pids, signals, /proc)")
 	base := t.TempDir()
 
 	// Every directory the child is told about has to be inside the root this

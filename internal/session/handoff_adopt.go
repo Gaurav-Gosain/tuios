@@ -14,6 +14,8 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/memtrim"
+	"github.com/Gaurav-Gosain/tuios/internal/scrollclear"
+	"github.com/Gaurav-Gosain/tuios/internal/units"
 	"tuios.dev/vt"
 )
 
@@ -114,6 +116,7 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	}
 	d.events.restore(m.Daemon.Events)
 	d.agents.restore(m.Daemon.Mail)
+	d.restoreHolds(m.Daemon.Holds)
 	listeners := map[string]net.Listener{}
 	// FileListener works on a copy of each descriptor. The inherited ones
 	// stay open for the fallback, and are closed once the adoption has gone
@@ -208,6 +211,7 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	for _, h := range m.Daemon.FarHolds {
 		d.remoteHolds.note(h.Window, remoteHold{host: h.Host, session: h.Session, id: h.ID}, true)
 	}
+	d.checkRestoredHolds()
 	d.loadStores(true)
 	d.serve()
 	// A delegated child that finished while the daemon was handed over is
@@ -232,8 +236,8 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	d.keepPrevBinary()
 	// The copies the images before this one ran from are no longer needed.
 	removeOldCopies()
-	LogBasic("Live upgrade: adopted %d sessions and %d panes from %s (paused %.0f ms, apply %.0f ms, peak heap in use %d MB)",
-		len(m.Sessions), len(m.Panes), stats.From, stats.PausedMS, stats.ApplyMS, stats.ApplyPeakHeapInuse>>20)
+	LogBasic("Live upgrade: adopted %d sessions and %d panes from %s (paused %.0f ms, apply %.0f ms, peak heap in use %s)",
+		len(m.Sessions), len(m.Panes), stats.From, stats.PausedMS, stats.ApplyMS, units.Bytes(int64(stats.ApplyPeakHeapInuse)))
 	return nil
 }
 
@@ -259,6 +263,7 @@ func applyHandoffPanes(panes []handoffPane, lines int, stats *HandoffStats) ([]v
 	terms := make([]vt.Terminal, len(panes))
 	err := forEachBounded(len(panes), min(runtime.GOMAXPROCS(0), 4), func(i int) error {
 		t := vt.NewWithScrollback(panes[i].Width, panes[i].Height, lines)
+		scrollclear.Apply(t)
 		if st := panes[i].State; st != nil {
 			ApplyTerminalState(t, st)
 			panes[i].Live.vtSeq = st.Seq
@@ -436,6 +441,10 @@ func (s *Session) adoptPTY(rec handoffPane, w WindowState, onExit func(string), 
 		// On unix FindProcess always succeeds. The process is still this
 		// pid's child, so it can be waited on: see monitorExit.
 		pty.proc, _ = os.FindProcess(rec.PID)
+		// After a keeper's takeover the shell is not this process's child,
+		// so this record is what places the pane's processes. See
+		// spawn_trust.go.
+		pty.procStart = processStart(pty.proc)
 	}
 	return pty, nil
 }
@@ -447,6 +456,7 @@ func (s *Session) adoptState(st *SessionState) {
 	s.stateMu.Lock()
 	st.Name = s.Name()
 	s.state = st
+	s.publishTabKeys(st.WorkspaceTabKeys)
 	s.noteStateChangeLocked()
 	s.stateMu.Unlock()
 }

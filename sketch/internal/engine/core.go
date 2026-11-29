@@ -1,4 +1,4 @@
-// Ported from pele src/core.ts and src/index.ts at 8aff183be57021b533f319a29341a529be934b08.
+// Ported from pele src/core.ts and src/index.ts at 3a2f075ee0c3d914f0fad3545fc0f193693975ac.
 //
 // mount() and enableZoom() are browser only and are not ported. pele throws a
 // PeleError; the port panics with one inside and returns it as an error here.
@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"tuios.dev/sketch/internal/js"
+	"tuios.dev/sketch/internal/svg"
 	"tuios.dev/sketch/internal/text"
 	"tuios.dev/sketch/internal/types"
 )
@@ -299,6 +300,7 @@ func render(p parsed, options RenderOptions) SVG {
 		icons = func(name string) string { return resolve(text.DecodeEntities(name)) }
 	}
 	options.Icons = icons
+	options.Palette = svg.NewPalette(string(p.typ), p.config)
 	m := options.Measurer
 	if m == nil {
 		m = text.DefaultMeasurer(options.FontFamily, options.FontFamilyMono)

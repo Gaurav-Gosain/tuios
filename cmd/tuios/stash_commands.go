@@ -9,6 +9,9 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/units"
+
 	"charm.land/lipgloss/v2"
 	"charm.land/lipgloss/v2/table"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
@@ -93,9 +96,8 @@ you can see when something you stashed earlier has gone.`,
 			return runStashPut(putSession, args[0], putJSON)
 		},
 	}
-	putCmd.Flags().StringVarP(&putSession, "session", "s", "", "Target session (default: this pane's session, else the most recently active)")
-	putCmd.Flags().BoolVar(&putJSON, "json", false, "Output result as JSON")
-	_ = putCmd.RegisterFlagCompletionFunc("session", completeSessionNames)
+	addSessionFlag(putCmd, &putSession)
+	addJSONFlag(putCmd, &putJSON)
 
 	var listSession string
 	var listJSON bool
@@ -116,9 +118,8 @@ deleted to make room, so the first row without it is the next one to go.`,
 			return runStashList(listSession, listJSON)
 		},
 	}
-	listCmd.Flags().StringVarP(&listSession, "session", "s", "", "Target session (default: this pane's session, else the most recently active)")
-	listCmd.Flags().BoolVar(&listJSON, "json", false, "Output result as JSON")
-	_ = listCmd.RegisterFlagCompletionFunc("session", completeSessionNames)
+	addSessionFlag(listCmd, &listSession)
+	addJSONFlag(listCmd, &listJSON)
 
 	var getSession string
 	var getJSON bool
@@ -145,9 +146,8 @@ current directory. The path written is printed on a line of its own.`,
 			return runStashGet(getSession, args[0], out, getJSON)
 		},
 	}
-	getCmd.Flags().StringVarP(&getSession, "session", "s", "", "Target session (default: this pane's session, else the most recently active)")
-	getCmd.Flags().BoolVar(&getJSON, "json", false, "Output result as JSON")
-	_ = getCmd.RegisterFlagCompletionFunc("session", completeSessionNames)
+	addSessionFlag(getCmd, &getSession)
+	addJSONFlag(getCmd, &getJSON)
 
 	stashCmd.AddCommand(putCmd, listCmd, getCmd)
 	return stashCmd
@@ -178,7 +178,7 @@ func runStashPut(sessionName, path string, jsonOutput bool) error {
 			return err
 		}
 		abs, _ := filepath.Abs(path)
-		params["path"] = thisMachine() + ":" + abs
+		params["path"] = config.ThisMachine() + ":" + abs
 		params["content"] = content
 	}
 	raw, err := t.client.Call("stash-put", params)
@@ -243,7 +243,7 @@ func stashAttachmentsWith(paths []string, farRoot, host string, notes io.Writer,
 			return nil, err
 		}
 		abs, _ := filepath.Abs(path)
-		raw, err := put(map[string]any{"path": thisMachine() + ":" + abs, "content": content})
+		raw, err := put(map[string]any{"path": config.ThisMachine() + ":" + abs, "content": content})
 		if err != nil {
 			return nil, err
 		}
@@ -318,7 +318,7 @@ var afterTransferStat func(*os.File)
 // transferTooLarge is the refusal for a file over the transfer cap. size is
 // what was seen, which for a growing file is only a lower bound.
 func transferTooLarge(path string, size int64) error {
-	return errfmt.Errorf("%s is at least %d bytes. A file sent to another machine is capped at %d MB", path, size, stashTransferMaxBytes>>20)
+	return errfmt.Errorf("%s is at least %d bytes. A file sent to another machine is capped at %s", path, size, units.Bytes(int64(stashTransferMaxBytes)))
 }
 
 // runStashGet copies a stashed file out of a session store to a path here.
@@ -374,7 +374,7 @@ func stashGetJSON(path string, size int, host, stored string) map[string]any {
 // stdout carries only the path.
 func printStashGet(out, notes io.Writer, path string, size int64, on string) {
 	fmt.Fprintln(out, path)
-	fmt.Fprintf(notes, "copied %s%s\n", stashBytes(size), on)
+	fmt.Fprintf(notes, "copied %s%s\n", units.Bytes(size), on)
 }
 
 // printStashPut prints the stored path to out and the note about what the put
@@ -392,9 +392,9 @@ func printStashPut(out, notes io.Writer, raw json.RawMessage) error {
 		return errfmt.Errorf("failed to parse response: %w", err)
 	}
 	fmt.Fprintln(out, res.Path)
-	note := fmt.Sprintf("stored %s", stashBytes(res.Bytes))
+	note := fmt.Sprintf("stored %s", units.Bytes(res.Bytes))
 	if res.Deduped {
-		note = fmt.Sprintf("already stored, %s", stashBytes(res.Bytes))
+		note = fmt.Sprintf("already stored, %s", units.Bytes(res.Bytes))
 	}
 	if res.Evicted > 0 {
 		note += fmt.Sprintf(", dropped %s to make room", plural.Count(res.Evicted, "older file"))
@@ -452,7 +452,7 @@ func printStashList(w io.Writer, raw json.RawMessage) error {
 		}
 		rows = append(rows, []string{
 			e.Name[:min(12, len(e.Name))],
-			stashBytes(e.Bytes),
+			units.Bytes(e.Bytes),
 			e.MediaType,
 			used,
 			e.Source,
@@ -480,22 +480,10 @@ func printStashList(w io.Writer, raw json.RawMessage) error {
 
 	lipgloss.Fprintln(w, t.Render())
 	fmt.Fprintf(w, "\n%s, %s of %s, in %s\n",
-		plural.Count(res.Total, "file"), stashBytes(res.Bytes), stashBytes(res.MaxBytes), res.Dir)
+		plural.Count(res.Total, "file"), units.Bytes(res.Bytes), units.Bytes(res.MaxBytes), res.Dir)
 	if res.Evicted > 0 {
 		fmt.Fprintf(w, "%s %s dropped to make room. USED marks the ones a message still points at.\n", plural.Count(res.Evicted, "file"), plural.Word(res.Evicted, "was", "were"))
 	}
 	fmt.Fprintln(w, "Every file here is deleted when the session is killed or the daemon stops.")
 	return nil
-}
-
-// stashBytes renders a size the way a person reads one.
-func stashBytes(n int64) string {
-	switch {
-	case n >= 1<<20:
-		return fmt.Sprintf("%.1f MB", float64(n)/float64(1<<20))
-	case n >= 1<<10:
-		return fmt.Sprintf("%.1f KB", float64(n)/float64(1<<10))
-	default:
-		return fmt.Sprintf("%d B", n)
-	}
 }

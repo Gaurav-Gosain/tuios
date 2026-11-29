@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"slices"
 	"sort"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
 // The Inbox's lifecycle beyond answering and dismissing: snoozing an item,
@@ -24,13 +26,21 @@ import (
 // item wakes on the daemon, which publishes it open again, and the mirror
 // takes it back into the list from that event.
 
-// inboxUndoWindow is how long after a dismiss or a snooze u restores it. It is
-// the daemon's window too.
-const inboxUndoWindow = 10 * time.Second
+// inboxUndoWindow is how long after a dismiss or a snooze u restores it:
+// agents.undo_window_seconds, which the daemon keeps as well.
+func (m *OS) inboxUndoWindow() time.Duration {
+	return time.Duration(cmp.Or(max(m.Settings.UndoWindowSeconds, 0), config.DefaultUndoWindowSeconds)) * time.Second
+}
 
-// inboxUndoNotice is how long, at least, the dock says a dismiss or a snooze
-// can be undone. The dock's own floor may keep it up longer.
+// inboxUndoNotice is how long an undo offer stays on the dock, raised to
+// notifications.duration when that is longer, and never past the undo window.
 const inboxUndoNotice = 5 * time.Second
+
+// showUndoOffer tells the person an undo is on offer. The offer leaves the dock
+// no later than the undo it offers ends.
+func (m *OS) showUndoOffer(message string) {
+	m.showNotification(message, "info", "", inboxUndoNotice, nil, m.inboxUndoWindow(), false)
+}
 
 // inboxUndoMax bounds the closes kept for u.
 const inboxUndoMax = 16
@@ -81,27 +91,6 @@ type inboxLifecycle struct {
 	// unread) this client just asked the daemon to open, with when, so their
 	// open raises no alert.
 	asked map[string]time.Time
-	// noMark is set when the daemon holding the Inbox was found without
-	// mark-attention: its list-verbs, probed once per watch, did not list
-	// it, or a mark came back unknown_verb. The keys that need the verb are
-	// then not offered and do what an unbound key does, and a dismiss does
-	// not offer an undo it could not make. False means supported or not yet
-	// known, which is what a client with a newer daemon, or a test with a
-	// fake caller, should see.
-	noMark bool
-}
-
-// inboxMarkSupported reports whether the daemon holding the Inbox can take
-// mark-attention, as far as this client knows.
-func (m *OS) inboxMarkSupported() bool {
-	return !m.Inbox.life.noMark
-}
-
-// probeMarkAttention asks a daemon's list-verbs whether it has
-// mark-attention. known is false when the probe itself failed for a reason
-// that says nothing about the verb, and the caller then assumes nothing.
-func probeMarkAttention(call func(verb string, params map[string]any) ([]byte, error)) (supported, known bool) {
-	return probeVerb(call, "mark-attention")
 }
 
 // probeVerb asks a daemon's list-verbs whether it has the verb name. known is
@@ -275,14 +264,7 @@ func (m *OS) applySnoozedEvent(action string, it session.AttentionItem) bool {
 // inboxCanMark reports whether this client can send the person's acts to the
 // daemon holding the Inbox, and says why not when it cannot.
 func (m *OS) inboxCanMark(what string) bool {
-	if m.Inbox.call != nil {
-		return true
-	}
-	if m.DaemonClient == nil || m.AttachedHost != "" {
-		m.ShowNotification(what+" needs a client attached to this machine's daemon", "warning", m.Settings.NotificationDuration)
-		return false
-	}
-	return true
+	return m.inboxCanAct(what)
 }
 
 // inboxMarkCmd sends mark-attention with this client's attach nonce.
@@ -310,7 +292,7 @@ func (m *OS) inboxMarkCmd(params map[string]any, who, words string) tea.Cmd {
 	}
 	window, _ := params["window"].(string)
 	sessionName, _ := params["session"].(string)
-	call := m.inboxCaller()
+	call := m.inboxActCaller()
 	return func() tea.Msg {
 		raw, err := call("mark-attention", params, 5*time.Second)
 		msg := InboxMarkedMsg{Action: action, Who: who, Words: words, Window: window, Session: sessionName, Err: err}
@@ -324,12 +306,7 @@ func (m *OS) inboxMarkCmd(params map[string]any, who, words string) tea.Cmd {
 // applyInboxMarked says what happened, and keeps a snooze for u.
 func (m *OS) applyInboxMarked(msg InboxMarkedMsg) {
 	if msg.Err != nil {
-		if session.VerbErrCode(msg.Err) == session.ErrVerbUnknownVerb {
-			m.Inbox.life.noMark = true
-			m.ShowNotification("This daemon cannot snooze or mark items. "+m.restartHint(), "error", m.Settings.NotificationDuration*2)
-			return
-		}
-		m.ShowNotification(inboxMarkFailWords(msg.Action)+": "+msg.Err.Error(), "error", m.Settings.NotificationDuration*2)
+		m.ShowNotification(inboxMarkFailWords(msg.Action)+": "+inboxActErr(msg.Err, m.AttachedHost), "error", m.Settings.NotificationDuration*2)
 		if msg.Action == "unread" {
 			m.settleInboxUnreadAsk(msg.Window, "")
 		}
@@ -338,7 +315,7 @@ func (m *OS) applyInboxMarked(msg InboxMarkedMsg) {
 	switch msg.Action {
 	case "snooze":
 		m.rememberInboxUndo(msg.ID, msg.Who)
-		m.ShowNotification("Snoozed "+msg.Who+" "+msg.Words+". "+m.inboxKeyOr(config.ActionInboxUndo, "u")+" in the agents view undoes.", "info", inboxUndoNotice)
+		m.showUndoOffer("Snoozed " + msg.Who + " " + msg.Words + ". " + m.inboxKeyOr(config.ActionInboxUndo, "u") + " in the agents view undoes.")
 	case "wake":
 		m.ShowNotification(capitalize(msg.Who)+" needs you again", "info", m.Settings.NotificationDuration)
 	case "restore":
@@ -389,7 +366,7 @@ func (m *OS) rememberInboxUndo(id, who string) {
 	life := &m.Inbox.life
 	now := time.Now()
 	life.undo = slices.DeleteFunc(life.undo, func(u inboxUndoEntry) bool {
-		return u.id == id || now.Sub(u.at) >= inboxUndoWindow
+		return u.id == id || now.Sub(u.at) >= m.inboxUndoWindow()
 	})
 	life.undo = append(life.undo, inboxUndoEntry{id: id, who: who, at: now})
 	if len(life.undo) > inboxUndoMax {
@@ -402,19 +379,16 @@ func (m *OS) rememberInboxUndo(id, who string) {
 // machine was discarded and a question put with ask-human was answered as
 // dismissed, so neither comes back.
 func (m *OS) noteInboxDismissed(id, kind, who string) {
-	if kind == session.AttentionOutbox || kind == session.AttentionAsk || !m.inboxMarkSupported() {
+	if kind == session.AttentionOutbox || kind == session.AttentionAsk {
 		return
 	}
 	m.rememberInboxUndo(id, who)
-	m.ShowNotification("Dismissed "+who+". "+m.inboxKeyOr(config.ActionInboxUndo, "u")+" undoes.", "info", inboxUndoNotice)
+	m.showUndoOffer("Dismissed " + who + ". " + m.inboxKeyOr(config.ActionInboxUndo, "u") + " undoes.")
 }
 
 // InboxSnooze starts a snooze of the selected item: the footer offers the
 // four lengths and the next digit picks one. On a snoozed item it wakes it.
 func (m *OS) InboxSnooze() (tea.Cmd, bool) {
-	if !m.inboxMarkSupported() {
-		return nil, false
-	}
 	it, ok := m.inboxSelected()
 	if !ok {
 		return nil, true
@@ -503,17 +477,14 @@ func inboxSnoozeHints() []overlay.Hint {
 	return append(hints, overlay.Hint{Key: "esc", Label: "cancel"})
 }
 
-// InboxUndo reopens the item dismissed or snoozed last, within 10 seconds.
+// InboxUndo reopens the item dismissed or snoozed last, within the undo window.
 // Pressed again it reopens the one before.
 func (m *OS) InboxUndo() (tea.Cmd, bool) {
-	if !m.inboxMarkSupported() {
-		return nil, false
-	}
 	life := &m.Inbox.life
 	now := time.Now()
-	life.undo = slices.DeleteFunc(life.undo, func(u inboxUndoEntry) bool { return now.Sub(u.at) >= inboxUndoWindow })
+	life.undo = slices.DeleteFunc(life.undo, func(u inboxUndoEntry) bool { return now.Sub(u.at) >= m.inboxUndoWindow() })
 	if len(life.undo) == 0 {
-		m.ShowNotification("Nothing to undo: a dismiss, a snooze or a settle can be undone for 10 seconds", "warning", m.Settings.NotificationDuration)
+		m.ShowNotification("Nothing to undo in the last "+units.Duration(m.inboxUndoWindow())+".", "warning", m.Settings.NotificationDuration)
 		return nil, true
 	}
 	if !m.inboxCanMark("Undoing") {
@@ -529,9 +500,6 @@ func (m *OS) InboxUndo() (tea.Cmd, bool) {
 
 // InboxToggleSnoozed shows or hides the snoozed items under the list.
 func (m *OS) InboxToggleSnoozed() (tea.Cmd, bool) {
-	if !m.inboxMarkSupported() {
-		return nil, false
-	}
 	life := &m.Inbox.life
 	if !life.ShowSnoozed && len(life.Snoozed) == 0 {
 		m.ShowNotification("Nothing is snoozed", "warning", m.Settings.NotificationDuration)
@@ -710,9 +678,7 @@ func (m *OS) SidebarAgentUnread(sessionID, windowID string) (tea.Cmd, bool) {
 	who := printableTitle(label)
 	// The daemon is asked whenever there is one: it holds the pane's turn
 	// count, which this client's copy of another session can trail.
-	// A daemon without mark-attention has no unread to set; the marks this
-	// client cleared are the whole of it there.
-	if !m.IsDaemonSession || !m.inboxMarkSupported() || (m.Inbox.call == nil && (m.DaemonClient == nil || m.AttachedHost != "")) {
+	if !m.IsDaemonSession || (m.Inbox.call == nil && m.DaemonClient == nil) {
 		m.ShowNotification("Marked "+who+" unread", "info", m.Settings.NotificationDuration)
 		return nil, true
 	}
@@ -723,9 +689,6 @@ func (m *OS) SidebarAgentUnread(sessionID, windowID string) (tea.Cmd, bool) {
 // Inbox opens on the item with the four lengths in its footer, and closes
 // again once one is picked.
 func (m *OS) SidebarAgentSnooze(sessionID, windowID string) (tea.Cmd, bool) {
-	if !m.inboxMarkSupported() {
-		return nil, false
-	}
 	var found *session.AttentionItem
 	for i := range m.Inbox.Items {
 		it := &m.Inbox.Items[i]

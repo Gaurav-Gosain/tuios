@@ -57,6 +57,15 @@ type Manager struct {
 	// dragAndDrop is [panes] drag_and_drop. Every session reads it through
 	// DragAndDrop. See dnd_registration.go.
 	dragAndDrop atomic.Bool
+	// programResume is daemon.resume_programs, read by every session
+	// through SessionConfig.ProgramResume.
+	programResume atomic.Bool
+	// subagentFade is daemon.subagent_fade_seconds, stamped on every
+	// session's config. Zero is the default.
+	subagentFade time.Duration
+	// saveEvery is daemon.save_seconds, stamped on every session's config.
+	// Zero is resurrectionInterval.
+	saveEvery time.Duration
 	// sshAgentFollow is [daemon] ssh_agent = "follow": a new pane gets
 	// SSH_AUTH_SOCK naming its session's agent link. See ssh_agent_follow.go.
 	sshAgentFollow atomic.Bool
@@ -204,8 +213,33 @@ func (m *Manager) ReturnWhenEmpty() bool {
 	return !m.stayOnEmpty.Load()
 }
 
+// SetSubagentFade sets how long a finished subagent stays on the list, for
+// every session created after it. The daemon calls it once, before any
+// session exists.
+func (m *Manager) SetSubagentFade(d time.Duration) {
+	m.mu.Lock()
+	m.subagentFade = d
+	m.mu.Unlock()
+}
+
+// SetSaveEvery sets the longest a session whose panes printed waits to be
+// saved, for every session created after it. The daemon calls it once,
+// before any session exists.
+func (m *Manager) SetSaveEvery(d time.Duration) {
+	m.mu.Lock()
+	m.saveEvery = d
+	m.mu.Unlock()
+}
+
 // SetDragAndDrop sets panes.drag_and_drop for every session.
 func (m *Manager) SetDragAndDrop(on bool) { m.dragAndDrop.Store(on) }
+
+// SetProgramResume records daemon.resume_programs for the panes started from
+// now on.
+func (m *Manager) SetProgramResume(on bool) { m.programResume.Store(on) }
+
+// ProgramResume reports daemon.resume_programs. See SessionConfig.ProgramResume.
+func (m *Manager) ProgramResume() bool { return m.programResume.Load() }
 
 // DragAndDrop is what SetDragAndDrop last set, false when nothing did.
 func (m *Manager) DragAndDrop() bool { return m.dragAndDrop.Load() }
@@ -352,8 +386,17 @@ func (m *Manager) CreateSession(name string, cfg *SessionConfig, width, height i
 	if cfg.ShellLogin == nil {
 		cfg.ShellLogin = m.ShellLogin
 	}
+	if cfg.ProgramResume == nil {
+		cfg.ProgramResume = m.ProgramResume
+	}
 	if cfg.DragAndDrop == nil {
 		cfg.DragAndDrop = m.DragAndDrop
+	}
+	if cfg.SubagentFade == 0 {
+		cfg.SubagentFade = m.subagentFade
+	}
+	if cfg.SaveEvery == 0 {
+		cfg.SaveEvery = m.saveEvery
 	}
 	if cfg.HerdrEnv == nil {
 		cfg.HerdrEnv = m.HerdrEnv

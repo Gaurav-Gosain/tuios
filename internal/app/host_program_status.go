@@ -2,6 +2,7 @@ package app
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,10 +18,17 @@ import (
 //
 // A terminal that supports the Program Status Protocol (OSC 7501), such as
 // ghostty or Rex, shows what the programs in it are doing. Inside tuios the
-// program is tuios, so tuios reports its panes' agent states there, one record
-// per pane under the id <session>/<pane>, with the pane's name as the title.
-// The terminal then shows that a pane in tuios waits on you even while tuios
-// is in another tab.
+// program is tuios, so tuios reports its panes' agent states there. The
+// terminal then shows that a pane in tuios waits on you even while tuios is in
+// another tab.
+//
+// By default (host_program_status = "session") the terminal gets one record
+// for the attached session, under the id <session>: the most urgent state of
+// its panes, and a message that counts them, such as "1 needs input,
+// 2 working". A terminal shows one record for each of its own panes, the most
+// urgent, so one record per tuios pane would show only the single most urgent
+// pane. With "panes" it gets one record per pane instead, under the id
+// <session>/<pane>, with the pane's name as the title.
 //
 // Nothing a pane wrote is passed through. A pane's own OSC 7501 is read by its
 // emulator and becomes the pane's agent state; what reaches the host terminal
@@ -71,7 +79,15 @@ func (m *OS) hostProgramStatusOn() bool {
 	if m.Client != ClientLocal && m.Client != ClientSSH {
 		return false
 	}
-	return m.UserConfig == nil || config.NormalizeHostProgramStatus(m.UserConfig.Agents.HostProgramStatus) == config.HostProgramStatusAuto
+	return m.hostProgramStatusMode() != config.HostProgramStatusOff
+}
+
+// hostProgramStatusMode is [agents] host_program_status, read.
+func (m *OS) hostProgramStatusMode() string {
+	if m.UserConfig == nil {
+		return config.HostProgramStatusSession
+	}
+	return config.NormalizeHostProgramStatus(m.UserConfig.Agents.HostProgramStatus)
 }
 
 // hostProgramStatusProbe asks the terminal whether it supports OSC 7501.
@@ -86,12 +102,10 @@ func (m *OS) hostProgramStatusProbe() tea.Cmd {
 // handleHostProgramStatusMsg takes the terminal's answer and the batch timer.
 // It reports whether msg was one of them.
 func (m *OS) handleHostProgramStatusMsg(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case uv.UnknownOscEvent:
-		if !strings.HasPrefix(string(msg), progstatus.QueryReply) {
-			return nil, false
-		}
-		// Anything after the "?" is for a later revision, and is ignored.
+	switch msg.(type) {
+	case tea.ProgramStatusSupportMsg, uv.ProgramStatusSupportEvent:
+		// The decoder reads the answer (OSC 7501 ; ?) as its own event, and
+		// ignores anything after the "?", which is for a later revision.
 		if m.hostPS.asked && !m.hostPS.supported {
 			m.hostPS.supported = true
 			m.hostPS.dirty = true
@@ -155,6 +169,9 @@ func (m *OS) hostProgramStatusFlush() tea.Cmd {
 // says anything about (unknown), has no record.
 func (m *OS) hostProgramStatusReports() map[string]string {
 	want := make(map[string]string)
+	// In session mode, the default, the pane reports are only counted.
+	rollUp := m.hostProgramStatusMode() == config.HostProgramStatusSession
+	var panes []progstatus.Report
 	session := progstatus.FitSegment(m.SessionName, progstatus.MaxSegment)
 	if m.SessionName == "" {
 		session = "local"
@@ -210,9 +227,72 @@ func (m *OS) hostProgramStatusReports() map[string]string {
 		}
 		r.Title = hostStatusText(m.railTitleShown(w), progstatus.MaxTitleDecoded)
 		r.Msg = hostStatusText(w.AgentMessage, progstatus.MaxMsgDecoded)
+		if rollUp {
+			panes = append(panes, r)
+			continue
+		}
+		want[r.ID] = progstatus.Encode(r)
+	}
+	if len(panes) > 0 {
+		r := sessionStatusReport(panes)
+		r.ID = session
+		name := m.SessionName
+		if name == "" {
+			name = session
+		}
+		r.Title = hostStatusText(name, progstatus.MaxTitleDecoded)
 		want[r.ID] = progstatus.Encode(r)
 	}
 	return want
+}
+
+// sessionStateWords are the words of the session record's message, by
+// state, in the order the message lists them: the most urgent first.
+var sessionStateWords = []struct {
+	state progstatus.State
+	word  string
+}{
+	{progstatus.Blocked, "needs input"},
+	{progstatus.Error, "errored"},
+	{progstatus.Done, "done"},
+	{progstatus.Working, "working"},
+	{progstatus.Idle, "idle"},
+}
+
+// sessionStatusReport rolls the reports of a session's panes into one: the
+// most urgent state, the kind when every blocked pane waits for the same
+// kind of answer, and a message that counts the panes in each state, such
+// as "1 needs input, 2 working". The app is tuios. panes is not empty.
+func sessionStatusReport(panes []progstatus.Report) progstatus.Report {
+	r := progstatus.Report{State: panes[0].State, Progress: progstatus.NoProgress, App: "tuios"}
+	counts := make(map[progstatus.State]int, len(sessionStateWords))
+	var kind progstatus.Kind
+	blocked, sameKind := 0, true
+	for _, p := range panes {
+		counts[p.State]++
+		if progstatus.Urgency(p.State) > progstatus.Urgency(r.State) {
+			r.State = p.State
+		}
+		if p.State == progstatus.Blocked {
+			if blocked == 0 {
+				kind = p.Kind
+			} else if p.Kind != kind {
+				sameKind = false
+			}
+			blocked++
+		}
+	}
+	if blocked > 0 && sameKind {
+		r.Kind = kind
+	}
+	parts := make([]string, 0, len(sessionStateWords))
+	for _, w := range sessionStateWords {
+		if n := counts[w.state]; n > 0 {
+			parts = append(parts, strconv.Itoa(n)+" "+w.word)
+		}
+	}
+	r.Msg = strings.Join(parts, ", ")
+	return r
 }
 
 // HostProgramStatusClear returns the reports that remove every record this

@@ -1,4 +1,4 @@
-// Ported from pele src/layout/layered.ts at 8aff183be57021b533f319a29341a529be934b08.
+// Ported from pele src/layout/layered.ts at 3a2f075ee0c3d914f0fad3545fc0f193693975ac.
 
 // Package layout holds pele's own graph layouts: layered (Sugiyama style),
 // compound (clusters on top of layered) and lanes.
@@ -184,9 +184,15 @@ const CROSSED_SLOPE = 0.5
 // How far out of line two points may be and still count as in line.
 const IN_LINE = 0.5
 
+// How far apart two edges may be at both ends and still count as twins.
+const TWIN = 1
+
 // A node, with whatever it is already in line with, moves this far at most to bring one more of
 // its edges into line.
 const SNAP = 12
+
+// Bends with no node in line with them move this far at most to bring an edge into line.
+const BEND_SNAP = 24
 
 // An end that cannot be brought into line leans towards where its edge goes, but keeps this far
 // from the ends of the part of its side that edges spread along. On a narrow node that leaves
@@ -776,6 +782,8 @@ func Layered(nodes []*LNode, edges []*LEdge, opt LayeredOptions) LayeredResult {
 		}
 	}
 
+	alignPorts(g, xs, empty)
+
 	// A rank that holds nothing but the bends of edges is only there because some other edge has a
 	// label or a twin. Its bends move onto the straight line between the ends of their edges, and
 	// one that gets there is left out of the route, so that the edge is drawn as a single curve.
@@ -1253,6 +1261,12 @@ func Rank(nodes []*LNode, edges []*LEdge, step int) {
 	}
 
 	r := make([]int, n)
+	// Start ports go above every node later, so they don't push their targets down a rank.
+	for i := 0; i < n; i++ {
+		if nodes[i].Kind == KindStartPort {
+			r[i] = -step
+		}
+	}
 	indeg := make([]int, n)
 	for i := 0; i < n; i++ {
 		indeg[i] = inStart[i+1] - inStart[i]
@@ -1478,6 +1492,58 @@ func follow(g *Graph, empty []uint8, e int, side int) int {
 		}
 	}
 	return e
+}
+
+// Aligns border ports with the ends on their nodes so edges run straight across the gap.
+// Ports are kept `edgeSep` apart while placed, more than ends on a short side get, so
+// without this an edge turns outside the border and again in the gap.
+// Leaves a rank alone unless every port can move without passing or meeting its neighbors.
+func alignPorts(g *Graph, xs []float64, empty []uint8) {
+	var to []float64
+	for pass := 0; pass < 2; pass++ {
+		r, kind := 0, KindStartPort
+		if pass == 1 {
+			r, kind = g.maxRank, KindEndPort
+		}
+		s := g.layerStart[r]
+		end := g.layerStart[r+1]
+		to = to[:0]
+		start := kind == KindStartPort
+		for i := s; i < end; i++ {
+			v := g.order[i]
+			if g.KIND[v] != kind {
+				break
+			}
+			var e int
+			if start {
+				if g.succStart[v+1]-g.succStart[v] != 1 {
+					break
+				}
+				e = follow(g, empty, g.succE[g.succStart[v]], 1)
+			} else {
+				if g.predStart[v+1]-g.predStart[v] != 1 {
+					break
+				}
+				e = follow(g, empty, g.predE[g.predStart[v]], 0)
+			}
+			var at float64
+			if start {
+				at = xs[g.ET[e]] + g.ETD[e]
+			} else {
+				at = xs[g.EF[e]] + g.EFD[e]
+			}
+			if len(to) > 0 && at < to[len(to)-1]+TWIN {
+				break
+			}
+			to = append(to, at)
+		}
+		if len(to) == 0 || len(to) != end-s {
+			continue
+		}
+		for i := s; i < end; i++ {
+			xs[g.order[i]] = to[i-s]
+		}
+	}
 }
 
 // How many ends that may move along it each node has on the side its edges arrive at, and on
@@ -1810,8 +1876,18 @@ func settle(g *Graph, nodes []*LNode, xs []float64, EFK, ETK []End, free [2][]in
 	}
 }
 
-// Brings edges that are nearly straight into line, by moving a node a little across the flow
-// along with everything it is in line with already, where the nodes beside them leave room.
+// allDummies reports whether every node of a block is a bend.
+func allDummies(g *Graph, block []int) bool {
+	for _, v := range block {
+		if g.KIND[v] != KindDummy {
+			return false
+		}
+	}
+	return true
+}
+
+// Brings edges that are nearly straight into line, by moving a node or bend a little across the
+// flow along with everything it is in line with already, where the nodes beside them leave room.
 // What is in line stays in line, so each move leaves one more edge straight.
 func snap(g *Graph, xs []float64, empty []uint8, opt LayeredOptions) {
 	n, KIND, RANK, EF, ET, EFD, ETD := g.n, g.KIND, g.RANK, g.EF, g.ET, g.EFD, g.ETD
@@ -1858,7 +1934,7 @@ func snap(g *Graph, xs []float64, empty []uint8, opt LayeredOptions) {
 		d := math.Abs(off(k))
 		if d < 0.01 {
 			join(a[k], b[k])
-		} else if d <= SNAP {
+		} else if d <= BEND_SNAP {
 			near = append(near, k)
 		}
 	}
@@ -1888,7 +1964,7 @@ func snap(g *Graph, xs []float64, empty []uint8, opt LayeredOptions) {
 			join(a[k], b[k])
 			continue
 		}
-		if math.Abs(d) > SNAP || block[a[k]] == block[b[k]] {
+		if math.Abs(d) > BEND_SNAP || block[a[k]] == block[b[k]] {
 			continue
 		}
 		// The smaller of the two blocks moves, if it can; else the other.
@@ -1906,6 +1982,9 @@ func snap(g *Graph, xs []float64, empty []uint8, opt LayeredOptions) {
 			shift := -d
 			if id == upper {
 				shift = d
+			}
+			if math.Abs(d) > SNAP && !allDummies(g, members[id]) {
+				continue
 			}
 			if !free(id, shift) {
 				continue
@@ -2365,7 +2444,7 @@ func straighten(g *Graph, xs []float64, empty []uint8, firstDummy []int, span []
 		for i := 0; i < len(row); {
 			twins = twins[:0]
 			j := i
-			for ; j < len(row) && math.Abs(from[row[j]]-from[row[i]]) < 1 && math.Abs(to[row[j]]-to[row[i]]) < 1; j++ {
+			for ; j < len(row) && math.Abs(from[row[j]]-from[row[i]]) < TWIN && math.Abs(to[row[j]]-to[row[i]]) < TWIN; j++ {
 				twins = append(twins, row[j])
 			}
 			// The twins keep the order the rank gave them, so that two edges do not swap sides on the way.

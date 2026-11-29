@@ -3,9 +3,11 @@ package app
 import (
 	"image/color"
 	"math"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Gaurav-Gosain/tuios/internal/diffview"
@@ -19,7 +21,7 @@ import (
 // width, in the look's colours. Headings, strong and emphasis are bold and
 // italic in the body ink, code spans and links take the accent, a code block
 // sits on the card ground highlighted by internal/diffview, a table is drawn
-// with rules and cut to fit, and a link carries its address as OSC 8.
+// with rules and keeps every cell, and a link carries its address as OSC 8.
 //
 // The lines are built once per card: the thread keeps a card until its
 // entry's text, the width or the look changes.
@@ -45,6 +47,37 @@ type ckMD struct {
 	// shows every line, and open says the message's blocks are open.
 	fold string
 	open bool
+	// wrap breaks a code line wider than the block onto more rows, each
+	// after the first with a continuation mark. Without it the line is cut,
+	// with a cut mark at the block's right edge.
+	wrap bool
+	// t is the thread the message is in, nil outside a thread: it keeps how
+	// far each code block is scrolled sideways. id is the message's entry,
+	// and codes counts its code blocks so far, for each block's key.
+	t     *agentThread
+	id    string
+	codes int
+	// hook lays out a block kind a reader draws itself, such as a picture,
+	// and reports whether it did. A reader plugs a kind in here; nil draws
+	// every block the usual way. See quicklook_markdown.go.
+	hook func(md *ckMD, b markdown.Block, first, rest []ckSeg, width int) bool
+	// heads draws a second level heading in the accent too, and a third in
+	// the body ink, for a document read as a page: quick look's Markdown.
+	heads bool
+	// headAt is the line each heading starts on, and headLevel its level,
+	// for a layout with heads: quick look marks them on its ruler.
+	headAt, headLevel []int
+	// lead says the next runs start a paragraph, whose first bold run is
+	// its lead label. See runs.
+	lead bool
+	// blockScope names the layout's rich blocks: the thread and entry, or the
+	// file, "" for a layout that draws them as code. nblocks counts them so
+	// far, for each block's key. See cockpit_blocks.go.
+	blockScope string
+	nblocks    int
+	// pics takes the pictures of Mermaid blocks, nil for a layout that
+	// draws them as text. See cockpit_mermaid_pic.go.
+	pics *ckPics
 }
 
 // ckCodeFold is how many lines of a code block a closed message shows.
@@ -53,8 +86,14 @@ const ckCodeFold = 12
 // ckMarkdownFold is ckMarkdown for a thread's message: a code block longer
 // than ckCodeFold lines shows that many and a line that opens it, unless
 // open.
-func (m *OS) ckMarkdownFold(l ckLook, text string, width int, id string, open bool) []ckLine {
-	return (&ckMD{m: m, l: l, fold: "fold:" + id, open: open}).layout(text, width, markdown.Options{})
+// The thread t keeps the sideways scroll of its code blocks.
+func (m *OS) ckMarkdownFold(l ckLook, text string, width int, id string, open bool, t *agentThread) []ckLine {
+	md := &ckMD{m: m, l: l, fold: "fold:" + id, open: open, wrap: m.Inbox.ck.codeWrap, t: t, id: id}
+	if t != nil {
+		md.blockScope = t.key + "#" + id
+		md.pics = m.threadPics(t)
+	}
+	return md.layout(text, width, markdown.Options{})
 }
 
 // ckMarkdown lays out an agent's message as card lines of at most width
@@ -123,18 +162,32 @@ func (md *ckMD) block(b markdown.Block, first, rest []ckSeg, width int, ink colo
 	l := md.l
 	pal := l.pal
 	avail := max(width-ckSegsWidth(rest), 4)
+	if md.hook != nil && md.hook(md, b, first, rest, width) {
+		return
+	}
 	switch b.Kind {
 	case markdown.Paragraph:
+		// A bold label at the start of a paragraph is its lead label.
+		md.lead = true
 		md.text(md.runs(markdown.Inline(b.Text), ink, 0), first, rest, avail)
 	case markdown.Heading:
 		hink := pal.Fg
 		switch {
 		case b.Level == 1:
 			hink = pal.AccentBright
-		case b.Level > 2:
+		case b.Level == 2 && md.heads:
+			hink = pal.Accent
+		case b.Level > 2 && !md.heads, b.Level > 3:
 			hink = pal.FgDim
 		}
-		md.text(md.runs(markdown.Inline(b.Text), hink, ckBold), first, rest, avail)
+		segs := md.runs(markdown.Inline(b.Text), hink, ckBold)
+		if icon := ckIconFor(ckLabelIcons, ckSegsText(segs)); icon != "" && l.nerd {
+			segs = append([]ckSeg{{t: icon, fg: hink, attrs: ckBold}, {t: " "}}, segs...)
+		}
+		if md.heads {
+			md.headAt, md.headLevel = append(md.headAt, len(md.lines)), append(md.headLevel, b.Level)
+		}
+		md.text(segs, first, rest, avail)
 	case markdown.Item:
 		var mark string
 		switch {
@@ -145,7 +198,8 @@ func (md *ckMD) block(b markdown.Block, first, rest []ckSeg, width int, ink colo
 		default:
 			mark = l.g(ckBullets[list%len(ckBullets)])
 		}
-		markInk := pal.FgMute
+		// A list's marks take the accent, so its items stand out.
+		markInk := pal.Accent
 		if b.Task == 2 {
 			markInk = pal.Success
 		}
@@ -186,9 +240,14 @@ func (md *ckMD) block(b markdown.Block, first, rest []ckSeg, width int, ink colo
 	case markdown.Rule:
 		md.lines = append(md.lines, ckLine{segs: append(slicesClone(first), ckSeg{t: strings.Repeat(hzGlyph(), avail), fg: l.edge})})
 	case markdown.Code:
-		md.code(b, first, rest, avail)
+		if !md.richBlock(b, first, rest, avail) {
+			md.code(b, first, rest, avail)
+		}
 	case markdown.Table:
 		md.table(b, first, rest, avail)
+	case markdown.Image:
+		// A reader with no hook for pictures shows the words.
+		md.text([]ckSeg{{t: "Image: " + b.Text, fg: pal.FgMute}}, first, rest, avail)
 	}
 }
 
@@ -197,10 +256,39 @@ func (md *ckMD) runs(rs []markdown.Run, ink color.Color, attrs uint8) []ckSeg {
 	l := md.l
 	pal := l.pal
 	out := make([]ckSeg, 0, len(rs))
-	for _, r := range rs {
+	lead := md.lead
+	md.lead = false
+	for i, r := range rs {
+		if ckMarkerRun(r) {
+			var a uint8
+			if r.Style&markdown.Emphasis != 0 {
+				a = ckItalic
+			}
+			out = append(out, md.pill(r.Text, attrs|a)...)
+			continue
+		}
 		s := ckSeg{t: r.Text, fg: ink, attrs: attrs}
 		if r.Style&markdown.Strong != 0 {
 			s.attrs |= ckBold
+			if attrs&ckBold == 0 {
+				// Bold in running text is an anchor term, in the link ink.
+				s.fg = pal.Accent
+			}
+			// A bold lead label the list knows, at the start of a
+			// paragraph, takes its icon in the bright accent. A lead-in
+			// that names an action takes its icon with its colon anywhere.
+			icon := ""
+			if lead && i == 0 {
+				if icon = ckIconFor(ckLabelIcons, r.Text); icon != "" {
+					s.fg = pal.AccentBright
+				}
+			}
+			if icon == "" && strings.HasSuffix(strings.TrimSpace(r.Text), ":") {
+				icon = ckIconFor(ckActionIcons, r.Text)
+			}
+			if icon != "" && l.nerd && r.Style&markdown.CodeSpan == 0 {
+				out = append(out, ckSeg{t: icon, fg: s.fg, attrs: s.attrs}, ckSeg{t: " "})
+			}
 		}
 		if r.Style&markdown.Emphasis != 0 {
 			s.attrs |= ckItalic
@@ -218,6 +306,10 @@ func (md *ckMD) runs(rs []markdown.Run, ink color.Color, attrs uint8) []ckSeg {
 		if r.Style&markdown.Link != 0 {
 			s.fg = pal.Accent
 			s.link = ckLinkTarget(r.URL)
+		}
+		if r.Style&(markdown.CodeSpan|markdown.Link|markdown.Strike) == 0 {
+			out = append(out, md.marks(s)...)
+			continue
 		}
 		out = append(out, s)
 	}
@@ -247,6 +339,10 @@ func ckLinkTarget(u string) string {
 // text wraps segments to avail cells and adds them as lines, the first
 // with first before it and the rest with rest.
 func (md *ckMD) text(segs []ckSeg, first, rest []ckSeg, avail int) {
+	if ckHasTree(segs) {
+		md.treeText(segs, first, rest, avail)
+		return
+	}
 	lines := ckWrapSegs(segs, avail)
 	for i, ln := range lines {
 		pre := rest
@@ -255,6 +351,124 @@ func (md *ckMD) text(segs []ckSeg, first, rest []ckSeg, avail int) {
 		}
 		md.lines = append(md.lines, ckLine{segs: append(slicesClone(pre), ln...), wrap: i < len(lines)-1})
 	}
+}
+
+// ckHasTree reports whether segs hold a row of a tree an agent drew.
+func ckHasTree(segs []ckSeg) bool {
+	for _, s := range segs {
+		if strings.ContainsAny(s.t, "├└") {
+			return true
+		}
+	}
+	return false
+}
+
+// ckTreeGuide is a tree row's lead as its wrapped rows show it: a branch
+// that goes on below (├) is a guide (│), and the rest of the branch is
+// blank, so the row's text lines up under its first line.
+var ckTreeGuide = strings.NewReplacer("├", "│", "└", " ", "─", " ")
+
+// treeText is text for a paragraph that holds tree rows. Each row is wrapped
+// on its own, with a hanging indent: a row that runs past the width goes on
+// under its text, after the branch, and the guides of the rows around it go
+// on beside it.
+func (md *ckMD) treeText(segs []ckSeg, first, rest []ckSeg, avail int) {
+	for i, row := range ckSplitRows(segs) {
+		pre := rest
+		if i == 0 {
+			pre = first
+		}
+		lead, body := ckTreeLead(row)
+		hang := ckSegsWidth(lead)
+		if hang == 0 || hang > avail/2 {
+			lines := ckWrapSegs(row, avail)
+			for k, ln := range lines {
+				p := rest
+				if k == 0 {
+					p = pre
+				}
+				md.lines = append(md.lines, ckLine{segs: append(slicesClone(p), ln...), wrap: k < len(lines)-1})
+			}
+			continue
+		}
+		guide := make([]ckSeg, len(lead))
+		for k, s := range lead {
+			s.t = ckTreeGuide.Replace(s.t)
+			guide[k] = s
+		}
+		lines := ckWrapSegs(body, avail-hang)
+		for k, ln := range lines {
+			p, l := append(slicesClone(rest), guide...), ln
+			if k == 0 {
+				p = append(slicesClone(pre), lead...)
+			}
+			md.lines = append(md.lines, ckLine{segs: append(p, l...), wrap: k < len(lines)-1})
+		}
+	}
+}
+
+// ckSplitRows cuts segments at their hard breaks into rows.
+func ckSplitRows(segs []ckSeg) [][]ckSeg {
+	var rows [][]ckSeg
+	var cur []ckSeg
+	for _, s := range segs {
+		for {
+			i := strings.IndexByte(s.t, '\n')
+			if i < 0 {
+				break
+			}
+			if i > 0 {
+				p := s
+				p.t = s.t[:i]
+				cur = append(cur, p)
+			}
+			rows = append(rows, cur)
+			cur = nil
+			s.t = s.t[i+1:]
+		}
+		if s.t != "" {
+			cur = append(cur, s)
+		}
+	}
+	return append(rows, cur)
+}
+
+// ckTreeLead cuts a row at the end of its tree lead: the spaces, guides and
+// branch before its text, and the space after the branch. lead is empty for a
+// row that is not a tree row.
+func ckTreeLead(row []ckSeg) (lead, body []ckSeg) {
+	n, branch := 0, false
+	for _, s := range row {
+		for _, r := range s.t {
+			switch r {
+			case '├', '└':
+				branch = true
+			case '│', '─', ' ':
+			default:
+				goto done
+			}
+			n += utf8.RuneLen(r)
+		}
+	}
+done:
+	if !branch {
+		return nil, row
+	}
+	for _, s := range row {
+		switch {
+		case n <= 0:
+			body = append(body, s)
+		case n >= len(s.t):
+			lead = append(lead, s)
+			n -= len(s.t)
+		default:
+			a, b := s, s
+			a.t, b.t = s.t[:n], s.t[n:]
+			lead, body = append(lead, a), append(body, b)
+			n = 0
+		}
+	}
+	return lead, body
 }
 
 // ckRuneWidth is the cells a rune takes as ckCanvas.text draws it: one
@@ -387,7 +601,9 @@ func ckWrapSegs(segs []ckSeg, width int) [][]ckSeg {
 				endWord()
 				endLine()
 				space = false
-			case r == ' ' && s.bg == nil:
+			case r == ' ' && s.bg == nil && s.attrs&uv.AttrReverse == 0:
+				// A space on a ground of its own, or in reverse as a pill
+				// is at 16 colours, is part of the word.
 				endWord()
 				space = true
 			default:
@@ -414,8 +630,10 @@ func ckWrapSegs(segs []ckSeg, width int) [][]ckSeg {
 }
 
 // code lays out a code block on the card ground, highlighted when the fence
-// names a language the lexers know. Lines are cut at the width, not
-// wrapped: wrapped code reads as other code.
+// names a language the lexers know. A line wider than the block is cut, with
+// a cut mark in the mute ink in its last cell, or, with wrap on (W in the
+// thread), broken onto more rows, each with a continuation mark in the
+// gutter, so a wrapped row does not read as another line.
 func (md *ckMD) code(b markdown.Block, first, rest []ckSeg, avail int) {
 	l := md.l
 	pal := l.pal
@@ -441,29 +659,168 @@ func (md *ckMD) code(b markdown.Block, first, rest []ckSeg, avail int) {
 	if b.Lang != "" {
 		head.right = []ckSeg{{t: ckTrunc(b.Lang, 16), fg: pal.FgMute}, {t: " "}}
 	}
+	if md.t != nil {
+		// A click on the header copies the block.
+		head.right = append([]ckSeg{{t: "copy", fg: pal.FgMute}, {t: "  "}}, head.right...)
+		if b.Lang == "" {
+			head.right = append(head.right, ckSeg{t: " "})
+		}
+	}
+	start := len(md.lines)
 	md.lines = append(md.lines, head)
 	more := 0
 	if md.fold != "" && !md.open && len(texts) > ckCodeFold {
 		more = len(texts) - ckCodeFold
 	}
-	for i, t := range texts[:len(texts)-more] {
+	shown := texts[:len(texts)-more]
+	key, xOff := md.codeScroll(shown, codeW)
+	if key != "" {
+		md.lines[start].hit = ckCodeCopyHit + key
+		if md.t.code == nil {
+			md.t.code = make(map[string]ckCode)
+		}
+		md.t.code[key] = ckCode{text: strings.Join(b.Lines, "\n"), open: b.Open}
+	}
+	for i, t := range shown {
 		var sp []diffview.Span
 		if i < len(spans) {
 			sp = spans[i]
 		}
-		raw := dv.Code(t, sp, diffview.Range{}, diffview.Context, false, 0, codeW)
-		md.lines = append(md.lines, ckLine{bg: l.panel, bgAt: at, indent: at + 2, raw: raw})
+		md.codeLine(dv, t, sp, at, codeW, xOff)
 	}
 	if more > 0 {
 		md.lines = append(md.lines, ckLine{bg: l.panel, bgAt: at, indent: at + 2, hit: md.fold,
 			segs: []ckSeg{{t: l.g(ckGlyphFold) + " " + plural.CountAs(more, "more line", "more lines"), fg: pal.FgMute}}})
 	}
 	md.lines = append(md.lines, ckLine{bg: l.panel, bgAt: at, segs: slicesClone(rest)})
+	if key != "" {
+		for i := start; i < len(md.lines); i++ {
+			md.lines[i].code = key
+		}
+	}
 }
 
-// table lays out a table: the header bold over a rule, columns set off by
-// a line, each column as wide as its widest cell until the table is wider
-// than the thread, then the widest columns give way and their cells are cut.
+// codeScroll is the next code block's key and how far it is scrolled
+// sideways, in cells, held to what its widest line shown leaves past
+// codeW. The key is "" outside a thread. It writes that bound to the
+// thread, for the scroll.
+func (md *ckMD) codeScroll(texts []string, codeW int) (string, int) {
+	if md.t == nil {
+		return "", 0
+	}
+	key := md.id + "/" + strconv.Itoa(md.codes)
+	md.codes++
+	room := 0
+	if !md.wrap {
+		for _, s := range texts {
+			room = max(room, ckTextWidth(s)-codeW)
+		}
+	}
+	if md.t.codeMax == nil {
+		md.t.codeMax = make(map[string]int)
+	}
+	md.t.codeMax[key] = room
+	return key, min(md.t.codeX[key], room)
+}
+
+// CockpitCodeWrap is W: the long lines of the thread's code blocks wrap, or
+// are cut again. It holds for every thread until the client ends.
+func (m *OS) CockpitCodeWrap() {
+	ck := &m.Inbox.ck
+	ck.codeWrap = !ck.codeWrap
+	// The cards are kept by look: a new one draws every card again.
+	ck.lookGen++
+	word := "Code lines are cut at the edge."
+	if ck.codeWrap {
+		word = "Code lines wrap."
+	}
+	m.ShowNotification(word, "info", m.Settings.NotificationDuration)
+	m.cockpitTouch()
+}
+
+// ckCodeCutMark and ckCodeWrapMark are a code row's marks: the line goes on
+// past the block's edge (the right one, or the left one when the block is
+// scrolled sideways), and the row goes on with the line above.
+var (
+	ckCodeCutMark  = ckGlyph{"…", "…", ">"}
+	ckCodeWrapMark = ckGlyph{"↳", "↳", "+"}
+)
+
+// codeLine lays out one line of a code block at column at, in codeW cells:
+// whole, cut with the cut mark, or wrapped. A cut line starts xOff cells
+// in, with the cut mark in the gutter when that leaves some of it out.
+func (md *ckMD) codeLine(dv *diffview.Theme, text string, spans []diffview.Span, at, codeW, xOff int) {
+	l := md.l
+	// The ink of the block's language label, on the same ground.
+	ink := l.pal.FgMute
+	lmark := ""
+	if !md.wrap && xOff > 0 && text != "" {
+		lmark = l.g(ckCodeCutMark)
+		s := len(ckCutText(text, xOff))
+		text, spans = text[s:], ckSpansIn(spans, s, len(text))
+	}
+	if ckTextWidth(text) <= codeW {
+		md.lines = append(md.lines, ckLine{bg: l.panel, bgAt: at, indent: at + 2, lmark: lmark, markInk: ink,
+			raw: dv.Code(text, spans, diffview.Range{}, diffview.Context, false, 0, codeW)})
+		return
+	}
+	if !md.wrap {
+		mark := l.g(ckCodeCutMark)
+		mw := ckTextWidth(mark)
+		n := len(ckCutText(text, max(codeW-mw, 1)))
+		md.lines = append(md.lines, ckLine{bg: l.panel, bgAt: at, indent: at + 2, mark: mark, markAt: at + 2 + codeW - mw, markInk: ink, lmark: lmark,
+			raw: dv.Code(text[:n], ckSpansIn(spans, 0, n), diffview.Range{}, diffview.Context, false, 0, codeW)})
+		return
+	}
+	for a, first := 0, true; a < len(text); first = false {
+		b := a + len(ckCutText(text[a:], codeW))
+		if b == a {
+			// A character wider than the block: it goes alone.
+			_, size := utf8.DecodeRuneInString(text[a:])
+			b = a + size
+		}
+		if b < len(text) {
+			// A row never ends on a space, so copy mode, which trims
+			// each row's end, joins the rows back to the line.
+			k := len(strings.TrimRight(text[a:b], " "))
+			if k > 0 {
+				b = a + k
+			}
+		}
+		ln := ckLine{bg: l.panel, bgAt: at, indent: at + 2, cont: !first,
+			raw: dv.Code(text[a:b], ckSpansIn(spans, a, b), diffview.Range{}, diffview.Context, false, 0, codeW)}
+		if !first {
+			ln.mark, ln.markAt, ln.markInk = l.g(ckCodeWrapMark), at+1, ink
+		}
+		md.lines = append(md.lines, ln)
+		a = b
+	}
+}
+
+// ckSpansIn is the spans of bytes a to b of a line, moved to start at 0.
+func ckSpansIn(spans []diffview.Span, a, b int) []diffview.Span {
+	var out []diffview.Span
+	for _, sp := range spans {
+		if sp.End <= a || sp.Start >= b {
+			continue
+		}
+		sp.Start, sp.End = max(sp.Start, a)-a, min(sp.End, b)-a
+		out = append(out, sp)
+	}
+	return out
+}
+
+// ckTableMinCol is the narrowest column a table wraps its cells in.
+// Narrower than that, the table is drawn as one record a row.
+const ckTableMinCol = 6
+
+// table lays out a table and keeps every cell, in the thread, quick look and
+// every other reader. The header is bold over a rule, and the columns are set
+// off by a line, each as wide as its widest cell. A table wider than the room
+// gives its widest columns one cap, the largest that fits, and a cell wraps in
+// its column. A row of more than one line has a rule under it, so the rows
+// stay apart. A table that does not fit at ckTableMinCol cells a column is
+// drawn as records: each row its cells under the header's names.
 func (md *ckMD) table(b markdown.Block, first, rest []ckSeg, avail int) {
 	l := md.l
 	pal := l.pal
@@ -485,9 +842,6 @@ func (md *ckMD) table(b markdown.Block, first, rest []ckSeg, avail int) {
 			widths[i] = max(widths[i], ckSegsWidth(c))
 		}
 	}
-	// The widest columns give way first: every column is cut to one cap,
-	// the largest cap that fits, found by halving. No column goes under
-	// three cells.
 	fits := func(cap int) bool {
 		n := 3 * (cols - 1)
 		for _, w := range widths {
@@ -495,8 +849,12 @@ func (md *ckMD) table(b markdown.Block, first, rest []ckSeg, avail int) {
 		}
 		return n <= avail
 	}
+	if !fits(ckTableMinCol) {
+		md.tableRecords(rows, first, rest, avail)
+		return
+	}
 	if !fits(math.MaxInt) {
-		lo, hi := 3, 0
+		lo, hi := ckTableMinCol, 0
 		for _, w := range widths {
 			hi = max(hi, w)
 		}
@@ -516,28 +874,75 @@ func (md *ckMD) table(b markdown.Block, first, rest []ckSeg, avail int) {
 	if l.ascii {
 		vert, cross, horiz = " | ", "-+-", "-"
 	}
-	for ri, r := range rows {
-		pre := rest
-		if ri == 0 {
-			pre = first
-		}
-		segs := slicesClone(pre)
-		for i, c := range r {
+	rule := func() {
+		segs := slicesClone(rest)
+		for i, w := range widths {
 			if i > 0 {
-				segs = append(segs, ckSeg{t: vert, fg: l.edge})
+				segs = append(segs, ckSeg{t: cross, fg: l.edge})
 			}
-			segs = append(segs, ckAlignSegs(c, widths[i], b.Align[i])...)
+			segs = append(segs, ckSeg{t: strings.Repeat(horiz, w), fg: l.edge})
 		}
 		md.lines = append(md.lines, ckLine{segs: segs})
-		if ri == 0 {
-			segs := slicesClone(rest)
-			for i, w := range widths {
+	}
+	wrapped := make([][][][]ckSeg, len(rows))
+	tall := false
+	for ri, r := range rows {
+		wrapped[ri] = make([][][]ckSeg, cols)
+		for i, c := range r {
+			wrapped[ri][i] = ckWrapSegs(c, widths[i])
+			tall = tall || len(wrapped[ri][i]) > 1
+		}
+	}
+	for ri, r := range wrapped {
+		h := 1
+		for _, c := range r {
+			h = max(h, len(c))
+		}
+		for k := range h {
+			pre := rest
+			if ri == 0 && k == 0 {
+				pre = first
+			}
+			segs := slicesClone(pre)
+			for i, c := range r {
 				if i > 0 {
-					segs = append(segs, ckSeg{t: cross, fg: l.edge})
+					segs = append(segs, ckSeg{t: vert, fg: l.edge})
 				}
-				segs = append(segs, ckSeg{t: strings.Repeat(horiz, w), fg: l.edge})
+				var part []ckSeg
+				if k < len(c) {
+					part = c[k]
+				}
+				segs = append(segs, ckAlignSegs(part, widths[i], b.Align[i])...)
 			}
 			md.lines = append(md.lines, ckLine{segs: segs})
+		}
+		if ri == 0 || tall && ri < len(wrapped)-1 {
+			rule()
+		}
+	}
+}
+
+// tableRecords lays out a table too wide for its columns as records: for
+// each row, each header's name and the row's cell under it, and a blank line
+// between the rows.
+func (md *ckMD) tableRecords(rows [][][]ckSeg, first, rest []ckSeg, avail int) {
+	pal := md.l.pal
+	for ri, r := range rows[1:] {
+		if ri > 0 {
+			md.lines = append(md.lines, ckLine{segs: slicesClone(rest)})
+		}
+		for i, c := range r {
+			name := make([]ckSeg, 0, len(rows[0][i])+1)
+			for _, s := range rows[0][i] {
+				s.fg = pal.FgDim
+				name = append(name, s)
+			}
+			name = append(name, ckSeg{t: ": ", fg: pal.FgDim})
+			pre := rest
+			if ri == 0 && i == 0 {
+				pre = first
+			}
+			md.text(append(name, c...), pre, rest, avail)
 		}
 	}
 }

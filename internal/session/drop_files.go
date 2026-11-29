@@ -50,7 +50,7 @@ func (d *Daemon) dropRoot() (string, error) {
 
 // pruneDrops removes whole drops, oldest first, until the folder holds no
 // drop older than dropKeepAge and at most keep bytes.
-func pruneDrops(root string, keep int64, now time.Time) {
+func pruneDrops(root string, keep int64, maxAge time.Duration, now time.Time) {
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return
@@ -85,7 +85,7 @@ func pruneDrops(root string, keep int64, now time.Time) {
 	}
 	sort.Slice(drops, func(i, j int) bool { return drops[i].at.Before(drops[j].at) })
 	for _, dr := range drops {
-		if now.Sub(dr.at) <= dropKeepAge && total <= keep {
+		if now.Sub(dr.at) <= maxAge && total <= keep {
 			break
 		}
 		if os.RemoveAll(dr.path) == nil {
@@ -110,8 +110,8 @@ func (d *Daemon) verbFileDropDir(cs *connState, params json.RawMessage) (any, *v
 	// Room for this drop comes out of what the older drops may keep. A caller
 	// that names more bytes than the folder ever holds would otherwise prune
 	// every older drop, so the claim is clamped.
-	want := min(max(p.Bytes, 0), dropKeepBytes)
-	pruneDrops(root, dropKeepBytes-want, time.Now())
+	want := min(max(p.Bytes, 0), d.dropKeepBytes)
+	pruneDrops(root, d.dropKeepBytes-want, d.dropKeepAge, time.Now())
 	var b [6]byte
 	_, _ = rand.Read(b[:])
 	dir := filepath.Join(root, time.Now().Format("20060102-150405")+"-"+hex.EncodeToString(b[:]))
@@ -121,7 +121,7 @@ func (d *Daemon) verbFileDropDir(cs *connState, params json.RawMessage) (any, *v
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		return nil, fileError("make the drop folder", dir, err)
 	}
-	return map[string]any{"dir": dir, "keep_bytes": dropKeepBytes, "keep_hours": int(dropKeepAge / time.Hour)}, nil
+	return map[string]any{"dir": dir, "keep_bytes": d.dropKeepBytes, "keep_hours": int(d.dropKeepAge / time.Hour)}, nil
 }
 
 // verbDropFiles gives a pane on a machine the paths of files that are on this
@@ -233,34 +233,30 @@ func dropName(base string, used map[string]bool) string {
 func dropVerbs() map[string]verbEntry {
 	return map[string]verbEntry{
 		"file-drop-dir": {
-			scope:       scopeDeny,
-			link:        needFiles,
-			description: "Make a private folder on this machine for files dropped on a pane, and answer its path. Drops are kept for 24 hours and 256 MiB together, oldest removed first.",
-			params:      []verbParam{{Name: "bytes", Type: "int", Description: "The size of the drop, so older drops make room for it."}},
+			scope:  scopeDeny,
+			link:   needFiles,
+			params: []verbParam{{Name: "bytes", Type: "int"}},
 			returns: []verbParam{
-				{Name: "dir", Type: "string", Description: "The new folder, owner only."},
-				{Name: "keep_bytes", Type: "int", Description: "How many bytes the drops together may hold."},
-				{Name: "keep_hours", Type: "int", Description: "How long a drop is kept."},
+				{Name: "dir", Type: "string"},
+				{Name: "keep_bytes", Type: "int"},
+				{Name: "keep_hours", Type: "int"},
 			},
-			examples: []string{`{"id":1,"verb":"file-drop-dir","params":{"bytes":1048576}}`},
-			handler:  (*Daemon).verbFileDropDir,
+			handler: (*Daemon).verbFileDropDir,
 		},
 		"drop-files": {
-			scope:       scopeDeny,
-			link:        needRelay | needFiles,
-			description: "Give a pane on a machine the paths of files on this machine. For this machine the answer is the paths. For a host, the files are copied into a new private drop folder there, and the answer has their paths there and the transfers that copy them. Paste a path once its transfer is done.",
+			scope: scopeDeny,
+			link:  needRelay | needFiles,
 			params: []verbParam{
-				{Name: "host", Type: "string", Description: "The machine the pane is on. Omit for this machine."},
-				{Name: "paths", Type: "[]string", Required: true, Description: "The files on this machine."},
-				{Name: "dir", Type: "string", Description: "A folder on the host to copy into instead of a drop folder, such as the pane's own folder."},
+				{Name: "host", Type: "string"},
+				{Name: "paths", Type: "[]string", Required: true},
+				{Name: "dir", Type: "string"},
 			},
 			returns: []verbParam{
-				{Name: "paths", Type: "[]string", Description: "The files' paths on the pane's machine, in order."},
-				{Name: "dir", Type: "string", Description: "The folder they go into on the host."},
-				{Name: "transfers", Type: "[]object", Description: "One transfer row per file, as transfer-list. Empty for this machine."},
+				{Name: "paths", Type: "[]string"},
+				{Name: "dir", Type: "string"},
+				{Name: "transfers", Type: "[]object"},
 			},
-			examples: []string{`{"id":1,"verb":"drop-files","params":{"host":"build","paths":["~/Desktop/screenshot.png"]}}`},
-			handler:  (*Daemon).verbDropFiles,
+			handler: (*Daemon).verbDropFiles,
 		},
 	}
 }

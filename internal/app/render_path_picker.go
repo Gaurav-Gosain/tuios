@@ -4,6 +4,8 @@ import (
 	"image"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/pathroot"
+
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
@@ -24,6 +26,11 @@ const (
 	// pathPickerSearchGlyph is the Nerd Font magnifier on the filter line.
 	pathPickerSearchGlyph = ""
 )
+
+// overlayRect is r as an overlay.Rect, for overlay.Place.
+func overlayRect(r image.Rectangle) overlay.Rect {
+	return overlay.Rect{X0: r.Min.X, Y0: r.Min.Y, X1: r.Max.X, Y1: r.Max.Y}
+}
 
 // pathPickerAnchor is the focused pane's cursor on screen, or the first cell
 // of its last row when the cursor is not on screen.
@@ -99,34 +106,25 @@ func (m *OS) placePathPicker(layers []*lipgloss.Layer) []*lipgloss.Layer {
 		room = image.Rect(0, 0, rw, rh)
 	}
 
-	line := p.prefix() + p.query
+	line := p.prefix() + p.query.String()
 	width := max(p.nameWidth+6, lipgloss.Width(line)+6, pathPickerMinWidth)
 	width = min(width, pathPickerMaxWidth, max(room.Dx()-2, overlay.MinDialogWidth))
 
 	// Above the cursor when the box fits there, as a shell's own completion
 	// menu sits next to the line being typed; below it when it does not; and
 	// on the roomier side, with fewer rows, when it fits on neither.
+	// overlay.Place picks the side; the rows are cut here first, to the
+	// roomier side, when the box fits on neither.
 	rows := max(min(len(p.matches), pathPickerRows), 1)
 	above, below := ay-room.Min.Y, room.Max.Y-ay-1
-	y := 0
-	switch need := rows + pathPickerChrome; {
-	case above >= need:
-		y = ay - need
-	case below >= need:
-		y = ay + 1
-	case above >= below:
-		rows = max(above-pathPickerChrome, 1)
-		y = ay - rows - pathPickerChrome
-	default:
-		rows = max(below-pathPickerChrome, 1)
-		y = ay + 1
+	if need := rows + pathPickerChrome; above < need && below < need {
+		rows = max(max(above, below)-pathPickerChrome, 1)
 	}
 
 	content, geo := m.renderPathPicker(p, width, rows)
 	// The filter text starts over the cursor's column: the border, the
 	// magnifier and its space come first.
-	x := clampInt(ax-3, room.Min.X, max(room.Max.X-geo.Width, room.Min.X))
-	y = clampInt(y, room.Min.Y, max(room.Max.Y-geo.Height, room.Min.Y))
+	x, y, _ := overlay.Place(overlay.PointRect(ax-3, ay), geo.Width, geo.Height, overlayRect(room), overlay.Placement{Side: overlay.SideAbove})
 
 	p.visible = true
 	p.boundsX, p.boundsY, p.boundsW, p.boundsH = x, y, geo.Width, geo.Height
@@ -152,9 +150,9 @@ func (m *OS) renderPathPicker(p *pathPicker, width, rows int) (string, overlay.G
 			msg = p.err
 		case p.loading:
 			msg = "Reading the folder"
-		case p.query == "" && len(p.entries) == 0:
+		case p.query.String() == "" && len(p.entries) == 0:
 			msg = "This folder is empty"
-		case p.query == "":
+		case p.query.String() == "":
 			msg = "Only hidden files. Press alt+h to show them"
 		}
 		for range rows - 1 {
@@ -198,7 +196,7 @@ func (m *OS) renderPathPicker(p *pathPicker, width, rows int) (string, overlay.G
 // pane's machine as ~/..., cut from the left so the end of the path, the part
 // that tells folders apart, stays.
 func (m *OS) pathPickerTitle(p *pathPicker, room int) string {
-	dir := printableTitle(homeShort(p.dir, p.home))
+	dir := printableTitle(pathroot.ContractHome(p.dir, p.home))
 	if p.loading {
 		dir += " " + overlay.Ellipsis()
 	}
@@ -278,17 +276,19 @@ func (m *OS) pathPickerFilterLine(p *pathPicker, width int, pal overlay.Palette)
 	}
 	lead := overlay.Style(base).Foreground(pal.AccentBright).Render(glyph) + overlay.Style(base).Render(" ")
 	room := max(width-lipgloss.Width(lead)-1, 1)
-	prefix, query := printableTitle(p.prefix()), printableTitle(p.query)
-	if ansi.StringWidth(prefix+query) > room {
-		cut := truncateLeft(prefix+query, room)
-		if ansi.StringWidth(query) >= room {
-			prefix, query = "", cut
-		} else {
-			prefix = strings.TrimSuffix(cut, query)
+	// The path walked so far gives way from its start before the filter does;
+	// the filter keeps its caret, and scrolls itself when it is wider than
+	// the line (overlay.FieldLine).
+	prefix := printableTitle(p.prefix())
+	before, at, after := p.query.Parts()
+	before, at, after = printableTitle(before), printableTitle(at), printableTitle(after)
+	if left := room - ansi.StringWidth(before+at+after) - 1; ansi.StringWidth(prefix) > left {
+		prefix = ""
+		if left > 0 {
+			prefix = truncateLeft(printableTitle(p.prefix()), left)
 		}
 	}
 	return lead +
 		overlay.Style(base).Foreground(pal.Accent).Bold(true).Render(prefix) +
-		overlay.Style(base).Foreground(pal.Fg).Render(query) +
-		overlay.Cursor(" ", base, pal.Fg)
+		overlay.FieldLine(before, at, after, max(room-ansi.StringWidth(prefix), 1), base, pal.Fg)
 }

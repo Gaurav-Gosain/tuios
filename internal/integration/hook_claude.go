@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/oneline"
 )
 
@@ -12,7 +13,8 @@ import (
 // events, the common input fields (session_id, transcript_path, cwd,
 // hook_event_name, agent_id "only in subagent context"), Notification's
 // notification_type values, PermissionRequest's tool_name and tool_input,
-// SessionStart's source, StopFailure's error_type, SessionEnd's reason, and
+// SessionStart's source, StopFailure's error and last_assistant_message,
+// SessionEnd's reason, and
 // SubagentStart's and SubagentStop's agent_id and agent_type.
 //
 // What each event means for a pane:
@@ -28,7 +30,9 @@ import (
 //	ElicitationResult     working, only if the pane is in needs_input
 //	Notification          by notification_type, see claudeNotification
 //	Stop                  done
-//	StopFailure           errored, with the error_type
+//	StopFailure           limit_reached for error rate_limit or
+//	                      billing_error, with the harness's error text;
+//	                      errored with the error for the rest
 //	SessionEnd            none
 //	SubagentStart         no state: a subagent started, see claudeSubagent
 //	SubagentStop          no state: a subagent stopped
@@ -49,7 +53,7 @@ import (
 //	PreToolUse            tool: tool_name, and what tool_input names
 //	PostToolUse           tool_done, ok: the files an edit tool wrote
 //	PostToolUseFailure    tool_failed: the first line of error
-//	Stop                  turn_end: the first line of last_assistant_message,
+//	Stop                  turn_end: the line of last_assistant_message SaidLine picks,
 //	                      which is also the done report's message, or no
 //	                      text when the field is missing or empty
 //	SubagentStart         subagent_start: agent_id and agent_type
@@ -165,6 +169,12 @@ func translateClaude(in Input, p fields) Decision {
 		}
 		return send(ClaudeCode, event, r)
 	case "PermissionRequest":
+		if q, ok := claudeQuestion(p); ok {
+			// AskUserQuestion asks permission to show its form. It is a
+			// question, not a call to allow: the item says the question,
+			// and the person answers it with the form's options.
+			return send(ClaudeCode, event, identity(Report{State: "needs_input", Kind: "question", Message: q, Notification: true}, p))
+		}
 		msg := "approve " + ToolSummary(p.str("tool_name"), p.obj("tool_input"))
 		if p.str("tool_name") == claudePlanTool {
 			// A plan is known by its title, not by the tool's name.
@@ -206,11 +216,7 @@ func translateClaude(in Input, p fields) Decision {
 		r.Extra = claudeBackgroundTasks(p)
 		return send(ClaudeCode, event, r)
 	case "StopFailure":
-		msg := "stopped on an error"
-		if t := p.str("error_type"); t != "" {
-			msg = "stopped on " + t
-		}
-		return send(ClaudeCode, event, identity(Report{State: "errored", Message: msg}, p))
+		return send(ClaudeCode, event, identity(claudeStopFailure(p), p))
 	case "SessionEnd":
 		return send(ClaudeCode, event, identity(Report{State: "none"}, p))
 	case "SubagentStart", "SubagentStop":
@@ -220,6 +226,50 @@ func translateClaude(in Input, p fields) Decision {
 	default:
 		return skip(ClaudeCode, event, "event not mapped")
 	}
+}
+
+// claudeQuestion is the question an AskUserQuestion PermissionRequest asks:
+// the first question's text, as the form shows it. ok is false for any other
+// tool. A call with no question text still asks, and says so by the tool.
+func claudeQuestion(p fields) (string, bool) {
+	if p.str("tool_name") != "AskUserQuestion" {
+		return "", false
+	}
+	if qs, ok := p.obj("tool_input")["questions"].([]any); ok && len(qs) > 0 {
+		if q, ok := qs[0].(map[string]any); ok {
+			if text, _ := q["question"].(string); oneline.Clip(text) != "" {
+				return oneline.Clip(text), true
+			}
+		}
+	}
+	return "AskUserQuestion", true
+}
+
+// claudeLimitErrors are the StopFailure errors that are a usage limit: the
+// plan's or the organization's rate limit, and spent credits. overloaded is
+// the service being busy, not the person's limit, and stays errored.
+var claudeLimitErrors = []string{"rate_limit", "billing_error"}
+
+// claudeStopFailure is the report of a turn that ended on an API error. The
+// hooks reference names the field error; error_type is read too, as this
+// code read it before, in case a release sent that name. The message of a
+// limit is the first line of last_assistant_message, which the reference
+// says is the error text the conversation shows ("You've hit your session
+// limit · resets 11:10am"), so the reset is in it when Claude Code gave one.
+func claudeStopFailure(p fields) Report {
+	errType := p.first("error", "error_type")
+	if slices.Contains(claudeLimitErrors, errType) {
+		full := p.str("last_assistant_message")
+		msg := activityText(full)
+		if msg == "" {
+			msg = "Stopped on the usage limit."
+		}
+		return Report{State: "limit_reached", Message: harness.LimitMessage(msg, harness.LimitReset(full))}
+	}
+	if errType == "" {
+		return Report{State: "errored", Message: "stopped on an error"}
+	}
+	return Report{State: "errored", Message: "stopped on " + errType}
 }
 
 // claudeNotification maps a Notification by its notification_type.
@@ -435,15 +485,15 @@ func claudeBackgroundTasks(p fields) []Activity {
 	return out
 }
 
-// turnEnd adds a Stop event's activity to its done report: the first line of
-// last_assistant_message, which also becomes the report's message, so a
-// finished pane says what it finished with. Claude Code and Codex both send
+// turnEnd adds a Stop event's activity to its done report: the line of
+// last_assistant_message SaidLine picks, which also becomes the report's
+// message, so a finished pane says what it finished with. Claude Code and Codex both send
 // the field. A Stop without it, from an older Claude Code or a turn that
 // ended with no text, still reports turn_end, with no text and no message, so
 // the ring records the end of the turn and the daemon clears what the agent
 // was doing.
 func turnEnd(r Report, p fields) Report {
-	text := activityText(p.str("last_assistant_message"))
+	text := oneline.Clip(SaidLine(p.str("last_assistant_message")))
 	if text != "" {
 		r.Message = text
 	}

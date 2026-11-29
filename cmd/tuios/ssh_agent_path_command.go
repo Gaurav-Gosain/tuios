@@ -2,10 +2,8 @@ package main
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
-	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/spf13/cobra"
 )
 
@@ -35,41 +33,27 @@ with -s. The command fails when ssh_agent is not "follow".`,
   tuios ssh-agent-path -s work --json`,
 		Args: cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			name := sessionName
-			if name == "" {
-				name = os.Getenv("TUIOS_SESSION")
-			}
+			name := paneSessionOr(sessionName)
 			if name == "" {
 				return errfmt.Errorf("name the session with -s. Outside a pane there is no session to use")
 			}
 			return runSSHAgentPath(name, jsonOut)
 		},
 	}
-	cmd.Flags().StringVarP(&sessionName, "session", "s", "", "Session whose link to print (default: the pane's session)")
-	cmd.Flags().BoolVar(&jsonOut, "json", false, "Output as JSON, with the socket the link points at")
-	_ = cmd.RegisterFlagCompletionFunc("session", completeSessionNames)
+	addSessionFlag(cmd, &sessionName, "Session whose link to print (default: the pane's session)")
+	addJSONFlag(cmd, &jsonOut, "Output as JSON, with the socket the link points at")
 	return cmd
 }
 
 func runSSHAgentPath(name string, jsonOut bool) error {
-	client, err := dialVerb()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = client.Close() }()
-
-	raw, err := client.Call("ssh-agent-path", map[string]any{"session": name})
-	if err != nil {
-		return explainVerbError("ssh-agent-path", err)
-	}
 	var res struct {
 		Session string `json:"session"`
 		Path    string `json:"path"`
 		Follow  bool   `json:"follow"`
 		Target  string `json:"target,omitempty"`
 	}
-	if err := jsonx.Unmarshal(raw, &res); err != nil {
-		return errfmt.Errorf("failed to parse response: %w", err)
+	if err := localVerbInto("ssh-agent-path", map[string]any{"session": name}, 0, false, &res); err != nil {
+		return err
 	}
 	if jsonOut {
 		return printJSON(res)

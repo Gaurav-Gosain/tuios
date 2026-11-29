@@ -72,7 +72,9 @@ func (m *OS) snapInFlight(w *terminal.Window) *ui.Animation {
 func (m *OS) animateWindow(w *terminal.Window, x, y, width, height int, dur time.Duration) *ui.Animation {
 	// While the workspace slides in, the slide is its motion: a pane laid
 	// out now lands at once, so the workspace slides in as it will settle.
-	if m.wsSlide.running() {
+	// The layout a switch lays out on arrival lands at once too, when there
+	// is no slide.
+	if m.wsSlide.running() || m.arriving {
 		dur = 0
 	}
 	if a := m.snapInFlight(w); a != nil {
@@ -154,7 +156,7 @@ func (m *OS) UpdateAnimations() {
 		// If animation is complete, handle post-animation logic
 		if isComplete {
 			if m.KittyPassthrough != nil && anim.Window != nil && anim.Window.Terminal != nil {
-				scrollbackLen := anim.Window.Terminal.ScrollbackLen()
+				scrollbackLen := anim.Window.Terminal.ScrollbackLen() //tuios:allow-history the kitty and text sizing placements count rows in the client emulator
 				viewportHeight := anim.Window.ContentHeight()
 				m.KittyPassthrough.OnWindowMove(
 					anim.Window.ID,

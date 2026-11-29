@@ -18,6 +18,10 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/herdrcli"
 	"github.com/Gaurav-Gosain/tuios/internal/herdrplugin"
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/procsetup"
+	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/units"
 	"github.com/spf13/cobra"
 )
 
@@ -59,20 +63,63 @@ func pluginsConfigPath() (string, error) {
 
 // discoverPlugins lists the plugins as config.toml says.
 func discoverPlugins() ([]herdrplugin.Entry, string, error) {
-	path, err := pluginsConfigPath()
-	if err != nil {
-		return nil, "", err
-	}
-	cfg, err := config.PluginsInFile(path)
-	if err != nil {
-		return nil, path, err
-	}
-	return herdrplugin.Discover(herdrplugin.DefaultDirs(path, cfg.Dirs), cfg.Enabled), path, nil
+	return procsetup.Plugins()
 }
 
 // inPane reports whether this command runs inside a tuios pane.
 func inPane() bool {
 	return os.Getenv("TUIOS_PANE_ID") != "" || os.Getenv("TUIOS_WINDOW_ID") != ""
+}
+
+// confirmToken is the token of the person's Yes to this command's change,
+// asked for from a pane by paneConfirm. pluginCall passes it to the daemon.
+var confirmToken string
+
+// paneConfirm asks the person whether this command may make its change,
+// when it runs inside a tuios pane. The daemon shows a dialog at the
+// attached clients, with the plugin as the daemon reads it from id or the
+// folder path, and only a key the person presses there answers it
+// (internal/session/plugin_confirm.go). Outside a pane it asks nothing.
+// The error says what happened and what to do.
+func paneConfirm(change, id, path, source string) error {
+	if !inPane() {
+		return nil
+	}
+	params := map[string]any{"change": change}
+	if id != "" {
+		params["plugin_id"] = id
+	}
+	if path != "" {
+		params["path"] = path
+	}
+	if source != "" {
+		params["source"] = source
+	}
+	client, err := dialVerb()
+	if err != nil {
+		return errfmt.Errorf("tuios plugins %s runs inside a tuios pane, so it asks the person in a dialog, and the daemon cannot be reached: %w. Run the command from a terminal outside tuios", change, err)
+	}
+	defer func() { _ = client.Close() }()
+	fmt.Fprintln(os.Stderr, "This command runs inside a tuios pane. tuios asks the person in a dialog at an attached client. Waiting for the answer.")
+	raw, err := client.CallWithTimeout("plugin-confirm", params, session.PluginConfirmWait+15*time.Second)
+	var refused *session.VerbCallError
+	if errors.As(err, &refused) && refused.Code == session.ErrVerbForbidden {
+		// The daemon's refusal says what happened and what to do.
+		// The error printer adds the full stop.
+		return errors.New(strings.TrimSuffix(refused.Message, "."))
+	}
+	if err != nil {
+		return explainVerbError("plugin-confirm", err)
+	}
+	var res struct {
+		Token string `json:"token"`
+	}
+	if err := jsonx.Unmarshal(raw, &res); err != nil {
+		return errfmt.Errorf("the daemon's answer cannot be read: %w", err)
+	}
+	confirmToken = res.Token
+	fmt.Fprintln(os.Stderr, "The person said yes.")
+	return nil
 }
 
 // errFromPane is the refusal of a trust change from inside a pane.
@@ -86,6 +133,9 @@ func pluginCall(method string, params map[string]any, timeout time.Duration) (ma
 	path, err := herdrSocketPath()
 	if err != nil {
 		return nil, false, err
+	}
+	if confirmToken != "" {
+		params["confirm_token"] = confirmToken
 	}
 	resp, err := herdrcli.Request(path, method, params, timeout)
 	if err != nil {
@@ -156,13 +206,13 @@ func newPluginsListCommand() *cobra.Command {
 				return nil
 			}
 			tw := tabwriter.NewWriter(out, 0, 2, 2, ' ', 0)
-			fmt.Fprintln(tw, "ID\tSTATE\tFROM\tVERSION\tSOURCE\tNAME\tREASON")
+			fmt.Fprintln(tw, "ID\tSTATE\tFROM\tVERSION\tSOURCE\tCOMMIT\tNAME\tREASON")
 			for _, e := range entries {
-				source := ""
+				source, commit := "", ""
 				if e.Lock != nil {
-					source = shownSource(e.Lock.Source)
-					if e.Lock.Commit != "" {
-						source += "@" + e.Lock.Commit[:min(12, len(e.Lock.Commit))]
+					source = listedSource(e.Lock)
+					if !e.Lock.Release() {
+						commit = e.Lock.Commit[:min(12, len(e.Lock.Commit))]
 					}
 				}
 				name, ver := "", ""
@@ -173,12 +223,12 @@ func newPluginsListCommand() *cobra.Command {
 				if e.Err != nil {
 					reason = e.Err.Msg
 				}
-				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", e.ID, entryState(e), e.Origin, ver, source, name, reason)
+				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", e.ID, entryState(e), e.Origin, ver, source, commit, name, reason)
 			}
 			return tw.Flush()
 		},
 	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, "Print JSON")
+	addJSONFlag(cmd, &asJSON)
 	return cmd
 }
 
@@ -211,7 +261,7 @@ func newPluginsInfoCommand() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, "Print JSON")
+	addJSONFlag(cmd, &asJSON)
 	return cmd
 }
 
@@ -290,9 +340,6 @@ func newPluginsEnableCommand(on bool) *cobra.Command {
 		Short: short,
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if inPane() {
-				return errFromPane(verb)
-			}
 			id := args[0]
 			entries, path, err := discoverPlugins()
 			if err != nil {
@@ -304,6 +351,9 @@ func newPluginsEnableCommand(on bool) *cobra.Command {
 			}
 			if on && e.Plugin == nil {
 				return errfmt.Errorf("the plugin %s cannot be enabled: %s", id, e.Err.Msg)
+			}
+			if err := paneConfirm(verb, id, "", ""); err != nil {
+				return err
 			}
 			_, running, err := pluginCall(method, map[string]any{"plugin_id": id}, 10*time.Second)
 			if err != nil {
@@ -336,12 +386,12 @@ func newPluginsLinkCommand() *cobra.Command {
 		Long:  "Add a plugin folder to [plugins] dirs. The plugin is listed and stays off. Add --enable to enable it too.",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if inPane() {
-				return errFromPane("link")
-			}
 			p, perr := herdrplugin.Load(args[0])
 			if perr != nil {
 				return errfmt.Errorf("the plugin cannot be read: %s", perr.Msg)
+			}
+			if err := paneConfirm("link", p.PluginID, p.PluginRoot, ""); err != nil {
+				return err
 			}
 			_, running, err := pluginCall("plugin.link", map[string]any{"path": p.PluginRoot, "enabled": enable}, 10*time.Second)
 			if err != nil {
@@ -379,10 +429,10 @@ func newPluginsUnlinkCommand() *cobra.Command {
 		Short: "Remove a linked plugin folder, disable the plugin and close its panes",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if inPane() {
-				return errFromPane("unlink")
-			}
 			id := args[0]
+			if err := paneConfirm("unlink", id, "", ""); err != nil {
+				return err
+			}
 			res, running, err := pluginCall("plugin.unlink", map[string]any{"plugin_id": id}, 30*time.Second)
 			if err != nil {
 				return err
@@ -424,9 +474,6 @@ func newPluginsBuildCommand() *cobra.Command {
 		Long:  "Run the [[build]] commands of a plugin in its folder, one at a time. Each command is printed before it runs. Nothing else runs build commands.",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if inPane() {
-				return errFromPane("build")
-			}
 			entries, _, err := discoverPlugins()
 			if err != nil {
 				return err
@@ -434,6 +481,9 @@ func newPluginsBuildCommand() *cobra.Command {
 			e := herdrplugin.Find(entries, args[0])
 			if e == nil || e.Plugin == nil {
 				return errfmt.Errorf("no plugin with the id %s can be read. Run tuios plugins list to see the ids", args[0])
+			}
+			if err := paneConfirm("build", e.ID, "", ""); err != nil {
+				return err
 			}
 			path, err := pluginsConfigPath()
 			if err != nil {
@@ -597,7 +647,7 @@ func newPluginsLogCommand() *cobra.Command {
 		},
 	}
 	cmd.Flags().IntVar(&limit, "limit", 50, "How many runs to show, from 1 to 200")
-	cmd.Flags().BoolVar(&asJSON, "json", false, "Print JSON")
+	addJSONFlag(cmd, &asJSON)
 	return cmd
 }
 
@@ -652,7 +702,7 @@ func newPluginsStatsCommand() *cobra.Command {
 				}
 				mem := "-"
 				if known, _ := m["rss_known"].(bool); known {
-					mem = humanBytes(num("rss_bytes"))
+					mem = units.Bytes(num("rss_bytes"))
 				}
 				last := "never"
 				if ms := num("last_unix_ms"); ms > 0 {
@@ -663,41 +713,6 @@ func newPluginsStatsCommand() *cobra.Command {
 			return tw.Flush()
 		},
 	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, "Print JSON")
+	addJSONFlag(cmd, &asJSON)
 	return cmd
-}
-
-// pluginThemeFiles lists the theme files of the enabled plugins that may run,
-// for internal/theme. It reads the plugin files each time the themes load.
-func pluginThemeFiles() []string {
-	entries, _, err := discoverPlugins()
-	if err != nil {
-		return nil
-	}
-	var out []string
-	for _, e := range entries {
-		if e.Runnable() {
-			out = append(out, e.Plugin.Themes...)
-		}
-	}
-	return out
-}
-
-// pluginSaverFiles maps each screen saver of the enabled plugins that may run,
-// by its name plugin/ID/SAVER, to its frames file, for internal/app.
-func pluginSaverFiles() map[string]string {
-	entries, _, err := discoverPlugins()
-	if err != nil {
-		return nil
-	}
-	out := map[string]string{}
-	for _, e := range entries {
-		if !e.Runnable() {
-			continue
-		}
-		for _, s := range e.Plugin.Savers {
-			out[config.ScreensaverPluginPrefix+e.ID+"/"+s.ID] = s.File
-		}
-	}
-	return out
 }

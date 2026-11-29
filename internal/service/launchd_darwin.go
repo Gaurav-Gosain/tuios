@@ -16,16 +16,15 @@ import (
 // label is the agent's launchd label.
 func label(name string) string { return "dev.tuios." + name }
 
+// plistPath is the agent's file under this process's home. A process with a
+// home of its own, such as a test, never reads or writes the agents of the
+// person's login (see checkHome).
 func plistPath(name string) string {
-	return filepath.Join(passwdHome(), "Library", "LaunchAgents", label(name)+".plist")
-}
-
-func passwdHome() string {
-	if u, err := user.Current(); err == nil && u.HomeDir != "" {
-		return u.HomeDir
+	home := ownHome()
+	if useManagerHome() {
+		home = passwdHome()
 	}
-	home, _ := os.UserHomeDir()
-	return home
+	return filepath.Join(home, "Library", "LaunchAgents", label(name)+".plist")
 }
 
 func domain() string { return fmt.Sprintf("gui/%d", os.Getuid()) }
@@ -101,6 +100,9 @@ func ManagerEnv() (map[string]string, error) { return map[string]string{}, nil }
 // A daemon that already runs makes that one exit 0, so start changes
 // nothing here.
 func Install(s Spec, _ bool) error {
+	if err := checkHome(); err != nil {
+		return err
+	}
 	path, text, err := Render(s)
 	if err != nil {
 		return err
@@ -137,6 +139,9 @@ func Serves(name, socket string) bool {
 
 // Start starts the agent's program.
 func Start(name string) error {
+	if err := checkHome(); err != nil {
+		return err
+	}
 	if err := launchctl("kickstart", domain()+"/"+label(name)); err == nil {
 		return nil
 	}
@@ -155,6 +160,11 @@ func Get(name string) Status {
 	}
 	st.File, st.Installed, st.Enabled = path, true, true
 	st.Socket, st.Binary = readMarkers(path)
+	// launchd's state is of the agent of the login, not of this file, when
+	// this process has a home of its own.
+	if checkHome() != nil {
+		return st
+	}
 	out, err := childproc.Command("/bin/launchctl", "print", domain()+"/"+label(name)).Output()
 	if err == nil {
 		for l := range strings.SplitSeq(string(out), "\n") {
@@ -171,10 +181,6 @@ func Get(name string) Status {
 	}
 	return st
 }
-
-// Lingering is always true on macOS: an agent runs while its user is logged
-// in, and there is no setting for more.
-func Lingering(string) bool { return true }
 
 // UsesLinger reports whether this system has the linger setting.
 func UsesLinger() bool { return false }

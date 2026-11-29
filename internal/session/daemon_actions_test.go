@@ -87,7 +87,7 @@ func dialActionsClient(t *testing.T, socketPath string, actions bool) *boundsCli
 	}
 	t.Cleanup(func() { _ = conn.Close() })
 	c := &boundsClient{conn: conn}
-	c.send(t, MsgHello, &HelloPayload{Version: "test", PreferredCodec: "gob", Protocol: ProtocolVersion, LayoutTreeOps: true, DaemonActions: actions})
+	c.send(t, MsgHello, &HelloPayload{Version: "test", Protocol: ProtocolVersion, LayoutTreeOps: true, DaemonActions: actions})
 	var w WelcomePayload
 	if err := c.await(t, MsgWelcome).ParsePayload(&w); err != nil {
 		t.Fatalf("parse welcome: %v", err)

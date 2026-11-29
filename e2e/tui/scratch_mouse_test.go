@@ -344,6 +344,115 @@ func TestFloatMouseResizeKeepsTheTiles(t *testing.T) {
 	alive(t, term, "after the float resizes")
 }
 
+// The report: in tiling mode, a pane floated with the leader, t, f. The
+// resize_height_N keys and the height keys did nothing to the float until the
+// mouse had resized it once. The keys ran the tiling resize, which holds an
+// edge on the screen boundary still, and a float starts in the slot it was
+// tiled in, so its top and bottom both sit on the boundary. A float owns no
+// split line, so each key sizes it alone and leaves the tiled pane where it is.
+func TestFloatKeyResizeKeepsTheTiles(t *testing.T) {
+	term, base := scratchOverTiles(t, 2)
+	if err := term.SendKeys(tuitest.Ctrl('b'), "t", "f"); err != nil {
+		t.Fatalf("float the pane: %v", err)
+	}
+	if err := term.WaitForText("Window: floating", uiTimeout); err != nil {
+		t.Fatalf("the pane never floated: %v\n%s", err, term.Snapshot())
+	}
+	// waitFloat waits until the daemon's floating and tiled panes are as
+	// done wants them, and returns them.
+	waitFloat := func(what string, done func(f, tl floatRect) bool) (f, tl floatRect) {
+		t.Helper()
+		waitUntil(t, what, uiTimeout, func() (bool, string) {
+			f, tl = floatAndTile(t, base, what)
+			return done(f, tl), fmt.Sprintf("float %v, tile %v", f, tl)
+		})
+		return f, tl
+	}
+	// The float starts in the slot it was tiled in, and the tiled pane takes
+	// the whole width once the float is out of the layout.
+	float, tile := waitFloat("the float in its tiled slot over the whole-width tile", func(f, tl floatRect) bool {
+		return f.Y == tl.Y && f.H == tl.H && tl.W > f.W
+	})
+	t.Logf("after the float: float %v, tile %v", float, tile)
+	saveCockpitFrames(t, term, "float-keys-0-floated")
+	top, bottom := min(float.Y, tile.Y), max(float.Y+float.H, tile.Y+tile.H)
+	left, right := min(float.X, tile.X), max(float.X+float.W, tile.X+tile.W)
+	if float.Y != top || float.Y+float.H != bottom {
+		t.Fatalf("the float %v does not fill the pane height %d-%d; the test needs it in its tiled slot", float, top, bottom)
+	}
+
+	for i, k := range []struct {
+		name string
+		keys []string
+		want func(before floatRect) (w, h int)
+	}{
+		{name: "resize_height_50", keys: []string{"L", "%"}, want: func(b floatRect) (int, int) { return b.W, (bottom - top) * 50 / 100 }},
+		{name: "resize_width_70", keys: []string{"L", "7"}, want: func(b floatRect) (int, int) { return (right - left) * 70 / 100, b.H }},
+		{name: "resize_height_shrink", keys: []string{"t", "{"}, want: func(b floatRect) (int, int) { return b.W, b.H - 2 }},
+		{name: "resize_height_grow", keys: []string{"t", "}"}, want: func(b floatRect) (int, int) { return b.W, b.H + 2 }},
+	} {
+		before := float
+		wantW, wantH := k.want(before)
+		if err := term.SendKeys(tuitest.Ctrl('b'), k.keys); err != nil {
+			t.Fatalf("%s: %v", k.name, err)
+		}
+		var gotTile floatRect
+		float, gotTile = waitFloat(fmt.Sprintf("%s sizes the float to w=%d h=%d", k.name, wantW, wantH), func(f, _ floatRect) bool {
+			return abs(f.W-wantW) <= 1 && abs(f.H-wantH) <= 1
+		})
+		t.Logf("after %s: float %v, tile %v", k.name, float, gotTile)
+		saveCockpitFrames(t, term, fmt.Sprintf("float-keys-%d-%s", i+1, k.name))
+		if abs(float.W-wantW) > 1 || abs(float.H-wantH) > 1 {
+			t.Errorf("%s took the float from %v to %v, want w=%d h=%d\n%s",
+				k.name, before, float, wantW, wantH, term.Snapshot())
+		}
+		if float.Y < top || float.Y+float.H > bottom || float.X < left || float.X+float.W > right {
+			t.Errorf("%s left the float at %v, outside the pane region x %d-%d y %d-%d", k.name, float, left, right, top, bottom)
+		}
+		if gotTile != tile {
+			t.Fatalf("%s on the float moved the tiled pane from %v to %v\n%s", k.name, tile, gotTile, term.Snapshot())
+		}
+	}
+
+	// The keys of window mode that move the left and the top edge. The left
+	// key grows the float to the left and leaves its right edge. The top
+	// keys shrink it to the smallest pane and past it, then grow it once: the
+	// bottom edge must stay where it was, so the float did not slide down
+	// while it was at the smallest size.
+	toWindowMode(t, term, base)
+	before := float
+	if err := term.SendKeys("."); err != nil {
+		t.Fatalf("resize_master_grow_left: %v", err)
+	}
+	float, gotTile := waitFloat("after resize_master_grow_left", func(f, _ floatRect) bool { return f.W != before.W })
+	t.Logf("after resize_master_grow_left: float %v, tile %v", float, gotTile)
+	saveCockpitFrames(t, term, "float-keys-5-resize_master_grow_left")
+	if float.X != before.X-4 || float.W != before.W+4 {
+		t.Errorf("resize_master_grow_left took the float from %v to %v, want x=%d w=%d", before, float, before.X-4, before.W+4)
+	}
+	if gotTile != tile {
+		t.Fatalf("resize_master_grow_left on the float moved the tiled pane from %v to %v", tile, gotTile)
+	}
+
+	const minHeight = 5 // the smallest pane
+	before = float
+	presses := (before.H-minHeight)/2 + 3
+	if err := term.SendKeys(strings.Repeat("[", presses), "]"); err != nil {
+		t.Fatalf("resize_height_shrink_top: %v", err)
+	}
+	float, gotTile = waitFloat("after the top keys", func(f, _ floatRect) bool { return f.H == minHeight+2 })
+	t.Logf("after %d presses of resize_height_shrink_top and one of resize_height_grow_top: float %v, tile %v", presses, float, gotTile)
+	saveCockpitFrames(t, term, "float-keys-6-top-edge")
+	if float.H != minHeight+2 || float.Y+float.H != before.Y+before.H {
+		t.Errorf("the top keys took the float from %v to %v, want h=%d with the bottom edge at %d\n%s",
+			before, float, minHeight+2, before.Y+before.H, term.Snapshot())
+	}
+	if gotTile != tile {
+		t.Fatalf("the top keys on the float moved the tiled pane from %v to %v", tile, gotTile)
+	}
+	alive(t, term, "after the float key resizes")
+}
+
 // The state the report ended in: the tiled pane at the float's row and
 // height. It takes a float with an edge on a tiled pane's line, or within the
 // one row the line match allows without shared borders, and a drag of that

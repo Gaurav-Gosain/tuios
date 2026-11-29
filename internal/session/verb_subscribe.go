@@ -94,7 +94,20 @@ const defaultIdleWindow = 500 * time.Millisecond
 // pane's emulator lock, so re-checking on every event made the pane several
 // times slower. Events that arrive inside the gap arm one deferred re-check at
 // its end instead, so output that matches is still seen within the gap.
+//
+// The gap grows to waitOutputCostGaps times how long the last capture held
+// the lock, up to waitOutputMaxGap. While one capture costs about what the
+// one before it did, a waiter then holds the lock about a third of the time:
+// on a loaded machine, or a backend that reads its scrollback more slowly.
 const waitOutputMinGap = 50 * time.Millisecond
+
+// waitOutputCostGaps is how many times the last capture's cost the gap after
+// it is at least.
+const waitOutputCostGaps = 2
+
+// waitOutputMaxGap is the longest gap, so one slow capture cannot hold back
+// the next check for long.
+const waitOutputMaxGap = 500 * time.Millisecond
 
 // waitOutputCaptured, when set, is told how long each capture a
 // wait-for-output takes held the pane's emulator lock. Test-only.
@@ -347,6 +360,14 @@ func (d *Daemon) verbWaitFor(cs *connState, params json.RawMessage) (any, *verbE
 		// every session. Every waits for all of them rather than any one.
 		Select string `json:"select"`
 		Every  bool   `json:"every"`
+		// Under narrows select to the own tree of one pane (own_tree.go).
+		Under string `json:"under"`
+		// Name is the hold hold-released waits on (holds.go).
+		Name string `json:"name"`
+		// Pid is the process the pid condition waits on, and Path the file
+		// the file condition waits on (wait_pid_file.go).
+		Pid  int    `json:"pid"`
+		Path string `json:"path"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -354,8 +375,20 @@ func (d *Daemon) verbWaitFor(cs *connState, params json.RawMessage) (any, *verbE
 	if p.New && p.Condition != "window-output" {
 		return nil, invalidParam("new", "new only applies to the window-output condition")
 	}
+	if p.Name != "" && p.Condition != "hold-released" {
+		return nil, invalidParam("name", "name only applies to the hold-released condition")
+	}
+	if p.Pid != 0 && p.Condition != waitPid {
+		return nil, invalidParam("pid", "pid only applies to the pid condition")
+	}
+	if p.Path != "" && p.Condition != waitFile {
+		return nil, invalidParam("path", "path only applies to the file condition")
+	}
 	if p.Every && p.Select == "" {
 		return nil, invalidParam("every", "every applies to a wait with select: it waits for every pane the selector matches")
+	}
+	if p.Under != "" && p.Select == "" {
+		return nil, invalidParam("under", "under applies to a wait with select: it keeps the panes the selector matches to the ones that window started")
 	}
 	if p.Select != "" {
 		if verr := refuseSelectFromHostedPane(cs); verr != nil {
@@ -384,7 +417,7 @@ func (d *Daemon) verbWaitFor(cs *connState, params json.RawMessage) (any, *verbE
 		if verr != nil {
 			return nil, verr
 		}
-		return d.waitAgentStateSelect(sel, p.Until, p.Every, deadline)
+		return d.waitAgentStateSelect(sel, p.Until, p.Every, strings.TrimSpace(p.Under), deadline)
 	}
 
 	if p.AnySession {
@@ -395,6 +428,16 @@ func (d *Daemon) verbWaitFor(cs *connState, params json.RawMessage) (any, *verbE
 			return nil, invalidParam("any_session", "any_session watches every session, so it takes no session or window. Drop one or the other")
 		}
 		return d.waitAgentStateAnySession(p.Until, deadline)
+	}
+
+	// A window whose pane ran on another machine and cannot come back has
+	// nothing left to wait for: it fails at once with the error a write gets,
+	// rather than when its timeout runs out. window-exit waits on as before,
+	// and the pane has exited, so it answers at once.
+	if p.Window != "" && p.Condition != "window-exit" && p.Condition != "session-exists" {
+		if verr := d.endedPaneRefusal(cs, p.Session, p.Window); verr != nil {
+			return nil, verr
+		}
 	}
 
 	switch p.Condition {
@@ -412,6 +455,12 @@ func (d *Daemon) verbWaitFor(cs *connState, params json.RawMessage) (any, *verbE
 		return d.waitAgentMessage(cs, p.Session, p.Window, p.Thread, deadline)
 	case waitCommandFinished:
 		return d.waitCommandFinishedFor(cs, p.Session, p.Window, p.CommandSeq, deadline)
+	case "hold-released":
+		return d.waitHoldReleased(p.Name, deadline)
+	case waitPid:
+		return d.waitPidExit(p.Pid, deadline)
+	case waitFile:
+		return d.waitFileMatch(cs, p.Path, p.Pattern, deadline)
 	default:
 		message := "unknown condition " + p.Condition
 		if p.Condition == "" {
@@ -720,7 +769,11 @@ func (d *Daemon) waitAgentStateAnySession(until string, deadline <-chan time.Tim
 // the wait and matches is watched, and one that closes stops counting. A state
 // term in the selector narrows which panes are watched at the moment of each
 // check, so the state to wait for belongs in until, not in the selector.
-func (d *Daemon) waitAgentStateSelect(sel *Selector, until string, every bool, deadline <-chan time.Time) (any, *verbError) {
+//
+// With under set, only the panes in the own tree of that window count
+// (own_tree.go), so a pane outside it neither ends the wait nor shows in the
+// answer.
+func (d *Daemon) waitAgentStateSelect(sel *Selector, until string, every bool, under string, deadline <-chan time.Time) (any, *verbError) {
 	states, verr := parseUntilStates(until)
 	if verr != nil {
 		return nil, verr
@@ -733,6 +786,10 @@ func (d *Daemon) waitAgentStateSelect(sel *Selector, until string, every bool, d
 
 	check := func() (map[string]any, bool) {
 		panes := d.selectPanes(sel, false)
+		if under != "" && len(panes) > 0 {
+			links := d.ownTreeLinks()
+			panes = slices.DeleteFunc(panes, func(p selectedPane) bool { return !inOwnTree(links, p.window.ID, under) })
+		}
 		if every {
 			if len(panes) == 0 {
 				return nil, false
@@ -855,15 +912,21 @@ func (d *Daemon) waitWindowOutput(cs *connState, sessionName, window, pattern, s
 	// there, so on a pane whose capture is slow the waiter still leaves the
 	// emulator lock alone for most of the time.
 	var lastCheck time.Time
+	// lastCost is how long the last capture held the emulator lock.
+	var lastCost time.Duration
 	matches := func() bool {
 		var content string
-		start := time.Now()
-		content, checked = pty.capturePlainAt(scrollback)
+		content, checked, lastCost = pty.capturePlainAt(scrollback)
 		lastCheck = time.Now()
 		if hook := waitOutputCaptured.Load(); hook != nil {
-			(*hook)(lastCheck.Sub(start))
+			(*hook)(lastCost)
 		}
 		return re.MatchString(content)
+	}
+	// gapLeft is how long until the gap after the last capture ends.
+	gapLeft := func() time.Duration {
+		gap := min(max(waitOutputMinGap, waitOutputCostGaps*lastCost), waitOutputMaxGap)
+		return gap - time.Since(lastCheck)
 	}
 	// moved says whether a re-check could read something new.
 	moved := func() bool { return pty.currentCaptureState() != checked }
@@ -921,9 +984,26 @@ func (d *Daemon) waitWindowOutput(cs *connState, sessionName, window, pattern, s
 	gapTimer := time.NewTimer(time.Hour)
 	gapTimer.Stop()
 	defer gapTimer.Stop()
+	// inGap arms the deferred re-check when the gap has not ended, and says
+	// whether it has not.
+	inGap := func() bool {
+		wait := gapLeft()
+		if wait <= 0 {
+			return false
+		}
+		if deferred == nil {
+			gapTimer.Reset(wait)
+			deferred = gapTimer.C
+		}
+		return true
+	}
 	for {
 		select {
 		case <-deadline:
+			// Output inside the last gap has not been checked yet.
+			if moved() && matches() {
+				return waitMatched("window-output", matched), nil
+			}
 			return nil, hintedVerbError(ErrVerbTimeout, "timed out waiting for output matching "+pattern, &VerbHint{
 				Param:  "pattern",
 				Verb:   "capture-pane",
@@ -932,12 +1012,7 @@ func (d *Daemon) waitWindowOutput(cs *connState, sessionName, window, pattern, s
 		case <-d.ctx.Done():
 			return nil, newVerbError(ErrVerbInternal, "daemon is shutting down")
 		case <-sub.ch:
-			if deferred != nil {
-				continue
-			}
-			if wait := waitOutputMinGap - time.Since(lastCheck); wait > 0 {
-				gapTimer.Reset(wait)
-				deferred = gapTimer.C
+			if deferred != nil || inGap() {
 				continue
 			}
 			if matches() {
@@ -952,7 +1027,7 @@ func (d *Daemon) waitWindowOutput(cs *connState, sessionName, window, pattern, s
 				return waitMatched("window-output", matched), nil
 			}
 		case <-backstop.C:
-			if !moved() {
+			if !moved() || inGap() {
 				continue
 			}
 			if matches() {
@@ -1071,6 +1146,28 @@ func checkEventTypes(types []string) *verbError {
 			}
 		}
 		return invalidParam("types", "unknown event type "+echoName(t), knownEventTypes...)
+	}
+	return nil
+}
+
+// endedPaneRefusal is the pane_ended refusal when the window names a pane on
+// another machine that cannot come back, and nil otherwise, including when
+// the window does not resolve: the wait reports that itself.
+func (d *Daemon) endedPaneRefusal(cs *connState, sessionName, window string) *verbError {
+	sess, verr := d.resolveVerbSession(cs, sessionName)
+	if verr != nil {
+		return nil
+	}
+	pty, err := d.resolvePTYForTarget(sess, window)
+	if err != nil {
+		return nil
+	}
+	rp, ok := pty.pty.(*remotePane)
+	if !ok {
+		return nil
+	}
+	if why := rp.endedWhy(); why != "" {
+		return paneEndedError(&remotePaneEndedError{host: rp.host, why: why})
 	}
 	return nil
 }

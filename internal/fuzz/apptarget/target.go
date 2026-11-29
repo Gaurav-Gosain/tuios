@@ -27,6 +27,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/fuzz"
+	"github.com/Gaurav-Gosain/tuios/internal/input"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/adrg/xdg"
 )
@@ -37,18 +38,16 @@ import (
 type Target struct {
 	m    *app.OS
 	told map[string]*announcedSize
-	// saved is the resting state of the globals, taken once at construction so
-	// Close puts back what the process started with rather than what the
-	// previous Reset left.
-	saved configSnapshot
-	dir   string
-	seq   int
+	dir  string
+	seq  int
 	// lastAction is carried into Check so a violation can name what caused it.
 	lastAction fuzz.Action
 	// prevStateHome is the XDG state root to put back on Close. See Reset.
 	prevStateHome string
 	redirected    bool
-	closed        bool
+	// unsandbox undoes fuzz.Sandbox on Close.
+	unsandbox func()
+	closed    bool
 }
 
 // announcedSize is the last size a pane's daemon PTY was told, recorded through
@@ -60,36 +59,6 @@ type announcedSize struct {
 	calls int
 }
 
-// configSnapshot is every package-global the action alphabet can move. Missing
-// one makes a finding unreproducible, so the list is exhaustive over the
-// setting table and the sidebar and border actions rather than over what a given
-// run happens to touch.
-type configSnapshot struct {
-	shared, ascii, sessionColors     bool
-	anim                             string
-	sidebarOn                        bool
-	borderStyle, dockPos, sidebarPos string
-	sidebarWidth                     int
-}
-
-func snapshotConfig() configSnapshot {
-	return configSnapshot{
-		shared: config.Global.SharedBorders, anim: config.Global.Motion,
-		ascii: config.Global.UseASCIIOnly, sessionColors: config.Global.SessionColors,
-		sidebarOn: config.Global.SidebarEnabled, borderStyle: config.Global.BorderStyle,
-		dockPos: config.Global.DockbarPosition, sidebarPos: config.Global.SidebarPosition,
-		sidebarWidth: config.Global.SidebarWidth,
-	}
-}
-
-func (c configSnapshot) restore() {
-	config.Global.SharedBorders, config.Global.Motion = c.shared, c.anim
-	config.Global.UseASCIIOnly, config.Global.SessionColors = c.ascii, c.sessionColors
-	config.Global.SidebarEnabled, config.Global.BorderStyle = c.sidebarOn, c.borderStyle
-	config.Global.DockbarPosition, config.Global.SidebarPosition = c.dockPos, c.sidebarPos
-	config.Global.SidebarWidth = c.sidebarWidth
-}
-
 // New builds a target. stateDir is a scratch directory the app's XDG state root
 // is pointed at for the life of the target, so a run never writes the
 // developer's own sidebar state or crash dumps.
@@ -97,7 +66,7 @@ func New(stateDir string) (*Target, error) {
 	if stateDir == "" {
 		return nil, errors.New("apptarget: a state directory is required, or the run writes the developer's own")
 	}
-	return &Target{saved: snapshotConfig(), dir: stateDir}, nil
+	return &Target{dir: stateDir}, nil
 }
 
 const (
@@ -112,17 +81,19 @@ const (
 // sequence replays exactly.
 func (t *Target) Reset() error {
 	t.releaseWindows()
-	t.saved.restore()
 
-	config.Global.Motion = config.MotionNone
-	config.Global.SharedBorders = false
-	config.Global.UseASCIIOnly = false
-	config.Global.BorderStyle = "rounded"
-	config.Global.DockbarPosition = "bottom"
-	config.Global.SidebarEnabled = true
-	config.Global.SidebarPosition = "left"
-	config.Global.SidebarWidth = config.SidebarDefaultWidth
-	config.Global.SessionColors = true
+	// The settings every run starts from. The model takes its own copy, so a
+	// run changes nothing outside the target.
+	seed := config.DefaultSettings()
+	seed.Motion = config.MotionNone
+	seed.SharedBorders = false
+	seed.UseASCIIOnly = false
+	seed.BorderStyle = "rounded"
+	seed.DockbarPosition = "bottom"
+	seed.SidebarEnabled = true
+	seed.SidebarPosition = "left"
+	seed.SidebarWidth = config.SidebarDefaultWidth
+	seed.SessionColors = true
 
 	// Redirected for the life of the target, not just for this call: the rail
 	// persists a collapse, a drag order and a width, and it does so from inside
@@ -133,6 +104,15 @@ func (t *Target) Reset() error {
 		t.prevStateHome, t.redirected = xdg.StateHome, true
 	}
 	xdg.StateHome = t.dir
+	// Keys and the mouse go through the real input handler, so an action can
+	// do whatever a person can; the sandbox keeps that off this machine.
+	if t.unsandbox == nil {
+		undo, err := fuzz.Sandbox(t.dir)
+		if err != nil {
+			return err
+		}
+		t.unsandbox = undo
+	}
 	// Cleared, not just redirected. Every replay of a shrink candidate shares
 	// this directory, so a run that dragged the rail wider persisted that width
 	// and the next replay loaded it back at construction and started somewhere
@@ -152,11 +132,16 @@ func (t *Target) Reset() error {
 	m := app.NewOS(app.OSOptions{
 		KeybindRegistry: config.NewKeybindRegistry(cfg),
 		UserConfig:      cfg,
+		Settings:        &seed,
 		NumWorkspaces:   9,
 		Width:           hostWidth,
 		Height:          hostHeight,
 		SessionName:     "fuzz",
+		ConfigReadOnly:  true,
 	})
+	// Without it Update drops every key and mouse event before any routing
+	// runs, and the fuzzer never reaches the input layer at all.
+	app.SetInputHandler(input.HandleInput)
 	m.AutoTiling = true
 	m.UseBSPLayout = true
 	m.CurrentWorkspace = 1
@@ -203,6 +188,10 @@ func (t *Target) releaseWindows() {
 		w.Close()
 	}
 	t.m.Windows = nil
+	// The model goes with its panes: a new one is built on every Reset, and
+	// what the old one started (the rail's directory watch above all, an
+	// inotify instance on Linux) is stopped only by Cleanup.
+	t.m.Cleanup()
 }
 
 func (t *Target) Close() {
@@ -211,7 +200,11 @@ func (t *Target) Close() {
 	}
 	t.closed = true
 	t.releaseWindows()
-	t.saved.restore()
+	app.SetInputHandler(nil)
+	if t.unsandbox != nil {
+		t.unsandbox()
+		t.unsandbox = nil
+	}
 	if t.redirected {
 		xdg.StateHome, t.redirected = t.prevStateHome, false
 	}
@@ -247,6 +240,12 @@ func (t *Target) send(msg tea.Msg) {
 // behind them call the same entry points the daemon paths call.
 func (t *Target) Apply(a fuzz.Action) error {
 	t.lastAction = a
+	// A person can quit through the routed keys, and then the program ends.
+	// The harness does not run the quit command, so the model is left closed
+	// down; nothing after it is a run worth checking.
+	if t.m.QuitRequested {
+		return nil
+	}
 	m := t.m
 
 	switch a.Kind {
@@ -265,6 +264,10 @@ func (t *Target) Apply(a fuzz.Action) error {
 		t.send(tea.MouseMotionMsg{X: a.A, Y: a.B, Button: mouseButton(a.C)})
 	case fuzz.MouseRelease:
 		t.send(tea.MouseReleaseMsg{X: a.A, Y: a.B, Button: mouseButton(a.C)})
+		// A finished resize leaves InteractionMode on and arms a 150 ms timer
+		// that turns it off (InteractionSettleCmd). The harness runs no
+		// commands, so it delivers what the timer would, once the button is up.
+		t.send(app.InteractionSettledMsg{})
 	case fuzz.MouseWheel:
 		b := tea.MouseWheelUp
 		if a.C != 0 {
@@ -335,7 +338,7 @@ func (t *Target) Apply(a fuzz.Action) error {
 	case fuzz.Rename:
 		if w := m.GetFocusedWindow(); w != nil {
 			m.BeginRenameWindow(w)
-			m.RenameBuffer = a.S
+			m.SetRenameText(a.S)
 			m.CommitRename()
 		}
 	case fuzz.Detach:

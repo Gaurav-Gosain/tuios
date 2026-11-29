@@ -10,6 +10,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/fuzz"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
+	"github.com/Gaurav-Gosain/tuios/internal/ui"
 	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/vt"
 )
@@ -136,6 +137,9 @@ func (f *fuzzOS) Rules() []fuzz.RuleInfo {
 // the oracle recovers one here and reports it, which also lets the shrinker
 // minimise it instead of the run dying with the binary.
 func (f *fuzzOS) Check() (found []fuzz.Violation) {
+	if f.m.QuitRequested {
+		return nil // see Apply
+	}
 	defer func() {
 		if r := recover(); r != nil {
 			found = vio("render-panic", "%v (after %s, %d panes, %dx%d)",
@@ -190,6 +194,16 @@ func checkModelIndexes(f *fuzzOS) []fuzz.Violation {
 	return nil
 }
 
+// slidingPane reports whether a snap animation is in flight for w.
+func slidingPane(m *OS, w *terminal.Window) bool {
+	for _, anim := range m.Animations {
+		if anim.Type == ui.AnimationSnap && anim.Window == w {
+			return true
+		}
+	}
+	return false
+}
+
 // The three-way size agreement, generalised off the matrix in
 // pane_size_announce_test.go: whatever the arrangement, a guest is told the
 // size it can draw in, the emulator holds that grid, and the frame the pane
@@ -204,6 +218,14 @@ func checkPaneSizeAgreement(f *fuzzOS) []fuzz.Violation {
 		return nil
 	}
 	for _, w := range visibleFuzzPanes(m) {
+		// A pane sliding to its slot keeps the emulator at the size it had when
+		// the slide started and catches up in one resize when it lands (see
+		// landSnapAnimations). The model's clock does not advance a slide, and a
+		// run can turn motion on in the middle (a settings overlay stepping its
+		// value), so the frame can be one the slide has not finished.
+		if slidingPane(m, w) {
+			continue
+		}
 		cw, ch := w.ContentWidth(), w.ContentHeight()
 		if cw <= 0 || ch <= 0 {
 			// A pane with no room to draw is a legitimate state on a viewport
@@ -228,6 +250,23 @@ func checkPaneSizeAgreement(f *fuzzOS) []fuzz.Violation {
 	return nil
 }
 
+// noteMoves records the panes whose drawable size has left the settled
+// baseline. It is called after every action, deferral or not, and between the
+// keys of one action that sends several. A host resize away and back leaves the
+// pane the size it started at, and the announcements it took in between were
+// each for a size it really had; comparing only the two settled endpoints sees
+// no change at all and charges both as spurious. Recording the excursion as it
+// happens is what tells the two apart. A text of two keys that move a zoom to
+// another pane and back is the same excursion in one action: without a look
+// between the keys it passed for a pane told twice with nothing changed.
+func (f *fuzzOS) noteMoves() {
+	for id, size := range drawableSizes(f.m) {
+		if before, ok := f.settledDrawable[id]; ok && size != before {
+			f.movedSinceSettled[id] = true
+		}
+	}
+}
+
 // Generalised from a unit test that checked a workspace switch alone (now
 // removed; e2e workspace_switch_replay covers the switch): not just a
 // workspace switch, but any action at all. A pane whose drawable size did not
@@ -239,16 +278,7 @@ func checkPaneSizeAgreement(f *fuzzOS) []fuzz.Violation {
 // as spurious every time, which is the opposite of what the rule is for.
 func checkNoSpuriousResize(f *fuzzOS) []fuzz.Violation {
 	now := drawableSizes(f.m)
-	// Watched on every action, deferral or not. A host resize away and back
-	// leaves the pane the size it started at, and the announcements it took in
-	// between were each for a size it really had; comparing only the two settled
-	// endpoints sees no change at all and charges both as spurious. Recording the
-	// excursion as it happens is what tells the two apart.
-	for id, size := range now {
-		if before, ok := f.settledDrawable[id]; ok && size != before {
-			f.movedSinceSettled[id] = true
-		}
-	}
+	f.noteMoves()
 	if f.deferring() {
 		return nil
 	}
@@ -280,6 +310,22 @@ func checkLayoutIsDisjoint(f *fuzzOS) []fuzz.Violation {
 	// along rather than a partition of it.
 	if !f.m.AutoTiling || f.m.LayoutModeName() == LayoutModeScrolling || !f.hasRoomToDraw() {
 		return nil
+	}
+	// A pane being moved or resized follows the pointer until the button
+	// comes up, over whatever it passes.
+	if f.m.Dragging || f.m.Resizing {
+		return nil
+	}
+	// A pane sliding to its slot is drawn between two layouts, and the panes
+	// of a split can overlap on the way. The slide ends at the slot, so the
+	// layout is judged when it has landed. A run can turn motion on in the
+	// middle (a settings overlay stepping its value), which is how a retile
+	// after that left the panes at their starting rectangles in this model,
+	// whose clock does not advance a slide.
+	for _, anim := range f.m.Animations {
+		if anim.Type == ui.AnimationSnap {
+			return nil
+		}
 	}
 	wins := tiledRects(f.m)
 	for _, w := range wins {
@@ -522,6 +568,20 @@ func checkGuestCellsAreNotPaintedOver(f *fuzzOS) []fuzz.Violation {
 		if !paneCellsAreOnScreen(m, x, y, n) {
 			continue
 		}
+		// A pane in copy mode shows its scrollback, not the screen the
+		// marker was written to.
+		if w.InCopyMode() {
+			continue
+		}
+		// A pane squeezed below the box its own border needs has no cell of its
+		// own to own: its title bar and the neighbours' share the rows. New panes
+		// are not refused for lack of room (only a split asked for is, see
+		// SplitRefusal), so a region that cannot hold them all leaves some at
+		// one or two rows, and the layout rule says the same of it by excusing
+		// panes at the floor.
+		if !w.Tiled && (w.Width < 3 || w.Height < 3) {
+			continue
+		}
 		// A pane the user stacked another one on top of. With auto-tiling off the
 		// panes are free-floating windows that may be deliberately overlapped, so
 		// whichever draws later owns the cell and the marker underneath it is
@@ -531,6 +591,18 @@ func checkGuestCellsAreNotPaintedOver(f *fuzzOS) []fuzz.Violation {
 		// there; what it is for, chrome reaching into a pane, is untouched either
 		// way, because the dividers, toasts, tooltips and scrollbar are not panes.
 		if coveredByAPaneAbove(m, panes, i, x, y, n) {
+			continue
+		}
+		// An armed leader with no mode pill shows the floating badge at the
+		// top of the screen. It is drawn over the panes on purpose, like the
+		// which-key menu that the same state opens after its delay: it lasts
+		// only while the leader waits for its key, and a pane region that gave
+		// it a row would resize every pane on each press of the leader. With
+		// shared borders and the dock hidden, the row it floats on is a pane's
+		// first line rather than a title border. Only the badge's own cells
+		// are excused, and only for the leader: the recording and nest badges
+		// stay up for minutes, so they are held to the rule.
+		if leaderBadgeCovers(m, x, y, n) {
 			continue
 		}
 		got := runesAt(g, x, y, n)
@@ -611,6 +683,18 @@ func bandCovers(m *OS, x, y, n int) bool {
 		}
 	}
 	return false
+}
+
+// leaderBadgeCovers reports whether the floating badge, shown for an armed
+// leader, reaches any of the n cells starting at (x,y). The badge is its text
+// with one cell of padding on each side.
+func leaderBadgeCovers(m *OS, x, y, n int) bool {
+	text, kind := m.statusBadge()
+	if kind != badgeLeader || y != m.badgeY(kind) {
+		return false
+	}
+	end := badgeX + ansi.StringWidth(text) + 2
+	return x < end && x+n > badgeX
 }
 
 // coveredByAPaneAbove reports whether another visible pane draws over any of the
@@ -695,7 +779,21 @@ func (f *fuzzOS) framePaintsPanes() bool {
 	// callers want and what its one production caller pairs with
 	// ContextMenuActive. The context menu is drawn over the panes like the rest,
 	// so this rule needs the same pair rather than the panel half alone.
-	if !f.hasRoomToDraw() || m.AnyOverlayOpen() || m.ContextMenuActive() || m.ShowHelp || m.ShowLogs {
+	// A held move or resize draws the panes it is moving without their
+	// content until the button comes up.
+	if !f.hasRoomToDraw() || m.AnyOverlayOpen() || m.ContextMenuActive() || m.ShowHelp || m.ShowLogs ||
+		m.Dragging || m.Resizing ||
+		// The rename dialog, the screensaver and a pinned picture-in-picture
+		// view draw over the panes too.
+		// Rename is not one of eachOverlayGate's kinds, so AnyOverlayOpen
+		// does not report it.
+		m.Renaming() || m.ScreensaverActive() || m.pipWanted() {
+		return false
+	}
+	// A rail the keyboard reached while it was hidden is drawn over the panes
+	// without taking a column from them (SidebarRevealedForFocus), so it covers
+	// whatever is under it, a divider included.
+	if m.SidebarRevealedForFocus {
 		return false
 	}
 	if m.LayoutModeName() == LayoutModeScrolling {

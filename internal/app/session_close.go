@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -257,7 +258,7 @@ func (m *OS) OpenSessionCloseForWindow(i int) {
 	m.SessionCloseTarget = ""
 	m.SessionCloseWorkspace = 0
 	m.SessionCloseWindow = m.Windows[i].ID
-	m.SessionCloseSelected = SessionCloseRowCancel
+	m.closeList = listnav.State{Cursor: SessionCloseRowCancel}
 	m.ShowSessionClose = true
 }
 
@@ -275,7 +276,7 @@ func (m *OS) OpenSessionCloseFor(sessionID string) tea.Cmd {
 	}
 	m.SessionCloseWindow = ""
 	m.SessionCloseTarget = sessionID
-	m.SessionCloseSelected = SessionCloseRowCancel
+	m.closeList = listnav.State{Cursor: SessionCloseRowCancel}
 	m.SessionCloseWorktreeToll = nil
 	m.ShowSessionClose = true
 	// The delete row's toll is a round trip away, so the fetch starts now and
@@ -292,7 +293,7 @@ func (m *OS) CloseSessionClose() {
 	m.SessionCloseTarget = ""
 	m.SessionCloseWorkspace = 0
 	m.SessionCloseWindow = ""
-	m.SessionCloseSelected = SessionCloseRowCancel
+	m.closeList = listnav.State{Cursor: SessionCloseRowCancel}
 	m.SessionCloseWorktreeToll = nil
 }
 
@@ -302,8 +303,12 @@ func (m *OS) CloseSessionClose() {
 // Cancel, and up from Cancel landing on the row that kills the session is a
 // keystroke that walks onto the destructive answer without meaning to.
 func (m *OS) SessionCloseMove(delta int) {
-	m.SessionCloseSelected = listnav.Step(m.SessionCloseSelected, delta, m.sessionCloseRowCount(), false)
+	n := m.sessionCloseRowCount()
+	m.closeList.Move(delta, n, n, false, nil)
 }
+
+// SessionCloseCursor is the dialog's row under the cursor.
+func (m *OS) SessionCloseCursor() int { return m.closeList.Cursor }
 
 // SessionCloseActivate runs the row at idx and dismisses the dialog. Closing
 // the attached session goes through QuitSession, which is the one
@@ -386,6 +391,32 @@ func (m *OS) KillOtherSession(sessionID string) {
 		ch <- SessionKilledMsg{Label: label, Err: client.KillSessionByName(sessionID)}
 	}()
 }
+
+// KillSessionOn ends the session name on machine, as attachedMachine names
+// machines. On the attached machine it is KillOtherSession. On another
+// machine the kill goes to that machine's daemon through the link, where its
+// link policy for this machine applies. label is the name the result shows.
+func (m *OS) KillSessionOn(machine, name, label string) {
+	if machine == m.attachedMachine() {
+		m.KillOtherSession(name)
+		return
+	}
+	if name == "" || m.DaemonClient == nil {
+		return
+	}
+	call, ch := m.machineCaller(machine), m.sessionKillChan()
+	go func() {
+		_, err := call("kill-session", map[string]any{"session": name}, sessionKillTimeout)
+		if refusal := linkRefusal(machine, err); refusal != "" {
+			err = errors.New(refusal)
+		}
+		ch <- SessionKilledMsg{Label: label, Err: err}
+	}()
+}
+
+// sessionKillTimeout covers a kill on another machine: the link's own budget
+// for a call, and the far daemon ending the session's processes.
+const sessionKillTimeout = 30 * time.Second
 
 // sessionKillChan is the buffered channel carrying kill results back to Update,
 // made on first use so a client that never kills another session pays nothing.

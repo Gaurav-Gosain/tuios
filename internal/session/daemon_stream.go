@@ -2,12 +2,12 @@ package session
 
 import (
 	"log"
-	"os"
 	"runtime/debug"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
 // streamFrameInterval and streamFloodBytes gate how often a flooding pane is
@@ -27,6 +27,14 @@ import (
 var (
 	streamFrameInterval = time.Millisecond
 	streamFloodBytes    = 4096
+)
+
+// contendedPiece is the most a stream writes in one hold of sendMu while
+// another writer waits for it. smallWrite is the largest piece that takes the
+// lock as a small write, an echo's size. See streamPTYOutput.
+const (
+	contendedPiece = 64 * 1024
+	smallWrite     = 4 * 1024
 )
 
 // streamBatchKeep is the batch capacity a stream keeps across an idle spell.
@@ -87,9 +95,17 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 	// trim fires once a queue the backlog grew, or a batch a flood grew, has
 	// stayed empty for queueTrimAfter. Made the first time either drains.
 	var trim *time.Timer
+	// armed is when trim was last set, so a batch let go records how long
+	// it stayed idle. noted is the batch capacity last recorded on the queue:
+	// it is recorded only when it changes.
+	var armed time.Time
+	noted := 0
 	// resize is a value, not a pointer: taking the address of the receive
 	// variables made them escape, one allocation per chunk.
 	var resize ptyChunk
+	// flood counts what went out in the current frame window. See
+	// pty_frames.go.
+	var flood floodMeter
 
 	for {
 		// A client that went away stops the stream even while chunks are
@@ -115,6 +131,7 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 				} else {
 					trim.Reset(queueTrimAfter)
 				}
+				armed = time.Now()
 				trimC = trim.C
 			}
 			select {
@@ -127,6 +144,8 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 				queue.trim()
 				if cap(batch) > streamBatchKeep {
 					batch = nil
+					noted = 0
+					queue.noteBatch(0, time.Since(armed))
 				}
 			}
 			continue
@@ -177,12 +196,36 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 			}
 		}
 	send:
+		// The batch's capacity is on the queue before its bytes go out, so a
+		// reader that has them sees it.
+		if c := cap(batch); c != noted {
+			noted = c
+			queue.noteBatch(c, 0)
+		}
 		// A frame can make the batch larger than maxBatch, so it goes out
 		// in pieces of at most maxBatch, each with its own deadline.
+		//
+		// All of a client's panes write through sendMu, which serves its
+		// writers in turn, small ones first. A writer waiting when a piece
+		// starts cuts that piece to contendedPiece, and the stream asks for
+		// the lock again behind it, so a quiet pane's echo waits behind 64 KiB
+		// of a flood.
+		// One that arrives while a whole piece is being written waits for
+		// that piece, up to maxBatch. With nobody waiting the pieces are what
+		// they were, so an uncontended stream makes no more writes.
+		flooding := sub.frames.Load() && flood.add(len(batch), time.Now())
 		for out := batch; len(out) > 0; {
-			piece := out[:min(len(out), maxBatch)]
-			out = out[len(piece):]
-			cs.sendMu.Lock()
+			if len(out) <= smallWrite {
+				cs.sendMu.LockSmall()
+			} else {
+				cs.sendMu.Lock()
+			}
+			n := min(len(out), maxBatch)
+			if cs.sendMu.Waiting() > 0 {
+				n = min(n, contendedPiece)
+			}
+			piece := out[:n]
+			out = out[n:]
 			_ = cs.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
 			err := WritePTYOutput(cs.conn, pty.ID, piece)
 			cs.sendMu.Unlock()
@@ -208,6 +251,22 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 			}); err != nil {
 				return
 			}
+		}
+		// A pane that outruns the client goes to it as frames until it is
+		// quiet again.
+		if sub.frames.Load() && pty.framesWanted(sub, flooding) {
+			next := d.streamFrames(cs, pty, sub)
+			if next == nil {
+				return
+			}
+			cs.mu.Lock()
+			if cs.ptySubscriptions[pty.ID] == sub {
+				cs.ptySubscriptions[pty.ID] = next
+			}
+			cs.mu.Unlock()
+			queue, sub = &next.out, next
+			flood = floodMeter{}
+			continue
 		}
 		// A stream that was gapped while this client was slow has drained
 		// by the time the queue is empty. Rebuild it from where it got
@@ -303,7 +362,7 @@ func (d *Daemon) sendMessage(cs *connState, msgType MessageType, payload any) er
 // sendEncoded writes an already encoded message to one client, dropping the
 // client if the write fails.
 func (d *Daemon) sendEncoded(cs *connState, msg *Message) error {
-	cs.sendMu.Lock()
+	cs.sendMu.LockSmall()
 	_ = cs.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
 	err := WriteMessage(cs.conn, msg)
 	cs.sendMu.Unlock()
@@ -399,6 +458,11 @@ func (d *Daemon) sendAttachReply(cs *connState, req *Message, payload *AttachedP
 // broadcastToSession sends a message to all TUI clients attached to a session.
 // If excludeClientID is non-empty, that client is excluded from the broadcast.
 func (d *Daemon) broadcastToSession(sessionID string, msgType MessageType, payload any, excludeClientID string) {
+	// A session with no member skips the encode, which for a state push is the
+	// whole session. Any member, attached or not, takes the path below.
+	if !d.sessionHasMember(sessionID, excludeClientID) {
+		return
+	}
 	// Encoded once. Every client speaks the one codec there is, and a state
 	// push is the whole session, so encoding it on each client's goroutine
 	// was the same gob of the same state as many times as there were peers.
@@ -408,6 +472,26 @@ func (d *Daemon) broadcastToSession(sessionID string, msgType MessageType, paylo
 		return
 	}
 	d.broadcastEncodedToSession(sessionID, msg, excludeClientID)
+}
+
+// sessionHasMember reports whether any client is attached to the session or
+// still attaching, by broadcastEncodedToSession's test, and writes nothing. A
+// state push is held under the session's pushMu across the sink, and the
+// attach handler takes that lock (forgetBroadcast) before the snapshot its
+// reply carries, so a client not yet a member gets the change in that reply;
+// for the other broadcasts such a client was not reached before either.
+func (d *Daemon) sessionHasMember(sessionID, excludeClientID string) bool {
+	d.clientsMu.RLock()
+	defer d.clientsMu.RUnlock()
+	for _, cs := range d.clients {
+		cs.mu.Lock()
+		member := cs.sessionID == sessionID && cs.isTUIClient && cs.clientID != excludeClientID
+		cs.mu.Unlock()
+		if member {
+			return true
+		}
+	}
+	return false
 }
 
 // broadcastEncodedToSession is broadcastToSession for a message already
@@ -443,12 +527,11 @@ func (d *Daemon) broadcastEncodedToSession(sessionID string, msg *Message, exclu
 var broadcastSendHeld atomic.Pointer[func()]
 
 // statePushTestHold is how long each state push waits, in its turn, before it
-// is written: TUIOS_TEST_STATE_PUSH_HOLD_MS, at most a minute. It lets an e2e
+// is written: the state_push_hold_ms knob, at most a minute. It lets an e2e
 // test send a routed command while the state before it is still on its way,
 // which a loaded machine does now and then (see sendInBroadcastOrder).
 var statePushTestHold = sync.OnceValue(func() time.Duration {
-	ms, _ := strconv.Atoi(os.Getenv("TUIOS_TEST_STATE_PUSH_HOLD_MS"))
-	return time.Duration(min(max(ms, 0), 60000)) * time.Millisecond
+	return min(testknob.Millis("state_push_hold_ms"), time.Minute)
 })
 
 // sendInBroadcastOrder writes a message to one client after every broadcast

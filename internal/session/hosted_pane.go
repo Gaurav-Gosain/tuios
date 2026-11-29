@@ -3,6 +3,7 @@ package session
 import (
 	"bufio"
 	"io"
+	"log"
 	"net"
 	"os"
 	"os/exec"
@@ -13,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Gaurav-Gosain/tuios/internal/guestenv"
+	"github.com/Gaurav-Gosain/tuios/internal/panescope"
 	"github.com/Gaurav-Gosain/tuios/internal/ptyspawn"
 )
 
@@ -49,6 +51,9 @@ type hostedPane struct {
 	id  string
 	pty xpty.Pty
 	cmd *exec.Cmd
+	// procStart is cmd's start time, which makes it a spawn root. See
+	// spawn_trust.go.
+	procStart uint64
 
 	// closeOnce makes teardown idempotent. Three separate events end a hosted
 	// pane and any of them can be first: the process exits, the owning daemon
@@ -228,10 +233,10 @@ func (d *Daemon) registerHostedPane(spec hostedPaneSpec, grace time.Duration) (*
 	if err != nil {
 		return nil, err
 	}
-
-	releaseSlave(pty)
+	panescope.Place(cmd.Process.Pid, log.Printf)
 
 	hp.pty, hp.cmd = pty, cmd
+	hp.procStart = processStart(cmd.Process)
 	id := hp.id
 	hp.onEnd = func() {
 		d.hostedPanesMu.Lock()

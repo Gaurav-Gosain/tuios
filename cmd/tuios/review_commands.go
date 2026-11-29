@@ -21,7 +21,7 @@ import (
 func newReviewCommand() *cobra.Command {
 	var sessionName, window, base, against string
 	var paths []string
-	var uncommitted, stat, jsonOutput bool
+	var uncommitted, stat, origins, jsonOutput bool
 	var context int
 	cmd := &cobra.Command{
 		Use:   "review [SESSION]",
@@ -39,6 +39,10 @@ Name the session as an argument or with -s, and the pane with -w (default the
 focused pane). --against compares the attempt with another attempt of the same
 fan instead of the base.
 
+--origins names who made each hunk after its header: an agent and its turn,
+or you. With --json each line has an origin, an index into authors plus one,
+and each hunk has origin, also, unsure and who.
+
 Notes left with 'tuios review note' are shown under the line they are on, and
 follow it when the file changes. 'tuios review send' sends the unsent ones to
 the agent as one message, typed when it next comes to rest.
@@ -54,7 +58,11 @@ past that are listed with their counts only.`,
 
   # Only what is not committed yet, or only the list of files
   tuios review -w build --uncommitted
-  tuios review --stat`,
+  tuios review --stat
+
+  # Who made each hunk: an agent and its turn, or you
+  tuios review --origins
+  tuios review --origins --json`,
 		Args:              cobra.MaximumNArgs(1),
 		ValidArgsFunction: completeSessionNames,
 		RunE: func(_ *cobra.Command, args []string) error {
@@ -68,20 +76,20 @@ past that are listed with their counts only.`,
 				return errors.New("--context is 0 to 20 lines")
 			}
 			return runReview(os.Stdout, sessionName, window, reviewOptions{
-				base: base, against: against, paths: paths, uncommitted: uncommitted, stat: stat, context: context,
+				base: base, against: against, paths: paths, uncommitted: uncommitted, stat: stat, context: context, origins: origins,
 			}, jsonOutput)
 		},
 	}
-	cmd.Flags().StringVarP(&sessionName, "session", "s", "", "Session of the pane (default: this pane's, else the most recently active)")
-	cmd.Flags().StringVarP(&window, "window", "w", "", "The pane, by name or id (default: the focused pane)")
+	addSessionFlag(cmd, &sessionName)
+	addWindowFlag(cmd, &window)
 	cmd.Flags().StringVar(&base, "base", "", "Diff against this branch, tag or commit instead of the worktree's base")
 	cmd.Flags().StringVar(&against, "against", "", "Diff against another attempt of the same fan, by session")
 	cmd.Flags().StringArrayVar(&paths, "path", nil, "Only this path, relative to the repository root. Repeatable")
 	cmd.Flags().BoolVar(&uncommitted, "uncommitted", false, "Only what is not committed yet")
+	cmd.Flags().BoolVar(&origins, "origins", false, "Name who made each hunk: an agent and its turn, or you")
 	cmd.Flags().BoolVar(&stat, "stat", false, "List the changed files with their counts, without the diff")
 	cmd.Flags().IntVar(&context, "context", 3, "Lines of context around each change, 0 to 20")
-	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Output result as JSON")
-	_ = cmd.RegisterFlagCompletionFunc("session", completeSessionNames)
+	addJSONFlag(cmd, &jsonOutput)
 	_ = cmd.RegisterFlagCompletionFunc("against", completeWorktreeSessions)
 	cmd.AddCommand(newReviewNoteCommand(), newReviewNotesCommand(), newReviewSendCommand())
 	return cmd
@@ -132,6 +140,7 @@ type reviewOptions struct {
 	paths         []string
 	uncommitted   bool
 	stat          bool
+	origins       bool
 	context       int
 }
 
@@ -171,6 +180,9 @@ func runReview(w io.Writer, sessionName, window string, o reviewOptions, jsonOut
 	}
 	if o.uncommitted {
 		params["uncommitted"] = true
+	}
+	if o.origins {
+		params["origins"] = true
 	}
 	raw, err := t.client.Call("review-diff", params)
 	if err != nil {
@@ -262,7 +274,11 @@ func printDiffFiles(w io.Writer, files []review.File, notes []review.Note, stat 
 		fmt.Fprintf(w, "\n%s\n", plainLine(f.Path))
 		onFile := notesOn[f.Path]
 		for _, h := range f.Hunks {
-			fmt.Fprintln(w, plainLine(h.Header))
+			header := plainLine(h.Header)
+			if h.Who != "" {
+				header += "  " + plainLine(h.Who)
+			}
+			fmt.Fprintln(w, header)
 			for _, n := range onFile {
 				if n.IsHunk() && n.HunkHeader == h.Header {
 					fmt.Fprintln(w, noteLine(n))
@@ -315,6 +331,17 @@ func noteLine(n review.Note) string {
 	return fmt.Sprintf("            > note %s (%s%s): %s", plainLine(n.ID), noteAuthor(n.By), state, plainLine(n.Text))
 }
 
+// noteReceiver names who a note goes to.
+func noteReceiver(to string) string {
+	switch to {
+	case "":
+		return "the pane"
+	case review.NoteToPerson:
+		return "you, not sent"
+	}
+	return "pane " + shortWindowID(to)
+}
+
 // noteAuthor names who wrote a note.
 func noteAuthor(by string) string {
 	switch {
@@ -347,7 +374,7 @@ func parseNoteTarget(spec string, hunk bool) (string, int, error) {
 
 // newReviewNoteCommand builds `tuios review note`.
 func newReviewNoteCommand() *cobra.Command {
-	var sessionName, window, side, hunk, edit, remove string
+	var sessionName, window, side, hunk, edit, remove, to string
 	var jsonOutput bool
 	cmd := &cobra.Command{
 		// FILE:LINE is not bracketed although --edit and --remove go without
@@ -366,12 +393,17 @@ The note keeps the line's text, so it follows the line when the file changes.
 A note whose line is gone is marked outdated. A note is at most 1000 bytes. A
 worktree holds at most 200 notes.
 
+A note goes to the agent in the pane by default. --to names another agent pane
+of the session that works in the same worktree. --to person keeps the note for
+you: 'tuios review send' does not send it.
+
 'tuios review note --edit ID TEXT...' replaces a note's text and 'tuios
 review note --remove ID' drops one. From inside a pane only the notes that
 pane wrote can be changed. From a shell, every note can be changed except
 the ones left from the attached client.`,
 		Example: `  tuios review note api/retry.go:42 'log the attempt number here too'
   tuios review note -w build --hunk '@@ -88,4 +100,6 @@' api/retry.go 'wrap with context'
+  tuios review note --to codex api/retry.go:42 'this retry loop is yours'
   tuios review note --edit n3 'wrap it with the attempt number'
   tuios review note --remove n3`,
 		RunE: func(_ *cobra.Command, args []string) error {
@@ -407,17 +439,23 @@ the ones left from the attached client.`,
 					params["side"] = side
 				}
 			}
+			if to != "" {
+				if remove != "" {
+					return errors.New("--remove takes no --to")
+				}
+				params["to"] = to
+			}
 			return runReviewNote(os.Stdout, sessionName, window, params, jsonOutput)
 		},
 	}
-	cmd.Flags().StringVarP(&sessionName, "session", "s", "", "Session of the pane (default: this pane's, else the most recently active)")
-	cmd.Flags().StringVarP(&window, "window", "w", "", "The pane the note is for, by name or id (default: the focused pane)")
+	addSessionFlag(cmd, &sessionName)
+	addWindowFlag(cmd, &window, "The pane the note is for, by name or id (default: the focused pane)")
 	cmd.Flags().StringVar(&side, "side", "", "new (default) or old: which side of the diff LINE is on")
 	cmd.Flags().StringVar(&hunk, "hunk", "", "Put the note on the whole hunk with this header")
 	cmd.Flags().StringVar(&edit, "edit", "", "Replace the text of the note with this id")
 	cmd.Flags().StringVar(&remove, "remove", "", "Remove the note with this id")
-	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Output result as JSON")
-	_ = cmd.RegisterFlagCompletionFunc("session", completeSessionNames)
+	cmd.Flags().StringVar(&to, "to", "", "The agent pane the note goes to, by name or id, or person to keep it (default: the pane)")
+	addJSONFlag(cmd, &jsonOutput)
 	return cmd
 }
 
@@ -443,11 +481,10 @@ remove.`,
 			return runReviewNote(os.Stdout, sessionName, window, map[string]any{"action": action}, jsonOutput)
 		},
 	}
-	cmd.Flags().StringVarP(&sessionName, "session", "s", "", "Session of the pane (default: this pane's, else the most recently active)")
-	cmd.Flags().StringVarP(&window, "window", "w", "", "The pane, by name or id (default: the focused pane)")
+	addSessionFlag(cmd, &sessionName)
+	addWindowFlag(cmd, &window)
 	cmd.Flags().BoolVar(&clearAll, "clear", false, "Remove every note you may remove")
-	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Output result as JSON")
-	_ = cmd.RegisterFlagCompletionFunc("session", completeSessionNames)
+	addJSONFlag(cmd, &jsonOutput)
 	return cmd
 }
 
@@ -504,7 +541,7 @@ func printReviewNotes(w io.Writer, notes []review.Note) error {
 		return err
 	}
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "ID\tWHERE\tBY\tSTATE\tNOTE")
+	fmt.Fprintln(tw, "ID\tWHERE\tBY\tTO\tSTATE\tNOTE")
 	for _, n := range notes {
 		where := fmt.Sprintf("%s:%d", plainLine(n.Path), n.Line)
 		if n.IsHunk() {
@@ -519,14 +556,14 @@ func printReviewNotes(w io.Writer, notes []review.Note) error {
 		case n.SentAt != 0:
 			state = "sent " + agoOf(n.SentAt)
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", plainLine(n.ID), where, noteAuthor(n.By), state, plainLine(n.Text))
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", plainLine(n.ID), where, noteAuthor(n.By), noteReceiver(n.To), state, plainLine(n.Text))
 	}
 	return tw.Flush()
 }
 
 // newReviewSendCommand builds `tuios review send`.
 func newReviewSendCommand() *cobra.Command {
-	var sessionName, window string
+	var sessionName, window, to string
 	var ids []string
 	var now, jsonOutput bool
 	cmd := &cobra.Command{
@@ -538,26 +575,30 @@ comes to rest, and never over a prompt it is waiting on. --id sends only the
 notes named, sent before or not. --now sends only when the agent is at rest
 with nothing queued, and otherwise sends nothing.
 
+A note that goes to another agent pane is sent to that agent in a message of
+its own. --to sends only the notes to one pane. A note kept for you is not sent.
+
 The message names who sent it: "a script" from a shell, the pane from inside
 one. It says "from the person" only when sent from the attached client.`,
 		Example: `  tuios review send
   tuios review send -w build --id n3 --id n4
+  tuios review send --to codex
   tuios review send --now`,
 		Args: cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			return runReviewSend(os.Stdout, sessionName, window, ids, now, jsonOutput)
+			return runReviewSend(os.Stdout, sessionName, window, to, ids, now, jsonOutput)
 		},
 	}
-	cmd.Flags().StringVarP(&sessionName, "session", "s", "", "Session of the pane (default: this pane's, else the most recently active)")
-	cmd.Flags().StringVarP(&window, "window", "w", "", "The agent's pane, by name or id (default: the focused pane)")
+	addSessionFlag(cmd, &sessionName)
+	addWindowFlag(cmd, &window, "The agent's pane, by name or id (default: the focused pane)")
 	cmd.Flags().StringArrayVar(&ids, "id", nil, "Send only this note. Repeatable")
 	cmd.Flags().BoolVar(&now, "now", false, "Send only if the agent is at rest now. Never queue")
-	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Output result as JSON")
-	_ = cmd.RegisterFlagCompletionFunc("session", completeSessionNames)
+	cmd.Flags().StringVar(&to, "to", "", "Send only the notes that go to this agent pane, by name or id")
+	addJSONFlag(cmd, &jsonOutput)
 	return cmd
 }
 
-func runReviewSend(w io.Writer, sessionName, window string, ids []string, now, jsonOutput bool) error {
+func runReviewSend(w io.Writer, sessionName, window, to string, ids []string, now, jsonOutput bool) error {
 	t, err := dialReviewTarget(sessionName, window)
 	if err != nil {
 		return err
@@ -573,6 +614,9 @@ func runReviewSend(w io.Writer, sessionName, window string, ids []string, now, j
 	if now {
 		params["now"] = true
 	}
+	if to != "" {
+		params["to"] = to
+	}
 	raw, err := t.client.Call("send-review", params)
 	if err != nil {
 		return reportVerbError(t.explain("send-review", err), jsonOutput)
@@ -587,12 +631,31 @@ func runReviewSend(w io.Writer, sessionName, window string, ids []string, now, j
 		Delivering bool     `json:"delivering"`
 		Withheld   []string `json:"withheld"`
 		Reason     string   `json:"withheld_reason"`
+		Messages   []struct {
+			Window     string `json:"window"`
+			Agent      string `json:"agent"`
+			Notes      int    `json:"notes"`
+			QueuedID   string `json:"queued_id"`
+			Position   int    `json:"position"`
+			Delivering bool   `json:"delivering"`
+		} `json:"messages"`
 	}
 	if err := jsonx.Unmarshal(raw, &res); err != nil {
 		return errfmt.Errorf("failed to parse response: %w", err)
 	}
-	fmt.Fprintf(w, "%d review %s in one message. %s\n", res.Notes, plural.Word(res.Notes, "note", "notes"),
-		describeQueued(res.QueuedID, window, res.Position, res.Delivering)+t.on())
+	if len(res.Messages) > 1 {
+		for _, m := range res.Messages {
+			fmt.Fprintf(w, "%d review %s to %s. %s\n", m.Notes, plural.Word(m.Notes, "note", "notes"), plainLine(m.Agent),
+				describeQueued(m.QueuedID, shortWindowID(m.Window), m.Position, m.Delivering)+t.on())
+		}
+	} else {
+		at := window
+		if len(res.Messages) == 1 && to != "" {
+			at = shortWindowID(res.Messages[0].Window)
+		}
+		fmt.Fprintf(w, "%d review %s in one message. %s\n", res.Notes, plural.Word(res.Notes, "note", "notes"),
+			describeQueued(res.QueuedID, at, res.Position, res.Delivering)+t.on())
+	}
 	if len(res.Withheld) > 0 {
 		ids := make([]string, len(res.Withheld))
 		for i, id := range res.Withheld {

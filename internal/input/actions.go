@@ -81,15 +81,16 @@ const (
 	sidebarActJumpPrefix = "jump_"
 )
 
-// ActionDispatcher maps action names to handler functions
+// ActionDispatcher runs the actions of the action table that the dispatcher
+// runs (config.RunDispatch), by name.
 type ActionDispatcher struct {
-	handlers map[string]ActionHandler
+	handlers *config.HandlerTable[ActionHandler]
 }
 
 // NewActionDispatcher creates a new action dispatcher with all handlers registered
 func NewActionDispatcher() *ActionDispatcher {
 	d := &ActionDispatcher{
-		handlers: make(map[string]ActionHandler),
+		handlers: config.NewHandlerTable[ActionHandler](config.RunDispatch),
 	}
 	d.registerHandlers()
 	return d
@@ -99,6 +100,9 @@ func NewActionDispatcher() *ActionDispatcher {
 func (d *ActionDispatcher) registerHandlers() {
 	// Window Management actions
 	d.Register("new_window", handleNewWindow)
+	d.Register("selection_copy", handleSelectionCopy)
+	d.Register("selection_copy_markdown", handleSelectionCopyMarkdown)
+	d.Register("selection_search", handleSelectionSearch)
 	d.Register("new_window_ssh", handleNewWindowSSH)
 	d.Register("close_window", handleCloseWindow)
 	d.Register("rename_window", handleRenameWindow)
@@ -149,7 +153,7 @@ func (d *ActionDispatcher) registerHandlers() {
 	d.Register("resize_height_shrink_top", handleResizeHeightShrinkTop)
 	d.Register("resize_height_grow_top", handleResizeHeightGrowTop)
 
-	// Percentage resizing of the focused pane (issue #29): one action per
+	// Percentage resizing of the focused pane: one action per
 	// ten-point step, so a user can bind exactly the percentages they use.
 	// resize_width_N sizes the width to N% of the content region,
 	// resize_height_N the height to N% of the usable height.
@@ -212,6 +216,12 @@ func (d *ActionDispatcher) registerHandlers() {
 	d.Register("open_keybind_presets", func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.OpenKeybindPresets()
 		return o, nil
+	})
+	d.Register("use_simple_controls", func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+		return o, o.SetProfile(config.ProfileSimple)
+	})
+	d.Register("use_keyboard_controls", func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+		return o, o.SetProfile(config.ProfileKeyboard)
 	})
 	d.Register("quit", handleQuit)
 
@@ -308,16 +318,15 @@ func (d *ActionDispatcher) registerHandlers() {
 	d.Register("toggle_logs", handleToggleLogs)
 	d.Register("toggle_cache_stats", handleToggleCacheStats)
 	d.Register("toggle_spotlight", handleToggleSpotlight)
-	d.Register("prefix_toggle_spotlight", handleToggleSpotlight)
 	d.Register("toggle_pip", handleTogglePiP)
 	d.Register("focus_rail_pane", handleFocusRailPane)
 
 	// Multifocus actions (see multifocus_actions.go)
 	d.registerMultifocusHandlers()
 
-	// Tape manager actions
 	d.Register("toggle_tape_manager", handleToggleTapeManager)
 	d.Register("stop_recording", handleStopRecording)
+	d.Register(config.ActionLeaveMode, handleLeaveMode)
 
 	// Restore minimized by index (shift+1-9)
 	for i := range 9 {
@@ -326,13 +335,15 @@ func (d *ActionDispatcher) registerHandlers() {
 
 	// Prefix-chord and terminal-mode actions (see prefix_actions.go)
 	d.registerPrefixHandlers()
+	d.registerPaletteHandlers()
 }
 
-// Register adds an action handler
+// Register binds handler to action, which must be a RunDispatch entry of
+// the action table (see config.HandlerTable.Bind).
 //
 //go:noinline
 func (d *ActionDispatcher) Register(action string, handler ActionHandler) {
-	d.handlers[action] = handler
+	d.handlers.Bind(action, handler)
 }
 
 // Dispatch executes the handler for a given action
@@ -343,7 +354,10 @@ func (d *ActionDispatcher) Dispatch(action string, msg tea.KeyPressMsg, o *app.O
 // dispatch is Dispatch. toDaemon false runs a daemon action's handler here
 // even when the daemon runs it (see OS.SendsDaemonAction).
 func (d *ActionDispatcher) dispatch(action string, msg tea.KeyPressMsg, o *app.OS, toDaemon bool) (*app.OS, tea.Cmd) {
-	handler, ok := d.handlers[action]
+	// An older name (an alias) runs, records and is heard as the action's
+	// own name, so a tape, a crash note and Learn mode see one name.
+	action = config.CanonicalAction(action)
+	handler, ok := d.handlers.Lookup(action)
 	// A [[keybindings.command]] entry is an action of its own, named after
 	// the entry. It has no handler in the table: the entry says what to run.
 	if !ok && strings.HasPrefix(action, config.CommandActionPrefix) {
@@ -353,8 +367,15 @@ func (d *ActionDispatcher) dispatch(action string, msg tea.KeyPressMsg, o *app.O
 	if !ok && strings.HasPrefix(action, config.OpenMenuPrefix) {
 		handler, ok = handleOpenMenu(action), true
 	}
+	// enter_mode:NAME turns on a declared key mode.
+	if !ok && strings.HasPrefix(action, config.EnterModePrefix) {
+		handler, ok = handleEnterMode(action), true
+	}
+	// user:NAME runs an [[actions]] entry, or the command entry of that name.
+	if !ok && strings.HasPrefix(action, config.UserActionPrefix) {
+		handler, ok = handleUserAction(action), true
+	}
 	if ok {
-		// Record the action if tape recording is active
 		if o.TapeRecorder != nil && o.TapeRecorder.IsRecording() {
 			o.TapeRecorder.RecordAction(action)
 		}
@@ -389,8 +410,23 @@ func (d *ActionDispatcher) dispatch(action string, msg tea.KeyPressMsg, o *app.O
 
 // HasAction checks if an action is registered
 func (d *ActionDispatcher) HasAction(action string) bool {
-	_, ok := d.handlers[action]
-	return ok || strings.HasPrefix(action, config.CommandActionPrefix) || strings.HasPrefix(action, config.OpenMenuPrefix)
+	_, ok := d.handlers.Lookup(action)
+	return ok || strings.HasPrefix(action, config.CommandActionPrefix) || strings.HasPrefix(action, config.OpenMenuPrefix) ||
+		strings.HasPrefix(action, config.EnterModePrefix) || strings.HasPrefix(action, config.UserActionPrefix)
+}
+
+// handleUserAction runs the user action behind action, with the selection of
+// the focused pane, which only the input side reads.
+func handleUserAction(action string) ActionHandler {
+	return func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+		extra := map[string]string{}
+		if w := o.GetFocusedWindow(); w != nil {
+			if text := selectionText(w); text != "" {
+				extra["selection"] = text
+			}
+		}
+		return o, o.RunUserAction(action, extra, nil)
+	}
 }
 
 // handleCommandBinding runs the [[keybindings.command]] entry behind action.
@@ -444,7 +480,6 @@ func handleRenameWorkspace(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 }
 
 func handleRenameWindow(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
-	// If showing cache stats, reset them instead
 	if o.ShowCacheStats {
 		app.GetGlobalStyleCache().ResetStats()
 		o.ShowNotification("Cache statistics reset", "info", 2*time.Second)
@@ -501,13 +536,11 @@ func handleMinimizeWindow(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 }
 
 func handleRestoreAll(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
-	// Restore all minimized windows in current workspace
 	for i := range o.Windows {
 		if o.Windows[i].Minimized && o.Windows[i].Workspace == o.CurrentWorkspace {
 			o.RestoreWindow(i)
 		}
 	}
-	// Retile if in tiling mode
 	if o.AutoTiling {
 		o.TileAllWindows()
 	}
@@ -876,8 +909,9 @@ func handleSplitSSHVertical(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 
 func handleRotateSplit(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if o.AutoTiling {
-		o.RotateFocusedSplit()
-		o.ShowNotification("Split rotated", "info", o.Settings.NotificationDuration)
+		if msg, level := o.RotateFocusedSplit(); msg != "" {
+			o.ShowNotification(msg, level, o.Settings.NotificationDuration)
+		}
 	}
 	return o, nil
 }
@@ -1064,8 +1098,11 @@ func handleEnterTerminalMode(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 }
 
 func handleEnterWindowMode(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+	if o.WindowModeOff() && o.GetFocusedWindow() != nil {
+		o.NoteWindowModeOff()
+		return o, nil
+	}
 	o.LogInfo("Entering window management mode")
-	// Exit terminal mode to window management mode
 	cmd := o.ExitTerminalMode()
 	o.ShowNotification("Window management mode", "info", o.Settings.NotificationDuration)
 	if focusedWindow := o.GetFocusedWindow(); focusedWindow != nil {
@@ -1083,7 +1120,6 @@ func handleToggleHelp(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 }
 
 func handleQuit(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
-	// Close help if showing
 	if o.ShowHelp {
 		o.ShowHelp = false
 		return o, nil
@@ -1406,8 +1442,10 @@ func handleOpenCommandPalette(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	return o, o.OpenCommandPalette()
 }
 
+// handleOpenFileSearch opens the Files view at the focused pane's folder,
+// with the cursor in the list. ctrl+f in the view searches.
 func handleOpenFileSearch(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
-	return o, o.OpenFileSearch(false)
+	return o, o.OpenFilesView()
 }
 
 // handleOpenLauncher opens the app launcher.

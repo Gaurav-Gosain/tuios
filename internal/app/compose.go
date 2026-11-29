@@ -109,8 +109,7 @@ func (cl *cellLayer) WidthMethod() uv.WidthMethod {
 // did (an option was switched, the theme changed, a pane moved under a clip)
 // is parsed again rather than copied with the old paint.
 func (cl *cellLayer) update(content string, w, h int, fill *layerFill) {
-	if cl.content == content && cl.w >= 0 && cl.fillRect == fill.rect &&
-		cl.fillInner == fill.inner.key && cl.fillOuter == fill.outer.key {
+	if cl.same(content, fill) {
 		return
 	}
 	cl.content = content
@@ -132,6 +131,12 @@ func (cl *cellLayer) update(content string, w, h int, fill *layerFill) {
 			}
 		}
 	}
+}
+
+// same reports whether the cells hold content painted with fill already.
+func (cl *cellLayer) same(content string, fill *layerFill) bool {
+	return cl.content == content && cl.w >= 0 && cl.fillRect == fill.rect &&
+		cl.fillInner == fill.inner.key && cl.fillOuter == fill.outer.key
 }
 
 // clearLines sets every cell to the blank cell, a row at a time, copying
@@ -260,6 +265,80 @@ type composedLayer struct {
 // screen and clipped to the view's pane area. Their bounds for the backgrounds stay the layout ones, so
 // a pane's fill lands on its own cells wherever the view puts them.
 func (m *OS) composeLayersIn(canvas *frameCanvas, layers []*lipgloss.Layer, paneLayers int) {
+	m.composeLayers(canvas, layers, paneLayers, nil)
+}
+
+// A frame that changed nothing but the direct pane keeps the canvas.
+//
+// The direct pane (pane_cells.go) is copied onto the canvas after every
+// layer, and while it is drawn nothing is open over it and no effect runs.
+// So when every layer of a frame is the layer of the last frame (the same
+// cells at the same place and depth), no pass wrote over the layers on either
+// frame, and the canvas was not drawn by anything else in between, the
+// canvas already holds this frame's layers. Only the pane's cells are copied
+// again, and only the rows they change are passed to the screen as changed.
+// A key typed into a lone pane beside the rail and the dock costs a row, not
+// the screen.
+
+// keptCanvas is what the canvas holds after a frame that may be kept: the
+// layers it was drawn from, the ground it was cleared to and its size.
+type keptCanvas struct {
+	valid  bool
+	ground string
+	w, h   int
+	layers []keptLayer
+}
+
+type keptLayer struct {
+	cells  *cellLayer
+	bounds image.Rectangle
+	z      int
+}
+
+// keepRequest is how GetCanvas asks composeLayers for its frame: the ground
+// to clear the canvas to, the direct pane, and whether the frame may keep the
+// canvas (a direct pane is drawn and no pass outside the compositor runs).
+//
+// The direct pane's cells are copied right after its box layer is drawn, at
+// the pane's own depth, so every layer above it (a drag's label, quick look,
+// a menu) is drawn over its cells, as it would be over the pane's text.
+type keepRequest struct {
+	ground   ground
+	keepable bool
+	pane     *directPane
+}
+
+// matches reports whether the ordered layers, with their cells already
+// updated, are the layers the canvas was drawn from.
+func (k *keptCanvas) matches(canvas *frameCanvas, g ground, ordered []composedLayer) bool {
+	if !k.valid || k.w != canvas.Width() || k.h != canvas.Height() || k.ground != g.key || len(k.layers) != len(ordered) {
+		return false
+	}
+	for i := range ordered {
+		e, was := &ordered[i], &k.layers[i]
+		if e.cells != was.cells || e.bounds != was.bounds || layerZ(e.layer) != was.z {
+			return false
+		}
+	}
+	return true
+}
+
+// record keeps what the canvas was drawn from.
+func (k *keptCanvas) record(canvas *frameCanvas, g ground, ordered []composedLayer) {
+	k.valid = true
+	k.w, k.h, k.ground = canvas.Width(), canvas.Height(), g.key
+	k.layers = k.layers[:0]
+	for i := range ordered {
+		e := &ordered[i]
+		k.layers = append(k.layers, keptLayer{cells: e.cells, bounds: e.bounds, z: layerZ(e.layer)})
+	}
+}
+
+// composeLayers is composeLayersIn for GetCanvas, which passes keep: the
+// canvas is cleared to keep.ground and drawn, or kept as the last frame left
+// it when keep.keepable allows and nothing else changed. It reports whether
+// the canvas was kept.
+func (m *OS) composeLayers(canvas *frameCanvas, layers []*lipgloss.Layer, paneLayers int, keep *keepRequest) bool {
 	m.composeGen++
 	if m.layerCells == nil {
 		m.layerCells = make(map[string]*cellLayer)
@@ -327,8 +406,80 @@ func (m *OS) composeLayersIn(canvas *frameCanvas, layers []*lipgloss.Layer, pane
 	fading := m.motion.fading > 0
 	shimmer := len(m.motion.rail) > 0
 
+	// The direct pane, drawn into the canvas from its emulator after its
+	// box layer.
+	var pane *directPane
+	var paneID string
+	var paneRect image.Rectangle
+	if keep != nil && keep.pane != nil && keep.pane.w != nil {
+		pane, paneID, paneRect = keep.pane, keep.pane.w.ID, paneContentRect(keep.pane.w)
+	}
+
+	// Whether this frame draws its layers and nothing over them: no pass
+	// below runs (quiet), every layer is drawn from its cells, and no layer
+	// above the direct pane covers any of it (plain). The pane's cells are
+	// copied again on a kept canvas, so a layer over them would be written
+	// over.
+	quiet := keep != nil && keep.keepable && !sliding && !view.on && popup == "" && !fading && !shimmer &&
+		!m.gradient.on && m.hints == nil && m.paneLabels == nil && !m.dropZoneShown && !m.dropRingOn()
+	if quiet && m.Settings.ModalDim > 0 {
+		for i := range ordered {
+			if l := ordered[i].layer; l != nil && scrimBehind(l.GetID()) {
+				quiet = false
+				break
+			}
+		}
+	}
+	plain := quiet
+	drawn, reparsed := ordered[:0:0], false
+	if plain {
+		drawn = ordered[1:]
+		abovePane := false
+		for i := range drawn {
+			e := &drawn[i]
+			if e.layer == nil || e.cells == nil || (abovePane && e.bounds.Overlaps(paneRect)) {
+				plain = false
+				break
+			}
+			if e.layer.GetID() == paneID {
+				abovePane = true
+			}
+			var fill layerFill
+			if painted {
+				fill = m.layerFill(e.layer.GetID(), e.bounds, e.layer.Width(), e.layer.Height(), &grounds)
+			}
+			if !e.cells.same(e.layer.GetContent(), &fill) {
+				// Parsed now, so the frame is drawn from the new cells
+				// and can be kept next time.
+				e.cells.update(e.layer.GetContent(), e.layer.Width(), e.layer.Height(), &fill)
+				reparsed = true
+			}
+		}
+	}
+	var ground ground
+	if keep != nil {
+		ground = keep.ground
+	}
+	kept := plain && !reparsed && m.kept.matches(canvas, ground, drawn)
+	if !kept && keep != nil {
+		if pane != nil && pane.held {
+			m.saveHeldPane(canvas, paneRect)
+		}
+		canvas.ClearTo(keep.ground)
+	}
+
 	area := canvas.Bounds()
+	paneDrawn := false
+	drawPane := func(id string) {
+		if pane != nil && !paneDrawn && id == paneID {
+			m.copyDirectPane(canvas, pane, kept)
+			paneDrawn = true
+		}
+	}
 	for _, cl := range ordered {
+		if kept {
+			break
+		}
 		if cl.layer == nil {
 			continue
 		}
@@ -343,6 +494,7 @@ func (m *OS) composeLayersIn(canvas *frameCanvas, layers []*lipgloss.Layer, pane
 				scrimmed, chromeScrim = true, true
 			}
 			m.drawPaneLayer(canvas, cl, at, view.clip, painted, &grounds)
+			drawPane(cl.layer.GetID())
 			if chromeScrim && dialogScrim && cl.layer.GetID() == popup {
 				m.scrimDialogGround(canvas, at.Intersect(view.clip), popupDim)
 			}
@@ -384,6 +536,7 @@ func (m *OS) composeLayersIn(canvas *frameCanvas, layers []*lipgloss.Layer, pane
 			scrimmed = true
 		}
 		m.drawComposedLayer(canvas, cl, painted, &grounds, area)
+		drawPane(cl.layer.GetID())
 		if chromeScrim && scrimmedChrome(cl.layer.GetID()) {
 			m.applyScrimIn(canvas, cl.bounds, popupDim)
 		}
@@ -419,6 +572,20 @@ func (m *OS) composeLayersIn(canvas *frameCanvas, layers []*lipgloss.Layer, pane
 	if !slideDrawn {
 		m.drawSlideOld(canvas, slide)
 	}
+	// A kept canvas, or a pane whose layer was not drawn: its cells go on
+	// last, as nothing is drawn over them.
+	if pane != nil && !paneDrawn {
+		m.copyDirectPane(canvas, pane, kept)
+	}
+	if quiet {
+		m.checkFrame(canvas, ordered, painted, &grounds, ground, pane, kept)
+	}
+	if pane != nil {
+		// The pane's rectangle holds its cells alone only when no layer
+		// above it covered them and no pass ran over the canvas.
+		m.directHold.pure = plain
+		m.directHold.saved = nil
+	}
 
 	// A cached layer that was not on this frame is dropped. A pane on another
 	// workspace parses again when it comes back, which is the price of not
@@ -430,8 +597,16 @@ func (m *OS) composeLayersIn(canvas *frameCanvas, layers []*lipgloss.Layer, pane
 			}
 		}
 	}
+	switch {
+	case kept:
+	case plain:
+		m.kept.record(canvas, ground, drawn)
+	default:
+		m.kept.valid = false
+	}
 	clear(ordered)
 	m.composeScratch = ordered[:0]
+	return kept
 }
 
 // drawComposedLayer draws one layer onto the canvas: from its parsed cells

@@ -236,3 +236,112 @@ func TestSidebarSignatureFollowsTheGlyphSet(t *testing.T) {
 		})
 	}
 }
+
+// TestRailCacheMovesTheCursorWithItsRow is the deterministic regression for a
+// stale rail the rail check found in CI (TestSidebarFileEditor). The draw finds
+// the cursor's row as SidebarNav[SidebarCursor], and SidebarNav is what the
+// last build wrote. This forces the order that breaks a key holding only the
+// index:
+//
+//  1. The rail has the keyboard and the cursor is on the files section's ".."
+//     row, so the frame draws the cursor there.
+//  2. The listing moves to "/", which has no "..". That build looks for ".."
+//     and finds nothing, so it draws no cursor, and it hands the cursor to the
+//     first row of the listing, which now stands at the same index.
+//  3. The next frame changes nothing the key folded. Served from the cache, it
+//     shows no cursor; built fresh, it shows the cursor on the first entry.
+//
+// Negative control, confirmed red: with sidebarSignature folding only
+// SidebarCursor, step 3 reports the first entry drawn as the cursor's row in a
+// fresh build and not in the cached rail.
+func TestRailCacheMovesTheCursorWithItsRow(t *testing.T) {
+	root := fileViewTree(t)
+	m := sidebarTestOS(t, 120, 40, "left")
+	m.Windows[0].Cwd = root
+	m.FocusedWindow = 0
+	m.loadFileViewNow(t, root)
+	m.SidebarFocused = true
+
+	railLines(t, m)
+	up := m.sidebarFirstRowOfKind(sidebarRowFileUp)
+	if up < 0 {
+		t.Fatalf("the listing of %s published no .. row", root)
+	}
+	m.SidebarCursor = up
+	railLines(t, m)
+
+	m.loadFileViewNow(t, "/")
+	railLines(t, m)
+	if m.sidebarFirstRowOfKind(sidebarRowFileUp) >= 0 {
+		t.Fatal("the listing of / still has a .. row, so the order this test needs did not happen")
+	}
+	if m.SidebarCursor != up {
+		t.Fatalf("the cursor moved from index %d to %d, so the order this test needs did not happen", up, m.SidebarCursor)
+	}
+
+	// The frame the cache serves, against a build of the same state.
+	m.sidebarPanelLines()
+	if !m.sidebarCache.valid {
+		t.Fatal("the rail was not cached")
+	}
+	cached := m.sidebarCache
+	fresh, w := m.sidebarPanelLinesForTree(m.BuildSessionTree())
+	if diff := railCacheDiff(&cached, fresh, w, m); diff != "" {
+		t.Fatalf("the cache serves a rail that a fresh build draws differently:\n%s", diff)
+	}
+}
+
+// TestRailCheckIgnoresAListingThatLandsMidFrame is the deterministic
+// regression for a false report the rail check made in CI on main
+// (TestChromeLooksAndFooters, string frames): the foreign session "tests"
+// drawn errored in the check's rebuild and not in the cached rail.
+//
+// The daemon client installs a listing under its lock and moves CacheGen after
+// it, on a goroutine of its own, and the key reads CacheGen without the lock.
+// A listing that lands after this frame's key is read and before the check's
+// rebuild is in the rebuild and not in the key. That is not a key missing an
+// input: the generation has moved, and the frame the listing's message asks
+// for draws it. This test lands the listing at exactly that point.
+//
+// Negative control, confirmed red: with railCacheMiss comparing whatever the
+// generations say, the first assertion reports row 2 ("· tests" against
+// "× tests").
+func TestRailCheckIgnoresAListingThatLandsMidFrame(t *testing.T) {
+	withSidebar(t, true, "left", config.SidebarDefaultWidth)
+	client := session.NewTUIClient()
+	listing := func(state string) []session.SessionInfo {
+		return []session.SessionInfo{
+			{Name: "s", WindowCount: 1},
+			{Name: "tests", WindowCount: 1, Windows: []session.WindowSummary{{
+				ID: "t1", Title: "go", AgentState: state, AgentHarness: "codex", AgentMessage: "go test ./... failed",
+			}}},
+		}
+	}
+	client.UpdateSessionCache(listing(""))
+	m := &OS{
+		Settings: config.Global, Windows: []*terminal.Window{{ID: "w1", CustomName: "ALPHA"}},
+		Width: 120, Height: 40, SessionName: "s", DaemonClient: client,
+	}
+	before := sidebarText(t, m)
+	sidebarText(t, m) // a frame served from the cache
+
+	// The next frame reads its key here, and the listing lands before the
+	// check builds the rail again.
+	ext := m.railExternalGens()
+	client.UpdateSessionCache(listing("errored"))
+	if diff := m.railCacheMiss(ext); diff != "" {
+		t.Fatalf("the check reported a listing that landed during the frame as a key miss:\n%s", diff)
+	}
+
+	// The check still reports a difference when the key read the same
+	// generations as the rebuild, so the guard above is not a check that
+	// stopped comparing.
+	if diff := m.railCacheMiss(m.railExternalGens()); diff == "" {
+		t.Fatal("the check found no difference between the cached rail and a build of a newer listing")
+	}
+
+	// And the frame after the listing draws it.
+	if after := sidebarText(t, m); after == before {
+		t.Fatal("the frame after the listing landed still draws the old rail")
+	}
+}

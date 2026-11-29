@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
-	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/spf13/cobra"
 )
 
@@ -51,20 +50,13 @@ From a pane, this command needs the admin grant.`,
 		},
 	}
 	cmd.Flags().StringVar(&clientID, "client", "", "Detach the client with this id, from tuios list-clients")
-	cmd.Flags().StringVarP(&fromSession, "session", "s", "", "Detach every client of this session")
+	addSessionFlag(cmd, &fromSession, "Detach every client of this session")
 	cmd.Flags().BoolVarP(&allOther, "all-other", "a", false, "Keep one client and detach every other client of its session")
-	cmd.Flags().BoolVar(&jsonOut, "json", false, "Output as JSON")
-	_ = cmd.RegisterFlagCompletionFunc("session", completeSessionNames)
+	addJSONFlag(cmd, &jsonOut)
 	return cmd
 }
 
 func runDetachClient(clientID, fromSession string, allOther, jsonOut bool) error {
-	client, err := dialVerb()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = client.Close() }()
-
 	params := map[string]any{}
 	if clientID != "" {
 		params["client"] = clientID
@@ -75,15 +67,11 @@ func runDetachClient(clientID, fromSession string, allOther, jsonOut bool) error
 	if allOther {
 		params["all_other"] = true
 	}
-	raw, err := client.Call("detach-client", params)
-	if err != nil {
-		return explainVerbError("detach-client", err)
-	}
 	var res struct {
 		Detached []string `json:"detached"`
 	}
-	if err := jsonx.Unmarshal(raw, &res); err != nil {
-		return errfmt.Errorf("failed to parse response: %w", err)
+	if err := localVerbInto("detach-client", params, 0, false, &res); err != nil {
+		return err
 	}
 	if jsonOut {
 		return printJSON(res)

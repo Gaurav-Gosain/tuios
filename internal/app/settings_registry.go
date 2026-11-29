@@ -40,11 +40,22 @@ func custom(covers string, item settingItem) settingsRow {
 var settingLabels = map[string]string{
 	"agents.enabled":                      "Agent features",
 	"agents.fold_working":                 "Fold Working",
+	"agents.answer_advance":               "Next after an answer",
 	"agents.view_list":                    "Agent list",
+	"agents.mermaid":                      "Mermaid diagrams",
+	"agents.acp_version":                  "ACP version",
+	"agents.name_hint":                    "Agents name their panes",
+	"agents.reply_markers":                "Reply markers",
 	"agents.list_width":                   "Agent list width",
+	"agents.card_preview":                 "Task card preview",
+	"agents.card_preview_width":           "Task card preview width",
 	"agents.reply_rows":                   "Reply rows",
+	"agents.max_depth":                    "Deepest started pane",
 	"tasks.auto_stage":                    "Move task cards",
 	"tasks.machine_cap":                   "Agents before Any machine looks elsewhere",
+	"tasks.attachment_max_mib":            "Largest file on a card (MiB)",
+	"tasks.attachments_per_card":          "Attachments on one card",
+	"tasks.attachment_session_mib":        "Card files in one session (MiB)",
 	"appearance.sidebar.editor":           "File editor",
 	"appearance.dock_workspace_label_max": "Workspace label cap",
 	"appearance.dock_mode_icon_window":    "Window mode icon",
@@ -77,12 +88,19 @@ var settingLabels = map[string]string{
 	"appearance.window_title_position":    "Window title",
 	"appearance.whichkey_enabled":         "Which-key",
 	"appearance.whichkey_position":        "Which-key position",
+	"appearance.whichkey_delay_ms":        "Which-key delay",
+	"appearance.tooltip_delay_ms":         "Tooltip delay",
+	"appearance.zen_reveal_ms":            "Zen reveal delay",
+	"appearance.paste_preview_ms":         "Paste card time",
+	"appearance.chord_timeout_ms":         "Chord timeout",
 	"appearance.wrap_lists":               "Wrap lists at the ends",
 	"appearance.gap":                      "Pane gap",
 	"appearance.drop_preview":             "Drop preview",
 	"appearance.drop_preview_delay":       "Drop preview delay",
 	"appearance.niri_reverse_scroll":      "Reverse scroll",
 	"appearance.niri_scroll_cells":        "Strip scroll step",
+	"mouse.double_click_ms":               "Double click interval",
+	"mouse.drag_threshold":                "Drag threshold",
 	"appearance.niri_scroll_snap":         "Strip snap",
 	"appearance.scroll_column_max":        "Column width cap",
 	"appearance.niri_click_reveals":       "Click reveals column",
@@ -108,12 +126,25 @@ var settingLabels = map[string]string{
 	"appearance.dock_pill_caps":           "Pill caps",
 	"appearance.dock_mode_split_letter":   "Split letter",
 	"appearance.dock_mode_pill":           "Mode pill",
+	"keybindings.window_mode":             "Window mode",
 	"appearance.dock_prefix_indicator":    "Prefix indicator",
 	"appearance.dock_compact":             "Compact dock",
 	"appearance.dock_workspace_tabs":      "Workspace tabs",
 	"appearance.dock_workspace_tooltip":   "Workspace name on hover",
 	"dock.clock.format":                   "Dock clock format",
 	"debug.show_key_events":               "Show keys",
+	"debug.show_key_count":                "Keys kept",
+	"appearance.idle_fps":                 "Idle poll rate",
+	"appearance.multi_copy_dim":           "Multi copy dim",
+	"appearance.copy_search_max_matches":  "Search match limit",
+	"notifications.rate_limit_ms":         "Notification rate limit",
+	"notifications.bell_rate_limit_ms":    "Bell rate limit",
+	"tape.banner_ms":                      "Tape banner time",
+	"tape.done_linger_ms":                 "Tape DONE time",
+	"appearance.sidebar.marquee_pause_ms": "Marquee pause",
+	"appearance.sidebar.marquee_step_ms":  "Marquee step",
+	"dock.meter_interval_ms":              "Meter interval",
+	"appearance.sidebar.git_refresh_ms":   "Git refresh",
 	"daemon.log_level":                    "Log level",
 	"daemon.window_size":                  "Session size",
 	"tape.auto_review":                    "Auto-open review",
@@ -148,6 +179,7 @@ var settingLabels = map[string]string{
 	"appearance.sidebar.sections":               "Sections",
 	"appearance.sidebar.file_icons":             "File icons",
 	"appearance.sidebar.file_icon_colors":       "File icon colors",
+	"appearance.sidebar.files_git_status":       "Git marks on files",
 	"appearance.sidebar.folder_click":           "Click a folder",
 	"appearance.sidebar.file_drag":              "Drag a file into a pane",
 	"appearance.sidebar.files_style":            "Files style",
@@ -447,11 +479,7 @@ func (m *OS) registryItem(path string) settingItem {
 		}
 		item.Control = controlInt
 		item.value = func(m *OS) string {
-			text := strconv.Itoa(m.optionInt(path))
-			if o.Percent {
-				text += "%"
-			}
-			return text
+			return o.WithUnit(strconv.Itoa(m.optionInt(path)))
 		}
 		item.adjust = func(m *OS, dir int) {
 			m.setOption(path, strconv.Itoa(clampInt(m.optionInt(path)+dir*step, lo, hi)))

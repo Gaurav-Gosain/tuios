@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -31,6 +30,7 @@ import (
 // the workspace-switch bug painted a pane's output twice; the same mistake on
 // this path would show here as a second copy.
 func TestDetachAndReattachKeepsLayoutAndPaneContent(t *testing.T) {
+	requireReal(t, "asserts on OS processes (pids, signals, /proc)")
 	const marker = "REATTACHMARK-3182"
 
 	base := t.TempDir()
@@ -44,7 +44,6 @@ func TestDetachAndReattachKeepsLayoutAndPaneContent(t *testing.T) {
 	if err := first.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) == 1 }, bootTimeout); err != nil {
 		t.Fatalf("first client never attached: %v\n%s", err, first.Snapshot())
 	}
-	time.Sleep(insertGuard + 150*time.Millisecond)
 
 	// Printed by the shell, so the typed command line cannot be mistaken for the
 	// output and every hit on screen is a real paint.
@@ -63,7 +62,6 @@ func TestDetachAndReattachKeepsLayoutAndPaneContent(t *testing.T) {
 	if err := first.WaitForText("Window management mode", uiTimeout); err != nil {
 		t.Fatalf("never entered window management mode: %v\n%s", err, first.Snapshot())
 	}
-	time.Sleep(insertGuard)
 	newWindow(t, first)
 
 	if err := first.SendKeys(tuitest.Ctrl('b'), "d"); err != nil {
@@ -112,6 +110,7 @@ func TestDetachAndReattachKeepsLayoutAndPaneContent(t *testing.T) {
 // behind the screen has to be rebuilt from the daemon as well as the screen
 // itself. Counted from the oldest line the scrollback viewer can reach.
 func TestDetachAndReattachKeepsScrollback(t *testing.T) {
+	requireReal(t, "asserts on OS processes (pids, signals, /proc)")
 	const last = 300
 
 	base := t.TempDir()
@@ -125,7 +124,6 @@ func TestDetachAndReattachKeepsScrollback(t *testing.T) {
 	if err := first.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) == 1 }, bootTimeout); err != nil {
 		t.Fatalf("first client never attached: %v\n%s", err, first.Snapshot())
 	}
-	time.Sleep(insertGuard + 150*time.Millisecond)
 
 	runInShell(t, first, fmt.Sprintf("for i in $(seq 1 %d); do echo \"RS-$i-END\"; done", last),
 		fmt.Sprintf("RS-%d-END", last), bulkTimeout)
@@ -146,7 +144,6 @@ func TestDetachAndReattachKeepsScrollback(t *testing.T) {
 	if err := second.WaitForText("Window management mode", uiTimeout); err != nil {
 		t.Fatalf("never entered window management mode: %v\n%s", err, second.Snapshot())
 	}
-	time.Sleep(insertGuard)
 
 	if err := second.SendKeys(tuitest.Ctrl('b'), "["); err != nil {
 		t.Fatalf("enter copy mode: %v", err)
@@ -172,6 +169,7 @@ func TestDetachAndReattachKeepsScrollback(t *testing.T) {
 // scrolls away, so a session that had lost every process looked exactly like one
 // that had been running for days.
 func TestSessionSurvivesTheDaemonAndSaysItWasRestored(t *testing.T) {
+	requireReal(t, "asserts on OS processes (pids, signals, /proc)")
 	base := t.TempDir()
 	killDaemon(t, base)
 
@@ -183,14 +181,12 @@ func TestSessionSurvivesTheDaemonAndSaysItWasRestored(t *testing.T) {
 	if err := first.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) == 1 }, bootTimeout); err != nil {
 		t.Fatalf("first client never attached: %v\n%s", err, first.Snapshot())
 	}
-	time.Sleep(insertGuard + 150*time.Millisecond)
 	if err := first.SendKeys(tuitest.Alt(tuitest.Esc)); err != nil {
 		t.Fatalf("to window mode: %v", err)
 	}
 	if err := first.WaitForText("Window management mode", uiTimeout); err != nil {
 		t.Fatalf("never entered window management mode: %v\n%s", err, first.Snapshot())
 	}
-	time.Sleep(insertGuard)
 	newWindow(t, first)
 
 	// kill-server is synchronous and saves every session on the way out.
@@ -259,25 +255,23 @@ type sessionInfo struct {
 // so a test never races the daemon's own start.
 func waitForSessionInfo(t *testing.T, base, name string) sessionInfo {
 	t.Helper()
-	deadline := time.Now().Add(bootTimeout)
-	var last string
-	for time.Now().Before(deadline) {
+	var found sessionInfo
+	waitUntil(t, fmt.Sprintf("session %q never appeared in the listing (ls --json)", name), bootTimeout, func() (bool, string) {
 		out, err := tuiosCLI(t, base, "ls", "--json")
-		last = out
 		if err == nil {
 			var sessions []sessionInfo
 			if json.Unmarshal([]byte(out), &sessions) == nil {
 				for _, s := range sessions {
 					if s.Name == name {
-						return s
+						found = s
+						return true, out
 					}
 				}
 			}
 		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	t.Fatalf("session %q never appeared in the listing; last ls --json:\n%s", name, last)
-	return sessionInfo{}
+		return false, out
+	})
+	return found
 }
 
 // restartMidVersion stamps the build the client starts as in
@@ -295,13 +289,13 @@ var (
 func restartMidBinary(t *testing.T) string {
 	t.Helper()
 	restartMidOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "tuios-e2e-restart-mid")
+		dir, err := runScratchDir("tuios-e2e-restart-mid")
 		if err != nil {
 			restartMidErr = err
 			return
 		}
 		restartMidBin = filepath.Join(dir, "tuios")
-		build := exec.Command("go", "build", "-trimpath", "-ldflags", "-X main.version="+restartMidVersion, "-o", restartMidBin, "./cmd/tuios")
+		build := goBuild("-ldflags", "-X main.version="+restartMidVersion, "-o", restartMidBin, "./cmd/tuios")
 		build.Dir = "../.."
 		if out, err := build.CombinedOutput(); err != nil {
 			restartMidErr = fmt.Errorf("%v: %s", err, out)
@@ -357,6 +351,7 @@ func copyExecutable(t *testing.T, src, dst string) {
 // Frames of the notice, the dialog and the success line are saved as PNG
 // when TUIOS_E2E_FRAMES is set. See NEGATIVE_CONTROLS.md for the controls.
 func TestRestartTheDaemonFromTheVersionNotice(t *testing.T) {
+	requireReal(t, "asserts on OS processes (pids, signals, /proc)")
 	const name = "e2e-restart-ui"
 	const last = 40
 	next := syncNextBinary(t)
@@ -379,6 +374,27 @@ func TestRestartTheDaemonFromTheVersionNotice(t *testing.T) {
 	}
 	if out, err := tuiosCLI(t, base, "send-text", "-s", name, "-w", "sleeper", "sleep 300\n"); err != nil {
 		t.Fatalf("start a program: %v\n%s", err, out)
+	}
+	// Many more programs in a second session, as a person with an agent in
+	// every pane has. The restart stops them too, so the plan is taller than
+	// the screen: it has to scroll, and the answers have to stay on screen.
+	const busy = 40
+	const busySession = name + "-busy"
+	if out, err := tuiosCLI(t, base, "new", busySession, "--detach"); err != nil {
+		t.Fatalf("create the busy session: %v\n%s", err, out)
+	}
+	for i := 1; i <= busy; i++ {
+		pane := fmt.Sprintf("busy-%02d", i)
+		if i == 1 {
+			if out, err := tuiosCLI(t, base, "set-window", "-s", busySession, "--name", pane); err != nil {
+				t.Fatalf("name %s: %v\n%s", pane, err, out)
+			}
+		} else if out, err := tuiosCLI(t, base, "new-window", "-s", busySession, pane); err != nil {
+			t.Fatalf("open %s: %v\n%s", pane, err, out)
+		}
+		if out, err := tuiosCLI(t, base, "send-text", "-s", busySession, "-w", pane, "sleep 300\n"); err != nil {
+			t.Fatalf("start a program in %s: %v\n%s", pane, err, out)
+		}
 	}
 
 	// The client runs from a path of its own, which the update replaces.
@@ -424,7 +440,7 @@ func TestRestartTheDaemonFromTheVersionNotice(t *testing.T) {
 		"Daemon now      dev",
 		"After restart   " + syncNextVersion + "   (from ",
 		"This window     " + restartMidVersion + "   (moves to " + syncNextVersion + " too)",
-		"These come back", "Restart the daemon", "Cancel", "r restart", "esc cancel",
+		"Scroll to see more.", "Cancel", "r restart", "esc cancel",
 	} {
 		if !strings.Contains(term.Screen().Text(), want) {
 			t.Errorf("ASSERTION: the dialog does not say %q\n%s", want, term.Snapshot())
@@ -432,6 +448,24 @@ func TestRestartTheDaemonFromTheVersionNotice(t *testing.T) {
 	}
 	if frames != "" {
 		savePNG(t, term.Screen(), shot.XTermPalette(), frames, "restart-confirm")
+	}
+	// Page down to the end of the plan: the last program and the line after
+	// the list come into view, and the answers are still there.
+	lastBusy := fmt.Sprintf(`sleep in "busy-%02d"`, busy)
+	for range 4 {
+		if err := term.SendKeys(tuitest.PageDown); err != nil {
+			t.Fatalf("page down: %v", err)
+		}
+	}
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		text := s.Text()
+		return strings.Contains(text, lastBusy) && strings.Contains(text, "These come back") &&
+			strings.Contains(text, "Cancel") && strings.Contains(text, "r restart")
+	}, uiTimeout); err != nil {
+		t.Fatalf("ASSERTION: page down did not show the end of the plan with the answers: %v\n%s", err, term.Snapshot())
+	}
+	if frames != "" {
+		savePNG(t, term.Screen(), shot.XTermPalette(), frames, "restart-confirm-end")
 	}
 
 	// The notice and the dialog had to fit 100 columns. The success line is
@@ -562,6 +596,7 @@ func TestRestartTheDaemonFromTheVersionNotice(t *testing.T) {
 // Negative control, recorded in NEGATIVE_CONTROLS.md: with the client deaf to
 // the goodbye, it waits, attaches to the new daemon and does not quit.
 func TestPlainKillServerEndsClientsAtOnce(t *testing.T) {
+	requireReal(t, "asserts on OS processes (pids, signals, /proc)")
 	const name = "e2e-plain-stop"
 	base := t.TempDir()
 	killDaemon(t, base)

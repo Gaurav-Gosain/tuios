@@ -23,7 +23,10 @@ import (
 //	wait LABEL     print "FAKE-AT LABEL" and wait for a line on the terminal
 //	late {...}     a payload run once the stand-in has exited, by a process
 //	               it leaves behind in the pane, as a harness's hook that
-//	               reaches the daemon after the harness quit
+//	               reaches the daemon after the harness quit. What it prints
+//	               goes to the log: it would land in the pane after the shell
+//	               is back, and a SessionStart hint taller than the pane
+//	               scrolls off what the test waits to see there
 //
 // Every hook runs with --explain, and what it decided goes to the log, which
 // the test keeps as its artifact.
@@ -37,7 +40,7 @@ while IFS= read -r line <&3; do
 	'wait '*) wait; printf 'FAKE-AT %s\n' "${line#wait }"; read -r _ ;;
 	'join') wait ;;
 	'& '*) hook "${line#& }" & ;;
-	'late '*) x=${line#late }; harness=$PPID; ( (while kill -0 "$harness" 2>/dev/null; do sleep 0.1; done; hook "$x") & ) ;;
+	'late '*) x=${line#late }; harness=$PPID; ( (while kill -0 "$harness" 2>/dev/null; do sleep 0.1; done; hook "$x" >>"$log") & ) ;;
 	*) hook "$line" ;;
 	esac
 done 3<"$scenario"
@@ -267,12 +270,15 @@ func waitSubagents(t *testing.T, base, session string, log *stateLog, step strin
 //
 // Negative controls are in NEGATIVE_CONTROLS.md, "Subagent list".
 func TestSubagentListFromHooks(t *testing.T) {
+	requireReal(t, "runs an older tuios binary")
 	log := &stateLog{name: "subagent-list"}
 	defer log.save(t)
-	t.Setenv("TUIOS_SUBAGENT_FADE_SECONDS", "2")
 	base := t.TempDir()
 	// The count alone on the row, as an older client draws it beside this one.
-	writeConfig(t, base, "[appearance.sidebar]\nenabled = true\nsubagent_rows = \"count\"\n")
+	// The fade is two seconds through the config file, which is the path a
+	// person uses; the other timing tests set theirs through the environment.
+	writeConfig(t, base, "[appearance.sidebar]\nenabled = true\nsubagent_rows = \"count\"\n\n"+
+		"[daemon]\nsubagent_fade_seconds = 2\n")
 	killDaemon(t, base)
 	if out, err := tuiosCLI(t, base, "new", "e2e-sub", "--detach"); err != nil {
 		t.Fatalf("create the session: %v\n%s", err, out)
@@ -426,11 +432,12 @@ func TestSubagentListFromHooks(t *testing.T) {
 		return len(s.List) == 1 && s.List[0].ID == saCI && s.List[0].State == "failed"
 	})
 	deadline := time.Now().Add(15 * time.Second)
+	pace := newPollPace(200 * time.Millisecond)
 	for len(readSubagents(t, base, "e2e-sub").List) != 0 {
 		if time.Now().After(deadline) {
 			t.Fatalf("the failed subagent never faded:\n%s", readSubagents(t, base, "e2e-sub").raw)
 		}
-		time.Sleep(200 * time.Millisecond)
+		pace.wait()
 	}
 	log.add("the failed subagent faded")
 	if out, err := tuiosCLI(t, base, "send-text", "-s", "e2e-sub", "-w", "0", "\n"); err != nil {

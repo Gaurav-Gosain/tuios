@@ -96,7 +96,7 @@ func loadLayoutConf() *layoutConf {
 		cfg = config.DefaultConfig()
 	}
 	conf = &layoutConf{
-		set:     config.AppearanceFrom(cfg, config.Overrides{}),
+		set:     config.Resolve(cfg, config.Overrides{}),
 		tiled:   cfg.Startup.Tiled,
 		layout:  cfg.Startup.Layout,
 		path:    path,

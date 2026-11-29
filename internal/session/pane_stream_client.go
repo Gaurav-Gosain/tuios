@@ -68,7 +68,7 @@ type PaneStreamReply struct {
 	SessionID string `json:"session_id"`
 	Window    string `json:"window"`
 	Title     string `json:"title"`
-	// InputOffsets says the daemon takes J frames (InputAt).
+	// InputOffsets says the daemon takes J frames (PaneFrameInputAt).
 	InputOffsets bool `json:"input_offsets"`
 	// Activity says the daemon takes A frames (Activity).
 	Activity bool `json:"activity"`

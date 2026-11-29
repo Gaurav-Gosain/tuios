@@ -83,7 +83,9 @@ func approvalsClientWith(t *testing.T, extra string) (string, *tuitest.Terminal)
 	if err := term.WaitForText("Window management mode", uiTimeout); err != nil {
 		t.Fatalf("client never settled in window management mode: %v\n%s", err, term.Snapshot())
 	}
-	time.Sleep(insertGuard)
+	// As in windowManagementMode: TestCockpitAnswerAdvances fails on CI
+	// without it.
+	pause(t, "no sign on screen says a client that just booted is ready for keys", insertGuard)
 	return base, term
 }
 
@@ -180,7 +182,7 @@ func TestInboxKeepsAPlanPlanningWithAReason(t *testing.T) {
 		t.Fatalf("open the Inbox: %v", err)
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return screenHas(s, "1 needs you", "Approve the plan?", "Refactor the retry loop (3 lines)", "Move backoff into api/retry.go.", "r keep planning")
+		return screenHas(s, "1 needs you", "Approve the plan?", "Refactor the retry loop (3 lines)", "Move backoff into api/retry.go.", "X keep planning")
 	}, uiTimeout); err != nil {
 		t.Fatalf("the Inbox never showed the plan: %v\n%s", err, term.Snapshot())
 	}

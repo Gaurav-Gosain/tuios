@@ -39,18 +39,6 @@ const (
 	shotCopyImage        = "copy image"
 )
 
-// CaptureTarget is what a capture-mode gesture is aiming at.
-type CaptureTarget int
-
-const (
-	// CaptureWindow captures one window's pane.
-	CaptureWindow CaptureTarget = iota
-	// CaptureRegion captures a rectangle of the composed screen.
-	CaptureRegion
-	// CaptureScreen captures the whole composed screen.
-	CaptureScreen
-)
-
 // captureState is capture mode. Every field is zero when the mode is off, so
 // entering and leaving it is one assignment either way.
 type captureState struct {
@@ -358,7 +346,7 @@ func (m *OS) composedGrid(x0, y0, x1, y1 int) *shot.Grid {
 	if x1-x0 < 1 || y1-y0 < 1 || w <= 0 || h <= 0 {
 		return nil
 	}
-	g := frameToGrid(m.composeFrame(), w, h, m.shotPalette())
+	g := frameToGrid(m.composedFrame().Text(), w, h, m.shotPalette())
 	if g == nil {
 		return nil
 	}
@@ -374,7 +362,7 @@ func (m *OS) composedShot(x0, y0, x1, y1 int) (*shot.Grid, []shotPiece) {
 	if x1-x0 < 1 || y1-y0 < 1 || w <= 0 || h <= 0 {
 		return nil, nil
 	}
-	g, hits := frameToGridHits(m.composeFrame(), w, h, m.shotPalette(), true)
+	g, hits := frameToGridHits(m.composedFrame().Text(), w, h, m.shotPalette(), true)
 	if g == nil {
 		return nil, nil
 	}
@@ -386,7 +374,7 @@ func (m *OS) composedShot(x0, y0, x1, y1 int) (*shot.Grid, []shotPiece) {
 // returns its cells.
 //
 // The newline substitution is the whole reason this is its own function.
-// composeFrame separates rows with a bare newline, because that is what
+// composedFrame().Text() separates rows with a bare newline, because that is what
 // lipgloss joins with and what a host terminal's line discipline turns into a
 // full return. An emulator in the default mode reads a bare line feed as "down
 // one row, same column", so a frame whose rows are not padded to the full
@@ -556,9 +544,7 @@ func (m *OS) screenshotSettings() capture.Settings {
 // owns, but capture.Frame reads a font file, so it is inside the command.
 func (m *OS) renderScreenshot(grid *shot.Grid, label string, plain bool, pieces []shotPiece) tea.Cmd {
 	settings := m.screenshotSettings()
-	if settings.Title != "" {
-		settings.Title = m.Settings.FormatWindowTitle(label, m.FocusedWindow+1, "")
-	}
+	settings.Title = m.Settings.FormatScreenshotTitle(settings.Title, label, m.FocusedWindow+1, m.focusedCWD())
 	// The serial is bumped before the panel is filled in, so the panel carries
 	// the number that says which capture it is showing.
 	m.shotCaptures++
@@ -1095,4 +1081,13 @@ type screenshotPlacementState struct {
 	// flush drew nothing. So the size the picture was drawn at is part of what
 	// makes a drawn picture this one.
 	hostW, hostH int
+}
+
+// focusedCWD is the focused window's folder, for a screenshot title's {cwd},
+// or "" when no window has the focus.
+func (m *OS) focusedCWD() string {
+	if w := m.GetFocusedWindow(); w != nil {
+		return w.CWD()
+	}
+	return ""
 }

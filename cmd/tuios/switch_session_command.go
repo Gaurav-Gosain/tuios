@@ -13,7 +13,7 @@ import (
 )
 
 // newSwitchSessionCmd is tuios switch-session: move an attached client to
-// another session in place, as the session switcher does. From a pane it
+// another session in place, as go-to does. From a pane it
 // moves the client that shows the pane's session, which is what a popup
 // command key needs for a sessionizer.
 func newSwitchSessionCmd() *cobra.Command {
@@ -27,8 +27,8 @@ func newSwitchSessionCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "switch-session [HOST:]NAME",
 		Short: "Switch an attached client to another session",
-		Long: `Switch an attached client to another session in place, the way the
-session switcher does. Nothing is nested.
+		Long: `Switch an attached client to another session in place, the way
+go-to does. Nothing is nested.
 
 The client to switch is:
   - the client given with --client, from tuios list-clients
@@ -76,22 +76,15 @@ directory its windows start in.`,
 			return runSwitchSession(target.Session, host, fromSession, clientID, create, cwd, jsonOut)
 		},
 	}
-	cmd.Flags().StringVarP(&fromSession, "session", "s", "", "Switch the client that shows this session")
+	addSessionFlag(cmd, &fromSession, "Switch the client that shows this session")
 	cmd.Flags().StringVar(&clientID, "client", "", "Switch the client with this id, from tuios list-clients")
 	cmd.Flags().BoolVarP(&create, "create", "c", false, "Create the session if it does not exist")
 	cmd.Flags().StringVar(&cwd, "cwd", "", "With --create, the directory the new session's windows start in")
-	cmd.Flags().BoolVar(&jsonOut, "json", false, "Output as JSON")
-	_ = cmd.RegisterFlagCompletionFunc("session", completeSessionNames)
+	addJSONFlag(cmd, &jsonOut)
 	return cmd
 }
 
 func runSwitchSession(name, host, fromSession, clientID string, create bool, cwd string, jsonOut bool) error {
-	client, err := dialVerb()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = client.Close() }()
-
 	params := map[string]any{"name": name}
 	if host != "" {
 		params["host"] = host
@@ -108,9 +101,9 @@ func runSwitchSession(name, host, fromSession, clientID string, create bool, cwd
 	if clientID != "" {
 		params["client"] = clientID
 	}
-	raw, err := client.Call("switch-session", params)
+	raw, err := localVerb("switch-session", params, 0, false)
 	if err != nil {
-		return explainVerbError("switch-session", err)
+		return err
 	}
 	if jsonOut {
 		var pretty any

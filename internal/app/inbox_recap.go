@@ -14,6 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
+	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
 // The away recap: what an agent did while the person was looking at
@@ -142,7 +143,7 @@ func (m *OS) InboxRecapFetch() tea.Cmd {
 	}
 	pending := v.pending
 	*v = inboxRecapView{key: key, loading: true, since: since, pending: pending}
-	call, sessionID, windowID := m.inboxCaller(), it.Session, it.Window
+	call, sessionID, windowID := m.inboxActCaller(), it.Session, it.Window
 	return func() tea.Msg {
 		rc, err := agentActivityRecapCall(call, sessionID, windowID, since)
 		return InboxRecapMsg{Key: key, Recap: rc, Err: err}
@@ -266,23 +267,39 @@ func recapTestName(cmdline string) string {
 	return strings.Join(keep, " ")
 }
 
-// agentPaneMeta is the metadata a pane of this machine reported, as this
-// client holds it.
-func (m *OS) agentPaneMeta(sessionID, windowID string) []sessiontree.MetaToken {
+// findPane finds a pane of this machine as this client holds it: the window
+// when the pane is in the session on screen, else the daemon's summary of
+// it. Both are nil for a pane it does not find, and for a client attached to
+// another machine.
+func (m *OS) findPane(sessionID, windowID string) (*terminal.Window, *session.WindowSummary) {
 	if sessionID == "" || sessionID == m.sidebarCurrentSessionID() {
 		for _, w := range m.Windows {
 			if w != nil && w.ID == windowID {
-				return w.AgentMeta
+				return w, nil
 			}
 		}
 	}
 	if m.DaemonClient == nil || m.AttachedHost != "" {
-		return nil
+		return nil, nil
 	}
-	for _, w := range m.DaemonClient.SessionWindows(sessionID) {
-		if w.ID == windowID {
-			return agentMetaFromWire(nil, w.AgentMeta)
+	sums := m.DaemonClient.SessionWindows(sessionID)
+	for i := range sums {
+		if sums[i].ID == windowID {
+			return nil, &sums[i]
 		}
+	}
+	return nil, nil
+}
+
+// agentPaneMeta is the metadata a pane of this machine reported, as this
+// client holds it.
+func (m *OS) agentPaneMeta(sessionID, windowID string) []sessiontree.MetaToken {
+	w, sum := m.findPane(sessionID, windowID)
+	switch {
+	case w != nil:
+		return w.AgentMeta
+	case sum != nil:
+		return agentMetaFromWire(nil, sum.AgentMeta)
 	}
 	return nil
 }
@@ -424,7 +441,7 @@ func agentReturnLine(r agentReturn, rc *session.AgentActivityRecap, now time.Tim
 	if where := agentReturnState(state); where != "" {
 		parts = append(parts, where)
 	}
-	return r.who + " while you were away (" + inboxWait(r.since, now) + "): " + strings.Join(parts, ", ")
+	return r.who + " while you were away (" + units.Waited(r.since, now) + "): " + strings.Join(parts, ", ")
 }
 
 // agentReturnState says where an agent is now, in the words the dock line
@@ -444,9 +461,9 @@ func agentReturnState(state string) string {
 func recapSentences(rc *session.AgentActivityRecap, since int64, now time.Time, root string) []string {
 	var out []string
 	if since > 0 {
-		out = append(out, "While you were away ("+inboxWait(since, now)+")")
+		out = append(out, "While you were away ("+units.Waited(since, now)+")")
 	} else if rc.Since > 0 {
-		out = append(out, "Since "+time.Unix(0, rc.Since).Format("15:04")+" ("+inboxWait(rc.Since, now)+" ago)")
+		out = append(out, "Since "+time.Unix(0, rc.Since).Format("15:04")+" ("+units.Waited(rc.Since, now)+" ago)")
 	}
 	line := recapCount(int(rc.Turns), "turn", "turns") + "."
 	if rc.FilesTotal > 0 {
@@ -455,7 +472,7 @@ func recapSentences(rc *session.AgentActivityRecap, since int64, now time.Time, 
 	out = append(out, line)
 	line = recapCount(rc.Commands, "command", "commands") + "."
 	if t := rc.Tests; t != nil {
-		line += " Tests: " + recapTestCommand(t.Cmdline) + " " + recapTestWord(t.OK) + " " + inboxWait(t.At, now) + " ago"
+		line += " Tests: " + recapTestCommand(t.Cmdline) + " " + recapTestWord(t.OK) + " " + units.Waited(t.At, now) + " ago"
 	}
 	out = append(out, line)
 	if rc.LastSaid != "" {

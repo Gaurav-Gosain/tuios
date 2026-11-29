@@ -1,6 +1,7 @@
 package config
 
 import (
+	"os"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/hints"
@@ -87,6 +88,11 @@ type Settings struct {
 	// follows DisplayFPS.
 	MaxFPSAuto bool
 
+	// CellFrames is appearance.cell_frames: which clients write their frames
+	// as diffed cells rather than through Bubble Tea's renderer. See
+	// CellFramesFor.
+	CellFrames string
+
 	// DisplayFPS is the refresh rate the client found for this machine's
 	// displays, or 0 before it has looked or when it cannot tell. It is not
 	// read from the config, so a reload keeps it.
@@ -147,11 +153,11 @@ type Settings struct {
 	// AlwaysConfirmQuit controls whether the quit confirmation dialog is shown
 	// every time, regardless of whether there are active foreground processes.
 	// Set via confirm_quit config option.
-	AlwaysConfirmQuit bool
+	AlwaysConfirmQuit bool `opt:"appearance.confirm_quit,keep"`
 
 	// WhichKeyEnabled controls whether the which-key popup is shown after pressing leader key
 	// Set via appearance.whichkey_enabled config
-	WhichKeyEnabled bool
+	WhichKeyEnabled bool `opt:"appearance.whichkey_enabled,keep"`
 
 	// WhichKeyPosition controls where the which-key popup appears
 	// Options: bottom-right, bottom-left, top-right, top-left, center
@@ -161,31 +167,31 @@ type Settings struct {
 	// WrapLists makes a single step off either end of a list land on the other
 	// end: up on the first row goes to the last. Set via appearance.wrap_lists.
 	// See internal/listnav.
-	WrapLists bool
+	WrapLists bool `opt:"appearance.wrap_lists,keep"`
 
 	// SharedBorders controls whether adjacent tiled windows share a single border
 	// instead of having two separate borders side by side.
 	// Set via --shared-borders flag or appearance.shared_borders config
 	// Default: false (disabled, opt-in)
-	SharedBorders bool
+	SharedBorders bool `opt:"appearance.shared_borders,keep"`
 
 	// BorderStyle controls which border style to use for windows
 	// Set via --border-style flag or appearance.border_style config
-	BorderStyle string
+	BorderStyle string `opt:"appearance.border_style,keep"`
 
 	// FramePanels frames every overlay panel in OverlayBorder, not only the
 	// panels at 16 colours that need a frame. Set via appearance.frame_panels.
-	FramePanels bool
+	FramePanels bool `opt:"appearance.frame_panels"`
 
 	// PaneOverlays draws dialogs and panels like pane windows: framed in the
 	// focused pane's border colour, on the ground an empty pane cell shows.
 	// Set via appearance.pane_overlays.
-	PaneOverlays bool
+	PaneOverlays bool `opt:"appearance.pane_overlays"`
 
 	// OverlayBorderColor is the colour every overlay frame is drawn in. Empty
 	// keeps the overlay's own, or the focused pane's border under
 	// PaneOverlays. Set via appearance.overlay_border_color.
-	OverlayBorderColor string
+	OverlayBorderColor string `opt:"appearance.overlay_border_color"`
 
 	// TilingScheme is the BSP insertion scheme a workspace starts with the
 	// first time it is tiled: one of the TilingScheme* constants (spiral,
@@ -193,25 +199,25 @@ type Settings struct {
 	// GetOrCreateBSPTree reads this only when a workspace has no tree yet; a
 	// workspace that is already tiled keeps its own scheme regardless of this
 	// value.
-	TilingScheme string
+	TilingScheme string `opt:"appearance.tiling_scheme,keep"`
 
 	// ZenMode controls when window borders are hidden. Valid values are the
 	// ZenMode* constants: disabled (always visible), always (always hidden) or
 	// mouse (hidden while the pointer is idle). Set via appearance.zen_mode.
-	ZenMode string
+	ZenMode string `opt:"appearance.zen_mode,keep"`
 
 	// Links controls what tuios treats as a link in pane content. Valid values are
 	// the Links* constants: off, marked (OSC 8 only) or all (bare URLs too). Set
 	// via appearance.links.
-	Links string
+	Links string `opt:"appearance.links,keep"`
 
 	// LinkClick is the click that opens a link: one of the LinkClick*
 	// constants. Set via appearance.link_click.
-	LinkClick string
+	LinkClick string `opt:"appearance.link_click,keep"`
 
 	// LinkHover is the hover highlight policy: one of the LinkHover*
 	// constants. Set via appearance.link_hover.
-	LinkHover string
+	LinkHover string `opt:"appearance.link_hover,keep"`
 
 	// LinkRules are the compiled [[links.rules]]: plain text that is turned
 	// into a link with a target built from the match. Nil when there are
@@ -233,13 +239,17 @@ type Settings struct {
 
 	// DockbarPosition controls the position of the dockbar
 	// Set via --dockbar-position flag or appearance.dockbar_position config
-	DockbarPosition string
+	DockbarPosition string `opt:"appearance.dockbar_position,keep"`
 
-	// SidebarEnabled turns the sidebar on. Default on since v0.8.0.
+	// SidebarEnabled turns the sidebar on. Default on since v0.8.0. It has
+	// no opt tag: ApplyAppearanceConfig folds an explicit left or right edge
+	// into it first, so it is not the file's appearance.sidebar.enabled.
 	SidebarEnabled bool
 
 	// SidebarPosition is which edge the sidebar reserves: "left", "right", or
-	// "hidden" (reserves nothing even when enabled).
+	// "hidden" (reserves nothing even when enabled). It has no opt tag for the
+	// same reason: under position = "hidden", an enabled explicit edge
+	// becomes the rail's position.
 	SidebarPosition string
 
 	// SidebarWidth is the preferred sidebar width in columns for a wide screen.
@@ -247,18 +257,18 @@ type Settings struct {
 	SidebarWidth int
 
 	// SidebarShowGlyphs draws the agent-state glyph on each row.
-	SidebarShowGlyphs bool
+	SidebarShowGlyphs bool `opt:"appearance.sidebar.show_glyphs,keep"`
 
 	// SidebarShowCounts draws the window count on each session row.
-	SidebarShowCounts bool
+	SidebarShowCounts bool `opt:"appearance.sidebar.show_counts,keep"`
 
 	// SidebarShowNumbers draws the switch number ahead of each session name.
 	// Off by default: the quiet rail is the default, and the people who want
 	// the numbers set show_numbers in [appearance.sidebar].
-	SidebarShowNumbers bool
+	SidebarShowNumbers bool `opt:"appearance.sidebar.show_numbers,keep"`
 
 	// SidebarMarquee scrolls a hovered row's title when it overflows its columns.
-	SidebarMarquee bool
+	SidebarMarquee bool `opt:"appearance.sidebar.marquee,keep"`
 
 	// SidebarPerSession keeps the rail's shown or hidden state per session,
 	// as before issue 589. Off (the default), showing or hiding the rail
@@ -280,19 +290,24 @@ type Settings struct {
 	// SidebarFileIcons draws a nerd font icon per file type in the files
 	// section. Off, and on a terminal running in ASCII, the section falls back
 	// to the glyph set's folder, parent and file marks.
-	SidebarFileIcons bool
+	SidebarFileIcons bool `opt:"appearance.sidebar.file_icons,keep"`
 
 	// SidebarFileIconColors draws each of those icons in its own file type's
 	// colour, the way yeetui does. It needs the icons under it, so it draws
 	// nothing when they are off or the terminal is running in ASCII.
-	SidebarFileIconColors bool
+	SidebarFileIconColors bool `opt:"appearance.sidebar.file_icon_colors,keep"`
+
+	// SidebarFilesGitStatus marks each file the files section lists that git
+	// sees as changed, with a letter at the right of its row and its name in
+	// the letter's ink, and each folder that holds one with a dot.
+	SidebarFilesGitStatus bool `opt:"appearance.sidebar.files_git_status,keep"`
 
 	// SidebarFolderClick is what a click on a folder row does: walk the listing
 	// into it, tell the pane to cd there, or both.
-	SidebarFolderClick string
+	SidebarFolderClick string `opt:"appearance.sidebar.folder_click,keep"`
 	// SidebarFileDrag lets a row of the files section be dragged into a pane
 	// to paste its path.
-	SidebarFileDrag bool
+	SidebarFileDrag bool `opt:"appearance.sidebar.file_drag,keep"`
 	// SidebarFilesStyle is how the files section draws: "list", one folder at
 	// a time, or "tree", folders opened in place under one root.
 	SidebarFilesStyle string
@@ -300,7 +315,7 @@ type Settings struct {
 	// keeps the quiet furniture look they have always had, "uppercase" draws
 	// the heading treatment (bold, secondary ink, the rule glyph and the
 	// uppercase label). Set via appearance.sidebar.header_case.
-	RailHeaderCase string
+	RailHeaderCase string `opt:"appearance.sidebar.header_case,keep"`
 	// RailRowStyle is how the rail marks the row you are on. Set via
 	// appearance.sidebar.row_style; read it through GetRailRowStyle.
 	RailRowStyle string
@@ -311,7 +326,7 @@ type Settings struct {
 	// the first. Set via appearance.sidebar.density = "roomy".
 	RailRoomy bool
 	// SidebarEditor is the terminal editor command; empty uses the environment.
-	SidebarEditor string
+	SidebarEditor string `opt:"appearance.sidebar.editor"`
 
 	// SidebarFileActions lets the files section create, rename, delete, copy,
 	// cut and paste. On leaves the listing exactly as it was until a key is
@@ -321,7 +336,7 @@ type Settings struct {
 	// of one. A file manager is a place somebody went; a rail is a place they
 	// are, and not everybody wants the folder they are looking at to be one they
 	// can delete from by mistake.
-	SidebarFileActions bool
+	SidebarFileActions bool `opt:"appearance.sidebar.file_actions,keep"`
 
 	// SidebarAgentRestFold is how long an agent row rests (idle, unknown, or
 	// done and seen) before the rail folds it into one line with the others.
@@ -331,7 +346,7 @@ type Settings struct {
 	// SidebarGroupMain gives each repository a row of its own, with the main
 	// checkout under it. Off, the main checkout's row is the repository's row.
 	// From appearance.sidebar.group_main.
-	SidebarGroupMain bool
+	SidebarGroupMain bool `opt:"appearance.sidebar.group_main,keep"`
 
 	// SidebarSubagents is how the rail draws the subagents under an agent
 	// row: rows or the count, tree lines, the heading line that folds them,
@@ -341,7 +356,7 @@ type Settings struct {
 	SidebarSubagents SidebarSubagentView
 
 	// SidebarFileDelete is where a deleted file goes: the trash, or nowhere.
-	SidebarFileDelete string
+	SidebarFileDelete string `opt:"appearance.sidebar.file_delete,keep"`
 
 	// SidebarAgentRow is what an agent row draws and how each token is inked,
 	// from [appearance.sidebar.agent_row]. See sidebar_agent_row.go.
@@ -350,11 +365,11 @@ type Settings struct {
 	// Tooltips pops a one-row label naming whatever icon-only control the
 	// pointer is over: a row of the collapsed rail, or one of the dock's session
 	// controls. A glyph is enough to steer by and not enough to read.
-	Tooltips bool
+	Tooltips bool `opt:"appearance.sidebar.tooltips,keep"`
 
 	// SessionColors gives every session a colour of its own and marks it on the
 	// surfaces that show more than one session at once: the rail's sessions and
-	// agents sections, and the session switcher. Off leaves each of those
+	// agents sections. Off leaves each of those
 	// without a session colour.
 	// SessionBorder carries the session's colour on every pane border, not only
 	// on the rail. It is off by default because it changes the look of every
@@ -382,7 +397,7 @@ type Settings struct {
 	// strip, so they follow the least-scroll rule.
 	// Clicking a column that is half off the edge is a statement: you picked
 	// that pane to work in, so the strip brings all of it to you.
-	NiriClickReveals bool
+	NiriClickReveals bool `opt:"appearance.niri_click_reveals,keep"`
 
 	// NiriHoverReveals brings the column under the pointer fully on screen in
 	// the scrolling layout, while focus-follows-mouse is on.
@@ -394,11 +409,11 @@ type Settings struct {
 	//
 	// It does nothing unless appearance.focus_follows_mouse is on, since
 	// nothing focuses on hover otherwise.
-	NiriHoverReveals bool
+	NiriHoverReveals bool `opt:"appearance.niri_hover_reveals,keep"`
 
-	SidebarGitDirty bool
+	SidebarGitDirty bool `opt:"appearance.git_dirty,keep"`
 
-	SessionBorder bool
+	SessionBorder bool `opt:"appearance.session_border,keep"`
 
 	// GlobalSession offers a session that holds panes from more than one
 	// machine, listed in the rail once a second machine is reachable.
@@ -407,24 +422,31 @@ type Settings struct {
 	// An ordinary session is the machine it is on, and a new pane in it is a
 	// pane there, with nothing to ask about. The global session is the one
 	// place the question is worth putting, so it is the one place it is asked.
-	GlobalSession bool
+	GlobalSession bool `opt:"appearance.global_session,keep"`
 
-	SessionColors bool
+	SessionColors bool `opt:"appearance.session_colors,keep"`
 
 	// DockWorkspaceTabs draws the dock's clickable workspace strip. Off leaves the
 	// dock exactly as it was before the strip existed.
-	DockWorkspaceTabs bool
+	DockWorkspaceTabs bool `opt:"appearance.dock_workspace_tabs,keep"`
+
+	// WorkspaceIndexOffset is how far a workspace's displayed number sits
+	// below the number the daemon uses: 0 for the shipped one-based numbering,
+	// 1 when [workspaces] base_index = 0. Keys and labels use it together, so
+	// its zero value is the default. Set from the config in ApplyAppearanceConfig.
+	WorkspaceIndexOffset int
 
 	// DockWorkspaceTabFormat is the format string for each workspace tab in the
 	// dock strip. Placeholders: {index} (the workspace number) and {name} (the
-	// workspace name, or its number when it has no name). Empty means "{name}",
-	// the historic rendering.
-	DockWorkspaceTabFormat string
+	// workspace name). For a workspace with no name, {name} is empty when the
+	// format has {index}, with the separator next to it dropped, and is the
+	// number otherwise. Empty means "{name}", the historic rendering.
+	DockWorkspaceTabFormat string `opt:"appearance.dock_workspace_tab_format"`
 
 	// DockWorkspaceTooltip pops the whole name of a workspace whose pill does not
 	// show it: the pill had to cut it short, or the tab format has no {name}.
 	// Off, the name stays cut or hidden with no way to read it from the dock.
-	DockWorkspaceTooltip bool
+	DockWorkspaceTooltip bool `opt:"appearance.dock_workspace_tooltip,keep"`
 
 	// DockWorkspaceLabelMax caps a workspace pill's label in cells. 0 draws the
 	// whole name and lets the strip's scroll arithmetic handle the width.
@@ -433,13 +455,13 @@ type Settings struct {
 	// DockPillCaps puts powerline half-circle caps on the dock's mode chip,
 	// workspace tabs and minimized-window pills. On by default. Off, each is a
 	// flat filled cell, for anyone who reads a row of caps as a row of beads.
-	DockPillCaps bool
+	DockPillCaps bool `opt:"appearance.dock_pill_caps,keep"`
 
 	// DockModeSplitLetter shows the next split's direction, V or H, after the
 	// tiling icon in the mode pill. On by default. Off, the pill is the icon
 	// alone. With the default icons that is as wide as the leader's pill, so
 	// pressing the leader no longer moves the workspace tabs.
-	DockModeSplitLetter bool
+	DockModeSplitLetter bool `opt:"appearance.dock_mode_split_letter,keep"`
 
 	// DockPrefixIndicator is where an armed leader shows: "pill" colours the
 	// dock's mode pill, "badge" draws the floating PREFIX badge. The badge is
@@ -455,7 +477,7 @@ type Settings struct {
 	// BorderFocusedGradient and BorderGradientAngle are
 	// appearance.border_focused_gradient and border_gradient_angle. Read the
 	// stops through BorderGradientStops.
-	BorderFocusedGradient string
+	BorderFocusedGradient string `opt:"appearance.border_focused_gradient"`
 	BorderGradientAngle   int
 
 	// DockModeIconWindow, DockModeIconTerminal and DockModeIconTiling are the
@@ -468,50 +490,50 @@ type Settings struct {
 
 	// DockCompact draws the dock as one row: the pills without the rule above
 	// or below them. The panes get the row back. Off by default.
-	DockCompact bool
+	DockCompact bool `opt:"appearance.dock_compact"`
 
 	// HideWindowButtons controls whether to hide window control buttons
 	// Set via --hide-window-buttons flag or appearance.hide_window_buttons config
-	HideWindowButtons bool
+	HideWindowButtons bool `opt:"appearance.hide_window_buttons"`
 
 	// WindowButtonStyle selects how the window controls are drawn. See
 	// appearance.window_button_style.
-	WindowButtonStyle string
+	WindowButtonStyle string `opt:"appearance.window_button_style,keep"`
 
 	// WindowButtonPosition selects which end of the title bar the window controls
 	// sit on. See appearance.window_button_position.
-	WindowButtonPosition string
+	WindowButtonPosition string `opt:"appearance.window_button_position,keep"`
 
 	// ScrollbarStyle selects how a scrolled-back pane draws its position. See
 	// appearance.scrollbar.style.
-	ScrollbarStyle string
+	ScrollbarStyle string `opt:"appearance.scrollbar.style,keep"`
 
-	ScrollbarThumb string
+	ScrollbarThumb string `opt:"appearance.scrollbar.thumb"`
 
-	ScrollbarTrack string
+	ScrollbarTrack string `opt:"appearance.scrollbar.track"`
 
-	ScrollbarTint string
+	ScrollbarTint string `opt:"appearance.scrollbar.tint"`
 
 	// The colours a pane paints over its own output to mark text. See
 	// SelectionConfig. An empty foreground leaves the text the colour the
 	// program wrote it in and tints only the background.
-	SelectionBg   string
-	SelectionFg   string
-	SelectionBold bool
-	SearchBg      string
-	SearchFg      string
-	MatchBg       string
-	MatchFg       string
-	CopyCursorBg  string
-	CopyCursorFg  string
+	SelectionBg   string `opt:"appearance.selection.bg,keep"`
+	SelectionFg   string `opt:"appearance.selection.fg"`
+	SelectionBold bool   `opt:"appearance.selection.bold,keep"`
+	SearchBg      string `opt:"appearance.selection.search_bg,keep"`
+	SearchFg      string `opt:"appearance.selection.search_fg"`
+	MatchBg       string `opt:"appearance.selection.match_bg,keep"`
+	MatchFg       string `opt:"appearance.selection.match_fg"`
+	CopyCursorBg  string `opt:"appearance.selection.cursor_bg,keep"`
+	CopyCursorFg  string `opt:"appearance.selection.cursor_fg"`
 
 	// CopyFlash sweeps a band of light over text that was just copied.
 	// CopyFlashMs is how long one sweep takes and CopyFlashColor is the light.
-	CopyFlash      bool
+	CopyFlash      bool `opt:"appearance.selection.flash,keep"`
 	CopyFlashMs    int
-	CopyFlashColor string
+	CopyFlashColor string `opt:"appearance.selection.flash_color,keep"`
 	// CopyFlashStyle is the shape the sweep takes. One of CopyFlashStyles.
-	CopyFlashStyle string
+	CopyFlashStyle string `opt:"appearance.selection.flash_style,keep"`
 	// MultiCopyFormat is the format multi copy mode starts in: one of
 	// MultiCopyFormats.
 	MultiCopyFormat string
@@ -529,12 +551,12 @@ type Settings struct {
 	// Automatically treated as true when BorderStyle == "hidden" since there is
 	// no border to draw the thumb on in that mode.
 	// Set via --hide-scrollbar flag or appearance.hide_scrollbar config
-	HideScrollbar bool
+	HideScrollbar bool `opt:"appearance.hide_scrollbar"`
 
 	// WindowTitlePosition controls where window titles are displayed
 	// Options: bottom, top, hidden
 	// Set via --window-title-position flag or appearance.window_title_position config
-	WindowTitlePosition string
+	WindowTitlePosition string `opt:"appearance.window_title_position,keep"`
 
 	// WindowTitleStyle and WindowTitleAlign are appearance.window_title_style
 	// and window_title_align.
@@ -545,30 +567,30 @@ type Settings struct {
 	// Empty (the default) means the title is shown as-is. See FormatWindowTitle for
 	// the supported placeholders.
 	// Set via appearance.window_title_format config
-	WindowTitleFormat string
+	WindowTitleFormat string `opt:"appearance.window_title_format"`
 
 	// HostTitle is the template for the title of the terminal tuios runs in,
 	// built from the focused pane. Empty (the default) sets none. See
 	// FormatHostTitle for the supported placeholders.
 	// Set via appearance.host_title config
-	HostTitle string
+	HostTitle string `opt:"appearance.host_title"`
 
 	// HideClock controls whether the clock overlay is hidden
 	// Set via --hide-clock flag or appearance.hide_clock config
 	// Deprecated: Use ShowClock instead. HideClock takes precedence when true.
-	HideClock bool
+	HideClock bool `opt:"appearance.hide_clock"`
 
 	// ShowClock controls whether the clock overlay is shown (default: hidden).
 	// Set via --show-clock flag or appearance.show_clock config
-	ShowClock bool
+	ShowClock bool `opt:"appearance.show_clock"`
 
 	// ShowCPU controls whether the CPU graph is shown in the dock (default: hidden).
 	// Set via --show-cpu flag or appearance.show_cpu config
-	ShowCPU bool
+	ShowCPU bool `opt:"appearance.show_cpu"`
 
 	// ShowRAM controls whether RAM usage is shown in the dock (default: hidden).
 	// Set via --show-ram flag or appearance.show_ram config
-	ShowRAM bool
+	ShowRAM bool `opt:"appearance.show_ram"`
 
 	// ScrollbackLines controls the number of lines to keep in scrollback buffer
 	// Set via --scrollback-lines flag or appearance.scrollback_lines config
@@ -583,26 +605,26 @@ type Settings struct {
 	// released, the way X11's primary selection and kitty's copy_on_select do.
 	// Turn it off to keep the clipboard until an explicit yank.
 	// Set via appearance.copy_on_select config.
-	CopyOnSelect bool
+	CopyOnSelect bool `opt:"appearance.copy_on_select,keep"`
 
 	// NvimNavigation lets tuios and the optional tuios-nvim-navigator plugin
 	// negotiate terminal focus keys through OSC 7777. It is off by default.
 	// Set via appearance.nvim_navigation config.
-	NvimNavigation bool
+	NvimNavigation bool `opt:"appearance.nvim_navigation,keep"`
 
 	// FocusWrap lets a directional focus key in a tiled layout wrap to the far
 	// side of the layout when no pane lies that way. It is off by default.
 	// Set via appearance.focus_wrap config.
-	FocusWrap bool
+	FocusWrap bool `opt:"appearance.focus_wrap,keep"`
 
 	// FocusFollowsMouse focuses the pane under the cursor as the mouse moves over
 	// it, without a click and without entering terminal mode. It is a divisive
 	// window-manager habit, so it defaults off and users opt in.
 	// Set via appearance.focus_follows_mouse config.
-	FocusFollowsMouse bool
+	FocusFollowsMouse bool `opt:"appearance.focus_follows_mouse,keep"`
 	// PastePreview shows the image an image paste turned into a path, in a
 	// card at the pane's cursor for a few seconds.
-	PastePreview bool
+	PastePreview bool `opt:"appearance.paste_preview,keep"`
 
 	// FocusFollowsMousePause is the modifier, "ctrl" or "alt", that pauses
 	// FocusFollowsMouse while it is held. Empty never pauses. tuios learns the
@@ -618,7 +640,7 @@ type Settings struct {
 	// it. Alt + right-drag resizes either way, since that is the ordinary
 	// right-press resize with alt only keeping the menu out of the way.
 	// Set via appearance.alt_drag config.
-	AltDrag bool
+	AltDrag bool `opt:"appearance.alt_drag,keep"`
 
 	// AutoEnterTerminalOnFocus enters terminal mode when a window-management
 	// keyboard command actually moves focus to another pane. Hover-focus and
@@ -648,7 +670,7 @@ type Settings struct {
 	// someone who lives in mouse-mode apps and still wants the mouse to be a
 	// pointer first.
 	// Set via appearance.click_to_type config.
-	ClickToType string
+	ClickToType string `opt:"appearance.click_to_type,keep"`
 
 	// RightClickOpensMenu makes a plain right-click on a pane's content open the
 	// pane menu while the keyboard is typing in it, instead of reserving the
@@ -660,7 +682,7 @@ type Settings struct {
 	// Turning this on is how someone makes the menu's Paste row one plain click
 	// away, without selecting anything first.
 	// Set via appearance.right_click_opens_menu config.
-	RightClickOpensMenu bool
+	RightClickOpensMenu bool `opt:"appearance.right_click_opens_menu,keep"`
 
 	// KittyPlaceholders decides whether images an application positions with
 	// kitty Unicode placeholders are drawn.
@@ -699,14 +721,14 @@ type Settings struct {
 	// and anything that cannot be read falls back to the default directory
 	// rather than failing to open a window.
 	// Set via appearance.new_window_inherit_cwd config.
-	NewWindowInheritCwd bool
+	NewWindowInheritCwd bool `opt:"appearance.new_window_inherit_cwd,keep"`
 
 	// NewWindowFollowSSH makes the ordinary split and new-window actions
 	// behave like their ssh versions: when the focused pane runs ssh, the new
 	// pane runs the same ssh. Off by default, so a split is a local shell
 	// unless the person asks for the ssh version by its own key.
 	// Set via appearance.new_window_follow_ssh config.
-	NewWindowFollowSSH bool
+	NewWindowFollowSSH bool `opt:"appearance.new_window_follow_ssh,keep"`
 
 	// WordCharacters lists the punctuation that counts as part of a word when a
 	// double-click selects one, on top of letters and digits, which always do.
@@ -717,28 +739,56 @@ type Settings struct {
 	// every punctuation mark. A colon is deliberately absent, so host:port and
 	// file:line select as their parts.
 	// Set via appearance.word_characters config.
-	WordCharacters string
+	WordCharacters string `opt:"appearance.word_characters,keep"`
 
 	// NiriReverseScroll reverses mouse scroll direction in niri scrolling mode.
 	// When true, scroll-up moves viewport right and scroll-down moves left.
 	// Set via appearance.niri_reverse_scroll config
-	NiriReverseScroll bool
+	NiriReverseScroll bool `opt:"appearance.niri_reverse_scroll"`
 
 	// NiriScrollCells is how many cells one wheel event walks the strip in the
 	// scrolling layout. See NiriScrollCellsDefault for why it is a flat count
 	// and not a share of the screen.
 	// Set via appearance.niri_scroll_cells config
-	NiriScrollCells int
+	NiriScrollCells int `opt:"appearance.niri_scroll_cells"`
+
+	// The timing options, in milliseconds. Set via appearance.whichkey_delay_ms,
+	// tooltip_delay_ms, zen_reveal_ms, paste_preview_ms and
+	// appearance.chord_timeout_ms.
+	NotifyRateLimitMS   int `opt:"notifications.rate_limit_ms"`
+	BellRateLimitMS     int `opt:"notifications.bell_rate_limit_ms"`
+	SearchMaxMatches    int `opt:"appearance.copy_search_max_matches"`
+	TapeBannerMS        int `opt:"tape.banner_ms"`
+	TapeDoneLingerMS    int `opt:"tape.done_linger_ms"`
+	MultiCopyDim        int `opt:"appearance.multi_copy_dim"`
+	MarqueePauseMS      int `opt:"appearance.sidebar.marquee_pause_ms"`
+	MarqueeStepMS       int `opt:"appearance.sidebar.marquee_step_ms"`
+	DockMeterIntervalMS int `opt:"dock.meter_interval_ms"`
+	IdleFPS             int `opt:"appearance.idle_fps"`
+	SidebarGitRefreshMS int `opt:"appearance.sidebar.git_refresh_ms"`
+	ShowKeyCount        int `opt:"debug.show_key_count"`
+	WhichKeyDelayMS     int `opt:"appearance.whichkey_delay_ms"`
+	TooltipDelayMS      int `opt:"appearance.tooltip_delay_ms"`
+	ZenRevealMS         int `opt:"appearance.zen_reveal_ms"`
+	PastePreviewMS      int `opt:"appearance.paste_preview_ms"`
+	ChordTimeoutMS      int `opt:"appearance.chord_timeout_ms"`
+
+	// MouseDoubleClickMS is how long a second click may follow the first and
+	// still be a double click. Set via mouse.double_click_ms.
+	MouseDoubleClickMS int `opt:"mouse.double_click_ms"`
+	// MouseDragThreshold is the summed cell movement that makes a press a
+	// drag. Set via mouse.drag_threshold.
+	MouseDragThreshold int `opt:"mouse.drag_threshold"`
 
 	// NiriScrollSnap lines the strip up on the nearest column once a wheel,
 	// a trackpad or a finger has stopped moving it, as niri does at the end
 	// of a gesture. Set via appearance.niri_scroll_snap config
-	NiriScrollSnap bool
+	NiriScrollSnap bool `opt:"appearance.niri_scroll_snap"`
 
 	// PrefixRepeatTime is how long the prefix stays armed after a repeatable
 	// prefix command, in milliseconds. Zero turns it off. See
 	// PrefixRepeatTimeDefault.
-	PrefixRepeatTime int
+	PrefixRepeatTime int `opt:"appearance.prefix_repeat_time,keep"`
 
 	// LeaderKey is the prefix key for commands (default: ctrl+b)
 	// Set via appearance.leader_key config
@@ -751,6 +801,13 @@ type Settings struct {
 	// Lock is keybindings.lock: terminal mode gives every key but the leader
 	// to the focused pane.
 	Lock bool
+	// NoWindowMode is keybindings.window_mode set to false: the client never
+	// enters window-management mode while a pane has the focus. Kept as the
+	// negation so a Settings built in code has window mode on.
+	NoWindowMode bool
+	// Simple is profile = "simple": the UI calls a workspace a tab, and the
+	// dock's button row opens with a Menu button. See profile.go.
+	Simple bool
 	// NestExitKey is keybindings.nest_exit_key, the key that ends nest mode.
 	// Empty is DefaultNestExitKey. See GetNestExitKey.
 	NestExitKey string
@@ -763,14 +820,23 @@ type Settings struct {
 	// sidebar's width, the dock's height, every overlay's placement and every mouse
 	// hit test are measured against, so a margin the sidebar already draws one of
 	// would cost a move of the whole frame.
-	PaneGap int
+	PaneGap int `opt:"appearance.gap"`
+
+	// UndoWindowSeconds is agents.undo_window_seconds: how long u takes back
+	// an Inbox dismiss, a snooze or a queued reply. The daemon keeps the same
+	// window.
+	UndoWindowSeconds int `opt:"agents.undo_window_seconds"`
+
+	// ReconnectSeconds is daemon.reconnect_seconds: how long the client waits
+	// for a restarted daemon.
+	ReconnectSeconds int `opt:"daemon.reconnect_seconds"`
 
 	// MasterRatioPercent is how much of the screen the master pane takes in the
 	// master-stack layout, as a percent. It is the value a new session starts at;
 	// once a session is running the ratio is the session's, moved by the resize
 	// keys and settled across every attached client, because it decides how many
 	// columns a pane gets and a PTY has exactly one size.
-	MasterRatioPercent int
+	MasterRatioPercent int `opt:"appearance.master_ratio"`
 
 	// MasterPosition, MasterCount and MasterNoGrid are the master-stack shape
 	// a workspace starts with: the side the masters take (one of
@@ -806,7 +872,7 @@ type Settings struct {
 	// Read it through GetScrollColumnMax, never directly: a Settings built by
 	// hand carries a zero here, and a clamp against zero pins every column to
 	// the floor.
-	ScrollColumnMax int
+	ScrollColumnMax int `opt:"appearance.scroll_column_max"`
 
 	// ScrollColumnPresets are the widths scroll_cycle_width steps through, as
 	// ascending fractions of the screen, from appearance.scroll_column_presets.
@@ -825,7 +891,7 @@ type Settings struct {
 	// ones it actually has.
 	//
 	// Read it through GetZoomSize, never directly.
-	ZoomSize int
+	ZoomSize int `opt:"appearance.zoom_size"`
 
 	// WindowButtonZoom draws the third title bar control on a tiled pane, where
 	// it toggles the zoom.
@@ -833,7 +899,7 @@ type Settings struct {
 	// On a tiled pane a maximize means zoom, since the tiler owns the
 	// rectangle, and a tiled pane is exactly where a zoom is worth reaching
 	// for. The green disc is the control everybody already knows.
-	WindowButtonZoom bool
+	WindowButtonZoom bool `opt:"appearance.window_button_zoom,keep"`
 
 	// ZoomFollowsFocus hands the zoom to the pane the focus lands on.
 	//
@@ -842,11 +908,11 @@ type Settings struct {
 	// the box, and keys would go to a pane nobody can see. The zoom is the
 	// statement that you want one pane and the whole region for it; a focus
 	// move is the statement of which pane.
-	ZoomFollowsFocus bool
+	ZoomFollowsFocus bool `opt:"appearance.zoom_follows_focus,keep"`
 
 	// AnimationSpeed is the percent window animations run at: 100 is as
 	// shipped, 200 twice as fast, 50 half as fast.
-	AnimationSpeed int
+	AnimationSpeed int `opt:"appearance.animation_speed"`
 
 	// ThemeTransition is how a change of theme is shown: ThemeTransitionNone
 	// swaps the colours in one frame, ThemeTransitionFade crosses the whole
@@ -856,7 +922,7 @@ type Settings struct {
 	ThemeTransition string
 	// ThemeTransitionMs is how long the transition takes at animation speed
 	// 100. Read it through ThemeTransitionDuration.
-	ThemeTransitionMs int
+	ThemeTransitionMs int `opt:"appearance.theme_transition_duration"`
 
 	// WorkspaceTransition is how a workspace switch is shown: slide, fade or
 	// none. Read it through WorkspaceTransitionStyle, which also honours
@@ -870,7 +936,7 @@ type Settings struct {
 	// zoomed pane drops its border and title bar, and its guest is told the
 	// full size of the region. zoom_size and zoom_max_width do not apply while
 	// it is on, since a pane with no border has nothing to show around it.
-	ZoomBorderless bool
+	ZoomBorderless bool `opt:"appearance.zoom_borderless"`
 
 	// DimUnfocused is how far an unfocused pane's content is carried toward the
 	// pane's own ground, as a percentage. Zero, the default, draws every pane's
@@ -882,7 +948,7 @@ type Settings struct {
 	// rotating the hue of somebody else's program output is a novelty rather than a
 	// thing a rice wants. One number is also the only form that says the same thing
 	// on a light theme as on a dark one.
-	DimUnfocused int
+	DimUnfocused int `opt:"appearance.dim_unfocused"`
 
 	// DimForeground lets DimUnfocused carry a pane's text toward its ground,
 	// the same as its background. True, the default, dims both; false keeps
@@ -894,7 +960,7 @@ type Settings struct {
 	// DimMultifocus dims the panes in the multifocus set like every other
 	// unfocused pane. False, the default, leaves them undimmed: they take the
 	// keys the user types, and full-strength content is what says so.
-	DimMultifocus bool
+	DimMultifocus bool `opt:"appearance.dim_multifocus"`
 
 	// Background is the ground painted on every surface that does not set
 	// its own: "off", the default, leaves the default background transparent
@@ -907,18 +973,18 @@ type Settings struct {
 	// left on the default background are painted, so a background a program
 	// or a piece of chrome chose wins. See ResolveBackground and the
 	// *BackgroundResolved methods.
-	Background             string
-	PaneBackground         string
-	DesktopBackground      string
-	WindowChromeBackground string
-	DockBackground         string
-	SidebarBackground      string
+	Background             string `opt:"appearance.background"`
+	PaneBackground         string `opt:"appearance.pane_background"`
+	DesktopBackground      string `opt:"appearance.desktop_background"`
+	WindowChromeBackground string `opt:"appearance.window_chrome_background"`
+	DockBackground         string `opt:"appearance.dock_background"`
+	SidebarBackground      string `opt:"appearance.sidebar.background"`
 
 	// SidebarCursorBackground is the ground of the rail's cursor row while
 	// the rail has the keyboard. Empty keeps the palette's Surface. It is
 	// a colour only, with no off or theme: the row is a band on the rail,
 	// not a surface of its own. See sidebarRowBg.
-	SidebarCursorBackground string
+	SidebarCursorBackground string `opt:"appearance.sidebar.cursor_background"`
 
 	// ClockFormat is the Go time layout the clock overlay draws with. Empty takes
 	// DefaultClockFormat.
@@ -926,7 +992,7 @@ type Settings struct {
 	// A layout rather than a set of toggles, for the reason window_title_format is
 	// one: "seconds on or off" is two of the questions people actually have about a
 	// clock, and the standard library already has a spelling for all of them.
-	ClockFormat string
+	ClockFormat string `opt:"appearance.clock_format"`
 
 	// ZoomMaxWidth is the maximum width in cells for zoom/zen mode.
 	// 0 means fullscreen (no max width cap). When set (e.g., 120), the zoomed
@@ -935,7 +1001,7 @@ type Settings struct {
 
 	// GlyphSet names the chrome glyph set, or "default" for the shipped one. It is
 	// the shape half of a rice, beside Theme's colour half.
-	GlyphSet string
+	GlyphSet string `opt:"appearance.glyphs"`
 }
 
 // DefaultSettings is tuios as it ships, before any config file, any flag and
@@ -1046,6 +1112,7 @@ func DefaultSettings() Settings {
 		SidebarSections:             SidebarDefaultSections,
 		SidebarFileIcons:            true,
 		SidebarFileIconColors:       true,
+		SidebarFilesGitStatus:       true,
 		SidebarFolderClick:          SidebarFolderClickNavigate,
 		SidebarFileDrag:             true,
 		SidebarFilesStyle:           SidebarFilesList,
@@ -1119,6 +1186,25 @@ func DefaultSettings() Settings {
 		WordCharacters:              `@-./_~?&=%+#`,
 		NiriReverseScroll:           false,
 		NiriScrollCells:             NiriScrollCellsDefault,
+		MouseDoubleClickMS:          MouseDoubleClickDefault,
+		NotifyRateLimitMS:           NotifyRateLimitMSDefault,
+		BellRateLimitMS:             BellRateLimitMSDefault,
+		SearchMaxMatches:            SearchMaxMatchesDefault,
+		TapeBannerMS:                TapeBannerMSDefault,
+		TapeDoneLingerMS:            TapeDoneLingerMSDefault,
+		MultiCopyDim:                MultiCopyDimDefault,
+		MarqueePauseMS:              MarqueePauseMSDefault,
+		MarqueeStepMS:               MarqueeStepMSDefault,
+		DockMeterIntervalMS:         DockMeterIntervalMSDefault,
+		IdleFPS:                     IdleFPSDefault,
+		SidebarGitRefreshMS:         SidebarGitRefreshMSDefault,
+		ShowKeyCount:                ShowKeyCountDefault,
+		WhichKeyDelayMS:             WhichKeyDelayMSDefault,
+		TooltipDelayMS:              TooltipDelayMSDefault,
+		ZenRevealMS:                 ZenRevealMSDefault,
+		PastePreviewMS:              PastePreviewMSDefault,
+		ChordTimeoutMS:              ChordTimeoutMSDefault,
+		MouseDragThreshold:          MouseDragThresholdDefault,
 		PrefixRepeatTime:            PrefixRepeatTimeDefault,
 		LeaderKey:                   DefaultLeaderKey,
 		PaneGap:                     0,
@@ -1167,11 +1253,40 @@ func (s *Settings) GetNestExitKey() string {
 	return s.NestExitKey
 }
 
-// Global is the process seed: the config file and the CLI flags are applied to
-// it once at startup, single-threaded, and every session copies it at
-// construction. Nothing that serves a client writes to it after that, which is
-// what stops one client's settings page reaching another client's frame.
-//
-// Read it directly only where there is no session in reach: an entrypoint doing
-// startup, or a harness with no OS.
+// Global is the seed app.NewOS uses when it is given no Settings: what tests
+// set before they build a model. Production code builds its Settings with
+// Resolve and passes them in; internal/lint rejects a read of Global outside
+// test files and app.NewOS. The tests move to passing Settings with the app
+// test fixture, and Global goes then.
 var Global = DefaultSettings()
+
+// The values of appearance.cell_frames.
+const (
+	CellFramesServed = "served"
+	CellFramesAll    = "all"
+	CellFramesOff    = "off"
+)
+
+// CellFrameModes are the accepted values of appearance.cell_frames.
+var CellFrameModes = []string{CellFramesServed, CellFramesAll, CellFramesOff}
+
+// CellFramesFor reports whether a client writes its frames as diffed cells:
+// a served one (SSH, web, the browser build) or this terminal's. The
+// environment's TUIOS_CELL_FRAME, 1 or 0, overrides the option; an empty or
+// unknown value reads as the default, all.
+func (s *Settings) CellFramesFor(served bool) bool {
+	mode := s.CellFrames
+	switch os.Getenv("TUIOS_CELL_FRAME") {
+	case "1":
+		mode = CellFramesAll
+	case "0":
+		mode = CellFramesOff
+	}
+	switch mode {
+	case CellFramesServed:
+		return served
+	case CellFramesOff:
+		return false
+	}
+	return true
+}

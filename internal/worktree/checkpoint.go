@@ -95,6 +95,10 @@ type CheckpointMeta struct {
 	// MaxUntracked is the size in bytes past which an untracked file is left
 	// out of the checkpoint. Zero is no limit.
 	MaxUntracked int64
+	// KeepStamp, when set, is given the stamp of the snapshot the
+	// checkpoint was written from (or that matched the last checkpoint),
+	// and owns it. See Stamp.
+	KeepStamp func(*Stamp)
 	// skipped is what SaveCheckpoint left out, for the message.
 	skipped []string
 }
@@ -127,9 +131,6 @@ func largeUntracked(ctx context.Context, root string, limit int64) ([]string, er
 	slices.Sort(large)
 	return large, nil
 }
-
-// ErrNoCheckpoint reports a checkpoint number the pane has no ref for.
-var ErrNoCheckpoint = errors.New("no such checkpoint")
 
 // checkpointLabelMax bounds the label kept in a checkpoint's message.
 const checkpointLabelMax = 120
@@ -320,9 +321,24 @@ func SaveCheckpoint(ctx context.Context, root string, m CheckpointMeta, keep int
 	if err != nil {
 		return Checkpoint{}, false, err
 	}
-	tree, skipped, err := SnapshotTree(ctx, root, m.MaxUntracked)
-	if err != nil {
-		return Checkpoint{}, false, err
+	var tree string
+	var skipped []string
+	if m.KeepStamp != nil {
+		st, sk, err := SnapshotStamp(ctx, root, m.MaxUntracked)
+		switch {
+		case err == nil:
+			tree, skipped = st.Tree, sk
+			defer m.KeepStamp(st)
+		case !errors.Is(err, ErrNoStamp):
+			return Checkpoint{}, false, err
+		}
+	}
+	if tree == "" {
+		t, sk, err := SnapshotTree(ctx, root, m.MaxUntracked)
+		if err != nil {
+			return Checkpoint{}, false, err
+		}
+		tree, skipped = t, sk
 	}
 	m.skipped = skipped
 	n := 1
@@ -561,14 +577,12 @@ func RestoreTree(ctx context.Context, root, current, tree string) (RestoreResult
 	if len(write) == 0 {
 		return res, nil
 	}
-	tmp, err := os.CreateTemp("", "tuios-restore-index-*")
+	tmp, ctx, err := newTemp(ctx, "index")
 	if err != nil {
 		return res, err
 	}
-	index := tmp.Name()
-	_ = tmp.Close()
-	_ = os.Remove(index)
-	defer func() { _ = os.Remove(index) }()
+	defer tmp.remove()
+	index := filepath.Join(tmp.path, "index")
 	env := []string{"GIT_INDEX_FILE=" + index}
 	if _, err := runCtx(ctx, root, env, "read-tree", tree); err != nil {
 		return res, err

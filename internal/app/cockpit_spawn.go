@@ -16,6 +16,8 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/Gaurav-Gosain/tuios/internal/shquote"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Gaurav-Gosain/tuios/internal/childproc"
@@ -26,6 +28,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/gitstate"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
@@ -230,7 +233,7 @@ func (m *OS) CockpitNewAgent() tea.Cmd {
 	ck.spawnDraft = nil
 	if s == nil {
 		s = &spawnSheet{
-			task:     composer.New(composer.Options{MaxRows: m.composerRows(spawnTaskRows), Placeholder: "What should the agent do?", Images: true}),
+			task:     composer.New(composer.Options{MaxRows: m.composerRows(spawnTaskRows), Placeholder: "What should the agent do?", Images: true, ListKey: m.composerListKey, ListKeyHint: m.composerListKeyHint}),
 			model:    composer.New(composer.Options{MaxRows: 1, SingleLine: true, Placeholder: "The agent's default"}),
 			branch:   composer.New(composer.Options{MaxRows: 1, SingleLine: true}),
 			base:     composer.New(composer.Options{MaxRows: 1, SingleLine: true}),
@@ -727,16 +730,23 @@ func spawnInfoCmd(gen uint64, folder string) tea.Cmd {
 }
 
 // spawnBranches are the repository's local branches, the most recent first,
-// at most 30.
+// at most 30. In jj they are the local bookmarks, newest commit first.
 func spawnBranches(root string) []string {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	out, err := childproc.Git(ctx, root, "for-each-ref", "--sort=-committerdate", "--count=30",
-		"--format=%(refname:short)", "refs/heads").Output()
+	cmd := childproc.Git(ctx, root, "for-each-ref", "--sort=-committerdate", "--count=30",
+		"--format=%(refname:short)", "refs/heads")
+	if gitstate.Find(root).JJ {
+		cmd = childproc.CommandContext(ctx, "jj", "--ignore-working-copy", "--no-pager", "--color=never", "log", "--no-graph",
+			"-r", "latest(bookmarks(), 30)", "-T", `local_bookmarks.map(|b| b.name()).join("\n") ++ "\n"`)
+		cmd.Dir = root
+	}
+	out, err := cmd.Output()
 	if err != nil {
 		return nil
 	}
-	return strings.Fields(string(out))
+	names := strings.Fields(string(out))
+	return names[:min(len(names), 30)]
 }
 
 // applySpawnInfo takes what the opening command read. Once the agents and
@@ -767,6 +777,20 @@ func (m *OS) applySpawnInfo(msg spawnInfoMsg) tea.Cmd {
 		if _, ok := seen[a.id]; ok {
 			agents = append(agents, a)
 		}
+	}
+	// The picked agent and the varied ones are indexes into the old list.
+	// The new list is in manifest order, so carry them over by id before
+	// spawnSortAgents reads them: a kept draft read again kept its index
+	// and picked whichever agent came first in the manifests.
+	moved := func(i int) int {
+		if i >= len(s.agents) {
+			return i
+		}
+		return max(slices.IndexFunc(agents, func(a spawnAgent) bool { return a.id == s.agents[i].id }), 0)
+	}
+	s.agent = moved(s.agent)
+	for i, v := range s.vary {
+		s.vary[i] = moved(v)
 	}
 	s.agents = agents
 	m.spawnSortAgents(s)
@@ -943,6 +967,10 @@ func (m *OS) spawnKey(s *spawnSheet, msg tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 	left, right := key == "left" || key == "h" || key == "-", key == "right" || key == "l" || key == "+" || key == "="
+	// Up and down are the list keys of [keybindings.lists], letters included:
+	// a field that types text took its keys above.
+	motion := m.ListKeys.Keys(key, true)
+	up, down := motion == listnav.Up, motion == listnav.Down
 	switch s.field {
 	case spAgent:
 		switch {
@@ -950,7 +978,7 @@ func (m *OS) spawnKey(s *spawnSheet, msg tea.KeyPressMsg) tea.Cmd {
 			s.agent = (s.agent - 1 + len(s.agents)) % max(len(s.agents), 1)
 		case right:
 			s.agent = (s.agent + 1) % max(len(s.agents), 1)
-		case key == "space" || key == "down" || key == "j":
+		case key == "space" || down:
 			s.openList(spAgent)
 		}
 	case spEffort, spPermission:
@@ -959,7 +987,7 @@ func (m *OS) spawnKey(s *spawnSheet, msg tea.KeyPressMsg) tea.Cmd {
 			s.cycleChoice(s.field, -1)
 		case right:
 			s.cycleChoice(s.field, 1)
-		case key == "space" || key == "down" || key == "j":
+		case key == "space" || down:
 			s.openList(s.field)
 			return nil
 		}
@@ -968,10 +996,10 @@ func (m *OS) spawnKey(s *spawnSheet, msg tea.KeyPressMsg) tea.Cmd {
 			m.spawnSetWorktree(s, !s.worktree)
 		}
 	case spMachine:
-		switch key {
-		case "up", "k":
+		switch {
+		case up:
 			m.spawnPickMachine(s, s.machine-1)
-		case "down", "j":
+		case down:
 			m.spawnPickMachine(s, s.machine+1)
 		}
 	case spAttempts:
@@ -1006,11 +1034,13 @@ func (m *OS) spawnKey(s *spawnSheet, msg tea.KeyPressMsg) tea.Cmd {
 		case spStart:
 			return m.spawnStart()
 		}
-	case "up", "k":
+	}
+	switch {
+	case up:
 		if s.field != spMachine {
 			s.step(-1)
 		}
-	case "down", "j":
+	case down:
 		if s.field != spMachine && s.field != spAgent && s.field != spEffort && s.field != spPermission {
 			s.step(1)
 		}
@@ -1203,7 +1233,7 @@ func (m *OS) spawnListKey(s *spawnSheet, key string) tea.Cmd {
 		s.list = false
 		return nil
 	}
-	switch i, what := s.dd.Key(key, false); what {
+	switch i, what := s.dd.Key(key, false, m.ListKeys); what {
 	case ddKeyPicked:
 		m.pickList(s, i)
 	case ddKeyClosed:
@@ -1404,15 +1434,9 @@ func (s *spawnSheet) spec(i int) string {
 	}
 	args, _ := harness.LaunchArgs(&harness.Manifest{DisplayName: cmd, Launch: s.launch()}, s.launchChoice())
 	for _, a := range args {
-		cmd += " " + spawnShellWord(a)
+		cmd += " " + shquote.Quote(a)
 	}
 	return cmd
-}
-
-// spawnShellWord quotes s as one POSIX shell word: single quotes, with each
-// single quote inside closed, escaped and opened again.
-func spawnShellWord(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // spawnStart checks the sheet and starts the agents. The sheet closes at once
@@ -1423,13 +1447,18 @@ func (m *OS) spawnStart() tea.Cmd {
 	if s == nil {
 		return nil
 	}
-	task := strings.TrimSpace(s.task.Text())
-	branch := strings.TrimSpace(s.branch.Text())
 	fail := func(f spawnField, why string) tea.Cmd {
 		s.field, s.notice, s.list = f, why, false
 		s.placed, s.placedHost, s.placedTaskHost = false, "", ""
 		return nil
 	}
+	if _, ok := s.task.Submit(); !ok {
+		// Invisible characters were removed before any machine is asked;
+		// the task field says so, and the next Start sends what it shows.
+		return fail(spTask, "")
+	}
+	task := strings.TrimSpace(s.task.Text())
+	branch := strings.TrimSpace(s.branch.Text())
 	if s.anyPicked() && !s.anyHere() && !s.placed {
 		// The daemon picks the machine first, then Start goes on there.
 		switch {
@@ -1524,6 +1553,11 @@ func (m *OS) spawnStart() tea.Cmd {
 		if m.AttachedHost == "" && m.SessionName != "" {
 			params["session"] = m.SessionName
 		}
+		// The agent is named after its task, as a worktree's is after its
+		// branch, and not by the title its program sets.
+		if name := strings.TrimPrefix(spawnBranchName(task), "agent/"); name != "" {
+			params["name"] = name
+		}
 	}
 	m.Inbox.ck.spawnLast = s.agents[s.agent].id
 	s.starting, s.notice = true, ""
@@ -1572,7 +1606,7 @@ func (m *OS) spawnStart() tea.Cmd {
 	}
 	return func() tea.Msg {
 		if host != "" {
-			if root := spawnReposRoot(host); root != "" {
+			if root := config.HostReposRoot(host); root != "" {
 				params["repos_root"] = root
 			}
 			call = hostCaller(host, build)
@@ -1649,19 +1683,6 @@ func (m *OS) spawnStart() tea.Cmd {
 		}
 		return spawnStartedMsg{sheet: s, text: "Started " + what + " in " + res.Session + where + "." + held}
 	}
-}
-
-// spawnReposRoot is [hosts.NAME] repos_root from this machine's config.
-func spawnReposRoot(host string) string {
-	path, err := config.GetConfigPath()
-	if err != nil {
-		return ""
-	}
-	hosts, err := config.HostsInFile(path)
-	if err != nil {
-		return ""
-	}
-	return hosts[host].ReposRoot
 }
 
 // applySpawnStarted says what became of a start. A start that worked drops

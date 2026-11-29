@@ -12,6 +12,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
+	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 )
 
 // This file implements the cross-agent verbs: who is here (list-agents), leaving
@@ -45,6 +46,10 @@ var agentRestStates = map[string]bool{
 	AgentStateDone.Name():    true,
 	AgentStateErrored.Name(): true,
 	AgentStateNone.Name():    true,
+	// limit_reached is at rest: its prompt is back. Mail typed into it
+	// before the reset gets the limit again, and after the reset it is the
+	// lead's way to start it, so it is not held back.
+	AgentStateLimitReached.Name(): true,
 	// unknown is not in the set. It is what the silence timer writes to a pane
 	// that said nothing for the stall window when the screen showed nothing a
 	// rule knows, and silence is also what a long tool call looks like, so
@@ -133,7 +138,7 @@ func (d *Daemon) verbListAgents(cs *connState, params json.RawMessage) (any, *ve
 		if p.Session != "" {
 			return nil, invalidParam("all_sessions", "all_sessions lists every session, so it takes no session. Drop one or the other")
 		}
-		return d.listAgentsAllSessions(p.All, sel), nil
+		return d.listAgentsAllSessions(p.All, sel, listingPane(cs)), nil
 	}
 	sess, verr := d.resolveVerbSession(cs, p.Session)
 	if verr != nil {
@@ -142,6 +147,14 @@ func (d *Daemon) verbListAgents(cs *connState, params json.RawMessage) (any, *ve
 
 	unread := d.agents.unreadCounts(sess.Name())
 	agents := d.agentRows(sess, p.All, unread, d.evidenceNow().UnixNano(), sel)
+	if pa := listingPane(cs); pa != nil && !d.paneReads(pa, sess.Name()) {
+		// A pane listing a session it may not read, by the mail grant,
+		// gets what addressing needs (mail_grant.go).
+		for i := range agents {
+			agents[i] = mailListingRow(agents[i])
+		}
+		unread = nil
+	}
 
 	out := map[string]any{
 		"type":    "agent_list",
@@ -155,6 +168,7 @@ func (d *Daemon) verbListAgents(cs *connState, params json.RawMessage) (any, *ve
 		"human_inbox":  AgentInboxHuman,
 		"human_unread": unread[AgentInboxHuman],
 	}
+	d.addHolds(out)
 	// Narrowed to one session, the rows are not what a write by the same
 	// selector reaches, which is every session, so no token is handed out.
 	addSelection(out, sel, agents, true)
@@ -184,8 +198,10 @@ func addSelection(out map[string]any, sel *Selector, rows []map[string]any, noTo
 
 // listAgentsAllSessions is list-agents over every session, in session name
 // order. human_unread is the person's unread mail summed over the sessions.
-// sel, when not nil, keeps only the rows it matches.
-func (d *Daemon) listAgentsAllSessions(all bool, sel *Selector) map[string]any {
+// sel, when not nil, keeps only the rows it matches. pa, when not nil, is a
+// pane without admin: the rows of a session it may not read are cut to what
+// addressing needs (mailListingRow), and that session's mail is not counted.
+func (d *Daemon) listAgentsAllSessions(all bool, sel *Selector, pa *paneAuth) map[string]any {
 	sessions := d.manager.AllSessions()
 	slices.SortFunc(sessions, func(a, b *Session) int { return strings.Compare(a.Name(), b.Name()) })
 	now := d.evidenceNow().UnixNano()
@@ -193,8 +209,15 @@ func (d *Daemon) listAgentsAllSessions(all bool, sel *Selector) map[string]any {
 	humanUnread := 0
 	for _, sess := range sessions {
 		unread := d.agents.unreadCounts(sess.Name())
-		humanUnread += unread[AgentInboxHuman]
-		agents = append(agents, d.agentRows(sess, all, unread, now, sel)...)
+		rows := d.agentRows(sess, all, unread, now, sel)
+		if pa != nil && !d.paneReads(pa, sess.Name()) {
+			for i := range rows {
+				rows[i] = mailListingRow(rows[i])
+			}
+		} else {
+			humanUnread += unread[AgentInboxHuman]
+		}
+		agents = append(agents, rows...)
 	}
 	out := map[string]any{
 		"type":         "agent_list",
@@ -204,6 +227,7 @@ func (d *Daemon) listAgentsAllSessions(all bool, sel *Selector) map[string]any {
 		"human_inbox":  AgentInboxHuman,
 		"human_unread": humanUnread,
 	}
+	d.addHolds(out)
 	addSelection(out, sel, agents, all)
 	return out
 }
@@ -228,6 +252,7 @@ func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now i
 			continue
 		}
 		claim := sess.agentClaimFor(w.ID)
+		meta := agentMetaMap(w.AgentMeta, now)
 		// An unset claim reads back as "report", because that is the default a
 		// caller naming no source gets. Reporting it for a pane nothing has
 		// claimed would say a pane at a shell prompt reported itself idle, so
@@ -276,7 +301,12 @@ func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now i
 			// The harness's own conversation id, empty until a hook reports
 			// one. It is what a resume names.
 			"agent_session_id": w.AgentSessionID,
-			"meta":             agentMetaMap(w.AgentMeta, now),
+			"meta":             meta,
+			// How full the agent's context is, null when no source said.
+			"context": agentContextOf(meta),
+			// The reset a pane on limit_reached names, in the harness's
+			// words; empty otherwise.
+			"limit_resets": agentLimitResets(&w),
 			// The fan-out group of the pane's session, empty outside one. It
 			// is what a group: selector term reads.
 			"group": group,
@@ -296,6 +326,11 @@ func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now i
 			// The pane's OSC 7501 records, the root first.
 			"program_status": programStatusList(w.ProgramStatus),
 		})
+		if w.HostEnded != "" {
+			// The pane ran on another machine and cannot come back.
+			agents[len(agents)-1]["exited"] = true
+			agents[len(agents)-1]["host_ended"] = w.HostEnded
+		}
 		if w.StartedBy != nil {
 			agents[len(agents)-1]["started_by"] = w.StartedBy
 		}
@@ -584,6 +619,9 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 			return nil, senderNotFound(err, sess)
 		}
 		msg.From, msg.FromLabel = id, label
+		if pa := d.paneAuthority(cs); pa != nil && pa.window == id {
+			msg.FromProven = true
+		}
 	}
 
 	// A process inside a pane of this daemon cannot speak as the person at
@@ -631,7 +669,16 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 		msg.To, msg.ToLabel = AgentInboxHuman, AgentInboxHuman
 	}
 
+	// A pane that reaches this session by the mail grant alone attaches only
+	// what is its own to hand out (mail_grant.go).
+	mailOnly := d.mailOnlyPane(cs, sess.Name())
 	for _, path := range p.Attachments {
+		if mailOnly != nil {
+			if why := d.mailAttachmentRefusal(mailOnly, path); why != "" {
+				LogBasic("Pane %s refused send-agent-message: attachment %s: %s", shortWindowID(mailOnly.window), echoName(path), why)
+				return nil, grantForbidden("send-agent-message", mailOnly, "attachment "+echoName(path)+": "+why)
+			}
+		}
 		// A path from another machine names a file on this one, and the only
 		// files another machine may name here are the ones it put in the
 		// stash. Anything else is refused before it is looked at, so a
@@ -852,6 +899,43 @@ func (d *Daemon) verbReleaseAgentMessage(cs *connState, params json.RawMessage) 
 // Reading marks a directed message read; it does not consume it. A consumed
 // message would leave nothing behind for a human, or for the next agent trying
 // to work out what happened, and the ring's cap already bounds what is kept.
+// readMailArchive answers read-agent-messages with archive: the direct mail
+// the session's ring dropped, oldest first, filtered as a ring read is. It
+// marks nothing.
+func (d *Daemon) readMailArchive(sess *Session, state *SessionState, to string, thread uint64, limit int) (any, *verbError) {
+	inbox := ""
+	if to != "" {
+		id, _, err := resolveMailParty(state, to)
+		if err != nil {
+			return nil, mapResolveErr(err, sess)
+		}
+		inbox = id
+	}
+	thread = d.agents.resolveThread(sess.Name(), thread)
+	if limit <= 0 {
+		limit = agentReadDefaultLimit
+	}
+	msgs, total, err := d.agents.archive.read(sess.Name(), limit, func(m *AgentMessage) bool {
+		return (inbox == "" || m.To == inbox) && (thread == 0 || m.ThreadID == thread || m.ID == thread)
+	})
+	if err != nil {
+		return nil, newVerbError(ErrVerbInternal, "cannot read the mail archive: "+err.Error())
+	}
+	if msgs == nil {
+		msgs = []AgentMessage{}
+	}
+	return map[string]any{
+		"type":      "agent_messages",
+		"session":   sess.Name(),
+		"inbox":     inbox,
+		"thread":    thread,
+		"untrusted": true,
+		"archive":   true,
+		"messages":  msgs,
+		"total":     total,
+	}, nil
+}
+
 func (d *Daemon) verbReadAgentMessages(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
 		Session string `json:"session"`
@@ -861,6 +945,9 @@ func (d *Daemon) verbReadAgentMessages(cs *connState, params json.RawMessage) (a
 		Peek    bool   `json:"peek"`
 		Thread  uint64 `json:"thread"`
 		Limit   int    `json:"limit"`
+		// Archive reads the mail the ring dropped, from the mail archive
+		// (mail_archive.go). It marks nothing.
+		Archive bool `json:"archive"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -870,6 +957,12 @@ func (d *Daemon) verbReadAgentMessages(cs *connState, params json.RawMessage) (a
 		return nil, verr
 	}
 	state := sess.GetState()
+	if p.Archive {
+		if p.Unread {
+			return nil, invalidParam("unread", "the archive holds mail the ring dropped, and marks nothing, so it takes no unread")
+		}
+		return d.readMailArchive(sess, state, p.To, p.Thread, p.Limit)
+	}
 
 	q := readQuery{unreadOnly: p.Unread, notices: p.Notices, peek: p.Peek, limit: p.Limit}
 	// The filter takes any id in the thread, not only the root's, so a caller
@@ -901,6 +994,13 @@ func (d *Daemon) verbReadAgentMessages(cs *connState, params json.RawMessage) (a
 	q.live = func(id string) bool { return live[id] }
 
 	res := d.agents.read(sess.Name(), q)
+	if lead := d.liveLeadOf(q.inbox); lead != "" {
+		for i := range res.Messages {
+			if res.Messages[i].FromProven && res.Messages[i].From == lead {
+				res.Messages[i].FromLead = true
+			}
+		}
+	}
 
 	// A read that marked something read is news to the attached clients: the
 	// unread count they draw beside a pane just changed, and nothing else would
@@ -1156,6 +1256,11 @@ func (d *Daemon) askAgentSelect(cs *connState, p askAgentParams) (any, *verbErro
 // gone closes when the caller went away: an ask that is still waiting then
 // leaves the line and types nothing.
 func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, target WindowState, p askAgentParams, fromAnySession bool, gone <-chan struct{}) (map[string]any, *verbError) {
+	// The question is typed into an agent with no person reading it first,
+	// so the invisible characters that can hide words in it are removed.
+	// See invisible.StripHidden.
+	var hidden int
+	p.Text, hidden = invisible.StripHidden(p.Text)
 	from, fromLabel := "", ""
 	viaLink := cs != nil && cs.viaLink
 	switch {
@@ -1354,6 +1459,9 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 		// reply_source is where the reply was read: the agent's transcript,
 		// or the lines the pane printed after the question.
 		"reply_source": replySource,
+		// invisible_removed is how many invisible characters were taken out
+		// of the question before it was typed.
+		"invisible_removed": hidden,
 	}, nil
 }
 
@@ -1776,4 +1884,23 @@ func closed(ch <-chan struct{}) bool {
 // askCallerGoneError ends an ask whose caller went away before it typed.
 func askCallerGoneError() *verbError {
 	return newVerbError(ErrVerbInternal, "the caller went away before the question was typed, so nothing was typed")
+}
+
+// liveLeadOf is the pane that started window with start-agent (its parent
+// link), when that pane is still live on this daemon, "" otherwise. It is read
+// when mail is read, so a lead that closed stops being one, and nothing a
+// message carries can make its sender a lead.
+func (d *Daemon) liveLeadOf(window string) string {
+	if window == "" || window == AgentInboxHuman {
+		return ""
+	}
+	sess := d.sessionHoldingWindow(window)
+	if sess == nil {
+		return ""
+	}
+	w, ok := findWindowState(sess.GetState(), window)
+	if !ok || w.StartedBy == nil || w.AgentLink == nil || d.sessionHoldingWindow(w.StartedBy.Window) == nil {
+		return ""
+	}
+	return w.StartedBy.Window
 }

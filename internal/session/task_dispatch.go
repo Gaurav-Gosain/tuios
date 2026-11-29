@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
+	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
@@ -40,8 +41,9 @@ import (
 //   - A board stops after dispatchMaxFailures dispatched cards in a row end
 //     without being finished: let go (pane closed, agent left, released),
 //     blocked, or put back because the agent errored.
-//   - All dispatch stops when an agent reports a usage limit: set-agent-state
-//     errored with kind usage_limit, or an errored message that says so.
+//   - All dispatch stops when an agent reports a usage limit: the state
+//     limit_reached (set-agent-state errored with kind usage_limit lands as
+//     it), or an errored message that says so.
 //
 // v1 limits: the agent and the card are on this daemon and in one session. A
 // card is let go by its own session when its pane closes, so a pane never
@@ -82,7 +84,8 @@ const taskByDispatch = "dispatch"
 const dispatchMaxFailures = 3
 
 // AgentKindUsageLimit is the kind of an errored report that says the agent
-// hit its harness's usage limit.
+// hit its harness's usage limit: the form from before limit_reached was a
+// state. set-agent-state turns such a report into limit_reached.
 const AgentKindUsageLimit = "usage_limit"
 
 // EventTaskDispatch says a dispatch mode or switch changed. Dispatch carries
@@ -482,7 +485,7 @@ func (d *Daemon) afterTaskEvent(sess *Session, action, window, reason string, ro
 // card leaves doing only by an act that names it: tuios task done, a stage
 // move, a release, or its verify result.
 func (d *Daemon) noteDispatchAgentState(sess *Session, window, state string) {
-	if state != AgentStateErrored.Name() && state != AgentStateWorking.Name() {
+	if state != AgentStateErrored.Name() && state != AgentStateLimitReached.Name() && state != AgentStateWorking.Name() {
 		return
 	}
 	if !d.dispatch.anyMode(DispatchPull, DispatchAuto) {
@@ -514,11 +517,15 @@ func (d *Daemon) noteDispatchAgentState(sess *Session, window, state string) {
 	}()
 }
 
-// usageLimited reports whether w's errored state says the agent hit a usage
-// limit.
+// usageLimited reports whether w's state says the agent hit a usage limit:
+// limit_reached, or an errored state whose message says so (a harness whose
+// hook maps a limit to an error).
 func usageLimited(w WindowState) bool {
-	if w.AgentKind == AgentKindUsageLimit {
+	if w.AgentState == AgentStateLimitReached {
 		return true
+	}
+	if w.AgentState != AgentStateErrored {
+		return false
 	}
 	msg := strings.ToLower(w.AgentMessage)
 	return strings.Contains(msg, "usage limit") || strings.Contains(msg, "rate limit")
@@ -550,11 +557,14 @@ func (d *Daemon) blockErrored(sess *Session, window, last string) {
 		if len(rows) == 0 {
 			return errNoTaskMove
 		}
+		for _, row := range rows {
+			d.taskEvent(sess, EventTaskChanged, TaskActionBlocked, "", reason, row)
+		}
 		return nil
 	})
 	for _, row := range rows {
 		LogBasic("Task %s in session %s blocked: %s", row.ID, sess.Name(), reason)
-		d.publishTask(sess, EventTaskChanged, TaskActionBlocked, "", reason, row)
+		d.afterTaskEvent(sess, TaskActionBlocked, "", reason, row)
 	}
 }
 
@@ -579,10 +589,13 @@ func (d *Daemon) unblockErrored(sess *Session, window string) {
 		if len(rows) == 0 {
 			return errNoTaskMove
 		}
+		for _, row := range rows {
+			d.taskEvent(sess, EventTaskChanged, TaskActionUnblocked, "", "the agent works again", row)
+		}
 		return nil
 	})
 	for _, row := range rows {
-		d.publishTask(sess, EventTaskChanged, TaskActionUnblocked, "", "the agent works again", row)
+		d.afterTaskEvent(sess, TaskActionUnblocked, "", "the agent works again", row)
 	}
 }
 
@@ -635,13 +648,14 @@ func (d *Daemon) pullNext(sess *Session, window, board, project string, notOwn b
 			return errNoTaskMove
 		}
 		row, prompt, label = taskRow(sess, st, tk), tk.Prompt, windowLabelOf(w)
+		d.taskEvent(sess, EventTaskClaimed, TaskActionClaimed, window, "dispatch", row)
 		return nil
 	})
 	if err != nil {
 		return
 	}
 	LogBasic("Task dispatch gave task %s in session %s to window %s", row.ID, sess.Name(), shortWindowID(window))
-	d.publishTask(sess, EventTaskClaimed, TaskActionClaimed, window, "dispatch", row)
+	d.afterTaskEvent(sess, TaskActionClaimed, window, "dispatch", row)
 	d.mailDispatched(sess, window, label, row, prompt, "")
 }
 
@@ -748,6 +762,9 @@ func (d *Daemon) mailHeldCard(sess *Session, win WindowState, row TaskRow, host 
 // where is the -s flag that names the card's session, when it is not the
 // pane's own.
 func (d *Daemon) mailDispatched(sess *Session, window, label string, row TaskRow, prompt, where string) {
+	// The card's prompt is the agent's next instruction. See
+	// invisible.StripHidden.
+	prompt, _ = invisible.StripHidden(prompt)
 	text := "You now hold task card " + row.ID + ": " + row.Title + "\n\n"
 	if strings.TrimSpace(prompt) != "" {
 		text += prompt + "\n\n"

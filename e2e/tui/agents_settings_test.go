@@ -78,7 +78,7 @@ func agentsFixtureWith(t *testing.T, o agentsFixture) (string, string) {
 	}
 	// The system directories and nothing else of the person's own, so the
 	// harnesses on the machine running the suite stay out of the page.
-	t.Setenv("PATH", strings.Join([]string{bin, "/usr/bin", "/bin"}, string(os.PathListSeparator)))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+agentFreePath("/usr/bin", "/bin"))
 
 	cfg := configPathIn(base)
 	if err := os.MkdirAll(filepath.Dir(cfg), 0o700); err != nil {
@@ -234,6 +234,7 @@ func openAgentsTab(t *testing.T, term *tuitest.Terminal) {
 // key, reads the out of date Claude Code integration off it, updates it with a
 // click and enter, and then uninstalls it, reading the file on disk after each.
 func TestAgentsSettingsUpdatesAndUninstalls(t *testing.T) {
+	requireReal(t, "real ssh or sshd")
 	base, settings := agentsPageFixture(t, false)
 	term := attachIn(t, base, "agents", startOpts{cols: 120, rows: 40, shippedLooks: true})
 	want := claudeIntegrationVersion(t, base).WantVersion
@@ -341,6 +342,7 @@ func paneHarness(t *testing.T, base, session string) map[string]string {
 func waitClaudePanes(t *testing.T, base string, n int) {
 	t.Helper()
 	deadline := time.Now().Add(uiTimeout)
+	pace := newPollPace(200 * time.Millisecond)
 	for {
 		count := 0
 		for _, h := range paneHarness(t, base, "agents") {
@@ -354,7 +356,7 @@ func waitClaudePanes(t *testing.T, base string, n int) {
 		if time.Now().After(deadline) {
 			t.Fatalf("the daemon took %d panes for Claude Code, want %d", count, n)
 		}
-		time.Sleep(200 * time.Millisecond)
+		pace.wait()
 	}
 }
 
@@ -369,6 +371,7 @@ const integrationNotice = "Claude Code integration is out of date."
 // nothing, Install writes the hooks, and the toast does not come back for a
 // second pane.
 func TestAgentsIntegrationNoticeOncePerRun(t *testing.T) {
+	requireReal(t, "real ssh or sshd")
 	base, _ := agentsPageFixture(t, false)
 	term := attachIn(t, base, "agents", startOpts{cols: 120, rows: 40, shippedLooks: true})
 
@@ -621,6 +624,7 @@ func installFromTheNotice(t *testing.T) {
 // tab. The positive half is TestAgentsSettingsUpdatesAndUninstalls, the same
 // fixture with the switch on.
 func TestAgentsSettingsHiddenWithAgentsOff(t *testing.T) {
+	requireReal(t, "real ssh or sshd")
 	base, _ := agentsPageFixture(t, true)
 	term := attachIn(t, base, "agents", startOpts{cols: 120, rows: 40, shippedLooks: true})
 	if err := term.SendKeys(tuitest.Ctrl('b'), "A"); err != nil {
@@ -653,6 +657,7 @@ func TestAgentsSettingsHiddenWithAgentsOff(t *testing.T) {
 // TestAgentsSettingsHiddenWithAgentsOff: with the features on, the same two
 // steps back from the first tab land on the Agents tab.
 func TestAgentsSettingsTabBeforeTape(t *testing.T) {
+	requireReal(t, "real ssh or sshd")
 	base, _ := agentsPageFixture(t, false)
 	term := attachIn(t, base, "agents", startOpts{cols: 120, rows: 40, shippedLooks: true})
 	// The prefix menu lists the key. This is the positive half of the SSH
@@ -673,7 +678,6 @@ func TestAgentsSettingsTabBeforeTape(t *testing.T) {
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return !strings.Contains(s.Text(), "Toggle tiling") }, uiTimeout); err != nil {
 		t.Fatalf("the prefix menu did not close: %v\n%s", err, term.Snapshot())
 	}
-	time.Sleep(insertGuard)
 	if err := term.SendKeys(tuitest.Ctrl('b'), ","); err != nil {
 		t.Fatal(err)
 	}
@@ -697,6 +701,7 @@ func TestAgentsSettingsTabBeforeTape(t *testing.T) {
 // the fix the update wrote a bare "tuios", which need not be on the
 // harness's PATH.
 func TestAgentsSettingsKeepsTheCommandPath(t *testing.T) {
+	requireReal(t, "real ssh or sshd")
 	t.Run("current", func(t *testing.T) {
 		base, _ := agentsFixtureWith(t, agentsFixture{command: tuiosBin})
 		term := attachIn(t, base, "agents", startOpts{cols: 120, rows: 40, shippedLooks: true})
@@ -816,6 +821,7 @@ func sshTUI(t *testing.T, base string) *tuitest.Terminal {
 // (menu and tab) and TestAgentsIntegrationNoticeOncePerRun (palette), with a
 // local client on the same fixture.
 func TestAgentsSettingsAbsentOverSSH(t *testing.T) {
+	requireReal(t, "real ssh or sshd")
 	if _, err := exec.LookPath("ssh"); err != nil {
 		t.Skip("no ssh client")
 	}
@@ -837,8 +843,10 @@ func TestAgentsSettingsAbsentOverSSH(t *testing.T) {
 	}
 	// The menu's Agents section is there, since the installed integration
 	// counts as an agent seen, so the missing line is the one key's absence.
-	if !strings.Contains(term.Screen().Text(), "Oldest waiting") {
-		t.Fatalf("the prefix menu over ssh has no Agents section to read\n%s", term.Snapshot())
+	// The client finds the integration in a scan it starts at Init, which
+	// can land after the menu first draws, so the section is waited for.
+	if err := term.WaitForText("Oldest waiting", uiTimeout); err != nil {
+		t.Fatalf("the prefix menu over ssh has no Agents section to read: %v\n%s", err, term.Snapshot())
 	}
 	if strings.Contains(term.Screen().Text(), "Agents settings") {
 		t.Fatalf("ASSERTION: the prefix menu lists the Agents settings key over ssh\n%s", term.Snapshot())
@@ -854,10 +862,15 @@ func TestAgentsSettingsAbsentOverSSH(t *testing.T) {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	if err := term.SendKeys(tuitest.Esc); err != nil {
-		t.Fatal(err)
+	// A key the menu does not bind can leave it open. Esc closes it, and the
+	// leader goes only once it is gone: a key sent at once after a lone esc
+	// reads as alt and that key.
+	if strings.Contains(term.Screen().Text(), "Toggle tiling") {
+		if err := term.SendKeys(tuitest.Esc); err != nil {
+			t.Fatal(err)
+		}
+		waitGone(t, term, "the prefix menu after esc", "Toggle tiling")
 	}
-	time.Sleep(insertGuard)
 
 	if err := term.SendKeys(tuitest.Ctrl('b'), "P"); err != nil {
 		t.Fatal(err)
@@ -878,7 +891,7 @@ func TestAgentsSettingsAbsentOverSSH(t *testing.T) {
 	if err := term.SendKeys(tuitest.Esc); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(insertGuard)
+	waitGone(t, term, "the palette after esc", paletteTitle)
 
 	if err := term.SendKeys(tuitest.Ctrl('b'), ","); err != nil {
 		t.Fatal(err)
@@ -953,6 +966,7 @@ func clickNoticeDismiss(t *testing.T, term *tuitest.Terminal, text string) {
 // TestAgentsIntegrationNoticeOncePerRun: a new client shows the toast when no
 // click stored its dismissal.
 func TestAgentsNoticeOutlastsAnEsc(t *testing.T) {
+	requireReal(t, "real ssh or sshd")
 	base, _ := agentsPageFixture(t, false)
 	term := attachIn(t, base, "agents", startOpts{cols: 120, rows: 40, shippedLooks: true})
 	enterTerminalMode(t, term)

@@ -215,6 +215,24 @@ theme; `--frame` takes `window`, `plain` or `none`. The file can be attached to 
 message. `capture-pane --ansi --resolved` gives colours as 24-bit RGB against
 xterm's palette or the 16 values you pass to `--palette`.
 
+## Recording a pane
+
+`record-pane` writes what a pane does to an asciicast file (`.cast`) that
+asciinema, agg and reel play. It starts from the pane's current screen and
+runs in the daemon until you stop it or the pane ends. Mark the moments a
+reader will want to find:
+
+```sh
+tuios record-pane start -w build -o /tmp/build.cast
+tuios record-pane mark -w build 'tests start'
+tuios record-pane stop -w build      # prints events, bytes and why it ended
+```
+
+A recording holds everything the pane prints, secrets included. Record only
+when the person asked for it, and tell them where the file is. While it runs,
+the pane's rail row says `rec` and `list-windows --json` gives it
+`"recording": true`.
+
 ## Typing into a pane
 
 ```sh
@@ -566,6 +584,7 @@ tuios set-session-accent cyan
 tuios set-workspace-name 2 review
 tuios set-session-space payments          # file the session under the space payments
 tuios set-session-space                   # take it out of any space
+tuios set-session-space -s work --global  # mark work global
 tuios set-session-order work notes        # work, then notes, on every client
 tuios new --detach pay-api --space payments
 ```
@@ -575,9 +594,16 @@ working. A rename does change it. After a rename, the old name still reaches
 the session from panes that already run, but `tuios attach` takes only the new
 name.
 
+A pane can label its own workspace without the admin grant that
+`set-workspace-name` needs: print OSC 1, `printf '\033]1;review\007'`. An
+unnamed workspace shows that name while the pane is its active one, and a
+name set with `set-workspace-name` wins over it. An empty OSC 1 clears it.
+OSC 0 does not label the workspace: it only sets the pane's title.
+
 A space is a label the person files related sessions under, such as every
 session of one project. It exists while a session is in it, and `tuios ls`
 and the sidebar list the sessions under one heading per space, the sessions
 in no space last. Over the control protocol it is `set-session-space` and the
 `space` param of `new-session`. A space name follows the session name rules
 and is at most 64 bytes. A global session cannot be in a space.
+`--global` marks a session global, and `--global=false` takes the mark off.

@@ -124,6 +124,7 @@ type fakePiPScreen struct {
 func (s fakePiPScreen) Width() int                  { return s.w }
 func (s fakePiPScreen) Height() int                 { return s.h }
 func (s fakePiPScreen) CursorPosition() uv.Position { return s.cursor }
+func (fakePiPScreen) IsCursorHidden() bool          { return false }
 func (s fakePiPScreen) CellAt(x, y int) *uv.Cell {
 	if x < 0 || y < 0 || x >= s.w || y >= s.h {
 		return nil
@@ -192,6 +193,7 @@ type wideEdgeScreen struct{}
 func (wideEdgeScreen) Width() int                  { return 8 }
 func (wideEdgeScreen) Height() int                 { return 1 }
 func (wideEdgeScreen) CursorPosition() uv.Position { return uv.Position{} }
+func (wideEdgeScreen) IsCursorHidden() bool        { return false }
 func (wideEdgeScreen) CellAt(x, y int) *uv.Cell {
 	c := uv.EmptyCell
 	switch {
@@ -439,7 +441,7 @@ func TestPiPFastPathMatchesTheCompositor(t *testing.T) {
 	if _, ok := m.fullscreenFastWindow(); !ok {
 		t.Fatal("a lone full-screen pane with the view up does not take the fast path")
 	}
-	fast := m.composeFrame()
+	fast := string(m.composeView())
 	if m.pip.rect.Empty() {
 		t.Fatal("the fast path did not record the view's box")
 	}
@@ -448,7 +450,7 @@ func TestPiPFastPathMatchesTheCompositor(t *testing.T) {
 	prev := fastPathDisabled
 	fastPathDisabled = true
 	a.MarkContentDirty()
-	slow := m.composeFrame()
+	slow := string(m.composeView())
 	fastPathDisabled = prev
 
 	grid := func(frame string) *frameCanvas {

@@ -164,6 +164,8 @@ func reachSections(t *testing.T) []bindingSection {
 		{name: "mail", binds: k.Mail, modes: bothModes, newOS: reachMailOS},
 		// The Copies panel owns the keyboard while it is up, in either mode.
 		{name: "transfers", binds: k.Transfers, modes: bothModes, newOS: reachTransfersOS},
+		// The Files view owns the keyboard while it is up, in either mode.
+		{name: "files", binds: k.Files, modes: bothModes, newOS: reachFilesViewOS},
 		// Copy mode owns the keyboard in either mode while a pane is in it.
 		{name: "copy_mode", binds: k.CopyMode, modes: bothModes, newOS: reachCopyModeOS},
 		// The review overlay owns the keyboard in either mode while it is open.
@@ -248,6 +250,17 @@ func reachTransfersOS(t *testing.T) *app.OS {
 	t.Helper()
 	o := reachOS(t)
 	o.OpenTransfers()
+	return o
+}
+
+// reachFilesViewOS is a client with the Files view open.
+func reachFilesViewOS(t *testing.T) *app.OS {
+	t.Helper()
+	o := reachOS(t)
+	o.OpenFilesView()
+	if !o.FilesViewOpen() {
+		t.Fatal("the Files view did not open")
+	}
 	return o
 }
 
@@ -438,6 +451,9 @@ var notTerminalSections = map[string]string{
 	// key to press from here. TestDeclaredMenusNest presses them through the
 	// real entry point.
 	"menus": "user-declared prefix menus, none ship",
+	// Declared by the user, like the menus. TestKeyModeStaysOnStacksAndLeavesOnEsc
+	// (e2e) presses their keys through the real entry point.
+	"modes": "user-declared key modes, none ship",
 }
 
 // TestReachabilityTableCoversEveryBindingSection stops the table from going
@@ -479,22 +495,32 @@ func TestReachabilityTableCoversEveryBindingSection(t *testing.T) {
 // later gets a default key fails too, and moves into the table above.
 var actionsWithNoDefaultBinding = map[string]string{
 	// Context menu rows. The menu hands them to the same dispatcher.
-	"clear_selection":       "context menu row",
-	"kill_session":          "context menu row",
-	"kill_session_next":     "context menu row",
-	"kill_session_quit":     "context menu row",
-	"restart_daemon":        "command palette row, rail machine menu row, settings row, version notice",
+	"clear_selection": "context menu row",
+	// Turns off a user-declared key mode. esc does the same while a mode is
+	// on, and no mode ships, so it has no default key.
+	"leave_mode":        "esc in a key mode, or a key the user binds",
+	"kill_session":      "context menu row",
+	"kill_session_next": "context menu row",
+	"kill_session_quit": "context menu row",
+	"restart_daemon":    "command palette row, rail machine menu row, settings row, version notice",
+	// The profile: the palette rows, beside the Settings row Simple controls.
+	"use_simple_controls":   "command palette row",
+	"use_keyboard_controls": "command palette row",
 	"paste_clipboard":       "context menu row",
-	"repo_new_worktree":     "rail repo header menu row",
-	"repo_toggle_fold":      "rail repo header menu row",
-	"session_new_worktree":  "rail session row menu row",
-	"rename_session":        "context menu row",
-	"screenshot_window":     "context menu row",
-	"set_accent":            "context menu row",
-	"set_session_accent":    "context menu row",
-	"workspace_pill_switch": "context menu row",
-	"settings_sidebar":      "rail mouse row",
-	"rename_workspace":      "user binding",
+	// The menu of a right click on a selection in the agents view's thread.
+	"selection_copy":          "agents view selection menu row",
+	"selection_copy_markdown": "agents view selection menu row",
+	"selection_search":        "agents view selection menu row",
+	"repo_new_worktree":       "rail repo header menu row",
+	"repo_toggle_fold":        "rail repo header menu row",
+	"session_new_worktree":    "rail session row menu row",
+	"rename_session":          "context menu row",
+	"screenshot_window":       "context menu row",
+	"set_accent":              "context menu row",
+	"set_session_accent":      "context menu row",
+	"workspace_pill_switch":   "context menu row",
+	"settings_sidebar":        "rail mouse row",
+	"rename_workspace":        "user binding",
 
 	// ssh-aware splits. The palette lists each one, and a user binds a key
 	// or sets appearance.new_window_follow_ssh to make the ordinary keys follow.
@@ -504,10 +530,9 @@ var actionsWithNoDefaultBinding = map[string]string{
 
 	// Debug and tape surfaces reached from their own prefix, whose actions are
 	// separate names. These are the bodies both share.
-	"toggle_logs":         "shared body, reached as debug_prefix_logs",
-	"toggle_cache_stats":  "shared body, reached as debug_prefix_cache",
-	"toggle_tape_manager": "shared body, reached as tape_prefix_manager",
-	"stop_recording":      "shared body, reached as tape_prefix_stop",
+	"toggle_logs":        "shared body, reached as debug_prefix_logs",
+	"toggle_cache_stats": "shared body, reached as debug_prefix_cache",
+	"stop_recording":     "shared body, reached as tape_prefix_stop",
 
 	// Sizes the layout chord does not ship a key for. 50 to 90 are bound; the
 	// small half is there for a user who wants it.
@@ -541,6 +566,7 @@ var actionsWithNoDefaultBinding = map[string]string{
 	"break_pane":           "user binding",
 	"last_session":         "user binding",
 	"send_prefix":          "user binding",
+	"rex_detach":           "user binding",
 	"move_workspace_left":  "user binding",
 	"move_workspace_right": "user binding",
 	"reload_config":        "user binding",
@@ -548,7 +574,7 @@ var actionsWithNoDefaultBinding = map[string]string{
 	"cycle_layout":         "user binding",
 
 	// Multifocus toggles. The palette has a row for each, and a user binds
-	// them where they want them (issue #232).
+	// them where they want them.
 	"toggle_multifocus_active": "palette row, user binding",
 	"toggle_multifocus_all":    "palette row, user binding",
 	"close_workspace":          "palette row, workspace tab menu, user binding",
@@ -560,7 +586,7 @@ var actionsWithNoDefaultBinding = map[string]string{
 	// itself, so it ships unbound.
 	"clear_scrollback": "user binding and palette row",
 	// Hints on every pane at once. The plain hints key does the same with
-	// hints.all_panes on (issue #248).
+	// hints.all_panes on.
 	"hints_all_panes": "user binding and palette row",
 	// "," is open_settings, so this half of the master resize ships unbound.
 	"resize_master_shrink_left": "user binding",
@@ -574,7 +600,7 @@ var actionsWithNoDefaultBinding = map[string]string{
 	// surface; a user who wants h/l cycle binds these.
 	"next_workspace": "palette row, user binding",
 	"prev_workspace": "palette row, user binding",
-	// Machine cycling (#896). The rail and the switcher cover it by default.
+	// Machine cycling. The rail and the switcher cover it by default.
 	"next_host": "palette row, user binding",
 	"prev_host": "palette row, user binding",
 	// Session jumping ships unbound for the same reason; the switcher and the
@@ -596,7 +622,7 @@ var actionsWithNoDefaultBinding = map[string]string{
 	// BSP has one split it does not ship a key for.
 	"smart_split": "user binding",
 
-	// The tiling scheme actions (#291). No key is clearly free, so all five
+	// The tiling scheme actions. No key is clearly free, so all five
 	// ship unbound; the palette reaches every one, and cycle_tiling_scheme is
 	// the row most users want.
 	"cycle_tiling_scheme":            "palette row, user binding",
@@ -605,13 +631,37 @@ var actionsWithNoDefaultBinding = map[string]string{
 	"set_tiling_scheme_alternate":    "palette row, user binding",
 	"set_tiling_scheme_smart_split":  "palette row, user binding",
 
-	// One master position each (#321). cycle_master_position has the key in
+	// One master position each. cycle_master_position has the key in
 	// the layout prefix; these let a user bind one side directly.
 	"set_master_position_left":   "palette row, user binding",
 	"set_master_position_right":  "palette row, user binding",
 	"set_master_position_top":    "palette row, user binding",
 	"set_master_position_bottom": "palette row, user binding",
 	"set_master_position_center": "palette row, user binding",
+
+	// Command palette rows that became actions (R2-4). The palette runs them
+	// by name; a person may bind one.
+	"new_window_on_host":         "palette row, user binding",
+	"toggle_shared_borders":      "palette row, user binding",
+	"next_saved_layout":          "palette row, user binding",
+	"prev_saved_layout":          "palette row, user binding",
+	"clear_multifocus":           "palette row, user binding",
+	"layout_bsp":                 "palette row, user binding",
+	"layout_master_stack":        "palette row, user binding",
+	"layout_scrolling":           "palette row, user binding",
+	"layout_off":                 "palette row, user binding",
+	"all_windows":                "palette row, user binding",
+	"theme_picker":               "palette row, user binding",
+	"look_picker":                "palette row, user binding",
+	"share_look":                 "palette row, user binding",
+	"edit_theme":                 "palette row, user binding",
+	"toggle_focus_follows_mouse": "palette row, user binding",
+	"add_machine":                "palette row, user binding",
+	"open_mailbox":               "palette row, user binding",
+	"new_agent":                  "palette row, Rex's Start an Agent, user binding",
+	"dispatch_pause":             "palette row, user binding",
+	"dispatch_resume":            "palette row, user binding",
+	"multi_copy_mode":            "palette row, user binding",
 
 	// Two of the three screenshot verbs. The picker is the one with a key.
 	"screenshot":        "run-command verb, user binding",
@@ -629,7 +679,7 @@ func TestEveryRegisteredActionIsBoundOrListed(t *testing.T) {
 			bound[action] = true
 		}
 	}
-	for action := range GetDispatcher().handlers {
+	for _, action := range dispatchActions() {
 		if bound[action] {
 			if _, listed := actionsWithNoDefaultBinding[action]; listed {
 				t.Errorf("%q has a default binding now: drop it from actionsWithNoDefaultBinding", action)
@@ -824,14 +874,25 @@ func modeName(m app.Mode) string {
 	return "window"
 }
 
-// TestEveryDescribedActionIsHandled holds the description catalogue to the
-// code that runs actions. A description for an action nothing handles is a row
-// in help, which-key and the keybind manager that names something no key can
+// TestTheDispatcherHandlesEveryAction holds the dispatcher to the action
+// table: every entry the dispatcher runs (config.RunDispatch) has a handler.
+// The other way round, a handler bound under a name the table does not hold,
+// panics when the dispatcher is built.
+func TestTheDispatcherHandlesEveryAction(t *testing.T) {
+	if missing := GetDispatcher().handlers.Missing(); len(missing) > 0 {
+		t.Errorf("the action table says the dispatcher runs these, and it has no handler for them: %v", missing)
+	}
+}
+
+// TestEveryDescribedActionIsHandled holds the actions a view runs to the code
+// that runs them. A description for an action nothing handles is a row in
+// help, which-key and the keybind manager that names something no key can
 // run: toggle_showkeys and prefix_logs sat there while the live actions were
-// debug_prefix_showkeys and debug_prefix_logs.
+// debug_prefix_showkeys and debug_prefix_logs. The dispatcher's own actions
+// are held by TestTheDispatcherHandlesEveryAction.
 //
 // Both sides come from the code. The catalogue is config.ActionDescriptions.
-// The handled set is the dispatcher's table plus every action this package
+// The handled set is every action this package
 // names by string in a handler that takes it by section instead: the terminal
 // mode's own keys, the script keys, the global binds. The hold layer's held
 // key is read through its constant. The Inbox, its peek and the mailbox name
@@ -843,12 +904,11 @@ func TestEveryDescribedActionIsHandled(t *testing.T) {
 	// below does not name it; runCopyModeAction runs it through its constant.
 	handled := map[string]bool{app.HoldModeAction: true, config.ActionCopyModeFirstNonBlank: true}
 	k := config.DefaultConfig().Keybindings
-	for _, section := range []map[string][]string{k.Inbox, k.InboxPeek, k.Mail, k.SidebarAgents, k.CopyMode, k.Transfers, k.Lists, k.Review} {
+	for _, section := range []map[string][]string{k.Inbox, k.InboxPeek, k.Mail, k.SidebarAgents, k.CopyMode, k.Transfers, k.Files, k.Lists, k.Review} {
 		for action := range section {
 			handled[action] = true
 		}
 	}
-	d := GetDispatcher()
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
@@ -873,8 +933,31 @@ func TestEveryDescribedActionIsHandled(t *testing.T) {
 		})
 	}
 	for action := range config.ActionDescriptions {
-		if !d.HasAction(action) && !handled[action] {
+		if spec, _ := config.LookupAction(action); spec.Run == config.RunDispatch {
+			continue
+		}
+		if !handled[action] {
 			t.Errorf("ActionDescriptions names %q, which nothing in this package handles; the row describes an action no key can run", action)
 		}
 	}
+}
+
+// dispatchActions lists every action of the table the dispatcher runs, each
+// member of a numbered family on its own. TestTheDispatcherHandlesEveryAction
+// holds the dispatcher to having a handler for each.
+func dispatchActions() []string {
+	var names []string
+	for _, spec := range config.Actions() {
+		if spec.Run != config.RunDispatch {
+			continue
+		}
+		if spec.Count == 0 {
+			names = append(names, spec.Name)
+			continue
+		}
+		for n := 1; n <= int(spec.Count); n++ {
+			names = append(names, spec.Name+strconv.Itoa(n))
+		}
+	}
+	return names
 }

@@ -16,7 +16,7 @@ import (
 // picker, when one of them is open. It reports whether an overlay took the key.
 //
 // Both modes check these overlays first and in this order. The overlays after
-// them (palette, launcher, switchers, mail, aggregate view) are checked in a
+// them (palette, launcher, go-to, mail) are checked in a
 // different order in each mode, and several panels can be open at once, so
 // those stay in the mode handlers.
 func routeSettingsOverlayKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd, bool) {
@@ -60,7 +60,7 @@ func closeHelp(o *app.OS) {
 	o.ShowHelp = false
 	o.HelpScrollOffset = 0
 	o.HelpCategory = -1
-	o.HelpSearchQuery = ""
+	o.SetHelpSearchQuery("")
 	o.HelpSearchMode = false
 }
 
@@ -83,7 +83,7 @@ func handleHelpOverlayKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	case "esc":
 		if o.HelpSearchMode {
 			o.HelpSearchMode = false
-			o.HelpSearchQuery = ""
+			o.SetHelpSearchQuery("")
 			o.HelpScrollOffset = 0
 			return o, nil
 		}
@@ -119,13 +119,13 @@ func handleHelpOverlayKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.HelpSearchMode = !o.HelpSearchMode
 		o.HelpScrollOffset = 0 // Reset scroll when toggling search
 		if !o.HelpSearchMode {
-			o.HelpSearchQuery = "" // Clear query when exiting search
+			o.SetHelpSearchQuery("") // Clear query when exiting search
 		}
 		return o, nil
 	}
 
 	if o.HelpSearchMode {
-		if changed, consumed := editFilterQuery(msg, &o.HelpSearchQuery, true); consumed {
+		if changed, consumed := o.HelpSearchKey(msg.String(), msg.Text); consumed {
 			if changed {
 				o.HelpScrollOffset = 0 // Reset scroll when query changes
 			}
@@ -184,8 +184,6 @@ func overlayKey(kind string, msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd, 
 		out, cmd = handleCommandPaletteInput(msg, o)
 	case "launcher":
 		out, cmd = handleLauncherInput(msg, o)
-	case "session":
-		out, cmd = handleSessionSwitcherInput(msg, o)
 	case "agentmail":
 		out, cmd = handleAgentMailInput(msg, o)
 	case "inbox":
@@ -197,16 +195,19 @@ func overlayKey(kind string, msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd, 
 			return o, nil, false
 		}
 		out, cmd = handleInboxInput(msg, o)
+	case "files":
+		// The leader and its chord are the prefix table's, as over the
+		// agents view.
+		if o.PrefixActive || isLeaderKey(msg, &o.Settings, o.HostBaseCode(msg)) {
+			return o, nil, false
+		}
+		out, cmd = handleFilesViewInput(msg, o)
 	case "navigator":
 		out, cmd = handleNavigatorInput(msg, o)
 	case "goto":
 		out, cmd = handleGotoPickerInput(msg, o)
-	case "workspace":
-		out, cmd = handleWorkspaceSwitcherInput(msg, o)
 	case "buffers":
 		out, cmd = handleBufferChooserInput(msg, o)
-	case "aggregate":
-		out, cmd = handleAggregateViewInput(msg, o)
 	case "message":
 		if !viewerTakesKey(msg, o) {
 			return o, nil, false

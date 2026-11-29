@@ -2,6 +2,7 @@ package app
 
 import (
 	"image/color"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/diffview"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/review"
+	"github.com/Gaurav-Gosain/tuios/internal/units"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -55,6 +57,9 @@ const (
 	reviewRowLine
 	reviewRowNote
 	reviewRowEditor
+	// reviewRowReverted marks where the last revert took a hunk out, until
+	// z puts it back (review_actions.go). Its text is its words.
+	reviewRowReverted
 )
 
 // reviewRow is one row of the diff column.
@@ -189,6 +194,9 @@ func (m *OS) reviewLayout() (w, h, listW, diffW, paneH int) {
 		}
 	}
 	listW = min(max(widest, reviewListMin), inner*reviewListShare/100)
+	if lw := m.review.listWidth; lw > 0 {
+		listW = min(max(lw, reviewListMin), max(inner-5-reviewDiffMin, reviewListMin))
+	}
 	// A space either side of the list and of the diff, and the rule between.
 	diffW = inner - listW - 5
 	paneH = h - 6
@@ -236,7 +244,7 @@ func reviewAuthor(by string) string {
 
 // reviewNoteLines is a note laid out in width cells: what it is on and who
 // wrote it, then its text, wrapped.
-func reviewNoteLines(n review.Note, placed bool, width int, now time.Time) []string {
+func reviewNoteLines(n review.Note, to string, placed bool, width int, now time.Time) []string {
 	label := "note"
 	switch {
 	case n.Outdated:
@@ -255,9 +263,10 @@ func reviewNoteLines(n review.Note, placed bool, width int, now time.Time) []str
 	if n.By != "" && n.By != "human" {
 		label += " from " + reviewAuthor(n.By)
 	}
+	label += to
 	text := label + ": " + reviewText(strings.ReplaceAll(n.Text, "\n", " "))
 	if n.SentAt > 0 {
-		text += "  sent " + inboxWait(n.SentAt, now)
+		text += "  sent " + units.Waited(n.SentAt, now)
 	}
 	width = max(width, 8)
 	return strings.Split(ansi.Wrap(text, width, ""), "\n")
@@ -366,7 +375,7 @@ func (m *OS) reviewRows(width int) []reviewRow {
 			rows = append(rows, reviewRow{kind: reviewRowEditor, hunk: hunk, line: -1, other: -1, note: i})
 			return
 		}
-		for j, text := range reviewNoteLines(n, placed, noteW, now) {
+		for j, text := range reviewNoteLines(n, m.reviewNoteTo(n), placed, noteW, now) {
 			rows = append(rows, reviewRow{kind: reviewRowNote, hunk: hunk, line: -1, other: -1, note: i, text: text, first: j == 0})
 		}
 	}
@@ -407,9 +416,23 @@ func (m *OS) reviewRows(width int) []reviewRow {
 			rows = append(rows, reviewRow{kind: reviewRowEditor, hunk: h, line: ed.lineIdx, other: -1, note: -1})
 		}
 	}
+	reverted := r.reviewLastRevert(e.file.Path)
 	for h, hunk := range e.file.Hunks {
+		if reverted != nil && hunk.NewStart > reverted.line {
+			rows = append(rows, reviewRow{kind: reviewRowReverted, hunk: -1, line: -1, other: -1, note: -1, text: m.reviewRevertedWords(reverted)})
+			reverted = nil
+		}
+		// A hunk of the authors the filter hides is left out whole.
+		if !r.reviewHunkShown(hunk) {
+			continue
+		}
 		rows = append(rows, reviewRow{kind: reviewRowHunk, hunk: h, line: -1, other: -1, note: -1})
-		if split {
+		// A folded hunk is its header only, with the notes on the whole
+		// hunk and the editor of a new one.
+		switch {
+		case r.reviewFolded(e.path, hunk.Header):
+			// Nothing of the hunk but its header.
+		case split:
 			for _, p := range r.reviewHunk(e.file, h, -1).pairs {
 				switch {
 				case p.Right < 0:
@@ -420,7 +443,7 @@ func (m *OS) reviewRows(width int) []reviewRow {
 					line(h, p.Right, -1)
 				}
 			}
-		} else {
+		default:
 			for l := range hunk.Lines {
 				line(h, l, -1)
 			}
@@ -431,6 +454,9 @@ func (m *OS) reviewRows(width int) []reviewRow {
 		if ed != nil && ed.noteID == "" && ed.hunk != "" && ed.hunkIdx == h {
 			rows = append(rows, reviewRow{kind: reviewRowEditor, hunk: h, line: -1, other: -1, note: -1})
 		}
+	}
+	if reverted != nil {
+		rows = append(rows, reviewRow{kind: reviewRowReverted, hunk: -1, line: -1, other: -1, note: -1, text: m.reviewRevertedWords(reverted)})
 	}
 	return rows
 }
@@ -547,15 +573,17 @@ func reviewHintStrip(hints []overlay.Hint, pal overlay.Palette) string {
 	return strings.Join(reviewHintParts(hints, pal), reviewSpaces(2, pal.Surface))
 }
 
-// reviewHints draws key hints in width cells: as many as fit, in order, with
+// reviewHintsSpans draws key hints in width cells: as many as fit, in order, with
 // the last one always shown. A cell of margin is kept on both sides; with it
 // on the left only, a strip that fitted to the cell ran into the frame's
 // right edge. Each hint is rendered once and fitted by the width of its own
 // render, so the strip is the one reviewHintStrip would draw for the hints
 // that fit.
-func reviewHints(hints []overlay.Hint, width int, pal overlay.Palette) string {
+//
+// It also says where each hint it kept is, in cells from the strip's start.
+func reviewHintsSpans(hints []overlay.Hint, width int, pal overlay.Palette) (string, []reviewHintSpan) {
 	if len(hints) == 0 {
-		return reviewSpaces(width, pal.Surface)
+		return reviewSpaces(width, pal.Surface), nil
 	}
 	parts := reviewHintParts(hints, pal)
 	n := len(parts) - 1
@@ -563,7 +591,9 @@ func reviewHints(hints []overlay.Hint, width int, pal overlay.Palette) string {
 	// used is the width of the hints kept so far with their joins.
 	used := 0
 	keep := make([]string, 0, len(parts))
-	for _, p := range parts[:n] {
+	var spans []reviewHintSpan
+	at := 1
+	for i, p := range parts[:n] {
 		w := ansi.StringWidth(p)
 		next := w
 		if len(keep) > 0 {
@@ -574,10 +604,46 @@ func reviewHints(hints []overlay.Hint, width int, pal overlay.Palette) string {
 		}
 		used = next
 		keep = append(keep, p)
+		spans = append(spans, reviewHintSpan{x0: at, x1: at + w, key: reviewHintKey(hints[i])})
+		at += w + 2
 	}
 	keep = append(keep, parts[n])
+	spans = append(spans, reviewHintSpan{x0: at, x1: at + ansi.StringWidth(parts[n]), key: reviewHintKey(hints[n])})
 	strip := reviewSpaces(1, pal.Surface) + strings.Join(keep, reviewSpaces(2, pal.Surface))
-	return strip + reviewSpaces(width-ansi.StringWidth(strip), pal.Surface)
+	return strip + reviewSpaces(width-ansi.StringWidth(strip), pal.Surface), spans
+}
+
+// reviewFoldOpen and reviewFoldShut mark an open and a folded hunk.
+func reviewFoldOpen() string {
+	if overlay.UseASCII() {
+		return "v"
+	}
+	return "▾"
+}
+
+func reviewFoldShut() string {
+	if overlay.UseASCII() {
+		return ">"
+	}
+	return "▸"
+}
+
+// reviewFooterHints draws hints as the footer of a frame h rows high, and
+// records where each one is for the mouse.
+func (m *OS) reviewFooterHints(hints []overlay.Hint, width int, pal overlay.Palette) string {
+	s, spans := reviewHintsSpans(hints, width, pal)
+	m.reviewRecordHints(spans, 1)
+	return s
+}
+
+// reviewRecordHints records spans, in cells from x, as the footer's.
+func (m *OS) reviewRecordHints(spans []reviewHintSpan, x int) {
+	r := &m.review
+	r.hintHits = r.hintHits[:0]
+	for _, s := range spans {
+		r.hintHits = append(r.hintHits, reviewHintSpan{x0: s.x0 + x, x1: s.x1 + x, key: s.key})
+	}
+	r.hintRow = m.GetRenderHeight() - 2
 }
 
 // renderReview draws the review overlay over the whole screen, or the
@@ -587,6 +653,7 @@ func (m *OS) renderReview() string {
 	if !r.open {
 		return ""
 	}
+	r.hintHits, r.bar = r.hintHits[:0], reviewScrollBar{}
 	look := m.reviewLook()
 	pal := look.pal
 	w, h, listW, diffW, paneH := m.reviewLayout()
@@ -606,10 +673,11 @@ func (m *OS) renderReview() string {
 	listLines := m.reviewListLines(listW, paneH, pal)
 	defer func() { r.frameRows, r.frameRowsSet = nil, false }()
 	diffLines := m.reviewDiffLines(diffW, paneH, look)
+	bar := m.reviewBarCells(w-2, len(r.frameRows), paneH, pal)
 	sp := reviewSpaces(1, pal.Surface)
 	sep := sp + reviewInk(vtGlyph(), pal.FgMute, pal.Surface) + sp
 	for i := range paneH {
-		body = append(body, sp+listLines[i]+sep+diffLines[i]+sp)
+		body = append(body, sp+listLines[i]+sep+diffLines[i]+bar[i])
 	}
 	body = append(body, m.reviewStatusRule(inner, pal), m.reviewFooter(inner, pal))
 	return reviewFrame(w, h, "", body, pal.Accent, pal.Surface)
@@ -632,6 +700,9 @@ func (m *OS) reviewStatusRule(width int, pal overlay.Palette) string {
 			}
 			return reviewPaint([]reviewSeg{{fg, " " + reviewText(last.Message), false}}, width, pal.Surface)
 		}
+	}
+	if m.reviewUnsureUnderCursor() {
+		return reviewPaint([]reviewSeg{{pal.FgDim, " " + reviewUnsureHint, false}}, width, pal.Surface)
 	}
 	return reviewInk(strings.Repeat(hzGlyph(), width), pal.FgMute, pal.Surface)
 }
@@ -677,7 +748,11 @@ func (m *OS) reviewHeader(pal overlay.Palette) []reviewSeg {
 		dim("reading the changes")
 		return segs
 	}
-	dim(reviewCount(d.Totals.Files, "file"))
+	if r.reviewFiltered() {
+		dim(strconv.Itoa(len(r.files)) + " of " + reviewCount(d.Totals.Files, "file"))
+	} else {
+		dim(reviewCount(d.Totals.Files, "file"))
+	}
 	segs = append(segs, reviewSeg{pal.Success, "  +" + strconv.Itoa(d.Totals.Added), false}, reviewSeg{pal.Warn, " -" + strconv.Itoa(d.Totals.Removed), false})
 	switch {
 	case d.Against != "":
@@ -696,19 +771,50 @@ func (m *OS) reviewHeader(pal overlay.Palette) []reviewSeg {
 	if r.loading && overlay.ShowLoading(r.loadingSince, time.Now()) {
 		dim("reading")
 	}
-	return segs
+	switch {
+	case r.live.on:
+		segs = append(segs, reviewSeg{pal.Success, "  " + reviewLiveDot(true) + " live", true})
+	case r.live.off || d.Against != "":
+		dim(reviewLiveDot(false) + " not live")
+	}
+	r.follow.x0, r.follow.x1 = 0, 0
+	if who := r.reviewFollowing(); who != "" {
+		segs = append(segs, reviewSeg{pal.FgDim, "  following ", false}, reviewSeg{pal.Fg, who, true})
+	} else if n := r.reviewFreshCount(); n > 0 {
+		// A click on the count goes to the next new hunk (review_mouse.go):
+		// its cells are where the segments before it end.
+		at := 1
+		for _, s := range segs {
+			at += ansi.StringWidth(s.text)
+		}
+		words := reviewFreshWords(n)
+		r.follow.x0, r.follow.x1 = at+2, at+2+ansi.StringWidth(words)
+		segs = append(segs, reviewSeg{pal.AccentBright, "  " + words, true})
+	}
+	// Who the filter shows and hides, last (review_filter.go).
+	at := 1
+	for _, s := range segs {
+		at += ansi.StringWidth(s.text)
+	}
+	return append(segs, m.reviewWhoWords(at, pal)...)
 }
 
 // reviewListLines draws the file list, paneH rows of width cells.
 func (m *OS) reviewListLines(width, paneH int, pal overlay.Palette) []string {
 	r := &m.review
 	out := make([]string, paneH)
-	if r.file < r.listScroll {
-		r.listScroll = r.file
+	// The list follows the file when it changes. The wheel scrolls it
+	// freely in between.
+	if r.file != r.listShown {
+		r.listShown = r.file
+		if r.file < r.listScroll {
+			r.listScroll = r.file
+		}
+		if r.file >= r.listScroll+paneH {
+			r.listScroll = r.file - paneH + 1
+		}
 	}
-	if r.file >= r.listScroll+paneH {
-		r.listScroll = r.file - paneH + 1
-	}
+	r.listScroll = min(max(r.listScroll, 0), max(len(r.files)-paneH, 0))
 	for i := range paneH {
 		idx := r.listScroll + i
 		if idx >= len(r.files) {
@@ -724,13 +830,20 @@ func (m *OS) reviewListLines(width, paneH int, pal overlay.Palette) []string {
 		// The file under the cursor keeps a quiet ground while the diff has
 		// the keyboard, so the list still says which file the diff is.
 		st := overlay.RowState{Cursor: idx == r.file, Focused: r.listFocus}
-		mark := " "
+		mark, markFg := " ", pal.AccentBright
 		bg := pal.Ground(st, pal.Surface)
 		fg := pal.FgDim
 		if st.Cursor {
 			fg = pal.Fg
 			if st.Focused {
 				mark = overlay.SigilMark()
+			}
+		}
+		// The file's main author, where the cursor's mark is not.
+		if o := reviewFileOrigin(e.file); mark == " " && o > 0 {
+			mark, markFg = "●", r.reviewAuthorInk(o, pal)
+			if overlay.UseASCII() {
+				mark = "*"
 			}
 		}
 		back := 0
@@ -740,7 +853,7 @@ func (m *OS) reviewListLines(width, paneH int, pal overlay.Palette) []string {
 		path := reviewListPath(reviewText(e.path), reviewListPathWidth(width, counts), back)
 		pad := max(width-3-ansi.StringWidth(path)-ansi.StringWidth(counts), 1)
 		out[i] = pal.Row(reviewPaint([]reviewSeg{
-			{pal.AccentBright, mark, false},
+			{markFg, mark, false},
 			{reviewStatusColor(status, pal), status + " ", false},
 			{fg, path + strings.Repeat(" ", pad), idx == r.file},
 			{pal.FgMute, counts, false},
@@ -850,6 +963,7 @@ func (m *OS) reviewDiffLines(width, paneH int, look *reviewLook) []string {
 		}
 	}
 	d := reviewDraw{m: m, look: look, file: file, width: width, numW: reviewNumW(file), split: m.reviewSplitOn(width)}
+	r.editorAt = 0
 	for i := range paneH {
 		idx := r.scroll + i
 		switch {
@@ -877,6 +991,9 @@ func (m *OS) reviewDiffLines(width, paneH int, look *reviewLook) []string {
 		// The diff's cursor stays on a quiet ground while the file list has
 		// the keyboard, so the place the diff will resume is always shown.
 		out[i] = d.row(rows[idx], overlay.RowState{Cursor: sel, Focused: !r.listFocus})
+		if rows[idx].kind == reviewRowEditor {
+			r.editorAt = i + 1
+		}
 	}
 	return out
 }
@@ -921,14 +1038,19 @@ func reviewCursorTint(bg color.Color, pal overlay.Palette, st overlay.RowState) 
 func (d reviewDraw) rowBody(row reviewRow, st overlay.RowState) string {
 	pal, dv := d.look.pal, d.look.dv
 	cursor := st.Cursor
-	mark := " "
+	mark, markInk := " ", pal.AccentBright
 	if cursor && st.Focused && (row.kind != reviewRowNote || row.first) {
 		mark = overlay.SigilMark()
+	} else if row.kind == reviewRowLine && d.file != nil {
+		// A changed line's first cell is a bar in its author's colour.
+		if ln := d.file.Hunks[row.hunk].Lines[row.line]; ln.Op != "context" && ln.Origin > 0 {
+			mark, markInk = reviewAuthorBar(), d.m.review.reviewAuthorInk(ln.Origin, pal)
+		}
 	}
-	// markCell is the first cell, which holds the cursor's mark on the
-	// ground of the column it starts.
+	// markCell is the first cell, which holds the cursor's mark, or the
+	// author's bar, on the ground of the column it starts.
 	markCell := func(bg color.Color) string {
-		return reviewInk(mark, overlay.Readable(pal.AccentBright, bg), bg)
+		return reviewInk(mark, overlay.Readable(markInk, bg), bg)
 	}
 	rowBg := func(bg color.Color) color.Color {
 		if cursor {
@@ -941,12 +1063,23 @@ func (d reviewDraw) rowBody(row reviewRow, st overlay.RowState) string {
 	case reviewRowInfo:
 		bg := rowBg(pal.Surface)
 		return markCell(bg) + reviewPaint([]reviewSeg{{pal.FgDim, " " + row.text, false}}, rest, bg)
+	case reviewRowReverted:
+		bg := rowBg(pal.Surface)
+		return markCell(bg) + reviewPaint([]reviewSeg{{pal.Warning, " " + row.text, false}}, rest, bg)
 	case reviewRowHunk:
 		bg := d.look.hunkBg
 		if cursor {
 			bg = reviewCursorTint(bg, pal, st)
 		}
-		head, ctx := reviewSplitHeader(reviewText(d.file.Hunks[row.hunk].Header))
+		header := d.file.Hunks[row.hunk].Header
+		head, ctx := reviewSplitHeader(reviewText(header))
+		// The fold mark, which a click on the row or enter on it turns. A
+		// folded hunk says how many lines it hides.
+		fold, folded := reviewFoldOpen(), false
+		if e := d.m.review.currentFile(); e != nil && d.m.review.reviewFolded(e.path, header) {
+			fold, folded = reviewFoldShut(), true
+			ctx += "  " + reviewCount(len(d.file.Hunks[row.hunk].Lines), "line") + " folded"
+		}
 		// How much of the hunk is in the index, from the index diffs read
 		// while the overlay is open, at the right end of the row. Words, so
 		// it reads at every depth.
@@ -957,16 +1090,60 @@ func (d reviewDraw) rowBody(row reviewRow, st overlay.RowState) string {
 		case reviewInIndex | reviewInWork:
 			stage = reviewSeg{overlay.Readable(pal.Warning, bg), "partly staged ", true}
 		}
-		left := rest
+		// New since the person was last on it, then who made it, then how
+		// much is staged, at the right end.
+		var right []reviewSeg
+		if e := d.m.review.currentFile(); e != nil && d.m.review.reviewHunkFresh(e.path, d.file.Hunks[row.hunk]) {
+			right = append(right, reviewSeg{overlay.Readable(pal.AccentBright, bg), "  new", true})
+		}
+		chipAt, chipW := 0, 0
+		if chip := d.m.review.reviewHunkChip(d.file.Hunks[row.hunk], pal, bg, time.Now()); chip != nil {
+			right = append(right, reviewSeg{nil, "  ", false})
+			for _, s := range right {
+				chipAt += ansi.StringWidth(s.text)
+			}
+			for _, s := range chip {
+				chipW += ansi.StringWidth(s.text)
+			}
+			right = append(right, chip...)
+			right = append(right, reviewSeg{nil, " ", false})
+		}
 		if stage.text != "" {
-			left = max(rest-ansi.StringWidth(stage.text)-2, 0)
+			right = append(right, reviewSeg{nil, "  ", false}, stage)
+		}
+		rightW := 0
+		for _, s := range right {
+			rightW += ansi.StringWidth(s.text)
+		}
+		if rightW > rest/2 {
+			right, rightW, chipW = nil, 0, 0
+			if stage.text != "" {
+				right, rightW = []reviewSeg{{nil, "  ", false}, stage}, ansi.StringWidth(stage.text)+2
+			}
+		}
+		left := max(rest-rightW, 0)
+		// Where the author is, for a click on it (review_filter.go): after
+		// the mark's cell and the header's left part.
+		if f := &d.m.review.filter; chipW > 0 {
+			if f.chips == nil {
+				f.chips = map[int][2]int{}
+			}
+			f.chips[row.hunk] = [2]int{1 + left + chipAt, 1 + left + chipAt + chipW}
+		} else {
+			delete(f.chips, row.hunk)
 		}
 		line := reviewPaint([]reviewSeg{
+			{overlay.Readable(pal.FgDim, bg), " " + fold, folded},
 			{overlay.Readable(pal.Info, bg), " " + head, false},
 			{overlay.Readable(pal.FgDim, bg), ctx, false},
 		}, left, bg)
-		if stage.text != "" {
-			line += reviewPaint([]reviewSeg{{stage.fg, "  " + stage.text, true}}, rest-left, bg)
+		if rightW > 0 {
+			for i := range right {
+				if right[i].fg == nil {
+					right[i].fg = overlay.Readable(pal.FgDim, bg)
+				}
+			}
+			line += reviewPaint(right, rest-left, bg)
 		}
 		return markCell(bg) + line
 	case reviewRowLine:
@@ -998,23 +1175,21 @@ func (d reviewDraw) rowBody(row reviewRow, st overlay.RowState) string {
 			return lead + reviewPaint([]reviewSeg{{fg, reviewBar() + " ", false}, {fg, row.text, false}}, room, bg)
 		}
 		ed := d.m.review.editor
-		label := "note: "
-		if ed != nil && ed.noteID == "" && ed.hunk != "" {
-			label = "note (hunk): "
+		if ed == nil {
+			return lead + reviewSpaces(room, bg)
 		}
-		draft := ""
-		if ed != nil {
-			draft = reviewText(ed.draft)
+		segs := d.m.reviewEditorLabel(ed, pal, bg)
+		labelW := 0
+		for _, s := range segs {
+			labelW += ansi.StringWidth(s.text)
 		}
+		draft := reviewText(ed.draft)
 		// The end of what is typed stays in view on a long note.
-		space := room - 2 - ansi.StringWidth(label) - 1
+		space := room - labelW - 1
 		if ansi.StringWidth(draft) > space && space > 0 {
 			draft = ansi.TruncateLeft(draft, ansi.StringWidth(draft)-space, "")
 		}
-		return lead + reviewPaint([]reviewSeg{
-			{overlay.Readable(pal.AccentBright, bg), reviewBar() + " " + label, true},
-			{overlay.Readable(pal.Fg, bg), draft + "_", false},
-		}, room, bg)
+		return lead + reviewPaint(append(segs, reviewSeg{overlay.Readable(pal.Fg, bg), draft + "_", false}), room, bg)
 	}
 	return reviewSpaces(d.width, pal.Surface)
 }
@@ -1028,6 +1203,15 @@ func reviewSplitHeader(h string) (string, string) {
 		}
 	}
 	return h, ""
+}
+
+// shownKind is how a line is drawn: as its kind, or as context when the
+// filter hides its author, so the line is dim and keeps only its sign.
+func (d reviewDraw) shownKind(ln review.Line) diffview.Kind {
+	if d.m.review.reviewLineHidden(ln) {
+		return diffview.Context
+	}
+	return lineKind(ln)
 }
 
 // lineKind is the diff kind of a line.
@@ -1071,11 +1255,11 @@ func (d reviewDraw) unifiedLine(row reviewRow, st overlay.RowState, markCell fun
 	dv, pal := d.look.dv, d.look.pal
 	cursor := st.Cursor
 	ln := d.file.Hunks[row.hunk].Lines[row.line]
-	kind := lineKind(ln)
+	kind, shown := lineKind(ln), d.shownKind(ln)
 	gw := d.numW + 1
 	codeW := d.width - 1 - 2*gw - diffview.SignWidth
-	lead, oldNum, newNum := markCell(dv.GutterBg(kind, cursor)), dv.Gutter(ln.Old, gw, kind, cursor), dv.Gutter(ln.New, gw, kind, cursor)
-	sign, code := dv.Sign(kind, cursor, d.scrolled(row.hunk, row.line)), d.code(row.hunk, row.line, kind, cursor, codeW)
+	lead, oldNum, newNum := markCell(dv.GutterBg(shown, cursor)), dv.Gutter(ln.Old, gw, shown, cursor), dv.Gutter(ln.New, gw, shown, cursor)
+	sign, code := dv.Sign(kind, cursor, d.scrolled(row.hunk, row.line)), d.code(row.hunk, row.line, shown, cursor, codeW)
 	if pal.Depth == overlay.Depth16 {
 		return pal.Mark(lead+oldNum+newNum, st) + sign + code
 	}
@@ -1110,9 +1294,9 @@ func (d reviewDraw) splitLine(row reviewRow, st overlay.RowState, markCell func(
 			sign, code = dv.Sign(diffview.Missing, cursor, false), dv.Blank(diffview.Missing, cursor, w)
 		} else {
 			ln := lines[l]
-			kind := lineKind(ln)
-			gutter = dv.Gutter(num(ln), gw, kind, cursor)
-			sign, code = dv.Sign(kind, cursor, d.scrolled(row.hunk, l)), d.code(row.hunk, l, kind, cursor, w)
+			kind, shown := lineKind(ln), d.shownKind(ln)
+			gutter = dv.Gutter(num(ln), gw, shown, cursor)
+			sign, code = dv.Sign(kind, cursor, d.scrolled(row.hunk, l)), d.code(row.hunk, l, shown, cursor, w)
 		}
 		if pal.Depth == overlay.Depth16 {
 			return pal.Mark(lead+gutter, st) + sign + code
@@ -1121,7 +1305,7 @@ func (d reviewDraw) splitLine(row reviewRow, st overlay.RowState, markCell func(
 	}
 	first := diffview.Missing
 	if left >= 0 {
-		first = lineKind(lines[left])
+		first = d.shownKind(lines[left])
 	}
 	rule := reviewInk(vtGlyph(), overlay.Structure(pal.Surface), pal.Surface)
 	return side(markCell(dv.GutterBg(first, cursor)), left, func(ln review.Line) int { return ln.Old }, leftW) + rule +
@@ -1139,20 +1323,57 @@ func (m *OS) reviewFooter(width int, pal overlay.Palette) string {
 		case reviewEditVerify:
 			return m.reviewPromptLine("Run in every attempt: ", ed.draft, []overlay.Hint{{Key: overlay.EnterGlyph, Label: "run"}, {Key: "esc", Label: "cancel"}}, width, pal)
 		}
-		return reviewHints([]overlay.Hint{{Key: overlay.EnterGlyph, Label: "save"}, {Key: "esc", Label: "drop"}}, width, pal)
+		hints := []overlay.Hint{{Key: overlay.EnterGlyph, Label: "save"}, {Key: "esc", Label: "drop"}}
+		if rs := m.reviewReceivers(); ed.draft == "" && len(rs) > 1 {
+			// @ is text once something is typed. A click on the receiver's
+			// name still changes it then.
+			i := slices.IndexFunc(rs, func(x reviewReceiver) bool { return x.to == ed.to })
+			hints = append(hints, overlay.Hint{Key: "@", Label: "to " + rs[(i+1)%len(rs)].name})
+		}
+		return m.reviewFooterHints(hints, width, pal)
 	}
-	return reviewHints(m.reviewKeyHints(), width, pal)
+	if r.filter.menu {
+		return m.reviewWhoMenuLine(width, pal)
+	}
+	if r.revertAsk != nil {
+		return m.reviewAskLine("Revert your own lines in "+reviewText(r.revertAsk.path)+"? Nothing else keeps a copy.", []overlay.Hint{{Key: "y", Label: "revert"}, {Key: "n", Label: "keep"}}, width, pal)
+	}
+	return m.reviewFooterHints(m.reviewKeyHints(), width, pal)
 }
 
 // reviewPromptLine draws a one-line prompt with its keys after it.
 func (m *OS) reviewPromptLine(label, draft string, hints []overlay.Hint, width int, pal overlay.Palette) string {
 	keys := reviewHintStrip(hints, pal)
+	// The keys end a cell short of the right edge, joined by two spaces.
+	at := width - ansi.StringWidth(keys) - 1
+	spans := make([]reviewHintSpan, 0, len(hints))
+	for i, p := range reviewHintParts(hints, pal) {
+		w := ansi.StringWidth(p)
+		spans = append(spans, reviewHintSpan{x0: at, x1: at + w, key: reviewHintKey(hints[i])})
+		at += w + 2
+	}
+	m.reviewRecordHints(spans, 1)
 	room := max(width-2-ansi.StringWidth(label)-1-2-ansi.StringWidth(keys), 4)
 	text := reviewText(draft)
 	if ansi.StringWidth(text) > room {
 		text = ansi.TruncateLeft(text, ansi.StringWidth(text)-room, "")
 	}
 	line := reviewPaint([]reviewSeg{{pal.AccentBright, " " + label, true}, {pal.Fg, text + "_", false}}, width-ansi.StringWidth(keys)-1, pal.Surface)
+	return line + keys + reviewSpaces(1, pal.Surface)
+}
+
+// reviewAskLine draws a question with its keys after it.
+func (m *OS) reviewAskLine(question string, hints []overlay.Hint, width int, pal overlay.Palette) string {
+	keys := reviewHintStrip(hints, pal)
+	at := width - ansi.StringWidth(keys) - 1
+	spans := make([]reviewHintSpan, 0, len(hints))
+	for i, p := range reviewHintParts(hints, pal) {
+		w := ansi.StringWidth(p)
+		spans = append(spans, reviewHintSpan{x0: at, x1: at + w, key: reviewHintKey(hints[i])})
+		at += w + 2
+	}
+	m.reviewRecordHints(spans, 1)
+	line := reviewPaint([]reviewSeg{{pal.Warning, " " + question, true}}, width-ansi.StringWidth(keys)-1, pal.Surface)
 	return line + keys + reviewSpaces(1, pal.Surface)
 }
 
@@ -1190,12 +1411,29 @@ func (m *OS) reviewKeyHints() []overlay.Hint {
 			add("c", "note")
 		}
 		m.reviewStageHints(add)
+		if row, ok := m.reviewRowUnderCursor(); ok && row.hunk >= 0 && r.reviewIndexable() {
+			add("X", "revert")
+			add("o", "open")
+			if m.AttachedHost == "" {
+				add("O", "in files")
+			}
+		}
 	}
 	if n := r.unsentNotes(); n > 0 && !against {
-		add("S", "send "+reviewCount(n, "note"))
+		add("S", m.reviewSendWords())
 	}
 	if key := m.reviewKey(config.ActionReviewNextHunk); key != "" {
 		add(key, "next hunk")
+	}
+	if r.live.on && !against {
+		if r.follow.on {
+			add("f", "stop following")
+		} else {
+			add("f", "follow")
+		}
+	}
+	if !against && len(r.reviewWhoCounts()) > 1 {
+		add("@", "who")
 	}
 	if key := m.reviewKey(config.ActionReviewNextFile); key != "" {
 		add(key, "next file")
@@ -1225,6 +1463,15 @@ func (m *OS) reviewKeyHints() []overlay.Hint {
 		add("tab", "files")
 	}
 	add("r", "reload")
+	// Last before esc, so it is the first to go where the footer is short:
+	// a click on the hunk's header folds it too.
+	if row, ok := m.reviewRowUnderCursor(); ok && row.kind == reviewRowHunk {
+		if e := r.currentFile(); e != nil && e.file != nil && r.reviewFolded(e.path, e.file.Hunks[row.hunk].Header) {
+			add(overlay.EnterGlyph, "unfold")
+		} else {
+			add(overlay.EnterGlyph, "fold")
+		}
+	}
 	if r.backToCompare {
 		add("esc", "back")
 	} else {

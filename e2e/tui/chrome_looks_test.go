@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuitest"
@@ -114,8 +113,8 @@ func chromeSteps() []chromeStep {
 		{name: "settings", open: []any{","}, want: []string{"Settings"}, close: esc, footer: true},
 		{name: "inbox", open: []any{tuitest.Ctrl('b'), "i"}, want: []string{"needs you", "Allow Bash", "risky", "allow"}, close: esc, footer: true},
 		{name: "launcher", open: []any{altSpace}, want: []string{launcherTitle}, close: esc, footer: true},
-		{name: "sessions", open: []any{tuitest.Ctrl('b'), "S"}, want: []string{"Sessions", "e2e-agent"}, close: esc, footer: true},
-		{name: "workspaces", open: []any{tuitest.Ctrl('b'), "W"}, want: []string{"Workspaces"}, close: esc, footer: true},
+		{name: "sessions", open: []any{tuitest.Ctrl('b'), "S"}, want: []string{"Go to", "e2e-agent"}, close: esc, footer: true},
+		{name: "workspaces", open: []any{tuitest.Ctrl('b'), "W"}, want: []string{"Go to", "workspace"}, close: esc, footer: true},
 		{name: "mail", open: []any{tuitest.Ctrl('b'), "M", "m"}, want: []string{"No mail."}, close: []any{tuitest.Esc, tuitest.Esc}, footer: true},
 		{name: "keybinds", open: []any{tuitest.Ctrl('b'), "k"}, want: []string{keybindTitle}, close: esc, footer: true},
 		{name: "quit", open: []any{tuitest.Ctrl('b'), "q"}, want: []string{"Detach", "Kill session"}, close: esc, footer: true},
@@ -139,6 +138,9 @@ func chromeClient(t *testing.T, r chromeRun) (*tuitest.Terminal, string) {
 	if r.look.theme != "" {
 		cfg += "theme = \"" + r.look.theme + "\"\n"
 	}
+	// A notice lasts one second: each step waits for a still screen, and
+	// a notice's burn-down keeps it moving for its whole time.
+	cfg += "\n[notifications]\nduration = 1\n"
 	cfg += "\n[agents.approvals]\nenabled = [\"claude-code\"]\nhold_seconds = 300\n"
 	if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(cfg), 0o600); err != nil {
 		t.Fatal(err)
@@ -208,13 +210,13 @@ func TestChromeLooksAndFooters(t *testing.T) {
 			host := hostPalette(t, run.look.theme)
 			colour := run.depth.name != "16"
 			for _, st := range chromeSteps() {
-				if err := term.WaitStable(uiTimeout); err != nil {
+				if err := settleScreen(term, uiTimeout); err != nil {
 					t.Fatalf("%s: the screen never settled before opening: %v", st.name, err)
 				}
 				closed := readCells(term.Screen())
 				sendKeys(t, term, st.open...)
 				waitScreen(t, term, st.name+" never drew", st.want...)
-				if err := term.WaitStable(uiTimeout); err != nil {
+				if err := settleScreen(term, uiTimeout); err != nil {
 					t.Fatalf("%s: the screen never settled: %v", st.name, err)
 				}
 				s := term.Screen()
@@ -417,7 +419,7 @@ func checkFooter(t *testing.T, term *tuitest.Terminal, name string, s tuitest.Sc
 		t.Errorf("%s: the footer has no labelled way out: %q\n%s", name, line, term.Snapshot())
 	}
 	if name == "inbox" {
-		for _, want := range []string{"a allow", "r reject", "d dismiss", "esc close"} {
+		for _, want := range []string{"a allow", "X reject", "d dismiss", "esc close"} {
 			if !strings.Contains(line, want) {
 				t.Errorf("inbox: the footer lost %q: %q\n%s", want, line, term.Snapshot())
 			}
@@ -472,11 +474,14 @@ func checkPaletteCount(t *testing.T, term *tuitest.Terminal, s tuitest.Screen, c
 // rail's text fades toward it; on the dark look the text is turned down.
 func checkScrim(t *testing.T, term *tuitest.Terminal, base string, look chromeLook, host *shot.Palette) {
 	t.Helper()
+	// The client takes the dim a moment after set-config returns. The wait
+	// below for the rail's text to change behind the palette covers that:
+	// with the dim at 0 the palette changes nothing there. set-config returns
+	// once the client has applied the value, so settling draws it.
 	if o, err := tuiosCLI(t, base, "set-config", "appearance.modal_dim", "30"); err != nil {
 		t.Fatalf("set the modal dim: %v\n%s", err, o)
 	}
-	time.Sleep(time.Second)
-	if err := term.WaitStable(uiTimeout); err != nil {
+	if err := settleScreen(term, uiTimeout); err != nil {
 		t.Fatalf("the screen never settled: %v", err)
 	}
 	s := term.Screen()

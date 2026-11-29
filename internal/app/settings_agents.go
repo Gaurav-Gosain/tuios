@@ -288,7 +288,7 @@ func (m *OS) agentIntegrationNotice(st integration.Status) string {
 	// The key comes right after the state, as in the version notice, so the
 	// dock shows it even when it cuts the file.
 	how := "Click it to " + verb + " it in " + where + "."
-	if key := contextMenuHint(m.KeybindRegistry, "prefix_jump_notif", &m.Settings); key != "" {
+	if key := contextMenuHint(m.KeybindRegistry, "prefix_jump_notif", &m.Settings, m.Mode); key != "" {
 		how = key + " " + verb + "s it in " + where + "."
 	}
 	if verb == "update" {
@@ -352,8 +352,8 @@ func (m *OS) showAgentsTab(row int) {
 			break
 		}
 	}
-	m.SettingsSelected = row
-	m.SettingsScroll = 0
+	m.settingsList.Cursor = row
+	m.settingsList.Scroll = 0
 }
 
 // SettingsBack leaves the action rows for the list, and reports whether there
@@ -379,14 +379,14 @@ func (m *OS) SettingsBack() bool {
 // esc goes back from the action rows.
 var (
 	agentsHints = []overlay.Hint{
-		{Key: "↑↓", Label: "move"},
+		{Key: hintListMove, Label: "move"},
 		{Key: "enter", Label: "choose"},
 		{Key: "tab", Label: "section"},
 		{Key: "/", Label: "search"},
 		{Key: "esc", Label: "close"},
 	}
 	agentsActionHints = []overlay.Hint{
-		{Key: "↑↓", Label: "move"},
+		{Key: hintListMove, Label: "move"},
 		{Key: "enter", Label: "confirm"},
 		{Key: "tab", Label: "section"},
 		{Key: "esc", Label: "back"},

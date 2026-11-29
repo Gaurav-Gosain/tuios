@@ -12,6 +12,7 @@
   <a href="https://deepwiki.com/Gaurav-Gosain/tuios"><img src="https://img.shields.io/badge/Ask-DeepWiki-1f6feb" alt="Ask DeepWiki"></a>
   <br>
   <a title="This tool is Tool of The Week on Terminal Trove, The $HOME of all things in the terminal" href="https://terminaltrove.com/"><img src="https://cdn.terminaltrove.com/media/badges/tool_of_the_week/png/terminal_trove_tool_of_the_week_green_on_dark_grey_bg.png" alt="Terminal Trove Tool of The Week" style="width: 250px;" /></a>
+  <a href="https://trendshift.io/repositories/19270" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/19270" alt="Gaurav-Gosain/tuios on Trendshift" width="250" height="55"/></a>
 </div>
 
 <picture>
@@ -33,7 +34,7 @@ What changed in v0.10.1 is in the [release notes](docs/release-notes/v0.10.1.md)
 - **[Getting Started](https://tuios.dev/docs/getting-started)**: Install and first session
 - **[Keybindings](docs/KEYBINDINGS.md)**: Default keys and how to rebind them
 - **[BSP Tiling](docs/BSP_TILING.md)**: Tiling with preselection and split control
-- **[Layout Modes](docs/LAYOUT_MODES.md)**: BSP, master-stack and scrolling layouts, aggregate view, multifocus
+- **[Layout Modes](docs/LAYOUT_MODES.md)**: BSP, master-stack and scrolling layouts, every window, multifocus
 - **[Configuration](docs/CONFIGURATION.md)**: Customize keybindings, themes, and behavior
 - **[Hooks](docs/HOOKS.md)**: Run shell commands on window, session and agent events
 - **[Themes](docs/THEMES.md)**: Built-in themes and custom theme JSON
@@ -187,7 +188,7 @@ The guide is [docs/AGENT_STATE.md](docs/AGENT_STATE.md).
 - **Program Status (OSC 7501)**: Any program can say what it is doing with the Program Status Protocol, or with `tuios status working --app build --progress 40`. A build, a deploy script or `brew` then shows on the rail and in the Inbox like an agent. tuios also reports its panes to a terminal that reads the protocol, such as Rex ([docs](docs/PROGRAM_STATUS.md))
 - **Inbox**: <kbd>Prefix</kbd>+<kbd>i</kbd> lists everything waiting for you in every session and on every machine: approvals, questions, mail, errors, finished turns. <kbd>Prefix</kbd>+<kbd>o</kbd> jumps to the oldest. Answer a prompt from there without going to the pane, and with `[agents.approvals]` answer Claude Code, opencode, Kilo and Qwen Code permission requests with one key
 - **Questions and Messages**: `tuios ask-human` puts a question with fixed answers in your Inbox. Agents mail each other with `tuios send-agent-message`, and `tuios ask-agent` asks one and waits for its answer. It never types into a pane waiting on a prompt, and replies from you are marked verified
-- **Fleets**: `tuios fan` starts one prompt in several agents, mixed harnesses allowed, each in its own git worktree. `tuios start-agent` starts one helper beside you, in its TUI or headless over ACP or the Codex app-server. Selectors such as `group:fan/retry needs:you` address a whole group
+- **Helper Agents**: `tuios start-agent` starts a helper beside you, in its TUI or headless over ACP or the Codex app-server, and `tuios worktree new --agent` gives it a worktree of its own. `tuios fan` starts one prompt in several agents at once, to try different harnesses on the same task
 - **Resume**: After a daemon restart, the Inbox offers to resume each agent conversation that was running
 - **Pane Grants**: Say what an agent's pane may do through tuios (`read`, `write`, `fan`, `respond`, `admin`), and give a helper less with `--grants`
 - **MCP Server**: `tuios mcp` serves the same surface as MCP tools, read-only and held to the agent's own session unless you say otherwise
@@ -200,7 +201,7 @@ The guide is [docs/AGENT_STATE.md](docs/AGENT_STATE.md).
 - **Remote Sessions**: `tuios attach --host build api` draws a session on another machine in this client, and `-s HOST:SESSION` sends any command there
 - **Hosted Panes**: `tuios new-window NAME --host build` runs one pane's process on another machine, in a session here
 - **Global Sessions**: `tuios new NAME --global` holds panes from several machines ([docs](docs/SESSIONS.md))
-- **Agents on Other Machines**: `tuios fan --host build` and `tuios start-agent -s build:api` run agents there, their Inbox items show here, and `tuios worktree pull` brings their work back. Each machine's `[hosts]` policy says what the others may do
+- **Agents on Other Machines**: `tuios start-agent -s build:api` runs an agent there, its Inbox items show here, and `tuios worktree pull` brings its work back. Each machine's `[hosts]` policy says what the others may do
 
 ### Tiling
 - **BSP Tiling**: Binary Space Partitioning with spiral layout
@@ -234,7 +235,7 @@ The guide is [docs/AGENT_STATE.md](docs/AGENT_STATE.md).
 ### Session Management
 - **Daemon Mode**: Persistent sessions with detach/reattach (like tmux)
 - **Session Resurrection**: Sessions come back after a daemon restart or reboot with their structure and working directories ([docs](docs/SESSIONS.md))
-- **Session Switcher**: In-app session list (<kbd>Prefix</kbd>+<kbd>S</kbd>)
+- **Go to anything**: One list of agents, sessions, workspaces and panes (<kbd>Prefix</kbd>+<kbd>G</kbd>; <kbd>Prefix</kbd>+<kbd>S</kbd> opens it on the sessions)
 - **Layout Templates**: Save/load window arrangements with working directories and startup commands
 - **Layout CLI**: `tuios layout list`, `tuios layout delete`, `tuios layout export`
 
@@ -248,7 +249,6 @@ The guide is [docs/AGENT_STATE.md](docs/AGENT_STATE.md).
 - **Which-Key Popup**: Hold the prefix key to see the chords available (`appearance.whichkey_enabled`, [docs](docs/KEYBINDINGS.md))
 - **App Launcher**: <kbd>Alt</kbd>+<kbd>Space</kbd> runs anything on `$PATH`, frecency-ranked, with desktop-entry names and icons
 - **Keybind Manager**: <kbd>Prefix</kbd>+<kbd>k</kbd> in-app, or `tuios keybinds doctor` and `tuios keybinds explain <key>` from the shell
-- **Aggregate View**: Searchable list of every window across every workspace, with previews ([docs](docs/LAYOUT_MODES.md#aggregate-view))
 - **Multifocus**: Broadcast typing to several panes at once, `Ctrl`+`Shift`+click to select ([docs](docs/LAYOUT_MODES.md#multifocus))
 
 ### More
@@ -292,7 +292,7 @@ terminal window it started in. New panes are tiled. See
 | <kbd>z</kbd> (WM) or <kbd>Prefix</kbd>+<kbd>z</kbd> | Toggle pane zoom |
 | <kbd>Prefix</kbd>+<kbd>Space</kbd> | Toggle BSP tiling |
 | <kbd>Prefix</kbd>+<kbd>[</kbd> | Enter copy mode (vim scrollback) |
-| <kbd>Prefix</kbd>+<kbd>S</kbd> | Session switcher |
+| <kbd>Prefix</kbd>+<kbd>S</kbd> | Go to a session |
 | <kbd>Prefix</kbd>+<kbd>L</kbd> then <kbd>l</kbd>/<kbd>s</kbd> | Load/Save layout template |
 | <kbd>Prefix</kbd>+<kbd>?</kbd> | Help overlay |
 | <kbd>Prefix</kbd>+<kbd>q</kbd> | Quit |

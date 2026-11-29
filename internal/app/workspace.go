@@ -90,7 +90,7 @@ func (m *OS) PrevWorkspace() { m.cycleWorkspace(-1) }
 // current one, as tmux's last-window does. Two presses go back and forth.
 func (m *OS) LastWorkspace() {
 	if m.lastWorkspace < 1 || m.lastWorkspace == m.CurrentWorkspace {
-		m.ShowNotification("No last workspace", "info", m.Settings.NotificationDuration)
+		m.ShowNotification("No last "+m.workspaceWord(), "info", m.Settings.NotificationDuration)
 		return
 	}
 	m.SwitchToWorkspace(m.lastWorkspace)
@@ -104,7 +104,7 @@ func (m *OS) BreakPane() {
 	case m.FocusedWindow < 0 || m.FocusedWindow >= len(m.Windows):
 		return
 	case ws == 0:
-		m.ShowNotification("Every workspace has a pane", "info", m.Settings.NotificationDuration)
+		m.ShowNotification("Every "+m.workspaceWord()+" has a pane", "info", m.Settings.NotificationDuration)
 		return
 	}
 	m.MoveWindowToWorkspaceAndFollow(m.FocusedWindow, ws)
@@ -143,11 +143,6 @@ func (m *OS) openPaneOnEmptyWorkspace(from, workspace int, fromPane *terminal.Wi
 		}
 	}
 	if m.IsDaemonSession && m.DaemonClient != nil {
-		// A daemon too old for the request would open the pane on the
-		// workspace the person left, or pull the session over to it.
-		if !m.DaemonClient.EmptyWorkspacePanes() {
-			return
-		}
 		// A pane already asked for and not yet here: a switch back and
 		// forth asks for nothing more. This only saves a shell. The daemon
 		// opens one pane per workspace whatever reaches it (see
@@ -277,6 +272,13 @@ func (m *OS) switchToWorkspaceHeld(workspace, focusTarget int) {
 	if workspace == m.CurrentWorkspace {
 		return
 	}
+	// A resize in flight is abandoned on the workspace it started on. It moves
+	// the held pane's neighbours as well as the pane, by ResizeVisual, and its
+	// cancel lays the layout again from the tree to put them back, which only
+	// covers the workspace on screen. Cancelled after the switch, the
+	// neighbours kept a rectangle their guests were never told, and the next
+	// PTY sync resized them for it.
+	m.CancelWindowResize()
 	// The labels are on a pane of the workspace being left.
 	m.CloseHints()
 	m.ClosePaneLabels()
@@ -411,7 +413,11 @@ func (m *OS) switchToWorkspaceHeld(workspace, focusTarget int) {
 	// retile lays the custom layout out again in the new box.
 	if m.AutoTiling && (!m.WorkspaceHasCustom[workspace] || m.tiledLayoutStale()) {
 		m.LogInfo("Auto-tiling workspace %d (no custom layout)", workspace)
+		// Nobody saw the workspace change while it was off screen, so the
+		// panes land where the layout puts them, slide or no slide.
+		m.arriving = true
 		m.TileVisibleWorkspaceWindows()
+		m.arriving = false
 	} else {
 		m.settleBorderMode(workspace)
 	}
@@ -540,6 +546,17 @@ func (m *OS) MoveWindowToWorkspace(windowIndex int, workspace int) {
 
 // MoveWindowToWorkspaceAndFollow moves a window to the specified workspace and switches to that workspace.
 func (m *OS) MoveWindowToWorkspaceAndFollow(windowIndex int, workspace int) {
+	// One settled size per pane for the whole move. It retiles the workspace the
+	// pane leaves, switches to the one it joins and gives the pane the focus,
+	// and a zoom follows the focus: announced as each step went, the moved pane
+	// was told the size it had in the new workspace's tiling and then the size
+	// of its zoom.
+	m.settleSizes(func() { m.moveWindowToWorkspaceAndFollow(windowIndex, workspace) })
+}
+
+// moveWindowToWorkspaceAndFollow is MoveWindowToWorkspaceAndFollow with the
+// announcements already held.
+func (m *OS) moveWindowToWorkspaceAndFollow(windowIndex int, workspace int) {
 	if windowIndex < 0 || windowIndex >= len(m.Windows) {
 		return
 	}

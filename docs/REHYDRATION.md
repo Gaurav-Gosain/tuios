@@ -657,6 +657,56 @@ program that repaints on SIGWINCH draws its screen whole again. A shell prompt
 is not repainted, and what scrolled by during the hole is not in the
 scrollback. See [SESSIONS.md](SESSIONS.md#limits).
 
+## Kitty images
+
+A snapshot holds cells. A kitty image is not in a cell: the host terminal draws
+it. So a pane restored from a snapshot came back with its text and without its
+images, on attach and on a switch back to its session (#2616).
+
+The daemon keeps the kitty graphics commands of each pane
+(`internal/session/kitty_replay.go`). It keeps each command as the program sent
+it, with the cell the cursor was on. On the main screen the row counts from the
+start of the scrollback, so it stays correct while the pane scrolls. A client
+that draws kitty images asks for the commands with the snapshot
+(`GetTerminalStatePayload.Graphics`). It runs them through the pane's emulator
+after the snapshot, with the cursor that the passthrough reads set to each
+command's cell (`internal/app/kitty_replay.go`). The program gets no reply,
+and its cursor does not move.
+
+The log keeps only what can still be on the screen:
+
+- A new upload of a named image replaces the old one and its placements, as in
+  kitty. The new upload reuses the buffer of the old one.
+- A delete of all images (`d=a`, `d=A`), of one image (`d=i`, `d=I`,
+  `d=n`, `d=N`) or of a range of ids (`d=r`, `d=R`) removes those commands.
+  The log keeps a delete by cell, column, row or z-index, and the client runs
+  it again. The daemon does not know how many cells an image covers.
+- A screen clear (ED 2) removes the commands of that screen. A full reset
+  (RIS) removes the commands of both screens. A change to or from the
+  alternate screen removes the commands of the alternate screen.
+- A command on a row that left the scrollback, by scrolling or by ED 3, goes
+  with the next command.
+
+A shared memory object (`t=s`) or a temporary file (`t=t`) is gone once the
+host reads it. So the daemon reads it when the command arrives, with the checks
+of a file read over a host link, and keeps the upload as a direct one (`t=d`).
+One pane reads at most 16 MiB a second this way, so most frames of a video
+sent this way are not kept. On macOS a shared memory object is not a file, and
+the daemon does not keep it. A file (`t=f`) stays, so the log keeps the path,
+and the client reads the file again through its own checks. The log does not
+keep animation frames.
+
+One pane keeps at most 16 MiB, and the daemon keeps at most 64 MiB for all
+panes. Past either limit, the oldest commands go first. An idle pane costs
+nothing.
+
+An image drawn with Unicode placeholder cells does not come back yet. The
+daemon's emulator drops placeholder cells, so the snapshot holds blanks where
+the cells were, and the replayed upload has no cells to fill.
+
+A workspace switch does not use the log. The client keeps the image on the
+host, hides it, and shows it again.
+
 ## What the wire still does not carry
 
 Known and deliberate, so the next person does not have to rediscover them:
@@ -720,7 +770,40 @@ it holds asks the daemon for a page of rows above a given position. The packed
 form is what makes such a page cheap, and the `have` field is already the
 client telling the daemon how much it holds; the missing piece is a request
 that names a row range instead of a count, and a scrollback anchor the client
-can hold across a page arriving. Nothing here is built yet.
+can hold across a page arriving.
+
+The request is built: a client reads the lines it does not hold by number
+(`MsgReadHistory`, the `remote-history` feature). The client still keeps
+`scrollback_lines` of its own.
+
+## A pane sent as frames
+
+A pane that floods can be sent to a client as frames of its screen instead of
+bytes (`MsgPTYFrame`, the `pty-frames` feature,
+`internal/session/pty_frames.go`). Each frame is a snapshot without history,
+with the stream position it ends at in `Seq`. The client applies it as a
+route applies a snapshot: it drops the output it has queued, takes the
+emulator to the frame's size and applies the state. It also drops its own
+history, because the frame does not say which lines scrolled off since the
+last bytes. The lines above the screen are then read from the daemon by
+number.
+
+When the pane is quiet again, the daemon rebuilds the stream from the last
+frame's `Seq` as `SubscribeFromSnapshot` does. So the invariant holds: the
+client holds the stream up to `Seq` by the frame, and gets the bytes after
+it.
+
+A kitty graphics command is the exception to "the daemon's screen is the
+client's screen". Only the client moves the cursor past an image it places,
+and only the client draws it. So a frame never passes over a graphics command
+the client has not got. The stream is rebuilt where the command starts, and
+the frame goes again with that position when only graphics commands come
+between.
+
+A client that lists `pty-frame-acks` reports each frame once it draws it
+(`MsgPTYFrameDrawn`). The daemon sends the next frame only after that
+report, or 100 ms after the last frame when no report comes. The report does
+not change the invariant: it only decides when the next frame goes.
 
 ## The ring's size
 

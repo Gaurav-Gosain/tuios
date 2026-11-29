@@ -62,7 +62,8 @@ func (c *wkColumn) width() int {
 	return w
 }
 
-// wkDescWidth is a line's description as drawn: a submenu carries a leading +.
+// wkDescWidth is a line's description as drawn: a submenu carries the
+// chevron at the right of its column, one cell, as the + it replaced did.
 func wkDescWidth(b *config.Keybinding) int {
 	w := lipgloss.Width(b.Description)
 	if b.Submenu {
@@ -462,26 +463,19 @@ func (m *OS) whichKeyMenu() (string, []config.KeybindingGroup) {
 			return m.Menu, nil
 		}
 		return kb.MenuTitle(m.Menu), config.MenuKeybindingGroups(kb, m.Menu)
-	case m.SubMenu == SubMenuWorkspace:
-		return "Workspace", menu("workspace")
 	case m.SubMenu == SubMenuMinimize:
+		// The restore row counts the minimized windows.
 		minimizedCount := 0
 		for _, win := range m.Windows {
 			if win.Minimized && win.Workspace == m.CurrentWorkspace && !win.IsScratch {
 				minimizedCount++
 			}
 		}
-		return "Minimize", config.PrefixMenuGroups(m.KeybindRegistry, "minimize", config.MenuState{Minimized: minimizedCount})
-	case m.SubMenu == SubMenuTiling:
-		return "Window", menu("window")
-	case m.SubMenu == SubMenuDebug:
-		return "Debug", menu("debug")
-	case m.SubMenu == SubMenuTape:
-		return "Tape", menu("tape")
-	case m.SubMenu == SubMenuLayout:
-		return "Layout", menu("layout")
-	case m.SubMenu == SubMenuTuios:
-		return "tuios", menu("tuios")
+		sub := subMenus[SubMenuMinimize]
+		return sub.title, config.PrefixMenuGroups(m.KeybindRegistry, sub.name, config.MenuState{Minimized: minimizedCount})
+	case m.SubMenu != SubMenuNone:
+		sub := subMenus[m.SubMenu]
+		return sub.title, menu(sub.name)
 	}
 	return "Prefix", m.prefixMenuGroups()
 }
@@ -529,7 +523,12 @@ func (m *OS) renderWhichKey() (string, int, int) {
 			key := keyStyle.Render(l.bind.Key) +
 				overlay.Style(bg).Render(strings.Repeat(" ", c.keyW-lipgloss.Width(l.bind.Key)+whichKeyKeyGap))
 			if l.bind.Submenu {
-				return overlay.Fill(key+subStyle.Render(overlay.Truncate("+"+l.bind.Description, descW)), w, bg)
+				// The label in line with the others, and the chevron at the
+				// right edge, as a right-click menu marks a submenu.
+				mark := chevron(&m.Settings)
+				desc := overlay.Truncate(l.bind.Description, max(descW-1, 1))
+				pad := max(descW-lipgloss.Width(desc)-lipgloss.Width(mark), 0)
+				return overlay.Fill(key+subStyle.Render(desc)+overlay.Style(bg).Render(strings.Repeat(" ", pad))+subStyle.Render(mark), w, bg)
 			}
 			return overlay.Fill(key+descStyle.Render(overlay.Truncate(l.bind.Description, descW)), w, bg)
 		case l.header != "":
@@ -579,7 +578,7 @@ func (m *OS) renderWhichKey() (string, int, int) {
 	pad := overlay.Style(bg).Render("  ")
 	blank := overlay.Style(bg).Render(strings.Repeat(" ", contentWidth+4))
 	lines := []string{blank,
-		pad + overlay.Fill(overlay.Style(bg).Foreground(pal.Fg).Bold(true).Render(overlay.Truncate(strings.ToLower(title), contentWidth)), contentWidth, bg) + pad,
+		pad + overlay.Fill(overlay.Style(bg).Foreground(pal.Fg).Bold(true).Render(overlay.Truncate(whichKeyTitle(title, m.Menu != ""), contentWidth)), contentWidth, bg) + pad,
 		pad + overlay.Rule(contentWidth, bg, pal) + pad,
 	}
 	for _, l := range body {
@@ -590,4 +589,14 @@ func (m *OS) renderWhichKey() (string, int, int) {
 	// panel keeps a hairline edge the way every Panel does.
 	lines = overlay.FrameBlock(lines, contentWidth+4, bg, pal)
 	return strings.Join(lines, "\n"), contentWidth + 4, len(lines)
+}
+
+// whichKeyTitle is the panel's title as drawn. The leader's own panels are in
+// lower case. A declared menu keeps the title its table gives, so "Menu"
+// stays "Menu".
+func whichKeyTitle(title string, declared bool) string {
+	if declared {
+		return title
+	}
+	return strings.ToLower(title)
 }

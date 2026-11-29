@@ -37,7 +37,7 @@ func TestScrollColumnsFollowTheClientsHello(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = conn.Close() })
 		c := &boundsClient{conn: conn}
-		c.send(t, MsgHello, &HelloPayload{Version: "test", PreferredCodec: "gob", Protocol: ProtocolVersion, LayoutTreeOps: true, ScrollColumnOps: ops})
+		c.send(t, MsgHello, &HelloPayload{Version: "test", Protocol: ProtocolVersion, LayoutTreeOps: true, ScrollColumnOps: ops})
 		var w WelcomePayload
 		if err := c.await(t, MsgWelcome).ParsePayload(&w); err != nil {
 			t.Fatalf("parse welcome: %v", err)

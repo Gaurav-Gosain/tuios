@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
 // adoptSessionLabels copies the daemon-owned labels off a state push. They are
@@ -30,6 +31,11 @@ func (m *OS) adoptSessionLabels(state *session.SessionState) {
 	// adoptWorkspaceRenumbering.
 	m.workspaceTabKeys = maps.Clone(state.WorkspaceTabKeys)
 	m.workspaceTabKeysKnown = true
+	// The OSC 1 names change rarely, and a push carries them every time, so
+	// an unchanged set is not copied again.
+	if !maps.Equal(m.paneIconNames, state.IconNames) {
+		m.paneIconNames = maps.Clone(state.IconNames)
+	}
 	if len(state.WorkspaceNames) == 0 {
 		m.WorkspaceNames = nil
 		return
@@ -178,12 +184,76 @@ func (m *OS) attachedAgentTitle() string {
 	return ""
 }
 
-// WorkspaceLabel is what to show for a workspace of the attached session. An
-// unnamed workspace reads back as its number, which is both its identity and
-// the label it has always shown.
+// workspaceDisplayNumber is the number a person sees and presses for the
+// daemon's workspace ws. The daemon numbers workspaces from 1; base_index
+// moves the label and every workspace digit key down by the same offset.
+// Scratch groups keep their own high numbering.
+func (m *OS) workspaceDisplayNumber(ws int) int {
+	if session.IsScratchWorkspace(ws) {
+		return ws
+	}
+	return ws - m.Settings.WorkspaceIndexOffset
+}
+
+// WorkspaceLabel is what to show for a workspace of the attached session: its
+// name, else the name its active pane's program gave with OSC 1, else its
+// number, which is its identity and the label it has always shown. Only OSC
+// 1 counts, not the title OSC 0 sets along with the icon name: shells and
+// agents send OSC 0 with every prompt, so a label that took it would follow
+// whatever ran last in every workspace.
 func (m *OS) WorkspaceLabel(ws int) string {
+	if name := m.workspaceGivenName(ws); name != "" {
+		return name
+	}
+	return strconv.Itoa(m.workspaceDisplayNumber(ws))
+}
+
+// workspaceGivenName is the name workspace ws has been given: its own name,
+// else the name its active pane's program gave with OSC 1. Empty when it has
+// neither, so a tab format can tell an unnamed workspace from one named after
+// its number.
+func (m *OS) workspaceGivenName(ws int) string {
 	if name := m.WorkspaceNames[ws]; name != "" {
 		return name
 	}
-	return strconv.Itoa(ws)
+	if w := m.workspaceActivePane(ws); w != nil {
+		return m.paneIconName(w)
+	}
+	return ""
+}
+
+// paneIconName is the name w's program gave with OSC 1. A daemon window's
+// comes with the daemon's state, which carries it for every pane, streamed or
+// not. A standalone window's comes from its own emulator.
+func (m *OS) paneIconName(w *terminal.Window) string {
+	if w.DaemonMode {
+		return m.paneIconNames[w.ID]
+	}
+	return w.IconName()
+}
+
+// workspaceActivePane is the pane that speaks for workspace ws: the focused
+// one while ws is in view, else the one it last had the focus on, else its
+// first pane, as a switch to it would choose. Minimized panes, the rail pane
+// and scratch panes never speak for it. Nil when no pane does.
+func (m *OS) workspaceActivePane(ws int) *terminal.Window {
+	speaks := func(i int) bool {
+		if i < 0 || i >= len(m.Windows) {
+			return false
+		}
+		w := m.Windows[i]
+		return w != nil && w.Workspace == ws && !w.Minimized && !hiddenFromLists(w)
+	}
+	if ws == m.CurrentWorkspace && speaks(m.FocusedWindow) {
+		return m.Windows[m.FocusedWindow]
+	}
+	if i, ok := m.WorkspaceFocus[ws]; ok && speaks(i) {
+		return m.Windows[i]
+	}
+	for i := range m.Windows {
+		if speaks(i) {
+			return m.Windows[i]
+		}
+	}
+	return nil
 }

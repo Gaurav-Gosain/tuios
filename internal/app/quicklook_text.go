@@ -61,6 +61,9 @@ const (
 	quickLookStart
 	quickLookEnd
 	quickLookSeek
+	// quickLookAt replaces the held text with the window at ql.atOff, where
+	// the ruler was moved to.
+	quickLookAt
 )
 
 // quickLookPromptKind is what the row at the bottom of a text is asking for.
@@ -153,29 +156,6 @@ func quickLookPercent(r *quickLookResult, scroll int) int64 {
 	return off * 100 / r.size
 }
 
-// quickLookBar draws the bar on the panel's edge that says where the top of the
-// panel is in the file, when the file does not fit.
-func quickLookBar(c *ckCanvas, pal overlay.Palette, x, top, rows int, r *quickLookResult, scroll int) {
-	if rows < 3 || r.size <= 0 || (!r.more && r.startOff == 0 && len(r.lines) <= rows) {
-		return
-	}
-	at := int(quickLookPercent(r, scroll)) * rows / 100
-	if !r.more && scroll+rows >= len(r.lines) {
-		at = rows - 1
-	}
-	glyph, thumb := "│", "┃"
-	if overlay.UseASCII() {
-		glyph, thumb = "|", "#"
-	}
-	for i := range rows {
-		seg := ckSeg{t: glyph, fg: pal.FgMute}
-		if i == min(at, rows-1) {
-			seg = ckSeg{t: thumb, fg: pal.AccentBright}
-		}
-		c.text(x, top+i, 0, seg)
-	}
-}
-
 // quickLookPage is how many lines half a page is.
 func (m *OS) quickLookPage() int {
 	_, bodyH := m.quickLookSize()
@@ -191,11 +171,15 @@ func (m *OS) quickLookPage() int {
 // Update reads the next window.
 func (m *OS) QuickLookScroll(lines int) bool {
 	ql := &m.quickLook
+	if ql.open && ql.quickLookOffMain() {
+		ql.viewScroll = max(ql.viewScroll+lines, 0)
+		return true
+	}
 	if !ql.open || !quickLookMoves(ql.res) {
 		return false
 	}
-	if ql.quickLookOffMain() {
-		ql.viewScroll = max(ql.viewScroll+lines, 0)
+	if ql.quickLookOnFolder() {
+		ql.quickLookSelect(lines)
 		return true
 	}
 	if quickLookPaged(ql.res) {
@@ -254,6 +238,13 @@ func (m *OS) QuickLookEdge(end bool) bool {
 		ql.viewScroll = 0
 		if end {
 			ql.viewScroll = 1 << 30
+		}
+		return true
+	}
+	if ql.quickLookOnFolder() {
+		ql.dirSel = 0
+		if end {
+			ql.dirSel = len(r.folder.Entries) - 1
 		}
 		return true
 	}
@@ -325,6 +316,8 @@ func (m *OS) quickLookWindow() tea.Cmd {
 		limit = int(r.startOff - offset)
 	case quickLookEnd:
 		offset = max(r.size-int64(limit), 0)
+	case quickLookAt:
+		offset = min(max(ql.atOff, 0), r.size)
 	}
 	seek := ql.seek
 	ql.fetching = true
@@ -525,6 +518,7 @@ func (m *OS) applyQuickLookWindow(msg quickLookWindowMsg) tea.Cmd {
 		n.parts = append([]quickLookPart{part}, r.parts...)
 		n.startOff = w.Offset
 		ql.scroll += len(msg.lines)
+		ql.cur.line += len(msg.lines)
 		switch {
 		case w.Offset == 0:
 			n.firstLine = 1
@@ -540,13 +534,18 @@ func (m *OS) applyQuickLookWindow(msg quickLookWindowMsg) tea.Cmd {
 			n.firstLine = 1
 		}
 		ql.scroll = 0
+		ql.cursorTo(0, 0)
 		if msg.move == quickLookEnd {
 			ql.scroll = 1 << 30
+			ql.cursorTo(len(n.lines)-1, 0)
 		}
 		if msg.move == quickLookSeek {
 			ql.resume = 0
 			if msg.seek.Line > 0 {
 				n.firstLine = int(msg.seek.Line)
+			}
+			if q := msg.seek.Find; q != "" && len(n.lines) > 0 {
+				ql.cursorTo(0, quickLookMatchCol(n.lines[0], q))
 			}
 		}
 	}
@@ -562,6 +561,7 @@ func (m *OS) applyQuickLookWindow(msg quickLookWindowMsg) tea.Cmd {
 			}
 			n.startOff += p.bytes
 			ql.scroll -= p.lines
+			ql.cur.line -= p.lines
 			if n.firstLine > 0 {
 				n.firstLine += p.lines
 			}
@@ -593,13 +593,13 @@ func quickLookDrawSearchRow(c *ckCanvas, pal overlay.Palette, ql *quickLookState
 	dim := func(t string) ckSeg { return ckSeg{t: t, fg: pal.FgDim} }
 	switch {
 	case ql.prompt == quickLookFindPrompt:
-		c.text(1, y, w-1, key("/ "), ckSeg{t: ql.input + "█", fg: pal.Fg}, dim("   Press enter to search."))
+		c.text(1, y, w-1, append(append([]ckSeg{key("/ ")}, quickLookPromptSegs(ql, pal)...), dim("   Press enter to search."))...)
 	case ql.prompt == quickLookLinePrompt:
 		word := "line"
 		if quickLookPaged(ql.res) {
 			word = strings.ToLower(quickLookUnit(ql.res))
 		}
-		c.text(1, y, w-1, key(": "), ckSeg{t: ql.input + "█", fg: pal.Fg}, dim("   Type a "+word+" number and press enter."))
+		c.text(1, y, w-1, append(append([]ckSeg{key(": ")}, quickLookPromptSegs(ql, pal)...), dim("   Type a "+word+" number and press enter."))...)
 	case ql.status != "":
 		segs := []ckSeg{}
 		if ql.query != "" && !ql.statusLine {
@@ -737,7 +737,8 @@ func (m *OS) QuickLookPromptOpen() bool {
 func (m *OS) QuickLookFind() {
 	ql := &m.quickLook
 	if quickLookText(ql.res) && !ql.quickLookOffMain() {
-		ql.prompt, ql.input, ql.status = quickLookFindPrompt, "", ""
+		ql.prompt, ql.status = quickLookFindPrompt, ""
+		ql.input.Set("")
 	}
 }
 
@@ -745,7 +746,8 @@ func (m *OS) QuickLookFind() {
 func (m *OS) QuickLookGoTo() {
 	ql := &m.quickLook
 	if quickLookText(ql.res) || quickLookPaged(ql.res) {
-		ql.prompt, ql.input, ql.status = quickLookLinePrompt, "", ""
+		ql.prompt, ql.status = quickLookLinePrompt, ""
+		ql.input.Set("")
 	}
 }
 
@@ -757,24 +759,30 @@ func (m *OS) QuickLookWrap() {
 	}
 }
 
-// QuickLookPromptType adds typed text to the prompt. A line number takes digits
-// only.
-func (m *OS) QuickLookPromptType(text string) {
+// QuickLookPromptKey applies one key press to the prompt (see lineKey).
+func (m *OS) QuickLookPromptKey(key, text string) {
 	ql := &m.quickLook
-	if ql.prompt == quickLookLinePrompt && strings.Trim(text, "0123456789") != "" {
-		return
-	}
-	if len(ql.input)+len(text) <= quickLookPromptMax {
-		ql.input += text
-	}
+	lineKey(&ql.input, key, text, ql.promptClean)
 }
 
-// QuickLookPromptBack takes the last character off the prompt.
-func (m *OS) QuickLookPromptBack() {
-	ql := &m.quickLook
-	if _, n := utf8.DecodeLastRuneInString(ql.input); n > 0 {
-		ql.input = ql.input[:len(ql.input)-n]
+// promptClean keeps what the prompt may take of typed text: a line number
+// takes digits only, and the prompt holds no more than quickLookPromptMax
+// bytes.
+func (ql *quickLookState) promptClean(text string) string {
+	text = cleanControl(text)
+	if ql.prompt == quickLookLinePrompt && strings.Trim(text, "0123456789") != "" {
+		return ""
 	}
+	if len(ql.input.String())+len(text) > quickLookPromptMax {
+		return ""
+	}
+	return text
+}
+
+// inputAt is the prompt's caret, in bytes from the start, for the frame key.
+func (ql *quickLookState) inputAt() int {
+	before, _, _ := ql.input.Parts()
+	return len(before)
 }
 
 // QuickLookPromptCancel closes the prompt.
@@ -783,8 +791,9 @@ func (m *OS) QuickLookPromptCancel() { m.quickLook.prompt = quickLookNoPrompt }
 // QuickLookPromptEnter runs what the prompt holds.
 func (m *OS) QuickLookPromptEnter() {
 	ql := &m.quickLook
-	kind, text := ql.prompt, ql.input
-	ql.prompt, ql.input = quickLookNoPrompt, ""
+	kind, text := ql.prompt, ql.input.String()
+	ql.prompt = quickLookNoPrompt
+	ql.input.Set("")
 	switch kind {
 	case quickLookFindPrompt:
 		if text == "" {
@@ -816,6 +825,7 @@ func (m *OS) QuickLookFindMove(forward bool) {
 		for i := top + 1; i < len(r.lines); i++ {
 			if quickLookMatch(r.lines[i], ql.query) {
 				ql.scroll = i
+				ql.cursorTo(i, quickLookMatchCol(r.lines[i], ql.query))
 				return
 			}
 		}
@@ -831,6 +841,7 @@ func (m *OS) QuickLookFindMove(forward bool) {
 	for i := min(top-1, len(r.lines)-1); i >= 0; i-- {
 		if quickLookMatch(r.lines[i], ql.query) {
 			ql.scroll = i
+			ql.cursorTo(i, quickLookMatchCol(r.lines[i], ql.query))
 			return
 		}
 	}
@@ -873,6 +884,7 @@ func (m *OS) quickLookGoToLine(n int64) {
 	if r.firstLine > 0 {
 		if i := n - int64(r.firstLine); i >= 0 && i < int64(len(r.lines)) {
 			ql.scroll = int(i)
+			ql.cursorTo(int(i), 0)
 			return
 		}
 	}
@@ -882,4 +894,13 @@ func (m *OS) quickLookGoToLine(n int64) {
 	}
 	ql.seek = session.PreviewSeek{Line: n}
 	ql.jump = quickLookSeek
+}
+
+// quickLookPromptSegs is the prompt's text with its caret drawn where it is.
+func quickLookPromptSegs(ql *quickLookState, pal overlay.Palette) []ckSeg {
+	before, at, after := ql.input.Parts()
+	if at == "" {
+		at = " "
+	}
+	return []ckSeg{{t: before, fg: pal.Fg}, {t: at, fg: pal.Canvas, bg: pal.Fg}, {t: after, fg: pal.Fg}}
 }

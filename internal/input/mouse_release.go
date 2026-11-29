@@ -34,7 +34,7 @@ func handleMouseRelease(msg tea.MouseReleaseMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.ReleaseClickReveal(msg.X, msg.Y)
 	}()
 
-	if o.QuickLookBarRelease() {
+	if o.QuickLookBarRelease() || o.CockpitImageRelease() {
 		return o, nil
 	}
 
@@ -45,8 +45,8 @@ func handleMouseRelease(msg tea.MouseReleaseMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	}
 
 	// A press on the picture-in-picture view was the view's, and so is its
-	// release. Without this the release of a click that jumped to the pinned
-	// pane went on to that pane as a release it never saw pressed.
+	// release. Otherwise a click that jumped to the pinned pane would send that
+	// pane a release it never saw pressed.
 	if o.PiPPressed {
 		o.PiPPressed = false
 		return o, nil
@@ -57,17 +57,35 @@ func handleMouseRelease(msg tea.MouseReleaseMsg, o *app.OS) (*app.OS, tea.Cmd) {
 
 	// End every overlay gesture before anything else. Both a grabbed panel and
 	// the accent picker's grab on its grid or hue strip end on this button, but
-	// only a panel drag consumes the release. Ending them together matters
-	// because the picker's grab used to be cleared only when a panel happened to
-	// be under drag as well, so a press in the picker left the colour following
-	// the pointer for the rest of the dialog's life.
-	// A card dragged on the task board's columns drops on the column under
-	// the pointer.
+	// only a panel drag consumes the release. End them together: the picker's
+	// grab must not wait for a panel drag, or the colour follows the pointer
+	// for the rest of the dialog's life.
+	// A selection in copy mode over quick look's text ends on the release,
+	// and copies.
+	// A press on quick look keeps its release, so the pane under the panel
+	// never hears a release it did not see pressed.
+	if taken, cmd := quickLookCopyRelease(o); o.QuickLookLetGo() || taken {
+		return o, cmd
+	}
 	if mouse := msg.Mouse(); o.ShowInbox {
+		// A selection in the thread ends on the release, and copies.
+		if taken, cmd := cockpitMouseRelease(o); taken {
+			o.OverlayMouseRelease()
+			return o, cmd
+		}
+		// A card dragged on the task board's columns drops on the column
+		// under the pointer.
 		if cmd, ok := o.CockpitRelease(mouse.X, mouse.Y); ok {
 			o.OverlayMouseRelease()
 			return o, cmd
 		}
+	}
+	// Rows of the Files view held by the pointer drop on the target under
+	// it. See files_view_drag.go.
+	if o.FilesDragActive() {
+		mouse := msg.Mouse()
+		o.OverlayMouseRelease()
+		return o, o.FilesDragRelease(mouse.X, mouse.Y, mouse.Mod.Contains(tea.ModAlt))
 	}
 	panelDrag := o.OverlayDragActive()
 	o.OverlayMouseRelease()
@@ -75,7 +93,6 @@ func handleMouseRelease(msg tea.MouseReleaseMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		return o, nil
 	}
 
-	// Reset pointer shape on release
 	o.ResetPointerShape()
 
 	// The release of a drag between panes is the drop, wherever it lands: a
@@ -170,7 +187,7 @@ func handleMouseRelease(msg tea.MouseReleaseMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if o.RightClickPending {
 		o.RightClickPending = false
 		mouse := msg.Mouse()
-		if abs(mouse.X-o.RightPressX)+abs(mouse.Y-o.RightPressY) < rightClickDragThreshold {
+		if abs(mouse.X-o.RightPressX)+abs(mouse.Y-o.RightPressY) < o.DragThreshold() {
 			cancelRightClickResize(o)
 			o.OpenContextMenu(o.RightPressX, o.RightPressY)
 			return o, nil
@@ -186,7 +203,7 @@ func handleMouseRelease(msg tea.MouseReleaseMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.ClickToTypePending = false
 		mouse := msg.Mouse()
 		if mouse.Button == tea.MouseLeft && o.Mode == app.WindowManagementMode &&
-			abs(mouse.X-o.DragStartX)+abs(mouse.Y-o.DragStartY) < clickToTypeDragThreshold {
+			abs(mouse.X-o.DragStartX)+abs(mouse.Y-o.DragStartY) < o.DragThreshold() {
 			enterTerminalOnRelease = true
 		}
 	}
@@ -201,7 +218,6 @@ func handleMouseRelease(msg tea.MouseReleaseMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		focusedWindow := o.GetFocusedWindow()
 		if paneTakesMouse(o, focusedWindow) {
 			mouse := msg.Mouse()
-			// Convert to terminal-relative coordinates (0-based)
 			termX, termY, inContent := focusedWindow.ScreenToTerminal(mouse.X, mouse.Y)
 			// Check if release is within terminal content area
 			if inContent {
@@ -217,7 +233,6 @@ func handleMouseRelease(msg tea.MouseReleaseMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		}
 	}
 
-	// Clear scrollbar drag
 	if o.ScrollbarDragging {
 		o.ScrollbarDragging = false
 		o.ScrollbarDragWindowIndex = -1
@@ -228,10 +243,12 @@ func handleMouseRelease(msg tea.MouseReleaseMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		return o, nil
 	}
 
-	// Handle copy mode mouse release
 	if o.Dragging && o.DraggedWindowIndex >= 0 && o.DraggedWindowIndex < len(o.Windows) {
 		draggedWindow := o.Windows[o.DraggedWindowIndex]
-		if draggedWindow.InCopyMode() {
+		// A text selection never marks its pane as being moved; a move by the
+		// title bar does, and a pane in copy mode can be moved too. That move
+		// goes on to the drop below like any other.
+		if draggedWindow.InCopyMode() && !draggedWindow.IsBeingManipulated {
 			// Selection is complete: copy it if the user wants that, then clean
 			// up drag state and stop auto-scroll.
 			cmd := finishMouseSelection(o, draggedWindow)
@@ -264,7 +281,7 @@ func handleMouseRelease(msg tea.MouseReleaseMsg, o *app.OS) (*app.OS, tea.Cmd) {
 			// branch below does; the strip is only re-laid when the columns
 			// really changed, so a dropped pane never scrolls the strip.
 			swapped := false
-			if dragDistance >= tiledDragThreshold {
+			if dragDistance >= o.DragThreshold() {
 				if target := o.DropTargetAt(mouse.X, mouse.Y); target >= 0 {
 					sl := o.GetOrCreateScrollingLayout()
 					draggedIntID := o.GetWindowIntID(draggedWindow.ID)
@@ -298,7 +315,7 @@ func handleMouseRelease(msg tea.MouseReleaseMsg, o *app.OS) (*app.OS, tea.Cmd) {
 				snapBack(o, draggedWindow)
 			}
 			o.DraggedWindowIndex = -1
-		} else if dragDistance >= tiledDragThreshold {
+		} else if dragDistance >= o.DragThreshold() {
 			// This was an actual drag. In BSP a drop on a pane's edge splits
 			// it (see app.TiledDropAt); anywhere else on a pane swaps the two.
 			// An edge drop that would leave the tree as it is snaps back
@@ -325,9 +342,7 @@ func handleMouseRelease(msg tea.MouseReleaseMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if o.Dragging && !o.AutoTiling && o.DraggedWindowIndex >= 0 && o.DraggedWindowIndex < len(o.Windows) {
 		mouse := msg.Mouse()
 		dragDistance := abs(mouse.X-o.DragStartX) + abs(mouse.Y-o.DragStartY)
-		const dragThreshold = 5
-
-		if dragDistance >= dragThreshold {
+		if dragDistance >= o.DragThreshold() {
 			// Detect edge zones for snapping
 			// The zone rule lives with the bounds rule in internal/app, so the
 			// region the zones sit on and the region a snap fills cannot disagree.
@@ -340,7 +355,6 @@ func handleMouseRelease(msg tea.MouseReleaseMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.DraggedWindowIndex = -1
 	}
 
-	// Clean up interaction state on mouse release
 	if o.Dragging || o.Resizing {
 		wasResizing := o.Resizing
 		// Save the dragged/resized window index before anything clears it
@@ -469,14 +483,10 @@ func handleMouseRelease(msg tea.MouseReleaseMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	return o, settleCmd
 }
 
-// tiledDragThreshold is how far, in cells, a tiled pane must move from where
-// the press was before its release counts as a drop rather than a click. The
-// drop-zone highlight uses it too, so it never shows a drop the release would
-// not make.
-const tiledDragThreshold = 5
-
 // tiledDragDistance is how far the pointer at x, y is from where the drag
-// started, the distance tiledDragThreshold is measured in.
+// started. A tiled pane released at least mouse.drag_threshold from there is
+// dropped, and one released nearer is put back. The drop-zone highlight asks
+// the same question, so it never shows a drop the release would not make.
 func tiledDragDistance(o *app.OS, x, y int) int {
 	return abs(x-o.DragStartX) + abs(y-o.DragStartY)
 }
@@ -486,15 +496,6 @@ func tiledDragDistance(o *app.OS, x, y int) int {
 func snapBack(o *app.OS, win *terminal.Window) {
 	o.ReturnToDragSlot(win)
 }
-
-// rightClickDragThreshold and clickToTypeDragThreshold separate a click from a
-// drag, in summed cell movement, matching the drag threshold the left-button
-// window drag already uses.
-const (
-	rightClickDragThreshold  = 5
-	clickToTypeDragThreshold = 5
-	ctrlDragThreshold        = 5
-)
 
 // cancelRightClickResize unwinds the resize a plain right press set up, so the
 // release can open the context menu instead. The press may have applied a few

@@ -38,40 +38,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 	m.OverlayHits = m.OverlayHits[:0]
 	m.reconcileOverlayZOrder()
 
-	isRecording := m.TapeRecorder != nil && m.TapeRecorder.IsRecording()
-
-	// The badge is the recording light and the prefix light. It used to carry
-	// the clock as well, which is why show_clock appeared to do nothing to the
-	// dock: the option drew this instead. The clock is a dock component now,
-	// placed beside the meters it behaves like, so the two cannot double up.
-	// An armed leader shows on the dock's mode pill when the dock has one.
-	// The badge stays the way to see it with the dock hidden.
-	// In lock mode the badge also says unlocked, for every menu the leader
-	// opens and for a menu held after a repeatable action.
-	unlockBadge := m.lockPillShown() && m.prefixArmed() && !m.prefixPillShown()
-	prefixBadge := (m.PrefixActive || unlockBadge) && !m.prefixPillShown()
-	// Nest mode goes on the badge when no mode pill can carry it.
-	nestBadge := m.Nested() && !m.modePillShown()
-	if isRecording || prefixBadge || nestBadge {
-		// The reading comes from the clock component, so the badge and a clock
-		// cell on the dock can never disagree, and so the format is the one
-		// [dock.clock] asked for rather than the one that used to be spelled
-		// here in a string literal.
-		currentTime := m.DockClockText()
-		var statusText string
-
-		if isRecording {
-			statusText = config.TapeRecordingIndicator + " | " + currentTime
-		} else if unlockBadge {
-			statusText = "PREFIX " + m.Settings.GetDockLockIcon(false) + " | " + currentTime
-		} else if prefixBadge {
-			statusText = "PREFIX | " + currentTime
-		} else if nestBadge {
-			statusText = m.nestLabel() + " | " + currentTime
-		} else {
-			statusText = currentTime
-		}
-
+	if statusText, kind := m.statusBadge(); kind != badgeNone {
 		// The badge rests on the same Panel step the rest of the chrome does and
 		// only lights up for a state the user is holding: the prefix is a mode
 		// waiting for a key, and recording is the one that writes to disk.
@@ -82,21 +49,22 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 			Bold(true).
 			Padding(0, 1)
 
-		switch {
-		case isRecording:
+		switch kind {
+		case badgeRecording:
 			timeStyle = timeStyle.Background(pal.Warn).Foreground(theme.ContrastText(pal.Warn))
-		case prefixBadge:
+		case badgeLeader:
 			timeStyle = timeStyle.Background(pal.Warning).Foreground(theme.ContrastText(pal.Warning))
-		case nestBadge:
+		case badgeNest:
 			timeStyle = timeStyle.Background(pal.Info).Foreground(theme.ContrastText(pal.Info))
+		case badgeKeyMode:
+			timeStyle = timeStyle.Background(pal.Accent).Foreground(theme.ContrastText(pal.Accent))
 		}
 
 		renderedTime := timeStyle.Render(statusText)
 
-		timeX := 1
 		timeLayer := lipgloss.NewLayer(renderedTime).
-			X(timeX).
-			Y(m.GetTimeYPosition()).
+			X(badgeX).
+			Y(m.badgeY(kind)).
 			Z(config.ZIndexTime).
 			ID("time")
 
@@ -162,7 +130,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 		// chip took the splash from three rows of hints to four on a narrow
 		// terminal, and the box then squeezed out the subtitle to fit.
 		hints := make([]string, 0, 4)
-		for _, h := range []overlay.Hint{
+		hintList := []overlay.Hint{
 			{Key: "n", Label: "new window"},
 			// The splash is what somebody with no session is looking at, so
 			// the way to make one belongs on it. It was on neither the splash
@@ -172,16 +140,29 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 			{Key: "?", Label: "help"},
 			{Key: ",", Label: "settings"},
 			m.welcomePresetChip(),
-		} {
+		}
+		// The first start asks its question in the place of the hints. See
+		// welcome_choice.go.
+		if m.WelcomeQuestionShown() {
+			hintList = nil
+		} else if m.Settings.Simple {
+			// The Simple profile's words: a terminal, and no key picker.
+			hintList = []overlay.Hint{{Key: "n", Label: "new terminal"}, {Key: "?", Label: "help"}, {Key: ",", Label: "settings"}}
+		}
+		for _, h := range hintList {
 			if h.Key == "" {
 				continue
 			}
 			hints = append(hints, overlay.KeyBadge(h.Key, ui)+
 				lipgloss.NewStyle().Foreground(ui.FgDim).Render(" "+h.Label))
 		}
-		parts = append(parts, "", lipgloss.NewStyle().
-			Align(lipgloss.Center).
-			Render(packHints(hints, avail)))
+		if m.WelcomeQuestionShown() {
+			parts = append(parts, "", lipgloss.JoinVertical(lipgloss.Left, m.welcomeQuestionLines(avail)...))
+		} else {
+			parts = append(parts, "", lipgloss.NewStyle().
+				Align(lipgloss.Center).
+				Render(packHints(hints, avail)))
+		}
 
 		content := lipgloss.JoinVertical(lipgloss.Center, squeezeLines(parts, availRows)...)
 
@@ -209,6 +190,9 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 			box,
 		)
 
+		if m.WelcomeQuestionShown() {
+			m.recordWelcomeChoices(centeredContent, m.viewReserve().Left, m.viewReserve().Top)
+		}
 		welcomeLayer := lipgloss.NewLayer(centeredContent).
 			X(m.viewReserve().Left).Y(m.viewReserve().Top).Z(1).ID("welcome")
 
@@ -223,11 +207,6 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 	if m.ShowLauncher {
 		content, geo, rows := m.renderLauncher()
 		layers = m.placeOverlayPanel(layers, "launcher", content, geo, rows)
-	}
-
-	if m.ShowSessionSwitcher {
-		content, geo, rows := m.renderSessionSwitcher()
-		layers = m.placeOverlayPanel(layers, "session", content, geo, rows)
 	}
 
 	if m.ShowAgentMail {
@@ -245,14 +224,19 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 		}
 	}
 
+	// The Files view fills the screen between the dock's rows, like the
+	// agents view. See files_view.go.
+	if m.explorer.open {
+		if content, y, w, h := m.renderFilesView(); content != "" {
+			z := m.overlayZ(overlayKindFiles)
+			m.OverlayHits = append(m.OverlayHits, overlayPanelHit{Kind: overlayKindFiles, OriginY: y, Z: z, Geo: overlay.Geometry{Width: w, Height: h}})
+			layers = append(layers, lipgloss.NewLayer(content).X(0).Y(y).Z(z).ID(overlayKindFiles))
+		}
+	}
+
 	if m.gotoPicker.open {
 		content, geo, rows := m.renderGotoPicker()
 		layers = m.placeOverlayPanel(layers, "goto", content, geo, rows)
-	}
-
-	if m.ShowWorkspaceSwitcher {
-		content, geo, rows := m.renderWorkspaceSwitcher()
-		layers = m.placeOverlayPanel(layers, "workspace", content, geo, rows)
 	}
 
 	if m.buffers.open {
@@ -352,11 +336,6 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 			X(x).Y(y).Z(config.ZIndexOverlayBase).ID("rename"))
 	}
 
-	if m.ShowAggregateView {
-		content, geo, rows := m.renderAggregateView()
-		layers = m.placeOverlayPanel(layers, "aggregate", content, geo, rows)
-	}
-
 	if m.ShowScrollbackBrowser {
 		browserContent := m.renderScrollbackBrowser()
 		if browserContent != "" {
@@ -407,9 +386,20 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 
 	// Quick look sits under every dialog: it follows the rail's cursor and
 	// takes no key, so a dialog opened from the rail has to draw over it.
+	// Opened on a path from a pane or the agents view, it has no rail under
+	// it and takes every key, so it is drawn above every panel, the agents
+	// view among them.
 	if m.quickLook.open {
 		content, x, y := m.renderQuickLook()
-		layers = append(layers, lipgloss.NewLayer(content).X(x).Y(y).Z(config.ZIndexLogs).ID(overlayKindQuickLook))
+		z := config.ZIndexLogs
+		switch {
+		case m.quickLook.free:
+			z = config.ZIndexOverlayBase + len(m.OverlayZOrder)
+		case m.quickLook.files:
+			// Beside the Files view's list, over the view.
+			z = m.overlayZ(overlayKindFiles) + 1
+		}
+		layers = append(layers, lipgloss.NewLayer(content).X(x).Y(y).Z(z).ID(overlayKindQuickLook))
 	}
 
 	if m.FilePromptOpen() {
@@ -525,7 +515,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 	showScriptIndicator := m.tapeStatusShown()
 	if m.ScriptMode && !m.ScriptFinishedTime.IsZero() {
 		elapsed := time.Since(m.ScriptFinishedTime)
-		if elapsed > scriptDoneLinger {
+		if elapsed > m.scriptDoneLinger() {
 			showScriptIndicator = false
 		}
 	}
@@ -597,7 +587,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 		layers = append(layers, scriptLayer)
 	}
 
-	if m.PrefixActive && !m.ShowHelp && m.Settings.WhichKeyEnabled && time.Since(m.LastPrefixTime) > config.WhichKeyDelay {
+	if m.PrefixActive && !m.ShowHelp && m.Settings.WhichKeyEnabled && time.Since(m.LastPrefixTime) > m.Settings.WhichKeyDelay() {
 		renderedOverlay, overlayWidth, overlayHeight := m.renderWhichKey()
 		var overlayX, overlayY int
 
@@ -611,31 +601,35 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 		if room := m.ViewContentWidth(); overlayWidth+4 <= room {
 			regionX, regionW = m.viewReserve().Left, room
 		}
+		// Each corner is a point two cells in from the region's corner (one
+		// row down at the top), and the panel opens from it toward the
+		// middle, through overlay.Place. A binding list taller than the
+		// screen starts below the top dock rather than off the top, hiding
+		// the first entries with no way to reach them.
+		screen := overlay.Rect{X0: 0, Y0: m.viewReserve().Top, X1: renderWidth, Y1: renderHeight}
+		left, right := regionX+2, regionX+regionW-2
+		top, bottom := 1, renderHeight-2
+		var corner overlay.Rect
+		var place overlay.Placement
 		switch m.Settings.WhichKeyPosition {
 		case "top-left":
-			overlayX = regionX + 2
-			overlayY = 1
+			corner, place = overlay.Rect{X0: left, Y0: top, X1: left, Y1: top}, overlay.Placement{Side: overlay.SideBelow}
 		case "top-right":
-			overlayX = regionX + regionW - overlayWidth - 2
-			overlayY = 1
+			corner, place = overlay.Rect{X0: right, Y0: top, X1: right, Y1: top}, overlay.Placement{Side: overlay.SideBelow, Align: overlay.AlignEnd}
 		case "bottom-left":
-			overlayX = regionX + 2
-			overlayY = renderHeight - overlayHeight - 2
-		case "center":
-			// The screen centre, where the panels are centred.
-			overlayX = (renderWidth - overlayWidth) / 2
-			overlayY = (renderHeight - overlayHeight) / 2
+			corner, place = overlay.Rect{X0: left, Y0: bottom, X1: left, Y1: bottom}, overlay.Placement{Side: overlay.SideAbove}
 		default:
-			overlayX = regionX + regionW - overlayWidth - 2
-			overlayY = renderHeight - overlayHeight - 2
+			corner, place = overlay.Rect{X0: right, Y0: bottom, X1: right, Y1: bottom}, overlay.Placement{Side: overlay.SideAbove, Align: overlay.AlignEnd}
+		}
+		if m.Settings.WhichKeyPosition == "center" {
+			// The screen centre, where the panels are centred: no anchor.
+			overlayX, overlayY = overlay.Clamp((renderWidth-overlayWidth)/2, (renderHeight-overlayHeight)/2, overlayWidth, overlayHeight, screen)
+		} else {
+			overlayX, overlayY, _ = overlay.Place(corner, overlayWidth, overlayHeight, screen, place)
 		}
 		if regionW == renderWidth {
 			overlayX = m.railCoverX(overlayX, overlayWidth, renderWidth)
 		}
-		// A binding list taller than the screen would otherwise be positioned
-		// off the top, hiding the first entries with no way to reach them.
-		overlayX = max(min(overlayX, renderWidth-overlayWidth), 0)
-		overlayY = max(min(overlayY, renderHeight-overlayHeight), m.viewReserve().Top, 0)
 
 		// A menu opened over an overlay (the Inbox, the rail's preview, the
 		// review) is drawn above that overlay, and above every other, as its
@@ -667,7 +661,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 		focusedWindow.CopyMode.Active &&
 		focusedWindow.CopyMode.State == terminal.CopyModeSearch {
 
-		searchQuery := focusedWindow.CopyMode.SearchQuery
+		searchQuery := focusedWindow.CopyMode.SearchQuery()
 		matchCount := len(focusedWindow.CopyMode.SearchMatches)
 		currentMatch := focusedWindow.CopyMode.CurrentMatch
 
@@ -683,12 +677,16 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 		if focusedWindow.CopyMode.SearchBackward {
 			prompt = "?"
 		}
-		body := overlay.Style(bg).Foreground(pal.Fg).Render(prompt+searchQuery) +
-			overlay.Cursor(" ", bg, pal.Fg)
+		// The query with its caret where it is, as wide as it is, up to what
+		// the pane has room for.
+		before, at, after := focusedWindow.CopyMode.Search.Parts()
+		room := min(lipgloss.Width(before+at+after)+1, max(focusedWindow.Width-24, 8))
+		body := overlay.Style(bg).Foreground(pal.Fg).Render(prompt) +
+			overlay.FieldLine(before, at, after, room, bg, pal.Fg)
 		switch {
 		case matchCount > 0:
 			body += overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).
-				Render(fmt.Sprintf(" [%d/%s]", currentMatch+1, terminal.SearchMatchCount(matchCount)))
+				Render(fmt.Sprintf(" [%d/%s]", currentMatch+1, terminal.SearchMatchCount(matchCount, m.Settings.SearchMaxMatches)))
 		case searchQuery != "":
 			body += overlay.Style(bg).Foreground(pal.FgMute).Render(" [0]")
 		}
@@ -780,4 +778,95 @@ func packHints(hints []string, avail int) string {
 		cur = h
 	}
 	return strings.Join(append(rows, cur), "\n")
+}
+
+// badgeX is the column the floating badge starts at, on GetTimeYPosition's row.
+const badgeX = 1
+
+// badgeKind is the state the floating badge shows.
+type badgeKind uint8
+
+const (
+	badgeNone badgeKind = iota
+	badgeRecording
+	// badgeLeader is an armed leader with no mode pill to show it on. It lasts
+	// only while the leader waits for its key, and is drawn over the panes like
+	// the which-key menu of the same state. See checkGuestCellsAreNotPaintedOver.
+	badgeLeader
+	badgeNest
+	// badgeKeyMode is a key mode that is on, with no dock to draw its chip.
+	badgeKeyMode
+)
+
+// statusBadge is the floating badge's text and the state it shows.
+//
+// The badge is the recording light and the prefix light. It used to carry
+// the clock as well, which is why show_clock appeared to do nothing to the
+// dock: the option drew this instead. The clock is a dock component now,
+// placed beside the meters it behaves like, so the two cannot double up.
+// An armed leader shows on the dock's mode pill when the dock has one.
+// The badge stays the way to see it with the dock hidden.
+// In lock mode the badge also says unlocked, for every menu the leader
+// opens and for a menu held after a repeatable action.
+func (m *OS) statusBadge() (string, badgeKind) {
+	kind, unlock := m.statusBadgeKind()
+	if kind == badgeNone {
+		return "", badgeNone
+	}
+	// The reading comes from the clock component, so the badge and a clock
+	// cell on the dock can never disagree, and so the format is the one
+	// [dock.clock] asked for rather than the one that used to be spelled
+	// here in a string literal.
+	currentTime := m.DockClockText()
+	switch {
+	case kind == badgeRecording:
+		return config.TapeRecordingIndicator + " | " + currentTime, kind
+	case kind == badgeLeader && unlock:
+		return "PREFIX " + m.Settings.GetDockLockIcon(false) + " | " + currentTime, kind
+	case kind == badgeLeader:
+		return "PREFIX | " + currentTime, kind
+	case kind == badgeKeyMode:
+		return m.keyModeLabel() + " | " + currentTime, kind
+	default:
+		return m.nestLabel() + " | " + currentTime, kind
+	}
+}
+
+// statusBadgeKind is the state the floating badge shows, without its text, and
+// whether an armed leader shows as unlocked. OwnLayoutReserve asks it after
+// every message, so it formats nothing.
+func (m *OS) statusBadgeKind() (badgeKind, bool) {
+	unlockBadge := m.lockPillShown() && m.prefixArmed() && !m.prefixPillShown()
+	switch {
+	case m.TapeRecorder != nil && m.TapeRecorder.IsRecording():
+		return badgeRecording, false
+	case (m.PrefixActive || unlockBadge) && !m.prefixPillShown():
+		return badgeLeader, unlockBadge
+	// Nest mode goes on the badge when no mode pill can carry it.
+	case m.Nested() && !m.modePillShown():
+		return badgeNest, false
+	// A key mode goes on the badge when there is no dock to draw its chip.
+	case m.Settings.DockbarPosition == "hidden" && m.KeyModeOn():
+		return badgeKeyMode, false
+	}
+	return badgeNone, false
+}
+
+// badgeRowReserved reports whether the layout keeps the badge's row free of
+// panes. It is the one place that decides where a lasting badge may sit.
+//
+// The badge floats on the panes' outer edge row (GetTimeYPosition). A pane
+// that draws its own border has its border there, which is chrome, so the
+// badge covers nothing a guest wrote. Borderless panes (shared borders under
+// tiling) have their first or last line of output there. The recording badge
+// and the nest badge last as long as their state does, so on borderless panes
+// that row is taken from the panes while one shows. The leader badge lasts
+// only until the next key and is drawn over the panes like the which-key menu
+// of the same state, so it moves no pane.
+func (m *OS) badgeRowReserved() bool {
+	if !m.panesBorderless() {
+		return false
+	}
+	kind, _ := m.statusBadgeKind()
+	return kind == badgeRecording || kind == badgeNest || kind == badgeKeyMode
 }

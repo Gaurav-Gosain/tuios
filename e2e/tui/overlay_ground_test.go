@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -55,19 +56,71 @@ import (
 // clients leaving hard tabs on, the stream check fails.
 
 // artifactDir is where a test's frames are kept: $TUIOS_E2E_FRAMES when that
-// is set, else tuios-e2e-artifacts under the temporary directory, in a
-// directory named for the test.
+// is set, in a directory named for the test. Without it the frames go to a
+// folder of the test's own that is removed when the test ends, so an ordinary
+// run leaves nothing in the temp dir. A test that fails first copies its folder
+// to failedArtifactRoot, outside the run's folder, so the frames of a failure
+// survive the run and a person can open them.
 func artifactDir(t *testing.T) string {
 	t.Helper()
+	name := regexp.MustCompile(`[^A-Za-z0-9_.-]+`).ReplaceAllString(t.Name(), "_")
 	root := os.Getenv("TUIOS_E2E_FRAMES")
 	if root == "" {
-		root = filepath.Join(os.TempDir(), "tuios-e2e-artifacts")
+		return scratchArtifactDir(t, name)
 	}
-	dir := filepath.Join(root, regexp.MustCompile(`[^A-Za-z0-9_.-]+`).ReplaceAllString(t.Name(), "_"))
+	dir := filepath.Join(root, name)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatalf("make the artifact directory: %v", err)
 	}
 	return dir
+}
+
+var (
+	scratchArtifactMu   sync.Mutex
+	scratchArtifactDirs = map[string]string{}
+)
+
+// scratchArtifactDir is the same folder for every call of one test, made once.
+func scratchArtifactDir(t *testing.T, name string) string {
+	scratchArtifactMu.Lock()
+	defer scratchArtifactMu.Unlock()
+	if dir, ok := scratchArtifactDirs[name]; ok {
+		return dir
+	}
+	dir := t.TempDir()
+	scratchArtifactDirs[name] = dir
+	// Cleanups run last in, first out: this one runs before t.TempDir removes dir.
+	t.Cleanup(func() {
+		scratchArtifactMu.Lock()
+		delete(scratchArtifactDirs, name)
+		scratchArtifactMu.Unlock()
+		if t.Failed() {
+			keepFailedArtifacts(t, dir, name)
+		}
+	})
+	return dir
+}
+
+// failedArtifactRoot is where the frames of a failed test are kept when
+// TUIOS_E2E_FRAMES is not set. It is not under the run's folder, which the run
+// removes, and a later run replaces the folder of a test with the same name.
+const failedArtifactRoot = "/tmp/tuios-e2e-artifacts"
+
+// keepFailedArtifacts copies dir to failedArtifactRoot/name and says where.
+func keepFailedArtifacts(t *testing.T, dir, name string) {
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) == 0 {
+		return
+	}
+	dst := filepath.Join(failedArtifactRoot, name)
+	if err := os.RemoveAll(dst); err != nil {
+		t.Logf("keep the frames of %s: %v", name, err)
+		return
+	}
+	if err := os.CopyFS(dst, os.DirFS(dir)); err != nil {
+		t.Logf("keep the frames of %s: %v", name, err)
+		return
+	}
+	t.Logf("frames of the failed test kept in %s", dst)
 }
 
 // saveArtifact writes the screen, plain and styled, into dir.
@@ -376,9 +429,9 @@ func groundSteps() []groundStep {
 			close: []any{tuitest.Esc}},
 		{name: "launcher", fresh: true, titled: true, keys: []any{altSpace}, want: []string{launcherTitle},
 			close: []any{tuitest.Esc}},
-		{name: "sessions", fresh: true, titled: true, keys: []any{tuitest.Ctrl('b'), "S"}, want: []string{"Sessions", "e2e-agent"},
+		{name: "sessions", fresh: true, titled: true, keys: []any{tuitest.Ctrl('b'), "S"}, want: []string{"Go to", "e2e-agent"},
 			close: []any{tuitest.Esc}},
-		{name: "workspaces", fresh: true, titled: true, keys: []any{tuitest.Ctrl('b'), "W"}, want: []string{"Workspaces"},
+		{name: "workspaces", fresh: true, titled: true, keys: []any{tuitest.Ctrl('b'), "W"}, want: []string{"Go to", "workspace"},
 			close: []any{tuitest.Esc}},
 		{name: "mail", fresh: true, titled: true, keys: []any{tuitest.Ctrl('b'), "M", "m"}, want: []string{"No mail."},
 			close: []any{tuitest.Esc, tuitest.Esc}},
@@ -408,7 +461,7 @@ func TestEveryOverlayOwnsItsGround(t *testing.T) {
 					var closed groundCells
 					for _, st := range groundSteps() {
 						if st.fresh {
-							if err := term.WaitStable(uiTimeout); err != nil {
+							if err := settleScreen(term, uiTimeout); err != nil {
 								t.Fatalf("%s: the screen never settled before opening: %v", st.name, err)
 							}
 							closed = readCells(term.Screen())
@@ -419,7 +472,7 @@ func TestEveryOverlayOwnsItsGround(t *testing.T) {
 							st.do(t, term)
 						}
 						waitScreen(t, term, st.name+" never drew", st.want...)
-						if err := term.WaitStable(uiTimeout); err != nil {
+						if err := settleScreen(term, uiTimeout); err != nil {
 							t.Fatalf("%s: the screen never settled: %v", st.name, err)
 						}
 						s := term.Screen()
@@ -468,7 +521,6 @@ func waitGone(t *testing.T, term *tuitest.Terminal, what, text string) {
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return !strings.Contains(s.Text(), text) }, uiTimeout); err != nil {
 		t.Fatalf("%s did not close: %v\n%s", what, err, term.Snapshot())
 	}
-	time.Sleep(insertGuard)
 }
 
 // descriptionsAligned fails unless which-key's descriptions start on one

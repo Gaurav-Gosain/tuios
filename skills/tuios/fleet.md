@@ -3,6 +3,29 @@
 How to start several agents, give each its own checkout, address them as a
 group, and keep or drop their work.
 
+## Which one
+
+To start an agent:
+
+| You want | Run | Pick it when |
+| --- | --- | --- |
+| One agent, one worktree, one task | `tuios worktree new feat/retry --base main --agent claude --detach --prompt 'Add a retry.'` | The default. The agent gets its own branch, checkout and session, and the command returns once it took the task. |
+| The same task tried by several agents | `tuios fan 3 --agent claude 'Add a retry.'` | You want attempts to compare, and keep one. |
+| A child that reports back to you | `tuios delegate --isolation worktree --role implementation 'Add a retry.'` | You end your turn and want its answer as mail. Without `--isolation worktree` it works in your folder. |
+| A helper in your folder, beside you | `tuios start-agent claude --name reviewer --prompt 'Review the diff.'` | The work needs no checkout of its own, such as a review. |
+
+Do not make the worktree with `git worktree` and then a session with
+`tuios new`: `worktree new` does both, and `tuios new` adds a shell pane.
+
+To give an agent work:
+
+| You want | Run | Pick it when |
+| --- | --- | --- |
+| Its first task, as it starts | `--prompt` on `worktree new`, `start-agent` or `fan` | Always, for the first task. The prompt waits for the agent to be at its prompt. |
+| Its next task, once it is at rest | `tuios queue -s SESSION -w NAME 'Then run the migrations.'` | The agent is busy, and you do not wait for it. |
+| An answer, now | `tuios ask-agent -s SESSION -w NAME 'Is the retry safe?'` | You block until it answers: 5 minutes by default, more with `--timeout`. |
+| A note it reads when it can | `tuios send-agent-message -s SESSION -w NAME 'main moved, rebase'` | It types nothing. Use it for news, not for a task. |
+
 ## Many panes at once: selectors
 
 A window id names one pane. A selector names every agent pane that fits a
@@ -69,6 +92,7 @@ groups such sessions under their repository.
 ```sh
 tuios worktree new feat/retry --base main --detach
 tuios worktree new feat/retry-2 --agent claude --detach
+tuios worktree new feat/retry-3 --agent claude --detach --prompt 'Add a retry with backoff.'
 tuios worktree ls
 tuios worktree diff api-feat-retry --stat
 ```
@@ -79,7 +103,10 @@ from the result rather than guess it. A `warning` in the result says the
 folder is inside the repository and git does not ignore it. Tell the person;
 do not edit `.gitignore` for them.
 `--agent` names an agent CLI the way you type it and starts it instead of a
-shell. `worktree ls` (the `list-worktrees` verb) reports each session's rolled-up
+shell. `--prompt` is its first task: typed once the agent is at its prompt,
+checked the way `fan` checks it, and the command returns once the agent took
+it. When it did not, the command says why and exits 1. Read the pane before
+you send it again. `worktree ls` (the `list-worktrees` verb) reports each session's rolled-up
 `state` and `gone` when the directory was removed; the verb with
 `"changes": true` also counts uncommitted changes and commits ahead of the base,
 and reports `merged`: true when the branch has commits of its own and its base,
@@ -88,6 +115,18 @@ A merge commit, a fast-forward, a rebase and a squash all count. No fetch runs.
 
 A person makes the same from the client: `Ctrl+B U` (action `new_worktree`)
 asks for a branch name and uses the repository of the focused pane's folder.
+
+In a jj repository the worktree is a jj workspace, and the branch is a
+bookmark made on its working copy (`--base` defaults to `trunk()`). The rail
+also groups jj workspaces made outside tuios. `worktree rm` runs
+`jj workspace forget`: the work stays in the workspace's commit, so nothing
+is stashed. It refuses without `--force` while the workspace holds a file jj
+did not record, such as a new file over `snapshot.max-new-file-size`.
+`tuios review` of a jj workspace covers the whole stack from
+`fork_point(trunk() | @)`, and `--base` also takes a jj revset.
+`worktree ls` counts from the commit that holds the work (`@`, or `@-` when
+`@` is empty), and a workspace made without `--base` reads as merged into
+`trunk()`; its own commits are the ones its bookmark is on.
 
 ### Setup before the agent
 
@@ -182,6 +221,7 @@ grant and `compare-fan` needs `read`, and both reach only your own fan group.
 ```sh
 tuios review api-fan-add-retry-backoff-http-2
 tuios review api-fan-add-retry-backoff-http-2 --against api-fan-add-retry-backoff-http
+tuios review api-fan-add-retry-backoff-http-2 --origins --json
 tuios review note -s api-fan-add-retry-backoff-http-2 api/retry.go:42 'log the attempt number here too'
 tuios review notes -s api-fan-add-retry-backoff-http-2
 tuios review send -s api-fan-add-retry-backoff-http-2
@@ -190,12 +230,17 @@ tuios review send -s api-fan-add-retry-backoff-http-2
 `tuios review` (the `review-diff` verb) is the diff of a pane's worktree
 against the base it was made from, committed and uncommitted work together,
 untracked files included, read without touching its index or files. Its
-answer is marked `untrusted`: it is the repository's text. `review note`
+answer is marked `untrusted`: it is the repository's text. `--origins` names who
+made each hunk: an agent and its turn, or the person. With `--json` each hunk
+has `origin` and `also`, places in `authors` from 1, `unsure`, and `who`, the
+words the review view shows. `review note`
 (`review-note`) leaves a note on a line, or with `--hunk` on a hunk; the note
 keeps the line's text and follows it as the file changes, or is marked
-outdated when the line is gone. `review send` (`send-review`) sends the unsent
-notes to the agent as one message through the delivery queue, typed when it
-comes to rest. From a pane, `review-diff` needs `read` in your own session and
+outdated when the line is gone. `--to PANE` gives the note to another agent
+pane of the session in the same worktree, and `--to person` keeps it for the
+person. `review send` (`send-review`) sends the unsent notes through the
+delivery queue, one message to each agent they go to, typed when it comes to
+rest. A note kept for the person is never sent. From a pane, `review-diff` needs `read` in your own session and
 fan group, `review-note` and `send-review` need `write`, and you may change or
 remove only the notes you wrote. You may add notes only on a pane you could
 type into (one that holds nothing you do not). The message says it is from
@@ -263,6 +308,12 @@ A script outside the parent's pane names the parent with `--parent WINDOW_ID`.
 A pane may name itself or a pane it could type into. The person may name any
 agent pane. A chain stops at 8 agents, and a deeper start is refused. When a
 parent closes, its children keep the link, marked `gone`.
+
+The person can set a lower cap with `agents.max_depth` in `config.toml`. A
+pane that the person opens is at depth 0, and each pane that a pane opens is
+one deeper. A shell pane counts too. A start past the cap is refused, whatever
+grants you hold. Then do the work in your own pane, or tell your parent what
+you need.
 
 ### Headless, over a protocol
 

@@ -13,10 +13,12 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
+	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/risk"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
+	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
 // Widths of the cockpit's columns, by the width of the screen. See
@@ -37,7 +39,11 @@ type ckLook struct {
 	add, del               color.Color
 	attnTint, busyTint     color.Color
 	okTint, warnTint       color.Color
-	nerd, ascii            bool
+	// accTint is the ground of a reply marker the list does not know.
+	accTint color.Color
+	// infoTint is the ground of a context marker, such as New or Changed.
+	infoTint    color.Color
+	nerd, ascii bool
 }
 
 // ckLookKey is what a look was built from.
@@ -59,7 +65,7 @@ type ckLookKey struct {
 // cached frame.
 func (m *OS) cockpitLook() ckLook {
 	ck := &m.Inbox.ck
-	pal := theme.UI()
+	pal := m.cockpitPalette()
 	key := ckLookKey{theme: theme.Generation(), depth: pal.Depth, ascii: overlay.UseASCII(), plain: m.Settings.NoNerdFont,
 		canvas: pal.Canvas, panel: pal.Panel, fg: pal.Fg, accent: pal.Accent, glyphs: theme.Glyphs()}
 	if ck.lookAt != key || ck.look.pal.Canvas == nil {
@@ -67,6 +73,51 @@ func (m *OS) cockpitLook() ckLook {
 		ck.lookGen++
 	}
 	return ck.look
+}
+
+// cockpitPalette is the palette the agents view is drawn in. With no theme
+// on a light terminal it is the ramp the rail and the dock take from the
+// terminal's ground, so the view is light where they are: the dialogs' constant
+// ramp is a dark one, and the view fills the screen as they do. Otherwise it
+// is theme.UI, which a light theme already makes light.
+//
+// The rail's ramp keeps the accents the dark ramp was tuned for, and a bright
+// green check or yellow mark fades on a light panel: each state ink is moved
+// to read on the panel, the ground most of the view's marks sit on, as a
+// mark is held to MarkFloor rather than to text contrast so it keeps its hue.
+func (m *OS) cockpitPalette() overlay.Palette {
+	if theme.Current() == nil && m.host.bg != nil && m.host.light {
+		ck := &m.Inbox.ck
+		p := m.groundUI()
+		key := ckHostPalKey{host: m.host.gen, theme: theme.Generation(), depth: p.Depth, panel: p.Panel}
+		if hp := &ck.hostPal; hp.ok && hp.at == key {
+			return hp.pal
+		}
+		for _, c := range []*color.Color{&p.Success, &p.Warn, &p.Warning, &p.Attention, &p.Busy, &p.Info, &p.Accent, &p.AccentBright, &p.Selected} {
+			if *c != nil {
+				*c = overlay.ReadableAt(*c, p.Panel, overlay.MarkFloor)
+			}
+		}
+		ck.hostPal = ckHostPal{pal: p, at: key, ok: true}
+		return p
+	}
+	return theme.UI()
+}
+
+// ckHostPal is the agents view's palette on a light host, and what it was
+// built from.
+type ckHostPal struct {
+	pal overlay.Palette
+	at  ckHostPalKey
+	ok  bool
+}
+
+// ckHostPalKey is what the agents view's palette on a light host is built
+// from.
+type ckHostPalKey struct {
+	host, theme uint64
+	depth       overlay.Depth
+	panel       color.Color
 }
 
 // cockpitLookGen is the generation of the look in force, built now if the
@@ -90,6 +141,7 @@ func (m *OS) buildCockpitLook(pal overlay.Palette) ckLook {
 	l.del = overlay.MixColors(pal.Warn, pal.FgDim, 0.4)
 	tint := func(c color.Color) color.Color { return overlay.MixColors(c, pal.Canvas, 0.8) }
 	l.attnTint, l.busyTint, l.okTint, l.warnTint = tint(pal.Attention), tint(pal.Busy), tint(pal.Success), tint(pal.Warn)
+	l.accTint, l.infoTint = tint(pal.Accent), tint(pal.Info)
 	switch pal.Depth {
 	case overlay.Depth256:
 		l.cursor = overlay.Apart256(l.cursor, pal.Panel)
@@ -97,15 +149,17 @@ func (m *OS) buildCockpitLook(pal overlay.Palette) ckLook {
 		l.add, l.del = overlay.To256(l.add), overlay.To256(l.del)
 		l.attnTint, l.busyTint = overlay.To256(l.attnTint), overlay.To256(l.busyTint)
 		l.okTint, l.warnTint = overlay.To256(l.okTint), overlay.To256(l.warnTint)
+		l.accTint, l.infoTint = overlay.To256(l.accTint), overlay.To256(l.infoTint)
 	case overlay.Depth16:
 		l.cursor, l.hover = overlay.NoColor, overlay.NoColor
 		l.attnTint, l.busyTint, l.okTint, l.warnTint = overlay.NoColor, overlay.NoColor, overlay.NoColor, overlay.NoColor
+		l.accTint, l.infoTint = overlay.NoColor, overlay.NoColor
 		l.add, l.del = pal.Success, pal.Warn
 		l.edge, l.edgePanel = pal.Edge, pal.Edge
 	}
 	p := &l.pal
 	for _, c := range []*color.Color{&l.canvas, &l.panel, &l.cursor, &l.hover, &l.edge, &l.edgePanel, &l.add, &l.del,
-		&l.attnTint, &l.busyTint, &l.okTint, &l.warnTint, &p.Canvas, &p.Panel, &p.Surface, &p.Card, &p.Fg, &p.FgDim,
+		&l.attnTint, &l.busyTint, &l.okTint, &l.warnTint, &l.accTint, &p.Canvas, &p.Panel, &p.Surface, &p.Card, &p.Fg, &p.FgDim,
 		&p.FgMute, &p.Accent, &p.AccentBright, &p.PillFg, &p.Warn, &p.Success, &p.Warning, &p.Attention, &p.Busy, &p.Edge} {
 		*c = ckFlat(*c)
 	}
@@ -140,6 +194,7 @@ var (
 	ckGlyphReview  = ckGlyph{"", "√", "v"}
 	ckGlyphFailed  = ckGlyph{"", "×", "x"}
 	ckGlyphIdle    = ckGlyph{"○", "○", "o"}
+	ckGlyphLimit   = ckGlyph{"\U000f051f", "▼", "="}
 	ckGlyphHost    = ckGlyph{"\U000f048b", "@", "@"}
 	ckGlyphBranch  = ckGlyph{"", "", "br"}
 	ckGlyphFold    = ckGlyph{"\ueab6", "˃", ">"}
@@ -149,6 +204,7 @@ var (
 	ckGlyphPR      = ckGlyph{"\uf407", "PR", "PR"}
 	ckGlyphFan     = ckGlyph{"\uf192", "+", "+"}
 	ckGlyphUnseen  = ckGlyph{"•", "•", "*"}
+	ckGlyphPin     = ckGlyph{"\uf435", "↑", "^"}
 )
 
 // g picks the form the terminal can draw.
@@ -182,6 +238,8 @@ func (l ckLook) ckMark(state string, doneSeen bool) (string, color.Color) {
 		return l.ckStateMark(state, ckGlyphNeeds), l.pal.Attention
 	case "errored":
 		return l.ckStateMark(state, ckGlyphFailed), l.pal.Warn
+	case "limit_reached":
+		return l.ckStateMark(state, ckGlyphLimit), l.pal.Warn
 	case "working":
 		return l.ckStateMark(state, ckGlyphWorking), l.pal.Busy
 	case "done":
@@ -237,6 +295,8 @@ type ckFrameKey struct {
 	// tml moves with every repaint of a surface, which the Artifacts tab
 	// may draw, and art with the tab's own state.
 	tml, art uint64
+	// link is the link under the pointer, which the frame underlines.
+	link ckLinkRun
 }
 
 // renderCockpit draws the cockpit over the screen between the dock's rows,
@@ -265,6 +325,7 @@ func (m *OS) renderCockpit() (string, int, int, int) {
 		open: st.threads.open, daemon: m.IsDaemonSession, keys: m.KeybindRegistry, hosts: m.federationGen,
 		depth: l.pal.Depth, ascii: l.ascii, nerd: l.nerd, snoozes: st.life.ShowSnoozed,
 		tml: m.tml.gen + m.tml.setGen<<32, art: ck.art.gen,
+		link: ck.linkHover,
 	}
 	if e, ok := m.cockpitAgent(); ok {
 		if t := st.threads.byKey[agentKey(e)]; t != nil {
@@ -285,8 +346,10 @@ func (m *OS) renderCockpit() (string, int, int, int) {
 	}
 	m.tickStats.Cockpit++
 	ck.canvas = ck.canvas.reset(w, h, l.canvas)
+	ck.canvasTop = top
 	c := ck.canvas
 	ck.hits = ck.hits[:0]
+	ck.code = ckCodeView{}
 	ck.fleetW = 0
 	ck.liveShown = false
 	if ck.spawn != nil {
@@ -294,6 +357,7 @@ func (m *OS) renderCockpit() (string, int, int, int) {
 	} else {
 		m.drawCockpit(c, l, top, now)
 		m.drawCockpitMenu(c, l, top)
+		m.drawCockpitLinkHover(c, top)
 	}
 	ck.frame, ck.frameAt = c.render(), key
 	if transient {
@@ -328,6 +392,7 @@ func (m *OS) drawCockpitUnderSheet(c *ckCanvas, l ckLook, top int, now time.Time
 		}
 	}
 	ck.hits = ck.hits[:0]
+	ck.code = ckCodeView{}
 	m.drawSpawnSheet(c, l, top)
 }
 
@@ -339,6 +404,8 @@ func (m *OS) drawCockpit(c *ckCanvas, l ckLook, top int, now time.Time) {
 	ck.stripShown = false
 	ck.regionBox = [ckRegions]ckRegionBox{}
 	ck.div.x0, ck.div.x1 = 0, 0
+	// A frame that returns before the layout is known leaves the keys free.
+	ck.sideRoom, ck.focusShown = true, true
 	hdrY := 0
 	if c.h >= 32 {
 		hdrY = 1
@@ -362,7 +429,24 @@ func (m *OS) drawCockpit(c *ckCanvas, l ckLook, top int, now time.Time) {
 	m.drawCockpitHeader(c, l, hdrY, top)
 
 	if m.kanbanOn() && m.kanbanDrawable() {
-		m.drawKanban(c, l, colTop, colBot, top)
+		pv := &ck.kb.pv
+		pv.box, pv.edge.x0, pv.edge.x1 = overlay.Rect{}, 0, 0
+		pw, side := m.kbPreviewSide(c.w)
+		kw := c.w
+		if side {
+			kw = c.w - pw - 1
+		}
+		m.drawKanban(c, l, colTop, colBot, top, kw)
+		if m.kbPreviewShown() {
+			sheet := !side
+			if pv.zoom {
+				// Zoomed: the whole body, as a panel from the left edge.
+				m.drawKanbanPreview(c, l, 1, c.w-1, colTop, colBot, top, false, now)
+				pv.edge.x0, pv.edge.x1 = 0, 0
+			} else {
+				m.drawKanbanPreview(c, l, kw+1, pw, colTop, colBot, top, sheet, now)
+			}
+		}
 		m.drawCockpitHints(c, l, hintsY, now)
 		return
 	}
@@ -398,6 +482,7 @@ func (m *OS) drawCockpit(c *ckCanvas, l ckLook, top int, now time.Time) {
 	case c.w < ckOneColumn:
 		focusW = 0
 	}
+	ck.sideRoom, ck.focusShown = cockpitSideRoom(c.w, focusW), focusW > 0
 	// A zoom shows the focused region alone over the body.
 	zoom := ckRegionList
 	if ck.zoom && c.w >= ckOneColumn && !strip {
@@ -483,7 +568,13 @@ func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 	st := &m.Inbox
 	ck := &st.ck
 	pal := l.pal
-	x := c.text(2, y, 0, ckSeg{t: "Agents", fg: pal.Fg, attrs: ckBold}) + 3
+	x := c.text(2, y, 0, ckSeg{t: "Agents", fg: pal.Fg, attrs: ckBold})
+	if m.AttachedHost != "" {
+		// The view is the attached machine's daemon's (inbox_route.go), so
+		// this machine's own agents are not in it. The title says whose it is.
+		x = c.text(x, y, 0, ckSeg{t: " on " + ckHostLabel(m.AttachedHost), fg: pal.Fg, attrs: ckBold})
+	}
+	x += 3
 	// The controls with a dropdown say where they are drawn this frame; one
 	// not drawn has no place to open its menu from.
 	clear(ck.anchors)
@@ -512,22 +603,30 @@ func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 		{l.ckStateMark("done", ckGlyphReview), pal.Success, counts[ckReview], "to review", ckReview},
 		{l.ckStateMark("idle", ckGlyphIdle), pal.FgMute, counts[ckIdle] + counts[ckSettled], "idle", ckIdle},
 	}
+	// The search box has a width of its own, set by the screen alone, so it
+	// never moves or goes as the counts change, and what is left of the row
+	// goes to the controls before it: each one that does not fit gives way.
+	btnW := ckWidth(ckSeg{t: " + New agent "})
+	sw := min(38, max(18, (c.w-2-btnW)/3))
+	sx := c.w - 2 - btnW - 2 - sw
+	fits := func(segs ...ckSeg) bool { return x+ckWidth(segs...) <= sx-3 }
 	// The counts say their words when the row has room for them beside the
-	// search and the button, and only their marks otherwise.
+	// search and the button, and only their marks otherwise. Needs you keeps
+	// its words: it is the count the person acts on.
 	full := x
 	for i, k := range cnts {
 		if k.n > 0 || i == 0 {
 			full += ckWidth(ckSeg{t: k.g + " " + strconv.Itoa(k.n) + " " + k.words}) + 3
 		}
 	}
-	compact := full > c.w-2-ckWidth(ckSeg{t: " + New agent "})-16
+	compact := full > sx-3
 	for i, k := range cnts {
 		on := !ck.board && ck.chip == k.group+1
 		if k.n == 0 && i > 0 && !on {
 			continue
 		}
 		segs := []ckSeg{{t: k.g + " ", fg: k.ink}, {t: strconv.Itoa(k.n), fg: pal.Fg, attrs: ckBold}}
-		if !compact {
+		if !compact || i == 0 {
 			segs = append(segs, ckSeg{t: " " + k.words, fg: pal.FgDim})
 		}
 		x0 := x
@@ -549,14 +648,49 @@ func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 		}
 		ck.hits = append(ck.hits, ckHit{x0: x0, y0: top + y, x1: x - 3, y1: top + y + 1, kind: ckHitAction, action: action})
 	}
+	if m.cockpitSearched() {
+		// The list is narrowed by the search line, which may be shut, so the
+		// header says so, with how much it shows. A click shows all.
+		// The count is of agents: rows that are only an item (a pane with
+		// a state and no agent entry) leave it at 0 of 0, which says
+		// nothing, so the chip then says only that the list is filtered.
+		count := "Filtered"
+		if st.agents.total > 0 {
+			count = strconv.Itoa(len(ck.agents)) + " of " + strconv.Itoa(st.agents.total) + " agents"
+		}
+		segs := []ckSeg{
+			{t: count, fg: pal.Attention, attrs: ckBold},
+			{t: " · esc shows all", fg: pal.FgDim},
+		}
+		if l.ascii {
+			segs[1].t = " - esc shows all"
+		}
+		// The search box shows the text that narrows the list, which says
+		// more than the chip's words: the words go first when the box would
+		// cut its text.
+		q := strings.TrimSpace(st.Select + " " + st.agents.query)
+		rest := ckWidth(ckSeg{t: "Board  "}) + 3 + ckWidth(ckSeg{t: " + New agent "}) + 2 + min(38, ckWidth(ckSeg{t: q})+5)
+		if !ck.board {
+			rest += ckWidth(ckSeg{t: "Group: " + m.ckGroupingName() + "  "}) + 3
+		}
+		if x+ckWidth(segs...)+3+rest > c.w-2 {
+			segs = segs[:1]
+		}
+		x0 := x
+		w := ckWidth(segs...) + 2
+		c.fill(x0-1, y, w, 1, l.attnTint)
+		c.mark(pal, x0-1, y, w, 1, ckOn)
+		x = c.text(x, y, 0, segs...) + 3
+		ck.hits = append(ck.hits, ckHit{x0: x0 - 1, y0: top + y, x1: x0 - 1 + w, y1: top + y + 1, kind: ckHitAction, action: "show-all"})
+	}
 	if ck.needsOnly || st.Filter != "" {
 		what := "items only"
 		if st.Filter != "" {
 			what = strings.ToLower(inboxGroupTitle(st.Filter)) + " only"
 		}
-		x = c.text(x, y, 0, ckSeg{t: what, fg: pal.FgDim}) + 3
+		x = c.text(x, y, sx-3, ckSeg{t: what, fg: pal.FgDim}) + 3
 	}
-	if n := m.markedShown(); n > 0 {
+	if n := m.markedShown(); n > 0 && fits(ckSeg{t: strconv.Itoa(n) + " marked"}) {
 		x = c.text(x, y, 0, ckSeg{t: strconv.Itoa(n) + " marked", fg: pal.AccentBright, attrs: ckBold}) + 3
 	}
 	// The board's switch: the word names the view a click opens, as the
@@ -565,20 +699,22 @@ func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 	if ck.board {
 		view = "Agents"
 	}
-	bx0 := x
-	x = c.text(x, y, 0, ckSeg{t: view + " ", fg: pal.FgDim}, ckSeg{t: l.g(ckGlyphExpand), fg: pal.FgMute})
-	ck.hits = append(ck.hits, ckHit{x0: bx0, y0: top + y, x1: x, y1: top + y + 1, kind: ckHitAction, action: "board"})
-	ck.anchors["board"] = ckAnchor{x: bx0, y: y, w: x - bx0}
-	x += 3
-	if !ck.board {
+	if viewSegs := []ckSeg{{t: view + " ", fg: pal.FgDim}, {t: l.g(ckGlyphExpand), fg: pal.FgMute}}; fits(viewSegs...) {
+		bx0 := x
+		x = c.text(x, y, 0, viewSegs...)
+		ck.hits = append(ck.hits, ckHit{x0: bx0, y0: top + y, x1: x, y1: top + y + 1, kind: ckHitAction, action: "board"})
+		ck.anchors["board"] = ckAnchor{x: bx0, y: y, w: x - bx0}
+		x += 3
+	}
+	if groupSegs := []ckSeg{{t: "Group: " + m.ckGroupingName() + " ", fg: pal.FgDim}, {t: l.g(ckGlyphExpand), fg: pal.FgMute}}; !ck.board && fits(groupSegs...) {
 		// The list's grouping, which a click or s changes.
 		gx0 := x
-		x = c.text(x, y, 0, ckSeg{t: "Group: " + m.ckGroupingName() + " ", fg: pal.FgDim}, ckSeg{t: l.g(ckGlyphExpand), fg: pal.FgMute})
+		x = c.text(x, y, 0, groupSegs...)
 		ck.hits = append(ck.hits, ckHit{x0: gx0, y0: top + y, x1: x, y1: top + y + 1, kind: ckHitAction, action: "group"})
 		ck.anchors["group"] = ckAnchor{x: gx0, y: y, w: x - gx0}
 		x += 3
 	}
-	if ck.board && ck.dispatch != nil && ck.dispatch.Board != nil {
+	if ck.board && ck.dispatch != nil && ck.dispatch.Board != nil && fits(ckSeg{t: "Dispatch Manual"}) {
 		// The board's dispatch: its mode, a click turns it, and what holds
 		// it, a click pauses or starts it again (cockpit_dispatch.go).
 		mode, ink := "Manual", pal.FgDim
@@ -603,7 +739,9 @@ func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 		x += 3
 	}
 	if !st.Live {
-		x = c.text(x, y, 0, ckSeg{t: "not connected", fg: pal.Warning}) + 3
+		// The word that matters most when it shows: it may take the room
+		// of what came before it.
+		x = c.text(min(x, sx-3-ckWidth(ckSeg{t: "not connected"})), y, sx-3, ckSeg{t: "not connected", fg: pal.Warning}) + 3
 	}
 	right := c.w - 2
 	btn := " + New agent "
@@ -613,11 +751,6 @@ func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 	bx := c.textR(right, y, ckSeg{t: btn, fg: pal.PillFg, bg: pal.Accent, attrs: ckBold})
 	c.mark(pal, bx, y, right-bx, 1, ckOn)
 	ck.hits = append(ck.hits, ckHit{x0: bx, y0: top + y, x1: right, y1: top + y + 1, kind: ckHitAction, action: "new"})
-	sw := min(38, bx-x-2)
-	if sw < 12 {
-		return
-	}
-	sx := bx - 2 - sw
 	c.fill(sx, y, sw, 1, l.panel)
 	switch {
 	case st.selectErr != "":
@@ -877,14 +1010,14 @@ func (m *OS) ckScope() string {
 func (m *OS) CockpitScope(host string) {
 	st := &m.Inbox
 	if host == "" {
-		st.Select, st.selector = "", nil
+		m.setInboxSelector(nil)
 	} else {
 		home, _ := os.UserHomeDir()
 		sel, err := session.ParseSelector("host:"+host, home)
 		if err != nil {
 			return
 		}
-		st.Select, st.selector = sel.String(), sel
+		m.setInboxSelector(sel)
 	}
 	st.ck.scroll, st.ck.follow = 0, true
 	m.cockpitTouchRows()
@@ -1081,13 +1214,18 @@ func (m *OS) drawFleetRow(c *ckCanvas, l ckLook, r ckRow, cursor, hover bool, x,
 	if r.lines != 1 || w >= 48 {
 		nx = max(nx, x+5)
 	}
+	// Marks that follow the name: unseen, for a row finished or failed since
+	// the person last viewed the thread, and the pin.
+	var after []ckSeg
 	if r.agent >= 0 && m.agentRowUnseen(e) {
-		// Finished or failed since the person last viewed the thread: the
-		// unseen mark follows the name.
-		ex := c.text(nx, y, nx+nameW-1, ckSeg{t: ckTrunc(name, nameW-3), fg: ink(nameInk), attrs: ckBold})
-		c.text(ex+1, y, nx+nameW-1, ckSeg{t: l.g(ckGlyphUnseen), fg: ink(pal.AccentBright), attrs: ckBold})
-	} else {
-		c.text(nx, y, nx+nameW-1, ckSeg{t: ckTrunc(name, nameW-1), fg: ink(nameInk), attrs: ckBold})
+		after = append(after, ckSeg{t: l.g(ckGlyphUnseen), fg: ink(pal.AccentBright), attrs: ckBold})
+	}
+	if ck.ckPinned(r, ck.agents) {
+		after = append(after, ckSeg{t: l.g(ckGlyphPin), fg: ink(pal.FgDim)})
+	}
+	ex := c.text(nx, y, nx+nameW-1, ckSeg{t: ckTrunc(name, nameW-1-2*len(after)), fg: ink(nameInk), attrs: ckBold})
+	for _, s := range after {
+		ex = c.text(ex+1, y, nx+nameW-1, s)
 	}
 	rx := c.textR(right, y, ckSeg{t: wait, fg: ink(pal.FgMute)})
 	if r.agent >= 0 && m.ckArtifactNew(e, false) {
@@ -1096,31 +1234,90 @@ func (m *OS) drawFleetRow(c *ckCanvas, l ckLook, r ckRow, cursor, hover bool, x,
 		ck.hits = append([]ckHit{{x0: cx, y0: top + y, x1: rx - 2, y1: top + y + 1, kind: ckHitAction, action: "artrow:" + r.key}}, ck.hits...)
 		rx = cx
 	}
+	if r.inline {
+		// Short of room: what the row does takes the harness's and the
+		// place's room, which the focus header shows.
+		m.drawRowLine2(c, l, r, e, nx+nameW, y, rx-1, ink)
+		return
+	}
 	if r.lines == 1 && w < 48 {
+		// Narrow: the context, when a source said, takes the place's room.
+		if ctx := ckContextSegs(l, e, true); ctx != nil && rx-2-ckWidth(ctx...) > nx+nameW {
+			rx = c.textR(rx-2, y, ctx...)
+		}
 		c.text(nx+nameW, y, rx-1, ckSeg{t: ckTrunc(place, rx-1-nx-nameW), fg: ink(pal.FgMute)})
 		return
 	}
 	hx := nx + nameW
+	// The context is a quiet column before the age, on every row that has
+	// one, so a lead sees it on agents at rest too, whose rows are one line.
+	// It takes the place's room before the harness's: the place is in the
+	// focus header too.
+	if ctx := ckContextSegs(l, e, true); ctx != nil && rx-2-ckWidth(ctx...) > hx+9 {
+		rx = c.textR(rx-2, y, ctx...)
+	}
 	if diff := ckDiffSegs(l, e); diff != nil && rx-2-ckWidth(diff...) > hx+18 {
 		rx = c.textR(rx-2, y, diff...)
 	}
 	hx = c.text(hx, y, rx-1, ckSeg{t: ckPad(harness, 9), fg: ink(pal.FgDim)})
-	c.text(hx, y, rx-1, ckSeg{t: ckTrunc(place, rx-1-hx), fg: ink(pal.FgMute)})
+	// A place cut to a letter and an ellipsis says nothing: the room goes
+	// blank, and the focus header names the place.
+	if room := rx - 1 - hx; room >= 6 || ansi.StringWidth(place) <= room {
+		c.text(hx, y, rx-1, ckSeg{t: ckTrunc(place, room), fg: ink(pal.FgMute)})
+	}
 	if r.lines < 2 {
 		return
 	}
+	m.drawRowLine2(c, l, r, e, nx, y+1, right, ink)
+}
+
+// drawRowLine2 draws what a row needs or does, its verb then the rest, from
+// x to right on row y, with what the line puts at its right end.
+func (m *OS) drawRowLine2(c *ckCanvas, l ckLook, r ckRow, e sidebarAgentEntry, x, y, right int, ink func(color.Color) color.Color) {
+	pal := l.pal
 	verb, rest, verbInk, rightSegs := m.ckRowLine2(l, r, e)
 	rx2 := right
-	if rightSegs != nil {
-		rx2 = c.textR(right, y+1, rightSegs...) - 2
+	// What the row asks or does comes first. The marks at the right end
+	// ("shared folder", the chain's waits) go in only when the verb and a
+	// readable part of the rest still fit, so at 80 columns the row keeps
+	// its words and the focus header says the rest. An approval keeps its
+	// whole command: it is what the person reads to answer it.
+	need := ckLine2Need(verb, rest)
+	if r.hasItem && r.group != ckReview && r.item.Kind == session.AttentionApproval {
+		need = ckLine2Need(verb, "") + 2 + ansi.StringWidth(rest)
 	}
-	lx := c.text(nx, y+1, rx2, ckSeg{t: verb, fg: ink(verbInk), attrs: ckBold})
+	if rightSegs != nil && right-ckWidth(rightSegs...)-2-x >= need {
+		rx2 = c.textR(right, y, rightSegs...) - 2
+	}
+	lx := c.text(x, y, rx2, ckSeg{t: verb, fg: ink(verbInk), attrs: ckBold})
 	if rest != "" {
 		if verb != "" {
 			lx += 2
 		}
-		c.text(lx, y+1, rx2, ckSeg{t: ckTrunc(rest, rx2-lx), fg: ink(pal.FgDim)})
+		// A path cut keeps its file's name: "…/lru.go".
+		cut := ckTrunc(rest, rx2-lx)
+		if strings.Contains(rest, "/") && !strings.ContainsAny(rest, " \t") {
+			cut = ckTruncPath(rest, rx2-lx)
+		}
+		c.text(lx, y, rx2, ckSeg{t: cut, fg: ink(pal.FgDim)})
 	}
+}
+
+// ckLine2MinRest is the least of a row's rest that its line keeps before the
+// marks at the line's end may take room.
+const ckLine2MinRest = 16
+
+// ckLine2Need is the room the verb and the start of the rest take on a row's
+// line: the verb, its gap, and the rest up to ckLine2MinRest cells.
+func ckLine2Need(verb, rest string) int {
+	n := ansi.StringWidth(verb)
+	if rest != "" {
+		if verb != "" {
+			n += 2
+		}
+		n += min(ansi.StringWidth(rest), ckLine2MinRest)
+	}
+	return n
 }
 
 // ckRuleWords is the short form of an always rule for a button: what the
@@ -1189,7 +1386,7 @@ func (m *OS) ckRowFacts(r ckRow, e sidebarAgentEntry) (name, harness, place, wai
 		harness = ckHarness(e.Harness)
 		place = m.ckPlace(e)
 		if e.StateAt > 0 {
-			wait = inboxWait(e.StateAt, now)
+			wait = units.Waited(e.StateAt, now)
 		}
 	}
 	if r.hasItem {
@@ -1198,7 +1395,7 @@ func (m *OS) ckRowFacts(r ckRow, e sidebarAgentEntry) (name, harness, place, wai
 			name, harness = inboxWho(it), ckHarness(it.Harness)
 			place = m.inboxWhere(it)
 		}
-		wait = inboxWait(it.Since, now)
+		wait = units.Waited(it.Since, now)
 		switch {
 		case it.Stale:
 			wait = inboxSeen(it.SeenAt, now)
@@ -1296,6 +1493,27 @@ func ckTruncMid(s string, n int) string {
 	return ansi.Truncate(s, head, "") + overlay.Ellipsis() + end
 }
 
+// ckTruncPath is path p in at most n cells: whole when it fits, else as much
+// of its folders as fit before its file's name, which is kept whole when it
+// can be: "internal/…/lru.go", then "…/lru.go".
+func ckTruncPath(p string, n int) string {
+	if ansi.StringWidth(p) <= n {
+		return p
+	}
+	i := strings.LastIndexByte(p, '/')
+	base := p[i+1:]
+	tail := overlay.Ellipsis() + "/" + base
+	room := n - ansi.StringWidth(tail)
+	if i < 0 || room < 0 {
+		return ckTrunc(base, n)
+	}
+	if room < 4 {
+		// A folder cut to a letter or two says nothing.
+		return tail
+	}
+	return ansi.Truncate(p[:i], room, "") + tail
+}
+
 // ckLocalName is this machine's short host name, read once.
 var ckLocalName = sync.OnceValue(func() string {
 	name, _ := os.Hostname()
@@ -1338,6 +1556,55 @@ func ckDiffSegs(l ckLook, e sidebarAgentEntry) []ckSeg {
 	return segs
 }
 
+// ckContextSegs is how full an agent's context is, in its row's first line
+// before the age: "ctx 612k", or "ctx 612k/1M" when a source stated the window, or the
+// percent a status line gave alone ("ctx 42%"). Past the rail's warn line
+// (config.SidebarContextWarnAt) it says "near" in the warn ink. Nil when no
+// source said anything.
+//
+// short leaves out the "ctx " lead, for the fleet column, where the column's
+// place says what the number is and the room is a name's and a harness's.
+func ckContextSegs(l ckLook, e sidebarAgentEntry, short bool) []ckSeg {
+	tokens, _ := strconv.ParseInt(ckMeta(e, "context_tokens"), 10, 64)
+	window, _ := strconv.ParseInt(ckMeta(e, "context_window"), 10, 64)
+	pct, havePct := sidebarContextPercent(ckMeta(e, "context"))
+	text := ""
+	switch {
+	case tokens > 0 && window > 0:
+		text = "ctx " + ckTokenCount(tokens) + "/" + ckTokenCount(window)
+		pct, havePct = float64(tokens)*100/float64(window), true
+	case tokens > 0:
+		text = "ctx " + ckTokenCount(tokens)
+	case havePct:
+		text = "ctx " + strconv.Itoa(int(pct+0.5)) + "%"
+	default:
+		return nil
+	}
+	if short {
+		text = strings.TrimPrefix(text, "ctx ")
+	}
+	if havePct && pct >= config.SidebarContextWarnAt {
+		return []ckSeg{{t: text + " near", fg: l.pal.Warn}}
+	}
+	return []ckSeg{{t: text, fg: l.pal.FgMute}}
+}
+
+// ckTokenCount is a token count as the agents view prints it: 940, 61k,
+// 612k, 1M, 1.2M.
+func ckTokenCount(n int64) string {
+	switch {
+	case n >= 1_000_000:
+		m := float64(n) / 1_000_000
+		if n%1_000_000 == 0 || m >= 10 {
+			return strconv.FormatInt(int64(m), 10) + "M"
+		}
+		return strconv.FormatFloat(m, 'f', 1, 64) + "M"
+	case n >= 1000:
+		return strconv.FormatInt(n/1000, 10) + "k"
+	}
+	return strconv.FormatInt(n, 10)
+}
+
 // ckRowLine2 is the second line of a row: the one thing worth reading. For
 // an item, the verb of what it asks in the attention ink and its text. For a
 // working agent, what it does now and its context. For one ready for review,
@@ -1352,6 +1619,11 @@ func (m *OS) ckRowLine2(l ckLook, r ckRow, e sidebarAgentEntry) (verb, rest stri
 		// A root agent says what waits for the person in its chain.
 		if words := childrenWaitingWords(m.childrenWaiting(e)); words != "" {
 			defer func() { right = append([]ckSeg{{t: words, fg: pal.Attention}}, right...) }()
+		}
+		// Another agent is at work in the same folder: their edits can
+		// collide, so the row says so.
+		if m.ckSharesFolder(e) {
+			defer func() { right = append([]ckSeg{{t: "shared folder", fg: pal.Warn}}, right...) }()
 		}
 	}
 	if r.hasItem && r.group != ckReview {
@@ -1376,16 +1648,13 @@ func (m *OS) ckRowLine2(l ckLook, r ckRow, e sidebarAgentEntry) (verb, rest stri
 		return "Form waiting", printableTitle(title), pal.Attention, nil
 	}
 	ink = pal.FgDim
-	if ctx := ckMeta(e, "context"); ctx != "" {
-		right = []ckSeg{{t: "ctx " + ctx, fg: pal.FgMute}}
-	}
 	switch {
 	case e.Reason == session.AgentReasonSilent:
 		return "", silentNote(e.StateAt, time.Now()), pal.Warn, right
 	case e.State == "working":
 		if now := ckMeta(e, "now"); now != "" {
 			if tool, target, ok := strings.Cut(toolLineLabel(now), ": "); ok {
-				return tool, target, ink, right
+				return tool, ckRelTarget(m.ckAgentRoot(e), tool, target), ink, right
 			}
 			return now, "", ink, right
 		}
@@ -1407,6 +1676,10 @@ func (m *OS) ckRowLine2(l ckLook, r ckRow, e sidebarAgentEntry) (verb, rest stri
 			rest = strings.TrimSuffix("quiet, not in the Inbox. "+rest, " ")
 		}
 		return capitalize(agentRowStateWords(e)), rest, pal.Attention, right
+	}
+	if e.State == "limit_reached" {
+		// The harness's own line says which limit and when it resets.
+		return "Limit reached", printableTitle(e.Message), pal.Warn, right
 	}
 	if e.DraftHeld {
 		// A queued message waits for the person's draft. See
@@ -1490,6 +1763,9 @@ func ckItemVerb(it session.AttentionItem) (verb, rest string) {
 		}
 		return "Mail", sum
 	case session.AttentionErrored:
+		if inboxDaemonNotice(it) {
+			return "Notice", sum
+		}
 		return "Error", sum
 	case session.AttentionResume:
 		if warn := session.ResumeWarning(it.RiskyFlags); warn != "" {
@@ -1803,7 +2079,13 @@ func (m *OS) drawCockpitEmpty(c *ckCanvas, l ckLook, y0, y1, top int, lines []st
 // on the right.
 func (m *OS) drawCockpitHints(c *ckCanvas, l ckLook, y int, now time.Time) {
 	pal := l.pal
-	hints := append(m.cockpitLayoutHints(), m.cockpitHints(now)...)
+	hints := m.cockpitLayoutHints()
+	if m.CockpitTop() == CockpitBase {
+		if note := m.cockpitLayoutNote(); note.Label != "" {
+			hints = append(hints, note)
+		}
+	}
+	hints = append(hints, m.cockpitHints(now)...)
 	right := ""
 	if n := len(m.Inbox.ck.agents); n > 0 {
 		right = strconv.Itoa(n) + " agent"
@@ -1894,7 +2176,7 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 		if res := st.ck.cmp.res; res != nil && len(res.Rows) > 1 {
 			n = "1-" + strconv.Itoa(min(len(res.Rows), 9))
 		}
-		hints := []overlay.Hint{{Key: "k", Label: "keep"}, {Key: "j", Label: "judge"}, {Key: n, Label: "focus"},
+		hints := []overlay.Hint{{Key: "K", Label: "keep"}, {Key: "J", Label: "judge"}, {Key: n, Label: "focus"},
 			{Key: overlay.EnterKey(), Label: "open pane"}, {Key: "r", Label: "read again"}, {Key: "esc", Label: "back"}}
 		if st.ck.cmp.armed != "" {
 			hints = append([]overlay.Hint{{Key: "up down", Label: "scroll the list"}}, hints...)
@@ -1953,7 +2235,7 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 				hints = append(hints, m.keyHints(config.ActionInboxAllowAlways, words[1])...)
 			}
 			if slices.Contains(inboxOptions(it), session.ApprovalDeny) {
-				hints = append(hints, m.keyHints(config.ActionInboxReply, words[2])...)
+				hints = append(hints, m.keyHints(config.ActionInboxReject, words[2])...)
 			}
 			if it.DenyMessage {
 				hints = append(hints, m.keyHints(config.ActionInboxDenyReason, words[3])...)
@@ -1966,6 +2248,11 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 		}
 		if r.hasItem && r.item.Kind == session.AttentionAsk && r.item.RequestID != "" {
 			hints = append(hints, overlay.Hint{Key: inboxAskKeys(r.item), Label: "answer"})
+		}
+		if r.hasItem {
+			if opts := m.inboxQuestionOptions(r.item); len(opts) > 0 {
+				hints = append(hints, overlay.Hint{Key: "1-" + strconv.Itoa(min(len(opts), 9)), Label: "choose"})
+			}
 		}
 		goLabel := "open pane"
 		if r.hasItem && r.item.Kind == session.AttentionMail {
@@ -1982,7 +2269,7 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 			hints = append(hints, m.keyHints(config.ActionInboxPeek, "peek")...)
 		}
 		blocked := r.agent >= 0 && m.Inbox.ck.agents[r.agent].State == "needs_input"
-		if _, held := m.cockpitHeldItem(); !held && (!blocked || r.item.Kind == session.AttentionMail) && m.inboxReplySupported() {
+		if _, held := m.cockpitHeldItem(); !held && (!blocked || r.item.Kind == session.AttentionMail) {
 			hints = append(hints, m.keyHints(config.ActionInboxReply, "reply")...)
 		}
 		if r.hasItem {
@@ -1993,7 +2280,6 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 				hints = append(hints, m.keyHints(config.ActionInboxResume, "resume")...)
 			}
 			switch {
-			case !m.inboxMarkSupported():
 			case r.item.SnoozedUntil != 0:
 				hints = append(hints, m.keyHints(config.ActionInboxSnooze, "wake")...)
 			case inboxSnoozeRefusal(r.item) == "":
@@ -2007,6 +2293,7 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 			hints = append(hints, m.keyHints(config.ActionInboxCompare, "compare")...)
 		}
 		hints = append(hints, m.ckChildHints()...)
+		hints = append(hints, m.ckJumpHints()...)
 	}
 	board := "board"
 	if st.ck.board {
@@ -2028,6 +2315,13 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 	if ok && r.kind != ckRowHead {
 		// Optional, so a narrow footer gives it up first: ? lists it too.
 		hints = append(hints, overlay.Optional(m.keyHints(config.ActionInboxFold, "fold group"))...)
+	}
+	if ok && r.kind == ckRowAgent && !st.ck.board {
+		pin := "pin"
+		if st.ck.ckPinned(r, st.ck.agents) {
+			pin = "unpin"
+		}
+		hints = append(hints, overlay.Optional(m.keyHints(config.ActionInboxPin, pin))...)
 	}
 	if m.cockpitNeedsCount() > 1 {
 		hints = append(hints, overlay.Optional(m.keyHints(config.ActionInboxNextNeeds, "next needs you"))...)
@@ -2106,6 +2400,19 @@ func (m *OS) drawFoldFocus(c *ckCanvas, l ckLook, r ckRow, x, y, w, y1 int) {
 	}
 }
 
+// ckSameAsBranch reports whether a session's name only repeats its branch:
+// "agent-add-json-flag", "repo-agent-add-json-flag" or "add-json-flag" for
+// agent/add-json-flag.
+func ckSameAsBranch(sessionName, branch string) bool {
+	if sessionName == "" || branch == "" {
+		return false
+	}
+	dashed := strings.ReplaceAll(branch, "/", "-")
+	// A fan's session is the repository's name, then the branch.
+	return sessionName == branch || sessionName == dashed || strings.HasSuffix(sessionName, "-"+dashed) ||
+		sessionName == branch[strings.LastIndex(branch, "/")+1:]
+}
+
 // drawFocus draws the selected row's work: its header, the thread, the card
 // of what it asks, and the reply line.
 func (m *OS) drawFocus(c *ckCanvas, l ckLook, x, y, w, y1, top int, now time.Time) {
@@ -2149,7 +2456,9 @@ func (m *OS) drawFocus(c *ckCanvas, l ckLook, x, y, w, y1, top int, now time.Tim
 	if wt.branch != "" {
 		groups = append(groups, []ckSeg{{t: l.g(ckGlyphBranch) + " " + wt.branch, fg: pal.FgDim}})
 	}
-	if r.agent >= 0 || place != "" {
+	// A worktree's session is named after its branch: the branch says it
+	// once.
+	if (r.agent >= 0 || place != "") && !ckSameAsBranch(place, wt.branch) {
 		groups = append(groups, []ckSeg{{t: place, fg: pal.FgDim}})
 	}
 	pathAt := -1
@@ -2160,13 +2469,11 @@ func (m *OS) drawFocus(c *ckCanvas, l ckLook, x, y, w, y1, top int, now time.Tim
 	if d := ckDiffSegs(l, e); d != nil {
 		groups = append(groups, d)
 	}
-	for _, k := range []string{"context", "cost"} {
-		if v := ckMeta(e, k); v != "" {
-			if k == "context" {
-				v = "ctx " + v
-			}
-			groups = append(groups, []ckSeg{{t: v, fg: pal.FgMute}})
-		}
+	if ctx := ckContextSegs(l, e, false); ctx != nil {
+		groups = append(groups, ctx)
+	}
+	if v := ckMeta(e, "cost"); v != "" {
+		groups = append(groups, []ckSeg{{t: v, fg: pal.FgMute}})
 	}
 	const gap = 3
 	width := func() int {
@@ -2201,12 +2508,20 @@ func (m *OS) drawFocus(c *ckCanvas, l ckLook, x, y, w, y1, top int, now time.Tim
 	}
 	// The third line: the pane's return note, else its session's, dim. The
 	// rule moves down to make room for it when the header is tight.
+	line := y + 2
 	if note := m.cockpitNote(r, e); note != "" {
 		c.text(x, y+2, right, ckSeg{t: overlay.Truncate(printableTitle(note), max(w, 1)), fg: pal.FgDim})
 		rule = max(rule, y+3)
 		if c.h >= 30 {
 			// The gap under the header stays, one line lower.
 			rule = y + 4
+		}
+		line = y + 3
+	}
+	if r.agent >= 0 && m.drawTalkedWith(c, l, e, x, line, w, top) {
+		rule = max(rule, line+1)
+		if c.h >= 30 {
+			rule = max(rule, line+2)
 		}
 	}
 	rule = m.drawFocusTabs(c, l, m.cockpitTabs(e, r), x, w, rule, top)
@@ -2219,8 +2534,12 @@ func (m *OS) drawFocus(c *ckCanvas, l ckLook, x, y, w, y1, top int, now time.Tim
 	// prompt is refused, so the area is not drawn for one: the card answers
 	// the prompt.
 	foot := y1
+	// The Changes and Checkpoints tabs are for what they list: a card that
+	// asks nothing and a closed reply give them their rows, each folded to
+	// one line.
+	fold := m.ckTabFolds()
 	if st.reply.editor != nil || (r.agent >= 0 && e.State != "needs_input") || (r.hasItem && r.item.Kind == session.AttentionMail) {
-		foot = m.drawReplyArea(c, l, e, name, x, w, bodyTop, y1, top)
+		foot = m.drawReplyArea(c, l, e, name, x, w, bodyTop, y1, top, fold)
 	}
 	bodyBot := foot - 1
 	if foot == y1 {
@@ -2248,7 +2567,7 @@ func (m *OS) drawFocus(c *ckCanvas, l ckLook, x, y, w, y1, top int, now time.Tim
 	// an approval the keys still answer.
 	cardTop := bodyBot
 	if r.hasItem {
-		cardTop = m.drawItemCard(c, l, r, x, w, bodyTop, bodyBot, top, now)
+		cardTop = m.drawItemCard(c, l, r, x, w, bodyTop, bodyBot, top, now, fold)
 	}
 	// The side column's pieces as focus tabs, narrower than it, above the
 	// card.
@@ -2283,15 +2602,12 @@ func (m *OS) drawFocus(c *ckCanvas, l ckLook, x, y, w, y1, top int, now time.Tim
 		if t != nil {
 			up = max(t.follow.Up, 0)
 		}
-		// The live activity row sits under the newest line, where the
-		// thread's last line would be, while the agent works.
 		base := cardTop - 1
-		if room > 2 && m.drawThreadActivity(c, l, e, t, x, base-1, w, now) {
-			room--
-			base--
-		}
+		// The live activity row is computed on every frame, copy mode
+		// included, so its time counts from when the thread saw it start.
+		act, acting := m.threadActivityLine(l, e, t, w, now)
 		// Copy mode draws the thread as it holds it.
-		if m.drawThreadCopy(c, t, x, w, base-room, room) {
+		if m.drawThreadCopy(c, t, x, w, base-room, room, top) {
 			return
 		}
 		// A Done card under the thread draws the recap, so the thread
@@ -2301,18 +2617,38 @@ func (m *OS) drawFocus(c *ckCanvas, l ckLook, x, y, w, y1, top int, now time.Tim
 		if t != nil && len(t.hits) == len(lines) {
 			hits = t.hits
 		}
+		if t != nil {
+			t.actRow = acting
+		}
+		if acting {
+			// The row is the thread's newest line, where the call's card
+			// lands, so the card takes its row when the transcript has
+			// the call. Clipped, so the kept body is never written into.
+			lines = append(slices.Clip(lines), act)
+			if hits != nil {
+				hits = append(slices.Clip(hits), "")
+			}
+		}
 		start, end := max(len(lines)-room, 0), len(lines)
 		if t != nil && (t.read || t.recap != nil) {
 			t.follow.Apply(threadLayout(t, len(lines), room))
+			if t.fromTop && m.cockpitTab() == "Changes" {
+				t.fromTop = false
+				t.follow.Scroll(len(lines))
+			}
 			start, end = t.follow.Window()
+		}
+		if t != nil && hits != nil {
+			st.ck.code = ckCodeView{t: t, x0: x, x1: right, top: top + base - end, start: start, end: min(end, len(lines))}
 		}
 		for i := start; i < min(end, len(lines)); i++ {
 			y := base - (end - i)
 			c.draw(x, y, w, lines[i])
 			if hits != nil && hits[i] != "" {
-				st.ck.hits = append(st.ck.hits, ckHit{x0: x, y0: top + y, x1: right, y1: top + y + 1, kind: ckHitAction, action: hits[i]})
+				st.ck.hits = ckLineHits(st.ck.hits, hits[i], x, right, x+w, top+y)
 			}
 		}
+		m.drawThreadCopyFlash(c, t, x, base-(end-start), w, start, min(end, len(lines))-start)
 		if t != nil {
 			m.drawThreadUnseen(c, l, t, x, w, base-1, top)
 			drawThreadRuler(c, l, t, x+w-1, base-room, room, len(lines), start)
@@ -2389,11 +2725,12 @@ func (m *OS) cockpitTabs(e sidebarAgentEntry, r ckRow) []string {
 		return append([]string{"Thread"}, side...)
 	}
 	n := 0
+	root := m.ckAgentRoot(e)
 	for _, en := range slices.Backward(t.entries) {
 		if en.Kind == "text" && en.Role == "user" {
 			break
 		}
-		if en.Kind == "tool_call" && en.Diff != nil {
+		if en.Kind == "tool_call" && en.Diff != nil && ckInRoot(root, en.Diff.File) {
 			n++
 		}
 	}
@@ -2426,6 +2763,7 @@ func (m *OS) ckApprovalLines(it session.AttentionItem, where string, width int, 
 		}
 	}
 	detail = append(detail, inboxRiskLines(it, width)...)
+	detail = append(detail, m.inboxRefusalLines(it, width)...)
 	if line, ok := m.inboxConfirmLine(it); ok {
 		for _, l := range wrapPlain(line, width) {
 			detail = append(detail, "  "+l)
@@ -2467,6 +2805,11 @@ func (m *OS) drawStatePill(c *ckCanvas, l ckLook, r ckRow, e sidebarAgentEntry, 
 		words, bg = "ready for review", l.okTint
 	case e.State == "errored":
 		words, bg = "error", l.warnTint
+	case e.State == "limit_reached":
+		bg = l.warnTint
+		if at := harness.LimitReset(e.Message); at != "" {
+			words = "limit reached, resets " + at
+		}
 	}
 	if r.agent < 0 && !r.hasItem {
 		return right
@@ -2482,7 +2825,7 @@ func (m *OS) drawStatePill(c *ckCanvas, l ckLook, r ckRow, e sidebarAgentEntry, 
 // drawItemCard draws the card of what the row's item asks, at the bottom of
 // the body, and returns its top row. A held approval or plan is answered from
 // its buttons, a question from its numbered answers.
-func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int, now time.Time) int {
+func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int, now time.Time, fold bool) int {
 	st := &m.Inbox
 	pal := l.pal
 	it := r.item
@@ -2543,8 +2886,17 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	}
 	type btn struct{ key, label, action string }
 	var btns []btn
+	qopts := m.inboxQuestionOptions(it)
 	switch {
 	case st.approvals.answer.reason != nil:
+	case len(qopts) > 0:
+		// A question its pane shows: its options, as the pane lists them.
+		for _, o := range qopts {
+			if o.N < 1 || o.N > 9 {
+				continue
+			}
+			btns = append(btns, btn{strconv.Itoa(o.N), ckTrunc(printableTitle(o.Label), 24), strconv.Itoa(o.N)})
+		}
 	case it.Kind == session.AttentionAsk && it.RequestID != "":
 		for i, o := range it.Options {
 			if i == 9 {
@@ -2575,13 +2927,18 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 			}
 			// The button names the key the config binds; its action is the
 			// letter the click answers with.
-			action := [3]string{"a", "A", "r"}[i]
-			key := m.inboxKeyOr([3]string{config.ActionInboxAllow, config.ActionInboxAllowAlways, config.ActionInboxReply}[i], action)
+			action := [3]string{"a", "A", "X"}[i]
+			key := m.inboxKeyOr([3]string{config.ActionInboxAllow, config.ActionInboxAllowAlways, config.ActionInboxReject}[i], action)
 			btns = append(btns, btn{key, labels[i], action})
 		}
 		if it.DenyMessage {
 			btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxDenyReason, "R"), labels[3], "R"})
 		}
+	}
+	if fold && !held && len(qopts) == 0 && !(it.Kind == session.AttentionAsk && it.RequestID != "") {
+		// A card that asks nothing is its title line on a tab that lists
+		// something: the recap is on the Thread tab.
+		detail, inset, btns, base = nil, nil, nil, 1
 	}
 	size := func() int {
 		h := base + len(detail)
@@ -2671,9 +3028,9 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		ty, by = cy, cy+1
 	}
 	tx := c.text(x+3, ty, x+w-2, ckSeg{t: g + " ", fg: gInk}, ckSeg{t: title, fg: pal.Fg, attrs: ckBold})
-	when := " waits " + inboxWait(it.Since, now)
+	when := " waits " + units.Waited(it.Since, now)
 	if !held {
-		when = sepWord() + inboxWait(it.Since, now)
+		when = sepWord() + units.Waited(it.Since, now)
 	}
 	switch {
 	case it.Stale:

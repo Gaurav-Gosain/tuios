@@ -52,20 +52,24 @@ var exampleOutcomes = map[string]exampleOutcome{
 	// The fixture's session is made fresh for each example and holds no
 	// task card. The verbs are proved in task_test.go.
 	// The fixture's session floats its panes until something splits one.
-	"swap-window#0":    {errCode: ErrVerbInvalidParams, why: "the fixture's session floats its panes, so there is no layout to swap in"},
-	"move-window#2":    {errCode: ErrVerbInvalidParams, why: "the fixture's session floats its panes, so there is no layout to move beside"},
-	"plugin-cell#0":    {errCode: ErrVerbForbidden, why: "the fixture's caller is not a plugin's process"},
-	"agent-preset#0":   {errCode: ErrVerbInvalidParams, why: "the fixture's daemon has no [agents.presets]"},
-	"plugin-notify#0":  {errCode: ErrVerbForbidden, why: "the fixture's caller is not a plugin's process"},
-	"block-task#0":     {errCode: ErrVerbNoTask, why: "the fixture's session holds no task card"},
-	"block-task#1":     {errCode: ErrVerbNoTask, why: "the fixture's session holds no task card"},
-	"claim-task#0":     {errCode: ErrVerbNoTask, why: "the fixture's session holds no task card"},
-	"claim-task#1":     {errCode: ErrVerbNoTask, why: "the fixture's session holds no task card"},
-	"finish-task#0":    {errCode: ErrVerbNoTask, why: "the fixture's session holds no task card"},
-	"get-task#0":       {errCode: ErrVerbNoTask, why: "the fixture's session holds no task card"},
-	"release-task#0":   {errCode: ErrVerbNoTask, why: "the fixture's session holds no task card"},
-	"remove-task#0":    {errCode: ErrVerbNoTask, why: "the fixture's session holds no task card"},
-	"set-task-stage#0": {errCode: ErrVerbNoTask, why: "the fixture's session holds no task card"},
+	"swap-window#0":         {errCode: ErrVerbInvalidParams, why: "the fixture's session floats its panes, so there is no layout to swap in"},
+	"move-window#2":         {errCode: ErrVerbInvalidParams, why: "the fixture's session floats its panes, so there is no layout to move beside"},
+	"plugin-cell#0":         {errCode: ErrVerbForbidden, why: "the fixture's caller is not a plugin's process"},
+	"agent-preset#0":        {errCode: ErrVerbInvalidParams, why: "the fixture's daemon has no [agents.presets]"},
+	"plugin-notify#0":       {errCode: ErrVerbForbidden, why: "the fixture's caller is not a plugin's process"},
+	"block-task#0":          {errCode: ErrVerbNoTask, why: "the fixture's session holds no task card"},
+	"block-task#1":          {errCode: ErrVerbNoTask, why: "the fixture's session holds no task card"},
+	"claim-task#0":          {errCode: ErrVerbNoTask, why: "the fixture's session holds no task card"},
+	"claim-task#1":          {errCode: ErrVerbNoTask, why: "the fixture's session holds no task card"},
+	"finish-task#0":         {errCode: ErrVerbNoTask, why: "the fixture's session holds no task card"},
+	"get-task#0":            {errCode: ErrVerbNoTask, why: "the fixture's session holds no task card"},
+	"attach-task#0":         {errCode: ErrVerbNoTask, why: "the fixture's session holds no task card"},
+	"attach-task#1":         {errCode: ErrVerbNoTask, why: "the fixture's session holds no task card"},
+	"detach-task#0":         {errCode: ErrVerbNoTask, why: "the fixture's session holds no task card"},
+	"get-task-attachment#0": {errCode: ErrVerbNoTask, why: "the fixture's session holds no task card"},
+	"release-task#0":        {errCode: ErrVerbNoTask, why: "the fixture's session holds no task card"},
+	"remove-task#0":         {errCode: ErrVerbNoTask, why: "the fixture's session holds no task card"},
+	"set-task-stage#0":      {errCode: ErrVerbNoTask, why: "the fixture's session holds no task card"},
 	// A client-owned surface with no client attached.
 	"list-dock-components#0": {errCode: ErrVerbNeedsClient, why: "the dock is drawn by a client"},
 	// The fixture daemon runs inside the test binary, with no tuios command
@@ -99,10 +103,12 @@ var exampleOutcomes = map[string]exampleOutcome{
 	// The question waits for an answer nobody in the fixture gives, and the
 	// request id is a placeholder. The round trip is proved in
 	// ask_human_test.go.
-	"ask-human#0":    {blocks: true, why: "nobody in the fixture answers the question"},
-	"ask-human#1":    {errCode: ErrVerbInvalidParams, why: "the example's request id is a placeholder"},
-	"answer-ask#0":   {errCode: ErrVerbNotHuman, why: "only a client attached right now may answer, and none is"},
-	"resolve-pane#0": {errCode: ErrVerbWindowNotFound, why: "the example's pids are not the fixture's shells"},
+	"ask-human#0":  {blocks: true, why: "nobody in the fixture answers the question"},
+	"ask-human#1":  {errCode: ErrVerbInvalidParams, why: "the example's request id is a placeholder"},
+	"answer-ask#0": {errCode: ErrVerbNotHuman, why: "only a client attached right now may answer, and none is"},
+	// The same for a prompt. The round trip is proved in prompt_test.go.
+	"answer-prompt#0": {errCode: ErrVerbNotHuman, why: "only a client attached right now may answer, and none is"},
+	"resolve-pane#0":  {errCode: ErrVerbWindowNotFound, why: "the example's pids are not the fixture's shells"},
 	// The example's nonce is a placeholder, and no client is attached to
 	// issue a real one. The allowed path is proved in verb_attention_test.go.
 	"dismiss-attention#0": {errCode: ErrVerbNotHuman, why: "only a client attached right now may dismiss, and none is"},
@@ -191,8 +197,13 @@ var exampleOutcomes = map[string]exampleOutcome{
 	"file-read#0":        {errCode: ErrVerbNoFile, why: "~/notes.md does not exist here"},
 	"file-rename#0":      {errCode: ErrVerbNoFile, why: "~/a.txt does not exist here"},
 	"file-hash#0":        {errCode: ErrVerbNoFile, why: "~/big.iso does not exist here"},
+	"file-trash#0":       {errCode: ErrVerbNoFile, why: "~/out/old.log does not exist here"},
+	"file-untrash#0":     {errCode: ErrVerbInternal, why: "the fixture's trash holds no old.log"},
 	"file-preview#0":     {errCode: ErrVerbNoFile, why: "~/Pictures/cat.jpg does not exist here"},
+	"file-preview-run#0": {errCode: ErrVerbNoFile, why: "~/notes.md does not exist here"},
 	"file-walk#0":        {errCode: ErrVerbNoFile, why: "~/photos does not exist here"},
+	"stop-recording#0":   {errCode: ErrVerbNoRecording, why: "the fixture's fresh session records no pane"},
+	"mark-recording#0":   {errCode: ErrVerbNoRecording, why: "the fixture's fresh session records no pane"},
 	"file-commit#0":      {errCode: ErrVerbNoFile, why: "no copy to ~/big.iso is in flight here"},
 	"open-file-stream#0": {errCode: ErrVerbNoFile, why: "~/big.iso does not exist here"},
 	"open-file-stream#1": {errCode: ErrVerbInvalidParams, why: "no part of a copy to ~/big.iso is here to go on from"},
@@ -222,6 +233,7 @@ var exampleOutcomes = map[string]exampleOutcome{
 	"new-worktree#0":    {errCode: ErrVerbGitFailed, why: "/src/api is not a git repository here"},
 	"new-worktree#1":    {errCode: ErrVerbGitFailed, why: "/src/api is not a git repository here"},
 	"new-worktree#2":    {errCode: ErrVerbInvalidParams, why: "the fixture's home has no ~/src"},
+	"new-worktree#3":    {errCode: ErrVerbGitFailed, why: "/src/api is not a git repository here"},
 	"remove-worktree#0": {errCode: ErrVerbSessionNotFound, why: "api-feat-retry does not exist here"},
 	"remove-worktree#1": {errCode: ErrVerbSessionNotFound, why: "api-feat-retry does not exist here"},
 	"fan#0":             {errCode: ErrVerbGitFailed, why: "/src/api is not a git repository here"},
@@ -251,12 +263,13 @@ var exampleOutcomes = map[string]exampleOutcome{
 
 	// The two waits nothing satisfies. They are the positive control for the
 	// verb that is supposed to block: a handler that returned early would answer.
-	"wait-for#0": {blocks: true, why: "no pane prints \"done\""},
-	"wait-for#1": {blocks: true, why: "no pane reports an agent state"},
-	"wait-for#4": {blocks: true, why: "no pane in any session reports an agent state"},
-	"wait-for#5": {blocks: true, why: "no shell in the fixture marks its commands"},
-	"wait-for#6": {blocks: true, why: "no pane matches the selector, so every pane matching can never hold"},
-	"wait-for#7": {blocks: true, why: "no pane prints \"BUILD OK\" after the wait starts"},
+	"wait-for#0":  {blocks: true, why: "no pane prints \"done\""},
+	"wait-for#1":  {blocks: true, why: "no pane reports an agent state"},
+	"wait-for#4":  {blocks: true, why: "no pane in any session reports an agent state"},
+	"wait-for#5":  {blocks: true, why: "no shell in the fixture marks its commands"},
+	"wait-for#6":  {blocks: true, why: "no pane matches the selector, so every pane matching can never hold"},
+	"wait-for#7":  {blocks: true, why: "no pane prints \"BUILD OK\" after the wait starts"},
+	"wait-for#10": {blocks: true, why: "no file is at /tmp/tuios-example/build.log"},
 
 	// The fixture's shells are not the fake integrated shell, so no pane marks
 	// its commands. run waits a moment for a first prompt before it says so.
@@ -274,6 +287,9 @@ var exampleOutcomes = map[string]exampleOutcome{
 	"review-stage#0": {errCode: ErrVerbHunkChanged, why: "the fixture's repository has no change to api/retry.go"},
 	"review-stage#1": {errCode: ErrVerbHunkChanged, why: "the fixture's repository has no change to api/retry.go"},
 	"review-stage#2": {errCode: ErrVerbInvalidParams, why: "the example's sha is a placeholder"},
+	// review-revert is proved in e2e/tui/review_revert_test.go.
+	"review-revert#0": {errCode: ErrVerbHunkChanged, why: "the fixture's repository has no change to api/retry.go"},
+	"review-revert#1": {errCode: ErrVerbRevertChanged, why: "no revert was made, so none is kept"},
 	// No agent finished a turn in the fixture, so no pane has a checkpoint.
 	// The checkpoints are proved in e2e/tui/checkpoint_test.go.
 	"checkpoint-diff#0":    {errCode: ErrVerbNoCheckpoint, why: "no agent finished a turn, so build has no checkpoint 2"},
@@ -332,6 +348,11 @@ func TestEveryVerbExampleReachesItsHandler(t *testing.T) {
 	for _, env := range []string{"HOME", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"} {
 		t.Setenv(env, t.TempDir())
 	}
+	// An agent not on the PATH a caller sends is looked up on the daemon's
+	// (resolveAgentLaunch), so the daemon gets a PATH with git and the shells
+	// and none of the agents installed on this machine. Without it, an
+	// example that expects no claude passes or fails by machine.
+	t.Setenv("PATH", "/usr/bin:/bin")
 	// The fixture's panes start in the test's directory. A throwaway
 	// repository there, rather than wherever the test binary runs, gives the
 	// review examples the same repository on every machine.
@@ -347,11 +368,12 @@ func TestEveryVerbExampleReachesItsHandler(t *testing.T) {
 	seen := map[string]bool{}
 	for _, name := range names {
 		entry := verbRegistry()[name]
-		if len(entry.examples) == 0 {
+		examples := describeVerb(name, entry).Examples
+		if len(examples) == 0 {
 			t.Errorf("verb %q documents no example, so nothing here can call it", name)
 			continue
 		}
-		for i, example := range entry.examples {
+		for i, example := range examples {
 			key := exampleKey(name, i)
 			seen[key] = true
 			t.Run(key, func(t *testing.T) {

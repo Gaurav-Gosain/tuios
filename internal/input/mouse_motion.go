@@ -47,8 +47,10 @@ func handleMouseMotion(msg tea.MouseMotionMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if mouse.Button == tea.MouseNone {
 		o.EndPointerGrabs()
 		o.QuickLookBarRelease()
+		o.QuickLookLetGo()
+		o.CockpitImageRelease()
 	}
-	if o.QuickLookBarDrag(o.LastMouseX) {
+	if o.QuickLookBarDrag(o.LastMouseX, o.LastMouseY) || o.CockpitImageDrag(o.LastMouseX, o.LastMouseY) {
 		return o, nil
 	}
 
@@ -86,6 +88,10 @@ func handleMouseMotion(msg tea.MouseMotionMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.FileDragMotion(mouse.X, mouse.Y, mouse.Mod.Contains(tea.ModAlt))
 		return o, nil
 	}
+	// Rows of the Files view held by the pointer own it the same way.
+	if o.FilesDragActive() {
+		return o, o.FilesDragMotion(mouse.X, mouse.Y, mouse.Mod.Contains(tea.ModAlt))
+	}
 	if o.SidebarEdgeActive() {
 		o.SidebarEdgeMotion(mouse.X, mouse.Y)
 		return o, nil
@@ -120,13 +126,22 @@ func handleMouseMotion(msg tea.MouseMotionMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if o.DraftDrag(mouse.X, mouse.Y) {
 		return o, nil
 	}
+	// Quick look is on top: the pointer over it is its own, so nothing under
+	// it hovers, takes the focus or hears the motion.
+	if o.QuickLookTakesMotion(mouse.X, mouse.Y) {
+		return o, nil
+	}
 	if !o.Dragging && !o.Resizing && !o.ScrollbarDragging {
+		// The surfaces below consume the motion before TrackLinkPointer runs,
+		// so each takes a pane link's underline and label with it.
 		if o.OverlayMouseMotion(mouse.X, mouse.Y) {
+			o.DropLinkHover()
 			return o, nil
 		}
 		// A docked session is a real pane, not a list of sidebar rows. Send
 		// tracking motion to its guest before the rail hover path consumes it.
 		if w := o.SidebarSessionPaneAt(mouse.X, mouse.Y); w != nil {
+			o.DropLinkHover()
 			if paneWantsMotion(o, w, mouse.Button) {
 				if tx, ty, inside := w.ScreenToTerminal(mouse.X, mouse.Y); inside {
 					sendMouseToWindow(o, w, uv.MouseMotionEvent{X: tx, Y: ty, Button: uv.MouseButton(mouse.Button), Mod: uv.KeyMod(mouse.Mod)})
@@ -142,6 +157,7 @@ func handleMouseMotion(msg tea.MouseMotionMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		// stays a grab for as long as the rail owns the motion. The rail offers
 		// no pointer shape of its own, so the default is right while it does.
 		if o.SidebarActive() && o.SidebarMotion(mouse.X, mouse.Y) {
+			o.DropLinkHover()
 			o.ResetPointerShape()
 			return o, nil
 		}
@@ -156,6 +172,9 @@ func handleMouseMotion(msg tea.MouseMotionMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	// the pointer has rested; arriving motion is the clock, and the maintenance
 	// tick is held only across the delay window of a live gesture.
 	o.DockSessionHoverAt(mouse.X, mouse.Y)
+
+	// The button row lights the button under the pointer and names it.
+	o.DockButtonHoverAt(mouse.X, mouse.Y)
 
 	// The workspace strip is timed off the same arriving motion, for the pills
 	// that had to cut a name short. It runs after the session controls so a
@@ -195,7 +214,7 @@ func handleMouseMotion(msg tea.MouseMotionMsg, o *app.OS) (*app.OS, tea.Cmd) {
 			}
 			return o, nil
 		}
-		if abs(mouse.X-o.DragStartX)+abs(mouse.Y-o.DragStartY) >= ctrlDragThreshold {
+		if abs(mouse.X-o.DragStartX)+abs(mouse.Y-o.DragStartY) >= o.DragThreshold() {
 			o.CtrlDragPending = false
 			o.CtrlClickLink = ""
 			o.CtrlDragging = true
@@ -265,11 +284,9 @@ func handleMouseMotion(msg tea.MouseMotionMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		focusedWindow := o.GetFocusedWindow()
 		if focusedWindow != nil && focusedWindow.Terminal != nil {
 			if paneWantsMotion(o, focusedWindow, mouse.Button) {
-				// Convert to terminal-relative coordinates (0-based)
 				termX, termY, inContent := focusedWindow.ScreenToTerminal(mouse.X, mouse.Y)
 				// Check if motion is within terminal content area
 				if inContent {
-					// Create adjusted mouse event with terminal-relative coordinates
 					adjustedMouse := uv.MouseMotionEvent{
 						X:      termX,
 						Y:      termY,
@@ -284,14 +301,12 @@ func handleMouseMotion(msg tea.MouseMotionMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		}
 	}
 
-	// Handle scrollbar drag
 	if o.ScrollbarDragging && o.ScrollbarDragWindowIndex >= 0 && o.ScrollbarDragWindowIndex < len(o.Windows) {
 		win := o.Windows[o.ScrollbarDragWindowIndex]
 		scrollToThumbRow(win, mouse.Y-o.ScrollbarGrabOffset, &o.Settings)
 		return o, nil
 	}
 
-	// Handle copy mode mouse motion
 	if o.Dragging && o.DraggedWindowIndex >= 0 && o.DraggedWindowIndex < len(o.Windows) {
 		draggedWindow := o.Windows[o.DraggedWindowIndex]
 		if draggedWindow.CopyMode != nil && draggedWindow.CopyMode.Active {
@@ -338,10 +353,8 @@ func handleMouseMotion(msg tea.MouseMotionMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		if o.DraggedWindowIndex >= 0 && o.DraggedWindowIndex < len(o.Windows) {
 			focusedWindow = o.Windows[o.DraggedWindowIndex]
 		}
-		// The pane follows the pointer in every layout. The scrolling strip
-		// used to hold its pane still until the drop, so a drag there showed
-		// nothing until the button came up and read as doing nothing at all;
-		// the column swap on release is unchanged.
+		// The pane follows the pointer in every layout, the scrolling strip
+		// included; the column swap happens on release.
 		//
 		// The pointer has moved with the button down, so this gesture really is
 		// a move and the pane can give up its shared-border allowance now. The
@@ -366,18 +379,15 @@ func handleMouseMotion(msg tea.MouseMotionMsg, o *app.OS) (*app.OS, tea.Cmd) {
 			newX = leftMargin - (focusedWindow.Width - minVisibleX)
 		}
 
-		// Prevent window from going too far right
 		if newX > contentRight-minVisibleX {
 			newX = contentRight - minVisibleX
 		}
 
-		// Prevent window from going too far up
 		topMargin := o.PaneTop()
 		if newY < topMargin-(focusedWindow.Height-minVisibleY) {
 			newY = topMargin - (focusedWindow.Height - minVisibleY)
 		}
 
-		// Prevent window from going behind dock
 		maxY := topMargin + o.PaneHeight() - minVisibleY
 		if newY > maxY {
 			newY = maxY
@@ -389,7 +399,7 @@ func handleMouseMotion(msg tea.MouseMotionMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		// Where a drop here would put the pane, for the highlight. The release
 		// asks the same question at the same point, and only past the same
 		// threshold.
-		if tiledDragDistance(o, mouse.X, mouse.Y) >= tiledDragThreshold {
+		if tiledDragDistance(o, mouse.X, mouse.Y) >= o.DragThreshold() {
 			return o, o.UpdateDropZone(mouse.X, mouse.Y)
 		}
 		o.ClearDropZone()
@@ -397,6 +407,12 @@ func handleMouseMotion(msg tea.MouseMotionMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	}
 
 	if o.Resizing && o.InteractionMode {
+		// A right press that has moved past the threshold is a resize, wherever
+		// the release lands. The release alone cannot tell: a drag that came back
+		// to where it started read as a click there and opened the pane menu.
+		if o.RightClickPending && abs(mouse.X-o.RightPressX)+abs(mouse.Y-o.RightPressY) >= o.DragThreshold() {
+			o.RightClickPending = false
+		}
 		// A pane-border drag moves a single edge to the pointer, not a corner.
 		if o.BorderResizing {
 			applyBorderResize(o, mouse.X, mouse.Y)
@@ -448,7 +464,6 @@ func handleMouseMotion(msg tea.MouseMotionMsg, o *app.OS) (*app.OS, tea.Cmd) {
 			newHeight = o.PreResizeState.Height + yOffset
 		}
 
-		// Apply minimum size constraints
 		if newWidth < config.DefaultWindowWidth {
 			newWidth = config.DefaultWindowWidth
 			if o.ResizeCorner == app.TopLeft || o.ResizeCorner == app.BottomLeft {
@@ -490,10 +505,8 @@ func handleMouseMotion(msg tea.MouseMotionMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		// Right edge: prevent window from exceeding the content region
 		if newX+newWidth > contentRight {
 			if o.ResizeCorner == app.TopRight || o.ResizeCorner == app.BottomRight {
-				// Resizing from right edge: constrain width
 				newWidth = contentRight - newX
 			} else {
-				// Resizing from left edge: constrain X position
 				newX = contentRight - newWidth
 			}
 		}
@@ -503,10 +516,8 @@ func handleMouseMotion(msg tea.MouseMotionMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		maxY := topMargin + o.PaneHeight()
 		if newY+newHeight > maxY {
 			if o.ResizeCorner == app.BottomLeft || o.ResizeCorner == app.BottomRight {
-				// Resizing from bottom edge: constrain height
 				newHeight = maxY - newY
 			} else {
-				// Resizing from top edge: constrain Y position
 				newY = maxY - newHeight
 			}
 		}

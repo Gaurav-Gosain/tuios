@@ -1,10 +1,7 @@
 package input
 
 import (
-	"unicode/utf8"
-
 	"fmt"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/app"
@@ -69,7 +66,7 @@ func HandleCopyModeKey(msg tea.KeyPressMsg, o *app.OS, window *terminal.Window) 
 // checked: Ctrl+B is copy mode's page up.
 func copyModeFocusKey(msg tea.KeyPressMsg, o *app.OS, window *terminal.Window) (tea.Cmd, bool) {
 	cm := window.CopyMode
-	if o.KeybindRegistry == nil || cm.State == terminal.CopyModeSearch || cm.PendingCharSearch {
+	if o.KeybindRegistry == nil || cm.State == terminal.CopyModeSearch || waitingForChar(cm) {
 		return nil, false
 	}
 	if o.MultiCopy.Has(window.ID) && o.MultiCopy.Save != nil {
@@ -119,7 +116,7 @@ func runCopyModeKey(msg tea.KeyPressMsg, action string, cm *terminal.CopyMode, g
 	// the way tmux's copy-mode-vi takes Enter: leaving would lose it. The
 	// search prompt and a pending f/t character take the key as their own:
 	// enter runs the search.
-	if action == config.ActionCopyModeExit && cm.State != terminal.CopyModeSearch && !cm.PendingCharSearch {
+	if action == config.ActionCopyModeExit && cm.State != terminal.CopyModeSearch && !waitingForChar(cm) {
 		cm.PendingCount = 0
 		msg := "Left copy mode"
 		if cm.State.InVisual() {
@@ -140,7 +137,7 @@ func runCopyModeKey(msg tea.KeyPressMsg, action string, cm *terminal.CopyMode, g
 	// Ctrl+C leaves copy mode from every state, the search prompt and a
 	// pending f/t character too, and copies nothing, as in tmux's vi mode.
 	if commandKey(msg) == "ctrl+c" {
-		cm.PendingCharSearch = false
+		cm.Pending = terminal.CopyPendingNone
 		fx.ExitCopyMode()
 		fx.ShowNotification("Left copy mode", "info", s.NotificationDuration)
 		return
@@ -162,7 +159,7 @@ func runCopyModeKey(msg tea.KeyPressMsg, action string, cm *terminal.CopyMode, g
 // there. A count typed before the key is dropped by the line motions, which
 // ignore it as 0 and $ do, and runs the word motions count times.
 func runCopyModeAction(action string, cm *terminal.CopyMode, grid terminal.CopyGrid, fx *copyModeEffects) bool {
-	if cm.State == terminal.CopyModeSearch || cm.PendingCharSearch {
+	if cm.State == terminal.CopyModeSearch || waitingForChar(cm) {
 		return false
 	}
 	if action == config.ActionHints {
@@ -179,34 +176,9 @@ func runCopyModeAction(action string, cm *terminal.CopyMode, grid terminal.CopyG
 		fx.action = action
 		return true
 	}
-	dropStaleCount(cm, fx)
-	// A pending g waits for the g of gg. This key is not that, so the
-	// prefix goes rather than firing on the next g.
-	cm.PendingGCount = false
-	switch action {
-	case config.ActionCopyModeLineStart:
-		cm.CursorX = 0
-	case config.ActionCopyModeFirstNonBlank:
-		cm.CursorX = firstNonBlankCol(cm, grid)
-	case config.ActionCopyModeLineEnd:
-		cm.CursorX = lastTextCol(cm, grid)
-	case config.ActionCopyModeWordForward, config.ActionCopyModeWordBackward:
-		move := moveWordForward
-		if action == config.ActionCopyModeWordBackward {
-			move = moveWordBackward
-		}
-		repeatMotion(max(cm.PendingCount, 1), cm, func() { move(cm, grid) })
-	default:
+	if !runCopyMotion(action, cm, grid, fx) {
 		return false
 	}
-	if cm.PendingCount != 0 {
-		cm.PendingCount = 0
-		fx.ShowNotification("", "info", 0)
-	}
-	if cm.State.InVisual() {
-		updateVisualEnd(cm, grid)
-	}
-	fx.InvalidateCache()
 	fx.action = action
 	return true
 }
@@ -215,37 +187,16 @@ func runCopyModeAction(action string, cm *terminal.CopyMode, grid terminal.CopyG
 func handleNormalInput(msg tea.KeyPressMsg, cm *terminal.CopyMode, grid terminal.CopyGrid, fx *copyModeEffects, s *config.Settings) {
 	keyStr := msg.String()
 
-	// Handle pending character search (f/F/t/T followed by character)
-	if cm.PendingCharSearch {
-		// Check for escape to cancel
-		if keyStr == "esc" {
-			cm.PendingCharSearch = false
-			fx.ShowNotification("", "info", 0)
-			return
-		}
-
-		cm.PendingCharSearch = false
-		// Get the character from the key press
-		if len(keyStr) == 1 && keyStr[0] >= 32 && keyStr[0] <= 126 {
-			// Only accept printable ASCII characters
-			char := rune(keyStr[0])
-			cm.LastCharSearch = char
-			findCharCount(cm, grid, char, max(cm.PendingCharCount, 1))
-			fx.InvalidateCache()
-			fx.ShowNotification("", "info", 0) // Clear notification
-		} else {
-			// Invalid character, cancel search
-			fx.ShowNotification("", "info", 0)
-		}
+	// A pending f, F, t or T takes this key as its character.
+	if waitingForChar(cm) {
+		takeSearchChar(keyStr, cm, grid, fx)
 		return
 	}
 	// The pending search above takes the typed character. A command key falls
 	// back to the base-layout key. See commandKey.
 	keyStr = commandKey(msg)
 
-	// A pending g is for the very next key: g j g is not gg.
-	pendingG := cm.PendingGCount
-	cm.PendingGCount = false
+	finishesGG := takePendingG(cm, s)
 	dropStaleCount(cm, fx)
 
 	// Handle digit keys for count prefix (1-9, 0 only if already has count)
@@ -260,7 +211,6 @@ func handleNormalInput(msg tea.KeyPressMsg, cm *terminal.CopyMode, grid terminal
 		}
 	}
 
-	// Get count (default to 1 if no count specified)
 	count := cm.PendingCount
 	if count == 0 {
 		count = 1
@@ -280,153 +230,29 @@ func handleNormalInput(msg tea.KeyPressMsg, cm *terminal.CopyMode, grid terminal
 		fx.ShowNotification("Left copy mode", "info", s.NotificationDuration)
 		return
 	case "i":
-		// Exit copy mode and enter terminal mode
 		fx.ExitCopyMode()
 		fx.ShowNotification("Terminal mode", "info", s.NotificationDuration)
 		// Enter terminal mode and start raw input reader
 		fx.EnterTerminalMode()
 		return
 
-	// Navigation: basic movement
-	case "h", "left":
-		repeatMotion(count, cm, func() { moveLeft(cm, grid) })
-	case "l", "right":
-		repeatMotion(count, cm, func() { moveRight(cm, grid) })
-	case "j", "down":
-		repeatMotion(count, cm, func() { moveDown(cm, grid) })
-	case "k", "up":
-		repeatMotion(count, cm, func() { moveUp(cm, grid) })
-
-	// Navigation: word movement
-	case "w":
-		repeatMotion(count, cm, func() { moveWordForward(cm, grid) })
-	case "b":
-		repeatMotion(count, cm, func() { moveWordBackward(cm, grid) })
-	case "e":
-		repeatMotion(count, cm, func() { moveWordEnd(cm, grid) })
-	case "W":
-		repeatMotion(count, cm, func() { moveWordForwardBig(cm, grid) })
-	case "B":
-		repeatMotion(count, cm, func() { moveWordBackwardBig(cm, grid) })
-	case "E":
-		repeatMotion(count, cm, func() { moveWordEndBig(cm, grid) })
-
-	// Navigation: line movement
+	// 0 is the line start when no count is pending. It is read here, not
+	// bound, because after a count it is a digit.
 	case "0":
-		cm.CursorX = 0
-	case "^":
-		cm.CursorX = firstNonBlankCol(cm, grid)
-	case "$":
-		cm.CursorX = lastTextCol(cm, grid)
-
-	// Navigation: page movement
-	case "ctrl+u":
-		repeatMotion(count, cm, func() { moveHalfPageUp(cm, grid) })
-	case "ctrl+d":
-		repeatMotion(count, cm, func() { moveHalfPageDown(cm, grid) })
-	case "ctrl+b", "pgup":
-		repeatMotion(count, cm, func() { movePageUp(cm, grid) })
-	case "ctrl+f", "pgdown":
-		repeatMotion(count, cm, func() { movePageDown(cm, grid) })
+		runCopyMotion(fixedCopyMotions["0"], cm, grid, fx)
+	// ctrl+b, ^, $, w and b run their motions without being bound. See
+	// config.ActionCopyModeLeft.
+	case "ctrl+b", "^", "$", "w", "b":
+		runCopyMotion(fixedCopyMotions[keyStr], cm, grid, fx)
 
 	// Navigation: jump to top/bottom
 	case "g":
-		// Handle 'gg' sequence
-		if pendingG && time.Since(cm.LastCommandTime) < 500*time.Millisecond {
-			moveToTop(cm, grid)
-		} else {
-			cm.PendingGCount = true
-			cm.LastCommandTime = time.Now()
-		}
-	case "G":
-		// count + G goes to specific line (e.g., 10G goes to line 10)
-		if count > 1 {
-			// Go to specific line number (count is the line number)
-			scrollbackLen := grid.ScrollbackLen()
-			targetAbsY := count - 1 // Convert from 1-indexed to 0-indexed
-			totalLines := scrollbackLen + grid.Text().Height()
-			if targetAbsY >= totalLines {
-				targetAbsY = totalLines - 1
-			}
+		pressG(cm, grid, finishesGG)
 
-			// Move to target line using step-by-step movement
-			currentAbsY := getAbsoluteY(cm, grid)
-			diff := targetAbsY - currentAbsY
-			if diff > 0 {
-				for range diff {
-					moveDown(cm, grid)
-				}
-			} else if diff < 0 {
-				for range -diff {
-					moveUp(cm, grid)
-				}
-			}
-		} else {
-			moveToBottom(cm, grid)
-		}
-
-	// Navigation: screen position
-	case "H":
-		// Move to top of screen
-		cm.CursorY = 0
-	case "M":
-		// Move to middle of screen
-		cm.CursorY = grid.ViewHeight() / 2
-	case "L":
-		// Move to bottom of screen
-		cm.CursorY = grid.LastContentRow()
-
-	// Navigation: paragraph movement
-	case "{":
-		repeatMotion(count, cm, func() { moveParagraphUp(cm, grid) })
-	case "}":
-		repeatMotion(count, cm, func() { moveParagraphDown(cm, grid) })
-
-	// Navigation: matching bracket
-	case "%":
-		moveToMatchingBracket(cm, grid)
-
-	// Character search (f/F/t/T)
-	case "f":
-		// Find character forward on current line
-		cm.PendingCharSearch = true
-		cm.PendingCharCount = count
-		cm.LastCharSearchDir = 1
-		cm.LastCharSearchTill = false
-		fx.ShowNotification("f", "info", 0)
+	case "f", "F", "t", "T":
+		armCharSearch(cm, keyStr, count, fx)
 		return
-	case "F":
-		// Find character backward on current line
-		cm.PendingCharSearch = true
-		cm.PendingCharCount = count
-		cm.LastCharSearchDir = -1
-		cm.LastCharSearchTill = false
-		fx.ShowNotification("F", "info", 0)
-		return
-	case "t":
-		// Till character forward (stop before)
-		cm.PendingCharSearch = true
-		cm.PendingCharCount = count
-		cm.LastCharSearchDir = 1
-		cm.LastCharSearchTill = true
-		fx.ShowNotification("t", "info", 0)
-		return
-	case "T":
-		// Till character backward (stop before)
-		cm.PendingCharSearch = true
-		cm.PendingCharCount = count
-		cm.LastCharSearchDir = -1
-		cm.LastCharSearchTill = true
-		fx.ShowNotification("T", "info", 0)
-		return
-	case ";":
-		// Repeat last character search
-		repeatMotion(count, cm, func() { repeatCharSearch(cm, grid, false) })
-	case ",":
-		// Repeat last character search in opposite direction
-		repeatMotion(count, cm, func() { repeatCharSearch(cm, grid, true) })
 
-	// Search
 	case "/", "?":
 		backward := keyStr == "?"
 		cm.BeginSearch(backward, grid.ScrollbackLen())
@@ -453,7 +279,7 @@ func handleNormalInput(msg tea.KeyPressMsg, cm *terminal.CopyMode, grid terminal
 		}
 	case "ctrl+l":
 		// Clear search highlighting (like vim's :noh)
-		cm.SearchQuery = ""
+		cm.Search.Set("")
 		cm.SearchMatches = nil
 		cm.CurrentMatch = 0
 		cm.SearchCache.Valid = false
@@ -482,55 +308,57 @@ func handleNormalInput(msg tea.KeyPressMsg, cm *terminal.CopyMode, grid terminal
 	fx.InvalidateCache()
 }
 
-// handleSearchInput handles keys in search mode
+// handleSearchInput handles keys in search mode. The search line is a field
+// like every other (textedit.Line): the caret moves with the arrows, the word
+// keys delete a word, ctrl+u clears, and typed or pasted text lands at the
+// caret.
 func handleSearchInput(msg tea.KeyPressMsg, cm *terminal.CopyMode, grid terminal.CopyGrid, fx *copyModeEffects, s *config.Settings) {
 	key := msg.Key()
-
 	searchPrefix := searchPrompt(cm.SearchBackward)
-
-	// The word chords come first: Option+Backspace has the code of backspace.
-	if textedit.IsWordDeleteKey(msg.String()) {
-		if cm.SearchQuery != "" {
-			cm.SearchQuery = textedit.DropLastWord(cm.SearchQuery)
-			executeSearch(cm, grid)
-		}
-		fx.ShowNotification(searchPrefix+cm.SearchQuery, "info", 0)
-		fx.InvalidateCache()
-		return
-	}
-
 	switch key.Code {
 	case tea.KeyEnter, tea.KeyKpEnter:
 		cm.State = terminal.CopyModeNormal
 		matchInfo := ""
 		if len(cm.SearchMatches) > 0 {
-			matchInfo = fmt.Sprintf(" (%s matches)", terminal.SearchMatchCount(len(cm.SearchMatches)))
+			matchInfo = fmt.Sprintf(" (%s matches)", terminal.SearchMatchCount(len(cm.SearchMatches), s.SearchMaxMatches))
 		}
-		fx.ShowNotification(fmt.Sprintf("%s%s%s", searchPrefix, cm.SearchQuery, matchInfo), "info", s.NotificationDuration)
+		// A search reads the lines this client holds, and the older lines it
+		// read from the daemon so far. It does not ask for the rest.
+		if u, ok := grid.(interface{ UnreadHistory() int }); ok {
+			if n := u.UnreadHistory(); n > 0 {
+				matchInfo += fmt.Sprintf(". %d older lines are not searched", n)
+			}
+		}
+		fx.ShowNotification(fmt.Sprintf("%s%s%s", searchPrefix, cm.SearchQuery(), matchInfo), "info", s.NotificationDuration)
 	case tea.KeyEscape:
 		// Esc gives up the search: the cursor goes back to where the prompt
 		// opened, as it does in vim.
 		cm.State = terminal.CopyModeNormal
-		cm.SearchQuery = ""
+		cm.Search.Set("")
 		cm.SearchMatches = nil
 		restoreSearchOrigin(cm, grid)
 		fx.ShowNotification("", "info", 0)
-	case tea.KeyBackspace:
-		if len(cm.SearchQuery) > 0 {
-			_, size := utf8.DecodeLastRuneInString(cm.SearchQuery)
-			cm.SearchQuery = cm.SearchQuery[:len(cm.SearchQuery)-size]
-			executeSearch(cm, grid)
-		}
-		fx.ShowNotification(searchPrefix+cm.SearchQuery, "info", 0)
 	default:
-		if key.Text != "" {
-			cm.SearchQuery += key.Text
-			executeSearch(cm, grid)
-			fx.ShowNotification(searchPrefix+cm.SearchQuery, "info", 0)
+		changed, consumed := cm.Search.Edit(msg.String(), key.Text, textedit.LineOpts{AllowClear: true})
+		if changed {
+			executeSearch(cm, grid, s.SearchMaxMatches)
+		}
+		if changed || consumed {
+			fx.ShowNotification(searchPrefix+searchLineText(&cm.Search), "info", 0)
 		}
 	}
-
 	fx.InvalidateCache()
+}
+
+// searchLineText is the search text as the prompt shows it: with a thin bar
+// at the caret when the caret is not at the end, since the prompt is drawn in
+// a notification, as text.
+func searchLineText(l *textedit.Line) string {
+	before, at, after := l.Parts()
+	if at == "" {
+		return before
+	}
+	return before + "▏" + at + after
 }
 
 // visualBlockMessage names a rectangular selection in the dock.
@@ -540,36 +368,14 @@ const visualBlockMessage = "VISUAL BLOCK"
 func handleVisualInput(msg tea.KeyPressMsg, cm *terminal.CopyMode, grid terminal.CopyGrid, fx *copyModeEffects, s *config.Settings) {
 	keyStr := msg.String()
 
-	// Handle pending character search (f/F/t/T followed by character)
-	if cm.PendingCharSearch {
-		// Check for escape to cancel
-		if keyStr == "esc" {
-			cm.PendingCharSearch = false
-			fx.ShowNotification("", "info", 0)
-			return
-		}
-
-		cm.PendingCharSearch = false
-		// Get the character from the key press
-		if len(keyStr) == 1 && keyStr[0] >= 32 && keyStr[0] <= 126 {
-			// Only accept printable ASCII characters
-			char := rune(keyStr[0])
-			cm.LastCharSearch = char
-			findCharCount(cm, grid, char, max(cm.PendingCharCount, 1))
-			updateVisualEnd(cm, grid)
-			fx.InvalidateCache()
-			fx.ShowNotification("", "info", 0) // Clear notification
-		} else {
-			// Invalid character, cancel search
-			fx.ShowNotification("", "info", 0)
-		}
+	// A pending f, F, t or T takes this key as its character.
+	if waitingForChar(cm) {
+		takeSearchChar(keyStr, cm, grid, fx)
 		return
 	}
 	keyStr = commandKey(msg)
 
-	// A pending g is for the very next key: g j g is not gg.
-	pendingG := cm.PendingGCount
-	cm.PendingGCount = false
+	finishesGG := takePendingG(cm, s)
 	dropStaleCount(cm, fx)
 
 	// Handle digit keys for count prefix in visual mode
@@ -584,13 +390,11 @@ func handleVisualInput(msg tea.KeyPressMsg, cm *terminal.CopyMode, grid terminal
 		}
 	}
 
-	// Get count (default to 1 if no count specified)
 	count := cm.PendingCount
 	if count == 0 {
 		count = 1
 	}
 
-	// Clear count after reading it
 	defer func() {
 		cm.PendingCount = 0
 		if fx != nil {
@@ -617,139 +421,18 @@ func handleVisualInput(msg tea.KeyPressMsg, cm *terminal.CopyMode, grid terminal
 		fx.SetClipboard(text)
 		return
 
-	// Movement in visual mode extends selection: basic
-	case "h", "left":
-		repeatMotion(count, cm, func() { moveLeft(cm, grid) })
-		updateVisualEnd(cm, grid)
-	case "l", "right":
-		repeatMotion(count, cm, func() { moveRight(cm, grid) })
-		updateVisualEnd(cm, grid)
-	case "j", "down":
-		repeatMotion(count, cm, func() { moveDown(cm, grid) })
-		updateVisualEnd(cm, grid)
-	case "k", "up":
-		repeatMotion(count, cm, func() { moveUp(cm, grid) })
-		updateVisualEnd(cm, grid)
+	case "f", "F", "t", "T":
+		armCharSearch(cm, keyStr, count, fx)
+		return
 
-	// Word movement
-	case "w":
-		repeatMotion(count, cm, func() { moveWordForward(cm, grid) })
-		updateVisualEnd(cm, grid)
-	case "b":
-		repeatMotion(count, cm, func() { moveWordBackward(cm, grid) })
-		updateVisualEnd(cm, grid)
-	case "e":
-		repeatMotion(count, cm, func() { moveWordEnd(cm, grid) })
-		updateVisualEnd(cm, grid)
-	case "W":
-		repeatMotion(count, cm, func() { moveWordForwardBig(cm, grid) })
-		updateVisualEnd(cm, grid)
-	case "B":
-		repeatMotion(count, cm, func() { moveWordBackwardBig(cm, grid) })
-		updateVisualEnd(cm, grid)
-	case "E":
-		repeatMotion(count, cm, func() { moveWordEndBig(cm, grid) })
-		updateVisualEnd(cm, grid)
-
-	// Character search (f/F/t/T)
-	case "f":
-		cm.PendingCharSearch = true
-		cm.PendingCharCount = count
-		cm.LastCharSearchDir = 1
-		cm.LastCharSearchTill = false
-		fx.ShowNotification("f", "info", 0)
-		return
-	case "F":
-		cm.PendingCharSearch = true
-		cm.PendingCharCount = count
-		cm.LastCharSearchDir = -1
-		cm.LastCharSearchTill = false
-		fx.ShowNotification("F", "info", 0)
-		return
-	case "t":
-		cm.PendingCharSearch = true
-		cm.PendingCharCount = count
-		cm.LastCharSearchDir = 1
-		cm.LastCharSearchTill = true
-		fx.ShowNotification("t", "info", 0)
-		return
-	case "T":
-		cm.PendingCharSearch = true
-		cm.PendingCharCount = count
-		cm.LastCharSearchDir = -1
-		cm.LastCharSearchTill = true
-		fx.ShowNotification("T", "info", 0)
-		return
-	case ";":
-		repeatCharSearch(cm, grid, false)
-		updateVisualEnd(cm, grid)
-	case ",":
-		repeatCharSearch(cm, grid, true)
-		updateVisualEnd(cm, grid)
-
-	// Line movement
+	// 0 is the line start when no count is pending. See handleNormalInput.
 	case "0":
-		cm.CursorX = 0
-		updateVisualEnd(cm, grid)
-	case "^":
-		cm.CursorX = firstNonBlankCol(cm, grid)
-		updateVisualEnd(cm, grid)
-	case "$":
-		cm.CursorX = lastTextCol(cm, grid)
-		updateVisualEnd(cm, grid)
+		runCopyMotion(fixedCopyMotions["0"], cm, grid, fx)
+	case "ctrl+b", "^", "$", "w", "b":
+		runCopyMotion(fixedCopyMotions[keyStr], cm, grid, fx)
 
-	// Page movement
-	case "ctrl+u":
-		moveHalfPageUp(cm, grid)
-		updateVisualEnd(cm, grid)
-	case "ctrl+d":
-		moveHalfPageDown(cm, grid)
-		updateVisualEnd(cm, grid)
-	case "ctrl+b", "pgup":
-		movePageUp(cm, grid)
-		updateVisualEnd(cm, grid)
-	case "ctrl+f", "pgdown":
-		movePageDown(cm, grid)
-		updateVisualEnd(cm, grid)
-
-	// Jump movement
 	case "g":
-		// Detect the 'gg' sequence. Keys arrive singly, so a literal "gg" case
-		// never matches; mirror the pending-g state used in normal mode.
-		if pendingG && time.Since(cm.LastCommandTime) < 500*time.Millisecond {
-			moveToTop(cm, grid)
-			updateVisualEnd(cm, grid)
-		} else {
-			cm.PendingGCount = true
-			cm.LastCommandTime = time.Now()
-		}
-	case "G":
-		moveToBottom(cm, grid)
-		updateVisualEnd(cm, grid)
-
-	// Screen position
-	case "H":
-		cm.CursorY = 0
-		updateVisualEnd(cm, grid)
-	case "M":
-		cm.CursorY = grid.ViewHeight() / 2
-		updateVisualEnd(cm, grid)
-	case "L":
-		cm.CursorY = grid.LastContentRow()
-		updateVisualEnd(cm, grid)
-
-	// Paragraph movement
-	case "{":
-		moveParagraphUp(cm, grid)
-		updateVisualEnd(cm, grid)
-	case "}":
-		moveParagraphDown(cm, grid)
-		updateVisualEnd(cm, grid)
-
-	// Bracket matching
-	case "%":
-		moveToMatchingBracket(cm, grid)
-		updateVisualEnd(cm, grid)
+		pressG(cm, grid, finishesGG)
 
 	// Go to the other end of the selection
 	case "o":
@@ -798,10 +481,8 @@ func handleVisualInput(msg tea.KeyPressMsg, cm *terminal.CopyMode, grid terminal
 
 // HandleCopyModeMouseDrag handles mouse drag start in copy mode (initiates visual selection)
 func HandleCopyModeMouseDrag(cm *terminal.CopyMode, window *terminal.Window, startX, startY int) {
-	// Convert window-relative coordinates to terminal coordinates
 	terminalX, terminalY, inContent := window.ScreenToTerminal(startX, startY)
 
-	// Check bounds
 	if !inContent {
 		return
 	}
@@ -817,7 +498,6 @@ func HandleCopyModeMouseDrag(cm *terminal.CopyMode, window *terminal.Window, sta
 			cm.State = terminal.CopyModeNormal
 		}
 
-		// Move cursor to drag start position
 		cm.CursorX = terminalX
 		cm.CursorY = terminalY
 
@@ -831,7 +511,6 @@ func HandleCopyModeMouseDrag(cm *terminal.CopyMode, window *terminal.Window, sta
 			cm.CursorX--
 		}
 
-		// Enter visual character mode for new selection
 		enterVisualChar(cm, window)
 	}()
 
@@ -841,7 +520,6 @@ func HandleCopyModeMouseDrag(cm *terminal.CopyMode, window *terminal.Window, sta
 // HandleCopyModeMouseMotion handles mouse motion during drag in copy mode.
 // Returns the auto-scroll direction: -1 (up), 0 (none), 1 (down).
 func HandleCopyModeMouseMotion(cm *terminal.CopyMode, window *terminal.Window, mouseX, mouseY int) int {
-	// Only handle if in visual mode
 	if !cm.State.InVisual() {
 		return 0
 	}
@@ -851,10 +529,8 @@ func HandleCopyModeMouseMotion(cm *terminal.CopyMode, window *terminal.Window, m
 		window.RLockIO()
 		defer window.RUnlockIO()
 
-		// Convert window-relative coordinates to terminal coordinates
 		terminalX, terminalY, inContent := window.ScreenToTerminal(mouseX, mouseY)
 
-		// Auto-scroll when dragging outside content area
 		if !inContent {
 			borderOff := window.BorderOffset()
 			contentTop := window.Y + borderOff
@@ -876,7 +552,6 @@ func HandleCopyModeMouseMotion(cm *terminal.CopyMode, window *terminal.Window, m
 			return dir
 		}
 
-		// Update cursor position
 		cm.CursorX = terminalX
 		cm.CursorY = terminalY
 

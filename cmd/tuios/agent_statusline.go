@@ -2,23 +2,20 @@ package main
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
-	"strconv"
-	"strings"
 	"syscall"
 	"time"
 
-	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
+	"github.com/Gaurav-Gosain/tuios/internal/agenthook"
+
 	"github.com/Gaurav-Gosain/tuios/internal/integration"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -30,23 +27,6 @@ import (
 // the payload, finding the pane and reporting. Claude Code runs the command
 // on every change to the conversation, so a slow daemon must not hold it.
 const agentStatusLineDeadline = 300 * time.Millisecond
-
-// statusLineInterval is the shortest gap between two reports for one pane
-// while the values keep changing. A status line runs up to three times a
-// second during a turn, and the rail has no use for every one.
-const statusLineInterval = 15 * time.Second
-
-// statusLineRefresh is how long unchanged values go before they are sent
-// again, so a daemon that restarted gets them back.
-const statusLineRefresh = 10 * time.Minute
-
-// statusLineNoPaneWait is how long a process no pane was found for waits
-// before it asks the daemon again.
-const statusLineNoPaneWait = time.Minute
-
-// contextWarnAt is the context use the rail warns at. Crossing it is reported
-// at once, whatever the interval.
-const contextWarnAt = 80
 
 // agentStatusLineOptions are the flags of tuios agent-statusline.
 type agentStatusLineOptions struct {
@@ -147,8 +127,8 @@ goes wrong on the tuios side.`,
 			return nil
 		},
 	}
-	cmd.Flags().StringVarP(&o.session, "session", "s", "", "Session of the pane to report for (default: TUIOS_SESSION)")
-	cmd.Flags().StringVarP(&o.window, "window", "w", "", "Pane to report for (default: TUIOS_PANE_ID, then the controlling terminal, then the parent processes)")
+	addSessionFlag(cmd, &o.session, "Session of the pane to report for (default: TUIOS_SESSION)")
+	addWindowFlag(cmd, &o.window, "Pane to report for (default: TUIOS_PANE_ID, then the controlling terminal, then the parent processes)")
 	cmd.Flags().StringVar(&o.then, "then", "", "Your own status line command: run with the same stdin, its output printed unchanged")
 	cmd.Flags().BoolVar(&o.explain, "explain", false, "Print what was decided and why to stderr")
 	cmd.Flags().BoolVar(&o.turnEnd, "turn-end", false, "The turn just ended: send changed values now, whatever the interval")
@@ -156,19 +136,6 @@ goes wrong on the tuios side.`,
 	cmd.Flags().IntVar(&o.integration, "integration", 0, "Version marker of a managed entry. tuios ignores it")
 	_ = cmd.Flags().MarkHidden("integration")
 	return cmd
-}
-
-// statusLineOutcome is what --explain prints.
-type statusLineOutcome struct {
-	Harness string                        `json:"harness"`
-	Values  *integration.StatusLineValues `json:"values,omitempty"`
-	Session string                        `json:"session,omitempty"`
-	Window  string                        `json:"window,omitempty"`
-	PaneBy  string                        `json:"pane_by,omitempty"`
-	// Sent says set-agent-meta was called and answered.
-	Sent  bool   `json:"sent"`
-	Skip  string `json:"skip,omitempty"`
-	Error string `json:"error,omitempty"`
 }
 
 // runAgentStatusLine runs one status line and returns the exit code: the
@@ -192,249 +159,22 @@ func runAgentStatusLine(o agentStatusLineOptions, harness string, sio agentStatu
 	if timeout <= 0 {
 		timeout = agentStatusLineDeadline
 	}
-	done := make(chan statusLineOutcome, 1)
-	go func() { done <- reportStatusLine(o, harness, payload, sio) }()
-	var out statusLineOutcome
+	done := make(chan agenthook.StatusLineOutcome, 1)
+	go func() {
+		done <- agenthook.ReportStatusLine(agenthook.StatusLineOptions{Session: o.session, Window: o.window, TurnEnd: o.turnEnd}, harness, payload,
+			agenthook.IO{Getenv: sio.getenv, Dial: sio.dial, Self: sio.self, StampDir: sio.stampDir, Now: sio.now})
+	}()
+	var out agenthook.StatusLineOutcome
 	select {
 	case out = <-done:
 	case <-time.After(timeout):
-		out = statusLineOutcome{Harness: harness, Error: "gave up after " + timeout.String()}
+		out = agenthook.StatusLineOutcome{Harness: harness, Error: "gave up after " + timeout.String()}
 	}
 	if o.explain && sio.stderr != nil {
 		line, _ := jsonx.Marshal(out)
 		fmt.Fprintln(sio.stderr, string(line))
 	}
 	return <-thenDone
-}
-
-// reportStatusLine reads the payload and, when the values are due, writes
-// them to the pane.
-func reportStatusLine(o agentStatusLineOptions, harness string, payload []byte, sio agentStatusLineIO) statusLineOutcome {
-	out := statusLineOutcome{Harness: harness}
-	if len(bytes.TrimSpace(payload)) == 0 {
-		out.Skip = "empty payload"
-		return out
-	}
-	if owner, foreign := integration.StatusLineForeign(harness, sio.getenv); foreign {
-		out.Skip = "foreign harness: " + integration.AgentHintEnv + " names " + owner
-		return out
-	}
-	values, err := integration.ParseStatusLine(harness, payload)
-	if err != nil {
-		out.Skip = err.Error()
-		return out
-	}
-	out.Values = &values
-	if values.Empty() {
-		out.Skip = "the payload names no model, context or cost"
-		return out
-	}
-
-	var client verbCaller
-	closeClient := func() {
-		if c, ok := client.(io.Closer); ok {
-			_ = c.Close()
-		}
-	}
-	defer closeClient()
-	getenv := sio.getenv
-	if getenv == nil {
-		getenv = func(string) string { return "" }
-	}
-	now := time.Now
-	if sio.now != nil {
-		now = sio.now
-	}
-	stampDir := ""
-	if sio.stampDir != nil {
-		if dir, err := sio.stampDir(); err == nil {
-			stampDir = dir
-		}
-	}
-	out.Session = cmp.Or(o.session, getenv("TUIOS_SESSION"))
-	switch {
-	case o.window != "":
-		out.Window, out.PaneBy = o.window, "flag"
-	case getenv("TUIOS_PANE_ID") != "":
-		out.Window, out.PaneBy = getenv("TUIOS_PANE_ID"), "env"
-	default:
-		// No pane named: ask the daemon which pane this process runs in,
-		// the way agent-hook does. A status line runs several times a
-		// second, so a process in no pane (a harness outside tuios) asks
-		// at most once a minute.
-		var sid int
-		var ancestors []int
-		if sio.self != nil {
-			sid, ancestors = sio.self()
-		}
-		noPane := ""
-		if stampDir != "" {
-			noPane = filepath.Join(stampDir, statusLineStampName("nopane", strconv.Itoa(sid)))
-			if fi, err := os.Stat(noPane); err == nil && now().Sub(fi.ModTime()) < statusLineNoPaneWait {
-				out.Skip = "no pane found for this process in the last minute"
-				return out
-			}
-		}
-		dialed, err := sio.dial()
-		if err != nil {
-			out.Error = err.Error()
-			return out
-		}
-		client = dialed
-		out.Session, out.Window, out.PaneBy, err = resolveHookPane(agentHookOptions{}, agentHookIO{getenv: getenv}, client, sid, ancestors)
-		if err != nil {
-			if noPane != "" {
-				_ = os.WriteFile(noPane, nil, 0o600)
-				_ = os.Chtimes(noPane, now(), now())
-			}
-			out.Error = err.Error()
-			return out
-		}
-	}
-
-	stampPath := ""
-	var prev *statusLineStamp
-	if stampDir != "" {
-		stampPath = filepath.Join(stampDir, statusLineStampName(out.Session, out.Window))
-		prev = readStatusLineStamp(stampPath)
-	}
-	if due, why := statusLineDue(prev, values, now(), o.turnEnd); !due {
-		out.Skip = why
-		// A change held back by the interval is kept as pending, so the
-		// end of the turn can send it: Claude Code runs the status line
-		// only while the conversation changes, and the last values of a
-		// turn are usually the ones held.
-		if stampPath != "" && statusLineChanged(prev, values) {
-			writeStatusLinePending(stampPath, prev, values)
-		}
-		return out
-	}
-
-	if client == nil {
-		dialed, err := sio.dial()
-		if err != nil {
-			out.Error = err.Error()
-			return out
-		}
-		client = dialed
-	}
-	tokens := values.Tokens()
-	if prev != nil && prev.Session == values.Session {
-		// What a held run saw and this payload leaves out goes too.
-		for k, v := range prev.Pending {
-			if _, ok := tokens[k]; !ok {
-				tokens[k] = v
-			}
-		}
-	}
-	params := map[string]any{
-		"window": out.Window,
-		"tokens": tokens,
-		"source": integration.StatusLineSource,
-	}
-	if out.Session != "" {
-		params["session"] = out.Session
-	}
-	if _, err := client.Call("set-agent-meta", params); err != nil {
-		out.Error = err.Error()
-		return out
-	}
-	out.Sent = true
-	if stampPath != "" {
-		writeStatusLineStamp(stampPath, prev, values.Session, tokens, now())
-	}
-	return out
-}
-
-// statusLineStamp is the last values sent for one pane, and when.
-type statusLineStamp struct {
-	Session string            `json:"session,omitempty"`
-	Values  map[string]string `json:"values"`
-	// At is when they were sent, in Unix milliseconds.
-	At int64 `json:"at"`
-	// Pending is what a run the interval held back saw and did not send.
-	// The next run that is due sends it, and so does the harness's turn
-	// end (flushStatusLine).
-	Pending map[string]string `json:"pending,omitempty"`
-	// RestAt is when the harness's turn last ended, in Unix milliseconds. A
-	// change after a turn ended and before the next report goes at once.
-	RestAt int64 `json:"rest_at,omitempty"`
-}
-
-// statusLineChanged reports whether values differ from what was last sent.
-func statusLineChanged(prev *statusLineStamp, values integration.StatusLineValues) bool {
-	if prev == nil || values.Session != prev.Session {
-		return true
-	}
-	for k, v := range values.Tokens() {
-		if prev.Values[k] != v {
-			return true
-		}
-	}
-	return false
-}
-
-// statusLineDue says whether values should be sent now, given what was sent
-// last, and why not when they should not. turnEnd sends changed values at
-// once, so a turn's last cost is not held until the next turn.
-func statusLineDue(prev *statusLineStamp, values integration.StatusLineValues, now time.Time, turnEnd bool) (bool, string) {
-	if prev == nil {
-		return true, ""
-	}
-	if values.Session != prev.Session {
-		return true, ""
-	}
-	since := now.Sub(time.UnixMilli(prev.At))
-	if since < 0 {
-		// The clock went back: treat the stamp as old.
-		return true, ""
-	}
-	next := values.Tokens()
-	if !statusLineChanged(prev, values) {
-		if since >= statusLineRefresh {
-			return true, ""
-		}
-		return false, "unchanged since the last report"
-	}
-	if next[integration.MetaModel] != "" && next[integration.MetaModel] != prev.Values[integration.MetaModel] {
-		return true, ""
-	}
-	if warned(prev.Values[integration.MetaContext]) != warned(next[integration.MetaContext]) && next[integration.MetaContext] != "" {
-		return true, ""
-	}
-	if since >= statusLineInterval || turnEnd {
-		return true, ""
-	}
-	if prev.RestAt != 0 && prev.RestAt >= prev.At {
-		// The turn ended after the last report: the values a run after
-		// the end brings are the turn's last, so they go now.
-		return true, ""
-	}
-	return false, "changed, but reported " + since.Round(time.Millisecond).String() + " ago"
-}
-
-// warned reports whether a context value is at or over the rail's warning.
-func warned(context string) bool {
-	n, err := strconv.Atoi(strings.TrimSuffix(context, "%"))
-	return err == nil && n >= contextWarnAt
-}
-
-// statusLineStampName is the stamp file for one pane. Anything but letters,
-// digits, '-' and '_' becomes '_', so a name cannot leave the directory.
-func statusLineStampName(sessionName, window string) string {
-	safe := func(s string) string {
-		var b strings.Builder
-		for _, r := range s {
-			switch {
-			case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_':
-				b.WriteRune(r)
-			default:
-				b.WriteByte('_')
-			}
-		}
-		return b.String()
-	}
-	return "statusline-" + safe(sessionName) + "-" + safe(window) + ".json"
 }
 
 // statusLineStampDir is the directory of the daemon's socket, which is per
@@ -446,111 +186,6 @@ func statusLineStampDir() (string, error) {
 		return "", err
 	}
 	return filepath.Dir(sock), nil
-}
-
-func readStatusLineStamp(path string) *statusLineStamp {
-	data, err := os.ReadFile(path)
-	if err != nil || len(data) > 64<<10 {
-		return nil
-	}
-	var st statusLineStamp
-	if jsonx.Unmarshal(data, &st) != nil {
-		return nil
-	}
-	return &st
-}
-
-// writeStatusLineStamp records what was sent, merged over what was sent
-// before, since a payload that leaves a field out does not clear it. Nothing
-// is pending after a send.
-func writeStatusLineStamp(path string, prev *statusLineStamp, convo string, sent map[string]string, now time.Time) {
-	st := statusLineStamp{Session: convo, Values: map[string]string{}, At: now.UnixMilli()}
-	if prev != nil && prev.Session == convo {
-		maps.Copy(st.Values, prev.Values)
-		st.RestAt = prev.RestAt
-	}
-	maps.Copy(st.Values, sent)
-	saveStatusLineStamp(path, st)
-}
-
-// writeStatusLinePending records values a run was not due to send, over
-// what earlier held runs left. The stamp's time is left alone, so the
-// interval still counts from the last report.
-func writeStatusLinePending(path string, prev *statusLineStamp, values integration.StatusLineValues) {
-	st := statusLineStamp{Session: values.Session, Values: map[string]string{}, Pending: map[string]string{}}
-	if prev != nil {
-		st.At, st.RestAt = prev.At, prev.RestAt
-		if prev.Session == values.Session {
-			maps.Copy(st.Values, prev.Values)
-			maps.Copy(st.Pending, prev.Pending)
-		}
-	}
-	next := values.Tokens()
-	if prev != nil && prev.Session == values.Session {
-		same := true
-		for k, v := range next {
-			if prev.Pending[k] != v {
-				same = false
-				break
-			}
-		}
-		if same {
-			// Already recorded: a status line runs several times a
-			// second, and the file need not be written for each.
-			return
-		}
-	}
-	maps.Copy(st.Pending, next)
-	saveStatusLineStamp(path, st)
-}
-
-// flushStatusLine is the harness's turn end for its status line feed: what a
-// run held back for the pane is sent now, and the stamp records that the
-// turn ended, so the first change after it goes at once too. A pane with no
-// stamp has no status line feed and is left alone. It reports whether
-// set-agent-meta was called and answered.
-func flushStatusLine(client verbCaller, sessionName, window, dir string, now time.Time) (bool, error) {
-	if dir == "" || window == "" {
-		return false, nil
-	}
-	path := filepath.Join(dir, statusLineStampName(sessionName, window))
-	st := readStatusLineStamp(path)
-	if st == nil {
-		return false, nil
-	}
-	sent := false
-	if len(st.Pending) > 0 {
-		params := map[string]any{
-			"window": window,
-			"tokens": st.Pending,
-			"source": integration.StatusLineSource,
-		}
-		if sessionName != "" {
-			params["session"] = sessionName
-		}
-		if _, err := client.Call("set-agent-meta", params); err != nil {
-			return false, err
-		}
-		if st.Values == nil {
-			st.Values = map[string]string{}
-		}
-		maps.Copy(st.Values, st.Pending)
-		st.Pending = nil
-		st.At = now.UnixMilli()
-		sent = true
-	}
-	st.RestAt = now.UnixMilli()
-	saveStatusLineStamp(path, *st)
-	return sent, nil
-}
-
-// saveStatusLineStamp writes a stamp file, 0600, replaced whole.
-func saveStatusLineStamp(path string, st statusLineStamp) {
-	data, err := jsonx.Marshal(st)
-	if err != nil {
-		return
-	}
-	_ = atomicfile.Write(path, data, 0o600, false)
 }
 
 // runStatusLineThen runs the person's status line command through the shell,

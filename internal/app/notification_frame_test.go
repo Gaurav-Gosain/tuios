@@ -102,7 +102,7 @@ func TestFinishedScriptExitDrawsOnce(t *testing.T) {
 	m := newTestOS(win)
 	m.Width, m.Height = 120, 40
 	m.ScriptMode = true
-	m.ScriptFinishedTime = time.Now().Add(-2 * scriptDoneLinger)
+	m.ScriptFinishedTime = time.Now().Add(-2 * m.scriptDoneLinger())
 
 	if _, _ = m.Update(TickerMsg(time.Now())); m.renderSkipped {
 		t.Fatal("the tick that left script mode skipped the frame; the DONE indicator would stay on screen")
@@ -245,7 +245,7 @@ func TestNotificationTickSleepsUntilTheBurnMoves(t *testing.T) {
 			t.Errorf("frame %d drew %d lit cells after %d; the burn skipped or repeated a cell", i, lits[i], lits[i-1])
 		}
 	}
-	idle := int(duration*time.Duration(config.IdleFPS)/time.Second) + 2
+	idle := int(duration*time.Duration(config.IdleFPSDefault)/time.Second) + 2
 	if ticks > frames+idle {
 		t.Errorf("a %v message took %d ticks for %d frames; the budget is the frames plus %d idle ticks",
 			duration, ticks, frames, idle)

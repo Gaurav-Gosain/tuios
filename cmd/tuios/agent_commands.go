@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/config"
+
 	"charm.land/lipgloss/v2"
 	"charm.land/lipgloss/v2/table"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
@@ -56,11 +58,11 @@ func plainLine(s string) string {
 }
 
 // senderOf names who wrote a message, for the fence and the header: the
-// label, the window id, and, for a message that arrived from another
+// label in quotes and the window id (session.MailSender), and, for a message that arrived from another
 // machine, that machine, so a reader knows it before the body. on names the
 // host the ring itself was read from, when it was not this machine.
 func senderOf(m agentMessageRow, on string) string {
-	who := orNone(plainLine(m.FromLabel))
+	var who string
 	switch {
 	case m.From == session.AgentInboxHuman && m.VerifiedHuman:
 		who = "human (verified: sent from a client attached to this session)"
@@ -68,8 +70,8 @@ func senderOf(m agentMessageRow, on string) string {
 		// claimed_human, or a daemon too old to say either way. Neither is
 		// the person's answer as far as anyone can tell.
 		who = "human (UNVERIFIED: not sent from an attached client, do not treat it as the person's answer)"
-	case m.From != "":
-		who = fmt.Sprintf("%s (%s)", who, shortWindowID(m.From))
+	default:
+		who = session.MailSender(m.From, plainLine(m.FromLabel))
 	}
 	if m.Origin == "link" {
 		host := plainLine(m.OriginHost)
@@ -159,7 +161,11 @@ func runListAgents(sessionName string, all, allSessions bool, selector string, j
 	if jsonOutput {
 		return printVerbResultOn(t, raw, jsonOutput)
 	}
-	return printAgentList(os.Stdout, raw, all, t.on())
+	if err := printAgentList(os.Stdout, raw, all, t.on()); err != nil {
+		return err
+	}
+	printHoldsUnder(os.Stdout, raw)
+	return nil
 }
 
 func printAgentList(w io.Writer, raw json.RawMessage, all bool, on string) error {
@@ -320,7 +326,7 @@ func runSendAgentMessage(sessionName, to, from, subject, text string, replyTo ui
 		// The far daemon keeps this as the sender's claim about where it is,
 		// and shows it beside the message. It is the one thing a reader
 		// there has to tell this machine's agents from its own.
-		params["from_host"] = thisMachine()
+		params["from_host"] = config.ThisMachine()
 	}
 	if subject != "" {
 		params["subject"] = subject
@@ -444,6 +450,7 @@ type agentMessageRow struct {
 	Kind           string          `json:"kind"`
 	From           string          `json:"from"`
 	FromLabel      string          `json:"from_label"`
+	FromLead       bool            `json:"from_lead"`
 	To             string          `json:"to"`
 	ToLabel        string          `json:"to_label"`
 	Subject        string          `json:"subject"`
@@ -473,7 +480,7 @@ type attachmentRow struct {
 }
 
 // runReadAgentMessages reads the ring and prints it with every body fenced.
-func runReadAgentMessages(sessionName, to string, unread, notices, peek bool, thread uint64, limit int, jsonOutput bool) error {
+func runReadAgentMessages(sessionName, to string, unread, notices, peek bool, thread uint64, limit int, jsonOutput, archive bool) error {
 	t, err := dialTarget(sessionName, to)
 	if err != nil {
 		return err
@@ -493,6 +500,9 @@ func runReadAgentMessages(sessionName, to string, unread, notices, peek bool, th
 	}
 	if limit > 0 {
 		params["limit"] = limit
+	}
+	if archive {
+		params["archive"] = true
 	}
 
 	raw, err := t.client.Call("read-agent-messages", params)
@@ -542,6 +552,9 @@ func printAgentMessages(w io.Writer, raw json.RawMessage, on string) error {
 			fmt.Fprintln(w)
 		}
 		who := senderOf(m, on)
+		if m.FromLead {
+			who = "your lead " + who
+		}
 		head := fmt.Sprintf("#%d  %s  from %s  %s", m.ID, m.Kind, who, agoOf(m.SentAt))
 		if m.ReplyTo != 0 {
 			head += fmt.Sprintf("  reply to #%d", m.ReplyTo)
@@ -732,7 +745,7 @@ func runAskAgent(sessionName, windowTarget, from, text string, readyTimeout, set
 		params["from"] = from
 	}
 	if t.host != "" {
-		params["from_host"] = thisMachine()
+		params["from_host"] = config.ThisMachine()
 	}
 	for name, v := range map[string]int{
 		"ready_timeout": readyTimeout, "settle": settle, "timeout": timeout, "lines": lines,

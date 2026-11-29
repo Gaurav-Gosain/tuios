@@ -11,13 +11,12 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
+	"github.com/Gaurav-Gosain/tuios/internal/units"
 	"github.com/Gaurav-Gosain/tuios/pkg/fuzzy"
 )
 
@@ -29,19 +28,24 @@ import (
 
 // ckTaskDetail is the Card tab's detail of one card.
 type ckTaskDetail struct {
-	key     string
-	prompt  string
-	history []session.TaskEvent
-	err     string
-	loading bool
+	key         string
+	prompt      string
+	history     []session.TaskEvent
+	attachments []session.TaskAttachment
+	err         string
+	loading     bool
+	// md is the prompt laid out as preview lines, for mdKey.
+	md    []ckLine
+	mdKey ckMDKey
 }
 
 // ckTaskMsg is a get-task reply.
 type ckTaskMsg struct {
-	key     string
-	prompt  string
-	history []session.TaskEvent
-	err     error
+	key         string
+	prompt      string
+	history     []session.TaskEvent
+	attachments []session.TaskAttachment
+	err         error
 }
 
 // ckTakeMsg is a claim-task reply.
@@ -177,15 +181,24 @@ func (m *OS) ckStagesShown() string {
 	return ck.stages
 }
 
-// ckHeldCards indexes the cards by holder, session and window id, built once
-// per change of the cards.
+// ckHolderSession is the session of the pane that holds card c: the card's
+// own session, or the holder's when it is a pane of another session.
+func ckHolderSession(c session.TaskRow) string {
+	if c.Holder != nil && c.Holder.Session != "" {
+		return c.Holder.Session
+	}
+	return c.Session
+}
+
+// ckHeldCards indexes the cards by holder, the holder's session and window
+// id, built once per change of the cards.
 func (m *OS) ckHeldCards() map[string][]session.TaskRow {
 	ck := &m.Inbox.ck
 	if ck.held == nil || ck.heldGen != ck.cardsGen {
 		ck.held, ck.heldGen = map[string][]session.TaskRow{}, ck.cardsGen
 		for _, c := range ck.cards {
 			if c.Holder != nil && c.Host == "" {
-				k := c.Session + "\x00" + c.Holder.Window
+				k := ckHolderSession(c) + "\x00" + c.Holder.Window
 				ck.held[k] = append(ck.held[k], c)
 			}
 		}
@@ -198,9 +211,39 @@ func (m *OS) ckStageShows(stage string) bool {
 	return m.UserConfig == nil || m.UserConfig.Tasks.Shows(stage)
 }
 
+// boardPick is a card the board shows, with what its column sorts by: the
+// rank, the stage time, then the card's place in the cards. The place breaks
+// every tie, so the order is total and an unstable sort in place keeps it.
+type boardPick struct {
+	g, rank int
+	at      int64
+	card    int
+	agent   int
+}
+
+// ckCardKeys is each card's row key, built once per change of the cards.
+func (m *OS) ckCardKeys() []string {
+	ck := &m.Inbox.ck
+	if ck.cardKeys == nil || ck.cardKeysGen != ck.cardsGen || len(ck.cardKeys) != len(ck.cards) {
+		ck.cardKeys, ck.cardKeysGen = make([]string, len(ck.cards)), ck.cardsGen
+		for i, c := range ck.cards {
+			if c.Host != "" {
+				ck.cardKeys[i] = "t:" + c.Host + ":" + c.Session + "/" + c.ID
+			} else {
+				ck.cardKeys[i] = "t:" + c.Session + "/" + c.ID
+			}
+		}
+	}
+	return ck.cardKeys
+}
+
 // boardStageItems groups the cards by stage, each stage in its order. A card
 // shows when its holder is in list, which the selector and the search have
 // narrowed, or with no selector when the search matches its own words.
+//
+// The order is blocked first, then a holder that needs the person, then the
+// oldest. A row is large (it holds an item and a subagent by value), so the
+// sort runs on small picks, and each row is built once, in its place.
 func (m *OS) boardStageItems(list []sidebarAgentEntry) [][]ckRow {
 	ck := &m.Inbox.ck
 	st := &m.Inbox
@@ -211,7 +254,7 @@ func (m *OS) boardStageItems(list []sidebarAgentEntry) [][]ckRow {
 		}
 	}
 	searching := st.agents.query != "" || st.Select != ""
-	stages := make([][]ckRow, len(session.TaskStages))
+	picks := make([]boardPick, 0, len(ck.cards))
 	for i, c := range ck.cards {
 		g := slices.Index(session.TaskStages, c.Stage)
 		if g < 0 || !m.ckStageShows(c.Stage) {
@@ -219,7 +262,7 @@ func (m *OS) boardStageItems(list []sidebarAgentEntry) [][]ckRow {
 		}
 		idx := -1
 		if c.Holder != nil && c.Host == "" {
-			if j, ok := byKey[c.Session+"\x00"+c.Holder.Window]; ok {
+			if j, ok := byKey[ckHolderSession(c)+"\x00"+c.Holder.Window]; ok {
 				idx = j
 			}
 		}
@@ -232,34 +275,37 @@ func (m *OS) boardStageItems(list []sidebarAgentEntry) [][]ckRow {
 				continue
 			}
 		}
-		key := "t:" + c.Session + "/" + c.ID
-		if c.Host != "" {
-			key = "t:" + c.Host + ":" + c.Session + "/" + c.ID
-		}
-		stages[g] = append(stages[g], ckRow{kind: ckRowCard, group: g, card: i, agent: idx, key: key})
-	}
-	// Blocked first, then a holder that needs the person, then the oldest.
-	rank := func(r ckRow) int {
-		c := ck.cards[r.card]
 		state := ""
 		switch {
-		case r.agent >= 0:
-			state = list[r.agent].State
+		case idx >= 0:
+			state = list[idx].State
 		case c.Holder != nil:
 			state = c.Holder.State
 		}
+		rank := 2
 		switch {
 		case c.Blocked != nil:
-			return 0
+			rank = 0
 		case sidebarAttention(state):
-			return 1
+			rank = 1
 		}
-		return 2
+		picks = append(picks, boardPick{g: g, rank: rank, at: c.StageAt, card: i, agent: idx})
 	}
-	for _, items := range stages {
-		sortx.ShortStableFunc(items, func(a, b ckRow) int {
-			return cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(ck.cards[a.card].StageAt, ck.cards[b.card].StageAt))
-		})
+	slices.SortFunc(picks, func(a, b boardPick) int {
+		return cmp.Or(cmp.Compare(a.g, b.g), cmp.Compare(a.rank, b.rank), cmp.Compare(a.at, b.at), cmp.Compare(a.card, b.card))
+	})
+	keys := m.ckCardKeys()
+	stages := make([][]ckRow, len(session.TaskStages))
+	for lo := 0; lo < len(picks); {
+		g, hi := picks[lo].g, lo+1
+		for hi < len(picks) && picks[hi].g == g {
+			hi++
+		}
+		rows := make([]ckRow, hi-lo)
+		for k, p := range picks[lo:hi] {
+			rows[k] = ckRow{kind: ckRowCard, group: g, card: p.card, agent: p.agent, key: keys[p.card]}
+		}
+		stages[g], lo = rows, hi
 	}
 	return stages
 }
@@ -276,7 +322,7 @@ func (m *OS) buildBoardRows(list []sidebarAgentEntry) []ckRow {
 		}
 		stage := session.TaskStages[g]
 		if len(rows) > 0 {
-			rows = append(rows, ckRow{kind: ckRowGap, group: g, lines: 1, key: "bg:" + stage})
+			rows = append(rows, ckRow{kind: ckRowGap, group: g, lines: 1, agent: -1, key: "bg:" + stage})
 		}
 		head := ckRow{kind: ckRowHead, group: g, agent: -1, count: len(items), lines: 1, key: "bh:" + stage}
 		if ck.stageFolded(g) {
@@ -299,7 +345,7 @@ func (m *OS) buildBoardRows(list []sidebarAgentEntry) []ckRow {
 			rows = append(rows, r)
 		}
 		if hidden := len(items) - shown; hidden > 0 {
-			rows = append(rows, ckRow{kind: ckRowMore, group: g, count: hidden, lines: 1, key: "bm:" + stage})
+			rows = append(rows, ckRow{kind: ckRowMore, group: g, count: hidden, lines: 1, agent: -1, key: "bm:" + stage})
 		}
 	}
 	return rows
@@ -318,9 +364,6 @@ func (m *OS) CockpitToggleBoard() tea.Cmd {
 	}
 	return nil
 }
-
-// CockpitBoardOn reports whether the fleet column shows the board.
-func (m *OS) CockpitBoardOn() bool { return m.Inbox.ck.board }
 
 // cockpitCard is the card of the row under the cursor.
 func (m *OS) cockpitCard() (ckRow, session.TaskRow, bool) {
@@ -445,6 +488,9 @@ func ckTaskKey(c session.TaskRow) string {
 	if c.Blocked != nil {
 		k += "/b" + strconv.FormatInt(c.Blocked.At, 10)
 	}
+	if c.AttachmentCount > 0 {
+		k += "/a" + strconv.Itoa(c.AttachmentCount)
+	}
 	return k
 }
 
@@ -454,7 +500,7 @@ func (m *OS) cockpitCardFetch() tea.Cmd {
 	ck := &m.Inbox.ck
 	ck.cardWant = false
 	_, c, ok := m.cockpitCard()
-	if !ok || m.cockpitTab() != "Card" || (m.DaemonClient == nil && m.Inbox.call == nil) {
+	if !ok || (m.cockpitTab() != "Card" && !m.kbPreviewShown()) || (m.DaemonClient == nil && m.Inbox.call == nil) {
 		return nil
 	}
 	key := ckTaskKey(c)
@@ -473,11 +519,12 @@ func (m *OS) cockpitCardFetch() tea.Cmd {
 		msg := ckTaskMsg{key: key, err: err}
 		if err == nil {
 			var res struct {
-				Prompt  string              `json:"prompt"`
-				History []session.TaskEvent `json:"history"`
+				Prompt      string                   `json:"prompt"`
+				History     []session.TaskEvent      `json:"history"`
+				Attachments []session.TaskAttachment `json:"attachments"`
 			}
 			msg.err = jsonx.Unmarshal(raw, &res)
-			msg.prompt, msg.history = res.Prompt, res.History
+			msg.prompt, msg.history, msg.attachments = res.Prompt, res.History, res.Attachments
 		}
 		return msg
 	}
@@ -498,7 +545,7 @@ func (m *OS) applyCard(msg ckTaskMsg) {
 		return
 	}
 	d.loading = false
-	d.prompt, d.history, d.err = msg.prompt, msg.history, ""
+	d.prompt, d.history, d.attachments, d.err = msg.prompt, msg.history, msg.attachments, ""
 	if msg.err != nil {
 		verr, ok := errors.AsType[*session.VerbCallError](msg.err)
 		switch {
@@ -539,7 +586,7 @@ func (m *OS) cockpitCardGo(r ckRow, c session.TaskRow) tea.Cmd {
 		return m.InboxAgentsGo()
 	case c.Holder != nil:
 		m.CloseInbox()
-		m.inboxJump(session.AttentionItem{Session: c.Session, Window: c.Holder.Window})
+		m.inboxJump(session.AttentionItem{Session: ckHolderSession(c), Window: c.Holder.Window})
 		return nil
 	case m.kanbanOn():
 		// The columns have no focus area: a free card starts an agent on
@@ -604,7 +651,7 @@ func (m *OS) drawCardRow(c *ckCanvas, l ckLook, r ckRow, cursor, hover bool, x, 
 	if r.lines != 1 || w >= 48 {
 		nx = max(nx, x+5)
 	}
-	rx := c.textR(right, y, ckSeg{t: inboxWait(card.StageAt, time.Now()), fg: ink(pal.FgMute)})
+	rx := c.textR(right, y, ckSeg{t: units.Waited(card.StageAt, time.Now()), fg: ink(pal.FgMute)})
 	title := printableTitle(card.Title)
 	if r.lines == 1 {
 		// One line: the title to a fixed width, then the holder.
@@ -624,6 +671,8 @@ func (m *OS) drawCardRow(c *ckCanvas, l ckLook, r ckRow, cursor, hover bool, x, 
 		default:
 			if words, lInk := ckLifeLine(pal, card); words != "" {
 				who, whoInk = words, lInk
+			} else if words := ckStageWords(card.Stage); words != "" {
+				who = words
 			}
 		}
 		if card.Host != "" {
@@ -648,9 +697,9 @@ func (m *OS) drawCardRow(c *ckCanvas, l ckLook, r ckRow, cursor, hover bool, x, 
 		case card.Host != "":
 			// A card another machine owns says which.
 			harness = "on " + ckTrunc(printableTitle(card.Host), 6)
-		case card.Session != m.SessionName:
-			// A card of another session says where its holder is.
-			harness = ckTrunc(printableTitle(card.Session), 9)
+		case ckHolderSession(card) != m.SessionName:
+			// A holder in another session says which.
+			harness = ckTrunc(printableTitle(ckHolderSession(card)), 9)
 		}
 		lx = c.text(lx, y+1, rx2, ckSeg{t: ckPad(harness, 9), fg: ink(pal.FgDim)})
 		if r.agent >= 0 {
@@ -670,14 +719,7 @@ func (m *OS) drawCardRow(c *ckCanvas, l ckLook, r ckRow, cursor, hover bool, x, 
 			c.text(nx, y+1, rx2, ckSeg{t: ckTrunc(words, rx2-nx), fg: ink(lInk)})
 			return
 		}
-		free := "free"
-		if card.AskFirst {
-			free = "free, ask first"
-		}
-		if card.Host != "" {
-			free = "free on " + printableTitle(card.Host)
-		}
-		c.text(nx, y+1, rx2, ckSeg{t: ckTrunc(free, rx2-nx), fg: ink(pal.FgMute)})
+		c.text(nx, y+1, rx2, ckSeg{t: ckTrunc(ckUnheldLine(card), rx2-nx), fg: ink(pal.FgMute)})
 	}
 }
 
@@ -689,7 +731,7 @@ func (m *OS) drawCardFocus(c *ckCanvas, l ckLook, r ckRow, card session.TaskRow,
 	right := x + w
 	c.text(x, y, right, ckSeg{t: printableTitle(card.Title), fg: pal.Fg, attrs: ckBold})
 	c.text(x, y+1, right, ckSeg{t: ckStageTitle(r.group), fg: pal.FgDim},
-		ckSeg{t: sepWord() + inboxWait(card.StageAt, now) + sepWord() + printableTitle(card.Session) + " " + card.ID, fg: pal.FgMute})
+		ckSeg{t: sepWord() + units.Waited(card.StageAt, now) + sepWord() + printableTitle(card.Session) + " " + card.ID, fg: pal.FgMute})
 	rule := y + 3
 	if c.h < 30 {
 		rule = y + 2
@@ -703,67 +745,14 @@ func (m *OS) drawCardFocus(c *ckCanvas, l ckLook, r ckRow, card session.TaskRow,
 	if c.h < 30 {
 		by = rule + 1
 	}
-	line := func(segs ...ckSeg) {
-		if by < y1 {
-			c.text(x, by, right, segs...)
+	for _, ln := range m.ckCardBody(l, r, card, w, now, false) {
+		if by >= y1 {
+			break
 		}
+		drawCkLineAt(c, x, by, w, ln)
 		by++
-	}
-	switch {
-	case card.Holder != nil:
-		who := printableTitle(card.Holder.Name)
-		if who == "" {
-			who = shortWindowLabel(card.Holder.Window)
-		}
-		line(ckSeg{t: "Held by ", fg: pal.FgDim}, ckSeg{t: who, fg: pal.Fg, attrs: ckBold},
-			ckSeg{t: "  " + inboxWait(card.Holder.HeldAt, now), fg: pal.FgMute})
-	case card.Stage == session.TaskStageVerify || card.Stage == session.TaskStageReview:
-		// Let go by its agent: the lifecycle lines below say where it is.
-	case card.Stage != session.TaskStageDone && card.Blocked == nil:
-		line(ckSeg{t: "Free. ", fg: pal.FgDim}, ckSeg{t: m.ckFreeWords(card), fg: pal.FgMute})
-	}
-	for _, segs := range m.ckLifeFocus(pal, card) {
-		line(segs...)
-	}
-	if b := card.Blocked; b != nil {
-		line(ckSeg{t: "Blocked ", fg: pal.Warn, attrs: ckBold}, ckSeg{t: printableTitle(b.Reason), fg: pal.FgDim})
 	}
 	m.cockpitNoteCard(card)
-	d := st.ck.card
-	if d == nil || d.key != ckTaskKey(card) || d.loading {
-		by++
-		line(ckSeg{t: "Reading...", fg: pal.FgMute})
-		return
-	}
-	if d.err != "" {
-		by++
-		line(ckSeg{t: d.err, fg: pal.Warning})
-		return
-	}
-	if d.prompt != "" {
-		by++
-		line(ckSeg{t: "Prompt", fg: pal.FgDim, attrs: ckBold})
-		for para := range strings.SplitSeq(d.prompt, "\n") {
-			for s := range strings.SplitSeq(ansi.Wordwrap(printableTitle(para), max(w, 8), ""), "\n") {
-				line(ckSeg{t: s, fg: pal.Fg})
-			}
-		}
-	}
-	if len(d.history) > 0 {
-		by++
-		line(ckSeg{t: "History", fg: pal.FgDim, attrs: ckBold})
-		for _, ev := range slices.Backward(d.history) {
-			words := ev.Action
-			switch {
-			case ev.Stage != "" && ev.Action == session.TaskActionStaged:
-				words += " to " + ev.Stage
-			case ev.Reason != "":
-				words += ", " + printableTitle(ev.Reason)
-			}
-			line(ckSeg{t: ckPad(inboxWait(ev.At, now), 5), fg: pal.FgMute}, ckSeg{t: words, fg: pal.Fg},
-				ckSeg{t: "  " + m.ckHistoryBy(ev.By), fg: pal.FgMute})
-		}
-	}
 }
 
 // ckHistoryBy is who made a history entry, as the person reads it. The

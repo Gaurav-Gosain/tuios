@@ -153,6 +153,31 @@ func (l *SemanticMarkerList) Last(t SemanticMarkerType) *SemanticMarker {
 	return nil
 }
 
+// commandStartForCapture is what a new C marker captures its command from.
+// Walking back, the first B or C met decides: a B is returned as b, to read
+// from, and a C as prevC, whose text the new C reuses (empty when that C had
+// no B). A shell sends one C per B, so b is the answer in normal use. A run
+// of C markers stops at the one before it, so each costs one step and reads
+// nothing.
+func (l *SemanticMarkerList) commandStartForCapture() (b, prevC *SemanticMarker) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, m := range slices.Backward(l.markers) {
+		if m.AbsLine < l.trimmed {
+			continue
+		}
+		switch m.Type {
+		case MarkerCommandExecuted:
+			m.AbsLine -= l.trimmed
+			return nil, &m
+		case MarkerCommandStart:
+			m.AbsLine -= l.trimmed
+			return &m, nil
+		}
+	}
+	return nil, nil
+}
+
 // RemoveOnScreen removes markers whose AbsLine >= scrollbackLen, i.e. markers
 // that reference visible screen content. Used when the screen is cleared (CSI 2J)
 // so that stale on-screen markers don't cause output extraction to read

@@ -153,7 +153,7 @@ func (m *OS) applySidebarFlag(on bool) bool {
 // sidebarOpsOn reports whether showing the rail is session state:
 // the daemon keeps it, and a toggle goes to the daemon as an op.
 func (m *OS) sidebarOpsOn() bool {
-	return !m.NoRail && m.IsDaemonSession && m.DaemonClient != nil && m.DaemonClient.SidebarOps()
+	return !m.NoRail && m.IsDaemonSession && m.DaemonClient != nil
 }
 
 // sidebarVisibility is the session's word for a rail that is shown or not.
@@ -470,6 +470,8 @@ func (m *OS) sidebarClick(x, y int, right bool) bool {
 		m.SidebarNewGlobalSession()
 	case sidebarRowRailPaneStart:
 		m.RestartRailPane()
+	case sidebarRowCustomLink:
+		m.queueSidebarCmd(m.OpenLink(hit.WindowID))
 	case sidebarRowCollapse:
 		m.SidebarToggleCollapsed()
 	case sidebarRowRepo:
@@ -491,11 +493,13 @@ func (m *OS) sidebarClick(x, y int, right bool) bool {
 		m.FileViewCd()
 	case sidebarRowFileUp:
 		m.queueSidebarCmd(m.FileViewUp())
+	case sidebarRowFileBack:
+		m.queueSidebarCmd(m.FileViewBack())
 	case sidebarRowFileEntry:
 		// A press arms the drag of the row into a pane. The release does
 		// what a click does when the pointer never left the rail.
-		if !m.armFileDrag(hit) {
-			m.queueSidebarCmd(m.fileViewEnterRow(hit.WindowIndex, hit.WindowID))
+		if !m.armFileDrag(hit, x, y) {
+			m.fileRowClick(hit, m.sidebarPressCopy)
 		}
 	case sidebarRowDivider:
 		// A press arms the split drag; a second press inside the double-click
@@ -687,6 +691,8 @@ func (m *OS) sidebarActivateRow(hit sidebarRowHit) {
 		m.FileViewCd()
 	case sidebarRowFileUp:
 		m.queueSidebarCmd(m.FileViewUp())
+	case sidebarRowFileBack:
+		m.queueSidebarCmd(m.FileViewBack())
 	case sidebarRowFileEntry:
 		m.queueSidebarCmd(m.fileViewEnterRow(hit.WindowIndex, hit.WindowID))
 	case sidebarRowDivider:
@@ -1010,13 +1016,17 @@ func (m *OS) sidebarPickWindow(hit sidebarRowHit, restore bool) (idx int, ok boo
 // desktop menu for a session row.
 func (m *OS) openSidebarContextMenu(hit sidebarRowHit, x, y int) {
 	cm := &ContextMenu{
-		AnchorX:  x,
-		AnchorY:  y,
-		Selected: -1,
-		ItemH:    1,
+		AnchorX: x,
+		AnchorY: y,
+		ItemH:   1,
 	}
 
 	switch hit.Kind {
+	case sidebarRowCustomLink:
+		// A row of the command's output names no session or pane, so it
+		// offers what blank rail does, as it did before it took a click.
+		m.openRailSettingsMenu(x, y)
+		return
 	case sidebarRowHost:
 		// A machine's header. Its menu says where the machine sits among the
 		// others, and the rows that move it act on the rail's cursor, so the
@@ -1053,7 +1063,7 @@ func (m *OS) openSidebarContextMenu(hit sidebarRowHit, x, y int) {
 		// session menu for a name that is not a local session.
 		m.openRailSettingsMenu(x, y)
 		return
-	case sidebarRowFileCd, sidebarRowFileClose, sidebarRowFileUp, sidebarRowFileEntry:
+	case sidebarRowFileCd, sidebarRowFileClose, sidebarRowFileUp, sidebarRowFileBack, sidebarRowFileEntry:
 		// A listing row's menu is about the row the pointer is on, and the
 		// pointer does not have to take the keyboard cursor there first: the
 		// name rides on the menu and is handed to whatever row runs. See
@@ -1095,7 +1105,7 @@ func (m *OS) openSidebarContextMenu(hit sidebarRowHit, x, y int) {
 	// reachable from the thing it configures without a gear of its own.
 	cm.Items = append(cm.Items, separator(), m.railSettingsItem())
 
-	cm.Selected = cm.Next(1)
+	cm.home()
 	m.ContextMenu = cm
 }
 
@@ -1104,17 +1114,17 @@ func (m *OS) openSidebarContextMenu(hit sidebarRowHit, x, y int) {
 // menu carries it.
 func (m *OS) openFilesSectionMenu(x, y int, t fileMenuTarget) {
 	cm := &ContextMenu{
-		AnchorX:     x,
-		AnchorY:     y,
-		Selected:    -1,
-		ItemH:       1,
-		Target:      CtxTargetFileRow,
-		WindowIndex: -1,
-		File:        t,
+		AnchorX:       x,
+		AnchorY:       y,
+		ItemH:         1,
+		Target:        CtxTargetFileRow,
+		WindowIndex:   -1,
+		File:          t,
+		secondaryRail: m.sidebarDrawing,
 	}
 	cm.Title, cm.Items = m.fileRowMenu(t)
 	cm.Items = append(cm.Items, separator(), m.railSettingsItem())
-	cm.Selected = cm.Next(1)
+	cm.home()
 	m.ContextMenu = cm
 }
 
@@ -1173,7 +1183,6 @@ func (m *OS) openRailSettingsMenu(x, y int) {
 	m.ContextMenu = &ContextMenu{
 		AnchorX:     x,
 		AnchorY:     y,
-		Selected:    0,
 		ItemH:       1,
 		Target:      CtxTargetDesktop,
 		WindowIndex: -1,

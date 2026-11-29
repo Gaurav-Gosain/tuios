@@ -7,6 +7,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
@@ -17,7 +18,11 @@ import (
 
 // drawReplyArea draws the reply area over rows up to y1 and returns its top
 // row. name is who the reply is for.
-func (m *OS) drawReplyArea(c *ckCanvas, l ckLook, e sidebarAgentEntry, name string, x, w, bodyTop, y1, top int) int {
+//
+// fold draws the closed area as one line, for a tab that lists something
+// and wants the rows: who the reply is for, the key that opens it, and when
+// it is typed.
+func (m *OS) drawReplyArea(c *ckCanvas, l ckLook, e sidebarAgentEntry, name string, x, w, bodyTop, y1, top int, fold bool) int {
 	st := &m.Inbox
 	st.ck.edW = w
 	pal := l.pal
@@ -51,7 +56,10 @@ func (m *OS) drawReplyArea(c *ckCanvas, l ckLook, e sidebarAgentEntry, name stri
 	send := ckSeg{t: " " + overlay.EnterGlyph + " " + verb + " ", fg: overlay.Readable(pal.Fg, pal.Card), bg: pal.Card, attrs: ckBold}
 	// A hint that does not fit goes whole: a key with its label cut off
 	// says nothing.
-	hints = ckFitHints(hints, right-14-(x+2))
+	// The header, the hints and the pictures start where the draft's text
+	// does, after the editor's two-cell gutter.
+	tx := x + 4
+	hints = ckFitHints(hints, right-14-tx)
 
 	ed := st.reply.editor
 	if ed == nil || m.cockpitReplyMismatch() {
@@ -59,6 +67,21 @@ func (m *OS) drawReplyArea(c *ckCanvas, l ckLook, e sidebarAgentEntry, name stri
 			// The editor is not drawn, so nothing may be placed by
 			// where it was last.
 			ed.at.ok, ed.at.drawn = false, false
+		}
+		if fold {
+			y := y1 - 1
+			c.hline(x, y-1, w, hzGlyph(), l.edge)
+			c.fill(x, y, w, 1, l.panel)
+			rx := c.textR(right-2, y, ckSeg{t: when, fg: label})
+			segs := []ckSeg{{t: "Reply to ", fg: label}, {t: name, fg: pal.Fg, attrs: ckBold}, {t: "   "},
+				{t: m.inboxKeyOr(config.ActionInboxReply, "r"), fg: key, attrs: ckBold}, {t: " write", fg: label}}
+			if d := st.reply.drafts[inboxDraftKey(e.SessionID, e.WindowID)]; d != nil && !d.Empty() {
+				segs[4].t = " draft: "
+				segs = append(segs, ckSeg{t: ansi.Truncate(ckDraftLine(d), max(rx-tx-ckWidth(segs...)-2, 1), "…"), fg: pal.Fg})
+			}
+			c.text(tx, y, rx-2, segs...)
+			st.ck.hits = append(st.ck.hits, ckHit{x0: x, y0: top + y, x1: right, y1: top + y1, kind: ckHitAction, action: "reply"})
+			return y - 1
 		}
 		// A row of air above the hints, when the screen has rows to spare.
 		h := 3
@@ -68,7 +91,7 @@ func (m *OS) drawReplyArea(c *ckCanvas, l ckLook, e sidebarAgentEntry, name stri
 		y := y1 - h
 		c.hline(x, y-1, w, hzGlyph(), l.edge)
 		c.fill(x, y, w, h, l.panel)
-		c.text(x+2, y, right-16, ckSeg{t: "Reply to ", fg: label}, ckSeg{t: name, fg: pal.Fg, attrs: ckBold})
+		c.text(tx, y, right-16, ckSeg{t: "Reply to ", fg: label}, ckSeg{t: name, fg: pal.Fg, attrs: ckBold})
 		c.textR(right-2, y, ckSeg{t: when, fg: label})
 		prompt := []ckSeg{{t: " ", bg: pal.FgMute}, {t: " Write a reply.", fg: label}}
 		// A draft kept for this agent shows here, so the person knows r
@@ -77,7 +100,7 @@ func (m *OS) drawReplyArea(c *ckCanvas, l ckLook, e sidebarAgentEntry, name stri
 			prompt = []ckSeg{{t: "Draft: ", fg: label}, {t: ansi.Truncate(ckDraftLine(d), max(w-11, 1), "…"), fg: pal.Fg}}
 		}
 		c.text(x+2, y+1, right-2, prompt...)
-		c.text(x+2, y1-1, right-14, hints...)
+		c.text(tx, y1-1, right-14, hints...)
 		bx := c.textR(right-2, y1-1, send)
 		c.mark(pal, bx, y1-1, right-2-bx, 1, ckOn)
 		st.ck.hits = append(st.ck.hits, ckHit{x0: x, y0: top + y, x1: right, y1: top + y1, kind: ckHitAction, action: "reply"})
@@ -105,7 +128,16 @@ func (m *OS) drawReplyArea(c *ckCanvas, l ckLook, e sidebarAgentEntry, name stri
 	y := max(y1-h, bodyTop+1)
 	c.hline(x, y-1, w, hzGlyph(), l.edge)
 	c.fill(x, y, w, y1-y, l.panel)
-	c.text(x+2, y, right-24, ckSeg{t: "Reply to ", fg: label}, ckSeg{t: ed.who, fg: pal.Fg, attrs: ckBold})
+	// The focus edge: while the editor is open it has the keys, and a bar
+	// in the accent runs down the area's left side.
+	bar := "▌"
+	if overlay.UseASCII() {
+		bar = "|"
+	}
+	for i := y; i < y1; i++ {
+		c.text(x, i, 0, ckSeg{t: bar, fg: pal.Accent})
+	}
+	c.text(tx, y, right-24, ckSeg{t: "Reply to ", fg: label}, ckSeg{t: ed.who, fg: pal.Fg, attrs: ckBold})
 	ctx := ed.context
 	if strings.HasPrefix(ctx, "working") {
 		// A reply to an agent at work waits, and the line says so before
@@ -121,7 +153,7 @@ func (m *OS) drawReplyArea(c *ckCanvas, l ckLook, e sidebarAgentEntry, name stri
 	}
 	row := y + 1
 	if len(images) > 0 {
-		cx := x + 2
+		cx := tx
 		for i, img := range images {
 			label := l.g(ckGlyphImage) + " " + ckImageName(img, i) + "  " + ckImageSize(img)
 			if cx+ansi.StringWidth(label)+4 > right-14 {
@@ -151,7 +183,7 @@ func (m *OS) drawReplyArea(c *ckCanvas, l ckLook, e sidebarAgentEntry, name stri
 	// The pictures the draft shows are placed relative to the layer.
 	ed.at.x, ed.at.y, ed.at.ok = x+2, row-cut, cut == 0
 	ed.at.drawn, ed.at.top = true, cut
-	c.text(x+2, fy, right-14, hints...)
+	c.text(tx, fy, right-14, hints...)
 	sx := c.textR(right-2, fy, send)
 	c.mark(pal, sx, fy, right-2-sx, 1, ckOn)
 	st.ck.hits = append(st.ck.hits, ckHit{x0: sx, y0: top + fy, x1: right - 2, y1: top + fy + 1, kind: ckHitAction, action: "send"})
@@ -171,6 +203,9 @@ func ckDraftLine(d *composer.Model) string {
 func replyStyles(l ckLook) composer.Styles {
 	st := composerStyles(l.pal)
 	st.Selected = l.pal.Card
+	// The draft is drawn on the reply area's own ground: one ground for
+	// the whole area, with no band of its own inside it.
+	st.Field = l.panel
 	return st
 }
 

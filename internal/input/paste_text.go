@@ -73,70 +73,36 @@ func textFieldPaste(o *app.OS) func(string) tea.Cmd {
 		if o.TapeManager == nil || o.TapeManager.Mode != app.TapeManagerNaming {
 			return nil
 		}
-		// A tape's name is a file name of printable ASCII, as typed.
-		return typed(func(s string) {
-			o.TapeManager.NameBuffer += strings.Map(func(r rune) rune {
-				if r < 32 || r > 126 {
-					return -1
-				}
-				return r
-			}, s)
-		})
+		return typed(o.TapeNamePaste)
 	case o.ShowHelp:
 		if !o.HelpSearchMode {
 			return nil
 		}
 		return typed(func(s string) {
-			o.HelpSearchQuery += s
-			o.HelpScrollOffset = 0
+			if o.HelpSearchPaste(s) {
+				o.HelpScrollOffset = 0
+			}
 		})
 	}
 	if paste, ok := settingsFieldPaste(o); ok {
 		return paste
 	}
 	switch {
-	case o.ShowSessionSwitcher:
-		if o.SessionSwitcherConfirmDelete != "" {
-			return nil
-		}
-		return typed(func(s string) {
-			o.SessionSwitcherQuery += s
-			o.SessionSwitcherSelected = 0
-			o.SessionSwitcherScroll = 0
-		})
+	case o.GotoPickerOpen():
+		return listPickerPaste(o)
 	case o.ShowAgentMail, o.ShowInbox:
 		return nil
 	case o.NavigatorOpen():
 		if !o.NavigatorSearching() {
 			return nil
 		}
-		return typed(func(s string) { o.NavigatorSetQuery(o.NavigatorQuery() + s) })
-	case o.ShowWorkspaceSwitcher:
-		return typed(func(s string) {
-			o.WorkspaceSwitcherQuery += s
-			o.WorkspaceSwitcherSelected = 0
-			o.WorkspaceSwitcherScroll = 0
-		})
+		return typed(o.NavigatorPaste)
 	case o.BufferChooserOpen():
 		return nil
-	case o.ShowAggregateView:
-		return typed(func(s string) {
-			o.AggregateViewQuery += s
-			o.AggregateViewSelected = 0
-			o.AggregateViewScroll = 0
-		})
 	case o.ShowCommandPalette:
-		return typed(func(s string) {
-			o.CommandPaletteQuery += s
-			o.CommandPaletteSelected = 0
-			o.CommandPaletteScroll = 0
-		})
+		return listPickerPaste(o)
 	case o.ShowLauncher:
-		return func(s string) tea.Cmd {
-			o.LauncherQuery += s
-			o.LauncherRefilter()
-			return o.LauncherIconWork()
-		}
+		return listPickerPaste(o)
 	case o.AnyOverlayOpen(), o.ShowLogs, o.ShowCacheStats:
 		return nil
 	case o.ShowScrollbackBrowser:
@@ -150,73 +116,67 @@ func textFieldPaste(o *app.OS) func(string) tea.Cmd {
 func settingsFieldPaste(o *app.OS) (paste func(string) tea.Cmd, ok bool) {
 	switch {
 	case o.ThemeEditorOpen():
-		if value, typing := o.ThemeEditorTyping(); typing {
-			return typed(func(s string) { o.ThemeEditorTyped(value + s) }), true
+		if _, typing := o.ThemeEditorTyping(); typing {
+			return typed(o.ThemeEditorTypePaste), true
 		}
 		return nil, true
 	case o.ShowThemePicker:
-		return typed(func(s string) {
-			o.ThemePickerQuery += s
-			o.ThemePickerRefilter()
-		}), true
+		return listPickerPaste(o), true
 	case o.PresetPickerOpen():
 		return nil, true
 	case o.ShowGlyphPicker:
-		return typed(func(s string) {
-			o.GlyphPickerQuery += s
-			o.GlyphPickerRefilter()
-		}), true
+		return listPickerPaste(o), true
 	case o.ShowEffectPicker:
-		return o.EffectPickerType, true
+		return listPickerPaste(o), true
 	case o.ShowSectionEditor, o.ShowDockEditor:
 		return nil, true
 	case o.ShowKeybindManager:
 		if o.KeybindArmed() || o.KeybindTab != app.KeybindTabBindings {
 			return nil, true
 		}
-		return typed(func(s string) { o.KeybindSetQuery(o.KeybindQuery() + s) }), true
+		return typed(o.KeybindQueryPaste), true
 	case o.ShowSettings:
 		switch {
-		case o.SettingsEditActive() && o.SettingsEditingNumber():
-			return typed(func(s string) {
-				if isNumberEntry(s) {
-					o.SettingsEditAppend(s)
-				}
-			}), true
 		case o.SettingsEditActive():
+			// A number field drops a paste that is not a number.
 			return typed(o.SettingsEditAppend), true
 		case o.SettingsSearchOpen():
-			return typed(func(s string) { o.SettingsSearchSetQuery(o.SettingsSearchQuery() + s) }), true
+			return typed(o.SettingsSearchPaste), true
 		}
 		return nil, true
 	case o.ShowLayoutPicker:
-		return typed(func(s string) {
-			o.LayoutPickerQuery += s
-			o.LayoutPickerSelected = 0
-			o.LayoutPickerScroll = 0
-		}), true
+		if o.LayoutPickerMode == "save" {
+			return typed(o.LayoutSavePaste), true
+		}
+		return listPickerPaste(o), true
 	case o.ShowHostPicker:
-		return typed(func(s string) {
-			o.HostPickerQuery += s
-			o.HostPickerSelected = app.FirstPickableHostRow(app.FilterHostPickerItems(o.HostPickerItems, o.HostPickerQuery))
-		}), true
+		return listPickerPaste(o), true
 	}
 	return nil, false
+}
+
+// listPickerPaste types a paste into the filter of the list picker the
+// keyboard is on.
+func listPickerPaste(o *app.OS) func(string) tea.Cmd {
+	return func(s string) tea.Cmd {
+		cmd, _ := o.ListPickerPaste(s)
+		return cmd
+	}
 }
 
 // scrollbackSearchPaste is the scrollback browser's search line, in either of
 // its two places, or nil when neither is open.
 func scrollbackSearchPaste(o *app.OS) func(string) tea.Cmd {
-	browser, _ := o.ScrollbackBrowser.(*scrollback.Browser)
+	browser := o.ScrollbackBrowser
 	switch {
 	case browser == nil:
 		return nil
 	case browser.SearchActive:
-		return typed(func(s string) { browser.SetSearch(browser.SearchQuery + s) })
+		return typed(browser.SearchPaste)
 	case !browser.ShowHelp && browser.OutputMode && browser.Vim != nil && browser.Vim.Mode == scrollback.VimSearch:
 		vim := browser.Vim
 		return typed(func(s string) {
-			vim.SearchQuery += s
+			vim.Search.Insert(s)
 			vim.EnsureVisible()
 		})
 	}

@@ -10,8 +10,11 @@ plugin.
 ## What you cannot do from a pane
 
 Only the person installs, approves, enables or removes a plugin. From a pane,
-or from a plugin's process, these fail and change nothing. Do not try to go
-around that. Give the person the command to run in a terminal outside tuios:
+these commands ask the person in a dialog at an attached client, and wait for
+the answer. The command changes nothing unless the person says yes there. Do
+not try to answer the dialog yourself. From a plugin's process, the commands
+fail. With no client attached, give the person the command to run in a
+terminal outside tuios:
 
 ```sh
 tuios plugins install ./my-plugin
@@ -107,9 +110,13 @@ fails. The daemon keeps the text, so the process can exit.
 
 ```sh
 tuios plugin-cell set status "CI ok" --action open
+tuios plugin-cell set status "CI ok" --pane builds
 tuios plugin-cell clear status
 tuios plugin-notify "The build failed" --level error
 ```
+
+A click on a cell runs its `--action`, or opens its `--pane`, a pane of the
+same plugin. The pane gets `TUIOS_PLUGIN_CELL`. Only a click opens it.
 
 ## Which verbs a plugin can use
 

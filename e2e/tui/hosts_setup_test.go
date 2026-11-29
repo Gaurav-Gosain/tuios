@@ -8,10 +8,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuitest"
 	"tuios.dev/shot"
 )
@@ -65,7 +67,28 @@ func writeSetupSSH(t *testing.T, here, far string) string {
 	if err := os.WriteFile(ssh, []byte(b.String()), 0o700); err != nil { //nolint:gosec // an ssh stand-in this test runs
 		t.Fatalf("write the ssh stand-in: %v", err)
 	}
+	skipOnOutsideTuios(t, ssh, far)
 	return ssh
+}
+
+// skipOnOutsideTuios skips the test when the far machine finds a tuios that
+// is not under the test's own folder. The far machine is this one with a
+// temp HOME, and the link also looks in fixed places such as
+// /opt/homebrew/bin and /usr/local/bin, which no HOME hides. A tuios found
+// there is the person's own install, an older release: the setup would run
+// it, and its install-service would write the person's real service, as one
+// run once did. The lookup is the link's own (federation.FindBinaryScript).
+func skipOnOutsideTuios(t *testing.T, ssh, far string) {
+	t.Helper()
+	out, err := exec.Command(ssh, "someone@buildbox", federation.FindBinaryScript()+`; echo "found=$p"`).Output() //nolint:gosec // the test's own ssh stand-in
+	if err != nil {
+		t.Fatalf("look for tuios on the far machine: %v", err)
+	}
+	_, found, _ := strings.Cut(string(out), "found=")
+	found = strings.TrimSpace(found)
+	if found != "" && !strings.HasPrefix(found, far) {
+		t.Skipf("the far machine finds %s, a tuios outside this test. The setup would run it, and it could change your real services. Remove it, or run this test on a machine without it", found)
+	}
 }
 
 // setupResult is the part of the setup JSON the test reads.
@@ -240,7 +263,8 @@ func writeBareSetupSSH(t *testing.T, here, far string) string {
 	for _, dir := range []string{"/usr/bin", "/bin"} {
 		entries, _ := os.ReadDir(dir)
 		for _, e := range entries {
-			if skip[e.Name()] {
+			// No agent CLI either: the suite runs none (agent_stubs_test.go).
+			if skip[e.Name()] || slices.Contains(agentNames, e.Name()) {
 				continue
 			}
 			_ = os.Symlink(filepath.Join(dir, e.Name()), filepath.Join(bin, e.Name()))
@@ -424,6 +448,52 @@ func TestSetUpTailnetMachines(t *testing.T) {
 	}, "the daemon here never reported buildbox up after the tailnet setup")
 }
 
+// TestSetUpTailnetInAPaneDrawsTheSummaryOnce runs tuios hosts setup --tailnet
+// on the terminal of a tuios pane. The daemon keeps a host change a pane makes
+// for the person, so the setup's own view must say that the change waits, and
+// nothing may print to the terminal while the program draws: a line printed
+// under it moved the cursor, the summary landed below the live frame, and the
+// "Your tailnet" block showed twice.
+//
+// Negative control: with setupBase printing configWaitsNote again while the
+// program runs, the pane shows "Your tailnet" twice.
+func TestSetUpTailnetInAPaneDrawsTheSummaryOnce(t *testing.T) {
+	here := remoteMachine(t)
+	far := remoteMachine(t)
+	ssh := writeTailnetSetupSSH(t, here, far)
+	tsDir := filepath.Join(here, "tsbin")
+	writeFakeTailscale(t, tsDir)
+	env := []string{"TUIOS_SSH=" + ssh, "PATH=" + tsDir + ":" + os.Getenv("PATH")}
+	if out, err := tuiosCLIEnv(t, here, env, "new", "home", "--detach"); err != nil {
+		t.Fatalf("start the daemon here: %v\n%s", err, out)
+	}
+	term := startIn(t, here, startOpts{cols: 110, rows: 34, env: env, args: []string{"attach", "home"}})
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) == 1 }, bootTimeout); err != nil {
+		t.Fatalf("client never attached: %v\n%s", err, term.Snapshot())
+	}
+	ids := grantWindowIDs(t, here, "home")
+	line := tuiosBin + " hosts setup --tailnet --only buildbox --install copy --no-service --one-way; echo SETUP''_EXIT=$?\n"
+	if out, err := tuiosCLI(t, here, "send-text", "-s", "home", "-w", ids[0], line); err != nil {
+		t.Fatalf("send-text failed: %v\n%s", err, out)
+	}
+	var pane string
+	waitUntil(t, "the setup did not end in the pane", 90*time.Second, func() (bool, string) {
+		pane, _ = tuiosCLI(t, here, "capture-pane", "-s", "home", "-w", ids[0])
+		return strings.Contains(pane, "SETUP_EXIT="), pane
+	})
+	saveFrame(t, term, "tailnet-setup-in-a-pane")
+	t.Logf("the pane after the setup:\n%s", pane)
+	if !strings.Contains(pane, "1 machine is ready.") {
+		t.Fatalf("ASSERTION: the pane does not show the summary")
+	}
+	if n := strings.Count(pane, "Your tailnet:"); n != 1 {
+		t.Fatalf("ASSERTION: the pane shows the Your tailnet block %d times, want 1", n)
+	}
+	if !strings.Contains(strings.Join(strings.Fields(pane), " "), "applies this change after tuios config apply") {
+		t.Fatalf("ASSERTION: the summary does not say the host change waits for tuios config apply")
+	}
+}
+
 // TestSetUpOffersNoReleaseForADevBuild is a tuios built from a checkout at a
 // Go pseudo-version. The version parses as one with a prerelease, and no
 // release of that name exists, so the setup must offer a copy and never the
@@ -432,7 +502,7 @@ func TestSetUpOffersNoReleaseForADevBuild(t *testing.T) {
 	const pseudo = "v0.12.2-0.20261105101010-abcdef123456"
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "tuios")
-	build := exec.Command("go", "build", "-trimpath", "-ldflags", "-X main.version="+pseudo, "-o", bin, "./cmd/tuios")
+	build := goBuild("-ldflags", "-X main.version="+pseudo, "-o", bin, "./cmd/tuios")
 	build.Dir = "../.."
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build the pseudo-version tuios: %v\n%s", err, out)

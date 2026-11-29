@@ -7,6 +7,90 @@ below. Two of them are **not** caught here; that is written down rather than
 papered over, because a suite whose real coverage is unknown is worse than no
 suite.
 
+## A pane is refused the read command of its own mail notice
+
+The mail notice tells an agent to run `tuios read-agent-messages -w <short id>
+--unread`. `holdToPane` compared `to` (and `from`, and `window` on a self
+report) with the caller's full window id, so a pane held by its grants was
+refused the command tuios had just printed for it.
+`TestMailNoticeCommandReadsWithShortID` (`mail_read_short_id_test.go`) drops
+a pane to `read,write,mail,task`, runs that command by short id, and checks
+that another pane's short id is still refused.
+
+Run on 2026-11-26 on macOS, with `internal/session/conn_scope.go` reverted to
+main:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `to` compared with the full id as before | `TestMailNoticeCommandReadsWithShortID` | `the reader did not print OWN=0` | caught |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestMailNoticeCommandReadsWithShortID$' -v .`.
+
+## The session cycle skips a folded repository group
+
+`TestSidebarGroupsWorktrees` folds a repository group with no main checkout
+session, between the plain sessions `plain` and `solo`.
+`TestRailMainCheckoutIsRepoRow` folds the group whose row is the main
+checkout's session `mainsess`, after `plain`, with the attached session
+`repo-f-one` inside it. While the group is open, `next_session` and
+`prev_session` must reach its worktree sessions. Once it is folded they must
+walk only the rows the rail draws, keep `mainsess` in the cycle, and step out
+of the fold from a hidden attached session to the row on either side of the
+group (#2474). `switch_session_3` must still open the hidden `repo-f-one`.
+
+Run on 2026-11-24 on Linux. Three controls, each this branch with one change
+to `railNeighbourSession`:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| The `slices.DeleteFunc` call is cut, so the cycle skips no session | `TestSidebarGroupsWorktrees` | `the key on plain went to repo-feat-one, want solo` | caught |
+| | `TestRailMainCheckoutIsRepoRow/30`, `/18` | `the key on mainsess went to repo-f-one, want plain` | caught |
+| The hidden current session is skipped too | `TestSidebarGroupsWorktrees` | `the key on repo-feat-two went to repo-feat-two, want solo` | caught |
+| | `TestRailMainCheckoutIsRepoRow/30`, `/18` | `the key on repo-f-one went to repo-f-one, want mainsess` | caught |
+| Every worktree member is skipped, folded or not | `TestSidebarGroupsWorktrees` | `the key on plain went to solo, want repo-feat-one` | caught |
+| | `TestRailMainCheckoutIsRepoRow/30`, `/18` | `the key on mainsess went to plain, want repo-f-one` | caught |
+
+The rail after the cycle is the frame `rail-worktrees-collapsed-cycle` and
+`rail-compact-folded-cycle-30` and `-18` under `TUIOS_E2E_FRAMES`. Repeat from
+`e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^(TestSidebarGroupsWorktrees|TestRailMainCheckoutIsRepoRow)$' -v .`.
+
+## A pane with fan closes and waits for its own tree
+
+`TestAFanPaneClosesAndWaitsForItsOwnTree` gives a shell pane `read,write,fan`
+and lets it start a child, a grandchild and a fan attempt in a session of its
+own. Its `wait-for --select` must answer with the tree and no stranger. It
+must close the grandchild by name and the fan attempt in the other session.
+Its close of a stranger by id in each session, and of a stranger renamed to a
+closed child's name, must be refused for the admin grant. Without `fan` its
+close and its wait must be refused.
+
+Run on 2026-11-23 on Linux. Three controls, each this branch with one change:
+
+| Change | Failure |
+| --- | --- |
+| `holdToOwnTree` never applies | `lead's wait-for --select was not served` |
+| `inOwnTree` always true | `the wait answered panes [...]` with the strangers, `close-window ... outside the tree was not refused` (2), `stranger ... closed, and lead does not hold admin` (2) |
+| No `under` filter in `waitAgentStateSelect` | `the wait answered panes [...]` with the strangers |
+
+Each step and its answer is in `handoff.json` under `TUIOS_E2E_FRAMES`, in the
+test's folder. Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestAFanPaneClosesAndWaitsForItsOwnTree$' -v .`.
+## The launcher runs a program with its arguments
+
+`TestLauncherRunsWithArguments` types `zzargs hello 'two words'` into the
+launcher, standalone and in a daemon session. The program's row and the
+`space arguments` hint must be on screen. Enter must print
+`ARGS|hello|two words`, so the shell read the quotes. Tab with arguments must
+type the line out and run it only on Enter.
+
+Run on 2026-11-23 on Linux. The control is this branch with `LauncherRun`
+ignoring the arguments: both subtests fail with
+`the program did not run with its arguments`, and the pane prints `ARGS`
+alone. Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestLauncherRunsWithArguments$' -v .`.
+
 ## Shell integration by default
 
 `shell_integration_test.go` runs real bash 5.3 and zsh 5.9 in a daemon pane,
@@ -236,6 +320,9 @@ main (7aaaed819) fails the first two. Each control was built into its own binary
 | `Update` does not ask `quickLookPicture` after a message | `TestRailQuickLookKittyPicture` ("no kitty placement of the picture at its own size was sent") | **caught** |
 | `previewResizing` always false | `TestRailQuickLookKittyPicture` ("30 resizes in a burst placed the picture 56 times") | **caught** |
 | `trimHost` not called, so only the 64 of the previewer are freed | `TestRailQuickLookKittyPicture` ("after the walk the host holds 10 pictures, the bound is 8") | **caught** |
+| `quickLookZoomWheel` answers false | `TestRailQuickLookKittyPicture` ("the wheel over tall.png did not show the zoom in the footer") | **caught** |
+| `quickLookSharpRead` reads nothing | `TestRailQuickLookKittyPicture` ("a zoom past the page's pixels did not place a sharper read: ... a 1120x560 picture") | **caught** |
+| The zoom kept across a change of view (the code before `quickLookSetView`) | `TestRailQuickLookKittyPicture` ("the zoom stayed on after v showed another view") | **caught** |
 
 The frames are `quick-look-kitty-taller`, `quick-look-kitty-pdf-resized` and, on a
 failure, `quick-look-picture-missing` under `TUIOS_E2E_FRAMES`.
@@ -458,7 +545,7 @@ passes 2 runs of 2.
 ## A far folder's change before its watch starts
 
 `TestFilesFollowAWindowOnAHost` holds the far watch back for 1.5 s with
-`TUIOS_E2E_WATCH_START_DELAY_MS`, so the file is removed after the list shows it and
+`knob watch_start_delay_ms`, so the file is removed after the list shows it and
 before the watch is up. Without the hold the race failed five CI runs in three days.
 
 Run on 2026-10-31 on Linux. The fixed build passes 3 runs of 3. With no read when
@@ -864,7 +951,7 @@ With `TUIOS_E2E_FRAMES` set, the run writes `paste-buffers-chooser`,
 `paste-buffers-own-only`, `paste-buffers-planted`, `paste-buffers-escapes`,
 `paste-buffers-no-takeover` and `paste-buffers-line-feeds`.
 
-`TestPasteBuffersWithAnOldDaemon` sets `TUIOS_E2E_NO_BUFFER_VERBS=1`. With
+`TestPasteBuffersWithAnOldDaemon` sets `knob no_buffer_verbs=1`. With
 `TUIOS_E2E=1` as well, the daemon answers every buffer verb with
 `unknown_verb`, as a daemon from before them does. Nothing else reads it.
 
@@ -1879,6 +1966,17 @@ was the second client about half the time. Multifocus is the client's own, so
 Enter at the client that ran xpanes reached one pane. `findTUIClient` now
 takes the client the person used last.
 
+It failed again on #2162 and #2166 (jobs 133269840130 and 133303854228), this
+time in `leaveTerminalMode`: "Window management mode" never showed. The client
+had switched mode, and the dock pill had the window mode colour. xpanes routes
+its last `focus-window` to the client after multifocus is on. When that landed
+just after Alt+Esc, its "Remote: FocusWindow" notice became the newest in the
+dock and covered the mode notice before the test read the screen. The test now
+waits for xpanes to return before it presses Alt+Esc. On two cores, 3 of 60
+runs failed before the wait and 0 of 60 after it. A 700 ms delay before the
+`focus-window` did not force the failure, because the notice then lands after
+the test has read the mode notice. So no control row is recorded.
+
 | Control | How | Tests that fail | Verdict |
 | --- | --- | --- | --- |
 | A routed command goes to any client | origin/main (946add0f), where `findTUIClient` returns the first match in the map | `TestEmptyWorkspaceReturnsAfterXpanesSpeedy` ("Enter closes the held panes: workspace 2 has 2 panes, want 0"), 9 of 30 runs on two cores. With the fix: 30 of 30 pass | **caught** |
@@ -2468,8 +2566,8 @@ session's text.
 
 `TestNavigatorTakesPastes` sets one known prompt in the shell and shows
 first, with the navigator closed, that a paste reaches it. The stale-load,
-cap and deadline tests use two seams: `TUIOS_E2E_HOLD_NAV` holds a load
-until a file goes, and `TUIOS_E2E_NAV_CAPTURES` lowers the cap to one pane.
+cap and deadline tests use two seams: `knob hold_nav` holds a load
+until a file goes, and `knob nav_captures` lowers the cap to one pane.
 The verb client tests are unit tests of the deterministic race kind, in
 `internal/session/verb_client_step_test.go`. The listing test is a unit test
 of the security boundary kind, in `cmd/tuios/list_every_pane_test.go`.
@@ -2626,6 +2724,16 @@ same client reports BSP there.
 | The released behaviour | build origin/main (`b23b1cd6`) with this branch's e2e directory | `TestRemoteCreateAppliesStartup` ("far-new on build is \"floating\""), `TestSwitchToAnEmptySessionTakesItsLayout` ("blank has layout mode \"bsp\"") | **caught** |
 | The empty session keeps the tiling of the session left | `adoptEmptySessionVersion`: the `m.AutoTiling = state.AutoTiling` line cut | `TestRemoteCreateAppliesStartup` (the same assertion). `TestSwitchToAnEmptySessionTakesItsLayout` passes, which is correct: tiling is on in both sessions | **caught** |
 | The empty session keeps the layout mode of the session left | `adoptEmptySessionVersion`: the `ApplyLayoutModeName` call cut | `TestSwitchToAnEmptySessionTakesItsLayout` ("blank has layout mode \"bsp\""). `TestRemoteCreateAppliesStartup` passes, which is correct: [startup] sets the mode there | **caught** |
+| The new window reaches the client before alt+2 | the test runs `new-window` before alt+2 and has no palette wait | `TestSwitchToAnEmptySessionTakesItsLayout` ("blank is tiling bsp"), 10 of 10: workspace 1 holds the pane, so alt+2 opens a new workspace 2 with [startup] layout. This was the CI failure the pause hid. The palette wait after alt+2 closes it | **caught** |
+
+## A new workspace takes the mode it was opened from
+
+`TestNewWorkspaceTakesTheModeItWasOpenedFrom` in `workspace_layout_mode_test.go`. [startup] says bsp, workspace 1 chooses master-stack, and alt+2 opens workspace 2. Workspace 2 must be master-stack, and it must stay master-stack after workspace 1 changes to scrolling.
+
+| Control | How | Tests that fail | Verdict |
+| --- | --- | --- | --- |
+| The released behaviour | origin/main with this branch's e2e directory | `TestNewWorkspaceTakesTheModeItWasOpenedFrom` ("e2e-newws has layout mode \"bsp\", want \"master-stack\""), 3 of 3 | **caught** |
+| No branch for a daemon session | `RestoreWorkspaceLayout`: the `IsDaemonSession` branch cut | the same assertion, 2 of 2 | **caught** |
 
 ## A popup that switches the session (#479)
 
@@ -2714,7 +2822,7 @@ pane's shell, read by this client), and the settings page row.
 ### Review fixes: fast switches
 
 `TestEmptyWorkspaceFastSwitches` sends Alt+2 Alt+1, then Alt+2 Alt+1 Alt+2,
-then Alt+2 Alt+3, each as one write. `TUIOS_E2E_HOLD_PANE` makes the daemon
+then Alt+2 Alt+3, each as one write. `knob hold_pane` makes the daemon
 hold each pane request for a second, so the pushes the later keys make queue
 behind it. Once no request is in flight it checks the workspace the session
 and the client show (1, 2, 3) and the panes on each workspace (one each).
@@ -2725,7 +2833,7 @@ and the client show (1, 2, 3) and the panes on each workspace (one each).
 | The daemon focuses the pane and moves the session to it | `handleExecuteCommand`: `FocusIfShown: true` changed to `Focus: true` | `TestEmptyWorkspaceFastSwitches` ("Alt+2 Alt+1: the session shows workspace 2, want 1") | **caught** |
 | A switch back asks for a second pane | `openPaneOnEmptyWorkspace`: the `paneRequests` check cut | `TestEmptyWorkspaceFastSwitches` ("Alt+2 Alt+1 Alt+2: workspace 2 has 2 panes, want 1") | **caught** |
 | The request holds back the client's pushes | `openPaneOnEmptyWorkspace`: `m.daemonWindowIntent = true` put back after the request | none: `TestEmptyWorkspaceFastSwitches` passes. With the pane focus neutral, the session still ends on workspace 1 | **not caught** |
-| The build before the review | `fe57ce01` | none: it has no `TUIOS_E2E_HOLD_PANE`, so its daemon answers before the next key, and it has no `pane_requests` | **not caught** |
+| The build before the review | `fe57ce01` | none: it has no `knob hold_pane`, so its daemon answers before the next key, and it has no `pane_requests` | **not caught** |
 
 Not covered end to end: the version check (`EmptyWorkspacePanes` in the
 welcome) against a daemon from before this change, and a switch from a
@@ -2733,7 +2841,7 @@ scratch terminal.
 
 ### Second review: one pane per workspace at the daemon
 
-`TUIOS_E2E_HOLD_PANE` now acts only with `TUIOS_E2E=1`, and a file that holds
+`knob hold_pane` now acts only with `TUIOS_E2E=1`, and a file that holds
 `refuse` makes the daemon fail the request.
 `TestEmptyWorkspaceSlowRequestOpensOnePane` holds the first request for 7 s,
 waits 5.5 s, and sends Alt+1 Alt+2, so the client asks again after its 5 s
@@ -2817,7 +2925,7 @@ fill the bad values fall back to. `TestDockTabsConfigWarnings` has it in
 ## A new window ignores the OSC 7 folder on Windows (#491)
 
 `TestNewWindowInheritsTheOSC7Folder` in `inherit_cwd_osc7_test.go` starts the
-daemon with `TUIOS_E2E=1` and `TUIOS_E2E_NO_PROCESS_CWD=1`, which makes every
+daemon with `TUIOS_E2E=1` and `knob no_process_cwd=1`, which makes every
 process read fail, as it does on Windows, and with
 `COMPUTERNAME=TUIOS-E2E-PC`. The pane's shell is `/bin/sh`, which reports
 nothing, and the test prints each report. The session starts in
@@ -3606,7 +3714,7 @@ the budget coming back, and the last picture must be drawn after the flood.
 The test first waits until tuios has sent the host nothing for a second: its
 startup hint draws a frame every 300 ms for about six seconds, and one of
 those frames drew the waiting picture, which hid a cut wake. Each draw is made
-to cost 300 ms (`TUIOS_E2E_SYMBOL_DRAW_COST`), so the debt at the end of the
+to cost 300 ms (`knob symbol_draw_cost_ms`), so the debt at the end of the
 flood takes over a second to pay back on any machine.
 
 `TestImageSymbolsKeepAPictureOnScreen` draws picture A (20x10 cells), then
@@ -3995,10 +4103,10 @@ and the pane kept its old palette.
 terminal writes for the key: WezTerm with a composing right Option key,
 Terminal.app with Option on "Normal", iTerm2 with Esc+ on US and on French
 AZERTY, and Kitty protocol reports for AZERTY and for a composing Option key.
-`TUIOS_E2E_PLATFORM=darwin` puts tuios on its macOS defaults and its macOS key
+`knob platform=darwin` puts tuios on its macOS defaults and its macOS key
 paths. The default was `option_glyphs = "bind"` when these controls ran. Since
 #746 the default is `"auto"`, which reads the Mac's keyboard layout.
-`TUIOS_E2E_MAC_INPUT_SOURCE` fakes that layout. The other tests that send a
+`knob mac_input_source` fakes that layout. The other tests that send a
 bare composed character set `"bind"` themselves. `"type"` is the opt-in for
 #566. Every test
 that says a key does nothing also presses a key that does something, in the
@@ -4027,7 +4135,7 @@ ran the named test against it, on 2026-10-08 on branch
 Against main at `797ea69e`, the four AZERTY and alias tests fail as
 expected, and `TestEscPlusOptionChordsOnAUSLayout` passes, as the positive
 half should. The tests that need the macOS key paths cannot be judged on a
-build of main, because main does not read `TUIOS_E2E_PLATFORM`. The controls
+build of main, because main does not read `knob platform`. The controls
 above are the evidence for those.
 
 Against the previous head of this branch, `6a4af01e`, run in macOS mode, the
@@ -4702,6 +4810,7 @@ wiring cut and runs `TestSubagentListFromHooks` against it. The logs are in
 | The guard for `subagent_update`: `verbReportAgentActivity` records it whatever the reason | "launched": the first subagent's `now` is `Bash: FOREIGN-TOOL`, another conversation's call | **caught** |
 | The `subagentFlush.arm` call in `applyActivityMeta` | "tools": the four calls that came at once stay held | **caught** |
 | The fade (`subagentFade` set to 1000 hours) | "faded": the four finished subagents stay | **caught** |
+| The fade from the config file: `cfg.SubagentFade = optionSeconds(uc, "daemon.subagent_fade_seconds")` in `DaemonConfigFromUser` (run 2026-11-11, branch `untangle/r3-7-daemon-timings`, log `~/.cache/agent-tmp/un-inputcfg-neg-r3-7.log` on arch-btw) | "faded": the pane never got there | **caught** |
 
 The "tools" step is there for the flush control. Without it, the `Stop` after
 the four calls changes descriptions, which pushes the whole list, held calls
@@ -5368,8 +5477,9 @@ The controls were run on 2026-10-12 on branch `fix/one-daemon-per-user`.
 ## The display follow
 
 `TestDisplayFollowsTheLocalClient`, `TestDisplayFollowReachesTheDesktopFromANewPane`,
-`TestDisplayFollowIgnoresAHostLinkClient` and
-`TestDisplayFollowLeavesADaemonWithADisplayAlone` start daemons with no
+`TestDisplayFollowIgnoresAHostLinkClient`,
+`TestDisplayFollowLeavesADaemonWithADisplayAlone` and
+`TestDisplayFollowReachesAPaneStartedBeforeAnyClient` start daemons with no
 `WAYLAND_DISPLAY` or `DISPLAY`, as a host link over ssh starts them. Fake
 Wayland and X11 servers answer each connection with a token, and a probe in a
 pane reads the token through the variables it was started with.
@@ -5386,6 +5496,77 @@ pane reads the token through the variables it was started with.
 | New panes do not get the display | `Manager.CreateSession`: the `cfg.DisplayEnv` stamp cut | `TestDisplayFollowsTheLocalClient` ("the new pane did not reach the desktop's Wayland socket ... WL_GOT:none") | **caught** |
 | A daemon with its own display follows too | `SetDisplay` ignores `daemonHasDisplay` | `TestDisplayFollowLeavesADaemonWithADisplayAlone/own_display` ("display-env = {Follow:true Own:true ...}") | **caught** |
 | A leave does not move the link | `notifyClientLeft`: the `displayForget` call cut | `TestDisplayFollowsTheLocalClient` ("after the only client with a display left e2e-display-other: ... want (no link)") | **caught** |
+| A pane started before any client gets no link | `display_follow.go` as on main | `TestDisplayFollowReachesAPaneStartedBeforeAnyClient` ("a pane started before any client has WAYLAND_DISPLAY \"\", want the link ...") | **caught** |
+| An X11 client takes the link from a Wayland client | `relinkDisplayLocked` points at the newest client, not the newest with a Wayland socket | `TestDisplayFollowReachesAPaneStartedBeforeAnyClient` ("with a Wayland and an X11 client the display is map[DISPLAY::6125], want the link and :6125") | **caught** |
+## A stale resume offer
+
+`TestResumeOfferClosesWhenAPaneRunsTheConversation` restarts a daemon with three
+resumable conversations, then reports two of them from other panes: one by
+`set-agent-state` in the same session, one by `set-agent-session` in another
+session. The third offer must stay (the positive half).
+
+| Control | How | Tests that fail | Verdict |
+| --- | --- | --- | --- |
+| A report does not close the offer | both `closeResumesOf` calls in `verb_handlers.go` cut | `TestResumeOfferClosesWhenAPaneRunsTheConversation` ("the offer for a conversation a pane runs stayed open") | **caught** |
+## Copy mode selection
+
+`TestCopySelectionTextIsReadable` selects a line in copy mode under the dark
+default and under catppuccin_latte, and measures each selected glyph against
+the selection ground. The dark run is the positive half.
+
+| Control | How | Tests that fail | Verdict |
+| --- | --- | --- | --- |
+| The fix is absent | build `origin/main` | `TestCopySelectionTextIsReadable/light` ("selected \"S\" at column 26 is 1.14:1 ... under 4.5") | **caught** |
+## Scrollback browser selection
+
+`TestScrollbackBrowserSelectionIsReadable` selects a line in the scrollback
+browser's output view under the dark default and under catppuccin_latte. It
+measures each selected glyph against the selection ground, and the cursor
+cell after them against the cursor ground.
+
+| Control | How | Tests that fail | Verdict |
+| --- | --- | --- | --- |
+| The fix is absent | build `origin/main` | `/light` ("selected \"P\" at column 24 is 1.09:1"), `/dark` (the cursor cell, "selected \"e\" at column 47 is 2.67:1") | **caught** |
+## A pane's own scope
+
+`TestPaneRunsInItsOwnScope` runs a scratch daemon with the `pane_scope` knob,
+which skips the check that the daemon is a systemd service. The user manager
+makes the scope, through the bus and through its private socket. It changes
+that manager, so it runs only with `TUIOS_E2E_OWN_USER_MANAGER=1`. The control
+below was run before that gate. `TestPaneWithoutAUserManagerStartsAsBefore`
+has no manager to ask and runs everywhere: the pane must start as before.
+
+| Control | How | Tests that fail | Verdict |
+| --- | --- | --- | --- |
+| A pane gets no scope | `createPTY`: the `panescope.Place` call cut | `TestPaneRunsInItsOwnScope/bus` ("the pane's shell is not in a scope of its own: \"0::/user.slice/.../tuios-daemon.service\"") | **caught** |
+
+## The docs rig
+
+`TestRigLetsATapeActForThePerson` plays a tape that picks a row of a TML
+surface, and reads the daemon's live state of the surface (`tml get`). The
+client draws the pick in every case, so the screen does not decide. With no
+rig, and with a rig daemon and a client with no `TUIOS_RIG`, the tape must be
+refused (the positive halves). In a rig, `send-keys` must stay refused.
+`TestRigRefusal` in `internal/session` covers the daemons that may not be a
+rig.
+
+| Control | How | Tests that fail | Verdict |
+| --- | --- | --- | --- |
+| The rig is absent | build `origin/main` | `TestRigLetsATapeActForThePerson/rig` ("a tape in a rig: the surface's state holds \"none\", want \"TestAttachReplay\"") | **caught** |
+| The client does not check its own TUIOS_RIG | `inRig`: the `rigClient` test cut | `TestRigLetsATapeActForThePerson/rig_daemon,_plain_client` ("the tape was not refused") | **caught** |
+
+`TestRigTapeOpensTheAgentThread` opens the agents view with a tape, on a pane
+joined to a Claude Code transcript. In a rig the thread must show the agent's
+answer. With no rig, and with a rig daemon and a client with no `TUIOS_RIG`,
+the thread must say that the daemon did not accept the client as the person
+(the positive halves). "rig with its own home" runs the daemon with its config
+and state at the defaults under a throwaway `HOME`, as the docs site's
+`short_home` scenes do.
+
+| Control | How | Tests that fail | Verdict |
+| --- | --- | --- | --- |
+| The rig check compares with `HOME` | `startRig`: `accountHome()` replaced by `os.UserHomeDir()` (`origin/main`) | `TestRigTapeOpensTheAgentThread/rig_with_its_own_home` ("the thread in a rig did not show the conversation"; the thread says the daemon did not accept the client as the person) | **caught** |
+
 ## An image paste on another machine
 
 `TestAnImagePasteNeedsFilesOnTheFarMachine` pastes into a pane on a host by
@@ -5941,6 +6122,20 @@ mirrors a session's layout uses both.
 | This branch | the change | both pass: left puts the new pane at x=0 and the old one at x=60; up puts it at y=0 over y=19; one `layout-changed` for workspace 1 | **guard** |
 | `SplitToward` maps left and up to right and down | mutant | `TestSplitWindowTakesTheNamedSide` fails: the new pane is at x=60 and at y=19 | **caught** |
 | `layoutChanges` call cut from `diffLifecycle` | mutant | `TestLayoutChangedFollowsASplit` fails: no `layout-changed` within 10s on a live subscription | **caught** |
+
+### TestSplitWindowFromAZoomedPaneAnswersAtOnce (#2180)
+
+With a client attached, `split-window` waits until the client reports the
+new layout. The test times four splits: from a tiled pane, a pane that exits
+at once, from a zoomed pane, and a pane that exits at once from a zoomed pane.
+Each must answer within 5 s. The daemon gives up after 10 s.
+
+Run on 2026-11-16 on Linux.
+
+| Control | Build | Result | Verdict |
+| --- | --- | --- | --- |
+| This branch | the change | passes: the four splits answer in 280 ms, 277 ms, 25 ms and 25 ms. The new pane is zoomed and is the only zoomed pane | **guard** |
+| Main | 3f63a347a | fails: the tiled split answers in 287 ms. The other three answer in 10.28 s, 10.03 s and 10.03 s | **caught** |
 ### BSP drop preview default
 
 Run on 2026-10-31 on Linux. The default for `appearance.drop_preview` is now `outline`.
@@ -6267,25 +6462,6 @@ all eleven tests, and every other `TestGUIBridge` test, on the same day.
 
 The run log is kept outside the repository:
 `~/.cache/agent-tmp/proof/v2/wave3b/e2e/negative-controls.txt`.
-
-## A link rides the ssh master a person opened
-
-`TestLinkRidesTheSharedSSHMaster` gives the hub daemon one host, `build`,
-reached through an ssh stand-in that records every argv it runs. With a
-folder `$XDG_RUNTIME_DIR/tuios/cm` of mode 0700, the link's ssh and the ssh
-of `tuios hosts test` must carry `ControlMaster=no` and
-`ControlPath=<folder>/%C`, and the link must still come up. With no folder,
-and with a folder of mode 0777, neither ssh may name the folder.
-
-Each control below was run on 2026-10-08 on branch
-`feat/link-shares-gui-ssh-master`. The log is
-`~/.cache/agent-tmp/proof/v2/wave4/e2e/negative-controls-master.txt`.
-
-| Control | How | Tests that fail | Verdict |
-| --- | --- | --- | --- |
-| A host with no path gets no sharing options | `sharingOptions`: `return reuseOptions()` replaced by `return nil` | `TestLinkRidesTheSharedSSHMaster/a_master_folder_of_the_user's_own` (the link's ssh names no master) | **caught** |
-| A folder others can write is trusted | `reuseOptions`: the mode check cut | `TestLinkRidesTheSharedSSHMaster/a_master_folder_others_can_write` (the link's ssh names the folder) | **caught** |
-| The link may open a master of its own | `reuseOptions`: `ControlMaster=auto` in place of `no` | `TestLinkRidesTheSharedSSHMaster/a_master_folder_of_the_user's_own` (`ControlMaster=no` missing) | **caught** |
 
 ## The GUI bridge, wave 4: reopen, kept emulators and machines
 
@@ -6739,7 +6915,6 @@ The controls were run on 2026-10-15 on branch `refactor/vt-private-osc`.
 | ghostty passes the numbers it interprets to the hook | `GhosttyTerminal.handleOSC`: the `privateOSCNumber` check cut | `TestGhosttyPrivateOSC` (OSC 2, 7, 8, 9, 777 and a wrapped number) | **caught in `vt`** |
 
 ## The snapshot reads across builds after it moved to vt/snapshot
-## The snapshot reads across builds after it moved to vt/snapshot
 
 `TerminalState` and its capture, apply, pack, replay and history code moved
 from `internal/session` to `vt/snapshot`. `internal/session` keeps
@@ -7057,6 +7232,45 @@ goes out with the ticker stopped. Run on 2026-10-16 on Linux.
 | The ticker drops to `IdleFPS` instead of stopping | `idleFrameTicker`: `setProgramFPS(fr.program, config.IdleFPS)` in place of `ticker.Stop()` | none. Over 3 runs it made 1049 to 1160 context switches with the clock off and 1298 to 1362 with it on, against 816 to 895 and 928 to 989. A budget between the two would fail on a slower machine. The deadline tick (next section) lowers the floor enough to catch it | **not caught** |
 | No flush while the ticker is stopped | `Update`: `\|\| m.flushWhileIdle(msg)` cut | none. The hidden pane's output drew a frame anyway (the counters showed 4 renders and a ticker wake around the write), and the running ticker carried the clipboard write at 3.06 s | **not caught** |
 | The positive half | this branch | none: the clipboard write reached the terminal 3.05 s after the command `sleep 3; printf ...` was typed | **guard** |
+
+### Zero ticks, and the git section on an event
+
+The idle windows of `TestIdleCostStaysLow` budget 0 maintenance ticks and 0
+frame ticker wakes, except the one with a late output. The clock-off and
+git-section windows also take a runtime trace of a second idle window and fail
+on any goroutine of tuios code that woke in it. The git-section window then
+checks out a branch from outside every pane and waits for the rail to show it.
+Run on 2026-11-24 on Linux at load 22 to 24.
+
+| Control | How | Tests that fail | Verdict |
+| --- | --- | --- | --- |
+| The git section reads every 2 s again | `GitSyncCmd`: `false &&` before `!m.gitView.stale && !m.gitSectionPolls()`, and `railReadsDue` arms the reading always | `TestIdleCostStaysLow/git_section`: "handled 5 maintenance ticks (budget 0)" | **caught** |
+| The same, with the tick and switch budgets lifted | as above, the subtest's `ticks` at 100 and `ctxsw` at 5000 | `TestIdleCostStaysLow/git_section`: "goroutines of tuios code woke 43 times in an idle window", with the wait sites: Bubble Tea's command goroutine and event loop, and `gitstate.ReadDirty` | **caught** |
+| No watch on the git folders | `gitWatcher.retarget` returns before it makes the set | `TestIdleCostStaysLow/git_section`: "the git section never showed a branch checked out outside the panes" | **caught** |
+| The positive half | this branch | none: every window 0 ticks and 0 ticker wakes but the late output's 1 and 1, the traces 0 wakeups, and the outside branch shown | **guard** |
+
+A marmot build has no runtime trace: its trace endpoint answers "tracing is
+not supported by marmot". The traced windows then read the marmot wakeup
+trace (`MARMOT_TRACE=wakeups=DIR/`, read with `marmot prof -wakeups -json`)
+and fail on any wakeup whose site is tuios code. Run on 2026-11-26 on Linux,
+on a `marmot build -release` of the client, through the marmot queue.
+
+| Control | How | Tests that fail | Verdict |
+| --- | --- | --- | --- |
+| A tuios timer fires each second in the traced window | the clock-on subtest with `traced: true` and `ctxsw` at 100000 | `TestIdleCostStaysLow/clock_on`: "goroutines of tuios code woke 42 times in an idle window", with the sites: the dock engine's schedule timer, Bubble Tea's event loop and command goroutine, and `termio.(*Screen).Commit` | **caught** |
+| The positive half | this branch | none: clock off and git section read the marmot trace, 0 wakeups in the window, 0 in tuios code | **guard** |
+
+`TestGitSectionPollsWithoutAWatch` covers the fallback. The knob
+`git_watch_fail` makes the watch fail as a full inotify table does, and holds
+the failure until the test removes its file. So the failure lands after the
+client has gone quiet, and the client gets no other message. The test then
+checks out a branch from outside every pane, and waits one interval (1 s) and
+4 s of slack for the rail to show it. Run on 2026-11-24 on Linux, 3 runs each.
+
+| Control | How | Tests that fail | Verdict |
+| --- | --- | --- | --- |
+| A failed watch does not wake the update loop | `gitWatcher.retarget`: `gw.polling.Store(true)` in place of the swap and the nudge | `TestGitSectionPollsWithoutAWatch`, 3 of 3: "with no watch, the git section never showed a branch checked out outside the panes" | **caught** |
+| The positive half | this branch | none, 3 of 3: the outside branch shown | **guard** |
 
 `TestKickFlushWritesTheFrame` (`internal/app`) is the in-process check of the
 mechanism: with the ticker stopped at 100 frames a second, nothing is written
@@ -7517,6 +7731,17 @@ Run on 2026-10-16.
 |---|---|---|---|---|
 | The gradient was never drawn | yes | `gradientOn` always returns false | `TestBorderGradientSteps` ("floating: the focused border never stepped through the gradient: 1 steps") | **caught** |
 
+`TestBorderGradientKeepsPillCaps` sets the boreal theme, the gradient
+`"#7cf2c5 #b69cff"`, a pill title and pill controls on two panes, at 16, 256
+and truecolor. Each round cap must be drawn in its pill's fill, on a floating
+and a tiled layout.
+
+Run on 2026-11-19.
+
+| Bug | Fix removed | How | Tests that fail | Verdict |
+|---|---|---|---|---|
+| The gradient recoloured the pill caps | yes | `applyBorderGradient` paints the cap cells | `TestBorderGradientKeepsPillCaps/256` and `/truecolor` ("floating: 12 cap pairs, ... caps off their pill: [(33,8) ink ... fill ...]") | **caught** |
+
 ## Window title style and place
 
 `TestLiveAppearanceKeepsTheScreen` gains `window_title_style=plain` and
@@ -7731,6 +7956,14 @@ Run on 2026-10-17.
 The fixed build passes both, `TestKittyImageSurvivesCaptureMode`, every
 `TestLauncher*`, every `TestScreenshot*` and `TestRichRowReplyAndRecap`.
 
+## Launcher icons arrive while the panel is still (#2394)
+
+With the real PTY backend and `TUIOS_CELL_FRAME=0`, `TestLauncherIconsInScreenCapture`
+waits for all six placements without moving the selection. The pre-fix binary
+at `7e661e2a` failed with "only 0 of 6 icons reached the host without further
+input". The fixed binary passed, and the capture contained the six fixture
+icons. The 22 launcher tests passed on both frame paths.
+
 ## The mail editor has the image previews and the @ list
 
 `TestMailNewMessageFromThePersonReachesTheAgent` opens a new message to an
@@ -7873,6 +8106,35 @@ Run on 2026-10-18.
 The fixed build passes them, every `TestInbox*`, `TestAskHuman*`,
 `TestChromeLooksAndFooters`, `TestEveryOverlayOwnsItsGround` and the other
 tests that open the Inbox (137 tests).
+
+### The approval row keeps its command
+
+Every agent of the fleet runs in one folder, so once the daemon has read the
+panes' folders each active row wears the "shared folder" mark. The daemon reads
+a folder from the pane's process on a later state sync, so the first frame of
+the cockpit can come before or after it. On two cores it came after, and the
+mark cut the approval's command to `go test ./internal/au…`.
+`TestCockpitGroupsTheFleet` now waits for the mark on `cache-1` before it
+reads the approval row, so it reads the row with its marks in place every run.
+
+On all cores a second race showed: 2 of 10 runs failed with "viewing the
+thread of docs-cli did not clear its mark". The test reports `release-notes`
+errored, and the row moves from Idle to Needs you. The cockpit holds a row in
+its old place for `ckHold` (400 ms) before it moves. The test waited for the
+row's unseen mark only, which shows at once in the old place, so a click found
+before the move landed on another row after it. The test now also waits for
+`release-notes` to be in Needs you.
+
+Run on 2026-11-24 on Linux. The first control is pinned to two cores
+(`taskset -c 0-1`). The second runs on all cores with a 600 ms pause between
+`findText` and the click in `cockpitUnseenMarks`, which makes the window of
+the race wider than the hold. The pause is in the control build of the test
+only.
+
+| Bug | Fix removed | How | Tests that fail | Verdict |
+|---|---|---|---|---|
+| A mark at the end of an approval's line cuts its command | The whole-command rule in `drawRowLine2` | The marks need room for the verb and 16 cells of the command, as on other rows | `TestCockpitGroupsTheFleet` ("the approval's second line does not say what it asks: \"▌    Allow Bash  go test ./internal/au…  shared folder\""), 3 of 3 runs | **caught** |
+| A click lands on a row that moves under it | The wait for `release-notes` in Needs you | The wait for the unseen marks only, with the pause | `TestCockpitGroupsTheFleet` ("viewing the thread of docs-cli did not clear its mark"), 3 of 3 runs. With the wait and the pause: 3 of 3 pass | **caught** |
 
 ### Settle (`D`, `u`, the Settled shelf)
 
@@ -9494,7 +9756,7 @@ Repeat with `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1
 from `e2e/tui`.
 ## Live handoff
 
-`e2e/tui/live_handoff_test.go` drives the daemon live upgrade of `docs/design/live-handoff.md` against real daemons. The daemon runs with `TUIOS_TEST_HANDOFF=1`, which registers the test-only verbs `test-quiesce` and `test-handoff`. Each test writes what it measured to `handoff.json` under `artifactDir`.
+`e2e/tui/live_handoff_test.go` drives the daemon live upgrade of `docs/design/live-handoff.md` against real daemons. The daemon runs with `knob handoff=1`, which registers the test-only verbs `test-quiesce` and `test-handoff`. Each test writes what it measured to `handoff.json` under `artifactDir`.
 
 ### PR 2: quiesce, gated exit wait, adopted pane
 
@@ -9578,13 +9840,13 @@ go test -count=1 -run '^TestWireCarriesAnOpenCluster$' ./internal/session/
 
 - `TestDaemonUpgradeKeepsPaneProcesses` (section 1.4 of the spec): the daemon is upgraded to a second copy of the binary with four panes running: a counter printing `tick-N` every 10 ms, a fake agent that answers `got-<line>` and reports `working` through `tuios set-agent-state`, a program on the alternate screen with bracketed paste and SGR mouse on behind `cat -v`, and `yes` writing as fast as it can. The daemon keeps its pid and runs the copy (`ps -o comm=`, or `/proc/<pid>/exe` on Linux), every pane keeps its pid, the counter has no gap or repeat across the upgrade, the agent answers and reports, a paste reaches the alternate-screen program bracketed, and the agent's `exit 7` afterwards reads 7. Its artifact has the pids, the counter's range, the end-to-end time, and the handoff's own measurements, among them the most bytes one pane's kernel buffer held when the panes stopped (1024 on macOS, from `yes`).
 - `TestDaemonUpgradeRefusesAndChangesNothing`: upgrades to `false`, and to an older tuios when `TUIOS_E2E_BASELINE_BIN` names one, are refused by the preflight; the daemon's image, every pane's pid and an open pane stream are unchanged. Run on 2026-10-17 with a build of upstream main at 72c1c367 as the baseline: refused with "does not run as a tuios that can take this daemon's state", since that build has no `daemon handoff-accepts` and refuses to start a second daemon.
-- `TestDaemonUpgradeFallsBackToPreviousBinary`: with `TUIOS_TEST_HANDOFF_FAIL=error`, and with `TUIOS_TEST_HANDOFF_FAIL=hang` and a 1.5 s watchdog, the new image cannot adopt the panes. The daemon comes back on `handoff/tuios.prev`, the binary it kept at start, with the same pid and every pane's pid, says it is the fallback, and the counter has no gap.
+- `TestDaemonUpgradeFallsBackToPreviousBinary`: with `knob handoff_fail=error`, and with `knob handoff_fail=hang` and a 1.5 s watchdog, the new image cannot adopt the panes. The daemon comes back on `handoff/tuios.prev`, the binary it kept at start, with the same pid and every pane's pid, says it is the fallback, and the counter has no gap.
 - `TestDaemonUpgradeQueuesCLICallsDuringSwap`: `tuios call hello` in a loop through an upgrade held for a second between the manifest write and the exec. None of 70-odd calls fails; calls are answered by each image, and some that started while the daemon was stopped waited in the backlog and were answered by the new one.
 - `TestDaemonUpgradeRefusesWhileVerifyFanRuns`: an upgrade asked for while `fan verify` runs a 4 s check is refused with "a fan check is running", the image is unchanged, and the check's result still arrives as `2 of 2 passed`.
 - `TestDaemonUpgradeRefusesWhileHookOrPluginRuns`: an upgrade asked for while an `after-new-window` hook runs `sleep 4` is refused with "the after-new-window hook is running", and while a plugin action runs `sleep 4` with "a command of plugin e2e.slow is running"; the image is unchanged, and once the command has finished the same upgrade goes through.
-- `TestDaemonUpgradeEndsWhenFallbackExecFails`: the new image hangs in adoption (`TUIOS_TEST_HANDOFF_FAIL=hang`, a 1.5 s watchdog), and `handoff/tuios.prev` is removed during a 1.5 s hold before the exec, so the fallback exec fails. The daemon must exit, and the pane's process with it, within 20 s.
+- `TestDaemonUpgradeEndsWhenFallbackExecFails`: the new image hangs in adoption (`knob handoff_fail=hang`, a 1.5 s watchdog), and `handoff/tuios.prev` is removed during a 1.5 s hold before the exec, so the fallback exec fails. The daemon must exit, and the pane's process with it, within 20 s.
 - `TestDaemonUpgradePreflightRefusals`: a copy of tuios with mode 0775 is refused with "can be written by its group or by others (mode 0775) ... chmod go-w"; a script that prints `hello` with "so it is not a tuios this daemon can upgrade to. Check the path names a tuios binary"; a script that answers for `plan9` with "is built for plan9, and this daemon runs on darwin. Upgrade to a tuios built for darwin". The image is unchanged each time. The `owned by another user` subtest runs only as root: it gives a copy of tuios to uid 65534 and expects "is owned by user 65534, not by you or root, so this daemon will not run it". Since 2026-10-30 two fake tuios builds that read only handoff v1, and only the version after this one, are refused with "cannot read this daemon's state" and a pointer to `restart-server`, and the anchor pane keeps its pid.
-- `TestDaemonUpgradeFallsBackAfterInstallerReplacesBinary` (Linux only): the daemon runs a copy of tuios, a new file is renamed over that path as `install.sh` does, and the upgrade to that path fails to adopt on purpose (`TUIOS_TEST_HANDOFF_FAIL=error`). The fallback must exec the old, now nameless, inode through the descriptor of `/proc/self/exe` kept at start: same daemon pid and pane pids, `fallback` set, `/proc/<pid>/exe` reading `<path> (deleted)`, and no gap in the pane's counter. On Linux `TestDaemonUpgradeFallsBackToPreviousBinary` also goes through the descriptor, and checks the image runs the binary it ran before; `TestDaemonUpgradeEndsWhenFallbackExecFails` skips there, since a held descriptor cannot be taken away from outside.
+- `TestDaemonUpgradeFallsBackAfterInstallerReplacesBinary` (Linux only): the daemon runs a copy of tuios, a new file is renamed over that path as `install.sh` does, and the upgrade to that path fails to adopt on purpose (`knob handoff_fail=error`). The fallback must exec the old, now nameless, inode through the descriptor of `/proc/self/exe` kept at start: same daemon pid and pane pids, `fallback` set, `/proc/<pid>/exe` reading `<path> (deleted)`, and no gap in the pane's counter. On Linux `TestDaemonUpgradeFallsBackToPreviousBinary` also goes through the descriptor, and checks the image runs the binary it ran before; `TestDaemonUpgradeEndsWhenFallbackExecFails` skips there, since a held descriptor cannot be taken away from outside.
 
 Run on 2026-10-17 on macOS arm64, one build per control; the rows dated 2026-10-28 were run on macOS arm64 (Darwin 27, Go 1.26.10), each control built once and run twice, with every source file restored and checked byte for byte with sha256. The Linux rows were run on 2026-10-28 in Docker (`golang:1.26.10`, Linux arm64, as root, `--cpus 4 --memory 8g`) with binaries built in the container; there the targeted run `^(TestDaemonUpgrade|TestSelfExec|TestHandoff|TestQuiesce|TestExitDuringQuiesce)` plus the installer test ran 17 tests (15 passed, 2 skipped) and 9 subtests (all passed).
 
@@ -9609,6 +9871,14 @@ Run on 2026-10-17 on macOS arm64, one build per control; the rows dated 2026-10-
 | Handoff version not moved (Linux, 2026-10-30) | `HandoffVersion` and `MinHandoffVersion` put back to 1 in `handoff.go` | `TestDaemonUpgradePreflightRefusals/reads_only_handoff_v1`: the preflight lets the fake v1 tuios through, the daemon execs it, and the test fails with "call hello: ... The TUIOS daemon is not running, but a stale socket is left over"; `TestDaemonUpgradeRefusesAndChangesNothing` with a build of main before the fix as `TUIOS_E2E_BASELINE_BIN`: "an upgrade to ... (an older tuios) was not refused by the preflight: <nil>" and "the pane stream stopped"; `TestHandoffManifestV1Refused`: "handoff record 'D': invalid character '\x1a' looking for beginning of value", the error a v0.11.1 manifest gave | **caught** |
 
 The rebind control was run four times and failed every time, with one or two failed calls in 49 to 72; three of the runs also had no call wait through the swap, since with the socket gone a caller fails fast instead of waiting.
+
+`TestDaemonUpgradeQueuesCLICallsDuringSwap` failed once in CI with "the calls do not span the swap: 7 answered by the old image, 11 by the new, 0 waited through it". The loop makes one call at a time, so only the call in flight when the old image stops accepting can wait through the hold. In that run this call started about 15 ms before the test asked for the upgrade, and it took 1207 ms. The count of waited calls kept only calls that started after the request, so it found none. Now a call counts as waited when the new image answered it, it started before the hold ended, and it took more than 300 ms. Run on 2026-11-24 on Linux amd64 with a build of main, on 2 cores with 2 CPU hogs.
+
+| Control: what was changed | Test before the fix | Test after the fix | Verdict |
+| --- | --- | --- | --- |
+| The call in flight when the test asks for the upgrade waits 400 ms between its start time and its connect, as a slow CLI start under load does | 5 runs of 5 fail: "the calls do not span the swap: 6 answered by the old image, 8 by the new, 0 waited through it" | 5 runs of 5 pass | **caught** |
+
+Without the control, the test after the fix passed 30 runs of 30 on the same 2 cores with the hogs.
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios TUIOS_E2E_BASELINE_BIN=/path/to/older/tuios \
@@ -9652,7 +9922,7 @@ TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios \
 - `TestPaneUpgradeConfirmedAtTheClient`: the dialog names the pane (`agent`), the copy's full path and its version; Down then Enter at the client upgrades the daemon to the copy with its pid kept, and the pane's command exits 0.
 - `TestPaneUpgradeRefusedWithoutYes`: Enter on the default row, Esc, Down, Up, Enter, and Up, Enter each refuse with "daemon-upgrade is for the person" and "The person answered No", close the dialog and leave the image as it was. Up then Enter is what a shell takes for "run the last command again".
 - `TestPaneUpgradeRefusesAFileChangedAfterTheDialog`: while the dialog is open the copy's last byte is written over in place with the same byte and its modification time set back, so only its change time moves; Yes is refused with "was changed after the upgrade to it was confirmed".
-- `TestPaneUpgradeTimesOut`: with `TUIOS_TEST_UPGRADE_CONFIRM_MS=3000` and no answer, the upgrade is refused no sooner than 3 s, saying "Nobody answered the dialog", and the dialog closes.
+- `TestPaneUpgradeTimesOut`: with `knob upgrade_confirm_ms=3000` and no answer, the upgrade is refused no sooner than 3 s, saying "Nobody answered the dialog", and the dialog closes.
 - `TestDaemonUpgradeFromAPaneIsRefused` (PR 5): with no client attached the pane's upgrade is refused in under 30 s, not after the 60 s wait.
 - `TestPaneUpgradeTakesOnlyKeysAtTheClient`: with the dialog up, the other pane printing `j`, Enter, Down and `Yes`; `tuios send-keys -s <session> "j Enter"`; a tape's `Press j Enter`; a bracketed paste of `j` and Enter; and `tuios call answer-ask` with Yes from the other pane each leave the dialog open and the image unchanged. Each ends in Enter, so any one of them that got through would answer the dialog and close it (the controls below ran when `j` still moved to Yes, and so upgraded the daemon). Esc then refuses.
 - `TestPaneUpgradeFirstAnswerWins`: two clients show the dialog. Esc on the first closes it on the second, and Down, Enter typed there right after upgrades nothing.
@@ -9719,10 +9989,10 @@ TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios \
   go test -count=1 -run '^(TestPaneUpgradeRefusesAnAnswerFromTheGUIBridge|TestPaneUpgradeRefusedWithoutYes|TestPaneUpgradeRunsNoFileWithoutADialog)$' .
 ### The keeper: a crash of the new image after the swap
 
-`e2e/tui/handoff_keeper_test.go`, for section 7.1 of the spec. The daemon runs with `TUIOS_TEST_HANDOFF=1`; `TUIOS_TEST_HANDOFF_CRASH` ends the image a handoff execs at `start` (SIGKILL first thing in `RunAdopted`), `adopt` (with every pane rebuilt, before the fallback is disarmed), `serve` (after it serves, before it releases the keeper) or `fallback` (in the in-place fallback image), and `TUIOS_TEST_HANDOFF_CRASH_MODE=panic` makes it a panic in a goroutine of its own instead of SIGKILL.
+`e2e/tui/handoff_keeper_test.go`, for section 7.1 of the spec. The daemon runs with `knob handoff=1`; `knob handoff_crash` ends the image a handoff execs at `start` (SIGKILL first thing in `RunAdopted`), `adopt` (with every pane rebuilt, before the fallback is disarmed), `serve` (after it serves, before it releases the keeper) or `fallback` (in the in-place fallback image), and `knob handoff_crash_mode=panic` makes it a panic in a goroutine of its own instead of SIGKILL.
 
 - `TestDaemonUpgradeKeeperStandsDown`: an upgrade held 1.5 s between the manifest write and the exec. During the hold exactly one keeper runs, as the daemon's child (the positive half, which shows the `ps` search finds one). After the new image answers no keeper is left (the first `ps` already finds none) and the daemon has no defunct child; the pane keeps its pid.
-- `TestDaemonUpgradeSurvivesACrashOfTheNewImage`, four cases: `killed-at-start`, `panic-while-adopting`, `killed-once-serving`, and `fallback-also-dies` (`TUIOS_TEST_HANDOFF_FAIL=error` with the fallback image killed). `tuios daemon upgrade --json` reports `recovered` and "died before it was up" and exits 1; the daemon answers from the kept `tuios.prev` (on Linux, from the binary it ran, through the descriptor the keeper holds) under a new pid, the old pid is gone; every pane keeps its pid; a 20 ms counter goes on past where it stood, with no gap except in `killed-once-serving`, where the dead image had read some (one gap in the recorded run); a pane told to exit 9 afterwards reads 9 on macOS; the restored daemon's descriptor 2 is the daemon log, as the first daemon's is (the positive half), read through `lsof` on macOS and `/proc/<pid>/fd/2` on Linux; no keeper is left. Each case writes `handoff.json` with the pids, the command's output, the image's stats, the counter and the exit status.
+- `TestDaemonUpgradeSurvivesACrashOfTheNewImage`, four cases: `killed-at-start`, `panic-while-adopting`, `killed-once-serving`, and `fallback-also-dies` (`knob handoff_fail=error` with the fallback image killed). `tuios daemon upgrade --json` reports `recovered` and "died before it was up" and exits 1; the daemon answers from the kept `tuios.prev` (on Linux, from the binary it ran, through the descriptor the keeper holds) under a new pid, the old pid is gone; every pane keeps its pid; a 20 ms counter goes on past where it stood, with no gap except in `killed-once-serving`, where the dead image had read some (one gap in the recorded run); a pane told to exit 9 afterwards reads 9 on macOS; the restored daemon's descriptor 2 is the daemon log, as the first daemon's is (the positive half), read through `lsof` on macOS and `/proc/<pid>/fd/2` on Linux; no keeper is left. Each case writes `handoff.json` with the pids, the command's output, the image's stats, the counter and the exit status.
 
 Run on 2026-10-17 on macOS arm64 (Darwin 27, Go 1.26.9) against the branch feat/live-handoff-keeper, one build per control. Each control was run against the regex below plus `TestDaemonUpgradeFallsBackToPreviousBinary`.
 
@@ -9752,7 +10022,7 @@ TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios \
 - `TestHostsSyncLocalUpgradesTheNamedServerLive`: `tuios --server e2e-lhsync hosts sync --local --restart --yes`, the shape of `just deploy`, with a default daemon and a named one, each running `sleep 600`. The PATH holds only a copy of the old tuios under the isolation root, so the local probe installs there. The named daemon is upgraded live with its pid and panes; the default daemon keeps its image, version and panes.
 - `TestHostsSyncRestartsADaemonThatPredatesLiveUpgrades`: the host's daemon is `TUIOS_E2E_BASELINE_BIN`, upstream main at 72c1c367. It answers `unknown_verb`, so sync restarts it with the new binary; the row says `daemon restarted` with the note "The daemon could not be upgraded live, so it was restarted: the daemon (e2e-baseline-72c1c367, pid N) predates live upgrades.", and the session comes back on a new daemon of `e2e-sync-next`. Skipped without the variable.
 - `TestHostsSyncInAPaneLeavesADaemonItCannotUpgrade`: the same baseline daemon on this machine, with `hosts sync --local --restart --yes` run as if from one of its panes (`TUIOS_PANE_ID` set), so sync may only upgrade it live. The baseline has no live upgrades and no dialog to ask the person in, and answers `unknown_verb`. The binary is installed, the daemon is neither upgraded nor restarted, its image and panes are unchanged, and the row's note says it predates live upgrades and was not restarted. A daemon with live upgrades, asked from a real pane, is covered by "hosts sync from a pane, confirmed at a client" below. Skipped without the variable.
-- `TestHostsSyncReportsAFallbackAndDoesNotRestart`: the host's daemon runs with `TUIOS_TEST_HANDOFF_FAIL=error`, so the new image cannot adopt the panes and the daemon goes back to `tuios.prev`. sync fails the host with "the new binary could not take the panes over", exits 1, and the daemon keeps its pid, the old version and both pane pids.
+- `TestHostsSyncReportsAFallbackAndDoesNotRestart`: the host's daemon runs with `knob handoff_fail=error`, so the new image cannot adopt the panes and the daemon goes back to `tuios.prev`. sync fails the host with "the new binary could not take the panes over", exits 1, and the daemon keeps its pid, the old version and both pane pids.
 - `TestDaemonUpgradeOrRestartStartsTheNamedServer`: `tuios --server e2e-lhstart daemon upgrade --binary <copy> --or-restart --json` with no daemon reports `started` with the reason "no daemon is running", the named server runs the copy as the reported pid, and `kill-server` on the default server finds nothing running.
 - `TestInstallScriptUpgradesTheDaemonLive`: `scripts/install.sh --prefix <root>/prefix --upgrade-server`, with the isolation root's XDG folders (the test refuses to run when its runtime folder is not the root's own) and the real Go caches. The script builds the checkout, installs it, prints `==> upgrading the daemon live` and the command's report, and the daemon keeps its pid and panes on a new image of the installed `dev+COMMIT-dirty`.
 
@@ -9784,7 +10054,7 @@ TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios TUIOS_E2E_BASELINE_BIN=/path/to/older/t
 - `TestHostsSyncLocalUpgradesTheNamedServerLive`: `tuios --server e2e-lhsync hosts sync --local --restart --yes`, the shape of `just deploy`, with a default daemon and a named one, each running `sleep 600`. The PATH holds only a copy of the old tuios under the isolation root, so the local probe installs there. The named daemon is upgraded live with its pid and panes; the default daemon keeps its image, version and panes.
 - `TestHostsSyncRestartsADaemonThatPredatesLiveUpgrades`: the host's daemon is `TUIOS_E2E_BASELINE_BIN`, upstream main at 72c1c367. It answers `unknown_verb`, so sync restarts it with the new binary; the row says `daemon restarted` with the note "The daemon could not be upgraded live, so it was restarted: the daemon (e2e-baseline-72c1c367, pid N) predates live upgrades.", and the session comes back on a new daemon of `e2e-sync-next`. Skipped without the variable.
 - `TestHostsSyncInAPaneLeavesADaemonItCannotUpgrade`: the same baseline daemon on this machine, with `hosts sync --local --restart --yes` run as if from one of its panes (`TUIOS_PANE_ID` set), so sync may only upgrade it live. The baseline has no live upgrades and no dialog to ask the person in, and answers `unknown_verb`. The binary is installed, the daemon is neither upgraded nor restarted, its image and panes are unchanged, and the row's note says it predates live upgrades and was not restarted. A daemon with live upgrades, asked from a real pane, is covered by "hosts sync from a pane, confirmed at a client" below. Skipped without the variable.
-- `TestHostsSyncReportsAFallbackAndDoesNotRestart`: the host's daemon runs with `TUIOS_TEST_HANDOFF_FAIL=error`, so the new image cannot adopt the panes and the daemon goes back to `tuios.prev`. sync fails the host with "the new binary could not take the panes over", exits 1, and the daemon keeps its pid, the old version and both pane pids.
+- `TestHostsSyncReportsAFallbackAndDoesNotRestart`: the host's daemon runs with `knob handoff_fail=error`, so the new image cannot adopt the panes and the daemon goes back to `tuios.prev`. sync fails the host with "the new binary could not take the panes over", exits 1, and the daemon keeps its pid, the old version and both pane pids.
 - `TestDaemonUpgradeOrRestartStartsTheNamedServer`: `tuios --server e2e-lhstart daemon upgrade --binary <copy> --or-restart --json` with no daemon reports `started` with the reason "no daemon is running", the named server runs the copy as the reported pid, and `kill-server` on the default server finds nothing running.
 - `TestInstallScriptUpgradesTheDaemonLive`: `scripts/install.sh --prefix <root>/prefix --upgrade-server`, with the isolation root's XDG folders (the test refuses to run when its runtime folder is not the root's own) and the real Go caches. The script builds the checkout, installs it, prints `==> upgrading the daemon live` and the command's report, and the daemon keeps its pid and panes on a new image of the installed `dev+COMMIT-dirty`.
 
@@ -10291,7 +10561,7 @@ Not covered end to end: the terminals row scrolled out of a short rail, and a pe
 | The owner check skipped | `refused` ("a file of another user (/etc/passwd) crossed the link"). The reply alone was an error (the owner's emulator answered EBADPNG), which is why the host stream is checked | **caught** |
 | kitty's sensitive path check (`vt.KittySensitivePath`) skipped | none: /proc is also in the link's read deny list, so both /proc cases are still refused | **not caught** (covered twice) |
 
-After review, on 2026-10-24 on Linux. The `refused` run gained three shared memory objects that must survive (Linux only): one named by an a=q, a symlink in /dev/shm whose target must survive, and an object one byte larger than the frame. `split-marker` prints a marker prefix in two parts 0.3 s apart, then a real t=f command with no other escape between them; the pane must go on at once and the host must get the image. `TestKittyFilesStalledOwnerHoldsOnlyItsPane` stalls the owner's fetch of two 4.8 MB images with `TUIOS_E2E_KITTY_LINK_STALL`; a small image from a third pane must answer OK in a few seconds, and each stalled one must get an error reply with no path in it while the stall lasts. With the fixes the small image answered in 107 ms and the stalled ones EIO after 15 s.
+After review, on 2026-10-24 on Linux. The `refused` run gained three shared memory objects that must survive (Linux only): one named by an a=q, a symlink in /dev/shm whose target must survive, and an object one byte larger than the frame. `split-marker` prints a marker prefix in two parts 0.3 s apart, then a real t=f command with no other escape between them; the pane must go on at once and the host must get the image. `TestKittyFilesStalledOwnerHoldsOnlyItsPane` stalls the owner's fetch of two 4.8 MB images with `knob kitty_link_stall`; a small image from a third pane must answer OK in a few seconds, and each stalled one must get an error reply with no path in it while the stall lasts. With the fixes the small image answered in 107 ms and the stalled ones EIO after 15 s.
 
 | Control: what was cut | Tests that fail | Verdict |
 | --- | --- | --- |
@@ -10761,7 +11031,7 @@ and `tuios worktree diff` each run, and the marker must stay empty.
 `TestSpawnSheetIgnoresAReportedFolder` prints an OSC 7 report for a second
 repository with the same probes, opens the New agent sheet and starts an
 agent from it. `TestCheckpointIgnoresAReportedFolderWithoutProcessCwd` does
-the same with `TUIOS_E2E_NO_PROCESS_CWD=1`, as on native Windows, and takes a
+the same with `knob no_process_cwd=1`, as on native Windows, and takes a
 checkpoint. Run on 2026-10-26 on Linux.
 
 | Control: what was cut | Where it fails | Verdict |
@@ -11666,13 +11936,22 @@ The positive half is in the same run: the copy pipe key `p` is still warned abou
 
 | Control: what was cut | Where it fails | Verdict |
 | --- | --- | --- |
-| `quoteDropPath` answers `pastePathText` (POSIX single quotes) for every shell | `fish`: "after dropping \"it's a file.txt\" the command line is not ...". The subtests after it fail too, because fish is still running in the pane | **caught** |
+| `quoteDropPath` answers `pastePathText` (POSIX single quotes) for every shell | `fish`: "after dropping \"it's a file.txt\" the command line is not ...". Until 2026-11-24 the subtests after it failed too, because fish still ran in the pane. Now the test stops after the failed round | **caught** |
 
 The sh round later failed in CI, where sh is dash, and passed on the machine above, where sh is bash. Both clears in the round waited for `CLEARED`, and the first clear left it on screen. The second wait ended at once, so the printf keys reached sh while `clear` still ran. dash has no line editor: the terminal echoed the first key, `clear` erased it, and the screen showed `rintf` where the test waited for `printf`. bash reads typed-ahead keys through readline and shows them again, so it hid the race. Each clear now waits for a marker of its own, `CLEARED1`, `CLEARED2` and so on.
 
 | Control: what was cut | Where it fails | Verdict |
 | --- | --- | --- |
 | Each clear waits for the same `CLEARED`, run with sh as dash and a `clear` on `PATH` that sleeps 0.3 s first | `sh`: "the path picker did not type printf '[%s]\n' 'back\slash.txt' in sh", with `$ 'back\slash.txt'` on screen. 3 of 3 runs with a Go 1.27.3 binary and 3 of 3 with Go 1.26.10. The test with a marker per clear passed 3 of 3 with each | **caught** |
+
+The fish round failed once in CI, and the key, ssh refused and esc subtests failed with it. The test typed `exit` into fish and then typed the next command at once. The CI log shows that sh ran `cho BACK""sh`: fish read the first key before it ended, and the key was lost. Now the round waits for the prompt of sh before it types the next command. A failed round now stops the test. The rounds after it would fail only because the shell still runs and the pane stays in terminal mode. Run on 2026-11-24 on Linux amd64 with a build of main and fish 4.9.3.
+
+| Control: what was changed | Test before the fix | Test after the fix | Verdict |
+| --- | --- | --- | --- |
+| fish reads one key as it ends, as fish did in CI: a `fish_exit` handler runs `stty -icanon min 0 time 5; dd bs=1 count=1` | 2 runs of 2 fail: `fish`: "never produced \"BACKsh\"", with `sh: cho: command not found` on screen. Then nu, key, ssh refused and esc fail with "did not enter terminal mode after 4 attempts" | 2 runs of 2 pass | **caught** |
+| The same handler, and the test after the fix without its wait for the prompt of sh | not run | 1 run of 1: `fish` fails as above, then "the fish round failed, so the rounds after it do not run", and no other subtest runs | **caught** |
+
+Without a control, the test after the fix passed 10 runs of 10 on 2 cores with 2 CPU hogs.
 
 ## Reports after a session alias is reused
 
@@ -11890,6 +12169,28 @@ calls.
 The subtests each control leaves passing are its positive half: under every
 control the other subtests of the same fixture pass, and on the build with
 the code in place every test above passes.
+
+### A registration the client did not read
+
+`TestDnDSourceThatRegisteredOnAHiddenWorkspace` starts a drag source in a pane
+on workspace 2, waits for the daemon's capture to show the program is up,
+and then shows workspace 2. The client restores the pane from a snapshot,
+which has no OSC 72 in it, so it has only the daemon's record to go on. A
+client that starts to stream a new pane can miss the registration the same
+way. That is how `TestDnDRefusesAPaneHostedElsewhere` failed in CI now and
+then: the press went to the program as a mouse report.
+
+Run on 2026-11-23 on Linux, based on 7e661e2a0.
+
+| Control | Runs | Failures |
+| --- | --- | --- |
+| Main, with no state push for a registration | 10 | 10: "the source never got the drag gesture" |
+| `internal/session/session.go`, the `publishLiveFactsSoon` call after `pty.dnd.note` removed | 5 | 4, the same message. In the run that passed, an unrelated state push carried the registration |
+| The fix | 10 | 0 |
+
+`TestDnDRefusesAPaneHostedElsewhere` on two cores with a CPU hog on each:
+main failed 1 of 30 runs and passed 120 of 120 in a second set. The fix
+passed 120 of 120.
 
 Repeat with `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run
 'TestDnD' -v .` from `e2e/tui`. `TUIOS_E2E_YAZI` and `TUIOS_E2E_KITTEN` add
@@ -12214,7 +12515,10 @@ reads the rail with files shut, clicks the footer's `files`, and reads the secti
 between `terminals` and `agents`. On a short rail it then compares the rail with
 the same rail under the layout `sessions:25,terminals,files:25,agents:34`, which
 must match line for line. A second click hides the section, file search opens it,
-and a layout with no `terminals` has it after `sessions`.
+and a layout with no `terminals` has it after `sessions`. Since 2026-11-18 the
+clicks save the layout with files and then without, and file search leaves it as
+it is. `sidebarPlansWithFiles` is now `sidebarLayoutWithFiles`, which works on
+the layout string.
 
 Run on 2026-10-31 on Linux, each with a Go overlay on one build:
 
@@ -12238,27 +12542,26 @@ has a close control in its header that a section the layout names does not. The
 line-for-line comparison leaves the header out, and the test checks the close
 control on its own: there on the opened section, absent on the named one.
 
-## The files control shows that it is on
+## The files switch is saved
 
-`TestRailFilesSwitchShowsItsState` uses the layout `sessions:20,terminals,agents`
-on a rail 28 columns wide. Before the fix the footer's `files` control drew the
-same muted word whether the section was on or off, so one stray click put the
-files section on the rail with no sign of why. The test clicks the control and
-waits for three things: the files header, every cell of the footer's `files`
-underlined, and an `x` at the right end of the header. A second click must take
-the section off and the underline away. A third click turns it on again, and a
-click on the header's `x` must take it off.
+`TestRailFilesSwitchIsSaved` uses the shipped layout on a rail 28 columns wide.
+Before the fix the footer's `files` control was this client's switch alone and
+was not saved. A section the person hid came back on the next client and after a
+daemon restart, because the layout still named it. The test hides the section,
+attaches a second client, restarts the daemon and attaches a third. The section
+must stay hidden on each, and the config file must name a layout without files.
+A second click must put the section back and save `files:25`. A section the
+layout names draws the control plain and has no close control.
 
-Run on 2026-11-07 on macOS (arm64), each control its own binary:
+Run on 2026-11-18 on macOS (arm64):
 
 | Removed | The test fails with | Result |
 |---------|---------------------|--------|
-| The whole fix (a build of `284853b80`) | "after the first click on the footer control: the section, the on control or the close control is missing" | **caught** |
-| Only the on state in `sidebarFooter` (`filesOn` forced false), the close control kept | The same line | **caught** |
+| The fix: the binary built from origin/main | "on a second client: want the files section on=false"; the frame shows the files section on the second client | **caught** |
 
-The frames are `rail-files-switch-off` and `rail-files-switch-on` under
-`TUIOS_E2E_FRAMES`. Repeat from `e2e/tui` with
-`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRailFilesSwitchShowsItsState$' -v .`.
+The frames are `rail-files-switch-shown`, `rail-files-switch-hidden`,
+`rail-files-switch-hidden-second-client` and
+`rail-files-switch-hidden-after-restart` under `TUIOS_E2E_FRAMES`.
 
 ## The files menu's Preview from any focus
 
@@ -12642,6 +12945,14 @@ Added on 2026-11-04, each control against the branch head:
 | A plugin does not read a form a hook opened | the `tmlReach` call in `verbTMLGet` cut (`internal/session/tml_surface.go:1136`), run on 2026-11-04 | "hook with the ui grant: exit 0, want a refusal with "refused for plugin e2e.ui"", and the form comes back with the person's typed value | **caught** |
 | A plugin reads its own panel | the plugin half of the owner match in `tmlReach` cut (`internal/session/tml_surface.go:1230`), run on 2026-11-04 | "the plugin's tml get of its own panel: exit 1, want 0 and the panel", with "tml-get is refused for plugin e2e.ui" | **caught** |
 
+`plugin-cell set --pane`, added on 2026-11-26 on Linux, each control against the branch head:
+
+| Claim | Control | Where it fails | Verdict |
+|---|---|---|---|
+| A cell opens only a pane of its own plugin | the `plugin.Pane` check in `verbPluginCell` cut | "otherpane with the ui grant: exit 0" | **caught** |
+| A click on the cell opens its pane | `runPluginCellClick` ignores `Pane` | "the pane of the cell" never writes its file | **caught** |
+| A plugin cannot open its pane itself, without a click | the admin check in `herdrPluginMayRun` cut | "open with the ui grant: exit 1", with another refusal than the admin grant. The open still fails later, so this control shows only that the admin check is the refusal the probe sees. | **caught** |
+
 ## A Claude Code notification prompt clears when the prompt goes
 
 `TestClaudeNotificationPromptClearsWhenThePromptGoes` runs Claude Code's real hook against a pane that draws Claude Code's screens, with the hooks in the order Claude Code sends them: `PermissionRequest`, the menu, then a `permission_prompt` notification the daemon refuses, since the pane is on `needs_input` already. The pane has to hold while the menu is drawn again, and end once the menu is replaced by the empty prompt box, as Esc leaves it. Then an `agent_needs_input` notification, a background agent's question, has to end the same way once the pane draws the empty prompt box. Claude Code sends nothing when either prompt goes without a tool running. The steps and the pane's state after each go to `claude-notification-stale.log` in the test's artifact directory.
@@ -12690,6 +13001,43 @@ Run on 2026-11-01 on macOS arm64, on `upstream/main` at `4c95caa50` plus the bra
 ## plugins/pr-status
 
 `TestPluginPRStatus` runs the shipped folder against a fake `gh`. Control, run on 2026-11-02: the saved text is never reused. It fails with "gh ran 2 times for two focuses in a minute". **caught**
+## plugins/ci
+
+`TestPluginCI` builds the CI plugin and runs it in a tuios pane against a fake `gh` (`fakeGH`) that serves recorded API answers, with an ETag. Run on 2026-11-25 on Linux, each control against the branch head with one change:
+
+| Claim | Control | Where it fails | Verdict |
+|---|---|---|---|
+| The runs of one commit are one build | `builds` keys each run by its id | "the running build with its estimate" | **caught** |
+| The estimate comes from the jobs of earlier builds | `forecastOf` gets no earlier builds | "the running build with its estimate" (it says about 6m left) | **caught** |
+| A failed build opens on the failed job | `pickJob` without the rule for a failed job | "the failed build at its failing test" | **caught** |
+| The log opens at the failing test, not at the exit line | `findFailures` gives only the exit line | "the failed build at its failing test" | **caught** |
+| A keeps only the builds that run | `shown` ignores `activeOnly` | "the running builds with A" | **caught** |
+| Nothing polls while no build runs | `schedule` polls with nothing running | "the plugin called gh 1 times in 10 s with nothing running" | **caught** |
+| A build that ends while you watch it opens at its failing test | the code before the fix: no new read of the log when the selected job ends | "the ended build at its failing test" | **caught** |
+| A switch of repository leaves one clock | the tick without its generation check | `TestOldTickStartsNoSecondClock` in `plugins/ci`: "the tick of the repository before armed a second clock". A count of wakeups in the e2e test could not tell the extra clocks from the GC's threads. | **caught** |
+| R runs the failed jobs again only on its second press | R runs at once | "the question before a rerun" | **caught** |
+| The second R reaches gh with --failed | `rerun` without `--failed` | "the second R did not run the failed jobs of run 201 again" | **caught** |
+| / finds the lines of the query | `find` matches nothing | "the matches of the search" | **caught** |
+| A search marks a match where lowering a rune changes its length | the offsets of `strings.ToLower` used on the line | `TestSearchFoldsCaseByRune`: "slice bounds out of range [:9] with length 7" | **caught** |
+| A run that waits for approval does not poll or tick | `action_required` read as queued | `TestApprovalIsNotRunning`: "a build that waits for approval counts as running" | **caught** |
+| The log keeps only its tail | the bound cut | `TestLogIsBounded`: "the log kept 12582927 bytes" | **caught** |
+| A log that did not grow is not read again at once | the wait cut | `TestLogRefetchBacksOff`: "a log that did not grow is read again at once" | **caught** |
+| A click on a job row selects the job | `selectJob` does nothing | "the build job after a click on its row" | **caught** |
+| A click on a build row selects the build | `selectBuild` does nothing | "the failed build after a click on its row" | **caught** |
+| The wheel over the log scrolls the log | `wheelLog` does nothing | "the log after the wheel" | **caught** |
+| A click on a filter chip runs its key | `press` drops the key of a zone | "the running builds after a click on the filter" | **caught** |
+| A click on a row of the menu opens the repository | the click on a menu row does nothing | "acme/quiet after a click on its row" | **caught** |
+
+The mouse controls were run on 2026-11-26 on Linux.
+
+`TestPluginCIDock` runs the dock cell of the installed plugin against the same fake `gh`. Run on 2026-11-26 on Linux, each control against the branch head with one change:
+
+| Claim | Control | Where it fails | Verdict |
+|---|---|---|---|
+| The watcher ends with the builds it watches | `observe` never quits | "the build ended and the focus moved: tuios-ci processes [...] are alive" | **caught** |
+| Only the end that the watcher saw brings a message | `dockRun` also sends a message for a failed build | "the cell of the ended build": the second message hides the cell on the right of the dock | **caught** |
+| One watcher for each repository | the lock in `watchRun` cut | "3 watchers after three focuses on one build, want 1" | **caught** |
+
 ## The host title follows the focused pane (#1064)
 
 `TestHostTitleFollowsFocusedPane` sets `appearance.host_title` on an attached
@@ -12770,6 +13118,20 @@ branch head with one change:
 | The release name is read before the folder | the release check put after the folder check, as before | `TestPluginsReleaseNameBeatsAFolder`: "install pr-status in a folder that holds pr-status/" and "install pr-status built the folder pr-status/" | **caught** |
 | The plan names the program tuios runs | the line names `bin/sketch2` | `TestSketchPluginPlanNamesItsProgram`: "the plan of the sketch plugin does not name its program" | **caught** |
 | A dev build keeps installing the folder | the release name taken on every build (the `runningTag` check cut) | `TestPluginsReleaseNameBeatsAFolder`: "install pr-status on a dev build: exit status 1", tuios printing "this tuios is a dev build, which no release made, so it has no plugin assets" | **caught** |
+
+## The sketch plugin in the agents thread
+
+`TestCockpitThreadSketchPluginText` and `TestCockpitThreadSketchPluginPicture`
+show a reply with a timeline in the agents thread: with no plugin, with the
+plugin on and no program, and with a fake program, installed while the client
+runs. Run on 2026-11-20 on Linux, each control against the branch head with
+one change:
+
+| Claim | Control | Where it fails | Verdict |
+|---|---|---|---|
+| A plugin installed while the client runs draws the block when the agents view opens again | the `retrySketch` call cut from `OpenInbox` | `TestCockpitThreadSketchPluginText`: "the note says the plugin has no program" | **caught** |
+| The note says why the plugin did not draw the block | loom's note keeps "the sketch plugin draws timeline diagrams" and drops the error | `TestCockpitThreadSketchPluginText`: "the note says the plugin has no program" | **caught** |
+| A picture comes from the plugin's SVG | the SVG run in `drawMermaidPicture` replaced by an error | `TestCockpitThreadSketchPluginPicture`: "no picture where the card is" | **caught** |
 
 ## Native event hooks
 
@@ -13006,6 +13368,16 @@ colocated and not, and folds it. Run on 2026-11-02 on macOS with jj 0.46.0:
 | Run on 2026-11-03: `childproc.OwnGroup` and `WaitDelay` cut from `readJJ` | `TestJJTimeoutHoldsWithAHungChild` (unit, `internal/gitstate`) | readJJ returned after about 20 s, the fake jj's child, not within `countTimeout` | **caught** |
 | Run on 2026-11-04: jj's `??` marker kept in the bookmark name | `TestRailGitJJProblems` | "the git section never showed the divergent commit (◇) with the branch row named feat": the row shows `feat??` | **caught** |
 | Run on 2026-11-05: `GitEnv` with `GIT_DIR` alone, no `GIT_WORK_TREE` | `TestReviewJJConflict`, `TestCheckpointJJRestore` | "git update-index: fatal: this operation must be run in a work tree" in the review, and "git checkout-index: ..." in the restore | **caught** |
+| Run on 2026-11-07: main `663b2c44c572`, a build without jj worktrees | `TestWorktreeJJSession` | "... is not a jj workspace: stat .../feat-jj/.jj: no such file" | **caught** |
+| Run on 2026-11-07: the cache lookup in `worktree.Merged` moved after `jjMergedTips` | `TestWorktreeJJSession` | "a repeated listing ran the merged check's jj again" | **caught** |
+| Run on 2026-11-07: the main-workspace check removed from `worktree.Merged` | `TestWorktreeJJSession` | "main on main reads as merged before any work" | **caught** |
+| Run on 2026-11-09: the build before the refusal (`jjRemove` ignores force, and the rm verb does not check what the snapshot left out) | `TestWorktreeJJSession` | "worktree rm deleted a workspace holding a file jj did not record" | **caught** |
+| Run on 2026-11-07: the squash check cut from `jjMerge` | `TestShipJJRefusals` | "ship merge --squash = <nil>", and the refused squash moved main | **caught** |
+| Run on 2026-11-07: the commit check cut from `jjPush` | `TestShipJJRefusals` | "the push never refused the moved bookmark" | **caught** |
+| Run on 2026-11-07: `fanRowChanges` taking the merge base from `HEAD` | `TestFanCompareJJ` | "the untouched attempt: ... 1 files, want ... 0 files", and the working one 3 files, want 2 | **caught** |
+| Run on 2026-11-07: `spawnBranches` asking `git for-each-ref` alone | `TestCockpitSpawnJJBookmarks` | "the Base list never offered feat/b, feat/a and main, newest first" | **caught** |
+| Run on 2026-11-07: `Detached` left unset in `jjLabel` | `TestCockpitSpawnJJBookmarks` | "the sheet offers the description \"wip\" as the base" | **caught** |
+| Run on 2026-11-13: a build of main at a086dffc3105, without the jj risk rules | `TestRiskMarksJJCommands` | "\"jj git push -b feat/x\" is marked [], want \"force push\"", and the same for the other five risky jj commands | **caught** |
 
 The frames are `rail-jj-repo-row-*` under the test's artifact folder.
 
@@ -13211,7 +13583,7 @@ cuts one call site from the branch head:
 ## A switch made before the new pane arrives
 
 `TestScreenPresetLeaderTwiceAndSend` holds the pane that ctrl+a c asks for
-in the daemon for one second (`TUIOS_E2E_HOLD_NEW_WINDOW`). ctrl+a ctrl+a
+in the daemon for one second (`knob hold_new_window`). ctrl+a ctrl+a
 then reaches the daemon before the client has seen the pane, as on a slow CI
 runner. The control was run on 2026-11-05 on Linux on the branch
 fix/workspace-switch-during-new-pane.
@@ -13817,28 +14189,6 @@ the branch head. Each control was built into its own binary.
 
 The frame is `agent-child-rows` under `TUIOS_E2E_FRAMES`. The upgrade test
 writes its answers to `handoff.json` in its artifact folder.
-## A child agent never runs wider than its parent
-
-`TestAChildAgentNeverRunsWiderThanItsParent` runs a parent agent in a pane: a
-script named claude, started with `--permission-mode plan`, that calls
-`tuios start-agent`. A child with `--dangerously-skip-permissions` must be
-refused with no window made. A child that names no mode must start with
-`--permission-mode plan` added. The same bypass child started by the test
-process, outside every pane, must start as asked.
-
-Run on 2026-11-04 on Linux. The control is the branch build with
-`clampChildMode` returning its argv unchanged (a `go build -overlay` of
-`internal/session/child_clamp.go`):
-
-| Control | Where it fails | Verdict |
-| --- | --- | --- |
-| `clampChildMode` returns argv unchanged | "a child in bypass mode from a parent in plan mode was not refused" (`WIDE_EXIT=0`), "a child that names no mode did not start in the parent's plan mode", and "the refused child has a window" | **caught** |
-
-The record is `child-mode-clamp.txt` under `TUIOS_E2E_FRAMES`. The unit tests
-`TestAChildNeverHoldsGrantsItsParentLacks` and
-`TestAChildAgentNeverRunsWiderThanItsParent` in `internal/session` fail on
-main (2c03bb3c0) for every refusal and step down they check.
-
 ## A delegated task's answer comes back by mail, or to a call that waits
 
 `TestDelegateMailsTheAnswerAndWakesTheParentOnce` delegates a task from
@@ -14081,27 +14431,19 @@ one second at the top of `followSetupTail` before they subscribe.
 The fixed build with the same delay passes. Repeat from `e2e/tui` with
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestWorktreeSetupSyncHoldsAgent$' -v .`.
 
-## The terminals section stays when every pane is an agent
+## The terminals section lists every pane
 
-`TestRailTerminalsKeepsItsHeaderWhenAllPanesAreAgents` uses the layout
-`sessions:20,terminals,agents` on a rail 28 columns wide. At 30 columns or less
-the rail lists an agent pane under agents and not under terminals. Before the
-fix, a session whose panes all ran agents had no terminals rows, so the section
-was dropped with its header and its "+", and the rail had no way to open a
-plain terminal. The test makes two panes, sets one as an agent and reads the
-other under terminals with no note. It then sets the second as an agent and
-waits for the terminals header with its "+" and the row "2 in agents" under it.
-A click on the "+" must open a pane and take the note away.
+`TestRailTerminalsListsEveryPane` uses the shipped layout on a rail 24 columns
+wide. It makes three panes and sets each one as an agent. Before the fix, a rail
+30 columns wide or less listed an agent pane only under agents. The terminals
+section then showed one row, "3 in agents", and no panes. The test waits for
+each pane under terminals and under agents.
 
-Run on 2026-11-07 on macOS (arm64), each control its own binary:
+Run on 2026-11-18 on macOS (arm64):
 
 | Removed | The test fails with | Result |
 |---------|---------------------|--------|
-| `movedToAgents` in `sidebarPanelLinesForTree` left at 0, as before the fix | "with every pane an agent, the terminals header, its + or the \"2 in agents\" row is missing"; the rail shows sessions and agents only | **caught** |
-
-The frame is `terminals-all-agents` under the test's artifact folder. Repeat from
-`e2e/tui` with
-`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRailTerminalsKeepsItsHeaderWhenAllPanesAreAgents$' -v .`.
+| The fix: the binary built from origin/main, which has the compact rule in `sidebarPanelLinesForTree` | "with every pane an agent, a pane is missing under terminals or under agents"; the terminals section shows "3 in agents" | **caught** |
 
 ## TestMailFromAPaneOfAnotherSession
 
@@ -14252,25 +14594,6 @@ The frames and `sheet-start.txt` (argv and first prompt) are under the test's
 artifact folder. Repeat from `e2e/tui` with
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestNewAgentSheetChoicesAndReadiness$' -v .`.
 
-## The New agent sheet asks each machine, and passes the agent's own flags
-
-`TestNewAgentSheetChoicesAndReadiness` opens the sheet with a fake Claude Code
-that is signed out, then one that is signed in. It steps the Effort and
-Permissions pills, checks that `bypassPermissions` shows `approvals off`,
-starts the agent with `opus`, `high` and `plan`, and reads the argv and the
-first prompt the agent got. An image pasted into the task must reach the
-agent as a stored file with the same bytes.
-
-Run on 2026-11-07 on macOS (arm64):
-
-| Removed | The test fails with | Result |
-|---------|---------------------|--------|
-| The sheet change (the 7a build, agents-view/new-agent) | "waiting for the signed-out row": the signed-out claude's row says `claude ready`, from the client's PATH lookup | **caught** |
-
-The frames and `sheet-start.txt` (argv and first prompt) are under the test's
-artifact folder. Repeat from `e2e/tui` with
-`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestNewAgentSheetChoicesAndReadiness$' -v .`.
-
 ## A task card from anywhere
 
 `TestTaskCaptureFromAnywhere` opens the capture sheet with `ctrl+b +` in
@@ -14290,38 +14613,6 @@ Run on 2026-11-07 on macOS (arm64):
 Frames `capture-filled`, `capture-plan` and `capture-cards.txt` are under the
 test's artifact folder. Repeat from `e2e/tui` with
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestTaskCaptureFromAnywhere$' -v .`.
-
-## Overlapping send-keys
-
-`TestOverlappingSendKeysDoNotAnswerAnApproval` holds a plugin approval dialog
-open on an attached client. Three rounds each start one long send-keys chain
-(400 ctrl+u, then allow and Enter) and eight one-key chains while it runs. The
-plugin must not run and the dialog must stay open. The person then types allow
-and Enter, and the plugin must run. Before the fix the first chain to end
-cleared `ProcessingRemoteKeys` while the long chain still ran, so its allow
-and Enter answered the dialog as the person.
-
-The kept race regression tests in `internal/app` (`remote_keys_overlap_test.go`)
-drive the real `Update` with the chains interleaved one message at a time:
-`TestOverlappingSendKeysDoNotAllowAPlugin` (two chains, plugin approval) and
-`TestOverlappingSendKeysDoNotAnswerAHeldApproval` (three chains, a held Inbox
-approval, then a stray end).
-
-Run on 2026-11-07 on macOS (arm64):
-
-| Removed | Test | Failure | Result |
-|---------|------|---------|--------|
-| The whole fix: `RemoteKeysDoneMsg` clears the flag for every chain, `RemoteKeyMsg` does not mark its own call, no chain count | `TestOverlappingSendKeysDoNotAnswerAnApproval`, 4 runs | "overlapping send-keys allowed the plugin: ran.code is \"0\"" in 4 of 4; the frame shows the dialog gone and the later chains' allow typed into the shell | **caught** |
-| The same | `TestOverlappingSendKeysDoNotAllowAPlugin` | "keys from the second send-keys allowed the plugin (typed \"allow\")" | **caught** |
-| The same | `TestOverlappingSendKeysDoNotAnswerAHeldApproval` | "keys from the third send-keys answered a held approval", the reply signed with the client's `human_nonce` | **caught** |
-
-The fixed build passes the e2e test 4 of 4. The fix has two parts, and each
-one alone holds the two unit tests (run with only the count, and with only the
-mark): the per-message mark covers every key a chain types, and the count
-keeps the messages between those keys (the results of the commands a key
-starts) marked until the last chain ends. Repeat from
-`e2e/tui` with
-`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=4 -run '^TestOverlappingSendKeysDoNotAnswerAnApproval$' -v .`.
 
 ## Overlapping send-keys
 
@@ -14406,6 +14697,28 @@ The steps are in `pane-close-jobs.txt` under the test's artifact folder. Repeat
 from `e2e/tui` with
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestPaneCloseEndsItsJobs$' -v .`.
 
+## TestPaneCloseGivesTheProgramTimeToSave and TestDaemonUpgradeWaitsForAClosedPaneOnly
+
+The first test runs two programs as pane commands. One writes a file 300 ms
+after SIGHUP. The other ignores SIGHUP. Each is closed with close-window and
+with kill-server. The saver must write its file, and the deaf program must end
+no sooner than 800 ms after the close. The second test closes a pane whose
+program ignores SIGHUP and then runs a live upgrade. The closed program must
+end, and the pane that the upgrade keeps must keep its pid and get no SIGHUP.
+
+Run on 2026-11-27 on Linux (amd64), each control its own binary:
+
+| Removed | The test fails with | Result |
+|---------|---------------------|--------|
+| The grace: `killPaneTree` sends SIGKILL right after the hangup, as before the fix | "close-window: the program saves on SIGHUP before it is killed" | **caught** |
+| The wait before the exec of a live upgrade (`waitPaneGraces` in the handoff) | "the closed pane's program that ignores SIGHUP is killed across the upgrade" | **caught** |
+
+With the grace removed, the upgrade test passes: a program killed at once also
+ends. The first control covers that case.
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^(TestPaneCloseGivesTheProgramTimeToSave|TestDaemonUpgradeWaitsForAClosedPaneOnly)$' -v .`.
+
 ## The keycast skips a modifier pressed on its own
 
 `TestShowKeysSkipsModifierPresses` runs with `--show-keys` and sends what a
@@ -14429,7 +14742,7 @@ artifact folder. Repeat from `e2e/tui` with
 ## TestTMLInputKeepsTypingOverALatePush
 
 The daemon holds each TML push back one second after it builds it
-(`TUIOS_E2E_TML_PUSH_DELAY`), so the push for the first key typed into a field
+(`knob tml_push_delay_ms`), so the push for the first key typed into a field
 lands after the client has the tml-input answers for all the others. The test
 types "draft", reads the screen every 20 ms for three seconds, types "!",
 submits, and checks the agent's --wait prints "draft!".
@@ -14691,6 +15004,19 @@ The glyph set is not caught: the card edge is drawn from a field of its own
 and is never text, and no row this test yanks starts with a fold or state
 glyph. A yank of a tool line would need it.
 
+A thread shorter than its region is drawn on the region's bottom, and copy mode
+drew it from the top, so every line jumped up 7 rows when y started it. The test
+now reads the row of the thread's first and last line before and after
+ctrl+b [ and asserts they match. Run on 2026-11-13 on macOS (arm64), each
+control its own binary:
+
+| Removed | The test fails with | Result |
+|---------|---------------------|--------|
+| The bottom shift in `drawThreadCopy` (main at 78157ef2b) | "\"Why does the retry loop stop\" is on row 22 in the view and on row 15 after copy mode starts" | **caught** |
+
+With the fix the test passes. The frames `cockpit-copy-before-start` and
+`cockpit-copy-after-start` are the same but for the copy mode notice.
+
 ## The agents view draws a long thread's newest turns first
 
 `TestCockpitThreadLongScroll` opens a thread of 40 turns, of which the view
@@ -14707,28 +15033,6 @@ g and G again. Run on 2026-11-08 on macOS (arm64), each control its own binary:
 The first control of the turn label passed in an early version of the test,
 which looked at labels only after every turn was drawn. The test now checks
 the newest prompt's label first.
-
-## TestProjectCardsAreClaimedFromAnotherMachine
-
-Two daemons that link each other, home and build. build owns project cards in
-two sessions under two spellings of one origin URL, and home owns one. A pane
-on home claims build's card, retries the claim, is refused a card another
-pane holds and a session card, loses the link, claims again when it is back,
-and closes, which must let the card go on build.
-
-Run on 2026-11-08 on macOS (arm64). The branch passes. Four controls, each
-this branch with one change:
-
-| Control | The test fails with | Result |
-|---------|---------------------|--------|
-| A listing over the link asks its own links too (`hosts` sent on, the `viaLink` guard dropped) | "ASSERTION: the links never came up" (each listing asks the other machine back until the budget runs out) | **caught** |
-| A claim by the pane that holds the card is refused | "ASSERTION: a retried claim by the holder was refused: claim-task failed: on build: held." | **caught** |
-| A closed pane does not release its holds on other machines | "ASSERTION: far t1 is still held after its pane on home closed" | **caught** |
-| The holder is the window param, not the link peer's window | "ASSERTION: build says far t1 is held by \"83ebe36a-...\" on \"\", want window 83ebe36a-... on home's link name" | **caught** |
-
-The steps are in `task-project-hosts.txt` under the test's artifact folder.
-Repeat from `e2e/tui` with
-`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestProjectCardsAreClaimedFromAnotherMachine$' -v .`.
 
 ## TestProjectCardsAreClaimedFromAnotherMachine
 
@@ -15093,6 +15397,21 @@ Run on 2026-11-08 on macOS (arm64). The branch passes.
 Repeat from `e2e/tui` with
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios TUIOS_E2E_OVNFS=/path/to/ovnfs go test -count=1 -run '^TestPluginOvnfs$' -v .`.
 
+### ovnfs 0.4.0
+
+From ovnfs 0.3.0 on, `ovnfs rm` and `prune` delete a checkout's snapshots
+unless they get `--sticky-snapshots`, so the plugin passes it wherever it keeps
+work in a snapshot, and refuses an ovnfs older than 0.4.0. The `too old`
+subtest runs everywhere: an ovnfs on PATH that answers version with 0.2.3 must
+get a message and no other call. The real-ovnfs subtest now also opens the
+kept snapshot again and reads the change back.
+
+Run on 2026-11-11 on macOS (arm64).
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The version check is not called (`version_ok` removed) | "no message about the old ovnfs" | **caught** |
+
 ## TestCockpitThreadToolRowsOpen
 
 A working turn's tool rows in the agents view: a long Bash call with output,
@@ -15319,6 +15638,13 @@ Run on 2026-11-08 on macOS (arm64). The branch passes.
 | No timer at the quiet end (`armPullQuiet` returns at once) | "agent b's offer held by the quiet hours ... was not made when they ended" | **caught** |
 | No offer when a card comes free (the added/released/staged/unblocked branch in afterTaskEvent off) | "agent b, at rest with no card, was not offered t6 when it was added" | **caught** |
 | A pane offered the card it let go (`releasedBy` check off in pullNext) | "t5 is held by <a> and t6 by <b>; want each agent offered the card the other let go" | **caught** |
+| No kill-line key before the command in `inPane` (the `\x15` cut) | "tuios task done t2 in pane ... failed: sh: You: command not found, EXIT=127" | **caught** |
+
+The last control is the CI failure of 2026-11-21. The daemon's mail wake pasted
+its line into agent b's pane, and the test's `task done t2` arrived before the
+wake's Enter. The shell ran the two as one line. The test now leaves a line half
+typed in b's pane before that finish, so the race happens on every run. With
+the fix, the test passed 20 of 20 runs on 2026-11-21 on Linux (amd64).
 
 Repeat from `e2e/tui` with
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestPullDispatchOffersAgainWhenTheSwitchesLift$' -v .`.
@@ -15388,13 +15714,41 @@ Run on 2026-11-08 on macOS (arm64). The branch passes.
 | Main (95b2da88d), where the reopened sheet is the filed draft and the answer closes whatever sheet is up | "the second sheet offers the filed draft again", "the first card's answer closed the sheet the person types in", "home holds the cards [\"t1 First task\" \"t2 First task\"]" | **caught** |
 | The branch without the notice clearing in TaskCaptureKey | "the sheet still says \"Write the task first.\" after the task was typed" | **caught** |
 
+On a loaded machine the second open can come while add-task is still out.
+tuios refused that open with a toast, and the test failed waiting for the
+second sheet. tuios now holds the open and makes it when the add-task answer
+comes. Run on 2026-11-23 on Linux, on two cores with a CPU hog on each.
+
+| Binary | Runs | Failures |
+|--------|------|----------|
+| Main (7e661e2a0), which refuses the open | 30 | 9: "waiting for the second sheet: WaitForDesc timed out" |
+| The branch, which holds the open | 30 | 0 |
+
 Repeat from `e2e/tui` with
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestTaskCaptureLateAnswerKeepsTheNextSheet$' -v .`.
+For the load runs, add `-count=30` and run under `taskset -c 0,1` beside a busy loop on each core.
+
+## TestTaskCaptureHeldOpenGivesWayToAnotherOverlay
+
+The daemon holds the add-task answer three seconds (knob `add_task_hold_ms`).
+The test files a card with enter, asks for the sheet again, and opens the
+help overlay before the answer comes. When the answer comes, the sheet must
+stay shut and the help overlay must stay up.
+
+Run on 2026-11-23 on Linux.
+
+| Binary | Runs | Failures |
+|--------|------|----------|
+| `tcPendingHolds` without the `AnyOverlayOpen` check | 5 | 5: "the held open opened the sheet after the help overlay opened" |
+| The branch | 10 | 0 |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestTaskCaptureHeldOpenGivesWayToAnotherOverlay$' -v .`.
 
 ## TestALinkCopyRevokedBeforeItsVerifyStaysFailed
 
 State machine plan M16. A linked machine's copy on build is held between its
-last byte and its verify (`TUIOS_TEST_TRANSFER_HOLD_MS`, a test hold that does
+last byte and its verify (`knob transfer_hold_ms`, a test hold that does
 not look at the attempt's context), and build's link policy takes `files`
 away during the hold. The copy must end failed as forbidden, the file must
 not be put in place, and a new copy to the same place (with `files` given
@@ -15536,7 +15890,7 @@ Repeat from `e2e/tui` with
 
 State machine plan S3, PR 2 (notes/sm2/design-S3.md). Every write of a task
 card's lifecycle fields goes through `Session.moveCard` in
-`internal/session/task_move.go`. Under `TUIOS_TEST_CARD_CHECK`, which the e2e
+`internal/session/task_move.go`. Under `knob card_check`, which the e2e
 harness sets for every daemon, each move checks the card's rules and logs
 `Task invariant broken`; `killDaemon`'s cleanup fails the test whose daemon
 logged one. A dispatched card's outcome now counts in the state change that
@@ -15605,165 +15959,6 @@ Run on 2026-11-08 on macOS (arm64). The branch passes both.
 Repeat from `e2e/tui` with
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^(TestStreamPaneTypesABurstOfInputInOrder|TestStreamPaneLeaseBehindBlockedInput)$' -v .`.
 
-## TestEnterLeavesCopyMode
-
-Issue 1637. `copy_mode_exit` is a new `[keybindings.copy_mode]` action, on
-enter by default. Enter must leave copy mode from navigation, and the shell
-must answer after it. From a `V` selection Enter must write the selected
-line to the clipboard (OSC 52), then leave. The dock legend must name the
-exit key. In the `?` search prompt Enter must still run the search and stay
-in copy mode.
-`TestCopyModeExitUnboundKeepsEnter` holds `copy_mode_exit = []` to the old
-behaviour, where Enter does nothing.
-
-Run on 2026-11-08 on macOS (arm64). The branch passes 3 of 3.
-
-| Control | The test fails with | Result |
-|---------|---------------------|--------|
-| main at 6db1de3ed | "Enter in normal navigation did not leave copy mode" | **caught** |
-| The search and f/t checks cut from the exit in `runCopyModeKey` | "Enter in the search prompt did not run the search" | **caught** |
-| The copy cut from the exit in a selection | "the gesture never produced the clipboard writes [\"back-37\"]; it wrote []" | **caught** |
-| The legend keeps "q/esc" alone | "the copy mode legend does not name the exit key" | **caught** |
-
-## TestRailToggleIsGlobal
-
-Issue 589. Two sessions, alpha and beta, both visited with the rail shown.
-`Ctrl+B b` on alpha hides the rail; on beta it must be hidden too. Shown
-again on beta, it must be shown on alpha. `TestRailTogglePerSession` holds
-`appearance.sidebar.per_session = true` to the old behaviour, where beta
-keeps its own rail.
-
-Run on 2026-11-08 on macOS (arm64). The branch passes 3 of 3.
-
-| Control | The test fails with | Result |
-|---------|---------------------|--------|
-| main at 6db1de3ed | "beta after the rail was hidden on alpha: the rail is not hidden" | **caught** |
-| The daemon applies the op to the sender's session only (`applySidebarEverywhere` cut) | the same | **caught** |
-
-## TestConfigApplyReloadsHooks
-
-Issue 1622. A daemon with no hooks. A file edit adds an after-new-window
-hook: it must not run yet. `tuios config apply` must load it, name it in its
-output and in `tuios list-hooks`, and a new window must run it. A file edit
-that removes the hook must apply with no `config apply`.
-
-Run on 2026-11-08 on macOS (arm64). The branch passes 3 of 3.
-
-| Control | The test fails with | Result |
-|---------|---------------------|--------|
-| main at 6db1de3ed | "config apply does not say the hook changed", "list-hooks does not show the hook after config apply" | **caught** |
-| The file-change check cut from `reloadHooks` (a file change arms any hook) | "a file change armed a new hook with no config apply" | **caught** |
-
-## TestTaskCaptureLateAnswerKeepsTheNextSheet
-
-State machine plan N3. The capture sheet files a card with ctrl+enter, and a
-fake claude waits eight seconds before it is ready, so the start-agent answer
-comes late. The sheet is opened again before that answer: it must be a new,
-empty sheet, enter on it must add no card and say to write the task, the next
-key must clear that notice, and the late answer must leave the sheet open with
-the text typed in it. The cards are read back from the daemon.
-
-Run on 2026-11-08 on macOS (arm64). The branch passes.
-
-| Control | The test fails with | Result |
-|---------|---------------------|--------|
-| Main (95b2da88d), where the reopened sheet is the filed draft and the answer closes whatever sheet is up | "the second sheet offers the filed draft again", "the first card's answer closed the sheet the person types in", "home holds the cards [\"t1 First task\" \"t2 First task\"]" | **caught** |
-| The branch without the notice clearing in TaskCaptureKey | "the sheet still says \"Write the task first.\" after the task was typed" | **caught** |
-
-Repeat from `e2e/tui` with
-`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestTaskCaptureLateAnswerKeepsTheNextSheet$' -v .`.
-
-## TestALinkCopyRevokedBeforeItsVerifyStaysFailed
-
-State machine plan M16. A linked machine's copy on build is held between its
-last byte and its verify (`TUIOS_TEST_TRANSFER_HOLD_MS`, a test hold that does
-not look at the attempt's context), and build's link policy takes `files`
-away during the hold. The copy must end failed as forbidden, the file must
-not be put in place, and a new copy to the same place (with `files` given
-back) must start and end done.
-
-Main has no test hold, so the main control is main with only the hold added.
-Run on 2026-11-08 on macOS (arm64). The branch passes.
-
-| Control | The test fails with | Result |
-|---------|---------------------|--------|
-| Main (86c2a51f1) with only the test hold | "a copy revoked before its verify is done (forbidden), want failed", "the copy was put in place after its files capability was taken away" | **caught** |
-| `transferJob.to` writes a final state over (its guard off) | "a copy revoked before its verify is verifying (forbidden)", "a new copy to the revoked copy's destination was refused: busy: another copy writes this path now" | **caught** |
-| No context check before the commit | "the copy was put in place after its files capability was taken away" | **caught** |
-
-The order of the run loop's switch (a revoke read before a nil error) is not
-caught on its own: the context check before the commit already turns the
-attempt's end into an error. It stays as the second guard.
-`TestOnlyToWritesATransferState` in internal/lint holds the one writer, and
-`TestTransferStateLintCatchesADirectWrite` checks the lint on injected writes.
-
-Repeat from `e2e/tui` with
-`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestALinkCopyRevokedBeforeItsVerifyStaysFailed$' -v .`.
-
-## TestReadyToMergeAnswerStaysWithItsCard
-
-State machine plan N7. Two cards in review, each with its work in its own
-repository. The first repository has a pre-commit hook that sleeps six
-seconds. M, c on the first card, esc while the commit runs, then M on the
-second card. When the commit lands, the second card's Ready to merge must
-still be open, the toast must name the first card, and the second repository
-must have no new commit.
-
-Run on 2026-11-08 on macOS (arm64). The branch passes, and so does
-`TestTheBoardShowsTheCardLifecycle`, whose toasts now name the card.
-
-| Control | The test fails with | Result |
-|---------|---------------------|--------|
-| Main (86c2a51f1), where the answer acts on whatever Ready to merge is open | "the toast does not name the card the commit was for", "t1's answer closed Ready to merge on t2" | **caught** |
-
-Repeat from `e2e/tui` with
-`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestReadyToMergeAnswerStaysWithItsCard$' -v .`.
-
-## TestAutoDispatchFailedStartsLeaveNothingBehind
-
-State machine plan S4. On an auto board an agent errors while it holds its
-card: the card must stay with it, blocked with its last line, one attempt
-more, and no second agent may start for it. Once its pane closes, the card
-goes back to todo and auto starts it again. A start whose agent never comes
-up (a stand-in codex that sleeps, a 3 s ready timeout) must leave no session,
-worktree or agent process. The errored agent counts one failure, so the
-board is not stopped at the end. `TestPullDispatchGivesTheNextCard` and
-`TestCardLifecycleCountsOnAPullBoard` now expect the errored card blocked and
-held, and back in todo once let go.
-
-Run on 2026-11-08 on macOS (arm64). The branch passes.
-
-| Control | The test fails with | Result |
-|---------|---------------------|--------|
-| Main (95b2da88d) | "a second agent started for t1 beside the first, in api-task-fix-the-retry-2", "t1 after its agent errored is ... want held by the first agent" | **caught** |
-| No cleanup of a failed start (the remove-worktree defer in autoStart returns at once) | "the session auto made for t2 is still there", "the worktree ... is still there", "the agent auto started for t2 still runs" | **caught** |
-| The release keeps the errored block (`blockedOnErrored` branch in `release` off) | "t1 was not started again after its errored agent's pane closed" | **caught** |
-| The errored block counts a failure (the `taskBlockErrored` return in noteDispatchedOutcome off) | "the board stopped, so one errored agent counted more than one failure" | **caught** |
-
-Not covered by the e2e: the block lifting when the errored agent reports
-working again (unblockErrored).
-
-Repeat from `e2e/tui` with
-`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestAutoDispatchFailedStartsLeaveNothingBehind$' -v .`.
-
-## TestLeaderTwiceClosesTheSubMenu
-
-State machine plan M2. ctrl+b w opens the workspace menu, and the leader again
-sends the leader to the pane. The key after that must be the pane's in
-terminal mode (2 2 7 reach the shell, the client stays on workspace 1) and a
-window key in window management mode (n opens a pane).
-
-Run on 2026-11-08 on macOS (arm64). The branch passes, and so do the 46 e2e
-tests whose names carry Leader, Prefix, Menu or Lock.
-
-| Control | The test fails with | Result |
-|---------|---------------------|--------|
-| Main (90d8a0400), where the leader twice clears the leader flag alone | "the keys after the leader twice did not reach the shell", "the client left workspace 1" (the dock reads 2:0) | **caught** |
-| The branch with handler.go as on main (window management mode path) | "in window management mode, n after the leader twice did not open a pane" | **caught** |
-
-Repeat from `e2e/tui` with
-`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestLeaderTwiceClosesTheSubMenu$' -v .`.
-
 ## TestDeclaredStickyMenuStaysOpenUntilAnUnboundKey (the held menu stays shown)
 
 State machine plan M2. A sticky menu that stays open after its key ran keeps
@@ -15776,25 +15971,6 @@ Run on 2026-11-08 on macOS (arm64). The branch passes 3 of 3.
 |---------|---------------------|--------|
 | HoldMenu restarting the which-key time (`setMenus(..., true, "sticky menu")`) | "the held menu's panel went away after h, as if the menu had opened again", 3 of 3 | **caught** |
 | `TestOnlyMenuStateWritesTheLeader` on main | lists the direct writes in internal/input and internal/learn | **caught** |
-
-## TestCockpitMenuClosesBeforeAClickActs and TestReadyToMergeClosesOnAnotherRow
-
-State machine plan N1. The agents view's one-key menus (group menu, Ready to
-merge, snooze, bulk sheet, confirm, search line) take the next key, and a click
-that is not on them closes them and does nothing else. The first test opens
-the group menu and clicks "+ New agent": the menu must close and no sheet
-open. The second opens Ready to merge on t1 and clicks t2's row: Ready to merge
-must close, the cursor must stay on t1, and c must commit nothing.
-
-Run on 2026-11-08 on macOS (arm64). The branch passes.
-
-| Control | The test fails with | Result |
-|---------|---------------------|--------|
-| Main (4991cfbe3), where each reader picks the top layer by its own chain and a click ignores the menus | "the group menu is still open after a click outside it"; "Ready to merge is still open after a click on another row", "the click that closed Ready to merge also moved the cursor off t1", "c after the click committed t1's work (2 commits in its repository)" | **caught** |
-| `TestCockpitLayersHaveOneDecider` on main | lists every per-layer predicate the key router, the key bar and the click handler call | **caught** |
-
-Repeat from `e2e/tui` with
-`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^(TestCockpitMenuClosesBeforeAClickActs|TestReadyToMergeClosesOnAnotherRow)$' -v .`.
 
 ## TestCockpitPeekClosesOnAClick
 
@@ -16811,8 +16987,8 @@ TestDirectionalFocusWrapBSP failure on a loaded Linux runner (run
 42679841917). A stress loop of the same press failed about 4 times in 100 at
 one CPU with three busy loops, and passed 300 of 300 with the fix.
 
-The test sets TUIOS_TEST_STATE_PUSH_HOLD_MS=300 (the daemon holds each state
-push before it writes it) and TUIOS_TEST_STATE_SYNC_HOLD_MS=700 (the client
+The test sets knob state_push_hold_ms=300 (the daemon holds each state
+push before it writes it) and knob state_sync_hold_ms=700 (the client
 holds each state before Update takes it), so each half of the race happens
 on every round.
 
@@ -16968,3 +17144,3361 @@ Run on 2026-11-10 on macOS (arm64). The branch passes.
 
 Repeat from `e2e/tui` with
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestGuiosRailPaneIsTheTUIs$' -v .`.
+## A state push carries the cards without their bodies
+
+`TestStatePushLeavesCardBodies` (internal/session) builds a state with 1000
+cards, each with a 16 KiB prompt, 13 history entries and a failed verify with
+a 2 KiB tail. A state sync and an attach reply of it must each encode to at
+most 256 KiB; after both encodes the state still holds every prompt, history
+and tail, and the decoded push holds every card as the state's card with no
+prompt, history or verify tail. A state with no cards encodes to the
+same bytes as a plain gob encode of the payload.
+`TestTaskCardsKeepTheirBodiesThroughStatePushes` (e2e) attaches a client to a
+session with a long-prompt card and a card whose verify failed, renames a pane
+and moves the long-prompt card to doing, then reads both cards with
+`tuios task get --json` (the whole prompt, the history, the verify output)
+and opens the board on both.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main (6fe2c0df9) | state sync: "a state sync of 1000 cards is 18964571 bytes, want at most 262144"; attach reply: "an attach reply of 1000 cards is 18964819 bytes, want at most 262144"; the keep subtest: "the state sync's card t1 carries its bodies: prompt 16384 bytes, 13 history entries, tail 2048 bytes" | **caught** |
+| The branch with the call in NewMessage cut | state sync: "a state sync of 1000 cards is 18964571 bytes, want at most 262144"; attach reply: "an attach reply of 1000 cards is 18964819 bytes, want at most 262144"; the keep subtest: "the state sync's card t1 carries its bodies: prompt 16384 bytes, 13 history entries, tail 2048 bytes" | **caught** |
+| The branch with the bodies cleared on the state's own cards instead of a copy | the keep subtest: "after the pushes the state's card t1 lost a body: prompt 0 bytes, 0 history entries, verify &{State:failed Exit:0x171d5b7f2238 Note:exit 3: not ok yet Tail: StartedAt:1762000000 FinishedAt:1762000005}" | **caught** |
+| The branch with the tail cleared through the card's shared Verify record | the e2e: "after the pushes t1 lost its prompt, its history or its verify output:"; the keep subtest: "after the pushes the state's card t1 lost a body: prompt 16384 bytes, 13 history entries, verify &{State:failed Exit:0x15bbfa89aac8 Note:exit 3: not ok yet Tail: StartedAt:1762000000 FinishedAt:1762000005}" | **caught** |
+
+Repeat with
+`go test -count=1 -run '^TestStatePushLeavesCardBodies$' -v ./internal/session/`, and from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestTaskCardsKeepTheirBodiesThroughStatePushes$' -v .`.
+
+## The owners of hook and herdr plugin surfaces
+
+`TestTMLOwnersKeepHooksAndHerdrPluginsApart` opens forms from an armed
+`after-new-window` hook, from a herdr plugin installed with `tuios plugins
+install`, and from a line the person runs with `tuios call exec`. The herdr
+plugin's patch, replace and close of the hook's form, a second hook run's
+patch of the herdr plugin's form, and the exec line's patch of either form are
+refused; each changes its own forms, a second hook run patches and closes the
+first run's form, every class reads every form, and the person patches and
+closes both. `TestHookOfPeerMatchesTheStartTime` (internal/session) gives
+hookOfPeer a real shell and its sleep, with the hook registry and the process
+reads given: a registered start time other than the live one is not a hook,
+and a parent that started after the process below it ends the walk.
+
+Run on 2026-11-10 on Linux (amd64).
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main (6fe2c0df9), every caller outside the panes one owner | "the herdr plugin's patch of the hook's form: exit 0, want 1 and the owner's refusal", the same for its replace and close, "a second hook run's patch of the herdr plugin's form: exit 0", "the exec line's patch of the hook's form: exit 0", "the exec line's patch of the herdr plugin's form: exit 0"; the person's later patch and close of the hook's form also fail ("no open surface"), because the herdr plugin's close already closed it | **caught** |
+| The herdr branch cut from tmlCallerKey | "the exec line's patch of the herdr plugin's form: exit 0, want 1 and the owner's refusal" | **caught** |
+| The registry record call cut from executeHook | "the exec line's patch of the hook's form: exit 0, want 1 and the owner's refusal" | **caught** |
+| The start-time compare dropped from hookOfPeer | "the parent registered with another start time: hookOfPeer = true, want false" | **caught** |
+| The check that a parent did not start after the process below it dropped from hookOfPeer | "a parent younger than the caller, registered with that start time: hookOfPeer = true, want false" | **caught** |
+
+On main `TestHookOfPeerMatchesTheStartTime` does not build: hookOfPeer and
+the hookStarts and hookProc seams do not exist there.
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestTMLOwnersKeepHooksAndHerdrPluginsApart$' -v .`,
+and from the repository root with
+`go test -count=1 -run '^TestHookOfPeerMatchesTheStartTime$' ./internal/session/`.
+## Quick look cuts a long line before it draws it with wrap off
+
+`TestQuickLookCutLineBytes` (internal/app, a perf budget) steps with j
+through 60 lines of 64 KiB with wrap off and holds one drawn frame to 1536 KiB;
+its positive half, a small highlighted Go file whose lines are at most 300
+bytes, stays at main's 811 KiB plus 16 KiB.
+`TestQuickLookCutKeepsTheEllipsis` turns wrap off on zzwrap.txt at 140x40
+(code column 81): line 2, a letter with a halfwidth sound mark sixty times
+then ASCII, and line 1, wide characters, each hold the ellipsis on their row,
+and line 4 shows `end 4` whole. Then a file of its own, zzcut.log, whose line 1
+is a letter with U+16FF0 a hundred times then ten digits: its row holds the
+ellipsis. The ellipsis is looked for anywhere on the row, since it can come
+before blanks at the row's end.
+
+Run on 2026-11-09 on Linux, go1.27.3. The control for the budget is main at
+d95718d05:
+
+| Control | Test | The test fails with | Result |
+|---------|------|---------------------|--------|
+| main (d95718d05) | `TestQuickLookCutLineBytes` | "a step through 60 cut lines of 64 KiB allocated 3901 KiB a frame, want at most 1536 KiB"; the small file passes | **caught** |
+| The wrap-off branch ignores the cut end and draws the whole line | `TestQuickLookCutLineBytes` | "a step through 60 cut lines of 64 KiB allocated 3901 KiB a frame, want at most 1536 KiB"; the small file passes | **caught** |
+| The cut keeps a prefix of one cell more than the row, not three times that (margin 1x) | `TestQuickLookCutKeepsTheEllipsis` | "ASSERTION: with wrap off line 1's row is \"〇一二...九…\" and line 2's row is \"qﾟqﾟ...qﾟ\", want each to hold \"…\"; line 4's row is \"end 4\", want \"end 4\": tuitest: WaitForDesc timed out after 10.005s waiting for custom condition" and "ASSERTION: with wrap off line 1's row of zzcut.log is \"q𖿰...q\", want it to hold \"…\"" | **caught** |
+| The cut keeps a prefix of two times one cell more than the row, not three (margin 2x) | `TestQuickLookCutKeepsTheEllipsis` | "ASSERTION: with wrap off line 1's row of zzcut.log is \"q𖿰q𖿰...q𖿰\", want it to hold \"…\": tuitest: WaitForDesc timed out after 10.005s waiting for custom condition" (only the zzcut.log row fails) | **caught** |
+
+`TestQuickLookCutKeepsTheEllipsis` passes on main: it guards the ellipsis the
+whole line draws. The frames are `quick-look-cut-marks` and
+`quick-look-cut-spacing-marks` under `TUIOS_E2E_FRAMES`. Repeat from `e2e/tui`
+with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestQuickLookCutKeepsTheEllipsis$' -v .`,
+and from the root with
+`go test -count=1 -run '^TestQuickLookCutLineBytes$' ./internal/app/`.
+
+## A hover that moves the focus tells the daemon
+
+`TestHoverFocusReachesTheDaemon` (issue #1842) turns on
+`appearance.focus_follows_mouse`, tiles two panes and hovers each half. The
+daemon's `list-windows` must name the hovered pane as focused after each hover,
+and still name it after `set-window --name` on the other pane makes the daemon
+push its state to the client.
+
+Run on 2026-11-11 on macOS (arm64). The branch passes 3 of 3 runs.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main (6fe2c0df9), where motion never syncs | "after a hover over the other pane: the daemon still names ... as the focused window" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestHoverFocusReachesTheDaemon$' -v .`.
+
+## ship push leaves ovnfs checkout remotes out
+
+`TestShipPushLeavesOvnfsCheckoutRemotesOut` writes `.git/ovnfs-remotes` and
+its include the way ovnfs 0.4.0 does (a remote `ovnfs/demo` pointing at a bare
+repository that stands in for the checkout's git folder). With one other
+remote, `upstream`, ship push must push there; with no other remote it must
+refuse and leave the checkout's git folder alone.
+
+Run on 2026-11-11 on macOS (arm64). The branch passes, and so do the other
+`TestShip*` tests.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main (f3b696fce), upstream and the checkout remote | "the repository has 2 remotes (ovnfs/demo, upstream) and branch feat/ship follows none of them" | **caught** |
+| Main, only the checkout remote (the first case cut from the test) | "ship push with only an ovnfs checkout remote succeeded", "ship push sent feat/ship into the checkout's git folder" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestShipPushLeavesOvnfsCheckoutRemotesOut$' -v .`.
+
+## The scrollback browser takes copy mode's keys
+
+`TestScrollbackBrowserTakesCopyModeKeys` rebinds `copy_mode_down` to `ctrl+n`,
+opens the scrollback browser's output view on 200 lines, and checks that
+`ctrl+n` moves the cursor, that `j` no longer does, that `g k g` does not go to
+the top, and that `gg` does.
+
+Run on 2026-11-11 on Linux (arch-btw). The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The branch before the change (0a79bd295), where the browser reads its own literal keys | "ctrl+n, bound to copy_mode_down: the cursor is on line 1 of 200, want 2" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestScrollbackBrowserTakesCopyModeKeys$' -v .`.
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestScreenshotVerbTitlesWithTheWindowTitleFormat$' -v .`.
+
+## Exec timeout option
+
+`e2e/tui/exec_timeout_option_test.go` writes `[daemon] exec_timeout_seconds =
+2` to the config file, starts a daemon from it, and runs `sleep 20` through
+the `exec` verb with no timeout. `TestExecTimeoutIsAnOption` wants the reply
+to say `timed_out` with no exit status, within 10 seconds.
+
+The control was run on 2026-11-11 on branch `untangle/cfg-daemon`. The log is
+`~/.cache/agent-tmp/un-inputcfg-neg-cfg-daemon.log` on arch-btw.
+
+| Control: what was cut | Where it failed | Verdict |
+| --- | --- | --- |
+| `cfg.ExecTimeout = optionSeconds(uc, "daemon.exec_timeout_seconds")` in `DaemonConfigFromUser` | the command ran its 20 seconds and exited 0 | **caught** |
+
+## whoami reports the ids that exist now
+
+`TestWhoamiReportsTheIDsThatExistNow` runs `tuios whoami --json` in a pane of
+a real daemon with a client attached: as the pane started, after
+`rename-session`, with a false `TUIOS_PANE_ID`, and from outside every pane.
+Each run must name the pane and session the daemon places the caller in, the
+focused pane apart from the caller, and the attached client under the
+session's current name, and must list each out-of-date variable under
+`stale_env`. The four JSON documents and the screen are kept under the test's
+artifact folder.
+
+Run on 2026-11-11 on macOS (arm64). The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| `staleEnv` returns nothing | "TUIOS_SESSION still holds \"e2e-ctrlp\", but stale_env is []" | **caught** |
+| The session taken from `TUIOS_SESSION`, not from `pane-grants` | "after the rename whoami says session \"e2e-ctrlp\", want \"e2e-whoami\"" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestWhoamiReportsTheIDsThatExistNow$' -v .`.
+
+## The session record on a host terminal
+
+`TestProgramStatusSessionRollUp` attaches from the stand-in host terminal
+that answers OSC 7501, with no config (`host_program_status = "session"` is
+the default), in a session
+with a working pane before a blocked one. The host must get one record under
+the session's id: blocked with kind permission and "1 needs input, 1
+working", then working with "1 working" once the blocked pane ends its
+state, then a clear when no pane has one, and never a record under
+`fwd/<pane>`. The host's log is kept under the test's artifact folder.
+
+Run on 2026-11-11 on macOS (arm64). The branch passes, and so does
+`TestProgramStatusReachesTheHostTerminal`.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| `NormalizeHostProgramStatus` reads the default as `panes` (run again after the default changed) | "the blocked session: the host never got 7501 state=blocked:id=fwd:kind=permission:..." | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestProgramStatusSessionRollUp$' -v .`.
+
+## pane-view reports the pane's agent state
+
+`TestPaneViewReportsTheAgentState` runs `pane-view` in the stand-in terminal
+of the pane-view tests, once answering the OSC 7501 query and once not. With
+the answer, a state set by `set-agent-state` (as a hook sets it) must reach
+the terminal as `pane-view`'s record, the pane's own report with `id=evil`
+must not, and a clear must follow when the state is cleared and when
+`pane-view` ends on SIGHUP. Without it, no record goes out. What each
+terminal read is kept under the test's artifact folder. The other
+`TestPaneView*` tests still pass.
+
+Run on 2026-11-11 on macOS (arm64). The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The filter passes the pane's OSC 7501 | "the pane's own OSC 7501 reached the terminal" | **caught** |
+| No clear when `pane-view` ends | "pane-view left its record on the terminal when it ended" | **caught** |
+| The status loop not started | "the pane's needs_input never reached the terminal" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestPaneViewReportsTheAgentState$' -v .`.
+## A session nobody is attached to does not encode its pushes
+
+`TestBroadcastToAnUnwatchedSessionIsNotEncoded` (internal/session) runs three
+rows on a daemon, each on its own session with 100 windows and 50 cards and no
+pane behind them. With no client, 50 publishes of the session's state through
+the daemon's own state sink, each one change above the last, must take at most
+16 allocations and 8 KiB a publish (runtime.MemStats, the lowest of 5 runs).
+With one client attached, a publish carrying a name only it holds must reach
+the client as an "update" state sync. With one client attaching and no other,
+a daemon-side rename made between the attach reply's snapshot and the reply
+must reach the client after the reply.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main | "ASSERTION: a publish to a session nobody is attached to took 154 allocations and 137480 bytes (lowest of 5 runs of 50), want at most 16 and 8192: the state is still encoded for nobody" (subtest `no_client`; the other two pass) | **caught** |
+| The look cut, so every push is encoded | "ASSERTION: a publish to a session nobody is attached to took 154 allocations and 137480 bytes (lowest of 5 runs of 50), want at most 16 and 8192: the state is still encoded for nobody" (subtest `no_client`; the other two pass) | **caught** |
+| The look counts only attached clients, so a client still attaching is taken for nobody | "ASSERTION: a daemon-side change made while the only client was attaching never reached it: no state sync named \"changed while attaching\" within 5s" (subtest `one_client_attaching`; `no_client` passes) | **caught** |
+
+Run on 2026-11-11 on Linux (amd64), go1.27.4. The branch passes 3 of 3 runs in one process (`-count=3`), and each control fails in all 3.
+
+Repeat with
+`go test -count=3 -run '^TestBroadcastToAnUnwatchedSessionIsNotEncoded$' -v ./internal/session/`.
+
+## Unknown action names in a keybinding table
+
+`e2e/tui/config_unknown_table_test.go` `TestUnknownKeybindActionIsNamed` binds
+`copy_mode_wrod` (a typo) and the real `copy_mode_word_end` under
+`[keybindings.copy_mode]`, and wants the log viewer and `tuios config apply`
+to name the first, suggest a `copy_mode_word_` action, and not name the
+second.
+
+The control was run on 2026-11-11 on branch `untangle/r2-2-handler-table`
+(arch-btw). The log is `~/.cache/agent-tmp/un-inputcfg-neg-r2-2.log` there.
+
+| Control: what was cut | Where it failed | Verdict |
+| --- | --- | --- |
+| `UnknownKeybindActions` in the load warnings (`include_write.go`) and in `config apply` (`grants_record.go`) | "the client does not say that copy_mode_wrod is not an action" | **caught** |
+
+The unit test `TestTheDispatcherHandlesEveryAction` in `internal/input`, from
+the same branch, fails naming `new_window` when its `Register` line is cut.
+## A session keeps its own windows after a switch to a linked host and back
+
+`TestHostSwitchBackKeepsTheLocalSessionsWindows` (issue #1837) links this
+machine one way to a second daemon, `build`, keeps that daemon busy with four
+loops of `set-agent-state` on `far`, and clicks the rail from `home` to `far`
+and back eight times. After every round `home` must list the windows it
+started with; after the last, the local daemon's log must hold no line "it
+names none of the session's windows" (the client never sent another session's
+list), `far` must keep its windows, and the client must show the text home's
+panes printed.
+`TestUpdateStateDropsAnotherSessionsWindows` (internal/session) has a real
+client push a list naming none of the session's windows, built on a version
+above the session's: the session keeps its windows, version and focus, the
+push is counted, the sender is answered with a "reconcile" state listing the
+session's own windows, and the log names the session. A mixed list, an empty
+list and a list naming only a new window on a live pane of the session are
+each taken. A second foreign push from the same client adds no second log
+line, and a push built on a version behind the session's, naming none of its
+windows, is merged by the stale path: the session keeps its windows, takes the
+master ratio the push carries, and the log holds no refusal.
+
+Run on 2026-11-11 on Linux (amd64), go1.27.4. The branch passes both tests.
+
+| Control | Test | The test fails with | Result |
+|---------|------|---------------------|--------|
+| Main | `TestHostSwitchBackKeepsTheLocalSessionsWindows` (row a) | `host_switch_stale_sync_test.go:90: ASSERTION: after round 1 of 8 home lists the windows [025b...,f067...], it started with [d5d1...,faed...] (far's are [025b...,f067...])` | **caught** |
+| The daemon check cut (`} else if false && s.foreignPushLocked(state, prev) {`) | `TestUpdateStateDropsAnotherSessionsWindows` (row a); `TestHostSwitchBackKeepsTheLocalSessionsWindows` passes, the client part alone keeps the push from being sent | `update_state_foreign_test.go:66: the session lists [far-window-one=far-pty-one far-window-two=far-pty-two] after the foreign push, want its own [271d3253-8888-429e-a13f-b4ac8fa23750=a387d6fa-de04-4a26-9826-1b8cd89c0b1a]`, then `:72: the session's focus is "far-window-one" after the foreign push, want "271d3253-8888-429e-a13f-b4ac8fa23750"` and `:74: no "reconcile" state sync within 5s` | **caught** |
+| The process-wide attach count cut back to a count per client (`c.attachGen.Store(attachCounter.Add(1))` to `c.attachGen.Add(1)` at both sites) | `TestHostSwitchBackKeepsTheLocalSessionsWindows`: row (b), and row (c) may fail too | `host_switch_stale_sync_test.go:103: ASSERTION: the client pushed a window list naming none of home's windows: 2026-11-11T12:24:42.008 [errors] [ERROR] Refused a state update to home: it names none of the session's windows`, then `host_switch_stale_sync_test.go:110: ASSERTION: no pane shows "HOME-42": tuitest: WaitForDesc timed out after 10s waiting for custom condition` | **caught** |
+| The same drop also taken before the stale merge (`if s.foreignPushLocked(state, prev) { LogError(...); return false, behind, s.changeSeq }` before the stale branch) | `TestUpdateStateDropsAnotherSessionsWindows` (row b4); the unit test row a2 fails as well | `update_state_foreign_test.go:128: the session's master ratio is 0 after a stale push that set 0.7, want the push's`, then `:131: the log holds "Refused a state update to foreign-stale-3: it names none of the session's windows" for a stale push, which the stale merge answers` | **caught** |
+| The refusal logged for every drop (`if origin == "" || s.refusedOrigin != origin {` to `if true {`) | `TestUpdateStateDropsAnotherSessionsWindows` (row a2) | `update_state_foreign_test.go:100: the log holds 2 lines "Refused a state update to foreign-once-2: it names none of the session's windows" after two foreign pushes from one client, want 1` | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestHostSwitchBackKeepsTheLocalSessionsWindows$' -v .`,
+and from the root with
+`go test -count=1 -run '^TestUpdateStateDropsAnotherSessionsWindows$' ./internal/session/`.
+
+## Option units
+
+`e2e/tui/option_units_test.go` `TestOptionsSayTheirUnit` reads
+`tuios list-options --json` and the text form for motion.layout_ms (a unit
+from the path), appearance.gap (a unit the entry names), appearance.master_ratio
+(a percent) and appearance.master_count (no unit).
+
+Run on 2026-11-11 on branch `untangle/t50-option-units` (arch-btw).
+
+| Control: what was cut | Where it failed | Verdict |
+| --- | --- | --- |
+| `row["unit"]` in the list-options verb (`internal/session/verb_options.go`), the branch's first version, which had it missing | "list-options --json gives motion.layout_ms the unit \"\", want \"ms\"", and the same for gap and master_ratio | **caught** |
+
+## Palette rows as actions
+
+`e2e/tui/palette_actions_test.go` `TestAPaletteRowIsAnActionAKeyCanRun` binds
+`theme_picker` to prefix+Y in config.toml, opens the theme picker by the key,
+closes it, then opens it from the palette's Theme picker row.
+
+Run on 2026-11-11 on branch `untangle/r2-4-palette-table` (arch-btw). The log
+is `~/.cache/agent-tmp/un-inputcfg-neg-r2-4.log` there.
+
+| Control: what was cut | Where it failed | Verdict |
+| --- | --- | --- |
+| The `theme_picker` handler in `internal/input/palette_actions.go` | "prefix+Y bound to theme_picker did not open the theme picker" | **caught** |
+
+## Task card attachments survive a restart and go with the card
+
+`TestTaskAttachmentsSurviveARestartAndGoWithTheCard` attaches a PNG, a
+Markdown file and a pull request link to a card, checks the refusals (a name
+in use, a file over `[tasks] attachment_max_mib`, a pane that does not hold
+the card), reads each file back after `restart-server` and compares its
+sha256, and checks the store drops a file when its card or its last name on a
+card goes.
+
+Run on 2026-11-11 on macOS (arm64). The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| `verbRemoveTask` without `sweepAttachments` | "the notes' file stayed after its card was removed: .../XDG_STATE_HOME/tuios/attachments/08/0874b7af... is still there" | **caught** |
+
+`TestStatePushLeavesCardBodies` in `internal/session` holds the push rule:
+a card's attachments never ride a state push.
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestTaskAttachmentsSurviveARestartAndGoWithTheCard$' -v .`.
+
+## The daemon takes a pane for a card, and reads a pull request link
+
+`TestTaskAttachTakesAPaneAndReadsAPullRequest` has the daemon attach a PNG
+and the text of a pane to a card, refuses a pane that holds the card with the
+task grant alone, and reads a pull request link's state through a stub `gh`.
+
+Run on 2026-11-11 on macOS (arm64). The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| `takeFromPane` without the read grant check | "a pane without the read grant had the daemon take a pane: Attached worker.png to t1 (image, 80.8 KB). EXIT=0" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestTaskAttachTakesAPaneAndReadsAPullRequest$' -v .`.
+
+## The task board previews the focused card
+
+`TestTaskBoardPreviewsTheFocusedCard` opens the preview with space on the
+board's columns, checks the side panel at 200 cells and the sheet at 110, that
+it follows the cursor and a click, and that space, esc and a click outside the
+sheet close it.
+
+Run on 2026-11-11 on macOS (arm64). The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| `kanbanKey` without the peek key | "waiting for the preview of t1: tuitest: WaitForDesc timed out" | **caught** |
+| The branch before this one (no preview) | the same | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestTaskBoardPreviewsTheFocusedCard$' -v .`.
+
+## The card preview shows each kind of attachment
+
+`TestTaskBoardPreviewShowsEachAttachment` steps a card's attachments with `]`
+in the preview: a picture with its size, Markdown, a diff, a Mermaid diagram
+drawn as a picture, and a pull request with its state from a stub `gh`. `o`
+opens the picture in the image view.
+
+Run on 2026-11-11 on macOS (arm64). The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| `ckCardBody` without `ckAttachmentBody` | "waiting for the picture: tuitest: WaitForDesc timed out" | **caught** |
+
+The frames are text grids: a kitty picture is placed after the frame and is
+not in them. Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestTaskBoardPreviewShowsEachAttachment$' -v .`.
+
+## The capture sheet attaches its images to the card
+
+`TestTaskCaptureFromAnywhere` now reads the pasted image back from the card
+with `tuios task attachment get` and compares its bytes, and checks the prompt
+names it as `retry-log.png (attached)`.
+
+Run on 2026-11-11 on macOS (arm64). The branch passes the `TestTaskCapture`
+tests. On arch-btw both fail on main and on the branch at the e2e PATH guard
+(`/usr/bin` holds a real agent CLI there), before they reach tuios.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The branch before this one (stash path in the prompt) | "the card's prompt \"It fails one run in ten. /tmp/.../stash/....png\" is not the second line and the attached image's name" and "the pasted image is not attached to t1" | **caught** |
+
+## A pane attaches to a card another machine owns
+
+`TestAttachToACardOnAnotherMachine` links home and build, has a pane on home
+claim a project card build owns, and attach a file and a screenshot of a
+home pane to it. build lists both and gives back the same bytes; a second
+pane on home is refused, and a 4 MiB file is refused with the link's limit.
+
+Run on 2026-11-11 on macOS (arm64). The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| `forwardAttach` without `remote_window` | "a pane that does not hold the card attached to it on build: Attached other.md to t1 on build" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestAttachToACardOnAnotherMachine$' -v .`.
+
+## The card preview shows the worktree's pull request
+
+`TestCardPreviewShowsTheWorktreePullRequest` adds a card to a worktree
+session whose pull request a stub `gh` gives as open with passing checks, and
+reads "Pull request #7 open", "checks pass" and the branch in the preview.
+
+Run on 2026-11-11 on macOS (arm64). The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The branch before this one (no worktree line) | "waiting for the pull request in the preview: tuitest: WaitForDesc timed out" | **caught** |
+
+## Several files are one change, and the same file again is a no-op
+
+`TestTaskAttachSeveralFilesIsOneChange` attaches three files with one
+`tuios task attach`, then the same three again, then a link. The card holds
+four attachments and its history two `attached` entries; the retry says each
+file is on the card already; `--note` with several files is refused; the link
+is named by its host and path. `TestTaskAttachmentsSurviveARestartAndGoWithTheCard`
+now checks the same file again is a no-op and another file under its name is
+refused with `--replace` named.
+
+Run on 2026-11-11 on macOS (arm64). The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The CLI sending one call per file | "the history holds 4 attached entries, want 2" | **caught** |
+
+## The selected attachment opens under its row
+
+`TestCardPreviewOpensTheSelectedAttachmentUnderItsRow` puts eleven
+attachments on a card, steps to the last with `[`, and needs its note on the
+row under it and its body right after, on a 40-row screen. It also needs
+`tuios task get` to start each attachment's kind in one column.
+
+Run on 2026-11-11 on macOS (arm64). The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The branch before this one (two rows each, body under the list, unaligned block) | "task get's attachment kinds start at columns [14 15 ... 23]" and "the last attachment did not open under its row, on screen" | **caught** |
+
+## The card preview keeps its top when an attachment opens
+
+`TestCardPreviewKeepsItsTopWhenAnAttachmentOpens` (the docs worker's scene:
+108x30, a side panel 56 cells wide, a host with kitty graphics) opens a held
+card's picture, then its diff, the picture again and the diff again. The
+diff's row is in view, so the preview must not scroll: the stage line and
+the holder stay. After `J` the head must say how many lines are above.
+
+Run on 2026-11-11 on macOS (arm64). The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The branch before this one (the step scrolls by the last frame's rows) | "after ] the preview scrolled past \"· S t1\"" and "past \"Held by\"", and "the preview's head does not say how many lines are above" | **caught** |
+
+## The card preview draws the selected picture
+
+`TestCardPreviewDrawsTheSelectedPicture` selects a picture attachment in the
+preview (108x30, side panel 56 wide) on a host without graphics, where its
+rows must hold block glyphs, and on a host with kitty graphics, where the
+host must be given the picture.
+
+Run on 2026-11-11 on macOS (arm64). The branch passes both.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The branch before this one (the picture prepared only when its file came in) | "the picture's rows hold no block glyphs" and "the kitty host was given no picture for the selected attachment" | **caught** |
+
+## Go-to's pane rows show and find their folder
+
+`TestAllWindowsShowsAndFindsEachPanesFolder` opens two panes in folders of
+their own, opens "All windows" (go-to on this session's panes), and checks that
+each pane's row ends with its folder, and that typing one folder's name keeps
+only the pane in it.
+
+Run on 2026-11-11 on Linux (arch-btw). The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The branch with the folder left off the pane rows (`r.dir` not set in `gotoRows`) | "the pane rows do not end with their folders" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestAllWindowsShowsAndFindsEachPanesFolder$' -v .`.
+
+## Screenshot title tokens (B14)
+
+`e2e/tui/screenshot_test.go` `TestScreenshotTitleFormatExpandsItsTokens` sets
+`screenshot.title_format = 'SHOT{index}|{title}|{cwd}'` with a
+`window_title_format` of its own, starts the session in a folder named
+shot-cwd-mark, and reads the title out of the SVG the screenshot verb writes.
+
+Run on 2026-11-12 on branch `untangle/t48-title-format` (arch-btw). The log is
+`~/.cache/agent-tmp/un-inputcfg-t48-neg.log` there.
+
+| Control | Where it failed | Verdict |
+| --- | --- | --- |
+| origin/main, where the format only switched the title on | "the picture's title does not start SHOT1\|WIN-build\|" and "has no {cwd}" | **caught** |
+
+## A task event leaves in the order of its change
+
+`TestTaskEventsLeaveInTheOrderOfTheirChanges` (internal/session, a
+deterministic race regression) makes two changes to one card on a session of
+its own. A state sink parks the first snapshot that carries change A, the sink
+is set to nil, change B is made and answers, and then A is let go. Each row
+(add, claim, finish, stage, block and unblock, and release)
+asserts one task event per change, A's before B's by stream sequence, and the
+last event's row against the card the session holds. A refused release, a
+stage move of a card that does not exist, and a finish of a card already in
+done publish nothing; the accepted stage moves and the first finish beside
+them publish one event each, and the stream carries exactly those, in order.
+Two changes made one after the other arrive in order. Those two subtests pass
+on main by design.
+`TestTaskEventsArePublishedInsideTheirChange` (internal/lint) rejects a task
+event built outside `Daemon.taskEvent`, a `taskEvent` call outside a function
+literal passed to `mutateState` or `mutateStateLocked`, `publishReleased`
+called outside daemon.go, and `publishTask`. Its self-check,
+`TestTaskEventLintCatchesAPublishAfterTheChange`, feeds the lint its own
+source and passes on main.
+
+Run on 2026-11-11 on a Ryzen 5 5600 (Linux x86_64, go1.27.4). The branch passes 3 of 3 runs of each test, with and without `-race` for the first.
+
+| Control | Test | The test fails with | Result |
+|---------|------|---------------------|--------|
+| Main (b6c019d7c), the five `internal/session` code files | `TestTaskEventsLeaveInTheOrderOfTheirChanges` | "change B's event (seq 2) left before change A's (seq 3): the events left in the reverse order of their changes"; "the last task event (task-changed added) says stage todo, holder \"\", blocked false; the session holds stage plan, holder \"\", blocked false" (add, claim, finish, stage, block and unblock, release: each fails, 3 of 3 runs) | **caught** |
+| Main (b6c019d7c), the five `internal/session` code files | `TestTaskEventsArePublishedInsideTheirChange` | "a task event is published outside the state change that made it; call Daemon.taskEvent inside the mutateState closure, as its last step:" (3 of 3 runs) | **caught** |
+| The `taskEvent` call in `changeTask` moved after its `mutateState` | `TestTaskEventsLeaveInTheOrderOfTheirChanges` | "change B's event (seq 15) left before change A's (seq 16): the events left in the reverse order of their changes"; "the last task event (task-finished finished) says stage done, holder \"\", blocked false; the session holds stage review, holder \"\", blocked false" (finish, stage, block and unblock, release; 3 of 3 runs) | **caught** |
+| The `taskEvent` call in `changeTask` moved after its `mutateState` | `TestTaskEventsArePublishedInsideTheirChange` | "a task event is published outside the state change that made it; call Daemon.taskEvent inside the mutateState closure, as its last step:" (3 of 3 runs) | **caught** |
+| The `taskEvent` call of claim-task moved after its `mutateState` | `TestTaskEventsLeaveInTheOrderOfTheirChanges` | "change B's event (seq 9) left before change A's (seq 10): the events left in the reverse order of their changes"; "the last task event (task-claimed claimed) says stage doing, holder \"ae57660a-5ded-49cc-9c4c-477973999eb6\", blocked false; the session holds stage review, holder \"ae57660a-5ded-49cc-9c4c-477973999eb6\", blocked false" (claim; 3 of 3 runs) | **caught** |
+| The `taskEvent` call of claim-task moved after its `mutateState` | `TestTaskEventsArePublishedInsideTheirChange` | "a task event is published outside the state change that made it; call Daemon.taskEvent inside the mutateState closure, as its last step:" (3 of 3 runs) | **caught** |
+| The `taskEvent` call of `autoStage` moved after its `mutateState` | `TestTaskEventsArePublishedInsideTheirChange` | "a task event is published outside the state change that made it; call Daemon.taskEvent inside the mutateState closure, as its last step:" (3 of 3 runs; no row reaches `autoStage`, so the order test passes) | **caught** |
+| The finish event function yields an event for the empty action (`if action == "" { return taskEventSpec{} }` deleted from `verbFinishTask`) | `TestTaskEventsLeaveInTheOrderOfTheirChanges` | "the next task event after the finish is  [38 task-finished finished done], want the marker stage move to review: a finish that moved nothing published" (subtest "refused changes publish nothing"; 3 of 3 runs) | **caught** |
+
+Repeat from the repository root with
+`go test -count=3 -run '^TestTaskEventsLeaveInTheOrderOfTheirChanges$' -v ./internal/session/`
+and
+`go test -count=1 -run '^TestTaskEvent' -v ./internal/lint/`.
+
+## A panic in a pane's emulator
+
+`e2e/tui/vt_fault_test.go` starts a daemon with `knob vt_panic=VTZPANIC`,
+so the emulator loop panics on a chunk that holds the marker. Two panes and an
+attached client; one pane prints the marker. `TestEmulatorPanicKeepsTheDaemonAndOtherPanes`
+wants the daemon's pid unchanged, the notice in that pane and on the client, both
+panes answering input, a client attaching later showing the reset screen, and
+after three faults in a minute the daemon no longer feeding that pane while the
+client still draws its stream.
+
+Run on 2026-11-11 on Linux (arch-btw), branch `untangle/vt-loop-recover`. The
+branch passes 3 of 3 runs. Logs: `~/.cache/agent-tmp/vtbench/recover/` on arch-btw.
+
+| Control: what was cut | Where it failed | Verdict |
+| --- | --- | --- |
+| the `recover()` in `feedVT` (internal/session/pane_vt_fault.go) | the daemon died on the first marker; the capture of the pane came back empty | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestEmulatorPanicKeepsTheDaemonAndOtherPanes$' -v .`.
+
+### Fault notices out of order
+
+On train cy (2026-11-12) the test failed once at "never showed failed again".
+One send can fault twice, on the tty echo and on the next line, and each
+fault started a goroutine of its own to put its notice into the stream. When
+the "failed again" notice won the race for `streamMu`, the earlier notice's
+reset landed after it, so the frozen pane showed "failed". The e2e test cannot
+choose how a send splits into reads, so it does not catch this on demand: 200
+runs on the Mac of `origin/main` (`086c63330`) all passed. The unit test
+`TestFaultNoticesReachTheStreamInFaultOrder` in `internal/session` holds
+`streamMu` while two notices are queued.
+
+Run on 2026-11-13 on macOS, branch `untangle/emulator-panic-race`.
+
+| Control: what was cut | Where it failed | Verdict |
+| --- | --- | --- |
+| `queueFaultNotice` starts `go p.injectStream(data)` per notice, as before | `TestFaultNoticesReachTheStreamInFaultOrder` 20 of 20 runs: "the notices reached the stream as \"second\" then \"first\"" | **caught in `internal/session`** |
+
+With the fix: the unit test passes 200 of 200 under `-race`, and the e2e test
+passes 200 of 200 with the daemon built with `-race`, no race reports.
+## The New agent sheet stops on invisible characters
+
+`TestNewAgentSheetStopsOnInvisibleCharacters` adds three cards from the CLI
+and starts an agent on each from the board's New agent sheet, with a fake
+`codex` first on the PATH that logs its pane id and the first line typed
+into it. Card t1's prompt and card t2's title end in 45 Unicode tag
+characters. n on t1 (after the Card tab read its prompt) and enter on t2 in
+the columns each open the sheet; the first Start must start nothing and show
+"Removed 45 invisible characters" once on the screen, and enter in the task
+must start the agent with a first prompt that has no tag character. The
+plain card t3 starts on the first Start, on main too.
+
+Run on 2026-11-11 on Linux (x86_64). The branch passes.
+
+| Control | Row | The test fails with | Result |
+|---------|-----|---------------------|--------|
+| Main (6fe2c0df9) | prompt (t1) | "cockpit_spawn_invisible_test.go:208: waiting for the sheet's notice after the first Start on t1: tuitest: WaitForDesc timed out after 10.003s waiting for custom condition" | **caught** |
+| The Submit call in spawnStart cut | prompt (t1) | "cockpit_spawn_invisible_test.go:208: waiting for the sheet's notice after the first Start on t1: tuitest: WaitForDesc timed out after 10.001s waiting for custom condition" | **caught** |
+| The check skipped on the second sheet only (the first sheet still stops) | title (t2) | "cockpit_spawn_invisible_test.go:222: waiting for the sheet's notice after the first Start on t2: tuitest: WaitForDesc timed out after 10.005s waiting for custom condition" | **caught** |
+| The composer's notice copied to the sheet's notice line too | exactly once | "cockpit_spawn_invisible_test.go:208: ASSERTION: the screen shows \"Removed 45 invisible characters\" 2 times, want once" | **caught** |
+
+The sheet after each first Start is saved under `TUIOS_E2E_FRAMES`, and each
+agent's first prompt in `first-prompts.txt` in the test's artifact folder.
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestNewAgentSheetStopsOnInvisibleCharacters$' -v .`.
+
+## GUI bridge actions from the table
+
+`e2e/tui/gui_bridge_table_actions_test.go` `TestGUIBridgeRunsTheActionsTheTableMarks`
+opens two panes through the bridge, runs resize_width_70 and wants a pane 60
+or more columns wide, then wants nav_left refused with the bridge's own words.
+
+Run on 2026-11-12 on branch `untangle/r2-6-table-fields` (arch-btw). The log
+is `~/.cache/agent-tmp/un-inputcfg-r26-new.log` there.
+
+| Control | Where it failed | Verdict |
+| --- | --- | --- |
+| origin/main 1b7900dbe, the hand-written allow list | "the bridge refused resize_width_70: resize_width_70 shows something only a screen can show" | **caught** |
+
+## A login bash sends C when a hook never does
+
+`TestLoginBashSendsCWhenAHookNeverDoes` writes the WezTerm-style prompt hooks
+into the test's own login files: a PROMPT_COMMAND function that sends D and A,
+a B in PS1, and a preexec function that names the C mark and is only listed
+in `preexec_functions`, so nothing calls it. With `[shell] login = true`,
+`tuios run` must work and the pane's raw log must hold exactly one C for the
+command. On a machine whose `/etc/profile.d` has WezTerm's script (arch-btw)
+the login bash read that script and `run` refused the pane; the case needs
+nothing from `/etc`.
+
+Run on 2026-11-12 on Linux (x86_64, arch-btw), branch `untangle/osc133-marks`.
+The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| `tuios.bash` before the change (the text of the preexec hooks searched for the marks the setup already sends) | "login_shell_test.go:152: run \"echo RUN-''WORKS\": exit 1: run failed: the shell in window ... sends prompt marks only: it ran a command without the OSC 133 C mark" | **caught** |
+
+The repeated-mark cases added to `TestShellTrackFollowsMarks` (doubled A, B and
+D, C with no B, D with no C) pass on main too: the daemon already read a repeat
+as the state the shell is in, so they have no control; they hold that
+behaviour in place.
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestLoginBashSendsCWhenAHookNeverDoes$' -v .`.
+
+## The refusals of a write over a link name the machine
+
+`TestALinkWriteLeavesFreeSpaceAndKeepsToItsCaps` reads the name of the machine
+in the free-space refusal, the eight-streams refusal and the 64-parts refusal,
+and `TestALinkMakesABoundedNumberOfNewFiles` in the new-file refusal. The far
+daemon says them and the person reads them on the hub, where "this machine"
+would be the hub. The name is `TUIOS_HOST`, else the hostname.
+
+Run on 2026-11-12 on Linux (x86_64, arch-btw), branches
+`untangle/transfer-test-space` and `untangle/cap-wording`. Both pass.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The binary before the free-space wording | "file_limits_test.go:302: ASSERTION: the refusal does not name the machine whose disk is short (\"arch-btw\"): disk_full: the disk on this machine would have less than 1024000000 GiB free after this file ..." | **caught** |
+| The binary with the free-space wording and the old cap wording | "file_limits_test.go:335: ASSERTION: the stream refusal does not name the machine that takes the copies (\"arch-btw\"): busy: this machine already takes 8 copies at once from arch-btw ..." | **caught** |
+| The same binary | "file_limits_test.go:360: ASSERTION: the part refusal does not name the machine that holds the copies (\"arch-btw\"): busy: arch-btw has 64 unfinished copies on this machine ..." | **caught** |
+| The same binary | "file_limits_test.go:535: ASSERTION: the refusal does not name the machine that took the files (\"arch-btw\"): busy: arch-btw made too many new files and folders on this machine ..." (`TestALinkMakesABoundedNumberOfNewFiles`) | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^(TestALinkWriteLeavesFreeSpaceAndKeepsToItsCaps|TestALinkMakesABoundedNumberOfNewFiles)$' -v .`.
+
+## The file-transfer hub helper turns the free-space reserve off
+
+`hubWithFileHost` writes build's policy when a test wrote none, and that policy
+now carries `files_min_free = "0"`. The default reserve is 1 GiB free where a
+copy lands, and the copies of these tests land on the disk that holds the
+temp dir, so a box with less than that there (arch-btw's tmpfs `/tmp` at 96%)
+refused every copy. `TestTwoCopiesToOnePathKeepTheirParts` failed on three
+assertions that say nothing about what it checks. The tests of the reserve
+write their own policy first and are unchanged.
+
+Run on 2026-11-12 on Linux (x86_64, arch-btw), branch
+`untangle/transfer-test-space`. The branch passes, and so do the 52 e2e tests
+that call `hubWithFileHost` (115 s, no failure).
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The helper's default policy with a reserve no disk can keep (`files_min_free = "1000000TiB"`), which is what a full disk does to it | "file_transfer_journal_test.go:270: ASSERTION: the two copies did not write two parts at once: []" | **caught** |
+| The same | "file_transfer_journal_test.go:274: ASSERTION: copy ... ended failed (verified false): the disk on this machine would have less than 1024000000 GiB free after this file, so it was not written ..." | **caught** |
+| The same | "file_transfer_journal_test.go:278: ASSERTION: the file in place is neither original:" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestTwoCopiesToOnePathKeepTheirParts$' -v .`.
+
+## Rebound list keys move every list
+
+`TestReboundListKeysMoveEveryList` sets `[keybindings.lists]` to
+`list_down = ["ctrl+j"]` and `list_up = ["ctrl+k"]`, then presses each key
+once in the command palette, the review panel and the scrollback browser, and
+checks that the cursor row changed. It also checks that the palette's and the
+browser's footers name ctrl+k/ctrl+j. A list that does not move, or a footer
+that names other keys, is reported and the test goes on, so one run names
+every list that ignores the config.
+
+Run on 2026-11-12, on Linux (arch-btw) and macOS. The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The R7 5a tip (bd59b56ac), where the review panel and the scrollback browser read their own up, down, j and k, on arch-btw | "review ctrl+j did not move the cursor", "review ctrl+k did not move the cursor", "browser ctrl+j did not move the cursor off cmd-three", "browser ctrl+k did not move the cursor off cmd-three" | **caught** |
+| main at 5330f65cf, which holds 5a, on macOS, once the footer checks were added | the four above, and "the palette footer does not name ctrl+k/ctrl+j", "the scrollback browser footer does not name ctrl+k/ctrl+j", "the scrollback browser footer still names j/k" | **caught** |
+
+The palette moves on the control too: it has read the list keymap since R7
+PR 2. Its footer is what the control catches there.
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestReboundListKeysMoveEveryList$' -v .`.
+
+## The navigator's search edits at its caret
+
+`TestNavigatorSearchEditsAtTheCaret` types "abd" into the navigator's search
+line, presses left once and types "c", and checks the line reads "abcd".
+
+Run on 2026-11-12 on macOS. The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The R7 5b tip (b9eb7463d), where the search line is a string a key appends to | "left then c did not insert at the caret" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestNavigatorSearchEditsAtTheCaret$' -v .`.
+
+## The theme editor wraps and keeps each tab's place
+
+`TestThemeEditorWrapsAndKeepsEachTabsPlace` opens the theme editor, presses up
+on its first row and checks the cursor went to the last row
+(appearance.wrap_lists is on by default), then moves two rows down, goes to the
+next tab and back, and checks the cursor is on the row it left.
+
+Run on 2026-11-12 on macOS. The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The R7 5b tip (b9eb7463d), where the editor clamps at its ends | "up on the first row did not wrap to the last; the cursor stayed on Accent" | **caught** |
+
+The tab half passes on the control too: the editor kept a cursor per tab
+before, in an array. It is the regression half of the test.
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestThemeEditorWrapsAndKeepsEachTabsPlace$' -v .`.
+
+## A live upgrade and panes on another machine
+
+`e2e/tui/upgrade_remote_panes_test.go` links the daemon to a second one as
+`build`. `TestUpgradeClosesAnExitedPaneOnAnotherMachine` opens a kept-open
+window on build whose program exits, upgrades live, and wants the upgrade to
+go ahead, name the window it closed before the new binary starts, count it in
+the result line, and keep the local pane's process.
+`TestUpgradeRefusalNamesEveryPaneOnAnotherMachine` runs a pane on build in
+each of two sessions and wants one refusal that names both.
+
+Run on 2026-11-12 on macOS, branch `untangle/upgrade-remote-panes`. Both tests
+pass on the branch.
+
+| Control | Test | The test fails with | Result |
+| --- | --- | --- | --- |
+| An exited pane counted as running in remotePaneRefusal | `TestUpgradeClosesAnExitedPaneOnAnotherMachine` | "ASSERTION: the upgrade was refused over an exited pane on another machine: exit status 1" | **caught** |
+| remotePaneRefusal names only the first running pane | `TestUpgradeRefusalNamesEveryPaneOnAnotherMachine` | "ASSERTION: the refusal does not name both running panes on build at once" | **caught** |
+
+The upgrade's output is in `handoff.json` in each test's artifact folder.
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run 'OnAnotherMachine$' -v .`.
+
+## A silent pane stays silent when the shell is slow to silence it
+
+`TestAskFailsWithPromptStalledOnASilentPane` (internal/session) silences a
+pane's shell with `stty -echo; exec cat >/dev/null`, asks it a question, and
+wants `prompt_stalled`. The helper waited for the tty's echo of that command
+and 300 ms of quiet. The tty echoes what is typed before the shell has read it,
+so on a loaded machine the shell could still be starting the command when the
+question was typed; the echo of the question was output after Enter, the gate
+counted it as the pane taking the question, and the ask returned a reply. The
+helper now has the shell print a marker (typed in two pieces, so its echo does
+not hold it) after `stty -echo`, and waits for the marker.
+
+Run on 2026-11-12 on Linux (x86_64, arch-btw), branch `untangle/load-tests`.
+The branch passes (1.7 s; 2.7 s with the shell made slow).
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The old helper, with `sleep 1;` before `stty -echo` in the command (a slow shell) | "prompt_gate_test.go:126: expected error, got: map[... reply:are you there reply_source:screen settled_by:idle ...]" | **caught** |
+
+The same slow shell with the new helper passes, and so does the normal shell
+with either helper (10 runs each): the case is made by slowing the shell, which
+load did not do in 120 runs at 48 processes on 4 cores.
+
+Repeat from the repository root with
+`go test -count=1 -run '^TestAskFailsWithPromptStalledOnASilentPane$' -v ./internal/session`.
+
+## A command that does not answer in apptest says where it is
+
+`TestStuckMessageSaysWhereTheCommandIsBlocked` (internal/apptest). A fixture
+that waited five seconds for a command and failed said only that it had not
+answered, so a failure on a loaded machine (the launcher's scan, at load 13)
+could not be told from a slow machine. The failure now carries the stacks of
+the goroutines in the command's own code, or says that none is left.
+
+Run on 2026-11-12 on Linux (x86_64, arch-btw), branch `untangle/load-tests`.
+The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The message built with no stacks | "the message has no stack of the blocked command" and the closure case | **caught** |
+| The message built with every goroutine in it | "the message has the stack of a goroutine in other code" and "a command with no goroutine was not said to have finished" | **caught** |
+
+## A pane on another machine that cannot come back
+
+`e2e/tui/remote_pane_ended_test.go` links the daemon to a second one as
+`build` and opens a shell there. `TestAPaneWhoseDaemonRestartedReadsAsEnded`
+restarts build's daemon with no client attached and wants list-windows to show
+the pane exited with host_ended, send-text to fail with pane_ended naming
+build and why, and wait-for to fail at once with the same.
+`TestAPersonIsToldWhenAPaneOnAnotherMachineEnds` does the same with a client
+attached and wants one notice naming the pane, build and why.
+`TestAPaneWhoseMachineIsDownIsNotEnded` stops build's daemon and leaves it down,
+and wants the pane to read as reconnecting and never as ended.
+`TestAnOrdinaryExitOnAnotherMachineIsNotEnded` lets a program on build exit by
+itself and wants the plain exit note and no host_ended.
+
+Run on 2026-11-12 on macOS, branch `untangle/remote-pane-link`. All four pass
+on the branch.
+
+| Control | Test | The test fails with | Result |
+| --- | --- | --- | --- |
+| The remotePaneEndedError case taken out of ptyWriteError | `TestAPaneWhoseDaemonRestartedReadsAsEnded` | "ASSERTION: send-text does not say the pane on build ended, and why: ... {\"error\":{\"code\":\"internal\" ..." | **caught** |
+| noteHostEnded returns at once | `TestAPersonIsToldWhenAPaneOnAnotherMachineEnds` | "ASSERTION: the person was not told that far-pane on build ended" | **caught** |
+| The pane is ended on its first failed reattach | `TestAPaneWhoseMachineIsDownIsNotEnded` | "ASSERTION: far-pane says reconnecting" | **caught** |
+| The first-attempt EOF case taken out of reconnect | `TestAnOrdinaryExitOnAnotherMachineIsNotEnded` | "ASSERTION: far-pane shows its exit note" (the note names an ended pane instead) | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run 'Ended$|MachineEnds$|NotEnded$|IsNotEnded$' -v .`.
+
+## The rename dialog edits at its caret
+
+`TestRenameEditsAtTheCaret` opens the rename dialog on a new window, clears
+it, types "abd", presses left once, types "c" and presses enter, and checks
+the window is named "abcd".
+
+Run on 2026-11-12 on macOS. The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The R7 5d tip (cf928fba6), where the rename field appends and left does nothing | "left then c did not type at the caret; the window is not named abcd" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRenameEditsAtTheCaret$' -v .`.
+
+## Copy mode's search edits at its caret
+
+`TestCopyModeSearchEditsAtTheCaret` prints "kestrel-wing" in a pane, opens
+copy mode's search, types "kstrel", moves left five times, types "e", and
+checks the prompt reads "/kestrel" with one match.
+
+Run on 2026-11-12 on macOS. The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The R7 6a tip (78cc3f405), where copy mode's search appends and left does nothing | "left then e did not type at the caret; the search is not for kestrel" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestCopyModeSearchEditsAtTheCaret$' -v .`.
+
+## A dialog field takes the composer's keys
+
+`TestDialogFieldTakesTheComposerKeys` opens the rename dialog, types
+"owl-lark", presses home, types "z", presses alt+d, presses end, types "s",
+and checks the window is named "z-larks".
+
+Run on 2026-11-12 on macOS. The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The R7 6b tip (14494abc8), where home, end and alt+d do nothing in a dialog field and the window is named "owl-larkzs" | "home, alt+d and end did not edit the field; the window is not named z-larks" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestDialogFieldTakesTheComposerKeys$' -v .`.
+
+## The keybind manager's tabs keep their place
+
+`TestKeybindManagerTabsKeepTheirPlace` writes three conflicts into the config,
+moves two rows down on the Conflicts tab, goes to Bindings and back, and checks
+the detail box still names the third conflict.
+
+Run on 2026-11-12 on macOS. The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The R7 6b tip (14494abc8), where a tab change puts the cursor back on the top row | "the Conflicts tab did not keep its place: it names select_window_1, it left on select_window_3" | **caught** |
+
+The test once sent both down keys and then waited for any row but the top
+one. The frame drawn after the first key names the second row, so the test
+could take that row as the place it left. Then the test failed on a correct
+binary. The test now sends one key at a time and waits for each row.
+
+Run on 2026-11-23 on Linux, with a binary of main (7e661e2a0) and
+`TUIOS_CELL_FRAME=0`.
+
+| Test | Runs | Failures |
+|------|------|----------|
+| The old wait, real backend | 200 | 8: "it names select_window_3, it left on select_window_2" |
+| The old wait, sim backend | 100 | 4, the same message |
+| The new wait, real backend | 200 | 0 |
+| The new wait, sim backend | 200 | 0 |
+| The new wait, cell frames | 100 | 0 |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestKeybindManagerTabsKeepTheirPlace$' -v .`.
+Add `TUIOS_CELL_FRAME=0` and `-count=200` to repeat the runs above.
+
+## Older action names
+
+`e2e/tui/action_alias_test.go` `TestAnOlderActionNameStillBindsTheAction`
+binds the settings page under its older name prefix_settings to ctrl+b Y and
+unbinds terminal_focus_up, an older name of focus_up, with an empty list. It
+reads `tuios keybinds list --json` and presses ctrl+b Y.
+
+Run on 2026-11-12 on branch `untangle/r2-3-aliases`, on the Mac through
+heavy.sh.
+
+| Control | Where it failed | Verdict |
+| --- | --- | --- |
+| origin/main 689fd9dde, before one name per action | "keybinds list still has a row named prefix_settings" and "0 rows give open_settings the key Y" | **caught** |
+| The branch with the empty canonical entry cut from `canonicalizeTable` | "terminal_focus_up = [] in the file left focus_up on alt+up" (scope terminal) | **caught** |
+
+## Your actions run from a key and the CLI, and pane text stays one argument
+
+`TestUserActionsRunFromAKeyAndTheCLI` declares `[[actions]]` entries and a
+`[[keybindings.command]]` entry, runs them from a key and from `tuios actions
+run`, and checks a pane title holding `$(touch ...)` and quotes reaches a
+command as one argument and nothing in it runs. It also checks that an action
+with a placeholder in a shell's `-c` script is ignored with a reason, the dry
+run, the list, and that a pane with only the read grant is refused.
+
+Run on 2026-11-11 on macOS (arm64). The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| `RunUserAction` joining the arguments into one `sh -c` line | "the key never ran the action": the title's quote breaks the line, so the command never writes its file | **caught** |
+
+## Menus from config add, remove and open a submenu
+
+`TestMenusFromConfigAddRemoveAndOpenASubmenu` adds rows to the pane menu
+after Zoom, removes one, adds a submenu, and checks that a user action shows
+only on its targets and while its `when` matches. It opens the submenu and
+runs its row, which writes the pane's name, holding `$(...)` and quotes,
+whole. It then opens the same `[menus.tools]` from a key (leader `t u`) as a
+which-key panel and runs its keyed row, and opens a menu in the older
+`[keybindings.menus.NAME]` spelling as a right-click submenu.
+
+Run on 2026-11-12 on macOS (arm64), on main 448e9bf1d. The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| `appendUserRow` not reading the action's `targets` | `the pane menu shows "Desktop only row"` | **caught** |
+| `foldMenus` not run, so `[menus]` keyed rows are not which-key menus | `which-key: context menu never showed [my tools Save the pane name Cancel]` | **caught** |
+| `MenuRows` not reading `[keybindings.menus.NAME]` | `pane again: context menu never showed [Old spelling]` | **caught** |
+| `canonicalizeMenus` not run, so `remove = ["prefix_split_vertical"]` names no shipped row (run on 2026-11-12 on arch-btw, linux amd64, on main b4d6374b9) | `the pane menu shows "Split right"` | **caught** |
+
+## Rex actions come from tuios actions --json
+
+`TestRexActionsComeFromTuios` loads the real `integrations/rex/tuios.lua`
+against a stand-in for Rex's Lua API whose `rex.exec` runs the real binary,
+with tuios only in `~/.local/bin` and `PATH=/usr/bin:/bin`. It checks that
+Rex gets one action per entry of the binary's `tuios actions --json`, the
+start form's harnesses are the binary's, a tuios too old for `--json` loads
+the fallback actions, and `tuios actions --json` stays under 50 ms with no
+daemon.
+
+Run on 2026-11-12 on macOS (arm64), on main 994c781fd. The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| `M.setup` building the actions with `M.actions(nil)`, the fallback, whatever tuios answers | "Rex's actions are not tuios's list" and "the start form's harnesses are not tuios's" | **caught** |
+
+## The rail check and rail pane output no pass has taken in
+
+The rail check (`TUIOS_RAIL_CHECK`) failed `TestRailPaneSection` in CI on
+main 1a66047b1: the rail pane's first line blank in the cached rail and the
+program's next output in the check's rebuild. The cause was the check, not
+the key. The pane's output lands on the window's writer goroutine. A blank
+render is never cached, so after the program clears its screen the pane
+stays content dirty, and output that lands before the next pass takes the
+window's output flag is in the rebuild and not in the key. The check now
+compares only when the pane has begun no write since a pass read its noted
+writes (`terminal.Window.EmulatorWrites`).
+
+Run on 2026-11-12 on arch-btw (linux amd64), `TestRailPaneSection` with
+`-count=60` under `heavy.sh`, and the unit regression on macOS (arm64).
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| main 1a66047b1, `TestRailPaneSection` 60 times | 4 of 60: `the rail cache served a stale rail`, row 29 blank cached and `SZ 8 27` built | **caught** |
+| the fix, `TestRailPaneSection` 60 times, then 120 more | 0 of 60, 0 of 120 | passes |
+| `railCacheMiss` not comparing the pane's writes, `TestRailCheckIgnoresPaneOutputTheFrameHasNotTakenIn` | `the check reported output no pass has taken in as a key miss`, row 33 blank cached and `l` built: the CI shape | **caught** |
+
+## Rex offers your own actions
+
+`TestRexOffersYourOwnActions` writes `[[actions]]` into config.toml, checks
+that `tuios actions --json` lists them as `user:NAME` (and leaves out a
+card-only one), loads the real `tuios.lua` and runs `tuios_user_mark_it`
+through its own run function against a real daemon and an attached client,
+and checks the file the action writes. A broken config.toml still lists the
+built-in actions and loads, and a run with no config writes none.
+
+Run on 2026-11-12 on macOS (arm64), on main 1a66047b1. The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| `userOutsideActions` reading no config (`cfg = nil`) | "the listed user actions are []", "Rex's user actions are []" and "the Rex action did not run" | **caught** |
+
+## The run leaves nothing in the temp dir
+
+`runtemp_test.go` points TMPDIR at one folder per run, `/tmp/tuios-e2e-run-PID`
+(a mark file inside says it is a run's own), and `finishRunTemp` fails the run
+and names every folder still in it when the run ends, with its size. The
+once-per-run builds are made with `runScratchDir`, and the frame folders go
+under `t.TempDir` unless `TUIOS_E2E_FRAMES` is set. `TestRunTempGuard` runs
+this binary again on `TestRunTempLeak`, which leaves a folder on purpose
+(`leak`) or one that cannot be removed (`stuck`), and checks three things: a
+child that leaves nothing exits 0, a leaking child exits non-zero and names its
+folder, and the child neither names nor removes a folder of the parent run, so
+one run does not blame another. The guard reads only its own folder, and the
+sweep at start removes only a marked folder whose pid is dead.
+
+Run on 2026-11-12 on macOS (arm64). The branch passes.
+
+| Control | Test | Result |
+|---------|------|--------|
+| `finishRunTemp` reports nothing | `TestRunTempGuard/leak`, `/stuck` | **caught**: "the guard passed a child that left a folder" |
+| The old `overlay_ground_test.go` frame folder, `tuios-e2e-artifacts` in the temp dir | any run that reaches `artifactDir` | **caught** by the guard on the first run of this branch: "tuios-e2e-artifacts (2.4 MiB)" |
+| The check that the root is gone after `RemoveAll` is turned off | `TestRunTempGuard/stuck` | not a control: the scan before the removal already lists the folder |
+
+The check of a root that is held after `RemoveAll` (a daemon still writing
+into it) has no test of its own. Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRunTempGuard$' -v .`.
+
+## A usage limit is its own state, and the context size is shown
+
+`agent_limit_context_test.go` runs the real Claude Code hook, the real status
+line wrapper, a real transcript join and a stand-in Claude Code with no hooks
+(through fakeclaude) against a real daemon and client.
+`TestLimitReachedReadsAsItsOwnState` checks that a `StopFailure` with `error`
+`rate_limit` reads `limit_reached` with the reset in list-agents, on the rail
+and in the agents view, that `overloaded` stays `errored`, and that the older
+`errored --kind usage_limit` lands as `limit_reached`.
+`TestLimitReachedFromTheScreen` checks that the limit line above the input box
+reads `limit_reached` from the screen over the title's at-rest claim, and that
+the pane is at rest again once a later answer sits under the old line.
+`TestContextSizeReachesListAgentsAndTheAgentsView` checks that the transcript
+gives the tokens with no window, and that the status line's window makes
+`near` true from the tokens over the window, with the agents view drawing
+`851k/1M near` on the row and `ctx 851k/1M near` in the focus header.
+
+Run on 2026-11-12 on macOS (arm64). The branch passes all three. Each control
+is the branch with one change.
+
+| Control | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| The hook reads `error_type`, as before (Claude Code sends `error`) | `TestLimitReachedReadsAsItsOwnState` | `StopFailure rate_limit: the pane is {State:errored Message:stopped on an error ...}` | **caught** |
+| A screen `limit_reached` does not take a resting claim (`blockerOverridesClaim` returns false for it) | `TestLimitReachedFromTheScreen` | `limit line above the box: the pane is {State:idle ... Source:osc ...}` | **caught** |
+| The Claude Code limit rule reads all of `above_prompt_box`, not the last line above it | `TestLimitReachedFromTheScreen` | `a later answer under the old limit line: the pane is {State:limit_reached ... Source:screen ...}, want state idle` | **caught** |
+| The transcript read does not write `context_tokens` | `TestContextSizeReachesListAgentsAndTheAgentsView` | `ASSERTION: list-agents gives the transcript's tokens` | **caught** |
+
+The frames (rail, agents view as text, styled text and PNG) and the state logs
+are under `TUIOS_E2E_FRAMES`. Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^(TestLimitReached|TestContextSize)' -v .`.
+## A tree op naming none of the session's windows leaves the workspace's tree
+
+`TestLayoutTreeOpNamingNoneOfTheSessionsWindowsIsRefused` (internal/session)
+has a real client send a workspace's tree whose every leaf names a window the
+session does not hold, twice, on the session's own version: the session keeps
+its tree, numbering and version, both ops are counted, each is answered with a
+"reconcile" state holding the session's tree, the log names the session once,
+and the daemon logs no "Refused a layout tree from" line for the client. A nil
+tree, a tree with no leaf names, one held leaf beside an unknown one, a new
+shape of the held windows, an op on a session with no window and the held
+windows of workspace 1 laid out on workspace 2 are each handled as before,
+with no line. The second group follows the one field the tree refusal shares
+with the window list refusal: a slip is logged once whichever refusal sees it
+first, a stale op neither logs nor ends it, an op or a push naming the
+session's windows ends it, and another client's op does not.
+
+Run on 2026-11-12 on a Ryzen 5 5600 (Linux x86_64, go1.27.4), branch
+`fix/foreign-layout-tree`. The branch passes `-count=3`; each control below
+failed in all three runs.
+
+| Control | Test | The test fails with | Result |
+|---------|------|---------------------|--------|
+| Main (`layout_tree.go` and `session.go` from the base) | row a | "layout_tree_foreign_test.go:55: op 1: the session's tree is \"\", want its own \"0/0.5 (1@0.3 1c74d652-9206-4156-b1aa-c0b9aa9cb0f8 21604c06-fe64-443b-871a-a9313d4ec348)\"" | **caught** |
+| The refusal cut (the foreign op goes on to `placeTree`) | row a | "layout_tree_foreign_test.go:55: op 1: the session's tree is \"\", want its own \"0/0.5 (1@0.3 81062668-82f9-4191-9238-49859842d697 242f4eb6-7d22-4732-a58a-b2571c258d8c)\"" | **caught** |
+| Any unknown leaf refuses the op | row b2 | "layout_tree_foreign_test.go:106: the session's tree is \"0/0.5 (1@0.3 4fd62f02-d613-47ff-bc30-4aa83d3badfc 8290b2b8-3afd-4bdd-a85e-58b21eec66d3)\" after a mixed op, want \"0/0.5 4fd62f02-d613-47ff-bc30-4aa83d3badfc\"" | **caught** |
+| A line logged by each refusal (the tree refusal keeps its own field) | row c | "layout_tree_foreign_test.go:176: the log holds 2 refusal lines for the session after a foreign op and a foreign push, want 1" | **caught** |
+| The foreign decision made before the stale check | row f | "layout_tree_foreign_test.go:260: the log holds 1 lines \"Refused a layout tree for tree-stale-13: it names none of the session's windows\" after a stale foreign op, want 0" | **caught** |
+
+Repeat from the root with
+`go test -count=3 -run '^TestLayoutTreeOpNamingNoneOfTheSessionsWindowsIsRefused$' ./internal/session/`.
+
+## A long task board column sorted by its keys
+
+`TestBoardSortsALongColumnByItsKeys` (internal/app) holds the sort of a board
+column. Its budget subtest times boardStageItems on one Done column of 2000
+cards in two sessions, stage times shuffled, and wants the fastest of 5 runs
+under 10 ms. Its order subtest gives a Done column of 24, 25 and 1000
+cards, out of id order, with all three ranks, four cards to a stage time and a
+card of the last rank older than a blocked one, and wants the rows blocked
+first, then those whose holder needs the person, then the rest, each oldest
+first and in the order given on a tie. Its third subtest counts allocations at
+24 and 25 rows of the same column and wants at least 2 more at 25, where the
+sort by keys starts.
+
+Run on 2026-11-12 on a Ryzen 5 5600 (Linux x86_64, go1.27.4), branch `perf/board-column-key-sort`, each control under `-count=3` and failing in every run. The
+test passes on the branch.
+
+| Control | Subtest | The test fails with | Result |
+| --- | --- | --- | --- |
+| The code of main (every column sorted in place by insertion) | `budget`, `long_path_from_25_rows` | `sorting a Done column of 2000 cards took 91.92085ms at best, want at most 10ms`; `a Done column of 25 rows allocates 235 times and one of 24 rows 234: want at least 2 more at 25, where the sort by keys starts` | **caught** (3 of 3 runs) |
+| The key sort cut, the keys left in the order of the rows | `order/25_rows`, `order/1000_rows` | `a Done column of 25 cards is in the order` (the two lists follow); `a Done column of 1000 cards is in the order` | **caught** (3 of 3 runs) |
+| The cutoff removed, every column sorted by its keys | `long_path_from_25_rows` | `a Done column of 25 rows allocates 237 times and one of 24 rows 236: want at least 2 more at 25, where the sort by keys starts` | **caught** (3 of 3 runs) |
+
+Repeat from the repository root with
+`go test -count=1 -run '^TestBoardSortsALongColumnByItsKeys$' -v ./internal/app`.
+
+## The start hint follows `[agents] name_hint`
+
+`agent_name_hint_test.go` runs the Claude Code SessionStart hook in the
+daemon, from inside a pane, against real daemons: one with no config, one
+with `name_hint = " OFF "` in config.toml, and one where a session override
+of `on` is set over the file. `TestSessionStartHintFollowsNameHint` checks
+that the default hint tells the agent to name its pane, that off drops that
+line and says not to rename the pane or the session, that the override
+brings the line back, and that the other lines stay in every case.
+
+Run on 2026-11-13 on macOS (arm64). The branch passes. The control is the
+branch with one change.
+
+| Control | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| The hook never reads the option (`out.NameHintOff = false` in `agentHook`) | `TestSessionStartHintFollowsNameHint` | `with name_hint off the hint still names the pane, or lacks the word not to` | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestSessionStartHintFollowsNameHint$' -v .`.
+
+## ACP version 2 in a protocol pane
+
+`agent_protocol_v2_test.go` runs the stand-in agent in `testdata/fakeacp`
+with `-versions=1`, `2`, `1,2` or `none`, in a pane start-agent --protocol acp
+opens, with `[agents] acp_version = 2` in the config, and once with the
+default. The tests check that a version 2 turn ends on the agent's idle state
+after its reply, a command permission reads needs_input and is answered in the
+pane, a whole message that replaces a streamed one is shown again, the plan,
+notice, compaction, commands and an unknown update kind each show, a cancel
+ends the turn after the agent's last words, requires_action with no question
+reads needs_input, a question the agent withdraws leaves the pane, a version 1
+agent asked for 2 is spoken to as version 1 on one connection, an agent that
+refuses both versions is started again for version 1 and both refusals are
+named, and a version 2 agent with the default says how to turn version 2 on.
+
+Run on 2026-11-13 on macOS (arm64). The branch passes all four tests. Five
+controls, each this branch with one change.
+
+| Control | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `Session.Prompt` in `internal/acp` returns end_turn on the version 2 prompt answer | `TestProtocolPaneACPv2TurnAndPermission` | `the turn ended before its reply`, then `the agent never read needs_input` | **caught** |
+| `acp.Connect` gives up after the version 2 refusal, with no fresh connection for 1 | `TestProtocolPaneACPVersionNegotiation` | `the pane never showed ... the agent refused ACP version 2 \| and version 1` | **caught** |
+| The ACP adapter never watches `PermissionRequest.Withdrawn` | `TestProtocolPaneACPv2CancelAndWait` | `the pane never showed answered: cancelled (the agent withdrew the question) \| WITHDRAWN: cancelled` | **caught** |
+| `Session.onAgentState` ignores requires_action | `TestProtocolPaneACPv2CancelAndWait` | `the agent never read needs_input` | **caught** |
+| A whole agent_message is appended like a chunk | `TestProtocolPaneACPv2TurnAndPermission` | `the pane never showed Draft ans \| the agent replaced its message: \| FINAL ANSWER: the bug is fixed` | **caught** |
+
+The wire shapes of both versions, the echo of version 2 by a version 1 agent,
+`-32022`, a stale idle and an idle before the prompt answer are held by the
+golden files in `internal/acp/testdata/golden` (now
+`acp/testdata/golden`, since the package became `tuios.dev/acp`). The frames are under
+`TUIOS_E2E_FRAMES`. Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestProtocolPaneACP' -v .`.
+
+## A pane recorded to an asciicast file replays to its screen
+
+`TestRecordPaneWritesACastThatReplaysToTheScreen` prints rows in a detached
+pane, starts `tuios record-pane`, prints text around a one second sleep,
+marks the moment, resizes the pane to 50x12, prints a line longer than 50
+columns, takes the daemon's capture, marks again and lets the shell exit. It
+parses the .cast, replays every event up to the second marker through
+tuios.dev/vt (an r event resizes the emulator), and wants the screen the
+capture holds, with the rows from before the start on it.
+
+`TestRecordPaneMarksTheRailAndStopsOnDemand` attaches a client to a session
+of two panes, records one, and wants `rec` on that pane's rail row and
+`"recording": true` on it alone in `list-windows`. It stops the recording,
+reads the file at once for the output sent just before the stop, and wants
+the mark gone with the pane still there. A second recording with
+`--max-size 4096` must end by itself with a `size limit` marker.
+
+Run on 2026-11-13 on macOS (arm64, go1.27.4), branch `untangle/cast-export`
+rebased on origin/main 0152f166d. Both tests pass on the branch. Three
+controls, each a one-line change to `internal/session/pane_record.go`, each
+built into its own binary and run with
+`-run '^TestRecordPane'`:
+
+| Control | The test fails with | Result |
+| --- | --- | --- |
+| The `writeSnap` call left out of `verbRecordPane`, so the cast starts with live output | `the replayed screen differs from the capture` (record_pane_test.go:196) | **caught** |
+| The resize branch of `paneRecorder.take` returning before it writes the r event | `no r event for the resize to 50x12` (record_pane_test.go:166) | **caught** |
+| `pty.recording.Store(true)` left out of `verbRecordPane` | `list-windows: want recording on ... only` and `the rail marks the recorded pane` timed out | **caught** |
+
+In each control the other test still passed, so each change fails only the
+test that covers it.
+
+The .cast files, `transcript.txt` (header, every event, the replayed screen
+and the capture) and `rail-recording.txt` (the client's screen while the
+pane records) are under `TUIOS_E2E_FRAMES`, in each test's folder. Repeat
+from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRecordPane' -v .`.
+
+## A left press during a pane resize cancels the resize
+
+`TestALeftPressDuringAResizeCancelsTheResize` (drag_during_resize_test.go)
+holds the right button on A, presses the left button on C's title bar,
+carries it to the board's top left corner and releases both. It is the
+gesture the nightly FuzzModel run 43367280897 shrank to
+(`internal/app/testdata/fuzz-repros/layout-overlap-drag-to-the-corner.txt`).
+
+Run on 2026-11-13 on macOS. The branch passes.
+
+| Control | The test fails with | Result |
+| --- | --- | --- |
+| Main (9d9eb6adc), no `CancelWindowResize` | `the panes are where the tree has them after the left button comes up`: C at `X:-10 Y:0 60x19` overlaps A at `X:0 Y:0 60x38` | **caught** |
+
+The frames (`1-before`, `2-held`, `3-after-release`) are under
+`TUIOS_E2E_FRAMES`, in the test's folder. Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestALeftPressDuringAResizeCancelsTheResize$' -v .`.
+
+## The New task sheet stops on invisible characters
+
+`TestTaskCaptureStopsOnInvisibleCharacters` files four cards from the New
+task sheet in one session, whose pane works in a folder of no repository,
+with no agent on the PATH. Each draft is pasted. A plain draft (t1) is added
+on the first enter. A title that ends in 45 Unicode tag characters, and is
+over 200 bytes only because of them (t2), stops the first enter: the sheet
+stays open, shows "Removed 45 invisible characters" once and not that the
+title is too long, and adds no card; the next enter adds the card with the
+title and the prompt as shown. A prompt that ends in a zero-width space and
+the 45 tags (t3) stops enter on the Project pill the same way, with "Removed
+46 invisible characters" shown in the task. A 198-byte title with the tags
+(t4) stops ctrl+enter on the Project pill before the sheet says no agent is
+installed; the next ctrl+enter says it, and enter adds the card. A last
+draft has no title, only a prompt that ends in a zero-width space: the first
+enter stops with "Removed 1 invisible character", the next says to write the
+task first, and no card is added. At every stop the composer's notice is the
+one notice: the sheet's own line does not also say to write the task first.
+The cards are read back with get-task, and the card count is held for a
+second after each stop.
+
+Run on 2026-11-13 on Linux (x86_64). The branch passes.
+
+| Control | Row | The test fails with | Result |
+|---------|-----|---------------------|--------|
+| Main (c0384eb9f) | title (t2) | "task_capture_invisible_test.go:168: waiting for the notice \"Removed 45 invisible characters\": tuitest: WaitForDesc timed out after 10.002s waiting for custom condition" | **caught** |
+| The check cut from taskCaptureFile | title (t2) | "task_capture_invisible_test.go:168: waiting for the notice \"Removed 45 invisible characters\": tuitest: WaitForDesc timed out after 10.002s waiting for custom condition" | **caught** |
+| The stop's result ignored (`parts, _ := s.ed.SubmitParts()` with no stop, so every stop also says to write the task first) | title (t2) | "task_capture_invisible_test.go:168: ASSERTION: the stop also says to write the task first" | **caught** |
+| The focus left on the pill at a stop | prompt (t3) | "task_capture_invisible_test.go:185: waiting for the notice \"Removed 46 invisible characters\": tuitest: WaitForDesc timed out after 10.003s waiting for custom condition" | **caught** |
+| The check placed after the title checks | title (t2) | "task_capture_invisible_test.go:168: waiting for the notice \"Removed 45 invisible characters\": tuitest: WaitForDesc timed out after 10.004s waiting for custom condition" | **caught** |
+| The check placed after the no-agent check | title (t2) | "task_capture_invisible_test.go:168: waiting for the notice \"Removed 45 invisible characters\": tuitest: WaitForDesc timed out after 10.004s waiting for custom condition" | **caught** |
+
+The sheet after each stop is saved under `TUIOS_E2E_FRAMES`. Repeat from
+`e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestTaskCaptureStopsOnInvisibleCharacters$' -v .`.
+
+## The Inbox peek keeps a menu's columns and lists only options it can choose (#2065)
+
+`TestInboxPeekAnswersAnApproval` now checks that the peek keeps the cursor
+glyph of Claude Code's active row and that row's number sits in the column of
+the next row's. `TestInboxPeekListsOptionsOnlyWhenTheRuleChooses` loads a user
+manifest whose rule takes typed text and esc but no number, on a screen with a
+numbered list, and checks that the peek shows the dialog lines and no numbered
+option list.
+
+Run on 2026-11-13 on macOS. The branch passes both.
+
+| Control | Test | The test fails with | Result |
+|---------|------|---------------------|--------|
+| Main (a086dffc3), the title filter on dialog lines | `TestInboxPeekAnswersAnApproval` | "ASSERTION: the active row lost its cursor glyph" and "the active row starts at column 59, the next at 60" | **caught** |
+| Main (a086dffc3), the option list with no Offers(choose) test | `TestInboxPeekListsOptionsOnlyWhenTheRuleChooses` | "ASSERTION: the peek lists option 1 \"Bug fix\", which the rule cannot choose" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestInboxPeek' -v .`.
+
+## An unnamed workspace's tab shows its number once (#1841)
+
+`TestDockTabFormatLeavesAnUnnamedNameEmpty` sets
+`dock_workspace_tab_format = "{index} {name}"`, opens a window on workspace 2
+and names it `api`, and reads the dock row: the unnamed tab reads `1` and the
+named one `2 api`. Its `default` case, with no format, checks the old look:
+`1` and `api`.
+
+Run on 2026-11-13 on macOS. The branch passes both cases.
+
+| Control | Case | The test fails with | Result |
+|---------|------|---------------------|--------|
+| Main (a086dffc3), where `{name}` is the number for an unnamed workspace | index and name | "ASSERTION: the dock row holds \"1 1\"" | **caught** |
+| Main (a086dffc3) | default | passes, as it must: the default look did not change | not a control |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestDockTabFormatLeavesAnUnnamedNameEmpty$' -v .`.
+
+## Text typed into an agent loses hidden characters; send-text does not (#2076)
+
+`TestAskAgentRemovesHiddenTextAndSendTextDoesNot` asks a stand-in agent that
+prints each line it reads as hex. The question holds a sentence in tag
+characters, a zero-width space and a bidi override, and also a keycap, an
+emoji joined with a zero-width joiner and the England flag. The agent must
+read it without the hidden characters and with the emoji whole, and the
+result must give `invisible_removed` as the count. The same bytes through
+`send-text` must reach the agent unchanged.
+
+Run on 2026-11-14 on macOS. The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The `invisible.StripHidden` call taken out of `askAgent` | "ASSERTION: the agent did not read the question clean with its emoji whole" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestAskAgentRemovesHiddenTextAndSendTextDoesNot$' -v .`.
+
+## worktree new --prompt types the brief into the agent (discussion #2080)
+
+`TestWorktreeNewTypesPrompt` runs `tuios worktree new feat/brief --agent
+claude --detach --prompt '...'` against the fake claude of `fanFixture`, which
+drops keys until its input box is live and prints `GOT:` and each line it
+reads. The command must say the prompt was taken, the pane must show the
+brief as soon as the command returns, the session must hold the agent's pane
+alone, and `worktree ls` must say `sent`. `--prompt` without `--agent` must
+fail and make no worktree.
+
+Run on 2026-11-14 on macOS. The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The `deliverFanPrompt` call taken out of `verbNewWorktree` | "ASSERTION: worktree new does not say the prompt was taken", "ASSERTION: the agent never received the prompt", and `worktree ls` reads `pending` | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestWorktreeNewTypesPrompt$' -v .`.
+
+## A restored pane gets the saved tab key in HERDR_TAB_ID
+
+A restored shell started with HERDR_TAB_ID built from its workspace number,
+not the workspace's saved tab key, so `herdr tab get` on it answered
+`tab_not_found` or named another tab. The restore starts the shells before
+the saved state lands, and `herdrTabFor` read keys that only a later state
+change published. `restoreSessionOffers` now publishes the saved keys before
+the first shell starts. `TestHerdrTabMoveKeepsTabIDs` moves a tab so that no
+key equals its workspace number, restarts the daemon, and checks that every
+restored pane's HERDR_TAB_ID is the id its tab had before the restart, and
+that `tab.get` on it names that tab.
+
+Run on 2026-11-14 on Linux. The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The `publishTabKeys` call taken out of `restoreSessionOffers` | "the restored pane on workspace 3 (EDIT) started with the wrong HERDR_TAB_ID, want w...:t1" (the pane shows `TAB=w...:t3:END`) | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestHerdrTabMoveKeepsTabIDs$' -v .`.
+
+## A held config.toml change leaves the dock once it is applied
+
+`TestAWideningReloadSaysItWaits` widens `[agents.permissions]` from a file
+change, with `[notifications] warning_duration = 60` so no timer can take a
+message off inside the test. The dock must say "change waits" and never
+"errored", and after `tuios config apply` the message must leave the dock.
+
+Run on 2026-11-14 on macOS. The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The `clearClosedInboxAlerts` call taken out of `applyInboxEvents` | "the dock still says the change waits after tuios config apply" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestAWideningReloadSaysItWaits$' -v .`.
+
+## hosts setup --tailnet in a pane draws its summary once
+
+`TestSetUpTailnetInAPaneDrawsTheSummaryOnce` runs `tuios hosts setup
+--tailnet --only buildbox` in a tuios pane at 110 x 34. The daemon keeps a
+host change a pane makes, so the setup's view must say the change waits, and
+the pane must show the "Your tailnet" block once.
+
+Run on 2026-11-14 on macOS. The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| `setupBase` prints `configWaitsNote` while the program runs, as `applyHostNow` did | "ASSERTION: the pane shows the Your tailnet block 2 times, want 1" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestSetUpTailnetInAPaneDrawsTheSummaryOnce$' -v .`.
+
+## A copy's rate is what the far side wrote
+
+`TestACopysRateIsWhatTheFarSideTook` copies 600 small text files and one
+48 MiB text file to build over a link held to 4 MiB/s each way, with a
+300 ms round trip and 16 MiB of buffer on the way up. Every 100 ms it reads
+the rate in the transfer list and the bytes on build's disk, part files
+included. The rate may not be more than 1.5 times, plus 1 MiB/s, what build
+wrote in the last five seconds.
+
+Run on 2026-11-14 on macOS. The branch passes three runs in a row, with the
+rate never over what landed.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| `sample` records `done` (bytes handed to the link) instead of `acked` | "ASSERTION: the transfer list showed 7.5 MiB/s while build wrote 1.5 MiB/s in the last five seconds" | **caught** |
+
+The same test with random bytes passes on both builds: without compression
+the link's credit window keeps the bytes sent close to the bytes written. So
+the test uses text, as the film's folder was.
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestACopysRateIsWhatTheFarSideTook$' -v .`.
+
+## The board's header counts the agents auto starts
+
+`TestTheBoardCountsWhatAutoStarts` turns a board with two open cards and an
+ask-first card to auto, at a cap of 2. Both open cards start, none waits, so
+the run count is the only change the header can show. It must read
+"2 running". `TestTheBoardTurnsOnAuto` missed this: its cap of 1 leaves a
+card waiting, and that change publishes the counts with it.
+
+Run on 2026-11-14 on macOS. The branch passes both tests.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| `autoPass` publishes only a change of waiting cards and notes, as before | "waiting for the header's run count" timed out; the header reads "Dispatch Auto  0 running" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestTheBoardCountsWhatAutoStarts$' -v .`.
+
+## The cockpit thread streams in place
+
+`TestCockpitThreadStreamsInPlace` streams one Claude Code turn into a followed
+thread: a prompt sent from the reply area, a thought, three commands named by
+the hooks before the transcript has them, results that land late (one fails
+and its card grows), and a long reply. It records every frame and holds each
+pair to the follow rules: a line keeps its row or moves up by the lines added
+under it, and no band of blank rows is left under the newest line.
+
+Run on 2026-11-15 on macOS. The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main (a new prompt anchored at the top) | 8 of 15 frames: "20 blank rows under the newest line, 3 at rest" when the prompt lands, and "a line moved down 1 rows" when each call lands under the activity row | **caught** |
+| The echo keeps a blank line under its state line | "frame 2 (prompt): a line moved down 1 rows" | **caught** |
+| The activity row drawn under the thread as before, with no anchor | passes: once the anchor is gone, the old row and the card it gives way to take the same row | not a control of this test; `TestCockpitThreadCards` (cockpitActivityRow) checks the card lands on the row's row |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestCockpitThreadStreamsInPlace$' -v .`.
+
+## Message cards name the other agent, and a jump comes back
+
+`TestCockpitThreadMailCards` runs two scripted agents that mail each other
+through the real CLI, and a third that closes. alpha's thread must draw each
+send as a message card that names beta by its name and harness, mark gamma
+closed, open beta's thread on a click on its name, and go back with `ctrl+o`
+to the row it was read at.
+
+Run on 2026-11-15 on macOS. The branch passes the test.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| A build of origin/main, which has no message cards | "no message card in alpha's thread" | **caught** |
+| `ckPeerGo` does not push the jump | "ctrl+o did not go back to alpha" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestCockpitThreadMailCards$' -v .`.
+
+## A narrowed agents view says so, and esc shows every agent
+
+`TestCockpitNarrowedListSaysSoAndEscShowsAll` narrows the fleet of 12 with
+`name:scratch`. The header must say "1 of 12 agents · esc shows all". esc,
+which the key bar names "clear search", must bring every agent back, and so
+must an empty search after a second selector.
+
+Run on 2026-11-15 on macOS. The branch passes three runs in a row. On main
+the chip is missing. Without the chip check, main still fails at esc: the
+box shows its placeholder, the key bar says "esc close", and one agent is
+listed, the state the audit found.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| `cockpitShowAll` empties `Select` and leaves the parsed selector, as the esc clear did | "ASSERTION: esc did not bring every agent back" | **caught** |
+| The header chip is not drawn | "ASSERTION: the narrowed list does not say how much it shows" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestCockpitNarrowedListSaysSoAndEscShowsAll$' -v .`.
+
+## A question in the agents view shows its options as keys
+
+`TestCockpitQuestionShowsItsOptionsAsKeys` paints Claude Code's
+AskUserQuestion form in a pane and runs the PermissionRequest hook for it.
+The row must say "Asks  Which color for the test?", the card must show the
+form's options with "1-5 choose" in the key bar, 2 must ask and send
+nothing, and enter must send 2 to the pane.
+
+Run on 2026-11-15 on macOS. The branch passes three runs in a row. On main the
+row reads "Allow  approve AskUserQuestion" and the card offers only dismiss.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The card draws no option buttons | "ASSERTION: the question is not a question with its options on the card" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestCockpitQuestionShowsItsOptionsAsKeys$' -v .`.
+
+## Links in the cockpit open on a click
+
+`TestCockpitLinksOpenOnClick` clicks a Markdown link, a bare URL in an answer
+and a URL in a tool's command in the agents view's thread, and opens the
+Markdown link again with `gx` in copy mode. It reads the link opener's record.
+Before the clicks it puts the pointer on the tool line's URL, which is plain
+text, and waits for the underline.
+
+Run on 2026-11-15 on macOS. The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| `cockpitLinkClick` not called from `CockpitClick` | "a click on the Markdown link: the opener was started with []" | **caught** |
+| `drawCockpitLinkHover` not called | "the hovered URL never underlined" | **caught** |
+| The `gx` branch cut from `handleCockpitCopyKey` | "gx in copy mode: the opener was started with" the three clicked links only | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestCockpitLinksOpenOnClick$' -v .`.
+
+## Answer keys in the agents view say why they did nothing
+
+`TestCockpitAnswerKeysNeverFailInSilence` presses a on a held approval the
+moment its card is drawn. The card must say "Not answered ... press a again".
+Then enter, from a client attached to another session, must end the hold.
+`TestCockpitPlanCardSaysWhyItIsNotApproved` holds a 61-line plan. a before the
+end must say on the card that it did not approve, and how many lines are left.
+After the rebase onto the train (#2104 rewrote the plan hint, which no longer
+names a key to approve) its check of the hint was dropped.
+
+Run on 2026-11-15 on macOS. The branch passes both tests three runs in a row.
+Main fails both: the refusal was a toast only. The hand back on its own fails on main three runs of three.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| `refuseAnswer` shows the toast and records no note | "ASSERTION: a pressed before the card was read did nothing the card shows" and "ASSERTION: a on a plan not read to its end did not say why on the card" | **caught** |
+| `InboxActivate` jumps before the hand back is sent, as before | "ASSERTION: the hold ends when enter hands the approval back to its pane" (still 1 held; the daemon refused the hand back as not_human) | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestCockpit(AnswerKeysNeverFailInSilence|PlanCardSaysWhyItIsNotApproved)$' -v .`.
+
+## Long code lines in the cockpit thread
+
+`TestCockpitThreadCodeBlockWrap` reads an answer with a 300-column Go line at
+120 columns: the cut line ends in a cut mark in the mute ink, `W` wraps it
+with a continuation mark on each later row, copy mode yanks the wrapped rows
+as the one line, and `W` again cuts it.
+
+Run on 2026-11-15 on macOS. The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main (the line cut by diffview, its ellipsis in the code's ink) | "the cut mark is drawn in {2 0 255 250 241}, not in the mute ink" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestCockpitThreadCodeBlockWrap$' -v .`.
+
+## Sideways scroll of a cockpit code block
+
+`TestCockpitThreadCodeBlockScroll` reads an answer with a 300-column Go block
+and a 2000-line block under it, at 120 columns: `)` scrolls the wide block,
+every line of it, with a mark in the gutter and the 2000-line block left
+alone; `)` stops at the widest line's end; shift and the wheel bring it back
+and stop at its start; a sideways wheel scrolls it.
+
+Run on 2026-11-15 on macOS. The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The branch under it, feat/cockpit-code-blocks (no scroll) | ") did not scroll the wide block" | **caught** |
+| The card key without the scroll count (the card is kept, so the scroll never shows) | ") did not scroll the wide block" | **caught** |
+| The wheel not routed to the block (`CockpitCodeWheel` never called) | "shift and the wheel did not bring the block back to its start" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestCockpitThreadCodeBlockScroll$' -v .`.
+
+## Copy a cockpit code block
+
+`TestCockpitThreadCodeBlockCopy` copies the 300-column Go block by a click on
+`copy` in its header, and the 2000-line block, which the daemon cuts at
+8 KiB, with `C`: the paste buffer holds the code (not the drawn rows), and
+the status line gives the line count and says when the thread has only part
+of the block.
+
+Run on 2026-11-15 on macOS. The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The branch under it, feat/cockpit-code-scroll (no copy) | "the Go block's header has no copy" | **caught** |
+| The header drawn with `copy` but without its hit | "the click copied" (the old buffer) | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestCockpitThreadCodeBlockCopy$' -v .`.
+
+## The Talked with line names who an agent mailed, newest first
+
+`TestCockpitTalkedWith` has alpha mail four agents through the real CLI and
+beta reply last. alpha's header must show a chip per agent with its count,
+newest exchange first, fold what does not fit at 80 columns into a "+N" chip
+that opens the rest, and show no line for an agent with no mail.
+
+Run on 2026-11-15 on macOS. The branch passes the test.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| A build of origin/main, which has no Talked with line | "no Talked with line in alpha's header" | **caught** |
+| `ckTalkedWith` keeps the ring's order and does not sort by the newest exchange | "the chips are not newest first" (beta, gamma, delta, eps) | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestCockpitTalkedWith$' -v .`.
+
+## File paths open in quick look
+
+`TestPanePathsOpenInQuickLook` prints a path that is there, one that is not
+and a URL in a pane, from a project folder. It waits for the underline on the
+first path, checks the missing one stays plain, ctrl+clicks the URL (the link
+opener's record) and the path (quick look from line 120), and presses `e`
+there (the editor's record holds `+120` and the path).
+`TestCockpitPathsOpenInQuickLook` clicks a relative path and a `~/` path in
+the agents view's thread and waits for quick look from line 120 each time.
+## Mouse selection in the agents view, and clicks in copy mode
+
+`TestCockpitThreadMouseSelects` drags from the prompt card into the code
+block, takes Copy as Markdown from the right click menu, double clicks a
+path, triple clicks a line, and in copy mode clicks a word and copies it with
+`b v e y`. `TestCopyModeClickMovesTheCursor` clicks a word in a pane's copy
+mode and in quick look's, and drags in quick look's. Both read the clipboard
+from the host stream.
+
+Run on 2026-11-15 on macOS. The branch passes both tests.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The `panePathAt` fallback cut from `LinkHoverAt` | "the path never underlined" | **caught** |
+| `pathThere` takes every path as there | "the missing path is underlined" | **caught** |
+| `OpenQuickLookPath` drops the line | "ctrl+click on the path: quick look did not show os.go from line 120" | **caught** |
+| `cockpitLineLinkAt` never calls `canvasPathAt` | "a click on ~/proj/internal/app/os.go:120: quick look did not show os.go from line 120" | **caught** |
+| `cockpitPathDir` returns "" | "a click on in internal/app/os.go:120: quick look did not show" (the relative path) | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^Test(Pane|Cockpit)PathsOpenInQuickLook$' -v .`.
+
+## The rename field selects, and a selection looks the same both ways
+
+`TestRenameFieldSelects` selects "gamma" right to left and "alpha" left to
+right in the window rename, reading the cells: one ground for the selected
+cells, and the caret as the underlined cell at the moving end.
+`TestComposerSelectionLooksTheSameBothWays` does the same in the new agent
+sheet's task box, and no selected cell may be reversed.
+`TestRenameFieldWordKeys` moves by words with each terminal's bytes.
+
+Run on 2026-11-15 on macOS. The branch passes all three, three runs in a row.
+On main `TestRenameFieldSelects` and `TestComposerSelectionLooksTheSameBothWays`
+fail: shift with an arrow selects nothing in the field, and right to left the
+composer draws the first selected cell reversed. `TestRenameFieldWordKeys`
+passes on main too: those four spellings already moved by words in the window
+rename, so it guards them and is not a negative control.
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^Test(RenameField|ComposerSelection)' -v .`.
+
+## The agents view marks agents that work in one folder
+
+`TestCockpitWarnsWhenAgentsShareAFolder` starts two agents at work in one
+folder, an idle agent in it too, and a third working agent in a folder of its
+own. The two rows must say "shared folder", and the idle and the lone ones must
+not. The new agent sheet, opened in the shared folder, must say "2 agents work
+here. A worktree is safer."
+
+Run on 2026-11-15 on macOS. The branch passes three runs in a row. Main fails:
+no row says it.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The row's mark is not drawn | "ASSERTION: the two agents in one folder are not marked" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestCockpitWarnsWhenAgentsShareAFolder$' -v .`.
+## The reply editor shows one overlay at a time
+
+`TestReplyEditorShowsOneOverlayAtATime` sends one reply from the agents
+view's reply editor, so its history holds "hi", then opens the two overlays
+the editor has over the draft. With the @ list open on "hello @", ctrl+r
+must show the history search alone, and enter must load "hi" with no list
+left over the shorter draft and no crash screen. esc in the search must give
+the list back while the cursor is still in the @ word, and a list closed with
+esc must stay closed after the search opens and closes. Last, ctrl+g with the
+list open runs an external editor that writes "hi", and the draft must take
+it with no list drawn over it and no crash screen.
+
+Run on 2026-11-15 on Linux (x86_64). The branch passes the test.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main (row H) | "composer_overlays_test.go:205: ASSERTION: the @ list is drawn with the history search" | **caught** |
+| The search guard in syncMention cut (row H) | "composer_overlays_test.go:205: ASSERTION: the @ list is drawn with the history search" | **caught** |
+| The re-sync in change cut (row E) | "composer_overlays_test.go:257: ASSERTION: the client crashed while waiting for the draft hi"; the frame shows "runtime error: slice bounds out of range [7:2]" | **caught** |
+| The re-sync when the search closes cut (row X) | "composer_overlays_test.go:228: ASSERTION: the search closes and the @ list is open again" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestReplyEditorShowsOneOverlayAtATime$' -v .`.
+| `cockpitMousePress` not called from `handleMouseClick` | "the drag copied nothing" | **caught** |
+| `gridSelectWord` does nothing | "the double click copied nothing" | **caught** |
+| `gridPoint` does not move the cursor | "the drag copied" the wrong text | **caught** |
+| `quickLookCopyPress` not called from `handleMouseClick` | "a click in quick look's copy mode: v e y copied \"alpha\"" | **caught** |
+| The copy grid clause cut from `FilterMouseMotion` | "a drag in quick look's copy mode: nothing reached the clipboard" | **caught** |
+
+The cockpit needs no clause of its own in the filter: motion over the agents
+view already reaches Update for its hover, so cutting the clause leaves the
+cockpit drag working. The clause is for quick look.
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^(TestCockpitThreadMouseSelects|TestCopyModeClickMovesTheCursor)$' -v .`.
+
+## A drag that starts on a link in the agents view selects
+
+`TestCockpitDragFromALinkSelects` presses on a bare URL in the thread and drags off it. The drag must copy the text from the URL on, and the link opener must not run for a second after. A plain click on the URL must then open it. A link opened on the press, so the drag that #2122 added could not start on one. Run on 2026-11-15 on macOS; the branch passes 3 of 3, with `TestCockpitLinksOpenOnClick`.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The branch before this change: `CockpitClick` opens the link on the press (`cockpitLinkClick`, as #2113 landed it) | "ASSERTION: a drag that starts on a link opens no link" | **caught** |
+
+## A process the daemon started (B3)
+
+`internal/session/spawn_trust.go` places a caller by the nearest process the daemon recorded starting: the daemon itself, a pane shell, a hosted pane's process or a hook shell, each but the daemon matched by its start time. Each control cut one line, built, and ran the named test on Linux on 2026-11-16.
+
+| Control | Cut | Test that fails | Verdict |
+| --- | --- | --- | --- |
+| The adopted shell is recorded | `adoptPTY`: the `pty.procStart = processStart(pty.proc)` line cut | `TestAPaneProcessStaysInItsPaneAfterTheKeeperTakesOver` (the probe after the takeover exits 0, and `probe-after` is in the ring as `claimed_human`) | **caught** |
+| A shared process is no root | `spawnRootFrom`: `!d.sharedProcess && cur == d.selfPID` made `cur == d.selfPID` | `TestASharedProcessDaemonPlacesOnlyWhatItStarted` ("a child of the shared process is placed inside a pane") | **caught** |
+
+The positive half of the e2e test is the probe before the upgrade, refused while the pane shell is the daemon's child, and the same call from the test process, served. On origin/main the test fails on the probe after the takeover: the hole was there before this change.
+
+## A move while the pane announces folders
+
+`TestMoveKeepsItsWorkspaceWhileThePaneAnnouncesFolders` in `workspace_move_facts_test.go`. The pane's shell reports a new folder every 20 ms, and the move key sends the pane to another workspace. The move must stand.
+
+| Control | How | Tests that fail | Verdict |
+| --- | --- | --- | --- |
+| The released behaviour | origin/main with this branch's e2e directory, which is the `noteTreeOpLocked` call in `PublishLiveFacts` cut | `TestMoveKeepsItsWorkspaceWhileThePaneAnnouncesFolders` ("the session shows workspace 1, want 2"), 11 of 20 | **caught** |
+
+## A split after the reshape rounds
+
+`TestMixedVersionsReshapeOneTree` in `multiclient_mixed_versions_test.go`. The 15 rounds of resize and rotate keys pressed at the same moment leave the split ratio where the order of the keys put it. At 0.70 the focused pane is 36 cells wide, so the split is refused with "This pane is too small to split". The test now equalizes the split before the final split. Run on Linux on 2026-11-16 against v0.12.1 and a build of main.
+
+| Control | How | Tests that fail | Verdict |
+| --- | --- | --- | --- |
+| The pane is too narrow to split | After the equalize, `<<<<<<` on the second client, and a wait for one layout | `TestMixedVersionsReshapeOneTree` ("the new pane on the first client: window count never reached 3"), 7 of 7: 3 with two new clients, 2 with a v0.12.1 first client, 2 with a v0.12.1 daemon | **caught** |
+| The test before this change | origin/main | Same failure, 1 of 4 with a v0.12.1 first client. With two new clients and 60 rounds in place of 15, 2 of 6 | **caught** |
+## run at the first prompt, and a slide after a slow frame
+
+Run on Linux on 2026-11-16. The real binary, `nice -n 19`, GOMAXPROCS=4.
+
+`TestRunWaitsForTheFirstPromptAfterADMark` in `run_first_prompt_test.go`. The shell's first PROMPT_COMMAND sends D, prints a line, waits a second, then sends A. The test waits for the line and calls run. This is the gap `TestFindPortsAndStartedBy` hit now and then at its first run.
+
+`TestASlowFrameDoesNotTurnTheNextSwitchIntoACut` in `internal/app/workspace_slide_cost_test.go`. One or two slow frames among quick ones must not stop the next slide. This is why `TestWorkspaceSwitchSlides` failed at the slide back ("nothing was typed mid-slide").
+
+| Control | How | Tests that fail | Verdict |
+| --- | --- | --- | --- |
+| run takes any mark as a started shell | origin/main | `TestRunWaitsForTheFirstPromptAfterADMark` ("the shell in window sh is not at its prompt"), 3 of 3 | **caught** |
+| The smoothed frame cost | `tooSlow` as `s.cost > frame`, with `cost += (d - cost) / 4` | `TestASlowFrameDoesNotTurnTheNextSwitchIntoACut`: "one frame descheduled" and "two slow frames" | **caught** |
+| The same, end to end | origin/main, two runs of `-count=10` side by side | `TestWorkspaceSwitchSlides`, 5 to 8 of 20 per batch, among them "nothing was typed mid-slide". A trace showed one frame of 155 ms before the key, a cost of 43 ms, and the switch drawn as a cut | **caught** |
+
+## A lease that ends, and the input a host link follows
+
+Run on Linux on 2026-11-16. The real binary, `nice -n 19`.
+
+`TestPhoneStreamsAPaneAndAnswersTheInbox` in `stream_pane_test.go` now waits for the pane to be 100x30, as a stream with no lease reads it, before the shell reads its size. A lease ends when the daemon sees the stream close, and at most `leaseInterval` after the last resize a lease made.
+
+`TestRelayCountsOnlyThePersonsInput` in `internal/session/relay_use_test.go`. The relay to a host counts only `MsgInput` frames as the person using the host.
+
+| Control | How | Tests that fail | Verdict |
+| --- | --- | --- | --- |
+| The test reads the size before the lease ends | The wait cut, and a lease frame (L 40x10) sent just before the close | `TestPhoneStreamsAPaneAndAnswersTheInbox` ("the pane did not go back to the size asked for", BACK-10x40), 5 of 5. With the wait and the same lease frame, 5 of 5 pass | **caught** |
+| The test as it was | origin/main | Same failure, 2 of 10 | **caught** |
+| Every byte counts as use | `usedReader` as on main | `TestRelayCountsOnlyThePersonsInput`: "a client's own pushes" and "a split frame header" | **caught** |
+| Resize frames count as use | `MsgResize` counted with `MsgInput` | `TestSSHAgentHostLinkFollowsOnlyThatHostsClients` ("after C attached through the link"), 3 of 20 one at a time, 9 of 18 on two cores | **caught** |
+| The relay as it was | origin/main, three runs of `-count=6` on two cores | `TestSSHAgentHostLinkFollowsOnlyThatHostsClients` ("after C attached through the link"), 5 of 18. A trace showed A's deferred use firing 12 ms after C attached, from frames A's client sent on its own (`MsgUpdateState`) | **caught** |
+
+## The undo offer ends with the undo window
+
+`TestUndoOfferEndsWithTheUndoWindow` sets `agents.undo_window_seconds = 1` and `notifications.duration = 15`, turns the dock's agent alerts off, and waits for the dock to hold no message. In the agents view it dismisses one of two errored items and then snoozes the last one. After each, the offer ("Dismissed ", "Snoozed ") must be on the dock first and then leave it within four seconds, on a frame with no message on the dock that still lists the other item or says "1 snoozed". Last, u must show "Nothing to undo in the last 1s." with the item still snoozed.
+
+Run on 2026-11-16 on Linux (x86_64). The branch passes the test, 3 of 3 in one process.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main (row D) | "inbox_undo_window_test.go:102: ASSERTION: the dismiss offer leaves the dock with the undo window", waited 4.001s with "Dismissed Terminal f18bfd0d. u undoes." still on the dock | **caught** |
+| The limit in showNotification cut (row D) | "inbox_undo_window_test.go:102: ASSERTION: the dismiss offer leaves the dock with the undo window", waited 4.001s | **caught** |
+| The dismiss offer back on `ShowNotification` with `inboxUndoNotice` (row D) | "inbox_undo_window_test.go:102: ASSERTION: the dismiss offer leaves the dock with the undo window", waited 4s | **caught** |
+| The snooze offer back on `ShowNotification` with `inboxUndoNotice` (row Z) | "inbox_undo_window_test.go:114: ASSERTION: the snooze offer leaves the dock with the undo window", waited 4s with "Snoozed Terminal b991bbf6 for an hour. u in the agents…  more" still on the dock | **caught** |
+| The old warning text put back (row W) | "inbox_undo_window_test.go:121: waiting for the warning naming the undo window, with the item still snoozed: tuitest: WaitForDesc timed out after 10.001s waiting for custom condition"; the dock drew "Nothing to undo: a dismiss, a snooze or a settle can be…  more" | **caught** |
+
+Row D is the dismiss offer's check, row Z the snooze offer's and row W the warning's; the test stops at the first row that fails, so rows Z and W run only after row D passes.
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestUndoOfferEndsWithTheUndoWindow$' -v .`.
+
+## A removed device loses its key and its link
+
+`TestRemovedPairedDeviceLosesItsLink` in `pair_remove_test.go` pairs a phone into a real sshd, links a hub daemon through the phone's key, and checks a listing works. It then deletes the `[hosts.phone]` table by hand and leaves the key line, as `tuios hosts remove` did before. On the open link the next listing must be refused, and after a restart of the far daemon `send-text` must be refused too. `tuios hosts remove phone` must then remove the `tuios-pair:phone` line, leave the person's own key byte for byte with mode 0600, and a new ssh login with the phone key must fail. `TestHostRemoveKeepsTheTableWhenTheKeyStays` makes `authorized_keys` unreadable (mode 000) and then `~/.ssh` unwritable (mode 0500). Each time `tuios hosts remove build` must fail, keep `[hosts.build]`, and leave the file whole.
+
+Run on 2026-11-16 on Linux (x86_64), OpenSSH sshd. The branch passes both tests.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main | `TestRemovedPairedDeviceLosesItsLink`: "the open link still lists panes after its table went", waited 20s. `TestHostRemoveKeepsTheTableWhenTheKeyStays`: "authorized_keys mode 000: hosts remove reported success", "the table went while the key stayed" | **caught** |
+| No refusal of a pinned name with no table (`pinnedWithoutTable` returns false) | `TestRemovedPairedDeviceLosesItsLink`: "the open link still lists panes after its table went", waited 20s | **caught** |
+| `RemoveAuthorizedKeys` matches only `tuios-host=` lines | `TestRemovedPairedDeviceLosesItsLink`: "hosts remove of a device with only its key line left failed", "authorized_keys is not the person's own key alone", "the removed key still opens the link" | **caught** |
+| A read error returns success and the file is written in place (`os.WriteFile`) | `TestHostRemoveKeepsTheTableWhenTheKeyStays`: "authorized_keys mode 000: hosts remove reported success", "~/.ssh mode 0500: the table went while the key stayed", "a failed rewrite changed authorized_keys" | **caught** |
+
+The transcripts are `pair-remove.txt` and `hosts-remove-keys.txt` under `TUIOS_E2E_FRAMES`, in each test's folder. Both tests skip when ssh or ssh-keygen is missing, and the first skips when sshd is missing. Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^(TestRemovedPairedDeviceLosesItsLink|TestHostRemoveKeepsTheTableWhenTheKeyStays)$' -v .`.
+## The command text an OSC 133 C mark captures is bounded
+
+`TestCommandCaptureIsBounded`, `TestCommandCaptureBytesAreBounded` and `TestCommandCaptureKeepsShortCommands` in `vt/semantic_capture_bound_test.go` are kept unit tests of a resource bound. They count the bytes the C marks keep and the bytes their writing allocates, and time nothing. The bound test writes one B, 9000 lines (past the line bound) or 60 lines (under it), and 300 C marks. The C marks must keep at most 16 KiB between them, and writing them must allocate at most 4 MiB. The bytes test writes 60 lines of 398 two-byte runes on a 400 column pane. One C must keep at most 16 KiB, cut at a rune boundary. The short command test holds normal shell use: one command per prompt, a command of three lines, a long command that soft-wraps, and a second C after one B.
+
+Run on 2026-11-16 on Linux (x86_64), pure Go backend. The branch passes all three tests and the `vt` suite with `-short`.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main | `TestCommandCaptureIsBounded/9000_lines`: "300 C marks keep 213299700 bytes of command text, want at most 16384", "writing 300 C marks allocated 38518192864 bytes", 35.7s | **caught** |
+| No line bound in `extractCommandTextFrom` | `TestCommandCaptureIsBounded/9000_lines`: "300 C marks keep 4915200 bytes", "allocated 5335864 bytes" | **caught** |
+| A second C after one B reads again (`prevC` not reused) | `TestCommandCaptureIsBounded/60_lines`: "300 C marks keep 1421700 bytes", "allocated 94049520 bytes" | **caught** |
+| No byte bound (`capBytes` and the loop bound cut) | `TestCommandCaptureBytesAreBounded`: "a C mark on a 400 column pane kept 47819 bytes, want at most 16384" | **caught** |
+
+The ghostty backend was not run: libghostty-vt is not built on this machine. Both backends call the same `captureCommandText`. Repeat from `vt` with `go test -count=1 -run '^TestCommandCapture' -v .`, and with `-tags ghostty` where libghostty-vt is built.
+## Panes cannot take the person's connections
+
+`TestPanesCannotTakeThePersonsConnections` in `pane_conn_cap_test.go` starts a real daemon. A python3 holder in a pane opens connections to the daemon's own socket, sends `{` on each and holds them. A refused connection is told why and closed, so it turns readable, and the holder counts the ones that stay open. Pane 1 asks for 100 and must hold 64. Four children of pane 1, each in a new session with no terminal, ask for 64 each and must hold 0: they are still pane 1's. Pane 2 asks for 10 and must hold 10. 14 more panes ask for 64 each: the 16 panes must hold at most 896 (1024 less the 128 kept for the person). Last, `tuios ls` and `tuios list-windows` from outside every pane must work. The unit subtest `TestFrameBudgetReadsLargeFramesInTurn/a_pane_draws_on_the_other_budget` holds a caller inside a pane, with admin, to the read budget that is not the person's.
+
+Run on 2026-11-16 on Linux (x86_64). The branch passes both: pane 1 holds 64, its setsid children 0 each, pane 2 holds 10, the 16 panes 896, and both commands work.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main | "one pane holds 100 connections, want 64", "a setsid child of a full pane holds 64 connections, want 0" (4 times), then send-text refused once the pool is full | **caught** |
+| The cap per pane keyed on the terminal, not the pane | "a setsid child of a full pane holds 64 connections, want 0" (4 times) | **caught** |
+| No person reserve (the pane pool is all 1024) | "programs in panes hold 970 connections, want at most 896" | **caught** |
+| `readBudgetFor` as on main | `a_pane_draws_on_the_other_budget`: "a caller inside a pane draws on the person's budget" | **caught** |
+
+The transcript is `pane-conns.txt` under `TUIOS_E2E_FRAMES`. The test skips when python3 is missing. Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestPanesCannotTakeThePersonsConnections$' -v .`.
+
+## Daemon children get the environment a pane gets
+
+`TestDaemonChildrenDoNotInheritTheAgentThatStartedTheDaemon` in `daemon_child_env_test.go` starts the daemon with `tuios new --detach` from the environment of an agent's tool call: `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_MESSAGING_TOKEN`, `CODEX_THREAD_ID`, `TUIOS_PANE_ID`, `TUIOS_PANE_TOKEN`, `NO_COLOR` and one ordinary variable. An after-new-window hook, a plugin action and an `exec` line each write `env` to a file. None may keep the agent and pane variables, and each must keep the ordinary one. `TestExecAfterARestartFromAPaneIsNotThatPane` starts the daemon as `restart-server` in pane X does, with `TUIOS_PANE_ID=X` and X restored with its id. An `exec` line that runs `tuios pane-grants --json` must not be placed in X.
+
+Run on 2026-11-16 on Linux (x86_64). The branch passes both. The exec line after the restart reads `"window": "unknown"`.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main | "the hook kept CLAUDECODE=[1] ... TUIOS_PANE_ID=[outer-pane] TUIOS_PANE_TOKEN=[outer-pane-token] NO_COLOR=[1]", the same for the plugin (less the pane variables) and the exec line, and "after a restart from pane X, an exec line is placed in that pane" | **caught** |
+| Hooks start from `os.Environ()` | "the hook kept CLAUDECODE=[1] ... NO_COLOR=[1]" | **caught** |
+| `cleanEnv` without the pane filter | "the plugin kept CLAUDECODE=[1] ... NO_COLOR=[1]" | **caught** |
+| `runExecLine` with no `cmd.Env` | "the exec line kept ...", and "after a restart from pane X, an exec line is placed in that pane" | **caught** |
+
+The transcript of the restart case is `exec-after-restart.txt` under `TUIOS_E2E_FRAMES`. Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^(TestDaemonChildrenDoNotInheritTheAgentThatStartedTheDaemon|TestExecAfterARestartFromAPaneIsNotThatPane)$' -v .`.
+
+## A scrolled pane holds its place in the frame that draws new output
+
+`TestARemoteSendKeysLeavesAScrolledPaneScrolled` in `mouse_test.go` scrolls a daemon pane up ten wheel notches, then types a command into it with `tuios send-keys`. For 1.5 s the newest marker line on screen must stay where the wheel left it. The command's output must not move the view.
+
+The reader goroutine writes output into the emulator at any time. `OS.Update` moves the offset to the anchor, but output can land after the last Update and before the frame. The frame then draws a longer history at the old offset, and the view jumps forward by the lines that just arrived. The next message puts it back. CI saw this once: "a remote key moved the view from REMOTE-171-END to REMOTE-173-END". The fix is `HoldScrollAnchorAt` in `renderTerminal`, which takes the offset from the anchor and the history length the frame reads.
+
+The window is narrow, so each control adds a 40 ms delay before the frame takes the I/O lock while a pane is scrolled. The delay is in a local build only.
+
+Run on 2026-11-16 on Linux (x86_64), with `nice -n 19`, `taskset -c 2,3` and GOMAXPROCS=4.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main, with the delay | "a remote key moved the view from REMOTE-171-END to REMOTE-173-END", 4 of 10 runs | **caught** |
+| The branch, with the delay | passes 10 of 10 runs | fixed |
+
+Without the delay, main passes 30 of 30 runs on this machine, under four busy loops on the same two cores. Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=10 -run '^TestARemoteSendKeysLeavesAScrolledPaneScrolled$' -v .`.
+## The settings panel holds its place across tabs
+
+`TestSettingsPanelHoldsItsPlaceAcrossTabs` reads the rows of the section strip and the footer on Appearance, moves to Backgrounds, and reads them again. Run on Linux on 2026-11-15.
+
+| Control | Test that fails | Verdict |
+| --- | --- | --- |
+| `settingsLayout` sizes the body to the section showing (main before this change) | `TestSettingsPanelHoldsItsPlaceAcrossTabs` (the section strip and the footer move rows on a tab change) | **caught** |
+## An unnamed workspace takes its active pane's OSC 1 name
+
+`TestWorkspaceLabelFollowsIconName` starts a client on workspace 1 and puts a
+pane on workspace 2, which the client does not stream. That pane sends OSC 1,
+and `list-windows` must carry it as `icon_name` and the dock's pill for
+workspace 2 must show it. OSC 0 on that pane must change its title and keep
+the name, and OSC 0 on workspace 1's pane must not label workspace 1. A name
+set with `set-workspace-name` must win, clearing it must give the OSC 1 name
+back, and an empty OSC 1 must take it off the listing and the dock.
+
+Run on 2026-11-13 on macOS (darwin/arm64). The test passes on the branch. Five
+controls: a binary of main (1bc4c5aae), and this branch with one change each,
+each built into its own binary.
+
+| Control | The test fails with | Verdict |
+| --- | --- | --- |
+| Main | `list-windows carries the OSC 1 name`: no `icon_name` on the pane | **caught** |
+| The daemon's state push left out of its `ExplicitIconName` callback | `the dock labels workspace 2 with the OSC 1 name` timed out | **caught** |
+| The icon name fallback left out of `WorkspaceLabel` | `the dock labels workspace 2 with the OSC 1 name` timed out | **caught** |
+| The daemon records `IconName` instead of `ExplicitIconName`, so OSC 0 counts | `OSC 0 sets the title and keeps the OSC 1 name`: `icon_name` became `fartitle` | **caught** |
+| The icon name left out of `fillLiveFacts` | `list-windows carries the OSC 1 name`: no `icon_name` on the pane | **caught** |
+
+The second control shows the push is what reaches a client that does not
+stream the pane: the daemon recorded the name, and only the push brings it
+to the dock. The frames `workspace-icon-name-labelled`,
+`workspace-icon-name-after-osc0` and `workspace-icon-name-cleared` are under
+`TUIOS_E2E_FRAMES`. Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestWorkspaceLabelFollowsIconName$' -v .`.
+
+## The Inbox of a client attached through a host (#2093)
+
+`inbox_attached_host_test.go` attaches a client to alpha's session through the link, opens the agents view, dismisses an errored item and answers an `ask-human` question, and checks both on alpha's daemon. The second test leaves `respond` out of alpha's link policy and checks the refusal names it. Run on Linux on 2026-11-17.
+
+| Control | Test that fails | Verdict |
+| --- | --- | --- |
+| Main (the Inbox follows this machine's daemon, and every act on it is refused while attached through a host) | both tests: the agents view never lists alpha's item under "Agents on alpha" | **caught** |
+| The branch, with `inboxDismissCmd` sending to this machine's daemon (`inboxCaller`) | `TestInboxActsOnTheAttachedHost` ("the dismissed item is gone from alpha's own Inbox") | **caught** |
+
+## A scrolling guest never shows an old or half-drawn pane
+
+`TestScrollingGuestPresentsWholeFrames` in `cell_frame_scroll_test.go` runs a guest that scrolls as Neovim does (#2157): each frame is one synchronized update with a scroll region, an SU, a new bottom line and a status line. It writes 10 bursts of 1500 frames into a lone tiled pane and replays the host stream one presented frame at a time. Every presented frame must hold 20 consecutive lines that match its status. It runs on both frame paths, `TUIOS_CELL_FRAME=1` and `0`.
+
+Run on 2026-11-17 on Linux (x86_64), with `nice -n 19` and GOMAXPROCS=4, against the pure Go and the ghostty (`-tags ghostty`, libghostty-vt 1.0.1) builds.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main, pure Go | cells: "no status line: the pane shows something the guest did not draw" (the shell prompt from before the guest ran), 5 of 5 runs | **caught** |
+| Main, ghostty | cells: the same, 5 of 5 runs. string: "status STEP ... but the lines are ...", 1 of 5 runs | **caught** |
+| `chooseDirectPane` without the hold on a busy lock | cells: "status STEP ... but the lines are ...", 3 of 3 runs | **caught** |
+| `renderTerminal` without the check after the lock | string: "status STEP ... but the lines are ...", 3 of 6 runs | **caught** |
+| The branch | passes 5 of 5 runs on pure Go and 5 of 5 on ghostty, both paths | fixed |
+
+The host streams are `scroll-cells.ansi` and `scroll-string.ansi` under `TUIOS_E2E_FRAMES`. Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestScrollingGuestPresentsWholeFrames$' -v .`.
+
+## A held pane shows its own cells, not the overlay that was over it
+
+`TestHeldPaneIsNotTheOverlayAboveIt` in `cell_frame_scroll_test.go` fills a lone pane with A, opens a synchronized update and leaves it open, then opens the go-to picker over the pane and closes it with esc. The first frame presented after esc must show the pane full of A while the update is still open. CI saw the same fault as a frame check miss in `TestGotoPickerGoesAnywhere`: "frame differs from a fresh compose at cell 59,1 (kept true): drawn │, fresh space".
+
+The held pane copied its rectangle from the frame the terminal showed last, which held the picker, and the hold was never dropped by a frame that drew no direct pane. A held frame also left the pane's blank box as its cached layer, which the frames drawn the usual way during the update then held.
+
+Run on 2026-11-17 on Linux (x86_64), with `nice -n 19` and GOMAXPROCS=4.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main | the pane is blank in the first frame after esc, 3 of 3 runs | **caught** |
+| A held frame keeps the blank box as the cached layer | the pane is blank, 2 of 3 runs | **caught** |
+| A frame with no direct pane leaves the hold | the picker's rows are drawn inside the pane, 3 of 3 runs | **caught** |
+| The branch | passes 5 of 5 runs, and 4 of 4 with `TestGotoPickerGoesAnywhere` on pure Go and on ghostty | fixed |
+
+The host stream is `held-overlay.ansi` under `TUIOS_E2E_FRAMES`. Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestHeldPaneIsNotTheOverlayAboveIt$' -v .`.
+
+## A global session stays global across a restart
+
+`TestAGlobalSessionStaysGlobalAcrossARestart` in `global_new_window_test.go` starts this machine, alpha and beta, makes `work` with `tuios new --global`, and opens a pane here and a pane on alpha in it (#2203). It requires `ls --json` to mark `work` global, and prefix c in it to open the machine picker. Then it restarts this machine's daemon twice. After each restart it waits for alpha and beta up, requires `work` listed as restored and global, and requires prefix c to open the picker again.
+
+Run on 2026-11-18 on macOS (arm64) through the Mac pool.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main (the restore creates the session without `Global: state.Global`) | "restart 1: the global session came back as a plain local one (ls --json has no global mark)" | **caught** |
+| `SessionState.Global` tagged `json:"-"` (the mark never reaches the state file) | the same line | **caught** |
+| The branch | passes | fixed |
+| The positive half | none: the picker must open in `work` before any restart, in the same fixture | **guard** |
+
+The test then takes the `global` key out of the saved file, as an older daemon lost it, and restarts. `work` must come back plain. A client attaches. `tuios set-session-space -s work --global` must mark `work` global in `ls --json`, and prefix c in the attached client must open the picker. `--global=false payments` must take the mark off and file `work` in payments, `--global` with a space must be refused, and `--global` must take `work` out of its space.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The #2223 branch (no `--global` flag) | "set-session-space --global did not mark work global: ... unknown flag: --global" | **caught** |
+| `SetGlobal` writes the mark under the lock, with no state push | "after set-session-space --global, prefix c in the attached client did not ask for a machine" | **caught** |
+| `SetGlobal` leaves the space as it is | "marking work global left it in space \"payments\"" | **caught** |
+| The branch | passes | fixed |
+
+The frames are `global-restore-before.txt`, `global-restore-after-1.txt`, `global-restore-after-2.txt` and `global-set-again.txt` under `TUIOS_E2E_FRAMES`. Repeat from `e2e/tui` with
+`TUIOS_E2E=1 go test -count=1 -run '^TestAGlobalSessionStaysGlobalAcrossARestart$' -v .`.
+## A workspace that changed off screen is drawn settled on arrival
+
+`TestWorkspaceArrivalLandsAtOnce` in `workspace_arrival_test.go` opens two panes on workspace 1 while the client shows workspace 2, switches back, and reads every frame the render trace records after the switch. Each pane has to be at its final rectangle from the first frame. It runs once with the workspace slide and once with `workspace_transition = "none"`. Its positive half, in the same fixture: a pane opened on the workspace on screen first, and the first pane has to slide to make room, one way, through at least three widths in between.
+
+Run on 2026-11-18 on macOS (arm64), against a build of main (c7d644bc8), the branch with one line cut, and the branch.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main, `transition-none` | "frame 1 of 70 drew pane ... at {60 0 60 38}, want it at {60 0 60 19} from the first frame": the old pane starts at the two-pane layout and the new ones grow from 15x9 boxes, 5 of 5 runs | **caught** |
+| `m.arriving = true` cut from `switchToWorkspaceHeld`, `transition-none` | the same, 5 of 5 runs | **caught** |
+| Main and the cut, `slide` | pass: the running slide already lands the panes | not a control |
+| The branch | passes 5 of 5 runs, both cases, and the positive half slides in every run | fixed |
+
+The frames are `frames.txt` under `TUIOS_E2E_FRAMES`. Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestWorkspaceArrivalLandsAtOnce$' -v .`.
+## w and Z in the agents view say why on a narrow view
+
+`TestAgentsViewLayoutKeysSayWhyWhenNarrow` in `cockpit_layout_narrow_test.go`. The agents view opens at 120x40 on the cockpit fleet. Row N1: with the cursor on bench-idle and sidebar.json holding the client's claim of the file (its socket), w must put "the side column needs 170 columns" on the key bar, and sidebar.json must keep its bytes, size and time (or stay absent) for a second while the note stays. Row O1: a double-click on bench-idle closes the view, and ctrl+b i opens it again at 120x40 with no side note on the key bar for a second; w then puts the note back. Row N2: widened to 200x50 the side column ("Last turn") is drawn with no side note, and w hides it and shows it again. Row Z1: at 70x40 the list is drawn alone with no side note on the key bar, Z must put "zoom needs 80 columns" there with no "unzoom", and widened to 120x40 the list and the focus are both drawn with no "unzoom" and no zoom note for a second; Z at 120 then offers the unzoom.
+
+Run on Linux on 2026-11-16. The branch passes the test, 3 of 3 in one process.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main (row N1) | "cockpit_layout_narrow_test.go:109: ASSERTION: w at 120 columns says in the key bar that the side column needs 170 columns", waited 10s | **caught** |
+| The room check in `CockpitToggleSide` cut (row N1) | "cockpit_layout_narrow_test.go:109: ASSERTION: w at 120 columns says in the key bar that the side column needs 170 columns", waited 10.001s | **caught** |
+| The width check in `CockpitToggleZoom` cut (row Z1) | "cockpit_layout_narrow_test.go:178: ASSERTION: Z at 70 columns says in the key bar that the zoom needs 80 columns, and offers no unzoom", waited 10s with "esc unzoom" on the key bar | **caught** |
+| The note cut from `drawCockpitHints` (row N1) | "cockpit_layout_narrow_test.go:109: ASSERTION: w at 120 columns says in the key bar that the side column needs 170 columns", waited 10.001s | **caught** |
+| The reset of the note cut from `OpenInbox` (row O1) | "cockpit_layout_narrow_test.go:136: ASSERTION: the agents view opened again holds no side note in the key bar", with "w the side column needs 170 columns" on the key bar of the view opened again | **caught** |
+| The clear cut from `CockpitKey` (row Z1) | "cockpit_layout_narrow_test.go:175: ASSERTION: the side note outlived the presses of w at 200 columns: the key bar at 70 columns is \"w the side column needs 170 columns   esc close          12 agents\"" | **caught** |
+| The zoom note drawn after the width allows a zoom (row Z1) | "cockpit_layout_narrow_test.go:186: ASSERTION: at 120 columns after Z at 70 the list and the focus are both drawn", waited 10s with "Z zoom needs 80 columns" on the key bar | **caught** |
+
+The test stops at the first row that fails, so rows O1, N2 and Z1 run only after row N1 passes.
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestAgentsViewLayoutKeysSayWhyWhenNarrow$' -v .`.
+## A note row in the agents view names no agent
+
+`TestAgentsViewSnoozedNoteWithNoAgentListed` in `cockpit_note_row_test.go`. Two plain sessions are set errored from the command line, so the agents view lists their items under Needs you and no agent. z, 2 snoozes the first, and the view draws "1 snoozed. S shows it." beside the other item. The client must keep running, with the note and the item on screen, for two seconds. Run on Linux on 2026-11-16. With the change, 3 of 3 pass.
+
+| Control | How | Tests that fail | Verdict |
+| --- | --- | --- | --- |
+| The released behaviour | origin/main | `TestAgentsViewSnoozedNoteWithNoAgentListed` ("tuios exited with code 1 after the snooze", the client's panic) | **caught** |
+| The note row reads agent 0 | `buildCockpitRows`: the note row's `agent: -1` written as `agent: 0` | `TestAgentsViewSnoozedNoteWithNoAgentListed` ("tuios exited with code 1 after the snooze") | **caught** |
+
+## A right-drag that comes back to its start opens no menu
+
+`TestPlainRightClickOpensMenuAndRightDragResizes` presses the right button on
+a pane, moves 16 cells away, moves back to the press cell and releases there.
+Before the fix the release measured only its own distance from the press, read
+the gesture as a click and opened the pane menu. The test then presses n and
+waits for a new pane: an open menu takes the key, so the pane never appears.
+## The files section offers a way back to the pane's folder
+
+`TestRailFilesSectionListsThePanesFolder` clicks `alpha/`, which walks the
+listing away from the pane's folder. The test then waits for the row
+"back to pane folder" on top of the listing, clicks it, and waits for the pane's
+folder (`brief.txt`) with no back row.
+
+Run on 2026-11-18 on macOS (arm64):
+
+| Removed | The test fails with | Result |
+|---------|---------------------|--------|
+| The fix: the binary built from origin/main, with no `RightClickPending` reset in `handleMouseMotion` | "a right-drag that came back to its start opened a context menu"; the frame shows the pane menu | **caught** |
+## Quick look takes the mouse
+
+`TestQuickLookTakesTheMouse` in `quicklook_mouse_test.go`. Two tiled panes with focus_follows_mouse on. A ctrl+click on a path in the right pane opens quick look, and a hover over the panel where the left pane lies under it must leave the focus on the right pane for a second. A drag over a line of text in the panel must copy the words it crossed, with no copy mode key first. The same drag over a paragraph of a Markdown file must copy its words.
+
+Run on macOS on 2026-11-18. The branch passes the test, and the 26 other quick look and copy mode tests pass.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main | "quicklook_mouse_test.go:72: ASSERTION: a hover over quick look moved the focus to the pane under it" | **caught** |
+| `QuickLookTakesMotion` not called from `handleMouseMotion` | "quicklook_mouse_test.go:71: ASSERTION: a hover over quick look moved the focus to the pane under it" | **caught** |
+| `quickLookCopyPress` not called from `handleMouseClick` | "quicklook_mouse_test.go:81: ASSERTION: a drag over the text in quick look: nothing reached the clipboard" | **caught** |
+| The Markdown case cut from `quickLookCopyBegin` | "quicklook_mouse_test.go:104: ASSERTION: a drag over Markdown in quick look: nothing reached the clipboard" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestQuickLookTakesTheMouse$' -v .`.
+| The feature: the binary built from origin/main | "a listing away from the pane's folder has no back row" | **caught** |
+## A click on a file opens quick look, and a drag never does
+
+`TestRailQuickLook` clicks `main.go` and waits for quick look with no "Copied
+the path." note. It shift+clicks `notes.md` and waits for that note with no
+preview. It then presses `main.go`, moves six rows down inside the rail,
+releases, and presses space. Space opens a preview only when the drag opened
+none, so the wait for a preview fails when the drag opened one.
+## The restart dialog scrolls a long plan
+
+`TestRestartTheDaemonFromTheVersionNotice` now runs `sleep` in 40 panes of a
+second session before it opens the dialog, on a terminal of 100 x 40. The plan
+then has 49 lines. The dialog must show "Scroll to see more.", the Cancel row and
+the hints, and page down must bring the last program and "These come back" into
+view with the answers still on screen.
+
+Run on 2026-11-18 on Linux (arch-btw, under heavy.sh):
+
+| Removed | The test fails with | Result |
+|---------|---------------------|--------|
+| The fix: the binary built from origin/main | "a click on main.go did not open quick look" | **caught** |
+| Only the threshold rule in `FileDragMotion`, back to "a press is a click until the pointer leaves the rail" | "a drag in the rail opened quick look, so space closed it" | **caught** |
+| The fix: `render_daemon_restart.go`, `daemon_restart.go` and `overlay_mouse.go` from origin/main | "the dialog does not say \"Cancel\"", "... \"esc cancel\"" and "page down did not show the end of the plan with the answers"; the frame shows the dialog running off the bottom of the screen | **caught** |
+## Quick look draws pictures, whole tables and large headings
+
+`TestQuickLookDrawsPicturesTablesAndHeadings` in `quicklook_markdown_test.go`. A Markdown file with two headings, a table whose long cell is too wide for its column, an image beside the file and one that is not there opens in quick look at full size. The long cell must wrap so its last word is on screen, the image must be drawn in block glyphs with its words under it, and the missing one must say it could not be read. On the test terminal, which does not move the cursor for an OSC 66 space, no heading may go out as OSC 66. A second client with TUIOS_TEXT_SIZING=1 must send the first heading as OSC 66 at scale 2 and the second at scale 2 with n=3 and d=4.
+
+Run on Linux on 2026-11-19. The branch passes the test.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main | "ASSERTION: the table cut its long cell: want [\"LASTWORD\" \"team one\" \"team two\"] on screen" | **caught** |
+| `whole` off in `quickLookMDLayout` | "ASSERTION: the table cut its long cell" | **caught** |
+| The image hook in `quickLookMDLayout` declines every block | "ASSERTION: the images: want [\"the gradient\" \"Image: a missing picture\" \"could not be read\"] on screen" | **caught** |
+| `big` off in `quickLookMDLayout` | "ASSERTION: the headings go to the host as OSC 66" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestQuickLookDrawsPicturesTablesAndHeadings$' -v .`.
+## Quick look reads a README
+
+`TestQuickLookReadsTheReadme` and `TestQuickLookPicksThePictureForItsGround` in `quicklook_readme_test.go`, and the wrapped tree row in `TestCockpitThreadReplyMarkers`. The first opens the repository's own README.md, with its assets beside it, in quick look at full size. The banner must be drawn, the badges must be one link each with the image's words and no address on screen, the shots on the web in the feature table must be one short line of their words with no Markdown source, the contributors SVG must be one line of its words, and no heading may go out as OSC 66 with text. The second opens a `<picture>` whose dark source is beside the file and whose light source is not: on the tests' dark ground the dark source must be drawn, and a WebP must be its words. The third needs a tree row longer than the thread to go on under its text, after the branch, with the guide of the row above beside it.
+
+Run on Linux on 2026-11-19. The branch passes all three.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main (README) | "ASSERTION: the badges: want [\"[Image: Latest Release]\" \"[Image: GoDoc]\"] on screen" | **caught** |
+| Main (picture) | "ASSERTION: the dark source and the WebP are drawn" | **caught** |
+| Main (tree row) | "ASSERTION: the wrapped tree row does not go on under its text after the branch" | **caught** |
+| `picture` takes the `<img>` always | "ASSERTION: the dark source is drawn and the WebP is its words" | **caught** |
+| `Drawable` takes every address and every extension | "ASSERTION: an SVG is one short line" | **caught** |
+| The indent of an HTML line kept | "ASSERTION: a shot on the web is one short line" | **caught** |
+| The tree wrap in `text` turned off | "ASSERTION: the wrapped tree row does not go on under its text after the branch" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^(TestQuickLookReadsTheReadme|TestQuickLookPicksThePictureForItsGround|TestCockpitThreadReplyMarkers)$' -v .`.
+## Reply markers in the pi-emphasis look
+
+`TestCockpitThreadMarkerLook` in `cockpit_reply_markers_test.go`. An agent's reply written as the guidance asks, with lead labels, a pill of each group, a numbered list, a bold anchor term and a tree, is read in the agents view at truecolor and at 16 colours. With Nerd Fonts, the Done pill must have a rounded cap before its icon, and the Finding lead label must have an icon. The bold anchor term and the list's number must not be in the plain text's ink. At truecolor the Destructive pill must not look like the Failed one.
+
+Run on Linux on 2026-11-19. The branch passes the test.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The branch under it (#2247) | "ASSERTION: the Done pill has no rounded cap before its icon", "the Finding lead label has no icon", "the bold anchor term is in the plain ink" | **caught** |
+| The caps drawn as spaces | "ASSERTION: the Done pill has no rounded cap before its icon" | **caught** |
+| No icon for a lead label | "ASSERTION: the Finding lead label has no icon" | **caught** |
+| Bold left in the plain ink | "ASSERTION: the bold anchor term is in the plain ink" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestCockpitThreadMarkerLook$' -v .`.
+## Mermaid and TML blocks in the thread and quick look
+
+`TestCockpitThreadDrawsRichBlocks` in `cockpit_rich_blocks_test.go`, and the diagram's header in `TestQuickLookReadsRichMarkdown`. An agent's reply holds a TML block, a TML block that is not valid and a Mermaid block. The TML block must be drawn as its badge and progress label with no tag on screen, the broken one must show its source under "Not drawn" and the reason, and the Mermaid block must be drawn as its two nodes with no source on screen. A click on the diagram's header must show the source, a second click the diagram, P the same, and C must copy the source. In quick look, a click on a diagram's header must show its source.
+
+Run on Linux on 2026-11-19. The branch passes both.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The branch under it (#2251) | "ASSERTION: the blocks are drawn" | **caught** |
+| `richBlock` declines every block | "ASSERTION: the blocks are drawn" | **caught** |
+| `ToggleBlock` does not make the thread's cards again | "ASSERTION: a click on the header shows the source" | **caught** |
+| `quickLookBlockClick` finds no header | "ASSERTION: a click on the header shows the source" (quick look) | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^(TestCockpitThreadDrawsRichBlocks|TestQuickLookReadsRichMarkdown)$' -v .`.
+## base_index = 0 shifts the workspace numbers and keys together (#2151)
+
+`TestWorkspaceBaseIndexZeroShiftsKeysAndNumbers` in `workspace_base_index_test.go` names two workspaces, waits for the dock to draw both numbers, presses one workspace key that must leave slot 1 and one that must reach the expected slot, then filters the go-to picker by the shown number. Its cases cover `base_index = 0`, explicit workspace keys at both bases, and a user key that is also a default key, which must resolve the same way at both bases.
+
+Run on 2026-11-18 on Linux (x86_64), with GOMAXPROCS=4. Each control cuts one call site on the branch and runs the `zero-based` case.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| `fillMissingKeybinds` without its `zeroBasedWorkspaceDefaults` call | `ASSERTION: alt+1 left the client on workspace 1, want 2` | **caught** |
+| `Settings.WorkspaceIndexOffset` left at 0 when the config is applied | `the dock never drew [0·EDIT 1·REVW]` | **caught** |
+| The branch | all six cases pass | fixed |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestWorkspaceBaseIndexZeroShiftsKeysAndNumbers$' -v .`.
+
+## Window mode off
+
+`TestWindowModeOffKeepsTheClientInThePane` in `lock_mode_test.go`. With `[keybindings] window_mode = false`, alt+esc must show the notice and keep terminal mode, the leader menu must list no window mode row, leader `t` `H` must swap the pane and keep terminal mode, and a click on a title bar must focus that pane and keep terminal mode.
+## Picture in picture in percent, at the centre of an edge
+
+`TestPiPSizeInPercentAtTheEdgeCentre` in `pip_test.go`. With `[pip] width = "40%"`, `height = "25%"` and `corner = "bottom-center"` on a 120 by 40 screen, the view must be 48 cells wide, a quarter of the pane area high and centred on the bottom edge. A line typed along the bottom row must move it to the centre of the top edge without covering the cursor, and `set-config pip.width 130%` must be refused.
+
+Run on Linux on 2026-11-19. The branch passes.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main | "ASSERTION: alt+esc showed no notice" | **caught** |
+| `leaveTerminalMode` does not check window mode | "ASSERTION: alt+esc showed no notice" | **caught** |
+| `settleWindowModeOff` does nothing | "ASSERTION: after a click on a title bar: the client is in terminal mode" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestWindowModeOffKeepsTheClientInThePane$' -v .`.
+| Main | "ASSERTION: the view is 38 rows high, want a quarter of the pane area (8 to 10)" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestPiPSizeInPercentAtTheEdgeCentre$' -v .`.
+## Links in the rows of the custom rail section
+
+`TestRailCustomRowLinkOpensOnClickAndEnter` in `rail_custom_test.go` (issue #2179). The section's command prints a row with no link, a row with one OSC 8 link and a row with two. A click on a link must open it, a click on the rest of a row must open the row's first link, and a click on the row with no link must open nothing. Enter with the rail cursor on a row must open its first link. What opened is read from the link opener's record.
+
+Run on Linux on 2026-11-19. The branch passes the test.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The `sidebarRowCustomLink` case cut from `sidebarClick` | "ASSERTION: a click on the second link of a row: the opener was started with [], want [https://example.com/pr/3]" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRailCustomRowLinkOpensOnClickAndEnter$' -v .`.
+## Key modes
+
+`key_modes_test.go` declares three `[keybindings.modes.NAME]` tables and
+drives them from terminal mode with real keys. `TestKeyModeStaysOnStacksAndLeavesOnEsc`
+checks that an exclusive mode stays on through the keys it runs, drops a key
+it does not bind, stacks a once mode that ends after one key, and turns off
+on esc. `TestKeyModeNotExclusivePassesKeysToThePane` checks that text typed
+in a mode that is not exclusive reaches the shell while the mode's own key
+runs.
+
+Run on 2026-11-19 on Linux. The branch passes both tests. The control is this
+branch with the `routeKeyMode` call in `routeKey` (`internal/input/handler.go`)
+deleted, so the modes still turn on and show their chip but read no key.
+
+| Test | Failure | Verdict |
+| --- | --- | --- |
+| `TestKeyModeStaysOnStacksAndLeavesOnEsc` | `the first h: pane b is still 60 wide, want less than 60` | **caught** |
+| `TestKeyModeNotExclusivePassesKeysToThePane` | `daemon never reported 2 windows with settled geometry` after alt+y | **caught** |
+
+The frames are under `TUIOS_E2E_FRAMES`. Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestKeyMode' -v .`.
+## Prompts in the palette
+
+`TestPromptPickInThePalette`, `TestPromptPickMarksMoreThanOne`, `TestPromptInputTypesALine`, `TestPromptWithNoClientSaysSo` and `TestPluginPromptsThePerson` in `prompt_test.go`, and `TestPromptPickRoundTrip` in `internal/session/prompt_test.go`. A prompt must open in the palette of the attached client, take the person's keys, and print the answer. The daemon must refuse an answer the prompt does not offer.
+
+Run on Linux on 2026-11-19. The branch passes all of them.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The client's hello does not set `prompts` | "the prompt never showed" | **caught** |
+| `promptStore.answer` does not check the answer | "expected error, got: ... applied:true" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^Test(Prompt|PluginPrompts)' -v .`.
+
+## Actions that ask
+
+`TestUserActionAsksAndTakesTypedArgs` in `user_action_args_test.go`. The key of an action with an ask step must ask in the palette, and run with the answer and the defaults. The CLI must check each value against its type, ask only for what it was not given, and print the values typed.
+
+Run on Linux on 2026-11-19. The branch passes it.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| `UserAction.AsksFor` reports false | "the prompt never showed" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestUserActionAsksAndTakesTypedArgs$' -v .`.
+
+## Key conflicts say where
+
+`TestKeyConflictsNameBothBindings` in `keybind_conflicts_test.go`, and `TestKeyConflictsSayWhereEachBindingIs` in `internal/config/key_sources_test.go`. A key claimed in config.toml and in a config.d file, and a key that is also the leader, must be reported by `tuios keybinds doctor` and at load with the file and line of each binding.
+
+Run on Linux on 2026-11-19. The branch passes both.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| `BindingSource` returns no source | "keybinds doctor does not say \"config.d/keys.toml:3\"" and the load checks | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestKeyConflictsNameBothBindings$' -v .`.
+
+## Temporary index folders
+
+`TestNoTempIndexLeftWhenTheDaemonStops` (`tmp_index_leak_test.go`) catches a daemon in a checkpoint with its temporary index folder made: a stand-in git on the daemon's PATH stops at `write-tree` on a `tuios-index-*` index until it is killed. The daemon has a temp dir of its own. Then the daemon stops three ways, and the folder must be gone: after `kill-server`, after a live upgrade (and the held git must be ended before the exec), and after a SIGKILL once the next daemon is up. A folder named for a process that still runs must stay.
+
+The e2e run's temp folder check had failed now and then with `tuios-index-NNNN: holds index`, with every test passing.
+
+Each control is a build that cuts one line, run on 2026-11-19 on Linux (go1.27.4-X:nodwarf5). The branch is based on main at 79138af83.
+
+| Control | How | Test that fails | Verdict |
+| --- | --- | --- | --- |
+| Main, no fix | build of main | `live_upgrade`: "after the live upgrade returned the daemon's temp dir still holds [tuios-index-2549367145]". `SIGKILL`: "the next daemon to remove the killed daemon's index folder ... temp dir holds [tuios-index-3646359589]" | **caught** |
+| No removal before the exec | replace `worktree.RemoveTemp(tempRemoveWait)` in `handoffRun.commit` with `_ = worktree.RemoveTemp` | `live_upgrade`: "git 769902, held at write-tree, still runs after the live upgrade" | **caught** |
+| No sweep at start | replace `worktree.SweepTemp()` in `serve` with `0` | `SIGKILL`: "temp dir holds [tuios-index-763362-running tuios-index-763659-2349015687], want only tuios-index-763362-running" | **caught** |
+| Main, no fix | build of main | `kill-server` passes: the shutdown already ends the checkpoint's context, and the deferred removal runs | not a control, kept as a guard |
+
+The new image of a live upgrade also sweeps the folders of its own pid, so the folder alone does not show the old image removed it. The check on the held git does.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios \
+  go test -count=1 -run '^TestNoTempIndexLeftWhenTheDaemonStops$' -v .
+## A screenshot save that outlives its test
+
+`TestScreenshotRegionDragOpensThePreview` ended once the preview panel was up. The panel is up before the file is written. Under the sim backend the client runs in the test process, so its save went on after the test ended and left the test's folder in the run's temp dir. The run's temp folder check then failed now and then with `TestScreenshotRegionDragOpensThePreview<n>: holds 001`, with every test passing. The test now waits for the file as well.
+
+Run on 2026-11-19 on Linux, sim backend, against main at 61507834e. The control is a local build that waits 3 s in `capture.Save` before it writes, so the save always outlives the test. It is not committed. A second test runs after this one, so the process is still up when the save ends. `GOTMPDIR` is unset: `t.TempDir` uses it, and a folder made there is outside the run's temp dir, which the check reads.
+
+| Control | Test | Result | Verdict |
+| --- | --- | --- | --- |
+| Slow save, test without the wait | run's temp folder check | "the tests left 1 entries ... TestScreenshotRegionDragOpensThePreview10447295 (130.8 KiB): holds 001" | **caught** |
+| Slow save, test with the wait | run's temp folder check | passes, the test takes 6.7 s while it waits for the file | fixed |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BACKEND=sim TUIOS_E2E_BIN=/path/to/tuios \
+  go test -count=1 -v -run '^(TestScreenshotRegionDragOpensThePreview|TestScreenshotTwoCapturesInOneSecondKeepBothFiles)$' .
+```
+
+## worktree rm of the session a client shows
+
+`TestWorktreeRmMovesTheAttachedClient` attaches a client to `plain`, switches it to a worktree session, and runs `tuios worktree rm` on that session. The client must go back to `plain` and stay up. A session named `aaa` sorts first, so a client that took the first other session would fail too.
+## worktree new from a pane
+
+`TestWorktreeNewFromAPaneSwitchesTheClient` types `tuios worktree new` without `--detach` into the pane of an attached client. The client must switch to the new session, and only one session may count as attached.
+## clear keeps the scrollback
+
+`TestClearKeepsScrollback` prints 200 rows in a daemon pane, then writes the bytes clear prints: ED 2, then ED 3. With the default, copy mode at the top and the daemon's capture must still show row-1. With `appearance.scrollback_keep_on_clear = false`, the history must go.
+## The leader in the keybind manager
+
+`TestKeybindManagerChangesTheLeader` opens the keybind manager, records ctrl+p on the leader row (refused: the palette holds it), then ctrl+a (taken). config.toml must hold `leader_key = "ctrl+a"`, and ctrl+a k must open the manager again.
+
+Run on 2026-11-21 on Linux, real backend, against main at 6419a7d9f.
+
+| Control | Test | Result | Verdict |
+| --- | --- | --- | --- |
+| Main | `TestWorktreeRmMovesTheAttachedClient` | "worktree rm of the shown session: the client shows [], want plain". The client printed "Session \"repo-feat-one\" was terminated while you were attached." | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestWorktreeRmMovesTheAttachedClient$' .
+| Main | `TestWorktreeNewFromAPaneSwitchesTheClient` | "worktree new from a pane: the client shows [plain repo-feat-inpane], want repo-feat-inpane". A second client ran inside the pane. | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestWorktreeNewFromAPaneSwitchesTheClient$' .
+## A link label that follows the pointer onto the rail
+
+`TestHoverLightsEveryRunOfAnIDLink` now runs with the rail on. After the hover label is up, the pointer moves from the link straight onto a rail row, and the label and the underline must go. The rail takes that motion in `handleMouseMotion` before `TrackLinkPointer` runs, so before the fix nothing cleared the hover and the label stayed drawn over the rail.
+
+Run on 2026-11-19 on Linux (go1.27.4), real and sim backends, on a branch based on main at d83a5f7de. The control is this branch with one line cut. It is not committed.
+
+| Control | Test | Result | Verdict |
+| --- | --- | --- | --- |
+| No `DropLinkHover` on the sidebar branch of `handleMouseMotion` | `TestHoverLightsEveryRunOfAnIDLink` | "the link label stayed up after the pointer moved onto the rail: tuitest: WaitForDesc timed out after 10.009s" | **caught** |
+
+The overlay and rail-pane branches got the same call. This test does not reach them.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios \
+  go test -count=1 -run '^TestHoverLightsEveryRunOfAnIDLink$' -v .
+```
+
+## An agent's own work after a turn
+
+`TestProtocolPaneReportsOwnWorkAfterATurn` and `TestProtocolPaneReportsOwnWorkTwice` (`agent_protocol_own_work_test.go`) run the stand-in ACP version 2 agent, which for a prompt with "later" starts work of its own after the turn and for "later chain" stops it and starts it again. The first test sends a prompt while that work runs and checks that the agent's next own work, after the turn, is reported again; the second is its positive half, with no turn between.
+
+Run on Linux on 2026-11-20. The branch was based on main at 466a7e9d2. Each control is a build of the branch with one change in `internal/agentproto/session.go`; the branch passes both tests three times in one process.
+
+| Control | How | Test | Failure | Verdict |
+| --- | --- | --- | --- | --- |
+| Main, no fix | build of main | `TestProtocolPaneReportsOwnWorkAfterATurn` | "the agent's own work after the second turn is reported": "\"the agent is working on its own\" 1 times, list-agents reads \"done\"" | **caught**; `TestProtocolPaneReportsOwnWorkTwice` passes on main |
+| The prompt move cut (own work stays own work when a prompt is sent) | in `after`, `ev == evPrompt && p != workTurn` becomes `ev == evPrompt && p == workNone` | `TestProtocolPaneReportsOwnWorkAfterATurn` | "the own-work line stays at two and no stopped line shows": the pane prints "the agent stopped working on its own" before the second turn's "turn finished" | **caught** |
+| The idle move from own work cut | in `after`, the `ev == evAgentIdle && p == workOwn` case removed | `TestProtocolPaneReportsOwnWorkTwice` | "own work, its end and own work again are reported in order": "\"the agent is working on its own\" 1 times, \"the agent stopped working on its own\" 0 times, in order false, list-agents reads \"working\"" | **caught** |
+| The turn's end not wired | in `endTurn`, `s.work, _ = s.work.after(evTurnEnd)` removed | both | `TestProtocolPaneReportsOwnWorkAfterATurn`: "the pane never showed ECHO: later one \| the agent is working on its own", the input line reads "working, Ctrl+C cancels" after "turn finished"; `TestProtocolPaneReportsOwnWorkTwice`: "\"the agent is working on its own\" 0 times, ... list-agents reads \"done\"" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios \
+  go test -count=1 -v -run '^(TestProtocolPaneReportsOwnWorkAfterATurn|TestProtocolPaneReportsOwnWorkTwice)$' .
+```
+
+## The table of what a restricted connection may call
+
+`TestRestrictedTableNamesEveryVerbItAllows` in `internal/session/protocol_restricted_doc_test.go` reads the table after "What a restricted connection may call:" in `docs/protocol.md`. Every verb whose registry scope lets a restricted connection call it must be named once, in the row of its scope, no verb a restricted connection may not call is named, every name is a verb, and every row is the class of a scope or "everything else", which names no verb. On main at 768026bf6 the table missed 60 verbs the daemon answers, and the test names each of them.
+
+Run on 2026-11-20 on Linux. Each control is one change to the branch's `docs/protocol.md`, run alone and then restored.
+
+| Control | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| The whole table deleted | `TestRestrictedTableNamesEveryVerbItAllows` | "protocol.md has no table rows after \"What a restricted connection may call:\"" | **caught** |
+| `list-keys` named a second time in the open row | `TestRestrictedTableNamesEveryVerbItAllows` | "names \"list-keys\" 2 times (rows [\"open\" \"open\"]). Name it once, in the row \"open\"" | **caught** |
+| `kill-session`, a verb a restricted connection may not call, added to the open row | `TestRestrictedTableNamesEveryVerbItAllows` | "names \"kill-session\" (rows [\"open\"]), which a restricted connection may not call. Remove it, or give the verb a scope" | **caught** |
+| The row "task cards" renamed "tasks" | `TestRestrictedTableNamesEveryVerbItAllows` | "has a row \"tasks\", which is no class of a verb's scope" and ten of "names \"add-task\" in the row \"tasks\", and its scope puts it in the row \"task cards\". Move it" | **caught** |
+
+The cells "Under `own`" and "Under `read_only`" are prose and are not checked.
+
+```sh
+go test -count=1 -run '^TestRestrictedTableNamesEveryVerbItAllows$' ./internal/session/
+| Main | `TestClearKeepsScrollback/keep` | "the capture of e2e-clear-keep never matched": the history was gone | **caught** |
+| Main | `TestClearKeepsScrollback/drop` | passes: main always drops the history | not a control |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^(TestClearKeepsScrollback|TestClearScrollback)$' .
+```
+
+## Pins in the agents view
+
+`TestCockpitNarrowFoldsRows/pin` presses `P` on the last Working agent and waits for its row to be first in Working. A new client must draw the same order, and `P` again must put `cache-1` first again.
+
+Run on 2026-11-21 on Linux, on main at 177fb9260 with this change. Each control is a local build that cuts one line. It is not committed.
+
+| Control | Failure | Verdict |
+| --- | --- | --- |
+| `buildCockpitRows` does not call `ckPinFirst` | `P did not pin migrate-c to the top of Working` | **caught** |
+| `sidebarState` does not write `AgentsPins` | `the pin did not outlive the client` | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios \
+  go test -count=1 -run '^TestCockpitNarrowFoldsRows$/^pin$' -v .
+```
+
+## A mode notice under a notice tuios raises on its own
+
+`TestAModeNoticeStaysAboveANoticeItDidNotAsk` attaches two clients of different sizes. The client that did not size the session presses alt+esc, so the session takes its size and the daemon sends it the new size a moment after the key. The dock must show "Window management mode" with the size notice counted in +1 under it, and keep the mode notice up for a second.
+
+Run on 2026-11-21 on Linux, real backend, against main at 16ae1ca77.
+
+| Control | Test | Result | Verdict |
+| --- | --- | --- | --- |
+| Main | `TestAModeNoticeStaysAboveANoticeItDidNotAsk` | 3 of 3 runs: "the dock does not show the mode notice with the size notice counted under it". The dock showed "Session size: 120x40 (2 clients) +1". | **caught** |
+| This change | `TestAModeNoticeStaysAboveANoticeItDidNotAsk` | 15 of 15 runs pass | fixed |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestAModeNoticeStaysAboveANoticeItDidNotAsk$' .
+```
+
+## Coming home from a host asks for no retry
+
+`TestComingHomeFromAHostAsksForNoRetry` (`host_home_retry_test.go`) clicks from a session on a linked machine back to a session of this machine on the rail. The switch must land, and the client must send this machine's daemon no `retry-host` for `local`: this machine has no link to dial. The client gets a runtime folder of its own, and a recorder listens on the socket there. It passes every connection on to the daemon's socket and keeps what the client wrote, one record per connection. After the rail marks home and the test's own `tuios call list-keys`, sent from a new process through the recorder, is in the record, no recorded line may hold `"verb":"retry-host"` with `"host":"local"` for one second.
+
+Two positive halves keep the check honest. The rail's `list-host-sessions` must be in the record, so the recorder is in the client's path. The click out to build must leave its `retry-host` for `build` in the record, so the recorder sees this very verb when the client sends it.
+
+The test used to read the daemon's log for a `Verb retry-host refused` line. Once the daemon answers `retry-host` for `local` it logs nothing, and that check passed with the guard cut.
+
+Run on Linux on 2026-11-23, real backend, against main at 7e661e2a0. The test passes on main three times in one process (`-count=3`) and in three separate runs.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The guard in `retryHostCmd` cut | `internal/app/host_signin.go` without `if host == federation.LocalHostName { return nil }`, on main | 3 of 3 runs: "ASSERTION: this machine's daemon was asked for no retry of a link on the way home", the state was `{"id":2,"verb":"retry-host","params":{"host":"local"}}` | **caught** |
+| The guard cut, with the daemon answering for this machine | the same cut on the change | 2 of 2 runs: "ASSERTION: this machine's daemon was asked for no retry of a link on the way home", the state was `{"id":2,"verb":"retry-host","params":{"host":"local"}}` | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios \
+  go test -count=1 -run '^TestComingHomeFromAHostAsksForNoRetry$' -v .
+```
+
+## Keys to a pane on this machine do not wait on a link (#2303)
+
+`TestLocalKeysDoNotWaitOnABadLink` in `link_bad_keys_test.go` types into a pane on this machine while the link to build stalls and drops, and resizes the terminal every third command. The session also has a window on build. Each command must come back within three seconds. A command that does not sends SIGQUIT to the client and the daemon and logs both goroutine dumps.
+
+Run on 2026-11-21 on Linux.
+
+| Control | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| Main, no fix | `TestLocalKeysDoNotWaitOnABadLink` | "command 3 typed into a pane on this machine did not come back in 3.001s". The daemon dump shows `serveConnection` in `handleResize`, `PTY.Resize`, `remotePane.SetWinsize` and `federation.(*caller).call` | **caught** |
+| No window on build (the first form of the test) | `TestLocalKeysDoNotWaitOnABadLink` | passes on main: the slowest command took 115 ms over 4 link drops | not a control |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestLocalKeysDoNotWaitOnABadLink$' .
+```
+
+## Keys a dropped link took are dropped, and the person is told (#2364 review)
+
+`TestKeysLostWithALinkAreDroppedAndThePersonIsTold` in `link_bad_keys_test.go` stops the link to build. Then the `resize` verb puts a size for a pane on build in the queue, and send-text queues `echo LOST""KEYS-7` behind it. Then the test kills the link. The dock must say "Some keys did not reach far-pane on build. The link dropped." `list-windows` must count the loss, and the resize verb must fail with host_unreachable. When the link is back, LOSTKEYS-7 must not run on build.
+
+Run on 2026-11-21 on Linux. Each control is one change to the branch, run alone and then restored.
+
+| Control | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| Waiting input is sent again on the new connection after the reattach, with the notice kept | `TestKeysLostWithALinkAreDroppedAndThePersonIsTold` | "the lost command is not sent on the new link" | **caught** |
+| `inputLost` does not count the loss | `TestKeysLostWithALinkAreDroppedAndThePersonIsTold` | "the person was not told that keys did not reach far-pane" | **caught** |
+| The `resize` verb answers without waiting for the far size | `TestKeysLostWithALinkAreDroppedAndThePersonIsTold` | "the resize verb said the size was taken while the link was down: <nil>" | **caught** |
+| Main, no fix | `TestKeysLostWithALinkAreDroppedAndThePersonIsTold` | the resize verb answers resized, and no notice shows | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestKeysLostWithALinkAreDroppedAndThePersonIsTold$' .
+```
+
+## A launcher scan that found nothing
+
+`TestLauncherSaysWhenTheScanFoundNothing` opens the launcher with an empty $PATH and no desktop entry. The knob `hold_scan` holds the scan, so the panel says "Scanning for programs" first. Once the scan is let go, the panel must say "No programs found on PATH." and not go back to scanning.
+
+Run on 2026-11-21 on Linux, real backend.
+
+| Control | Test | Result | Verdict |
+| --- | --- | --- | --- |
+| Main: the empty line keyed on the list alone | `TestLauncherSaysWhenTheScanFoundNothing` | 2 of 2 runs: the panel still said "Scanning for programs" after the scan landed | **caught** |
+| This change | `TestLauncherSaysWhenTheScanFoundNothing` | 5 of 5 runs pass | fixed |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestLauncherSaysWhenTheScanFoundNothing$' .
+| Main | `TestKeybindManagerChangesTheLeader` | "the Bindings list has no leader row" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestKeybindManagerChangesTheLeader$' .
+```
+
+## A rail move and a quit right after it
+
+`TestARailMoveSurvivesAQuitRightAfterIt` drags bravo above alpha on the rail and closes the client as soon as the rail draws the move. The knob `session_order_hold_ms=3000` holds the move on its way to the daemon, so the client always quits while the move is out. The daemon must list bravo above alpha after the client is gone.
+
+Run on 2026-11-21 on Linux, real backend.
+
+| Control | Test | Result | Verdict |
+| --- | --- | --- | --- |
+| No send on the way out (main with the knob) | `TestARailMoveSurvivesAQuitRightAfterIt` | 3 of 3 runs: "the daemon lists [alpha bravo] after the client quit, want [bravo alpha]: the move was lost" | **caught** |
+| This change | `TestARailMoveSurvivesAQuitRightAfterIt` | 10 of 10 runs pass | fixed |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestARailMoveSurvivesAQuitRightAfterIt$' .
+```
+
+## A layout saved, then a switch of workspace at once
+
+`TestALayoutSavedThenLeftHoldsItsWorkspace` saves a layout of three panes on workspace 1 and presses alt+2 at once. The knob `layout_template_hold_ms=1000` holds the save request, so the switch always reaches the daemon first. The saved layout must be trio with three panes, and the dock must not say the save failed.
+
+Run on 2026-11-21 on Linux, real backend.
+
+| Control | Test | Result | Verdict |
+| --- | --- | --- | --- |
+| No workspace in the request (main with the knob) | `TestALayoutSavedThenLeftHoldsItsWorkspace` | 3 of 3 runs: "the saved layouts are [], want trio with three panes". The dock had said "Layout saved: trio". | **caught** |
+| This change | `TestALayoutSavedThenLeftHoldsItsWorkspace` | 8 of 8 runs pass | fixed |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestALayoutSavedThenLeftHoldsItsWorkspace$' .
+## The mail grant reaches another session by mail only
+
+`TestMailGrantReachesAnotherSessionByMailOnly` (`mail_grant_test.go`) runs a
+real pane in one session that drops its own grants to `read,write,mail,task`,
+as a sandbox wrapper does, then works against a stand-in agent at rest in
+another session. `send-text` and `capture-pane` into that session must be
+refused. `list-agents --select session:...` must give the agent's row cut to
+what addressing needs (`limited`, no `cwd`). The mail must arrive from the
+sender's own pane, and the agent must be woken with the fixed line and no
+marker text from the mail. The same pane must then see the mail among its
+own receipts (`read-agent-messages --sent`). Over `tuios mcp` at the default
+scope (`own`) the connection's restriction must still win: the listing of the
+other session is empty and the send is refused. With `--scope all` the listing
+is cut and the send arrives. The artifact is `mail-grant.log`: what the sender
+printed, the listing it got, what the agent was typed, the mail as the person
+reads it, the sender's receipts and both MCP sessions.
+
+Run on Linux on 2026-11-21. The branch passes it. On main `set-pane-grants
+--grants ...,mail,...` is refused as an unknown grant, so each control is this
+branch with one change.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The send is held to the write reach | the mail case cut from `checkGrants` (`if false`) | "ASSERTION: the sender did not print MAIL=0" | **caught** |
+| The wake takes no authority from mail | `mailWakeRefusal` not consulted in `queueOriginRefusal` | "ASSERTION: the agent in the other session was not woken for its mail" | **caught** |
+| The connection's restriction wins over mail | `checkScope`'s answer dropped in `admitVerb` for a pane holding mail (run on 2026-11-22) | "ASSERTION: under scope own the mail grant widened list_agents to the other session", and the same for send_agent_message | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios \
+  go test -count=1 -run '^TestMailGrantReachesAnotherSessionByMailOnly$' -v .
+```
+
+## A tape position taken after a wait on the screen
+
+tuitest gives a chunk of output to its screen and wakes the waiters. Then it copies the chunk to the output mirror, which is the host tape. A test can see a frame on the screen and read the tape length before the tape holds the end of that frame. `TestHeldPaneIsNotTheOverlayAboveIt` then read the go-to picker's frame as the first frame after the picker closed. `hostTape.mark` waits until the tape holds every byte the screen read, and every tape position after a wait comes from it.
+
+The control puts a delay of 30 ms in `hostTape.Write`, so the tape is always behind the screen.
+## A release gives a Crush pane back to detection
+
+`TestHerdrProtocolReportsACrushPane` sends `pane.release_agent` from the stand-in Crush. The stand-in still runs after the release, so the detector's next pass can name the crush process again and mark the pane working. The test waited for state none and failed when that pass came first. It now waits until no report holds the pane: state none, or a state from detection.
+
+Run on 2026-11-24 on Linux, real backend.
+
+| Control | Test | Result | Verdict |
+| --- | --- | --- | --- |
+| The delay, with the tape length read at once (main) | `TestHeldPaneIsNotTheOverlayAboveIt` | 5 of 5 runs: "the first frame after the picker closed does not show the pane's own cells", the CI failure | **caught** |
+| The delay, with `hostTape.mark` | `TestHeldPaneIsNotTheOverlayAboveIt` | 5 of 5 runs pass | fixed |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=5 -v -run '^TestHeldPaneIsNotTheOverlayAboveIt$' .
+| Main, with a wait of 3 s after the release | `TestHerdrProtocolReportsACrushPane` | 2 of 2 runs: "release, none: the pane is {State:working ... Source:detect Harness:crush ...}", the CI failure | **caught** |
+| This change, with the same wait | `TestHerdrProtocolReportsACrushPane` | 2 of 2 runs pass | fixed |
+| The `herdrSetState` call cut from the `pane.release_agent` case | `TestHerdrProtocolReportsACrushPane` | "the release gave the pane back to detection", last state {State:done Source:report Harness:crush} | **caught** |
+| This change, on 2 cores with 2 busy loops | `TestHerdrProtocolReportsACrushPane` | 10 of 10 runs pass | fixed |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestHerdrProtocolReportsACrushPane$' .
+## retry-host answers for this machine
+
+`TestRetryHostAnswersForThisMachine` (`retry_host_local_test.go`) sends `retry-host` on raw connections to this machine's daemon, first with no hosts configured and then with host build, whose ssh stand-in counts its runs and refuses. `local` must be answered with a result of type `host_retry`, host `local`, status `up`, both times. A name nobody configured, `Local` and `local ` must stay unknown hosts, an empty host and no host must stay invalid params, and a connection restricted to scope own or scope all must be refused with forbidden. After the stand-in's fourth run the count must hold for 2.5 s, still hold 3 s after two retries for `local`, and move within 5 s of a retry for build. Each request and reply line is in the artifact `retry-host-local.txt`.
+
+Run on Linux on 2026-11-23, real backend, against main at 7e661e2a0. The first half also runs on the sim backend. Each control below Main is one change to the branch, run alone and then restored.
+
+| Control | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| Main | `TestRetryHostAnswersForThisMachine` | 3 subtests: "ASSERTION: {"id":1,"verb":"retry-host","params":{"host":"local"}} was answered with an error, want a result of type host_retry, host local, status up", the reply `"code":"unknown_host","message":"unknown host local. No hosts are configured."` with no hosts and `"message":"unknown host \"local\". Configured hosts: build"` with build; the count test fails there after its 2.5 s hold | **caught** |
+| The answer for this machine cut | `TestRetryHostAnswersForThisMachine` | the same 3 subtests as on main: "ASSERTION: {"id":1,"verb":"retry-host","params":{"host":"local"}} was answered with an error, want a result of type host_retry, host local, status up", the reply `"code":"unknown_host"` | **caught** |
+| The answer for this machine placed after the host check | `TestRetryHostAnswersForThisMachine` | the same 3 subtests: "was answered with an error, want a result of type host_retry, host local, status up", the reply `"code":"unknown_host"` | **caught** |
+| The status, the type or the host of the answer another word | `TestRetryHostAnswersForThisMachine` | status down: "answered status down, want "up""; type host_retried: "answered type host_retried, want "host_retry""; host empty: "answered host , want "local"" | **caught** |
+| The answer for this machine also makes every configured host's link dial | `TestRetryHostAnswersForThisMachine` | "ASSERTION: two retries for local made no link dial", "it stopped holding after 250.727844ms, the state was: the ssh stand-in ran 5 times, at [0.02s 2.03s 3.04s 5.05s 7.62s] after start-server" | **caught** |
+| Every name answered as up | `TestRetryHostAnswersForThisMachine` | "ASSERTION: {"id":1,"verb":"retry-host","params":{"host":"no-such-box"}} was answered {"id":1,"result":{"host":"local","status":"up","type":"host_retry"}}, want the error code unknown_host"; also for `Local` and `local `, and "a retry for build makes its link dial" | **caught** |
+| The empty name taken for this machine | `TestRetryHostAnswersForThisMachine` | "ASSERTION: {"id":1,"verb":"retry-host","params":{"host":""}} was answered {"id":1,"result":{"host":"local","status":"up","type":"host_retry"}}, want the error code invalid_params"; also for params `{}` | **caught** |
+| The match made case-blind or trimmed | `TestRetryHostAnswersForThisMachine` | case-blind: "ASSERTION: {"id":1,"verb":"retry-host","params":{"host":"Local"}} was answered {"id":1,"result":{"host":"local","status":"up","type":"host_retry"}}, want the error code unknown_host"; trimmed: the same for `"host":"local "` | **caught** |
+| retry-host open to a restricted connection | `TestRetryHostAnswersForThisMachine` | "ASSERTION: {"id":2,"verb":"retry-host","params":{"host":"local"}} was answered {"id":2,"result":{"host":"local","status":"up","type":"host_retry"}}, want the error code forbidden", for scope own and scope all with the verb open, for scope all with the verb global | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestRetryHostAnswersForThisMachine$' .
+```
+## Merging a state push builds no table per field
+
+`TestMergingAPushBuildsNoTablePerField` (internal/session) merges a push into a session of 100 windows, each holding a directory, a shell pid, a note, an agent state and an agent message no other window has, and counts the allocations of one merge (the least of three `testing.AllocsPerRun` readings). In the session's order the merge must not allocate, at 100 windows and at one window. With windows 0 and 99 swapped, and in the reverse order, it may allocate at most 8 times. After each merge every window of the push must hold its session window's five values, looked up by ID when the order differs. A window the session does not hold keeps the directory, pid and machine the push sent and takes no note and no agent state.
+
+`TestAClientPushCannotMoveWhatTheDaemonWrites` is a table of twenty-four rows: a session's windows, a push, and the push's windows after the merge, compared with `reflect.DeepEqual`. A push can neither set a field only the daemon writes on a pane that has none nor clear one the session holds. All twenty-four pass on main and on this change.
+
+Run on 2026-11-23 on Linux (amd64), go1.27.4, against main at 7e661e2a0.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main | "ASSERTION: merging a push of 100 windows in the session's order allocated 44 times (least of three readings), want 0: the merge builds tables again"; "ASSERTION: merging a push of one window allocated 2 times (least of three readings), want 0: the merge builds tables again"; "ASSERTION: merging a push of 100 windows with windows 0 and 99 swapped allocated 44 times (least of three readings), want at most 8: the merge builds more than one index"; "ASSERTION: merging a push of 100 windows in the reverse order allocated 44 times (least of three readings), want at most 8: the merge builds more than one index" (every value check passes, and `a_window_the_session_does_not_hold` passes) | **caught** |
+| The index built on every call, before the loop | "ASSERTION: merging a push of 100 windows in the session's order allocated 3 times (least of three readings), want 0: the merge builds tables again" (subtest `the_session's_order,_100_windows` only) | **caught** |
+| The index built again at every window not found in place | "ASSERTION: merging a push of 100 windows in the reverse order allocated 400 times (least of three readings), want at most 8: the merge builds more than one index" (subtest `the_reverse_order,_100_windows` only) | **caught** |
+| The window at the same position taken without comparing its ID | "ASSERTION: another order: after the merge window window-0099-abcdef holds cwd "/work/window-0000-abcdef", pid 1000, note "note window-0000-abcdef", agent state "working", message "busy window-0000-abcdef"; the session's copy holds "/work/window-0099-abcdef", 1099, "note window-0099-abcdef", "working", "busy window-0099-abcdef"" (subtests `another_order,_100_windows` and `the_reverse_order,_100_windows`, and rows 11 and 17) | **caught** |
+| Rows 1 and 2 (the turn count): the push's count taken when it is lower | "ASSERTION: the turn count does not go down: the push's windows after the merge differ: got [{ID:w1 ... CompletionSeq:2 ...}] want [{ID:w1 ... CompletionSeq:5 ...}]" (rows 1, 2 and 19 fail) | **caught** |
+| Row 3 (the dim override): the push's override kept | "ASSERTION: a push cannot set the dim override: the push's windows after the merge differ: got [{ID:w1 ... PopupDim:0x32774277cad0 ...}] want [{ID:w1 ... PopupDim:<nil> ...}]" (rows 3 and 15 fail) | **caught** |
+| Rows 4 and 20 to 23 (the agent's reason): the reason taken with no agent field set, or kept only beside an agent state, or kept only beside a message, a harness or a stamp | With no agent field set, row 4 only: "ASSERTION: a reason without an agent state is dropped: the push's windows after the merge differ: got [{ID:w1 ... AgentReason:r ...}] want [{ID:w1 ... AgentReason: ...}]". Only beside an agent state, rows 20, 21 and 22: "ASSERTION: a reason beside an agent message is kept: the push's windows after the merge differ: got [{ID:w1 ... AgentMessage:m ... AgentReason: ...}] want [{ID:w1 ... AgentMessage:m ... AgentReason:r ...}]". Only beside a message, a harness or a stamp, row 23 only: "ASSERTION: a reason beside an agent state alone is kept: the push's windows after the merge differ: got [{ID:w1 ... AgentState:working ... AgentReason: ...}] want [{ID:w1 ... AgentState:working ... AgentReason:r ...}]" | **caught** |
+| Rows 5 and 6 (who started a pane, its link and delegation): the link and delegation not taken from the session | "ASSERTION: who started a pane, its link and delegation are kept: the push's windows after the merge differ: got [{ID:w1 ... AgentLink:<nil> Delegation:<nil>}] want [{ID:w1 ... AgentLink:0xa41d7728910 Delegation:0xa41d772e280}]" (rows 5, 6, 15 and 19 fail) | **caught** |
+| Rows 7, 8 and 24 (when a pane was minimized): the session's stamp taken when the session holds no window, or a window the session does not hold keeping the push's stamp beside windows it holds | Taken when the session holds no window, row 8 only: "ASSERTION: a session that holds no window keeps the push's minimized stamp: the push's windows after the merge differ: got [{ID:w1 ... MinimizedAt:0 ...}] want [{ID:w1 ... MinimizedAt:3 ...}]". Beside windows it holds (`held` passed for the session's windows), row 24 only: "ASSERTION: a window the session does not hold, beside one it holds, does not keep the push's minimized stamp: the push's windows after the merge differ: got [{ID:w2 ... MinimizedAt:3 ...}] want [{ID:w2 ... MinimizedAt:0 ...}]". Row 7 fails when the session's stamp is not taken (a row 19 cut: rows 7, 15, 19 and 24 fail) | **caught** |
+| Rows 9 and 10 (the note): the note not taken from the session | "ASSERTION: the note is kept: the push's windows after the merge differ: got [{ID:w1 ... Note: ...}] want [{ID:w1 ... Note:n ...}]" (rows 9, 10, 15 and 19 fail, and all five subtests of `TestMergingAPushBuildsNoTablePerField` on the note) | **caught** |
+| Rows 11 and 17 (a scratch workspace in a push): the guard on a window the session holds dropped, or not set when the window is found by its ID | Guard dropped, row 11 only: "ASSERTION: a window the session does not hold keeps its scratch workspace: the push's windows after the merge differ: got [{ID:w2 ... Workspace:0 ...}] want [{ID:w2 ... Workspace:1000 ...}]". Not set on the index path, row 17 only: "ASSERTION: a push cannot move a pane the session holds to a scratch workspace: the push's windows after the merge differ: got [{ID:w2 ... Workspace:1000 ...}] want [{ID:w2 ... Workspace:3 ...}]" | **caught** |
+| Rows 12 to 14 (grants, program status records, the start folder): the push's value kept where the session holds none | One cut per field, each failing its row and row 15: "ASSERTION: a push cannot set a pane's grants: the push's windows after the merge differ: got [{ID:w1 ... Grants:[admin] ...}] want [{ID:w1 ... Grants:[] ...}]"; "ASSERTION: a push cannot set a program's status records: the push's windows after the merge differ: got [{ID:w1 ... ProgramStatus:[{ID: State: Kind: Progress:0 App: Title: Msg: At:0}] ...}] want [{ID:w1 ... ProgramStatus:[] ...}]"; "ASSERTION: a push cannot set the start folder: the push's windows after the merge differ: got [{ID:w1 ... StartDir:/elsewhere ...}] want [{ID:w1 ... StartDir: ...}]" | **caught** |
+| Row 15 (every field only the daemon writes, on a pane that has none): the push's value kept where the session holds none, on any one of its 32 fields | Each of the 32 cuts fails row 15. On Kind: "ASSERTION: a push cannot set any field only the daemon writes on a pane that has none: the push's windows after the merge differ: got [{ID:w1 ... Kind:web ...}] want [{ID:w1 ... Kind: ...}]" | **caught** |
+| Row 16 (a scratch pane on its scratch workspace): the case that puts it back cut | "ASSERTION: a scratch pane stays on its scratch workspace: the push's windows after the merge differ: got [{ID:w1 ... Workspace:2 ...}] want [{ID:w1 ... Workspace:1000 ...}]" (row 16 only) | **caught** |
+| Row 18 (a scratch name without the mark): the name taken without the mark | "ASSERTION: a scratch name without the scratch mark is dropped: the push's windows after the merge differ: got [{ID:w1 ... ScratchName:s ...}] want [{ID:w1 ... ScratchName: ...}]" (row 18 only) | **caught** |
+| Row 19 (every field kept when the push holds none): any one field not taken from the session | Each of the 35 cuts fails row 19. On Host: "ASSERTION: every field only the daemon writes is kept when the push holds none: the push's windows after the merge differ: got [{ID:w1 ... Host: ...}] want [{ID:w1 ... Host:far ...}]" | **caught** |
+
+Repeat with
+`go test -count=3 -run '^(TestMergingAPushBuildsNoTablePerField|TestAClientPushCannotMoveWhatTheDaemonWrites)$' -v ./internal/session/`.
+## TestADoneCardCannotBeBlocked
+
+The person blocks an open card and then a done card. The block of the done
+card must be refused with `task_done`, and the card must stay done with no
+block. The Lean model states the rule as `block_of_done_refused`
+(spec/tasks).
+
+Run on 2026-11-24 on Linux (amd64).
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The done check in moveBlock cut | "block-task of the done card t2 gave err <nil>, want a task_done refusal", and "the daemon broke a task card rule: ... a done card is held or blocked" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestADoneCardCannotBeBlocked$' -v .`.
+
+## TestAMoveToVerifyLiftsTheErroredBlock
+
+On a pull board with a verify command, dispatch gives the agent a card and the
+agent errors, so the card is blocked and still held. The person moves the card
+to verify. The card must have no holder and no block at once, and reach review.
+The Lean model states the rule as `letting_go_lifts_errored_block`
+(spec/tasks). `TestAVerifyResultLiftsTheErroredBlock` in internal/session
+checks the verify result, which the e2e suite cannot reach.
+
+Run on 2026-11-24 on Linux (amd64).
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The errored block kept in letGo | "t2 after the move to verify is verify, held by <nil>, blocked &{Reason:agent errored: the API said no By:tuios}", and "the daemon broke a task card rule: ... a card blocked on its errored agent has no holder". `TestCardLifecycleCountsOnAPullBoard` fails on the same rule after the release. `TestAVerifyResultLiftsTheErroredBlock` fails too | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestAMoveToVerifyLiftsTheErroredBlock$' -v .`.
+
+## TestAVerifyResultKeepsABlockedCard
+
+The agent is done with its card and the verify starts. The person blocks the
+card while the verify runs, and the verify passes. The card must stay in
+verify with the person's block and the note "verify passed". The Lean model
+states the rule as `verified_keeps_a_blocked_card` and
+`blocked_card_never_moves_on_its_own` (spec/tasks).
+
+Run on 2026-11-24 on Linux (amd64).
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The block check in moveVerified cut | "t1 after the verify is review, blocked &{Reason:waiting on the review By:shell}, note \"\"" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestAVerifyResultKeepsABlockedCard$' -v .`.
+
+## TestAHeldVerifyResultAppliesWhenTheBlockLifts
+
+The person blocks a card while its verify runs, so the result is held on the
+blocked card in verify. When the block lifts, the result must apply: a pass
+moves the card to review, and a fail moves it to todo with one attempt more.
+The Lean model states the rule as `unblock_applies_held`, `verified_holds_result`
+and `heldOk_preserved` (spec/tasks).
+
+Run on 2026-11-24 on Linux (amd64).
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The held stage not applied in moveUnblock | "t1 did not go to review when its block lifted" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestAHeldVerifyResultAppliesWhenTheBlockLifts$' -v .`.
+## agents.max_depth refuses a deeper start
+
+`TestAgentsMaxDepthRefusesADeeperStart` sets `agents.max_depth = 1` and runs
+the chain of fake agents of the parent link tests. A start at depth 2 from an
+agent pane, from the person with `--parent`, and from a shell that a depth 0
+pane opened must be refused, with no pane made. After the file says 2, the
+same start from the person must pass.
+
+Run on 2026-11-23 on Linux. The control is this branch with `depthRefusal`
+returning nil.
+
+| Change | Failure |
+| --- | --- |
+| `depthRefusal` returns nil | `gen1's start of gen0 at depth 2 was not refused`, `the refused start at depth 2 still opened gen0`, `a start under gen1 from outside every pane was not refused`, `the shell at depth 1 was not refused both starts at depth 2` |
+
+The calls and their answers are in `handoff.json` under `TUIOS_E2E_FRAMES`, in
+the test's folder. Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestAgentsMaxDepthRefusesADeeperStart$' -v .`.
+
+## A card with no holder says what its stage waits for
+
+`TestTheBoardSaysWhatAnUnheldCardWaitsFor` adds one card with no holder in
+each of Todo, Plan, Doing, Verify and Shipped. Only the Todo and the Plan
+card may say free. The Doing card must say "No pane holds it", the Verify
+card "Waits for verify", and the Shipped card "Shipped".
+
+Run on 2026-11-24 on Linux (amd64). The control is a build of main, where
+every card with no holder says free.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Every card with no holder says free (`ckUnheldLine` returns `ckFreeLine`) | "waiting for the unheld cards" times out | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestTheBoardSaysWhatAnUnheldCardWaitsFor$' -v .`.
+## TestIdleDaemonEventRingIsSmall
+
+An idle daemon's event replay ring must hold under 512 KiB in the heap profile.
+
+Run on 2026-11-24 on Linux (amd64).
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The ring made whole at start (a build of main before the change) | "the idle daemon's event ring holds 1792 KiB, want under 512 KiB" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestIdleDaemonEventRingIsSmall$' -v .`.
+## The picture-in-picture view in a local session waits for its exit
+
+`TestPiPInALocalSession` pins a pane in a session with no daemon and waits
+20 s for the dock to say the pinned pane closed. The pane ran a fixed loop of
+45 steps of `sleep 0.2`, then exited. On a loaded host each step took longer,
+and the loop outlasted the wait. The loop now runs until the test makes a stop
+file, after it has checked the view. The wait then covers one step and the
+shell's exit.
+
+Run on 2026-11-24 on Linux, on all cores. The control slows each step to
+`sleep 0.5`, as a loaded host does: 45 steps then take 22.5 s.
+
+| Build of the test | Steps | Result |
+| --- | --- | --- |
+| Fixed loop of 45 steps (before) | `sleep 0.5` | 0 of 3 pass: `no dock note when the pinned pane's shell exited` |
+| Loop until the stop file (after) | `sleep 0.5` | 3 of 3 pass |
+| Loop until the stop file (after) | `sleep 0.2`, `taskset -c 0-1` | 10 of 10 pass |
+| Loop until the stop file (after) | `sleep 0.2`, all cores | 10 of 10 pass |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestPiPInALocalSession$' -v .`.
+## A state change that moves no pane builds no pane table
+
+`TestAChangeThatMovesNoPaneBuildsNoPaneTable` (internal/session) builds the pane table once for a session of 100 panes, one of them a scratch pane and one on workspace 0, and counts the allocations of the next call to `notePaneMovesLocked` (the least of three `testing.AllocsPerRun` readings): it must not allocate, it must return the table it already held, with its 99 panes, and report no person's move. Five more rows check that a change still reaches the table: a pane a person closed, a pane moved to another workspace and a new pane are each seen; an agent that came to a pane without a move, and a PTY that changed without one, are remembered when that pane's process exits on its own, each beside the case that must still count as a person's close (no agent in the shell; the mark on the old PTY).
+
+Run on 2026-11-24 on Linux (amd64), go1.27.4, against main at 89fa86639. Each control below Main is one change to the branch, run alone and then restored.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main | "ASSERTION: a change that moves no pane allocated 7 times at 100 panes (least of three readings), want 0: it builds the pane table again"; "ASSERTION: a change that moves no pane returned another map (0x26e708a1a060), want the table it held (0x26e7088c1080)"; "ASSERTION: a change that moves no pane replaced the table it held (0x26e7088c1080) with another map (0x26e708a1a060)" (subtest `no_pane_moved` only; the other five pass) | **caught** |
+| The count of panes not compared after the walk | "ASSERTION: after a pane was closed the table holds 99 panes, want 98"; "ASSERTION: the shell of a pane an agent came to without a move exited: reported a person's close false, workspace 2 emptied on its own false; want false and true: the agent mark was not taken into the table"; "ASSERTION: the program on a pane's new PTY q2 exited on its own: reported a person's close false, workspace 2 emptied on its own false; want false and true: the new PTY was not taken into the table" (subtests `a_pane_a_person_closed_is_seen`, `an_agent_that_came_without_a_move_is_remembered_when_its_shell_exits` and `a_PTY_that_changed_without_a_move_is_remembered_when_its_program_exits`) | **caught** |
+| The workspace not compared | "ASSERTION: after pane window-0040-abcdef moved to workspace 6 the table holds it on workspace 5"; "ASSERTION: a pane moved to another workspace was not reported as a person's move" (subtest `a_pane_moved_to_another_workspace_is_seen` only) | **caught** |
+| The PTY not compared | "ASSERTION: the program on a pane's new PTY q2 exited on its own: reported a person's close true, workspace 2 emptied on its own false; want false and true: the new PTY was not taken into the table" (subtest `a_PTY_that_changed_without_a_move_is_remembered_when_its_program_exits` only) | **caught** |
+| The agent mark not compared | "ASSERTION: the shell of a pane an agent came to without a move exited: reported a person's close true, workspace 2 emptied on its own false; want false and true: the agent mark was not taken into the table" (subtest `an_agent_that_came_without_a_move_is_remembered_when_its_shell_exits` only) | **caught** |
+| The agent mark read from the harness alone (an agent state set without a harness is not seen) | "ASSERTION: the shell of a pane whose agent state was set without a harness exited: reported a person's close true, workspace 2 emptied on its own false; want false and true: an agent state set without a harness was not taken into the table" (subtest `an_agent_that_came_without_a_move_is_remembered_when_its_shell_exits` only, on its agent state case) | **caught** |
+| Scratch panes counted, workspace 0 not read as 1, the early return giving a nil table or reporting a person's move, the early return never taken, or no pane counted | each run alone. Scratch panes counted, workspace 0 not read as 1, the early return never taken, no pane counted: "ASSERTION: a change that moves no pane allocated 7 times at 100 panes (least of three readings), want 0: it builds the pane table again". A nil table: "ASSERTION: a change that moves no pane returned a table of 0 panes, want 99". A person's move: "ASSERTION: a change that moves no pane reported that a person took a pane off a workspace" (subtest `no_pane_moved` only, each time) | **caught** |
+| The early return taken whenever the table holds an entry | "ASSERTION: after a pane was closed the table holds 99 panes, want 98"; "ASSERTION: after pane window-0040-abcdef moved to workspace 6 the table holds it on workspace 5"; "ASSERTION: after a pane opened the table holds 99 panes, want 100" (subtests 2 to 6; `no_pane_moved` passes) | **caught** |
+| A pane missing from the table read without checking it is there | passes: a missing pane reads as workspace 0 and a pane's workspace is at least 1, so the two never compare equal | accepted |
+
+Repeat with
+`go test -count=3 -run '^TestAChangeThatMovesNoPaneBuildsNoPaneTable$' -v ./internal/session/`.
+## A state change looks a window up at its own place
+
+`TestAStateChangeLooksAWindowUpAtItsOwnPlace` (internal/session) is an
+allocation budget with six rows; every count is the least of three
+`testing.AllocsPerRun(50, f)` readings. "the snapshot, 100 windows" holds
+snapshotLifecycle to 2 allocations. "a change that keeps the windows fills no
+index" runs the snapshot, the five agent rules, the second snapshot and the diff
+on two states of the same 100 windows and wants neither index filled, with the
+events and what each rule wrote checked. "a window closed in the middle fills it
+once" wants one close and no create, then the diff to report a window taken out
+of the filled index as created. "windows in another order keep their own past"
+puts five windows in another order, four at other places and one at its own,
+beside a new one, and checks what each rule wrote on each. "a
+daemon-side change, 100 windows" (a rename) and "a focus move, 100 windows" hold
+a whole change on a daemon's session to 36 and read the state back.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main | "ASSERTION: a lifecycle snapshot of 100 windows took 12 allocations (least of 3), want at most 2: the snapshot builds its window index" (`the_snapshot,_100_windows`); "ASSERTION: a change that keeps every window in its place filled 100 entries of the index before and 100 after, want none: a window is looked up in a map built for it" (`a_change_that_keeps_the_windows_fills_no_index`); "ASSERTION: a daemon-side rename of a session with 100 windows took 50 allocations (least of 3), want at most 36: each snapshot builds its window index" (`a_daemon-side_change,_100_windows`); "ASSERTION: a focus move in a session with 100 windows took 50 allocations (least of 3), want at most 36: a snapshot builds its window index" (`a_focus_move,_100_windows`). The other two rows pass. | **caught** |
+| The window at the caller's place taken without comparing its ID | `a_window_closed_in_the_middle_fills_it_once` and `windows_in_another_order_keep_their_own_past`: "ASSERTION: closing window-0040-abcdef reported closed [] and created [], want only it closed: a window was taken by its place without its ID"; "ASSERTION: a, working since the same moment, has reason "", settled true, CompletionSeq 0, want silent, true, 0" | **caught** |
+| The place never tried | `a_change_that_keeps_the_windows_fills_no_index`, `a_daemon-side_change,_100_windows`, `a_focus_move,_100_windows`: "ASSERTION: a change that keeps every window in its place filled 100 entries of the index before and 100 after, want none: a window is looked up in a map built for it"; the daemon rows read 50 and 50 | **caught** |
+| The index written in the snapshot's loop | `the_snapshot,_100_windows`, `a_change_that_keeps_the_windows_fills_no_index`, `a_daemon-side_change,_100_windows`, `a_focus_move,_100_windows`: "ASSERTION: a lifecycle snapshot of 100 windows took 12 allocations (least of 3), want at most 2: the snapshot builds its window index"; then 100 and 100, 50 and 50, as on main | **caught** |
+| The focused window looked up through the index from the first place | `a_change_that_keeps_the_windows_fills_no_index`, `a_focus_move,_100_windows`: "ASSERTION: a change that keeps every window in its place filled 0 entries of the index before and 100 after, want none: a window is looked up in a map built for it"; "ASSERTION: a focus move in a session with 100 windows took 40 allocations (least of 3), want at most 36: a snapshot builds its window index" | **caught** |
+| The index filled again at every miss | `a_window_closed_in_the_middle_fills_it_once` (its last check): "ASSERTION: with window-0070-abcdef taken out of the filled index the diff reported created [], want only it: the index is filled again at every miss" | **caught** |
+| The index never filled | `a_window_closed_in_the_middle_fills_it_once`, `windows_in_another_order_keep_their_own_past`: "ASSERTION: after a close the index holds 0 entries before and 0 after, want 100 and 99"; "ASSERTION: a, working since the same moment, has reason "", settled true, CompletionSeq 0, want silent, true, 0" | **caught** |
+| The focus event without its pane | `a_change_that_keeps_the_windows_fills_no_index`: "ASSERTION: no window-focused event for window-0050-abcdef with its pane pty-0050; events: [...]" | **caught** |
+| The focus walk taking a window that is not the focused one | `a_change_that_keeps_the_windows_fills_no_index`: "ASSERTION: no window-focused event for window-0050-abcdef with its pane pty-0050; events: [...]" | **caught** |
+| Each of the ten lookups in turn trying place 0 instead of its own | `a_change_that_keeps_the_windows_fills_no_index`, in each of the ten builds; the first, the closed-window loop: "ASSERTION: a change that keeps every window in its place filled 0 entries of the index before and 100 after, want none: a window is looked up in a map built for it" (the two lookups in the list after the change read 0 and 100, the eight in the list before it 100 and 0; the five in the diff and the turns rule also take both daemon rows to 40) | **caught** (10 of 10) |
+| The index made at full size and filled in the snapshot | `the_snapshot,_100_windows` (5 allocations), `a_change_that_keeps_the_windows_fills_no_index` (100 and 100); the two daemon rows read 36, at their budget: "ASSERTION: a lifecycle snapshot of 100 windows took 5 allocations (least of 3), want at most 2: the snapshot builds its window index" | **caught** |
+| The focus walk from the first window | Not caught: it differs from the walk from the last only when two windows share one ID, which no test asserts | not tested |
+
+Run on 2026-11-24 on Linux (amd64), go1.27.4, on main at 9a7d898c5, each cut built alone into this change: main fails the same four rows in 3 of 3 runs in one process (`-count=3`) and once under `-race`.
+
+Repeat with
+`go test -count=3 -run '^TestAStateChangeLooksAWindowUpAtItsOwnPlace$' -v ./internal/session/`.
+## A thread rebuild sizes its line slices before the join
+
+`TestAThreadRebuildSizesItsLinesBeforeTheJoin` (internal/app) builds the 200 entry thread of `benchBigThread` at 200x50, draws it once, and reads `runtime.MemStats` around 100 frames, each after the thread grew by one answer. It takes five runs, each on a fresh thread, and compares the lowest with `threadAppendFrameBytes` (800,000 bytes a frame). On the thread of the last run it then checks that the drawn lines, the lines, the ids and the hits have one length above 1,000; that every drawn line is its own line drawn again at the thread's width; that every hit is its own line's hit and some are set; that each id holds one run of lines; that the runs of the entries come in the entries' order; and that each appended answer after the first holds two lines, its text on the first and a blank second. It skips under the race detector.
+
+Run on 2026-11-24 on Linux (amd64), go1.27.4, against main at b7a1dad3d. On main the thread holds 1,105 lines at width 92, all 1,105 drawn again equal, forty hits set, 140 ids each in one run, and 99 answers of two lines: only the budget fails.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main | "ASSERTION: the budget: a frame after the thread grew by one answer allocated 1049232 bytes (lowest of 5 runs of 100 appends), want at most 800000: the thread's line slices grow by doubling in the join" (every other check passes) | **caught** |
+| The size of the slices: the count left at zero, the thread's lines not grown, made new at half the count, or grown by zero | the count at zero: "ASSERTION: the budget: a frame after the thread grew by one answer allocated 1047806 bytes (lowest of 5 runs of 100 appends), want at most 800000: the thread's line slices grow by doubling in the join"; the same assertion at 970010 bytes (the thread's lines not grown), 936714 (made new at half the count) and 969282 (grown by zero) | **caught**, 4 of 4 |
+| A slice rotated by one (its last element first), for each of the four | the drawn lines: "ASSERTION: each drawn line is its line: drawn line 0 of 1105 is ..., its line drawn again at width 92 is ..." and the appended answers (598462 bytes a frame); the hits: "ASSERTION: each hit is its line's: hit 5 of 1105 is "", its line's hit is "fold:turn:u128"" (597460); the lines: "ASSERTION: the budget: a frame after the thread grew by one answer allocated 811140 bytes (lowest of 5 runs of 100 appends), want at most 800000: the thread's line slices grow by doubling in the join", then each drawn line, each hit and the appended answers; the ids: "ASSERTION: one run for each id: id "n99" starts a run again at line 1104", the entries' order and the appended answers (597457) | **caught**, 4 of 4 |
+| A slice one late (its first element twice, its last dropped), for each of the four | the drawn lines: "ASSERTION: each drawn line is its line: drawn line 1 of 1105 is ..., its line drawn again at width 92 is ..." and the appended answers (598455 bytes a frame); the hits: "ASSERTION: each hit is its line's: hit 5 of 1105 is "", its line's hit is "fold:turn:u128"" (598173); the lines: "ASSERTION: the budget: a frame after the thread grew by one answer allocated 809749 bytes (lowest of 5 runs of 100 appends), want at most 800000: the thread's line slices grow by doubling in the join", then each drawn line, each hit and the appended answers; the ids: "ASSERTION: the appended answers: the first drawn line of answer "n1" (line 908) is ..., want its text" (597473) | **caught**, 4 of 4 |
+| A slice cut by its last element, for each of the four | "ASSERTION: one length: the thread holds 1105 lines, 1104 drawn lines, 1105 ids and 1105 hits, want one length above 1000" (579826 bytes a frame), and the same with 1104 hits (578822), 1104 lines (580249) or 1104 ids (579536) | **caught**, 4 of 4 |
+| A slice given its last element twice, for each of the four | "ASSERTION: one length: the thread holds 1105 lines, 1106 drawn lines, 1105 ids and 1105 hits, want one length above 1000" (603716 bytes a frame), and the same with 1106 hits (604185), 1106 lines (587653) or 1106 ids (579842) | **caught**, 4 of 4 |
+| Two elements of a slice swapped at its last answer's edge, far apart, or in the old part | at the edge (n-3 and n-2): the drawn lines "ASSERTION: each drawn line is its line: drawn line 1102 of 1105 is ..., its line drawn again at width 92 is ..." and the appended answers (579531 bytes a frame), the lines the same (580939), the ids "ASSERTION: one run for each id: id "n98" starts a run again at line 1103", the entries' order and the appended answers (580943); far apart (5 and 300): the drawn lines "ASSERTION: each drawn line is its line: drawn line 5 of 1105 is ..., its line drawn again at width 92 is ..." (580947), the hits "ASSERTION: each hit is its line's: hit 5 of 1105 is "", its line's hit is "fold:turn:u128"" (580236), the lines each drawn line and each hit (580240), the ids "ASSERTION: one run for each id: id "e139" starts a run again at line 276" and the entries' order (580943); in the old part (200 and 201): the drawn lines "ASSERTION: each drawn line is its line: drawn line 200 of 1105 is ..., its line drawn again at width 92 is ..." (580945), the lines the same (580239). The hits at the edge and in the old part and the ids in the old part pass (579543, 580239, 580940): the two elements are equal in this fixture ("" and "", "" and "", "e135" and "e135"), so the slice does not change | **caught**, 9 of 9 that change a slice |
+| The drawn lines appended last line first inside each item | "ASSERTION: each drawn line is its line: drawn line 0 of 1105 is ..., its line drawn again at width 92 is ...", and the appended answers (578170 bytes a frame) | **caught** |
+| The drawn lines returned in reverse item order | "ASSERTION: each drawn line is its line: drawn line 0 of 1105 is ..., its line drawn again at width 92 is ...", and the appended answers (612634 bytes a frame) | **caught** |
+| The id of the item before appended in place of the item's own | "ASSERTION: the appended answers: no line carries the id of answer "n99"" (580243 bytes a frame) | **caught** |
+| The hit of the item's first line appended for each of its lines | "ASSERTION: each hit is its line's: hit 6 of 1105 is "fold:turn:u128", its line's hit is """ (579002 bytes a frame) | **caught** |
+| The drawn lines made without their size (accepted) | passes: 605565 bytes a frame | not caught: within the budget's room |
+| The hits made without their size (accepted) | passes: 608286 bytes a frame | not caught: within the budget's room |
+| The thread's ids not grown to the size (accepted) | passes: 606168 bytes a frame | not caught: within the budget's room |
+
+Repeat with
+`go test -count=3 -run '^TestAThreadRebuildSizesItsLinesBeforeTheJoin$' -v ./internal/app/`.
+## A pane of another session holds a project card
+
+`TestAPaneOfAnotherSessionHoldsAProjectCard` adds a card with a project in
+session lead and claims it from inside a pane of session crew on the same
+daemon. The row must name the pane and crew, the board of lead must show the
+holder in crew, and the card must be let go with reason pane closed when the
+pane closes, and with reason agent left when the agent of a second holder
+leaves.
+
+Run on 2026-11-24 on Linux (amd64). The controls are a build of main and
+this branch with the reason of the cross-session release put back.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| claim-task finds the window only in the card's session (main) | "a pane of crew claimed t2, a card without a project, or the refusal does not say why": main refuses with "no window found" | **caught** |
+| The cross-session release always says pane closed | "t1 was let go with reason \"pane closed\", want agent left" | **caught** |
+| A rename of the holder's session leaves the old name on the card (the first head of this branch) | "t1's holder does not name the renamed session crew2" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestAPaneOfAnotherSessionHoldsAProjectCard$' -v .`.
+## TestIdleGivesHeapBack
+
+An idle client and its daemon run with GOGC=off, so a trim is their only
+collection. Each must trim what the start of three shells left, and then trim
+again after a burst of 30,000 lines. The second trim comes inside memtrim's
+30 s minimum interval, so it must wait for the interval to end. After the
+burst each process must fall 1 MiB below its peak and count a new trim.
+
+Run on 2026-11-24 and 2026-11-25 on Linux (amd64), on 2 cores and on 1.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| minExcess back at 32 MB (a build of main before the change) | "the idle client never gave 2 MiB of its heap back after the burst" | **caught** |
+| minExcess back at 32 MB (a build of main before the change) | "the idle client and daemon did not both give 2 MiB of their heap back after the burst" | **caught** |
+| The test before the 2026-11-25 change, on main, with the burst sent 6 s after the setup (a scratch copy) | "did not both give 2 MiB of their heap back after the burst", with "daemon: private dirty peak 21980 KiB, lowest after it 21980 KiB", as on the CI runner | **reproduced** |
+| minExcess back at 32 MB, the 2026-11-25 test | "the idle client and daemon did not trim after the start" | **caught** |
+| A look inside the interval returns (`if wait > 0 { return }`), the 2026-11-25 test | "the idle client and daemon did not both trim again after the burst", with 0 trims seen and no fall | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestIdleGivesHeapBack$' -v .`.
+## The agents view goes to a pane while attached through a host
+
+`TestAgentsViewJumpWhileAttachedThroughAHost` attaches a client to session
+`far` on the linked machine alpha, with an agent in a pane that is not
+focused. Enter on the agent in the agents view must move the focus to that
+pane on alpha, with no "could not attach" message.
+`TestDockAlertJumpComesBackFromAHost` raises a dock alert for an agent in a
+session on this machine and moves the client to alpha. The jump key must
+bring the client back to that session on this machine.
+
+Run on 2026-11-24 on Linux. The control is main without the fix, where an
+empty host on a row reads as this machine.
+
+| Change | Failure |
+| --- | --- |
+| `itemMachine` maps "" to this machine | `enter on the agent did not focus its pane on alpha`, with `could not attach "far" on this machine` on the dock |
+| `jumpToNotifTarget` maps this machine's name to "" | `TestDockAlertJumpComesBackFromAHost`: `the jump from alpha did not bring the client back to work on this machine` |
+
+The frames are `attached-jump-before` and `attached-jump-landed` under
+`TUIOS_E2E_FRAMES`, in the test's folder. Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestAgentsViewJumpWhileAttachedThroughAHost$' -v .`.
+
+## The review reads a pane on the attached host
+
+`TestReviewWhileAttachedThroughAHost` attaches a client to session `far` on
+the linked machine alpha and focuses a pane in a repository there, with one
+untracked file. Prefix v must open the review with that file and its line.
+
+Run on 2026-11-24 on Linux. The control is main without the fix.
+
+| Change | Failure |
+| --- | --- |
+| `openReview` refuses when the client is attached to a host, and the review calls this machine's daemon | `the review of the pane on alpha did not show its change` |
+
+The frame is `attached-review-open` under `TUIOS_E2E_FRAMES`, in the test's
+folder. Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestReviewWhileAttachedThroughAHost$' -v .`.
+
+## Go to deletes and renames a session on a host
+
+`TestGotoActsOnASessionOnAHost` opens go to (prefix S) on a client attached
+to a session on this machine. Ctrl+d on session `spare` of the linked machine
+alpha must ask, and y must remove it from alpha. Ctrl+r on `old` must open
+the rename, and the new name must reach alpha.
+`TestGotoNamesTheGrantAHostRefuses` gives alpha a link policy that allows
+only list. The rename and the delete must each say which grant is missing,
+and the session must stay.
+
+Run on 2026-11-24 on Linux. The control is main without the fix.
+
+| Change | Failure |
+| --- | --- |
+| ctrl+d and ctrl+r refuse a row on another machine | `ctrl+d on alpha's session asked nothing` |
+| The rename on another machine shows the bare error of the call | `TestGotoNamesTheGrantAHostRefuses`: `the refused rename does not name the grant` |
+
+The frames are `goto-delete-ask` and `goto-delete-done` under
+`TUIOS_E2E_FRAMES`, in the test's folder. Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestGotoActsOnASessionOnAHost$' -v .`.
+## Rotate split in the master-stack layout
+
+`TestRotateSplitInMasterStack` is issue #2417. On a wide screen it opens two
+panes in the master-stack layout and presses `Ctrl+B R`. The masters must go
+from the left to the top, and back on a second press. From the right they must
+go to the bottom. Center with one stack pane is drawn on the left, so rotate
+must take the masters to the top. With two stack panes the masters are drawn
+in the center: the dock must say that rotate split does not apply, and the
+layout must stay. On a tall screen two panes are drawn one above the other
+whatever the side: the dock must say so, and the layout must stay. Each shape
+is read from the daemon's rectangles.
+
+Run on 2026-11-24 on Linux.
+
+| Change | Failure |
+| --- | --- |
+| The `inMasterStack` branch cut from `RotateFocusedSplit` (main's behaviour: it rotates the BSP tree, which master-stack does not draw) | `after the first rotate: master 0 is not top of stack pane 0` and `the dock message on a tall screen`, 3 of 3 runs |
+| `rotateMasterStack` reads the stored side, not the drawn one | `center with one stack pane, after a rotate: master 0 is not top of stack pane 0` and `the dock message on a tall screen`, 3 of 3 runs |
+
+With the fix: 10 of 10 pass at `taskset -c 0-1` and 10 of 10 on all cores.
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRotateSplitInMasterStack$' -v .`.
+
+## tuios ls names the scratch pane
+
+`TestScratchTerminalShowsOneShell` shows the scratch terminal in session
+work, which has one ordinary pane. `tuios ls` must count the scratch pane
+apart and name it: "1 pane + 1 scratch".
+
+Run on 2026-11-25 on Linux (amd64). The control is a build of main.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| ls counts the scratch pane as a plain window (main) | "tuios ls does not name the scratch pane" | **caught** |
+| ls counts the rail pane as a scratch pane (the first head of this branch), run with `TestRailPaneSection` | "tuios ls names the rail pane a scratch pane" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestScratchTerminalShowsOneShell$' -v .`.
+
+## The sim backend reloads the XDG paths under the in-process daemon
+
+Under the sim backend, `TestCtrlPOpensPaletteTerminalModeNumLock` and the
+other `TestCtrlP` tests reported data races with `-race`. The xdg paths are
+package variables, one copy for the process. The daemon reads them on its own
+goroutines (the attachment sweep, the sweep of opened copies, the periodic
+history save). `simEnv` reloaded them for each client, and again in the
+client's cleanup, while the daemon ran. The fix reloads only when the
+environment changes a variable that xdg reads, and the daemon waits for its
+two sweeps when it stops.
+
+Run on 2026-11-25 on Linux (amd64), `-race`, `-run '^TestCtrlP'`.
+
+| Control | The run fails with | Result |
+|---------|--------------------|--------|
+| main | 13 "WARNING: DATA RACE" reports: `xdg.Reload` from `simEnv` against `getResurrectionDir`, `openedcopy.Root` and `historyRoot` | **caught** |
+| The daemon change only (`simEnv` reloads for each client) | 15 race reports, 7 tests fail | **caught** |
+| A 300 ms pause at the start of `sweepOpenedCopies`, the sweep not tracked | 1 race report: `openedcopy.Root` against the reload in the test's cleanup, after the daemon stopped | **caught** |
+| The same pause, the sweep tracked (this branch) | no race report | passes |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios TUIOS_E2E_BACKEND=sim go test -race -count=10 -run '^TestCtrlP' .`.
+## A tiled drag follows the drag threshold
+
+`TestATiledDragFollowsTheDragThreshold` drags a tiled pane by its title bar
+with `mouse.drag_threshold` at 12 and at 4, in bsp, master-stack and
+scrolling. At 12 a drag of 11 cells must put the pane back and one of 12 must
+drop it; at 4 a drag of 3 cells must put it back and one of 4 must drop it. In
+bsp the drop-zone highlight is read mid-drag too: none on a drag that is put
+back, and on the rectangle the pane lands in on one that drops.
+
+Run on 2026-11-25 on Linux (amd64).
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| Main (rows 12/11 and 4/4 of every layout) | "cell (60,0), outside the landing rectangle, changed mid-drag: ..." (bsp/12/11); "a drag of 4 cells at drag_threshold 4 left C at {X:60 Y:19 Width:60 Height:19}, want {X:60 Y:0 Width:30 Height:38}" (bsp/4/4); "master-stack: a drag of 11 cells at drag_threshold 12 left the dragged pane at {X:60 Y:0 Width:60 Height:38}, want {X:0 Y:0 Width:60 Height:38} (drops: false)", and the same in master-stack/4/4, scrolling/12/11 and scrolling/4/4 | **caught**, 6 of 6: bsp, master-stack and scrolling 12/11 and 4/4 |
+| The bsp and master-stack release back at 5 | "a drag of 11 cells at drag_threshold 12 moved a pane: {X:90 Y:0 Width:30 Height:38}, was {X:60 Y:0 Width:60 Height:19}" | **caught**: bsp and master-stack 12/11 and 4/4 |
+| The scrolling release back at 5 | "scrolling: a drag of 11 cells at drag_threshold 12 left the dragged pane at {X:54 Y:0 Width:66 Height:38}, want {X:-12 Y:0 Width:66 Height:38} (drops: false)" | **caught**: scrolling 12/11 and 4/4 |
+| The highlight back at 5 | "cell (60,0), outside the landing rectangle, changed mid-drag: ..." (bsp/12/11); "the inside of the landing rectangle {X:60 Y:0 Width:30 Height:38} is on the terminal's own ground mid-drag: no tint" (bsp/4/4) | **caught**: bsp 12/11 and 4/4 |
+| `>` in place of `>=` at the release | "a drag of 12 cells at drag_threshold 12 left C at {X:60 Y:19 Width:60 Height:19}, want {X:60 Y:0 Width:30 Height:38}" | **caught**: bsp, master-stack and scrolling 12/12 and 4/4 |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestATiledDragFollowsTheDragThreshold$' -v .`.
+
+## The resize keys size a floating pane
+
+`e2e/tui/scratch_mouse_test.go` `TestFloatKeyResizeKeepsTheTiles` tiles two
+panes, floats one with the leader, t, f, and presses resize_height_50,
+resize_width_70, resize_height_shrink and resize_height_grow. After each key
+it wants the float at the new size, inside the pane region, and the tiled pane
+where it was. Then, in window mode, it presses resize_master_grow_left and
+wants the right edge kept, and presses resize_height_shrink_top past the
+smallest pane and resize_height_grow_top once, and wants the bottom edge kept.
+
+## The picture-in-picture view follows the cursor
+
+`e2e/tui/pip_test.go` `TestPiPFollowsTheCursor` pins a pane that fills its
+screen to the last row, as an editor does, and puts its cursor on the fourth
+row, past the columns the view is wide. The view must show the text at the
+cursor. Then the pane hides its cursor and writes near it, as an editor does
+while it redraws, and the view must stay there. Then the cursor moves near
+the bottom and to the left edge, and the view must show the line there from
+its first column.
+
+Run on 2026-11-25 on Linux (amd64).
+
+| Control | The run fails with | Result |
+|---------|--------------------|--------|
+| main 55162e6cc | "resize_height_50 took the float from x=68 y=2 w=68 h=43 to x=68 y=2 w=68 h=43, want w=68 h=21", the same for the shrink and grow keys | **caught** |
+| The first commit of this branch, ab13d912e, where a shrink from the top at the smallest size moves the pane | "the top keys took the float from x=37 y=2 w=99 h=21 to x=37 y=22 w=99 h=7, want h=7 with the bottom edge at 23" | **caught** |
+| this branch | 3 of 3 runs pass | passes |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run 'TestFloatKeyResizeKeepsTheTiles
+ .`.
+
+## A wait-for window-output leaves the emulator lock to a flooding pane
+
+`TestWaitForOutputDoesNotSlowFlood` failed on the ghostty-vt job: the
+waiter held the emulator lock 1.295s of the 2.297s the floods ran, in 34
+captures of about 38 ms. A capture under the ghostty backend costs about five
+times one under the pure emulator, and a loaded runner multiplies it again.
+Two things let the waiter take more than half the lock. The gap after a
+capture was a fixed 50 ms, so the share grew with the cost of a capture. The
+200 ms backstop re-check ignored the gap and took a capture straight after
+another one. The gap is now at least twice the last capture's cost, and the
+backstop waits for the gap's end too.
+
+Run on 2026-11-25 on Linux (amd64), pure emulator, cores 0-7, 3 runs each.
+The control build sleeps inside the capture, under the lock, to give each
+capture a fixed cost.
+
+| Control | Capture cost | Lock share | Result |
+|---------|--------------|------------|--------|
+| main | 40 ms | 59% to 60%: "the waiter held the emulator lock ... of the ... the floods ran" | **caught**, 3 of 3 |
+| main | 60 ms | 73% to 76% | **caught**, 3 of 3 |
+| The gap fixed at 50 ms, the backstop waits for it | 60 ms | 54% to 55% | **caught**, 3 of 3 |
+| The gap scales, the backstop ignores it | 60 ms | 58% to 61% | **caught**, 3 of 3 |
+| The gap fixed at 50 ms, the backstop waits for it | 40 ms | 44% to 46% | not caught: under half |
+| The gap scales, the backstop ignores it | 40 ms | 46% to 49% | not caught: under half |
+| This branch | 40 ms | 34% to 36% | passes |
+| This branch | 60 ms | 34% to 39% | passes |
+
+Under the ghostty backend on one core with two busy loops beside it, main held
+the lock 38% to 50% of the time and failed 1 of 5. This branch held it 30% to
+34% and passed 10 of 10.
+
+Repeat with
+`go test -tags ghostty -count=10 -run '^TestWaitForOutputDoesNotSlowFlood$' -v ./internal/session/`.
+## Quick look walks a folder
+
+`TestQuickLookWalksAFolder` opens quick look on a folder of the files section.
+The rows must show size and age. Tab, enter and enter again must open a
+subfolder and then a file in place. Backspace and h must go up with the row
+just left selected. A click must select a row, and a second click must open
+it. r must show the folder in the rail, and the preview must follow the
+rail's cursor again.
+`TestFilePreviewKeepsToTheReadRules` asks a linked machine for the stat of
+names in a folder. A name that leaves the folder must not come back.
+
+Run on 2026-11-24 on Linux (amd64). Six controls:
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| A build of main | "the folder rows show no size and age" | **caught** |
+| No `walked` check in `QuickLookSync` | "enter did not open deep" | **caught** |
+| `quickLookDirPick` not called from `applyQuickLook` | "backspace from alpha.txt: the row alpha.txt is not selected" | **caught** |
+| `quickLookFolderClick` not called from `QuickLookMouseClick` | "a click on alpha.txt: the row alpha.txt is not selected" | **caught** |
+| No separator check in `fileStatNames` | "a stat of names in the folder answered [... outside.txt ...]" | **caught** |
+| `quickLookShow` sets `inside` to false during a walk | "two backspaces did not keep the keyboard inside the home folder" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^(TestQuickLookWalksAFolder|TestFilePreviewKeepsToTheReadRules)$' -v .`.
+
+## Quick look runs previewers
+
+`TestQuickLookRunsPreviewers` sets previewers in config.toml and opens quick
+look on the files they match. The colour previewer must be the first view,
+with its red text in red. An escape other than a colour must not reach the
+terminal. A resize must run a previewer that names `{width}` again. The test
+also covers an exit code, a timeout, a picture and a folder.
+`TestFilePreviewRunOnAHost` runs a previewer on a linked machine. The
+machine must run its own previewer, refuse a command from the caller, and
+refuse a link without `open`. The run must stop when the caller leaves.
+`TestQuickLookRunsAPluginPreviewer` must see that a wider match is not the
+plugin you approved.
+
+Run on 2026-11-25 on Linux (amd64). Ten controls:
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| A build of main | "space did not show the colour previewer" and "file-preview on build names the previewers [], want [far]" | **caught** |
+| `quickLookSGROnly` keeps every escape | "an escape of the previewer other than a colour reached the terminal" | **caught** |
+| No size check in `quickLookRunRead` | "a resize did not run the colour previewer again with a new width" | **caught** |
+| `file-preview-run` needs only `files` on a link | "a link without open ran a previewer" | **caught** |
+| No `WaitDelay` in `RunPreviewer` | "a previewer whose child holds the output does not finish" | **caught** |
+| The picture cap at twice `composer.MaxImageBytes` | "a picture that is too large" | **caught** |
+| Runs of a folder kept in `applyQuickLookRun` | "the folder previewer showed the folder as it was" | **caught** |
+| No `askCancel` in `file-preview-run` | "the previewer on build still runs after the caller left" | **caught** |
+| No match in the previewer's part of `TrustHash` | "a plugin that widened its previewer's match kept its approval" | **caught** |
+| No check that a plugin's program is there | "v did not show the plugin previewer whose program is missing" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^(TestQuickLookRunsPreviewers|TestQuickLookRunsAPluginPreviewer|TestFilePreviewRunOnAHost) -v .`.
+ -v .`.
+## TestIdleClientFreesItsFrameBuffers
+
+Once the client has been idle for the cleanup interval, it must hold under
+512 KiB of compositor canvas in its heap profile (GODEBUG=memprofilerate=1).
+A theme change with a circle transition must then start from the frame on
+the terminal, and the next typed line must show with the text drawn before
+it.
+
+Run on 2026-11-25 on Linux (amd64).
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The `releaseFrameBuffers` call in View made `if false && ...` | "the idle client never freed its canvas" (1321 KiB held) | **caught** |
+| The release marked due only while the frame ticker was stopped (the first head of this branch) | "the idle client still holds 2777 KiB of canvas and parsed layers" (that head counted the layers too) | **caught** |
+| A canvas built again by a quiet frame arms no release (the second head of this branch) | "the idle client still holds 2777 KiB of canvas and parsed layers" | **caught** |
+| The old frame of a theme transition drawn from the frame text alone, with no canvas (the third head) | "the theme transition after the release started from a blank frame" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestIdleClientFreesItsFrameBuffers$' -v .`.
+| main 55162e6cc | "the view does not show the text at the cursor", the view shows PIPROW-51 to PIPROW-60 | **caught** |
+| The first commit of this branch, 48698ffab, where a hidden cursor puts the view back on the bottom rows | "with the cursor hidden the view left the place the cursor set", the view shows PIPROW-51 to PIPROW-60 | **caught** |
+| this branch | 3 of 3 runs pass | passes |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run 'TestPiPFollowsTheCursor$' .`.
+
+## The navigator counts a scratch pane on a host before its load
+
+`TestNavigatorCountsAScratchPaneOnAHost` leaves session work on the linked
+machine alpha with only its hidden scratch pane and the rail pane, which
+alpha's client draws. A client on this machine opens the navigator with its
+detail load held. The row of work @ alpha must say "0 + 1 scratch" while the
+load waits. Then `tuios ls` on alpha and `tuios ls --all-hosts` here must
+count work as "1 scratch pane".
+
+Run on 2026-11-25 on Linux (amd64). The control is this branch without the
+change, so the row takes the window count of the listing.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| The row counts the scratch pane as a plain pane (2 runs) | "the navigator does not count work's scratch pane on alpha" | **caught** |
+| The first commit of this branch, 199b24836, where the row counts the rail pane as a plain pane | "the navigator does not count work's scratch pane on alpha" | **caught** |
+| main | "the navigator does not count work's scratch pane on alpha" | **caught** |
+| this branch | 3 of 3 runs pass | passes |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestNavigatorCountsAScratchPaneOnAHost$' -v .`.
+
+## The image view zooms and pans
+
+`TestCockpitImageViewZooms` opens the agents view's image view on a thread's
+image card on a kitty host, once with kitty placements and once with Unicode
+placeholders, and zooms, drags and fits the picture.
+
+| Control | Fails at | Result |
+|---------|----------|--------|
+| A build of main, where + and - only shrank the picture from the fit | placements: "the wheel over the picture did not zoom it"; placeholders: "the image view made no virtual placement" | **caught** |
+| The placeholder fit box not capped at 297 cells | placeholders on a wide screen: "the fit box is 380x107 cells, more than the 297 placeholder cells can name" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestCockpitImageViewZooms$' -v .`.
+
+## Program resume (OSC 7577)
+
+`TestProgramResumeBringsTheProgramBack` and `TestClientReportsItsAttachCommand`
+cover the Program Resume Protocol from both sides. Run on 2026-11-26 on macOS
+(the shared pool machine). Each control is this branch with one cut. The
+baseline passes 3 of 3 runs.
+
+| Cut | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| The mac compare in `progresume.Parse` always passes | resume | "a report with a wrong mac, an old time or a replayed time changes nothing" | caught |
+| The 60 s time window always passes | resume | "a report with an old time from a new process changes nothing" | caught |
+| The rule against a time older than the last report of the pid | resume | "a report with a wrong mac, an old time or a replayed time changes nothing" | caught |
+| A relative argv[0] is accepted | resume | "a relative program is rejected and removes the record" | caught |
+| A rejected report leaves the record | resume | "a relative program is rejected and removes the record" | caught |
+| A clear leaves the record | resume | "a clear removes the record" | caught |
+| `checkOwner` never marks the owner gone | resume | "the record goes when its owner exits" | caught |
+| `ResurrectionState` saves no record | resume | "the report is saved with the window" | caught |
+| `stripInheritedResumeToken` does nothing | resume | "a pane gets no token when program resume is off" | caught |
+| A pane takes the inherited token in place of a new one | resume | "the inner pane has a token of its own" | caught |
+| The saved record holds the token | resume | "the saved file ... holds the pane's token" | caught |
+| reswrap does not unset the token | resume | the pane never showed "RUN1 TOKEN:absent" | caught |
+| `resume-program` drops the last argument | resume | the pane never showed "RUN2 ARGS:[$(reboot)][a; b][]" | caught |
+| `resume-program` does not change to the folder | resume | the pane never showed "RUN2 PWD:..." | caught |
+| `printResumeAgent` prints a program record in the agent form (run on 2026-11-27 on Linux) | resume | "resume-agent words a program as a conversation" | caught |
+| `hostResumeAfter` never reports | client | "the client reports its attach command" | caught |
+| `hostResumeAfter` ignores a session change | client | "the client reports the session it switched to" | caught |
+| `HostResumeClear` never sends a clear | client | "a detach sends a clear" | caught |
+| `HostResumeClear` sends a clear on any exit | client | "a client that got terminated sent a clear" | caught |
+
+The pane close has no logic of its own to cut: the record is a field of the
+window state, and the close removes the window.
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^(TestProgramResumeBringsTheProgramBack|TestClientReportsItsAttachCommand)$' -v .`.
+
+## A pane's plugin change confirmed at a client
+
+`plugin_confirm_test.go` runs `tuios plugins install` on a local test plugin from a pane, with a client attached. Run on 2026-11-26 on Linux, each control against the branch head with one change:
+
+| Claim | Control | Where it fails | Verdict |
+|---|---|---|---|
+| Only an attached client's nonce answers the dialog | the nonce check in `verbAnswerAsk` cut, with any nonce taken as the person's | `TestPanePluginConfirmTakesOnlyKeysAtTheClient`: "answer-ask from the other pane installed the plugin" | **caught** |
+| Keys sent through the client do not answer it | the `ProcessingRemoteKeys` and tape checks cut from `UpgradeConfirmKey` | `TestPanePluginConfirmTakesOnlyKeysAtTheClient`: "the dialog took send-keys of Down and Enter as an answer" | **caught** |
+| With no client, the command is refused at once | the `pluginDialogRefusal` check cut | `TestPanePluginConfirmNeedsAClient`: "the refusal took 2m0s, as if it waited for an answer" | **caught** |
+| A Yes holds to the plugin the dialog showed | `pluginConfirmed` takes the token without reading the folder again | `TestPanePluginChangedAfterTheYesIsRefused`: "the change after the Yes was not refused as one" | **caught** |
+| A plugin with no build has no output path | `buildOutputs` gives bin/ also with no build | `TestPanePluginNewBinaryWithoutBuildIsRefused`: "a new program in bin/ of a plugin with no build was not refused" | **caught** |
+| A new file outside the build outputs after the Yes is refused | `changedIn` lets every new file pass | `TestPanePluginNewSourceAfterTheYesIsRefused`: "a new source file after the Yes was not refused" | **caught** |
+
+Not covered by an e2e test: a pane that calls `plugin.enable` on the herdr socket with a token of a Yes to another plugin or from another pane. `pluginConfirmed` checks the pane, the plugin and the verb of the change, and the tuios CLI never sends such a call.
+
+## Holds end with their holder
+
+`TestHoldsAreMachineWideAndEndWithTheirHolder` takes a hold in one pane, waits on it in a second, and checks it from outside every pane. It then closes the holder pane of a second hold, and lets the ttl of a third run out. Run on 2026-11-27 on macOS, each control against the branch head with one change:
+
+| Claim | Control | Where it fails | Verdict |
+|---|---|---|---|
+| A hold ends when its holder pane closes | the `noteHoldPaneClosed` call on window-closed cut from `daemon.go` | "the hold of the closed pane ends" | **caught** |
+| A hold ends when its ttl ends | the ttl timer not armed in `verbTakeHold` | "the ttl hold ends" | **caught** |
+| check fails while the hold is held, and names the holder | in the test: `hold check` must fail and name pane `holder` and the reason while the hold is held | checked on every run | **in the test** |
+## wait-for pid and wait-for file block until the thing happens
+
+`TestWaitForPidAndFile` waits on a process the test started, so the daemon is not its parent. It then waits on a file in a folder that does not exist yet, and on a line in a log that the test keeps open while it writes. Run on 2026-11-27 on macOS, each control against the branch head with one change:
+
+| Claim | Control | Where it fails | Verdict |
+|---|---|---|---|
+| The pid wait blocks while the process runs | `waitPidExit` answers at once, as if the process had exited | "the pid wait stays blocked while the process runs" | **caught** |
+| A write to an open file wakes the pattern wait | `WatchFile` on kqueue watches a folder, not the file | "pattern wait: the wait did not end" | **caught** |
+| The folder watch moves down as folders appear | the watch stays on the first folder it found | "file wait: the wait did not end" | **caught** |
+
+The file step found a real race on its first run: a folder made while the watch on the folder above it was set up was never seen. The watch now looks again after each new folder watch.
+## The editor setting's {file} and {line}
+
+`TestEditorPlaceholdersOpenAtTheLine` sets `appearance.sidebar.editor` to a stub editor that tuios does not know, in a folder whose name holds a space. The stub records its arguments. Quick look's `e` opens `internal/app/os.go` at line 120, and review's `o` opens a changed file at line 10. Each case must record exactly the expected arguments, in order.
+
+Run on 2026-11-27 on Linux. Three controls, each this branch with one change to `editorFileCommand`:
+
+| Change | Failing cases | Failure | Verdict |
+| --- | --- | --- | --- |
+| The placeholders are ignored, so the old rules always apply | `quick look e`, `one argument`, `line only`, `review o` | `the editor got ["--line" "{line}" "{file}" ".../os.go"], want ["--line" "120" ".../os.go"]` | caught |
+| The path is added after the placeholders also when `{file}` is there | `quick look e`, `one argument`, `review o` | `the editor got the arguments it should` | caught |
+| The no-placeholder branch adds `+LINE` for any editor | `quick look e, no placeholder`, `review o, no placeholder` | `the editor got the arguments it should` | caught |
+
+The two no-placeholder cases are the control for an editor that tuios does not know: it still gets the file alone.
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestEditorPlaceholdersOpenAtTheLine$' -v .`.
+
+## An idle status line from a program is not an agent
+
+`TestIdleProgramStatusIsNotAnAgent` runs three panes: a program that reports only an idle record with a status line, a pane whose idle record names `app=codex`, and a program that reports working. The first must keep its record and get no agent state, and list-agents and the Agents view must leave it out. The other two must keep their states.
+
+Run on 2026-11-27 on Linux. One control, this branch with the idle gate in `applyProgramStatus` taken out (`false &&` in its place):
+
+| Change | Failure | Verdict |
+| --- | --- | --- |
+| The idle gate is taken out, so any idle report makes an agent | `the editor pane has no agent state and keeps its idle record` | caught |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestIdleProgramStatusIsNotAnAgent$' -v .`.
+
+## A stream pane test types before the shell prompt
+
+The stream pane tests type a size probe into a pane right after new-window.
+When the shell has not printed its prompt yet, the tty echoes the probe, and
+a shell with no line editor (dash, the CI `/bin/sh`) prints its output after
+the prompt on one line: `$ SZ-22x78`. `spSize` reads only lines that start
+with `SZ-`, so the test fails with "no SZ- line showed". `spPrompt` now waits
+for the prompt in each pane before the tests type into it.
+
+Run on 2026-11-28 on macOS. The forced runs set `ENV` to a file with
+`sleep 2; set +o emacs; set +o vi`, so the shell starts late with no line
+editor, as dash does.
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| The `spPrompt` calls left out (the tree before the fix) | `TestPhoneStreamsAPaneAndAnswersTheInbox`, `TestStreamPaneHeldToTheLinkPolicy`, `TestStreamPaneLeaseChurn`, `TestStreamPaneFromAPane` | `no SZ- line showed`, with `sh-3.2$ SZ-22x78` on the screen | **caught** |
+| With the fix, the same forced runs | the 8 tests that use `limitsDaemon` or `spSize` | 8 of 8 pass | n/a |
+| With the fix, no forced start, `-count=3` | the same 8 tests | 24 of 24 pass | n/a |
+
+## The Files view shows a cursor inside a text file
+
+`TestFilesViewCursorInsideAFile` goes inside a text file in the Files view,
+moves the cursor with `j` and `l`, selects two words with `v e e`, copies
+them with `y`, leaves copy mode with `esc`, and clicks the text to move the
+cursor. It checks the cursor cell and the line highlight on the frame, the
+header keys, and the clipboard text.
+
+Run on 2026-11-28 on Linux against a build of the branch base, which has no
+cursor:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| The branch base (no cursor) | `TestFilesViewCursorInsideAFile` | `j did not show the cursor on the second line` | caught |
+
+The frame `files-cursor-after-j` under `TUIOS_E2E_FRAMES` shows the base
+with no cursor. Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestFilesViewCursorInsideAFile$' -v .`.

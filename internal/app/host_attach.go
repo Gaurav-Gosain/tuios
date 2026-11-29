@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -76,8 +75,9 @@ type hostDial struct {
 	// ViewOnly, so a served or read-only client stays one on the new machine.
 	kind             string
 	served, viewOnly bool
-	// upgradeDialog is the replaced client's UpgradeDialog.
-	upgradeDialog bool
+	// upgradeDialog and pluginDialog are the replaced client's
+	// UpgradeDialog and PluginDialog.
+	upgradeDialog, pluginDialog bool
 }
 
 func (m *OS) hostDialFor(host, name string, create, global bool) hostDial {
@@ -91,6 +91,7 @@ func (m *OS) hostDialFor(host, name string, create, global bool) hostDial {
 		served:        m.DaemonClient.Served,
 		viewOnly:      m.DaemonClient.ViewOnly,
 		upgradeDialog: m.DaemonClient.UpgradeDialog,
+		pluginDialog:  m.DaemonClient.PluginDialog,
 		width:         m.Width, height: m.Height,
 		caps: m.clientCapabilities(),
 	}
@@ -106,7 +107,7 @@ func (d hostDial) open() (*session.TUIClient, *session.SessionState, error) {
 	client.SSHAuthSock = d.sshAuthSock
 	client.Term, client.ColorTerm = d.term, d.colorTerm
 	client.Kind, client.Served, client.ViewOnly = d.kind, d.served, d.viewOnly
-	client.UpgradeDialog = d.upgradeDialog
+	client.UpgradeDialog, client.PluginDialog = d.upgradeDialog, d.pluginDialog
 	var err error
 	if d.host == federation.LocalHostName {
 		err = client.ConnectWithCapabilities(d.version, d.width, d.height, d.caps)
@@ -281,9 +282,14 @@ func (m *OS) adoptClient(client *session.TUIClient, state *session.SessionState,
 	savedWidth, savedHeight := m.Width, m.Height
 	m.DaemonClient = client
 	m.WireDaemonClient(client)
+	leftHost := m.AttachedHost
 	m.AttachedHost = host
 	if host == federation.LocalHostName {
 		m.AttachedHost = ""
+	}
+	if m.AttachedHost != leftHost {
+		// The Inbox is the attached machine's (inbox_route.go).
+		m.QueueClientEvent(ClientEvent{Type: "inbox-rewatch"})
 	}
 	// The host list belongs to the machine left behind. The new machine's is
 	// read now, so a window picker opened next has it.
@@ -317,12 +323,15 @@ func (m *OS) rebuildForSessionOn(state *session.SessionState, savedWidth, savedH
 
 // clientCapabilities is this client's terminal, as the daemon wants it told.
 func (m *OS) clientCapabilities() *session.ClientCapabilities {
-	return ClientCapabilitiesOf(m.hostCaps())
+	return ClientCapabilitiesOf(m.hostCaps(), m.Settings.ImageSymbols)
 }
 
 // ClientCapabilitiesOf is a host terminal's capabilities in the form the hello
-// hands them to the daemon. It returns nil for nil.
-func ClientCapabilitiesOf(caps *HostCapabilities) *session.ClientCapabilities {
+// hands them to the daemon. imageSymbols is appearance.image_symbols, which
+// decides whether this client draws a pane's images as block glyphs: the
+// hello is built before any OS exists, so the caller passes it. It returns nil
+// for nil.
+func ClientCapabilitiesOf(caps *HostCapabilities, imageSymbols string) *session.ClientCapabilities {
 	if caps == nil {
 		return nil
 	}
@@ -337,9 +346,8 @@ func ClientCapabilitiesOf(caps *HostCapabilities) *session.ClientCapabilities {
 		// The daemon answers a frame edit a host cannot make, so the
 		// refusal reaches the guest in order. See Session.SetKittyAnimation.
 		KittyAnimation: caps.KittyAnimation,
-		// Read from the process's settings: the hello is built before
-		// any OS exists. See drawsSymbols.
-		SymbolImages: drawsSymbols(config.Global.ImageSymbols, caps),
+		// See drawsSymbols.
+		SymbolImages: drawsSymbols(imageSymbols, caps),
 		Term:         caps.Term,
 	}
 }
@@ -478,7 +486,7 @@ func (m *OS) openSession(host, name string) bool {
 
 // OpenOrCreateSession switches to the session name on the machine the client
 // is attached to. The daemon makes the session when no session has the name.
-// It is the session switcher's Enter on a name that matches no row, and it
+// It is go-to's Enter on a session name that matches no row, and it
 // runs openSession, so [startup] applies to the new session as it does to
 // every other switch. It reports a failure itself.
 func (m *OS) OpenOrCreateSession(name string) bool {

@@ -77,6 +77,7 @@ const (
 	SectionInboxPeek        = "inbox_peek"
 	SectionMail             = "mail"
 	SectionTransfers        = "transfers"
+	SectionFiles            = "files"
 	SectionCopyMode         = "copy_mode"
 	SectionReview           = "review"
 	SectionGlobal           = "global"
@@ -99,6 +100,7 @@ const (
 	ScopeInboxPeek      = "inbox.peek"
 	ScopeMail           = "mail"
 	ScopeTransfers      = "transfers"
+	ScopeFiles          = "files"
 	ScopeCopyMode       = "copy"
 	ScopeReview         = "review"
 	ScopePrefix         = "prefix"
@@ -209,6 +211,13 @@ func Scopes(leader string) []Scope {
 			// r mean the copy under the cursor there and nothing else.
 			ID: ScopeTransfers, Name: "Copies",
 			Sections: []string{SectionTransfers},
+			Reaches:  ReachModal,
+		},
+		{
+			// The Files view covers the screen and owns the keyboard while it
+			// is up, so j, s and e mean its rows and nothing else.
+			ID: ScopeFiles, Name: "Files",
+			Sections: []string{SectionFiles},
 			Reaches:  ReachModal,
 		},
 		{
@@ -327,7 +336,8 @@ func ScopesFor(kb *KeybindingsConfig) []Scope {
 			}
 		}
 	}
-	return append(scopes, menuScopes(kb, scopes)...)
+	scopes = append(scopes, menuScopes(kb, scopes)...)
+	return append(scopes, modeScopes(kb)...)
 }
 
 // section returns the config table with the given name, or nil.
@@ -338,6 +348,9 @@ func (k *KeybindingsConfig) section(name string) map[string][]string {
 		}
 	}
 	if table, ok := k.menuSection(name); ok {
+		return table
+	}
+	if table, ok := k.modeSection(name); ok {
 		return table
 	}
 	return nil
@@ -489,19 +502,20 @@ func (r *KeybindRegistry) Bindings() []Binding {
 					}
 				}
 			}
-			// The command entries of this section come after its own
-			// actions and never win a key: see withCommands.
-			for _, c := range kb.Commands() {
-				if c.Section() != name {
+			// The command entries and keyed user actions of this section
+			// come after its own actions and never win a key: see
+			// withCommands.
+			for _, e := range r.config.keyedEntries() {
+				if e.section != name {
 					continue
 				}
-				key := c.BareKey()
+				key := e.key
 				idx := len(out)
 				out = append(out, Binding{
 					Scope:   scope.ID,
-					Section: SectionCommand,
-					Action:  c.Action(),
-					Desc:    c.Label(),
+					Section: e.report,
+					Action:  e.action,
+					Desc:    e.desc,
 					Key:     key,
 					Press:   press(scope.Chord, key),
 				})
@@ -563,6 +577,10 @@ func typesCharacter(key string) bool {
 // [[keybindings.command]] table.
 const SectionCommand = "command"
 
+// SectionAction is the section name a keyed user action's binding reports:
+// the [[actions]] table.
+const SectionAction = "actions"
+
 // lookupForm is the shape two key spellings are compared in by the report,
 // explain, free and unbind: CanonicalKey, so opt+f12, option+f12 and alt+f12
 // are one key there as they are to a key press.
@@ -575,6 +593,9 @@ func lookupForm(key string) string {
 func describeAction(action string) string {
 	if name, ok := MenuNameOf(action); ok {
 		return "Open the " + name + " menu"
+	}
+	if name, ok := ModeNameOf(action); ok {
+		return "Turn on the " + name + " key mode"
 	}
 	if desc := ActionDescriptions[action]; desc != "" {
 		return desc

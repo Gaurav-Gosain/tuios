@@ -1,9 +1,10 @@
 package app
 
 import (
-	"strings"
+	"slices"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 )
 
 // ContextMenuTarget names the thing a context menu was opened on. What is under
@@ -113,8 +114,10 @@ type ContextMenu struct {
 	Title  string
 	Target ContextMenuTarget
 	Items  []ContextMenuItem
-	// Selected is the highlighted row, or -1 when nothing is selectable.
-	Selected int
+	// List is the menu's cursor and window. Its Cursor is the highlighted row,
+	// or -1 when nothing is selectable; its Scroll is the first row shown when
+	// the menu has more rows than the screen has room for.
+	List listnav.State
 	// WindowIndex is the pane or minimized window the menu was opened on, or -1
 	// for the desktop and the dock background.
 	WindowIndex int
@@ -137,6 +140,8 @@ type ContextMenu struct {
 	// SidebarFileOpen) live here, so there is no getter for the input layer the
 	// way TakeMenuSession is one.
 	File fileMenuTarget
+	// secondaryRail records that this menu was opened from the secondary rail.
+	secondaryRail bool
 
 	AnchorX int
 	AnchorY int
@@ -148,12 +153,19 @@ type ContextMenu struct {
 	FirstRowY int
 	ItemH     int
 
-	// Scroll is the first item shown when the menu has more rows than the screen
-	// has room for. ScrollFrom is what the last frame actually drew from, and is
-	// what hit-testing maps against: a click has to resolve against the rows the
-	// user can see, not against a scroll offset that may have moved since.
-	Scroll     int
+	// ScrollFrom is the first row the last frame actually drew, and is what
+	// hit-testing maps against: a click has to resolve against the rows the
+	// user can see, not against a List.Scroll that may have moved since.
 	ScrollFrom int
+
+	// depth counts the submenus opened in a row to reach this menu.
+	depth int
+}
+
+// MenuTargetOnSecondary reports whether the selected menu row came from the
+// secondary rail, even after the menu has closed.
+func (m *OS) MenuTargetOnSecondary() bool {
+	return m.menuFrom != nil && m.menuFrom.secondaryRail
 }
 
 // selectable reports whether row i can be highlighted and run.
@@ -161,26 +173,17 @@ func (cm *ContextMenu) selectable(i int) bool {
 	return i >= 0 && i < len(cm.Items) && !cm.Items[i].Sep && !cm.Items[i].Dim
 }
 
-// Next returns the nearest selectable row in the given direction (+1 or -1),
-// wrapping at the ends. Separators and dimmed rows are stepped over, so arrow
-// keys never land on something that cannot be run.
-func (cm *ContextMenu) Next(dir int) int {
-	if len(cm.Items) == 0 {
-		return -1
-	}
-	i := cm.Selected
-	for range cm.Items {
-		i = (i + dir + len(cm.Items)) % len(cm.Items)
+// home puts the cursor on the first runnable row, which may not be row zero
+// (a dimmed action or a separator), and the window at the top. A menu with no
+// runnable row has its cursor at -1.
+func (cm *ContextMenu) home() {
+	cm.List = listnav.State{Cursor: -1}
+	for i := range cm.Items {
 		if cm.selectable(i) {
-			return i
+			cm.List.Cursor = i
+			return
 		}
 	}
-	return cm.Selected
-}
-
-// Move highlights the next selectable row in the given direction.
-func (cm *ContextMenu) Move(dir int) {
-	cm.Selected = cm.Next(dir)
 }
 
 // selectWarn lands the selection on the menu's first destructive row, for the
@@ -190,7 +193,7 @@ func (cm *ContextMenu) Move(dir int) {
 func (cm *ContextMenu) selectWarn() {
 	for i, it := range cm.Items {
 		if it.Warn && cm.selectable(i) {
-			cm.Selected = i
+			cm.List.Cursor = i
 			return
 		}
 	}
@@ -240,17 +243,18 @@ func (m *OS) CloseContextMenu() {
 // action dispatcher; this type never runs anything itself.
 func (m *OS) ContextMenuSelectedAction() string {
 	cm := m.ContextMenu
-	if cm == nil || !cm.selectable(cm.Selected) {
+	if cm == nil || !cm.selectable(cm.List.Cursor) {
 		return ""
 	}
 	m.carryMenuTarget(cm)
-	return cm.Items[cm.Selected].Action
+	return cm.Items[cm.List.Cursor].Action
 }
 
 // carryMenuTarget hands what the menu was opened on to the dispatch of the row
 // being taken. See TakeMenuWorkspace.
 func (m *OS) carryMenuTarget(cm *ContextMenu) {
 	m.menuWorkspace, m.menuSession, m.menuRepo, m.menuFile = cm.Workspace, cm.SessionID, cm.Repo, cm.File
+	m.menuFrom = cm
 }
 
 // TakeMenuWorkspace returns the workspace whose pill menu produced the action
@@ -273,6 +277,7 @@ func (m *OS) TakeMenuRepo() string { return m.menuRepo }
 // menu row.
 func (m *OS) ClearMenuTarget() {
 	m.menuWorkspace, m.menuSession, m.menuRepo, m.menuFile = 0, "", "", fileMenuTarget{}
+	m.menuFrom = nil
 }
 
 // ContextMenuMove moves the selection by delta, skipping separators and dimmed
@@ -285,7 +290,8 @@ func (m *OS) ContextMenuMove(delta int) {
 	// The list rule, over the rows that can be run: the menu wrapped at its
 	// ends before any other list did, and now it does so only when the lists
 	// do.
-	cm.Selected = m.listStepSkip(cm.Selected, delta, len(cm.Items), cm.selectable)
+	n := len(cm.Items)
+	cm.List.Move(delta, n, m.contextMenuVisible(n), m.listWraps(), cm.selectable)
 }
 
 // ContextMenuClick routes a click at screen (x, y) while a menu is open. It
@@ -308,7 +314,6 @@ func (m *OS) ContextMenuClick(x, y int) (action string, consumed bool) {
 		// swallow the click so it cannot reach the pane underneath.
 		return "", true
 	}
-	cm.Selected = idx
 	action = cm.Items[idx].Action
 	m.carryMenuTarget(cm)
 	m.CloseContextMenu()
@@ -323,7 +328,8 @@ func (m *OS) ContextMenuHover(x, y int) {
 		return
 	}
 	if idx := cm.HitTest(x, y); idx >= 0 {
-		cm.Selected = idx
+		n := len(cm.Items)
+		cm.List.Select(idx, n, m.contextMenuVisible(n))
 	}
 }
 
@@ -331,49 +337,84 @@ func (m *OS) ContextMenuHover(x, y int) {
 // Hints, read from the keybind registry
 // ============================================================================
 
-// subPrefixEntry maps an action name prefix to the action that enters the
-// prefix mode it lives in. A sub-prefix action's own key is only the last
-// keystroke of its chord, so the keys of the actions that lead there have to be
-// looked up too. Both lookups go through the registry, so the whole chord
-// follows a rebind.
-var subPrefixEntry = map[string]string{
-	"window_prefix_":    "prefix_window",
-	"minimize_prefix_":  "prefix_minimize",
-	"workspace_prefix_": "prefix_workspace",
-	"debug_prefix_":     "prefix_debug",
-	"tape_prefix_":      "prefix_tape",
+// subPrefixTables maps each sub-prefix table to the action that opens it. A
+// sub-prefix action's own key is only the last keystroke of its chord, so the
+// key of the action that leads there is looked up too. Both lookups go
+// through the registry, so the whole chord follows a rebind.
+var subPrefixTables = []struct {
+	table config.Table
+	entry string
+}{
+	{config.TableWindowPrefix, "prefix_window"},
+	{config.TableMinimizePrefix, "prefix_minimize"},
+	{config.TableWorkspacePrefix, "prefix_workspace"},
+	{config.TableDebugPrefix, "prefix_debug"},
+	{config.TableTapePrefix, "prefix_tape"},
+	{config.TableLayoutPrefix, "prefix_layout"},
 }
 
-// contextMenuHint returns the key currently bound to an action, formatted the
-// way a user would type it. It reads the live registry, so a rebound action
-// shows its new key and an unbound one shows no hint at all.
+// windowModeTables are the tables window management mode reads its keys from.
+var windowModeTables = []config.Table{
+	config.TableWindowManagement, config.TableWorkspaces, config.TableLayout,
+	config.TableModeControl, config.TableSystem, config.TableNavigation,
+	config.TableRestoreMinimized,
+}
+
+// contextMenuHint returns the one key that runs action in mode, formatted the
+// way a person types it. It reads the live registry, so a rebound action shows
+// its new key and an unbound one shows no hint at all.
 //
-// Prefix-mode actions are stored under their bare chord key ("c"), because the
-// leader is what got the user into prefix mode in the first place. The leader,
-// and for a sub-prefix action the key that opens that sub-prefix, are prepended
-// here so the hint is the whole thing a user has to press.
-func contextMenuHint(registry *config.KeybindRegistry, action string, s *config.Settings) string {
+// A key of the mode itself comes first (window mode's tables, or terminal
+// mode's), then the global keys, then the prefix chord, which works in either
+// mode: the leader, for a sub-prefix action the key that opens its sub-prefix,
+// then the action's own key. The rail's keys come last (see firstKey). An
+// action with none of these in terminal mode, such as rename_window, shows no
+// hint there: its window-mode key would reach the pane. An
+// action has one name now, and new_window has a window-mode key as well as a
+// prefix one, so the mode is what picks between them; the name no longer can.
+func contextMenuHint(registry *config.KeybindRegistry, action string, s *config.Settings, mode Mode) string {
 	if registry == nil || action == "" {
 		return ""
 	}
-	key := firstKey(registry, action)
-	if key == "" {
+	first := func(tables ...config.Table) string {
+		for _, t := range tables {
+			if keys := registry.Keys(t, action); len(keys) > 0 {
+				return keys[0]
+			}
+		}
 		return ""
 	}
-	for name, entry := range subPrefixEntry {
-		if !strings.HasPrefix(action, name) {
+	own := windowModeTables
+	if mode == TerminalMode {
+		own = []config.Table{config.TableTerminalMode}
+	}
+	if k := first(append(slices.Clone(own), config.TableGlobal)...); k != "" {
+		return k
+	}
+	if k := first(config.TablePrefixMode); k != "" {
+		return s.LeaderKey + " " + k
+	}
+	for _, sp := range subPrefixTables {
+		k := first(sp.table)
+		if k == "" {
 			continue
 		}
-		entryKey := firstKey(registry, entry)
-		if entryKey == "" {
+		entry := registry.Keys(config.TablePrefixMode, sp.entry)
+		if len(entry) == 0 {
 			return "" // no way in, so there is no chord to show
 		}
-		return s.LeaderKey + " " + entryKey + " " + key
+		return s.LeaderKey + " " + entry[0] + " " + k
 	}
-	if strings.HasPrefix(action, "prefix_") {
-		return s.LeaderKey + " " + key
+	// In window mode any other table's key still works (GetKeys sweeps
+	// them). In terminal mode it would be typed into the pane, so only the
+	// rail's own keys, which act while the rail has the keyboard, are left.
+	if mode != TerminalMode {
+		return firstKey(registry, action)
 	}
-	return key
+	if k := first(config.TableSidebarFiles, config.TableSidebar); k != "" {
+		return k
+	}
+	return ""
 }
 
 // firstKey returns the first key bound to an action, or "".

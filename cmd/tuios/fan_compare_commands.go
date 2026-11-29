@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/shquote"
+
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -77,7 +79,7 @@ Name any session of the fan. HOST:SESSION compares a fan on another machine.`,
 			return runFanCompare(target, !noChanges, jsonOut)
 		},
 	}
-	cmd.Flags().BoolVar(&jsonOut, "json", false, "Output result as JSON")
+	addJSONFlag(cmd, &jsonOut)
 	cmd.Flags().BoolVar(&noChanges, "no-changes", false, "Skip counting each attempt's changes, which runs git in every worktree")
 	return cmd
 }
@@ -342,7 +344,7 @@ returns once they are started. 'tuios fan compare' shows how they end.`,
 			return fanVerifyRun(args[0], fanVerifyCommandLine(args[1:]), timeout, !noWait, jsonOut)
 		},
 	}
-	cmd.Flags().BoolVar(&jsonOut, "json", false, "Output result as JSON")
+	addJSONFlag(cmd, &jsonOut)
 	cmd.Flags().BoolVar(&noWait, "no-wait", false, "Return once the checks are started")
 	cmd.Flags().DurationVar(&timeout, "timeout", 0, "Count a check that runs longer than this as failed, and close its window (default: no limit)")
 	return cmd
@@ -363,23 +365,9 @@ func fanVerifyCommandLine(words []string) string {
 	}
 	quoted := make([]string, len(words))
 	for i, w := range words {
-		quoted[i] = shellWord(w)
+		quoted[i] = shquote.Word(w)
 	}
 	return strings.Join(quoted, " ")
-}
-
-// shellWord is w as one POSIX shell word: bare when every byte is one the
-// shell passes through, single-quoted otherwise.
-func shellWord(w string) string {
-	if w == "" {
-		return "''"
-	}
-	for _, r := range w {
-		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("-_./:=@%+,", r)) {
-			return "'" + strings.ReplaceAll(w, "'", `'\''`) + "'"
-		}
-	}
-	return w
 }
 
 func runFanVerify(target, command string, timeout time.Duration, wait, jsonOutput bool) error {
@@ -579,7 +567,7 @@ refused.`,
 	cmd.Flags().StringVar(&summary, "summary", "", "The verdict in a sentence or two (required)")
 	cmd.Flags().StringArrayVar(&reasons, "reason", nil, "One reason. Repeatable")
 	cmd.Flags().StringArrayVar(&notes, "note", nil, "A note on one attempt, as SESSION=TEXT. Repeatable")
-	cmd.Flags().BoolVar(&jsonOut, "json", false, "Output result as JSON")
+	addJSONFlag(cmd, &jsonOut)
 	_ = cmd.MarkFlagRequired("pick")
 	_ = cmd.MarkFlagRequired("summary")
 	return cmd

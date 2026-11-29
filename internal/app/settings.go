@@ -433,12 +433,15 @@ func (m *OS) settingsCategories() []settingsCategory {
 			custom("appearance.scroll_column_width", m.scrollColumnWidthItem()),
 			opt("appearance.scroll_column_max"),
 			opt("appearance.dim_unfocused"),
+			opt("appearance.multi_copy_dim"),
+			opt("appearance.copy_search_max_matches"),
 			opt("appearance.dim_foreground"),
 			opt("appearance.dim_multifocus"),
 			opt("appearance.modal_dim"),
 			opt("appearance.popup_dim"),
 			opt("appearance.panel_padding"),
 			opt("appearance.zen_mode"),
+			opt("appearance.zen_reveal_ms"),
 			opt("appearance.links"),
 			opt("appearance.link_click"),
 			opt("appearance.link_hover"),
@@ -488,6 +491,7 @@ func (m *OS) settingsCategories() []settingsCategory {
 			opt("appearance.sidebar.show_numbers"),
 			opt("appearance.sidebar.file_icons"),
 			opt("appearance.sidebar.file_icon_colors"),
+			opt("appearance.sidebar.files_git_status"),
 			opt("appearance.sidebar.folder_click"),
 			opt("appearance.sidebar.file_drag"),
 			opt("appearance.sidebar.files_style"),
@@ -497,10 +501,15 @@ func (m *OS) settingsCategories() []settingsCategory {
 			opt("files.open_copy_ask_mb"),
 			opt("files.open_copy_max_mb"),
 			opt("files.open_copy_keep_days"),
+			opt("files.drop_keep_hours"),
+			opt("files.drop_keep_mb"),
 			opt("appearance.sidebar.group_main"),
 			opt("appearance.sidebar.marquee"),
+			opt("appearance.sidebar.marquee_pause_ms"),
+			opt("appearance.sidebar.marquee_step_ms"),
 			opt("appearance.sidebar.peek"),
 			opt("appearance.sidebar.tooltips"),
+			opt("appearance.sidebar.git_refresh_ms"),
 			// Filed here rather than under Appearance, which is where it used to
 			// sit: the registry already calls it a sidebar option, it counts paths
 			// for the rail's git section, and Appearance had no room for it.
@@ -595,9 +604,11 @@ func (m *OS) settingsCategories() []settingsCategory {
 			opt("dock.clock.format"),
 			opt("appearance.show_cpu"),
 			opt("appearance.show_ram"),
+			opt("dock.meter_interval_ms"),
 			opt("appearance.dock_workspace_tabs"),
 			opt("appearance.dock_workspace_tab_format"),
 			opt("appearance.dock_workspace_tooltip"),
+			opt("appearance.tooltip_delay_ms"),
 			opt("appearance.dock_workspace_label_max"),
 			opt("appearance.dock_pill_caps"),
 			opt("appearance.dock_prefix_indicator"),
@@ -613,6 +624,7 @@ func (m *OS) settingsCategories() []settingsCategory {
 	behavior := settingsCategory{
 		Name: "Behavior",
 		Items: m.resolveRows([]settingsRow{
+			custom("", m.profileItem()),
 			custom("appearance.calm", m.calmItem()),
 			opt("appearance.motion"),
 			opt("appearance.animation_speed"),
@@ -622,16 +634,21 @@ func (m *OS) settingsCategories() []settingsCategory {
 			opt("appearance.confirm_quit"),
 			opt("appearance.whichkey_enabled"),
 			opt("appearance.whichkey_position"),
+			opt("appearance.whichkey_delay_ms"),
 			opt("appearance.wrap_lists"),
 			opt("appearance.focus_follows_mouse"),
 			opt("appearance.focus_follows_mouse_pause"),
 			opt("appearance.paste_preview"),
+			opt("appearance.paste_preview_ms"),
+			opt("keybindings.window_mode"),
 			opt("appearance.click_to_type"),
 			opt("appearance.auto_enter_terminal_on_focus"),
 			opt("appearance.nvim_navigation"),
 			opt("appearance.focus_wrap"),
 			opt("appearance.alt_drag"),
 			opt("appearance.right_click_opens_menu"),
+			opt("mouse.double_click_ms"),
+			opt("mouse.drag_threshold"),
 			opt("appearance.new_window_inherit_cwd"),
 			opt("appearance.new_window_follow_ssh"),
 			opt("appearance.niri_reverse_scroll"),
@@ -640,14 +657,27 @@ func (m *OS) settingsCategories() []settingsCategory {
 			opt("appearance.niri_click_reveals"),
 			opt("appearance.niri_hover_reveals"),
 			opt("appearance.prefix_repeat_time"),
+			opt("appearance.chord_timeout_ms"),
 			custom("appearance.max_fps", m.maxFPSItem()),
+			opt("appearance.cell_frames"),
+			opt("appearance.idle_fps"),
 			opt("appearance.preferred_shell"),
 			opt("shell.integration"),
 			opt("shell.login"),
 			opt("agents.fold_working"),
+			opt("agents.answer_advance"),
 			opt("agents.view_list"),
+			opt("agents.mermaid"),
+			opt("agents.name_hint"),
+			opt("agents.reply_markers"),
+			opt("agents.acp_version"),
 			opt("agents.list_width"),
+			opt("agents.card_preview"),
+			opt("agents.card_preview_width"),
 			opt("agents.reply_rows"),
+			opt("agents.ask_wait_seconds"),
+			opt("agents.undo_window_seconds"),
+			opt("agents.max_depth"),
 			opt("review.focus"),
 			opt("review.scope"),
 			opt("pip.width"),
@@ -668,6 +698,8 @@ func (m *OS) settingsCategories() []settingsCategory {
 		opt("notifications.warning_duration"),
 		opt("notifications.error_duration"),
 		opt("notifications.error_sticky"),
+		opt("notifications.rate_limit_ms"),
+		opt("notifications.bell_rate_limit_ms"),
 		opt("notifications.bell"),
 		opt("notifications.style"),
 		opt("notifications.level"),
@@ -717,6 +749,7 @@ func (m *OS) settingsCategories() []settingsCategory {
 		Name: "Advanced",
 		Items: m.resolveRows([]settingsRow{
 			opt("appearance.scrollback_lines"),
+			opt("appearance.scrollback_keep_on_clear"),
 			opt("appearance.scroll_lines"),
 			opt("appearance.copy_on_select"),
 			opt("appearance.word_characters"),
@@ -728,6 +761,7 @@ func (m *OS) settingsCategories() []settingsCategory {
 			opt("appearance.kitty_placeholders"),
 			opt("appearance.image_symbols"),
 			custom("debug.show_key_events", m.showKeysItem()),
+			opt("debug.show_key_count"),
 		}),
 	}
 
@@ -753,6 +787,15 @@ func (m *OS) settingsCategories() []settingsCategory {
 			opt("daemon.persist_scrollback"),
 			opt("daemon.persist_scrollback_lines"),
 			opt("daemon.persist_scrollback_kb"),
+			opt("daemon.cleanup_seconds"),
+			opt("daemon.pr_poll_seconds"),
+			opt("daemon.transfer_keep_seconds"),
+			opt("daemon.save_seconds"),
+			opt("daemon.exec_timeout_seconds"),
+			opt("daemon.reconnect_seconds"),
+			opt("daemon.host_heartbeat_seconds"),
+			opt("daemon.host_heartbeat_timeout_seconds"),
+			opt("daemon.host_call_timeout_seconds"),
 			opt("scratch.width"),
 			opt("scratch.height"),
 			opt("launcher.gui_command"),
@@ -771,9 +814,16 @@ func (m *OS) settingsCategories() []settingsCategory {
 		daemon.Items = append(daemon.Items[:2:2], append(m.resolveRows([]settingsRow{
 			opt("daemon.agent_autodetect"),
 			opt("daemon.agent_detect_seconds"),
+			opt("daemon.agent_stall_seconds"),
+			opt("daemon.subagent_fade_seconds"),
+			opt("daemon.dispatch_ready_seconds"),
 			opt("daemon.resume_agents"),
+			opt("daemon.resume_programs"),
 			opt("tasks.auto_stage"),
 			opt("tasks.machine_cap"),
+			opt("tasks.attachment_max_mib"),
+			opt("tasks.attachments_per_card"),
+			opt("tasks.attachment_session_mib"),
 		}), daemon.Items[2:]...)...)
 	}
 	// The restart row leads the tab, where a person who came to the daemon's
@@ -788,6 +838,8 @@ func (m *OS) settingsCategories() []settingsCategory {
 			opt("tape.autorun"),
 			opt("tape.auto_review"),
 			opt("tape.show_status"),
+			opt("tape.banner_ms"),
+			opt("tape.done_linger_ms"),
 		}),
 	}
 
@@ -1190,11 +1242,11 @@ func (m *OS) OpenSettings() {
 	theme.EnsureRegistry()
 	m.ShowSettings = true
 	m.SettingsEditing = false
-	m.SettingsEditBuffer = ""
+	m.settingsEdit.Set("")
 	if m.settingsSearch.open {
 		// Ranked again, because a value the search matched may have changed
 		// while the page was shut.
-		m.settingsSearch.hits = m.searchSettings(m.settingsCategories(), m.settingsSearch.query)
+		m.settingsSearch.hits = m.searchSettings(m.settingsCategories(), m.settingsSearch.query.String())
 	}
 }
 
@@ -1211,8 +1263,8 @@ func (m *OS) OpenSettingsAt(category string) {
 		if c.Name == category {
 			m.settingsSearch = settingsSearchState{}
 			m.SettingsCategory = i
-			m.SettingsSelected = 0
-			m.SettingsScroll = 0
+			m.settingsList.Cursor = 0
+			m.settingsList.Scroll = 0
 			return
 		}
 	}
@@ -1224,8 +1276,8 @@ func (m *OS) OpenSettingsAtRow(category, row int) {
 	m.OpenSettings()
 	m.settingsSearch = settingsSearchState{}
 	m.SettingsCategory = category
-	m.SettingsSelected = row
-	m.SettingsScroll = 0
+	m.settingsList.Cursor = row
+	m.settingsList.Scroll = 0
 }
 
 // SettingsSetCategory switches to tab i, when there is one. The number keys
@@ -1235,15 +1287,15 @@ func (m *OS) SettingsSetCategory(i int) {
 		return
 	}
 	m.SettingsCategory = i
-	m.SettingsSelected = 0
-	m.SettingsScroll = 0
+	m.settingsList.Cursor = 0
+	m.settingsList.Scroll = 0
 }
 
 // CloseSettings hides the settings overlay.
 func (m *OS) CloseSettings() {
 	m.ShowSettings = false
 	m.SettingsEditing = false
-	m.SettingsEditBuffer = ""
+	m.settingsEdit.Set("")
 }
 
 // settingsCurrentItems returns the items in the active category, clamping the
@@ -1262,26 +1314,23 @@ func (m *OS) settingsCurrentItems() []settingItem {
 		items, _ = m.settingsSearchRows(cats)
 	}
 	if len(items) > 0 {
-		m.SettingsSelected = clampInt(m.SettingsSelected, 0, len(items)-1)
+		m.settingsList.Cursor = clampInt(m.settingsList.Cursor, 0, len(items)-1)
 	} else {
-		m.SettingsSelected = 0
+		m.settingsList.Cursor = 0
 	}
 	return items
 }
-
-// SettingsMoveUp moves the row selection up within the active category.
-func (m *OS) SettingsMoveUp() { m.SettingsMove(-1) }
-
-// SettingsMoveDown moves the row selection down within the active category.
-func (m *OS) SettingsMoveDown() { m.SettingsMove(1) }
 
 // SettingsMove moves the row selection by delta under the list rule: one step
 // off either end wraps, a page or a jump stops at the end. The renderer keeps
 // the selection in view.
 func (m *OS) SettingsMove(delta int) {
 	items := m.settingsCurrentItems()
-	m.SettingsSelected = m.listStep(m.SettingsSelected, delta, len(items))
+	m.settingsList.Cursor = m.listStep(m.settingsList.Cursor, delta, len(items))
 }
+
+// SettingsCursor is the settings row under the cursor.
+func (m *OS) SettingsCursor() int { return m.settingsList.Cursor }
 
 // SettingsRowCount is how many rows the list shows now.
 func (m *OS) SettingsRowCount() int { return len(m.settingsCurrentItems()) }
@@ -1289,12 +1338,7 @@ func (m *OS) SettingsRowCount() int { return len(m.settingsCurrentItems()) }
 // SettingsPageRows is how many rows a page key moves the settings list by:
 // the rows the panel shows.
 func (m *OS) SettingsPageRows() int {
-	cats := m.settingsCategories()
-	tabs := make([]string, len(cats))
-	for i, c := range cats {
-		tabs[i] = c.Name
-	}
-	_, rows, _, _ := m.settingsLayout(tabs, len(m.settingsCurrentItems()))
+	_, _, rows, _, _ := m.settingsLayout(m.settingsCategories())
 	return max(rows, 1)
 }
 
@@ -1313,8 +1357,8 @@ func (m *OS) settingsStepCategory(delta int) {
 		return
 	}
 	m.SettingsCategory = next
-	m.SettingsSelected = 0
-	m.SettingsScroll = 0
+	m.settingsList.Cursor = 0
+	m.settingsList.Scroll = 0
 }
 
 // SettingsAdjust changes the focused setting by dir (-1 or +1) and persists it.
@@ -1325,7 +1369,7 @@ func (m *OS) SettingsAdjust(dir int) tea.Cmd {
 	if len(items) == 0 {
 		return nil
 	}
-	item := items[m.SettingsSelected]
+	item := items[m.settingsList.Cursor]
 	if item.Control == controlString || item.adjust == nil {
 		return nil
 	}
@@ -1341,7 +1385,7 @@ func (m *OS) SettingsActivate() tea.Cmd {
 	if len(items) == 0 {
 		return nil
 	}
-	item := items[m.SettingsSelected]
+	item := items[m.settingsList.Cursor]
 	if fn := item.activate; fn != nil {
 		return fn(m)
 	}
@@ -1376,10 +1420,10 @@ func (m *OS) SettingsEditingNumber() bool {
 // settingsSelectedItem is the row the cursor is on.
 func (m *OS) settingsSelectedItem() (settingItem, bool) {
 	items := m.settingsCurrentItems()
-	if m.SettingsSelected < 0 || m.SettingsSelected >= len(items) {
+	if m.settingsList.Cursor < 0 || m.settingsList.Cursor >= len(items) {
 		return settingItem{}, false
 	}
-	return items[m.SettingsSelected], true
+	return items[m.settingsList.Cursor], true
 }
 
 // SettingsEditNumberRange is the ends the open number editor validates and
@@ -1403,7 +1447,7 @@ func (m *OS) SettingsEditNumberValue() (int, bool) {
 	if !ok {
 		return 0, false
 	}
-	v, err := strconv.Atoi(strings.TrimSpace(m.SettingsEditBuffer))
+	v, err := strconv.Atoi(strings.TrimSpace(m.settingsEdit.String()))
 	if err != nil {
 		return 0, false
 	}
@@ -1433,7 +1477,7 @@ func (m *OS) SettingsEditNumberSlide(dir int) {
 	if span := item.numMax - item.numMin; span > 200 {
 		step = span / 100
 	}
-	m.SettingsEditBuffer = strconv.Itoa(clampInt(cur+dir*step, item.numMin, item.numMax))
+	m.settingsEdit.Set(strconv.Itoa(clampInt(cur+dir*step, item.numMin, item.numMax)))
 }
 
 // settingsNumberOf reads the leading integer out of a row's rendered value,
@@ -1460,47 +1504,62 @@ func (m *OS) SettingsBeginEdit() {
 	if len(items) == 0 {
 		return
 	}
-	item := items[m.SettingsSelected]
+	item := items[m.settingsList.Cursor]
 	if item.Control != controlString && !m.settingsRowTakesANumber(item) {
 		return
 	}
 	m.SettingsEditing = true
-	m.SettingsEditBuffer = item.value(m)
+	m.settingsEdit.Set(item.value(m))
 	if item.Control == controlInt {
 		// The number alone, without the unit the row shows it with: the editor
 		// takes a number and a stray percent sign in the buffer is a value that
 		// will not parse when it is committed.
-		m.SettingsEditBuffer = strconv.Itoa(settingsNumberOf(m.SettingsEditBuffer))
+		m.settingsEdit.Set(strconv.Itoa(settingsNumberOf(m.settingsEdit.String())))
 	}
 }
 
-// SettingsEditAppend adds typed text to the edit buffer.
+// SettingsEditAppend types text at the edit field's caret, as a paste does.
+// A number field takes digits and a minus only.
 func (m *OS) SettingsEditAppend(s string) {
 	if m.SettingsEditing {
-		m.SettingsEditBuffer += s
+		lineInsert(&m.settingsEdit, s, m.settingsEditClean)
 	}
 }
 
-// SettingsEditBackspace removes the last rune from the edit buffer.
-func (m *OS) SettingsEditBackspace() {
-	if !m.SettingsEditing || m.SettingsEditBuffer == "" {
-		return
+// SettingsEditKey applies one key press to the edit field (see lineKey). A
+// number field takes digits and a minus only: a number editor that accepts
+// letters is one that refuses the value on enter for a reason the person
+// cannot see while typing it.
+func (m *OS) SettingsEditKey(key, text string) {
+	if m.SettingsEditing {
+		lineKey(&m.settingsEdit, key, text, m.settingsEditClean)
 	}
-	r := []rune(m.SettingsEditBuffer)
-	m.SettingsEditBuffer = string(r[:len(r)-1])
 }
 
-// SettingsEditClear empties the edit buffer.
+// SettingsEditClear empties the edit field.
 func (m *OS) SettingsEditClear() {
 	if m.SettingsEditing {
-		m.SettingsEditBuffer = ""
+		m.settingsEdit.Set("")
 	}
+}
+
+// settingsEditClean keeps what the field may hold of typed text.
+func (m *OS) settingsEditClean(text string) string {
+	text = cleanControl(text)
+	if m.SettingsEditingNumber() {
+		for _, r := range text {
+			if (r < '0' || r > '9') && r != '-' {
+				return ""
+			}
+		}
+	}
+	return text
 }
 
 // SettingsEditCancel abandons the edit without applying it.
 func (m *OS) SettingsEditCancel() {
 	m.SettingsEditing = false
-	m.SettingsEditBuffer = ""
+	m.settingsEdit.Set("")
 }
 
 // SettingsEditCommit applies the edited (trimmed) value to the focused text
@@ -1509,10 +1568,10 @@ func (m *OS) SettingsEditCommit() tea.Cmd {
 	if !m.SettingsEditing {
 		return nil
 	}
-	value := strings.TrimSpace(m.SettingsEditBuffer)
+	value := strings.TrimSpace(m.settingsEdit.String())
 	items := m.settingsCurrentItems()
 	if len(items) > 0 {
-		item := items[m.SettingsSelected]
+		item := items[m.settingsList.Cursor]
 		m.settingsRecord(item, func() {
 			switch {
 			case m.settingsRowTakesANumber(item):
@@ -1529,6 +1588,6 @@ func (m *OS) SettingsEditCommit() tea.Cmd {
 		})
 	}
 	m.SettingsEditing = false
-	m.SettingsEditBuffer = ""
+	m.settingsEdit.Set("")
 	return m.persistSettings()
 }

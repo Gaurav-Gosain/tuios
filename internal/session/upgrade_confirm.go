@@ -2,9 +2,9 @@ package session
 
 import (
 	"fmt"
-	"os"
-	"strconv"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
 // A live upgrade asked for from inside a pane.
@@ -51,13 +51,16 @@ const (
 type UpgradeAsk struct {
 	Binary  string `json:"binary"`
 	Version string `json:"version"`
+	// CloseExited names the exited panes on other machines the upgrade
+	// closes (session: name (id) on machine), so it does not happen unasked.
+	CloseExited []string `json:"close_exited,omitempty"`
 }
 
 // upgradeConfirmTimeout is upgradeConfirmWait, or a test's shorter one.
 func upgradeConfirmTimeout() time.Duration {
-	if os.Getenv(handoffTestEnv) == "1" {
-		if ms, err := strconv.Atoi(os.Getenv("TUIOS_TEST_UPGRADE_CONFIRM_MS")); err == nil && ms > 0 {
-			return time.Duration(ms) * time.Millisecond
+	if handoffTestOn() {
+		if d := testknob.Millis("upgrade_confirm_ms"); d > 0 {
+			return d
 		}
 	}
 	return upgradeConfirmWait
@@ -77,11 +80,17 @@ func (d *Daemon) callerIsPlugin(cs *connState) bool {
 // predates the dialog, whose Inbox offers No and Yes and sends neither as an
 // answer the ask takes.
 func (d *Daemon) personClients() int {
+	return d.dialogClients(func(cs *connState) bool { return cs.upgradeDialog })
+}
+
+// dialogClients is personClients for a dialog that shows says the client
+// shows. shows runs with cs.mu held.
+func (d *Daemon) dialogClients(shows func(*connState) bool) int {
 	var attached []*connState
 	d.clientsMu.RLock()
 	for _, cs := range d.clients {
 		cs.mu.Lock()
-		if cs.attached && cs.isTUIClient && cs.upgradeDialog && !cs.viaLink && !cs.viewOnly {
+		if cs.attached && cs.isTUIClient && shows(cs) && !cs.viaLink && !cs.viewOnly {
 			attached = append(attached, cs)
 		}
 		cs.mu.Unlock()
@@ -101,7 +110,7 @@ func (d *Daemon) personClients() int {
 // a sentence that says what to do next, so an agent can tell a No (stop
 // asking) from a dialog that could not be shown (ask the person to attach).
 // It returns at once when no client could answer.
-func (d *Daemon) confirmUpgrade(cs *connState, bin handoffBinary) string {
+func (d *Daemon) confirmUpgrade(cs *connState, bin handoffBinary, closeExited []string) string {
 	refuse := func(why string) string {
 		LogBasic("Live upgrade from a pane refused: %s", why)
 		return why
@@ -120,7 +129,7 @@ func (d *Daemon) confirmUpgrade(cs *connState, bin handoffBinary) string {
 		Name:    "a process inside a pane",
 		Summary: "Upgrade the daemon to " + bin.accepts.Version + "?",
 		Options: []string{upgradeAnswerNo, upgradeAnswerYes},
-		Upgrade: &UpgradeAsk{Binary: bin.path, Version: bin.accepts.Version},
+		Upgrade: &UpgradeAsk{Binary: bin.path, Version: bin.accepts.Version, CloseExited: closeExited},
 	}
 	_, window := d.peerPane(cs)
 	for _, sess := range d.manager.AllSessions() {
@@ -199,8 +208,9 @@ func (a *attentionStore) closeAsk(h *askHold, reason string) (askOutcome, bool) 
 	}
 }
 
-// askIsUpgrade reports whether the open question under requestID is a live
-// upgrade's confirm.
+// askIsUpgrade reports whether the open question under requestID is one a
+// client answers only in its dialog: a live upgrade's confirm, or a plugin
+// change's (plugin_confirm.go).
 func (a *attentionStore) askIsUpgrade(requestID string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -209,5 +219,5 @@ func (a *attentionStore) askIsUpgrade(requestID string) bool {
 		return false
 	}
 	it, ok := a.items[h.itemID]
-	return ok && it.Upgrade != nil
+	return ok && (it.Upgrade != nil || it.Plugin != nil)
 }

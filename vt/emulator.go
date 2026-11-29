@@ -169,6 +169,9 @@ type Emulator struct {
 
 	// The terminal's icon name and title.
 	iconName, title string
+	// explicitIcon is the icon name as OSC 1 last set it. See
+	// Callbacks.ExplicitIconName.
+	explicitIcon string
 	// titleStack holds what XTWINOPS 22 saved, oldest first. See pushTitle.
 	titleStack []savedTitle
 	// The current reported working directory. This is not validated.
@@ -203,7 +206,7 @@ type Emulator struct {
 	// Kitty graphics passthrough callback
 	kittyPassthroughFunc func(cmd *KittyCommand, rawData []byte)
 	// kittyHeaderOnly parses graphics commands with ParseKittyHeader and
-	// passes no rawData. See SetKittyHeaderOnly.
+	// passes the undecoded APC body as rawData. See SetKittyHeaderOnly.
 	kittyHeaderOnly bool
 	// kittyImages is what the guest's image numbers stand for, and the
 	// answer owed to an upload still arriving. See KittyGuestImages.
@@ -217,6 +220,9 @@ type Emulator struct {
 	// kittyPlaceholderMemo is the last placeholder cell rewritten; see
 	// rewriteKittyPlaceholder.
 	kittyPlaceholderMemo kittyPlaceholderMemo
+	// kittyDropped is the last placeholder cell stored blank, for
+	// placeDroppedPlaceholder.
+	kittyDropped kittyDroppedCell
 
 	// Sixel graphics passthrough callback
 	sixelPassthroughFunc SixelPassthroughFunc
@@ -663,10 +669,31 @@ func (e *Emulator) SemanticMarkers() *SemanticMarkerList {
 	return e.semanticMarkers
 }
 
-// extractCommandText extracts the command text between a B marker position
-// and a C marker position, for OSC 133 command capture.
-func (e *Emulator) extractCommandText(bLine, bCol, cLine, _ int) string {
-	return extractCommandTextFrom(e, bLine, bCol, cLine)
+// Bounds of the command text one OSC 133 C marker captures. Without them a
+// program that prints one B, a long output and then many C markers made each
+// C read every line from B to the cursor and keep the text, so time and
+// memory grew with lines times markers.
+const (
+	// maxCommandLines is the most lines from B to C that are read. A span
+	// longer than this is output, not a typed command, and captures nothing.
+	maxCommandLines = 64
+	// maxCommandBytes is the most bytes of command text one marker keeps.
+	maxCommandBytes = 16 << 10
+)
+
+// captureCommandText is the command text for a C marker at cLine: the text
+// from the last B marker to cLine, bounded by maxCommandLines and
+// maxCommandBytes. A second C after the same B gets the first one's text
+// without a read. With no B it is empty.
+func captureCommandText(list *SemanticMarkerList, r markerGridReader, cLine int) string {
+	b, prevC := list.commandStartForCapture()
+	if prevC != nil {
+		return prevC.CapturedText
+	}
+	if b == nil {
+		return ""
+	}
+	return extractCommandTextFrom(r, b.AbsLine, b.Col, cLine)
 }
 
 // markerGridReader is the read surface extractCommandTextFrom needs. Both
@@ -696,7 +723,14 @@ func (e *Emulator) lineSoftWrapped(absLine int) bool {
 
 // extractCommandTextFrom extracts the command text between a B marker
 // position and a C marker position.
+//
+// It reads at most maxCommandLines lines and keeps at most maxCommandBytes:
+// a span of more lines captures nothing, and longer text is cut at a rune
+// boundary.
 func extractCommandTextFrom(e markerGridReader, bLine, bCol, cLine int) string {
+	if cLine-bLine > maxCommandLines || cLine < bLine {
+		return ""
+	}
 	sbLen := e.ScrollbackLen()
 	width := e.Width()
 	height := e.Height()
@@ -748,28 +782,46 @@ func extractCommandTextFrom(e markerGridReader, bLine, bCol, cLine int) string {
 		if bCol >= len(runes) {
 			return ""
 		}
-		return strings.TrimSpace(string(runes[bCol:]))
+		return capBytes(strings.TrimSpace(string(runes[bCol:])))
 	}
 
 	// Multi-line command. A line that soft-wraps runs on into the next one
 	// with nothing between them: the shell drew one long line, and the
 	// newline is the terminal's, not the person's. Only a line the shell
 	// ended (a continuation prompt after a typed newline) starts a new part.
-	var parts []string
-	cur := ""
+	var out, cur strings.Builder
+	parts := 0
 	if runes := []rune(readLine(bLine)); bCol < len(runes) {
-		cur = strings.TrimLeft(string(runes[bCol:]), " ")
+		cur.WriteString(strings.TrimLeft(string(runes[bCol:]), " "))
 	}
-	for line := bLine + 1; line < cLine; line++ {
-		if e.lineSoftWrapped(line - 1) {
-			cur += readLine(line)
-			continue
+	endPart := func() {
+		if parts > 0 {
+			out.WriteByte('\n')
 		}
-		parts = append(parts, strings.TrimRight(cur, " "))
-		cur = readLine(line)
+		parts++
+		out.WriteString(strings.TrimRight(cur.String(), " "))
+		cur.Reset()
 	}
-	parts = append(parts, strings.TrimRight(cur, " "))
-	return strings.Join(parts, "\n")
+	for line := bLine + 1; line < cLine && out.Len()+cur.Len() <= maxCommandBytes; line++ {
+		if !e.lineSoftWrapped(line - 1) {
+			endPart()
+		}
+		cur.WriteString(readLine(line))
+	}
+	endPart()
+	return capBytes(out.String())
+}
+
+// capBytes cuts s to at most maxCommandBytes, at a rune boundary.
+func capBytes(s string) string {
+	if len(s) <= maxCommandBytes {
+		return s
+	}
+	n := maxCommandBytes
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return strings.Clone(s[:n])
 }
 
 // ScrollbackLine returns a line from the scrollback buffer at the given index.
@@ -1396,6 +1448,16 @@ func (e *Emulator) Resize(width int, height int) {
 	// text, moving rows into the scrollback where it has one
 	// (Screen.shrinkRows), so the cursor row comes out in view and so does
 	// the main screen's prompt under an alternate screen.
+	// The main screen's cursor row keeps its number (ScrollbackBase) through
+	// the resize, and the history is numbered back from it. A reflow lays out
+	// again only the newest rows a ring holds, so an emulator that keeps less
+	// history than another one lays out fewer, and numbering from the old end
+	// made the two disagree on every line after.
+	sb := main.scrollback
+	var cursorNumber int64
+	if sb != nil {
+		cursorNumber = sb.base + int64(sb.Len()+main.cur.Y)
+	}
 	if reflowMain {
 		e.reflowMain(width, height)
 		if e.scr == main {
@@ -1403,6 +1465,12 @@ func (e *Emulator) Resize(width int, height int) {
 		}
 	} else {
 		main.Resize(width, height)
+	}
+	if sb != nil && main.scrollback == sb {
+		if base := cursorNumber - int64(sb.Len()+main.cur.Y); base != sb.base {
+			sb.base = base
+			sb.epoch++
+		}
 	}
 	if e.altSized {
 		e.scrs[1].Resize(width, height)
@@ -1548,6 +1616,22 @@ func (e *Emulator) Write(p []byte) (n int, err error) {
 			e.printASCIIRun(p[i:j])
 			e.lastState = parser.GroundState
 			i = j - 1
+			continue
+		}
+		if b := p[i]; (b == ansi.LF || b == ansi.CR) && e.parser.State() == parser.GroundState &&
+			len(e.grapheme) == 0 && len(e.ccHandlers[b]) == 1 {
+			// A line feed or carriage return in the ground state with only the
+			// built-in handler for it: what the parser would do, without the
+			// table step and the handler dispatch, which a flood of short
+			// lines pays for twice a line.
+			e.parser.cmd = int(b)
+			e.flushGrapheme()
+			if b == ansi.LF {
+				e.linefeed()
+			} else {
+				e.carriageReturn()
+			}
+			e.lastState = parser.GroundState
 			continue
 		}
 		if st := e.parser.State(); (st == parser.ApcStringState || st == parser.DcsStringState) &&
@@ -1986,7 +2070,9 @@ func (e *Emulator) RestoreKittyGuestImages(s *KittyGuestImagesState) { e.kittyIm
 
 // SetKittyHeaderOnly says whether the passthrough acts on the control keys
 // alone. When it does, commands are parsed with ParseKittyHeader and the
-// passthrough gets a nil rawData.
+// passthrough gets the APC body as rawData: from the G to the byte before
+// ESC \, undecoded. It is the parser's buffer, valid only for the call, so a
+// reader that keeps it copies it.
 func (e *Emulator) SetKittyHeaderOnly(on bool) {
 	e.kittyHeaderOnly = on
 }

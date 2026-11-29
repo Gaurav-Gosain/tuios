@@ -3,6 +3,7 @@ package app
 import (
 	"image/color"
 	"path"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -94,6 +95,20 @@ type ckLine struct {
 	// wrap says the next line goes on with the same paragraph, so copy mode
 	// joins them.
 	wrap bool
+	// cont says the line goes on with the line above with nothing between,
+	// as a wrapped code row does, so copy mode joins them that way.
+	cont bool
+	// mark is drawn at column markAt in markInk over what the line draws,
+	// such as a code row's cut mark. Copy mode leaves it out.
+	mark    string
+	markAt  int
+	markInk color.Color
+	// lmark is drawn in markInk in the cell before indent, such as the mark
+	// of a code row scrolled sideways. Copy mode leaves it out.
+	lmark string
+	// code is the code block the line is part of, "" for none: the entry's
+	// id, a slash, and the block's place in the message.
+	code string
 }
 
 // blank reports whether the line draws nothing.
@@ -124,12 +139,14 @@ func ckReadTool(tool string) string {
 // at the bottom. With changes it draws the edits
 // of the last turn alone, each whole.
 func (m *OS) threadCardLines(e sidebarAgentEntry, t *agentThread, width int, changes bool, now time.Time) ([]string, []string) {
-	pal := theme.UI()
 	l := m.cockpitLook()
+	pal := l.pal
 	who := ckHarness(e.Harness)
 	if who == "" {
 		who = "agent"
 	}
+	// Paths show relative to the folder the agent works in.
+	t.root = m.ckAgentRoot(e)
 	entries := t.entries
 	if changes {
 		last := 0
@@ -172,8 +189,8 @@ func (m *OS) threadCardLines(e sidebarAgentEntry, t *agentThread, width int, cha
 	// thread that grows by one entry draws only that one.
 	gen := theme.Generation()
 	cached := func(en threadEntry, variant int, build func() []ckLine) {
-		key := ckCardKey{width: width, theme: gen, look: m.Inbox.ck.lookGen, ascii: l.ascii, nerd: l.nerd, depth: l.pal.Depth,
-			folded: t.folded[en.ID], expand: t.expandAll, changes: changes, variant: variant, status: en.Status, sum: en.sum}
+		key := ckCardKey{width: width, theme: gen, look: m.Inbox.ck.lookGen, ascii: l.ascii, nerd: l.nerd, depth: l.pal.Depth, root: t.root,
+			folded: t.folded[en.ID], expand: t.expandAll, changes: changes, variant: variant, status: en.Status, sum: en.sum, codeX: t.codeGen[en.ID], blocks: m.blockGen + m.blockView}
 		if card, ok := t.cards[en.ID]; ok && card.key == key {
 			items = ckAddItem(items, card.item, blank)
 			return
@@ -211,10 +228,12 @@ func (m *OS) threadCardLines(e sidebarAgentEntry, t *agentThread, width int, cha
 	// thread, so in the thread it is folded to its count.
 	pinned := !changes && t.pinned
 	for i := from; i < len(entries); i++ {
-		en := entries[i]
+		en := ckEntryIn(t.root, entries[i])
 		cur = en.ID
 		isEdit := en.Kind == "tool_call" && en.Diff != nil
-		if changes && !isEdit {
+		// The Changes tab is the agent's work: an edit outside its folder,
+		// such as Claude Code's plan file, is in the thread only.
+		if changes && (!isEdit || !ckInRoot(t.root, entries[i].Diff.File)) {
 			continue
 		}
 		if turnOf != nil {
@@ -228,7 +247,9 @@ func (m *OS) threadCardLines(e sidebarAgentEntry, t *agentThread, width int, cha
 				cached(key, boolInt(open), func() []ckLine { return []ckLine{m.ckTurnLine(l, tn, id, what, span, width, open)} })
 				prevText = false
 			}
-			if !open && tn.Hidden(steps, i) {
+			// A message to or from another agent stays in view in a folded
+			// turn: it is what the turn told the fleet.
+			if !open && tn.Hidden(steps, i) && !(en.Kind == "tool_call" && len(en.Calls) > 0) {
 				continue
 			}
 		}
@@ -264,7 +285,7 @@ func (m *OS) threadCardLines(e sidebarAgentEntry, t *agentThread, width int, cha
 				if variant == 0 {
 					ls = append(ls, ckLine{label: true, segs: []ckSeg{{t: who, fg: pal.FgDim, attrs: ckBold}, {t: "  " + ckClock(en.At), fg: pal.FgMute}}})
 				}
-				ls = append(ls, m.ckMarkdownFold(l, en.Text, max(width-2, 8), en.ID, t.expandAll || t.folded[en.ID])...)
+				ls = append(ls, m.ckMarkdownFold(l, en.Text, max(width-2, 8), en.ID, t.expandAll || t.folded[en.ID], t)...)
 				return append(ls, ckLine{})
 			})
 			prevText = true
@@ -296,7 +317,7 @@ func (m *OS) threadCardLines(e sidebarAgentEntry, t *agentThread, width int, cha
 					}
 					continue
 				}
-				calls = append(calls, entries[j])
+				calls = append(calls, ckEntryIn(t.root, entries[j]))
 			}
 			i = j - 1
 			key := threadEntry{ID: en.ID}
@@ -313,6 +334,18 @@ func (m *OS) threadCardLines(e sidebarAgentEntry, t *agentThread, width int, cha
 				ls = append(ls, ckLine{indent: 4, segs: []ckSeg{{t: s, fg: pal.FgDim}}})
 			}
 			add(ls...)
+		case en.Kind == "tool_call" && len(en.Calls) > 0:
+			// A message to another agent or to the person, drawn as one.
+			res := results[en.ToolID]
+			open := t.expandAll || t.folded[en.ID]
+			card := func() []ckLine { return m.ckTalkCard(l, e, t, en, res, width, open) }
+			if p := pills[en.ID]; len(p) > 0 {
+				add(append(card(), m.ckPillLines(l, p, t.pill, width)...)...)
+				break
+			}
+			key := en
+			key.sum = (en.sum*1099511628211^res.sum)*1099511628211 ^ m.ckTalkSig(e, t, en)
+			cached(key, 0, card)
 		case en.Kind == "tool_call":
 			res := results[en.ToolID]
 			open := t.expandAll || t.folded[en.ID]
@@ -336,9 +369,16 @@ func (m *OS) threadCardLines(e sidebarAgentEntry, t *agentThread, width int, cha
 		c := (*ckCanvas)(nil).reset(width, 1, l.canvas)
 		return []string{ckRender(c, width, ckLine{indent: 2, segs: []ckSeg{{t: "No edits in the last turn.", fg: pal.FgDim}}})}, []string{""}
 	}
+	// The join knows its size, so the slices are made once and not grown by
+	// doubling as the lines are appended.
+	total := 0
+	for _, it := range items {
+		total += len(it.lines)
+	}
+	out, hits := make([]string, 0, total), make([]string, 0, total)
+	t.lines, t.lineIDs = slices.Grow(t.lines, total), slices.Grow(t.lineIDs, total)
 	// Every item, oldest first. The thread keeps the lines until it, the
 	// width or a fold changes; scrolling picks from them.
-	var out, hits []string
 	for i, it := range items {
 		if len(prompts) > 0 && prompts[0] == i {
 			prompts = prompts[1:]
@@ -448,6 +488,13 @@ type ckCardKey struct {
 	status string
 	// sum is the entry's text hash: a message written again keeps its id.
 	sum uint64
+	// root is the folder the card's paths are shown relative to.
+	root string
+	// codeX counts the sideways scrolls of the entry's code blocks.
+	codeX int
+	// blocks counts the drawings of rich blocks that came in and the
+	// switches between a picture and its source. See cockpit_blocks.go.
+	blocks int
 }
 
 // ckAddItem appends a card's lines. A card or a new speaker starts after a
@@ -631,14 +678,73 @@ func ckWorse(a, b string) string {
 	return a
 }
 
-// ckShortPath is the end of a long path: its last three parts, which tell
-// files apart.
-func ckShortPath(p string) string {
-	parts := strings.Split(strings.TrimPrefix(p, "/"), "/")
-	if len(parts) > 3 && strings.HasPrefix(p, "/") {
-		return strings.Join(parts[len(parts)-3:], "/")
+// ckAgentRoot is the folder an agent works in: its worktree, else its pane's
+// folder when this client holds the pane. "" when neither is known.
+func (m *OS) ckAgentRoot(e sidebarAgentEntry) string {
+	if p := m.ckWorktreeOf(e).path; p != "" {
+		return p
 	}
-	return p
+	if e.Host != "" {
+		return ""
+	}
+	if w := m.windowByID(e.WindowID); w != nil {
+		return firstNonEmptyStr(w.DaemonCwd, w.Cwd)
+	}
+	return ""
+}
+
+// ckInRoot reports whether path p is in folder root. Every path is in an
+// unknown root.
+func ckInRoot(root, p string) bool {
+	if root == "" || !filepath.IsAbs(p) {
+		return true
+	}
+	root = strings.TrimSuffix(root, "/")
+	return p == root || strings.HasPrefix(p, root+"/")
+}
+
+// ckRelPath is path p as the agent's work shows it: relative to root when p
+// is in it, else with ~ for the home folder. A relative path is kept. With
+// root unknown (the pane is in another session or on another machine), it is
+// the path's last three parts, so a long absolute path does not fill the line.
+func ckRelPath(root, p string) string {
+	if !filepath.IsAbs(p) {
+		return p
+	}
+	if root == "" {
+		if parts := strings.Split(strings.TrimPrefix(p, "/"), "/"); len(parts) > 3 {
+			return strings.Join(parts[len(parts)-3:], "/")
+		}
+		return p
+	}
+	if ckInRoot(root, p) {
+		if rel := strings.TrimPrefix(p[len(strings.TrimSuffix(root, "/")):], "/"); rel != "" {
+			return rel
+		}
+		return "."
+	}
+	return ckHomePath(p)
+}
+
+// ckRelTarget is a tool call's target with a path in it made relative to
+// root. A shell command is kept as written.
+func ckRelTarget(root, tool, target string) string {
+	if transcriptview.ShellTool(tool) || !filepath.IsAbs(strings.TrimSpace(target)) {
+		return target
+	}
+	return ckRelPath(root, strings.TrimSpace(target))
+}
+
+// ckEntryIn is en with its target and its diff's file relative to root. The
+// thread's own entry is not changed: copy mode yanks what the agent wrote.
+func ckEntryIn(root string, en threadEntry) threadEntry {
+	en.Target = ckRelTarget(root, en.Tool, en.Target)
+	if en.Diff != nil {
+		d := *en.Diff
+		d.File = ckRelPath(root, d.File)
+		en.Diff = &d
+	}
+	return en
 }
 
 // ckClock is a transcript time as the label shows it: hours and minutes.
@@ -939,14 +1045,23 @@ func (m *OS) ckPlanCard(l ckLook, en threadEntry, width int, whole bool) []ckLin
 // expanded.
 func (m *OS) ckPlanText(l ckLook, t *agentThread, en threadEntry, width int) []ckLine {
 	pal := l.pal
-	lines := threadWrap(en.Plan, max(width-6, 8))
-	open := !t.folded[en.ID]
+	// The plan is Markdown, drawn as the agent's words are. A plan the
+	// transcript does not carry, such as one kept in a file, is its header
+	// alone, with no count of no lines.
+	var lines []ckLine
+	if strings.TrimSpace(en.Plan) != "" {
+		lines = m.ckMarkdown(l, en.Plan, max(width-6, 8))
+	}
+	open := !t.folded[en.ID] && len(lines) > 0
 	mark := ckGlyphOpen
 	if !open {
 		mark = ckGlyphFold
 	}
-	ls := []ckLine{{bg: l.panel, indent: 1, hit: "fold:" + en.ID, segs: []ckSeg{{t: l.g(mark) + " ", fg: pal.FgDim}, {t: "Plan", fg: pal.FgDim, attrs: ckBold},
-		{t: "   " + strconv.Itoa(len(lines)) + " lines", fg: pal.FgMute}}}}
+	head := []ckSeg{{t: l.g(mark) + " ", fg: pal.FgDim}, {t: "Plan", fg: pal.FgDim, attrs: ckBold}}
+	if len(lines) > 0 {
+		head = append(head, ckSeg{t: "   " + plural.Count(len(lines), "line"), fg: pal.FgMute})
+	}
+	ls := []ckLine{{bg: l.panel, indent: 1, hit: "fold:" + en.ID, segs: head}}
 	if !open {
 		return append(ls, ckLine{})
 	}
@@ -954,8 +1069,14 @@ func (m *OS) ckPlanText(l ckLook, t *agentThread, en threadEntry, width int) []c
 	if !t.expandAll && len(shown) > ckDiffShown {
 		shown = shown[:ckDiffShown]
 	}
-	for _, s := range shown {
-		ls = append(ls, ckLine{bg: l.panel, indent: 3, segs: []ckSeg{{t: s, fg: pal.Fg}}})
+	for _, ln := range shown {
+		if ln.bg == nil {
+			ln.bg, ln.bgAt = l.panel, 0
+		} else {
+			ln.bgAt += 3
+		}
+		ln.indent += 3
+		ls = append(ls, ln)
 	}
 	if len(shown) < len(lines) {
 		ls = append(ls, ckLine{bg: l.panel, indent: 3, segs: []ckSeg{{t: strconv.Itoa(len(lines)-len(shown)) + " more lines   ", fg: pal.FgMute}, {t: "e", fg: pal.AccentBright, attrs: ckBold}, {t: " expand all", fg: pal.FgMute}}})
@@ -974,13 +1095,13 @@ func (m *OS) ckDiffCard(l ckLook, t *agentThread, en threadEntry, width int, who
 	if !open {
 		mark = ckGlyphFold
 	}
-	file := ckShortPath(printableTitle(d.File))
+	file := ckTruncMid(printableTitle(d.File), max(width-24, 8))
 	right := ckDiffCounts(l, d.Added, d.Removed)
 	st := m.ckToolLine(l, "", "", en.Status, width)
 	right = append(right, st.right...)
 	head := ckLine{bg: l.panel, indent: 1, hit: "fold:" + en.ID, right: right,
 		segs: []ckSeg{{t: l.g(mark) + " ", fg: pal.FgDim}, {t: printableTitle(en.Tool), fg: pal.FgDim, attrs: ckBold},
-			{t: "   " + ckTrunc(file, width-24), fg: pal.Fg}}}
+			{t: "   " + file, fg: pal.Fg}}}
 	if !open {
 		return []ckLine{head, {}}
 	}
@@ -1174,32 +1295,45 @@ func ckRender(c *ckCanvas, width int, ln ckLine) string {
 	} else {
 		c.text(ln.indent, 0, right, ln.segs...)
 	}
+	if ln.mark != "" {
+		c.text(ln.markAt, 0, width, ckSeg{t: ln.mark, fg: ln.markInk})
+	}
+	if ln.lmark != "" && ln.indent > 0 {
+		c.text(ln.indent-1, 0, width, ckSeg{t: ln.lmark, fg: ln.markInk})
+	}
 	return c.render()
 }
 
-// drawThreadActivity draws the live activity row at row y, under the
-// thread's newest line, and reports whether it drew one. The row says what
-// the agent does now ("Running go test ./... · 3m"), from the daemon's now
-// key, which a hook or a protocol pane sets, or from a working program's OSC
-// 7501 message. transcriptview.ActivityShown decides when it shows. The time
-// is how long the activity has run as of this frame, drawn only when the
-// thread saw it start. It rides the redraws the cockpit already makes,
-// the minute tick among them, and no timer of its own.
-func (m *OS) drawThreadActivity(c *ckCanvas, l ckLook, e sidebarAgentEntry, t *agentThread, x, y, w int, now time.Time) bool {
+// threadActivityLine is the live activity row: the card of the call the
+// agent runs now, drawn as the thread's newest line before the transcript
+// has the call. It says what the agent does ("Bash  go test ./...  2m
+// running"), from the daemon's now key, which a hook or a protocol pane
+// sets, or from a working program's OSC 7501 message.
+// transcriptview.ActivityShown decides when it shows. It is the first line
+// the call's own card draws, so when the transcript catches up the card
+// takes its row and nothing on screen moves. A read the newest read group
+// will join draws no row: the group's line counts it once the call lands.
+// The time is how long the activity has run as of this frame, drawn from
+// the first minute and only when the thread saw it start. It rides the redraws the cockpit already
+// makes, the minute tick among them, and no timer of its own.
+func (m *OS) threadActivityLine(l ckLook, e sidebarAgentEntry, t *agentThread, width int, now time.Time) (string, bool) {
 	if e.Host != "" {
-		return false
+		return "", false
 	}
 	tool, target := "", ""
 	if v := ckMeta(e, "now"); v != "" {
 		tool, target, _ = strings.Cut(v, ": ")
+		target = ckRelTarget(m.ckAgentRoot(e), tool, target)
 	} else if sum, ok := programSummary(e.Program); ok && sum.State == "working" {
 		target = printableTitle(firstNonEmptyStr(sum.Msg, sum.Title))
 	}
 	var last *transcriptview.Entry
+	reads := false
 	if t != nil && m.threadReadsTranscript(e) {
 		for i := len(t.entries) - 1; i >= 0; i-- {
 			if en := &t.entries[i]; en.Kind == transcriptview.KindToolCall {
 				last = &transcriptview.Entry{Kind: en.Kind, Tool: en.Tool, Target: en.Target}
+				reads = ckReadTool(en.Tool) != "" && ckJoinsReads(t.entries[i+1:])
 				break
 			}
 		}
@@ -1213,22 +1347,39 @@ func (m *OS) drawThreadActivity(c *ckCanvas, l ckLook, e sidebarAgentEntry, t *a
 		// so it has no time. Every later change is a start the thread saw.
 		t.act, t.actAt, t.actTimed, t.actSeen = text, now, t.actSeen, true
 	}
-	if text == "" {
-		return false
+	if text == "" || reads && ckReadTool(tool) != "" {
+		return "", false
 	}
-	pal := l.pal
-	verb, rest, _ := strings.Cut(text, " ")
-	var right []ckSeg
+	if tool == "" {
+		tool = transcriptview.ActivityWorking
+	}
+	en := threadEntry{Kind: transcriptview.KindToolCall, Tool: tool, Target: target, Status: "running"}
+	var ln ckLine
+	if ckReadTool(tool) != "" {
+		ln = m.ckReadGroup(l, "", []threadEntry{en}, 0, width, false)[0]
+	} else {
+		ln = m.ckToolCard(l, en, "", width, false, false)[0]
+	}
+	// The row is not the card yet: it opens nothing.
+	ln.hit = ""
+	ln = ckFoldMark(l, ln, false, false)
 	if t != nil && t.actTimed {
-		if age := agentElapsed("working", t.actAt.UnixNano(), now); age != "" {
-			right = []ckSeg{{t: " · " + age, fg: pal.FgMute}}
+		// Under a minute the time says nothing the running mark does not.
+		if age := agentElapsed("working", t.actAt.UnixNano(), now); age != "" && !strings.HasPrefix(age, "<") {
+			ln.right = append([]ckSeg{{t: age + "  ", fg: l.pal.FgMute}}, ln.right...)
 		}
 	}
-	room := max(w-ansi.StringWidth(verb)-ckWidth(right...)-5, 4)
-	segs := []ckSeg{{t: l.g(ckGlyphWorking) + " ", fg: pal.Busy}, {t: verb, fg: pal.FgDim, attrs: ckBold}}
-	if rest != "" {
-		segs = append(segs, ckSeg{t: " " + ckTrunc(rest, room), fg: pal.FgMute})
+	return ckRender((*ckCanvas)(nil).reset(width, 1, l.canvas), width, ln), true
+}
+
+// ckJoinsReads reports whether a read that comes after a read call and then
+// entries joins that call's group: only results and the images reads gave
+// come between.
+func ckJoinsReads(entries []threadEntry) bool {
+	for _, en := range entries {
+		if en.Kind != "tool_result" && (en.Role != "tool" || en.Image != nil) {
+			return false
+		}
 	}
-	c.text(c.text(x+2, y, x+w, segs...), y, x+w, right...)
 	return true
 }

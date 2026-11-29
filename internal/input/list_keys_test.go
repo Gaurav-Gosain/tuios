@@ -56,7 +56,7 @@ func TestEveryListTakesTheSameMovementKeys(t *testing.T) {
 			name:    "settings",
 			open:    func(o *app.OS) { o.OpenSettings() },
 			handle:  handleSettingsInput,
-			cursor:  func(o *app.OS) int { return o.SettingsSelected },
+			cursor:  func(o *app.OS) int { return o.SettingsCursor() },
 			n:       func(o *app.OS) int { return o.SettingsRowCount() },
 			letters: true,
 		},
@@ -67,7 +67,7 @@ func TestEveryListTakesTheSameMovementKeys(t *testing.T) {
 				o.PaletteItems = []app.CommandPaletteItem{{Name: "one"}, {Name: "two"}, {Name: "three"}, {Name: "four"}}
 			},
 			handle: handleCommandPaletteInput,
-			cursor: func(o *app.OS) int { return o.CommandPaletteSelected },
+			cursor: func(o *app.OS) int { return paletteCursor(o) },
 			n:      func(*app.OS) int { return 4 },
 		},
 		{
@@ -76,7 +76,7 @@ func TestEveryListTakesTheSameMovementKeys(t *testing.T) {
 				o.QuitMenuItems = []app.QuitMenuItem{{Label: "a"}, {Label: "b"}, {Label: "c"}}
 			},
 			handle:  handleQuitMenuKey,
-			cursor:  func(o *app.OS) int { return o.QuitMenuSelected },
+			cursor:  func(o *app.OS) int { return o.QuitMenuCursor() },
 			n:       func(*app.OS) int { return 3 },
 			letters: true,
 		},
@@ -84,7 +84,7 @@ func TestEveryListTakesTheSameMovementKeys(t *testing.T) {
 			name:    "dock editor",
 			open:    func(o *app.OS) { o.OpenDockEditor() },
 			handle:  handleDockEditorInput,
-			cursor:  func(o *app.OS) int { return o.DockEditorSelected },
+			cursor:  func(o *app.OS) int { return o.DockEditorCursor() },
 			n:       nil,
 			letters: true,
 		},
@@ -137,7 +137,18 @@ func TestAFilteredListKeepsItsLetters(t *testing.T) {
 	o.ShowCommandPalette = true
 	o.PaletteItems = []app.CommandPaletteItem{{Name: "one"}, {Name: "gone"}}
 	o, _ = handleCommandPaletteInput(press("g"), o)
-	if o.CommandPaletteQuery != "g" {
-		t.Errorf("g in the palette left the query %q, want it typed", o.CommandPaletteQuery)
+	if paletteQuery(o) != "g" {
+		t.Errorf("g in the palette left the query %q, want it typed", paletteQuery(o))
 	}
+}
+
+// paletteQuery and paletteCursor read the open palette's filter and cursor.
+func paletteQuery(o *app.OS) string {
+	q, _ := o.ListPickerShows()
+	return q
+}
+
+func paletteCursor(o *app.OS) int {
+	_, c := o.ListPickerShows()
+	return c
 }

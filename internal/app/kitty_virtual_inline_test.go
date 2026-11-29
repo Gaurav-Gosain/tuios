@@ -43,6 +43,8 @@ var (
 // send as a self-placed video stream.
 func TestKittyVirtualPlacementOverSSHIsNeverSelfPlaced(t *testing.T) {
 	kp, host := remoteKittyRecording(t)
+	// A host that draws placeholder cells, as kitty and ghostty do.
+	kp.SetHostPlaceholders(true)
 	// Under /tmp by name: the suite puts HOME under TMPDIR, which rules
 	// TMPDIR out as a temporary directory.
 	dir, err := os.MkdirTemp("/tmp", "tuios-kitty-")

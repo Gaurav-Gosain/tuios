@@ -1,18 +1,24 @@
 package app
 
 import (
+	"cmp"
+	"encoding/base64"
 	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 )
@@ -25,13 +31,14 @@ import (
 // enter files the card and closes; ctrl+enter files it and starts the agent
 // on it now, which holds the card from the start (start-agent with task);
 // esc closes and keeps the draft for the next open. The first line is the
-// title, and the rest, with the images as their stored paths, is the prompt.
-// An image goes to the card's session's file store, which lives as long as
-// the session does.
+// title, and the rest is the prompt. An image is attached to the card
+// (attach-task), which keeps it as long as the card, also after a restart,
+// and the prompt names it by its attachment's name.
 //
 // A file is two calls. While add-task is out the draft waits in tcFiling and
 // the sheet does not open, so a refusal can give the draft back and the
-// draft cannot file twice. Once the card is added the draft is done: the
+// draft cannot file twice. An open asked for meanwhile is held (tcPending)
+// and made when the answer comes, so the key is not lost. Once the card is added the draft is done: the
 // next open is a new sheet, and the start-agent answer, which can take
 // minutes, is a toast that touches no sheet.
 //
@@ -140,8 +147,7 @@ func (m *OS) OpenTaskCapture() tea.Cmd {
 		return nil
 	}
 	if m.tcFiling != nil {
-		m.ShowNotification("The last card is still being added. Open the sheet again in a moment.", "info", m.Settings.NotificationDuration)
-		return nil
+		return m.holdTaskCaptureOpen()
 	}
 	if m.SessionName == "" {
 		m.ShowNotification("A task card needs a session. Start tuios with a daemon.", "warning", m.Settings.NotificationDuration)
@@ -324,10 +330,14 @@ func (m *OS) TaskCaptureKey(msg tea.KeyPressMsg) tea.Cmd {
 		d = 1
 	case "enter":
 		return m.taskCaptureFile(false)
-	case "up", "k":
+	}
+	// The list keys of [keybindings.lists] move between the fields: up and
+	// down by default, k and j too.
+	switch motion := m.ListKeys.Keys(key, true); motion {
+	case listnav.Up:
 		s.field--
 		return nil
-	case "down", "j":
+	case listnav.Down:
 		s.field = min(s.field+1, s.lastField())
 		return nil
 	}
@@ -389,7 +399,15 @@ type tcStartedMsg struct {
 // it. The sheet closes at once; a refused file opens it again with the draft.
 func (m *OS) taskCaptureFile(start bool) tea.Cmd {
 	s := m.taskCapture
-	title, promptParts := tcSplit(s.ed.Parts())
+	parts, ok := s.ed.SubmitParts()
+	if !ok {
+		// Invisible characters are removed before any other check. The
+		// editor's notice is drawn only in the task field; the next press
+		// adds what the sheet shows.
+		s.field = tcTask
+		return nil
+	}
+	title, promptParts := tcSplit(parts)
 	switch {
 	case title == "":
 		s.notice, s.field = "Write the task first. The first line is its title.", tcTask
@@ -434,14 +452,9 @@ func (m *OS) taskCaptureFile(start bool) tea.Cmd {
 	m.closeTaskCapture(false)
 	m.tcFiling = s
 	return func() tea.Msg {
-		// The images go to the session's store, and the prompt names them.
-		prompt, err := spawnStashImages(call, sess, promptParts)
-		if err != nil {
-			return tcFiledMsg{s: s, err: err}
-		}
-		if prompt == "" {
-			prompt = strings.TrimSpace(composer.JoinParts(promptParts))
-		}
+		// The images are attached once the card is added, and the prompt
+		// names them.
+		prompt, images := tcAttachmentParts(promptParts)
 		params := map[string]any{"session": sess, "title": title, "stage": stage, "human_nonce": nonce}
 		if prompt != "" {
 			params["prompt"] = prompt
@@ -452,7 +465,7 @@ func (m *OS) taskCaptureFile(start bool) tea.Cmd {
 		if machine != "" {
 			params["machine"] = machine
 		}
-		raw, err := call("add-task", params, 10*time.Second)
+		raw, err := call("add-task", params, tcAddTaskTimeout)
 		if err != nil {
 			return tcFiledMsg{s: s, err: err}
 		}
@@ -460,7 +473,16 @@ func (m *OS) taskCaptureFile(start bool) tea.Cmd {
 		if err := jsonx.Unmarshal(raw, &row); err != nil || row.ID == "" {
 			return tcFiledMsg{s: s, err: errfmt.Errorf("read the add-task answer: no card id")}
 		}
-		filed := "Added " + row.ID + " to " + where + "."
+		var b strings.Builder
+		fmt.Fprintf(&b, "Added %s to %s.", row.ID, where)
+		for _, im := range images {
+			ap := map[string]any{"session": sess, "id": row.ID, "name": im.name, "human_nonce": nonce,
+				"content": base64.StdEncoding.EncodeToString(im.data)}
+			if _, err := call("attach-task", ap, 30*time.Second); err != nil {
+				fmt.Fprintf(&b, " The image %s could not be attached: %s", im.name, printableTitle(err.Error()))
+			}
+		}
+		filed := b.String()
 		if !start {
 			return tcFiledMsg{s: s, text: filed}
 		}
@@ -499,7 +521,7 @@ func (m *OS) taskCaptureFile(start bool) tea.Cmd {
 					where = " on " + host
 					sp["task"], sp["task_host"], sp["task_session"] = row.ID, ans.TaskHost, sess
 					sp["repo_url"] = project
-					if root := spawnReposRoot(host); root != "" {
+					if root := config.HostReposRoot(host); root != "" {
 						sp["repos_root"] = root
 					}
 					if ans.Clone {
@@ -536,6 +558,8 @@ func (m *OS) applyTCFiled(msg tcFiledMsg) tea.Cmd {
 		return nil
 	}
 	m.tcFiling = nil
+	pending := m.tcPending
+	m.tcPending = nil
 	if msg.err != nil {
 		// The sheet stays shut while add-task is out, so no other draft
 		// is open to replace.
@@ -544,11 +568,60 @@ func (m *OS) applyTCFiled(msg tcFiledMsg) tea.Cmd {
 		msg.s.gen, msg.s.notice = m.tcOpenGen, "The card was not added: "+msg.err.Error()
 		return nil
 	}
+	var open tea.Cmd
+	if pending != nil && m.tcPendingHolds(pending) {
+		open = m.OpenTaskCapture()
+	}
 	if msg.next != nil {
-		return msg.next
+		return tea.Batch(open, msg.next)
 	}
 	m.ShowNotification(msg.text, "success", m.Settings.NotificationDuration)
-	return nil
+	return open
+}
+
+// tcAddTaskTimeout is how long a file waits for the add-task answer, and so
+// how long an open of the sheet is held for it.
+const tcAddTaskTimeout = 10 * time.Second
+
+// tcPendingOpen is an open of the sheet asked for while a filed draft's
+// add-task call was out: where the person was when they asked. gen tells
+// its timeout from the timeout of an earlier one.
+type tcPendingOpen struct {
+	gen     uint64
+	session string
+	window  string
+}
+
+// tcPendingTimeoutMsg ends the held open of gen when no answer came.
+type tcPendingTimeoutMsg struct{ gen uint64 }
+
+// holdTaskCaptureOpen holds an open of the sheet until the add-task answer
+// comes. One open is held at most: a second press while one waits adds
+// nothing.
+func (m *OS) holdTaskCaptureOpen() tea.Cmd {
+	if m.tcPending != nil {
+		return nil
+	}
+	m.tcPendingGen++
+	gen := m.tcPendingGen
+	m.tcPending = &tcPendingOpen{gen: gen, session: m.SessionName, window: m.GetFocusedWindowID()}
+	return tea.Tick(tcAddTaskTimeout, func(time.Time) tea.Msg { return tcPendingTimeoutMsg{gen: gen} })
+}
+
+// tcPendingHolds reports whether a held open is still what the person wants:
+// no other overlay opened since, and the focus is on the same pane of the same
+// session.
+func (m *OS) tcPendingHolds(p *tcPendingOpen) bool {
+	return !m.AnyOverlayOpen() && m.SessionName == p.session && m.GetFocusedWindowID() == p.window
+}
+
+// applyTCPendingTimeout drops a held open whose answer did not come in time.
+func (m *OS) applyTCPendingTimeout(msg tcPendingTimeoutMsg) {
+	if m.tcPending == nil || m.tcPending.gen != msg.gen {
+		return
+	}
+	m.tcPending = nil
+	m.ShowNotification("The last card is still being added. Open the sheet again in a moment.", "info", m.Settings.NotificationDuration)
 }
 
 // applyTCStarted says what start-agent did on a filed card.
@@ -567,4 +640,41 @@ func tcVerbMessage(err error) string {
 		return printableTitle(callErr.Message)
 	}
 	return printableTitle(err.Error())
+}
+
+// tcImage is an image of a task to attach to its card.
+type tcImage struct {
+	name string
+	data []byte
+}
+
+// tcAttachmentParts is a task's prompt with each image named by the name it
+// is attached by, and the images. Two images never share a name.
+func tcAttachmentParts(parts []composer.Part) (string, []tcImage) {
+	var b strings.Builder
+	var images []tcImage
+	used := map[string]bool{}
+	for i, p := range parts {
+		if p.Kind != composer.PartImage || p.Image == nil {
+			b.WriteString(p.Text)
+			continue
+		}
+		name := p.Image.Name
+		if name == "" {
+			name = "image-" + strconv.Itoa(i+1) + "." + cmp.Or(p.Image.Format, "png")
+		}
+		ext := filepath.Ext(name)
+		base := strings.TrimSuffix(name, ext)
+		for n := 2; used[name]; n++ {
+			name = base + "-" + strconv.Itoa(n) + ext
+		}
+		used[name] = true
+		images = append(images, tcImage{name: name, data: p.Image.Data})
+		if t := b.String(); t != "" && !strings.HasSuffix(t, " ") && !strings.HasSuffix(t, "\n") {
+			b.WriteByte(' ')
+		}
+		b.WriteString(name)
+		b.WriteString(" (attached) ")
+	}
+	return strings.TrimSpace(b.String()), images
 }

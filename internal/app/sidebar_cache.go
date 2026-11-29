@@ -3,6 +3,8 @@ package app
 import (
 	"strings"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
 // sidebarRenderCache holds a fully styled rail so a frame composed for an
@@ -52,13 +54,38 @@ func (m *OS) sidebarPanel() (string, int) {
 	return panel, w
 }
 
+// railTimeNow is the rail's clock. A test steps it to put a second's turn at
+// an exact point of a frame.
+var railTimeNow = time.Now
+
+// railClock is the time the rail being keyed and built is drawn for: the
+// clock sidebarPanelLines read for this frame, or now outside a frame.
+func (m *OS) railClock() time.Time {
+	if m.railNow.IsZero() {
+		return railTimeNow()
+	}
+	return m.railNow
+}
+
 // sidebarPanelLines builds the sidebar's rows, reusing the cached rail when
 // nothing that affects it has changed since the last frame. A scrolling marquee
 // or an in-progress drag animates every frame, so neither is ever served cached.
 func (m *OS) sidebarPanelLines() ([]string, int) {
+	// One clock for the key, the build and the rail check, so a label that
+	// moves with the clock ("seen 3s ago") reads the same second in all three.
+	// Three reads of the clock let a second turn between the key and the draw.
+	m.railNow = railTimeNow()
+	defer func() { m.railNow = time.Time{} }()
 	animating := m.SidebarMarqueeKey != "" || m.SidebarDrag.Dragging
+	// Read before the key, so a listing that lands between the two reads is
+	// seen as one that moved during the frame. See railCacheMiss.
+	var ext railGens
+	if railCheckPath != "" {
+		ext = m.railExternalGens()
+	}
 	sig := m.sidebarSignature()
 	if !animating && m.sidebarCache.valid && m.sidebarCache.sig == sig {
+		m.checkRailCache(ext)
 		// Restore the per-frame side effects the mouse handlers read; the model
 		// truncates and refills these buffers on a real rebuild, so hand back copies.
 		m.SidebarHits = append(m.SidebarHits[:0], m.sidebarCache.hits...)
@@ -121,6 +148,13 @@ func (m *OS) sidebarSignature() uint64 {
 			h *= prime
 		}
 	}
+
+	// The colours every row is drawn in. The rail's palette is built on the
+	// host terminal's own ground when no theme is set, and the host's colours
+	// arrive on their own reply, after the first frames; a theme, or a live
+	// one's new colours, changes it too. Both count their changes.
+	mixU(m.host.gen)
+	mixU(theme.Generation())
 
 	// Geometry and layout knobs.
 	mixI(m.GetSidebarWidth())
@@ -204,6 +238,9 @@ func (m *OS) sidebarSignature() uint64 {
 	mixB(m.filesView.Loading)
 	mixI(m.SidebarScroll[sidebarSectionFiles])
 	mixU(m.filesView.Gen)
+	// The git marks: a read changes them with nothing else moving.
+	mixB(m.Settings.SidebarFilesGitStatus)
+	mixU(m.railGit.gen)
 	// The row a drag carries is drawn picked up.
 	mixS(m.fileDragHeldKey())
 	// The tree: its style, and every open, close and read of an open folder.
@@ -237,6 +274,9 @@ func (m *OS) sidebarSignature() uint64 {
 	// The git section scrolls like the others once it is given fewer lines
 	// than its two rows.
 	mixI(m.SidebarScroll[sidebarSectionGit])
+	// A reading of the repository changes the section's rows. It arrives on
+	// its own message, with nothing else moving.
+	mixU(m.gitView.gen)
 
 	// The agents section's two controls decide which rows it holds and in what
 	// order, so both are drawn state and both are folded. The tokens themselves
@@ -278,11 +318,20 @@ func (m *OS) sidebarSignature() uint64 {
 	// depend on it, so a focus change or a cursor move must rebuild.
 	mixB(m.sidebarRailFocused())
 	mixI(m.SidebarCursor)
-	// A row the keyboard moved to and this frame has to scroll to.
+	// The row the cursor is on, by identity, as the draw finds it. The index
+	// alone is not enough: the draw reads the row at that index from the nav
+	// rows the last build wrote, so a build that moved the rows moves the
+	// cursor to another row with the index unchanged.
+	// The draw marks that row only while the rail has the keyboard, so the
+	// target is folded only then: an unfocused rail would otherwise rebuild
+	// once after every build, as the nav rows it wrote move the target.
 	mixB(m.sidebarCursorWantSet)
-	if m.sidebarCursorWantSet {
-		mixI(int(m.sidebarCursorWant.Kind))
-		mixS(m.sidebarCursorWant.WindowID)
+	if target, ok := m.sidebarCursorTarget(); ok && m.sidebarRailFocused() {
+		mixI(int(target.Kind))
+		mixS(target.SessionID)
+		mixS(target.WindowID)
+	} else {
+		mixI(-1)
 	}
 
 	// The switch numbers are drawn state, on while show_numbers is set.
@@ -320,6 +369,34 @@ func (m *OS) sidebarSignature() uint64 {
 		wsFold ^= e
 	}
 	mixU(wsFold)
+
+	// In the tiled scrolling layout the terminals section lists a workspace's
+	// panes in strip order rather than creation order. Both the layout switch
+	// and each workspace's column sequence decide which rows are drawn where.
+	// Order-independent across workspaces, order-dependent along each strip.
+	mixB(m.UseScrollingLayout && m.AutoTiling)
+	var stripFold uint64
+	if m.UseScrollingLayout && m.AutoTiling {
+		for ws, sl := range m.WorkspaceScrollingLayouts {
+			if sl == nil {
+				continue
+			}
+			e := uint64(1469598103934665603) ^ uint64(ws)
+			e *= prime
+			for _, col := range sl.Columns {
+				for _, id := range col.WindowIDs {
+					if _, ok := m.BSPIDToWindowID[id]; ok {
+						e ^= uint64(id)
+						e *= prime
+					}
+				}
+				e ^= 0x3f
+				e *= prime
+			}
+			stripFold ^= e
+		}
+	}
+	mixU(stripFold)
 
 	// Session identity and the user's drag-defined order, and whose order
 	// the rail draws: the daemon's, or this client's while a move of its own
@@ -413,6 +490,16 @@ func (m *OS) sidebarSignature() uint64 {
 	// same reason: the rows come from a stored snapshot, and a new snapshot is
 	// the only thing that can change them.
 	mixU(m.federationGen)
+	// A machine that is down says when it was last heard from, "seen 28s
+	// ago", and that text moves with the clock while the snapshot stays the
+	// same. The label is folded as the header draws it, so the key moves
+	// exactly when the words do.
+	if len(m.FederationHosts) > 0 {
+		now := m.railClock()
+		for _, h := range m.FederationHosts {
+			mixS(hostDownLabel(h.Status, h.LastOK, now))
+		}
+	}
 
 	// A rename in flight is not folded in: the buffer lives in its own dialog
 	// and the rail keeps drawing the old name, so typing no longer rebuilds the
@@ -445,6 +532,10 @@ func (m *OS) sidebarSignature() uint64 {
 		mixS(m.SessionAccent)
 	}
 
+	// The attached session's row is labelled by its agent's title as the pane
+	// reports it now, not by the rail's debounced copy below, so the label is
+	// folded on its own.
+	mixS(m.sessionTitle(m.SessionName))
 	// Live windows in row order: id, label, agent state, harness, workspace,
 	// accent.
 	for _, w := range m.Windows {
@@ -453,6 +544,8 @@ func (m *OS) sidebarSignature() uint64 {
 		}
 		mixS(w.ID)
 		mixS(m.railTitleShown(w))
+		// An unnamed workspace's tag is its active pane's icon name.
+		mixS(m.paneIconName(w))
 		mixS(w.AgentState)
 		// A finished turn changes how the row is drawn with no state change of
 		// its own once the user has looked, so the count is folded in too.
@@ -489,6 +582,9 @@ func (m *OS) sidebarSignature() uint64 {
 		if w.AgentQuiet {
 			mixS("quiet")
 		}
+		// The folder decides the agents view's shared folder mark.
+		mixS(w.Cwd)
+		mixS(w.DaemonCwd)
 		if w.AgentSubagents > 0 {
 			mixI(w.AgentSubagents)
 		}

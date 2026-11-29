@@ -12,12 +12,14 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/hints"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/scrollclear"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/adrg/xdg"
@@ -33,6 +35,7 @@ type UserConfig struct {
 	Daemon        DaemonConfig        `toml:"daemon"`
 	Startup       StartupConfig       `toml:"startup"`
 	Tape          TapeConfig          `toml:"tape"`
+	Mouse         MouseConfig         `toml:"mouse"`
 	Hooks         HooksConfig         `toml:"hooks"`
 	Debug         DebugConfig         `toml:"debug"`
 	// Screenshot is the [screenshot] table: how a capture renders and where
@@ -63,6 +66,13 @@ type UserConfig struct {
 	// PiP is the [pip] table: the size and corner of the picture-in-picture
 	// view that toggle_pip pins. Client-local, like the spotlight. See pip.go.
 	PiP PiPConfig `toml:"pip"`
+	// QuickLook is the [quick_look] table: the previewers quick look runs.
+	// See quicklook.go.
+	QuickLook QuickLookConfig `toml:"quick_look"`
+
+	// Profile is a set of defaults: "simple" or "keyboard", the default. See
+	// profile.go.
+	Profile string `toml:"profile,omitempty"`
 
 	// SSH is the [ssh] table: the limits of the tuios ssh server. See ssh.go.
 	SSH SSHConfig `toml:"ssh"`
@@ -108,12 +118,18 @@ type UserConfig struct {
 	// skipped: an included file that is not there, or an include cycle. It is
 	// worked out on load and never written. See include.go.
 	LoadWarnings []string `toml:"-"`
+	// FirstRun is true when this load wrote a new config.toml: the first
+	// start. The welcome screen asks its question then. Never written.
+	FirstRun bool `toml:"-"`
 	// DroppedKeys are the keys the load took out because tuios cannot read
 	// them. Worked out on load and never written. See DropUnreadableKeys.
 	DroppedKeys []DroppedKey `toml:"-"`
 	// baseline is this config as TOML when it was parsed, or when it was last
 	// saved. A save writes the difference from it to now and nothing else.
 	baseline []byte
+	// layers are the files the config was read from, when known. They say
+	// where a key binding is set (BindingSource).
+	layers *LayeredConfig
 	// holds are the options set without saving, which every save leaves
 	// alone. See hold.go.
 	holds *optionHolds
@@ -121,6 +137,20 @@ type UserConfig struct {
 	// It sits outside the option registry for the same reason [hooks] and
 	// [keybindings] do, being file-plane config rather than a settable option.
 	Dock DockConfig `toml:"dock"`
+	// Actions are the [[actions]] entries: user actions a key, a menu or
+	// tuios actions run starts. See user_actions.go.
+	Actions []UserAction `toml:"actions,omitempty"`
+	// Menus are the [menus.NAME] tables, every menu a person declares: the
+	// which-key menus a key opens, and the shipped right-click menus they
+	// change. See menus_config.go.
+	Menus map[string]MenuSpec `toml:"menus,omitempty"`
+
+	// foldedMenus names the Keybindings.Menus the loader made from
+	// [menus.NAME], which a save leaves out, and shadowedMenus keeps the
+	// [keybindings.menus.NAME] one of them took the place of, which a save
+	// keeps.
+	foldedMenus   map[string]bool
+	shadowedMenus map[string]MenuConfig
 	// Hosts is the [hosts.NAME] set: the other machines this daemon may ask for
 	// listings. Outside the option registry for the same reason as the tables
 	// above. See hosts.go.
@@ -158,6 +188,12 @@ func (n NotificationsConfig) MachineOfferOn() bool {
 // absent means "use the built-in default", which is the value documented on the
 // corresponding package var in constants.go.
 type NotificationsConfig struct {
+	// RateLimitMS and BellRateLimitMS drop a guest notification or bell that
+	// follows another within that many milliseconds. 0 keeps every one
+	// (defaults: 500 and 200, max: 10000).
+	RateLimitMS     int `toml:"rate_limit_ms"`
+	BellRateLimitMS int `toml:"bell_rate_limit_ms"`
+
 	// Duration is how long an info or success message stays up, in seconds.
 	Duration int `toml:"duration"`
 
@@ -211,6 +247,8 @@ type DebugConfig struct {
 	// --show-keys flag, the settings entry, the command palette, and the
 	// leader-D-k keybinding. Default false.
 	ShowKeyEvents bool `toml:"show_key_events"`
+	// ShowKeyCount is how many keypresses the overlay keeps (default: 5, min: 1, max: 20).
+	ShowKeyCount int `toml:"show_key_count"`
 }
 
 // StartupConfig holds settings that only take effect when a session starts.
@@ -277,6 +315,16 @@ type StartupConfig struct {
 // once / Trust and run / Never / Not now, and it never auto-opens for a denied
 // tape, an already-handled directory this session, or (in auto mode) a
 // trusted-unedited tape that runs on its own.
+// MouseConfig is the [mouse] table: how the pointer's gestures are read.
+type MouseConfig struct {
+	// DoubleClickMS is how long after a click a second one still counts as a
+	// double click, in milliseconds (default: 300, min: 100, max: 1000).
+	DoubleClickMS int `toml:"double_click_ms"`
+	// DragThreshold is how far the pointer moves, in cells, before a press is
+	// a drag and not a click (default: 5, min: 1, max: 50).
+	DragThreshold int `toml:"drag_threshold"`
+}
+
 type TapeConfig struct {
 	Autorun    string `toml:"autorun"`     // off | ask | auto (default: ask)
 	AutoReview bool   `toml:"auto_review"` // auto-open the review dialog on detection (default: false)
@@ -284,6 +332,11 @@ type TapeConfig struct {
 	// a tape plays. Nil means shown. A recording made with a tape turns it off,
 	// so the frames show the app and not the player.
 	ShowStatus *bool `toml:"show_status"`
+	// BannerMS is how long the "project tape found" banner stays on screen, and
+	// DoneLingerMS how long the DONE indicator stays after a tape finishes, in
+	// milliseconds (defaults: 8000 and 2000).
+	BannerMS     int `toml:"banner_ms"`
+	DoneLingerMS int `toml:"done_linger_ms"`
 }
 
 // TapeStatusShown reports whether a playing tape shows its status pill.
@@ -302,6 +355,43 @@ type DaemonConfig struct {
 	// AgentDetectSeconds overrides how often the auto-detector polls each pane, in
 	// seconds. Zero uses the default (2s); a negative value disables detection.
 	AgentDetectSeconds int `toml:"agent_detect_seconds"`
+	// AgentStallSeconds is how long a working agent may print nothing before
+	// it shows as unknown. Zero uses 30; a negative value turns it off.
+	AgentStallSeconds int `toml:"agent_stall_seconds"`
+	// SubagentFadeSeconds is how long a finished subagent stays in the list.
+	// Zero uses 60.
+	SubagentFadeSeconds int `toml:"subagent_fade_seconds"`
+	// CleanupSeconds is how often the daemon releases what pane output leaves
+	// behind and expires routed requests. Zero uses 30.
+	CleanupSeconds int `toml:"cleanup_seconds"`
+	// PRPollSeconds is how often the daemon checks the pull requests of the
+	// worktrees it shows. Zero uses 60.
+	PRPollSeconds int `toml:"pr_poll_seconds"`
+	// TransferKeepSeconds is how long a finished file transfer stays in the
+	// list. Zero uses 1800.
+	TransferKeepSeconds int `toml:"transfer_keep_seconds"`
+	// DispatchReadySeconds is how long a dispatched task waits for its agent
+	// to be ready, at most 600. Zero uses the start-agent wait.
+	DispatchReadySeconds int `toml:"dispatch_ready_seconds"`
+	// SaveSeconds is the longest a session whose panes printed waits to be
+	// saved, which keeps each pane's folder current for a restore. Zero
+	// uses 30, and less than 10 reads as 10.
+	SaveSeconds int `toml:"save_seconds"`
+	// ExecTimeoutSeconds is how long a command run with tuios exec may take
+	// when the caller names no timeout. Zero uses 30.
+	ExecTimeoutSeconds int `toml:"exec_timeout_seconds"`
+	// HostHeartbeatSeconds is how long a link to another machine may carry
+	// nothing before the daemon pings it. Zero uses 15.
+	HostHeartbeatSeconds int `toml:"host_heartbeat_seconds"`
+	// HostHeartbeatTimeoutSeconds is how long one ping waits for its reply.
+	// Zero uses 5.
+	HostHeartbeatTimeoutSeconds int `toml:"host_heartbeat_timeout_seconds"`
+	// HostCallTimeoutSeconds is how long one listing over a live link may
+	// take before the link is torn down and dialed again. Zero uses 8.
+	HostCallTimeoutSeconds int `toml:"host_call_timeout_seconds"`
+	// ReconnectSeconds is how long a client waits for a restarted daemon
+	// before it gives up. Zero uses 15.
+	ReconnectSeconds int `toml:"reconnect_seconds"`
 	// AgentBinaries lists extra binary names to treat as agents, merged with the
 	// built-in defaults (not replacing them).
 	AgentBinaries []string `toml:"agent_binaries"`
@@ -316,6 +406,13 @@ type DaemonConfig struct {
 	// command into its restored shell, and "off" does neither. The processes
 	// themselves never survive a restart; this brings back the conversation.
 	ResumeAgents string `toml:"resume_agents"`
+	// ResumePrograms lets the programs in a pane say how to bring them
+	// back after a daemon restart (OSC 7577, the Program Resume Protocol).
+	// Each pane's first process gets a token of its own, and a restore
+	// offers the command its program reported as resume_agents says. Nil
+	// means on, the default. Off, a new pane gets no token and a restore
+	// offers no program.
+	ResumePrograms *bool `toml:"resume_programs"`
 	// PersistScrollback saves each pane's history with its session, and a
 	// restore after a daemon restart or a reboot shows it again above the new
 	// shell. Nil means on, the default. The files hold whatever the panes
@@ -363,6 +460,12 @@ type DaemonConfig struct {
 	// default, never. The display can still dim and lock. See
 	// internal/session/keep_awake.go.
 	KeepAwake string `toml:"keep_awake"`
+}
+
+// ProgramResumeOn reports whether programs may report how to resume them.
+// See DaemonConfig.ResumePrograms.
+func (d DaemonConfig) ProgramResumeOn() bool {
+	return d.ResumePrograms == nil || *d.ResumePrograms
 }
 
 // FollowsUpgrade reports whether a local client follows a live upgrade of its
@@ -438,6 +541,12 @@ const (
 // WindowSizeModes lists the valid values for daemon.window_size.
 var WindowSizeModes = []string{WindowSizeSmallest, WindowSizeLargest, WindowSizeLatest}
 
+// KeepsScrollbackOnClear reports whether ED 3, which clear sends, keeps a
+// pane's scrollback. Unset means true. See internal/scrollclear.
+func (a AppearanceConfig) KeepsScrollbackOnClear() bool {
+	return a.ScrollbackKeepOnClear == nil || *a.ScrollbackKeepOnClear
+}
+
 // AppearanceConfig holds appearance-related settings
 type AppearanceConfig struct {
 	BorderStyle              string                  `toml:"border_style"`                 // Border style: rounded, normal, thick, double, hidden, block, ascii, outer-half-block, inner-half-block, glyphs
@@ -454,6 +563,7 @@ type AppearanceConfig struct {
 	WindowButtonPosition     string                  `toml:"window_button_position"`       // Which end of the title bar the window controls sit on: right, left (default: left)
 	HideScrollbar            bool                    `toml:"hide_scrollbar"`               // Hide the window scrollbar thumb on the border
 	ScrollbackLines          int                     `toml:"scrollback_lines"`             // Number of lines to keep in scrollback buffer (default: 10000, min: 100, max: 1000000)
+	ScrollbackKeepOnClear    *bool                   `toml:"scrollback_keep_on_clear"`     // Keep the scrollback when a program sends ED 3, as clear does (default: true)
 	ScrollLines              int                     `toml:"scroll_lines"`                 // Lines scrolled per mouse wheel notch (default: 3, min: 1, max: 50)
 	CopyOnSelect             *bool                   `toml:"copy_on_select"`               // Copy a mouse selection to the clipboard on release (default: true)
 	NvimNavigation           *bool                   `toml:"nvim_navigation"`              // Let the Neovim navigator plugin hand terminal focus keys back to TUIOS (default: false)
@@ -503,18 +613,27 @@ type AppearanceConfig struct {
 	BorderFocusedGradient string `toml:"border_focused_gradient"`
 	// BorderGradientAngle is the gradient's direction in degrees.
 	BorderGradientAngle  *int   `toml:"border_gradient_angle"`
-	BorderUnfocusedColor string `toml:"border_unfocused_color"` // Hex color for unfocused pane border (e.g., "#585b70")
-	WindowTitleFormat    string `toml:"window_title_format"`    // Format string for window titles: {title}, {index}, {cwd}
-	HostTitle            string `toml:"host_title"`             // Format string for the host terminal's title: {title}, {index}, {cwd}, {session}, {workspace}
-	ZoomMaxWidth         int    `toml:"zoom_max_width"`         // Max width in cells for zoom mode (0 = fullscreen, e.g. 120 centers at 120 cols)
-	NiriReverseScroll    bool   `toml:"niri_reverse_scroll"`    // Reverse mouse scroll direction in niri scrolling mode (default: false)
-	NiriScrollCells      int    `toml:"niri_scroll_cells"`      // Cells the niri viewport moves per mouse wheel event (default: 8, min: 1, max: 200)
-	NiriScrollSnap       bool   `toml:"niri_scroll_snap"`       // Snap the strip to the nearest column when a wheel or a drag stops (default: false)
+	BorderUnfocusedColor string `toml:"border_unfocused_color"`  // Hex color for unfocused pane border (e.g., "#585b70")
+	WindowTitleFormat    string `toml:"window_title_format"`     // Format string for window titles: {title}, {index}, {cwd}
+	HostTitle            string `toml:"host_title"`              // Format string for the host terminal's title: {title}, {index}, {cwd}, {session}, {workspace}
+	ZoomMaxWidth         int    `toml:"zoom_max_width"`          // Max width in cells for zoom mode (0 = fullscreen, e.g. 120 centers at 120 cols)
+	NiriReverseScroll    bool   `toml:"niri_reverse_scroll"`     // Reverse mouse scroll direction in niri scrolling mode (default: false)
+	SearchMaxMatches     int    `toml:"copy_search_max_matches"` // Matches one copy mode search keeps (default: 1000, min: 100, max: 100000)
+	MultiCopyDim         int    `toml:"multi_copy_dim"`          // Percent a pane multi copy mode parked is dimmed (default: 45, min: 0, max: 90)
+	IdleFPS              int    `toml:"idle_fps"`                // Polls per second while nothing is moving (default: 10, min: 1, max: 60)
+	WhichKeyDelayMS      int    `toml:"whichkey_delay_ms"`       // Milliseconds after the leader before which-key opens (default: 500, min: 0, max: 5000)
+	TooltipDelayMS       int    `toml:"tooltip_delay_ms"`        // Milliseconds the pointer rests on a control before its tooltip shows (default: 350, min: 0, max: 5000)
+	ZenRevealMS          int    `toml:"zen_reveal_ms"`           // Milliseconds the pointer sits still before zen mode (mouse) hides the borders (default: 2000, min: 200, max: 30000)
+	ChordTimeoutMS       int    `toml:"chord_timeout_ms"`        // Milliseconds the first key of a two-key chord (gg) waits for the second (default: 500, min: 100, max: 3000)
+	PastePreviewMS       int    `toml:"paste_preview_ms"`        // Milliseconds the paste card stays up (default: 6000, min: 500, max: 60000)
+	NiriScrollCells      int    `toml:"niri_scroll_cells"`       // Cells the niri viewport moves per mouse wheel event (default: 8, min: 1, max: 200)
+	NiriScrollSnap       bool   `toml:"niri_scroll_snap"`        // Snap the strip to the nearest column when a wheel or a drag stops (default: false)
 	// PrefixRepeatTime is how long the prefix stays armed after a repeatable
 	// prefix command, in milliseconds, so ctrl+b then left left left walks
 	// three columns. Zero turns it off. This is tmux's repeat-time.
 	PrefixRepeatTime       *int     `toml:"prefix_repeat_time"`
 	MaxFPS                 FPSLimit `toml:"max_fps"`                   // Maximum render FPS: 0 uses 60, "auto" follows the display, otherwise 10 to 240
+	CellFrames             string   `toml:"cell_frames"`               // Which clients write their frames as diffed cells: served, all or off (default: served)
 	DockWorkspaceTabs      *bool    `toml:"dock_workspace_tabs"`       // Clickable workspace strip in the dock (default: true)
 	DockWorkspaceTabFormat string   `toml:"dock_workspace_tab_format"` // Format string for workspace tabs: {index}, {name} (default: "{name}")
 	DockWorkspaceTooltip   *bool    `toml:"dock_workspace_tooltip"`    // Show the workspace name on hover when the pill cuts or omits it (default: true)
@@ -544,7 +663,7 @@ type AppearanceConfig struct {
 	SidebarGitDirty        *bool    `toml:"git_dirty"`                 // Count changed and untracked paths in the rail's git section (default: true)
 	Glyphs                 string   `toml:"glyphs"`                    // Chrome glyph set: default, unicode, heavy, ascii, or one from ~/.config/tuios/glyphs
 	Gap                    int      `toml:"gap"`                       // Cells of empty space kept between neighbouring tiled panes (default: 0)
-	DropPreview            string   `toml:"drop_preview"`              // What a BSP drag shows where the pane would land: fill, outline, off (default: fill)
+	DropPreview            string   `toml:"drop_preview"`              // What a BSP drag shows where the pane would land: fill, outline, off (default: outline)
 	DropPreviewDelay       string   `toml:"drop_preview_delay"`        // How long the pointer rests on a drop zone before it shows: a duration such as 120ms, or 0 (default: 120ms)
 	// TilingScheme is the BSP insertion scheme a workspace starts with the
 	// first time it is tiled: spiral, longest_side, alternate or smart_split.
@@ -932,15 +1051,18 @@ type SelectionConfig struct {
 // vertical session rail. Each toggle is a pointer so nil can mean "unset, use
 // the default" and an explicit false survives a reload.
 type SidebarConfig struct {
-	Enabled     *bool  `toml:"enabled"`      // Show the rail (default: true)
-	PerSession  *bool  `toml:"per_session"`  // Each session keeps its own shown or hidden rail; off, a toggle applies to every session (default: false)
-	Position    string `toml:"position"`     // Edge: left, right, hidden (default: right)
-	Width       int    `toml:"width"`        // Preferred width in columns for a wide screen (default: 24)
-	ShowWindows *bool  `toml:"show_windows"` // The terminals section (default: true)
-	ShowGlyphs  *bool  `toml:"show_glyphs"`  // Agent-state glyph on each row (default: true)
-	ShowCounts  *bool  `toml:"show_counts"`  // Window count on each session row (default: true)
-	ShowNumbers *bool  `toml:"show_numbers"` // Switch number ahead of each session name (default: false)
-	ShowAgents  *bool  `toml:"show_agents"`  // Agents section at the rail's bottom (default: true)
+	Enabled        *bool  `toml:"enabled"`          // Show the rail (default: true)
+	PerSession     *bool  `toml:"per_session"`      // Each session keeps its own shown or hidden rail; off, a toggle applies to every session (default: false)
+	Position       string `toml:"position"`         // Edge: left, right, hidden (default: right)
+	Width          int    `toml:"width"`            // Preferred width in columns for a wide screen (default: 24)
+	MarqueePauseMS int    `toml:"marquee_pause_ms"` // Milliseconds a hovered row holds still before its title moves (default: 900, min: 0, max: 10000)
+	MarqueeStepMS  int    `toml:"marquee_step_ms"`  // Milliseconds each one-cell step of the marquee is held (default: 220, min: 20, max: 2000)
+	GitRefreshMS   int    `toml:"git_refresh_ms"`   // Milliseconds between the git section's looks at a directory it shows (default: 2000, min: 500, max: 60000)
+	ShowWindows    *bool  `toml:"show_windows"`     // The terminals section (default: true)
+	ShowGlyphs     *bool  `toml:"show_glyphs"`      // Agent-state glyph on each row (default: true)
+	ShowCounts     *bool  `toml:"show_counts"`      // Window count on each session row (default: true)
+	ShowNumbers    *bool  `toml:"show_numbers"`     // Switch number ahead of each session name (default: false)
+	ShowAgents     *bool  `toml:"show_agents"`      // Agents section at the rail's bottom (default: true)
 	// Workspaces named the workspace chip band, which the rail no longer draws:
 	// panes say which workspace they are on with a tag of their own, and
 	// switching stays on the dock and alt+1..9. Still parsed so an existing
@@ -960,6 +1082,9 @@ type SidebarConfig struct {
 	// FileIconColors draws each of those icons in its file type's own colour
 	// (default: true).
 	FileIconColors *bool `toml:"file_icon_colors"`
+	// FilesGitStatus marks the files git sees as changed in the files
+	// section (default: true).
+	FilesGitStatus *bool `toml:"files_git_status"`
 	// FolderClick is what a click on a folder row does: navigate, cd or both
 	// (default: navigate).
 	FolderClick string `toml:"folder_click"`
@@ -1090,6 +1215,12 @@ type KeybindingsConfig struct {
 	// Repeat) keeps its menu open until esc, and that menu takes only the
 	// repeatable actions. Unset is false, or the preset's.
 	Lock *bool `toml:"lock,omitempty"`
+	// WindowMode false turns window-management mode off (discussion #2249).
+	// The client stays in terminal mode with a pane in focus: every action
+	// goes through the leader, the palette, the mouse and the dock, and the
+	// keys that enter window mode only say once that it is off. Unset is
+	// true. See WindowModeOn and app/window_mode_off.go.
+	WindowMode *bool `toml:"window_mode,omitempty"`
 	// NestExitKey is the key that ends nest mode, the mode the nest
 	// action turns on, in which the focused pane gets every key, the leader
 	// included, as tmux-matryoshka's prefix Enter does. Empty is
@@ -1119,10 +1250,15 @@ type KeybindingsConfig struct {
 	// preset puts the tuios features whose keys it takes here. Empty without
 	// a preset.
 	TuiosPrefix map[string][]string `toml:"tuios_prefix,omitempty"`
-	// Menus are prefix menus the user declares, each opened by binding the
-	// action open_menu:NAME in any section, so menus nest as deep as the
-	// config does. None ships: see menus.go.
-	Menus        map[string]MenuConfig `toml:"menus,omitempty"`
+	// Menus are the which-key menus, each opened by binding the action
+	// open_menu:NAME in any section, so menus nest as deep as the config
+	// does. None ships: see menus.go. The loader adds the [menus.NAME]
+	// tables with keyed rows (menus_config.go); [keybindings.menus.NAME] is
+	// the older spelling of a menu, read as it was.
+	Menus map[string]MenuConfig `toml:"menus,omitempty"`
+	// Modes are the key modes, each turned on by binding the action
+	// enter_mode:NAME in any section. None ships: see key_modes.go.
+	Modes        map[string]ModeConfig `toml:"modes,omitempty"`
 	TerminalMode map[string][]string   `toml:"terminal_mode"` // Direct keybinds in terminal mode (no prefix required)
 	// Global binds are consulted in window mode and in terminal mode alike, so
 	// the palette and the launcher answer to one key wherever the user is. They
@@ -1179,6 +1315,9 @@ type KeybindingsConfig struct {
 	// Transfers binds are live while the Copies panel is open: the copies
 	// between machines. See getDefaultTransfersKeybinds.
 	Transfers map[string][]string `toml:"transfers"`
+	// Files binds are live while the Files view is open and no line is being
+	// typed in it. See getDefaultFilesKeybinds.
+	Files map[string][]string `toml:"files"`
 	// CopyMode binds are live while a pane is in copy mode, in normal and
 	// visual selection. Copy mode's vim motions are fixed keys and are not
 	// here. See getDefaultCopyModeKeybinds.
@@ -1192,13 +1331,6 @@ type KeybindingsConfig struct {
 	// so they take no key from it. See gui_keybinds.go.
 	GUI map[string][]string `toml:"gui"`
 }
-
-// defaultPrefixRepeatTime is addressable so DefaultConfig can point at it.
-// Zero is a real value for this key, so it is a pointer; see the field.
-var defaultPrefixRepeatTime = PrefixRepeatTimeDefault
-
-// defaultCopyFlash is addressable so DefaultConfig can point at it.
-var defaultCopyFlash = true
 
 // DefaultConfig returns the default configuration
 func DefaultConfig() *UserConfig {
@@ -1214,6 +1346,7 @@ func DefaultConfig() *UserConfig {
 		},
 		Appearance: AppearanceConfig{
 			BorderStyle:              "rounded",
+			CellFrames:               CellFramesAll,
 			ZenMode:                  ZenModeDisabled,
 			Links:                    LinksAll,
 			LinkClick:                LinkClickBoth,
@@ -1255,7 +1388,15 @@ func DefaultConfig() *UserConfig {
 			ConfirmClose:             ConfirmCloseNever,
 			ThemeTransitionMs:        ThemeTransitionMsDefault,
 			NiriScrollCells:          NiriScrollCellsDefault,
-			PrefixRepeatTime:         &defaultPrefixRepeatTime,
+			IdleFPS:                  IdleFPSDefault,
+			MultiCopyDim:             MultiCopyDimDefault,
+			SearchMaxMatches:         SearchMaxMatchesDefault,
+			WhichKeyDelayMS:          WhichKeyDelayMSDefault,
+			TooltipDelayMS:           TooltipDelayMSDefault,
+			ZenRevealMS:              ZenRevealMSDefault,
+			PastePreviewMS:           PastePreviewMSDefault,
+			ChordTimeoutMS:           ChordTimeoutMSDefault,
+			PrefixRepeatTime:         new(PrefixRepeatTimeDefault),
 			Scrollbar:                ScrollbarConfig{Style: ScrollbarStyleTrack, Tint: ScrollbarTintQuiet},
 			Background:               BackgroundOff,
 			Selection: SelectionConfig{
@@ -1263,7 +1404,7 @@ func DefaultConfig() *UserConfig {
 				SearchBg: DefaultSearchBg, SearchFg: DefaultSearchFg,
 				MatchBg: DefaultMatchBg, MatchFg: DefaultMatchFg,
 				CursorBg: DefaultCopyCursorBg, CursorFg: DefaultCopyCursorFg,
-				Flash: &defaultCopyFlash, FlashMs: CopyFlashMsDefault,
+				Flash: new(true), FlashMs: CopyFlashMsDefault,
 				FlashColor: DefaultCopyFlashColor, FlashStyle: DefaultCopyFlashStyle,
 				MultiFormat: MultiCopyFormatPlain, CopyEntry: CopyEntryCursor,
 				OSC52Write: OSC52WriteFocused,
@@ -1273,19 +1414,22 @@ func DefaultConfig() *UserConfig {
 			Sidebar: SidebarConfig{
 				// A fresh pointer per call, so a caller that flips it in place
 				// cannot change the next DefaultConfig.
-				Enabled:       new(true),
-				Position:      DefaultSidebarPosition,
-				Width:         SidebarDefaultWidth,
-				Sections:      SidebarDefaultSections,
-				FolderClick:   SidebarFolderClickNavigate,
-				FilesStyle:    SidebarFilesList,
-				HeaderCase:    RailHeaderLowercase,
-				RowStyle:      RailRowBar,
-				HeaderStyle:   RailHeaderAuto,
-				Density:       RailDensityNormal,
-				FileDelete:    SidebarFileDeleteTrash,
-				AgentRestFold: "1h",
-				SubagentRows:  SidebarSubagentRowsRows,
+				Enabled:        new(true),
+				Position:       DefaultSidebarPosition,
+				Width:          SidebarDefaultWidth,
+				GitRefreshMS:   SidebarGitRefreshMSDefault,
+				MarqueePauseMS: MarqueePauseMSDefault,
+				MarqueeStepMS:  MarqueeStepMSDefault,
+				Sections:       SidebarDefaultSections,
+				FolderClick:    SidebarFolderClickNavigate,
+				FilesStyle:     SidebarFilesList,
+				HeaderCase:     RailHeaderLowercase,
+				RowStyle:       RailRowBar,
+				HeaderStyle:    RailHeaderAuto,
+				Density:        RailDensityNormal,
+				FileDelete:     SidebarFileDeleteTrash,
+				AgentRestFold:  "1h",
+				SubagentRows:   SidebarSubagentRowsRows,
 				// The other subagent keys as they ship: no heading line, the
 				// row's four fields, no cap and no early hide.
 				SubagentCollapse:     SidebarSubagentCollapseOff,
@@ -1294,11 +1438,23 @@ func DefaultConfig() *UserConfig {
 			},
 		},
 		Daemon: DaemonConfig{
-			LogLevel:     "off",
-			ResumeAgents: ResumeAgentsAsk,
-			WindowSize:   WindowSizeLatest,
-			Display:      DisplayFollow,
-			KeepAwake:    KeepAwakeOff,
+			LogLevel:                    "off",
+			ResumeAgents:                ResumeAgentsAsk,
+			WindowSize:                  WindowSizeLatest,
+			Display:                     DisplayFollow,
+			KeepAwake:                   KeepAwakeOff,
+			AgentDetectSeconds:          2,
+			AgentStallSeconds:           30,
+			SubagentFadeSeconds:         60,
+			CleanupSeconds:              30,
+			PRPollSeconds:               60,
+			TransferKeepSeconds:         1800,
+			SaveSeconds:                 DefaultSaveSeconds,
+			ExecTimeoutSeconds:          DefaultExecTimeoutSeconds,
+			HostHeartbeatSeconds:        DefaultHostHeartbeatSeconds,
+			HostHeartbeatTimeoutSeconds: DefaultHostHeartbeatTimeoutSeconds,
+			HostCallTimeoutSeconds:      DefaultHostCallTimeoutSeconds,
+			ReconnectSeconds:            DefaultReconnectSeconds,
 		},
 		Startup: StartupConfig{
 			OpenDefaultWindow:   false,
@@ -1307,9 +1463,15 @@ func DefaultConfig() *UserConfig {
 			Layout:              LayoutModeBSP,
 			Daemon:              true,
 		},
+		Mouse:         MouseConfig{DoubleClickMS: MouseDoubleClickDefault, DragThreshold: MouseDragThresholdDefault},
+		Debug:         DebugConfig{ShowKeyCount: ShowKeyCountDefault},
+		Notifications: NotificationsConfig{RateLimitMS: NotifyRateLimitMSDefault, BellRateLimitMS: BellRateLimitMSDefault},
+		Dock:          DockConfig{MeterIntervalMS: DockMeterIntervalMSDefault},
 		Tape: TapeConfig{
-			Autorun:    TapeAutorunAsk,
-			AutoReview: false,
+			BannerMS:     TapeBannerMSDefault,
+			DoneLingerMS: TapeDoneLingerMSDefault,
+			Autorun:      TapeAutorunAsk,
+			AutoReview:   false,
 		},
 		Screenshot:   defaultScreenshotConfig(),
 		Screensaver:  defaultScreensaverConfig(),
@@ -1322,12 +1484,25 @@ func DefaultConfig() *UserConfig {
 		Panes:        defaultPanesConfig(),
 		PasteBuffers: defaultPasteBuffersConfig(),
 		Review:       defaultReviewConfig(),
-		Agents:       AgentsConfig{ViewList: AgentsViewListColumn},
-		Shell:        ShellConfig{Integration: ShellIntegrationAuto},
+		Agents: AgentsConfig{
+			ViewList:          AgentsViewListColumn,
+			Mermaid:           AgentsMermaidAuto,
+			NameHint:          NameHintOn,
+			CardPreview:       CardPreviewAuto,
+			AskWaitSeconds:    DefaultAskWaitSeconds,
+			UndoWindowSeconds: DefaultUndoWindowSeconds,
+		},
+		Tasks: TasksConfig{
+			AttachmentMaxMiB: AttachmentMaxMiBDefault, AttachmentsPerCard: AttachmentsPerCardDefault,
+			AttachmentSessionMiB: AttachmentSessionMiBDefault,
+		},
+		Shell: ShellConfig{Integration: ShellIntegrationAuto},
 		Files: FilesConfig{
 			OpenCopyAskMB:    DefaultOpenCopyAskMB,
 			OpenCopyMaxMB:    DefaultOpenCopyMaxMB,
 			OpenCopyKeepDays: DefaultOpenCopyKeepDays,
+			DropKeepHours:    DefaultDropKeepHours,
+			DropKeepMB:       DefaultDropKeepMB,
 		},
 		Keybindings: KeybindingsConfig{
 			LeaderKey: "ctrl+b",
@@ -1438,10 +1613,10 @@ func DefaultConfig() *UserConfig {
 				"restore_minimized_9": {"shift+9", "("},
 			},
 			PrefixMode: map[string][]string{
-				"prefix_new_window":    {"c"},
-				"prefix_close_window":  {"x"},
+				"new_window":           {"c"},
+				"close_window":         {"x"},
 				"prefix_rename_window": {"r"},
-				"prefix_settings":      {","},
+				"open_settings":        {","},
 				"prefix_keybinds":      {"k"},
 				"prefix_next_window":   {"n", "tab"},
 				"prefix_prev_window":   {"p", "shift+tab"},
@@ -1463,8 +1638,8 @@ func DefaultConfig() *UserConfig {
 				// in internal/input/prefix_repeat.go.
 				"terminal_focus_left":  {"left"},
 				"terminal_focus_right": {"right"},
-				"terminal_focus_up":    {"up"},
-				"terminal_focus_down":  {"down"},
+				"focus_up":             {"up"},
+				"focus_down":           {"down"},
 				// Stepping through sessions, which tmux puts on the same pair
 				// of brackets. The direct chords are alt+shift+n and
 				// alt+shift+p, and the first of those is dead on macOS: the
@@ -1498,31 +1673,31 @@ func DefaultConfig() *UserConfig {
 				// Capital X, one shift away from the x that closes a single pane.
 				// The two verbs sound alike and only one of them is recoverable, so
 				// the slip that matters costs a pane and never the session.
-				"prefix_close_session":    {"X"},
-				"prefix_exit_mode":        {"esc"},
-				"prefix_selection":        {"["},
-				"prefix_help":             {"?"},
-				"prefix_debug":            {"D"},
-				"prefix_tape":             {"T"},
-				"prefix_quit":             {"q"},
-				"prefix_fullscreen":       {"z"},
-				"prefix_split_horizontal": {"-"},
-				"prefix_split_vertical":   {"|", "\\"},
-				"prefix_rotate_split":     {"R"},
-				"prefix_equalize_splits":  {"="},
-				"prefix_scrollback":       {"s"},
+				"prefix_close_session": {"X"},
+				"prefix_exit_mode":     {"esc"},
+				"prefix_selection":     {"["},
+				"toggle_help":          {"?"},
+				"prefix_debug":         {"D"},
+				"prefix_tape":          {"T"},
+				"prefix_quit":          {"q"},
+				"prefix_fullscreen":    {"z"},
+				"split_horizontal":     {"-"},
+				"split_vertical":       {"|", "\\"},
+				"rotate_split":         {"R"},
+				"equalize_splits":      {"="},
+				"prefix_scrollback":    {"s"},
 				// s is the scrollback browser, so the capture takes capital C,
 				// one shift away from the c that creates a window. Nothing here
 				// is destructive either way.
 				"prefix_screenshot":        {"C"},
-				"prefix_command_palette":   {"P"},
+				"command_palette":          {"P"},
 				"prefix_file_search":       {"f"},
 				"prefix_toggle_sidebar":    {"b"},
 				"prefix_toggle_other_rail": {"H"},
 				// B turns the spotlight on and off from either mode. In
 				// terminal mode it is the way out of the beam, since esc
 				// belongs to the program in the pane there.
-				"prefix_toggle_spotlight": {"B"},
+				"toggle_spotlight":        {"B"},
 				"prefix_session_switcher": {"S"},
 				// + adds a task card from anywhere. N, the design's first
 				// pick, is the last message.
@@ -1603,29 +1778,41 @@ func DefaultConfig() *UserConfig {
 				"set_note": {"I"},
 			},
 			WindowPrefix: map[string][]string{
-				"window_prefix_new":    {"n"},
-				"window_prefix_close":  {"x"},
+				"new_window":           {"n"},
+				"close_window":         {"x"},
 				"window_prefix_rename": {"r"},
-				"window_prefix_next":   {"tab"},
-				"window_prefix_prev":   {"shift+tab"},
-				"window_prefix_tiling": {"t"},
+				"prefix_next_window":   {"tab"},
+				"prefix_prev_window":   {"shift+tab"},
+				"toggle_tiling":        {"t"},
 				"window_prefix_float":  {"f"},
-				"window_prefix_cancel": {"esc"},
+				"prefix_cancel":        {"esc"},
+				// The swap and resize keys of window mode, under the leader,
+				// so a config with window mode off (keybindings.window_mode)
+				// can still move and size a pane from the keyboard. The same
+				// letters as in window mode.
+				"swap_left":            {"H"},
+				"swap_down":            {"J"},
+				"swap_up":              {"K"},
+				"swap_right":           {"L"},
+				"resize_master_shrink": {"<", "shift+,"},
+				"resize_master_grow":   {">", "shift+."},
+				"resize_height_shrink": {"{", "shift+["},
+				"resize_height_grow":   {"}", "shift+]"},
 			},
 			MinimizePrefix: map[string][]string{
-				"minimize_prefix_focused":     {"m"},
-				"minimize_prefix_restore_1":   {"1"},
-				"minimize_prefix_restore_2":   {"2"},
-				"minimize_prefix_restore_3":   {"3"},
-				"minimize_prefix_restore_4":   {"4"},
-				"minimize_prefix_restore_5":   {"5"},
-				"minimize_prefix_restore_6":   {"6"},
-				"minimize_prefix_restore_7":   {"7"},
-				"minimize_prefix_restore_8":   {"8"},
-				"minimize_prefix_restore_9":   {"9"},
-				"minimize_prefix_restore_all": {"M"},
-				"minimize_prefix_focus_only":  {"f"},
-				"minimize_prefix_cancel":      {"esc"},
+				"minimize_prefix_focused":    {"m"},
+				"minimize_prefix_restore_1":  {"1"},
+				"minimize_prefix_restore_2":  {"2"},
+				"minimize_prefix_restore_3":  {"3"},
+				"minimize_prefix_restore_4":  {"4"},
+				"minimize_prefix_restore_5":  {"5"},
+				"minimize_prefix_restore_6":  {"6"},
+				"minimize_prefix_restore_7":  {"7"},
+				"minimize_prefix_restore_8":  {"8"},
+				"minimize_prefix_restore_9":  {"9"},
+				"restore_all":                {"M"},
+				"minimize_prefix_focus_only": {"f"},
+				"prefix_cancel":              {"esc"},
 			},
 			WorkspacePrefix: map[string][]string{
 				"workspace_prefix_switch_1": {"1"},
@@ -1647,26 +1834,26 @@ func DefaultConfig() *UserConfig {
 				"workspace_prefix_move_8":   {"*"},
 				"workspace_prefix_move_9":   {"("},
 				"workspace_prefix_rename":   {"r"},
-				"workspace_prefix_cancel":   {"esc"},
+				"prefix_cancel":             {"esc"},
 			},
 			DebugPrefix: map[string][]string{
 				"debug_prefix_logs":       {"l"},
 				"debug_prefix_cache":      {"c"},
 				"debug_prefix_animations": {"a"},
 				"debug_prefix_showkeys":   {"k"},
-				"debug_prefix_cancel":     {"esc"},
+				"prefix_cancel":           {"esc"},
 			},
 			TapePrefix: map[string][]string{
-				"tape_prefix_manager": {"m"},
+				"toggle_tape_manager": {"m"},
 				"tape_prefix_review":  {"t"},
 				"tape_prefix_record":  {"r"},
 				"tape_prefix_stop":    {"s"},
-				"tape_prefix_cancel":  {"esc"},
+				"prefix_cancel":       {"esc"},
 			},
 			LayoutPrefix: map[string][]string{
-				"layout_prefix_load":   {"l"},
-				"layout_prefix_save":   {"s"},
-				"layout_prefix_cancel": {"esc"},
+				"layout_prefix_load": {"l"},
+				"layout_prefix_save": {"s"},
+				"prefix_cancel":      {"esc"},
 				// Corner snapping lives here rather than on the bare digits in
 				// window mode, where it would shadow select_window_1 through
 				// _4. See getDefaultLayoutKeybinds for why it lost that contest.
@@ -1674,8 +1861,8 @@ func DefaultConfig() *UserConfig {
 				"snap_corner_2": {"2"},
 				"snap_corner_3": {"3"},
 				"snap_corner_4": {"4"},
-				// Percentage resizing of the focused pane (issue #29): a digit
-				// sizes the width, shift+digit the height. The action names
+				// Percentage resizing of the focused pane: a digit sizes the
+				// width, shift+digit the height. The action names
 				// carry the percent, so any of them can be rebound or bound to
 				// another key entirely; alt+1..9 are already the workspaces.
 				"resize_width_50":  {"5"},
@@ -1707,6 +1894,7 @@ func DefaultConfig() *UserConfig {
 			InboxPeek:       getDefaultInboxPeekKeybinds(),
 			Mail:            getDefaultMailKeybinds(),
 			Transfers:       getDefaultTransfersKeybinds(),
+			Files:           getDefaultFilesKeybinds(),
 			CopyMode:        getDefaultCopyModeKeybinds(),
 			Review:          getDefaultReviewKeybinds(),
 			GUI:             getDefaultGUIKeybinds(),
@@ -1880,21 +2068,43 @@ const (
 	// narrow screen, help, and the bulk marks.
 	ActionInboxAllow       = "inbox_allow"
 	ActionInboxAllowAlways = "inbox_allow_always"
-	ActionInboxOpen        = "inbox_open"
-	ActionInboxBack        = "inbox_back"
-	ActionInboxHelp        = "inbox_help"
-	ActionInboxMark        = "inbox_mark"
-	ActionInboxMarkAll     = "inbox_mark_all"
+	// ActionInboxReject rejects the held approval, or keeps a plan
+	// planning. It took the reject from inbox_reply, so r always replies.
+	ActionInboxReject  = "inbox_reject"
+	ActionInboxOpen    = "inbox_open"
+	ActionInboxBack    = "inbox_back"
+	ActionInboxHelp    = "inbox_help"
+	ActionInboxMark    = "inbox_mark"
+	ActionInboxMarkAll = "inbox_mark_all"
 	// The focus\'s tabs, every line of every thread card, and the group fold.
 	ActionInboxTabPrev = "inbox_tab_prev"
 	ActionInboxTabNext = "inbox_tab_next"
 	ActionInboxExpand  = "inbox_expand"
 	ActionInboxFold    = "inbox_fold"
+	// ActionInboxPin pins the agent under the cursor to the top of its
+	// group, or unpins it.
+	ActionInboxPin = "inbox_pin"
+	// Wrap the long lines of the thread's code blocks, or cut them again.
+	ActionInboxCodeWrap = "inbox_code_wrap"
+	// ActionInboxCodeLeft and ActionInboxCodeRight scroll the lowest code
+	// block on screen that is wider than the thread.
+	ActionInboxCodeLeft  = "inbox_code_left"
+	ActionInboxCodeRight = "inbox_code_right"
+	// ActionInboxCodeCopy copies the lowest code block on screen.
+	ActionInboxCodeCopy = "inbox_code_copy"
+	// ActionInboxBlockSource shows the lowest picture on screen, a drawn
+	// Mermaid or TML block, as its source, or its source as the picture.
+	ActionInboxBlockSource = "inbox_block_source"
+	// ActionInboxBlockPicture draws the lowest Mermaid block on screen as a
+	// picture, or as text.
+	ActionInboxBlockPicture = "inbox_block_picture"
 	// The thread's previous and next prompt, the marks on its ruler.
 	ActionInboxPromptPrev = "inbox_prompt_prev"
 	ActionInboxPromptNext = "inbox_prompt_next"
-	// The step through the agents the thread's cards started.
-	ActionInboxChild = "inbox_child"
+	// The step through the agents the thread's cards started or talked
+	// to, and the way back from a jump to one.
+	ActionInboxChild    = "inbox_child"
+	ActionInboxJumpBack = "inbox_jump_back"
 	// The view's regions: the list, the focus, the reply and the side
 	// column. tab and shift+tab step them, esc goes one step back (out of
 	// a region, then a search, then the view), and N goes to the next
@@ -1979,10 +2189,10 @@ func getDefaultInboxKeybinds() map[string][]string {
 		ActionInboxViewPane:     {"ctrl+]"},
 		// Review, triage and approvals. z snoozes and waits for a digit; u
 		// undoes a dismiss or snooze made a moment ago; S shows what is
-		// snoozed; R rejects with a reason, after the a A r R of the
+		// snoozed; R rejects with a reason, after the a A X R of the
 		// approval card, where 3 stays the plain reject; n starts a new
-		// agent; J and K scroll a long detail such as a plan. On a held
-		// approval r rejects: inbox_reply answers it.
+		// agent; J and K scroll a long detail such as a plan. r always
+		// replies: on a held approval it says which keys answer.
 		ActionInboxReview:        {"v"},
 		ActionInboxSnooze:        {"z"},
 		ActionInboxUndo:          {"u"},
@@ -2005,6 +2215,7 @@ func getDefaultInboxKeybinds() map[string][]string {
 		ActionInboxDetailUp:      {"K", "ctrl+u"},
 		ActionInboxAllow:         {"a"},
 		ActionInboxAllowAlways:   {"A"},
+		ActionInboxReject:        {"X"},
 		ActionInboxOpen:          {"l", "right"},
 		ActionInboxBack:          {"h", "left"},
 		ActionInboxHelp:          {"?"},
@@ -2014,10 +2225,19 @@ func getDefaultInboxKeybinds() map[string][]string {
 		ActionInboxTabNext:       {"]"},
 		ActionInboxExpand:        {"e"},
 		ActionInboxFold:          {"F"},
+		ActionInboxPin:           {"P"},
+		ActionInboxCodeWrap:      {"W"},
+		ActionInboxCodeLeft:      {"("},
+		ActionInboxCodeRight:     {")"},
+		ActionInboxCodeCopy:      {"C"},
+		ActionInboxBlockSource:   {"V"},
+		ActionInboxBlockPicture:  {"T"},
 		// [ and ] step the tabs, so the prompt jumps take the braces.
 		ActionInboxPromptPrev: {"{"},
 		ActionInboxPromptNext: {"}"},
 		ActionInboxChild:      {"."},
+		// ctrl+o is vim's jump back.
+		ActionInboxJumpBack: {"ctrl+o"},
 	}
 }
 
@@ -2048,6 +2268,126 @@ func getDefaultTransfersKeybinds() map[string][]string {
 		ActionTransfersClear:  {"c"},
 		ActionTransfersAnswer: {"enter"},
 		ActionTransfersClose:  {"esc", "q"},
+	}
+}
+
+// The actions of the Files view, named once so the input path, the key
+// hints and the defaults cannot drift apart.
+const (
+	ActionFilesDown        = "files_down"
+	ActionFilesUp          = "files_up"
+	ActionFilesPageDown    = "files_page_down"
+	ActionFilesPageUp      = "files_page_up"
+	ActionFilesTop         = "files_top"
+	ActionFilesBottom      = "files_bottom"
+	ActionFilesOpen        = "files_open"
+	ActionFilesParent      = "files_parent"
+	ActionFilesHome        = "files_home"
+	ActionFilesGoTo        = "files_go_to"
+	ActionFilesFind        = "files_find"
+	ActionFilesFilter      = "files_filter"
+	ActionFilesQuickLook   = "files_quick_look"
+	ActionFilesFill        = "files_fill"
+	ActionFilesHidden      = "files_hidden"
+	ActionFilesSort        = "files_sort"
+	ActionFilesSortReverse = "files_sort_reverse"
+	ActionFilesEdit        = "files_edit"
+	ActionFilesOpenSystem  = "files_open_system"
+	ActionFilesInsertPath  = "files_insert_path"
+	ActionFilesCopyPath    = "files_copy_path"
+	ActionFilesClose       = "files_close"
+	ActionFilesMark        = "files_mark"
+	ActionFilesMarkAll     = "files_mark_all"
+	ActionFilesCopy        = "files_copy"
+	ActionFilesMove        = "files_move"
+	ActionFilesYank        = "files_yank"
+	ActionFilesPaste       = "files_paste"
+	ActionFilesPasteMove   = "files_paste_move"
+	ActionFilesRename      = "files_rename"
+	ActionFilesNew         = "files_new"
+	ActionFilesTrash       = "files_trash"
+	ActionFilesUndo        = "files_undo"
+	ActionFilesTwoSides    = "files_two_sides"
+	ActionFilesOtherSide   = "files_other_side"
+	ActionFilesPrevTab     = "files_prev_tab"
+	ActionFilesNextTab     = "files_next_tab"
+	ActionFilesNewTab      = "files_new_tab"
+	ActionFilesCloseTab    = "files_close_tab"
+	ActionFilesNarrow      = "files_narrow"
+	ActionFilesWiden       = "files_widen"
+	ActionFilesZoom        = "files_zoom"
+	ActionFilesMachine     = "files_machine"
+	ActionFilesReview      = "files_review"
+	ActionFilesTab1        = "files_tab_1"
+	ActionFilesTab2        = "files_tab_2"
+	ActionFilesTab3        = "files_tab_3"
+	ActionFilesTab4        = "files_tab_4"
+	ActionFilesTab5        = "files_tab_5"
+	ActionFilesTab6        = "files_tab_6"
+	ActionFilesTab7        = "files_tab_7"
+	ActionFilesTab8        = "files_tab_8"
+	ActionFilesTab9        = "files_tab_9"
+)
+
+// getDefaultFilesKeybinds returns the Files view's keys, live while it is
+// open. They follow the rail's files section and quick look where the meaning
+// is the same: space shows quick look, I types the path into a pane, Y copies
+// it, o opens it with the system.
+func getDefaultFilesKeybinds() map[string][]string {
+	return map[string][]string{
+		ActionFilesDown:        {"j", "down"},
+		ActionFilesUp:          {"k", "up"},
+		ActionFilesPageDown:    {"pgdown", "ctrl+d"},
+		ActionFilesPageUp:      {"pgup", "ctrl+u"},
+		ActionFilesTop:         {"g", "home"},
+		ActionFilesBottom:      {"G", "end"},
+		ActionFilesOpen:        {"l", "enter", "right"},
+		ActionFilesParent:      {"h", "backspace", "left"},
+		ActionFilesHome:        {"~"},
+		ActionFilesGoTo:        {":"},
+		ActionFilesFind:        {"ctrl+f"},
+		ActionFilesFilter:      {"/"},
+		ActionFilesQuickLook:   {"space"},
+		ActionFilesFill:        {"f"},
+		ActionFilesHidden:      {"."},
+		ActionFilesSort:        {"s"},
+		ActionFilesSortReverse: {"S"},
+		ActionFilesEdit:        {"e"},
+		ActionFilesOpenSystem:  {"o"},
+		ActionFilesInsertPath:  {"I"},
+		ActionFilesCopyPath:    {"Y"},
+		ActionFilesClose:       {"q"},
+		ActionFilesMark:        {"x"},
+		ActionFilesMarkAll:     {"*"},
+		ActionFilesCopy:        {"c"},
+		ActionFilesMove:        {"m"},
+		ActionFilesYank:        {"y"},
+		ActionFilesPaste:       {"p"},
+		ActionFilesPasteMove:   {"P"},
+		ActionFilesRename:      {"r"},
+		ActionFilesNew:         {"a"},
+		ActionFilesTrash:       {"d"},
+		ActionFilesUndo:        {"u"},
+		ActionFilesTwoSides:    {"\\"},
+		ActionFilesOtherSide:   {"tab"},
+		ActionFilesPrevTab:     {"["},
+		ActionFilesNextTab:     {"]"},
+		ActionFilesNewTab:      {"+"},
+		ActionFilesCloseTab:    {"ctrl+w"},
+		ActionFilesNarrow:      {"<"},
+		ActionFilesWiden:       {">"},
+		ActionFilesZoom:        {"Z"},
+		ActionFilesMachine:     {"M"},
+		ActionFilesReview:      {"v"},
+		ActionFilesTab1:        {"1"},
+		ActionFilesTab2:        {"2"},
+		ActionFilesTab3:        {"3"},
+		ActionFilesTab4:        {"4"},
+		ActionFilesTab5:        {"5"},
+		ActionFilesTab6:        {"6"},
+		ActionFilesTab7:        {"7"},
+		ActionFilesTab8:        {"8"},
+		ActionFilesTab9:        {"9"},
 	}
 }
 
@@ -2166,6 +2506,12 @@ func getDefaultQuickLookKeybinds() map[string][]string {
 		"full_size": {"f"},
 		"filmstrip": {"t"},
 		"next_view": {"v"},
+		// A picture zooms with the keys image viewers use, free on the
+		// rail. A zoom moves the keyboard inside the file, where 1 shows
+		// 100%: here 1 stays the rail's jump.
+		"zoom_in":  {"+", "="},
+		"zoom_out": {"-"},
+		"zoom_fit": {"0"},
 	}
 }
 
@@ -2179,20 +2525,31 @@ func getDefaultQuickLookInsideKeybinds() map[string][]string {
 		"column_left":  {"h", "left"},
 		"column_right": {"l", "right"},
 		"open_details": {"enter"},
-		"next_view":    {"v"},
-		"half_down":    {"d", "ctrl+d", "J", "pgdown"},
-		"half_up":      {"u", "ctrl+u", "K", "pgup"},
-		"start":        {"g", "home"},
-		"end":          {"G", "end"},
-		"go_back":      {"esc", "tab"},
-		"full_size":    {"f"},
-		"find":         {"/"},
-		"find_next":    {"n"},
-		"find_prev":    {"N"},
-		"go_to":        {":"},
-		"wrap":         {"w"},
-		"filmstrip":    {"t"},
-		ActionCopyMode: {"["},
+		// v and V start a selection at the text's cursor, as in vim, so
+		// the next view is o inside the file. Outside it stays v.
+		"select_text":    {"v"},
+		"select_lines":   {"V"},
+		"next_view":      {"o"},
+		"half_down":      {"d", "ctrl+d", "J", "pgdown"},
+		"half_up":        {"u", "ctrl+u", "K", "pgup"},
+		"start":          {"g", "home"},
+		"end":            {"G", "end"},
+		"go_back":        {"esc", "tab"},
+		"full_size":      {"f"},
+		"find":           {"/"},
+		"find_next":      {"n"},
+		"find_prev":      {"N"},
+		"go_to":          {":"},
+		"wrap":           {"w"},
+		"filmstrip":      {"t"},
+		ActionCopyMode:   {"["},
+		"open_editor":    {"e"},
+		"parent":         {"backspace"},
+		"reveal_in_rail": {"r"},
+		"zoom_in":        {"+", "="},
+		"zoom_out":       {"-"},
+		"zoom_fit":       {"0"},
+		"zoom_actual":    {"1"},
 	}
 }
 
@@ -2206,8 +2563,8 @@ func getDefaultTerminalModeKeybinds() map[string][]string {
 			"terminal_exit_mode":        {"opt+esc"},
 			"terminal_focus_left":       {"alt+left"},
 			"terminal_focus_right":      {"alt+right"},
-			"terminal_focus_up":         {"alt+up"},
-			"terminal_focus_down":       {"alt+down"},
+			"focus_up":                  {"alt+up"},
+			"focus_down":                {"alt+down"},
 			"terminal_scroll_up":        {"shift+up"},
 			"terminal_scroll_down":      {"shift+down"},
 			"terminal_scroll_page_up":   {"shift+pgup"},
@@ -2227,8 +2584,8 @@ func getDefaultTerminalModeKeybinds() map[string][]string {
 		// can set to [] to hand back. See docs/KEYBINDINGS.md.
 		"terminal_focus_left":       {"alt+left"},
 		"terminal_focus_right":      {"alt+right"},
-		"terminal_focus_up":         {"alt+up"},
-		"terminal_focus_down":       {"alt+down"},
+		"focus_up":                  {"alt+up"},
+		"focus_down":                {"alt+down"},
 		"terminal_scroll_up":        {"shift+up"},
 		"terminal_scroll_down":      {"shift+down"},
 		"terminal_scroll_page_up":   {"shift+pgup"},
@@ -2327,7 +2684,6 @@ func getDefaultWorkspaceKeybinds() map[string][]string {
 
 // getDefaultLayoutKeybinds returns platform-specific layout keybindings
 func getDefaultLayoutKeybinds() map[string][]string {
-	// Base layout keybindings (common to all platforms)
 	layout := map[string][]string{
 		"snap_left":  {"h"},
 		"snap_right": {"l"},
@@ -2380,7 +2736,6 @@ func getDefaultLayoutKeybinds() map[string][]string {
 		"equalize_splits":  {"="},
 	}
 
-	// Add platform-specific BSP preselect bindings
 	if isMacOS() {
 		layout["preselect_left"] = []string{"opt+h"}
 		layout["preselect_right"] = []string{"opt+l"}
@@ -2410,12 +2765,21 @@ func clampPercent(v, lo, hi, fallback int) int {
 	return min(max(v, lo), hi)
 }
 
+// LoadExistingUserConfig is LoadUserConfig for a reader that must not write:
+// when no config file exists it returns nil and no error, and creates none.
+// A launcher such as Rex runs tuios actions --json at its own start, where a
+// new config.toml in the person's folder would be a surprise.
+func LoadExistingUserConfig() (*UserConfig, error) {
+	if _, err := xdg.SearchConfigFile("tuios/config.toml"); err != nil {
+		return nil, nil
+	}
+	return LoadUserConfig()
+}
+
 // LoadUserConfig loads the user configuration from XDG config directory
 func LoadUserConfig() (*UserConfig, error) {
-	// Try to find existing config file
 	configPath, err := xdg.SearchConfigFile("tuios/config.toml")
 	if err != nil {
-		// Config doesn't exist, create default
 		return createDefaultConfig()
 	}
 
@@ -2432,13 +2796,9 @@ func LoadUserConfig() (*UserConfig, error) {
 	// A key tuios cannot read on this platform costs that key, not the file.
 	// The lines reach the TUI through ConfigWarnings.
 	cfg.LoadWarnings = append(cfg.LoadWarnings, DroppedWarnings(DropUnreadableKeys(cfg, lc))...)
-
-	// Warnings are deliberately not printed here. Loading happens before the
-	// alternate screen is entered, so anything written to stdout or stderr at
-	// this point is wiped by the first frame; the previous tea.Println call was
-	// worse than that, since its return value (a command) was discarded and it
-	// never printed anything at all. The warnings are surfaced inside the TUI
-	// instead, by ConfigWarnings below.
+	if p := firstConfigPath.Load(); p != nil && *p == configPath {
+		cfg.FirstRun = true
+	}
 
 	// Loading is pure: it never mutates package globals. Callers apply the
 	// appearance globals exactly once, on the Bubble Tea goroutine, via
@@ -2469,6 +2829,7 @@ func ParseUserConfig(data []byte) (*UserConfig, error) {
 			cfg = again
 		}
 	}
+	applyProfile(cfg, data)
 	cfg.baseline, _ = MarshalUserConfig(cfg)
 	return cfg, nil
 }
@@ -2495,6 +2856,8 @@ func parseUserConfigOnce(data []byte) (*UserConfig, error) {
 	fillMissingPiP(&cfg, defaultCfg)
 	fillMissingPanes(&cfg, defaultCfg)
 	fillMissingReview(&cfg, defaultCfg)
+	canonicalizeMenus(cfg.Menus)
+	cfg.foldMenus()
 	return &cfg, nil
 }
 
@@ -2600,6 +2963,13 @@ func seedDefaults(data []byte, parsed *UserConfig) ([]byte, bool) {
 // a config.d directory or an include from a dotfiles repo applies in full. A
 // config.toml that cannot be written is not an error: the config loads
 // without it.
+// firstConfigPath is the config.toml this process wrote as the first-start
+// file. A later load of that file in the same process, such as the attach
+// path after the client loaded, is still the first start. A load of another
+// file is not: a process that holds more than one client and daemon, as the
+// e2e suite's sim backend does, reads many config folders in turn.
+var firstConfigPath atomic.Pointer[string]
+
 func createDefaultConfig() (*UserConfig, error) {
 	configPath, err := xdg.ConfigFile("tuios/config.toml")
 	if err != nil {
@@ -2628,6 +2998,8 @@ func createDefaultConfig() (*UserConfig, error) {
 	// A config.d file or an include can hold a key tuios cannot read on the
 	// first start too.
 	cfg.LoadWarnings = append(cfg.LoadWarnings, DroppedWarnings(DropUnreadableKeys(cfg, lc))...)
+	cfg.FirstRun = true
+	firstConfigPath.Store(&configPath)
 	return cfg, nil
 }
 
@@ -2767,9 +3139,6 @@ func fillMissingAppearance(cfg, defaultCfg *UserConfig) {
 		cfg.Appearance.Background = defaultCfg.Appearance.Background
 	}
 
-	// Note: HideWindowButtons defaults to false (zero value)
-	// In borderless mode, buttons are hidden automatically regardless of this setting
-
 	// Validate and set scrollback lines (min: 100, max: 1000000)
 	if cfg.Appearance.ScrollbackLines <= 0 {
 		cfg.Appearance.ScrollbackLines = defaultCfg.Appearance.ScrollbackLines
@@ -2801,28 +3170,16 @@ func fillMissingAppearance(cfg, defaultCfg *UserConfig) {
 // mapped only in ApplyOverrides would be dropped for them. ApplyOverrides still layers CLI flags on top, so flags
 // keep winning where they are set.
 func ApplyAppearanceConfig(cfg *UserConfig, s *Settings) {
-	// BorderStyle defaults to rounded. Empty means "not configured", so the
-	// current value (a flag, or the default) stands.
-	if cfg.Appearance.BorderStyle != "" {
-		s.BorderStyle = cfg.Appearance.BorderStyle
+	applyOptionFields(cfg, s)
+	// base_index shifts the number shown and the digit keys by the same
+	// amount. Keep the offset in Settings so every renderer reads one value.
+	s.WorkspaceIndexOffset = cfg.Workspaces.IndexOffset()
+	if cfg.Appearance.WhichKeyPosition != "" {
+		s.WhichKeyPosition = cfg.Appearance.WhichKeyPosition
 	}
-	s.FramePanels = cfg.Appearance.FramePanels
-	s.PaneOverlays = cfg.Appearance.PaneOverlays
-	s.OverlayBorderColor = cfg.Appearance.OverlayBorderColor
-
-	// ZenMode only takes one of its three values, so a typo in the config lands
-	// on the default the validator warned it would fall back to.
-	s.ZenMode = closedSetValue(cfg.Appearance.ZenMode, ZenModeModes, s.ZenMode, ZenModeDisabled)
-
-	// TilingScheme takes the same shape: a typo falls back to spiral, which is
-	// what a new workspace already defaulted to before this setting existed.
-	s.TilingScheme = closedSetValue(cfg.Appearance.TilingScheme, TilingSchemes, s.TilingScheme, TilingSchemeSpiral)
 
 	// Links takes the same shape: a typo falls back to the default rather than
 	// leaving the pointer with no policy at all.
-	s.Links = closedSetValue(cfg.Appearance.Links, LinkModes, s.Links, LinksAll)
-	s.LinkClick = closedSetValue(cfg.Appearance.LinkClick, LinkClickModes, s.LinkClick, LinkClickBoth)
-	s.LinkHover = closedSetValue(cfg.Appearance.LinkHover, LinkHoverModes, s.LinkHover, LinkHoverSafe)
 	// Rules that do not compile are skipped here and reported by the
 	// validator, so a reload with a typo keeps the rest working.
 	s.LinkRules, _ = hints.CompileLinkRules(cfg.Links.Specs())
@@ -2834,11 +3191,6 @@ func ApplyAppearanceConfig(cfg *UserConfig, s *Settings) {
 		s.DropPreview = DropPreviewOutline
 	}
 	s.DropPreviewDelay, _ = ParseDropPreviewDelay(cfg.Appearance.DropPreviewDelay)
-
-	// DockbarPosition defaults to top. A typo lands on that default, which is
-	// what the validator says it falls back to; left as written, the renderer
-	// would treat it as bottom.
-	s.DockbarPosition = closedSetValue(cfg.Appearance.DockbarPosition, DockbarPositions, s.DockbarPosition, DefaultDockbarPosition)
 
 	// Sidebar. Also runs for a config that never went through LoadUserConfig (the
 	// settings page builds one in memory), so an old flat key reaches the globals
@@ -2889,21 +3241,15 @@ func ApplyAppearanceConfig(cfg *UserConfig, s *Settings) {
 		s.SidebarEnabled = *sb.Enabled
 	}
 	s.SidebarPerSession = sb.PerSession != nil && *sb.PerSession
-	s.SidebarPosition = closedSetValue(sb.Position, SidebarPositions, s.SidebarPosition, DefaultSidebarPosition)
+	// An unknown position reads as the default; an unset one keeps the
+	// session's.
+	if slices.Contains(SidebarPositions, sb.Position) {
+		s.SidebarPosition = sb.Position
+	} else if sb.Position != "" {
+		s.SidebarPosition = DefaultSidebarPosition
+	}
 	if sb.Width > 0 {
 		s.SidebarWidth = sb.Width
-	}
-	if sb.ShowGlyphs != nil {
-		s.SidebarShowGlyphs = *sb.ShowGlyphs
-	}
-	if sb.ShowCounts != nil {
-		s.SidebarShowCounts = *sb.ShowCounts
-	}
-	if sb.ShowNumbers != nil {
-		s.SidebarShowNumbers = *sb.ShowNumbers
-	}
-	if sb.Marquee != nil {
-		s.SidebarMarquee = *sb.Marquee
 	}
 	// Assigned whatever the file says, so a key removed from it turns the
 	// peek back on at the next reload.
@@ -2921,18 +3267,6 @@ func ApplyAppearanceConfig(cfg *UserConfig, s *Settings) {
 	if sb.Sections != "" {
 		s.SidebarSections = sb.Sections
 	}
-	if sb.FileIcons != nil {
-		s.SidebarFileIcons = *sb.FileIcons
-	}
-	if sb.FileIconColors != nil {
-		s.SidebarFileIconColors = *sb.FileIconColors
-	}
-	if sb.FolderClick != "" {
-		s.SidebarFolderClick = sb.FolderClick
-	}
-	if sb.FileDrag != nil {
-		s.SidebarFileDrag = *sb.FileDrag
-	}
 	// A typo reads as the default, the same contract the other enum options
 	// keep, and the validator says so.
 	s.SidebarFilesStyle = SidebarFilesList
@@ -2941,7 +3275,6 @@ func ApplyAppearanceConfig(cfg *UserConfig, s *Settings) {
 	}
 	// A typo reads as the default, the same contract the other enum options
 	// keep.
-	s.RailHeaderCase = closedSetValue(sb.HeaderCase, RailHeaderCases, s.RailHeaderCase, RailHeaderLowercase)
 	s.RailRowStyle = RailRowBar
 	if slices.Contains(RailRowStyles, sb.RowStyle) {
 		s.RailRowStyle = sb.RowStyle
@@ -2951,42 +3284,16 @@ func ApplyAppearanceConfig(cfg *UserConfig, s *Settings) {
 		s.RailHeaderStyle = sb.HeaderStyle
 	}
 	s.RailRoomy = sb.Density == RailDensityRoomy
-	s.SidebarEditor = sb.Editor
-	if sb.FileActions != nil {
-		s.SidebarFileActions = *sb.FileActions
-	}
-	if sb.FileDelete != "" {
-		s.SidebarFileDelete = sb.FileDelete
-	}
 	s.SidebarAgentRow = ParseSidebarAgentRow(sb.AgentRow)
 	// Assigned whatever the file says, so a value removed from it goes back
 	// to the default. A bad value reads as the default and validation says so.
 	s.SidebarAgentRestFold, _ = ParseAgentRestFold(sb.AgentRestFold)
 	// Anything but count draws rows, the default; validation names a typo.
 	s.SidebarSubagents = ResolveSidebarSubagentView(cfg.Appearance.Sidebar, primary)
-	if sb.GroupMain != nil {
-		s.SidebarGroupMain = *sb.GroupMain
-	}
-	if sb.Tooltips != nil {
-		s.Tooltips = *sb.Tooltips
-	}
-	if cfg.Appearance.DockWorkspaceTabs != nil {
-		s.DockWorkspaceTabs = *cfg.Appearance.DockWorkspaceTabs
-	}
 	// DockWorkspaceTabFormat is assigned unconditionally: an empty string is the
 	// "{name}" default, and clearing it on reload has to be possible too.
-	s.DockWorkspaceTabFormat = cfg.Appearance.DockWorkspaceTabFormat
-	if cfg.Appearance.DockWorkspaceTooltip != nil {
-		s.DockWorkspaceTooltip = *cfg.Appearance.DockWorkspaceTooltip
-	}
 	if cfg.Appearance.DockWorkspaceLabelMax != nil {
 		s.DockWorkspaceLabelMax = max(*cfg.Appearance.DockWorkspaceLabelMax, 0)
-	}
-	if cfg.Appearance.DockPillCaps != nil {
-		s.DockPillCaps = *cfg.Appearance.DockPillCaps
-	}
-	if cfg.Appearance.DockModeSplitLetter != nil {
-		s.DockModeSplitLetter = *cfg.Appearance.DockModeSplitLetter
 	}
 	// A typo or an empty value lands on the default, and a key removed from
 	// the file goes back to it on reload.
@@ -3000,100 +3307,20 @@ func ApplyAppearanceConfig(cfg *UserConfig, s *Settings) {
 	} else {
 		s.DockModePill = DefaultDockModePill
 	}
-	s.DockCompact = cfg.Appearance.DockCompact
 	// The mode icons are pointers so an empty string can hide the icon, which is
 	// different from unset. They are assigned unconditionally so a key removed
 	// from the file goes back to the built-in on reload.
 	s.DockModeIconWindow = cfg.Appearance.DockModeIconWindow
 	s.DockModeIconTerminal = cfg.Appearance.DockModeIconTerminal
 	s.DockModeIconTiling = cfg.Appearance.DockModeIconTiling
-	if cfg.Appearance.SessionColors != nil {
-		s.SessionColors = *cfg.Appearance.SessionColors
-	}
-	if cfg.Appearance.GlobalSession != nil {
-		s.GlobalSession = *cfg.Appearance.GlobalSession
-	}
-	if cfg.Appearance.SessionBorder != nil {
-		s.SessionBorder = *cfg.Appearance.SessionBorder
-	}
-	if cfg.Appearance.SidebarGitDirty != nil {
-		s.SidebarGitDirty = *cfg.Appearance.SidebarGitDirty
-	}
-	if cfg.Appearance.NiriClickReveals != nil {
-		s.NiriClickReveals = *cfg.Appearance.NiriClickReveals
-	}
-	if cfg.Appearance.NiriHoverReveals != nil {
-		s.NiriHoverReveals = *cfg.Appearance.NiriHoverReveals
-	}
-	s.ZoomBorderless = cfg.Appearance.ZoomBorderless
-	if cfg.Appearance.ZoomFollowsFocus != nil {
-		s.ZoomFollowsFocus = *cfg.Appearance.ZoomFollowsFocus
-	}
-	if cfg.Appearance.WindowButtonZoom != nil {
-		s.WindowButtonZoom = *cfg.Appearance.WindowButtonZoom
-	}
-	// A typo lands on the default, as the validator says; left as written, the
-	// renderer would draw it as thin.
-	s.ScrollbarStyle = closedSetValue(cfg.Appearance.Scrollbar.Style, ScrollbarStyles, s.ScrollbarStyle, ScrollbarStyleTrack)
-	// The glyph and tint keys are assigned as written, empty included: empty is
-	// the "use the style's default" state, and the getters below resolve it. A
-	// value that does not measure one cell is rejected there too, so an edit
-	// made live in the settings page cannot slip past the file's validation.
-	s.ScrollbarThumb = cfg.Appearance.Scrollbar.Thumb
-	s.ScrollbarTrack = cfg.Appearance.Scrollbar.Track
-	s.ScrollbarTint = cfg.Appearance.Scrollbar.Tint
-	// Assigned as written, for the tint's reason: ResolveBackground settles a
-	// typo to off and empty to the default for every surface, so an edit made
-	// live cannot paint a colour the file's validation would have refused.
-	s.Background = cfg.Appearance.Background
-	s.PaneBackground = cfg.Appearance.PaneBackground
-	s.DesktopBackground = cfg.Appearance.DesktopBackground
-	s.WindowChromeBackground = cfg.Appearance.WindowChromeBackground
-	s.DockBackground = cfg.Appearance.DockBackground
-	s.SidebarBackground = cfg.Appearance.Sidebar.Background
-	s.SidebarCursorBackground = cfg.Appearance.Sidebar.CursorBackground
-
-	// A pointer because zero is a real value here: it turns the repeat window
-	// off, and a plain int could not tell that from an absent key.
-	if cfg.Appearance.PrefixRepeatTime != nil {
-		s.PrefixRepeatTime = *cfg.Appearance.PrefixRepeatTime
-	}
 
 	// The selection colours. A background that is empty falls back to the
 	// default, because a pane with no colour behind a selection shows no
 	// selection at all. A foreground that is empty is a decision: it means
 	// keep the colour the program wrote the text in, so it is assigned as
 	// written.
-	if cfg.Appearance.Selection.Bg != "" {
-		s.SelectionBg = cfg.Appearance.Selection.Bg
-	}
-	s.SelectionFg = cfg.Appearance.Selection.Fg
-	if cfg.Appearance.Selection.Bold != nil {
-		s.SelectionBold = *cfg.Appearance.Selection.Bold
-	}
-	if cfg.Appearance.Selection.SearchBg != "" {
-		s.SearchBg = cfg.Appearance.Selection.SearchBg
-	}
-	s.SearchFg = cfg.Appearance.Selection.SearchFg
-	if cfg.Appearance.Selection.MatchBg != "" {
-		s.MatchBg = cfg.Appearance.Selection.MatchBg
-	}
-	s.MatchFg = cfg.Appearance.Selection.MatchFg
-	if cfg.Appearance.Selection.CursorBg != "" {
-		s.CopyCursorBg = cfg.Appearance.Selection.CursorBg
-	}
-	s.CopyCursorFg = cfg.Appearance.Selection.CursorFg
-	if cfg.Appearance.Selection.Flash != nil {
-		s.CopyFlash = *cfg.Appearance.Selection.Flash
-	}
 	if cfg.Appearance.Selection.FlashMs > 0 {
 		s.CopyFlashMs = cfg.Appearance.Selection.FlashMs
-	}
-	if cfg.Appearance.Selection.FlashColor != "" {
-		s.CopyFlashColor = cfg.Appearance.Selection.FlashColor
-	}
-	if cfg.Appearance.Selection.FlashStyle != "" {
-		s.CopyFlashStyle = cfg.Appearance.Selection.FlashStyle
 	}
 	if slices.Contains(MultiCopyFormats, cfg.Appearance.Selection.MultiFormat) {
 		s.MultiCopyFormat = cfg.Appearance.Selection.MultiFormat
@@ -3110,63 +3337,43 @@ func ApplyAppearanceConfig(cfg *UserConfig, s *Settings) {
 	// The hide/show toggles are plain bools with no "unset" state, so they are
 	// assigned unconditionally: turning one off in the settings page has to
 	// survive a reload just as turning it on does.
-	s.HideWindowButtons = cfg.Appearance.HideWindowButtons
-	if cfg.Appearance.WindowButtonStyle != "" {
-		s.WindowButtonStyle = cfg.Appearance.WindowButtonStyle
-	}
-	if cfg.Appearance.WindowButtonPosition != "" {
-		s.WindowButtonPosition = cfg.Appearance.WindowButtonPosition
-	}
-	s.HideScrollbar = cfg.Appearance.HideScrollbar
-	s.ShowClock = cfg.Appearance.ShowClock
-	s.ClockFormat = cfg.Appearance.ClockFormat
-	s.PaneGap = min(max(cfg.Appearance.Gap, 0), PaneGapMax)
-	s.MasterRatioPercent = clampPercent(cfg.Appearance.MasterRatio, MasterRatioMin, MasterRatioMax, MasterRatioDefault)
 	// A typo in the position falls back to left, and an unset count to one,
 	// which is the layout as it was before either existed.
 	s.MasterPosition = ValidMasterPosition(cfg.Appearance.MasterPosition)
 	s.MasterCount = ClampMasterCount(cfg.Appearance.MasterCount)
 	s.MasterNoGrid = cfg.Appearance.MasterGrid != nil && !*cfg.Appearance.MasterGrid
-	s.ZoomSize = clampPercent(cfg.Appearance.ZoomSize, ZoomSizeMin, ZoomSizeMax, ZoomSizeDefault)
-	s.AnimationSpeed = clampPercent(cfg.Appearance.AnimationSpeed, AnimationSpeedMin, AnimationSpeedMax, AnimationSpeedDefault)
 	s.ThemeTransition = ThemeTransitionNone
 	if slices.Contains(ThemeTransitions, cfg.Appearance.ThemeTransition) {
 		s.ThemeTransition = cfg.Appearance.ThemeTransition
 	}
 	applyMotionConfig(cfg, s)
-	s.ThemeTransitionMs = clampPercent(cfg.Appearance.ThemeTransitionMs, ThemeTransitionMsMin, ThemeTransitionMsMax, ThemeTransitionMsDefault)
-	s.ScrollColumnMax = clampPercent(cfg.Appearance.ScrollColumnMax, ScrollColumnWidthMin, ScrollColumnWidthCeiling, ScrollColumnWidthMax)
 	s.ScrollColumnWidth = clampPercent(cfg.Appearance.ScrollColumnWidth, ScrollColumnWidthMin, s.ScrollColumnMax, ScrollColumnWidthDefault)
 	// Assigned unconditionally, so a reload that removes the list goes back to
 	// the built-in presets.
 	s.ScrollColumnPresets = ScrollColumnPresetFractions(cfg.Appearance.ScrollColumnPresets)
-	s.DimUnfocused = min(max(cfg.Appearance.DimUnfocused, 0), DimUnfocusedMax)
 	// DimForeground defaults to true, so it is a pointer: an unset key has to
 	// read as on, and only an explicit false turns it off.
 	s.DimForeground = cfg.Appearance.DimForeground == nil || *cfg.Appearance.DimForeground
-	s.DimMultifocus = cfg.Appearance.DimMultifocus
 	overlay.SetPanelPadding(cfg.Appearance.PanelPadding)
 	// The glyph set is selected here rather than beside the theme, because it
 	// is read through the config globals the render path already goes to and
 	// this is the one funnel those come through. Re-selecting an unchanged id
 	// costs a resolve of a handful of strings.
-	s.GlyphSet = cfg.Appearance.Glyphs
 	if s.GlyphSet == "" {
 		s.GlyphSet = theme.GlyphSetNone
 	}
 	// The terminal's own limits, when the config chose no set. See
 	// DetectGlyphEnv.
 	theme.SetActiveGlyphs(s.applyGlyphEnv())
-	s.ShowCPU = cfg.Appearance.ShowCPU
-	s.ShowRAM = cfg.Appearance.ShowRAM
-	s.NiriReverseScroll = cfg.Appearance.NiriReverseScroll
-	s.NiriScrollSnap = cfg.Appearance.NiriScrollSnap
-	s.NiriScrollCells = clampPercent(cfg.Appearance.NiriScrollCells, NiriScrollCellsMin, NiriScrollCellsMax, NiriScrollCellsDefault)
 
 	if cfg.Appearance.ScrollbackLines > 0 {
 		s.ScrollbackLines = cfg.Appearance.ScrollbackLines
 	}
+	// A process global, as the glyph set above: every pane emulator of this
+	// process reads it when a program sends ED 3.
+	scrollclear.SetKeep(cfg.Appearance.KeepsScrollbackOnClear())
 
+	s.CellFrames = cfg.Appearance.CellFrames
 	s.MaxFPSAuto = cfg.Appearance.MaxFPS.IsAuto()
 	if s.MaxFPSAuto {
 		s.NormalFPS = AutoFPS(s.DisplayFPS)
@@ -3186,6 +3393,8 @@ func ApplyAppearanceConfig(cfg *UserConfig, s *Settings) {
 	s.KeyboardLayout = cfg.Keybindings.KeyboardLayout
 	s.OptionGlyphs = cfg.Keybindings.OptionGlyphs
 	s.Lock = cfg.Keybindings.Lock != nil && *cfg.Keybindings.Lock
+	s.NoWindowMode = !cfg.Keybindings.WindowModeOn()
+	s.Simple = cfg.Simple()
 	s.NestExitKey = cfg.Keybindings.NestExitKey
 
 	// The motion level. A config that was not run through the load path (one
@@ -3213,35 +3422,6 @@ func ApplyAppearanceConfig(cfg *UserConfig, s *Settings) {
 		s.ConfirmClose = cfg.Appearance.ConfirmClose
 	}
 
-	// ConfirmQuit defaults to false (nil means use default)
-	if cfg.Appearance.ConfirmQuit != nil {
-		s.AlwaysConfirmQuit = *cfg.Appearance.ConfirmQuit
-	}
-
-	// SharedBorders defaults to true (nil means use default)
-	if cfg.Appearance.SharedBorders != nil {
-		s.SharedBorders = *cfg.Appearance.SharedBorders
-	}
-
-	// WhichKeyEnabled defaults to true (nil means use default)
-	if cfg.Appearance.WhichKeyEnabled != nil {
-		s.WhichKeyEnabled = *cfg.Appearance.WhichKeyEnabled
-	}
-
-	// WrapLists defaults to true (nil means use default)
-	if cfg.Appearance.WrapLists != nil {
-		s.WrapLists = *cfg.Appearance.WrapLists
-	}
-
-	// WhichKeyPosition defaults to bottom-right
-	if cfg.Appearance.WhichKeyPosition != "" {
-		s.WhichKeyPosition = cfg.Appearance.WhichKeyPosition
-	}
-
-	// WindowTitlePosition defaults to top, and a typo lands there too; left as
-	// written, the renderer would draw it at the bottom.
-	s.WindowTitlePosition = closedSetValue(cfg.Appearance.WindowTitlePosition, WindowTitlePositions, s.WindowTitlePosition, DefaultWindowTitlePosition)
-
 	s.WindowTitleStyle = DefaultWindowTitleStyle
 	if slices.Contains(WindowTitleStyles, cfg.Appearance.WindowTitleStyle) {
 		s.WindowTitleStyle = cfg.Appearance.WindowTitleStyle
@@ -3251,43 +3431,10 @@ func ApplyAppearanceConfig(cfg *UserConfig, s *Settings) {
 		s.WindowTitleAlign = cfg.Appearance.WindowTitleAlign
 	}
 
-	// HideClock defaults to false
-	s.HideClock = cfg.Appearance.HideClock
-
-	// WindowTitleFormat defaults to empty, meaning the title is shown as-is.
-	// An empty string in the config also clears a previously set format on
-	// reload, which is why it is assigned unconditionally.
-	s.WindowTitleFormat = cfg.Appearance.WindowTitleFormat
-
-	// HostTitle defaults to empty, which sets no title. Assigned
-	// unconditionally for the same reason as above.
-	s.HostTitle = cfg.Appearance.HostTitle
-
-	// ScrollLines (lines per wheel notch)
 	if cfg.Appearance.ScrollLines > 0 {
 		s.ScrollLines = cfg.Appearance.ScrollLines
 	}
 
-	// CopyOnSelect defaults to true (nil means use default)
-	if cfg.Appearance.CopyOnSelect != nil {
-		s.CopyOnSelect = *cfg.Appearance.CopyOnSelect
-	}
-	if cfg.Appearance.NvimNavigation != nil {
-		s.NvimNavigation = *cfg.Appearance.NvimNavigation
-	}
-	if cfg.Appearance.FocusWrap != nil {
-		s.FocusWrap = *cfg.Appearance.FocusWrap
-	}
-
-	// FocusFollowsMouse defaults to false; a pointer so turning it off in the
-	// settings page survives a reload just as turning it on does.
-	if cfg.Appearance.FocusFollowsMouse != nil {
-		s.FocusFollowsMouse = *cfg.Appearance.FocusFollowsMouse
-	}
-	// PastePreview defaults to true; a pointer so turning it off survives.
-	if cfg.Appearance.PastePreview != nil {
-		s.PastePreview = *cfg.Appearance.PastePreview
-	}
 	// The pause key keeps only ctrl or alt. Off, empty and a typo all leave
 	// hover focus unpaused, which is what the validator warns a typo becomes.
 	switch cfg.Appearance.FocusFollowsMousePause {
@@ -3295,18 +3442,6 @@ func ApplyAppearanceConfig(cfg *UserConfig, s *Settings) {
 		s.FocusFollowsMousePause = cfg.Appearance.FocusFollowsMousePause
 	default:
 		s.FocusFollowsMousePause = ""
-	}
-
-	// AltDrag defaults to true; a pointer so an explicit false in the config
-	// survives the default being on.
-	if cfg.Appearance.AltDrag != nil {
-		s.AltDrag = *cfg.Appearance.AltDrag
-	}
-
-	// RightClickOpensMenu defaults to false. A pointer so an explicit true in
-	// the config is what turns the plain right-click into the pane menu.
-	if cfg.Appearance.RightClickOpensMenu != nil {
-		s.RightClickOpensMenu = *cfg.Appearance.RightClickOpensMenu
 	}
 
 	// KittyPlaceholders takes one of three words; anything else is the
@@ -3321,15 +3456,6 @@ func ApplyAppearanceConfig(cfg *UserConfig, s *Settings) {
 		s.ImageSymbols = cfg.Appearance.ImageSymbols
 	}
 
-	// NewWindowInheritCwd defaults to true. A pointer so an explicit false in
-	// the config is what puts new windows back in the daemon's directory.
-	if cfg.Appearance.NewWindowInheritCwd != nil {
-		s.NewWindowInheritCwd = *cfg.Appearance.NewWindowInheritCwd
-	}
-	if cfg.Appearance.NewWindowFollowSSH != nil {
-		s.NewWindowFollowSSH = *cfg.Appearance.NewWindowFollowSSH
-	}
-
 	// AutoEnterTerminalOnFocus only takes one of its three values, so a typo
 	// in the config lands on the default the validator warned it would fall
 	// back to. Empty (an older file, or DefaultConfig before the key existed)
@@ -3340,25 +3466,15 @@ func ApplyAppearanceConfig(cfg *UserConfig, s *Settings) {
 		s.AutoEnterTerminalOnFocus = AutoEnterTerminalOff
 	}
 
-	// ClickToType only takes one of its three values, so a typo in the config
-	// lands on the default the validator warned it would fall back to.
-	s.ClickToType = closedSetValue(cfg.Appearance.ClickToType, ClickToTypeModes, s.ClickToType, ClickToTypeDouble)
-
-	// WordCharacters is a pointer so an explicitly empty string can mean "no
-	// punctuation is part of a word", which is different from "unset".
-	if cfg.Appearance.WordCharacters != nil {
-		s.WordCharacters = *cfg.Appearance.WordCharacters
-	}
-
-	// ZoomMaxWidth (0 = fullscreen)
 	if cfg.Appearance.ZoomMaxWidth > 0 {
 		s.ZoomMaxWidth = cfg.Appearance.ZoomMaxWidth
 	}
 
 	// Theme. An empty name follows Omarchy on a machine with Omarchy, so it
 	// is applied there too: a reload that removed the theme puts that
-	// default back. Elsewhere an empty name is the startup state and the
-	// initialize is skipped. A live reload does not run ApplyOverrides, so
+	// default back. Elsewhere an empty name is the startup state, so the
+	// initialize runs only to leave a theme that is still on: a reload that
+	// removed the theme turns it off. A live reload does not run ApplyOverrides, so
 	// the --theme flag's name stands in for an empty one here, or a save of
 	// any setting would drop the flag's theme.
 	name := cfg.Appearance.Theme
@@ -3370,7 +3486,7 @@ func ApplyAppearanceConfig(cfg *UserConfig, s *Settings) {
 	if cfg.Appearance.ThemeLight != "" && theme.SchemeLight() && flagTheme() == "" {
 		name = cfg.Appearance.ThemeLight
 	}
-	if name != "" || theme.OmarchyInstalled() {
+	if name != "" || theme.OmarchyInstalled() || theme.IsEnabled() {
 		if err := theme.Initialize(name); err != nil {
 			log.Printf("Warning: Failed to load theme '%s': %v", name, err)
 		}
@@ -3380,7 +3496,6 @@ func ApplyAppearanceConfig(cfg *UserConfig, s *Settings) {
 	// clear any override and restore theme colors. This runs after the theme
 	// switch above, which resets the derived colors.
 	theme.SetBorderOverrides(cfg.Appearance.BorderOverrides())
-	s.BorderFocusedGradient = cfg.Appearance.BorderFocusedGradient
 	s.BorderGradientAngle = DefaultBorderGradientAngle
 	if a := cfg.Appearance.BorderGradientAngle; a != nil {
 		s.BorderGradientAngle = ((*a % 360) + 360) % 360
@@ -3724,6 +3839,15 @@ func migrateInboxKeys(cfg *UserConfig) {
 			})
 		}
 	}
+	// v0.12 wrote ctrl+p and ctrl+n into these two as defaults. The palette
+	// owns ctrl+p now, so the exact old lists are stale defaults: dropped, and
+	// the fill gives the current keys. Any other list is the user's own.
+	if slices.Equal(t[ActionInboxUp], []string{"k", "up", "ctrl+p"}) {
+		delete(t, ActionInboxUp)
+	}
+	if slices.Equal(t[ActionInboxDown], []string{"j", "down", "ctrl+n"}) {
+		delete(t, ActionInboxDown)
+	}
 	if slices.Equal(t[ActionInboxDenyReason], []string{"n"}) {
 		delete(t, ActionInboxDenyReason)
 		cfg.RetiredKeybinds = append(cfg.RetiredKeybinds, RetiredKeybind{
@@ -3748,6 +3872,10 @@ type RetiredKeybind struct {
 
 // fillMissingKeybinds fills in any missing keybindings with defaults
 func fillMissingKeybinds(cfg, defaultCfg *UserConfig) {
+	// An older action name in the user's tables becomes the action's own
+	// name first, so it replaces the default's keys as it always did rather
+	// than adding to them.
+	canonicalizeKeybindings(&cfg.Keybindings)
 	// A preset is applied to the defaults first, so everything below fills
 	// from it. The user's keys after the leader and in terminal mode win over
 	// the preset's: there the fill yields.
@@ -3758,6 +3886,7 @@ func fillMissingKeybinds(cfg, defaultCfg *UserConfig) {
 	if p := cfg.Keybindings.Preset; p != "" && p != PresetTuios {
 		kb := defaultCfg.Keybindings
 		if applyPreset(&kb, p) == nil {
+			canonicalizeKeybindings(&kb)
 			shadows := dropPresetShadows(cfg.Keybindings.PrefixMode, defaultCfg.Keybindings.PrefixMode, kb.PrefixMode) +
 				dropPresetShadows(cfg.Keybindings.TerminalMode, defaultCfg.Keybindings.TerminalMode, kb.TerminalMode) +
 				dropPresetShadows(cfg.Keybindings.WindowPrefix, defaultCfg.Keybindings.WindowPrefix, kb.WindowPrefix) +
@@ -3794,7 +3923,12 @@ func fillMissingKeybinds(cfg, defaultCfg *UserConfig) {
 		}
 	}
 
-	// Initialize nil maps
+	if cfg.Workspaces.IndexOffset() == 1 {
+		defaults := *defaultCfg
+		defaults.Keybindings = zeroBasedWorkspaceDefaults(defaults.Keybindings)
+		defaultCfg = &defaults
+	}
+
 	for _, t := range keybindTables {
 		if f := t.field(&cfg.Keybindings); *f == nil {
 			*f = make(map[string][]string)
@@ -3806,12 +3940,10 @@ func fillMissingKeybinds(cfg, defaultCfg *UserConfig) {
 	migrateCornerSnapDigits(cfg)
 	migrateInboxKeys(cfg)
 
-	// Set default leader key if not specified
 	if cfg.Keybindings.LeaderKey == "" {
 		cfg.Keybindings.LeaderKey = defaultCfg.Keybindings.LeaderKey
 	}
 
-	// Fill in missing keys with defaults
 	fillMapDefaults(cfg.Keybindings.WindowManagement, defaultCfg.Keybindings.WindowManagement)
 	// The workspaces table is part of the window-mode keymap as well, so a new
 	// workspace default yields the same way a new layout default does.
@@ -3860,8 +3992,8 @@ func fillMissingKeybinds(cfg, defaultCfg *UserConfig) {
 		}
 	}
 	// A config written before the global and script sections existed has neither,
-	// so without this the palette and the launcher would come back unbound for
-	// every existing user rather than keeping the keys they already had.
+	// so existing users would get the palette and the launcher unbound instead of
+	// keeping the keys they had.
 	fillMapDefaults(cfg.Keybindings.Global, defaultCfg.Keybindings.Global)
 	fillMapDefaults(cfg.Keybindings.Script, defaultCfg.Keybindings.Script)
 	fillMapDefaults(cfg.Keybindings.Lists, defaultCfg.Keybindings.Lists)
@@ -3898,6 +4030,8 @@ func fillMissingKeybinds(cfg, defaultCfg *UserConfig) {
 	fillMapDefaults(cfg.Keybindings.Mail, defaultCfg.Keybindings.Mail)
 	// The Copies panel's section is newer than every config written before it.
 	fillMapDefaults(cfg.Keybindings.Transfers, defaultCfg.Keybindings.Transfers)
+	// The Files view's section is newer than every config written before it.
+	fillMapDefaults(cfg.Keybindings.Files, defaultCfg.Keybindings.Files)
 	// Copy mode's section is newer than every config written before it.
 	fillMapDefaults(cfg.Keybindings.CopyMode, defaultCfg.Keybindings.CopyMode)
 	// The review overlay's section is newer than every config written before it.
@@ -3922,6 +4056,7 @@ func fillMissingKeybinds(cfg, defaultCfg *UserConfig) {
 		return cmp.Or(cmp.Compare(a.Section, b.Section), cmp.Compare(a.Action, b.Action), cmp.Compare(a.Keys[0], b.Keys[0])) < 0
 	})
 	cfg.RetiredKeybinds = append(cfg.RetiredKeybinds, dropped...)
+
 }
 
 // yieldingDefaults are the actions whose default key arrived after users could
@@ -3980,16 +4115,30 @@ var yieldingDefaults = map[string]bool{
 	"inbox_write":        true,
 	"inbox_allow":        true,
 	"inbox_allow_always": true,
-	"inbox_open":         true,
-	"inbox_back":         true,
-	"inbox_help":         true,
-	"inbox_mark":         true,
-	"inbox_mark_all":     true,
-	"inbox_tab_prev":     true,
-	"inbox_tab_next":     true,
-	"inbox_expand":       true,
-	"inbox_fold":         true,
-	"inbox_child":        true,
+	// X, new when reject left r.
+	"inbox_reject":     true,
+	"inbox_open":       true,
+	"inbox_back":       true,
+	"inbox_help":       true,
+	"inbox_mark":       true,
+	"inbox_mark_all":   true,
+	"inbox_tab_prev":   true,
+	"inbox_tab_next":   true,
+	"inbox_expand":     true,
+	"inbox_fold":       true,
+	"inbox_code_wrap":  true,
+	"inbox_code_left":  true,
+	"inbox_code_right": true,
+	"inbox_code_copy":  true,
+	"inbox_child":      true,
+	// V, new with the rich blocks (it was P until the pins took P).
+	"inbox_block_source": true,
+	// P, new with the pins.
+	"inbox_pin": true,
+	// T, new with the Mermaid pictures.
+	"inbox_block_picture": true,
+	// ctrl+o, new with the message cards.
+	"inbox_jump_back": true,
 	// ctrl+alt+N (ctrl+opt+N on macOS), the first default for
 	// send_to_workspace_N.
 	"send_to_workspace_1": true,
@@ -4099,7 +4248,7 @@ func fillMapDefaults(target, defaults map[string][]string) {
 // taken is not added.
 //
 // It is not the rule for every section, because some sections reclaim a key
-// on purpose: prefix_settings takes "," back from a config written when ","
+// on purpose: open_settings takes "," back from a config written when ","
 // was a second key for prefix_rename_window (see the migration below), and
 // that needs the default filled in first.
 func fillMapDefaultsYielding(target, defaults map[string][]string) []YieldedDefault {
@@ -4171,7 +4320,7 @@ func keybindSectionPairs(cfg, defaultCfg *UserConfig) []keybindSection {
 // behind in every config written before the move: the file already names the
 // old action with the key, and fillMapDefaults only adds the new action, so
 // both end up on it. That is how "," ended up on prefix_rename_window and
-// prefix_settings at once, which made the leader chord a coin flip between
+// open_settings at once, which made the leader chord a coin flip between
 // renaming a pane and opening settings. Dropping the key from the action whose
 // own default no longer lists it leaves the binding a fresh config would have.
 //
@@ -4250,7 +4399,6 @@ func ConfigWarnings(cfg *UserConfig) []string {
 func GetConfigPath() (string, error) {
 	path, err := xdg.SearchConfigFile("tuios/config.toml")
 	if err != nil {
-		// Return where it would be created
 		return xdg.ConfigFile("tuios/config.toml")
 	}
 	return path, nil
@@ -4264,19 +4412,5 @@ func (a *AppearanceConfig) BorderOverrides() theme.BorderOverrides {
 		FocusedWindow:   a.BorderFocusedColorWindow,
 		FocusedTerminal: a.BorderFocusedColorTerminal,
 		Unfocused:       a.BorderUnfocusedColor,
-	}
-}
-
-// closedSetValue is value when it is one of set, current when value is empty
-// (the file leaves the option alone), and fallback for anything else: a typo
-// reads as the default, and validation warns about it.
-func closedSetValue[T ~string](value T, set []T, current, fallback T) T {
-	switch {
-	case slices.Contains(set, value):
-		return value
-	case value == "":
-		return current
-	default:
-		return fallback
 	}
 }

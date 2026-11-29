@@ -4,27 +4,31 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"os/exec"
 	"sync"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
 // Test-only verbs for the live handoff, registered only when the daemon starts
-// with TUIOS_TEST_HANDOFF=1. The end-to-end tests drive the primitives through
+// with the knob handoff=1. The end-to-end tests drive the primitives through
 // them before the user-facing command exists, and drive the controls through
 // them after: a hold between writing the manifest and the exec, and a fork in
 // the span where the descriptors are exposed. No build is meant to ship with
-// the variable set, and a daemon without it does not know these verbs.
+// the knob set, and a daemon without it does not know these verbs.
 
-// handoffTestEnv enables the verbs.
-const handoffTestEnv = "TUIOS_TEST_HANDOFF"
+// handoffTestOn reports whether the handoff knob turns on the verbs, and the
+// other handoff knobs with them.
+func handoffTestOn() bool { return testknob.String("handoff") == "1" }
 
-// registerHandoffTestVerbs adds the verbs, once, when the variable asks. It
+// registerHandoffTestVerbs adds the verbs, once, when the knob asks. It
 // runs from NewDaemon: the registry is built by an init of its own, which an
 // init here could run before.
 func registerHandoffTestVerbs() {
-	if os.Getenv(handoffTestEnv) != "1" {
+	if !handoffTestOn() {
 		return
 	}
 	handoffTestOnce.Do(addHandoffTestVerbs)
@@ -32,32 +36,34 @@ func registerHandoffTestVerbs() {
 
 var handoffTestOnce sync.Once
 
-func addHandoffTestVerbs() {
-	reg := verbRegistry()
-	reg["test-handoff"] = verbEntry{
-		description: "Test only: hand every pane to a new image of this binary, in place.",
-		params: []verbParam{
-			{Name: "binary", Type: "string", Description: "The binary to exec. Omit for this one."},
-			{Name: "hold_ms", Type: "int", Description: "Wait this long after the manifest is written, before the clients are closed."},
-			{Name: "fork_in_window", Type: "bool", Description: "Start a long-lived child while the descriptors are exposed."},
-			{Name: "swap_in_window", Type: "[]string", Description: "Two folders to swap by renames while the descriptors are exposed."},
-			{Name: "swap_after_check", Type: "[]string", Description: "Two folders to swap by renames between the preflight's checks and its run."},
-			{Name: "copy", Type: "bool", Description: "Run a private copy of the binary, as systems without /proc/self/fd do, on Linux too."},
+func addHandoffTestVerbs() { maps.Copy(verbRegistry(), handoffTestVerbs()) }
+
+// handoffTestVerbs are the test-only verbs. Their docs are in
+// handoff_testhooks.verbs.json.
+func handoffTestVerbs() map[string]verbEntry {
+	return map[string]verbEntry{
+		"test-handoff": {
+			params: []verbParam{
+				{Name: "binary", Type: "string"},
+				{Name: "hold_ms", Type: "int"},
+				{Name: "fork_in_window", Type: "bool"},
+				{Name: "swap_in_window", Type: "[]string"},
+				{Name: "swap_after_check", Type: "[]string"},
+				{Name: "copy", Type: "bool"},
+			},
+			handler: (*Daemon).verbTestHandoff,
 		},
-		handler: (*Daemon).verbTestHandoff,
-	}
-	reg["test-handoff-stats"] = verbEntry{
-		description: "Test only: what the handoff that made this image measured.",
-		handler:     (*Daemon).verbTestHandoffStats,
-	}
-	reg["test-quiesce"] = verbEntry{
-		description: "Test only: quiesce one pane and resume it, cycles times.",
-		params: []verbParam{
-			sessionParam, windowParam,
-			{Name: "cycles", Type: "int", Description: "How many times."},
-			{Name: "hold_ms", Type: "int", Description: "How long each quiesce lasts."},
+		"test-handoff-stats": {
+			handler: (*Daemon).verbTestHandoffStats,
 		},
-		handler: (*Daemon).verbTestQuiesce,
+		"test-quiesce": {
+			params: []verbParam{
+				sessionParam, windowParam,
+				{Name: "cycles", Type: "int"},
+				{Name: "hold_ms", Type: "int"},
+			},
+			handler: (*Daemon).verbTestQuiesce,
+		},
 	}
 }
 

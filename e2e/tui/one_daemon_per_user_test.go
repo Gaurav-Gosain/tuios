@@ -21,8 +21,8 @@ import (
 // sessions.
 //
 // The real /run/user and /tmp hold the daemons of whoever runs the suite, so
-// both roots are moved into the test with TUIOS_E2E_RUN_USER and
-// TUIOS_E2E_TMP. /run/user/<uid> becomes <run>/<uid>, made 0700 the way
+// both roots are moved into the test with knob run_user and
+// knob tmp. /run/user/<uid> becomes <run>/<uid>, made 0700 the way
 // pam_systemd makes it.
 //
 // Negative control: with sockpath.RuntimeDir going straight to "" when
@@ -84,8 +84,7 @@ func (m *oneMachine) env(runtimeDir, runUser string) []string {
 	return append(env,
 		"XDG_RUNTIME_DIR="+runtimeDir,
 		"TUIOS_E2E=1",
-		"TUIOS_E2E_RUN_USER="+runUser,
-		"TUIOS_E2E_TMP="+m.tmp)
+		knob("run_user="+runUser, "tmp="+m.tmp))
 }
 
 // desktopEnv is a desktop session: XDG_RUNTIME_DIR=/run/user/<uid>. /run/user
@@ -156,6 +155,7 @@ func writeLinkSSH(t *testing.T, dir string, m *oneMachine) string {
 // daemon runs with XDG_RUNTIME_DIR set. A command over ssh without it, and a
 // host link's stdio-proxy, must reach that same daemon and see its sessions.
 func TestOneDaemonWithAndWithoutXDGRuntimeDir(t *testing.T) {
+	requireReal(t, "real ssh or sshd")
 	m := newOneMachine(t)
 	m.mustCLI(t, m.desktopEnv(), "new", "desk", "--detach")
 
@@ -199,6 +199,7 @@ func TestOneDaemonWithAndWithoutXDGRuntimeDir(t *testing.T) {
 // /run/user. When both daemons run, the one in /run/user wins, and a person
 // at a terminal is told once about the other.
 func TestADaemonAnOlderLinkStartedIsFoundNotSplit(t *testing.T) {
+	requireReal(t, "real ssh or sshd")
 	m := newOneMachine(t)
 	m.mustCLI(t, m.oldLinkEnv(), "new", "old", "--detach")
 	if _, err := os.Stat(m.legacySocket()); err != nil {
@@ -269,6 +270,7 @@ func TestADaemonAnOlderLinkStartedIsFoundNotSplit(t *testing.T) {
 // Then the /tmp daemon stops, with /run/user/<uid> present now, and must clean
 // its own folder and stop at once.
 func TestAPaneOfTheTmpDaemonStaysWithIt(t *testing.T) {
+	requireReal(t, "real ssh or sshd")
 	m := newOneMachine(t)
 	if err := os.Remove(m.sys); err != nil {
 		t.Fatal(err)

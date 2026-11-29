@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -134,9 +135,20 @@ func (m *OS) inboxNonce() string {
 }
 
 // notThePersonsKey reports whether the key being handled came from send-keys
-// or a tape's Press, not from the person's keyboard.
+// or a tape's Press, not from the person's keyboard. In a docs rig a tape's
+// Press counts as the person's; send-keys never does. See
+// internal/session/rig.go.
 func (m *OS) notThePersonsKey() bool {
-	return m.ProcessingRemoteKeys || m.pressingTapeKeys
+	return m.ProcessingRemoteKeys || (m.pressingTapeKeys && !m.inRig())
+}
+
+// rigClient is TUIOS_RIG=1 in this client's environment, read once.
+var rigClient = os.Getenv("TUIOS_RIG") == "1"
+
+// inRig reports whether this client and the daemon it is attached to are a
+// docs rig: both must say so.
+func (m *OS) inRig() bool {
+	return rigClient && m.DaemonClient != nil && m.DaemonClient.Rig()
 }
 
 // noNonceText is why a call that must be signed as the person's was not sent:
@@ -207,7 +219,7 @@ func (m *OS) InboxPeek() tea.Cmd {
 		m.ShowNotification("tuios holds this approval: answer it with "+inboxAnswerKeys(it)+", or enter to answer in the pane", "info", m.Settings.NotificationDuration)
 		return nil
 	}
-	if it.Host != "" || m.AttachedHost != "" {
+	if it.Host != "" {
 		m.ShowNotification("That prompt is on another machine: tuios peek-prompt -w HOST:SESSION:WINDOW reads it", "warning", m.Settings.NotificationDuration)
 		return nil
 	}
@@ -229,7 +241,7 @@ func (m *OS) inboxPeekRead() tea.Cmd {
 	p.Loading = true
 	p.LoadingSince = time.Now()
 	p.Err = ""
-	call, gen := m.inboxCaller(), p.gen
+	call, gen := m.inboxActCaller(), p.gen
 	params := map[string]any{"session": p.Item.Session, "window": p.Item.Window}
 	return func() tea.Msg {
 		raw, err := call("peek-prompt", params, inboxPeekTimeout)
@@ -342,7 +354,7 @@ func (m *OS) inboxAnswer(action, value string, confirmed bool) tea.Cmd {
 	if len(ack) > 0 {
 		params["risk_ack"] = ack
 	}
-	call, gen := m.inboxCaller(), p.gen
+	call, gen := m.inboxActCaller(), p.gen
 	return func() tea.Msg {
 		raw, err := call("respond", params, inboxRespondTimeout)
 		if err != nil {
@@ -405,7 +417,7 @@ func (m *OS) applyInboxResponded(msg InboxRespondedMsg) tea.Cmd {
 			p.Composing, p.Answer = false, nil
 			return m.inboxPeekRead()
 		}
-		p.Err = "The answer did not go through: " + msg.Err.Error()
+		p.Err = "The answer did not go through: " + inboxActErr(msg.Err, m.AttachedHost)
 		return nil
 	}
 	who := inboxWho(p.Item)

@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Gaurav-Gosain/tuios/internal/shquote"
+
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/tarpack"
@@ -48,7 +50,11 @@ const (
 	piExtensionTemplate     = "assets/pi/tuios-agent-state.ts"
 	ompExtensionTemplate    = "assets/omp/tuios-omp-agent-state.ts"
 	hermesPluginTemplate    = "assets/hermes/__init__.py"
-	hermesManifestTemplate  = "assets/hermes/plugin.yaml"
+	// hookSocketSnippet is the JavaScript a plugin template takes in place
+	// of __TUIOS_HOOK_SOCKET__: hookViaSocket, which sends a hook event to
+	// the daemon's agent-hook-event verb instead of starting tuios.
+	hookSocketSnippet      = "assets/common/hook_socket.js"
+	hermesManifestTemplate = "assets/hermes/plugin.yaml"
 )
 
 // Env is what the installers read from the machine, so a test can point them
@@ -57,12 +63,19 @@ type Env struct {
 	Home     string
 	Getenv   func(string) string
 	LookPath func(string) (string, error)
+	// HookSocket reports the socket tool hook commands forward events
+	// through (DetectHookSocket), nil for none: the hooks then start tuios
+	// for each event.
+	HookSocket func() string
 }
+
+// systemHookSocket is DetectHookSocket on this machine, run once.
+var systemHookSocket = sync.OnceValue(func() string { return DetectHookSocket(exec.LookPath) })
 
 // SystemEnv is the running process's own environment.
 func SystemEnv() Env {
 	home, _ := os.UserHomeDir()
-	return Env{Home: home, Getenv: os.Getenv, LookPath: exec.LookPath}
+	return Env{Home: home, Getenv: os.Getenv, LookPath: exec.LookPath, HookSocket: systemHookSocket}
 }
 
 func (e Env) env(name string) string {
@@ -163,22 +176,34 @@ func (t *Target) files(env Env) []extraFile {
 
 // renderTemplate fills a plugin template: the program to run, the version,
 // and for the opencode template, which Kilo shares, the harness.
-func renderTemplate(name string) func(t *Target, tuios string) []byte {
-	return func(t *Target, tuios string) []byte {
-		cmd, _ := jsonx.Marshal(tuios)
-		out := strings.ReplaceAll(string(assets()[name]), "__TUIOS_COMMAND__", string(cmd))
-		out = strings.ReplaceAll(out, "__TUIOS_VERSION__", strconv.Itoa(t.Version))
-		out = strings.ReplaceAll(out, "__TUIOS_HARNESS__", t.ID)
-		out = strings.ReplaceAll(out, "__TUIOS_NAME__", t.Name)
-		return []byte(out)
+func renderTemplate(name string) func(t *Target, run Runner) []byte {
+	return func(t *Target, run Runner) []byte {
+		return renderSource(assets()[name], t, run.Program)
 	}
+}
+
+// renderSource fills a plugin template's placeholders: the tuios command,
+// JSON-quoted, the integration version, the harness id and name, and the
+// socket client (__TUIOS_HOOK_SOCKET__) with the variables it forwards.
+func renderSource(src []byte, t *Target, tuios string) []byte {
+	cmd, _ := jsonx.Marshal(tuios)
+	out := strings.ReplaceAll(string(src), "__TUIOS_COMMAND__", string(cmd))
+	out = strings.ReplaceAll(out, "__TUIOS_VERSION__", strconv.Itoa(t.Version))
+	out = strings.ReplaceAll(out, "__TUIOS_HARNESS__", t.ID)
+	out = strings.ReplaceAll(out, "__TUIOS_NAME__", t.Name)
+	if strings.Contains(out, "__TUIOS_HOOK_SOCKET__") {
+		env, _ := jsonx.Marshal(HookEnv)
+		socket := strings.ReplaceAll(string(assets()[hookSocketSnippet]), "__TUIOS_HOOK_ENV__", string(env))
+		out = strings.Replace(out, "__TUIOS_HOOK_SOCKET__", socket, 1)
+	}
+	return []byte(out)
 }
 
 // renderOpenCodePlugin keeps the legacy entrypoint at its installed path. V1
 // calls server; V2 accepts the definition but reports only from the CLI plugin,
 // since a shared server's environment does not identify the caller's pane.
-func renderOpenCodePlugin(t *Target, tuios string) []byte {
-	out := renderTemplate(openCodePluginTemplate)(t, tuios)
+func renderOpenCodePlugin(t *Target, run Runner) []byte {
+	out := renderTemplate(openCodePluginTemplate)(t, run)
 	return append(out, []byte(`
 export default {
   id: "tuios-agent-state-v1",
@@ -190,9 +215,9 @@ export default {
 
 // renderJSON renders a hook file tuios owns whole, from its events. build
 // makes the object for one event.
-func renderJSON(top map[string]any, build func(command string, ev HookEvent) any) func(t *Target, tuios string) []byte {
-	return func(t *Target, tuios string) []byte {
-		cmd := HookCommand(tuios, t.ID, t.Version)
+func renderJSON(top map[string]any, build func(command string, ev HookEvent) any) func(t *Target, run Runner) []byte {
+	return func(t *Target, run Runner) []byte {
+		cmd := run.command(t.ID, t.Version)
 		hooks := newObject()
 		for _, ev := range t.Events {
 			v, _ := marshalPlain([]any{build(cmd, ev)})
@@ -275,7 +300,10 @@ var targets = []*Target{
 		// on session.status idle, which replaces the deprecated session.idle,
 		// and says why a retry is waiting. Version 5 supports OpenCode V2 with
 		// a client plugin, where the environment identifies the correct pane.
-		ID: OpenCode, Name: "opencode", Binary: "opencode", Version: 5, Reports: ReportsState,
+		// Version 6 sends each event to the daemon's agent-hook-event verb over its
+		// socket and starts tuios agent-hook only for a daemon without it.
+		// Version 7 sends the model and cost the same way (agent-statusline-event).
+		ID: OpenCode, Name: "opencode", Binary: "opencode", Version: 7, Reports: ReportsState,
 		Source:    "https://opencode.ai/v2/docs/cli/plugins (V2 CLI plugin; V1 server entrypoint requires 1.18.29+)",
 		ConfigDir: func(e Env) string { return e.xdgConfig("opencode") },
 		File:      filepath.Join("plugins", "tuios-agent-state.js"),
@@ -290,7 +318,9 @@ var targets = []*Target{
 		// Version 2 reports a question asked with ask_user_choice as
 		// needs_input, when its tool.call answer cannot change what Amp
 		// permits.
-		ID: Amp, Name: "Amp", Binary: "amp", Version: 2, Reports: ReportsState,
+		// Version 3 sends each event to the daemon's agent-hook-event verb over its
+		// socket and starts tuios agent-hook only for a daemon without it.
+		ID: Amp, Name: "Amp", Binary: "amp", Version: 3, Reports: ReportsState,
 		Source:    "https://ampcode.com/manual/plugin-api (TypeScript plugins run by Bun from ~/.config/amp/plugins; session.start, agent.start, agent.end, tool.call, tool.result)",
 		ConfigDir: func(e Env) string { return e.xdgConfig("amp") },
 		File:      filepath.Join("plugins", "tuios-agent-state.ts"),
@@ -405,7 +435,10 @@ var targets = []*Target{
 		// to the Inbox. Version 3: it feeds the model and cost. Version 4: it
 		// ends a turn on session.status idle. Version 5 updates the shared
 		// template with optional cancellation for the OpenCode V2 client.
-		ID: Kilo, Name: "Kilo", Binary: "kilo", Version: 5, Reports: ReportsState,
+		// Version 6 sends each event to the daemon's agent-hook-event verb over its
+		// socket and starts tuios agent-hook only for a daemon without it.
+		// Version 7 sends the model and cost the same way (agent-statusline-event).
+		ID: Kilo, Name: "Kilo", Binary: "kilo", Version: 7, Reports: ReportsState,
 		Source:    "herdr src/integration/assets/kilo (Kilo Code CLI is an opencode fork; plugins load from ~/.config/kilo/plugin)",
 		ConfigDir: func(e Env) string { return e.xdgConfig("kilo") },
 		File:      filepath.Join("plugin", "tuios-agent-state.js"),
@@ -433,8 +466,9 @@ var targets = []*Target{
 		// reports nothing (its rows ride the async and child-status events),
 		// a foreground run's id keeps to the daemon's id alphabet, and a
 		// subagent report does not suppress the parent transcript_update
-		// behind it.
-		ID: Pi, Name: "Pi", Binary: "pi", Version: 4, Reports: ReportsState,
+		// behind it. Version 5 sends each event to the daemon's agent-hook-event verb over its
+		// socket and starts tuios agent-hook only for a daemon without it.
+		ID: Pi, Name: "Pi", Binary: "pi", Version: 5, Reports: ReportsState,
 		Source:    "herdr src/integration/assets/pi (TypeScript extensions load from ~/.pi/agent/extensions, or PI_CODING_AGENT_DIR/extensions)",
 		ConfigDir: func(e Env) string { return e.dirFromEnv("PI_CODING_AGENT_DIR", ".pi", "agent") },
 		File:      filepath.Join("extensions", "tuios-agent-state.ts"),
@@ -443,7 +477,9 @@ var targets = []*Target{
 	{
 		// OMP uses Pi's extension shape but its own directory and lifecycle
 		// events. A Pi install must not be overwritten by an OMP install.
-		ID: OMP, Name: "oh-my-pi", Binary: "omp", Version: 1, Reports: ReportsState,
+		// Version 2 sends each event to the daemon's agent-hook-event verb over its
+		// socket and starts tuios agent-hook only for a daemon without it.
+		ID: OMP, Name: "oh-my-pi", Binary: "omp", Version: 2, Reports: ReportsState,
 		Source:    "https://github.com/can1357/oh-my-pi/blob/main/docs/extension-loading.md (TypeScript extensions load from ~/.omp/agent/extensions, or PI_CODING_AGENT_DIR/extensions)",
 		ConfigDir: func(e Env) string { return e.dirFromEnv("PI_CODING_AGENT_DIR", ".omp", "agent") },
 		File:      filepath.Join("extensions", "tuios-omp-agent-state.ts"),
@@ -476,6 +512,18 @@ var targets = []*Target{
 			{"PermissionRequest", ApprovalHookTimeout * 1000}, {"PostToolUse", 5000},
 			{"PostToolUseFailure", 5000}, {"PermissionDenied", 5000}, {"Notification", 5000},
 			{"Stop", 5000}, {"StopFailure", 5000}, {"SessionEnd", 5000},
+		},
+	},
+	{
+		ID: Vibe, Name: "Mistral Vibe", Binary: "vibe", Version: 1, Reports: ReportsState,
+		Source:    "https://github.com/mistralai/mistral-vibe ([[hooks]] tables in ~/.vibe/hooks.toml or $VIBE_HOME/hooks.toml: name, type, command, timeout in seconds)",
+		ConfigDir: func(e Env) string { return e.dirFromEnv("VIBE_HOME", ".vibe") },
+		File:      "hooks.toml",
+		format:    tomlBlock{named: true},
+		Events: []HookEvent{
+			{"session_start", 5}, {"pre_agent", 5}, {"pre_tool", 5},
+			{"post_tool", 5}, {"notification", 5}, {"post_agent", 5},
+			{"session_end", 5},
 		},
 	},
 }
@@ -525,13 +573,13 @@ func HookCommand(tuios, harnessID string, version int) string {
 // shellWord quotes a program path for the shell a harness runs its hook
 // commands through, and leaves a plain word alone.
 func shellWord(s string) string {
-	if s != "" && !strings.ContainsAny(s, " \t'\"\\$`&|;<>()*?[]{}!#~") {
-		return s
-	}
 	if runtime.GOOS == "windows" {
+		if s != "" && !strings.ContainsAny(s, " \t'\"\\$`&|;<>()*?[]{}!#~") {
+			return s
+		}
 		return `"` + strings.ReplaceAll(s, `"`, `\"`) + `"`
 	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+	return shquote.Word(s)
 }
 
 // Result is what one install or uninstall did.
@@ -576,7 +624,7 @@ func (t *Target) plan(env Env, tuios string, install bool) ([]filePlan, error) {
 		if err != nil {
 			return nil, err
 		}
-		out, changed, remove, err := f.format.apply(t, have, tuios, install)
+		out, changed, remove, err := f.format.apply(t, have, t.runner(env, tuios), install)
 		switch {
 		case errors.Is(err, errNotOurs):
 			return nil, errfmt.Errorf("%s %w", path, err)
@@ -709,6 +757,11 @@ type Status struct {
 	// program status was asked about: an install made with --command. It is
 	// not out of date.
 	OtherProgram bool `json:"other_program,omitempty"`
+	// Differs says, in words, how an install of this build's version differs
+	// from the one this tuios writes: a hook missing, a hook too many, or a
+	// command of another shape. It is empty when the install is current or
+	// carries another version, which the version itself explains.
+	Differs []string `json:"differs,omitempty"`
 	// Unreadable says a file of the integration could not be read or parsed,
 	// so the rest of the status is not known. Notes says which file.
 	Unreadable  bool     `json:"unreadable,omitempty"`
@@ -795,6 +848,9 @@ func (t *Target) Status(env Env, tuios string) Status {
 				break
 			}
 		}
+		if !st.OtherProgram && st.Version == st.WantVersion {
+			st.Differs = t.differences(env, files, tuios)
+		}
 	}
 	st.Notes = append(st.Notes, t.notes(env)...)
 	return st
@@ -806,7 +862,7 @@ func (t *Target) Status(env Env, tuios string) Status {
 func (t *Target) stateOf(env Env, files [][]byte, tuios string) (installed, current bool, version int, err error) {
 	allCurrent := true
 	for i, f := range t.files(env) {
-		ins, cur, v, err := f.format.state(t, files[i], tuios)
+		ins, cur, v, err := f.format.state(t, files[i], t.runner(env, tuios))
 		if err != nil {
 			return false, false, 0, errfmt.Errorf("cannot parse %s: %w", filepath.Join(t.ConfigDir(env), f.file), err)
 		}
@@ -819,11 +875,37 @@ func (t *Target) stateOf(env Env, files [][]byte, tuios string) (installed, curr
 	return installed, installed && allCurrent, version, nil
 }
 
+// differences asks each hook file how it differs from what tuios would
+// write. A file whose format cannot say is named whole.
+func (t *Target) differences(env Env, files [][]byte, tuios string) []string {
+	run := t.runner(env, tuios)
+	var out []string
+	for i, f := range t.files(env) {
+		if _, cur, _, err := f.format.state(t, files[i], run); err != nil || cur {
+			continue
+		}
+		path := filepath.Join(t.ConfigDir(env), f.file)
+		d, ok := f.format.(hookDiffer)
+		if !ok || files[i] == nil {
+			out = append(out, path+" is not the file this tuios writes")
+			continue
+		}
+		words, err := d.differs(t, files[i], run)
+		if err != nil || len(words) == 0 {
+			out = append(out, path+" is not the file this tuios writes")
+			continue
+		}
+		out = append(out, words...)
+	}
+	return out
+}
+
 // installedPrograms lists the programs the integration's files name for its
 // hooks, in the order found: the program word before "agent-hook <id>
-// --integration" in a hook command, and the TUIOS constant a plugin sets.
+// --integration" in a hook command (in a forwarder line, its last fallback),
+// and the TUIOS constant a plugin sets.
 func installedPrograms(t *Target, files [][]byte) []string {
-	hook := regexp.MustCompile(`"((?:[^"\\]|\\.)*?) agent-hook ` + regexp.QuoteMeta(t.ID) + ` ` + managedMarker + ` \d+"`)
+	hook := regexp.MustCompile(`"((?:[^"\\]|\\.)*? agent-hook ` + regexp.QuoteMeta(t.ID) + ` ` + managedMarker + ` \d+'?)"`)
 	var out []string
 	add := func(p string) {
 		p = unshellWord(strings.TrimPrefix(p, "& "))
@@ -839,13 +921,33 @@ func installedPrograms(t *Target, files [][]byte) []string {
 			}
 		}
 		for _, m := range hook.FindAllSubmatch(data, -1) {
-			var p string
-			if jsonx.Unmarshal([]byte(`"`+string(m[1])+`"`), &p) == nil {
-				add(p)
+			var cmd string
+			if jsonx.Unmarshal([]byte(`"`+string(m[1])+`"`), &cmd) == nil {
+				add(hookProgram(cmd, t.ID))
 			}
 		}
 	}
 	return out
+}
+
+// hookProgram is the program a managed hook command runs tuios as, still
+// quoted for the shell: the word before "agent-hook <id>", or, in a forwarder
+// line (sh -c '<script>'), that word in the script's last fallback.
+func hookProgram(cmd, id string) string {
+	if strings.HasPrefix(cmd, "sh -c ") {
+		words, err := splitWords(cmd)
+		if err != nil || len(words) < 3 {
+			return ""
+		}
+		cmd = words[2]
+		if i := strings.LastIndex(cmd, "| exec "); i >= 0 {
+			cmd = cmd[i+len("| exec "):]
+		}
+	}
+	if i := strings.LastIndex(cmd, " agent-hook "+id+" "); i >= 0 {
+		return cmd[:i]
+	}
+	return ""
 }
 
 // pluginProgramRe finds the program a plugin template was rendered with.
@@ -925,4 +1027,13 @@ func codexHooksDisabled(toml string) bool {
 		}
 	}
 	return false
+}
+
+// runner is how t's hooks run tuios on env's machine.
+func (t *Target) runner(env Env, tuios string) Runner {
+	run := Runner{Program: tuios}
+	if env.HookSocket != nil {
+		run.Socket = env.HookSocket()
+	}
+	return run
 }

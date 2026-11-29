@@ -53,6 +53,7 @@ for itself, and it changes only the card it holds unless it holds admin.`,
 		newTaskAddCommand(), newTaskListCommand(), newTaskGetCommand(), newTaskClaimCommand(),
 		newTaskDoneCommand(), newTaskStageCommand(), newTaskBlockCommand(), newTaskReleaseCommand(),
 		newTaskRemoveCommand(), newTaskDispatchCommand(),
+		newTaskAttachCommand(), newTaskAttachmentsCommand(), newTaskDetachCommand(), newTaskAttachmentCommand(),
 	)
 	return cmd
 }
@@ -64,9 +65,8 @@ type taskFlags struct {
 }
 
 func (f *taskFlags) register(cmd *cobra.Command) {
-	cmd.Flags().StringVarP(&f.session, "session", "s", "", "Session of the cards (default: this pane's, else the most recently active)")
-	cmd.Flags().BoolVar(&f.json, "json", false, "Output result as JSON")
-	_ = cmd.RegisterFlagCompletionFunc("session", completeSessionNames)
+	addSessionFlag(cmd, &f.session, "Session of the cards (default: this pane's, else the most recently active)")
+	addJSONFlag(cmd, &f.json)
 }
 
 // taskRow is one card as the task verbs return it.
@@ -91,11 +91,12 @@ type taskRow struct {
 		Reason string `json:"reason"`
 		By     string `json:"by"`
 	} `json:"blocked"`
-	Attempts int                 `json:"attempts"`
-	Note     string              `json:"note"`
-	Verify   *session.TaskVerify `json:"verify"`
-	Prompt   string              `json:"prompt"`
-	History  []struct {
+	Attempts    int                 `json:"attempts"`
+	Note        string              `json:"note"`
+	Verify      *session.TaskVerify `json:"verify"`
+	Prompt      string              `json:"prompt"`
+	Attachments []taskAttachment    `json:"attachments"`
+	History     []struct {
 		Action string `json:"action"`
 		By     string `json:"by"`
 		At     int64  `json:"at"`
@@ -177,15 +178,10 @@ func forwardTaskCall(f taskFlags, host, sess, verb string, params map[string]any
 	if sess == "" {
 		return errfmt.Errorf("name the session of the card on %s: -s %s:SESSION (tuios task ls --project . --hosts lists them)", host, host)
 	}
-	client, err := dialVerb()
+	params["host"], params["session"] = host, sess
+	raw, err := localVerb(verb, params, 0, f.json)
 	if err != nil {
 		return err
-	}
-	defer client.Close()
-	params["host"], params["session"] = host, sess
-	raw, err := client.Call(verb, params)
-	if err != nil {
-		return reportVerbError(explainVerbError(verb, err), f.json)
 	}
 	if f.json {
 		_, err := os.Stdout.Write(append(raw, '\n'))
@@ -375,11 +371,6 @@ func runTaskList(w io.Writer, f taskFlags, stage string, open, allSessions bool)
 // runProjectTaskList lists one project's cards from every session here, and
 // with hosts from every linked machine.
 func runProjectTaskList(w io.Writer, f taskFlags, project, stage string, open, hosts bool) error {
-	client, err := dialVerb()
-	if err != nil {
-		return err
-	}
-	defer client.Close()
 	params := map[string]any{"project": project}
 	if stage != "" {
 		params["stage"] = stage
@@ -390,9 +381,9 @@ func runProjectTaskList(w io.Writer, f taskFlags, project, stage string, open, h
 	if hosts {
 		params["hosts"] = true
 	}
-	raw, err := client.Call("list-tasks", params)
+	raw, err := localVerb("list-tasks", params, 0, f.json)
 	if err != nil {
-		return reportVerbError(explainVerbError("list-tasks", err), f.json)
+		return err
 	}
 	if f.json {
 		_, err := w.Write(append(raw, '\n'))
@@ -470,7 +461,7 @@ func newTaskGetCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "get ID",
 		Short: "Show one task card whole",
-		Long:  `Show one task card: its stage, holder, block, prompt and history.`,
+		Long:  `Show one task card: its stage, holder, block, prompt, attachments and history.`,
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return callTask(f, "", "get-task", map[string]any{"id": args[0]}, describeTask)
@@ -505,6 +496,7 @@ func describeTask(r taskRow, on string) string {
 			fmt.Fprintf(&b, "  %s\n", plainLine(line))
 		}
 	}
+	describeAttachments(&b, r.Attachments)
 	if len(r.History) > 0 {
 		b.WriteString("\nHistory:\n")
 		for _, h := range r.History {
@@ -559,8 +551,8 @@ nothing to take, it fails with no_task.`,
 		},
 	}
 	f.register(cmd)
-	cmd.Flags().BoolVar(&next, "next", false, "Take the oldest open card no pane holds")
-	cmd.Flags().StringVarP(&window, "window", "w", "", "The pane that takes the card, by name or id (default: this pane)")
+	cmd.Flags().BoolVar(&next, "next", false, "Take the oldest open card no pane holds, leaving out the cards added with --ask-first")
+	addWindowFlag(cmd, &window, "The pane that takes the card, by name or id (default: this pane)")
 	return cmd
 }
 
@@ -662,9 +654,9 @@ func newTaskBlockCommand() *cobra.Command {
 		Use:   "block ID [REASON...] [--clear]",
 		Short: "Mark a task card stuck, or lift the mark",
 		Long: `Mark a task card stuck, with what it waits on, or with --clear lift the mark. A
-blocked card keeps its holder and its stage, and claim --next skips it. To let
-a card go, use 'tuios task release'. From inside a pane, only the card the pane
-holds.`,
+blocked card keeps its holder and its stage, and claim --next skips it. A done
+card cannot be blocked. To let a card go, use 'tuios task release'. From inside
+a pane, only the card the pane holds.`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			reason := strings.Join(args[1:], " ")

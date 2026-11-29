@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/dockengine"
+	"github.com/Gaurav-Gosain/tuios/internal/scrollback"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/agentseen"
@@ -25,9 +26,10 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/pastebuf"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
-	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
 	"github.com/Gaurav-Gosain/tuios/internal/tape"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
+	"github.com/Gaurav-Gosain/tuios/internal/termio"
+	"github.com/Gaurav-Gosain/tuios/internal/textedit"
 	"github.com/Gaurav-Gosain/tuios/internal/ui"
 	"github.com/Gaurav-Gosain/tuios/pkg/applist"
 	"github.com/google/uuid"
@@ -405,11 +407,15 @@ type OS struct {
 	BSPIDToWindowID    map[int]string // Reverse of WindowToBSPID: BSP integer ID to window UUID (speed-up for GetWindowByIntID)
 	NextBSPWindowID    int            // Next BSP window ID to assign (starts at 1)
 	RenameKind         RenameKind     // What the open rename editor targets (RenameNone when closed)
-	RenameBuffer       string         // Buffer for new window name
+	rename             textedit.Line  // the rename editor's text and caret
 	RenameTargetID     string         // Window the rename in flight applies to
-	renameHit          overlay.Rect   // Where the dialog was drawn, in screen cells
-	renameClearHit     overlay.Rect   // Where its clear hint was drawn, in screen cells
-	PrefixActive       bool           // True when prefix key was pressed (tmux-style)
+	// renameMachine is the machine of a session rename on a machine other
+	// than the attached one, and renameSeed the name it opened with. Both are
+	// empty for every other rename.
+	renameMachine, renameSeed string
+	renameHit                 overlay.Rect // Where the dialog was drawn, in screen cells
+	renameClearHit            overlay.Rect // Where its clear hint was drawn, in screen cells
+	PrefixActive              bool         // True when prefix key was pressed (tmux-style)
 	// SubMenu is the leader sub-menu open now (leader, then w, m, t, D, T, L
 	// or the tuios menu key), SubMenuNone when none is.
 	SubMenu        SubMenu
@@ -419,11 +425,17 @@ type OS struct {
 	LockHeld bool
 	// nest is true while nest mode gives the focused pane every key, the
 	// leader too. See nest_mode.go.
-	nest                   bool
+	nest bool
+	// windowModeNoted is set once the client has said that window mode is
+	// off. See window_mode_off.go.
+	windowModeNoted bool
+	// keyModes are the key modes that are on, the top one last. See
+	// key_modes.go.
+	keyModes               []string
 	HelpScrollOffset       int                           // Scroll offset for help menu
 	HelpCategory           int                           // Current help category index (for left/right navigation)
 	HelpSearchMode         bool                          // True when help search is active
-	HelpSearchQuery        string                        // Current search query in help menu
+	helpSearch             textedit.Line                 // the help search line, with its caret
 	CurrentWorkspace       int                           // Current active workspace (1-9)
 	NumWorkspaces          int                           // Total number of workspaces
 	WorkspaceFocus         map[int]int                   // Remembers focused window per workspace
@@ -437,8 +449,7 @@ type OS struct {
 	sessionLayoutMode      string                        // The mode the session was created with, the fallback for a workspace the state did not count
 	ShowLogs               bool                          // True when showing log overlay
 	LogMessages            []LogMessage                  // Store log messages
-	LogScrollOffset        int                           // first log row the viewer draws
-	LogSelected            int                           // the log entry the viewer's cursor is on
+	logList                listnav.State                 // the log viewer's cursor and its first drawn row
 	msgView                messageViewState              // the message view, see message_view.go
 	recentMessages         []messageEntry                // the newest messages the dock showed, for prefix+N
 	notifHoverAt           time.Time                     // when the pointer came onto the message block; zero when it is not on it
@@ -449,6 +460,7 @@ type OS struct {
 	notifHit               notifHitZones                 // where the message block was drawn last frame
 	dockWorkspaceHits      []dockWorkspaceHit            // where the dock's workspace pills were drawn last frame
 	dockWorkspaceArrowHits []dockWorkspaceArrowHit       // where the strip's overflow arrows were drawn last frame
+	dockStrip              dockStripMemo                 // the last workspace strip drawn and its key
 	dockWorkspaceScroll    int                           // index of the first workspace pill the strip draws
 	dockWorkspaceScrollFor int                           // the workspace that offset was last pulled into view for
 	dockWorkspaceScrollAt  int                           // the viewport width it was pulled into view at
@@ -459,6 +471,10 @@ type OS struct {
 	notifDrawn             notifDrawn                    // what the last frame showed of the live message
 	dockSessionHover       DockSessionAction             // which session control the pointer is on, DockSessionNone for neither
 	dockCustomHits         []dockCustomHit               // where the custom components were drawn last frame
+	welcomeAsk             bool                          // the first start's welcome question waits for an answer; see welcome_choice.go
+	welcomeHits            []welcomeChoiceHit            // where the welcome choices were drawn last frame
+	dockButtonHover        int                           // the dock button under the pointer, plus one; 0 for none
+	dockButtonsShown       int                           // how many dock buttons the last frame drew before the more button
 	dockPlan               dockPlan                      // which components are on which side, in draw order
 	diagramsTold           map[string]bool               // the diagram types the person heard need the sketch plugin, this session
 	pluginCells            map[string]session.PluginCell // what plugins show on the dock, by name, nil until one does
@@ -481,9 +497,9 @@ type OS struct {
 	// as kind "quit" so hover, click and click-away routing come from the same
 	// machinery as every other overlay. Items are built once per open (see
 	// OpenQuitMenu) so the rows reflect the session state at that moment.
-	ShowQuitMenu          bool
-	QuitMenuSelected      int
-	QuitMenuScroll        int
+	ShowQuitMenu bool
+	// quitList is the quit menu's cursor and window.
+	quitList              listnav.State
 	QuitMenuItems         []QuitMenuItem
 	QuitMenuOtherSessions []string // non-current sessions at open time; [0] is the kill-and-go-next target
 	// Close-session confirmation, the micro-dialog the dock's recessed control
@@ -507,8 +523,9 @@ type OS struct {
 
 	// focusOnlyHidden is, per workspace, the panes the last focus-only press
 	// minimized, by id. See focus_only.go.
-	focusOnlyHidden      map[int][]string
-	SessionCloseSelected int
+	focusOnlyHidden map[int][]string
+	// closeList is the close-session dialog's cursor.
+	closeList listnav.State
 	// SessionCloseWorktreeToll is what the delete-worktree row would take, read
 	// by a round trip after the dialog opened. Nil, or Loaded false, is a toll
 	// that has not landed yet, and the dialog says nothing about the worktree
@@ -554,8 +571,20 @@ type OS struct {
 	cachedSeparatorWidth int         // Width of cached separator
 	cachedSeparatorChar  string      // Glyph the cached separator was built from
 	cachedSeparatorColor color.Color // Rule colour the cached separator was styled in
-	cachedViewContent    string      // Cached full View() output to skip rendering on idle ticks
+	cachedViewContent    viewContent // Cached full View() output to skip rendering on idle ticks
 	renderSkipped        bool        // True when frame-skip fired; View() returns cached content
+	// screen writes this client's frames when it has one; screenSeq counts
+	// the frames that changed a cell. See screen.go.
+	screen    *termio.Screen
+	screenSeq uint64
+	// blank is the blank pane body a lone pane drawn from its emulator is
+	// boxed around, kept for its size. See pane_cells.go.
+	blank struct {
+		s    string
+		w, h int
+	}
+	// hold is the cells the direct pane last drew. See pane_cells.go.
+	directHold paneHold
 	// keepHostPictures says this host has kitty graphics and is not the browser
 	// client, so a frame carries no ED 2. The render sets it and the frame writer reads it. See keepPicturesFrame.
 	keepHostPictures atomic.Bool
@@ -570,6 +599,9 @@ type OS struct {
 	// the panes may hold buffers again. The release is armed only while it is
 	// set, so an idle client releases once and then sleeps.
 	emulatorReleasePending bool
+	// frameBuffersReleaseDue says the next frame served from the cache drops
+	// the canvas. See releaseFrameBuffers.
+	frameBuffersReleaseDue bool
 	// tick is the maintenance tick armed for the next job that is due. See
 	// tick_deadline.go.
 	tick tickTimer
@@ -597,6 +629,9 @@ type OS struct {
 	// wsSlide is the running workspace slide, if any. See
 	// workspace_slide.go.
 	wsSlide workspaceSlide
+	// arriving is set while a workspace switch lays out the workspace it
+	// lands on. See animateWindow.
+	arriving bool
 	// lastInteractionRender is when a motion event last produced a frame.
 	// Motion events arrive faster than a frame can be composed, so this
 	// bounds how often they are allowed to redraw.
@@ -669,6 +704,13 @@ type OS struct {
 	// rail's and the dock's cells are still wanted on the next frame.
 	keepLayerCells bool
 	composeScratch []composedLayer
+	// kept is what the canvas was drawn from, for a frame that keeps it, and
+	// canvasKept says the last frame kept it. frameRows marks the rows composes changed since the screen was last
+	// handed a frame, and frameRowsAll says any row may have. See compose.go.
+	kept         keptCanvas
+	canvasKept   bool
+	frameRows    []bool
+	frameRowsAll bool
 	// railFit is the rail's row budget scratch, reused by every row the rail
 	// draws. See railScratch.
 	railFit railScratch
@@ -698,6 +740,9 @@ type OS struct {
 	// hostPS is whether this client's terminal takes OSC 7501 reports and
 	// what was last sent to it. See host_program_status.go.
 	hostPS hostProgramStatus
+	// hostResume is what this client reported to its terminal with OSC 7577.
+	// See host_program_resume.go.
+	hostResume hostResume
 	// fastPaint is the buffer the fullscreen fast path paints its frame into
 	// while a background it draws is on. See background_fast.go.
 	fastPaint fastPainter
@@ -853,11 +898,14 @@ type OS struct {
 	// taskCapture is the task capture sheet, open or kept as the draft,
 	// taskCaptureClosed says it is kept and not shown, and tcCanvas the
 	// grid it is drawn on. tcFiling is a draft whose add-task call is out,
-	// and tcOpenGen counts the openings, so a read for an earlier one is
+	// tcPending an open of the sheet held until its answer comes, tcPendingGen
+	// counts the held opens, and tcOpenGen counts the openings, so a read for an earlier one is
 	// dropped. See task_capture.go.
 	taskCapture       *taskCapture
 	taskCaptureClosed bool
 	tcFiling          *taskCapture
+	tcPending         *tcPendingOpen
+	tcPendingGen      uint64
 	tcOpenGen         uint64
 	tcCanvas          *ckCanvas
 
@@ -895,6 +943,9 @@ type OS struct {
 	// fileDrag is a row of the rail's files section held by the pointer, on
 	// its way to a pane. See file_drop.go.
 	fileDrag fileDragState
+	// sidebarPressCopy is ctrl or shift held at the last left press, which a
+	// click on a files row reads to copy the path. See NoteSidebarPressCopy.
+	sidebarPressCopy bool
 	// dropLayout is the map the landing rectangle of an edge drop is laid out
 	// into, kept so that working one out does not allocate a map each time.
 	dropLayout map[int]layout.Rect
@@ -917,6 +968,9 @@ type OS struct {
 	// unnamed workspace shows its number, so an absent entry is not a missing
 	// label but the normal case.
 	WorkspaceNames map[int]string
+	// paneIconNames maps a daemon window's ID to the name its program gave
+	// with OSC 1 (session.SessionState.IconNames). See paneIconName.
+	paneIconNames map[string]string
 	// pendingWorkspaceOrder is the order a drag of the dock's pills dropped
 	// them in, shown until the daemon's renumber arrives, so the strip does
 	// not snap back for the length of the round trip. See workspace_order.go.
@@ -947,6 +1001,13 @@ type OS struct {
 	// renderer keeps.
 	SnapshotScrollback int
 	SubscribedPTYs     map[string]bool // Tracks which PTY IDs are currently subscribed (for visibility optimization)
+	// hostEndedTold is the windows whose pane on another machine ended that
+	// this client has told the person about, so each is told once.
+	hostEndedTold map[string]bool
+	// hostKeysLostSeen is the last HostKeysLost this client saw for each
+	// window on another machine, so it tells the person once for each loss
+	// and says nothing of a loss from before it attached.
+	hostKeysLostSeen map[string]int
 	// RestoredStreamSeq is the stream position each pane's snapshot was taken
 	// at, from the restore that precedes the subscribe on the attach path.
 	RestoredStreamSeq map[string]int64
@@ -1088,13 +1149,6 @@ type OS struct {
 	// applying a state, which it shows and does not send. See
 	// layout_tree_sync.go.
 	treeDerived map[int]string
-	// sessionTreeOpsOff is set while the session has tree ops turned off. See
-	// treeOpsOn.
-	sessionTreeOpsOff bool
-	// sessionScratchWSOff is set while the session has scratch workspaces
-	// off: an older daemon, or an older client attached. The scratch
-	// terminal is then a popup, as before. See scratch_legacy.go.
-	sessionScratchWSOff bool
 
 	// daemonLayoutSeen is the newest SessionState.DaemonLayout this client
 	// has applied: the last layout change the daemon made itself that this
@@ -1225,9 +1279,11 @@ type OS struct {
 	// Showkeys overlay: a bottom-right, dock-aware keycast that shows the last
 	// few keypresses as styled pills and expires them after a short timeout. It
 	// renders purely from ShowKeys plus RecentKeys, gated on nothing else.
-	ShowKeys          bool       // True when the showkeys overlay is enabled
-	RecentKeys        []KeyEvent // Ring buffer of recently pressed keys
-	KeyHistoryMaxSize int        // Maximum number of keys to display (default: 5)
+	ShowKeys bool // True when the showkeys overlay is enabled
+	// overrides are this run's flags over the config file. See
+	// OSOptions.Overrides.
+	overrides  config.Overrides
+	RecentKeys []KeyEvent // Ring buffer of recently pressed keys
 	// crash is the recovered panic the crash overlay is showing, or nil.
 	//
 	// It is a snapshot and not a view: nothing in it points back into this
@@ -1321,9 +1377,26 @@ type OS struct {
 	SixelPassthrough *SixelPassthrough
 	// kittySymbols draws kitty images as glyphs on a host without
 	// graphics; see kitty_symbols.go.
-	kittySymbols     kittySymbols
-	TextSizingState  *TextSizingState
+	kittySymbols    kittySymbols
+	TextSizingState *TextSizingState
+	// richSource holds the rich blocks shown as their source, by key, and
+	// blocks the drawings of rich blocks, made again when blockGen moves.
+	// See cockpit_blocks.go.
+	richSource map[string]bool
+	// richPicture holds the Mermaid blocks flipped from the default of
+	// [agents] mermaid, mermaidPics their pictures, and mermaidCellsWait
+	// says a laid out picture waits for its glyphs. See
+	// cockpit_mermaid_pic.go.
+	richPicture      map[string]bool
+	mermaidPics      map[mermaidPicKey]*mermaidPic
+	mermaidCellsWait bool
+	blocks           map[ckBlockKey]*ckBlockDrawing
+	blockGen         int
+	blockView        int
 	PostRenderWriter *PostRenderWriter
+	// settleOwed holds the IDs of the settle probes read since the last
+	// flush. See settle_probe.go.
+	settleOwed []string
 	// cursorPark keeps the host cursor hidden where tuios parks it for
 	// input methods, nil when the writer has no frame hook. See
 	// cursor_park.go.
@@ -1382,6 +1455,20 @@ type OS struct {
 	// review is the review overlay: a pane's diff, its notes, and the
 	// compare view of a fan. See review_overlay.go.
 	review reviewState
+	// reviewFar is the verb connection the review keeps to the attached
+	// host's daemon, so a read or a note is one round trip over the link, not
+	// a new stream. CloseReview closes it.
+	reviewFar tmlFar
+	// reviewLive is the live review's watch on the disk. See review_live.go.
+	reviewLive reviewLive
+	// filesGit is the Files view's git marks, and filesGitLive their watch.
+	// See files_view_git.go.
+	filesGit     filesGitState
+	filesGitLive reviewLive
+	// railGit is the rail files section's git marks, and railGitLive their
+	// watch. See sidebar_files_git.go.
+	railGit     railGitState
+	railGitLive reviewLive
 	// OverlayLeader is a leader pressed while an overlay owned the keyboard,
 	// held for one key to see whether it starts the screenshot chord. Nil when
 	// nothing is held. See routeOverlayScreenshot in internal/input.
@@ -1391,18 +1478,21 @@ type OS struct {
 	hostFocus hostFocusState
 	// Scrollback browser overlay
 	ShowScrollbackBrowser bool
-	ScrollbackBrowser     any // *scrollback.Browser, typed as any to avoid import cycle
+	ScrollbackBrowser     *scrollback.Browser
 	// Command palette overlay
-	ShowCommandPalette     bool
-	fileSearch             bool
-	fileSearchGen          uint64
-	fileSearchCancel       *atomic.Bool
-	fileSearchScanning     bool
-	fileSearchTruncated    bool
-	fileSearchErr          string
-	CommandPaletteQuery    string
-	CommandPaletteSelected int
-	CommandPaletteScroll   int
+	ShowCommandPalette  bool
+	fileSearch          bool
+	fileSearchGen       uint64
+	fileSearchCancel    *atomic.Bool
+	fileSearchScanning  bool
+	fileSearchTruncated bool
+	fileSearchErr       string
+	// fileSearchView says the search was started from the Files view, so a
+	// result goes there. See openFileSearchAt.
+	fileSearchView bool
+	// paletteList is the palette's filter, cursor and window. Its window
+	// counts list rows, headings included. See list_picker.go.
+	paletteList listnav.State
 	// PaletteSessionItems holds the session/window entries built from the
 	// session tree when the palette opens. Built once per open, not per frame:
 	// BuildSessionTree does a blocking daemon round trip in daemon mode, and the
@@ -1424,15 +1514,18 @@ type OS struct {
 	PaletteSettingItems []CommandPaletteItem
 	// Launcher overlay: the programs a session can start, which is a separate
 	// list from the palette's commands (see launcher.go for why).
-	ShowLauncher     bool
-	LauncherQuery    string
-	LauncherSelected int
-	LauncherScroll   int
+	ShowLauncher bool
+	// launcherList is the launcher's filter, cursor and window. See
+	// list_picker.go.
+	launcherList listnav.State
 	// LauncherItems holds one row per known program, rebuilt when a scan lands
 	// rather than per frame: with a few thousand programs on $PATH, rebuilding
 	// per frame is the difference between an overlay that costs nothing to
 	// leave open and one that does not.
 	LauncherItems []LauncherItem
+	// launcherScanned says a scan has landed, so an empty list is a scan that
+	// found nothing rather than one still running.
+	launcherScanned bool
 	// LauncherOpenedAt is when the launcher last opened, which is when its
 	// scan started: "Scanning for programs" waits for the loading delay.
 	LauncherOpenedAt time.Time
@@ -1453,6 +1546,11 @@ type OS struct {
 	// quickLook is the rail's preview of the file under the files cursor.
 	// See quicklook.go.
 	quickLook quickLookState
+	// explorer is the Files view. See files_view.go.
+	explorer explorerState
+	// paths is what the disk said about the paths the pointer stopped on.
+	// See path_links.go.
+	paths pathCache
 	// replyEditorDir is the private folder of the file $EDITOR has open for
 	// a draft, removed when it closes. See inbox_reply_history.go.
 	replyEditorDir string
@@ -1501,13 +1599,6 @@ type OS struct {
 	// agentsSwitchedOff is the agent switch as applyAgentsSwitch last saw
 	// it, so a config change that did not touch it does nothing.
 	agentsSwitchedOff bool
-	// Session switcher overlay
-	ShowSessionSwitcher          bool
-	SessionSwitcherQuery         string
-	SessionSwitcherSelected      int
-	SessionSwitcherScroll        int
-	SessionSwitcherItems         []sessiontree.Node
-	SessionSwitcherConfirmDelete string // non-empty = confirming deletion of this session name
 
 	// FederationHosts is what the daemon last said about the machines in the
 	// [hosts] config table, with the sessions each holds. The rail reads it and
@@ -1566,27 +1657,13 @@ type OS struct {
 	// navLayoutPick is the navigator layout the v key last chose, kept for
 	// the next time the navigator opens. Empty is the configured one.
 	navLayoutPick string
-	// Workspace switcher overlay, scoped to the attached session
-	ShowWorkspaceSwitcher     bool
-	WorkspaceSwitcherQuery    string
-	WorkspaceSwitcherSelected int
-	WorkspaceSwitcherScroll   int
-	WorkspaceSwitcherItems    []WorkspaceItem
 	// buffers is the paste buffer chooser, and pasteBufs the store of a
 	// client with no daemon. See paste_buffers.go.
 	buffers   bufferChooser
 	pasteBufs *pastebuf.Store
-	// buffersDaemonOld is set when the daemon answered unknown_verb to a
-	// buffer verb: it is too old, and pasteBufs keeps the buffers instead.
-	buffersDaemonOld bool
 	// pasteHold holds the keys typed while a paste reads its buffer from
 	// the daemon. See holdKeyForPaste.
 	pasteHold pasteHold
-	// Aggregate view overlay (all windows across workspaces)
-	ShowAggregateView     bool
-	AggregateViewQuery    string
-	AggregateViewSelected int
-	AggregateViewScroll   int
 	// Machine picker overlay: which machine a new window's process runs on.
 	//
 	// A session can hold windows from several machines, and the only way to
@@ -1596,10 +1673,9 @@ type OS struct {
 	// HostPickerPurpose is what the machine picker was opened for: a window or
 	// a session. The list and the keys are the same; only the title and what
 	// enter does differ. See host_picker.go.
-	HostPickerPurpose  HostPickerPurpose
-	HostPickerQuery    string
-	HostPickerSelected int
-	HostPickerScroll   int
+	HostPickerPurpose HostPickerPurpose
+	// hostList is the picker's filter, cursor and window. See list_picker.go.
+	hostList listnav.State
 	// HostPickerItems is the list as it stood when the picker opened. It is
 	// held rather than rebuilt per keystroke so the rows cannot move under the
 	// cursor while somebody is typing: a link coming up mid-search would
@@ -1629,20 +1705,21 @@ type OS struct {
 	pendingScrollColumns map[int][]session.SerializedScrollColumn
 	LayoutPickerItems    []LayoutTemplate
 	// LayoutPickerLoading is true while the picker waits on the daemon's list.
-	LayoutPickerLoading  bool
-	LayoutPickerSelected int
-	LayoutPickerScroll   int
-	LayoutPickerQuery    string
-	LayoutPickerMode     string // "load" or "save"
-	LayoutSaveBuffer     string // Buffer for layout name when saving
+	LayoutPickerLoading bool
+	LayoutPickerMode    string // "load" or "save"
+	// layoutList is the list's filter, cursor and window, and layoutSaveName
+	// the name the layout is saved under. See list_picker.go.
+	layoutList     listnav.State
+	layoutSaveName textedit.Line
 
 	// Settings overlay state.
-	ShowSettings       bool
-	SettingsCategory   int    // active settings category (tab) index
-	SettingsSelected   int    // selected row within the active category
-	SettingsScroll     int    // scroll offset within the active category
-	SettingsEditing    bool   // true while a text setting is being edited inline
-	SettingsEditBuffer string // in-progress text for the setting being edited
+	ShowSettings     bool
+	SettingsCategory int // active settings category (tab) index
+	// settingsList is the row cursor and window within the active category.
+	settingsList    listnav.State
+	SettingsEditing bool // true while a text setting is being edited inline
+	// settingsEdit is the text of the setting being edited, with its caret.
+	settingsEdit textedit.Line
 	// settingsSearch is the search line over every tab. See settings_search.go.
 	settingsSearch settingsSearchState
 	// settingsUndo is the changes made on the settings page, newest last, so
@@ -1665,11 +1742,10 @@ type OS struct {
 	ShowThemePicker bool
 	// presetPicker is the keybind preset picker, and presetHint the welcome
 	// row's suggestion, read from the home folder once.
-	presetPicker        presetPickerState
-	presetHint          *presetSuggestion
-	ThemePickerQuery    string
-	ThemePickerSelected int
-	ThemePickerScroll   int
+	presetPicker presetPickerState
+	presetHint   *presetSuggestion
+	// themeList is the picker's filter, cursor and window. See list_picker.go.
+	themeList           listnav.State
 	ThemePickerOriginal string // theme active when the picker opened, for cancel
 	// ThemePickerShade lists all themes, only dark ones or only light ones.
 	ThemePickerShade int
@@ -1684,6 +1760,9 @@ type OS struct {
 	// themeHook is what the after-theme-change hook last saw. See
 	// theme_hook.go.
 	themeHook themeHookState
+	// themeEvent is the theme this client last reported for the theme
+	// event. See theme_event.go.
+	themeEvent themeEventState
 	// gradient is the focused border's gradient. See border_gradient.go.
 	gradient borderGradient
 	// themeEditor is the theme editor side sheet. See theme_editor.go.
@@ -1693,10 +1772,9 @@ type OS struct {
 	workspaceMarkSet map[int]uint8
 
 	// Glyph picker overlay state, the theme picker's opposite number.
-	ShowGlyphPicker     bool
-	GlyphPickerQuery    string
-	GlyphPickerSelected int
-	GlyphPickerScroll   int
+	ShowGlyphPicker bool
+	// glyphList is the picker's filter, cursor and window. See list_picker.go.
+	glyphList           listnav.State
 	GlyphPickerOriginal string // set active when the picker opened, for cancel
 	// GlyphPickerSamples is one preview per set, built when the picker opens.
 	// Each borrows the active selection to read what its set draws, which is
@@ -1705,10 +1783,9 @@ type OS struct {
 
 	// Screen saver effect picker state. The third of the family, and the one
 	// whose preview is an animation rather than a still: see effect_picker.go.
-	ShowEffectPicker     bool
-	EffectPickerQuery    string
-	EffectPickerSelected int
-	EffectPickerScroll   int
+	ShowEffectPicker bool
+	// effectList is the picker's filter, cursor and window. See list_picker.go.
+	effectList           listnav.State
 	EffectPickerOriginal string // effect set when the picker opened
 	// effectPreview is the animation behind the panel. Unexported for the same
 	// reason the saver's state is: nothing outside this package drives it, and
@@ -1717,16 +1794,16 @@ type OS struct {
 
 	// Dock layout editor state. The dock is three ordered lists, which is the
 	// one thing on the settings page no row can express.
-	ShowDockEditor     bool
-	DockEditorSelected int
-	DockEditorScroll   int
+	ShowDockEditor bool
+	// dockList is the dock editor's cursor and window.
+	dockList           listnav.State
 	DockEditorOriginal dockLists // the lists when it opened, for cancel
 
 	// Rail layout editor state. The rail's sections are one ordered list with a
 	// percent on each entry, which no settings row can hold either.
-	ShowSectionEditor     bool
-	SectionEditorSelected int
-	SectionEditorScroll   int
+	ShowSectionEditor bool
+	// sectionList is the rail section editor's cursor and window.
+	sectionList           listnav.State
 	SectionEditorOriginal string // the layout when it opened, for undo
 
 	// Floating overlay placement + mouse hit-testing. Each overlay kind keeps
@@ -1834,6 +1911,10 @@ type OS struct {
 	// and how far its branch has drifted. Derived state, never persisted and
 	// never synced, refreshed off the render path. See sidebar_git.go.
 	gitView gitView
+	// gitWatch is the watch on gitView's repository, and gitShown says a rail
+	// drew the section on this message. See sidebar_git_watch.go.
+	gitWatch gitWatcher
+	gitShown bool
 	// railCustom is the rail's custom section: whether its command is loaded
 	// in the dock engine, a generation the render cache keys on, and the
 	// per-run context last handed to the engine. See sidebar_custom.go.
@@ -1852,10 +1933,19 @@ type OS struct {
 	// upgradeConfirm is the dialog that asks the person whether a pane may
 	// upgrade the daemon. See upgrade_confirm.go.
 	upgradeConfirm upgradeConfirmState
+	// prompt is the prompt the palette shows. See prompt.go.
+	prompt promptState
 	// pressingTapeKeys is true while a tape's Press runs keys through the
 	// input handler (PressKeys). Those keys are not the person's: the
 	// plugin approval dialog ignores them.
 	pressingTapeKeys bool
+	// runningScriptAction is true while RunAction runs an action for a tape,
+	// run-command or another program. The action is not the person's: a
+	// Reload config run that way does not turn on a new hook.
+	runningScriptAction bool
+	// hooksWaitTold is set once the client has said that config.toml has a
+	// hook that waits for Reload config. See hook_reload.go.
+	hooksWaitTold bool
 	// fileClip is what a copy or a cut in the files section captured, waiting
 	// for a paste. It holds paths and no bytes, so it costs nothing to carry.
 	fileClip fileClipboard
@@ -2103,6 +2193,9 @@ type OS struct {
 	// input that changes the rows, so a frame drawn for an unrelated reason (a
 	// pane printing output) does not rebuild and restyle the whole rail.
 	sidebarCache sidebarRenderCache
+	// railNow is the clock of the rail being keyed and built, set for the
+	// length of sidebarPanelLines. See railClock.
+	railNow time.Time
 	// The second edge keeps its render cache and recorded hits separate from
 	// the original rail. sidebarDrawing is set only during the synchronous
 	// render pass for that edge, never across an Update or background run.
@@ -2172,6 +2265,9 @@ type OS struct {
 	// gap between the menu closing and its row's action being dispatched. See
 	// TakeMenuWorkspace.
 	menuWorkspace int
+	// menuFrom is the menu a row was taken from, so a submenu row opens the
+	// submenu at its anchor and on its target. See OpenSubmenu.
+	menuFrom *ContextMenu
 	// menuSession carries the session a rail row's menu was opened on, the same
 	// way menuWorkspace carries a pill's. See TakeMenuSession.
 	menuSession string
@@ -2282,6 +2378,11 @@ type Notification struct {
 	// Source names where the message came from, resolved when it was raised.
 	// Empty means tuios itself. See notifSourceName.
 	Source string
+
+	// Ambient marks a notice tuios raises on its own about what changed
+	// around this client. It never covers a live message that is not
+	// ambient. See queueNotification.
+	Ambient bool
 }
 
 // NotifTarget names the pane a message came from. The workspace is deliberately
@@ -2319,6 +2420,11 @@ type NotifTarget struct {
 	// machine: the ssh target Never stores, the destination Add sets up, and
 	// the name the message shows. See machine_offer.go.
 	OfferTarget, OfferDest, OfferMachine string
+	// InboxItems is the ids of the Inbox items an alert is about, joined by
+	// spaces. The message leaves the dock when the last of them closes, so
+	// an alert does not stay after what it announced is over. See
+	// clearClosedInboxAlerts.
+	InboxItems string
 }
 
 // LogMessage represents a log entry with timestamp and level.
@@ -2453,6 +2559,11 @@ func (m *OS) rebuildForSession(state *session.SessionState, savedWidth, savedHei
 		if w.DaemonMode && w.PTYID != "" {
 			m.DaemonClient.UnsubscribePTY(w.PTYID)
 		}
+		// The host lets go of the pane's images. A switch back restores the
+		// pane from the daemon, images and all (kitty_replay.go).
+		if m.KittyPassthrough != nil {
+			m.KittyPassthrough.OnWindowClose(w.ID)
+		}
 		w.Close()
 	}
 
@@ -2585,6 +2696,10 @@ func (m *OS) Cleanup() {
 		m.FireDetached()
 	}
 
+	// A move on the rail the person made just before the client went, and
+	// the client had not sent yet.
+	m.flushSessionOrders(time.Second)
+
 	m.stopSidebarSessions()
 	// The copy of an image the desktop viewer was given.
 	m.replyPreview.removeOpened()
@@ -2595,6 +2710,10 @@ func (m *OS) Cleanup() {
 	m.endOmarchyFollow()
 	m.endInboxWatch()
 	m.endTransfersWatch()
+	// The git watch first: it nudges the files watch's channel, which
+	// stopFileWatch closes.
+	m.stopGitWatch()
+	m.stopRailGitWatch()
 	m.stopFileWatch()
 	m.stopThreadWatch()
 	// Ends every listener command the model armed, and the video frame writer.

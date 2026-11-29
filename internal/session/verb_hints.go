@@ -7,7 +7,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Gaurav-Gosain/tuios/internal/shquote"
+
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/herdrplugin"
 )
 
 // This file carries the machine-readable remedy surface of the verb protocol.
@@ -45,7 +48,7 @@ var (
 	// implemented without guessing at row boundaries.
 	// WaitConditionNames are the conditions wait-for understands. It is exported
 	// so the CLI offers exactly this set and cannot drift from the daemon's.
-	WaitConditionNames = []string{"session-exists", "window-output", "window-exit", "window-idle", "agent-state", "agent-message", waitCommandFinished}
+	WaitConditionNames = []string{"session-exists", "window-output", "window-exit", "window-idle", "agent-state", "agent-message", waitCommandFinished, "hold-released", waitPid, waitFile}
 
 	retiredCaptureSources = map[string]string{
 		"recent-unwrapped": "unwrapped capture is not implemented. It returned the same physical rows as \"recent\" without unwrapping them",
@@ -64,7 +67,7 @@ var (
 		EventAgentActivity, EventTranscript, EventTransfer, EventTransferProgress, EventTransferFile,
 		EventDaemonUpgraded,
 		EventTML, EventTMLSurface, EventTaskClaimed, EventTaskFinished, EventTaskChanged, EventTaskDispatch, EventFanVerdict, EventOptionSet,
-		EventKeepAwake, EventWorktreeRemoved,
+		EventKeepAwake, EventWorktreeRemoved, EventTheme, EventHoldChanged,
 	}
 	// knownEventTypes are the event types a subscribe filter can name.
 	knownEventTypes = EventTypeNames
@@ -85,6 +88,10 @@ var errorCodeCatalog = []struct {
 	{ErrVerbFanExists, "fan was given the name of a fan that exists in the repository. Choose another name, or pass join with a session of that fan to add attempts to it on purpose."},
 	{ErrVerbWindowNotFound, "The window target did not resolve. The hint lists the addressable windows."},
 	{ErrVerbNoWindows, "The session exists but holds no windows to act on."},
+	{ErrVerbLeaseExpired, "On a stream-pane connection, as an E frame: the client sent no L frame within the lease time, so its lease on the pane's size was released. Send an L frame to hold the pane again."},
+	{herdrplugin.ErrPluginNeedsApproval, "In a plugin's error, as tuios plugins list and plugins info report it: the plugin waits for the person's approval on this machine, so it does not run. tuios plugins approve ID gives it."},
+	{herdrplugin.ErrPluginAdminNotApproved, "In a plugin's error: the plugin asks for the admin grant, and the approval on this machine does not cover it or the files its commands name changed. tuios plugins approve ID --grant admin, from a terminal outside tuios, gives it."},
+	{herdrplugin.ErrPluginIDShadowed, "In a plugin's error: another plugin with the same id was found first, so this copy does not run."},
 	{ErrVerbPTYNotFound, "The target window has no live PTY. Its shell has already exited."},
 	{ErrVerbNeedsClient, "The verb needs an attached client to render it, and none is attached."},
 	{ErrVerbOptionNotFound, "No option by that path exists. The hint carries the closest match and the full path list. list-options describes them."},
@@ -109,6 +116,7 @@ var errorCodeCatalog = []struct {
 	{ErrVerbProtocolMismatch, "The caller's protocol version is outside the range this daemon accepts."},
 	{ErrVerbUnknownHost, "No host by that name is configured. The hint lists the hosts that are. A host name is matched exactly, so nothing is guessed."},
 	{ErrVerbHostUnreachable, "The host is configured and is not answering. Nothing was queued. Read the host's status with list-hosts."},
+	{ErrVerbPaneEnded, "The window's pane ran on another machine and cannot come back: that machine's daemon no longer has it, or the link stayed down past the time it was kept for. Nothing was sent. list-windows shows it as ended with the reason; close the window, or open a new one there."},
 	{ErrVerbHostRefused, "The host's link is up and cannot take another connection. Close one of the connections to it and try again."},
 	{ErrVerbUnknownPane, "This daemon is not running a pane with that id. The pane was real and is gone, so drop it rather than correct it."},
 	{ErrVerbNotWorktree, "The session is not in a git worktree, so there is nothing to remove or diff."},
@@ -126,12 +134,20 @@ var errorCodeCatalog = []struct {
 	{ErrVerbNoRemote, "ship-push or ship-pr found no remote to push to, or not the one named. Nothing was pushed. Add a remote, or name one with remote."},
 	{ErrVerbGhUnavailable, "ship-pr or ship-status needs the gh CLI, and it is not installed or not logged in. Nothing was pushed or opened. Install gh and run gh auth login."},
 	{ErrVerbNoCheckpoint, "The pane has no checkpoint by that number, or none at all. Nothing was read or changed. The hint lists the checkpoints it has. list-checkpoints lists them too."},
-	{ErrVerbHunkChanged, "review-stage did not find the file or the hunk in the diff now. Nothing was changed. Read the diff again with review-diff and the same index and context."},
+	{ErrVerbHunkChanged, "review-stage or review-revert did not find the file or the hunk in the diff now, as it was read. Nothing was changed. Read the diff again with review-diff and the same index, base and context."},
 	{ErrVerbIndexChanged, "review-stage did not undo the call: the index changed after it. Nothing was changed. Read the diff again with review-diff."},
-	{ErrVerbWholeFileOnly, "review-stage stages a rename, a binary file or a very large file only whole. Nothing was changed. Leave hunk and lines out."},
+	{ErrVerbWholeFileOnly, "review-stage stages a rename, a binary file or a very large file only whole, and review-revert does not revert one. Nothing was changed. Leave hunk and lines out to stage it."},
+	{ErrVerbAgentWriting, "review-revert refused: an agent that made a line of the hunk works now, and a revert would race its next edit. Nothing was changed. Revert it once the agent is at rest, or send it a note."},
+	{ErrVerbRevertChanged, "review-revert did not undo the revert: the file changed since, or the daemon no longer keeps that revert. Nothing was changed. Read the diff again with review-diff."},
 	{ErrVerbNoNotes, "send-review found no unsent review notes for the pane, so nothing was sent. Add one with review-note first."},
+	{ErrVerbNoRecording, "stop-recording or mark-recording named a pane that is not being recorded, or whose recording ended. Nothing changed. list-recordings shows the recordings that run."},
 	{ErrVerbNoBuffer, "No paste buffer has the name given, or there are no paste buffers when none was named. Nothing was read, pasted or deleted. list-buffers shows the names."},
 	{ErrVerbTaskHeld, "claim-task named a card another pane holds. Nothing changed. Claim another with next, or wait for task-changed released."},
+	{ErrVerbHeld, "Another holder has the hold: take-hold or check-hold named a held hold, or release-hold named another holder's hold without force. Nothing changed. The message names the holder, the reason and the age. Wait with wait-for hold-released, or ask the holder."},
+	{ErrVerbTaskDone, "block-task named a card that is done. Nothing changed. Move the card to another stage first."},
+	{ErrVerbAttachmentTooLarge, "attach-task refused a file over [tasks] attachment_max_mib, or one that would take the session's card files over attachment_session_mib. Nothing was attached. The message names the size and the limit."},
+	{ErrVerbAttachmentLimit, "attach-task refused: the card holds [tasks] attachments_per_card attachments already. Nothing was attached. Detach one with detach-task first."},
+	{ErrVerbNoAttachment, "The task card has no attachment by the name given. Nothing was read or changed. get-task lists the card's attachments."},
 	{ErrVerbNoTask, "The task card named does not exist in the session, or claim-task next found no card to take: every open card is held or blocked. The hint points at tuios task ls."},
 	{ErrVerbQueueFull, "The pane's delivery queue holds as many messages as [agents.queue] max allows. Nothing was queued. Wait for the agent to take one, or drop one with cancel-queued."},
 	{ErrVerbEditUnreviewed, "An allow for a held edit was refused because edit_sha did not name the digest of the body the hold serves. Nothing was answered and the hold runs on. Read the body with get-approval, or answer in the pane."},
@@ -145,6 +161,7 @@ var errorCodeCatalog = []struct {
 	{ErrVerbHashMismatch, "A copy's bytes did not match the original's sha256, so the copy was removed and nothing was put in place. The transfer starts that file again once by itself."},
 	{ErrVerbCrossDevice, "file-rename cannot move a path to another disk. Nothing was moved. Copy it with transfer-start and move set."},
 	{ErrVerbDiskFull, "The disk had no room for the write. What was written stays in the part file. Free space, then resume the transfer."},
+	{ErrVerbNoTrash, "file-trash on a machine with no trash tuios can use, such as Windows. Nothing was moved. Remove the path with file-remove to delete it for good."},
 	{ErrVerbSourceChanged, "A file changed on its machine while it was copied: its size or time is not what the copy started from. Nothing was put in place for it. Copy it again when it is not being written."},
 	{ErrVerbNoTransfer, "No transfer has that id. Finished transfers leave the list after 30 minutes. transfer-list shows the ids."},
 	{ErrVerbSameSession, "move-window was given to_session, and the window is already in that session. Nothing moved. Name another session, or leave out to_session and give workspace."},
@@ -153,7 +170,7 @@ var errorCodeCatalog = []struct {
 	{ErrVerbDaemonUpgrading, "A live upgrade replaced the daemon's image while it worked on, or waited in, this call. The connection closes after it. A call that reads or waits can be made again: the new image answers, with the same panes. A call that changes something, such as fan or send-text, may have partly run, so check what it did before calling again."},
 	{ErrVerbInvalidTML, "The TML document does not parse or does not validate. Nothing was opened or changed. The error lists each problem with a JSON Pointer to the node and the fix. Check a document with tuios tml validate."},
 	{ErrVerbNoSurface, "No open TML surface has that id. It closed, or the id is wrong. list-windows names the surface of each TML window."},
-	{ErrVerbTooManySurfaces, "The caller holds as many open TML surfaces as it may: 8 for a pane, and 32 per session for the callers outside the panes. Nothing was opened. Close one with tml-close."},
+	{ErrVerbTooManySurfaces, "The caller holds as many open TML surfaces as it may: one caller holds 8, and the person 32 per session. Nothing was opened. Close one with tml-close."},
 	{ErrVerbNoRowIDs, "pane-history was asked of a pane whose emulator gives its history rows no ids. Nothing was read."},
 	{ErrVerbInternal, "Unexpected server-side failure."},
 }
@@ -437,17 +454,6 @@ func windowChoices(state *SessionState) []string {
 	return out
 }
 
-// cliWord is s as one shell word for a hint command: as it is when it holds
-// only characters a shell leaves alone, else in single quotes.
-func cliWord(s string) string {
-	if s != "" && strings.IndexFunc(s, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("-_.:/@%+=,", r))
-	}) < 0 {
-		return s
-	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-}
-
 // sessionArg is "-s SESSION" for a hint command. Without it the command runs
 // against the most recently active session, which need not be the one the
 // failed call named.
@@ -455,7 +461,7 @@ func sessionArg(sess *Session) string {
 	if sess == nil {
 		return ""
 	}
-	return "-s " + cliWord(sess.Name())
+	return "-s " + shquote.Word(sess.Name())
 }
 
 // paneArgs is "-s SESSION -w WINDOW" for a hint command, so the command
@@ -473,7 +479,7 @@ func paneArgs(sess *Session, windowID string) string {
 			}
 		}
 	}
-	args := "-w " + cliWord(window)
+	args := "-w " + shquote.Word(window)
 	if s := sessionArg(sess); s != "" {
 		args = s + " " + args
 	}

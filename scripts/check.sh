@@ -12,7 +12,8 @@
 # fails the gate):
 #
 #   fmt        gofmt -l and goimports -l
-#   vet        go vet, plus -tags ghostty when libghostty-vt is built
+#   vet        go vet, plus -tags ghostty when libghostty-vt is built for
+#              the pinned release (in $GHOSTTY_VT_CACHE or .ghostty-vt)
 #   lint       golangci-lint with .golangci.yml (staticcheck, errcheck, govet,
 #              ineffassign, unused, gosec); the CI version unless
 #              GOLANGCI_LINT names another command
@@ -22,7 +23,7 @@
 #              go fix -diff ./... prints them as patches
 #   gopls      gopls check on the Go files the branch changed
 #   tidy       go mod tidy -diff for every module, and library-pins.sh check
-#   cross      go build for linux, darwin, windows and freebsd
+#   cross      go build for every OS in scripts/platforms.txt
 #   deadcode   unreachable functions (report)
 #
 # Each check writes its full output under $CHECK_LOG_DIR (default
@@ -32,8 +33,8 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
 
-modules=(. e2e/tui progstatus vt swatch shot tml plot loom sketch)
-cross_goos=(linux darwin windows freebsd)
+modules=(. e2e/tui progstatus vt swatch shot tml plot loom sketch acp harness nitpick progresume plugins/ci)
+mapfile -t cross_goos < <(grep -v '^#' scripts/platforms.txt)
 
 changed=0
 base=origin/main
@@ -79,11 +80,21 @@ GOIMPORTS=${GOIMPORTS:-go run golang.org/x/tools/cmd/goimports@v0.52.0}
 GOPLS=${GOPLS:-go run golang.org/x/tools/gopls@v0.24.0}
 DEADCODE=${DEADCODE:-go run golang.org/x/tools/cmd/deadcode@v0.52.0}
 
-# libghostty-vt, for the -tags ghostty build. A worktree finds the one the
-# main checkout built.
+# libghostty-vt, for the -tags ghostty build. GHOSTTY_VT_CACHE names the
+# folder scripts/ghostty-lib.sh built it in, as it does for that script and
+# for just ghostty-test. Otherwise a worktree finds the one the main checkout
+# built. A build stamped with another version than the one ghostty-lib.sh pins
+# is skipped: the binding compiles against the pinned headers, so an old build
+# fails vet on every branch with errors that name no file of the branch.
 ghostty_pc=""
-for dir in "$root/.ghostty-vt/native/pkgconfig" "$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/../.ghostty-vt/native/pkgconfig"; do
+ghostty_stale=""
+ghostty_want="$(sed -n 's/^GHOSTTY_VT_VERSION=//p' "$root/scripts/ghostty-lib.sh") baseline"
+for dir in ${GHOSTTY_VT_CACHE:+"$GHOSTTY_VT_CACHE/native/pkgconfig"} "$root/.ghostty-vt/native/pkgconfig" "$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/../.ghostty-vt/native/pkgconfig"; do
 	if [ -f "$dir/libghostty-vt-static.pc" ]; then
+		if [ "$(cat "$dir/../.commit" 2>/dev/null)" != "$ghostty_want" ]; then
+			ghostty_stale=${ghostty_stale:-$(cd "$dir/.." && pwd)}
+			continue
+		fi
 		ghostty_pc=$(cd "$dir" && pwd)
 		break
 	fi
@@ -136,8 +147,38 @@ pkgs() {
 		dir=${dir#/}
 		# A package outside the build (testdata, a folder of fixtures) is not one.
 		case "/$dir/" in */testdata/*) continue ;; esac
+		# The root e2e folder is all behind the e2e build tag, so a plain
+		# go vet or golangci-lint names it and fails with "build constraints
+		# exclude all Go files". check_vet runs it with the tag.
+		[ "$mod" = . ] && [ "$dir" = e2e ] && continue
 		echo "./${dir:-.}"
-	done | sort -u
+	done | sort -u | with_files "$mod"
+}
+
+# with_files MODULE keeps the package patterns on stdin that hold a Go file
+# the build reads for this GOOS. A folder of go run files (//go:build ignore),
+# or of files for other systems only, is no package here: go vet,
+# golangci-lint and go build fail on it with "build constraints exclude all Go
+# files".
+with_files() {
+	local mod=$1 abs p
+	mapfile -t p
+	[ ${#p[@]} -eq 0 ] && return 0
+	abs=$(cd "$mod" && pwd)
+	(cd "$mod" && go list -e -f '{{if or .GoFiles .CgoFiles .TestGoFiles .XTestGoFiles}}{{.Dir}}{{end}}' "${p[@]}" 2>/dev/null) |
+		while read -r dir; do
+			[ -n "$dir" ] && echo ".${dir#"$abs"}"
+		done | sort -u
+}
+
+# e2e_root_changed reports whether the scope reaches the root e2e folder.
+e2e_root_changed() {
+	local f
+	[ "$changed" = 0 ] && return 0
+	for f in "${changed_go[@]}"; do
+		case "$f" in e2e/*.go) return 0 ;; esac
+	done
+	return 1
 }
 
 # module_touched MODULE reports whether the scope reaches MODULE's go.mod.
@@ -251,11 +292,21 @@ check_fmt() {
 	return $rc
 }
 
+# ghostty_env sets up the go command for the libghostty-vt in $ghostty_pc,
+# as install.sh and just ghostty-test do (scripts/ghostty-env.sh). Call it in
+# a subshell.
+ghostty_env() {
+	ghostty_root=$root
+	ghostty_native=$ghostty_pc/..
+	. "$root/scripts/ghostty-env.sh"
+}
+
 check_vet() {
 	local rc=0
 	in_modules go vet || rc=1
+	e2e_root_changed && { go vet -tags e2e ./e2e || rc=1; }
 	if [ -n "$ghostty_pc" ]; then
-		PKG_CONFIG_PATH=$ghostty_pc in_modules go vet -tags ghostty || rc=1
+		(ghostty_env && in_modules go vet -tags ghostty) || rc=1
 	fi
 	return $rc
 }
@@ -264,6 +315,9 @@ check_lint() {
 	# The whole of each changed package, not only the changed lines: a change
 	# to one function can raise a finding at its callers.
 	local mod rc=0 p args=(run --timeout 20m)
+	# The root e2e folder is behind the e2e build tag, and the lint workflow
+	# does not read it either (see scripts/ci-changes.sh). vet covers it.
+	e2e_root_changed && [ "$changed" = 1 ] && echo "lint: leaving out ./e2e, which is behind the e2e build tag and not in the lint workflow; vet covers it"
 	for mod in "${modules[@]}"; do
 		# e2e/tui is not in the lint workflow, and its tests are the suite's
 		# own harness. vet and the build still cover it.
@@ -375,7 +429,7 @@ check_cross() {
 		}
 	done
 	if [ -n "$ghostty_pc" ] && [ "$changed" = 0 ]; then
-		PKG_CONFIG_PATH=$ghostty_pc in_build_modules go build -tags ghostty -o /dev/null || rc=1
+		(ghostty_env && in_build_modules go build -tags ghostty -o /dev/null) || rc=1
 	fi
 	return $rc
 }
@@ -412,7 +466,12 @@ if [ "$changed" = 1 ]; then
 else
 	echo "check: every module"
 fi
-[ -z "$ghostty_pc" ] && echo "check: libghostty-vt is not built, so the ghostty build is skipped"
+if [ -z "$ghostty_pc" ] && [ -n "$ghostty_stale" ]; then
+	echo "check: libghostty-vt in $ghostty_stale is not $ghostty_want, so the ghostty build is skipped." \
+		"Rebuild it with GHOSTTY_VT_CACHE=${ghostty_stale%/native} scripts/ghostty-lib.sh native"
+elif [ -z "$ghostty_pc" ]; then
+	echo "check: libghostty-vt is not built, so the ghostty build is skipped"
+fi
 
 run fmt gate check_fmt
 run vet gate check_vet

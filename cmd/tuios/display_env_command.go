@@ -3,11 +3,11 @@ package main
 import (
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 
+	"github.com/Gaurav-Gosain/tuios/internal/shquote"
+
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
-	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/spf13/cobra"
 )
 
@@ -33,7 +33,8 @@ put it in your shell rc:
   eval "$(tuios display-env 2>/dev/null)"
 
 The command prints export lines for WAYLAND_DISPLAY, DISPLAY and XAUTHORITY.
-It prints nothing when the session has no display to give.
+WAYLAND_DISPLAY names the link of the session, also before a client attaches.
+The command prints nothing when the follow is off.
 
 In a pane, the session is the session of the pane. Outside a pane, give it
 with -s.`,
@@ -42,33 +43,19 @@ with -s.`,
   tuios display-env -s work --json`,
 		Args: cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			name := sessionName
-			if name == "" {
-				name = os.Getenv("TUIOS_SESSION")
-			}
+			name := paneSessionOr(sessionName)
 			if name == "" {
 				return errfmt.Errorf("name the session with -s. Outside a pane there is no session to use")
 			}
 			return runDisplayEnv(name, jsonOut)
 		},
 	}
-	cmd.Flags().StringVarP(&sessionName, "session", "s", "", "Session whose display to print (default: the pane's session)")
-	cmd.Flags().BoolVar(&jsonOut, "json", false, "Output as JSON, with the link and the socket it points at")
-	_ = cmd.RegisterFlagCompletionFunc("session", completeSessionNames)
+	addSessionFlag(cmd, &sessionName, "Session whose display to print (default: the pane's session)")
+	addJSONFlag(cmd, &jsonOut, "Output as JSON, with the link and the socket it points at")
 	return cmd
 }
 
 func runDisplayEnv(name string, jsonOut bool) error {
-	client, err := dialVerb()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = client.Close() }()
-
-	raw, err := client.Call("display-env", map[string]any{"session": name})
-	if err != nil {
-		return explainVerbError("display-env", err)
-	}
 	var res struct {
 		Session string            `json:"session"`
 		Follow  bool              `json:"follow"`
@@ -77,14 +64,14 @@ func runDisplayEnv(name string, jsonOut bool) error {
 		Target  string            `json:"target,omitempty"`
 		Env     map[string]string `json:"env"`
 	}
-	if err := jsonx.Unmarshal(raw, &res); err != nil {
-		return errfmt.Errorf("failed to parse response: %w", err)
+	if err := localVerbInto("display-env", map[string]any{"session": name}, 0, false, &res); err != nil {
+		return err
 	}
 	if jsonOut {
 		return printJSON(res)
 	}
 	for _, k := range slices.Sorted(maps.Keys(res.Env)) {
-		fmt.Printf("export %s=%s\n", k, shellQuote(res.Env[k]))
+		fmt.Printf("export %s=%s\n", k, shquote.Quote(res.Env[k]))
 	}
 	return nil
 }

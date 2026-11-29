@@ -6,7 +6,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/layout"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/Gaurav-Gosain/tuios/pkg/fuzzy"
@@ -45,7 +44,17 @@ type ConfigReloadFailedMsg struct {
 // one. What the file does not name is untouched: the focused pane, the mode,
 // where the beam is pointing, and whether this session may write the file at
 // all.
+//
+// A config that arrives this way is not the person's word: a process in a
+// pane can write the file. So a new or changed hook in it waits (see
+// hook_reload.go). ReloadConfigAsked is the way in that can turn one on.
 func (m *OS) ApplyReloadedConfig(cfg *config.UserConfig) tea.Cmd {
+	return m.applyReloadedConfig(cfg, false)
+}
+
+// applyReloadedConfig is ApplyReloadedConfig. byPerson says the person asked
+// for the reload with their own key, which lets a new hook run.
+func (m *OS) applyReloadedConfig(cfg *config.UserConfig, byPerson bool) tea.Cmd {
 	if cfg == nil {
 		return nil
 	}
@@ -57,9 +66,10 @@ func (m *OS) ApplyReloadedConfig(cfg *config.UserConfig) tea.Cmd {
 	// A value set with set-config --no-save stays in force over the file
 	// until the client exits or the option is saved. See config/hold.go.
 	cfg.KeepHolds(m.UserConfig)
+	m.reloadHooks(cfg, byPerson)
 	themeBefore := theme.Generation()
-	config.ApplyAppearanceConfig(cfg, &m.Settings)
-	m.ListKeys = listKeymap(cfg)
+	config.ApplyAppearanceConfig(m.overrides.Config(cfg), &m.Settings)
+	m.ListKeys = config.ListKeymap(cfg)
 	// ApplyAppearanceConfig switches the theme package, which recolours the
 	// chrome, but each pane's emulator holds its own copy of the palette. The
 	// theme picker pushes the new one into every pane (applyTheme); this path
@@ -98,6 +108,8 @@ func (m *OS) ApplyReloadedConfig(cfg *config.UserConfig) tea.Cmd {
 		m.keybinds.report = m.buildKeybindReport()
 		m.keybinds.filtered = nil
 	}
+	// A key mode the new file no longer declares is off.
+	m.PruneKeyModes()
 	// The beam is client-local, so nothing else carries it: without this the
 	// screen and the config disagree about whether it is on, and the next
 	// toggle writes the disagreement back to the file.
@@ -119,9 +131,18 @@ type CommandPaletteItem struct {
 	// Bind names the keybind action the row runs, when it has one. The palette
 	// then shows that action's live key in Shortcut (see liveShortcuts), so a
 	// key moved or unbound in config.toml does not go on showing its default.
-	// Shortcut on such a row is only the fallback for a model with no registry.
-	Bind     string
-	Category string // "Window", "Layout", "Session", "Navigation", "Clipboard"
+	// A Bind row spells no key in Shortcut: defaultShortcuts fills it from the
+	// shipped keymap. Its Shortcut holds only a note, for an action with no
+	// default key ("drag to select").
+	Bind string
+	// shortcutIsKey marks a Shortcut that defaultShortcuts filled with a key,
+	// which liveShortcuts may replace, as opposed to a note it keeps.
+	shortcutIsKey bool
+	Category      string // "Window", "Layout", "Session", "Navigation", "Clipboard"
+	// Also is another name the row is found by, matched like Name but never
+	// drawn. It holds the tmux word for the row, so a tmux user who types
+	// "new pane" finds "New window": a tuios window is a tmux pane.
+	Also string
 	// Match holds the byte offsets in Name that the live query matched, filled
 	// in by FilterCommandPalette so the renderer can underline them without
 	// running the matcher a second time. Nil when nothing was typed, and for a
@@ -131,6 +152,12 @@ type CommandPaletteItem struct {
 	// glyph (sessionPaletteLabel), so the renderer can color the glyph without
 	// putting ANSI into Name, which the fuzzy filter matches raw.
 	AgentState string
+	// promptID is the id of the pick row this row shows, promptOther marks
+	// the row that sends the typed text, and promptMark is the row's mark in
+	// a pick that takes more than one row. See prompt.go.
+	promptID    string
+	promptOther bool
+	promptMark  int8
 	// AgentSeen is the unread bit behind a done AgentState: true once the
 	// person has looked at the pane, which draws idle's mark (agentMark).
 	AgentSeen bool
@@ -153,7 +180,7 @@ type CommandPaletteItem struct {
 }
 
 // GetCommandPaletteItems returns all available commands for the command palette.
-func GetCommandPaletteItems(s *config.Settings) []CommandPaletteItem {
+func GetCommandPaletteItems() []CommandPaletteItem {
 	items := []CommandPaletteItem{
 		// The launcher is its own overlay, and this is the row that opens it.
 		// It is the bridge that keeps "one box finds everything" true as an
@@ -161,7 +188,6 @@ func GetCommandPaletteItems(s *config.Settings) []CommandPaletteItem {
 		// other (see launcher.go).
 		{
 			Name:     "Run a program",
-			Shortcut: "alt+space",
 			Bind:     "launcher",
 			Category: PaletteCategoryRun,
 		},
@@ -171,38 +197,27 @@ func GetCommandPaletteItems(s *config.Settings) []CommandPaletteItem {
 		// one.
 		{
 			Name:     "Start the screen saver",
-			Shortcut: "S",
 			Bind:     "start_screensaver",
 			Category: "View",
 		},
 		{
 			Name:     "Screenshot this window",
-			Shortcut: "prefix+C",
-			Bind:     "prefix_screenshot",
+			Bind:     "screenshot_window",
 			Category: "Window",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				return m, m.ScreenshotFocusedWindow()
-			},
 		},
 		{
 			Name:     "Screenshot a region",
 			Shortcut: "drag to select",
 			Category: "Window",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.BeginCapture(false)
-				return m, nil
-			},
+			Bind:     "screenshot",
 		},
 		{
 			Name:     "Screenshot the screen",
 			Category: "Window",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				return m, m.ScreenshotScreen()
-			},
+			Bind:     "screenshot_screen",
 		},
 		{
 			Name:     "Paste the clipboard image as a file path",
-			Shortcut: "prefix+V",
 			Bind:     "paste_image",
 			Category: "Clipboard",
 		},
@@ -210,61 +225,52 @@ func GetCommandPaletteItems(s *config.Settings) []CommandPaletteItem {
 		// Window management
 		{
 			Name:     "New window",
-			Shortcut: "prefix+c",
-			Bind:     "prefix_new_window",
+			Also:     "New pane",
+			Bind:     "new_window",
 			Category: "Window",
 		},
 		{
 			Name:     "New window that runs the focused pane's ssh",
-			Shortcut: "",
 			Category: "Window",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.NewWindowSSH()
-				return m, nil
-			},
+			Bind:     "new_window_ssh",
 		},
 		{
 			Name:     "New window on another machine",
 			Shortcut: "",
+			Bind:     "new_window_on_host",
 			Category: "Window",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.OpenHostPicker()
-				return m, nil
-			},
 		},
 		{
 			Name:     "Close window",
-			Shortcut: "prefix+x",
-			Bind:     "prefix_close_window",
+			Also:     "Close pane",
+			Bind:     "close_window",
 			Category: "Window",
 		},
 		{
 			Name:     "Rename window",
-			Shortcut: "prefix+r",
+			Also:     "Rename pane",
 			Bind:     "prefix_rename_window",
 			Category: "Window",
 		},
 		{
 			Name:     "Toggle zoom",
-			Shortcut: "prefix+z",
+			Also:     "Zoom pane",
 			Bind:     "prefix_fullscreen",
 			Category: "Window",
 		},
 		{
 			Name:     "Minimize window",
-			Shortcut: "prefix+m m",
+			Also:     "Minimize pane",
 			Bind:     "minimize_prefix_focused",
 			Category: "Window",
 		},
 		{
 			Name:     "Restore all minimized",
-			Shortcut: "prefix+m M",
-			Bind:     "minimize_prefix_restore_all",
+			Bind:     "restore_all",
 			Category: "Window",
 		},
 		{
 			Name:     "Focus only: minimize the other windows",
-			Shortcut: "prefix+m f",
 			Bind:     "minimize_prefix_focus_only",
 			Category: "Window",
 		},
@@ -272,460 +278,274 @@ func GetCommandPaletteItems(s *config.Settings) []CommandPaletteItem {
 		// Layout
 		{
 			Name:     "Toggle tiling",
-			Shortcut: "prefix+space",
-			Bind:     "prefix_toggle_tiling",
+			Bind:     "toggle_tiling",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.ToggleAutoTiling()
-				if m.AutoTiling {
-					m.ShowNotification("Tiling on", "success", s.NotificationDuration)
-				} else {
-					m.ShowNotification("Tiling off", "info", s.NotificationDuration)
-				}
-				return m, nil
-			},
 		},
 		{
 			Name:     "Split horizontal",
-			Shortcut: "prefix+-",
-			Bind:     "prefix_split_horizontal",
+			Also:     "Split pane horizontal",
+			Bind:     "split_horizontal",
 			Category: "Layout",
 		},
 		{
 			Name:     "Split horizontal, and run the focused pane's ssh",
-			Shortcut: "",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				if m.AutoTiling {
-					m.SplitFocusedHorizontalSSH()
-					m.ShowNotification("Split horizontal", "info", s.NotificationDuration)
-				}
-				return m, nil
-			},
+			Bind:     "split_ssh_horizontal",
 		},
 		{
 			Name:     "Split vertical",
-			Shortcut: "prefix+|",
-			Bind:     "prefix_split_vertical",
+			Also:     "Split pane vertical",
+			Bind:     "split_vertical",
 			Category: "Layout",
 		},
 		{
 			Name:     "Split vertical, and run the focused pane's ssh",
-			Shortcut: "",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				if m.AutoTiling {
-					m.SplitFocusedVerticalSSH()
-					m.ShowNotification("Split vertical", "info", s.NotificationDuration)
-				}
-				return m, nil
-			},
+			Bind:     "split_ssh_vertical",
 		},
 		{
 			Name:     "Smart split",
-			Shortcut: "",
+			Also:     "Split pane",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				if m.AutoTiling {
-					m.SmartSplitFocused()
-					m.ShowNotification("Smart split", "info", s.NotificationDuration)
-				}
-				return m, nil
-			},
+			Bind:     "smart_split",
 		},
 		{
 			Name:     "Toggle shared borders",
+			Bind:     "toggle_shared_borders",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				// Flip the session's value, not the config global: after a
-				// peer's setting has been adopted the two can differ, and the
-				// toggle has to move the one the layout is using.
-				m.SetSharedBordersSetting(!m.SharedBorders)
-				save := m.persistSettings()
-				if m.SharedBorders {
-					m.ShowNotification("Shared borders on", "success", s.NotificationDuration)
-				} else {
-					m.ShowNotification("Shared borders off", "info", s.NotificationDuration)
-				}
-				return m, save
-			},
 		},
 		{
 			Name:     "Rotate split",
-			Shortcut: "prefix+R",
-			Bind:     "prefix_rotate_split",
+			Bind:     "rotate_split",
 			Category: "Layout",
 		},
 		{
 			Name:     "Equalize splits",
-			Shortcut: "prefix+=",
-			Bind:     "prefix_equalize_splits",
+			Bind:     "equalize_splits",
 			Category: "Layout",
 		},
 		{
 			Name:     "Cycle tiling scheme",
-			Shortcut: "",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				if scheme := m.CycleTilingScheme(); scheme != "" {
-					m.ShowNotification("Tiling scheme: "+TilingSchemeLabel(scheme), "info", s.NotificationDuration)
-				}
-				return m, nil
-			},
+			Bind:     "cycle_tiling_scheme",
 		},
 		{
 			Name:     "Set tiling scheme: spiral",
-			Shortcut: "",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				if m.SetTilingScheme(layout.SchemeSpiral) {
-					m.ShowNotification("Tiling scheme: spiral", "info", s.NotificationDuration)
-				}
-				return m, nil
-			},
+			Bind:     "set_tiling_scheme_spiral",
 		},
 		{
 			Name:     "Set tiling scheme: longest side",
-			Shortcut: "",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				if m.SetTilingScheme(layout.SchemeLongestSide) {
-					m.ShowNotification("Tiling scheme: longest side", "info", s.NotificationDuration)
-				}
-				return m, nil
-			},
+			Bind:     "set_tiling_scheme_longest_side",
 		},
 		{
 			Name:     "Set tiling scheme: alternate",
-			Shortcut: "",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				if m.SetTilingScheme(layout.SchemeAlternate) {
-					m.ShowNotification("Tiling scheme: alternate", "info", s.NotificationDuration)
-				}
-				return m, nil
-			},
+			Bind:     "set_tiling_scheme_alternate",
 		},
 		{
 			Name:     "Set tiling scheme: smart split",
-			Shortcut: "",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				if m.SetTilingScheme(layout.SchemeSmartSplit) {
-					m.ShowNotification("Tiling scheme: smart split", "info", s.NotificationDuration)
-				}
-				return m, nil
-			},
+			Bind:     "set_tiling_scheme_smart_split",
 		},
 		{
 			Name:     "Cycle master position",
-			Shortcut: "",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				if pos := m.CycleMasterPosition(); pos != "" {
-					m.ShowNotification(MasterPositionMessage(m, pos), "info", s.NotificationDuration)
-				}
-				return m, nil
-			},
+			Bind:     "cycle_master_position",
 		},
 	}
 	for _, pos := range config.MasterPositions {
 		items = append(items, CommandPaletteItem{
 			Name:     "Set master position: " + pos,
+			Bind:     "set_master_position_" + pos,
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				if m.SetMasterPosition(pos) {
-					m.ShowNotification(MasterPositionMessage(m, pos), "info", s.NotificationDuration)
-				}
-				return m, nil
-			},
 		})
 	}
-	return append(items, []CommandPaletteItem{
+	items = append(items, []CommandPaletteItem{
 		{
 			Name:     "Add a master pane",
-			Shortcut: "",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				if n := m.AddMaster(); n > 0 {
-					m.ShowNotification(MasterCountMessage(m, n), "info", s.NotificationDuration)
-				}
-				return m, nil
-			},
+			Bind:     "add_master",
 		},
 		{
 			Name:     "Remove a master pane",
-			Shortcut: "",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				if n := m.RemoveMaster(); n > 0 {
-					m.ShowNotification(MasterCountMessage(m, n), "info", s.NotificationDuration)
-				}
-				return m, nil
-			},
+			Bind:     "remove_master",
 		},
 		{
 			Name:     "Swap with master pane",
-			Shortcut: "",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.SwapWithMaster()
-				return m, nil
-			},
+			Bind:     "swap_with_master",
 		},
 		{
 			Name:     "Focus master pane",
-			Shortcut: "",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.FocusMaster()
-				return m, nil
-			},
+			Bind:     "focus_master",
 		},
 		{
 			Name:     "Snap fullscreen",
-			Shortcut: "prefix+z",
-			Bind:     "prefix_fullscreen",
+			Bind:     "snap_fullscreen",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				if !m.AutoTiling && len(m.Windows) > 0 && m.FocusedWindow >= 0 {
-					m.Snap(m.FocusedWindow, SnapFullScreen)
-				}
-				return m, nil
-			},
 		},
 
 		// Layout templates
 		{
 			Name:     "Save layout",
-			Shortcut: "",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.ShowLayoutPicker = true
-				m.LayoutPickerMode = "save"
-				m.LayoutSaveBuffer = ""
-				return m, nil
-			},
+			Bind:     "layout_prefix_save",
 		},
 		{
 			Name:     "Load layout",
-			Shortcut: "prefix+L",
-			Bind:     "prefix_layout",
+			Bind:     "layout_prefix_load",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				return m, m.OpenLayoutPicker()
-			},
 		},
 
 		// Navigation
 		{
 			Name:     "Next window",
-			Shortcut: "prefix+n",
+			Also:     "Next pane",
 			Bind:     "prefix_next_window",
 			Category: "Navigation",
 		},
 		{
 			Name:     "Previous window",
-			Shortcut: "prefix+p",
+			Also:     "Previous pane",
 			Bind:     "prefix_prev_window",
 			Category: "Navigation",
 		},
 		{
 			Name:     "Workspace 1",
-			Shortcut: "prefix+w 1",
 			Bind:     "workspace_prefix_switch_1",
 			Category: "Navigation",
 		},
 		{
 			Name:     "Workspace 2",
-			Shortcut: "prefix+w 2",
 			Bind:     "workspace_prefix_switch_2",
 			Category: "Navigation",
 		},
 		{
 			Name:     "Workspace 3",
-			Shortcut: "prefix+w 3",
 			Bind:     "workspace_prefix_switch_3",
 			Category: "Navigation",
 		},
 		{
 			Name:     "Workspace 4",
-			Shortcut: "prefix+w 4",
 			Bind:     "workspace_prefix_switch_4",
 			Category: "Navigation",
 		},
 		{
 			Name:     "Workspace 5",
-			Shortcut: "prefix+w 5",
 			Bind:     "workspace_prefix_switch_5",
 			Category: "Navigation",
 		},
 		{
 			Name:     "Workspace 6",
-			Shortcut: "prefix+w 6",
 			Bind:     "workspace_prefix_switch_6",
 			Category: "Navigation",
 		},
 		{
 			Name:     "Workspace 7",
-			Shortcut: "prefix+w 7",
 			Bind:     "workspace_prefix_switch_7",
 			Category: "Navigation",
 		},
 		{
 			Name:     "Workspace 8",
-			Shortcut: "prefix+w 8",
 			Bind:     "workspace_prefix_switch_8",
 			Category: "Navigation",
 		},
 		{
 			Name:     "Workspace 9",
-			Shortcut: "prefix+w 9",
 			Bind:     "workspace_prefix_switch_9",
 			Category: "Navigation",
 		},
 		{
 			Name:     "Next workspace",
 			Category: "Navigation",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.NextWorkspace()
-				return m, nil
-			},
+			Bind:     "next_workspace",
 		},
 		{
 			Name:     "Previous workspace",
 			Category: "Navigation",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.PrevWorkspace()
-				return m, nil
-			},
+			Bind:     "prev_workspace",
 		},
 
 		// Layout
 		{
 			Name:     "Next layout",
+			Bind:     "next_saved_layout",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				return m, m.NextLayout()
-			},
 		},
 		{
 			Name:     "Previous layout",
+			Bind:     "prev_saved_layout",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				return m, m.PrevLayout()
-			},
 		},
 		{
 			Name:     "Toggle multifocus",
 			Category: "Window",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.ToggleMultifocus(m.FocusedWindow)
-				return m, nil
-			},
+			Bind:     "toggle_multifocus_active",
 		},
 		{
 			Name:     "Toggle multifocus on all panes",
 			Category: "Window",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.ToggleMultifocusAll()
-				return m, nil
-			},
+			Bind:     "toggle_multifocus_all",
 		},
 		{
 			Name:     "Close workspace",
 			Category: "Window",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.OpenWorkspaceClose()
-				return m, nil
-			},
+			Bind:     "close_workspace",
 		},
 		{
 			Name:     "Clear multifocus",
+			Bind:     "clear_multifocus",
 			Category: "Window",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.ClearMultifocus()
-				return m, nil
-			},
 		},
 		// Layout mode: individual commands
 		{
 			Name:     "Layout: BSP tiling",
+			Bind:     "layout_bsp",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.EnableBSPLayout()
-				return m, nil
-			},
 		},
 		{
 			Name:     "Layout: master-stack",
+			Bind:     "layout_master_stack",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.EnableMasterStackLayout()
-				return m, nil
-			},
 		},
 		{
 			Name:     "Layout: scrolling (niri-style)",
+			Bind:     "layout_scrolling",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.EnableScrollingLayout()
-				return m, nil
-			},
 		},
 		{
 			Name:     "Layout: disable tiling",
+			Bind:     "layout_off",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.DisableAllTiling()
-				return m, nil
-			},
 		},
 		// Scrolling-specific actions
 		{
 			Name:     "Scroll: cycle column width",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				if m.UseScrollingLayout {
-					m.ScrollingCycleWidth()
-				}
-				return m, nil
-			},
+			Bind:     "scroll_cycle_width",
 		},
 		{
 			Name:     "Scroll: maximize column width",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				if m.UseScrollingLayout {
-					m.ScrollingMaximizeColumn()
-				}
-				return m, nil
-			},
+			Bind:     "scroll_maximize",
 		},
 		{
 			Name:     "Scroll: move window into the column below",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				if m.UseScrollingLayout {
-					m.ScrollingConsumeWindow()
-				}
-				return m, nil
-			},
+			Bind:     "scroll_consume",
 		},
 		{
 			Name:     "Scroll: move window out to its own column",
 			Category: "Layout",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				if m.UseScrollingLayout {
-					m.ScrollingExpelWindow()
-				}
-				return m, nil
-			},
+			Bind:     "scroll_expel",
 		},
 		// Scrollback
 		{
 			Name:     "Edit the scrollback in the editor",
-			Shortcut: "prefix+E",
 			Bind:     config.ActionEditScrollback,
 			Category: "Window",
 		},
@@ -738,24 +558,15 @@ func GetCommandPaletteItems(s *config.Settings) []CommandPaletteItem {
 		{
 			Name:     "Toggle floating",
 			Category: "Window",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.ToggleFloating()
-				return m, nil
-			},
+			Bind:     "window_prefix_float",
 		},
 		// Navigation
 		{
-			// No Shortcut: the aggregate view has no default binding and is
-			// reached from this palette (or a user binding) only.
+			// No Shortcut: go-to on this session's panes has no binding of
+			// its own and is reached from this palette.
 			Name:     "All windows",
+			Bind:     "all_windows",
 			Category: "Navigation",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.ShowAggregateView = true
-				m.AggregateViewQuery = ""
-				m.AggregateViewSelected = 0
-				m.AggregateViewScroll = 0
-				return m, nil
-			},
 		},
 		// Session & Config
 		{
@@ -764,22 +575,17 @@ func GetCommandPaletteItems(s *config.Settings) []CommandPaletteItem {
 			// always open.
 			Name:     "New session",
 			Category: "Session",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.OpenNewSessionPicker()
-				return m, nil
-			},
+			Bind:     "new_session",
 		},
 		{
 			Name:     "Settings",
-			Shortcut: "prefix+,",
-			Bind:     "prefix_settings",
+			Bind:     "open_settings",
 			Category: "Session",
 		},
 		{
 			// The Agents tab, where each harness's integration is shown,
 			// installed and updated. Left out while the tab is.
 			Name:     paletteAgentsSettingsName,
-			Shortcut: "prefix+A",
 			Bind:     "prefix_agents_settings",
 			Category: "Session",
 		},
@@ -789,34 +595,34 @@ func GetCommandPaletteItems(s *config.Settings) []CommandPaletteItem {
 			Category: "Session",
 		},
 		{
-			Name:     "Theme picker",
+			Name:     "Use simple controls",
+			Bind:     "use_simple_controls",
 			Category: "Session",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.OpenThemePicker()
-				return m, nil
-			},
+		},
+		{
+			Name:     "Use keyboard controls",
+			Bind:     "use_keyboard_controls",
+			Category: "Session",
+		},
+		{
+			Name:     "Theme picker",
+			Bind:     "theme_picker",
+			Category: "Session",
 		},
 		{
 			Name:     "Choose a look",
+			Bind:     "look_picker",
 			Category: "Session",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				return m, m.OpenLookPicker()
-			},
 		},
 		{
 			Name:     "Share my look",
+			Bind:     "share_look",
 			Category: "Session",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				return m, m.ShareLook("", "", "")
-			},
 		},
 		{
 			Name:     "Edit theme",
+			Bind:     "edit_theme",
 			Category: "Session",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.OpenThemeEditor(theme.CurrentThemeID(), false, "")
-				return m, nil
-			},
 		},
 		// Keybinds. Three rows onto one overlay, because "change a key" and
 		// "stop tuios taking a key" are the two things people come here for and
@@ -825,7 +631,6 @@ func GetCommandPaletteItems(s *config.Settings) []CommandPaletteItem {
 		// would ever tell the user about.
 		{
 			Name:     "Keybind manager",
-			Shortcut: "prefix+k",
 			Bind:     "prefix_keybinds",
 			Category: PaletteCategoryKeybind,
 		},
@@ -833,19 +638,13 @@ func GetCommandPaletteItems(s *config.Settings) []CommandPaletteItem {
 			Name:     "Rebind a key",
 			Shortcut: "or type #close",
 			Category: PaletteCategoryKeybind,
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.OpenKeybindManager()
-				return m, nil
-			},
+			Bind:     "prefix_keybinds",
 		},
 		{
 			Name:     "Unbind a key",
 			Shortcut: "or type #close",
+			Bind:     "prefix_keybinds",
 			Category: PaletteCategoryKeybind,
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.OpenKeybindManager()
-				return m, nil
-			},
 		},
 		{
 			// The way to move the daemon to the build an update installed.
@@ -858,32 +657,20 @@ func GetCommandPaletteItems(s *config.Settings) []CommandPaletteItem {
 		{
 			Name:     "Reload config",
 			Category: "Session",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				return m, m.ReloadConfigFromDisk()
-			},
+			Bind:     "reload_config",
 		},
 		{
 			Name:     "Toggle sidebar",
-			Shortcut: "prefix+b",
 			Bind:     "prefix_toggle_sidebar",
 			Category: "Session",
 		},
 		{
 			Name:     "Toggle focus follows mouse",
+			Bind:     "toggle_focus_follows_mouse",
 			Category: "Session",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				save := m.ToggleFocusFollowsMouse()
-				state := "off"
-				if s.FocusFollowsMouse {
-					state = "on"
-				}
-				m.ShowNotification("Focus follows mouse "+state, "success", s.NotificationDuration)
-				return m, save
-			},
 		},
 		{
 			Name:     "Switch session",
-			Shortcut: "prefix+S",
 			Bind:     "prefix_session_switcher",
 			Category: "Session",
 		},
@@ -892,18 +679,13 @@ func GetCommandPaletteItems(s *config.Settings) []CommandPaletteItem {
 			Name:     "New task",
 			Category: "Session",
 			Bind:     "prefix_new_task",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				return m, m.OpenTaskCapture()
-			},
 		},
 		{
 			// The add sheet: test a machine over ssh, install tuios there,
 			// and add it. See machine_sheet.go.
 			Name:     "Add a machine",
+			Bind:     "add_machine",
 			Category: "Session",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				return m, m.OpenMachineSheet("")
-			},
 		},
 		{
 			// The machines in the rail's order, as next_host and prev_host
@@ -929,60 +711,51 @@ func GetCommandPaletteItems(s *config.Settings) []CommandPaletteItem {
 			// letters, and nothing to do with agents. Each keeps the word its
 			// overlay is called by (Inbox, mailbox), so those still find them.
 			Name:     "Agents: open mailbox",
+			Bind:     "open_mailbox",
 			Category: paletteCategoryAgents,
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				return m, m.OpenAgentMail()
-			},
 		},
 		{
 			// The Inbox: everything waiting for the person, in every session.
 			Name:     "Agents: what needs you",
-			Shortcut: "prefix+i",
 			Bind:     "prefix_inbox",
+			Category: paletteCategoryAgents,
+		},
+		{
+			Name:     "Agents: start an agent",
+			Bind:     "new_agent",
 			Category: paletteCategoryAgents,
 		},
 		{
 			// Task dispatch: stop every card going to agents at once, or
 			// start it again (cockpit_dispatch.go).
 			Name:     "Agents: pause all task dispatch",
+			Bind:     "dispatch_pause",
 			Category: paletteCategoryAgents,
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				return m, m.DispatchSet("pause")
-			},
 		},
 		{
 			Name:     "Agents: start task dispatch again",
+			Bind:     "dispatch_resume",
 			Category: paletteCategoryAgents,
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				return m, m.DispatchSet("resume")
-			},
 		},
 		{
 			// The copies between machines: the Copies panel.
 			Name:     "Copies between machines",
-			Shortcut: "prefix+u",
 			Bind:     "prefix_transfers",
 			Category: "Files",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				return m, m.OpenTransfers()
-			},
 		},
 		{
 			Name:     "Agents: go to the oldest waiting",
-			Shortcut: "prefix+o",
 			Bind:     "prefix_next_attention",
 			Category: paletteCategoryAgents,
 		},
 		{
 			// The agent panes in the rail's order, across sessions.
 			Name:     "Agents: next agent",
-			Shortcut: "alt+shift+j",
 			Bind:     "next_agent",
 			Category: paletteCategoryAgents,
 		},
 		{
 			Name:     "Agents: previous agent",
-			Shortcut: "alt+shift+k",
 			Bind:     "prev_agent",
 			Category: paletteCategoryAgents,
 		},
@@ -990,7 +763,6 @@ func GetCommandPaletteItems(s *config.Settings) []CommandPaletteItem {
 			// The review overlay on the focused pane's changes. The word
 			// "review" finds it, like "Review changes" in the prefix menu.
 			Name:     paletteReviewName,
-			Shortcut: "prefix+v",
 			Bind:     "prefix_review",
 			Category: paletteCategoryAgents,
 		},
@@ -998,171 +770,134 @@ func GetCommandPaletteItems(s *config.Settings) []CommandPaletteItem {
 			// prefix+M had no palette row; "open mailbox" above opens a
 			// different view, every thread rather than mail for you.
 			Name:     "Agents: mail for you",
-			Shortcut: "prefix+M",
 			Bind:     "prefix_mail",
 			Category: paletteCategoryAgents,
 		},
 		{
 			Name:     "Show help",
-			Shortcut: "prefix+?",
-			Bind:     "prefix_help",
+			Bind:     "toggle_help",
 			Category: "Session",
 		},
 		{
 			Name:     "Show logs",
-			Shortcut: "prefix+D l",
 			Bind:     "debug_prefix_logs",
 			Category: "Session",
 		},
 		{
 			Name:     "Toggle scrollback browser",
-			Shortcut: "prefix+s",
 			Bind:     "prefix_scrollback",
 			Category: "Session",
 		},
 		{
 			Name:     "Panes: find a pane in every session",
-			Shortcut: "prefix+/",
 			Bind:     "choose_tree",
 			Category: "Session",
 		},
 		{
 			Name:     "Go to: an agent, session, workspace or pane",
-			Shortcut: "prefix+G",
 			Bind:     "goto_picker",
 			Category: "Session",
 		},
 		{
 			Name:     "Session note: what this session is for or what comes next",
-			Shortcut: "prefix+I",
 			Bind:     "set_note",
 			Category: "Session",
 		},
 		{
 			Name:     "New worktree: a branch and a session in this pane's repository",
-			Shortcut: "prefix+U",
 			Bind:     "new_worktree",
 			Category: "Session",
 		},
 		{
 			Name:     "Hints: label text on the pane to copy it",
-			Shortcut: "prefix+F",
 			Bind:     "hints",
 			Category: "Session",
 		},
 		{
 			Name:     "Calm mode: stop motion and quiet messages",
-			Shortcut: "prefix+Z",
 			Bind:     "toggle_calm",
 			Category: "View",
 		},
 		{
 			Name:     "Scratch: show or hide the scratch terminal",
-			Shortcut: "prefix+g",
 			Bind:     "toggle_scratch",
 			Category: "Session",
 		},
 		{
 			Name:     "Path: pick a file or folder and type its path",
-			Shortcut: "alt+;",
 			Bind:     "pick_path",
 			Category: "Session",
 		},
 		{
 			Name:     "Panes: label the panes and focus one",
-			Shortcut: "prefix+Q",
 			Bind:     "display_panes",
 			Category: "Session",
 		},
 		{
 			Name:     "Hints: label text on all panes to copy it",
 			Category: "Session",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.OpenHintsAllPanes()
-				return m, nil
-			},
+			Bind:     "hints_all_panes",
 		},
 		{
 			Name:     "Toggle show keys",
-			Shortcut: "prefix+D k",
 			Bind:     "debug_prefix_showkeys",
 			Category: "Session",
 		},
 		{
 			Name:     "Picture in picture: pin or unpin the focused pane",
-			Shortcut: "p",
 			Bind:     "toggle_pip",
 			Category: "Session",
 		},
 		{
 			Name:     "Toggle spotlight",
-			Shortcut: "B",
 			Bind:     "toggle_spotlight",
 			Category: "Session",
 		},
 		{
 			Name:     "Toggle animations",
-			Shortcut: "prefix+D a",
 			Bind:     "debug_prefix_animations",
 			Category: "Session",
 		},
 		{
 			Name:     "Window management mode",
-			Shortcut: "prefix+esc",
 			Bind:     "prefix_exit_mode",
 			Category: "Session",
 		},
 		{
 			Name:     "Tape: review the project tape",
-			Shortcut: "prefix+T t",
 			Bind:     "tape_prefix_review",
 			Category: "Session",
 		},
 		{
 			Name:     "Open the tape manager",
-			Shortcut: "prefix+T m",
-			Bind:     "tape_prefix_manager",
+			Bind:     "toggle_tape_manager",
 			Category: "Session",
 		},
 		{
 			Name:     "Enter copy mode",
-			Shortcut: "prefix+[",
 			Bind:     "prefix_selection",
 			Category: "Session",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.EnterCopyModeFocused()
-				return m, nil
-			},
 		},
 		{
 			// No Shortcut: copy_mode_search_forward has no default binding.
 			Name:     "Copy mode: search forward",
+			Bind:     "copy_mode_search_forward",
 			Category: "Session",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.EnterCopyModeSearch(false)
-				return m, nil
-			},
 		},
 		{
 			// No Shortcut: copy_mode_search_backward has no default binding.
 			Name:     "Copy mode: search backward",
+			Bind:     "copy_mode_search_backward",
 			Category: "Session",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.EnterCopyModeSearch(true)
-				return m, nil
-			},
 		},
 		{
 			Name:     paletteMultiCopyName,
-			Shortcut: "prefix+[",
-			Bind:     "prefix_selection",
+			Bind:     "multi_copy_mode",
 			Category: "Session",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.EnterMultiCopyMode()
-				return m, nil
-			},
 		},
 	}...)
+	defaultShortcuts(items)
+	return items
 }
 
 // paletteStateTokens are the states a leading "@" token narrows the palette to.
@@ -1183,6 +918,7 @@ var paletteStateTokens = []struct {
 	{"done", []string{"done"}},
 	{"idle", []string{"idle"}},
 	{"errored", []string{"errored"}},
+	{"limit_reached", []string{"limit_reached"}},
 }
 
 // splitPaletteQuery pulls a leading "@state" token off a query and reports the
@@ -1329,17 +1065,32 @@ func matchPaletteItems(items []CommandPaletteItem, query string) []CommandPalett
 	if query == "" {
 		return items
 	}
+	// Each row is matched by its name and by its other name (Also) in one
+	// ranked pass: index i is row i's name, index n+i its other name. A row
+	// takes its better hit, and only a hit on the name marks letters, since
+	// the other name is not drawn.
 	var m fuzzy.Matcher
-	hits := m.FilterIndex(query, len(items), func(i int) string {
-		return printableTitle(items[i].Name)
+	n := len(items)
+	hits := m.FilterIndex(query, 2*n, func(i int) string {
+		if i < n {
+			return printableTitle(items[i].Name)
+		}
+		return items[i-n].Also
 	})
 
-	named := make([]bool, len(items))
-	out := make([]CommandPaletteItem, 0, len(items))
+	named := make([]bool, n)
+	out := make([]CommandPaletteItem, 0, n)
 	for _, h := range hits {
-		named[h.Index] = true
-		item := items[h.Index]
-		item.Match = h.Positions
+		i := h.Index % n
+		if named[i] {
+			continue
+		}
+		named[i] = true
+		item := items[i]
+		item.Match = nil
+		if h.Index < n {
+			item.Match = h.Positions
+		}
 		out = append(out, item)
 	}
 
@@ -1357,10 +1108,28 @@ func matchPaletteItems(items []CommandPaletteItem, query string) []CommandPalett
 	return out
 }
 
+// defaultShortcuts gives each row that names a keybind action and has no
+// Shortcut text of its own the key the shipped keymap binds that action to,
+// so no row spells a key that can drift from the keymap. A client with no
+// keymap of its own, such as the GUI bridge, shows these.
+func defaultShortcuts(items []CommandPaletteItem) {
+	presses := config.PressesByAction(config.DefaultKeybindRegistry())
+	for i := range items {
+		if items[i].Bind == "" || items[i].Shortcut != "" {
+			continue
+		}
+		if p := presses[items[i].Bind]; len(p) > 0 {
+			items[i].Shortcut = paletteShortcut(p[0], config.DefaultLeaderKey)
+			items[i].shortcutIsKey = true
+		}
+	}
+}
+
 // liveShortcuts sets the Shortcut of every row that names a keybind action to
 // the key the config binds that action to now. It runs each time the palette
 // list is built, so a reloaded config shows on the next open. A row whose
-// action has no live key shows no shortcut.
+// action has a default key but no live key shows no shortcut. A row with a
+// note of its own keeps it, such as "drag to select".
 func (m *OS) liveShortcuts(items []CommandPaletteItem) {
 	reg := m.KeybindRegistry
 	if reg == nil {
@@ -1372,15 +1141,15 @@ func (m *OS) liveShortcuts(items []CommandPaletteItem) {
 		leader = config.DefaultLeaderKey
 	}
 	for i := range items {
-		if items[i].Bind == "" {
+		if items[i].Bind == "" || (items[i].Shortcut != "" && !items[i].shortcutIsKey) {
 			continue
 		}
-		items[i].Shortcut = ""
 		// The first press is the one to show: presses come in scope order,
 		// so a global key (launcher's alt+space) wins over its prefix chord,
 		// and the chord shows when the global key is unbound.
+		items[i].Shortcut, items[i].shortcutIsKey = "", false
 		if p := presses[items[i].Bind]; len(p) > 0 {
-			items[i].Shortcut = paletteShortcut(p[0], leader)
+			items[i].Shortcut, items[i].shortcutIsKey = paletteShortcut(p[0], leader), true
 		}
 	}
 }

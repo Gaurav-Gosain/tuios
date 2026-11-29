@@ -1,6 +1,7 @@
 package tuie2e
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -137,8 +138,9 @@ func startGlobalFleet(t *testing.T) *globalFleet {
 
 // startGlobalFleetWith is startGlobalFleet with alpha's own [hosts] table
 // given, name to address. someone@herebox is this machine, so alpha can name
-// this machine whatever a test needs.
-func startGlobalFleetWith(t *testing.T, alphaHosts map[string]string) *globalFleet {
+// this machine whatever a test needs. alphaConfig is more TOML for alpha's
+// config file, such as a link policy, read when alpha's daemon starts.
+func startGlobalFleetWith(t *testing.T, alphaHosts map[string]string, alphaConfig ...string) *globalFleet {
 	t.Helper()
 	f := &globalFleet{here: t.TempDir(), alpha: remoteMachine(t), beta: remoteMachine(t)}
 	ssh := writeFakeSSHMulti(t, f.here, map[string]string{
@@ -153,6 +155,16 @@ func startGlobalFleetWith(t *testing.T, alphaHosts map[string]string) *globalFle
 		filepath.Base(f.beta):  "beta",
 	}
 	writeHostAddrs(t, f.alpha, alphaHosts)
+	if len(alphaConfig) > 0 {
+		path := filepath.Join(f.alpha, "XDG_CONFIG_HOME", "tuios", "config.toml")
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read alpha's config: %v", err)
+		}
+		if err := os.WriteFile(path, append(data, strings.Join(alphaConfig, "\n")...), 0o600); err != nil {
+			t.Fatalf("write alpha's config: %v", err)
+		}
+	}
 	for _, r := range []string{f.beta, f.alpha} {
 		if out, err := tuiosCLIEnv(t, r, f.env, "new", "far", "--detach"); err != nil {
 			t.Fatalf("start a far daemon: %v\n%s", err, out)
@@ -473,6 +485,217 @@ func TestAPaneInAGlobalSessionRunsOnThePickedMachine(t *testing.T) {
 			len(wrong), loops, strings.Join(wrong, "\n"), term.Snapshot())
 	}
 	t.Logf("%d of %d picks landed on the picked machine", loops, loops)
+}
+
+// sessionIsGlobal reads whether ls --json marks the named session global, and
+// whether it is listed as restored. It fails when the session is not listed.
+func sessionIsGlobal(t *testing.T, base string, env []string, name string) (global, restored bool) {
+	t.Helper()
+	var found bool
+	waitUntil(t, fmt.Sprintf("session %q never appeared in ls --json", name), bootTimeout, func() (bool, string) {
+		out, err := tuiosCLIEnv(t, base, env, "ls", "--json")
+		if err != nil {
+			return false, out
+		}
+		var rows []struct {
+			Name     string `json:"name"`
+			Global   bool   `json:"global"`
+			Restored bool   `json:"restored"`
+		}
+		if json.Unmarshal([]byte(out), &rows) != nil {
+			return false, out
+		}
+		for _, r := range rows {
+			if r.Name == name {
+				found, global, restored = true, r.Global, r.Restored
+			}
+		}
+		return found, out
+	})
+	return global, restored
+}
+
+// newWindowAsksForAMachine attaches to sess, presses prefix c and reports
+// whether the machine picker opened. It saves the frame as name.
+func newWindowAsksForAMachine(t *testing.T, base string, env []string, sess string, windows int, name string) bool {
+	t.Helper()
+	term := startIn(t, base, startOpts{args: []string{"attach", sess}, env: env})
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) == windows }, bootTimeout); err != nil {
+		t.Fatalf("the client never showed the %d windows of %s: %v\n%s", windows, sess, err, term.Snapshot())
+	}
+	if err := term.SendKeys(tuitest.Ctrl('b'), "c"); err != nil {
+		t.Fatal(err)
+	}
+	asked := term.WaitFor(func(s tuitest.Screen) bool {
+		return pickerOpen(s, pickerWindowTitle) || countWindows(s) > windows
+	}, uiTimeout) == nil && pickerOpen(term.Screen(), pickerWindowTitle)
+	saveFrame(t, term, name)
+	if asked {
+		if err := term.SendKeys(tuitest.Esc); err != nil {
+			t.Fatal(err)
+		}
+		waitPickerClosed(t, term, pickerWindowTitle)
+	}
+	if out, err := tuiosCLIEnv(t, base, env, "detach-client", "-s", sess); err != nil {
+		t.Logf("detach-client: %v: %s", err, out)
+	}
+	return asked
+}
+
+// TestAGlobalSessionStaysGlobalAcrossARestart (#2203): a session made with
+// --global, holding a pane here and a pane on alpha, is still global after
+// the daemon restarts and restores it. ls --json says so, and prefix c in it
+// still asks which machine the new window runs on.
+//
+// How it could pass wrongly, and what stops it:
+//   - the session read from a daemon that never restarted: it must be listed
+//     as restored.
+//   - the picker never shown in this fixture at all: it must open before the
+//     restart, with the same session, keys and hosts.
+//   - the mark kept for one restart only (restored, then saved without it):
+//     the daemon restarts twice.
+//   - the mark never written to the state file, or written and not read
+//     back: either way the first restart drops it.
+//   - the hosts not back up after the restart, so the picker has one machine
+//     and stays shut: the test waits for alpha and beta up each time.
+//
+// Then it takes the mark out of the saved file, as an older daemon lost it,
+// and restarts. The session must come back plain, and set-session-space
+// --global must mark it again: ls --json says so, and prefix c in a client
+// attached before the call asks for a machine. --global=false with a space
+// takes the mark off and files it, and --global takes it out of the space.
+//
+// NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "A global session stays
+// global across a restart").
+func TestAGlobalSessionStaysGlobalAcrossARestart(t *testing.T) {
+	f := startGlobalFleet(t)
+	if out, err := tuiosCLIEnv(t, f.here, f.env, "new", "work", "--global"); err != nil {
+		t.Fatalf("create the global session: %v\n%s", err, out)
+	}
+	if out, err := tuiosCLIEnv(t, f.here, f.env, "new-window", "local", "-s", "work"); err != nil {
+		t.Fatalf("open a pane here: %v\n%s", err, out)
+	}
+	if out, err := tuiosCLIEnv(t, f.here, f.env, "new-window", "far", "-s", "work", "--host", "alpha"); err != nil {
+		t.Fatalf("open a pane on alpha: %v\n%s", err, out)
+	}
+	if global, _ := sessionIsGlobal(t, f.here, f.env, "work"); !global {
+		t.Fatalf("ASSERTION: the session made with --global is not listed as global before any restart")
+	}
+	if !newWindowAsksForAMachine(t, f.here, f.env, "work", 2, "global-restore-before") {
+		t.Fatalf("ASSERTION: prefix c in the global session did not ask for a machine before any restart")
+	}
+
+	// restart stops this machine's daemon, runs edit on the saved state while
+	// no daemon holds it, and starts a daemon, which restores the session.
+	restart := func(round int, edit func()) {
+		t.Helper()
+		// kill-server is synchronous and saves every session on the way out.
+		if out, err := tuiosCLIEnv(t, f.here, f.env, "kill-server"); err != nil {
+			t.Fatalf("restart %d: kill-server: %v: %s", round, err, out)
+		}
+		if edit != nil {
+			edit()
+		}
+		// Starting any session starts a daemon, and a daemon restores on start.
+		if out, err := tuiosCLIEnv(t, f.here, f.env, "new", fmt.Sprintf("trigger-%d", round), "--detach"); err != nil {
+			t.Fatalf("restart %d: start a fresh daemon: %v: %s", round, err, out)
+		}
+		waitForHostListing(t, f.here, func(s string) bool {
+			return hostLineUp(s, "alpha") && hostLineUp(s, "beta")
+		}, "alpha and beta never came back up after the restart")
+	}
+	for round := 1; round <= 2; round++ {
+		restart(round, nil)
+		global, restored := sessionIsGlobal(t, f.here, f.env, "work")
+		if !restored {
+			t.Fatalf("restart %d: work is listed but not as restored, so the restart did not happen", round)
+		}
+		if !global {
+			t.Fatalf("ASSERTION: restart %d: the global session came back as a plain local one (ls --json has no global mark)", round)
+		}
+		// The pane on alpha comes back as a shell here, so the session has
+		// the same two windows.
+		if !newWindowAsksForAMachine(t, f.here, f.env, "work", 2, fmt.Sprintf("global-restore-after-%d", round)) {
+			t.Fatalf("ASSERTION: restart %d: prefix c in the restored global session opened a pane without asking for a machine", round)
+		}
+	}
+
+	// A session that lost the mark, as one restored by an older daemon did:
+	// its saved file has no global key. set-session-space --global marks it
+	// again, and a client attached at the time asks for a machine at once.
+	saved := filepath.Join(xdgDir(f.here, "XDG_STATE_HOME"), "tuios", "sessions", "work.json")
+	restart(3, func() {
+		data, err := os.ReadFile(saved)
+		if err != nil {
+			t.Fatalf("read the saved state: %v", err)
+		}
+		// UseNumber keeps the nanosecond times exact through the rewrite.
+		var st map[string]any
+		dec := json.NewDecoder(bytes.NewReader(data))
+		dec.UseNumber()
+		if err := dec.Decode(&st); err != nil {
+			t.Fatalf("parse the saved state: %v", err)
+		}
+		if st["global"] != true {
+			t.Fatalf("ASSERTION: the saved state of the global session has no global mark: %s", data)
+		}
+		delete(st, "global")
+		if data, err = json.Marshal(st); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(saved, data, 0o600); err != nil {
+			t.Fatalf("write the saved state: %v", err)
+		}
+	})
+	if global, restored := sessionIsGlobal(t, f.here, f.env, "work"); global || !restored {
+		t.Fatalf("the session restored from a file with no mark is listed global=%v restored=%v, want a restored plain session", global, restored)
+	}
+	term := startIn(t, f.here, startOpts{args: []string{"attach", "work"}, env: f.env})
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) == 2 }, bootTimeout); err != nil {
+		t.Fatalf("the client never showed the 2 windows of work: %v\n%s", err, term.Snapshot())
+	}
+	out, err := tuiosCLIEnv(t, f.here, f.env, "set-session-space", "-s", "work", "--global")
+	if err != nil || !strings.Contains(out, "Session work is global.") {
+		t.Fatalf("ASSERTION: set-session-space --global did not mark work global: %v: %s", err, out)
+	}
+	if global, _ := sessionIsGlobal(t, f.here, f.env, "work"); !global {
+		t.Fatalf("ASSERTION: set-session-space --global said so, but ls --json does not list work as global")
+	}
+	if err := term.SendKeys(tuitest.Ctrl('b'), "c"); err != nil {
+		t.Fatal(err)
+	}
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return pickerOpen(s, pickerWindowTitle) || countWindows(s) > 2
+	}, uiTimeout); err != nil || !pickerOpen(term.Screen(), pickerWindowTitle) {
+		saveFrame(t, term, "global-set-again")
+		t.Fatalf("ASSERTION: after set-session-space --global, prefix c in the attached client did not ask for a machine: %v\n%s", err, term.Snapshot())
+	}
+	saveFrame(t, term, "global-set-again")
+	if err := term.SendKeys(tuitest.Esc); err != nil {
+		t.Fatal(err)
+	}
+	waitPickerClosed(t, term, pickerWindowTitle)
+
+	// --global=false takes the mark off and files the session in one call,
+	// and --global takes it back out of the space.
+	if out, err := tuiosCLIEnv(t, f.here, f.env, "set-session-space", "-s", "work", "--global=false", "payments"); err != nil || !strings.Contains(out, "is in space payments") {
+		t.Fatalf("ASSERTION: set-session-space --global=false payments: %v: %s", err, out)
+	}
+	if global, _ := sessionIsGlobal(t, f.here, f.env, "work"); global {
+		t.Fatalf("ASSERTION: --global=false left work global")
+	}
+	if sp := sessionSpaces(t, f.here)["work"]; sp != "payments" {
+		t.Fatalf("ASSERTION: after --global=false payments, work is in space %q, want payments", sp)
+	}
+	if out, err := tuiosCLIEnv(t, f.here, f.env, "set-session-space", "-s", "work", "--global", "payments"); err == nil || !strings.Contains(out, globalSpaceRefusal) {
+		t.Fatalf("ASSERTION: --global with a space was not refused with %q: %v: %s", globalSpaceRefusal, err, out)
+	}
+	if out, err := tuiosCLIEnv(t, f.here, f.env, "set-session-space", "-s", "work", "--global"); err != nil {
+		t.Fatalf("set-session-space --global from a space: %v: %s", err, out)
+	}
+	if sp := sessionSpaces(t, f.here)["work"]; sp != "" {
+		t.Fatalf("ASSERTION: marking work global left it in space %q", sp)
+	}
 }
 
 // TestAHostHoldsManyPanes opens more panes on one machine than a link used to

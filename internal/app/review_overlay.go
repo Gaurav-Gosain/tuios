@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"errors"
 	"slices"
 	"strconv"
@@ -88,6 +89,9 @@ type reviewDiffResult struct {
 	Truncated   bool          `json:"truncated"`
 	Notes       []review.Note `json:"notes"`
 	Against     string        `json:"against"`
+	// Authors are who made the lines, which each line's origin indexes.
+	// See review_authors.go.
+	Authors []reviewAuthorInfo `json:"authors"`
 }
 
 // reviewLastCommand is the newest command a shell in an attempt finished.
@@ -156,6 +160,10 @@ type reviewEditor struct {
 	// hunkIdx and lineIdx place the editor row under its line: the hunk,
 	// and the line within it, or -1 for a note on the whole hunk.
 	hunkIdx, lineIdx int
+	// to is who the note goes to, as review.Note.To, and toChanged says @
+	// changed it. See review_route.go.
+	to        string
+	toChanged bool
 }
 
 // reviewCompare is the compare view of a fan's attempts.
@@ -188,7 +196,15 @@ type reviewState struct {
 	// pending is set while the first diff of a review is being read. The
 	// overlay is not shown yet.
 	pending bool
-	open    bool
+	// openPath is the file the review opens on, from v in the Files view.
+	openPath string
+	// live is the live review's watch and reads. See review_live.go.
+	live reviewLiveState
+	// follow follows the agent that writes. See review_follow.go.
+	follow reviewFollow
+	// filter shows the hunks of some authors only. See review_filter.go.
+	filter reviewFilter
+	open   bool
 	// loading is set while a diff is read again inside an open overlay, and
 	// loadingSince is when that read went out: the header says "reading"
 	// only once it has run past overlay.LoadingDelay.
@@ -253,6 +269,29 @@ type reviewState struct {
 	staging bool
 	// undo is what z takes back, newest last.
 	undo []reviewUndoStep
+	// revertAsk is a revert of the person's own lines waiting for y.
+	revertAsk *reviewRevertAsk
+	// listWidth is the file list's width a drag on the rule set, 0 for the
+	// width the list's paths ask for. Like split it outlives the review.
+	listWidth int
+	// listShown is the file the list last scrolled to. The list follows the
+	// file when it changes, and the wheel scrolls it freely otherwise.
+	listShown int
+	// folds are the hunks folded to their header. See review_mouse.go.
+	folds map[reviewFold]bool
+	// hintHits and hintRow are where the last frame drew the footer's key
+	// hints, and bar where it drew the diff's scroll bar, for the mouse.
+	hintHits []reviewHintSpan
+	hintRow  int
+	// editorAt is the pane row the last frame drew the note editor on, plus
+	// one, and 0 when it drew none. A click on the receiver's name there
+	// changes it.
+	editorAt int
+	bar      reviewScrollBar
+	// drag is what a held press moves, and barGrab the row of the thumb the
+	// press took it by.
+	drag    reviewDrag
+	barGrab int
 	// statusID is the dock message the review itself raised last. The
 	// overlay covers the dock, so it shows that one on its status line. It
 	// shows no other: a pane closing or a client resizing is the dock's news,
@@ -301,6 +340,9 @@ func (m *OS) reviewOpensUncommitted() bool {
 
 // ReviewDiffMsg is a review-diff answer.
 type ReviewDiffMsg struct {
+	// Live marks a read the live review made: it keeps the place, and says
+	// nothing while it runs. See review_live.go.
+	Live  bool
 	Gen   uint64
 	Query reviewQuery
 	Diff  *reviewDiffResult
@@ -329,7 +371,16 @@ type ReviewSentMsg struct {
 	Position       int
 	Withheld       []string
 	WithheldReason string
-	Err            error
+	// Messages are the messages the notes went in, one per receiver.
+	Messages []reviewSentMessage
+	Err      error
+}
+
+// reviewSentMessage is one message of a send-review answer.
+type reviewSentMessage struct {
+	Window     string `json:"window"`
+	Notes      int    `json:"notes"`
+	Delivering bool   `json:"delivering"`
 }
 
 // ReviewCompareMsg is a compare-fan answer for the compare view.
@@ -389,22 +440,10 @@ func (m *OS) ReviewConfirming() bool {
 	return m.ReviewCompareShown() && m.review.compare.confirmKeep != ""
 }
 
-// reviewSupported reports whether the daemon can review a pane's changes, as
-// far as this client knows: false only once its list-verbs left review-diff
-// out, or a review came back unknown_verb. The review keys then do what an
-// unbound key does, and the prefix menu, the help and the palette leave them
-// out.
-func (m *OS) reviewSupported() bool {
-	return !m.Inbox.noReview
-}
-
 // ReviewFocusedPane opens the review of the focused pane (ctrl+b v). handled
 // is false on a daemon without review-diff, so in terminal mode the key
 // reaches the focused pane as it did before it was bound.
 func (m *OS) ReviewFocusedPane() (tea.Cmd, bool) {
-	if !m.reviewSupported() {
-		return nil, false
-	}
 	w := m.GetFocusedWindow()
 	if w == nil {
 		m.reviewNotify("No pane to review", "info", m.Settings.NotificationDuration)
@@ -427,7 +466,8 @@ func (m *OS) openLearnReview(w *terminal.Window, who string) tea.Cmd {
 	if r.pending {
 		return nil
 	}
-	*r = reviewState{gen: r.gen + 1, pending: true, who: who, openedAt: time.Now(), split: r.split}
+	m.reviewLiveStop()
+	*r = reviewState{gen: r.gen + 1, pending: true, who: who, openedAt: time.Now(), split: r.split, listWidth: r.listWidth}
 	r.query = reviewQuery{Session: m.SessionName, Window: w.ID, Dir: m.paneDir(w), Uncommitted: m.reviewOpensUncommitted()}
 	return m.reviewLoadCmd(r.query, true)
 }
@@ -436,9 +476,6 @@ func (m *OS) openLearnReview(w *terminal.Window, who string) tea.Cmd {
 // false with nothing selected, or on a daemon without review-diff, where v
 // does what an unbound key does.
 func (m *OS) InboxReview() (tea.Cmd, bool) {
-	if !m.reviewSupported() {
-		return nil, false
-	}
 	// A card its agent is done with: the worktree that agent worked in.
 	if cmd, ok := m.CockpitCardReview(); ok {
 		return cmd, true
@@ -452,8 +489,8 @@ func (m *OS) InboxReview() (tea.Cmd, bool) {
 		}
 		it = session.AttentionItem{Session: e.SessionID, Window: e.WindowID, Host: e.Host, Name: e.Title}
 	}
-	if it.Host != "" {
-		m.reviewNotify(inboxWho(it)+" is on "+printableTitle(it.Host)+". Attach there to review it", "info", m.Settings.NotificationDuration)
+	if machine := m.itemMachine(it.Host); machine != m.attachedMachine() {
+		m.reviewNotify(inboxWho(it)+" is on "+printableTitle(machine)+". Attach there to review it", "info", m.Settings.NotificationDuration)
 		return nil, true
 	}
 	if it.Window == "" {
@@ -467,10 +504,13 @@ func (m *OS) InboxReview() (tea.Cmd, bool) {
 // handled is false on a daemon without review-diff, and the rail's own
 // binding for the key then runs.
 func (m *OS) SidebarAgentReview(sessionID, windowID string) (tea.Cmd, bool) {
-	if !m.reviewSupported() {
-		return nil, false
-	}
 	_, _, label, ok := m.railPane(sessionID, windowID)
+	if !ok {
+		// railPane knows only the attached session's panes on a client
+		// attached through a host. A row of another session there is on the
+		// same machine, so its review goes to the same daemon.
+		label, ok = m.attachedHostPane(sessionID, windowID)
+	}
 	if !ok {
 		m.reviewNotify("That pane is on another machine. Attach there to review it", "info", m.Settings.NotificationDuration)
 		return nil, true
@@ -485,34 +525,58 @@ func (m *OS) SidebarAgentReview(sessionID, windowID string) (tea.Cmd, bool) {
 	return m.openReview(sessionID, windowID, who), true
 }
 
+// attachedHostPane is the label of the pane windowID of sessionID on the
+// host this client is attached through, as that host's daemon listed it. ok
+// is false on this machine, or for a pane the listing does not have.
+func (m *OS) attachedHostPane(sessionID, windowID string) (label string, ok bool) {
+	if m.AttachedHost == "" || m.DaemonClient == nil {
+		return "", false
+	}
+	for _, w := range m.DaemonClient.SessionWindows(sessionID) {
+		if w.ID == windowID {
+			return railWindowLabel("", w.AgentHarness, w.ForegroundCmd, w.Title), true
+		}
+	}
+	return "", false
+}
+
 // openReview starts reading a pane's diff. The overlay opens when it arrives.
 func (m *OS) openReview(sessionName, windowID, who string) tea.Cmd {
 	if !m.IsDaemonSession {
 		m.reviewNotify("Review needs the daemon. Start a daemon session with: tuios new", "info", m.Settings.NotificationDuration)
 		return nil
 	}
-	if m.AttachedHost != "" {
-		m.reviewNotify("This session runs on "+printableTitle(m.AttachedHost)+", and its repository is there. Review it on that machine", "info", m.Settings.NotificationDuration)
-		return nil
-	}
 	r := &m.review
 	if r.pending {
 		return nil
 	}
-	*r = reviewState{gen: r.gen + 1, pending: true, who: who, openedAt: time.Now(), split: r.split}
+	m.reviewLiveStop()
+	*r = reviewState{gen: r.gen + 1, pending: true, who: who, openedAt: time.Now(), split: r.split, listWidth: r.listWidth}
 	r.query = reviewQuery{Session: sessionName, Window: windowID, Uncommitted: m.reviewOpensUncommitted()}
 	return m.reviewLoadCmd(r.query, true)
 }
 
+// reviewCaller makes the review's verb calls. They go to the daemon of the
+// attached session, which holds the pane and its repository: this machine's,
+// or the attached host's on the connection reviewFar keeps over the link.
+func (m *OS) reviewCaller() inboxVerbCall {
+	if m.Inbox.call == nil && m.AttachedHost != "" && m.DaemonClient != nil {
+		return m.reviewFar.caller(m.DaemonClient, m.verbDialer())
+	}
+	return m.machineCaller(m.attachedMachine())
+}
+
 // CloseReview closes the overlay and forgets what it read.
 func (m *OS) CloseReview() {
-	m.review = reviewState{gen: m.review.gen + 1, split: m.review.split}
+	m.reviewFar.drop()
+	m.reviewLiveStop()
+	m.review = reviewState{gen: m.review.gen + 1, split: m.review.split, listWidth: m.review.listWidth}
 }
 
 // reviewLoadCmd reads a diff, and with probeFan also whether the pane is in a
 // fan, without counting anything in it.
 func (m *OS) reviewLoadCmd(q reviewQuery, probeFan bool) tea.Cmd {
-	call := m.inboxCaller()
+	call := m.reviewCaller()
 	gen := m.review.gen
 	params := map[string]any{}
 	if q.Session != "" {
@@ -527,6 +591,7 @@ func (m *OS) reviewLoadCmd(q reviewQuery, probeFan bool) tea.Cmd {
 	if q.Against != "" {
 		params["against"] = q.Against
 	} else {
+		params["origins"] = true
 		if q.Base != "" {
 			params["base"] = q.Base
 		}
@@ -589,13 +654,8 @@ func (m *OS) applyReviewDiff(msg ReviewDiffMsg) {
 	if msg.Err != nil {
 		r.pending = false
 		text := reviewErrorText(msg.Err)
-		if session.VerbErrCode(msg.Err) == session.ErrVerbUnknownVerb {
-			// An older daemon than the probe found, or one the probe could
-			// not ask: the review keys stop being offered from here on.
-			m.Inbox.noReview = true
-		}
 		if first {
-			m.review = reviewState{gen: r.gen, split: r.split}
+			m.review = reviewState{gen: r.gen, split: r.split, listWidth: r.listWidth}
 		} else if r.diff == nil {
 			r.loadErr = text
 		}
@@ -603,8 +663,13 @@ func (m *OS) applyReviewDiff(msg ReviewDiffMsg) {
 		return
 	}
 	// The same review read again keeps its place and its focus, even with no
-	// file to keep the place in.
+	// file to keep the place in. A live read keeps the row under the cursor
+	// where it is on screen.
 	samePlace := !first && r.diff != nil && r.query == msg.Query
+	var anchor reviewLiveAnchor
+	if samePlace && msg.Live {
+		anchor = m.reviewLiveMark()
+	}
 	prevPath := ""
 	if e := r.currentFile(); samePlace && e != nil {
 		prevPath = e.path
@@ -624,9 +689,17 @@ func (m *OS) applyReviewDiff(msg ReviewDiffMsg) {
 	r.rebuildFiles()
 	if samePlace {
 		r.file = max(slices.IndexFunc(r.files, func(e reviewFileEntry) bool { return e.path == prevPath }), 0)
+		m.reviewLiveKeep(anchor)
+		m.reviewFollowRead()
 	} else {
+		defer m.reviewFollowOpen()
 		// A review with no files opens on the diff, which says why.
 		r.resetPlace(m.reviewOpensOnFiles() && len(r.files) > 0)
+		// v in the Files view opens the review on one file, in the diff.
+		if i := slices.IndexFunc(r.files, func(e reviewFileEntry) bool { return e.path == r.openPath }); r.openPath != "" && i >= 0 {
+			r.file, r.listFocus = i, false
+		}
+		r.openPath = ""
 	}
 }
 
@@ -661,6 +734,9 @@ func (r *reviewState) rebuildFiles() {
 	}
 	for i := range r.diff.Files {
 		f := &r.diff.Files[i]
+		if !r.reviewFileShown(f) {
+			continue
+		}
 		r.files = append(r.files, reviewFileEntry{file: f, path: f.Path})
 	}
 	if r.query.Against != "" {
@@ -684,11 +760,12 @@ func (r *reviewState) currentFile() *reviewFileEntry {
 	return &r.files[r.file]
 }
 
-// unsentNotes counts the notes S would send.
+// unsentNotes counts the notes S would send. A note kept for the person is
+// never sent.
 func (r *reviewState) unsentNotes() int {
 	n := 0
 	for _, note := range r.notes {
-		if note.SentAt == 0 {
+		if note.SentAt == 0 && note.To != review.NoteToPerson {
 			n++
 		}
 	}
@@ -743,6 +820,7 @@ func (m *OS) ReviewToggleFocus() {
 // ReviewMove moves the cursor by delta: through the files with the list
 // focused, through the diff's rows otherwise.
 func (m *OS) ReviewMove(delta int) {
+	defer m.reviewMoved()
 	r := &m.review
 	if r.listFocus {
 		if len(r.files) == 0 {
@@ -806,17 +884,21 @@ func (m *OS) ReviewEdge(end bool) {
 	}
 }
 
-// ReviewEnter jumps to the file under the list's cursor.
+// ReviewEnter jumps to the file under the list's cursor. In the diff it
+// folds or unfolds the hunk whose header the cursor is on.
 func (m *OS) ReviewEnter() {
 	r := &m.review
 	if r.listFocus {
 		r.listFocus = false
 		r.cursor, r.scroll = 0, 0
+		return
 	}
+	m.ReviewFoldHunk()
 }
 
 // ReviewFile moves to the next file, or the previous for dir < 0.
 func (m *OS) ReviewFile(dir int) {
+	defer m.reviewMoved()
 	r := &m.review
 	if len(r.files) == 0 {
 		return
@@ -831,8 +913,13 @@ func (m *OS) ReviewFile(dir int) {
 // ReviewHunk moves to the next hunk, or the previous for dir < 0, going on
 // into the next or previous file at either end.
 func (m *OS) ReviewHunk(dir int) {
+	defer m.reviewMoved()
 	r := &m.review
 	r.listFocus = false
+	// The next hunk is a new one first, while there is one.
+	if dir > 0 && m.ReviewNextNew() {
+		return
+	}
 	rows := m.reviewRows(m.reviewRowsWidth())
 	if dir > 0 {
 		for i := r.cursor + 1; i < len(rows); i++ {
@@ -934,6 +1021,7 @@ func (m *OS) ReviewNote(hunk bool) {
 			ed.side, ed.line = review.SideNew, ln.New
 		}
 	}
+	ed.to = m.reviewDefaultReceiver(h, ed.lineIdx)
 	r.editor = ed
 }
 
@@ -953,7 +1041,7 @@ func (m *OS) ReviewEditNote() {
 		m.reviewNotify("Move to a note to edit it", "info", m.Settings.NotificationDuration)
 		return
 	}
-	m.review.editor = &reviewEditor{kind: reviewEditNote, noteID: n.ID, draft: n.Text, path: n.Path, automated: m.ProcessingRemoteKeys, hunkIdx: -1, lineIdx: -1}
+	m.review.editor = &reviewEditor{kind: reviewEditNote, noteID: n.ID, draft: n.Text, path: n.Path, automated: m.ProcessingRemoteKeys, hunkIdx: -1, lineIdx: -1, to: n.To}
 }
 
 // ReviewResolveNote removes the note under the cursor.
@@ -987,7 +1075,7 @@ func (m *OS) reviewNonce() (string, bool) {
 // reviewNoteCmd sends one review-note action on the reviewed pane.
 func (m *OS) reviewNoteCmd(action string, params map[string]any) tea.Cmd {
 	r := &m.review
-	call := m.inboxCaller()
+	call := m.reviewCaller()
 	gen := r.gen
 	params["action"] = action
 	params["session"] = r.diff.Session
@@ -1054,7 +1142,7 @@ func (m *OS) ReviewSend() tea.Cmd {
 	if !ok {
 		return nil
 	}
-	call := m.inboxCaller()
+	call := m.reviewCaller()
 	gen, who := r.gen, r.who
 	params := map[string]any{"session": r.diff.Session, "window": r.diff.Window, "human_nonce": nonce}
 	return func() tea.Msg {
@@ -1065,12 +1153,13 @@ func (m *OS) ReviewSend() tea.Cmd {
 			return msg
 		}
 		var res struct {
-			Notes          int      `json:"notes"`
-			IDs            []string `json:"ids"`
-			Position       int      `json:"position"`
-			Delivering     bool     `json:"delivering"`
-			Withheld       []string `json:"withheld"`
-			WithheldReason string   `json:"withheld_reason"`
+			Notes          int                 `json:"notes"`
+			IDs            []string            `json:"ids"`
+			Position       int                 `json:"position"`
+			Delivering     bool                `json:"delivering"`
+			Withheld       []string            `json:"withheld"`
+			WithheldReason string              `json:"withheld_reason"`
+			Messages       []reviewSentMessage `json:"messages"`
 		}
 		if err := jsonx.Unmarshal(raw, &res); err != nil {
 			msg.Err = err
@@ -1078,6 +1167,7 @@ func (m *OS) ReviewSend() tea.Cmd {
 		}
 		msg.Notes, msg.IDs, msg.Position, msg.Delivering = res.Notes, res.IDs, res.Position, res.Delivering
 		msg.Withheld, msg.WithheldReason = res.Withheld, res.WithheldReason
+		msg.Messages = res.Messages
 		return msg
 	}
 }
@@ -1097,12 +1187,30 @@ func (m *OS) applyReviewSent(msg ReviewSentMsg) {
 			}
 		}
 	}
+	if len(msg.Messages) == 1 && msg.Gen == r.gen && r.diff != nil && msg.Messages[0].Window != r.diff.Window {
+		msg.Who = m.reviewReceiverName(msg.Messages[0].Window)
+	}
 	notes := reviewCount(msg.Notes, "note")
 	text := notes + " sent to " + msg.Who
 	if m.learnFiles() {
 		// Nothing in the tab reads the notes, so the dock says what S does
 		// on a real machine instead of saying they went somewhere.
 		text = "On your machine, S sends " + notes + " to the agent in the pane " + msg.Who + ". Here, nothing leaves the tab."
+	} else if len(msg.Messages) > 1 {
+		parts := make([]string, len(msg.Messages))
+		for i, s := range msg.Messages {
+			to := s.Window
+			if msg.Gen == r.gen && r.diff != nil && to == r.diff.Window {
+				to = ""
+			}
+			name := m.reviewReceiverName(to)
+			if s.Delivering {
+				parts[i] = reviewCount(s.Notes, "note") + " sent to " + name
+			} else {
+				parts[i] = reviewCount(s.Notes, "note") + " queued for " + name
+			}
+		}
+		text = strings.Join(parts, ". ")
 	} else if !msg.Delivering {
 		text = notes + " queued, sent when " + msg.Who + " is at rest"
 	}
@@ -1239,9 +1347,17 @@ func (m *OS) ReviewEditorSubmit() tea.Cmd {
 	}
 	r.editor = nil
 	if ed.noteID != "" {
-		return m.reviewNoteCmd("edit", map[string]any{"id": ed.noteID, "text": text, "human_nonce": nonce})
+		params := map[string]any{"id": ed.noteID, "text": text, "human_nonce": nonce}
+		if ed.toChanged {
+			// The daemon reads the reviewed pane's own id as "".
+			params["to"] = cmp.Or(ed.to, r.diff.Window)
+		}
+		return m.reviewNoteCmd("edit", params)
 	}
 	params := map[string]any{"path": ed.path, "side": ed.side, "text": text, "human_nonce": nonce}
+	if ed.to != "" {
+		params["to"] = ed.to
+	}
 	if ed.hunk != "" {
 		params["hunk"] = ed.hunk
 	} else {
@@ -1312,6 +1428,7 @@ const reviewScrollStep = 8
 // dir < 0: the code, no further than the longest line of the file needs, or
 // with the file list focused, the list's paths.
 func (m *OS) ReviewScrollX(dir int) {
+	defer m.reviewMoved()
 	r := &m.review
 	if r.listFocus {
 		_, _, listW, _, _ := m.reviewLayout()

@@ -63,6 +63,12 @@ type Scrollback struct {
 	heldTrims int
 	// discard drops every line pushed, before it is encoded. See Discard.
 	discard bool
+	// base is the number of the oldest line: how many lines the ring ever
+	// dropped from its old end, by trim, clear or a smaller limit, plus what
+	// SetBase set. See Base.
+	base int64
+	// epoch changes whenever the lines are numbered anew. See Epoch.
+	epoch uint64
 
 	// Intern table for colour values of a type the packer does not know. It
 	// is capped at internCap entries; past the cap a colour is reduced to RGB
@@ -218,7 +224,7 @@ func (sb *Scrollback) PushLine(line uv.Line) {
 // pushTrimmed is PushLine for a grid row whose cells from column ext on are
 // known to be blank, so the search for the trailing blanks starts there
 // instead of at the end of the row.
-func (sb *Scrollback) pushTrimmed(line uv.Line, ext int) {
+func (sb *Scrollback) pushTrimmed(line uv.Line, ext int, f rowFlag) {
 	if len(line) == 0 {
 		return
 	}
@@ -226,7 +232,7 @@ func (sb *Scrollback) pushTrimmed(line uv.Line, ext int) {
 	for n > 0 && isBlankCell(&line[n-1]) {
 		n--
 	}
-	sb.push(line[:n], len(line))
+	sb.pushFlagged(line[:n], len(line), f)
 }
 
 // PushBlankLine stores a blank line of the given width as the newest
@@ -251,9 +257,16 @@ func (sb *Scrollback) Discard() {
 // push stores cells, the non-blank prefix of a line of the given width, as
 // the newest line.
 func (sb *Scrollback) push(cells uv.Line, width int) {
+	sb.pushFlagged(cells, width, 0)
+}
+
+// pushFlagged is push that also stores the line's row flags, which a push
+// and then markNewest would write with two more look-ups of the newest slot.
+func (sb *Scrollback) pushFlagged(cells uv.Line, width int, f rowFlag) {
 	if sb.discard {
 		// A ring that holds nothing drops each line as it lands, and says
 		// so, so the semantic marks move as they would for a full ring.
+		sb.base++
 		if sb.holdTrims {
 			sb.heldTrims++
 		} else if sb.onTrim != nil {
@@ -272,14 +285,23 @@ func (sb *Scrollback) push(cells uv.Line, width int) {
 		// A slot truncate gave back still holds its line's storage.
 		buf = sb.lines[:len(sb.lines)+1][len(sb.lines)][:0]
 	}
-	if cap(buf) < len(cells)+sbLineSlack {
+	// A slot in use is kept while it holds the line's cells: the slack is
+	// room a new slot is given, not room an old one must still have.
+	if cap(buf) < len(cells)+sbLineSlack && (cap(buf) == 0 || cap(buf) < len(cells)) {
 		// Sized for a plain line up front, so the common line is one
 		// allocation rather than the run of doublings append would make
-		// from nothing. A styled or non-ASCII line grows past it once. A
-		// slot that held a line before gets room to spare, because a
-		// reflow pushes rows of other widths into the same slots each step.
+		// from nothing. A styled or non-ASCII line grows past it once.
+		//
+		// During a reflow a slot that held a line before gets room to spare,
+		// because the reflow pushes rows of other widths into the same slots
+		// at each step of a drag. Outside one it does not: in a full ring
+		// every push reuses the slot of the line it evicts, and doubling the
+		// slot whenever the new line is a few bytes longer left most slots of
+		// a busy pane at twice the size of their line, so a flood of log
+		// lines held 1.5 to 1.7 times the heap the same lines needed when
+		// the ring first filled.
 		size := len(cells) + sbLineSlack
-		if cap(buf) > 0 {
+		if cap(buf) > 0 && sb.holdTrims {
 			size = max(size, 2*cap(buf))
 		}
 		buf = make([]byte, 0, size)
@@ -288,7 +310,7 @@ func (sb *Scrollback) push(cells uv.Line, width int) {
 
 	if inPlace {
 		sb.lines[sb.tail] = buf
-		sb.wraps[sb.tail] = 0
+		sb.wraps[sb.tail] = f
 	} else {
 		if len(sb.lines) == cap(sb.lines) {
 			grown := make([][]byte, len(sb.lines), min(sb.maxLines, max(2*cap(sb.lines), 64)))
@@ -296,12 +318,13 @@ func (sb *Scrollback) push(cells uv.Line, width int) {
 			sb.lines = grown
 		}
 		sb.lines = append(sb.lines, buf)
-		sb.wraps = append(sb.wraps, 0)
+		sb.wraps = append(sb.wraps, f)
 	}
 
 	sb.tail = (sb.tail + 1) % sb.maxLines
 	if sb.full {
 		sb.head = (sb.head + 1) % sb.maxLines
+		sb.base++
 		if sb.holdTrims {
 			sb.heldTrims++
 		} else if sb.onTrim != nil {
@@ -878,6 +901,7 @@ func (sb *Scrollback) Clear() {
 	sb.full = false
 	sb.lines = nil
 	sb.wraps = nil
+	sb.base += int64(count)
 	sb.gen++
 	if sb.onTrim != nil && count > 0 {
 		sb.onTrim(count)
@@ -921,6 +945,33 @@ func ClipHistoryRow(line uv.Line, width int) uv.Line {
 	return out
 }
 
+// Base is the number of the oldest line. Line index is number Base()+index.
+// A drop from the old end, by trim, clear or a smaller limit, moves it, so a
+// line keeps its number until it is dropped. A resize renumbers the history
+// back from the main screen's cursor row (Emulator.Resize).
+func (sb *Scrollback) Base() int64 {
+	return sb.base
+}
+
+// SetBase sets the number of the oldest line, to carry over the numbering
+// of another ring.
+func (sb *Scrollback) SetBase(base int64) {
+	if base == sb.base {
+		return
+	}
+	sb.base = base
+	sb.epoch++
+	sb.gen++
+}
+
+// Epoch changes whenever the lines are numbered anew: a resize that moved
+// the numbers, or a SetBase that changed them. A drop from the old end does
+// not change it, since it moves no number. A reader that keeps lines by
+// number drops them when the epoch changes.
+func (sb *Scrollback) Epoch() uint64 {
+	return sb.epoch
+}
+
 // MaxLines returns the ring's capacity.
 func (sb *Scrollback) MaxLines() int {
 	return sb.maxLines
@@ -955,6 +1006,7 @@ func (sb *Scrollback) SetMaxLines(maxLines int) {
 	sb.head = 0
 	sb.tail = newLen % maxLines
 	sb.full = newLen == maxLines
+	sb.base += int64(oldLen - newLen)
 	sb.gen++
 
 	if oldLen > newLen && sb.onTrim != nil {

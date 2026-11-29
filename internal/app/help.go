@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/pkg/fuzzy"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // HelpBinding represents a single keybinding for the help menu
@@ -36,7 +38,7 @@ func GetHelpCategories(registry *config.KeybindRegistry, s *config.Settings) []H
 				"next_window", "prev_window",
 				"terminal_next_window", "terminal_prev_window",
 				"terminal_focus_left", "terminal_focus_right",
-				"terminal_focus_up", "terminal_focus_down",
+				"focus_up", "focus_down",
 				"copy_selection", "focus_sidebar",
 				"next_session", "prev_session", "next_host", "prev_host",
 				"next_agent", "prev_agent",
@@ -141,13 +143,6 @@ func (m *OS) HelpCategories() []HelpCategory {
 	if !m.agentsSeen() {
 		return slices.DeleteFunc(cats, func(c HelpCategory) bool { return c.Name == HelpCategoryAgents })
 	}
-	if !m.reviewSupported() {
-		for i := range cats {
-			if cats[i].Name == HelpCategoryAgents {
-				cats[i].Bindings = slices.DeleteFunc(slices.Clone(cats[i].Bindings), isReviewHelpBinding)
-			}
-		}
-	}
 	// The Agents settings key is left out where the tab is. See
 	// agentsPageAvailable.
 	if !m.agentsPageAvailable() {
@@ -169,13 +164,6 @@ const (
 	helpInboxReview  = "Agents view: review the changes in the agent's pane"
 	helpReviewPrefix = "Review: "
 )
-
-// isReviewHelpBinding reports whether a help line is one of the review's.
-func isReviewHelpBinding(b HelpBinding) bool {
-	return b.Description == config.ActionDescriptions[config.ActionPrefixReview] ||
-		b.Description == helpRailReview || b.Description == helpInboxReview ||
-		strings.HasPrefix(b.Description, helpReviewPrefix)
-}
 
 // HelpCategoryAgents is the section gathering every key that deals with
 // agents: the prefix chords that reach the Inbox, the rail's agent controls,
@@ -244,7 +232,7 @@ func generateAgentBindings(registry *config.KeybindRegistry, s *config.Settings)
 	}
 	add([]string{"1-9"}, "Agents view: answer a held approval or a question by its number")
 	for _, action := range []string{
-		config.ActionInboxAllow, config.ActionInboxAllowAlways, config.ActionInboxReply, config.ActionInboxDenyReason,
+		config.ActionInboxAllow, config.ActionInboxAllowAlways, config.ActionInboxReject, config.ActionInboxDenyReason, config.ActionInboxReply,
 		config.ActionInboxPeek, config.ActionInboxGo, config.ActionInboxWrite, config.ActionInboxNewAgent, config.ActionInboxCompare, config.ActionInboxArtifact,
 		config.ActionInboxBoard, config.ActionInboxBoardLayout, config.ActionInboxViewList, config.ActionInboxTake, config.ActionInboxShip,
 		config.ActionInboxStagePrev, config.ActionInboxStageNext,
@@ -252,8 +240,8 @@ func generateAgentBindings(registry *config.KeybindRegistry, s *config.Settings)
 		config.ActionInboxSelect, config.ActionInboxMailbox, config.ActionInboxReview, config.ActionInboxSnooze,
 		config.ActionInboxSettle, config.ActionInboxUndo, config.ActionInboxShowSnoozed, config.ActionInboxMark, config.ActionInboxMarkAll,
 		config.ActionInboxViewPane, config.ActionInboxOpen, config.ActionInboxBack,
-		config.ActionInboxTabPrev, config.ActionInboxTabNext, config.ActionInboxExpand, config.ActionInboxFold,
-		config.ActionInboxPromptPrev, config.ActionInboxPromptNext, config.ActionInboxChild,
+		config.ActionInboxTabPrev, config.ActionInboxTabNext, config.ActionInboxExpand, config.ActionInboxCodeWrap, config.ActionInboxCodeLeft, config.ActionInboxCodeRight, config.ActionInboxCodeCopy, config.ActionInboxBlockSource, config.ActionInboxBlockPicture, config.ActionInboxFold, config.ActionInboxPin,
+		config.ActionInboxPromptPrev, config.ActionInboxPromptNext, config.ActionInboxChild, config.ActionInboxJumpBack,
 		config.ActionInboxDetailDown, config.ActionInboxDetailUp,
 		config.ActionInboxRegionNext, config.ActionInboxRegionPrev, config.ActionInboxEscape, config.ActionInboxNextNeeds,
 		config.ActionInboxListNarrower, config.ActionInboxListWider, config.ActionInboxSide, config.ActionInboxZoom,
@@ -301,7 +289,7 @@ func (m *OS) OpenHelpAtCategory(name string) {
 	m.ShowHelp = true
 	m.HelpScrollOffset = 0
 	m.HelpSearchMode = false
-	m.HelpSearchQuery = ""
+	m.helpSearch.Set("")
 	m.HelpCategory = -1
 	for i, cat := range m.HelpCategories() {
 		if cat.Name == name {
@@ -363,7 +351,7 @@ func generateWorkspaceBindings(registry *config.KeybindRegistry, s *config.Setti
 			bindings = append(bindings, HelpBinding{
 				Action:      action,
 				Keys:        keys,
-				Description: fmt.Sprintf("Switch to workspace %d", i),
+				Description: fmt.Sprintf("Switch to workspace %d", i-s.WorkspaceIndexOffset),
 				Category:    "Workspaces",
 			})
 		}
@@ -377,7 +365,7 @@ func generateWorkspaceBindings(registry *config.KeybindRegistry, s *config.Setti
 			bindings = append(bindings, HelpBinding{
 				Action:      action,
 				Keys:        keys,
-				Description: fmt.Sprintf("Move to workspace %d and follow", i),
+				Description: fmt.Sprintf("Move to workspace %d and follow", i-s.WorkspaceIndexOffset),
 				Category:    "Workspaces",
 			})
 		}
@@ -390,7 +378,7 @@ func generateWorkspaceBindings(registry *config.KeybindRegistry, s *config.Setti
 			bindings = append(bindings, HelpBinding{
 				Action:      action,
 				Keys:        keys,
-				Description: fmt.Sprintf("Send the focused pane to workspace %d", i),
+				Description: fmt.Sprintf("Send the focused pane to workspace %d", i-s.WorkspaceIndexOffset),
 				Category:    "Workspaces",
 			})
 		}
@@ -398,7 +386,7 @@ func generateWorkspaceBindings(registry *config.KeybindRegistry, s *config.Setti
 
 	// Renaming a workspace is a chord rather than a plain key, so its row is
 	// built from the same whole-chord hint the pill menu shows.
-	if chord := contextMenuHint(registry, "workspace_prefix_rename", s); chord != "" {
+	if chord := contextMenuHint(registry, "workspace_prefix_rename", s, WindowManagementMode); chord != "" {
 		bindings = append(bindings, HelpBinding{
 			Action:      "workspace_prefix_rename",
 			Keys:        []string{chord},
@@ -457,7 +445,7 @@ func generateSidebarBindings(registry *config.KeybindRegistry, s *config.Setting
 		return HelpBinding{
 			Action:      action,
 			Keys:        registry.Keys(config.TableSidebar, action),
-			Description: config.ScopedDescription(config.ScopeSidebar, action),
+			Description: config.ScopedDescription(config.ScopeSidebar, action, s.WorkspaceIndexOffset),
 			Category:    cat,
 		}
 	}
@@ -618,11 +606,12 @@ func generateListBindings() []HelpBinding {
 	}
 }
 
-// generateCopyModeBindings lists copy mode's fixed keys, then the keys the
-// [keybindings.copy_mode] section binds, read from the config.
+// generateCopyModeBindings lists copy mode's keys: the motions and the
+// [keybindings.copy_mode] actions with the keys the config binds now, then
+// the keys copy mode reads itself.
 func generateCopyModeBindings(registry *config.KeybindRegistry, s *config.Settings) []HelpBinding {
 	if registry == nil {
-		return copyModeKeys(s.LeaderKey + ", [")
+		registry = config.NewKeybindRegistry(config.DefaultConfig())
 	}
 	// The row that enters copy mode shows the keys prefix_selection is bound
 	// to now, not the default "[", and goes when nothing binds it.
@@ -630,59 +619,92 @@ func generateCopyModeBindings(registry *config.KeybindRegistry, s *config.Settin
 	for _, key := range registry.GetConfig().Keybindings.PrefixMode["prefix_selection"] {
 		enter = append(enter, s.LeaderKey+", "+key)
 	}
-	fixed := copyModeKeys(enter...)
-	var bound []HelpBinding
+	out := copyModeKeys(enter...)
+	// The motions go after the row that enters copy mode.
+	at := min(len(enter), 1)
+	out = slices.Insert(out, at, copyModeMotionBindings(registry)...)
 	for _, row := range []struct{ action, desc string }{
-		{config.ActionCopyModeLineStart, "Line start"},
-		{config.ActionCopyModeFirstNonBlank, "First nonblank"},
-		{config.ActionCopyModeLineEnd, "Line end"},
 		{config.ActionCopyModeExit, "Leave copy mode"},
-		{config.ActionCopyModeWordForward, "Next word"},
-		{config.ActionCopyModeWordBackward, "Previous word"},
+		{config.ActionEditScrollback, "Open the scrollback in the editor"},
+		{config.ActionHints, "Label the text in view to copy it"},
 	} {
 		if keys := registry.Keys(config.TableCopyMode, row.action); len(keys) > 0 {
-			bound = append(bound, HelpBinding{Action: row.action, Keys: keys, Description: row.desc, Category: HelpCategoryCopyMode})
+			out = append(out, HelpBinding{Action: row.action, Keys: keys, Description: row.desc, Category: HelpCategoryCopyMode})
 		}
-	}
-	// The bound line keys go next to the fixed ones that do the same.
-	at := len(fixed)
-	for i, b := range fixed {
-		if len(b.Keys) > 0 && b.Keys[0] == copyModeLineKeys {
-			at = i + 1
-			break
-		}
-	}
-	out := slices.Insert(fixed, at, bound...)
-	if keys := registry.Keys(config.TableCopyMode, config.ActionEditScrollback); len(keys) > 0 {
-		out = append(out, HelpBinding{Action: config.ActionEditScrollback, Keys: keys, Description: "Open the scrollback in the editor", Category: HelpCategoryCopyMode})
-	}
-	if keys := registry.Keys(config.TableCopyMode, config.ActionHints); len(keys) > 0 {
-		out = append(out, HelpBinding{Action: config.ActionHints, Keys: keys, Description: "Label the text in view to copy it", Category: HelpCategoryCopyMode})
 	}
 	return out
 }
 
-// copyModeLineKeys is the row of copy mode's fixed line motions.
-const copyModeLineKeys = "0, ^, $"
+// copyModeMotionRows are the help rows of copy mode's motions. A row lists
+// one key for each of its actions, in order, as in "h, j, k, l". When its
+// actions have more keys, a second row lists the next key of each, as in
+// "left, down, up, right", under desc2 (desc when empty). fixed are the keys
+// copy mode reads itself that do the same as an action of the row; they come
+// first. lead is a fixed key the row starts with.
+var copyModeMotionRows = []struct {
+	actions     []string
+	fixed       map[string]string
+	lead        string
+	desc, desc2 string
+}{
+	{actions: []string{config.ActionCopyModeLeft, config.ActionCopyModeDown, config.ActionCopyModeUp, config.ActionCopyModeRight}, desc: "Move cursor"},
+	{actions: []string{config.ActionCopyModeWordForward, config.ActionCopyModeWordBackward, config.ActionCopyModeWordEnd}, fixed: map[string]string{config.ActionCopyModeWordForward: "w", config.ActionCopyModeWordBackward: "b"}, desc: "Word fwd/back/end", desc2: "Word fwd/back"},
+	{actions: []string{config.ActionCopyModeBigWordForward, config.ActionCopyModeBigWordBackward, config.ActionCopyModeBigWordEnd}, desc: "Word fwd/back/end, split only at spaces"},
+	{actions: []string{config.ActionCopyModeLineStart, config.ActionCopyModeFirstNonBlank, config.ActionCopyModeLineEnd}, fixed: map[string]string{config.ActionCopyModeLineStart: "0", config.ActionCopyModeFirstNonBlank: "^", config.ActionCopyModeLineEnd: "$"}, desc: "Line start/first/end", desc2: "Line start/end"},
+	{actions: []string{config.ActionCopyModeBottom}, lead: "gg", desc: "Jump top/bottom"},
+	{actions: []string{config.ActionCopyModeHalfPageUp, config.ActionCopyModeHalfPageDown}, desc: "Half page up/down"},
+	{actions: []string{config.ActionCopyModePageUp, config.ActionCopyModePageDown}, fixed: map[string]string{config.ActionCopyModePageUp: "ctrl+b"}, desc: "Page up/down"},
+	{actions: []string{config.ActionCopyModeScreenTop, config.ActionCopyModeScreenMiddle, config.ActionCopyModeScreenBottom}, desc: "Top/middle/bottom of the view"},
+	{actions: []string{config.ActionCopyModeParagraphUp, config.ActionCopyModeParagraphDown}, desc: "Paragraph up/down"},
+	{actions: []string{config.ActionCopyModeMatchingBracket}, desc: "Matching bracket"},
+	{actions: []string{config.ActionCopyModeRepeatCharSearch, config.ActionCopyModeRepeatCharSearchBack}, desc: "Repeat the last f/F/t/T forward/back"},
+}
 
-// copyModeKeys are copy mode's keys. When enter names the keys that open copy
-// mode, a row for them comes first. The others are not bindings: copy mode
-// reads them itself (see internal/input/copymode_handlers.go).
+// copyModeMotionBindings are the motion rows with the keys registry binds. A
+// row none of whose actions has a key, and no fixed key, is left out.
+func copyModeMotionBindings(registry *config.KeybindRegistry) []HelpBinding {
+	var out []HelpBinding
+	for _, row := range copyModeMotionRows {
+		var first, second []string
+		if row.lead != "" {
+			first = append(first, row.lead)
+		}
+		for _, action := range row.actions {
+			keys := registry.Keys(config.TableCopyMode, action)
+			if f := row.fixed[action]; f != "" {
+				keys = append([]string{f}, keys...)
+			}
+			if len(keys) > 0 {
+				first = append(first, keys[0])
+			}
+			if len(keys) > 1 {
+				second = append(second, keys[1])
+			}
+		}
+		if len(first) == 0 {
+			continue
+		}
+		out = append(out, HelpBinding{Action: row.actions[0], Keys: []string{strings.Join(first, ", ")}, Description: row.desc, Category: HelpCategoryCopyMode})
+		if len(second) > 0 {
+			out = append(out, HelpBinding{Action: row.actions[0], Keys: []string{strings.Join(second, ", ")}, Description: cmp.Or(row.desc2, row.desc), Category: HelpCategoryCopyMode})
+		}
+	}
+	return out
+}
+
+// copyModeKeys are the keys copy mode reads itself. When enter names the keys
+// that open copy mode, a row for them comes first. The motions are bindings,
+// listed by copyModeMotionBindings.
 func copyModeKeys(enter ...string) []HelpBinding {
 	var out []HelpBinding
 	if len(enter) > 0 {
 		out = append(out, HelpBinding{Keys: enter, Description: "Enter copy mode", Category: "Copy Mode"})
 	}
 	return append(out, []HelpBinding{
-		{Keys: []string{"h, j, k, l"}, Description: "Move cursor", Category: "Copy Mode"},
-		{Keys: []string{"w, b, e"}, Description: "Word fwd/back/end", Category: "Copy Mode"},
 		{Keys: []string{"f, F, t, T"}, Description: "Jump to a character on the line", Category: "Copy Mode"},
-		{Keys: []string{"%"}, Description: "Matching bracket", Category: "Copy Mode"},
-		{Keys: []string{copyModeLineKeys}, Description: "Line start/first/end", Category: "Copy Mode"},
-		{Keys: []string{"gg, G"}, Description: "Jump top/bottom", Category: "Copy Mode"},
-		{Keys: []string{"ctrl+u, ctrl+d"}, Description: "Half page up/down", Category: "Copy Mode"},
 		{Keys: []string{"/, ?"}, Description: "Search forward/backward", Category: "Copy Mode"},
 		{Keys: []string{"n, N"}, Description: "Repeat search/reverse", Category: "Copy Mode"},
+		{Keys: []string{"ctrl+l"}, Description: "Clear the search highlights", Category: "Copy Mode"},
 		{Keys: []string{"v, V"}, Description: "Visual char/line", Category: "Copy Mode"},
 		{Keys: []string{"ctrl+v"}, Description: "Visual block", Category: "Copy Mode"},
 		{Keys: []string{"o"}, Description: "Other end of selection, the opposite corner of a block", Category: "Copy Mode"},
@@ -776,7 +798,7 @@ func generateTapeBindings(s *config.Settings) []HelpBinding {
 func generateSpotlightOffBindings(registry *config.KeybindRegistry, s *config.Settings) []HelpBinding {
 	fixed := spotlightOffKeys()
 	out := []HelpBinding{fixed[0]}
-	if keys := registry.GetKeys("prefix_toggle_spotlight"); len(keys) > 0 {
+	if keys := registry.GetKeys("toggle_spotlight"); len(keys) > 0 {
 		out = append(out, HelpBinding{
 			Action:      "spotlight_off",
 			Keys:        []string{s.LeaderKey + ", " + keys[0]},
@@ -843,19 +865,19 @@ func generatePrefixBindings(registry *config.KeybindRegistry, s *config.Settings
 
 	// Get all prefix actions from the config
 	prefixActions := []string{
-		"prefix_new_window", "prefix_close_window", "prefix_rename_window",
+		"new_window", "close_window", "prefix_rename_window",
 		"prefix_next_window", "prefix_prev_window",
 		"prefix_select_0", "prefix_select_1", "prefix_select_2",
 		"prefix_select_3", "prefix_select_4", "prefix_select_5",
 		"prefix_select_6", "prefix_select_7", "prefix_select_8", "prefix_select_9",
 		"prefix_toggle_tiling", "prefix_workspace", "prefix_minimize",
 		"prefix_window", "prefix_detach", "prefix_close_session", "prefix_selection",
-		"prefix_help", "prefix_quit", "prefix_fullscreen", "prefix_settings",
-		"prefix_split_horizontal", "prefix_split_vertical", "prefix_rotate_split",
-		"prefix_equalize_splits", "prefix_layout",
-		"prefix_scrollback", "prefix_screenshot", "prefix_command_palette", "prefix_session_switcher",
+		"toggle_help", "prefix_quit", "prefix_fullscreen", "open_settings",
+		"split_horizontal", "split_vertical", "rotate_split",
+		"equalize_splits", "prefix_layout",
+		"prefix_scrollback", "prefix_screenshot", "command_palette", "prefix_session_switcher",
 		"prefix_workspace_switcher", "choose_tree", "goto_picker", "new_worktree", "set_note",
-		"prefix_toggle_sidebar", "prefix_toggle_spotlight", "prefix_explore",
+		"prefix_toggle_sidebar", "toggle_spotlight", "prefix_explore",
 		"prefix_jump_notif", "prefix_last_message", "prefix_mail", "prefix_inbox", "prefix_next_attention",
 		"toggle_scratch", "toggle_calm", "paste_image", "paste_buffer", "choose_buffer", "prefix_transfers",
 		config.ActionEditScrollback, config.ActionClearScrollback,
@@ -1014,7 +1036,7 @@ func (m *OS) RenderHelpMenu() (string, overlay.Geometry) {
 	var bindings []HelpBinding
 	showCategoryTag := false
 	if inSearch {
-		bindings = SearchBindings(m.HelpSearchQuery, categories)
+		bindings = SearchBindings(m.helpSearch.String(), categories)
 		showCategoryTag = true
 	} else {
 		bindings = categories[m.HelpCategory].Bindings
@@ -1032,9 +1054,10 @@ func (m *OS) RenderHelpMenu() (string, overlay.Geometry) {
 	hints := helpHints(inSearch)
 	// Body lines that are not binding rows: the scroll indicator, plus the
 	// search prompt and its rule when searching.
-	extra := 1
+	// The glossary line heads the list when not searching.
+	extra := 2
 	if inSearch {
-		extra += 2
+		extra++
 	}
 	rows, hints := m.panelBody(helpVisibleRows, extra, width, tabs, hints)
 	if width < helpCategoryTagWidth {
@@ -1064,10 +1087,13 @@ func (m *OS) renderHelpBody(bindings []HelpBinding, inSearch, showCategoryTag bo
 	bg := pal.Surface
 	var lines []string
 
+	if !inSearch {
+		lines = append(lines, overlay.Style(bg).Foreground(pal.FgDim).Render(ansi.Truncate(" "+tmuxGlossary, width, "…")))
+	}
 	if inSearch {
-		cursor := overlay.Style(bg).Foreground(pal.Accent).Render("█")
-		prompt := overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render("Search ") +
-			overlay.Style(bg).Foreground(pal.Fg).Render(m.HelpSearchQuery) + cursor
+		label := overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render("Search ")
+		before, at, after := m.helpSearch.Parts()
+		prompt := label + overlay.FieldLine(before, at, after, max(width-lipgloss.Width(label), 1), bg, pal.Fg)
 		lines = append(lines, prompt, overlay.Rule(width, bg, pal))
 	}
 
@@ -1204,4 +1230,21 @@ func withoutAgentHelp(cats []HelpCategory) []HelpCategory {
 		}
 	}
 	return out
+}
+
+// HelpSearchQuery is the help search line's text.
+func (m *OS) HelpSearchQuery() string { return m.helpSearch.String() }
+
+// SetHelpSearchQuery replaces the help search line's text.
+func (m *OS) SetHelpSearchQuery(q string) { m.helpSearch.Set(q) }
+
+// HelpSearchKey applies one key press to the help search line (see lineKey).
+// Left and right are not here: they change the section, as outside a search.
+func (m *OS) HelpSearchKey(key, text string) (changed, consumed bool) {
+	return lineKey(&m.helpSearch, key, text, cleanControl)
+}
+
+// HelpSearchPaste types a paste at the help search line's caret.
+func (m *OS) HelpSearchPaste(s string) bool {
+	return lineInsert(&m.helpSearch, s, cleanControl)
 }

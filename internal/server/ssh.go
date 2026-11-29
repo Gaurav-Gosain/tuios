@@ -28,10 +28,15 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/served"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
+	"github.com/Gaurav-Gosain/tuios/internal/termio"
 )
 
 // SSHServerConfig holds configuration for the SSH server.
 type SSHServerConfig struct {
+	// imageSymbols is appearance.image_symbols as the server resolved it at
+	// start. See buildClientCapabilities.
+	imageSymbols string
+
 	Host           string
 	Port           string
 	KeyPath        string
@@ -123,12 +128,11 @@ func StartSSHServer(ctx context.Context, cfg *SSHServerConfig) error {
 		// exists so such a reader never probes this server's own stdin.
 		app.SetClientCapabilities(&app.HostCapabilities{TrueColor: true})
 
-		if userConfig != nil {
-			config.ApplyAppearanceConfig(userConfig, &config.Global)
-		}
 		// Flags over file, the same order loadAndApplyConfig gives every
-		// other entrypoint.
-		config.ApplyOverrides(cfg.Overrides, &config.Global)
+		// other entrypoint. Each connection resolves its own Settings (see
+		// served.NewModel); this one is the server's, for the capabilities
+		// a connection's hello carries before its model exists.
+		cfg.imageSymbols = config.Resolve(userConfig, cfg.Overrides).ImageSymbols
 	})
 
 	// Determine host key path
@@ -326,7 +330,15 @@ func tuiosSessionMiddleware() wish.Middleware {
 				v := size.Load()
 				return int(v >> 32), int(uint32(v))
 			})
-			opts := append(bubbletea.MakeOptions(sess), app.ProgramOptions(current)...)
+			// The client's frames are diffed as cells and written by the
+			// model's own screen. See app.UseScreen.
+			ownScreen := model.Settings.CellFramesFor(true)
+			if ownScreen {
+				env := append(sess.Environ(), "TERM="+pty.Term)
+				// No server-side PTY: the channel is not a terminal.
+				model.UseScreen(frames, env, colorprofile.Env(env), termio.Output{Raw: false})
+			}
+			opts := append(bubbletea.MakeOptions(sess), app.ProgramOptions(current, app.WithOwnScreen(ownScreen))...)
 			opts = append(opts, tea.WithOutput(frames))
 			program := tea.NewProgram(model, opts...)
 			model.BindProgram(program)
@@ -352,6 +364,7 @@ func tuiosSessionMiddleware() wish.Middleware {
 			// the terminal state.
 			program.Kill()
 			cancel()
+			model.CloseScreen()
 			// An ssh client's terminal gets no reset when the session ends, so
 			// the OSC 7501 records this client left there are cleared here.
 			// A connection already gone takes the write as an error, and that
@@ -391,7 +404,7 @@ func buildSessionModel(sshSession ssh.Session, graphicsOut io.Writer) (*app.OS, 
 	// them as its own (app.OSOptions.Caps), which is what every consumer inside
 	// it reads. The process global is not rewritten per connection: that was
 	// last writer wins across clients, and StartSSHServer seeds it once.
-	clientCaps := detectClientGraphics(sshSession)
+	clientCaps := detectClientGraphics(sshSession, cfg.imageSymbols)
 	hostCaps := clientToHostCapabilities(clientCaps)
 	// An explicit TUIOS_SIXEL_GRAPHICS from the client is final; otherwise
 	// the client's DA1 answer replaces the guess once the program runs.

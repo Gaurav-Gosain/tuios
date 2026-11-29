@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"strings"
 	"sync"
 	"time"
 
@@ -105,6 +104,10 @@ type remotePane struct {
 	received int64
 	// pendingErr is a read error that came with bytes, kept for the next Read.
 	pendingErr error
+	// ended is why the pane cannot come back, once reconnect has given up:
+	// remoteEndedForgotten or remoteEndedGrace. Empty while it runs or
+	// retries.
+	ended string
 	// link is "reconnecting" while the link is lost and the pane is being
 	// reattached, and linkUntil is when the far machine stops keeping the
 	// process. onLinkChange tells the session, so its clients are told.
@@ -122,10 +125,69 @@ type remotePane struct {
 	// graphics commands into its output. Nil when the far machine does not
 	// read them. See kitty_link_near.go.
 	kitty *kittyLinkNear
+
+	// out is the input and the sizes waiting to go to the far machine, in the
+	// order they were asked for, and outBytes the input bytes in it. sending
+	// is set while the goroutine that drains it runs. See send.
+	out      []paneOut
+	outBytes int
+	sending  bool
+	// keysLost counts the times input waiting in out was dropped because the
+	// link dropped under it. It is a live fact of the window (HostKeysLost),
+	// and a client tells the person once for each.
+	keysLost int
 }
+
+// paneOut is one thing for the far machine: input bytes, or a size when data
+// is nil.
+type paneOut struct {
+	data []byte
+	// stream is the connection the input was typed for. Input whose
+	// connection is gone by the time it would be sent is dropped: the link
+	// dropped under it, and keys sent long after they were typed can run a
+	// command the person no longer means.
+	stream                        io.ReadWriteCloser
+	width, height, xpixel, ypixel int
+	// nudge sends the size a row shorter first, so a full screen program
+	// draws its whole screen again. See afterReattach.
+	nudge bool
+	// waiters are told how the size went. See resizeWait.
+	waiters []chan error
+}
+
+// remotePaneOutMax bounds the input bytes waiting for one pane, so a link
+// that stalls cannot hold more than one large paste of it.
+const remotePaneOutMax = maxFrameBytes
+
+// remotePaneOutEntries bounds the input entries waiting for one pane. Input
+// joins the entry before it when it can, so this is reached only when sizes
+// come between keys, one entry each, while the link stalls.
+const remotePaneOutEntries = 256
 
 // remotePaneLinkReconnecting is the link state of a pane being reattached.
 const remotePaneLinkReconnecting = "reconnecting"
+
+// remotePaneLinkEnded is the link state of a pane that cannot come back: the
+// far daemon no longer has it, or the link stayed down past its grace. It
+// stays for as long as the window does, so every caller reads the pane as
+// ended rather than as a stream that broke.
+const remotePaneLinkEnded = "ended"
+
+// remotePaneEndedError is what a write or a resize gets on a pane that ended
+// on the other machine. It names the machine and why.
+type remotePaneEndedError struct {
+	host, why string
+}
+
+func (e *remotePaneEndedError) Error() string {
+	return "the pane on " + e.host + " ended: " + e.why
+}
+
+// The causes a pane that cannot come back is given, in words.
+const (
+	remoteEndedForgotten = "its daemon there no longer has it: it restarted, or the pane's process ended there"
+	remoteEndedGrace     = "the link stayed down past the time the machine kept the pane for"
+)
 
 // linkState is the pane's link state and, while reconnecting, when the far
 // machine's grace ends.
@@ -193,47 +255,13 @@ type paneOpened struct {
 // openPaneReply sends open-pane on a fresh connection to the far daemon and
 // reads its whole reply. On success the connection is the pty from here on,
 // and the reader that is returned is the only one that may read it.
-//
-// A far daemon from before reports from hosted panes refuses the window param
-// with invalid_params, because every verb line is checked against the verb's
-// schema, and one from before resumable panes refuses resumable the same way.
-// That refusal comes before anything is spawned and leaves the stream reading
-// verb lines, so the request is sent again on the same stream without the
-// param it named. The pane then opens as it did on that daemon: with no calls
-// token and no report channel without window, and ending with the link
-// without resumable.
 func openPaneReply(stream io.ReadWriteCloser, spec hostedPaneSpec) (paneOpened, *bufio.Reader, error) {
 	br := bufio.NewReader(stream)
-	droppedWindow := false
-	var resp openPaneResponse
-	var err error
-	// At most one retry per optional param: the far daemon names one unknown
-	// param per refusal.
-	for range 4 {
-		if resp, err = sendOpenPane(stream, br, spec); err != nil {
-			return paneOpened{}, nil, err
-		}
-		switch {
-		case spec.Resumable && refusesParam(resp.Error, "resumable"):
-			spec.Resumable = false
-			continue
-		case spec.KittyMedia && refusesParam(resp.Error, "kitty_media"):
-			spec.KittyMedia = false
-			continue
-		case spec.Window != "" && refusesParam(resp.Error, "window"):
-			spec.Window = ""
-			droppedWindow = true
-			continue
-		}
-		break
+	resp, err := sendOpenPane(stream, br, spec)
+	if err != nil {
+		return paneOpened{}, nil, err
 	}
 	if resp.Result != nil {
-		if droppedWindow {
-			// A token from a daemon that did not take the window would
-			// promise a channel with no window behind it. Such a daemon sends
-			// none, and one that did is not believed.
-			resp.Result.CallsToken = ""
-		}
 		if !spec.Resumable && spec.Resume == nil {
 			resp.Result.ResumeToken, resp.Result.Grace = "", 0
 		}
@@ -288,19 +316,6 @@ func sendOpenPane(stream io.Writer, br *bufio.Reader, spec hostedPaneSpec) (open
 	return resp, nil
 }
 
-// refusesParam reports whether verr is a far daemon's schema check refusing
-// open-pane's param name, which is how a daemon from before that param
-// answers it.
-func refusesParam(verr *verbError, name string) bool {
-	if verr == nil || verr.Code != ErrVerbInvalidParams {
-		return false
-	}
-	if verr.Hint != nil && verr.Hint.Param != "" {
-		return verr.Hint.Param == name
-	}
-	return strings.Contains(verr.Message, "no parameter") && strings.Contains(verr.Message, name)
-}
-
 // Read returns the process's output. The stream ends when the far side closes
 // it, which is what the process exiting and the link dropping both look like
 // from here. A pane the far machine keeps for a grace is reattached (see
@@ -340,7 +355,7 @@ func (p *remotePane) readRaw(b []byte) (int, error) {
 		if p.isClosed() || p.resumeToken == "" {
 			return 0, err
 		}
-		if rerr := p.reconnect(); rerr != nil {
+		if rerr := p.reconnect(err); rerr != nil {
 			if p.isClosed() {
 				return 0, err
 			}
@@ -356,17 +371,166 @@ var errPaneReconnecting = errors.New("the link to this pane's machine is down an
 // is nowhere to send it, and the keystrokes are refused rather than queued:
 // typing into a pane whose screen is frozen and replaying it later is worse
 // than typing again.
+//
+// The input is handed to send and Write returns at once. The daemon calls
+// Write from the loop that reads a client's messages, and a write that waited
+// on a link that stalls held every key of that client behind it, to panes on
+// this machine too (#2303).
 func (p *remotePane) Write(b []byte) (int, error) {
 	p.mu.Lock()
-	closed, stream, link := p.closed, p.stream, p.link
-	p.mu.Unlock()
-	if closed {
-		return 0, io.ErrClosedPipe
+	if err := p.refuseLocked(); err != nil {
+		p.mu.Unlock()
+		return 0, err
 	}
-	if link != "" {
+	if p.link != "" {
+		p.mu.Unlock()
 		return 0, errPaneReconnecting
 	}
-	return stream.Write(b)
+	if p.outBytes+len(b) > remotePaneOutMax {
+		p.mu.Unlock()
+		return 0, errPaneInputBusy
+	}
+	// The caller may reuse b once this returns, so it is copied, into the
+	// input before it when that is for the same connection.
+	if n := len(p.out); n > 0 && p.out[n-1].data != nil && p.out[n-1].stream == p.stream {
+		p.out[n-1].data = append(p.out[n-1].data, b...)
+	} else {
+		if len(p.out) >= remotePaneOutEntries {
+			p.mu.Unlock()
+			return 0, errPaneInputBusy
+		}
+		p.out = append(p.out, paneOut{data: append([]byte(nil), b...), stream: p.stream})
+	}
+	p.outBytes += len(b)
+	p.startSendLocked()
+	p.mu.Unlock()
+	return len(b), nil
+}
+
+// queueSizeLocked puts a size in out. A size still waiting at the end of out
+// is replaced by it, and its waiters wait for the new one. The caller holds
+// p.mu.
+func (p *remotePane) queueSizeLocked(size paneOut) {
+	if n := len(p.out); n > 0 && p.out[n-1].data == nil {
+		last := p.out[n-1]
+		size.nudge = size.nudge || last.nudge
+		size.waiters = append(last.waiters, size.waiters...)
+		p.out[n-1] = size
+	} else {
+		p.out = append(p.out, size)
+	}
+	p.startSendLocked()
+}
+
+// refuseLocked is why the pane takes no more input or sizes, or nil. The
+// caller holds p.mu.
+func (p *remotePane) refuseLocked() error {
+	if p.ended != "" {
+		return &remotePaneEndedError{host: p.host, why: p.ended}
+	}
+	if p.closed {
+		return io.ErrClosedPipe
+	}
+	return nil
+}
+
+// startSendLocked starts send unless it runs already. The caller holds p.mu.
+func (p *remotePane) startSendLocked() {
+	if !p.sending {
+		p.sending = true
+		go p.send()
+	}
+}
+
+// send sends what is in out to the far machine, in order, and ends when out
+// is empty. Input goes on the pane's own connection and a size goes as
+// resize-pane on the link. Both can wait on the link, which is why they are
+// sent here and not by the caller. Keeping one order means a key typed after
+// a resize reaches the process after its new size, so `stty size` typed
+// straight after a resize answers with the new size.
+func (p *remotePane) send() {
+	// lost is set once input of this run was dropped, so one drop of the
+	// link is one notice however many entries it took.
+	lost := false
+	for {
+		p.mu.Lock()
+		if err := p.refuseLocked(); len(p.out) == 0 || err != nil {
+			for _, rest := range p.out {
+				tell(rest.waiters, err)
+			}
+			p.out, p.outBytes, p.sending = nil, 0, false
+			p.mu.Unlock()
+			return
+		}
+		next := p.out[0]
+		p.out[0] = paneOut{}
+		p.out = p.out[1:]
+		p.outBytes -= len(next.data)
+		stream, link := p.stream, p.link
+		p.mu.Unlock()
+
+		if next.data == nil {
+			tell(next.waiters, p.sendSize(next))
+			continue
+		}
+		// Input that was waiting when the link dropped is not sent: not
+		// while the pane is being reattached, as Write refuses it then, and
+		// not on the connection that replaced the one it was typed for.
+		if link != "" || next.stream != stream {
+			p.inputLost(&lost, len(next.data))
+			continue
+		}
+		if _, err := stream.Write(next.data); err != nil {
+			p.inputLost(&lost, len(next.data))
+		}
+	}
+}
+
+// sendSize sends one size with resize-pane, the row shorter first when it
+// nudges.
+func (p *remotePane) sendSize(size paneOut) error {
+	ctx, cancel := context.WithTimeout(context.Background(), remotePaneResizeBudget)
+	defer cancel()
+	if size.nudge && size.height > 1 {
+		_, _ = p.fed.Call(ctx, p.host, "resize-pane", p.resizeParams(size.width, size.height-1, size.xpixel, size.ypixel*(size.height-1)/size.height))
+	}
+	_, err := p.fed.Call(ctx, p.host, "resize-pane", p.resizeParams(size.width, size.height, size.xpixel, size.ypixel))
+	if err != nil {
+		debugLog("[DEBUG] remote pane %s on %s: resize to %dx%d failed: %v", p.id, p.host, size.width, size.height, err)
+	}
+	return err
+}
+
+// inputLost records input that was taken and then dropped because the link
+// dropped under it. The first time in a run of send it counts a loss, which
+// the session shows its clients, and logs it.
+func (p *remotePane) inputLost(lost *bool, n int) {
+	LogBasic("Pane %s on %s: %d bytes of input were not sent, because the link dropped. They are not sent again.", shortID(p.id), p.host, n)
+	if *lost {
+		return
+	}
+	*lost = true
+	p.mu.Lock()
+	p.keysLost++
+	notify := p.onLinkChange
+	p.mu.Unlock()
+	if notify != nil {
+		notify()
+	}
+}
+
+// tell gives each waiter of a size how it went.
+func tell(waiters []chan error, err error) {
+	for _, w := range waiters {
+		w <- err
+	}
+}
+
+// lostKeys is how many times input for the pane was dropped with the link.
+func (p *remotePane) lostKeys() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.keysLost
 }
 
 // Resize tells the far daemon the rectangle this pane is being drawn into.
@@ -374,8 +538,8 @@ func (p *remotePane) Write(b []byte) (int, error) {
 // It is sent on the link's control stream rather than on the pane's own
 // connection, and it is best effort: a resize that fails leaves the pane
 // readable at the size it already had, and the next layout change sends
-// another. A pane that the far side has forgotten reports itself, so the
-// caller learns the process is gone from the resize as well as from the read.
+// another. A pane that has ended or closed says so, so the caller learns the
+// process is gone from the resize as well as from the read.
 func (p *remotePane) Resize(width, height int) error {
 	return p.SetWinsize(width, height, 0, 0)
 }
@@ -385,19 +549,65 @@ func (p *remotePane) Resize(width, height int) error {
 // without it). It makes the pane a ptyspawn.WinsizeSetter. A far machine
 // that does not take pixels is sent the cells alone, and fills the pixels in
 // from its fallback cell.
+//
+// The size is handed to send, as input is, and SetWinsize returns at once: the
+// daemon resizes a pane from the loop that reads a client's messages, and a
+// resize-pane that waited on a link that stalls held every key of that client
+// for up to remotePaneResizeBudget (#2303). A size still waiting when a newer
+// one comes is replaced by it.
 func (p *remotePane) SetWinsize(width, height, xpixel, ypixel int) error {
 	p.mu.Lock()
-	closed := p.closed
+	defer p.mu.Unlock()
 	p.width, p.height = width, height
 	p.xpixel, p.ypixel = xpixel, ypixel
-	p.mu.Unlock()
-	if closed {
-		return io.ErrClosedPipe
+	if err := p.refuseLocked(); err != nil {
+		return err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), remotePaneResizeBudget)
-	defer cancel()
-	_, err := p.fed.Call(ctx, p.host, "resize-pane", p.resizeParams(width, height, xpixel, ypixel))
-	return err
+	p.queueSizeLocked(paneOut{width: width, height: height, xpixel: xpixel, ypixel: ypixel})
+	return nil
+}
+
+// remoteResizeError is a size the far machine did not take.
+type remoteResizeError struct {
+	host string
+	err  error
+}
+
+func (e *remoteResizeError) Error() string {
+	return e.host + " did not take the new size: " + e.err.Error()
+}
+
+func (e *remoteResizeError) Unwrap() error { return e.err }
+
+// resizeWait sends a size as SetWinsize does, in the same order, and waits for
+// the far machine's answer, for a caller that has to report it: the resize
+// verb. It must not be called from the loop that reads a client's messages.
+func (p *remotePane) resizeWait(ctx context.Context, width, height int) error {
+	p.mu.Lock()
+	if err := p.refuseLocked(); err != nil {
+		p.mu.Unlock()
+		return err
+	}
+	if p.link != "" {
+		p.mu.Unlock()
+		return errPaneReconnecting
+	}
+	done := make(chan error, 1)
+	p.queueSizeLocked(paneOut{width: width, height: height, xpixel: p.xpixel, ypixel: p.ypixel, waiters: []chan error{done}})
+	p.mu.Unlock()
+	select {
+	case err := <-done:
+		if err != nil {
+			var ended *remotePaneEndedError
+			if errors.As(err, &ended) || errors.Is(err, io.ErrClosedPipe) {
+				return err
+			}
+			return &remoteResizeError{host: p.host, err: err}
+		}
+		return nil
+	case <-ctx.Done():
+		return &remoteResizeError{host: p.host, err: errors.New("it did not answer in time")}
+	}
 }
 
 // resizeParams is a resize-pane request for this pane.
@@ -462,7 +672,7 @@ const (
 // also ends when the far process exits, and then the link is up and the far
 // daemon answers unknown_pane at once: the pane closes without flashing a
 // reconnect it never needed.
-func (p *remotePane) reconnect() error {
+func (p *remotePane) reconnect(cause error) error {
 	deadline := time.Now().Add(p.grace)
 	wait := remotePaneRetryMin
 	for attempt := 0; time.Now().Before(deadline); attempt++ {
@@ -474,6 +684,7 @@ func (p *remotePane) reconnect() error {
 			LogBasic("Pane %s on %s lost its link; reattaching for up to %s", shortID(p.id), p.host, p.grace)
 		}
 		opened, stream, br, final := p.reattachOnce()
+		why := remoteEndedForgotten
 		if stream != nil {
 			p.mu.Lock()
 			old := p.stream
@@ -494,7 +705,21 @@ func (p *remotePane) reconnect() error {
 			return nil
 		}
 		if final {
-			break
+			if attempt == 0 && errors.Is(cause, io.EOF) {
+				// The far side closed the stream itself and, with the link
+				// up, said at once that it has no such pane: the process
+				// exited there, which is an ordinary end, not one to warn
+				// about. A far daemon that restarted is told apart by the
+				// stream ending with the link, or by the first attempt not
+				// being answered. One that restarted and is back before the
+				// first attempt reads as an ordinary end; a far daemon that
+				// answers "exited" apart from "unknown" would close that gap.
+				p.setLink("", time.Time{})
+				LogBasic("Pane %s on %s ended: its process exited there", shortID(p.id), p.host)
+				return errPaneGone
+			}
+			p.end(why)
+			return errPaneGone
 		}
 		select {
 		case <-p.done:
@@ -503,9 +728,26 @@ func (p *remotePane) reconnect() error {
 		}
 		wait = min(wait*2, remotePaneRetryMax)
 	}
-	p.setLink("", time.Time{})
-	LogBasic("Pane %s on %s could not be reattached, so it is closed", shortID(p.id), p.host)
+	p.end(remoteEndedGrace)
 	return errPaneGone
+}
+
+// end records that the pane cannot come back and why, and tells the session,
+// whose snapshot then shows the window as ended (host_link "ended" and
+// host_ended) to clients, list-windows, list-agents and wait-for alike.
+func (p *remotePane) end(why string) {
+	p.mu.Lock()
+	p.ended = why
+	p.mu.Unlock()
+	LogBasic("Pane %s on %s could not be reattached, so it is closed: %s", shortID(p.id), p.host, why)
+	p.setLink(remotePaneLinkEnded, time.Time{})
+}
+
+// endedWhy is why the pane cannot come back, or "" while it runs.
+func (p *remotePane) endedWhy() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.ended
 }
 
 // errPaneGone is a pane that cannot be reattached.
@@ -549,21 +791,19 @@ func (p *remotePane) reattachOnce() (paneOpened, io.ReadWriteCloser, *bufio.Read
 // was down went nowhere. When more output was missed than the far ring holds,
 // the size is nudged down a row and back, so a full screen program draws its
 // whole screen again rather than leaving what the gap cut in half.
+//
+// The size goes through out like every other, so it cannot land after a newer
+// size or after a key typed once the pane is back.
 func (p *remotePane) afterReattach(gap bool, width, height int) {
 	if width <= 0 || height <= 0 {
 		return
 	}
 	p.mu.Lock()
-	xpixel, ypixel := p.xpixel, p.ypixel
-	p.mu.Unlock()
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), remotePaneResizeBudget)
-		defer cancel()
-		if gap && height > 1 {
-			_, _ = p.fed.Call(ctx, p.host, "resize-pane", p.resizeParams(width, height-1, xpixel, ypixel*(height-1)/height))
-		}
-		_, _ = p.fed.Call(ctx, p.host, "resize-pane", p.resizeParams(width, height, xpixel, ypixel))
-	}()
+	defer p.mu.Unlock()
+	if p.refuseLocked() != nil {
+		return
+	}
+	p.queueSizeLocked(paneOut{width: width, height: height, xpixel: p.xpixel, ypixel: p.ypixel, nudge: gap})
 }
 
 // setLink records the link state and tells the session.
@@ -577,9 +817,6 @@ func (p *remotePane) setLink(state string, until time.Time) {
 		notify()
 	}
 }
-
-// Host is the machine the process runs on.
-func (p *remotePane) Host() string { return p.host }
 
 // SetFederation gives the session the links a window on another machine is
 // opened over. The daemon installs it as each session is created; a session
@@ -821,6 +1058,13 @@ func (p *remotePane) refreshCwd() {
 // with it. The push is skipped for a version already sent, so a bump is what
 // makes it a push at all, and a version is the honest record anyway: what
 // clients hold afterwards is not what they held before.
+//
+// The version is recorded with the ops that change no tree, so a client push
+// built before it is not stale (see missedMutationLocked). The change is empty,
+// so there is nothing in it a push could undo. Counted as a mutation, it made
+// the stale merge take each window's workspace from the daemon, and a pane
+// moved by a key while its shell reported a new folder went back to the
+// workspace it left.
 func (s *Session) PublishLiveFacts() {
 	// The cached read goes first. liveCwds holds its answer for a second so
 	// the render path does not ask the operating system per frame, and the
@@ -829,7 +1073,10 @@ func (s *Session) PublishLiveFacts() {
 	// that same empty answer again, which is the whole reason this was still
 	// broken after the push itself was fixed.
 	s.forgetCwdCache()
-	_ = s.mutateState(func(*SessionState) error { return nil })
+	_ = s.mutateState(func(state *SessionState) error {
+		s.noteTreeOpLocked(state.Version+1, "", treeOpNoWorkspace)
+		return nil
+	})
 }
 
 // remoteForeground is what the far machine says this pane is running, for a

@@ -15,7 +15,6 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -24,6 +23,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
 // Transfers: copies between machines that the daemon runs.
@@ -67,7 +67,7 @@ import (
 const transferMaxRunning = 3
 
 // transferKeepDone is how long a finished job stays in the list, unless
-// TUIOS_TRANSFER_KEEP_SECONDS says otherwise (transfer_expiry.go).
+// daemon.transfer_keep_seconds says otherwise.
 const transferKeepDone = 30 * time.Minute
 
 // transferTailCheck is the range a resume compares before it trusts a part.
@@ -162,6 +162,11 @@ type transferJob struct {
 	// wire counts the bytes that crossed a link, which compression makes
 	// fewer than done.
 	wire atomic.Int64
+	// acked counts the bytes of this run that the writing side said it
+	// holds: written to this machine's disk, or confirmed by the far daemon.
+	// done runs ahead of it by every buffer on the link, so the rate is
+	// taken from acked. A resume does not add to it.
+	acked atomic.Int64
 
 	mu        sync.Mutex
 	state     string
@@ -303,7 +308,7 @@ func (m *transferManager) failRevoked() {
 // end is one end of the job: this machine's disk, under the job's link
 // policy when a linked machine started it, or a host's.
 func (m *transferManager) end(j *transferJob, host string) fileEnd {
-	e := fileEnd{d: m.d, host: host, wire: &j.wire}
+	e := fileEnd{d: m.d, host: host, wire: &j.wire, ack: j.ack}
 	if host == "" {
 		e.gate = j.gate()
 		e.acc = access{cs: e.gate, pane: j.opts.PaneRoot}
@@ -312,8 +317,8 @@ func (m *transferManager) end(j *transferJob, host string) fileEnd {
 }
 
 type rateSample struct {
-	at   time.Time
-	done int64
+	at    time.Time
+	acked int64
 }
 
 // ConflictItem is a file a copy found at its destination with other bytes.
@@ -329,6 +334,9 @@ type ConflictItem struct {
 // transferManager holds the jobs.
 type transferManager struct {
 	d *Daemon
+	// keep is how long a finished job stays in the list:
+	// daemon.transfer_keep_seconds.
+	keep time.Duration
 	// parts is the folders this daemon wrote part files in.
 	parts *partDirs
 	// sums is the hashes write streams took as their bytes landed.
@@ -342,8 +350,8 @@ type transferManager struct {
 	journalMu sync.Mutex
 }
 
-func newTransferManager(d *Daemon) *transferManager {
-	return &transferManager{d: d, parts: newPartDirs(), jobs: map[string]*transferJob{}, running: make(chan struct{}, transferMaxRunning)}
+func newTransferManager(d *Daemon, keep time.Duration) *transferManager {
+	return &transferManager{d: d, keep: keep, parts: newPartDirs(), jobs: map[string]*transferJob{}, running: make(chan struct{}, transferMaxRunning)}
 }
 
 func newTransferID() string {
@@ -448,12 +456,12 @@ func (j *transferJob) reopen() {
 }
 
 // transferTestHold holds an attempt between its last byte and its verify
-// for TUIOS_TEST_TRANSFER_HOLD_MS, without looking at its context, so an e2e
+// for the transfer_hold_ms knob, without looking at its context, so an e2e
 // test can land a stop where the attempt has not yet seen it.
 func transferTestHold(id string) {
-	if ms, _ := strconv.Atoi(os.Getenv("TUIOS_TEST_TRANSFER_HOLD_MS")); ms > 0 {
+	if d := testknob.Millis("transfer_hold_ms"); d > 0 {
 		LogBasic("Transfer %s holds before its verify", id)
-		time.Sleep(time.Duration(min(ms, 60000)) * time.Millisecond)
+		time.Sleep(min(d, time.Minute))
 	}
 }
 
@@ -471,7 +479,7 @@ func (m *transferManager) get(id string) *transferJob {
 // that leaves the list takes its parts and its journal entry with it: nothing
 // can resume it after that.
 func (m *transferManager) pruneLocked() {
-	keep := transferKeep()
+	keep := m.keep
 	m.dropLocked(func(j *transferJob) bool {
 		return !j.ended.IsZero() && time.Since(j.ended) >= keep
 	})
@@ -779,6 +787,19 @@ func (m *transferManager) resolveTarget(ctx context.Context, j *transferJob, dst
 		if info.isDir && pathUnder(t, s) {
 			return "", permanent(ErrVerbInvalidParams, "a folder cannot be copied into itself: "+j.dst.String())
 		}
+		// Two strings can name one file: through a link, with ~, or in
+		// another case on a disk that ignores case. The machine that holds
+		// both paths tells (#2136).
+		rel, _, err := dst.relation(ctx, j.src.Path, target)
+		if err != nil {
+			return "", err
+		}
+		switch {
+		case rel == relSame:
+			return "", permanent(ErrVerbInvalidParams, j.src.String()+" and "+Endpoint{Host: j.dst.Host, Path: target}.String()+" are one file, so the copy would land on the file it copies")
+		case rel == relInside && info.isDir:
+			return "", permanent(ErrVerbInvalidParams, "a folder cannot be copied into itself: "+j.dst.String())
+		}
 	}
 	// Another copy that writes the same place would replace this one's
 	// files, or this one its.
@@ -843,6 +864,9 @@ func (m *transferManager) attemptFile(ctx context.Context, j *transferJob, src, 
 				j.done.Store(info.size)
 				m.fileEvent(j, name, "same", sum, "", "")
 				if j.opts.Move {
+					if err := m.checkMoveApart(ctx, j, src, target, true); err != nil {
+						return err
+					}
 					if err := src.remove(ctx, j.src.Path, false); err != nil {
 						return classify(err)
 					}
@@ -894,9 +918,39 @@ func (m *transferManager) attemptFile(ctx context.Context, j *transferJob, src, 
 	j.set(func(j *transferJob) { j.final = got; j.filesDone = 1 })
 	m.fileEvent(j, name, "done", sum, "", "")
 	if j.opts.Move {
+		if err := m.checkMoveApart(ctx, j, src, got, false); err != nil {
+			return err
+		}
 		if err := src.remove(ctx, j.src.Path, false); err != nil {
 			return classify(err)
 		}
+	}
+	return nil
+}
+
+// checkMoveApart is the last check before a move removes its source: the
+// source and the copy must be two files on the disk. When they are one, the
+// remove would delete the only copy (#2136), so the move stops and the file
+// stays. resolveTarget refuses such a copy first; this holds when a link
+// appeared during the copy.
+//
+// A host too old to say whether two paths are one file is trusted for a copy
+// that wrote bytes, which two names of one file cannot need. sameBytes is a
+// copy that found the bytes there and wrote nothing, which is what a move onto
+// itself looks like, so there the source stays.
+func (m *transferManager) checkMoveApart(ctx context.Context, j *transferJob, src fileEnd, target string, sameBytes bool) error {
+	if j.src.Host != j.dst.Host {
+		return nil
+	}
+	rel, known, err := src.relation(ctx, j.src.Path, target)
+	if err != nil {
+		return classify(err)
+	}
+	switch {
+	case !known && sameBytes:
+		return permanent(ErrVerbInvalidParams, j.src.Host+" runs an older tuios that cannot tell whether "+j.src.Path+" and "+target+" are one file. The copy is there, and the original stays. Update tuios on "+j.src.Host+" to move it.")
+	case known && rel != relApart:
+		return permanent(ErrVerbInvalidParams, j.src.String()+" and "+Endpoint{Host: j.dst.Host, Path: target}.String()+" are one file. The move keeps it.")
 	}
 	return nil
 }
@@ -1155,7 +1209,11 @@ func (m *transferManager) attemptDir(ctx context.Context, j *transferJob, src, d
 				carried = append(carried, e)
 			}
 		}
+		same := j.same > 0
 		j.mu.Unlock()
+		if err := m.checkMoveApart(ctx, j, src, dstPath, same); err != nil {
+			return err
+		}
 		left, err := removeMoved(ctx, src, j.src.Path, carried)
 		if err != nil {
 			return classify(err)
@@ -1497,7 +1555,7 @@ func (m *transferManager) copyFile(ctx context.Context, j *transferJob, src, dst
 		j.current, j.curBase, j.curSize = fc.rel, fc.base, size
 	})
 	j.done.Store(fc.base + offset)
-	j.sample(true)
+	j.sample()
 
 	sum := ""
 	known := ""
@@ -1654,9 +1712,46 @@ func (p *progressWriter) Write(b []byte) (int, error) {
 // a rate limit asks for.
 func (j *transferJob) moved(ctx context.Context, m *transferManager, n int) {
 	j.done.Add(int64(n))
-	j.sample(false)
+	j.sample()
 	m.progress(j)
 	j.limiter.wait(ctx, n)
+	transferTestHoldPart(ctx, j)
+}
+
+// transferTestHoldPart holds a copy that has moved a quarter of its bytes
+// while the file the transfer_hold knob names exists, so an e2e test sees the
+// copy on its way for as long as it needs, and then lets it go on by removing
+// the file. A pause or a cancel ends the hold: the copy's context is done.
+func transferTestHoldPart(ctx context.Context, j *transferJob) {
+	path := testknob.String("transfer_hold")
+	if path == "" {
+		return
+	}
+	j.mu.Lock()
+	size := j.size
+	j.mu.Unlock()
+	if j.done.Load()*4 < size {
+		return
+	}
+	for {
+		if _, err := os.Stat(path); err != nil {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+// ack counts n bytes the writing side said it holds, for the rate.
+func (j *transferJob) ack(n int64) {
+	if n <= 0 {
+		return
+	}
+	j.acked.Add(n)
+	j.sample()
 }
 
 // rateLimiter holds a copy to a rate: after each write it sleeps until the
@@ -1686,18 +1781,18 @@ func (l *rateLimiter) wait(ctx context.Context, n int) {
 	}
 }
 
-// sample records the progress for the rate, at most every 200 ms.
-func (j *transferJob) sample(force bool) {
+// sample records the acknowledged bytes for the rate, at most every 200 ms.
+// The window runs across files: it used to start again at each file, and
+// the first fraction of a second of a file, while the link's buffers filled,
+// read as several times the link's speed.
+func (j *transferJob) sample() {
 	now := time.Now()
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if force {
-		j.samples = j.samples[:0]
-	}
 	if n := len(j.samples); n > 0 && now.Sub(j.samples[n-1].at) < 200*time.Millisecond {
 		return
 	}
-	j.samples = append(j.samples, rateSample{at: now, done: j.done.Load()})
+	j.samples = append(j.samples, rateSample{at: now, acked: j.acked.Load()})
 	cut := 0
 	for cut < len(j.samples)-1 && now.Sub(j.samples[cut].at) > 6*time.Second {
 		cut++
@@ -1705,7 +1800,8 @@ func (j *transferJob) sample(force bool) {
 	j.samples = j.samples[cut:]
 }
 
-// rateLocked is the bytes per second over the last five seconds or so.
+// rateLocked is the bytes per second the writing side acknowledged over the
+// last five seconds or so of wall time.
 func (j *transferJob) rateLocked() float64 {
 	n := len(j.samples)
 	if n < 2 {
@@ -1723,7 +1819,7 @@ func (j *transferJob) rateLocked() float64 {
 	if dt <= 0 || time.Since(last.at) > 3*time.Second {
 		return 0
 	}
-	return float64(last.done-first.done) / dt
+	return float64(last.acked-first.acked) / dt
 }
 
 // abortParts removes the part a cancelled copy left, on whichever machine.
@@ -2289,112 +2385,98 @@ func (d *Daemon) verbTransferClear(cs *connState, params json.RawMessage) (any, 
 
 func transferVerbs() map[string]verbEntry {
 	endpoint := func(name, what string) verbParam {
-		return verbParam{Name: name, Type: "object", Required: true, Description: what + ": {host, path}. host is a name from [hosts], or empty for this machine. path is absolute or starts with ~."}
+		return verbParam{Name: name, Type: "object", Required: true}
 	}
 	rowReturn := []verbParam{
-		{Name: "id", Type: "string", Description: "The transfer's id."},
-		{Name: "state", Type: "string", Description: "queued, running, verifying, waiting (for a machine that went away), paused, conflict (waits for transfer-answer), done, failed or cancelled.", Accepted: []string{transferQueued, transferRunning, transferVerifying, transferWaiting, transferPaused, transferConflict, transferDone, transferFailed, transferCancelled}},
-		{Name: "size", Type: "int", Description: "Bytes to copy in all."},
-		{Name: "done", Type: "int", Description: "Bytes copied, or found to be there already."},
-		{Name: "wire", Type: "int", Description: "Bytes that crossed a link, fewer than done when they were compressed."},
-		{Name: "rate", Type: "float", Description: "Bytes per second over the last five seconds."},
-		{Name: "eta_ms", Type: "int", Description: "Time left, once two seconds of data came."},
-		{Name: "resumed_from", Type: "int", Description: "Where the copy went on from after a machine came back. Absent when it never had to."},
-		{Name: "verified", Type: "bool", Description: "The copy's sha256 matched the original's."},
-		{Name: "final", Type: "string", Description: "Where the file is now, which keep-both can change."},
-		{Name: "same", Type: "int", Description: "Files that were there with the same bytes, which were not copied again."},
-		{Name: "conflicts_skipped", Type: "int", Description: "Files that were there and differed, left as they were."},
-		{Name: "conflicts", Type: "[]object", Description: "In state conflict: the files that wait for an answer, rel, path, src_size, src_mtime, dst_size, dst_mtime."},
-		{Name: "error", Type: "string", Description: "What happened and what to do, for failed and waiting."},
+		{Name: "id", Type: "string"},
+		{Name: "state", Type: "string", Accepted: []string{transferQueued, transferRunning, transferVerifying, transferWaiting, transferPaused, transferConflict, transferDone, transferFailed, transferCancelled}},
+		{Name: "size", Type: "int"},
+		{Name: "done", Type: "int"},
+		{Name: "wire", Type: "int"},
+		{Name: "rate", Type: "float"},
+		{Name: "eta_ms", Type: "int"},
+		{Name: "resumed_from", Type: "int"},
+		{Name: "verified", Type: "bool"},
+		{Name: "final", Type: "string"},
+		{Name: "same", Type: "int"},
+		{Name: "conflicts_skipped", Type: "int"},
+		{Name: "conflicts", Type: "[]object"},
+		{Name: "error", Type: "string"},
 	}
-	idParam := verbParam{Name: "id", Type: "string", Required: true, Description: "The transfer's id."}
+	idParam := verbParam{Name: "id", Type: "string", Required: true}
 	return map[string]verbEntry{
 		"transfer-start": {
 			scope: scopeDeny,
 			// A transfer and a drop make this daemon open connections on its own
 			// links, as open-host-connection does, so they need what a relay needs,
 			// and files, because they move file bytes.
-			link:        needRelay | needFiles,
-			description: "Copy a file or a folder between this machine and a host, or between two hosts. The daemon runs the copy, so a client may quit, and a daemon restart goes on with it. A machine that goes away pauses it, and it goes on from where it stopped when the machine is back. Every file's sha256 is checked before it is put in place, and it keeps the original's permission bits and modification time. A file that arrives over a link gets the receiving machine's umask and never group or world write. A file that is there with the same sha256 is not copied again. A destination that exists answers file_exists unless conflict says what to do. A destination another copy writes now answers busy. Each change is a transfer event on the event stream.",
+			link: needRelay | needFiles,
 			params: []verbParam{
 				endpoint("src", "What to copy"),
 				endpoint("dst", "Where it goes: the full path of the copy, or with place a folder"),
-				{Name: "move", Type: "bool", Description: "Remove the original once the copy is checked."},
-				{Name: "conflict", Type: "string", Description: "When dst exists: replace it, keep both (the copy gets a new name), merge a folder into the folder there, skip a file that differs, ask (the copy waits in state conflict for transfer-answer), or fail.", Accepted: []string{"replace", "keep-both", "merge", "skip", "ask", "fail"}, Default: "fail"},
-				{Name: "each", Type: "string", Description: "In a folder copy into a folder that is there: what to do with each file that is there and differs. Omit to follow conflict, which for merge and replace is replace.", Accepted: []string{"replace", "keep-both", "skip", "ask"}},
-				{Name: "place", Type: "string", Description: "auto reads dst as cp does: a folder that is there gets the copy inside it, and anything else is the new name. into needs dst to be a folder that is there. A dst that ends in / with auto is into. contents copies what a folder holds into dst, and a file as auto does.", Accepted: []string{"auto", "into", "contents"}},
-				{Name: "perms", Type: "bool", Description: "Give each file the original's permission bits.", Default: "true"},
-				{Name: "times", Type: "bool", Description: "Give each file the original's modification time.", Default: "true"},
-				{Name: "compress", Type: "bool", Description: "Compress the bytes on a link when they compress well.", Default: "true"},
-				{Name: "rate_limit", Type: "int", Description: "At most this many bytes a second. 0 for no limit.", Default: "0"},
-				{Name: "keep_from", Type: "bool", Description: "keep-both names a copy from another machine \"name (from HOST).ext\". false numbers it, \"name 2.ext\".", Default: "true"},
+				{Name: "move", Type: "bool"},
+				{Name: "conflict", Type: "string", Accepted: []string{"replace", "keep-both", "merge", "skip", "ask", "fail"}, Default: "fail"},
+				{Name: "each", Type: "string", Accepted: []string{"replace", "keep-both", "skip", "ask"}},
+				{Name: "place", Type: "string", Accepted: []string{"auto", "into", "contents"}},
+				{Name: "perms", Type: "bool", Default: "true"},
+				{Name: "times", Type: "bool", Default: "true"},
+				{Name: "compress", Type: "bool", Default: "true"},
+				{Name: "rate_limit", Type: "int", Default: "0"},
+				{Name: "keep_from", Type: "bool", Default: "true"},
 			},
-			returns:  rowReturn,
-			examples: []string{`{"id":1,"verb":"transfer-start","params":{"src":{"host":"build","path":"~/out/image.iso"},"dst":{"path":"~/Downloads/image.iso"}}}`},
-			handler:  (*Daemon).verbTransferStart,
+			returns: rowReturn,
+			handler: (*Daemon).verbTransferStart,
 		},
 		"transfer-list": {
-			scope:       scopeDeny,
-			link:        needRelay | needFiles,
-			description: "List the transfers, newest first, with byte progress, rate and time left. Finished ones stay for 30 minutes. A pane with the files grant sees only the copies it started.",
-			params:      []verbParam{{Name: "id", Type: "string", Description: "Only this transfer."}},
+			scope:  scopeDeny,
+			link:   needRelay | needFiles,
+			params: []verbParam{{Name: "id", Type: "string"}},
 			returns: []verbParam{
-				{Name: "transfers", Type: "[]object", Description: "One row per transfer: id, name, src, dst, target, kind, move, state, size, done, wire, rate, eta_ms, files, files_done, current, current_done, current_size, error, code, resumed_from, resumes, sha256, verified, created, started, ended, retry_in_ms, skipped, skipped_items, same, conflicts_skipped, conflicts_left, conflicts, conflict_count, failed_files, pane, pane_session."},
-				{Name: "active", Type: "int", Description: "Transfers that are not finished."},
+				{Name: "transfers", Type: "[]object"},
+				{Name: "active", Type: "int"},
 			},
-			examples: []string{`{"id":1,"verb":"transfer-list"}`},
-			handler:  (*Daemon).verbTransferList,
+			handler: (*Daemon).verbTransferList,
 		},
 		"transfer-cancel": {
-			scope:       scopeDeny,
-			link:        needRelay | needFiles,
-			description: "Stop a transfer and remove what it copied so far of the file in flight.",
-			params:      []verbParam{idParam},
-			returns:     rowReturn,
-			examples:    []string{`{"id":1,"verb":"transfer-cancel","params":{"id":"3f9a1c2b7d00"}}`},
-			handler:     transferControl("cancel"),
+			scope:   scopeDeny,
+			link:    needRelay | needFiles,
+			params:  []verbParam{idParam},
+			returns: rowReturn,
+			handler: transferControl("cancel"),
 		},
 		"transfer-pause": {
-			scope:       scopeDeny,
-			link:        needRelay | needFiles,
-			description: "Pause a transfer. What it copied stays, and transfer-resume goes on from there.",
-			params:      []verbParam{idParam},
-			returns:     rowReturn,
-			examples:    []string{`{"id":1,"verb":"transfer-pause","params":{"id":"3f9a1c2b7d00"}}`},
-			handler:     transferControl("pause"),
+			scope:   scopeDeny,
+			link:    needRelay | needFiles,
+			params:  []verbParam{idParam},
+			returns: rowReturn,
+			handler: transferControl("pause"),
 		},
 		"transfer-resume": {
-			scope:       scopeDeny,
-			link:        needRelay | needFiles,
-			description: "Go on with a paused transfer, try a waiting one now, or try a failed one again from where it stopped.",
-			params:      []verbParam{idParam},
-			returns:     rowReturn,
-			examples:    []string{`{"id":1,"verb":"transfer-resume","params":{"id":"3f9a1c2b7d00"}}`},
-			handler:     transferControl("resume"),
+			scope:   scopeDeny,
+			link:    needRelay | needFiles,
+			params:  []verbParam{idParam},
+			returns: rowReturn,
+			handler: transferControl("resume"),
 		},
 		"transfer-answer": {
-			scope:       scopeDeny,
-			link:        needRelay | needFiles,
-			description: "Answer a copy in state conflict: what to do with files that are there and differ. Answer one file, several, or every file with all. The copy goes on when every file it waits on has an answer.",
+			scope: scopeDeny,
+			link:  needRelay | needFiles,
 			params: []verbParam{
 				idParam,
-				{Name: "choice", Type: "string", Required: true, Description: "replace the file there, keep both (the copy gets a new name), or skip the file.", Accepted: []string{"replace", "keep-both", "skip"}},
-				{Name: "rel", Type: "string", Description: "The file, as the row's conflicts name it."},
-				{Name: "rels", Type: "[]string", Description: "Several files."},
-				{Name: "all", Type: "bool", Description: "This answer for every file of the copy, now and later."},
+				{Name: "choice", Type: "string", Required: true, Accepted: []string{"replace", "keep-both", "skip"}},
+				{Name: "rel", Type: "string"},
+				{Name: "rels", Type: "[]string"},
+				{Name: "all", Type: "bool"},
 			},
-			returns:  rowReturn,
-			examples: []string{`{"id":1,"verb":"transfer-answer","params":{"id":"3f9a1c2b7d00","choice":"keep-both","all":true}}`},
-			handler:  (*Daemon).verbTransferAnswer,
+			returns: rowReturn,
+			handler: (*Daemon).verbTransferAnswer,
 		},
 		"transfer-clear": {
-			scope:       scopeDeny,
-			link:        needRelay | needFiles,
-			description: "Remove the transfers that ended (done, failed, cancelled) from the list. A failed one takes its parts with it.",
-			params:      []verbParam{{Name: "ids", Type: "[]string", Description: "Only these transfers. Omit for every one that ended."}},
-			returns:     []verbParam{{Name: "cleared", Type: "int", Description: "How many left the list."}},
-			examples:    []string{`{"id":1,"verb":"transfer-clear"}`},
-			handler:     (*Daemon).verbTransferClear,
+			scope:   scopeDeny,
+			link:    needRelay | needFiles,
+			params:  []verbParam{{Name: "ids", Type: "[]string"}},
+			returns: []verbParam{{Name: "cleared", Type: "int"}},
+			handler: (*Daemon).verbTransferClear,
 		},
 	}
 }

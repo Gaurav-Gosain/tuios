@@ -22,9 +22,6 @@ on:
       app_session:
         type: string
         default: "true"
-      isolation:
-        type: string
-        default: "true"
       windows:
         type: string
         default: "true"
@@ -90,32 +87,33 @@ jobs:
         # the job the change belongs to.
         #
         # go mod tidy ignores go.work, so it needs each Go library of this
-        # repository (progstatus/, vt/, swatch/, shot/, tml/, plot/, loom/) at the version go.mod pins.
+        # repository (progstatus/, vt/, swatch/, shot/, tml/, plot/, loom/, sketch/, acp/, harness/, nitpick/, progresume/) at the version go.mod pins.
         # The libraries come from a GOPROXY directory built from the pinned
         # commits, so the check does not depend on tuios.dev.
         run: |
           scripts/library-pins.sh proxy "$RUNNER_TEMP/libproxy"
           export GOPROXY="file://$RUNNER_TEMP/libproxy,$(go env GOPROXY)" GONOSUMDB=tuios.dev
-          for dir in . e2e/tui progstatus vt swatch shot tml plot loom sketch; do
+          for dir in . e2e/tui progstatus vt swatch shot tml plot loom sketch acp harness nitpick progresume; do
             if ! (cd "$dir" && GOWORK=off go mod tidy -diff); then
               echo "$dir/go.mod is not tidy; run: (cd $dir && go mod tidy)" >&2
               exit 1
             fi
           done
 
-      # ./... stops at a nested module, so the libraries are named too.
-      - name: Vet
-        run: go vet ./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/...
+      # No go vet here. golangci-lint in lint.yml runs govet with every
+      # analyzer on the same modules, test files and generated files.
 
       - name: Build
-        run: go build ./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/...
+        run: go build ./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/... ./acp/... ./harness/... ./nitpick/... ./progresume/...
 
       - name: Example tapes validate
         # Every example under examples/ is held to the parser the release
         # ships. A tape the parser grew stricter about fails here, in the
         # change that made it stricter, instead of on a reader's machine.
+        # The Build step above compiled every package of cmd/tuios, so this
+        # build only links. The noinline flags would compile them all again.
         run: |
-          go build -o "$RUNNER_TEMP/tuios" ./cmd/tuios
+          go build -o "$RUNNER_TEMP/tuios" ./cmd/tuios # tuios:allow-build validates the example tapes; ships nothing
           status=0
           for f in examples/*.tape; do
             "$RUNNER_TEMP/tuios" tape validate "$f" > /dev/null || status=1
@@ -134,6 +132,19 @@ jobs:
         # under CI rather than skip.
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
+      # The isolation guard, in two halves around the test steps, so the suite
+      # runs once. This seeds a home that looks used and records its
+      # checksums. The test steps run with that home and its XDG folders, and
+      # the last step fails when a test wrote into them. The build and module
+      # caches stay where they are.
+      - name: Seed a home for the isolation guard
+        run: |
+          {
+            echo "GOCACHE=$(go env GOCACHE)"
+            echo "GOMODCACHE=$(go env GOMODCACHE)"
+          } >> "$GITHUB_ENV"
+          TUIOS_ISOLATION_SEED="$RUNNER_TEMP/home" go test -count=1 -run '^TestTheSuiteWritesNothingOutsideItsOwnTree$' ./internal/testutil/
+
       # A pull request tests only the packages its change can affect, as the
       # changes job of ci.yml chose them (scripts/ci-changes.sh). Main, the
       # nightly and a manual run test every package.
@@ -151,28 +162,45 @@ jobs:
             echo "Every package runs." | tee -a "$GITHUB_STEP_SUMMARY"
             echo "pkgs=all" >> "$GITHUB_OUTPUT"
           else
-            grep -vE '/internal/(app|session)$' "$RUNNER_TEMP/affected.txt" > "$RUNNER_TEMP/rest.txt" || true
+            # The libraries (tuios.dev/...) test in the libraries workflow
+            # instead, on their own, whenever their folder changes.
+            grep -vE '/internal/(app|session)$|^tuios\.dev/' "$RUNNER_TEMP/affected.txt" > "$RUNNER_TEMP/rest.txt" || true
             echo "This change can affect $(grep -c . "$RUNNER_TEMP/affected.txt") packages; $(grep -c . "$RUNNER_TEMP/rest.txt") run in this job." | tee -a "$GITHUB_STEP_SUMMARY"
             if [ -s "$RUNNER_TEMP/rest.txt" ]; then echo "pkgs=some" >> "$GITHUB_OUTPUT"; else echo "pkgs=none" >> "$GITHUB_OUTPUT"; fi
           fi
 
       - name: Test the affected packages
         if: steps.affected.outputs.pkgs == 'some'
+        env:
+          HOME: ${{ runner.temp }}/home
+          XDG_CONFIG_HOME: ${{ runner.temp }}/home/config
+          XDG_DATA_HOME: ${{ runner.temp }}/home/data
+          XDG_STATE_HOME: ${{ runner.temp }}/home/state
+          XDG_CACHE_HOME: ${{ runner.temp }}/home/cache
+          XDG_RUNTIME_DIR: ${{ runner.temp }}/home/run
         run: |
           set -o pipefail
           # shellcheck disable=SC2046
-          go test -count=1 -timeout 20m -skip '^TestTheSuiteWritesNothingOutsideItsOwnTree$' $(cat "$RUNNER_TEMP/rest.txt") 2>&1 | tee "$RUNNER_TEMP/unit.log" ||
-            scripts/retry-flaky.sh "$RUNNER_TEMP/unit.log" $(cat "$RUNNER_TEMP/rest.txt")
+          go test -count=1 -timeout 20m -skip '^TestTheSuiteWritesNothingOutsideItsOwnTree$' $(cat "$RUNNER_TEMP/rest.txt")
 
       - name: Test
         if: steps.affected.outputs.pkgs == 'all'
         # internal/app and internal/session run their tests one after another
         # for over three minutes each. They run in the app-session job below,
-        # split into lanes, and this job runs every other package.
+        # split into lanes, and this job runs every other package of the root
+        # module.
         #
-        # TestTheSuiteWritesNothingOutsideItsOwnTree runs the whole suite a
-        # second time, at the same time as this one. It runs in the isolation
-        # job below instead, on a runner of its own.
+        # The Go libraries of this repository (progstatus, vt, swatch, shot,
+        # tml, plot, loom, sketch, acp, harness, nitpick, progresume) do not run here.
+        # They took 257 of the 429 package-seconds of this step, sketch alone
+        # 158. A library imports no tuios package, so only a change to its own
+        # folder or to another library's can change its tests. That change
+        # runs the libraries workflow's alone job for the library, and sketch
+        # goldens for sketch. The nightly race job tests every module on the
+        # root toolchain.
+        #
+        # TestTheSuiteWritesNothingOutsideItsOwnTree would run the whole suite
+        # a second time. The seed and check steps around this one do its work.
         #
         # No -race here. internal/app takes over ten minutes under the detector
         # on a developer machine and longer on a runner, and a job that times
@@ -182,17 +210,23 @@ jobs:
         # -count=1 because the test cache replays a pass across a change the
         # cache key does not see, which is how a mutation sweep can come back
         # green on code that no longer exists.
-        #
-        # A failure of tests listed in .github/flaky-tests.txt, and only of
-        # those, gets one retry of those tests. Anything else fails the job.
         run: |
           set -o pipefail
-          pkgs="./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/..."
-          # $pkgs is split on purpose: one argument per pattern.
-          # shellcheck disable=SC2086
           SPLIT="./internal/app ./internal/session" ONLY=rest LOG="$RUNNER_TEMP/unit.log" \
-            scripts/go-test-lanes.sh -count=1 -timeout 20m -skip '^TestTheSuiteWritesNothingOutsideItsOwnTree$' -- $pkgs ||
-            scripts/retry-flaky.sh "$RUNNER_TEMP/unit.log" $pkgs
+            scripts/go-test-lanes.sh -count=1 -timeout 20m -skip '^TestTheSuiteWritesNothingOutsideItsOwnTree$' -- ./...
+        env:
+          HOME: ${{ runner.temp }}/home
+          XDG_CONFIG_HOME: ${{ runner.temp }}/home/config
+          XDG_DATA_HOME: ${{ runner.temp }}/home/data
+          XDG_STATE_HOME: ${{ runner.temp }}/home/state
+          XDG_CACHE_HOME: ${{ runner.temp }}/home/cache
+          XDG_RUNTIME_DIR: ${{ runner.temp }}/home/run
+
+      - name: The tests wrote nothing outside their own tree
+        if: ${{ !cancelled() }}
+        env:
+          TUIOS_ISOLATION_VERIFY: ${{ runner.temp }}/home
+        run: go test -count=1 -run '^TestTheSuiteWritesNothingOutsideItsOwnTree$' ./internal/testutil/
 
   app-session:
     name: go test (internal/app and internal/session)
@@ -220,6 +254,15 @@ jobs:
         # machine they saw there.
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
+      # The isolation guard, as in the unit job.
+      - name: Seed a home for the isolation guard
+        run: |
+          {
+            echo "GOCACHE=$(go env GOCACHE)"
+            echo "GOMODCACHE=$(go env GOMODCACHE)"
+          } >> "$GITHUB_ENV"
+          TUIOS_ISOLATION_SEED="$RUNNER_TEMP/home" go test -count=1 -run '^TestTheSuiteWritesNothingOutsideItsOwnTree$' ./internal/testutil/
+
       - name: Choose the packages this change can affect
         id: affected
         env:
@@ -241,63 +284,23 @@ jobs:
         if: steps.affected.outputs.pkgs != ''
         env:
           PKGS: ${{ steps.affected.outputs.pkgs }}
+          HOME: ${{ runner.temp }}/home
+          XDG_CONFIG_HOME: ${{ runner.temp }}/home/config
+          XDG_DATA_HOME: ${{ runner.temp }}/home/data
+          XDG_STATE_HOME: ${{ runner.temp }}/home/state
+          XDG_CACHE_HOME: ${{ runner.temp }}/home/cache
+          XDG_RUNTIME_DIR: ${{ runner.temp }}/home/run
         run: |
           set -o pipefail
           # shellcheck disable=SC2086
           SPLIT="$PKGS" ONLY=split LOG="$RUNNER_TEMP/unit.log" \
-            scripts/go-test-lanes.sh -count=1 -timeout 20m -- $PKGS ||
-            scripts/retry-flaky.sh "$RUNNER_TEMP/unit.log" $PKGS
+            scripts/go-test-lanes.sh -count=1 -timeout 20m -- $PKGS
 
-  isolation:
-    name: go test isolation guard
-    if: github.event_name != 'schedule' && inputs.isolation != 'false'
-    runs-on: ubuntu-latest
-    # TestTheSuiteWritesNothingOutsideItsOwnTree runs the suite of
-    # ./internal/... ./cmd/... ./pkg/... in a seeded home and fails when a test
-    # wrote to that home. It took about as long as the rest of the unit job
-    # together, so it has a runner of its own.
-    timeout-minutes: 30
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: ./.github/actions/setup-go
-        with:
-          go-version-file: go.mod
-          cache-id: unit
-
-      - name: Allow user namespaces
-        # The child suite holds TestOwnerForgetsAnEmptiedGroup, as the unit job
-        # does.
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-
-      # The guard's child suite is ./internal/... ./cmd/... ./pkg/... On a
-      # pull request it is only the packages the change can affect, and a
-      # change that affects none of them skips the guard.
-      - name: Choose the packages the guard runs
-        id: affected
+      - name: The tests wrote nothing outside their own tree
+        if: ${{ !cancelled() }}
         env:
-          PKGS: ${{ inputs.pkgs }}
-        run: |
-          case ${PKGS:-all} in
-          all) list=all ;;
-          *) list=$(tr ' ' '\n' <<<"$PKGS" | grep -E '^github.com/Gaurav-Gosain/tuios/(internal|cmd|pkg)/' || true) ;;
-          esac
-          if [ "$list" = all ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          elif [ -n "$list" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            echo "packages=$(tr '\n' ' ' <<<"$list")" >> "$GITHUB_OUTPUT"
-            echo "The guard runs $(grep -c . <<<"$list") packages." | tee -a "$GITHUB_STEP_SUMMARY"
-          else
-            echo "This change affects no package of the guard's suite." | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - name: The suite writes nothing outside its own tree
-        if: steps.affected.outputs.run == 'true'
-        env:
-          TUIOS_ISOLATION_PACKAGES: ${{ steps.affected.outputs.packages }}
-        run: go test -count=1 -timeout 20m -v -run '^TestTheSuiteWritesNothingOutsideItsOwnTree$' ./internal/testutil/
+          TUIOS_ISOLATION_VERIFY: ${{ runner.temp }}/home
+        run: go test -count=1 -run '^TestTheSuiteWritesNothingOutsideItsOwnTree$' ./internal/testutil/
 
   windows:
     name: go test (windows)
@@ -386,6 +389,20 @@ jobs:
             fi
           done
 
+      - name: Test Ctrl+C in a pane of a daemon
+        # The daemon starts in a process group of its own, which turns Ctrl+C
+        # off for every pane it starts (issue #1668). The test runs a child
+        # the same way and checks that ping in its pane ignores Ctrl+C without
+        # ptyspawn.AllowCtrlC and stops with it. It must print its PASS line,
+        # so a rename or a skip fails the step.
+        shell: bash
+        run: |
+          go test -count=1 -timeout 5m -v -run '^TestPaneGetsCtrlCInANewProcessGroup$' ./internal/ptyspawn/ | tee "$RUNNER_TEMP/ctrlc-tests.log"
+          if ! grep -q -- "^--- PASS: TestPaneGetsCtrlCInANewProcessGroup " "$RUNNER_TEMP/ctrlc-tests.log"; then
+            echo "::error::TestPaneGetsCtrlCInANewProcessGroup did not run and pass"
+            exit 1
+          fi
+
       - name: Test tuios.exe on a console with TERM unset
         # The rest of cmd/tuios has never run on Windows, so only this test
         # runs here. It must print its PASS line, so a rename or a skip fails
@@ -464,8 +481,8 @@ jobs:
     if: github.event_name != 'schedule' && inputs.sketch_fma != 'false'
     # tuios.dev/sketch promises pele's SVG byte for byte. The Go spec lets the
     # compiler fuse x*y+z into one FMA, which rounds once where JavaScript
-    # rounds twice. arm64 fuses, and so does amd64 at GOAMD64=v3. The unit job
-    # runs on amd64 at v1, which never fuses, so these two run the goldens
+    # rounds twice. arm64 fuses, and so does amd64 at GOAMD64=v3. The sketch
+    # alone job of libraries.yml runs on amd64 at v1, which never fuses, so these two run the goldens
     # where the compiler does. If one fails, wrap the product in float64(),
     # which the spec says rounds it on its own.
     strategy:
@@ -518,4 +535,4 @@ jobs:
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       - name: Test with the race detector
-        run: go test ./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/... -race -count=1 -timeout 80m
+        run: go test ./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/... ./acp/... ./harness/... ./nitpick/... ./progresume/... -race -count=1 -timeout 80m

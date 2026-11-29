@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Gaurav-Gosain/tuios/internal/dnd"
+	"tuios.dev/vt/dnd"
 
 	uv "github.com/charmbracelet/ultraviolet"
 
@@ -24,8 +24,10 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/debuglog"
 	"github.com/Gaurav-Gosain/tuios/internal/guestenv"
 	"github.com/Gaurav-Gosain/tuios/internal/ptyspawn"
+	"github.com/Gaurav-Gosain/tuios/internal/scrollclear"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
 	"github.com/Gaurav-Gosain/tuios/internal/shellinteg"
+	"github.com/Gaurav-Gosain/tuios/internal/textedit"
 	"tuios.dev/vt"
 )
 
@@ -68,7 +70,17 @@ func (w *Window) RUnlockIO() { w.ioMu.RUnlock() }
 // pane repaints as soon as the lock is free. Dropping an intermediate frame
 // from a pane producing thousands of lines a second loses nothing a user could
 // have read; stalling the frame that carries their keystroke does.
+//
+// One caller may then block: the lone pane drawn from its cells
+// (chooseDirectPane) waits with RLockIO once it has served its last frame for
+// a frame period, and only while StreamChunkHeld says the holder is the output
+// writer with one chunk. Without that wait a flood kept it on its old cells.
 func (w *Window) TryRLockIO() bool { return w.ioMu.TryRLock() }
+
+// StreamChunkHeld reports whether the output writer holds ioMu for one chunk
+// of pane output, a hold of at most maxVTChunk bytes of parse. A longer
+// exclusive hold, such as a resize reflow, reports false.
+func (w *Window) StreamChunkHeld() bool { return w.streamChunk.Load() }
 
 // SetTiled updates the tiled flag and re-syncs the emulator/PTY size. Resize
 // deducts border cells based on Tiled (0 when tiled/borderless, 2 when
@@ -105,6 +117,20 @@ func (w *Window) Title() string {
 // SetTitle records the current window title.
 func (w *Window) SetTitle(t string) { w.title.Store(&t) }
 
+// IconName returns the name the window's program gave with OSC 1, the label
+// of an unnamed workspace while the window is its active one. OSC 0 does not
+// set it. Only a standalone window records it: a daemon window's comes with
+// the daemon's state (app.OS.paneIconName).
+func (w *Window) IconName() string {
+	if p := w.iconName.Load(); p != nil {
+		return *p
+	}
+	return ""
+}
+
+// SetIconName records the name OSC 1 gave.
+func (w *Window) SetIconName(n string) { w.iconName.Store(&n) }
+
 // IsAltScreen reports whether the application is using the alternate screen buffer.
 func (w *Window) IsAltScreen() bool { return w.isAltScreen.Load() }
 
@@ -123,11 +149,18 @@ var (
 // Each window maintains its own virtual terminal, PTY, and rendering cache.
 // Scrollback buffer support is provided by the vendored vt library.
 type Window struct {
+	// paneText is the emulator with its history read through the window
+	// (Text, PaneText), kept while the emulator is the same.
+	paneText atomic.Pointer[paneText]
+	// remote is the history only the daemon holds (window_history_remote.go).
+	remote atomic.Pointer[remoteHistory]
+
 	// modesOnly, when set, filters the stream before the emulator sees it
 	// (window_modes_only.go).
 	modesOnly modesFilter
 
 	title         atomic.Pointer[string]           // Written on PTY/monitor goroutine, read on UI goroutine
+	iconName      atomic.Pointer[string]           // OSC 1 name; written like title
 	geomSnap      atomic.Pointer[GeometrySnapshot] // See PublishGeometry
 	CustomName    string                           // User-defined window name
 	Width         int
@@ -422,12 +455,31 @@ type Window struct {
 	// whether the frame it is about to ask for has already been superseded;
 	// see coalesceInterval.
 	queuedBytes atomic.Int64
+	// lagReport tells the daemon this pane's output is more than lagMark
+	// ahead of the emulator, and lagSent says it was told since the queue
+	// last ran empty. See window_frames.go.
+	lagReport atomic.Pointer[func()]
+	lagSent   atomic.Bool
+	// drawnReport tells the daemon the window drew a frame of the pane, and
+	// drawnSeq is one past the position of the frame to report, zero for
+	// none. See window_frames.go.
+	drawnReport atomic.Pointer[func(seq int64)]
+	drawnSeq    atomic.Int64
 
 	// outputEpoch stamps every chunk queued for the emulator. DiscardPendingOutput
 	// bumps it, and outputWriter throws away anything stamped with an older one,
 	// which is how a pane that has just been restored from a daemon snapshot
 	// avoids having output from before the snapshot applied on top of it.
 	outputEpoch atomic.Uint64
+
+	// writesBegun and writesNoted count the output writer's changes to the
+	// emulator: begun before each one, noted once its output flag is set. See
+	// EmulatorWrites.
+	writesBegun, writesNoted atomic.Uint64
+
+	// streamChunk is set while the output writer holds ioMu for one chunk of
+	// pane output (at most maxVTChunk bytes). See StreamChunkHeld.
+	streamChunk atomic.Bool
 
 	// streamOwnsSize is set while a daemon subscription feeds this emulator,
 	// which is when the stream is what resizes it. See SetStreamOwnsSize.
@@ -555,6 +607,12 @@ type Window struct {
 	// says so in words, because a pane whose screen stopped moving looks the
 	// same as one whose process has nothing to say.
 	HostLink string
+	// ScreenStopped is set while the daemon has stopped feeding this pane's
+	// terminal emulator after it failed again and again. The rail says so.
+	ScreenStopped bool
+	// Recording is set while the daemon writes this pane to an asciicast
+	// file (record-pane). The rail marks the pane.
+	Recording bool
 
 	KittyPassthroughFunc func(cmd *vt.KittyCommand, rawData []byte)
 	SixelPassthroughFunc func(cmd *vt.SixelCommand, cursorX, cursorY, absLine int)
@@ -609,7 +667,7 @@ type SearchCache struct {
 	// What the search was made over, so the next one can tell whether it
 	// may search only the lines this one matched. See narrowedLines in
 	// internal/input. CaseSensitive is the setting it ran with. Capped is
-	// set when it stopped at MaxSearchMatches, so Matches may not be all
+	// set when it stopped at the match limit, so Matches may not be all
 	// of them. HistoryGen and HistoryLen are the history's generation and
 	// length.
 	CaseSensitive bool
@@ -617,6 +675,19 @@ type SearchCache struct {
 	HistoryGen    uint64
 	HistoryLen    int
 }
+
+// CopyPending is the second key a copy-mode command waits for. At most one
+// is pending: a key that is not the one waited for ends the wait.
+type CopyPending uint8
+
+const (
+	// CopyPendingNone waits for nothing.
+	CopyPendingNone CopyPending = iota
+	// CopyPendingG waits for the second g of gg.
+	CopyPendingG
+	// CopyPendingChar waits for the character after f, F, t or T.
+	CopyPendingChar
+)
 
 // CopyMode holds all state for vim-style copy/scrollback mode
 type CopyMode struct {
@@ -631,14 +702,17 @@ type CopyMode struct {
 	VisualEnd   Position // Selection end (absolute coordinates)
 
 	// Search state
-	SearchQuery     string        // Current search query
-	SearchMatches   []SearchMatch // All search results
-	CurrentMatch    int           // Index of current match
-	CaseSensitive   bool          // Case-sensitive search
-	SearchBackward  bool          // True for ? (backward), false for / (forward)
-	SearchCache     SearchCache   // Cached search results (exported for copymode package)
-	PendingGCount   bool          // Waiting for second 'g' in 'gg'
-	LastCommandTime time.Time     // For detecting 'gg' sequence
+	Search         textedit.Line // the search text being typed, with its caret
+	SearchMatches  []SearchMatch // All search results
+	CurrentMatch   int           // Index of current match
+	CaseSensitive  bool          // Case-sensitive search
+	SearchBackward bool          // True for ? (backward), false for / (forward)
+	SearchCache    SearchCache   // Cached search results (exported for copymode package)
+
+	// Pending is the second key a two-key command waits for: the second g of
+	// gg, or the character of f, F, t or T. PendingSince is when it began.
+	Pending      CopyPending
+	PendingSince time.Time
 
 	// SearchOrigin is where the cursor was when the search prompt opened.
 	// Each key typed into the prompt searches again from here, not from the
@@ -646,7 +720,6 @@ type CopyMode struct {
 	SearchOrigin SearchOrigin
 
 	// Character search state (f/F/t/T commands)
-	PendingCharSearch  bool // Waiting for character after f/F/t/T
 	PendingCharCount   int  // The count typed before f/F/t/T, 1 when none
 	LastCharSearch     rune // Last searched character
 	LastCharSearchDir  int  // 1 for forward (f/t), -1 for backward (F/T)
@@ -668,17 +741,12 @@ type CopyMode struct {
 	Implicit bool
 }
 
-// MaxSearchMatches bounds how many matches one copy-mode search keeps. The
-// renderer walks every match on every frame, so the bound keeps a one-letter
-// query over a full scrollback cheap.
-const MaxSearchMatches = 1000
-
 // SearchMatchCount is the match count as the search prompt shows it: "1000+"
-// when the search stopped at MaxSearchMatches, so a capped count does not read
-// as the whole count.
-func SearchMatchCount(n int) string {
-	if n >= MaxSearchMatches {
-		return fmt.Sprintf("%d+", MaxSearchMatches)
+// when the search stopped at limit matches (appearance.copy_search_max_matches),
+// so a capped count does not read as the whole count.
+func SearchMatchCount(n, limit int) string {
+	if n >= limit {
+		return fmt.Sprintf("%d+", limit)
 	}
 	return fmt.Sprint(n)
 }
@@ -699,7 +767,7 @@ type SearchOrigin struct {
 // shows none.
 func (cm *CopyMode) BeginSearch(backward bool, scrollbackLen int) {
 	cm.State = CopyModeSearch
-	cm.SearchQuery = ""
+	cm.Search.Set("")
 	cm.SearchBackward = backward
 	cm.SearchMatches = nil
 	cm.CurrentMatch = 0
@@ -736,6 +804,7 @@ func newWindowBase(id, title string, x, y, width, height, z int, ptyDataChan cha
 	// than read from a package global: one server process holds several
 	// sessions and they need not agree about it.
 	terminal := vt.NewWithScrollback(terminalWidth, terminalHeight, scrollbackLines)
+	scrollclear.Apply(terminal)
 
 	window := &Window{
 		Width:         width,
@@ -759,7 +828,6 @@ func newWindowBase(id, title string, x, y, width, height, z int, ptyDataChan cha
 
 	applyTheme(terminal)
 
-	// Set up callbacks to track terminal state changes
 	terminal.SetCallbacks(vt.Callbacks{
 		AltScreen: func(enabled bool) {
 			// Suppress callback during state restoration to prevent race conditions
@@ -772,9 +840,15 @@ func newWindowBase(id, title string, x, y, width, height, z int, ptyDataChan cha
 			}
 		},
 		Title: func(title string) {
-			// Update window title from terminal escape sequence
 			if title != "" {
 				window.SetTitle(title)
+			}
+		},
+		// A daemon window's comes with the daemon's state instead, so an
+		// older sync and this emulator never take turns setting it.
+		ExplicitIconName: func(name string) {
+			if !window.DaemonMode {
+				window.SetIconName(name)
 			}
 		},
 		ClipboardSet: func(_ string, content string) {
@@ -869,7 +943,6 @@ func NewWindowInCell(dir, id, title string, x, y, width, height, z int, exitChan
 	// Get cached terminal environment (detected once on first window creation)
 	termType, colorTerm := getTerminalEnv()
 
-	// Debug logging for terminal environment
 	if debuglog.Enabled() {
 		debugMsg := fmt.Sprintf("[%s] NewWindow TERM=%s COLORTERM=%s (envTERM=%s envCOLORTERM=%s)\n",
 			time.Now().Format("15:04:05.000"), termType, colorTerm, os.Getenv("TERM"), os.Getenv("COLORTERM"))
@@ -938,7 +1011,6 @@ func NewWindowInCell(dir, id, title string, x, y, width, height, z int, exitChan
 
 	_, cancel := context.WithCancel(context.Background())
 
-	// Update window with PTY and command info
 	window.Pty = ptyInstance
 	window.Cmd = cmd
 	window.cancelFunc = cancel
@@ -965,13 +1037,10 @@ func NewWindowInCell(dir, id, title string, x, y, width, height, z int, exitChan
 	window.coalesceWake = make(chan struct{}, 1)
 	go window.renderCoalescer()
 
-	// Start I/O handling
 	window.handleIOOperations()
 
-	// Enable terminal features
 	window.enableTerminalFeatures()
 
-	// Monitor process lifecycle
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {
@@ -983,10 +1052,8 @@ func NewWindowInCell(dir, id, title string, x, y, width, height, z int, exitChan
 		// with Close() which may also wait for the process.
 		window.waitForCmd()
 
-		// Mark process as exited
 		window.SetProcessExited(true)
 
-		// Clean up
 		cancel()
 
 		// Give a small delay to ensure final output is captured
@@ -1080,3 +1147,6 @@ func (w *Window) SetHost(host string) {
 // ProcessElsewhere reports whether the pane's process runs on another
 // machine. It is safe from any goroutine.
 func (w *Window) ProcessElsewhere() bool { return w.hostElsewhere.Load() }
+
+// SearchQuery is the search text.
+func (cm *CopyMode) SearchQuery() string { return cm.Search.String() }

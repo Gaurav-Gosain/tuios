@@ -77,6 +77,34 @@ A plugin of files only runs no program and asks for no grant. It needs no
 approval beyond the install. `tuios plugins install themes` installs the themes
 that ship with tuios.
 
+## Quick look previewers
+
+A `[[previewer]]` is a command that quick look runs for a type of file. Quick
+look shows what it prints.
+
+```toml
+[[previewer]]
+id = "docx"
+match = ["*.docx"]
+command = ["./bin/docx-preview", "{path}", "{width}"]
+output = "ansi"
+```
+
+It has `id` and the keys of `[[quick_look.previewer]]` in the config:
+`match`, `mime`, `folder`, `command`, `output` and `timeout`. See
+[Previewers in quick look](CONFIGURATION.md#previewers-in-quick-look). The tab
+in quick look shows `PLUGIN/ID`, such as `yourname.docs/docx`.
+
+- A program with a `/` in its name is found from the plugin folder. A program
+  without one is found on `PATH`.
+- A previewer runs a program, so the plugin waits for your approval. The
+  approval lists each previewer.
+- It runs only while the plugin is enabled and approved.
+- The previewers of your config come first. So a previewer of your own wins
+  over the one of a plugin.
+- A previewer gets no `TUIOS_` variable, such as `TUIOS_PLUGIN_TOKEN`. It
+  cannot call tuios as the plugin or as a pane.
+
 ## Screen savers
 
 A plugin can bring a screen saver as a frames file: text frames with times and
@@ -148,7 +176,7 @@ when you must: a new grant or a new command asks every person again.
 
 ## Commands
 
-Run these from a terminal outside tuios. A pane cannot change which plugins run.
+Run these from a terminal outside tuios. From a tuios pane, `install`, `update`, `uninstall`, `approve`, `enable`, `disable`, `link`, `unlink` and `build` ask the person first, in a dialog at an attached client. See [Changes asked from a pane](#changes-asked-from-a-pane).
 
 | Command | What it does |
 |---|---|
@@ -189,6 +217,7 @@ does not know, so a typo fails at once.
 | `[[build]] command` | no | A command that `install` runs in the plugin folder. |
 | `[[process]]` | no | A program that tuios runs. See below. |
 | `[[theme]] file` | no | A theme file in the plugin folder, such as `themes/dusk.json`. See below. |
+| `[[previewer]]` | no | A command that quick look runs for a type of file. See [Quick look previewers](#quick-look-previewers). |
 | `[herdr] manifest` | no | Take the commands from a `herdr-plugin.toml`. |
 
 A `[[process]]` has `id`, `run` and `command`. `run` says when it runs:
@@ -238,6 +267,9 @@ Every process of a tuios plugin gets these variables.
 | `TUIOS_PLUGIN_CONTEXT_JSON` | All of the above context as JSON, with the agent and the selected text. |
 | `TUIOS_PLUGIN_ID`, `TUIOS_PLUGIN_TOKEN` | Who the process is. A pane of the plugin does not get these. Do not print the token. |
 
+A plugin process starts from the daemon's environment less the pane, session
+and agent variables of the command that started the daemon, as a pane does.
+
 A background process runs in the plugin folder, with no terminal and stdin
 closed. tuios keeps the first 64 KiB of its output. `tuios plugins log` shows it.
 A pane starts in the plugin folder too.
@@ -264,7 +296,7 @@ A plugin holds only the grants you allowed, in every session. It is in no pane.
 | `read` | Reads every session and pane on this machine. |
 | `write` | Types into your panes and shells, so it can run commands as you. It stops at an agent's approval prompt. |
 | `fan` | Starts agents in new sessions. |
-| `ui` | Shows cells, panels and messages. It cannot type or read panes. |
+| `ui` | Shows cells, panels, messages and prompts. It cannot type or read panes. |
 | `admin` | Does all that you can do in tuios. It needs `--grant admin`. |
 
 A plugin never holds `respond`, and it never acts as you. Ask for the least you
@@ -296,6 +328,7 @@ change only, and the same text costs nothing.
 ```
 
 - `--action` names an action of the plugin. A click on the cell runs it.
+- `--pane` names a pane of the plugin. A click on the cell opens it, as the palette does. The pane gets `TUIOS_PLUGIN_CELL` with the id of the cell. Only a click opens it, so the plugin cannot open the pane itself. Set `--action` or `--pane`, not both.
 - A cell is one line of at most 512 bytes. SGR colour stays. tuios drops other
   control sequences, and cuts the cell to 24 cells on the dock.
 - A plugin can name 8 cells. It can change cells and send messages 8 times a
@@ -306,6 +339,15 @@ change only, and the same text costs nothing.
 - The cells go when the plugin stops. A new daemon starts with no cells. Set them
   again from a `startup` process or the next action.
 - To place a cell yourself, add `plugin/ID/CELL` to a list in `[dock]`.
+
+With `ui`, a plugin asks you for text or a choice in the palette. The
+command prints your answer:
+
+```sh
+env=$("$TUIOS_BIN" prompt pick "Deploy to?" --item stg=Staging --item prod=Production) || exit
+```
+
+`tuios prompt --help` has the exit statuses.
 
 `"$TUIOS_BIN" tml show FILE -s "$TUIOS_PLUGIN_SESSION"` opens a panel. With `ui`, a
 plugin opens, changes and closes its own panels. A `pane()` action in a panel of
@@ -335,6 +377,7 @@ a plugin does nothing. `tuios --skill tml` has the components.
 
 | tuios | Change | What to do |
 |---|---|---|
+| next | New: `tuios plugin-cell set --pane`. A click on the cell opens a pane of the plugin, with `TUIOS_PLUGIN_CELL`. | A plugin that uses it sets `min_tuios`. |
 | next | tuios sends `worktree.removed`, with `data.path`. | A plugin that needs it sets `min_tuios`. |
 | next | New: `tuios plugins update`. | Nothing. |
 | next | New: `tuios plugins stats`. | Nothing. |
@@ -343,6 +386,8 @@ a plugin does nothing. `tuios --skill tml` has the components.
 | next | New: `tuios plugins new`, `check` and `dev`. `check` warns on an old key such as `schema`. | Run `tuios plugins check` in your CI. |
 | next | New: `run = "event"` with `on`, `TUIOS_PLUGIN_EVENT` and `TUIOS_PLUGIN_EVENT_JSON`. | Move hooks out of a `herdr-plugin.toml`. |
 | next | New: `tuios plugins install NAME` for the plugins of the tuios release. | Nothing. |
+| next | The sketch plugin draws in the agents thread and in quick look, as text and as a picture. An install from its folder or from GitHub builds its program. A plugin of the tuios release runs no build command. | Nothing. |
+| next | `tuios plugins install ci` installs the CI plugin with its program from the release. | Nothing. |
 | next | tuios draws eight Mermaid types itself. `tuios plugins install sketch` brings the rest to `tuios mermaid` and to TML panels. | Nothing. |
 | next | New: the `ui` grant, `[[cell]]`, `tuios plugin-cell` and `tuios plugin-notify`. | A plugin that uses them sets `min_tuios`. A plugin that held `write` only to open a panel can ask for `ui`. |
 | next | `api` replaces `schema`. `schema = 1` still works and `tuios plugins info` warns. | Write `api = 1`. |
@@ -405,6 +450,10 @@ no build. tuios checks each file against the `checksums.txt` of the release, and
 `tuios plugins install` gets the same files or nothing. On a release build the
 name means the release plugin, also when a folder of that name is in the folder
 you run it in; give that folder as `./pr-status`.
+
+The release carries these plugins: `ci`, `ovnfs`, `pr-status`, `sketch` and
+`themes`. The `ci` and `sketch` plugins come with their programs from the
+release, so they need no Go.
 
 `tuios plugins update` moves these plugins to the release of the tuios that
 runs. `tuios update` does that after it installs a new tuios. A failure keeps
@@ -592,6 +641,23 @@ tuios only reads herdr's files. It does not write to them. When two places
 have the same plugin id, the first one wins. `tuios plugins list` shows the
 other one with the error `plugin_id_shadowed`.
 
+### Changes asked from a pane
+
+A command such as `tuios plugins install` that runs in a tuios pane asks the person first:
+
+1. The command asks the daemon, and waits.
+2. Each attached client of this machine shows a dialog. The dialog shows the plugin, where it comes from, what it runs, its grants and the pane that asks.
+3. The person presses Down, then Enter, to say yes. Any other answer is no.
+4. The command makes the change, and prints the result.
+
+The Yes is for the plugin as the dialog showed it. When its manifest or a file in its folder changes after the Yes, tuios refuses the change. For a plugin with build commands, a file may appear or change only in `bin/`, or in a path that a build command names after `-o` or `--output`. For a plugin with no build commands, every new or changed file refuses the change. Run the command again, so the person sees the plugin as it is now. A plugin whose build writes other files installs only from a terminal outside tuios.
+
+Only a key that the person presses at the client answers the dialog. Keys that a pane types, `send-keys`, a paste, and a pane's own `answer-ask` do not answer it.
+
+The command makes no change when the person says no, presses Esc, or does not answer in two minutes. It also makes no change when no client is attached. The message then says what to do.
+
+A pane cannot install, update, approve, enable or link a plugin that asks for `admin`. Run that command from a terminal outside tuios. `tuios plugins dev` also runs only outside tuios.
+
 ### Nothing runs until you enable it
 
 To find and list a plugin runs none of
@@ -606,10 +672,11 @@ tuios plugins enable example.notes
 tuios plugins disable example.notes
 ```
 
-You must install, enable and disable a plugin from a terminal outside tuios. The
-daemon refuses `plugin.enable`, `plugin.disable`, `plugin.link` and
-`plugin.unlink` from a pane, from a process that a plugin started, and from
-another machine. A change to `config.toml` that removes a plugin from
+Install, enable and disable a plugin from a terminal outside tuios, or from a
+pane after the person says yes in the dialog. The daemon refuses
+`plugin.enable`, `plugin.disable`, `plugin.link` and `plugin.unlink` from a
+pane without that yes, from a process that a plugin started, and from another
+machine. A change to `config.toml` that removes a plugin from
 `enabled` applies at once. A change that adds a plugin, or a folder to
 `dirs`, waits for `tuios config apply` or a daemon restart.
 `tuios plugins enable ID` applies only the plugin that it names.
@@ -622,7 +689,8 @@ Enable only plugins that you trust. A process that a plugin starts cannot
 enable a plugin or answer as you, also after its command exits. While the
 command runs, its processes hold the default pane grants
 (`[agents.permissions]`). A plugin pane is an ordinary pane. It holds the grants that a pane
-started by its caller holds.
+started by its caller holds. A TML form that a herdr plugin's commands open is the plugin's own: a hook,
+another plugin or a pane cannot change or close it.
 
 ### What runs in a herdr plugin
 

@@ -15,6 +15,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
 // The board as columns: one column per stage [tasks] shows, side by side,
@@ -46,6 +47,8 @@ type ckKanban struct {
 	drag *kbDrag
 	// add is the line a new card's title is typed into, nil when closed.
 	add *kbNewCard
+	// pv is the card preview (cockpit_preview.go).
+	pv kbPreview
 }
 
 // kbCol is a column as the last frame drew it, in screen cells.
@@ -407,7 +410,12 @@ func (m *OS) kanbanKey(action string) (tea.Cmd, bool) {
 	if !m.kanbanOn() {
 		return nil, false
 	}
+	if cmd, ok := m.kanbanPreviewKey(action); ok {
+		return cmd, true
+	}
 	switch action {
+	case config.ActionInboxPeek:
+		return m.kanbanPreviewToggle(), true
 	case config.ActionInboxBack:
 		m.kanbanMoveColumn(-1)
 	case config.ActionInboxOpen:
@@ -435,8 +443,8 @@ func (m *OS) kanbanKey(action string) (tea.Cmd, bool) {
 		case r.kind == ckRowCard:
 			return m.cockpitCardGo(r, ck.cards[r.card]), true
 		}
-	case config.ActionInboxTabPrev, config.ActionInboxTabNext, config.ActionInboxExpand,
-		config.ActionInboxDetailDown, config.ActionInboxDetailUp:
+	case config.ActionInboxTabPrev, config.ActionInboxTabNext, config.ActionInboxExpand, config.ActionInboxCodeWrap, config.ActionInboxCodeLeft, config.ActionInboxCodeRight, config.ActionInboxCodeCopy,
+		config.ActionInboxBlockSource, config.ActionInboxBlockPicture, config.ActionInboxDetailDown, config.ActionInboxDetailUp:
 		// The columns have no focus area for these to act on.
 	default:
 		return nil, false
@@ -492,8 +500,11 @@ func (m *OS) kanbanDragTo(x, y int) bool {
 // card to its stage. handled is false when no drag was under way, and the
 // release goes on as before.
 func (m *OS) CockpitRelease(x, y int) (tea.Cmd, bool) {
-	if m.cockpitDividerRelease() {
+	if m.cockpitDividerRelease() || m.kanbanPreviewRelease() {
 		return nil, true
+	}
+	if cmd, ok := m.cockpitLinkRelease(x, y); ok {
+		return cmd, true
 	}
 	ck := &m.Inbox.ck
 	d := ck.kb.drag
@@ -520,7 +531,10 @@ func (m *OS) CockpitRelease(x, y int) (tea.Cmd, bool) {
 
 // kanbanWheel scrolls the column under the pointer by a card. It reports
 // whether the columns took the wheel.
-func (m *OS) kanbanWheel(x, _ int, up bool) bool {
+func (m *OS) kanbanWheel(x, y int, up bool) bool {
+	if m.kanbanPreviewWheel(x, y, up) {
+		return true
+	}
 	if !m.kanbanOn() {
 		return false
 	}
@@ -549,6 +563,10 @@ func (m *OS) kanbanHints() []overlay.Hint {
 	if ck.kb.add != nil {
 		return []overlay.Hint{{Key: overlay.EnterKey(), Label: "add card"}, {Key: "esc", Label: "cancel", Priority: overlay.HintEssential}}
 	}
+	if m.kbPreviewShown() {
+		// esc closes the preview, which the peek key's hint already says.
+		return m.kanbanPreviewHints()
+	}
 	var hints []overlay.Hint
 	r, ok := m.cockpitSelected()
 	switch {
@@ -567,6 +585,9 @@ func (m *OS) kanbanHints() []overlay.Hint {
 		}
 		if win := m.ckTakeWindow(c); win != "" && (c.Holder == nil || c.Holder.Window != win) && c.Stage != session.TaskStageDone {
 			hints = append(hints, m.keyHints(config.ActionInboxTake, "take")...)
+		}
+		if m.kbPreviewMode(m.GetRenderWidth()) != config.CardPreviewOff {
+			hints = append(hints, m.keyHints(config.ActionInboxPeek, "preview")...)
 		}
 		hints = append(hints, m.ckLifeHints(c)...)
 	case ok && r.folded:
@@ -697,7 +718,7 @@ func (m *OS) kanbanPlace(heads []ckRow, cur, w int) (places []kbPlace, left, rig
 }
 
 // drawKanban draws the columns between rows y0 and y1.
-func (m *OS) drawKanban(c *ckCanvas, l ckLook, y0, y1, top int) {
+func (m *OS) drawKanban(c *ckCanvas, l ckLook, y0, y1, top, width int) {
 	ck := &m.Inbox.ck
 	kb := &ck.kb
 	pal := l.pal
@@ -723,7 +744,7 @@ func (m *OS) drawKanban(c *ckCanvas, l ckLook, y0, y1, top int) {
 			cur = i
 		}
 	}
-	places, left, right := m.kanbanPlace(heads, cur, c.w)
+	places, left, right := m.kanbanPlace(heads, cur, width)
 	kb.cols = kb.cols[:0]
 	if kb.scroll == nil {
 		kb.scroll = map[string]int{}
@@ -741,8 +762,8 @@ func (m *OS) drawKanban(c *ckCanvas, l ckLook, y0, y1, top int) {
 		ck.hits = append(ck.hits, ckHit{x0: 0, y0: top + y0, x1: x, y1: top + y0 + 1, kind: ckHitColumn, group: heads[places[0].i-1].group})
 	}
 	if right > 0 {
-		x := c.textR(c.w, y0, ckSeg{t: strconv.Itoa(right) + arrowR, fg: pal.AccentBright, attrs: ckBold})
-		ck.hits = append(ck.hits, ckHit{x0: x, y0: top + y0, x1: c.w, y1: top + y0 + 1, kind: ckHitColumn, group: heads[places[len(places)-1].i+1].group})
+		x := c.textR(width, y0, ckSeg{t: strconv.Itoa(right) + arrowR, fg: pal.AccentBright, attrs: ckBold})
+		ck.hits = append(ck.hits, ckHit{x0: x, y0: top + y0, x1: width, y1: top + y0 + 1, kind: ckHitColumn, group: heads[places[len(places)-1].i+1].group})
 	}
 	drag := kb.drag
 	if drag != nil && !drag.moving {
@@ -888,8 +909,42 @@ func (m *OS) drawKanbanAdd(c *ckCanvas, l ckLook, a *kbNewCard, x, y, w int) int
 	return y + 4
 }
 
+// ckUnheldLine is what the second line of a card with no holder says of its
+// stage when the lifecycle has nothing to say, and on which machine. Only a
+// card in Todo or Plan is free to take: in Doing the pane that held it is
+// gone, and in Verify or Shipped no pane is meant to hold it.
+func ckUnheldLine(card session.TaskRow) string {
+	words := ckStageWords(card.Stage)
+	if words == "" {
+		words = "free"
+		if card.AskFirst {
+			// Dispatch never gives it to an agent: a person starts it.
+			words = "free, ask first"
+		}
+	}
+	if card.Host != "" {
+		words += " on " + printableTitle(card.Host)
+	}
+	return words
+}
+
+// ckStageWords is what a card with no holder says in stage s, where no pane
+// is meant to take it, and "" in a stage where it is free to take.
+func ckStageWords(s string) string {
+	switch s {
+	case session.TaskStageDoing:
+		return "No pane holds it"
+	case session.TaskStageVerify:
+		return "Waits for verify"
+	case session.TaskStageShipped:
+		return "Shipped"
+	}
+	return ""
+}
+
 // drawKanbanCard draws one card: its title, then its holder's mark and name,
-// or Blocked and why, or free, with its id and age on the right.
+// or Blocked and why, or what its stage waits for, with its id and age on
+// the right.
 func (m *OS) drawKanbanCard(c *ckCanvas, l ckLook, r ckRow, title []string, x, y, w, h int, cursor, hover bool, top int) {
 	ck := &m.Inbox.ck
 	pal := l.pal
@@ -917,7 +972,7 @@ func (m *OS) drawKanbanCard(c *ckCanvas, l ckLook, r ckRow, title []string, x, y
 		c.text(x+2, y+i, right, ckSeg{t: t, fg: ink(pal.Fg), attrs: ckBold})
 	}
 	my := y + h - 1
-	rx := c.textR(right, my, ckSeg{t: card.ID, fg: ink(pal.FgMute)}, ckSeg{t: "  " + inboxWait(card.StageAt, time.Now()), fg: ink(pal.FgMute)}) - 1
+	rx := c.textR(right, my, ckSeg{t: card.ID, fg: ink(pal.FgMute)}, ckSeg{t: "  " + units.Waited(card.StageAt, time.Now()), fg: ink(pal.FgMute)}) - 1
 	var e sidebarAgentEntry
 	if r.agent >= 0 {
 		e = ck.agents[r.agent]
@@ -935,14 +990,6 @@ func (m *OS) drawKanbanCard(c *ckCanvas, l ckLook, r ckRow, title []string, x, y
 			holder = t
 		}
 	}
-	free := "free"
-	if card.AskFirst {
-		// Dispatch never gives it to an agent: a person starts it.
-		free = "free, ask first"
-	}
-	if card.Host != "" {
-		free += " on " + printableTitle(card.Host)
-	}
 	lx := x + 2
 	switch {
 	case card.Blocked != nil:
@@ -954,8 +1001,8 @@ func (m *OS) drawKanbanCard(c *ckCanvas, l ckLook, r ckRow, title []string, x, y
 		switch {
 		case card.Host != "":
 			holder += " on " + printableTitle(card.Host)
-		case card.Session != m.SessionName:
-			holder += " in " + printableTitle(card.Session)
+		case ckHolderSession(card) != m.SessionName:
+			holder += " in " + printableTitle(ckHolderSession(card))
 		}
 		c.text(lx, my, rx, ckSeg{t: ckTrunc(holder, rx-lx), fg: ink(pal.Fg)})
 	case card.Stage == session.TaskStageDone:
@@ -963,7 +1010,7 @@ func (m *OS) drawKanbanCard(c *ckCanvas, l ckLook, r ckRow, title []string, x, y
 	default:
 		words, wInk := ckLifeLine(pal, card)
 		if words == "" {
-			words, wInk = free, pal.FgMute
+			words, wInk = ckUnheldLine(card), pal.FgMute
 		}
 		c.text(lx, my, rx, ckSeg{t: l.ckStateMark("idle", ckGlyphIdle) + " ", fg: ink(wInk)}, ckSeg{t: ckTrunc(words, max(rx-lx-2, 0)), fg: ink(wInk)})
 	}

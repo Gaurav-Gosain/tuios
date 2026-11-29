@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -69,7 +70,7 @@ Use --json to get the same rows as a JSON array.`,
 			return listKeybindings(keybindsListJSON)
 		},
 	}
-	keybindsListCmd.Flags().BoolVar(&keybindsListJSON, "json", false, "print the rows as a JSON array")
+	addJSONFlag(keybindsListCmd, &keybindsListJSON, "print the rows as a JSON array")
 	return keybindsListCmd
 }
 
@@ -109,7 +110,7 @@ manager shows.`,
 			return keybindsDoctor(keybindsJSON, keybindsGuest)
 		},
 	}
-	keybindsDoctorCmd.Flags().BoolVar(&keybindsJSON, "json", false, "emit the report as JSON")
+	addJSONFlag(keybindsDoctorCmd, &keybindsJSON, "emit the report as JSON")
 	keybindsDoctorCmd.Flags().StringVar(&keybindsGuest, "guest", "", "treat this program as the one running in the pane")
 
 	return keybindsDoctorCmd
@@ -136,7 +137,7 @@ shows the same answer.`,
 			return keybindsExplain(args[0], keybindsJSON, keybindsGuest)
 		},
 	}
-	keybindsExplainCmd.Flags().BoolVar(&keybindsJSON, "json", false, "emit the answer as JSON")
+	addJSONFlag(keybindsExplainCmd, &keybindsJSON, "emit the answer as JSON")
 	keybindsExplainCmd.Flags().StringVar(&keybindsGuest, "guest", "", "treat this program as the one running in the pane")
 
 	return keybindsExplainCmd
@@ -264,7 +265,7 @@ use.`,
 			return keybindsCheatSheet(name, cheatSheetJSON)
 		},
 	}
-	keybindsCheatSheetCmd.Flags().BoolVar(&cheatSheetJSON, "json", false, "Output as JSON")
+	addJSONFlag(keybindsCheatSheetCmd, &cheatSheetJSON)
 
 	return keybindsCheatSheetCmd
 }
@@ -320,6 +321,8 @@ func groupKeybindRows(rows []keybindRow) []keybindGroup {
 		switch {
 		case r.Section == config.SectionCommand:
 			add("\x00command", "Commands ([[keybindings.command]])", r)
+		case r.Section == config.SectionAction:
+			add("\x00actions", "Your actions ([[actions]], tuios actions list)", r)
 		case r.Scope == keybindScopeUnbound:
 			add(r.Scope, "No key (bind one in config.toml, or run it from the command palette)", r)
 		case r.Chord != "":
@@ -395,7 +398,11 @@ func keybindTableRows(rows []keybindRow) [][]string {
 		case r.Fixed && action == "":
 			action = "-"
 		}
-		out = append(out, []string{keys, action, r.Description})
+		desc := r.Description
+		if len(r.Also) > 0 {
+			desc += " (also: " + strings.Join(r.Also, ", ") + ")"
+		}
+		out = append(out, []string{keys, action, desc})
 	}
 	return out
 }
@@ -481,7 +488,7 @@ func findCustomizations(userCfg, defaultCfg *config.UserConfig) []Customization 
 				continue
 			}
 
-			if !stringSlicesEqual(userKeys, defaultKeys) {
+			if !slices.Equal(userKeys, defaultKeys) {
 				customizations = append(customizations, Customization{
 					Action:      formatActionName(action),
 					DefaultKeys: strings.Join(defaultKeys, ", "),
@@ -496,20 +503,6 @@ func findCustomizations(userCfg, defaultCfg *config.UserConfig) []Customization 
 	}
 
 	return customizations
-}
-
-// stringSlicesEqual reports whether two string slices contain the exact same elements
-// in the exact same order.
-func stringSlicesEqual(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }
 
 // formatActionName translates an action identifier into a human-readable description

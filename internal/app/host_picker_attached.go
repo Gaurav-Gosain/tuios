@@ -140,12 +140,17 @@ func (m *OS) applyAttachedHosts(msg AttachedHostsMsg) {
 	}
 	m.attachedHosts = msg.View
 	m.attachedHostsLoaded = true
+	m.fillWaitingHostPicker()
+}
+
+// fillWaitingHostPicker rebuilds the rows of an open window picker that was
+// still waiting for the list of machines.
+func (m *OS) fillWaitingHostPicker() {
 	if !m.ShowHostPicker || m.HostPickerPurpose != HostPickerNewWindow || !hostPickerWaiting(m.HostPickerItems) {
 		return
 	}
 	m.HostPickerItems = m.buildHostPickerItems()
-	m.HostPickerSelected = FirstPickableHostRow(FilterHostPickerItems(m.HostPickerItems, m.HostPickerQuery))
-	m.HostPickerScroll = 0
+	m.hostList.Refiltered(FirstPickableHostRow(m.hostPickerRows()))
 }
 
 // attachedView is the view for the machine attached now, and whether there

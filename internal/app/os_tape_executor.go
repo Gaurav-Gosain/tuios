@@ -20,14 +20,16 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
-// scriptDoneLinger is how long the "DONE" completion indicator stays on screen
+// scriptDoneLinger is how long (tape.done_linger_ms) the "DONE" completion indicator stays on screen
 // after a tape script finishes. Once it elapses, script mode is left entirely
 // (see maybeExitFinishedScript). It matches the auto-hide window used by the
 // script indicator renderer.
-const scriptDoneLinger = 2 * time.Second
+func (m *OS) scriptDoneLinger() time.Duration {
+	return time.Duration(m.Settings.TapeDoneLingerMS) * time.Millisecond
+}
 
 // maybeExitFinishedScript leaves script mode once a finished tape's completion
-// indicator has been shown for scriptDoneLinger. This is what re-arms Ctrl+P:
+// indicator has been shown for tape.done_linger_ms. This is what re-arms Ctrl+P:
 // while ScriptMode is set, Ctrl+P is intercepted for script pause/resume
 // (internal/input/handler.go) and never reaches the command palette. Neither the
 // local playback finish path nor the remote-exec done path cleared ScriptMode,
@@ -42,7 +44,7 @@ func (m *OS) maybeExitFinishedScript() bool {
 	if !m.ScriptMode || m.ScriptFinishedTime.IsZero() {
 		return false
 	}
-	if time.Since(m.ScriptFinishedTime) < scriptDoneLinger {
+	if time.Since(m.ScriptFinishedTime) < m.scriptDoneLinger() {
 		return false
 	}
 	m.exitScriptMode()
@@ -294,7 +296,7 @@ func (m *OS) getWindowInfo(w *terminal.Window, isFocused bool) map[string]any {
 		info["cursor_y"] = cursorPos.Y
 		info["cursor_visible"] = !w.Terminal.IsCursorHidden()
 		// Get scrollback info from the terminal's screen
-		info["scrollback_lines"] = w.Terminal.ScrollbackLen()
+		info["scrollback_lines"] = w.ScrollbackLen()
 	}
 
 	// Get process info (Unix only, will be 0 on Windows)
@@ -816,13 +818,18 @@ func (m *OS) SplitToward(side string) error {
 	return nil
 }
 
-// RotateSplit rotates the split direction at the focused window.
+// RotateSplit rotates the split direction at the focused window. When the
+// layout on screen cannot rotate, it reports why, so set-layout --rotate and
+// run-command RotateSplit say what the dock says.
 func (m *OS) RotateSplit() error {
 	if !m.AutoTiling {
 		return errTilingOff
 	}
-	m.RotateFocusedSplit()
+	msg, level := m.RotateFocusedSplit()
 	m.MarkAllDirty()
+	if level == "warning" {
+		return errors.New(msg)
+	}
 	return nil
 }
 
@@ -1350,19 +1357,22 @@ func (m *OS) parseKeyToMessage(key string) tea.KeyPressMsg {
 
 		for _, part := range parts {
 			part = strings.TrimSpace(part)
-			switch strings.ToLower(part) {
-			case "ctrl":
-				mod |= tea.ModCtrl
-			case "alt", "opt":
-				mod |= tea.ModAlt
-			case "shift":
-				mod |= tea.ModShift
-			case "super", "cmd", "win":
-				mod |= tea.ModSuper
-			case "meta":
-				mod |= tea.ModMeta
-			default:
+			name, isMod := config.ParseModifier(part)
+			if !isMod {
 				keyPart = part
+				continue
+			}
+			switch name {
+			case config.ModCtrl:
+				mod |= tea.ModCtrl
+			case config.ModAlt:
+				mod |= tea.ModAlt
+			case config.ModShift:
+				mod |= tea.ModShift
+			case config.ModSuper:
+				mod |= tea.ModSuper
+			case config.ModHyper:
+				mod |= tea.ModHyper
 			}
 		}
 		key = keyPart

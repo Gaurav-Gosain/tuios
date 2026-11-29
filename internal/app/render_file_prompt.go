@@ -79,12 +79,7 @@ func (m *OS) renderFileNamePrompt() (string, overlay.Geometry, []overlayRowHit) 
 
 	// The field windows to its tail, so a name longer than the dialog scrolls
 	// left and what you are typing stays under the cursor.
-	field := fieldTail(printableRunes(m.filePrompt.Input), max(width-4, 1))
-	body = append(body, overlay.Fill(
-		overlay.Style(bg).Render(" ")+
-			overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(overlay.Sigil())+
-			overlay.Style(bg).Foreground(pal.Fg).Render(field)+
-			overlay.Cursor(" ", bg, pal.Fg), width, bg))
+	body = append(body, overlay.Fill(fieldRow(&m.filePrompt.Input, width, bg, pal), width, bg))
 
 	// One line under the field, and it is the refusal when there is one. A
 	// prompt that both refused a name and went on explaining the trailing slash
@@ -141,7 +136,7 @@ func (m *OS) renderFileConfirm() (string, overlay.Geometry, []overlayRowHit) {
 	pal := m.overlayUI()
 	bg := pal.Canvas
 	width := overlay.DialogFitWidth(fileDialogWidth, m.modalRoomWidth())
-	m.filePrompt.Selected = clampInt(m.filePrompt.Selected, 0, fileConfirmRowCount-1)
+	m.filePrompt.List.Cursor = clampInt(m.filePrompt.List.Cursor, 0, fileConfirmRowCount-1)
 
 	// The path is cut from the front, like the rail's own header: the tail is
 	// the file being deleted and the head is the disk it is on. A confirmation
@@ -201,7 +196,7 @@ func (m *OS) renderFileConfirm() (string, overlay.Geometry, []overlayRowHit) {
 // close-session dialog already uses.
 func (m *OS) fileConfirmRow(idx, width int, pal overlay.Palette) string {
 	bg := pal.Canvas
-	cursor := m.filePrompt.Selected == idx
+	cursor := m.filePrompt.List.Cursor == idx
 	if cursor {
 		bg = pal.Surface
 	}

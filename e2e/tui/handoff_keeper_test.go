@@ -20,9 +20,9 @@ import (
 // internal/session/handoff_keeper.go. The tests build on the helpers of
 // live_handoff_test.go and live_upgrade_test.go.
 //
-// The daemon runs with TUIOS_TEST_HANDOFF=1, and TUIOS_TEST_HANDOFF_CRASH
+// The daemon runs with knob handoff=1, and knob handoff_crash
 // makes the new image end itself hard at a chosen point: SIGKILL, or with
-// TUIOS_TEST_HANDOFF_CRASH_MODE=panic a panic in a goroutine of its own, which
+// knob handoff_crash_mode=panic a panic in a goroutine of its own, which
 // no recover covers and which leaves the in-place fallback no chance to run.
 //
 // NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "Live handoff").
@@ -147,6 +147,7 @@ func daemonLogOf(t *testing.T, base string) string {
 // no keeper afterwards would say nothing, since a search that matched nothing
 // would pass too.
 func TestDaemonUpgradeKeeperStandsDown(t *testing.T) {
+	requireReal(t, "live upgrade execs a new binary")
 	base := t.TempDir()
 	startHandoffDaemon(t, base)
 	second := copyTuios(t)
@@ -216,15 +217,16 @@ func TestDaemonUpgradeKeeperStandsDown(t *testing.T) {
 // the restored image's stderr is the daemon log, as the first daemon's is, so
 // a panic in it leaves a trace; and no keeper is left.
 func TestDaemonUpgradeSurvivesACrashOfTheNewImage(t *testing.T) {
+	requireReal(t, "live upgrade execs a new binary")
 	for _, tc := range []struct {
 		name   string
 		env    []string
 		gapsOK bool
 	}{
-		{"killed-at-start", []string{"TUIOS_TEST_HANDOFF_CRASH=start"}, false},
-		{"panic-while-adopting", []string{"TUIOS_TEST_HANDOFF_CRASH=adopt", "TUIOS_TEST_HANDOFF_CRASH_MODE=panic"}, false},
-		{"killed-once-serving", []string{"TUIOS_TEST_HANDOFF_CRASH=serve"}, true},
-		{"fallback-also-dies", []string{"TUIOS_TEST_HANDOFF_FAIL=error", "TUIOS_TEST_HANDOFF_CRASH=fallback"}, false},
+		{"killed-at-start", []string{knob("handoff_crash=start")}, false},
+		{"panic-while-adopting", []string{knob("handoff_crash=adopt", "handoff_crash_mode=panic")}, false},
+		{"killed-once-serving", []string{knob("handoff_crash=serve")}, true},
+		{"fallback-also-dies", []string{knob("handoff_fail=error", "handoff_crash=fallback")}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base := t.TempDir()

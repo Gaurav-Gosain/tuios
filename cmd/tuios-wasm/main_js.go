@@ -16,6 +16,7 @@ import (
 	"syscall/js"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/xpty"
 
 	"github.com/Gaurav-Gosain/tuios/internal/app"
@@ -24,6 +25,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/learn"
 	"github.com/Gaurav-Gosain/tuios/internal/learn/lessons"
 	"github.com/Gaurav-Gosain/tuios/internal/ptyspawn"
+	"github.com/Gaurav-Gosain/tuios/internal/termio"
 	"github.com/Gaurav-Gosain/tuios/internal/webshell"
 )
 
@@ -120,8 +122,7 @@ func main() {
 	// The shipped defaults, the screen a person sees after installing tuios.
 	cfg := learn.Config()
 	app.SetInputHandler(input.HandleInput)
-	config.ApplyAppearanceConfig(cfg, &config.Global)
-	seed := config.AppearanceFrom(cfg, config.Overrides{})
+	seed := config.Resolve(cfg, config.Overrides{})
 	osModel := app.NewOS(app.OSOptions{
 		Client:          app.ClientBrowser,
 		LearnMode:       true,
@@ -170,7 +171,13 @@ func main() {
 	// session. The size has to be an option: with no TTY to ask, Bubble Tea
 	// otherwise starts at 0x0 and reports that after any WindowSizeMsg sent
 	// before Run.
-	opts := append(app.ProgramOptions(),
+	// The page's terminal gets the frames as cells diffed by the model's own
+	// screen. See app.UseScreen.
+	ownScreen := osModel.Settings.CellFramesFor(true)
+	if ownScreen {
+		osModel.UseScreen(bridge, []string{"TERM=xterm-256color", "COLORTERM=truecolor"}, colorprofile.TrueColor, termio.Output{Raw: false})
+	}
+	opts := append(app.ProgramOptions(app.WithOwnScreen(ownScreen)),
 		tea.WithInput(inputPipe),
 		tea.WithOutput(bridge),
 		tea.WithWindowSize(cols, rows),

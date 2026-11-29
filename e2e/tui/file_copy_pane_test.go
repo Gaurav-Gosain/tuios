@@ -2,6 +2,7 @@ package tuie2e
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -91,18 +92,16 @@ func waitPaneScreen(t *testing.T, base, session, pane string, timeout time.Durat
 // waitExit waits for a file the pane's shell writes an exit code into.
 func waitExitFile(t *testing.T, path string, timeout time.Duration) int {
 	t.Helper()
-	deadline := time.Now().Add(timeout)
-	for time.Now().Before(deadline) {
-		if b, err := os.ReadFile(path); err == nil && strings.HasSuffix(string(b), "\n") {
-			n, err := strconv.Atoi(strings.TrimSpace(string(b)))
-			if err == nil {
-				return n
-			}
+	n := -1
+	waitFileHas(t, path, fmt.Sprintf("the command in the pane did not end in %v", timeout), timeout, func(text string) bool {
+		if !strings.HasSuffix(text, "\n") {
+			return false
 		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	t.Fatalf("ASSERTION: the command in the pane did not end in %v", timeout)
-	return -1
+		v, err := strconv.Atoi(strings.TrimSpace(text))
+		n = v
+		return err == nil
+	})
+	return n
 }
 
 // waitPaneExit is waitExitFile for a command typed into a pane: on a timeout
@@ -305,7 +304,7 @@ func TestCopyOnATerminalAsksAndKeepsRunning(t *testing.T) {
 	want := randomFile(t, big, 24<<20)
 	codeFile = filepath.Join(base, "keep.code")
 	typeInPane(t, base, "work", pane, "clear; "+tuiosBin+" cp build:big.bin ./; echo $? >"+codeFile)
-	screens["progress"] = waitPaneScreen(t, base, "work", pane, 30*time.Second, "big.bin", "  to /", "MiB of 24.0 MiB", "[#", "left")
+	screens["progress"] = waitPaneScreen(t, base, "work", pane, 30*time.Second, "big.bin", "  to /", "MiB of 24 MiB", "[#", "left")
 	pressInPane(t, base, "work", pane, "ctrl+c")
 	screens["ctrl_c"] = waitPaneScreen(t, base, "work", pane, 10*time.Second, "Cancel the copy, or keep it running? [c/k]")
 	pressInPane(t, base, "work", pane, "k")

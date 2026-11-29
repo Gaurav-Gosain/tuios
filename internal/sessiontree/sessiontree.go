@@ -10,7 +10,11 @@
 // package only decides the rolled-up state string, in one place.
 package sessiontree
 
-import "strconv"
+import (
+	"strconv"
+
+	"github.com/Gaurav-Gosain/tuios/internal/agentstate"
+)
 
 // Subagent is one subagent of a pane's agent, as the daemon reported it:
 // what it was asked to do, the tool it runs, and once it ended, how.
@@ -105,6 +109,8 @@ type Node struct {
 	Settled bool
 	// Quiet marks a pane that keeps out of the Inbox. The row says so.
 	Quiet bool
+	// Cwd is the folder the pane works in, empty when it is not known.
+	Cwd string
 	// Subagents is how many subagents the pane's agent is running. On a
 	// session node it belongs to the window that won the roll-up, like
 	// DoneSeen, so the session's mark says "waiting" when that pane is at
@@ -148,6 +154,12 @@ type Node struct {
 	// HostLink, on a window node, is "reconnecting" while the link to the
 	// machine its process runs on is lost. Empty everywhere else.
 	HostLink string
+	// ScreenStopped, on a window node, is set while the daemon has stopped
+	// feeding the pane's terminal emulator after repeated faults.
+	ScreenStopped bool
+	// Recording, on a window node, is set while the daemon writes the pane
+	// to an asciicast file.
+	Recording bool
 	// HostStatus is a KindHost header's link state, as the federation package
 	// names it ("up", "unreachable", "no_daemon", "no_tuios", "incompatible",
 	// "connecting"). Empty on every other node.
@@ -274,6 +286,8 @@ type WindowInput struct {
 	Settled bool
 	// Quiet marks a pane that keeps out of the Inbox. The row says so.
 	Quiet bool
+	// Cwd is the folder the pane works in, empty when it is not known.
+	Cwd string
 	// Subagents is how many subagents the pane's agent is running.
 	Subagents int
 	// SubagentList is the pane's subagents themselves, in start order. Nil
@@ -297,6 +311,11 @@ type WindowInput struct {
 	// HostLink is "reconnecting" while the link to Host is lost, empty
 	// otherwise.
 	HostLink string
+	// ScreenStopped is set while the daemon has stopped feeding the pane's
+	// terminal emulator after repeated faults.
+	ScreenStopped bool
+	// Recording is set while the daemon writes the pane to an asciicast file.
+	Recording bool
 }
 
 // SessionInput is the caller's per-session data. Windows may be nil for a
@@ -353,39 +372,9 @@ type SessionInput struct {
 // moment it is seen. That decay is what stops a finished agent from sitting in
 // the rail as permanent green noise.
 //
-// Order: errored > needs_input > done-unseen > working > done-seen > idle > none.
+// The order is agentstate's (Info.Rank and RankSeen).
 func AgentRank(state string, doneSeen bool) int {
-	// The numbers are spaced so a state can be added between two others
-	// without renumbering every caller's expectations. Only the order is
-	// meaningful; nothing compares a rank to a literal.
-	switch state {
-	case "errored":
-		return 12
-	case "needs_input":
-		return 10
-	case "done":
-		if doneSeen {
-			return 4
-		}
-		return 8
-	case "working":
-		return 6
-	case "idle":
-		return 2
-	case "unknown":
-		// An agent whose state the daemon cannot read. It ranks above nothing
-		// and below idle: there is something in that pane, which is more than
-		// "none" says, and it is not a claim that the agent is waiting, which
-		// is what idle says.
-		//
-		// It ranked zero, the same as none, so a session whose only agent was
-		// in this state rolled up to nothing and the rail showed the quiet
-		// dot. That is the state the stall timer writes for any agent with no
-		// screen rules, so it was not a rare case.
-		return 1
-	default: // "none" and any value this build does not know
-		return 0
-	}
+	return agentstate.State(state).RankFor(doneSeen)
 }
 
 // RollUpState returns the highest-priority state among the given raw states,
@@ -441,30 +430,33 @@ func BuildSession(s SessionInput) Node {
 	bestRank := 0
 	for _, w := range s.Windows {
 		children = append(children, Node{
-			Kind:         KindWindow,
-			agentUnnamed: w.AgentUnnamed,
-			ID:           w.ID,
-			Title:        w.Title,
-			AgentState:   w.AgentState,
-			DoneSeen:     w.DoneSeen,
-			StateAt:      w.StateAt,
-			Harness:      w.Harness,
-			Message:      w.Message,
-			Reason:       w.Reason,
-			AgentKind:    w.AgentKind,
-			Meta:         w.Meta,
-			Queued:       w.Queued,
-			DraftHeld:    w.DraftHeld,
-			Settled:      w.Settled,
-			Quiet:        w.Quiet,
-			Subagents:    w.Subagents,
-			SubagentList: w.SubagentList,
-			Program:      w.Program,
-			Parent:       w.Parent,
-			IsCurrent:    w.Focused,
-			Workspace:    w.Workspace,
-			Host:         w.Host,
-			HostLink:     w.HostLink,
+			Kind:          KindWindow,
+			agentUnnamed:  w.AgentUnnamed,
+			ID:            w.ID,
+			Title:         w.Title,
+			AgentState:    w.AgentState,
+			DoneSeen:      w.DoneSeen,
+			StateAt:       w.StateAt,
+			Harness:       w.Harness,
+			Message:       w.Message,
+			Reason:        w.Reason,
+			AgentKind:     w.AgentKind,
+			Meta:          w.Meta,
+			Queued:        w.Queued,
+			DraftHeld:     w.DraftHeld,
+			Settled:       w.Settled,
+			Quiet:         w.Quiet,
+			Cwd:           w.Cwd,
+			Subagents:     w.Subagents,
+			SubagentList:  w.SubagentList,
+			Program:       w.Program,
+			Parent:        w.Parent,
+			IsCurrent:     w.Focused,
+			Workspace:     w.Workspace,
+			Host:          w.Host,
+			HostLink:      w.HostLink,
+			ScreenStopped: w.ScreenStopped,
+			Recording:     w.Recording,
 		})
 		if r := AgentRank(w.AgentState, w.DoneSeen); r > bestRank {
 			node.AgentState, node.DoneSeen, node.Subagents, bestRank = w.AgentState, w.DoneSeen, w.Subagents, r

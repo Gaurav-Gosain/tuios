@@ -2,6 +2,7 @@ package app
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
@@ -34,8 +35,10 @@ import (
 // ckCopyRow is one row of the thread for copy mode.
 type ckCopyRow struct {
 	cells []uv.Cell
-	// more says the next row goes on with the same paragraph.
-	more bool
+	// more says the next row goes on with the same paragraph, and cont
+	// that the row goes on with the one above with nothing between, as a
+	// wrapped code row does.
+	more, cont bool
 	// id is the entry the row belongs to, "" for a row of no entry.
 	id string
 }
@@ -50,6 +53,9 @@ type ckThreadCopy struct {
 	// w and h are the thread's width and the rows of its view.
 	w, h   int
 	offset int
+	// implicit says a mouse selection started copy mode, not the copy_mode
+	// key: the next key or plain click ends it. See cockpit_mouse.go.
+	implicit bool
 }
 
 // ckCopyOf is the copy rows of the thread's lines: each line at width w
@@ -62,7 +68,7 @@ func ckCopyOf(l ckLook, lines []ckLine, ids []string, w int) []ckCopyRow {
 		for x := range cells {
 			cells[x] = uv.Cell{Content: " ", Width: 1}
 		}
-		put := func(x int, s string) int {
+		put := func(x int, s, link string) int {
 			for len(s) > 0 && x < w {
 				g, gw := ansi.FirstGraphemeCluster(s, ansi.GraphemeWidth)
 				if g == "" {
@@ -73,7 +79,7 @@ func ckCopyOf(l ckLook, lines []ckLine, ids []string, w int) []ckCopyRow {
 				if x+gw > w {
 					break
 				}
-				cells[x] = uv.Cell{Content: g, Width: gw}
+				cells[x] = uv.Cell{Content: g, Width: gw, Link: uv.Link{URL: link}}
 				for k := 1; k < gw; k++ {
 					cells[x+k] = uv.Cell{}
 				}
@@ -82,24 +88,31 @@ func ckCopyOf(l ckLook, lines []ckLine, ids []string, w int) []ckCopyRow {
 			return x
 		}
 		if ln.raw != "" {
-			put(ln.indent, ansi.Strip(ln.raw))
+			put(ln.indent, ansi.Strip(ln.raw), "")
 		} else {
 			x := ln.indent
 			for _, sg := range ln.segs {
-				if glyphs[strings.TrimSpace(sg.t)] {
+				if t := strings.TrimSpace(sg.t); glyphs[t] || ckChromeGlyph(t) {
 					x += ckTextWidth(sg.t)
 					continue
 				}
-				x = put(x, sg.t)
+				x = put(x, sg.t, sg.link)
 			}
 		}
 		rows[i].cells = cells
-		rows[i].more = ln.wrap
+		rows[i].more, rows[i].cont = ln.wrap, ln.cont
 		if i < len(ids) {
 			rows[i].id = ids[i]
 		}
 	}
 	return rows
+}
+
+// ckChromeGlyph reports whether t is one Nerd Font glyph alone, such as a
+// pill's cap or icon or a label's icon: chrome that copy mode leaves out.
+func ckChromeGlyph(t string) bool {
+	r, n := utf8.DecodeRuneInString(t)
+	return n == len(t) && r >= 0xe000 && r <= 0xf8ff
 }
 
 // ckGlyphSet is the glyphs the thread draws as chrome, in the look's glyph
@@ -135,6 +148,16 @@ func (m *OS) CockpitCopyOn() bool { return m.threadCopy() != nil }
 // the first row in view. It reports false when no conversation is on screen,
 // or before the thread has been drawn once.
 func (m *OS) CockpitCopyStart() bool {
+	if !m.cockpitCopyBegin(false) {
+		return false
+	}
+	m.ShowNotification("Copy mode. v selects, y copies, Y copies as Markdown, gx opens a link, esc stops.", "info", m.Settings.NotificationDuration)
+	return true
+}
+
+// cockpitCopyBegin starts copy mode over the shown thread, as the key does
+// or, implicit, for a mouse selection.
+func (m *OS) cockpitCopyBegin(implicit bool) bool {
 	if !m.ShowInbox || !m.threadShown() || m.Inbox.threads.copy != nil || m.cockpitTab() != "Thread" {
 		return false
 	}
@@ -150,11 +173,15 @@ func (m *OS) CockpitCopyStart() bool {
 	q.rows = ckCopyOf(m.cockpitLook(), t.lines, t.lineIDs, q.w)
 	// The view copy mode starts at is the one on screen.
 	_, end := t.follow.Window()
+	if t.actRow {
+		// The activity row is drawn past the body copy mode holds.
+		end--
+	}
 	q.SetScrollOffset(len(q.rows) - min(end, len(q.rows)))
-	q.cm = terminal.CopyMode{Active: true, State: terminal.CopyModeNormal, ScrollOffset: q.offset}
+	q.cm = terminal.CopyMode{Active: true, State: terminal.CopyModeNormal, ScrollOffset: q.offset, Implicit: implicit}
+	q.implicit = implicit
 	m.Inbox.threads.copy = q
 	m.cockpitTouch()
-	m.ShowNotification("Copy mode. v selects, y copies, Y copies as Markdown, esc stops.", "info", m.Settings.NotificationDuration)
 	return true
 }
 
@@ -192,25 +219,30 @@ func (m *OS) CockpitCopyEnd() {
 }
 
 // CockpitCopyText is the text of the selection as the agent wrote it: rows
-// that wrap one paragraph joined with a space, and the indent the rows share
-// taken off. block takes the columns from x0 to x1 of each row.
+// that wrap one paragraph joined with a space, the rows of a wrapped code
+// line joined with nothing, and the indent the rows share taken off. block takes the columns from x0 to x1 of each row.
 func (m *OS) CockpitCopyText(start, end terminal.Position, line, block bool) string {
 	q := m.threadCopy()
 	if q == nil {
 		return ""
 	}
+	return ckCopyRowsText(q.rows, q.w, start, end, line, block)
+}
+
+// ckCopyRowsText is CockpitCopyText over rows of width w.
+func ckCopyRowsText(rows []ckCopyRow, w int, start, end terminal.Position, line, block bool) string {
 	if start.Y > end.Y || start.Y == end.Y && start.X > end.X {
 		start, end = end, start
 	}
 	x0, x1 := min(start.X, end.X), max(start.X, end.X)
 	type piece struct {
-		text string
-		more bool
+		text       string
+		more, cont bool
 	}
 	var parts []piece
-	for y := max(start.Y, 0); y <= min(end.Y, len(q.rows)-1); y++ {
-		r := q.rows[y]
-		a, b := 0, q.w-1
+	for y := max(start.Y, 0); y <= min(end.Y, len(rows)-1); y++ {
+		r := rows[y]
+		a, b := 0, w-1
 		switch {
 		case block:
 			a, b = x0, x1
@@ -222,7 +254,7 @@ func (m *OS) CockpitCopyText(start, end terminal.Position, line, block bool) str
 				b = end.X
 			}
 		}
-		parts = append(parts, piece{text: ckCellsText(r.cells, a, b), more: r.more && !block && y < end.Y})
+		parts = append(parts, piece{text: ckCellsText(r.cells, a, b), more: r.more && !block && y < end.Y, cont: r.cont && !block && y > start.Y})
 	}
 	// The indent the rows share is chrome: a card's, a list's.
 	indent := -1
@@ -243,7 +275,10 @@ func (m *OS) CockpitCopyText(start, end terminal.Position, line, block bool) str
 			s = s[indent:]
 		}
 		sep := "\n"
-		if p.more {
+		switch {
+		case i+1 < len(parts) && parts[i+1].cont:
+			sep = ""
+		case p.more:
 			sep = " "
 		}
 		out = append(out, s, sep)
@@ -336,11 +371,12 @@ func ckEntryMarkdown(en *threadEntry) string {
 // row top, with the search matches, the selection and the cursor on it, and
 // reports whether copy mode is on. It also notes the thread's view, which
 // copy mode starts from.
-func (m *OS) drawThreadCopy(c *ckCanvas, t *agentThread, x, w, top, room int) bool {
+func (m *OS) drawThreadCopy(c *ckCanvas, t *agentThread, x, w, top, room, screenTop int) bool {
 	if t == nil {
 		return false
 	}
 	t.viewW, t.viewH = w, room
+	t.viewX, t.viewY = x, screenTop+top
 	q := m.threadCopy()
 	if q == nil || q.key != t.key {
 		return false
@@ -350,13 +386,21 @@ func (m *OS) drawThreadCopy(c *ckCanvas, t *agentThread, x, w, top, room int) bo
 		m.Inbox.threads.copy = nil
 		return false
 	}
+	// A thread shorter than its view sits on the view's bottom, as the thread
+	// draws it, so copy mode starts with every line where the view had it.
+	top += room - q.visible()
 	first := q.top()
-	for y := 0; y < room && first+y < len(q.out); y++ {
+	for y := 0; y < q.visible() && first+y < len(q.out); y++ {
 		c.draw(x, top+y, w, q.out[first+y])
 	}
-	drawCopyMarks(c, m.marks(), &q.cm, x, top, q.w, q.h, first)
+	drawCopyMarks(c, m.marks(), &q.cm, x, top, q.w, q.visible(), first)
+	m.drawThreadCopyFlash(c, t, x, top, w, first, min(q.visible(), len(q.out)-first))
 	return true
 }
+
+// visible is the rows of the view that hold the thread: all of them, or fewer
+// when the thread is shorter than its view. The cursor stays on these rows.
+func (q *ckThreadCopy) visible() int { return min(q.h, len(q.rows)) }
 
 // top is the row at the top of the view.
 func (q *ckThreadCopy) top() int { return q.ScrollbackLen() - q.offset }
@@ -441,14 +485,14 @@ func (q *ckThreadCopy) SetScrollOffset(offset int) {
 	q.offset = max(min(offset, q.ScrollbackLen()), 0)
 }
 
-// ViewHeight is the view's rows.
-func (q *ckThreadCopy) ViewHeight() int { return q.h }
+// ViewHeight is the view's rows that hold the thread.
+func (q *ckThreadCopy) ViewHeight() int { return q.visible() }
 
-// ContentHeight is the view's rows.
-func (q *ckThreadCopy) ContentHeight() int { return q.h }
+// ContentHeight is the view's rows that hold the thread.
+func (q *ckThreadCopy) ContentHeight() int { return q.visible() }
 
-// LastContentRow is the view's last row.
-func (q *ckThreadCopy) LastContentRow() int { return q.h - 1 }
+// LastContentRow is the last row that holds the thread.
+func (q *ckThreadCopy) LastContentRow() int { return q.visible() - 1 }
 
 // LastContentCol is the thread's last column.
 func (q *ckThreadCopy) LastContentCol() int { return q.w - 1 }

@@ -75,6 +75,9 @@ type TUIClient struct {
 	// answers it only with a key the person pressed. It is sent with every
 	// attach. See AttachPayload.UpgradeDialog.
 	UpgradeDialog bool
+	// PluginDialog says this client shows a plugin change's dialog the same
+	// way. See AttachPayload.PluginDialog.
+	PluginDialog bool
 	// Kind is the hello's ClientKind: ClientKindSSH or ClientKindWeb for a
 	// client a server runs for a remote viewer, "" for a terminal on this
 	// machine. Set it before Connect.
@@ -142,6 +145,8 @@ type TUIClient struct {
 	// store the reply as verified_human. Empty before an attach and after one
 	// to a daemon that issues none.
 	humanNonce atomic.Pointer[string]
+	// rig is the attach reply's Rig. See rig.go.
+	rig atomic.Bool
 
 	// pushOrigin names this client's state pushes to the session it is
 	// attached to, and pushSeq counts the ones sent there. Both start over on
@@ -196,6 +201,10 @@ type TUIClient struct {
 	// handler because the two are one stream and their order is the contract.
 	ptyResizeHandlers   map[string]func(width, height int)
 	ptyResizeHandlersMu sync.RWMutex
+	// ptyFrameHandlers is handed the frames of a pane the daemon sends in
+	// place of its bytes. See pty_frames.go.
+	ptyFrameHandlers   map[string]func(*TerminalState)
+	ptyFrameHandlersMu sync.RWMutex
 
 	// Remote command handler, called when a remote command is received
 	remoteCommandHandler RemoteCommandHandler
@@ -238,52 +247,23 @@ type TUIClient struct {
 	// See BuildMismatch.
 	clientBuild string
 	daemonBuild string
-	// focusSupported says the daemon's welcome offered MsgClientFocus, and
 	// hostFocus is the focus to report: 0 unreported, 1 in, 2 out. focusMu
 	// keeps two reports from going out of order. See ReportHostFocus.
-	focusSupported bool
-	hostFocus      atomic.Int32
-	focusMu        sync.Mutex
-	// treeOps says the daemon's welcome offered MsgLayoutTree. See
-	// LayoutTreeOps.
-	treeOps atomic.Bool
-	// masterOps says the daemon's welcome offered MsgMasterLayout. See
-	// master_layout.go.
-	masterOps atomic.Bool
-	// sidebarOps says the daemon's welcome offered MsgSidebarVisibility. See
-	// sidebar_visibility.go.
-	sidebarOps atomic.Bool
+	hostFocus atomic.Int32
+	focusMu   sync.Mutex
+	// usedMu, usedAt and usedSession throttle MsgSessionUsed. See
+	// session_used.go.
 	// daemonActions says the daemon's welcome offered DaemonActions. See
 	// daemon_actions.go.
 	daemonActions atomic.Bool
 	// scrollOps says the daemon's welcome offered ScrollColumnOps. See
 	// scroll_columns.go.
-	scrollOps atomic.Bool
-	// listingPush says the daemon's welcome offered ListingPush: it sends
-	// MsgSessionsChanged, and the listing needs no poll. See
-	// daemon_listing_push.go.
-	listingPush atomic.Bool
-	// sessionUsed says the daemon's welcome offered MsgSessionUsed, and
-	// usedMu, usedAt and usedSession throttle it. See session_used.go.
-	sessionUsed atomic.Bool
+	scrollOps   atomic.Bool
 	usedMu      sync.Mutex
 	usedAt      time.Time
 	usedSession string
-	// daemonRefusesAnimation says the daemon's welcome offered
-	// KittyAnimationRefusal. See DaemonRefusesKittyAnimation.
-	daemonRefusesAnimation atomic.Bool
 	// attachGen counts attaches. See AttachGeneration.
 	attachGen atomic.Uint64
-	// typeAtPromptSupported says the daemon's welcome offered
-	// MsgTypeAtPrompt. See TypeAtPrompt.
-	typeAtPromptSupported bool
-	// graphicsSupported says the daemon's welcome offered MsgClientGraphics.
-	graphicsSupported bool
-	// windowSize says the daemon's welcome offered WindowSize, and this
-	// client offered it too. See tuiclient_window_size.go.
-	// daemonDetachOthers says the daemon's welcome offered DetachOthers.
-	daemonDetachOthers bool
-	windowSize         bool
 	// activityMu and lastActivity throttle MsgClientActivity.
 	activityMu   sync.Mutex
 	lastActivity time.Time
@@ -294,18 +274,13 @@ type TUIClient struct {
 	// the attach reply.
 	sizedBy atomic.Pointer[sessionSizer]
 	selfID  atomic.Pointer[string]
-	// viewChrome is what this client's hello said as ViewChrome.
-	viewChrome bool
 	// attachClients is the session's client count from the last attach
 	// reply, 0 from a daemon that does not say.
 	attachClients atomic.Int64
-	// dirWatchSupported says the daemon's welcome offered MsgWatchDir. See
-	// WatchDir.
-	dirWatchSupported bool
 	// tmlLink says the daemon's welcome set TMLLink. See DrawsTML.
 	tmlLink bool
-	// emptyWorkspacePanes says the daemon's welcome set EmptyWorkspacePanes.
-	emptyWorkspacePanes atomic.Bool
+	// themeEvents says the daemon's welcome set ThemeEvents. See ReportTheme.
+	themeEvents bool
 	// dirChangedHandler takes the daemon's MsgDirChanged push. Guarded by
 	// multiClientMu like the other push handlers.
 	dirChangedHandler func(dir string)
@@ -335,6 +310,10 @@ type TUIClient struct {
 	// a handler did: the daemon sends it right behind the attach reply.
 	pluginAsksHandler func(PluginApprovalsPayload)
 	pluginAsksLast    *PluginApprovalsPayload
+	// promptHandler takes the daemon's MsgPrompt push. See OnPrompt.
+	// promptLast is the newest push that came before the handler.
+	promptHandler func(PromptPayload)
+	promptLast    *PromptPayload
 	// pluginUIHandler takes MsgPluginUI. pluginUILast is the newest list of
 	// cells that came before it was set. See plugin_ui.go.
 	pluginUIHandler func(PluginUIPayload)
@@ -362,18 +341,15 @@ type TUIClient struct {
 	multiClientMu  sync.RWMutex
 
 	// Request/response handling for synchronous calls after readLoop starts.
-	// pendingByID holds the round trip waiting on each request id, for a
-	// daemon that tags its replies (requestIDs). pendingResponses holds a
-	// waiter by reply type: every round trip to a daemon that does not tag,
-	// and the detach of a session switch, which is not tagged either way.
+	// pendingByID holds the round trip waiting on each request id (see
+	// Message.ReqID). pendingResponses holds a waiter by reply type: the
+	// detach of a session switch, which is not tagged.
 	pendingResponses   map[MessageType]*pendingReply
 	pendingByID        map[uint64]*pendingReply
 	pendingResponsesMu sync.Mutex
 
-	// requestIDs is set when the daemon's welcome said it tags replies (see
-	// Message.ReqID). nextReqID numbers this client's requests from 1.
-	requestIDs atomic.Bool
-	nextReqID  atomic.Uint64
+	// nextReqID numbers this client's requests from 1.
+	nextReqID atomic.Uint64
 
 	// roundTripMu keeps at most one sendAndWaitResponse outstanding at a time.
 	// To a daemon that does not tag replies, the read loop demuxes them by
@@ -391,6 +367,10 @@ type TUIClient struct {
 	done            chan struct{}
 	doneOnce        sync.Once  // gates close(done) so Close is idempotent
 	switchMu        sync.Mutex // prevents concurrent SwitchSession calls
+
+	// features is what this client and the daemon both listed in the
+	// handshake. See features.go.
+	features FeatureSet
 }
 
 // NewTUIClient creates a new TUI client for daemon communication.
@@ -399,6 +379,7 @@ func NewTUIClient() *TUIClient {
 		ptyHandlers:       make(map[string]func([]byte)),
 		ptyClosedHandlers: make(map[string]func()),
 		ptyResizeHandlers: make(map[string]func(int, int)),
+		ptyFrameHandlers:  make(map[string]func(*TerminalState)),
 		pendingResponses:  make(map[MessageType]*pendingReply),
 		pendingByID:       make(map[uint64]*pendingReply),
 		done:              make(chan struct{}),
@@ -476,13 +457,14 @@ func (c *TUIClient) ConnectWithCapabilities(version string, width, height int, c
 func (c *TUIClient) handshake(version string, width, height int, caps *ClientCapabilities) error {
 	// Build hello payload with capabilities
 	hello := &HelloPayload{
-		Version:        version,
-		Width:          width,
-		Height:         height,
-		PreferredCodec: "gob",
-		Protocol:       ProtocolVersion,
-		Machine:        localHostLabel(),
-		ClientKind:     c.Kind,
+		Version: version,
+		Width:   width,
+		Height:  height,
+
+		Protocol:   ProtocolVersion,
+		Features:   featureNames(),
+		Machine:    localHostLabel(),
+		ClientKind: c.Kind,
 		// Every daemon reads these two fields, so an older one gives a
 		// session this client makes the caller's terminal too. A daemon
 		// drops a value that is not a short printable name.
@@ -504,6 +486,8 @@ func (c *TUIClient) handshake(version string, width, height int, caps *ClientCap
 	// Plugins run on this machine's daemon, and only the person here
 	// answers for them. See plugin_approval.go.
 	hello.PluginApprovals = c.viaHost == ""
+	// A prompt asks the person at this machine. See prompt.go.
+	hello.Prompts = c.viaHost == ""
 
 	// Add graphics capabilities if provided
 	if caps != nil {
@@ -530,9 +514,9 @@ func (c *TUIClient) handshake(version string, width, height int, caps *ClientCap
 	hello.ScrollColumnOps = true
 	hello.ScratchWorkspaces = true
 	hello.HoldOptions = true
-	hello.WindowSize = !legacyWindowSize()
-	hello.ViewChrome = hello.WindowSize && !legacyViewChrome()
-	c.viewChrome = hello.ViewChrome
+	// A v0.12 daemon reads these two, so they stay on the wire.
+	hello.WindowSize = true
+	hello.ViewChrome = true
 
 	// Send hello with capabilities
 	msg, err := NewMessage(MsgHello, hello)
@@ -591,23 +575,16 @@ func (c *TUIClient) handshake(version string, width, height int, caps *ClientCap
 	// Recorded rather than refused: the two builds can talk, and refusing would
 	// turn a note into an outage.
 	c.noteDaemonBuild(version, welcome.Version)
-	c.focusSupported = welcome.ClientFocus
-	c.treeOps.Store(welcome.LayoutTreeOps)
-	c.masterOps.Store(welcome.MasterLayoutOps)
-	c.sidebarOps.Store(welcome.SidebarOps && !legacySidebar())
+	// Every daemon this build talks to (v0.12 and later) offers the
+	// welcome's other capabilities, so only TMLLink, new in v0.13, is read.
 	c.daemonActions.Store(welcome.DaemonActions)
 	c.scrollOps.Store(welcome.ScrollColumnOps)
-	c.sessionUsed.Store(welcome.SessionUsed)
-	c.listingPush.Store(welcome.ListingPush)
-	c.typeAtPromptSupported = welcome.TypeAtPrompt
-	c.graphicsSupported = welcome.ClientGraphics
-	c.windowSize = welcome.WindowSize && hello.WindowSize
-	c.daemonDetachOthers = welcome.DetachOthers
-	c.dirWatchSupported = welcome.DirWatch
 	c.tmlLink = welcome.TMLLink
-	c.emptyWorkspacePanes.Store(welcome.EmptyWorkspacePanes)
-	c.daemonRefusesAnimation.Store(welcome.KittyAnimationRefusal)
-	c.requestIDs.Store(welcome.RequestIDs)
+	// ThemeEvents is newer than the oldest daemon this build talks to. See
+	// theme_event.go.
+	c.themeEvents = welcome.ThemeEvents
+	// What both sides listed. See features.go.
+	c.features = negotiateFeatures(welcome.Features)
 
 	// Seed the cache name-only; window summaries fill in on the first refresh.
 	infos := make([]SessionInfo, 0, len(welcome.SessionNames))
@@ -665,6 +642,7 @@ func (c *TUIClient) AttachSession(name string, createNew bool, width, height int
 		NestProbe:     probe,
 		ViewOnly:      c.viewOnly(),
 		UpgradeDialog: c.UpgradeDialog,
+		PluginDialog:  c.PluginDialog,
 		Passive:       c.Passive,
 		Cwd:           c.StartDir,
 		DetachOthers:  c.DetachOthers,
@@ -723,10 +701,11 @@ func (c *TUIClient) takeAttachReply(resp *Message) (*SessionState, error) {
 	c.sessionID = payload.SessionID
 	c.setSessionName(payload.SessionName)
 	c.humanNonce.Store(&payload.HumanNonce)
+	c.rig.Store(payload.Rig)
 	// With the read loop running, routeReply counted this attach as it read
 	// the reply. See AttachGeneration.
 	if !c.readLoopRunning {
-		c.attachGen.Add(1)
+		c.attachGen.Store(attachCounter.Add(1))
 	}
 	c.startPushes()
 	c.appliedSeq.Store(stateSeq(payload.State))
@@ -978,6 +957,7 @@ func (c *TUIClient) attachWhileReading(name string, createNew bool, width, heigh
 		NestProbe:     probe,
 		ViewOnly:      c.viewOnly(),
 		UpgradeDialog: c.UpgradeDialog,
+		PluginDialog:  c.PluginDialog,
 		Passive:       c.Passive,
 	})
 	if err != nil {
@@ -1104,7 +1084,7 @@ func (c *TUIClient) SubscribePTY(ptyID string, fromSeq int64, fromSnapshot bool,
 	c.ptyHandlers[ptyID] = handler
 	c.ptyHandlersMu.Unlock()
 
-	msg, err := NewMessage(MsgSubscribePTY, &SubscribePTYPayload{PTYID: ptyID, FromSeq: fromSeq, FromSnapshot: fromSnapshot})
+	msg, err := NewMessage(MsgSubscribePTY, &SubscribePTYPayload{PTYID: ptyID, FromSeq: fromSeq, FromSnapshot: fromSnapshot, Frames: c.framesFor(ptyID)})
 	if err != nil {
 		return err
 	}
@@ -1120,6 +1100,7 @@ func (c *TUIClient) UnsubscribePTY(ptyID string) {
 	c.ptyResizeHandlersMu.Lock()
 	delete(c.ptyResizeHandlers, ptyID)
 	c.ptyResizeHandlersMu.Unlock()
+	c.OnPTYFrame(ptyID, nil)
 
 	// Send unsubscribe message to daemon to stop streaming
 	msg, err := NewMessage(MsgUnsubscribePTY, &UnsubscribePTYPayload{PTYID: ptyID})
@@ -1296,14 +1277,6 @@ func (c *TUIClient) OnSessionEnded(handler SessionEndedHandler) {
 	}
 }
 
-// DaemonDetachesOthers reports whether the daemon's welcome said it reads
-// AttachPayload.DetachOthers. An older daemon ignores tuios attach -d.
-func (c *TUIClient) DaemonDetachesOthers() bool {
-	c.multiClientMu.RLock()
-	defer c.multiClientMu.RUnlock()
-	return c.daemonDetachOthers
-}
-
 // AgentMailHandler takes one MsgAgentMail push: a message from the session's
 // agent ring as the daemon stores it, or a read receipt for messages an inbox
 // read just marked. It runs on the read-loop goroutine, so it only queues.
@@ -1377,6 +1350,21 @@ func (c *TUIClient) OnPluginApprovals(handler func(PluginApprovalsPayload)) {
 	}
 }
 
+// OnPrompt registers the handler for MsgPrompt, the daemon's open prompt
+// or the mark that it closed. A push that came before the handler is handed
+// to it now. It runs on the read-loop goroutine, so it only queues. See
+// prompt.go.
+func (c *TUIClient) OnPrompt(handler func(PromptPayload)) {
+	c.multiClientMu.Lock()
+	c.promptHandler = handler
+	last := c.promptLast
+	c.promptLast = nil
+	c.multiClientMu.Unlock()
+	if handler != nil && last != nil {
+		handler(*last)
+	}
+}
+
 // DrawsTML reports whether this client draws TML surfaces: a client of this
 // machine's daemon, or one through a host whose daemon takes what the person
 // does on a surface over the link. See the hello.
@@ -1406,23 +1394,15 @@ func (c *TUIClient) OnTMLSurface(handler func(*TMLSurfacePayload)) {
 	}
 }
 
-// ListingPush reports whether the daemon pushes listing changes, so the
-// listing needs no poll.
-func (c *TUIClient) ListingPush() bool { return c.listingPush.Load() }
-
 // WatchDir asks the daemon to push MsgDirChanged when the names in dir change,
 // for the folder listed for windowID. It replaces the last watch, and an empty
-// dir ends it. It reports whether the daemon offers the watch at all, so a
-// caller can tell an older daemon from a sent request.
-func (c *TUIClient) WatchDir(windowID, dir string) (bool, error) {
-	if !c.dirWatchSupported {
-		return false, nil
-	}
+// dir ends it.
+func (c *TUIClient) WatchDir(windowID, dir string) error {
 	msg, err := NewMessage(MsgWatchDir, &WatchDirPayload{WindowID: windowID, Dir: dir})
 	if err != nil {
-		return true, err
+		return err
 	}
-	return true, c.send(msg)
+	return c.send(msg)
 }
 
 // OnDirChanged registers the handler for MsgDirChanged. It runs on the
@@ -1539,9 +1519,6 @@ func (c *TUIClient) ReportHostFocus(focused bool) error {
 		v = 1
 	}
 	c.hostFocus.Store(v)
-	if !c.focusSupported {
-		return nil
-	}
 	c.focusMu.Lock()
 	defer c.focusMu.Unlock()
 	msg, err := NewMessage(MsgClientFocus, &ClientFocusPayload{Focused: c.hostFocus.Load() == 1})
@@ -1649,12 +1626,6 @@ func (c *TUIClient) SendNewWindowFrom(workspace, tabKey, cols, rows int, cwdFrom
 	})
 }
 
-// EmptyWorkspacePanes reports whether the daemon takes SendNewWindowFrom.
-// See WelcomePayload.EmptyWorkspacePanes.
-func (c *TUIClient) EmptyWorkspacePanes() bool {
-	return c != nil && c.emptyWorkspacePanes.Load()
-}
-
 // sendNewWindow sends an execute-command payload for this client's session.
 func (c *TUIClient) sendNewWindow(payload *ExecuteCommandPayload) error {
 	payload.SessionName = c.SessionName()
@@ -1692,20 +1663,6 @@ func (c *TUIClient) UpdateState(state *SessionState) error {
 	// client refuse every state it is sent.
 	c.pushSeq.Store(seq)
 	return nil
-}
-
-// DaemonRefusesKittyAnimation reports whether the daemon answers a kitty frame
-// edit in a pane itself. When it does not (a daemon that predates it), the
-// client refuses an edit its host cannot make, as it did before.
-func (c *TUIClient) DaemonRefusesKittyAnimation() bool {
-	return c != nil && c.daemonRefusesAnimation.Load()
-}
-
-// LayoutTreeOps reports whether the daemon takes BSP trees as ops
-// (SendLayoutTree). When it does not, the trees travel in the state push, as
-// they did before the op existed.
-func (c *TUIClient) LayoutTreeOps() bool {
-	return c != nil && c.treeOps.Load()
 }
 
 // SendLayoutTree sends one workspace's tree to the daemon as an op. leaves names
@@ -1755,7 +1712,14 @@ func (c *TUIClient) startPushes() {
 	c.pushSeq.Store(0)
 }
 
-// AttachGeneration counts this client's attaches. SnapshotSeq numbers are the
+// attachCounter hands out attach generations. It is shared by every TUIClient
+// in the process, so no two connections ever hold the same generation.
+var attachCounter atomic.Uint64
+
+// AttachGeneration identifies this client's current attach. It is unique in
+// the process, not a per-client count: a client that switched machines holds a
+// new connection, and a message the left connection queued must not carry a
+// stamp equal to the new one's. Zero means no stamp. SnapshotSeq numbers are the
 // attached session's own and start over in another session or after a daemon
 // restart, both of which take a new attach, so two snapshots are comparable by
 // SnapshotSeq only when they arrived under the same generation.
@@ -1822,9 +1786,11 @@ func stateSeq(state *SessionState) uint64 {
 // with the push counted.
 //
 // A state with no push table is from a daemon that keeps none, and is taken as
-// it always was.
+// it always was. A daemon that keeps one says so with PushTable, also when
+// no client has pushed yet and the table is empty: a state handed out then
+// predates any push this client has made since.
 func (c *TUIClient) PredatesOwnPush(state *SessionState) bool {
-	if state == nil || state.PushSeen == nil {
+	if state == nil || (state.PushSeen == nil && !state.PushTable) {
 		return false
 	}
 	origin := c.pushOrigin.Load()
@@ -1886,15 +1852,28 @@ func (c *TUIClient) KillSessionByName(name string) error {
 // use: an emulator that survived keeps its own history and merges just what
 // scrolled off while it was away. Pass zero for a fresh emulator.
 func (c *TUIClient) GetTerminalState(ptyID string, maxScrollback, have int) (*TerminalState, error) {
+	state, _, err := c.getTerminalState(ptyID, maxScrollback, have, false)
+	return state, err
+}
+
+// GetTerminalStateWithGraphics is GetTerminalState with the pane's kitty
+// graphics commands, for a client that draws kitty images and restores the
+// pane into a fresh emulator. See kitty_replay.go.
+func (c *TUIClient) GetTerminalStateWithGraphics(ptyID string, maxScrollback, have int) (*TerminalState, []KittyReplay, error) {
+	return c.getTerminalState(ptyID, maxScrollback, have, true)
+}
+
+func (c *TUIClient) getTerminalState(ptyID string, maxScrollback, have int, graphics bool) (*TerminalState, []KittyReplay, error) {
 	msg, err := NewMessage(MsgGetTerminalState, &GetTerminalStatePayload{
 		PTYID:              ptyID,
 		IncludeScrollback:  maxScrollback >= 0,
 		MaxScrollbackLines: max(maxScrollback, 0),
 		HaveScrollback:     max(have, 0),
 		Packed:             true,
+		Graphics:           graphics,
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	// A daemon that tags its replies answers this request and no other with
@@ -1921,7 +1900,7 @@ func (c *TUIClient) GetTerminalState(ptyID string, maxScrollback, have int) (*Te
 	}
 	resp, err := c.sendAndWaitMatching(msg, forThisPane, MsgTerminalState, MsgError)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	switch resp.Type {
@@ -1930,29 +1909,29 @@ func (c *TUIClient) GetTerminalState(ptyID string, maxScrollback, have int) (*Te
 		if payload == nil {
 			payload = &TerminalStatePayload{}
 			if err := resp.ParsePayload(payload); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 		}
 		if payload.PTYID != ptyID {
 			// A tagged reply is the answer to this request, so this is a
 			// daemon fault, and the state is not applied to the wrong pane.
-			return nil, errfmt.Errorf("get terminal state: the daemon answered for pane %s, not %s", shortID(payload.PTYID), shortID(ptyID))
+			return nil, nil, errfmt.Errorf("get terminal state: the daemon answered for pane %s, not %s", shortID(payload.PTYID), shortID(ptyID))
 		}
 		// The cells were asked for packed and stay packed: ApplyTerminalState
 		// reads them in that form. They are checked here, so a malformed
 		// snapshot fails the request rather than being half applied.
 		if err := payload.State.CheckPacked(); err != nil {
-			return nil, errfmt.Errorf("get terminal state: %w", err)
+			return nil, nil, errfmt.Errorf("get terminal state: %w", err)
 		}
-		return payload.State, nil
+		return payload.State, payload.Graphics, nil
 
 	case MsgError:
 		var errPayload ErrorPayload
 		_ = resp.ParsePayload(&errPayload)
-		return nil, errfmt.Errorf("get terminal state failed: %s", errPayload.Message)
+		return nil, nil, errfmt.Errorf("get terminal state failed: %s", errPayload.Message)
 
 	default:
-		return nil, errfmt.Errorf("unexpected response: %d", resp.Type)
+		return nil, nil, errfmt.Errorf("unexpected response: %d", resp.Type)
 	}
 }
 
@@ -2029,6 +2008,9 @@ func (c *TUIClient) handleMessage(msg *Message) {
 			handler(data)
 		}
 
+	case MsgPTYFrame:
+		c.handlePTYFrame(msg)
+
 	case MsgPTYResized:
 		var payload PTYResizedPayload
 		if err := msg.ParsePayload(&payload); err != nil {
@@ -2079,6 +2061,7 @@ func (c *TUIClient) handleMessage(msg *Message) {
 		c.ptyResizeHandlersMu.Lock()
 		delete(c.ptyResizeHandlers, payload.PTYID)
 		c.ptyResizeHandlersMu.Unlock()
+		c.OnPTYFrame(payload.PTYID, nil)
 
 		// Call the closed handler to notify window
 		if closedHandler != nil {
@@ -2194,6 +2177,22 @@ func (c *TUIClient) handleMessage(msg *Message) {
 		handler := c.pluginUIHandler
 		if handler == nil && payload.Notice == "" {
 			c.pluginUILast = &payload
+		}
+		c.multiClientMu.Unlock()
+		if handler != nil {
+			handler(payload)
+		}
+
+	case MsgPrompt:
+		var payload PromptPayload
+		if err := msg.ParsePayload(&payload); err != nil {
+			debugLog("[CLIENT] Failed to parse a prompt: %v", err)
+			return
+		}
+		c.multiClientMu.Lock()
+		handler := c.promptHandler
+		if handler == nil {
+			c.promptLast = &payload
 		}
 		c.multiClientMu.Unlock()
 		if handler != nil {
@@ -2431,6 +2430,10 @@ func (c *TUIClient) SessionName() string {
 func (c *TUIClient) setSessionName(name string) {
 	c.sessionName.Store(&name)
 }
+
+// Rig reports whether the daemon said, at the last attach, that it is a docs
+// rig. See rig.go.
+func (c *TUIClient) Rig() bool { return c != nil && c.rig.Load() }
 
 // HumanNonce returns the secret the daemon issued for the current attach, or
 // "" when there is none. Pass it as human_nonce on send-agent-message from
@@ -2956,7 +2959,7 @@ func (c *TUIClient) routeReply(msg *Message) replyRoute {
 	// Every message read after this one belongs to the session it attaches
 	// to. See AttachGeneration.
 	if msg.Type == MsgAttached {
-		c.attachGen.Add(1)
+		c.attachGen.Store(attachCounter.Add(1))
 	}
 	select {
 	case p.ch <- msg:
@@ -2986,10 +2989,7 @@ func (c *TUIClient) sendAndWaitMatching(msg *Message, accept func(*Message) bool
 	c.roundTripMu.Lock()
 	defer c.roundTripMu.Unlock()
 
-	tagged := c.requestIDs.Load()
-	if tagged {
-		msg.ReqID = c.nextReqID.Add(1)
-	}
+	msg.ReqID = c.nextReqID.Add(1)
 
 	// If readLoop isn't running, use simple recv
 	if !c.readLoopRunning {
@@ -3016,28 +3016,13 @@ func (c *TUIClient) sendAndWaitMatching(msg *Message, accept func(*Message) bool
 	p := &pendingReply{ch: respChan, accept: accept}
 
 	c.pendingResponsesMu.Lock()
-	if tagged {
-		c.pendingByID[msg.ReqID] = p
-	} else {
-		// Register for all expected response types
-		for _, t := range expectedTypes {
-			c.pendingResponses[t] = p
-		}
-	}
+	c.pendingByID[msg.ReqID] = p
 	c.pendingResponsesMu.Unlock()
 
 	// Clean up when done
 	defer func() {
 		c.pendingResponsesMu.Lock()
-		if tagged {
-			delete(c.pendingByID, msg.ReqID)
-		} else {
-			for _, t := range expectedTypes {
-				if c.pendingResponses[t] == p {
-					delete(c.pendingResponses, t)
-				}
-			}
-		}
+		delete(c.pendingByID, msg.ReqID)
 		c.pendingResponsesMu.Unlock()
 	}()
 
@@ -3072,7 +3057,7 @@ func windowSummariesAgree(a, b WindowSummary) bool {
 		slices.Equal(a.SubagentList, b.SubagentList) &&
 		slices.Equal(a.ProgramStatus, b.ProgramStatus) &&
 		a.ForegroundCmd == b.ForegroundCmd && a.Workspace == b.Workspace &&
-		a.Scratch == b.Scratch && a.Note == b.Note &&
+		a.Scratch == b.Scratch && a.Rail == b.Rail && a.Note == b.Note && a.Cwd == b.Cwd &&
 		(a.AgentParent == nil) == (b.AgentParent == nil) && (a.AgentParent == nil || *a.AgentParent == *b.AgentParent)
 }
 

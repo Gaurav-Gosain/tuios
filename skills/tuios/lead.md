@@ -4,7 +4,8 @@ You are the lead: one agent that runs several long-lived workers in tuios
 panes, across sessions and machines. This topic is the loop: start a worker,
 watch the crew, read reports, unstick a blocked worker, run work on another
 machine, and clean up. `tuios --skill fleet` has fan-out and `delegate` for
-short tasks.
+short tasks. `tuios --skill crew` keeps the work list, holds on the machine
+and messages to many workers in tuios.
 
 ## Rules
 
@@ -82,8 +83,14 @@ Read `--json`, not the box table. The states:
 | `done` | It finished a turn. `message` is the first line of its last reply, or the line it reported. |
 | `idle` | At rest, with nothing to report. |
 | `errored` | It reported an error. Read the pane. |
+| `limit_reached` | It stopped on its harness's usage or rate limit. `limit_resets` is the reset in the harness's words, empty when it gave none. Nothing it does moves it before then. Do not restart it or mail it to go on before the reset; after the reset, mail it. |
 | `unknown` | tuios lost track of it, or `reason` is `silent`: no report for `[agents] silent_after`. A silent worker is still working: the table says `working (silent 12m)`, `last_state` is `working`, and `--select state:working` keeps it (`state:silent` picks only those). Look at the pane. |
 | `none` | Nothing reports here. It may be a shell. |
+
+`context` is how full the worker's context is: `tokens`, and `window`,
+`percent` and `near` (80 percent or more) when a source stated the window.
+It is `null` when nothing said. A worker near its window is the one to hand
+off and start fresh.
 
 `unread` counts mail the worker has not read. `finished_unread` is true while
 a finished turn waits for someone to look at it. `list-agents --all` also
@@ -146,6 +153,19 @@ still show under `done` or `idle`. When a worker is quiet too long, look:
 ```sh
 tuios capture-pane -s crew-api -w api-docs --trim
 ```
+
+A worker you started that asks a question (not an approval) mails it to you,
+with the prompt as `peek-prompt` reads it, and the Inbox holds it for you for
+ten minutes before the person is asked. Answer it yourself; you need no
+`respond` grant for your own worker's question:
+
+```sh
+tuios peek-prompt -s crew-api -w api-docs
+tuios respond -s crew-api -w api-docs choose 2
+```
+
+An approval, a folder trust question or a sign-in is never yours: it goes to
+the person at once, and `respond` refuses it from your pane.
 
 To unstick it:
 

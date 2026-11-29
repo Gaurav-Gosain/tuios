@@ -49,23 +49,21 @@ func handleSidebarKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.ExitSidebarFocus()
 		return o, nil
 	}
-	// A prompt in the preview takes what is typed, a space too.
 	if o.QuickLookPromptOpen() {
-		switch {
-		case key == "esc":
-			o.QuickLookPromptCancel()
-		case key == "enter":
-			o.QuickLookPromptEnter()
-		case key == "backspace":
-			o.QuickLookPromptBack()
-		case msg.Text != "" && msg.Mod&(tea.ModCtrl|tea.ModAlt|tea.ModSuper) == 0:
-			o.QuickLookPromptType(msg.Text)
-		}
+		quickLookPromptKey(msg, o)
 		return o, nil
 	}
 	// Copy mode over the preview takes every key, as it does over a pane.
 	if cm, grid := o.QuickLookCopy(); cm != nil {
-		return handleQuickLookCopyKey(msg, o, cm, grid)
+		if !cm.Implicit {
+			return handleQuickLookCopyKey(msg, o, cm, grid)
+		}
+		// A selection the mouse made ends on the next key, which then acts
+		// as usual. esc only ends it.
+		o.QuickLookCopyEnd()
+		if msg.String() == "esc" {
+			return o, nil
+		}
 	}
 	// Quick look first. Its key opens the preview on a row of the listing and
 	// closes it from any row, and esc closes it before esc leaves the rail.
@@ -84,47 +82,7 @@ func handleSidebarKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		if act != "" {
 			noteRailAction(o, act)
 		}
-		switch act {
-		case "line_down":
-			o.QuickLookLine(true)
-		case "line_up":
-			o.QuickLookLine(false)
-		case "half_down":
-			o.QuickLookHalfPage(true)
-		case "half_up":
-			o.QuickLookHalfPage(false)
-		case "start":
-			o.QuickLookEdge(false)
-		case "end":
-			o.QuickLookEdge(true)
-		case "full_size":
-			o.QuickLookFullSize()
-		case "go_back":
-			o.QuickLookGoBack()
-		case "find":
-			o.QuickLookFind()
-		case "find_next":
-			o.QuickLookFindMove(true)
-		case "find_prev":
-			o.QuickLookFindMove(false)
-		case "go_to":
-			o.QuickLookGoTo()
-		case "wrap":
-			o.QuickLookWrap()
-		case "filmstrip":
-			o.QuickLookFilmstrip()
-		case "open_details":
-			o.QuickLookOpenDetails()
-		case "column_left":
-			o.QuickLookColumn(false)
-		case "column_right":
-			o.QuickLookColumn(true)
-		case "next_view":
-			return o, o.QuickLookNextView()
-		case "copy_mode":
-			o.QuickLookCopyStart()
-		}
-		return o, nil
+		return o, quickLookInsideAction(o, act)
 	}
 	if key == "esc" && o.QuickLookOpen() {
 		o.CloseQuickLook()
@@ -151,6 +109,11 @@ func handleSidebarKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		case "next_view":
 			noteRailAction(o, act)
 			return o, o.QuickLookNextView()
+		case "zoom_in", "zoom_out", "zoom_fit":
+			// Taken on any file, as the filmstrip key is: the rail has no
+			// use for them. Only a picture that zooms does anything.
+			o.QuickLookZoom(act)
+			handled = true
 		}
 		if handled {
 			noteRailAction(o, act)
@@ -215,7 +178,7 @@ func handleSidebarKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		// A terminal focus key pointing back at the panes leaves the rail, so
 		// the key that walked into it from the outermost pane walks back out.
 		focus := tableAction(o, msg, o.KeybindRegistry, config.TableTerminalMode)
-		if dir, ok := strings.CutPrefix(focus, "terminal_focus_"); ok && o.LeaveRailToward(dir) {
+		if dir, ok := terminalFocusDirection(focus); ok && o.LeaveRailToward(dir) {
 			return o, nil
 		}
 
@@ -411,4 +374,155 @@ func handleSidebarFileAction(action string, o *app.OS) tea.Cmd {
 		return o.SidebarFileOpenSystem()
 	}
 	return nil
+}
+
+// quickLookInsideAction runs an action of the preview's inside table. On a
+// folder, enter and l open the selected row and h goes up, where on a file
+// they open sections and move columns.
+func quickLookInsideAction(o *app.OS, act string) tea.Cmd {
+	// A zoomed picture: the line and column keys move the view.
+	if o.QuickLookPan(act) {
+		return nil
+	}
+	if o.QuickLookOnFolder() {
+		switch act {
+		case "open_details", "column_right":
+			return o.QuickLookOpenEntry()
+		case "column_left":
+			return o.QuickLookParent()
+		}
+	}
+	// A text with the cursor: the moves move the cursor, and the view
+	// follows it.
+	if o.QuickLookCursorMove(act) {
+		return nil
+	}
+	switch act {
+	case "parent":
+		return o.QuickLookParent()
+	case "reveal_in_rail":
+		return o.QuickLookRevealInRail()
+	case "zoom_in", "zoom_out", "zoom_fit", "zoom_actual":
+		o.QuickLookZoom(act)
+	case "line_down":
+		o.QuickLookLine(true)
+	case "line_up":
+		o.QuickLookLine(false)
+	case "half_down":
+		o.QuickLookHalfPage(true)
+	case "half_up":
+		o.QuickLookHalfPage(false)
+	case "start":
+		o.QuickLookEdge(false)
+	case "end":
+		o.QuickLookEdge(true)
+	case "full_size":
+		o.QuickLookFullSize()
+	case "go_back":
+		o.QuickLookGoBack()
+	case "find":
+		o.QuickLookFind()
+	case "find_next":
+		o.QuickLookFindMove(true)
+	case "find_prev":
+		o.QuickLookFindMove(false)
+	case "go_to":
+		o.QuickLookGoTo()
+	case "wrap":
+		o.QuickLookWrap()
+	case "filmstrip":
+		o.QuickLookFilmstrip()
+	case "open_details":
+		o.QuickLookOpenDetails()
+	case "column_left":
+		o.QuickLookColumn(false)
+	case "column_right":
+		o.QuickLookColumn(true)
+	case "next_view":
+		return o.QuickLookNextView()
+	case "copy_mode":
+		o.QuickLookCopyStart()
+	case "select_text", "select_lines":
+		// A picture, a table or another view without the cursor has
+		// nothing to select: v there is still the next view.
+		if !o.QuickLookCursorShown() {
+			if act == "select_text" {
+				return o.QuickLookNextView()
+			}
+			return nil
+		}
+		// Copy mode at the cursor, with the selection begun.
+		if o.QuickLookCopyStart() {
+			if cm, grid := o.QuickLookCopy(); cm != nil {
+				if act == "select_lines" {
+					enterVisualLine(cm, grid)
+				} else {
+					enterVisualChar(cm, grid)
+				}
+			}
+		}
+	case "open_editor":
+		return o.QuickLookOpenEditor()
+	}
+	return nil
+}
+
+// quickLookPromptKey types a key into the preview's prompt: the search or
+// the line number.
+func quickLookPromptKey(msg tea.KeyPressMsg, o *app.OS) {
+	key := msg.String()
+	switch {
+	case key == "esc":
+		o.QuickLookPromptCancel()
+	case key == "enter":
+		o.QuickLookPromptEnter()
+	case msg.Text != "" && msg.Mod&(tea.ModCtrl|tea.ModAlt|tea.ModSuper) != 0:
+		// A chord types nothing here; only its key name can mean
+		// something (a word key, the caret).
+		o.QuickLookPromptKey(key, "")
+	default:
+		// The prompt is a field like every other: caret, word keys,
+		// ctrl+u.
+		o.QuickLookPromptKey(key, msg.Text)
+	}
+}
+
+// handleFreeQuickLookKey routes a key while quick look shows a path a click or
+// a hint opened, with no rail row under it (see app.OS.OpenQuickLookPath). The
+// keyboard is inside the file: the inside table's keys act on it, and esc,
+// tab or the quick look key closes it. Every other key is swallowed, so a key
+// meant for the preview cannot reach the agents view or the pane under it.
+func handleFreeQuickLookKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+	if o.QuickLookPromptOpen() {
+		quickLookPromptKey(msg, o)
+		return o, nil
+	}
+	if cm, grid := o.QuickLookCopy(); cm != nil {
+		if !cm.Implicit {
+			return handleQuickLookCopyKey(msg, o, cm, grid)
+		}
+		// A selection the mouse made ends on the next key, which then acts
+		// as usual. esc only ends it.
+		o.QuickLookCopyEnd()
+		if msg.String() == "esc" {
+			return o, nil
+		}
+	}
+	if tableAction(o, msg, o.KeybindRegistry, config.TableSidebarFiles) == sidebarActFileQuickLook {
+		o.CloseQuickLook()
+		return o, nil
+	}
+	act := tableAction(o, msg, o.KeybindRegistry, config.TableQuickLookInside)
+	if act == "go_back" || msg.String() == "esc" {
+		o.CloseQuickLook()
+		return o, nil
+	}
+	if !o.QuickLookInside() {
+		// A folder or a file with nothing to move through: full size only.
+		if tableAction(o, msg, o.KeybindRegistry, config.TableQuickLook) == "full_size" {
+			o.QuickLookFullSize()
+		}
+		return o, nil
+	}
+	return o, quickLookInsideAction(o, act)
 }

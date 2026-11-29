@@ -7,7 +7,6 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/app"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/scrollback"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -15,40 +14,39 @@ import (
 // Overlay names, as the page sees them in overlay.open and overlay.close and
 // in the snapshot's overlays list.
 const (
-	OverlayHelp              = "help"
-	OverlayWhichKey          = "whichkey"
-	OverlayCommandPalette    = "commandPalette"
-	OverlayLauncher          = "launcher"
-	OverlaySettings          = "settings"
-	OverlayThemePicker       = "themePicker"
-	OverlayCopyMode          = "copyMode"
-	OverlaySearch            = "search"
-	OverlayScrollback        = "scrollback"
-	OverlayKeybinds          = "keybinds"
-	OverlayQuitMenu          = "quitMenu"
-	OverlayWorkspaceSwitcher = "workspaceSwitcher"
-	OverlayLayoutPicker      = "layoutPicker"
-	OverlaySidebar           = "sidebar"
-	OverlayLogs              = "logs"
-	OverlayScreensaver       = "screensaver"
-	OverlayAgents            = "agents"
-	OverlayMail              = "mail"
-	OverlayPresets           = "presets"
-	OverlayGoto              = "goto"
-	OverlayHints             = "hints"
-	OverlaySpotlight         = "spotlight"
-	OverlayScratch           = "scratch"
-	OverlayPaneLabels        = "paneLabels"
-	OverlayPeek              = "peek"
-	OverlayNewAgent          = "newAgent"
-	OverlayCompare           = "compare"
-	OverlayReply             = "reply"
-	OverlayRailFocus         = "railFocus"
-	OverlayFileSearch        = "fileSearch"
-	OverlayReview            = "review"
-	OverlayWorktree          = "worktree"
-	OverlayThemeEditor       = "themeEditor"
-	OverlayGlyphPicker       = "glyphPicker"
+	OverlayHelp           = "help"
+	OverlayWhichKey       = "whichkey"
+	OverlayCommandPalette = "commandPalette"
+	OverlayLauncher       = "launcher"
+	OverlaySettings       = "settings"
+	OverlayThemePicker    = "themePicker"
+	OverlayCopyMode       = "copyMode"
+	OverlaySearch         = "search"
+	OverlayScrollback     = "scrollback"
+	OverlayKeybinds       = "keybinds"
+	OverlayQuitMenu       = "quitMenu"
+	OverlayLayoutPicker   = "layoutPicker"
+	OverlaySidebar        = "sidebar"
+	OverlayLogs           = "logs"
+	OverlayScreensaver    = "screensaver"
+	OverlayAgents         = "agents"
+	OverlayMail           = "mail"
+	OverlayPresets        = "presets"
+	OverlayGoto           = "goto"
+	OverlayHints          = "hints"
+	OverlaySpotlight      = "spotlight"
+	OverlayScratch        = "scratch"
+	OverlayPaneLabels     = "paneLabels"
+	OverlayPeek           = "peek"
+	OverlayNewAgent       = "newAgent"
+	OverlayCompare        = "compare"
+	OverlayReply          = "reply"
+	OverlayRailFocus      = "railFocus"
+	OverlayFileSearch     = "fileSearch"
+	OverlayReview         = "review"
+	OverlayWorktree       = "worktree"
+	OverlayThemeEditor    = "themeEditor"
+	OverlayGlyphPicker    = "glyphPicker"
 )
 
 // Setting names in the setting event: the looks the settings page changes
@@ -266,14 +264,13 @@ func take(o *app.OS) Snapshot {
 	ov := s.Overlays
 	ov[OverlayHelp] = o.ShowHelp
 	ov[OverlayWhichKey] = o.PrefixActive && !o.ShowHelp && o.Settings.WhichKeyEnabled &&
-		time.Since(o.LastPrefixTime) > config.WhichKeyDelay
+		time.Since(o.LastPrefixTime) > o.Settings.WhichKeyDelay()
 	ov[OverlayCommandPalette] = o.ShowCommandPalette
 	ov[OverlayLauncher] = o.ShowLauncher
 	ov[OverlaySettings] = o.ShowSettings
 	ov[OverlayThemePicker] = o.ShowThemePicker
 	ov[OverlayKeybinds] = o.ShowKeybindManager
 	ov[OverlayQuitMenu] = o.ShowQuitMenu
-	ov[OverlayWorkspaceSwitcher] = o.ShowWorkspaceSwitcher
 	ov[OverlayLayoutPicker] = o.ShowLayoutPicker
 	ov[OverlaySidebar] = o.SidebarActive()
 	ov[OverlayLogs] = o.ShowLogs
@@ -302,7 +299,7 @@ func take(o *app.OS) Snapshot {
 	ov[OverlayThemeEditor] = o.ThemeEditorOpen()
 	ov[OverlayGlyphPicker] = o.ShowGlyphPicker
 	s.ThemeEdited = o.ThemeEditorDirty()
-	if b, ok := o.ScrollbackBrowser.(*scrollback.Browser); ok && o.ShowScrollbackBrowser && b != nil && b.SearchActive {
+	if b := o.ScrollbackBrowser; o.ShowScrollbackBrowser && b != nil && b.SearchActive {
 		ov[OverlaySearch] = true
 	}
 	// Leaving copy mode keeps the CopyMode struct and clears Active.

@@ -26,6 +26,7 @@ import (
 // TestEveryDaemonKeyReachesTheDaemon holds this to every key in the section.
 func DaemonConfigFromUser(uc *config.UserConfig) *DaemonConfig {
 	cfg := &DaemonConfig{}
+	cfg.setTimings(uc)
 	if uc == nil {
 		// No file was read, which is not the same as a file turning the
 		// risk rules off: the approval table's defaults stand, the shipped
@@ -40,11 +41,10 @@ func DaemonConfigFromUser(uc *config.UserConfig) *DaemonConfig {
 	// [agents] enabled = false turns every agent feature off.
 	cfg.AgentsOff = !uc.Agents.On()
 	cfg.MachineOfferOff = !uc.Notifications.MachineOfferOn()
-	cfg.AgentAutoDetect = uc.Daemon.AgentAutoDetect
-	cfg.AgentDetectInterval = time.Duration(uc.Daemon.AgentDetectSeconds) * time.Second
 	cfg.AgentBinaries = uc.Daemon.AgentBinaries
 	cfg.RespondFromShell = uc.Daemon.RespondFromShell
 	cfg.ResumeAgents = uc.Daemon.ResumeAgents
+	cfg.ResumePrograms = uc.Daemon.ProgramResumeOn()
 	cfg.WindowSize = uc.Daemon.WindowSize
 	cfg.SingleClient = uc.Daemon.SingleClient
 	cfg.SSHAgent = uc.Daemon.SSHAgent
@@ -67,6 +67,9 @@ func DaemonConfigFromUser(uc *config.UserConfig) *DaemonConfig {
 	// has to reach it, or the client's emulator honours the setting while the
 	// daemon's keeps ten thousand lines whatever it says.
 	cfg.ScrollbackLines = uc.Appearance.ScrollbackLines
+	// The daemon's emulators are the ones an attach rebuilds a pane from, so
+	// they have to keep the history on clear as the client's do.
+	cfg.ScrollbackDropOnClear = !uc.Appearance.KeepsScrollbackOnClear()
 	// The daemon spawns every pane, so where a new one starts is its decision
 	// to make. Absent from the file means the default, which is to inherit.
 	cfg.NewWindowInheritCwd = newWindowInheritCwd(uc)
@@ -107,6 +110,8 @@ func DaemonConfigFromUser(uc *config.UserConfig) *DaemonConfig {
 	cfg.AgentSilentAfter = silentAfterFromConfig(uc.Agents)
 	// The daemon types the wake prompt for mail, so it reads whether to.
 	cfg.MailWakeOff = !uc.Agents.Mail.WakeOn()
+	// The daemon keeps the rings, so it reads whether to archive them.
+	cfg.MailArchiveOff = !uc.Agents.Mail.ArchiveOn()
 	// The daemon routes a delegated child's question, so it reads where to.
 	cfg.ChildQuestionsToPerson = !uc.Agents.Mail.QuestionsToParentOn()
 	// The daemon moves the task cards, so it reads whether to.
@@ -114,16 +119,25 @@ func DaemonConfigFromUser(uc *config.UserConfig) *DaemonConfig {
 	cfg.TaskLifecycleOff = !uc.Tasks.LifecycleOn()
 	// The daemon answers placement for this machine, so it reads its cap.
 	cfg.MachineCap = uc.Tasks.MachineCap
+	cfg.Tasks = uc.Tasks
 	// The daemon removes the old copies of far files at its start.
 	cfg.OpenedCopyKeep = uc.Files.OpenCopyKeep()
 	// The daemon takes every checkpoint, so it reads whether to.
 	cfg.Checkpoints = uc.Agents.Checkpoints
 	cfg.AgentPresets = uc.Agents.Presets
+	// The daemon makes every pane, so it holds the depth cap.
+	cfg.AgentMaxDepth = uc.Agents.MaxDepth
+	// The daemon starts the agents start-agent names, so it reads whether
+	// to pass them the reply marker guidance.
+	cfg.ReplyMarkers = uc.Agents.ReplyMarkersOn()
 	// The daemon runs the herdr plugins, so it reads which ones.
 	cfg.Plugins = uc.Plugins
 	// The daemon spawns every pane, so it decides which are told about the
 	// herdr protocol socket.
 	cfg.HerdrProtocol = uc.Agents.HerdrProtocol
+	// The daemon starts every protocol pane, so it says which ACP version
+	// the pane asks for.
+	cfg.ACPVersion = uc.Agents.ACPVersionOr()
 	// The daemon runs when nobody is attached, which is when a phone is the
 	// way to reach the person, so it sends the push notifications.
 	cfg.Notify = uc.Notify
@@ -162,4 +176,34 @@ func HostsFromConfig(cfg *config.UserConfig) []federation.Host {
 // to inherit.
 func newWindowInheritCwd(uc *config.UserConfig) bool {
 	return uc.Appearance.NewWindowInheritCwd == nil || *uc.Appearance.NewWindowInheritCwd
+}
+
+// setTimings fills the daemon's timings and agent detection from uc
+// with the environment laid over it (config.WithEnv), so a variable such as
+// TUIOS_CLEANUP_SECONDS wins over the file. With a nil uc the environment
+// still applies, over the default config. The values are read once, when
+// the daemon starts. With no file and no variable set, they stay zero, which
+// NewDaemon reads as the defaults.
+func (cfg *DaemonConfig) setTimings(uc *config.UserConfig) {
+	uc = config.WithEnv(uc)
+	if uc == nil {
+		return
+	}
+	cfg.AgentAutoDetect = uc.Daemon.AgentAutoDetect
+	cfg.AgentDetectInterval = optionSeconds(uc, "daemon.agent_detect_seconds")
+	cfg.AgentStallTimeout = optionSeconds(uc, "daemon.agent_stall_seconds")
+	cfg.SubagentFade = optionSeconds(uc, "daemon.subagent_fade_seconds")
+	cfg.CleanupEvery = optionSeconds(uc, "daemon.cleanup_seconds")
+	cfg.PRPollEvery = optionSeconds(uc, "daemon.pr_poll_seconds")
+	cfg.TransferKeep = optionSeconds(uc, "daemon.transfer_keep_seconds")
+	cfg.DispatchReady = optionSeconds(uc, "daemon.dispatch_ready_seconds")
+	cfg.SaveEvery = optionSeconds(uc, "daemon.save_seconds")
+	cfg.ExecTimeout = optionSeconds(uc, "daemon.exec_timeout_seconds")
+	cfg.AskWait = optionSeconds(uc, "agents.ask_wait_seconds")
+	cfg.UndoWindow = optionSeconds(uc, "agents.undo_window_seconds")
+	cfg.DropKeepAge = time.Duration(config.IntValue(uc, "files.drop_keep_hours")) * time.Hour
+	cfg.DropKeepBytes = int64(config.IntValue(uc, "files.drop_keep_mb")) << 20
+	cfg.HostHeartbeat = optionSeconds(uc, "daemon.host_heartbeat_seconds")
+	cfg.HostHeartbeatTimeout = optionSeconds(uc, "daemon.host_heartbeat_timeout_seconds")
+	cfg.HostCallTimeout = optionSeconds(uc, "daemon.host_call_timeout_seconds")
 }

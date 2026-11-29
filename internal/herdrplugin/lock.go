@@ -127,9 +127,6 @@ func (d Dirs) PluginRoot(e LockEntry, dir string) string {
 // dataDir is tuios's data folder, the parent of worktrees/ and repos/.
 func dataDir() string { return filepath.Join(xdg.DataHome, "tuios") }
 
-// ExpandHome expands a leading ~ to the home folder.
-func ExpandHome(p string) string { return expandHome(p) }
-
 // Inside reports whether file is in dir once both have their links
 // resolved. A manifest that is a link to a file elsewhere is not inside.
 func Inside(file, dir string) bool {
@@ -320,6 +317,13 @@ func TrustHash(source string, p *Plugin, grants []string) string {
 	}
 	for _, s := range p.Savers {
 		put('v', s.ID, filepath.Base(s.File))
+	}
+	for _, x := range p.Previewers {
+		// Every key: a wider match runs the approved command on more files.
+		put('q', x.ID, x.Output, x.Timeout, strconv.FormatBool(x.Folder))
+		put('Q', x.Match...)
+		put('w', x.Mime...)
+		put('x', x.Command...)
 	}
 	return "sha256:" + hex.EncodeToString(h.Sum(nil))
 }

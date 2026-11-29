@@ -33,16 +33,18 @@ func (m *OS) GetCanvas(render bool) *frameCanvas {
 	//
 	// The canvas is cleared to the desktop's ground, which is what paints the
 	// desktop background: a cell no layer covers is desktop. See background.go.
+	// It is cleared when the layers are drawn, unless the frame keeps it
+	// (compose.go).
 	rw, rh := m.GetRenderWidth(), m.GetRenderHeight()
 	desktop := m.surfaceGround(surfaceDesktop)
 	if m.renderCanvas == nil {
+		// Built again after releaseFrameBuffers, perhaps by a quiet frame
+		// that arms no release of its own: arm one, so the buffers go
+		// again once the client settles.
+		m.emulatorReleasePending = true
 		m.renderCanvas = &frameCanvas{Buffer: *uv.NewBuffer(rw, rh)}
-		if desktop.on() {
-			m.renderCanvas.ClearTo(desktop)
-		}
 	} else {
 		m.renderCanvas.Resize(rw, rh)
-		m.renderCanvas.ClearTo(desktop)
 	}
 	canvas := m.renderCanvas
 
@@ -57,6 +59,19 @@ func (m *OS) GetCanvas(render bool) *frameCanvas {
 	layersPtr := pool.GetLayerSlice()
 	layers := (*layersPtr)[:0]
 	defer pool.PutLayerSlice(layersPtr)
+
+	// A lone pane drawn from its emulator's cells (pane_cells.go). Its read
+	// lock is held from here until its cells are copied in.
+	var direct directPane
+	if render {
+		direct = m.chooseDirectPane()
+		if direct.w == nil {
+			// This frame draws no pane from its emulator, so what it leaves
+			// in the canvas is not a pane's cells to hold.
+			m.directHold.drawn = false
+		}
+	}
+	defer direct.release()
 
 	// Scrollbar hit rects are recorded as the bars are drawn below, so the
 	// previous frame's go first: a bar that has returned to the live tail or
@@ -216,29 +231,8 @@ func (m *OS) GetCanvas(render bool) *frameCanvas {
 
 		isFocused := m.FocusedWindow == i && m.FocusedWindow >= 0 && m.FocusedWindow < len(m.Windows)
 		isMultifocused := len(m.MultifocusSet) > 0 && m.MultifocusSet[window.ID]
-		var borderColorObj color.Color
-		_, _, quietTint, tinted := m.sessionBorderTint()
-		var stateColor color.Color
-		if isFocused {
-			stateColor = m.focusedStateBorder(window)
-		}
-		switch {
-		case isFocused:
-			borderColorObj = m.focusedBorderColor(stateColor)
-		case m.MultiCopyParked(window.ID):
-			// A pane multi copy mode's search found nothing in drops the
-			// multifocus colour: it is out of the selection until a search
-			// finds something in it.
-			borderColorObj = theme.BorderUnfocusedOn(m.host.bg)
-		case isMultifocused:
-			// Multifocused windows get a distinct border color (yellow/orange)
-			borderColorObj = theme.BorderMultifocus()
-		case tinted:
-			borderColorObj = quietTint
-		default:
-			borderColorObj = theme.BorderUnfocusedOn(m.host.bg)
-		}
-		if gradient && isFocused && stateColor == nil && !rendersBorderless(window) && !m.zenBordersHidden(true) {
+		borderColorObj, byState := m.paneBorderColor(window, isFocused, isMultifocused)
+		if gradient && isFocused && !byState && !rendersBorderless(window) && !m.zenBordersHidden(true) {
 			m.markGradient(window.ID, image.Rect(window.X, window.Y, window.X+window.Width, window.Y+window.Height), borderColorObj)
 		}
 
@@ -315,7 +309,15 @@ func (m *OS) GetCanvas(render bool) *frameCanvas {
 			continue
 		}
 
-		boxContent := m.renderWindowBox(window, i, isFocused, borderColorObj)
+		var boxContent string
+		if window == direct.w {
+			// Its box around a blank body: the same string every frame, so
+			// the compositor keeps its cells. The body is copied in below.
+			window.RenderedCols, window.RenderedRows = window.ContentWidth(), window.ContentHeight()
+			boxContent = m.windowBox(window, isFocused, borderColorObj, m.blankBody(window.ContentWidth(), window.ContentHeight()))
+		} else {
+			boxContent = m.renderWindowBox(window, i, isFocused, borderColorObj)
+		}
 
 		// A window inside the viewport has nothing to clip: its box is drawn to
 		// its own rectangle (fitToContentBox), so clipWindowContent would split
@@ -348,7 +350,13 @@ func (m *OS) GetCanvas(render bool) *frameCanvas {
 				window.X, window.Y, finalX, finalY, zIndex, clipR, clipB)
 		}
 
-		window.CachedLayer = lipgloss.NewLayer(clippedContent).X(finalX).Y(finalY).Z(zIndex).ID(window.ID)
+		if window == direct.w {
+			// The same blank box frame after frame: the layer is kept, and
+			// lipgloss does not measure its 11k cells again.
+			window.CachedLayer = m.directBoxLayer(window.ID, clippedContent, finalX, finalY, zIndex)
+		} else {
+			window.CachedLayer = lipgloss.NewLayer(clippedContent).X(finalX).Y(finalY).Z(zIndex).ID(window.ID)
+		}
 		window.CachedLayerBorder = borderColorObj
 		layers = append(layers, window.CachedLayer)
 
@@ -436,6 +444,11 @@ func (m *OS) GetCanvas(render bool) *frameCanvas {
 			layers = append(layers, label)
 		}
 
+		// Rows of the Files view held by the pointer. See files_view_drag.go.
+		if label := m.renderFilesDragLabel(); label != nil {
+			layers = append(layers, label)
+		}
+
 		// The label of a drag between panes, at the pointer. See dnd_drag.go.
 		if label := m.renderDnDLabel(); label != nil {
 			layers = append(layers, label)
@@ -457,7 +470,20 @@ func (m *OS) GetCanvas(render bool) *frameCanvas {
 		m.motion.rail = m.motion.rail[:0]
 	}
 
-	m.composeLayersIn(canvas, layers, paneLayers)
+	// A frame with a direct pane and no pass over the canvas after the
+	// compositor's may keep the canvas the last frame left. A live effect
+	// keeps the direct pane off already (loneWindow); it is asked again so
+	// that a pass added to effects cannot draw over a kept canvas.
+	keepable := direct.w != nil && !m.anyEffectLive() && !m.imagesOnScreen()
+	if len(m.frameRows) != canvas.Height() {
+		m.frameRows = make([]bool, canvas.Height())
+		m.frameRowsAll = true
+	}
+	kept := m.composeLayers(canvas, layers, paneLayers, &keepRequest{ground: desktop, keepable: keepable, pane: &direct})
+	m.canvasKept = kept
+	if !kept {
+		m.frameRowsAll = true
+	}
 
 	return canvas
 }
@@ -529,10 +555,6 @@ func fitToContentBox(content string, w, h int) string {
 	return lipgloss.NewStyle().MaxWidth(w).MaxHeight(h).Render(content)
 }
 
-// zenModeMouseIdleTimeout is how long the pointer may sit still before zen mode
-// (mouse) hides the borders again.
-const zenModeMouseIdleTimeout = 2 * time.Second
-
 // zenBordersHidden reports whether zen mode wants the border of a window with
 // the given focus state hidden. The focused window always keeps its frame so
 // the user retains an anchor; zen mode melts the unfocused frames away.
@@ -556,7 +578,7 @@ func (m *OS) zenBordersHidden(isFocused bool) bool {
 // pointerRecentlyMoved reports whether a mouse event arrived within the zen
 // mode reveal window.
 func (m *OS) pointerRecentlyMoved() bool {
-	return !m.lastPointerAt.IsZero() && time.Since(m.lastPointerAt) <= zenModeMouseIdleTimeout
+	return !m.lastPointerAt.IsZero() && time.Since(m.lastPointerAt) <= m.Settings.ZenReveal()
 }
 
 // rendersBorderless reports whether window is drawn with no border box of its
@@ -588,7 +610,11 @@ func rendersBorderless(window *terminal.Window) bool {
 // window is borderless. Shared by the compositor path and the fullscreen fast
 // path so both produce identical output.
 func (m *OS) renderWindowBox(window *terminal.Window, index int, isFocused bool, borderColorObj color.Color) string {
-	content := m.renderTerminal(window, isFocused, m.Mode == TerminalMode)
+	return m.windowBox(window, isFocused, borderColorObj, m.renderTerminal(window, isFocused, m.Mode == TerminalMode))
+}
+
+// windowBox is a pane's box around content, its body.
+func (m *OS) windowBox(window *terminal.Window, isFocused bool, borderColorObj color.Color, content string) string {
 	if m.isTMLPopup(window) {
 		// A TML popup is a dialog, with a frame of its own. See tml_chrome.go.
 		return m.renderTMLDialogBox(window, fitToContentBox(content, window.ContentWidth(), window.ContentHeight()))
@@ -718,6 +744,11 @@ func (m *OS) crashView() tea.View {
 	view.AltScreen = true
 	view.MouseMode = tea.MouseModeAllMotion
 	view.ReportFocus = true
+	if m.screen != nil {
+		m.screen.FrameString(view.Content, m.Width, m.Height)
+		m.screen.Flush(view, true)
+		m.screen.Commit()
+	}
 	return view
 }
 
@@ -726,7 +757,7 @@ func (m *OS) crashView() tea.View {
 //
 // This is the gap the crash overlay was built to close, and it was a real one.
 // Update has had a per-event barrier for a while and the graphics flush has had
-// its render-side twin, but between them sat composeFrame, which is the whole
+// its render-side twin, but between them sat composeView, which is the whole
 // of the text render: the compositor, every pane's border box, the sidebar, the
 // dock and every overlay. A panic in any of that escaped View into bubbletea,
 // which recovers at the top of Program.Run, prints "Caught panic" and a Go
@@ -739,7 +770,7 @@ func (m *OS) crashView() tea.View {
 // Catching it here turns that into a frame that says what happened. The model
 // is not repaired and is not claimed to be: the barrier reports failure, View
 // draws the overlay instead of a frame, and the panes keep running underneath.
-func (m *OS) safeComposeFrame() (frame string, ok bool) {
+func (m *OS) safeComposeFrame() (frame viewContent, ok bool) {
 	defer func() {
 		if r := recover(); r != nil {
 			stack := debug.Stack()
@@ -748,24 +779,61 @@ func (m *OS) safeComposeFrame() (frame string, ok bool) {
 			frame, ok = "", false
 		}
 	}()
-	return m.composeFrame(), true
+	return m.composeView(), true
 }
 
-// composeFrame renders the full frame, using the fullscreen fast path when it is
+// composeView renders the full frame for View, using the fullscreen fast path when it is
 // eligible and falling back to the compositor otherwise.
-func (m *OS) composeFrame() string {
-	frame := m.composeFrameOnce()
+func (m *OS) composeView() viewContent {
+	if m.screen != nil {
+		return m.screenFrame()
+	}
+	frame := m.composedFrame().Text()
 	// The frame a theme transition starts from. See theme_transition.go.
-	m.themeFx.lastFrame = frame
-	return frame
+	m.themeFx.lastText, m.themeFx.drawn = frame, true
+	return viewContent(frame)
 }
 
-func (m *OS) composeFrameOnce() string {
+// viewContent is what View hands Bubble Tea as the frame. On a client
+// without a screen it is the frame's text. On a client with one it is a
+// token that changes when the frame changed a cell, and the cells went to
+// the screen. It is a type of its own so it cannot be read as the frame's
+// text by mistake: a reader that wants the text takes composedFrame.
+type viewContent string
+
+// composed is one composed frame: the canvas the compositor drew, or the
+// text the screen saver or the fullscreen fast path drew instead.
+type composed struct {
+	canvas *frameCanvas
+	text   string
+}
+
+// composedFrame composes a frame for a reader of its cells or text, such as
+// a screenshot or an effect that starts from the screen. It does not touch
+// the screen or the frame View last sent.
+func (m *OS) composedFrame() composed {
+	canvas, text := m.composeFrameParts()
+	return composed{canvas: canvas, text: text}
+}
+
+// Text is the frame as a string of styled rows.
+func (c composed) Text() string {
+	if c.canvas != nil {
+		return c.canvas.Render()
+	}
+	return c.text
+}
+
+// composeFrameParts composes the frame. It returns the canvas when the
+// compositor drew it, and the frame string with a nil canvas when the screen
+// saver or the fullscreen fast path did.
+func (m *OS) composeFrameParts() (*frameCanvas, string) {
 	// The ground a pane's program is told it is on, kept in step with the one
 	// it is drawn on. First, because every path below draws the panes. See
 	// background.go.
 	m.syncReportColors()
 	m.noteThemeChange()
+	m.noteThemeEvent()
 
 	// The screen saver is the frame, not a layer over one.
 	//
@@ -790,7 +858,7 @@ func (m *OS) composeFrameOnce() string {
 	if m.screensaver.active && m.screensaver.frame != "" {
 		m.OverlayHits = m.OverlayHits[:0]
 		m.SixelPassthrough.SetFrame(nil, 0, 0, 0, 0)
-		return m.screensaver.frame
+		return nil, m.screensaver.frame
 	}
 	// Hints mode whose pane went away, left the screen or lost focus ends
 	// here, before the fast path is judged. Its pass only runs when its pane
@@ -798,7 +866,10 @@ func (m *OS) composeFrameOnce() string {
 	// and the fast path off, for good.
 	m.closeStaleHints()
 	m.PaneLabelsOpen()
-	if window, ok := m.fullscreenFastWindow(); ok && !fastPathDisabled {
+	// A client with a screen composes a lone pane on the canvas too: the
+	// fast path's frame is a string, which the screen would parse back into
+	// cells, the round trip the screen exists to skip.
+	if window, ok := m.fullscreenFastWindow(); ok && !fastPathDisabled && m.screen == nil {
 		// The fast path draws no rail, so no working row is on screen and the
 		// shimmer's clock must not go on asking for frames.
 		m.motion.rail = m.motion.rail[:0]
@@ -812,28 +883,17 @@ func (m *OS) composeFrameOnce() string {
 		// characters. The compositor replaces them, so it draws this frame.
 		if !strings.Contains(frame, vt.SixelMarkerLead) {
 			m.SixelPassthrough.SetFrame(nil, 0, 0, 0, 0)
-			return frame
+			return nil, frame
 		}
 	}
 	canvas := m.GetCanvas(true)
 	// Image glyphs before the spotlight, so the beam shades them like text.
 	// A frame with a modal had them drawn before its scrim (compose.go).
 	m.drawImageSymbols(canvas)
-	// The spotlight goes here and nowhere else: after every pane's cached layer
-	// has been consumed, before the canvas becomes a string. The saver owns the
-	// whole screen while it runs, so the two never draw in one frame.
-	if m.spotlight.on && !m.screensaver.active {
-		m.applySpotlight(canvas)
-	}
-	// The confetti goes after the beam, so a burst is never dimmed by it.
-	if m.celebration.active() {
-		m.celebration.draw(canvas)
-	}
-	// The old theme outside the circle, over everything drawn in the new
-	// one.
-	if m.themeFx.running() {
-		m.applyThemeTransition(canvas, time.Now())
-	}
+	// The effects' passes (effects.go) go here and nowhere else: after every
+	// pane's cached layer has been consumed, before the canvas becomes a
+	// string.
+	m.drawEffects(canvas, time.Now())
 	// Last, so the images are cut by everything drawn over the panes.
 	m.scanSixelFrame(canvas)
 	// The frame goes out as the canvas wrote it. The bubbletea renderer
@@ -843,7 +903,7 @@ func (m *OS) composeFrameOnce() string {
 	// well copied the whole frame twice on a truecolor terminal and stripped
 	// every colour when this process's stdout was not a TTY.
 	m.canvasIsFrame = true
-	return canvas.Render()
+	return canvas, ""
 }
 
 // fullscreenFastWindow returns the single window that fills the content area with
@@ -851,18 +911,23 @@ func (m *OS) composeFrameOnce() string {
 // visible windows, any overlay, separators, graphics, or active manipulation or
 // animation. Pure: it does not mutate render state.
 func (m *OS) fullscreenFastWindow() (*terminal.Window, bool) {
-	if len(m.Animations) > 0 || m.Renaming() {
+	return m.loneWindow(false)
+}
+
+// loneWindow is fullscreenFastWindow. With direct it is the window a client
+// with a screen draws from its emulator (pane_cells.go) while the compositor
+// draws everything else, so it may also fill the content area beside a rail,
+// and be a borderless tiled pane when no divider is drawn. The fast path,
+// which draws no rail and no divider, asks without.
+func (m *OS) loneWindow(direct bool) (*terminal.Window, bool) {
+	// Every effect changes the frame on its own, and most are passes over
+	// the canvas this path does not build. See effects.go.
+	if m.anyEffectLive() || m.Renaming() {
 		return nil, false
 	}
 	// A gradient border is a pass over the canvas, which this path does not
 	// build. Only when one is configured.
 	if m.Settings.BorderFocusedGradient != "" && m.gradientOn() {
-		return nil, false
-	}
-	// The screen saver is a compositor overlay, and the fast path skips
-	// renderOverlays entirely. A lone fullscreen pane is exactly the case the
-	// saver is most likely to find, so without this it would never be drawn.
-	if m.screensaver.active {
 		return nil, false
 	}
 	// Every panel is drawn by renderOverlays, which the fast path skips. The
@@ -872,7 +937,8 @@ func (m *OS) fullscreenFastWindow() (*terminal.Window, bool) {
 	// among them the paste preview, which takes no key and so is not a panel,
 	// but is drawn by renderOverlays all the same.
 	if m.AnyOverlayOpen() || m.ShowScrollbackBrowser || m.ShowCacheStats || m.ShowTapeManager || m.ShowTapeReview ||
-		m.PrefixActive || m.ContextMenu != nil || m.pathPicker != nil || m.pastePreviewOn() || m.Capture.Active || m.review.open {
+		m.PrefixActive || m.ContextMenu != nil || m.pathPicker != nil || m.pastePreviewOn() || m.Capture.Active || m.review.open ||
+		m.quickLook.open {
 		return nil, false
 	}
 	if m.TapeRecorder != nil && m.TapeRecorder.IsRecording() {
@@ -887,38 +953,6 @@ func (m *OS) fullscreenFastWindow() (*terminal.Window, bool) {
 	if m.ShowKeys && len(m.RecentKeys) > 0 {
 		return nil, false
 	}
-	// The spotlight is a pass over the composed canvas, and the fast path
-	// builds no canvas to pass over. Falling back is what a lone fullscreen
-	// pane pays for the beam, and the keycast above already pays most of it on
-	// a recording. The saver needs no mention here: it took the fast path away
-	// several checks above, and it suspends the pass anyway.
-	if m.spotlight.on {
-		return nil, false
-	}
-	// Hints mode is a canvas pass too (hints_render.go), for as long as the
-	// labels are up.
-	if m.hints != nil {
-		return nil, false
-	}
-	// So are the pane labels (pane_labels_render.go).
-	if m.paneLabels != nil {
-		return nil, false
-	}
-	// The celebration is a pass over the canvas too, for the second or so it
-	// is on screen.
-	if m.celebration.active() {
-		return nil, false
-	}
-	// And the theme transition, which keeps the old frame's cells outside
-	// its circle.
-	if m.themeFx.running() {
-		return nil, false
-	}
-	// And the workspace slide, which shifts the panes and keeps the old
-	// workspace's cells beside them.
-	if m.wsSlide.running() {
-		return nil, false
-	}
 	// A hover label is a layer the fast path does not compose. The dock's
 	// labels are drawn over a lone fullscreen pane like any other, so while
 	// one is pending or up the compositor draws the frame.
@@ -926,7 +960,14 @@ func (m *OS) fullscreenFastWindow() (*terminal.Window, bool) {
 		return nil, false
 	}
 	if m.panesBorderless() {
-		return nil, false
+		if !direct {
+			return nil, false
+		}
+		// The dividers and stack bars are layers between the panes, which a
+		// lone pane's copy would be written over.
+		if splits, stack := m.dividerLines(m.GetBSPBounds()); len(splits) > 0 || len(stack) > 0 {
+			return nil, false
+		}
 	}
 	// A view of a larger or smaller session is the compositor's: the fast
 	// path draws the pane at the origin of the screen, unshifted, and draws
@@ -950,7 +991,7 @@ func (m *OS) fullscreenFastWindow() (*terminal.Window, bool) {
 	// it reserves any columns a lone window no longer fills the screen, so fall
 	// back to the compositor (which draws the sidebar and clips the pane to the
 	// content region). Cheapest correct v1; can be optimised later.
-	if m.GetSidebarWidth() > 0 || m.secondarySidebarWidth() > 0 {
+	if !direct && (m.GetSidebarWidth() > 0 || m.secondarySidebarWidth() > 0) {
 		return nil, false
 	}
 	if m.KittyPassthrough != nil && m.KittyPassthrough.HasPlacements() {
@@ -989,8 +1030,12 @@ func (m *OS) fullscreenFastWindow() (*terminal.Window, bool) {
 	if own := m.OwnLayoutReserve(); m.GetTopMargin() != own.Top || m.GetBottomMargin() != own.Bottom {
 		return nil, false
 	}
-	rw, topMargin, usableH := m.GetRenderWidth(), m.GetTopMargin(), m.GetUsableHeight()
-	if window.X != 0 || window.Y != topMargin || window.Width != rw || window.Height != usableH {
+	// The content area: the whole width, or the columns the rails leave.
+	left, cw, topMargin, usableH := 0, m.GetRenderWidth(), m.GetTopMargin(), m.GetUsableHeight()
+	if direct {
+		left, cw = m.GetLeftMargin(), m.GetContentWidth()
+	}
+	if window.X != left || window.Y != topMargin || window.Width != cw || window.Height != usableH {
 		return nil, false
 	}
 	// The pane, chrome and dock backgrounds are painted into the frame string
@@ -1035,6 +1080,38 @@ func (m *OS) focusedBorderColor(state color.Color) color.Color {
 	return theme.BorderFocusedWindowOn(m.host.bg)
 }
 
+// paneBorderColor is the colour a pane's border is drawn in: the one rule the
+// compositor and the fullscreen fast path share. The focused pane wears its
+// state, mode or session colour; a pane multi copy parked drops the
+// multifocus colour; a multifocused pane wears the multifocus colour; and any
+// other pane wears the session's quiet tint when the session has one. byState
+// says the colour is the focused pane's state colour, which no gradient
+// replaces.
+func (m *OS) paneBorderColor(window *terminal.Window, isFocused, isMultifocused bool) (c color.Color, byState bool) {
+	switch {
+	case isFocused:
+		state := m.focusedStateBorder(window)
+		return m.focusedBorderColor(state), state != nil
+	case m.MultiCopyParked(window.ID):
+		// A pane multi copy mode's search found nothing in drops the
+		// multifocus colour: it is out of the selection until a search
+		// finds something in it.
+		return theme.BorderUnfocusedOn(m.host.bg), false
+	case isMultifocused:
+		return theme.BorderMultifocus(), false
+	}
+	return m.unfocusedBorderColor(), false
+}
+
+// unfocusedBorderColor is the border of a pane that is not focused: the
+// session's quiet tint when the session has one, else the theme's colour.
+func (m *OS) unfocusedBorderColor() color.Color {
+	if _, _, quiet, tinted := m.sessionBorderTint(); tinted {
+		return quiet
+	}
+	return theme.BorderUnfocusedOn(m.host.bg)
+}
+
 // focusedStateBorder is the focused pane's border for a state with a colour
 // of its own: border.copy in copy mode, the info colour in nest mode,
 // status.attention while the pane's agent waits for input. Nil when the pane
@@ -1071,21 +1148,8 @@ func (m *OS) buildFullscreenFrame(window *terminal.Window) string {
 	m.pruneWindowButtonRects()
 
 	isFocused := m.FocusedWindow >= 0 && m.FocusedWindow < len(m.Windows) && m.Windows[m.FocusedWindow] == window
-	var borderColorObj color.Color
-	var stateColor color.Color
-	if isFocused {
-		stateColor = m.focusedStateBorder(window)
-	}
-	switch {
-	case stateColor != nil:
-		borderColorObj = stateColor
-	case isFocused && m.Mode == TerminalMode:
-		borderColorObj = theme.BorderFocusedTerminalOn(m.host.bg)
-	case isFocused:
-		borderColorObj = theme.BorderFocusedWindowOn(m.host.bg)
-	default:
-		borderColorObj = theme.BorderUnfocusedOn(m.host.bg)
-	}
+	isMultifocused := len(m.MultifocusSet) > 0 && m.MultifocusSet[window.ID]
+	borderColorObj, _ := m.paneBorderColor(window, isFocused, isMultifocused)
 
 	windowIndex := -1
 	for i := range m.Windows {
@@ -1162,18 +1226,24 @@ func (m *OS) View() tea.View {
 	if notice := m.ExitNotice(); notice != "" {
 		view.SetContent(notice + "\n")
 		view.AltScreen = false
+		if m.screen != nil {
+			// The screen leaves the alternate screen; the reason stays
+			// below it on the terminal, as Bubble Tea's inline frame left it.
+			m.screen.Close()
+			m.screen.Print(view.Content)
+		}
 		return view
 	}
 
 	// The crash overlay, drawn before anything else and instead of everything
 	// else.
 	//
-	// It is placed here, above the frame cache and above composeFrame, because
+	// It is placed here, above the frame cache and above composeView, because
 	// this is the only point in the render path that is independent of the state
 	// that broke. RenderCrashScreen takes a snapshot and two ints and reads no
 	// model at all, so it draws the same whether the compositor is sound or is
 	// the thing that just panicked. Routing it through renderOverlays instead,
-	// the way every picker goes, would put it back inside composeFrame and it
+	// the way every picker goes, would put it back inside composeView and it
 	// would panic on the way to reporting a panic.
 	//
 	// m.Width and m.Height rather than GetRenderWidth and GetRenderHeight for
@@ -1242,7 +1312,7 @@ func (m *OS) View() tea.View {
 		m.pointerMotionPending = false
 		m.lastInteractionRender = time.Now()
 		m.zenHidden = m.zenBordersHidden(false)
-		view.SetContent(content)
+		view.SetContent(string(content))
 		return true
 	}
 
@@ -1254,7 +1324,10 @@ func (m *OS) View() tea.View {
 	// cursor was. Such a frame is composed again rather than reused: the box
 	// must never cover the cursor the same frame shows.
 	if cur, _ := m.viewCursor(); m.renderSkipped && m.cachedViewContent != "" && !m.pipCoversCursor(cur) {
-		view.SetContent(m.cachedViewContent)
+		view.SetContent(string(m.cachedViewContent))
+		if m.frameBuffersReleaseDue && m.frameRate.idle {
+			m.releaseFrameBuffers()
+		}
 	} else if !compose() {
 		return m.crashView()
 	}
@@ -1310,7 +1383,9 @@ func (m *OS) View() tea.View {
 	// to the last, with the cursor where it was, has nothing to write: that
 	// is every frame a pane streaming kitty graphics composes, and asking
 	// for it cost a timer and a wakeup each.
-	if cur := cursorState(view.Cursor); composed || cur != m.frameRate.lastCursor {
+	if m.screen != nil {
+		m.screen.Flush(view, composed)
+	} else if cur := cursorState(view.Cursor); composed || cur != m.frameRate.lastCursor {
 		m.frameRate.lastCursor = cur
 		m.kickFlush()
 	}
@@ -1383,9 +1458,9 @@ func (m *OS) flushGraphicsForView() {
 	// been told the new size yet, so it smears across the panes for the length
 	// of the drag. Hiding keeps the image data resident, so the gesture ending
 	// puts it back with no round trip to whatever drew it.
-	hideImages := m.Resizing || m.ShowHelp || m.ShowCommandPalette || m.ShowLauncher || m.ShowSessionSwitcher || m.ShowAgentMail || m.ShowInbox ||
-		m.ShowWorkspaceSwitcher || m.gotoPicker.open || m.buffers.open || m.navigator.open || m.ShowLayoutPicker || m.ShowHostPicker || m.ShowQuitMenu || m.DaemonRestartOpen() || m.ShowScrollbackBrowser ||
-		m.ShowLogs || m.msgView.open || m.ShowCacheStats || m.ShowAggregateView ||
+	hideImages := m.Resizing || m.ShowHelp || m.ShowCommandPalette || m.ShowLauncher || m.ShowAgentMail || m.ShowInbox ||
+		m.gotoPicker.open || m.buffers.open || m.navigator.open || m.ShowLayoutPicker || m.ShowHostPicker || m.ShowQuitMenu || m.DaemonRestartOpen() || m.ShowScrollbackBrowser ||
+		m.ShowLogs || m.msgView.open || m.ShowCacheStats ||
 		m.ShowSettings || m.ShowThemePicker || m.themeEditor.open || m.presetPicker.open || m.ShowKeybindManager || m.ShowAccentPicker || m.ShowTapeManager || m.ShowTapeReview ||
 		m.ShotPreview.Open || m.review.open || m.quickLook.open
 	if m.KittyPassthrough != nil {

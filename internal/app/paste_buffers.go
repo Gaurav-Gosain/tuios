@@ -14,10 +14,12 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/pastebuf"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
+	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
 // Paste buffers: the yanks tuios keeps to paste again, after tmux's.
@@ -54,13 +56,13 @@ type PasteBufferItem struct {
 
 // bufferChooser is the state of the buffer chooser overlay.
 type bufferChooser struct {
-	open     bool
-	items    []PasteBufferItem
-	selected int
-	scroll   int
-	loading  bool
-	err      string
-	gen      uint64
+	open  bool
+	items []PasteBufferItem
+	// list is the chooser's cursor and window.
+	list    listnav.State
+	loading bool
+	err     string
+	gen     uint64
 	// target is the pane focused when the chooser opened, which its paste
 	// goes to.
 	target string
@@ -124,26 +126,9 @@ func (m *OS) localBuffers() *pastebuf.Store {
 }
 
 // buffersInDaemon reports whether this client keeps its buffers in the
-// daemon: it has one, and the daemon has the buffer verbs.
+// daemon: it has one.
 func (m *OS) buffersInDaemon() bool {
-	return m.IsDaemonSession && !m.buffersDaemonOld
-}
-
-// isUnknownVerb reports whether err is a daemon's unknown_verb: a daemon from
-// before the buffer verbs.
-func isUnknownVerb(err error) bool {
-	var coded interface{ ErrorCode() string }
-	return errors.As(err, &coded) && coded.ErrorCode() == "unknown_verb"
-}
-
-// noteOldDaemon switches this client to its own store, for a daemon that
-// answered unknown_verb. It says so once.
-func (m *OS) noteOldDaemon() {
-	if m.buffersDaemonOld {
-		return
-	}
-	m.buffersDaemonOld = true
-	m.LogInfo("The daemon has no paste buffers. This client keeps its own until the daemon restarts on this version.")
+	return m.IsDaemonSession
 }
 
 // bufferCall makes one buffer verb call to this machine's daemon.
@@ -220,14 +205,8 @@ func (m *OS) saveLocalBuffer(text string) {
 	}
 }
 
-// handlePasteBufferSaveFailed logs a yank the daemon did not keep, and keeps
-// it here when the daemon is too old to keep it.
+// handlePasteBufferSaveFailed logs a yank the daemon did not keep.
 func (m *OS) handlePasteBufferSaveFailed(msg PasteBufferSaveFailedMsg) {
-	if isUnknownVerb(msg.Err) {
-		m.noteOldDaemon()
-		m.saveLocalBuffer(msg.Text)
-		return
-	}
 	m.LogInfo("Paste buffer not kept: %v", msg.Err)
 }
 
@@ -346,10 +325,6 @@ func (m *OS) releasePasteHold() tea.Cmd {
 func (m *OS) handlePasteBufferFetched(msg PasteBufferFetchedMsg) tea.Cmd {
 	d := m.Settings.NotificationDuration
 	if msg.Err != nil {
-		if isUnknownVerb(msg.Err) && m.buffersInDaemon() {
-			m.noteOldDaemon()
-			return m.pasteBufferNamed(msg.asked, msg.Window, msg.version)
-		}
 		if isChangedErr(msg.Err) {
 			m.ShowNotification("Buffer "+msg.Name+" changed after the list showed it. Nothing was pasted.", "warning", d)
 			return nil
@@ -488,10 +463,6 @@ func (m *OS) handlePasteBuffersLoaded(msg PasteBuffersLoadedMsg) {
 	if !m.buffers.open || msg.Gen != m.buffers.gen {
 		return
 	}
-	if msg.Err != nil && isUnknownVerb(msg.Err) && m.buffersInDaemon() {
-		m.noteOldDaemon()
-		msg = PasteBuffersLoadedMsg{Gen: msg.Gen, Items: bufferItems(m.localBuffers().List(nil))}
-	}
 	m.buffers.loading = false
 	m.buffers.err = ""
 	if msg.Err != nil {
@@ -499,7 +470,7 @@ func (m *OS) handlePasteBuffersLoaded(msg PasteBuffersLoadedMsg) {
 		return
 	}
 	m.buffers.items = msg.Items
-	m.buffers.selected = clampInt(m.buffers.selected, 0, max(len(msg.Items)-1, 0))
+	m.buffers.list.Cursor = clampInt(m.buffers.list.Cursor, 0, max(len(msg.Items)-1, 0))
 }
 
 // BufferChooserOpen reports whether the buffer chooser is up.
@@ -511,20 +482,17 @@ func (m *OS) CloseBufferChooser() {
 }
 
 // BufferChooserSelected is the chooser's selected row.
-func (m *OS) BufferChooserSelected() int { return m.buffers.selected }
-
-// BufferChooserItems is the chooser's rows.
-func (m *OS) BufferChooserItems() []PasteBufferItem { return m.buffers.items }
+func (m *OS) BufferChooserSelected() int { return m.buffers.list.Cursor }
 
 // BufferChooserMove steps the chooser's selection.
 func (m *OS) BufferChooserMove(delta int) {
-	m.moveListSelection(&m.buffers.selected, &m.buffers.scroll, len(m.buffers.items), bufferChooserRows, delta)
+	m.buffers.list.Move(delta, len(m.buffers.items), bufferChooserRows, m.listWraps(), nil)
 }
 
 // BufferChooserSelect puts the chooser's selection on row idx.
 func (m *OS) BufferChooserSelect(idx int) {
 	if idx >= 0 && idx < len(m.buffers.items) {
-		m.buffers.selected = idx
+		m.buffers.list.Cursor = idx
 	}
 }
 
@@ -544,7 +512,7 @@ func (m *OS) BufferChooserActivate(idx int) tea.Cmd {
 
 // BufferChooserDelete deletes the buffer on the selected row.
 func (m *OS) BufferChooserDelete() tea.Cmd {
-	idx := m.buffers.selected
+	idx := m.buffers.list.Cursor
 	if idx < 0 || idx >= len(m.buffers.items) {
 		return nil
 	}
@@ -552,7 +520,7 @@ func (m *OS) BufferChooserDelete() tea.Cmd {
 	// list loaded stays.
 	name, version := m.buffers.items[idx].Name, m.buffers.items[idx].Version
 	m.buffers.items = append(m.buffers.items[:idx:idx], m.buffers.items[idx+1:]...)
-	m.buffers.selected = clampInt(idx, 0, max(len(m.buffers.items)-1, 0))
+	m.buffers.list.Cursor = clampInt(idx, 0, max(len(m.buffers.items)-1, 0))
 	if !m.buffersInDaemon() {
 		_, err := m.localBuffers().Delete(name, version, nil)
 		m.handlePasteBufferDeleted(PasteBufferDeletedMsg{Name: name, Err: err})
@@ -583,7 +551,7 @@ func (m *OS) handlePasteBufferDeleted(msg PasteBufferDeletedMsg) {
 func (m *OS) renderBufferChooser() (string, overlay.Geometry, []overlayRowHit) {
 	items := m.buffers.items
 	if len(items) > 0 {
-		m.buffers.selected = clampInt(m.buffers.selected, 0, len(items)-1)
+		m.buffers.list.Cursor = clampInt(m.buffers.list.Cursor, 0, len(items)-1)
 	}
 	empty := "No paste buffers. A yank in copy mode adds one."
 	if m.buffers.err != "" {
@@ -594,8 +562,8 @@ func (m *OS) renderBufferChooser() (string, overlay.Geometry, []overlayRowHit) {
 		Width:      bufferChooserWidth,
 		MaxVisible: bufferChooserRows,
 		Count:      len(items),
-		Selected:   m.buffers.selected,
-		Scroll:     &m.buffers.scroll,
+		Selected:   m.buffers.list.Cursor,
+		Scroll:     &m.buffers.list.Scroll,
 		EmptyMsg:   empty,
 		Pending:    m.buffers.loading,
 		Hints: []overlay.Hint{
@@ -616,7 +584,7 @@ func (m *OS) renderBufferChooser() (string, overlay.Geometry, []overlayRowHit) {
 // cut to bufferPaneTagCells. A pane's title is the pane's to choose, so it
 // can never push the buffer's own fields off the row.
 func bufferChooserRow(b PasteBufferItem, selected bool, rowBg color.Color, pal overlay.Palette, width int) string {
-	size := byteSize(b.Bytes)
+	size := units.Bytes(int64(b.Bytes))
 	nameColor, sampleColor := pal.FgMute, pal.FgDim
 	if selected {
 		nameColor, sampleColor = pal.Accent, pal.Fg
@@ -655,17 +623,4 @@ const (
 // space or control characters made one space.
 func paneTagTitle(title string) string {
 	return strings.Join(strings.Fields(printableTitle(title)), " ")
-}
-
-// byteSize is a buffer size as a short label.
-func byteSize(n int) string {
-	switch {
-	case n >= 1<<20:
-		return fmt.Sprintf("%.1f MiB", float64(n)/(1<<20))
-	case n >= 1<<10:
-		return fmt.Sprintf("%.1f KiB", float64(n)/(1<<10))
-	case n == 1:
-		return "1 byte"
-	}
-	return fmt.Sprintf("%d bytes", n)
 }

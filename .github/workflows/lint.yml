@@ -5,7 +5,8 @@ name: Lint
 # go vet on the platforms the release builds for but no test job runs on, and
 # goimports, gopls and the go fix modernizers on the files a pull request
 # changed (scripts/check.sh, which `just check` runs locally).
-# The unit test workflow covers gofmt, tidy and vet on linux.
+# The unit test workflow covers gofmt and tidy. golangci-lint's govet is the
+# vet of the linux build.
 
 # A pull request and a push to main call this workflow from ci.yml, which
 # runs it when a Go file, an embedded file or a module file changed.
@@ -120,6 +121,38 @@ jobs:
           working-directory: sketch
           args: --timeout 10m
 
+      - name: golangci-lint (acp)
+        if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' acp ')
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.14.0
+          working-directory: acp
+          args: --timeout 10m
+
+      - name: golangci-lint (harness)
+        if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' harness ')
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.14.0
+          working-directory: harness
+          args: --timeout 10m
+
+      - name: golangci-lint (progresume)
+        if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' progresume ')
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.14.0
+          working-directory: progresume
+          args: --timeout 10m
+
+      - name: golangci-lint (nitpick)
+        if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' nitpick ')
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: v2.14.0
+          working-directory: nitpick
+          args: --timeout 10m
+
   sanity:
     name: govulncheck, BOM, goimports, gopls and modernizers
     # Small checks that each took longer to set up than to run, in one job:
@@ -191,15 +224,15 @@ jobs:
           fi
 
   cross-vet:
-    name: go vet (darwin, windows, freebsd, openbsd)
+    name: go vet (every OS but linux)
     if: inputs.vet != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # The release targets besides linux, which go-test.yml vets. A test file
+    # The release targets besides linux, which golangci-lint vets. A test file
     # that uses a unix-only syscall without a build tag breaks these and
-    # nothing else. One job vets all four: each vet takes under half a minute,
-    # and a job of its own spent as long again on setup and held a runner
-    # that other pull requests wait for.
+    # nothing else. One job vets all four, side by side: each vet takes under
+    # half a minute, and a job of its own spent as long again on setup and
+    # held a runner that other pull requests wait for.
     steps:
       - uses: actions/checkout@v7
 
@@ -209,14 +242,31 @@ jobs:
           cache-id: vet-cross
 
       - name: Vet
+        # The four vets run side by side. Each one type-checks the tree for
+        # its GOOS, and one after another they took 130 to 225 s with a warm
+        # cache. Each output is printed in a group of its own when all end.
         run: |
+          pkgs="./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/... ./acp/... ./harness/... ./nitpick/... ./progresume/..."
+          goos_list=$(grep -v '^#' scripts/platforms.txt | grep -vx linux)
+          pids=()
+          for goos in $goos_list; do
+            # $pkgs is split on purpose: one argument per pattern.
+            # shellcheck disable=SC2086
+            GOOS=$goos go vet $pkgs > "$RUNNER_TEMP/vet-$goos.log" 2>&1 &
+            pids+=("$!")
+          done
           status=0
-          for goos in darwin windows freebsd openbsd; do
+          i=0
+          for goos in $goos_list; do
+            rc=0
+            wait "${pids[$i]}" || rc=$?
+            i=$((i + 1))
             echo "::group::go vet (GOOS=$goos)"
-            if ! GOOS=$goos go vet ./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/...; then
+            cat "$RUNNER_TEMP/vet-$goos.log"
+            echo "::endgroup::"
+            if [ "$rc" -ne 0 ]; then
               status=1
               echo "::error title=go vet failed::go vet failed for GOOS=$goos"
             fi
-            echo "::endgroup::"
           done
           exit $status

@@ -9,10 +9,11 @@
 #   - $CHANGES_BASE when set (a local run, or the replay of an old change);
 #   - on a pull_request event, HEAD^1, because the checkout is the merge of
 #     the head into the base;
-#   - on a push, $CHANGES_BEFORE (github.event.before), but only for the five
-#     jobs that a push to main always filtered by path: ghostty, learn_web,
-#     clienttests, docker and nix. Every other job runs in full on main;
-#   - every other event runs everything.
+#   - on a push, $CHANGES_BEFORE (github.event.before), but only for the six
+#     jobs that a push to main filters by path: ghostty, learn_web,
+#     clienttests, docker, nix and spec. Every other job runs in full on main;
+#   - every other event runs everything, and so does CHANGES_FULL=true (a
+#     pull request with the full-suite label).
 #
 # The rule is the same as e2e/tui/testselect: a path that no rule here names
 # and that is in no Go package runs everything. So do a change to a go.mod,
@@ -29,21 +30,23 @@
 #   vet           "true" when one changed outside e2e/: vet, golangci-lint
 #                 and govulncheck too. They do not read the e2e module.
 #   lint_libs     library folders to lint, "all", or "none"
-#   unit app_session isolation windows macos sketch_fma pins ghostty
-#   learn_web clienttests docker nix binary_size
-#                 "true" or "false", one per job
+#   unit app_session windows macos sketch_fma pins ghostty
+#   learn_web clienttests docker nix binary_size mixed_versions spec
+#                 "true" or "false", one per job. spec is the Lean models of
+#                 the task cards (spec/tasks) and of the pane grants
+#                 (spec/grants), and their differential tests
 #   lib_alone     JSON list of the "alone" library jobs: vt, sketch, small
 set -uo pipefail
 
-ALL=(./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/...)
-LIBS=(progstatus vt swatch shot tml plot loom sketch)
+ALL=(./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/... ./acp/... ./harness/... ./nitpick/... ./progresume/...)
+LIBS=(progstatus vt swatch shot tml plot loom sketch acp harness nitpick progresume)
 WINDOWS=(./internal/shimlink/ ./internal/herdrplugin/ ./internal/stopevent/ ./internal/herdrcli/ ./cmd/tuios-web/ ./internal/transcriptview/ ./internal/winacl/ ./internal/ptyspawn/ ./cmd/tuios/ ./internal/app/)
 MACOS=(./internal/transcriptview/ ./internal/herdrplugin/ ./internal/session/)
 WASM=(./cmd/tuios-wasm/... ./internal/webshell/ ./internal/learn/)
 SELF=$(dirname "$0")
 
 declare -A out=()
-order=(pkgs ghostty_pkgs go vet lint_libs unit app_session isolation windows macos sketch_fma pins lib_alone ghostty learn_web clienttests docker nix binary_size)
+order=(pkgs ghostty_pkgs go vet lint_libs unit app_session windows macos sketch_fma pins lib_alone ghostty learn_web clienttests docker nix binary_size mixed_versions spec)
 emit() {
 	local k
 	for k in "${order[@]}"; do
@@ -60,8 +63,10 @@ everything() {
 	emit
 }
 
-# The five jobs a push to main ran only on a path match keep that rule.
-pathgated=(ghostty learn_web clienttests docker nix)
+[ "${CHANGES_FULL:-}" != true ] || everything "the pull request has the full-suite label"
+
+# The jobs a push to main runs only on a path match. spec also runs nightly.
+pathgated=(ghostty learn_web clienttests docker nix spec)
 push=false
 base=${CHANGES_BASE:-}
 if [ -z "$base" ]; then
@@ -102,28 +107,48 @@ in_pkg() {
 	done
 	return 1
 }
+# The Go files the grants model describes (spec/grants/go-files.txt).
+declare -A grantfiles=()
+while IFS= read -r g; do
+	case $g in '' | '#'*) ;; *) grantfiles[$g]=1 ;; esac
+done <"$SELF/../spec/grants/go-files.txt"
 while IFS= read -r p; do
 	# pkg: "must" when the path has to sit in a Go package, "may" when it
 	# counts only if it does, "no" when the rule above said all it changes.
 	pkg=must
+	# The Lean model of the task cards, and the Go code it describes: the
+	# card's move, its types and refusals, the automatic moves, and the
+	# differential test.
+	case $p in internal/session/task_move.go | internal/session/task.go | internal/session/task_auto.go | internal/session/task_move_spec_test.go) f[spec]=1 ;; esac
+	# The Lean model of the pane grants and verb scopes, and the Go code it
+	# describes. spec/grants/go-files.sh derives the list from what the
+	# differential test reaches, and the spec job checks it is current.
+	[ -n "${grantfiles[$p]:-}" ] && f[spec]=1
 	case $p in
 	# Files no job reads.
-	.github/ISSUE_TEMPLATE/* | .github/PULL_REQUEST_TEMPLATE/* | .github/contributors-exclude | .github/dependabot.yml | .github/flaky-tests.txt) pkg=no ;;
+	.github/ISSUE_TEMPLATE/* | .github/PULL_REQUEST_TEMPLATE/* | .github/contributors-exclude | .github/dependabot.yml) pkg=no ;;
 	# Workflows no job of ci.yml runs: e2e-tui.yml selects its own tests, and
 	# the rest never run on a pull request.
 	.github/workflows/e2e-tui.yml | .github/workflows/e2e-tui-map.yml | .github/workflows/e2e-kitty.yml | .github/workflows/fuzz.yml | .github/workflows/release.yml | .github/workflows/docker-publish.yml | .github/workflows/update-nix.yml | .github/workflows/contributors.yml | .github/workflows/star-history.yml | .github/workflows/issue-labeler.yml) pkg=no ;;
 	.github/*) everything "$p changed" ;;
-	scripts/ci-changes.sh | scripts/go-test-affected.sh | scripts/go-test-lanes.sh | scripts/go-test-lanes-test.sh | scripts/retry-flaky.sh) everything "$p changed" ;;
+	scripts/ci-changes.sh | scripts/go-test-affected.sh | scripts/go-test-lanes.sh | scripts/go-test-lanes-test.sh) everything "$p changed" ;;
 	scripts/library-pins.sh) f[pins]=1 f[go]=1 pkg=no ;;
 	scripts/binary-size.sh | scripts/binary-size-report.sh) f[binary_size]=1 pkg=no ;;
-	scripts/check.sh) f[go]=1 pkg=no ;;
+	scripts/check.sh | scripts/platforms.txt) f[go]=1 pkg=no ;;
+	# The noinline list sets the GOFLAGS of every shipped or measured build of
+	# cmd/tuios: binary size, the image and the mixed-version build. The
+	# internal/lint tests check the
+	# list and every build path that reads it.
+	scripts/noinline-packages.txt | scripts/goflags.sh) f[binary_size]=1 f[docker]=1 f[mixed]=1 f[go]=1 f[lint_tests]=1 pkg=no ;;
 	scripts/ghostty-lib.sh | scripts/minisign/*) f[ghostty]=1 pkg=no ;;
+	scripts/e2e-mixed-versions.sh) f[mixed]=1 pkg=no ;;
 	scripts/e2e-*.sh | scripts/fuzz-target.sh | scripts/contributors*.sh | scripts/contributors-mosaic.go | scripts/star-history.sh | scripts/rebase.sh | scripts/vt-rename.sh | scripts/install.sh | scripts/zigcc/*) pkg=no ;;
 	scripts/*) everything "$p is a script no rule names" ;;
 	Dockerfile | .dockerignore) f[docker]=1 pkg=no ;;
 	flake.nix | flake.lock | tuios.nix | nix/*) f[nix]=1 pkg=no ;;
 	.golangci.yml) f[go]=1 f[vet]=1 f[lint_all]=1 pkg=no ;;
 	clienttests/*) f[clienttests]=1 pkg=no ;;
+	spec/*) f[spec]=1 pkg=no ;;
 	go.mod | */go.mod | go.sum | */go.sum | go.work | go.work.sum)
 		# A change beyond the pins runs everything (go-test-affected.sh
 		# prints "all"). Every module file is part of the Nix vendor hash and
@@ -134,6 +159,8 @@ while IFS= read -r p; do
 		;;
 	# The end-to-end module: only its Go code is formatted, vetted and tidied
 	# here. e2e-tui.yml selects its tests.
+	# The mixed-version tests also run against the previous minor release.
+	e2e/tui/multiclient_mixed_versions_test.go | e2e/tui/agent_subagent_list_test.go | e2e/tui/upgrade_confirm_test.go) f[go]=1 f[mixed]=1 pkg=no ;;
 	e2e/*.go) f[go]=1 pkg=no ;;
 	e2e/*) pkg=no ;;
 	examples/*.tape) f[unit]=1 pkg=may ;;
@@ -159,12 +186,18 @@ while IFS= read -r p; do
 		[ "$top" != "$l" ] || f[lib_$l]=1
 	done
 	[ "$top" != cmd ] || f[docker]=1
+	# The CI plugin is a module of its own that tuios does not import. The
+	# small library job tests it.
+	case $p in plugins/ci/*) f[plugin_ci]=1 ;; esac
 	case $p in cmd/tuios-web/* | internal/app/* | internal/input/* | internal/config/*) f[clienttests]=1 ;; esac
 	[ "$top" != vt ] || f[ghostty]=1
 	# Test files and test data never reach the binary.
 	case $p in *_test.go | */testdata/*) ;; *) f[bin_src]=1 ;; esac
 done <<<"$changed"
 for l in "${LIBS[@]}"; do
+	# tuios does not import nitpick, so a change there reaches neither the
+	# image nor the clients.
+	[ "$l" = nitpick ] && { [ -z "${f[lib_$l]:-}" ] || f[pins]=1; continue; }
 	if [ -n "${f[lib_$l]:-}" ]; then f[docker]=1 f[clienttests]=1 f[pins]=1; fi
 done
 
@@ -196,6 +229,12 @@ for n in pkgs win mac wasm gpk bin bindarwin; do
 done
 pkgs=$(cat "$tmp/pkgs") win=$(cat "$tmp/win") mac=$(cat "$tmp/mac") wasm=$(cat "$tmp/wasm")
 gpk=$(cat "$tmp/gpk") bin=$(cat "$tmp/bin") bindarwin=$(cat "$tmp/bindarwin")
+# go-test-affected.sh finds a test that reads a changed file only by a "../"
+# path in the same file. The internal/lint tests read from the repository
+# root, so a rule above names them.
+if [ -n "${f[lint_tests]:-}" ]; then
+	pkgs=$(printf '%s\n%s\n' "$pkgs" github.com/Gaurav-Gosain/tuios/internal/lint | grep . | sort -u)
+fi
 
 # The packages whose tests link the emulator, as ghostty-vt.yml finds them.
 vtlinked=$(go list -tags ghostty -test -f '{{.ForTest}} {{join .Deps " "}}' "${ALL[@]}" 2>/dev/null |
@@ -213,7 +252,6 @@ out[vet]=$(tf "${f[vet]:-}")
 rest=$(grep -vE '/internal/(app|session)$' <<<"$pkgs")
 out[unit]=$(tf "${f[go]:-}${f[unit]:-}$rest")
 out[app_session]=$(tf "$(grep -E '/internal/(app|session)$' <<<"$pkgs")")
-out[isolation]=$(tf "$(grep -E '^github.com/Gaurav-Gosain/tuios/(internal|cmd|pkg)/' <<<"$pkgs")")
 out[windows]=$(tf "$win")
 out[macos]=$(tf "$mac")
 out[sketch_fma]=$(tf "$(grep -E '^tuios.dev/sketch(/|$)' <<<"$pkgs")")
@@ -222,6 +260,18 @@ out[learn_web]=$(tf "$wasm")
 out[clienttests]=$(tf "${f[clienttests]:-}")
 out[docker]=$(tf "${f[docker]:-}")
 out[nix]=$(tf "${f[nix]:-}")
+# The previous minor release talks to this build over the session package's
+# wire, and the pane snapshot crosses it as vt/snapshot. The job runs when a
+# changed Go file, not a test, is in a package the two build from.
+wire=""
+dirs=$(grep -E '\.go$' <<<"$changed" | grep -v '_test\.go$' | xargs -r -n1 dirname | sort -u | sed 's|^|./|')
+if [ -n "$dirs" ]; then
+	chpk=$(go list $dirs 2>/dev/null | sort -u)
+	wdeps=$(go list -deps ./internal/session ./vt/snapshot 2>/dev/null | sort -u) || everything "go list failed for the wire packages"
+	wire=$(comm -12 <(grep . <<<"$chpk") <(grep . <<<"$wdeps"))
+fi
+out[mixed_versions]=$(tf "${f[mixed]:-}$wire")
+out[spec]=$(tf "${f[spec]:-}")
 out[binary_size]=$(tf "${f[binary_size]:-}${f[bin_src]:+$bin$bindarwin}$($modfiles && echo y)")
 
 # A library is linted, and tested alone, when one of its packages changed or
@@ -235,9 +285,11 @@ out[lint_libs]=$(list "${lint[*]:-}")
 [ -z "${f[lint_all]:-}" ] || out[lint_libs]=all
 [ -z "${f[lib_vt]:-}" ] || alone+=('"vt"')
 [ -z "${f[lib_sketch]:-}" ] || alone+=('"sketch"')
-for l in progstatus swatch shot tml plot loom; do
-	if [ -n "${f[lib_$l]:-}" ]; then alone+=('"small"'); break; fi
+small=${f[plugin_ci]:-}
+for l in progstatus swatch shot tml plot loom acp harness nitpick progresume; do
+	[ -z "${f[lib_$l]:-}" ] || small=1
 done
+[ -z "$small" ] || alone+=('"small"')
 if $modfiles; then alone=('"vt"' '"sketch"' '"small"'); fi
 out[lib_alone]="[$(
 	IFS=,
@@ -245,7 +297,7 @@ out[lib_alone]="[$(
 )]"
 out[pins]=$(tf "${f[pins]:-}")
 
-# A push to main runs every job but the five that filtered by path there.
+# A push to main runs every job but the ones that filter by path there.
 if $push; then
 	for k in "${order[@]}"; do
 		case " ${pathgated[*]} " in *" $k "*) continue ;; esac

@@ -199,11 +199,39 @@ const (
 	// (PluginUIPayload), to the clients that read MsgPluginApprovals. See
 	// plugin_ui.go.
 	MsgPluginUI
+	// MsgPrompt carries the open prompt, or a mark that it closed
+	// (PromptPayload). The daemon sends it only to a client whose hello set
+	// Prompts. An older client sends none and is sent none. See prompt.go.
+	MsgPrompt
+	// MsgClientTheme reports the theme a TUI client shows, previews from the
+	// theme picker included (ClientThemePayload). The daemon publishes it as a
+	// theme event. A client sends it only to a daemon whose welcome set
+	// ThemeEvents. See theme_event.go.
+	MsgClientTheme
+	// MsgReadHistory asks for history lines of a pane by number
+	// (ReadHistoryPayload), and MsgHistoryPage answers it. A client sends it
+	// only when both sides listed FeatureRemoteHistory. See pty_history.go.
+	MsgReadHistory
+	MsgHistoryPage
+	// MsgPTYFrame is one frame of a pane the client is behind on
+	// (PTYFramePayload), sent in place of its bytes. MsgPTYLag is the
+	// client's report that it is behind on a pane (PTYLagPayload). Both only
+	// when both sides listed FeaturePTYFrames. See pty_frames.go.
+	MsgPTYFrame
+	MsgPTYLag
+	// MsgPTYFrameDrawn is the client's report that it drew a frame of a pane
+	// (PTYFrameDrawnPayload). Only when both sides listed
+	// FeaturePTYFrameAcks. See pty_frames.go.
+	MsgPTYFrameDrawn
 	// MsgScrollColumns carries one workspace's scrolling layout columns as a
 	// client just shaped them, as an op the daemon applies and versions. A
 	// client sends it only to a daemon whose welcome set ScrollColumnOps. See
 	// scroll_columns.go.
 	MsgScrollColumns
+
+	// msgTypeEnd is one past the last message type. It stays last: a type
+	// added above it is walked by the tests that sweep every type.
+	msgTypeEnd
 )
 
 // DaemonUpgradingPayload is the body of MsgDaemonUpgrading: the version the
@@ -260,13 +288,12 @@ type Message struct {
 
 // HelloPayload is sent by client on initial connection.
 type HelloPayload struct {
-	Version        string `json:"version"`                   // Client version
-	Term           string `json:"term"`                      // TERM environment variable
-	ColorTerm      string `json:"color_term"`                // COLORTERM environment variable
-	Shell          string `json:"shell"`                     // Preferred shell
-	Width          int    `json:"width"`                     // Terminal width
-	Height         int    `json:"height"`                    // Terminal height
-	PreferredCodec string `json:"preferred_codec,omitempty"` // Always "gob"; kept for older daemons
+	Version   string `json:"version"`    // Client version
+	Term      string `json:"term"`       // TERM environment variable
+	ColorTerm string `json:"color_term"` // COLORTERM environment variable
+	Shell     string `json:"shell"`      // Preferred shell
+	Width     int    `json:"width"`      // Terminal width
+	Height    int    `json:"height"`     // Terminal height
 	// Graphics capabilities from client's terminal
 	PixelWidth    int    `json:"pixel_width,omitempty"`    // Terminal width in pixels
 	PixelHeight   int    `json:"pixel_height,omitempty"`   // Terminal height in pixels
@@ -283,16 +310,20 @@ type HelloPayload struct {
 	// glyphs when its terminal has neither sixel nor kitty graphics. Such a
 	// client shows the image, so the panes are told they can draw sixel.
 	SymbolImages bool `json:"symbol_images,omitempty"`
+	// Features is what the client can do beyond the protocol version. See
+	// features.go.
+	Features []string `json:"features,omitempty"`
 	// Protocol is the wire protocol version the client speaks. Zero means a
 	// client that predates the field, which is read as LegacyProtocolVersion:
 	// gob ignores a field the peer does not know, so silence here is age, not
 	// disagreement.
 	Protocol int `json:"protocol,omitempty"`
-	// LayoutTreeOps says the client sends BSP trees as MsgLayoutTree ops. A
-	// client that predates the op leaves it false, and while such a client is
-	// attached to a session the daemon turns the ops off for every client
-	// there. See Session.SetLayoutTreeOps.
-	LayoutTreeOps bool `json:"layout_tree_ops,omitempty"`
+	// LayoutTreeOps says the client sends BSP trees as MsgLayoutTree ops, and
+	// ScratchWorkspaces that it shows a scratch group from its own workspace.
+	// Every client sets both, and a v0.12 daemon reads them, so they stay on
+	// the wire. This daemon does not read them.
+	LayoutTreeOps     bool `json:"layout_tree_ops,omitempty"`
+	ScratchWorkspaces bool `json:"scratch_workspaces,omitempty"`
 	// DaemonActions says the client sends the keymap actions that are an op
 	// on session state (daemonActions) to the daemon as an intent, and takes
 	// their result from the state push. The daemon runs those actions itself
@@ -305,17 +336,10 @@ type HelloPayload struct {
 	// predates it sends them in its pushes, which the daemon takes as before.
 	// See scroll_columns.go.
 	ScrollColumnOps bool `json:"scroll_column_ops,omitzero"`
-	// ScratchWorkspaces says the client shows a scratch group from its own
-	// workspace (see scratch_workspace.go). A client that predates it leaves
-	// it false, and while such a client is attached the session makes the
-	// scratch terminal a popup, as that client expects. See
-	// Session.SetScratchWorkspaces.
-	ScratchWorkspaces bool `json:"scratch_workspaces,omitempty"`
 	// WindowSize says the client reports input with MsgClientActivity and
 	// can draw a session larger than its own terminal, as a view that
-	// follows the cursor. While a client without it is attached, the
-	// session takes the smallest client's size whatever window_size says,
-	// which is what that client expects. See window_size.go.
+	// follows the cursor. Every client sets it and a v0.12 daemon reads it.
+	// This daemon does not. See window_size.go.
 	WindowSize bool `json:"window_size,omitzero"`
 	// HoldOptions says the client applies a set_config with ConfigNoSave
 	// and keeps the value out of its config file. A client that predates it
@@ -346,9 +370,9 @@ type HelloPayload struct {
 	// ViewChrome says the client draws a session of another size, or one
 	// whose agreed reserve is less than its own chrome, as a view inside its
 	// own chrome. Under latest the daemon leaves the chrome of such a client
-	// out of the agreed reserve when it is not the session's size. A client
-	// without it lays the panes out around its own chrome whatever the
-	// session says, so its chrome always counts. See calculateSessionReserve.
+	// out of the agreed reserve when it is not the session's size. Every
+	// client sets it and a v0.12 daemon reads it. This daemon does not. See
+	// calculateSessionReserve.
 	ViewChrome bool `json:"view_chrome,omitzero"`
 	// ListingPush says the client reads MsgSessionsChanged. The daemon sends
 	// it to no other client. See daemon_listing_push.go.
@@ -367,16 +391,21 @@ type HelloPayload struct {
 	// that wait for approval: it reads MsgPluginApprovals. The daemon sends
 	// it to no other client. See plugin_approval.go.
 	PluginApprovals bool `json:"plugin_approvals,omitzero"`
+	// Prompts says the client shows prompts in its palette: it reads
+	// MsgPrompt. The daemon sends it to no other client. See prompt.go.
+	Prompts bool `json:"prompts,omitzero"`
 }
 
 // WelcomePayload is sent by server in response to Hello.
 type WelcomePayload struct {
 	Version      string   `json:"version"`       // Server version
 	SessionNames []string `json:"session_names"` // Available sessions
-	Codec        string   `json:"codec"`         // Always "gob"; kept for older clients
 	// Protocol is the wire protocol version the daemon speaks. Zero means a
 	// daemon that predates the field; see HelloPayload.Protocol.
 	Protocol int `json:"protocol,omitempty"`
+	// Features is what the daemon can do beyond the protocol version. See
+	// features.go.
+	Features []string `json:"features,omitempty"`
 	// ClientFocus says the daemon reads MsgClientFocus. gob leaves it false
 	// from a daemon that predates it, and the client then sends none.
 	ClientFocus bool `json:"client_focus,omitempty"`
@@ -392,7 +421,7 @@ type WelcomePayload struct {
 	// KittyAnimationRefusal says the daemon refuses a kitty frame edit in a
 	// pane itself when not every attached client's host can make it. A client
 	// that does not see it (a daemon that predates it) refuses the edit
-	// itself, as every client did before. See Daemon.refreshTreeOps.
+	// itself, as every client did before. See Daemon.recountTUIClients.
 	KittyAnimationRefusal bool `json:"kitty_animation_refusal,omitempty"`
 	// MasterLayoutOps says the daemon reads MsgMasterLayout. A client that
 	// does not see it keeps a master layout change to itself.
@@ -408,6 +437,9 @@ type WelcomePayload struct {
 	// the rail is shown as session state. A client that does not see it keeps
 	// its rail to itself, as every client did before.
 	SidebarOps bool `json:"sidebar_ops,omitzero"`
+	// ThemeEvents says the daemon reads MsgClientTheme. A client that does
+	// not see it reports no theme.
+	ThemeEvents bool `json:"theme_events,omitzero"`
 	// DaemonActions says the daemon runs the actions of daemonActions itself
 	// when an attached client sent DaemonActions in its hello. A client that
 	// does not see it runs them in its own state, as before.
@@ -480,6 +512,10 @@ type AttachPayload struct {
 	// client counts as one that could answer a pane's upgrade. A client that
 	// predates it sends none, and does not count. See upgrade_confirm.go.
 	UpgradeDialog bool `json:"upgrade_dialog,omitzero"`
+	// PluginDialog says the client shows a plugin change's dialog, asked for
+	// from a pane, in the same way (plugin_confirm.go). A client that
+	// predates it sends none, and does not count.
+	PluginDialog bool `json:"plugin_dialog,omitzero"`
 	// Passive displays and accepts input for a pane but does not implement
 	// renderer commands (for example a session shown in a sidebar rail).
 	// Command routing skips it; its viewport does not size the shared session.
@@ -551,6 +587,10 @@ type AttachedPayload struct {
 	// Empty from an older daemon, which verifies nothing; a client then sends
 	// no nonce and its mail is stored as claimed_human.
 	HumanNonce string `json:"human_nonce,omitempty"`
+	// Rig says the daemon is a docs rig (rig.go). A client started with
+	// TUIOS_RIG=1 then lets a tape's keys act for the person. False from an
+	// older daemon.
+	Rig bool `json:"rig,omitempty"`
 	// Policy is the window_size policy the size above was settled under. A
 	// client reports input only under latest, and a resize broadcast is not
 	// sent to the client it answers, so the reply has to say it. Empty from
@@ -595,6 +635,31 @@ type NewPayload struct {
 	// names one, the first window included. See Session.startDir. An older
 	// daemon ignores it, and the windows start in the daemon's directory.
 	Cwd string `json:"cwd,omitempty"`
+}
+
+// ScratchPanes is how many of windows are scratch panes, shown or hidden.
+// The rail pane also carries Scratch and is not one. A daemon from before
+// Rail marks it as a scratch pane only.
+func ScratchPanes(windows []WindowSummary) int {
+	n := 0
+	for _, w := range windows {
+		if w.Scratch && !w.Rail {
+			n++
+		}
+	}
+	return n
+}
+
+// RailPanes is how many of windows are the rail pane. It is in a session's
+// window count and is not a pane of the session's layout.
+func RailPanes(windows []WindowSummary) int {
+	n := 0
+	for _, w := range windows {
+		if w.Rail {
+			n++
+		}
+	}
+	return n
 }
 
 // WindowSummary is a lightweight per-window entry in a session listing: enough
@@ -680,6 +745,10 @@ type WindowSummary struct {
 	// leaves the row out, as the attached client does. Additive and omitted
 	// when false.
 	Scratch bool `json:"scratch,omitempty"`
+	// Rail marks the client's rail pane, which also carries Scratch so an
+	// older reader leaves it out. A count of scratch panes skips it.
+	// Additive and omitted when false.
+	Rail bool `json:"rail,omitempty"`
 	// Note is the pane's return note (WindowState.Note). Additive and omitted
 	// when empty, which is what an older peer sends.
 	Note string `json:"note,omitempty"`
@@ -688,6 +757,10 @@ type WindowSummary struct {
 	// another session can draw the child under its parent. Additive and
 	// omitted when nil, which is what an older peer sends.
 	AgentParent *PaneRef `json:"agent_parent,omitempty"`
+	// Cwd is the folder the pane works in, as WindowState.Cwd has it. The
+	// agents view warns when two working agents share one. Additive and
+	// omitted when empty.
+	Cwd string `json:"cwd,omitempty"`
 }
 
 // ClientInfo describes one daemon connection for listing.
@@ -860,6 +933,9 @@ type SubscribePTYPayload struct {
 	PTYID        string `json:"pty_id"`
 	FromSeq      int64  `json:"from_seq,omitempty"`
 	FromSnapshot bool   `json:"from_snapshot,omitempty"`
+	// Frames says the client takes frames for this pane when it floods
+	// (FeaturePTYFrames). A client that records the stream needs its bytes.
+	Frames bool `json:"frames,omitempty"`
 }
 
 // PTYResizedPayload announces the size the daemon's emulator took, delivered in
@@ -915,6 +991,11 @@ type GetTerminalStatePayload struct {
 	// the Packed fields) instead of as [][]CellState. A daemon that predates
 	// the field ignores it and sends cells, which every client reads.
 	Packed bool `json:"packed,omitempty"`
+	// Graphics asks for the pane's kitty graphics commands with the state,
+	// for a client that draws kitty images. See kitty_replay.go. A daemon
+	// that predates the field sends none, and the pane shows its text alone,
+	// as it did before.
+	Graphics bool `json:"graphics,omitempty"`
 }
 
 // TerminalStatePayload contains the terminal state response.
@@ -922,6 +1003,9 @@ type GetTerminalStatePayload struct {
 type TerminalStatePayload struct {
 	PTYID string         `json:"pty_id"`
 	State *TerminalState `json:"state"`
+	// Graphics is the pane's kitty graphics commands, when they were asked
+	// for.
+	Graphics []KittyReplay `json:"graphics,omitempty"`
 }
 
 // ExecuteCommandPayload requests execution of a tape command.
@@ -1362,7 +1446,7 @@ func NewMessage(msgType MessageType, payload any) (*Message, error) {
 	var err error
 
 	if payload != nil {
-		data, err = encodePayload(payload)
+		data, err = encodePayload(withoutCardBodies(payload))
 		if err != nil {
 			return nil, errfmt.Errorf("failed to encode payload: %w", err)
 		}

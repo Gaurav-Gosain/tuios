@@ -11,17 +11,19 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // The file verbs: what an explorer needs from the machine the files are on.
@@ -300,9 +302,11 @@ func partPath(dst, id string) string {
 // verbFileStat describes one path.
 func (d *Daemon) verbFileStat(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
-		Path   string `json:"path"`
-		Part   bool   `json:"part"`
-		PartID string `json:"part_id"`
+		Path       string   `json:"path"`
+		Part       bool     `json:"part"`
+		PartID     string   `json:"part_id"`
+		RelationTo string   `json:"relation_to"`
+		Names      []string `json:"names"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -319,22 +323,81 @@ func (d *Daemon) verbFileStat(cs *connState, params json.RawMessage) (any, *verb
 	if verr := d.checkLinkRead(cs, path); verr != nil {
 		return nil, verr
 	}
+	if p.Names != nil {
+		return d.fileStatNames(cs, path, p.Names)
+	}
+	out := map[string]any{"path": path}
+	if p.RelationTo != "" {
+		// A copy between two paths of this machine asks here, where both
+		// are, whether they are one file. Only this machine can tell.
+		src, verr := expandPath(p.RelationTo)
+		if verr != nil {
+			return nil, verr
+		}
+		if verr := d.checkLinkRead(cs, src); verr != nil {
+			return nil, verr
+		}
+		rel, err := pathRelation(src, path)
+		if err != nil {
+			return nil, fileError("stat", src, err)
+		}
+		out["relation"] = rel
+	}
 	target := path
 	if p.Part {
 		target = partPath(path, p.PartID)
 	}
 	fi, err := os.Lstat(target)
 	if err != nil {
-		if p.Part && errors.Is(err, fs.ErrNotExist) {
-			return map[string]any{"path": path, "exists": false, "size": 0}, nil
-		}
 		if errors.Is(err, fs.ErrNotExist) {
-			return map[string]any{"path": path, "exists": false}, nil
+			out["exists"] = false
+			if p.Part {
+				out["size"] = 0
+			}
+			return out, nil
 		}
 		return nil, fileError("stat", path, err)
 	}
 	info := describe(target, fi)
-	return map[string]any{"path": path, "exists": true, "info": info, "size": info.Size}, nil
+	out["exists"], out["info"], out["size"] = true, info, info.Size
+	return out, nil
+}
+
+// fileStatNamesMax bounds the names one file-stat call describes.
+const fileStatNamesMax = 256
+
+// fileStatNames describes names in the folder dir, for the rows of a folder a
+// preview shows: one call for a screen of rows, where file-list would stat the
+// whole folder. A name that is not there, is not one name, or that a link may
+// not read is left out.
+func (d *Daemon) fileStatNames(cs *connState, dir string, names []string) (any, *verbError) {
+	if len(names) > fileStatNamesMax {
+		return nil, newVerbError(ErrVerbInvalidParams, "names holds more than 256 names.")
+	}
+	infos := StatNames(dir, names, func(full string) bool { return d.checkLinkRead(cs, full) == nil })
+	return map[string]any{"path": dir, "infos": infos}, nil
+}
+
+// StatNames describes names in the folder dir, as file-stat with names does.
+// A name that is not there, is not one name, or that allow refuses is left
+// out. Quick look calls it for a folder on this machine.
+func StatNames(dir string, names []string, allow func(full string) bool) []FileInfo {
+	infos := make([]FileInfo, 0, len(names))
+	for _, name := range names {
+		if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\") {
+			continue
+		}
+		full := filepath.Join(dir, name)
+		if allow != nil && !allow(full) {
+			continue
+		}
+		fi, err := os.Lstat(full)
+		if err != nil {
+			continue
+		}
+		infos = append(infos, describe(full, fi))
+	}
+	return infos
 }
 
 // verbFileList lists a folder a page at a time: folders first, then names in
@@ -377,6 +440,18 @@ func (d *Daemon) verbFileList(cs *connState, params json.RawMessage) (any, *verb
 		names = names[:fileScanMax]
 	}
 	entries := make([]FileInfo, 0, len(names))
+	// Over a link the names the read deny list holds are left out and
+	// counted: the peer learns how many, not which.
+	viaLink := cs != nil && cs.viaLink
+	var home string
+	var lp linkPrivate
+	if viaLink {
+		if h, err := os.UserHomeDir(); err == nil {
+			home = realPath(filepath.Clean(h))
+		}
+		lp = d.linkPrivateDirs()
+	}
+	denied := 0
 	for _, name := range names {
 		if !showHidden && strings.HasPrefix(name, ".") {
 			continue
@@ -386,6 +461,10 @@ func (d *Daemon) verbFileList(cs *connState, params json.RawMessage) (any, *verb
 			continue
 		}
 		full := filepath.Join(dir, name)
+		if viaLink && linkReadDenied(realPath(full), home, lp) {
+			denied++
+			continue
+		}
 		fi, err := os.Lstat(full)
 		if err != nil {
 			continue
@@ -393,8 +472,9 @@ func (d *Daemon) verbFileList(cs *connState, params json.RawMessage) (any, *verb
 		entries = append(entries, describe(full, fi))
 	}
 	// Names in one folder are unique, so the sort need not be stable, and an
-	// unstable one is several times faster on a large folder.
-	slices.SortFunc(entries, func(a, b FileInfo) int {
+	// unstable one is several times faster on a large folder. It runs once per
+	// file-list call, so it sorts through the shared sortx copy.
+	sortx.SortFunc(entries, func(a, b FileInfo) int {
 		da, db := a.isDirLike(), b.isDirLike()
 		switch {
 		case da != db && da:
@@ -425,6 +505,10 @@ func (d *Daemon) verbFileList(cs *connState, params json.RawMessage) (any, *verb
 	}
 	if home, err := os.UserHomeDir(); err == nil {
 		out["home"] = home
+	}
+	if viaLink {
+		out["access"] = d.linkAccessOf(cs, dir)
+		out["denied"] = denied
 	}
 	return out, nil
 }
@@ -775,6 +859,9 @@ func (d *Daemon) verbOpenFileStream(cs *connState, params json.RawMessage) (any,
 		PartID   string          `json:"part_id"`
 		Compress json.RawMessage `json:"compress"`
 		Sum      bool            `json:"sum"`
+		// Progress asks a write to say how many bytes it has written while
+		// they land, so the sender's rate is what this side took.
+		Progress bool `json:"progress"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -925,7 +1012,13 @@ func (d *Daemon) verbOpenFileStream(cs *connState, params json.RawMessage) (any,
 			if p.Offset == 0 {
 				dst = io.MultiWriter(f, h)
 			}
+			var tell *writeProgress
+			if p.Progress {
+				tell = startWriteProgress(cs.conn)
+				dst = &landedWriter{w: dst, n: &tell.written}
+			}
 			n, cerr := io.CopyBuffer(dst, io.LimitReader(src, p.Length), make([]byte, 256<<10))
+			tell.stop()
 			if fr != nil {
 				if cerr == nil && n == p.Length {
 					cerr = flateEnd(fr)
@@ -957,6 +1050,70 @@ func (d *Daemon) verbOpenFileStream(cs *connState, params json.RawMessage) (any,
 	default:
 		return nil, invalidParam("mode", "mode is read or write", "read", "write")
 	}
+}
+
+// writeProgressEvery is how often a write stream that asked for progress is
+// told how many bytes have landed.
+const writeProgressEvery = 250 * time.Millisecond
+
+// writeProgress tells the sender of a write stream, every
+// writeProgressEvery, how many of its bytes have been written to the part:
+// one line {"written": N}. It writes only when the count moved, and stops at
+// the first write that fails, which leaves the stream to end as it would.
+type writeProgress struct {
+	written atomic.Int64
+	done    chan struct{}
+	ended   chan struct{}
+}
+
+func startWriteProgress(conn net.Conn) *writeProgress {
+	p := &writeProgress{done: make(chan struct{}), ended: make(chan struct{})}
+	go func() {
+		defer close(p.ended)
+		t := time.NewTicker(writeProgressEvery)
+		defer t.Stop()
+		var told int64
+		for {
+			select {
+			case <-p.done:
+				return
+			case <-t.C:
+			}
+			n := p.written.Load()
+			if n == told {
+				continue
+			}
+			line, _ := jsonx.Marshal(map[string]any{"written": n})
+			_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+			if _, err := conn.Write(append(line, '\n')); err != nil {
+				return
+			}
+			told = n
+		}
+	}()
+	return p
+}
+
+// landedWriter counts into n the bytes its writer took.
+type landedWriter struct {
+	w io.Writer
+	n *atomic.Int64
+}
+
+func (l *landedWriter) Write(b []byte) (int, error) {
+	n, err := l.w.Write(b)
+	l.n.Add(int64(n))
+	return n, err
+}
+
+// stop ends the progress lines before the last reply is written, so the two
+// never interleave. A nil p is a stream that did not ask for progress.
+func (p *writeProgress) stop() {
+	if p == nil {
+		return
+	}
+	close(p.done)
+	<-p.ended
 }
 
 // commitOpts are the rest of what commitPart takes.
@@ -1402,10 +1559,10 @@ func (d *Daemon) verbFileWalk(cs *connState, params json.RawMessage) (any, *verb
 // fileVerbs is the file verb family.
 func fileVerbs() map[string]verbEntry {
 	pathParam := func(what string) verbParam {
-		return verbParam{Name: "path", Type: "string", Required: true, Description: what + " An absolute path, or one that starts with ~."}
+		return verbParam{Name: "path", Type: "string", Required: true}
 	}
-	partIDParam := verbParam{Name: "part_id", Type: "string", Description: "The copy's part id, up to 32 hex digits: the part is .NAME.tuios-part-ID, so two copies to one path write two parts. Omit for .NAME.tuios-part."}
-	infoReturn := verbParam{Name: "info", Type: "object", Description: "name, path, kind (file, dir, symlink, other), link_kind and link for a link, size, mtime (Unix ms), mode (drwxr-xr-x), perm (the permission bits as a number), hidden."}
+	partIDParam := verbParam{Name: "part_id", Type: "string"}
+	infoReturn := verbParam{Name: "info", Type: "object"}
 	return map[string]verbEntry{
 		"file-stat": {
 			// The file verbs, transfers and drops are the person's explorer, not a
@@ -1416,192 +1573,198 @@ func fileVerbs() map[string]verbEntry {
 			// can stop one machine's copies without stopping its typing. Every write
 			// that arrives over a link is also confined to the home folder and kept
 			// out of the deny list (verb_files_confine.go). See verb_files.go.
-			link:        needList,
-			description: "Describe one path on this machine. With part, describe the part file a copy to the path is writing.",
+			link: needList,
 			params: []verbParam{
 				pathParam("The path."),
-				{Name: "part", Type: "bool", Description: "Describe the part file of a copy to this path instead."},
+				{Name: "part", Type: "bool"},
 				partIDParam,
+				{Name: "relation_to", Type: "string"},
+				{Name: "names", Type: "[]string"},
 			},
 			returns: []verbParam{
-				{Name: "path", Type: "string", Description: "The path, made absolute."},
-				{Name: "exists", Type: "bool", Description: "False when nothing is there."},
-				{Name: "size", Type: "int", Description: "The size in bytes. 0 for a part that is not there."},
+				{Name: "path", Type: "string"},
+				{Name: "exists", Type: "bool"},
+				{Name: "size", Type: "int"},
 				infoReturn,
+				{Name: "relation", Type: "string"},
+				{Name: "infos", Type: "[]object"},
 			},
-			examples: []string{`{"id":1,"verb":"file-stat","params":{"path":"~/notes.md"}}`},
-			handler:  (*Daemon).verbFileStat,
+			handler: (*Daemon).verbFileStat,
 		},
 		"file-list": {
-			scope:       scopeDeny,
-			link:        needList,
-			description: "List a folder on this machine a page at a time, folders first, then names in natural order (file2 before file10), with size, time and mode.",
+			scope: scopeDeny,
+			link:  needList,
 			params: []verbParam{
-				{Name: "dir", Type: "string", Description: "The folder. Omit for the home folder."},
-				{Name: "offset", Type: "int", Description: "The first entry of the page.", Default: "0"},
-				{Name: "limit", Type: "int", Description: "Entries in the page, at most 5000.", Default: "500"},
-				{Name: "hidden", Type: "bool", Description: "Include names that start with a dot.", Default: "true"},
+				{Name: "dir", Type: "string"},
+				{Name: "offset", Type: "int", Default: "0"},
+				{Name: "limit", Type: "int", Default: "500"},
+				{Name: "hidden", Type: "bool", Default: "true"},
 			},
 			returns: []verbParam{
-				{Name: "dir", Type: "string", Description: "The folder, made absolute."},
-				{Name: "entries", Type: "[]object", Description: "One info object per entry, as file-stat's info."},
-				{Name: "total", Type: "int", Description: "Entries in the folder."},
-				{Name: "next", Type: "int", Description: "The offset of the next page. Absent on the last page."},
-				{Name: "parent", Type: "string", Description: "The folder above. Absent at the root."},
-				{Name: "home", Type: "string", Description: "This machine's home folder."},
-				{Name: "capped", Type: "bool", Description: "The folder holds more than 50000 names, and only those were read."},
+				{Name: "dir", Type: "string"},
+				{Name: "entries", Type: "[]object"},
+				{Name: "total", Type: "int"},
+				{Name: "next", Type: "int"},
+				{Name: "parent", Type: "string"},
+				{Name: "home", Type: "string"},
+				{Name: "capped", Type: "bool"},
+				{Name: "access", Type: "object"},
+				{Name: "denied", Type: "int"},
 			},
-			examples: []string{`{"id":1,"verb":"file-list","params":{"dir":"~/src","limit":200}}`},
-			handler:  (*Daemon).verbFileList,
+			handler: (*Daemon).verbFileList,
 		},
 		"file-read": {
-			scope:       scopeDeny,
-			link:        needFiles,
-			description: "Read up to 4 MiB of a file on this machine, base64.",
+			scope: scopeDeny,
+			link:  needFiles,
 			params: []verbParam{
 				pathParam("The file."),
-				{Name: "offset", Type: "int", Description: "Where to start.", Default: "0"},
-				{Name: "length", Type: "int", Description: "How many bytes, at most 4 MiB.", Default: "4194304"},
+				{Name: "offset", Type: "int", Default: "0"},
+				{Name: "length", Type: "int", Default: "4194304"},
 			},
 			returns: []verbParam{
-				{Name: "content", Type: "string", Description: "The bytes, base64."},
-				{Name: "size", Type: "int", Description: "The file's size."},
-				{Name: "eof", Type: "bool", Description: "The read reached the end of the file."},
+				{Name: "content", Type: "string"},
+				{Name: "size", Type: "int"},
+				{Name: "eof", Type: "bool"},
 			},
-			examples: []string{`{"id":1,"verb":"file-read","params":{"path":"~/notes.md","length":65536}}`},
-			handler:  (*Daemon).verbFileRead,
+			handler: (*Daemon).verbFileRead,
 		},
 		"file-mkdir": {
-			scope:       scopeDeny,
-			link:        needFiles,
-			description: "Make a folder on this machine, with its parents.",
+			scope: scopeDeny,
+			link:  needFiles,
 			params: []verbParam{
 				pathParam("The folder."),
-				{Name: "receive", Type: "bool", Description: "Make the receive folder instead, and ignore path: where a copy from the caller lands when it names no folder. For a linked machine it is the first folder of its files_roots, else ~/Downloads/tuios."},
+				{Name: "receive", Type: "bool"},
 			},
-			returns:  []verbParam{{Name: "path", Type: "string", Description: "The folder, made absolute."}},
-			examples: []string{`{"id":1,"verb":"file-mkdir","params":{"path":"~/new"}}`, `{"id":2,"verb":"file-mkdir","params":{"path":"~","receive":true}}`},
-			handler:  (*Daemon).verbFileMkdir,
+			returns: []verbParam{{Name: "path", Type: "string"}},
+			handler: (*Daemon).verbFileMkdir,
 		},
 		"file-rename": {
-			scope:       scopeDeny,
-			link:        needFiles,
-			description: "Move or rename a path on this machine. It does not replace a path that is there unless replace is set. A move to another disk answers cross_device: copy it with transfer-start and move set.",
+			scope: scopeDeny,
+			link:  needFiles,
 			params: []verbParam{
-				{Name: "from", Type: "string", Required: true, Description: "The path to move."},
-				{Name: "to", Type: "string", Required: true, Description: "The new path."},
-				{Name: "replace", Type: "bool", Description: "Replace what is at to."},
+				{Name: "from", Type: "string", Required: true},
+				{Name: "to", Type: "string", Required: true},
+				{Name: "replace", Type: "bool"},
 			},
 			returns: []verbParam{
-				{Name: "from", Type: "string", Description: "The old path."},
-				{Name: "to", Type: "string", Description: "The new path."},
+				{Name: "from", Type: "string"},
+				{Name: "to", Type: "string"},
 			},
-			examples: []string{`{"id":1,"verb":"file-rename","params":{"from":"~/a.txt","to":"~/b.txt"}}`},
-			handler:  (*Daemon).verbFileRename,
+			handler: (*Daemon).verbFileRename,
+		},
+		"file-trash": {
+			scope: scopeDeny,
+			link:  needFiles,
+			params: []verbParam{
+				{Name: "paths", Type: "[]string", Required: true},
+			},
+			returns: []verbParam{
+				{Name: "trashed", Type: "[]object"},
+				{Name: "error", Type: "string"},
+			},
+			handler: (*Daemon).verbFileTrash,
+		},
+		"file-untrash": {
+			scope: scopeDeny,
+			link:  needFiles,
+			params: []verbParam{
+				{Name: "file", Type: "string", Required: true},
+				{Name: "to", Type: "string", Required: true},
+			},
+			returns: []verbParam{{Name: "path", Type: "string"}},
+			handler: (*Daemon).verbFileUntrash,
 		},
 		"file-remove": {
-			scope:       scopeDeny,
-			link:        needFiles,
-			description: "Delete a path on this machine. A folder that holds files needs recursive. The home folder and / are refused.",
+			scope: scopeDeny,
+			link:  needFiles,
 			params: []verbParam{
 				pathParam("The path."),
-				{Name: "recursive", Type: "bool", Description: "Delete a folder and all it holds."},
+				{Name: "recursive", Type: "bool"},
 			},
-			returns:  []verbParam{{Name: "path", Type: "string", Description: "The path deleted."}},
-			examples: []string{`{"id":1,"verb":"file-remove","params":{"path":"~/old","recursive":true}}`},
-			handler:  (*Daemon).verbFileRemove,
+			returns: []verbParam{{Name: "path", Type: "string"}},
+			handler: (*Daemon).verbFileRemove,
 		},
 		"file-hash": {
-			scope:       scopeDeny,
-			link:        needFiles,
-			description: "The sha256 of a file on this machine, of a range of it, or of the part a copy to it is writing.",
+			scope: scopeDeny,
+			link:  needFiles,
 			params: []verbParam{
 				pathParam("The file."),
-				{Name: "offset", Type: "int", Description: "Where the range starts.", Default: "0"},
-				{Name: "length", Type: "int", Description: "How many bytes. Omit for the rest of the file."},
-				{Name: "part", Type: "bool", Description: "Hash the part file of a copy to this path."},
+				{Name: "offset", Type: "int", Default: "0"},
+				{Name: "length", Type: "int"},
+				{Name: "part", Type: "bool"},
 				partIDParam,
 			},
 			returns: []verbParam{
-				{Name: "sha256", Type: "string", Description: "The hash, hex."},
-				{Name: "bytes", Type: "int", Description: "How many bytes were hashed."},
+				{Name: "sha256", Type: "string"},
+				{Name: "bytes", Type: "int"},
 			},
-			examples: []string{`{"id":1,"verb":"file-hash","params":{"path":"~/big.iso"}}`},
-			handler:  (*Daemon).verbFileHash,
+			handler: (*Daemon).verbFileHash,
 		},
 		"file-walk": {
-			scope:       scopeDeny,
-			link:        needFiles,
-			description: "List every file and folder under a folder on this machine, for a folder copy. At most 20000 entries in one reply; with stream, up to 1000000 entries, one JSON line each after the reply, and a last line {end, bytes, skipped, skipped_count, denied} or {end, code, error}. Links are not followed: a link, a named pipe, a socket and a device are not copied, and skipped names them. Over a link, an entry in the read deny list is left out and not named, and denied counts it.",
+			stream: &verbStream{Param: "stream", Values: []string{"true"}},
+			scope:  scopeDeny,
+			link:   needFiles,
 			params: []verbParam{
 				pathParam("The folder."),
-				{Name: "stream", Type: "bool", Description: "Send the entries after the reply, one JSON line each, for a folder of more than 20000 entries."},
+				{Name: "stream", Type: "bool"},
 			},
 			returns: []verbParam{
-				{Name: "entries", Type: "[]object", Description: "rel (the path under the folder, slash separated), size, dir, perm, mtime (Unix ms). A folder comes before what it holds."},
-				{Name: "bytes", Type: "int", Description: "The bytes of every file together."},
-				{Name: "skipped", Type: "[]object", Description: "The first 200 items a copy does not carry: rel and kind (symlink, pipe, socket, device)."},
-				{Name: "skipped_count", Type: "int", Description: "How many items a copy does not carry, all of them."},
-				{Name: "denied", Type: "int", Description: "Over a link, how many entries were left out because a linked machine may not read them. A folder counts once. They are not named."},
+				{Name: "entries", Type: "[]object"},
+				{Name: "bytes", Type: "int"},
+				{Name: "skipped", Type: "[]object"},
+				{Name: "skipped_count", Type: "int"},
+				{Name: "denied", Type: "int"},
 			},
-			examples: []string{`{"id":1,"verb":"file-walk","params":{"path":"~/photos"}}`},
-			handler:  (*Daemon).verbFileWalk,
+			handler: (*Daemon).verbFileWalk,
 		},
 		"open-file-stream": {
-			scope:       scopeDeny,
-			link:        needFiles,
-			description: "Turn this connection into the bytes of one file. mode read: after the reply the connection carries the file from offset to size, then closes. mode write: the part file beside path is cut to offset, then the connection takes length bytes into it, answers one line {part_size, written, error} and closes. file-commit puts the part in place.",
+			stream: &verbStream{},
+			scope:  scopeDeny,
+			link:   needFiles,
 			params: []verbParam{
 				pathParam("The file to read, or the file a write is for."),
-				{Name: "mode", Type: "string", Description: "read or write.", Accepted: []string{"read", "write"}, Default: "read"},
-				{Name: "offset", Type: "int", Description: "Where the bytes start. A write's offset cannot be past the part's end.", Default: "0"},
-				{Name: "length", Type: "int", Description: "write only: how many bytes the caller sends."},
+				{Name: "mode", Type: "string", Accepted: []string{"read", "write"}, Default: "read"},
+				{Name: "offset", Type: "int", Default: "0"},
+				{Name: "length", Type: "int"},
 				partIDParam,
-				{Name: "sum", Type: "bool", Description: "read: after the last byte, one line {sha256} with the hash of the bytes sent, or {error} when the file changed while it was read."},
-				{Name: "compress", Type: "any", Description: "read: \"auto\" lets this machine compress the bytes with flate when a sample of the file compresses well, and the reply says compressed. write: true when the caller sends the bytes as one flate stream."},
+				{Name: "sum", Type: "bool"},
+				{Name: "progress", Type: "bool"},
+				{Name: "compress", Type: "any"},
 			},
 			returns: []verbParam{
-				{Name: "size", Type: "int", Description: "read: the file's size. The connection carries size minus offset bytes."},
-				{Name: "mtime", Type: "int", Description: "read: the file's modification time, Unix ms."},
-				{Name: "compressed", Type: "bool", Description: "read: the bytes come as one flate stream."},
-				{Name: "sum", Type: "bool", Description: "read: a {sha256} line follows the bytes."},
-				{Name: "part_size", Type: "int", Description: "write: the part's size before it was cut to offset."},
-			},
-			examples: []string{
-				`{"id":1,"verb":"open-file-stream","params":{"path":"~/big.iso","mode":"read","offset":0}}`,
-				`{"id":1,"verb":"open-file-stream","params":{"path":"~/big.iso","mode":"write","offset":1048576,"length":2097152}}`,
+				{Name: "size", Type: "int"},
+				{Name: "mtime", Type: "int"},
+				{Name: "compressed", Type: "bool"},
+				{Name: "sum", Type: "bool"},
+				{Name: "part_size", Type: "int"},
 			},
 			handler: (*Daemon).verbOpenFileStream,
 		},
 		"file-commit": {
-			scope:       scopeDeny,
-			link:        needFiles,
-			description: "Finish a copy written with open-file-stream: check the part's sha256 against the sender's, then rename it into place. A part that does not match is removed.",
+			scope: scopeDeny,
+			link:  needFiles,
 			params: []verbParam{
 				pathParam("The file the copy is for."),
-				{Name: "sha256", Type: "string", Description: "The sender's hash, hex. Omit to skip the check."},
-				{Name: "conflict", Type: "string", Description: "When the path exists: replace it, keep both (the copy gets a new name), skip (the part is removed and the file there stays), or fail.", Accepted: []string{"replace", "keep-both", "skip", "fail"}, Default: "fail"},
-				{Name: "label", Type: "string", Description: "keep-both names the copy \"name (LABEL).ext\", such as \"report (from build).pdf\". Omit to name it \"name 2.ext\"."},
-				{Name: "perm", Type: "int", Description: "The original's permission bits, which the finished file gets. Omit to keep it owner only."},
-				{Name: "mtime", Type: "int", Description: "The original's modification time, Unix ms, which the finished file gets. Omit to keep the time of the copy."},
+				{Name: "sha256", Type: "string"},
+				{Name: "conflict", Type: "string", Accepted: []string{"replace", "keep-both", "skip", "fail"}, Default: "fail"},
+				{Name: "label", Type: "string"},
+				{Name: "perm", Type: "int"},
+				{Name: "mtime", Type: "int"},
 				partIDParam,
 			},
 			returns: []verbParam{
-				{Name: "path", Type: "string", Description: "Where the file is now."},
-				{Name: "sha256", Type: "string", Description: "The part's hash."},
-				{Name: "skipped", Type: "bool", Description: "conflict skip found a file at path, so the copy was removed and the file there stays."},
+				{Name: "path", Type: "string"},
+				{Name: "sha256", Type: "string"},
+				{Name: "skipped", Type: "bool"},
 			},
-			examples: []string{`{"id":1,"verb":"file-commit","params":{"path":"~/big.iso","sha256":"9f86d0...","conflict":"keep-both"}}`},
-			handler:  (*Daemon).verbFileCommit,
+			handler: (*Daemon).verbFileCommit,
 		},
 		"file-abort": {
-			scope:       scopeDeny,
-			link:        needFiles,
-			description: "Remove the part a copy to a path left on this machine.",
-			params:      []verbParam{pathParam("The file the copy was for."), partIDParam},
-			returns:     []verbParam{{Name: "path", Type: "string", Description: "The path."}},
-			examples:    []string{`{"id":1,"verb":"file-abort","params":{"path":"~/big.iso"}}`},
-			handler:     (*Daemon).verbFileAbort,
+			scope:   scopeDeny,
+			link:    needFiles,
+			params:  []verbParam{pathParam("The file the copy was for."), partIDParam},
+			returns: []verbParam{{Name: "path", Type: "string"}},
+			handler: (*Daemon).verbFileAbort,
 		},
 	}
 }

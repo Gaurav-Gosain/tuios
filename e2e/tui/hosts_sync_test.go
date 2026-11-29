@@ -43,13 +43,13 @@ var (
 func syncNextBinary(t *testing.T) string {
 	t.Helper()
 	syncNextOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "tuios-e2e-sync-next")
+		dir, err := runScratchDir("tuios-e2e-sync-next")
 		if err != nil {
 			syncNextErr = err
 			return
 		}
 		syncNextBin = filepath.Join(dir, "tuios")
-		build := exec.Command("go", "build", "-trimpath", "-ldflags", "-X main.version="+syncNextVersion, "-o", syncNextBin, "./cmd/tuios")
+		build := goBuild("-ldflags", "-X main.version="+syncNextVersion, "-o", syncNextBin, "./cmd/tuios")
 		build.Dir = "../.."
 		out, err := build.CombinedOutput()
 		if err != nil {

@@ -187,6 +187,9 @@ type AttentionItem struct {
 	// RiskyFlags are, on a resume item, the flags in the command that turn
 	// off approvals or sandboxing (see ResumeWarning).
 	RiskyFlags []string `json:"risky_flags,omitempty"`
+	// AgentSessionID is, on a resume item, the conversation the command
+	// resumes. A pane that reports this conversation closes the item.
+	AgentSessionID string `json:"agent_session_id,omitempty"`
 	// Options are the answers reply-approval takes for this item, set only
 	// while RequestID is: once, always and deny, or the subset the harness can
 	// honour. See approvals.go.
@@ -275,6 +278,9 @@ type AttentionItem struct {
 	// (upgrade_confirm.go). A client shows it as a dialog of its own, not as
 	// an Inbox question.
 	Upgrade *UpgradeAsk `json:"upgrade,omitempty"`
+	// Plugin is set on the ask a plugin change from a pane puts to the
+	// person (plugin_confirm.go). A client shows it in the same dialog.
+	Plugin *PluginTrustAsk `json:"plugin,omitempty"`
 
 	// Parent and Root are set on an item about a child agent, a pane another
 	// agent started (agent_parent.go): the agent that started it and the
@@ -301,6 +307,9 @@ type AttentionItem struct {
 // sink may call into it with the session's state lock held.
 type attentionStore struct {
 	mu sync.Mutex
+	// undoWindow is agents.undo_window_seconds. NewDaemon sets it before
+	// the store is used; zero is attentionUndoWindow.
+	undoWindow time.Duration
 	// heldDismissed is, per machine, the held-mail count the person
 	// dismissed. The item stays closed until the count changes.
 	heldDismissed map[string]int
@@ -580,7 +589,7 @@ func attentionSame(a, b AttentionItem) bool {
 		a.PlanLines == b.PlanLines && a.PlanSHA == b.PlanSHA &&
 		a.HeldEdit == b.HeldEdit && a.EditLines == b.EditLines &&
 		samePaneRef(a.Parent, b.Parent) && samePaneRef(a.Root, b.Root) &&
-		a.WithParentUntil == b.WithParentUntil
+		a.WithParentUntil == b.WithParentUntil && a.AgentSessionID == b.AgentSessionID
 }
 
 // closeLocked closes the item with this id, if it is open. The caller holds mu.
@@ -688,8 +697,10 @@ func (a *attentionStore) noteAgentState(sessionName string, ev SessionEvent) {
 		Harness:   ev.hookHarness,
 		Name:      attentionText(ev.hookTitle, attentionMaxSummary),
 	}
-	if ev.hookProgram {
-		base.Name += " [" + shortWindowID(ev.Window) + "]"
+	// A title that already holds the id, such as the default "Terminal
+	// 1a83230c", is not named twice.
+	if id := shortWindowID(ev.Window); ev.hookProgram && !strings.Contains(base.Name, id) {
+		base.Name += " [" + id + "]"
 	}
 	if ev.link.linked {
 		parent, root := ev.link.parent, ev.link.root
@@ -706,7 +717,7 @@ func (a *attentionStore) noteAgentState(sessionName string, ev SessionEvent) {
 	// finished before it, so the finished item goes. An agent that finished
 	// and then left the pane (none) did still finish, so that one stays.
 	switch state {
-	case AgentStateWorking.Name(), AgentStateNeedsInput.Name(), AgentStateErrored.Name():
+	case AgentStateWorking.Name(), AgentStateNeedsInput.Name(), AgentStateErrored.Name(), AgentStateLimitReached.Name():
 		a.closeKeyLocked(attentionKey(AttentionFinished, sessionName, ev.Window, 0), AttentionClosedResolved)
 	}
 	// An agent at work in a restored pane is the pane in use again, by a
@@ -752,7 +763,7 @@ func (a *attentionStore) noteAgentState(sessionName string, ev SessionEvent) {
 			it.Risk = risk.Names(a.riskOfLine(ev.hookMessage, ev.hookRoot, ev.hookRunDir))
 		}
 		it.Summary = attentionText(ev.hookMessage, attentionMaxSummary)
-		if it.Kind == AttentionQuestion && ev.link.delegated && !AgentKindReachesPerson(ev.hookKind) && a.parentFirst.Load() {
+		if it.Kind == AttentionQuestion && ev.link.asksParent && !AgentKindReachesPerson(ev.hookKind) && a.parentFirst.Load() {
 			it.WithParentUntil = a.parentHoldUntilLocked(attentionKey(AttentionQuestion, sessionName, ev.Window, 0))
 		}
 		a.upsertLocked(it)
@@ -913,6 +924,31 @@ func (a *attentionStore) closeResume(sessionName, window, reason string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.closeKeyLocked(attentionKey(AttentionResume, sessionName, window, 0), reason)
+}
+
+// closeResumesOf closes every resume item, open or snoozed, for the
+// conversation a pane reported just now: y on it would start the
+// conversation a second time. A harness given on both sides must match.
+func (a *attentionStore) closeResumesOf(harnessID, conversation string) {
+	if a == nil || conversation == "" {
+		return
+	}
+	match := func(it *AttentionItem) bool {
+		return it.Kind == AttentionResume && it.AgentSessionID == conversation &&
+			(harnessID == "" || it.Harness == "" || it.Harness == harnessID)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, id := range a.sortedIDsLocked() {
+		if match(a.items[id]) {
+			a.closeLocked(id, AttentionClosedResolved)
+		}
+	}
+	for _, id := range a.snoozedIDsLocked() {
+		if match(a.snoozed[id]) {
+			a.dropSnoozedLocked(id, AttentionClosedResolved)
+		}
+	}
 }
 
 // closeSession closes every item in a session that ended.
@@ -1207,8 +1243,8 @@ func (a *attentionStore) changedLocked() {
 func (a *attentionStore) encodeLocked() []byte {
 	f := attentionFile{Version: 1, NextID: a.nextID, Rev: a.rev, Items: make([]AttentionItem, 0, len(a.items)+len(a.snoozed))}
 	for _, id := range a.sortedIDsLocked() {
-		// An upgrade's confirm never outlives the call that waits on it.
-		if a.items[id].Upgrade == nil {
+		// A dialog's confirm never outlives the call that waits on it.
+		if a.items[id].Upgrade == nil && a.items[id].Plugin == nil {
 			f.Items = append(f.Items, *a.items[id])
 		}
 	}

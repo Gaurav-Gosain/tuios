@@ -92,6 +92,10 @@ const (
 	sidebarRowFileClose
 	// sidebarRowFileUp is the ".." row, drawn everywhere but at the root.
 	sidebarRowFileUp
+	// sidebarRowFileBack is the row that takes the listing back to the
+	// focused pane's folder. It is drawn only while the listing shows another
+	// folder.
+	sidebarRowFileBack
 	// sidebarRowFileEntry is one name in the listing. It carries the entry's
 	// index in the WindowIndex field, which is the only integer a row hit has;
 	// nothing in this section points at a window, so the field is free.
@@ -150,6 +154,12 @@ const (
 	// those rows. It carries the parent's session and window. See
 	// SidebarToggleKin.
 	sidebarRowAgentKin
+	// sidebarRowCustomLink is a row of the custom section that holds an OSC 8
+	// link, or one link's columns on that row. Activating it opens the link
+	// the way a click on a link in a pane does. It carries the address in
+	// WindowID: the row's first link for the row, the link's own for its
+	// columns. See railRowLinks.
+	sidebarRowCustomLink
 )
 
 // sidebarAddGlyph is the mark both add controls wear. One cell, so it costs a
@@ -194,6 +204,24 @@ func (st sidebarRowState) mark(pal overlay.Palette, row string) string {
 }
 
 // railRowState reads the rail's focus once so a row site does not have to.
+// sidebarCursorTarget is the row the keyboard cursor is on, by identity: the
+// session the last action asked to follow, else a row the keyboard moved to
+// that this frame may have to scroll to, else the nav row at the cursor's
+// index. The nav rows are the ones the last build wrote, so a build that moves
+// the rows moves the target of the next one; the rail's cache key folds the
+// target, not the index, for that reason.
+func (m *OS) sidebarCursorTarget() (sidebarNavRow, bool) {
+	switch {
+	case m.sidebarFollowSession != "":
+		return sidebarNavRow{Kind: sidebarRowSession, SessionID: m.sidebarFollowSession}, true
+	case m.sidebarCursorWantSet:
+		return m.sidebarCursorWant, true
+	case m.SidebarCursor >= 0 && m.SidebarCursor < len(m.SidebarNav):
+		return m.SidebarNav[m.SidebarCursor], true
+	}
+	return sidebarNavRow{}, false
+}
+
 func (m *OS) railRowState(hover, cursor bool) sidebarRowState {
 	return sidebarRowState{Cursor: cursor, Hover: hover, Focused: m.sidebarRailFocused(), CursorBg: m.Settings.SidebarCursorBackground}
 }
@@ -352,7 +380,7 @@ func agentGlyphColor(state string, pal overlay.Palette) color.Color {
 		return pal.FgMute
 	case "done":
 		return pal.Success
-	case "errored":
+	case "errored", "limit_reached":
 		return pal.Warn
 	case string(agentStateWaiting):
 		// The working ink, without the shimmer: work goes on, and nothing
@@ -572,6 +600,9 @@ type sidebarAgentEntry struct {
 	// Subagents is how many subagents the pane's agent is running, which the
 	// subagents row token draws.
 	Subagents int
+	// Cwd is the folder the pane works in, empty when it is not known. The
+	// agents view marks agents that work in one folder at once.
+	Cwd string
 	// Program is the pane's OSC 7501 records, the root first. The harness
 	// token falls back to the summary record's app, and the progress token
 	// draws its progress.
@@ -661,6 +692,9 @@ type sidebarTerminalEntry struct {
 	// HostLink is the state of the link to Host when it is not up, such as
 	// "reconnecting", and empty otherwise. See sidebarTerminalHostLabel.
 	HostLink string
+	// Recording is set while the daemon writes the pane to an asciicast
+	// file. The row says rec.
+	Recording bool
 	// WindowIndex is the index into m.Windows, or -1 for a pane of a session
 	// this client is not attached to.
 	WindowIndex int
@@ -1558,20 +1592,7 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 	// relayout: the target is the session the last action asked to follow, else
 	// the nav row the cursor was on last frame. Rows matching it draw the same
 	// band hover uses; the two share one cursor.
-	var cursorTarget sidebarNavRow
-	haveCursorTarget := false
-	switch {
-	case m.sidebarFollowSession != "":
-		cursorTarget = sidebarNavRow{Kind: sidebarRowSession, SessionID: m.sidebarFollowSession}
-		haveCursorTarget = true
-	case m.sidebarCursorWantSet:
-		// A row the keyboard moved to that this frame may have to scroll to.
-		cursorTarget = m.sidebarCursorWant
-		haveCursorTarget = true
-	case m.SidebarCursor >= 0 && m.SidebarCursor < len(m.SidebarNav):
-		cursorTarget = m.SidebarNav[m.SidebarCursor]
-		haveCursorTarget = true
-	}
+	cursorTarget, haveCursorTarget := m.sidebarCursorTarget()
 	isCursor := func(kind sidebarRowKind, sessionID, windowID string) bool {
 		return m.sidebarRailFocused() && haveCursorTarget &&
 			cursorTarget.Kind == kind && cursorTarget.SessionID == sessionID && cursorTarget.WindowID == windowID
@@ -1590,10 +1611,7 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 	terminals := m.sidebarTerminals(sessions, shown)
 	agents, agentsTotal := m.sidebarFilterAgents(m.sidebarAgents(sessions))
 	m.sidebarSortAgents(agents)
-	// Rows long at rest fold into one line at the end. The compact rule below
-	// reads every agent pane, folded or not, since a folded pane is still one
-	// the agents section lists.
-	allAgents := agents
+	// Rows long at rest fold into one line at the end.
 	agents = m.sidebarKinHeads(sidebarNestAgents(m.sidebarFoldAgents(agents, time.Now())))
 	// The one section whose order moves on its own, so the one whose viewport is
 	// anchored to a row rather than to an index. Before the cursor's auto-scroll
@@ -1609,33 +1627,15 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 	files := m.sidebarFileRows()
 
 	// A peeked session with no panes says so, or the section would read as "the
-	// attached session has no panes". Decided before the compact rule below
-	// takes the agent panes out, which leaves a session of agents with no
-	// terminal rows but not with no panes.
+	// attached session has no panes".
 	emptyPeek := peeking && len(terminals) == 0
-	// A peek is a request to see that session's panes, so it lists them all.
-	compactAgents := sidebarCompactAgents(w, height, len(agents), &m.Settings)
-	// movedToAgents counts the panes the compact rule took out of terminals
-	// when it took them all. The section then keeps its header, with its "+",
-	// and one row that says where the panes are. Without it a session whose
-	// panes all run agents had no terminals section and no way to open a
-	// plain terminal from the rail.
-	movedToAgents := 0
-	if !peeking && compactAgents {
-		listed := len(terminals)
-		terminals = sidebarTerminalsWithoutAgents(terminals, allAgents)
-		if len(terminals) == 0 {
-			movedToAgents = listed
-		}
-	}
-
 	nS := len(sessionRows)
 	nT := len(terminals)
 	nA := len(agents)
 	if emptyFilter {
 		nA = 1
 	}
-	if emptyPeek || movedToAgents > 0 {
+	if emptyPeek {
 		nT = 1
 	}
 	// The layout: which sections are stacked, in what order, and the share each
@@ -1662,9 +1662,6 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 	peekRows := nT
 	if peeking {
 		resting := m.sidebarTerminals(sessions, m.sidebarCurrentSessionID())
-		if compactAgents {
-			resting = sidebarTerminalsWithoutAgents(resting, allAgents)
-		}
 		if len(resting) > 0 {
 			nT = len(resting)
 		}
@@ -2025,11 +2022,10 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 	// Whether this frame draws the focused pane's terminals row, which is the
 	// row that carries the focus mark. When it does not, the agents row of that
 	// pane carries the mark instead, so the rail never loses the pane you are
-	// in: the layout may leave terminals out, the compact rule may take the
-	// pane out of it, a short rail may scroll the row away, and a peek shows
-	// another session's panes in its place.
+	// in: the layout may leave terminals out, a short rail may scroll the row
+	// away, and a peek shows another session's panes in its place.
 	focusDrawn := false
-	if !peeking && !emptyPeek && movedToAgents == 0 {
+	if !peeking && !emptyPeek {
 		for i := range count[sidebarSectionTerminals] {
 			if terminals[start[sidebarSectionTerminals]+i].Focused {
 				focusDrawn = true
@@ -2309,15 +2305,6 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 			}
 			return
 		}
-		if movedToAgents > 0 {
-			if count[sidebarSectionTerminals] > 0 {
-				hint := strconv.Itoa(movedToAgents) + " in agents"
-				lines = append(lines, compose(sidebarFit(
-					strings.Repeat(" ", sidebarNameCol())+
-						sidebarStyle(nil, pal.FgMute).Render(overlay.Truncate(hint, sidebarNameAvail(cw, 0))), cw, nil)))
-			}
-			return
-		}
 		for i := range count[sidebarSectionTerminals] {
 			idx := start[sidebarSectionTerminals] + i
 			e := terminals[idx]
@@ -2413,7 +2400,33 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 			if idx >= len(customRows) {
 				break
 			}
-			st := m.railRowState(idx == hoverRow[sidebarSectionCustom], false)
+			// A row with a link takes a click and the cursor. Each link's
+			// columns open that link, and the rest of the row opens its first
+			// one, so a row of one link is one target. The columns go first,
+			// because a click takes the first rectangle that holds it. A link
+			// the cut hid takes no click.
+			links := railRowLinks(customRows[idx])
+			first := ""
+			if limit := max(cw-1, 0); len(links) > 0 {
+				textX, y := contentX0+1, topMargin+len(lines)
+				for _, l := range links {
+					if l.x0 >= limit {
+						continue
+					}
+					if first == "" {
+						first = l.url
+					}
+					m.SidebarHits = append(m.SidebarHits, sidebarRowHit{
+						X0: textX + l.x0, X1: textX + min(l.x1, limit),
+						Y0: y, Y1: y + 1,
+						Kind: sidebarRowCustomLink, WindowID: l.url, WindowIndex: -1,
+					})
+				}
+				if first != "" {
+					recordHit(sidebarRowCustomLink, "", first, -1, 1)
+				}
+			}
+			st := m.railRowState(idx == hoverRow[sidebarSectionCustom], first != "" && isCursor(sidebarRowCustomLink, "", first))
 			lines = append(lines, compose(st.mark(pal, m.sidebarCustomRow(customRows[idx], cw, pal, st))))
 		}
 		if h := hidden[sidebarSectionCustom]; h > 0 {
@@ -2643,6 +2656,7 @@ func (m *OS) sidebarPublishNav(nav []sidebarNavRow, target sidebarNavRow, haveTa
 	// the tracked row is a name from the listing that was just replaced.
 	if m.sidebarFollowFile && !m.filesView.Loading && m.filesView.Gen == m.sidebarFollowFileGen {
 		m.sidebarFollowFile = false
+		m.quickLook.quickLookRejoin()
 		if i, ok := sidebarFileRowIndex(nav, m.sidebarFollowFileName); ok {
 			m.SidebarCursor = i
 			return
@@ -2703,7 +2717,7 @@ func sidebarFileFallback(nav []sidebarNavRow, target sidebarNavRow) sidebarNavRo
 func sidebarFileRowIndex(nav []sidebarNavRow, name string) (int, bool) {
 	first := -1
 	for i, r := range nav {
-		if r.Kind != sidebarRowFileUp && r.Kind != sidebarRowFileEntry {
+		if !isFileListRow(r.Kind) {
 			continue
 		}
 		if first < 0 {
@@ -2762,11 +2776,17 @@ func (m *OS) sidebarTerminals(sessions []sessiontree.Node, sessionID string) []s
 			Quiet:       win.Quiet,
 			Focused:     win.IsCurrent,
 			Host:        win.Host,
+			Recording:   win.Recording,
 			WindowIndex: -1,
 		}
 		// A pane whose link is lost says so beside its machine, in words.
 		if win.Host != "" {
 			e.HostLink = win.HostLink
+		}
+		// So does a pane whose screen the daemon stopped following after
+		// its terminal emulator failed again and again.
+		if win.ScreenStopped {
+			e.HostLink = sidebarScreenStopped
 		}
 		if node.IsCurrent {
 			e.WindowIndex = m.windowIndexByID(win.ID)
@@ -2783,7 +2803,7 @@ func (m *OS) sidebarTerminals(sessions []sessiontree.Node, sessionID string) []s
 			} else {
 				// Another session's workspace names are not on the wire, so its
 				// panes get the numbered form.
-				e.Tag = "w" + strconv.Itoa(win.Workspace)
+				e.Tag = "w" + strconv.Itoa(m.workspaceDisplayNumber(win.Workspace))
 			}
 		}
 		out = append(out, e)
@@ -2792,42 +2812,58 @@ func (m *OS) sidebarTerminals(sessions []sessiontree.Node, sessionID string) []s
 	// dragging a pill in the dock rearranges the panes under it here too. Two
 	// surfaces grouping the same panes into a different sequence would be the one
 	// disagreement a single display order exists to rule out.
+	//
+	// Inside a workspace, a scrolling strip's panes are listed left to right
+	// (top to bottom within a stacked column), the order they are drawn in.
+	// Without that the rows follow the order the panes were created in, which a
+	// move in the strip never changes. Only the attached session has a strip
+	// this client can read; another session's panes keep the daemon's order.
+	var strip map[string]int
+	if node.IsCurrent {
+		strip = m.scrollStripRanks()
+	}
+	stripRank := func(e sidebarTerminalEntry) int {
+		if r, ok := strip[e.WindowID]; ok {
+			return r
+		}
+		return len(strip)
+	}
 	sort.SliceStable(out, func(a, b int) bool {
-		return m.workspaceRank(out[a].workspace) < m.workspaceRank(out[b].workspace)
+		if ra, rb := m.workspaceRank(out[a].workspace), m.workspaceRank(out[b].workspace); ra != rb {
+			return ra < rb
+		}
+		return stripRank(out[a]) < stripRank(out[b])
 	})
 	return out
 }
 
-// sidebarCompactWidth is the widest rail the compact rule applies to. The
-// shipped rail is 24 columns, and at that width a pane running an agent was
-// listed three times: its terminals row, its agents row, and that row's note
-// line, which was the only one of the three with room to say what it wanted.
-const sidebarCompactWidth = 30
-
-// sidebarCompactAgents reports whether a rail of width w lists each agent pane
-// once, in the agents section, and leaves it out of the terminals section.
-// Only when both sections are in the layout and the agents section will be
-// drawn: a rail too short for it (under 8 lines) keeps every pane in
-// terminals, so a pane never drops off the rail altogether.
-func sidebarCompactAgents(w, height, agents int, s *config.Settings) bool {
-	return w <= sidebarCompactWidth && height >= 8 && agents > 0 &&
-		sidebarLayoutHas(sidebarSectionAgents, s) && sidebarLayoutHas(sidebarSectionTerminals, s)
-}
-
-// sidebarTerminalsWithoutAgents is the terminals list less the panes the
-// agents section lists.
-func sidebarTerminalsWithoutAgents(terminals []sidebarTerminalEntry, agents []sidebarAgentEntry) []sidebarTerminalEntry {
-	listed := make(map[string]bool, len(agents))
-	for _, a := range agents {
-		listed[a.WindowID] = true
+// scrollStripRanks maps each window id that sits in a scrolling strip to its
+// place in that strip, counted column by column from the left and down each
+// column. Nil outside the tiled scrolling layout. Ranks are only compared
+// between panes of one workspace, so each workspace's strip counts from zero.
+// It only reads: it neither creates a strip for a workspace that has none yet
+// nor assigns an id to a window that has none, so a pane the strip has not
+// met ranks after every pane it has.
+func (m *OS) scrollStripRanks() map[string]int {
+	if !m.UseScrollingLayout || !m.AutoTiling {
+		return nil
 	}
-	out := terminals[:0:0]
-	for _, t := range terminals {
-		if !listed[t.WindowID] {
-			out = append(out, t)
+	ranks := make(map[string]int)
+	for _, sl := range m.WorkspaceScrollingLayouts {
+		if sl == nil {
+			continue
+		}
+		n := 0
+		for _, col := range sl.Columns {
+			for _, id := range col.WindowIDs {
+				if wid, ok := m.BSPIDToWindowID[id]; ok {
+					ranks[wid] = n
+					n++
+				}
+			}
 		}
 	}
-	return out
+	return ranks
 }
 
 // sidebarAgents flattens every pane running an agent, across every session.
@@ -2879,6 +2915,7 @@ func (m *OS) agentEntries(sessions []sessiontree.Node) []sidebarAgentEntry {
 				DraftHeld:    win.DraftHeld,
 				Settled:      win.Settled,
 				Quiet:        win.Quiet,
+				Cwd:          win.Cwd,
 				Subagents:    win.Subagents,
 				Children:     win.SubagentList,
 				Parent:       win.Parent,
@@ -2961,7 +2998,7 @@ func (m *OS) sidebarCursorIndex(target sidebarNavRow, sessions []sessiontree.Nod
 				return sidebarSectionAgents, i, true
 			}
 		}
-	case sidebarRowFileUp, sidebarRowFileEntry:
+	case sidebarRowFileUp, sidebarRowFileBack, sidebarRowFileEntry:
 		// By name, not by index: the listing is re-read whenever the pane cds or
 		// the user walks somewhere, and an index into the previous directory
 		// points at whatever happens to be in that slot now.
@@ -3415,6 +3452,18 @@ func (m *OS) sidebarTerminalRow(e sidebarTerminalEntry, cw int, pal overlay.Pale
 		right = sidebarStyle(rowBg, pal.FgMute).Render(e.Tag)
 		rightW = lipgloss.Width(e.Tag)
 	}
+	// A pane being recorded says so before anything else in the slot: what
+	// it prints goes to a file, which the person must not miss. The machine
+	// or workspace stays beside it while the name keeps its floor.
+	if e.Recording {
+		rec := sidebarStyle(rowBg, pal.Warn).Render(sidebarRecordingTag)
+		recW := lipgloss.Width(sidebarRecordingTag)
+		if right != "" && sidebarNameAvail(cw, recW+1+rightW) >= sidebarHostTagFloor {
+			right, rightW = rec+sidebarStyle(rowBg, pal.FgMute).Render(" ")+right, recW+1+rightW
+		} else {
+			right, rightW = rec, recW
+		}
+	}
 
 	fg := pal.FgDim
 	switch {
@@ -3449,6 +3498,15 @@ func (m *OS) sidebarTerminalRow(e sidebarTerminalEntry, cw int, pal overlay.Pale
 	return sidebarComposeRow(gutter, sidebarGlyph(e.State, e.DoneSeen, e.Subagents, rowBg, pal, &m.Settings), name, right, cw, rowBg)
 }
 
+// sidebarScreenStopped is the tag of a pane row whose screen the daemon
+// stopped following after the pane's terminal emulator failed again and
+// again: its program still runs. See internal/session/pane_vt_fault.go.
+const sidebarScreenStopped = "screen stopped"
+
+// sidebarRecordingTag is the mark of a pane row while record-pane writes the
+// pane to a file. See internal/session/pane_record.go.
+const sidebarRecordingTag = "rec"
+
 // sidebarTerminalHostLabel is what a pane row says about its machine: the
 // machine, and beside it the link's state while the link is not up. When both
 // do not fit with sidebarHostTagFloor cells of the pane's own name, as on the
@@ -3456,8 +3514,11 @@ func (m *OS) sidebarTerminalRow(e sidebarTerminalEntry, cw int, pal overlay.Pale
 // has stopped, which matters more than which machine it stopped on, and the
 // pane's frame still names the machine.
 func sidebarTerminalHostLabel(e sidebarTerminalEntry, cw int) string {
-	if e.Host == "" || e.HostLink == "" {
+	if e.HostLink == "" {
 		return e.Host
+	}
+	if e.Host == "" {
+		return e.HostLink
 	}
 	full := e.Host + " " + e.HostLink
 	if sidebarNameAvail(cw, lipgloss.Width(full)) >= sidebarHostTagFloor {
@@ -3477,10 +3538,11 @@ const sidebarHostTagFloor = 8
 // it to be recognised by; an unnamed one keeps the "w4" form, where the bare
 // digit would read as a session row's window count on the line above.
 func (m *OS) workspaceTag(ws int) string {
-	if label := printableTitle(m.WorkspaceLabel(ws)); label != strconv.Itoa(ws) && label != "" {
+	num := m.workspaceDisplayNumber(ws)
+	if label := printableTitle(m.WorkspaceLabel(ws)); label != strconv.Itoa(num) && label != "" {
 		return overlay.Truncate(label, sidebarWorkspaceTagMax)
 	}
-	return "w" + strconv.Itoa(ws)
+	return "w" + strconv.Itoa(num)
 }
 
 // sidebarWorkspaceTagMax caps a named workspace's tag so the name it fronts can

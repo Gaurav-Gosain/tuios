@@ -46,6 +46,8 @@ func clearLiveAgent(w *WindowState) {
 // Corrupt or incompatible state files are archived and skipped; a failure to
 // restore one session never blocks the others or the daemon.
 func (d *Daemon) restoreAllSessions() {
+	// The shells an earlier daemon typed resume lines into are gone.
+	clearProgramResumeFiles()
 	names, err := ListResurrectableSessions()
 	if err != nil {
 		LogError("Failed to list resurrectable sessions: %v", err)
@@ -148,7 +150,10 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 	// (a phone bridge, a script) still finds it. State from before ids were
 	// saved has none and gets a new one.
 	d.sessionOrderMu.Lock()
-	sess, err := d.manager.CreateSession(state.Name, &SessionConfig{restoreID: state.SessionID, Space: state.Space, Rank: d.restoredRankLocked(state.Rank)}, width, height)
+	// The global mark goes in here, at creation, because the UpdateState
+	// below keeps the new session's own value for it (state_merge.go), so a
+	// session restored without it came back as a plain local one (#2203).
+	sess, err := d.manager.CreateSession(state.Name, &SessionConfig{restoreID: state.SessionID, Space: state.Space, Rank: d.restoredRankLocked(state.Rank), Global: state.Global}, width, height)
 	d.sessionOrderMu.Unlock()
 	if err != nil {
 		return nil, nil, err
@@ -196,6 +201,10 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 	// A display order saved by a build that kept one comes back as the
 	// numbering it showed. See applyLegacyWorkspaceOrder.
 	restored.applyLegacyWorkspaceOrder()
+	// The shells below start before the state lands, and herdrTabFor gives
+	// each its HERDR_TAB_ID from the published keys, so the saved ones go
+	// out first.
+	sess.publishTabKeys(maps.Clone(restored.WorkspaceTabKeys))
 
 	// A window whose shell will not start is dropped rather than kept. Keeping it
 	// left its PTYID naming the dead daemon's PTY, which nothing will ever answer
@@ -225,21 +234,8 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 		// folder, on its group's workspace. So the group is hidden until its
 		// key shows it, with the layout it had. A scratch pane saved as a
 		// popup, before groups had a workspace, moves to one here.
-		if w.Popup && !w.Scratch {
-			debugLog("[DEBUG] dropping restored popup %s, a popup lives only as long as its command", shortID(w.ID))
-			continue
-		}
-		// The rail pane is a client's, started from its config on attach.
-		// Restored, it would be a shell under a mark that says it runs the
-		// command, and the client would keep it.
-		if w.Rail != "" {
-			debugLog("[DEBUG] dropping restored rail pane %s, the client starts it again", shortID(w.ID))
-			continue
-		}
-		// A TML surface lives in the daemon, so the daemon that held it took
-		// it along. Its window would come back empty.
-		if w.Kind == WindowKindTML {
-			debugLog("[DEBUG] dropping restored TML window %s, its surface ended with the daemon", shortID(w.ID))
+		if !w.restores() {
+			debugLog("[DEBUG] dropping restored window %s: a popup, a rail pane or a TML surface does not come back", shortID(w.ID))
 			continue
 		}
 		if w.Scratch {
@@ -281,6 +277,9 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 		// The window as it was saved, for the resume offer, which asks whether
 		// an agent was running in it then.
 		saved[w.ID] = *w
+		// The program record is offered below and goes no further: the live
+		// state never holds one. See program_resume.go.
+		w.ProgramResume = nil
 
 		// The pane gets a new shell and no agent, so it must not keep claiming
 		// the one it had. Left alone, the saved state came back as sent: a pane
@@ -341,6 +340,7 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 	grants := make(map[string][]string)
 	startedBy := make(map[string]*PaneRef)
 	agentLinks := make(map[string]*AgentLink)
+	chainDepths := make(map[string]int)
 	delegations := make(map[string]*Delegation)
 	var notes map[string]string // most panes have none
 	for _, w := range kept {
@@ -359,14 +359,20 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 		if w.AgentLink != nil {
 			agentLinks[w.ID] = w.AgentLink
 		}
+		if w.ChainDepth != 0 {
+			chainDepths[w.ID] = w.ChainDepth
+		}
 		if w.Delegation != nil {
 			delegations[w.ID] = restoredDelegation(w.Delegation)
 		}
-		if w.AgentSessionID == "" {
-			continue
+		if w.AgentSessionID != "" {
+			ids[w.ID] = w
 		}
-		ids[w.ID] = w
+		// One offer per pane. A conversation comes first, so a harness that
+		// also reports OSC 7577 is not started twice.
 		if o, ok := d.resumeOfferFor(state.Name, saved[w.ID]); ok {
+			offers = append(offers, o)
+		} else if o, ok := d.programOfferFor(state.Name, saved[w.ID]); ok {
 			offers = append(offers, o)
 		}
 	}
@@ -467,7 +473,7 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 	}
 	// Which pane started each pane goes back on for the same reason, and
 	// with it the agent link.
-	if len(startedBy) > 0 || len(agentLinks) > 0 || len(delegations) > 0 {
+	if len(startedBy) > 0 || len(agentLinks) > 0 || len(chainDepths) > 0 || len(delegations) > 0 {
 		_ = sess.mutateState(func(st *SessionState) error {
 			for i := range st.Windows {
 				if ref, ok := startedBy[st.Windows[i].ID]; ok {
@@ -475,6 +481,9 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 				}
 				if link, ok := agentLinks[st.Windows[i].ID]; ok {
 					st.Windows[i].AgentLink = link
+				}
+				if depth, ok := chainDepths[st.Windows[i].ID]; ok {
+					st.Windows[i].ChainDepth = depth
 				}
 				if dl, ok := delegations[st.Windows[i].ID]; ok {
 					st.Windows[i].Delegation = dl
@@ -525,4 +534,16 @@ func legacyScratchWorkspace(state *SessionState, key string) int {
 		}
 	}
 	return freeScratchWorkspace(state)
+}
+
+// restores reports whether a restore brings the saved window back. A popup
+// lives only as long as its command, and a restore respawns a shell, so it
+// would be a floating box that nothing asked for. A scratch pane is not a
+// popup and comes back. The rail pane is a client's, started from its config
+// on attach: restored, it would be a shell under a mark that says it runs the
+// command. A TML surface lives in the daemon, so its window would come back
+// empty. The saved listing counts with the same test, so its count is what a
+// restore gives.
+func (w *WindowState) restores() bool {
+	return (!w.Popup || w.Scratch) && w.Rail == "" && w.Kind != WindowKindTML
 }

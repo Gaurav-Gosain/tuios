@@ -32,6 +32,9 @@ import (
 func tuiosCLIEnv(t *testing.T, base string, env []string, args ...string) (string, error) {
 	t.Helper()
 	pinPreV080Looks(t, base)
+	if out, done := simBeforeCLIEnv(t, base, env, args); done {
+		return out, nil
+	}
 	cmd := exec.Command(tuiosBin, args...)
 	cmd.Env = append(os.Environ(), "SHELL=/bin/sh")
 	for _, key := range xdgKeys {
@@ -48,17 +51,10 @@ func tuiosCLIEnv(t *testing.T, base string, env []string, args ...string) (strin
 // waitForHostListing polls `tuios hosts` until the output satisfies want.
 func waitForHostListing(t *testing.T, base string, want func(string) bool, why string) string {
 	t.Helper()
-	deadline := time.Now().Add(30 * time.Second)
-	var out string
-	for time.Now().Before(deadline) {
-		out, _ = tuiosCLI(t, base, "hosts")
-		if want(out) {
-			return out
-		}
-		time.Sleep(250 * time.Millisecond)
-	}
-	t.Fatalf("ASSERTION: %s\nThe last listing was:\n%s", why, out)
-	return out
+	return waitTextOf(t, why, 30*time.Second, func() string {
+		out, _ := tuiosCLI(t, base, "hosts")
+		return out
+	}, want)
 }
 
 // TestAddingAHostReachesTheRunningDaemon is add, test and remove, in the order

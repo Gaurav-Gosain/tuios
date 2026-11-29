@@ -20,10 +20,10 @@ func handleMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	o.CancelCopyFlash()
 
 	// A press of any button while a pane is held by the pointer cancels the
-	// move: the pane goes back where it came from and the press does nothing
-	// else. The left button is still down, and its release then finds no
-	// gesture to finish. See app.OS.CancelWindowDrag.
-	if o.CancelWindowDrag() {
+	// move or resize: the pane goes back where it came from and the press does
+	// nothing else. The first button is still down, and its release then finds
+	// no gesture to finish. See app.OS.CancelPointerGesture.
+	if o.CancelPointerGesture() {
 		return o, nil
 	}
 
@@ -34,6 +34,13 @@ func handleMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if o.ContextMenuActive() {
 		if action, consumed := o.ContextMenuClick(X, Y); consumed {
 			return runContextMenuAction(action, o)
+		}
+	}
+
+	// A click on a choice of the first start's welcome question answers it.
+	if msg.Button == tea.MouseLeft {
+		if i := o.WelcomeChoiceAt(X, Y); i >= 0 {
+			return o, o.ChooseWelcome(i)
 		}
 	}
 
@@ -49,7 +56,7 @@ func handleMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	// tracking, where the right button belongs to that app; elsewhere a plain
 	// right-click reaches the menu too, decided on release once it is clear the
 	// gesture was not a resize drag (handleMouseRelease).
-	if msg.Button == tea.MouseRight && msg.Mod&(tea.ModShift|tea.ModCtrl) != 0 {
+	if msg.Button == tea.MouseRight && msg.Mod&(tea.ModShift|tea.ModCtrl) != 0 && !o.QuickLookContains(X, Y) {
 		o.OpenContextMenu(X, Y)
 		return o, nil
 	}
@@ -62,9 +69,19 @@ func handleMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	}
 
 	// Quick look keeps a press on its panel, and closes for a press anywhere
-	// else, which then goes on to what it was aimed at.
+	// else, which then goes on to what it was aimed at. A press on its text
+	// may start a selection, or in copy mode moves the cursor.
 	if o.QuickLookMouseClick(X, Y) {
-		return o, nil
+		quickLookCopyPress(msg, o)
+		return o, o.TakeSidebarCmd()
+	}
+
+	// A press in the agents view's thread may start a selection. A plain
+	// click is not taken, and goes on to the view below. See cockpit_mouse.go.
+	if o.ShowInbox {
+		if taken, cmd := cockpitMousePress(msg, o); taken {
+			return o, cmd
+		}
 	}
 
 	// Floating overlay panels (help, settings, palette, theme picker) consume
@@ -127,6 +144,7 @@ func handleMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	// The sidebar is a reserved-region panel like the dock: a click anywhere in
 	// its band is the sidebar's (focus a window, switch or expand a session, or,
 	// on right-click, open the context menu), never the pane it sits in front of.
+	o.NoteSidebarPressCopy(msg.Mod&(tea.ModCtrl|tea.ModShift) != 0)
 	if o.SidebarActive() && o.SidebarClick(X, Y, msg.Button == tea.MouseRight) {
 		// Two rows of the rail's file view answer with a command rather than
 		// with a state change: copying a path is a clipboard write. SidebarClick
@@ -182,6 +200,9 @@ func handleMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		case app.DockSessionNew:
 			o.OpenNewSessionPicker()
 			return o, nil
+		case app.DockSessionAgents:
+			o.OpenAgentsFromDock()
+			return o, nil
 		}
 		// The message block owns its own columns at the bar's right-hand end,
 		// ahead of the dock items: its body jumps to the pane the message came
@@ -194,6 +215,18 @@ func handleMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		if msg.Button == tea.MouseLeft && o.SpotlightChipAt(X, Y) {
 			save, _ := o.TurnOffSpotlight()
 			return o, save
+		}
+		// A button of the button row runs its action through the dispatcher,
+		// as its key would. The more button opens a menu of the buttons that
+		// did not fit.
+		if i := o.DockButtonAt(X, Y); i >= 0 {
+			if msg.Button == tea.MouseLeft {
+				if action := o.PressDockButton(i, X, Y); action != "" {
+					_, cmd := RunActionByName(action, o)
+					return o, cmd
+				}
+			}
+			return o, nil
 		}
 		// A custom component's cell runs its on-click command, the way a hook
 		// runs. It is tested here, after the blocks that own their columns
@@ -245,7 +278,6 @@ func handleMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 			dockIndex := o.DockItemAt(X, Y)
 			if dockIndex != -1 {
 				o.RestoreWindow(dockIndex)
-				// Retile if in tiling mode
 				if o.AutoTiling {
 					o.TileAllWindows()
 				}
@@ -418,14 +450,12 @@ func handleMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		}
 		// Forward mouse only when app explicitly requested mouse tracking (DECSET 1000-1003)
 		if paneTakesMouse(o, clickedWindow) {
-			// Convert to terminal-relative coordinates (0-based)
 			termX, termY, inContent := clickedWindow.ScreenToTerminal(X, Y)
 			// Check if click is within terminal content area
 			if inContent {
 				// Focus the window first so subsequent events work
 				o.FocusWindowFromClick(clickedWindowIndex, X, Y)
 
-				// Create adjusted mouse event with terminal-relative coordinates
 				adjustedMouse := uv.MouseClickEvent{
 					X:      termX,
 					Y:      termY,
@@ -480,10 +510,8 @@ func handleMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	// The cells are whichever ones the renderer recorded as it drew the pill:
 	// the styles differ in glyph, width and order, the pill goes to whichever
 	// end appearance.window_button_position names, and the corner glyph it
-	// stops short of is itself configurable. The offsets this used to measure
-	// from the window rectangle had drifted a column off the drawn pill, so a
-	// press on the corner closed the window and a press on the minimize glyph's
-	// own leading pad did nothing.
+	// stops short of is itself configurable. Offsets measured from the window
+	// rectangle drift off the drawn pill.
 	if mouse.Button == tea.MouseLeft {
 		if action, ok := o.WindowButtonIn(clickedWindow.ID, X, Y); ok {
 			switch action {
@@ -548,7 +576,7 @@ func handleMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 			o.CancelPendingCopy()
 			o.SelectionDragged = false
 			beginMouseSelection(clickedWindow.CopyMode, clickedWindow, X, Y,
-				registerClick(clickedWindow, terminalX, terminalY), &o.Settings)
+				registerClick(clickedWindow, terminalX, terminalY, o.DoubleClickWindow()), &o.Settings)
 			o.Dragging = true
 			o.DraggedWindowIndex = clickedWindowIndex
 			o.InteractionMode = true
@@ -596,7 +624,7 @@ func handleMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		if termX, termY, inContent := clickedWindow.ScreenToTerminal(X, Y); inContent {
 			arm := true
 			if o.Settings.ClickToType == config.ClickToTypeDouble {
-				arm = registerClick(clickedWindow, termX, termY) >= 2
+				arm = registerClick(clickedWindow, termX, termY, o.DoubleClickWindow()) >= 2
 				if arm {
 					clickedWindow.ClickCount = 0
 				}
@@ -628,7 +656,6 @@ func handleMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	// Set interaction mode to prevent expensive rendering during drag/resize
 	o.InteractionMode = true
 
-	// Calculate drag offset based on the clicked window
 	o.DragOffsetX = X - clickedWindow.X
 	o.DragOffsetY = Y - clickedWindow.Y
 
@@ -668,7 +695,6 @@ func handleMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 			}
 		}
 
-		// Set precise resize cursor based on corner
 		switch o.ResizeCorner {
 		case app.TopLeft, app.BottomRight:
 			o.SetPointerShape(app.PointerNWSEResize)

@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -45,23 +46,23 @@ var scopedDescriptions = map[string]map[string]string{
 		"help":          "Show this list of the rail's keys",
 	},
 	ScopePrefixWindow: {
-		"window_prefix_new":    "New window",
-		"window_prefix_close":  "Close window",
+		"new_window":           "New window",
+		"close_window":         "Close window",
 		"window_prefix_rename": "Rename window",
-		"window_prefix_next":   "Next window",
-		"window_prefix_prev":   "Previous window",
-		"window_prefix_tiling": "Toggle tiling mode",
+		"prefix_next_window":   "Next window",
+		"prefix_prev_window":   "Previous window",
+		"toggle_tiling":        "Toggle tiling mode",
 		"window_prefix_float":  "Float or tile the pane",
-		"window_prefix_cancel": "Cancel the window prefix",
+		"prefix_cancel":        "Cancel the window prefix",
 	},
 	ScopePrefixMinimize: {
-		"minimize_prefix_focused":     "Minimize the focused window",
-		"minimize_prefix_restore_all": "Restore all minimized windows",
-		"minimize_prefix_focus_only":  "Minimize the other windows on the workspace, or restore them",
-		"minimize_prefix_cancel":      "Cancel the minimize prefix",
+		"minimize_prefix_focused":    "Minimize the focused window",
+		"restore_all":                "Restore all minimized windows",
+		"minimize_prefix_focus_only": "Minimize the other windows on the workspace, or restore them",
+		"prefix_cancel":              "Cancel the minimize prefix",
 	},
 	ScopePrefixWorkspce: {
-		"workspace_prefix_cancel": "Cancel the workspace prefix",
+		"prefix_cancel": "Cancel the workspace prefix",
 	},
 }
 
@@ -80,7 +81,10 @@ var numberedDescriptions = map[string]map[string]string{
 // ScopedDescription is the description of action as it acts in scope: the
 // scope's own text when it has one, then ActionDescriptions, then the action
 // name with its underscores opened.
-func ScopedDescription(scope, action string) string {
+func ScopedDescription(scope, action string, workspaceOffset int) string {
+	if number, ok := workspaceActionNumber(action); ok && workspaceOffset != 0 {
+		return strings.Replace(ScopedDescription(scope, action, 0), strconv.Itoa(number), strconv.Itoa(number-workspaceOffset), 1)
+	}
 	if d := scopedDescriptions[scope][action]; d != "" {
 		return d
 	}

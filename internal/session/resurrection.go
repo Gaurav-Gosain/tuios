@@ -321,7 +321,8 @@ func LoadResurrectionState(sessionName string) (*SessionState, error) {
 // ResurrectableInfo summarizes a resurrectable session for listing.
 type ResurrectableInfo struct {
 	Name        string    // Session name
-	WindowCount int       // Number of windows saved
+	WindowCount int       // Number of saved windows a restore brings back
+	Scratch     int       // How many of them are scratch panes
 	SavedAt     time.Time // Modification time of the state file
 	Space       string    // The space the session was filed under, or empty
 }
@@ -340,7 +341,15 @@ func ListResurrectableInfos() ([]ResurrectableInfo, error) {
 		if err != nil {
 			continue
 		}
-		info := ResurrectableInfo{Name: name, WindowCount: len(state.Windows), Space: state.Space}
+		info := ResurrectableInfo{Name: name, Space: state.Space}
+		for i := range state.Windows {
+			if w := &state.Windows[i]; w.restores() {
+				info.WindowCount++
+				if w.Scratch {
+					info.Scratch++
+				}
+			}
+		}
 		if path, err := getResurrectionPath(name); err == nil {
 			if fi, statErr := os.Stat(path); statErr == nil {
 				info.SavedAt = fi.ModTime()
@@ -412,7 +421,7 @@ func RemoveResurrectionState(sessionName string) {
 //
 // The first look comes resurrectionDirtyInterval after the start, as the old
 // ticker's did, so a session made dirty before its saver ran is written.
-func startPeriodicSaveWith(getState func() *SessionState, dirty, stale *wakeLatch, wakes *atomic.Int64, save func(*SessionState) error) func() {
+func startPeriodicSaveWith(every time.Duration, getState func() *SessionState, dirty, stale *wakeLatch, wakes *atomic.Int64, save func(*SessionState) error) func() {
 	stopCh := make(chan struct{})
 	done := make(chan struct{})
 
@@ -434,7 +443,7 @@ func startPeriodicSaveWith(getState func() *SessionState, dirty, stale *wakeLatc
 		}
 		// staleDue is when a stale session is next written.
 		staleDue := func(now time.Time) time.Time {
-			at := lastSave.Add(resurrectionInterval)
+			at := lastSave.Add(every)
 			if soon := now.Add(resurrectionDirtyInterval); at.Before(soon) {
 				return soon
 			}
@@ -461,7 +470,7 @@ func startPeriodicSaveWith(getState func() *SessionState, dirty, stale *wakeLatc
 					wakes.Add(1)
 				}
 				isDirty := dirty.Take()
-				if !isDirty && !(stale.Up() && now.Sub(lastSave) >= resurrectionInterval) {
+				if !isDirty && !(stale.Up() && now.Sub(lastSave) >= every) {
 					if stale.Up() {
 						arm(staleDue(now))
 					}

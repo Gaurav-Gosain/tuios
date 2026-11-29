@@ -31,8 +31,12 @@ type Lesson struct {
 	Index int
 	// Pressed is how many of the step's keys were pressed in order.
 	Pressed int
-	Wrong   int
-	Hinted  bool
+	// DonePressed is Pressed at the event that finished the last step, which
+	// Advance then resets. A step whose rule finishes before its last key is
+	// down lights fewer caps than it lists.
+	DonePressed int
+	Wrong       int
+	Hinted      bool
 	// WrongMode is set when the last key was a step key in the other mode.
 	WrongMode bool
 	// KeysSeen counts the keys tuios read this step, and AltSeen says
@@ -163,6 +167,7 @@ func (l *Lesson) Feed(e Event, now time.Time) bool {
 		l.Ctx.LastAction = str(e.Data["name"])
 	}
 	if step.Explainer == nil && step.Done != nil && step.Done.Match(e, &l.Ctx) {
+		l.DonePressed = l.Pressed
 		r := Clean
 		if l.Hinted {
 			r = Hinted
@@ -179,7 +184,9 @@ func (l *Lesson) Feed(e Event, now time.Time) bool {
 // to it.
 func (l *Lesson) trackKey(step *Step, key, mode string, now time.Time) {
 	// A step key pressed in the other mode went to the wrong place: in
-	// typing mode, "n" is a letter for the shell.
+	// typing mode, "n" is a letter for the shell. Needs is the mode the step
+	// starts in, so it holds the first key only: a step may leave the mode
+	// itself, as i does when it goes to typing.
 	isStepKey := false
 	for _, k := range step.Keys {
 		if k.Text == "" && SameChord(key, k.Chord) {
@@ -187,7 +194,7 @@ func (l *Lesson) trackKey(step *Step, key, mode string, now time.Time) {
 			break
 		}
 	}
-	if step.Needs != "" && mode != "" && mode != step.Needs && isStepKey {
+	if step.Needs != "" && mode != "" && mode != step.Needs && isStepKey && l.Pressed == 0 {
 		l.Pressed, l.WrongMode, l.Hinted = 0, true, true
 		l.Wrong++
 		return

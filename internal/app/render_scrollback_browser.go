@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"image/color"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -10,13 +11,14 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/scrollback"
+	"github.com/Gaurav-Gosain/tuios/internal/textedit"
 	"github.com/charmbracelet/x/ansi"
 )
 
 // renderScrollbackBrowser renders the scrollback browser as a full-screen overlay.
 func (m *OS) renderScrollbackBrowser() string {
-	browser, ok := m.ScrollbackBrowser.(*scrollback.Browser)
-	if browser == nil || !ok {
+	browser := m.ScrollbackBrowser
+	if browser == nil {
 		return ""
 	}
 
@@ -128,17 +130,17 @@ func (m *OS) renderScrollbackBrowser() string {
 	headerStr := title + methodStr + modeBadge + "  " + strings.Join(tabs, "")
 	vim := browser.Vim
 	if browser.OutputMode && vim != nil && vim.Mode == scrollback.VimSearch {
-		headerStr += "  " + styled(searchBgColor, true, "/"+vim.SearchQuery+"█")
-	} else if browser.OutputMode && vim != nil && vim.SearchQuery != "" {
+		headerStr += "  " + searchFieldText(searchBgColor, "/", &vim.Search)
+	} else if browser.OutputMode && vim != nil && vim.Search.String() != "" {
 		matchInfo := ""
 		if n := len(vim.SearchMatches); n > 0 {
 			matchInfo = fmt.Sprintf(" [%d/%d]", vim.SearchCurrent+1, n)
 		}
-		headerStr += "  " + styled(searchBgColor, false, "/"+vim.SearchQuery+matchInfo)
+		headerStr += "  " + styled(searchBgColor, false, "/"+vim.Search.String()+matchInfo)
 	} else if browser.SearchActive {
-		headerStr += "  " + styled(searchBgColor, true, "/"+browser.SearchQuery+"█")
-	} else if browser.SearchQuery != "" {
-		headerStr += "  " + styled(searchBgColor, false, "["+browser.SearchQuery+"]")
+		headerStr += "  " + searchFieldText(searchBgColor, "/", &browser.Search)
+	} else if q := browser.Search.String(); q != "" {
+		headerStr += "  " + styled(searchBgColor, false, "["+q+"]")
 	}
 
 	lines := make([]string, 0, innerH)
@@ -175,6 +177,8 @@ func (m *OS) renderScrollbackBrowser() string {
 	// === FOOTER ===
 	lines = append(lines, styled(dimFg, false, strings.Repeat("─", innerW)))
 
+	// The command list moves on the list keys, letters included.
+	nav := m.listMoveKeys(true)
 	var hints []browserHint
 	if browser.OutputMode {
 		hints = []browserHint{
@@ -190,7 +194,7 @@ func (m *OS) renderScrollbackBrowser() string {
 		switch browser.Mode {
 		case scrollback.ModeCommands:
 			hints = []browserHint{
-				{"j/k", "nav"},
+				{nav, "nav"},
 				{"l", "output"},
 				{"J/K", "scroll"},
 				{"y", "copy"},
@@ -202,7 +206,7 @@ func (m *OS) renderScrollbackBrowser() string {
 			}
 		case scrollback.ModeJSON:
 			hints = []browserHint{
-				{"j/k", "nav"},
+				{nav, "nav"},
 				{"l", "output"},
 				{"y", "copy"},
 				{"/", "search"},
@@ -211,7 +215,7 @@ func (m *OS) renderScrollbackBrowser() string {
 			}
 		case scrollback.ModePaths:
 			hints = []browserHint{
-				{"j/k", "nav"},
+				{nav, "nav"},
 				{"l", "output"},
 				{"y", "copy"},
 				{"Enter", "paste"},
@@ -221,6 +225,8 @@ func (m *OS) renderScrollbackBrowser() string {
 			}
 		}
 	}
+	// A motion the keymap left with no key has no hint.
+	hints = slices.DeleteFunc(hints, func(h browserHint) bool { return h.key == "" })
 	lines = append(lines, fitLine(browserFooterHints(hints, innerW, &m.Settings, pal), innerW))
 
 	// Pad to exact height
@@ -476,6 +482,11 @@ func buildRightPane(
 	visualBg := marks.visualBg
 	searchBg := marks.searchBg
 	normalTextFg := marks.normalFg
+	// The selection ground is a setting and may be as dark as the text, as
+	// the default is on a light theme: the selected text is lifted until it
+	// reads. Once a frame, not once a span.
+	visualFg := overlay.Readable(normalTextFg, visualBg)
+	cursorFg := overlay.Readable(normalTextFg, cursorBg)
 
 	for i := range availH {
 		pIdx := scroll + i
@@ -486,7 +497,7 @@ func buildRightPane(
 
 		if browser.OutputMode && vim != nil {
 			out[i+1] = renderVimLine(vim, pIdx, width,
-				cursorBg, visualBg, searchBg, marks.searchFg, normalTextFg)
+				cursorBg, cursorFg, visualBg, visualFg, searchBg, marks.searchFg, normalTextFg)
 		} else {
 			truncated := ansi.Truncate(previewLines[pIdx], width, "")
 			out[i+1] = padANSI(truncated, width)
@@ -517,7 +528,7 @@ func buildRightPane(
 
 // renderVimLine renders a single line with character-level cursor, visual, and search highlighting.
 func renderVimLine(vim *scrollback.VimState, lineIdx, width int,
-	cursorBg, visualBg, searchBg, searchFg, normalFg color.Color,
+	cursorBg, cursorFg, visualBg, visualFg, searchBg, searchFg, normalFg color.Color,
 ) string {
 	// Whether this whole line is selected, which decides whether the padding
 	// past the last character carries the selection too.
@@ -643,14 +654,14 @@ func renderVimLine(vim *scrollback.VimState, lineIdx, width int,
 		case 3: // cursor
 			result.WriteString("\x1b[0m")
 			result.WriteString(lipgloss.NewStyle().
-				Foreground(normalFg).
+				Foreground(cursorFg).
 				Bold(true).
 				Background(cursorBg).
 				Render(span))
 		case 2: // visual
 			result.WriteString("\x1b[0m")
 			result.WriteString(lipgloss.NewStyle().
-				Foreground(normalFg).
+				Foreground(visualFg).
 				Background(visualBg).
 				Render(span))
 		case 1: // search
@@ -975,4 +986,16 @@ func firstLine(s string) string {
 		return before
 	}
 	return s
+}
+
+// searchFieldText draws a search line being typed, in c: the prefix, the text
+// and its caret where it is, as a reverse-video cell.
+func searchFieldText(c color.Color, prefix string, l *textedit.Line) string {
+	before, at, after := l.Parts()
+	if at == "" {
+		at = " "
+	}
+	return styled(c, true, prefix+before) +
+		lipgloss.NewStyle().Foreground(c).Reverse(true).Render(at) +
+		styled(c, true, after)
 }

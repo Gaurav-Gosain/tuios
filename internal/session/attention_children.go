@@ -1,11 +1,10 @@
 package session
 
 import (
-	"os"
-	"strconv"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
 // Child agents in the Inbox.
@@ -45,13 +44,11 @@ import (
 // parent agent before the person is asked.
 const childQuestionHold = 10 * time.Minute
 
-// childQuestionHoldFor is childQuestionHold, or the TUIOS_E2E_CHILD_HOLD_MS an
+// childQuestionHoldFor is childQuestionHold, or the child_hold_ms knob an
 // E2E test sets, so the release can be shown without ten minutes.
 func childQuestionHoldFor() time.Duration {
-	if os.Getenv("TUIOS_E2E") == "1" {
-		if ms, err := strconv.Atoi(os.Getenv("TUIOS_E2E_CHILD_HOLD_MS")); err == nil && ms > 0 {
-			return time.Duration(ms) * time.Millisecond
-		}
+	if d := testknob.Millis("child_hold_ms"); d > 0 {
+		return d
 	}
 	return childQuestionHold
 }
@@ -62,8 +59,11 @@ type childLink struct {
 	parent, root PaneRef
 	// linked says the window is a child agent: parent and root are set.
 	linked bool
-	// delegated says a delegated task with a parent to answer to is under
-	// way in the window, so its question goes to the parent first.
+	// asksParent says the window's question goes to its parent agent first:
+	// a delegated task with a parent to answer to is under way in it, or it
+	// is a child a parent started with start-agent (child_questions.go).
+	asksParent bool
+	// delegated says the first of those: delegate mails the question.
 	delegated bool
 }
 
@@ -76,6 +76,7 @@ func childLinkOf(w *WindowState) childLink {
 	if r := w.Delegation; r != nil && r.Parent != nil && !delegateFinished(r.State) {
 		l.delegated = true
 	}
+	l.asksParent = l.delegated || l.linked
 	return l
 }
 

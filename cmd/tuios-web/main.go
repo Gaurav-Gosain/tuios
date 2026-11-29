@@ -27,6 +27,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/served"
 	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/termio"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/spf13/cobra"
 	"tuios.dev/vt"
@@ -39,6 +40,11 @@ var (
 	date    = "unknown"
 	builtBy = "unknown"
 )
+
+// webSettings is the Settings the server resolved at start from the config
+// file and its flags, for what a connection's hello carries before its model
+// exists. Each connection resolves its own (see served.NewModel).
+var webSettings config.Settings
 
 // Command-line flags
 var (
@@ -359,11 +365,9 @@ func runWebServer() error {
 	// hooks, agent alerts, keybindings) still apply, and the half-applied
 	// config looks like a rendering bug.
 	//
-	// The file is the baseline; CLI flags win. Order matters: ApplyOverrides
-	// layers the flags on top of what this leaves behind.
-	config.ApplyAppearanceConfig(userConfig, &config.Global)
-
-	config.ApplyOverrides(webAppearanceOverrides(), &config.Global)
+	// The file is the baseline; CLI flags win. The option flags are laid over a
+	// copy of the file, and ApplyOverrides applies the rest after it.
+	webSettings = config.Resolve(userConfig, webAppearanceOverrides())
 
 	// Create sip server
 	sipConfig := sip.DefaultConfig()
@@ -394,7 +398,7 @@ func runWebServer() error {
 	// The touch key bar is server-wide while the keys it carries are user
 	// settings, so it is built from the startup config read above rather than
 	// from a second load that could disagree with the globals.
-	leader := config.Global.LeaderKey
+	leader := webSettings.LeaderKey
 	if userConfig.Keybindings.LeaderKey != "" {
 		leader = userConfig.Keybindings.LeaderKey
 	}
@@ -466,21 +470,66 @@ func createTUIOSProgram(sess sip.Session) *tea.Program {
 		pty := sess.Pty()
 		return pty.Width, pty.Height
 	})
-	opts := append(sip.MakeOptions(sess), app.ProgramOptions(current)...)
+	slave, owned := sessionTerminal(sess)
+	// The client's frames are diffed as cells and written by the model's own
+	// screen, which needs the slave raw as Bubble Tea's renderer made it.
+	// See app.UseScreen.
+	ownScreen := slave != nil && model.Settings.CellFramesFor(true)
+	opts := append(sip.MakeOptions(sess), app.ProgramOptions(current, app.WithOwnScreen(ownScreen))...)
 	// The renderer's writer, so the sixel images drawn on a frame go out
 	// after it in the same write. Graphics already share the PTY slave.
-	if slave := sess.PtySlave(); slave != nil {
+	if slave != nil {
 		frames := app.NewFrameHookFile(slave)
 		model.ConnectFrameWriter(frames)
 		opts = append(opts, tea.WithOutput(frames))
+		if ownScreen {
+			// The slave is the screen's console: it is raw while the screen
+			// draws, as Bubble Tea's renderer kept it.
+			model.UseScreen(frames, []string{"TERM=xterm-256color", "COLORTERM=truecolor"}, colorprofile.TrueColor,
+				termio.Output{Raw: true, Console: slave})
+		}
 	}
 	program := tea.NewProgram(started, opts...)
 	model.BindProgram(program)
 	// Tear down after the program has fully stopped, the way the SSH server
 	// does. Closing on the session context instead ran Cleanup while the last
 	// frames were still going out.
-	go cleanupAfterProgram(program, running, model.Cleanup)
+	go cleanupAfterProgram(program, running, func() {
+		model.CloseScreen()
+		if owned {
+			_ = slave.Close()
+		}
+		model.Cleanup()
+	})
 	return program
+}
+
+// sessionTerminal is the terminal file this server draws a session on, and
+// whether the server owns it and has to close it.
+//
+// sip closes its own slave file on the goroutine that ran the program, as soon
+// as Run returns. The screen is closed on the teardown goroutine after that,
+// and it writes the sequences that leave the alternate screen and puts the
+// slave's terminal modes back. On sip's file those two ran in either order:
+// the leave sequences could be lost, and the restore read the descriptor while
+// sip closed it, so a descriptor number already reused by another session's
+// PTY could get this session's saved modes. A descriptor of the server's own
+// stays open until the screen is closed, so the restore finishes first and the
+// browser reads the leave sequences before the PTY reports the end.
+//
+// When the descriptor cannot be had, the session draws on sip's file as it did
+// before, and the shutdown keeps the old order.
+func sessionTerminal(sess sip.Session) (*os.File, bool) {
+	slave := sess.PtySlave()
+	if slave == nil {
+		return nil, false
+	}
+	own, err := ownTerminal(slave)
+	if err != nil {
+		log.Printf("Warning: web session uses the shared terminal file: %v", err)
+		return slave, false
+	}
+	return own, true
 }
 
 // cleanupAfterProgram runs cleanup once the program has stopped for good.
@@ -733,7 +782,7 @@ func createTUIOSHandler(sess sip.Session) *app.OS {
 	daemonOpts.SessionName = webServerConfig.defaultSession
 	daemonOpts.ViewOnly = webReadOnly
 	daemonOpts.OpenInboxItem = sessionInboxItem(sess.Context())
-	model, err := served.Attach(daemonOpts, webAppearanceOverrides(), version, app.ClientCapabilitiesOf(hostCaps), pickWebSession)
+	model, err := served.Attach(daemonOpts, webAppearanceOverrides(), version, app.ClientCapabilitiesOf(hostCaps, webSettings.ImageSymbols), pickWebSession)
 	if err != nil {
 		log.Printf("Warning: Failed to connect to daemon, using ephemeral mode: %v", err)
 		return served.NewModel(opts, webAppearanceOverrides())
@@ -744,7 +793,7 @@ func createTUIOSHandler(sess sip.Session) *app.OS {
 // pickWebSession is the session a browser gets when --default-session names
 // none: a dedicated one called "web", created when missing. Picking one of the
 // existing sessions instead was arbitrary and changed as sessions came and
-// went. The session switcher reaches the others from inside tuios.
+// went. Go-to reaches the others from inside tuios.
 func pickWebSession([]string) string { return "web" }
 
 // webHostCaps is the browser terminal one connection draws to. sip's page
@@ -801,7 +850,7 @@ func cellSize(pty sip.Pty) (cellWidth, cellHeight int) {
 // webAppearanceOverrides is the interface flags this server layers over the
 // config file. It is built per call so a session that connects after an edit
 // gets the file as it is now with these flags on top of it, rather than the
-// file the server loaded when it started. See config.AppearanceFrom.
+// file the server loaded when it started. See config.Resolve.
 func webAppearanceOverrides() config.Overrides {
 	return interfaceFlags.Overrides()
 }

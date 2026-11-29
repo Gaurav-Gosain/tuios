@@ -16,6 +16,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
 // `tuios agent-log`: what the agent in a pane has been doing, read from the
@@ -103,13 +104,12 @@ what the agent last said, and its state now. The test commands are
 			return runAgentLog(o, os.Stdout)
 		},
 	}
-	cmd.Flags().StringVarP(&o.session, "session", "s", "", "Target session (default: this pane's session, else the most recently active)")
-	cmd.Flags().StringVarP(&o.window, "window", "w", "", "Target window by name or ID (default: focused)")
+	addSessionFlag(cmd, &o.session)
+	addWindowFlag(cmd, &o.window)
 	cmd.Flags().DurationVar(&o.since, "since", 0, "Only what happened in this long, such as 30m (default: everything the daemon kept)")
 	cmd.Flags().IntVar(&o.limit, "limit", 64, "Show at most this many entries, the newest, up to 256")
 	cmd.Flags().BoolVar(&o.recap, "recap", false, "Print a summary instead of the entries")
-	cmd.Flags().BoolVar(&o.json, "json", false, "Output the result as JSON")
-	_ = cmd.RegisterFlagCompletionFunc("session", completeSessionNames)
+	addJSONFlag(cmd, &o.json)
 	return cmd
 }
 
@@ -323,7 +323,7 @@ func printAgentRecap(w io.Writer, raw json.RawMessage, now time.Time) error {
 		return errors.New("the daemon sent no recap")
 	}
 	if rc.Since > 0 {
-		fmt.Fprintf(w, "Since %s (%s ago)\n", time.Unix(0, rc.Since).Format("15:04"), waitedFor(rc.Since, now))
+		fmt.Fprintf(w, "Since %s (%s ago)\n", time.Unix(0, rc.Since).Format("15:04"), units.Waited(rc.Since, now))
 	} else {
 		fmt.Fprintln(w, "No activity recorded for this pane.")
 	}
@@ -334,7 +334,7 @@ func printAgentRecap(w io.Writer, raw json.RawMessage, now time.Time) error {
 	fmt.Fprintln(w, line)
 	line = plural.CountAs(rc.Commands, "command", "commands") + "."
 	if rc.Tests != nil {
-		ago := waitedFor(rc.Tests.At, now)
+		ago := units.Waited(rc.Tests.At, now)
 		switch {
 		case rc.Tests.OK == nil:
 			line += fmt.Sprintf(" Tests: %s ran %s ago, and nothing said how", plainLine(rc.Tests.Cmdline), ago)

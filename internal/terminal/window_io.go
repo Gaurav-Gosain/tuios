@@ -90,7 +90,7 @@ type outputChunk struct {
 	// wrapping every line where the daemon wrapped it.
 	width, height int
 	// drained, when set, is closed once everything queued in front of it has
-	// been applied to the emulator. See DrainPendingOutput.
+	// been applied to the emulator and noted. See DrainPendingOutput.
 	drained chan struct{}
 }
 
@@ -113,6 +113,7 @@ func (w *Window) DiscardPendingOutput() {
 // restore has since put a whole snapshot in, and that snapshot's size is newer
 // than this.
 func (w *Window) applyStreamResize(chunk outputChunk) {
+	w.writesBegun.Add(1)
 	w.ioMu.Lock()
 	// Re-checked under the lock the restore also takes, for the same reason
 	// the batch write below re-checks it.
@@ -129,21 +130,33 @@ func (w *Window) applyStreamResize(chunk outputChunk) {
 	w.ioMu.Unlock()
 	// Dirty flags belong to the UI goroutine; the write path only says that
 	// something arrived, and MarkTerminalsWithNewContent does the rest.
-	w.noteOutput()
+	w.noteWrite(false)
 }
 
-// noteGraphicsOutput is noteOutput for a write graphicsOnly accepted: the
-// render signal goes out, so the passthrough's queued commands are drawn, but
-// the pane is not marked as having new cells.
-func (w *Window) noteGraphicsOutput() {
-	w.HasGraphicsOutput.Store(true)
-	w.coalesceSignal.Store(true)
-	if w.coalesceWake != nil {
-		select {
-		case w.coalesceWake <- struct{}{}:
-		default:
-		}
+// noteWrite is noteOutput for a change a writer made to the emulator. With
+// graphics set it is a write graphicsOnly accepted: the render signal goes
+// out, so the passthrough's queued commands are drawn, but the pane is not
+// marked as having new cells. The change is counted as noted after its flag is
+// set and before the wake, so the pass the wake asks for reads the count. See
+// EmulatorWrites.
+func (w *Window) noteWrite(graphics bool) {
+	if graphics {
+		w.HasGraphicsOutput.Store(true)
+	} else {
+		w.HasNewOutput.Store(true)
 	}
+	w.writesNoted.Add(1)
+	w.wakeCoalescer()
+}
+
+// EmulatorWrites counts the changes the pane's writers made to the emulator:
+// begun is incremented before each change, and noted after the change set its
+// output flag. A reader that reads noted before it takes HasNewOutput, and
+// later reads begun equal to that, knows the emulator holds nothing the
+// flag it took did not cover. Any other answer means a change may be in the
+// emulator that no pass has taken in yet. Safe from any goroutine.
+func (w *Window) EmulatorWrites() (begun, noted uint64) {
+	return w.writesBegun.Load(), w.writesNoted.Load()
 }
 
 // NoteRedraw asks for the pane to be drawn again although the program wrote
@@ -161,6 +174,11 @@ func (w *Window) NoteRedraw() { w.noteOutput() }
 // almost every time it looks.
 func (w *Window) noteOutput() {
 	w.HasNewOutput.Store(true)
+	w.wakeCoalescer()
+}
+
+// wakeCoalescer tells the coalescer the pane has something to draw.
+func (w *Window) wakeCoalescer() {
 	w.coalesceSignal.Store(true)
 	if w.coalesceWake != nil {
 		select {
@@ -227,6 +245,8 @@ func (w *Window) outputWriter() {
 			if closed {
 				return
 			}
+			// Caught up: the next backlog is reported again.
+			w.lagSent.Store(false)
 			// Wait only after a pop found the queue empty: the next push
 			// leaves a token on wake.
 			var trimC <-chan time.Time
@@ -318,6 +338,7 @@ func (w *Window) outputWriter() {
 		if f := w.modesOnly.Load(); f != nil {
 			data = f.filter(batch)
 		}
+		w.writesBegun.Add(1)
 		for off := 0; off < len(data) || off == 0; off += maxVTChunk {
 			end := min(off+maxVTChunk, len(data))
 			w.ioMu.Lock()
@@ -330,7 +351,9 @@ func (w *Window) outputWriter() {
 				break
 			}
 			if t != nil && end > off {
+				w.streamChunk.Store(true)
 				_, _ = t.Write(data[off:end])
+				w.streamChunk.Store(false)
 			}
 			w.ioMu.Unlock()
 			if t == nil {
@@ -340,9 +363,6 @@ func (w *Window) outputWriter() {
 
 		if resize.isResize() {
 			w.applyStreamResize(resize)
-		}
-		if drained != nil {
-			close(drained)
 		}
 
 		if t != nil {
@@ -356,11 +376,16 @@ func (w *Window) outputWriter() {
 			// Don't signal PTYDataChan here. The renderCoalescer
 			// goroutine holds the rate cap and signals on its own,
 			// which is what prevents partial-frame renders.
-			if !resize.isResize() && graphicsOnly(ground, batch) && w.cursorHidden() {
-				w.noteGraphicsOutput()
-			} else {
-				w.noteOutput()
-			}
+			w.noteWrite(!resize.isResize() && graphicsOnly(ground, batch) && w.cursorHidden())
+		} else {
+			w.writesNoted.Add(1)
+		}
+		// After the write is noted, so DrainPendingOutput returns with the
+		// output flag already set: a pass on the UI goroutine right after it
+		// takes the output in. Closed before the note, a pass in between
+		// found no flag and drew the pane from before the write.
+		if drained != nil {
+			close(drained)
 		}
 	}
 }
@@ -673,6 +698,7 @@ func (w *Window) StartDaemonResponseReader() {
 // WriteOutput writes output data to the terminal emulator.
 // Used in daemon mode to process PTY output received from the daemon.
 func (w *Window) WriteOutput(data []byte) {
+	w.writesBegun.Add(1)
 	// Snapshot and write under ioMu so Close() nilling w.Terminal cannot
 	// slip between the check and the dereference.
 	w.ioMu.Lock()
@@ -683,9 +709,11 @@ func (w *Window) WriteOutput(data []byte) {
 	w.ioMu.Unlock()
 
 	if t == nil {
+		w.writesNoted.Add(1)
 		return
 	}
 	w.HasNewOutput.Store(true)
+	w.writesNoted.Add(1)
 	if w.PTYDataChan != nil {
 		select {
 		case w.PTYDataChan <- struct{}{}:
@@ -730,7 +758,9 @@ func (w *Window) WriteOutputAsync(data []byte) {
 	// slot bound before the byte bound holds the sender, and are dropped
 	// there.
 	if w.outputQ.push(chunk) {
-		w.queuedBytes.Add(int64(len(data)))
+		if w.queuedBytes.Add(int64(len(data))) > lagMark() {
+			w.reportLag()
+		}
 	}
 }
 
@@ -758,7 +788,8 @@ func (w *Window) waitForQueueRoom(n int64) bool {
 }
 
 // DrainPendingOutput blocks until everything queued for the emulator ahead of
-// this call has been applied to it. A pane about to be primed is unsubscribed,
+// this call has been applied to it and noted, so any write it waited for has
+// set its output flag. A pane about to be primed is unsubscribed,
 // so the queue is finite and this returns once the writer works through it.
 //
 // It exists because throwing the queue away instead loses history: the
@@ -862,7 +893,6 @@ func (w *Window) handleIOOperations() {
 			}
 		}()
 
-		// Get buffer from pool for better memory management
 		bufPtr := pool.GetByteSlice()
 		buf := *bufPtr
 		defer pool.PutByteSlice(bufPtr)
@@ -882,20 +912,17 @@ func (w *Window) handleIOOperations() {
 		for {
 			select {
 			case <-ctx.Done():
-				// Context cancelled, exit gracefully
 				return
 			default:
 				n, err := pty.Read(buf)
 				if err != nil {
 					if err != io.EOF && !strings.Contains(err.Error(), "file already closed") &&
 						!strings.Contains(err.Error(), "input/output error") {
-						// Log unexpected errors for debugging
 						_ = err
 					}
 					return
 				}
 				if n > 0 {
-					// Debug: Log all data from PTY (applications sending queries)
 					if n >= 2 && buf[0] == '\x1b' && debugInternal() {
 						debugLogf("[%s] PTY->Terminal query: %q (hex: % x)\n",
 							time.Now().Format("15:04:05.000"), string(buf[:n]), buf[:n])
@@ -904,6 +931,7 @@ func (w *Window) handleIOOperations() {
 					// Terminal.Write mutates the cell buffer, so it needs the
 					// exclusive lock, not the shared read lock the renderer uses
 					// (two RLock holders do not exclude each other).
+					w.writesBegun.Add(1)
 					w.ioMu.Lock()
 					if w.Terminal != nil {
 						_, _ = w.Terminal.Write(buf[:n])
@@ -936,7 +964,7 @@ func (w *Window) handleIOOperations() {
 					// for a daemon pane. Sent here directly it was one frame
 					// composed per PTY read, about 1 KiB on macOS, during a
 					// flood.
-					w.noteOutput()
+					w.noteWrite(false)
 				}
 			}
 		}
@@ -955,7 +983,6 @@ func (w *Window) handleIOOperations() {
 		for {
 			select {
 			case <-ctx.Done():
-				// Context cancelled, exit gracefully
 				return
 			default:
 				terminal := w.terminalRef()
@@ -967,7 +994,6 @@ func (w *Window) handleIOOperations() {
 				if err != nil {
 					if err != io.EOF && !strings.Contains(err.Error(), "file already closed") &&
 						!strings.Contains(err.Error(), "input/output error") {
-						// Log unexpected errors for debugging
 						_ = err
 					}
 					return
@@ -976,11 +1002,9 @@ func (w *Window) handleIOOperations() {
 					data := buf[:n]
 
 					if debugInternal() {
-						// Log all data from the terminal response pipe.
 						debugLogf("[%s] Terminal->PTY [%s] ALL data (%d bytes): %q (hex: % x)\n",
 							time.Now().Format("15:04:05.000"), shortID(w.ID), len(data), string(data), data)
 
-						// Log XTWINOPS responses.
 						if len(data) >= 6 && data[0] == '\x1b' && data[1] == '[' && data[len(data)-1] == 't' {
 							debugLogf("[%s] XTWINOPS response to PTY: %q (hex: % x)\n",
 								time.Now().Format("15:04:05.000"), string(data), data)
@@ -997,7 +1021,6 @@ func (w *Window) handleIOOperations() {
 					w.ioMu.RUnlock()
 					if pty != nil {
 						if _, err := pty.Write(data); err != nil {
-							// Ignore write errors during I/O operations
 							_ = err
 						}
 					}
@@ -1088,7 +1111,6 @@ func (w *Window) waitForCmd() {
 
 // Close closes the window and cleans up resources.
 func (w *Window) Close() {
-	// Nil safety check
 	if w == nil {
 		return
 	}
@@ -1101,7 +1123,6 @@ func (w *Window) Close() {
 		return
 	}
 
-	// Disable terminal features before closing
 	w.disableTerminalFeatures()
 
 	// Stop daemon output writer goroutine if running. Closing outputDone
@@ -1119,7 +1140,6 @@ func (w *Window) Close() {
 		w.outputQ.close()
 	}
 
-	// Cancel all goroutines first
 	if w.cancelFunc != nil {
 		w.cancelFunc()
 		w.cancelFunc = nil
@@ -1160,13 +1180,11 @@ func (w *Window) Close() {
 		w.waitForCmd()
 	}
 
-	// Clear caches to free memory
 	w.CachedContent = ""
 	w.CachedContentCols, w.CachedContentRows = 0, 0
 	w.SyncHoldContent = ""
 	w.CachedLayer = nil
 
-	// Clear copy mode to free memory
 	if w.CopyMode != nil {
 		w.CopyMode.SearchMatches = nil
 		w.CopyMode.SearchCache.Matches = nil

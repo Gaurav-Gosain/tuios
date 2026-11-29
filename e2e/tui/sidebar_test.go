@@ -1,12 +1,12 @@
 package tuie2e
 
 import (
+	"fmt"
 	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/testutil"
 	"github.com/Gaurav-Gosain/tuitest"
@@ -141,7 +141,6 @@ func TestSidebarClickSwitchesSession(t *testing.T) {
 	if err := term.WaitForText("Window management mode", uiTimeout); err != nil {
 		t.Fatalf("client never settled in window management mode: %v\n%s", err, term.Snapshot())
 	}
-	time.Sleep(insertGuard)
 
 	toggleSidebarViaPalette(t, term)
 	waitForAll(t, term, uiTimeout, "sidebar with both session rows", sidebarHeader, "bravo")
@@ -212,7 +211,6 @@ func TestSidebarDragReordersSessions(t *testing.T) {
 	if err := term.WaitForText("Window management mode", uiTimeout); err != nil {
 		t.Fatalf("client never settled in window management mode: %v\n%s", err, term.Snapshot())
 	}
-	time.Sleep(insertGuard)
 
 	toggleSidebarViaPalette(t, term)
 	waitForAll(t, term, uiTimeout, "sidebar with both session rows", sidebarHeader, "bravo")
@@ -325,7 +323,6 @@ func sidebarDragMovesGroups(t *testing.T, base, repo, away string, term *tuitest
 		mouseMotion(t, term, col+1, to, tuitest.MouseLeft, 0)
 		mouseRelease(t, term, col+1, to, tuitest.MouseLeft, 0)
 	}
-	time.Sleep(insertGuard)
 	wantOrder("a session stopped over the middle of a group", "bravo", "alpha", "mainsess", "f/two", "f/one", "zulu")
 	drag("mainsess", "bravo")
 	wantOrder("the group's row dragged up", "mainsess", "f/two", "f/one", "bravo", "alpha", "zulu")
@@ -353,7 +350,6 @@ func sidebarDragMovesGroups(t *testing.T, base, repo, away string, term *tuitest
 	if err := term.SendKeys("J"); err != nil {
 		t.Fatalf("reorder a worktree row past its group: %v", err)
 	}
-	time.Sleep(insertGuard)
 	wantOrder("J on the last worktree row", "bravo", "mainsess", "f/one", "f/two", "alpha", "zulu")
 	if err := term.SendKeys(tuitest.Esc); err != nil {
 		t.Fatalf("leave the rail: %v", err)
@@ -361,6 +357,22 @@ func sidebarDragMovesGroups(t *testing.T, base, repo, away string, term *tuitest
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return !strings.Contains(s.Text(), railPill) }, uiTimeout); err != nil {
 		t.Fatalf("esc did not leave the rail: %v\n%s", err, term.Snapshot())
 	}
+	// The rail draws a move at once and sends it to the daemon after (see
+	// internal/app/session_order.go). The client started below draws the
+	// daemon's order, so the daemon must hold the last move before this
+	// client goes. A client closed while a move was still out lost it, and
+	// the next client drew f/two above f/one.
+	waitUntil(t, "the daemon holds the order the keys made", uiTimeout, func() (bool, string) {
+		var order []string
+		for _, name := range sessionNames(t, base) {
+			for _, want := range []string{"bravo", "mainsess", "one", "two", "alpha", "zulu"} {
+				if strings.HasSuffix(name, want) {
+					order = append(order, want)
+				}
+			}
+		}
+		return slices.Equal(order, []string{"bravo", "mainsess", "one", "two", "alpha", "zulu"}), fmt.Sprintf("the daemon lists %v", order)
+	})
 
 	// With group_main on, the repository's own row moves the group, and the main
 	// checkout's row is one more row inside it.

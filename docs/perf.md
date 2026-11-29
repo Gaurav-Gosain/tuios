@@ -10,7 +10,9 @@ visible consumer, idle CPU under ~0.5%.
 - `go test ./internal/app/ -run '^$' -bench BenchmarkIdleTick -benchmem`: work,
   allocations, and ns per maintenance tick at idle. `work/tick` is the fraction
   of ticks that ran the full-window maintenance scans; at idle it must trend to
-  zero.
+  zero. An idle client arms no tick, so this is the cost of one that fires for
+  a due job. `armed/tick` is the ticks such a tick arms again, and the
+  benchmark fails when it is not 0.
 - `go test ./internal/app/ -run TestIdleTickSkipsScans`: asserts idle ticks
   take the skip path (no scan work), read from the `tickStats` counter.
 - `TUIOS_PERF=1 go test ./internal/{terminal,input,app}/ -run TestLatency -v`:
@@ -18,10 +20,14 @@ visible consumer, idle CPU under ~0.5%.
   latency" below for what each one includes and excludes.
 - `TUIOS_E2E=1 go test ./e2e/tui/ -run TestIdleCostStaysLow`: boots the real
   binary, opens three idle shells, idles 10s, and asserts the app writes
-  ~nothing to the wire (render count bounded). `TUIOS_STATS_FILE` makes the
-  process dump its tick counters on clean exit.
+  ~nothing to the wire, handles 0 maintenance ticks and wakes the frame ticker
+  0 times. Its context switch budget is the Go runtime's floor (see "2026-11
+  zero wakeups at idle"). The clock-off and git-section cases also take a
+  runtime trace of a second idle window and fail on any goroutine of tuios
+  code that woke in it. `TUIOS_STATS_FILE` makes the process dump its tick
+  counters on clean exit and on SIGUSR1.
 - `scripts/binary-size.sh`: builds the stripped release binary for
-  linux/amd64 and darwin/arm64 and fails over the 50 MB ceiling. See "Binary
+  linux/amd64 and darwin/arm64 and fails over the 60 MB ceiling. See "Binary
   size budget" below.
 
 ## Numbers
@@ -33,6 +39,10 @@ visible consumer, idle CPU under ~0.5%.
 | M2 baseline (48c9c51) | 470 | 568 | 9 | 1.00 | 0 |
 | M2 idle diet          | 260 | 296 | 5 | 0.00 | 0 |
 | M3 dock components    | 260 | 296 | 5 | 0.00 | 0 |
+| 2026-11 no idle tick  | 1120 | 24 | 1 | 0.00 | 0 |
+
+The 2026-11 row was taken at load 22 and its time is directional. It also
+reports `0 armed/tick`.
 
 `TestIdleCostStaysLow`: boot + 3 windows + 10s idle:
 
@@ -41,6 +51,10 @@ visible consumer, idle CPU under ~0.5%.
 | M2 baseline (48c9c51) | 0 | 104 | 104 | 0 |
 | M2 idle diet          | 0 | 104 | 1   | 0 |
 | M3 dock components    | 0 | 104 | 1   | 0 |
+| 2026-11 no idle tick  | 0 | 0   | 0   | 0 |
+
+The 104 ticks were the idle ticker at `IdleFPS`. The tick has been armed
+only for a due job since "2026-10 the maintenance tick runs only when a job is due", so these rows describe a client that no longer exists.
 
 Frame-skip already held at baseline (zero idle renders). The diet's win is
 per-tick work: baseline ran the full-window scans on every one of the ~100 idle
@@ -1048,7 +1062,7 @@ The screen scan runs in the daemon on every settle of every agent pane, at most
 once per 250 ms while a pane writes plus once when it goes quiet, so its cost
 times the number of agent panes is what the manifest engine spends. The engine
 gained nested groups, more regions and many more bundled rules, and was measured
-with `BenchmarkClassify` (`internal/harness/classify_bench_test.go`) on a Claude
+with `BenchmarkClassify` (now `harness/classify_bench_test.go`) on a Claude
 Code working turn and idle prompt, the bundled manifest before and after,
 through the new engine (`TUIOS_BENCH_MANIFESTS` points the benchmark at an old
 manifest). Five runs of 20000 iterations each, medians, Apple M3 Pro:
@@ -2354,13 +2368,18 @@ truecolor one.
 `.github/workflows/binary-size.yml` runs `scripts/binary-size.sh` on every push
 to main, and on every pull request that can change the binary. `ci.yml` calls
 it. It builds tuios the way the release does
-(`CGO_ENABLED=0`, `-trimpath`, `-ldflags "-s -w"`) for linux/amd64 and
-darwin/arm64 with the Go version go.mod names, prints the size, and fails when
-a binary is over the ceiling.
+(`CGO_ENABLED=0`, `-trimpath`, `-ldflags "-s -w"`, and inlining off in the
+packages `scripts/noinline-packages.txt` lists) for linux/amd64, darwin/arm64
+and windows/amd64 with the Go version go.mod names, prints the size, and fails
+when a binary is over the ceiling. windows/amd64 joined on 2026-11-18, after
+the cuts below brought it under the ceiling.
 
 Since 2026-10-22 the ceiling is the only limit. On 2026-11-02 it went down to
 47,000,000 bytes after the rare diagram types moved to the sketch plugin. Since
-2026-11-04 it is 50,000,000 bytes for each target again. The headroom is not a
+2026-11-04 it was 50,000,000 bytes for each target again. Since 2026-11-26 it is
+60,000,000 bytes, to make room for the Files view and the live diff view, with
+windows/amd64 at 49,956,352 bytes then. The plan is to bring the size down
+again with marmot builds. The headroom is not a
 budget to spend: each pull request still reports its size delta and trims what
 it can. There are no per-target budgets to raise. On a pull request, the job
 compares each size with main's last measured size. It writes the size, the
@@ -2414,6 +2433,169 @@ allocs/op. This path runs on every keystroke and every broadcast, so the cut
 carries no `//go:noinline`: with it the size was the same and the hash slower.
 The binary-size job would show the bytes coming back if a future compiler
 inlined method values.
+
+Inlining as a whole is the largest cost in the binary. Measured on main at
+448e9bf1d (release flags, linux/amd64, 49,512,608 bytes): building with
+`-gcflags=all=-l` gives 44,437,664 bytes, 5.0 MB less, and inlining off in
+tuios's own packages alone gives 46,411,936, 3.0 MB less. Most of that is on
+hot paths: internal/app alone is 1,052,672 bytes, and it holds the render path
+and Update.
+
+#### The verb docs
+
+The text of the JSON verb docs was about 320 KB of strings, and the code that
+built it into the registry was about 190 KB of machine code. Since 2026-11-23
+the text is in a `.verbs.json` file beside each Go file that registers verbs,
+and `go generate` packs the files into `internal/session/verbdocs.tar.gz`
+(96 KB). Only list-verbs, `tuios list-verbs` and the `tuios mcp` tool list
+decode it, once, on first use. The daemon dispatches from the registry alone,
+and `TestVerbDocsAreDecodedOnlyWhenAsked` holds a daemon start and an
+ordinary verb to that. Release flags, Go 1.27.4, main at 7e661e2a0:
+
+| target | main | with the verb docs packed | delta |
+|---|---:|---:|---:|
+| linux/amd64 | 49,553,568 | 49,336,480 | -217,088 |
+| darwin/arm64 | 46,172,114 | 45,948,002 | -224,112 |
+| windows/amd64 | 49,994,752 | 49,771,520 | -223,232 |
+
+The output of `tuios list-verbs --json`, `tuios list-verbs`, `tuios
+list-verbs VERB` for eight verbs, with and without `--json`, and the
+`tuios mcp` tools/list reply is byte for byte the same as main's.
+
+#### Inlining off in the cold packages
+
+Since 2026-11-12 every shipped build turns inlining off in the packages
+`scripts/noinline-packages.txt` lists. A package is on the list only when
+nothing on a hot path calls into it: drawing a frame, key and mouse input, the
+pty read loop, and the daemon's pane streams. The list was checked against the
+compiler (`-gcflags=-m` on internal/app, internal/input, internal/session,
+internal/terminal, internal/server, internal/served, `tuios.dev/loom` and
+`tuios.dev/vt`, which prints each call those packages inline from another
+package) and against what links them:
+
+| On the list | Why it is cold |
+|---|---|
+| `cmd/tuios`, internal/cliflags, internal/fang, cobra, pflag | the command line; no hot package imports them |
+| internal/agentproto, internal/mcp, internal/learn/..., internal/service, internal/tmuxcompat, internal/webshell, plugins, rsc.io/qr/... | run on request; no hot package calls into them (the tmux pane holder shares its terminal with its child and copies no bytes) |
+| internal/herdrplugin, internal/integration | plugin and hook events, and the settings dialog |
+| `tuios.dev/sketch/core`, `sketch/text`, `sketch/internal/...` | a diagram is parsed and drawn once per source and width, then kept |
+| internal/hostsync, internal/herdrcli, internal/worktree, internal/risk, internal/agenthook, internal/tutor | run once per command, verb, approval or hook event |
+| internal/capture, internal/explore, internal/release, internal/restartplan, internal/pushnotify, internal/mermaid | a screenshot, an explorer, a release lookup, a restart, a phone notification, a diagram |
+| `tuios.dev/swatch/omarchy`, `swatch/termconfig`, internal/tape/trust, internal/sound, internal/diffview/lexers | read once per theme load, tape, alert cue or reviewed file |
+| `go-toml/v2/...`, go-proxyproto | the config and plugin TOML, read once per load; the PROXY header of an ssh connection, read once when it opens |
+| crypto/rsa, crypto/ecdsa, crypto/elliptic, crypto/ecdh, math/big, encoding/asn1, cryptobyte, and the FIPS rsa, bigmod, ecdsa, nistec, edwards25519 and mldsa packages | key exchange, signatures and key parsing, once per ssh or TLS handshake, key load or rekey; the per-packet ciphers and MACs stay off the list |
+| `charm.land/log/v2`, logfmt, log/slog, mime, image/gif | the ssh server log, once per connection event; a MIME type lookup and a GIF decode, once per file preview |
+| internal/hooks, internal/openedcopy, `google/uuid`, fsnotify | the hooks setup and its events, a copy of a file from another machine, a new id, a watch added to or removed from a transcript |
+
+| Left off | Hot path that calls into it |
+|---|---|
+| internal/config | the render path reads settings on every frame (sidebar, dock, borders, scrollbar) and input reads the keybind registry on every key |
+| `tuios.dev/tml` | loom reads TML nodes while it draws a surface |
+| tuiffects | the screen saver draws a frame with it at the frame rate |
+| `tuios.dev/harness` | the pty read path runs the screen and OSC rules, throttled |
+| internal/federation | remote panes stream through its mux |
+| internal/transcriptview | the cockpit view draws through it on every frame |
+| internal/review, `pkg/applist`, internal/hostsetup, internal/gitstate | mostly cold, but the review view, the launcher, the machine sheet and the sidebar draw through small accessors that the compiler inlines |
+| `tuios.dev/sketch/raster` | `tuios mermaid --live` draws its motion with it at 60 frames a second |
+
+Release flags, Go 1.27.4, main at 086c63330 and the list:
+
+| target | main | with the list | delta |
+|---|---:|---:|---:|
+| linux/amd64 | 49,819,808 | 48,971,936 | -847,872 (-828.0 KiB) |
+| darwin/arm64 | 46,435,282 | 45,648,050 | -787,232 (-768.8 KiB) |
+
+On 2026-11-23, 22 more cold packages joined the list: the key exchange and
+signature code, the ssh server log, MIME and GIF, and four packages that run on
+request. Release flags, Go 1.27.4, main at 7e661e2a0:
+
+| target | main | with the 22 packages | delta |
+|---|---:|---:|---:|
+| linux/amd64 | 49,553,568 | 49,279,136 | -274,432 |
+| darwin/arm64 | 46,172,114 | 45,890,402 | -281,712 |
+| windows/amd64 | 49,994,752 | 49,723,904 | -270,848 |
+
+A per-function size diff of internal/app, internal/session, internal/input,
+internal/terminal, internal/server, internal/served, internal/config, loom, vt,
+ultraviolet, bubbletea, lipgloss, the ssh package and the per-packet ciphers
+changes 69 functions. All are on cold paths: verbs, hook setup, pane and window
+creation, the transcript watch, and the ssh handshake and key parse. No render,
+input, pty read or stream function changes.
+
+The hot paths are the same speed. On arch-btw (i7-10700, cores 0-7, Go
+1.27.4), with base and the list built alternately for 8 rounds: 26 benchmarks
+of internal/app (KeystrokeFrame, KeystrokeFrameCells, KeystrokeFrameTiled,
+LonePaneKeystroke, IdleTick, ClientFrame, RenderTerminalReal,
+SidebarAgentsCached, DockCrowded, PointerSweep, CockpitThreadScroll,
+InboxRender), internal/session (PTYOutputChunk, PTYBroadcast, PTYOutputScan,
+WireKeystroke, WireTerminalState, AgentDetectScanLockWait, ScreenSettleArm,
+AttentionOutputEvent) and `tuios.dev/vt` (the Emulator write and scroll
+benchmarks, PrintASCII). benchstat finds no row that changed at p<0.05 in
+sec/op, B/op or allocs/op. The geomeans moved +1.8% (app), -5.5% (session)
+and -9.3% (vt) inside a spread of up to 48% on a shared machine. The unit perf
+budgets (`-run 'Idle|Budget|Cost|Allocat'` in internal/app, internal/session
+and vt), `TestIdleCostStaysLow` and `TestDockIdleCostWithComponentsStaysLow`
+pass with and without the list. That is the expected result: no package on
+the list is in a hot package's call graph, so their machine code is the
+same.
+
+Every build of `./cmd/tuios` reads the list, because Go has no file that
+carries build flags: `.goreleaser.yml` (each tuios build takes
+`GOFLAGS={{ .Env.TUIOS_GOFLAGS }}`, which `release.yml` sets from
+`scripts/goflags.sh`), the darwin ghostty builds in `release.yml`,
+`scripts/binary-size.sh`, `scripts/install.sh`, the justfile's build and e2e
+recipes, the Dockerfile, the e2e, test map, tape and kitty builds
+in CI, `tuios hosts sync --dev` (`hostsync.NoinlineGoFlags`), and the e2e
+suite's own builds (`goBuild`). `internal/lint`
+`TestEveryTuiosBuildReadsTheNoinlineList` fails a build path that does not,
+and a pattern that names no linked package.
+
+The Nix package does not read the list yet: setting `GOFLAGS` in `tuios.nix`
+broke its build in CI, so it is the larger binary too.
+
+`go install github.com/Gaurav-Gosain/tuios/cmd/tuios@vX` cannot read the list,
+so a binary installed that way is about 1.1 MB larger than the release, and
+the same speed on every hot path. The ceiling is about the release. A plain
+`go build ./cmd/tuios` in a checkout is the same larger binary; use
+`GOFLAGS="$(scripts/goflags.sh)"` or `just build` to build the one that ships.
+
+What inlining off in one package saved, measured on 448e9bf1d before the list:
+
+| Package | Bytes saved | Runs on a hot path |
+|---|---|---|
+| internal/app | 1,052,672 | yes: drawing and Update |
+| internal/session | 634,880 | the stream and broadcast, not the verbs |
+| `cmd/tuios` | 266,240 | no (on the list) |
+| `tuios.dev/sketch` | 266,240 | raster draws the live motion; the rest is on the list |
+| `tuios.dev/tml` | 126,976 | yes: loom draws surfaces through it |
+| tuiffects | 122,880 | yes: screen saver frames |
+| internal/config | 77,824 | yes: settings on every frame |
+| `tuios.dev/loom` | 65,536 | surfaces |
+| internal/webshell | 61,440 | no (on the list) |
+| internal/tmuxcompat | 53,248 | no (on the list) |
+| internal/integration | 36,864 | no (on the list) |
+| `tuios.dev/vt` | 32,768 | yes: the emulator |
+| each other package | 20,480 or less | |
+
+On 2026-11-19 four standard packages joined the list: `runtime/pprof`,
+`archive/tar`, `text/template` and `encoding/xml`. Each runs on request only.
+Together they saved 41,472 bytes on windows/amd64.
+
+On 2026-11-19 `net/http/...`, `crypto/tls` and `crypto/x509` joined the list.
+tuios uses them only on request: the release lookup, phone notices, an
+opencode transcript read, the look gallery, the type check of a file preview
+and the parse of an SSH private key. No pane, frame, input or link traffic goes
+over HTTP or TLS. A keep-alive GET to a local server took 47.3 us without
+inlining against 45.5 us with it, and a new TLS connection 1.85 ms against
+1.87 ms (fastest of 12 runs each).
+
+The next two savings, measured but not taken: inlining off in internal/session
+too (688,128 bytes more on top of the old cold set) needs the pane output
+stream and the broadcast moved to a package of their own first, or the
+throughput and idle-cost tests passing without it. The 916 generated equality
+functions are 235,168 bytes, the largest for structs of 30 to 50 string fields
+compared with == or used as map keys; hashing the big keys would save perhaps
+100 KB, a code change per struct.
 
 A map literal of slices compiles to code that runs at every start. A map literal
 of arrays of constants compiles to data. `verbCapabilities` uses this form.
@@ -3654,6 +3836,32 @@ Both tuios rows stay under the 50,000,000 ceiling. `GODEBUG=inittrace=1` on
 allocations and 0.016 to 0.021 ms to 592 bytes, 9 allocations and about
 0.015 ms; the sketch packages together go from 561 to 340 init allocations.
 
+windows/amd64 was over the ceiling on main at 89ae8eb65 (go1.27.4-X:nodwarf5, release flags):
+50,158,592 bytes, 158,592 over. Its machine code is smaller than linux/amd64's,
+but a PE file carries two tables an ELF file does not: `.pdata` (the unwind
+table, 12 bytes per function, 411 KB) and `.reloc` (the base relocations
+for ASLR, 404 KB). Both are needed, so the cut came from code. Three changes
+take 193,536 bytes off windows/amd64:
+
+- 17 more cold packages on the noinline list (the table above). The compiler
+  check (`-gcflags=-m` on the hot packages) finds their calls inlined only
+  into verbs, approvals, hook events and setup. A per-function size diff of
+  internal/app, internal/session, internal/input, internal/terminal,
+  internal/server, internal/served, loom and vt against main changes 28
+  functions, all on those cold paths, and no render, input or stream function.
+- The RAM reading on Windows calls GlobalMemoryStatusEx itself
+  (`internal/app/sysinfo_windows.go`). gopsutil's mem package linked WMI
+  and OLE there, about 18 KB. The figure is the same: under wine both read 80%.
+  Other platforms still read it through gopsutil.
+- Two more cold struct sorts go through internal/sortx: the path cache trim
+  and the file-list verb's listing.
+
+| target | main | change | delta |
+|---|---:|---:|---:|
+| linux/amd64 | 49,709,216 | 49,524,896 | -184,320 |
+| darwin/arm64 | 46,309,426 | 46,145,378 | -164,048 |
+| windows/amd64 | 50,158,592 | 49,965,056 | -193,536 |
+
 To raise the ceiling, do it on purpose in its own commit: change `ceiling` in
 `scripts/binary-size.sh`, record the new value and the reason here, and say in
 the commit message what grew and why it is worth the bytes. A Go version bump
@@ -3908,8 +4116,10 @@ over 20 s after 10 s of settling.
   fetched changed, since the rail draws other sessions from that listing.
 - `internal/memtrim` calls `debug.FreeOSMemory` 2 s after a burst of pane
   closes, after the client goes idle, and from the daemon's 30 s sweep. It
-  trims only when the process is quiet and holds 32 MB or more of heap past
-  its live data, and at most once in 30 s.
+  trims only when the process is quiet and holds 2 MB or more of heap past
+  the live heap the last collection marked (an eighth of the live heap on a
+  large heap). It trims at most once in 30 s. A look that comes sooner waits
+  for the 30 s to end.
 
 ### Numbers
 
@@ -5665,6 +5875,49 @@ The diff highlighting of the drawn edits is most of what is left in the first
 frame. `TestCockpitThreadOpenBudget` holds the allocations of the first frame
 under 600,000 and of a frame after one new answer under 7,500.
 
+## 2026-11 a thread rebuild sizes its line slices before the join
+
+When a thread's cards changed, the rebuild joined the cards' lines into four
+slices (the drawn lines, their hits, and the thread's lines and line ids) that
+grew from nothing by append, doubling and copying as they went, though the
+count of lines is known before the join starts. The rebuild now sums the
+count first and makes each slice once. The lines, their order and what is
+drawn are the same; only the capacity differs.
+
+Measured on a Ryzen 5 5600 (Linux x86_64, go1.27.4), base and branch test
+binaries built with `go test -c`, alternated for 10 rounds, `-test.cpu 1`, 300
+iterations, benchstat, on the 200 entry thread of `CockpitThreadAppend`
+(one new answer a frame):
+
+| Frame after one new answer | base | branch |
+|---|---|---|
+| time | 2.038 ms | 1.753 ms (-13.96%) |
+| bytes | 1288.1 KiB | 643.1 KiB (-50.08%) |
+| allocations | 4,874 | 4,839 (-0.72%) |
+
+The first frame of the thread (`CockpitThreadOpen`) goes from 50.98 ms to
+50.70 ms (~), from 20.15 MiB to 19.70 MiB (-2.25%), with 312.5k allocations
+on both (-0.01%). One line of scroll (`CockpitThreadScroll`) shows no
+difference: 1.440 ms against 1.443 ms (~), 227.1 KiB on both (~), 6,863
+allocations on both (~).
+
+Read through `runtime.MemStats` (the lowest of 5 runs of 100 appends), the
+frame takes 582,263 bytes, from 1,051,248. Most of the gain is the thread's
+lines: 83% of it, measured before the change with each slice left unsized in
+turn (a `ckLine` is 224 bytes). The other three slices are about 25 KB of the
+frame each. Allocations barely move: the gain is bytes and the time of
+copying them.
+`TestAThreadRebuildSizesItsLinesBeforeTheJoin` holds the bytes of that frame
+under 800,000.
+
+Still paid: with a reply echo pending, the caller appends the echo's lines to
+slices that are exactly full, so they grow once more (the gain there is
+smaller: 706,101 bytes a frame, from 1,081,242), and the cards themselves,
+which are most of the frame.
+
+Binary size: +0 B on linux/amd64 (49,062,048 B) and darwin/arm64
+(45,681,858 B), +1,024 B on windows/amd64 (49,499,136 B to 49,500,160 B).
+
 ## 2026-11 quick look lights search matches in one walk
 
 With wrap on and a search active, every drawn row lit its matches by measuring
@@ -5719,6 +5972,145 @@ mouse box are worked out on every frame, so a resize moves the
 panel even when its size stays the same. A picture is never kept, nor is a
 result still being read or a stale one. Closing the panel drops the kept
 frame, so a large file is not held after it.
+
+## 2026-11 quick look cuts a long line before it draws it with wrap off
+
+With wrap off, quick look handed the whole line to the drawing code for every
+row on screen. That code measures the line with `ansi.StringWidth` and cuts it
+with `ansi.Truncate`, so a 64 KiB line was walked two or three times a row
+though the row shows about a hundred cells. A frame of 43 such rows took 47 ms
+of ASCII and about 100 ms of CJK, 3.8 MiB a frame, and a `j` step the same.
+Quick look now cuts the line first (`quickLookCutEnd`) and draws the prefix with
+the syntax spans clipped to it. Searching still reads the whole line.
+
+The prefix is the bytes up to the unit that brings a walk to 3*(width+1) cells,
+three times one cell more than the row. The walk counts the units
+`ansi.Truncate` counts, and such a unit can be counted wider than its grapheme
+is: a printable ASCII byte followed by U+16FF0 is 3 cells to the walk and 1 to
+`ansi.StringWidth`. The drawing code decides on its ellipsis from grapheme
+widths, so a prefix of three times one cell more than the row is still at least
+one cell wider than the row whenever the line goes on, and the row keeps its
+ellipsis. On such input the margin has one cell to spare: two times one cell
+more loses the ellipsis on a line of `q` and U+16FF0 pairs. A line of no more
+than 3*(width+1) bytes is returned whole without a walk: every unit takes at
+least as many bytes as the cells it is counted at, so the walk would end first.
+A long line made mostly of zero-width characters also reaches its end before the
+limit and is drawn whole, as before, so not every long line gets cheaper.
+
+Wrap on needs nothing since the wrap fix that draws each row from its own bytes.
+
+### Numbers
+
+AMD Ryzen 5 5600, Linux x86_64, Go 1.27.3 (`go version` checked on both test
+binaries), one core (`taskset -c 3`, `-test.cpu 1`), 20 iterations a run, runs
+of before and after alternated 8 times (n=8), benchstat, a 200x60 panel, no CPU
+throttling during the runs. Before is main at c29f871bf. Linux only: not
+measured on macOS arm64. One frame is 60 copies of the line with wrap off, the
+file scrolled to the top, drawn from nothing:
+
+| line | time before | time after | bytes before | bytes after | allocs before | allocs after |
+|---|---:|---:|---:|---:|---:|---:|
+| 80 B, ASCII | 1.274 ms | 1.255 ms | 719.8 KiB | 719.8 KiB | 1.928k | 1.928k |
+| 300 B, ASCII | 1.610 ms | 1.610 ms | 751.0 KiB | 751.0 KiB | 2.186k | 2.186k |
+| 2 KiB, ASCII | 2.991 ms | 1.760 ms (-41.15%) | 831.6 KiB | 752.4 KiB | 2.187k | 2.187k |
+| 8 KiB, ASCII | 7.020 ms | 1.713 ms (-75.59%) | 1132.7 KiB | 752.4 KiB | 2.188k | 2.187k |
+| 64 KiB, ASCII | 46.819 ms | 1.556 ms (-96.68%) | 3831.1 KiB | 752.3 KiB | 2.190k | 2.187k |
+| 80 B, CJK | 1.575 ms | 1.529 ms | 723.2 KiB | 723.2 KiB | 1.928k | 1.928k |
+| 300 B, CJK | 2.030 ms | 2.067 ms | 760.5 KiB | 760.5 KiB | 2.186k | 2.186k |
+| 2 KiB, CJK | 4.937 ms | 2.643 ms (-46.46%) | 841.1 KiB | 768.5 KiB | 2.188k | 2.187k |
+| 8 KiB, CJK | 15.019 ms | 2.687 ms (-82.11%) | 1142.1 KiB | 768.5 KiB | 2.188k | 2.187k |
+| 64 KiB, CJK | 111.668 ms | 2.547 ms (-97.72%) | 3840.6 KiB | 768.5 KiB | 2.191k | 2.187k |
+| 80 B, `q` and U+FF9F | 1.625 ms | 1.672 ms | 729.2 KiB | 729.2 KiB | 1.928k | 1.928k |
+| 300 B, `q` and U+FF9F | 2.131 ms | 2.114 ms | 790.3 KiB | 790.3 KiB | 1.971k | 1.971k |
+| 2 KiB, `q` and U+FF9F | 4.753 ms | 3.145 ms (-33.84%) | 895.2 KiB | 830.7 KiB | 2.360k | 2.359k |
+| 8 KiB, `q` and U+FF9F | 13.448 ms | 3.086 ms (-77.05%) | 1196.2 KiB | 830.7 KiB | 2.360k | 2.359k |
+| 64 KiB, `q` and U+FF9F | 97.041 ms | 3.090 ms (-96.82%) | 3894.6 KiB | 830.6 KiB | 2.363k | 2.359k |
+
+A `j` step is the scroll set to the top, one `j`, then the frame:
+
+| step, 64 KiB, wrap off | time before | time after | bytes before | bytes after |
+|---|---:|---:|---:|---:|
+| ASCII | 47.462 ms | 1.577 ms (-96.68%) | 3831.1 KiB | 752.3 KiB |
+| CJK | 110.398 ms | 2.552 ms (-97.69%) | 3840.6 KiB | 768.5 KiB |
+| `q` and U+FF9F | 97.050 ms | 2.889 ms (-97.02%) | 3894.6 KiB | 830.6 KiB |
+
+The 80 B and 300 B rows are the same as main within noise (no mark in the
+time column), and their allocations are equal, so a small file pays nothing.
+They again at n=16, wrap off and wrap on (none differs at p<0.05, bytes and
+allocations equal):
+
+| line, n=16 | wrap off before | wrap off after | wrap on before | wrap on after |
+|---|---:|---:|---:|---:|
+| 80 B, ASCII | 1.270 ms | 1.265 ms | 876 µs | 886 µs |
+| 300 B, ASCII | 1.607 ms | 1.585 ms | 864 µs | 882 µs |
+| 80 B, CJK | 1.554 ms | 1.571 ms | 849 µs | 850 µs |
+| 300 B, CJK | 2.075 ms | 2.027 ms | 855 µs | 867 µs |
+| 80 B, `q` and U+FF9F | 1.665 ms | 1.642 ms | 848 µs | 882 µs |
+| 300 B, `q` and U+FF9F | 2.153 ms | 2.117 ms | 883 µs | 886 µs |
+
+With wrap on, a frame is three lines, "short", the long line and "short". Every
+wrap on row of the n=8 runs is within noise except the CJK step; the 64 KiB
+rows:
+
+| wrap on | time before | time after | bytes before | bytes after |
+|---|---:|---:|---:|---:|
+| frame, 64 KiB, ASCII | 1.495 ms | 1.380 ms (~) | 706.4 KiB | 706.5 KiB |
+| frame, 64 KiB, CJK | 3.413 ms | 3.432 ms (~) | 725.8 KiB | 725.8 KiB |
+| frame, 64 KiB, `q` and U+FF9F | 4.040 ms | 4.004 ms (~) | 782.8 KiB | 782.8 KiB |
+| `j` step, 64 KiB, ASCII | 1.468 ms | 1.429 ms (~) | 706.3 KiB | 706.3 KiB |
+| `j` step, 64 KiB, CJK | 3.300 ms | 3.382 ms (+2.48% (p=0.028)) | 726.1 KiB | 726.1 KiB |
+| `j` step, 64 KiB, `q` and U+FF9F | 4.032 ms | 4.040 ms (~) | 810.7 KiB | 810.7 KiB |
+
+The CJK rows are the odd ones. Repeated alone at n=16 the CJK step reads
+3.036 ms before and 3.167 ms after (+4.3%, p=0.001; +4.0% with the order of the
+runs reversed) and the CJK frame 3.009 ms and 3.191 ms (+6.1%, p<0.001), while
+the mixed rows show nothing. No code of the wrap on path changed, and the allocations are
+equal. The same instructions run: counted with hardware counters, the CJK 64 KiB
+step is about 56.0 million instructions an op on both. The hot wrap functions
+(`quickLookWrapRows`, `quickLookLastWrapped` and `quickLookWrapNext`) moved 480 bytes
+in the binary. A later interleaved run on a loaded machine did not show the
+difference, and I did not track it further.
+
+Binary size: +0 B on linux/amd64 (48,877,728 B) and darwin/arm64 (45,555,522 B),
+and +0 B for `tuios-web` (52,113,568 B and 49,309,666 B).
+
+### Checked against drawing the whole line
+
+Every panel was drawn twice, once with the cut and once with the cut out of
+reach, wrap off, and every canvas cell compared. All groups drew the same:
+
+- Lines of `q` times n, a unit, then `r`, 130 to 460 bytes, the unit at 24
+  places around 1, 2 and 3 times one cell more than the row; the units U+FF9E,
+  U+FF9F, U+16FF0, U+0301, U+20E3, U+200D and a digit with U+20E3, alone and in
+  runs of 4, 5 and 6. At 200x60, 60x30 and 47x20 and at code columns of 1, 2, 5
+  and 20: 217,770 panels, 97,128,840 cells, 0 differing, with 2,686,115 line
+  draws shortened by the cut.
+- 6,000 random screens (200x60, 121x40, 80x30, 47x20, lines of up to 1,500 bytes
+  from ASCII, tabs, CJK, the pairs above, keycaps, a ZWJ family and combining
+  marks, a gutter on a third, highlighted Go on a quarter, every scroll offset):
+  38,632 panels and 93,231,468 cells wrap off, 0 differing, and the same count
+  with wrap on. 500 random screens at each narrow code column: 13,041 panels, 0
+  differing.
+- Syntax spans that start or end at every byte in and around a grapheme
+  cluster, at all seven widths, wrap off and on: 53,352 panels, 0 differing.
+
+The same runs with the margin cut to one cell more than the row differ in
+166,802 cells (the first group) and 1,470 (the third). At two times one cell
+more they differ only on lines that reach the margin's one cell of slack: the
+line of 100 `q` and U+16FF0 pairs then 10 digits, 106 cells over its four panels
+(8 at one times).
+
+### Measured and deliberately not changed
+
+- The two whole-line walks a frame with wrap on still makes, `quickLookWrapRows`
+  from the draw and `quickLookLastWrapped`: one walk of a 64 KiB line takes
+  0.9 to 1.0 ms of CJK and 0.85 to 1.3 ms of mixed text, 0.03 ms of ASCII, so
+  a frame spends about 1.8 to 2.6 ms on them for non-ASCII.
+- The search lighter lowercases the whole line for each drawn row when the query
+  has no capital letter and the line has one. With wrap off, 60 lines of 64 KiB
+  and the query `abc`, a frame takes 7.5 ms and 3.4 MiB after the cut, against
+  1.6 ms and 752 KiB with no query (60.6 ms and 6.4 MiB before the cut): about
+  6 ms and 2.7 MiB a frame for the lowercasing.
 
 ## 2026-11 preview search lowers into one buffer
 
@@ -5846,3 +6238,838 @@ pane, held to the idle-cost tests.
 On arch-btw the ghostty backend takes 35.8% less time than the pure Go
 emulator on `BenchmarkBackend*` (geomean, n=6), with Apt 60% and Scroll 36%
 less. The old library was not measured there.
+
+## 2026-11 a state push leaves the cards' bodies out
+
+Every state push to a client (`state_sync`, and the reply to an attach)
+encoded the whole session state, and a card carries three bodies: its prompt
+(up to 16 KiB), its history (up to 100 entries) and the output tail of its
+last verify run (up to 2 KiB). No client reads a body from a pushed state: the
+board lists cards with `list-tasks` and `get-task` reads one from the daemon.
+So every change to the session (a rename, a resize, a layout change) sent
+every card's bodies again, and a session with about a thousand long cards went
+past the 16 MiB frame limit, which the client refuses, so the session could
+not be attached.
+
+`NewMessage` now encodes a state sync or an attach reply whose state holds a
+card from a copy in which each card keeps its other fields and loses its
+prompt, history and verify tail. The verify record is copied before its tail
+is cleared, because the card shares it with the daemon's state; the daemon's
+cards are never written. A payload with no card is encoded as before, with
+nothing copied. TestStatePushLeavesCardBodies holds it: a state of 1000 long
+cards stays under a 256 KiB push, the decoded cards equal the state's cards
+minus those three bodies, and the state itself keeps every body.
+
+Numbers, on a Ryzen 5 5600 (Linux x86_64, go1.27.3), one core,
+`NewMessage(MsgStateSync, ...)` per call, n=10 interleaved, benchstat means.
+Cards of 500 B prompts and 5 history entries, no verify record; the last row
+is 1000 cards of 16 KiB prompts, 13 history entries and a failed verify with
+a 2 KiB tail:
+
+| Cards | Wire bytes main | Wire bytes branch | Encode main | Encode branch |
+|-------|-----------------|-------------------|-------------|---------------|
+| 0 | 5.64 KiB | 5.64 KiB | 95.4 us | 92.2 us (not significant) |
+| 10 | 12.3 KiB | 6.00 KiB | 132.7 us | 101.8 us (-23%) |
+| 100 | 72.4 KiB | 9.34 KiB | 340.0 us | 148.8 us (-56%) |
+| 1000 | 675.4 KiB | 44.5 KiB | 2.29 ms | 0.70 ms (-69%) |
+| 1000, 16 KiB | 18441 KiB | 75.8 KiB | 20.9 ms | 0.98 ms (-95%) |
+
+The client decodes the push with `ParsePayload`: 1000 cards take 2.49 ms on
+main and 0.68 ms on the branch (-73%); the 16 KiB set takes 15.4 ms and 1.1 ms
+(-93%). Bytes allocated per encode fall from 3.8 MiB to 0.54 MiB at 1000 cards
+and from 123 MiB to 0.77 MiB for the 16 KiB set.
+
+The allocation count of the small rows does not rise: 0 cards is 90 allocations
+on both, 10 cards 98 on main and 93 on the branch, 100 cards 106 and 96, 1000
+cards 115 and 105. The 16 KiB set allocates more times (122 on main, 1108 on
+the branch, about one more per card) because each card's verify record is
+copied, while it allocates 160 times fewer bytes. A state with no cards is
+encoded as before, with no copy, so the first row is a wash.
+
+Not measured: darwin, and the cost of the daemon pushing to a client that is
+not attached.
+
+
+The cost is a copy of each pushed card (the card is a few hundred bytes plus
+one verify record when it has one) in place of encoding its bodies.
+
+The binary grows by 8,192 B on linux/amd64 and 16,512 B on darwin/arm64
+(tuios-web: 8,192 B and 0).
+
+## 2026-11 a state push to a session nobody is attached to is not encoded
+
+`broadcastToSession` encoded its message before it looked for a client to send
+it to, so a daemon with no client attached to a session still encoded the
+whole state on every change to it (an agent changing its state overnight, a
+headless host). It now looks first and returns when no client is attached or
+attaching. A client that is attaching counts as present, so a change made
+while it attaches is encoded and marked for its attach repair as before.
+TestBroadcastToAnUnwatchedSessionIsNotEncoded holds it: a publish to a session
+with no client stays within a fixed allocation and byte budget, a client that
+is attached still receives the publish, and a lone client that is attaching
+still receives the change.
+
+Numbers, on a Ryzen 5 5600 (Linux x86_64, go1.27.4), one core, a
+session with no client, 100 windows and 50 cards unless the row says
+otherwise (10 and 1000 windows with 5 and 500 cards), n=10 interleaved,
+benchstat means, per call. `publishState` is the daemon's own state sink with
+a rising change count; the verb is `SetDisplayName`, a real change made
+through `mutateState`:
+
+| Windows | Publish time main | Publish time branch | Allocations main | Allocations branch | Bytes main | Bytes branch |
+|---------|-------------------|---------------------|------------------|--------------------|------------|--------------|
+| 10 | 80.0 us | 0.23 us | 101 | 2 | 39,928 | 96 |
+| 100 | 187.0 us | 1.34 us | 154 | 2 | 137,480 | 96 |
+| 1000 | 1192.3 us | 12.6 us | 612 | 2 | 1,086,890 | 96 |
+
+| Windows | Verb time main | Verb time branch | Allocations main | Allocations branch | Bytes main | Bytes branch |
+|---------|----------------|------------------|------------------|--------------------|------------|--------------|
+| 10 | 96.3 us | 13.3 us (-86%) | 138 | 39 | 61.8 KiB | 22.9 KiB (-63%) |
+| 100 | 281.5 us | 87.7 us (-69%) | 203 | 51 | 333.0 KiB | 198.8 KiB (-40%) |
+| 1000 | 2.08 ms | 0.88 ms (-58%) | 685 | 75 | 2.96 MiB | 1.92 MiB (-35%) |
+
+A publish to a session with one client attached (100 windows, the client
+reading every push) is the same on both: 3,068 allocations and 399.2 KiB on
+main, 3,063 and 398.4 KiB on the branch (-0.2%), and the time is 509.6 us and
+507.0 us, not significant.
+
+The slice these ran on was not throttled during the runs (the throttled count
+did not move). The macOS arm64 numbers were not measured.
+
+What remains: a change made through a verb such as `set-session-name` (it
+calls `SetDisplayName`) on an unwatched session at 100 windows and 50 cards
+falls from 340,975 B to 203,580 B (-40%),
+from 203 to 51 allocations and from 281.5 us to 87.7 us. What stays
+is the snapshot of the state, which the verb takes for its own use and which
+alone is 99,104 B, 5 allocations and 33.3 us at this size, and the rest of
+the change (about 104 KB of the 204 KB). A session with a client pays what it
+paid before plus one walk of the clients.
+
+## 2026-11 a state push is merged with one look per window
+
+Every client state push is merged into the session's state by
+`retainDaemonExclusive`, which keeps the fields only the daemon writes. It
+built one table keyed by window ID for each of those fields (eleven of them at the
+full size of the session's window list, whatever the windows held), filled them
+from the session's windows and read each back for every pushed window, so a
+drag step or a focus move paid for all of it. It now looks at each pushed window once: the
+session's window at the same position when its ID matches, else one index by ID
+built at the first miss, and one function sets every daemon-owned field from
+that window. A push that lists the windows in the session's order builds
+nothing. With two windows of one ID in the session (the daemon never makes
+two, a client push can carry them) the window at the same position is taken,
+else the last with that ID, where the tables merged the two field by field.
+TestMergingAPushBuildsNoTablePerField holds the allocation budget (none in the
+session's order and for one window, at most 8 in another order) and
+TestAClientPushCannotMoveWhatTheDaemonWrites holds what a push cannot move.
+
+Numbers, on a Ryzen 5 5600 (Linux x86_64, go1.27.4), one core, n=10
+interleaved, benchstat medians, per call: `retainDaemonExclusive` alone, the
+push listing the windows in the session's order and every session window
+holding a directory, a shell pid, a note, an agent state and a message. With
+windows 0 and n-1 swapped the branch builds its one index: 7.44 us, 4
+allocations and 3.46 KiB at 100 windows, and 79.7 us, 6 allocations and
+53.4 KiB at 1000, where main pays what it pays in order.
+
+| Windows | Merge time main | Merge time branch | Allocations main | Allocations branch | Bytes main | Bytes branch |
+|---------|-----------------|-------------------|------------------|--------------------|------------|--------------|
+| 1 | 609.2 ns | 32.8 ns (-95%) | 2 | 0 | 336 B | 0 |
+| 10 | 6.42 us | 0.17 us (-97%) | 38 | 0 | 9.36 KiB | 0 |
+| 100 | 50.05 us | 1.88 us (-96%) | 44 | 0 | 73.95 KiB | 0 |
+| 1000 | 620.5 us | 22.8 us (-96%) | 77 | 0 | 1.19 MiB | 0 |
+
+Whole push through `Session.UpdateState`: at 10 windows 15.53 us, 23.06 KiB
+and 80 allocations on main against 11.58 us (-25%), 14.63 KiB (-37%) and 47
+(-41%) on the branch; at 100 windows 88.36 us, 169.1 KiB and 93 against
+65.09 us (-26%), 104.3 KiB (-38%) and 60 (-35%); at 1000 windows 928.6 us,
+2079.4 KiB and 139 against 639.4 us (-31%), 1017.5 KiB (-51%) and 84 (-40%).
+
+What remains: the merge walks every pushed window once, and a push in another
+order than the session's pays one index of the session's windows. The rest of
+what a push costs (the lifecycle snapshot and the workspace notes) is not
+changed here.
+
+## 2026-11 a state change looks a window up at its own place
+
+Every state change takes two snapshots of the lifecycle, one before the
+change and one after it, and each built a map from window ID to place with no
+size, one entry per window, grown by rehash as it filled. Eleven lookups read
+those maps (the diff that makes the lifecycle events, the layout diff, and the
+five rules that read the "before" snapshot inside a daemon-side change).
+Unless a window opened, closed or moved, the two snapshots hold the same
+windows in the same order (a drag, a focus move, an agent state, a title), so
+each lookup found the window at the place its own loop was already at, and the
+map was built and read for nothing.
+
+The snapshot now makes its index empty and writes nothing to it. A lookup
+tries the window at its own place first and takes it when the ID matches; only
+when a window is not there does the lookup fill the index from the windows, in
+order, and answer from it. The snapshot is passed by value and a map is a
+reference, so one fill serves every reader of that snapshot. The focus event
+walks the windows from the end for the focused one, because it has no place to
+try. TestAStateChangeLooksAWindowUpAtItsOwnPlace holds it: the snapshot takes
+at most 2 allocations, a change that keeps the windows fills neither index, a
+daemon-side change and a focus move at 100 windows stay within 36 allocations,
+and a window closed in the middle fills each index once and reports the right
+events.
+
+Numbers, on a Ryzen 5 5600 (Linux x86_64, go1.27.4), one core, two test
+binaries run interleaved, n=10, benchstat medians; every difference in these
+tables is significant (p=0.000).
+
+The snapshot alone:
+
+| Windows | Time main | Time branch | Allocations main | Allocations branch | Bytes main | Bytes branch |
+|---------|-----------|-------------|------------------|--------------------|------------|--------------|
+| 10 | 2.11 us | 1.49 us (-29%) | 6 | 2 (-67%) | 4.70 KiB | 4.05 KiB (-14%) |
+| 100 | 20.1 us | 13.1 us (-35%) | 12 | 2 (-83%) | 46.8 KiB | 40.1 KiB (-14%) |
+| 1000 | 212.8 us | 106.5 us (-50%) | 23 | 2 (-91%) | 450.5 KiB | 344.0 KiB (-24%) |
+
+A daemon-side change (a rename):
+
+| Windows | Time main | Time branch | Allocations main | Allocations branch | Bytes main | Bytes branch |
+|---------|-----------|-------------|------------------|--------------------|------------|--------------|
+| 10 | 13.9 us | 12.3 us (-11%) | 39 | 31 (-21%) | 22.4 KiB | 21.1 KiB (-6%) |
+| 100 | 88.9 us | 71.4 us (-20%) | 52 | 32 (-38%) | 190.8 KiB | 177.3 KiB (-7%) |
+| 1000 | 869.6 us | 632.2 us (-27%) | 76 | 34 (-55%) | 1.80 MiB | 1.59 MiB (-12%) |
+
+A client push of the whole state:
+
+| Windows | Time main | Time branch | Allocations main | Allocations branch | Bytes main | Bytes branch |
+|---------|-----------|-------------|------------------|--------------------|------------|--------------|
+| 10 | 15.5 us | 14.1 us (-9%) | 80 | 72 (-10%) | 23.1 KiB | 21.8 KiB (-6%) |
+| 100 | 88.1 us | 72.1 us (-18%) | 93 | 73 (-22%) | 169.1 KiB | 155.7 KiB (-8%) |
+| 1000 | 921.3 us | 702.0 us (-24%) | 139 | 97 (-30%) | 2.03 MiB | 1.82 MiB (-10%) |
+
+A focus move:
+
+| Windows | Time main | Time branch | Allocations main | Allocations branch | Bytes main | Bytes branch |
+|---------|-----------|-------------|------------------|--------------------|------------|--------------|
+| 10 | 13.7 us | 12.2 us (-11%) | 38 | 30 (-21%) | 22.4 KiB | 21.1 KiB (-6%) |
+| 100 | 89.1 us | 71.3 us (-20%) | 51 | 30 (-41%) | 190.8 KiB | 177.3 KiB (-7%) |
+| 1000 | 879.8 us | 633.1 us (-28%) | 75 | 33 (-56%) | 1.80 MiB | 1.59 MiB (-12%) |
+
+What is still paid: a change that opens, closes or moves a window between the
+two snapshots fills the index of the snapshot its first miss reads, both of
+them for a close in the middle (the windows after it are one place off in both
+directions). The fill is not presized, so that change gains nothing: at 100
+windows a close in the middle takes 49.5 us on main and 50.7 us on the branch
+(+2.3%, p=0.002), with 33 allocations and 95.8 KiB on both.
+
+The binary grows by 8,192 B on linux/amd64 (49,066,144 to 49,074,336), 0 B on
+darwin/arm64 (45,699,554) and 7,680 B on windows/amd64 (49,505,792 to
+49,513,472), by scripts/binary-size.sh.
+
+## 2026-11 a typed key costs a row, not the screen
+
+The case: a 200x60 terminal, one pane, the rail on the left and the dock at
+the bottom, on the cell path. The shell echoes a typed character, which
+changes one cell of the pane. `BenchmarkKeystrokeFramePane`
+(internal/app/keystroke_cost_bench_test.go) is View and the screen's commit,
+as the client does for a frame, and reports the cells the frame recomposed
+beside time, allocations and the bytes handed to the writer.
+
+Before, the frame paid for the whole screen in four places. The pane was not
+drawn from its emulator, because the direct pane took only a pane that fills
+the screen, and the rail and the shipped borderless tiled layout both refuse
+that: so the pane's body was built as a 72 KB styled string and parsed back
+into 10,208 cells (25% and 17.5% of the frame). The canvas was cleared and
+every layer copied back onto it (12%). The screen marked all 60 rows touched,
+so the terminal renderer compared and hashed all of them (25%), and the screen
+copied all of them into its frame shown.
+
+Three changes:
+
+- The screen compares each row with the frame shown and diffs only the rows
+  that differ. The renderer's scroll check keeps stale hashes for untouched
+  rows, so with one changed row it is off (no scroll can pair a lone changed
+  row), and with more every row is touched as before.
+  `TestRowDiffWritesWhatTheFullDiffWrites` holds the bytes to the full diff's.
+  A row with a cell whose width may drift was repainted on every frame,
+  changed or not; it is now repainted when it changes.
+- The direct pane takes a lone pane that fills the content area beside the
+  rails, and a borderless tiled pane with no divider drawn. Its cells are
+  copied right after its own box layer, so a layer above it (a drag's label,
+  quick look, a menu) is drawn over them.
+- A frame whose layers are the last frame's, with a direct pane, no pass over
+  the layers on either frame and no layer over the pane, keeps the canvas:
+  only the pane's cells are copied where they differ, and the rows they change
+  go to the screen (`Screen.FrameRows`). `TUIOS_FRAME_CHECK`, set by the e2e
+  harness, composes every frame with a direct pane and no pass afresh, kept or
+  not, compares the whole screen, and fails the test on a difference.
+
+Apple M3 Pro, the box at load 6 to 7 from other work, test binaries of the
+commit that added the benchmark and of the last change, 8 interleaved rounds,
+`-test.cpu 1 -test.benchtime 3000x`, benchstat:
+
+| per frame | before | after |
+|---|---|---|
+| time | 1023 us | 205 us (-80%, p=0.000) |
+| allocations | 792 | 376 |
+| bytes allocated | 70.9 KiB | 12.7 KiB |
+| bytes written | 41.53 | 41.53 |
+| cells cleared | 12,000 | 0 |
+| cells copied onto the canvas | 12,000 | 0 |
+| cells parsed | 10,208 | 0 |
+| cells diffed | 12,000 | 200 |
+
+`BenchmarkLonePaneKeystroke` (no rail, the direct pane already) is level:
+cells 222 us to 214 us, string 1.09 ms to 1.08 ms.
+
+`TestKeystrokeFrameBudget` holds the frame to 0 cells cleared, copied and
+parsed, one row diffed, 64 bytes, 470 allocations, and 1 ms of the thread's
+CPU time for the fastest of 10 runs of 50 frames (skipped under -race and
+-short). The next section says why the time is CPU time.
+
+What is left of the 205 us: the compare of the pane's 10,208 cells with the
+canvas as they are copied (about 40%; the emulator has no row damage to ask),
+the dock string built again every frame and measured by lipgloss (14%; the
+dock memo key), the scan of the pane for a bare URL (12%), and the terminal
+renderer's allocations per render (5 KB). Several panes are not covered: the
+focused pane among many still goes the string way.
+
+Binary size: +20,480 bytes linux/amd64, +16,944 darwin/arm64.
+
+## 2026-11 a long task board column is sorted by its keys
+
+`boardStageItems` sorted each stage's rows with `sortx.ShortStableFunc`, an
+insertion sort over whole `ckRow` values (about 750 bytes each), a sort the
+package keeps for tens of elements. A column can hold far more: a session
+holds up to 1000 cards, the board lists every session's, and Done only grows.
+The rows are built again on every task event, every change of the agents or
+the Inbox and every minute, so a Done column of 2000 cards cost 92 ms a build
+on one core. A column of 24 rows or fewer still takes that sort. A longer
+column now builds one small key per row (its rank, its stage time and its
+place), sorts the keys with `slices.SortStableFunc` and places each row once in
+a new slice. The keys are sorted with `slices.SortStableFunc` and not through
+`internal/sortx` because this file keeps the generic sort for a list that can
+hold thousands of elements, and the doc of `internal/sortx` keeps `slices` on
+anything an event burst runs; a board column is both.
+
+TestBoardSortsALongColumnByItsKeys holds it: one Done column of 2000 cards
+stays within 10 ms (fastest of 5 runs, skipped under `-race` and `-short`), the
+order is checked against a rule written in the test at 24, 25 and 1000 rows,
+and the allocation count steps up at 25 rows, so the long path starts there and
+not later.
+
+Numbers, on a Ryzen 5 5600 (Linux x86_64, go1.27.4), one core (`taskset -c 3`,
+`-test.cpu 1`), n=10 interleaved, benchstat medians. `Stage` is
+`boardStageItems` alone, `Event` is one task event plus one frame of the board
+drawn as columns.
+`spread` puts the cards over every stage, `done70` puts 7 in 10 in Done,
+`alldone` all of them; the number is the card count:
+
+| Cards | Stage main | Stage branch | Event main | Event branch |
+|-------|------------|--------------|------------|--------------|
+| 10 spread | 15.90 us | 15.67 us (~) | 64.20 us | 65.15 us (~) |
+| 24 spread | 28.79 us | 28.46 us (~) | 87.00 us | 86.48 us (~) |
+| 24 alldone | 50.97 us | 51.28 us (~) | 96.59 us | 98.17 us (~) |
+| 25 alldone | 55.75 us | 34.90 us (-37%) | 102.01 us | 83.24 us (-18%) |
+| 100 spread | 134.0 us | 133.7 us (~) | 250.5 us | 242.5 us (~) |
+| 100 done70 | 263.14 us | 93.07 us (-65%) | 348.7 us | 175.7 us (-50%) |
+| 1000 spread | 5.99 ms | 0.79 ms (-87%) | 7.952 ms | 1.305 ms (-84%) |
+| 1000 done70 | 19.43 ms | 0.92 ms (-95%) | 21.837 ms | 1.325 ms (-94%) |
+| 2000 alldone | 91.55 ms | 2.38 ms (-97%) | 96.629 ms | 2.774 ms (-97%) |
+
+| Cards | Stage main | Stage branch | Event main | Event branch |
+|-------|------------|--------------|------------|--------------|
+| 10 spread | 21.09 KiB | 21.09 KiB | 46.95 KiB | 46.91 KiB (~) |
+| 24 spread | 50.07 KiB | 50.07 KiB | 102.5 KiB | 102.6 KiB (~) |
+| 24 alldone | 61.82 KiB | 61.82 KiB | 74.46 KiB | 74.41 KiB (~) |
+| 25 alldone | 61.82 KiB | 82.45 KiB (+33%) | 74.42 KiB | 95.02 KiB (+28%) |
+| 100 spread | 188.0 KiB | 188.0 KiB | 408.7 KiB | 408.7 KiB |
+| 100 done70 | 172.0 KiB | 229.8 KiB (+34%) | 280.7 KiB | 338.3 KiB (+21%) |
+| 1000 spread | 1.521 MiB | 2.310 MiB (+52%) | 3.065 MiB | 3.840 MiB (+25%) |
+| 1000 done70 | 2.013 MiB | 2.804 MiB (+39%) | 2.898 MiB | 3.661 MiB (+26%) |
+| 2000 alldone | 5.786 MiB | 7.333 MiB (+27%) | 5.858 MiB | 7.347 MiB (+25%) |
+
+| Cards | Stage main | Stage branch | Event main | Event branch |
+|-------|------------|--------------|------------|--------------|
+| 10 spread | 224 | 224 | 240 | 240 |
+| 24 spread | 249 | 249 | 265 | 265 |
+| 24 alldone | 234 | 234 | 248 | 248 |
+| 25 alldone | 235 | 237 | 249 | 251 |
+| 100 spread | 339 | 339 | 359 | 359 |
+| 100 done70 | 332 | 334 | 350.5 | 352 |
+| 1000 spread | 1,260 | 1,274 | 1,357 | 1,308 |
+| 1000 done70 | 1,254 | 1,268 | 1,434 | 1,298 |
+| 2000 alldone | 2,218 | 2,220 | 2,333 | 2,237 |
+
+A column of 24 rows or fewer is the same on both: no row at 24 or under
+differs in time (`~` is not significant at p<0.05), and none differs in bytes
+or allocations. The slice was not throttled during the runs (the throttled
+count did not move). The macOS arm64 numbers were not measured.
+
+What remains: a column over 24 rows pays for its keys and a second slice of
+rows, so it allocates 20% to 52% more bytes a build (1.5 MiB more at 2000 rows
+in Done) and two more allocations at 25 rows, in exchange for 18% to 97% less
+time. A column of 24 rows or under pays nothing.
+
+## 2026-11 zero wakeups at idle
+
+The question: what wakes an idle client and an idle daemon, and can each
+source go. The setup: a scratch daemon and one client on a 200x50 tuitest pty,
+each with its own XDG dirs, three idle `/bin/sh` panes, the default config with
+the rail on. Counts are the voluntary context switches of every thread
+(`/proc/PID/task/*/status`) and utime plus stime over the window. Traces are
+`--pprof`'s `/debug/pprof/trace` parsed with golang.org/x/exp/trace: every
+goroutine that went from waiting to runnable, grouped by the stack it waited
+on.
+
+Ryzen 5 5600 (Linux x86_64, go1.27.4), load 20 to 28 from other work:
+
+| 60 s idle | Voluntary switches | CPU ticks | Maintenance ticks | Frame ticker wakes | Wire bytes |
+|---|---|---|---|---|---|
+| client, main | 74 to 79 | 0 | 0 to 1 | 0 | 0 |
+| client, branch | 75 to 122 | 0 | 0 to 1 | 0 | 0 |
+| daemon, main | 22 to 31 | 0 | - | - | - |
+| daemon, branch | 42 | 0 | - | - | - |
+| each shell | 0 | 0 | - | - | - |
+
+The two builds are the same at default idle. The spread is the Go runtime,
+not tuios: in a 30 s trace of each process, no goroutine of tuios code woke.
+What is left:
+
+- sysmon ends its deep sleep every 60 s (`forcegcperiod/2` in
+  runtime/proc.go), and its delay starts again at 20 us, so it makes about 58
+  short sleeps on one thread before it parks again.
+- A GC is forced every 2 min. It wakes the mark workers, the sweeper and the
+  scavenger: 10 to 60 switches over 4 to 8 threads.
+- The panes' spare emulator buffers are given back once, 30 s
+  (`session.CleanupEvery`) after the last frame that changed. That is the
+  one maintenance tick, and it is the same in a 60 s and a 180 s window.
+
+So a 10 s window counts 0 to about 140 switches with no tuios code waking,
+and TestIdleCostStaysLow's budget for such a window is 200
+(`idleRuntimeSwitches`). The window that matters is the trace: 0 wakeups.
+
+### The git section reads on an event
+
+The rail's git section read its directory again every `git_refresh_ms`
+(2 s), change or no change. Each reading was a maintenance tick, file reads
+and a frame equal to the last one. It now reads again only when something it
+shows can have moved:
+
+- a folder whose entries change when a commit, a checkout, a fetch, a staged
+  path or a jj operation lands (`gitstate.WatchDirs`: the git folder, the
+  shared one, the branch's and the upstream's ref folders, the reftable, jj's
+  operation heads), watched through one `dirwatch.Set`;
+- output in a pane, when the section counts changed paths
+  (`appearance.git_dirty`, on by default). An edit leaves no trace in the git
+  folders, and an edit made in a pane comes with output;
+- the focused pane moving to another folder, as before.
+
+`git_refresh_ms` is now the least time between two readings, so a build that
+keeps printing costs at most one reading per interval. An edit made outside
+every pane, by a program the rail does not see, shows at the next of those
+events. Where no watch can be made, the section reads every interval as
+before.
+
+`TestIdleCostStaysLow/git_section`, a pane in a new repository, 10 s windows:
+
+| | Maintenance ticks | Voluntary switches | tuios goroutine wakeups (trace) |
+|---|---|---|---|
+| main | 5 | 267 | not taken |
+| branch with the 2 s reading put back | 5 | 284 to 321 | 43 |
+| branch | 0 | 70 | 0 |
+
+The 43 are the reading's own goroutines: the command Bubble Tea runs for the
+tick, `gitstate.ReadDirty` waiting on `git status`, and the event loop
+taking their messages. The subtest then checks out a branch from outside
+every pane, with no pane output, and waits for the rail to show it: only the
+watch can bring it. Negative controls: with the 2 s reading put back, the
+window fails on 5 ticks, and with its budgets lifted the trace fails on 43
+wakeups. With the watch never made, the branch never shows.
+
+### What it costs
+
+Input latency and frame pacing, `TUIOS_PERF=1`, main and branch back to back
+on the same machine at load 22 to 24. The e2e rows are the median of three
+interleaved rounds, the in-process rows one round. At this load the e2e
+numbers swing more between rounds than between the builds:
+`frames/text-240guest/max120` showed 42 to 119 fps on either build.
+
+| | main p50 | branch p50 | main p99 | branch p99 |
+|---|---|---|---|---|
+| echo, 1 pane (in-process) | 0.97 ms | 0.99 ms | 1.49 ms | 1.54 ms |
+| echo, 4 panes (in-process) | 1.05 ms | 1.04 ms | 1.69 ms | 2.10 ms |
+| daemon round trip (in-process) | 1.14 ms | 1.14 ms | 1.25 ms | 1.26 ms |
+| input latency, 1 pane (e2e) | 16.31 ms | 16.26 ms | 18.14 ms | 17.78 ms |
+| input latency, 8 panes (e2e) | 14.66 ms | 16.28 ms | 18.25 ms | 17.68 ms |
+| typing, 1 pane flooding (e2e) | 12.66 ms | 9.36 ms | 17.97 ms | 17.61 ms |
+| typing, 3 panes flooding (e2e) | 11.12 ms | 8.99 ms | 19.82 ms | 14.44 ms |
+
+| Frames shown, median of 3 | main | branch |
+|---|---|---|
+| text-240guest/max120 | 90 fps | 89 fps |
+| text-9panes/max120 | 114 fps | 120 fps |
+| shm-240guest/max240 (round 1) | 240 fps | 240 fps |
+
+Each message pays one type switch and two comparisons for the watch. A new
+reading pays the watch's retarget, off the update goroutine. The watch shares
+the files section's channel and listener, so it adds no goroutine.
+
+Binary size: +12,288 bytes linux/amd64, +368 bytes darwin/arm64. The code and
+its tables grow by about 9 KB (`go tool nm -size`: `gitstate.WatchDirs` 1.8 KB,
+the retarget 1.1 KB, the sync 0.5 KB). The linux file grows in whole 4 KiB
+pages.
+
+## 2026-11 a state change that moves no pane builds no pane table
+
+Every state change, a client push or a daemon-side change, reaches
+`notePaneMovesLocked`, which built a map with one entry per pane that is not a
+scratch pane, two more maps for the held and the left workspaces and replaced
+the previous table with the new one, whatever the change was. A drag step, a
+rename or a focus move moves no pane, so every one of those tables was equal to
+the one it replaced. At 100 panes that was 7 allocations a call. A short walk
+of the windows now checks, with no allocation, that every pane is in the table
+with the same workspace, PTY and live-agent mark and that the table holds no
+other entry; when it does, the function returns the table it has and the change
+goes on. TestAChangeThatMovesNoPaneBuildsNoPaneTable holds the allocation
+budget (none for a change that moves nothing at 100 panes) and the rows that
+guard it: a pane that left, moved or came is seen, and a PTY or an agent mark
+that changed without a move is remembered when that pane later leaves.
+
+Numbers, on a Ryzen 5 5600 (Linux x86_64, go1.27.4), main and branch as two
+test binaries, `-test.cpu 1 -test.benchtime 1s`, alternated ten times (n=10),
+benchstat medians, per call. "Unmoved" and "pane closed" are
+`notePaneMovesLocked` alone; the other rows are a whole state change. `~` is
+benchstat's "no difference".
+
+| Windows | Change | Time main | Time branch | Allocations main | Allocations branch | Bytes main | Bytes branch |
+|---------|--------|-----------|-------------|------------------|--------------------|------------|--------------|
+| 10 | unmoved | 1437.5 ns | 101.6 ns (-92.93%) | 7 | 0 (-100%) | 1.281 KiB | 0 (-100%) |
+| 100 | unmoved | 7.764 µs | 1.120 µs (-85.58%) | 7 | 0 (-100%) | 6.781 KiB | 0 (-100%) |
+| 1000 | unmoved | 87.40 µs | 15.17 µs (-82.64%) | 9 | 0 (-100%) | 112.4 KiB | 0 (-100%) |
+| 10 | client push | 11.55 µs | 10.17 µs (-11.90%) | 47 | 40 (-14.89%) | 14.63 KiB | 13.35 KiB (-8.76%) |
+| 100 | client push | 64.78 µs | 58.17 µs (-10.20%) | 60 | 53 (-11.67%) | 104.34 KiB | 97.56 KiB (-6.50%) |
+| 1000 | client push | 638.2 µs | 566.5 µs (-11.22%) | 84 | 74.5 (-11.31%) | 1017.5 KiB | 905.1 KiB (-11.05%) |
+| 10 | rename | 13.90 µs | 12.43 µs (-10.57%) | 39 | 32 (-17.95%) | 22.38 KiB | 21.10 KiB (-5.73%) |
+| 100 | rename | 88.95 µs | 81.75 µs (-8.09%) | 52 | 45 (-13.46%) | 190.8 KiB | 184.1 KiB (-3.55%) |
+| 1000 | rename | 875.8 µs | 808.2 µs (-7.72%) | 76 | 67 (-11.84%) | 1.797 MiB | 1.687 MiB (-6.11%) |
+| 10 | focus move | 13.70 µs | 12.27 µs (-10.44%) | 38 | 31 (-18.42%) | 22.37 KiB | 21.09 KiB (-5.73%) |
+| 100 | focus move | 89.05 µs | 82.42 µs (-7.44%) | 50 | 43 (-14.00%) | 190.8 KiB | 184.0 KiB (-3.55%) |
+| 1000 | focus move | 880.0 µs | 804.5 µs (-8.58%) | 75 | 66 (-12.00%) | 1.797 MiB | 1.687 MiB (-6.11%) |
+| 10 | pane closed | 1.365 µs | 1.446 µs (+5.97%) | 5 | 5 (~) | 1.121 KiB | 1.121 KiB (~) |
+| 100 | pane closed | 7.793 µs | 8.783 µs (+12.69%) | 7 | 7 (~) | 6.781 KiB | 6.781 KiB (~) |
+| 1000 | pane closed | 84.62 µs | 95.12 µs (+12.42%) | 9 | 9 (~) | 112.4 KiB | 112.4 KiB (~) |
+
+Binary size, by `scripts/binary-size.sh`: +0 bytes linux/amd64, +0 bytes
+darwin/arm64, +512 bytes windows/amd64.
+
+What remains: a change that opens, closes or moves a pane, or changes a pane's
+PTY or agent mark, builds the table as before, after one extra walk of the
+windows that allocates nothing: the "pane closed" rows, 6% slower at 10 panes
+and 12% to 13% slower at 100 and 1000, with the same allocations and bytes.
+
+## 2026-11 a line feed at the bottom costs less
+
+A pane that prints short lines as fast as it can (`yes`, `seq`, a build
+log) scrolls once a line. The daemon and the client both parse every byte,
+and in a profile of nine busy panes the scroll on each line feed was half of
+the parse in both processes.
+
+### The harness
+
+`e2e/tui/perf_smooth_test.go` runs the real binary and daemon on a headless
+PTY host at 207x55. It skips unless `TUIOS_E2E` and `TUIOS_PERF` are set.
+
+- `TestPerfSmooth` opens one pane to type in and 1, 4 or 9 busy panes, at
+  max_fps 60, 120 and 240. The busy panes run `yes`, `seq`, `cat` of a
+  64 MB log, and a full-screen redraw at 60 Hz. It types 200 keys 60 ms apart
+  and reports the frame interval, late and missing frames, the share of the
+  60 Hz frames that reach the host, the key echo latency, and the CPU of the
+  client and the daemon. `TUIOS_PERF_PPROF` and `TUIOS_PERF_TRACE` take CPU
+  profiles and execution traces of both.
+- `TestPerfSmoothDrain` sends a finite flood to each busy pane and reports
+  the time until the client has taken in the last byte, and the CPU of each
+  process per MB. Both processes stay busy in `TestPerfSmooth`, so a cheaper
+  parse shows there as more bytes taken in, and here as less CPU per MB.
+
+```
+cd e2e/tui && TUIOS_E2E=1 TUIOS_PERF=1 go test -count=1 -v -run 'TestPerfSmooth' .
+```
+
+### What changed
+
+- `Emulator.Write` handles a line feed or a carriage return in the ground
+  state itself when only the built-in handler is registered for it. The
+  parser step and the handler dispatch went twice a line.
+- `screen.ScrollUp` rotates the whole screen without the cursor move to the
+  top margin and back when no cursor callback is set. The rotation reads no
+  cursor.
+- `rowWindow.scroll` moves one row with two stores. The scroll of a line
+  feed is always one row, and the copy and clear of one entry were runtime
+  calls.
+- `Scrollback.pushFlagged` stores the row flags with the line, in place of
+  a push and a second look-up of the newest slot.
+
+### Numbers
+
+`go test -bench 'BenchmarkEmulator(ShortLineScroll|ScrollThroughput|WriteHeavyOutput)'`,
+GOMAXPROCS=4, nice 19, six runs of each tree interleaved, benchstat:
+
+| | base | after | |
+|---|---|---|---|
+| ShortLineScroll, with scrollback | 264 ns | 198 ns | -25% |
+| ShortLineScroll, alternate screen | 180 ns | 125 ns | -31% |
+| WriteHeavyOutput, plain log | 18.4 us | 16.5 us | -11% |
+| WriteHeavyOutput, coloured log | 27.3 us | 25.3 us | -8% |
+| ScrollThroughput, with scrollback | 1.34 us | 1.26 us | -6% |
+| WriteHeavyOutput, full-screen repaint | 110.7 us | 112.6 us | +2% (p=0.04) |
+
+Allocations stay at zero on every case.
+
+`TestPerfSmoothDrain`, max_fps 120, three runs of each binary interleaved,
+through `heavy.sh` (cores 0-7, nice 10) on a machine in use. Medians, CPU in
+ms per MB of pane output:
+
+| case | MB | drain base / after | client base / after | daemon base / after |
+|---|---|---|---|---|
+| 1 pane, yes | 165 | 5.71 / 4.34 s | 38.3 / 30.2 | 48.1 / 50.8 |
+| 1 pane, seq | 79 | 3.33 / 2.56 s | 47.9 / 37.0 | 61.1 / 66.7 |
+| 1 pane, cat | 153 | 1.61 / 1.62 s | 12.6 / 12.3 | 15.4 / 15.6 |
+| 4 panes, mix | 562 | 9.86 / 9.12 s | 42.3 / 36.6 | 50.0 / 45.6 |
+| 9 panes, mix | 1190 | 18.8 / 20.8 s | 31.6 / 30.3 | 48.4 / 42.4 |
+
+A `cat` of long lines wraps, and pays for the print, not the scroll, so it
+does not move. With one pane the client takes in the flood a quarter faster,
+and the daemon sends it in more, smaller writes: its CPU per MB rises by 5 to
+9% while the two processes together take 5 to 6% less. The 9-pane drain time
+spread from 17.7 to 23.9 s after and 18.5 to 19.5 s before, on a machine with
+a load average of 5 to 11.
+
+### Measured and deliberately not changed
+
+- **A flag for a row of plain cells.** After this change the per-cell checks
+  are the largest part of the scroll: `isPlainASCIICell` when the scrollback
+  packs the row, and `plainPen` when the row is blanked, about a third of a
+  short-line flood. A row flag would skip both. It must be cleared by every
+  write to a row, and there are about 40 such paths. A missed one drops the
+  colours of that line from the history with no error, so it waits for a
+  design that makes the flag hard to miss.
+- **A batch of line feeds.** Each line is printed on the bottom row before
+  the next scroll, so the scrolls of one write cannot be done together
+  without holding the prints back.
+
+### Invariants held
+
+The vt suite, the vtgen seeds and the libghostty-vt differential
+(`-tags ghostty`, libghostty-vt 1.0.1) pass. `TestIdleCostStaysLow` passes:
+0 wire bytes and 0 renders in the clock-off window. The stripped
+linux/amd64 binary is the same size, 49,053,856 bytes.
+
+## 2026-11 a lone pane is drawn while it floods
+
+A pane that fills the screen is drawn straight from its emulator's cells
+(`internal/app/pane_cells.go`). The frame took the pane's read lock with a
+try. When the pane's output writer held the lock, the frame drew the cells of
+the last frame again. During a flood the writer takes the lock again as soon
+as it lets go of an 8 KiB chunk, so the try failed frame after frame. The
+frame was then equal to the last one and was not written: the screen stood
+still for up to 2.6 s. In one `seq` flood, 354 of 456 composed frames were
+equal to the frame before. Panes in a tiled layout take the read lock and
+wait for it, so they were not affected.
+
+### What changed
+
+- `chooseDirectPane` still draws the last cells when the try fails. When the
+  pane has not been drawn from its emulator for one frame period, the frame
+  waits for the read lock. A waiting reader gets the lock at the end of the
+  writer's chunk.
+
+### Numbers
+
+`TestPerfSmoothDrain`, max_fps 120, 207x55, three rounds of each build
+interleaved in a quiet window. Medians. The `-keys` cases type a key into
+the flooded pane every 60 ms and time it to the next frame the host gets.
+
+| case | frames before / after | longest gap before / after | client ms/MB before / after |
+|---|---|---|---|
+| 1 pane, yes, 165 MB | 18 / 227 | 1750 / 67 ms | 29.4 / 29.2 |
+| 1 pane, seq, 79 MB | 19 / 157 | 668 / 18 ms | 32.8 / 34.1 |
+| 1 pane, cat, 153 MB | 9 / 92 | 475 / 23 ms | 11.1 / 11.1 |
+| 4 panes, mix, 562 MB | 902 / 903 | 39 / 34 ms | 32.4 / 31.9 |
+
+| key to frame on the flooded pane | p50 before / after | p99 before / after |
+|---|---|---|
+| seq | 21.5 / 2.9 ms | 476 / 16.5 ms |
+| cat | 13.8 / 3.6 ms | 317 / 15.9 ms |
+
+The daemon's CPU per MB is the same or lower. The most frames the host got
+in any one second was 55 to 74 for a lone pane, and 119 to 120 for four
+panes, at max_fps 120. The wait for the read lock, timed in a probe build
+over 547 waits under a flood: p50 85 us, p99 306 us, max 0.7 ms.
+
+`TestFloodStaysSmooth` (under `TUIOS_E2E_PERF`) now also drains a `seq`
+flood in a lone pane and wants at least 45 frames a second and a p99 gap of
+at most 60 ms. Before: 14 frames a second, p99 375 ms, and the existing
+`framepace scroll` case failed its p95 too (42.7 ms). After: 80 frames a
+second, p99 21 ms, scroll p95 17.4 ms.
+
+### Invariants held
+
+`TestIdleCostStaysLow` passes: 0 wire bytes and 0 renders in the clock-off
+window.
+
+## 2026-11 a flooding pane lets other writes in between its pieces
+
+All of a client's panes write to its connection through one lock
+(`connState.sendMu`). A flooding pane wrote up to 256 KiB in one hold, and a
+quiet pane's echo waited behind it.
+
+### What changed
+
+- A writer that waits for the lock is counted (`connState.lockSend`,
+  `sendWaiting`). While another writer waits, a stream writes at most 64 KiB
+  (`contendedPiece`) and lets go of the lock. With nobody waiting it writes
+  as before.
+
+### Numbers
+
+`TestPerfSmooth` and `TestPerfSmoothDrain`, 207x55, max_fps 120, three
+rounds of each build interleaved in a quiet window. All three rounds are
+kept: drain speed and CPU varied by under 3% between rounds. Medians.
+
+| | before | after |
+|---|---|---|
+| 9 busy panes: key p50 / p99 | 33.3 / 66.5 ms | 30.8 / 60.1 ms |
+| 4 busy panes: key p99 | 28.6 ms | 29.4 ms |
+| 9 busy panes: frame p99 | 50.1 ms | 50.0 ms |
+| 9 busy panes: 60 Hz frames shown | 50% | 52% |
+| daemon write calls per MB: yes / seq / 4 panes | 36 / 42 / 33 | 36 / 43 / 33 |
+
+Client and daemon CPU are the same within 1%. The total time the stream
+goroutines waited for the lock in a 3 s trace is about the same (6.8 s and
+7.7 s): there are more waits, and each one waits behind at most 64 KiB.
+
+### Measured and deliberately not changed
+
+- **Pausing one pane's stream at the daemon when the client falls behind
+  it.** Built and tested: the client asks the daemon to hold one pane's stream
+  above 4 MiB queued, through a new message and a feature list in the
+  handshake. It showed no latency gain. With 9 busy panes the key p99 was
+  the same (66.5 ms both). With a client slowed to about 4 MB/s by a test
+  knob, a key in a quiet pane echoed in 11 to 41 ms without it and 7 to 43 ms
+  with it. What it changed: the paused stream is cut sooner, so the flooded
+  pane reached its last line in 1.3 s instead of 6.4 s, and the client skipped
+  the cut bytes and lost that history. That trade waits for the history to
+  be read from the daemon.
+
+## 2026-11 a flooding pane is sent as frames
+
+Each pane's bytes were parsed twice: by the daemon's emulator and by the
+client's. Under a flood the client parsed bytes it never showed, and the panes
+it did show waited behind them.
+
+### What changed
+
+- A client that lists the `pty-frames` feature asks for frames when it
+  subscribes to a pane. A stream that sends more than 512 KiB in 50 ms, or
+  whose client reports that it is 512 KiB behind (`MsgPTYLag`), takes no
+  more bytes. The daemon sends a frame of the pane's screen 120 times a
+  second instead (`MsgPTYFrame`), when the screen moved.
+- The pane goes back to bytes once it makes less than 32 KiB in each of three
+  turns. The stream is rebuilt from the last frame's position, as a client
+  that restored a snapshot subscribes.
+- A frame carries no history. The client drops its own and reads the lines
+  above the screen from the daemon by number (`remote-history`).
+- A pane that drew a picture in the last two seconds is not sent as frames,
+  and a picture ends them. A client that records the stream gets bytes only.
+
+### Numbers
+
+`TestPerfSmoothDrain` and `TestPerfSmooth`, 207x55, max_fps 120, three
+rounds of each build interleaved. Medians.
+
+| | before | after |
+|---|---|---|
+| client CPU per MB: yes / seq / cat | 29.0 / 38.3 / 12.7 ms | 6.1 / 11.4 / 3.9 ms |
+| client CPU per MB: 4 / 9 busy panes | 34.6 / 32.5 ms | 8.1 / 17.1 ms |
+| daemon CPU per MB: yes / seq / cat | 50.6 / 61.5 / 15.5 ms | 50.7 / 65.0 / 14.5 ms |
+| daemon CPU per MB: 4 / 9 busy panes | 46.8 / 43.2 ms | 51.4 / 46.2 ms |
+| frames written while one pane floods: yes / seq | 223 / 176 | 294 / 313 |
+| frame p99 while one pane floods: seq | 18.9 ms | 10.1 ms |
+| key in the flooded pane: p50 / p99 | 3.0 / 17.0 ms | 2.9 / 8.6 ms |
+| key with 4 busy panes: p50 / p99 | 20.8 / 47.6 ms | 12.6 / 27.4 ms |
+| key with 9 busy panes: p50 / p99 | 44.1 / 78.8 ms | 27.8 / 61.6 ms |
+| client CPU with 9 busy panes | 2454 ms/s | 1053 ms/s |
+
+The idle test passes unchanged. The binary is 24 KiB larger.
+
+### Measured and deliberately not changed
+
+- **60 frames a second.** The first build sent 60. A lone flooded pane then
+  got fewer frames than with bytes (193 against 286 in a drain of `yes`),
+  because a frame waits for the emulator lock while a large batch is parsed.
+  At 120 the client CPU per MB is about twice the 60 figure and still a
+  third to a half of what bytes cost.
+- **The daemon's CPU per MB with 4 and 9 busy panes** was 7 to 10% higher.
+  The frames caused it: with `pty_frames=off` the same build used the same
+  daemon CPU as before. The daemon sent frames that the client never drew.
+  The next section fixes it.
+- **A lone `yes` pane in the timed case** writes 79 frames a second
+  against 103. The drain of the same pane writes more frames than before. The
+  timed case keeps the daemon parsing all the time, and a frame waits for the
+  emulator lock.
+### The frames follow the client's drawing
+
+A client that lists the `pty-frame-acks` feature reports each frame of a
+pane once it draws it (`MsgPTYFrameDrawn`). The report goes from the pass
+that picks the panes to draw, for a pane out of view as well. The daemon then
+holds one frame in flight for each stream. It sends the next frame when the
+screen moved and the client reported the last one. When no report comes in
+100 ms, it sends the frame anyway, so a lost report never freezes the pane.
+The last frame before the stream goes back to bytes waits in the same way.
+
+The same benchmarks, three rounds of each build interleaved, medians. "Bytes"
+is the build before frames.
+
+| | bytes | frames | frames after a report |
+|---|---|---|---|
+| daemon CPU per MB: 4 / 9 busy panes | 45.7 / 44.0 ms | 48.6 / 44.9 ms | 45.6 / 42.5 ms |
+| client CPU per MB: 4 / 9 busy panes | 35.5 / 35.4 ms | 7.9 / 17.4 ms | 6.5 / 16.1 ms |
+| daemon CPU per MB: yes / seq / cat | 51.3 / 64.3 / 16.0 ms | 46.4 / 64.6 / 15.4 ms | 48.5 / 65.9 / 15.4 ms |
+| client CPU per MB: yes / seq / cat | 28.9 / 38.0 / 13.3 ms | 6.5 / 12.0 / 4.5 ms | 6.1 / 11.0 / 4.4 ms |
+| key in the flooded pane: p50 / p99 | 3.6 / 16.1 ms | 3.5 / 8.3 ms | 4.0 / 8.0 ms |
+| frames a second, 4 / 9 busy panes | 111 / 90 | 169 / 141 | 195 / 165 |
+| key with 4 busy panes: p50 / p99 | 17.9 / 42.3 ms | 11.1 / 21.9 ms | 9.9 / 18.4 ms |
+| key with 9 busy panes: p50 / p99 | 42.9 / 85.3 ms | 19.2 / 33.7 ms | 15.7 / 29.8 ms |
+| client CPU with 4 / 9 busy panes | 2264 / 2537 ms/s | 584 / 680 ms/s | 555 / 555 ms/s |
+| frames a second, a lone `yes` pane | 86.5 | 79.3 | 79.5 |
+
+With 4 and 9 busy panes the daemon now uses no more CPU per MB than with
+bytes. The client draws more frames a second, and a key waits less. A lone
+`yes` pane still gets fewer frames a second than with bytes: the report does
+not change the wait for the emulator lock. The idle test passes. The binary
+is 7,680 bytes larger on windows/amd64.
+
+## 2026-11 the keystroke frame budget counts CPU time
+
+`TestKeystrokeFrameBudget` failed now and then in CI with "fastest of 5
+runs: 1.05 ms a frame, want at most 1 ms", on changes that did not touch the
+keystroke path. The frame did not get slower. Test binaries of the commit
+that set the budget and of main, on an i7-10700, 8 interleaved rounds,
+`-test.cpu 1 -test.benchtime 3000x`, benchstat:
+
+| per frame | budget commit | main |
+|---|---|---|
+| time | 523 us | 537 us (no change, p=0.72) |
+| allocations | 389 | 208 |
+| bytes allocated | 12.8 KiB | 8.2 KiB |
+
+The test measured wall time. The CI job runs eight test processes on four
+vCPUs, so a run of 100 frames also counted the time the scheduler gave to
+the other seven. With eight busy loops on the test's four CPUs, the best wall
+time went from 0.43 ms to 0.53-0.60 ms. The best CPU time of the thread
+that runs the frames stayed at 0.43-0.45 ms.
+
+The test now reads the thread's CPU clock (`CLOCK_THREAD_CPUTIME_ID`) with
+the goroutine locked to its thread, and takes the fastest of 10 runs of 50
+frames instead of 5 runs of 100. The ceiling stays at 1 ms. Platforms without
+the clock skip the time check. CI runs this test on Linux only.
+
+A busy neighbour on the same core still slows the thread: with a busy loop on
+each of the test's CPUs and their SMT siblings, the best thread time rose to
+0.59-0.78 ms. The other test processes in CI are busy in bursts, so the
+shorter runs are more likely to see a quiet core.

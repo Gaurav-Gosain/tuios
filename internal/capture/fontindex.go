@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"golang.org/x/image/font/sfnt"
 )
@@ -138,6 +139,19 @@ var fontFileExts = map[string]bool{
 }
 
 func buildFontIndex(dirs []string) *fontIndex {
+	return indexFonts(dirs, fontCachePath())
+}
+
+// scanFontIndex is buildFontIndex with no file kept: every font file is read.
+func scanFontIndex(dirs []string) *fontIndex {
+	return indexFonts(dirs, "")
+}
+
+// indexFonts walks the folders and files the faces of the fonts it finds into
+// an index. When cachePath names a file made from the same fonts (see
+// fontcache.go), the faces come from it and no font file is opened; otherwise
+// they are read, and the file is written.
+func indexFonts(dirs []string, cachePath string) *fontIndex {
 	idx := &fontIndex{
 		byFamily:     map[string][]indexedFace{},
 		byPostScript: map[string]indexedFace{},
@@ -147,9 +161,51 @@ func buildFontIndex(dirs []string) *fontIndex {
 		if w.count >= maxFontFiles {
 			break
 		}
-		w.dir(dir, idx)
+		w.dir(dir)
+	}
+	fingerprint := fontFingerprint(dirs, w.stamps)
+	faces, ok := loadFontCache(cachePath, fingerprint)
+	if !ok {
+		// The files are read side by side and filed in the order the walk
+		// found them, so the index is the one a serial scan made.
+		for _, fileFaces := range readFontFaces(w.files) {
+			faces = append(faces, fileFaces...)
+		}
+		saveFontCache(cachePath, fingerprint, faces)
+	}
+	for _, face := range faces {
+		idx.add(face)
 	}
 	return idx
+}
+
+// fontReaders is how many font files are read at once. A scan opens every
+// font on the machine and reads a few small pieces of each, so what it waits
+// on is the disk's answer to each read, and a cold disk (a fresh machine, a
+// network home, a runner that has not touched the fonts) answers one read at a
+// time slowly. Reading side by side makes those waits overlap. On one
+// machine, 1090 files took 1.1 s cold and 110 ms warm, one after the other.
+const fontReaders = 16
+
+// readFontFaces reads the faces of each file and returns them in the order of
+// files.
+func readFontFaces(files []string) [][]indexedFace {
+	out := make([][]indexedFace, len(files))
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range min(fontReaders, len(files)) {
+		wg.Go(func() {
+			for {
+				i := int(next.Add(1)) - 1
+				if i >= len(files) {
+					return
+				}
+				out[i] = readFontNames(files[i])
+			}
+		})
+	}
+	wg.Wait()
+	return out
 }
 
 // fontWalk reads font folders the way a person means them, links included.
@@ -161,9 +217,13 @@ type fontWalk struct {
 	seenDirs  map[string]bool
 	seenFiles map[string]bool
 	count     int
+	// files are the font files found, in the order the walk met them, and
+	// stamps their sizes and modification times in the same order.
+	files  []string
+	stamps []fontFileStamp
 }
 
-func (w *fontWalk) dir(dir string, idx *fontIndex) {
+func (w *fontWalk) dir(dir string) {
 	real, err := filepath.EvalSymlinks(dir)
 	if err != nil || w.seenDirs[real] {
 		return
@@ -190,7 +250,7 @@ func (w *fontWalk) dir(dir string, idx *fontIndex) {
 		}
 		if isDir {
 			if !strings.HasPrefix(e.Name(), ".") {
-				w.dir(path, idx)
+				w.dir(path)
 			}
 			continue
 		}
@@ -205,9 +265,12 @@ func (w *fontWalk) dir(dir string, idx *fontIndex) {
 		}
 		w.seenFiles[path] = true
 		w.count++
-		for _, face := range readFontNames(path) {
-			idx.add(face)
+		w.files = append(w.files, path)
+		stamp := fontFileStamp{path: path}
+		if info, err := os.Stat(path); err == nil {
+			stamp.size, stamp.mtime = info.Size(), info.ModTime().UnixNano()
 		}
+		w.stamps = append(w.stamps, stamp)
 	}
 }
 
@@ -242,7 +305,7 @@ func readFontNames(path string) []indexedFace {
 
 	// ParseCollectionReaderAt answers a plain TTF or OTF with a collection of
 	// one, so this is the single path for every container.
-	coll, err := sfnt.ParseCollectionReaderAt(f)
+	coll, err := sfnt.ParseCollectionReaderAt(newBlockReaderAt(f))
 	if err != nil {
 		return nil
 	}

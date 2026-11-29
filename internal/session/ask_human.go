@@ -5,10 +5,11 @@ import (
 	"errors"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/Gaurav-Gosain/tuios/internal/shquote"
 )
 
 // Asking the person a question, and getting the answer back.
@@ -309,17 +310,6 @@ func askLinePrintable(s string) bool {
 	return true
 }
 
-// askShellWord is s as one shell word for a hint command: as it is when it
-// holds only characters a shell leaves alone, else in single quotes.
-func askShellWord(s string) string {
-	if s != "" && strings.IndexFunc(s, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("-_.:/@%+=,", r))
-	}) < 0 {
-		return s
-	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-}
-
 // askResult is ask-human's answer.
 func askResult(requestID string, out askOutcome) map[string]any {
 	status := out.Reason
@@ -366,7 +356,7 @@ func (d *Daemon) verbAskHuman(cs *connState, params json.RawMessage) (any, *verb
 		return nil, invalidParam("timeout", "timeout is milliseconds and cannot be negative")
 	}
 	wait := p.Wait == nil || *p.Wait
-	timeout := defaultAskWait
+	timeout := d.askWait
 	if p.Timeout > 0 {
 		timeout = min(time.Duration(p.Timeout)*time.Millisecond, maxAskWait)
 	}
@@ -384,7 +374,7 @@ func (d *Daemon) verbAskHuman(cs *connState, params json.RawMessage) (any, *verb
 		// they go instead, with a command, rather than point at list-verbs.
 		mail := "tuios send-agent-message -w human \"<the details>\""
 		if sess, verr := d.resolveVerbSession(cs, p.Session); verr == nil {
-			mail = "tuios send-agent-message -s " + askShellWord(sess.Name()) + " -w human \"<the details>\""
+			mail = "tuios send-agent-message -s " + shquote.Word(sess.Name()) + " -w human \"<the details>\""
 		}
 		return nil, hintedVerbError(ErrVerbInvalidParams, "the question is "+strconv.Itoa(len(p.Question))+" bytes, and the limit is "+strconv.Itoa(attentionMaxSummary)+" bytes", &VerbHint{
 			Param:   "question",
@@ -487,7 +477,14 @@ func (d *Daemon) awaitAsk(cs *connState, hold *askHold, timeout time.Duration, f
 	if fromPane && hold.window != "" {
 		if sess, _ := d.manager.ResolveSession(hold.session); sess != nil {
 			sess.showAsk(hold.window, hold.id, hold.question)
-			defer sess.endAskShow(hold.window, hold.id)
+			// The pane may have moved to another session while it waited, and
+			// the question moved with it, so the end looks in every session. A
+			// session that does not show this request ignores the call.
+			defer func() {
+				for _, s := range d.manager.AllSessions() {
+					s.endAskShow(hold.window, hold.id)
+				}
+			}()
 		}
 	}
 	timer := time.NewTimer(timeout)
@@ -560,7 +557,7 @@ func (d *Daemon) verbAnswerAsk(cs *connState, params json.RawMessage) (any, *ver
 		if cs != nil && cs.viaLink {
 			// A key on another machine is not a key at this one, whoever the
 			// hub says pressed it.
-			return nil, hintedVerbError(ErrVerbNotHuman, "a live upgrade is confirmed only at a client attached on this machine", &VerbHint{
+			return nil, hintedVerbError(ErrVerbNotHuman, "a live upgrade or a plugin change is confirmed only at a client attached on this machine", &VerbHint{
 				Detail: "Nothing was answered. Answer it in the dialog of a client attached to this machine.",
 			})
 		}
@@ -569,7 +566,7 @@ func (d *Daemon) verbAnswerAsk(cs *connState, params json.RawMessage) (any, *ver
 			// bridge holds one, and a client that predates the dialog shows
 			// the ask as an ordinary question. Only the dialog takes nothing
 			// but a key the person pressed.
-			return nil, hintedVerbError(ErrVerbNotHuman, "a live upgrade is confirmed only by a key pressed in the upgrade dialog", &VerbHint{
+			return nil, hintedVerbError(ErrVerbNotHuman, "a live upgrade or a plugin change is confirmed only by a key pressed in its dialog", &VerbHint{
 				Param:  "upgrade_dialog",
 				Detail: "Nothing was answered. Answer it in the dialog that a tuios client attached to this machine shows.",
 			})

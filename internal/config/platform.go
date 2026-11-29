@@ -4,6 +4,8 @@ import (
 	"os"
 	"runtime"
 	"strings"
+
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
 // macOSHost is the answer detectMacOS and isMacOS give.
@@ -20,8 +22,8 @@ var macOSHost = platformIsMacOS()
 
 // E2EPlatformDarwin reports whether the end-to-end suite asked for the macOS
 // defaults and key handling on another platform, with
-// TUIOS_E2E_PLATFORM=darwin. It is for the suite only.
-func E2EPlatformDarwin() bool { return os.Getenv("TUIOS_E2E_PLATFORM") == "darwin" }
+// the knob platform=darwin. It is for the suite only.
+func E2EPlatformDarwin() bool { return testknob.String("platform") == "darwin" }
 
 // platformIsMacOS is the real answer, read once at init.
 func platformIsMacOS() bool {
@@ -29,7 +31,6 @@ func platformIsMacOS() bool {
 	if runtime.GOOS == "darwin" || E2EPlatformDarwin() {
 		return true
 	}
-	// Fallback to environment variables
 	goos := strings.ToLower(os.Getenv("GOOS"))
 	ostype := strings.ToLower(os.Getenv("OSTYPE"))
 	return strings.Contains(goos, "darwin") || strings.Contains(ostype, "darwin")

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -18,8 +19,11 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
+	"github.com/Gaurav-Gosain/tuios/internal/textedit"
 	"github.com/Gaurav-Gosain/tuios/pkg/fuzzy"
 )
 
@@ -121,6 +125,10 @@ type navSession struct {
 	// Count is how many panes the session has, from the listing, for a
 	// session whose panes are not known yet.
 	Count int
+	// Scratch is how many scratch panes the session holds. They are not in
+	// Panes or Count, since no list shows them, but closing the session ends
+	// them, and tuios ls counts them.
+	Scratch int
 	// Shell is the base name of the shell the session's panes run, so a
 	// pane at its prompt can say what it is running. Empty when the daemon
 	// did not say.
@@ -150,8 +158,10 @@ func (s *navSession) keepAgentMarks(from *navSession) {
 }
 
 // workspaceLabel is a workspace's number, with its name when it has one.
-func (s *navSession) workspaceLabel(ws int) string {
-	n := strconv.Itoa(ws)
+// indexOffset is the client's base-index shift, applied to the number so the
+// navigator reads the same as the dock and the digit keys.
+func (s *navSession) workspaceLabel(ws, indexOffset int) string {
+	n := strconv.Itoa(ws - indexOffset)
 	if name := s.WorkspaceNames[ws]; name != "" {
 		return n + " " + name
 	}
@@ -198,10 +208,9 @@ type navigatorState struct {
 	// in it has its default: the current session open, the others shut,
 	// and every workspace of an open session open.
 	expanded  map[string]bool
-	query     string
 	searching bool
-	cursor    int
-	scroll    int
+	// list is the cursor, the window and the search line's text and caret.
+	list listnav.State
 	// loading is true while the detail load is out. gen tells its answer
 	// from the answer to a navigator since closed.
 	loading bool
@@ -234,7 +243,7 @@ func (m *OS) NavigatorSearching() bool { return m.navigator.searching }
 func (m *OS) NavigatorTypeFirst() bool { return m.navigator.typeFirst }
 
 // NavigatorQuery is the search typed so far.
-func (m *OS) NavigatorQuery() string { return m.navigator.query }
+func (m *OS) NavigatorQuery() string { return m.navigator.list.Query.String() }
 
 // OpenNavigator is the choose_tree action. It opens the tree on the current
 // pane and starts the detail load.
@@ -284,7 +293,7 @@ func (m *OS) NavigatorCycleLayout() {
 	i := slices.Index(config.NavigatorLayouts, nav.layout)
 	nav.layout = config.NavigatorLayouts[(i+1)%len(config.NavigatorLayouts)]
 	m.navLayoutPick = nav.layout
-	nav.cursor, nav.scroll = 0, 0
+	nav.list.Cursor, nav.list.Scroll = 0, 0
 	switch {
 	case had && m.navigatorHasKey(before):
 		m.navigatorSelectKey(before)
@@ -293,9 +302,6 @@ func (m *OS) NavigatorCycleLayout() {
 	}
 	m.MarkAllDirty()
 }
-
-// NavigatorLayout is the layout the list is drawn in.
-func (m *OS) NavigatorLayout() string { return m.navigator.layout }
 
 // navFlat reports whether the list is a list of panes rather than a tree:
 // a search is in force, or the layout is flat or cards. A flat list has no
@@ -328,7 +334,7 @@ func (m *OS) navigatorCursorToCurrent() {
 		}
 		s := &m.navigator.sessions[r.Session]
 		if s.Current && s.Panes[r.Pane].Focused {
-			m.navigator.cursor = i
+			m.navigator.list.Cursor = i
 			return
 		}
 	}
@@ -372,6 +378,14 @@ func (m *OS) navigatorSessions() []navSession {
 		if len(s.Panes) > 0 {
 			s.Count = len(s.Panes)
 		}
+		// The cached listing has the scratch panes the tree leaves out, so
+		// the row counts them apart before the detail load lands.
+		if m.DaemonClient != nil {
+			if summaries := m.DaemonClient.SessionWindows(n.ID); summaries != nil {
+				s.Scratch = session.ScratchPanes(summaries)
+				s.Count = len(s.Panes)
+			}
+		}
 		out = append(out, s)
 	}
 	if !seen {
@@ -386,7 +400,7 @@ func (m *OS) navigatorSessions() []navSession {
 			if fs.DisplayName != "" {
 				title = fs.DisplayName
 			}
-			s := navSession{Host: h.Name, Name: fs.Name, Title: title, Count: fs.WindowCount}
+			s := navSession{Host: h.Name, Name: fs.Name, Title: title, Count: max(0, fs.WindowCount-fs.ScratchCount-fs.RailCount), Scratch: fs.ScratchCount}
 			if h.Status != string(federation.StatusUp) {
 				s.Note = h.Name + " is not reachable"
 			}
@@ -406,6 +420,9 @@ func (m *OS) navigatorCurrentSession() navSession {
 	s := navSession{Name: name, Title: name, Current: true, WorkspaceNames: map[int]string{}, Shell: m.navClientShell()}
 	maps.Copy(s.WorkspaceNames, m.WorkspaceNames)
 	for i, w := range m.Windows {
+		if w != nil && w.IsScratch {
+			s.Scratch++
+		}
 		if w == nil || hiddenFromLists(w) {
 			continue
 		}
@@ -427,6 +444,20 @@ func (m *OS) navigatorCurrentSession() navSession {
 			Subagents:  w.AgentSubagents,
 		})
 		s.Panes[len(s.Panes)-1].setText(navScreenText(w, navTextLines))
+	}
+	if strip := m.scrollStripRanks(); len(strip) > 0 {
+		stripRank := func(p navPane) int {
+			if r, ok := strip[p.ID]; ok {
+				return r
+			}
+			return len(strip)
+		}
+		sort.SliceStable(s.Panes, func(a, b int) bool {
+			if s.Panes[a].Workspace != s.Panes[b].Workspace {
+				return s.Panes[a].Workspace < s.Panes[b].Workspace
+			}
+			return stripRank(s.Panes[a]) < stripRank(s.Panes[b])
+		})
 	}
 	s.Count = len(s.Panes)
 	return s
@@ -639,13 +670,13 @@ func navCallTimeoutFor(ctx context.Context) time.Duration {
 
 // navHoldForTest lets the end-to-end tests decide when a load reads.
 //
-// TUIOS_E2E_HOLD_NAV names a file. While it exists, a load that started while
+// The hold_nav knob names a file. While it exists, a load that started while
 // it existed waits before it reads anything, until the file goes or the
 // load's deadline passes. A number in the file holds only that many loads, counted from
 // the start of the process, so a test can hold one load and let the next run.
-// Ordinary runs never set the variable.
+// Ordinary runs never set the knob.
 func navHoldForTest() func(context.Context) {
-	path := os.Getenv("TUIOS_E2E_HOLD_NAV")
+	path := testknob.String("hold_nav")
 	if path == "" {
 		return func(context.Context) {}
 	}
@@ -677,9 +708,9 @@ func navHoldForTest() func(context.Context) {
 var navHeldLoads atomic.Int64
 
 // navMaxCapturesInForce is navMaxCaptures, or the number the end-to-end
-// tests set in TUIOS_E2E_NAV_CAPTURES to reach the cap with a few panes.
+// tests set in the nav_captures knob to reach the cap with a few panes.
 func navMaxCapturesInForce() int {
-	if v, err := strconv.Atoi(os.Getenv("TUIOS_E2E_NAV_CAPTURES")); err == nil && v >= 0 {
+	if v, err := strconv.Atoi(testknob.String("nav_captures")); err == nil && v >= 0 {
 		return v
 	}
 	return navMaxCaptures
@@ -716,6 +747,7 @@ func navLoadSession(ctx context.Context, c *session.VerbClient, host, name strin
 	s = navSession{Host: host, Name: name, WorkspaceNames: map[int]string{}, Shell: list.Shell}
 	for _, w := range list.Windows {
 		if w.Scratch {
+			s.Scratch++
 			continue
 		}
 		state := w.AgentState
@@ -829,10 +861,10 @@ func (m *OS) navRowKey(r navRow) string {
 // navigatorSelectedKey is the key of the row under the cursor.
 func (m *OS) navigatorSelectedKey() (string, bool) {
 	rows := m.navigatorRows()
-	if m.navigator.cursor < 0 || m.navigator.cursor >= len(rows) {
+	if m.navigator.list.Cursor < 0 || m.navigator.list.Cursor >= len(rows) {
 		return "", false
 	}
-	return m.navRowKey(rows[m.navigator.cursor]), true
+	return m.navRowKey(rows[m.navigator.list.Cursor]), true
 }
 
 // navigatorHasKey reports whether a row with key is listed.
@@ -849,7 +881,7 @@ func (m *OS) navigatorHasKey(key string) bool {
 func (m *OS) navigatorSelectKey(key string) {
 	for i, r := range m.navigatorRows() {
 		if m.navRowKey(r) == key {
-			m.navigator.cursor = i
+			m.navigator.list.Cursor = i
 			return
 		}
 	}
@@ -923,7 +955,7 @@ func (m *OS) navigatorRows() []navRow {
 // take the cursor from the pane that shows the query whole: the joined fields
 // are long enough to hold most short queries scattered.
 func (m *OS) navigatorSearchRows() []navRow {
-	q := strings.TrimSpace(m.navigator.query)
+	q := strings.TrimSpace(m.navigator.list.Query.String())
 	lq := strings.ToLower(q)
 	type scored struct {
 		row   navRow
@@ -994,7 +1026,7 @@ func (m *OS) navigatorSearchRows() []navRow {
 // navSearch reports whether a search is in force: a query with more than
 // spaces in it. Every reader of the query asks this, so the list, the folds
 // and the glyphs agree on whether the tree or the results are showing.
-func (m *OS) navSearch() bool { return strings.TrimSpace(m.navigator.query) != "" }
+func (m *OS) navSearch() bool { return strings.TrimSpace(m.navigator.list.Query.String()) != "" }
 
 // NavigatorRowCount is how many rows the list has.
 func (m *OS) NavigatorRowCount() int { return len(m.navigatorRows()) }
@@ -1005,14 +1037,14 @@ func (m *OS) NavigatorMove(delta int) {
 	if n == 0 {
 		return
 	}
-	m.moveListSelection(&m.navigator.cursor, &m.navigator.scroll, n, m.navigatorVisibleRows(), delta)
+	m.navigator.list.Move(delta, n, m.navigatorVisibleRows(), m.listWraps(), nil)
 	m.MarkAllDirty()
 }
 
 // NavigatorSelect puts the cursor on row i.
 func (m *OS) NavigatorSelect(i int) {
 	if i >= 0 && i < m.NavigatorRowCount() {
-		m.navigator.cursor = i
+		m.navigator.list.Cursor = i
 		m.MarkAllDirty()
 	}
 }
@@ -1025,10 +1057,10 @@ func (m *OS) NavigatorFold(open bool) {
 		return
 	}
 	rows := m.navigatorRows()
-	if m.navigator.cursor < 0 || m.navigator.cursor >= len(rows) {
+	if m.navigator.list.Cursor < 0 || m.navigator.list.Cursor >= len(rows) {
 		return
 	}
-	r := rows[m.navigator.cursor]
+	r := rows[m.navigator.list.Cursor]
 	s := &m.navigator.sessions[r.Session]
 	key := m.navRowKey(r)
 	switch r.Kind {
@@ -1051,10 +1083,10 @@ func (m *OS) NavigatorFold(open bool) {
 // NavigatorToggle opens a shut row and shuts an open one.
 func (m *OS) NavigatorToggle() {
 	rows := m.navigatorRows()
-	if m.navFlat() || m.navigator.cursor < 0 || m.navigator.cursor >= len(rows) {
+	if m.navFlat() || m.navigator.list.Cursor < 0 || m.navigator.list.Cursor >= len(rows) {
 		return
 	}
-	r := rows[m.navigator.cursor]
+	r := rows[m.navigator.list.Cursor]
 	if r.Kind == navRowPane {
 		return
 	}
@@ -1072,8 +1104,34 @@ func (m *OS) NavigatorSearch(on bool) {
 
 // NavigatorSetQuery changes the search. The cursor goes to the best match.
 func (m *OS) NavigatorSetQuery(q string) {
-	m.navigator.query = q
-	m.navigator.cursor, m.navigator.scroll = 0, 0
+	m.navigator.list.Query.Set(q)
+	m.navigatorRefiltered()
+}
+
+// NavigatorType edits the search line with a key, the way every filter line
+// takes one: the caret moves, word keys delete a word, ctrl+u clears. It
+// reports whether the key was the line's.
+func (m *OS) NavigatorType(key, text string) bool {
+	changed, consumed := m.navigator.list.Query.Edit(key, text, textedit.LineOpts{AllowClear: true})
+	if changed {
+		m.navigatorRefiltered()
+	} else if consumed {
+		m.MarkAllDirty()
+	}
+	return consumed
+}
+
+// NavigatorPaste types s into the search line at its caret.
+func (m *OS) NavigatorPaste(s string) {
+	if m.navigator.list.Query.Insert(s) {
+		m.navigatorRefiltered()
+	}
+}
+
+// navigatorRefiltered puts the cursor on the best match after the search
+// changed, or on the current pane when there is no search.
+func (m *OS) navigatorRefiltered() {
+	m.navigator.list.Cursor, m.navigator.list.Scroll = 0, 0
 	if !m.navSearch() {
 		m.navigatorCursorToCurrent()
 	}
@@ -1122,10 +1180,10 @@ func (m *OS) NavigatorClickFolds(i int) bool {
 	if m.navFlat() || i < 0 || i >= len(rows) || rows[i].Kind == navRowPane {
 		return false
 	}
-	m.navigator.cursor = i
+	m.navigator.list.Cursor = i
 	m.NavigatorToggle()
 	return true
 }
 
 // NavigatorActivateSelected goes to the row under the cursor.
-func (m *OS) NavigatorActivateSelected() { m.NavigatorActivate(m.navigator.cursor) }
+func (m *OS) NavigatorActivateSelected() { m.NavigatorActivate(m.navigator.list.Cursor) }

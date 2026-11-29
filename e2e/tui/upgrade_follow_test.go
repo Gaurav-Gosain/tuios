@@ -38,6 +38,7 @@ const newerVersion = "v99.1.0"
 // The command lines before and after go under artifactDir as
 // upgrade-follow.json.
 func TestAttachedClientRunsTheUpgradedBuild(t *testing.T) {
+	requireReal(t, "live upgrade execs a new binary")
 	newer := newerTuios(t)
 	for _, follow := range []bool{true, false} {
 		t.Run("follow="+strconv.FormatBool(follow), func(t *testing.T) {
@@ -163,14 +164,14 @@ var (
 func newerTuios(t *testing.T) string {
 	t.Helper()
 	newerOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "tuios-e2e-newer")
+		dir, err := runScratchDir("tuios-e2e-newer")
 		if err != nil {
 			newerErr = err
 			return
 		}
 		newerDir = dir
 		bin := filepath.Join(dir, "tuios")
-		build := exec.Command("go", "build", "-ldflags", "-X main.version="+newerVersion, "-o", bin, "./cmd/tuios")
+		build := goBuild("-ldflags", "-X main.version="+newerVersion, "-o", bin, "./cmd/tuios")
 		build.Dir = "../.."
 		if out, err := build.CombinedOutput(); err != nil {
 			newerErr = &buildError{err: err, out: string(out)}

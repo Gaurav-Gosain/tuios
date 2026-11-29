@@ -6,6 +6,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
@@ -85,7 +86,7 @@ func (m *OS) renderContextMenu() (string, overlay.Geometry) {
 			lines = append(lines, overlay.Rule(width, bg, pal))
 			continue
 		}
-		lines = append(lines, m.contextMenuRow(it, i == cm.Selected, width, bg, pal))
+		lines = append(lines, m.contextMenuRow(it, i == cm.List.Cursor, width, bg, pal))
 	}
 
 	panel := overlay.Panel{
@@ -104,13 +105,26 @@ func (m *OS) renderContextMenu() (string, overlay.Geometry) {
 // the terminal discards them.
 func (m *OS) contextMenuRows(cm *ContextMenu) (start, visible int) {
 	count := len(cm.Items)
-	rh := m.GetRenderHeight()
-	if rh <= 0 {
+	if m.GetRenderHeight() <= 0 {
 		return 0, count // size not known yet; draw the lot
 	}
-	visible = min(count, max(rh-panelChromeRows, 1))
-	cm.Scroll = scrollWindow(cm.Scroll, cm.Selected, count, visible)
-	return cm.Scroll, visible
+	visible = m.contextMenuVisible(count)
+	// The screen may have changed height since the cursor last moved, so the
+	// window is fitted to it again. Fit is not used: it would put a cursor of
+	// -1 (nothing runnable) on row zero.
+	cm.List.Scroll = listnav.Scroll(cm.List.Scroll, cm.List.Cursor, count, visible)
+	return cm.List.Scroll, visible
+}
+
+// contextMenuVisible returns how many of a menu's count rows fit on the
+// screen: its height less the panel's own chrome, or all of them while the
+// size is not known.
+func (m *OS) contextMenuVisible(count int) int {
+	rh := m.GetRenderHeight()
+	if rh <= 0 {
+		return count
+	}
+	return min(count, max(rh-panelChromeRows, 1))
 }
 
 // contextMenuRow renders one runnable row, filled to the panel width so the
@@ -138,10 +152,7 @@ func (m *OS) contextMenuRow(it ContextMenuItem, selected bool, width int, bg col
 
 	marker := "  "
 	if selected && !it.Dim {
-		marker = "› "
-		if m.Settings.UseASCIIOnly {
-			marker = "> "
-		}
+		marker = chevron(&m.Settings) + " "
 	}
 
 	left := overlay.Style(rowBg).Foreground(pal.Accent).Bold(true).Render(marker)
@@ -169,29 +180,21 @@ func (m *OS) contextMenuRow(it ContextMenuItem, selected bool, width int, bg col
 	return pal.Row(left+overlay.Style(rowBg).Render(strings.Repeat(" ", gap))+hint, width, st, bg)
 }
 
-// contextMenuOrigin places the menu against its anchor.
+// contextMenuOrigin places the menu against its anchor, the pointer cell,
+// by overlay.Place.
 //
-// The menu opens down and to the right of the pointer, which is where a user
-// expects it. When that would run past an edge it flips to the other side of
-// the anchor rather than being nudged along it, so the pointer stays on a
-// corner of the menu instead of landing in the middle of a row the user did not
-// aim at. The clamp afterwards is a backstop for a menu taller or wider than
-// the screen itself, where neither side fits and drawing off the edge is the
-// only other option.
+// The menu opens down and to the right of the pointer, with its corner on the
+// pointer cell (Gap -1), which is where a person expects it. Near an edge it
+// flips to the other side of the pointer, and FlipAlign flips it across the
+// pointer column too rather than shifting it along the row: the pointer stays
+// on a corner of the menu instead of landing in the middle of a row the
+// person did not aim at. A submenu opens in its parent's place on the same
+// anchor (OpenSubmenu), so near the right edge it opens to the left of the
+// pointer as its parent did, and never covers a parent still drawn.
 func (m *OS) contextMenuOrigin(cm *ContextMenu, geo overlay.Geometry) (int, int) {
-	rw, rh := m.GetRenderWidth(), m.GetRenderHeight()
-
-	x := cm.AnchorX
-	if x+geo.Width > rw {
-		x = cm.AnchorX - geo.Width + 1
-	}
-	y := cm.AnchorY
-	if y+geo.Height > rh {
-		y = cm.AnchorY - geo.Height + 1
-	}
-
-	x = max(min(x, rw-geo.Width), 0)
-	y = max(min(y, rh-geo.Height), 0)
+	screen := overlay.Rect{X1: m.GetRenderWidth(), Y1: m.GetRenderHeight()}
+	x, y, _ := overlay.Place(overlay.PointRect(cm.AnchorX, cm.AnchorY), geo.Width, geo.Height, screen,
+		overlay.Placement{Side: overlay.SideBelow, Gap: -1, FlipAlign: true})
 	return x, y
 }
 
@@ -215,4 +218,13 @@ func (m *OS) placeContextMenu(layers []*lipgloss.Layer) []*lipgloss.Layer {
 
 	return append(layers, lipgloss.NewLayer(content).
 		X(x).Y(y).Z(config.ZIndexContextMenu).ID("context-menu"))
+}
+
+// chevron is the mark of the cursor in a menu, and of a row that opens a
+// submenu, where it stands in the right column with the key hints.
+func chevron(s *config.Settings) string {
+	if s.UseASCIIOnly {
+		return ">"
+	}
+	return "›"
 }

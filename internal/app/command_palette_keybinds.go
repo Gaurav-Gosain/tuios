@@ -14,7 +14,7 @@ const PaletteCategoryKeybind = "Keybind"
 
 // PaletteRebindKey opens the keybind manager on the action under the cursor,
 // which is what enter did on these rows before it ran the action. ctrl+ and a
-// letter, like the session switcher's ctrl+r, because a printable key is part
+// letter, like go-to's ctrl+r, because a printable key is part
 // of the query and tab reads as completion.
 const PaletteRebindKey = "ctrl+e"
 
@@ -94,7 +94,7 @@ func getKeybindPaletteItems(m *OS) []CommandPaletteItem {
 		action, runs := e.action, e.runs
 		items = append(items, CommandPaletteItem{
 			// The action name is in the row so the fuzzy filter finds it: a user
-			// who read config.toml searches for "prefix_close_window", not for
+			// who read config.toml searches for "close_window", not for
 			// "Close current window".
 			Name:     e.desc + "  " + action,
 			Shortcut: shortcut,
@@ -145,10 +145,10 @@ func (m *OS) runPaletteAction(name string) (cmd tea.Cmd, handled bool) {
 // on that action's bindings and nothing else.
 func (m *OS) RebindPaletteSelection() {
 	filtered := m.filteredPaletteItems()
-	if m.CommandPaletteSelected < 0 || m.CommandPaletteSelected >= len(filtered) || !filtered[m.CommandPaletteSelected].Keybind {
+	if m.paletteList.Cursor < 0 || m.paletteList.Cursor >= len(filtered) || !filtered[m.paletteList.Cursor].Keybind {
 		return
 	}
-	action := filtered[m.CommandPaletteSelected].Bind
+	action := filtered[m.paletteList.Cursor].Bind
 	m.CloseCommandPalette()
 	m.OpenKeybindManagerWith(action)
 }

@@ -30,8 +30,7 @@ jobs:
           cache-id: e2e-kitty
       - name: Install the display, the pointer and kitty's libraries
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb xdotool xclip imagemagick \
+          .github/scripts/apt-install.sh xvfb xdotool xclip imagemagick \
             libxcb-xkb1 libxkbcommon-x11-0 libgl1 libegl1 libfontconfig1 fonts-dejavu-core unzip
       - name: Install kitty ${{ env.KITTY_VERSION }}
         env:
@@ -49,7 +48,7 @@ jobs:
           unzip -q "$RUNNER_TEMP/yazi-x86_64-unknown-linux-gnu.zip" -d "$RUNNER_TEMP"
           "$RUNNER_TEMP/yazi-x86_64-unknown-linux-gnu/yazi" --version
       - name: Build the binary under test
-        run: go build -o "$RUNNER_TEMP/tuios" ./cmd/tuios
+        run: GOFLAGS="$(scripts/goflags.sh)" go build -o "$RUNNER_TEMP/tuios" ./cmd/tuios
       - name: Run the bridge against kitty
         working-directory: e2e/tui
         env:

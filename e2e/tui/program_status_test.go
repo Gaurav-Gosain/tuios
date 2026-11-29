@@ -3,6 +3,7 @@ package tuie2e
 import (
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -392,7 +393,9 @@ func TestProgramStatusQueryStandalone(t *testing.T) {
 }
 
 // TestProgramStatusReachesTheHostTerminal attaches from a stand-in host
-// terminal that supports OSC 7501, and reads what tuios reports to it.
+// terminal that supports OSC 7501, with host_program_status = "panes", and
+// reads what tuios reports to it for each pane. A host that answers the query
+// with more than the bare "?", as zellij 0.46 does, gets the same reports.
 //
 // How this could pass wrongly: the report could be the pane's own sequence
 // passed through. The pane reports id=evil; the host must see only tuios's
@@ -407,10 +410,15 @@ func TestProgramStatusReachesTheHostTerminal(t *testing.T) {
 		config  string
 		reports bool
 		queried bool
+		// more is what the host's answer carries after its "?".
+		more string
 	}{
-		{"supported", true, "", true, true},
-		{"host does not answer", false, "", false, true},
-		{"off in the config", true, "[agents]\nhost_program_status = \"off\"\n", false, false},
+		{"supported", true, "[agents]\nhost_program_status = \"panes\"\n", true, true, ""},
+		// zellij 0.46 answers with the states and kinds it reads, as
+		// revision 0.4 of the protocol has it.
+		{"zellij 0.46 answer", true, "[agents]\nhost_program_status = \"panes\"\n", true, true, zellijProgramStatusMore},
+		{"host does not answer", false, "", false, true, ""},
+		{"off in the config", true, "[agents]\nhost_program_status = \"off\"\n", false, false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base := t.TempDir()
@@ -429,6 +437,9 @@ func TestProgramStatusReachesTheHostTerminal(t *testing.T) {
 			wrap := []string{host, "run", "-log", hostLog}
 			if tc.answer {
 				wrap = append(wrap, "-program-status")
+			}
+			if tc.more != "" {
+				wrap = append(wrap, "-program-status-more", tc.more)
 			}
 			term := startIn(t, base, startOpts{args: []string{"attach", session}, wrap: append(wrap, "--")})
 			if err := term.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) == 1 }, bootTimeout); err != nil {
@@ -523,5 +534,99 @@ func TestProgramStatusReachesTheHostTerminal(t *testing.T) {
 				t.Logf("save the host log: %v", err)
 			}
 		})
+	}
+}
+
+// zellijProgramStatusMore is what zellij 0.46.0 puts after the "?" of its
+// answer to the OSC 7501 query, read from a zellij pane on 2026-11-21.
+const zellijProgramStatusMore = ":states=idle,working,done,blocked,error:kinds=permission,question,auth"
+
+// TestProgramStatusSessionRollUp attaches from a stand-in host terminal that
+// supports OSC 7501, with no config, and reads the one record tuios keeps
+// there for the session: the default, host_program_status = "session".
+//
+// How it could pass wrongly, written down first:
+//   - The per-pane records could still go out beside the session record. No
+//     id under fwd/ may reach the host.
+//   - The roll-up could take the first pane's state. The working pane is the
+//     first window and the blocked one the second, so the record must say
+//     blocked, the more urgent of the two.
+//   - The counts could be read once and kept. They are read again after one
+//     pane ends its state, and the record must go to working with a count of
+//     one.
+//   - A session with nothing to report could keep its last record. When the
+//     last pane ends its state, the host must get a clear for fwd.
+//
+// The artifact is the host's log of what it read.
+//
+// Negative control: with the default read as "panes" in
+// NormalizeHostProgramStatus, the host gets fwd/<pane> records and no fwd
+// record, and the test fails on the first wait.
+func TestProgramStatusSessionRollUp(t *testing.T) {
+	host := buildHostTerm(t)
+	base := t.TempDir()
+	killDaemon(t, base)
+	hostLog := filepath.Join(t.TempDir(), "host.log")
+	const session = "fwd"
+	if out, err := tuiosCLI(t, base, "new", session, "--detach"); err != nil {
+		t.Fatalf("create the session: %v\n%s", err, out)
+	}
+	if out, err := tuiosCLI(t, base, "set-window", "-s", session, "--name", "build"); err != nil {
+		t.Fatalf("name the first pane: %v\n%s", err, out)
+	}
+	if out, err := tuiosCLI(t, base, "new-window", "-s", session, "deploy", "--no-focus"); err != nil {
+		t.Fatalf("open the second pane: %v\n%s", err, out)
+	}
+	term := startIn(t, base, startOpts{args: []string{"attach", session}, wrap: []string{host, "run", "-log", hostLog, "-program-status", "--"}})
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) == 2 }, bootTimeout); err != nil {
+		t.Fatalf("client never attached: %v\n%s", err, term.Snapshot())
+	}
+	hostLines := func() string {
+		data, _ := os.ReadFile(hostLog)
+		return string(data)
+	}
+	waitHost := func(what string, re *regexp.Regexp) string {
+		t.Helper()
+		var last string
+		waitUntil(t, fmt.Sprintf("%s: the host to get %s", what, re), uiTimeout, func() (bool, string) {
+			log := hostLines()
+			if m := re.FindAllString(log, -1); len(m) > 0 {
+				last = m[len(m)-1]
+				return true, ""
+			}
+			return false, log
+		})
+		return last
+	}
+	setState := func(pane string, args ...string) {
+		t.Helper()
+		full := append([]string{"set-agent-state", "-s", session, "-w", pane}, args...)
+		if out, err := tuiosCLI(t, base, full...); err != nil {
+			t.Fatalf("set-agent-state %v: %v\n%s", args, err, out)
+		}
+	}
+	defer func() {
+		if err := os.WriteFile(filepath.Join(artifactDir(t), "host.log"), []byte(hostLines()), 0o644); err != nil {
+			t.Logf("save the host log: %v", err)
+		}
+	}()
+
+	waitHost("the query", regexp.MustCompile(`7501 \?`))
+	setState("build", "working", "--message", "Compiling")
+	setState("deploy", "needs_input", "--kind", "approval", "--message", "Approve deploy?")
+	both := waitHost("the blocked session", regexp.MustCompile(`7501 state=blocked:id=fwd:kind=permission:[^\n]*msg=`+regexp.QuoteMeta(b64e("1 needs input, 1 working"))+`[^\n]*`))
+	if !strings.Contains(both, "app=tuios") || !strings.Contains(both, "title="+b64e(session)) {
+		t.Errorf("ASSERTION: the session record lacks app=tuios or the session's name: %s", both)
+	}
+	saveArtifact(t, term, artifactDir(t), "session-blocked")
+
+	setState("deploy", "none")
+	waitHost("the working session", regexp.MustCompile(`7501 state=working:id=fwd:[^\n]*msg=`+regexp.QuoteMeta(b64e("1 working"))))
+
+	setState("build", "none")
+	waitHost("the clear", regexp.MustCompile(`7501 state=clear:id=fwd\n`))
+
+	if m := regexp.MustCompile(`id=fwd/\S+`).FindString(hostLines()); m != "" {
+		t.Errorf("ASSERTION: a pane record reached the host in session mode (%s):\n%s", m, hostLines())
 	}
 }

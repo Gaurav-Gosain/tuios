@@ -52,6 +52,7 @@ import (
 //
 // Frames go under artifactDir as PNGs in the frame font.
 func TestTutorBasics(t *testing.T) {
+	requireReal(t, "asserts on OS processes (pids, signals, /proc)")
 	base := t.TempDir()
 	frames := artifactDir(t)
 	useShippedLooks(base)
@@ -178,7 +179,6 @@ func TestTutorBasics(t *testing.T) {
 	step(term, 2, "Start typing in it")
 	press(term, "i")
 	step(term, 3, "Say hi to the shell")
-	time.Sleep(insertGuard + 100*time.Millisecond)
 	press(term, "fastfetch", tuitest.Enter)
 	step(term, 4, "Split with the leader key")
 	press(term, tuitest.Ctrl('b'))
@@ -210,7 +210,6 @@ func TestTutorBasics(t *testing.T) {
 	step(term, 2, "Start typing in it")
 	press(term, "i")
 	step(term, 3, "Say hi to the shell")
-	time.Sleep(insertGuard + 100*time.Millisecond)
 	press(term, "fastfetch", tuitest.Enter)
 	step(term, 4, "Split with the leader key")
 	unlit, ok := capGround(term.Screen(), "ctrl+b")

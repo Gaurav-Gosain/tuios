@@ -24,19 +24,13 @@ import (
 // entry point the daemon's own error hints point at, so it must work whenever
 // the daemon does, and say why when it does not.
 func runListVerbs(verb string, jsonOutput bool) error {
-	client, err := dialVerb()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = client.Close() }()
-
 	var params any
 	if verb != "" {
 		params = map[string]any{"verb": verb}
 	}
-	raw, err := client.Call("list-verbs", params)
+	raw, err := localVerb("list-verbs", params, 0, false)
 	if err != nil {
-		return explainVerbError("list-verbs", err)
+		return err
 	}
 
 	if jsonOutput {
@@ -231,20 +225,6 @@ const (
 	captureDefaultCommands = 3
 )
 
-// errStaleCommands is what capture-pane --commands says when the daemon does
-// not know the commands parameter, worded like errStaleCapture.
-var errStaleCommands = errors.New("the running daemon is older than this tuios and does not know --commands. Run 'tuios restart-server' to update it")
-
-// errStaleCapture is what capture-pane says when the daemon does not know
-// unwrap or trim. Since v0.8.0 a daemon refuses a parameter it does not know,
-// and its own wording ("fix the name") points at the caller instead of at the
-// daemon.
-var errStaleCapture = errors.New("the running daemon is older than this tuios and does not know --unwrap or --trim. Run 'tuios restart-server' to update it")
-
-// errStaleWaitNew is what wait-for --new says when the daemon does not know
-// the new parameter, worded like errStaleCapture.
-var errStaleWaitNew = errors.New("the running daemon is older than this tuios and does not know --new. Run 'tuios restart-server' to update it")
-
 // windowRow is the subset of a listed window both the table and the single
 // window view render.
 type windowRow struct {
@@ -275,6 +255,7 @@ type optionRow struct {
 	Accepted    []string `json:"accepted"`
 	Min         int      `json:"min"`
 	Max         int      `json:"max"`
+	Unit        string   `json:"unit"`
 	Auto        bool     `json:"auto"`
 	Deprecated  string   `json:"deprecated"`
 	SessionVal  string   `json:"session_value"`
@@ -510,13 +491,7 @@ type screenshotRequest struct {
 // process is on the user's own machine, which is the rule an image copy has to
 // obey.
 func runScreenshot(req screenshotRequest) error {
-	client, err := dialVerb()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = client.Close() }()
-
-	raw, err := client.Call("screenshot", map[string]any{
+	raw, err := localVerb("screenshot", map[string]any{
 		"session":    req.session,
 		"window":     req.window,
 		"format":     req.format,
@@ -526,9 +501,9 @@ func runScreenshot(req screenshotRequest) error {
 		"lines":      req.lines,
 		"cursor":     req.cursor,
 		"out":        req.out,
-	})
+	}, 0, req.jsonOutput)
 	if err != nil {
-		return reportVerbError(explainVerbError("screenshot", err), req.jsonOutput)
+		return err
 	}
 
 	var res struct {
@@ -643,11 +618,6 @@ func runPopup(o popupOptions) error {
 	if len(o.command) == 0 {
 		return errfmt.Errorf("popup needs a command to run, e.g. tuios popup -- fzf")
 	}
-	client, err := dialVerb()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = client.Close() }()
 
 	params := map[string]any{
 		"session": o.session,
@@ -691,9 +661,9 @@ func runPopup(o popupOptions) error {
 			callTimeout = time.Duration(o.timeout)*time.Millisecond + 10*time.Second
 		}
 	}
-	raw, err := client.CallWithTimeout("popup", params, callTimeout)
+	raw, err := localVerb("popup", params, callTimeout, o.jsonOut)
 	if err != nil {
-		return reportVerbError(explainVerbError("popup", err), o.jsonOut)
+		return err
 	}
 	if o.jsonOut {
 		return printVerbResult(raw, o.jsonOut)

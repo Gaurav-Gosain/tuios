@@ -201,15 +201,6 @@ func (m *OS) InScratchView() bool {
 	return session.IsScratchWorkspace(m.CurrentWorkspace)
 }
 
-// ShownScratch is the index of the focused scratch pane while a group is on
-// the screen, or -1.
-func (m *OS) ShownScratch() int {
-	if !m.InScratchView() || !m.hasFocusedWindow() || !isScratch(m.Windows[m.FocusedWindow]) {
-		return -1
-	}
-	return m.FocusedWindow
-}
-
 // scratchAction is what one press of the toggle does.
 type scratchAction int
 
@@ -254,9 +245,6 @@ func (m *OS) ToggleScratch() tea.Cmd {
 // toggleScratch is ToggleScratch for any scratch: the built-in one or a
 // command entry's.
 func (m *OS) toggleScratch(spec scratchSpec) tea.Cmd {
-	if !m.scratchWorkspaces() || m.legacyScratchIndex(spec.Name) >= 0 {
-		return m.legacyScratchToggle(spec)
-	}
 	plan := m.planScratch(spec.Name)
 	switch plan.action {
 	case scratchHide:
@@ -399,7 +387,7 @@ func (m *OS) leaveEmptyScratchView() {
 // that focuses a scratch pane makes every client of the session show its
 // group, and a focus back on an ordinary pane takes every client out.
 func (m *OS) syncScratchView() {
-	if !m.hasFocusedWindow() || !m.scratchWorkspaces() {
+	if !m.hasFocusedWindow() {
 		return
 	}
 	w := m.Windows[m.FocusedWindow]
@@ -725,20 +713,19 @@ func (m *OS) maybeFocusScratch() {
 	m.scratchPending = ""
 	// Always, even when the daemon's push already focused it: the show is
 	// also what enters terminal mode.
-	if isLegacyScratch(m.Windows[i]) {
-		m.legacyShowScratch(i)
-		return
-	}
 	m.showScratch(i)
 }
 
 // windowCountForNotice is the window count the created and closed notices
-// report. The scratch terminal is not counted: its show and hide are not a
-// window made or closed.
+// report. The scratch terminal and the rail pane are not counted: the scratch
+// terminal's show and hide, and the rail pane's start and stop, are not a
+// window the person made or closed. The rail pane arrives on a push soon
+// after an attach, and counted, its "Window created (2 total)" covered the
+// mode notice the person had just asked for, on a dock that shows one window.
 func (m *OS) windowCountForNotice() int {
 	n := 0
 	for _, w := range m.Windows {
-		if !isScratch(w) {
+		if !hiddenFromLists(w) {
 			n++
 		}
 	}
@@ -751,7 +738,7 @@ func (m *OS) windowCountForNotice() int {
 func (m *OS) panesMadeForNotice() int {
 	n := 0
 	for _, w := range m.Windows {
-		if !isScratch(w) && w.Kind != session.WindowKindTML {
+		if !hiddenFromLists(w) && w.Kind != session.WindowKindTML {
 			n++
 		}
 	}
@@ -763,7 +750,7 @@ func (m *OS) panesMadeForNotice() int {
 func (m *OS) windowLabelsForNotice() map[string]string {
 	labels := make(map[string]string, len(m.Windows))
 	for _, w := range m.Windows {
-		if !isScratch(w) {
+		if !hiddenFromLists(w) {
 			labels[w.ID] = windowRowTitle(w)
 		}
 	}
@@ -801,10 +788,6 @@ func (m *OS) windowMoveNotice(state *session.SessionState, before map[string]str
 // HideShownScratch hides the scratch group when it is on the screen, and
 // gives the focus back as the key does. It reports whether it hid one.
 func (m *OS) HideShownScratch() bool {
-	if i := m.shownLegacyScratch(); i >= 0 {
-		m.legacyHideScratch(i)
-		return true
-	}
 	if !m.InScratchView() {
 		return false
 	}

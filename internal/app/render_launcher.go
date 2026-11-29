@@ -30,9 +30,13 @@ const (
 // Run and type sit side by side because they are one choice made per launch.
 // Naming both in the footer is the only place the second one can be
 // discovered, and it is the reason it does not need to be a setting.
+//
+// The space hint says that text after the name is its arguments, which is
+// the one part of the launcher that nothing else on screen shows.
 var launcherHints = []overlay.Hint{
-	{Key: "↑↓", Label: "move"},
+	{Key: hintListMove, Label: "move"},
 	{Key: overlay.EnterGlyph, Label: "run"},
+	{Key: "space", Label: "arguments"},
 	{Key: "⇥", Label: "type it out"},
 	{Key: "esc", Label: "close"},
 }
@@ -68,22 +72,21 @@ func (m *OS) launcherIconWidth() int {
 // cells blank and flushLauncherIcons fills them in after the frame.
 func (m *OS) renderLauncher() (string, overlay.Geometry, []overlayRowHit) {
 	items := m.launcherItems()
-	filtered := FilterLauncherItems(items, m.LauncherQuery, m.launchHistory)
+	filter, _ := m.launcherQuery()
+	filtered := FilterLauncherItems(items, filter, m.launchHistory)
 
 	pal := m.overlayUI()
 	bg := pal.Surface
 
 	width, visible, hints := m.launcherLayout()
 	iconW := m.launcherIconWidth()
-	m.LauncherScroll = scrollWindow(m.LauncherScroll, m.LauncherSelected, len(filtered), visible)
+	m.launcherList.Fit(len(filtered), visible)
 
 	var lines []string
 
 	// The accent is the theme's and the panel's ground is not, so both are
 	// measured against it. The cursor is a block, so the mark floor is enough.
-	cursor := overlay.Style(bg).Foreground(theme.ReadableAt(pal.Accent, bg, theme.MarkFloor)).Render("█")
-	search := overlay.Style(bg).Foreground(theme.Readable(pal.AccentBright, bg)).Bold(true).Render("› ") +
-		overlay.Style(bg).Foreground(pal.Fg).Render(m.LauncherQuery) + cursor
+	search := launcherPicker().searchLine(m, width)
 	count := ""
 	if len(filtered) > visible {
 		count = fmt.Sprintf("%d of %d programs", len(filtered), len(items))
@@ -99,10 +102,10 @@ func (m *OS) renderLauncher() (string, overlay.Geometry, []overlayRowHit) {
 			lines = append(lines, overlay.Style(bg).Render(" "))
 		}
 	} else {
-		start = m.LauncherScroll
+		start = m.launcherList.Scroll
 		end = min(start+visible, len(filtered))
 		for i := start; i < end; i++ {
-			lines = append(lines, launcherRow(filtered[i], i == m.LauncherSelected, pal, width, iconW))
+			lines = append(lines, launcherRow(filtered[i], i == m.launcherList.Cursor, pal, width, iconW))
 		}
 		for len(lines) < visible+2 {
 			lines = append(lines, overlay.Style(bg).Render(" "))
@@ -149,7 +152,7 @@ func (m *OS) LauncherVisibleIcons() []string {
 	}
 	filtered := m.filteredLauncherItems()
 	_, visible, _ := m.launcherLayout()
-	start := scrollWindow(m.LauncherScroll, m.LauncherSelected, len(filtered), visible)
+	start := scrollWindow(m.launcherList.Scroll, m.launcherList.Cursor, len(filtered), visible)
 	end := min(start+visible, len(filtered))
 	out := make([]string, 0, max(end-start, 0))
 	for i := start; i < end; i++ {
@@ -165,9 +168,13 @@ func (m *OS) LauncherVisibleIcons() []string {
 // "no program matches" then is simply wrong.
 //
 // The scan is a loading state, so it is only said once the scan has run past
-// the loading delay; before that the list is blank.
+// the loading delay; before that the list is blank. A scan that landed with
+// nothing says so: it used to read as one still running, forever.
 func (m *OS) launcherEmptyLine() string {
 	if len(m.LauncherItems) == 0 {
+		if m.launcherScanned {
+			return "No programs found on PATH."
+		}
 		if !overlay.ShowLoading(m.LauncherOpenedAt, time.Now()) {
 			return ""
 		}

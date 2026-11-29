@@ -301,10 +301,13 @@ itself.
 
 ### In-app session switching
 
-`Ctrl+B` `S` opens the session switcher. Type to fuzzy-filter, `Enter` to switch
-to the highlighted session, `Ctrl+D` to delete one (with a confirmation prompt,
-and never the session you are currently on). If your query matches no existing
-session, `Enter` creates a session with that name and switches to it.
+`Ctrl+B` `S` opens the go-to picker on the sessions: the query starts as `# `.
+Type to fuzzy-filter, `Enter` to switch to the highlighted session, `Ctrl+D` to
+delete one (with a confirmation prompt, and never the session you are currently
+on). If your query is `# NAME` and matches no session, `Enter` creates a
+session with that name and switches to it. `Ctrl+B` `W` opens it on the
+workspaces of this session in the same way. See
+[Go to anything](KEYBINDINGS.md#go-to-anything).
 
 `Ctrl+R` renames the highlighted session. The rename changes the session's
 name in the daemon, so `tuios ls`, `tuios attach` and every client show the
@@ -315,9 +318,8 @@ commands from them still reach the session. `tuios attach` and
 stream on the session keeps its events under the new name. A name that another
 session has is refused. A name that a saved session has is refused too.
 
-With remote hosts in `[hosts]`, the switcher also lists the sessions on your
-other machines. A remote session shows as `name @ host`, and the filter
-matches that text. `Enter` switches to it, and back again, in either
+With remote hosts in `[hosts]`, go-to also lists the sessions on your
+other machines, with the machine's name on the row. `Enter` switches to it, and back again, in either
 direction. The rail, the palette and session cycling switch across machines
 the same way. Rename and delete work only on sessions on the machine you are
 on.
@@ -499,7 +501,8 @@ unpin it.
 - The view does not show while its pane has the focus.
 - The view does not cover the cursor of the focused pane or the text to the
   left of the cursor. When that text reaches the view, the view moves to a
-  different corner.
+  different place. From the centre of an edge, it goes to the centre of the
+  other edge first.
 - When the pane closes, the view closes and the dock shows a message.
 - Each client has its own view. The view is not in the session state, so a
   different client does not see it. A detach or a switch to a different
@@ -515,10 +518,23 @@ unpin it.
 
 ```toml
 [pip]
-width = 40               # cells, border included
+width = 40               # cells, border included, or a percent such as "30%"
 height = 12
-corner = "bottom-right"  # bottom-right, bottom-left, top-right or top-left
+corner = "bottom-right"  # bottom-right, bottom-left, top-right, top-left,
+                         # top-center or bottom-center
 ```
+
+- `width` and `height` take a number of cells or a percent of the pane area,
+  such as `"30%"`. Write a percent in quotes. A percent is from 1 to 100.
+- A number of cells is from 12 to 200 for the width and from 3 to 100 for
+  the height. The view uses the nearest end of the range for a number
+  outside it.
+- The view is at least 12 cells wide and 3 rows high. On a small screen, the
+  view gets smaller to fit.
+- A value that tuios cannot read shows as a config problem, and the view
+  uses the default size.
+- `top-center` and `bottom-center` put the view in the middle of the top or
+  the bottom edge.
 
 The action is `toggle_pip`. If your config puts `p` on a different window
 mode action, `toggle_pip` has no key. `tuios keybinds doctor` shows this.
@@ -535,7 +551,7 @@ tuios note set next: run the migration
 
 When you attach or switch to the session, the dock shows `Note: next: run the
 migration`. The sidebar shows the note after the session name, in place of the
-branch. The session switcher shows it after the label. The focus of the Inbox
+branch. Go-to shows it after the label. The focus of the Inbox
 shows the note of the pane, else the note of its session.
 
 `Ctrl+B I` edits the note of the session in the app. An agent can leave a note
@@ -652,6 +668,12 @@ How the service and the daemon work together:
   `setsid` in a pane), the `restart-server` worker started from a pane, and
   the keeper of a live upgrade stay in the unit. `KillMode=control-group`
   would kill each of them when the daemon stops.
+- **A pane that runs out of memory does not stop the daemon.** The unit has
+  `OOMPolicy=continue`. With systemd, each pane also runs in a scope of its
+  own, `tuios-pane-<pid>.scope`, so `systemctl --user status` shows the
+  memory of each pane. When there is no user manager, the panes stay in the
+  daemon's unit. Run `install-service` again to add `OOMPolicy=continue` to
+  a unit that an older tuios wrote.
 - **A crash starts the daemon again. A stop does not.** The unit has
   `Restart=on-failure`. `kill-server` and `restart-server` stop the daemon
   with exit status 0, and it stays stopped until a client starts it.
@@ -670,7 +692,10 @@ How the service and the daemon work together:
 - **The display follows the client.** The unit removes `DISPLAY`,
   `WAYLAND_DISPLAY` and `XAUTHORITY`. With `[daemon] display = "follow"`, the
   default, each session gets the display of the local client that attached
-  last. A shell that already runs gets it with `eval "$(tuios display-env)"`.
+  last. A pane that the service restores before you attach gets
+  `WAYLAND_DISPLAY` too. The display works in that pane when a client
+  attaches. A shell that already runs gets it with
+  `eval "$(tuios display-env)"`.
 - **The panes do not see the service manager.** tuios removes
   `INVOCATION_ID`, `JOURNAL_STREAM`, `NOTIFY_SOCKET`, `MANAGERPID` and
   `SYSTEMD_EXEC_PID` from each pane.
@@ -700,7 +725,7 @@ layout mode, and each window's working directory. It does not hold anything
 about the processes that were running. Each pane's history is saved in a
 separate file. See [Pane history](#pane-history).
 
-A session filed under a space (`tuios new --space`, or [`tuios set-session-space`](CLI_REFERENCE.md#tuios-set-session-space)) has the space's name in its state file, and a restore puts the session back in that space. A space's name is at most 64 bytes. A global session cannot be in a space: `set-session-space` refuses to file one. A daemon from before spaces ignores the `space` key.
+A session filed under a space (`tuios new --space`, or [`tuios set-session-space`](CLI_REFERENCE.md#tuios-set-session-space)) has the space's name in its state file, and a restore puts the session back in that space. A space's name is at most 64 bytes. A global session cannot be in a space: `set-session-space` refuses to file one unless `--global=false` takes the mark off in the same call. A daemon from before spaces ignores the `space` key.
 
 The order of the sessions is the daemon's, not each client's. A session moved
 up or down on the sidebar, by key or by drag, or put in place with
@@ -769,8 +794,39 @@ id in the state file. For such a pane, when its harness has a resume command
 harness again on the same conversation, as `daemon.resume_agents` says: `ask`
 (the default) puts a Resume row in the Inbox that you answer with `y`, `auto`
 types `claude --resume <id>` (or the harness's own form) into the new shell,
-and `off` does neither. `tuios resume-agent -w <pane>` does it by hand. See
+and `off` does neither. A Resume row goes away when any pane reports that
+conversation, for example after you resume it by hand in another pane.
+`tuios resume-agent -w <pane>` does it by hand. See
 [Agent state](AGENT_STATE.md#resuming-after-a-restart).
+
+#### Programs that say how to resume
+
+A program can tell tuios how to start it again after a restart, with the
+Program Resume Protocol (OSC 7577). Neovim with a session file, a REPL or a
+wrapper such as `resume-wrap` can do this. Each pane's first process gets its
+own `OSC7577_TOKEN`, and a program that has the token signs its report with
+it. tuios ignores a report with a wrong signature or an old time. So text that
+only passes through a pane, such as a file you show with `cat` or the output
+of `ssh`, cannot add a command.
+
+tuios keeps one command for each pane. It saves the command with the
+session, in a file that only you can read. tuios removes the command when the
+program sends a clear, when the program exits, or when you close the pane.
+
+After a restart, the pane gets the same Resume row as an agent, as
+`daemon.resume_agents` says. The row shows the command. When you press `y`,
+tuios types one fixed line into the new shell at its first prompt. That line
+starts the program with the exact arguments and in its folder, after your
+shell's startup files ran. tuios does not resume a program whose folder is
+gone. It does not try again after a resume fails.
+
+A pane that has an agent conversation to resume gets that offer instead. Set
+`daemon.resume_programs = false` to turn program resume off.
+
+tuios is also a program in your terminal. When the terminal gives tuios a
+token, the client reports `tuios attach` and the session name, so that the
+terminal can attach again after it restarts. The client sends a clear when
+you detach or quit.
 
 Start the daemon with `--no-restore` to skip automatic restoration; saved state
 is left on disk and can still be restored on demand with `tuios resurrect`.
@@ -1095,6 +1151,16 @@ tuios new deploy --global
 A global session is created with no windows, since the first pane is the one you
 pick a machine for.
 
+A global session stays global across a daemon restart. To mark a session that
+already exists as global, run this command. It also brings the mark back on a
+session that an older daemon restored as a plain one.
+
+```bash
+tuios set-session-space -s deploy --global
+```
+
+`--global=false` takes the mark off.
+
 The group holds as many sessions as you make. It is drawn above the machines
 because a global session is not any machine's: it is held by a daemon, the way
 any session is, but where it is held says nothing about where its panes run.
@@ -1181,8 +1247,11 @@ The phone cannot start programs, type into panes or answer prompts. To allow
 more, give `--allow`, for example `--allow list,mail,open,write`. See
 [`tuios pair`](CLI_REFERENCE.md#tuios-pair) for each flag and the protocol.
 
-To remove the phone, delete the line that ends in `tuios-pair:phone` from
-`~/.ssh/authorized_keys`, and the `[hosts.phone]` table from `config.toml`.
+To remove the phone, run `tuios hosts remove phone`. It removes the line that
+ends in `tuios-pair:phone` from `~/.ssh/authorized_keys`, and then the
+`[hosts.phone]` table from `config.toml`. A paired key whose table is gone
+may do nothing here: the daemon refuses every call from it, also on a link
+that is already open.
 
 ## Machines on a Tailnet
 

@@ -9,6 +9,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/explore"
+	"github.com/Gaurav-Gosain/tuios/internal/fang"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/spf13/cobra"
@@ -42,7 +43,16 @@ type commandDoc struct {
 	Aliases []string  `json:"aliases,omitempty"`
 	Flags   []flagDoc `json:"flags,omitempty"`
 	Depth   int       `json:"depth"`
+	// Platform is the one GOOS the command runs on, such as darwin, for a
+	// command that platformAnnotation marks. Empty means every platform.
+	Platform string `json:"platform,omitempty"`
 }
+
+// platformAnnotation marks a command that help hides on every platform but
+// one, and names that GOOS. help --json lists such a command on every
+// platform, with its platform, so the reference of each platform is the
+// same.
+const platformAnnotation = "tuios.platform"
 
 // flagDoc is one flag of a command.
 type flagDoc struct {
@@ -54,26 +64,31 @@ type flagDoc struct {
 }
 
 // commandDocs lists c and every command under it that help lists, in the
-// order help lists them.
-func commandDocs(c *cobra.Command) []commandDoc {
+// order help lists them. With allPlatforms it also lists a command that is
+// hidden here only because platformAnnotation names another platform.
+func commandDocs(c *cobra.Command, allPlatforms bool) []commandDoc {
 	var out []commandDoc
 	base := strings.Count(c.CommandPath(), " ")
-	var walk func(*cobra.Command)
-	walk = func(c *cobra.Command) {
+	var walk func(c *cobra.Command, platform string)
+	walk = func(c *cobra.Command, platform string) {
+		if p := c.Annotations[platformAnnotation]; p != "" {
+			platform = p
+		}
 		d := commandDoc{
-			Path:    c.CommandPath(),
-			Use:     c.UseLine(),
-			Short:   c.Short,
-			Long:    c.Long,
-			Example: c.Example,
-			Aliases: c.Aliases,
-			Depth:   strings.Count(c.CommandPath(), " ") - base,
+			Path:     c.CommandPath(),
+			Use:      c.UseLine(),
+			Short:    c.Short,
+			Long:     c.Long,
+			Example:  c.Example,
+			Aliases:  c.Aliases,
+			Depth:    strings.Count(c.CommandPath(), " ") - base,
+			Platform: platform,
 		}
 		c.LocalFlags().VisitAll(func(f *pflag.Flag) {
 			if f.Hidden || f.Name == "help" {
 				return
 			}
-			fd := flagDoc{Name: f.Name, Shorthand: f.Shorthand, Type: f.Value.Type(), Usage: f.Usage}
+			fd := flagDoc{Name: f.Name, Shorthand: f.Shorthand, Type: f.Value.Type(), Usage: fang.FlagUsage(f)}
 			if f.DefValue != "" && f.DefValue != "false" && f.DefValue != "[]" && f.DefValue != "0" {
 				fd.Default = f.DefValue
 			}
@@ -81,12 +96,13 @@ func commandDocs(c *cobra.Command) []commandDoc {
 		})
 		out = append(out, d)
 		for _, sub := range c.Commands() {
-			if sub.IsAvailableCommand() || sub.Name() == "help" {
-				walk(sub)
+			otherPlatform := allPlatforms && sub.Hidden && sub.Annotations[platformAnnotation] != ""
+			if sub.IsAvailableCommand() || sub.Name() == "help" || otherPlatform {
+				walk(sub, platform)
 			}
 		}
 	}
-	walk(c)
+	walk(c, "")
 	return out
 }
 
@@ -101,7 +117,9 @@ func newHelpCommand() *cobra.Command {
 		Long: `Help prints the help of any command.
 Type tuios help [path to command] for full details.
 
---json prints the command and every command under it, with each flag.
+--json prints the command and every command under it, with each flag. It
+also lists a command of another platform, such as daemon-app on macOS,
+with its platform.
 -i opens the same list in an explorer you can search. Press q or esc to leave it.`,
 		Example: `  tuios help checkpoint
   tuios help --json
@@ -142,18 +160,18 @@ Type tuios help [path to command] for full details.
 				cobra.CheckErr(errfmt.Errorf("no command %q. Run tuios help to list the commands", strings.Join(args, " ")))
 				return
 			}
-			docs := commandDocs(target)
+			docs := commandDocs(target, jsonOut)
 			if jsonOut {
 				out, err := json.MarshalIndent(map[string]any{"type": "command_tree", "commands": docs}, "", "  ")
 				cobra.CheckErr(err)
 				fmt.Println(string(out))
 				return
 			}
-			cobra.CheckErr(explore.Run(helpExplorer(docs)))
+			cobra.CheckErr(runExplorer(helpExplorer(docs)))
 		},
 	}
 	cmd.Flags().BoolVarP(&interactive, "interactive", "i", false, "Open the command tree in an explorer you can search")
-	cmd.Flags().BoolVar(&jsonOut, "json", false, "Print the command tree as JSON")
+	addJSONFlag(cmd, &jsonOut, "Print the command tree as JSON")
 	return cmd
 }
 
@@ -235,11 +253,10 @@ It needs a running daemon. Press q or esc to leave it.`,
 			if err != nil {
 				return err
 			}
-			return explore.Run(configExplorer(sessionName, opts))
+			return runExplorer(configExplorer(sessionName, opts))
 		},
 	}
-	cmd.Flags().StringVarP(&sessionName, "session", "s", "", "Target session (default: this pane's session, else the most recently active)")
-	_ = cmd.RegisterFlagCompletionFunc("session", completeSessionNames)
+	addSessionFlag(cmd, &sessionName)
 	return cmd
 }
 
@@ -402,6 +419,7 @@ tab to show one scope. Press q or esc to leave it.`,
 			}
 			c := keybindsExplorer(keybindRows(cfg))
 			c.Query = strings.Join(args, " ")
+			c.Lists = config.ListKeymap(cfg)
 			return explore.Run(c)
 		},
 	}
@@ -453,4 +471,13 @@ func keybindsExplorer(rows []keybindRow) explore.Config {
 		})
 	}
 	return explore.Config{Title: "tuios keybindings", Items: items, Groups: groups, NameWidth: 28}
+}
+
+// runExplorer runs an explorer that moves by the [keybindings.lists] keys of
+// the person's config, or by the default keys when it cannot be read.
+func runExplorer(c explore.Config) error {
+	if cfg, err := config.LoadUserConfig(); err == nil {
+		c.Lists = config.ListKeymap(cfg)
+	}
+	return explore.Run(c)
 }

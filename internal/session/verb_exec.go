@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/childproc"
+	"github.com/Gaurav-Gosain/tuios/internal/guestenv"
 )
 
 // exec runs one shell line on this machine and answers with what it printed,
@@ -22,7 +23,8 @@ import (
 // because a window runs any command too.
 //
 // The line runs under sh -c (cmd /c on Windows) in a process group of its
-// own, with no stdin and the daemon's environment. The group ends at the
+// own, with no stdin and the environment a pane gets (guestenv.DaemonChild).
+// The group ends at the
 // timeout, when the caller goes away and when the daemon stops, so nothing
 // it started is left running on this machine. Each stream keeps its last
 // execMaxOutput bytes.
@@ -41,28 +43,23 @@ const (
 func execVerbs() map[string]verbEntry {
 	return map[string]verbEntry{
 		"exec": {
-			scope:       scopeDeny,
-			link:        needOpen,
-			description: "Run one shell line on this machine and return its stdout, its stderr and how it ended. No window is opened. The line runs under sh -c (cmd /c on Windows) in a process group of its own, with no stdin and the daemon's environment. The group is stopped at the timeout, when the caller goes away, and when the daemon stops. Each stream keeps its last 1 MiB. At most 8 run at once. Over a link it needs open, as new-window does.",
+			scope: scopeDeny,
+			link:  needOpen,
 			params: []verbParam{
-				{Name: "line", Type: "string", Required: true, Description: "The command line, parsed by the shell, at most 16384 bytes."},
-				{Name: "cwd", Type: "string", Description: "Directory to run in. It must exist. Omit for the daemon's home directory."},
-				{Name: "timeout_ms", Type: "int", Description: "How long the line may run, in milliseconds, at most one hour. Omit for 30000."},
+				{Name: "line", Type: "string", Required: true},
+				{Name: "cwd", Type: "string"},
+				{Name: "timeout_ms", Type: "int"},
 			},
 			returns: []verbParam{
-				{Name: "stdout", Type: "bytes", Description: "What the line wrote to stdout, base64 in JSON."},
-				{Name: "stderr", Type: "bytes", Description: "What the line wrote to stderr, base64 in JSON."},
-				{Name: "stdout_dropped", Type: "int", Description: "Bytes cut from the start of stdout to keep the last 1 MiB."},
-				{Name: "stderr_dropped", Type: "int", Description: "Bytes cut from the start of stderr to keep the last 1 MiB."},
-				{Name: "exit", Type: "int", Description: "The exit status. Absent when the line was stopped by a signal, the timeout or the caller leaving."},
-				{Name: "signal", Type: "string", Description: "The signal that stopped the line, such as killed. Absent when it exited."},
-				{Name: "signal_number", Type: "int", Description: "The number of that signal, such as 9."},
-				{Name: "timed_out", Type: "bool", Description: "The timeout stopped the line."},
-				{Name: "duration_ms", Type: "int", Description: "How long the line ran."},
-			},
-			examples: []string{
-				`{"id":1,"verb":"exec","params":{"line":"uname -a"}}`,
-				`{"id":1,"verb":"exec","params":{"line":"ls -la","cwd":"/tmp","timeout_ms":60000}}`,
+				{Name: "stdout", Type: "bytes"},
+				{Name: "stderr", Type: "bytes"},
+				{Name: "stdout_dropped", Type: "int"},
+				{Name: "stderr_dropped", Type: "int"},
+				{Name: "exit", Type: "int"},
+				{Name: "signal", Type: "string"},
+				{Name: "signal_number", Type: "int"},
+				{Name: "timed_out", Type: "bool"},
+				{Name: "duration_ms", Type: "int"},
 			},
 			handler: (*Daemon).verbExec,
 		},
@@ -97,7 +94,7 @@ func (d *Daemon) verbExec(cs *connState, params json.RawMessage) (any, *verbErro
 	if len(p.Line) > execMaxLine {
 		return nil, invalidParam("line", "line is longer than "+strconv.Itoa(execMaxLine)+" bytes. Put a long script in a file and run the file")
 	}
-	timeout := execDefaultTimeout
+	timeout := d.execTimeout
 	if p.TimeoutMS < 0 {
 		return nil, invalidParam("timeout_ms", "timeout_ms is milliseconds and cannot be negative")
 	}
@@ -157,6 +154,8 @@ func runExecLine(ctx context.Context, line, dir string, timeout time.Duration) e
 		cmd = childproc.CommandContext(rctx, "/bin/sh", "-c", line)
 	}
 	cmd.Dir = dir
+	// The environment a pane gets, not the raw one: see guestenv.DaemonChild.
+	cmd.Env = guestenv.DaemonChild()
 	childproc.OwnGroup(cmd)
 	cmd.WaitDelay = execWaitDelay
 	stdout, stderr := &execTail{max: execMaxOutput}, &execTail{max: execMaxOutput}

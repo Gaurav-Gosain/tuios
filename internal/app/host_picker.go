@@ -11,6 +11,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
+	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
@@ -44,6 +45,9 @@ type HostPickerItem struct {
 	// Pending marks the placeholder row shown while the attached machine's
 	// host list is on its way. It is not a machine and cannot be chosen.
 	Pending bool
+	// Add marks an ssh host that is not a tuios host yet: picking it runs
+	// the add sheet. Section marks a heading row, which cannot be chosen.
+	Add, Section bool
 }
 
 // buildHostPickerItems is this machine followed by every configured one, in the
@@ -77,6 +81,13 @@ func (m *OS) buildHostPickerItems() []HostPickerItem {
 			Label:  GlobalSessionName,
 			Detail: "panes from any machine",
 			Up:     true,
+		})
+	}
+	if m.HostPickerPurpose == HostPickerNewWindow && !m.federationLoaded() {
+		return append(items, HostPickerItem{
+			Label:   "other machines",
+			Detail:  "loading",
+			Pending: true,
 		})
 	}
 	for _, h := range m.FederationHosts {
@@ -117,10 +128,21 @@ func FilterHostPickerItems(items []HostPickerItem, query string) []HostPickerIte
 		return items
 	}
 	out := make([]HostPickerItem, 0, len(items))
+	heading := -1
 	for _, it := range items {
+		if it.Section {
+			// A heading stays when a row under it matches.
+			heading = len(out)
+			out = append(out, it)
+			continue
+		}
 		if strings.Contains(strings.ToLower(it.Label), strings.ToLower(query)) {
 			out = append(out, it)
+			heading = -1
 		}
+	}
+	if heading >= 0 && heading == len(out)-1 {
+		out = out[:heading]
 	}
 	return out
 }
@@ -145,9 +167,8 @@ func (m *OS) OpenHostPicker() {
 			"info", m.Settings.NotificationDuration)
 		return
 	}
-	m.HostPickerQuery = ""
-	m.HostPickerSelected = FirstPickableHostRow(m.HostPickerItems)
-	m.HostPickerScroll = 0
+	m.hostList.Reset()
+	m.hostList.Cursor = FirstPickableHostRow(m.HostPickerItems)
 	m.ShowHostPicker = true
 }
 
@@ -161,6 +182,9 @@ const (
 	// HostPickerNewSession makes a session on the chosen machine and attaches
 	// to it.
 	HostPickerNewSession
+	// HostPickerFilesSide shows the chosen machine on a side of the Files
+	// view.
+	HostPickerFilesSide
 )
 
 // OpenNewSessionPicker asks which machine a new session should be made on.
@@ -183,9 +207,8 @@ func (m *OS) OpenNewSessionPicker() {
 	m.HostPickerPurpose = HostPickerNewSession
 	m.HostPickerItems = m.buildHostPickerItems()
 
-	m.HostPickerQuery = ""
-	m.HostPickerSelected = FirstPickableHostRow(m.HostPickerItems)
-	m.HostPickerScroll = 0
+	m.hostList.Reset()
+	m.hostList.Cursor = FirstPickableHostRow(m.HostPickerItems)
 	m.ShowHostPicker = true
 }
 
@@ -224,8 +247,11 @@ func (m *OS) ChooseHostForNewSession(item HostPickerItem) tea.Cmd {
 
 // ChooseHost runs whatever the picker was opened for.
 func (m *OS) ChooseHost(item HostPickerItem) tea.Cmd {
-	if m.HostPickerPurpose == HostPickerNewSession {
+	switch m.HostPickerPurpose {
+	case HostPickerNewSession:
 		return m.ChooseHostForNewSession(item)
+	case HostPickerFilesSide:
+		return m.ChooseHostForFilesSide(item)
 	}
 	return m.ChooseHostForNewWindow(item)
 }
@@ -252,7 +278,7 @@ type NewWindowOnHostMsg struct {
 // since then would otherwise be dialled with a timeout on the end of it.
 func (m *OS) ChooseHostForNewWindow(item HostPickerItem) tea.Cmd {
 	m.ShowHostPicker = false
-	m.HostPickerQuery = ""
+	m.hostList.Reset()
 	if item.Pending {
 		m.CancelPendingSplit()
 		m.ShowNotification("The list of machines is still loading. Try again", "info",
@@ -327,11 +353,7 @@ func (m *OS) newWindowOnHostCmd(host string) tea.Cmd {
 // attached session: this machine's directly, or another machine's through the
 // link. It is read on the UI goroutine and called off it.
 func (m *OS) sessionDaemonDialer() func() (*session.VerbClient, error) {
-	host, build := m.AttachedHost, ""
-	if m.DaemonClient != nil {
-		build = m.DaemonClient.ClientVersion()
-	}
-	return func() (*session.VerbClient, error) { return dialSessionDaemon(host, build) }
+	return m.attachedDialer()
 }
 
 // newWindowOnHostTimeout covers the far daemon spawning a process over a link
@@ -358,11 +380,41 @@ func (m *OS) ApplyNewWindowOnHost(msg NewWindowOnHostMsg) {
 // as enter does, so a click in the session picker makes a session, not a
 // window.
 func (m *OS) hostPickerActivate(idx int) tea.Cmd {
-	filtered := FilterHostPickerItems(m.HostPickerItems, m.HostPickerQuery)
+	filtered := m.hostPickerRows()
 	if idx < 0 || idx >= len(filtered) {
 		return nil
 	}
 	return m.ChooseHost(filtered[idx])
+}
+
+// hostPickerRows is the machine list as the query filters it.
+func (m *OS) hostPickerRows() []HostPickerItem {
+	return FilterHostPickerItems(m.HostPickerItems, m.hostList.Query.String())
+}
+
+// hostPicker is the machine picker's list behaviour. See list_picker.go.
+func hostPicker() *listPicker {
+	return &listPicker{
+		kind:  "hostpicker",
+		state: func(m *OS) *listnav.State { return &m.hostList },
+		count: func(m *OS) int { return len(m.hostPickerRows()) },
+		// The cursor starts on the first machine that is up, as the picker
+		// opens on it.
+		first: func(m *OS) int { return FirstPickableHostRow(m.hostPickerRows()) },
+		keys: func(m *OS, key string) (tea.Cmd, bool) {
+			if key == "ctrl+c" {
+				m.CloseHostPicker()
+				return nil, true
+			}
+			return nil, false
+		},
+		accept: func(m *OS) tea.Cmd { return m.hostPickerActivate(m.hostList.Cursor) },
+		close: func(m *OS) tea.Cmd {
+			m.CloseHostPicker()
+			return nil
+		},
+		clearKey: true,
+	}
 }
 
 // GlobalSessionName is the session that holds panes from more than one
@@ -423,7 +475,7 @@ func (m *OS) inGlobalSession() bool {
 // against a pane the user has since forgotten about.
 func (m *OS) CloseHostPicker() {
 	m.ShowHostPicker = false
-	m.HostPickerQuery = ""
+	m.hostList.Reset()
 	m.CancelPendingSplit()
 }
 
@@ -467,10 +519,21 @@ func (m *OS) newWindowShouldPickHost() bool {
 		}
 		return n > 1
 	}
+	// Until the first host snapshot is in, nothing says how many machines
+	// there are. The picker is shown and fills in when the snapshot lands, as
+	// it does for an attached machine. Without this, prefix c pressed soon
+	// after an attach made a pane here without asking.
+	if !m.federationLoaded() {
+		return true
+	}
 	// A global session with nothing to reach but this machine has no choice in
 	// it, and a picker with one row is a question with one answer.
 	return m.reachableMachines() > 1
 }
+
+// federationLoaded reports whether a host snapshot has landed since the
+// client started.
+func (m *OS) federationLoaded() bool { return m.federationGen > 0 }
 
 // GlobalSessionOffered reports whether the rail should list the global session.
 //

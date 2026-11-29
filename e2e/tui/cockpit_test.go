@@ -155,7 +155,11 @@ func openCockpitClient(t *testing.T, base string, cols, rows int, env []string) 
 // to the pane (the agents view's old rule) the click check fails; with the
 // daemon's wake of a settled agent cut, the agent goes back on the shelf;
 // with the settle's carry across a client push cut, the push clears it;
-// with markAgentViewed doing nothing, the unseen mark stays after a view.
+// with markAgentViewed doing nothing, the unseen mark stays after a view;
+// with the marks on an approval's line needing room for only the start of
+// the command, "shared folder" cuts the command; with the clicks of
+// cockpitUnseenMarks not waiting for the failed agent's move, a click lands
+// on another row.
 func TestCockpitGroupsTheFleet(t *testing.T) {
 	term, base, hookOut, exited := startCockpitFleet(t, 200, 55, nil)
 	s := term.Screen()
@@ -169,6 +173,16 @@ func TestCockpitGroupsTheFleet(t *testing.T) {
 		last = row
 	}
 	// The approval is the Needs you group's one row: its verb and command.
+	// The daemon reads the panes' folders from their processes on a later
+	// state sync, and then every agent of the fleet shares one folder. The
+	// check waits for that, so the row is read with its marks in place.
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		r := fleetRowWith(s, "cache-1")
+		return r >= 0 && strings.Contains(s.Line(r+1), "shared folder")
+	}, uiTimeout); err != nil {
+		t.Fatalf("ASSERTION: the fleet never wore the shared folder mark: %v\n%s", err, term.Snapshot())
+	}
+	s = term.Screen()
 	need := fleetRowWith(s, "api-auth")
 	if need < 0 || need <= rowWith(s, "Needs you") || need >= rowWith(s, "Ready for review") {
 		t.Fatalf("ASSERTION: api-auth is not in the Needs you group\n%s", term.Snapshot())
@@ -251,8 +265,12 @@ func cockpitUnseenMarks(t *testing.T, term *tuitest.Terminal, base string) {
 	if out, err := tuiosCLI(t, base, "set-agent-state", "errored", "-s", "misc", "-w", "release-notes", "--harness", "goose", "-m", "the build failed"); err != nil {
 		t.Fatalf("report release-notes errored: %v\n%s", err, out)
 	}
+	// The failed agent moves from Idle to Needs you. The cockpit holds a row
+	// in its old place for a moment (ckHold) before it moves, so the clicks
+	// below wait for the move: a click found before it lands on another row.
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return unseenOn(s, "docs-cli") && unseenOn(s, "vt-sixel") && unseenOn(s, "release-not")
+		return unseenOn(s, "docs-cli") && unseenOn(s, "vt-sixel") && unseenOn(s, "release-not") &&
+			fleetGroupOf(s, "release-not") == "Needs you"
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: the finished and failed agents do not wear the unseen mark: %v\n%s", err, term.Snapshot())
 	}
@@ -291,13 +309,17 @@ func cockpitUnseenMarks(t *testing.T, term *tuitest.Terminal, base string) {
 // TestCockpitNarrowFoldsRows opens the cockpit at 100x30: the fleet's rows are
 // one line and the focus is beside them. At 16 colours the cursor row is
 // reverse video. F folds Working from one of its rows and opens it from the
-// folded heading, and a new client opens the view with the fold kept. With
+// folded heading, and a new client opens the view with the fold kept. P pins
+// the last Working agent to the top of Working, a new client keeps the pin,
+// and P again unpins it. With
 // [agents] fold_working on, Working opens folded, and a group the person
 // opens stays open when the view opens again.
 //
 // Negative controls, recorded in NEGATIVE_CONTROLS.md: with the fold not
 // saved, the new client check fails; with the folded heading not taking the
-// cursor, F cannot open the group again.
+// cursor, F cannot open the group again; with the pins not put first, P
+// does not move the row; with the pins not saved, the new client check of
+// the pin fails.
 func TestCockpitNarrowFoldsRows(t *testing.T) {
 	for _, d := range []chromeDepth{{name: "truecolor", env: []string{"TERM=xterm-256color", "COLORTERM=truecolor"}}, chromeDepths[0]} {
 		t.Run(d.name, func(t *testing.T) {
@@ -331,6 +353,38 @@ func TestCockpitNarrowFoldsRows(t *testing.T) {
 		if err := term.WaitFor(workingFolded, uiTimeout); err != nil {
 			t.Fatalf("ASSERTION: Working was not folded in a new client: %v\n%s", err, term.Snapshot())
 		}
+	})
+
+	// P pins the last Working agent to the top of Working, a new client
+	// keeps the pin, and P again puts the row back in its place.
+	t.Run("pin", func(t *testing.T) {
+		env := []string{"TERM=xterm-256color", "COLORTERM=truecolor"}
+		term, base, _, _ := startCockpitFleet(t, 100, 30, env)
+		const last = "migrate-c"
+		if err := term.WaitFor(func(s tuitest.Screen) bool { return firstWorking(s) == cockpitWorking[0] }, uiTimeout); err != nil {
+			t.Fatalf("Working does not start with %s: %v\n%s", cockpitWorking[0], err, term.Snapshot())
+		}
+		cursorTo(t, term, func(line string) bool { return strings.Contains(line, last) })
+		sendKeys(t, term, "P")
+		if err := term.WaitFor(func(s tuitest.Screen) bool { return firstWorking(s) == last }, uiTimeout); err != nil {
+			t.Fatalf("ASSERTION: P did not pin %s to the top of Working: %v\n%s", last, err, term.Snapshot())
+		}
+		saveCockpitFrames(t, term, "cockpit-100x30-pinned")
+
+		// A new client opens the view with the pin kept.
+		if err := term.Close(); err != nil {
+			t.Fatalf("close the client: %v", err)
+		}
+		term = openCockpitClient(t, base, 100, 30, env)
+		if err := term.WaitFor(func(s tuitest.Screen) bool { return firstWorking(s) == last }, uiTimeout); err != nil {
+			t.Fatalf("ASSERTION: the pin did not outlive the client: %v\n%s", err, term.Snapshot())
+		}
+		cursorTo(t, term, func(line string) bool { return strings.Contains(line, last) })
+		sendKeys(t, term, "P")
+		if err := term.WaitFor(func(s tuitest.Screen) bool { return firstWorking(s) == cockpitWorking[0] }, uiTimeout); err != nil {
+			t.Fatalf("ASSERTION: P again did not unpin %s: %v\n%s", last, err, term.Snapshot())
+		}
+		saveCockpitFrames(t, term, "cockpit-100x30-unpinned")
 	})
 
 	// With [agents] fold_working on, the view opens with Working folded.
@@ -389,6 +443,21 @@ func workingFolded(s tuitest.Screen) bool {
 	return head
 }
 
+// firstWorking is the Working agent drawn highest in the fleet column, or
+// "" when none is drawn.
+func firstWorking(s tuitest.Screen) string {
+	_, rows := s.Size()
+	for r := range rows {
+		col := fleetCol(s, r)
+		for _, name := range cockpitWorking {
+			if strings.Contains(col, name) {
+				return name
+			}
+		}
+	}
+	return ""
+}
+
 // workingOpen reports an open Working group: every agent in the fleet
 // column.
 func workingOpen(s tuitest.Screen) bool {
@@ -427,10 +496,7 @@ func cursorTo(t *testing.T, term *tuitest.Terminal, want func(line string) bool)
 				return
 			}
 		}
-		if err := term.SendKeys("j"); err != nil {
-			t.Fatalf("press j: %v", err)
-		}
-		time.Sleep(150 * time.Millisecond)
+		sendSettled(t, term, "j")
 	}
 	t.Fatalf("the cursor never reached the row\n%s", term.Snapshot())
 }
@@ -636,9 +702,15 @@ func fleetRowWith(s tuitest.Screen, want string) int {
 // cells as the host draws them.
 func saveCockpitFrames(t *testing.T, term *tuitest.Terminal, name string, pics ...shot.Image) {
 	t.Helper()
+	saveArtifact(t, term, artifactDir(t), name)
+	saveScreenPNG(t, term.Screen(), name, pics...)
+}
+
+// saveScreenPNG draws screen s as name.png in the test's artifact folder,
+// in the window frame and font saveCockpitFrames uses.
+func saveScreenPNG(t *testing.T, s tuitest.Screen, name string, pics ...shot.Image) {
+	t.Helper()
 	dir := artifactDir(t)
-	saveArtifact(t, term, dir, name)
-	s := term.Screen()
 	p := shot.XTermPalette()
 	cols, rows := s.Size()
 	g := shot.NewGrid(cols, rows, p.FG, p.BG)
@@ -796,7 +868,7 @@ func TestCockpitThreadCards(t *testing.T) {
 				if err := term.SendKeys(key); err != nil {
 					t.Fatal(err)
 				}
-				_ = term.WaitStable(uiTimeout)
+				_ = settleScreen(term, uiTimeout)
 			}
 		}
 		scrollTo("K", "2 of 5 done")
@@ -876,9 +948,10 @@ func TestCockpitThreadCards(t *testing.T) {
 }
 
 // threadFollowAndRuler appends to the transcript of TestCockpitThreadCards
-// and checks the thread's three scroll rules and its prompt ruler: a new
-// prompt goes to the top of the thread while it follows; once its reply fills
-// the thread, the bottom is followed; the ruler marks each prompt and { and }
+// and checks the thread's two scroll rules and its prompt ruler: a new
+// prompt shows at the bottom like any new line, with no blank rows under its
+// reply, while the thread follows; a long reply keeps the bottom in view; the
+// ruler marks each prompt and { and }
 // put the previous and next prompt at the top; a thread scrolled up holds
 // still while entries arrive and counts them on its last row; G shows them
 // and follows again.
@@ -933,7 +1006,8 @@ func threadFollowAndRuler(t *testing.T, base, path string) {
 		t.Fatalf("no focus tabs\n%s", term.Snapshot())
 	}
 	first := tabs + 3
-	// 1. A new prompt goes to the top, and the reply fills under it.
+	// 1. A new prompt shows at the bottom, and its reply under it is the
+	// newest line: no band of blank rows is left under it.
 	appendEntries([2]string{"user", "Now cover the boundary at exactly 30 s."},
 		[2]string{"assistant", "Adding a table test for the boundary."})
 	if err := term.WaitForText("Adding a table test for the boundary.", uiTimeout); err != nil {
@@ -947,14 +1021,17 @@ func threadFollowAndRuler(t *testing.T, base, path string) {
 	if rowWith(s, "2 of 5 done") == first {
 		first = rowWith(s, "Update the changelog") + 3
 	}
-	if r := rowWith(s, "turn 2"); r != first {
-		t.Fatalf("ASSERTION: the new prompt is not at the top of the thread: its label is on row %d, the thread starts on row %d\n%s", r, first, term.Snapshot())
-	}
-	if rowWith(s, "Adding a table test") <= rowWith(s, "Now cover the boundary") {
+	reply := rowWith(s, "Adding a table test")
+	if reply <= rowWith(s, "Now cover the boundary") {
 		t.Fatalf("ASSERTION: the reply is not under the prompt\n%s", term.Snapshot())
 	}
-	saveCockpitFrames(t, term, "follow-anchor")
-	// Once the reply fills the thread, the bottom is followed.
+	// Under the reply: the blank line that ends its card and the gap over
+	// the reply area, then the reply area's rule.
+	if under := threadRows(s, cellColumnOf(s, tabs, "Thread"), reply+1, reply+4); strings.TrimSpace(strings.Join(under, "")) == "" {
+		t.Fatalf("ASSERTION: the new prompt went to the top and left blank rows under its reply\n%s", term.Snapshot())
+	}
+	saveCockpitFrames(t, term, "follow-new-prompt")
+	// A reply taller than the thread keeps the bottom in view.
 	appendEntries([2]string{"assistant", notes("boundary", 40)})
 	if err := term.WaitForText("boundary note 40", uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: the thread did not follow the reply past its height: %v\n%s", err, term.Snapshot())
@@ -1070,12 +1147,13 @@ func threadRows(s tuitest.Screen, x0, y0, y1 int) []string {
 	return out
 }
 
-// cockpitActivityRow checks the live activity row under the thread of the
-// agent TestCockpitThreadCards joined to cockpit-auth.jsonl. A PreToolUse
-// hook for a command the transcript does not have yet shows the row with the
-// command. When the transcript gains the call's card, the row goes, so the
-// row never repeats a card. A second tool shows the row again, and at rest
-// there is no row.
+// cockpitActivityRow checks the live activity row at the end of the thread
+// of the agent TestCockpitThreadCards joined to cockpit-auth.jsonl. A
+// PreToolUse hook for a command the transcript does not have yet shows the
+// row: the first line of the call's card, as the newest line. When the
+// transcript gains the call, its card takes the row's place, so the row never
+// repeats a card and nothing moves. A second tool shows the row again, and at
+// rest there is no row.
 func cockpitActivityRow(t *testing.T, base, path string) {
 	t.Helper()
 	hook := func(payload map[string]any) {
@@ -1105,12 +1183,13 @@ func cockpitActivityRow(t *testing.T, base, path string) {
 		t.Fatalf("the thread never showed: %v\n%s", err, term.Snapshot())
 	}
 	const cmdText = "go test -run TestRefreshSkew ./internal/auth/"
-	row := "Running " + cmdText
+	row := "Bash  " + cmdText
 	hook(map[string]any{"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": map[string]any{"command": cmdText}})
 	if err := term.WaitForText(row, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: the thread shows no activity row while the agent runs a command: %v\n%s", err, term.Snapshot())
 	}
 	saveCockpitFrames(t, term, "activity-row-200x55")
+	at := rowWith(term.Screen(), row)
 
 	// The transcript catches up: the call's card shows, and the row goes.
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
@@ -1120,30 +1199,38 @@ func cockpitActivityRow(t *testing.T, base, path string) {
 	rec, _ := json.Marshal(map[string]any{
 		"type": "assistant", "uuid": "c18", "timestamp": "2026-10-18T09:52:05.000Z", "sessionId": "9a1f0c2e-0000-4000-8000-00000000c0c0",
 		"message": map[string]any{"role": "assistant", "stop_reason": "tool_use",
-			"content": []any{map[string]any{"type": "tool_use", "id": "b2", "name": "Bash", "input": map[string]any{"command": cmdText}}}},
+			"content": []any{map[string]any{"type": "text", "text": "Checking the skew test once more."},
+				map[string]any{"type": "tool_use", "id": "b2", "name": "Bash", "input": map[string]any{"command": cmdText}}}},
 	})
 	if _, err := f.Write(append(rec, '\n')); err != nil {
 		t.Fatal(err)
 	}
 	_ = f.Close()
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		text := s.Text()
-		return strings.Contains(text, "Bash  "+cmdText) && !strings.Contains(text, row)
+		// The words before the call say the transcript has it. The row
+		// and the card look the same, so the line shows once.
+		return strings.Contains(s.Text(), "Checking the skew test once more.")
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: the activity row stays when the transcript shows the call's card: %v\n%s", err, term.Snapshot())
+	}
+	if n := strings.Count(term.Screen().Text(), row); n != 1 {
+		t.Fatalf("ASSERTION: the call shows %d times once the transcript has it, not once\n%s", n, term.Snapshot())
+	}
+	if got := rowWith(term.Screen(), row); got != at {
+		t.Fatalf("ASSERTION: the call's card landed on row %d, not on the activity row's row %d\n%s", got, at, term.Snapshot())
 	}
 	saveCockpitFrames(t, term, "activity-caught-up-200x55")
 
 	// The next tool shows the row again, and a pane at rest has none.
 	hook(map[string]any{"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": map[string]any{"file_path": "internal/auth/refresh.go"}})
-	if err := term.WaitForText("Reading internal/auth/refresh.go", uiTimeout); err != nil {
+	if err := term.WaitForText("Read 1  refresh.go", uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: the thread shows no activity row for the next tool: %v\n%s", err, term.Snapshot())
 	}
 	if out, err := tuiosCLI(t, base, "set-agent-state", "idle", "-s", "api", "-w", "api-auth", "--harness", "claude-code"); err != nil {
 		t.Fatalf("set-agent-state idle: %v\n%s", err, out)
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return !strings.Contains(s.Text(), "Reading internal/auth/refresh.go")
+		return !strings.Contains(s.Text(), "Read 1  refresh.go")
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: the activity row stays when the agent rests: %v\n%s", err, term.Snapshot())
 	}
@@ -1239,7 +1326,7 @@ func cockpitTurnFolds(t *testing.T, base, path string) {
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: the thread never showed the live last turn: %v\n%s", err, term.Snapshot())
 	}
-	_ = term.WaitStable(uiTimeout)
+	_ = settleScreen(term, uiTimeout)
 	saveCockpitFrames(t, term, "turns-140x45")
 	// Four actions: two are named, and the rest are counted. The span runs
 	// from the prompt to the answer, 13 s a record.
@@ -1259,7 +1346,7 @@ func cockpitTurnFolds(t *testing.T, base, path string) {
 			if err := term.SendKeys(key); err != nil {
 				t.Fatal(err)
 			}
-			_ = term.WaitStable(uiTimeout)
+			_ = settleScreen(term, uiTimeout)
 		}
 	}
 	// find scrolls down, then up, until want shows.
@@ -1270,7 +1357,7 @@ func cockpitTurnFolds(t *testing.T, base, path string) {
 	}
 	for k := 28; k <= 29; k++ {
 		find(fmt.Sprintf("Task %d: make", k))
-		_ = term.WaitStable(uiTimeout)
+		_ = settleScreen(term, uiTimeout)
 		if k == 28 {
 			saveCockpitFrames(t, term, "turns-folded-140x45")
 		}
@@ -1309,7 +1396,7 @@ func cockpitTurnFolds(t *testing.T, base, path string) {
 		if err := term.SendKeys("J"); err != nil {
 			t.Fatal(err)
 		}
-		_ = term.WaitStable(uiTimeout)
+		_ = settleScreen(term, uiTimeout)
 	}
 	hr, hc := findText(t, term, summary(27))
 	mouseClick(t, term, hc, hr, tuitest.MouseLeft, 0)
@@ -1320,7 +1407,7 @@ func cockpitTurnFolds(t *testing.T, base, path string) {
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: a click on the summary line did not open the turn: %v\n%s", err, term.Snapshot())
 	}
-	_ = term.WaitStable(uiTimeout)
+	_ = settleScreen(term, uiTimeout)
 	saveCockpitFrames(t, term, "turn-opened-140x45")
 	find("go test ./pkg27/...")
 	find(summary(27))
@@ -1757,6 +1844,36 @@ func hostPictures(t *testing.T, stream []byte) []shot.Image {
 	return out
 }
 
+// pictureSize is the size of the last picture uploaded under id in stream, 0
+// by 0 when there is none.
+func pictureSize(stream []byte, id string) (w, h int) {
+	var data []byte
+	sending := ""
+	for _, m := range placedAPC.FindAllSubmatch(stream, -1) {
+		p := kittyParams(string(m[3]))
+		switch p["a"] {
+		case "t", "T":
+			sending = p["i"]
+			if sending == id {
+				data = append([]byte(nil), m[4]...)
+			}
+		case "":
+			if sending == id {
+				data = append(data, m[4]...)
+			}
+		}
+	}
+	raw, err := base64.StdEncoding.DecodeString(string(data))
+	if err != nil {
+		return 0, 0
+	}
+	cfg, err := png.DecodeConfig(bytes.NewReader(raw))
+	if err != nil {
+		return 0, 0
+	}
+	return cfg.Width, cfg.Height
+}
+
 // TestCockpitReplyMentions works the reply editor's @ list as a person does.
 // The selected entry carries a marker and the lit ground, and the draft line
 // gives up its own ground while the list is open. The arrows move the
@@ -1868,10 +1985,13 @@ func replyMentions(t *testing.T, plain bool, env []string) {
 			line := s.Line(r)
 			for _, badge := range []string{"agent ", "pane  "} {
 				before, after, ok := strings.Cut(line, badge)
-				// The fleet column, when the view has one, ends at a rule.
+				// The fleet column, when the view has one, ends at a rule,
+				// and the reply editor's rows start at its focus edge.
 				lead := before
-				if i := strings.LastIndex(lead, "│"); i >= 0 {
-					lead = lead[i+len("│"):]
+				for _, edge := range []string{"│", "▌"} {
+					if i := strings.LastIndex(lead, edge); i >= 0 {
+						lead = lead[i+len(edge):]
+					}
 				}
 				if !ok || strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(lead), "›")) != "" {
 					continue
@@ -2045,6 +2165,9 @@ func TestCockpitSideColumn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The agent works in the repository: its edits are in the pane's
+	// worktree, so the last turn's files list counts them.
+	fixture = bytes.ReplaceAll(fixture, []byte("/src/api/"), []byte(repo+"/"))
 	path := filepath.Join(atProjects(base), "repo", "9a1f0c2e.jsonl")
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
@@ -2331,7 +2454,7 @@ func TestCockpitSpawnSheet(t *testing.T) {
 	base, repo := fanFixture(t)
 	// Only the fake claude: an agent installed on this machine must never
 	// start from a test.
-	t.Setenv("PATH", strings.SplitN(os.Getenv("PATH"), string(os.PathListSeparator), 2)[0]+string(os.PathListSeparator)+"/usr/bin:/bin")
+	t.Setenv("PATH", strings.SplitN(os.Getenv("PATH"), string(os.PathListSeparator), 2)[0]+string(os.PathListSeparator)+agentFreePath("/usr/bin", "/bin"))
 	useShippedLooks(base)
 	for _, s := range []string{"home", "frames0", "frames1", "frames2"} {
 		if out, err := tuiosCLI(t, base, "new", s, "--detach", "--cwd", repo); err != nil {
@@ -2377,6 +2500,12 @@ func TestCockpitSpawnSheet(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitText(t, term, "the kept draft after esc", "Where it works", "Make the LRU cache safe for concurrent reads.", "agent/lru-cache-safe")
+	// The sheet reads the folder and the agents again. The kept draft
+	// keeps its agent once that read lands.
+	_ = term.WaitStable(uiTimeout)
+	if s := term.Screen().Text(); !strings.Contains(s, "claude ready") {
+		t.Fatalf("ASSERTION: the kept draft lost its agent after the sheet read the agents again:\n%s", term.Snapshot())
+	}
 
 	// enter starts the agent in a new worktree and closes the sheet.
 	if err := term.SendKeys(tuitest.Enter); err != nil {

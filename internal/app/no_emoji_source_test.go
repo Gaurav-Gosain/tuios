@@ -26,7 +26,7 @@ const emojiDataPath = "testdata/unicode/emoji-data.txt"
 var emojiSourceAllowed = map[string]string{
 	// Detection code that matches the option cursors other agents draw.
 	"internal/harness/answers.go": "matches option cursors agent CLIs draw",
-	"internal/harness/prompt.go":  "matches prompt cursors agent CLIs draw",
+	"harness/prompt.go":           "matches prompt cursors agent CLIs draw",
 	// The fuzzers feed the emulator emoji on purpose, to test widths.
 	"vt/vtgen/vtgen.go":      "emulator width input",
 	"internal/fuzz/pools.go": "emulator width input",
@@ -35,7 +35,6 @@ var emojiSourceAllowed = map[string]string{
 	// The browser tour's fake Claude Code draws Claude Code's own spinner.
 	"internal/webshell/agent.go": "imitates another program's screen",
 	// Quick look maps the arrow glyphs a drawn diagram uses to ASCII.
-	"internal/app/quicklook_markdown.go": "maps diagram arrow glyphs to ASCII",
 	// macOS Option-key output is what the keyboard sends, not what we show.
 	"internal/config/keynormalizer.go": "macOS Option-key character map",
 	// guios reads agent CLIs' screens, which mark tool calls with ⏺.
@@ -43,7 +42,7 @@ var emojiSourceAllowed = map[string]string{
 }
 
 // emojiSourceRoots are the trees the lint reads.
-var emojiSourceRoots = []string{"internal", "cmd", "vt"}
+var emojiSourceRoots = []string{"internal", "cmd", "vt", "harness"}
 
 // loadEmojiRunes reads the code points emoji-data.txt gives any emoji
 // property. ASCII is left out: '#', '*' and the digits are Emoji=Yes only as

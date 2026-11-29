@@ -2,7 +2,6 @@ package app
 
 import (
 	"encoding/json"
-	"fmt"
 	"maps"
 	"net/url"
 	"os"
@@ -10,14 +9,17 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/textedit"
+	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
 // The questions a copy asks: cancel a copy, answer a file that is there,
@@ -74,13 +76,14 @@ type copyDialog struct {
 	// row is the copy a cancel or a conflict question is about.
 	row session.TransferRow
 	// rows are the answers, in drawn order.
-	rows     []string
-	selected int
+	rows []string
+	// list is the cursor on the answers.
+	list listnav.State
 	// all is the conflict question's check box: the answer is for every
 	// file of the copy.
 	all bool
 	// input and err are the folder field of a send, and why it was refused.
-	input string
+	input textedit.Line
 	err   string
 	// src, name and hosts are a send: what goes, its name, and the
 	// machines it can go to ("" is this machine).
@@ -152,13 +155,13 @@ func (m *OS) CopyDialogMove(delta int) {
 	if n == 0 {
 		return
 	}
-	d.selected = ((d.selected+delta)%n + n) % n
+	d.list.Move(delta, n, n, m.listWraps(), nil)
 }
 
 // CopyDialogSelect puts the cursor on row idx.
 func (m *OS) CopyDialogSelect(idx int) {
 	if d := m.transfers.dialog; d != nil && idx >= 0 && idx < d.rowCount() {
-		d.selected = idx
+		d.list.Cursor = idx
 	}
 }
 
@@ -183,22 +186,27 @@ func (m *OS) CopyDialogKey(key, text string) tea.Cmd {
 		case "enter":
 			return m.CopyDialogActivate(0)
 		default:
-			textedit.EditLine(&d.input, key, printableRunes(text), true)
-			d.err = ""
+			if changed, _ := lineKey(&d.input, key, text, printableRunes); changed {
+				d.err = ""
+			}
 		}
 		return nil
 	}
+	if delta, ok := listDelta(m.ListKeys, key, listOverlayRows); ok {
+		m.CopyDialogMove(delta)
+		return nil
+	}
 	switch key {
-	case "up", "k", "shift+tab":
+	case "shift+tab":
 		m.CopyDialogMove(-1)
-	case "down", "j", "tab":
+	case "tab":
 		m.CopyDialogMove(1)
 	case "space":
 		if d.kind == copyDialogConflict && d.row.ConflictCount > 1 {
 			d.all = !d.all
 		}
 	case "enter":
-		return m.CopyDialogActivate(d.selected)
+		return m.CopyDialogActivate(d.list.Cursor)
 	}
 	return nil
 }
@@ -207,8 +215,9 @@ func (m *OS) CopyDialogKey(key, text string) tea.Cmd {
 // questions take no text, and drop it.
 func (m *OS) CopyDialogPaste(text string) {
 	if d := m.transfers.dialog; d != nil && d.kind == copyDialogSendDir {
-		d.input += printableRunes(text)
-		d.err = ""
+		if lineInsert(&d.input, text, printableRunes) {
+			d.err = ""
+		}
 	}
 }
 
@@ -218,7 +227,7 @@ func (m *OS) CopyDialogActivate(idx int) tea.Cmd {
 	if d == nil {
 		return nil
 	}
-	d.selected = idx
+	d.list.Cursor = idx
 	switch d.kind {
 	case copyDialogCancel:
 		m.CloseCopyDialog()
@@ -244,14 +253,16 @@ func (m *OS) CopyDialogActivate(idx int) tea.Cmd {
 		if idx < 0 || idx >= len(d.hosts) {
 			return nil
 		}
-		m.transfers.dialog = &copyDialog{
+		next := &copyDialog{
 			kind: copyDialogSendDir, src: d.src, name: d.name, hosts: d.hosts,
-			host: d.hosts[idx], input: transferReceiveDir,
+			host: d.hosts[idx],
 		}
+		next.input.Set(transferReceiveDir)
+		m.transfers.dialog = next
 		m.transfersChanged()
 		return nil
 	case copyDialogSendDir:
-		dir := strings.TrimSpace(d.input)
+		dir := strings.TrimSpace(d.input.String())
 		if dir == "" {
 			d.err = "Type a folder."
 			return nil
@@ -356,12 +367,18 @@ func (m *OS) startSendCmd(src session.Endpoint, name, host, dir string) tea.Cmd 
 // verbOnHostCaller calls a verb on a machine's daemon: this one for "", and a
 // host's through this daemon's link.
 func (m *OS) verbOnHostCaller() func(host, verb string, params map[string]any) (json.RawMessage, error) {
+	return m.verbOnHostCallerFor(nil, transferCallTimeout)
+}
+
+// verbOnHostCallerFor is verbOnHostCaller with a call timeout, and a stop
+// that closes the call: the daemon then ends what the verb started.
+func (m *OS) verbOnHostCallerFor(stop <-chan struct{}, timeout time.Duration) func(host, verb string, params map[string]any) (json.RawMessage, error) {
 	if m.transfers.call != nil {
 		call := m.transfers.call
 		return func(host, verb string, params map[string]any) (json.RawMessage, error) {
 			p := map[string]any{"host": host}
 			maps.Copy(p, params)
-			return call(verb, p, transferCallTimeout)
+			return call(verb, p, timeout)
 		}
 	}
 	build := ""
@@ -374,12 +391,23 @@ func (m *OS) verbOnHostCaller() func(host, verb string, params map[string]any) (
 			return nil, err
 		}
 		defer func() { _ = client.Close() }()
+		if stop != nil {
+			done := make(chan struct{})
+			defer close(done)
+			go func() {
+				select {
+				case <-stop:
+					_ = client.Close()
+				case <-done:
+				}
+			}()
+		}
 		if host != "" {
 			if _, err := client.CallWithTimeout("open-host-connection", map[string]any{"host": host}, transferCallTimeout); err != nil {
 				return nil, err
 			}
 		}
-		return client.CallWithTimeout(verb, params, transferCallTimeout)
+		return client.CallWithTimeout(verb, params, timeout)
 	}
 }
 
@@ -640,29 +668,6 @@ func parseDroppedPaths(s string) ([]string, bool) {
 	return words, true
 }
 
-// transferBytes writes a size in the binary units, as tuios cp does: 2.00
-// GiB.
-func transferBytes(n int64) string {
-	const unit = 1024
-	if n < unit {
-		return fmt.Sprintf("%d B", n)
-	}
-	div, exp := int64(unit), 0
-	for q := n / unit; q >= unit && exp < 4; q /= unit {
-		div *= unit
-		exp++
-	}
-	v := float64(n) / float64(div)
-	units := "KMGTP"[exp : exp+1]
-	switch {
-	case v >= 100:
-		return fmt.Sprintf("%.0f %siB", v, units)
-	case v >= 10:
-		return fmt.Sprintf("%.1f %siB", v, units)
-	}
-	return fmt.Sprintf("%.2f %siB", v, units)
-}
-
 // copyDialogTitle is the word in the dialog's top border.
 func (d *copyDialog) title() string {
 	switch d.kind {
@@ -697,7 +702,7 @@ func (d *copyDialog) lines() []string {
 		a := d.drop
 		what := printableTitle(dropName(a.paths))
 		return []string{
-			"Send " + what + " (" + transferBytes(a.size) + ") to " + transferPlace(a.host) + "?",
+			"Send " + what + " (" + units.Bytes(a.size) + ") to " + transferPlace(a.host) + "?",
 			"The path on " + transferPlace(a.host) + " is pasted when the copy is checked.",
 		}
 	}
@@ -723,9 +728,9 @@ func conflictLines(row session.TransferRow) []string {
 	var size string
 	switch diff := c.DstSize - c.SrcSize; {
 	case diff > 0:
-		size = transferBytes(diff) + " larger"
+		size = units.Bytes(diff) + " larger"
 	case diff < 0:
-		size = transferBytes(-diff) + " smaller"
+		size = units.Bytes(-diff) + " smaller"
 	default:
 		size = "the same size"
 	}
@@ -768,12 +773,7 @@ func (m *OS) renderCopyDialog() (string, overlay.Geometry, []overlayRowHit) {
 	hints := []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}, {Key: "esc", Label: "close"}}
 	var hits []overlayRowHit
 	if d.kind == copyDialogSendDir {
-		field := fieldTail(printableRunes(d.input), max(width-4, 1))
-		body = append(body, overlay.Fill(
-			overlay.Style(bg).Render(" ")+
-				overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(overlay.Sigil())+
-				overlay.Style(bg).Foreground(pal.Fg).Render(field)+
-				overlay.Cursor(" ", bg, pal.Fg), width, bg))
+		body = append(body, overlay.Fill(fieldRow(&d.input, width, bg, pal), width, bg))
 		note, ink := "A file that is there stays. The copy gets a new name.", pal.FgMute
 		if d.err != "" {
 			note, ink = d.err, pal.Warn
@@ -805,7 +805,7 @@ func (m *OS) renderCopyDialog() (string, overlay.Geometry, []overlayRowHit) {
 // destructive answer takes the warn ink under the cursor.
 func (m *OS) copyDialogRow(d *copyDialog, idx, width int, pal overlay.Palette) string {
 	bg := pal.Canvas
-	cursor := d.selected == idx
+	cursor := d.list.Cursor == idx
 	if cursor {
 		bg = pal.Surface
 	}

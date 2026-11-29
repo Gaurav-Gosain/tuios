@@ -100,6 +100,10 @@ type sidebarStateFile struct {
 	// group absent here takes its default, which [agents] fold_working sets
 	// for Working.
 	AgentsFolds map[string]bool `json:"agents_folds,omitempty"`
+	// AgentsPins lists the agents the person pinned with P in the agents
+	// view, by pane id (ckPinKey), sorted. A pinned agent's row comes first
+	// in its group.
+	AgentsPins []string `json:"agents_pins,omitempty"`
 	// BoardList says the person chose the task board's list over its
 	// columns (B in the agents view).
 	BoardList bool `json:"board_list,omitempty"`
@@ -109,6 +113,9 @@ type sidebarStateFile struct {
 	// AgentsListWidth is the agents view's list width in cells the person
 	// chose with < > or a drag. Absent means [agents] list_width decides.
 	AgentsListWidth int `json:"agents_list_width,omitempty"`
+	// AgentsCardPreviewWidth is the task board's preview panel width in
+	// cells the person dragged it to, 0 for none.
+	AgentsCardPreviewWidth int `json:"agents_card_preview_width,omitempty"`
 	// AgentsSideHidden says the person hid the agents view's side column
 	// with w.
 	AgentsSideHidden bool `json:"agents_side_hidden,omitempty"`
@@ -167,11 +174,13 @@ func (m *OS) loadSidebarState() {
 	m.SidebarAgentsSeen = st.AgentsSeen
 	m.Inbox.ck.spawnPreset = st.SpawnPreset
 	m.Inbox.ck.ckFoldsFromFile(st.AgentsFolds)
+	m.Inbox.ck.ckPinsFromFile(st.AgentsPins)
 	m.Inbox.ck.boardList = st.BoardList
 	if st.AgentsList == config.AgentsViewListColumn || st.AgentsList == config.AgentsViewListStrip {
 		m.Inbox.ck.listMode = st.AgentsList
 	}
 	m.Inbox.ck.listWidth = max(st.AgentsListWidth, 0)
+	m.Inbox.ck.kb.pv.width = max(st.AgentsCardPreviewWidth, 0)
 	m.Inbox.ck.sideHidden = st.AgentsSideHidden
 	switch st.AgentsGroup {
 	case ckGroupSession, ckGroupMachine, ckGroupProject:
@@ -270,34 +279,36 @@ func (m *OS) saveSidebarState() {
 	// change to the shipped width never reached a rail that had saved any state
 	// at all.
 	data, err := jsonx.Marshal(sidebarStateFile{
-		Order:                 m.SidebarOrder,
-		Width:                 m.SidebarWidthPref,
-		DragWidth:             true,
-		Accents:               slots,
-		AccentColors:          colors,
-		AgentSeen:             m.SidebarAgentSeen,
-		AgentSeenSeq:          m.SidebarAgentSeenSeq,
-		AgentSeenAt:           m.SidebarAgentSeenAt,
-		AgentViewed:           m.SidebarAgentViewed,
-		AgentsFilter:          m.SidebarAgentFilter,
-		AgentsSort:            m.SidebarAgentSort,
-		AgentsSeen:            m.SidebarAgentsSeen,
-		SpawnPreset:           m.Inbox.ck.spawnPreset,
-		AgentsFolds:           m.Inbox.ck.ckFoldsToFile(),
-		BoardList:             m.Inbox.ck.boardList,
-		AgentsList:            m.Inbox.ck.listMode,
-		AgentsListWidth:       m.Inbox.ck.listWidth,
-		AgentsSideHidden:      m.Inbox.ck.sideHidden,
-		AgentsGroup:           m.Inbox.ck.groupBy,
-		AgentNoticesDismissed: collapsedRepoList(m.agentNoticesDismissed),
-		MachineOffersNever:    collapsedRepoList(m.machineOffersNever),
-		Collapsed:             m.SidebarCollapsed,
-		SectionSplit:          m.SidebarSectionSplit,
-		ReposCollapsed:        collapsedRepoList(m.SidebarCollapsedRepos),
-		HostsOrder:            m.SidebarHostOrder,
-		HostsCollapsed:        collapsedRepoList(m.SidebarCollapsedHosts),
-		HostSessionOrder:      m.SidebarHostSessionOrder,
-		Socket:                m.sidebarStateSocket,
+		Order:                  m.SidebarOrder,
+		Width:                  m.SidebarWidthPref,
+		DragWidth:              true,
+		Accents:                slots,
+		AccentColors:           colors,
+		AgentSeen:              m.SidebarAgentSeen,
+		AgentSeenSeq:           m.SidebarAgentSeenSeq,
+		AgentSeenAt:            m.SidebarAgentSeenAt,
+		AgentViewed:            m.SidebarAgentViewed,
+		AgentsFilter:           m.SidebarAgentFilter,
+		AgentsSort:             m.SidebarAgentSort,
+		AgentsSeen:             m.SidebarAgentsSeen,
+		SpawnPreset:            m.Inbox.ck.spawnPreset,
+		AgentsFolds:            m.Inbox.ck.ckFoldsToFile(),
+		AgentsPins:             m.Inbox.ck.ckPinsToFile(),
+		BoardList:              m.Inbox.ck.boardList,
+		AgentsList:             m.Inbox.ck.listMode,
+		AgentsListWidth:        m.Inbox.ck.listWidth,
+		AgentsCardPreviewWidth: m.Inbox.ck.kb.pv.width,
+		AgentsSideHidden:       m.Inbox.ck.sideHidden,
+		AgentsGroup:            m.Inbox.ck.groupBy,
+		AgentNoticesDismissed:  collapsedRepoList(m.agentNoticesDismissed),
+		MachineOffersNever:     collapsedRepoList(m.machineOffersNever),
+		Collapsed:              m.SidebarCollapsed,
+		SectionSplit:           m.SidebarSectionSplit,
+		ReposCollapsed:         collapsedRepoList(m.SidebarCollapsedRepos),
+		HostsOrder:             m.SidebarHostOrder,
+		HostsCollapsed:         collapsedRepoList(m.SidebarCollapsedHosts),
+		HostSessionOrder:       m.SidebarHostSessionOrder,
+		Socket:                 m.sidebarStateSocket,
 	})
 	if err != nil {
 		return

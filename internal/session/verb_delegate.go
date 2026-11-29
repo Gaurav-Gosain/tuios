@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
@@ -264,13 +265,15 @@ func (d *Daemon) delegateLook(window string, closedEv bool) {
 		sess.updateDelegation(window, func(r *Delegation) {
 			r.State, r.AskedAt, r.QuestionMail = delegateAsking, now, mail
 		})
-	case w.AgentState == AgentStateIdle || w.AgentState == AgentStateDone || w.AgentState == AgentStateErrored:
+	case w.AgentState == AgentStateIdle || w.AgentState == AgentStateDone || w.AgentState == AgentStateErrored || w.AgentState == AgentStateLimitReached:
 		if w.AgentReason == AgentReasonSilent || w.AgentStateAt <= rec.StartedAt*int64(time.Millisecond) {
 			// The rest the child was in when its prompt was typed.
 			return
 		}
 		state := delegateDone
-		if w.AgentState == AgentStateErrored {
+		if w.AgentState == AgentStateErrored || w.AgentState == AgentStateLimitReached {
+			// A child stopped on its usage limit did not finish: its parent
+			// hears it stopped, with the harness's line as the answer.
 			state = delegateErrored
 		}
 		answer, source, truncated := d.delegateAnswer(sess, w, p.baseline)
@@ -435,11 +438,20 @@ func (d *Daemon) delegateTranscriptAnswer(sess *Session, window string) (string,
 // for an answer, which the parent's wake line counts, and "" for a question.
 // It returns the message id, 0 when the parent is gone.
 func (d *Daemon) delegateMail(rec *Delegation, sess *Session, child WindowState, subject, body, stashName, finished string) uint64 {
-	parentSess := d.sessionHoldingWindow(rec.Parent.Window)
+	return d.mailParent(*rec.Parent, rec.By, sess, child, subject, body, stashName, finished)
+}
+
+// mailParent sends a child's mail to its parent pane: subject and body from
+// child, a body longer than one message stashed under stashName when one is
+// given. by is the pane that started the work, whose authority the mail wake
+// types with, "" for the daemon's own. It returns the message id, 0 when the
+// parent pane is gone.
+func (d *Daemon) mailParent(parent PaneRef, by string, sess *Session, child WindowState, subject, body, stashName, finished string) uint64 {
+	parentSess := d.sessionHoldingWindow(parent.Window)
 	if parentSess == nil {
 		return 0
 	}
-	pw, ok := findWindowState(parentSess.GetState(), rec.Parent.Window)
+	pw, ok := findWindowState(parentSess.GetState(), parent.Window)
 	if !ok {
 		return 0
 	}
@@ -475,8 +487,8 @@ func (d *Daemon) delegateMail(rec *Delegation, sess *Session, child WindowState,
 	d.broadcastToSession(parentSess.ID, MsgAgentMail, &AgentMailPayload{Message: stored}, "")
 	d.events.publish(streamEvent{Type: EventAgentMessage, Session: parentSess.Name(), Window: stored.To})
 	origin := queueOrigin{kind: queueByShell}
-	if rec.By != "" {
-		origin = queueOrigin{kind: "pane", window: rec.By, session: d.sessionOfWindow(rec.By)}
+	if by != "" {
+		origin = queueOrigin{kind: "pane", window: by, session: d.sessionOfWindow(by)}
 	}
 	d.noteMailSentAs(parentSess.Name(), pw.ID, stored.ID, origin, finished)
 	return stored.ID
@@ -515,6 +527,10 @@ func (d *Daemon) verbDelegate(cs *connState, params json.RawMessage) (any, *verb
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
 	}
+	// The prompt is typed into the child agent with no person reading it
+	// first. See invisible.StripHidden.
+	var hidden int
+	p.Prompt, hidden = invisible.StripHidden(p.Prompt)
 	if strings.TrimSpace(p.Prompt) == "" {
 		return nil, invalidParam("prompt", "prompt is required: the task for the child agent")
 	}
@@ -611,6 +627,7 @@ func (d *Daemon) verbDelegate(cs *connState, params json.RawMessage) (any, *verb
 	}
 	out, _ := res.(map[string]any)
 	out["type"] = "delegated"
+	out["invisible_removed"] = hidden
 	// outcome is the wait's. How the start went is start_outcome.
 	out["start_outcome"] = out["outcome"]
 	delete(out, "outcome")

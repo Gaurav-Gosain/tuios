@@ -30,14 +30,14 @@ func TestASearchMatchIsReadable(t *testing.T) {
 	searchFg := lipgloss.Color("#221100")
 
 	vim := vimLineState([]string{"find me here"})
-	vim.SearchQuery = "me"
+	vim.Search.Set("me")
 	// The cursor is parked off this line, so the only mark on it is the
 	// match: a cursor cell would split the run and make the check vacuous.
 	vim.CursorY = 5
 	vim.SearchMatches = []scrollback.VimSearchMatch{{Line: 0, StartX: 5, EndX: 7}}
 
 	out := renderVimLine(vim, 0, 40,
-		lipgloss.Color("#112233"), lipgloss.Color("#445566"), searchBg, searchFg,
+		lipgloss.Color("#112233"), lipgloss.Color("#cccccc"), lipgloss.Color("#445566"), lipgloss.Color("#cccccc"), searchBg, searchFg,
 		lipgloss.Color("#cccccc"))
 
 	// The match has to be painted at all, or this proves nothing.

@@ -41,8 +41,8 @@ import (
 const repeatWindow = config.PrefixRepeatTimeDefault * time.Millisecond
 
 // whichKeyDelay is how long after the prefix the menu shows, as the TUI's
-// config.WhichKeyDelay: a person who knows the keys never sees it.
-const whichKeyDelay = config.WhichKeyDelay
+// which_key_delay_ms default: a person who knows the keys never sees it.
+const whichKeyDelay = config.WhichKeyDelayMSDefault * time.Millisecond
 
 // tuiosKeys is the prefix's state and the keymap it reads.
 type tuiosKeys struct {

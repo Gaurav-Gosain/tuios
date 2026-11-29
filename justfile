@@ -86,7 +86,7 @@ build:
     fi
     ldflags="$ldflags -X main.version=$version"
     mkdir -p {{ quote(bin) }}
-    {{ NICE }} {{ TASKSET }} go build -trimpath -ldflags "$ldflags" -o {{ quote(bin / "tuios") }} ./cmd/tuios
+    GOFLAGS="$(scripts/goflags.sh)" {{ NICE }} {{ TASKSET }} go build -trimpath -ldflags "$ldflags" -o {{ quote(bin / "tuios") }} ./cmd/tuios
     {{ NICE }} {{ TASKSET }} go build -trimpath -ldflags "$ldflags" -o {{ quote(bin / "tuios-web") }} ./cmd/tuios-web
     {{ quote(bin / "tuios") }} --version | head -1
 
@@ -251,7 +251,7 @@ gui *args:
 # Run the unit tests of every module
 [group('test')]
 test *args:
-    {{ NICE }} {{ TASKSET }} go test ./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/... -timeout 20m "$@"
+    {{ NICE }} {{ TASKSET }} go test ./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/... ./acp/... ./harness/... ./nitpick/... ./progresume/... -timeout 20m "$@"
 
 # Example: just test-pkg ./vt/ -run TestX
 # Run the unit tests of one package
@@ -266,12 +266,18 @@ e2e pattern="" *args:
     set -euo pipefail
     cd {{ quote(root) }}
     mkdir -p {{ quote(out / "e2e") }}
-    go build -o {{ quote(out / "e2e/tuios") }} ./cmd/tuios
+    GOFLAGS="$(scripts/goflags.sh)" go build -o {{ quote(out / "e2e/tuios") }} ./cmd/tuios
     cd e2e/tui
     pattern=$1
     shift
     TUIOS_E2E=1 TUIOS_E2E_BIN={{ quote(out / "e2e/tuios") }} \
         {{ NICE }} {{ TASKSET }} go test -count=1 -timeout 40m ${pattern:+-run "$pattern"} "$@" .
+
+# Run the e2e tests that need a real Rex server, which skip in CI
+[group('test')]
+e2e-rex:
+    @command -v rex >/dev/null || { echo "rex is not on PATH: the Rex tests would skip." >&2; exit 1; }
+    @{{ just_executable() }} --justfile {{ quote(justfile()) }} e2e '^TestRex' -v
 
 # Logs of failed runs go to .dev/flake.
 # Run one e2e test N times and count the failures
@@ -281,11 +287,12 @@ e2e-flake test n="20":
     set -uo pipefail
     cd {{ quote(root) }}
     mkdir -p {{ quote(out / "e2e") }} {{ quote(out / "flake") }}
-    go build -o {{ quote(out / "e2e/tuios") }} ./cmd/tuios || exit 1
+    GOFLAGS="$(scripts/goflags.sh)" go build -o {{ quote(out / "e2e/tuios") }} ./cmd/tuios || exit 1
     cd e2e/tui
     TUIOS_E2E=1 TUIOS_E2E_BIN={{ quote(out / "e2e/tuios") }} \
         {{ NICE }} {{ TASKSET }} go test -c -o {{ quote(out / "e2e/e2e.test") }} . || exit 1
-    if ! {{ quote(out / "e2e/e2e.test") }} -test.list "^$1\$" | grep -qx "$1"; then
+    # TestMain skips the whole suite without TUIOS_E2E=1, and lists nothing.
+    if ! TUIOS_E2E=1 {{ quote(out / "e2e/e2e.test") }} -test.list "^$1\$" | grep -qx "$1"; then
         echo "No e2e test named $1." >&2
         exit 1
     fi
@@ -307,7 +314,7 @@ e2e-flake test n="20":
 # Run the unit tests with the race detector
 [group('test')]
 race *args:
-    {{ NICE }} {{ TASKSET }} go test -race ./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/... -timeout 80m "$@"
+    {{ NICE }} {{ TASKSET }} go test -race ./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/... ./acp/... ./harness/... ./nitpick/... ./progresume/... -timeout 80m "$@"
 
 # Builds libghostty-vt on first use. Needs zig.
 # Run the tests of the ghostty backend
@@ -318,8 +325,9 @@ ghostty-test *args:
     cd {{ quote(root) }}
     cache=${GHOSTTY_VT_CACHE:-$PWD/.ghostty-vt}
     scripts/ghostty-lib.sh native
-    PKG_CONFIG_PATH="$cache/native/pkgconfig" \
-        {{ NICE }} {{ TASKSET }} go test -tags ghostty -count=1 -short \
+    ghostty_root=$PWD ghostty_native=$cache/native
+    . scripts/ghostty-env.sh
+    {{ NICE }} {{ TASKSET }} go test -tags ghostty -count=1 -short \
         ./vt/ ./internal/session/ ./internal/terminal/ \
         ./internal/app/ ./internal/input/ ./cmd/tuios/ "$@"
 
@@ -327,6 +335,18 @@ ghostty-test *args:
 [group('test')]
 differential:
     {{ NICE }} {{ TASKSET }} go test -tags differential ./vt/ -run TestDifferential -v
+
+# Needs the Lean toolchain: elan in ~/.elan/bin (spec/tasks/README.md).
+# Check the Lean models of the task cards and the pane grants, and compare them with the Go code
+[group('test')]
+spec *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for model in tasks grants; do
+        (cd {{ quote(root / "spec") }}/"$model" && PATH="$HOME/.elan/bin:$PATH" {{ NICE }} {{ TASKSET }} lake build)
+    done
+    cd {{ quote(root) }}
+    {{ NICE }} {{ TASKSET }} go test -tags spec -count=1 -run 'TestTaskMoveMatchesLeanModel|TestGrantsMatchLeanModel' ./internal/session/ "$@"
 
 # Example: just fuzz FuzzEmulatorScript 10m
 # Run one fuzz target
@@ -366,8 +386,8 @@ size *targets:
 
 # ---------------------------------------------------------------- check
 
-# golangci-lint at the CI version, go vet for linux, darwin, windows,
-# freebsd and openbsd, and the internal/lint checks.
+# golangci-lint at the CI version, go vet for every OS in scripts/platforms.txt,
+# and the internal/lint checks.
 # Run the linters and go vet for every OS
 [group('check')]
 lint:
@@ -375,10 +395,10 @@ lint:
     set -euo pipefail
     cd {{ quote(root) }}
     {{ NICE }} {{ TASKSET }} {{ GOLANGCI_LINT }} run --timeout 20m
-    for dir in progstatus vt swatch shot tml plot loom sketch; do (cd "$dir" && {{ NICE }} {{ TASKSET }} {{ GOLANGCI_LINT }} run --timeout 10m); done
-    for goos in linux darwin windows freebsd openbsd; do
+    for dir in progstatus vt swatch shot tml plot loom sketch acp harness nitpick progresume; do (cd "$dir" && {{ NICE }} {{ TASKSET }} {{ GOLANGCI_LINT }} run --timeout 10m); done
+    for goos in $(grep -v '^#' scripts/platforms.txt); do
         echo "go vet ($goos)"
-        GOOS=$goos {{ NICE }} {{ TASKSET }} go vet ./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/...
+        GOOS=$goos {{ NICE }} {{ TASKSET }} go vet ./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/... ./acp/... ./harness/... ./nitpick/... ./progresume/...
     done
     {{ NICE }} {{ TASKSET }} go test -count=1 ./internal/lint/
 
@@ -418,7 +438,7 @@ _tidy mode:
     rm -rf "$proxy"
     scripts/library-pins.sh proxy "$proxy" >/dev/null
     export GOPROXY="file://$proxy,$(go env GOPROXY)" GONOSUMDB=tuios.dev
-    for dir in . e2e/tui progstatus vt swatch shot tml plot loom sketch; do
+    for dir in . e2e/tui progstatus vt swatch shot tml plot loom sketch acp harness nitpick progresume; do
         echo "go mod tidy $1 ($dir)"
         (cd "$dir" && GOWORK=off go mod tidy $1)
     done

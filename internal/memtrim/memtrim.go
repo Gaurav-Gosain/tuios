@@ -16,6 +16,7 @@ package memtrim
 import (
 	"runtime"
 	"runtime/debug"
+	"runtime/metrics"
 	"sync"
 	"time"
 )
@@ -24,21 +25,33 @@ const (
 	// settle is how long Request waits after the last call before it looks.
 	// A burst of closes is one trim at its end.
 	settle = 2 * time.Second
-	// defaultMinExcess is the least heap held beyond the live data that is
-	// worth a forced collection to give back (SetMinExcess).
-	defaultMinExcess = 32 << 20
+	// minExcess is the least a trim must be able to give back to be worth a
+	// forced collection. An idle client with three shells holds 5 to 9 MB of
+	// garbage and free pages past its live heap, and a daemon about as much:
+	// at 32 MB the trim never ran outside a pane flood. At 4 MB the trim of
+	// what the start leaves sat at the threshold: the daemon holds 4.1 to
+	// 4.7 MB then. After a trim the excess is under 0.3 MB, so 2 MB does not
+	// trim twice for the same garbage.
+	minExcess = 2 << 20
+	// liveShare is the part of the live heap a trim must also give back: the
+	// collection marks the whole live heap, so a large heap trims only for
+	// garbage in proportion to it, and not for the noise of a few panes.
+	liveShare = 8
 	// maxBusyAlloc is the most a process may allocate during the settle
 	// window and still count as quiet. A process allocating faster is in the
 	// middle of a burst, and what it gave back it would take again at once.
-	maxBusyAlloc = 16 << 20
-	// minInterval is the least time between two trims.
+	// An idle client allocates about 15 KB in the window, and a client
+	// drawing a pane that prints 300 lines ten times a second about 1.2 MB.
+	maxBusyAlloc = 512 << 10
+	// minInterval is the least time between two trims. A look that comes
+	// sooner waits for the interval to end. A daemon asks only while its
+	// cleanup runs, and those stop soon after the output does, so a look
+	// that gave up would leave the burst untrimmed.
 	minInterval = 30 * time.Second
 )
 
 var (
 	mu sync.Mutex
-	// minExcess is defaultMinExcess unless SetMinExcess changed it.
-	minExcess uint64 = defaultMinExcess
 	// gen counts Requests. Each one starts its own timer, and only the timer
 	// of the latest Request looks. A Request never stops or resets an
 	// earlier timer: a timer started inside a synctest bubble belongs to that
@@ -47,15 +60,6 @@ var (
 	armAlloc uint64
 	lastTrim time.Time
 )
-
-// SetMinExcess sets the least unused heap a trim gives back. A process
-// whose live heap is small, as guios's (about 10 MB), holds less than the
-// default after a burst, while each MB it holds counts against its budget.
-func SetMinExcess(n uint64) {
-	mu.Lock()
-	minExcess = n
-	mu.Unlock()
-}
 
 // Request asks for a trim once the process has been quiet for a moment.
 // Calls during the wait push it back, so a burst of them is one look.
@@ -78,14 +82,18 @@ func check(g uint64) {
 		mu.Unlock()
 		return
 	}
-	since, least := armAlloc, minExcess
-	recent := !lastTrim.IsZero() && time.Since(lastTrim) < minInterval
+	since := armAlloc
+	var wait time.Duration
+	if !lastTrim.IsZero() {
+		wait = minInterval - time.Since(lastTrim)
+	}
 	mu.Unlock()
-	if recent {
+	if wait > 0 {
+		time.AfterFunc(wait, func() { rearm(g) })
 		return
 	}
 	s := read()
-	if s.allocs-since > maxBusyAlloc || s.excess() < least {
+	if s.allocs-since > maxBusyAlloc || s.excess() < max(minExcess, s.live/liveShare) {
 		return
 	}
 	debug.FreeOSMemory()
@@ -94,33 +102,52 @@ func check(g uint64) {
 	mu.Unlock()
 }
 
+// rearm starts the settle again once the minimum interval has passed, as a
+// new Request would, so the process must be quiet over the settle before the
+// trim and not over the whole interval.
+func rearm(g uint64) {
+	allocs := read().allocs
+	mu.Lock()
+	if g != gen {
+		mu.Unlock()
+		return
+	}
+	armAlloc = allocs
+	mu.Unlock()
+	time.AfterFunc(settle, func() { check(g) })
+}
+
 // sample is the part of the runtime's memory statistics a trim decision
 // reads.
 type sample struct {
-	allocs, held, live uint64
+	allocs, alloc, live, free uint64
 }
 
-// excess is the heap the process holds beyond its live data: objects that
-// are garbage since the last collection, unused span space, and free pages
-// not yet returned.
+// excess is what a trim can give back: the objects allocated since the last
+// collection that are not part of the live data, and the free pages not yet
+// returned. Free space inside spans that still hold live objects is left
+// out. A collection keeps those spans, so counting them would trim again at
+// every settle and give back nothing.
 func (s sample) excess() uint64 {
-	if s.held <= s.live {
-		return 0
+	var garbage uint64
+	if s.alloc > s.live {
+		garbage = s.alloc - s.live
 	}
-	return s.held - s.live
+	return garbage + s.free
 }
 
-// read takes the statistics. runtime/metrics would avoid the brief stop of
-// ReadMemStats but costs about 28 KB of binary, and this runs only at the
-// edges of a burst. The live heap is not in MemStats: the last collection
-// set the next goal GOGC percent above it, and tuios leaves GOGC at 100, so
-// it is about half the goal.
+// read takes the statistics. The live heap is the one the last collection
+// marked. Half the heap goal is above it by half the stacks and globals,
+// about 0.45 MB in an idle daemon, and with GOGC=off the goal says nothing.
 func read() sample {
 	var ms runtime.MemStats
 	runtime.ReadMemStats(&ms)
+	live := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
+	metrics.Read(live)
 	return sample{
 		allocs: ms.TotalAlloc,
-		held:   ms.HeapInuse + ms.HeapIdle - ms.HeapReleased,
-		live:   ms.NextGC / 2,
+		alloc:  ms.HeapAlloc,
+		live:   live[0].Value.Uint64(),
+		free:   ms.HeapIdle - ms.HeapReleased,
 	}
 }

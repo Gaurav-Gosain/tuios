@@ -80,14 +80,11 @@ func (m *OS) prefixMenuGroups() []config.KeybindingGroup {
 		Spotlight: m.spotlight.on,
 		Minimized: -1,
 	})
-	seen, review, agentsTab := m.agentsSeen(), m.reviewSupported(), m.agentsPageAvailable()
+	seen, agentsTab := m.agentsSeen(), m.agentsPageAvailable()
 	out := groups[:0]
 	for _, g := range groups {
 		if !seen {
 			g.Bindings = slices.DeleteFunc(g.Bindings, config.IsAgentPrefixKeybinding)
-		}
-		if !review {
-			g.Bindings = slices.DeleteFunc(g.Bindings, config.IsReviewPrefixKeybinding)
 		}
 		if !agentsTab {
 			g.Bindings = slices.DeleteFunc(g.Bindings, config.IsAgentsSettingsPrefixKeybinding)
@@ -116,6 +113,10 @@ func (m *OS) checkAgentIntegrationCmd() tea.Cmd {
 	}
 	return func() tea.Msg {
 		env := integration.SystemEnv()
+		// Only Installed is read, and it needs no hook socket tool. Finding
+		// one runs nc or socat against a probe socket, a few hundred ms the
+		// menu's Agents section would wait for.
+		env.HookSocket = nil
 		for _, t := range integration.Targets() {
 			if fi, err := os.Stat(t.ConfigDir(env)); err != nil || !fi.IsDir() {
 				continue

@@ -19,7 +19,7 @@ func newStartAgentCommand() *cobra.Command {
 	var model, effort, permissionMode string
 	var env, grants []string
 	var workspace, readyTimeout int
-	var focus, clone, jsonOutput, printID bool
+	var focus, clone, jsonOutput, printID, noWait bool
 	cmd := &cobra.Command{
 		Use:   "start-agent [agent] [-- args...]",
 		Short: "Start an agent in a new pane and return once it is ready",
@@ -51,8 +51,8 @@ the host has none. --cwd or --repo name a directory on the host instead.
 The pane is not focused unless you pass --focus. --name gives it the name
 list-agents shows and -w takes, so you can address it as 'reviewer'.
 
---grants says what the agent may do through tuios: read, write, fan,
-files, task, respond, admin, or none. Without it the pane holds the default of
+--grants says what the agent may do through tuios: read, write, mail,
+fan, files, task, respond, admin, or none. Without it the pane holds the default of
 [agents.permissions]. Started from a pane without admin, it holds that
 pane's own grants. A pane can never give more than it holds.
 
@@ -74,7 +74,8 @@ Started from an agent pane, the new agent is that agent's child: list-agents
 shows its parent and the root of the chain, and the rail draws it under its
 parent. --parent names the parent for a script that runs outside the parent's
 pane, by its window id. A pane may name itself or a pane it could type into.
-You may name any agent pane. A chain stops at 8 agents.
+You may name any agent pane. A chain stops at 8 agents, or earlier when
+agents.max_depth sets a lower cap.
 
 --model, --effort and --permission-mode pass the harness's own flags for
 them, as its manifest names them ([launch]): for Claude Code, --model,
@@ -152,16 +153,16 @@ the id printed when the agent is not ready, and the command exits non-zero.`,
 				session: sessionName, agent: positional[0], args: extra, name: name, cwd: cwd, repo: repo, prompt: prompt, protocol: protocol,
 				env: callerEnv, explicitEnv: len(env) > 0, workspace: workspace, readyTimeout: readyTimeout, focus: focus, clone: clone,
 				grants: grants, task: task, parent: parent, model: model, effort: effort, permissionMode: permissionMode,
-				preset: preset, printID: printID,
+				preset: preset, printID: printID, noWait: noWait,
 			}, jsonOutput)
 		},
 	}
-	cmd.Flags().StringVarP(&sessionName, "session", "s", "", "Session to open the pane in, HOST:SESSION for another machine. Created when it does not exist (default: this pane's session, else the most recently active)")
+	addSessionFlag(cmd, &sessionName, "Session to open the pane in, HOST:SESSION for another machine. Created when it does not exist (default: this pane's session, else the most recently active)")
 	cmd.Flags().StringVar(&name, "name", "", "The pane's name, which list-agents shows and -w takes")
 	cmd.Flags().StringVar(&cwd, "cwd", "", "The directory the agent starts in (default: the calling pane's, else the focused pane's)")
 	cmd.Flags().StringVar(&repo, "repo", "", "A directory inside a repository: the agent starts in its main checkout")
 	cmd.Flags().BoolVar(&clone, "clone", false, "On another machine, clone this repository there when it has no checkout")
-	cmd.Flags().IntVar(&workspace, "workspace", 0, "The workspace to open the pane on (default: the current one)")
+	cmd.Flags().IntVar(&workspace, "workspace", 0, "The workspace to open the pane on (default: the calling pane's workspace, else the one the session shows)")
 	cmd.Flags().BoolVar(&focus, "focus", false, "Focus the new pane")
 	cmd.Flags().StringVar(&prompt, "prompt", "", "A first prompt, typed once the agent is ready")
 	cmd.Flags().StringVar(&parent, "parent", "", "The agent pane the new agent reports to, by window id (default: the agent pane this runs in)")
@@ -173,11 +174,11 @@ the id printed when the agent is not ready, and the command exits non-zero.`,
 	_ = cmd.RegisterFlagCompletionFunc("protocol", cobra.FixedCompletions([]string{"acp", "codex"}, cobra.ShellCompDirectiveNoFileComp))
 	cmd.Flags().IntVar(&readyTimeout, "ready-timeout", 0, "Milliseconds to wait for the agent to be ready (default 120000)")
 	cmd.Flags().StringArrayVar(&env, "env", nil, "Pass a variable to the agent: NAME for your own value, NAME=VALUE to set one. Repeatable. PATH is sent too, except to a session on another machine")
-	cmd.Flags().StringSliceVar(&grants, "grants", nil, "What the agent may do through tuios, comma separated: read, write, fan, files, task, respond, admin, or none (default: [agents.permissions], or the calling pane's own)")
+	cmd.Flags().StringSliceVar(&grants, "grants", nil, "What the agent may do through tuios, comma separated: read, write, mail, fan, files, task, respond, admin, or none (default: [agents.permissions], or the calling pane's own)")
 	cmd.Flags().StringVar(&preset, "preset", "", "Start from [agents.presets.NAME] of your config; the agent may then be left out")
 	cmd.Flags().BoolVar(&printID, "print-id", false, "Print only the new pane's full id")
-	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Output result as JSON")
-	_ = cmd.RegisterFlagCompletionFunc("session", completeSessionNames)
+	cmd.Flags().BoolVar(&noWait, "no-wait", false, "Return once the agent has started, without waiting for it to be ready; --prompt is typed once it is")
+	addJSONFlag(cmd, &jsonOutput)
 	_ = cmd.RegisterFlagCompletionFunc("grants", completeGrantNames)
 	return cmd
 }
@@ -207,6 +208,8 @@ type startAgentOptions struct {
 	preset string
 	// printID is --print-id.
 	printID bool
+	// noWait is --no-wait.
+	noWait bool
 }
 
 // startAgentEnv is the env start-agent sends to a target on host ("" for
@@ -349,9 +352,16 @@ func runStartAgent(o startAgentOptions, jsonOutput bool) error {
 			Window string `json:"window"`
 		} `json:"parent"`
 		TaskNote string `json:"task_note"`
+		PathFrom string `json:"path_from"`
+		Outcome  string `json:"outcome"`
 	}
 	if err := jsonx.Unmarshal(raw, &res); err != nil {
 		return errfmt.Errorf("failed to parse response: %w", err)
+	}
+	// This command sent its PATH, and the agent was not on it. Said on
+	// stderr, so --print-id still prints one line.
+	if !jsonOutput && res.PathFrom == "daemon" && params["env"] != nil {
+		fmt.Fprintln(os.Stderr, "The agent is not on this command's PATH. It was found on the PATH the daemon gives new panes, and runs with that PATH.")
 	}
 	switch {
 	case jsonOutput:
@@ -360,7 +370,7 @@ func runStartAgent(o startAgentOptions, jsonOutput bool) error {
 		}
 	case o.printID:
 		fmt.Println(res.WindowID)
-		if !res.Ready {
+		if !res.Ready && res.Outcome != "started" {
 			fmt.Fprintf(os.Stderr, "%s is not ready: %s\n", shortWindowID(res.WindowID), plainLine(res.Reason))
 		}
 	default:
@@ -380,9 +390,12 @@ func runStartAgent(o startAgentOptions, jsonOutput bool) error {
 		case res.TaskNote != "":
 			fmt.Println(plainLine(res.TaskNote))
 		}
-		if res.Ready {
+		switch {
+		case res.Outcome == "started":
+			fmt.Printf("%s started%s. Pane %s\n", who, t.on(), res.WindowID)
+		case res.Ready:
 			fmt.Printf("%s is ready: it reads %s%s. Pane %s\n", who, plainLine(res.ReadyBy), t.on(), res.WindowID)
-		} else {
+		default:
 			state := plainLine(res.State)
 			if res.BlockedBy != "" {
 				state += " (" + plainLine(res.BlockedBy) + ")"
@@ -394,13 +407,17 @@ func runStartAgent(o startAgentOptions, jsonOutput bool) error {
 		}
 		switch res.PromptStatus {
 		case "":
+		case "pending":
+			fmt.Println("The prompt is typed once the agent is ready.")
 		case "sent":
 			fmt.Println("The prompt was typed and taken.")
 		default:
 			fmt.Printf("The prompt is %s. %s\n", plainLine(res.PromptStatus), plainLine(res.PromptNote))
 		}
 	}
-	if !res.Ready || (res.PromptStatus != "" && res.PromptStatus != "sent") || (res.AfterReady != "" && res.AfterReady != "sent") {
+	started := res.Outcome == "started" || res.Ready
+	settled := func(status string) bool { return status == "" || status == "sent" || (o.noWait && status == "pending") }
+	if !started || !settled(res.PromptStatus) || !settled(res.AfterReady) {
 		return &statusError{code: 1}
 	}
 	return nil
@@ -427,6 +444,9 @@ func startAgentParams(o startAgentOptions, host string) map[string]any {
 	if o.workspace > 0 {
 		params["workspace"] = o.workspace
 	}
+	if o.noWait {
+		params["no_wait"] = true
+	}
 	if o.readyTimeout > 0 {
 		params["ready_timeout"] = o.readyTimeout
 	}
@@ -441,20 +461,11 @@ func startAgentParams(o startAgentOptions, host string) map[string]any {
 
 // expandAgentPreset asks this machine's daemon to merge a preset into params.
 func expandAgentPreset(preset string, params map[string]any) (map[string]any, error) {
-	client, err := dialVerb()
-	if err != nil {
-		return nil, err
-	}
-	defer client.Close()
-	raw, err := client.Call("agent-preset", map[string]any{"preset": preset, "params": params})
-	if err != nil {
-		return nil, explainVerbError("agent-preset", err)
-	}
 	var res struct {
 		Params map[string]any `json:"params"`
 	}
-	if err := jsonx.Unmarshal(raw, &res); err != nil {
-		return nil, errfmt.Errorf("failed to parse response: %w", err)
+	if err := localVerbInto("agent-preset", map[string]any{"preset": preset, "params": params}, 0, false, &res); err != nil {
+		return nil, err
 	}
 	return res.Params, nil
 }

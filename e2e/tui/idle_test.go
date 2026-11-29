@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/testutil"
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
@@ -81,7 +82,22 @@ type idleBudget struct {
 	// noSettle starts the window without waitIdleSettled, for a setup that
 	// times an event to land inside the window.
 	noSettle bool
+	// traced takes a runtime trace of the client for a second idle window
+	// after the counted one, and fails on any goroutine of tuios code that
+	// woke in it. The trace is a window of its own because the tracer wakes
+	// the client to flush its buffers, which the counted window must not see.
+	traced bool
 }
+
+// idleRuntimeSwitches is the context switch budget of a window in which tuios
+// code does not wake at all. Two wakeups of the Go runtime remain, and either
+// can land in a 10 s window: sysmon ends its deep sleep every 60 s
+// (forcegcperiod/2 in runtime/proc.go) and backs off over about 58 short
+// sleeps before it parks again, and a GC is forced every 2 min, which wakes
+// the mark workers, the sweeper and the scavenger. Measured with no tuios
+// goroutine waking: 10 to 140 in a window, plus about 10 for the SIGUSR1 that
+// reads the counters. See docs/perf.md.
+const idleRuntimeSwitches = 200
 
 // TestIdleCostStaysLow is the idle-cost regression guard for the whole program:
 // one client, three idle shells. Over a 10s idle window the client must write
@@ -95,13 +111,14 @@ type idleBudget struct {
 // Negative controls are in NEGATIVE_CONTROLS.md. In-process, tick work at idle
 // is guarded by BenchmarkIdleTick and TestIdleTickSkipsScans. See docs/perf.md.
 func TestIdleCostStaysLow(t *testing.T) {
+	requireReal(t, "asserts on OS processes (pids, signals, /proc)")
 	t.Run("clock off", func(t *testing.T) {
 		runIdleWindow(t, "[appearance.selection]\nosc52_write = \"on\"\n", idleBudget{
 			wire: idleWireBudget,
-			// The tick is armed only for a job that is due, and none is.
-			ticks: 2, work: 1,
-			tickerWakes: 1,
-			ctxsw:       400,
+			// No job is due, so no tick is armed and the frame ticker stays
+			// stopped. Only the runtime wakes the client.
+			ctxsw:  idleRuntimeSwitches,
+			traced: true,
 		}, nil, clipboardAtIdle)
 	})
 	t.Run("clock on", func(t *testing.T) {
@@ -110,10 +127,10 @@ func TestIdleCostStaysLow(t *testing.T) {
 		runIdleWindow(t, "[appearance]\nshow_clock = true\nclock_format = \"15:04:05\"\n", idleBudget{
 			// Ten clock frames, and they must go out.
 			wire: 4 * idleWireBudget, minWire: 100,
-			ticks: 2, work: 1,
-			// Was 10, one per clock frame.
-			tickerWakes: 1,
-			ctxsw:       400,
+			// The clock's frames go out through kickFlush and wake neither
+			// the tick nor the frame ticker. Was 10 ticker wakes, one per
+			// clock frame.
+			ctxsw: 400,
 		}, nil, nil)
 	})
 	t.Run("one late output", func(t *testing.T) {
@@ -139,12 +156,9 @@ func TestIdleCostStaysLow(t *testing.T) {
 		// A TML surface in a pane arms no timer and draws nothing while
 		// nothing changes it: the pane serves its cached content.
 		runIdleWindowOpts(t, "", startOpts{daemonDefault: true}, idleBudget{
-			wire:        idleWireBudget,
-			ticks:       2,
-			work:        1,
-			tickerWakes: 1,
+			wire: idleWireBudget,
 			// About 70 measured.
-			ctxsw: 400,
+			ctxsw: idleRuntimeSwitches,
 		}, tmlPaneAtIdle, nil)
 	})
 	t.Run("tml surface after motion", func(t *testing.T) {
@@ -152,11 +166,8 @@ func TestIdleCostStaysLow(t *testing.T) {
 		// end of its ttl: the frame timer ran while they played, and the
 		// window holds no timer at all.
 		runIdleWindowOpts(t, "[startup]\ndaemon = true\n\n[appearance]\nmotion = \"full\"\n", startOpts{daemonDefault: true}, idleBudget{
-			wire:        idleWireBudget,
-			ticks:       2,
-			work:        1,
-			tickerWakes: 1,
-			ctxsw:       400,
+			wire:  idleWireBudget,
+			ctxsw: idleRuntimeSwitches,
 		}, tmlMotionSettled, nil)
 	})
 	t.Run("minimized tml surface", func(t *testing.T) {
@@ -165,11 +176,9 @@ func TestIdleCostStaysLow(t *testing.T) {
 		// Before, each of the 20 patches composed a whole frame: 20 ticks,
 		// 20 ticker wakes and about 4000 context switches.
 		runIdleWindowOpts(t, "", startOpts{daemonDefault: true}, idleBudget{
-			wire:  idleWireBudget,
-			ticks: 2, work: 1,
-			tickerWakes: 1,
-			// About 400 measured, for the 20 patches.
-			ctxsw: 1200,
+			wire: idleWireBudget,
+			// About 400 measured, for the 20 patches, and 1300 at load 28.
+			ctxsw: 2000,
 		}, minimizedTMLPatched, nil)
 	})
 	t.Run("agent title on a hidden workspace", func(t *testing.T) {
@@ -177,11 +186,8 @@ func TestIdleCostStaysLow(t *testing.T) {
 		// than the one the client froze at. The rail follows the daemon's
 		// listing, and the difference between the two is not work to do.
 		runIdleWindowOpts(t, idleAgentTitleConfig, startOpts{daemonDefault: true}, idleBudget{
-			wire: idleWireBudget,
-			// Two or three measured. The setup's agent report leaves a due time.
-			ticks: 5, work: 1,
-			tickerWakes: 1,
-			ctxsw:       600,
+			wire:  idleWireBudget,
+			ctxsw: idleRuntimeSwitches,
 		}, hiddenAgentTitled, nil)
 	})
 	t.Run("agent spinner in a watched pane", func(t *testing.T) {
@@ -190,25 +196,104 @@ func TestIdleCostStaysLow(t *testing.T) {
 		// the same on a build without the agent's title on the row.
 		runIdleWindowOpts(t, idleAgentTitleConfig, startOpts{daemonDefault: true}, idleBudget{
 			wire:  idleWireBudget,
-			ticks: 2, work: 1,
-			tickerWakes: 1,
-			ctxsw:       2000,
+			ctxsw: 2000,
 		}, watchedAgentSpinning, nil)
 	})
-	t.Run("git section", func(t *testing.T) {
-		// The rail's git section reads the focused pane's repository every
-		// 2 s, and each reading composes a frame equal to the last one. That
-		// frame must not wake the frame ticker: it has nothing to write.
-		runIdleWindowOpts(t, idleGitConfig, startOpts{daemonDefault: true}, idleBudget{
-			wire: idleWireBudget,
-			// One tick for each reading's due time, about five.
-			ticks: 8, work: 1,
-			// Five, one per reading, when an equal frame woke it.
-			tickerWakes: 1,
-			// 260 to 300, and 1186 with an equal frame waking the ticker.
-			ctxsw: 600,
-		}, gitRepoPane, nil)
+	t.Run("live review", func(t *testing.T) {
+		// An open review watches the disk and reads nothing until a file it
+		// shows changes. Still, it costs what a still client costs.
+		var repo string
+		runIdleWindowOpts(t, "[startup]\ndaemon = true\n", startOpts{daemonDefault: true}, idleBudget{
+			wire:   idleWireBudget,
+			ctxsw:  idleRuntimeSwitches,
+			traced: true,
+		}, func(t *testing.T, term *tuitest.Terminal, base string) {
+			repo = liveReviewOpen(t, term, base)
+		}, func(t *testing.T, term *tuitest.Terminal, _ *wireRecorder) {
+			if err := os.WriteFile(filepath.Join(repo, "README"), []byte("hello\nIDLE-LIVE-EDIT\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := term.WaitForText("IDLE-LIVE-EDIT", uiTimeout); err != nil {
+				t.Fatalf("the open review never showed a write after the idle window: %v\n%s", err, term.Snapshot())
+			}
+			// The review takes every key, the harness's leader d included.
+			sendKeys(t, term, tuitest.Esc)
+			if err := term.WaitFor(func(s tuitest.Screen) bool { return !screenHas(s, "IDLE-LIVE-EDIT") }, uiTimeout); err != nil {
+				t.Fatalf("esc never closed the review: %v\n%s", err, term.Snapshot())
+			}
+		})
 	})
+	t.Run("git section", func(t *testing.T) {
+		// The rail's git section reads the focused pane's repository again
+		// only when its git folders change, or a pane prints. It used to read
+		// every 2 s: five ticks and 260 to 300 context switches a window.
+		var repo string
+		runIdleWindowOpts(t, idleGitConfig, startOpts{daemonDefault: true}, idleBudget{
+			wire:   idleWireBudget,
+			ctxsw:  idleRuntimeSwitches,
+			traced: true,
+		}, func(t *testing.T, term *tuitest.Terminal, base string) {
+			repo = gitRepoPane(t, term, base)
+		}, func(t *testing.T, term *tuitest.Terminal, _ *wireRecorder) {
+			gitBranchMovedOutside(t, term, repo)
+		})
+	})
+	t.Run("files git marks", func(t *testing.T) {
+		// The files section's git marks run git status when something they
+		// show changes, and never on a timer. An idle client over a repository
+		// with changes costs what a still client costs.
+		var repo string
+		runIdleWindowOpts(t, idleFilesGitConfig, startOpts{daemonDefault: true}, idleBudget{
+			wire:   idleWireBudget,
+			ctxsw:  idleRuntimeSwitches,
+			traced: true,
+		}, func(t *testing.T, term *tuitest.Terminal, base string) {
+			repo = filesGitPane(t, term, base)
+		}, func(t *testing.T, term *tuitest.Terminal, _ *wireRecorder) {
+			// A file made outside every pane: only the watch can bring it.
+			if err := os.WriteFile(filepath.Join(repo, "outside.txt"), []byte("x\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := term.WaitFor(func(s tuitest.Screen) bool {
+				mark, _ := railGitMarkOf(s, "outside.txt")
+				return mark == "U"
+			}, uiTimeout); err != nil {
+				t.Fatalf("the files section never marked a file made outside the panes: %v\n%s", err, term.Snapshot())
+			}
+		})
+	})
+}
+
+// idleFilesGitConfig is the rail with its files section, in a daemon session.
+const idleFilesGitConfig = `[startup]
+daemon = true
+
+[appearance.sidebar]
+enabled = true
+position = "left"
+width = 28
+sections = "sessions,files"
+`
+
+// filesGitPane puts the focused pane in a new repository with one modified
+// file, waits for the files section to mark it, and returns the repository's
+// path.
+func filesGitPane(t *testing.T, term *tuitest.Terminal, _ string) string {
+	t.Helper()
+	dir := testutil.GitRepo(t)
+	if err := os.WriteFile(filepath.Join(dir, "README"), []byte("changed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	enterTerminalMode(t, term)
+	runInShell(t, term, "cd "+dir+` && printf '\033]7;file://%s\033\\%s\n' "$PWD" mar""ked`, "marked", uiTimeout)
+	leaveTerminalMode(t, term)
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		mark, _ := railGitMarkOf(s, "README")
+		return mark == "M" && !strings.Contains(s.Text(), "Window management mode")
+	}, uiTimeout); err != nil {
+		t.Fatalf("the files section never marked the changed file: %v\n%s", err, term.Snapshot())
+	}
+	return dir
 }
 
 // idleGitConfig is the rail with its git section, in a daemon session: a
@@ -223,9 +308,29 @@ width = 28
 sections = "sessions,git"
 `
 
-// gitRepoPane puts the focused pane in a new repository and waits for the
-// rail's git section to show it.
-func gitRepoPane(t *testing.T, term *tuitest.Terminal, base string) {
+// liveReviewOpen puts the focused pane in a repository with one changed
+// file, opens the review on it, and waits for it to say it is live. It
+// returns the repository's path.
+func liveReviewOpen(t *testing.T, term *tuitest.Terminal, _ string) string {
+	t.Helper()
+	dir := testutil.GitRepo(t)
+	if err := os.WriteFile(filepath.Join(dir, "README"), []byte("hello\nIDLE-LIVE-FIRST\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	enterTerminalMode(t, term)
+	runInShell(t, term, "cd "+dir+` && printf '%s\n' mar""ked`, "marked", uiTimeout)
+	if err := term.SendKeys(tuitest.Ctrl('b'), "v"); err != nil {
+		t.Fatalf("open the review: %v", err)
+	}
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return screenHas(s, "IDLE-LIVE-FIRST", "live") }, uiTimeout); err != nil {
+		t.Fatalf("the review never opened live: %v\n%s", err, term.Snapshot())
+	}
+	return dir
+}
+
+// gitRepoPane puts the focused pane in a new repository, waits for the
+// rail's git section to show it, and returns the repository's path.
+func gitRepoPane(t *testing.T, term *tuitest.Terminal, base string) string {
 	t.Helper()
 	dir := filepath.Join(base, "repo")
 	if err := os.Mkdir(dir, 0o700); err != nil {
@@ -241,6 +346,69 @@ func gitRepoPane(t *testing.T, term *tuitest.Terminal, base string) {
 		return railHeaderRow(s, "git") >= 0 && !strings.Contains(s.Text(), "Window management mode")
 	}, uiTimeout); err != nil {
 		t.Fatalf("the git section never showed the repository: %v\n%s", err, term.Snapshot())
+	}
+	return dir
+}
+
+// gitBranchMovedOutside checks out a new branch in repo from outside every
+// pane, so no pane prints, and waits for the rail to show it. With no poll,
+// the watch on the git folder is what can bring it.
+func gitBranchMovedOutside(t *testing.T, term *tuitest.Terminal, repo string) {
+	t.Helper()
+	if out, err := exec.Command("git", "-C", repo, "checkout", "-q", "-b", "moved-outside").CombinedOutput(); err != nil {
+		t.Fatalf("git checkout: %v: %s", err, out)
+	}
+	if err := term.WaitForText("moved-outside", uiTimeout); err != nil {
+		t.Fatalf("the git section never showed a branch checked out outside the panes: %v\n%s", err, term.Snapshot())
+	}
+}
+
+// gitPollInterval is the git_refresh_ms of TestGitSectionPollsWithoutAWatch.
+const gitPollInterval = time.Second
+
+// TestGitSectionPollsWithoutAWatch checks the fallback of the rail's git
+// section. Where the watch on the git folders cannot start (no watch on the
+// platform, the inotify limit, a folder that refuses one), the section reads
+// every git_refresh_ms. The watch fails on its own goroutine, after the
+// message that asked for it. Before the fix nothing woke the update loop
+// then, so a client that got no other message armed no tick, and a commit
+// made outside the panes never reached the rail.
+//
+// The knob git_watch_fail holds the failure until the test removes its file,
+// so it lands after the client has gone quiet. Negative control in
+// NEGATIVE_CONTROLS.md.
+func TestGitSectionPollsWithoutAWatch(t *testing.T) {
+	requireReal(t, "signals the client for its counters")
+	base := t.TempDir()
+	writeConfig(t, base, idleGitConfig+fmt.Sprintf("git_refresh_ms = %d\n", gitPollInterval.Milliseconds()))
+	hold := filepath.Join(base, "git-watch-hold")
+	if err := os.WriteFile(hold, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	statsPath := filepath.Join(base, "tickstats")
+	term := startIn(t, base, startOpts{daemonDefault: true, env: []string{
+		knob("git_watch_fail=" + hold),
+		"TUIOS_STATS_FILE=" + statsPath,
+	}})
+	waitBoot(t, term)
+	newWindow(t, term)
+	waitWindowCount(t, term, 1, "opening a shell")
+	repo := gitRepoPane(t, term, base)
+	if err := term.WaitStable(uiTimeout); err != nil {
+		t.Fatalf("screen never settled: %v\n%s", err, term.Snapshot())
+	}
+	waitIdleSettled(t, term.Pid(), statsPath)
+
+	// From here the client gets no message but what the fix sends.
+	if err := os.Remove(hold); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "-C", repo, "checkout", "-q", "-b", "moved-outside").CombinedOutput(); err != nil {
+		t.Fatalf("git checkout: %v: %s", err, out)
+	}
+	// One interval to the next reading, and slack for a loaded machine.
+	if err := term.WaitForText("moved-outside", gitPollInterval+4*time.Second); err != nil {
+		t.Fatalf("with no watch, the git section never showed a branch checked out outside the panes: %v\n%s", err, term.Snapshot())
 	}
 }
 
@@ -374,7 +542,7 @@ func minimizedTMLPatched(t *testing.T, term *tuitest.Terminal, base string) {
 	t.Helper()
 	tmlPaneAtIdle(t, term, base)
 	surface, _ := tmlSurfaceOf(t, base, "")
-	toWindowMode(t, term)
+	toWindowMode(t, term, base)
 	if err := term.SendKeys("m"); err != nil {
 		t.Fatalf("send m: %v", err)
 	}
@@ -461,6 +629,21 @@ func runIdleWindowOpts(t *testing.T, config string, o startOpts, budget idleBudg
 	statsPath := filepath.Join(base, "tickstats")
 	o.out = wire
 	o.env = append(o.env, "TUIOS_STATS_FILE="+statsPath)
+	pprofPort := 0
+	wakeDir := ""
+	if budget.traced {
+		pprofPort = freePort(t)
+		o.args = append(o.args, "--pprof", fmt.Sprintf("127.0.0.1:%d", pprofPort))
+		// A marmot build has no runtime trace. Its runtime writes a wakeup
+		// trace per process into this folder instead. gc ignores it.
+		wakeDir = filepath.Join(base, "wakeups")
+		if err := os.Mkdir(wakeDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		o.env = append(o.env, "MARMOT_TRACE=wakeups="+wakeDir+string(filepath.Separator))
+	}
+	// The client as it ships, with no test knob that counts its writes.
+	o.noSettleProbe = true
 	term := startIn(t, base, o)
 	waitBoot(t, term)
 
@@ -524,6 +707,16 @@ func runIdleWindowOpts(t *testing.T, config string, o startOpts, budget idleBudg
 	}
 	if len(over) > 0 {
 		t.Fatalf("idle window over budget:\n  %s\n%s", strings.Join(over, "\n  "), term.Snapshot())
+	}
+	if budget.traced {
+		woke, sites, traced := tuiosWakeups(t, pprofPort, idleWindow)
+		if !traced {
+			woke, sites = marmotWakeups(t, pid, wakeDir, idleWindow)
+		}
+		t.Logf("traced idle window %v: %d goroutine wakeups in tuios code", idleWindow, woke)
+		if woke > 0 {
+			t.Fatalf("goroutines of tuios code woke %d times in an idle window:\n  %s", woke, strings.Join(sites, "\n  "))
+		}
 	}
 	if after != nil {
 		after(t, term, wire)
@@ -718,10 +911,11 @@ func readTickStats(t *testing.T, path string) (ticks, work, render uint64) {
 // at one second the open window counts ten ticks of the view, and the check
 // fails.
 func TestAgentsViewOpenAddsNoIdleCost(t *testing.T) {
+	requireReal(t, "asserts on OS processes (pids, signals, /proc)")
 	base := t.TempDir()
 	wire := &wireRecorder{}
 	statsPath := filepath.Join(base, "tickstats")
-	term := startIn(t, base, startOpts{daemonDefault: true, out: wire, env: []string{"TUIOS_STATS_FILE=" + statsPath}})
+	term := startIn(t, base, startOpts{daemonDefault: true, out: wire, env: []string{"TUIOS_STATS_FILE=" + statsPath}, noSettleProbe: true})
 	waitBoot(t, term)
 	newWindow(t, term)
 	newWindow(t, term)

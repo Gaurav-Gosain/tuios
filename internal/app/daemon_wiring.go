@@ -143,6 +143,12 @@ func (m *OS) WireDaemonClient(client *session.TUIClient) {
 			clientLog("ClientEventChan full, displaced an event for plugin approvals")
 		}
 	})
+	// A prompt opened or closed. See prompt.go.
+	client.OnPrompt(func(p session.PromptPayload) {
+		if m.QueueClientEvent(ClientEvent{Type: "prompt", Prompt: p}) {
+			clientLog("ClientEventChan full, displaced an event for a prompt")
+		}
+	})
 	// A plugin's cells or notice. See plugin_ui.go.
 	client.OnPluginUI(func(p session.PluginUIPayload) {
 		if p.Notice == "" && m.queuePluginCells(p) {
@@ -385,8 +391,6 @@ func (m *OS) adoptEmptySessionVersion(state *session.SessionState) {
 	// builds from here on is news.
 	m.treeSeen = nil
 	m.treeDerived = nil
-	m.sessionTreeOpsOff = state != nil && !state.LayoutTreeOps
-	m.sessionScratchWSOff = state != nil && !state.ScratchWorkspaces
 	// The tiling and the layout mode are the session's too, and
 	// RestoreFromState, which takes them for a session with windows, does not
 	// run for one without. Kept from the session just left, a tiled client

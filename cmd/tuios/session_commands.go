@@ -7,10 +7,10 @@ import (
 	"log"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"charm.land/lipgloss/v2/table"
 	"github.com/Gaurav-Gosain/tuios/internal/app"
@@ -18,8 +18,8 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/debuglog"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/hooks"
-	"github.com/Gaurav-Gosain/tuios/internal/input"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/localclient"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -61,13 +61,7 @@ func runAttach(sessionName string, createIfMissing bool) error {
 	if !session.IsDaemonRunning() {
 		// Said before the daemon starts, because afterwards the sessions simply
 		// exist and the user is left to work out where they came from.
-		if reportSavedSessionsBeforeStart() == 0 && sessionName == "" {
-			// An unnamed attach against an empty daemon opens a new session:
-			// that is what the daemon has always done, and it is the only thing
-			// left that gets the user to a terminal. Say so rather than let a
-			// session appear unannounced.
-			fmt.Println("No saved sessions to restore. Opening a new one.")
-		}
+		session.ReportBeforeStart(os.Stdout, sessionName)
 		if err := ensureDaemon(); err != nil {
 			return err
 		}
@@ -101,28 +95,6 @@ func focusBeforeAttach(sessionName, window string) {
 	}); err != nil {
 		log.Printf("startup.window: cannot focus %q in session %q: %v", window, sessionName, err)
 	}
-}
-
-// reportSavedSessionsBeforeStart says what is about to be brought back, and
-// returns how many. It is said before the daemon starts because afterwards the
-// sessions simply exist, and the user is left to guess where they came from.
-func reportSavedSessionsBeforeStart() int {
-	infos, err := session.ListResurrectableInfos()
-	if err != nil || len(infos) == 0 {
-		return 0
-	}
-
-	names := make([]string, 0, len(infos))
-	for _, info := range infos {
-		names = append(names, info.Name)
-	}
-	noun := "sessions"
-	if len(names) == 1 {
-		noun = "session"
-	}
-	fmt.Printf("Restoring %d saved %s: %s.\n", len(names), noun, strings.Join(truncateList(names, 12), ", "))
-	fmt.Printf("%s: %s.\n", session.RestoredTag, session.RestoredNote)
-	return len(names)
 }
 
 // attachNotices are what ensureAttachTarget found to say about the session.
@@ -361,10 +333,6 @@ func runNewSessionInSpace(sessionName, space string, detach bool) error {
 	if err := ensureDaemon(); err != nil {
 		return err
 	}
-	client, err := dialVerb()
-	if err != nil {
-		return err
-	}
 	params := map[string]any{"space": space, "window": detach}
 	if sessionName != "" {
 		params["name"] = sessionName
@@ -372,10 +340,9 @@ func runNewSessionInSpace(sessionName, space string, detach bool) error {
 	if newSessionDir != "" {
 		params["cwd"] = newSessionDir
 	}
-	raw, err := client.Call("new-session", params)
-	_ = client.Close()
+	raw, err := localVerb("new-session", params, 0, false)
 	if err != nil {
-		return explainVerbError("new-session", err)
+		return err
 	}
 	var res struct {
 		Session string `json:"session"`
@@ -424,9 +391,7 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 		fmt.Println("Debug mode enabled")
 	}
 
-	userConfig := loadAndApplyConfig()
-
-	app.SetInputHandler(input.HandleInput)
+	userConfig, settings := loadAndApplyConfig()
 
 	keybindRegistry := config.NewKeybindRegistry(userConfig)
 
@@ -434,7 +399,7 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 	hostCaps := app.GetHostCapabilities()
 
 	// Build client capabilities from detected host capabilities
-	clientCaps := app.ClientCapabilitiesOf(hostCaps)
+	clientCaps := app.ClientCapabilitiesOf(hostCaps, settings.ImageSymbols)
 	clientLogf("[CLIENT] Capabilities: cell=%dx%d, kitty=%v, sixel=%v, term=%s",
 		clientCaps.CellWidth, clientCaps.CellHeight, clientCaps.KittyGraphics, clientCaps.SixelGraphics, clientCaps.TerminalName)
 
@@ -457,6 +422,7 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 	// The person is at this terminal, so the live upgrade dialog shows here
 	// and takes their keys. See internal/app/upgrade_confirm.go.
 	client.UpgradeDialog = true
+	client.PluginDialog = true
 	if host == "" && createNew {
 		// tuios new may supply --cwd. The daemon ignores the directory if
 		// this attach finds a session that already exists.
@@ -498,12 +464,6 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 		sessionName = generateUniqueSessionName(client.AvailableSessionNames())
 	}
 
-	// An older daemon reads no -d and attaches beside the other clients.
-	// Said before the TUI takes the screen, so the person knows why.
-	if client.DetachOthers && !client.DaemonDetachesOthers() {
-		fmt.Fprintln(os.Stderr, "Warning: the daemon is older than this tuios and ignores -d. The other clients stay attached. Run 'tuios restart-server' and attach again to use -d.")
-	}
-
 	clientLogf("[CLIENT] Attaching to session '%s' (createNew=%v)", sessionName, createNew)
 	state, err := client.AttachSession(sessionName, createNew, width, height)
 	if err != nil {
@@ -542,13 +502,13 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 	clientLogf("[CLIENT] Starting read loop")
 	client.StartReadLoop()
 
-	prw := app.NewPostRenderWriter(os.Stdout)
-
-	initialOS := app.NewOS(app.OSOptions{
+	c := localclient.New(localclient.Stdio(), app.OSOptions{
 		Client:          app.ClientLocal,
 		KeybindRegistry: keybindRegistry,
 		UserConfig:      userConfig,
 		ShowKeys:        interfaceFlags.ShowKeys,
+		Overrides:       flagOverrides(),
+		Settings:        settings,
 		// The size this client told the daemon, so the restored windows are
 		// tiled into a real box rather than a zero one the first WindowSizeMsg
 		// then has to undo. The servers have always passed theirs.
@@ -563,38 +523,22 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 		AfterUpgrade:        afterUpgradeFor(host),
 		FollowUpgrades:      host == "",
 		AttachedHost:        host,
-		// One writer for the terminal: frames, kitty and sixel sequences all
-		// serialize on it. Left nil, the passthroughs open their own /dev/tty
-		// and nothing can order their writes against a frame.
-		GraphicsOutput: prw,
-	})
-	initialOS.PostRenderWriter = prw
-	// Sixel images follow the frame they sit on, in the same write.
-	initialOS.ConnectFrameWriter(prw)
-
-	// Everything the daemon sends an attached client, queued for Update. The
-	// same call the SSH server and tuios-web make.
-	initialOS.WireDaemonClient(client)
-
-	initialOS.RestoreAttachedSession(state)
-
-	// The shared list, then the one option that is this transport's: the
-	// writer every frame and every graphics sequence serialize on.
-	p := tea.NewProgram(initialOS, append(app.ProgramOptions(), tea.WithOutput(prw))...)
-	initialOS.BindProgram(p)
+		HostResumeToken:     takeOuterResumeToken(),
+	}, state)
 
 	// A quit the event loop cannot carry out still has to end the process: a
 	// force-killed ssh client leaves a pty nobody drains, and the frame write
 	// that fills it is what wedges the loop. finish runs once the cleanup
 	// below is done, so a Ctrl+C during it cannot leave the terminal raw. See
 	// armSignalQuit.
-	runReturned, finish := armSignalQuit(p)
+	runReturned, finish := armSignalQuit(c.Program)
 
 	// See withoutHardTabs: tmux drops the background under a tab.
 	restoreTabs := withoutHardTabs()
-	finalModel, err := p.Run()
+	finalModel, err := c.Run()
 	runReturned()
 	restoreTabs()
+	c.Close()
 
 	reason := app.ExitNormal
 	// The client may have switched sessions since it attached, so the name to
@@ -629,10 +573,7 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 		if reason == app.ExitNormal && !killed {
 			finalOS.SyncStateToDaemon()
 		}
-		finalOS.Cleanup()
-		// The OSC 7501 records this client left on the terminal.
-		_, _ = os.Stdout.WriteString(finalOS.HostProgramStatusClear())
-		_, _ = os.Stdout.WriteString(finalOS.DnDHostClear())
+		c.Finish(finalOS)
 	}
 
 	_ = client.Close()
@@ -775,15 +716,9 @@ func printServerLine(socketPath string) {
 
 // runListClients prints the daemon's current client connections.
 func runListClients(jsonOutput bool) error {
-	client, err := dialVerb()
+	raw, err := localVerb("list-clients", nil, 0, false)
 	if err != nil {
 		return err
-	}
-	defer func() { _ = client.Close() }()
-
-	raw, err := client.Call("list-clients", nil)
-	if err != nil {
-		return explainVerbError("list-clients", err)
 	}
 	var listed struct {
 		Clients []session.ClientInfo `json:"clients"`
@@ -824,15 +759,9 @@ func runListSessions(jsonOutput bool) error {
 		return listSavedSessions(diag, jsonOutput)
 	}
 
-	client, err := dialVerb()
+	raw, err := localVerb("list-sessions", nil, 0, false)
 	if err != nil {
 		return err
-	}
-	defer func() { _ = client.Close() }()
-
-	raw, err := client.Call("list-sessions", nil)
-	if err != nil {
-		return explainVerbError("list-sessions", err)
 	}
 	var listed struct {
 		Sessions []session.SessionInfo `json:"sessions"`
@@ -881,7 +810,7 @@ func runListSessions(jsonOutput bool) error {
 		}
 		rowsBySpace[s.Space] = append(rowsBySpace[s.Space], []string{
 			name,
-			fmt.Sprintf("%d", s.WindowCount),
+			lsWindowsText(max(0, s.WindowCount-session.RailPanes(s.Windows)), session.ScratchPanes(s.Windows)),
 			status,
 			formatTimeAgo(s.Created),
 			formatTimeAgo(s.LastActive),
@@ -934,7 +863,7 @@ func listSavedSessions(diag session.DaemonDiagnosis, jsonOutput bool) error {
 		for _, info := range infos {
 			rowsBySpace[info.Space] = append(rowsBySpace[info.Space], []string{
 				info.Name,
-				fmt.Sprintf("%d", info.WindowCount),
+				lsWindowsText(info.WindowCount, info.Scratch),
 				session.SavedTag,
 				"-",
 				formatTimeAgo(savedUnix(info.SavedAt)),
@@ -990,6 +919,21 @@ func renderSpaceGroups(rowsBySpace map[string][][]string) string {
 		groups = append(groups, renderSessionTable(loose))
 	}
 	return strings.Join(groups, "\n\n")
+}
+
+// lsWindowsText is a session's WINDOWS cell, with its scratch panes named
+// apart: "2", "1 pane + 1 scratch", "1 scratch pane". The navigator uses the
+// same words for a session's panes.
+// A plain count is unchanged, so a session with no scratch pane reads as it
+// always did.
+func lsWindowsText(total, scratch int) string {
+	switch {
+	case scratch <= 0:
+		return strconv.Itoa(total)
+	case scratch >= total:
+		return plural.Count(scratch, "scratch pane")
+	}
+	return plural.Count(total-scratch, "pane") + " + " + strconv.Itoa(scratch) + " scratch"
 }
 
 // renderSessionTable draws the session listing. Both listings use it so a
@@ -1284,7 +1228,9 @@ func runDaemon(foreground, disableAutoRestore bool) error {
 	daemonCfg.DisableAutoRestore = disableAutoRestore
 	daemon := session.NewDaemon(daemonCfg)
 
-	return daemon.Run()
+	err := daemon.Run()
+	session.RemoveTempFolders()
+	return err
 }
 
 // foregroundDaemonConfig is the configuration of the daemon this process

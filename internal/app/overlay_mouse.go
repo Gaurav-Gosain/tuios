@@ -66,7 +66,7 @@ func (m *OS) OverlayMouseClick(x, y int, right bool) (bool, tea.Cmd) {
 	}
 
 	h, ok := m.overlayHitAt(x, y)
-	if !ok || h.Kind == "inbox" && m.inboxCovered() {
+	if !ok || h.Kind == "inbox" && m.inboxCovered() || h.Kind == overlayKindFiles && m.filesCovered() {
 		// Clicked outside every panel, or on the agents view outside the
 		// panel over it: dismiss the frontmost. The row under the pointer
 		// is not selected.
@@ -81,10 +81,20 @@ func (m *OS) OverlayMouseClick(x, y int, right bool) (bool, tea.Cmd) {
 	// second one goes. See cockpit.go.
 	if h.Kind == "inbox" {
 		if right {
+			// A right click on the thread's selection offers what to do
+			// with it. See cockpit_mouse.go.
+			m.OpenCockpitSelectionMenu(x, y)
 			return true, nil
 		}
 		cmd, _ := m.CockpitClick(x, y)
 		return true, cmd
+	}
+	// The Files view fills the screen the same way. See files_view_mouse.go.
+	if h.Kind == overlayKindFiles {
+		if right {
+			return true, nil
+		}
+		return true, m.FilesClick(x, y)
 	}
 
 	// A click on the open draft of the panel places its cursor or selects.
@@ -178,6 +188,10 @@ func (m *OS) OverlayMouseMotion(x, y int) bool {
 		}
 		return true
 	}
+	if h.Kind == overlayKindFiles {
+		m.FilesMotion(x)
+		return true
+	}
 	lx, ly := x-h.OriginX, y-h.OriginY
 	if h.Kind == "accent" {
 		// Only a held button paints in the picker. Bare hover must not, or the
@@ -199,46 +213,26 @@ func (m *OS) OverlayMouseMotion(x, y int) bool {
 // only, never activates: the theme picker's live preview counts as selection
 // because that is what its keyboard selection does too.
 func (m *OS) overlayRowHover(kind string, idx int) {
+	if p := listPickerOfKind(kind); p != nil {
+		// A hover cannot return a command; a preview runs its own frames.
+		_ = p.hover(m, idx)
+		return
+	}
 	switch kind {
 	case "settings":
-		m.SettingsSelected = idx
-	case "palette":
-		m.CommandPaletteSelected = idx
+		m.settingsList.Cursor = idx
 	case "keybinds":
-		m.KeybindMove(idx - m.KeybindSelected())
-	case "launcher":
-		m.LauncherSelected = idx
-	case "themepicker":
-		if idx != m.ThemePickerSelected {
-			m.ThemePickerMove(idx - m.ThemePickerSelected)
-		}
+		m.KeybindSelect(idx)
 	case "themeeditor":
-		m.themeEditor.cursor[m.themeEditor.tab] = idx
-	case "glyphpicker":
-		if idx != m.GlyphPickerSelected {
-			m.GlyphPickerMove(idx - m.GlyphPickerSelected)
-		}
-	case "effectpicker":
-		// Hover previews, as it does in the other two pickers. The command the
-		// move returns is dropped: hover cannot return one, and the preview is
-		// already running its own chain of frames, so there is nothing to start.
-		if idx != m.EffectPickerSelected {
-			_ = m.EffectPickerMove(idx - m.EffectPickerSelected)
-		}
+		m.themeEditor.lists[m.themeEditor.tab].Cursor = idx
 	case "dockeditor":
-		m.DockEditorSelected = idx
+		m.dockList.Cursor = idx
 	case "sectioneditor":
-		m.SectionEditorSelected = idx
-	case "session":
-		m.SessionSwitcherSelected = idx
+		m.sectionList.Cursor = idx
 	case "agentmail":
 		m.AgentMailSelect(idx)
 	case "inbox":
 		m.InboxSelect(idx)
-	case "workspace":
-		m.WorkspaceSwitcherSelected = idx
-	case "goto":
-		m.GotoPickerSelect(idx)
 	case overlayKindBuffers:
 		m.BufferChooserSelect(idx)
 	case overlayKindTransfers:
@@ -251,32 +245,27 @@ func (m *OS) overlayRowHover(kind string, idx int) {
 		m.IntegrationAskSelect(idx)
 	case "navigator":
 		m.NavigatorSelect(idx)
-	case "aggregate":
-		m.AggregateViewSelected = idx
-	case "layout":
-		m.LayoutPickerSelected = idx
-	case "hostpicker":
-		m.HostPickerSelected = idx
 	case "quit":
-		m.QuitMenuSelected = idx
+		m.quitList.Select(idx, len(m.QuitMenuItems), listOverlayRows)
 	case "sessionclose":
-		m.SessionCloseSelected = idx
+		m.closeList.Select(idx, m.sessionCloseRowCount(), m.sessionCloseRowCount())
 	case overlayKindRestart:
 		if m.restart.phase == restartConfirm {
-			m.restart.selected = idx
+			m.restart.list.Cursor = idx
 		}
 	case overlayKindLogs:
-		m.LogSelected = idx
+		m.logList.Cursor = idx
 	case "filedialog":
 		// Hover moves the cursor onto the answer under the pointer. It cannot
 		// run one: the dialog is answered by a click or by enter, and a pointer
 		// crossing the rows on its way somewhere else must not delete a file.
-		m.filePrompt.Selected = idx
+		m.filePrompt.List.Cursor = idx
 	}
 }
 
 // OverlayMouseRelease ends any in-progress overlay drag.
 func (m *OS) OverlayMouseRelease() {
+	m.FilesRelease()
 	m.OverlayDrag.Active = false
 	m.accentDragging = false
 	m.accentDrag = accentHitNone
@@ -286,7 +275,7 @@ func (m *OS) OverlayMouseRelease() {
 // the topmost panel). Returns whether it was consumed.
 func (m *OS) OverlayMouseWheel(x, y int, up bool) bool {
 	h, ok := m.overlayHitAt(x, y)
-	if !ok || h.Kind == "inbox" && m.inboxCovered() {
+	if !ok || h.Kind == "inbox" && m.inboxCovered() || h.Kind == overlayKindFiles && m.filesCovered() {
 		// Off every panel, or on the view under a panel: the wheel moves the
 		// panel on top.
 		h, ok = m.overlayHitByKind(m.topmostOverlayKind())
@@ -297,6 +286,10 @@ func (m *OS) OverlayMouseWheel(x, y int, up bool) bool {
 	// A wheel move stops at the ends of a list. See listWraps.
 	m.wheelMoving = true
 	defer func() { m.wheelMoving = false }()
+	if p := listPickerOfKind(h.Kind); p != nil {
+		_ = p.wheel(m, up)
+		return true
+	}
 	switch h.Kind {
 	case "help":
 		if up {
@@ -306,50 +299,32 @@ func (m *OS) OverlayMouseWheel(x, y int, up bool) bool {
 		}
 	case "settings":
 		m.SettingsMove(wheelDelta(up))
-	case "palette":
-		m.PaletteMove(wheelDelta(up))
 	case "keybinds":
 		m.KeybindMove(wheelDelta(up))
-	case "launcher":
-		m.LauncherMove(wheelDelta(up))
-	case "themepicker":
-		m.ThemePickerMove(wheelDelta(up))
-	case "glyphpicker":
-		m.GlyphPickerMove(wheelDelta(up))
-	case "effectpicker":
-		_ = m.EffectPickerMove(wheelDelta(up))
 	case "dockeditor":
 		m.DockEditorMove(wheelDelta(up))
 	case "sectioneditor":
 		m.SectionEditorMove(wheelDelta(up))
-	case "session":
-		m.SessionSwitcherMove(wheelDelta(up))
 	case "agentmail":
 		m.AgentMailMove(wheelDelta(up))
 	case "inbox":
 		m.CockpitWheel(x, y, up)
-	case "workspace":
-		n := len(FilterWorkspaceItems(m.WorkspaceSwitcherItems, m.WorkspaceSwitcherQuery))
-		m.WorkspaceSwitcherMove(wheelDelta(up), n)
-	case "goto":
-		m.GotoPickerMove(wheelDelta(up))
+	case overlayKindFiles:
+		m.FilesWheel(x, y, up)
 	case overlayKindBuffers:
 		m.BufferChooserMove(wheelDelta(up))
 	case overlayKindTransfers:
 		m.TransfersMove(wheelDelta(up))
 	case "navigator":
 		m.NavigatorMove(wheelDelta(up))
-	case "layout":
-		m.LayoutPickerMove(wheelDelta(up))
-	case "hostpicker":
-		m.HostPickerMove(wheelDelta(up))
-	case "aggregate":
-		// The one list overlay the wheel did nothing on.
-		m.AggregateViewMove(wheelDelta(up))
 	case "sessionclose":
 		m.SessionCloseMove(wheelDelta(up))
 	case overlayKindRestart:
-		m.DaemonRestartMove(wheelDelta(up))
+		if m.restart.scrollMax > 0 {
+			m.DaemonRestartScroll(3 * wheelDelta(up))
+		} else {
+			m.DaemonRestartMove(wheelDelta(up))
+		}
 	case "filedialog":
 		m.FileConfirmMove(wheelDelta(up))
 	case "accent":
@@ -392,8 +367,8 @@ func (m *OS) setOverlayTab(kind string, i int) {
 		// search gives way to it.
 		m.settingsSearch = settingsSearchState{}
 		m.SettingsCategory = i
-		m.SettingsSelected = 0
-		m.SettingsScroll = 0
+		m.settingsList.Cursor = 0
+		m.settingsList.Scroll = 0
 	case "keybinds":
 		m.KeybindSetTab(i)
 	case "themeeditor":
@@ -419,9 +394,12 @@ func (m *OS) stepOverlayTab(kind string, delta int) {
 
 // overlayRowClick handles a click on a body row of the given overlay.
 func (m *OS) overlayRowClick(kind string, row overlayRowHit, lx, ly int) tea.Cmd {
+	if p := listPickerOfKind(kind); p != nil {
+		return p.click(m, row.Idx)
+	}
 	switch kind {
 	case "settings":
-		m.SettingsSelected = row.Idx
+		m.settingsList.Cursor = row.Idx
 		items := m.settingsCurrentItems()
 		if row.Idx < len(items) {
 			switch items[row.Idx].Control {
@@ -452,47 +430,20 @@ func (m *OS) overlayRowClick(kind string, row overlayRowHit, lx, ly int) tea.Cmd
 			// activate hook (the Theme row opens the picker).
 			return m.SettingsActivate()
 		}
-	case "palette":
-		m.CommandPaletteSelected = row.Idx
-		return m.ActivateCommandPalette()
 	case "keybinds":
 		// Selecting only. Every row here is a finding to read, and the detail box
 		// under the list is the thing a click is asking for; there is no action to
 		// activate and nothing a stray click could change.
-		m.KeybindMove(row.Idx - m.KeybindSelected())
-	case "launcher":
-		// A click runs the row. Typing it out instead is a keyboard choice: the
-		// row has no second control to aim at, and inventing one would put a
-		// hit target on every line of a list a few thousand rows long.
-		m.LauncherSelected = row.Idx
-		return m.LauncherRun(row.Idx)
-	case "themepicker":
-		m.ThemePickerSelected = row.Idx
-		return m.ThemePickerApplySelection()
+		m.KeybindSelect(row.Idx)
 	case "themeeditor":
-		m.themeEditor.cursor[m.themeEditor.tab] = row.Idx
+		m.themeEditor.lists[m.themeEditor.tab].Cursor = row.Idx
 		m.ThemeEditorPick()
-	case "glyphpicker":
-		m.GlyphPickerSelected = row.Idx
-		return m.GlyphPickerApplySelection()
-	case "effectpicker":
-		m.EffectPickerSelected = row.Idx
-		return m.EffectPickerApplySelection()
 	case "dockeditor":
-		m.DockEditorSelected = row.Idx
+		m.dockList.Cursor = row.Idx
 		return m.DockEditorToggle()
 	case "sectioneditor":
-		m.SectionEditorSelected = row.Idx
+		m.sectionList.Cursor = row.Idx
 		return m.SectionEditorToggle()
-	case "session":
-		// A click activates, exactly like Enter on the selected row. Selecting
-		// only, as this used to, made the switcher the one list where a click
-		// did nothing visible, and it is why "clicking a session does not
-		// switch" was reportable at all.
-		m.SessionSwitcherSelected = row.Idx
-		m.sessionSwitcherActivate(row.Idx)
-		// A session on another machine opens off the Update goroutine.
-		return m.TakeSidebarCmd()
 	case "agentmail":
 		// A click opens, exactly like enter on the selected row.
 		m.AgentMailSelect(row.Idx)
@@ -515,12 +466,6 @@ func (m *OS) overlayRowClick(kind string, row overlayRowHit, lx, ly int) tea.Cmd
 		}
 		m.InboxSelect(row.Idx)
 		return m.InboxActivate()
-	case "workspace":
-		m.WorkspaceSwitcherSelected = row.Idx
-		m.WorkspaceSwitcherActivate(row.Idx)
-	case "goto":
-		m.GotoPickerSelect(row.Idx)
-		m.GotoPickerActivate()
 	case overlayKindBuffers:
 		return m.BufferChooserActivate(row.Idx)
 	case overlayKindTransfers:
@@ -545,32 +490,20 @@ func (m *OS) overlayRowClick(kind string, row overlayRowHit, lx, ly int) tea.Cmd
 			// A session on another machine opens off the Update goroutine.
 			return m.TakeSidebarCmd()
 		}
-	case "aggregate":
-		// The picker used to return no hit rows at all, so the one overlay whose
-		// entire purpose is choosing a window was the one that could not be
-		// clicked.
-		m.AggregateViewSelected = row.Idx
-		m.AggregateViewJump(row.Idx)
-	case "layout":
-		m.LayoutPickerSelected = row.Idx
-		m.layoutPickerActivate(row.Idx)
-	case "hostpicker":
-		m.HostPickerSelected = row.Idx
-		return m.hostPickerActivate(row.Idx)
 	case "quit":
-		m.QuitMenuSelected = row.Idx
+		m.quitList.Select(row.Idx, len(m.QuitMenuItems), listOverlayRows)
 		return m.QuitMenuActivate(row.Idx)
 	case "sessionclose":
-		m.SessionCloseSelected = row.Idx
+		m.closeList.Select(row.Idx, m.sessionCloseRowCount(), m.sessionCloseRowCount())
 		return m.SessionCloseActivate(row.Idx)
 	case overlayKindRestart:
 		return m.DaemonRestartActivate(row.Idx)
 	case "filedialog":
-		m.filePrompt.Selected = row.Idx
+		m.filePrompt.List.Cursor = row.Idx
 		return m.FileConfirmActivate(row.Idx)
 	case overlayKindLogs:
 		// A click opens the entry in full, exactly like enter on it.
-		m.LogSelected = row.Idx
+		m.logList.Cursor = row.Idx
 		m.LogViewerOpenSelected()
 	}
 	return nil
@@ -590,64 +523,38 @@ func settingsControlSpanContains(row overlayRowHit, lx, ly int) bool {
 	return ly >= left.Y0 && ly < left.Y1 && lx >= left.X0 && lx < row.Inc.X1
 }
 
-// sessionSwitcherActivate switches to the session at the given index of the
-// filtered switcher list and closes the switcher, mirroring its Enter binding.
-func (m *OS) sessionSwitcherActivate(idx int) {
-	selected, ok := m.SessionSwitcherTarget(idx)
-	if !ok {
-		return
-	}
-	if selected.IsCurrent {
-		m.ShowNotification("Already on this session", "info", m.Settings.NotificationDuration)
-	} else {
-		// By node, never by ID: a row under another machine carries a rail
-		// identity for an ID, and OpenSessionNode picks the connection. See #196.
-		m.OpenSessionNode(selected)
-	}
-	m.closeOverlay("session")
-}
-
 // layoutPickerActivate applies the layout at the given index of the filtered
 // picker list and closes the picker, mirroring its Enter binding.
 func (m *OS) layoutPickerActivate(idx int) {
-	filtered := FilterLayoutTemplates(m.LayoutPickerItems, m.LayoutPickerQuery)
+	filtered := m.layoutPickerRows()
 	if idx < 0 || idx >= len(filtered) {
 		return
 	}
 	selected := filtered[idx]
 	ApplyLayoutTemplate(selected, m)
 	m.ShowNotification("Layout applied: "+selected.Name, "success", m.Settings.NotificationDuration)
-	m.closeOverlay("layout")
+	m.CloseLayoutPicker()
 }
 
 // closeOverlay dismisses a specific floating overlay by kind.
 func (m *OS) closeOverlay(kind string) {
+	if p := listPickerOfKind(kind); p != nil {
+		// A click away has nowhere to return a command; the save a cancel
+		// returns is the same file the next save writes.
+		_ = p.close(m)
+		return
+	}
 	switch kind {
 	case "help":
 		m.ShowHelp = false
 		m.HelpCategory = -1
 		m.HelpSearchMode = false
-		m.HelpSearchQuery = ""
+		m.helpSearch.Set("")
 		m.HelpScrollOffset = 0
 	case "settings":
 		m.CloseSettings()
 	case "keybinds":
 		m.CloseKeybindManager()
-	case "palette":
-		m.CloseCommandPalette()
-	case "launcher":
-		m.CloseLauncher()
-	case "themepicker":
-		// Click-away leaves the previewed theme reverted, matching Esc.
-		m.CancelThemePicker()
-	case "glyphpicker":
-		// Click-away leaves the previewed set reverted, matching Esc.
-		m.CancelGlyphPicker()
-	case "effectpicker":
-		// Click-away closes without changing the row, matching Esc. There is no
-		// preview to revert: this picker previews by animating rather than by
-		// applying, so nothing was written on the way through.
-		m.CancelEffectPicker()
 	case "dockeditor":
 		// Click-away closes and keeps, matching Esc: the layout is already
 		// applied and saved.
@@ -655,19 +562,12 @@ func (m *OS) closeOverlay(kind string) {
 	case "sectioneditor":
 		// Click-away closes and keeps, for the same reason.
 		m.CloseSectionEditor()
-	case "session":
-		m.ShowSessionSwitcher = false
-		m.SessionSwitcherQuery = ""
-		m.SessionSwitcherSelected = 0
-		m.SessionSwitcherScroll = 0
 	case "agentmail":
 		m.CloseAgentMail()
 	case "inbox":
 		m.CloseInbox()
-	case "workspace":
-		m.CloseWorkspaceSwitcher()
-	case "goto":
-		m.CloseGotoPicker()
+	case overlayKindFiles:
+		m.CloseFilesView()
 	case overlayKindBuffers:
 		m.CloseBufferChooser()
 	case overlayKindTransfers:
@@ -691,14 +591,8 @@ func (m *OS) closeOverlay(kind string) {
 		// lands outside a panel is as often a miss as an intention, and a
 		// deleted screenshot cannot be got back.
 		m.CloseScreenshotPreview(false)
-	case "layout":
-		m.ShowLayoutPicker = false
-	case "hostpicker":
-		m.CloseHostPicker()
 	case "accent":
 		m.CloseAccentPicker()
-	case "aggregate":
-		m.ShowAggregateView = false
 	case "quit":
 		m.CloseQuitMenu()
 	case "sessionclose":

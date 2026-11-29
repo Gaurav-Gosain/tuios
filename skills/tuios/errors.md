@@ -10,6 +10,8 @@ out tells you to capture the pane. Read the whole error before retrying.
 Over the socket every failure carries a stable code in the error envelope:
 `invalid_request`, `unknown_verb`, `invalid_params`, `session_not_found`,
 `session_exists`, `window_not_found`, `no_windows`, `pty_not_found`,
+`lease_expired`, `plugin_needs_approval`, `plugin_admin_not_approved`,
+`plugin_id_shadowed`,
 `needs_client`, `option_not_found`, `command_failed`, `timeout`, `not_ready`,
 `agent_blocked`, `prompt_stalled`, `loop_refused`, `rate_limited`,
 `no_keyboard`, `forbidden`, `not_human`, `prompt_changed`, `not_resumable`,
@@ -17,12 +19,12 @@ Over the socket every failure carries a stable code in the error envelope:
 `full_screen`,
 `unsupported_harness`,
 `protocol_mismatch`, `unknown_host`, `host_unreachable`, `host_refused`,
-`unknown_pane`, `not_worktree`, `worktree_dirty`, `worktree_detached`, `worktree_nested`, `git_failed`, `fan_exists`,
+`pane_ended`, `unknown_pane`, `not_worktree`, `worktree_dirty`, `worktree_detached`, `worktree_nested`, `git_failed`, `fan_exists`,
 `repo_not_found`, `no_machine`, `branch_exists`, `not_repo`, `no_notes`, `hunk_changed`, `index_changed`,
-`whole_file_only`, `no_checkpoint`, `nothing_to_commit`,
+`whole_file_only`, `agent_writing`, `revert_changed`, `no_checkpoint`, `nothing_to_commit`, `no_trash`,
 `merge_conflict`, `checkout_dirty`, `no_remote`, `gh_unavailable`, `queue_full`,
-`task_held`, `no_task`,
-`no_buffer`, `risk_unacknowledged`, `edit_unreviewed`, `agents_disabled`, `busy`, `too_many_connections`,
+`task_held`, `task_done`, `no_task`, `attachment_too_large`, `attachment_limit`, `no_attachment`, `held`,
+`no_buffer`, `no_recording`, `risk_unacknowledged`, `edit_unreviewed`, `agents_disabled`, `busy`, `too_many_connections`,
 `no_file`, `file_exists`, `no_permission`, `hash_mismatch`, `source_changed`,
 `cross_device`, `disk_full`, `no_transfer`, `same_session`, `pane_not_movable`,
 `upgrade_refused`, `daemon_upgrading`, `invalid_tml`, `no_surface`, `too_many_surfaces`,
@@ -43,6 +45,10 @@ A retry without a change fails the same way, except for `busy`, `too_many_connec
 | `window_not_found` | The `-w` target matched no pane. The hint lists the panes. Run `tuios list-windows -s "$TUIOS_SESSION"` and use a name or an id from it. |
 | `no_windows` | The session has no panes. Open one with `tuios new-window`. |
 | `pty_not_found` | The pane's program has exited, so nothing can read or type there. Close the pane, or open a new one. |
+| `lease_expired` | An E frame on a `stream-pane` connection: you sent no L frame within the lease time, so the pane went back to the size its clients ask for. Send an L frame to hold the size again, and keep sending one before the lease runs out. |
+| `plugin_needs_approval` | A plugin's error in `tuios plugins list` or `tuios plugins info`: it waits for the person's approval on this machine and does not run. Ask the person (`tuios ask-human`); only they approve a plugin. |
+| `plugin_admin_not_approved` | A plugin's error: the approval does not cover its admin grant, or the files its commands name changed. Ask the person to run `tuios plugins approve ID --grant admin` in a terminal outside tuios. |
+| `plugin_id_shadowed` | A plugin's error: another plugin with the same id was found first, so this copy does not run. Remove one of the two, or give one a new id. |
 | `command_failed` | The attached client could not do what the verb asked. The message says why. |
 | `timeout` | A `wait-for` condition did not match in time. Read the pane with `capture-pane` before you wait again, then wait with a larger `--timeout`. |
 | `edit_unreviewed` | An allow for a held edit did not name in `edit_sha` the digest of the body the hold serves. Nothing was answered. Only the person allows an edit, from a client that shows its diff. |
@@ -59,16 +65,24 @@ A retry without a change fails the same way, except for `busy`, `too_many_connec
 | `no_keyboard` | `human` has no pane. Use `ask-human` or mail to `human`. |
 | `queue_full` | The pane already holds `[agents.queue] max` queued messages. Wait for the agent to take them, or drop one with `tuios queue rm`. |
 | `task_held` | Another pane holds the card you claimed. Nothing changed. Take another with `tuios task claim --next`, or wait for `task-changed` released. |
+| `held` | Another holder has the hold. Nothing changed. The message names the holder, the reason and the age. Wait with `tuios wait-for hold-released NAME`, or ask the holder. Do not release it with `--force` unless the person asks. |
+| `task_done` | You blocked a card that is done. Nothing changed. Move it to another stage first with `tuios task stage ID STAGE`. |
 | `no_task` | No card has that id, or `claim --next` found none open: every card is held, blocked or done. `tuios task ls` lists them. Stop, or wait for `task-changed` added. |
+| `attachment_too_large` | The file is over `[tasks] attachment_max_mib`, or the session's card files would be over `attachment_session_mib`. Nothing was attached. Attach a smaller file, or ask the person to raise the limit. |
+| `attachment_limit` | The card holds `[tasks] attachments_per_card` attachments. Nothing was attached. Detach one with `tuios task detach ID NAME` first. |
+| `no_attachment` | The card has no attachment by that name. Nothing changed. `tuios task attachments ID` lists the names. |
+| `no_recording` | From `record-pane stop` and `record-pane mark`: the pane is not being recorded, or its recording ended. Nothing changed. `tuios record-pane list` shows the recordings that run. |
 | `no_buffer` | From the paste buffer verbs: no buffer has that name, or there are no buffers. Nothing was read, pasted or deleted. `tuios list-buffers` shows the names. |
 | `busy` | The daemon had no room for the request now: other large requests held its memory, or the pane has not read the last large input. From `transfer-start`: another copy writes that path now. Nothing was done. Try again after a short wait, or when that copy ends. |
 | `too_many_connections` | The daemon already serves as many connections as it takes, and closed yours. Nothing was done. Close some clients or commands, then try again. |
 | `agents_disabled` | The person turned the agent features off with `[agents] enabled = false`, and the verb is one of them. Nothing was done. Do not retry. Tell the person. |
 | `not_repo` | From `review-diff` and `review-note`: no git repository is under the pane, or its process runs on another machine. Nothing was read. |
 | `no_notes` | From `send-review`: no unsent notes. Add one with `tuios review note`, or name sent ones with `--id` to send them again. |
-| `hunk_changed` | From `review-stage`: the file or the hunk is not in the diff now. Nothing was changed. Read the diff again with `review-diff` and the same `index` and `context`. |
+| `hunk_changed` | From `review-stage` or `review-revert`: the file or the hunk is not in the diff now as it was read. Nothing was changed. Read the diff again with `review-diff` and the same `index`, `base` and `context`. |
 | `index_changed` | From `review-stage` undo: the index changed after the call. Nothing was changed. Read the diff again. |
-| `whole_file_only` | From `review-stage`: a rename, a binary file or a very large file is staged only whole. Nothing was changed. Leave `hunk` and `lines` out. |
+| `whole_file_only` | From `review-stage`: a rename, a binary file or a very large file is staged only whole. Nothing was changed. Leave `hunk` and `lines` out. `review-revert` does not revert such a file. |
+| `agent_writing` | From `review-revert`: an agent that made a line of the hunk works now. Nothing was changed. Revert it once the agent is at rest, or send it a note with `review-note` and `send-review`. |
+| `revert_changed` | From `review-revert` undo: the file changed around the hunk since the revert, or the daemon no longer keeps that revert. Nothing was changed. Read the diff again with `review-diff`. |
 | `no_checkpoint` | From `checkpoint-diff` and `restore-checkpoint`: the pane has no checkpoint by that number. The hint lists the ones it has. Nothing was changed. |
 | `nothing_to_commit` | From `ship-commit`: the work tree has no change. From `ship-push` and `ship-pr`: the branch has no commit. Nothing was changed. |
 | `merge_conflict` | From `ship-merge`: the merge conflicted and was undone. The hint lists the files. Rebase the branch in the worktree, resolve them there, and merge again. |
@@ -76,6 +90,7 @@ A retry without a change fails the same way, except for `busy`, `too_many_connec
 | `no_remote` | From `ship-push` and `ship-pr`: no remote, or not the one named. Nothing was pushed. |
 | `gh_unavailable` | From `ship-pr` and `ship-status`: gh is not installed or not logged in. Nothing was pushed. Tell the person to run `gh auth login`. |
 | `forbidden` | Your pane's grants (`tuios --skill grants`), a link's policy on another machine, or sending as `human` from a pane. The message names what was needed. Tell the person; do not look for another way. |
+| `no_trash` | The machine has no trash that tuios can use, so a delete there removes the file for good. Tell the person. Delete only if they say so. |
 | `not_human` | Only the person may do this: `dismiss-attention`, `respond` (unless your pane holds `respond`) and `reply-approval`. Change your own state, or ask the person. |
 | `prompt_changed` | The prompt moved or was answered before `respond` landed. Nothing was pressed. |
 | `not_resumable` | The pane has no conversation `resume-agent` can bring back. Nothing was typed. |
@@ -88,6 +103,7 @@ A retry without a change fails the same way, except for `busy`, `too_many_connec
 | `unknown_host` | No host by that name. Names are matched exactly and never guessed. |
 | `host_unreachable` | The host is not answering: its link is down or does not answer. Nothing was queued except mail. `tuios hosts` says why. |
 | `host_refused` | The link is up and cannot take another connection. Close one. |
+| `pane_ended` | The window's pane ran on another machine and is gone for good: that machine's daemon no longer has it (it restarted), or the link stayed down past the time it was kept for. Nothing was sent. Do not retry: close the window and start the program again on that machine. `list-windows` shows it exited, with `host_ended` saying why. |
 | `unknown_pane` | A pane id on the far machine is gone. Drop it. |
 | `not_worktree`, `worktree_dirty`, `worktree_detached`, `worktree_nested`, `git_failed`, `repo_not_found` | From the worktree verbs and `start-agent`. A dirty worktree is left alone until you pass `--stash` or `--force`. A worktree on a detached HEAD holding commits no branch has is refused — removing it would lose those commits; commit them onto a branch, or pass `--force` to lose them. A worktree holding a nested git repository in an ignored or untracked path is refused — removing it would delete that repository with its history, and no stash can save it; remove the nested repository first, or pass `--force` to lose it. `repo_not_found` means that machine has no checkout of the origin: pass `--clone`. |
 | `no_machine` | From `place-agent`, and `start-agent -s any:` or `fan --host any`: no machine can start the agent now. The message gives each machine's reason. Fix one machine (sign the agent in, clone the repository, wait for an agent there to finish), or name a machine. Nothing was started. |
@@ -104,7 +120,7 @@ A retry without a change fails the same way, except for `busy`, `too_many_connec
 | `same_session`, `pane_not_movable` | From `move-window` with `to_session`: the window is already in that session, or it is a popup, a scratch pane, a TML pane or a pane on another machine. Nothing moved. |
 | `invalid_tml` | A TML document does not parse or validate. The error lists each problem with a JSON Pointer to the node and the fix. Run `tuios tml validate`. |
 | `no_surface` | No open TML surface has that id. It closed, or the id is wrong. |
-| `too_many_surfaces` | The caller holds as many open TML surfaces as it may: 8 for a pane, 32 per session for the callers outside the panes. Close one first. |
+| `too_many_surfaces` | The caller holds as many open TML surfaces as it may: one caller holds 8, and the person 32 per session. Close one first. |
 
 ## The exit codes of tuios cp
 

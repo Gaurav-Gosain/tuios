@@ -18,6 +18,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
 // The other views of a file in quick look.
@@ -34,6 +35,9 @@ const (
 	quickLookViewWords   = "words"
 	quickLookViewDiff    = "diff"
 	quickLookViewDetails = "details"
+	// quickLookViewChanges is a changed file's hunks in the Files view. See
+	// files_view_git.go.
+	quickLookViewChanges = "changes"
 	quickLookColGap      = 2
 	quickLookColMax      = 40
 )
@@ -182,6 +186,16 @@ func quickLookArchiveRows(entries []session.PreviewArchiveEntry, ascii bool) (ro
 func (m *OS) quickLookViews() []string {
 	ql := &m.quickLook
 	views := []string{quickLookViewMain}
+	if names := ql.quickLookRunNames(); len(names) > 0 {
+		views = views[:0]
+		for _, n := range names {
+			views = append(views, quickLookViewRun+n)
+		}
+		views = append(views, quickLookViewMain)
+	}
+	if _, f := m.filesGitFileOf(ql.target); f != nil {
+		views = append([]string{quickLookViewChanges}, views...)
+	}
 	if ql.res != nil && ql.res.table != nil {
 		views = append(views, quickLookViewText)
 	}
@@ -199,6 +213,9 @@ func (m *OS) quickLookViews() []string {
 
 // quickLookViewName is a view's name on the row of tabs.
 func quickLookViewName(r *quickLookResult, v string) string {
+	if name := quickLookRunName(v); name != "" {
+		return name
+	}
 	switch v {
 	case quickLookViewText:
 		return "Text"
@@ -208,8 +225,12 @@ func quickLookViewName(r *quickLookResult, v string) string {
 		return "Diff"
 	case quickLookViewDetails:
 		return "Details"
+	case quickLookViewChanges:
+		return "Changes"
 	}
 	switch r.kind {
+	case "dir":
+		return "Folder"
 	case "pdf":
 		return "Page"
 	case "image":
@@ -230,10 +251,23 @@ func quickLookViewName(r *quickLookResult, v string) string {
 func (m *OS) QuickLookNextView() tea.Cmd {
 	ql := &m.quickLook
 	r := ql.res
-	if !ql.open || r == nil || r.target != ql.target || r.kind == "dir" || r.kind == "error" || ql.target.dir {
+	if !ql.open || r == nil || r.target != ql.target || r.kind == "error" {
 		return nil
 	}
 	ql.prompt, ql.status = quickLookNoPrompt, ""
+	// From a previewer's view, or to the file's own view, v steps along the
+	// tabs. The details are read only from the file's own view.
+	if views := m.quickLookViews(); len(ql.quickLookRunNames()) > 0 && (quickLookRunName(ql.view) != "" || r.kind == "dir") {
+		i := max(slices.Index(views, ql.view), 0)
+		if ql.view == "" {
+			i = slices.Index(views, quickLookViewMain)
+		}
+		ql.quickLookSetView(views[(i+1)%len(views)])
+		return nil
+	}
+	if r.kind == "dir" || ql.target.dir {
+		return nil
+	}
 	// The details are read once for each file. A read that failed is kept
 	// too, so the next press goes on to the next view and does not start
 	// the same read again.
@@ -252,8 +286,7 @@ func (m *OS) QuickLookNextView() tea.Cmd {
 	}
 	views := m.quickLookViews()
 	i := max(slices.Index(views, ql.view), 0)
-	ql.view = views[(i+1)%len(views)]
-	ql.viewScroll = 0
+	ql.quickLookSetView(views[(i+1)%len(views)])
 	return nil
 }
 
@@ -326,11 +359,19 @@ func (m *OS) applyQuickLookDetails(msg quickLookDetailsMsg) {
 	}
 	views := m.quickLookViews()
 	i := max(slices.Index(views, ql.view), 0)
-	ql.view = views[min(i+1, len(views)-1)]
-	ql.viewScroll = 0
+	ql.quickLookSetView(views[min(i+1, len(views)-1)])
 }
 
 // quickLookOffMain reports whether the panel shows a view other than the file's own.
+// quickLookSetView shows view v from its top. A zoom is of the file's own
+// picture, so it ends when the view changes.
+func (ql *quickLookState) quickLookSetView(v string) {
+	if v != ql.view && ql.zoom.scale > 0 {
+		ql.quickLookZoomEnd()
+	}
+	ql.view, ql.viewScroll = v, 0
+}
+
 func (ql *quickLookState) quickLookOffMain() bool {
 	return ql.view != "" && ql.view != quickLookViewMain
 }
@@ -374,7 +415,14 @@ func (m *OS) quickLookDrawView(c *ckCanvas, pal overlay.Palette, r *quickLookRes
 	ql := &m.quickLook
 	d := ql.details
 	var lines []string
+	if quickLookRunName(ql.view) != "" {
+		m.quickLookDrawRun(c, pal, top, rows, w)
+		return
+	}
 	switch ql.view {
+	case quickLookViewChanges:
+		m.filesGitDrawChanges(c, pal, top, rows, w)
+		return
 	case quickLookViewText:
 		lines = r.lines
 	case quickLookViewWords:
@@ -477,7 +525,7 @@ func quickLookDrawArchive(c *ckCanvas, pal overlay.Palette, ql *quickLookState, 
 		}
 		right := w - 1
 		if !e.dir {
-			right = c.textR(w-1, top+i, ckSeg{t: quickLookSize(e.size), fg: pal.FgMute}) - 1
+			right = c.textR(w-1, top+i, ckSeg{t: units.Bytes(e.size), fg: pal.FgMute}) - 1
 		}
 		c.text(1+e.depth*2, top+i, right, ckSeg{t: e.name, fg: ink})
 	}
@@ -497,21 +545,21 @@ func quickLookViewMeta(r *quickLookResult) []string {
 	switch r.kind {
 	case "table":
 		t := r.table
-		parts := []string{"CSV", plural.Count(len(t.rows)-1, "row"), plural.Count(len(t.widths), "column"), quickLookSize(r.size)}
+		parts := []string{"CSV", plural.Count(len(t.rows)-1, "row"), plural.Count(len(t.widths), "column"), units.Bytes(r.size)}
 		if t.cut {
 			parts[1] = "The first " + parts[1]
 		}
 		return parts
 	case "archive":
-		parts := []string{"Archive", plural.Count(r.archiveItems, "item"), quickLookSize(r.size) + ", " + quickLookSize(r.unpacked) + " unpacked"}
+		parts := []string{"Archive", plural.Count(r.archiveItems, "item"), units.Bytes(r.size) + ", " + units.Bytes(r.unpacked) + " unpacked"}
 		if r.capped {
 			parts[1] = "More than " + parts[1]
 		}
 		return parts
 	case "hex":
-		parts := []string{r.mime, quickLookSize(r.size)}
+		parts := []string{r.mime, units.Bytes(r.size)}
 		if int64(len(r.lines))*16 < r.size {
-			parts = append(parts, "Showing the first "+quickLookSize(int64(len(r.lines))*16)+".")
+			parts = append(parts, "Showing the first "+units.Bytes(int64(len(r.lines))*16)+".")
 		}
 		return parts
 	}

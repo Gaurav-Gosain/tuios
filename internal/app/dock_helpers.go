@@ -111,7 +111,7 @@ type dockItemHit struct {
 // dockOverflowHit is where the entries' overflow marker was drawn, and whether
 // there was one. The marker stands for the panes the bar had no room for, and
 // with no rectangle of its own it was the only object on the dock that could be
-// seen and not clicked. It opens the aggregate view, which lists them all.
+// seen and not clicked. It opens go-to on this session's panes, which lists them all.
 type dockOverflowHit struct {
 	Active     bool
 	X0, X1, Y  int
@@ -178,17 +178,19 @@ func (m *OS) workspaceTabText(tabs *config.DockTabsConfig, n int) string {
 	if n == m.dockWorkspace() && tabs.ZoomMarker != "" && m.zoomedWindow() != nil {
 		zoom = tabs.ZoomMarker
 	}
-	return m.Settings.FormatWorkspaceTab(m.workspacePillName(n), n, tabs.Icon(n), zoom)
+	// An unnamed workspace passes no name, so the format can leave {name}
+	// out rather than repeat the number {index} already shows.
+	return m.Settings.FormatWorkspaceTab(printableTitle(m.workspaceGivenName(n)), n, tabs.Icon(n), zoom)
 }
 
-// workspacePillName is the whole name a pill stands for: the workspace's name
-// when it has one, else its number, laundered as chrome and uncapped. This is
+// workspacePillName is the whole name a pill stands for: the workspace's
+// label (WorkspaceLabel), laundered as chrome and uncapped. This is
 // what the hover label says, so the words come from state at draw time and a
 // rename is on the label the same frame it lands.
 func (m *OS) workspacePillName(n int) string {
 	label := printableTitle(m.WorkspaceLabel(n))
 	if label == "" {
-		label = strconv.Itoa(n)
+		label = strconv.Itoa(m.workspaceDisplayNumber(n))
 	}
 	return label
 }
@@ -243,7 +245,7 @@ func (m *OS) workspacePillHidesName(n int) bool {
 	if format == "" || strings.Contains(format, "{name}") {
 		return false
 	}
-	return printableTitle(m.WorkspaceNames[n]) != "" || !strings.Contains(format, "{index}")
+	return m.workspacePillName(n) != strconv.Itoa(m.workspaceDisplayNumber(n)) || !strings.Contains(format, "{index}")
 }
 
 // occupiedWorkspaceNumbers lists the workspaces worth showing: those holding a
@@ -661,7 +663,9 @@ func (m *OS) CalculateDockLayout() DockLayout {
 	if yields {
 		if dockItemsWidth(allItems) > max(room-want, 0) &&
 			!shortenDockItemNames(max(room-want, 0), allItems) {
-			want = 0
+			// The button row keeps its more button, so every button stays
+			// one click away.
+			want = m.dockButtonsWidth(dockButtonsFit{compact: true})
 		}
 		room = max(room-dockItemsWidth(allItems), 0)
 	}
@@ -846,7 +850,8 @@ func (m *OS) buildDockLeftText() (modeLabel, trail, tape string, width int, mode
 	// of the current workspace, which the e2e harness reads as its source of
 	// truth for how many panes exist. Cutting it too is a separate change that
 	// needs that harness to grow another way to ask.
-	trail = fmt.Sprintf(" %d:%d ", m.dockWorkspace(), m.GetWorkspaceWindowCount(m.dockWorkspace()))
+	ws := m.dockWorkspace()
+	trail = fmt.Sprintf(" %d:%d ", m.workspaceDisplayNumber(ws), m.GetWorkspaceWindowCount(ws))
 
 	// Passive project-tape badge: when the focused window is inside a directory
 	// carrying a .tuios.tape, a small status marker rides in the dock. It is
@@ -889,6 +894,7 @@ func (m *OS) buildDockLeftText() (modeLabel, trail, tape string, width int, mode
 	// lists the mode: it is the way out of a dimmed screen, not a component.
 	width += m.spotlightChipWidth()
 	width += lipgloss.Width(m.calmChip())
+	width += lipgloss.Width(m.keyModeChip())
 	width += 4
 
 	return modeLabel, trail, tape, width, modeInfo
@@ -958,7 +964,7 @@ func (m *OS) calculateDockRightWidth() int {
 	// never turned on is the same inversion in its purest form: it was the
 	// single largest claim on the bar and it drew nothing at all.
 	parts := m.dockMeterParts()
-	custom := m.dockCustomWidth(m.dockPlan.Right)
+	custom := m.dockCustomWidth(m.dockPlan.Right) + m.dockButtonsWidth(dockButtonsFit{shown: len(m.dockButtonRow())})
 	if len(parts) == 0 {
 		return custom
 	}

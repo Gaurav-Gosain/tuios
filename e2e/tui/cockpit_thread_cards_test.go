@@ -31,9 +31,10 @@ import (
 // click on that line opens it. The thought shows its time and first line, and
 // a click opens the rest. The code block shows 12 lines and "10 more lines",
 // and a click shows all of it. Turn 2 says "Working for 3m". Its todo list is
-// pinned above the thread, its items drawn once. A click on the image card
-// opens the image view. The artifacts are the frames thread-cards-closed and
-// thread-cards-open, with the host's pictures drawn in.
+// pinned above the thread, its items drawn once. Its results table has a cell
+// wider than the thread, and every cell shows whole. A click on the image card
+// opens the image view. The artifacts are the frames thread-cards-closed,
+// thread-cards-table and thread-cards-open, with the host's pictures drawn in.
 //
 // NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md):
 //   - with the image case cut from threadCardLines, the image is a "You"
@@ -49,8 +50,10 @@ import (
 //     "the todo list is not pinned".
 //   - with the timg prefix cut from cockpitAction, the test fails at "the
 //     image view did not open".
+//   - with the cut layout of main in ckMD.table, the test fails at "the
+//     thread cut a table cell".
 func TestCockpitThreadFoldsAndImages(t *testing.T) {
-	term, host := startCardsThread(t, 200, 90, "")
+	term, host := startCardsThreadWith(t, 200, 90, "", true)
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) == 1 }, bootTimeout); err != nil {
 		t.Fatalf("client never attached: %v\n%s", err, term.Snapshot())
 	}
@@ -97,6 +100,20 @@ func TestCockpitThreadFoldsAndImages(t *testing.T) {
 	}
 	saveCockpitFrames(t, term, "thread-cards-closed", hostPictures(t, []byte(host.String()))...)
 
+	// The results table keeps every cell: the long cell wraps in its column,
+	// so its last word shows, and no cell ends in an ellipsis.
+	scrollUntil(t, term, "J", "ui tests")
+	saveCockpitFrames(t, term, "thread-cards-table")
+	var tableRows []string
+	for ln := range strings.SplitSeq(term.Screen().Text(), "\n") {
+		if strings.Contains(ln, "│") && containsAny(ln, "Check", "padding", "overlap", "list grid", "TABLEEND") {
+			tableRows = append(tableRows, ln)
+		}
+	}
+	if all := strings.Join(tableRows, "\n"); !containsAll(all, "TABLEEND", "ui tests", "overlap", "fixed") || strings.Contains(all, "…") {
+		t.Fatalf("ASSERTION: the thread cut a table cell\n%s", term.Snapshot())
+	}
+
 	// The finished turn opens on a click on its line.
 	row, col := findText(t, term, "Worked for 1m 0s")
 	mouseClick(t, term, col, row, tuitest.MouseLeft, 0)
@@ -138,6 +155,14 @@ func TestCockpitThreadFoldsAndImages(t *testing.T) {
 // stream it wrote to its host.
 func startCardsThread(t *testing.T, cols, rows int, extra string) (*tuitest.Terminal, *lockedBuffer) {
 	t.Helper()
+	return startCardsThreadWith(t, cols, rows, extra, false)
+}
+
+// startCardsThreadWith is startCardsThread, and with table the thread also
+// has the results table with a cell wider than the thread. The table is tall
+// when it wraps, so the tests on a short screen leave it out.
+func startCardsThreadWith(t *testing.T, cols, rows int, extra string, table bool) (*tuitest.Terminal, *lockedBuffer) {
+	t.Helper()
 	base := t.TempDir()
 	killDaemon(t, base)
 	useShippedLooks(base)
@@ -151,7 +176,7 @@ func startCardsThread(t *testing.T, cols, rows int, extra string) (*tuitest.Term
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, cardsTranscript(t, time.Now()), 0o600); err != nil {
+	if err := os.WriteFile(path, cardsTranscript(t, time.Now(), table), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := tuiosCLI(t, base, "set-window", "-s", "api", "-w", "0", "--name", "header-fix"); err != nil {
@@ -194,8 +219,8 @@ func scrollUntil(t *testing.T, term *tuitest.Terminal, key, want string) {
 }
 
 // cardsTranscript is the transcript of TestCockpitThreadFoldsAndImages, with
-// times before now.
-func cardsTranscript(t *testing.T, now time.Time) []byte {
+// times before now. withTable adds the results table to turn 2.
+func cardsTranscript(t *testing.T, now time.Time, withTable bool) []byte {
 	t.Helper()
 	at := func(ago time.Duration) string { return now.Add(-ago).UTC().Format("2006-01-02T15:04:05.000Z") }
 	png := base64.StdEncoding.EncodeToString(gradientPNG(t, 320, 180))
@@ -204,6 +229,10 @@ func cardsTranscript(t *testing.T, now time.Time) []byte {
 		code = append(code, fmt.Sprintf("\tline%d := %d", i, i))
 	}
 	answer := "The header overlaps the list by two rows:\n\n```go\nfunc layout() {\n" + strings.Join(code, "\n") + "\n}\n```\n\nThe grid starts too high."
+	// A results table whose long cell is wider than the thread.
+	table := "| Check | Result | Note |\n|-------|--------|------|\n" +
+		"| padding | " + strings.Repeat("the header keeps two rows of padding above the list grid ", 4) + "TABLEEND | ui tests |\n" +
+		"| overlap | fixed | none |"
 	recs := []map[string]any{
 		{"type": "user", "timestamp": at(5 * time.Minute), "message": map[string]any{"role": "user", "content": []any{
 			map[string]any{"type": "text", "text": "Show me where the header overlaps."},
@@ -235,6 +264,13 @@ func cardsTranscript(t *testing.T, now time.Time) []byte {
 		{"type": "assistant", "timestamp": at(3 * time.Minute), "message": map[string]any{"role": "assistant", "content": []any{
 			map[string]any{"type": "tool_use", "id": "toolu_b", "name": "Bash", "input": map[string]any{"command": "go test ./ui/..."}},
 		}}},
+	}
+	if withTable {
+		// The table goes before the Bash call, the last record.
+		rec := map[string]any{"type": "assistant", "timestamp": at(3*time.Minute + 2*time.Second), "message": map[string]any{"role": "assistant", "content": []any{
+			map[string]any{"type": "text", "text": table},
+		}}}
+		recs = append(recs[:len(recs)-1], rec, recs[len(recs)-1])
 	}
 	var buf bytes.Buffer
 	for i, r := range recs {

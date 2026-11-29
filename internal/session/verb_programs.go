@@ -29,16 +29,14 @@ const maxPrograms = 10000
 func programVerbs() map[string]verbEntry {
 	return map[string]verbEntry{
 		"list-programs": {
-			scope:       scopeRead,
-			link:        needList,
-			description: "List the programs on the PATH of the machine the session runs on, by name, for a launcher. Open one in a pane with new-window and its path as command. Desktop entries are not listed.",
-			params:      []verbParam{sessionParam},
+			scope:  scopeRead,
+			link:   needList,
+			params: []verbParam{sessionParam},
 			returns: []verbParam{
-				{Name: "programs", Type: "[]object", Description: "One entry per program, by name: name, and path, the file to run."},
-				{Name: "truncated", Type: "bool", Description: "True when the PATH holds more programs than the answer carries."},
+				{Name: "programs", Type: "[]object"},
+				{Name: "truncated", Type: "bool"},
 			},
-			examples: []string{`{"id":1,"verb":"list-programs","params":{"session":"work"}}`},
-			handler:  (*Daemon).verbListPrograms,
+			handler: (*Daemon).verbListPrograms,
 		},
 	}
 }

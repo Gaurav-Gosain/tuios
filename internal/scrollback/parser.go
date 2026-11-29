@@ -33,9 +33,20 @@ func debugLog(format string, args ...any) {
 	}
 }
 
+// Source is the part of a pane that ParseBlocks reads: its screen, its
+// history and its OSC 133 marks.
+type Source interface {
+	CellAt(x, y int) *uv.Cell
+	Width() int
+	Height() int
+	ScrollbackLen() int
+	ScrollbackLine(index int) uv.Line
+	SemanticMarkers() *vt.SemanticMarkerList
+}
+
 // ParseBlocks extracts command blocks from the terminal's scrollback and screen.
 // It uses OSC 133 markers when available, falling back to regex prompt detection.
-func ParseBlocks(term vt.Terminal) []CommandBlock {
+func ParseBlocks(term Source) []CommandBlock {
 	if term == nil {
 		return nil
 	}
@@ -65,7 +76,7 @@ func ParseBlocks(term vt.Terminal) []CommandBlock {
 
 // parseWithMarkers uses OSC 133 markers to precisely segment commands.
 // Marker sequence: A (prompt start) -> B (command start) -> C (output start) -> D (command done)
-func parseWithMarkers(term vt.Terminal, markers []vt.SemanticMarker) []CommandBlock {
+func parseWithMarkers(term Source, markers []vt.SemanticMarker) []CommandBlock {
 	var blocks []CommandBlock
 
 	for i := range len(markers) {
@@ -134,13 +145,16 @@ func parseWithMarkers(term vt.Terminal, markers []vt.SemanticMarker) []CommandBl
 			command = cMarker.CapturedText
 		} else {
 			// Fallback: extract from terminal buffer (may be overwritten by TUI programs)
-			command = extractTextFromCol(term, bMarker.AbsLine, bMarker.Col)
-			if bMarker.AbsLine < cmdEndLine(cMarker, dMarker, bMarker) {
-				for line := bMarker.AbsLine + 1; line <= cmdEndLine(cMarker, dMarker, bMarker)-1; line++ {
-					command += "\n" + extractAbsLineText(term, line)
-				}
+			// At most maxFallbackCommandLines lines: a long span from B is
+			// output, and reading all of it grew with the output.
+			var sb strings.Builder
+			sb.WriteString(extractTextFromCol(term, bMarker.AbsLine, bMarker.Col))
+			end := min(cmdEndLine(cMarker, dMarker, bMarker), bMarker.AbsLine+maxFallbackCommandLines)
+			for line := bMarker.AbsLine + 1; line < end; line++ {
+				sb.WriteByte('\n')
+				sb.WriteString(extractAbsLineText(term, line))
 			}
-			command = cleanCommandText(command)
+			command = cleanCommandText(sb.String())
 		}
 		command = strings.TrimSpace(command)
 		if command == "" {
@@ -216,6 +230,10 @@ func parseWithMarkers(term vt.Terminal, markers []vt.SemanticMarker) []CommandBl
 	return blocks
 }
 
+// maxFallbackCommandLines is the most lines read for a command whose C
+// marker captured no text. It matches the bound in vt.
+const maxFallbackCommandLines = 64
+
 func cmdEndLine(c, d, b *vt.SemanticMarker) int {
 	if c != nil {
 		return c.AbsLine
@@ -226,7 +244,7 @@ func cmdEndLine(c, d, b *vt.SemanticMarker) int {
 	return b.AbsLine + 1
 }
 
-func endLineForBlock(d, c, b *vt.SemanticMarker, term vt.Terminal) int {
+func endLineForBlock(d, c, b *vt.SemanticMarker, term Source) int {
 	if d != nil {
 		return d.AbsLine
 	}
@@ -269,7 +287,7 @@ var looksLikeFileEntry = lazyre.New(
 )
 
 // parseWithRegex uses prompt pattern matching as a fallback.
-func parseWithRegex(term vt.Terminal) []CommandBlock {
+func parseWithRegex(term Source) []CommandBlock {
 	totalLines := term.ScrollbackLen() + term.Height()
 	if totalLines == 0 {
 		return nil
@@ -351,7 +369,7 @@ func parseWithRegex(term vt.Terminal) []CommandBlock {
 }
 
 // extractTextFromCol extracts plain text from a line starting at the given column.
-func extractTextFromCol(term vt.Terminal, absLine, col int) string {
+func extractTextFromCol(term Source, absLine, col int) string {
 	full := extractAbsLineText(term, absLine)
 	// Convert column (cell position) to rune offset
 	runes := []rune(full)
@@ -362,7 +380,7 @@ func extractTextFromCol(term vt.Terminal, absLine, col int) string {
 }
 
 // extractAbsLineText extracts plain text from an absolute line index.
-func extractAbsLineText(term vt.Terminal, absLine int) string {
+func extractAbsLineText(term Source, absLine int) string {
 	sbLen := term.ScrollbackLen()
 	if absLine < sbLen {
 		return lineToText(term.ScrollbackLine(absLine))
@@ -385,7 +403,7 @@ func extractAbsLineText(term vt.Terminal, absLine int) string {
 }
 
 // extractAbsLineStyledText extracts ANSI-styled text from an absolute line index.
-func extractAbsLineStyledText(term vt.Terminal, absLine int) string {
+func extractAbsLineStyledText(term Source, absLine int) string {
 	sbLen := term.ScrollbackLen()
 	if absLine < sbLen {
 		return lineToStyledText(term.ScrollbackLine(absLine))
@@ -405,7 +423,7 @@ func extractAbsLineStyledText(term vt.Terminal, absLine int) string {
 	return cellsToStyledText(cells)
 }
 
-func extractLinesText(term vt.Terminal, from, to int) string {
+func extractLinesText(term Source, from, to int) string {
 	var lines []string
 	for i := from; i <= to; i++ {
 		lines = append(lines, extractAbsLineText(term, i))
@@ -413,7 +431,7 @@ func extractLinesText(term vt.Terminal, from, to int) string {
 	return strings.Join(lines, "\n")
 }
 
-func extractLinesStyledText(term vt.Terminal, from, to int) string {
+func extractLinesStyledText(term Source, from, to int) string {
 	var lines []string
 	for i := from; i <= to; i++ {
 		lines = append(lines, extractAbsLineStyledText(term, i))

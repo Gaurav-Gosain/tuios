@@ -4,7 +4,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -82,7 +81,7 @@ var argSpecs = map[CommandType]argSpec{
 	}},
 	CommandTypeSource: {1, 1, "a tape file to include", nil},
 
-	CommandTypeAction:  {1, 1, "an action name, as in Action toggle_spotlight", checkEach(checkAction)},
+	CommandTypeAction:  {1, unlimited, "an action name, as in Action toggle_spotlight, then key=value for a user action", checkActionArgs},
 	CommandTypePress:   {1, unlimited, `keys, as in Press "ctrl+b q"`, nil},
 	CommandTypeRun:     {1, 1, `a command line, as in Run "make test"`, nil},
 	CommandTypeWaitFor: {1, unlimited, `a condition, as in WaitFor text "ready" 10s`, checkCondition(CommandTypeWaitFor)},
@@ -120,6 +119,23 @@ func checkOneOf(values ...string) func(string) error {
 	}
 }
 
+// checkActionArgs checks Action: an action name, then key=value arguments,
+// which only a user action takes.
+func checkActionArgs(args []string) (int, error) {
+	if err := checkAction(args[0]); err != nil {
+		return 0, err
+	}
+	for i, a := range args[1:] {
+		if !strings.HasPrefix(args[0], config.UserActionPrefix) {
+			return i + 1, errfmt.Errorf("only a user action takes arguments, and %s is not one", args[0])
+		}
+		if k, _, ok := strings.Cut(a, "="); !ok || k == "" {
+			return i + 1, errfmt.Errorf("%q is not key=value", a)
+		}
+	}
+	return 0, nil
+}
+
 // checkAction accepts the name of a keybinding action, or of a
 // [[keybindings.command]] entry, whose names come from the config the tape
 // runs under and so cannot be checked here.
@@ -131,31 +147,17 @@ func checkAction(name string) error {
 }
 
 // IsActionName reports whether name is a keybinding action a tape may run:
-// one with a description, one the key handling registered (see
-// RegisterActions), or a [[keybindings.command]] entry.
+// an entry of the action table, hidden ones included, a
+// [[keybindings.command]] entry, or a user action.
 func IsActionName(name string) bool {
 	if strings.HasPrefix(name, config.CommandActionPrefix) && len(name) > len(config.CommandActionPrefix) {
 		return true
 	}
-	if _, ok := config.ActionDescriptions[name]; ok {
+	if strings.HasPrefix(name, config.UserActionPrefix) && len(name) > len(config.UserActionPrefix) {
 		return true
 	}
-	_, ok := registeredActions.Load(name)
+	_, ok := config.LookupAction(name)
 	return ok
-}
-
-// registeredActions are the action names the key handling dispatches. Some
-// have no description (the scrolling layout's scroll_*, the
-// prefix copies of window actions), and a key bound to one in config.toml
-// runs it, so a tape may too.
-var registeredActions sync.Map
-
-// RegisterActions adds names to the actions a tape may run. internal/input
-// registers its dispatcher's names when it loads.
-func RegisterActions(names ...string) {
-	for _, n := range names {
-		registeredActions.Store(n, struct{}{})
-	}
 }
 
 func checkCondition(ct CommandType) func([]string) (int, error) {

@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
 // The delivery queue: messages for the agent in a pane, typed as a prompt the
@@ -143,6 +144,10 @@ type queueEntry struct {
 	// by being typed, refused or found stale.
 	recheck func() (string, bool)
 	done    func()
+	// mailWake marks the wake line the daemon writes for unread mail
+	// (mail_wake.go), which holds no text a sender chose. Only mailWakeLook
+	// sets it.
+	mailWake bool
 	// unwatch is closed when a stalled entry leaves the queue, which ends
 	// the watch for it taken late (watchStalledQueue). nil otherwise.
 	unwatch chan struct{}
@@ -335,7 +340,7 @@ func queueFullError(sess *Session, target WindowState, limit int) *verbError {
 // queueBytesError is the refusal for a message that would take a pane's queue,
 // or every queue together, past its bound in bytes.
 func queueBytesError(sess *Session, target WindowState) *verbError {
-	return hintedVerbError(ErrVerbQueueFull, "the queue for window "+shortWindowID(target.ID)+" holds as many bytes as it may: "+strconv.Itoa(queuePaneMaxBytes>>20)+" MiB a pane and "+strconv.Itoa(queueDaemonMaxBytes>>20)+" MiB in all", &VerbHint{
+	return hintedVerbError(ErrVerbQueueFull, "the queue for window "+shortWindowID(target.ID)+" holds as many bytes as it may: "+units.Bytes(int64(queuePaneMaxBytes))+" a pane and "+units.Bytes(int64(queueDaemonMaxBytes))+" in all", &VerbHint{
 		Verb:    "list-queued",
 		Command: "tuios queue ls " + paneArgs(sess, target.ID),
 		Detail:  "Nothing was queued. Wait for the agents to take what is queued, or drop an entry with tuios queue rm.",
@@ -838,6 +843,9 @@ func (d *Daemon) queueOriginRefusal(e *queueEntry, sess *Session, target WindowS
 		pa := &paneAuth{window: o.window, session: session, grants: g, explicit: explicit}
 		if g.Has(GrantAdmin) {
 			return ""
+		}
+		if e.mailWake && g.Has(GrantMail) {
+			return d.mailWakeRefusal(pa, sess, target)
 		}
 		if why := d.paneWriteReach(pa, sess.Name()); why != "" {
 			return "window " + shortWindowID(o.window) + " that queued it holds " + g.String() + " now: " + why

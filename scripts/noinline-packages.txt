@@ -1,0 +1,147 @@
+# Packages built with inlining off (-gcflags=PATTERN=-l) in every build of
+# cmd/tuios that ships or is measured. Inlining copies a callee into each
+# caller and adds an inlining tree to the function table for each copy; in
+# these packages that buys no speed anyone sees, and turning it off takes
+# about 1.1 MB off the release binary. See docs/perf.md, "Binary size budget".
+#
+# A package is listed only when no hot path calls into it: drawing a frame,
+# key and mouse input, the pty read loop, and the daemon's pane streams.
+# scripts/goflags.sh turns this list into GOFLAGS, and every build path reads
+# it through that script (or, in Go, through the same file). The internal/lint
+# test TestEveryTuiosBuildReadsTheNoinlineList fails a build path that does
+# not.
+#
+# One import path pattern per line. A # starts a comment.
+
+# The command line: cobra commands, flag parsing, help.
+github.com/Gaurav-Gosain/tuios/cmd/tuios
+github.com/Gaurav-Gosain/tuios/internal/cliflags
+github.com/Gaurav-Gosain/tuios/internal/fang
+# The setup main runs once at start, and the client entry it builds the
+# client with.
+github.com/Gaurav-Gosain/tuios/internal/procsetup
+github.com/Gaurav-Gosain/tuios/internal/localclient
+github.com/spf13/cobra
+github.com/spf13/pflag
+
+# Run on request, never per frame or per byte.
+tuios.dev/acp
+github.com/Gaurav-Gosain/tuios/internal/agentproto
+github.com/Gaurav-Gosain/tuios/internal/herdrplugin
+github.com/Gaurav-Gosain/tuios/internal/integration
+github.com/Gaurav-Gosain/tuios/internal/learn/...
+github.com/Gaurav-Gosain/tuios/internal/mcp
+github.com/Gaurav-Gosain/tuios/internal/service
+github.com/Gaurav-Gosain/tuios/internal/tmuxcompat
+github.com/Gaurav-Gosain/tuios/internal/webshell
+# Machine sync: runs once per tuios hosts sync.
+github.com/Gaurav-Gosain/tuios/internal/hostsync
+# Run on request: herdr's CLI verbs, git worktree commands, the risk check of
+# one approval request, one harness hook event, and the tutor.
+github.com/Gaurav-Gosain/tuios/internal/herdrcli
+github.com/Gaurav-Gosain/tuios/internal/worktree
+github.com/Gaurav-Gosain/tuios/internal/risk
+github.com/Gaurav-Gosain/tuios/internal/agenthook
+github.com/Gaurav-Gosain/tuios/internal/tutor
+# Screenshot set-up and file naming, the CLI explorers, release lookup, the
+# restart plan, and phone notifications.
+github.com/Gaurav-Gosain/tuios/internal/capture
+github.com/Gaurav-Gosain/tuios/internal/explore
+github.com/Gaurav-Gosain/tuios/internal/release
+github.com/Gaurav-Gosain/tuios/internal/restartplan
+github.com/Gaurav-Gosain/tuios/internal/pushnotify
+# Read once per theme load: the Omarchy theme and a terminal's colour scheme.
+tuios.dev/swatch/omarchy
+tuios.dev/swatch/termconfig
+# The tape autorun trust store, the alert sound cue, and the syntax
+# definitions the review looks up once per file.
+github.com/Gaurav-Gosain/tuios/internal/tape/trust
+github.com/Gaurav-Gosain/tuios/internal/sound
+github.com/Gaurav-Gosain/tuios/internal/diffview/lexers
+# The test knobs: read once, then by holds a test sets.
+github.com/Gaurav-Gosain/tuios/internal/testknob
+github.com/Gaurav-Gosain/tuios/plugins
+rsc.io/qr/...
+
+# Read once per request or per load: a tape script's steps, the hosts setup
+# flow, a screenshot or capture-pane render, the config and plugin TOML, and an
+# agent transcript decoded into the entries the thread keeps.
+github.com/Gaurav-Gosain/tuios/internal/tape
+github.com/Gaurav-Gosain/tuios/internal/hostsetup
+tuios.dev/shot
+github.com/pelletier/go-toml/v2/...
+github.com/Gaurav-Gosain/tuios/internal/transcriptview
+# The PROXY protocol header of a connection to the ssh server, read once
+# when the connection opens.
+github.com/pires/go-proxyproto
+
+# Syntax highlighting: a code block, a diff or a file is lexed once when it
+# is read or laid out, and its spans are kept (thread cards, the review's
+# hunks, quick look, the board's card preview). No frame lexes.
+github.com/alecthomas/chroma/v2/...
+github.com/dlclark/regexp2/v2/...
+
+# Mermaid parse and layout: a diagram is drawn once per source and width and
+# kept. tuios.dev/sketch/raster is left out: tuios mermaid --live draws its
+# motion with it at 60 frames a second.
+tuios.dev/sketch/core
+tuios.dev/sketch/internal/...
+tuios.dev/sketch/text
+# The tuios side of a diagram: find, colour and write it, once per source.
+github.com/Gaurav-Gosain/tuios/internal/mermaid
+# Standard packages run on request only: the --pprof server, the tar archives
+# of the bundled skills, harness manifests and release assets, read once, and
+# the archive listing of a file preview; the help templates of the command
+# line; and the XML a syntax definition is read from, once per file.
+runtime/pprof
+archive/tar
+text/template/...
+encoding/xml
+# The HTTP client and its TLS, on request only: the release lookup, phone
+# notices, an opencode transcript read, the look gallery, and the private key
+# parse of an SSH key (crypto/x509). net/http also has the type check of a
+# file preview. No pane, frame, input or link traffic goes over HTTP or TLS.
+net/http/...
+crypto/tls
+crypto/x509
+github.com/Gaurav-Gosain/tuios/internal/panescope
+
+# Key exchange, signatures and certificates: run once per ssh or TLS
+# handshake, key load or rekey. The per-packet ciphers and MACs (aes, gcm,
+# chacha20poly1305, sha256, hmac) stay off the list.
+crypto/rsa
+crypto/internal/fips140/rsa
+crypto/internal/fips140/bigmod
+math/big
+crypto/ecdsa
+crypto/internal/fips140/ecdsa
+crypto/elliptic
+crypto/ecdh
+crypto/internal/fips140/nistec/...
+crypto/internal/fips140/edwards25519/...
+crypto/internal/fips140/mldsa
+crypto/internal/fips140/mlkem
+crypto/internal/fips140/sha3
+encoding/asn1
+vendor/golang.org/x/crypto/cryptobyte
+# The ssh server's log, once per connection event; a MIME type lookup and a
+# GIF decode, once per file preview.
+charm.land/log/v2
+github.com/go-logfmt/logfmt
+log/slog
+mime
+image/gif
+# Run on request: the hooks setup and its events, the copy of a file opened
+# from another machine, a new id, and a watch added to or removed from a
+# transcript.
+github.com/Gaurav-Gosain/tuios/internal/hooks
+github.com/Gaurav-Gosain/tuios/internal/openedcopy
+github.com/google/uuid
+github.com/fsnotify/fsnotify/...
+# Run on request: a diagram drawn to pixels, the review of a change, the git
+# state of a folder when the sidebar or a verb asks for it, and the tables of
+# the CLI.
+tuios.dev/sketch/raster
+github.com/Gaurav-Gosain/tuios/internal/review
+github.com/Gaurav-Gosain/tuios/internal/gitstate
+charm.land/lipgloss/v2/table

@@ -102,6 +102,7 @@ type displayRateMsg struct{ hz int }
 // rate arriving for "auto". Before this, raising max_fps took effect only at
 // the next start.
 func (m *OS) BindProgram(p *tea.Program) {
+	announceSettleProbes()
 	m.frameRate.program = p
 	m.applyFrameRate()
 	m.detectDisplayRate(false)
@@ -179,6 +180,9 @@ func (m *OS) rendererRestarted(msg tea.Msg) {
 	case tea.ResumeMsg, hostTerminalBackMsg:
 		m.frameRate.idle = false
 		m.frameRate.lastFrame = time.Now()
+	}
+	if _, ok := msg.(tea.ResumeMsg); ok {
+		m.takeScreenBack()
 	}
 }
 
@@ -397,6 +401,12 @@ func flushCmd() tea.Msg { return flushMsg{} }
 // handleFlush writes the frame kickFlush asked for, if it asked, and anything
 // Bubble Tea queued while the ticker is stopped.
 func (m *OS) handleFlush() {
+	// A client with a screen writes the frame View staged now, merged with
+	// any composed after it, as Bubble Tea's renderer wrote the view it held.
+	if m.screen != nil {
+		m.screen.Commit()
+	}
+	m.answerSettleProbes()
 	if !m.frameRate.kickWanted && !m.frameRate.idle {
 		return
 	}

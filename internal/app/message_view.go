@@ -57,9 +57,6 @@ type messageViewState struct {
 	scroll int
 }
 
-// MessageViewOpen reports whether the message view is on screen.
-func (m *OS) MessageViewOpen() bool { return m.msgView.open }
-
 // openMessageView shows one message in full.
 func (m *OS) openMessageView(e messageEntry) {
 	m.msgView = messageViewState{open: true, entry: e}
@@ -225,7 +222,7 @@ func (m *OS) wrapCached(text string, width int) []string {
 // messageViewHints is the view's footer.
 func (m *OS) messageViewHints() []overlay.Hint {
 	hints := []overlay.Hint{
-		{Key: "j/k", Label: "scroll"},
+		{Key: hintListMoveLetters, Label: "scroll"},
 		{Key: "y", Label: "copy"},
 	}
 	if e := m.msgView.entry; e.goesSomewhere() {

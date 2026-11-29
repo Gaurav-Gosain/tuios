@@ -7,6 +7,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/app"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
+	"github.com/Gaurav-Gosain/tuios/internal/rexclient"
 )
 
 // registerPrefixTreeHandlers registers the actions tuios had no equivalent of
@@ -56,6 +57,18 @@ func (d *ActionDispatcher) registerPrefixTreeHandlers() {
 		forwardKeyToFocusedWindow(o.LeaderKeyPress(), o)
 		return o, nil
 	})
+	// A Rex pane runs tuios rex-attach, which lets its Rex shell go and exits
+	// when it reads this sequence (cmd/tuios/rex_attach_command.go). The pane
+	// then closes, and the shell keeps running on the Rex server.
+	d.Register("rex_detach", func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+		focused := o.GetFocusedWindow()
+		if focused == nil || focused.ForegroundCmd != "tuios" {
+			o.ShowNotification("The focused pane does not run a Rex shell.", "info", o.Settings.NotificationDuration)
+			return o, nil
+		}
+		_ = focused.SendInput([]byte(rexclient.DetachSequence))
+		return o, nil
+	})
 	// Nest mode: every key to the pane, the leader too, until
 	// keybindings.nest_exit_key. tmux-matryoshka's prefix Enter, for a tmux
 	// or a tuios in the pane with the same leader. Unlike the actions above,
@@ -85,7 +98,7 @@ func (d *ActionDispatcher) registerPrefixTreeHandlers() {
 
 	// Tools.
 	d.Register("reload_config", func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
-		return o, o.ReloadConfigFromDisk()
+		return o, o.ReloadConfigAsked()
 	})
 	d.Register("toggle_mouse", func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.ToggleMouse()

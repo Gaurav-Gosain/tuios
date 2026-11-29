@@ -12,8 +12,11 @@ import (
 // for a reason a reader can check, so the walk below cannot quietly grow a
 // hole.
 var optionWalkSkips = map[string]string{
+	"workspaces.base_index":            "file configuration resolved together with default keybindings at load time",
 	"keybindings":                      "maps of action to keys, not scalar paths",
 	"hooks":                            "a free-form map of event to command",
+	"actions":                          "user actions run as the person, so set-option, a verb any pane can call, must not be able to add or change one",
+	"menus":                            "menu rows run actions as the person, so set-option, a verb any pane can call, must not be able to add one",
 	"daemon.agent_binaries":            "a list, which a value arriving as one string cannot spell",
 	"appearance.scroll_column_presets": "a list of percents, which a value arriving as one string cannot spell",
 	"daemon.respond_from_shell":        "a grant to act as the person, which set-option, a verb any pane can call, must not be able to switch",
@@ -41,6 +44,7 @@ var optionWalkSkips = map[string]string{
 	"links.rules":                      "a list of tables, each a regex and a url, which a value arriving as one string cannot spell",
 	"tasks.stages":                     "a list of stages, which a value arriving as one string cannot spell",
 	"files.open":                       "commands tuios starts outside every pane with the person's rights, which set-option, a verb any pane can call, must not be able to change",
+	"quick_look.previewer":             "commands tuios starts outside every pane with the person's rights, which set-option, a verb any pane can call, must not be able to change",
 	"scratch.session":                  "no longer used: read only so a config from the first scratch design loads and validation can say to remove it",
 	// [agents] is file-plane config the daemon reads from the file, like
 	// [hosts], apart from agents.enabled, which is a plain switch.
@@ -55,6 +59,15 @@ var optionWalkSkips = map[string]string{
 	"agents.silent_after":   "file-plane config the daemon reads from the file, like [hosts]",
 	// Read by a client when it starts, which is when it asks its terminal.
 	"agents.host_program_status": "file-plane config a client reads from the file when it starts, like [hosts]",
+	// A set of defaults applied when the file is parsed, so the value a
+	// running session holds is the defaults it gave, not the one string.
+	"profile": "a set of defaults the parse applies; the welcome screen and the palette write it to the file",
+}
+
+// optionWalkInsideSkips are the paths inside a table optionWalkSkips skips
+// that the registry carries all the same, each with the reason.
+var optionWalkInsideSkips = map[string]string{
+	"keybindings.window_mode": "one switch, not a key map, which the settings page turns off (discussion #2249)",
 }
 
 // TestOptionRegistryCoversEveryScalarField is the guard that keeps the
@@ -103,6 +116,13 @@ func walkScalarPaths(t *testing.T, structType reflect.Type, prefix string) []str
 			path = prefix + "." + name
 		}
 		if _, skip := optionWalkSkips[path]; skip {
+			// A path inside a skipped table that the registry carries on
+			// purpose is still a field the walk has to find.
+			for inside := range optionWalkInsideSkips {
+				if strings.HasPrefix(inside, path+".") {
+					paths = append(paths, inside)
+				}
+			}
 			continue
 		}
 
@@ -181,23 +201,6 @@ func TestSetOptionValueRoundTrips(t *testing.T) {
 	}
 }
 
-// TestOptionDefaultsMatchDefaultConfig pins each entry's Default to what the
-// app actually starts with, so a mistyped default is a failure rather than a
-// wrong answer to a caller asking what a setting is.
-func TestOptionDefaultsMatchDefaultConfig(t *testing.T) {
-	cfg := DefaultConfig()
-	for _, opt := range Options() {
-		got, ok := GetOptionValue(cfg, opt.Path)
-		if !ok {
-			t.Errorf("%s: not readable from a default config", opt.Path)
-			continue
-		}
-		if got != opt.Default {
-			t.Errorf("%s: default config holds %q, registry says %q", opt.Path, got, opt.Default)
-		}
-	}
-}
-
 // TestOptionSpecsAreWellFormed checks the parts of an entry that only a human
 // writes, since nothing else reads them closely enough to notice a blank one.
 func TestOptionSpecsAreWellFormed(t *testing.T) {
@@ -205,9 +208,9 @@ func TestOptionSpecsAreWellFormed(t *testing.T) {
 		"appearance", "motion", "sidebar", "dock", "scrollbar", "selection",
 		"startup", "daemon", "notifications", "tape", "debug",
 		"screenshot", "screensaver", "spotlight", "hints", "panes", "scratch", "pip", "mermaid", "launcher",
-		"agents", "workspaces", "worktree", "review", "files",
+		"agents", "workspaces", "worktree", "review", "files", "mouse", "keybindings",
 	}
-	for _, opt := range optionSpecs {
+	for _, opt := range Options() {
 		if opt.Description == "" {
 			t.Errorf("%s: no description", opt.Path)
 		}

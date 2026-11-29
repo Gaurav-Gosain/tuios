@@ -21,11 +21,27 @@ import (
 // but the one fanFixture makes.
 
 // reviewFan starts a fan of two fake agents named try/NAME, waits for both
-// prompts to be typed, and changes README in the second attempt. It returns
-// the second attempt's session.
+// prompts to be typed, and changes README in the second attempt during its
+// agent's turn. It returns the second attempt's session.
+//
+// The change has to land inside the turn. A turn's checkpoint is taken when
+// it ends, and a line made after the last checkpoint is the agent's only
+// while the agent works, the person's otherwise. The fake's turn lasts a
+// second, so on a slow runner README was written after that checkpoint, the
+// line was the person's, and the note went to the person. So the fake's turn
+// is held open (fanTurnGate) from before the fan starts until README is
+// written.
 func reviewFan(t *testing.T, base, repo, name string) string {
 	t.Helper()
+	gate := fanTurnGate(base)
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Remove(gate) }()
 	second, path := reviewFanAt(t, base, repo, name)
+	if out, err := tuiosCLI(t, base, "wait-for", "agent-state", "-s", second, "--until", "working", "--timeout", "30000"); err != nil {
+		t.Fatalf("the second attempt's agent never started its turn: %v: %s", err, out)
+	}
 	if err := os.WriteFile(filepath.Join(path, "README"), []byte("hello\nretry three times\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -45,6 +61,7 @@ func reviewFanAt(t *testing.T, base, repo, name string) (string, string) {
 	second := "repo-try-" + name + "-2"
 	var path string
 	deadline := time.Now().Add(30 * time.Second)
+	pace := newPollPace(500 * time.Millisecond)
 	for {
 		sent := 0
 		for _, r := range worktreeRows(t, base, "--group", "try/"+name) {
@@ -61,20 +78,37 @@ func reviewFanAt(t *testing.T, base, repo, name string) (string, string) {
 		if time.Now().After(deadline) {
 			t.Fatalf("the first prompts were never sent")
 		}
-		time.Sleep(500 * time.Millisecond)
+		pace.wait()
 	}
 	return second, path
 }
 
-// sendKeys presses keys one after another, a moment apart, as a person types.
+// sendKeys presses keys one after another, each in a write of its own. A
+// lone esc waits insertGuard before the next key, so the next key is not
+// read with it as alt and that key. No other key waits: tuios reads the keys
+// in order, and a test that needs a key's effect waits for it on the screen.
 func sendKeys(t *testing.T, term *tuitest.Terminal, keys ...any) {
 	t.Helper()
 	for _, k := range keys {
 		if err := term.SendKeys(k); err != nil {
 			t.Fatalf("press %q: %v", k, err)
 		}
-		time.Sleep(insertGuard)
+		if loneEsc(k) {
+			time.Sleep(insertGuard)
+		}
 	}
+}
+
+// loneEsc reports whether k sends a bare esc, the one key whose meaning
+// depends on what follows it.
+func loneEsc(k any) bool {
+	switch v := k.(type) {
+	case tuitest.Key:
+		return v == tuitest.Esc
+	case string:
+		return v == "\x1b"
+	}
+	return false
 }
 
 // waitScreen waits for every marker to be on screen.
@@ -121,14 +155,12 @@ func TestReviewOverlayNotesSendCompareAndKeep(t *testing.T) {
 	if err := term.SendKeys("say why three"); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(insertGuard)
 	sendKeys(t, term, tuitest.Enter)
 	waitScreen(t, term, "the note never showed under its line", "note: say why three", "1 note")
 	sendKeys(t, term, "C")
 	if err := term.SendKeys("add a test"); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(insertGuard)
 	sendKeys(t, term, tuitest.Enter)
 	waitScreen(t, term, "the hunk note never showed", "note (hunk): add a test", "S send 2 notes")
 	saveFrame(t, term, "review-overlay-notes")
@@ -169,7 +201,6 @@ func TestReviewOverlayNotesSendCompareAndKeep(t *testing.T) {
 	if err := term.SendKeys("grep -q three README"); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(insertGuard)
 	sendKeys(t, term, tuitest.Enter)
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		text := s.Text()
@@ -475,8 +506,10 @@ func TestReviewFooterKeepsItsRightMargin(t *testing.T) {
 	waitScreen(t, term, "s did not switch to the split view", "s unified", "esc close")
 	saveArtifact(t, term, artifactDir(t), "review-split-footer")
 	s := term.Screen()
-	line := strings.TrimRight(s.Line(rowWith(s, "esc close")), " ")
-	if !strings.HasSuffix(line, "esc close │") {
+	// The last hint is esc close, and at least one cell of margin is left
+	// before the frame. How many more depends on which hints fit.
+	line := strings.TrimSuffix(strings.TrimRight(s.Line(rowWith(s, "esc close")), " "), "│")
+	if !strings.HasSuffix(strings.TrimRight(line, " "), "esc close") || !strings.HasSuffix(line, " ") {
 		t.Fatalf("the footer does not end in a cell of margin before the frame: %q\n%s", line, term.Snapshot())
 	}
 }

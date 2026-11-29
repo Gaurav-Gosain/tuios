@@ -225,10 +225,11 @@ func TestContextMenuFitsAtScreenEdges(t *testing.T) {
 			waitMenu(t, term, tc.name, "New window", "Command palette")
 
 			// Every row of the menu has to be complete. "Command palette" is the
-			// longest label plus the longest hint, so it is the row that goes
-			// missing first if the menu is hanging off an edge.
+			// longest label, so its row is the one that goes missing first if the
+			// menu is hanging off an edge: its key hint, whatever key the mode
+			// shows for it, has to be on the line after the label.
 			screen := term.Screen()
-			if !strings.Contains(screen.Text(), "ctrl+b") {
+			if !rowHasHint(screen, "Command palette") {
 				t.Fatalf("%s: the menu's key hints are drawn off the screen edge\n%s",
 					tc.name, term.Snapshot())
 			}
@@ -257,8 +258,14 @@ func assertNoLineOverflow(t *testing.T, s tuitest.Screen, cols int, what string)
 // TestPlainRightClickOpensMenuAndRightDragResizes pins the right button's
 // click-vs-drag split over a pane running a plain shell. A right-CLICK opens the
 // pane menu, decided on release; a right-DRAG resizes without ever showing one.
-// Ctrl+right-click opens the menu on the press, the path that also works over an
-// app holding the mouse.
+// A drag that goes past the threshold and comes back to where it started is a
+// drag too: it opened the menu on release, because the release read only its
+// own distance from the press. Ctrl+right-click opens the menu on the press,
+// the path that also works over an app holding the mouse.
+//
+// Negative control, confirmed red: without the RightClickPending reset in
+// handleMouseMotion, the drag that comes back opens the menu and the new pane
+// never appears.
 func TestPlainRightClickOpensMenuAndRightDragResizes(t *testing.T) {
 	term, _ := start(t, startOpts{})
 	waitBoot(t, term)
@@ -290,13 +297,33 @@ func TestPlainRightClickOpensMenuAndRightDragResizes(t *testing.T) {
 	waitMenuGone(t, term, "Close pane", "after esc on the ctrl+right-click menu")
 
 	// A right-drag past the threshold resizes and must show no menu at all.
+	// The new pane is the barrier: input is handled in order, and an open menu
+	// would take the key, so the pane appears only when no menu opened.
+	noMenuAfter := func(what string) {
+		t.Helper()
+		before := countWindows(term.Screen())
+		if err := term.SendKeys("n"); err != nil {
+			t.Fatalf("send n: %v", err)
+		}
+		if err := term.WaitFor(func(s tuitest.Screen) bool {
+			return countWindows(s) == before+1
+		}, uiTimeout); err != nil || strings.Contains(term.Screen().Text(), "Close pane") {
+			copiesFrame(t, term, "right-drag-menu-failed")
+			t.Fatalf("ASSERTION: %s opened a context menu; a drag is a resize: %v\n%s", what, err, term.Snapshot())
+		}
+	}
 	mousePress(t, term, 20, 10, tuitest.MouseRight, 0)
 	mouseMotion(t, term, 30, 16, tuitest.MouseRight, 0)
 	mouseRelease(t, term, 30, 16, tuitest.MouseRight, 0)
-	time.Sleep(500 * time.Millisecond)
-	if text := term.Screen().Text(); strings.Contains(text, "Close pane") {
-		t.Fatalf("a right-drag opened a context menu; a drag is a resize\n%s", term.Snapshot())
-	}
+	noMenuAfter("a right-drag")
+
+	// The same drag, brought back to where it started before the release.
+	mousePress(t, term, 20, 10, tuitest.MouseRight, 0)
+	mouseMotion(t, term, 30, 16, tuitest.MouseRight, 0)
+	mouseMotion(t, term, 20, 10, tuitest.MouseRight, 0)
+	mouseRelease(t, term, 20, 10, tuitest.MouseRight, 0)
+	noMenuAfter("a right-drag that came back to its start")
+	copiesFrame(t, term, "right-drag-back-no-menu")
 	alive(t, term, "after a right-drag resize")
 }
 
@@ -566,4 +593,19 @@ func TestContextMenuReachesTopWindowRowWithTopDock(t *testing.T) {
 			top, term.Snapshot())
 	}
 	alive(t, term, "after opening the pane menu on the top window row")
+}
+
+// rowHasHint reports whether the menu row with label shows a key hint after
+// it on the same line, inside the menu's frame.
+func rowHasHint(s tuitest.Screen, label string) bool {
+	_, rows := s.Size()
+	for r := range rows {
+		_, after, ok := strings.Cut(s.Line(r), label)
+		if !ok {
+			continue
+		}
+		after = strings.TrimRight(after, " │")
+		return strings.TrimSpace(after) != ""
+	}
+	return false
 }

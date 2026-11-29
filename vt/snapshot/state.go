@@ -47,9 +47,20 @@ type State struct {
 	PendingWrap bool `json:"pending_wrap,omitempty"`
 	// ScrollbackLen is the true length of the history, which can be more than
 	// the Scrollback rows carried.
-	ScrollbackLen int         `json:"scrollback_len"`
-	IsAltScreen   bool        `json:"is_alt_screen,omitempty"` // Alternate screen buffer active (for mouse event forwarding)
-	Pen           *StyleState `json:"pen,omitempty"`           // Graphic rendition in force: what the guest's next output is painted with
+	ScrollbackLen int `json:"scrollback_len"`
+	// ScrollbackBase is the number of the oldest history line at the source
+	// (vt.Terminal.ScrollbackBase), valid when ScrollbackNumbered is set. An
+	// emulator built from the snapshot takes the numbering, so its newest
+	// history line has the number the source's has. Absent from an older
+	// daemon and from a backend that does not count, and the emulator then
+	// keeps its own numbering.
+	ScrollbackBase     int64 `json:"scrollback_base,omitempty"`
+	ScrollbackNumbered bool  `json:"scrollback_numbered,omitempty"`
+	// ScrollbackEpoch is the source's vt.Terminal.ScrollbackEpoch: a client
+	// that keeps lines it read by number drops them when it changes.
+	ScrollbackEpoch uint64      `json:"scrollback_epoch,omitempty"`
+	IsAltScreen     bool        `json:"is_alt_screen,omitempty"` // Alternate screen buffer active (for mouse event forwarding)
+	Pen             *StyleState `json:"pen,omitempty"`           // Graphic rendition in force: what the guest's next output is painted with
 	// Margins is the scroll region, as x, y, width, height. A guest sets it
 	// once to hold a header or a status line out of the scrolling part of the
 	// screen.
@@ -163,16 +174,19 @@ type State struct {
 	// sends none, reads as saying nothing, and the client keeps its own.
 	TabStops []byte `json:"tab_stops,omitempty"`
 
-	// Title, IconName and TitleStack are the window title, the icon name
-	// and what XTWINOPS 22 saved, oldest first. A program saves the shell's
-	// title when it starts and puts it back when it quits, so a client
-	// restored without the stack keeps the program's title after it has
-	// gone. TitlesKnown says the daemon reported them, so an empty title is
-	// one the guest set and not an older daemon that says nothing.
-	Title       string            `json:"title,omitempty"`
-	IconName    string            `json:"icon_name,omitempty"`    // see Title
-	TitleStack  []TitleEntryState `json:"title_stack,omitempty"`  // see Title
-	TitlesKnown bool              `json:"titles_known,omitempty"` // see Title
+	// Title, IconName, ExplicitIconName and TitleStack are the window
+	// title, the icon name, the icon name as OSC 1 last set it
+	// (vt.Titles.ExplicitIcon) and what XTWINOPS 22 saved, oldest first. A
+	// program saves the shell's title when it starts and puts it back when
+	// it quits, so a client restored without the stack keeps the program's
+	// title after it has gone. TitlesKnown says the daemon reported them, so
+	// an empty title is one the guest set and not an older daemon that says
+	// nothing.
+	Title            string            `json:"title,omitempty"`
+	IconName         string            `json:"icon_name,omitempty"`          // see Title
+	ExplicitIconName string            `json:"explicit_icon_name,omitempty"` // see Title
+	TitleStack       []TitleEntryState `json:"title_stack,omitempty"`        // see Title
+	TitlesKnown      bool              `json:"titles_known,omitempty"`       // see Title
 
 	// GuestColors is what the guest set with OSC 4, 10, 11 and 12. A palette
 	// entry decides how the guest's next SGR in that slot is painted, and
@@ -225,6 +239,8 @@ type TitleEntryState struct {
 	Icon     string `json:"icon,omitempty"`      // saved icon name
 	HasTitle bool   `json:"has_title,omitempty"` // whether the entry holds a title
 	HasIcon  bool   `json:"has_icon,omitempty"`  // whether the entry holds an icon name
+	// ExplicitIcon is the saved explicit icon name, empty from an older daemon.
+	ExplicitIcon string `json:"explicit_icon,omitempty"`
 }
 
 // GuestColorState is vt.GuestColors on the wire, each colour encoded by
@@ -243,14 +259,14 @@ type PaletteColorState struct {
 }
 
 func titlesToWire(state *State, ti vt.Titles) {
-	state.Title, state.IconName, state.TitlesKnown = ti.Title, ti.Icon, true
+	state.Title, state.IconName, state.ExplicitIconName, state.TitlesKnown = ti.Title, ti.Icon, ti.ExplicitIcon, true
 	for _, e := range ti.Stack {
 		state.TitleStack = append(state.TitleStack, TitleEntryState(e))
 	}
 }
 
 func titlesFromWire(state *State) vt.Titles {
-	ti := vt.Titles{Title: state.Title, Icon: state.IconName}
+	ti := vt.Titles{Title: state.Title, Icon: state.IconName, ExplicitIcon: state.ExplicitIconName}
 	for _, e := range state.TitleStack {
 		ti.Stack = append(ti.Stack, vt.TitleEntry(e))
 	}

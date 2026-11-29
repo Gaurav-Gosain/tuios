@@ -32,7 +32,7 @@ func (m *OS) Log(level, format string, args ...any) {
 // the log is opened to find.
 func (m *OS) appendLog(entry LogMessage) {
 	entry.Message = capText(entry.Message, logTextCap)
-	atNewest := m.LogSelected >= len(m.LogMessages)-1
+	atNewest := m.logList.Cursor >= len(m.LogMessages)-1
 	m.LogMessages = append(m.LogMessages, entry)
 	for len(m.LogMessages) > config.MaxLogMessages {
 		drop := 0
@@ -43,16 +43,16 @@ func (m *OS) appendLog(entry LogMessage) {
 			}
 		}
 		m.LogMessages = append(m.LogMessages[:drop], m.LogMessages[drop+1:]...)
-		if drop < m.LogSelected {
-			m.LogSelected--
+		if drop < m.logList.Cursor {
+			m.logList.Cursor--
 		}
-		if drop < m.LogScrollOffset {
-			m.LogScrollOffset--
+		if drop < m.logList.Scroll {
+			m.logList.Scroll--
 		}
 	}
-	m.LogSelected = max(m.LogSelected, 0)
+	m.logList.Cursor = max(m.logList.Cursor, 0)
 	if atNewest {
-		m.LogSelected = len(m.LogMessages) - 1
+		m.logList.Cursor = len(m.LogMessages) - 1
 	}
 }
 
@@ -202,23 +202,35 @@ func notificationLifetime(notifType string, requested time.Duration, s *config.S
 //
 //go:noinline
 func (m *OS) ShowNotification(message, notifType string, duration time.Duration) {
-	m.showNotification(message, notifType, "", duration, nil)
+	m.showNotification(message, notifType, "", duration, nil, 0, false)
+}
+
+// showAmbientNotification is ShowNotification for a notice tuios raises on its
+// own about what changed around this client: another client made or closed a
+// window, or the session took another size. It never covers a live message
+// that is not ambient, such as the answer to a key. See queueNotification.
+func (m *OS) showAmbientNotification(message, notifType string, duration time.Duration) {
+	m.showNotification(message, notifType, "", duration, nil, 0, true)
 }
 
 // ShowNotificationFrom is ShowNotification for a message that came from a pane.
 // The message becomes clickable and gains a keyboard jump; everything else about
 // it is identical.
 func (m *OS) ShowNotificationFrom(message, notifType string, duration time.Duration, target NotifTarget) {
-	m.showNotification(message, notifType, "", duration, &target)
+	m.showNotification(message, notifType, "", duration, &target, 0, false)
 }
 
 // showAgentNotification is ShowNotificationFrom for a message announcing an
 // agent state: the dock marks it with that state's own mark.
 func (m *OS) showAgentNotification(message, notifType, agentState string, duration time.Duration, target NotifTarget) {
-	m.showNotification(message, notifType, agentState, duration, &target)
+	m.showNotification(message, notifType, agentState, duration, &target, 0, false)
 }
 
-func (m *OS) showNotification(message, notifType, agentState string, duration time.Duration, target *NotifTarget) {
+// showNotification is the one way a message reaches the dock. A limit above
+// zero caps the lifetime of a message that is not sticky, below the floor
+// notificationLifetime applies. ambient marks a notice tuios raises on its own
+// (see showAmbientNotification).
+func (m *OS) showNotification(message, notifType, agentState string, duration time.Duration, target *NotifTarget, limit time.Duration, ambient bool) {
 	// A pane writes the text of its own notifications, so it is held to the
 	// size the daemon holds a pane's notification to before anything wraps,
 	// logs or keeps it.
@@ -256,6 +268,9 @@ func (m *OS) showNotification(message, notifType, agentState string, duration ti
 	}
 
 	effective, sticky := notificationLifetime(notifType, duration, &m.Settings)
+	if limit > 0 && !sticky {
+		effective = min(effective, limit)
+	}
 	shown := effective > 0 || sticky
 
 	// Calm mode keeps a message from a pane, an agent or mail off the dock
@@ -303,8 +318,9 @@ func (m *OS) showNotification(message, notifType, agentState string, duration ti
 
 		AgentState: agentState,
 		Source:     source,
+		Ambient:    ambient,
 	}
-	m.Notifications = append(m.Notifications, n)
+	m.Notifications = queueNotification(m.Notifications, n, n.StartTime)
 	// prefix+N reopens a message worth reading again: one from a pane, or one
 	// too long for the dock. tuios's own short notices ("Copied the
 	// message.", the mode names) are not kept, or the key would reopen its
@@ -321,6 +337,21 @@ func (m *OS) showNotification(message, notifType, agentState string, duration ti
 	}
 }
 
+// queueNotification adds n to the live messages, and the dock shows the last
+// one. An ambient notice does not cover a live message that is not ambient,
+// such as the answer to a key the person pressed: it goes in under it, and the
+// dock counts it in the +N. A size change once covered "Window management
+// mode" in the frame the key drew it, so the person pressed alt+esc and saw no
+// answer.
+func queueNotification(live []Notification, n Notification, now time.Time) []Notification {
+	if last := len(live) - 1; n.Ambient && last >= 0 && !live[last].Ambient && !live[last].NotificationExpired(now) {
+		live = append(live, live[last])
+		live[last] = n
+		return live
+	}
+	return append(live, n)
+}
+
 // ToggleLogViewer shows or hides the log overlay. Opening it lands on the
 // newest entries: left at its last position, or at the top of the buffer, the
 // viewer shows the oldest thing it holds, which is exactly the wrong place to
@@ -328,8 +359,8 @@ func (m *OS) showNotification(message, notifType, agentState string, duration ti
 func (m *OS) ToggleLogViewer() {
 	m.ShowLogs = !m.ShowLogs
 	if m.ShowLogs {
-		m.LogSelected = max(len(m.LogMessages)-1, 0)
-		m.LogScrollOffset = m.LogSelected
+		m.logList.Cursor = max(len(m.LogMessages)-1, 0)
+		m.logList.Scroll = m.logList.Cursor
 	}
 }
 

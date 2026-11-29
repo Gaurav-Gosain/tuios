@@ -2,6 +2,7 @@ package app
 
 import (
 	"strconv"
+	"strings"
 
 	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -46,12 +47,23 @@ type quickLookCopy struct {
 	offset int
 	// wrap is what the preview's wrap was before copy mode turned it on.
 	wrap bool
+	// x0 and y0 are where the view was drawn in the panel's body in the
+	// last frame, for the mouse.
+	x0, y0 int
+	// md is the rows of a Markdown file as the panel draws it, nil over
+	// text. Each row is one laid-out line, and rows holds its number.
+	md []ckCopyRow
 }
 
-// newQuickLookCopy lays the lines out as rows of width w.
-func newQuickLookCopy(lines []string, w, h int) *quickLookCopy {
+// newQuickLookCopy lays the lines out as rows of width w. cut gives each
+// line one row, cut at the edge, as the panel draws it with wrap off.
+func newQuickLookCopy(lines []string, w, h int, cut bool) *quickLookCopy {
 	q := &quickLookCopy{lines: lines, w: max(w, 1), h: max(h, 1)}
 	for n, line := range lines {
+		if cut {
+			q.rows = append(q.rows, quickLookCopyRow{line: n, end: quickLookCutEnd(line, q.w)})
+			continue
+		}
 		at := 0
 		for {
 			end, _ := quickLookWrapNext(line, at, q.w)
@@ -67,11 +79,25 @@ func newQuickLookCopy(lines []string, w, h int) *quickLookCopy {
 	return q
 }
 
+// newQuickLookMDCopy is copy mode over the laid-out lines of a Markdown
+// file, one row each.
+func newQuickLookMDCopy(rows []ckCopyRow, w, h int) *quickLookCopy {
+	q := &quickLookCopy{md: rows, w: max(w, 1), h: max(h, 1)}
+	q.rows = make([]quickLookCopyRow, len(rows))
+	for i := range q.rows {
+		q.rows[i] = quickLookCopyRow{line: i, more: rows[i].more}
+	}
+	return q
+}
+
 // rowCells is row i as w cells: a cluster's cell, a blank cell after it for
 // each column more it takes, and spaces to the edge.
 func (q *quickLookCopy) rowCells(i int) []uv.Cell {
 	if i < 0 || i >= len(q.rows) {
 		return nil
+	}
+	if q.md != nil {
+		return q.md[i].cells
 	}
 	if q.cells[i] != nil {
 		return q.cells[i]
@@ -189,22 +215,66 @@ func (q *quickLookCopy) LastContentCol() int { return q.w - 1 }
 // cursor on the first row in view. It reports false when the keyboard is not
 // inside a text preview, or before the text has been drawn once.
 func (m *OS) QuickLookCopyStart() bool {
+	return m.quickLookCopyBegin(false)
+}
+
+// quickLookCopyBegin starts copy mode over the text in view, as the key does
+// or, implicit, for a mouse selection. A mouse selection keeps the rows as
+// the panel draws them, so nothing moves under the pointer, and it runs over
+// a Markdown file too. The key wraps long lines, so every character is on a
+// row it can reach.
+func (m *OS) quickLookCopyBegin(implicit bool) bool {
 	ql := &m.quickLook
 	r := ql.res
-	if !ql.open || !ql.inside || ql.copy != nil || r == nil || r.kind != "text" || len(r.lines) == 0 || ql.codeW <= 0 || ql.bodyRows <= 0 {
+	if !ql.open || ql.copy != nil || r == nil || ql.textW <= 0 || ql.bodyRows <= 0 {
 		return false
 	}
-	q := newQuickLookCopy(r.lines, ql.codeW, ql.bodyRows)
+	var q *quickLookCopy
+	switch {
+	case r.kind == "text" && len(r.lines) > 0 && (implicit || ql.inside):
+		q = newQuickLookCopy(r.lines, ql.textW, ql.bodyRows, implicit && !ql.wrap)
+	case r.kind == "markdown" && implicit && len(ql.mdLines) > 0:
+		rows := ckCopyOf(ql.look, ql.mdLines, nil, ql.textW)
+		// A picture's rows hold no text.
+		for i, ln := range ql.mdLines {
+			if strings.HasPrefix(ln.hit, "qimg:") {
+				for x := range rows[i].cells {
+					rows[i].cells[x] = uv.Cell{Content: " ", Width: 1}
+				}
+			}
+		}
+		q = newQuickLookMDCopy(rows, ql.textW, ql.bodyRows)
+	default:
+		return false
+	}
 	q.res, q.wrap = r, ql.wrap
-	line := max(min(ql.scroll, len(r.lines)-1), 0)
+	q.x0, q.y0 = ql.textX, ql.textY
+	line := max(min(ql.scroll, len(q.rows)-1), 0)
+	if q.md == nil {
+		line = max(min(ql.scroll, len(r.lines)-1), 0)
+	}
 	top := 0
 	for top < len(q.rows) && q.rows[top].line < line {
 		top++
 	}
+	// The key starts at the text's cursor, with the view moved as little as
+	// it can to show it.
+	at, x := top, 0
+	if !implicit && q.md == nil && ql.cursorShown() {
+		at, x = q.cursorRow(ql)
+		top = min(top, at)
+		if at >= top+q.h {
+			top = at - q.h + 1
+		}
+	}
 	q.SetScrollOffset(q.ScrollbackLen() - top)
-	q.cm = terminal.CopyMode{Active: true, State: terminal.CopyModeNormal, ScrollOffset: q.offset}
-	q.cm.CursorY = max(top-q.top(), 0)
-	ql.copy, ql.wrap = q, true
+	q.cm = terminal.CopyMode{Active: true, State: terminal.CopyModeNormal, ScrollOffset: q.offset, Implicit: implicit}
+	q.cm.CursorY = max(at-q.top(), 0)
+	q.cm.CursorX = x
+	ql.copy = q
+	if !implicit {
+		ql.wrap = true
+	}
 	return true
 }
 
@@ -231,12 +301,33 @@ func (m *OS) QuickLookCopyEnd() {
 	if t := q.top(); t >= 0 && t < len(q.rows) {
 		ql.scroll = q.rows[t].line
 	}
+	// The text's cursor stays where copy mode's cursor ended.
+	if abs := q.top() + q.cm.CursorY; q.md == nil && abs >= 0 && abs < len(q.rows) {
+		row := q.rows[abs]
+		ql.cursorTo(row.line, quickLookColOf(q.lines[row.line], row.at)+q.cm.CursorX)
+		ql.cursorFollow()
+	}
+}
+
+// cursorRow is the row of the laid out text that holds the text's cursor,
+// and the cursor's column in that row.
+func (q *quickLookCopy) cursorRow(ql *quickLookState) (row, x int) {
+	line := min(max(ql.cur.line, 0), len(q.lines)-1)
+	_, at := ql.cursorCell()
+	for i, r := range q.rows {
+		if r.line != line || at >= r.end && r.more {
+			continue
+		}
+		return i, quickLookColOf(q.lines[line][r.at:], at-r.at)
+	}
+	return 0, 0
 }
 
 // drawQuickLookCopy draws the text as copy mode lays it out, with the search
 // matches, the selection and the cursor on it.
 func (m *OS) drawQuickLookCopy(c *ckCanvas, pal overlay.Palette, dv *diffview.Theme, r *quickLookResult, q *quickLookCopy, codeX, gutter, bodyTop int) {
 	ql := &m.quickLook
+	q.x0, q.y0 = codeX, bodyTop
 	top := q.top()
 	for y := 0; y < q.h && top+y < len(q.rows); y++ {
 		row := q.rows[top+y]
@@ -253,6 +344,19 @@ func (m *OS) drawQuickLookCopy(c *ckCanvas, pal overlay.Palette, dv *diffview.Th
 		c.draw(codeX, bodyTop+y, q.w, dv.Code(line[row.at:row.end], ql.rowSpans, diffview.Range{}, diffview.Context, false, 0, q.w))
 	}
 	drawCopyMarks(c, m.marks(), &q.cm, codeX, bodyTop, q.w, q.h, top)
+}
+
+// drawQuickLookMDCopy draws the Markdown from copy mode's top row, with the
+// selection on it.
+func (m *OS) drawQuickLookMDCopy(c *ckCanvas, q *quickLookCopy, x, bodyTop int) {
+	q.x0, q.y0 = x, bodyTop
+	lines := m.quickLook.mdLines
+	top := q.top()
+	for y := 0; y < q.h && top+y < len(lines); y++ {
+		drawCkLineAt(c, x, bodyTop+y, q.w, lines[top+y])
+	}
+	drawCopyMarks(c, m.marks(), &q.cm, x, bodyTop, q.w, q.h, top)
+	m.quickLookMDMarks(lines, top, q.h, bodyTop)
 }
 
 // drawCopyMarks draws copy mode's search matches, selection and cursor over

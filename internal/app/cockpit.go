@@ -60,10 +60,6 @@ const ckFoldAt = 8
 // ckChildMax is how many subagent rows an agent shows under it.
 const ckChildMax = 3
 
-// ckDoubleClick is how long after a click on a row a second click on it still
-// reads as a double-click.
-const ckDoubleClick = 400 * time.Millisecond
-
 // ckHold is how long an agent's new group must last before its row moves
 // there, so a hook that flips working, needs you, working in a moment does
 // not move the row twice.
@@ -94,7 +90,7 @@ type ckRow struct {
 	// count is a heading's count, and how many rows a "more" row stands
 	// for.
 	count int
-	// agent indexes the cockpit's agents, -1 for an item with no agent. A
+	// agent indexes the cockpit's agents, -1 for a row with no agent. A
 	// card's agent is its holder.
 	agent int
 	// card indexes the cockpit's cards, for a card row.
@@ -118,6 +114,9 @@ type ckRow struct {
 	// rest lets the cursor rest on a heading: a column of the board's
 	// columns that shows no card.
 	rest bool
+	// inline marks a row drawn on one line for want of room whose second
+	// line goes on that line, after the name.
+	inline bool
 }
 
 // selectable reports whether the row is an agent's, an item's or a card's:
@@ -132,8 +131,20 @@ func (r ckRow) cursorable() bool {
 	return r.selectable() || r.kind == ckRowHead && (r.folded || r.rest)
 }
 
+// cursorOn reports whether r is the row the cursor is on, by its key or its
+// agent.
+func (ck *cockpitState) cursorOn(r ckRow, list []sidebarAgentEntry) bool {
+	if ck.key != "" && r.key == ck.key {
+		return true
+	}
+	return ck.akey != "" && r.agent >= 0 && r.agent < len(list) && agentKey(list[r.agent]) == ck.akey
+}
+
 // cockpitState is the cockpit's own state, beside the Inbox's.
 type cockpitState struct {
+	// hostPal is the palette on a light host with no theme
+	// (cockpitPalette).
+	hostPal ckHostPal
 	// region has the keys (see cockpit_regions.go), and regionBox is where
 	// the last frame drew each region.
 	region    ckRegion
@@ -154,7 +165,10 @@ type cockpitState struct {
 	// ship is Ready to merge on a card in review, nil when it is closed.
 	ship *ckShip
 	zoom bool
-	div  ckDivider
+	// zoomTook says the zoom moved the keys from the list to the focus,
+	// for a plan, so the end of the zoom gives them back.
+	zoomTook bool
+	div      ckDivider
 	// key is the selected row, and akey its agent, so the cursor stays on
 	// an agent whose approval was answered and whose row key changed.
 	key, akey string
@@ -172,6 +186,9 @@ type cockpitState struct {
 	// from [agents] fold_working (ckGroupFolded). The choices are kept in
 	// the state file (sidebar_state.go).
 	folded, opened, foldSet [ckGroups]bool
+	// pins are the agents the person pinned with P, by ckPinKey. A pinned
+	// row comes first in its group. The pins are kept in the state file.
+	pins map[string]bool
 	// needsOnly is the f filter: the Needs you group alone, which is the
 	// old flat Inbox.
 	needsOnly bool
@@ -200,6 +217,9 @@ type cockpitState struct {
 	rowsAt ckRowsKey
 	// hits are the click targets of the last frame.
 	hits []ckHit
+	// code is where the last frame drew the thread's lines, for the wheel
+	// and the keys that scroll a code block sideways.
+	code ckCodeView
 	// lastClick and lastClickKey find a double-click.
 	lastClick    time.Time
 	lastClickKey string
@@ -256,6 +276,16 @@ type cockpitState struct {
 	// back is where the cursor was when ctrl+] left for a pane, for the
 	// view to open on again. Nil once used.
 	back *ckBack
+	// jumps are the threads a jump from a message card left, newest last,
+	// for the back key; seen are the agents the fleet has listed, kept
+	// after they close so a card can name one. See cockpit_thread_mail.go.
+	jumps []ckJump
+	seen  map[string]ckSeenAgent
+	// talk is the Talked with line's agents as last worked out, and
+	// talkShown how many chips the header had room for. See
+	// cockpit_talked.go.
+	talk      ckTalkCache
+	talkShown int
 	// look is the palette the frames are drawn with, and lookAt what it
 	// was built from. canvas is the grid kept from frame to frame.
 	look   ckLook
@@ -264,6 +294,21 @@ type cockpitState struct {
 	// one.
 	lookGen uint64
 	canvas  *ckCanvas
+	// canvasTop is the screen row of the canvas's first row. linkHover is
+	// the link under the pointer, and linkPointX, linkPointY where the
+	// pointer was. See cockpit_links.go.
+	canvasTop              int
+	linkHover              ckLinkRun
+	linkPointX, linkPointY int
+	// codeWrap wraps the long lines of the thread's code blocks, W, for as
+	// long as the client runs.
+	codeWrap bool
+	// linkPress is the link a press in the view was on, which opens when
+	// the button goes up on it. See cockpit_links.go.
+	linkPress string
+	// mouse is a press in the thread and the selection it makes. See
+	// cockpit_mouse.go.
+	mouse CopyMouseGesture
 	// lastTop is the layer CockpitTop gave after the last message, for the
 	// verbose log of its changes (cockpit_layers.go).
 	lastTop CockpitLayer
@@ -275,6 +320,9 @@ type cockpitState struct {
 	// cutKey is the held approval or question the card could not show
 	// whole, by inboxShownKey. Its keys are refused with a word.
 	cutKey string
+	// folders counts the agents at work in each folder, by machine and
+	// path, from the list the rows were built from (ckActiveFolders).
+	folders map[string]int
 	// spawn is the open spawn sheet, and spawnDraft a closed one kept for
 	// the next n. spawnGen counts openings, and spawnLast is the agent the
 	// last Start used. See cockpit_spawn.go.
@@ -314,10 +362,14 @@ type cockpitState struct {
 	// held indexes the cards by their holder, session and window, built
 	// once per cardsGen (heldGen). stages is [tasks] stages joined, once
 	// per config (stagesCfg).
-	held      map[string][]session.TaskRow
-	heldGen   uint64
-	stages    string
-	stagesCfg *config.UserConfig
+	held    map[string][]session.TaskRow
+	heldGen uint64
+	// cardKeys is each card's row key, built once per cardsGen
+	// (cardKeysGen).
+	cardKeys    []string
+	cardKeysGen uint64
+	stages      string
+	stagesCfg   *config.UserConfig
 	// boardList says the person chose the board's list over its columns.
 	// kb is the columns' own state. See cockpit_kanban.go.
 	boardList bool
@@ -335,6 +387,14 @@ type cockpitState struct {
 	// frame folded the list into the strip, which the key turns around.
 	listMode   string
 	stripShown bool
+	// sideRoom and focusShown are the last frame's room for the side column
+	// and whether it laid out the focus, read by the keys. focusShown stays
+	// true when a region is zoomed. Both are true on a frame that returns
+	// before the room is measured (the board, the empty view, the image view).
+	sideRoom, focusShown bool
+	// layoutRefused is the layout action whose key was just refused, "" for
+	// none. The key bar says why until the next action.
+	layoutRefused string
 }
 
 // ckBack is the cursor and the scroll to open the view on again.
@@ -431,6 +491,8 @@ func (m *OS) cockpitRows() []ckRow {
 		return ck.rows
 	}
 	ck.agents = list
+	m.ckSeeAgents(list)
+	ck.folders = ckActiveFolders(list)
 	if sig := m.Inbox.agents.listAt.sig; ck.branches == nil || ck.branchesAt != sig {
 		ck.branches, ck.branchesAt = m.ckBranches(), sig
 	}
@@ -451,6 +513,46 @@ func (m *OS) cockpitRows() []ckRow {
 	ck.rowsAt = key
 	m.cockpitClamp()
 	return ck.rows
+}
+
+// ckFolderKey names a folder on a machine.
+func ckFolderKey(host, cwd string) string { return host + "\x00" + cwd }
+
+// ckActive reports whether an agent is at work in its folder: working, or
+// waiting on the person in the middle of a turn.
+func ckActive(state string) bool { return state == "working" || state == "needs_input" }
+
+// ckActiveFolders counts the agents at work in each folder. Two agents that
+// edit one folder at once step on each other's files, and nothing else on
+// screen says they share it.
+func ckActiveFolders(list []sidebarAgentEntry) map[string]int {
+	out := map[string]int{}
+	for _, e := range list {
+		if e.Cwd != "" && ckActive(e.State) {
+			out[ckFolderKey(e.Host, e.Cwd)]++
+		}
+	}
+	return out
+}
+
+// ckSharesFolder reports whether another agent is at work in the folder an
+// agent at work runs in.
+func (m *OS) ckSharesFolder(e sidebarAgentEntry) bool {
+	return e.Cwd != "" && ckActive(e.State) && m.Inbox.ck.folders[ckFolderKey(e.Host, e.Cwd)] > 1
+}
+
+// ckFolderAgents is how many agents are at work in folder on this machine.
+func (m *OS) ckFolderAgents(folder string) int {
+	if folder == "" {
+		return 0
+	}
+	n := 0
+	for _, e := range m.cockpitList() {
+		if e.Host == "" && ckActive(e.State) && e.Cwd == folder {
+			n++
+		}
+	}
+	return n
 }
 
 // buildCockpitRows groups the agents and the Inbox's items.
@@ -474,7 +576,7 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 	for _, r := range m.inboxRows() {
 		if r.item == nil {
 			if r.note != "" && len(groups[ckNeeds]) > 0 {
-				groups[ckNeeds] = append(groups[ckNeeds], ckRow{kind: ckRowNote, group: ckNeeds, note: r.note, lines: 1, key: "n:" + r.note})
+				groups[ckNeeds] = append(groups[ckNeeds], ckRow{kind: ckRowNote, group: ckNeeds, note: r.note, lines: 1, agent: -1, key: "n:" + r.note})
 			}
 			continue
 		}
@@ -544,7 +646,10 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 		case sidebarGroupWorking:
 			g = ckWorking
 		default:
-			if e.StateAt > 0 && now.Sub(time.Unix(0, e.StateAt)) > ckSettleAfter {
+			// An agent stopped on its usage limit rests with the idle ones
+			// and does not settle on its own: a limit lasts hours, and its
+			// work is not done.
+			if e.State != "limit_reached" && e.StateAt > 0 && now.Sub(time.Unix(0, e.StateAt)) > ckSettleAfter {
 				g = ckSettled
 			}
 		}
@@ -585,15 +690,20 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 		if r.agent >= 0 {
 			e = list[r.agent]
 		}
+		r.inline = false
 		// An idle or settled row is one line, unless its chain has
-		// something waiting for the person: the second line says so.
-		chainWaits := r.agent >= 0 && m.childrenWaiting(e) > 0
+		// something waiting for the person, or it stopped on its usage
+		// limit: the second line says so.
+		chainWaits := r.agent >= 0 && (m.childrenWaiting(e) > 0 || e.State == "limit_reached")
 		if (g == ckIdle || g == ckSettled) && !chainWaits || g == ckSnoozed || r.kind == ckRowNote || r.attempt || !m.ckHasLine2(r, e) {
 			r.lines = 1
 		}
 		ck.tall += r.lines
-		if ck.oneLine {
-			r.lines = 1
+		// A row that needs the person keeps the line that says what it
+		// needs. Any other row, when the list is short of room, puts what
+		// it does on its one line, in place of the harness and the session.
+		if ck.oneLine && r.lines == 2 && g != ckNeeds {
+			r.lines, r.inline = 1, true
 		}
 		rows = append(rows, r)
 		if r.kind == ckRowAgent && !r.hasItem && !r.attempt && !ck.oneLine {
@@ -604,7 +714,7 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 	var bands []ckBand
 	ck.groupN = [ckGroups]int{}
 	for g := range ckGroups {
-		items := m.ckGatherFans(groups[g], list)
+		items := ck.ckPinFirst(m.ckGatherFans(groups[g], list), list)
 		if len(items) == 0 || itemsOnly && g != ckNeeds && g != ckSnoozed && g != ckReview {
 			continue
 		}
@@ -625,7 +735,7 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 			continue
 		}
 		if len(rows) > 0 {
-			rows = append(rows, ckRow{kind: ckRowGap, group: g, lines: 1, key: "g:" + strconv.Itoa(g)})
+			rows = append(rows, ckRow{kind: ckRowGap, group: g, lines: 1, agent: -1, key: "g:" + strconv.Itoa(g)})
 		}
 		head := ckRow{kind: ckRowHead, group: g, agent: -1, count: n, lines: 1, key: "h:" + strconv.Itoa(g)}
 		if m.ckGroupFolded(g) {
@@ -646,7 +756,9 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 			if itemsOnly && !r.hasItem && r.kind != ckRowNote {
 				continue
 			}
-			if r.selectable() && g != ckNeeds && ck.oneLine && !ck.opened[g] && shown >= ckFoldAt {
+			// The fold never hides the cursor's row: a search cleared, or a
+			// row the person went to, stays where the cursor is.
+			if r.selectable() && g != ckNeeds && ck.oneLine && !ck.opened[g] && shown >= ckFoldAt && !ck.cursorOn(r, list) {
 				continue
 			}
 			if r.selectable() {
@@ -655,12 +767,12 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 			add(g, r)
 		}
 		if hidden := n - shown; hidden > 0 {
-			rows = append(rows, ckRow{kind: ckRowMore, group: g, count: hidden, lines: 1, key: "m:" + strconv.Itoa(g)})
+			rows = append(rows, ckRow{kind: ckRowMore, group: g, count: hidden, lines: 1, agent: -1, key: "m:" + strconv.Itoa(g)})
 		}
 	}
 	for _, b := range bands {
 		if len(rows) > 0 {
-			rows = append(rows, ckRow{kind: ckRowGap, group: ckIdle, lines: 1, key: "bg:" + b.key})
+			rows = append(rows, ckRow{kind: ckRowGap, group: ckIdle, lines: 1, agent: -1, key: "bg:" + b.key})
 		}
 		rows = append(rows, ckRow{kind: ckRowBand, group: ckIdle, agent: -1, count: b.count, title: b.title, lines: 1, key: "b:" + b.key})
 		for _, br := range b.rows {
@@ -837,10 +949,10 @@ func ckChildRows(e sidebarAgentEntry, g int) []ckRow {
 	var rows []ckRow
 	for i, c := range e.Children {
 		if i == ckChildMax {
-			rows = append(rows, ckRow{kind: ckRowMore, group: -1, count: len(e.Children) - i, lines: 1, key: "c:" + agentKey(e) + ":more"})
+			rows = append(rows, ckRow{kind: ckRowMore, group: -1, count: len(e.Children) - i, lines: 1, agent: -1, key: "c:" + agentKey(e) + ":more"})
 			break
 		}
-		rows = append(rows, ckRow{kind: ckRowChild, group: g, child: c, lines: 1, key: "c:" + agentKey(e) + ":" + c.ID})
+		rows = append(rows, ckRow{kind: ckRowChild, group: g, child: c, lines: 1, agent: -1, key: "c:" + agentKey(e) + ":" + c.ID})
 	}
 	if n := len(rows); n > 0 {
 		rows[n-1].last = true
@@ -978,6 +1090,26 @@ func (m *OS) CockpitMove(delta int) {
 	if at < 0 {
 		at = 0
 	} else {
+		// j on the last row of a long group the list folds opens the
+		// group, so the rows its "+N more" stands for are a key away.
+		if delta == 1 && ck.idx+1 < len(rows) && rows[ck.idx+1].kind == ckRowMore && rows[ck.idx+1].group >= 0 && !ck.board {
+			g := rows[ck.idx+1].group
+			key := ck.key
+			m.CockpitToggleGroup(g, true)
+			rows = m.cockpitRows()
+			sel, at = sel[:0], -1
+			for i, r := range rows {
+				if r.cursorable() {
+					if r.key == key {
+						at = len(sel)
+					}
+					sel = append(sel, i)
+				}
+			}
+			if at < 0 || len(sel) == 0 {
+				return
+			}
+		}
 		at = min(max(at+delta, 0), len(sel)-1)
 	}
 	m.cockpitSetCursor(sel[at])
@@ -1139,6 +1271,114 @@ func (m *OS) CockpitFold() {
 	m.cockpitReplyFollow()
 }
 
+// ckPinKey names an agent's pane for a pin: its pane id, after its
+// machine for a pane on another machine.
+func ckPinKey(e sidebarAgentEntry) string {
+	if e.Host != "" {
+		return e.Host + "/" + e.WindowID
+	}
+	return e.WindowID
+}
+
+// ckPinned reports whether row r is a pinned agent's row.
+func (ck *cockpitState) ckPinned(r ckRow, list []sidebarAgentEntry) bool {
+	return len(ck.pins) > 0 && r.kind == ckRowAgent && r.agent >= 0 && r.agent < len(list) &&
+		list[r.agent].WindowID != "" && ck.pins[ckPinKey(list[r.agent])]
+}
+
+// ckPinFirst moves the pinned rows of a group to its top, each kind of row
+// in the order it had.
+func (ck *cockpitState) ckPinFirst(items []ckRow, list []sidebarAgentEntry) []ckRow {
+	if len(ck.pins) == 0 {
+		return items
+	}
+	out := make([]ckRow, 0, len(items))
+	for _, r := range items {
+		if ck.ckPinned(r, list) {
+			out = append(out, r)
+		}
+	}
+	if len(out) == 0 {
+		return items
+	}
+	for _, r := range items {
+		if !ck.ckPinned(r, list) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// CockpitPin is P: it pins the agent under the cursor to the top of its
+// group, or unpins it. The cursor stays on the agent's row.
+func (m *OS) CockpitPin() {
+	ck := &m.Inbox.ck
+	r, ok := m.cockpitSelected()
+	if !ok || ck.board || r.kind != ckRowAgent || r.agent < 0 || r.agent >= len(ck.agents) || ck.agents[r.agent].WindowID == "" {
+		m.ShowNotification("Move the cursor to an agent to pin it.", "info", m.Settings.NotificationDuration)
+		return
+	}
+	e := ck.agents[r.agent]
+	k := ckPinKey(e)
+	if ck.pins == nil {
+		ck.pins = map[string]bool{}
+	}
+	if ck.pins[k] {
+		delete(ck.pins, k)
+	} else {
+		ck.pins[k] = true
+	}
+	m.ckPrunePins()
+	m.saveSidebarState()
+	m.cockpitTouchRows()
+	m.cockpitRows()
+	m.cockpitSelectKey(r.key)
+	m.cockpitTouch()
+}
+
+// ckPrunePins drops the pins of the panes on this machine that are gone,
+// so the state file does not keep them. It reads the whole list only: a
+// search or a selector hides panes that are still there.
+func (m *OS) ckPrunePins() {
+	ck := &m.Inbox.ck
+	if m.Inbox.Select != "" || m.Inbox.agents.query != "" || m.Inbox.Filter != "" {
+		return
+	}
+	live := map[string]bool{}
+	for _, e := range ck.agents {
+		live[ckPinKey(e)] = true
+	}
+	for k := range ck.pins {
+		if !strings.Contains(k, "/") && !live[k] {
+			delete(ck.pins, k)
+		}
+	}
+}
+
+// ckPinsToFile is the pins as the state file holds them, sorted.
+func (ck *cockpitState) ckPinsToFile() []string {
+	if len(ck.pins) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(ck.pins))
+	for k := range ck.pins {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// ckPinsFromFile sets the pins from the state file.
+func (ck *cockpitState) ckPinsFromFile(pins []string) {
+	ck.pins = nil
+	for _, k := range pins {
+		if ck.pins == nil {
+			ck.pins = map[string]bool{}
+		}
+		ck.pins[k] = true
+	}
+}
+
 // chipKeeps reports whether the header chip in force keeps group g in the
 // list.
 func (ck *cockpitState) chipKeeps(g int) bool {
@@ -1239,14 +1479,14 @@ func (m *OS) cockpitUnheldApproval() bool {
 }
 
 // CockpitAnswerLetter answers the held approval under the cursor with a
-// letter: a allows once, A always, r rejects. handled is false when no
+// letter: a allows once, A always, X rejects. handled is false when no
 // approval waits, and the key then does what it does on any row.
 func (m *OS) CockpitAnswerLetter(key string) (tea.Cmd, bool) {
 	if _, ok := m.cockpitHeldItem(); !ok {
 		// An approval with no hold behind it is answered in its pane. a and
-		// A say so, as the digits do, instead of doing nothing in silence.
-		// r keeps its other meaning there: it replies.
-		if key != "r" && m.cockpitUnheldApproval() {
+		// A and X say so, as the digits do, instead of doing nothing in
+		// silence.
+		if m.cockpitUnheldApproval() {
 			m.ShowNotification(inboxNotHeldWords, "warning", m.Settings.NotificationDuration)
 			return nil, true
 		}
@@ -1328,7 +1568,10 @@ func (m *OS) CockpitClick(x, y int) (tea.Cmd, bool) {
 		ck.art.focus = false
 		m.cockpitTouch()
 	}
-	if m.cockpitDividerPress(x, y) {
+	if m.cockpitDividerPress(x, y) || m.kanbanPreviewClick(x, y) {
+		return nil, true
+	}
+	if m.cockpitLinkPress(x, y) {
 		return nil, true
 	}
 	m.cockpitFocusRegionAt(x, y)
@@ -1350,7 +1593,7 @@ func (m *OS) CockpitClick(x, y int) (tea.Cmd, bool) {
 				m.CockpitCompareClose()
 			}
 			now := time.Now()
-			double := ck.lastClickKey == h.key && now.Sub(ck.lastClick) <= ckDoubleClick
+			double := ck.lastClickKey == h.key && now.Sub(ck.lastClick) <= m.DoubleClickWindow()
 			ck.lastClick, ck.lastClickKey = now, h.key
 			m.cockpitSelectKey(h.key)
 			m.cockpitReplyFollow()
@@ -1378,10 +1621,13 @@ func (m *OS) CockpitClick(x, y int) (tea.Cmd, bool) {
 
 // cockpitAction runs a button's action.
 func (m *OS) cockpitAction(action string) tea.Cmd {
+	if cmd, ok := m.kanbanPreviewAction(action); ok {
+		return cmd
+	}
 	switch action {
 	case "new":
 		return m.CockpitNewAgent()
-	case "group", "board", "scope":
+	case "group", "board", "scope", "talked":
 		m.cockpitOpenMenu(action)
 		return nil
 	case "dispatch-mode":
@@ -1392,6 +1638,8 @@ func (m *OS) cockpitAction(action string) tea.Cmd {
 		m.InboxStartSelect()
 	case "needs":
 		m.CockpitCycleFilter()
+	case "show-all":
+		m.cockpitShowAll()
 	case "chip:0", "chip:1", "chip:2", "chip:3":
 		g, _ := strconv.Atoi(strings.TrimPrefix(action, "chip:"))
 		m.cockpitChip(g)
@@ -1403,11 +1651,11 @@ func (m *OS) cockpitAction(action string) tea.Cmd {
 		m.CockpitThreadBottom()
 	case "go":
 		return m.CockpitGo()
-	case "a", "A", "r":
+	case "a", "A", "X":
 		// A click on the card's button is no typed text: it answers at
 		// once. On a risky call it asks, as a key does, and a second click
 		// on the same button (or enter) answers.
-		decision := map[string]string{"a": session.ApprovalOnce, "A": session.ApprovalAlways, "r": session.ApprovalDeny}[action]
+		decision := map[string]string{"a": session.ApprovalOnce, "A": session.ApprovalAlways, "X": session.ApprovalDeny}[action]
 		if m.InboxConfirmOpen() && m.Inbox.approvals.answer.confirm.decision == decision {
 			return m.InboxConfirmKey("enter")
 		}
@@ -1469,14 +1717,34 @@ func (m *OS) cockpitAction(action string) tea.Cmd {
 			}
 			return nil
 		}
+		if id, ok := strings.CutPrefix(action, "talk:"); ok {
+			return m.cockpitTalkClick(id)
+		}
+		if id, ok := strings.CutPrefix(action, "peer:"); ok {
+			return m.cockpitPeerClick(id)
+		}
 		if ids, ok := strings.CutPrefix(action, "kid:"); ok {
 			return m.cockpitChildClick(ids)
+		}
+		if key, ok := strings.CutPrefix(action, ckBlockHit); ok {
+			m.ToggleBlock(key)
+			return nil
+		}
+		if key, ok := strings.CutPrefix(action, ckBlockPicHit); ok {
+			m.ToggleBlockPicture(key)
+			return nil
 		}
 		if img, ok := strings.CutPrefix(action, "timg:"); ok {
 			return m.cockpitOpenThreadImage(img)
 		}
 		if cmd, ok := m.echoAction(action); ok {
 			return cmd
+		}
+		if key, ok := strings.CutPrefix(action, ckCodeCopyHit); ok {
+			if t := m.cockpitThread(); t != nil {
+				return m.cockpitCopyCode(t, key)
+			}
+			return nil
 		}
 		if id, ok := strings.CutPrefix(action, "fold:"); ok {
 			if t := m.cockpitThread(); t != nil {
@@ -1497,6 +1765,17 @@ func (m *OS) cockpitAction(action string) tea.Cmd {
 	return nil
 }
 
+// cockpitHeldReplyWords is what r says on a held approval or plan: the keys
+// that answer it.
+func (m *OS) cockpitHeldReplyWords(it session.AttentionItem) string {
+	allow := m.inboxKeyOr(config.ActionInboxAllow, "a")
+	reject := m.inboxKeyOr(config.ActionInboxReject, "X")
+	if it.Kind == session.AttentionPlan {
+		return "Answer the plan first. Press " + allow + " to approve or " + reject + " to keep planning."
+	}
+	return "Answer first. Press " + allow + " to allow or " + reject + " to reject."
+}
+
 // cockpitReply opens the reply editor for the row under the cursor: mail
 // replies to the mail, anything else to the agent.
 func (m *OS) cockpitReply() tea.Cmd {
@@ -1514,6 +1793,7 @@ func (m *OS) cockpitReply() tea.Cmd {
 func (m *OS) CockpitHover(x, y int) {
 	ck := &m.Inbox.ck
 	if s := ck.spawn; s != nil {
+		m.cockpitClearLinkHover()
 		// The sheet's open list lights the row under the pointer.
 		if s.list && s.dd != nil && s.dd.Hover(x, y) {
 			m.cockpitTouch()
@@ -1521,14 +1801,16 @@ func (m *OS) CockpitHover(x, y int) {
 		return
 	}
 	if m.cockpitMenuHover(x, y) {
+		m.cockpitClearLinkHover()
 		return
 	}
-	if m.cockpitDividerMotion(x, y) {
+	if m.cockpitDividerMotion(x, y) || m.kanbanPreviewMotion(x, y) {
 		return
 	}
 	if m.kanbanDragTo(x, y) {
 		return
 	}
+	m.cockpitLinkHover(x, y)
 	key := ""
 	for _, h := range ck.hits {
 		if h.kind == ckHitRow && x >= h.x0 && x < h.x1 && y >= h.y0 && y < h.y1 {
@@ -1546,9 +1828,14 @@ func (m *OS) CockpitHover(x, y int) {
 // detail when it is over the focus area.
 func (m *OS) CockpitWheel(x, y int, up bool) {
 	ck := &m.Inbox.ck
-	if ck.img != nil || ck.spawn != nil {
-		// The image view and the spawn sheet cover everything behind
-		// them.
+	if ck.img != nil {
+		// The image view covers everything behind it, and the wheel zooms
+		// its picture.
+		m.cockpitImageWheel(x, y, up)
+		return
+	}
+	if ck.spawn != nil {
+		// The spawn sheet covers everything behind it.
 		return
 	}
 	button := loom.WheelDown
@@ -1570,6 +1857,11 @@ func (m *OS) CockpitWheel(x, y int, up bool) {
 		}
 		ck.follow = false
 		m.cockpitTouch()
+		return
+	}
+	// In copy mode the wheel scrolls copy mode's view, which holds the
+	// thread still, and copy mode stays on.
+	if m.cockpitCopyWheel(x, y, -3*wheelDelta(up)) {
 		return
 	}
 	if t := m.cockpitThread(); t != nil {
@@ -1606,6 +1898,17 @@ func (m *OS) cockpitTab() string {
 	return name
 }
 
+// ckTabFolds reports whether the tab in force lists something the focus
+// gives its rows to: the Changes and Checkpoints tabs fold a card that asks
+// nothing and the closed reply to one line each.
+func (m *OS) ckTabFolds() bool {
+	switch m.cockpitTab() {
+	case "Changes", "Checkpoints":
+		return true
+	}
+	return false
+}
+
 // cockpitTabIndex is the place of the tab in force among the row's tabs.
 func (m *OS) cockpitTabIndex() int {
 	e, _ := m.cockpitAgent()
@@ -1631,6 +1934,8 @@ func (m *OS) CockpitTab(delta int) {
 	m.Inbox.ck.tab, _, _ = strings.Cut(tabs[i], " ")
 	if t := m.cockpitThread(); t != nil {
 		t.follow.Bottom()
+		// The Changes tab opens at its first file, as a diff is read.
+		t.fromTop = m.Inbox.ck.tab == "Changes"
 	}
 	m.cockpitTouch()
 }
@@ -1649,6 +1954,7 @@ func (m *OS) cockpitGroupHides(g int) bool {
 // approval answers, the focus on a narrow screen, help, n, and tab. handled
 // is false for any other action.
 func (m *OS) CockpitKey(action string) (tea.Cmd, bool) {
+	m.clearLayoutRefusal()
 	if cmd, ok := m.kanbanKey(action); ok {
 		return cmd, true
 	}
@@ -1676,21 +1982,24 @@ func (m *OS) CockpitKey(action string) (tea.Cmd, bool) {
 	case config.ActionInboxNextNeeds:
 		m.CockpitNextNeeds()
 		return nil, true
-	case config.ActionInboxAllow, config.ActionInboxAllowAlways, config.ActionInboxReply:
-		letter := "r"
+	case config.ActionInboxAllow, config.ActionInboxAllowAlways, config.ActionInboxReject:
+		letter := "X"
 		switch action {
 		case config.ActionInboxAllow:
 			letter = "a"
 		case config.ActionInboxAllowAlways:
 			letter = "A"
 		}
-		if cmd, ok := m.CockpitAnswerLetter(letter); ok {
-			return cmd, true
+		cmd, _ := m.CockpitAnswerLetter(letter)
+		return cmd, true
+	case config.ActionInboxReply:
+		// r only replies. An agent held on an approval reads no reply
+		// until the approval is answered, so r names the keys that answer.
+		if it, held := m.cockpitHeldItem(); held {
+			m.ShowNotification(m.cockpitHeldReplyWords(it), "info", m.Settings.NotificationDuration)
+			return nil, true
 		}
-		if action == config.ActionInboxReply {
-			return m.cockpitReply(), true
-		}
-		return nil, true
+		return m.cockpitReply(), true
 	case config.ActionInboxOpen:
 		if !m.cockpitWideFocus() && !m.Inbox.threads.open {
 			return m.CockpitOpenFocus(true), true
@@ -1718,12 +2027,32 @@ func (m *OS) CockpitKey(action string) (tea.Cmd, bool) {
 	case config.ActionInboxFold:
 		m.CockpitFold()
 		return nil, true
+	case config.ActionInboxPin:
+		m.CockpitPin()
+		return nil, true
 	case config.ActionInboxExpand:
 		if t := m.cockpitThread(); t != nil {
 			t.expandAll = !t.expandAll
 			t.gen++
 			m.cockpitTouch()
 		}
+		return nil, true
+	case config.ActionInboxCodeWrap:
+		m.CockpitCodeWrap()
+		return nil, true
+	case config.ActionInboxCodeLeft:
+		m.CockpitCodeScroll(-1)
+		return nil, true
+	case config.ActionInboxCodeRight:
+		m.CockpitCodeScroll(1)
+		return nil, true
+	case config.ActionInboxCodeCopy:
+		return m.CockpitCodeCopy(), true
+	case config.ActionInboxBlockSource:
+		m.CockpitBlockToggle(false)
+		return nil, true
+	case config.ActionInboxBlockPicture:
+		m.CockpitBlockToggle(true)
 		return nil, true
 	case config.ActionInboxArtifact:
 		return m.CockpitArtifactOpen(), true
@@ -1778,6 +2107,8 @@ func (m *OS) CockpitKey(action string) (tea.Cmd, bool) {
 		return nil, true
 	case config.ActionInboxChild:
 		return nil, m.CockpitNextChild()
+	case config.ActionInboxJumpBack:
+		return m.CockpitJumpBack()
 	case config.ActionInboxGo:
 		if cmd, ok := m.cockpitChildGo(); ok {
 			return cmd, true
@@ -1793,6 +2124,10 @@ func (m *OS) CockpitKey(action string) (tea.Cmd, bool) {
 		return m.CockpitGo(), true
 	case config.ActionInboxUp, config.ActionInboxDown, config.ActionInboxPageUp, config.ActionInboxPageDown,
 		config.ActionInboxFirst, config.ActionInboxLast:
+		// On a plan the page keys, g and G read the plan first, then move.
+		if m.inboxPlanMove(action, false) {
+			return nil, true
+		}
 		d := 1
 		switch action {
 		case config.ActionInboxUp:

@@ -21,12 +21,12 @@ func paletteOS(t *testing.T) *OS {
 // Negative control: delete the "Unbind a key" row and this fails.
 func TestUnbindIsFindableByItsOwnWord(t *testing.T) {
 	for _, word := range []string{"unbind", "rebind"} {
-		hits := FilterCommandPalette(GetCommandPaletteItems(&config.Global), word)
+		hits := FilterCommandPalette(GetCommandPaletteItems(), word)
 		if len(hits) == 0 {
 			t.Errorf("nothing in the palette answers to %q", word)
 			continue
 		}
-		if hits[0].Action == nil {
+		if hits[0].Action == nil && hits[0].Bind == "" {
 			t.Errorf("the first hit for %q does nothing", word)
 		}
 	}
@@ -59,7 +59,7 @@ func TestActionRowsStayOutOfAnOrdinarySearch(t *testing.T) {
 }
 
 // TestTokenFindsAnActionByEitherName. A user who read config.toml searches for
-// "prefix_close_window"; a user who read the overlay searches for "close". Both
+// "close_window"; a user who read the overlay searches for "close". Both
 // have to work, or the row is only findable by people who already know where it
 // came from.
 //
@@ -70,7 +70,7 @@ func TestTokenFindsAnActionByEitherName(t *testing.T) {
 	m.PaletteKeybindItems = getKeybindPaletteItems(m)
 	m.rebuildPaletteItems()
 
-	for _, query := range []string{"#prefix_close_window", "#close window"} {
+	for _, query := range []string{"#close_window", "#close window"} {
 		hits := FilterCommandPalette(m.allPaletteItems(), query)
 		if len(hits) == 0 {
 			t.Errorf("%q found nothing", query)

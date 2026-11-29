@@ -55,13 +55,33 @@ type AgentsConfig struct {
 	// HERDR_ENV, herdr itself included, which refuses to start inside one
 	// unless its own config allows nesting. See docs/AGENT_STATE.md.
 	HerdrProtocol string `toml:"herdr_protocol,omitempty"`
+	// NameHint says whether the start hint tells an agent to name its pane
+	// after its task: "on" (the default) or "off". Off also tells the agent
+	// not to rename its pane or its session. See NameHintOn.
+	NameHint string `toml:"name_hint,omitempty"`
+	// ACPVersion is the ACP version a pane start-agent --protocol acp opens
+	// asks the agent for: 1, the default, or 2. Version 2 is a draft of the
+	// spec, which asks clients not to ask for it by default until it is
+	// final. An agent that speaks only version 1 still works when 2 is
+	// asked for: the pane falls back to 1. See ACPVersionOr.
+	ACPVersion int `toml:"acp_version,omitempty"`
+	// MaxDepth is the deepest pane a chain of started panes may reach: a
+	// pane the person opened is at depth 0, a pane it starts at 1. The
+	// daemon refuses an agent start past it, whatever grants the caller
+	// holds. Zero means no cap beyond the chain limit of 8 agents, and
+	// the option allows at most 8.
+	MaxDepth int `toml:"max_depth,omitempty"`
 	// Presets are the [agents.presets.NAME] tables: a named start-agent,
 	// for start-agent --preset NAME. See AgentPreset.
 	Presets map[string]AgentPreset `toml:"presets,omitempty"`
-	// HostProgramStatus says whether tuios reports its panes' agent states to
-	// the terminal it runs in, with OSC 7501 (the Program Status Protocol):
-	// "auto" (the default) asks the terminal at start and reports only when
-	// it answers, and "off" never asks. See docs/PROGRAM_STATUS.md.
+	// HostProgramStatus says whether and how tuios reports its panes' agent
+	// states to the terminal it runs in, with OSC 7501 (the Program Status
+	// Protocol). Each value but "off" asks the terminal at start and reports
+	// only when it answers. "session" (the default) reports one record for
+	// the attached session that counts its panes by state, since a terminal
+	// shows one record per pane of its own; "panes" reports one record per
+	// pane; "off" never asks. "auto", the old name of the default, reads as
+	// the default. See docs/PROGRAM_STATUS.md.
 	HostProgramStatus string `toml:"host_program_status,omitempty"`
 	// SilentAfter is how long a pane whose hooks reported working may go
 	// without another report before it shows as unknown with the reason
@@ -72,6 +92,15 @@ type AgentsConfig struct {
 	// opens it. Nil means off. A fold or an open the person made with F or a
 	// click wins over it, and is kept in the client's state file.
 	FoldWorking *bool `toml:"fold_working,omitempty"`
+	// ReplyMarkers makes start-agent ask the agents it starts to write
+	// reply markers, such as [[Done]] and [[Failed: 3 tests]], which the
+	// agents view draws as pills. It passes the guidance to a harness that
+	// takes an added system prompt. Nil means off. See ReplyMarkersOn.
+	ReplyMarkers *bool `toml:"reply_markers,omitempty"`
+	// AnswerAdvance moves the agents view's cursor, after an answer, to the
+	// next row that needs the person, when one does. Nil means on. See
+	// AnswerAdvanceOn.
+	AnswerAdvance *bool `toml:"answer_advance,omitempty"`
 	// ViewList is how the agents view shows its list of agents on a screen
 	// wide enough for two columns: "column" (the default) keeps the list
 	// column beside the focus, "strip" folds the list into a row of chips
@@ -79,6 +108,12 @@ type AgentsConfig struct {
 	// list key (\ by default) switches it, and the choice is kept in the
 	// client's state file, where it wins over this value. See ViewListMode.
 	ViewList string `toml:"view_list,omitempty"`
+	// Mermaid is how the agents view and quick look draw a fenced Mermaid
+	// block: "picture" as kitty graphics, "text" as box-drawing text, and
+	// "auto" (the default) as a picture where the terminal has kitty graphics
+	// and as text elsewhere. The header of each block flips that block. See
+	// MermaidMode.
+	Mermaid string `toml:"mermaid,omitempty"`
 	// ListWidth is the width of the agents view's list column: a number of
 	// cells ("52") or a share of the view ("30%"). Empty keeps the width
 	// that follows the screen: 38, 48 or 56 cells. < and > and a drag on
@@ -93,6 +128,51 @@ type AgentsConfig struct {
 	// whatever this says, and alt+m in it takes all of them. See
 	// ReplyRowsOr.
 	ReplyRows int `toml:"reply_rows,omitempty"`
+	// AskWaitSeconds is how long ask-human waits for the person's answer
+	// when the caller names no timeout. The question stays after the wait.
+	// Zero uses 120.
+	AskWaitSeconds int `toml:"ask_wait_seconds,omitempty"`
+	// UndoWindowSeconds is how long after a dismiss or a snooze in the Inbox,
+	// or a queued reply, u takes it back. The daemon and the client read it
+	// both. Zero uses 10.
+	UndoWindowSeconds int `toml:"undo_window_seconds,omitempty"`
+	// CardPreview is where the task board shows the focused card's preview:
+	// "side" in a panel beside the columns, "sheet" over them, "auto" (the
+	// default) beside them on a wide screen and over them otherwise, and
+	// "off" never. See NormalizeCardPreview.
+	CardPreview string `toml:"card_preview,omitempty"`
+	// CardPreviewWidth is the side panel's width, as list_width is written:
+	// cells ("70") or a share of the view ("40%"). Empty is 40% of the view,
+	// at least 44 and at most 96 cells. A drag on the panel's edge changes
+	// it, and the view keeps that width. See CardPreviewCells.
+	CardPreviewWidth string `toml:"card_preview_width,omitempty"`
+}
+
+// The values of [agents] card_preview.
+const (
+	CardPreviewAuto  = "auto"
+	CardPreviewSide  = "side"
+	CardPreviewSheet = "sheet"
+	CardPreviewOff   = "off"
+)
+
+// CardPreviews is every value [agents] card_preview accepts.
+var CardPreviews = []string{CardPreviewAuto, CardPreviewSide, CardPreviewSheet, CardPreviewOff}
+
+// NormalizeCardPreview reads an [agents] card_preview value. Empty and
+// anything unrecognised mean the default, "auto".
+func NormalizeCardPreview(v string) string {
+	switch v = strings.ToLower(strings.TrimSpace(v)); v {
+	case CardPreviewSide, CardPreviewSheet, CardPreviewOff:
+		return v
+	}
+	return CardPreviewAuto
+}
+
+// CardPreviewCells is card_preview_width for a view total cells wide, and 0
+// when it is empty or does not parse.
+func (a AgentsConfig) CardPreviewCells(total int) int {
+	return AgentsConfig{ListWidth: a.CardPreviewWidth}.ListWidthCells(total)
 }
 
 // ReplyRowsMax bounds reply_rows. No view is taller.
@@ -151,6 +231,14 @@ func (a AgentsConfig) SilentAfterDuration() time.Duration {
 // says enabled = false.
 func (a AgentsConfig) On() bool { return a.Enabled == nil || *a.Enabled }
 
+// AnswerAdvanceOn reports whether an answer in the agents view moves the
+// cursor to the next row that needs the person.
+func (a AgentsConfig) AnswerAdvanceOn() bool { return a.AnswerAdvance == nil || *a.AnswerAdvance }
+
+// ReplyMarkersOn reports whether start-agent passes the reply marker
+// guidance to the agents it starts.
+func (a AgentsConfig) ReplyMarkersOn() bool { return a.ReplyMarkers != nil && *a.ReplyMarkers }
+
 // FoldWorkingOn reports whether the agents view folds Working by default.
 func (a AgentsConfig) FoldWorkingOn() bool { return a.FoldWorking != nil && *a.FoldWorking }
 
@@ -177,6 +265,47 @@ func NormalizeAgentsViewList(v string) string {
 // ViewListMode is view_list with its default applied.
 func (a AgentsConfig) ViewListMode() string { return NormalizeAgentsViewList(a.ViewList) }
 
+// The values of [agents] mermaid.
+const (
+	AgentsMermaidAuto    = "auto"
+	AgentsMermaidPicture = "picture"
+	AgentsMermaidText    = "text"
+)
+
+// AgentsMermaids is every value [agents] mermaid accepts.
+var AgentsMermaids = []string{AgentsMermaidAuto, AgentsMermaidPicture, AgentsMermaidText}
+
+// NormalizeAgentsMermaid reads an [agents] mermaid value. Empty and anything
+// unrecognised mean the default, "auto".
+func NormalizeAgentsMermaid(v string) string {
+	switch v = strings.ToLower(strings.TrimSpace(v)); v {
+	case AgentsMermaidPicture, AgentsMermaidText:
+		return v
+	}
+	return AgentsMermaidAuto
+}
+
+// MermaidMode is mermaid with its default applied.
+func (a AgentsConfig) MermaidMode() string { return NormalizeAgentsMermaid(a.Mermaid) }
+
+// The values of [agents] name_hint.
+const (
+	NameHintOn  = "on"
+	NameHintOff = "off"
+)
+
+// NameHints is every value [agents] name_hint accepts.
+var NameHints = []string{NameHintOn, NameHintOff}
+
+// NormalizeNameHint reads an [agents] name_hint value. Empty and anything
+// unrecognised mean the default, "on".
+func NormalizeNameHint(v string) string {
+	if strings.ToLower(strings.TrimSpace(v)) == NameHintOff {
+		return NameHintOff
+	}
+	return NameHintOn
+}
+
 // AgentsOffMessage is the one line a command, a verb or a key prints when it
 // is an agent feature and the agent features are off.
 const AgentsOffMessage = "Agent features are off. Set agents.enabled = true in the config to use this command."
@@ -195,17 +324,21 @@ const (
 
 // The values of [agents] host_program_status.
 const (
+	HostProgramStatusSession = "session"
+	HostProgramStatusPanes   = "panes"
+	HostProgramStatusOff     = "off"
+	// HostProgramStatusAuto is the old name of the default, still read.
 	HostProgramStatusAuto = "auto"
-	HostProgramStatusOff  = "off"
 )
 
 // NormalizeHostProgramStatus reads an [agents] host_program_status value.
-// Empty and anything unrecognised mean the default, "auto".
+// Empty, "auto" and anything unrecognised mean the default, "session".
 func NormalizeHostProgramStatus(v string) string {
-	if strings.ToLower(strings.TrimSpace(v)) == HostProgramStatusOff {
-		return HostProgramStatusOff
+	switch v = strings.ToLower(strings.TrimSpace(v)); v {
+	case HostProgramStatusOff, HostProgramStatusPanes:
+		return v
 	}
-	return HostProgramStatusAuto
+	return HostProgramStatusSession
 }
 
 // NormalizeHerdrProtocol reads an [agents] herdr_protocol value. Empty and
@@ -275,4 +408,13 @@ type AgentPreset struct {
 	AfterReady []string `toml:"after_ready,omitempty"`
 	// ReadyTimeout is --ready-timeout, in milliseconds.
 	ReadyTimeout int `toml:"ready_timeout,omitempty"`
+}
+
+// ACPVersionOr is [agents] acp_version when it is 1 or 2, and 0, the pane
+// program's own default, otherwise.
+func (a AgentsConfig) ACPVersionOr() int {
+	if a.ACPVersion == 1 || a.ACPVersion == 2 {
+		return a.ACPVersion
+	}
+	return 0
 }

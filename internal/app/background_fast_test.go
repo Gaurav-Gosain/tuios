@@ -35,7 +35,7 @@ const fastPathContent = "plain default\r\n" +
 
 // fastPathOS is a lone pane filling the region, which is the shape the fast
 // path takes, holding fastPathContent.
-func fastPathOS(t *testing.T, dockPos string) (*OS, *terminal.Window) {
+func fastPathOS(t testing.TB, dockPos string) (*OS, *terminal.Window) {
 	t.Helper()
 	m := keystrokeOS(t, 1, 80, 24)
 	m.Settings.SidebarEnabled = false
@@ -47,6 +47,15 @@ func fastPathOS(t *testing.T, dockPos string) (*OS, *terminal.Window) {
 	win.MarkPositionDirty()
 	win.MarkContentDirty()
 	return m, win
+}
+
+// sessionBorderOn gives the session a colour and turns on appearance
+// session_border, so every border carries the session's tint.
+func sessionBorderOn(m *OS, _ *terminal.Window) {
+	m.Settings.SessionBorder, m.Settings.SessionColors = true, true
+	m.SessionName = "work"
+	a, _ := ParseAccent("#e05030")
+	m.sessionColors = map[string]Accent{"work": a}
 }
 
 // hostCells parses a frame the way the host's renderer does.
@@ -67,14 +76,14 @@ func fastAndComposed(t *testing.T, m *OS, wantFast bool) (fast, composed uv.Scre
 	for _, w := range m.Windows {
 		w.MarkContentDirty()
 	}
-	fastFrame := m.composeFrame()
+	fastFrame := string(m.composeView())
 	prev := fastPathDisabled
 	fastPathDisabled = true
 	defer func() { fastPathDisabled = prev }()
 	for _, w := range m.Windows {
 		w.MarkContentDirty()
 	}
-	composedFrame := m.composeFrame()
+	composedFrame := string(m.composeView())
 	rw, rh := m.GetRenderWidth(), m.GetRenderHeight()
 	return hostCells(fastFrame, rw, rh), hostCells(composedFrame, rw, rh)
 }
@@ -155,6 +164,11 @@ func TestFastPathPaintMatchesTheCompositor(t *testing.T) {
 		{name: "unfocused", dock: "bottom", wantFast: true, prepare: func(m *OS, _ *terminal.Window) {
 			// The emulator's own Render, and the lipgloss border box around it
 			// when its rows are ragged.
+			m.FocusedWindow = -1
+		}},
+		{name: "session border, focused", dock: "bottom", wantFast: true, prepare: sessionBorderOn},
+		{name: "session border, unfocused", dock: "bottom", wantFast: true, prepare: func(m *OS, w *terminal.Window) {
+			sessionBorderOn(m, w)
 			m.FocusedWindow = -1
 		}},
 		{name: "unfocused and dimmed", dock: "bottom", wantFast: true, prepare: func(m *OS, _ *terminal.Window) {

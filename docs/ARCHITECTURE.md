@@ -728,7 +728,20 @@ Two consequences follow from the id living in a color:
   images need a truecolor host.
 
 Placeholders need a host terminal that implements them: kitty, Ghostty and
-WezTerm do, and xterm.js does not, so they do not appear in `tuios-web`.
+WezTerm do. xterm.js does not, so they do not appear in `tuios-web`. Konsole
+implements kitty graphics without them.
+
+On such a host tuios does not forward the declaration. Konsole does not know
+the `U` key, so it reads a virtual placement as a plain one and draws the whole
+image at its cursor, over the pane border and the bars around it. The emulator
+blanks the cells instead. When it blanks the cell that holds the image's
+top-left corner (row 0, column 0), it gives the passthrough a place command at
+that cell (`placeDroppedPlaceholder` in `vt/kitty_placeholder.go`). The
+passthrough sizes it from the declared box (`placeholderPlacement`) and then
+draws it as any other placement: positioned, clipped to the pane and moved
+with it. yazi's preview takes this path in Konsole. The ghostty backend blanks
+the cells on the way out of the grid and places nothing, so there the
+preview stays blank.
 
 ### Images under a window
 
@@ -770,8 +783,8 @@ the other end of this tty now, while `TERM` and `TERM_PROGRAM` are inherited
 variables that go stale and that a multiplexer rewrites.
 
 What keeps it honest is the direction it fails in. Placeholder cells are kept
-only on a positive match; everywhere else they are dropped, exactly as they were
-before this existed, leaving the blank space the application made room for.
+only on a positive match. Everywhere else they are dropped, and the image is
+placed at its first cell as described above.
 Keeping them on a terminal that cannot draw them would fill that space with
 missing-glyph boxes instead. A table that is wrong or out of date therefore
 costs the feature and never the picture.

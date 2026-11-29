@@ -302,6 +302,7 @@ func (m *OS) cockpitLastTurn(e sidebarAgentEntry) []ckTurnFile {
 	}
 	var out []ckTurnFile
 	at := map[string]int{}
+	root := m.ckAgentRoot(e)
 	for _, en := range slices.Backward(t.entries) {
 		if en.Kind == "text" && en.Role == "user" {
 			break
@@ -309,7 +310,11 @@ func (m *OS) cockpitLastTurn(e sidebarAgentEntry) []ckTurnFile {
 		if en.Kind != "tool_call" || en.Diff == nil {
 			continue
 		}
-		p := ckShortPath(printableTitle(en.Diff.File))
+		if !ckInRoot(root, en.Diff.File) {
+			// Not the agent's work, such as its plan file.
+			continue
+		}
+		p := ckRelPath(root, printableTitle(en.Diff.File))
 		j, ok := at[p]
 		if !ok {
 			j = len(out)
@@ -543,6 +548,23 @@ func (m *OS) cockpitNoteCheckpoints(e sidebarAgentEntry) {
 // CockpitSideWanted is CockpitSideFetch when a frame found the checkpoints
 // on screen stale, nil otherwise. Update asks it after every message.
 func (m *OS) CockpitSideWanted() tea.Cmd {
+	if pv := &m.Inbox.ck.kb.pv; pv.picWant {
+		pv.picWant = false
+		if cmd := m.kbPreviewPictureCmd(); cmd != nil {
+			return tea.Batch(cmd, m.cockpitSideWantedRest())
+		}
+	}
+	if m.Inbox.ck.kb.pv.fileWant {
+		if cmd := m.kbPreviewFileFetch(); cmd != nil {
+			return tea.Batch(cmd, m.cockpitSideWantedRest())
+		}
+	}
+	return m.cockpitSideWantedRest()
+}
+
+// cockpitSideWantedRest is CockpitSideFetch when a frame found the
+// checkpoints or the card on screen stale.
+func (m *OS) cockpitSideWantedRest() tea.Cmd {
 	if !m.Inbox.ck.cpWant && !m.Inbox.ck.cardWant {
 		return nil
 	}

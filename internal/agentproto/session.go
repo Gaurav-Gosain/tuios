@@ -3,6 +3,8 @@ package agentproto
 import (
 	"context"
 	"io"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -67,7 +69,7 @@ type Session struct {
 	r       *renderer
 	buf     []rune
 	shown   bool
-	running bool
+	work    workPhase
 	ready   bool
 	queued  string
 	reply   strings.Builder
@@ -89,6 +91,48 @@ type Session struct {
 	// keysHandled, when set, is called after Run has handled the keys of one
 	// read. Tests use it to know a key was handled, not only read.
 	keysHandled func()
+	// waiting is set while an ACP version 2 agent reports requires_action.
+	waiting bool
+}
+
+// workPhase is what the agent is doing as far as the pane knows.
+type workPhase uint8
+
+const (
+	workNone workPhase = iota
+	// workTurn is a turn of the person's.
+	workTurn
+	// workOwn is work the agent started with no turn of the person's.
+	workOwn
+)
+
+// workEvent is what can change a workPhase.
+type workEvent uint8
+
+const (
+	// evPrompt is the person sending a prompt.
+	evPrompt workEvent = iota
+	// evTurnEnd is a turn's Prompt call returning.
+	evTurnEnd
+	evAgentRunning
+	evAgentIdle
+)
+
+// after is the one place that decides a move. A move it does not allow
+// returns the phase unchanged and false. A prompt takes own work in as its
+// turn; the agent's reports never move a turn.
+func (p workPhase) after(ev workEvent) (next workPhase, moved bool) {
+	switch {
+	case ev == evPrompt && p != workTurn:
+		return workTurn, true
+	case ev == evTurnEnd && p == workTurn:
+		return workNone, true
+	case ev == evAgentRunning && p == workNone:
+		return workOwn, true
+	case ev == evAgentIdle && p == workOwn:
+		return workNone, true
+	}
+	return p, false
 }
 
 // defaultSettle is how long a permission is on screen before a key answers it,
@@ -242,7 +286,11 @@ func startedLine(info Info) string {
 	if info.Model != "" {
 		parts = append(parts, "("+info.Model+")")
 	}
-	return strings.Join(parts, " ")
+	line := strings.Join(parts, " ")
+	if info.Protocol > 0 {
+		line += ", ACP version " + strconv.Itoa(info.Protocol)
+	}
+	return line
 }
 
 // drain shows events already emitted, so the agent's last words come before
@@ -280,9 +328,76 @@ func (s *Session) onEvent(ev Event) {
 	case Tool:
 		s.toolActivity(e)
 		s.write(s.r.event(e))
+	case AgentState:
+		s.onAgentState(e.State)
+	case Withdrawn:
+		s.onWithdrawn(e.Permission)
 	default:
 		s.write(s.r.event(ev))
 	}
+}
+
+// onAgentState takes the state an ACP version 2 agent reports for its
+// foreground work. A turn of the person's ends when its Prompt call returns,
+// not here; this reports what happens between: the agent waiting for the
+// person with no question on screen, and work the agent starts on its own.
+func (s *Session) onAgentState(state string) {
+	switch state {
+	case "requires_action":
+		if s.waiting {
+			return
+		}
+		s.waiting = true
+		// A permission on screen has reported needs_input already, and says
+		// what it waits for.
+		if len(s.perms) == 0 {
+			s.report("needs_input", "", "the agent is waiting for input", "")
+		}
+	case "running":
+		if s.waiting {
+			s.waiting = false
+			if len(s.perms) == 0 {
+				s.report("working", "", "", "needs_input")
+			}
+		}
+		if next, moved := s.work.after(evAgentRunning); moved {
+			s.work = next
+			s.write(s.r.line("the agent is working on its own"))
+			s.report("working", "", "", "")
+		}
+	case "idle":
+		s.waiting = false
+		if next, moved := s.work.after(evAgentIdle); moved {
+			s.work = next
+			s.write(s.r.line("the agent stopped working on its own"))
+			s.report("done", "", "", "")
+		}
+	default:
+		s.write(s.r.line("the agent reports the state " + oneLine(state)))
+	}
+}
+
+// onWithdrawn drops a permission the agent took back.
+func (s *Session) onWithdrawn(p *Permission) {
+	i := slices.Index(s.perms, p)
+	if i < 0 {
+		return
+	}
+	s.write(s.r.answered(p, -1, "the agent withdrew the question"))
+	if i > 0 {
+		s.perms = slices.Delete(s.perms, i, i+1)
+		return
+	}
+	s.endHold()
+	s.perms = s.perms[1:]
+	if len(s.perms) > 0 {
+		s.showPermission()
+		return
+	}
+	if s.waiting {
+		return
+	}
+	s.report("working", "", "", "needs_input")
 }
 
 // showPermission puts the first queued permission on screen and reports it.
@@ -373,14 +488,14 @@ func (s *Session) onKey(ctx context.Context, k key, turns chan turnResult) bool 
 	case keyCtrlU:
 		s.buf = s.buf[:0]
 	case keyCtrlC:
-		if s.running {
+		if s.work == workTurn {
 			s.Agent.Cancel()
 			s.write(s.r.line("cancelling the turn"))
 		} else {
 			s.buf = s.buf[:0]
 		}
 	case keyCtrlD:
-		if len(s.buf) == 0 && !s.running {
+		if len(s.buf) == 0 && s.work != workTurn {
 			return true
 		}
 	case keyEnter:
@@ -389,7 +504,7 @@ func (s *Session) onKey(ctx context.Context, k key, turns chan turnResult) bool 
 			break
 		}
 		switch {
-		case s.running:
+		case s.work == workTurn:
 			s.write(s.r.line("a turn is running: wait for it to end, or press Ctrl+C to cancel it"))
 			return false
 		case !s.ready:
@@ -440,7 +555,7 @@ func (s *Session) permissionKey(k key) bool {
 }
 
 func (s *Session) startTurn(ctx context.Context, text string, turns chan turnResult) {
-	s.running = true
+	s.work, _ = s.work.after(evPrompt)
 	s.reply.Reset()
 	s.write(s.r.prompt(text))
 	s.report("working", "", "", "")
@@ -458,7 +573,7 @@ func (s *Session) startTurn(ctx context.Context, text string, turns chan turnRes
 }
 
 func (s *Session) endTurn(t turnResult) {
-	s.running = false
+	s.work, _ = s.work.after(evTurnEnd)
 	// A permission still up belongs to a turn that is over.
 	if len(s.perms) > 0 {
 		s.endHold()
@@ -574,7 +689,7 @@ func (s *Session) cancelAll() {
 		p.Cancel()
 	}
 	s.perms = nil
-	if s.running {
+	if s.work == workTurn {
 		s.Agent.Cancel()
 	}
 }
@@ -658,7 +773,7 @@ func (s *Session) inputLine() string {
 		switch {
 		case !s.ready:
 			hint = "starting"
-		case s.running:
+		case s.work == workTurn:
 			hint = "working, Ctrl+C cancels"
 		}
 		return ansi.Truncate(sgrBold+"> "+sgrReset+sgrDim+hint+sgrReset, width-1, "")

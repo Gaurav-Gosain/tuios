@@ -1,4 +1,4 @@
-// Ported from pele src/diagrams/treemap/render.ts at 8aff183be57021b533f319a29341a529be934b08.
+// Ported from pele src/diagrams/treemap/render.ts at 3a2f075ee0c3d914f0fad3545fc0f193693975ac.
 
 package treemap
 
@@ -156,7 +156,13 @@ func renderTreemap(model *TreemapModel, config types.Config, options types.Rende
 		if style.Italic {
 			textStyle |= text.Italic
 		}
-		ink := svg.InkFill(style, "")
+		// A fill the style sets decides the label color; else the palette's color for the series.
+		var ink string
+		if svg.SetsFill(style.Shape) {
+			ink = svg.InkFill(style, "")
+		} else {
+			ink = svg.SeriesInkFill(options.Palette, b.series)
+		}
 
 		if node.section {
 			drawn, drawnOK := "", false

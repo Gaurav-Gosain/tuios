@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 // taskListing is tuios task ls --json as the test reads it.
@@ -136,21 +135,9 @@ func TestTaskCardsAreClaimedOnceAndSurviveARestart(t *testing.T) {
 // and returns it.
 func waitForTaskText(t *testing.T, base, session, id string, want ...string) string {
 	t.Helper()
-	deadline := time.Now().Add(uiTimeout)
-	var got string
-	for time.Now().Before(deadline) {
-		got = mustCLI(t, base, "task", "get", "-s", session, id)
-		ok := true
-		for _, w := range want {
-			ok = ok && strings.Contains(got, w)
-		}
-		if ok {
-			return got
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	t.Fatalf("ASSERTION: %s never read %q:\n%s", id, want, got)
-	return got
+	return waitTextOf(t, fmt.Sprintf("%s never read %q", id, want), uiTimeout, func() string {
+		return mustCLI(t, base, "task", "get", "-s", session, id)
+	}, func(got string) bool { return containsAll(got, want...) })
 }
 
 // agentWindows is list-agents --json's windows, by id.
@@ -257,5 +244,104 @@ func TestTaskCardsAreReleasedWithTheirPane(t *testing.T) {
 		if tk.Holder != nil || tk.Stage != "doing" {
 			t.Errorf("ASSERTION: %s after its pane went = %+v, want doing with no holder", tk.ID, tk)
 		}
+	}
+}
+
+// TestClaimNextLeavesAskFirstCards: claim --next takes the oldest open card
+// that was not added with --ask-first, and with only such a card left it takes
+// none. A worker took a card the lead had added with --ask-first this way.
+// Claiming that card by its id still works: --ask-first means someone decides
+// to start it, not that no one may.
+//
+// How it could pass wrongly: the ask-first card is added first, so a claim
+// that ignored --ask-first would take it (the oldest); and the second claim
+// must fail and leave t1 unheld, not succeed on some other card.
+//
+// Negative control: without the AskFirst check in nextFreeTask
+// (internal/session/task.go), the first claim takes t1.
+func TestClaimNextLeavesAskFirstCards(t *testing.T) {
+	base := t.TempDir()
+	killDaemon(t, base)
+	const sess = "e2e-ask-first"
+	mustCLI(t, base, "new", sess, "--detach")
+	waitForSessionInfo(t, base, sess)
+	mustCLI(t, base, "task", "add", "-s", sess, "--ask-first", "-p", "ask first", "decided card")
+	mustCLI(t, base, "task", "add", "-s", sess, "-p", "anyone", "open card")
+	a := strings.TrimSpace(mustCLI(t, base, "new-window", "-s", sess, "worker-a", "--no-focus", "--print-id"))
+	b := strings.TrimSpace(mustCLI(t, base, "new-window", "-s", sess, "worker-b", "--no-focus", "--print-id"))
+
+	got := mustCLI(t, base, "task", "claim", "--next", "-s", sess, "-w", a)
+	if card, _, _ := strings.Cut(strings.TrimSpace(got), " "); card != "t2" {
+		t.Fatalf("ASSERTION: claim --next took %q, want t2 (t1 was added with --ask-first):\n%s", card, got)
+	}
+	if out, err := tuiosCLI(t, base, "task", "claim", "--next", "-s", sess, "-w", b); err == nil {
+		t.Fatalf("ASSERTION: with only an ask-first card left, claim --next took a card:\n%s", out)
+	}
+	for _, tk := range listTasks(t, base, sess).Tasks {
+		if tk.ID == "t1" && tk.Holder != nil {
+			t.Fatalf("ASSERTION: claim --next left t1 held by %s", tk.Holder.Window)
+		}
+	}
+	got = mustCLI(t, base, "task", "claim", "t1", "-s", sess, "-w", b)
+	if card, _, _ := strings.Cut(strings.TrimSpace(got), " "); card != "t1" {
+		t.Fatalf("ASSERTION: claiming t1 by its id took %q:\n%s", card, got)
+	}
+	raw, _ := json.MarshalIndent(listTasks(t, base, sess), "", "  ")
+	saveText(t, "claim-next-ask-first", string(raw))
+}
+
+// TestADoneCardCannotBeBlocked: the person blocks an open card and then a
+// done card. The open card is blocked. The block of the done card is refused
+// with task_done, and the card stays done with no block.
+//
+// How it could pass wrongly: the block could fail for another reason, so the
+// same command blocks an open card first, and the refusal must name
+// task_done.
+//
+// Negative control (NEGATIVE_CONTROLS.md): with the done check in moveBlock
+// cut, the block of t2 exits 0 and the card is done and blocked.
+func TestADoneCardCannotBeBlocked(t *testing.T) {
+	base := t.TempDir()
+	killDaemon(t, base)
+	t.Cleanup(func() { dumpDaemonLogOnFail(t, base) })
+	const sess = "e2e-block-done"
+	mustCLI(t, base, "new", sess, "--detach")
+	waitForSessionInfo(t, base, sess)
+	mustCLI(t, base, "task", "add", "-s", sess, "-p", "do it", "open card") // t1
+	mustCLI(t, base, "task", "add", "-s", sess, "-p", "do it", "done card") // t2
+	mustCLI(t, base, "task", "done", "t2", "-s", sess)
+
+	mustCLI(t, base, "task", "block", "t1", "-s", sess, "waiting on the key")
+	out, err := tuiosCLI(t, base, "call", "block-task", `{"session":"`+sess+`","id":"t2","reason":"waiting on the key"}`)
+	saveText(t, "task-block-done", out)
+	var verr struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err == nil || json.Unmarshal([]byte(out), &verr) != nil || verr.Error.Code != "task_done" {
+		t.Fatalf("ASSERTION: block-task of the done card t2 gave err %v, want a task_done refusal:\n%s", err, out)
+	}
+	cards, raw := lifeCards(t, base, sess)
+	var blocked struct {
+		Tasks []struct {
+			ID      string          `json:"id"`
+			Blocked json.RawMessage `json:"blocked"`
+		} `json:"tasks"`
+	}
+	if err := json.Unmarshal([]byte(raw), &blocked); err != nil {
+		t.Fatalf("task ls --json: %v\n%s", err, raw)
+	}
+	for _, c := range blocked.Tasks {
+		isBlocked := len(c.Blocked) > 0 && string(c.Blocked) != "null"
+		if c.ID == "t1" && !isBlocked {
+			t.Fatalf("ASSERTION: the open card t1 is not blocked:\n%s", raw)
+		}
+		if c.ID == "t2" && isBlocked {
+			t.Fatalf("ASSERTION: the done card t2 is blocked after the refusal:\n%s", raw)
+		}
+	}
+	if cards["t2"].Stage != "done" {
+		t.Fatalf("ASSERTION: t2 is %s after the refused block, want done", cards["t2"].Stage)
 	}
 }

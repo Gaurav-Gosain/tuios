@@ -318,6 +318,26 @@ func (kp *KittyPassthrough) forwardTransmit(cmd *vt.KittyCommand, rawData []byte
 		if kp.absorbDirectFrame(cmd, rawData, windowID, hostID) {
 			return nil
 		}
+		// A new upload is dropped whole while the host is this far behind,
+		// as forwardTransmit drops a bitmap below. The render loop drains
+		// pendingOutput, and two panes on another machine streaming images
+		// this way queued them faster than it ran: the client passed 7GB. A
+		// chunk of an upload already passing through is never cut, since the
+		// host would finish a different image with it. The chunks still to
+		// come are dropped up to and including the final one.
+		if !kp.rawChunks[windowID] && kp.pendingGraphicsFull() {
+			if cmd.More {
+				if kp.discardingChunks == nil {
+					kp.discardingChunks = make(map[string]bool)
+				}
+				kp.discardingChunks[windowID] = true
+			}
+			if hostID != 0 {
+				kp.forgetKept(windowID, hostID)
+			}
+			kittyPassthroughLog("forwardTransmit: dropping an upload, %d bytes already queued", len(kp.pendingOutput))
+			return nil
+		}
 		// Kept for a screenshot when it is whole in this one command. The
 		// last chunk of a chunked upload carries only its own part.
 		switch {
@@ -496,6 +516,11 @@ func (kp *KittyPassthrough) forwardTransmit(cmd *vt.KittyCommand, rawData []byte
 			// layout is undisturbed. What the user sees is the frame before
 			// this one, held a moment longer, which is what dropping a frame
 			// means everywhere else in this file.
+			//
+			// emitBitmap kept this frame as the one the host holds. It is not,
+			// so it is forgotten: the next frame goes whole, rather than as
+			// nothing (an equal frame) or a patch of a frame the host never had.
+			kp.forgetBitmaps(windowID, hostID)
 			kittyPassthroughLog("forwardTransmit: dropping a %d byte bitmap, %d bytes already queued",
 				len(pending.Data), len(kp.pendingOutput))
 		} else {
@@ -1609,8 +1634,17 @@ func (kp *KittyPassthrough) forwardVirtualPlace(cmd *vt.KittyCommand, windowID s
 
 // declareVirtualPlacement queues a=p,U=1 for hostID and records the id so
 // the image is freed with its window.
+//
+// A host that does not draw placeholder cells gets nothing. It reads a=p,U=1
+// as a plain placement, since U is a key it does not know, and draws the whole
+// image at its cursor and over the chrome around the pane: Konsole does
+// (issue 2616). The box is still recorded. The emulator blanks the cells on
+// such a host and places the image at its first cell instead, sized from that
+// box (see placeholderPlacement).
 func (kp *KittyPassthrough) declareVirtualPlacement(windowID string, hostID, placementID uint32, cols, rows int, z int32) {
-	kp.pendingOutput = append(kp.pendingOutput, buildVirtualPlace(hostID, placementID, cols, rows, z)...)
+	if kp.hostPlaceholders {
+		kp.pendingOutput = append(kp.pendingOutput, buildVirtualPlace(hostID, placementID, cols, rows, z)...)
+	}
 
 	if kp.virtualImages[windowID] == nil {
 		kp.virtualImages[windowID] = make(map[uint32]bool)
@@ -1620,6 +1654,37 @@ func (kp *KittyPassthrough) declareVirtualPlacement(windowID string, hostID, pla
 
 	kittyPassthroughLog("declareVirtualPlacement: hostID=%d cols=%d rows=%d winID=%s",
 		hostID, cols, rows, windowID[:min(8, len(windowID))])
+}
+
+// placeholderPlaceID is the placement id an image placed from its placeholder
+// cells takes when the guest named none. A fixed id makes printing the cells
+// again move the one placement rather than stack another on it.
+const placeholderPlaceID = 0xFFFFFFFE
+
+// placeholderPlacement turns the emulator's place command for the first
+// placeholder cell of an image into the placement of that image: sized by the
+// virtual placement the guest declared, and drawn without moving the cursor.
+// It reports false for an image the host was never sent, or one with no virtual
+// placement. Nothing would draw it there either.
+func (kp *KittyPassthrough) placeholderPlacement(cmd *vt.KittyCommand, windowID string) (*vt.KittyCommand, bool) {
+	if kp.hostPlaceholders {
+		return nil, false
+	}
+	hostID, ok := kp.imageIDMap[windowID][cmd.ImageID]
+	if !ok {
+		return nil, false
+	}
+	box, ok := kp.virtualBoxes[windowID][hostID][cmd.PlacementID]
+	if !ok {
+		return nil, false
+	}
+	placed := *cmd
+	placed.Columns, placed.Rows, placed.ZIndex = box.cols, box.rows, box.z
+	placed.CursorMove = 1
+	if placed.PlacementID == 0 {
+		placed.PlacementID = placeholderPlaceID
+	}
+	return &placed, true
 }
 
 // buildVirtualPlace encodes a virtual placement of hostID over cols by rows.
@@ -1669,6 +1734,13 @@ func (kp *KittyPassthrough) forwardPlace(
 		kp.forwardVirtualPlace(cmd, windowID)
 		return
 	}
+	if cmd.Placeholder {
+		placed, ok := kp.placeholderPlacement(cmd, windowID)
+		if !ok {
+			return
+		}
+		cmd = placed
+	}
 
 	hostX := windowX + contentOffsetX + cursorX
 	hostY := windowY + contentOffsetY + cursorY
@@ -1691,6 +1763,13 @@ func (kp *KittyPassthrough) forwardPlace(
 	if displayRows > contentHeight && contentHeight > 0 {
 		displayRows = contentHeight
 	}
+	// An image that runs past the right or the bottom of the pane from the
+	// cell it is placed at is not sent here. The caps above are the pane's
+	// size, not the room left from that cell, so it would go out past the
+	// pane's edge, over the border and whatever is beside it, until the refresh
+	// pass replaced it. That pass crops it to the pane, so it is left to that.
+	fits := (contentWidth <= 0 || cursorX+imgCols <= contentWidth) &&
+		(contentHeight <= 0 || cursorY+imgRows <= contentHeight)
 
 	// Each a=p is a placement of its own, as in kitty. With a p= the guest
 	// used for this image before, it replaces that placement and takes over
@@ -1767,7 +1846,13 @@ func (kp *KittyPassthrough) forwardPlace(
 	buf.WriteString("\x1b\\")
 	buf.WriteString("\x1b8") // Restore cursor position
 
-	kp.pendingOutput = append(kp.pendingOutput, buf.Bytes()...)
+	// A command run again for a pane just restored (kitty_replay.go) is given
+	// at its row, which can be in the scrollback, and before the pane has
+	// its place on the screen. The refresh pass places it.
+	replayed := kp.replayWin != "" && kp.replayWin == windowID
+	if fits && !replayed {
+		kp.pendingOutput = append(kp.pendingOutput, buf.Bytes()...)
+	}
 
 	// Store placement with both original and capped dimensions
 	placement := &PassthroughPlacement{
@@ -1776,25 +1861,27 @@ func (kp *KittyPassthrough) forwardPlace(
 		PlacementID:      base,
 		GuestPlacementID: cmd.PlacementID,
 		placedSlices:     1,
-		sentAsIs:         true,
-		WindowID:         windowID,
-		GuestX:           cursorX,
-		AbsoluteLine:     scrollbackLen + cursorY,
-		HostX:            hostX,
-		HostY:            hostY,
-		Cols:             displayCols,
-		ImageCols:        imgCols,     // Uncapped, so a crop can be measured against it
-		Rows:             imgRows,     // Original image rows
-		DisplayRows:      displayRows, // Capped for initial display
-		SourceX:          cmd.SourceX,
-		SourceY:          cmd.SourceY,
-		SourceWidth:      cmd.SourceWidth,
-		SourceHeight:     cmd.SourceHeight,
-		XOffset:          cmd.XOffset,
-		YOffset:          cmd.YOffset,
-		ZIndex:           cmd.ZIndex,
-		Virtual:          cmd.Virtual,
-		Native:           native,
+		sentAsIs:         fits && !replayed,
+		// Not on the host yet, so the refresh pass places it.
+		Hidden:       !fits || replayed,
+		WindowID:     windowID,
+		GuestX:       cursorX,
+		AbsoluteLine: scrollbackLen + cursorY,
+		HostX:        hostX,
+		HostY:        hostY,
+		Cols:         displayCols,
+		ImageCols:    imgCols,     // Uncapped, so a crop can be measured against it
+		Rows:         imgRows,     // Original image rows
+		DisplayRows:  displayRows, // Capped for initial display
+		SourceX:      cmd.SourceX,
+		SourceY:      cmd.SourceY,
+		SourceWidth:  cmd.SourceWidth,
+		SourceHeight: cmd.SourceHeight,
+		XOffset:      cmd.XOffset,
+		YOffset:      cmd.YOffset,
+		ZIndex:       cmd.ZIndex,
+		Virtual:      cmd.Virtual,
+		Native:       native,
 		// The image's own pixel size, from the transmission this placement
 		// refers back to. The refresh pass divides these by the cell counts
 		// above to learn how many of the image's pixels one cell is worth, and

@@ -8,7 +8,9 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/textedit"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
@@ -114,8 +116,10 @@ type themeEditorState struct {
 	// whole screen shows the draft.
 	hidden bool
 	tab    int
-	cursor [themeEditorTabCount]int
-	scroll [themeEditorTabCount]int
+	// lists is each tab's cursor and window, so a tab keeps its place when
+	// the person comes back to it. Scroll counts drawn lines, headings
+	// included, and the renderer keeps it (renderThemeEditor).
+	lists [themeEditorTabCount]listnav.State
 	// draft is the theme being edited, saved what the file held when the
 	// editor opened or last saved, and undo the drafts before each change.
 	draft, saved *theme.Draft
@@ -133,7 +137,7 @@ type themeEditorState struct {
 	err      error
 	// typing is the value being typed for the selected row, and typingOn
 	// whether a value is being typed.
-	typing   string
+	typing   textedit.Line
 	typingOn bool
 	// leaving is set by an esc over unsaved changes. A second esc drops them.
 	leaving bool
@@ -217,7 +221,8 @@ func (m *OS) ThemeEditorEscape() {
 	st := &m.themeEditor
 	switch {
 	case st.typingOn:
-		st.typingOn, st.typing = false, ""
+		st.typingOn = false
+		st.typing.Set("")
 	case st.hidden:
 		st.hidden = false
 	case m.themeEditorDirty() && !st.leaving:
@@ -272,7 +277,8 @@ func (m *OS) ThemeEditorMove(delta int) {
 		return
 	}
 	st.leaving = false
-	st.cursor[st.tab] = max(0, min(st.cursor[st.tab]+delta, n-1))
+	// The list rule and appearance.wrap_lists, as every list.
+	st.lists[st.tab].Cursor = m.listStep(st.lists[st.tab].Cursor, delta, n)
 }
 
 // ThemeEditorTab moves to the next tab, or the one before for a negative
@@ -291,7 +297,7 @@ func (m *OS) ThemeEditorToggleHidden() {
 // themeEditorRowAt is the selected row of the open tab.
 func (m *OS) themeEditorRowAt() (themeEditorRow, bool) {
 	rows := m.themeEditorRows()
-	i := m.themeEditor.cursor[m.themeEditor.tab]
+	i := m.themeEditor.lists[m.themeEditor.tab].Cursor
 	if i < 0 || i >= len(rows) {
 		return themeEditorRow{}, false
 	}
@@ -595,28 +601,26 @@ func (m *OS) ThemeEditorStartTyping() {
 	if !ok || row.fixed || row.dark {
 		return
 	}
-	st.typingOn, st.typing = true, st.raw(row)
+	st.typingOn = true
+	st.typing.Set(st.raw(row))
 }
-
-// ThemeEditorTyped edits the value being typed.
-func (m *OS) ThemeEditorTyped(s string) { m.themeEditor.typing = s }
 
 // ThemeEditorTyping is the value being typed, and whether one is.
 func (m *OS) ThemeEditorTyping() (string, bool) {
-	return m.themeEditor.typing, m.themeEditor.typingOn
+	return m.themeEditor.typing.String(), m.themeEditor.typingOn
 }
 
 // ThemeEditorComplete completes the value being typed to the next colour name
 // that starts with it.
 func (m *OS) ThemeEditorComplete() {
 	st := &m.themeEditor
-	prefix := strings.ToLower(st.typing)
+	prefix := strings.ToLower(st.typing.String())
 	if prefix == "" || prefix[0] == '#' {
 		return
 	}
 	for _, name := range theme.ColourNames() {
 		if strings.HasPrefix(name, prefix) && name != prefix {
-			st.typing = name
+			st.typing.Set(name)
 			return
 		}
 	}
@@ -630,7 +634,7 @@ func (m *OS) ThemeEditorCommitTyping() {
 	if !ok || !st.typingOn {
 		return
 	}
-	value := strings.TrimSpace(st.typing)
+	value := strings.TrimSpace(st.typing.String())
 	switch {
 	case value == "":
 	case row.pane >= 0:
@@ -659,7 +663,8 @@ func (m *OS) ThemeEditorCommitTyping() {
 			return
 		}
 	}
-	st.typingOn, st.typing = false, ""
+	st.typingOn = false
+	st.typing.Set("")
 	m.themeEditorSet(row, value)
 }
 
@@ -761,5 +766,20 @@ func (m *OS) endThemeEditorFlash(msg themeEditorFlashEndMsg) {
 	}
 	if st.draft.Preview() == nil {
 		m.MarkAllDirty()
+	}
+}
+
+// ThemeEditorTypeKey applies one key press to the value being typed (see
+// lineKey).
+func (m *OS) ThemeEditorTypeKey(key, text string) {
+	if m.themeEditor.typingOn {
+		lineKey(&m.themeEditor.typing, key, text, cleanControl)
+	}
+}
+
+// ThemeEditorTypePaste types a paste at the value's caret.
+func (m *OS) ThemeEditorTypePaste(s string) {
+	if m.themeEditor.typingOn {
+		lineInsert(&m.themeEditor.typing, s, cleanControl)
 	}
 }

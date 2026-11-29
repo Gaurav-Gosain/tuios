@@ -118,7 +118,7 @@ func (d *Daemon) decideViewerLead(sessionID string) {
 		return
 	}
 	clients := d.sessionSizedClients(sessionID)
-	latest := d.effectiveWindowSize(sess, clients) == config.WindowSizeLatest
+	latest := d.sessionWindowSize(sess) == config.WindowSizeLatest
 	var tui time.Time
 	for _, c := range sizingClients(config.WindowSizeLatest, clients) {
 		if c.activity.After(tui) {

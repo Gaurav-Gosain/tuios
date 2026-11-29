@@ -16,6 +16,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
 // Replying to an agent: the composer under the Inbox list (internal/composer)
@@ -36,7 +37,7 @@ import (
 // never answers a prompt, which the daemon checks again right before it types.
 //
 // x on a rail row with a queue drops the newest message still waiting. A drop
-// of a message this client queued can be undone for inboxUndoWindow with u on
+// of a message this client queued can be undone for inboxUndoWindow() with u on
 // the same row, which queues its text again.
 //
 // A key that did not come from the keyboard never sends: a draft send-keys
@@ -78,10 +79,6 @@ type inboxReplyState struct {
 	sentBytes int
 	// dropped is the last message x dropped, for u on the same row.
 	dropped *inboxReplyDrop
-	// noQueue is set once the daemon answered queue-prompt with
-	// unknown_verb: it is older than the queue, and the reply keys then do
-	// what they did before they were bound.
-	noQueue bool
 	// drafts are the drafts esc closed, by pane, so r on the same pane
 	// opens them again. draftOrder is their keys, oldest first, for the
 	// bound.
@@ -208,12 +205,6 @@ type InboxQueueDroppedMsg struct {
 	Err  error
 }
 
-// inboxReplySupported reports whether the daemon holding the Inbox can take
-// queue-prompt, as far as this client knows.
-func (m *OS) inboxReplySupported() bool {
-	return !m.Inbox.reply.noQueue
-}
-
 // inboxReplyKind reports whether an Inbox item is one r replies to with the
 // editor: a finished turn or an error, of a pane on this machine.
 func inboxReplyKind(it session.AttentionItem) bool {
@@ -223,14 +214,14 @@ func inboxReplyKind(it session.AttentionItem) bool {
 // inboxReplyAgent opens the reply editor for a finished or errored item. ok
 // is false when it did not, and InboxReply then answers as it always has.
 func (m *OS) inboxReplyAgent(it session.AttentionItem) (cmd tea.Cmd, ok bool) {
-	if !inboxReplyKind(it) || !m.inboxReplySupported() {
+	if !inboxReplyKind(it) {
 		return nil, false
 	}
 	context := "done"
 	if it.Kind == session.AttentionErrored {
 		context = "errored"
 	}
-	context += " " + inboxWait(it.Since, time.Now())
+	context += " " + units.Waited(it.Since, time.Now())
 	if it.Host != "" {
 		m.openHostReply(it.Host, it.Session, it.Window, inboxWho(it), context)
 		return nil, true
@@ -251,8 +242,10 @@ func (m *OS) openInboxReply(sessionID, windowID, who, context string, closeAfter
 			return false
 		}
 	}
-	if !m.inboxCanMark("Replying") {
-		return false
+	// A client attached through a host replies too: the queue verbs go to
+	// that host's daemon, where the pane is (queueCaller).
+	if m.Inbox.call == nil && m.DaemonClient == nil {
+		return m.inboxCanMark("Replying")
 	}
 	if sessionID == "" {
 		sessionID = m.sidebarCurrentSessionID()
@@ -260,7 +253,7 @@ func (m *OS) openInboxReply(sessionID, windowID, who, context string, closeAfter
 	m.answerEnd(answerArmed, "reply")
 	comp := m.takeInboxDraft(sessionID, windowID)
 	if comp == nil {
-		comp = composer.New(composer.Options{MaxRows: m.composerRows(inboxReplyRows), Placeholder: "Type your reply.", Images: true, SendNow: true})
+		comp = composer.New(composer.Options{MaxRows: m.composerRows(inboxReplyRows), Placeholder: "Type your reply.", Images: true, SendNow: true, ListKey: m.composerListKey, ListKeyHint: m.composerListKeyHint})
 	}
 	m.Inbox.reply.editor = &inboxReplyEditor{
 		draftWires: m.wireDraft(comp, sessionID, windowID, true),
@@ -285,10 +278,16 @@ func (m *OS) openHostReply(host, sessionID, windowID, who, context string) bool 
 	if !m.inboxCanMark("Replying") {
 		return false
 	}
+	if m.AttachedHost != "" {
+		// The reply would go through this machine's daemon, which does not
+		// take the nonce of the host this client is attached to.
+		m.ShowNotification("Replying to a third machine needs a client attached to this machine's daemon", "warning", m.Settings.NotificationDuration)
+		return false
+	}
 	m.answerEnd(answerArmed, "reply")
 	comp := m.takeInboxDraft(sessionID, windowID)
 	if comp == nil {
-		comp = composer.New(composer.Options{MaxRows: m.composerRows(inboxReplyRows), Placeholder: "Type your reply.", Images: true})
+		comp = composer.New(composer.Options{MaxRows: m.composerRows(inboxReplyRows), Placeholder: "Type your reply.", Images: true, ListKey: m.composerListKey, ListKeyHint: m.composerListKeyHint})
 	}
 	// The @ list offers no files of the far pane's folder. The history is
 	// kept under the far pane, as before.
@@ -369,9 +368,6 @@ func (m *OS) restoreInboxDraft(sessionID, windowID string, comp *composer.Model)
 // Inbox opens under it on the pane's item, when it has one, and closes again
 // when the reply is sent or cancelled.
 func (m *OS) SidebarAgentReply(sessionID, windowID string) (tea.Cmd, bool) {
-	if !m.inboxReplySupported() {
-		return nil, false
-	}
 	state, _, label, ok := m.railPane(sessionID, windowID)
 	if !ok {
 		m.ShowNotification("That pane is on another machine. Attach there to reply", "warning", m.Settings.NotificationDuration)
@@ -636,6 +632,18 @@ func replyPartsRefusal(parts []composer.Part) string {
 	return ""
 }
 
+// queueCaller is how a queue verb (queue-prompt, list-queued, cancel-queued)
+// and send now reach the queue of a pane. The queue lives in the daemon that
+// runs the pane: on a client attached through a host, that host's daemon,
+// over the link (agentCaller). A pane on another host than that (host set)
+// goes to this machine's daemon, which passes the verb on with host.
+func (m *OS) queueCaller(host string) inboxVerbCall {
+	if host != "" {
+		return m.inboxCaller()
+	}
+	return m.agentCaller()
+}
+
 // inboxQueueCmd sends queue-prompt as the person.
 func (m *OS) inboxQueueCmd(sessionID, windowID, who, text, nonce string, requeue bool, send uint64, parts []composer.Part) tea.Cmd {
 	return m.inboxQueueCmdOn("", sessionID, windowID, who, text, nonce, requeue, send, parts)
@@ -644,7 +652,7 @@ func (m *OS) inboxQueueCmd(sessionID, windowID, who, text, nonce string, requeue
 // inboxQueueCmdOn is inboxQueueCmd for a pane on host, empty for this
 // machine.
 func (m *OS) inboxQueueCmdOn(host, sessionID, windowID, who, text, nonce string, requeue bool, send uint64, parts []composer.Part) tea.Cmd {
-	call := m.inboxCaller()
+	call := m.queueCaller(host)
 	params := map[string]any{"session": sessionID, "window": windowID, "text": text, "human_nonce": nonce}
 	if host != "" {
 		params["host"] = host
@@ -716,10 +724,6 @@ func (m *OS) applyInboxReplied(msg InboxRepliedMsg) {
 	if msg.Err != nil {
 		if callErr, ok := errors.AsType[*session.VerbCallError](msg.Err); ok {
 			switch callErr.Code {
-			case session.ErrVerbUnknownVerb:
-				m.Inbox.reply.noQueue = true
-				m.ShowNotification("This daemon cannot queue a reply. "+m.restartHint(), "error", m.Settings.NotificationDuration*2)
-				return
 			case session.ErrVerbInvalidParams:
 				if msg.Parts != nil && msg.Text == "" && strings.Contains(callErr.Message, "text is required") {
 					// A daemon older than parts read no message: the reply
@@ -817,7 +821,7 @@ func (m *OS) railQueued(sessionID, windowID string) int {
 // row's pane. A row with nothing queued answers false, and x does what it
 // does on the rail.
 func (m *OS) SidebarAgentCancelQueued(sessionID, windowID string) (tea.Cmd, bool) {
-	if !m.inboxReplySupported() || m.railQueued(sessionID, windowID) == 0 {
+	if m.railQueued(sessionID, windowID) == 0 {
 		return nil, false
 	}
 	// Dropping a message cancels it as the person, with the attach nonce,
@@ -843,7 +847,7 @@ func (m *OS) SidebarAgentCancelQueued(sessionID, windowID string) (tea.Cmd, bool
 	if who == "" {
 		who = shortWindowLabel(windowID)
 	}
-	call := m.inboxCaller()
+	call := m.queueCaller("")
 	return func() tea.Msg {
 		msg := InboxQueueDroppedMsg{Session: sessionID, Window: windowID, Who: who}
 		raw, err := call("list-queued", map[string]any{"session": sessionID, "window": windowID}, inboxReplyTimeout)
@@ -897,11 +901,6 @@ func (m *OS) applyInboxQueueDropped(msg InboxQueueDroppedMsg) {
 		m.echoDropped(msg.Session, msg.Window, msg.ID)
 	}
 	if msg.Err != nil {
-		if session.VerbErrCode(msg.Err) == session.ErrVerbUnknownVerb {
-			m.Inbox.reply.noQueue = true
-			m.ShowNotification("This daemon has no queue. "+m.restartHint(), "error", m.Settings.NotificationDuration*2)
-			return
-		}
 		m.ShowNotification("Nothing was dropped: "+msg.Err.Error(), "error", m.Settings.NotificationDuration*2)
 		return
 	}
@@ -919,7 +918,7 @@ func (m *OS) applyInboxQueueDropped(msg InboxQueueDroppedMsg) {
 	st.forgetSent(msg.ID)
 	st.dropped = &inboxReplyDrop{session: msg.Session, window: msg.Window, who: msg.Who, reply: sent, at: time.Now()}
 	key := m.sidebarAgentKeyOr(config.ActionAgentUnread, "u")
-	m.ShowNotification("Dropped 1 queued message to "+msg.Who+". "+key+" undoes.", "info", inboxUndoNotice)
+	m.showUndoOffer("Dropped 1 queued message to " + msg.Who + ". " + key + " undoes.")
 }
 
 // sidebarAgentUndoDrop queues again the message x dropped from this row a
@@ -928,7 +927,7 @@ func (m *OS) applyInboxQueueDropped(msg InboxQueueDroppedMsg) {
 func (m *OS) sidebarAgentUndoDrop(sessionID, windowID string) (tea.Cmd, bool) {
 	st := &m.Inbox.reply
 	d := st.dropped
-	if d == nil || time.Since(d.at) >= inboxUndoWindow || d.window != windowID || (sessionID != "" && d.session != sessionID) {
+	if d == nil || time.Since(d.at) >= m.inboxUndoWindow() || d.window != windowID || (sessionID != "" && d.session != sessionID) {
 		return nil, false
 	}
 	// The undo queues the text as the person, with the attach nonce, so a

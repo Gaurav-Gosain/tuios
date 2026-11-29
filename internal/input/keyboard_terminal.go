@@ -67,12 +67,10 @@ func HandleTerminalModeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	// the other panes: end it before the key is routed.
 	o.SettleMultiCopy()
 
-	// Handle copy mode (vim-style scrollback/selection)
 	if focusedWindow.InCopyMode() && !remoteKeyBypassesCopyMode(o) {
 		return HandleCopyModeKey(msg, o, focusedWindow)
 	}
 
-	// Handle scrollback browser overlay
 	if o.ShowScrollbackBrowser {
 		return HandleScrollbackBrowserKey(msg, o)
 	}
@@ -94,7 +92,7 @@ func HandleTerminalModeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 
 	// Check for prefix key in terminal mode. A leader the prefix_mode table
 	// binds, pressed after the leader, is that binding's and goes to
-	// HandlePrefixCommand below (issue #866). A menu lock mode holds open is
+	// HandlePrefixCommand below. A menu lock mode holds open is
 	// the exception: there the leader always opens a fresh leader menu.
 	if isLeaderKey(msg, &o.Settings, o.HostBaseCode(msg)) && (o.LockHeld || !leaderBoundInPrefix(msg, o)) {
 		leaderWhileHeld(o)
@@ -114,52 +112,14 @@ func HandleTerminalModeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 			forwardKeyToFocusedWindow(msg, o)
 			return o, nil
 		}
-		// Activate prefix mode
 		o.ArmLeader()
 		return o, nil
 	}
 
-	// Handle workspace prefix commands (Ctrl+B, w, ...)
-	if o.SubMenu == app.SubMenuWorkspace {
-		return HandleWorkspacePrefixCommand(msg, o)
+	if out, cmd, ok := routeMenuKey(msg, o); ok {
+		return out, cmd
 	}
 
-	// Handle minimize prefix commands (Ctrl+B, m, ...)
-	if o.SubMenu == app.SubMenuMinimize {
-		return HandleMinimizePrefixCommand(msg, o)
-	}
-
-	// Handle tiling prefix commands (Ctrl+B, t, ...)
-	if o.SubMenu == app.SubMenuTiling {
-		return HandleTilingPrefixCommand(msg, o)
-	}
-
-	// Handle debug prefix commands (Ctrl+B, D, ...)
-	if o.SubMenu == app.SubMenuDebug {
-		return HandleDebugPrefixCommand(msg, o)
-	}
-
-	// Handle tape prefix commands (Ctrl+B, T, ...)
-	if o.SubMenu == app.SubMenuTape {
-		return HandleTapePrefixCommand(msg, o)
-	}
-
-	// The tuios menu: the tuios keys a preset moved.
-	if o.SubMenu == app.SubMenuTuios {
-		return HandleTuiosPrefixCommand(msg, o)
-	}
-
-	// A declared menu (Ctrl+B, then the key that opens it, ...)
-	if o.Menu != "" {
-		return HandleMenuCommand(msg, o)
-	}
-
-	// Handle layout prefix commands (Ctrl+B, L, ...)
-	if o.SubMenu == app.SubMenuLayout {
-		return handleTerminalLayoutPrefix(msg, o)
-	}
-
-	// Handle prefix commands in terminal mode
 	if o.PrefixActive {
 		return HandlePrefixCommand(msg, o)
 	}
@@ -182,8 +142,8 @@ func HandleTerminalModeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	// It depends on the key and the registry alone.
 	terminalAction := sectionAction(msg, o, config.TableTerminalMode)
 	nvimNavigation := false
-	if isTerminalFocusAction(terminalAction) {
-		nvimNavigation = o.NvimNavigationForwarding(nvimNavigationDirection(terminalAction))
+	if dir, ok := terminalFocusDirection(terminalAction); ok {
+		nvimNavigation = o.NvimNavigationForwarding(dir)
 	}
 
 	// alt+left/right used to navigate the scrolling layout's columns from here,
@@ -234,7 +194,6 @@ func typeIntoPane(msg tea.KeyPressMsg, o *app.OS, nvimNavigation bool) (*app.OS,
 		o.NotePaneKey()
 		return o, o.TMLKey(focusedWindow, msg.String())
 	}
-	// Normal terminal mode: pass through all keys
 	if focusedWindow != nil {
 		// The pane gets the key as the host sent it, on either encoding.
 		host := paneMsg(msg, o)
@@ -328,11 +287,7 @@ func handleLayoutPrefixLoad(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 
 // handleLayoutPrefixSave opens the layout picker to name and save the layout.
 func handleLayoutPrefixSave(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
-	o.ShowLayoutPicker = true
-	o.LayoutPickerMode = "save"
-	o.LayoutPickerQuery = ""
-	o.LayoutPickerSelected = 0
-	o.LayoutPickerScroll = 0
+	o.OpenLayoutSave()
 	return o, nil
 }
 

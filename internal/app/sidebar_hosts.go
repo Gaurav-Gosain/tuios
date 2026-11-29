@@ -93,7 +93,13 @@ type FederationSession struct {
 	Name        string
 	DisplayName string
 	WindowCount int
-	Attached    bool
+	// ScratchCount is how many of the WindowCount windows are scratch panes.
+	// 0 from a daemon that does not count them.
+	ScratchCount int
+	// RailCount is how many of the WindowCount windows are the rail pane.
+	// 0 from a daemon that does not count it.
+	RailCount int
+	Attached  bool
 	// Global marks a session meant to hold panes from more than one machine.
 	// The rail files it in the global group rather than under this machine.
 	Global bool
@@ -187,7 +193,7 @@ func (m *OS) federationRefreshPlan() (after time.Duration, refresh bool) {
 	if m.federationPushed && m.AttachedHost == "" {
 		return hostRefreshPushed, true
 	}
-	if m.SidebarActive() || m.ShowSessionSwitcher {
+	if m.SidebarActive() || m.gotoPicker.open {
 		return hostRefreshActive, true
 	}
 	return hostRefreshIdle, true
@@ -220,13 +226,15 @@ func refreshFederationCmd() tea.Cmd {
 				Status   string `json:"status"`
 				Reason   string `json:"reason"`
 				Sessions []struct {
-					Name        string            `json:"name"`
-					DisplayName string            `json:"display_name"`
-					WindowCount int               `json:"window_count"`
-					Attached    bool              `json:"attached"`
-					Global      bool              `json:"global"`
-					AgentState  string            `json:"agent_state"`
-					Agents      []FederationAgent `json:"agents"`
+					Name         string            `json:"name"`
+					DisplayName  string            `json:"display_name"`
+					WindowCount  int               `json:"window_count"`
+					ScratchCount int               `json:"scratch_count"`
+					RailCount    int               `json:"rail_count"`
+					Attached     bool              `json:"attached"`
+					Global       bool              `json:"global"`
+					AgentState   string            `json:"agent_state"`
+					Agents       []FederationAgent `json:"agents"`
 				} `json:"sessions"`
 			} `json:"hosts"`
 		}
@@ -268,13 +276,15 @@ func refreshFederationCmd() tea.Cmd {
 			}
 			for _, s := range h.Sessions {
 				fh.Sessions = append(fh.Sessions, FederationSession{
-					Name:        s.Name,
-					DisplayName: s.DisplayName,
-					WindowCount: s.WindowCount,
-					Attached:    s.Attached,
-					Global:      s.Global,
-					AgentState:  s.AgentState,
-					Agents:      s.Agents,
+					Name:         s.Name,
+					DisplayName:  s.DisplayName,
+					WindowCount:  s.WindowCount,
+					ScratchCount: s.ScratchCount,
+					RailCount:    s.RailCount,
+					Attached:     s.Attached,
+					Global:       s.Global,
+					AgentState:   s.AgentState,
+					Agents:       s.Agents,
 				})
 			}
 			msg.Snapshot.Hosts = append(msg.Snapshot.Hosts, fh)
@@ -315,6 +325,11 @@ func (m *OS) applyFederationSnapshot(msg FederationHostsMsg) {
 	m.FederationHosts = msg.Snapshot.Hosts
 	m.LocalLoad = msg.Local
 	m.federationGen++
+	// A window picker opened before the first snapshot waits for this one.
+	// While attached to another machine its rows come from that machine.
+	if m.AttachedHost == "" {
+		m.fillWaitingHostPicker()
+	}
 }
 
 // attachedMachine is the machine whose sessions the tree's main group holds:
@@ -835,7 +850,7 @@ func (m *OS) drawHostRow(
 			// The "sign in" label is a control of its own, as the "+" is on
 			// a host that is up: it opens the sign-in page, and the rest of
 			// the header still folds the group.
-			figure, _ := hostDownFigure(node, lipgloss.Width(printableTitle(node.Title)), cw)
+			figure, _ := hostDownFigure(node, lipgloss.Width(printableTitle(node.Title)), cw, m.railClock())
 			if w := lipgloss.Width(figure); w > 0 && cw-1-w > 0 {
 				span := sidebarTokenSpan{Kind: sidebarRowHostSignIn, X0: cw - 1 - w, X1: cw - 1}
 				lit = isCursor(sidebarRowHostSignIn, node.Host, "") || (headerHoverX >= span.X0 && headerHoverX < span.X1)
@@ -964,8 +979,8 @@ func hostDownMark() string {
 // name's cost: the mail count when there is mail, since it is the one thing on
 // the row that changes when the link is back, and hostDownMark when there is
 // none, so the row still says the machine is down without its colour.
-func hostDownFigure(node sessiontree.Node, nameW, cw int) (figure string, nameRoom int) {
-	label := hostDownLabel(node.HostStatus, node.HostLastOK, time.Now())
+func hostDownFigure(node sessiontree.Node, nameW, cw int, now time.Time) (figure string, nameRoom int) {
+	label := hostDownLabel(node.HostStatus, node.HostLastOK, now)
 	forms := []string{label}
 	last := hostDownMark()
 	switch federation.Status(node.HostStatus) {
@@ -1032,7 +1047,7 @@ func (m *OS) sidebarHostRowLit(node sessiontree.Node, cw int, pal overlay.Palett
 		// An unreachable machine has nothing to add a session to. See
 		// hostDownFigure for how the word gives way on a narrow rail.
 		var label string
-		label, nameRoom = hostDownFigure(node, lipgloss.Width(title), cw)
+		label, nameRoom = hostDownFigure(node, lipgloss.Width(title), cw, m.railClock())
 		ink := pal.FgMute
 		if node.HostStatus == string(federation.StatusApproval) {
 			// A sign-in waits for the person, so it wears the colour of an

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"tuios.dev/vt"
 )
@@ -32,8 +33,8 @@ func BenchmarkCopyModeSearchKey(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		cm.SearchCache.Valid = false
-		cm.SearchQuery = "module_042/file_"
-		executeSearch(cm, w)
+		cm.Search.Set("module_042/file_")
+		executeSearch(cm, w, config.SearchMaxMatchesDefault)
 	}
 	if len(cm.SearchMatches) == 0 {
 		b.Fatal("no matches")
@@ -50,8 +51,8 @@ func BenchmarkCopyModeSearchTyping(b *testing.B) {
 	for b.Loop() {
 		cm.SearchCache = terminal.SearchCache{}
 		for i := 1; i <= len(query); i++ {
-			cm.SearchQuery = query[:i]
-			executeSearch(cm, w)
+			cm.Search.Set(query[:i])
+			executeSearch(cm, w, config.SearchMaxMatchesDefault)
 		}
 	}
 	if len(cm.SearchMatches) == 0 {

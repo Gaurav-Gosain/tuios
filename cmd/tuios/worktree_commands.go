@@ -111,7 +111,7 @@ Worktrees go under $XDG_DATA_HOME/tuios/worktrees/<repo>/<branch>, unless
   tuios worktree rm api-feat-retry --stash`,
 	}
 
-	var newRepo, newBase, newName, newAgent, newHost string
+	var newRepo, newBase, newName, newAgent, newHost, newPrompt string
 	var newDetach, newJSON, newClone bool
 	var newSetup setupFlags
 	newCmd := &cobra.Command{
@@ -124,11 +124,16 @@ names. A branch that does not exist is created from --base, or from HEAD.
 
 The session is named <repo>-<branch>, with every slash in the branch turned
 into a hyphen. --name picks another name. The session attaches at once, or
-stays headless with --detach.
+stays headless with --detach. In a tuios pane, the client that shows the pane
+switches to the session. No client is drawn inside the pane.
 
 --agent starts an agent CLI in the session instead of a shell. Name it the
 way you type it: claude, codex, gemini. tuios recognises the agents its
 harness manifests describe.
+
+--prompt gives that agent its first task. It is typed once the agent is at
+its prompt, and checked the way start-agent --prompt checks it, and the
+command returns once the agent took it. It needs --agent.
 
 --setup runs a shell command in the worktree first, in a window named setup,
 such as 'pnpm i'. [worktree] setup in config.toml sets one for every worktree.
@@ -142,11 +147,14 @@ repository is the one the current directory is in, found there by its
 origin URL, under the host's repos_root when [hosts.NAME] sets one. --clone
 clones it there when the host has no checkout. With --host, --repo names a
 directory on the host instead.`,
-		Example: `  # A new branch from HEAD, attached
+		Example: `  # A new branch from HEAD, attached, or shown in this client from a pane
   tuios worktree new feat/retry
 
   # A branch from main, headless, running Claude Code
   tuios worktree new feat/retry --base main --agent claude --detach
+
+  # The same, with its task typed once Claude Code is at its prompt
+  tuios worktree new feat/retry --base main --agent claude --detach --prompt 'Add a retry with backoff to the HTTP client.'
 
   # A worktree of another repository
   tuios worktree new fix/typo --repo /src/api
@@ -158,15 +166,16 @@ directory on the host instead.`,
   tuios worktree new feat/retry --host build --clone --detach`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			return runWorktreeNew(args[0], newRepo, newBase, newName, newAgent, newHost, newClone, newDetach, newJSON, &newSetup)
+			return runWorktreeNew(args[0], newRepo, newBase, newName, newAgent, newHost, newPrompt, newClone, newDetach, newJSON, &newSetup)
 		},
 	}
 	newCmd.Flags().StringVar(&newRepo, "repo", "", "A directory inside the repository (default: the current directory)")
 	newCmd.Flags().StringVar(&newBase, "base", "", "Ref a new branch starts from (default: HEAD)")
 	newCmd.Flags().StringVar(&newName, "name", "", "Session name (default: <repo>-<branch>)")
 	newCmd.Flags().StringVar(&newAgent, "agent", "", "Start this agent CLI in the session instead of a shell")
+	newCmd.Flags().StringVar(&newPrompt, "prompt", "", "With --agent, a first prompt, typed once the agent is ready")
 	newCmd.Flags().BoolVarP(&newDetach, "detach", "d", false, "Create the session headless without attaching a client")
-	newCmd.Flags().BoolVar(&newJSON, "json", false, "Output result as JSON")
+	addJSONFlag(newCmd, &newJSON)
 	newCmd.Flags().StringVar(&newHost, "host", "", "Make the worktree on this machine from the [hosts] table")
 	newCmd.Flags().BoolVar(&newClone, "clone", false, "With --host, clone the repository there when the host has no checkout")
 	newSetup.add(newCmd)
@@ -201,7 +210,7 @@ the daemon's answer alone.`,
 	}
 	lsCmd.Flags().StringVar(&lsRepo, "repo", "", "Only worktrees of this repository, by name")
 	lsCmd.Flags().StringVar(&lsGroup, "group", "", "Only the sessions of one fan-out, by its branch stem")
-	lsCmd.Flags().BoolVar(&lsJSON, "json", false, "Output as JSON")
+	addJSONFlag(lsCmd, &lsJSON)
 	lsCmd.Flags().BoolVar(&lsFast, "fast", false, "Skip the git walk behind the change columns, which is the slow part of the listing")
 	lsCmd.Flags().StringVar(&lsHost, "host", "", "List the worktree sessions on this machine from the [hosts] table")
 	_ = lsCmd.RegisterFlagCompletionFunc("host", completeConfiguredHosts)
@@ -224,6 +233,10 @@ removes them anyway.
 The branch is never deleted. Every commit made in the worktree stays in the
 repository.
 
+A client that shows the session switches to the session it showed before,
+or to another session, before the kill. With no other session, the client
+ends.
+
 HOST:SESSION removes a worktree session on another machine.`,
 		Example: `  tuios worktree rm api-feat-retry
   tuios worktree rm api-feat-retry --stash
@@ -238,7 +251,7 @@ HOST:SESSION removes a worktree session on another machine.`,
 	rmCmd.Flags().BoolVar(&rmStash, "stash", false, "Keep uncommitted changes in git stash before removing")
 	rmCmd.Flags().BoolVar(&rmForce, "force", false, "Discard uncommitted changes")
 	rmCmd.Flags().BoolVar(&rmKeepSession, "keep-session", false, "Leave the session running after the worktree is removed")
-	rmCmd.Flags().BoolVar(&rmJSON, "json", false, "Output result as JSON")
+	addJSONFlag(rmCmd, &rmJSON)
 
 	var diffStat bool
 	diffCmd := &cobra.Command{
@@ -278,8 +291,12 @@ the base commit. Otherwise the whole branch is sent. Nothing on the other
 machine is changed.
 
 The branch here has the same name as there, or the name --branch gives. A
-branch that already exists here is refused, so nothing is overwritten.`,
-		Example: `  # The second agent of a fan-out on build, attached here
+branch that already exists here is refused, so nothing is overwritten.
+
+The session attaches at once, or stays headless with --detach. In a tuios
+pane, the client that shows the pane switches to the session. No client is
+drawn inside the pane.`,
+		Example: `  # The second agent of a fan-out on build, attached, or shown in this client from a pane
   tuios worktree pull build:api-fan-add-retry-2
 
   # Under another branch name, headless
@@ -293,7 +310,7 @@ branch that already exists here is refused, so nothing is overwritten.`,
 	pullCmd.Flags().StringVar(&pullBranch, "branch", "", "Name of the branch here (default: the branch's name there)")
 	pullCmd.Flags().StringVar(&pullName, "name", "", "Session name (default: <repo>-<branch>)")
 	pullCmd.Flags().BoolVarP(&pullDetach, "detach", "d", false, "Create the session headless without attaching a client")
-	pullCmd.Flags().BoolVar(&pullJSON, "json", false, "Output result as JSON")
+	addJSONFlag(pullCmd, &pullJSON)
 
 	worktreeCmd.AddCommand(newCmd, lsCmd, rmCmd, diffCmd, pullCmd)
 	return worktreeCmd
@@ -335,8 +352,8 @@ ready.
 The branches are a stem, then stem-2, stem-3 and so on. The stem is 'fan/'
 and the first words of the prompt, or --name.
 
---grants says what every agent may do through tuios: read, write, fan,
-files, task, respond, admin, or none. Without it they hold the default of
+--grants says what every agent may do through tuios: read, write, mail,
+fan, files, task, respond, admin, or none. Without it they hold the default of
 [agents.permissions]. A fan run from a pane without admin gives them that
 pane's own grants.
 
@@ -425,10 +442,10 @@ pull HOST:SESSION' brings its work here.`,
 	fanCmd.Flags().StringVar(&fanTask, "task", "", "The task card the fan works on, such as t3")
 	fanCmd.Flags().StringVar(&fanTaskSession, "task-session", "", "The session of --task (default: this pane's session, else the most recently active)")
 	fanCmd.Flags().BoolVar(&fanWait, "wait", false, "Return only when every prompt is sent or given up on")
-	fanCmd.Flags().BoolVar(&fanJSON, "json", false, "Output result as JSON")
+	addJSONFlag(fanCmd, &fanJSON)
 	fanCmd.Flags().StringVar(&fanHost, "host", "", "Run the fan-out on this machine from the [hosts] table, or any for the machine with the most room (place-agent)")
 	fanCmd.Flags().BoolVar(&fanClone, "clone", false, "With --host, clone the repository there when the host has no checkout")
-	fanCmd.Flags().StringSliceVar(&fanGrants, "grants", nil, "What every agent may do through tuios, comma separated: read, write, fan, files, task, respond, admin, or none (default: [agents.permissions], or the calling pane's own)")
+	fanCmd.Flags().StringSliceVar(&fanGrants, "grants", nil, "What every agent may do through tuios, comma separated: read, write, mail, fan, files, task, respond, admin, or none (default: [agents.permissions], or the calling pane's own)")
 	_ = fanCmd.RegisterFlagCompletionFunc("host", completeConfiguredHosts)
 	_ = fanCmd.RegisterFlagCompletionFunc("grants", completeGrantNames)
 	fanSetup.add(fanCmd)
@@ -473,7 +490,7 @@ its siblings there.`,
 	}
 	keepCmd.Flags().BoolVar(&keepStash, "stash", false, "Keep every sibling's uncommitted changes in git stash before removing it")
 	keepCmd.Flags().BoolVar(&keepForce, "force", false, "Discard every sibling's uncommitted changes")
-	keepCmd.Flags().BoolVar(&keepJSON, "json", false, "Output result as JSON")
+	addJSONFlag(keepCmd, &keepJSON)
 	keepCmd.Flags().BoolVar(&keepMerge, "merge", false, "First merge the kept session's branch into its base in the main checkout")
 	keepCmd.Flags().BoolVar(&keepSquash, "squash", false, "With --merge: make one commit with the branch's change")
 	keepCmd.Flags().BoolVar(&keepFFOnly, "ff-only", false, "With --merge: only fast-forward")
@@ -506,7 +523,10 @@ func resolveAgentCommand(agent string) (string, error) {
 	return command, nil
 }
 
-func runWorktreeNew(branch, repo, base, name, agent, host string, clone, detach, jsonOutput bool, setup *setupFlags) error {
+func runWorktreeNew(branch, repo, base, name, agent, host, prompt string, clone, detach, jsonOutput bool, setup *setupFlags) error {
+	if prompt != "" && agent == "" {
+		return reportVerbError(errors.New("--prompt is typed into the agent, and no agent was named. Pass --agent, such as --agent claude"), jsonOutput)
+	}
 	if err := ensureDaemon(); err != nil {
 		return err
 	}
@@ -528,6 +548,9 @@ func runWorktreeNew(branch, repo, base, name, agent, host string, clone, detach,
 		}
 		params["command"] = []string{command}
 	}
+	if prompt != "" {
+		params["prompt"] = prompt
+	}
 	setup.params(params)
 
 	t, err := dialHost(host)
@@ -541,9 +564,6 @@ func runWorktreeNew(branch, repo, base, name, agent, host string, clone, detach,
 	if err != nil {
 		return reportVerbError(explainHostedVerb(t, "new-worktree", err), jsonOutput)
 	}
-	if jsonOutput {
-		return printVerbResultOn(t, raw, true)
-	}
 	var res struct {
 		Session       string                 `json:"session"`
 		Branch        string                 `json:"branch"`
@@ -555,9 +575,23 @@ func runWorktreeNew(branch, repo, base, name, agent, host string, clone, detach,
 		HookError     string                 `json:"hook_error"`
 		Setup         *session.WorktreeSetup `json:"setup"`
 		SetupError    string                 `json:"setup_error"`
+		PromptStatus  string                 `json:"prompt_status"`
+		PromptNote    string                 `json:"prompt_note"`
 	}
 	if err := jsonx.Unmarshal(raw, &res); err != nil {
 		return errfmt.Errorf("failed to parse response: %w", err)
+	}
+	// A prompt that was not taken fails the command, as it fails
+	// start-agent. One a sync setup holds is still on its way.
+	promptFailed := res.PromptStatus != "" && res.PromptStatus != "sent" && res.PromptStatus != "pending"
+	if jsonOutput {
+		if err := printVerbResultOn(t, raw, true); err != nil {
+			return err
+		}
+		if promptFailed {
+			return &statusError{code: 1}
+		}
+		return nil
 	}
 	if res.Cloned {
 		fmt.Printf("Cloned the repository to %s%s.\n", res.RepoRoot, t.on())
@@ -577,6 +611,23 @@ func runWorktreeNew(branch, repo, base, name, agent, host string, clone, detach,
 	if line := setupStartedLine(res.Setup, res.SetupError); line != "" {
 		fmt.Println(line)
 	}
+	switch res.PromptStatus {
+	case "":
+	case "pending":
+		fmt.Println("The prompt is typed once the agent is ready.")
+	case "sent":
+		fmt.Println("The prompt was typed and taken.")
+	default:
+		fmt.Printf("The prompt is %s. %s\n", plainLine(res.PromptStatus), plainLine(res.PromptNote))
+	}
+	if promptFailed {
+		target := res.Session
+		if host != "" {
+			target = host + ":" + target
+		}
+		fmt.Printf("Look at the agent with 'tuios capture-pane -s %s'.\n", target)
+		return &statusError{code: 1}
+	}
 	if detach {
 		if host != "" {
 			fmt.Printf("Attach with 'tuios attach --host %s %s'.\n", host, res.Session)
@@ -585,7 +636,7 @@ func runWorktreeNew(branch, repo, base, name, agent, host string, clone, detach,
 		fmt.Printf("Attach with 'tuios attach %s'.\n", res.Session)
 		return nil
 	}
-	return runDaemonSessionOn(t.host, res.Session, false)
+	return showMadeSession(t.host, res.Session)
 }
 
 // listWorktrees calls list-worktrees on this machine and decodes the rows.
@@ -771,8 +822,11 @@ type removedWorktree struct {
 	StashMessage  string `json:"stash_message"`
 	Discarded     bool   `json:"discarded"`
 	SessionKilled bool   `json:"session_killed"`
-	Gone          bool   `json:"gone"`
-	Note          string `json:"note"`
+	// ClientsSwitched counts the clients moved to another session before
+	// the kill.
+	ClientsSwitched int    `json:"clients_switched"`
+	Gone            bool   `json:"gone"`
+	Note            string `json:"note"`
 }
 
 // sentences says what was removed, what was kept, and where the changes went.
@@ -793,6 +847,9 @@ func (r removedWorktree) sentences() string {
 		// The part nothing saves: git never stashes ignored files, and the
 		// removal deleted them without --force.
 		fmt.Fprintf(&b, "%d ignored %s deleted, and git never stashes ignored files.\n", r.Ignored, plural.Word(r.Ignored, "file was", "files were"))
+	}
+	if r.ClientsSwitched > 0 {
+		fmt.Fprintf(&b, "Switched %d %s to another session.\n", r.ClientsSwitched, plural.Word(r.ClientsSwitched, "client", "clients"))
 	}
 	if r.SessionKilled {
 		fmt.Fprintf(&b, "Killed session '%s'.", r.Session)
@@ -1144,10 +1201,6 @@ func runFanKeep(target string, stash, force, jsonOutput bool, merge fanKeepMerge
 	}
 	raw, err := t.client.CallWithTimeout("keep-fan", params, 5*time.Minute)
 	t.Close()
-	var call *session.VerbCallError
-	if err != nil && errors.As(err, &call) && call.Code == session.ErrVerbUnknownVerb && !merge.on {
-		return runFanKeepLoop(host, winner, stash, force, jsonOutput)
-	}
 	if err != nil {
 		if merge.on {
 			return shipFailed(t, "keep-fan", err, jsonOutput)
@@ -1217,64 +1270,6 @@ func reportFanKeep(t *verbTarget, winner, branch, group string, outcomes []fanKe
 		return &statusError{code: 1}
 	}
 	return nil
-}
-
-// runFanKeepLoop is fan keep for a daemon without keep-fan: remove-worktree
-// over every sibling but the kept one.
-func runFanKeepLoop(host, winner string, stash, force, jsonOutput bool) error {
-	rows, err := listWorktreesOn(host, "", "", false)
-	if err != nil {
-		return reportVerbError(err, jsonOutput)
-	}
-	var kept *worktreeRow
-	for i := range rows {
-		if rows[i].Session == winner {
-			kept = &rows[i]
-		}
-	}
-	if kept == nil {
-		return reportVerbError(&diagnosticError{
-			What:  fmt.Sprintf("session %q is not a worktree session.", winner),
-			Cause: "it is not in the worktree listing.",
-			Fix:   "run 'tuios worktree ls'.",
-		}, jsonOutput)
-	}
-	if kept.Group == "" {
-		return reportVerbError(&diagnosticError{
-			What:  fmt.Sprintf("session %q is not part of a fan-out.", winner),
-			Cause: "it has no siblings to remove.",
-			Fix:   "run 'tuios worktree rm <session>' to remove one worktree.",
-		}, jsonOutput)
-	}
-
-	t, err := dialHost(host)
-	if err != nil {
-		return err
-	}
-	defer t.Close()
-	client := t.client
-
-	var outcomes []fanKeepOutcome
-	left := 0
-	for _, r := range rows {
-		if r.Group != kept.Group || r.FanID != kept.FanID || r.Repo != kept.Repo || r.Session == winner {
-			continue
-		}
-		raw, err := client.CallWithTimeout("remove-worktree", map[string]any{
-			"session": r.Session, "stash": stash, "force": force,
-		}, 60*time.Second)
-		if err != nil {
-			left++
-			outcomes = append(outcomes, fanKeepOutcome{Session: r.Session, Note: t.explain("remove-worktree", err).Error()})
-			continue
-		}
-		var res removedWorktree
-		if err := jsonx.Unmarshal(raw, &res); err != nil {
-			return errfmt.Errorf("failed to parse response: %w", err)
-		}
-		outcomes = append(outcomes, fanKeepOutcome{Session: r.Session, Removed: true, Note: res.sentences()})
-	}
-	return reportFanKeep(t, winner, kept.Branch, kept.Group, outcomes, left, nil, jsonOutput)
 }
 
 // completeWorktreeSessions offers the worktree session names to the shell.

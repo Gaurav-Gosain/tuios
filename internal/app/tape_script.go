@@ -41,14 +41,26 @@ type scriptWait struct {
 
 // RunAction runs the keybinding action name, as the key bound to it would.
 // It implements tape.Executor for the Action command.
+//
+// RunAction is the way in for a tape, run-command and the GUI bridge, so the
+// action it runs is not counted as the person's (runningScriptAction). The
+// palette, which the person drives, runs its rows through runAction.
 func (m *OS) RunAction(name string) error {
+	was := m.runningScriptAction
+	m.runningScriptAction = true
+	defer func() { m.runningScriptAction = was }()
+	return m.runAction(name)
+}
+
+// runAction runs a keybinding action by its registry name.
+func (m *OS) runAction(name string) error {
 	r := actionRunner.Load()
 	if r == nil {
 		return errors.New("actions cannot run here: this program has no key handling")
 	}
 	handled, cmd := (*r)(name, m)
 	if !handled {
-		if _, known := config.ActionDescriptions[name]; known {
+		if spec, known := config.LookupAction(name); known && spec.Run != config.RunDispatch {
 			return errfmt.Errorf("%s is a key of its own view, such as the agents view, mail or the rail, and runs only there. Open the view, then use Press", name)
 		}
 		return errfmt.Errorf("%q is not an action. Run 'tuios keybinds list' for the action names", name)

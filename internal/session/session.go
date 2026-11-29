@@ -8,8 +8,8 @@ import (
 	"io"
 
 	"github.com/Gaurav-Gosain/tuios/internal/debuglog"
-	"github.com/Gaurav-Gosain/tuios/internal/dnd"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"tuios.dev/vt/dnd"
 
 	"log"
 	"maps"
@@ -31,9 +31,12 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guestenv"
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
 	"github.com/Gaurav-Gosain/tuios/internal/memtrim"
+	"github.com/Gaurav-Gosain/tuios/internal/panescope"
 	"github.com/Gaurav-Gosain/tuios/internal/ptyspawn"
+	"github.com/Gaurav-Gosain/tuios/internal/scrollclear"
 	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
 	"github.com/Gaurav-Gosain/tuios/internal/shellinteg"
+	"tuios.dev/progresume"
 	"tuios.dev/progstatus"
 	"tuios.dev/vt"
 	"tuios.dev/vt/snapshot"
@@ -140,6 +143,24 @@ type WindowState struct {
 	// snapshot and never stored. See remote_pane.go.
 	HostLink      string `json:"host_link,omitempty"`
 	HostLinkUntil int64  `json:"host_link_until,omitempty"`
+	// HostEnded is why a pane on another machine cannot come back, set with
+	// HostLink "ended". Like HostLink it is true only while it is true and
+	// is filled from the live pane on every snapshot.
+	HostEnded string `json:"host_ended,omitempty"`
+	// HostKeysLost counts the times input typed into a pane on another
+	// machine was dropped because the link dropped before it was sent. A live
+	// fact like HostLink. A client tells the person when it goes up.
+	HostKeysLost int `json:"host_keys_lost,omitempty"`
+	// ScreenStopped is set while the daemon has stopped feeding the pane's
+	// terminal emulator after it failed again and again: the program runs
+	// and the clients draw its output, but a new client, capture-pane and
+	// find see the screen from before. A live fact, like HostLink. See
+	// pane_vt_fault.go.
+	ScreenStopped bool `json:"screen_stopped,omitempty"`
+	// Recording is set while record-pane writes the pane to an asciicast
+	// file. The rail marks the pane, so a person sees that what it prints
+	// goes to a file. A live fact, like ScreenStopped. See pane_record.go.
+	Recording bool `json:"recording,omitempty"`
 	// Cwd is the working directory of the window's shell process, captured on the
 	// daemon side when saving resurrection state. On cold-start restore a fresh
 	// shell is respawned here. Empty for live state syncs (clients do not set it).
@@ -298,6 +319,11 @@ type WindowState struct {
 	// an older peer drops it on decode, and nil, which is what an older
 	// daemon sends, means the pane reported nothing. See program_status.go.
 	ProgramStatus []ProgramStatusRecord `json:"program_status,omitempty"`
+	// ProgramResume is the pane's OSC 7577 record, in the state file only.
+	// Session.ResurrectionState reads it from the pane for each save, and a
+	// restore takes it off before the state goes live, so no client and no
+	// other machine ever gets it. See program_resume.go.
+	ProgramResume *SavedProgram `json:"program_resume,omitempty"`
 	// Popup marks a transient floating pane that runs one command and closes
 	// when the command exits. It is session state, not a client's own, for the
 	// two reasons IsFloating and Zoomed are: a peer that does not know the pane
@@ -425,6 +451,13 @@ type WindowState struct {
 	// pane. Daemon-owned like StartedBy, and saved, so a restored or handed
 	// over pane keeps it. See agent_parent.go.
 	AgentLink *AgentLink `json:"agent_link,omitempty"`
+	// ChainDepth is how many panes lead from a pane nobody started to this
+	// one, along StartedBy: 1 for a pane that such a pane started. Every
+	// pane a pane made counts, a shell too, so a shell in between does not
+	// start the count again. Zero for a pane with no StartedBy. Daemon-owned
+	// like StartedBy, and saved, so the depth holds after the panes above
+	// close. agents.max_depth is held to it (agent_depth.go).
+	ChainDepth int `json:"chain_depth,omitempty"`
 	// Delegation is set on an agent pane the delegate verb started: the
 	// task's role, how it runs, and where it is. Nil for every other pane.
 	// Daemon-owned like AgentLink, and saved, so a handed over pane keeps
@@ -602,8 +635,9 @@ type SessionState struct {
 	// the clients where to file it, which is its own group in the rail rather
 	// than under the machine whose daemon happens to be holding it.
 	//
-	// Daemon-owned: it is set when the session is created and never changes,
-	// so a client sync that omits it must not clear it. False is what every
+	// Daemon-owned: it is set when the session is created, or later by
+	// set-session-space with global, so a client sync that omits it must not
+	// clear it. False is what every
 	// older client and every state file written before this reads back as.
 	Global bool `json:"global,omitempty"`
 	// Space is the name of the group of related sessions this one is filed
@@ -699,6 +733,14 @@ type SessionState struct {
 	// sees it. A workspace's number is its position, and a move renumbers the
 	// name with the rest of the workspace (see workspace_renumber.go).
 	WorkspaceNames map[int]string `json:"workspace_names,omitempty"`
+	// IconNames maps a window ID to the name its program gave with OSC 1, the
+	// one an unnamed workspace shows while the window is its active one. OSC 0
+	// does not set it (vt.Callbacks.ExplicitIconName). It is a live fact,
+	// filled into every snapshot from the daemon's emulators and never stored,
+	// so a value a client sends back is dropped. It is a map on the session
+	// and not a field of WindowState because the daemon copies WindowState by
+	// value in hundreds of places, and a field there grew each one.
+	IconNames map[string]string `json:"icon_names,omitempty"`
 	// WorkspaceOrder is a display order saved by a build that arranged the
 	// workspaces without renumbering them. It is read so such a state still
 	// loads, applied once as a renumber when the session is restored, and never
@@ -850,19 +892,19 @@ type SessionState struct {
 	// TUIClient.PredatesOwnPush. Wire only: it is about connections, which do
 	// not survive a restart, so it is never saved.
 	PushSeen map[string]uint64 `json:"-"`
-	// LayoutTreeOps says whether the session's clients send their BSP trees as
-	// ops (true) or inside their pushes, as before the op existed (false). The
-	// daemon turns the ops off while a client too old for them is attached
-	// and on again when it leaves, and it changes the flag as a mutation, so
-	// every client switches at one Version. A daemon that predates the ops
-	// never sets it; a client reads it only from a daemon whose welcome
-	// offered them. Wire only.
+	// PushTable says the daemon keeps the push table. The table is empty
+	// until a client of the session pushes, and an empty map does not
+	// survive the wire, so PushSeen alone cannot tell "no push merged yet"
+	// from a daemon that keeps no table. A client that has pushed refuses
+	// a state with the flag and no entry for it. Wire only, like PushSeen.
+	PushTable bool `json:"-"`
+	// LayoutTreeOps says the session's clients send their BSP trees as ops.
+	// Wire only: this daemon always sets it, because a v0.12 client reads it
+	// and sends its trees in its pushes without it.
 	LayoutTreeOps bool `json:"-"`
 	// ScratchWorkspaces says every attached client shows a scratch group
-	// from its own workspace. While a client that predates it is attached it
-	// is false, a new scratch terminal is a popup again, and no focus goes
-	// to a pane on a scratch workspace. See Session.SetScratchWorkspaces. A
-	// daemon that predates it never sets it. Wire only.
+	// from its own workspace. This daemon always sets it, because a v0.12
+	// client reads it. Wire only.
 	ScratchWorkspaces bool `json:"-"`
 	// SnapshotSeq numbers the copies of the state the session hands out, in
 	// the order they were taken. A copy is taken under the state lock and sent
@@ -1049,6 +1091,9 @@ type paneIO interface {
 // PTY represents a daemon-managed pseudo-terminal.
 type PTY struct {
 	ID string
+	// kittyReplay is the pane's kitty graphics commands, for a client that
+	// restores the pane later. See kitty_replay.go.
+	kittyReplay kittyReplayLog
 	// largeSlot is the pane's one slot for a write of more than largeFrame
 	// bytes, and largeSince when the write holding it took it, in unix
 	// nanoseconds, or 0. See Write.
@@ -1081,6 +1126,9 @@ type PTY struct {
 	// found by its pid for a pane adopted across an exec, which has no
 	// exec.Cmd. Nil for a pane on another machine. See monitorExit.
 	proc *os.Process
+	// procStart is proc's start time, read when it was started or adopted,
+	// 0 when unknown. It makes the shell a spawn root. See spawn_trust.go.
+	procStart uint64
 	// reap holds back the reap of a process that has exited while a handoff
 	// writes the panes down. See pty_reap.go.
 	reap reapGate
@@ -1186,6 +1234,13 @@ type PTY struct {
 	framesSkipped atomic.Int64
 	// streamsCut counts the client streams gapped because their queue filled.
 	streamsCut atomic.Int64
+	// framed counts the client streams turned to frames, and framedLogAt is
+	// when the daemon log last said so. See pty_frames.go.
+	framed, framedLogAt atomic.Int64
+	// framesSent counts the frames sent to the pane's clients, framesPaced
+	// those sent after the client reported the last one drawn, and
+	// framesUnpaced those sent when no report came in frameDrawnWait.
+	framesSent, framesPaced, framesUnpaced atomic.Int64
 	// The pacing state. See graphics_backpressure.go.
 	paceWake    chan struct{}
 	holding     atomic.Bool
@@ -1207,6 +1262,8 @@ type PTY struct {
 
 	exited   bool
 	exitedMu sync.RWMutex
+	// exitedCh closes with exited. Made on first use: see exitedChan.
+	exitedCh chan struct{}
 	exitCode int
 	// exitSignal is the signal that ended the process, 0 when it exited on
 	// its own. See ExitSignal.
@@ -1219,6 +1276,15 @@ type PTY struct {
 	// Single-goroutine VT writer channel. Closed by readOutput on exit so
 	// vtWriter's range terminates.
 	vtWriteChan chan vtChunk
+	// screenStopped is set when vtWriter stops feeding the emulator after
+	// repeated faults. See pane_vt_fault.go.
+	screenStopped atomic.Bool
+	// recording is set while record-pane writes the pane to a file. See
+	// pane_record.go.
+	recording atomic.Bool
+	// faultNotices holds the fault notices not yet put into the stream, in
+	// the order the faults happened. See pane_vt_fault.go.
+	faultNotices faultNoticeQueue
 	// focusReporting is whether the guest had focus reporting on after the
 	// last write to the emulator. Only vtWriter reads and writes it. See
 	// focus_report.go.
@@ -1374,6 +1440,10 @@ type PTY struct {
 	// the vtWriter last handed it on.
 	progStatus      progstatus.Store
 	progStatusDirty atomic.Bool
+	// resume is the pane's OSC 7577 token and record (program_resume.go),
+	// nil for a pane with no token. Set before the pane's goroutines start
+	// and not replaced after.
+	resume *paneResume
 	// chunkGroup is the foreground process group the PTY reader read for the
 	// chunk the vtWriter is writing now, plus one, and 0 when it read none.
 	// See PTY.reportGroup.
@@ -1387,6 +1457,9 @@ type PTY struct {
 	// only sees the windows it is subscribed to, and its copy of the title stops
 	// where its subscription did.
 	title atomic.Pointer[string]
+	// iconName is the name the pane's application last gave with OSC 1, for
+	// the label of an unnamed workspace. See WindowState.IconName.
+	iconName atomic.Pointer[string]
 	// place is where the shell is: its directory from OSC 7 (seeded from the
 	// spawn directory) and the git branch there. See session_place.go.
 	place placeRecord
@@ -1428,6 +1501,24 @@ func (p *PTY) Title() string {
 		return *t
 	}
 	return ""
+}
+
+// IconName returns the name this PTY's application last gave with OSC 1, or
+// "" if it has given none.
+func (p *PTY) IconName() string {
+	if n := p.iconName.Load(); n != nil {
+		return *n
+	}
+	return ""
+}
+
+// setIconName records the name OSC 1 gave and reports whether it changed.
+func (p *PTY) setIconName(name string) bool {
+	old := p.iconName.Swap(&name)
+	if old == nil {
+		return name != ""
+	}
+	return *old != name
 }
 
 // agentExitProbeInterval bounds how often output drives an agent-exit probe, so a
@@ -1539,7 +1630,7 @@ type Session struct {
 	reportsHeld bool
 	reportHeld  *heldReportColors
 	// tuiClients is how many TUI clients show the session, as
-	// Daemon.refreshTreeOps last counted. viewers are the streams that
+	// Daemon.recountTUIClients last counted. viewers are the streams that
 	// show a pane on their own. See pane_viewers.go.
 	tuiClients atomic.Int32
 	viewers    sessionViewers
@@ -1551,8 +1642,11 @@ type Session struct {
 	cwdCache   map[string]string
 	cwdReadAt  time.Time
 	cwdCacheMu sync.Mutex
-	// placePushQueued coalesces the pushes publishPlaceMove starts.
-	placePushQueued atomic.Bool
+	// liveFactsPushQueued coalesces the pushes publishLiveFactsSoon starts.
+	liveFactsPushQueued atomic.Bool
+	// liveFactsPushedAt is when the last of them started, as time since
+	// liveFactsEpoch, and 0 before the first. See liveFactsPushGap.
+	liveFactsPushedAt atomic.Int64
 
 	// Session state (serializable)
 	state            *SessionState
@@ -1573,6 +1667,11 @@ type Session struct {
 	// client whose entry went missing would take every broadcast for one that
 	// predates its own push until it next pushed.
 	pushSeen map[string]uint64
+	// refusedOrigin is the push origin whose last dropped push was logged,
+	// guarded by stateMu. A client that shows another session's windows pushes
+	// them on every keystroke; the line is written for the first drop and not
+	// again while that origin keeps being dropped. See foreignPushLocked.
+	refusedOrigin string
 	// focusMovedVersion is the Version of the last daemon mutation that moved
 	// the focus or the workspace, or that a focus verb made, guarded by
 	// stateMu. A stale push built at or after it keeps its own focus. See
@@ -1640,17 +1739,15 @@ type Session struct {
 	// stateMu. A fixed ring, so it never grows. See missedMutationLocked and
 	// missedPeerTreeLocked.
 	treeOps [1024]treeOpRecord
-	// treeOpsOff is set while a client too old for tree ops is attached.
-	// Guarded by stateMu. See SetLayoutTreeOps.
-	treeOpsOff bool
-	// scratchWSOff is set while a client too old for scratch workspaces is
-	// attached. Guarded by stateMu. See SetScratchWorkspaces.
-	scratchWSOff bool
-	// treeOpsMu is held across working out whether the session's tree ops
-	// should be on and applying the answer, so two refreshes cannot apply
-	// their answers in the opposite order to the one they worked them out
-	// in. See Daemon.refreshTreeOps.
-	treeOpsMu sync.Mutex
+	// zoomOpAt is the Version of the last zoom the daemon set itself
+	// (zoom-window), guarded by stateMu. A push built before it carries the
+	// zoom the client had, and the stale merge keeps the daemon's. See
+	// keepDaemonZoom.
+	zoomOpAt int
+	// recountMu is held across counting the session's clients and applying
+	// the answer, so two recounts cannot apply their answers in the opposite
+	// order to the one they worked them out in. See Daemon.recountTUIClients.
+	recountMu sync.Mutex
 	// focusIntent is set by a focus verb inside mutateState, so the mutation
 	// counts as a focus move even when the focus it names is the one already
 	// held: the verb is a later intent than any push in flight.
@@ -1802,6 +1899,10 @@ type Session struct {
 	// conversation; the guard must not, so the detector forgets it when the
 	// pane goes back to its shell. Daemon memory only, under stateMu.
 	agentSharedGuards map[string]sharedGuard
+	// harnessNamed are the PTYs whose harness the detector named, waiting for
+	// one look at their screen with that harness's rules (takeHarnessNamed).
+	harnessNamed   []string
+	harnessNamedMu sync.Mutex
 
 	// agentSubagents records, by window ID, the subagents the window's agent
 	// is running or ran a moment ago, and the launches whose subagent has not
@@ -1912,7 +2013,7 @@ func (s *Session) SetGraphicsCapabilities(kitty, sixel bool) {
 
 // SetKittyAnimation records whether the hosts of the session's attached
 // clients make kitty frame edits: true only while every one of them does.
-// Daemon.refreshTreeOps counts it on every attach, detach and disconnect.
+// Daemon.recountTUIClients counts it on every attach, detach and disconnect.
 //
 // A frame edit the host cannot make is refused by the daemon, from the pane's
 // own emulator, so the refusal reaches the guest in the order the guest asked
@@ -1929,7 +2030,7 @@ func (s *Session) dragAndDrop() bool {
 // SetSixelAdvertised records whether a sixel image a pane draws will be shown:
 // true while any attached client's terminal draws sixel or kitty graphics,
 // since a client with kitty and no sixel is sent the picture as a kitty image.
-// Daemon.refreshTreeOps counts it with SetKittyAnimation.
+// Daemon.recountTUIClients counts it with SetKittyAnimation.
 //
 // It is what the pane's DA1 answer lists. The daemon's emulator is the one that
 // answers a guest's queries, so this is where a program such as chafa, lsix or
@@ -1939,7 +2040,7 @@ func (s *Session) SetSixelAdvertised(ok bool) { s.sixelAdvertised.Store(ok) }
 
 // SetKittyAdvertised records whether a kitty image a pane draws will be
 // shown: true while any attached client's terminal draws kitty graphics.
-// Daemon.refreshTreeOps counts it with SetSixelAdvertised, by the same rule.
+// Daemon.recountTUIClients counts it with SetSixelAdvertised, by the same rule.
 //
 // It decides whether the daemon answers a guest's kitty graphics query (see
 // kittyQueryResponse). A client whose terminal has no kitty graphics drops
@@ -2002,6 +2103,18 @@ type SessionConfig struct {
 	// time so a reload applies. Off, the daemon neither records what a
 	// pane's program says about drag and drop nor answers its query.
 	DragAndDrop func() bool
+	// ProgramResume reports whether daemon.resume_programs is on, read at
+	// each spawn. Off, a new pane gets no OSC 7577 token, so its programs
+	// cannot report. Nil means off. See program_resume.go.
+	ProgramResume func() bool
+	// SubagentFade is how long a finished subagent that was done or stopped
+	// stays on the list. Zero is defaultSubagentFade. The manager stamps it
+	// from daemon.subagent_fade_seconds.
+	SubagentFade time.Duration
+	// SaveEvery is the longest the session waits to be saved after its
+	// panes printed. Zero is resurrectionInterval. The manager stamps it
+	// from daemon.save_seconds.
+	SaveEvery time.Duration
 	// HerdrEnv returns the herdr protocol variables a pane with the given
 	// window id that runs the given command is started with, nil for none.
 	// See Manager.HerdrEnv.
@@ -2271,7 +2384,11 @@ func NewSession(name string, cfg *SessionConfig, width, height int) (*Session, e
 	// Start periodic resurrection saving
 	session.stateDirty.init()
 	session.saveStale.init()
-	session.stopResurrection = startPeriodicSaveWith(
+	saveEvery := resurrectionInterval
+	if cfg != nil && cfg.SaveEvery > 0 {
+		saveEvery = cfg.SaveEvery
+	}
+	session.stopResurrection = startPeriodicSaveWith(saveEvery,
 		func() *SessionState { return session.ResurrectionState() },
 		&session.stateDirty, &session.saveStale, &session.saverWakes,
 		session.persist,
@@ -2562,19 +2679,14 @@ func (s *Session) CreatePTY(windowID string, width, height int, onExit func(ptyI
 	return s.createPTY(width, height, ptySpawn{windowID: windowID, onExit: onExit})
 }
 
-// RestorePTY creates a fresh PTY for a resurrected window. It behaves like
-// CreatePTY but starts the shell in cwd (when that directory still exists) and
-// marks the shell as restored: the shell's environment carries TUIOS_RESTORED=1
-// and a one-line banner is written to the terminal so the user can see the
-// process is a freshly respawned shell, not the original long-lived one.
-func (s *Session) RestorePTY(windowID string, width, height int, cwd string, onExit func(ptyID string)) (*PTY, error) {
-	return s.createPTY(width, height, ptySpawn{windowID: windowID, cwd: cwd, restored: &restoreSpec{savedCwd: cwd}, onExit: onExit})
-}
-
-// restorePTYWithGrants is RestorePTY for a window that was saved with grants
-// of its own, which the new process holds from its first instruction.
-// history, when not nil, is the pane's saved history, which the new emulator
-// shows above the banner.
+// restorePTYWithGrants creates a fresh PTY for a resurrected window. It
+// behaves like CreatePTY but starts the shell in cwd (when that directory
+// still exists) and marks the shell as restored: the shell's environment
+// carries TUIOS_RESTORED=1 and a one-line banner is written to the terminal so
+// the user can see the process is a freshly respawned shell, not the original
+// long-lived one. grants are the window's saved grants, which the new process
+// holds from its first instruction. history, when not nil, is the pane's saved
+// history, which the new emulator shows above the banner.
 func (s *Session) restorePTYWithGrants(windowID string, width, height int, cwd string, grants *Grants, history *savedHistory, workspace int, onExit func(ptyID string)) (*PTY, error) {
 	return s.createPTY(width, height, ptySpawn{windowID: windowID, cwd: cwd, restored: &restoreSpec{history: history, savedCwd: cwd}, onExit: onExit, grants: grants, workspace: workspace})
 }
@@ -2688,6 +2800,10 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 		}()
 	}
 
+	// The pane's own OSC 7577 token, for its first process only. See
+	// program_resume.go.
+	resume := newPaneResume(s.newResumeToken(sp.host))
+
 	shell, missingShell := s.resolveShell()
 	if missingShell != "" {
 		log.Printf("Warning: configured shell %q not found, using %s", missingShell, shell)
@@ -2737,7 +2853,7 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 				//tuios:allow-exec ptyspawn starts the pane program on a pseudo console
 				cmd = exec.Command(shell)
 			}
-			cmd.Env = s.buildEnvFor(sp.windowID, sp.workspace, sp.restored != nil, sp.env, sp.command)
+			cmd.Env = append(s.buildEnvFor(sp.windowID, sp.workspace, sp.restored != nil, sp.env, sp.command), resume.env()...)
 			// The user's own shell starts with the prompt marks on. A command
 			// is the caller's program, run as it was named.
 			if len(sp.command) == 0 && s.shellIntegrationFor(sp.shellIntegration) {
@@ -2778,6 +2894,9 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 			cancel()
 			return nil, err
 		}
+		// Under a systemd user service, the pane gets a scope of its own, so
+		// its OOM kill does not stop the daemon. See internal/panescope.
+		panescope.Place(cmd.Process.Pid, log.Printf)
 	}
 
 	// Create VT emulator for persistent terminal state
@@ -2804,6 +2923,8 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 	pty := s.installPTY(ctx, cancel, id, ptyInstance, cmd, width, height, sp, terminal)
 	if cmd != nil {
 		pty.proc = cmd.Process
+		pty.procStart = processStart(cmd.Process)
+		pty.resume = resume
 	}
 	pty.startPTY()
 	s.TouchActive()
@@ -2815,13 +2936,6 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 // ptysMu. createPTY and adoptPTY differ only in where the device and the
 // process came from.
 func (s *Session) installPTY(ctx context.Context, cancel context.CancelFunc, id string, ptyInstance paneIO, cmd *exec.Cmd, width, height int, sp ptySpawn, terminal vt.Terminal) *PTY {
-	// A local pane on Windows runs on a ConPTY, which cannot carry the kitty
-	// keyboard protocol (see vt.Emulator.DisableKittyKeyboardProtocol). A
-	// remote pane runs on a real PTY at the far end and keeps it.
-	if sp.host == "" && ptyspawn.HostIsConPTY() {
-		terminal.DisableKittyKeyboardProtocol()
-	}
-
 	pty := &PTY{
 		ID:          id,
 		sessionID:   s.ID,
@@ -2851,9 +2965,6 @@ func (s *Session) installPTY(ctx context.Context, cancel context.CancelFunc, id 
 		// the same cell writes nothing to the pty.
 		cellWidth:  sp.cellWidth,
 		cellHeight: sp.cellHeight,
-	}
-	if sp.cellWidth > 0 && sp.cellHeight > 0 {
-		terminal.SetCellSize(sp.cellWidth, sp.cellHeight)
 	}
 	if sp.keepOpen {
 		pty.keepOpen = newExitNote()
@@ -2885,112 +2996,7 @@ func (s *Session) installPTY(ctx context.Context, cancel context.CancelFunc, id 
 		}
 	}
 
-	// Raise control-plane events from the daemon-side VT emulator: bell, an
-	// app-driven title change, and alt-screen mode toggles. These fire from the
-	// single vtWriter goroutine; the emitter only does a non-blocking hub publish,
-	// so it never re-enters the terminal lock held during Write.
-	pty.marks = terminal.SemanticMarkers()
-	terminal.SetCallbacks(vt.Callbacks{
-		Bell: func() { pty.emit(SessionEvent{Type: EventBell}) },
-		Title: func(title string) {
-			pty.title.Store(&title)
-			pty.emit(SessionEvent{Type: EventWindowRetitled, Title: title})
-		},
-		AltScreen: func(on bool) {
-			pty.emit(SessionEvent{Type: EventModeChanged, Mode: "alt-screen", Enabled: on})
-		},
-		// Recorded, not applied: this fires with the terminal lock held, and
-		// the record is two atomics plus one branch read on its own goroutine.
-		//
-		// A pane on another machine keeps the plain record, for the session's
-		// label. Its shell reports a folder on that machine, which this side
-		// would read as a shell that went somewhere else; the machine running
-		// it says where it is instead (remotePane.Cwd).
-		WorkingDirectory: func(raw string) {
-			if _, remote := pty.pty.(*remotePane); remote {
-				pty.place.setCwd(raw)
-				return
-			}
-			if pty.place.announce(raw) {
-				pty.owner().noteCwdMove(pty, pty.place.Cwd())
-			}
-		},
-		// Parked rather than applied: this fires with the terminal lock held, and
-		// applying it mutates session state. The read goroutine picks it up on the
-		// output event carrying these same bytes.
-		Progress: func(state vt.ProgressState, percent int) {
-			pty.storeAgentProgress(state, percent)
-		},
-		// A desktop notification: published at once, like the bell, and parked
-		// for the read goroutine to match against the harness's rules, like the
-		// progress report.
-		Notify: func(title, body string) {
-			title, body = capNotifyText(title), capNotifyText(body)
-			pty.storeAgentNotify(title, body)
-			pty.emit(SessionEvent{Type: EventNotification, Title: title, Body: body})
-		},
-		// A shell's OSC 133 marks: recorded under the track's own leaf lock
-		// and published at once, like the bell. See shell_commands.go. A
-		// prompt also ends the working and blocked OSC 7501 records.
-		SemanticMark: func(m vt.SemanticMarker) {
-			pty.noteProgramStatusMark(m)
-			pty.noteShellMark(m)
-		},
-		// An OSC 7501 report, or a full reset: stored at once, in order with
-		// the prompt marks, and handed on by the vtWriter after the write.
-		ProgramStatus: pty.noteProgramStatus,
-		// A drag and drop registration is kept for the clients that attach
-		// later, and a query is answered here, once. Not for a pane on
-		// another machine: the daemon that runs its program answers there,
-		// and an answer from here would be a second one. See
-		// dnd_registration.go.
-		PrivateOSC: func(cmd int, data []byte) {
-			if cmd != dnd.Code || sp.host != "" || !s.dragAndDrop() {
-				return
-			}
-			if reply := pty.dnd.note(data, func() int { return ForegroundGroup(pty.ShellPID()) }); reply != nil {
-				terminal.WriteResponse(reply)
-			}
-		},
-	})
-
-	// DA1 and XTSMGRAPHICS answer from what the attached clients can show.
-	terminal.SetSixelAdvertised(func() bool { return pty.owner().SixelAdvertised() })
-
-	// Handle kitty graphics queries on the daemon side for low-latency
-	// responses. All other commands flow through the raw PTY broadcast.
-	// The daemon reads only the control keys, so it does not decode the
-	// payload of a frame that only the clients draw.
-	remotePane := sp.host != ""
-	terminal.SetKittyHeaderOnly(true)
-	// A file a pane on another machine names for an upload is a path over
-	// there. Checked here, the answer would tell that pane what files this
-	// machine has.
-	terminal.SetKittyFilesElsewhere(remotePane)
-	terminal.SetKittyPassthroughFunc(func(cmd *vt.KittyCommand, rawData []byte) {
-		if cmd.Action == vt.KittyActionQuery {
-			if response := pty.owner().kittyQueryResponse(cmd, remotePane); response != nil {
-				terminal.WriteResponse(response)
-			}
-			return
-		}
-		if response := kittyAnimationRefusal(cmd, remotePane, pty.owner().kittyAnimation.Load()); response != nil {
-			terminal.WriteResponse(response)
-		}
-		// The daemon's grid makes room for the image as the client's
-		// terminal does, so a snapshot of it (an attach, a guios resize)
-		// keeps the text under the picture where the client drew it, and
-		// shows where the picture is. The ghostty backend has no such
-		// method and keeps its grid as before.
-		if r, ok := terminal.(interface{ ReserveKittyPlacement(*vt.KittyCommand) }); ok {
-			r.ReserveKittyPlacement(cmd)
-		}
-		// With no client attached to this pane, nothing will read the object
-		// a shared memory frame names. See kitty_medium.go.
-		if !remotePane && pty.subscriberCount.Load() == 0 {
-			releaseUnreadKittyMedium(cmd)
-		}
-	})
+	s.setUpPaneTerminal(pty, terminal)
 
 	// The shell's first directory is known before it prints a prompt, so the
 	// pane has a place from the start even under a shell that never reports
@@ -3127,6 +3133,12 @@ func (s *Session) GetPTY(id string) *PTY {
 // ClosePTY closes and removes a PTY.
 func (s *Session) ClosePTY(id string) error {
 	defer s.holdPaneLife()()
+	return s.closePTYHeld(id)
+}
+
+// closePTYHeld is ClosePTY for a caller that holds the pane lifecycle lock
+// already, as a live upgrade does while it closes exited remote panes.
+func (s *Session) closePTYHeld(id string) error {
 	s.ptysMu.Lock()
 	defer s.ptysMu.Unlock()
 
@@ -3201,9 +3213,19 @@ func (s *Session) fillLiveFacts(state *SessionState) {
 	// snapshot built from the stored value alone brings back a title the window
 	// stopped having. Taken outside stateMu: the PTY map is a different lock.
 	live := s.livePaneFacts()
+	// The icon names are the emulators' alone, so a value a client pushed
+	// back never outlives the program's own.
+	state.IconNames = nil
 	for i := range state.Windows {
-		if t := live[state.Windows[i].PTYID].title; t != "" {
-			state.Windows[i].Title = ClampDisplayText(t)
+		fact := live[state.Windows[i].PTYID]
+		if fact.title != "" {
+			state.Windows[i].Title = ClampDisplayText(fact.title)
+		}
+		if fact.iconName != "" {
+			if state.IconNames == nil {
+				state.IconNames = make(map[string]string)
+			}
+			state.IconNames[state.Windows[i].ID] = fact.iconName
 		}
 	}
 
@@ -3243,26 +3265,37 @@ func (s *Session) fillLiveFacts(state *SessionState) {
 	// is true only while it is true, so whatever a client pushed back is
 	// cleared first.
 	for i := range state.Windows {
-		state.Windows[i].HostLink, state.Windows[i].HostLinkUntil = "", 0
+		state.Windows[i].HostLink, state.Windows[i].HostLinkUntil, state.Windows[i].HostEnded = "", 0, ""
+		state.Windows[i].HostKeysLost = 0
 	}
 	for id, link := range s.liveHostLinks() {
 		for i := range state.Windows {
 			if state.Windows[i].PTYID == id {
 				state.Windows[i].HostLink = link.state
 				state.Windows[i].HostLinkUntil = link.until
+				state.Windows[i].HostEnded = link.ended
+				state.Windows[i].HostKeysLost = link.keysLost
 			}
 		}
+	}
+	stopped := s.stoppedScreens()
+	recorded := s.recordedPanes()
+	for i := range state.Windows {
+		state.Windows[i].ScreenStopped = stopped[state.Windows[i].PTYID]
+		state.Windows[i].Recording = recorded[state.Windows[i].PTYID]
 	}
 }
 
 // hostLinkFact is one remote pane's link state for a snapshot.
 type hostLinkFact struct {
-	state string
-	until int64
+	state    string
+	until    int64
+	ended    string
+	keysLost int
 }
 
 // liveHostLinks is the link state of every window on another machine whose
-// link is not up, by PTY id.
+// link is not up, or that lost input to a dropped link, by PTY id.
 func (s *Session) liveHostLinks() map[string]hostLinkFact {
 	s.ptysMu.RLock()
 	defer s.ptysMu.RUnlock()
@@ -3273,13 +3306,18 @@ func (s *Session) liveHostLinks() map[string]hostLinkFact {
 			continue
 		}
 		state, until := rp.linkState()
-		if state == "" {
+		lost := rp.lostKeys()
+		if state == "" && lost == 0 {
 			continue
 		}
 		if out == nil {
 			out = make(map[string]hostLinkFact)
 		}
-		out[id] = hostLinkFact{state: state, until: until.Unix()}
+		fact := hostLinkFact{state: state, ended: rp.endedWhy(), keysLost: lost}
+		if !until.IsZero() {
+			fact.until = until.Unix()
+		}
+		out[id] = fact
 	}
 	return out
 }
@@ -3295,9 +3333,10 @@ type placeFact struct {
 
 // paneFact is what a pane's emulator and shell know now, for a snapshot.
 type paneFact struct {
-	title string
-	place placeFact
-	dnd   dndRegistrationFact
+	title    string
+	iconName string
+	place    placeFact
+	dnd      dndRegistrationFact
 }
 
 // livePaneFacts is each pane's live facts by PTY id, in one pass over the
@@ -3313,6 +3352,7 @@ func (s *Session) livePaneFacts() map[string]paneFact {
 	for id, pty := range s.ptys {
 		var fact paneFact
 		fact.title = pty.Title()
+		fact.iconName = pty.IconName()
 		fact.dnd = pty.dnd.fact()
 		if _, remote := pty.pty.(*remotePane); !remote {
 			fact.place = placeFact{cwd: pty.place.announcedCwd(), elsewhere: pty.place.Elsewhere()}
@@ -3320,7 +3360,7 @@ func (s *Session) livePaneFacts() map[string]paneFact {
 				fact.place.seed = pty.place.Cwd()
 			}
 		}
-		if fact.title != "" || fact.place != (placeFact{}) || fact.dnd.accepts || fact.dnd.offers {
+		if fact.title != "" || fact.iconName != "" || fact.place != (placeFact{}) || fact.dnd.accepts || fact.dnd.offers {
 			out[id] = fact
 		}
 	}
@@ -3459,9 +3499,11 @@ func (s *Session) snapshotStateLocked() *SessionState {
 	if s.state.WorkspaceLayoutModes != nil {
 		stateCopy.WorkspaceLayoutModes = maps.Clone(s.state.WorkspaceLayoutModes)
 	}
-	stateCopy.PushSeen = maps.Clone(s.pushSeen)
-	stateCopy.LayoutTreeOps = !s.treeOpsOff
-	stateCopy.ScratchWorkspaces = !s.scratchWSOff
+	stateCopy.PushSeen, stateCopy.PushTable = maps.Clone(s.pushSeen), true
+	// A v0.12 client reads both and falls back to its old paths without
+	// them, so they stay on the wire, always on.
+	stateCopy.LayoutTreeOps = true
+	stateCopy.ScratchWorkspaces = true
 	// Taken under the state lock, so a copy with a higher number shows the
 	// state at least as late as one with a lower number.
 	stateCopy.SnapshotSeq = s.snapSeq.Add(1)
@@ -3548,6 +3590,19 @@ func (s *Session) RestoreNotes(sessionNote string, windowNotes map[string]string
 func (s *Session) SetSpace(space string) error {
 	return s.mutateState(func(st *SessionState) error {
 		st.Space = space
+		return nil
+	})
+}
+
+// SetGlobal sets or clears the session's global mark (SessionState.Global),
+// propagated and persisted exactly as SetSpace is. A global session is in no
+// space, so setting the mark also takes the session out of its space.
+func (s *Session) SetGlobal(global bool) error {
+	return s.mutateState(func(st *SessionState) error {
+		st.Global = global
+		if global {
+			st.Space = ""
+		}
 		return nil
 	})
 }
@@ -3646,7 +3701,11 @@ func (s *Session) OptionKeys() []string {
 // send Cwd, so this daemon-side capture is the only source of it.
 func (s *Session) ResurrectionState() *SessionState {
 	state := s.GetState()
+	now := time.Now()
 	for i := range state.Windows {
+		// The program resume record is read from the pane, never taken from
+		// the live state, which a client pushes. See program_resume.go.
+		state.Windows[i].ProgramResume = nil
 		ptyID := state.Windows[i].PTYID
 		if ptyID == "" {
 			continue
@@ -3655,6 +3714,7 @@ func (s *Session) ResurrectionState() *SessionState {
 			if cwd, ok := pty.ProcessCwd(); ok {
 				state.Windows[i].Cwd = cwd
 			}
+			state.Windows[i].ProgramResume = pty.resume.saved(pty, now)
 		}
 	}
 	live := make(map[string]bool, len(state.Windows))
@@ -3749,6 +3809,9 @@ func (s *Session) ForgetPush(origin string) {
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
 	delete(s.pushSeen, origin)
+	if s.refusedOrigin == origin {
+		s.refusedOrigin = ""
+	}
 	delete(s.clientFocusMoved, origin)
 	delete(s.askedFocusMoved, origin)
 }
@@ -3777,7 +3840,7 @@ func (s *Session) updateStateFrom(state *SessionState, seen bool) (accepted, beh
 	// one client's focus move from another's, below.
 	origin := state.PushOrigin
 	s.notePushLocked(origin, state.PushSeq)
-	state.PushOrigin, state.PushSeq, state.PushSeen, state.SnapshotSeq = "", 0, nil, 0
+	state.PushOrigin, state.PushSeq, state.PushSeen, state.PushTable, state.SnapshotSeq = "", 0, nil, false, 0
 
 	accepted = true
 	unmoved := state.FocusUnmoved
@@ -3790,17 +3853,44 @@ func (s *Session) updateStateFrom(state *SessionState, seen bool) (accepted, beh
 		// client is answered with the state as merged.
 		accepted = false
 	}
+	staleForeign := false
 	if prev != nil {
 		behind = state.BaseVersion != 0 && s.missedPeerTreeLocked(origin, state.BaseVersion, prev.Version)
 		if state.BaseVersion != 0 && s.missedMutationLocked(state.BaseVersion, prev.Version) {
+			// Decided on the push as it arrived, before reconcileStale rewrites
+			// its windows: a slipped client's stale pushes must not end the
+			// slip's one log line.
+			if origin != "" && s.refusedOrigin == origin {
+				staleForeign = s.foreignPushLocked(state, prev)
+			}
 			mine := focusViewOf(state)
 			reconcileStale(state, prev, s.hasLivePTY)
+			if state.BaseVersion < s.zoomOpAt {
+				// The daemon set a zoom the client had not seen when it
+				// built the push, so the push's zoom flags are older.
+				keepDaemonZoom(state, prev)
+			}
 			if s.pushOwnsFocusLocked(origin, state.BaseVersion, mine) {
 				// Nothing the client missed moved the focus, so the focus in
 				// the push is the person's latest move.
 				keepClientFocus(state, mine)
 			}
 			accepted = false
+		} else if s.foreignPushLocked(state, prev) {
+			// The push names windows of another session and none of this
+			// one's: a client slip. The session keeps its state and the
+			// sender is answered with it.
+			if origin == "" || s.refusedOrigin != origin {
+				s.refusedOrigin = origin
+				LogError("Refused a state update to %s: it names none of the session's windows", s.Name())
+			}
+			return false, behind, s.changeSeq
+		}
+		// A push from this origin is taken, by either path: a later slip
+		// from it is logged again. A stale-merged push that named none of the
+		// session's windows is still the slip.
+		if s.refusedOrigin == origin && !staleForeign {
+			s.refusedOrigin = ""
 		}
 		// A push built before a renumber keys its workspace maps by the old
 		// numbers. The windows and the focus were taken from the session
@@ -3813,23 +3903,10 @@ func (s *Session) updateStateFrom(state *SessionState, seen bool) (accepted, beh
 		if state.columnsByOp {
 			state.WorkspaceScrollColumns = prev.WorkspaceScrollColumns
 		}
-		// While a client too old for scratch workspaces is attached, a push
-		// cannot put the focus on one: that client would draw it nowhere.
-		if s.scratchWSOff {
-			unfocusScratchLocked(state)
-		}
 		// Version counts daemon-side mutations only, so converging on a client
 		// snapshot carries it forward unchanged: the client is not telling the
 		// daemon anything the daemon did not already know.
 		state.Version = prev.Version
-		// A push from a client too old for tree ops carries its trees and is
-		// taken as sent, without a version, as before. It is not answered to
-		// the other clients. Counting it as a tree op (a version, or a reply
-		// owed to every other client) was measured: with a v0.8.0 client the
-		// pair ended on different screens in 60 to 76 rounds of 150, against
-		// 0 without it, because the reply handed the current client the older
-		// client's tree after the older client had already taken the current
-		// one. A pair with a v0.8.0 client stays last-writer-wins.
 	}
 	if moves := s.askedFocusMoved[origin]; moves != nil && state.BaseVersion != 0 {
 		moves.seen(state.BaseVersion)
@@ -3882,6 +3959,29 @@ func (s *Session) updateStateFrom(state *SessionState, seen bool) (accepted, beh
 	s.noteStateChangeLocked()
 	s.emitLifecycleLocked(before)
 	return accepted, behind, s.changeSeq
+}
+
+// foreignPushLocked reports whether a push taken as sent names another
+// session's windows: prev holds a window, the push names at least one, and none
+// of the push's windows is one prev holds or has a live PTY of this session.
+// It copies nothing and stops at the first window prev holds. The caller holds
+// stateMu.
+func (s *Session) foreignPushLocked(state, prev *SessionState) bool {
+	if len(prev.Windows) == 0 || len(state.Windows) == 0 {
+		return false
+	}
+	for i := range state.Windows {
+		w := &state.Windows[i]
+		for j := range prev.Windows {
+			if prev.Windows[j].ID == w.ID {
+				return false
+			}
+		}
+		if w.PTYID != "" && s.hasLivePTY(w.PTYID) {
+			return false
+		}
+	}
+	return true
 }
 
 // pushOwnsFocusLocked reports whether a stale push from origin, built at base,
@@ -4138,13 +4238,6 @@ func (s *Session) Stop() {
 	}
 }
 
-// WindowCount returns the number of windows in state.
-func (s *Session) WindowCount() int {
-	s.stateMu.RLock()
-	defer s.stateMu.RUnlock()
-	return len(s.state.Windows)
-}
-
 // Size returns the current session dimensions.
 func (s *Session) Size() (width, height int) {
 	s.sizeMu.RLock()
@@ -4283,10 +4376,12 @@ func (s *Session) Info() SessionInfo {
 }
 
 // windowSummaries builds the lightweight per-window listing for Info() from the
-// cached window states, titled from the live emulators. It does no PTY work, so
-// it stays cheap enough to run on every session list.
+// cached window states, titled from the live emulators. Each pane's folder is
+// the one liveCwds read, which caches its process reads, so it stays cheap
+// enough to run on every session list.
 func (s *Session) windowSummaries() []WindowSummary {
 	live := s.liveTitles()
+	cwds := s.liveCwds()
 
 	s.stateMu.RLock()
 	defer s.stateMu.RUnlock()
@@ -4336,8 +4431,10 @@ func (s *Session) windowSummaries() []WindowSummary {
 			// The rail pane is left out of a rail's rows as the scratch
 			// terminal is, and an older reader knows only this mark.
 			Scratch:     w.Scratch || w.Rail != "",
+			Rail:        w.Rail != "",
 			Note:        w.Note,
 			AgentParent: agentParentRef(*w),
+			Cwd:         firstNonEmpty(cwds[w.PTYID], w.Cwd),
 		})
 	}
 	return out
@@ -4553,6 +4650,13 @@ type ptySubscriber struct {
 	// noPace marks a client that never holds the pane: a read-only viewer or
 	// a client on another machine. See holdForSlowSubscribers.
 	noPace atomic.Bool
+	// frames says the client takes frames of the pane when it floods, and
+	// lagged that the client reported it is behind. See pty_frames.go.
+	frames, lagged atomic.Bool
+	// acks says the client reports each frame it draws, and drawn is the
+	// position of the last frame it reported. See pty_frames.go.
+	acks  atomic.Bool
+	drawn atomic.Int64
 
 	// Read and written by broadcast only, under streamMu. seen is the stream
 	// position this client has been handed or skipped up to. open is the
@@ -4610,7 +4714,7 @@ func (c ptyChunk) isResize() bool { return c.width > 0 && c.height > 0 }
 // resyncPrefix homes the cursor and clears the screen and the scrollback. It
 // goes in front of a catch-up the client cannot splice onto what it already
 // holds.
-var resyncPrefix = []byte("\x1b[H\x1b[2J\x1b[3J")
+var resyncPrefix = []byte("\x1b[H\x1b[2J" + scrollclear.Drop)
 
 // cancelPrefix is CAN, which ends any sequence a parser is part way through
 // and draws nothing. It goes in front of a rolled catch-up for a client that
@@ -4684,6 +4788,8 @@ func (p *PTY) resumeAfterGap(clientID string, cur *ptySubscriber) (*ptyQueue, *p
 	q := p.subscribeLocked(clientID, sub.sent.Load(), false)
 	next := p.subscribers[clientID]
 	next.noPace.Store(sub.noPace.Load())
+	next.frames.Store(sub.frames.Load())
+	next.acks.Store(sub.acks.Load())
 	p.wakePacer()
 	return q, next
 }
@@ -4818,19 +4924,44 @@ func (p *PTY) subscribeLocked(clientID string, fromSeq int64, fromSnapshot bool)
 	sub.seen = endSeq
 	p.outputMu.RUnlock()
 
-	// The size the emulator is at now, behind the catch-up. A resize is only
-	// broadcast to the subscribers of the moment, so one that landed between a
-	// client's snapshot and its subscribe reaches nobody; this states the
-	// answer on every subscribe instead of leaving the pane at whatever width
-	// the client last heard about. It is a no-op whenever nothing was missed.
+	// The size the stream is at where the catch-up ends, behind it. A resize
+	// is only broadcast to the subscribers of the moment, so one that landed
+	// between a client's snapshot and its subscribe reaches nobody; this
+	// states the answer on every subscribe instead of leaving the pane at
+	// whatever width the client last heard about. It is a no-op whenever
+	// nothing was missed.
+	//
+	// It is the last resize mark at or before endSeq, not the emulator's size.
+	// The emulator parses behind the ring, so right after a resize it can
+	// still be at the old size while the catch-up already holds the new one.
+	// Its size pushed here took the client back to the old width after the
+	// catch-up, and the client laid out everything after it at a width the
+	// daemon no longer had, until the next resize. The emulator's size is
+	// only the answer for a pane that was never resized.
+	mw, mh, marked := p.streamSizeAt(endSeq)
 	p.terminalMu.RLock()
 	if p.terminal != nil {
-		w, h := p.terminal.Width(), p.terminal.Height()
-		sub.out.push(ptyChunk{width: w, height: h})
+		if !marked {
+			mw, mh = p.terminal.Width(), p.terminal.Height()
+		}
+		sub.out.push(ptyChunk{width: mw, height: mh})
 	}
 	p.terminalMu.RUnlock()
 
 	return &sub.out
+}
+
+// streamSizeAt is the size of the last resize that took effect at or before
+// stream position seq, and false when the pane has none.
+func (p *PTY) streamSizeAt(seq int64) (width, height int, ok bool) {
+	p.outputMu.RLock()
+	defer p.outputMu.RUnlock()
+	for _, m := range slices.Backward(p.resizeMarks) {
+		if m.seq <= seq {
+			return m.width, m.height, true
+		}
+	}
+	return 0, 0, false
 }
 
 // Unsubscribe removes a subscriber and returns the stream position it reached,
@@ -5141,11 +5272,20 @@ func (p *PTY) resizeStreamLocked(width, height int) error {
 // only those are sent. ScrollbackLen in the reply is always the true length, so
 // the caller's own arithmetic against it is unaffected by either bound.
 func (p *PTY) GetTerminalState(maxScrollback, have int) *TerminalState {
+	state, _ := p.terminalState(maxScrollback, have, false)
+	return state
+}
+
+// terminalState is GetTerminalState, with the pane's kitty graphics commands
+// when graphics is set. Both are read under one hold of terminalMu, which the
+// emulator holds while it takes a command, so every command is either in the
+// log or in the stream after the snapshot's Seq, never in both.
+func (p *PTY) terminalState(maxScrollback, have int, graphics bool) (*TerminalState, []KittyReplay) {
 	p.terminalMu.RLock()
 	defer p.terminalMu.RUnlock()
 
 	if p.terminal == nil {
-		return nil
+		return nil, nil
 	}
 
 	// The emulator's own size, not the pane's announced one. They differ only
@@ -5154,7 +5294,10 @@ func (p *PTY) GetTerminalState(maxScrollback, have int) *TerminalState {
 	// about to be handed one row of cells short.
 	state := TerminalStateOf(p.terminal, p.terminal.Width(), p.terminal.Height(), maxScrollback, have)
 	state.Seq = p.vtSeq
-	return state
+	if !graphics {
+		return state, nil
+	}
+	return state, p.kittyReplayLocked()
 }
 
 // GetTerminalStatePacked is GetTerminalState with the cells packed as they are
@@ -5168,16 +5311,27 @@ func (p *PTY) GetTerminalState(maxScrollback, have int) *TerminalState {
 // few bytes a cell and not for the packing: 1000 rows of a 207-column pane
 // held it for about 50 ms.
 func (p *PTY) GetTerminalStatePacked(maxScrollback, have int) *TerminalState {
+	state, _ := p.terminalStatePacked(maxScrollback, have, false)
+	return state
+}
+
+// terminalStatePacked is GetTerminalStatePacked, with the kitty graphics
+// commands as terminalState reads them.
+func (p *PTY) terminalStatePacked(maxScrollback, have int, graphics bool) (*TerminalState, []KittyReplay) {
 	p.terminalMu.RLock()
 	if p.terminal == nil {
 		p.terminalMu.RUnlock()
-		return nil
+		return nil, nil
 	}
 	state, finish := snapshot.CapturePacked(p.terminal, p.terminal.Width(), p.terminal.Height(), maxScrollback, have)
 	state.Seq = p.vtSeq
+	var gfx []KittyReplay
+	if graphics {
+		gfx = p.kittyReplayLocked()
+	}
 	p.terminalMu.RUnlock()
 	finish()
-	return state
+	return state, gfx
 }
 
 // CaptureContent renders the PTY's current screen (and optionally its
@@ -5194,19 +5348,6 @@ func (p *PTY) CaptureContent(scrollback, ansi bool) string {
 	p.terminalMu.RLock()
 	defer p.terminalMu.RUnlock()
 	return vt.StripKittyPlaceholders(p.captureContent(scrollback, ansi))
-}
-
-// CaptureContentResolved is CaptureContent with styling on, plus the SGR index
-// colours rewritten to 24-bit RGB against the given palette. The daemon still
-// knows nothing about themes: the palette is an explicit parameter, the
-// client's theme palette, so the capture matches what the client paints. A
-// bare reset stays a bare reset. Indices 0-15 come from the palette, the
-// standard 256-colour cube and grey ramp resolve through their fixed
-// formulas, and only true colour passes through untouched.
-func (p *PTY) CaptureContentResolved(scrollback bool, palette [16]color.Color) string {
-	p.terminalMu.RLock()
-	defer p.terminalMu.RUnlock()
-	return ResolveSGR(vt.StripKittyPlaceholders(p.captureContent(scrollback, true)), palette)
 }
 
 // paneMeta is what a capture reports about a pane beside its content.
@@ -5253,8 +5394,14 @@ func (p *PTY) CaptureContentMeta(scrollback, ansi, unwrap bool) (string, paneMet
 	return content, p.metaLocked()
 }
 
-// CaptureContentResolvedMeta is CaptureContentResolved plus the pane's
-// paneMeta, read under the same lock.
+// CaptureContentResolvedMeta is CaptureContent with styling on, plus the SGR
+// index colours rewritten to 24-bit RGB against the given palette, and the
+// pane's paneMeta, read under the same lock. The daemon still knows nothing
+// about themes: the palette is an explicit parameter, the client's theme
+// palette, so the capture matches what the client paints. A bare reset stays
+// a bare reset. Indices 0-15 come from the palette, the standard 256-colour
+// cube and grey ramp resolve through their fixed formulas, and only true
+// colour passes through untouched.
 func (p *PTY) CaptureContentResolvedMeta(scrollback bool, palette [16]color.Color, unwrap bool) (string, paneMeta) {
 	p.terminalMu.RLock()
 	defer p.terminalMu.RUnlock()
@@ -5345,11 +5492,14 @@ func (p *PTY) currentCaptureState() captureState {
 }
 
 // capturePlainAt is CaptureContent without styling, plus the captureState the
-// capture was taken at, read under the same lock.
-func (p *PTY) capturePlainAt(scrollback bool) (string, captureState) {
+// capture was taken at, read under the same lock, and how long it held the
+// lock. The time spent waiting for the lock is not in held.
+func (p *PTY) capturePlainAt(scrollback bool) (content string, state captureState, held time.Duration) {
 	p.terminalMu.RLock()
 	defer p.terminalMu.RUnlock()
-	return p.captureContent(scrollback, false), p.captureStateLocked()
+	start := time.Now()
+	content, state = p.captureContent(scrollback, false), p.captureStateLocked()
+	return content, state, time.Since(start)
 }
 
 // Close terminates the PTY.
@@ -5370,13 +5520,15 @@ func (p *PTY) Close() error {
 	p.subscribersMu.Unlock()
 
 	// Hang up the pane's jobs, as a terminal that goes away does, and kill
-	// the shell. See killPaneTree.
-	killPaneTree(p.proc)
+	// its program after a grace. See killPaneTree.
+	killPaneTree(p.proc, p.exitedChan())
 	// A reader waiting for output is in poll, which closing the master does
 	// not end.
 	if p.gate != nil {
 		p.gate.wake()
 	}
+
+	p.kittyReplay.close()
 
 	// Mark the VT emulator closed so forwardTerminalResponses returns EOF on
 	// its next read. (A read already blocked in the response pipe is only
@@ -5436,6 +5588,21 @@ func (p *PTY) TTYName() string {
 		return named.SlaveName()
 	}
 	return ""
+}
+
+// exitedChan closes when the pane's process has exited and been reaped. A
+// pane already marked exited, also one a live upgrade brought back exited,
+// gets a closed channel.
+func (p *PTY) exitedChan() <-chan struct{} {
+	p.exitedMu.Lock()
+	defer p.exitedMu.Unlock()
+	if p.exitedCh == nil {
+		p.exitedCh = make(chan struct{})
+		if p.exited {
+			close(p.exitedCh)
+		}
+	}
+	return p.exitedCh
 }
 
 // IsExited returns true if the shell process has exited.
@@ -5639,6 +5806,173 @@ type vtChunk struct {
 	// ack, when set, marks no output: vtWriter closes it once every chunk
 	// queued before it is written. See PTY.Quiesce.
 	ack chan struct{}
+	// notice marks the line tuios puts into the stream after an emulator
+	// fault, which is written even to a pane the daemon stopped feeding.
+	// See pane_vt_fault.go.
+	notice bool
+}
+
+// setUpPaneTerminal gives a pane's emulator everything the daemon needs from
+// it: the callbacks that raise the pane's events, the kitty and sixel
+// settings, the cell size, and the semantic marks the pane reads. A pane's
+// first emulator and one rebuilt after a fault (rebuildTerminal) go through
+// here, so the two cannot differ.
+func (s *Session) setUpPaneTerminal(pty *PTY, terminal vt.Terminal) {
+	scrollclear.Apply(terminal)
+	// A local pane on Windows runs on a ConPTY, which cannot carry the kitty
+	// keyboard protocol (see vt.Emulator.DisableKittyKeyboardProtocol). A
+	// remote pane runs on a real PTY at the far end and keeps it.
+	if pty.host == "" && ptyspawn.HostIsConPTY() {
+		terminal.DisableKittyKeyboardProtocol()
+	}
+	if pty.cellWidth > 0 && pty.cellHeight > 0 {
+		terminal.SetCellSize(pty.cellWidth, pty.cellHeight)
+	}
+
+	// Raise control-plane events from the daemon-side VT emulator: bell, an
+	// app-driven title change, and alt-screen mode toggles. These fire from the
+	// single vtWriter goroutine; the emitter only does a non-blocking hub publish,
+	// so it never re-enters the terminal lock held during Write.
+	pty.marks = terminal.SemanticMarkers()
+	terminal.SetCallbacks(vt.Callbacks{
+		Bell: func() { pty.emit(SessionEvent{Type: EventBell}) },
+		Title: func(title string) {
+			pty.title.Store(&title)
+			pty.emit(SessionEvent{Type: EventWindowRetitled, Title: title})
+		},
+		// Recorded, then pushed to the clients, which label an unnamed
+		// workspace with it. A client draws the dock pill of a workspace
+		// whose panes it does not stream, so it cannot read the name off
+		// its own emulator. Programs send OSC 1 rarely, unlike a title.
+		ExplicitIconName: func(name string) {
+			if pty.setIconName(ClampDisplayText(name)) {
+				pty.owner().publishLiveFactsSoon()
+			}
+		},
+		AltScreen: func(on bool) {
+			// Entered or left, the alternate screen starts over, and the
+			// images on it are gone.
+			pty.kittyReplay.clearScreen(true)
+			pty.emit(SessionEvent{Type: EventModeChanged, Mode: "alt-screen", Enabled: on})
+		},
+		// Recorded, not applied: this fires with the terminal lock held, and
+		// the record is two atomics plus one branch read on its own goroutine.
+		//
+		// A pane on another machine keeps the plain record, for the session's
+		// label. Its shell reports a folder on that machine, which this side
+		// would read as a shell that went somewhere else; the machine running
+		// it says where it is instead (remotePane.Cwd).
+		WorkingDirectory: func(raw string) {
+			if _, remote := pty.pty.(*remotePane); remote {
+				pty.place.setCwd(raw)
+				return
+			}
+			if pty.place.announce(raw) {
+				pty.owner().noteCwdMove(pty, pty.place.Cwd())
+			}
+		},
+		// Parked rather than applied: this fires with the terminal lock held, and
+		// applying it mutates session state. The read goroutine picks it up on the
+		// output event carrying these same bytes.
+		Progress: func(state vt.ProgressState, percent int) {
+			pty.storeAgentProgress(state, percent)
+		},
+		// A desktop notification: published at once, like the bell, and parked
+		// for the read goroutine to match against the harness's rules, like the
+		// progress report.
+		Notify: func(title, body string) {
+			title, body = capNotifyText(title), capNotifyText(body)
+			pty.storeAgentNotify(title, body)
+			pty.emit(SessionEvent{Type: EventNotification, Title: title, Body: body})
+		},
+		// A shell's OSC 133 marks: recorded under the track's own leaf lock
+		// and published at once, like the bell. See shell_commands.go. A
+		// prompt also ends the working and blocked OSC 7501 records.
+		SemanticMark: func(m vt.SemanticMarker) {
+			pty.noteProgramStatusMark(m)
+			pty.noteShellMark(m)
+			pty.resume.noteMark(pty, m)
+		},
+		// An OSC 7501 report, or a full reset: stored at once, in order with
+		// the prompt marks, and handed on by the vtWriter after the write.
+		ProgramStatus: func(ev progstatus.Event) {
+			// A full reset (RIS) takes every image with it.
+			if ev.Reset {
+				pty.kittyReplay.clearScreen(false)
+				pty.kittyReplay.clearScreen(true)
+			}
+			pty.noteProgramStatus(ev)
+		},
+		// A drag and drop registration is kept for the clients that attach
+		// later, and a query is answered here, once. Not for a pane on
+		// another machine: the daemon that runs its program answers there,
+		// and an answer from here would be a second one. See
+		// dnd_registration.go.
+		PrivateOSC: func(cmd int, data []byte) {
+			// A program resume report. Only a local pane has a token, and
+			// the token is what the report is checked against. See
+			// program_resume.go.
+			if cmd == progresume.Command {
+				pty.resume.note(pty, data, time.Now())
+				return
+			}
+			if cmd != dnd.Code || pty.host != "" || !s.dragAndDrop() {
+				return
+			}
+			reply, changed := pty.dnd.note(data, func() int { return ForegroundGroup(pty.ShellPID()) })
+			if reply != nil {
+				terminal.WriteResponse(reply)
+			}
+			// Pushed off this goroutine, which holds the terminal lock. A
+			// program registers once when it starts, so this is rare.
+			if changed {
+				pty.owner().publishLiveFactsSoon()
+			}
+		},
+	})
+
+	// DA1 and XTSMGRAPHICS answer from what the attached clients can show.
+	terminal.SetSixelAdvertised(func() bool { return pty.owner().SixelAdvertised() })
+
+	// Handle kitty graphics queries on the daemon side for low-latency
+	// responses. All other commands flow through the raw PTY broadcast.
+	// The daemon reads only the control keys, so it does not decode the
+	// payload of a frame that only the clients draw.
+	remotePane := pty.host != ""
+	terminal.SetKittyHeaderOnly(true)
+	pty.kittyReplay.setElsewhere(remotePane)
+	// A screen clear takes that screen's images with it, here as on the host.
+	terminal.KittyMainState().SetClearCallback(func() { pty.kittyReplay.clearScreen(false) })
+	terminal.KittyAltState().SetClearCallback(func() { pty.kittyReplay.clearScreen(true) })
+	// A file a pane on another machine names for an upload is a path over
+	// there. Checked here, the answer would tell that pane what files this
+	// machine has.
+	terminal.SetKittyFilesElsewhere(remotePane)
+	terminal.SetKittyPassthroughFunc(func(cmd *vt.KittyCommand, rawData []byte) {
+		if cmd.Action == vt.KittyActionQuery {
+			if response := pty.owner().kittyQueryResponse(cmd, remotePane); response != nil {
+				terminal.WriteResponse(response)
+			}
+			return
+		}
+		if response := kittyAnimationRefusal(cmd, remotePane, pty.owner().kittyAnimation.Load()); response != nil {
+			terminal.WriteResponse(response)
+		}
+		pty.kittyReplay.note(cmd, rawData, kittyReplayPosOf(terminal))
+		// The daemon's grid makes room for the image as the client's
+		// terminal does, so a snapshot of it (an attach, a guios resize)
+		// keeps the text under the picture where the client drew it, and
+		// shows where the picture is. The ghostty backend has no such
+		// method and keeps its grid as before.
+		if r, ok := terminal.(interface{ ReserveKittyPlacement(*vt.KittyCommand) }); ok {
+			r.ReserveKittyPlacement(cmd)
+		}
+		// With no client attached to this pane, nothing will read the object
+		// a shared memory frame names. See kitty_medium.go.
+		if !remotePane && pty.subscriberCount.Load() == 0 {
+			releaseUnreadKittyMedium(cmd)
+		}
+	})
 }
 
 // vtWriter is a single persistent goroutine that feeds the daemon's VT
@@ -5648,41 +5982,33 @@ func (p *PTY) vtWriter() {
 	if p.vtDone != nil {
 		defer close(p.vtDone)
 	}
+	// The emulator's size, for a rebuild after a fault: the old emulator is
+	// not asked again once it has panicked.
+	var size [2]int
+	p.terminalMu.Lock()
+	if p.terminal != nil {
+		size = [2]int{p.terminal.Width(), p.terminal.Height()}
+	}
+	p.terminalMu.Unlock()
+	var faults []time.Time
+	frozen := false
 	for chunk := range p.vtWriteChan {
 		if chunk.ack != nil {
 			close(chunk.ack)
 			continue
 		}
-		if chunk.width > 0 && chunk.height > 0 {
-			// The pane's size and its emulator move together, so a snapshot
-			// can never report a width the grid it serializes is not at.
-			//
-			// Skipped at the size the emulator already has, exactly as the
-			// client skips it (applyStreamResize): a same-size resize resets
-			// the scroll region and the tab stops, and one side doing that
-			// while the other declines is a divergence the guest never asked
-			// for.
-			p.terminalMu.Lock()
-			if p.terminal != nil && (p.terminal.Width() != chunk.width || p.terminal.Height() != chunk.height) {
-				p.terminal.Resize(chunk.width, chunk.height)
-				p.vtResizes++
-			}
-			p.terminalMu.Unlock()
+		resize := chunk.width > 0 && chunk.height > 0
+		if resize {
+			size = [2]int{chunk.width, chunk.height}
+		}
+		focusOn, fault, stack := p.feedVT(chunk, frozen)
+		if fault != nil {
+			faults, frozen = p.vtFault(chunk, fault, stack, faults, size)
 			continue
 		}
-		p.terminalMu.Lock()
-		p.chunkGroup.Store(chunk.group)
-		if p.terminal != nil {
-			_, _ = p.terminal.Write(chunk.data)
+		if resize {
+			continue
 		}
-		p.chunkGroup.Store(0)
-		// Recorded under the same lock the emulator is written and read under,
-		// so a state snapshot and the position it was taken at can never
-		// disagree. That pairing is what lets a client be resumed exactly where
-		// the snapshot it was handed ends.
-		p.vtSeq = chunk.seq
-		focusOn := p.terminal != nil && p.terminal.FocusReportingEnabled()
-		p.terminalMu.Unlock()
 		p.noteFocusReporting(focusOn)
 		p.flushProgramStatus()
 	}
@@ -5815,6 +6141,9 @@ func (p *PTY) noteExit(code int) {
 	}
 	p.exited = true
 	p.exitCode = code
+	if p.exitedCh != nil {
+		close(p.exitedCh)
+	}
 	p.exitedMu.Unlock()
 	p.logExit(code)
 	if p.keepOpen != nil {

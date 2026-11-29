@@ -17,6 +17,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/fang"
 	"github.com/Gaurav-Gosain/tuios/internal/herdrplugin"
+	"github.com/Gaurav-Gosain/tuios/internal/procsetup"
 	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -57,23 +58,13 @@ func main() {
 	if isDaemonAppLauncher() {
 		os.Exit(runDaemonAppLauncher())
 	}
-	session.PluginReaper = pluginReaper()
 	// The build identity, handed to every package that reports it before
 	// anything can crash or open a pane. A crash report that cannot say which
 	// build produced it cannot be placed against a commit.
 	applyBuildIdentity()
-	theme.ExtraFiles = pluginThemeFiles
-	app.PluginSavers = pluginSaverFiles
-	// The add sheet installs the release of this version with the helpers
-	// tuios update and hosts sync use.
-	app.MachineReleases = updateReleases{}
-	app.SketchProgram = func() string {
-		prog, err := sketchPluginProgram()
-		if err != nil {
-			return ""
-		}
-		return prog
-	}
+	// The process globals a client reads. A test that runs a client in
+	// process makes the same call.
+	procsetup.Setup(procsetup.Options{Reaper: procsetup.Reaper(), Releases: updateReleases{}})
 
 	// The server a pane's daemon was started for reaches every tuios run in
 	// that pane through TUIOS_SERVER, the tmux and herdr links included, so it
@@ -192,7 +183,7 @@ time each one last changed. 'tuios tape dir' prints the directory.`,
 			return listTapeFiles(tapeListJSON)
 		},
 	}
-	tapeListCmd.Flags().BoolVar(&tapeListJSON, "json", false, "Output as JSON")
+	addJSONFlag(tapeListCmd, &tapeListJSON)
 
 	tapeDirCmd := &cobra.Command{
 		Use:   "dir",
@@ -537,14 +528,13 @@ it matched.`,
 			return runSendKeys(sendKeysSession, args[0], sendKeysLiteral, sendKeysRaw, sendKeysWindow, sendKeysRepeat, sendKeysAllowBlocked, sendKeysJSON)
 		},
 	}
-	sendKeysCmd.Flags().StringVarP(&sendKeysSession, "session", "s", "", "Target session (default: this pane's session, else the most recently active)")
+	addSessionFlag(sendKeysCmd, &sendKeysSession)
 	sendKeysCmd.Flags().BoolVarP(&sendKeysLiteral, "literal", "l", false, "Write the argument to the window's terminal unchanged, with no key names")
 	sendKeysCmd.Flags().BoolVarP(&sendKeysRaw, "raw", "r", false, "Treat each character as a separate key (no splitting on space/comma)")
-	sendKeysCmd.Flags().StringVarP(&sendKeysWindow, "window", "w", "", "Target window: id, index, name or id prefix (default: the attached client, else the focused window)")
+	addWindowFlag(sendKeysCmd, &sendKeysWindow, "Target window: id, index, name or id prefix (default: the attached client, else the focused window)")
 	sendKeysCmd.Flags().IntVarP(&sendKeysRepeat, "repeat", "N", 1, "Send the whole sequence this many times (1 to 1000)")
-	sendKeysCmd.Flags().BoolVar(&sendKeysJSON, "json", false, "Output result as JSON")
+	addJSONFlag(sendKeysCmd, &sendKeysJSON)
 	sendKeysCmd.Flags().BoolVar(&sendKeysAllowBlocked, "allow-blocked", false, "From a pane, send keys into a pane that waits on a prompt. Read the prompt first")
-	_ = sendKeysCmd.RegisterFlagCompletionFunc("session", completeSessionNames)
 
 	// Add completion for send-keys
 	sendKeysCmd.ValidArgsFunction = func(_ *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
@@ -602,10 +592,9 @@ exists: get-window and list-windows read windows with the read grant.`,
 			return runCommand(runCommandSession, args[0], args[1:], runCommandJSON)
 		},
 	}
-	runCommandCmd.Flags().StringVarP(&runCommandSession, "session", "s", "", "Target session (default: this pane's session, else the most recently active)")
+	addSessionFlag(runCommandCmd, &runCommandSession)
 	runCommandCmd.Flags().BoolVar(&runCommandList, "list", false, "List all available commands")
-	runCommandCmd.Flags().BoolVar(&runCommandJSON, "json", false, "Output result as JSON (for scripting)")
-	_ = runCommandCmd.RegisterFlagCompletionFunc("session", completeSessionNames)
+	addJSONFlag(runCommandCmd, &runCommandJSON, "Output result as JSON (for scripting)")
 
 	// Add completion for run-command
 	runCommandCmd.ValidArgsFunction = func(_ *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
@@ -665,10 +654,9 @@ agents.enabled is the person's switch. A process in a pane cannot set it.
 			return runSetConfig(setConfigSession, args[0], args[1], setConfigJSON, setConfigNoSave)
 		},
 	}
-	setConfigCmd.Flags().StringVarP(&setConfigSession, "session", "s", "", "Target session (default: this pane's session, else the most recently active)")
-	setConfigCmd.Flags().BoolVar(&setConfigJSON, "json", false, "Output result as JSON, with applied and the reason when it is false")
+	addSessionFlag(setConfigCmd, &setConfigSession)
+	addJSONFlag(setConfigCmd, &setConfigJSON, "Output result as JSON, with applied and the reason when it is false")
 	setConfigCmd.Flags().BoolVar(&setConfigNoSave, "no-save", false, "Apply the value and keep it out of the config files until the client exits")
-	_ = setConfigCmd.RegisterFlagCompletionFunc("session", completeSessionNames)
 
 	var getConfigSession string
 	var getConfigJSON bool
@@ -697,7 +685,7 @@ Run 'tuios list-options' to see every path.`,
 			return runGetConfig(getConfigSession, args[0], getConfigJSON)
 		},
 	}
-	getConfigCmd.Flags().BoolVar(&getConfigJSON, "json", false, "Output as JSON, with the value's source and default")
+	addJSONFlag(getConfigCmd, &getConfigJSON, "Output as JSON, with the value's source and default")
 	setAgentStateCmd := newSetAgentStateCommand()
 
 	setAgentMetaCmd := newSetAgentMetaCommand()
@@ -797,7 +785,7 @@ popup. Omit it to follow the config (default: 0); --dim 0 disables dimming.`,
 	popupCmd.Flags().BoolVar(&popupWait, "wait", false, "Stay open until the command exits, and exit with its status")
 	popupCmd.Flags().BoolVar(&popupCapture, "capture-stdout", false, "Print the command's standard output here instead of in the popup (implies --wait)")
 	popupCmd.Flags().IntVar(&popupTimeout, "timeout", 0, "With --wait: milliseconds to wait (default: as long as the popup is open)")
-	popupCmd.Flags().StringVarP(&popupSession, "session", "s", "", "Target session (default: this pane's session, else the most recently active)")
+	addSessionFlag(popupCmd, &popupSession)
 	// Spelled out, with no shorthands. -w is the window selector in every other
 	// tuios command and -h is cobra's help, so both of the short forms a reader
 	// would reach for already mean something else here.
@@ -807,8 +795,7 @@ popup. Omit it to follow the config (default: 0); --dim 0 disables dimming.`,
 	popupCmd.Flags().StringVar(&popupName, "name", "", "Name for the popup")
 	popupCmd.Flags().StringVar(&popupCwd, "cwd", "", "Directory to run the command in (default: the daemon's)")
 	popupCmd.Flags().IntVar(&popupWorkspace, "workspace", 0, "Workspace to open the popup on (default: the current one)")
-	popupCmd.Flags().BoolVar(&popupJSON, "json", false, "Output result as JSON")
-	_ = popupCmd.RegisterFlagCompletionFunc("session", completeSessionNames)
+	addJSONFlag(popupCmd, &popupJSON)
 
 	focusWindowCmd := newFocusWindowCommand()
 
@@ -857,7 +844,7 @@ matugen with a post_hook.`,
 			return runThemeReload(themeReloadJSON)
 		},
 	}
-	themeReloadCmd.Flags().BoolVar(&themeReloadJSON, "json", false, "Output as JSON")
+	addJSONFlag(themeReloadCmd, &themeReloadJSON)
 	themeCmd.AddCommand(themeReloadCmd)
 
 	completeThemeID := func(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
@@ -929,8 +916,7 @@ directory holds only the colours that are different from its base.`,
 
 	setWorkspaceNameCmd := newSetWorkspaceNameCommand()
 
-	getConfigCmd.Flags().StringVarP(&getConfigSession, "session", "s", "", "Target session (default: this pane's session, else the most recently active)")
-	_ = getConfigCmd.RegisterFlagCompletionFunc("session", completeSessionNames)
+	addSessionFlag(getConfigCmd, &getConfigSession)
 	getConfigCmd.ValidArgsFunction = func(_ *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 		if len(args) == 0 {
 			return getConfigPathCompletions(toComplete), cobra.ShellCompDirectiveNoFileComp
@@ -975,9 +961,8 @@ For single tape commands, use: tuios run-command <Command> [args...]`,
 			return runTapeExec(tapeExecSession, args[0], tapeExecTimeout)
 		},
 	}
-	tapeExecCmd.Flags().StringVarP(&tapeExecSession, "session", "s", "", "Target session (default: this pane's session, else the most recently active)")
+	addSessionFlag(tapeExecCmd, &tapeExecSession)
 	tapeExecCmd.Flags().DurationVar(&tapeExecTimeout, "timeout", 30*time.Minute, "How long to wait for the tape to end")
-	_ = tapeExecCmd.RegisterFlagCompletionFunc("session", completeSessionNames)
 
 	// Add exec to tape command group
 	tapeCmd.AddCommand(tapeExecCmd)
@@ -1085,7 +1070,7 @@ The template itself is a JSON file in the directory 'tuios layout dir' prints.`,
 			return nil
 		},
 	}
-	layoutListCmd.Flags().BoolVar(&layoutListJSON, "json", false, "Output as JSON")
+	addJSONFlag(layoutListCmd, &layoutListJSON)
 	layoutCmd.AddCommand(layoutListCmd, newLayoutSaveCommand(), newLayoutLoadCommand(), layoutDeleteCmd, layoutDirCmd, layoutExportCmd)
 
 	// The interface flags ride only the commands that draw the interface. They
@@ -1107,19 +1092,20 @@ The template itself is a JSON file in the directory 'tuios layout dir' prints.`,
 
 	stdioProxyCmd := newStdioProxyCommand()
 
-	rootCmd.AddCommand(sshCmd, configCmd, newLookCommand(), keybindsCmd, tapeCmd, layoutCmd, updateCmd)
+	rootCmd.AddCommand(sshCmd, configCmd, newLookCommand(), keybindsCmd, newActionsCommand(), tapeCmd, layoutCmd, updateCmd)
 	rootCmd.AddCommand(attachCmd, newCmd, lsCmd, listClientsCmd, killSessionCmd, resurrectCmd)
 	rootCmd.AddCommand(newSwitchSessionCmd())
 	rootCmd.AddCommand(newDetachClientCmd())
 	rootCmd.AddCommand(newSSHAgentPathCmd())
 	rootCmd.AddCommand(newDisplayEnvCmd())
 	rootCmd.AddCommand(newKeepAwakeCmd())
+	rootCmd.AddCommand(newHoldCommand())
 	rootCmd.AddCommand(startDaemonCmd, daemonCmd, killDaemonCmd, newRestartServerCommand(), newDaemonAppCommand())
 	rootCmd.AddCommand(sendKeysCmd, runCommandCmd, setConfigCmd, getConfigCmd, logsCmd, capturePaneCmd, screenshotCmd)
 	rootCmd.AddCommand(setAgentStateCmd, setAgentMetaCmd, setAgentSessionCmd, newResumeAgentCommand(), getAgentStateCmd, explainAgentDetectCmd, explainAgentScreenCmd)
 	rootCmd.AddCommand(listAgentsCmd, sendAgentMessageCmd, readAgentMessagesCmd, askAgentCmd, newListAttentionCommand(),
 		newPeekPromptCommand(), newRespondCommand(), newQueueCommand(), newTaskCommand(), newReviewCommand(), newCheckpointCommand(), newShipCommand())
-	rootCmd.AddCommand(sendTextCmd, newWindowCmd, waitForCmd, newSubscribeCommand(), newRunCommand(), newAskHumanCommand())
+	rootCmd.AddCommand(sendTextCmd, newWindowCmd, waitForCmd, newSubscribeCommand(), newBarStatusCommand(), newRexAttachCommand(), newResumeProgramCommand(), newRunCommand(), newAskHumanCommand(), newPromptCommand())
 	rootCmd.AddCommand(renameSessionCmd, setSessionNameCmd, setSessionAccentCmd, setSessionSpaceCmd, setSessionOrderCmd, setWorkspaceNameCmd, newNoteCommand())
 	rootCmd.AddCommand(newLayoutCommands()...)
 	rootCmd.AddCommand(newSplitWindowCommand(), popupCmd, focusWindowCmd, moveWindowCmd, setWindowCmd, newSetAgentQuietCommand(), newPiPCommand(), newCallCommand(), newPaneViewCommand())
@@ -1127,9 +1113,9 @@ The template itself is a JSON file in the directory 'tuios layout dir' prints.`,
 	rootCmd.AddCommand(listWindowsCmd, getWindowCmd, sessionInfoCmd, listVerbsCmd, listOptionsCmd, listThemesCmd, listGlyphsCmd, importThemeCmd, themeCmd)
 	rootCmd.AddCommand(listDockComponentsCmd, refreshDockCmd, listHooksCmd)
 	rootCmd.AddCommand(hostsCmd, stdioProxyCmd, newGUIBridgeCommand())
-	rootCmd.AddCommand(newStashCommand(), newPaneGrantsCommand(), newSetPaneGrantsCommand())
+	rootCmd.AddCommand(newStashCommand(), newPaneGrantsCommand(), newSetPaneGrantsCommand(), newWhoamiCommand())
 	rootCmd.AddCommand(newBufferCommands()...)
-	rootCmd.AddCommand(newWorktreeCommand(), newFanCommand(), newStartAgentCommand(), newDelegateCommand(), newXpanesCommand(), newCloseWorkspaceCommand(), newCloseWindowCommand(), newClearHistoryCommand())
+	rootCmd.AddCommand(newWorktreeCommand(), newFanCommand(), newStartAgentCommand(), newDelegateCommand(), newXpanesCommand(), newCloseWorkspaceCommand(), newCloseWindowCommand(), newClearHistoryCommand(), newRecordPaneCommand())
 	rootCmd.AddCommand(newAgentHookCommand(), newAgentStatusLineCommand(), newIntegrationCommand(), newDoctorCommand(), newMCPCommand())
 	rootCmd.AddCommand(newTmuxCommand(), newTmuxShimCommand(), newTmuxPaneCommand())
 	rootCmd.AddCommand(newAgentProtoCommand(), newAgentLogCommand(), newNotifyCommand(), newStatusCommand(), newPairCommand())

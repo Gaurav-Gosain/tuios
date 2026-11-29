@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Gaurav-Gosain/tuios/internal/dnd"
+	"tuios.dev/vt/dnd"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -198,12 +198,6 @@ func (m *OS) dndSourceOK(w *terminal.Window) bool {
 // one is in flight, or a press is waiting to become one.
 func (m *OS) DnDActive() bool {
 	return m.dndPress != nil || m.dndDrag != nil
-}
-
-// DnDDragging reports whether a drag follows the pointer, which is when the
-// label is drawn and the pointer belongs to the drag.
-func (m *OS) DnDDragging() bool {
-	return m.dndDrag != nil && m.dndDrag.phase >= dndStarted
 }
 
 // DnDMotion takes a pointer motion in layout cells. It reports whether the
@@ -620,10 +614,12 @@ func (m *OS) dndCancel(why string) {
 func (m *OS) onDnDOffer(id string, p *dndPane, cmd dnd.Command) {
 	switch cmd.X {
 	case 1:
+		p.heard = true
 		p.offers = true
 		p.owner = dndForeground(m.windowByID(id))
 		return
 	case 2:
+		p.heard = true
 		p.offers = false
 		if d := m.dndDrag; d != nil && d.source == id {
 			m.dndCancel("the source stopped offering drags")

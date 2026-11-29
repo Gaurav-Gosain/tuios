@@ -3,11 +3,13 @@
 #
 # Prints the end-to-end tests this checkout should run, one per line, and
 # writes mode=all, mode=some or mode=none to $GITHUB_OUTPUT when it is set.
-# Run it from e2e/tui with TUIOS_E2E set.
+# It writes every test of the suite, one per line, to $E2E_SELECT_ALL when
+# that is set. Run it from e2e/tui with TUIOS_E2E set.
 #
 # On a pull request the checkout is the merge of the head into the base, so
 # HEAD^1 is the base, and e2e/tui/testselect keeps the tests that diff can
-# reach. Every other event, and any error, selects every test.
+# reach. Every other event, any error, and E2E_SELECT_FULL=true (the
+# full-suite label) select every test.
 #
 # The test map is the newest one the e2e-tui test map workflow made on main
 # before this run started (see map_for_run), or the committed one when that
@@ -19,6 +21,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 all="$work/all"
 go test -list '^Test' ./... | grep '^Test' >"$all"
+[ -z "${E2E_SELECT_ALL:-}" ] || cp "$all" "$E2E_SELECT_ALL"
 
 # map_for_run downloads the e2e-test-map artifact of the newest successful
 # run of e2e-tui-map.yml on main that ended before this workflow run was
@@ -52,7 +55,10 @@ if [ "${GITHUB_EVENT_NAME:-}" = pull_request ] && [ "$(git rev-list --parents -n
 	base=$(git rev-parse HEAD^1)
 fi
 
-if ! selected=$(go run ./testselect -base "$base" -map "$map" -summary "${GITHUB_STEP_SUMMARY:-/dev/null}" <"$all"); then
+if [ "${E2E_SELECT_FULL:-}" = true ]; then
+	echo "e2e-select: the pull request has the full-suite label, so every test runs" >&2
+	selected=$(cat "$all")
+elif ! selected=$(go run ./testselect -base "$base" -map "$map" -summary "${GITHUB_STEP_SUMMARY:-/dev/null}" <"$all"); then
 	echo "::warning title=Test selection failed::testselect failed, so every e2e test runs."
 	selected=$(cat "$all")
 fi

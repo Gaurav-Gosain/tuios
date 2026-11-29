@@ -33,6 +33,11 @@ type KittyPassthrough struct {
 
 	mu      sync.Mutex
 	enabled bool
+	// replayWin is the window whose kept commands are being run again, and
+	// replayX, replayY the cell the current one was given at. See
+	// kitty_replay.go.
+	replayWin        string
+	replayX, replayY int
 	// inlineGraphics indicates the host terminal is the browser client, whose
 	// vendored webterm bundle carries a kitty overlay that renders placements
 	// as absolutely-positioned DOM canvases. In this mode, file-based
@@ -70,6 +75,9 @@ type KittyPassthrough struct {
 	// there misses it, exactly as it misses the remote-video images below.
 	// This is what gets those images deleted when the window goes away.
 	virtualImages map[string]map[uint32]bool
+	// hostPlaceholders says the host draws kitty Unicode placeholder cells.
+	// Without it a virtual placement is never sent: see declareVirtualPlacement.
+	hostPlaceholders bool
 	// freeLowIDs are released host ids below lowHostIDs, to be used again.
 	freeLowIDs map[uint32]struct{}
 	// occluderScratch is reused by every refresh pass. The windows drawn over
@@ -536,6 +544,9 @@ func NewKittyPassthroughWithOptions(opts KittyPassthroughOptions) *KittyPassthro
 		if tty, err := os.OpenFile("/dev/tty", os.O_WRONLY, 0); err == nil {
 			hostOut = tty
 		}
+		// Not through the PostRenderWriter, which counts its own writes for
+		// a settle probe: count these here.
+		hostOut = countWrites(hostOut)
 	}
 
 	kp := &KittyPassthrough{
@@ -921,6 +932,17 @@ func (kp *KittyPassthrough) releaseHostID(windowID string, hostID uint32) {
 		}
 		kp.freeLowIDs[hostID] = struct{}{}
 	}
+}
+
+// SetHostPlaceholders records whether the host draws kitty Unicode placeholder
+// cells. See placeholdersEnabled.
+func (kp *KittyPassthrough) SetHostPlaceholders(on bool) {
+	if kp == nil {
+		return
+	}
+	kp.mu.Lock()
+	defer kp.mu.Unlock()
+	kp.hostPlaceholders = on
 }
 
 // HostImageID reports the id the host knows a window's guest image by.

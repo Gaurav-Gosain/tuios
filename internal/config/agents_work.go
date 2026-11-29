@@ -168,11 +168,18 @@ type MailConfig struct {
 	// minutes with no answer. False sends it to the Inbox at once. Unset
 	// means true.
 	QuestionsToParent *bool `toml:"questions_to_parent,omitempty"`
+	// Archive keeps the direct mail a session's ring drops in a file in the
+	// state folder, until the session ends. Unset means true.
+	Archive *bool `toml:"archive,omitempty"`
 }
 
 // WakeOn reports whether an idle agent is told about its mail. It is unless
 // the file says wake = false.
 func (c MailConfig) WakeOn() bool { return c.Wake == nil || *c.Wake }
+
+// ArchiveOn reports whether the mail a ring drops is kept on disk. It is
+// unless the file says archive = false.
+func (c MailConfig) ArchiveOn() bool { return c.Archive == nil || *c.Archive }
 
 // QuestionsToParentOn reports whether a delegated child's question goes to
 // its parent agent first. It does unless the file says
@@ -250,13 +257,9 @@ func validateAgentWork(cfg *UserConfig, result *ValidationResult) {
 		warn("agents", "herdr_protocol", fmt.Sprintf("'%s' is not a valid value (allowed: %s, %s, %s); read as %s",
 			cfg.Agents.HerdrProtocol, HerdrProtocolAlways, HerdrProtocolAgents, HerdrProtocolOff, HerdrProtocolAlways))
 	}
-	if h := strings.ToLower(strings.TrimSpace(cfg.Agents.HostProgramStatus)); h != "" && h != NormalizeHostProgramStatus(h) {
-		warn("agents", "host_program_status", fmt.Sprintf("'%s' is not a valid value (allowed: %s, %s); read as %s",
-			cfg.Agents.HostProgramStatus, HostProgramStatusAuto, HostProgramStatusOff, HostProgramStatusAuto))
-	}
-	if v := strings.ToLower(strings.TrimSpace(cfg.Agents.ViewList)); v != "" && v != NormalizeAgentsViewList(v) {
-		warn("agents", "view_list", fmt.Sprintf("'%s' is not a valid value (allowed: %s); read as %s",
-			cfg.Agents.ViewList, strings.Join(AgentsViewLists, ", "), AgentsViewListColumn))
+	if h := strings.ToLower(strings.TrimSpace(cfg.Agents.HostProgramStatus)); h != "" && h != HostProgramStatusAuto && h != NormalizeHostProgramStatus(h) {
+		warn("agents", "host_program_status", fmt.Sprintf("'%s' is not a valid value (allowed: %s, %s, %s); read as %s",
+			cfg.Agents.HostProgramStatus, HostProgramStatusSession, HostProgramStatusPanes, HostProgramStatusOff, HostProgramStatusSession))
 	}
 	if v := strings.ToLower(strings.TrimSpace(cfg.Agents.SilentAfter)); v != "" && v != "off" {
 		if _, err := time.ParseDuration(v); err != nil {

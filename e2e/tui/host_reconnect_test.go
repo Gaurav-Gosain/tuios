@@ -44,7 +44,6 @@ func attachOnBuild(t *testing.T, base string, env []string, farSession string) *
 	waitBoot(t, term)
 	toggleSidebarViaPalette(t, term)
 	railShows(t, term, farSession)
-	time.Sleep(insertGuard)
 	clickRailSession(t, term, farSession)
 	// The rail marks the far session as the one this client is on. It used to
 	// name this machine "@ local" in a group of its own; the section is laid
@@ -52,7 +51,6 @@ func attachOnBuild(t *testing.T, base string, env []string, farSession string) *
 	waitRailCurrent(t, term, farSession)
 	// The switch lands with the pane focused and the client in terminal mode,
 	// so a caller types straight into the far session's shell.
-	time.Sleep(insertGuard)
 	return term
 }
 
@@ -123,6 +121,7 @@ func breakTheLink(t *testing.T) {
 // The wait is longer than that window on purpose. A session that survives
 // twenty-five seconds of a pane printing has passed the deadline twice over.
 func TestAHostSessionStaysAttached(t *testing.T) {
+	requireReal(t, "real ssh or sshd")
 	base := t.TempDir()
 	remote := remoteMachine(t)
 	ssh := writeFakeSSHTo(t, base, remote)
@@ -164,6 +163,7 @@ func TestAHostSessionStaysAttached(t *testing.T) {
 // in one line, and when the link is back the pane is live: a command typed
 // after the reconnect runs on the far machine and its output is drawn here.
 func TestALinkThatDropsIsDialedAgainAndThePaneComesBack(t *testing.T) {
+	requireReal(t, "real ssh or sshd")
 	base := t.TempDir()
 	remote := remoteMachine(t)
 	ssh := writeFakeSSHTo(t, base, remote)
@@ -232,6 +232,7 @@ func TestALinkThatDropsIsDialedAgainAndThePaneComesBack(t *testing.T) {
 // history, which is the same as losing their place. Coming back on the pane
 // they already had, with only the missing rows asked for, keeps it.
 func TestAScrolledPaneIsStillScrolledAfterAReconnect(t *testing.T) {
+	requireReal(t, "real ssh or sshd")
 	base := t.TempDir()
 	remote := remoteMachine(t)
 	ssh := writeFakeSSHTo(t, base, remote)
@@ -281,6 +282,7 @@ func TestAScrolledPaneIsStillScrolledAfterAReconnect(t *testing.T) {
 // environment so the test watches the real give-up rather than a shorter code
 // path.
 func TestAHostThatNeverComesBackGivesUpAndSaysWhy(t *testing.T) {
+	requireReal(t, "real ssh or sshd")
 	base := t.TempDir()
 	remote := remoteMachine(t)
 	ssh := writeFakeSSHTo(t, base, remote)
@@ -333,6 +335,7 @@ func TestAHostThatNeverComesBackGivesUpAndSaysWhy(t *testing.T) {
 // to end a link with the same sentence, so nobody could tell which of the three
 // fixes to reach for. The listing now carries the count and the reason.
 func TestTheDaemonSaysWhyALinkDropped(t *testing.T) {
+	requireReal(t, "real ssh or sshd")
 	base := t.TempDir()
 	remote := remoteMachine(t)
 	ssh := writeFakeSSHTo(t, base, remote)
@@ -395,6 +398,7 @@ func TestTheDaemonSaysWhyALinkDropped(t *testing.T) {
 // listing is polled. The times are logged and the frames saved under
 // artifactDir.
 func TestASilentLinkIsFoundAndTheRailStillOpensItsSessions(t *testing.T) {
+	requireReal(t, "real ssh or sshd")
 	base := t.TempDir()
 	remote := remoteMachine(t)
 	// Two hosts reach the same far daemon. The second, spare, can be made
@@ -419,7 +423,6 @@ func TestASilentLinkIsFoundAndTheRailStillOpensItsSessions(t *testing.T) {
 	waitBoot(t, term)
 	toggleSidebarViaPalette(t, term)
 	railShows(t, term, "far-quiet")
-	time.Sleep(insertGuard)
 	art := artifactDir(t)
 	save := func(name string) {
 		if err := os.WriteFile(filepath.Join(art, name), []byte(term.Snapshot()), 0o644); err != nil {
@@ -431,7 +434,6 @@ func TestASilentLinkIsFoundAndTheRailStillOpensItsSessions(t *testing.T) {
 	// frozen host, then a session here. The dial for the first click lands
 	// when the link is back, and it must not pull them off the second.
 	railShows(t, term, "elsewhere")
-	time.Sleep(insertGuard)
 	freezeTheLink(t)
 	clickRailSession(t, term, "far-quiet")
 	if err := term.WaitForText("Connecting to build", uiTimeout); err != nil {
@@ -474,10 +476,8 @@ func TestASilentLinkIsFoundAndTheRailStillOpensItsSessions(t *testing.T) {
 	}
 	t.Logf("the navigator opened the session on a frozen link after %v", time.Since(start).Round(100*time.Millisecond))
 	save("navigator-opened.txt")
-	time.Sleep(insertGuard)
 	clickRailSession(t, term, "elsewhere")
 	waitRailCurrent(t, term, "elsewhere")
-	time.Sleep(insertGuard)
 
 	freezeTheLink(t)
 	start = time.Now()
@@ -494,7 +494,6 @@ func TestASilentLinkIsFoundAndTheRailStillOpensItsSessions(t *testing.T) {
 	}
 	t.Logf("a click on a frozen link opened the session after %v", time.Since(start).Round(100*time.Millisecond))
 	save("click-opened.txt")
-	time.Sleep(insertGuard)
 	runInShell(t, term, "echo AFTER-CL\"\"ICK-7", "AFTER-CLICK-7", shellTimeout)
 
 	toggleSidebarViaPalette(t, term)
@@ -522,7 +521,6 @@ func TestASilentLinkIsFoundAndTheRailStillOpensItsSessions(t *testing.T) {
 	// click waits for spare, which is down, then lands when spare is back.
 	toggleSidebarViaPalette(t, term)
 	railShows(t, term, "spare")
-	time.Sleep(insertGuard)
 	drops := hostDrops(t, base, "build")
 	if err := os.WriteFile(spareDown, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -531,11 +529,12 @@ func TestASilentLinkIsFoundAndTheRailStillOpensItsSessions(t *testing.T) {
 	start = time.Now()
 	clickRailSessionUnder(t, term, "spare", "far-other")
 	deadline := time.Now().Add(45 * time.Second)
+	pace := newPollPace(500 * time.Millisecond)
 	for hostDrops(t, base, "build") == drops {
 		if time.Now().After(deadline) {
 			t.Fatalf("the link to build never dropped under the waiting click\n%s", term.Snapshot())
 		}
-		time.Sleep(500 * time.Millisecond)
+		pace.wait()
 	}
 	t.Logf("the attached link dropped %v after the freeze, with the click waiting", time.Since(start).Round(100*time.Millisecond))
 	time.Sleep(3 * time.Second)
@@ -551,7 +550,6 @@ func TestASilentLinkIsFoundAndTheRailStillOpensItsSessions(t *testing.T) {
 		t.Fatalf("ASSERTION: the click never landed once spare was back: %v\n%s", err, term.Snapshot())
 	}
 	save("click-landed-after-drop.txt")
-	time.Sleep(insertGuard)
 	runInShell(t, term, "echo AFTER-SP\"\"ARE-9", "AFTER-SPARE-9", shellTimeout)
 	alive(t, term, "after the click landed")
 }

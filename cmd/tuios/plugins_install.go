@@ -19,6 +19,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/pathroot"
+
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/herdrplugin"
@@ -50,16 +52,13 @@ func newPluginsInstallCommand() *cobra.Command {
 		Short: "Install, build and enable a plugin from git or a folder",
 		Long: `Install a plugin, build it and enable it.
 
-SOURCE is the name of a plugin of the tuios release, such as pr-status (give a folder of that name as ./pr-status), or owner/repo[/dir][@ref] on github.com, a git URL (https, ssh, git@host:path or file) with an optional @ref, or a folder on this machine. Without a ref, tuios uses the default branch. tuios writes the commit to plugins.lock in the config folder.
+SOURCE is the name of a plugin of the tuios release, such as pr-status (give a folder of that name as ./pr-status), or owner/repo[/dir][@ref] on github.com, a git URL (https, ssh, git@host:path or file) with an optional @ref, host/path[@ref] as tuios plugins list shows it, or a folder on this machine. Without a ref, tuios uses the default branch. tuios writes the commit to plugins.lock in the config folder.
 
 Without SOURCE, tuios installs each plugin in plugins.lock at its commit. It does not enable them.
 
 tuios shows what the plugin runs and asks first. A plugin runs with your rights. Grants are not a sandbox. You need git.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if inPane() {
-				return errFromPane("install")
-			}
 			if len(args) == 0 {
 				return installFromLock(cmd, o)
 			}
@@ -98,11 +97,29 @@ func shownSource(src string) string {
 	return strings.TrimPrefix(src, herdrplugin.LocalPrefix)
 }
 
+// listedSource is the source as tuios plugins list shows it, in a form
+// tuios plugins install reads back: the release plugin's name, a folder, or
+// host/path with the plugin folder on github.com and @ref when one was
+// asked for.
+func listedSource(e *herdrplugin.LockEntry) string {
+	if name, ok := strings.CutPrefix(e.Source, herdrplugin.ReleasePrefix); ok {
+		return name
+	}
+	s := shownSource(e.Source)
+	if e.Subdir != "" && strings.HasPrefix(strings.ToLower(s), "github.com/") {
+		s += "/" + e.Subdir
+	}
+	if e.Ref != "" && !e.Local() {
+		s += "@" + e.Ref
+	}
+	return s
+}
+
 // parsePluginSource reads SOURCE. --ref and --subdir win over the ones in
 // SOURCE.
 func parsePluginSource(arg string, o installOpts) (pluginSource, error) {
 	var s pluginSource
-	p := herdrplugin.ExpandHome(arg)
+	p := pathroot.ExpandHome(arg)
 	_, statErr := os.Stat(p)
 	// On a release build a name of the release is the release's plugin, also
 	// when a folder of that name is in this folder; give the folder as ./NAME.
@@ -137,10 +154,23 @@ func parsePluginSource(arg string, o installOpts) (pluginSource, error) {
 	if i := strings.IndexByte(arg[pathAt:], '@'); i >= 0 {
 		body, s.ref = arg[:pathAt+i], arg[pathAt+i+1:]
 	}
-	if pathAt > 0 {
+	parts := strings.Split(body, "/")
+	// A first part with a dot is a host: tuios plugins list shows a git URL
+	// as host/path, with no https://. GitHub owners cannot hold a dot.
+	host := pathAt == 0 && strings.Contains(parts[0], ".")
+	gitHub := host && strings.EqualFold(parts[0], "github.com")
+	switch {
+	case pathAt > 0:
 		s.url = body
-	} else {
-		parts := strings.Split(body, "/")
+	case host && !gitHub:
+		s.url = "https://" + body
+	default:
+		if gitHub {
+			parts = parts[1:]
+			if len(parts) < 2 {
+				return s, errfmt.Errorf("%q is not github.com/owner/repo", arg)
+			}
+		}
 		if len(parts) < 2 {
 			if _, ok := firstParty[arg]; ok {
 				s.release = arg
@@ -380,7 +410,24 @@ func (in *installer) finish(e herdrplugin.LockEntry, p *herdrplugin.Plugin, fetc
 	if err := checkNativeAsks(p, in.o); err != nil {
 		return err
 	}
-	if slices.Contains(e.Grants, "admin") {
+	pane := inPane()
+	if pane {
+		// From a pane the person answers in a dialog at an attached client,
+		// which shows the manifest as the daemon reads it from this folder.
+		// The questions below are for a terminal outside tuios.
+		change := "install"
+		if in.verb == "Updated" {
+			change = "update"
+		}
+		source := shownSource(e.Source)
+		if e.Commit != "" {
+			source += " @ " + e.Commit[:min(12, len(e.Commit))]
+		}
+		if err := paneConfirm(change, p.PluginID, p.PluginRoot, source); err != nil {
+			return err
+		}
+	}
+	if slices.Contains(e.Grants, "admin") && !pane {
 		// Ask before anything is built. It is asked again before the
 		// approval is written.
 		if err := confirmPerson(); err != nil {
@@ -404,11 +451,14 @@ func (in *installer) finish(e herdrplugin.LockEntry, p *herdrplugin.Plugin, fetc
 			fmt.Fprintln(out, "\nThe plugin manifest is different from the approved one in plugins.lock.")
 		}
 		fmt.Fprintln(out, "tuios asks again, also with --yes.")
-		if !tty {
+		if !tty && !pane {
 			return errors.New("there is no terminal to ask in. Run the command in a terminal")
 		}
 	}
-	ok, err := lookPrompt{yes: in.o.yes && !changed, tty: tty, in: bufio.NewReader(os.Stdin)}.confirm(out, "Continue?")
+	ok, err := pane, error(nil)
+	if !pane {
+		ok, err = lookPrompt{yes: in.o.yes && !changed, tty: tty, in: bufio.NewReader(os.Stdin)}.confirm(out, "Continue?")
+	}
 	if err != nil {
 		return err
 	}
@@ -440,7 +490,9 @@ func (in *installer) finish(e herdrplugin.LockEntry, p *herdrplugin.Plugin, fetc
 	if p, err = loadInside(root, dir); err != nil {
 		return fail(err)
 	}
-	built := !slices.ContainsFunc(p.Build, func(b herdrplugin.Command) bool { return p.Supported(b.Platforms, "build") == nil })
+	// A plugin of the release comes with what its build makes, such as the
+	// sketch program, so its build commands are for a folder install only.
+	built := e.Release() || !slices.ContainsFunc(p.Build, func(b herdrplugin.Command) bool { return p.Supported(b.Platforms, "build") == nil })
 	if !in.o.noBuild && !built {
 		if err := runPluginBuild(in.sig.ctx, in.cmd, p, in.dirs); err != nil {
 			return fail(errfmt.Errorf("%w. The plugin is not installed", err))
@@ -478,7 +530,12 @@ func (in *installer) finish(e herdrplugin.LockEntry, p *herdrplugin.Plugin, fetc
 		// plugin is installed and waits: tuios asks on the next attach.
 		// Another machine that gets plugins.lock asks again.
 		admin := slices.Contains(e.Grants, "admin")
-		switch err := confirmPerson(); {
+		personErr := error(nil)
+		if !pane {
+			// From a pane the dialog asked the person already.
+			personErr = confirmPerson()
+		}
+		switch err := personErr; {
 		case err == nil:
 			if err := herdrplugin.Approve(in.dirs.ApprovalsPath(), p, e.Approved, admin); err != nil {
 				return err
@@ -554,6 +611,10 @@ func (in *installer) restart(id string, enable bool, unless, root, rel string) {
 			_, _ = config.SetPluginEnabledInFile(in.configPath, id, true)
 		}
 		fmt.Fprintf(in.out, "This tuios daemon is older than this command. Restart the tuios daemon to start the plugin %s.\n", id)
+		return
+	case code == "forbidden":
+		// The daemon refused the change, and its message says why.
+		fmt.Fprintf(in.out, "The plugin %s does not run: %v.\n", id, err)
 		return
 	default:
 		fmt.Fprintf(in.out, "tuios could not restart the plugin %s: %v. Restart the tuios daemon, or run this command in a terminal outside tuios.\n", id, err)
@@ -781,7 +842,10 @@ func installPlan(p *herdrplugin.Plugin, e herdrplugin.LockEntry, folder string, 
 	}
 	f("\n  folder  %s\n", folder)
 	head := "\nBuild commands (run now, in that folder, with your rights):\n"
-	if o.noBuild {
+	switch {
+	case e.Release():
+		head = "\nBuild commands (not run now, because the release has what they make):\n"
+	case o.noBuild:
 		head = "\nBuild commands (not run now, because of --no-build):\n"
 	}
 	for _, c := range p.Build {

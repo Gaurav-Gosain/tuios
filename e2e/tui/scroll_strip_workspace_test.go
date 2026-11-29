@@ -64,14 +64,13 @@ func stripClient(t *testing.T, base string) *tuitest.Terminal {
 		if err := a.SendKeys(tuitest.Alt(tuitest.Left)); err != nil {
 			t.Fatalf("step left: %v", err)
 		}
-		time.Sleep(insertGuard)
 	}
 	if err := a.WaitFor(func(s tuitest.Screen) bool {
 		return strings.Contains(s.Text(), "ALPHA") && !strings.Contains(s.Text(), "CHARLIE")
 	}, uiTimeout); err != nil {
 		t.Fatalf("the strip never settled on the first column: %v\n%s", err, a.Snapshot())
 	}
-	if err := a.WaitStable(uiTimeout); err != nil {
+	if err := settleScreen(a, uiTimeout); err != nil {
 		t.Fatalf("the frame never settled: %v", err)
 	}
 	return a

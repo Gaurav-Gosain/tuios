@@ -3,6 +3,7 @@ package tuie2e
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -12,7 +13,7 @@ import (
 )
 
 // holdScan plants the file that makes the tuios under test hold its $PATH scan
-// open (TUIOS_E2E_HOLD_SCAN in internal/app/run_anything.go). It returns the
+// open (knob hold_scan in internal/app/run_anything.go). It returns the
 // environment entry to start tuios with and the release that lets the scan
 // land.
 //
@@ -28,7 +29,7 @@ func holdScan(t *testing.T) (env string, release func()) {
 	if err := os.WriteFile(hold, nil, 0o644); err != nil {
 		t.Fatalf("hold-scan file: %v", err)
 	}
-	return "TUIOS_E2E_HOLD_SCAN=" + hold, func() { _ = os.Remove(hold) }
+	return knob("hold_scan=" + hold), func() { _ = os.Remove(hold) }
 }
 
 // The launcher's icons are kitty placements, and a placement outlives the
@@ -51,13 +52,41 @@ func newLauncherFixture(t *testing.T, n int, extraEnv ...string) *launcherFixtur
 	stream := &hostStream{}
 	base := t.TempDir()
 	plantApps(t, base, n)
+	// The planted apps are desktop entries that run /bin/sh and /bin/true by
+	// path, and their shell needs sleep. The launcher scans every program on
+	// $PATH, and iconEnv's PATH is the agent-free shadow of /usr/bin and of
+	// /bin: about 12000 links on Arch, each one a stat and a stat of its
+	// target. That scan is what a loaded machine made slow enough to outlast
+	// the wait for the rows (TestLauncherIconsCloseByShortLivedProgram stayed
+	// on "Scanning for programs" for 10 s). These tests list the planted apps
+	// only, so their PATH holds the few programs the apps run.
+	env := append([]string{"PATH=" + launcherToolPath(t, base)}, extraEnv...)
 	term := startIn(t, base, startOpts{
 		args: []string{"--standalone"},
-		env:  iconEnv(base, extraEnv...),
+		env:  iconEnv(base, env...),
 		out:  stream,
 	})
 	waitBoot(t, term)
 	return &launcherFixture{term: term, stream: stream, base: base}
+}
+
+// launcherToolPath is a folder of links to the programs the planted apps run.
+func launcherToolPath(t *testing.T, base string) string {
+	t.Helper()
+	dir := filepath.Join(base, "launcher-tools")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("launcher tools: %v", err)
+	}
+	for _, name := range []string{"sh", "sleep", "true", "env"} {
+		path, err := exec.LookPath(name)
+		if err != nil {
+			t.Fatalf("launcher tools: %s: %v", name, err)
+		}
+		if err := os.Symlink(path, filepath.Join(dir, name)); err != nil {
+			t.Fatalf("launcher tools: %v", err)
+		}
+	}
+	return dir
 }
 
 // live is the launcher placements the host still holds.
@@ -82,22 +111,8 @@ func (f *launcherFixture) openWithQuery(t *testing.T, query string, wantRows int
 	}
 }
 
-// nudgeSelection moves the selection down and back, so the icon placements an
-// action queued go out behind a frame whose text actually changed.
-//
-// Icon placements are queued to go out behind the next frame bubbletea writes,
-// and a frame whose text is byte for byte the frame before it is not written at
-// all: the icon cells are blanks, so the frame that first carries a decoded icon
-// is exactly such a frame. Moving the selection changes a row's colours, which
-// is a text change, so it is what gets the queued graphics onto the wire. See
-// the launcher-icon findings.
-//
-// The wait between the two keys is for the first key's frame to have been
-// written, because the second one undoes the first and a pair that never
-// reaches a frame changes no text at all. It waits on the screen changing
-// rather than on a constant, so a loaded machine takes the time it needs. A
-// list with no rows has no selection to move and nothing queued behind it, so
-// the budget running out there is not a failure and is not treated as one.
+// nudgeSelection moves down and waits for its frame before moving back.
+// A list with no rows may have no selection to move.
 func (f *launcherFixture) nudgeSelection() {
 	before := f.term.Screen().Text()
 	_ = f.term.SendKeys(tuitest.Down)
@@ -137,34 +152,10 @@ func (f *launcherFixture) waitPlacements(want func([]string) bool, timeout time.
 
 // requirePlaced fails when the run never drew an icon, which would make every
 // leak assertion after it vacuous.
-//
-// Two things have to happen before an icon is on the host, in this order, and
-// the test can only wait on the first. The icon has to be decoded, which is
-// filesystem and CPU work in a command with no bound on it. Then a frame whose
-// text differs from the frame before it has to be written, because that is what
-// carries the queued placement out; see nudgeSelection. A decode that lands
-// after the last text change leaves its placement queued behind a frame that
-// never comes, so the selection is moved again while waiting rather than once
-// before it.
-//
-// That is driving the panel, not retrying the assertion. The assertion is
-// unchanged: an icon has to reach the host, and this still fails when none
-// ever does. It is also a workaround for tuios, not a property of it: a decode
-// that lands on an otherwise still panel leaves the icons invisible until the
-// user moves the selection, which is a real defect and is written up with these
-// findings rather than hidden by this loop.
 func (f *launcherFixture) requirePlaced(t *testing.T) {
 	t.Helper()
-	deadline := time.Now().Add(uiTimeout)
-	for {
-		if got := f.waitPlacements(func(p []string) bool { return len(p) > 0 }, nudgeBudget); len(got) > 0 {
-			return
-		}
-		if !time.Now().Before(deadline) {
-			t.Fatalf("no launcher icon was ever placed, so the leak check proves nothing\n%s",
-				f.term.Snapshot())
-		}
-		f.nudgeSelection()
+	if got := f.waitPlacements(func(p []string) bool { return len(p) > 0 }, uiTimeout); len(got) == 0 {
+		t.Fatalf("no launcher icon reached the host without further input\n%s", f.term.Snapshot())
 	}
 }
 
@@ -207,9 +198,9 @@ func (f *launcherFixture) waitClosed(t *testing.T, what string) {
 // --- close paths -----------------------------------------------------------
 
 func TestLauncherIconsCloseByEscape(t *testing.T) {
+	requireReal(t, "real kitty under Xvfb")
 	f := newLauncherFixture(t, 20)
 	f.openWithQuery(t, "zzapp", 3)
-	f.nudgeSelection()
 	f.requirePlaced(t)
 
 	if err := f.term.SendKeys(tuitest.Esc); err != nil {
@@ -220,6 +211,7 @@ func TestLauncherIconsCloseByEscape(t *testing.T) {
 }
 
 func TestLauncherIconsCloseByEnter(t *testing.T) {
+	requireReal(t, "real kitty under Xvfb")
 	f := newLauncherFixture(t, 20)
 	f.openWithQuery(t, "zzapp", 3)
 	f.nudgeSelection()
@@ -233,6 +225,7 @@ func TestLauncherIconsCloseByEnter(t *testing.T) {
 }
 
 func TestLauncherIconsCloseByTab(t *testing.T) {
+	requireReal(t, "real kitty under Xvfb")
 	f := newLauncherFixture(t, 20)
 	f.openWithQuery(t, "zzapp", 3)
 	f.nudgeSelection()
@@ -249,6 +242,7 @@ func TestLauncherIconsCloseByTab(t *testing.T) {
 // mouse rather than a key, which is a different function and so a different
 // chance to skip the cleanup.
 func TestLauncherIconsCloseByClickAway(t *testing.T) {
+	requireReal(t, "real kitty under Xvfb")
 	f := newLauncherFixture(t, 20)
 	f.openWithQuery(t, "zzapp", 3)
 	f.nudgeSelection()
@@ -264,6 +258,7 @@ func TestLauncherIconsCloseByClickAway(t *testing.T) {
 // once, so the pane the launch created goes away in the same breath as the
 // panel that launched it.
 func TestLauncherIconsCloseByShortLivedProgram(t *testing.T) {
+	requireReal(t, "real kitty under Xvfb")
 	f := newLauncherFixture(t, 20)
 	plantExitingApp(t, f.base)
 
@@ -293,6 +288,7 @@ func TestLauncherIconsCloseByShortLivedProgram(t *testing.T) {
 // TestLauncherIconsEmptyQuery is the launcher as it opens, with every program
 // on offer and no query at all.
 func TestLauncherIconsEmptyQuery(t *testing.T) {
+	requireReal(t, "real kitty under Xvfb")
 	f := newLauncherFixture(t, 20)
 	f.openWithQuery(t, "", 0)
 	// With no query there is no row to wait for by name, so the scan landing
@@ -316,6 +312,7 @@ func TestLauncherIconsEmptyQuery(t *testing.T) {
 // TestLauncherIconsNoMatchQuery narrows to nothing, which replaces every row
 // with one line of prose. Every icon that was under those rows has to go.
 func TestLauncherIconsNoMatchQuery(t *testing.T) {
+	requireReal(t, "real kitty under Xvfb")
 	f := newLauncherFixture(t, 20)
 	f.openWithQuery(t, "zzapp", 3)
 	f.nudgeSelection()
@@ -356,11 +353,12 @@ func TestLauncherIconsNoMatchQuery(t *testing.T) {
 // in flight, which the varied sleep is for: it widens the churn and gates no
 // assertion.
 func TestLauncherIconsClosedDuringScan(t *testing.T) {
+	requireReal(t, "real kitty under Xvfb")
 	hold := filepath.Join(t.TempDir(), "hold-scan")
 	if err := os.WriteFile(hold, nil, 0o644); err != nil {
 		t.Fatalf("hold-scan file: %v", err)
 	}
-	f := newLauncherFixture(t, 20, "TUIOS_E2E_HOLD_SCAN="+hold)
+	f := newLauncherFixture(t, 20, knob("hold_scan="+hold))
 	for i := range 6 {
 		if err := os.WriteFile(hold, nil, 0o644); err != nil {
 			t.Fatalf("rearm hold-scan: %v", err)
@@ -392,6 +390,7 @@ func TestLauncherIconsClosedDuringScan(t *testing.T) {
 // scroll in and out repeatedly, then closes. Every row that leaves has to take
 // its picture with it.
 func TestLauncherIconsSurviveQueryChanges(t *testing.T) {
+	requireReal(t, "real kitty under Xvfb")
 	f := newLauncherFixture(t, 20)
 	f.openWithQuery(t, "zzapp", 3)
 	f.nudgeSelection()
@@ -447,6 +446,7 @@ func TestLauncherIconsSurviveQueryChanges(t *testing.T) {
 // TestLauncherIconsSurviveScrolling walks the selection far enough that the
 // scroll window moves repeatedly, placing and unplacing icons as it goes.
 func TestLauncherIconsSurviveScrolling(t *testing.T) {
+	requireReal(t, "real kitty under Xvfb")
 	f := newLauncherFixture(t, 40)
 	f.openWithQuery(t, "zzapp", 3)
 	f.nudgeSelection()
@@ -474,6 +474,7 @@ func TestLauncherIconsSurviveScrolling(t *testing.T) {
 // be left standing between runs, and the image ids may not climb without bound:
 // an upload is meant to be reused, not repeated per open.
 func TestLauncherIconsDoNotAccumulate(t *testing.T) {
+	requireReal(t, "real kitty under Xvfb")
 	f := newLauncherFixture(t, 20)
 	for i := range 5 {
 		f.openWithQuery(t, "zzapp", 3)
@@ -499,6 +500,7 @@ func TestLauncherIconsDoNotAccumulate(t *testing.T) {
 // check: with kitty graphics off there is no icon column and no escape at all,
 // and every close path still has to leave the screen clean.
 func TestLauncherDrawsNoIconsWithoutGraphics(t *testing.T) {
+	requireReal(t, "real kitty under Xvfb")
 	f := newLauncherFixture(t, 20, "TUIOS_KITTY_GRAPHICS=0")
 	for _, closer := range []struct {
 		name string
@@ -587,6 +589,7 @@ func heldShell(t *testing.T, hold string) string {
 // before the shell exists, and the shell's line editor still has to pick it
 // up when it arrives.
 func TestLauncherTypesOutIntoASpawningPane(t *testing.T) {
+	requireReal(t, "real kitty under Xvfb")
 	dir := writeProbe(t)
 	hold := filepath.Join(t.TempDir(), "hold-shell")
 	if err := os.WriteFile(hold, nil, 0o644); err != nil {
@@ -596,7 +599,7 @@ func TestLauncherTypesOutIntoASpawningPane(t *testing.T) {
 		args: []string{"--standalone"},
 		// The wrapper execs the harness's own /bin/sh, which every machine
 		// this runs on has.
-		env: []string{"PATH=" + dir + ":/usr/bin:/bin", "PS1=" + typeOutPrompt + " ",
+		env: []string{"PATH=" + dir + string(os.PathListSeparator) + agentFreePath("/usr/bin", "/bin"), "PS1=" + typeOutPrompt + " ",
 			"SHELL=" + heldShell(t, hold)},
 	})
 	waitBoot(t, term)
@@ -632,6 +635,7 @@ func TestLauncherTypesOutIntoASpawningPane(t *testing.T) {
 // and its naming as two separate states, so the client adopted it unnamed and
 // nothing ever matched.
 func TestLauncherTypesOutIntoADaemonPane(t *testing.T) {
+	requireReal(t, "real kitty under Xvfb")
 	dir := writeProbe(t)
 	// The daemon spawns the pane's shell from its own environment, and this
 	// path types a bare name for that shell to resolve, so the probe has to be
@@ -649,7 +653,7 @@ func TestLauncherTypesOutIntoADaemonPane(t *testing.T) {
 	}
 	term := startIn(t, base, startOpts{
 		args: []string{"attach", "e2e-type"},
-		env:  []string{"PATH=" + dir + ":/usr/bin:/bin"},
+		env:  []string{"PATH=" + dir + string(os.PathListSeparator) + agentFreePath("/usr/bin", "/bin")},
 	})
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		return countWindows(s) == 1
@@ -662,7 +666,6 @@ func TestLauncherTypesOutIntoADaemonPane(t *testing.T) {
 	if err := term.WaitForText("Window management mode", uiTimeout); err != nil {
 		t.Fatalf("never reached window management mode: %v\n%s", err, term.Snapshot())
 	}
-	time.Sleep(insertGuard)
 
 	queryProbe(t, term)
 	if err := term.SendKeys(tuitest.Tab); err != nil {
@@ -684,6 +687,7 @@ func TestLauncherTypesOutIntoADaemonPane(t *testing.T) {
 // panel. The launcher's own icons are drawn over that, and every open has to
 // take its own pictures down again whatever the panes below are doing.
 func TestLauncherIconsWithABusyNeighbour(t *testing.T) {
+	requireReal(t, "real kitty under Xvfb")
 	stream := &hostStream{}
 	base := t.TempDir()
 	plantApps(t, base, 20)
@@ -741,10 +745,11 @@ func TestLauncherIconsWithABusyNeighbour(t *testing.T) {
 // it says nothing about a switch made on the launcher's behalf, and waiting for
 // it fails against a build where the mode is perfectly correct.
 func TestLauncherLeavesTheRightModeBehind(t *testing.T) {
+	requireReal(t, "real kitty under Xvfb")
 	dir := writeArgProbe(t)
 	term, _ := start(t, startOpts{
 		args: []string{"--standalone"},
-		env:  []string{"PATH=" + dir + ":/usr/bin:/bin", "PS1=" + typeOutPrompt + " "},
+		env:  []string{"PATH=" + dir + string(os.PathListSeparator) + agentFreePath("/usr/bin", "/bin"), "PS1=" + typeOutPrompt + " "},
 	})
 	waitBoot(t, term)
 
@@ -755,12 +760,6 @@ func TestLauncherLeavesTheRightModeBehind(t *testing.T) {
 		t.Fatalf("tab: %v", err)
 	}
 	waitForPaneShell(t, term)
-	// Tab entered terminal mode on the launcher's behalf, and for insertGuard
-	// after that entry tuios swallows unmodified text keys as possible mouse
-	// fragments. A fast shell can put the prompt up inside that window, so the
-	// guard is waited out; it is a fixed span from a moment already past, not
-	// a race.
-	time.Sleep(insertGuard)
 	if err := term.SendKeys("EXTRA"); err != nil {
 		t.Fatalf("type an argument: %v", err)
 	}
@@ -835,6 +834,7 @@ func openAndRace(t *testing.T, term *tuitest.Terminal, query string, key tuitest
 // rightly closed. Held, the ordering is guaranteed on any machine, however
 // fast its filesystem or slow its PTY.
 func TestVerbBeforeTheScanLands(t *testing.T) {
+	requireReal(t, "real kitty under Xvfb")
 	for _, verb := range []struct {
 		name string
 		key  tuitest.Key
@@ -845,7 +845,7 @@ func TestVerbBeforeTheScanLands(t *testing.T) {
 			term, _ := start(t, startOpts{
 				cols: 160, rows: 45,
 				args: []string{"--standalone"},
-				env: []string{"PATH=" + dir + ":/usr/bin:/bin",
+				env: []string{"PATH=" + dir + string(os.PathListSeparator) + agentFreePath("/usr/bin", "/bin"),
 					"PS1=" + typeOutPrompt + " ", holdEnv},
 			})
 			waitBoot(t, term)
@@ -903,11 +903,12 @@ func TestVerbBeforeTheScanLands(t *testing.T) {
 // landed and the query matches none of it. Dismissing the panel there throws
 // away a query the user is part way through typing, so it stays up and says so.
 func TestVerbOnAQueryThatMatchesNothing(t *testing.T) {
+	requireReal(t, "real kitty under Xvfb")
 	dir := writeProbe(t)
 	term, _ := start(t, startOpts{
 		cols: 160, rows: 45,
 		args: []string{"--standalone"},
-		env:  []string{"PATH=" + dir + ":/usr/bin:/bin"},
+		env:  []string{"PATH=" + dir + string(os.PathListSeparator) + agentFreePath("/usr/bin", "/bin")},
 	})
 	waitBoot(t, term)
 	queryProbe(t, term) // lands the scan, so the list is full
@@ -941,6 +942,7 @@ func TestVerbOnAQueryThatMatchesNothing(t *testing.T) {
 // screen and the placements go with it. The real pixels were checked in a kitty
 // under Xvfb: see NEGATIVE_CONTROLS.md.
 func TestLauncherIconsSurviveAResize(t *testing.T) {
+	requireReal(t, "real kitty under Xvfb")
 	f := newLauncherFixture(t, 4, "TUIOS_CELL_SIZE=10x20")
 	f.openWithQuery(t, "zzapp", 4)
 	f.nudgeSelection()

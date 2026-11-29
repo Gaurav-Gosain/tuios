@@ -22,6 +22,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/units"
 	"github.com/spf13/cobra"
 )
 
@@ -75,7 +76,9 @@ func handoffArgs(manifestFD int) []string {
 // starting fresh. The socket is live, so the running-daemon check a fresh
 // start makes would find this very process.
 func runAdoptingDaemon(manifestFD int) error {
-	return session.NewDaemon(foregroundDaemonConfig()).RunAdopted(manifestFD)
+	err := session.NewDaemon(foregroundDaemonConfig()).RunAdopted(manifestFD)
+	session.RemoveTempFolders()
+	return err
 }
 
 // handoffAcceptsCommand is the preflight a live upgrade runs on the binary it
@@ -173,7 +176,7 @@ upgrade a named daemon.`,
 		},
 	}
 	cmd.Flags().StringVar(&binary, "binary", "", "The tuios binary to run the daemon as. Defaults to this tuios")
-	cmd.Flags().BoolVar(&asJSON, "json", false, "Print the outcome as one JSON object")
+	addJSONFlag(cmd, &asJSON, "Print the outcome as one JSON object")
 	cmd.Flags().BoolVar(&orRestart, "or-restart", false, "When the daemon cannot be upgraded live, restart it with the binary instead, which ends running programs. Start one when none runs")
 	return cmd
 }
@@ -197,15 +200,18 @@ type upgradeOutcome struct {
 	// Action is one of the upgradeAction names: upgraded live, restarted or
 	// started by --or-restart, fallback to the old binary, refused with
 	// nothing changed, or failed.
-	Action   string  `json:"action"`
-	PID      int     `json:"pid"`
-	From     string  `json:"from"`
-	To       string  `json:"to"`
-	Binary   string  `json:"binary"`
-	Panes    int     `json:"panes"`
-	Clients  int     `json:"clients"`
-	Seconds  float64 `json:"seconds"`
-	Fallback bool    `json:"fallback"`
+	Action  string  `json:"action"`
+	PID     int     `json:"pid"`
+	From    string  `json:"from"`
+	To      string  `json:"to"`
+	Binary  string  `json:"binary"`
+	Panes   int     `json:"panes"`
+	Clients int     `json:"clients"`
+	Seconds float64 `json:"seconds"`
+	// ClosedRemote names the exited panes on other machines the upgrade
+	// closed: they have no terminal here to hand over.
+	ClosedRemote []string `json:"closed_remote,omitempty"`
+	Fallback     bool     `json:"fallback"`
 	// Recovered is a new image that died before it was up, after which the
 	// keeper started the previous binary under a pid of its own.
 	Recovered bool                  `json:"recovered"`
@@ -388,15 +394,21 @@ func upgradeLive(say func(string, ...any), binary string) (upgradeOutcome, error
 		return o, err
 	}
 	var accepted struct {
-		Panes         int    `json:"panes"`
-		ManifestBytes int64  `json:"manifest_bytes"`
-		Clients       int    `json:"clients"`
-		To            string `json:"to"`
-		From          string `json:"from"`
+		Panes         int      `json:"panes"`
+		ManifestBytes int64    `json:"manifest_bytes"`
+		Clients       int      `json:"clients"`
+		To            string   `json:"to"`
+		From          string   `json:"from"`
+		ClosedRemote  []string `json:"closed_remote"`
 	}
 	_ = jsonx.Unmarshal(raw, &accepted)
 	say("ok\n")
-	say("Paused %d %s, saved their screens (%s).\n", accepted.Panes, plural.Word(accepted.Panes, "pane", "panes"), humanBytes(accepted.ManifestBytes))
+	if n := len(accepted.ClosedRemote); n > 0 {
+		// Said before the new binary starts, and in the outcome.
+		say("Closed %d exited %s on other machines, which cannot be handed over: %s.\n",
+			n, plural.Word(n, "pane", "panes"), strings.Join(accepted.ClosedRemote, "; "))
+	}
+	say("Paused %d %s, saved their screens (%s).\n", accepted.Panes, plural.Word(accepted.Panes, "pane", "panes"), units.Bytes(accepted.ManifestBytes))
 	say("Starting %s in place (pid %d kept)...\n", accepted.To, before.PID)
 
 	after, err := awaitUpgradedDaemon(before.Instance, daemonUpgradeWait)
@@ -407,7 +419,8 @@ func upgradeLive(say func(string, ...any), binary string) (upgradeOutcome, error
 		Action: upgradeActionUpgraded,
 		PID:    after.PID, From: accepted.From, To: after.Version, Binary: binary,
 		Panes: accepted.Panes, Clients: accepted.Clients, Seconds: time.Since(started).Seconds(),
-		Instance: after.Instance, Handoff: after.Upgrade,
+		ClosedRemote: accepted.ClosedRemote,
+		Instance:     after.Instance, Handoff: after.Upgrade,
 	}
 	if after.Upgrade != nil {
 		o.Fallback, o.Recovered = after.Upgrade.Fallback, after.Upgrade.Recovered
@@ -433,6 +446,9 @@ func upgradeLive(say func(string, ...any), binary string) (upgradeOutcome, error
 		return o, errfmt.Errorf("the daemon's pid changed from %d to %d: it was restarted, not upgraded", before.PID, after.PID)
 	}
 	say("Upgraded in %.2f s. %d %s and their programs kept.", o.Seconds, o.Panes, plural.Word(o.Panes, "pane", "panes"))
+	if n := len(o.ClosedRemote); n > 0 {
+		say(" %d exited %s on other machines closed.", n, plural.Word(n, "pane", "panes"))
+	}
 	if o.Clients > 0 {
 		say(" %d attached %s dropped; tuios clients on this machine reattach by themselves.", o.Clients, plural.Word(o.Clients, "client was", "clients were"))
 	}
@@ -640,15 +656,4 @@ func handoffAcceptsOf(binary string) (session.HandoffAccepts, error) {
 		return acc, errfmt.Errorf("it reads handoff v%d to v%d, and this daemon writes v%d", acc.Handoff[0], acc.Handoff[1], session.HandoffVersion)
 	}
 	return acc, nil
-}
-
-// humanBytes is n bytes for a person.
-func humanBytes(n int64) string {
-	switch {
-	case n >= 1<<20:
-		return strconv.FormatFloat(float64(n)/(1<<20), 'f', 1, 64) + " MB"
-	case n >= 1<<10:
-		return strconv.FormatFloat(float64(n)/(1<<10), 'f', 1, 64) + " KB"
-	}
-	return strconv.FormatInt(n, 10) + " bytes"
 }

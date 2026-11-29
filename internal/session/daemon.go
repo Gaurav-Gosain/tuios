@@ -2,6 +2,7 @@ package session
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -25,6 +26,9 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/openedcopy"
 	"github.com/Gaurav-Gosain/tuios/internal/pastebuf"
 	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
+	"github.com/Gaurav-Gosain/tuios/internal/ptyspawn"
+	"github.com/Gaurav-Gosain/tuios/internal/scrollclear"
+	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 	"github.com/google/uuid"
 )
 
@@ -39,6 +43,9 @@ type Daemon struct {
 	tml tmlHost
 	// artifacts is what each pane has shown the person. See artifacts.go.
 	artifacts artifactLog
+	// recordings are the panes being written to asciicast files. See
+	// pane_record.go.
+	recordings recordings
 	// instance names this daemon run, fresh on every start. hello reports
 	// it, and a hub records it for each host, so a client attached to a
 	// session on another machine can tell which of that machine's hosts is
@@ -120,6 +127,12 @@ type Daemon struct {
 	peerBudget     *memBudget
 	openConns      atomic.Int64
 	openLinkConns  atomic.Int64
+	// openPeerConns counts the connections on the daemon's own socket from
+	// callers that may not act as the person, and peerConns the same per
+	// pane. See admitPeer.
+	openPeerConns atomic.Int64
+	peerConnsMu   sync.Mutex
+	peerConns     map[peerConnKey]int
 	// refusalsTold counts the refused connections being told why now.
 	refusalsTold atomic.Int64
 	// connRefusals counts the connections refused over maxConnections since
@@ -224,6 +237,8 @@ type Daemon struct {
 	// plugin_approval.go.
 	pluginAsksMu sync.Mutex
 	pluginAsks   []PluginApprovalAsk
+	// prompts holds the open prompt. See prompt.go.
+	prompts promptStore
 	// notify sends the Inbox's push notifications ([notify]). See
 	// daemon_notify.go.
 	notify *pushNotifier
@@ -258,6 +273,10 @@ type Daemon struct {
 	// this one is resolved from. Nil means no table: every link gets the
 	// built-in default. See link_policy.go.
 	linkPolicies linkPolicyPointer
+	// linkTableNames is the names with a [hosts] table of their own in the
+	// config file, so a pinned name whose table is gone gets nothing. See
+	// pinnedWithoutTable.
+	linkTableNames linkTableNamesPointer
 
 	// agents is the cross-agent mailbox: the bounded per-session message rings
 	// and the in-flight ask graph. It is held here rather than on a Session
@@ -271,9 +290,14 @@ type Daemon struct {
 	// session event sinks and the mailbox, and saved beside the session state.
 	// See attention.go.
 	attention *attentionStore
+	// pluginConfirm holds the Yes answers to plugin changes asked from
+	// panes. See plugin_confirm.go.
+	pluginConfirm pluginConfirms
 	// awake holds the machine awake as [daemon] keep_awake says. See
 	// keep_awake.go.
 	awake *awakeKeeper
+	// holds are the named holds panes and scripts take. See holds.go.
+	holds holdTable
 
 	// queueDedup answers a queue-prompt sent again with the same client_id.
 	queueDedup queueDedup
@@ -316,10 +340,25 @@ type Daemon struct {
 	// hostedPeer names the hosted pane a caller runs in, for pane grants.
 	// Nil walks the process table (hostedPaneOfPeer); a test sets it.
 	hostedPeer func(cs *connState) string
+	// hookStarts reports whether a pid is a daemon hook's shell running now,
+	// and the start time it had, for hookOfPeer. Nil asks d.hooks
+	// (hooks.Manager.HookStart); a test sets it.
+	hookStarts func(pid int) (uint64, bool)
+	// hookProc reads a process's parent and start time for the walk to a
+	// spawn root (spawn_trust.go). Nil reads the process table; a test sets
+	// it.
+	hookProc func(pid int) (ppid int, start uint64, ok bool)
+	// selfPID is this process, and sharedProcess is DaemonConfig.SharedProcess:
+	// when it is false, selfPID is a spawn root. See spawn_trust.go.
+	selfPID       int
+	sharedProcess bool
 
 	// protocolPanes holds the windows start-agent --protocol opened, window
 	// id to protocol. See agent_protocol.go.
 	protocolPanes sync.Map
+	// acpVersion is [agents] acp_version, the ACP version a protocol pane
+	// asks for; 0 leaves it to the pane program.
+	acpVersion atomic.Int32
 	// agentProtoExe finds the binary a protocol pane runs. Nil is
 	// os.Executable; a test points it at a built tuios.
 	agentProtoExe func() (string, error)
@@ -366,6 +405,9 @@ type Daemon struct {
 	// delegates are the delegated children the daemon waits on, for their
 	// answer or their question. See verb_delegate.go.
 	delegates delegates
+	// childAsks are the questions of start-agent children already mailed to
+	// their parents (child_questions.go).
+	childAsks childAskTable
 	// askTurns keeps one ask-agent typing at a pane at a time. See
 	// ask_turns.go.
 	askTurns askTurns
@@ -374,14 +416,28 @@ type Daemon struct {
 	// value is ready; Start loads what the last daemon saved. See
 	// review_notes.go.
 	reviewNotes reviewNoteStore
+	// reviewReverts keeps the patches of review-revert for undo. Its zero
+	// value is ready. See verb_review_revert.go.
+	reviewReverts reviewRevertStore
 
 	// checkpoints saves a pane's work tree when its agent finishes a turn.
 	// Its zero value is on. See checkpoints.go.
 	checkpoints checkpointer
+	// reviewOriginCache keeps the step diffs review-diff's origins read.
+	reviewOriginCache reviewOriginCache
+	// turnMarks are the work trees' stamps and turn starts (turn_starts.go).
+	turnMarks turnMarks
+	// reviewEditCache keeps the agents' tool calls the review reads
+	// (review_edits.go).
+	reviewEditCache reviewEditCache
 
 	// agentPresets is [agents.presets], the named start-agent params, nil
 	// for none. See agent_presets.go.
 	agentPresets atomic.Pointer[map[string]config.AgentPreset]
+
+	// replyMarkers is [agents] reply_markers: start-agent passes the reply
+	// marker guidance to the agents it starts. See reply_markers.go.
+	replyMarkers atomic.Bool
 
 	// shipMu runs one commit, merge or push of the ship verbs at a time,
 	// shipAsks remembers the Inbox questions the outbound ones put, and prs
@@ -426,9 +482,29 @@ type Daemon struct {
 
 	// agentStallTimeout is how long a pane may report working while producing no
 	// output before the stall heuristic demotes it to idle. Zero disables the
-	// heuristic. It is resolved once in NewDaemon from config or the
-	// TUIOS_AGENT_STALL_SECONDS environment override.
+	// heuristic. It is resolved once in NewDaemon from
+	// daemon.agent_stall_seconds.
 	agentStallTimeout time.Duration
+
+	// cleanupEvery is how often cleanupLoop runs, prPollEvery how often the
+	// pull request poll runs, and dispatchReady how long a dispatched task
+	// waits for its agent (0 is start-agent's own wait). NewDaemon sets them
+	// once from the [daemon] options.
+	cleanupEvery  time.Duration
+	prPollEvery   time.Duration
+	dispatchReady time.Duration
+	// execTimeout is daemon.exec_timeout_seconds, askWait
+	// agents.ask_wait_seconds, and dropKeepAge and dropKeepBytes the
+	// files.drop_keep_* options. NewDaemon sets them once.
+	execTimeout   time.Duration
+	askWait       time.Duration
+	dropKeepAge   time.Duration
+	dropKeepBytes int64
+	// hostHeartbeat, hostHeartbeatTimeout and hostCallTimeout are the
+	// daemon.host_* options, handed to the link layer. Zero is its default.
+	hostHeartbeat        time.Duration
+	hostHeartbeatTimeout time.Duration
+	hostCallTimeout      time.Duration
 
 	// silent is [agents] silent_after: how long a pane whose hooks reported
 	// working may go without a report before it shows as silent. See
@@ -437,8 +513,8 @@ type Daemon struct {
 
 	// agentDetectInterval is how often the foreground-process auto-detector polls
 	// each pane to mark or clear a running agent. Zero disables auto-detection. It
-	// is resolved once in NewDaemon from config or the TUIOS_AGENT_DETECT_SECONDS
-	// environment override.
+	// is resolved once in NewDaemon from daemon.agent_autodetect and
+	// daemon.agent_detect_seconds.
 	agentDetectInterval time.Duration
 
 	// agentMatcher decides whether a pane's foreground process is a known agent
@@ -468,11 +544,19 @@ type Daemon struct {
 	// verifyPeers maps the name a far holder's machine gives itself to its
 	// [hosts] name here, as verifyHost found it.
 	verifyPeers sync.Map
+	// agentMaxDepth is agents.max_depth, 0 for no cap (agent_depth.go).
+	agentMaxDepth atomic.Int32
 	// machineCap is [tasks] machine_cap, and pool the placement state:
 	// picks reserved and agents started that are not working yet. See
 	// pool_place.go.
 	machineCap atomic.Int64
 	pool       poolState
+	// attachLimit is the [tasks] attachment limits, and attachSweep runs
+	// one sweep of the stored files at a time. See task_attach.go.
+	attachLimit atomic.Pointer[attachLimits]
+	attachSweep attachSweeper
+	// prLinks keeps the state of the pull request links on cards.
+	prLinks prLinkCache
 	// openedKeep is DaemonConfig.OpenedCopyKeep.
 	openedKeep time.Duration
 
@@ -495,11 +579,14 @@ type Daemon struct {
 	evidenceClock func() time.Time
 
 	// transcriptWatcher is the one filesystem notification the transcript source
-	// runs on, shared by every session. Nil when the kernel would not give the
-	// daemon one, in which case every join reads on its pane's own output
-	// instead and nothing else changes.
-	transcriptWatcher *TranscriptWatcher
+	// runs on, shared by every session. It opens on the first join. When the
+	// kernel will not give the daemon one, every join reads on its pane's own
+	// output instead and nothing else changes.
+	transcriptWatcher *lazyTranscriptWatcher
 
+	// programOffers are the program records a restore offered and nobody
+	// answered yet. See program_resume_restore.go.
+	programOffers programOffers
 	// resumeAgents is the resolved daemon.resume_agents mode: one of the
 	// resumeMode values. See agent_resume.go.
 	resumeAgents string
@@ -508,6 +595,8 @@ type Daemon struct {
 	// the Inbox has loaded its saved items and they can be opened without
 	// taking ids the saved items already hold. See agent_resume.go.
 	pendingResumes []resumeOffer
+	// rig is set at start for a docs rig. See rig.go.
+	rig bool
 }
 
 // defaultAgentStallTimeout is the conservative default silence window before a
@@ -595,9 +684,14 @@ type connState struct {
 	conn     net.Conn
 	clientID string
 	hello    *HelloPayload
+	// features is what this client and this daemon both listed in the
+	// handshake. See features.go.
+	features FeatureSet
 	done     chan struct{}
 	doneOnce sync.Once // gates close(done) so shutdown is safe to call twice
-	sendMu   sync.Mutex
+	// sendMu is taken by every write to the connection, in the order it
+	// was asked for. See send_lock.go.
+	sendMu sendLock
 
 	// Broadcasts to this client are written in the order they were made.
 	// broadcastToSession hands each one a ticket while it still holds the
@@ -667,15 +761,19 @@ type connState struct {
 	// pluginAsks says the client's hello set PluginApprovals: it reads
 	// MsgPluginApprovals. Guarded by mu. See plugin_approval.go.
 	pluginAsks bool
+	// prompts says the client's hello set Prompts: it shows prompts in its
+	// palette and reads MsgPrompt. Guarded by mu. See prompt.go.
+	prompts bool
+	// promptShown is the id of the prompt this client was sent the open of
+	// and not yet the close. A detach clears it. Guarded by mu. See
+	// pushPrompt.
+	promptShown string
 	// tmlOut holds the TML pushes not yet written to this client: one per
 	// surface, the newest. See tml_surface.go.
 	tmlOut tmlOutbox
 	// isTUIClient indicates this is a full TUI client (vs a control client)
 	// TUI clients can receive and execute remote commands
 	isTUIClient bool
-	// treeOps says the client's hello offered MsgLayoutTree. Set once, at
-	// hello. See Daemon.refreshTreeOps.
-	treeOps bool
 	// daemonActions says the client's hello offered DaemonActions. Read
 	// under mu. See daemon_actions.go.
 	daemonActions bool
@@ -687,23 +785,14 @@ type connState struct {
 	// do not move the scrolling columns. Read under mu. See
 	// scroll_columns.go.
 	scrollOps bool
-	// scratchWS says the client's hello offered scratch workspaces. See
-	// Daemon.refreshTreeOps.
-	scratchWS bool
-	// windowSizeCap says the client's hello offered WindowSize: it reports
-	// activity and can draw a session larger than itself. Set at hello,
-	// read under mu. See window_size.go.
-	windowSizeCap bool
 	// holdOptions says the client's hello offered HoldOptions: it applies a
 	// set_config with ConfigNoSave without saving it. Guarded by mu.
 	holdOptions bool
 	// machine is the host name the client's hello gave, a label for the
-	// leftover hint, and kind its ClientKind. viewChrome is the hello's
-	// ViewChrome. Guarded by mu. See Daemon.clientLabel and
-	// calculateSessionReserve.
-	machine    string
-	kind       string
-	viewChrome bool
+	// leftover hint, and kind its ClientKind. Guarded by mu. See
+	// Daemon.clientLabel.
+	machine string
+	kind    string
 	// lastActivity is when the person at this client last gave input, from
 	// MsgClientActivity. Guarded by mu.
 	lastActivity time.Time
@@ -722,6 +811,11 @@ type connState struct {
 	// agentRefused says this connection's ssh agent socket was refused and
 	// the refusal logged, so it is not logged again. See ssh_agent_follow.go.
 	agentRefused atomic.Bool
+	// forwardedHook is set while an agent-hook-event call from a hook
+	// forwarder runs (see verb_agent_hook.go). Such a caller closes its
+	// sending half once its call is sent, so an EOF on the connection does
+	// not mean it left; its process ending does.
+	forwardedHook atomic.Bool
 	// displayRefused is agentRefused for the display the client sent. See
 	// display_follow.go.
 	displayRefused atomic.Bool
@@ -733,6 +827,10 @@ type connState struct {
 	// live upgrade's dialog and answers it only with a key the person
 	// pressed. Guarded by mu. See upgrade_confirm.go.
 	upgradeDialog bool
+	// pluginDialog says the attach marked the client as one that shows a
+	// plugin change's dialog the same way. Guarded by mu. See
+	// plugin_confirm.go.
+	pluginDialog bool
 	// passive is a pane viewer without a full renderer command executor.
 	// It does not size the session, but may write to its subscribed PTY. Guarded by mu.
 	passive bool
@@ -835,6 +933,11 @@ type connState struct {
 	paneBound  atomic.Pointer[string]
 	panePlaced atomic.Pointer[string]
 	paneView   atomic.Pointer[paneAuth]
+	// outsideKey caches the TML owner key of a caller in no pane that is a
+	// herdr plugin or a daemon hook, once found. Only a found key is kept,
+	// and it is used only while the process that connected is still the
+	// same one (peerChanged). See tmlKeyOf.
+	outsideKey atomic.Pointer[string]
 	// pluginBound is the native plugin this connection presented the
 	// token of with pane-grants, nil when it presented none. See
 	// plugin_token.go.
@@ -931,6 +1034,14 @@ type DaemonConfig struct {
 	// manifestFD. The tuios binary sets it. A daemon run inside another
 	// program leaves it nil, and refuses to hand off. See handoff.go.
 	HandoffArgs func(manifestFD int) []string
+	// SharedProcess says the daemon runs in a process that also runs other
+	// code which starts processes of its own: the in-process test backend.
+	// The daemon then places a caller by the processes it recorded starting
+	// (pane shells, hosted panes, hooks), and not by the daemon's own pid,
+	// which is the host's. It writes no pid file, so kill-server cannot
+	// signal the host. A program that embeds the daemon as its server
+	// (tuios-web, the ssh server) leaves it false. See spawn_trust.go.
+	SharedProcess bool
 	// Foreground is true for `tuios daemon`, which owns a terminal. A foreground
 	// daemon echoes its log to stderr; a background one does not, because its
 	// stderr belongs to the process that spawned it.
@@ -945,6 +1056,10 @@ type DaemonConfig struct {
 	// takes it when it is made and keeps it, so a change applies to panes made
 	// after the daemon next reads its config.
 	ScrollbackLines int
+	// ScrollbackDropOnClear lets ED 3, which clear sends, drop a pane's
+	// history, from appearance.scrollback_keep_on_clear = false. The zero
+	// value keeps it, the default. See internal/scrollclear.
+	ScrollbackDropOnClear bool
 	// NewWindowInheritCwd starts a new window in the focused pane's working
 	// directory, from appearance.new_window_inherit_cwd. The daemon is the side
 	// that spawns the shell, so it is the side that has to know.
@@ -960,6 +1075,8 @@ type DaemonConfig struct {
 	// HerdrProtocol is [agents] herdr_protocol: which panes are told about
 	// the herdr protocol socket. See Manager.HerdrEnv.
 	HerdrProtocol string
+	// ACPVersion is [agents] acp_version. See Daemon.acpVersion.
+	ACPVersion int
 	// StayOnEmptyWorkspace is workspaces.return_when_empty turned off: the
 	// session stays on a workspace that loses its last pane. The zero value
 	// is the default, which returns. See empty_workspace.go.
@@ -985,20 +1102,38 @@ type DaemonConfig struct {
 	WorktreeSetup      string
 	WorktreeSetupAsync bool
 	// AgentStallTimeout overrides how long a pane may report working with no
-	// output before the stall heuristic demotes it to idle. Zero falls back to
-	// the TUIOS_AGENT_STALL_SECONDS environment override, then to the default; a
-	// negative value disables the heuristic.
+	// output before the stall heuristic demotes it to idle. Zero uses the
+	// default; a negative value disables the heuristic.
 	AgentStallTimeout time.Duration
+	// CleanupEvery, PRPollEvery, SubagentFade and TransferKeep are the
+	// [daemon] timings of the same names. Zero or less uses the default.
+	CleanupEvery time.Duration
+	PRPollEvery  time.Duration
+	SubagentFade time.Duration
+	TransferKeep time.Duration
+	// DispatchReady is how long a dispatched task waits for its agent to be
+	// ready, at most 600 seconds. Zero uses start-agent's own wait.
+	DispatchReady time.Duration
+	// SaveEvery, ExecTimeout, AskWait, UndoWindow, DropKeepAge,
+	// DropKeepBytes, HostHeartbeat, HostHeartbeatTimeout and HostCallTimeout
+	// are the options of the same names. Zero or less uses the default.
+	SaveEvery            time.Duration
+	ExecTimeout          time.Duration
+	AskWait              time.Duration
+	UndoWindow           time.Duration
+	DropKeepAge          time.Duration
+	DropKeepBytes        int64
+	HostHeartbeat        time.Duration
+	HostHeartbeatTimeout time.Duration
+	HostCallTimeout      time.Duration
 	// AgentSilentAfter is [agents] silent_after. Zero means
 	// config.DefaultSilentAfter and a negative value turns it off.
 	AgentSilentAfter time.Duration
 	// AgentAutoDetect toggles the foreground-process agent auto-detector. Nil
-	// falls back to the TUIOS_AGENT_AUTODETECT environment override, then to
-	// enabled. A non-nil false disables it.
+	// means enabled. A non-nil false disables it.
 	AgentAutoDetect *bool
-	// AgentDetectInterval overrides the auto-detector's poll interval. Zero falls
-	// back to the TUIOS_AGENT_DETECT_SECONDS environment override, then to the
-	// default; a negative value disables auto-detection.
+	// AgentDetectInterval overrides the auto-detector's poll interval. Zero
+	// uses the default; a negative value disables auto-detection.
 	AgentDetectInterval time.Duration
 	// AgentBinaries are extra binary names to treat as agents, merged with the
 	// built-in defaults. It also picks up the TUIOS_AGENT_BINARIES environment
@@ -1010,6 +1145,11 @@ type DaemonConfig struct {
 	// the resume command into each restored shell; "off" does neither. See
 	// agent_resume.go.
 	ResumeAgents string
+	// ResumePrograms is daemon.resume_programs: each local pane's first
+	// process gets an OSC 7577 token, and a restore offers what a program
+	// reported, as ResumeAgents says. The zero value is off; a real starter
+	// fills it through DaemonConfigFromUser. See program_resume.go.
+	ResumePrograms bool
 	// History is daemon.persist_scrollback and its bounds, resolved: whether
 	// each pane's history is saved with its session and shown again when a
 	// restart restores it. The zero value saves nothing; a real starter fills
@@ -1080,6 +1220,9 @@ type DaemonConfig struct {
 	// MailWakeOff is [agents.mail] wake = false: an agent at rest is not
 	// told about its mail by a typed prompt. See mail_wake.go.
 	MailWakeOff bool
+	// MailArchiveOff is [agents.mail] archive = false: the mail a ring
+	// drops is not kept on disk (mail_archive.go).
+	MailArchiveOff bool
 	// ChildQuestionsToPerson is [agents.mail] questions_to_parent = false:
 	// a delegated child's question goes to the person's Inbox at once, and
 	// not to its parent agent first. See attention_children.go.
@@ -1094,6 +1237,8 @@ type DaemonConfig struct {
 	// MachineCap is [tasks] machine_cap: how many agents may work here
 	// before placement looks elsewhere. Zero is no cap. See pool_place.go.
 	MachineCap int
+	// Tasks is [tasks], for the attachment limits. See task_attach.go.
+	Tasks config.TasksConfig
 	// OpenedCopyKeep is [files] open_copy_keep_days: how long a copy the
 	// rail's o made of a far file stays when it is not opened again. Zero
 	// keeps them all. See internal/openedcopy.
@@ -1105,6 +1250,11 @@ type DaemonConfig struct {
 	// AgentPresets is [agents.presets]: named start-agent params. See
 	// agent_presets.go.
 	AgentPresets map[string]config.AgentPreset
+	// AgentMaxDepth is agents.max_depth: the deepest pane an agent start
+	// may make. Zero or less sets no cap. See agent_depth.go.
+	AgentMaxDepth int
+	// ReplyMarkers is [agents] reply_markers. See reply_markers.go.
+	ReplyMarkers bool
 	// AgentsOff is [agents] enabled = false: the daemon starts with every
 	// agent feature off. See agents_switch.go.
 	AgentsOff bool
@@ -1121,28 +1271,43 @@ type DaemonConfig struct {
 
 // NewDaemon creates a new daemon instance.
 func NewDaemon(cfg *DaemonConfig) *Daemon {
+	// Before anything is started: every process the daemon starts takes its
+	// environment from the daemon's. See program_resume.go.
+	stripInheritedResumeToken()
 	registerHandoffTestVerbs()
 	ctx, cancel := context.WithCancel(context.Background())
 
 	d := &Daemon{
-		manager:            NewManager(),
-		instance:           uuid.NewString(),
-		ctx:                ctx,
-		cancel:             cancel,
-		clients:            make(map[string]*connState),
-		pendingRequests:    make(map[string]*pendingRequest),
-		events:             newEventHub(),
-		agents:             newAgentBus(),
-		version:            cfg.Version,
-		disableAutoRestore: cfg.DisableAutoRestore,
-		foreground:         cfg.Foreground,
-		logFile:            cfg.LogFile,
-		agentStallTimeout:  resolveAgentStallTimeout(cfg.AgentStallTimeout),
-		agentMatcher:       newAgentMatcher(resolveAgentBinaries(cfg.AgentBinaries)),
-		respondFromShell:   cfg.RespondFromShell,
-		resumeAgents:       resolveResumeMode(cfg.ResumeAgents),
-		windowSize:         windowSizePolicy(cfg.WindowSize),
-		handoffArgs:        cfg.HandoffArgs,
+		manager:              NewManager(),
+		instance:             uuid.NewString(),
+		ctx:                  ctx,
+		cancel:               cancel,
+		clients:              make(map[string]*connState),
+		pendingRequests:      make(map[string]*pendingRequest),
+		events:               newEventHub(),
+		agents:               newAgentBus(),
+		version:              cfg.Version,
+		selfPID:              os.Getpid(),
+		sharedProcess:        cfg.SharedProcess,
+		disableAutoRestore:   cfg.DisableAutoRestore,
+		foreground:           cfg.Foreground,
+		logFile:              cfg.LogFile,
+		agentStallTimeout:    resolveAgentStallTimeout(cfg.AgentStallTimeout),
+		cleanupEvery:         positiveOr(cfg.CleanupEvery, defaultCleanupEvery),
+		prPollEvery:          positiveOr(cfg.PRPollEvery, prPollInterval),
+		dispatchReady:        min(max(cfg.DispatchReady, 0), dispatchReadyMax),
+		execTimeout:          positiveOr(cfg.ExecTimeout, execDefaultTimeout),
+		askWait:              min(positiveOr(cfg.AskWait, defaultAskWait), maxAskWait),
+		dropKeepAge:          positiveOr(cfg.DropKeepAge, dropKeepAge),
+		dropKeepBytes:        cmp.Or(max(cfg.DropKeepBytes, 0), dropKeepBytes),
+		hostHeartbeat:        cfg.HostHeartbeat,
+		hostHeartbeatTimeout: cfg.HostHeartbeatTimeout,
+		hostCallTimeout:      cfg.HostCallTimeout,
+		agentMatcher:         newAgentMatcher(resolveAgentBinaries(cfg.AgentBinaries)),
+		respondFromShell:     cfg.RespondFromShell,
+		resumeAgents:         resolveResumeMode(cfg.ResumeAgents),
+		windowSize:           windowSizePolicy(cfg.WindowSize),
+		handoffArgs:          cfg.HandoffArgs,
 	}
 	d.singleClient.Store(cfg.SingleClient)
 	d.SetSSHAgent(cfg.SSHAgent)
@@ -1163,29 +1328,39 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 	// Stored, not set: the wake latches are made below.
 	d.silent.ns.Store(int64(resolveSilentAfter(cfg.AgentSilentAfter)))
 	d.SetMailWake(!cfg.MailWakeOff)
+	d.SetMailArchive(!cfg.MailArchiveOff)
 	d.SetChildQuestionsToParent(!cfg.ChildQuestionsToPerson)
 	d.taskAutoOff.Store(cfg.TaskAutoStageOff)
 	d.lifecycleOff.Store(cfg.TaskLifecycleOff)
 	d.machineCap.Store(int64(max(cfg.MachineCap, 0)))
+	d.setAttachLimits(cfg.Tasks)
 	d.openedKeep = cfg.OpenedCopyKeep
 	d.SetCheckpoints(cfg.Checkpoints)
 	d.SetAgentPresets(cfg.AgentPresets)
+	d.setAgentMaxDepth(cfg.AgentMaxDepth)
+	d.replyMarkers.Store(cfg.ReplyMarkers)
 	d.outbox = newHostOutbox(d)
 	// The socket path is read through a closure rather than copied, because the
 	// line below may still change it and the stash root is derived from it.
 	d.stash = newStashStore(func() string { return d.manager.SocketPath() })
-	d.transfers = newTransferManager(d)
+	d.transfers = newTransferManager(d, positiveOr(cfg.TransferKeep, transferKeepDone))
+	d.manager.SetSubagentFade(positiveOr(cfg.SubagentFade, defaultSubagentFade))
+	d.manager.SetSaveEvery(positiveOr(cfg.SaveEvery, resurrectionInterval))
+	d.attention.undoWindow = positiveOr(cfg.UndoWindow, attentionUndoWindow)
 	d.pastes = newPasteStore(func() string { return d.manager.SocketPath() })
 	d.buffers = pastebuf.New(cfg.pasteBufferLimit(), cfg.PasteBufferMaxBytes)
 	d.manager.SetScrollbackLines(cfg.ScrollbackLines)
+	scrollclear.SetKeep(!cfg.ScrollbackDropOnClear)
 	d.manager.SetHistoryPolicy(cfg.History)
 	d.manager.SetNewWindowInheritCwd(cfg.NewWindowInheritCwd)
 	d.manager.SetPreferredShell(cfg.PreferredShell)
 	d.manager.SetShellIntegration(cfg.ShellIntegration)
 	d.manager.SetShellLogin(cfg.ShellLogin)
 	d.manager.SetHerdrProtocol(cfg.HerdrProtocol)
+	d.acpVersion.Store(int32(cfg.ACPVersion))
 	d.manager.SetReturnWhenEmpty(!cfg.StayOnEmptyWorkspace)
 	d.manager.SetDragAndDrop(cfg.DragAndDrop)
+	d.manager.SetProgramResume(cfg.ResumePrograms)
 	d.SetWorktreePath(cfg.WorktreePath)
 	d.setups.setConfig(cfg.WorktreeSetup, cfg.WorktreeSetupAsync)
 	d.agentDetectInterval = resolveAgentDetectInterval(cfg.AgentAutoDetect, cfg.AgentDetectInterval)
@@ -1195,13 +1370,10 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 	d.loadHooks(cfg)
 	d.notify = newPushNotifier(d, cfg.Notify)
 
-	// A daemon with no watcher is a working daemon: every transcript join falls
-	// back to reading on its pane's own output. So the error is dropped rather
-	// than reported, and it is dropped rather than logged because the only thing
-	// fsnotify would say is which path it failed on.
-	if w, err := NewTranscriptWatcher(); err == nil {
-		d.transcriptWatcher = w
-	}
+	// The watcher opens on the first transcript join, not here: it is an
+	// inotify instance on Linux, and a daemon that is built and never run,
+	// as the tests build them, would hold it for nothing.
+	d.transcriptWatcher = &lazyTranscriptWatcher{}
 
 	if cfg.SocketPath != "" {
 		d.manager.SetSocketPath(cfg.SocketPath)
@@ -1254,8 +1426,11 @@ func (d *Daemon) setupFederation(hosts []federation.Host) {
 		Log: func(format string, args ...any) {
 			log.Printf("[FEDERATION] "+format, args...)
 		},
-		OnStatus:   d.fleet.onStatus,
-		OnMailHeld: d.onMailHeld,
+		OnStatus:         d.fleet.onStatus,
+		OnMailHeld:       d.onMailHeld,
+		Heartbeat:        d.hostHeartbeat,
+		HeartbeatTimeout: d.hostHeartbeatTimeout,
+		CallTimeout:      d.hostCallTimeout,
 	})
 }
 
@@ -1326,7 +1501,7 @@ func (d *Daemon) onSessionCreated(s *Session) {
 			forgetMovedWindow(ev.Window)
 		}
 		if ev.Type == eventProgramStatus {
-			if s.applyProgramStatus(ev.Window, ev.PTYID, !d.agentsOff.Load()) {
+			if s.applyProgramStatus(ev.Window, ev.PTYID, !d.agentsOff.Load(), d.agentMatcher.isHarnessID) {
 				// The program let go of the pane. What is true of it now
 				// comes from a fresh look: the foreground detector, then the
 				// screen tier.
@@ -1478,8 +1653,12 @@ func (d *Daemon) onSessionCreated(s *Session) {
 		}
 		// A pane that closed, or whose agent left, lets go of the cards it
 		// held on other machines (task_project.go).
-		if ev.Type == EventWindowClosed || (ev.Type == EventAgentState && ev.State == AgentStateNone.Name()) {
-			d.releaseRemoteHolds(ev.Window)
+		switch {
+		case ev.Type == EventWindowClosed:
+			d.releaseRemoteHolds(ev.Window, taskReleasePaneClosed)
+			d.noteHoldPaneClosed(ev.Window)
+		case ev.Type == EventAgentState && ev.State == AgentStateNone.Name():
+			d.releaseRemoteHolds(ev.Window, taskReleaseAgentLeft)
 		}
 		// A pane with an activity ring gets its shell's commands and its
 		// state changes added to it. A pane without one costs a map lookup.
@@ -1493,6 +1672,9 @@ func (d *Daemon) onSessionCreated(s *Session) {
 		// this path. With the agent features off no turn finishes.
 		if !d.agentsOff.Load() {
 			d.noteCheckpointEvent(s, ev)
+			// A turn that starts after the work tree changed gets a
+			// snapshot too, for who made each line (turn_starts.go).
+			d.noteTurnStart(s, ev)
 		}
 		// A pane that starts or stops working, or closes, can move the
 		// machine's keep awake hold. It only wakes the keeper's goroutine,
@@ -1520,6 +1702,7 @@ func (d *Daemon) onSessionCreated(s *Session) {
 		}
 		d.noteMailWakeEvent(ev)
 		d.noteDelegateEvent(ev)
+		d.noteChildQuestionEvent(ev)
 		d.events.publish(streamEvent{
 			Type:       ev.Type,
 			Session:    name,
@@ -1621,6 +1804,7 @@ func (d *Daemon) onSessionDeleted(s *Session) {
 // Start starts the daemon.
 func (d *Daemon) Start() error {
 	socketPath := d.manager.SocketPath()
+	d.startRig(socketPath)
 	// Pinned: the path is resolved once. Resolved again at shutdown, it can
 	// name another folder (/run/user/<uid> made after this daemon started in
 	// /tmp), and the stop would then clean that folder and leave this one.
@@ -1694,6 +1878,13 @@ func (d *Daemon) Start() error {
 	}
 
 	log.Printf("TUIOS daemon started on %s (PID %d)", socketPath, os.Getpid())
+
+	// On Windows the daemon starts in a process group of its own, which turns
+	// Ctrl+C off for it and for every pane it starts. Turn it back on before
+	// any pane starts, so Ctrl+C in a pane reaches the pane's program.
+	if err := ptyspawn.AllowCtrlC(); err != nil {
+		log.Printf("Warning: Ctrl+C could not be turned on for the panes, so a pane's program may ignore it: %v", err)
+	}
 
 	// The binary this image runs, kept for a live upgrade to fall back to,
 	// before an installer can put another in its place. A daemon inside
@@ -1769,6 +1960,9 @@ func (d *Daemon) loadStores(adopted bool) {
 	// and before auto runs.
 	d.rebuildTaskHolds()
 	d.kickAuto()
+	// Stored card files no card names any more, after the sessions are
+	// back (task_attach.go).
+	d.sweepAttachments()
 	// Review notes come back for the panes that came back.
 	d.reviewNotes.load(reviewNotesPath(), func(window string) bool { return d.sessionOfWindow(window) != "" })
 }
@@ -1808,6 +2002,13 @@ func (d *Daemon) serve() {
 	// The copies the previous daemon did not finish go on from their parts,
 	// once the links are on their way up. See transfer_journal.go.
 	d.transfers.load()
+	// The temporary git folders a crashed daemon left, or a live upgrade's
+	// old image, go. Off the start path: the temp dir can be large.
+	d.goTracked(func() {
+		if n := worktree.SweepTemp(); n > 0 {
+			LogBasic("Removed %d temporary git folders an earlier daemon left", n)
+		}
+	})
 	// Each linked host's agents are followed from here on. See host_fleet.go.
 	d.fleet.start(d.ctx)
 	// The config file is followed from here on, so a host added while the daemon
@@ -1833,7 +2034,7 @@ func (d *Daemon) serve() {
 	// The copies o made of far files that nobody opened for a while go,
 	// once per start. The client sweeps too, each time it makes one. No
 	// timer: a daemon that sits idle does no work for them.
-	go sweepOpenedCopies(d.openedKeep)
+	d.goTracked(func() { sweepOpenedCopies(d.openedKeep) })
 }
 
 // sweepOpenedCopies removes the old copies of far files under the user cache.
@@ -1996,6 +2197,9 @@ func (d *Daemon) shutdown() error {
 		// The clients hear why before anything closes under them.
 		d.sayGoodbye()
 
+		// A recording's last second is in its file before the panes close.
+		d.stopRecordings("daemon stopped")
+
 		// The machine may sleep once the daemon has gone.
 		d.awake.stop()
 
@@ -2098,12 +2302,18 @@ func (d *Daemon) shutdown() error {
 		// writes its final resurrection state synchronously. When this returns,
 		// everything that will be persisted has been persisted.
 		d.manager.Shutdown()
+		// A pane's program that is still in its grace is killed before the
+		// daemon goes. Every pane closed above at once, so this is one grace
+		// at most. See killPaneTree.
+		waitPaneGraces()
 
 		// Every stashed file goes now. Sessions are stopped above, so nothing is
 		// still writing, and the promise the stash makes is that its files do not
 		// outlive the daemon that owns them.
 		d.stash.sweep()
 		d.pastes.removeWritten()
+		// The work trees' stamps are temporary folders too (turn_starts.go).
+		d.turnMarks.close()
 
 		// The ssh agent links go once every client has dropped, since a
 		// client leaving moves a link, and no pane outlives the daemon to
@@ -2311,6 +2521,15 @@ func (d *Daemon) handleConnectionOn(conn net.Conn, viaLink, linkHuman bool) {
 	// names. A process that hands the connection to another and exits
 	// leaves its pid free for reuse; see peerChanged.
 	d.pinPeer(cs)
+	// A link has its own cap at accept. On the daemon's own socket, a caller
+	// that may not act as the person is held to the pane caps here.
+	if !viaLink {
+		release, ok := d.admitPeer(cs)
+		if !ok {
+			return
+		}
+		defer release()
+	}
 
 	if viaLink {
 		LogBasic("Client %s connected over a link", clientID)
@@ -2534,6 +2753,8 @@ func (d *Daemon) handleMessage(cs *connState, msg *Message) error {
 		return d.handleClientGraphics(cs, msg)
 	case MsgClientActivity:
 		return d.handleClientActivity(cs)
+	case MsgClientTheme:
+		return d.handleClientTheme(cs, msg)
 	case MsgTypeAtPrompt:
 		return d.handleTypeAtPrompt(cs, msg)
 	case MsgClosePTY:
@@ -2556,6 +2777,12 @@ func (d *Daemon) handleMessage(cs *connState, msg *Message) error {
 		return d.handleUnsubscribePTY(cs, msg)
 	case MsgGetTerminalState:
 		return d.handleGetTerminalState(cs, msg)
+	case MsgReadHistory:
+		return d.handleReadHistory(cs, msg)
+	case MsgPTYLag:
+		return d.handlePTYLag(cs, msg)
+	case MsgPTYFrameDrawn:
+		return d.handlePTYFrameDrawn(cs, msg)
 	case MsgExecuteCommand:
 		if d.tuiActionIntent(cs, msg) {
 			// Off this connection's read loop. See daemon_actions.go.
@@ -2580,16 +2807,33 @@ func (d *Daemon) handleMessage(cs *connState, msg *Message) error {
 	}
 }
 
-// CleanupEvery is how often cleanupLoop runs: TUIOS_CLEANUP_SECONDS when
-// set, for tests, else 30 seconds. A client releases its own emulators'
-// buffers at the same interval.
+// defaultCleanupEvery is how often cleanupLoop runs when
+// daemon.cleanup_seconds is not set.
+const defaultCleanupEvery = 30 * time.Second
+
+// dispatchReadyMax is the longest daemon.dispatch_ready_seconds wait.
+const dispatchReadyMax = 600 * time.Second
+
+// optionSeconds is the int option at path of uc, in seconds, as a duration.
+func optionSeconds(uc *config.UserConfig, path string) time.Duration {
+	return time.Duration(config.IntValue(uc, path)) * time.Second
+}
+
+// CleanupEvery is the cleanup interval a client releases its own emulators'
+// buffers at: daemon.cleanup_seconds as the environment sets it
+// (TUIOS_CLEANUP_SECONDS), else the default. The client does not read the
+// daemon's config file, so a test gives the client and the daemon their own
+// interval through the environment.
 func CleanupEvery() time.Duration {
-	if s := os.Getenv("TUIOS_CLEANUP_SECONDS"); s != "" {
-		if n, err := strconv.Atoi(s); err == nil && n > 0 {
-			return time.Duration(n) * time.Second
-		}
+	return positiveOr(optionSeconds(config.WithEnv(nil), "daemon.cleanup_seconds"), defaultCleanupEvery)
+}
+
+// positiveOr is d, or def when d is zero or less.
+func positiveOr(d, def time.Duration) time.Duration {
+	if d <= 0 {
+		return def
 	}
-	return 30 * time.Second
+	return d
 }
 
 // cleanupLoop releases what activity leaves behind and expires routed
@@ -2602,7 +2846,7 @@ func CleanupEvery() time.Duration {
 // the last one until the latch goes up again, so the loop runs at most twice
 // after the last activity and then arms no timer.
 func (d *Daemon) cleanupLoop() {
-	every := CleanupEvery()
+	every := d.cleanupEvery
 	timer := time.NewTimer(every)
 	defer timer.Stop()
 	asleep := false
@@ -2635,7 +2879,7 @@ func (d *Daemon) cleanupLoop() {
 func (d *Daemon) cleanupOnce() bool {
 	const pendingRequestTTL = 2 * time.Minute
 
-	d.releaseAltScreens()
+	d.releaseEmulatorBuffers()
 	// Expire stale pending requests whose TUI result never arrived so
 	// they do not pin the requester's connState forever.
 	now := time.Now()
@@ -2651,34 +2895,23 @@ func (d *Daemon) cleanupOnce() bool {
 	}
 	waiting := len(d.pendingRequests) > 0
 	d.pendingRequestsMu.Unlock()
-	d.releaseReflowScratch()
 	// A flood of output that has ended leaves its garbage and its
 	// peak heap goal behind, and an idle daemon runs no collection to
-	// lower either. memtrim trims only when the daemon is quiet.
+	// lower either. memtrim trims only when the daemon is quiet and the
+	// trim gives back enough, so a pane that prints now and then does not
+	// hold the heap, and a steady stream does not trim each run.
 	memtrim.Request()
 	return waiting
 }
 
-// resolveAgentStallTimeout picks the stall heuristic's silence window: an
-// explicit positive config wins, a negative config disables the heuristic, and a
-// zero config falls back to the TUIOS_AGENT_STALL_SECONDS environment override
-// (0 or less there disables it) and finally to the default.
+// resolveAgentStallTimeout picks the stall heuristic's silence window: a
+// positive config wins, a negative one disables the heuristic, and zero is the
+// default.
 func resolveAgentStallTimeout(cfg time.Duration) time.Duration {
-	if cfg > 0 {
-		return cfg
-	}
 	if cfg < 0 {
 		return 0
 	}
-	if s := os.Getenv("TUIOS_AGENT_STALL_SECONDS"); s != "" {
-		if n, err := strconv.Atoi(strings.TrimSpace(s)); err == nil {
-			if n <= 0 {
-				return 0
-			}
-			return time.Duration(n) * time.Second
-		}
-	}
-	return defaultAgentStallTimeout
+	return positiveOr(cfg, defaultAgentStallTimeout)
 }
 
 // resolveAgentBinaries returns the extra agent binary names to merge with the
@@ -2697,38 +2930,14 @@ func resolveAgentBinaries(cfg []string) []string {
 }
 
 // resolveAgentDetectInterval picks the auto-detector's poll interval and, with
-// it, whether auto-detection runs at all. An explicit enable/disable from config
-// wins; then an explicit positive interval wins; a negative interval disables it;
-// a zero interval falls back to the TUIOS_AGENT_DETECT_SECONDS environment
-// override (0 or less there disables it), and finally to the default. A returned
-// zero means auto-detection is off.
+// it, whether auto-detection runs at all. A false enabled turns it off, a
+// positive interval wins, a negative one turns it off, and zero is the
+// default. A returned zero means auto-detection is off.
 func resolveAgentDetectInterval(enabled *bool, cfg time.Duration) time.Duration {
-	if enabled != nil && !*enabled {
+	if (enabled != nil && !*enabled) || cfg < 0 {
 		return 0
 	}
-	if enabled == nil {
-		if v := strings.TrimSpace(os.Getenv("TUIOS_AGENT_AUTODETECT")); v != "" {
-			switch strings.ToLower(v) {
-			case "0", "false", "no", "off":
-				return 0
-			}
-		}
-	}
-	if cfg > 0 {
-		return cfg
-	}
-	if cfg < 0 {
-		return 0
-	}
-	if s := os.Getenv("TUIOS_AGENT_DETECT_SECONDS"); s != "" {
-		if n, err := strconv.Atoi(strings.TrimSpace(s)); err == nil {
-			if n <= 0 {
-				return 0
-			}
-			return time.Duration(n) * time.Second
-		}
-	}
-	return defaultAgentDetectInterval
+	return positiveOr(cfg, defaultAgentDetectInterval)
 }
 
 // agentMonitor periodically resolves the foreground process of every pane and
@@ -2806,18 +3015,28 @@ func (d *Daemon) agentDetectScan() bool {
 	reg := d.agentMatcher.registry
 	now := time.Now().UnixNano()
 	pending := false
-	for _, sess := range d.manager.AllSessions() {
+	sessions := d.manager.AllSessions()
+	// The files every window is joined to, across sessions: a search never
+	// gives one of them to another pane (transcriptOwner).
+	taken := map[string]string{}
+	for _, sess := range sessions {
+		sess.addJoinedTranscripts(taken)
+	}
+	for _, sess := range sessions {
 		due := func(ptyID string) bool {
 			pty := sess.GetPTY(ptyID)
 			return pty == nil || pty.sshOffer.waiting() || pty.detectScanDue(now, quietTicks)
 		}
 		sess.scanAgentDetection(d.foregroundResolver(sess), d.agentMatcher.identifyKept, due)
+		for _, ptyID := range sess.takeHarnessNamed() {
+			sess.scanPaneForAgent(ptyID, reg)
+		}
 		// The transcript joins ride this tick rather than one of their
 		// own. It runs only for a pane already known to be running a
 		// harness that has a transcript and that has no join yet, so a
 		// session that is fully joined, or that runs no agent at all,
 		// does nothing here.
-		sess.maintainAgentTranscripts(reg, d.paneAgentIdentifier(sess))
+		sess.maintainAgentTranscripts(reg, d.paneAgentIdentifier(sess), taken)
 		if d.noteSessionScanned(sess) {
 			break
 		}
@@ -2873,6 +3092,10 @@ func (d *Daemon) paneAgentIdentifier(sess *Session) func(ptyID string) agentIden
 		}
 		id := paneAgentIdentity(info)
 		id.agent = ok
+		if ok && d.agentMatcher.registry != nil {
+			id.resumed, _ = d.agentMatcher.registry.ResumedSessionID(det.harness, info.argv)
+			id.continued = id.resumed == "" && d.agentMatcher.registry.Continues(det.harness, info.argv)
+		}
 		return id
 	}
 }
@@ -3017,6 +3240,10 @@ func isDaemonRunningAt(socketPath string) bool {
 }
 
 func (d *Daemon) writePidFile() error {
+	if d.sharedProcess {
+		// The pid is the host's. kill-server signals the pid in this file.
+		return nil
+	}
 	pidPath := d.manager.SocketPath() + ".pid"
 	return os.WriteFile(pidPath, []byte(strconv.Itoa(os.Getpid())), 0600)
 }

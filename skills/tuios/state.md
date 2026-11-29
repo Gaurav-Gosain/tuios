@@ -13,8 +13,11 @@ tuios set-agent-state done -s "$TUIOS_SESSION" -w "$TUIOS_PANE_ID"
 tuios set-agent-state none -s "$TUIOS_SESSION" -w "$TUIOS_PANE_ID"    # clear it
 ```
 
-The states are `none`, `working`, `needs_input`, `idle`, `done`, `errored` and
-`unknown`. `unknown` is what the daemon writes to a pane it has lost track of:
+The states are `none`, `working`, `needs_input`, `idle`, `done`, `errored`,
+`unknown` and `limit_reached`. `limit_reached` is an agent that stopped on its
+harness's usage or rate limit: report it with `set-agent-state limit_reached
+-m 'resets 3pm'`, and put the reset in the message in the harness's words.
+It does not need the person and stops all task dispatch. `unknown` is what the daemon writes to a pane it has lost track of:
 an agent is there and nothing says what it is doing, so `ask-agent` and `fan`
 do not type into it. From inside a pane, a report with no `-s` and no `-w` is
 about that pane. From outside every pane, it lands on the focused window.
@@ -109,8 +112,11 @@ tuios status --clear --id tests
 ```
 
 `blocked` reads as `needs_input` with `blocked_by` from `--kind`
-(`permission` is `approval`), `done` as `done`, `error` as `errored`. The
-source is `program`, which ranks just below `report`. Each report replaces its
+(`permission` is `approval`), `done` as `done`, `error` as `errored`. An
+`idle` report alone does not make a pane an agent: the pane keeps the record
+for the rail and gets no agent state, unless `--app` names a harness or the
+pane already runs an agent. The source is `program`, which ranks just below
+`report`. Each report replaces its
 record, so send `--app` every time. A shell prompt ends `working`, `blocked`
 and `idle` records, and so does your exit when you reported from the
 foreground (not from a background job, and not in the same instant you exit). `done` and `error` stay until the person types in
@@ -154,8 +160,11 @@ person can answer it from the Inbox. An agent that reports to herdr through
 `"$HERDR_BIN_PATH" pane report-agent` reaches tuios the same way
 (`tuios --skill herdr`).
 
-Each installed hook runs `tuios agent-hook <harness>`, which reads the hook
-payload on stdin and reports for the pane it runs in: a prompt or tool call is
+Each installed hook runs `tuios agent-hook <harness>`, or, where the machine
+has `nc -U` or `socat`, a line of sh that hands the same payload to the daemon
+(verb `agent-hook-event`) without starting tuios and falls back to `tuios
+agent-hook` for a daemon without the verb. Either reads the hook payload on
+stdin and reports for the pane it runs in: a prompt or tool call is
 `working`, a permission request is `needs_input` with kind `approval`, the tool
 finishing after an approval is `working` again, the end of the turn is `done`
 with the first line of what the agent said last, and the harness's session id
@@ -270,7 +279,8 @@ running at save, whose harness has a `[resume]` command in its manifest (Claude
 Code, Codex, opencode, Copilot, Cursor Agent, Qwen and more), the restore offers
 to run it with the stored conversation id. `daemon.resume_agents` decides how:
 `ask` (the default) puts a Resume row in the Inbox, `auto` types the command,
-`off` does neither. So report your id early, from the session start hook.
+`off` does neither. A Resume row closes when any pane reports the same
+conversation id. So report your id early, from the session start hook.
 
 ```sh
 tuios resume-agent -s work -w build --dry-run   # print the command

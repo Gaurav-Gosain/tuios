@@ -25,9 +25,6 @@ import (
 // the next key or press takes it down and still goes where it was going, and
 // so does the timer, a closed pane, or a pane that is no longer on screen.
 
-// pastePreviewDuration is how long the card stays up with nothing pressed.
-const pastePreviewDuration = 6 * time.Second
-
 // The picture's largest box, in cells. The card is a glance at what was
 // pasted, not a viewer.
 const (
@@ -65,7 +62,7 @@ func (m *OS) showPastePreview(window, path string, data []byte) tea.Cmd {
 	gen := m.pastePreview.gen + 1
 	m.pastePreview = pastePreviewState{img: img, window: window, path: path, gen: gen}
 	m.renderSkipped = false
-	return tea.Batch(m.pastePreviewPicture(), tea.Tick(pastePreviewDuration, func(time.Time) tea.Msg {
+	return tea.Batch(m.pastePreviewPicture(), tea.Tick(m.Settings.PastePreviewDuration(), func(time.Time) tea.Msg {
 		return pastePreviewExpireMsg{gen: gen}
 	}))
 }
@@ -214,13 +211,10 @@ func (m *OS) placePastePreview(layers []*lipgloss.Layer) []*lipgloss.Layer {
 
 	content, geo := overlay.Dialog{Title: "pasted image", Width: width, Body: c.render()}.Render(pal)
 
-	above, below := ay-room.Min.Y, room.Max.Y-ay-1
-	y := ay + 1
-	if above >= geo.Height || above > below {
-		y = ay - geo.Height
-	}
-	x := clampInt(ax-1, room.Min.X, max(room.Max.X-geo.Width, room.Min.X))
-	y = clampInt(y, room.Min.Y, max(room.Max.Y-geo.Height, room.Min.Y))
+	// Above the cursor, as the path picker opens, and below it when it does
+	// not fit there. The box starts a column left of the cursor, so the
+	// picture inside its border starts at the cursor's column.
+	x, y, _ := overlay.Place(overlay.PointRect(ax-1, ay), geo.Width, geo.Height, overlayRect(room), overlay.Placement{Side: overlay.SideAbove})
 
 	if pic.ok {
 		pic.x += x + 1

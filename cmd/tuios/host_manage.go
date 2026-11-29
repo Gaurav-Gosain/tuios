@@ -162,7 +162,7 @@ down. It needs the daemon and the link up.`,
 	testCmd.Flags().BoolVar(&testOpts.speed, "speed", false, "Measure the daemon's link to the host: round trip, and bytes a second each way")
 	testCmd.Flags().BoolVar(&testOpts.start, "start", false, "Start the daemon on the host when it does not run")
 	testCmd.Flags().BoolVar(&testOpts.dryRun, "dry-run", false, "Show what --start would do and change nothing")
-	testCmd.Flags().BoolVar(&testOpts.json, "json", false, "Print the result as JSON")
+	addJSONFlag(testCmd, &testOpts.json)
 
 	return []*cobra.Command{addCmd, removeCmd, testCmd, newHostsTailnetCommand(), newHostsSyncCommand(), newHostsSigninCommand(), newHostsSetupCommand()}
 }
@@ -271,25 +271,39 @@ func probeAddedHost(name string) {
 	}
 }
 
-// runHostRemove deletes one [hosts.NAME] table.
+// runHostRemove deletes one [hosts.NAME] table, and the authorized_keys
+// lines tuios added for NAME: a key that tuios hosts setup --both-ways
+// allowed, and the key of a device that tuios pair added.
+//
+// The key lines go first. A key whose name has no table gets [hosts."*"] or
+// the built-in default, so the table is never removed while its key stays:
+// when the key cannot be removed, the table stays too and the command fails.
+// A name with key lines and no table, a device removed before this order
+// existed, gets its lines removed.
 func runHostRemove(name string) error {
 	path, err := config.GetConfigPath()
 	if err != nil {
 		return errfmt.Errorf("cannot find the config file: %w", err)
+	}
+	keys := hostsetup.AuthorizedKeysPath()
+	n, err := hostsetup.RemoveAuthorizedKeys(keys, name)
+	if err != nil {
+		return errfmt.Errorf("cannot remove the ssh key of %s from %s: %w. Nothing was removed. Fix the file, then run 'tuios hosts remove %s' again", name, keys, err, name)
+	}
+	if n > 0 {
+		fmt.Printf("The ssh key of %s that tuios added is removed from ~/.ssh/authorized_keys.\n", name)
 	}
 	removed, err := config.RemoveHostFromFile(path, name)
 	if err != nil {
 		return err
 	}
 	if !removed {
+		if n > 0 {
+			return nil
+		}
 		return errfmt.Errorf("no host is named %q. Run 'tuios hosts' to see the names", name)
 	}
 	fmt.Printf("Host %s is removed. A running daemon closes the link now.\n", name)
-	// A key that tuios hosts setup --both-ways allowed for this machine goes
-	// with it.
-	if n, err := hostsetup.RemoveAuthorizedKeys(hostsetup.AuthorizedKeysPath(), name); err == nil && n > 0 {
-		fmt.Printf("The ssh key of %s that tuios added is removed from ~/.ssh/authorized_keys.\n", name)
-	}
 	return nil
 }
 
@@ -602,16 +616,23 @@ func completeConfiguredHosts(_ *cobra.Command, args []string, _ string) ([]strin
 // With no daemon running there is nothing to apply, and the next start reads
 // the file.
 func applyHostNow(name string) bool {
+	if applyHost(name) {
+		return true
+	}
+	fmt.Println(configWaitsNote)
+	return false
+}
+
+// applyHost is applyHostNow with nothing printed, for a caller that draws the
+// terminal itself and says the change waits in its own view.
+func applyHost(name string) bool {
 	client, err := dialVerb()
 	if err != nil {
 		return true
 	}
 	defer func() { _ = client.Close() }()
-	if _, err := client.Call("apply-config", map[string]any{"host": name}); err != nil {
-		fmt.Println(configWaitsNote)
-		return false
-	}
-	return true
+	_, err = client.Call("apply-config", map[string]any{"host": name})
+	return err == nil
 }
 
 // configWaitsNote is what a command says when the daemon keeps a change for
@@ -626,6 +647,7 @@ func describeConfigApplied(raw []byte) string {
 		DefaultGrants []string `json:"default_grants"`
 		Changes       []string `json:"changes"`
 		DroppedKeys   []string `json:"dropped_keys"`
+		Notices       []string `json:"notices"`
 	}
 	if err := jsonx.Unmarshal(raw, &res); err != nil {
 		return "The daemon applied config.toml.\n"
@@ -652,6 +674,11 @@ func describeConfigApplied(raw []byte) string {
 			b.WriteString("\n")
 		}
 	}
+	for _, n := range res.Notices {
+		b.WriteString(plainLine(n))
+		b.WriteString("\n")
+	}
+
 	return b.String()
 }
 

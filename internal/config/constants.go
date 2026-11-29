@@ -3,6 +3,7 @@ package config
 
 import (
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -65,9 +66,6 @@ const (
 
 	// ProcessWaitDelay is the delay when waiting for process cleanup
 	ProcessWaitDelay = 50 * time.Millisecond
-
-	// WhichKeyDelay is the delay before showing which-key style overlay
-	WhichKeyDelay = 500 * time.Millisecond
 )
 
 // =============================================================================
@@ -93,10 +91,6 @@ var (
 	// MinConfiguredFPS is the floor a configured max_fps is clamped to. Below it
 	// the UI stops feeling like it is responding to the keyboard at all.
 	MinConfiguredFPS = 10
-
-	// IdleFPS is the refresh rate when the terminal is idle (no output for ~500ms).
-	// Reduces CPU usage from ~10% to near-zero on idle.
-	IdleFPS = 10
 )
 
 // =============================================================================
@@ -195,6 +189,10 @@ var (
 	// everything in it (Nerd Font: nf-fa-power_off).
 	DockIconCloseSession string
 
+	// DockIconAgents is the icon for the control that opens the agents view
+	// (Nerd Font: nf-fa-robot, the rail's agents section icon).
+	DockIconAgents string
+
 	// DockSeparator is the separator between dock sections
 	DockSeparator = "  " // Two spaces for breathing room
 
@@ -224,6 +222,7 @@ func init() {
 	DockIconWorkspaceCount = fa.ThLarge.String()
 	DockIconLeaveRunning = fa.SignOut.String()
 	DockIconCloseSession = fa.PowerOff.String()
+	DockIconAgents = fa.Robot.String()
 	WindowPillLeft = ple.LeftHalfCircleThick.String()
 	WindowPillRight = ple.RightHalfCircleThick.String()
 	NotificationGlyphError = fa.TimesCircle.String()
@@ -261,12 +260,6 @@ const (
 	DockModeIconLockedASCII   = "LOCK"
 	DockModeIconUnlockedASCII = "UNLOCK"
 
-	// DockIconTerminalCountASCII is the ASCII fallback for terminal count
-	DockIconTerminalCountASCII = "win"
-
-	// DockIconWorkspaceCountASCII is the ASCII fallback for workspace count
-	DockIconWorkspaceCountASCII = "ws"
-
 	// DockIconLeaveRunningASCII is the ASCII fallback for the leave-running
 	// control. One cell, like the glyph it stands in for, so the strip's columns
 	// do not move with the font.
@@ -280,6 +273,10 @@ const (
 	// DockIconCloseSessionASCII is the ASCII fallback for the close-session
 	// control, which is also the letter prefix-X ends a session with.
 	DockIconCloseSessionASCII = "X"
+
+	// DockIconAgentsASCII is the ASCII fallback for the agents control: the
+	// letter prefix-i opens the agents view with.
+	DockIconAgentsASCII = "i"
 
 	// DockSeparatorASCII is the ASCII fallback separator
 	DockSeparatorASCII = " | "
@@ -646,6 +643,17 @@ func (s *Settings) FormatWindowTitle(title string, index int, cwd string) string
 	return expandTitle(s.WindowTitleFormat, title, index, cwd)
 }
 
+// FormatScreenshotTitle expands format, screenshot.title_format, for a
+// window: {title} is the window's title as its title bar shows it (title
+// through window_title_format), {index} its place from 1, and {cwd} its
+// folder. An empty format is no title.
+func (s *Settings) FormatScreenshotTitle(format, title string, index int, cwd string) string {
+	if format == "" {
+		return ""
+	}
+	return expandTitle(format, s.FormatWindowTitle(title, index, cwd), index, cwd)
+}
+
 // FormatHostTitle expands HostTitle for the focused window: the placeholders of
 // FormatWindowTitle, plus {session} (the session's name) and {workspace} (the
 // workspace's name, or its number).
@@ -665,20 +673,69 @@ func expandTitle(format, title string, index int, cwd string, extra ...string) s
 
 // FormatWorkspaceTab renders a dock workspace tab label from the configured
 // DockWorkspaceTabFormat. Placeholders are {index} (the workspace number),
-// {name} (the workspace's name, or its number when unnamed), {icon} (the
-// [dock.tabs] number_glyphs entry for the number) and {zoom} (the [dock.tabs]
-// zoom_marker while the workspace has a zoomed pane). An empty format returns
-// the name unchanged, which is the historic rendering.
+// {name} (the workspace's name), {icon} (the [dock.tabs] number_glyphs entry
+// for the number) and {zoom} (the [dock.tabs] zoom_marker while the workspace
+// has a zoomed pane). name is empty for a workspace with no name.
+//
+// An unnamed workspace's {name} is empty when the format also has {index},
+// and the separator next to it goes too, so "{index} {name}" reads "7", not
+// "7 7". In any other format it is the number, and an empty format returns the
+// name, or the number, unchanged: the default look.
 func (s *Settings) FormatWorkspaceTab(name string, index int, icon, zoom string) string {
-	if s.DockWorkspaceTabFormat == "" {
+	number := strconv.Itoa(index - s.WorkspaceIndexOffset)
+	format := s.DockWorkspaceTabFormat
+	if name == "" && (format == "" || !strings.Contains(format, "{index}")) {
+		name = number
+	}
+	if format == "" {
 		return name
 	}
-	return strings.NewReplacer(
-		"{name}", name,
-		"{index}", strconv.Itoa(index),
+	field := name
+	if name == "" {
+		field = emptyTabField
+	}
+	label := strings.NewReplacer(
+		"{name}", field,
+		"{index}", number,
 		"{icon}", icon,
 		"{zoom}", zoom,
-	).Replace(s.DockWorkspaceTabFormat)
+	).Replace(format)
+	if name == "" {
+		label = dropEmptyTabFields(label)
+	}
+	return label
+}
+
+// emptyTabField stands in for an empty {name} until its separators are
+// dropped. A NUL cannot come from a format, a glyph or a marker.
+const emptyTabField = "\x00"
+
+// tabFieldSeparators are the characters that separate the fields of a tab
+// format.
+const tabFieldSeparators = " :-·|"
+
+// dropEmptyTabFields removes each empty field from label with the separators
+// around it. A field at either end takes its separators with it. A field
+// between two others leaves one run of separators, the one after it when it
+// has one, so "{index} {name} {zoom}" reads "7 Z".
+func dropEmptyTabFields(label string) string {
+	for {
+		i := strings.Index(label, emptyTabField)
+		if i < 0 {
+			return label
+		}
+		left := strings.TrimRight(label[:i], tabFieldSeparators)
+		rest := label[i+len(emptyTabField):]
+		right := strings.TrimLeft(rest, tabFieldSeparators)
+		sep := ""
+		if left != "" && right != "" {
+			sep = rest[:len(rest)-len(right)]
+			if sep == "" {
+				sep = label[len(left):i]
+			}
+		}
+		label = left + sep + right
+	}
 }
 
 // PaneGapMax caps it. Past this the panes on a small terminal are further apart
@@ -722,9 +779,6 @@ func (s *Settings) MasterRatioFraction() float64 {
 // xmonad's ThreeColMid and Hyprland's center orientation do.
 const (
 	MasterPositionLeft   = layout.MasterPositionLeft
-	MasterPositionRight  = layout.MasterPositionRight
-	MasterPositionTop    = layout.MasterPositionTop
-	MasterPositionBottom = layout.MasterPositionBottom
 	MasterPositionCenter = layout.MasterPositionCenter
 )
 
@@ -790,7 +844,7 @@ func ScrollColumnPresetFractions(percents []int) []float64 {
 			out = append(out, float64(p)/100)
 		}
 	}
-	slices.Sort(out)
+	sort.Float64s(out)
 	return slices.Compact(out)
 }
 
@@ -808,6 +862,122 @@ const (
 	NiriScrollCellsMin     = 1
 	NiriScrollCellsMax     = 200
 	NiriScrollCellsDefault = 8
+)
+
+// The display options. IdleFPS is the rate the interface polls at when nothing
+// is moving; a lower number saves power and a higher one notices work sooner.
+// The rail's git section asks again about a directory it is showing every
+// GitRefreshMS. ShowKeyCount is how many keypresses the showkeys overlay keeps.
+const (
+	IdleFPSMin     = 1
+	IdleFPSMax     = 60
+	IdleFPSDefault = 10
+
+	SidebarGitRefreshMSMin     = 500
+	SidebarGitRefreshMSMax     = 60000
+	SidebarGitRefreshMSDefault = 2000
+
+	ShowKeyCountMin     = 1
+	ShowKeyCountMax     = 20
+	ShowKeyCountDefault = 5
+)
+
+// More display options. Multi copy mode dims a pane its search found nothing
+// in by MultiCopyDim percent. The rail's marquee holds a hovered row still for
+// MarqueePauseMS and then moves it one cell every MarqueeStepMS. The dock
+// re-measures its CPU and RAM readouts every MeterIntervalMS.
+const (
+	MultiCopyDimMin     = 0
+	MultiCopyDimMax     = 90
+	MultiCopyDimDefault = 45
+
+	MarqueePauseMSMin     = 0
+	MarqueePauseMSMax     = 10000
+	MarqueePauseMSDefault = 900
+
+	MarqueeStepMSMin     = 20
+	MarqueeStepMSMax     = 2000
+	MarqueeStepMSDefault = 220
+
+	DockMeterIntervalMSMin     = 500
+	DockMeterIntervalMSMax     = 60000
+	DockMeterIntervalMSDefault = 2000
+)
+
+// Notification and search limits, and the tape's banner timings. A guest that
+// spams OSC 9 or BEL must not flood the notification stack, so a second one
+// within the rate limit is dropped (0 keeps all). A copy mode search keeps at
+// most SearchMaxMatches matches, because the renderer walks every match on
+// every frame.
+const (
+	NotifyRateLimitMSMin     = 0
+	NotifyRateLimitMSMax     = 10000
+	NotifyRateLimitMSDefault = 500
+
+	BellRateLimitMSMin     = 0
+	BellRateLimitMSMax     = 10000
+	BellRateLimitMSDefault = 200
+
+	SearchMaxMatchesMin     = 100
+	SearchMaxMatchesMax     = 100000
+	SearchMaxMatchesDefault = 1000
+
+	TapeBannerMSMin     = 1000
+	TapeBannerMSMax     = 60000
+	TapeBannerMSDefault = 8000
+
+	TapeDoneLingerMSMin     = 500
+	TapeDoneLingerMSMax     = 30000
+	TapeDoneLingerMSDefault = 2000
+)
+
+// The timing options, in milliseconds. A delay of 0 shows the thing at once.
+const (
+	// WhichKeyDelayMS is the pause after the leader before the which-key panel
+	// opens, so a fast chord never draws it.
+	WhichKeyDelayMSMin     = 0
+	WhichKeyDelayMSMax     = 5000
+	WhichKeyDelayMSDefault = 500
+
+	// TooltipDelayMS is how long the pointer rests on a control before its
+	// tooltip shows.
+	TooltipDelayMSMin     = 0
+	TooltipDelayMSMax     = 5000
+	TooltipDelayMSDefault = 350
+
+	// ZenRevealMS is how long the pointer may sit still before zen mode (mouse)
+	// hides the borders again.
+	ZenRevealMSMin     = 200
+	ZenRevealMSMax     = 30000
+	ZenRevealMSDefault = 2000
+
+	// PastePreviewMS is how long the paste card stays up with nothing pressed.
+	PastePreviewMSMin     = 500
+	PastePreviewMSMax     = 60000
+	PastePreviewMSDefault = 6000
+
+	// ChordTimeoutMS is how long the first key of a two-key chord (gg in copy
+	// mode and in the scrollback browser) waits for the second.
+	ChordTimeoutMSMin     = 100
+	ChordTimeoutMSMax     = 3000
+	ChordTimeoutMSDefault = 500
+)
+
+// The mouse options. The click interval is the one every double-click detector
+// reads: a text selection in a pane, the rail divider and the Agents list.
+// 300 ms was the pane's value; the Agents list used 400, and one number is
+// easier to tune for a slow hand or a trackpad.
+const (
+	MouseDoubleClickMin     = 100
+	MouseDoubleClickMax     = 1000
+	MouseDoubleClickDefault = 300
+
+	// MouseDragThreshold is the summed cell movement that turns a press and
+	// release into a drag, for the right button, click-to-type, Ctrl-drag, the
+	// drop of a dragged pane and a file dragged from the sidebar.
+	MouseDragThresholdMin     = 1
+	MouseDragThresholdMax     = 50
+	MouseDragThresholdDefault = 5
 )
 
 // DimUnfocusedMax caps it. The cap is not a legibility floor (content is the
@@ -991,6 +1161,14 @@ func (s *Settings) GetDockIconLeaveRunning() string {
 		return DockIconLeaveRunningASCII
 	}
 	return DockIconLeaveRunning
+}
+
+// GetDockIconAgents returns the agents control's icon for the current glyph set.
+func (s *Settings) GetDockIconAgents() string {
+	if s.NerdFontsOff() {
+		return DockIconAgentsASCII
+	}
+	return DockIconAgents
 }
 
 // GetDockIconCloseSession returns the close-session icon for the current glyph set.
@@ -1526,9 +1704,6 @@ const (
 
 	// ZIndexCommandPalette is the z-index for command palette overlay
 	ZIndexCommandPalette = 1004
-
-	// ZIndexSessionSwitcher is the z-index for session switcher overlay
-	ZIndexSessionSwitcher = 1005
 
 	// ZIndexLayoutPicker is the z-index for layout picker overlay
 	ZIndexLayoutPicker = 1006

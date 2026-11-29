@@ -5,9 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
-	"sort"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -77,15 +74,16 @@ type fileEntry struct {
 // has navigated to, not a preference, so it is not saved and a fresh client
 // starts on the focused pane's own directory.
 type fileViewState struct {
-	// Show is this client's own switch for the section: zero follows the
-	// layout, positive forces it on, negative forces it off. Three states
-	// rather than a bool because the layout already decides whether the
-	// section is there, and the footer control has to be able to disagree with
-	// it in both directions without writing to the config file.
+	// fileListing is the listing on screen: the folder, its rows, and why it
+	// is empty when it is. Dir is empty until the first reply lands. See
+	// file_listing.go.
+	fileListing
+	// Show is positive while a link or a file search shows the section for
+	// this client, and zero otherwise, when the layout alone decides. The
+	// files switch writes the layout instead, so a section the person hid
+	// stays hidden after a reattach and a daemon restart. A link or a search
+	// shows the section for the moment and never turns the saved layout on.
 	Show int8
-	// Dir is the directory the entries below belong to, absolute and cleaned.
-	// Empty until the first reply lands.
-	Dir string
 	// Want is the directory that has been asked for. It leads Dir while a read
 	// is in flight, and it is what the sync compares against so one directory
 	// is never asked for twice.
@@ -112,24 +110,13 @@ type fileViewState struct {
 	// stops following the origin pane's cwd. Cleared when the focus moves to
 	// another pane, because the listing is then about a different pane.
 	Pinned bool
-	// Entries is the listing, directories first and then files, each group
-	// sorted the way a person reads a name rather than the way a byte sorts.
-	Entries []fileEntry
-	// Err is why the listing is empty, when that is the reason.
-	Err string
-	// ErrAt is when that failure came back, so a retry is paced rather than run
+	// ErrAt is when the failure in Err came back, so a retry is paced rather than run
 	// on every message. See FilesSyncCmd.
 	ErrAt time.Time
 	// Gen stamps the outstanding request. The reply carries it back and is
 	// dropped when it does not match, and the rail's render cache folds it in
 	// so a listing that changed under an unchanged path still repaints.
 	Gen uint64
-	// Capped says the directory held more names than were read, so the listing
-	// is the first fileViewMaxEntries of it and not the whole thing.
-	Capped bool
-	// Spoofed says the pane named this folder over OSC 7 and /proc disagreed.
-	// The listing stays; the file actions do not. See cwdIsSpoofed.
-	Spoofed bool
 	// Elsewhere names the machine the origin pane's shell is on when it is not
 	// the machine the pane runs on: the pane is running ssh. Nothing is listed
 	// then, because the folder is on a disk no daemon here can read, and a
@@ -157,15 +144,8 @@ type fileListMsg struct {
 	Gen uint64
 	// Quiet is the QuietReq of a quiet read, zero for a read the user asked
 	// for.
-	Quiet   uint64
-	Dir     string
-	Entries []fileEntry
-	Capped  bool
-	Err     string
-	// Spoofed is the corroboration verdict for a listing the pane steered. It
-	// is worked out in the command, beside the read, because it costs a /proc
-	// readlink and two stats and neither belongs on the update goroutine.
-	Spoofed bool
+	Quiet uint64
+	fileListing
 }
 
 // readDirFunc is the reader the file command calls. It is a variable so a test
@@ -199,14 +179,7 @@ func (m *OS) FileViewOpen() bool { return m.filesOn() }
 
 // filesOn folds this client's switch together with the rail's layout.
 func (m *OS) filesOn() bool {
-	switch {
-	case m.filesView.Show > 0:
-		return true
-	case m.filesView.Show < 0:
-		return false
-	default:
-		return sidebarLayoutHas(sidebarSectionFiles, &m.Settings)
-	}
+	return m.filesView.Show > 0 || sidebarLayoutHas(sidebarSectionFiles, &m.Settings)
 }
 
 // FileViewDir is the directory being listed, for tests and for anything that
@@ -532,77 +505,10 @@ func (m *OS) fileListCmd(dir, origin string, pinned bool, quiet uint64) tea.Cmd 
 	// also the only side that can say whether the pane announced a directory its
 	// shell is not in.
 	client, host := m.DaemonClient, m.AttachedHost
-	read := func() fileListMsg {
-		return readListing(client, host, origin, dir, pinned, pgid, wasSpoofed)
-	}
 	return func() tea.Msg {
-		msg := read()
-		msg.Gen, msg.Quiet = gen, quiet
-		return msg
+		l := readListing(client, host, origin, dir, pinned, pgid, wasSpoofed)
+		return fileListMsg{Gen: gen, Quiet: quiet, fileListing: l}
 	}
-}
-
-// readListing reads dir for the files section, through the daemon when there
-// is one, and answers with an unstamped fileListMsg. It runs off the update
-// goroutine: the list view's reads and the tree's reads of open folders both
-// call it, so the two cannot disagree about where a folder is read from.
-func readListing(client *session.TUIClient, host, origin, dir string, pinned bool, pgid int, wasSpoofed bool) fileListMsg {
-	if client != nil {
-		listing, err := client.ReadDir(origin, dir, fileViewMaxEntries, pinned)
-		switch {
-		case err == nil && listing.Err != "":
-			return fileListMsg{Dir: dir, Err: listing.Err, Spoofed: wasSpoofed || listing.Spoofed}
-		case err == nil:
-			entries := make([]fileEntry, 0, len(listing.Entries))
-			for _, e := range listing.Entries {
-				// Already in the daemon's order: directories first, then
-				// names. Sorting again here would be sorting a capped
-				// listing, which is an arbitrary subset of the directory.
-				entries = append(entries, fileEntry{
-					Name: e.Name, Dir: e.IsDir, Icon: fileIconFor(e.Name, e.IsDir),
-				})
-			}
-			return fileListMsg{
-				Dir: dir, Entries: entries,
-				Capped: listing.Capped, Spoofed: wasSpoofed || listing.Spoofed,
-			}
-		case host != "":
-			// A daemon on another machine that cannot answer is the end of
-			// it. Falling through to read this machine's disk would list a
-			// directory with nothing to do with the pane, which is the bug
-			// this replaced rather than a fallback.
-			return fileListMsg{Dir: dir, Err: "That machine could not list it."}
-		}
-		// A local daemon that could not answer falls through: a build older
-		// than this message answers with an error, and reading the disk here
-		// is the same disk it would have read.
-	}
-	spoofed := wasSpoofed || cwdIsSpoofed(pgid, dir)
-	items, capped, err := readDirFunc(session.ExpandHome(dir), fileViewMaxEntries)
-	if err != nil {
-		return fileListMsg{Dir: dir, Err: session.DirReadError(err), Spoofed: spoofed}
-	}
-	entries := make([]fileEntry, 0, len(items))
-	for _, it := range items {
-		// Type() is what the directory read already returned, so this costs
-		// no stat. A symlink to a directory therefore reads as a file, which
-		// is the price of not stat'ing every name in a large tree. The icon
-		// is looked up off the same two facts and for the same reason.
-		dir := it.IsDir()
-		entries = append(entries, fileEntry{
-			Name: it.Name(),
-			Dir:  dir,
-			Icon: fileIconFor(it.Name(), dir),
-		})
-	}
-	sort.Slice(entries, func(i, j int) bool {
-		a, b := entries[i], entries[j]
-		if a.Dir != b.Dir {
-			return a.Dir
-		}
-		return strings.ToLower(a.Name) < strings.ToLower(b.Name)
-	})
-	return fileListMsg{Dir: dir, Entries: entries, Capped: capped, Spoofed: spoofed}
 }
 
 // spoofCheckApplies reports whether this client can honestly run the spoof
@@ -716,8 +622,7 @@ func (m *OS) HandleFileList(msg fileListMsg) {
 			// A newer quiet read, or a read the user asked for, is in flight.
 			return
 		}
-		if msg.Dir == v.Dir && msg.Err == v.Err && msg.Capped == v.Capped &&
-			msg.Spoofed == v.Spoofed && slices.Equal(msg.Entries, v.Entries) {
+		if msg.fileListing.sameAs(&v.fileListing) {
 			// The folder changed and changed back, or changed in a way the
 			// listing does not show: nothing to draw again.
 			return
@@ -727,11 +632,7 @@ func (m *OS) HandleFileList(msg fileListMsg) {
 		v.Gen++
 	}
 	m.filesView.Loading = false
-	m.filesView.Dir = msg.Dir
-	m.filesView.Err = msg.Err
-	m.filesView.Entries = msg.Entries
-	m.filesView.Capped = msg.Capped
-	m.filesView.Spoofed = msg.Spoofed
+	m.filesView.fileListing = msg.fileListing
 	// Stamped only on a failure, and only when it is a new one. FilesSyncCmd
 	// paces the retry off this, so leaving it unset would make every retry
 	// immediate and turn a directory that stays unreadable into a request per
@@ -796,11 +697,24 @@ func filesClearElsewhere(w *terminal.Window) {
 	}
 }
 
-// ToggleFileView turns the files section on or off for this client.
+// ToggleFileView is the files switch. It puts the section in this rail's saved
+// layout or takes it out, so the choice holds on every client and after a
+// restart. A section that a link or a file search put up for the moment is
+// taken down, and the saved layout is left as it is.
 func (m *OS) ToggleFileView() tea.Cmd {
-	if m.filesOn() {
+	inLayout := sidebarLayoutHas(sidebarSectionFiles, &m.Settings)
+	if m.filesView.Show > 0 && !inLayout {
 		m.CloseFileView()
 		return nil
+	}
+	if inLayout {
+		if sectionCount(config.ParseSidebarSections(m.Settings.SidebarSections), m.agentsOn()) <= 1 {
+			m.ShowNotification("The rail keeps one section. Add another first.",
+				"info", m.Settings.NotificationDuration)
+			return nil
+		}
+		m.CloseFileView()
+		return m.saveFilesInLayout(false)
 	}
 	if !m.SidebarActive() || sidebarVariant(m.GetSidebarWidth()) == sidebarVariantGlyph {
 		return nil
@@ -817,8 +731,24 @@ func (m *OS) ToggleFileView() tea.Cmd {
 			"info", m.Settings.NotificationDuration)
 		return nil
 	}
-	m.filesView.Show = 1
-	return m.requestFileList(dir, window.ID, false)
+	return tea.Batch(m.saveFilesInLayout(true), m.requestFileList(dir, window.ID, false))
+}
+
+// saveFilesInLayout writes this rail's layout with the files section in it or
+// out of it, and saves the config. The rail on the other edge has a layout of
+// its own, in its own table.
+func (m *OS) saveFilesInLayout(on bool) tea.Cmd {
+	layout := config.SidebarSectionsWithout(m.Settings.SidebarSections, "files")
+	if on {
+		layout = sidebarLayoutWithFiles(m.Settings.SidebarSections)
+	}
+	if m.sidebarDrawing && m.sidebarDrawingEdge != m.legacySidebarEdge() {
+		m.editableSidebarEdge(m.sidebarDrawingEdge).Sections = layout
+		m.Settings.SidebarSections = layout
+		m.MarkAllDirty()
+		return m.persistSettings()
+	}
+	return m.commitSectionString(layout)
 }
 
 // OpenFileView shows dir in the files section and reports whether it could.
@@ -838,12 +768,12 @@ func (m *OS) OpenFileView(dir string) bool {
 	return true
 }
 
-// CloseFileView takes the section off the rail and drops the listing, which is
-// the only state here worth any memory. The switch is left at "off" rather than
-// at "follow the layout", or a rail whose layout names the section would draw
-// it again on the next frame and the control would look broken.
+// CloseFileView drops the listing, which is the only state here worth any
+// memory, and ends a show that a link or a file search started. A layout that
+// names the section still draws it: the files switch takes it out of the
+// layout.
 func (m *OS) CloseFileView() {
-	m.filesView = fileViewState{Show: -1}
+	m.filesView = fileViewState{}
 	m.syncFileWatch()
 	// A dialog asking about a file in a listing that is no longer on screen has
 	// nothing to point at. It is dropped with the listing, and an operation
@@ -870,6 +800,43 @@ func (m *OS) RefreshFileView() tea.Cmd {
 		return tea.Batch(m.readFileList(m.filesView.Want, m.filesView.Origin, m.filesView.Pinned), m.refreshTreeAll())
 	}
 	return m.requestFileList(m.filesView.Want, m.filesView.Origin, m.filesView.Pinned)
+}
+
+// fileBackLabel is the back row's text, and fileBackKey the key it is found by.
+const (
+	fileBackLabel = "back to pane folder"
+	fileBackKey   = "\x00back"
+)
+
+// fileViewAway reports whether the listing shows a folder other than the
+// focused pane's own: the person walked somewhere, or a link opened a folder.
+// The back row is drawn only then.
+func (m *OS) fileViewAway() bool {
+	if !m.filesView.Pinned || m.filesView.Dir == "" || m.filesView.Elsewhere != "" {
+		return false
+	}
+	w := m.GetFocusedWindow()
+	if w == nil || w.CwdHost != "" {
+		return false
+	}
+	dir := m.paneDir(w)
+	return dir != "" && !sameDir(dir, m.filesView.Dir)
+}
+
+// FileViewBack takes the listing back to the focused pane's folder, and the
+// listing follows the pane again from there.
+func (m *OS) FileViewBack() tea.Cmd {
+	w := m.GetFocusedWindow()
+	if !m.filesOn() || w == nil {
+		return nil
+	}
+	dir := m.paneDir(w)
+	if dir == "" {
+		return nil
+	}
+	cmd := m.requestFileList(dir, w.ID, false)
+	m.followFileRow("")
+	return cmd
 }
 
 // FileViewUp walks to the parent directory. At the root there is no parent and

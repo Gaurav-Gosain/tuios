@@ -262,6 +262,39 @@ type Terminal interface {
 	// derived something from the history can keep it while the number
 	// stays the same.
 	ScrollbackGeneration() uint64
+	// ScrollbackBase is the number of the oldest history line. History line
+	// index is number base+index, and the main screen's row y is number
+	// base+ScrollbackLen()+y. A drop from the old end of the history, by
+	// trim, clear or a smaller limit, moves the base, so a line keeps its
+	// number until it is dropped. A resize keeps the number of the main
+	// screen's cursor row and numbers the history back from it, because a
+	// reflow lays the newest rows out again and can change how many there
+	// are.
+	//
+	// Two emulators fed the same output and resized alike give the same
+	// number to each row both hold, whatever history each keeps. The one
+	// exception is the oldest line of the smaller history when the larger
+	// one holds the start of its wrapped line: a reflow joins them in one and
+	// not in the other. A snapshot carries the number, so an emulator built
+	// from one numbers its rows as the source does. The base can be negative:
+	// an emulator that holds more history than its source numbered gives the
+	// extra lines numbers the source never had.
+	//
+	// ok is false when the backend does not number its history, and for a
+	// main screen with no history. A history that drops every line it is
+	// pushed (Discard) counts them, but a reflow takes nothing back from it,
+	// so its numbers do not follow another emulator's after a resize.
+	ScrollbackBase() (base int64, ok bool)
+	// ScrollbackEpoch changes whenever the history is numbered anew: a resize
+	// that moved the numbers, or a SetScrollbackBase that changed them. A
+	// drop does not change it. A reader that keeps lines by number, such as
+	// a client that keeps pages it read from its daemon, drops them when the
+	// epoch changes. A daemon can resize a pane for another client, so the
+	// reader cannot know of a renumber from its own resizes.
+	ScrollbackEpoch() uint64
+	// SetScrollbackBase sets the number of the oldest history line. A
+	// backend that does not number its history ignores it.
+	SetScrollbackBase(base int64)
 	// ScrollbackLine returns history line index, oldest first, or nil when
 	// index is out of range.
 	ScrollbackLine(index int) uv.Line
@@ -467,15 +500,18 @@ type CellRun struct {
 // Titles is the window title, the icon name and the title stack XTWINOPS 22
 // and 23 push to and pop from, oldest entry first.
 type Titles struct {
-	Title, Icon string       // window title and icon name
-	Stack       []TitleEntry // saved titles, oldest first
+	Title, Icon  string       // window title and icon name
+	ExplicitIcon string       // the icon name as OSC 1 last set it, see Callbacks.ExplicitIconName
+	Stack        []TitleEntry // saved titles, oldest first
 }
 
 // TitleEntry is one entry of the title stack. A push can save the title, the
-// icon name or both, and a pop puts back only what the entry holds.
+// icon name or both, and a pop puts back only what the entry holds. An entry
+// that holds the icon name holds ExplicitIcon too.
 type TitleEntry struct {
 	Title, Icon       string // saved title and icon name
 	HasTitle, HasIcon bool   // whether the entry holds each
+	ExplicitIcon      string // saved explicit icon name
 }
 
 // GuestColors is what a guest set with OSC 4 (Palette, by slot) and with OSC

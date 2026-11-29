@@ -352,6 +352,11 @@ func windowStateToData(state *SessionState, idx int) map[string]any {
 	if w.CustomName != "" {
 		info["custom_name"] = w.CustomName
 	}
+	// The name the pane's program gave with OSC 1, which an unnamed
+	// workspace shows. Omitted when it gave none.
+	if name := state.IconNames[w.ID]; name != "" {
+		info["icon_name"] = name
+	}
 	// A zoomed window fills its workspace. Omitted when it is not.
 	if w.Zoomed {
 		info["zoomed"] = true
@@ -403,9 +408,28 @@ func windowStateToData(state *SessionState, idx int) map[string]any {
 	}
 	// Set only while the link to that machine is lost and the pane is being
 	// reattached: reconnecting, and when the far machine stops keeping it.
+	// Set while the daemon has stopped feeding the pane's emulator after it
+	// failed again and again. Omitted otherwise.
+	if w.ScreenStopped {
+		info["screen_stopped"] = true
+	}
+	// Set while record-pane writes the pane to a file. Omitted otherwise.
+	if w.Recording {
+		info["recording"] = true
+	}
 	if w.HostLink != "" {
 		info["host_link"] = w.HostLink
-		info["host_link_until"] = w.HostLinkUntil
+		if w.HostLinkUntil > 0 {
+			info["host_link_until"] = w.HostLinkUntil
+		}
+		if w.HostEnded != "" {
+			// The pane cannot come back: it reads as exited, with why.
+			info["exited"] = true
+			info["host_ended"] = w.HostEnded
+		}
+	}
+	if w.HostKeysLost > 0 {
+		info["host_keys_lost"] = w.HostKeysLost
 	}
 	// Always report the agent state (as "none" when unset) so a consumer building
 	// an attention view can read every pane's state in one list-windows call.

@@ -708,7 +708,7 @@ func TestNavigatorDropsAStaleLoad(t *testing.T) {
 	if err := os.WriteFile(hold, []byte("1"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	term := navClient(t, base, []string{"TUIOS_E2E_HOLD_NAV=" + hold})
+	term := navClient(t, base, []string{knob("hold_nav=" + hold)})
 	openNavigator(t, term, "work")
 	sendKeys(t, term, tuitest.Esc)
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return !strings.Contains(s.Text(), "Press / to search") }, uiTimeout); err != nil {
@@ -731,7 +731,7 @@ func TestNavigatorDropsAStaleLoad(t *testing.T) {
 func TestNavigatorSaysWhatItDidNotRead(t *testing.T) {
 	t.Run("cap", func(t *testing.T) {
 		base, _ := navigatorSessions(t)
-		term := navClient(t, base, []string{"TUIOS_E2E_NAV_CAPTURES=1"})
+		term := navClient(t, base, []string{knob("nav_captures=1")})
 		openWorkLogs(t, term)
 		waitScreen(t, term, "the pane past the cap does not say it was not read", "Not read. The navigator reads the screens of the first 1 panes.")
 		if strings.Contains(term.Screen().Text(), navMarker) {
@@ -744,7 +744,7 @@ func TestNavigatorSaysWhatItDidNotRead(t *testing.T) {
 		if err := os.WriteFile(hold, nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		term := navClient(t, base, []string{"TUIOS_E2E_HOLD_NAV=" + hold})
+		term := navClient(t, base, []string{knob("hold_nav=" + hold)})
 		openNavigator(t, term, "work")
 		if err := term.WaitFor(func(s tuitest.Screen) bool {
 			return strings.Contains(s.Text(), "Did not answer in time")
@@ -845,7 +845,6 @@ func TestNavigatorOpensOverTheFocusedRail(t *testing.T) {
 	waitText(t, term, "the mode pill after ctrl+b e", "SIDEBAR")
 
 	openNavigator(t, term, "home", "work")
-	time.Sleep(insertGuard)
 	saveFrame(t, term, "navigator-over-rail")
 	savePNG(t, term.Screen(), shot.XTermPalette(), artifactDir(t), "navigator-over-rail")
 	navCheckMargins(t, term.Screen())
@@ -951,4 +950,40 @@ func navCheckMargins(t *testing.T, s tuitest.Screen) {
 		t.Fatalf("ASSERTION: the navigator is not centred on the screen clear of the rail and the dock: margins top %d bottom %d, screen left %d right %d, gap to the rail %d (dock row %d, panel to row %d)\n%s",
 			top, bottom, left, right, gap, dock, y1, s.Text())
 	}
+}
+
+// TestNavigatorSearchEditsAtTheCaret: the navigator's search line is a line
+// with a caret, like every filter line, not a string a key appends to. Typing
+// "abd", pressing left once and typing "c" reads "abcd".
+//
+// How this could pass wrongly, written down first:
+//   - The line could be read off a stale frame. The test waits for the line
+//     to read "abd" before it presses left, and for the final text after.
+//   - "abcd" could appear elsewhere on screen. No pane, title or row holds it:
+//     the sessions are home and work with shells in them.
+//   - The search could match on a fuzzy subsequence and show the same rows
+//     whichever order the letters came in. The test reads the search line's
+//     text, not the rows.
+//
+// Negative control (NEGATIVE_CONTROLS.md): the R7 5b tip, where the search
+// line only appends, ends on "abdc".
+func TestNavigatorSearchEditsAtTheCaret(t *testing.T) {
+	base, _ := navigatorSessions(t)
+	term := navClient(t, base, nil)
+	openNavigator(t, term)
+	sendKeys(t, term, "/")
+	sendKeys(t, term, "a", "b", "d")
+	waitScreen(t, term, "the search line never read abd", "abd")
+	sendKeys(t, term, tuitest.Left)
+	sendKeys(t, term, "c")
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return strings.Contains(s.Text(), "abcd")
+	}, uiTimeout); err != nil {
+		t.Fatalf("ASSERTION: left then c did not insert at the caret: %v\n%s", err, term.Snapshot())
+	}
+	if strings.Contains(term.Screen().Text(), "abdc") {
+		t.Errorf("ASSERTION: the c went to the end of the line\n%s", term.Snapshot())
+	}
+	saveArtifact(t, term, artifactDir(t), "navigator-caret")
+	alive(t, term, "after editing the navigator's search at its caret")
 }

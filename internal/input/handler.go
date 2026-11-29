@@ -11,7 +11,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/app"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
-	"github.com/Gaurav-Gosain/tuios/internal/textedit"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -78,9 +77,9 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 			break
 		}
 		// The review covers the screen: a click must not land on a pane or
-		// a panel under it.
+		// a panel under it. See review_mouse.go.
 		if o.ReviewOpen() {
-			return o, nil
+			return handleReviewMouseClick(msg, o)
 		}
 		if o.ShowScrollbackBrowser {
 			result, cmd = handleScrollbackBrowserMouseClick(msg, o)
@@ -97,6 +96,7 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 			return handleCaptureMouseMotion(msg, o)
 		}
 		if o.ReviewOpen() {
+			o.ReviewMouseDrag(msg.X, msg.Y)
 			return o, nil
 		}
 		if o.ShowScrollbackBrowser {
@@ -104,9 +104,34 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 			// Don't sync motion events
 			return result, cmd
 		}
-		// Don't sync on motion: too frequent
-		return handleMouseMotion(msg, o)
+		// Motion does not sync, since it is too frequent. A hover that moved
+		// the focus (focus_follows_mouse) is the exception: the daemon must
+		// know, or its next state push gives the old pane the focus back.
+		if quickLookCopyMotion(msg, o) {
+			return o, nil
+		}
+		// A selection in the agents view's thread follows the pointer.
+		if o.ShowInbox {
+			if taken, cmd := cockpitMouseMotion(msg, o); taken {
+				return o, cmd
+			}
+		}
+		prev := o.FocusedWindow
+		moved, cmd := handleMouseMotion(msg, o)
+		if moved != nil && moved.IsDaemonSession && moved.FocusedWindow != prev {
+			moved.SyncStateToDaemon()
+		}
+		// A pointer that stopped on a path may have asked whether the file
+		// is there. See app/path_links.go.
+		if moved != nil {
+			cmd = tea.Batch(cmd, moved.TakePathStatCmd())
+		}
+		return moved, cmd
 	case tea.MouseReleaseMsg:
+		if o.ReviewOpen() && !o.CaptureActive() {
+			o.ReviewMouseRelease()
+			return o, nil
+		}
 		if o.CaptureActive() {
 			result, cmd = handleCaptureMouseRelease(o)
 		} else if o.ShowScrollbackBrowser {
@@ -128,9 +153,13 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 		if o.ReviewOpen() {
 			switch msg.Button {
 			case tea.MouseWheelUp:
-				o.ReviewWheel(-3)
+				o.ReviewMouseWheel(msg.X, msg.Y, -3)
 			case tea.MouseWheelDown:
-				o.ReviewWheel(3)
+				o.ReviewMouseWheel(msg.X, msg.Y, 3)
+			case tea.MouseWheelLeft:
+				o.ReviewMouseWheelX(-1)
+			case tea.MouseWheelRight:
+				o.ReviewMouseWheelX(1)
 			}
 			return o, nil
 		}
@@ -245,7 +274,7 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 	// The Inbox reads a plan's text when one comes under the cursor, which
 	// any input can do. It costs a comparison when nothing needs reading.
 	if o.ShowInbox {
-		cmd = tea.Batch(cmd, o.InboxApprovalFetch(), o.InboxRecapFetch(), o.InboxAgentsTick(), o.InboxThreadFetch(), o.ReplyHistoryFetch(), o.CockpitImagePicture(), o.CockpitSideFetch())
+		cmd = tea.Batch(cmd, o.InboxApprovalFetch(), o.InboxQuestionFetch(), o.InboxRecapFetch(), o.InboxAgentsTick(), o.InboxThreadFetch(), o.ReplyHistoryFetch(), o.CockpitImagePicture(), o.CockpitSideFetch())
 	} else if o.ShowAgentMail {
 		// A mail draft reads its pane's history as the Inbox reply does.
 		cmd = tea.Batch(cmd, o.ReplyHistoryFetch())
@@ -256,6 +285,8 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 	// Quick look follows the rail's cursor, and closes when the rail lets go
 	// of the keyboard. A bool check while it is closed.
 	cmd = tea.Batch(cmd, o.QuickLookSync())
+	// A pointer over a path may have asked whether the file is there.
+	cmd = tea.Batch(cmd, o.TakePathStatCmd())
 	// A click or a key may have allowed a pane's clipboard write.
 	cmd = tea.Batch(cmd, o.ClipboardApprovalCmd())
 
@@ -305,13 +336,6 @@ func pasteTakenByOverlay(o *app.OS, content string) (tea.Cmd, bool) {
 		o.InboxSelectType(content)
 		return nil, true
 	}
-	// The go-to picker takes a paste as query text, on one line.
-	if o.GotoPickerOpen() {
-		if text := pasteLine(content); text != "" {
-			o.SetGotoPickerQuery(o.GotoPickerQuery() + text)
-		}
-		return nil, true
-	}
 	// The multi copy save prompt takes a paste as its path, with line
 	// breaks and control characters removed. It must never reach a shell:
 	// a pasted path ending in a newline would run as a command.
@@ -337,7 +361,6 @@ func shouldShowQuitDialog(o *app.OS) bool {
 	if o.Settings.AlwaysConfirmQuit {
 		return true
 	}
-	// Check each window for active foreground processes
 	for _, win := range o.Windows {
 		if win != nil && win.HasForegroundProcess() {
 			return true
@@ -410,8 +433,9 @@ func HandleKeyPress(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	// so holding it cannot type anything into a pane; every other key struck
 	// while it is held loses the trigger's own modifier, so holding Option and
 	// tapping n runs the window-mode action bound to n.
-	// Lock mode gives the hold key to the pane like every other key.
-	if !o.Locked() && o.PressHoldKey(msg) {
+	// Lock mode gives the hold key to the pane like every other key, and so
+	// does a client with window mode off, which has no window mode to hold.
+	if !o.Locked() && !o.WindowModeOff() && o.PressHoldKey(msg) {
 		return o, nil
 	}
 	msg = o.StripHoldModifier(msg)
@@ -419,6 +443,10 @@ func HandleKeyPress(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	// esc puts down a files row held by the pointer. Nothing is dropped.
 	if o.FileDragActive() && msg.String() == "esc" {
 		o.CancelFileDrag()
+		return o, nil
+	}
+	if o.FilesDragActive() && msg.String() == "esc" {
+		o.CancelFilesDrag()
 		return o, nil
 	}
 
@@ -434,9 +462,9 @@ func HandleKeyPress(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 
 	// A chord that only resolved because tuios recognised the character macOS
 	// composed out of it is proof the Option key is not being sent as Alt. With
-	// option_glyphs = "type" the user composes on purpose (issue #566), with
+	// option_glyphs = "type" the user composes on purpose, with
 	// keyboard_layout = "other" the US table is off, and a bare character is
-	// text unless the config or the Mac's layout says US (issue #746): the
+	// text unless the config or the Mac's layout says US: the
 	// character went to the pane, and there is nothing to say. The chords come
 	// first, so the config is asked only for a composed character.
 	if chords := composedChords(msg, o.HostBaseCode(msg)); len(chords) > 0 &&
@@ -528,6 +556,12 @@ func routeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if cmd, ok := pasteKeyIntoTextField(msg, o); ok {
 		return o, cmd
 	}
+	// A prompt in the palette owns every key while it is up: the person
+	// answers it or cancels it. See app/prompt.go.
+	if o.PromptOpen() {
+		cmd, _ := o.ListPickerKey(msg.String(), msg)
+		return o, cmd
+	}
 	// The close confirmation outranks even the quit menu: it is the last thing
 	// between a keystroke and a session that cannot be brought back, so nothing
 	// underneath may answer for it.
@@ -576,7 +610,7 @@ func routeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	// checked ahead of both. See review_input.go.
 	// A menu opened over an overlay (open_menu in [keybindings.inbox], the
 	// rail, the review and the rest) takes the next key before that overlay
-	// does, which would otherwise read it first (issue #1590). See menus.go.
+	// does, which would otherwise read it first. See menus.go.
 	if o.Menu != "" && o.MenuState().Origin.Set {
 		return HandleMenuCommand(msg, o)
 	}
@@ -627,6 +661,12 @@ func routeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	// handlers below.
 	if o.CopyDialogOpen() {
 		return handleCopyDialogInput(msg, o)
+	}
+	// Quick look on a path a click or a hint opened has no rail row under it,
+	// so the rail does not route its keys. It takes every key but the leader
+	// while it is up. See handleFreeQuickLookKey.
+	if o.QuickLookFree() && !o.PrefixActive && !isLeaderKey(msg, &o.Settings, o.HostBaseCode(msg)) {
+		return handleFreeQuickLookKey(msg, o)
 	}
 	if o.TransfersOwnsKeys() && !o.PrefixActive && !isLeaderKey(msg, &o.Settings, o.HostBaseCode(msg)) {
 		return handleTransfersInput(msg, o)
@@ -751,7 +791,12 @@ func routeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		}
 	}
 
-	// Terminal mode handling
+	// The key modes that are on read the key before the mode does, in
+	// either mode. See key_modes.go.
+	if m, cmd, ok := routeKeyMode(msg, o); ok {
+		return m, cmd
+	}
+
 	if o.Mode == app.TerminalMode {
 		return HandleTerminalModeKey(msg, o)
 	}
@@ -763,52 +808,14 @@ func routeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		return handlePrefixKey(msg, o)
 	}
 
-	// Handle workspace prefix commands (Ctrl+B, w, ...)
-	if o.SubMenu == app.SubMenuWorkspace {
-		return HandleWorkspacePrefixCommand(msg, o)
+	if out, cmd, ok := routeMenuKey(msg, o); ok {
+		return out, cmd
 	}
 
-	// Handle minimize prefix commands (Ctrl+B, m, ...)
-	if o.SubMenu == app.SubMenuMinimize {
-		return HandleMinimizePrefixCommand(msg, o)
-	}
-
-	// Handle tiling prefix commands (Ctrl+B, t, ...)
-	if o.SubMenu == app.SubMenuTiling {
-		return HandleTilingPrefixCommand(msg, o)
-	}
-
-	// Handle debug prefix commands (Ctrl+B, D, ...)
-	if o.SubMenu == app.SubMenuDebug {
-		return HandleDebugPrefixCommand(msg, o)
-	}
-
-	// Handle layout prefix commands (Ctrl+B, L, ...)
-	if o.SubMenu == app.SubMenuLayout {
-		return handleTerminalLayoutPrefix(msg, o)
-	}
-
-	// The tuios menu: the tuios keys a preset moved.
-	if o.SubMenu == app.SubMenuTuios {
-		return HandleTuiosPrefixCommand(msg, o)
-	}
-
-	// A declared menu (Ctrl+B, then the key that opens it, ...)
-	if o.Menu != "" {
-		return HandleMenuCommand(msg, o)
-	}
-
-	// Handle tape prefix commands (Ctrl+B, T, ...)
-	if o.SubMenu == app.SubMenuTape {
-		return HandleTapePrefixCommand(msg, o)
-	}
-
-	// Handle prefix commands in window management mode
 	if o.PrefixActive {
 		return HandlePrefixCommand(msg, o)
 	}
 
-	// Handle window management mode keys
 	return HandleWindowManagementModeKey(msg, o)
 }
 
@@ -816,12 +823,6 @@ func routeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 // every kind of target it can point at. The editor is deliberately the same one
 // in all three cases.
 func handleRenameMode(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
-	// The word chords of a shell and of the composer. Option+Backspace reaches
-	// here as alt+backspace when the terminal sends Option as Alt.
-	if textedit.IsWordDeleteKey(msg.String()) {
-		o.RenameDeleteWord()
-		return o, nil
-	}
 	switch msg.String() {
 	case "enter":
 		// CommitRename is the one rename. A window name is applied here; a
@@ -829,34 +830,25 @@ func handleRenameMode(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		// because the verb call must not run on this goroutine.
 		return o, o.CommitRename()
 	case "esc":
-		// Cancel renaming
 		o.EndRename()
-		return o, nil
-	case "backspace":
-		o.RenameBackspace()
-		return o, nil
-	case "ctrl+u":
-		o.RenameClear()
 		return o, nil
 	case "ctrl+c":
 		// Shell-like: ctrl+c drops the line, and on an empty line it leaves.
-		if o.RenameBuffer == "" {
+		if o.RenameText() == "" {
 			o.EndRename()
 		} else {
 			o.RenameClear()
 		}
 		return o, nil
-	case "space":
-		// A space arrives under its key name, never as a one-character string,
-		// which is why names could not hold one.
-		o.RenameAppend(" ")
-		return o, nil
-	default:
-		// Text carries the characters the keypress actually produced, so an
-		// accented or wide rune arrives whole instead of as stray bytes.
-		o.RenameAppend(msg.Text)
-		return o, nil
 	}
+	// Every other key is the editor's: the caret, the word keys, ctrl+u, and
+	// the text the key press carries, so an accented or wide rune arrives
+	// whole instead of as stray bytes.
+	if cmd, ok := o.RenameClipboard(msg.String()); ok {
+		return o, cmd
+	}
+	o.RenameKey(msg.String(), msg.Text)
+	return o, nil
 }
 
 // isLeaderKey reports whether a key press is the configured leader. The leader
@@ -906,7 +898,7 @@ func isConfiguredKey(msg tea.KeyPressMsg, s *config.Settings, base rune, is func
 // leaderBoundInPrefix reports whether the leader, pressed with the prefix
 // already active, has a binding of its own in the prefix_mode table. That
 // binding wins over what the leader pressed two times does by default
-// (leader_twice), so leader_key = "ctrl+j" with terminal_focus_down on
+// (leader_twice), so leader_key = "ctrl+j" with focus_down on
 // "ctrl+j" focuses down on ctrl+j ctrl+j (issue #866). No default and no
 // preset binds the leader there, so the binding is always the user's, and
 // without one the leader pressed two times keeps its leader_twice meaning.
@@ -928,7 +920,6 @@ func handlePrefixKey(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		}
 		return o, nil
 	}
-	// Activate prefix mode
 	o.ArmLeader()
 	return o, nil
 }

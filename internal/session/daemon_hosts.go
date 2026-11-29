@@ -75,7 +75,7 @@ func (d *Daemon) stopHostsWatch() {
 // onConfigReload runs on the watcher goroutine. It applies the [hosts] table,
 // [notify], appearance.preferred_shell, [shell] integration,
 // workspaces.return_when_empty,
-// [paste_buffers], [agents] enabled and herdr_protocol, [daemon] keep_awake,
+// [paste_buffers], [agents] enabled, herdr_protocol and acp_version, [daemon] keep_awake,
 // single_client and ssh_agent, the
 // [agents.approvals], [agents.permissions] and [agents.queue] tables and
 // [agents.recap] test_patterns, and reads nothing else out of the file. A new
@@ -131,8 +131,15 @@ func (d *Daemon) applyUserConfig(cfg *config.UserConfig, byPerson bool) {
 	d.manager.SetShellIntegration(cfg.Shell.Integration)
 	d.manager.SetShellLogin(cfg.Shell.Login)
 	d.manager.SetHerdrProtocol(cfg.Agents.HerdrProtocol)
+	// The ACP version shapes only the protocol panes started from now on,
+	// and either version offers the agent nothing, so a file change applies
+	// both ways.
+	d.acpVersion.Store(int32(cfg.Agents.ACPVersionOr()))
 	d.manager.SetReturnWhenEmpty(cfg.Workspaces.ReturnsWhenEmpty())
 	d.manager.SetDragAndDrop(cfg.Panes.DragAndDrop)
+	// A token goes only to the panes started from now on, and a program can
+	// only ask, through the resume item, so a file change applies both ways.
+	d.manager.SetProgramResume(cfg.Daemon.ProgramResumeOn())
 	// The history depth and where a new pane starts shape only the panes made
 	// from now on, and widen nothing a pane may do, so a file change applies
 	// both ways.
@@ -184,6 +191,14 @@ func (d *Daemon) applyUserConfig(cfg *config.UserConfig, byPerson bool) {
 		log.Printf("[agents.mail] wake = true in the file waits for tuios config apply from outside tuios, or a daemon restart. The wake stays off.")
 	}
 	d.SetMailWake(wake)
+	// The archive writes mail to disk, so the same holds for it: a file
+	// change turns it off at once, and turning it on waits for the person.
+	archive := cfg.Agents.Mail.ArchiveOn()
+	if archive && !byPerson && !d.agents.archive.isOn() {
+		archive = false
+		log.Printf("[agents.mail] archive = true in the file waits for tuios config apply from outside tuios, or a daemon restart. The archive stays off.")
+	}
+	d.SetMailArchive(archive)
 	// The same holds for a child's question: sending it to the parent agent
 	// first shows the parent what the child asks, so turning that on waits
 	// for the person too. Turning it off applies at once.
@@ -195,11 +210,16 @@ func (d *Daemon) applyUserConfig(cfg *config.UserConfig, byPerson bool) {
 	d.SetChildQuestionsToParent(toParent)
 	d.SetCheckpoints(cfg.Agents.Checkpoints)
 	d.SetAgentPresets(cfg.Agents.Presets)
+	// A cap limits what agents may do, so a file change applies at once,
+	// either way: the file is the person's.
+	d.setAgentMaxDepth(cfg.Agents.MaxDepth)
+	d.replyMarkers.Store(cfg.Agents.ReplyMarkersOn())
 	// Moving cards types nothing and runs nothing, so a file change applies
 	// either way.
 	d.taskAutoOff.Store(!cfg.Tasks.AutoStageOn())
 	d.lifecycleOff.Store(!cfg.Tasks.LifecycleOn())
 	d.machineCap.Store(int64(max(cfg.Tasks.MachineCap, 0)))
+	d.setAttachLimits(cfg.Tasks)
 	// A new notification destination waits like a new host does.
 	d.notify.reload(cfg.Notify, byPerson)
 	perms := PanePermissionsFromConfig(cfg.Agents.Permissions)
@@ -345,7 +365,7 @@ func (d *Daemon) reloadLinkPolicies(next map[string]config.HostConfig) (waits bo
 		h.FilesReadRoots, h.FilesMinFree, h.FilesMaxEntries = readRoots, strconv.FormatInt(minFree, 10), &maxEntries
 		merged[key] = h
 	}
-	d.SetLinkPolicies(merged)
+	d.storeLinkPolicies(merged, next)
 	// A machine that lost relay or files stops the copies it started here.
 	if d.transfers != nil {
 		d.transfers.failRevoked()

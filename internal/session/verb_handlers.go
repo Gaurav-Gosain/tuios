@@ -2,6 +2,7 @@ package session
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -728,7 +729,7 @@ func (d *Daemon) verbPopup(cs *connState, params json.RawMessage) (any, *verbErr
 	// A scratch terminal on a scratch workspace is a tiled pane, not a box
 	// on a screen: it waits for a client to show it, as a pane on another
 	// workspace does. guios opens one with no TUI attached.
-	if !d.hasTUIClient(sess) && (!p.Scratch || !sess.scratchWorkspacesOn()) {
+	if !d.hasTUIClient(sess) && !p.Scratch {
 		return nil, hintedVerbError(ErrVerbNeedsClient,
 			"a popup is drawn on a screen, so it needs an attached client",
 			&VerbHint{
@@ -1270,6 +1271,9 @@ func ptyWriteError(err error) *verbError {
 	if errors.Is(err, errPaneInputBusy) {
 		return paneBusyError(err)
 	}
+	if ended := (*remotePaneEndedError)(nil); errors.As(err, &ended) {
+		return paneEndedError(ended)
+	}
 	if errors.Is(err, errPaneReconnecting) {
 		return hintedVerbError(ErrVerbHostUnreachable, err.Error(), &VerbHint{
 			Command: "tuios list-windows",
@@ -1464,6 +1468,21 @@ func (d *Daemon) verbResize(cs *connState, params json.RawMessage) (any, *verbEr
 	}
 	if err := pty.Resize(p.Width, p.Height); err != nil {
 		return nil, newVerbError(ErrVerbInternal, err.Error())
+	}
+	// A pane on another machine takes its size there. Resize only queues it,
+	// so the client loop never waits on the link, and the verb waits for the
+	// answer here, so it says "resized" only when the far machine took it.
+	if rp, ok := pty.pty.(*remotePane); ok {
+		w, h := pty.Size()
+		ctx, cancel := context.WithTimeout(context.Background(), remotePaneResizeBudget+time.Second)
+		err := rp.resizeWait(ctx, w, h)
+		cancel()
+		if rerr := (*remoteResizeError)(nil); errors.As(err, &rerr) {
+			return nil, newVerbError(ErrVerbHostUnreachable, rerr.Error())
+		}
+		if err != nil {
+			return nil, ptyWriteError(err)
+		}
 	}
 	return map[string]any{"type": "resized", "width": p.Width, "height": p.Height}, nil
 }
@@ -1672,8 +1691,14 @@ func (d *Daemon) setAgentState(cs *connState, params json.RawMessage, ownPane bo
 			Detail:     "source says where the state came from and decides which of two competing reports wins. Omit it to report for yourself.",
 		})
 	}
-	if p.Kind == AgentKindUsageLimit && state != AgentStateErrored {
-		return nil, invalidParam("kind", "kind usage_limit describes an errored state, and this report is "+state.Name())
+	if p.Kind == AgentKindUsageLimit {
+		// errored with kind usage_limit is how a usage limit was reported
+		// before limit_reached was a state of its own. It still works, and
+		// lands as limit_reached, so every reader sees one state for a limit.
+		if state != AgentStateErrored && state != AgentStateLimitReached {
+			return nil, invalidParam("kind", "kind usage_limit describes a limit_reached or errored state, and this report is "+state.Name())
+		}
+		state, p.Kind = AgentStateLimitReached, ""
 	}
 	if p.Kind != "" && p.Kind != AgentKindUsageLimit {
 		if p.Kind != harness.PromptKindApproval && p.Kind != harness.PromptKindQuestion && p.Kind != harness.PromptKindAuth {
@@ -1805,6 +1830,10 @@ func (d *Daemon) setAgentState(cs *connState, params json.RawMessage, ownPane bo
 	}
 	if refusedAsForeign(reason) {
 		debugLog("[DEBUG] set-agent-state: %s refused session %q of %s", reason, p.AgentSessionID, p.Harness)
+	}
+	// A pane runs this conversation now, so an offer to resume it is stale.
+	if applied && p.AgentSessionID != "" && report.State != AgentStateNone {
+		d.attention.closeResumesOf(p.Harness, p.AgentSessionID)
 	}
 	transcriptRefused := ""
 	switch {
@@ -2066,6 +2095,10 @@ func (d *Daemon) verbSetAgentSession(cs *connState, params json.RawMessage) (any
 	})
 	if err != nil {
 		return nil, mapResolveErr(err, sess)
+	}
+	// A pane runs this conversation now, so an offer to resume it is stale.
+	if applied {
+		d.attention.closeResumesOf(harnessID, stored)
 	}
 	out := map[string]any{
 		"type":             "agent_session_set",
@@ -2788,4 +2821,13 @@ func sliceCaptureLines(content string, start, end, lines int) string {
 		out += "\n"
 	}
 	return out
+}
+
+// paneEndedError is the refusal on a window whose pane ran on another machine
+// and cannot come back.
+func paneEndedError(e *remotePaneEndedError) *verbError {
+	return hintedVerbError(ErrVerbPaneEnded, e.Error(), &VerbHint{
+		Command: "tuios list-windows",
+		Detail:  "Nothing was sent. The window stays until it is closed; list-windows shows it as ended, with host_ended saying why. Close it, or open a new window on " + e.host + ".",
+	})
 }

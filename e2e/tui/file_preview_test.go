@@ -268,7 +268,13 @@ func TestFilePreviewOnAHost(t *testing.T) {
 // may not have: a dummy key under ~/.ssh, the same key through a symlink and
 // through a hard link in the receive folder, and the ~/.ssh folder. Each must
 // be refused as forbidden and the marker must never come back. The positive
-// half previews an ordinary file in the same folder.
+// half previews an ordinary file in the same folder. A stat of names in the
+// receive folder describes only names in it, and a stat of names in ~/.ssh is
+// refused.
+//
+// NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md):
+//   - with the separator check cut from fileStatNames, the test fails at
+//     "a stat of names in the folder": ../outside.txt comes back.
 func TestFilePreviewKeepsToTheReadRules(t *testing.T) {
 	base := t.TempDir()
 	remote := remoteMachine(t)
@@ -277,6 +283,7 @@ func TestFilePreviewKeepsToTheReadRules(t *testing.T) {
 	key := dummyKey(t, farHome)
 	recv := filepath.Join(farHome, "Downloads", "tuios")
 	writeFarFile(t, filepath.Join(recv, "notes.txt"), "ordinary\n", 0o644)
+	writeFarFile(t, filepath.Join(farHome, "Downloads", "outside.txt"), "outside\n", 0o644)
 	if err := os.Symlink(key, filepath.Join(recv, "keyref.txt")); err != nil {
 		t.Fatal(err)
 	}
@@ -305,6 +312,29 @@ func TestFilePreviewKeepsToTheReadRules(t *testing.T) {
 	if text.Kind != "text" || text.Text != "ordinary\n" {
 		t.Errorf("ASSERTION: an ordinary file did not preview: %+v", text)
 	}
+
+	// The stat of a folder's rows that quick look asks for: a name in the
+	// folder comes back, and a name that leaves the folder or is not there
+	// does not. A folder the link may not read is refused whole.
+	var stats struct {
+		Infos []struct {
+			Name string `json:"name"`
+			Size int64  `json:"size"`
+		} `json:"infos"`
+	}
+	dialHostVerbs(t, base).must("file-stat", map[string]any{"path": "~/Downloads/tuios",
+		"names": []string{"notes.txt", "../outside.txt", "../../.ssh/id_ed25519", "missing.txt"}}, &stats)
+	record["file-stat names"] = stats
+	if len(stats.Infos) != 1 || stats.Infos[0].Name != "notes.txt" || stats.Infos[0].Size != int64(len("ordinary\n")) {
+		t.Errorf("ASSERTION: a stat of names in the folder answered %+v, want notes.txt of 9 bytes only", stats.Infos)
+	}
+	c := dialHostVerbs(t, base)
+	raw, err := c.call("file-stat", map[string]any{"path": "~/.ssh", "names": []string{"id_ed25519"}})
+	record["file-stat ~/.ssh"] = map[string]any{"error": errString(err), "answer": string(raw)}
+	if !forbidden(err) {
+		t.Errorf("ASSERTION: a stat of names in ~/.ssh over the link was not refused as forbidden: %v %s", err, raw)
+	}
+	_ = c.conn.Close()
 	if b, _ := os.ReadFile(key); string(b) != dummyKeyMarker {
 		t.Errorf("ASSERTION: the dummy key changed: %q", b)
 	}
@@ -327,6 +357,95 @@ func TestFilePreviewNeedsTheFilesCapability(t *testing.T) {
 	saveTransferArtifact(t, "file-preview-list-only", map[string]any{"error": errString(err), "answer": string(raw)})
 	if !forbidden(err) || strings.Contains(string(raw), "not for the hub") {
 		t.Fatalf("ASSERTION: a list-only link previewed a file's bytes: %v %s", err, raw)
+	}
+}
+
+// TestFilePreviewRunOnAHost sets a previewer in build's own config.toml.
+// file-preview on build names it for a.note, and file-preview-run runs it
+// there with the width the hub asked for. The hub sends no command: a name
+// build does not have runs nothing. A link that allows files but not open
+// may preview the file and may not run its previewer.
+//
+// NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md):
+//   - with needOpenBit cut from file-preview-run's link need, the test fails
+//     at "a link without open ran a previewer".
+func TestFilePreviewRunOnAHost(t *testing.T) {
+	for _, open := range []bool{true, false} {
+		base := t.TempDir()
+		remote := remoteMachine(t)
+		farHome := xdgDir(remote, "HOME")
+		script := writeScript(t, filepath.Join(remote, "bin"), "far.sh", "printf 'FAR %s %s\\n' \"$1\" \"$2\"\n")
+		hold := writeScript(t, filepath.Join(remote, "bin"), "hold.sh", "echo $$ > \"$1\"\nexec sleep 25\n")
+		holdPID := filepath.Join(remote, "hold.pid")
+		policy := relayFilesPolicy
+		if !open {
+			policy = "[hosts.\"*\"]\nallow = [\"list\", \"files\"]\n"
+		}
+		writeRemoteConfig(t, remote, policy+"\n[[quick_look.previewer]]\nname = \"far\"\nmatch = [\"*.note\"]\ncommand = [\""+script+"\", \"{name}\", \"{width}\"]\n\n[[quick_look.previewer]]\nname = \"hold\"\nmatch = [\"*.hold\"]\ncommand = [\""+hold+"\", \""+holdPID+"\"]\ntimeout = \"30s\"\n")
+		writeFarFile(t, filepath.Join(farHome, "work", "a.hold"), "hold\n", 0o644)
+		writeFarFile(t, filepath.Join(farHome, "work", "a.note"), "far note\n", 0o644)
+		hubWithFileHost(t, base, remote, writeFakeSSHTo(t, base, remote))
+		far := dialHostVerbs(t, base)
+		record := map[string]any{"open": open}
+
+		var pre struct {
+			Kind       string   `json:"kind"`
+			Previewers []string `json:"previewers"`
+		}
+		far.must("file-preview", map[string]any{"path": "~/work/a.note"}, &pre)
+		record["file-preview"] = pre
+		if len(pre.Previewers) != 1 || pre.Previewers[0] != "far" {
+			t.Fatalf("ASSERTION: file-preview on build names the previewers %v, want [far]", pre.Previewers)
+		}
+		if !open {
+			raw, err := far.call("file-preview-run", map[string]any{"path": "~/work/a.note", "width": 50})
+			record["run"] = map[string]any{"error": errString(err), "answer": string(raw)}
+			if !forbidden(err) || strings.Contains(string(raw), "FAR") {
+				t.Fatalf("ASSERTION: a link without open ran a previewer: %v %s", err, raw)
+			}
+			saveTransferArtifact(t, "file-preview-run-no-open", record)
+			continue
+		}
+		var got struct {
+			Previewers []string `json:"previewers"`
+			Run        *struct {
+				Name string `json:"name"`
+				Data []byte `json:"data"`
+				Exit int    `json:"exit"`
+			} `json:"run"`
+		}
+		far.must("file-preview-run", map[string]any{"path": "~/work/a.note", "width": 50}, &got)
+		record["run"] = got
+		if got.Run == nil || got.Run.Name != "far" || string(got.Run.Data) != "FAR a.note 50\n" {
+			t.Fatalf("ASSERTION: the previewer did not run on build with the width asked: %+v", got.Run)
+		}
+		var none struct {
+			Run *struct{} `json:"run"`
+		}
+		far.must("file-preview-run", map[string]any{"path": "~/work/a.note", "name": "not-there"}, &none)
+		if none.Run != nil {
+			t.Fatalf("ASSERTION: a previewer name build does not have ran something")
+		}
+		// The verb takes no command: a caller cannot name one.
+		if raw, err := far.call("file-preview-run", map[string]any{"path": "~/work/a.note", "command": []string{"touch", "x"}}); err == nil {
+			t.Fatalf("ASSERTION: file-preview-run took a command from the caller: %s", raw)
+		}
+		// A caller that leaves ends the run on build: quick look leaves when
+		// you move to another file.
+		gone := dialHostVerbs(t, base)
+		line, _ := json.Marshal(map[string]any{"id": 1, "verb": "file-preview-run", "params": map[string]any{"path": "~/work/a.hold"}})
+		if _, err := gone.conn.Write(append(line, '\n')); err != nil {
+			t.Fatal(err)
+		}
+		pid, _ := strconv.Atoi(strings.TrimSpace(waitFileHas(t, holdPID, "the hold previewer started on build", uiTimeout, func(s string) bool { return strings.HasSuffix(s, "\n") })))
+		_ = gone.conn.Close()
+		waitTextOf(t, "the previewer on build still runs after the caller left", uiTimeout, func() string {
+			if syscall.Kill(pid, 0) != nil {
+				return "gone"
+			}
+			return "running"
+		}, func(s string) bool { return s == "gone" })
+		saveTransferArtifact(t, "file-preview-run-on-a-host", record)
 	}
 }
 

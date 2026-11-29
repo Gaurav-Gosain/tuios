@@ -248,11 +248,30 @@ func (m *OS) GetDockbarContentYPosition() int {
 
 // GetTimeYPosition returns the Y position of the time display
 func (m *OS) GetTimeYPosition() int {
-	if m.Settings.DockbarPosition == "top" {
+	if m.badgeOnBottomRow() {
 		return m.Height - 1
 	}
-
 	return 0
+}
+
+// badgeY is the row the floating badge of kind sits on. An armed leader
+// with a full dock goes on the dock's rule row, the dock's own chrome. On the
+// panes' edge row it covered the focused pane's title for every dock that
+// lists no mode pill.
+func (m *OS) badgeY(kind badgeKind) int {
+	if kind == badgeLeader && m.Settings.DockbarPosition != "hidden" && m.Settings.DockHeight() >= 2 {
+		if m.Settings.DockbarPosition == "top" {
+			return m.Settings.DockHeight() - 1
+		}
+		return m.Height - m.Settings.DockHeight()
+	}
+	return m.GetTimeYPosition()
+}
+
+// badgeOnBottomRow reports whether the floating badge sits on the screen's
+// last row, which it does when the dock has the first.
+func (m *OS) badgeOnBottomRow() bool {
+	return m.Settings.DockbarPosition == "top"
 }
 
 // GetUsableHeight returns the usable height excluding the dock. Auto-hide
@@ -447,6 +466,13 @@ func (m *OS) OwnLayoutReserve() session.LayoutReserve {
 	default:
 		r.Bottom = m.Settings.DockHeight()
 	}
+	if m.badgeRowReserved() {
+		if m.badgeOnBottomRow() {
+			r.Bottom++
+		} else {
+			r.Top++
+		}
+	}
 	return r
 }
 
@@ -470,8 +496,7 @@ func (m *OS) OwnLayoutReserve() session.LayoutReserve {
 func (m *OS) paneReserve() session.LayoutReserve {
 	own := m.OwnLayoutReserve()
 	r := own.Max(m.SessionReserve)
-	if m.DaemonClient == nil || m.DaemonClient.SessionWindowSize() != config.WindowSizeLatest ||
-		!m.DaemonClient.ViewChrome() {
+	if m.DaemonClient == nil || m.DaemonClient.SessionWindowSize() != config.WindowSizeLatest {
 		return r
 	}
 	if m.widthDiffers() {

@@ -49,6 +49,9 @@ func (t *GhosttyTerminal) observeCtrl(b byte) {
 }
 
 func (t *GhosttyTerminal) observeESC(inter, final byte) {
+	if final == 'c' && inter == 0 {
+		t.modesDirty = true
+	}
 	switch inter {
 	case '(', ')', '*', '+':
 		// The library has US ASCII, the UK set and DEC special graphics,
@@ -122,7 +125,9 @@ func (t *GhosttyTerminal) resetShadowState() {
 	t.modifyOtherKeys.Store(0)
 	t.semanticMarkers.Clear()
 	// The library puts the default tab stops back and clears the title.
-	// The title stack and the icon name are kept here, so they go too.
+	// The title stack and the icon name are kept here, so they go too. The
+	// OSC 1 name (explicitIcon) stays, as it does on the pure Go emulator,
+	// so a reset does not take a workspace's label away.
 	t.tabstops = uv.DefaultTabStops(t.width)
 	t.iconName = ""
 	t.titleStack = nil
@@ -146,6 +151,9 @@ func (t *GhosttyTerminal) softResetShadowLocked() {
 }
 
 func (t *GhosttyTerminal) observeCSI(prefix, inter, final byte, params []byte) {
+	if final == 'h' || final == 'l' || (final == 'p' && inter == '!') || (prefix == '?' && (final == 'r' || final == 's')) {
+		t.modesDirty = true
+	}
 	switch {
 	case final == 'r' && prefix == 0 && inter == 0:
 		// DECSTBM. Empty params reset to the full screen. The library
@@ -519,8 +527,21 @@ func (t *GhosttyTerminal) handleOSC(number int, payload []byte) bool {
 	case 0, 1:
 		// The icon name, which the library does not keep. OSC 0 sets the
 		// title as well, and the library takes that part.
-		if _, name, ok := bytes.Cut(payload, []byte{';'}); ok {
-			t.iconName = sanitiseTitle(name)
+		if _, raw, ok := bytes.Cut(payload, []byte{';'}); ok {
+			name := sanitiseTitle(raw)
+			t.iconName = name
+			explicit := number == 1
+			if explicit {
+				t.explicitIcon = name
+			}
+			t.queue(func(cb Callbacks) {
+				if cb.IconName != nil {
+					cb.IconName(name)
+				}
+				if explicit && cb.ExplicitIconName != nil {
+					cb.ExplicitIconName(name)
+				}
+			})
 		}
 		return true
 	case 4, 104, 10, 11, 12, 110, 111, 112:
@@ -648,7 +669,13 @@ func (t *GhosttyTerminal) handleSemanticZoneOSC(payload []byte) {
 	default:
 		return
 	}
-	curX, curY := t.cursorLocked()
+	// The library's own cursor: the scanner hands the library every byte
+	// before this sequence ahead of this hook, so it is current, and reading
+	// it costs two calls where syncing the shadow grid for it cost a
+	// render-state update and a copy of every dirty row, at every mark.
+	cx, _ := t.term.CursorX()
+	cy, _ := t.term.CursorY()
+	curX, curY := int(cx), int(cy)
 	absLine := t.scrollbackLenLocked() + curY
 
 	exitCode := -1
@@ -669,9 +696,7 @@ func (t *GhosttyTerminal) handleSemanticZoneOSC(payload []byte) {
 		ExitCode: exitCode,
 	}
 	if subCmd == 'C' {
-		if bMarker := t.semanticMarkers.Last(MarkerCommandStart); bMarker != nil {
-			marker.CapturedText = extractCommandTextFrom(t.readerNoLock(), bMarker.AbsLine, bMarker.Col, absLine)
-		}
+		marker.CapturedText = captureCommandText(t.semanticMarkers, ghosttyMarkReader{t}, absLine)
 	}
 	t.semanticMarkers.Add(marker)
 	// Queued like every other callback of this backend, so it runs in order

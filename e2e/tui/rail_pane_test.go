@@ -112,6 +112,11 @@ func TestRailPaneSection(t *testing.T) {
 	waitRailShows(t, term, "SZ 8 27", "the program sized to the rail")
 	snap("rail-pane")
 
+	// tuios ls does not call the rail pane a scratch pane.
+	if ls, err := tuiosCLI(t, base, "ls"); err != nil || strings.Contains(ls, "scratch") {
+		t.Fatalf("ASSERTION: tuios ls names the rail pane a scratch pane: %v\n%s", err, ls)
+	}
+
 	// One pane in the layout, and the rail pane only when asked for. Tiling
 	// is on, so a rail pane the tiler counted would halve the main pane.
 	if out, err := tuiosCLI(t, base, "set-layout", "-s", "e2e", "--tiling", "true"); err != nil {
@@ -152,7 +157,6 @@ func TestRailPaneSection(t *testing.T) {
 
 	// A click gives the pane the keyboard, and a typed line reaches it.
 	mouseClick(t, term, 5, size+1, tuitest.MouseLeft, 0)
-	time.Sleep(insertGuard)
 	if err := term.SendKeys("hello", tuitest.Enter); err != nil {
 		t.Fatalf("type into the rail pane: %v", err)
 	}
@@ -160,10 +164,9 @@ func TestRailPaneSection(t *testing.T) {
 	snap("rail-pane-typed")
 
 	// alt+esc gives the keyboard back: what is typed next is not the pane's.
-	if err := term.SendKeys(tuitest.Alt(tuitest.Esc)); err != nil {
-		t.Fatalf("leave the rail pane: %v", err)
-	}
-	time.Sleep(insertGuard)
+	// Nothing on screen says the rail pane let go, so alt+esc goes as its own
+	// press, apart from the keys after it, as a person types it.
+	sendKeys(t, term, tuitest.Alt(tuitest.Esc))
 	if err := term.SendKeys("i", "zzz", tuitest.Enter); err != nil {
 		t.Fatalf("type into the main pane: %v", err)
 	}
@@ -175,10 +178,7 @@ func TestRailPaneSection(t *testing.T) {
 	// Hiding the rail leaves the program running. Shown again, the counter
 	// goes on from where it was.
 	before := railTick(term.Screen())
-	if err := term.SendKeys(tuitest.Alt(tuitest.Esc)); err != nil {
-		t.Fatalf("back to window mode: %v", err)
-	}
-	time.Sleep(insertGuard)
+	leaveTerminalMode(t, term)
 	if err := term.SendKeys(tuitest.Ctrl('b'), "b"); err != nil {
 		t.Fatalf("hide the rail: %v", err)
 	}
@@ -191,4 +191,43 @@ func TestRailPaneSection(t *testing.T) {
 		t.Fatalf("the counter did not go on from %d after the rail came back: %v\n%s", before, err, term.Snapshot())
 	}
 	snap("rail-pane-shown-again")
+}
+
+// TestRailPaneArrivalSaysNothing: the rail pane is no window the person made,
+// so its arrival puts no "Window created" notice on the dock. It arrives on a
+// push soon after an attach, and the notice it raised covered "Window
+// management mode" from the alt+esc sent just before: TestRailPaneSection
+// waited for that text and failed on CI when the push came second.
+//
+// The pane is made here with the rail-pane verb after the client has settled,
+// which is the order CI hit, every time.
+//
+// Negative control: with windowCountForNotice and panesMadeForNotice counting
+// the rail pane again, the dock says "Window created (2 total)" and the
+// stayTrue fails.
+func TestRailPaneArrivalSaysNothing(t *testing.T) {
+	config := "[appearance.sidebar]\nenabled = true\nposition = \"left\"\nwidth = 28\n"
+	term, base := railClient(t, "e2e", config, startOpts{cols: 120, rows: 40})
+	params := `{"session":"e2e","key":"sleep 600","command":["sleep","600"],"width":27,"height":8}`
+	if out, err := tuiosCLI(t, base, "call", "rail-pane", params); err != nil {
+		t.Fatalf("make the rail pane: %v\n%s", err, out)
+	}
+	if all := railPaneWindows(t, base, true); len(all) != 2 {
+		t.Fatalf("list-windows --rail lists %d windows after the rail-pane call, want 2: %v", len(all), all)
+	}
+	// The frame is kept whichever way it goes: the dock on a failure, the
+	// dock after two quiet seconds on a pass.
+	frames := artifactDir(t)
+	snap := func() {
+		saveArtifact(t, term, frames, "rail-pane-arrived")
+		savePNG(t, term.Screen(), shot.XTermPalette(), frames, "rail-pane-arrived")
+	}
+	stayTrue(t, "the dock says no window was created for the rail pane", 2*time.Second, func() (bool, string) {
+		if strings.Contains(term.Screen().Text(), "Window created") {
+			snap()
+			return false, term.Snapshot()
+		}
+		return true, ""
+	})
+	snap()
 }

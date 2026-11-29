@@ -8,6 +8,8 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/Gaurav-Gosain/tuios/internal/shquote"
+
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -34,6 +36,12 @@ import (
 //     does not, since what it types runs with the target's grants, and not
 //     into a pane waiting on a prompt unless it holds respond
 //     (holdTypingTarget).
+//   - mail: leave mail with send-agent-message in any session on this
+//     daemon, by session and window or by selector, as the pane itself
+//     (holdMailSend), and list the agent panes of every session to address
+//     it, names, harness and state only (holdMailListing). It types into
+//     nothing, and its mail wakes the recipient only with the fixed line
+//     (queueOriginRefusal).
 //   - fan: what write does, in the sessions of its fan group and the ones it
 //     launched, and start agents with fan and start-agent.
 //   - respond: answer an on-screen prompt with respond, without the person's
@@ -47,8 +55,8 @@ import (
 //     on the card it holds; remove-task needs admin.
 //   - admin: everything else a pane could do before grants existed, which is
 //     every verb on every session, the listings across sessions, and the
-//     binary protocol (attach, input). It implies read, write, fan, files and
-//     task.
+//     binary protocol (attach, input). It implies read, write, mail, fan,
+//     files and task.
 //
 // Every pane may also report its own state, meta and conversation id, ask
 // the person as itself, hold its own approval prompt, and call the verbs that
@@ -86,8 +94,9 @@ import (
 // tests, and is then treated as the person, as human_origin.go explains for
 // the same checks.
 
-// Grants is a set of pane grants.
-type Grants uint8
+// Grants is a set of pane grants. It is kept and sent by name (Names), never
+// as a number, so a bit's place is free to change.
+type Grants uint16
 
 // The grants, one bit each.
 const (
@@ -107,6 +116,9 @@ const (
 	// plugin holds it, so it is not in config.PaneGrantNames. See
 	// plugin_grants.go.
 	GrantUI
+	// GrantMail leaves mail in any session on this daemon and lists the
+	// agent panes of every session to address it. See holdMailSend.
+	GrantMail
 )
 
 // grantNameUI is the name of GrantUI in a plugin's manifest.
@@ -118,6 +130,7 @@ const grantNone = "none"
 var grantByName = map[string]Grants{
 	config.PaneGrantRead:    GrantRead,
 	config.PaneGrantWrite:   GrantWrite,
+	config.PaneGrantMail:    GrantMail,
 	config.PaneGrantFan:     GrantFan,
 	config.PaneGrantRespond: GrantRespond,
 	config.PaneGrantFiles:   GrantFiles,
@@ -158,7 +171,7 @@ func parseGrantsParam(names []string) (Grants, *verbError) {
 // expand adds what admin implies.
 func (g Grants) expand() Grants {
 	if g&GrantAdmin != 0 {
-		g |= GrantRead | GrantWrite | GrantFan | GrantFiles | GrantTask | GrantUI
+		g |= GrantRead | GrantWrite | GrantMail | GrantFan | GrantFiles | GrantTask | GrantUI
 	}
 	return g
 }
@@ -497,28 +510,36 @@ func (d *Daemon) hostedPaneOfPeer(cs *connState) string {
 	if d.approvalPeer.Load() != nil || cs.peerPID <= 0 || !d.connFromPane(cs) {
 		return ""
 	}
-	pids := make(map[int]string)
 	d.hostedPanesMu.Lock()
-	for id, hp := range d.hostedPanes {
-		if hp.cmd != nil && hp.cmd.Process != nil {
-			pids[hp.cmd.Process.Pid] = id
-		}
-	}
+	none := len(d.hostedPanes) == 0
 	d.hostedPanesMu.Unlock()
-	if len(pids) == 0 {
+	if none {
 		return ""
 	}
-	for cur, depth := cs.peerPID, 0; depth < paneOriginMaxDepth && cur > 1; depth++ {
-		if id, ok := pids[cur]; ok {
-			return id
-		}
-		ppid, _, ok := readProcLineage(cur)
-		if !ok {
-			break
-		}
-		cur = ppid
+	start := uint64(0)
+	if cs.peerStartOK {
+		start = cs.peerStart
+	}
+	if w := d.spawnRootOf(cs.peerPID, start, true); w.found && w.root.kind == spawnHosted {
+		return w.root.id
 	}
 	return ""
+}
+
+// hookOfPeer reports whether the caller on cs is a daemon hook: the shell of a
+// hook running now, or a process that shell started. Its nearest spawn root
+// (spawn_trust.go) is a hook shell, matched by the start time it had, so a
+// pid reused after a hook exits is never a hook. It is asked only for a
+// caller placed in no pane.
+func (d *Daemon) hookOfPeer(cs *connState) bool {
+	if cs == nil || cs.viaLink || cs.peerPID <= 0 || !cs.peerStartOK || d.approvalPeer.Load() != nil {
+		return false
+	}
+	if !d.connFromPane(cs) || cs.fromPaneWhy == paneOriginEnv || d.peerChanged(cs) {
+		return false
+	}
+	w := d.spawnRootOf(cs.peerPID, cs.peerStart, false)
+	return w.found && w.root.kind == spawnHook
 }
 
 // paneWriteReach reports why the pane may not type into session target, or ""
@@ -682,7 +703,7 @@ func grantForbidden(verb string, pa *paneAuth, why string) *verbError {
 	}
 	target := "-w " + shortWindowID(pa.window)
 	if pa.session != "" {
-		target = "-s " + cliWord(pa.session) + " " + target
+		target = "-s " + shquote.Word(pa.session) + " " + target
 	}
 	source := "the default of [agents.permissions]"
 	if pa.explicit {
@@ -762,8 +783,28 @@ func (d *Daemon) checkGrants(cs *connState, verb string, params json.RawMessage)
 		}
 		return nil, deny("the pane runs here for another machine and has no session on this one; its reports go to that machine")
 	}
+	// A pane with fan closes and waits for the panes it started (own_tree.go).
+	if out, verr, ok := d.holdToOwnTree(verb, pa, params, deny); ok {
+		return out, verr
+	}
 	if readsBuffers(verb) && !pa.grants.Has(GrantRead) {
 		return nil, deny(verb + " reads the paste buffers, which needs the read grant")
+	}
+	if pa.grants.Has(GrantMail) && pa.inPane() && pa.session != "" {
+		// Mail reaches every session of this daemon, as the pane itself,
+		// and the listing that addresses it (mail_grant.go).
+		switch verb {
+		case "send-agent-message":
+			return d.holdMailSend(pa, params, deny)
+		case "take-hold", "release-hold":
+			// A hold names no session. The handler holds a pane to its
+			// own holds, and another's needs admin (holds.go).
+			return params, nil
+		case "list-agents":
+			if out, verr, held := d.holdMailListing(pa, params, deny); held {
+				return out, verr
+			}
+		}
 	}
 	var reach func(target string) string
 	switch kind {
@@ -1181,10 +1222,9 @@ func (d *Daemon) typingRefusal(pa *paneAuth, target WindowState, blockedChecked 
 // typingAllowBlockedParam is the allow_blocked parameter of the verbs in
 // paneTypingVerbs.
 var typingAllowBlockedParam = verbParam{
-	Name:        "allow_blocked",
-	Type:        "bool",
-	Description: "From a pane, type into a pane on needs_input instead of refusing with agent_blocked. What is typed then answers its prompt, which also needs the respond grant. The person, outside every pane, is not held.",
-	Default:     "false",
+	Name:    "allow_blocked",
+	Type:    "bool",
+	Default: "false",
 }
 
 // paneTypingVerbs are the typing verbs that type into a pane on needs_input
@@ -1503,10 +1543,9 @@ func (d *Daemon) launchGrants(cs *connState, requested []string) (*Grants, *verb
 
 // grantsParam is the grants parameter of the verbs that start a pane.
 var grantsParam = verbParam{
-	Name:        "grants",
-	Type:        "[]string",
-	Description: "What the new pane may do through tuios: read, write, fan, respond, admin, or none. Omit for the default of [agents.permissions], or, from a pane without admin, the calling pane's own grants. A pane may give only what it holds, and admin does not include respond. A window on another machine holds what that machine gives it.",
-	Accepted:    grantAccepted,
+	Name:     "grants",
+	Type:     "[]string",
+	Accepted: grantAccepted,
 }
 
 // permissionMode names the permission mode.

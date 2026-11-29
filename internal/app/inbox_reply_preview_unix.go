@@ -4,6 +4,7 @@ package app
 
 import (
 	"fmt"
+	"image"
 	"slices"
 )
 
@@ -61,10 +62,14 @@ func (m *OS) flushReplyPreviewForFrame() {
 		want = append(want, pl)
 		want = m.quickLookStripPlacements(want)
 	}
+	if m.replyPixelsReady() {
+		want = m.quickLookMDPlacements(want)
+	}
 	if pl, ok := m.pastePreviewPlacement(); ok && m.replyPixelsReady() {
 		want = append(want, pl)
 	}
 	want = m.threadImagePlacements(want)
+	want = m.kbPreviewPlacements(want)
 	if m.previewResizing() {
 		want = nil
 	}
@@ -103,10 +108,12 @@ func (m *OS) flushReplyPreviewForFrame() {
 		next[at] = pl
 		if was, drawn := p.shown[at]; drawn && was == pl {
 			continue
-		} else if drawn {
+		} else if drawn && was.crop.Empty() && pl.crop.Empty() {
 			buf = appendKittyUnplace(buf, at.img, at.placement)
 		}
-		buf = appendKittyPlaceRows(buf, at.img, at.placement, pl.x, pl.y, pl.cols, pl.rows, pl.skip, pl.key.rows, pic.w, pic.h)
+		// A zoom or a pan step places the picture again under the same id,
+		// which replaces the placement: one command a step.
+		buf = appendPreviewPlace(buf, at, pl, pic.w, pic.h)
 	}
 	for at := range p.shown {
 		if _, kept := next[at]; !kept {
@@ -144,6 +151,7 @@ func (p *replyPreview) flushPlaceholders(buf []byte, want []previewPlacement) []
 		}
 		drawn[pl.key] = true
 		if ph := p.ph[pl.key]; ph != nil {
+			ph.box = pl.box
 			buf = p.sendPlaceholder(buf, pl.key, ph)
 		}
 	}
@@ -160,8 +168,10 @@ func (p *replyPreview) flushPlaceholders(buf []byte, want []previewPlacement) []
 }
 
 // sendPlaceholder uploads a placeholder picture and makes its virtual
-// placement, each once. A picture still being prepared waits for the next
-// frame. Call it with p.mu held.
+// placement, each once. A new cell box places it again under the same id,
+// which replaces the virtual placement: the picture is not sent again. A
+// picture still being prepared waits for the next frame. Call it with p.mu
+// held.
 func (p *replyPreview) sendPlaceholder(buf []byte, k previewKey, ph *placeholderPic) []byte {
 	pic := p.pics[k]
 	if pic == nil || len(pic.png) == 0 {
@@ -171,9 +181,10 @@ func (p *replyPreview) sendPlaceholder(buf []byte, k previewKey, ph *placeholder
 		buf = appendKittyTransmitPNG(buf, ph.id, pic.png)
 		ph.up, ph.placed = true, false
 	}
-	if !ph.placed {
-		buf = fmt.Appendf(buf, "\x1b_Ga=p,U=1,i=%d,p=%d,c=%d,r=%d,q=2\x1b\\", ph.id, placeholderVirtual, k.cols, k.rows)
-		ph.placed = true
+	cols, rows := ph.cells(k)
+	if !ph.placed || ph.placedAt != image.Pt(cols, rows) {
+		buf = fmt.Appendf(buf, "\x1b_Ga=p,U=1,i=%d,p=%d,c=%d,r=%d,q=2\x1b\\", ph.id, placeholderVirtual, cols, rows)
+		ph.placed, ph.placedAt = true, image.Pt(cols, rows)
 	}
 	return buf
 }
@@ -251,7 +262,16 @@ func (p *replyPreview) hostErased(kept bool) []byte {
 		if pic := p.pics[pl.key]; pic != nil {
 			pw, ph = pic.w, pic.h
 		}
-		buf = appendKittyPlaceRows(buf, at.img, at.placement, pl.x, pl.y, pl.cols, pl.rows, pl.skip, pl.key.rows, pw, ph)
+		buf = appendPreviewPlace(buf, at, pl, pw, ph)
 	}
 	return buf
+}
+
+// appendPreviewPlace places pl, a picture pw by ph pixels, under at: the part
+// its crop names when it has one, else the rows it shows.
+func appendPreviewPlace(buf []byte, at previewID, pl previewPlacement, pw, ph int) []byte {
+	if pl.crop.Empty() || pw <= 0 || ph <= 0 {
+		return appendKittyPlaceRows(buf, at.img, at.placement, pl.x, pl.y, pl.cols, pl.rows, pl.skip, pl.key.rows, pw, ph)
+	}
+	return appendKittyPlaceSrc(buf, at.img, at.placement, pl.x, pl.y, pl.cols, pl.rows, quickLookCropRect(pl.crop, pw, ph))
 }

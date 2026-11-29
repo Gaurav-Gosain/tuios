@@ -173,7 +173,12 @@ const (
 	// off, on or agents, State is held or released, Working is the number of
 	// working agent panes on this machine, and Reason says why the machine
 	// could not be held awake, when it could not. It names no session.
-	EventKeepAwake  = "keep-awake"
+	EventKeepAwake = "keep-awake"
+	// EventTheme is the theme a TUI client shows, on each change, previews
+	// from the theme picker included (theme_event.go). Theme carries the id,
+	// the background, whether it is light and whether it is a preview. It
+	// reaches only a subscriber that names it in types.
+	EventTheme      = "theme"
 	EventSubscribed = "subscribed" // subscribe ack result type
 )
 
@@ -292,6 +297,10 @@ type streamEvent struct {
 	Working *int `json:"working,omitempty"`
 	// Path is a worktree-removed event's folder.
 	Path string `json:"path,omitempty"`
+	// Theme is a theme event's theme.
+	Theme *ThemeEvent `json:"theme,omitempty"`
+	// Hold is a hold-changed event's hold (holds.go).
+	Hold *HoldRow `json:"hold,omitempty"`
 
 	// relayed marks an event copied from a linked host's own stream. It is
 	// delivered only to a subscriber that asked for other machines' events,
@@ -483,7 +492,7 @@ func (f eventFilter) match(ev streamEvent) bool {
 // optInEventTypes are the event types a subscription receives only when its
 // types filter names them. They arrive at the speed an agent works rather
 // than the speed a person does.
-var optInEventTypes = map[string]bool{EventLayoutChanged: true, EventWindowForeground: true, EventWindowCwd: true, EventAgentActivity: true, EventTranscript: true, EventTransferProgress: true, EventTransferFile: true, EventTML: true, EventTMLSurface: true, EventOptionSet: true}
+var optInEventTypes = map[string]bool{EventLayoutChanged: true, EventWindowForeground: true, EventWindowCwd: true, EventAgentActivity: true, EventTranscript: true, EventTransferProgress: true, EventTransferFile: true, EventTML: true, EventTMLSurface: true, EventOptionSet: true, EventTheme: true}
 
 // admitsOutput reports whether the filter lets output events through, which
 // decides whether a resume can be exact: output events are not kept for replay.
@@ -527,10 +536,13 @@ type eventHub struct {
 	// ringStart. evictedSeq is the seq of the newest event pushed out of it, so
 	// the ring holds every retained event after evictedSeq. lastOutputSeq is
 	// the seq of the newest output event, which the ring does not keep, and
-	// lastActivitySeq the same for agent-activity events.
+	// lastActivitySeq the same for agent-activity events. The ring grows to
+	// ringCap as events arrive: lifecycle events come at human speed, and an
+	// idle daemon kept 1.8 MB of empty slots allocated up front. Every slot of
+	// ring holds an event. While it grows, ringStart is 0.
 	ring            []streamEvent
+	ringCap         int
 	ringStart       int
-	ringLen         int
 	evictedSeq      uint64
 	lastOutputSeq   uint64
 	lastActivitySeq uint64
@@ -564,9 +576,9 @@ func newEventHubSize(ringSize int) *eventHub {
 		ringSize = 1
 	}
 	return &eventHub{
-		subs:   make(map[*eventSub]struct{}),
-		bootID: newBootID(),
-		ring:   make([]streamEvent, ringSize),
+		subs:    make(map[*eventSub]struct{}),
+		bootID:  newBootID(),
+		ringCap: ringSize,
 	}
 }
 
@@ -660,7 +672,7 @@ func (h *eventHub) replayLocked(filter eventFilter, from resumePoint) []streamEv
 		filter.types[EventTMLSurface] && h.lastTMLSurfaceSeq > from.afterSeq:
 		out = append(out, gap(GapNotRetained))
 	}
-	for i := range h.ringLen {
+	for i := range len(h.ring) {
 		ev := h.ring[(h.ringStart+i)%len(h.ring)]
 		if ev.Seq > from.afterSeq && filter.match(ev) {
 			out = append(out, ev)
@@ -706,14 +718,18 @@ func (h *eventHub) retain(ev streamEvent) {
 		h.lastTMLSurfaceSeq = ev.Seq
 		return
 	}
-	if h.ringLen == len(h.ring) {
+	if len(h.ring) == h.ringCap {
 		h.evictedSeq = h.ring[h.ringStart].Seq
 		h.ring[h.ringStart] = ev
 		h.ringStart = (h.ringStart + 1) % len(h.ring)
 		return
 	}
-	h.ring[(h.ringStart+h.ringLen)%len(h.ring)] = ev
-	h.ringLen++
+	if len(h.ring) == cap(h.ring) {
+		grown := make([]streamEvent, len(h.ring), min(max(2*cap(h.ring), 16), h.ringCap))
+		copy(grown, h.ring)
+		h.ring = grown
+	}
+	h.ring = append(h.ring, ev)
 }
 
 // bootIdentity returns this daemon start's boot id.

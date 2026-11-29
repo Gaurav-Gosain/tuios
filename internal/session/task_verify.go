@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/childproc"
+	"github.com/Gaurav-Gosain/tuios/internal/guestenv"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -90,6 +91,10 @@ type TaskVerify struct {
 	Tail       string `json:"tail,omitempty"`
 	StartedAt  int64  `json:"started_at"`
 	FinishedAt int64  `json:"finished_at,omitempty"`
+	// Held is the stage a result that ended on a blocked card moves the
+	// card to when the block lifts: review for a pass, todo for a fail.
+	// Empty for any other record.
+	Held string `json:"held,omitempty"`
 }
 
 // verifyResult is how one run ended. Unreached says the command did not run
@@ -355,6 +360,8 @@ func runVerify(ctx context.Context, dir, command string, timeout time.Duration) 
 		cmd = childproc.CommandContext(rctx, "/bin/sh", "-c", command)
 	}
 	cmd.Dir = dir
+	// The environment a pane gets, not the raw one: see guestenv.DaemonChild.
+	cmd.Env = guestenv.DaemonChild()
 	childproc.OwnGroup(cmd)
 	cmd.WaitDelay = verifyWaitDelay
 	out := &tailBuffer{max: verifyKeepBytes}
@@ -409,12 +416,13 @@ func (d *Daemon) applyVerify(sess *Session, id string, token int64, res verifyRe
 			return errNoTaskMove
 		}
 		row = taskRow(sess, st, tk)
+		d.taskEvent(sess, EventTaskChanged, TaskActionVerified, "", reason, row)
 		return nil
 	}) != nil {
 		return
 	}
 	LogBasic("Task %s in session %s: %s", id, sess.Name(), reason)
-	d.publishTask(sess, EventTaskChanged, TaskActionVerified, "", reason, row)
+	d.afterTaskEvent(sess, TaskActionVerified, "", reason, row)
 }
 
 // verifyFailNote is a failed run as a card's note: the exit status or why it
@@ -556,23 +564,21 @@ func (d *Daemon) verbRunTaskVerify(cs *connState, params json.RawMessage) (any, 
 func taskVerifyVerbs() map[string]verbEntry {
 	return map[string]verbEntry{
 		"run-task-verify": {
-			scope:       scopeLaunch,
-			link:        needOpen,
-			description: "Run a board's verify command in the worktree of a pane here, for the card's owner. Only over a link.",
+			scope: scopeLaunch,
+			link:  needOpen,
 			params: []verbParam{
-				{Name: "window", Type: "string", Required: true, Description: "The pane."},
-				{Name: "command", Type: "string", Description: "The shell line."},
-				{Name: "probe", Type: "bool", Description: "Only say if the pane is here.", Default: "false"},
-				{Name: "timeout_ms", Type: "int", Description: "The limit.", Default: "600000"},
+				{Name: "window", Type: "string", Required: true},
+				{Name: "command", Type: "string"},
+				{Name: "probe", Type: "bool", Default: "false"},
+				{Name: "timeout_ms", Type: "int", Default: "600000"},
 			},
 			returns: []verbParam{
-				{Name: "here", Type: "bool", Description: "With probe: the pane is here."},
-				{Name: "exit", Type: "int", Description: "The exit status."},
-				{Name: "note", Type: "string", Description: "Why it did not end."},
-				{Name: "tail", Type: "string", Description: "The end of the output."},
+				{Name: "here", Type: "bool"},
+				{Name: "exit", Type: "int"},
+				{Name: "note", Type: "string"},
+				{Name: "tail", Type: "string"},
 			},
-			examples: []string{`{"id":1,"verb":"run-task-verify","params":{"window":"a1b2c3d4","command":"go test ./...","timeout_ms":600000}}`},
-			handler:  (*Daemon).verbRunTaskVerify,
+			handler: (*Daemon).verbRunTaskVerify,
 		},
 	}
 }

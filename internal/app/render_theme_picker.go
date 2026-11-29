@@ -21,7 +21,7 @@ const (
 // preview by applying (see previewsLive), so its arrows only move.
 var themePickerHints = []overlay.Hint{
 	{Key: "type", Label: "filter"},
-	{Key: "↑↓", Label: "preview"},
+	{Key: hintListMove, Label: "preview"},
 	{Key: overlay.EnterGlyph, Label: "apply"},
 	{Key: "esc", Label: "cancel"},
 }
@@ -39,7 +39,7 @@ var themePickerCommands = []overlay.Hint{
 
 var themePickerServedHints = []overlay.Hint{
 	{Key: "type", Label: "filter"},
-	{Key: "↑↓", Label: "move"},
+	{Key: hintListMove, Label: "move"},
 	{Key: overlay.EnterGlyph, Label: "apply"},
 	{Key: "esc", Label: "cancel"},
 }
@@ -68,21 +68,19 @@ func (m *OS) renderThemePicker() (string, overlay.Geometry, []overlayRowHit) {
 		title += " · " + themeShadeNames[m.ThemePickerShade]
 	}
 	return m.renderLivePicker(livePickerPanel{
-		Title:    title,
-		Query:    m.ThemePickerQuery,
-		Items:    items,
-		Selected: &m.ThemePickerSelected,
-		Scroll:   &m.ThemePickerScroll,
-		Width:    width,
-		Visible:  visible,
-		Hints:    hints,
-		Empty:    "No matching themes",
-		Row:      m.themeRow,
+		Title:   title,
+		Items:   items,
+		List:    &m.themeList,
+		Width:   width,
+		Visible: visible,
+		Hints:   hints,
+		Empty:   "No matching themes",
+		Row:     m.themeRow,
 		Footer: func(pal overlay.Palette) []string {
 			bg := pal.Surface
 			count := overlay.Style(bg).Render(" ")
 			if len(items) > visible {
-				info := lipgloss.Sprintf("%d of %d themes", m.ThemePickerSelected+1, len(items))
+				info := lipgloss.Sprintf("%d of %d themes", m.themeList.Cursor+1, len(items))
 				count = overlay.Style(bg).Foreground(pal.FgMute).Italic(true).Render("  " + info)
 			}
 			if id := m.ThemePickerDelete; id != "" {
@@ -103,10 +101,10 @@ func (m *OS) renderThemePicker() (string, overlay.Geometry, []overlayRowHit) {
 			}
 			strip, _ := overlay.FitHintStrip(commands, width, bg, pal)
 			lines := []string{count, strip}
-			if m.previewsLive() || m.ThemePickerSelected < 0 || m.ThemePickerSelected >= len(items) {
+			if m.previewsLive() || m.themeList.Cursor < 0 || m.themeList.Cursor >= len(items) {
 				return lines
 			}
-			return append([]string{themeSpecimen(items[m.ThemePickerSelected], width, pal)}, lines...)
+			return append([]string{themeSpecimen(items[m.themeList.Cursor], width, pal)}, lines...)
 		},
 	})
 }

@@ -10,8 +10,8 @@ require (
 	golang.org/x/image v0.45.0
 	tuios.dev/plot v0.2.3-0.20261101044251-193bbd706cd8
 	tuios.dev/shot v0.2.0
-	tuios.dev/sketch v0.4.1-0.20261106165743-fef8f8756257
-	tuios.dev/tml v0.1.2-0.20261104012002-e0cf866a6ddb
+	tuios.dev/sketch v0.4.1-0.20261124185855-9f712ffb4bd2
+	tuios.dev/tml v0.1.2-0.20261112200225-e5512e40c8da
 )
 
 require (

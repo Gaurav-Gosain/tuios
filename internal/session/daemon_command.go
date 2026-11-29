@@ -10,8 +10,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/tape"
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
 // daemonOwnedCommands are the commands the daemon executes itself whether or not
@@ -78,8 +80,9 @@ func resolveCommandName(name string, args []string) (string, []string, bool) {
 			return query, args, true
 		}
 	}
-	if tape.IsActionName(name) && len(args) == 0 {
-		return string(tape.CommandTypeAction), []string{name}, true
+	if tape.IsActionName(name) && (len(args) == 0 || strings.HasPrefix(name, config.UserActionPrefix)) {
+		// A user action takes its arguments, key=value, after its name.
+		return string(tape.CommandTypeAction), append([]string{name}, args...), true
 	}
 	return "", nil, false
 }
@@ -107,16 +110,18 @@ func (d *Daemon) handleExecuteCommand(cs *connState, msg *Message) error {
 	}
 	LogBasic("Execute command: found session %s (ID=%s)", session.Name(), session.ID)
 
-	if why := d.refuseTapeTyping(cs, &payload); why != "" {
-		return d.sendCommandResult(cs, payload.RequestID, false, "run-command is refused for this pane: "+why)
-	}
-
 	if payload.TapeScript == "" {
 		canonical, args, ok := resolveCommandName(payload.CommandType, payload.Args)
 		if !ok {
 			return d.sendCommandResult(cs, payload.RequestID, false, unknownCommandMessage(payload.CommandType))
 		}
 		payload.CommandType, payload.Args = canonical, args
+	}
+	// The check runs on the resolved command, as in verbRunCommand. A keymap
+	// action name (paste_buffer, user:NAME) is not a tape name, so checked
+	// before resolution it passed, and then ran as an Action, which types.
+	if why := d.refuseTapeTyping(cs, &payload); why != "" {
+		return d.sendCommandResult(cs, payload.RequestID, false, "run-command is refused for this pane: "+why)
 	}
 	var newWindowEnv []string
 	if payload.SSHFrom != "" && payload.CommandType == "NewWindow" && len(payload.Args) <= 1 {
@@ -483,27 +488,23 @@ func (d *Daemon) handleGetLogs(cs *connState, msg *Message) error {
 // request waits, as a slow daemon would, or refuse it, as a failed request
 // would be.
 //
-// It does anything only with TUIOS_E2E=1 and TUIOS_E2E_HOLD_PANE naming a
-// file, which ordinary runs never set. A file that holds a number of
+// It does anything only with the hold_pane knob naming a file, which ordinary runs never set. A file that holds a number of
 // milliseconds makes each request wait that long, ten seconds at most. A file
 // that holds "refuse" makes each request fail. Messages are read one at a time
 // per connection, so the client's later messages wait behind a held request.
 func paneHoldForTest() error {
-	return holdForTest("TUIOS_E2E_HOLD_PANE")
+	return holdForTest("hold_pane")
 }
 
 // newWindowHoldForTest is paneHoldForTest for the window a client's
-// new-window key asks for, read from TUIOS_E2E_HOLD_NEW_WINDOW.
+// new-window key asks for, read from the hold_new_window knob.
 func newWindowHoldForTest() error {
-	return holdForTest("TUIOS_E2E_HOLD_NEW_WINDOW")
+	return holdForTest("hold_new_window")
 }
 
-// holdForTest is paneHoldForTest with the variable that names the hold file.
-func holdForTest(variable string) error {
-	if os.Getenv("TUIOS_E2E") != "1" {
-		return nil
-	}
-	path := os.Getenv(variable)
+// holdForTest is paneHoldForTest with the knob that names the hold file.
+func holdForTest(knob string) error {
+	path := testknob.String(knob)
 	if path == "" {
 		return nil
 	}

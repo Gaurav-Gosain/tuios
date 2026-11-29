@@ -8,7 +8,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
@@ -50,14 +49,14 @@ type TapeFile struct {
 
 // TapeManagerState holds the state for the tape manager UI
 type TapeManagerState struct {
-	Mode           TapeManagerMode
-	Files          []TapeFile
-	SelectedIndex  int
-	ScrollOffset   int
-	NameBuffer     string // Buffer for naming new tapes
-	DeleteConfirm  bool   // Whether delete is confirmed
-	ErrorMessage   string // Error message to display
-	SuccessMessage string // Success message to display
+	Mode  TapeManagerMode
+	Files []TapeFile
+	// List is the file list's cursor and window.
+	List           listnav.State
+	Name           textedit.Line // the name a new tape is saved under
+	DeleteConfirm  bool          // Whether delete is confirmed
+	ErrorMessage   string        // Error message to display
+	SuccessMessage string        // Success message to display
 	MessageTime    time.Time
 }
 
@@ -163,10 +162,8 @@ func SaveTape(name string, content string) (string, error) {
 // InitTapeManager initializes the tape manager state
 func (m *OS) InitTapeManager() {
 	m.TapeManager = &TapeManagerState{
-		Mode:          TapeManagerList,
-		Files:         []TapeFile{},
-		SelectedIndex: 0,
-		ScrollOffset:  0,
+		Mode:  TapeManagerList,
+		Files: []TapeFile{},
 	}
 }
 
@@ -185,34 +182,7 @@ func (m *OS) RefreshTapeFiles() {
 
 	m.TapeManager.Files = files
 
-	// Adjust selection if necessary
-	if m.TapeManager.SelectedIndex >= len(files) {
-		m.TapeManager.SelectedIndex = max(0, len(files)-1)
-	}
-	m.clampTapeScroll()
-}
-
-// clampTapeScroll keeps ScrollOffset positioned so the selected file stays
-// within the visible window and never scrolls past the end of the list.
-func (m *OS) clampTapeScroll() {
-	tm := m.TapeManager
-	if tm == nil {
-		return
-	}
-
-	if tm.SelectedIndex < tm.ScrollOffset {
-		tm.ScrollOffset = tm.SelectedIndex
-	} else if tm.SelectedIndex >= tm.ScrollOffset+tapeManagerVisibleRows {
-		tm.ScrollOffset = tm.SelectedIndex - tapeManagerVisibleRows + 1
-	}
-
-	maxOffset := max(len(tm.Files)-tapeManagerVisibleRows, 0)
-	if tm.ScrollOffset > maxOffset {
-		tm.ScrollOffset = maxOffset
-	}
-	if tm.ScrollOffset < 0 {
-		tm.ScrollOffset = 0
-	}
+	m.TapeManager.List.Fit(len(files), tapeManagerVisibleRows)
 }
 
 // ToggleTapeManager toggles the tape manager overlay
@@ -225,25 +195,18 @@ func (m *OS) ToggleTapeManager() {
 		m.RefreshTapeFiles()
 		if m.TapeManager != nil {
 			m.TapeManager.Mode = TapeManagerList
-			m.TapeManager.NameBuffer = ""
+			m.TapeManager.Name.Set("")
 			m.TapeManager.DeleteConfirm = false
 		}
 	}
 }
-
-// TapeManagerSelectNext moves selection down
-func (m *OS) TapeManagerSelectNext() { m.TapeManagerMove(1) }
-
-// TapeManagerSelectPrev moves selection up
-func (m *OS) TapeManagerSelectPrev() { m.TapeManagerMove(-1) }
 
 // TapeManagerMove moves the selection by delta under the list rule.
 func (m *OS) TapeManagerMove(delta int) {
 	if m.TapeManager == nil || len(m.TapeManager.Files) == 0 {
 		return
 	}
-	m.TapeManager.SelectedIndex = m.listStep(m.TapeManager.SelectedIndex, delta, len(m.TapeManager.Files))
-	m.clampTapeScroll()
+	m.TapeManager.List.Move(delta, len(m.TapeManager.Files), tapeManagerVisibleRows, m.listWraps(), nil)
 }
 
 // TapeManagerDelete initiates delete confirmation
@@ -261,7 +224,7 @@ func (m *OS) TapeManagerConfirmDeleteAction() {
 		return
 	}
 
-	selected := m.TapeManager.Files[m.TapeManager.SelectedIndex]
+	selected := m.TapeManager.Files[m.TapeManager.List.Cursor]
 	if err := DeleteTapeFile(selected.Path); err != nil {
 		m.TapeManager.ErrorMessage = fmt.Sprintf("Failed to delete: %s", err)
 		m.TapeManager.MessageTime = time.Now()
@@ -292,7 +255,7 @@ func (m *OS) TapeManagerStartRecording() {
 	}
 
 	m.TapeManager.Mode = TapeManagerNaming
-	m.TapeManager.NameBuffer = fmt.Sprintf("recording_%s", time.Now().Format("20060102_150405"))
+	m.TapeManager.Name.Set(fmt.Sprintf("recording_%s", time.Now().Format("20060102_150405")))
 }
 
 // TapeManagerConfirmRecording confirms the name and starts recording
@@ -301,7 +264,7 @@ func (m *OS) TapeManagerConfirmRecording() {
 		return
 	}
 
-	name := strings.TrimSpace(m.TapeManager.NameBuffer)
+	name := strings.TrimSpace(m.TapeManager.Name.String())
 	if name == "" {
 		name = fmt.Sprintf("recording_%s", time.Now().Format("20060102_150405"))
 	}
@@ -365,7 +328,7 @@ func (m *OS) TapeManagerPlaySelected() {
 		return
 	}
 
-	selected := m.TapeManager.Files[m.TapeManager.SelectedIndex]
+	selected := m.TapeManager.Files[m.TapeManager.List.Cursor]
 
 	if m.scriptBusy() {
 		m.TapeManager.ErrorMessage = "A tape is already playing"
@@ -410,7 +373,7 @@ func (m *OS) RenderTapeManager() string {
 	text := func(fg color.Color) func(string) string {
 		return func(s string) string { return overlay.Style(bg).Foreground(fg).Render(s) }
 	}
-	dim, body := text(pal.FgDim), text(pal.Fg)
+	dim := text(pal.FgDim)
 
 	title := "tapes"
 	if m.TapeRecorder != nil && m.TapeRecorder.IsRecording() {
@@ -426,20 +389,19 @@ func (m *OS) RenderTapeManager() string {
 			dim("Name this tape"),
 			"",
 			overlay.Style(bg).Foreground(pal.Accent).Bold(true).Render(overlay.Sigil())+
-				body(truncateString(m.TapeManager.NameBuffer, max(width-4, 1)))+
-				overlay.Cursor(" ", bg, pal.Fg))
+				m.tapeNameField(max(width-4, 1), bg, pal.Fg))
 		hints = []overlay.Hint{{Key: overlay.EnterKey(), Label: "save"}, {Key: "esc", Label: "cancel"}}
 
 	case TapeManagerConfirmDelete:
 		if len(m.TapeManager.Files) > 0 {
-			selected := m.TapeManager.Files[m.TapeManager.SelectedIndex]
+			selected := m.TapeManager.Files[m.TapeManager.List.Cursor]
 			lines = append(lines, text(pal.Warn)("Delete "+selected.Name+"?"))
 			hints = []overlay.Hint{{Key: "y", Label: "delete"}, {Key: "n", Label: "keep"}}
 		}
 
 	case TapeManagerList:
 		hints = []overlay.Hint{
-			{Key: "↑↓", Label: "select"},
+			{Key: hintListMoveLetters, Label: "select"},
 			{Key: overlay.EnterKey(), Label: "play"},
 			{Key: "r", Label: "record"},
 			{Key: "d", Label: "delete"},
@@ -463,7 +425,7 @@ func (m *OS) RenderTapeManager() string {
 
 		rows, trimmed := m.panelBody(len(m.TapeManager.Files), len(lines)+1, width, nil, hints)
 		hints = trimmed
-		startIdx := m.TapeManager.ScrollOffset
+		startIdx := m.TapeManager.List.Scroll
 		endIdx := min(startIdx+rows, len(m.TapeManager.Files))
 
 		for i := startIdx; i < endIdx; i++ {
@@ -497,7 +459,7 @@ const tapeMessageLinger = 3 * time.Second
 // the selection reads as a row rather than as a slab painted around the text.
 func (m *OS) tapeFileRow(i, width int, pal overlay.Palette) string {
 	file := m.TapeManager.Files[i]
-	selected := i == m.TapeManager.SelectedIndex
+	selected := i == m.TapeManager.List.Cursor
 
 	st := overlay.RowState{Cursor: selected, Focused: true}
 	rowBg := pal.Ground(st, pal.Surface)
@@ -513,7 +475,7 @@ func (m *OS) tapeFileRow(i, width int, pal overlay.Palette) string {
 
 	// The name gives way first, then the timestamp: a row that keeps its whole
 	// name at the cost of the panel's edge is not a row anyone can read.
-	size := units.ShortBytes(file.Size)
+	size := units.Bytes(file.Size)
 	stamp := file.Modified.Format("Jan 02 15:04")
 	nameW := max(width-lipgloss.Width(size)-lipgloss.Width(stamp)-6, 6)
 	if width < 40 {
@@ -533,21 +495,6 @@ func (m *OS) tapeFileRow(i, width int, pal overlay.Palette) string {
 	return pal.Row(row+overlay.Style(rowBg).Render(strings.Repeat(" ", gap))+right, width, st, pal.Surface)
 }
 
-func truncateString(s string, maxLen int) string {
-	if maxLen <= 0 {
-		return ""
-	}
-	runes := []rune(s)
-	if len(runes) <= maxLen {
-		return s
-	}
-	// Too small to fit an ellipsis: hard-truncate on a rune boundary.
-	if maxLen <= 3 {
-		return string(runes[:maxLen])
-	}
-	return string(runes[:maxLen-3]) + "..."
-}
-
 // HandleTapeManagerInput handles keyboard input for the tape manager
 func (m *OS) HandleTapeManagerInput(key string) bool {
 	if m.TapeManager == nil {
@@ -556,10 +503,6 @@ func (m *OS) HandleTapeManagerInput(key string) bool {
 
 	switch m.TapeManager.Mode {
 	case TapeManagerNaming:
-		if textedit.IsWordDeleteKey(key) {
-			m.TapeManager.NameBuffer = textedit.DropLastWord(m.TapeManager.NameBuffer)
-			return true
-		}
 		switch key {
 		case "enter":
 			m.TapeManagerConfirmRecording()
@@ -567,20 +510,11 @@ func (m *OS) HandleTapeManagerInput(key string) bool {
 		case "esc":
 			m.TapeManager.Mode = TapeManagerList
 			return true
-		case "backspace":
-			if name := m.TapeManager.NameBuffer; name != "" {
-				// By character, like every other field.
-				_, size := utf8.DecodeLastRuneInString(name)
-				m.TapeManager.NameBuffer = name[:len(name)-size]
-			}
-			return true
-		default:
-			// Add printable characters to buffer
-			if len(key) == 1 && key[0] >= 32 && key[0] <= 126 {
-				m.TapeManager.NameBuffer += key
-				return true
-			}
 		}
+		// The name is a field like every other: caret, word keys, ctrl+u.
+		// A key types its name when it is one printable ASCII character.
+		_, consumed := lineKey(&m.TapeManager.Name, key, "", cleanTapeName)
+		return consumed
 
 	case TapeManagerConfirmDelete:
 		switch key {
@@ -618,4 +552,28 @@ func (m *OS) HandleTapeManagerInput(key string) bool {
 	}
 
 	return false
+}
+
+// tapeNameField draws the tape name with its caret.
+func (m *OS) tapeNameField(width int, bg, fg color.Color) string {
+	before, at, after := m.TapeManager.Name.Parts()
+	return overlay.FieldLine(before, at, after, width, bg, fg)
+}
+
+// TapeNamePaste types a paste at the tape name's caret.
+func (m *OS) TapeNamePaste(s string) {
+	if m.TapeManager != nil && m.TapeManager.Mode == TapeManagerNaming {
+		lineInsert(&m.TapeManager.Name, s, cleanTapeName)
+	}
+}
+
+// cleanTapeName keeps what a tape's name may hold: it is a file name of
+// printable ASCII.
+func cleanTapeName(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r < 32 || r > 126 {
+			return -1
+		}
+		return r
+	}, s)
 }

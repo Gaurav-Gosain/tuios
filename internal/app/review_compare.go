@@ -11,6 +11,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/units"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -74,7 +75,7 @@ func (m *OS) reviewCompareCmd(changes bool, tickGen uint64) tea.Cmd {
 	if changes {
 		r.compare.loading = true
 	}
-	call := m.inboxCaller()
+	call := m.reviewCaller()
 	gen := r.gen
 	return func() tea.Msg {
 		msg := ReviewCompareMsg{Gen: gen, TickGen: tickGen, Changes: changes}
@@ -321,7 +322,7 @@ func (m *OS) reviewVerifyCmd(command string) tea.Cmd {
 	if c == nil || !ok {
 		return nil
 	}
-	call := m.inboxCaller()
+	call := m.reviewCaller()
 	gen := r.gen
 	name := row.Session
 	return func() tea.Msg {
@@ -408,7 +409,7 @@ func (m *OS) ReviewCompareConfirm(yes bool) tea.Cmd {
 		m.reviewNotify(reviewRemoteRefusal, "error", m.Settings.NotificationDuration)
 		return nil
 	}
-	call := m.inboxCaller()
+	call := m.reviewCaller()
 	gen := r.gen
 	return func() tea.Msg {
 		msg := ReviewKeptMsg{Gen: gen, Kept: name}
@@ -528,7 +529,7 @@ func reviewCheckAge(row reviewFanRow, now time.Time) string {
 	if at == 0 {
 		return "-"
 	}
-	return inboxWait(at, now)
+	return units.Waited(at, now)
 }
 
 // reviewCheckColor colours a check by how it went.
@@ -656,7 +657,7 @@ func (m *OS) renderReviewCompare(w, h int, pal overlay.Palette) string {
 	var footer string
 	switch {
 	case c.confirmKeep != "":
-		footer = reviewHints([]overlay.Hint{{Key: "y", Label: "keep it, remove the others"}, {Key: "n", Label: "cancel"}}, inner, pal)
+		footer = m.reviewFooterHints([]overlay.Hint{{Key: "y", Label: "keep it, remove the others"}, {Key: "n", Label: "cancel"}}, inner, pal)
 	case m.review.editor != nil && m.review.editor.kind == reviewEditVerify:
 		footer = m.reviewPromptLine("Run in every attempt: ", m.review.editor.draft, []overlay.Hint{{Key: overlay.EnterGlyph, Label: "run"}, {Key: "esc", Label: "cancel"}}, inner, pal)
 	default:
@@ -665,7 +666,7 @@ func (m *OS) renderReviewCompare(w, h int, pal overlay.Palette) string {
 			hints = append(hints, overlay.Hint{Key: "d", Label: "diff marked"})
 		}
 		hints = append(hints, overlay.Hint{Key: "V", Label: "verify"}, overlay.Hint{Key: "K", Label: "keep"}, overlay.Hint{Key: "esc", Label: "back"})
-		footer = reviewHints(hints, inner, pal)
+		footer = m.reviewFooterHints(hints, inner, pal)
 	}
 	body = append(body, footer)
 	return reviewFrame(w, h, "", body, pal.Accent, pal.Surface)

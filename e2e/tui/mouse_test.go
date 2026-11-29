@@ -339,6 +339,11 @@ func TestTypingWhileScrolledSnapsBackToLiveOutput(t *testing.T) {
 //
 // NEGATIVE CONTROL: measured on the tree before the fix, the pane is back at
 // REMOTE-200-END the moment the first remote key lands.
+//
+// The watch also catches a frame drawn between output landing and the next
+// Update, at an offset derived from a shorter history: the view jumps forward
+// by the lines that just arrived. NEGATIVE_CONTROLS.md has the run that
+// widens that window with HoldScrollAnchorAt left out of renderTerminal.
 func TestARemoteSendKeysLeavesAScrolledPaneScrolled(t *testing.T) {
 	// A daemon session, because send-keys is a verb and needs a daemon to
 	// route it to this client.
@@ -612,7 +617,7 @@ const multiClickAttempts = 3
 //
 // This exists because a test that sends three clicks is not thereby a test of
 // what tuios does with a triple click. A click joins the gesture in progress
-// only if it arrives within internal/input.multiClickInterval of the last one,
+// only if it arrives within mouse.double_click_ms (300 ms by default) of the last one,
 // measured in tuios at the moment it processes the press. The harness cannot
 // control that: it can only put the bytes in the pty and hope tuios is not
 // busy. When it is, the third press lands outside the window, tuios reads a
@@ -669,7 +674,7 @@ func selectByMultiClick(t *testing.T, term *tuitest.Terminal, out *lockedBuffer,
 		}
 		t.Logf("attempt %d: %d clicks at (%d,%d) selected %s rather than %s, so tuios read them "+
 			"as a shorter gesture; the harness lost the race against "+
-			"internal/input.multiClickInterval, re-sending", attempt, n, col, row, got, want)
+			"mouse.double_click_ms (300 ms by default), re-sending", attempt, n, col, row, got, want)
 		// Long enough that the retry's first press cannot join the gesture that
 		// just ended, and that any deferred write the short gesture did produce
 		// has landed before the next baseline is taken.

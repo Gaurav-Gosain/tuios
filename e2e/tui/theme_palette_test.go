@@ -88,7 +88,6 @@ func closeThemePicker(t *testing.T, term *tuitest.Terminal, name string, key tui
 	}, uiTimeout); err != nil {
 		t.Fatalf("the theme picker did not close: %v\n%s", err, term.Snapshot())
 	}
-	time.Sleep(insertGuard)
 }
 
 // TestThemeOffLeavesThePaletteToTheTerminal is the on-screen form of the rule.
@@ -155,7 +154,6 @@ func TestPickerShowsTheUsersOwnSixteen(t *testing.T) {
 	if err := term.SendKeys("l"); err != nil {
 		t.Fatalf("move the rail cursor: %v", err)
 	}
-	time.Sleep(insertGuard)
 	if err := term.SendKeys("c"); err != nil {
 		t.Fatalf("open the accent picker: %v", err)
 	}
@@ -430,6 +428,111 @@ func TestBorderGradientSteps(t *testing.T) {
 
 	sendKeys(t, term, "t")
 	check("tiled")
+}
+
+// TestBorderGradientKeepsPillCaps: with a focused border gradient, the round
+// caps of each pill on a pane's border (the title and the window controls)
+// keep the pill's own fill. The gradient recoloured every cell drawn in the
+// border colour, the caps too, so a mint title pill on boreal had violet caps.
+// It runs at every colour depth, on a focused and an unfocused pane, floating
+// and tiled.
+//
+// How this could pass wrongly: a frame with no pills or no gradient checks
+// nothing, so the test requires eight cap pairs, a title pill and a control
+// pill on each pane, and, above 16 colours, a
+// border in three colours or more.
+// Negative control in NEGATIVE_CONTROLS.md.
+func TestBorderGradientKeepsPillCaps(t *testing.T) {
+	for _, d := range chromeDepths {
+		t.Run(d.name, func(t *testing.T) {
+			base := t.TempDir()
+			writeConfig(t, base, "[appearance]\ntheme = \"boreal\"\nborder_focused_gradient = \"#7cf2c5 #b69cff\"\nborder_gradient_angle = 0\nwindow_title_style = \"pill\"\nwindow_button_style = \"pill\"\n")
+			term := startIn(t, base, startOpts{cols: 120, rows: 30, env: d.env})
+			waitBoot(t, term)
+			// Each pane sets its title, as an editor does, so each carries a
+			// title pill beside its control pill.
+			// The shell builds the title, so "main.go" on screen is the
+			// title and never the echo of the typed line.
+			for range 2 {
+				newWindow(t, term)
+				enterTerminalMode(t, term)
+				typeLine(t, term, `printf '\033]2;%s.go\007' main`)
+				if err := term.WaitForText("main.go", uiTimeout); err != nil {
+					t.Fatalf("the pane title never showed: %v\n%s", err, term.Snapshot())
+				}
+				leaveTerminalMode(t, term)
+			}
+			pal := hostPalette(t, "boreal")
+			check := func(name string) {
+				t.Helper()
+				var pairs int
+				var bad []string
+				var inks int
+				err := term.WaitFor(func(s tuitest.Screen) bool {
+					pairs, bad = pillCapPairs(s)
+					inks = borderInks(s)
+					return pairs >= 8 && len(bad) == 0 && (d.name == "16" || inks >= 3)
+				}, uiTimeout)
+				// The frame is saved before the verdict, so a failing run
+				// leaves the frame that shows the fault.
+				dir := artifactDir(t)
+				saveArtifact(t, term, dir, name)
+				savePNG(t, term.Screen(), pal, dir, name)
+				if err != nil {
+					t.Fatalf("%s: %d cap pairs, %d border colours, caps off their pill: %v\n%s", name, pairs, inks, bad, term.SnapshotStyled())
+				}
+			}
+			check("floating")
+			sendKeys(t, term, "t")
+			check("tiled")
+		})
+	}
+}
+
+// pillCapPairs finds each round pill cap on screen whose inner neighbour has a
+// fill, and returns how many there are and the ones whose ink is not that
+// fill.
+func pillCapPairs(s tuitest.Screen) (pairs int, bad []string) {
+	cols, rows := s.Size()
+	for y := range rows {
+		for x := range cols {
+			c := s.Cell(x, y)
+			in := -1
+			switch c.Content {
+			case "\ue0b6":
+				in = x + 1
+			case "\ue0b4":
+				in = x - 1
+			}
+			if in < 0 || in >= cols {
+				continue
+			}
+			fill := s.Cell(in, y).Bg
+			if fill.Kind == tuitest.ColorDefault {
+				continue
+			}
+			pairs++
+			if c.Fg != fill {
+				bad = append(bad, fmt.Sprintf("(%d,%d) ink %+v fill %+v", x, y, c.Fg, fill))
+			}
+		}
+	}
+	return pairs, bad
+}
+
+// borderInks counts the colours the horizontal border cells on screen are
+// drawn in.
+func borderInks(s tuitest.Screen) int {
+	cols, rows := s.Size()
+	seen := map[tuitest.Color]bool{}
+	for y := range rows {
+		for x := range cols {
+			if c := s.Cell(x, y); c.Content == "─" {
+				seen[c.Fg] = true
+			}
+		}
+	}
+	return len(seen)
 }
 
 // TestThemeEditorEditsAndSaves drives the theme editor the way a person does:
@@ -724,4 +827,82 @@ func TestAfterThemeChangeHookFiresOncePerPick(t *testing.T) {
 		t.Errorf("keep the hook log: %v", err)
 	}
 	saveArtifact(t, term, artifacts, "after-latte")
+}
+
+// TestThemeEditorWrapsAndKeepsEachTabsPlace: the theme editor's list follows
+// appearance.wrap_lists like every list (on by default), so up on the first
+// row goes to the last; and each tab keeps its own cursor, so leaving a tab
+// and coming back finds the row where it was.
+//
+// How this could pass wrongly, written down first:
+//   - The cursor row could be read off another list. It is the row marked
+//     "› " between the editor's title line and its footer.
+//   - Up could seem to wrap because the cursor was not on the first row. The
+//     editor opens on the first row, and the test reads that row before the
+//     key.
+//   - A tab could seem to keep its place because tab did nothing. The cursor
+//     row must change when the next tab shows, then come back.
+//
+// Negative control (NEGATIVE_CONTROLS.md): the R7 5b tip, where the editor
+// clamps at its ends, leaves the cursor on the first row after up.
+func TestThemeEditorWrapsAndKeepsEachTabsPlace(t *testing.T) {
+	base := t.TempDir()
+	writeConfig(t, base, "[appearance]\ntheme = \"nord\"\n")
+	term := startIn(t, base, startOpts{cols: 140, rows: 40, env: []string{"COLORTERM=truecolor"}})
+	waitBoot(t, term)
+	sendKeys(t, term, legacyCtrlP)
+	waitScreen(t, term, "the palette never opened", paletteTitle)
+	sendKeys(t, term, "Edit theme")
+	waitScreen(t, term, "the palette never filtered", "Edit theme")
+	sendKeys(t, term, tuitest.Enter)
+	waitScreen(t, term, "the theme editor never opened", "Edit theme: nord")
+
+	cursor := func(s tuitest.Screen) string {
+		lines := strings.Split(s.Text(), "\n")
+		in := false
+		for _, line := range lines {
+			if strings.Contains(line, "Edit theme: nord") {
+				in = true
+				continue
+			}
+			if !in {
+				continue
+			}
+			if _, after, ok := strings.Cut(line, "› "); ok {
+				return strings.TrimSpace(strings.ReplaceAll(after, "│", " "))
+			}
+		}
+		return ""
+	}
+	settle := func(what string) string {
+		t.Helper()
+		if err := term.WaitStable(uiTimeout); err != nil {
+			t.Fatalf("%s: the screen never settled: %v", what, err)
+		}
+		c := cursor(term.Screen())
+		if c == "" {
+			t.Fatalf("%s: no cursor row in the theme editor\n%s", what, term.Snapshot())
+		}
+		return c
+	}
+
+	first := settle("opened")
+	sendKeys(t, term, tuitest.Up)
+	if err := term.WaitFor(func(s tuitest.Screen) bool { c := cursor(s); return c != "" && c != first }, uiTimeout); err != nil {
+		t.Errorf("ASSERTION: up on the first row did not wrap to the last; the cursor stayed on %q\n%s", first, term.Snapshot())
+	}
+	saveArtifact(t, term, artifactDir(t), "wrapped")
+
+	sendKeys(t, term, tuitest.Home, tuitest.Down, tuitest.Down)
+	here := settle("two rows down")
+	sendKeys(t, term, tuitest.Tab)
+	if err := term.WaitFor(func(s tuitest.Screen) bool { c := cursor(s); return c != "" && c != here }, uiTimeout); err != nil {
+		t.Fatalf("tab did not show another tab\n%s", term.Snapshot())
+	}
+	sendKeys(t, term, "[")
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return cursor(s) == here }, uiTimeout); err != nil {
+		t.Errorf("ASSERTION: back on the first tab the cursor is on %q, want %q where it was\n%s", cursor(term.Screen()), here, term.Snapshot())
+	}
+	sendKeys(t, term, tuitest.Esc)
+	alive(t, term, "after moving in the theme editor")
 }

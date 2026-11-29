@@ -14,6 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/crashexit"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
@@ -71,11 +72,10 @@ type transfersState struct {
 	events chan tea.Msg
 	stop   func()
 
-	// open, selected, scroll and selectedID are the Copies panel. The
-	// cursor follows selectedID: the list is sorted again on every event.
+	// open, list and selectedID are the Copies panel. The cursor follows
+	// selectedID: the list is sorted again on every event.
 	open       bool
-	selected   int
-	scroll     int
+	list       listnav.State
 	selectedID string
 
 	// dialog is the open question: cancel, conflict, send or drop.
@@ -132,6 +132,9 @@ type transferCallMsg struct {
 	Name string
 	Row  *session.TransferRow
 	Err  error
+	// Quiet says the start of the copy says nothing: it is a file of a
+	// Files view job, which tells its end once.
+	Quiet bool
 }
 
 // transfersClearedMsg is the answer to a clear.
@@ -505,18 +508,27 @@ func (m *OS) applyTransferRow(row session.TransferRow, progress bool) tea.Cmd {
 	if row.State == "failed" && m.transfers.open {
 		m.markTransferSeen(row.ID)
 	}
+	if m.explorer.open {
+		// The Files view draws the arriving rows and its Copies list.
+		m.explorer.gen++
+	}
 	if !ended {
 		return nil
 	}
 	m.transfers.lastEnd = time.Now()
+	landed := m.filesTransferLanded(row)
 	if cmd, taken := m.farOpenCopyEnded(row); taken {
-		return cmd
+		return tea.Batch(cmd, landed)
 	}
 	if cmd, taken := m.dropCopyEnded(row); taken {
-		return cmd
+		return tea.Batch(cmd, landed)
+	}
+	if j := m.filesJobOfCopy(row.ID); j != nil {
+		// A file of a Files view job: the job tells its end, once.
+		return tea.Batch(landed, m.filesJobMaybeEnded(j))
 	}
 	m.transferEndNotice(row)
-	return nil
+	return landed
 }
 
 // transfersLingerCmd starts the linger once no copy is moving and one ended,
@@ -547,6 +559,9 @@ func (m *OS) applyTransfersLinger(msg transfersLingerMsg) {
 // transfersChanged records that the mirror moved, so the dock, the rail and
 // the panel draw again.
 func (m *OS) transfersChanged() {
+	if m.explorer.open {
+		m.explorer.gen++
+	}
 	m.clampTransfersSelection()
 	m.sidebarCache.invalidate()
 	m.secondarySidebarCache.invalidate()
@@ -697,7 +712,7 @@ func (m *OS) applyTransferCall(msg transferCallMsg) tea.Cmd {
 	}
 	cmd := m.applyTransferRow(*msg.Row, false)
 	m.transfersChanged()
-	if msg.Verb == "transfer-start" {
+	if msg.Verb == "transfer-start" && !msg.Quiet {
 		m.ShowNotification("The copy of "+printableTitle(msg.Row.Name)+" to "+transferPlace(msg.Row.Dst.Host)+" started.", "info", m.Settings.NotificationDuration)
 	}
 	return tea.Batch(cmd, m.transfersLingerCmd())
@@ -732,23 +747,23 @@ func (m *OS) clampTransfersSelection() {
 	st := &m.transfers
 	if st.selectedID != "" {
 		if i := m.transferRowIndex(st.selectedID); i >= 0 {
-			st.selected = i
+			st.list.Cursor = i
 			return
 		}
 	}
-	st.selected = clampInt(st.selected, 0, max(len(st.rows)-1, 0))
-	if st.selected < len(st.rows) {
-		st.selectedID = st.rows[st.selected].ID
+	st.list.Cursor = clampInt(st.list.Cursor, 0, max(len(st.rows)-1, 0))
+	if st.list.Cursor < len(st.rows) {
+		st.selectedID = st.rows[st.list.Cursor].ID
 	}
 }
 
 // selectedTransfer is the copy under the panel's cursor.
 func (m *OS) selectedTransfer() (session.TransferRow, bool) {
 	st := &m.transfers
-	if st.selected < 0 || st.selected >= len(st.rows) {
+	if st.list.Cursor < 0 || st.list.Cursor >= len(st.rows) {
 		return session.TransferRow{}, false
 	}
-	return st.rows[st.selected], true
+	return st.rows[st.list.Cursor], true
 }
 
 // TransfersOpen reports whether the Copies panel is up.
@@ -780,7 +795,7 @@ func (m *OS) TransfersOwnsKeys() bool {
 func (m *OS) OpenTransfers() tea.Cmd {
 	st := &m.transfers
 	st.open = true
-	st.selected, st.scroll, st.selectedID = 0, 0, ""
+	st.list.Cursor, st.list.Scroll, st.selectedID = 0, 0, ""
 	if len(st.rows) > 0 {
 		st.selectedID = st.rows[0].ID
 	}
@@ -807,9 +822,9 @@ func (m *OS) CloseTransfers() {
 // TransfersMove steps the panel's cursor.
 func (m *OS) TransfersMove(delta int) {
 	st := &m.transfers
-	m.moveListSelection(&st.selected, &st.scroll, len(st.rows), transfersPanelRows, delta)
-	if st.selected >= 0 && st.selected < len(st.rows) {
-		st.selectedID = st.rows[st.selected].ID
+	st.list.Move(delta, len(st.rows), transfersPanelRows, m.listWraps(), nil)
+	if st.list.Cursor >= 0 && st.list.Cursor < len(st.rows) {
+		st.selectedID = st.rows[st.list.Cursor].ID
 	}
 }
 
@@ -817,7 +832,7 @@ func (m *OS) TransfersMove(delta int) {
 func (m *OS) TransfersSelect(idx int) {
 	st := &m.transfers
 	if idx >= 0 && idx < len(st.rows) {
-		st.selected = idx
+		st.list.Cursor = idx
 		st.selectedID = st.rows[idx].ID
 	}
 }

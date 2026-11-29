@@ -58,7 +58,8 @@ const pipLayerID = "pip"
 // region, so the box never sits on a pane's border row or column.
 const pipMargin = 1
 
-// pipCorner is one of the four places the box can sit.
+// pipCorner is one of the six places the box can sit: the four corners, and
+// the centre of the top and the bottom edge.
 type pipCorner int
 
 const (
@@ -66,6 +67,8 @@ const (
 	pipBottomLeft
 	pipTopRight
 	pipTopLeft
+	pipTopCenter
+	pipBottomCenter
 )
 
 // parsePiPCorner reads a [pip] corner value. An unknown one is bottom-right.
@@ -77,18 +80,30 @@ func parsePiPCorner(s string) pipCorner {
 		return pipTopRight
 	case config.PiPCornerTopLeft:
 		return pipTopLeft
+	case config.PiPCornerTopCenter:
+		return pipTopCenter
+	case config.PiPCornerBottomCenter:
+		return pipBottomCenter
 	}
 	return pipBottomRight
 }
 
-// pipCornerOrder is the order the corners are tried in, starting from the
-// preferred one: the preferred corner, then the other end of the same edge
-// (the box keeps to the same edge of the screen when it can), then the
-// opposite edge, same side first.
-func pipCornerOrder(preferred pipCorner) [4]pipCorner {
+// pipCornerOrder is the order the places are tried in, starting from the
+// preferred one. From a corner: the other end of the same edge (the box
+// keeps to the same edge of the screen when it can), then the opposite edge,
+// same side first. From a centre: the centre of the opposite edge, so the box
+// stays in the middle, then the corners of its own edge and of the opposite
+// one.
+func pipCornerOrder(preferred pipCorner) []pipCorner {
+	switch preferred {
+	case pipBottomCenter:
+		return []pipCorner{pipBottomCenter, pipTopCenter, pipBottomRight, pipBottomLeft, pipTopRight, pipTopLeft}
+	case pipTopCenter:
+		return []pipCorner{pipTopCenter, pipBottomCenter, pipTopRight, pipTopLeft, pipBottomRight, pipBottomLeft}
+	}
 	mirrorX := map[pipCorner]pipCorner{pipBottomRight: pipBottomLeft, pipBottomLeft: pipBottomRight, pipTopRight: pipTopLeft, pipTopLeft: pipTopRight}
 	mirrorY := map[pipCorner]pipCorner{pipBottomRight: pipTopRight, pipBottomLeft: pipTopLeft, pipTopRight: pipBottomRight, pipTopLeft: pipBottomLeft}
-	return [4]pipCorner{preferred, mirrorX[preferred], mirrorY[preferred], mirrorY[mirrorX[preferred]]}
+	return []pipCorner{preferred, mirrorX[preferred], mirrorY[preferred], mirrorY[mirrorX[preferred]]}
 }
 
 // pipBox is the box of a w by h view in corner c of region, kept pipMargin
@@ -103,10 +118,13 @@ func pipBox(region image.Rectangle, w, h int, c pipCorner) (image.Rectangle, boo
 	}
 	x := region.Max.X - pipMargin - w
 	y := region.Max.Y - pipMargin - h
-	if c == pipBottomLeft || c == pipTopLeft {
+	switch c {
+	case pipBottomLeft, pipTopLeft:
 		x = region.Min.X + pipMargin
+	case pipTopCenter, pipBottomCenter:
+		x = region.Min.X + (region.Dx()-w)/2
 	}
-	if c == pipTopRight || c == pipTopLeft {
+	if c == pipTopRight || c == pipTopLeft || c == pipTopCenter {
 		y = region.Min.Y + pipMargin
 	}
 	return image.Rect(x, y, x+w, y+h), true
@@ -148,6 +166,11 @@ type pipState struct {
 	// body is the source's cells as the view last read them, cols by rows.
 	body       string
 	cols, rows int
+	// view is the first column and row of the source screen that body
+	// shows, and viewSet says body was read with the cursor in it. See
+	// pipFollow.
+	view    image.Point
+	viewSet bool
 	// box is the finished frame, and boxKey what it was built from, so a
 	// frame that changes none of it reuses the string and the compositor
 	// reuses the cells it parsed from it.
@@ -264,6 +287,7 @@ func (m *OS) PinPiP(windowID string) error {
 	w := m.Windows[i]
 	m.pip.windowID = w.ID
 	m.pip.dirty = true
+	m.pip.view, m.pip.viewSet = image.Point{}, false
 	m.pip.box, m.pip.boxKey = "", ""
 	// In a daemon session a pane on another workspace is not streamed to
 	// this client, so its emulator would stop at whatever it held when the
@@ -421,13 +445,13 @@ func (m *OS) renderPiP() *lipgloss.Layer {
 	}
 	src := m.pipSource()
 	cfg := m.pipConfig()
-	w, h := cfg.Size()
+	region := m.pipRegion()
+	w, h := cfg.SizeIn(region.Dx(), region.Dy())
 	preferred := cfg.CornerName()
 	if m.pip.from != preferred {
 		m.pip.from = preferred
 		m.pip.corner = parsePiPCorner(preferred)
 	}
-	region := m.pipRegion()
 	corner, ok := pipChooseCorner(region, w, h, m.pip.corner, parsePiPCorner(preferred), m.pipKeepClear())
 	if !ok {
 		return nil
@@ -469,7 +493,10 @@ func (m *OS) pipReadBody(src *terminal.Window, cols, rows int) {
 	}
 	body := ""
 	if src.Terminal != nil {
-		body = pipCells(src.Terminal, cols, rows)
+		top, left := pipFollow(src.Terminal, cols, rows, m.pip.view, m.pip.viewSet)
+		_, end := pipTail(src.Terminal, rows)
+		body = pipCellsAt(src.Terminal, cols, rows, top, max(end, top+rows-1), left)
+		m.pip.view, m.pip.viewSet = image.Pt(left, top), true
 	}
 	src.RUnlockIO()
 	if body != m.pip.body {
@@ -487,6 +514,7 @@ type pipScreen interface {
 	Height() int
 	CellAt(x, y int) *uv.Cell
 	CursorPosition() uv.Position
+	IsCursorHidden() bool
 }
 
 // pipCells renders the part of the screen the view shows: the last rows rows
@@ -504,11 +532,18 @@ type pipScreen interface {
 // the view is text only. Links are dropped: the view is for looking at, and a
 // click on it goes to the pane.
 func pipCells(scr pipScreen, cols, rows int) string {
+	start, end := pipTail(scr, rows)
+	return pipCellsAt(scr, cols, rows, start, end, 0)
+}
+
+// pipTail is the rows pipCells shows: they end at the lower of the last row
+// with text and the cursor's row, and start rows before that.
+func pipTail(scr pipScreen, rows int) (start, end int) {
 	sw, sh := scr.Width(), scr.Height()
-	if cols <= 0 || rows <= 0 || sw <= 0 || sh <= 0 {
-		return ""
+	if rows <= 0 || sw <= 0 || sh <= 0 {
+		return 0, -1
 	}
-	end := min(scr.CursorPosition().Y, sh-1)
+	end = min(scr.CursorPosition().Y, sh-1)
 	for y := sh - 1; y > end; y-- {
 		if pipRowHasText(scr, y, sw) {
 			end = y
@@ -516,7 +551,71 @@ func pipCells(scr pipScreen, cols, rows int) string {
 		}
 	}
 	end = max(end, min(rows, sh)-1)
-	start := max(0, end-rows+1)
+	return max(0, end-rows+1), end
+}
+
+// pipFollow is the first row and column the view shows, so that the cursor
+// is in the view. A full-screen program such as an editor fills the screen
+// to its last row, so the rows pipCells shows were the bottom ones however
+// far up the cursor was. The view shows those rows whenever the cursor is in
+// them, which keeps a shell's view as it was. Otherwise it keeps the rows of
+// the last read while the cursor is in them, and moves the fewest rows that
+// bring the cursor back in, so a cursor that moves one row does not move the
+// whole view. With no last read it centres the cursor. The columns start at
+// the left edge while the cursor is in the first cols columns, and past them
+// move the fewest columns that bring the cursor in, from the last read or
+// from the left edge.
+// A hidden cursor marks no place: the view stays where the last read put it,
+// since a full-screen program hides the cursor while it redraws. With no
+// last read it shows the rows pipCells shows.
+func pipFollow(scr pipScreen, cols, rows int, last image.Point, placed bool) (top, left int) {
+	start, _ := pipTail(scr, rows)
+	sw, sh := scr.Width(), scr.Height()
+	if scr.IsCursorHidden() {
+		if !placed {
+			return start, 0
+		}
+		return max(0, min(last.Y, sh-rows)), max(0, min(last.X, sw-cols))
+	}
+	cur := scr.CursorPosition()
+	cy, cx := max(0, min(cur.Y, sh-1)), max(0, min(cur.X, sw-1))
+	in := func(pos, first, n int) bool { return pos >= first && pos < first+n }
+	follow := func(pos, n, total, last int) int {
+		first := pos - n/2
+		if placed {
+			first = last
+			if pos < last {
+				first = pos
+			} else if pos >= last+n {
+				first = pos - n + 1
+			}
+		}
+		return max(0, min(first, total-n))
+	}
+	switch {
+	case placed && in(cy, last.Y, rows) && last.Y+rows <= max(sh, rows):
+		top = last.Y
+	case in(cy, start, rows):
+		top = start
+	default:
+		top = follow(cy, rows, sh, last.Y)
+	}
+	if !in(cx, 0, cols) {
+		// From the left edge when there is no last read, so the view
+		// shows as much of the line left of the cursor as it can.
+		placed = true
+		left = follow(cx, cols, sw, last.X)
+	}
+	return top, left
+}
+
+// pipCellsAt renders rows rows of the screen from row start and cols columns
+// from column left, with the rows after end left blank.
+func pipCellsAt(scr pipScreen, cols, rows, start, end, left int) string {
+	sw, sh := scr.Width(), scr.Height()
+	if cols <= 0 || rows <= 0 || sw <= 0 || sh <= 0 {
+		return ""
+	}
 
 	var b strings.Builder
 	line := make(uv.Line, cols)
@@ -527,10 +626,10 @@ func pipCells(scr pipScreen, cols, rows int) string {
 		y := start + i
 		for x := range cols {
 			line[x] = uv.EmptyCell
-			if y > end || x >= sw {
+			if y > end || y >= sh || left+x >= sw {
 				continue
 			}
-			c := scr.CellAt(x, y)
+			c := scr.CellAt(left+x, y)
 			if c == nil {
 				continue
 			}
@@ -540,6 +639,9 @@ func pipCells(scr pipScreen, cols, rows int) string {
 			case cell.Width > 1 && x+cell.Width > cols:
 				cell = uv.EmptyCell
 			case vt.IsKittyPlaceholder(cell.Content):
+				cell = uv.EmptyCell
+			case x == 0 && left > 0 && cell.Width == 0:
+				// The tail of a wide glyph cut by the left edge.
 				cell = uv.EmptyCell
 			}
 			line[x] = cell

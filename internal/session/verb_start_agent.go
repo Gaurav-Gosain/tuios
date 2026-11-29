@@ -3,6 +3,7 @@ package session
 import (
 	"encoding/json"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -52,6 +53,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		Focus        bool              `json:"focus"`
 		Prompt       string            `json:"prompt"`
 		ReadyTimeout int               `json:"ready_timeout"`
+		NoWait       bool              `json:"no_wait"`
 		Env          map[string]string `json:"env"`
 		Protocol     string            `json:"protocol"`
 		Grants       []string          `json:"grants"`
@@ -99,11 +101,15 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 	if verr != nil {
 		return nil, verr
 	}
+	// agents.max_depth, whatever the caller holds (agent_depth.go).
+	if verr := d.depthRefusal(cs, "start-agent", parent); verr != nil {
+		return nil, verr
+	}
 	if strings.TrimSpace(p.Agent) == "" {
 		return nil, invalidParam("agent", "agent is required: the harness or program to start, with its arguments, such as claude or \"codex --model o5\"")
 	}
 	if p.Workspace < 0 {
-		return nil, invalidParam("workspace", "workspace is a workspace number, e.g. 2. Omit it for the current one")
+		return nil, invalidParam("workspace", "workspace is a workspace number, e.g. 2. Omit it for the calling pane's workspace, else the one the session shows")
 	}
 	if p.Cwd != "" && p.named() {
 		return nil, invalidParam("cwd", "pass cwd or a repository, not both: the agent starts in the repository's main checkout")
@@ -146,10 +152,12 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 			return nil, verr
 		}
 	}
+	env = launch.withPath(env)
 	extra, verr := d.addDirArgs(launch, p.AddDirs)
 	if verr != nil {
 		return nil, verr
 	}
+	extra = append(extra, d.replyMarkerArgs(launch.harness, p.Protocol)...)
 	extra = append(extra, p.Args...)
 	argv := append(append([]string{}, launch.argv...), extra...)
 	if p.Protocol != "" {
@@ -224,6 +232,13 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		created = true
 	}
 
+	// From inside a pane of this session, the default is the pane's own
+	// workspace, as for new-window (#1494). Outside every pane, and for
+	// another session, it stays the one the session shows.
+	if p.Workspace == 0 {
+		p.Workspace = d.callerWorkspaceIn(cs, sess)
+	}
+
 	sessionID := sess.ID
 	// The window id is known only once the window exists, and the process
 	// can exit before then, so the mark is set and dropped under one lock:
@@ -290,7 +305,11 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 				holderName = m.DisplayName
 			}
 		}
-		if row, verr := d.claimForPane(task, win.ID, holderName, launch.harness, task.sess != sess); verr != nil {
+		paneSession := ""
+		if task.sess != sess {
+			paneSession = sess.Name()
+		}
+		if row, verr := d.claimForPane(task, win.ID, holderName, launch.harness, paneSession); verr != nil {
 			taskNote = "Task card " + task.id + " was not claimed: " + verr.Message
 		} else {
 			taskRow = &row
@@ -317,7 +336,23 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 	timeout := durationOr(p.ReadyTimeout, startAgentDefaultReadyTimeout)
 	// A protocol pane is ready only on its own report: its screen is a
 	// transcript no manifest rule reads, so unknown never means quiet.
-	w, outcome := d.waitAgentStart(sess, win.ID, launch.harness, timeout, true, p.Protocol != "", nil)
+	var w WindowState
+	var outcome agentStartOutcome
+	if p.NoWait {
+		w, outcome = d.waitAgentStart(sess, win.ID, launch.harness, startAgentEarlyExit, true, p.Protocol != "", nil)
+		if outcome == agentStartTimeout {
+			outcome = agentStartStarted
+			// A pane whose program fails at once can stay open with its
+			// output, so the program's own exit is what says it failed.
+			if pty := sess.GetPTY(win.PTYID); pty != nil {
+				if _, exited := pty.ExitStatus(); exited {
+					outcome = agentStartExited
+				}
+			}
+		}
+	} else {
+		w, outcome = d.waitAgentStart(sess, win.ID, launch.harness, timeout, true, p.Protocol != "", nil)
+	}
 	out := map[string]any{
 		"type":            "agent_started",
 		"session":         sess.Name(),
@@ -333,6 +368,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		"state":           w.AgentState.Name(),
 		"ready":           outcome == agentStartReady,
 		"outcome":         string(outcome),
+		"path_from":       launch.pathFrom(pathList != ""),
 	}
 	if cloned {
 		out["cloned"] = true
@@ -356,6 +392,16 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		}
 	}
 	switch outcome {
+	case agentStartStarted:
+		out["reason"] = "Started without waiting for the agent to be ready (no_wait). If it stays unready, the Inbox says so."
+	case agentStartExited:
+		reason := "The agent exited at once."
+		if pty := sess.GetPTY(win.PTYID); pty != nil {
+			if code, _ := pty.ExitStatus(); code != 0 {
+				reason = "The agent exited at once with status " + strconv.Itoa(code) + "."
+			}
+		}
+		out["reason"] = reason + " What it printed is in the pane: look at it with capture-pane."
 	case agentStartReady:
 		out["ready_by"] = readyBy(w)
 	case agentStartBlocked:
@@ -367,6 +413,18 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		out["reason"] = "The agent's window closed before it was ready: the program exited. Look at what it printed by starting it in a shell pane."
 	default:
 		out["reason"] = "The wait ended with the " + string(outcome) + "."
+	}
+	// With no_wait the after_ready steps and the prompt go in the background,
+	// once the agent is ready, so the answer does not wait for them either.
+	if p.NoWait && (outcome == agentStartStarted || outcome == agentStartReady) && (len(p.AfterReady) > 0 || p.Prompt != "") {
+		if len(p.AfterReady) > 0 {
+			out["after_ready_status"] = PromptPending
+		}
+		if p.Prompt != "" {
+			out["prompt_status"] = PromptPending
+		}
+		go d.deliverStartAfter(sess, win.ID, launch.harness, timeout, p.Protocol != "", p.AfterReady, p.Prompt)
+		return out, nil
 	}
 	if len(p.AfterReady) > 0 {
 		if outcome != agentStartReady {
@@ -410,4 +468,22 @@ func startAgentSessionName(l agentLaunch) string {
 		}
 	}
 	return "agents"
+}
+
+// deliverStartAfter is the rest of start-agent with no_wait: it waits for the
+// agent to be ready, then sends the after_ready steps and types the prompt, as
+// start-agent does in the call when it waits. An agent that stays unready
+// raises the Inbox item waitAgentStart opens, and nothing is sent.
+func (d *Daemon) deliverStartAfter(sess *Session, windowID, harness string, timeout time.Duration, reportedOnly bool, afterReady []string, prompt string) {
+	if _, outcome := d.waitAgentStart(sess, windowID, harness, timeout, false, reportedOnly, nil); outcome != agentStartReady {
+		return
+	}
+	if len(afterReady) > 0 {
+		if status, _ := d.sendAfterReady(sess, windowID, afterReady); status != PromptSent {
+			return
+		}
+	}
+	if prompt != "" {
+		d.typeFirstPrompt(sess, windowID, prompt)
+	}
 }

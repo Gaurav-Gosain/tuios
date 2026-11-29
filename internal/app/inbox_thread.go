@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"image/color"
 	"slices"
@@ -76,6 +75,11 @@ type threadEntry struct {
 	Diff   *threadDiff `json:"diff"`
 	// Image is set on an image entry the daemon can serve.
 	Image *transcriptview.Image `json:"image"`
+	// Calls are what a tool call said to other agents or to the person
+	// through tuios, drawn as message cards.
+	Calls []transcriptview.AgentCall `json:"calls"`
+	// Truncated says the daemon cut the entry's text.
+	Truncated bool `json:"truncated"`
 	// sum is a hash of the text and the plan, set when the entry is taken
 	// in, for the key of its card: a message written again, or still being
 	// written, keeps its id and changes its text.
@@ -96,6 +100,9 @@ func threadSum(e *threadEntry) uint64 {
 
 // agentThread is one agent's thread.
 type agentThread struct {
+	// root is the folder the agent works in, which the thread shows paths
+	// relative to (ckAgentRoot), set each time the thread is drawn.
+	root    string
 	key     string
 	session string
 	window  string
@@ -140,8 +147,19 @@ type agentThread struct {
 	follow  transcriptview.Follow
 	taken   int
 	prompts []int
+	// fromTop is set when the Changes tab opens: its next layout shows the
+	// first line, not the newest.
+	fromTop bool
 	// cards are the entries' cards as last built, by entry id.
 	cards map[string]ckCard
+	// codeX is how far each code block is scrolled sideways, in cells, by
+	// the block's key (ckLine.code), and codeMax how far it can go, written
+	// when its card is built. codeGen counts the scrolls of each entry's
+	// blocks, by entry id, for the entry's card key.
+	codeX, codeMax, codeGen map[string]int
+	// code is each code block's code as the thread holds it, by key, for
+	// a copy of the block.
+	code map[string]ckCode
 	// act is the activity row's text as last drawn, "" for no row, and
 	// actAt when it changed to that. actTimed says the thread saw that
 	// activity start, so actAt is when it started, to within one redraw: an
@@ -150,6 +168,9 @@ type agentThread struct {
 	act               string
 	actAt             time.Time
 	actTimed, actSeen bool
+	// actRow says the last frame drew the row as the thread's newest line,
+	// one line past the body, which Follow counts.
+	actRow bool
 	// pill is the child pill under the pill cursor, "" for none. See
 	// cockpit_thread_kids.go.
 	pill string
@@ -166,6 +187,9 @@ type agentThread struct {
 	lines        []ckLine
 	lineIDs      []string
 	viewW, viewH int
+	// viewX and viewY are the screen cell of the view's top left corner in
+	// the last frame, for the mouse (cockpit_mouse.go).
+	viewX, viewY int
 	// keep is how many of the newest turns the thread draws, 0 for every
 	// turn, and older says turns older than those are left out. A long
 	// conversation is drawn only as far up as the view needs: its oldest
@@ -360,24 +384,32 @@ func (m *OS) InboxThreadFetch() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
+// threadRetryOnState reads the thread on screen again when it fell back to
+// the recap because the daemon had no transcript, and the agent's state has
+// changed since: the hook that joins the pane to its file may have run. It
+// is nil otherwise, so a state push costs a few comparisons.
+func (m *OS) threadRetryOnState() tea.Cmd {
+	if !m.threadShown() {
+		return nil
+	}
+	// The rows are built again from the push before the agent is read.
+	m.cockpitSync()
+	e, ok := m.cockpitAgent()
+	if !ok {
+		return nil
+	}
+	t := m.Inbox.threads.byKey[agentKey(e)]
+	if t == nil || !t.fallback || t.loading || e.StateAt == t.fallbackAt {
+		return nil
+	}
+	return m.InboxThreadFetch()
+}
+
 // agentCaller is how the agents view reaches the daemon that holds an
 // agent's pane, for the thread and the checkpoints: the far daemon through
 // the link on a client attached through a host, else what the Inbox calls. Each call dials: a read follows a transcript event,
 // and the events are already coalesced into one read in flight.
-func (m *OS) agentCaller() inboxVerbCall {
-	if m.Inbox.call != nil || m.AttachedHost == "" {
-		return m.inboxCaller()
-	}
-	dial := m.verbDialer()
-	return func(verb string, params map[string]any, timeout time.Duration) (json.RawMessage, error) {
-		client, err := dial()
-		if err != nil {
-			return nil, err
-		}
-		defer func() { _ = client.Close() }()
-		return client.CallWithTimeout(verb, params, timeout)
-	}
-}
+func (m *OS) agentCaller() inboxVerbCall { return m.inboxActCaller() }
 
 // threadPageCmd reads a transcript page: the newest entries, or those after
 // cursor.
@@ -770,7 +802,7 @@ func (m *OS) threadMinute(e sidebarAgentEntry, now time.Time) int64 {
 // entry back, until room lines are drawn: the thread shows the bottom, and
 // two hundred entries wrapped and styled on every change cost milliseconds.
 func (m *OS) threadBodyLines(e sidebarAgentEntry, t *agentThread, width, room int, now time.Time, card bool) []string {
-	pal := theme.UI()
+	pal := m.cockpitPalette()
 	bg := pal.Canvas
 	st := overlay.Style(bg)
 	var out []string
@@ -784,7 +816,7 @@ func (m *OS) threadBodyLines(e sidebarAgentEntry, t *agentThread, width, room in
 		if t != nil {
 			// The replies sent to it, as this machine knows them, with
 			// their cancel and retry.
-			echo, hits := m.threadEchoLines(t.key, width)
+			echo, hits := m.threadEchoLines(t.key, width, e.StateAt)
 			t.hits = append(make([]string, len(out)), hits...)
 			out = append(out, echo...)
 		}
@@ -802,7 +834,13 @@ func (m *OS) threadBodyLines(e sidebarAgentEntry, t *agentThread, width, room in
 		out, t.hits = m.threadCardLines(e, t, width, m.cockpitTab() == "Changes", now)
 		if m.cockpitTab() != "Changes" {
 			// The replies sent that the transcript does not hold yet.
-			echo, hits := m.threadEchoLines(t.key, width)
+			echo, hits := m.threadEchoLines(t.key, width, e.StateAt)
+			if n := len(t.lines); len(echo) > 0 && n > 0 && !t.lines[n-1].blank() {
+				// The blank line the thread puts before a prompt's card,
+				// so the card lands on the echo's rows.
+				c := (*ckCanvas)(nil).reset(width, 1, m.cockpitLook().canvas)
+				echo, hits = append([]string{c.render()}, echo...), append([]string{""}, hits...)
+			}
 			out, t.hits = append(out, echo...), append(t.hits, hits...)
 			for range echo {
 				t.lines, t.lineIDs = append(t.lines, ckLine{}), append(t.lineIDs, "")
@@ -813,6 +851,7 @@ func (m *OS) threadBodyLines(e sidebarAgentEntry, t *agentThread, width, room in
 		}
 		return out
 	}
+	start := len(out)
 	switch {
 	case card:
 		// The Done card under the thread says the recap; the thread does
@@ -827,10 +866,22 @@ func (m *OS) threadBodyLines(e sidebarAgentEntry, t *agentThread, width, room in
 	case e.Message != "":
 		note("Says: " + printableTitle(e.Message))
 	}
-	out = append(out, m.threadMail(e, width, bg, pal)...)
-	echo, hits := m.threadEchoLines(t.key, width)
-	t.hits = append(make([]string, len(out)), hits...)
-	out = append(out, echo...)
+	echo, hits := m.threadEchoLines(t.key, width, e.StateAt)
+	if m.echoesBefore(t.key, e.StateAt) {
+		// The agent's state changed after the replies were sent: what it
+		// says now answers them, so it goes under them.
+		says := append([]string(nil), out[start:]...)
+		out = append(append(out[:start], echo...), says...)
+		t.hits = append(append(make([]string, start), hits...), make([]string, len(says))...)
+		out = append(out, m.threadMail(e, width, bg, pal)...)
+		for len(t.hits) < len(out) {
+			t.hits = append(t.hits, "")
+		}
+	} else {
+		out = append(out, m.threadMail(e, width, bg, pal)...)
+		t.hits = append(make([]string, len(out)), hits...)
+		out = append(out, echo...)
+	}
 	if len(out) == 0 && !card {
 		note(threadNothingYet(e.Harness))
 	}

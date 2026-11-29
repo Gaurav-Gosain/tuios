@@ -534,7 +534,6 @@ func TestQwenApprovalFromTheInbox(t *testing.T) {
 	if err := term.WaitForText("Window management mode", uiTimeout); err != nil {
 		t.Fatalf("client never settled in window management mode: %v\n%s", err, term.Snapshot())
 	}
-	time.Sleep(insertGuard)
 
 	hook := exec.Command(tuiosBin, "agent-hook", "qwen", "--session", "e2e-agent", "--window", "0")
 	hook.Dir = workDirIn(t, base)
@@ -661,6 +660,28 @@ func realNode() (string, error) {
 // starts it under the driver script, which knows each harness's API shape.
 func startPlugin(t *testing.T, base, harness, session, window string, reportCommand ...string) *pluginDriver {
 	t.Helper()
+	return startPluginWith(t, base, harness, session, window, nil, reportCommand...)
+}
+
+// startPluginWith is startPlugin with variables set for the driver alone, such
+// as TUIOS_SOCKET= to send every report through the report command rather
+// than the daemon's socket.
+func startPluginWith(t *testing.T, base, harness, session, window string, driverEnv []string, reportCommand ...string) *pluginDriver {
+	t.Helper()
+	return startPluginAs(t, base, harness, session, window, pluginRun{}, driverEnv, reportCommand...)
+}
+
+// pluginRun says how startPluginAs starts the driver.
+type pluginRun struct {
+	// name, when not empty, runs node under that name: a link to node
+	// called name. The process is then named name, as the harness's own
+	// binary is, and the agent detector takes the pane for that harness.
+	name string
+}
+
+// startPluginAs is startPluginWith with the driver started as run says.
+func startPluginAs(t *testing.T, base, harness, session, window string, run pluginRun, driverEnv []string, reportCommand ...string) *pluginDriver {
+	t.Helper()
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node is not installed")
 	}
@@ -718,6 +739,13 @@ func startPlugin(t *testing.T, base, harness, session, window string, reportComm
 	driver, _ := filepath.Abs(filepath.Join("testdata", "plugindriver.mjs"))
 	dir := filepath.Join(base, "plugin-driver-"+harness)
 	mustMkdir(dir)
+	if run.name != "" {
+		link := filepath.Join(dir, run.name)
+		if err := os.Symlink(node, link); err != nil {
+			t.Fatalf("link node as %s: %v", run.name, err)
+		}
+		node = link
+	}
 	events, outFile, errFile := filepath.Join(dir, "events"), filepath.Join(dir, "stdout"), filepath.Join(dir, "stderr")
 	if err := syscall.Mkfifo(events, 0o600); err != nil {
 		t.Fatalf("make the driver's event fifo: %v", err)
@@ -727,7 +755,7 @@ func startPlugin(t *testing.T, base, harness, session, window string, reportComm
 	for _, key := range xdgKeys {
 		words = append(words, quote(key+"="+xdgDir(base, key)))
 	}
-	for _, kv := range append(env, "TUIOS_ENV=1") {
+	for _, kv := range append(append(env, driverEnv...), "TUIOS_ENV=1") {
 		words = append(words, quote(kv))
 	}
 	words = append(words, quote(node), quote(driver), quote(harness), quote(file),
@@ -825,7 +853,10 @@ func TestOpenCodeV2PluginReportsOnlyItsSession(t *testing.T) {
 	if err := os.WriteFile(slow, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	d := startPlugin(t, base, "opencode-v2", "e2e-agent", win, slow)
+	// The slow start is the report process's, so the plugin is kept off the
+	// daemon's socket. Over the socket each report waits for the daemon's
+	// answer before the next leaves, so the order holds by construction.
+	d := startPluginWith(t, base, "opencode-v2", "e2e-agent", win, []string{"TUIOS_SOCKET="}, slow)
 	log := &stateLog{name: "opencode-v2-session-isolation"}
 	steps := []struct {
 		typeName string
@@ -998,7 +1029,7 @@ func buildFakeCrush(t *testing.T) string {
 // does, only because the pane told it where: tuios's own socket, never
 // herdr's. Its reports move the pane through idle, working, needs_input and
 // done, a stale seq is dropped, a report for another pane and a method tuios
-// does not answer are refused, and release clears the pane. A shell pane in
+// does not answer are refused, and release gives the pane back to detection. A shell pane in
 // the same session is told it is one, as every pane is by default.
 //
 // Negative control: with the HerdrEnv call taken out of buildEnvFor, the
@@ -1058,7 +1089,17 @@ func TestHerdrProtocolReportsACrushPane(t *testing.T) {
 	log.add("unsupported method: %s", firstLineWith(out, `"unsupported"`))
 
 	send("release")
-	waitAgentState(t, base, "e2e-agent", win, "none", "", log, "release, none")
+	// A release gives the pane back to detection, as in herdr. The stand-in
+	// still runs after it, which Crush does not: Crush releases as it quits.
+	// So the detector's next pass, every two seconds, can name the crush
+	// process again and mark the pane working. Either way no report holds
+	// the pane after the release.
+	var released agentStateJSON
+	waitUntil(t, "the release gave the pane back to detection", uiTimeout, func() (bool, string) {
+		released = readAgentState(t, base, "e2e-agent", win)
+		return released.State == "none" || released.Source == "detect", fmt.Sprintf("%+v", released)
+	})
+	log.add("%-44s state=%s source=%s harness=%s", "release, back to detection", released.State, released.Source, released.Harness)
 
 	// A shell pane is a herdr pane too by default, as in herdr, so a Crush
 	// started from a prompt reports.
@@ -1432,7 +1473,7 @@ func TestHookClaimLapsesWithTheHarness(t *testing.T) {
 			if err := os.MkdirAll(bin, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			t.Setenv("PATH", strings.Join([]string{bin, "/usr/bin", "/bin"}, string(os.PathListSeparator)))
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+agentFreePath("/usr/bin", "/bin"))
 			writeConfig(t, base, fmt.Sprintf("[appearance.sidebar]\nenabled = true\nposition = \"right\"\nwidth = %d\n", width))
 			killDaemon(t, base)
 			const session = "e2e-exit"

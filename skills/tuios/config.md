@@ -133,7 +133,8 @@ forwarding, unless the person asks.
 `daemon.display = "follow"` is the default. A daemon with no display of its
 own (one that a host link started over ssh) gives new panes the
 `WAYLAND_DISPLAY`, `DISPLAY` and `XAUTHORITY` of the newest local client.
-`WAYLAND_DISPLAY` names a link that follows the client. A shell that started
+`WAYLAND_DISPLAY` names a link that follows the client. Every pane gets it,
+also a pane that started before a client attached. A shell that started
 earlier has no display: `eval "$(tuios display-env 2>/dev/null)"` gives it the
 current one. When `wl-paste` or `xclip` fails in a pane, run that line first.
 The option is in the file only. Do not change it unless the person asks.
@@ -243,12 +244,22 @@ current row: `appearance.sidebar.row_style` (`bar`, `marker`, `underline`,
 `plain`, `rule`, `pill`, `icon`). The space between its sections:
 `appearance.sidebar.density` (`normal`, `roomy`).
 
+The editor that opens a file from the rail, review `o` and quick look `e`:
+`appearance.sidebar.editor` (empty means `$EDITOR`, then `$VISUAL`, then vi). Put
+`{file}` and `{line}` in it to open at a line in any editor, for example
+`tuios set-config appearance.sidebar.editor 'code -g {file}:{line}'`. With no line
+known, `{line}` is 1. Without placeholders only vi, vim, nvim, nano, emacs, kak
+and helix get the line.
+
 The dock's workspace tabs take two composition knobs of their own:
 `dock_workspace_tab_format` is the format string each tab prints, and
 `appearance.dock_workspace_label_max` caps the label in cells, so one long
 name cannot push the other pills off the bar. The cap is 12; `0` draws the
 whole name and lets the strip scroll.
-`{index}`, `{name}`, `{icon}` and `{zoom}` are the format's placeholders. The
+`{index}`, `{name}`, `{icon}` and `{zoom}` are the format's placeholders.
+When the format has `{index}`, `{name}` is empty for a workspace with no
+name, and the separator next to it goes too: with `"{index} {name}"` an
+unnamed tab reads `7` and a named one `7 api`. The
 last two read `number_glyphs` (the first entry is workspace 1) and
 `zoom_marker` from the `[dock.tabs]` table. That table also switches the strip
 from pills to flat tabs (`style = "flat"`). Its colours apply to both styles.
@@ -269,7 +280,7 @@ tuios list-themes --filter catppuccin
 ```
   catppuccin_frappe     catppuccin_latte      catppuccin_macchiato  catppuccin_mocha
 
-4 of 346 registered themes.
+4 of 350 registered themes.
 
 active: gruvbox_dark (session)
 themes dir: /home/you/.config/tuios/themes

@@ -51,10 +51,13 @@ func fileViewFixture(t *testing.T) string {
 	return dir
 }
 
-// TestRailFilesSectionListsThePanesFolder.
+// TestRailFilesSectionListsThePanesFolder. After a click walks the listing
+// into a subfolder, a "back to pane folder" row is on top of the listing. A
+// click on it lists the pane's folder again, and the row goes.
 //
 // Negative control, confirmed red: skip the files section in the layout draw
 // loop of sidebarPanelLinesForTree and the wait for the listing times out.
+// Without the back row (origin/main), the wait for it times out.
 func TestRailFilesSectionListsThePanesFolder(t *testing.T) {
 	dir := fileViewFixture(t)
 
@@ -75,6 +78,8 @@ func TestRailFilesSectionListsThePanesFolder(t *testing.T) {
 	runInShell(t, term, "cd "+dir+" && printf 'in-the-%s\\n' dir", "in-the-dir", uiTimeout)
 	runInShell(t, term,
 		`printf '\033]7;file://%s\033\\%s\n' "$PWD" mar""ked`, "marked", uiTimeout)
+	// A clear screen, so the frames show no scratch path in the pane.
+	runInShell(t, term, "clear; printf 'rea%s\\n' dy", "ready", uiTimeout)
 	leaveTerminalMode(t, term)
 
 	toggleSidebarViaPalette(t, term)
@@ -136,6 +141,23 @@ func TestRailFilesSectionListsThePanesFolder(t *testing.T) {
 	if strings.Contains(term.Screen().Text(), "cd "+filepath.Join(dir, "alpha")) {
 		t.Errorf("clicking a folder typed a cd at the pane:\n%s", term.Snapshot())
 	}
+
+	// The listing is not the pane's folder now, so the back row is on top.
+	const backRow = "back to pane folder"
+	if err := term.WaitForText(backRow, uiTimeout); err != nil {
+		copiesFrame(t, term, "rail-files-back-missing")
+		t.Fatalf("ASSERTION: a listing away from the pane's folder has no back row: %v\n%s", err, term.Snapshot())
+	}
+	copiesFrame(t, term, "rail-files-back-row")
+	bCol, bRow, _ := findOnGrid(term.Screen(), backRow)
+	mouseClick(t, term, bCol, bRow, tuitest.MouseLeft, 0)
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		txt := s.Text()
+		return strings.Contains(txt, "brief.txt") && !strings.Contains(txt, backRow)
+	}, uiTimeout); err != nil {
+		t.Fatalf("ASSERTION: the back row did not list the pane's folder again, or it stayed: %v\n%s", err, term.Snapshot())
+	}
+	copiesFrame(t, term, "rail-files-back-done")
 
 	// The footer control is the switch, and it is the way off as well as on: a
 	// section the user cannot take off the rail is one they are stuck with.
@@ -240,8 +262,10 @@ func TestSidebarFileEditor(t *testing.T) {
 			col, row, _ := findOnGrid(term.Screen(), "alpha/")
 			mouseClick(t, term, col, row, tuitest.MouseLeft, 0)
 			waitForAll(t, term, uiTimeout, "folder navigation", "binary.bin", "note $(touch")
+			// ctrl+click puts the cursor on the row without quick look.
 			col, row, _ = findOnGrid(term.Screen(), "binary.bin")
-			mouseClick(t, term, col, row, tuitest.MouseLeft, 0)
+			mouseClick(t, term, col, row, tuitest.MouseLeft, tuitest.ModCtrl)
+			clickNoteGone(t, term)
 			if err := term.SendKeys(tuitest.Enter); err != nil {
 				t.Fatal(err)
 			}
@@ -257,7 +281,7 @@ func TestSidebarFileEditor(t *testing.T) {
 			}
 			waitWindowCount(t, term, 1, "refusing a binary file")
 			col, row, _ = findOnGrid(term.Screen(), "note $(touch")
-			mouseClick(t, term, col, row, tuitest.MouseLeft, 0)
+			mouseClick(t, term, col, row, tuitest.MouseLeft, tuitest.ModCtrl)
 			if err := term.SendKeys("\x1b[13;2u"); err != nil {
 				t.Fatal(err)
 			}
@@ -272,8 +296,9 @@ func TestSidebarFileEditor(t *testing.T) {
 	}
 }
 
-// TestSidebarFileSearch follows a result into its parent folder and leaves the
-// result selected for the existing edit action.
+// TestSidebarFileSearch opens the Files view with Ctrl+B f and searches with
+// ctrl+f in it. A result takes the view into its folder with the cursor on
+// it, ctrl+f searches again from the view, and e edits the result.
 func TestSidebarFileSearch(t *testing.T) {
 	for _, daemon := range []bool{false, true} {
 		t.Run(map[bool]string{false: "standalone", true: "daemon"}[daemon], func(t *testing.T) {
@@ -294,6 +319,14 @@ func TestSidebarFileSearch(t *testing.T) {
 			if err := term.SendKeys(tuitest.Ctrl('b'), "f"); err != nil {
 				t.Fatal(err)
 			}
+			if err := term.WaitFor(func(s tuitest.Screen) bool {
+				return strings.Contains(s.Text(), "this machine") && !strings.Contains(s.Text(), "Search files")
+			}, uiTimeout); err != nil {
+				t.Fatalf("Ctrl+B f did not open the Files view on its list: %v\n%s", err, term.Snapshot())
+			}
+			if err := term.SendKeys(tuitest.Ctrl('f')); err != nil {
+				t.Fatal(err)
+			}
 			if err := term.WaitForText("Search files", uiTimeout); err != nil {
 				t.Fatalf("file search did not open: %v\n%s", err, term.Snapshot())
 			}
@@ -307,15 +340,15 @@ func TestSidebarFileSearch(t *testing.T) {
 				t.Fatal(err)
 			}
 			if err := term.WaitFor(func(s tuitest.Screen) bool {
-				return strings.Contains(s.Text(), "files") && strings.Contains(s.Text(), "needle.txt") && strings.Contains(s.Text(), "/alpha") && !strings.Contains(s.Text(), "Search files")
+				return strings.Contains(s.Text(), "this machine") && strings.Contains(s.Text(), "needle.txt") && strings.Contains(s.Text(), "alpha") && !strings.Contains(s.Text(), "Search files")
 			}, uiTimeout); err != nil {
-				t.Fatalf("selection did not navigate the sidebar: %v\n%s", err, term.Snapshot())
+				t.Fatalf("selection did not navigate the Files view: %v\n%s", err, term.Snapshot())
 			}
 			if err := term.SendKeys(tuitest.Ctrl('f')); err != nil {
 				t.Fatal(err)
 			}
 			if err := term.WaitForText("Search files", uiTimeout); err != nil {
-				t.Fatalf("sidebar shortcut did not open search: %v\n%s", err, term.Snapshot())
+				t.Fatalf("the view's find key did not open search: %v\n%s", err, term.Snapshot())
 			}
 			if err := term.SendKeys(tuitest.Esc); err != nil {
 				t.Fatal(err)
@@ -325,7 +358,8 @@ func TestSidebarFileSearch(t *testing.T) {
 			}, uiTimeout); err != nil {
 				t.Fatalf("file search did not close: %v\n%s", err, term.Snapshot())
 			}
-			if err := term.SendKeys("\x1b[13;2u"); err != nil {
+			// e edits the row under the view's cursor: the result.
+			if err := term.SendKeys("e"); err != nil {
 				t.Fatal(err)
 			}
 			if err := term.WaitForText("FOUND_FILE:needle.txt", uiTimeout); err != nil {
@@ -832,6 +866,21 @@ func runsAs(t *testing.T, shell string) string {
 	return strings.TrimPrefix(filepath.Base(strings.TrimSpace(string(out))), "-")
 }
 
+// shPrompt matches a pane row that holds only sh's prompt, "$ ", as the
+// harness sets PS1.
+var shPrompt = regexp.MustCompile(`│\$ *│`)
+
+// shPromptBack reports whether sh's prompt is on a row of the pane.
+func shPromptBack(s tuitest.Screen) bool {
+	_, rows := s.Size()
+	for r := range rows {
+		if shPrompt.MatchString(s.Line(r)) {
+			return true
+		}
+	}
+	return false
+}
+
 func dropShells() []dropShell {
 	return []dropShell{
 		{name: "sh", printf: `printf '[%s]\n' `, quote: posixQuote},
@@ -996,6 +1045,8 @@ func TestRailFileDragIntoPane(t *testing.T) {
 		}
 	}
 
+	// On CI a missing fish or zsh fails the test instead of skipping its round.
+	requireOnCI(t, "fish", "zsh")
 	for i, sh := range dropShells() {
 		if sh.start != "" {
 			if _, err := exec.LookPath(sh.name); err != nil {
@@ -1003,7 +1054,7 @@ func TestRailFileDragIntoPane(t *testing.T) {
 				continue
 			}
 		}
-		t.Run(sh.name, func(t *testing.T) {
+		ok := t.Run(sh.name, func(t *testing.T) {
 			enterTerminalMode(t, term)
 			if sh.start != "" {
 				if err := term.SendKeys(sh.start, tuitest.Enter); err != nil {
@@ -1087,10 +1138,21 @@ func TestRailFileDragIntoPane(t *testing.T) {
 				if err := term.SendKeys("exit", tuitest.Enter); err != nil {
 					t.Fatal(err)
 				}
+				// fish reads keys typed after exit with the exit, and drops
+				// them when it ends. Type the next command only once sh shows
+				// its prompt again.
+				if err := term.WaitFor(shPromptBack, uiTimeout); err != nil {
+					t.Fatalf("sh did not show its prompt after %s ended: %v\n%s", sh.name, err, term.Snapshot())
+				}
 				runInShell(t, term, "echo BACK\"\"sh", "BACKsh", uiTimeout)
 			}
 			leaveTerminalMode(t, term)
 		})
+		// A failed round can leave its shell running and the pane in terminal
+		// mode. The rounds after it would fail for that reason alone.
+		if !ok {
+			t.Fatalf("the %s round failed, so the rounds after it do not run", sh.name)
+		}
 	}
 
 	// I on a row is the same drop, from the keyboard, on the focused pane.
@@ -1222,9 +1284,7 @@ func TestPastedPathReadsBackBehindTmux(t *testing.T) {
 	if err != nil {
 		t.Skip("tmux is not installed")
 	}
-	if _, err := exec.LookPath("fish"); err != nil {
-		t.Skip("fish is not installed")
-	}
+	needTool(t, "fish")
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -1753,6 +1813,16 @@ func TestRailQuickLook(t *testing.T) {
 		t.Errorf("ASSERTION: the picture has %d quadrant glyphs; the preview draws half blocks", q)
 	}
 	copiesFrame(t, term, "quick-look-png")
+	// This host has no kitty graphics, so the picture does not zoom: + and
+	// the wheel over it change nothing, and the footer names no zoom.
+	sendKeys(t, term, "+")
+	if px, py, ok := findOnGrid(term.Screen(), "64 x 32"); ok {
+		wheelAt(t, term, px, py+4, tuitest.MouseWheelUp, 2)
+	}
+	stayTrue(t, "a host with no kitty graphics zoomed the picture", 500*time.Millisecond, func() (bool, string) {
+		s := term.Screen()
+		return !strings.Contains(s.Text(), "zoom") && strings.Contains(s.Text(), "64 x 32") && pictureColours(s) >= 8, term.Snapshot()
+	})
 
 	// k three times: past notes.md and main.go to the file that is not text.
 	sendKeys(t, term, "k", "k", "k")
@@ -1788,6 +1858,42 @@ func TestRailQuickLook(t *testing.T) {
 	railLists(t, term, "esc did not close the preview", nil, []string{"Quick look notes"})
 	sendKeys(t, term, " ")
 	railLists(t, term, "after Preview and esc the rail lost the keyboard", []string{"Quick look notes"}, nil)
+
+	// A click on a file opens quick look. Shift+click copies the path and opens
+	// nothing. A press that moves past the drag threshold is a drag, even when
+	// it ends in the rail, and its release opens nothing.
+	sendKeys(t, term, tuitest.Esc)
+	railLists(t, term, "esc did not close the preview", nil, []string{"Quick look notes"})
+	mcol, mrow, ok := findOnGrid(term.Screen(), "main.go")
+	if !ok {
+		t.Fatalf("no main.go row:\n%s", term.Snapshot())
+	}
+	mouseClick(t, term, mcol, mrow, tuitest.MouseLeft, 0)
+	quickLookShows(t, term, "quick-look-click", "a click on main.go did not open quick look",
+		[]string{"main.go ", "package main"}, []string{"Copied the path."})
+	sendKeys(t, term, tuitest.Esc)
+	railLists(t, term, "esc did not close the preview", nil, []string{"package main"})
+	ncol, nrow, ok := findOnGrid(term.Screen(), "notes.md")
+	if !ok {
+		t.Fatalf("no notes.md row:\n%s", term.Snapshot())
+	}
+	mouseClick(t, term, ncol, nrow, tuitest.MouseLeft, tuitest.ModShift)
+	clickNoteGone(t, term)
+	railLists(t, term, "shift+click on notes.md opened quick look", nil, []string{"Quick look notes"})
+	mousePress(t, term, mcol, mrow, tuitest.MouseLeft, 0)
+	// Six rows down: past the drag threshold of five cells, still in the rail.
+	mouseMotion(t, term, mcol, mrow+6, tuitest.MouseLeft, 0)
+	mouseRelease(t, term, mcol, mrow+6, tuitest.MouseLeft, 0)
+	// space toggles the preview on the cursor's row. It opens one only when
+	// the drag opened none, and keys are read in order.
+	sendKeys(t, term, " ")
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		txt := s.Text()
+		return strings.Contains(txt, "package main") || strings.Contains(txt, "Quick look notes")
+	}, uiTimeout); err != nil {
+		copiesFrame(t, term, "quick-look-drag-failed")
+		t.Fatalf("ASSERTION: a drag in the rail opened quick look, so space closed it: %v\n%s", err, term.Snapshot())
+	}
 
 	// The preview takes no key from the pane: once the rail lets go, keys
 	// reach the shell, and the preview is gone.
@@ -1909,12 +2015,23 @@ func quickLookListed(t *testing.T, env []string, out *lockedBuffer) (*tuitest.Te
 // base, for a test that installs a plugin.
 func quickLookListedBase(t *testing.T, env []string, out *lockedBuffer) (*tuitest.Terminal, string, string) {
 	t.Helper()
-	dir := quickLookFixture(t)
 	opts := startOpts{cols: 140, rows: 40, env: env}
 	if out != nil {
 		opts.out = out
 	}
-	term, base := start(t, opts)
+	return quickLookListedIn(t, "", opts)
+}
+
+// quickLookListedIn is quickLookListedBase with a config and a client of its
+// own size.
+func quickLookListedIn(t *testing.T, cfg string, opts startOpts) (*tuitest.Terminal, string, string) {
+	t.Helper()
+	dir := quickLookFixture(t)
+	base := t.TempDir()
+	if cfg != "" {
+		writeConfig(t, base, cfg)
+	}
+	term := startIn(t, base, opts)
 	waitBoot(t, term)
 	newWindow(t, term)
 	waitWindowCount(t, term, 1, "opening a shell for the listing")
@@ -1935,7 +2052,7 @@ func quickLookFocusRail(t *testing.T, term *tuitest.Terminal, first string) {
 	if !ok {
 		t.Fatalf("no %s row:\n%s", first, term.Snapshot())
 	}
-	mouseClick(t, term, col, row, tuitest.MouseLeft, 0)
+	mouseClick(t, term, col, row, tuitest.MouseLeft, tuitest.ModCtrl)
 	clickNoteGone(t, term)
 }
 
@@ -2052,10 +2169,12 @@ func TestQuickLookMovesInsideAFile(t *testing.T) {
 	// Inside: plain keys act on the file, and d does not reach the rail.
 	sendKeys(t, term, tuitest.Tab)
 	railLists(t, term, "tab did not go inside", []string{"Inside the file", "back to files"}, nil)
+	// j moves the text's cursor, and the view stays while the cursor is in
+	// it. d moves the view and the cursor together.
 	sendKeys(t, term, "j")
-	quickLookTopRow(t, term, "j inside did not move a line", func(r int) bool { return r == 2 })
+	quickLookTopRow(t, term, "j inside scrolled the view", func(r int) bool { return r == 1 })
 	sendKeys(t, term, "d")
-	quickLookTopRow(t, term, "d inside did not move half a page", func(r int) bool { return r > 2 })
+	quickLookTopRow(t, term, "d inside did not move half a page", func(r int) bool { return r > 1 })
 	if _, err := os.Stat(filepath.Join(dir, "zzlong.log")); err != nil {
 		t.Errorf("ASSERTION: d inside the file reached the rail: %v", err)
 	}
@@ -2073,10 +2192,12 @@ func TestQuickLookMovesInsideAFile(t *testing.T) {
 	// window read found comes with it, and N comes back.
 	sendKeys(t, term, "/", "row 5000 x", tuitest.Enter)
 	railLists(t, term, "the search did not find a row far down the file", []string{"row 5000 x", "n next"}, nil)
-	copiesFrame(t, term, "quick-look-log-search")
-	if q := quickLookLitCells(term.Screen(), "row 5000 x"); q == 0 {
-		t.Errorf("ASSERTION: the match on screen is not lit")
+	// The query line shows the words as they are typed, so the search is
+	// done when the match is lit, not when the words are on screen.
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return quickLookLitCells(s, "row 5000 x") > 0 }, uiTimeout); err != nil {
+		t.Errorf("ASSERTION: the match on screen is not lit: %v", err)
 	}
+	copiesFrame(t, term, "quick-look-log-search")
 	sendKeys(t, term, "n")
 	railLists(t, term, "n past the last match did not say so", []string{"No more matches."}, nil)
 	// N goes back past what is held, through the machine's backward search.
@@ -2239,8 +2360,14 @@ func quickLookOnHost(t *testing.T, term *tuitest.Terminal, out *lockedBuffer, ma
 // one is due, so the picture from before the resize cannot answer for the one
 // after it.
 //
+// The wheel over the larger picture zooms in around the pointer, a drag pans
+// it, and 0 and the keys + and - work the zoom. A zoom or a pan step places
+// the picture again with a source rect: the test reads that rect in the host
+// bytes, and checks that a drag sends no picture and takes none down.
+//
 // NEGATIVE CONTROL: with quickLookPlacement answering false, no placement is
-// sent and the wait times out.
+// sent and the wait times out. With quickLookZoomWheel answering false, the
+// test fails at "the wheel over tall.png did not show the zoom".
 func TestRailQuickLookKittyPicture(t *testing.T) {
 	out := &lockedBuffer{}
 	term, _ := quickLookStart(t, "pic.png", nil, out)
@@ -2320,6 +2447,7 @@ func TestRailQuickLookKittyPicture(t *testing.T) {
 	quickLookOnHost(t, term, out, mark, erase, "a return to 40 rows took tall.png off the host", func(p shot.Image) bool {
 		return p.Rows == short.Rows
 	})
+	quickLookZoomSteps(t, term, out, short)
 
 	// A drag of the window's edge: the picture waits for it to settle, and is
 	// not sent to the host at every step.
@@ -2382,6 +2510,34 @@ func TestRailQuickLookKittyPicture(t *testing.T) {
 		quickLookOnHost(t, term, out, mark, erase, "a return to 140 columns took the PDF page off the host", func(p shot.Image) bool {
 			return p.Col == page.Col && p.Cols == page.Cols
 		})
+		// Zoomed past the pixels the page was read at, the long side of the
+		// panes' area (140 by 40 cells of 8 by 16), the page is read again
+		// sharper and placed with a source rect.
+		//
+		// The first zoom goes back to the fit at once, which stops its read,
+		// and the same zoom again asks for a read of the same size. The
+		// answer to the stopped read must not take the place of the new one.
+		const readPx = 140 * 8
+		pc, pr := page.Col+page.Cols/2, page.Row+page.Rows/2
+		// TestQuickLookSharpReadAfterAReset holds the order where the stopped
+		// read answers while the new one is out.
+		mark = len(out.String())
+		wheelAt(t, term, pc, pr, tuitest.MouseWheelUp, 8)
+		sendKeys(t, term, "0")
+		wheelAt(t, term, pc, pr, tuitest.MouseWheelUp, 8)
+		var sharp quickLookCrop
+		var w, h int
+		if err := term.WaitFor(func(tuitest.Screen) bool {
+			s := out.String()
+			if sharp = lastQuickLookCrop(s[mark:]); !sharp.ok {
+				return false
+			}
+			w, h = pictureSize([]byte(s), sharp.id)
+			return max(w, h) > readPx*9/8
+		}, uiTimeout); err != nil {
+			t.Fatalf("ASSERTION: a zoom past the page's pixels did not place a sharper read: the last crop %+v is of a %dx%d picture: %v", sharp, w, h, err)
+		}
+		saveCockpitFrames(t, term, "quick-look-zoom-pdf", hostPictures(t, []byte(out.String()))...)
 	}
 
 	sendKeys(t, term, " ")
@@ -2391,6 +2547,143 @@ func TestRailQuickLookKittyPicture(t *testing.T) {
 		t.Fatalf("ASSERTION: closing the preview did not take the picture down: %v", err)
 	}
 	alive(t, term, "after the kitty picture")
+}
+
+// kittyCropRe is a placement with a source rect: the picture's id, its cell
+// box, and the rect x, y, w and h.
+var kittyCropRe = regexp.MustCompile(`\x1b_Ga=p,i=(\d+),p=\d+,c=(\d+),r=(\d+),x=(\d+),y=(\d+),w=(\d+),h=(\d+),`)
+
+// quickLookZoomLabel is the zoom in quick look's footer.
+var quickLookZoomLabel = regexp.MustCompile(`zoom \d+%`)
+
+// quickLookCrop is the last placement with a source rect in s.
+type quickLookCrop struct {
+	id         string
+	x, y, w, h int
+	ok         bool
+}
+
+func lastQuickLookCrop(s string) quickLookCrop {
+	all := kittyCropRe.FindAllStringSubmatch(s, -1)
+	if len(all) == 0 {
+		return quickLookCrop{}
+	}
+	m := all[len(all)-1]
+	n := func(i int) int { v, _ := strconv.Atoi(m[i]); return v }
+	return quickLookCrop{id: m[1], x: n(4), y: n(5), w: n(6), h: n(7), ok: true}
+}
+
+// quickLookZoomSteps zooms and pans tall.png, shown at the fit in box fit, and
+// leaves it at the fit again. The frames are quick-look-zoom-fit,
+// quick-look-zoom-in and quick-look-zoom-drag.
+func quickLookZoomSteps(t *testing.T, term *tuitest.Terminal, out *lockedBuffer, fit shot.Image) {
+	t.Helper()
+	saveCockpitFrames(t, term, "quick-look-zoom-fit", fit)
+	cx, cy := fit.Col+fit.Cols/2, fit.Row+fit.Rows/2
+	mark := len(out.String())
+	// Five notches make the picture wider than the panel, so it is cut on
+	// all four sides.
+	wheelAt(t, term, cx, cy, tuitest.MouseWheelUp, 5)
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return quickLookZoomLabel.MatchString(s.Text()) }, uiTimeout); err != nil {
+		t.Fatalf("ASSERTION: the wheel over tall.png did not show the zoom in the footer: %v\n%s", err, term.Snapshot())
+	}
+	// The zoom wants more pixels than the fit picture has, so a sharper copy
+	// goes up once, and the placement moves to it.
+	var crop quickLookCrop
+	var pics []shot.Image
+	if err := term.WaitFor(func(tuitest.Screen) bool {
+		s := out.String()
+		crop = lastQuickLookCrop(s[mark:])
+		pics = hostPictures(t, []byte(s))
+		return crop.ok && strings.Contains(s[mark:], "a=t,f=100,i="+crop.id+",") && len(pics) == 1 && pics[0].Cols > fit.Cols
+	}, uiTimeout); err != nil {
+		saveCockpitFrames(t, term, "quick-look-zoom-missing", pics...)
+		t.Fatalf("ASSERTION: the wheel did not place a sharper copy of tall.png with a source rect: last %+v: %v\n%s", crop, err, term.Snapshot())
+	}
+	saveCockpitFrames(t, term, "quick-look-zoom-in", pics[0])
+	pw, ph := pictureSize([]byte(out.String()), crop.id)
+	if pw == 0 || crop.w >= pw || crop.h >= ph {
+		t.Fatalf("ASSERTION: the zoomed source rect %+v is not a part of the %dx%d picture", crop, pw, ph)
+	}
+	// The wheel turned over the middle of the picture, so the middle stays.
+	if mx, my := crop.x+crop.w/2, crop.y+crop.h/2; abs(mx-pw/2) > pw/20 || abs(my-ph/2) > ph/20 {
+		t.Errorf("ASSERTION: the zoom moved the point under the pointer: the rect %+v has its middle at %d,%d, want about %d,%d", crop, mx, my, pw/2, ph/2)
+	}
+
+	// A drag to the left and up shows more of the right and the bottom.
+	mark = len(out.String())
+	const dx, dy = 8, 4
+	mouseDrag(t, term, cx, cy, cx-dx, cy-dy, tuitest.MouseLeft, 0)
+	var moved quickLookCrop
+	if err := term.WaitFor(func(tuitest.Screen) bool {
+		moved = lastQuickLookCrop(out.String()[mark:])
+		return moved.ok && moved.id == crop.id && moved.x > crop.x && moved.y > crop.y
+	}, uiTimeout); err != nil {
+		t.Fatalf("ASSERTION: the drag did not pan tall.png: before %+v, after %+v: %v", crop, moved, err)
+	}
+	pics = hostPictures(t, []byte(out.String()))
+	if len(pics) != 1 {
+		t.Fatalf("ASSERTION: after the drag the host shows %d pictures, want 1", len(pics))
+	}
+	saveCockpitFrames(t, term, "quick-look-zoom-drag", pics[0])
+	s := out.String()[mark:]
+	// h moves the view back to the left, with the keyboard inside the file.
+	keyMark := len(out.String())
+	sendKeys(t, term, "h")
+	if err := term.WaitFor(func(tuitest.Screen) bool {
+		c := lastQuickLookCrop(out.String()[keyMark:])
+		return c.ok && c.x < moved.x && c.y == moved.y
+	}, uiTimeout); err != nil {
+		t.Fatalf("ASSERTION: h did not move the zoomed tall.png left from %+v: %v", moved, err)
+	}
+	if strings.Contains(s, "a=t,") {
+		t.Error("ASSERTION: the drag sent a picture: a pan step must only place it again")
+	}
+	if strings.Contains(s, "a=d,d=i,i="+crop.id+",") {
+		t.Error("ASSERTION: the drag took the placement down: a pan step replaces it")
+	}
+	// One motion report a cell: dx motion reports, each one placement at most.
+	if n := len(kittyCropRe.FindAllString(s, -1)); n > dx {
+		t.Errorf("ASSERTION: a drag of %d cells placed the picture %d times", dx, n)
+	}
+
+	// 0 fits the picture again, and + and - zoom in and back out.
+	mark = len(out.String())
+	sendKeys(t, term, "0")
+	quickLookOnHost(t, term, out, mark, "a=p,", "0 did not fit tall.png", func(p shot.Image) bool {
+		return p.Cols == fit.Cols && p.Rows == fit.Rows
+	})
+	sendKeys(t, term, "+")
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return quickLookZoomLabel.MatchString(s.Text()) }, uiTimeout); err != nil {
+		t.Fatalf("ASSERTION: + did not zoom in: %v\n%s", err, term.Snapshot())
+	}
+	mark = len(out.String())
+	sendKeys(t, term, "-")
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return !quickLookZoomLabel.MatchString(s.Text()) }, uiTimeout); err != nil {
+		t.Fatalf("ASSERTION: - after + did not go back to the fit: %v\n%s", err, term.Snapshot())
+	}
+	quickLookOnHost(t, term, out, mark, "a=p,", "- did not fit tall.png", func(p shot.Image) bool {
+		return p.Cols == fit.Cols && p.Rows == fit.Rows
+	})
+
+	// v shows the details. The zoom is of the file's own picture, so it ends
+	// there: the keys move the details, and v back shows the picture at the
+	// fit.
+	sendKeys(t, term, "+")
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return quickLookZoomLabel.MatchString(s.Text()) }, uiTimeout); err != nil {
+		t.Fatalf("ASSERTION: + did not zoom in before v: %v\n%s", err, term.Snapshot())
+	}
+	sendKeys(t, term, "v")
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return strings.Contains(s.Text(), "Details") && !quickLookZoomLabel.MatchString(s.Text())
+	}, uiTimeout); err != nil {
+		t.Fatalf("ASSERTION: the zoom stayed on after v showed another view: %v\n%s", err, term.Snapshot())
+	}
+	mark = len(out.String())
+	sendKeys(t, term, "v")
+	quickLookOnHost(t, term, out, mark, "a=p,", "v back to the picture did not show it at the fit", func(p shot.Image) bool {
+		return p.Cols == fit.Cols && p.Rows == fit.Rows
+	})
 }
 
 // quickLookWrapStart lists two texts in the rail, with the keyboard on the
@@ -2480,9 +2773,11 @@ func TestQuickLookTurnsPDFPages(t *testing.T) {
 	if !ok {
 		t.Fatalf("no panel:\n%s", term.Snapshot())
 	}
-	wheelAt(t, term, col+20, row+10, tuitest.MouseWheelDown, 1)
+	// The wheel over the picture zooms, so the wheel that turns the page is
+	// over the line that names the file, under the title.
+	wheelAt(t, term, col+20, row+1, tuitest.MouseWheelDown, 1)
 	shows(2, "the wheel did not turn the page")
-	wheelAt(t, term, col+20, row+10, tuitest.MouseWheelUp, 1)
+	wheelAt(t, term, col+20, row+1, tuitest.MouseWheelUp, 1)
 	shows(1, "the wheel did not turn the page back")
 
 	// A click on the bar goes to the page under it, and the preview stays open.
@@ -2651,9 +2946,10 @@ func TestQuickLookMovesInAFilm(t *testing.T) {
 	if !ok {
 		t.Fatalf("no panel:\n%s", term.Snapshot())
 	}
-	wheelAt(t, term, col+20, row+10, tuitest.MouseWheelDown, 5)
+	// Over the line that names the file: over the frame the wheel zooms.
+	wheelAt(t, term, col+20, row+1, tuitest.MouseWheelDown, 5)
 	at(2, "the wheel did not move 1 percent a turn")
-	wheelAt(t, term, col+20, row+10, tuitest.MouseWheelUp, 5)
+	wheelAt(t, term, col+20, row+1, tuitest.MouseWheelUp, 5)
 	at(1, "the wheel did not move back")
 
 	// A click on the bar, then a drag. The drag goes on outside the track.
@@ -2861,7 +3157,7 @@ func TestQuickLookShowsEachKindOfFile(t *testing.T) {
 	shut()
 
 	open("eblob.dat")
-	railLists(t, term, "the binary file is not in hex", []string{"00000000  00 01 02 03", "Showing the first 16 KB."}, nil)
+	railLists(t, term, "the binary file is not in hex", []string{"00000000  00 01 02 03", "Showing the first 16 KiB."}, nil)
 	sendKeys(t, term, "J", "J", "J")
 	railLists(t, term, "J did not move in the hex", []string{"eblob.dat "}, []string{"00000000  00 01"})
 	saveCockpitFrames(t, term, "quick-look-hex")
@@ -2941,10 +3237,15 @@ func TestQuickLookShowsADiff(t *testing.T) {
 // How this could pass wrongly: the words would be there as raw source too. So the test
 // also checks that no tag, no marker and no fence reaches the panel.
 //
-// The diagram is drawn by the sketch plugin, so the renderer stays out of the
-// tuios binary. A stand-in plugin answers with fakeCells, which spell PLUGIN-DREW.
+// The diagram is a flowchart. On this host, which has kitty graphics, it is
+// a picture under a header that offers the source and the switch to text. A
+// click on "text" draws it through the block renderer the agents thread
+// shares: its two nodes are on the panel. A stand-in sketch plugin is installed and
+// answers with fakeCells, which spell PLUGIN-DREW, for a type tuios does not
+// draw itself; a flowchart never reaches it.
 func TestQuickLookReadsRichMarkdown(t *testing.T) {
-	term, dir, base := quickLookListedBase(t, nil, nil)
+	host := &lockedBuffer{}
+	term, dir, base := quickLookListedBase(t, nil, host)
 	plug := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(plug, "bin"), 0o755); err != nil {
 		t.Fatal(err)
@@ -2957,7 +3258,9 @@ func TestQuickLookReadsRichMarkdown(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(plug, "bin", "sketch"), []byte("#!/bin/sh\ncat >/dev/null\necho '"+fakeCells+"'\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := tuiosCLI(t, base, "plugins", "install", plug, "--yes"); err != nil {
+	// The folder holds its program, so the build step does not run: it
+	// builds from the sketch module of the repository, which a copy lacks.
+	if out, err := tuiosCLI(t, base, "plugins", "install", plug, "--yes", "--no-build"); err != nil {
 		t.Fatalf("install the plugin: %v\n%s", err, out)
 	}
 	// The install writes config.toml, and the reload puts the rail back as the
@@ -3000,9 +3303,27 @@ The secret body.
 	quickLookFocusRail(t, term, "zrich.md")
 	sendKeys(t, term, " ")
 	railLists(t, term, "the document did not read as Markdown",
-		[]string{"Rich title", "bold", "Warning", "Mind the step.", "[1]", "1. The note text.", "More words", "[Image: a logo]", "PLUGIN-DREW"},
-		[]string{"<h2", "<b>", "</", "[!WARNING]", "[^one]", "[site]", "hidden", "The secret body.", "```", "flowchart", "-->"})
-	saveCockpitFrames(t, term, "quick-look-rich-markdown")
+		[]string{"Rich title", "bold", "Warning", "Mind the step.", "[1]", "1. The note text.", "More words", "Image: a logo", "picture / text", "show the source"},
+		[]string{"<h2", "<b>", "</", "[!WARNING]", "[^one]", "[site]", "hidden", "The secret body.", "```", "flowchart", "-->", "PLUGIN-DREW", "Start", "Stop"})
+	// On a host with kitty graphics the diagram is a picture on the rows
+	// under its header. A click on "text" in the header draws it as text, as
+	// in the thread.
+	row := rowWith(term.Screen(), "picture / text")
+	waitPlaced(t, term, host, func(p hostPlace) bool { return p.row == row+1 && p.rows > 0 })
+	saveCockpitFrames(t, term, "quick-look-rich-markdown", hostPictures(t, []byte(host.String()))...)
+	col := strings.Index(term.Screen().Line(row), "text   show the source")
+	mouseClick(t, term, len([]rune(term.Screen().Line(row)[:col]))+1, row, tuitest.MouseLeft, 0)
+	railLists(t, term, "ASSERTION: a click on text draws the diagram as text", []string{"Start", "Stop", "picture / text"}, []string{"flowchart"})
+	saveCockpitFrames(t, term, "quick-look-rich-markdown-text")
+	pause(t, "a click, not a double click", time.Second)
+	// A click on the diagram's header shows its source, as in the thread.
+	row = rowWith(term.Screen(), "show the source")
+	if row < 0 {
+		t.Fatalf("ASSERTION: the diagram has no header that offers its source\n%s", term.Snapshot())
+	}
+	col = strings.Index(term.Screen().Line(row), "show the source")
+	mouseClick(t, term, len([]rune(term.Screen().Line(row)[:col]))+1, row, tuitest.MouseLeft, 0)
+	railLists(t, term, "ASSERTION: a click on the header shows the source", []string{"flowchart LR", "show the diagram"}, nil)
 	sendKeys(t, term, tuitest.Tab, tuitest.Enter)
 	railLists(t, term, "enter did not open the section", []string{"The secret body."}, nil)
 	alive(t, term, "after rich Markdown")
@@ -3174,8 +3495,8 @@ func hostHeldPictures(stream string) int {
 	return len(held)
 }
 
-// clickNoteGone waits out the note a click on a file row leaves: the click
-// copies the row's path. The frames start clean, and a note seen after
+// clickNoteGone waits out the note a ctrl+click on a file row leaves: the
+// click copies the row's path. The frames start clean, and a note seen after
 // that comes from the key under test, not from the click.
 func clickNoteGone(t *testing.T, term *tuitest.Terminal) {
 	t.Helper()
@@ -3216,8 +3537,11 @@ func pictureColours(s tuitest.Screen) int {
 
 // TestRailFilesOpenOnDemand is #1385: a layout that leaves files out keeps the
 // section hidden by default, and the footer control and file search open it. It
-// lands where the default layout puts it, after terminals and above agents, and
-// the layout string does not change. The controls are in NEGATIVE_CONTROLS.md.
+// lands where the default layout puts it, after terminals and above agents. The
+// footer control is the person's switch, so it saves the layout with files and
+// later without. File search shows the section for the moment, with a close
+// control, and leaves the layout as it is. The controls are in
+// NEGATIVE_CONTROLS.md.
 func TestRailFilesOpenOnDemand(t *testing.T) {
 	const layout = "sessions:25,terminals,agents:34"
 	dir := fileViewFixture(t)
@@ -3292,9 +3616,22 @@ func TestRailFilesOpenOnDemand(t *testing.T) {
 		t.Fatalf("a click on files did not open the section between terminals and agents: %v\n%s", err, term.Snapshot())
 	}
 	railShot(t, term, "files-open")
-	if out, err := tuiosCLI(t, base, "get-config", "appearance.sidebar.sections", "-s", "e2e"); err != nil || !strings.Contains(out, layout) {
-		t.Errorf("get-config after the click: %v\n%s", err, out)
+	const withFiles = "sessions:25,terminals,files:25,agents:34"
+	// The switch saves config.toml, as the section editor does. The file is
+	// read and not get-config: the set-config calls below make a session
+	// override, which get-config reports first.
+	sectionsAre := func(want, why string) {
+		t.Helper()
+		waitFileHas(t, configPathIn(base), why, uiTimeout, func(s string) bool {
+			for line := range strings.SplitSeq(s, "\n") {
+				if k, v, ok := strings.Cut(line, "="); ok && strings.TrimSpace(k) == "sections" {
+					return strings.Trim(strings.TrimSpace(v), "'\"") == want
+				}
+			}
+			return false
+		})
 	}
+	sectionsAre(withFiles, "the click on files did not save the layout with files")
 
 	// On a rail short enough that the sections compete for lines, the opened
 	// section draws what the same section draws when the layout names it. That
@@ -3308,10 +3645,9 @@ func TestRailFilesOpenOnDemand(t *testing.T) {
 	}, uiTimeout); err != nil {
 		t.Fatalf("the short rail lost the section's place: %v\n%s", err, term.Snapshot())
 	}
-	time.Sleep(insertGuard + 150*time.Millisecond)
 	opened := railText(term.Screen())
-	if filesHeaderClose(term.Screen()) < 0 {
-		t.Errorf("the section the switch opened has no close control:\n%s", term.Snapshot())
+	if filesHeaderClose(term.Screen()) >= 0 {
+		t.Errorf("the section the switch saved offers a close control:\n%s", term.Snapshot())
 	}
 	railShot(t, term, "files-open-short")
 	setLayout := func(sections string) {
@@ -3326,14 +3662,13 @@ func TestRailFilesOpenOnDemand(t *testing.T) {
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return railRowOf(s, "terminals") < 0 }, uiTimeout); err != nil {
 		t.Fatalf("the rail never took the layout with no terminals: %v\n%s", err, term.Snapshot())
 	}
-	setLayout("sessions:25,terminals,files:25,agents:34")
+	setLayout(withFiles)
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return railText(s) == opened }, uiTimeout); err != nil {
 		t.Fatalf("the opened section differs from a section the layout names: %v\nopened:\n%s\nnamed:\n%s", err, opened, railText(term.Screen()))
 	}
 	if filesHeaderClose(term.Screen()) >= 0 {
 		t.Errorf("a section the layout names offers a close control:\n%s", term.Snapshot())
 	}
-	setLayout(layout)
 	if err := term.Resize(120, 40); err != nil {
 		t.Fatalf("resize: %v", err)
 	}
@@ -3344,16 +3679,19 @@ func TestRailFilesOpenOnDemand(t *testing.T) {
 	}, uiTimeout); err != nil {
 		t.Fatalf("the section left its place after the layout came back: %v\n%s", err, term.Snapshot())
 	}
-	time.Sleep(insertGuard)
 
 	clickFiles()
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return railRowOf(s, "alpha/") < 0 }, uiTimeout); err != nil {
 		t.Fatalf("a second click did not hide the section: %v\n%s", err, term.Snapshot())
 	}
+	sectionsAre(layout, "the second click did not save the layout without files")
 
-	// File search reaches the section the same way.
+	// The rail's file search reaches the section the same way. Ctrl+B f is
+	// the Files view's, so the search starts from the rail: s focuses it in
+	// window mode, and ctrl+f is the rail's search.
 	enterTerminalMode(t, term)
-	if err := term.SendKeys(tuitest.Ctrl('b'), "f"); err != nil {
+	leaveTerminalMode(t, term)
+	if err := term.SendKeys("s", tuitest.Ctrl('f')); err != nil {
 		t.Fatal(err)
 	}
 	if err := term.WaitForText("Search files", uiTimeout); err != nil {
@@ -3374,6 +3712,10 @@ func TestRailFilesOpenOnDemand(t *testing.T) {
 		t.Fatalf("file search did not open the section: %v\n%s", err, term.Snapshot())
 	}
 	railShot(t, term, "files-search")
+	if filesHeaderClose(term.Screen()) < 0 {
+		t.Errorf("the section file search opened has no close control:\n%s", term.Snapshot())
+	}
+	sectionsAre(layout, "file search changed the saved layout")
 	if err := term.SendKeys(tuitest.Esc); err != nil {
 		t.Fatal(err)
 	}

@@ -24,26 +24,15 @@ func (d *Daemon) handleHello(cs *connState, msg *Message) error {
 	cs.goodbye = payload.Goodbye
 	cs.tmlSurfaces = payload.TMLSurfaces
 	cs.pluginAsks = payload.PluginApprovals
-	changed := cs.treeOps != payload.LayoutTreeOps || cs.scratchWS != payload.ScratchWorkspaces
-	cs.treeOps = payload.LayoutTreeOps
+	cs.prompts = payload.Prompts
 	cs.daemonActions = payload.DaemonActions
 	cs.scrollOps = payload.ScrollColumnOps
-	cs.scratchWS = payload.ScratchWorkspaces
-	sizeCapChanged := cs.windowSizeCap != payload.WindowSize
-	cs.windowSizeCap = payload.WindowSize
 	cs.holdOptions = payload.HoldOptions
 	cs.machine, cs.kind = helloMachine(payload.Machine), helloKind(payload.ClientKind)
-	cs.viewChrome = payload.ViewChrome
-	attachedTo := cs.sessionID
 	cs.mu.Unlock()
-	// A second hello on an attached connection can change what the client
-	// sends, and with it what the session can run.
-	if changed && attachedTo != "" {
-		d.refreshTreeOps(attachedTo)
-	}
-	if sizeCapChanged && attachedTo != "" {
-		d.recalculateAndBroadcastSize(attachedTo, "")
-	}
+	// The layout tree ops, scratch workspaces, window_size and ViewChrome
+	// fields of the hello are not read: every TUI client this build serves
+	// (v0.12 and later) sets them.
 
 	// Refuse a client this daemon cannot serve before it can attach to anything.
 	if protocolMismatch(payload.Protocol) {
@@ -65,14 +54,13 @@ func (d *Daemon) handleHello(cs *connState, msg *Message) error {
 	cs.kittyAnimation = payload.KittyAnimation
 	cs.symbolImages = payload.SymbolImages
 	cs.terminalName = payload.TerminalName
+	cs.features = negotiateFeatures(payload.Features)
 
 	if payload.CellWidth > 0 && payload.CellHeight > 0 {
 		LogBasic("Client %s capabilities: cell=%dx%d pixels, kitty=%v, sixel=%v, term=%s",
 			cs.clientID, payload.CellWidth, payload.CellHeight, payload.KittyGraphics, payload.SixelGraphics, payload.TerminalName)
 	}
 
-	// gob is the only payload codec. PreferredCodec stays in the handshake
-	// for wire stability but cannot select anything else.
 	sessions := d.manager.ListSessions()
 	names := make([]string, len(sessions))
 	for i, s := range sessions {
@@ -82,8 +70,8 @@ func (d *Daemon) handleHello(cs *connState, msg *Message) error {
 	return d.sendMessage(cs, MsgWelcome, &WelcomePayload{
 		Version:      d.version,
 		SessionNames: names,
-		Codec:        wireCodecName,
 		Protocol:     ProtocolVersion,
+		Features:     featureNames(),
 		ClientFocus:  true,
 		// See client_graphics.go.
 		ClientGraphics: true,
@@ -99,6 +87,8 @@ func (d *Daemon) handleHello(cs *connState, msg *Message) error {
 		DirWatch: true,
 		// See sidebar_visibility.go.
 		SidebarOps: true,
+		// See theme_event.go.
+		ThemeEvents: true,
 		// See daemon_actions.go.
 		DaemonActions: true,
 		// See scroll_columns.go.
@@ -251,6 +241,7 @@ func (d *Daemon) handleAttach(cs *connState, msg *Message) error {
 	cs.attachSeq = d.attachCount.Add(1)
 	cs.viewOnly = payload.ViewOnly
 	cs.upgradeDialog = payload.UpgradeDialog
+	cs.pluginDialog = payload.PluginDialog
 	cs.passive = payload.Passive
 	// A client that comes back to a session it was the latest client of, and
 	// that kept its size for it, takes back the input it had when it left: it
@@ -347,9 +338,9 @@ func (d *Daemon) handleAttach(cs *connState, msg *Message) error {
 	// Whether the session's clients send their trees as ops, with this client
 	// counted. Settled before the snapshot, so the reply says what is in force.
 	// A client that moved here without a detach no longer counts where it was.
-	d.refreshTreeOps(session.ID)
+	d.recountTUIClients(session.ID)
 	if previousSession != "" && previousSession != session.ID {
-		d.refreshTreeOps(previousSession)
+		d.recountTUIClients(previousSession)
 	}
 	session.forgetBroadcast()
 	state := session.GetState()
@@ -382,6 +373,7 @@ func (d *Daemon) handleAttach(cs *connState, msg *Message) error {
 		Reserve:       effectiveReserve,
 		Generation:    session.LayoutGeneration(),
 		HumanNonce:    humanNonce,
+		Rig:           d.rig,
 		Policy:        session.WindowSizePolicy(),
 		SizedBy:       sizedBy.Machine,
 		SizedByClient: sizedBy.Client,
@@ -409,6 +401,8 @@ func (d *Daemon) handleAttach(cs *connState, msg *Message) error {
 	d.sendTMLSurfaces(cs, session.ID)
 	// The native plugins that wait for the person. See plugin_approval.go.
 	d.sendPluginAsks(cs)
+	// The open prompt. See prompt.go.
+	d.sendPrompt(cs)
 	// The options set while no client was attached. On its own goroutine:
 	// each waits for the client's answer, which this connection's read loop
 	// delivers once this handler returns. The goroutine runs on every attach,
@@ -535,6 +529,7 @@ func (d *Daemon) detachClientFrom(cs *connState, want string) bool {
 	cs.height = 0
 	cs.reserve = LayoutReserve{}
 	cs.attached = false
+	cs.promptShown = ""
 	cs.mu.Unlock()
 	d.events.publish(streamEvent{
 		Type:     EventClientSessionChanged,
@@ -864,32 +859,26 @@ func (d *Daemon) forgetPushes(cs *connState, sessionID string) {
 	if session := d.manager.GetSessionByID(sessionID); session != nil {
 		session.ForgetPush(origin)
 	}
-	// A client that leaves may have been the one holding the ops off.
-	d.refreshTreeOps(sessionID)
+	// A client that leaves may have been the one holding the animation off.
+	d.recountTUIClients(sessionID)
 }
 
-// refreshTreeOps turns the session's tree ops on while every TUI client
-// attached to it sends them, and off while any does not. A client too old for
-// ops sends its trees in its pushes and reads trees only from those, so a
-// current client beside it has to do the same, or the two keep two trees.
-// A client still attaching is counted: it is about to be handed a snapshot
-// that has to say what is in force.
-//
-// The same count settles whether the session's hosts make kitty frame edits:
-// only while every attached TUI client's host does, and never with none
-// attached. It runs on every attach, detach and disconnect, so a client that
+// recountTUIClients counts the TUI clients attached to the session, and
+// settles from them whether the session's hosts make kitty frame edits: only
+// while every attached TUI client's host does, and never with none attached.
+// It also settles which image protocols the session advertises. A client
+// still attaching is counted: it is about to be handed a snapshot that has to
+// say what is in force. It runs on every attach, detach and disconnect, so a client that
 // leaves hands the answer back to the ones that stay. See SetKittyAnimation.
-func (d *Daemon) refreshTreeOps(sessionID string) {
+func (d *Daemon) recountTUIClients(sessionID string) {
 	session := d.manager.GetSessionByID(sessionID)
 	if session == nil {
 		return
 	}
-	// Held from the count to the change. A detach that counted "no older
-	// client" and then applied it after an older client's attach had applied
-	// "off" left the ops on beside a client that cannot send them.
-	session.treeOpsMu.Lock()
-	defer session.treeOpsMu.Unlock()
-	on, scratchWS := true, true
+	// Held from the count to the change, so a detach and an attach that
+	// count at the same time apply their answers in the order they counted.
+	session.recountMu.Lock()
+	defer session.recountMu.Unlock()
 	animate, tuiClients := true, 0
 	images, kittyImages := false, false
 	d.clientsMu.RLock()
@@ -897,12 +886,6 @@ func (d *Daemon) refreshTreeOps(sessionID string) {
 		cs.mu.Lock()
 		if cs.sessionID == sessionID && cs.isTUIClient {
 			tuiClients++
-			if !cs.treeOps {
-				on = false
-			}
-			if !cs.scratchWS {
-				scratchWS = false
-			}
 			if !cs.kittyAnimation {
 				animate = false
 			}
@@ -928,12 +911,10 @@ func (d *Daemon) refreshTreeOps(sessionID string) {
 	if hook := treeOpsCounted.Load(); hook != nil {
 		(*hook)()
 	}
-	session.SetLayoutTreeOps(on)
-	session.SetScratchWorkspaces(scratchWS)
 	session.noteTUIClients(tuiClients)
 }
 
-// treeOpsCounted runs in refreshTreeOps between the count and the change. It
+// treeOpsCounted runs in recountTUIClients between the count and the change. It
 // is unset outside tests, which use it to widen that window on purpose.
 var treeOpsCounted atomic.Pointer[func()]
 
@@ -1133,6 +1114,8 @@ func (d *Daemon) handleSubscribePTY(cs *connState, msg *Message) error {
 	// A read-only viewer and a client on another machine never hold a pane
 	// that streams graphics. See holdForSlowSubscribers.
 	paces := !cs.viewOnly && !cs.viaLink
+	frames := payload.Frames && cs.features.Has(FeaturePTYFrames) && cs.features.Has(FeatureRemoteHistory)
+	acks := frames && cs.features.Has(FeaturePTYFrameAcks)
 	cs.mu.Unlock()
 
 	debugLog("[DEBUG] Starting PTY output stream for %s", payload.PTYID)
@@ -1145,6 +1128,8 @@ func (d *Daemon) handleSubscribePTY(cs *connState, msg *Message) error {
 	// authoritative copy of the pane's state at resume, so a rolled catch-up
 	// must replay the tail on top of it rather than clear it (issue #123).
 	sub := pty.subscribeSub(cs.clientID, resume, payload.FromSnapshot)
+	sub.frames.Store(frames)
+	sub.acks.Store(acks)
 	cs.mu.Lock()
 	// Only this connection's own goroutine claims or releases an entry, and a
 	// stream goroutine clears only an entry naming its own subscriber, so the
@@ -1234,13 +1219,15 @@ func (d *Daemon) handleGetTerminalState(cs *connState, msg *Message) error {
 		maxScrollback = payload.MaxScrollbackLines
 	}
 	var state *TerminalState
+	var graphics []KittyReplay
 	if payload.Packed {
-		state = pty.GetTerminalStatePacked(maxScrollback, payload.HaveScrollback)
+		state, graphics = pty.terminalStatePacked(maxScrollback, payload.HaveScrollback, payload.Graphics)
 	} else {
-		state = pty.GetTerminalState(maxScrollback, payload.HaveScrollback)
+		state, graphics = pty.terminalState(maxScrollback, payload.HaveScrollback, payload.Graphics)
 	}
 	return d.reply(cs, msg, MsgTerminalState, &TerminalStatePayload{
-		PTYID: payload.PTYID,
-		State: state,
+		PTYID:    payload.PTYID,
+		State:    state,
+		Graphics: graphics,
 	})
 }

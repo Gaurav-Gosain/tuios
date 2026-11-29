@@ -184,6 +184,7 @@ func (m *OS) setupKittyPassthrough(window *terminal.Window) {
 	if m.placeholdersEnabled() {
 		mode = vt.KittyPlaceholdersKeep
 	}
+	kp.SetHostPlaceholders(mode == vt.KittyPlaceholdersKeep)
 	window.Terminal.SetKittyPlaceholderMode(mode)
 
 	// Hold what the guest sends inside a synchronized update until it closes
@@ -214,19 +215,35 @@ func (m *OS) setupKittyPassthrough(window *terminal.Window) {
 
 		// A frame edit in a daemon pane is refused, when it is, by the
 		// daemon: its answer is in order with the rest, and this one would
-		// come a round trip later. See session.Session.SetKittyAnimation. A
-		// daemon too old to refuse it leaves the refusal to this client.
-		answer := clientAnswersKittyCommand(win.DaemonMode, cmd.Action, m.DaemonClient.DaemonRefusesKittyAnimation())
+		// come a round trip later. See session.Session.SetKittyAnimation.
+		answer := clientAnswersKittyCommand(win.DaemonMode, cmd.Action)
+
+		// A kept command run again for a restored pane goes at the cell it
+		// was given at, and the program hears nothing of it. See
+		// kitty_replay.go.
+		replayX, replayY, replayed := kp.replayCell(win.ID)
+		answer = answer && !replayed
 
 		// On a host without graphics a kitty picture is drawn as glyphs,
 		// as a sixel one is (kitty_symbols.go). The passthrough below then
 		// sends nothing, and still answers a query as before.
+		// A place command the emulator made for placeholder cells it blanked
+		// stands at the image's first cell, not at the cursor. It is for a
+		// host with kitty graphics: the glyph path draws no placeholders.
+		if cmd.Placeholder && !kp.IsEnabled() {
+			return
+		}
 		if !kp.IsEnabled() && m.SixelPassthrough.DrawsSymbols() {
 			m.drawKittySymbols(win, kp, cmd)
 		}
 
 		cursorPos := win.Terminal.CursorPosition()
-		scrollbackLen := win.Terminal.ScrollbackLen()
+		if cmd.Placeholder {
+			cursorPos.X, cursorPos.Y = cmd.CellX, cmd.CellY
+		} else if replayed {
+			cursorPos.X, cursorPos.Y = replayX, replayY
+		}
+		scrollbackLen := win.Terminal.ScrollbackLen() //tuios:allow-history the kitty and text sizing placements count rows in the client emulator
 		// This callback runs on the PTY-reader goroutine while the update loop
 		// may be mutating the live geometry fields; read the published
 		// snapshot instead. It is at most a frame stale, and the placement is
@@ -256,7 +273,7 @@ func (m *OS) setupKittyPassthrough(window *terminal.Window) {
 		)
 		// Reserve space in guest terminal for the image placement
 		// Only move cursor when C=0 (default behavior), not when C=1 (no cursor move)
-		if result != nil && result.Rows > 0 && result.CursorMove == 0 {
+		if result != nil && result.Rows > 0 && result.CursorMove == 0 && !replayed {
 			// The cursor goes where kitty puts it: the image's last row,
 			// after its last column. The daemon's emulator lays the image
 			// out the same way (vt.Emulator.ReserveKittyPlacement), so the
@@ -273,7 +290,7 @@ func (m *OS) setupKittyPassthrough(window *terminal.Window) {
 
 // clientAnswersKittyCommand reports whether this client writes its own answer
 // to a guest's kitty command into the pane. In a daemon pane a frame edit is
-// the daemon's to refuse, unless the daemon is too old to do it.
-func clientAnswersKittyCommand(daemonPane bool, action vt.KittyGraphicsAction, daemonRefuses bool) bool {
-	return !(daemonPane && daemonRefuses && vt.IsKittyAnimationAction(action))
+// the daemon's to refuse.
+func clientAnswersKittyCommand(daemonPane bool, action vt.KittyGraphicsAction) bool {
+	return !daemonPane || !vt.IsKittyAnimationAction(action)
 }

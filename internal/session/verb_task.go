@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
 // The task verbs: add-task, list-tasks, get-task, claim-task, finish-task,
@@ -128,6 +129,9 @@ type TaskRow struct {
 	Note     string      `json:"note,omitempty"`
 	Work     *TaskWork   `json:"work,omitempty"`
 	Verify   *TaskVerify `json:"verify,omitempty"`
+	// AttachmentCount is how many attachments the card has. get-task
+	// lists them.
+	AttachmentCount int `json:"attachment_count,omitempty"`
 }
 
 // TaskHolder is the pane that holds a card. Name, Harness and State are read
@@ -135,7 +139,10 @@ type TaskRow struct {
 type TaskHolder struct {
 	Window string `json:"window"`
 	// Host is the machine the holding pane is on, empty for this one.
-	Host    string `json:"host,omitempty"`
+	Host string `json:"host,omitempty"`
+	// Session is the session of the holding pane when it is another session
+	// of this daemon than the card's, empty otherwise.
+	Session string `json:"session,omitempty"`
 	Name    string `json:"name,omitempty"`
 	Harness string `json:"harness,omitempty"`
 	State   string `json:"state,omitempty"`
@@ -148,11 +155,13 @@ type TaskFan struct {
 	FanID string `json:"fan_id"`
 }
 
-// taskDetail is get-task's result: the row, the prompt and the history.
+// taskDetail is get-task's result: the row, the prompt, the history and the
+// attachments.
 type taskDetail struct {
 	TaskRow
-	Prompt  string      `json:"prompt"`
-	History []TaskEvent `json:"history"`
+	Prompt      string           `json:"prompt"`
+	History     []TaskEvent      `json:"history"`
+	Attachments []TaskAttachment `json:"attachments"`
 }
 
 // taskRow is tk as list-tasks gives it, its holder read from st.
@@ -172,6 +181,7 @@ func taskRow(sess *Session, st *SessionState, tk *TaskState) TaskRow {
 	row.Harness, row.AskFirst, row.Dispatched = tk.Harness, tk.AskFirst, tk.Dispatched
 	row.Machine = tk.Machine
 	row.Attempts, row.Note, row.Work, row.Verify = tk.Attempts, tk.Note, tk.Work, tk.Verify
+	row.AttachmentCount = len(tk.Attachments)
 	if host, window, ok := splitRemoteHolder(tk.Holder); ok {
 		row.Holder = &TaskHolder{Window: window, Host: host, HeldAt: tk.HeldAt, Name: tk.HolderName, Harness: tk.HolderHarness}
 	} else if tk.Holder != "" {
@@ -179,8 +189,9 @@ func taskRow(sess *Session, st *SessionState, tk *TaskState) TaskRow {
 		if w, ok := findWindowState(st, tk.Holder); ok {
 			row.Holder.Name, row.Holder.Harness, row.Holder.State = windowLabelOf(w), w.AgentHarness, w.AgentState.Name()
 		} else {
-			// A pane of another session (start-agent task_session).
-			row.Holder.Name, row.Holder.Harness = tk.HolderName, tk.HolderHarness
+			// A pane of another session: start-agent task_session, or a
+			// claim of a project card from there.
+			row.Holder.Name, row.Holder.Harness, row.Holder.Session = tk.HolderName, tk.HolderHarness, tk.HolderSession
 		}
 	}
 	if tk.Fan != "" {
@@ -211,13 +222,17 @@ var errTaskRefused = errors.New("task change refused")
 
 // changeTask runs fn on the card id of sess inside one mutateState, so two
 // callers cannot both act on the same card at once. fn returns the action to
-// publish, "" for none, or the refusal. The card's row after the change is
-// returned with the session state it was read from.
-func (d *Daemon) changeTask(sess *Session, id string, fn func(st *SessionState, tk *TaskState, now int64) (string, *verbError)) (TaskRow, string, *verbError) {
+// publish, "" for none, or the refusal. event names the task event the action
+// stands for, and is called once the row is worked out, in the same change: the
+// event leaves under the state lock, so events leave in the order of the
+// changes that made them. The card's row after the change is returned with the
+// action and the event published.
+func (d *Daemon) changeTask(sess *Session, id string, fn func(st *SessionState, tk *TaskState, now int64) (string, *verbError), event func(action string) taskEventSpec) (TaskRow, string, taskEventSpec, *verbError) {
 	var (
 		verr   *verbError
 		action string
 		row    TaskRow
+		spec   taskEventSpec
 	)
 	err := sess.mutateState(func(st *SessionState) error {
 		i := taskIndex(st.Tasks, id)
@@ -231,21 +246,40 @@ func (d *Daemon) changeTask(sess *Session, id string, fn func(st *SessionState, 
 			return errTaskRefused
 		}
 		row = taskRow(sess, st, tk)
+		if spec = event(action); spec.typ != "" {
+			d.taskEvent(sess, spec.typ, spec.action, spec.window, spec.reason, row)
+		}
 		return nil
 	})
 	if verr != nil {
-		return TaskRow{}, "", verr
+		return TaskRow{}, "", taskEventSpec{}, verr
 	}
 	if err != nil {
-		return TaskRow{}, "", newVerbError(ErrVerbInternal, "could not change the card: "+err.Error())
+		return TaskRow{}, "", taskEventSpec{}, newVerbError(ErrVerbInternal, "could not change the card: "+err.Error())
 	}
-	return row, action, nil
+	return row, action, spec, nil
 }
 
-// publishTask sends a task event for row.
-func (d *Daemon) publishTask(sess *Session, typ, action, window, reason string, row TaskRow) {
+// taskEventSpec is a task event a change publishes: its type, action, window
+// and reason. The zero value is no event.
+type taskEventSpec struct{ typ, action, window, reason string }
+
+// taskEvent puts a task event for row on the event stream and does nothing
+// else. It is called inside the state change that made the card's row, as that
+// change's last step, so a session's task events leave in the order of its
+// changes. The hub only takes its own lock and does non-blocking sends, so it
+// is safe under the state lock. What dispatch does with the event is
+// afterTaskEvent, after the change.
+func (d *Daemon) taskEvent(sess *Session, typ, action, window, reason string, row TaskRow) {
 	d.events.publish(streamEvent{Type: typ, Session: sess.Name(), Window: window, Action: action, Reason: reason, Task: &row})
-	d.afterTaskEvent(sess, action, window, reason, row)
+}
+
+// afterTaskSpec runs afterTaskEvent for the event spec of a change that
+// published one.
+func (d *Daemon) afterTaskSpec(sess *Session, spec taskEventSpec, row TaskRow) {
+	if spec.typ != "" {
+		d.afterTaskEvent(sess, spec.action, spec.window, spec.reason, row)
+	}
 }
 
 // taskStageParam checks a stage parameter.
@@ -341,6 +375,7 @@ func (d *Daemon) verbAddTask(cs *connState, params json.RawMessage) (any, *verbE
 		tk.note(TaskEvent{Action: TaskActionAdded, By: caller.by, At: now, Stage: tk.Stage})
 		st.Tasks = append(st.Tasks, tk)
 		row = taskRow(sess, st, &st.Tasks[len(st.Tasks)-1])
+		d.taskEvent(sess, EventTaskChanged, TaskActionAdded, "", "", row)
 		return nil
 	})
 	if verr != nil {
@@ -349,8 +384,13 @@ func (d *Daemon) verbAddTask(cs *connState, params json.RawMessage) (any, *verbE
 	if err != nil {
 		return nil, newVerbError(ErrVerbInternal, "could not add the card: "+err.Error())
 	}
+	// The add_task_hold_ms knob holds the answer of a card that is added, at
+	// most a minute, so an e2e test can act while a client waits for it.
+	if hold := min(testknob.Millis("add_task_hold_ms"), time.Minute); hold > 0 {
+		time.Sleep(hold)
+	}
 	LogBasic("Added task %s in session %s", row.ID, sess.Name())
-	d.publishTask(sess, EventTaskChanged, TaskActionAdded, "", "", row)
+	d.afterTaskEvent(sess, TaskActionAdded, "", "", row)
 	return row.typed("task_added"), nil
 }
 
@@ -437,11 +477,14 @@ func (d *Daemon) verbListTasks(cs *connState, params json.RawMessage) (any, *ver
 	st := sess.GetState()
 	holder := ""
 	if p.Holder != "" {
-		idx, err := findWindowStateIndex(st.Windows, p.Holder)
-		if err != nil {
+		if idx, err := findWindowStateIndex(st.Windows, p.Holder); err == nil {
+			holder = st.Windows[idx].ID
+		} else if cross := d.crossSessionPane(sess, p.Holder); cross != nil {
+			// A pane of another session holds a project card by its id.
+			holder = cross.window
+		} else {
 			return nil, mapResolveErr(err, sess)
 		}
-		holder = st.Windows[idx].ID
 	}
 	return map[string]any{
 		"type":    "task_list",
@@ -516,7 +559,8 @@ func (d *Daemon) verbGetTask(cs *connState, params json.RawMessage) (any, *verbE
 		return nil, noTask(sess, p.ID)
 	}
 	tk := &st.Tasks[i]
-	return taskDetail{TaskRow: taskRow(sess, st, tk).typed("task"), Prompt: tk.Prompt, History: tk.History}, nil
+	return taskDetail{TaskRow: taskRow(sess, st, tk).typed("task"), Prompt: tk.Prompt, History: tk.History,
+		Attachments: append([]TaskAttachment{}, tk.Attachments...)}, nil
 }
 
 // claimTaskParams are what claim-task takes.
@@ -578,9 +622,18 @@ func (d *Daemon) verbClaimTask(cs *connState, params json.RawMessage) (any, *ver
 	if p.Next {
 		live = d.liveFans()
 	}
+	// A pane of another session of this daemon takes only a project's card.
+	// It is looked up before the state lock: the lookup reads the other
+	// sessions' state.
+	cross := d.crossSessionPane(sess, name)
 	err := sess.mutateState(func(st *SessionState) error {
 		idx, err := findWindowStateIndex(st.Windows, name)
-		if err != nil {
+		switch {
+		case err == nil:
+			window = st.Windows[idx].ID
+		case cross != nil:
+			window = cross.window
+		default:
 			// Mapped once mutateState returns: mapResolveErr reads the
 			// session's state for its hint, and this function holds the state
 			// lock for writing. Mapped here, the daemon waited on itself and
@@ -588,7 +641,10 @@ func (d *Daemon) verbClaimTask(cs *connState, params json.RawMessage) (any, *ver
 			missing = err
 			return errTaskRefused
 		}
-		if window = st.Windows[idx].ID; window != caller.window && !caller.any {
+		if err == nil {
+			cross = nil
+		}
+		if window != caller.window && !caller.any {
 			verr = hintedVerbError(ErrVerbForbidden, "claim-task for window "+shortWindowID(window)+" is refused: a pane claims only for itself", &VerbHint{
 				Param:  "window",
 				Detail: "Nothing was claimed. Leave window out, or pass $TUIOS_PANE_ID.",
@@ -597,7 +653,7 @@ func (d *Daemon) verbClaimTask(cs *connState, params json.RawMessage) (any, *ver
 		}
 		var i int
 		if p.Next {
-			if i = nextFreeTask(st, live); i < 0 {
+			if i = nextFreeTask(st, live, cross != nil); i < 0 {
 				verr = hintedVerbError(ErrVerbNoTask, "no open task card to take in session "+echoName(sess.Name()), &VerbHint{
 					Verb:    "list-tasks",
 					Command: "tuios task ls --open",
@@ -610,10 +666,25 @@ func (d *Daemon) verbClaimTask(cs *connState, params json.RawMessage) (any, *ver
 			return errTaskRefused
 		}
 		tk := &st.Tasks[i]
-		if _, _, verr = sess.moveCard(tk, cardMove{kind: moveClaim, by: caller.by, window: window}, time.Now().UnixNano()); verr != nil {
+		move := cardMove{kind: moveClaim, by: caller.by, window: window}
+		if cross != nil {
+			if tk.Project == "" {
+				verr = hintedVerbError(ErrVerbForbidden, "task card "+tk.ID+" belongs to session "+echoName(sess.Name())+" only, and a pane of session "+echoName(cross.session)+" takes only a project's cards", &VerbHint{
+					Command: "tuios task add --project . TITLE",
+					Detail:  "Nothing was claimed. Add the card with a project for a pane of another session to take it.",
+				})
+				return errTaskRefused
+			}
+			// No refresh: a claim the holding pane makes again keeps the
+			// card as it is, its dispatched flag included.
+			move.names = true
+			move.name, move.harness, move.session = cross.name, cross.harness, cross.session
+		}
+		if _, _, verr = sess.moveCard(tk, move, time.Now().UnixNano()); verr != nil {
 			return errTaskRefused
 		}
 		row = taskRow(sess, st, tk)
+		d.taskEvent(sess, EventTaskClaimed, TaskActionClaimed, window, "", row)
 		return nil
 	})
 	if missing != nil {
@@ -626,7 +697,17 @@ func (d *Daemon) verbClaimTask(cs *connState, params json.RawMessage) (any, *ver
 		return nil, newVerbError(ErrVerbInternal, "could not claim the card: "+err.Error())
 	}
 	LogBasic("Window %s claimed task %s in session %s", shortWindowID(window), row.ID, sess.Name())
-	d.publishTask(sess, EventTaskClaimed, TaskActionClaimed, window, "", row)
+	d.afterTaskEvent(sess, TaskActionClaimed, window, "", row)
+	if cross != nil {
+		// The pane's own session does not let the card go when the pane
+		// closes, so the daemon notes the hold. A pane that closed before
+		// the note lets the card go now: its close found nothing to let go.
+		d.remoteHolds.note(window, remoteHold{session: sess.Name(), id: row.ID}, true)
+		if d.sessionOfWindow(window) == "" {
+			d.remoteHolds.take(window)
+			d.releaseHeld(sess, window, taskReleasePaneClosed)
+		}
+	}
 	return row.typed("task_claimed"), nil
 }
 
@@ -655,8 +736,8 @@ func (d *Daemon) verbFinishTask(cs *connState, params json.RawMessage) (any, *ve
 	if caller.window != "" && !d.lifecycleOff.Load() {
 		work = d.workOf(caller.window)
 	}
-	var holder string
-	row, action, verr := d.changeTask(sess, p.ID, func(_ *SessionState, tk *TaskState, now int64) (string, *verbError) {
+	var holder, crossHolder string
+	row, action, spec, verr := d.changeTask(sess, p.ID, func(_ *SessionState, tk *TaskState, now int64) (string, *verbError) {
 		if verr := caller.mayTouch("finish-task", tk); verr != nil {
 			return "", verr
 		}
@@ -666,15 +747,24 @@ func (d *Daemon) verbFinishTask(cs *connState, params json.RawMessage) (any, *ve
 				move = cardMove{kind: moveHandIn, by: caller.by, stage: stage, work: work}
 			}
 		}
+		if tk.HolderSession != "" {
+			crossHolder = tk.Holder
+		}
 		var action string
 		action, holder, _ = sess.moveCard(tk, move, now)
 		return action, nil
+	}, func(action string) taskEventSpec {
+		if action == "" {
+			return taskEventSpec{}
+		}
+		return taskEventSpec{EventTaskFinished, TaskActionFinished, holder, ""}
 	})
 	if verr != nil {
 		return nil, verr
 	}
+	d.forgetCrossHold(sess, crossHolder, p.ID)
 	if action != "" {
-		d.publishTask(sess, EventTaskFinished, TaskActionFinished, holder, "", row)
+		d.afterTaskSpec(sess, spec, row)
 		d.startTaskVerify(sess, row.ID)
 	}
 	return row.typed("task_finished"), nil
@@ -721,7 +811,7 @@ func (d *Daemon) verbSetTaskStage(cs *connState, params json.RawMessage) (any, *
 		}
 	}
 	var holder string
-	row, action, verr := d.changeTask(sess, p.ID, func(_ *SessionState, tk *TaskState, now int64) (string, *verbError) {
+	row, action, spec, verr := d.changeTask(sess, p.ID, func(_ *SessionState, tk *TaskState, now int64) (string, *verbError) {
 		if verr := caller.mayTouch("set-task-stage", tk); verr != nil {
 			return "", verr
 		}
@@ -738,15 +828,20 @@ func (d *Daemon) verbSetTaskStage(cs *connState, params json.RawMessage) (any, *
 		var action string
 		action, holder, _ = sess.moveCard(tk, move, now)
 		return action, nil
+	}, func(action string) taskEventSpec {
+		switch action {
+		case TaskActionFinished:
+			return taskEventSpec{EventTaskFinished, TaskActionFinished, holder, ""}
+		case TaskActionStaged:
+			return taskEventSpec{EventTaskChanged, TaskActionStaged, "", ""}
+		}
+		return taskEventSpec{}
 	})
 	if verr != nil {
 		return nil, verr
 	}
-	switch action {
-	case TaskActionFinished:
-		d.publishTask(sess, EventTaskFinished, TaskActionFinished, holder, "", row)
-	case TaskActionStaged:
-		d.publishTask(sess, EventTaskChanged, TaskActionStaged, "", "", row)
+	d.afterTaskSpec(sess, spec, row)
+	if action == TaskActionStaged {
 		d.startTaskVerify(sess, row.ID)
 	}
 	return row.typed("task_changed"), nil
@@ -784,7 +879,7 @@ func (d *Daemon) verbBlockTask(cs *connState, params json.RawMessage) (any, *ver
 	if verr != nil {
 		return nil, verr
 	}
-	row, action, verr := d.changeTask(sess, p.ID, func(_ *SessionState, tk *TaskState, now int64) (string, *verbError) {
+	row, _, spec, verr := d.changeTask(sess, p.ID, func(_ *SessionState, tk *TaskState, now int64) (string, *verbError) {
 		if verr := caller.mayTouch("block-task", tk); verr != nil {
 			return "", verr
 		}
@@ -792,15 +887,18 @@ func (d *Daemon) verbBlockTask(cs *connState, params json.RawMessage) (any, *ver
 		if p.Clear {
 			move = cardMove{kind: moveUnblock, by: caller.by}
 		}
-		action, _, _ := sess.moveCard(tk, move, now)
-		return action, nil
+		action, _, verr := sess.moveCard(tk, move, now)
+		return action, verr
+	}, func(action string) taskEventSpec {
+		if action == "" {
+			return taskEventSpec{}
+		}
+		return taskEventSpec{EventTaskChanged, action, "", reason}
 	})
 	if verr != nil {
 		return nil, verr
 	}
-	if action != "" {
-		d.publishTask(sess, EventTaskChanged, action, "", reason, row)
-	}
+	d.afterTaskSpec(sess, spec, row)
 	return row.typed("task_changed"), nil
 }
 
@@ -822,20 +920,27 @@ func (d *Daemon) verbReleaseTask(cs *connState, params json.RawMessage) (any, *v
 	if verr != nil {
 		return nil, verr
 	}
-	row, _, verr := d.changeTask(sess, p.ID, func(_ *SessionState, tk *TaskState, now int64) (string, *verbError) {
+	var crossHolder string
+	row, _, spec, verr := d.changeTask(sess, p.ID, func(_ *SessionState, tk *TaskState, now int64) (string, *verbError) {
 		if verr := caller.mayTouch("release-task", tk); verr != nil {
 			return "", verr
 		}
 		if tk.Holder == "" {
 			return "", invalidParam("id", "task card "+tk.ID+" is held by no pane, so there is nothing to release")
 		}
+		if tk.HolderSession != "" {
+			crossHolder = tk.Holder
+		}
 		action, _, _ := sess.moveCard(tk, cardMove{kind: moveRelease, by: caller.by}, now)
 		return action, nil
+	}, func(string) taskEventSpec {
+		return taskEventSpec{EventTaskChanged, TaskActionReleased, "", ""}
 	})
 	if verr != nil {
 		return nil, verr
 	}
-	d.publishTask(sess, EventTaskChanged, TaskActionReleased, "", "", row)
+	d.forgetCrossHold(sess, crossHolder, p.ID)
+	d.afterTaskSpec(sess, spec, row)
 	return row.typed("task_changed"), nil
 }
 
@@ -860,6 +965,7 @@ func (d *Daemon) verbRemoveTask(cs *connState, params json.RawMessage) (any, *ve
 		})
 	}
 	var row TaskRow
+	var hashes []string
 	err := sess.mutateState(func(st *SessionState) error {
 		i := taskIndex(st.Tasks, p.ID)
 		if i < 0 {
@@ -867,7 +973,13 @@ func (d *Daemon) verbRemoveTask(cs *connState, params json.RawMessage) (any, *ve
 			return errTaskRefused
 		}
 		row = taskRow(sess, st, &st.Tasks[i])
+		for _, a := range st.Tasks[i].Attachments {
+			if a.Hash != "" {
+				hashes = append(hashes, a.Hash)
+			}
+		}
 		st.Tasks = slices.Delete(st.Tasks, i, i+1)
+		d.taskEvent(sess, EventTaskChanged, TaskActionRemoved, "", "", row)
 		return nil
 	})
 	if verr != nil {
@@ -877,7 +989,10 @@ func (d *Daemon) verbRemoveTask(cs *connState, params json.RawMessage) (any, *ve
 		return nil, newVerbError(ErrVerbInternal, "could not remove the card: "+err.Error())
 	}
 	LogBasic("Removed task %s from session %s", p.ID, sess.Name())
-	d.publishTask(sess, EventTaskChanged, TaskActionRemoved, "", "", row)
+	if len(hashes) > 0 {
+		d.sweepAttachments(hashes...)
+	}
+	d.afterTaskEvent(sess, TaskActionRemoved, "", "", row)
 	return map[string]any{"type": "task_removed", "id": p.ID}, nil
 }
 
@@ -892,12 +1007,15 @@ func (d *Daemon) restoreTasks(sess *Session, tasks []TaskState, next uint64) {
 	if err := sess.mutateState(func(st *SessionState) error {
 		st.Tasks, st.NextTaskID = slices.Clone(tasks), next
 		rows = releasedRows(sess, st, func(string) bool { return true }, taskReleaseRestart)
+		for _, row := range rows {
+			d.taskEvent(sess, EventTaskChanged, TaskActionReleased, "", taskReleaseRestart, row)
+		}
 		return nil
 	}); err != nil {
 		LogBasic("Could not restore the task cards of session %s: %v", sess.Name(), err)
 		return
 	}
-	d.publishReleased(sess, rows, taskReleaseRestart)
+	d.afterReleased(sess, rows, taskReleaseRestart)
 	if d.dispatch.loaded() {
 		// A session resurrected later; at the start the daemon resumes
 		// them once the boards are read.
@@ -916,11 +1034,22 @@ func releasedRows(sess *Session, st *SessionState, held func(holder string) bool
 	return rows
 }
 
+// afterReleased is what follows the release events of rows, published inside
+// the change that released them: the log line and afterTaskEvent for each.
+func (d *Daemon) afterReleased(sess *Session, rows []TaskRow, reason string) {
+	for _, row := range rows {
+		LogBasic("Released task %s in session %s: %s", row.ID, sess.Name(), reason)
+		d.afterTaskEvent(sess, TaskActionReleased, "", reason, row)
+	}
+}
+
 // publishReleased says on the event stream that the cards of rows were
-// released for reason.
+// released for reason. It is called only from the session's event sink, which
+// runs under the state lock of the change that released them.
 func (d *Daemon) publishReleased(sess *Session, rows []TaskRow, reason string) {
 	for _, row := range rows {
 		LogBasic("Released task %s in session %s: %s", row.ID, sess.Name(), reason)
-		d.publishTask(sess, EventTaskChanged, TaskActionReleased, "", reason, row)
+		d.taskEvent(sess, EventTaskChanged, TaskActionReleased, "", reason, row)
+		d.afterTaskEvent(sess, TaskActionReleased, "", reason, row)
 	}
 }

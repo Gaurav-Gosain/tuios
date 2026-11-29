@@ -6,7 +6,8 @@ import (
 )
 
 // The cases pele 1.8.0 added to tests/layout/compound.test.ts: route crossings and the
-// order of groups and their ports from a layout of the whole drawing.
+// order of groups and their ports from a layout of the whole drawing. pele 1.13.0 added the
+// cases on border ports and bends that bring an edge into line.
 
 var testOptions = LayeredOptions{NodeSep: 40, EdgeSep: 16, RankSep: 48, PortSep: 20}
 
@@ -207,5 +208,122 @@ func TestRowOfGroupsIsOrderedAsOne(t *testing.T) {
 	CompoundLayout(nodes, edges, "LR", testOptions)
 	if got := RouteCrossings(nodes, edges, StyleCurved); got != 0 {
 		t.Errorf("%d crossings, want 0", got)
+	}
+}
+
+// closeTo is vitest's toBeCloseTo(want, 5).
+func closeTo(got, want float64) bool { return math.Abs(got-want) < 0.5e-5 }
+
+func TestEdgeRunsStraightAcrossTheBorderGap(t *testing.T) {
+	// pele 6043f6c: runs an edge straight across the gap between a group border and the node
+	// it meets inside
+	for _, dir := range []Dir{"TB", "LR"} {
+		nodes := []*CNode{testGroup(100), testGroup(101)}
+		var from, to []int
+		for i := 0; i < 3; i++ {
+			from = append(from, len(nodes))
+			nodes = append(nodes, Cnode(60, 30, 0))
+		}
+		for i := 0; i < 5; i++ {
+			to = append(to, len(nodes))
+			nodes = append(nodes, Cnode(60, 30, 1))
+		}
+		for i, node := range nodes {
+			if node.IsGroup {
+				continue
+			}
+			node.Seq = i
+			node.Span = math.Min(node.W, node.H) - 8
+		}
+		var edges []*CEdge
+		for _, b := range to {
+			for _, a := range from {
+				e := testEdge(a, b)
+				e.LabelW, e.LabelH = 40, 16
+				edges = append(edges, e)
+			}
+		}
+		CompoundLayout(nodes, edges, dir, testOptions)
+		across := 0
+		if dir == "LR" {
+			across = 1
+		}
+		for i, e := range edges {
+			r := e.Route
+			last := len(r) - 3
+			k := 0
+			for k < last && !onBorder(nodes[1], r[k], r[k+1]) {
+				k += 3
+			}
+			if k >= last {
+				t.Fatalf("%s edge %d does not enter its group", dir, i)
+			}
+			if !closeTo(r[k+across], r[last+across]) {
+				t.Errorf("%s edge %d enters at %v, its end is at %v", dir, i, r[k+across], r[last+across])
+			}
+			k = last
+			for k > 0 && !onBorder(nodes[0], r[k], r[k+1]) {
+				k -= 3
+			}
+			if k <= 0 {
+				t.Fatalf("%s edge %d does not leave its group", dir, i)
+			}
+			if !closeTo(r[k+across], r[across]) {
+				t.Errorf("%s edge %d leaves at %v, its start is at %v", dir, i, r[k+across], r[across])
+			}
+		}
+	}
+}
+
+func TestEdgesStayStraightWhenEndsAreLessThanATwinApart(t *testing.T) {
+	// pele 52a4521: keeps edges straight when their ends on a node are less than a twin apart
+	nodes := []*CNode{testGroup(100), Cnode(48, 48, 0), Cnode(70, 66, 0), Cnode(48, 48, -1)}
+	for i := 1; i < len(nodes); i++ {
+		nodes[i].Seq = i
+	}
+	nodes[1].Span = 24
+	nodes[2].Span = 0.995
+	nodes[3].Span = 24
+	labelled := testEdge(1, 2)
+	labelled.LabelW, labelled.LabelH = 40, 16
+	edges := []*CEdge{labelled, testEdge(2, 3), testEdge(3, 2)}
+	CompoundLayout(nodes, edges, "TB", testOptions)
+	for i, e := range edges[1:] {
+		var xs []float64
+		for k := 0; k < len(e.Route); k += 3 {
+			xs = append(xs, e.Route[k])
+		}
+		lo := math.Min(xs[0], xs[len(xs)-1])
+		hi := math.Max(xs[0], xs[len(xs)-1])
+		for _, x := range xs {
+			if x < lo-1 || x > hi+1 {
+				t.Errorf("edge %d bends to x %v, outside its ends %v to %v", i+1, x, lo, hi)
+			}
+		}
+	}
+}
+
+func TestEdgeIntoAGroupRunsStraightWhenOnlyItsBendsMove(t *testing.T) {
+	// pele bdbad5d: runs an edge into a group straight when only its bends need to move
+	nodes := []*CNode{testGroup(100), testGroup(101)}
+	leaf := func(parent int) int {
+		v := len(nodes)
+		nodes = append(nodes, Cnode(54, 48, parent))
+		nodes[v].Seq = v
+		nodes[v].Span = 24
+		return v
+	}
+	a1, a2, a3, b1, b2, c, d := leaf(0), leaf(0), leaf(0), leaf(1), leaf(1), leaf(-1), leaf(-1)
+	edges := []*CEdge{
+		testEdge(a1, a2), testEdge(a1, a3), testEdge(b1, b2), testEdge(a2, b1), testEdge(a3, b1),
+		testEdge(b2, a1), testEdge(c, 0), testEdge(c, 1), testEdge(0, d), testEdge(1, d),
+	}
+	CompoundLayout(nodes, edges, "TB", testOptions)
+	route := edges[7].Route
+	x := route[len(route)-3]
+	for k := 0; k < len(route); k += 3 {
+		if route[k+1] > nodes[c].Y+nodes[c].H/2+24 && !closeTo(route[k], x) {
+			t.Errorf("point %d of the edge into the group is at x %v, its end at %v", k/3, route[k], x)
+		}
 	}
 }

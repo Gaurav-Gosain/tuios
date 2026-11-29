@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"runtime"
 	"strings"
 	"sync"
@@ -291,6 +292,20 @@ func TestFrameBudgetReadsLargeFramesInTurn(t *testing.T) {
 			t.Fatal("a hosted pane call draws on the person's budget")
 		}
 	})
+
+	// A pane holds admin under the default open mode, and admin reads as the
+	// person's buffer access. It must still not draw on the person's budget.
+	t.Run("a pane draws on the other budget", func(t *testing.T) {
+		d := testFrameDaemon(t)
+		person := d.readBudgetFor(&connState{})
+		// The test's own pid never reads as changed, so the caller is placed
+		// in no pane and holds the open default, admin.
+		pane := &connState{peerPID: os.Getpid()}
+		pane.fromPaneOnce.Do(func() { pane.fromPane, pane.fromPaneWhy = true, paneOriginAncestor })
+		if d.readBudgetFor(pane) == person {
+			t.Fatal("a caller inside a pane draws on the person's budget")
+		}
+	})
 }
 
 // TestPasteIntoAPaneThatDoesNotRead pastes 8 MiB into a pane whose program
@@ -527,7 +542,6 @@ func TestPasteKeepsItsPlaceWhenRetried(t *testing.T) {
 	defer func() { _ = clientEnd.Close(); _ = daemonEnd.Close() }()
 	c := NewTUIClient()
 	c.conn = clientEnd
-	c.requestIDs.Store(true)
 	c.StartReadLoop()
 	defer func() { _ = c.Close() }()
 
@@ -720,7 +734,6 @@ func TestPasteHoldIsASafetyNet(t *testing.T) {
 	defer func() { _ = clientEnd.Close(); _ = daemonEnd.Close() }()
 	c := NewTUIClient()
 	c.conn = clientEnd
-	c.requestIDs.Store(true)
 	c.StartReadLoop()
 	defer func() { _ = c.Close() }()
 

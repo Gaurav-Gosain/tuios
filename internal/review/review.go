@@ -75,6 +75,12 @@ type Line struct {
 	// the line it pairs with, [start, end] in bytes of Text, filled in like
 	// HL. Absent when there is no such part.
 	Changed []int `json:"changed,omitempty"`
+	// Origin says who made the line: an index into the review's authors,
+	// plus one, so 0 is "not asked". See Origins.
+	Origin int `json:"origin,omitempty"`
+	// Unsure marks an origin that may be wrong: an agent's turn the line is
+	// credited to, that the agent's own edits do not show.
+	Unsure bool `json:"unsure,omitempty"`
 	// raw is the line's text as git printed it, a carriage return kept,
 	// which a patch built from the line has to carry to apply.
 	raw string
@@ -88,6 +94,17 @@ type Hunk struct {
 	NewStart int    `json:"new_start"`
 	NewLines int    `json:"new_lines"`
 	Lines    []Line `json:"lines"`
+	// Origin is who made most of the hunk's lines, an index into the
+	// review's authors plus one, and Also the next most, 0 for none. Both
+	// are 0 when the review was not asked for origins. See NameHunks.
+	Origin int `json:"origin,omitempty"`
+	Also   int `json:"also,omitempty"`
+	// Unsure marks a main author that may be wrong.
+	Unsure bool `json:"unsure,omitempty"`
+	// Who names the authors in words, as the review view's chip does:
+	// "claude-code · turn 2", "you · not in a turn", "claude-code · turn 2
+	// + aider".
+	Who string `json:"who,omitempty"`
 }
 
 // File is one changed file.
@@ -175,9 +192,17 @@ type Note struct {
 	At int64 `json:"at"`
 	// SentAt is when send-review last handed it to the agent, zero for never.
 	SentAt int64 `json:"sent_at,omitempty"`
+	// To is who the note goes to: the window id of an agent pane, NoteToPerson
+	// for a note that stays with the person, or empty for the pane the notes
+	// are on.
+	To string `json:"to,omitempty"`
 	// Outdated says its line could not be found again.
 	Outdated bool `json:"outdated,omitempty"`
 }
+
+// NoteToPerson is the To of a note that stays with the person: send-review
+// never sends it.
+const NoteToPerson = "person"
 
 // IsHunk reports whether the note is on a whole hunk.
 func (n *Note) IsHunk() bool { return n.HunkHeader != "" }

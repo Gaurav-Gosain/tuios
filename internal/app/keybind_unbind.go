@@ -28,7 +28,7 @@ import (
 // left unbound) rather than the state before it.
 func (m *OS) keybindApply() tea.Cmd {
 	m.KeybindRegistry.Reload(m.UserConfig)
-	m.ListKeys = listKeymap(m.UserConfig)
+	m.ListKeys = config.ListKeymap(m.UserConfig)
 	m.keybinds.report = m.buildKeybindReport()
 	m.keybinds.filtered = nil
 	return m.persistSettings()
@@ -57,6 +57,10 @@ func (m *OS) KeybindUnbindSelected() tea.Cmd {
 	}
 	if b.Unbound {
 		m.ShowNotification(b.Action+" already has no key. Press ctrl+r to give it one.", "info", m.Settings.NotificationDuration)
+		return nil
+	}
+	if b.Action == config.LeaderAction {
+		m.ShowNotification("The leader cannot be removed. Press ctrl+r to change it.", "info", m.Settings.NotificationDuration)
 		return nil
 	}
 	if !m.keybindEditable() {
@@ -128,7 +132,7 @@ func (m *OS) KeybindSelectedConflict() (config.Collision, bool) {
 		return config.Collision{}, false
 	}
 	all := m.keybinds.report.Collisions
-	i := m.keybinds.selected
+	i := m.keybindList().Cursor
 	if i < 0 || i >= len(all) {
 		return config.Collision{}, false
 	}

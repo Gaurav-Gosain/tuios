@@ -65,7 +65,7 @@ func (m *OS) cockpitRegionShown(r ckRegion) bool {
 	case ckRegionReply:
 		// The reply is drawn in the focus. It takes the step only when a
 		// reply can go to the agent under the cursor.
-		if !ck.regionBox[ckRegionFocus].shown() || !m.inboxReplySupported() {
+		if !ck.regionBox[ckRegionFocus].shown() {
 			return false
 		}
 		_, held := m.cockpitHeldItem()
@@ -125,8 +125,7 @@ func (m *OS) CockpitEscape() tea.Cmd {
 	ck := &st.ck
 	switch step, _ := m.cockpitEscapeStep(); step {
 	case ckEscUnzoom:
-		ck.zoom = false
-		m.cockpitTouch()
+		m.cockpitUnzoom()
 		return nil
 	case ckEscBack:
 		return m.CockpitOpenFocus(false)
@@ -135,15 +134,26 @@ func (m *OS) CockpitEscape() tea.Cmd {
 		m.cockpitTouch()
 		return nil
 	case ckEscClear:
-		st.Select, st.Filter, st.agents.query, ck.needsOnly, ck.chip = "", "", "", false, 0
-		m.cockpitTouchRows()
-		m.cockpitRows()
-		m.cockpitClamp()
-		m.cockpitSync()
+		m.cockpitShowAll()
 		return nil
 	}
 	m.CloseInbox()
 	return nil
+}
+
+// cockpitShowAll drops everything that narrows the list: the selector, the
+// search, the f filter and the state chip. esc and a click on the header's
+// narrowed chip run it.
+func (m *OS) cockpitShowAll() {
+	st := &m.Inbox
+	ck := &st.ck
+	m.setInboxSelector(nil)
+	st.Filter, st.agents.query, ck.needsOnly, ck.chip = "", "", false, 0
+	ck.scroll, ck.follow = 0, true
+	m.cockpitTouchRows()
+	m.cockpitRows()
+	m.cockpitClamp()
+	m.cockpitSync()
 }
 
 // ckEscStep is what esc does in the view's base layer, from the top rung of
@@ -236,6 +246,10 @@ func (m *OS) cockpitFocusKey(action string) (tea.Cmd, bool) {
 	if action == config.ActionInboxResume && m.CockpitCopyStart() {
 		return nil, true
 	}
+	// A plan on the card is what the focus reads: the moves scroll it.
+	if m.inboxPlanMove(action, true) {
+		return nil, true
+	}
 	t := m.cockpitThread()
 	if t == nil || len(t.entries) == 0 {
 		switch action {
@@ -302,11 +316,12 @@ func (m *OS) cockpitFocusHints() []overlay.Hint {
 	hints = append(hints, pair(config.ActionInboxTabPrev, config.ActionInboxTabNext, "tabs")...)
 	hints = append(hints, m.keyHints(config.ActionInboxExpand, "expand")...)
 	if m.cockpitTab() == "Thread" {
+		hints = append(hints, m.keyHints(config.ActionInboxCodeWrap, "wrap code")...)
+	}
+	if m.cockpitTab() == "Thread" {
 		hints = append(hints, m.keyHints(config.ActionInboxResume, "copy")...)
 	}
-	if m.inboxReplySupported() {
-		hints = append(hints, m.keyHints(config.ActionInboxWrite, "reply")...)
-	}
+	hints = append(hints, m.keyHints(config.ActionInboxWrite, "reply")...)
 	hints = append(hints, m.keyHints(config.ActionInboxRegionNext, "next region")...)
 	hints = append(hints, overlay.Hint{Key: "?", Label: "all keys"})
 	return append(hints, m.cockpitEscHints()...)

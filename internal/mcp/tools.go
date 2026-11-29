@@ -399,8 +399,12 @@ var EventTypes = []string{
 	"option-set",
 	// The daemon took or dropped its hold that keeps the machine awake.
 	"keep-awake",
+	// A named hold was taken, renewed or released.
+	"hold-changed",
 	// git removed a worktree tuios made.
 	"worktree-removed",
+	// A client shows another theme, previews included. Opt-in.
+	"theme",
 }
 
 // defaultEventTypes are the types a call that names none gets: what an agent

@@ -11,6 +11,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/ui"
+	"tuios.dev/vt/snapshot"
 )
 
 // BuildSessionState creates a serializable SessionState from the current OS state.
@@ -461,8 +462,6 @@ func (m *OS) RestoreFromState(state *session.SessionState) error {
 	}
 	// The trees just taken are the session's, so none of them is news to send
 	// back. See layout_tree_sync.go.
-	m.sessionTreeOpsOff = !state.LayoutTreeOps
-	m.sessionScratchWSOff = !state.ScratchWorkspaces
 	m.noteSessionTrees()
 
 	// A client joining a scrolling session starts where the session is looking,
@@ -593,9 +592,7 @@ func (m *OS) ApplyStateSyncFrom(state *session.SessionState, sourceID string) er
 	m.syncAnswerOwed = false
 	m.turnsWithinSync = nil
 	// The trees are held to the same rule: a tree this sync reworks is a local
-	// display decision unless the sync owes an answer. See treeDerived. The
-	// session says first whether its trees travel as ops at all.
-	m.adoptTreeOpsFlag(state)
+	// display decision unless the sync owes an answer. See treeDerived.
 	treeOps := m.treeOpsOn()
 	var unsentBefore map[int]bool
 	if treeOps {
@@ -850,11 +847,7 @@ func (m *OS) ApplyStateSyncFrom(state *session.SessionState, sourceID string) er
 	// With tree ops the session's numbering is never taken: adoptSessionTrees
 	// reads each leaf through it to a window ID and gives the window this
 	// client's own number.
-	//
-	// A current daemon with the ops off does not take this path either: the
-	// trees are read by window ID below (see adoptTreesByWindow).
-	gatedOff := !treeOps && m.DaemonClient != nil && m.DaemonClient.LayoutTreeOps()
-	if !treeOps && !gatedOff && adoptTopology && state.WindowToBSPID != nil {
+	if !treeOps && adoptTopology && state.WindowToBSPID != nil {
 		if m.WindowToBSPID == nil {
 			m.WindowToBSPID = make(map[string]int, len(state.WindowToBSPID))
 		}
@@ -901,10 +894,6 @@ func (m *OS) ApplyStateSyncFrom(state *session.SessionState, sourceID string) er
 		// BSP resize sets the flag, but it moves the tree, and the tree it
 		// moved is the one that just arrived.
 		treeRetile = m.adoptSessionTrees(state) && m.UseBSPLayout && !m.UseScrollingLayout
-	} else if gatedOff {
-		if adoptTopology && state.WorkspaceTrees != nil && state.AutoTiling {
-			m.adoptTreesByWindow(state)
-		}
 	} else if adoptTopology && state.WorkspaceTrees != nil && state.AutoTiling {
 		m.WorkspaceTrees = make(map[int]*layout.BSPTree)
 		for ws, serialized := range state.WorkspaceTrees {
@@ -1375,7 +1364,11 @@ func (m *OS) updateWindowFromState(w *terminal.Window, ws *session.WindowState) 
 	adoptWindowHost(w, ws.Host)
 	m.takeDaemonCwd(w, ws)
 	m.takeDaemonDnD(w, ws)
+	m.noteHostEnded(ws)
+	m.noteHostKeysLost(ws)
 	w.HostLink = ws.HostLink
+	w.ScreenStopped = ws.ScreenStopped
+	w.Recording = ws.Recording
 	w.CustomName = ws.CustomName
 	if adoptGeometry {
 		w.X = ws.X
@@ -1592,7 +1585,11 @@ func (m *OS) newWindowFromState(ws *session.WindowState) *terminal.Window {
 	adoptWindowHost(window, ws.Host)
 	m.takeDaemonCwd(window, ws)
 	m.takeDaemonDnD(window, ws)
+	m.noteHostEnded(ws)
+	m.noteHostKeysLost(ws)
 	window.HostLink = ws.HostLink
+	window.ScreenStopped = ws.ScreenStopped
+	window.Recording = ws.Recording
 
 	caps := m.hostCaps()
 	if caps.CellWidth > 0 && caps.CellHeight > 0 {
@@ -1914,7 +1911,16 @@ func (m *OS) RestoreTerminalStates() error {
 
 	for _, w := range m.Windows {
 		if w.DaemonMode && w.PTYID != "" {
-			state, err := m.DaemonClient.GetTerminalState(w.PTYID, m.SnapshotScrollback, m.snapshotHave(w))
+			// The pane's kitty images come with its text, for a client that
+			// draws them. See kitty_replay.go.
+			var state *session.TerminalState
+			var graphics []session.KittyReplay
+			var err error
+			if m.KittyPassthrough != nil && m.KittyPassthrough.IsEnabled() {
+				state, graphics, err = m.DaemonClient.GetTerminalStateWithGraphics(w.PTYID, m.SnapshotScrollback, m.snapshotHave(w))
+			} else {
+				state, err = m.DaemonClient.GetTerminalState(w.PTYID, m.SnapshotScrollback, m.snapshotHave(w))
+			}
 			if err != nil {
 				m.LogError("Failed to get terminal state for PTY %s: %v", shortID(w.PTYID), err)
 				continue
@@ -1927,6 +1933,7 @@ func (m *OS) RestoreTerminalStates() error {
 				// size is wider or taller than the snapshot as often as not.
 				w.ResizeEmulatorToSnapshot(state.Width, state.Height)
 				m.restoreTerminalContent(w, state)
+				m.replayKittyGraphics(w, graphics)
 				// Remembered for the subscribe that SetupPTYOutputHandlers is
 				// about to make, so the stream resumes where this snapshot
 				// ends. The two halves are in different functions because the
@@ -1961,9 +1968,15 @@ func (m *OS) SyncDaemonPTYDimensions() {
 }
 
 // syncDaemonPTYDimensions is SyncDaemonPTYDimensions with the announcements already held.
+//
+// A pane sliding to its slot is left to the slide. The slide moves the
+// rectangle without telling the guest and tells it the end size once when it
+// lands (ui.Animation.settle). Its rectangle here is a frame of the slide, a
+// size the pane never rests at, and telling it cost the guest a SIGWINCH for
+// that size and a second one when the slide landed.
 func (m *OS) syncDaemonPTYDimensions() {
 	for _, w := range m.Windows {
-		if w.DaemonMode && w.DaemonResizeFunc != nil {
+		if w.DaemonMode && w.DaemonResizeFunc != nil && m.snapInFlight(w) == nil {
 			termWidth := w.ContentWidth()
 			termHeight := w.ContentHeight()
 
@@ -2056,6 +2069,8 @@ func (m *OS) restoreTerminalContent(w *terminal.Window, state *session.TerminalS
 	w.LockIO()
 	// Re-check under the lock; Close() nils Terminal while holding it.
 	session.ApplyTerminalState(w.Terminal, state)
+	// Under the lock: it reads the emulator's numbering the apply just set.
+	w.NoteDaemonHistory(state.ScrollbackBase, state.ScrollbackEpoch, state.ScrollbackNumbered)
 	w.UnlockIO()
 
 	if state.IsAltScreen {
@@ -2257,6 +2272,18 @@ func (m *OS) subscribeToPTY(window *terminal.Window, fromSeq int64) {
 			from, skip = at, fromSeq-at
 		}
 	}
+	// Lines of the pane's history this client does not hold are read from
+	// the daemon by number. See terminal.Window.SetHistorySource.
+	if m.DaemonClient.HasFeature(session.FeatureRemoteHistory) {
+		client := m.DaemonClient
+		window.SetHistorySource(func(before int64, max int) (*snapshot.HistoryPage, error) {
+			return client.ReadHistory(ptyID, before, max)
+		})
+	} else {
+		window.SetHistorySource(nil)
+	}
+	// Before the subscribe, which tells the daemon whether to send frames.
+	m.takeFrames(window, ptyID, tap != nil)
 	err := m.DaemonClient.SubscribePTY(ptyID, from, from > 0, func(data []byte) {
 		if tap != nil {
 			tap.Output(ptyID, data)
@@ -2302,6 +2329,8 @@ func (m *OS) unsubscribeFromPTY(window *terminal.Window) {
 
 	m.LogInfo("[UNSUBSCRIBE] Unsubscribing from PTY %s for window %s", shortID(ptyID), shortID(window.ID))
 	m.DaemonClient.UnsubscribePTY(ptyID)
+	window.SetLagReporter(nil)
+	window.SetDrawnReporter(nil)
 	delete(m.SubscribedPTYs, ptyID)
 	// With no stream to be ordered against, the layout sizes the pane again, as
 	// it does for a pane that has never been subscribed.
@@ -2519,7 +2548,7 @@ func (m *OS) warnOnBuildMismatch() {
 	// target, and draws underlined for it; the key is the jump key as it is
 	// bound now.
 	how := "Click it to restart it."
-	if key := contextMenuHint(m.KeybindRegistry, "prefix_jump_notif", &m.Settings); key != "" {
+	if key := contextMenuHint(m.KeybindRegistry, "prefix_jump_notif", &m.Settings, m.Mode); key != "" {
 		how = key + " restarts it."
 	}
 	m.ShowNotificationFrom("The daemon runs "+daemonBuild+". "+how, "warning", 0, NotifTarget{DaemonRestart: true})
@@ -2661,4 +2690,52 @@ func (m *OS) focusedWindowID() string {
 		return m.Windows[m.FocusedWindow].ID
 	}
 	return ""
+}
+
+// noteHostEnded tells the person, once per window, that a pane on another
+// machine ended and cannot come back, with the machine and why. The daemon
+// says so in the state it pushes (HostLink "ended", HostEnded), so a client
+// that attaches after the pane ended is told too. Without this the window
+// went away, or stopped answering, with nothing said.
+func (m *OS) noteHostEnded(ws *session.WindowState) {
+	if ws.HostEnded == "" || m.hostEndedTold[ws.ID] {
+		return
+	}
+	if m.hostEndedTold == nil {
+		m.hostEndedTold = make(map[string]bool)
+	}
+	m.hostEndedTold[ws.ID] = true
+	name := ws.CustomName
+	if name == "" {
+		name = ws.Title
+	}
+	if name == "" {
+		name = "A pane"
+	}
+	m.ShowNotification(printableTitle(name)+" on "+printableTitle(ws.Host)+" ended: "+ws.HostEnded+".", "warning", m.Settings.NotificationDuration)
+}
+
+// noteHostKeysLost tells the person that keys typed into a pane on another
+// machine did not reach it, once for each time the daemon dropped them with
+// the link. The daemon does not send them again later, where they could run
+// a command the person no longer means, so the person has to know to type
+// them again. The first count a client sees is taken as known, so attaching
+// does not report an old loss.
+func (m *OS) noteHostKeysLost(ws *session.WindowState) {
+	seen, known := m.hostKeysLostSeen[ws.ID]
+	if m.hostKeysLostSeen == nil {
+		m.hostKeysLostSeen = make(map[string]int)
+	}
+	m.hostKeysLostSeen[ws.ID] = ws.HostKeysLost
+	if !known || ws.HostKeysLost <= seen {
+		return
+	}
+	name := ws.CustomName
+	if name == "" {
+		name = ws.Title
+	}
+	if name == "" {
+		name = "the pane"
+	}
+	m.ShowNotification("Some keys did not reach "+printableTitle(name)+" on "+printableTitle(ws.Host)+". The link dropped.", "warning", m.Settings.NotificationDuration)
 }

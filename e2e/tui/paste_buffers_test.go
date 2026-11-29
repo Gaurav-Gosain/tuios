@@ -45,7 +45,6 @@ func startPasteBufferClient(t *testing.T, base, extraConfig string) *tuitest.Ter
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) == 1 }, bootTimeout); err != nil {
 		t.Fatalf("client never attached: %v\n%s", err, term.Snapshot())
 	}
-	time.Sleep(insertGuard)
 	return term
 }
 
@@ -177,7 +176,6 @@ func TestPasteBuffersKeepYanksAndPasteThem(t *testing.T) {
 	if err := term.SendKeys("echo PASTED-"); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(insertGuard)
 	if err := term.SendKeys(tuitest.Ctrl('b'), "]"); err != nil {
 		t.Fatalf("send prefix+]: %v", err)
 	}
@@ -195,7 +193,6 @@ func TestPasteBuffersKeepYanksAndPasteThem(t *testing.T) {
 	if err := term.SendKeys("echo CHOSEN-"); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(insertGuard)
 	if err := term.SendKeys(tuitest.Ctrl('b'), "#"); err != nil {
 		t.Fatalf("send prefix+#: %v", err)
 	}
@@ -209,7 +206,6 @@ func TestPasteBuffersKeepYanksAndPasteThem(t *testing.T) {
 	if err := term.SendKeys("j"); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(insertGuard)
 	// The client reads the chosen buffer from the daemon after the chooser
 	// closes. An Enter typed right after the chooser's Enter must still come
 	// after the paste, as in tmux (#1016). The daemon is stopped across both
@@ -353,7 +349,7 @@ func TestPasteBufferVerbsFollowPaneGrants(t *testing.T) {
 	grant("read")
 	// Only the part of the refusal that names the grant reaches the pane:
 	// the whole message is long enough to scroll HUNTER2 off a small pane.
-	runInShell(t, term, "clear; "+bin+" show-buffer | tr a-z A-Z; echo; e=$(mktemp); "+bin+" set-buffer x 2>\"$e\"; s=$?; grep -o 'needs the [a-z]* grant' \"$e\"; echo READ_SET=$s", "READ_SET=1", shellTimeout)
+	runInShell(t, term, "clear; "+bin+" show-buffer | tr a-z A-Z; echo; e=$(mktemp); "+bin+" set-buffer x 2>\"$e\"; s=$?; grep -o 'needs the [a-z]* grant' \"$e\"; rm -f \"$e\"; echo READ_SET=$s", "READ_SET=1", shellTimeout)
 	text := term.Screen().Text()
 	if !strings.Contains(text, "HUNTER2") {
 		t.Fatalf("a pane with read could not read the buffer\n%s", term.Snapshot())
@@ -365,7 +361,7 @@ func TestPasteBufferVerbsFollowPaneGrants(t *testing.T) {
 	// write alone: setting is served, reading and pasting are refused. The
 	// refusal is cut to its grant again, or it scrolls WRITE_SET off.
 	grant("write")
-	runInShell(t, term, "clear; "+bin+" set-buffer mine-x; echo WRITE_SET=$?; e=$(mktemp); "+bin+" paste-buffer 2>\"$e\"; s=$?; grep -o 'needs the [a-z]* grant' \"$e\"; echo WRITE_PASTE=$s", "WRITE_PASTE=1", shellTimeout)
+	runInShell(t, term, "clear; "+bin+" set-buffer mine-x; echo WRITE_SET=$?; e=$(mktemp); "+bin+" paste-buffer 2>\"$e\"; s=$?; grep -o 'needs the [a-z]* grant' \"$e\"; rm -f \"$e\"; echo WRITE_PASTE=$s", "WRITE_PASTE=1", shellTimeout)
 	text = term.Screen().Text()
 	if !strings.Contains(text, "WRITE_SET=0") {
 		t.Fatalf("a pane with write could not set a buffer\n%s", term.Snapshot())
@@ -447,7 +443,6 @@ func TestPasteBuffersWithoutADaemon(t *testing.T) {
 	if err := term.SendKeys("echo LOCAL-"); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(insertGuard)
 	if err := term.SendKeys(tuitest.Ctrl('b'), "]"); err != nil {
 		t.Fatal(err)
 	}

@@ -2,6 +2,7 @@ package terminal
 
 import (
 	uv "github.com/charmbracelet/ultraviolet"
+	"tuios.dev/vt"
 )
 
 // ScrollbackLenSync returns the scrollback length without blocking on the
@@ -26,26 +27,128 @@ func (w *Window) ScrollbackLenSync() int {
 	if w.Terminal == nil {
 		return 0
 	}
-	n := w.Terminal.ScrollbackLen()
+	n := w.remoteLines().n + w.Terminal.ScrollbackLen()
 	w.lastScrollbackLen.Store(int64(n))
 	return n
 }
+
+// The history methods below count the lines only the daemon holds
+// (window_history_remote.go) above the ones the emulator holds: index 0 is
+// the oldest line either holds.
 
 // ScrollbackLen returns the number of lines in the scrollback buffer.
 func (w *Window) ScrollbackLen() int {
 	if w.Terminal == nil {
 		return 0
 	}
-	return w.Terminal.ScrollbackLen()
+	return w.remoteLines().n + w.Terminal.ScrollbackLen()
 }
 
 // ScrollbackLine returns a line from the scrollback buffer at the given index.
-// Index 0 is the oldest line. Returns nil if index is out of bounds.
+// Index 0 is the oldest line. Returns nil if index is out of bounds, and for a
+// line only the daemon holds that has not been read yet.
 func (w *Window) ScrollbackLine(index int) uv.Line {
 	if w.Terminal == nil {
 		return nil
 	}
+	if span := w.remoteLines(); index < span.n {
+		if index < 0 {
+			return nil
+		}
+		line, _, _, _ := w.remote.Load().line(w, span.first+int64(index), span.local, true)
+		return line
+	} else {
+		index -= span.n
+	}
 	return w.Terminal.ScrollbackLine(index)
+}
+
+// ScrollbackRows calls fn with the history lines from to end-1, oldest
+// first, decoded into one buffer it reuses. fn must not keep a line past its
+// call. It stops when fn returns false. It takes no lock: a caller that needs
+// a steady history holds RLockIO.
+func (w *Window) ScrollbackRows(from, end int, fn func(index int, line uv.Line) bool) {
+	if w.Terminal == nil {
+		return
+	}
+	span := w.remoteLines()
+	extra := span.n
+	// A range is read from the pages already read: see UnreadHistory.
+	for i := max(from, 0); i < min(end, extra); i++ {
+		line, _, _, _ := w.remote.Load().line(w, span.first+int64(i), span.local, false)
+		if !fn(i, line) {
+			return
+		}
+	}
+	if end <= extra {
+		return
+	}
+	w.Terminal.ScrollbackRows(max(from-extra, 0), end-extra, func(i int, line uv.Line) bool {
+		return fn(i+extra, line)
+	})
+}
+
+// ScrollbackText calls fn with the history lines from to end-1 as text cells,
+// which builds no cell. It takes no lock, as ScrollbackRows.
+func (w *Window) ScrollbackText(from, end int, fn func(index, width int, cells []vt.TextCell) bool) {
+	if w.Terminal == nil {
+		return
+	}
+	span := w.remoteLines()
+	extra := span.n
+	var buf []vt.TextCell
+	for i := max(from, 0); i < min(end, extra); i++ {
+		line, _, _, _ := w.remote.Load().line(w, span.first+int64(i), span.local, false)
+		buf = remoteText(line, buf)
+		if !fn(i, len(line), buf) {
+			return
+		}
+	}
+	if end <= extra {
+		return
+	}
+	w.Terminal.ScrollbackText(max(from-extra, 0), end-extra, func(i, width int, cells []vt.TextCell) bool {
+		return fn(i+extra, width, cells)
+	})
+}
+
+// ScrollbackSoftWrapped reports whether history line index carries on to the
+// next line by autowrap. known is false when the backend cannot tell.
+func (w *Window) ScrollbackSoftWrapped(index int) (wrapped, known bool) {
+	if w.Terminal == nil {
+		return false, false
+	}
+	if span := w.remoteLines(); index < span.n {
+		_, wrapped, _, ok := w.remote.Load().line(w, span.first+int64(index), span.local, true)
+		return wrapped, ok
+	} else {
+		index -= span.n
+	}
+	return w.Terminal.ScrollbackSoftWrapped(index)
+}
+
+// ScrollbackPadded reports whether the last column of history line index is
+// padding left by a wide character that wrapped, and not text.
+func (w *Window) ScrollbackPadded(index int) bool {
+	if w.Terminal == nil {
+		return false
+	}
+	if span := w.remoteLines(); index < span.n {
+		_, _, padded, _ := w.remote.Load().line(w, span.first+int64(index), span.local, true)
+		return padded
+	} else {
+		index -= span.n
+	}
+	return w.Terminal.ScrollbackPadded(index)
+}
+
+// ScrollbackGeneration changes whenever the history changes, for a reader
+// that caches what it found in it.
+func (w *Window) ScrollbackGeneration() uint64 {
+	if w.Terminal == nil {
+		return 0
+	}
+	return w.Terminal.ScrollbackGeneration() + w.remoteGeneration()
 }
 
 // ClearScrollback clears the scrollback buffer.
@@ -102,14 +205,13 @@ func (w *Window) enterCopyMode(x, y int) {
 	w.CopyMode.CursorX = x
 	w.CopyMode.CursorY = y
 	w.CopyMode.ScrollOffset = 0 // Start at live content
-	w.CopyMode.SearchQuery = ""
+	w.CopyMode.Search.Set("")
 	w.CopyMode.SearchMatches = nil
 	w.CopyMode.CurrentMatch = 0
 	w.CopyMode.CaseSensitive = false
-	w.CopyMode.PendingGCount = false
+	w.CopyMode.Pending = CopyPendingNone
 	w.CopyMode.Implicit = false
 
-	// Sync with window scrollback
 	w.ScrollbackOffset = 0
 
 	w.InvalidateCache()
@@ -198,8 +300,7 @@ func (w *Window) ExitCopyMode() {
 		w.CopyMode.State = CopyModeNormal
 		w.CopyMode.ScrollOffset = 0
 		w.CopyMode.Implicit = false
-		// Clear search state
-		w.CopyMode.SearchQuery = ""
+		w.CopyMode.Search.Set("")
 		w.CopyMode.SearchMatches = nil
 		w.CopyMode.SearchCache.Valid = false
 	}

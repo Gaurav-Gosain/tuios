@@ -222,7 +222,7 @@ type PasteRefusedMsg struct{ Message string }
 // event loop so the work happens on the program goroutine instead of the daemon
 // read-loop goroutine.
 type ClientEvent struct {
-	Type        string // "joined", "left", "resize", "refresh", "agent-mail", "agent-mail-load", "hosts-changed" or "paste-refused"
+	Type        string // "joined", "left", "resize", "refresh", "agent-mail", "agent-mail-load", "inbox-rewatch", "hosts-changed" or "paste-refused"
 	ClientID    string
 	ClientCount int
 	Width       int    // "joined" and "resize"
@@ -241,6 +241,8 @@ type ClientEvent struct {
 	PluginAsks []session.PluginApprovalAsk
 	// PluginUI is the push behind a "plugin-ui" event.
 	PluginUI session.PluginUIPayload
+	// Prompt is the push behind a "prompt" event.
+	Prompt session.PromptPayload
 	// Attach is the client's attach generation when a session's own event
 	// arrived: "joined", "left", "resize" and "agent-mail". Zero is an event
 	// with no stamp. See TUIClient.AttachGeneration and staleAttach.
@@ -593,6 +595,8 @@ func clientEventMsg(event ClientEvent) tea.Msg {
 		return AgentMailMsg{Payload: event.Mail, Attach: event.Attach}
 	case "agent-mail-load":
 		return AgentMailLoadMsg{}
+	case "inbox-rewatch":
+		return InboxRewatchMsg{}
 	case "hosts-changed":
 		return HostsChangedMsg{}
 	case "sessions-changed":
@@ -603,6 +607,8 @@ func clientEventMsg(event ClientEvent) tea.Msg {
 		return PluginApprovalsMsg{Asks: event.PluginAsks}
 	case "plugin-ui":
 		return PluginUIMsg{Payload: event.PluginUI}
+	case "prompt":
+		return PromptMsg{Payload: event.Prompt}
 	case "paste-refused":
 		return PasteRefusedMsg{Message: event.Reason}
 	case "agent-mail-mark":
@@ -826,7 +832,7 @@ type SessionsChangedMsg struct{}
 // A daemon that pushes listing changes is not polled, so nothing is armed.
 func (m *OS) foreignSessionRefreshTick(after time.Duration) tea.Cmd {
 	m.foreignTickGen++
-	if m.DaemonClient != nil && m.DaemonClient.ListingPush() {
+	if m.DaemonClient != nil {
 		return nil
 	}
 	gen := m.foreignTickGen
@@ -857,7 +863,7 @@ func (m *OS) foreignSessionReplanCmd() tea.Cmd {
 
 // foreignSessionRefreshPlan decides whether the next poll should hit the daemon
 // and how long to wait before re-arming. A consumer is on screen when the
-// sidebar reserves columns or the session switcher or the go-to picker is open;
+// sidebar reserves columns or the go-to picker is open;
 // poll fast then, even for a lone session, because the listing is where the
 // rail reads the titles of windows this client has unsubscribed from. Off screen, fall back to a slow
 // cache-warming poll while foreign sessions exist, and do nothing at all for a
@@ -866,7 +872,7 @@ func (m *OS) foreignSessionRefreshPlan() (after time.Duration, refresh bool) {
 	if m.DaemonClient == nil {
 		return foreignSessionRefreshIdle, false
 	}
-	if m.SidebarActive() || m.ShowSessionSwitcher || m.gotoPicker.open {
+	if m.SidebarActive() || m.gotoPicker.open {
 		return foreignSessionRefreshActive, true
 	}
 	if m.DaemonClient.SessionCount() <= 1 {
@@ -914,12 +920,25 @@ type foreignSessionsChangedMsg struct{}
 func (m *OS) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// Nest mode does not outlive a window mode a message left the client in.
 	defer m.settleNest()
+	// With window mode off, a client left in window mode goes back to the
+	// pane. Deferred after settleNest, so it runs first and nest mode sees
+	// the mode it leaves.
+	defer m.settleWindowModeOff()
 	// The frame the last View composed is stored now: write it. Nothing
 	// else changes, so the View after this message serves the same frame.
 	if _, ok := msg.(flushMsg); ok {
 		m.handleFlush()
 		m.renderSkipped = true
 		return m, m.frameIdleTickCmd()
+	}
+	// A test's settle probe draws the pane output read so far, outside the
+	// frame pacing, and is answered after the flush it asks for. See
+	// settle_probe.go.
+	if m.takeSettleProbe(msg) {
+		m.MarkTerminalsWithNewContent()
+		m.renderSkipped = false
+		m.kickFlush()
+		return m, flushCmd
 	}
 	// A test's request for the counters changes nothing either.
 	if _, ok := msg.(tickStatsDumpMsg); ok {
@@ -954,6 +973,12 @@ func (m *OS) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if qc := m.quickLookPageRead(); qc != nil {
 		cmd = tea.Batch(cmd, qc)
 	}
+	if qc := m.quickLookDirStatsRead(); qc != nil {
+		cmd = tea.Batch(cmd, qc)
+	}
+	if qc := m.quickLookRunRead(); qc != nil {
+		cmd = tea.Batch(cmd, qc)
+	}
 	if qc := m.quickLookFilmRead(); qc != nil {
 		cmd = tea.Batch(cmd, qc)
 	}
@@ -966,6 +991,10 @@ func (m *OS) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// A pane state that changed is reported to the host terminal, batched.
 	// See host_program_status.go.
 	if hc := m.hostProgramStatusAfter(); hc != nil {
+		cmd = tea.Batch(cmd, hc)
+	}
+	// The attach command, when it changed. See host_program_resume.go.
+	if hc := m.hostResumeAfter(); hc != nil {
 		cmd = tea.Batch(cmd, hc)
 	}
 	// The drag and drop bridge follows its switches, and what it has for the
@@ -1054,7 +1083,10 @@ func (m *OS) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// The git section asks on the same beat and for the same reason: the focused
 	// pane's directory is what both are about, and every handler that can move
 	// it is covered by one comparison here rather than by a hook in each.
+	m.noteGitStale(msg)
+	m.gitShown = false
 	gitSync := m.GitSyncCmd()
+	filesShown := m.filesSectionEnabled()
 	// The opposite edge may be the only rail that names files or git. Its
 	// presentation state is scoped to that edge; the directory and repository
 	// readings themselves are shared because both follow the same pane.
@@ -1062,8 +1094,16 @@ func (m *OS) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.secondarySidebarWidth() > 0 {
 		m.withSecondaryRail(func() bool {
 			secondFiles, secondGit = m.FilesSyncCmd(), m.GitSyncCmd()
+			filesShown = filesShown || m.filesSectionEnabled()
 			return true
 		})
+	}
+	// The watch follows the reading either rail shows. See sidebar_git_watch.go.
+	m.syncGitWatch(m.gitShown)
+	// The files section's git marks, after its listing: they are of the
+	// folder it lists. See sidebar_files_git.go.
+	if marks := m.RailGitSyncCmd(filesShown); marks != nil {
+		gitSync = tea.Batch(gitSync, marks)
 	}
 	// A live meter toggle changes which dock components need to poll.
 	dockSync := m.DockMetersSyncCmd()
@@ -1231,6 +1271,14 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		}
 		return m, listen
 
+	case screenReleaseMsg:
+		m.screen.Release()
+		return m, nil
+
+	case screenBackMsg:
+		m.takeScreenBack()
+		return m.Update(msg.inner)
+
 	case frameDueMsg:
 		m.frameRate.dueArmed = false
 		_, changed, due := m.takePaneOutput(time.Now())
@@ -1290,8 +1338,36 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.applyMentionFolder(msg)
 		return m, nil
 
+	case mermaidPicMsg:
+		return m, m.applyMermaidPic(msg)
+
 	case replyPreviewMsg:
 		m.applyReplyPreview(msg)
+		if m.mermaidCellsWait {
+			// A Mermaid picture drawn as glyphs waits for them: its rows
+			// are laid out again.
+			m.mermaidCellsWait = false
+			m.blockView++
+			m.blocksChanged()
+		}
+		// A picture of the Markdown in quick look may be one of them.
+		if ql := &m.quickLook; ql.open && len(ql.mdImgs) > 0 {
+			ql.mdGen++
+		}
+		if m.kbPreviewShown() {
+			// The card preview draws pictures too, and its frame is kept
+			// until the board changes: a picture that came in is a change.
+			m.cockpitTouch()
+		}
+		// A sharper copy for the image view's zoom takes over once it is
+		// ready.
+		return m, m.cockpitImageSharp()
+
+	case kbFileMsg:
+		return m, m.applyKBFile(msg)
+
+	case pathStatMsg:
+		m.applyPathStats(msg)
 		return m, nil
 
 	case quickLookMsg:
@@ -1314,10 +1390,30 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.renderSkipped = false
 		return m, nil
 
+	case quickLookStatsMsg:
+		m.applyQuickLookStats(msg)
+		m.renderSkipped = false
+		return m, nil
+
+	case quickLookRunMsg:
+		m.applyQuickLookRun(msg)
+		m.renderSkipped = false
+		return m, nil
+
+	case quickLookMDImageMsg:
+		cmd := m.applyQuickLookMDImage(msg)
+		m.renderSkipped = false
+		return m, cmd
+
 	case quickLookFilmMsg:
 		cmd := m.applyQuickLookFilm(msg)
 		m.renderSkipped = false
 		return m, cmd
+
+	case quickLookSharpMsg:
+		m.applyQuickLookSharp(msg)
+		m.renderSkipped = false
+		return m, nil
 
 	case ckCheckpointsMsg:
 		m.applyCheckpoints(msg)
@@ -1364,6 +1460,10 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, nil
 
 	case AutoScrollTickMsg:
+		// A drag in the agents view's thread held past its edge.
+		if m.ShowInbox && m.cockpitAutoScroll() {
+			return m, autoScrollTick()
+		}
 		if !m.AutoScrollActive || m.AutoScrollDir == 0 {
 			return m, nil
 		}
@@ -1383,7 +1483,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 					midPoint := w.Height / 2
 					if cm.CursorY > midPoint {
 						cm.CursorY--
-					} else if w.Terminal != nil && cm.ScrollOffset < w.Terminal.ScrollbackLen() {
+					} else if cm.ScrollOffset < w.ScrollbackLen() {
 						cm.ScrollOffset++
 						w.ScrollbackOffset = cm.ScrollOffset
 					} else if cm.CursorY > 0 {
@@ -1404,11 +1504,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			}
 			// Update visual selection end
 			if cm.State.InVisual() {
-				scrollbackLen := 0
-				if w.Terminal != nil {
-					scrollbackLen = w.Terminal.ScrollbackLen()
-				}
-				absY := scrollbackLen - cm.ScrollOffset + cm.CursorY
+				absY := w.ScrollbackLen() - cm.ScrollOffset + cm.CursorY
 				cm.VisualEnd = terminal.Position{X: cm.CursorX, Y: absY}
 			}
 			w.Dirty = true
@@ -1450,20 +1546,8 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.handleLearnQuit()
 		return m, nil
 
-	case celebrateFrameMsg:
-		// A running celebration asking for its next frame. Like the saver it
-		// drives itself and stops asking once its last particle is gone.
-		return m, m.handleCelebrateFrame(msg.at)
-
-	case screensaverFrameMsg:
-		// The running saver asking for its next frame. It drives itself rather
-		// than riding the maintenance tick, which is what keeps the idle path
-		// untouched while it is merely armed.
-		return m, m.handleScreensaverFrame()
-
 	case motionFrameMsg:
-		m.handleMotionFrame(msg)
-		return m, nil
+		return m, m.handleMotionFrame(msg)
 
 	case ckHoldMsg:
 		m.cockpitSettleHold(time.Now())
@@ -1705,14 +1789,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		} else {
 			m.ShowNotification("Killed session: "+msg.Label, "success", m.Settings.NotificationDuration)
 		}
-		// The switcher lists a snapshot, so the row of a session that no longer
-		// exists would sit there until the overlay was reopened.
-		if m.ShowSessionSwitcher {
-			m.SessionSwitcherItems = m.sessionSwitcherItems()
-			if m.SessionSwitcherSelected >= len(m.SessionSwitcherItems) && m.SessionSwitcherSelected > 0 {
-				m.SessionSwitcherSelected--
-			}
-		}
+		// Go-to lists a snapshot, so the row of a session that no longer
+		// exists would sit there until the picker was reopened.
+		m.refreshGotoRows()
 		return m, cmd
 
 	case ClipboardSetMsg:
@@ -1777,15 +1856,70 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		// The listed folder, or a folder open in the tree, changed on disk.
 		// See sidebar_files_watch.go. A change that names nothing is the
 		// root's: a daemon push and an older watch say only that.
+		// A nudge from the git section's watch names nothing either, and
+		// the sync after this handler reads the repository again. See
+		// sidebar_git_watch.go.
 		root, dirs := m.fileWatch.takeDirty()
 		cmd := m.refreshChangedTree(dirs, root)
-		if root || len(dirs) == 0 {
+		if root || (len(dirs) == 0 && !m.gitWatch.changed.Load()) {
 			cmd = tea.Batch(m.refreshChangedFolder(), cmd)
 		}
 		return m, tea.Batch(cmd, listenForFileChange(m.stopSignal(), m.fileWatchChan(), msg.at))
 	case LearnFilesChangedMsg:
 		// A file of the browser build's fake shell changed. See learn_mode.go.
 		return m, m.learnFilesChanged()
+	case filesListMsg:
+		// A folder of the Files view, read on its own goroutine.
+		settle := m.HandleFilesList(msg)
+		m.renderSkipped = false
+		// Quick look beside the list follows the cursor the read placed,
+		// and the git marks look for the folder's repository.
+		return m, tea.Batch(m.QuickLookSync(), m.filesGitSync(), settle)
+	case filesGitRootsMsg:
+		return m, m.applyFilesGitRoots(msg)
+	case filesGitMsg:
+		cmd := m.applyFilesGit(msg)
+		m.renderSkipped = false
+		return m, cmd
+	case filesGitReadyMsg:
+		return m, m.applyFilesGitReady(msg)
+	case filesGitChangedMsg:
+		return m, m.applyFilesGitChanged(msg)
+	case filesGitGoMsg:
+		return m, m.applyFilesGitGo(msg)
+	case railGitMsg:
+		cmd := m.applyRailGit(msg)
+		m.renderSkipped = false
+		return m, cmd
+	case railGitGoMsg:
+		return m, m.applyRailGitGo(msg)
+	case railGitReadyMsg:
+		return m, m.applyRailGitReady(msg)
+	case railGitChangedMsg:
+		return m, m.applyRailGitChanged(msg)
+	case filesReadingMsg:
+		m.HandleFilesReading(msg)
+		return m, nil
+	case filesDragTickMsg:
+		cmd := m.HandleFilesDragTick(msg)
+		m.renderSkipped = false
+		return m, cmd
+	case filesDropCheckMsg:
+		m.HandleFilesDropCheck(msg)
+		m.renderSkipped = false
+		return m, nil
+	case filesJobCallMsg:
+		cmd := m.HandleFilesJobCall(msg)
+		m.renderSkipped = false
+		return m, cmd
+	case filesOpMsg:
+		cmd := m.HandleFilesOp(msg)
+		m.renderSkipped = false
+		return m, cmd
+	case filesEditMsg:
+		cmd := m.HandleFilesEdit(msg)
+		m.renderSkipped = false
+		return m, cmd
 	case fileTreeListMsg:
 		// A folder open in the tree, read on its own goroutine.
 		cmd := m.HandleFileTreeList(msg)
@@ -1975,7 +2109,8 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		// listing the refresh brought.
 		m.pruneWindowKeyedState()
 		m.renderSkipped = false
-		return m, nil
+		// An agent of another session gets its state from this listing.
+		return m, m.threadRetryOnState()
 
 	case FederationHostsMsg:
 		// Storing a snapshot is the whole handler. The network work happened in
@@ -1984,7 +2119,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.applyFederationSnapshot(msg)
 		m.sidebarCache.invalidate()
 		// A rail click that waits for this machine dials when the link is up.
-		open := tea.Batch(m.advanceHostOpen(), m.resumeAfterHostOpen())
+		open := tea.Batch(m.advanceHostOpen(), m.resumeAfterHostOpen(), m.filesMachineUp())
 		// A sign-in page the person asked for before the daemon had one
 		// opens on the snapshot that brings it.
 		signIn := tea.Batch(open, m.takePendingSignIns())
@@ -2038,20 +2173,21 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		// a time, so the listener is armed again here.
 		return m, listenClientEventsUntil(m.stopSignal(), m.ClientEventChan)
 
+	case userActionAskedMsg:
+		return m, m.userActionAsked(msg)
+
+	case PromptMsg:
+		m.setPrompt(msg.Payload)
+		return m, listenClientEventsUntil(m.stopSignal(), m.ClientEventChan)
+
 	case missingDiagramMsg:
 		m.noteMissingDiagram(msg.typ)
 		return m, nil
 
 	case sketchDrawnMsg:
-		// A surface's diagram came in from the sketch plugin: draw the
-		// surfaces again, which take it from loom's cache.
-		for id, v := range m.tml.views {
-			if v.surface != nil {
-				v.surface.Invalidate()
-				m.markTMLDirty(id)
-			}
-		}
-		m.MarkAllDirty()
+		// A diagram came in from the sketch plugin: the rich blocks are drawn
+		// again, which take it from loom's cache, and so are the surfaces.
+		m.redrawDiagrams()
 		return m, nil
 
 	case PluginUIMsg:
@@ -2103,6 +2239,10 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case tcStartedMsg:
 		m.applyTCStarted(msg)
+		return m, nil
+
+	case tcPendingTimeoutMsg:
+		m.applyTCPendingTimeout(msg)
 		return m, nil
 
 	case machineSheetMsg:
@@ -2488,6 +2628,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, m.noteHostFocus(false)
 
 	case tea.ColorProfileMsg:
+		if m.screen != nil {
+			m.screen.SetColorProfile(msg.Profile)
+		}
 		// The colour profile the frame writer steps colours down to. The chrome
 		// is drawn for it rather than drawn in truecolor and stepped down, so it
 		// is learned from the same message the writer was configured from, and
@@ -2564,15 +2707,15 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 					// Only TML surfaces came or went. A program put them on
 					// the screen, and the person did not make a window.
 				} else if newWindowCount > oldWindowCount {
-					m.ShowNotification(fmt.Sprintf("Window created (%d total)", newWindowCount), "info", 2*time.Second)
+					m.showAmbientNotification(fmt.Sprintf("Window created (%d total)", newWindowCount), "info", 2*time.Second)
 				} else if newWindowCount < oldWindowCount {
-					m.ShowNotification(fmt.Sprintf("Window closed (%d remaining)", newWindowCount), "info", 2*time.Second)
+					m.showAmbientNotification(fmt.Sprintf("Window closed (%d remaining)", newWindowCount), "info", 2*time.Second)
 				}
 
 				// Workspace change notification. A scratch group shown or
 				// hidden is not a workspace the user switched to.
 				if oldWorkspace != newWorkspace && !session.IsScratchWorkspace(oldWorkspace) && !session.IsScratchWorkspace(newWorkspace) {
-					m.ShowNotification(fmt.Sprintf("Switched to workspace %d", newWorkspace), "info", 2*time.Second)
+					m.ShowNotification(fmt.Sprintf("Switched to workspace %d", m.workspaceDisplayNumber(newWorkspace)), "info", 2*time.Second)
 				}
 				// After the count note, so the dock draws this one.
 				m.flushPiPNote()
@@ -2583,15 +2726,17 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 				// A rename by this client or any other arrives on this push, so
 				// an open switcher follows it without being reopened.
-				m.refreshSwitcherItems()
+				m.refreshGotoRows()
 				// A sync can have folded, shown or hidden this client's rail,
 				// which is chrome the session's reserve is settled from.
 				// settleChrome says so once the sync is applied, outside it,
 				// where nothing may speak at all.
 			}
 		}
-		// Continue listening for more state syncs
-		return m, tea.Batch(listenStateSyncUntil(m.stopSignal(), m.StateSyncChan), m.refreshSidebarSessions(), m.noteStateSyncApplied(msg.arrival))
+		// Continue listening for more state syncs. An agent's state comes
+		// on this push, and an open thread with no transcript yet asks again
+		// when it changes: no key may come to ask for it.
+		return m, tea.Batch(listenStateSyncUntil(m.stopSignal(), m.StateSyncChan), m.refreshSidebarSessions(), m.noteStateSyncApplied(msg.arrival), m.threadRetryOnState())
 
 	case heldRemoteTimeoutMsg:
 		if msg.gen != m.heldRemoteGen {
@@ -2650,7 +2795,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		// the rail and the switcher read is refreshed off this goroutine, and
 		// the switcher is rebuilt again once it lands: rebuilt only now, it
 		// kept a row for the old name beside the new one.
-		m.refreshSwitcherItems()
+		m.refreshGotoRows()
 		return m, m.refreshListingCmd()
 
 	case SessionOrderAppliedMsg:
@@ -2670,7 +2815,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, nil
 
 	case listingRefreshedMsg:
-		m.refreshSwitcherItems()
+		m.refreshGotoRows()
 		return m, nil
 
 	case ClientJoinedMsg:
@@ -2706,6 +2851,11 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case agentsActionMsg:
 		return m, m.applyAgentAction(msg)
+
+	case InboxRewatchMsg:
+		// The client moved to another machine's daemon, which holds the
+		// Inbox now (inbox_route.go).
+		return m, tea.Batch(m.restartInboxWatch(), listenClientEventsUntil(m.stopSignal(), m.ClientEventChan))
 
 	case AgentMailLoadMsg:
 		// A session switch asked for the new session's ring. The read runs in
@@ -2746,7 +2896,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, m.applyDropSent(msg)
 
 	case foreignListingRefreshedMsg:
-		return m, nil
+		return m, m.threadRetryOnState()
 
 	case InboxAlertDueMsg:
 		m.applyInboxAlertDue(msg)
@@ -2778,9 +2928,19 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.applyInboxApprovalReplied(msg)
 		return m, nil
 
+	case inboxJumpMsg:
+		m.inboxJump(msg.item)
+		return m, nil
+
 	case InboxApprovalDetailMsg:
 		m.applyInboxApprovalDetail(msg)
 		return m, nil
+
+	case InboxQuestionPeekMsg:
+		return m, m.applyInboxQuestionPeek(msg)
+
+	case inboxQuestionRetryMsg:
+		return m, m.applyInboxQuestionRetry(msg)
 
 	case InboxRepliedMsg:
 		echo := m.echoReplied(msg)
@@ -2815,11 +2975,30 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, nil
 
 	case ReviewDiffMsg:
-		m.applyReviewDiff(msg)
-		if msg.Err == nil && msg.Gen == m.review.gen && m.review.open {
-			return m, m.reviewIndexCmd()
+		if msg.Live && msg.Gen == m.review.gen && m.review.editor != nil {
+			// A note is being typed: its rows stay as they are, and the
+			// read runs again once it is saved or dropped.
+			m.review.live.reading = false
+			return m, m.reviewLiveRead()
 		}
-		return m, nil
+		m.applyReviewDiff(msg)
+		var done tea.Cmd
+		if msg.Live && msg.Gen == m.review.gen {
+			done = m.reviewLiveDone()
+		}
+		if msg.Err == nil && msg.Gen == m.review.gen && m.review.open {
+			return m, tea.Batch(m.reviewIndexCmd(), m.reviewLiveSync(), done)
+		}
+		return m, done
+
+	case ReviewLiveReadyMsg:
+		return m, m.applyReviewLiveReady(msg)
+
+	case ReviewLiveChangedMsg:
+		return m, m.applyReviewLiveChanged(msg)
+
+	case reviewLiveGoMsg:
+		return m, m.applyReviewLiveGo(msg)
 
 	case ReviewIndexMsg:
 		m.applyReviewIndex(msg)
@@ -2827,6 +3006,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case ReviewStagedMsg:
 		return m, m.applyReviewStaged(msg)
+
+	case ReviewRevertedMsg:
+		return m, m.applyReviewReverted(msg)
 
 	case ReviewNotesMsg:
 		m.applyReviewNotes(msg)
@@ -2944,15 +3126,16 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			// (e.g., when window was already at target position but PTY had stale dimensions)
 			m.SyncDaemonPTYDimensions()
 			if sizeChanged {
-				m.ShowNotification(fmt.Sprintf("Session size: %dx%d (%d clients)", msg.Width, msg.Height, msg.ClientCount), "info", 2*time.Second)
+				m.showAmbientNotification(fmt.Sprintf("Session size: %dx%d (%d clients)", msg.Width, msg.Height, msg.ClientCount), "info", 2*time.Second)
 			}
 		} else if m.DaemonClient.SessionSizedBySelf() {
 			// The box stayed and this client sets the size now. No retile
 			// runs, and the client before it can have left PTYs at sizes of its
 			// own: a renderer takes its insets off each pane. The daemon
 			// ignores a size a PTY already has.
+			// A sliding pane is told its size when the slide lands.
 			for _, w := range m.Windows {
-				if w.DaemonMode && w.DaemonResizeFunc != nil {
+				if w.DaemonMode && w.DaemonResizeFunc != nil && m.snapInFlight(w) == nil {
 					_ = w.DaemonResizeFunc(w.ContentWidth(), w.ContentHeight())
 				}
 			}
@@ -3084,6 +3267,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case keybindPresetSavedMsg:
 		return m, m.handleKeybindPresetSaved(msg)
 
+	case welcomeSavedMsg:
+		return m, m.handleWelcomeSaved(msg)
+
 	case configWatchMsg:
 		// A delivery from the file watcher: re-arm the listener, then apply it
 		// like a reload from anywhere else.
@@ -3170,12 +3356,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, nil
 
 	case launcherIconsMsg:
-		// Icons decoded off the Update goroutine, filed away here so the store
-		// is only ever written on this one.
+		// A decode changes graphics only. Keep the last text frame so View
+		// can flush the new placements when Bubble Tea has no text to write.
 		m.applyLauncherIcons(msg)
-		if m.ShowLauncher {
-			m.MarkAllDirty()
-		}
 		return m, nil
 
 	case PathAppsMsg:
@@ -3509,6 +3692,21 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 				_ = m.DaemonClient.SendCommandResult(msg.RequestID, true, "command executed")
 			}
 			return m, tea.Batch(func() tea.Msg { return remoteSwitchSessionMsg{name: name} }, relisten)
+		case "leave_session":
+			// remove-worktree is about to kill the session this client
+			// shows. TapeArgs are that session and the live sessions it may
+			// go to. The answer names the one it picked and goes before the
+			// switch, as for switch_session, so the daemon kills only once
+			// the switch has shown. An error leaves the client to the kill.
+			if len(msg.TapeArgs) < 2 || msg.TapeArgs[0] != m.SessionName {
+				err = errfmt.Errorf("leave_session names a session this client does not show")
+				break
+			}
+			to := m.leaveTarget(msg.TapeArgs[1:])
+			if m.DaemonClient != nil && msg.RequestID != "" {
+				_ = m.DaemonClient.SendCommandResultWithData(msg.RequestID, true, "command executed", map[string]any{"session": to})
+			}
+			return m, tea.Batch(func() tea.Msg { return remoteSwitchSessionMsg{name: to} }, relisten)
 		case "notice":
 			// A line from the daemon for the dock, such as why a split did
 			// not follow ssh. Nothing changed, so nothing is pushed.

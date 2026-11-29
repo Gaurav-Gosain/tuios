@@ -20,7 +20,11 @@ type lifeCard struct {
 	Stage    string `json:"stage"`
 	Attempts int    `json:"attempts"`
 	Note     string `json:"note"`
-	Holder   *struct {
+	Blocked  *struct {
+		Reason string `json:"reason"`
+		By     string `json:"by"`
+	} `json:"blocked"`
+	Holder *struct {
 		Window string `json:"window"`
 		Host   string `json:"host"`
 	} `json:"holder"`
@@ -57,25 +61,27 @@ func lifeCards(t *testing.T, base, session string) (map[string]lifeCard, string)
 // waitLife polls the cards until ok, within limit.
 func waitLife(t *testing.T, base, session string, limit time.Duration, why string, ok func(map[string]lifeCard) bool) (map[string]lifeCard, string) {
 	t.Helper()
-	deadline := time.Now().Add(limit)
-	for {
-		cards, raw := lifeCards(t, base, session)
-		if ok(cards) {
-			return cards, raw
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("ASSERTION: %s\n%s", why, raw)
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
+	var cards map[string]lifeCard
+	var raw string
+	waitUntil(t, why, limit, func() (bool, string) {
+		cards, raw = lifeCards(t, base, session)
+		return ok(cards), raw
+	})
+	return cards, raw
 }
 
 // inPane runs a tuios command line from inside pane w, as its agent would,
 // and returns what it printed with its EXIT= line.
+//
+// The pane is a shell, and the daemon may be typing into it too: a mail wake
+// or a queued prompt is pasted and its Enter sent up to 300 ms later
+// (submitPastes). The command starts with the terminal's kill-line key
+// (Ctrl+U), so a line the daemon left half typed is erased, not run as the
+// start of this one.
 func inPane(t *testing.T, base, session, w, args string) string {
 	t.Helper()
 	out := filepath.Join(base, "pane-"+strconv.FormatInt(time.Now().UnixNano(), 36)+".out")
-	script := tuiosBin + " " + args + " > " + out + ".tmp 2>&1; echo EXIT=$? >> " + out + ".tmp; mv " + out + ".tmp " + out + "\n"
+	script := "\x15" + tuiosBin + " " + args + " > " + out + ".tmp 2>&1; echo EXIT=$? >> " + out + ".tmp; mv " + out + ".tmp " + out + "\n"
 	mustCLI(t, base, "send-text", "-s", session, "-w", w, script)
 	return waitForFileText(t, out, func(s string) bool { return strings.Contains(s, "EXIT=") }, "the pane never ran: "+args)
 }
@@ -547,5 +553,197 @@ func TestAMoveToVerifyLetsTheHolderGo(t *testing.T) {
 	note("after the verify:\n%s", raw)
 	if c := cards["t1"]; c.Holder != nil || c.Verify == nil || c.Verify.State != "passed" {
 		t.Errorf("ASSERTION: t1 in review is held by %+v with verify %+v, want no holder and passed", c.Holder, c.Verify)
+	}
+}
+
+// TestAMoveToVerifyLiftsTheErroredBlock: on a pull board with a verify
+// command, dispatch gives the agent a card, and the agent errors. The card
+// stays with the agent, blocked. The person moves the card to verify. The
+// card is let go at once, and the block on the errored agent goes with the
+// holder. The verify then moves the card to review.
+//
+// How it could pass wrongly: the card might never be blocked, or not be
+// dispatched, so the test waits for the errored block on the held card
+// before the move, and reads the card right after the move.
+//
+// Negative control (NEGATIVE_CONTROLS.md): with the block left on in letGo,
+// the card is in verify with no holder and the errored block, and the daemon
+// reports "a card blocked on its errored agent has no holder".
+func TestAMoveToVerifyLiftsTheErroredBlock(t *testing.T) {
+	base := t.TempDir()
+	killDaemon(t, base)
+	t.Cleanup(func() { dumpDaemonLogOnFail(t, base) })
+	const sess = "e2e-errored-verify"
+	mustCLI(t, base, "new", sess, "--detach")
+	waitForSessionInfo(t, base, sess)
+	var report strings.Builder
+	note := func(format string, args ...any) { fmt.Fprintf(&report, format+"\n", args...) }
+	defer func() { saveText(t, "task-errored-verify", report.String()) }()
+
+	repo := filepath.Join(base, "demo")
+	lifeRepo(t, repo)
+	a := strings.TrimSpace(mustCLI(t, base, "new-window", "-s", sess, "agent-a", "--no-focus", "--print-id", "--cwd", repo))
+	mustCLI(t, base, "set-agent-state", "-s", sess, "-w", a, "working", "--harness", "claude-code", "-m", "on it")
+	mustCLI(t, base, "task", "add", "-s", sess, "-p", "do one", "one") // t1
+	mustCLI(t, base, "task", "add", "-s", sess, "-p", "do two", "two") // t2
+	note("%s", mustCLI(t, base, "task", "dispatch", "mode", "pull", "-s", sess))
+	// The verify takes a second, so the card is read in verify first.
+	note("%s", mustCLI(t, base, "task", "dispatch", "verify", "-s", sess, "sleep 1"))
+
+	// The agent is done with t1, claimed by hand; pull gives it t2.
+	mustCLI(t, base, "task", "claim", "t1", "-s", sess, "-w", a)
+	if out := inPane(t, base, sess, a, "task done t1"); !strings.Contains(out, "EXIT=0") {
+		t.Fatalf("tuios task done t1: %s", out)
+	}
+	waitLife(t, base, sess, uiTimeout, "pull did not give the agent t2",
+		func(c map[string]lifeCard) bool { return c["t2"].Holder != nil && c["t2"].Holder.Window == a })
+
+	// The agent errors: t2 stays with it, blocked.
+	mustCLI(t, base, "set-agent-state", "-s", sess, "-w", a, "errored", "--harness", "claude-code", "-m", "the API said no")
+	_, raw := waitLife(t, base, sess, uiTimeout, "t2 was not blocked on its errored agent",
+		func(c map[string]lifeCard) bool {
+			return c["t2"].Blocked != nil && c["t2"].Holder != nil && c["t2"].Holder.Window == a
+		})
+	note("after the agent errored:\n%s", raw)
+
+	// The person moves t2 to verify: no holder, and no block.
+	note("%s", mustCLI(t, base, "task", "stage", "t2", "verify", "-s", sess))
+	cards, raw := lifeCards(t, base, sess)
+	note("right after the move to verify:\n%s", raw)
+	if c := cards["t2"]; c.Stage != "verify" || c.Holder != nil || c.Blocked != nil {
+		t.Fatalf("ASSERTION: t2 after the move to verify is %s, held by %+v, blocked %+v; want verify, no holder, no block", c.Stage, c.Holder, c.Blocked)
+	}
+	_, raw = waitLife(t, base, sess, 20*time.Second, "t2 did not reach review after its verify",
+		func(c map[string]lifeCard) bool { return c["t2"].Stage == "review" })
+	note("after the verify:\n%s", raw)
+}
+
+// TestAVerifyResultKeepsABlockedCard: on a board with a verify command, the
+// agent is done with its card and the verify starts. The person blocks the
+// card while the verify runs. The verify passes. The card stays in verify,
+// still blocked, with the result in its verify record and its note, since a
+// blocked card never moves on its own.
+//
+// How it could pass wrongly: the verify could never end, so the test waits for
+// the passed record before it reads the stage. The verify command waits for a
+// file the test makes only after the block, so the block lands first.
+//
+// Negative control (NEGATIVE_CONTROLS.md): with the block check in
+// moveVerified cut, the card goes to review with the block still on.
+func TestAVerifyResultKeepsABlockedCard(t *testing.T) {
+	base := t.TempDir()
+	killDaemon(t, base)
+	t.Cleanup(func() { dumpDaemonLogOnFail(t, base) })
+	const sess = "e2e-verify-blocked"
+	mustCLI(t, base, "new", sess, "--detach")
+	waitForSessionInfo(t, base, sess)
+	var report strings.Builder
+	note := func(format string, args ...any) { fmt.Fprintf(&report, format+"\n", args...) }
+	defer func() { saveText(t, "task-verify-blocked", report.String()) }()
+
+	repo := filepath.Join(base, "demo")
+	lifeRepo(t, repo)
+	gate := filepath.Join(base, "verify-may-end")
+	a := strings.TrimSpace(mustCLI(t, base, "new-window", "-s", sess, "agent-a", "--no-focus", "--print-id", "--cwd", repo))
+	mustCLI(t, base, "set-agent-state", "-s", sess, "-w", a, "working", "--harness", "claude-code", "-m", "on it")
+	note("%s", mustCLI(t, base, "task", "dispatch", "verify", "-s", sess, "while [ ! -f "+gate+" ]; do sleep 0.1; done"))
+	mustCLI(t, base, "task", "add", "-s", sess, "-p", "do it", "the work") // t1
+	mustCLI(t, base, "task", "claim", "t1", "-s", sess, "-w", a)
+	if out := inPane(t, base, sess, a, "task done t1"); !strings.Contains(out, "EXIT=0") {
+		t.Fatalf("tuios task done t1: %s", out)
+	}
+	waitLife(t, base, sess, uiTimeout, "t1 did not go to verify",
+		func(c map[string]lifeCard) bool { return c["t1"].Stage == "verify" })
+	mustCLI(t, base, "task", "block", "t1", "-s", sess, "waiting on the review")
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cards, raw := waitLife(t, base, sess, 20*time.Second, "the verify of t1 did not pass",
+		func(c map[string]lifeCard) bool { return c["t1"].Verify != nil && c["t1"].Verify.State == "passed" })
+	note("after the verify passed on the blocked card:\n%s", raw)
+	if c := cards["t1"]; c.Stage != "verify" || c.Blocked == nil || c.Blocked.Reason != "waiting on the review" || c.Note != "verify passed" {
+		t.Fatalf("ASSERTION: t1 after the verify is %s, blocked %+v, note %q; want verify, the person's block, note \"verify passed\"", c.Stage, c.Blocked, c.Note)
+	}
+}
+
+// TestAHeldVerifyResultAppliesWhenTheBlockLifts: the person blocks a card
+// while its verify runs, so the result is held on the blocked card in
+// verify. When the person lifts the block, the result applies: a pass moves
+// the card to review, and a fail moves it to todo with one attempt more.
+//
+// How it could pass wrongly: the card could move before the block lifts, so
+// the test reads the card in verify with the held result first, and only
+// then lifts the block.
+//
+// Negative control (NEGATIVE_CONTROLS.md): with the held stage not applied in
+// moveUnblock, both cards stay in verify after the block lifts.
+func TestAHeldVerifyResultAppliesWhenTheBlockLifts(t *testing.T) {
+	base := t.TempDir()
+	killDaemon(t, base)
+	t.Cleanup(func() { dumpDaemonLogOnFail(t, base) })
+	const sess = "e2e-verify-held"
+	mustCLI(t, base, "new", sess, "--detach")
+	waitForSessionInfo(t, base, sess)
+	var report strings.Builder
+	note := func(format string, args ...any) { fmt.Fprintf(&report, format+"\n", args...) }
+	defer func() { saveText(t, "task-verify-held", report.String()) }()
+
+	repo := filepath.Join(base, "demo")
+	lifeRepo(t, repo)
+	gate := filepath.Join(base, "verify-may-end")
+	pass := filepath.Join(base, "verify-passes")
+	a := strings.TrimSpace(mustCLI(t, base, "new-window", "-s", sess, "agent-a", "--no-focus", "--print-id", "--cwd", repo))
+	mustCLI(t, base, "set-agent-state", "-s", sess, "-w", a, "working", "--harness", "claude-code", "-m", "on it")
+	note("%s", mustCLI(t, base, "task", "dispatch", "verify", "-s", sess,
+		"while [ ! -f "+gate+" ]; do sleep 0.1; done; test -f "+pass+" || { echo no pass file; exit 2; }"))
+
+	// held runs card id through a verify that ends while the card is
+	// blocked, with the given result, and returns the card in verify.
+	held := func(id, title string, passes bool) lifeCard {
+		t.Helper()
+		_ = os.Remove(gate)
+		if passes {
+			if err := os.WriteFile(pass, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			_ = os.Remove(pass)
+		}
+		mustCLI(t, base, "task", "add", "-s", sess, "-p", "do "+title, title)
+		mustCLI(t, base, "task", "claim", id, "-s", sess, "-w", a)
+		if out := inPane(t, base, sess, a, "task done "+id); !strings.Contains(out, "EXIT=0") {
+			t.Fatalf("tuios task done %s: %s", id, out)
+		}
+		waitLife(t, base, sess, uiTimeout, id+" did not go to verify",
+			func(c map[string]lifeCard) bool { return c[id].Stage == "verify" })
+		mustCLI(t, base, "task", "block", id, "-s", sess, "waiting on the review")
+		if err := os.WriteFile(gate, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cards, raw := waitLife(t, base, sess, 20*time.Second, "the verify of "+id+" did not end",
+			func(c map[string]lifeCard) bool { return c[id].Verify != nil && c[id].Verify.State != "running" })
+		note("%s with its verify ended while blocked:\n%s", id, raw)
+		if c := cards[id]; c.Stage != "verify" || c.Blocked == nil {
+			t.Fatalf("ASSERTION: %s after its verify is %s, blocked %+v; want verify and blocked", id, c.Stage, c.Blocked)
+		}
+		return cards[id]
+	}
+
+	held("t1", "passes", true)
+	mustCLI(t, base, "task", "block", "t1", "-s", sess, "--clear")
+	cards, raw := waitLife(t, base, sess, uiTimeout, "t1 did not go to review when its block lifted",
+		func(c map[string]lifeCard) bool { return c["t1"].Stage != "verify" })
+	note("t1 after the block lifted:\n%s", raw)
+	if c := cards["t1"]; c.Stage != "review" || c.Blocked != nil || c.Attempts != 0 {
+		t.Fatalf("ASSERTION: t1 after the block lifted is %s, blocked %+v, attempts %d; want review, no block, 0", c.Stage, c.Blocked, c.Attempts)
+	}
+
+	before := held("t2", "fails", false)
+	mustCLI(t, base, "task", "block", "t2", "-s", sess, "--clear")
+	cards, raw = waitLife(t, base, sess, uiTimeout, "t2 did not go to todo when its block lifted",
+		func(c map[string]lifeCard) bool { return c["t2"].Stage != "verify" })
+	note("t2 after the block lifted:\n%s", raw)
+	if c := cards["t2"]; c.Stage != "todo" || c.Blocked != nil || c.Attempts != before.Attempts+1 {
+		t.Fatalf("ASSERTION: t2 after the block lifted is %s, blocked %+v, attempts %d; want todo, no block, %d", c.Stage, c.Blocked, c.Attempts, before.Attempts+1)
 	}
 }

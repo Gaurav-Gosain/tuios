@@ -2,7 +2,6 @@ package app
 
 import (
 	"io"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -67,6 +66,10 @@ type OSOptions struct {
 
 	// ShowKeys enables the key display overlay.
 	ShowKeys bool
+	// Overrides are this run's CLI flags or embed options over the config
+	// file. A config reload lays them over the reloaded file again, so a flag
+	// lasts the run.
+	Overrides config.Overrides
 	// StartInTerminalMode starts the client in terminal mode on the focused
 	// pane, whatever [startup] says and whether the session is new or not.
 	StartInTerminalMode bool
@@ -93,6 +96,10 @@ type OSOptions struct {
 	// AttachedHost is the host DaemonClient reaches its daemon through, ""
 	// for this machine.
 	AttachedHost string
+	// HostResumeToken is the OSC 7577 token of the terminal this client runs
+	// in, taken out of the environment by the entry point. See
+	// host_program_resume.go.
+	HostResumeToken string
 	// IsDaemonSession indicates this is a daemon-attached session.
 	IsDaemonSession bool
 
@@ -158,15 +165,11 @@ type OSOptions struct {
 	// wants and what a server falls back to when it detected nothing.
 	Caps *HostCapabilities
 
-	// Settings is the appearance seed this session starts from. Nil uses
-	// config.Global, which is what every entrypoint that applies the file and
-	// the flags to the globals before building a session wants: the local
-	// client, and the tests.
-	//
-	// A server that holds several sessions across config edits builds a fresh
-	// seed per connection instead (see config.AppearanceFrom), so a session that
-	// connects after an edit follows the file rather than the copy the server
-	// loaded when it started.
+	// Settings is the appearance this session starts from, built by
+	// config.Resolve from the config file and the run's overrides. Every
+	// entrypoint passes it; a server builds one per connection, so a session
+	// that connects after an edit follows the file. Nil uses config.Global,
+	// the seed tests set before building a model.
 	Settings *config.Settings
 }
 
@@ -193,9 +196,7 @@ func NewOS(opts OSOptions) *OS {
 		caps = GetHostCapabilities()
 	}
 
-	// The appearance seed for this session. Nil means the process globals; a
-	// server hands in a seed built per connection so a session that connects
-	// after a config edit follows the file. See OSOptions.Settings.
+	// The appearance seed for this session. See OSOptions.Settings.
 	seed := config.Global
 	if opts.Settings != nil {
 		seed = *opts.Settings
@@ -239,12 +240,12 @@ func NewOS(opts OSOptions) *OS {
 		BrowserClient:     opts.BrowserClient,
 		LearnMode:         opts.LearnMode,
 		ShowKeys:          opts.ShowKeys,
+		overrides:         opts.Overrides,
 		forceTerminalMode: opts.StartInTerminalMode,
 		afterRestart:      opts.AfterRestart,
 		followedUpgrade:   opts.AfterUpgrade,
 		followUpgrades:    opts.FollowUpgrades,
 		RecentKeys:        []KeyEvent{},
-		KeyHistoryMaxSize: 5,
 
 		// Dimensions
 		Width:  opts.Width,
@@ -261,16 +262,14 @@ func NewOS(opts OSOptions) *OS {
 		RemoteClient:    opts.RemoteClient,
 		Caps:            caps,
 
-		// One struct copy of the process seed, and from here on this session's
-		// own. The entrypoints have already applied the config file and the
-		// flags to config.Global, single-threaded, before any connection was
-		// served; nothing writes it after that.
+		// One struct copy of the seed, and from here on this session's own.
 		Settings: seed,
 
 		// Daemon connection
 		DaemonClient: opts.DaemonClient,
 		SessionName:  opts.SessionName,
 		AttachedHost: opts.AttachedHost,
+		hostResume:   hostResume{token: opts.HostResumeToken},
 
 		// Pane geometry inputs start at this client's config and are settled
 		// across the session by state sync; see the field comment in os.go.
@@ -344,7 +343,10 @@ func NewOS(opts OSOptions) *OS {
 		// Hold the loaded config so the in-app settings page can persist live
 		// changes back to disk.
 		os.UserConfig = cfg
-		os.ListKeys = listKeymap(cfg)
+		// The first start asks how the person wants to use tuios. A served
+		// client is on the operator's machine, so only a local one asks.
+		os.welcomeAsk = cfg.FirstRun && opts.Client == ClientLocal
+		os.ListKeys = config.ListKeymap(cfg)
 		// Collected here and reported from Init, once there is a TUI to report
 		// them in.
 		os.ConfigWarnings = config.ConfigWarnings(cfg)
@@ -367,16 +369,9 @@ func NewOS(opts OSOptions) *OS {
 		if cfg.Spotlight.IsEnabled() {
 			os.spotlight.on = true
 		}
-		if cfg.Hooks != nil {
-			os.HookManager.LoadFromConfig(cfg.Hooks)
-		}
-		// [notifications.agent].command is shorthand for the after-agent-state
-		// hook, so it is discoverable beside the toggles that gate it. Registering
-		// rather than replacing means a user who wrote both spellings gets both,
-		// which is what [hooks] does for two commands on any other event.
-		if cmd := strings.TrimSpace(cfg.Notifications.Agent.Command); cmd != "" {
-			os.HookManager.Register(hooks.AfterAgentState, cmd)
-		}
+		// The file as it stands at start is the person's: they started the
+		// client. A later reload follows the rule in hook_reload.go.
+		os.HookManager.ReplaceFrom(clientHookTable(cfg))
 	}
 
 	// Default to BSP layout mode

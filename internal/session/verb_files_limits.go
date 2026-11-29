@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
 // How much a linked machine may write here.
@@ -91,8 +92,8 @@ func (u *linkFileUsage) takeEntries(peer string, n int, limit int64, now time.Ti
 // tooManyEntries is the refusal of a file or folder past files_max_entries.
 // It is busy, so a copy waits and tries again.
 func tooManyEntries(policy config.LinkPolicy) *verbError {
-	return hintedVerbError(ErrVerbBusy, peerName(policy.Peer)+" made too many new files and folders on this machine. It may make "+strconv.FormatInt(policy.FilesMaxEntries, 10)+" in ten minutes (files_max_entries). Nothing was written.", &VerbHint{
-		Detail: "Wait a few minutes, then try again. To allow more, raise files_max_entries in the config on this machine.",
+	return hintedVerbError(ErrVerbBusy, peerName(policy.Peer)+" made too many new files and folders on "+thisMachineName()+". It may make "+strconv.FormatInt(policy.FilesMaxEntries, 10)+" in ten minutes (files_max_entries). Nothing was written.", &VerbHint{
+		Detail: "Wait a few minutes, then try again. To allow more, raise files_max_entries in the config of " + thisMachineName() + ".",
 	})
 }
 
@@ -198,7 +199,7 @@ func (d *Daemon) claimLinkStream(cs *connState) (release func(), verr *verbError
 		u.streams, u.parts = map[string]int{}, map[string]map[string]bool{}
 	}
 	if u.streams[peer] >= linkWriteStreamsMax {
-		return none, newVerbError(ErrVerbBusy, "this machine already takes "+strconv.Itoa(linkWriteStreamsMax)+" copies at once from "+peerName(d.linkPolicy(cs).Peer)+". Wait for one to end, then try again.")
+		return none, newVerbError(ErrVerbBusy, thisMachineName()+" already takes "+strconv.Itoa(linkWriteStreamsMax)+" copies at once from "+peerName(d.linkPolicy(cs).Peer)+". Wait for one to end, then try again.")
 	}
 	u.streams[peer]++
 	var once sync.Once
@@ -234,7 +235,7 @@ func (d *Daemon) claimLinkWriteIn(cs *connState, path, part string, offset, leng
 		u.streams, u.parts = map[string]int{}, map[string]map[string]bool{}
 	}
 	if stream && u.streams[peer] >= linkWriteStreamsMax {
-		return none, newVerbError(ErrVerbBusy, "this machine already takes "+strconv.Itoa(linkWriteStreamsMax)+" copies at once from "+peerName(policy.Peer)+". Wait for one to end, then try again.")
+		return none, newVerbError(ErrVerbBusy, thisMachineName()+" already takes "+strconv.Itoa(linkWriteStreamsMax)+" copies at once from "+peerName(policy.Peer)+". Wait for one to end, then try again.")
 	}
 	if u.parts[peer] == nil {
 		u.parts[peer] = map[string]bool{}
@@ -245,7 +246,7 @@ func (d *Daemon) claimLinkWriteIn(cs *connState, path, part string, offset, leng
 		}
 	}
 	if !partExists && !u.parts[peer][part] && len(u.parts[peer]) >= linkPartsMax {
-		return none, newVerbError(ErrVerbBusy, peerName(policy.Peer)+" has "+strconv.Itoa(linkPartsMax)+" unfinished copies on this machine. Finish or cancel some, then try again.")
+		return none, newVerbError(ErrVerbBusy, peerName(policy.Peer)+" has "+strconv.Itoa(linkPartsMax)+" unfinished copies on "+thisMachineName()+". Finish or cancel some, then try again.")
 	}
 
 	inDrop := false
@@ -253,8 +254,8 @@ func (d *Daemon) claimLinkWriteIn(cs *connState, path, part string, offset, leng
 	if drop, err := d.dropRoot(); err == nil && pathUnder(realParent(path), realPath(drop)) {
 		inDrop = true
 		held := dirBytes(realPath(drop))
-		if held+u.dropClaimed+grow > dropKeepBytes {
-			return none, newVerbError(ErrVerbDiskFull, "the drop folder holds at most "+strconv.Itoa(dropKeepBytes>>20)+" MiB, and this file does not fit. Nothing was written.")
+		if held+u.dropClaimed+grow > d.dropKeepBytes {
+			return none, newVerbError(ErrVerbDiskFull, "the drop folder holds at most "+units.Bytes(d.dropKeepBytes)+", and this file does not fit. Nothing was written.")
 		}
 	} else if policy.FilesMinFree > 0 {
 		dir := filepath.Dir(realParent(path))
@@ -263,7 +264,8 @@ func (d *Daemon) claimLinkWriteIn(cs *connState, path, part string, offset, leng
 			u.fsClaimed = map[string]int64{}
 		}
 		if free := diskFree(dir); free >= 0 && free-u.fsClaimed[fs]-grow < policy.FilesMinFree {
-			return none, newVerbError(ErrVerbDiskFull, "the disk on this machine would have less than "+sizeWords(policy.FilesMinFree)+" free after this file, so it was not written. Free space, or lower files_min_free in the config on this machine.")
+			me := thisMachineName()
+			return none, newVerbError(ErrVerbDiskFull, "the disk on "+me+" would have less than "+units.Bytes(policy.FilesMinFree)+" free after this file, so it was not written. Free space there, or lower files_min_free in the config of "+me+".")
 		}
 	}
 
@@ -304,21 +306,21 @@ func (d *Daemon) claimLinkWriteIn(cs *connState, path, part string, offset, leng
 	}, nil
 }
 
+// thisMachineName is how this daemon names its own machine in a refusal that
+// travels to another one, such as the hub, where "this machine" would be read
+// as the reader's. It is the machine's name, or "this machine" when it has
+// none.
+func thisMachineName() string {
+	if n := config.ThisMachine(); n != "" {
+		return n
+	}
+	return "this machine"
+}
+
 // peerName is a linked machine's name for a message.
 func peerName(peer string) string {
 	if peer == "" {
 		return "the linked machine"
 	}
 	return peer
-}
-
-// sizeWords writes n bytes as a person reads them: "1 GiB", "500 MiB".
-func sizeWords(n int64) string {
-	switch {
-	case n >= 1<<30 && n%(1<<30) == 0:
-		return strconv.FormatInt(n>>30, 10) + " GiB"
-	case n >= 1<<20:
-		return strconv.FormatInt(n>>20, 10) + " MiB"
-	}
-	return strconv.FormatInt(n, 10) + " bytes"
 }

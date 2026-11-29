@@ -14,8 +14,12 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/pathroot"
+	"github.com/Gaurav-Gosain/tuios/internal/units"
+
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/release"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
@@ -60,6 +64,9 @@ or a local file. Each look on tuios.dev/gallery shows the command with its id.
 tuios shows the changes and asks first. Use --yes to skip the question. A run
 with no terminal needs --yes. tuios leaves out every key that a look cannot set
 and names it. A running tuios reloads the config, so you do not restart.
+
+A look with requires = "0.14.0" needs that tuios or later. An older release
+refuses the look and writes nothing.
 
 A key that config.toml or a later config.d file sets hides the look's value.
 tuios names these keys and asks a second question: let the look set them? A yes
@@ -123,7 +130,7 @@ take-over keeps your newer value, and tuios names it.`,
 			return nil
 		},
 	}
-	keysCmd.Flags().BoolVar(&keysJSON, "json", false, "Print the keys and their types as JSON")
+	addJSONFlag(keysCmd, &keysJSON, "Print the keys and their types as JSON")
 
 	var listJSON bool
 	listCmd := &cobra.Command{
@@ -140,7 +147,7 @@ each look. Give the id to "tuios look apply".`,
 			return printLookList(cmd.OutOrStdout(), looks, listJSON)
 		},
 	}
-	listCmd.Flags().BoolVar(&listJSON, "json", false, "Print the looks as JSON, with the colours of each theme")
+	addJSONFlag(listCmd, &listJSON, "Print the looks as JSON, with the colours of each theme")
 
 	var pickTakeOver, pickHold bool
 	pickCmd := &cobra.Command{
@@ -222,6 +229,11 @@ func runLookApply(w io.Writer, source string, prompt lookPrompt) error {
 	if err != nil {
 		return err
 	}
+	// A look for a newer tuios stops here, before anything is written, and
+	// before a key this tuios does not know can fail the parse.
+	if err := checkLookRequires(data, version); err != nil {
+		return err
+	}
 	lk, err := config.ParseLook(data)
 	if err != nil {
 		return errfmt.Errorf("tuios cannot use the look: %w", err)
@@ -283,6 +295,31 @@ func runLookApply(w io.Writer, source string, prompt lookPrompt) error {
 	return nil
 }
 
+// lookTooNew reports whether a look that requires want is too new for the
+// running tuios. A build with no release version, such as a source build,
+// applies every look: it is newer than the release it came from.
+func lookTooNew(want, running string) bool {
+	need, ok := release.ParseVersion(want)
+	if want == "" || !ok {
+		return false
+	}
+	have, ok := release.ParseVersion(running)
+	return ok && release.Compare(have, need) < 0
+}
+
+// checkLookRequires refuses a look that needs a newer tuios than running,
+// before anything is written.
+func checkLookRequires(data []byte, running string) error {
+	want, err := config.LookRequires(data)
+	if err != nil {
+		return err
+	}
+	if lookTooNew(want, running) {
+		return errfmt.Errorf("this look needs tuios %s or later. You have %s. Run tuios update first", strings.TrimPrefix(want, "v"), strings.TrimPrefix(strings.TrimSpace(running), "v"))
+	}
+	return nil
+}
+
 // runLookRemove shows what removing the look changes, asks, and removes it.
 func runLookRemove(w io.Writer, prompt lookPrompt) error {
 	mainPath, err := config.GetConfigPath()
@@ -304,7 +341,7 @@ func runLookRemove(w io.Writer, prompt lookPrompt) error {
 	}
 	if plan.SavedErr != nil {
 		fmt.Fprintf(w, "%v.\n", plan.SavedErr)
-		fmt.Fprintf(w, "tuios can remove the look without them. It moves the file to %s.\n\n", homeShort(plan.BrokenPath))
+		fmt.Fprintf(w, "tuios can remove the look without them. It moves the file to %s.\n\n", pathroot.ContractUserHome(plan.BrokenPath))
 		question = "Remove the look without the saved values?"
 	}
 	ok, err := prompt.confirm(w, question)
@@ -320,7 +357,7 @@ func runLookRemove(w io.Writer, prompt lookPrompt) error {
 	}
 	switch r := plan.Restore; {
 	case r != nil && len(r.Kept) > 0:
-		fmt.Fprintf(w, "tuios keeps the values it cannot put back in %s.\n", homeShort(config.LookSavedPath(plan.Main)))
+		fmt.Fprintf(w, "tuios keeps the values it cannot put back in %s.\n", pathroot.ContractUserHome(config.LookSavedPath(plan.Main)))
 		fmt.Fprintln(w, `The look stays. Fix the files above, then run "tuios look remove" again.`)
 	case plan.Current == nil:
 		fmt.Fprintln(w, "tuios put back the saved values.")
@@ -353,10 +390,10 @@ func runLookShow(w io.Writer) error {
 	row("look", il.Name)
 	src := il.Source
 	if !strings.HasPrefix(src, "https://") {
-		src = homeShort(src)
+		src = pathroot.ContractUserHome(src)
 	}
 	row("source", src)
-	row("file", homeShort(il.Path))
+	row("file", pathroot.ContractUserHome(il.Path))
 	row("theme", il.Theme)
 	row("glyphs", il.Glyphs)
 	_ = tw.Flush()
@@ -384,13 +421,13 @@ func printLookPlan(w io.Writer, p *config.LookPlan) {
 		fmt.Fprintf(tw, "Look\t%s\n", name)
 		src := p.Source
 		if !strings.HasPrefix(src, "https://") {
-			src = homeShort(src)
+			src = pathroot.ContractUserHome(src)
 		}
 		fmt.Fprintf(tw, "Source\t%s\n", src)
 	} else if c := p.Current; c != nil && c.Name != "" {
 		fmt.Fprintf(tw, "Look\t%s\n", c.Name)
 	}
-	fmt.Fprintf(tw, "File\t%s\n", homeShort(config.LookPath(p.Main)))
+	fmt.Fprintf(tw, "File\t%s\n", pathroot.ContractUserHome(config.LookPath(p.Main)))
 	_ = tw.Flush()
 
 	fmt.Fprintln(w)
@@ -486,18 +523,6 @@ func lookShown(v string) string {
 	return v
 }
 
-// homeShort writes a path under the home directory with ~.
-func homeShort(p string) string {
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
-		return p
-	}
-	if rel, err := filepath.Rel(home, p); err == nil && !strings.HasPrefix(rel, "..") {
-		return filepath.Join("~", rel)
-	}
-	return p
-}
-
 // readLookSource returns the look at source and the source as the look file
 // records it.
 func readLookSource(source string) ([]byte, string, error) {
@@ -591,7 +616,7 @@ func readCapped(r io.Reader) ([]byte, error) {
 		return nil, errfmt.Errorf("failed to read the look: %w", err)
 	}
 	if len(data) > config.MaxLookBytes {
-		return nil, errfmt.Errorf("the look is larger than %d KiB", config.MaxLookBytes>>10)
+		return nil, errfmt.Errorf("the look is larger than %s", units.Bytes(config.MaxLookBytes))
 	}
 	return data, nil
 }

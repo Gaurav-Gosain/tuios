@@ -46,26 +46,47 @@ func ProgramOptions(opts ...ProgramOption) []tea.ProgramOption {
 	for _, opt := range opts {
 		opt(&setup)
 	}
-	return []tea.ProgramOption{
-		// The user's max_fps, read at program start, and not the ceiling it
-		// is clamped to. bubbletea runs a standing ticker at this rate for
+	topts := []tea.ProgramOption{
+		// The default rate. bubbletea runs a standing ticker at this rate for
 		// the life of the program whether or not a frame is pending, so the
 		// number is the idle wake-up rate of every client: at 120 an idle
 		// tuios woke 590 times a second and spent 1.0% of a core doing
-		// nothing; at the default 60 it is 370 and 0.6%. bubbletea clamps
-		// this to 120; OS.BindProgram sets the ticker past that, and moves
-		// it whenever max_fps changes.
-		tea.WithFPS(config.Global.NormalFPS),
+		// nothing; at the default 60 it is 370 and 0.6%. Every program calls
+		// OS.BindProgram right after NewProgram, which sets the ticker to the
+		// model's own max_fps (past bubbletea's clamp of 120) before the
+		// first frame, and moves it whenever max_fps changes.
+		tea.WithFPS(config.DefaultFPS),
 		tea.WithoutSignalHandler(),
 		tea.WithFilter(sizeFilter(setup.currentSize, FilterMouseMotion)),
 	}
+	if setup.ownScreen {
+		topts = append(topts, tea.WithoutRenderer())
+	}
+	if setup.startW > 0 && setup.startH > 0 {
+		topts = append(topts, tea.WithWindowSize(setup.startW, setup.startH))
+	}
+	return topts
 }
 
 // ProgramOption is a part of ProgramOptions that one transport supplies.
 type ProgramOption func(*programSetup)
 
 type programSetup struct {
-	currentSize func() (width, height int)
+	currentSize    func() (width, height int)
+	ownScreen      bool
+	startW, startH int
+}
+
+// WithStartSize is the terminal's size when the program starts, for a
+// program with no renderer to ask: Bubble Tea otherwise starts at 0x0.
+func WithStartSize(width, height int) ProgramOption {
+	return func(s *programSetup) { s.startW, s.startH = width, height }
+}
+
+// WithOwnScreen runs the program without Bubble Tea's renderer, for a model
+// that writes its own frames (OS.UseScreen). False leaves the renderer on.
+func WithOwnScreen(on bool) ProgramOption {
+	return func(s *programSetup) { s.ownScreen = on }
 }
 
 // WithCurrentSize names where a transport keeps the size its client's
@@ -200,6 +221,11 @@ func FilterMouseMotion(model tea.Model, msg tea.Msg) tea.Msg {
 		// this the same way, and this filter stands in their slot.
 		return tea.ResumeMsg{}
 	}
+	if _, ok := msg.(tea.SuspendMsg); ok && m.screen != nil {
+		// The shell gets the terminal back as Bubble Tea's renderer would
+		// leave it; ResumeMsg takes it again (rendererRestarted).
+		m.screen.Release()
+	}
 
 	mm, ok := msg.(tea.MouseMotionMsg)
 	if !ok {
@@ -218,6 +244,14 @@ func FilterMouseMotion(model tea.Model, msg tea.Msg) tea.Msg {
 	m.NotePointerSeen(mouse.X, mouse.Y)
 
 	if m.Dragging || m.Resizing {
+		return msg
+	}
+
+	// A press on quick look's text, or in the agents view's thread, becomes
+	// a selection when the pointer moves with the button down. The agents
+	// view passes its motion for the hover anyway; quick look needs the
+	// clause. See cockpit_mouse.go.
+	if m.Inbox.ck.mouse.Armed || m.quickLook.mouse.Armed {
 		return msg
 	}
 
@@ -276,8 +310,15 @@ func FilterMouseMotion(model tea.Model, msg tea.Msg) tea.Msg {
 		return msg
 	}
 
-	// A press on quick look's bar seeks as the pointer moves.
-	if m.quickLook.barDrag && movedCell {
+	// A press on quick look's bar seeks as the pointer moves, and a press on
+	// its zoomed picture or the image view's pans it.
+	if (m.quickLook.barDrag || m.quickLook.zoom.drag || m.CockpitImageDragging()) && movedCell {
+		return msg
+	}
+
+	// A press on the review's rule or its scroll bar drags it as the pointer
+	// moves. See review_mouse.go.
+	if m.review.open && m.review.drag != reviewDragNone && movedCell {
 		return msg
 	}
 
@@ -301,7 +342,7 @@ func FilterMouseMotion(model tea.Model, msg tea.Msg) tea.Msg {
 	// and hover in the sidebar band needs motion to track the row under the
 	// pointer. HoverActive keeps one more event flowing after the pointer
 	// leaves the band, which is the event that clears the stale highlight.
-	if m.SidebarDragActive() || m.SidebarEdgeActive() || m.SidebarSplitActive() || m.FileDragActive() {
+	if m.SidebarDragActive() || m.SidebarEdgeActive() || m.SidebarSplitActive() || m.FileDragActive() || m.FilesDragActive() {
 		// A held divider may move outside the rail's old column band;
 		// dropping that motion would leave the width fixed at its old size.
 		return msg

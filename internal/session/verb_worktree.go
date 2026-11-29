@@ -19,8 +19,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/Gaurav-Gosain/tuios/internal/gitstate"
 	"github.com/Gaurav-Gosain/tuios/internal/hooks"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
@@ -174,6 +176,18 @@ func worktreePathFor(template, root, branch string) (string, *verbError) {
 	return path, nil
 }
 
+// worktreeAgentName is the name of the agent's window in a worktree: the last
+// part of its branch, "add-json-flag" for agent/add-json-flag. The name is
+// set when the window opens, so the agent is never known by the title its
+// program sets ("main.go --json flag"). A shell, with no command, keeps the
+// default name.
+func worktreeAgentName(branch string, command []string) string {
+	if len(command) == 0 {
+		return ""
+	}
+	return branch[strings.LastIndex(branch, "/")+1:]
+}
+
 // createWorktreeSession is what new-worktree and fan share: the worktree, then
 // the session in it, then the record that ties them. The worktree is never
 // removed on a later failure. It exists on disk and git lists it, and taking
@@ -216,6 +230,7 @@ func (d *Daemon) createWorktreeSession(cs *connState, root, branch, base, sessio
 			Command: command,
 			Env:     env,
 			Grants:  grants,
+			Name:    worktreeAgentName(branch, command),
 		}, onExit)
 	}
 	agentFailed := func(err error) *verbError {
@@ -424,10 +439,17 @@ func (d *Daemon) verbNewWorktree(cs *connState, params json.RawMessage) (any, *v
 		// exists, so a caller that names one from a title never lands on
 		// work of the person's.
 		NewBranch bool `json:"new_branch"`
+		// Prompt is typed into the agent once it is at its prompt, the
+		// way start-agent and fan type theirs.
+		Prompt string `json:"prompt"`
 		setupParam
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
+	}
+	prompt := strings.TrimSpace(p.Prompt)
+	if prompt != "" && len(p.Command) == 0 {
+		return nil, invalidParam("prompt", "prompt is typed into the agent, and command names none. Pass the agent in command")
 	}
 	setup, verr := d.resolveSetup(p.setupParam)
 	if verr != nil {
@@ -445,6 +467,13 @@ func (d *Daemon) verbNewWorktree(cs *connState, params json.RawMessage) (any, *v
 	if verr != nil {
 		return nil, verr
 	}
+	// A command is an agent, or may be one: agents.max_depth holds it
+	// (agent_depth.go).
+	if len(command) > 0 {
+		if verr := d.depthRefusal(cs, "new-worktree", nil); verr != nil {
+			return nil, verr
+		}
+	}
 	root, cloned, verr := d.resolveRepoSource(cs, "new-worktree", p.repoSource, nil)
 	if verr != nil {
 		return nil, verr
@@ -460,15 +489,58 @@ func (d *Daemon) verbNewWorktree(cs *connState, params json.RawMessage) (any, *v
 		}
 	}
 	startedBy := d.startedByLater(cs)
-	out, verr := d.createWorktreeSession(cs, root, branch, strings.TrimSpace(p.Base), strings.TrimSpace(p.Name), command, nil, d.childDefaultGrants(cs), setup, nil, func(_ *Session, win WindowState) {
+	var record func(*WorktreeInfo)
+	if prompt != "" {
+		record = func(info *WorktreeInfo) {
+			info.Prompt = prompt
+			info.PromptStatus = PromptPending
+		}
+	}
+	// An agent window that opens during the call gets its prompt in the
+	// call, so the answer says whether it was taken. One that opens later,
+	// after a sync setup passes, gets it in the background, and worktree ls
+	// says what became of it.
+	var (
+		promptMu  sync.Mutex
+		returned  bool
+		agentSess *Session
+		agentWin  string
+	)
+	out, verr := d.createWorktreeSession(cs, root, branch, strings.TrimSpace(p.Base), strings.TrimSpace(p.Name), command, nil, d.childDefaultGrants(cs), setup, record, func(sess *Session, win WindowState) {
 		startedBy(win.ID)
+		if prompt == "" {
+			return
+		}
+		promptMu.Lock()
+		defer promptMu.Unlock()
+		if !returned {
+			agentSess, agentWin = sess, win.ID
+			return
+		}
+		go d.deliverFanPrompt(sess, win.ID, "", prompt, fanDefaultReadyTimeout)
 	})
+	promptMu.Lock()
+	returned = true
+	sess, win := agentSess, agentWin
+	promptMu.Unlock()
 	if verr != nil {
 		return nil, verr
 	}
 	out["type"] = "worktree_created"
 	if cloned {
 		out["cloned"] = true
+	}
+	if prompt != "" {
+		out["prompt_status"] = PromptPending
+		if sess != nil {
+			d.deliverFanPrompt(sess, win, "", prompt, startAgentDefaultReadyTimeout)
+			if wt := sess.Worktree(); wt != nil {
+				out["prompt_status"] = wt.PromptStatus
+				if wt.PromptNote != "" {
+					out["prompt_note"] = wt.PromptNote
+				}
+			}
+		}
 	}
 	return out, nil
 }
@@ -628,7 +700,7 @@ func (c worktreeChanges) fill() {
 	// Merged into its base, or into the base's upstream. Cached per
 	// tip in the worktree package, so a polled listing runs git
 	// again only when a branch moves.
-	into, _ := worktree.Merged(wt.Path, wt.RepoRoot, wt.StartCommit, wt.Base)
+	into, _ := worktree.Merged(wt.Path, wt.RepoRoot, wt.Branch, wt.StartCommit, wt.Base)
 	row["merged"] = into != ""
 	if into != "" {
 		row["merged_into"] = into
@@ -688,6 +760,28 @@ func (d *Daemon) verbRemoveWorktree(cs *connState, params json.RawMessage) (any,
 			})
 		}
 		out["changes"] = changes
+		// A jj workspace's work is its working-copy commit, which forgetting
+		// the workspace keeps: nothing to stash. What the snapshot left out,
+		// such as a new file over snapshot.max-new-file-size, is lost.
+		jj := gitstate.Find(info.Path).JJ
+		if jj {
+			changes = 0
+			left, err := worktree.JJLeftOut(info.Path)
+			if err != nil {
+				return nil, hintedVerbError(ErrVerbGitFailed, err.Error(), &VerbHint{
+					Detail: "jj could not snapshot the workspace, so nothing was removed.",
+				})
+			}
+			if len(left) > 0 && !p.Force {
+				return nil, hintedVerbError(ErrVerbWorktreeDirty,
+					fmt.Sprintf("%s holds %d %s jj did not record: %s. Nothing was removed.", info.Path, len(left), plural.Word(len(left), "file", "files"), strings.Join(left, ", ")),
+					&VerbHint{
+						Param:   "force",
+						Command: "tuios worktree rm " + sess.Name() + " --force",
+						Detail:  "jj leaves a new file over snapshot.max-new-file-size out of the working-copy commit. Raise that limit and snapshot again, or pass force to delete the files with the workspace.",
+					})
+			}
+		}
 		if own, err := worktree.OwnCommits(info.Path); err == nil {
 			out["own_commits"] = own
 			if own > 0 && !p.Force {
@@ -750,13 +844,14 @@ func (d *Daemon) verbRemoveWorktree(cs *connState, params json.RawMessage) (any,
 			out["stashed"] = true
 			out["stash_message"] = "tuios: " + info.Branch
 		}
-		discard := changes > 0 && !p.Stash
+		discard := changes > 0 && !p.Stash || jj && p.Force
 		// On Windows the session's shells hold the worktree as their cwd, and
 		// git cannot remove a directory a process sits inside. The stash has
 		// already run, so the session goes first and the removal has the
 		// directory to itself. Everywhere else the session outlives the verb
 		// when it is asked to, so the client can show the note before it kills.
 		if runtime.GOOS == "windows" && !p.KeepSession {
+			out["clients_switched"] = d.moveClientsOff(sess)
 			if err := d.manager.DeleteSession(sess.Name()); err == nil {
 				killed = true
 			}
@@ -788,11 +883,68 @@ func (d *Daemon) verbRemoveWorktree(cs *connState, params json.RawMessage) (any,
 
 	out["session_killed"] = killed
 	if !killed && !p.KeepSession {
+		out["clients_switched"] = d.moveClientsOff(sess)
 		if err := d.manager.DeleteSession(sess.Name()); err == nil {
 			out["session_killed"] = true
 		}
 	}
 	return out, nil
+}
+
+// moveClientsOff asks every client that shows sess to switch to another
+// session before the kill, and reports how many did. A kill under a client
+// ends it, and a person who removes the worktree they are looking at wants
+// to land where they were before, as the quit menu's kill-and-go-next row
+// does. The client picks: the session it showed before, when that is still
+// here, else the first other one. The live names go with the request, so a
+// client never picks a session it only remembers, which a switch would
+// create. A client with nowhere to go, or one too old to know the command,
+// is left to the kill, as before.
+func (d *Daemon) moveClientsOff(sess *Session) int {
+	var tuis []*connState
+	d.clientsMu.RLock()
+	for _, c := range d.clients {
+		c.mu.Lock()
+		on := c.isTUIClient && c.attached && !c.passive && c.sessionID == sess.ID
+		c.mu.Unlock()
+		if on {
+			tuis = append(tuis, c)
+		}
+	}
+	d.clientsMu.RUnlock()
+	if len(tuis) == 0 {
+		return 0
+	}
+	args := []string{sess.Name()}
+	for _, name := range d.sessionNames() {
+		if name != sess.Name() {
+			args = append(args, name)
+		}
+	}
+	if len(args) == 1 {
+		return 0
+	}
+	moved := 0
+	for _, tui := range tuis {
+		res, err := d.routeToTUISync(tui, uuid.New().String(), &RemoteCommandPayload{
+			CommandType: "leave_session",
+			TapeArgs:    args,
+		}, routedVerbTimeout)
+		if err != nil || !res.Success {
+			continue
+		}
+		// The client answers before it switches, as for switch-session, so
+		// the kill waits for the switch to show on the session it went to.
+		to, _ := res.Data["session"].(string)
+		dest, _ := d.manager.ResolveSession(to)
+		if dest == nil || dest.ID == sess.ID {
+			continue
+		}
+		if dest.waitChange(routedVerbTimeout, func() bool { return connSessionID(tui) == dest.ID }) {
+			moved++
+		}
+	}
+	return moved
 }
 
 // worktreeRemoved tells the event stream, and with it the plugin hooks on
@@ -892,6 +1044,10 @@ func (d *Daemon) verbFan(cs *connState, params json.RawMessage) (any, *verbError
 	// made. See pane_grants.go.
 	grants, verr := d.launchGrants(cs, p.Grants)
 	if verr != nil {
+		return nil, verr
+	}
+	// agents.max_depth, whatever the caller holds (agent_depth.go).
+	if verr := d.depthRefusal(cs, "fan", nil); verr != nil {
 		return nil, verr
 	}
 	// The card the fan works on, checked before anything is made, so a
@@ -1053,7 +1209,7 @@ func (d *Daemon) verbFan(cs *connState, params json.RawMessage) (any, *verbError
 			startedBy(win.ID)
 			go d.deliverFanPrompt(sess, win.ID, launch.harness, prompt, readyTimeout)
 		}
-		out, verr := d.createWorktreeSession(cs, root, branch, strings.TrimSpace(p.Base), "", launch.argv, env, grants, setup, func(info *WorktreeInfo) {
+		out, verr := d.createWorktreeSession(cs, root, branch, strings.TrimSpace(p.Base), "", launch.argv, launch.withPath(env), grants, setup, func(info *WorktreeInfo) {
 			info.Group = stem
 			info.FanID = fanID
 			info.LaunchedFrom = launchedFrom

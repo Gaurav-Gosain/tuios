@@ -52,6 +52,7 @@ func farTransfer(t *testing.T, c *fileVerbConn, id string, within time.Duration)
 // linked machine that calls them is held to the rules its own file verbs
 // keep. build keeps the default write root, the receive folder.
 func TestALinkTransferStartKeepsToTheLinkPolicy(t *testing.T) {
+	requireReal(t, "asserts on OS processes (pids, signals, /proc)")
 	base := t.TempDir()
 	remote := remoteMachine(t)
 	farHome := xdgDir(remote, "HOME")
@@ -139,6 +140,7 @@ func TestALinkTransferStartKeepsToTheLinkPolicy(t *testing.T) {
 // so the destination is outside them, and the daemon starts again. The
 // resumed copy must end forbidden, with nothing in place.
 func TestALinkJobKeepsItsPolicyAcrossARestart(t *testing.T) {
+	requireReal(t, "asserts on OS processes (pids, signals, /proc)")
 	base := t.TempDir()
 	remote := remoteMachine(t)
 	farHome := xdgDir(remote, "HOME")
@@ -232,6 +234,7 @@ func code(err error) string {
 // a drop file-drop-dir made, and a write that would take the folder past
 // 256 MiB is refused before a byte moves.
 func TestTheDropFolderTakesOnlyDropsWithinItsBudget(t *testing.T) {
+	requireReal(t, "asserts on OS processes (pids, signals, /proc)")
 	base := t.TempDir()
 	remote := remoteMachine(t)
 	writeRemoteConfig(t, remote, "[hosts.\"*\"]\nallow = [\"list\", \"files\"]\n")
@@ -284,6 +287,7 @@ func TestTheDropFolderTakesOnlyDropsWithinItsBudget(t *testing.T) {
 // finding 3: a write over a link must leave files_min_free on its disk, and
 // one linked machine has at most 8 write streams and 64 part files open.
 func TestALinkWriteLeavesFreeSpaceAndKeepsToItsCaps(t *testing.T) {
+	requireReal(t, "asserts on OS processes (pids, signals, /proc)")
 	base := t.TempDir()
 	remote := remoteMachine(t)
 	farHome := xdgDir(remote, "HOME")
@@ -295,6 +299,11 @@ func TestALinkWriteLeavesFreeSpaceAndKeepsToItsCaps(t *testing.T) {
 	record["write under a reserve the disk cannot keep"] = errString(fullErr)
 	if code(fullErr) != "disk_full" || !strings.Contains(errString(fullErr), "files_min_free") {
 		t.Errorf("ASSERTION: a write that leaves less than files_min_free was not refused as disk_full naming the setting: %v", fullErr)
+	}
+	// The refusal travels to the hub, where "this machine" would be read as
+	// the hub, so it names the machine whose disk it is about.
+	if host, err := os.Hostname(); err != nil || !strings.Contains(errString(fullErr), "the disk on "+host+" would have less than") {
+		t.Errorf("ASSERTION: the refusal does not name the machine whose disk is short (%q): %v", host, fullErr)
 	}
 	if parts := partsIn(t, farHome); len(parts) != 0 {
 		t.Errorf("ASSERTION: the refused write left a part: %v", parts)
@@ -323,6 +332,12 @@ func TestALinkWriteLeavesFreeSpaceAndKeepsToItsCaps(t *testing.T) {
 	if opened != 8 || code(streamErr) != "busy" {
 		t.Errorf("ASSERTION: opened %d write streams, want 8 and then busy: %v", opened, streamErr)
 	}
+	// The refusals travel to the hub, where "this machine" would be read as
+	// the hub, so they name the machine they are about.
+	host, _ := os.Hostname()
+	if !strings.Contains(errString(streamErr), host+" already takes 8 copies at once") {
+		t.Errorf("ASSERTION: the stream refusal does not name the machine that takes the copies (%q): %v", host, streamErr)
+	}
 	for _, c := range held {
 		_ = c.conn.Close()
 	}
@@ -345,6 +360,9 @@ func TestALinkWriteLeavesFreeSpaceAndKeepsToItsCaps(t *testing.T) {
 	if parts != 64 || code(partErr) != "busy" {
 		t.Errorf("ASSERTION: %d parts were made, want 64 and then busy: %v", parts, partErr)
 	}
+	if !strings.Contains(errString(partErr), "unfinished copies on "+host+".") {
+		t.Errorf("ASSERTION: the part refusal does not name the machine that holds the copies (%q): %v", host, partErr)
+	}
 	saveTransferArtifact(t, "link-write-limits", record)
 }
 
@@ -352,6 +370,7 @@ func TestALinkWriteLeavesFreeSpaceAndKeepsToItsCaps(t *testing.T) {
 // files_read_roots set, a linked machine reads only there and in the folders
 // it may write, and the refusal names the setting.
 func TestALinkReadsOnlyItsReadRoots(t *testing.T) {
+	requireReal(t, "asserts on OS processes (pids, signals, /proc)")
 	base := t.TempDir()
 	remote := remoteMachine(t)
 	farHome := xdgDir(remote, "HOME")
@@ -397,6 +416,7 @@ func TestALinkReadsOnlyItsReadRoots(t *testing.T) {
 // open files and folders of every process in /proc, and a shell history is
 // not read.
 func TestALinkCannotLookInsideDeniedFolders(t *testing.T) {
+	requireReal(t, "asserts on OS processes (pids, signals, /proc)")
 	base := t.TempDir()
 	remote := remoteMachine(t)
 	farHome := xdgDir(remote, "HOME")
@@ -473,6 +493,7 @@ func toJSON(v any) string {
 // files in 30 folders lands whole. The copy's files and folders count too:
 // with the bound back at 1000, the next new file is refused.
 func TestALinkMakesABoundedNumberOfNewFiles(t *testing.T) {
+	requireReal(t, "asserts on OS processes (pids, signals, /proc)")
 	base := t.TempDir()
 	remote := remoteMachine(t)
 	farHome := xdgDir(remote, "HOME")
@@ -516,6 +537,9 @@ func TestALinkMakesABoundedNumberOfNewFiles(t *testing.T) {
 	}
 	if code(refusal) != "busy" || !strings.Contains(errString(refusal), "files_max_entries") {
 		t.Errorf("ASSERTION: the file past the bound was not refused as busy naming files_max_entries: %v", refusal)
+	}
+	if host, _ := os.Hostname(); !strings.Contains(errString(refusal), "new files and folders on "+host+".") {
+		t.Errorf("ASSERTION: the refusal does not name the machine that took the files (%q): %v", host, refusal)
 	}
 	if entries, _ := os.ReadDir(recv); len(entries) != made {
 		t.Errorf("ASSERTION: the receive folder holds %d entries, want the %d files made", len(entries), made)

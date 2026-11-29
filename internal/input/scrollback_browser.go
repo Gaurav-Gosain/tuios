@@ -8,7 +8,10 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/app"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/scrollback"
+	"github.com/Gaurav-Gosain/tuios/internal/textedit"
 	"tuios.dev/vt"
 )
 
@@ -22,15 +25,14 @@ const (
 
 // HandleScrollbackBrowserKey handles keyboard input when the scrollback browser is open.
 func HandleScrollbackBrowserKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
-	browser, ok := o.ScrollbackBrowser.(*scrollback.Browser)
-	if browser == nil || !ok {
+	browser := o.ScrollbackBrowser
+	if browser == nil {
 		o.ShowScrollbackBrowser = false
 		return o, nil
 	}
 
 	keyStr := msg.String()
 
-	// Search mode: capture text input
 	if browser.SearchActive {
 		switch keyStr {
 		case "esc":
@@ -40,10 +42,7 @@ func HandleScrollbackBrowserKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cm
 			browser.SearchActive = false
 			return o, nil
 		default:
-			q := browser.SearchQuery
-			if changed, _ := editFilterQuery(msg, &q, false); changed {
-				browser.SetSearch(q)
-			}
+			browser.SearchKey(keyStr, msg.Text)
 			return o, nil
 		}
 	}
@@ -60,12 +59,16 @@ func HandleScrollbackBrowserKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cm
 		return o, nil
 	}
 
-	// Output mode: navigate lines in right pane
 	if browser.OutputMode {
 		return handleBrowserOutputModeKey(msg, keyStr, browser, o)
 	}
 
-	// Normal mode keybindings
+	// The list keys of [keybindings.lists] move the command list, letters
+	// included: the list has no filter on its keys, / opens the search.
+	if browserListKey(o, keyStr, browser) {
+		return o, nil
+	}
+
 	switch keyStr {
 	// Close
 	case "q", "esc":
@@ -73,34 +76,11 @@ func HandleScrollbackBrowserKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cm
 		o.ScrollbackBrowser = nil
 		return o, nil
 
-	// Navigation
-	case "j", "down":
-		browser.Next()
-	case "k", "up":
-		browser.Prev()
+	// Half a page, as in vim and less, besides the list's page keys.
 	case "ctrl+d":
-		browser.PageDown(10)
+		browser.PageDown(listPage)
 	case "ctrl+u":
-		browser.PageUp(10)
-	case "g":
-		// Go to top (gg pattern: single g goes to top in this context)
-		browser.SelectedIdx = 0
-		browser.PreviewScroll = 0
-	case "G":
-		// Go to bottom
-		var count int
-		switch browser.Mode {
-		case scrollback.ModeJSON:
-			count = len(browser.FilteredJSON)
-		case scrollback.ModePaths:
-			count = len(browser.FilteredPaths)
-		default:
-			count = len(browser.FilteredIdx)
-		}
-		if count > 0 {
-			browser.SelectedIdx = count - 1
-		}
-		browser.PreviewScroll = 0
+		browser.PageUp(listPage)
 
 	// Enter output mode
 	case "l", "right":
@@ -117,12 +97,10 @@ func HandleScrollbackBrowserKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cm
 		browser.ToggleSelect()
 		browser.Next()
 
-	// Search
 	case "/":
 		browser.SearchActive = true
-		browser.SearchQuery = ""
+		browser.Search.Set("")
 
-	// Mode switching
 	case "tab":
 		browser.CycleMode()
 	case "1":
@@ -166,7 +144,6 @@ func HandleScrollbackBrowserKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cm
 			return o, nil
 		}
 
-		// Close browser first
 		o.ShowScrollbackBrowser = false
 		o.ScrollbackBrowser = nil
 
@@ -204,7 +181,7 @@ func OpenScrollbackBrowser(o *app.OS) {
 	scrollback.DebugLogFunc = func(format string, args ...any) {
 		o.Log("debug", "[scrollback] "+format, args...)
 	}
-	blocks := scrollback.ParseBlocks(term)
+	blocks := scrollback.ParseBlocks(focusedWindow.PaneText())
 	scrollback.DebugLogFunc = nil
 	if len(blocks) == 0 {
 		o.ShowNotification("No commands found in scrollback", "info", 2*time.Second)
@@ -229,23 +206,21 @@ func handleBrowserOutputModeKey(msg tea.KeyPressMsg, keyStr string, browser *scr
 		return o, nil
 	}
 
-	// Search sub-mode: capture typed characters
 	if vim.Mode == scrollback.VimSearch {
 		switch keyStr {
 		case "esc":
 			vim.Mode = scrollback.VimNormal
-			vim.SearchQuery = ""
+			vim.Search.Set("")
 		case "enter":
 			vim.Mode = scrollback.VimNormal
 			vim.SearchExecute()
 		default:
-			editFilterQuery(msg, &vim.SearchQuery, false)
+			vim.Search.Edit(keyStr, msg.Text, textedit.LineOpts{AllowClear: true})
 		}
 		vim.EnsureVisible()
 		return o, nil
 	}
 
-	// Pending character search (f/F/t/T waiting for char)
 	if vim.PendingCharSearch {
 		vim.PendingCharSearch = false
 		if keyStr == "esc" {
@@ -283,60 +258,51 @@ func handleBrowserOutputModeKey(msg tea.KeyPressMsg, keyStr string, browser *scr
 	center := false
 	isVisual := vim.Mode == scrollback.VimVisualChar || vim.Mode == scrollback.VimVisualLine
 
+	// The g of gg. A pending g is for the very next key only, so g j g is
+	// not gg, as in copy mode.
+	finishesGG := vim.PendingG && time.Since(vim.LastGTime) < o.Settings.ChordTimeout()
+	vim.PendingG = false
+	if keyStr == "g" {
+		if !finishesGG {
+			vim.PendingG, vim.LastGTime = true, time.Now()
+			return o, nil
+		}
+		vim.MoveToTop()
+		vim.EnsureVisible()
+		return o, nil
+	}
+
+	// The motions take copy mode's keys: the [keybindings.copy_mode] actions
+	// and the keys copy mode reads itself, so a key rebound there moves here
+	// too.
+	action := fixedCopyMotions[keyStr]
+	if action == "" {
+		action = copyModeAction(msg, o)
+	}
+	if m, ok := browserMotions[action]; ok {
+		n := 1
+		switch m.steps {
+		case stepsVertical:
+			n = vCount
+		case stepsHorizontal:
+			n = hCount
+		}
+		if m.byCount != nil {
+			m.byCount(vim, count)
+		} else {
+			for range n {
+				m.move(vim)
+			}
+		}
+		if m.center {
+			vim.CenterView()
+		} else {
+			vim.EnsureVisible()
+		}
+		return o, nil
+	}
+
 	switch keyStr {
-	// Basic movement
-	case "j", "down":
-		for range vCount {
-			vim.MoveDown()
-		}
-	case "k", "up":
-		for range vCount {
-			vim.MoveUp()
-		}
-	case "h":
-		for range hCount {
-			vim.MoveLeft()
-		}
-	case "l":
-		for range hCount {
-			vim.MoveRight()
-		}
-
-	// Line position
-	case "0":
-		vim.MoveToLineStart()
-	case "^":
-		vim.MoveToFirstNonBlank()
-	case "$":
-		vim.MoveToLineEnd()
-
-	// Word movement
-	case "w":
-		for range vCount {
-			vim.WordForward()
-		}
-	case "b":
-		for range vCount {
-			vim.WordBackward()
-		}
-	case "e":
-		for range vCount {
-			vim.WordEnd()
-		}
-	case "W":
-		for range vCount {
-			vim.WORDForward()
-		}
-	case "B":
-		for range vCount {
-			vim.WORDBackward()
-		}
-	case "E":
-		for range vCount {
-			vim.WORDEnd()
-		}
-
-	// Character search
 	case "f":
 		vim.PendingCharSearch = true
 		vim.LastCharSearchDir = 1
@@ -357,72 +323,10 @@ func handleBrowserOutputModeKey(msg tea.KeyPressMsg, keyStr string, browser *scr
 		vim.LastCharSearchDir = -1
 		vim.LastCharSearchTill = true
 		return o, nil
-	case ";":
-		for range hCount {
-			vim.RepeatCharSearch(false)
-		}
-	case ",":
-		for range hCount {
-			vim.RepeatCharSearch(true)
-		}
 
-	// Jump
-	case "g":
-		if vim.PendingG && time.Since(vim.LastGTime) < 500*time.Millisecond {
-			vim.MoveToTop()
-			vim.PendingG = false
-		} else {
-			vim.PendingG = true
-			vim.LastGTime = time.Now()
-			return o, nil
-		}
-	case "G":
-		if count > 1 {
-			vim.MoveToLine(count)
-		} else {
-			vim.MoveToBottom()
-		}
-
-	// Screen position
-	case "H":
-		vim.MoveToScreenTop()
-	case "M":
-		vim.MoveToScreenMiddle()
-	case "L":
-		vim.MoveToScreenBottom()
-
-	// Page movement
-	case "ctrl+d":
-		vim.HalfPageDown()
-		center = true
-	case "ctrl+u":
-		vim.HalfPageUp()
-		center = true
-	case "ctrl+f":
-		vim.PageDown()
-		center = true
-	case "ctrl+b":
-		vim.PageUp()
-		center = true
-
-	// Paragraph
-	case "{":
-		for range vCount {
-			vim.ParagraphUp()
-		}
-	case "}":
-		for range vCount {
-			vim.ParagraphDown()
-		}
-
-	// Bracket matching
-	case "%":
-		vim.MatchBracket()
-
-	// Search
 	case "/":
 		vim.Mode = scrollback.VimSearch
-		vim.SearchQuery = ""
+		vim.Search.Set("")
 		return o, nil
 	case "n":
 		for range vCount {
@@ -433,7 +337,6 @@ func handleBrowserOutputModeKey(msg tea.KeyPressMsg, keyStr string, browser *scr
 			vim.SearchPrev()
 		}
 
-	// Visual modes
 	case "v":
 		if vim.Mode == scrollback.VimVisualChar {
 			vim.ExitVisual()
@@ -447,7 +350,6 @@ func handleBrowserOutputModeKey(msg tea.KeyPressMsg, keyStr string, browser *scr
 			vim.EnterVisualLine()
 		}
 
-	// Yank
 	case "y":
 		if isVisual {
 			text := vim.SelectedText()
@@ -473,21 +375,12 @@ func handleBrowserOutputModeKey(msg tea.KeyPressMsg, keyStr string, browser *scr
 		}
 		o.ShowNotification("Nothing to copy", "warning", o.Settings.NotificationDuration)
 
-	// Exit
 	case "esc", "q":
 		if isVisual {
 			vim.ExitVisual()
 		} else {
 			browser.ExitOutputMode()
 			return o, nil
-		}
-	case "left":
-		for range hCount {
-			vim.MoveLeft()
-		}
-	case "right":
-		for range hCount {
-			vim.MoveRight()
 		}
 	}
 
@@ -501,8 +394,8 @@ func handleBrowserOutputModeKey(msg tea.KeyPressMsg, keyStr string, browser *scr
 
 // handleScrollbackBrowserMouseWheel handles mouse wheel events when the scrollback browser is open.
 func handleScrollbackBrowserMouseWheel(msg tea.MouseWheelMsg, o *app.OS) (*app.OS, tea.Cmd) {
-	browser, ok := o.ScrollbackBrowser.(*scrollback.Browser)
-	if browser == nil || !ok {
+	browser := o.ScrollbackBrowser
+	if browser == nil {
 		return o, nil
 	}
 
@@ -539,8 +432,8 @@ func handleScrollbackBrowserMouseWheel(msg tea.MouseWheelMsg, o *app.OS) (*app.O
 
 // handleScrollbackBrowserMouseClick handles mouse click events when the scrollback browser is open.
 func handleScrollbackBrowserMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
-	browser, ok := o.ScrollbackBrowser.(*scrollback.Browser)
-	if browser == nil || !ok {
+	browser := o.ScrollbackBrowser
+	if browser == nil {
 		return o, nil
 	}
 
@@ -567,7 +460,6 @@ func handleScrollbackBrowserMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.O
 	if browser.OutputMode && browser.Vim != nil {
 		vim := browser.Vim
 
-		// Click in right pane output area
 		if x >= rightPaneX && x < rightPaneX+rightPaneW && y >= rightPaneY && y < rightPaneY+rightPaneH {
 			relX := x - rightPaneX
 			relY := y - rightPaneY
@@ -582,12 +474,10 @@ func handleScrollbackBrowserMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.O
 					vim.CursorX = relX
 				}
 
-				// Exit visual mode on plain click
 				if vim.Mode == scrollback.VimVisualChar || vim.Mode == scrollback.VimVisualLine {
 					vim.ExitVisual()
 				}
 
-				// Set up drag tracking for visual selection
 				browser.DragActive = true
 				browser.DragOriginY = vim.CursorY
 				browser.DragOriginX = vim.CursorX
@@ -612,7 +502,6 @@ func handleScrollbackBrowserMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.O
 				browser.PreviewScroll = 0
 			}
 		} else if x >= rightPaneX && x < rightPaneX+rightPaneW && y >= rightPaneY {
-			// Click in right pane: enter output mode
 			browser.EnterOutputMode()
 		}
 	}
@@ -622,8 +511,8 @@ func handleScrollbackBrowserMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.O
 
 // handleScrollbackBrowserMouseMotion handles mouse motion (drag) events.
 func handleScrollbackBrowserMouseMotion(msg tea.MouseMotionMsg, o *app.OS) (*app.OS, tea.Cmd) {
-	browser, ok := o.ScrollbackBrowser.(*scrollback.Browser)
-	if browser == nil || !ok || !browser.DragActive {
+	browser := o.ScrollbackBrowser
+	if browser == nil || !browser.DragActive {
 		return o, nil
 	}
 
@@ -653,7 +542,6 @@ func handleScrollbackBrowserMouseMotion(msg tea.MouseMotionMsg, o *app.OS) (*app
 
 	// Enter visual char mode on first drag motion (if not already visual)
 	if vim.Mode != scrollback.VimVisualChar && vim.Mode != scrollback.VimVisualLine {
-		// Set anchor at drag origin
 		vim.CursorY = browser.DragOriginY
 		vim.CursorX = browser.DragOriginX
 		vim.EnterVisualChar()
@@ -674,8 +562,8 @@ func handleScrollbackBrowserMouseMotion(msg tea.MouseMotionMsg, o *app.OS) (*app
 
 // handleScrollbackBrowserMouseRelease handles mouse release events.
 func handleScrollbackBrowserMouseRelease(o *app.OS) (*app.OS, tea.Cmd) {
-	browser, ok := o.ScrollbackBrowser.(*scrollback.Browser)
-	if browser == nil || !ok {
+	browser := o.ScrollbackBrowser
+	if browser == nil {
 		return o, nil
 	}
 	browser.DragActive = false
@@ -698,4 +586,102 @@ func truncateForNotif(s string, maxLen int) string {
 		return string(runes[:maxLen])
 	}
 	return string(runes[:maxLen-3]) + "..."
+}
+
+// browserMotion is a copy-mode motion as the scrollback browser runs it on its
+// own text. steps says which count repeats it; byCount takes the count itself.
+type browserMotion struct {
+	move    func(*scrollback.VimState)
+	byCount func(v *scrollback.VimState, count int)
+	steps   motionSteps
+	center  bool
+}
+
+// motionSteps is how a count repeats a motion: by lines, which a count may
+// repeat up to the line count, by columns, capped at maxHorizCount, or not
+// at all.
+type motionSteps uint8
+
+const (
+	stepsOnce motionSteps = iota
+	stepsVertical
+	stepsHorizontal
+)
+
+// browserMotions are the scrollback browser's motions, by the copy-mode
+// action whose keys run them.
+var browserMotions = map[string]browserMotion{
+	config.ActionCopyModeLeft:            {move: (*scrollback.VimState).MoveLeft, steps: stepsHorizontal},
+	config.ActionCopyModeRight:           {move: (*scrollback.VimState).MoveRight, steps: stepsHorizontal},
+	config.ActionCopyModeUp:              {move: (*scrollback.VimState).MoveUp, steps: stepsVertical},
+	config.ActionCopyModeDown:            {move: (*scrollback.VimState).MoveDown, steps: stepsVertical},
+	config.ActionCopyModeLineStart:       {move: (*scrollback.VimState).MoveToLineStart},
+	config.ActionCopyModeFirstNonBlank:   {move: (*scrollback.VimState).MoveToFirstNonBlank},
+	config.ActionCopyModeLineEnd:         {move: (*scrollback.VimState).MoveToLineEnd},
+	config.ActionCopyModeWordForward:     {move: (*scrollback.VimState).WordForward, steps: stepsVertical},
+	config.ActionCopyModeWordBackward:    {move: (*scrollback.VimState).WordBackward, steps: stepsVertical},
+	config.ActionCopyModeWordEnd:         {move: (*scrollback.VimState).WordEnd, steps: stepsVertical},
+	config.ActionCopyModeBigWordForward:  {move: (*scrollback.VimState).WORDForward, steps: stepsVertical},
+	config.ActionCopyModeBigWordBackward: {move: (*scrollback.VimState).WORDBackward, steps: stepsVertical},
+	config.ActionCopyModeBigWordEnd:      {move: (*scrollback.VimState).WORDEnd, steps: stepsVertical},
+	config.ActionCopyModeHalfPageUp:      {move: (*scrollback.VimState).HalfPageUp, center: true},
+	config.ActionCopyModeHalfPageDown:    {move: (*scrollback.VimState).HalfPageDown, center: true},
+	config.ActionCopyModePageUp:          {move: (*scrollback.VimState).PageUp, center: true},
+	config.ActionCopyModePageDown:        {move: (*scrollback.VimState).PageDown, center: true},
+	config.ActionCopyModeScreenTop:       {move: (*scrollback.VimState).MoveToScreenTop},
+	config.ActionCopyModeScreenMiddle:    {move: (*scrollback.VimState).MoveToScreenMiddle},
+	config.ActionCopyModeScreenBottom:    {move: (*scrollback.VimState).MoveToScreenBottom},
+	config.ActionCopyModeParagraphUp:     {move: (*scrollback.VimState).ParagraphUp, steps: stepsVertical},
+	config.ActionCopyModeParagraphDown:   {move: (*scrollback.VimState).ParagraphDown, steps: stepsVertical},
+	config.ActionCopyModeMatchingBracket: {move: (*scrollback.VimState).MatchBracket},
+	config.ActionCopyModeRepeatCharSearch: {steps: stepsHorizontal, move: func(v *scrollback.VimState) {
+		v.RepeatCharSearch(false)
+	}},
+	config.ActionCopyModeRepeatCharSearchBack: {steps: stepsHorizontal, move: func(v *scrollback.VimState) {
+		v.RepeatCharSearch(true)
+	}},
+	config.ActionCopyModeBottom: {byCount: func(v *scrollback.VimState, count int) {
+		if count > 1 {
+			v.MoveToLine(count)
+			return
+		}
+		v.MoveToBottom()
+	}},
+}
+
+// browserListKey moves the scrollback browser's list for a key of
+// [keybindings.lists], and reports whether the key was one.
+func browserListKey(o *app.OS, key string, browser *scrollback.Browser) bool {
+	switch o.ListKeys.Keys(key, true) {
+	case listnav.None:
+		return false
+	case listnav.Up:
+		browser.Prev()
+	case listnav.Down:
+		browser.Next()
+	case listnav.PageUp:
+		browser.PageUp(listPage)
+	case listnav.PageDown:
+		browser.PageDown(listPage)
+	case listnav.Home:
+		browser.SelectedIdx = 0
+		browser.PreviewScroll = 0
+	case listnav.End:
+		if n := browserListLen(browser); n > 0 {
+			browser.SelectedIdx = n - 1
+		}
+		browser.PreviewScroll = 0
+	}
+	return true
+}
+
+// browserListLen is how many rows the browser's list holds in its mode now.
+func browserListLen(browser *scrollback.Browser) int {
+	switch browser.Mode {
+	case scrollback.ModeJSON:
+		return len(browser.FilteredJSON)
+	case scrollback.ModePaths:
+		return len(browser.FilteredPaths)
+	}
+	return len(browser.FilteredIdx)
 }

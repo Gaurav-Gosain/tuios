@@ -100,7 +100,12 @@ protocol.
 ## What tuios shows
 
 A report makes the pane an agent pane, for any program. The agent state comes
-from the most urgent record of the pane:
+from the most urgent record of the pane. One exception: when the most urgent
+record is `idle` and nothing else says an agent runs in the pane, the pane is
+not an agent pane. Such a program shows a status line, such as an editor's file
+and mode. The rail and the title still show its record. The Agents view, the
+Inbox and `list-agents` leave it out. An `idle` record whose `app` names a
+harness, such as `app=codex`, is an agent that waits, and keeps its state.
 
 | OSC 7501 state | tuios agent state | `blocked_by` |
 | --- | --- | --- |
@@ -204,35 +209,70 @@ would otherwise wipe out the kind and message of the program's own report.
 
 ## tuios inside a terminal that reads OSC 7501
 
-tuios is a program too. When it runs in Rex or another terminal that reads
-the protocol, it reports the agent states of its panes there. The
-terminal can then show that a pane in tuios waits for you while tuios is in
-another tab.
+tuios is a program too. When it runs in Rex, zellij 0.46 or another
+terminal that reads the protocol, it reports the agent states of its panes
+there. The terminal can then show that a pane in tuios waits for you while
+tuios is in another tab.
 
 - At start, each local or ssh client asks its terminal `OSC 7501 ; ?`. It
   reports only when the terminal answers.
-- Each pane of the attached session has one record, with the id
-  `<session>/<pane>`. The title is the pane's name. The `app` is the agent's
-  harness, or the pane's own `app`. The message is the pane's agent message.
-- A pane with no agent state, or one in the `unknown` state, has no record.
-  A finished turn that you saw is reported as `idle`.
+- A terminal shows one record for each of its own panes: the most urgent.
+  So by default tuios reports the attached session as one record, which shows
+  the whole session in the pane tuios runs in:
+  - The record's id is the session's name, its title the session's name, and
+    its `app` is `tuios`.
+  - Its state is the most urgent state of the session's panes: `blocked`,
+    then `error`, `done`, `working` and `idle`.
+  - Its message counts the panes in each state, the most urgent first:
+    `1 needs input, 2 working, 1 idle`.
+  - A blocked session has the `kind` of its blocked panes when they all wait
+    for the same kind of answer.
+  - When no pane has a state, the record is cleared.
+- A pane with no agent state, or one in the `unknown` state, is not counted.
+  A finished turn that you saw counts as `idle`.
 - tuios sends only the records that changed, at most once in 250 milliseconds.
-  It keeps at most 64 records on the terminal.
 - tuios never passes a pane's own sequence through. What the terminal gets is
-  tuios's own report, built from the pane's agent state.
+  tuios's own report, built from the panes' agent states.
 - When a client exits or detaches, it sends `state=clear` for each record it
   left. A local client then also resets the terminal. An ssh client's
   terminal gets the clears over the connection, when the connection is still
   up.
 
+For one record per pane instead, with the id `<session>/<pane>`, the pane's
+name as the title, the agent's harness or the pane's own `app` as `app`, and
+the pane's agent message, at most 64 records:
+
+```toml
+[agents]
+host_program_status = "panes"
+```
+
 To turn this off:
 
 ```toml
 [agents]
-host_program_status = "off"   # "auto" is the default
+host_program_status = "off"   # "session" is the default
 ```
 
 A browser client of `tuios-web` does not ask.
+
+### zellij
+
+zellij 0.46.0 reads the protocol. This was checked on Linux on 2026-11-21,
+with tuios attached to a session inside a zellij pane:
+
+- zellij answers the query with
+  `OSC 7501 ; ?:states=idle,working,done,blocked,error:kinds=permission,question,auth`.
+  tuios reads that as support.
+- A pane in the session waits for an approval. tuios sends
+  `state=blocked:id=<session>:kind=permission:app=tuios`. zellij puts a dot
+  on the tab of its pane, and its inbox shows `1 need you`.
+- The pane goes to working. tuios sends `state=working`. The dot and the
+  `need you` count go away.
+- The pane ends its state. tuios sends `state=clear` for the session.
+
+To try it, run `tuios attach` in a zellij pane and wait for an agent to ask
+for an approval.
 
 ## Limits
 

@@ -3,6 +3,8 @@ package tuie2e
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -230,19 +232,29 @@ func startPiPPanes(t *testing.T, base string, args []string, loop string) *tuite
 	return term
 }
 
-// toWindowMode leaves terminal mode when the dock says the client is in it.
-// A click on a pane starts typing into it, so a click leaves terminal mode on.
-func toWindowMode(t *testing.T, term *tuitest.Terminal) {
+// toWindowMode leaves terminal mode when the client under base is in it. A
+// click on a pane starts typing into it, so a click leaves terminal mode on.
+func toWindowMode(t *testing.T, term *tuitest.Terminal, base string) {
 	t.Helper()
+	// A client attached to a daemon says its mode. A "Terminal mode" notice
+	// on the dock can outlive the mode it named: a workspace switch can leave
+	// the client in window mode while the notice still shows. A local session
+	// has no daemon to ask, so there the dock is read.
+	if mode := daemonClientMode(base); mode != "" {
+		if mode == "terminal" {
+			leaveTerminalMode(t, term)
+		}
+		return
+	}
 	if strings.Contains(dockRows(term.Screen()), "Terminal mode") {
 		leaveTerminalMode(t, term)
 	}
 }
 
 // pinWithKey presses p in window mode and waits for the dock to say so.
-func pinWithKey(t *testing.T, term *tuitest.Terminal, want string) {
+func pinWithKey(t *testing.T, term *tuitest.Terminal, base, want string) {
 	t.Helper()
-	toWindowMode(t, term)
+	toWindowMode(t, term, base)
 	if err := term.SendKeys("p"); err != nil {
 		t.Fatalf("send p: %v", err)
 	}
@@ -301,7 +313,7 @@ func TestPiPWatchesAPaneFromTheCorner(t *testing.T) {
 	agentID := windowIDNamed(t, base, "agent")
 
 	// Pin the focused pane. It has the focus, so no view is drawn yet.
-	pinWithKey(t, term, "Pinned agent")
+	pinWithKey(t, term, base, "Pinned agent")
 	if _, ok := findPiPBox(term.Screen(), "agent"); ok {
 		t.Fatalf("the view is drawn while its own pane has the focus\n%s", term.Snapshot())
 	}
@@ -319,7 +331,7 @@ func TestPiPWatchesAPaneFromTheCorner(t *testing.T) {
 
 	// Zoom the focused pane over the whole region. The view stays on top of
 	// it, and is now the only place the agent pane shows.
-	toWindowMode(t, term)
+	toWindowMode(t, term, base)
 	if err := term.SendKeys("z"); err != nil {
 		t.Fatalf("send z: %v", err)
 	}
@@ -395,7 +407,7 @@ func TestPiPWatchesAPaneFromTheCorner(t *testing.T) {
 	watch.finish(t)
 
 	// p unpins from the other pane.
-	pinWithKey(t, term, "Unpinned agent")
+	pinWithKey(t, term, base, "Unpinned agent")
 	waitNoPiP(t, term, "agent", "after the unpin")
 
 	// tuios pip pins by name.
@@ -422,19 +434,102 @@ func TestPiPWatchesAPaneFromTheCorner(t *testing.T) {
 	t.Logf("after the pinned pane closed:\n%s", term.Snapshot())
 }
 
+// TestPiPFollowsTheCursor is the report of a pane in vim: the view showed
+// the bottom rows of the pane, and not the part where the cursor was. The
+// agent pane fills its screen to the last row, as an editor does, and puts
+// its cursor near the top, past the columns the view is wide. The view must
+// show the text at the cursor. Then the pane hides its cursor and writes
+// near it, and the view must stay there. Then the cursor moves near the
+// bottom and to the left edge, and the view must follow it there.
+//
+// How this could pass wrongly: the text could be in the view because the
+// view shows the bottom rows. The text at the cursor is on the fourth row of
+// a full screen, and the view is ten rows high. The second text is printed
+// only after the test saw the first one in the view.
+func TestPiPFollowsTheCursor(t *testing.T) {
+	base := t.TempDir()
+	hide := filepath.Join(base, "hide-cursor")
+	stop := filepath.Join(base, "move-cursor")
+	term := startPiPPanes(t, base, []string{"new", "work"}, fmt.Sprintf(
+		`printf '\033[H\033[2J'; i=0; while [ $i -lt 60 ]; do i=$((i+1)); echo "PIPROW-$i the quick brown fox jumps over the dog"; done; `+
+			`printf '\033[4;45HPIPTICK-%%d' 2; while [ ! -f %q ]; do sleep 0.1; done; `+
+			`printf '\033[?25l\033[6;30HPIP%%s' HIDDEN; while [ ! -f %q ]; do sleep 0.1; done; `+
+			`printf '\033[?25h\033[30;2HPIP%%s' LOW; sleep 600`, hide, stop))
+
+	pinWithKey(t, term, base, "Pinned agent")
+	mouseClick(t, term, 20, 10, tuitest.MouseLeft, 0)
+	box := waitPiP(t, term, "agent", "after focusing the other pane")
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		b, ok := findPiPBox(s, "agent")
+		return ok && strings.Contains(pipBoxText(s, b), "PIPTICK-2")
+	}, uiTimeout); err != nil {
+		t.Fatalf("the view does not show the text at the cursor:\n%s\n%s", pipBoxText(term.Screen(), box), term.Snapshot())
+	}
+	saveCockpitFrames(t, term, "pip-cursor-top")
+	t.Logf("the view at the cursor near the top:\n%s", pipBoxText(term.Screen(), box))
+
+	// The pane hides its cursor and writes two rows under it, as an editor
+	// does while it redraws. The view must stay where it was and show the
+	// new text, not go back to the bottom rows.
+	if err := os.WriteFile(hide, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		b, ok := findPiPBox(s, "agent")
+		text := pipBoxText(s, b)
+		return ok && strings.Contains(text, "PIPHIDDEN") && strings.Contains(text, "PIPTICK-2")
+	}, uiTimeout); err != nil {
+		b, _ := findPiPBox(term.Screen(), "agent")
+		t.Fatalf("with the cursor hidden the view left the place the cursor set:\n%s\n%s", pipBoxText(term.Screen(), b), term.Snapshot())
+	}
+	saveCockpitFrames(t, term, "pip-cursor-hidden")
+
+	if err := os.WriteFile(stop, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		b, ok := findPiPBox(s, "agent")
+		if !ok {
+			return false
+		}
+		// PIPLOW is printed from the second column over a PIPROW line, so
+		// a view from the left edge shows the line as PPIPLOW.
+		for line := range strings.SplitSeq(pipBoxText(s, b), "\n") {
+			if strings.HasPrefix(line, "PPIPLOW") {
+				return true
+			}
+		}
+		return false
+	}, uiTimeout); err != nil {
+		b, _ := findPiPBox(term.Screen(), "agent")
+		t.Fatalf("the view did not follow the cursor near the bottom and the left edge:\n%s\n%s", pipBoxText(term.Screen(), b), term.Snapshot())
+	}
+	saveCockpitFrames(t, term, "pip-cursor-bottom")
+	b, _ := findPiPBox(term.Screen(), "agent")
+	t.Logf("the view at the cursor near the bottom:\n%s", pipBoxText(term.Screen(), b))
+}
+
 // TestPiPInALocalSession is the view without a daemon: pin, watch from the
 // other pane, and the pinned pane's shell exits while the view is up.
+//
+// A local session has no daemon to send the pane keys, so the loop ends when
+// the test makes the stop file. It ran a fixed 45 steps, and on a loaded host
+// the steps took longer than the wait for the exit.
 func TestPiPInALocalSession(t *testing.T) {
 	base := t.TempDir()
+	stop := filepath.Join(base, "stop-loop")
 	term := startPiPPanes(t, base, nil,
-		`i=0; while [ $i -lt 45 ]; do i=$((i+1)); echo PIPTICK-$i; sleep 0.2; done; exit`)
+		`i=0; while [ ! -e '`+stop+`' ]; do i=$((i+1)); echo PIPTICK-$i; sleep 0.2; done; exit`)
 
-	pinWithKey(t, term, "Pinned agent")
+	pinWithKey(t, term, base, "Pinned agent")
 	mouseClick(t, term, 20, 10, tuitest.MouseLeft, 0)
 	waitPiP(t, term, "agent", "after focusing the other pane")
 	assertLive(t, term, base, false)
 	t.Logf("the view in a local session:\n%s", term.Snapshot())
 
+	if err := os.WriteFile(stop, nil, 0o600); err != nil {
+		t.Fatalf("stop the loop: %v", err)
+	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		return strings.Contains(s.Text(), "agent closed")
 	}, 20*time.Second); err != nil {
@@ -459,7 +554,7 @@ func TestPiPDoesNotFreezeAcrossASessionSwitch(t *testing.T) {
 	}
 	term := startPiPPanes(t, base, []string{"new", "work"},
 		`i=0; while :; do i=$((i+1)); echo PIPTICK-$i; sleep 0.2; done`)
-	pinWithKey(t, term, "Pinned agent")
+	pinWithKey(t, term, base, "Pinned agent")
 	mouseClick(t, term, 20, 10, tuitest.MouseLeft, 0)
 	if out, err := tuiosCLI(t, base, "move-window", "2", "-w", "agent", "-s", "work"); err != nil {
 		t.Fatalf("move-window: %v\n%s", err, out)
@@ -488,4 +583,153 @@ func TestPiPDoesNotFreezeAcrossASessionSwitch(t *testing.T) {
 	if after := lastTick(pipBoxText(term.Screen(), b)); after <= before {
 		t.Fatalf("the view is frozen at tick %d after the session round trip\n%s", before, term.Snapshot())
 	}
+}
+
+// findPiPBoxWide finds a box w cells wide, of any height, with name on its
+// top edge. The panes here are 60 wide, so a box of another width is the view.
+func findPiPBoxWide(s tuitest.Screen, name string, w int) (pipBox, bool) {
+	cols, rows := s.Size()
+	for y := range rows {
+		if !strings.Contains(s.Line(y), name) {
+			continue
+		}
+		for x := 0; x+w-1 < cols; x++ {
+			if s.Cell(x, y).Content != "╭" || s.Cell(x+w-1, y).Content != "╮" {
+				continue
+			}
+			var top strings.Builder
+			for c := x; c < x+w; c++ {
+				top.WriteString(s.Cell(c, y).Content)
+			}
+			if !strings.Contains(top.String(), " "+name+" ") {
+				continue
+			}
+			for yb := y + 2; yb < rows; yb++ {
+				if s.Cell(x, yb).Content == "╰" && s.Cell(x+w-1, yb).Content == "╯" {
+					return pipBox{x, y, x + w - 1, yb}, true
+				}
+			}
+		}
+	}
+	return pipBox{}, false
+}
+
+// TestPiPSizeInPercentAtTheEdgeCentre is issue #2250: pip.width and
+// pip.height as a percent of the pane area, and the box in the centre of the
+// bottom edge, moving to the centre of the top edge when the line being typed
+// reaches it.
+//
+//  1. width = "40%" and height = "25%" on a 120 by 40 screen draw a box 48
+//     cells wide and a quarter of the pane area high, centred on the bottom
+//     edge.
+//  2. A line typed along the bottom row of a zoomed pane reaches the box. The
+//     box moves to the centre of the top edge and never covers the cursor.
+//  3. set-config refuses a percent over 100.
+//
+// The frames "pip-bottom-center" and "pip-top-center" show the two places,
+// under TUIOS_E2E_FRAMES.
+//
+// Negative control: on main, no view 48 cells wide and a quarter of the pane
+// area high is drawn, so step 1 fails. See NEGATIVE_CONTROLS.md.
+func TestPiPSizeInPercentAtTheEdgeCentre(t *testing.T) {
+	const wide = 48 // 40% of 120 columns
+	base := t.TempDir()
+	writeConfig(t, base, "[pip]\nwidth = \"40%\"\nheight = \"25%\"\ncorner = \"bottom-center\"\n")
+	term := startPiPPanes(t, base, []string{"new", "work"},
+		`i=0; while :; do i=$((i+1)); echo PIPTICK-$i; sleep 0.2; done`)
+	pinWithKey(t, term, base, "Pinned agent")
+	mouseClick(t, term, 20, 10, tuitest.MouseLeft, 0)
+
+	var box pipBox
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		b, ok := findPiPBoxWide(s, "agent", wide)
+		box = b
+		return ok
+	}, uiTimeout); err != nil {
+		t.Fatalf("ASSERTION: no view %d cells wide on the screen\n%s", wide, term.Snapshot())
+	}
+	cols, rows := term.Screen().Size()
+	if h := box.y1 - box.y0 + 1; h < 8 || h > 10 {
+		t.Fatalf("ASSERTION: the view is %d rows high, want a quarter of the pane area (8 to 10)\n%s", h, term.Snapshot())
+	}
+	if left, right := box.x0, cols-1-box.x1; left-right > 1 || right-left > 1 {
+		t.Fatalf("ASSERTION: the view is not centred: %d columns on the left, %d on the right\n%s", left, right, term.Snapshot())
+	}
+	if box.y0 < rows/2 {
+		t.Fatalf("ASSERTION: the view is not on the bottom edge: top row %d\n%s", box.y0, term.Snapshot())
+	}
+	railShot(t, term, "pip-bottom-center")
+
+	// 2. Type along the bottom row of the zoomed pane into the box.
+	watch := watchCursorWide(term, "agent", wide)
+	toWindowMode(t, term, base)
+	if err := term.SendKeys("z"); err != nil {
+		t.Fatalf("send z: %v", err)
+	}
+	enterTerminalMode(t, term)
+	runInShell(t, term, "seq 1 60; echo SEQ$((6*10))DONE", "SEQ60DONE", shellTimeout)
+	if err := term.SendKeys(strings.Repeat("x", 60)); err != nil {
+		t.Fatalf("type: %v", err)
+	}
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		b, ok := findPiPBoxWide(s, "agent", wide)
+		box = b
+		return ok && b.y1 < rows/2 && strings.Contains(s.Text(), strings.Repeat("x", 60))
+	}, uiTimeout); err != nil {
+		t.Fatalf("ASSERTION: the view did not move to the top edge when the line reached it\n%s", term.Snapshot())
+	}
+	if left, right := box.x0, cols-1-box.x1; left-right > 1 || right-left > 1 {
+		t.Fatalf("ASSERTION: on the top edge the view is not centred: %d columns on the left, %d on the right\n%s", left, right, term.Snapshot())
+	}
+	railShot(t, term, "pip-top-center")
+	// The step is short, so the sampler's floor of 20 frames does not apply.
+	// It must still have seen the view with the cursor, and never over it.
+	close(watch.stop)
+	<-watch.done
+	t.Logf("cursor sampler: %d frames with the view and a visible cursor, %d with the cursor inside the view",
+		watch.samples.Load(), watch.covered.Load())
+	if watch.covered.Load() > 0 {
+		t.Fatalf("ASSERTION: the view covered the cursor in %d samples; first: %s", watch.covered.Load(), watch.first)
+	}
+	if watch.samples.Load() == 0 {
+		t.Fatalf("the sampler never saw the view with a cursor")
+	}
+	if err := term.SendKeys(tuitest.Ctrl('u')); err != nil {
+		t.Fatalf("clear the line: %v", err)
+	}
+
+	// 3. A percent over 100 is refused.
+	if out, err := tuiosCLI(t, base, "set-config", "pip.width", "130%"); err == nil {
+		t.Fatalf("ASSERTION: set-config pip.width 130%% was accepted\n%s", out)
+	}
+}
+
+// watchCursorWide is watchCursor for a view w cells wide.
+func watchCursorWide(term *tuitest.Terminal, name string, w int) *cursorWatch {
+	cw := &cursorWatch{stop: make(chan struct{}), done: make(chan struct{})}
+	go func() {
+		defer close(cw.done)
+		tick := time.NewTicker(40 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			select {
+			case <-cw.stop:
+				return
+			case <-tick.C:
+			}
+			s := term.Screen()
+			box, ok := findPiPBoxWide(s, name, w)
+			col, row, visible := s.Cursor()
+			if !ok || !visible {
+				continue
+			}
+			cw.samples.Add(1)
+			if box.holds(col, row) && cw.covered.Add(1) == 1 {
+				cw.mu.Lock()
+				cw.first = fmt.Sprintf("cursor (%d,%d) inside box %+v", col, row, box)
+				cw.mu.Unlock()
+			}
+		}
+	}()
+	return cw
 }
