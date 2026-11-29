@@ -1086,6 +1086,7 @@ func (m *OS) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.noteGitStale(msg)
 	m.gitShown = false
 	gitSync := m.GitSyncCmd()
+	filesShown := m.filesSectionEnabled()
 	// The opposite edge may be the only rail that names files or git. Its
 	// presentation state is scoped to that edge; the directory and repository
 	// readings themselves are shared because both follow the same pane.
@@ -1093,11 +1094,17 @@ func (m *OS) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.secondarySidebarWidth() > 0 {
 		m.withSecondaryRail(func() bool {
 			secondFiles, secondGit = m.FilesSyncCmd(), m.GitSyncCmd()
+			filesShown = filesShown || m.filesSectionEnabled()
 			return true
 		})
 	}
 	// The watch follows the reading either rail shows. See sidebar_git_watch.go.
 	m.syncGitWatch(m.gitShown)
+	// The files section's git marks, after its listing: they are of the
+	// folder it lists. See sidebar_files_git.go.
+	if marks := m.RailGitSyncCmd(filesShown); marks != nil {
+		gitSync = tea.Batch(gitSync, marks)
+	}
 	// A live meter toggle changes which dock components need to poll.
 	dockSync := m.DockMetersSyncCmd()
 	// The rail's custom section on the same beat: the focused pane and the
@@ -1880,6 +1887,16 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, m.applyFilesGitChanged(msg)
 	case filesGitGoMsg:
 		return m, m.applyFilesGitGo(msg)
+	case railGitMsg:
+		cmd := m.applyRailGit(msg)
+		m.renderSkipped = false
+		return m, cmd
+	case railGitGoMsg:
+		return m, m.applyRailGitGo(msg)
+	case railGitReadyMsg:
+		return m, m.applyRailGitReady(msg)
+	case railGitChangedMsg:
+		return m, m.applyRailGitChanged(msg)
 	case filesReadingMsg:
 		m.HandleFilesReading(msg)
 		return m, nil

@@ -491,6 +491,7 @@ func (m *OS) settingsCategories() []settingsCategory {
 			opt("appearance.sidebar.show_numbers"),
 			opt("appearance.sidebar.file_icons"),
 			opt("appearance.sidebar.file_icon_colors"),
+			opt("appearance.sidebar.files_git_status"),
 			opt("appearance.sidebar.folder_click"),
 			opt("appearance.sidebar.file_drag"),
 			opt("appearance.sidebar.files_style"),

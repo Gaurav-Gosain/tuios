@@ -238,6 +238,9 @@ func (m *OS) sidebarSignature() uint64 {
 	mixB(m.filesView.Loading)
 	mixI(m.SidebarScroll[sidebarSectionFiles])
 	mixU(m.filesView.Gen)
+	// The git marks: a read changes them with nothing else moving.
+	mixB(m.Settings.SidebarFilesGitStatus)
+	mixU(m.railGit.gen)
 	// The row a drag carries is drawn picked up.
 	mixS(m.fileDragHeldKey())
 	// The tree: its style, and every open, close and read of an open folder.

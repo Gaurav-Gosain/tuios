@@ -392,8 +392,12 @@ func (m *OS) sidebarFileRow(row fileRowSpec, cw int, pal overlay.Palette, st sid
 		glyphInk = theme.FileIconInkOn(mark.Hex, m.sidebarGroundOr(bg))
 	}
 	glyph := sidebarStyle(bg, glyphInk).Render(mark.Glyph)
-	body := sidebarStyle(bg, ink).Render(overlay.Truncate(shown, sidebarNameAvail(cw, 0)))
-	return sidebarComposeRow(gutter, glyph, body, "", cw, bg)
+	right, rightW, gitInk := m.railGitRight(row, bg, pal)
+	if gitInk != nil {
+		ink = gitInk
+	}
+	body := sidebarStyle(bg, ink).Render(overlay.Truncate(shown, sidebarNameAvail(cw, rightW)))
+	return sidebarComposeRow(gutter, glyph, body, right, cw, bg)
 }
 
 // sidebarFileTreeRow draws one row of the tree style, in neo-tree's columns:
@@ -466,7 +470,19 @@ func (m *OS) sidebarFileTreeRow(row fileRowSpec, cw int, pal overlay.Palette, st
 		}
 		marks += sidebarStyle(bg, glyphInk).Render(mark.Glyph) + gap
 	}
-	body := sidebarStyle(bg, ink).Render(overlay.Truncate(shown, max(cw-col-1, 1)))
+	right, rightW, gitInk := m.railGitRight(row, bg, pal)
+	if gitInk != nil {
+		ink = gitInk
+	}
+	if rightW == 0 {
+		body := sidebarStyle(bg, ink).Render(overlay.Truncate(shown, max(cw-col-1, 1)))
+		return sidebarFit(gutter+guide+marks+body, cw, bg)
+	}
+	// The mark stands one cell in from the rail's edge, as every figure on
+	// the rail does, with at least one cell between it and the name.
+	name := overlay.Truncate(shown, max(cw-col-rightW-3, 1))
+	gapW := max(cw-col-lipgloss.Width(name)-rightW-1, 1)
+	body := sidebarStyle(bg, ink).Render(name) + sidebarStyle(bg, nil).Render(strings.Repeat(" ", gapW)) + right
 	return sidebarFit(gutter+guide+marks+body, cw, bg)
 }
 

@@ -2777,6 +2777,37 @@ A layout with no `terminals` has it after `sessions`, and a layout with neither
 has it above `agents`. The section stays open for this client until you close it
 or the client exits. The value of [`appearance.sidebar.sections`](config-options.md#appearance.sidebar.sections) does not change.
 
+## Git marks in the files section
+
+In a git repository, the files section marks each file that git sees as
+changed. A letter shows at the right of the row, and the name shows in the
+color of the letter:
+
+| Letter | What it means |
+|---|---|
+| `M` | Modified. The change can be staged or not staged |
+| `A` | Added. The new file is staged |
+| `U` | Untracked. git does not track the file |
+| `D` | Deleted |
+| `R` | Renamed |
+| `C` | In conflict. A merge or a rebase stopped on the file |
+
+A folder that holds a changed file shows a dot. A folder outside a repository
+shows no marks. A folder on another machine shows no marks.
+
+tuios runs `git status` for the listed folder only. It runs again when a file
+in the listed folder or in an open tree folder changes, when the repository
+changes (a stage, a commit, a checkout), and when a command in the pane ends.
+Nothing polls. While the rail is hidden, `git status` does not run.
+
+To turn off the marks, set
+[`appearance.sidebar.files_git_status`](config-options.md#appearance.sidebar.files_git_status) to `false`:
+
+```toml
+[appearance.sidebar]
+files_git_status = false
+```
+
 ## The files section style
 
 [`appearance.sidebar.files_style`](config-options.md#appearance.sidebar.files_style) sets how the rail's files section shows a

@@ -238,6 +238,62 @@ func TestIdleCostStaysLow(t *testing.T) {
 			gitBranchMovedOutside(t, term, repo)
 		})
 	})
+	t.Run("files git marks", func(t *testing.T) {
+		// The files section's git marks run git status when something they
+		// show changes, and never on a timer. An idle client over a repository
+		// with changes costs what a still client costs.
+		var repo string
+		runIdleWindowOpts(t, idleFilesGitConfig, startOpts{daemonDefault: true}, idleBudget{
+			wire:   idleWireBudget,
+			ctxsw:  idleRuntimeSwitches,
+			traced: true,
+		}, func(t *testing.T, term *tuitest.Terminal, base string) {
+			repo = filesGitPane(t, term, base)
+		}, func(t *testing.T, term *tuitest.Terminal, _ *wireRecorder) {
+			// A file made outside every pane: only the watch can bring it.
+			if err := os.WriteFile(filepath.Join(repo, "outside.txt"), []byte("x\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := term.WaitFor(func(s tuitest.Screen) bool {
+				mark, _ := railGitMarkOf(s, "outside.txt")
+				return mark == "U"
+			}, uiTimeout); err != nil {
+				t.Fatalf("the files section never marked a file made outside the panes: %v\n%s", err, term.Snapshot())
+			}
+		})
+	})
+}
+
+// idleFilesGitConfig is the rail with its files section, in a daemon session.
+const idleFilesGitConfig = `[startup]
+daemon = true
+
+[appearance.sidebar]
+enabled = true
+position = "left"
+width = 28
+sections = "sessions,files"
+`
+
+// filesGitPane puts the focused pane in a new repository with one modified
+// file, waits for the files section to mark it, and returns the repository's
+// path.
+func filesGitPane(t *testing.T, term *tuitest.Terminal, _ string) string {
+	t.Helper()
+	dir := testutil.GitRepo(t)
+	if err := os.WriteFile(filepath.Join(dir, "README"), []byte("changed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	enterTerminalMode(t, term)
+	runInShell(t, term, "cd "+dir+` && printf '\033]7;file://%s\033\\%s\n' "$PWD" mar""ked`, "marked", uiTimeout)
+	leaveTerminalMode(t, term)
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		mark, _ := railGitMarkOf(s, "README")
+		return mark == "M" && !strings.Contains(s.Text(), "Window management mode")
+	}, uiTimeout); err != nil {
+		t.Fatalf("the files section never marked the changed file: %v\n%s", err, term.Snapshot())
+	}
+	return dir
 }
 
 // idleGitConfig is the rail with its git section, in a daemon session: a

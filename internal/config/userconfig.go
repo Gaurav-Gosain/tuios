@@ -1082,6 +1082,9 @@ type SidebarConfig struct {
 	// FileIconColors draws each of those icons in its file type's own colour
 	// (default: true).
 	FileIconColors *bool `toml:"file_icon_colors"`
+	// FilesGitStatus marks the files git sees as changed in the files
+	// section (default: true).
+	FilesGitStatus *bool `toml:"files_git_status"`
 	// FolderClick is what a click on a folder row does: navigate, cd or both
 	// (default: navigate).
 	FolderClick string `toml:"folder_click"`

@@ -297,6 +297,11 @@ type Settings struct {
 	// nothing when they are off or the terminal is running in ASCII.
 	SidebarFileIconColors bool `opt:"appearance.sidebar.file_icon_colors,keep"`
 
+	// SidebarFilesGitStatus marks each file the files section lists that git
+	// sees as changed, with a letter at the right of its row and its name in
+	// the letter's ink, and each folder that holds one with a dot.
+	SidebarFilesGitStatus bool `opt:"appearance.sidebar.files_git_status,keep"`
+
 	// SidebarFolderClick is what a click on a folder row does: walk the listing
 	// into it, tell the pane to cd there, or both.
 	SidebarFolderClick string `opt:"appearance.sidebar.folder_click,keep"`
@@ -1107,6 +1112,7 @@ func DefaultSettings() Settings {
 		SidebarSections:             SidebarDefaultSections,
 		SidebarFileIcons:            true,
 		SidebarFileIconColors:       true,
+		SidebarFilesGitStatus:       true,
 		SidebarFolderClick:          SidebarFolderClickNavigate,
 		SidebarFileDrag:             true,
 		SidebarFilesStyle:           SidebarFilesList,

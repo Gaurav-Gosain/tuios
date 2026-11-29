@@ -179,6 +179,7 @@ var settingLabels = map[string]string{
 	"appearance.sidebar.sections":               "Sections",
 	"appearance.sidebar.file_icons":             "File icons",
 	"appearance.sidebar.file_icon_colors":       "File icon colors",
+	"appearance.sidebar.files_git_status":       "Git marks on files",
 	"appearance.sidebar.folder_click":           "Click a folder",
 	"appearance.sidebar.file_drag":              "Drag a file into a pane",
 	"appearance.sidebar.files_style":            "Files style",

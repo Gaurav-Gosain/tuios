@@ -1124,6 +1124,11 @@ var optionSpecs = []Option{
 		Default:     "true",
 	},
 	{
+		Path: "appearance.sidebar.files_git_status", Type: OptionBool, Section: "sidebar",
+		Description: "Mark the files that git sees as changed in the files section. A letter shows at the right of the row: M modified, A added, U untracked, D deleted, R renamed, C conflict. A folder that holds a changed file shows a dot.",
+		Default:     "true",
+	},
+	{
 		Path: "appearance.sidebar.folder_click", Type: OptionString, Section: "sidebar",
 		Description: "What a click on a folder row does",
 		Accepted:    SidebarFolderClicks,
