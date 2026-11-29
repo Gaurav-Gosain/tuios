@@ -2,9 +2,32 @@ package session
 
 import (
 	"errors"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/hooks"
 )
+
+// AgentSettleAfter is how long an agent rests before the agents view and
+// list-agents treat it as settled without an explicit person settle.
+const AgentSettleAfter = time.Hour
+
+// IsAgentSettled reports whether an agent pane rests on the Settled shelf:
+// either the person settled it (when not blocked on needs_input) or it has
+// rested past AgentSettleAfter in a non-active, non-limited state.
+func IsAgentSettled(state string, doneSeen bool, stateAt int64, explicitSettled bool, now int64) bool {
+	if state == AgentStateNeedsInput.Name() {
+		return false
+	}
+	if explicitSettled {
+		return true
+	}
+	if state == "" || state == AgentStateNone.Name() || state == AgentStateErrored.Name() ||
+		state == AgentStateWorking.Name() || state == AgentStateLimitReached.Name() ||
+		(state == AgentStateDone.Name() && !doneSeen) {
+		return false
+	}
+	return stateAt > 0 && now > stateAt && time.Duration(now-stateAt) > AgentSettleAfter
+}
 
 // Settling an agent: the person puts it away on the agents view's Settled
 // shelf without ending it. The settle is a field on the pane's window state

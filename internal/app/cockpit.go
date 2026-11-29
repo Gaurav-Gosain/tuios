@@ -51,7 +51,7 @@ var ckGroupTitles = [ckGroups]string{"Needs you", "Ready for review", "Working",
 
 // ckSettleAfter is how long an agent rests before it goes to Settled by
 // itself. The person settles one at once with D (cockpit_settle.go).
-const ckSettleAfter = time.Hour
+const ckSettleAfter = session.AgentSettleAfter
 
 // ckFoldAt is how many rows a group keeps when the list is taller than its
 // column. Needs you never folds.

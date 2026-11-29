@@ -261,11 +261,13 @@ func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now i
 		if isAgentWindow(w) {
 			source = claim.source.Name()
 		}
+		finishedUnread := sess.finishedUnread(&w)
+		shownState := w.ShownAgentState().Name()
 		agents = append(agents, map[string]any{
 			"session":   sess.Name(),
 			"window_id": w.ID,
 			"name":      windowLabelOf(w),
-			"state":     w.ShownAgentState().Name(),
+			"state":     shownState,
 			// last_state is the state the agent itself last gave, and
 			// last_heard_at when it last said anything. They differ from
 			// state for a silent pane: state is unknown, last_state working.
@@ -276,7 +278,7 @@ func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now i
 			"message":        w.AgentMessage,
 			"agent_state_at": w.AgentStateAt,
 			"source":         source,
-			"harness_id":     firstNonEmpty(w.AgentHarness, claim.harness),
+			"harness_id":     firstNonEmpty(w.AgentHarness, claim.harness, w.AgentSessionHarness),
 			"foreground":     w.ForegroundCmd,
 			"cwd":            w.Cwd,
 			"workspace":      w.Workspace,
@@ -297,7 +299,7 @@ func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now i
 			// anybody: no attached client has pushed state with the pane
 			// focused since. See agent_turns.go.
 			"completion_seq":  w.CompletionSeq,
-			"finished_unread": sess.finishedUnread(&w),
+			"finished_unread": finishedUnread,
 			// The harness's own conversation id, empty until a hook reports
 			// one. It is what a resume names.
 			"agent_session_id": w.AgentSessionID,
@@ -317,8 +319,9 @@ func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now i
 			"queued": w.AgentQueued,
 			// Whether the person's draft in the input box holds the queue.
 			"draft_held": w.AgentDraftHeld,
-			// The person put the agent away on the Settled shelf.
-			"settled": w.AgentSettled,
+			// Whether the agent sits on the Settled shelf (explicitly settled
+			// or resting past AgentSettleAfter).
+			"settled": IsAgentSettled(shownState, !finishedUnread, w.AgentStateAt, w.AgentSettled, now),
 			// How many subagents the pane's agent is running.
 			"subagents": w.AgentSubagents,
 			// The subagents themselves, running and finished a moment ago.
