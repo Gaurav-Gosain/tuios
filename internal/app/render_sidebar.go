@@ -2432,6 +2432,7 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 						X0: textX + l.x0, X1: textX + min(l.x1, limit),
 						Y0: y, Y1: y + 1,
 						Kind: sidebarRowCustomLink, WindowID: l.url, WindowIndex: -1,
+						Control: true,
 					})
 				}
 				if first != "" {
