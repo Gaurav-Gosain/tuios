@@ -203,7 +203,7 @@ type Emulator struct {
 	// Kitty graphics passthrough callback
 	kittyPassthroughFunc func(cmd *KittyCommand, rawData []byte)
 	// kittyHeaderOnly parses graphics commands with ParseKittyHeader and
-	// passes no rawData. See SetKittyHeaderOnly.
+	// passes the undecoded APC body as rawData. See SetKittyHeaderOnly.
 	kittyHeaderOnly bool
 	// kittyImages is what the guest's image numbers stand for, and the
 	// answer owed to an upload still arriving. See KittyGuestImages.
@@ -2046,7 +2046,9 @@ func (e *Emulator) RestoreKittyGuestImages(s *KittyGuestImagesState) { e.kittyIm
 
 // SetKittyHeaderOnly says whether the passthrough acts on the control keys
 // alone. When it does, commands are parsed with ParseKittyHeader and the
-// passthrough gets a nil rawData.
+// passthrough gets the APC body as rawData: from the G to the byte before
+// ESC \, undecoded. It is the parser's buffer, valid only for the call, so a
+// reader that keeps it copies it.
 func (e *Emulator) SetKittyHeaderOnly(on bool) {
 	e.kittyHeaderOnly = on
 }

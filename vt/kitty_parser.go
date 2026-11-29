@@ -47,8 +47,10 @@ func ParseKittyHeader(data []byte) (*KittyCommand, error) {
 // before, the sequence, RawPayload and the decoded image.
 func parseKittyAPC(data []byte, headerOnly bool) (*KittyCommand, []byte, error) {
 	if headerOnly {
+		// The body as it arrived, not a copy: the daemon keeps the commands
+		// of a pane for a client that attaches later, and copies only those.
 		cmd, err := parseKittyCommand(data[1:], true, false)
-		return cmd, nil, err
+		return cmd, data, err
 	}
 	rawData := kittyRawAPC(data)
 	cmd, err := parseKittyCommand(rawData[3:len(rawData)-2], false, true)
