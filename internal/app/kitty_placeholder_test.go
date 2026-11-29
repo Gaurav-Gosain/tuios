@@ -32,6 +32,8 @@ func pendingString(kp *KittyPassthrough) string {
 // a=p with a cursor-positioning prefix and no U=1, and this failed.
 func TestAVirtualPlacementIsForwardedAsVirtual(t *testing.T) {
 	kp := newTestKittyPassthrough(t)
+	// A host that draws placeholder cells, as kitty and ghostty do.
+	kp.SetHostPlaceholders(true)
 	winID := "test-window-id-abcdef12"
 	const guestID uint32 = 0x0a0b0c
 
@@ -65,6 +67,8 @@ func TestAVirtualPlacementIsForwardedAsVirtual(t *testing.T) {
 // it, so both have changed together.
 func TestAVirtualPlacementKeepsTheIDTheImageArrivedUnder(t *testing.T) {
 	kp := newTestKittyPassthrough(t)
+	// A host that draws placeholder cells, as kitty and ghostty do.
+	kp.SetHostPlaceholders(true)
 	winID := "test-window-id-abcdef12"
 	const guestID uint32 = 0x0a0b0c
 
@@ -101,6 +105,8 @@ func TestAVirtualPlacementKeepsTheIDTheImageArrivedUnder(t *testing.T) {
 // has to name that one, because that is also what the cells are rewritten to.
 func TestAVirtualPlacementUsesAnExistingHostID(t *testing.T) {
 	kp := newTestKittyPassthrough(t)
+	// A host that draws placeholder cells, as kitty and ghostty do.
+	kp.SetHostPlaceholders(true)
 	winID := "test-window-id-abcdef12"
 	const guestID uint32 = 42
 
@@ -222,6 +228,8 @@ func TestAVirtualPlacementReservesNoRows(t *testing.T) {
 // was broken and the thing unit tests of either half alone cannot see.
 func TestTheWholePlaceholderFlow(t *testing.T) {
 	kp := newTestKittyPassthrough(t)
+	// A host that draws placeholder cells, as kitty and ghostty do.
+	kp.SetHostPlaceholders(true)
 	winID := "test-window-id-abcdef12"
 	const guestID uint32 = 0x0a0b0c
 	const cols, rows = 4, 2

@@ -70,6 +70,9 @@ type KittyPassthrough struct {
 	// there misses it, exactly as it misses the remote-video images below.
 	// This is what gets those images deleted when the window goes away.
 	virtualImages map[string]map[uint32]bool
+	// hostPlaceholders says the host draws kitty Unicode placeholder cells.
+	// Without it a virtual placement is never sent: see declareVirtualPlacement.
+	hostPlaceholders bool
 	// freeLowIDs are released host ids below lowHostIDs, to be used again.
 	freeLowIDs map[uint32]struct{}
 	// occluderScratch is reused by every refresh pass. The windows drawn over
@@ -924,6 +927,17 @@ func (kp *KittyPassthrough) releaseHostID(windowID string, hostID uint32) {
 		}
 		kp.freeLowIDs[hostID] = struct{}{}
 	}
+}
+
+// SetHostPlaceholders records whether the host draws kitty Unicode placeholder
+// cells. See placeholdersEnabled.
+func (kp *KittyPassthrough) SetHostPlaceholders(on bool) {
+	if kp == nil {
+		return
+	}
+	kp.mu.Lock()
+	defer kp.mu.Unlock()
+	kp.hostPlaceholders = on
 }
 
 // HostImageID reports the id the host knows a window's guest image by.

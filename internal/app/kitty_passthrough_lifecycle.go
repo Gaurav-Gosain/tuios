@@ -184,6 +184,7 @@ func (m *OS) setupKittyPassthrough(window *terminal.Window) {
 	if m.placeholdersEnabled() {
 		mode = vt.KittyPlaceholdersKeep
 	}
+	kp.SetHostPlaceholders(mode == vt.KittyPlaceholdersKeep)
 	window.Terminal.SetKittyPlaceholderMode(mode)
 
 	// Hold what the guest sends inside a synchronized update until it closes
@@ -220,11 +221,20 @@ func (m *OS) setupKittyPassthrough(window *terminal.Window) {
 		// On a host without graphics a kitty picture is drawn as glyphs,
 		// as a sixel one is (kitty_symbols.go). The passthrough below then
 		// sends nothing, and still answers a query as before.
+		// A place command the emulator made for placeholder cells it blanked
+		// stands at the image's first cell, not at the cursor. It is for a
+		// host with kitty graphics: the glyph path draws no placeholders.
+		if cmd.Placeholder && !kp.IsEnabled() {
+			return
+		}
 		if !kp.IsEnabled() && m.SixelPassthrough.DrawsSymbols() {
 			m.drawKittySymbols(win, kp, cmd)
 		}
 
 		cursorPos := win.Terminal.CursorPosition()
+		if cmd.Placeholder {
+			cursorPos.X, cursorPos.Y = cmd.CellX, cmd.CellY
+		}
 		scrollbackLen := win.Terminal.ScrollbackLen() //tuios:allow-history the kitty and text sizing placements count rows in the client emulator
 		// This callback runs on the PTY-reader goroutine while the update loop
 		// may be mutating the live geometry fields; read the published

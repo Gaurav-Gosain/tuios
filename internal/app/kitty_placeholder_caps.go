@@ -154,6 +154,7 @@ func (m *OS) refreshKittyPlaceholderMode() {
 	if m.placeholdersEnabled() {
 		mode = vt.KittyPlaceholdersKeep
 	}
+	m.KittyPassthrough.SetHostPlaceholders(mode == vt.KittyPlaceholdersKeep)
 	for _, w := range m.Windows {
 		if w != nil && w.Terminal != nil {
 			w.Terminal.SetKittyPlaceholderMode(mode)

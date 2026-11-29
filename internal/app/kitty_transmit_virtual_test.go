@@ -57,6 +57,8 @@ func superfileSequence(guestID uint32, cols, rows, atRow, atCol int) string {
 // name.
 func TestATransmitThatDeclaresAVirtualPlacement(t *testing.T) {
 	kp := newTestKittyPassthrough(t)
+	// A host that draws placeholder cells, as kitty and ghostty do.
+	kp.SetHostPlaceholders(true)
 	winID := "test-window-id-abcdef12"
 	const guestID uint32 = 40376
 	const cols, rows = 6, 3
@@ -127,6 +129,8 @@ func TestATransmitThatDeclaresAVirtualPlacement(t *testing.T) {
 // takes the other branch in ForwardCommand.
 func TestASingleChunkTransmitWithAVirtualPlacement(t *testing.T) {
 	kp := newTestKittyPassthrough(t)
+	// A host that draws placeholder cells, as kitty and ghostty do.
+	kp.SetHostPlaceholders(true)
 	winID := "test-window-id-abcdef12"
 	body := "a=T,U=1,i=77,f=32,s=1,v=1,c=5,r=2,q=2;AAAAAA=="
 	cmd, err := vt.ParseKittyCommand([]byte(body))
@@ -161,6 +165,8 @@ func TestASingleChunkTransmitWithAVirtualPlacement(t *testing.T) {
 // failed this, cells naming host id 1 and the placement naming 2.
 func TestCellsBeforeTheImageNameTheSameHostID(t *testing.T) {
 	kp := newTestKittyPassthrough(t)
+	// A host that draws placeholder cells, as kitty and ghostty do.
+	kp.SetHostPlaceholders(true)
 	winID := "test-window-id-abcdef12"
 	const guestID uint32 = 31485
 	term := vt.New(40, 6)
