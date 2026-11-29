@@ -68,13 +68,32 @@ func startTuiosWeb(t *testing.T, base string, args ...string) (addr string, pid 
 	return startTuiosWebEnv(t, base, nil, args...)
 }
 
+func webAuthGiven(args, env []string) bool {
+	for _, a := range args {
+		switch strings.SplitN(a, "=", 2)[0] {
+		case "--no-auth", "--password-file", "--random-password":
+			return true
+		}
+	}
+	for _, kv := range env {
+		if strings.HasPrefix(kv, "TUIOS_WEB_PASSWORD=") {
+			return true
+		}
+	}
+	return false
+}
+
 // startTuiosWebEnv is startTuiosWeb with env added to its environment.
 func startTuiosWebEnv(t *testing.T, base string, env []string, args ...string) (addr string, pid int) {
 	t.Helper()
 	bin := tuiosWebBin(t)
 	port := freePort(t)
 	addr = net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
-	cmd := exec.Command(bin, append([]string{"--host", "127.0.0.1", "--port", strconv.Itoa(port)}, args...)...)
+	flags := []string{"--host", "127.0.0.1", "--port", strconv.Itoa(port)}
+	if !webAuthGiven(args, env) {
+		flags = append(flags, "--no-auth")
+	}
+	cmd := exec.Command(bin, append(flags, args...)...)
 	cmd.Env = append(os.Environ(), "SHELL=/bin/sh", "ENV=", "PS1=$ ")
 	for _, key := range xdgKeys {
 		cmd.Env = append(cmd.Env, key+"="+xdgDir(base, key))
