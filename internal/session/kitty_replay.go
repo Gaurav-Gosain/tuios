@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"io"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -160,6 +162,7 @@ func (l *kittyReplayLog) noteLocked(cmd *vt.KittyCommand, body []byte, at kittyR
 		}
 		return l.add(kittyReplayEntry{body: body, image: l.chunkImage, act: l.chunkAct, alt: at.alt, row: at.row, col: at.col}, nil, false)
 	}
+	body = byNumber(cmd, body)
 	switch cmd.Action {
 	case vt.KittyActionTransmit, vt.KittyActionTransmitPlace:
 		keep, owned := true, false
@@ -264,25 +267,42 @@ func (l *kittyReplayLog) directUpload(cmd *vt.KittyCommand, body, spare []byte) 
 	if _, err := io.ReadFull(m.f, data); err != nil {
 		return nil
 	}
-	ctrl, _, _ := bytes.Cut(body[1:], []byte{';'})
-	size := len(ctrl) + 8 + base64.StdEncoding.EncodedLen(len(data))
+	size := len(body) + 8 + base64.StdEncoding.EncodedLen(len(data))
 	out := spare[:0]
 	if cap(out) < size {
 		out = make([]byte, 0, size)
 	}
-	out = append(out, 'G')
-	for kv := range bytes.SplitSeq(ctrl, []byte{','}) {
-		if len(kv) < 2 || kv[1] != '=' {
-			continue
-		}
-		switch kv[0] {
-		case 't', 'S', 'O':
-			continue
-		}
-		out = append(append(out, kv...), ',')
-	}
-	out = append(out, "t=d;"...)
+	out = appendKittyKeys(out, body, "tSO", "t=d")
 	return base64.StdEncoding.AppendEncode(out, data)
+}
+
+// appendKittyKeys appends to dst the control keys of the APC body body,
+// without the keys named in drop, then add, then the ';' before a payload.
+// The payload is left for the caller.
+func appendKittyKeys(dst, body []byte, drop, add string) []byte {
+	ctrl, _, _ := bytes.Cut(body[1:], []byte{';'})
+	dst = append(dst, 'G')
+	for kv := range bytes.SplitSeq(ctrl, []byte{','}) {
+		if len(kv) < 2 || kv[1] != '=' || strings.IndexByte(drop, kv[0]) >= 0 {
+			continue
+		}
+		dst = append(append(dst, kv...), ',')
+	}
+	return append(append(dst, add...), ';')
+}
+
+// byNumber is body with the image number the guest gave (I=) replaced by the
+// id the daemon's emulator gave it, which cmd carries. A client that ran I=
+// again would give the number an id of its own, and every id after it would
+// differ from the ones the daemon told the guest. body is returned as it is
+// when it names no number.
+func byNumber(cmd *vt.KittyCommand, body []byte) []byte {
+	if cmd.ImageNumber == 0 || cmd.ImageID == 0 {
+		return body
+	}
+	_, payload, _ := bytes.Cut(body, []byte{';'})
+	out := appendKittyKeys(make([]byte, 0, len(body)+16), body, "iI", "i="+strconv.FormatUint(uint64(cmd.ImageID), 10))
+	return append(out, payload...)
 }
 
 // spend takes n bytes from the pane's read budget, and reports whether there
