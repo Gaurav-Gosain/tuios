@@ -1907,9 +1907,10 @@ func (m *OS) RestoreTerminalStates() error {
 			// draws them. See kitty_replay.go.
 			var state *session.TerminalState
 			var graphics []session.KittyReplay
+			var sixels []session.SixelReplay
 			var err error
-			if m.KittyPassthrough != nil && m.KittyPassthrough.IsEnabled() {
-				state, graphics, err = m.DaemonClient.GetTerminalStateWithGraphics(w.PTYID, m.SnapshotScrollback, m.snapshotHave(w))
+			if m.drawsImages() {
+				state, graphics, sixels, err = m.DaemonClient.GetTerminalStateWithGraphics(w.PTYID, m.SnapshotScrollback, m.snapshotHave(w))
 			} else {
 				state, err = m.DaemonClient.GetTerminalState(w.PTYID, m.SnapshotScrollback, m.snapshotHave(w))
 			}
@@ -1924,6 +1925,7 @@ func (m *OS) RestoreTerminalStates() error {
 				// as primePaneFromDaemon does. A window built at the layout's
 				// size is wider or taller than the snapshot as often as not.
 				w.ResizeEmulatorToSnapshot(state.Width, state.Height)
+				m.replaySixels(w, state, sixels)
 				m.restoreTerminalContent(w, state)
 				m.replayKittyGraphics(w, graphics)
 				// Remembered for the subscribe that SetupPTYOutputHandlers is

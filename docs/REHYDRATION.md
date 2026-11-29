@@ -700,9 +700,23 @@ One pane keeps at most 16 MiB, and the daemon keeps at most 64 MiB for all
 panes. Past either limit, the oldest commands go first. An idle pane costs
 nothing.
 
-An image drawn with Unicode placeholder cells does not come back yet. The
-daemon's emulator drops placeholder cells, so the snapshot holds blanks where
-the cells were, and the replayed upload has no cells to fill.
+The daemon's emulator drops Unicode placeholder cells, so a snapshot holds
+blanks where an image drawn with them was. When the emulator drops the
+top-left cell of such an image, it makes a place command at that cell
+(`vt` placeDroppedPlaceholder). The log keeps it as a plain placement at the
+cell, sized to the box the guest declared for the image's virtual placement.
+So a yazi preview comes back on any host, as a placement and not as cells.
+
+A sixel image is its marker cells, and the snapshot holds those. The daemon
+gives each sixel image an id of its own, writes it on the marker cells, and
+keeps the image's bytes in the same log, within the same limits. A client
+that restores a pane gets the images whose marker cells the snapshot holds,
+on the screens or in the scrollback. It registers each one and gives the
+snapshot's marker cells its own ids before it applies the snapshot
+(`session.RemapSixelMarkers`). A marker whose image the client does not get
+has id 0 and draws blank. The daemon gives any other reader of a snapshot,
+and a frame for a client that falls behind, id 0 on every marker, so a
+daemon id never names a picture of another program.
 
 A workspace switch does not use the log. The client keeps the image on the
 host, hides it, and shows it again.

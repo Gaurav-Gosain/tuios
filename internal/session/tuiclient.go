@@ -1842,18 +1842,20 @@ func (c *TUIClient) KillSessionByName(name string) error {
 // use: an emulator that survived keeps its own history and merges just what
 // scrolled off while it was away. Pass zero for a fresh emulator.
 func (c *TUIClient) GetTerminalState(ptyID string, maxScrollback, have int) (*TerminalState, error) {
-	state, _, err := c.getTerminalState(ptyID, maxScrollback, have, false)
+	state, _, _, err := c.getTerminalState(ptyID, maxScrollback, have, false)
 	return state, err
 }
 
 // GetTerminalStateWithGraphics is GetTerminalState with the pane's kitty
-// graphics commands, for a client that draws kitty images and restores the
-// pane into a fresh emulator. See kitty_replay.go.
-func (c *TUIClient) GetTerminalStateWithGraphics(ptyID string, maxScrollback, have int) (*TerminalState, []KittyReplay, error) {
+// graphics commands and sixel images, for a client that draws images and
+// restores the pane into a fresh emulator. See kitty_replay.go. The sixel
+// marker cells of the state carry the daemon's ids for the images in sixels
+// (RemapSixelMarkers).
+func (c *TUIClient) GetTerminalStateWithGraphics(ptyID string, maxScrollback, have int) (*TerminalState, []KittyReplay, []SixelReplay, error) {
 	return c.getTerminalState(ptyID, maxScrollback, have, true)
 }
 
-func (c *TUIClient) getTerminalState(ptyID string, maxScrollback, have int, graphics bool) (*TerminalState, []KittyReplay, error) {
+func (c *TUIClient) getTerminalState(ptyID string, maxScrollback, have int, graphics bool) (*TerminalState, []KittyReplay, []SixelReplay, error) {
 	msg, err := NewMessage(MsgGetTerminalState, &GetTerminalStatePayload{
 		PTYID:              ptyID,
 		IncludeScrollback:  maxScrollback >= 0,
@@ -1863,7 +1865,7 @@ func (c *TUIClient) getTerminalState(ptyID string, maxScrollback, have int, grap
 		Graphics:           graphics,
 	})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	// A daemon that tags its replies answers this request and no other with
@@ -1890,7 +1892,7 @@ func (c *TUIClient) getTerminalState(ptyID string, maxScrollback, have int, grap
 	}
 	resp, err := c.sendAndWaitMatching(msg, forThisPane, MsgTerminalState, MsgError)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	switch resp.Type {
@@ -1899,29 +1901,29 @@ func (c *TUIClient) getTerminalState(ptyID string, maxScrollback, have int, grap
 		if payload == nil {
 			payload = &TerminalStatePayload{}
 			if err := resp.ParsePayload(payload); err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 		}
 		if payload.PTYID != ptyID {
 			// A tagged reply is the answer to this request, so this is a
 			// daemon fault, and the state is not applied to the wrong pane.
-			return nil, nil, errfmt.Errorf("get terminal state: the daemon answered for pane %s, not %s", shortID(payload.PTYID), shortID(ptyID))
+			return nil, nil, nil, errfmt.Errorf("get terminal state: the daemon answered for pane %s, not %s", shortID(payload.PTYID), shortID(ptyID))
 		}
 		// The cells were asked for packed and stay packed: ApplyTerminalState
 		// reads them in that form. They are checked here, so a malformed
 		// snapshot fails the request rather than being half applied.
 		if err := payload.State.CheckPacked(); err != nil {
-			return nil, nil, errfmt.Errorf("get terminal state: %w", err)
+			return nil, nil, nil, errfmt.Errorf("get terminal state: %w", err)
 		}
-		return payload.State, payload.Graphics, nil
+		return payload.State, payload.Graphics, payload.Sixels, nil
 
 	case MsgError:
 		var errPayload ErrorPayload
 		_ = resp.ParsePayload(&errPayload)
-		return nil, nil, errfmt.Errorf("get terminal state failed: %s", errPayload.Message)
+		return nil, nil, nil, errfmt.Errorf("get terminal state failed: %s", errPayload.Message)
 
 	default:
-		return nil, nil, errfmt.Errorf("unexpected response: %d", resp.Type)
+		return nil, nil, nil, errfmt.Errorf("unexpected response: %d", resp.Type)
 	}
 }
 
