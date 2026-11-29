@@ -2700,9 +2700,10 @@ them to the file list. `[review] focus` picks the side a review opens on:
 focus = "files"
 ```
 
-It applies to every review that opens, and to an attempt opened from the
-compare view. A review with no changes opens on the diff, which says so. `r`,
-`u` and `b` read the open review again and keep the side that has the keys.
+It applies to every review that opens, with or without changes, and to an
+attempt opened from the compare view. `r`, `u` and `b` read the open review
+again and keep the side that has the keys, so it stays on the side the
+setting picked until `tab`, or enter on a file, moves the keys.
 The setting is on the settings page, in the Behavior section, and
 `tuios set-config review.focus files` applies from the next review. A value
 other than `diff` or `files` reads as `diff`, with a warning when the config

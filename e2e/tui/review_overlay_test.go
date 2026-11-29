@@ -541,14 +541,14 @@ func TestReviewFooterKeepsItsRightMargin(t *testing.T) {
 //     keeps the first file.
 //   - set-config could take any word. sideways must be refused.
 //
-// A review with no changes opens on the diff even with focus = "files",
-// since the list is empty and the diff says why, and r keeps the side the
-// person moved the keys to. How that could pass wrongly:
+// A review with no changes opens on the side focus names too, and r keeps
+// the side the person moved the keys to. How that could pass wrongly:
 //   - r could reset the keys to the configured side, which would look kept
 //     whenever the side moved to is the configured one. The check runs with
 //     focus = "diff" and the keys moved to the list.
-//   - The empty review could open on the diff only because focus is "diff".
-//     The last open runs with focus = "files".
+//   - The empty review could open on the list only because the last review
+//     left the keys there. It opens on the diff with focus = "diff" first,
+//     then on the list with focus = "files".
 //
 // [review] scope = "uncommitted" (#1472) opens a review on the changes not
 // yet committed. How that could pass wrongly:
@@ -558,6 +558,23 @@ func TestReviewFooterKeepsItsRightMargin(t *testing.T) {
 //   - Only the attached client could read the setting. A new client at
 //     truecolor and one at 16 colours must open on ZETA alone too.
 //   - set-config could take any word. sideways must be refused.
+//
+// u, the base line and r keep the side that has the keys: the one focus
+// picked, or the one tab moved them to. How that could pass wrongly:
+//   - The side could follow whether the list is empty. With focus = "files"
+//     the review opens on an empty uncommitted scope and must be on the
+//     list, and u to the base with files must keep it there.
+//   - u could reset the keys to the configured side, which looks kept while
+//     the side is the configured one. After tab to the diff, u to the empty
+//     scope, u back and the base line must all keep the diff.
+//   - The keys could stay only because nothing was read. Each step waits for
+//     the changes of its scope first.
+//   - The read could reset the place, so the cursor jumps to the first file.
+//     u from ZETA alone must keep ZETA, which sorts after README.
+//
+// Negative control (NEGATIVE_CONTROLS.md): with applyReviewDiff opening a
+// review with no files on the diff, the empty review opens on the diff with
+// focus = "files".
 func TestReviewFileKeysFollowTheirBindings(t *testing.T) {
 	base, repo := fanFixture(t)
 	writeConfig(t, base, "[review]\nfocus = \"files\"\n\n[keybindings.review]\nreview_next_file = [\"n\"]\nreview_prev_file = [\"q\"]\n")
@@ -707,10 +724,10 @@ func TestReviewFileKeysFollowTheirBindings(t *testing.T) {
 	}
 	sendKeys(t, term, tuitest.Ctrl('b'), "v")
 	waitScreen(t, term, "the empty review never opened again", "No changes against", "esc close")
-	if err := term.WaitFor(onDiff, uiTimeout); err != nil {
-		t.Fatalf("the empty review opened on the list with focus = files: %v\n%s", err, term.Snapshot())
+	if err := term.WaitFor(onList, uiTimeout); err != nil {
+		t.Fatalf("the empty review opened on the diff with focus = files: %v\n%s", err, term.Snapshot())
 	}
-	saveFrame(t, term, "review-empty-opens-on-diff")
+	saveFrame(t, term, "review-empty-opens-on-files")
 	sendKeys(t, term, tuitest.Esc)
 
 	// [review] scope = "uncommitted" (#1472): README is committed in the
@@ -739,6 +756,9 @@ func TestReviewFileKeysFollowTheirBindings(t *testing.T) {
 	}
 	sendKeys(t, term, "u")
 	waitScreen(t, term, "u did not show the changes since the base", "2 files", "README", "ZETA", "u uncommitted only")
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return onList(s) && shows(second, first)(s) }, uiTimeout); err != nil {
+		t.Fatalf("u did not keep the list focused on ZETA: %v\n%s", err, term.Snapshot())
+	}
 	sendKeys(t, term, tuitest.Esc)
 
 	// The frames: a fresh client at truecolor and at 16 colours reads the
@@ -758,6 +778,51 @@ func TestReviewFileKeysFollowTheirBindings(t *testing.T) {
 		savePNG(t, c.Screen(), shot.XTermPalette(), dir, "review-scope-uncommitted-"+d.name)
 		sendKeys(t, c, tuitest.Esc)
 	}
+
+	// u, the base line and r keep the side that has the keys. ZETA is
+	// committed, so the uncommitted scope is empty.
+	testutil.Git(t, path, "add", "ZETA")
+	testutil.Git(t, path, "commit", "-q", "-m", "zeta")
+	sendKeys(t, term, tuitest.Ctrl('b'), "v")
+	waitScreen(t, term, "the empty uncommitted review never opened", "No uncommitted changes")
+	if err := term.WaitFor(onList, uiTimeout); err != nil {
+		t.Fatalf("the empty uncommitted review opened on the diff with focus = files: %v\n%s", err, term.Snapshot())
+	}
+	saveFrame(t, term, "review-empty-uncommitted-on-files")
+	sendKeys(t, term, "u")
+	waitScreen(t, term, "u did not show the changes since the base", "2 files", "vs main", "README", "ZETA")
+	if err := term.WaitFor(onList, uiTimeout); err != nil {
+		t.Fatalf("u moved the keys off the list focus = files picked: %v\n%s", err, term.Snapshot())
+	}
+	sendKeys(t, term, tuitest.Tab)
+	if err := term.WaitFor(onDiff, uiTimeout); err != nil {
+		t.Fatalf("tab did not move the keys to the diff: %v\n%s", err, term.Snapshot())
+	}
+	sendKeys(t, term, "u")
+	waitScreen(t, term, "u did not go back to the uncommitted changes", "No uncommitted changes")
+	if err := term.WaitFor(onDiff, uiTimeout); err != nil {
+		t.Fatalf("u to the empty scope moved the keys off the diff tab picked: %v\n%s", err, term.Snapshot())
+	}
+	saveFrame(t, term, "review-scope-switch-keeps-the-diff")
+	sendKeys(t, term, "u")
+	waitScreen(t, term, "u did not show the changes since the base again", "2 files", "vs main", "README", "ZETA")
+	if err := term.WaitFor(onDiff, uiTimeout); err != nil {
+		t.Fatalf("u back to the base moved the keys off the diff tab picked: %v\n%s", err, term.Snapshot())
+	}
+	sendKeys(t, term, "r")
+	stayTrue(t, "r on the same scope keeps the keys on the diff", time.Second, func() (bool, string) {
+		s := term.Screen()
+		return onDiff(s) && strings.Contains(s.Text(), "2 files"), term.Snapshot()
+	})
+	sendKeys(t, term, "b")
+	waitScreen(t, term, "b did not open the base line on main", "Base: main")
+	sendKeys(t, term, tuitest.Ctrl('w'), "HEAD~1")
+	sendKeys(t, term, tuitest.Enter)
+	waitScreen(t, term, "the base line did not show the changes since HEAD~1", "1 file", "vs HEAD~1", "ZETA")
+	if err := term.WaitFor(onDiff, uiTimeout); err != nil {
+		t.Fatalf("the base line moved the keys off the diff tab picked: %v\n%s", err, term.Snapshot())
+	}
+	sendKeys(t, term, tuitest.Esc)
 }
 
 // TestReviewOverlayStagesAHunk stages one hunk of three from the review

@@ -20595,3 +20595,13 @@ The control adds a pause after the setup of `agent title on a hidden workspace`,
 | This change, the same pauses, 2 runs | 4 of 4 pass, with `ticks=0` | n/a |
 | A 1 s interval and a settle until ticks stop, tried first | `clock on` and `agent spinner in a watched pane` fail: each frame rebuilds the canvas and arms another drop 1 s later | rejected |
 | This change, the whole `TestIdleCostStaysLow`, 3 runs | 3 of 3 pass, all 10 subtests | n/a |
+
+## A review opens on the review.focus side, and u, b and r keep the side
+
+`TestReviewFileKeysFollowTheirBindings` opens reviews with `[review] focus = "files"` with and without changes, moves the keys with `tab`, and switches the scope with `u` and with the base line. Run on 2026-11-29 on Linux, each control against the branch head with one change:
+
+| Claim | Control | Where it fails | Verdict |
+|---|---|---|---|
+| A review with no changes opens on the side focus names | whole fix, build `origin/main` (73f4c2d4): `applyReviewDiff` opens a review with no files on the diff | "the empty review opened on the diff with focus = files" | **caught** |
+| u keeps the side tab picked | `ReviewToggleUncommitted` sets `r.listFocus = m.reviewOpensOnFiles()` before it reads | "u to the empty scope moved the keys off the diff tab picked" | **caught** |
+| The base line keeps the side tab picked | `ReviewEditorSubmit` sets `r.listFocus = m.reviewOpensOnFiles()` for the base line | "the base line moved the keys off the diff tab picked" | **caught** |
