@@ -443,6 +443,14 @@ func quickLookInsideAction(o *app.OS, act string) tea.Cmd {
 	case "copy_mode":
 		o.QuickLookCopyStart()
 	case "select_text", "select_lines":
+		// A picture, a table or another view without the cursor has
+		// nothing to select: v there is still the next view.
+		if !o.QuickLookCursorShown() {
+			if act == "select_text" {
+				return o.QuickLookNextView()
+			}
+			return nil
+		}
 		// Copy mode at the cursor, with the selection begun.
 		if o.QuickLookCopyStart() {
 			if cm, grid := o.QuickLookCopy(); cm != nil {

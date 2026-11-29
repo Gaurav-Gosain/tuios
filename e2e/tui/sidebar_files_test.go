@@ -2169,10 +2169,12 @@ func TestQuickLookMovesInsideAFile(t *testing.T) {
 	// Inside: plain keys act on the file, and d does not reach the rail.
 	sendKeys(t, term, tuitest.Tab)
 	railLists(t, term, "tab did not go inside", []string{"Inside the file", "back to files"}, nil)
+	// j moves the text's cursor, and the view stays while the cursor is in
+	// it. d moves the view and the cursor together.
 	sendKeys(t, term, "j")
-	quickLookTopRow(t, term, "j inside did not move a line", func(r int) bool { return r == 2 })
+	quickLookTopRow(t, term, "j inside scrolled the view", func(r int) bool { return r == 1 })
 	sendKeys(t, term, "d")
-	quickLookTopRow(t, term, "d inside did not move half a page", func(r int) bool { return r > 2 })
+	quickLookTopRow(t, term, "d inside did not move half a page", func(r int) bool { return r > 1 })
 	if _, err := os.Stat(filepath.Join(dir, "zzlong.log")); err != nil {
 		t.Errorf("ASSERTION: d inside the file reached the rail: %v", err)
 	}

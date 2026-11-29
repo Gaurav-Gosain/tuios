@@ -46,6 +46,10 @@ func (ql *quickLookState) cursorShown() bool {
 		len(r.lines) > 0 && !ql.quickLookOffMain()
 }
 
+// QuickLookCursorShown reports whether the preview shows a text with its
+// cursor, where v and V select. Other views keep v for the next view.
+func (m *OS) QuickLookCursorShown() bool { return m.quickLook.cursorShown() }
+
 // cursorTo puts the cursor on line at column col.
 func (ql *quickLookState) cursorTo(line, col int) { ql.cur = quickLookCursor{line: line, col: col} }
 

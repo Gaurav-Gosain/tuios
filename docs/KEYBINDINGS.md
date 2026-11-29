@@ -436,7 +436,7 @@ Inside the file, every key acts on the preview:
 | `n` `N` | Go to the next match, or the one before |
 | `:` | Go to a line number, or a page of a PDF |
 | `w` | Wrap long lines, or cut them |
-| `v` | Start copy mode at the cursor and select text |
+| `v` | Start copy mode at the cursor and select text. Without a cursor, show the next view |
 | `V` | Start copy mode at the cursor and select whole lines |
 | `[` | Start copy mode at the cursor |
 | `e` | Open the file in your editor in a new pane, at the line at the top of the preview |
@@ -475,8 +475,9 @@ find. Click the text to put the cursor there. The mouse wheel scrolls the
 view, and the cursor stays in view. Markdown files, pictures, folders, tables
 and archives have no cursor.
 
-Outside the file, `v` shows the next view. Inside the file, `v` and `V`
-select text, so `o` shows the next view.
+Outside the file, `v` shows the next view. Inside a text file, `v` and `V`
+select text, so `o` shows the next view. In a picture, a table or another
+view without a cursor, `v` still shows the next view.
 
 `[` in a text file starts [copy mode](#copy-mode) on the text, at the cursor.
 `v` and `V` start copy mode with a selection. All copy mode keys work: move, select with `v`,
