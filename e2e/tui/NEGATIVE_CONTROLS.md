@@ -20736,3 +20736,18 @@ from the fixed build and runs `TestPaneViewOnAHost`.
 | Control: what was cut | Tests that fail | Verdict |
 | --- | --- | --- |
 | `paneView.dial` calling `dialVerb` for every host (the host branch cut) | `TestPaneViewOnAHost` ("pane-view -s build:pv-far did not reach the pane on build") | **caught** |
+## A far session the Inbox lands on takes [startup]
+
+`TestInboxJumpTilesAnUnarrangedFarSession` (`far_session_tiling_test.go`) makes a session on build with no client attached: `tuios new far --detach`, a second pane with `new-window --no-focus`, and an errored agent state on the first pane, which opens an Inbox item. This client, with `[startup] tiled = true`, opens the agents view on a session here and presses Enter on build's item. The session on build must come up tiled, its two panes side by side (#1599).
+
+Run on 2026-11-29 on macOS. Each control is this branch with one call site cut:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| The whole change: `upstream/main` (`2e6daf6c3`) | `TestInboxJumpTilesAnUnarrangedFarSession` | `far on build is "floating", want tiling from [startup] tiled`, the panes at (35,10) and (37,11) | caught |
+| The `applyStartupToUnarranged` call in `adoptClient` (`internal/app/host_attach.go`) cut | `TestInboxJumpTilesAnUnarrangedFarSession` | the same | caught |
+| | `TestRemoteCreateAppliesStartup` | `far-new on build is "floating", want tiling from [startup] tiled` | caught |
+| The `applyStartupToUnarranged` call in `SwitchToSession` (`internal/app/os.go`) cut | `TestSwitchToAnUnarrangedSessionAppliesStartup` | `later's pane is 80 wide, want it filling the 120 columns: it came up floating` | caught |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^(TestInboxJumpTilesAnUnarrangedFarSession|TestRemoteCreateAppliesStartup|TestSwitchToAnUnarrangedSessionAppliesStartup)$' -v .`.

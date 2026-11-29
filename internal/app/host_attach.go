@@ -154,9 +154,10 @@ func (d hostDial) open() (*session.TUIClient, *session.SessionState, error) {
 // layout it has. See stateUnarranged.
 //
 // It is the one place a client applies [startup] after a switch or a create.
-// Every path that lands the client on a session, new or not, ends here, so a
-// session made from one surface cannot come up laid out differently from the
-// same session made from another.
+// SwitchToSession and adoptClient, the two places a switch lands the client
+// on a session, call it once the session is on screen, so no surface that
+// switches can skip it: a session reached from one surface cannot come up
+// laid out differently from the same session reached from another.
 func (m *OS) applyStartupToUnarranged() {
 	if m.sessionUnarranged {
 		m.applyStartupTiling()
@@ -206,8 +207,6 @@ func (m *OS) finishHostSwitch(msg SessionCreatedMsg) {
 	}
 	m.clearSidebarReturn()
 	m.adoptHostClient(msg.Client, msg.State, msg.Host)
-	// Tiling first, so the window below is tiled as it opens.
-	m.applyStartupToUnarranged()
 	// switch-session --create makes a session with one window on this
 	// machine (the new-session verb). The attach that made this one made it
 	// empty, so the window is opened here, in the session's start directory.
@@ -307,6 +306,7 @@ func (m *OS) adoptClient(client *session.TUIClient, state *session.SessionState,
 		m.ShowNotification("Session: "+m.SessionName, "success", m.Settings.NotificationDuration)
 	}
 	m.FireAttached()
+	m.applyStartupToUnarranged()
 }
 
 // rebuildForSessionOn is rebuildForSession for a connection that is not the
@@ -477,7 +477,6 @@ func (m *OS) LastSession() {
 func (m *OS) openSession(host, name string) bool {
 	err := m.switchSession(host, name)
 	if err == nil {
-		m.applyStartupToUnarranged()
 		return true
 	}
 	m.reportSwitchFailure(err)

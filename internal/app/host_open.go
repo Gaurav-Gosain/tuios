@@ -261,7 +261,6 @@ func (m *OS) finishHostOpen(msg SessionCreatedMsg) tea.Cmd {
 	}
 	m.hostOpen = nil
 	m.adoptHostClient(msg.Client, msg.State, msg.Host)
-	m.applyStartupToUnarranged()
 	if p.workspace > 0 || p.paneID != "" {
 		m.focusSwitchTarget(p.workspace, p.paneID)
 		// A key handler pushes what it changed to the daemon. This runs on

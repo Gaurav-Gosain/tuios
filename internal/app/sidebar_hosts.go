@@ -881,9 +881,7 @@ func (m *OS) createRemoteSession(host string) {
 	m.clearSidebarReturn()
 	if err := m.SwitchToHostSession(host, "", true); err != nil {
 		m.ShowNotification(hostAttachRefusal(host, err), "error", m.Settings.NotificationDuration*3)
-		return
 	}
-	m.applyStartupToUnarranged()
 }
 
 // localSessionIndexes maps a local session's id to its 1-based position in the

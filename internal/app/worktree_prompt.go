@@ -397,10 +397,6 @@ func (m *OS) handleWorktreeCreated(msg worktreeCreatedMsg) tea.Cmd {
 	}
 	if err := m.SwitchToSession(msg.Session); err != nil {
 		m.ShowNotification("Could not attach to "+msg.Session+": "+err.Error(), "warning", m.Settings.NotificationDuration*2)
-	} else {
-		// The daemon already opened the worktree's first pane, but nobody
-		// has arranged it. Apply [startup] just as other session creates do.
-		m.applyStartupToUnarranged()
 	}
 	// After the note, so the dock shows the warning as the newest message.
 	if msg.Warning != "" {

@@ -2490,6 +2490,9 @@ func (e *nestedSwitchError) Error() string {
 // session" by leaving the user with no session at all, and nothing here could
 // put it back: closing a window nils its terminal and its PTY behind a latch
 // that only goes one way.
+//
+// A session nobody has arranged yet takes the [startup] tiling of this
+// client's config once it lands, as it does on a first attach.
 func (m *OS) SwitchToSession(targetSession string) error {
 	if m.DaemonClient == nil {
 		return errfmt.Errorf("not in daemon mode")
@@ -2555,6 +2558,7 @@ func (m *OS) SwitchToSession(targetSession string) error {
 	// session, and a hook that tracks which session is live has to hear about it
 	// here as well as at startup.
 	m.FireAttached()
+	m.applyStartupToUnarranged()
 	return nil
 }
 
