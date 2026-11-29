@@ -1,8 +1,12 @@
 package session
 
 import (
+	"bytes"
+	"encoding/base64"
+	"io"
 	"slices"
 	"sync"
+	"time"
 
 	"tuios.dev/vt"
 )
@@ -25,21 +29,29 @@ import (
 // The log keeps only what can still be on the screen:
 //   - A new upload of a named image replaces the old one, and its placements
 //     go with it, as they do in kitty. A program that animates under one id
-//     keeps one frame.
-//   - A delete of an image or of everything takes the commands it deletes out
-//     of the log. Other deletes are kept and replayed.
-//   - A screen clear drops the commands of that screen, and leaving or
-//     entering the alternate screen drops the alternate screen's commands.
-//   - A command whose row left the scrollback is dropped when a client asks.
+//     keeps one frame, in one buffer.
+//   - A delete of all images, of one image or of a range of ids takes the
+//     commands it deletes out of the log. A delete by cell, column, row or
+//     z-index is kept and replayed: the daemon does not know how many cells
+//     an image covers.
+//   - A screen clear drops the commands of that screen, a full reset those of
+//     both, and leaving or entering the alternate screen those of the
+//     alternate screen.
+//   - A command whose row left the scrollback goes with the next command.
 //
-// Uploads that name a file or a shared memory object are not kept: the object
-// may be gone by the time a client asks, and a file is read again only through
-// the checks the client makes as it is sent. Animation frames are not kept
-// either: the client gets the image as it was uploaded.
+// A shared memory object or a temporary file is deleted once the host has
+// read it, so it is read here as the command arrives and kept as a direct
+// upload, within a read budget per pane (directUpload). A file stays, and its
+// path is kept: a client reads it again through its own checks. Animation
+// frames are not kept: the client gets the image as it was uploaded.
 //
 // Nothing runs while a pane is idle. Each command costs one copy of its bytes,
 // bounded by kittyReplayPaneBytes per pane and kittyReplayTotalBytes for the
 // daemon. Past either bound the oldest commands go first.
+//
+// An image drawn with Unicode placeholder cells does not come back yet: the
+// daemon's emulator drops placeholder cells, so the snapshot has no cells for
+// the image to fill.
 
 const (
 	// kittyReplayPaneBytes bounds the commands one pane keeps.
@@ -47,6 +59,13 @@ const (
 	// kittyReplayTotalBytes bounds the commands every pane of the daemon
 	// keeps together.
 	kittyReplayTotalBytes = 64 << 20
+	// kittyReplayReadRate and kittyReplayReadBurst bound the bytes one pane's
+	// shared memory and temporary file uploads are read at, per second and at
+	// once. yazi sends a preview this way at each move, which is well under
+	// it. A video sent this way is over it, and most of its frames are not
+	// kept.
+	kittyReplayReadRate  = 16 << 20
+	kittyReplayReadBurst = 32 << 20
 )
 
 // KittyReplay is one graphics command a client runs again when it restores a
@@ -84,6 +103,14 @@ type kittyReplayLog struct {
 	chunks, chunkKeep bool
 	chunkImage        uint32
 	chunkAct          vt.KittyGraphicsAction
+	// first is the oldest scrollback row the log has pruned to.
+	first int64
+	// elsewhere says the pane runs on another machine, where the files its
+	// uploads name are.
+	elsewhere bool
+	// readBudget is the bytes the pane may read now, as of readAt.
+	readBudget float64
+	readAt     time.Time
 }
 
 // kittyReplayLogs is every pane's log, for the bound on all of them.
@@ -94,11 +121,13 @@ var kittyReplayLogs struct {
 	seq   uint64
 }
 
-// kittyReplayPos is where the cursor is when a command arrives.
+// kittyReplayPos is where the cursor is when a command arrives, and first
+// the number of the oldest row the scrollback still holds.
 type kittyReplayPos struct {
-	alt bool
-	row int64
-	col int
+	alt   bool
+	row   int64
+	col   int
+	first int64
 }
 
 // note keeps cmd, whose APC body is body. body is the parser's buffer, and
@@ -117,55 +146,160 @@ func (l *kittyReplayLog) note(cmd *vt.KittyCommand, body []byte, at kittyReplayP
 
 // noteLocked is note under l.mu. It reports whether the log grew.
 func (l *kittyReplayLog) noteLocked(cmd *vt.KittyCommand, body []byte, at kittyReplayPos) bool {
+	if at.first > l.first {
+		// Rows left the scrollback, by scrolling or by ED 3, and the images
+		// on them with the rows.
+		l.first = at.first
+		l.drop(func(e *kittyReplayEntry) bool { return !e.alt && e.row < at.first })
+	}
 	if l.chunks {
 		// A later chunk of an open upload, which names nothing itself.
 		l.chunks = cmd.More
 		if !l.chunkKeep {
 			return false
 		}
-		return l.add(kittyReplayEntry{body: body, image: l.chunkImage, act: l.chunkAct, alt: at.alt, row: at.row, col: at.col}, nil)
+		return l.add(kittyReplayEntry{body: body, image: l.chunkImage, act: l.chunkAct, alt: at.alt, row: at.row, col: at.col}, nil, false)
 	}
 	switch cmd.Action {
 	case vt.KittyActionTransmit, vt.KittyActionTransmitPlace:
-		keep := !cmd.Medium.IsFile()
+		keep, owned := true, false
+		var spare []byte
+		if cmd.ImageID != 0 {
+			// A program that animates under one id uploads it again for
+			// every frame, and the frame before gives its buffer to this one.
+			spare = l.uploadBuffer(cmd.ImageID, at.alt)
+		}
+		switch cmd.Medium {
+		case vt.KittyMediumSharedMemory, vt.KittyMediumTempFile:
+			// The host deletes the object once it has read it, so the bytes
+			// are read now and kept as a direct upload.
+			body, owned = l.directUpload(cmd, body, spare), true
+			keep = body != nil
+		case vt.KittyMediumFile:
+			// The file stays, and a client reads it again through its own
+			// checks. A path on another machine means nothing here.
+			keep = !l.elsewhere
+		}
 		if cmd.More {
 			l.chunks, l.chunkKeep, l.chunkImage, l.chunkAct = true, keep, cmd.ImageID, cmd.Action
 		}
-		var spare []byte
 		if cmd.ImageID != 0 {
 			// A new upload replaces the image, and kitty takes its
-			// placements down with it. A program that animates under one id
-			// uploads it again for every frame, and the frame before gives
-			// its buffer to this one.
-			spare = l.uploadBuffer(cmd.ImageID, at.alt)
+			// placements down with it.
 			l.dropImage(cmd.ImageID, at.alt)
 		}
 		if !keep {
 			return false
 		}
-		return l.add(kittyReplayEntry{body: body, image: cmd.ImageID, act: cmd.Action, alt: at.alt, row: at.row, col: at.col}, spare)
+		if owned {
+			spare = nil
+		}
+		return l.add(kittyReplayEntry{body: body, image: cmd.ImageID, act: cmd.Action, alt: at.alt, row: at.row, col: at.col}, spare, owned)
 	case vt.KittyActionPlace:
 		if cmd.PlacementID != 0 {
 			l.drop(func(e *kittyReplayEntry) bool {
 				return e.act == vt.KittyActionPlace && e.alt == at.alt && e.image == cmd.ImageID && e.place == cmd.PlacementID
 			})
 		}
-		return l.add(kittyReplayEntry{body: body, image: cmd.ImageID, place: cmd.PlacementID, act: cmd.Action, alt: at.alt, row: at.row, col: at.col}, nil)
+		return l.add(kittyReplayEntry{body: body, image: cmd.ImageID, place: cmd.PlacementID, act: cmd.Action, alt: at.alt, row: at.row, col: at.col}, nil, false)
 	case vt.KittyActionDelete:
 		switch cmd.Delete {
 		case vt.KittyDeleteAll, vt.KittyDeleteAllFree, 0:
 			l.dropScreen(at.alt)
 			return false
-		case vt.KittyDeleteByID, vt.KittyDeleteByIDFree:
+		case vt.KittyDeleteByID, vt.KittyDeleteByIDFree, vt.KittyDeleteByNumber, vt.KittyDeleteByNumberFree:
+			// The emulator has made an image number an id by now.
 			if cmd.PlacementID == 0 && cmd.ImageID != 0 {
 				l.dropImage(cmd.ImageID, at.alt)
 				return false
 			}
+		case vt.KittyDeleteIDRange, vt.KittyDeleteIDRangeFree:
+			// x and y are the first and the last id of the range.
+			lo, hi := uint32(max(cmd.SourceX, 0)), uint32(max(cmd.SourceY, 0))
+			l.drop(func(e *kittyReplayEntry) bool {
+				return e.alt == at.alt && e.image >= lo && e.image <= hi && e.image != 0
+			})
+			return false
 		}
-		return l.add(kittyReplayEntry{body: body, image: cmd.ImageID, act: cmd.Action, alt: at.alt, row: at.row, col: at.col}, nil)
+		// A delete by cell, column, row or z-index is kept and replayed: the
+		// daemon does not know how many cells an image covers.
+		return l.add(kittyReplayEntry{body: body, image: cmd.ImageID, act: cmd.Action, alt: at.alt, row: at.row, col: at.col}, nil, false)
 	}
 	// Queries are answered by the daemon, and animation frames are not kept.
 	return false
+}
+
+// kittyReplayReadBufs holds the buffers directUpload reads into, so a pane
+// that sends a preview at each move does not allocate one each time.
+var kittyReplayReadBufs sync.Pool
+
+// directUpload reads the shared memory object or temporary file a t=s or t=t
+// upload names, with the checks a file read over a host link makes
+// (openKittyLinkMedium), and returns the upload as a direct one: the same
+// keys, t=d, and the bytes as the payload, written into spare when it has
+// room. It returns nil when the object cannot be read, is too large to keep,
+// or the pane is over its read budget. It never deletes the object: that is
+// the reader's that draws it.
+func (l *kittyReplayLog) directUpload(cmd *vt.KittyCommand, body, spare []byte) []byte {
+	if l.elsewhere || cmd.More {
+		return nil
+	}
+	m, _ := openKittyLinkMedium(cmd, nil)
+	if m == nil {
+		return nil
+	}
+	defer m.release(false)
+	if int(m.n) > kittyReplayPaneBytes/4*3 || !l.spend(m.n) {
+		return nil
+	}
+	buf, _ := kittyReplayReadBufs.Get().(*[]byte)
+	if buf == nil {
+		buf = new([]byte)
+	}
+	defer kittyReplayReadBufs.Put(buf)
+	if cap(*buf) < int(m.n) {
+		*buf = make([]byte, m.n)
+	}
+	data := (*buf)[:m.n]
+	if _, err := io.ReadFull(m.f, data); err != nil {
+		return nil
+	}
+	ctrl, _, _ := bytes.Cut(body[1:], []byte{';'})
+	size := len(ctrl) + 8 + base64.StdEncoding.EncodedLen(len(data))
+	out := spare[:0]
+	if cap(out) < size {
+		out = make([]byte, 0, size)
+	}
+	out = append(out, 'G')
+	for kv := range bytes.SplitSeq(ctrl, []byte{','}) {
+		if len(kv) < 2 || kv[1] != '=' {
+			continue
+		}
+		switch kv[0] {
+		case 't', 'S', 'O':
+			continue
+		}
+		out = append(append(out, kv...), ',')
+	}
+	out = append(out, "t=d;"...)
+	return base64.StdEncoding.AppendEncode(out, data)
+}
+
+// spend takes n bytes from the pane's read budget, and reports whether there
+// were that many. The caller holds l.mu.
+func (l *kittyReplayLog) spend(n int64) bool {
+	now := time.Now()
+	if l.readAt.IsZero() {
+		l.readBudget = kittyReplayReadBurst
+	} else {
+		l.readBudget = min(l.readBudget+now.Sub(l.readAt).Seconds()*kittyReplayReadRate, kittyReplayReadBurst)
+	}
+	l.readAt = now
+	if float64(n) > l.readBudget {
+		return false
+	}
+	l.readBudget -= float64(n)
+	return true
 }
 
 // uploadBuffer is the body of the kept upload of image id on one screen, for
@@ -179,9 +313,9 @@ func (l *kittyReplayLog) uploadBuffer(id uint32, alt bool) []byte {
 	return nil
 }
 
-// add appends e, copying its body, into spare when it has room. The caller
-// holds l.mu.
-func (l *kittyReplayLog) add(e kittyReplayEntry, spare []byte) bool {
+// add appends e, copying its body into spare when it has room, and not at
+// all when owned says the body is the log's already. The caller holds l.mu.
+func (l *kittyReplayLog) add(e kittyReplayEntry, spare []byte, owned bool) bool {
 	if len(e.body) > kittyReplayPaneBytes {
 		// An upload too large to keep: the chunks after it go too.
 		l.chunkKeep = false
@@ -190,9 +324,11 @@ func (l *kittyReplayLog) add(e kittyReplayEntry, spare []byte) bool {
 		}
 		return false
 	}
-	if cap(spare) >= len(e.body) {
+	switch {
+	case owned:
+	case cap(spare) >= len(e.body):
 		e.body = append(spare[:0], e.body...)
-	} else {
+	default:
 		e.body = slices.Clone(e.body)
 	}
 	kittyReplayLogs.mu.Lock()
@@ -353,7 +489,7 @@ func kittyReplayPosOf(t vt.Terminal) kittyReplayPos {
 		return kittyReplayPos{alt: true, row: int64(c.Y), col: c.X}
 	}
 	base, _ := t.ScrollbackBase()
-	return kittyReplayPos{row: base + int64(t.ScrollbackLen()) + int64(c.Y), col: c.X} //tuios:allow-history the log numbers rows as the scrollback does
+	return kittyReplayPos{row: base + int64(t.ScrollbackLen()) + int64(c.Y), col: c.X, first: base} //tuios:allow-history the log numbers rows as the scrollback does
 }
 
 // kittyReplayLocked is the pane's kitty graphics commands, for a client that
@@ -368,4 +504,11 @@ func (p *PTY) kittyReplayLocked() []KittyReplay {
 	base, _ := t.ScrollbackBase()
 	top := base + int64(t.ScrollbackLen()) //tuios:allow-history the log numbers rows as the scrollback does
 	return p.kittyReplay.replay(alt, top, base)
+}
+
+// setElsewhere says whether the pane runs on another machine.
+func (l *kittyReplayLog) setElsewhere(on bool) {
+	l.mu.Lock()
+	l.elsewhere = on
+	l.mu.Unlock()
 }

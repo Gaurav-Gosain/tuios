@@ -676,16 +676,33 @@ and its cursor does not move.
 The log keeps only what can still be on the screen:
 
 - A new upload of a named image replaces the old one and its placements, as in
-  kitty.
-- A delete of an image, or of all images, removes those commands.
-- A screen clear removes the commands of that screen. A change to or from the
+  kitty. The new upload reuses the buffer of the old one.
+- A delete of all images (`d=a`, `d=A`), of one image (`d=i`, `d=I`,
+  `d=n`, `d=N`) or of a range of ids (`d=r`, `d=R`) removes those commands.
+  The log keeps a delete by cell, column, row or z-index, and the client runs
+  it again. The daemon does not know how many cells an image covers.
+- A screen clear (ED 2) removes the commands of that screen. A full reset
+  (RIS) removes the commands of both screens. A change to or from the
   alternate screen removes the commands of the alternate screen.
-- A command on a row that left the scrollback goes when a client asks.
+- A command on a row that left the scrollback, by scrolling or by ED 3, goes
+  with the next command.
 
-The log does not keep uploads that name a file or a shared memory object, or
-animation frames. One pane keeps at most 16 MiB, and the daemon keeps at most
-64 MiB for all panes. Past either limit, the oldest commands go first. An idle
-pane costs nothing.
+A shared memory object (`t=s`) or a temporary file (`t=t`) is gone once the
+host reads it. So the daemon reads it when the command arrives, with the checks
+of a file read over a host link, and keeps the upload as a direct one (`t=d`).
+One pane reads at most 16 MiB a second this way, so most frames of a video
+sent this way are not kept. On macOS a shared memory object is not a file, and
+the daemon does not keep it. A file (`t=f`) stays, so the log keeps the path,
+and the client reads the file again through its own checks. The log does not
+keep animation frames.
+
+One pane keeps at most 16 MiB, and the daemon keeps at most 64 MiB for all
+panes. Past either limit, the oldest commands go first. An idle pane costs
+nothing.
+
+An image drawn with Unicode placeholder cells does not come back yet. The
+daemon's emulator drops placeholder cells, so the snapshot holds blanks where
+the cells were, and the replayed upload has no cells to fill.
 
 A workspace switch does not use the log. The client keeps the image on the
 host, hides it, and shows it again.

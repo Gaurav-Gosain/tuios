@@ -43,6 +43,30 @@ func writeSwitchImage(t *testing.T) string {
 	return path
 }
 
+// writeSwitchShmImage writes the icat test PNG to a shared memory object and
+// a file that, printed with cat, uploads it from there at the cursor, the
+// way yazi sends a preview on a local host. It returns the file, or "" where
+// shared memory is not a file.
+func writeSwitchShmImage(t *testing.T) string {
+	t.Helper()
+	if _, err := os.Stat("/dev/shm"); err != nil {
+		return ""
+	}
+	dir := t.TempDir()
+	_, img := writeIcatPNG(t, dir)
+	name := fmt.Sprintf("tty-graphics-protocol-e2e-%d", time.Now().UnixNano())
+	if err := os.WriteFile("/dev/shm/"+name, img, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Remove("/dev/shm/" + name) })
+	seq := fmt.Sprintf("\x1b_Ga=T,f=100,t=s,q=2,i=8,S=%d;%s\x1b\\", len(img), base64.StdEncoding.EncodeToString([]byte(name)))
+	path := filepath.Join(dir, "shm.seq")
+	if err := os.WriteFile(path, []byte(seq), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 // placements lists the graphics commands in stream that place an image.
 func switchPlacements(stream []byte) []string {
 	var out []string
@@ -89,8 +113,14 @@ func graphicsReport(stream []byte) string {
 }
 
 func TestKittyImageComesBackAfterLeavingThePane(t *testing.T) {
-	for _, how := range []string{"session", "workspace", "reattach"} {
+	for _, how := range []string{"session", "workspace", "reattach", "shm"} {
 		t.Run(how, func(t *testing.T) {
+			// shm is a session switch with the image uploaded from shared
+			// memory, which the host deletes once it has read it.
+			shm := how == "shm"
+			if shm {
+				how = "session"
+			}
 			base := t.TempDir()
 			killDaemon(t, base)
 			for _, name := range []string{"main", "other"} {
@@ -107,6 +137,11 @@ func TestKittyImageComesBackAfterLeavingThePane(t *testing.T) {
 
 			enterTerminalMode(t, term)
 			seq := writeSwitchImage(t)
+			if shm {
+				if seq = writeSwitchShmImage(t); seq == "" {
+					t.Skip("shared memory is not a file here")
+				}
+			}
 			host.mark("shown")
 			runToExit(t, term, "clear; cat "+seq+"; echo; echo AFT''ER")
 			time.Sleep(time.Second)
@@ -170,12 +205,93 @@ func TestKittyImageComesBackAfterLeavingThePane(t *testing.T) {
 			if len(placed) == 0 {
 				t.Fatalf("ASSERTION: the host was not told to place the image again after the %s\n%s", how, report)
 			}
-			if how == "reattach" && !bytes.Contains(back, []byte("f=100")) {
+			if (how == "reattach" || shm) && !bytes.Contains(back, []byte("f=100")) {
 				t.Fatalf("ASSERTION: the new client placed an image it never sent to its host\n%s", report)
 			}
 			// The pane is where it was, so the image is too.
 			if got := lastPlacedAt(back); shownAt == "" || got != shownAt {
 				t.Fatalf("ASSERTION: the image came back at host cell %q, it was first at %q\n%s", got, shownAt, report)
+			}
+		})
+	}
+}
+
+// TestKittyImageRemovedStaysGone: what removed an image also removes it from
+// what the daemon keeps for a client that comes back. An image cleared,
+// reset, deleted or left on the alternate screen is not placed again after a
+// session switch, and an image uploaded twice under one id comes back once.
+// The daemon keeps only the images still on the screen or in the
+// scrollback, so a program that flips through images does not fill it with
+// stale ones.
+func TestKittyImageRemovedStaysGone(t *testing.T) {
+	cases := []struct {
+		name, cmd string
+		uploads   int // uploads of the image the host gets after the switch back
+	}{
+		{"clear", "clear", 0},
+		{"reset", `printf '\033c'`, 0},
+		{"delete-all", `printf '\033_Ga=d,d=A,q=2\033\\'`, 0},
+		{"delete-id", `printf '\033_Ga=d,d=I,i=7,q=2\033\\'`, 0},
+		{"alt-screen", "", 0},
+		{"uploaded-again", "", 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			base := t.TempDir()
+			killDaemon(t, base)
+			for _, name := range []string{"main", "other"} {
+				if out, err := tuiosCLI(t, base, "new", name, "--detach"); err != nil {
+					t.Fatalf("create %s: %v: %s", name, err, out)
+				}
+			}
+			host := newKittyHost()
+			term := attachIn(t, base, "main", startOpts{cols: 120, rows: 40, env: []string{"TUIOS_SIXEL_GRAPHICS=0"}, out: host})
+			host.answerProbe(t, term)
+			clientShows(t, base, "main")
+			enterTerminalMode(t, term)
+			seq := writeSwitchImage(t)
+			switch c.name {
+			case "alt-screen":
+				runToExit(t, term, `printf '\033[?1049h'; cat `+seq+`; sleep 1; printf '\033[?1049l'`)
+			case "uploaded-again":
+				runToExit(t, term, "clear; cat "+seq+"; cat "+seq+"; echo")
+			default:
+				runToExit(t, term, "clear; cat "+seq+"; echo")
+				time.Sleep(time.Second)
+				runToExit(t, term, c.cmd)
+			}
+			runToExit(t, term, "echo AFT''ER")
+			time.Sleep(time.Second)
+
+			if out, err := tuiosCLI(t, base, "switch-session", "-s", "main", "other"); err != nil {
+				t.Fatalf("switch to other: %v: %s", err, out)
+			}
+			clientShows(t, base, "other")
+			host.mark("back")
+			if out, err := tuiosCLI(t, base, "switch-session", "-s", "other", "main"); err != nil {
+				t.Fatalf("switch back to main: %v: %s", err, out)
+			}
+			clientShows(t, base, "main")
+			if err := term.WaitForText("AFTER", uiTimeout); err != nil {
+				t.Fatalf("the pane's text did not come back: %v\n%s", err, term.Snapshot())
+			}
+			time.Sleep(2 * time.Second)
+			back := sinceMark(host.bytes(), "back")
+			report := graphicsReport(back)
+			if err := os.WriteFile(filepath.Join(artifactDir(t), "kitty-removed-"+c.name+".txt"), []byte(report), 0o644); err != nil {
+				t.Logf("save the report: %v", err)
+			}
+			uploads := 0
+			for _, m := range graphicsRE.FindAllSubmatch(back, -1) {
+				if bytes.Contains(m[1], []byte("f=100")) {
+					uploads++
+				}
+			}
+			if uploads != c.uploads {
+				t.Fatalf("ASSERTION: the host got %d uploads of the image after the switch back, want %d\n%s", uploads, c.uploads, report)
+			}
+			if placed := switchPlacements(back); c.uploads == 0 && len(placed) > 0 {
+				t.Fatalf("ASSERTION: an image that was removed was placed again: %q\n%s", placed, report)
 			}
 		})
 	}

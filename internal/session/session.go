@@ -5884,7 +5884,14 @@ func (s *Session) setUpPaneTerminal(pty *PTY, terminal vt.Terminal) {
 		},
 		// An OSC 7501 report, or a full reset: stored at once, in order with
 		// the prompt marks, and handed on by the vtWriter after the write.
-		ProgramStatus: pty.noteProgramStatus,
+		ProgramStatus: func(ev progstatus.Event) {
+			// A full reset (RIS) takes every image with it.
+			if ev.Reset {
+				pty.kittyReplay.clearScreen(false)
+				pty.kittyReplay.clearScreen(true)
+			}
+			pty.noteProgramStatus(ev)
+		},
 		// A drag and drop registration is kept for the clients that attach
 		// later, and a query is answered here, once. Not for a pane on
 		// another machine: the daemon that runs its program answers there,
@@ -5922,6 +5929,7 @@ func (s *Session) setUpPaneTerminal(pty *PTY, terminal vt.Terminal) {
 	// payload of a frame that only the clients draw.
 	remotePane := pty.host != ""
 	terminal.SetKittyHeaderOnly(true)
+	pty.kittyReplay.setElsewhere(remotePane)
 	// A screen clear takes that screen's images with it, here as on the host.
 	terminal.KittyMainState().SetClearCallback(func() { pty.kittyReplay.clearScreen(false) })
 	terminal.KittyAltState().SetClearCallback(func() { pty.kittyReplay.clearScreen(true) })
