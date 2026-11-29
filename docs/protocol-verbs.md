@@ -21,6 +21,7 @@ It also has more about the verbs that need it.
 - [`answer-ask`](#answer-ask)
 - [`answer-prompt`](#answer-prompt)
 - [`apply-config`](#apply-config)
+- [`arrange`](#arrange)
 - [`artifact-list`](#artifact-list)
 - [`ask-agent`](#ask-agent)
 - [`ask-human`](#ask-human)
@@ -69,6 +70,7 @@ It also has more about the verbs that need it.
 - [`file-walk`](#file-walk)
 - [`finish-task`](#finish-task)
 - [`focus-window`](#focus-window)
+- [`forget-conversation`](#forget-conversation)
 - [`get-agent-state`](#get-agent-state)
 - [`get-approval`](#get-approval)
 - [`get-keep-awake`](#get-keep-awake)
@@ -84,12 +86,14 @@ It also has more about the verbs that need it.
 - [`keep-fan`](#keep-fan)
 - [`kill-session`](#kill-session)
 - [`layout-template`](#layout-template)
+- [`layout-tree`](#layout-tree)
 - [`link-peer`](#link-peer)
 - [`list-agents`](#list-agents)
 - [`list-attention`](#list-attention)
 - [`list-buffers`](#list-buffers)
 - [`list-checkpoints`](#list-checkpoints)
 - [`list-clients`](#list-clients)
+- [`list-conversations`](#list-conversations)
 - [`list-dock-components`](#list-dock-components)
 - [`list-glyphs`](#list-glyphs)
 - [`list-holds`](#list-holds)
@@ -100,6 +104,7 @@ It also has more about the verbs that need it.
 - [`list-keys`](#list-keys)
 - [`list-options`](#list-options)
 - [`list-ports`](#list-ports)
+- [`list-programs`](#list-programs)
 - [`list-push`](#list-push)
 - [`list-queued`](#list-queued)
 - [`list-recordings`](#list-recordings)
@@ -125,7 +130,9 @@ It also has more about the verbs that need it.
 - [`pane-calls`](#pane-calls)
 - [`pane-cwd`](#pane-cwd)
 - [`pane-grants`](#pane-grants)
+- [`pane-history`](#pane-history)
 - [`pane-kitty-medium`](#pane-kitty-medium)
+- [`pane-usage`](#pane-usage)
 - [`paste-buffer`](#paste-buffer)
 - [`paste-image`](#paste-image)
 - [`paste-pane-image`](#paste-pane-image)
@@ -188,6 +195,8 @@ It also has more about the verbs that need it.
 - [`set-fan-verdict`](#set-fan-verdict)
 - [`set-keep-awake`](#set-keep-awake)
 - [`set-layout`](#set-layout)
+- [`set-layout-state`](#set-layout-state)
+- [`set-layout-tree`](#set-layout-tree)
 - [`set-note`](#set-note)
 - [`set-option`](#set-option)
 - [`set-pane-grants`](#set-pane-grants)
@@ -571,6 +580,36 @@ Apply config.toml now, including the changes that give panes or linked machines 
 
 ```json
 {"id":1,"verb":"apply-config","params":{"host":"build"}}
+```
+
+### `arrange`
+
+Change a workspace's layout by one step, worked out and written by the daemon: the layout mode, tiling, the master-stack shape, the scrolling strip, a pane's rectangle, float, snap, swap, minimize and restore. One op runs at a time per session, so two clients that change a layout at once both land. It runs the verbs it needs (layout-tree, set-layout-tree, set-layout-state, focus-window, set-window) for the caller. Fires layout-changed.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one. |
+| `workspace` | int |  |  | The workspace. Omit it for the current one. |
+| `op` | string |  |  | mode, next, tiling, rotate, equalize, master.position, master.add, master.remove, master.swap, master.ratio, scroll.left, scroll.right, scroll.width, scroll.max, scroll.consume, scroll.expel, scroll.moveLeft, scroll.moveRight, scroll.view, scroll.reveal, rect, snap, float, swap, move, split.ratio, place, minimize or restore. |
+| `mode` | string |  |  | For mode: bsp, master-stack, scrolling or floating. For snap: left, right, top-left, top-right, bottom-left, bottom-right, full or unsnap. For master.position: the position. For move and place: the side, left, right, up or down. |
+| `pane` | string |  |  | The pane it acts on. Omit it for the focused one. |
+| `target` | string |  |  | For swap, move and split.ratio: the other pane. For place: the pane asked to split, or the one focused before the new panes. |
+| `rect` | object |  |  | For rect: the pane's rectangle in cells, {x, y, w, h}. |
+| `at` | object |  |  | For rect: where it was dropped, which snaps it at an edge. |
+| `ratio` | float |  |  | For master.ratio: the masters' share. |
+| `delta` | int |  |  | For scroll.view: cells. For restore: the nth minimized pane, 0 for all. |
+| `asked` | bool |  |  | For place: target and mode name the split the caller asked for. |
+| `slot` | object |  |  | For place: where pane tiled before it floated, {beside, row, first, ratio}. |
+| `cols` | int |  |  | The caller's pane area in cells, the box with no TUI attached. Omit it for the daemon's. |
+| `rows` | int |  |  | The caller's pane area in rows. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `workspace` | int | The workspace changed. |
+| `focus` | string | The pane the change focused, empty for none. |
+
+```json
+{"id":1,"verb":"arrange","params":{"session":"work","op":"mode","mode":"master-stack"}}
 ```
 
 ### `artifact-list`
@@ -1848,6 +1887,23 @@ Move the focus to a pane. Pass exactly one of window, relative or direction.
 {"id":1,"verb":"focus-window","params":{"session":"work","relative":"next"}}
 ```
 
+### `forget-conversation`
+
+Remove an ended conversation from list-conversations.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `id` | string |  |  | The conversation id. |
+| `harness` | string |  |  | Only this harness. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `forgotten` | bool | Whether the list held it. |
+
+```json
+{"id":1,"verb":"forget-conversation","params":{"id":"0b4c2a"}}
+```
+
 ### `get-agent-state`
 
 Read the agent state a window's pane last reported, with its optional message, the time it was set, which source and harness it came from, how confident the harness attribution is, whether the pane needs a person, whether ask-agent would type at it now (ready), and for a pane on needs_input whether it waits on an approval or a question (blocked_by).
@@ -1887,7 +1943,7 @@ Read the agent state a window's pane last reported, with its optional message, t
 
 ### `get-approval`
 
-Read a held approval or plan whole: the summary, the tool and its target, the answers it takes, the plan text of a plan, and the risk rules its command matched with why. Served only while the hook holds it. The text is the agent's, so it is marked untrusted.
+Read a held approval or plan whole: the summary, the tool and its target, the answers it takes, the plan text of a plan, the body of an edit, and the risk rules its command matched with why. Served only while the hook holds it. The text is the agent's, so it is marked untrusted.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
@@ -1907,6 +1963,8 @@ Read a held approval or plan whole: the summary, the tool and its target, the an
 | `always_scope` | []string | What always allows from now on. |
 | `plan` | string | A plan's text, at most 32 KiB. |
 | `plan_sha` | string | The digest reply-approval takes for a plan. |
+| `edit` | object | A held edit's whole body: {tool, path, hunks: [{old, new, replace_all}]}. Absent for any other hold. |
+| `edit_sha` | string | The digest reply-approval takes for an edit: SHA-256 of the canonical encoding in docs/protocol.md. Absent for any other hold. |
 | `risk` | []object | The risk rules matched, each with rule and why. |
 | `deny_message` | bool | Whether a deny may carry a reason. |
 | `untrusted` | bool | Always true: the text is the agent's. |
@@ -2218,6 +2276,35 @@ Save the workspace a session shows as a layout template, load one back, list the
 {"id":3,"verb":"layout-template","params":{"action":"list"}}
 ```
 
+### `layout-tree`
+
+Read a workspace's BSP tree and layout, for a client that draws the panes itself.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one. |
+| `workspace` | int |  |  | The workspace. Omit it for the current one. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `workspace` | int | The workspace read. |
+| `version` | int | The state version. |
+| `tree` | object | root (window_id, split_type, split_ratio, left, right), auto_scheme, default_ratio; or null. |
+| `leaves` | object | Leaf number to window id. |
+| `workspaces` | object | Window id to workspace. |
+| `mode` | string | bsp, master-stack, scrolling, or empty. |
+| `tiling` | bool | Whether tiling is on. |
+| `box` | object | x, y, w, h of the layout area. |
+| `gap` | int | Cells between panes. |
+| `master` | object | position, count, no_grid, ratio, stack_ratio, splits. |
+| `scroll` | object | columns (windows, proportion, fixed_width, active), viewport_x, column_width. |
+| `z` | object | Window id to stacking order. |
+| `unplaced` | []string | Windows no client has placed. |
+
+```json
+{"id":1,"verb":"layout-tree","params":{"session":"work","workspace":1}}
+```
+
 ### `link-peer`
 
 Name the machine a link connection came from. tuios stdio-proxy sends it as the first line of every connection it opens for a link, and the daemon resolves that machine's link policy from the name. Accepted once per connection, before anything else, and only on a link socket. After the reply the connection is read from scratch, JSON or binary.
@@ -2289,7 +2376,7 @@ List the Inbox: everything in every session waiting for the person, on this mach
 
 | Result field | Type | Description |
 |---|---|---|
-| `items` | []object | One entry per item: id, kind, host, session, window, workspace, harness, name, summary, options, request_id, expires, always_scope, since, seq, thread, count, completion_seq, stale, seen_at. request_id, expires and always_scope are set only on an approval a hook holds on this machine (see request-approval); options is then the decisions reply-approval takes. An ask item carries request_id and options too: the question's id and its answers, which answer-ask takes. since is when the item started waiting, in unix nanoseconds. seq is the Inbox revision of its last change. summary is one line, with control characters removed, likely secrets masked and at most 160 bytes. thread is the mail thread, and count is the unread messages it stands for (mail) or the turns (finished). seen, on a mail item, is how many of count were seen with a peek and not read. host is empty for this machine; an item of a linked host has an id of the form host:id. stale is true for an item of a host whose link is down, and seen_at is when that host was last heard from, in unix nanoseconds. Additive fields, each absent when unset: snoozed_until on a snoozed item listed with include_snoozed (unix nanoseconds, -1 for until it changes), marked_unread on a finished item the person reopened, risk (the risk rules an approval matched), deny_message (the harness takes a reason with a deny), and plan_lines and plan_sha on a plan item. |
+| `items` | []object | One entry per item: id, kind, host, session, window, workspace, harness, name, summary, options, request_id, expires, always_scope, since, seq, thread, count, completion_seq, stale, seen_at. request_id, expires and always_scope are set only on an approval a hook holds on this machine (see request-approval); options is then the decisions reply-approval takes. An ask item carries request_id and options too: the question's id and its answers, which answer-ask takes. since is when the item started waiting, in unix nanoseconds. seq is the Inbox revision of its last change. summary is one line, with control characters removed, likely secrets masked and at most 160 bytes. thread is the mail thread, and count is the unread messages it stands for (mail) or the turns (finished). seen, on a mail item, is how many of count were seen with a peek and not read. host is empty for this machine; an item of a linked host has an id of the form host:id. stale is true for an item of a host whose link is down, and seen_at is when that host was last heard from, in unix nanoseconds. Additive fields, each absent when unset: snoozed_until on a snoozed item listed with include_snoozed (unix nanoseconds, -1 for until it changes), marked_unread on a finished item the person reopened, risk (the risk rules an approval matched), deny_message (the harness takes a reason with a deny), plan_lines and plan_sha on a plan item, and held_edit and edit_lines on an approval that holds an edit (an allow needs the edit_sha of get-approval). |
 | `counts` | object | Open items per kind over the whole Inbox, every machine included, before the session, kinds and host filters. Every kind is present. |
 | `total` | int | How many items are listed. |
 | `seq` | int | The event seq the answer is current to. Subscribe with after_seq set to it and the boot_id below, and every attention event after the listing is replayed. |
@@ -2370,6 +2457,22 @@ No params.
 
 ```json
 {"id":1,"verb":"list-clients"}
+```
+
+### `list-conversations`
+
+List ended agent conversations, newest first, at most 200. resume-agent with conversation starts one again.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `harness` | string |  |  | Only this harness's conversations. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `conversations` | []object | harness, id, cwd, title, session, flags, ended_at (unix ms). |
+
+```json
+{"id":1,"verb":"list-conversations","params":{}}
 ```
 
 ### `list-dock-components`
@@ -2587,6 +2690,23 @@ List the TCP ports that processes in panes on this machine listen on. A pane's p
 {"id":1,"verb":"list-ports","params":{"session":"work"}}
 ```
 
+### `list-programs`
+
+List the programs on the PATH of the machine the session runs on, by name, for a launcher. Open one in a pane with new-window and its path as command. Desktop entries are not listed.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `programs` | []object | One entry per program, by name: name, and path, the file to run. |
+| `truncated` | bool | True when the PATH holds more programs than the answer carries. |
+
+```json
+{"id":1,"verb":"list-programs","params":{"session":"work"}}
+```
+
 ### `list-push`
 
 List the phones registered with register-push, and the daemon's VAPID public key. A phone's endpoint is shown only as its origin. Only the person, by the rules of register-push.
@@ -2737,7 +2857,7 @@ List every supported verb with its parameter schema and examples, plus the proto
 
 ### `list-windows`
 
-List the windows in a session. The list carries shell, the base name of the shell a new pane in the session runs. Each window carries a host when its process runs on another machine, and omits it when the process is on this one. A window whose shell marks its commands with OSC 133 also carries at_prompt, command_seq, marks_commands (the shell has sent a command-start mark), prompt_marks_only when it ran a command without one, running_cmdline while a command runs, and last_cmdline, last_exit_code and last_duration_ms once one has finished. A pane given grants of its own carries them as grants; a pane on the default of [agents.permissions] omits it. A pane whose process runs on this machine carries pid, the process it started, and tty, its terminal device. A zoomed window carries zoomed, and a floating window carries floating. A window whose program named itself with OSC 1 carries icon_name, the name an unnamed workspace shows while the window is its active one.
+List the windows in a session. The list carries shell, the base name of the shell a new pane in the session runs. Each window carries a host when its process runs on another machine, and omits it when the process is on this one. A window whose shell marks its commands with OSC 133 also carries at_prompt, command_seq, marks_commands (the shell has sent a command-start mark), prompt_marks_only when it ran a command without one, running_cmdline while a command runs, and last_cmdline, last_exit_code and last_duration_ms once one has finished. A pane given grants of its own carries them as grants; a pane on the default of [agents.permissions] omits it. A pane whose process runs on this machine carries pid, the process it started, and tty, its terminal device. A zoomed window carries zoomed, and a floating window carries floating. An exited window carries exited, exit_code and signal; one kept open after exit carries keep_open.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
@@ -2942,6 +3062,8 @@ Create a new window, optionally on a named workspace and in a named directory.
 | `kind` | string |  | `terminal` | What draws the window: terminal, or view, web or app for a window a native renderer (tuios-gpui) draws itself. Such a window runs a placeholder that shows its uri in a terminal client. One of `terminal`, `view`, `web` or `app`. |
 | `uri` | string |  |  | What a view, web or app window shows, such as tuios://review/<pane> or a page. Needed for those kinds. |
 | `env` | object |  |  | Environment variables for the window's process, name to value, on top of the daemon's. TUIOS_ names, TMUX and TMUX_PANE are refused, and a call from another machine may not pass env. Not for a window on another machine. Not saved: a restored pane starts without it. |
+| `cols` | int |  | `0` | With rows: the pane's start width in cells, at most the session's. 0 for the session's. |
+| `rows` | int |  | `0` | With cols: the start height. |
 | `shell_integration` | string |  |  | Whether the pane's bash or zsh starts with OSC 133 prompt marks on: auto or off. Omit it to use [shell] integration. Has no effect on a window that runs a command. Not saved: a restored pane uses the config. One of `auto` or `off`. |
 
 | Result field | Type | Description |
@@ -3230,6 +3352,28 @@ Say what the caller may do through tuios: the pane it runs in and the grants tha
 {"id":1,"verb":"pane-grants","params":{"pane_id":"<$TUIOS_PANE_ID>","pane_token":"<$TUIOS_PANE_TOKEN>"}}
 ```
 
+### `pane-history`
+
+Read a pane's history rows before a row id, as bytes that print them. Ids stay stable across output, trimming and resize; stream-pane's H frame gives the first id. Refused with no_row_ids when the emulator has no ids.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one. |
+| `window` | string |  |  | Window id or name. Omit to target the focused window. |
+| `before` | int |  |  | The oldest row id the caller holds. |
+| `count` | int |  | `500` | Most rows to return, 1 to 2000. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `rows` | string | Rows oldest first, with styles, each ending in CR LF unless it wraps. |
+| `first` | int | The first row id returned. |
+| `count` | int | Rows returned. |
+| `oldest` | int | The oldest row id the pane holds. |
+
+```json
+{"id":1,"verb":"pane-history","params":{"session":"work","window":"build","before":10500,"count":500}}
+```
+
 ### `pane-kitty-medium`
 
 Turn this connection into the bytes of an image that a pane this machine runs for another machine named by path in a kitty graphics command (t=f, t=t or t=s). The pane's output holds a marker with the id in the command's place. Only the daemon that owns the window holds the token. After the reply the connection carries size bytes, as one flate stream when compressed is set, then closes. A temporary file or a shared memory object is deleted after it is read.
@@ -3250,6 +3394,24 @@ The connection stays open after the reply.
 
 ```json
 {"id":1,"verb":"pane-kitty-medium","params":{"pane":"f2c1","token":"<from the open-pane reply>","id":"<from the marker>"}}
+```
+
+### `pane-usage`
+
+Report the CPU and memory of the processes in each pane on this machine, and the machine's load. Linux and macOS only. Readings closer than 0.4 seconds share one.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | Report only this session's panes. Omit to report every session. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `supported` | bool | False on a system where tuios cannot read processes. panes is then empty. |
+| `panes` | []object | One entry per pane: session, window, pid, cpu_pct (percent of one core since the reading before, 0 on the first), rss (bytes) and procs. |
+| `machine` | object | cores, load1, mem_pct and load_ok. |
+
+```json
+{"id":1,"verb":"pane-usage","params":{"session":"work"}}
 ```
 
 ### `paste-buffer`
@@ -3924,6 +4086,7 @@ Answer a held approval for the person. Only a client attached right now can, wit
 | `summary` | string |  |  | The item's summary the decision was made from. Required for once and always: an allow without it is refused with invalid_params and nothing is answered. When the hold is now on another line, nothing is answered: applied is false with reason changed, and the hold runs on. A deny may leave it out. |
 | `risk_ack` | []string |  |  | For once or always on an item that matched risk rules: exactly the item's risk list, which says the person saw them. Without it such an allow is refused with risk_unacknowledged. A deny needs none. |
 | `plan_sha` | string |  |  | For a plan item: the plan_sha of the plan that was shown. An answer without it, or for another plan, is not applied. |
+| `edit_sha` | string |  |  | For once on a held_edit item: the edit_sha of the body shown. Without it the allow is refused with edit_unreviewed. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -4020,6 +4183,7 @@ Hold a pane's permission prompt for an answer from the Inbox. tuios agent-hook c
 | `target` | string |  |  | What the tool acts on: the command line, or the path. |
 | `deny_message` | bool |  | `false` | Whether the harness passes a reason with a deny to its model, so the Inbox may offer to type one. |
 | `cwd` | string |  |  | The folder the call runs in, as the harness sent it. The risk rules resolve a relative path against it. Omit it and the pane's own folder is used. |
+| `edit` | object |  |  | Required for Edit, MultiEdit or Write: {tool, path, hunks: [{old, new, replace_all}]}, at most 32 KiB of printable UTF-8. tool and target must match it. An allow then needs edit_sha. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -4203,6 +4367,9 @@ Resume the agent conversation recorded for a window's pane: type the harness's r
 | `session` | string |  |  | Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one. |
 | `window` | string |  |  | Window id or name. Omit to target the focused window. |
 | `dry_run` | bool |  |  | Return the command without typing it. |
+| `conversation` | string |  |  | An id from list-conversations, in place of window: resume it in a new window. The caller needs what new-window needs. |
+| `harness` | string |  |  | The harness of conversation. |
+| `workspace` | int |  |  | The new window's workspace. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -4943,6 +5110,55 @@ Turn tiling on or off, tidy the splits, and shape the master-stack layout. Needs
 {"id":2,"verb":"set-layout","params":{"session":"work","master_position":"center","master_count":1}}
 ```
 
+### `set-layout-state`
+
+Set a workspace's layout mode, tiling, master-stack shape, scrolling strip, pane order and rectangles for every client. Fires layout-changed.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one. |
+| `workspace` | int |  |  | The workspace. Omit it for the current one. |
+| `mode` | string |  |  | bsp, master-stack or scrolling. |
+| `tiling` | bool |  |  | Tiling on or off. |
+| `master_ratio` | float |  |  | The masters' share, 0 for default. |
+| `stack_ratio` | float |  |  | The first stack pane's share, 0 for equal. |
+| `master_splits` | object |  |  | masters, stack, rows, cells, as layout-tree gives them. |
+| `master_position` | string |  |  | Where the masters go. |
+| `master_count` | int |  |  | How many panes are masters. |
+| `scroll_columns` | array |  |  | Columns, as layout-tree gives them. |
+| `viewport_x` | int |  |  | Strip scroll in cells; current workspace only. |
+| `order` | []string |  |  | Window ids in master-stack order. |
+| `windows` | array |  |  | Rectangles: window, x, y, width, height, floating. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `workspace` | int | The workspace set. |
+| `changed` | bool | Whether it changed. |
+
+```json
+{"id":1,"verb":"set-layout-state","params":{"session":"work","mode":"master-stack","tiling":true}}
+```
+
+### `set-layout-tree`
+
+Replace a workspace's BSP tree for every client. Leaves of other workspaces are dropped. Fires layout-changed.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one. |
+| `workspace` | int |  |  | The workspace. Omit it for the current one. |
+| `tree` | object |  |  | The tree as layout-tree gives it; null removes it. |
+| `leaves` | object |  |  | Leaf number to window id. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `workspace` | int | The workspace set. |
+| `changed` | bool | Whether it changed. |
+
+```json
+{"id":1,"verb":"set-layout-tree","params":{"session":"work","workspace":1,"tree":null,"leaves":{}}}
+```
+
 ### `set-note`
 
 Set the return note of a session, or of one pane with window: one short line that says what it is for or what comes next. Every client shows it, the dock shows it when a person comes back to the session, and it survives a reattach and a daemon restart.
@@ -5181,7 +5397,7 @@ Move a task card to a stage by hand. The daemon also moves cards on its own ([ta
 
 ### `set-window`
 
-Change a window's name or minimized state. Pass only the fields to change.
+Change a window's name, minimized state, or the uri of a web, view or app window, as its renderer moves to another page. Pass only the fields to change.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
@@ -5189,6 +5405,7 @@ Change a window's name or minimized state. Pass only the fields to change.
 | `window` | string |  |  | Window to change. Omit for the focused one. |
 | `name` | string |  |  | New name. Pass an empty string to clear it and fall back to the shell's title. |
 | `minimized` | bool |  |  | Minimize the window, or restore it. |
+| `uri` | string |  |  | What a web, view or app window shows now, such as the page a browser pane moved to. At most 8 KiB, with no control character. A terminal or a TML window refuses it. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -5659,7 +5876,7 @@ Stop a pane's recording. Answers once the file is closed.
 
 ### `stream-pane`
 
-Stream one pane as bytes, for a client that is not tuios. The reply is one JSON line, and after it the connection carries binary frames both ways: a type byte, a 4-byte big-endian length, then the payload. From the daemon: S snapshot (u64 seq, u16 cols, u16 rows, then bytes that paint the pane on a fresh emulator of that size), O output (u64 seq after the frame's last byte, then the pane's bytes), R resize (u64 seq, u16 cols, u16 rows), E error (JSON code and message, for a refused frame or a lease that was not renewed; the stream goes on), X exit (the reason: exited N when the pane's program exited with status N, killed N when signal N ended it, closed when its window closed first, or refused: … when the caller may no longer read it; the connection then closes). From the client: I input (at most 64 KiB of bytes typed into the pane, checked as send-text is), L lease (u16 cols, u16 rows, 0 0 to release; send it again every 10 seconds, or the lease ends after 30). Skip a frame type you do not know: read its length and drop that many bytes. At most 4 I frames wait for a pane that does not read, and the next gets E busy. The stream never changes the pane's size or the session's. A lease holds the pane at most at its size while the stream is open, and the pane goes back to the size its clients asked for when the lease ends.
+Stream one pane as bytes, for a client that is not tuios. The reply is one JSON line, and after it the connection carries binary frames both ways: a type byte, a 4-byte big-endian length, then the payload. From the daemon: S snapshot (u64 seq, u16 cols, u16 rows, then bytes that paint the pane on a fresh emulator of that size), O output (u64 seq after the frame's last byte, then the pane's bytes), R resize (u64 seq, u16 cols, u16 rows), E error (JSON code and message, for a refused frame or a lease that was not renewed; the stream goes on), H history (u64 id of the first history row of the next S, for pane-history), X exit (the reason: exited N when the pane's program exited with status N, killed N when signal N ended it, closed when its window closed first, or refused: … when the caller may no longer read it; the connection then closes). From the client: I input (at most 64 KiB of bytes typed into the pane, checked as send-text is), L lease (u16 cols, u16 rows, 0 0 to release, optional u16 cell width and height in pixels; send it again every 10 seconds, or the lease ends after 30), V viewer (viewer JSON), F shown (byte 0 hidden, 1 shown, 2 shown and focused, which counts as a focused client and marks a finished turn seen). Skip a frame type you do not know: read its length and drop that many bytes. At most 4 I frames wait for a pane that does not read, and the next gets E busy. The stream never changes the pane's size or the session's. A lease holds the pane at most at its size while the stream is open, and the pane goes back to the size its clients asked for when the lease ends.
 
 The connection stays open after the reply.
 
@@ -5673,6 +5890,11 @@ The connection stays open after the reply.
 | `lease_rows` | int |  |  | Hold the pane at most this many rows high while the stream is open. Needs lease_cols. |
 | `session_id` | string |  |  | The session by its id, which a rename does not change. It wins over session. The reply carries it. |
 | `fit` | bool |  |  | Make the lease a viewer's: while no TUI client shows the session, the pane takes the size of the largest fit lease held, and goes back to its own size when the last one ends. While a client shows the session, a fit lease only holds the pane smaller. |
+| `yield` | bool |  |  | A fit lease that yields to a TUI client. On the local socket it lasts until the stream closes. |
+| `repaint_on_resize` | bool |  | `false` | On a resize send an S snapshot in place of R. |
+| `row_ids` | bool |  | `false` | Send the H frame, the id of the snapshot's first history row for pane-history, before each S. |
+| `cell_width` | int |  |  | Viewer cell width in pixels, for a fit lease. |
+| `cell_height` | int |  |  | Viewer cell height in pixels. |
 | `viewer` | object |  |  | The terminal the stream shows the pane in: bg, fg (#rrggbb), palette (sixteen comma-separated #rrggbb), kitty and sixel (bool). While no TUI client shows the session, the daemon answers the pane's OSC 10, 11 and 4, DA1 and kitty graphics queries from the newest viewer's report. |
 
 | Result field | Type | Description |
@@ -5705,7 +5927,7 @@ The connection stays open after the reply.
 |---|---|---|---|---|
 | `session` | string |  |  | Only deliver events from this session. Omit for events from every session. Unlike most verbs, an omitted session does not mean the most recently active one. |
 | `window` | string |  |  | Only deliver events about this window id. Omit for every window. |
-| `types` | []string |  |  | Only deliver these event types. Omit for all of them. One of `window-created`, `window-closed`, `window-exit`, `window-retitled`, `window-focused`, `window-moved`, `window-minimized`, `window-restored`, `workspace-switched`, `workspace-renamed`, `layout-changed`, `agent-state`, `agent-seen`, `agent-message`, `output`, `bell`, `notification`, `mode-changed`, `session-created`, `session-closed`, `session-labelled`, `client-session-changed`, `gap`, `attention`, `host-changed`, `prompt`, `command-started`, `command-finished`, `agent-activity`, `transcript`, `transfer`, `transfer-progress`, `transfer-file`, `daemon-upgraded`, `tml-event`, `tml-surface`, `task-claimed`, `task-finished`, `task-changed`, `task-dispatch`, `keep-awake`, `worktree-removed`, `theme` or `hold-changed`. |
+| `types` | []string |  |  | Only deliver these event types. Omit for all of them. One of `window-created`, `window-closed`, `window-exit`, `window-retitled`, `window-focused`, `window-foreground`, `window-cwd`, `window-moved`, `window-minimized`, `window-restored`, `workspace-switched`, `workspace-renamed`, `layout-changed`, `agent-state`, `agent-seen`, `agent-message`, `output`, `bell`, `notification`, `mode-changed`, `session-created`, `session-closed`, `session-labelled`, `client-session-changed`, `gap`, `attention`, `host-changed`, `prompt`, `command-started`, `command-finished`, `agent-activity`, `transcript`, `transfer`, `transfer-progress`, `transfer-file`, `daemon-upgraded`, `tml-event`, `tml-surface`, `task-claimed`, `task-finished`, `task-changed`, `task-dispatch`, `fan-verdict`, `option-set`, `keep-awake`, `worktree-removed`, `theme` or `hold-changed`. |
 | `queue` | int |  | `256` | Buffered events before the stream marks a gap. A size above 4096 is lowered to 4096. |
 | `after_seq` | int |  |  | Resume: replay the retained events with a seq above this one before streaming live. Pass the seq of the last event received. 0 replays everything the daemon still holds. Output events are not retained. |
 | `boot_id` | string |  |  | The boot_id the after_seq came with. If the daemon has restarted since, the stream starts with a gap marker with reason boot_changed instead of a replay. Needs after_seq. |

@@ -2542,6 +2542,10 @@
         "description": "Run the window's process on another machine, named as it is in the [hosts] config table. The window belongs to this session and is drawn and sized here; only the process is there. Omit, or pass \"local\", for this machine."
       },
       {
+        "name": "grants",
+        "description": "What the new pane may do through tuios: read, write, mail, fan, respond, files, task, admin, or none. Omit for the default of [agents.permissions], or, from a pane without admin, the calling pane's own grants. A pane may give only what it holds, and admin does not include respond. A window on another machine holds what that machine gives it."
+      },
+      {
         "name": "close_on_exit",
         "description": "Close the window when its process exits, also with no client attached. Without it, a detached session keeps a window whose process exited until something closes it."
       },
@@ -7294,6 +7298,28 @@
     ],
     "examples": [
       "{\"id\":1,\"verb\":\"forget-conversation\",\"params\":{\"id\":\"0b4c2a\"}}"
+    ]
+  },
+  "list-programs": {
+    "description": "List the programs on the PATH of the machine the session runs on, by name, for a launcher. Open one in a pane with new-window and its path as command. Desktop entries are not listed.",
+    "params": [
+      {
+        "name": "session",
+        "description": "Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one."
+      }
+    ],
+    "returns": [
+      {
+        "name": "programs",
+        "description": "One entry per program, by name: name, and path, the file to run."
+      },
+      {
+        "name": "truncated",
+        "description": "True when the PATH holds more programs than the answer carries."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"list-programs\",\"params\":{\"session\":\"work\"}}"
     ]
   }
 }
