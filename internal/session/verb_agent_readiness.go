@@ -209,6 +209,7 @@ func runSignedInCheck(parent context.Context, path string, l *harness.Launch) st
 	ctx, cancel := context.WithTimeout(parent, readinessCheckTimeout)
 	defer cancel()
 	cmd := childproc.CommandContext(ctx, path, l.SignedInArgs...)
+	childproc.OwnGroup(cmd)
 	cmd.WaitDelay = 500 * time.Millisecond
 	var buf capBuffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
