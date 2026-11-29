@@ -104,6 +104,9 @@ func TestSoakMixedActivity(t *testing.T) {
 	addr := fmt.Sprintf("127.0.0.1:%d", port)
 	term, _ := start(t, startOpts{
 		args: []string{"--shared-borders", "--pprof", addr},
+		// Keep leaked tick goroutines alive past the soak duration rather than letting
+		// the default 30s cleanup sweep mask leaks on slower hosts.
+		env: []string{"TUIOS_CLEANUP_SECONDS=3600"},
 	})
 	waitBoot(t, term)
 
