@@ -63,7 +63,7 @@ func (m *OS) filesWriteRefusal(s *filesSide) string {
 	if !s.access.files || len(s.access.roots) == 0 {
 		return name + " does not let this machine change files. On " + name + ", add \"files\" to allow for this machine in [hosts]."
 	}
-	return name + " lets this machine write only in " + strings.Join(s.access.roots, ", ") + "."
+	return name + " lets you write only in " + strings.Join(s.access.roots, ", ") + "."
 }
 
 // filesRefuseWrite shows why side s takes no write, and reports whether it

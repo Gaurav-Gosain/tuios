@@ -64,7 +64,7 @@ func TestFilesViewWriteAccess(t *testing.T) {
 
 	// ~ on build: read only, with the reason, and the hidden names counted.
 	sendKeys(t, term, ":", "build:~", tuitest.Enter)
-	railLists(t, term, "the side did not say build's home is read only", []string{"build", "notes.txt", "read only here", "build lets this machine write only in ~/out."}, []string{"write access unknown"})
+	railLists(t, term, "the side did not say build's home is read only", []string{"build", "notes.txt", "read only here", "build lets you write only in ~/out."}, []string{"write access unknown"})
 	if !regexp.MustCompile(`[1-9][0-9]* hidden by build's read rules`).MatchString(term.Screen().Text()) {
 		t.Fatalf("ASSERTION: the footer does not count the names build's read rules hide:\n%s", term.Snapshot())
 	}

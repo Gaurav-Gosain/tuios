@@ -21,7 +21,7 @@ Over the socket every failure carries a stable code in the error envelope:
 `protocol_mismatch`, `unknown_host`, `host_unreachable`, `host_refused`,
 `pane_ended`, `unknown_pane`, `not_worktree`, `worktree_dirty`, `worktree_detached`, `worktree_nested`, `git_failed`, `fan_exists`,
 `repo_not_found`, `no_machine`, `branch_exists`, `not_repo`, `no_notes`, `hunk_changed`, `index_changed`,
-`whole_file_only`, `agent_writing`, `revert_changed`, `no_checkpoint`, `nothing_to_commit`,
+`whole_file_only`, `agent_writing`, `revert_changed`, `no_checkpoint`, `nothing_to_commit`, `no_trash`,
 `merge_conflict`, `checkout_dirty`, `no_remote`, `gh_unavailable`, `queue_full`,
 `task_held`, `task_done`, `no_task`, `attachment_too_large`, `attachment_limit`, `no_attachment`, `held`,
 `no_buffer`, `no_recording`, `risk_unacknowledged`, `agents_disabled`, `busy`, `too_many_connections`,
@@ -89,6 +89,7 @@ A retry without a change fails the same way, except for `busy`, `too_many_connec
 | `no_remote` | From `ship-push` and `ship-pr`: no remote, or not the one named. Nothing was pushed. |
 | `gh_unavailable` | From `ship-pr` and `ship-status`: gh is not installed or not logged in. Nothing was pushed. Tell the person to run `gh auth login`. |
 | `forbidden` | Your pane's grants (`tuios --skill grants`), a link's policy on another machine, or sending as `human` from a pane. The message names what was needed. Tell the person; do not look for another way. |
+| `no_trash` | The machine has no trash that tuios can use, so a delete there removes the file for good. Tell the person. Delete only if they say so. |
 | `not_human` | Only the person may do this: `dismiss-attention`, `respond` (unless your pane holds `respond`) and `reply-approval`. Change your own state, or ask the person. |
 | `prompt_changed` | The prompt moved or was answered before `respond` landed. Nothing was pressed. |
 | `not_resumable` | The pane has no conversation `resume-agent` can bring back. Nothing was typed. |
