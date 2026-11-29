@@ -773,7 +773,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 |---|---|---|
 | `ctrl+b [` |  | Enter copy mode |
 | `f, F, t, T` |  | Jump to a character on the line |
-| `/, ?` |  | Search forward/backward |
+| `/, ?` |  | Search forward/backward. In a selection, the match moves its end |
 | `n, N` |  | Repeat search/reverse |
 | `ctrl+l` |  | Clear the search highlights |
 | `v, V` |  | Visual char/line |
