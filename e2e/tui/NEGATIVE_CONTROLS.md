@@ -10608,9 +10608,6 @@ Run on 2026-10-24 on Linux amd64 with Go 1.27.1 against upstream main at 4364999
 ## The agents row marks the focused pane
 
 `TestAgentRowMarksFocusWithoutTerminals` (in `rail_polish_test.go`) sets `sections = "sessions,agents"`, makes two panes, and reports both as `working`. The test requires the focus mark in the rail gutter of the focused agent row and a blank gutter on the other row. It then focuses the other pane and requires the mark to move. It runs at 16 colours and at truecolor, and saves a PNG of each frame.
-## The rail cursor row has a mark that does not need its background
-
-`TestRailCursorShowsWithoutItsGround` (in `sidebar_keyboard_test.go`) sets `background = "off"` for the app and the rail, makes two panes, and gives the rail the keyboard. It finds the cursor row by its background, the one thing main draws for it. It requires a text cell past the gutter in underline or reverse video on that row, and on no other rail row. It moves the cursor with `j` and `k` and checks the mark again. It runs on a dark terminal at truecolor and at 16 colours, and under `catppuccin_latte` at truecolor.
 
 Run on 2026-10-24 on Linux amd64 (Go 1.27.1).
 
@@ -10634,8 +10631,18 @@ Run on 2026-11-26 on Linux amd64 (Go 1.27.4) against the branch on main at 28f4a
 | The bar stays beside the marked name | the `sidebarGutterNameMarked` call for the marked name cut | the same three cases, same messages | **caught** |
 
 Not covered end to end: the shimmer skips a pill-marked row (`sidebarAgentRow` returns a width of 0), since a still frame cannot tell the band from no band.
+
+## The rail cursor row has a mark that does not need its background
+
+`TestRailCursorShowsWithoutItsGround` (in `sidebar_keyboard_test.go`) sets `background = "off"` for the app and the rail, makes two panes, and gives the rail the keyboard. It finds the cursor row by its background, the one thing main draws for it. It requires a text cell past the gutter in underline or reverse video on that row, and on no other rail row. It moves the cursor with `j` and `k` and checks the mark again. It runs on a dark terminal at truecolor and at 16 colours, and under `catppuccin_latte` at truecolor.
+
+Run on 2026-10-24 on Linux amd64 (Go 1.27.1).
+
+| Control | How | Test that fails | Verdict |
+| --- | --- | --- | --- |
 | The fix removed | upstream main at 43649994b | `dark-truecolor` and `light-truecolor`: "the cursor row on P1 differs from its neighbours only by its ground". `dark-16` passes, since main already draws reverse video there | **caught** |
 | The mark skips every cell | `CursorText` returns its span unchanged | `dark-truecolor` and `light-truecolor`, same message | **caught** |
+
 ## Kitty images named by path in a window on another machine
 
 `TestKittyFilesFromAPaneOnAHost` links two daemons on one machine through the ssh stand-in and opens a window on the far one with `new-window --host build`. In it, `kittylive` (a guest in `e2e/tui/kittylive`) walks every transmission medium and prints PASS or FAIL with the reply it read: the a=q probe, a=q for a file, t=d PNG and RGBA, t=f, t=f with O= and S=, t=t (the file must be deleted) and t=s (the object must be unlinked). The host terminal's stream must hold each file's exact bytes as a direct upload, and no path. The `icat` subtest runs the real `kitten icat` (skipped when it is not installed): `--detect-support` must pick memory or file, and both modes must reach the host. The `refused` subtest runs `kittylive -refuse`: a /proc path, /etc/passwd, a symlink into /proc, a t=t file whose name lacks the kitty marker, and a key in the far home's `~/.ssh` by path and by symlink must each get an error reply, and neither the key's nor /etc/passwd's bytes, nor any path, may reach the host. Run on 2026-10-24 on Linux.
