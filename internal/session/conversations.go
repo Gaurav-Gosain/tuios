@@ -69,7 +69,7 @@ func endedConversations(before lifecycleSnapshot, events []SessionEvent, moving,
 		if ev.Window == moving || !(ev.Type == EventWindowClosed || ev.Type == EventAgentState && ev.State == AgentStateNone.Name()) {
 			continue
 		}
-		i, ok := before.index[ev.Window]
+		i, ok := before.find(len(before.windows), ev.Window)
 		if !ok || before.windows[i].agentSession == "" {
 			continue
 		}
