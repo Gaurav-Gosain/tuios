@@ -342,6 +342,70 @@ func kittyPlaceholderNext(content, left string, sameImage bool) (row, col int, o
 	return lr, lc + 1, true
 }
 
+// Placing an image whose placeholder cells are dropped.
+//
+// A host that cannot draw placeholder cells gets them blank, and the image
+// they stand for would be lost with them. It need not be: the cell holding the
+// image's top-left corner says where the image is, and a placement at that cell
+// draws the same picture the way any other placement is drawn, positioned,
+// clipped and scrolled with the pane by the passthrough. So when that cell is
+// printed, the emulator hands the passthrough a place command of its own,
+// marked Placeholder and carrying the cell. The passthrough sizes it from the
+// virtual placement the guest declared. Forwarded as it is, that virtual
+// placement is a plain placement to such a host, drawn whole at the cursor and
+// over everything around the pane (issue 2616).
+
+// placeDroppedPlaceholder takes a placeholder cell about to be stored blank at
+// (x, y), drawn with pen. When it is the top-left cell of its image, the
+// passthrough is asked to place the image there.
+//
+// A cell is the top-left one when it states row 0 and either column 0 or no
+// column. A cell without a column mark starts its row: the cells that continue
+// a row carry no marks at all.
+//
+// The exception is a cell right after a dropped cell of the same image. It
+// continues that row, whatever marks it has so far: a read can end between a
+// cell's row mark and its column mark, and the half that arrived first states
+// row 0 and no column. Taken for the top-left cell, it placed the image a
+// second time, at that column. The ids are compared on their low 24 bits,
+// because the half cell may not have the mark that holds the high 8 yet.
+func (e *Emulator) placeDroppedPlaceholder(content string, pen *uv.Style, x, y int) {
+	if e.kittyPassthroughFunc == nil {
+		return
+	}
+	id, ok := kittyPlaceholderID(content, pen.Fg)
+	if !ok {
+		return
+	}
+	prev := e.kittyDropped
+	e.kittyDropped = kittyDroppedCell{x: x, y: y, id: id, set: true}
+	if prev.set && prev.y == y && prev.x == x-1 && prev.id&0xffffff == id&0xffffff {
+		return
+	}
+	row, col, hasRow, hasCol := kittyPlaceholderRowCol(content)
+	if !hasRow || row != 0 || (hasCol && col != 0) {
+		return
+	}
+	e.kittyPassthroughFunc(&KittyCommand{
+		Action:      KittyActionPlace,
+		Quiet:       2,
+		ImageID:     id,
+		PlacementID: kittyPlaceholderColour(pen.UnderlineColor),
+		CursorMove:  1,
+		Placeholder: true,
+		CellX:       x,
+		CellY:       y,
+	}, nil)
+}
+
+// kittyDroppedCell is a placeholder cell stored blank: where it is, and the
+// image it named.
+type kittyDroppedCell struct {
+	x, y int
+	id   uint32
+	set  bool
+}
+
 // StripKittyPlaceholders returns s with each placeholder cell, U+10EEEE and
 // the row, column and id marks after it, written as one space. A placeholder is
 // a piece of a picture, and text that leaves the grid (a capture) has no use

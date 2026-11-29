@@ -384,6 +384,9 @@ func (e *Emulator) extendOpenGrapheme() {
 	// Blanked or rewritten as handleGraphemeWithin does it, so a placeholder
 	// whose marks arrive in a later write draws the same cell.
 	if IsKittyPlaceholder(cluster) && e.kittyPlaceholderMode == KittyPlaceholdersDrop {
+		// The marks that make this the image's first cell may be the ones
+		// that just arrived.
+		e.placeDroppedPlaceholder(cluster, &cell.Style, e.openGrapheme.x, e.openGrapheme.y)
 		cell.Content = " "
 	} else if IsKittyPlaceholder(cluster) {
 		var left *uv.Cell
@@ -717,7 +720,8 @@ func (e *Emulator) handleGraphemeWithin(content string, width, left, right int) 
 	// the rest of the row left and hung its row and column marks on the
 	// character before the image (issue 292). The ghostty backend blanks the
 	// same cell on the way out.
-	if IsKittyPlaceholder(content) && e.kittyPlaceholderMode == KittyPlaceholdersDrop {
+	droppedPlaceholder := IsKittyPlaceholder(content) && e.kittyPlaceholderMode == KittyPlaceholdersDrop
+	if droppedPlaceholder {
 		cell.Content, cell.Width = " ", 1
 	} else if IsKittyPlaceholder(content) {
 		// A kitty placeholder cell names its image in its foreground colour,
@@ -746,6 +750,9 @@ func (e *Emulator) handleGraphemeWithin(content string, width, left, right int) 
 		e.index()
 		_, y = e.scr.CursorPosition()
 		x = left
+	}
+	if droppedPlaceholder {
+		e.placeDroppedPlaceholder(content, &cell.Style, x, y)
 	}
 
 	// Handle character set mappings. A single shift applies to exactly one

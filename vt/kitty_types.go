@@ -128,6 +128,14 @@ type KittyCommand struct {
 	// and FilePath are then empty: the undecoded text is never image data.
 	PayloadErr error
 
+	// Placeholder marks a place command the emulator made, not the guest. The
+	// guest printed the top-left placeholder cell of image ImageID at cell
+	// (CellX, CellY) of the screen while placeholder cells were being
+	// dropped, and this asks for the image to be placed there instead. See
+	// placeDroppedPlaceholder.
+	Placeholder  bool
+	CellX, CellY int
+
 	// BackgroundColor is the Y key read as a 32-bit RGBA colour, which is what
 	// a=f means by it. YOffset holds the same key read as a placement offset;
 	// the two never apply to the same command, and a colour overflows int on a

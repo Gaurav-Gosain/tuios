@@ -217,6 +217,9 @@ type Emulator struct {
 	// kittyPlaceholderMemo is the last placeholder cell rewritten; see
 	// rewriteKittyPlaceholder.
 	kittyPlaceholderMemo kittyPlaceholderMemo
+	// kittyDropped is the last placeholder cell stored blank, for
+	// placeDroppedPlaceholder.
+	kittyDropped kittyDroppedCell
 
 	// Sixel graphics passthrough callback
 	sixelPassthroughFunc SixelPassthroughFunc
