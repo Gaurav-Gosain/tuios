@@ -172,7 +172,7 @@ func (m *OS) OpenCockpitSelectionMenu(x, y int) bool {
 	if _, _, _, ok := m.CockpitThreadSelection(); !ok {
 		return false
 	}
-	cm := &ContextMenu{AnchorX: x, AnchorY: y, ItemH: 1, WindowIndex: -1, Title: "Selection"}
+	cm := &ContextMenu{AnchorX: x, AnchorY: y, WindowIndex: -1, Title: "Selection"}
 	cm.Items = []ContextMenuItem{
 		{Label: "Copy", Action: "selection_copy"},
 		{Label: "Copy as Markdown", Action: "selection_copy_markdown"},

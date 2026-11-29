@@ -186,7 +186,7 @@ func (m *OS) PressDockButton(i, x, y int) string {
 	if i == dockButtonMenu {
 		// A click opens the short menu where the pointer is, as a menu the
 		// pointer can use, not as a panel of keys.
-		cm := &ContextMenu{Title: "Menu", Target: CtxTargetDock, WindowIndex: -1, AnchorX: x, AnchorY: y, ItemH: 1}
+		cm := &ContextMenu{Title: "Menu", Target: CtxTargetDock, WindowIndex: -1, AnchorX: x, AnchorY: y}
 		cm.Items = m.menu("start", 0)
 		cm.home()
 		m.ContextMenu = cm
@@ -198,7 +198,7 @@ func (m *OS) PressDockButton(i, x, y int) string {
 	if i != dockButtonMore {
 		return ""
 	}
-	cm := &ContextMenu{Title: "More", Target: CtxTargetDock, WindowIndex: -1, AnchorX: x, AnchorY: y, ItemH: 1}
+	cm := &ContextMenu{Title: "More", Target: CtxTargetDock, WindowIndex: -1, AnchorX: x, AnchorY: y}
 	row := m.dockButtonRow()
 	for _, j := range row[min(m.dockButtonsShown, len(row)):] {
 		cm.Items = append(cm.Items, m.item(m.dockButtonIcon(j), dockButtons[j].label, dockButtons[j].action, false))
