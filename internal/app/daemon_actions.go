@@ -37,7 +37,8 @@ func (m *OS) SendsDaemonAction(action string) bool {
 		// the focus it sets is a value, not a step, so a push carries it
 		// whole.
 		return !strings.HasPrefix(action, "focus_") && !strings.HasPrefix(action, "terminal_focus_") &&
-			m.AutoTiling && m.LayoutModeName() == LayoutModeBSP && !m.SidebarFocused
+			m.AutoTiling && m.LayoutModeName() == LayoutModeBSP && !m.SidebarFocused &&
+			m.ResizesWithTiling(m.GetFocusedWindow())
 	}
 	if session.IsLayoutAction(action) {
 		// Batch C1: the layout shape keys. resize_master_grow and shrink
@@ -45,7 +46,13 @@ func (m *OS) SendsDaemonAction(action string) bool {
 		// and resize steps are.
 		switch action {
 		case "resize_master_grow", "resize_master_shrink", "resize_height_grow", "resize_height_shrink":
-			return m.AutoTiling && m.LayoutModeName() == LayoutModeBSP && !m.SidebarFocused
+			return false
+		case "rotate_split", "equalize_splits":
+			// The daemon turns and evens out the split tree. In master-stack
+			// these keys change the session's master layout, which this
+			// client sends itself, and in scrolling they say why they do
+			// nothing.
+			return m.LayoutModeName() == LayoutModeBSP
 		case "scroll_focus_left", "scroll_focus_right":
 			// A focus key: see the direction keys above.
 			return false
