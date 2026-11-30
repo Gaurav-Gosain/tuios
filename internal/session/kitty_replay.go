@@ -34,6 +34,11 @@ import (
 //   - A new upload of a named image replaces the old one, and its placements
 //     go with it, as they do in kitty. A program that animates under one id
 //     keeps one frame, in one buffer.
+//   - An upload with no id replaces an older one with no id that it is drawn
+//     exactly over: the same keys byte for byte, at the same cell, f=24 with
+//     no alpha, C=1 and the data in the escape code, the rule the frame skip
+//     uses (idless in kitty_frames.go). mpv sends every frame this way, and
+//     the log kept each one until it held kittyReplayPaneBytes of them.
 //   - A delete of all images, of one image or of a range of ids takes the
 //     commands it deletes out of the log. A delete by cell, column, row or
 //     z-index is kept and replayed: the daemon does not know how many cells
@@ -60,8 +65,11 @@ import (
 // cells are.
 
 const (
-	// kittyReplayPaneBytes bounds the commands one pane keeps.
-	kittyReplayPaneBytes = 16 << 20
+	// kittyReplayPaneBytes bounds the commands one pane keeps. It is well
+	// under maxFrameBytes, because the commands go to a client in the reply
+	// that carries the pane's snapshot too: a log of 16 MiB made that reply
+	// larger than a client reads, and the client lost its connection.
+	kittyReplayPaneBytes = 12 << 20
 	// kittyReplayTotalBytes bounds the commands every pane of the daemon
 	// keeps together.
 	kittyReplayTotalBytes = 64 << 20
@@ -106,6 +114,10 @@ type kittyReplayEntry struct {
 	body  []byte
 	image uint32 // the guest's image id, or 0 for an unnamed upload
 	place uint32 // the guest's placement id, for a=p
+	// cover is the place and keys of an upload with no id that a later one
+	// drawn exactly over it replaces, on each of its chunks. Empty for any
+	// other entry.
+	cover string
 	act   vt.KittyGraphicsAction
 	// placeholder marks a place the log made for an image drawn with
 	// placeholder cells (notePlaceholderLocked).
@@ -129,6 +141,8 @@ type kittyReplayLog struct {
 	chunks, chunkKeep bool
 	chunkImage        uint32
 	chunkAct          vt.KittyGraphicsAction
+	// chunkCover is the open upload's cover.
+	chunkCover string
 	// first is the oldest scrollback row the log has pruned to.
 	first int64
 	// boxes is the cells each virtual placement declared, by image and
@@ -234,7 +248,7 @@ func (l *kittyReplayLog) noteLocked(cmd *vt.KittyCommand, body []byte, at kittyR
 		if !l.chunkKeep {
 			return false
 		}
-		return l.add(kittyReplayEntry{body: body, image: l.chunkImage, act: l.chunkAct, alt: at.alt, row: at.row, col: at.col}, nil, false)
+		return l.add(kittyReplayEntry{body: body, image: l.chunkImage, act: l.chunkAct, alt: at.alt, row: at.row, col: at.col, cover: l.chunkCover}, nil, false)
 	}
 	body = byNumber(cmd, body)
 	l.noteBox(cmd)
@@ -258,13 +272,18 @@ func (l *kittyReplayLog) noteLocked(cmd *vt.KittyCommand, body []byte, at kittyR
 			// checks. A path on another machine means nothing here.
 			keep = !l.elsewhere
 		}
+		cover := coverKey(cmd, body, at)
 		if cmd.More {
 			l.chunks, l.chunkKeep, l.chunkImage, l.chunkAct = true, keep, cmd.ImageID, cmd.Action
+			l.chunkCover = cover
 		}
 		if cmd.ImageID != 0 {
 			// A new upload replaces the image, and kitty takes its
 			// placements down with it.
 			l.dropImage(cmd.ImageID, at.alt)
+		}
+		if cover != "" {
+			l.drop(func(e *kittyReplayEntry) bool { return e.cover == cover })
 		}
 		if !keep {
 			return false
@@ -272,7 +291,7 @@ func (l *kittyReplayLog) noteLocked(cmd *vt.KittyCommand, body []byte, at kittyR
 		if owned {
 			spare = nil
 		}
-		return l.add(kittyReplayEntry{body: body, image: cmd.ImageID, act: cmd.Action, alt: at.alt, row: at.row, col: at.col}, spare, owned)
+		return l.add(kittyReplayEntry{body: body, image: cmd.ImageID, act: cmd.Action, alt: at.alt, row: at.row, col: at.col, cover: cover}, spare, owned)
 	case vt.KittyActionPlace:
 		if cmd.PlacementID != 0 {
 			l.drop(func(e *kittyReplayEntry) bool {
@@ -305,6 +324,18 @@ func (l *kittyReplayLog) noteLocked(cmd *vt.KittyCommand, body []byte, at kittyR
 	}
 	// Queries are answered by the daemon, and animation frames are not kept.
 	return false
+}
+
+// coverKey is the place and keys of an upload with no id that a later upload
+// may replace in the log, or "" for one no other upload replaces. See the
+// rules at the top of this file.
+func coverKey(cmd *vt.KittyCommand, body []byte, at kittyReplayPos) string {
+	if cmd.ImageID != 0 || cmd.ImageNumber != 0 || cmd.Format != vt.KittyFormatRGB ||
+		cmd.CursorMove != 1 || cmd.Medium != vt.KittyMediumDirect || cmd.Virtual {
+		return ""
+	}
+	keys, _, _ := bytes.Cut(body, []byte(";"))
+	return fmt.Sprintf("%t:%d:%d:%s", at.alt, at.row, at.col, keys)
 }
 
 // kittyReplayReadBufs holds the buffers directUpload reads into, so a pane
