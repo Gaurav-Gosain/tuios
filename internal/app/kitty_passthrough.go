@@ -649,7 +649,17 @@ func (kp *KittyPassthrough) writeHostSequence(parts ...[]byte) {
 	}
 	started := time.Now()
 	kp.writeInFlight.Store(true)
-	_, _ = kp.hostOut.Write(kp.hostScratch)
+	// Through the writer's own door for output that is not a frame, when it
+	// has one: a frame write runs the frame hook and counts as the renderer's
+	// frame, and only this door follows a picture with the second write
+	// kitty needs before it shows it (see pictureRepaint). A game whose
+	// frames came one write each, with nothing after, was shown at half its
+	// rate.
+	if w, ok := kp.hostOut.(interface{ WriteOutside([]byte) }); ok {
+		w.WriteOutside(kp.hostScratch)
+	} else {
+		_, _ = kp.hostOut.Write(kp.hostScratch)
+	}
 	kp.writeInFlight.Store(false)
 	kp.hostScratch = releaseScratch(kp.hostScratch)
 	// The host earns a rest as long as the write it just took. See
