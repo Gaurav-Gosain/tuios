@@ -1,7 +1,10 @@
 package session
 
 import (
+	"sync/atomic"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
 
 // A terminal that cannot keep up with a program stops reading from it, and the
@@ -16,6 +19,15 @@ import (
 // client that paces the pane is behind. The pane's buffer fills and the
 // program waits in write() until one client catches up. The fastest client
 // then gets every frame, and the program runs at that client's rate.
+//
+// A client that lists FeatureGraphicsHold also says when its own terminal is
+// behind. Each frame the daemon sends it is followed by a mark
+// (MsgPTYGraphicsMark), and the client reports the mark (MsgPTYGraphicsTaken)
+// once the frame was written to its terminal. Until then the client counts as
+// behind, so one frame is in flight at a time. The client reads its socket at
+// once whatever its terminal does, so without the marks the pane was read as
+// fast as the program wrote, and a terminal slower than the program was
+// handed several frames in each write and showed only the last.
 //
 // A wait ends after maxGraphicsHold. The pane is then read freely until some
 // client catches up, so a client that takes nothing at all costs the program
@@ -47,9 +59,11 @@ func (p *PTY) streamsGraphics() bool {
 }
 
 // behind reports whether a client has not taken what the pane already gave
-// it: a whole frame, half its byte bound or half its slots.
+// it: a whole frame, half its byte bound or half its slots, or a frame its
+// terminal has not taken.
 func (sub *ptySubscriber) behind() bool {
-	return sub.gapped.Load() ||
+	return sub.gfxSent.Load() > sub.gfxTaken.Load() ||
+		sub.gapped.Load() ||
 		sub.framesWaiting.Load() > 0 ||
 		sub.queued.Load() > maxSubscriberQueue/2 ||
 		sub.out.len() > subscriberSlots/2
@@ -82,6 +96,99 @@ func (p *PTY) SetPacing(clientID string, paces bool) {
 		sub.noPace.Store(!paces)
 	}
 	p.wakePacer()
+}
+
+// graphicsMarks numbers the graphics marks of every stream. One counter for
+// all of them keeps a mark of a rebuilt stream above every mark the client
+// reported for the stream before it.
+var graphicsMarks atomic.Uint64
+
+// PTYGraphicsMarkPayload is a graphics mark of a pane: the body of
+// MsgPTYGraphicsMark and of MsgPTYGraphicsTaken.
+type PTYGraphicsMarkPayload struct {
+	PTYID string `json:"pty_id"`
+	Mark  uint64 `json:"mark"`
+}
+
+// markFrameSent numbers a graphics frame the stream is about to send to a
+// client that reports marks, and returns the mark, or 0 for a client that
+// does not. From here until the client reports the mark, the client counts
+// as behind.
+func (sub *ptySubscriber) markFrameSent() uint64 {
+	if !sub.gfxHold.Load() {
+		return 0
+	}
+	mark := graphicsMarks.Add(1)
+	sub.gfxSent.Store(mark)
+	return mark
+}
+
+// handlePTYGraphicsTaken records that the client's terminal took a pane's
+// frames up to a mark, and wakes the pane if it is held.
+func (d *Daemon) handlePTYGraphicsTaken(cs *connState, msg *Message) error {
+	var payload PTYGraphicsMarkPayload
+	if err := msg.ParsePayload(&payload); err != nil {
+		return errfmt.Errorf("invalid pty graphics taken payload: %w", err)
+	}
+	cs.mu.Lock()
+	sub := cs.ptySubscriptions[payload.PTYID]
+	sessionID := cs.sessionID
+	cs.mu.Unlock()
+	if sub == nil {
+		return nil
+	}
+	for {
+		seen := sub.gfxTaken.Load()
+		if payload.Mark <= seen || sub.gfxTaken.CompareAndSwap(seen, payload.Mark) {
+			break
+		}
+	}
+	if session := d.manager.GetSessionByID(sessionID); session != nil {
+		if pty := session.GetPTY(payload.PTYID); pty != nil {
+			pty.wakePacer()
+		}
+	}
+	return nil
+}
+
+// OnPTYGraphicsMark registers a handler for the graphics marks of a pane, or
+// with nil removes it. It is called on the read loop, in order with the pane's
+// output.
+func (c *TUIClient) OnPTYGraphicsMark(ptyID string, handler func(mark uint64)) {
+	c.ptyFrameHandlersMu.Lock()
+	defer c.ptyFrameHandlersMu.Unlock()
+	if handler == nil {
+		delete(c.ptyMarkHandlers, ptyID)
+		return
+	}
+	if c.ptyMarkHandlers == nil {
+		c.ptyMarkHandlers = make(map[string]func(uint64))
+	}
+	c.ptyMarkHandlers[ptyID] = handler
+}
+
+// handlePTYGraphicsMark hands a graphics mark to its pane's handler.
+func (c *TUIClient) handlePTYGraphicsMark(msg *Message) {
+	var payload PTYGraphicsMarkPayload
+	if err := msg.ParsePayload(&payload); err != nil {
+		return
+	}
+	c.ptyFrameHandlersMu.RLock()
+	handler := c.ptyMarkHandlers[payload.PTYID]
+	c.ptyFrameHandlersMu.RUnlock()
+	if handler != nil {
+		handler(payload.Mark)
+	}
+}
+
+// ReportPTYGraphicsTaken tells the daemon the client's terminal took a pane's
+// frames up to mark. It sends on the caller's goroutine.
+func (c *TUIClient) ReportPTYGraphicsTaken(ptyID string, mark uint64) error {
+	msg, err := NewMessage(MsgPTYGraphicsTaken, &PTYGraphicsMarkPayload{PTYID: ptyID, Mark: mark})
+	if err != nil {
+		return err
+	}
+	return c.send(msg)
 }
 
 // wakePacer tells a held pane to check its clients again.

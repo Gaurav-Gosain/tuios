@@ -82,8 +82,17 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 	// take accounts for a chunk taken off the stream, so broadcast can tell
 	// how much this client still holds, and adds its bytes to the batch. A
 	// frame broadcast dropped for a newer one adds nothing.
+	// mark is the graphics mark of the last frame the batch took, sent after
+	// the batch. See graphics_backpressure.go.
+	var mark uint64
 	take := func(c ptyChunk) {
+		n := len(batch)
 		batch = takeChunk(batch, c, sub)
+		if c.frame != nil && len(batch) > n {
+			if m := sub.markFrameSent(); m != 0 {
+				mark = m
+			}
+		}
 		pty.wakePacer()
 	}
 
@@ -242,6 +251,12 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 				cs.drop()
 				return
 			}
+		}
+		if mark != 0 {
+			if err := d.sendMessage(cs, MsgPTYGraphicsMark, &PTYGraphicsMarkPayload{PTYID: pty.ID, Mark: mark}); err != nil {
+				return
+			}
+			mark = 0
 		}
 		if resize.isResize() {
 			if err := d.sendMessage(cs, MsgPTYResized, &PTYResizedPayload{

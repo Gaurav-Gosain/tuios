@@ -56,6 +56,9 @@ func (kp *KittyPassthrough) OnWindowClose(windowID string) {
 	// of the deletes below.
 	kp.releaseHeld(windowID)
 	delete(kp.held, windowID)
+	delete(kp.hostHeld, windowID)
+	delete(kp.heldMark, windowID)
+	delete(kp.takenReport, windowID)
 	delete(kp.syncProbes, windowID)
 	delete(kp.heldFrames, windowID)
 	delete(kp.heldGeom, windowID)

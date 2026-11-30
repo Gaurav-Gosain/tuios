@@ -1637,8 +1637,9 @@ func (m *OS) GetKittyGraphicsCmd() tea.Cmd {
 	}
 
 	// Always flush pending output. This includes delete commands even after placements are removed
-	data := m.KittyPassthrough.FlushPending()
+	data, taken := m.KittyPassthrough.flushPendingHeld()
 	if len(data) == 0 {
+		m.KittyPassthrough.writePending(nil, taken)
 		return nil
 	}
 	preview := string(data)
@@ -1646,7 +1647,7 @@ func (m *OS) GetKittyGraphicsCmd() tea.Cmd {
 		preview = preview[:200]
 	}
 	kittyPassthroughLog("GetKittyGraphicsCmd: flushing %d bytes, preview=%q", len(data), preview)
-	m.KittyPassthrough.WriteToHost(data)
+	m.KittyPassthrough.writePending(data, taken)
 	return nil
 }
 

@@ -228,6 +228,13 @@ const (
 	// client sends it only to a daemon whose welcome set ScrollColumnOps. See
 	// scroll_columns.go.
 	MsgScrollColumns
+	// MsgPTYGraphicsMark follows each kitty graphics frame the daemon sends
+	// a client, and MsgPTYGraphicsTaken is the client's report that its
+	// terminal took everything up to a mark (both PTYGraphicsMarkPayload).
+	// Only when both sides listed FeatureGraphicsHold. See
+	// graphics_backpressure.go.
+	MsgPTYGraphicsMark
+	MsgPTYGraphicsTaken
 
 	// msgTypeEnd is one past the last message type. It stays last: a type
 	// added above it is walked by the tests that sweep every type.

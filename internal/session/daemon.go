@@ -2796,6 +2796,8 @@ func (d *Daemon) handleMessage(cs *connState, msg *Message) error {
 		return d.handlePTYLag(cs, msg)
 	case MsgPTYFrameDrawn:
 		return d.handlePTYFrameDrawn(cs, msg)
+	case MsgPTYGraphicsTaken:
+		return d.handlePTYGraphicsTaken(cs, msg)
 	case MsgExecuteCommand:
 		if d.tuiActionIntent(cs, msg) {
 			// Off this connection's read loop. See daemon_actions.go.

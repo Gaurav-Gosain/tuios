@@ -93,6 +93,9 @@ type outputChunk struct {
 	// drained, when set, is closed once everything queued in front of it has
 	// been applied to the emulator and noted. See DrainPendingOutput.
 	drained chan struct{}
+	// after, when set, runs once everything queued in front of it has been
+	// applied to the emulator and noted. See AfterOutput.
+	after func()
 }
 
 func (c outputChunk) isResize() bool { return c.width > 0 && c.height > 0 }
@@ -234,6 +237,7 @@ func (w *Window) outputWriter() {
 		// A drain sentinel is answered whatever its epoch: it asks about queue
 		// position, not about whether the bytes around it are still wanted.
 		var drained chan struct{}
+		var after func()
 		// Checked before every pop, not only when the queue is empty, so a
 		// closed window does not work through the chunks still queued.
 		select {
@@ -276,6 +280,10 @@ func (w *Window) outputWriter() {
 			close(chunk.drained)
 			continue
 		}
+		if chunk.after != nil {
+			chunk.after()
+			continue
+		}
 		if chunk.epoch != w.outputEpoch.Load() {
 			continue
 		}
@@ -299,6 +307,10 @@ func (w *Window) outputWriter() {
 			w.queuedBytes.Add(-int64(len(more.data)))
 			if more.drained != nil {
 				drained = more.drained
+				goto write
+			}
+			if more.after != nil {
+				after = more.after
 				goto write
 			}
 			if more.epoch != epoch {
@@ -387,6 +399,9 @@ func (w *Window) outputWriter() {
 		// found no flag and drew the pane from before the write.
 		if drained != nil {
 			close(drained)
+		}
+		if after != nil {
+			after()
 		}
 	}
 }
@@ -812,6 +827,22 @@ func (w *Window) DrainPendingOutput() {
 	select {
 	case <-done:
 	case <-w.outputDone:
+	}
+}
+
+// AfterOutput runs fn on the output writer once everything queued for the
+// emulator ahead of this call has been applied to it. It does not wait for fn.
+// A window that closes first never runs it.
+func (w *Window) AfterOutput(fn func()) {
+	if w.outputQ == nil || w.closed.Load() || fn == nil {
+		return
+	}
+	for !w.outputQ.push(outputChunk{after: fn}) {
+		select {
+		case <-w.outputDone:
+			return
+		case <-time.After(queueRoomPoll):
+		}
 	}
 }
 

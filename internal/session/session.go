@@ -4681,6 +4681,11 @@ type ptySubscriber struct {
 	// position of the last frame it reported. See pty_frames.go.
 	acks  atomic.Bool
 	drawn atomic.Int64
+	// gfxHold says the client reports each graphics mark once its terminal
+	// took the frame before it, and gfxSent and gfxTaken are the last mark
+	// sent and the last one reported. See graphics_backpressure.go.
+	gfxHold           atomic.Bool
+	gfxSent, gfxTaken atomic.Uint64
 
 	// Read and written by broadcast only, under streamMu. seen is the stream
 	// position this client has been handed or skipped up to. open is the
@@ -4814,6 +4819,7 @@ func (p *PTY) resumeAfterGap(clientID string, cur *ptySubscriber) (*ptyQueue, *p
 	next.noPace.Store(sub.noPace.Load())
 	next.frames.Store(sub.frames.Load())
 	next.acks.Store(sub.acks.Load())
+	next.gfxHold.Store(sub.gfxHold.Load())
 	p.wakePacer()
 	return q, next
 }

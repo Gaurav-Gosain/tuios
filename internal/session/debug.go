@@ -382,6 +382,8 @@ var messageTypeNames = [...]string{
 	MsgPTYLag:            "PTYLag",
 	MsgPTYFrameDrawn:     "PTYFrameDrawn",
 	MsgScrollColumns:     "ScrollColumns",
+	MsgPTYGraphicsMark:   "PTYGraphicsMark",
+	MsgPTYGraphicsTaken:  "PTYGraphicsTaken",
 }
 
 // MessageTypeName returns a human-readable name for a message type.

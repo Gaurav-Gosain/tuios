@@ -2310,6 +2310,17 @@ func (m *OS) subscribeToPTY(window *terminal.Window, fromSeq int64) {
 	}
 	// Before the subscribe, which tells the daemon whether to send frames.
 	m.takeFrames(window, ptyID, tap != nil)
+	// The daemon's graphics marks, reported once the host took the frame
+	// before each. See kitty_host_held.go.
+	if kp := m.KittyPassthrough; kp != nil && m.DaemonClient.HasFeature(session.FeatureGraphicsHold) {
+		client := m.DaemonClient
+		kp.SetTakenReporter(window.ID, newMarkReport(func(mark uint64) {
+			_ = client.ReportPTYGraphicsTaken(ptyID, mark)
+		}))
+		client.OnPTYGraphicsMark(ptyID, func(mark uint64) {
+			window.AfterOutput(func() { kp.FrameMarked(window.ID, mark) })
+		})
+	}
 	err := m.DaemonClient.SubscribePTY(ptyID, from, from > 0, func(data []byte) {
 		if tap != nil {
 			tap.Output(ptyID, data)

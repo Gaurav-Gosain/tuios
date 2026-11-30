@@ -92,6 +92,14 @@ type KittyPassthrough struct {
 	sliceScratch  []placementSlice
 	nextHostID    uint32
 	pendingOutput []byte
+	// hostHeld is, for each window with graphics in pendingOutput, the
+	// hostHeldSeq of its last addition. heldMark is the daemon's mark a held
+	// window waits to report, and takenReport reports it. See
+	// kitty_host_held.go.
+	hostHeld    map[string]uint64
+	hostHeldSeq uint64
+	heldMark    map[string]uint64
+	takenReport map[string]func(mark uint64)
 
 	// syncProbes and held keep a guest's output inside an open synchronized
 	// update aside until the update closes; see kitty_sync_hold.go.
@@ -864,6 +872,14 @@ func (kp *KittyPassthrough) FlushPending() []byte {
 	return kp.takePending()
 }
 
+// flushPendingHeld is FlushPending, with the hostHeldSeq the data covers, for
+// writePending.
+func (kp *KittyPassthrough) flushPendingHeld() ([]byte, uint64) {
+	kp.mu.Lock()
+	defer kp.mu.Unlock()
+	return kp.takePending(), kp.hostHeldSeq
+}
+
 // Synchronized output mode 2026 (supported by Kitty, Ghostty, WezTerm, etc.)
 // This prevents screen tearing by telling the terminal to buffer output
 // until the end sequence is received.
@@ -911,9 +927,11 @@ func (kp *KittyPassthrough) flushToHost() {
 	if len(kp.pendingOutput) == 0 {
 		return
 	}
+	taken := kp.hostHeldSeq
 	kp.writeHostSequence(syncBegin, kp.pendingOutput, syncEnd)
 	kp.pendingOutput = releaseScratch(kp.pendingOutput)
 	kp.captureStart = 0
+	kp.releaseHostHeld(taken)
 }
 
 // HasQueued reports whether commands wait for the next frame to be written

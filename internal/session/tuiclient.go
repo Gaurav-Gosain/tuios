@@ -210,6 +210,9 @@ type TUIClient struct {
 	// place of its bytes. See pty_frames.go.
 	ptyFrameHandlers   map[string]func(*TerminalState)
 	ptyFrameHandlersMu sync.RWMutex
+	// ptyMarkHandlers is handed the graphics marks of a pane, under
+	// ptyFrameHandlersMu. See graphics_backpressure.go.
+	ptyMarkHandlers map[string]func(uint64)
 
 	// Remote command handler, called when a remote command is received
 	remoteCommandHandler RemoteCommandHandler
@@ -1106,6 +1109,7 @@ func (c *TUIClient) UnsubscribePTY(ptyID string) {
 	delete(c.ptyResizeHandlers, ptyID)
 	c.ptyResizeHandlersMu.Unlock()
 	c.OnPTYFrame(ptyID, nil)
+	c.OnPTYGraphicsMark(ptyID, nil)
 
 	// Send unsubscribe message to daemon to stop streaming
 	msg, err := NewMessage(MsgUnsubscribePTY, &UnsubscribePTYPayload{PTYID: ptyID})
@@ -2017,6 +2021,9 @@ func (c *TUIClient) handleMessage(msg *Message) {
 
 	case MsgPTYFrame:
 		c.handlePTYFrame(msg)
+
+	case MsgPTYGraphicsMark:
+		c.handlePTYGraphicsMark(msg)
 
 	case MsgPTYResized:
 		var payload PTYResizedPayload

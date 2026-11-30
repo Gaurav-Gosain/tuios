@@ -1130,6 +1130,7 @@ func (d *Daemon) handleSubscribePTY(cs *connState, msg *Message) error {
 	sub := pty.subscribeSub(cs.clientID, resume, payload.FromSnapshot)
 	sub.frames.Store(frames)
 	sub.acks.Store(acks)
+	sub.gfxHold.Store(cs.features.Has(FeatureGraphicsHold))
 	cs.mu.Lock()
 	// Only this connection's own goroutine claims or releases an entry, and a
 	// stream goroutine clears only an entry naming its own subscriber, so the

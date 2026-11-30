@@ -36,10 +36,16 @@ const (
 	// draws it (MsgPTYFrameDrawn), and the daemon sends the next frame only
 	// after that report. On only with FeaturePTYFrames. See pty_frames.go.
 	FeaturePTYFrameAcks Feature = "pty-frame-acks"
+	// FeatureGraphicsHold: the daemon follows each kitty graphics frame with a
+	// mark (MsgPTYGraphicsMark), the client reports each mark once its
+	// terminal took the frame (MsgPTYGraphicsTaken), and the daemon holds the
+	// pane while every client that paces it has a frame its terminal has not
+	// taken. See graphics_backpressure.go.
+	FeatureGraphicsHold Feature = "graphics-hold"
 )
 
 // knownFeatures is every feature this build has.
-var knownFeatures = []Feature{FeatureRemoteHistory, FeaturePTYFrames, FeaturePTYFrameAcks}
+var knownFeatures = []Feature{FeatureRemoteHistory, FeaturePTYFrames, FeaturePTYFrameAcks, FeatureGraphicsHold}
 
 // featureOn reports whether this build can do f. A feature that depends on
 // the emulator backend is off where the backend lacks it.
@@ -54,6 +60,9 @@ func featureOn(f Feature) bool {
 	case FeaturePTYFrameAcks:
 		// pty_frame_acks=off stands for a peer that does not list it.
 		return featureOn(FeaturePTYFrames) && testknob.String("pty_frame_acks") != "off"
+	case FeatureGraphicsHold:
+		// graphics_hold=off stands for a peer that does not list it.
+		return testknob.String("graphics_hold") != "off"
 	}
 	return true
 }

@@ -88,6 +88,14 @@ func (kp *KittyPassthrough) ForwardCommand(
 	// synchronized update; see kitty_sync_hold.go.
 	kp.beginGuestCapture()
 	defer kp.endGuestCapture(windowID)
+	// What this command adds for the host holds the pane until the host has
+	// taken it. See kitty_host_held.go.
+	queuedBefore := kp.pendingGraphicsBytes()
+	defer func() {
+		if kp.pendingGraphicsBytes() > queuedBefore {
+			kp.noteHostHeld(windowID)
+		}
+	}()
 
 	kittyPassthroughLog("ForwardCommand: action=%c, enabled=%v, imageID=%d, windowID=%s, win=(%d,%d), size=(%d,%d), cursor=(%d,%d), scrollback=%d, altScreen=%v",
 		cmd.Action, kp.enabled, cmd.ImageID, windowID[:min(8, len(windowID))], windowX, windowY, contentCols, contentRows, cursorX, cursorY, scrollbackLen, isAltScreen)

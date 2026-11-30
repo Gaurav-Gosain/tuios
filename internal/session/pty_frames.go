@@ -403,6 +403,7 @@ func (p *PTY) resumeFromFrame(clientID string, cur *ptySubscriber, seq int64) *p
 	next.noPace.Store(cur.noPace.Load())
 	next.frames.Store(cur.frames.Load())
 	next.acks.Store(cur.acks.Load())
+	next.gfxHold.Store(cur.gfxHold.Load())
 	p.wakePacer()
 	return next
 }
