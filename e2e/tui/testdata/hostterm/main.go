@@ -7,6 +7,8 @@
 // so a test can play a terminal that names itself, such as xterm.js. With -da1
 // it answers DA1 itself. -xtversion-delay and -da1-delay hold those answers
 // back, to play a terminal that answers after tuios's startup probe gives up.
+// -kitty-delay answers each kitty graphics query OK itself, that long after it
+// was asked, for a kitty terminal that answers late.
 //
 // It has two modes.
 //
@@ -105,6 +107,7 @@ type host struct {
 	// after tuios's startup probe has given up.
 	da1                      string
 	xtversionDelay, da1Delay time.Duration
+	kittyDelay               time.Duration
 	log                      io.Writer
 }
 
@@ -147,6 +150,7 @@ func run(args []string) int {
 	xtversionDelay := fs.Duration("xtversion-delay", 0, "wait this long before the XTVERSION answer")
 	da1 := fs.String("da1", "", "answer DA1 (CSI c) with these attributes, as in \"?62;4;9;22c\"")
 	da1Delay := fs.Duration("da1-delay", 0, "wait this long before the DA1 answer")
+	kittyDelay := fs.Duration("kitty-delay", 0, "answer each kitty graphics query (a=q) OK after this long, in order with the other held answers")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -160,6 +164,7 @@ func run(args []string) int {
 		ansi: map[int]string{}, mute: *mute, programStatus: *programStatus, programStatusMore: *programStatusMore,
 		xtversion: *xtversion, xtversionDelay: *xtversionDelay,
 		da1: *da1, da1Delay: *da1Delay,
+		kittyDelay: *kittyDelay,
 	}
 	h.schemes = append(h.schemes, scheme{fg: *fg, bg: *bg, light: isLight(*bg)})
 	fgs, bgs := strings.Split(*altFg, ","), strings.Split(*altBg, ",")
@@ -338,6 +343,23 @@ func (f *filter) feed(p []byte) []byte {
 				out = append(out, whole...)
 			}
 			i += len(whole)
+		case '_':
+			end := bytes.Index(data[i+2:], []byte("\x1b\\"))
+			if end < 0 {
+				if len(data)-i > maxHeld {
+					out = append(out, data[i:]...)
+					i = len(data)
+				} else {
+					f.held = append(f.held, data[i:]...)
+					i = len(data)
+				}
+				continue
+			}
+			whole := data[i : i+2+end+2]
+			if !f.kittyQuery(string(data[i+2 : i+2+end])) {
+				out = append(out, whole...)
+			}
+			i += len(whole)
 		case '[':
 			end := csiEnd(data[i+2:])
 			if end < 0 {
@@ -361,6 +383,32 @@ func (f *filter) feed(p []byte) []byte {
 		}
 	}
 	return out
+}
+
+// kittyQuery answers a kitty graphics query (a=q) with OK after kittyDelay,
+// and reports whether it did. Without -kitty-delay every graphics command is
+// passed on.
+func (f *filter) kittyQuery(body string) bool {
+	if f.h.kittyDelay <= 0 || !strings.HasPrefix(body, "G") {
+		return false
+	}
+	keys, _, _ := strings.Cut(body[1:], ";")
+	id := ""
+	query := false
+	for kv := range strings.SplitSeq(keys, ",") {
+		switch {
+		case kv == "a=q":
+			query = true
+		case strings.HasPrefix(kv, "i="):
+			id = kv
+		}
+	}
+	if !query || id == "" {
+		return false
+	}
+	f.h.note("answer kitty %s after %s", id, f.h.kittyDelay)
+	f.answerAfter(f.h.kittyDelay, "\x1b_G"+id+";OK\x1b\\")
+	return true
 }
 
 // oscEnd finds the terminator of an OSC body: BEL or ESC \. It returns the
