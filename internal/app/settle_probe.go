@@ -22,7 +22,7 @@ import (
 // which the client reads in order with the keys sent before it. With the
 // settle_marks knob set to a file, the client draws the output its panes
 // have read so far, outside the frame pacing, and answers the probe once that
-// frame is written: it appends one line,
+// frame is written to the terminal, not only queued: it appends one line,
 //
 //	ID SENT BUSY SCREEN
 //
@@ -110,6 +110,13 @@ func (m *OS) answerSettleProbes() {
 		return
 	}
 	busy := m.settleBusy()
+	// Commit only queues the frame for the writer goroutine. Write it here,
+	// so the count below includes it. Without this, a loaded machine answered
+	// before the frame for the keys was written, and the test read the old
+	// screen.
+	if m.screen != nil {
+		m.screen.Sync()
+	}
 	sent := testknob.Written()
 	var b []byte
 	for _, id := range m.settleOwed {

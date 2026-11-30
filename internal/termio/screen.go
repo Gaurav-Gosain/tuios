@@ -293,6 +293,17 @@ func (s *Screen) Commit() {
 	s.view = nil
 }
 
+// Sync writes the frames Commit queued now, on the caller's goroutine, and
+// returns once they are written. A test's settle probe needs it: its answer
+// counts the bytes written to the terminal, and a frame still in the queue
+// would not be in that count.
+func (s *Screen) Sync() {
+	if s.closed || s.released {
+		return
+	}
+	s.out.flush()
+}
+
 // diff renders buf against what the terminal shows into body, and keeps a
 // copy of it as the frame shown.
 //
