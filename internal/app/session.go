@@ -2559,7 +2559,12 @@ func (m *OS) SyncStateToDaemon() {
 
 // tilingKey is what a state says of the session's tiling mode.
 func tilingKey(state *session.SessionState) string {
-	return fmt.Sprintf("%t|%s", state.AutoTiling, state.LayoutMode)
+	var b strings.Builder
+	fmt.Fprintf(&b, "%t|%s", state.AutoTiling, state.LayoutMode)
+	for _, ws := range slices.Sorted(maps.Keys(state.WorkspaceLayoutModes)) {
+		fmt.Fprintf(&b, "|%d=%s", ws, state.WorkspaceLayoutModes[ws])
+	}
+	return b.String()
 }
 
 // focusKey is what a state says of the session's focus: the workspace, the

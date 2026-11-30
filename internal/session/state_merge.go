@@ -583,11 +583,18 @@ func keepSessionFocus(incoming, canonical *SessionState) bool {
 // keepSessionTiling puts the session's tiling mode on a push that did not
 // change it (SessionState.TilingUnmoved), and reports whether that changed
 // the push.
+//
+// The per-workspace layout modes are part of it: the layout a workspace
+// draws is its entry there, and LayoutMode only for a workspace without one.
+// Kept out, a stale push put a workspace back to the split layout from the
+// strip, and every strip op after that did nothing.
 func keepSessionTiling(incoming, canonical *SessionState) bool {
-	if incoming.AutoTiling == canonical.AutoTiling && incoming.LayoutMode == canonical.LayoutMode {
+	if incoming.AutoTiling == canonical.AutoTiling && incoming.LayoutMode == canonical.LayoutMode &&
+		maps.Equal(incoming.WorkspaceLayoutModes, canonical.WorkspaceLayoutModes) {
 		return false
 	}
 	incoming.AutoTiling, incoming.LayoutMode = canonical.AutoTiling, canonical.LayoutMode
+	incoming.WorkspaceLayoutModes = maps.Clone(canonical.WorkspaceLayoutModes)
 	return true
 }
 

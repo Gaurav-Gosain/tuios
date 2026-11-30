@@ -718,8 +718,9 @@ type SessionState struct {
 	// noteFocused). False from an older client. Read and cleared by the
 	// daemon, never stored.
 	FocusByCommand bool `json:"focus_by_command,omitempty"`
-	// TilingUnmoved marks a push whose tiling mode (AutoTiling and
-	// LayoutMode) is the one its client was last given or last pushed:
+	// TilingUnmoved marks a push whose tiling mode (AutoTiling, LayoutMode
+	// and WorkspaceLayoutModes) is the one its client was last given or last
+	// pushed:
 	// nobody at that client turned tiling on or off or changed the layout
 	// since. Such a push says nothing about the tiling mode, so the daemon
 	// keeps the session's. It is FocusUnmoved for the tiling mode: a client
