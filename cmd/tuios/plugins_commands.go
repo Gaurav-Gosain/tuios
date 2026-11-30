@@ -14,7 +14,10 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/herdrcli"
 	"github.com/Gaurav-Gosain/tuios/internal/herdrplugin"
@@ -22,7 +25,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/procsetup"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
-	"github.com/spf13/cobra"
 )
 
 // tuios plugins: the plugins tuios runs, native (tuios-plugin.toml) and herdr
@@ -68,7 +70,7 @@ func discoverPlugins() ([]herdrplugin.Entry, string, error) {
 
 // inPane reports whether this command runs inside a tuios pane.
 func inPane() bool {
-	return os.Getenv("TUIOS_PANE_ID") != "" || os.Getenv("TUIOS_WINDOW_ID") != ""
+	return os.Getenv(envvars.PaneID) != "" || os.Getenv(envvars.WindowID) != ""
 }
 
 // confirmToken is the token of the person's Yes to this command's change,
@@ -502,7 +504,7 @@ func buildEnv(env []string) []string {
 	out := env[:0:0]
 	for _, kv := range env {
 		k, _, _ := strings.Cut(kv, "=")
-		if strings.HasPrefix(k, "HERDR_") || strings.HasPrefix(k, "TUIOS_PANE") || k == "TUIOS_WINDOW_ID" || k == "TUIOS_SESSION" {
+		if strings.HasPrefix(k, "HERDR_") || strings.HasPrefix(k, "TUIOS_PANE") || k == envvars.WindowID || k == envvars.Session {
 			continue
 		}
 		out = append(out, kv)

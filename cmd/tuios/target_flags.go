@@ -4,6 +4,8 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
+
+	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 )
 
 // The flags that name what a command acts on, and how --json reads, declared
@@ -54,5 +56,5 @@ func paneSessionOr(session string) string {
 	if session != "" {
 		return session
 	}
-	return os.Getenv("TUIOS_SESSION")
+	return os.Getenv(envvars.Session)
 }

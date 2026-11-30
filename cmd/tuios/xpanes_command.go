@@ -11,15 +11,17 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/shquote"
+
+	"github.com/spf13/cobra"
+	"golang.org/x/term"
 
 	"github.com/Gaurav-Gosain/tuios/internal/app"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
-	"github.com/spf13/cobra"
-	"golang.org/x/term"
 )
 
 // tuios xpanes, after greymd/tmux-xpanes (discussion #273): one pane per item
@@ -419,7 +421,7 @@ func runXpanes(o xpanesOptions, items []string) error {
 	ws, name, current, err := 0, "", 0, error(nil)
 	// Run from a pane of a scratch group, the panes join that group: the
 	// group is a workspace of its own, on the screen already.
-	paneWS, inScratch := xpanesPaneWorkspace(t, os.Getenv("TUIOS_PANE_ID"))
+	paneWS, inScratch := xpanesPaneWorkspace(t, os.Getenv(envvars.PaneID))
 	scratchWS := 0
 	if o.workspace == 0 && inScratch {
 		scratchWS = paneWS

@@ -7,6 +7,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
@@ -55,7 +56,7 @@ func (a *App) runCommandAction(action string) bool {
 // focused pane and its folder in the environment (commandEnv), through
 // env(1) so no shell quoting is needed.
 func commandArgv(line, session, pane, dir string) []string {
-	argv := []string{"env", "TUIOS_SESSION=" + session, "TUIOS_ACTIVE_PANE_CWD=" + dir}
+	argv := []string{"env", envvars.Session + "=" + session, "TUIOS_ACTIVE_PANE_CWD=" + dir}
 	if pane != "" {
 		argv = append(argv, "TUIOS_ACTIVE_PANE_ID="+pane)
 	}
@@ -94,7 +95,7 @@ func (a *App) runCommandEntry(c config.CommandBinding) {
 		// The line runs on this machine with no pane, as the TUI's shell
 		// entries do, and its output goes nowhere.
 		cmd := exec.Command("/bin/sh", "-c", line)
-		cmd.Env = append(cmd.Environ(), "TUIOS_SESSION="+name, "TUIOS_ACTIVE_PANE_CWD="+dir, "TUIOS_ACTIVE_PANE_ID="+pane)
+		cmd.Env = append(cmd.Environ(), envvars.Session+"="+name, "TUIOS_ACTIVE_PANE_CWD="+dir, "TUIOS_ACTIVE_PANE_ID="+pane)
 		if !a.hostOf(s.ID).remote() {
 			cmd.Dir = dir
 		}

@@ -134,7 +134,7 @@ while IFS= read -r p; do
 	scripts/ci-changes.sh | scripts/go-test-affected.sh | scripts/go-test-lanes.sh | scripts/go-test-lanes-test.sh) everything "$p changed" ;;
 	scripts/library-pins.sh) f[pins]=1 f[go]=1 pkg=no ;;
 	scripts/binary-size.sh | scripts/binary-size-report.sh) f[binary_size]=1 pkg=no ;;
-	scripts/check.sh | scripts/platforms.txt) f[go]=1 pkg=no ;;
+	scripts/check.sh | scripts/platforms.txt | scripts/tool-versions.env) f[go]=1 pkg=no ;;
 	# The noinline list sets the GOFLAGS of every shipped or measured build of
 	# cmd/tuios: binary size, the image and the mixed-version build. The
 	# internal/lint tests check the

@@ -1816,8 +1816,11 @@ type OS struct {
 	// at, so a panel whose height changes while it is open stays put rather
 	// than jumping. See overlayOrigin.
 	overlayAnchors map[string]overlayAnchor
-	OverlayHits    []overlayPanelHit
-	OverlayDrag    overlayDragState
+	// hits is the frame's hit record: where each surface on it drew its
+	// mouse targets, in draw order. See frame_hits.go.
+	hits        frameHits
+	OverlayHits []overlayPanelHit
+	OverlayDrag overlayDragState
 	// OverlayZOrder is the stacking order of the currently-open draggable
 	// overlays, bottom to top. Clicking a panel moves it to the end (top).
 	OverlayZOrder []string
@@ -1933,6 +1936,9 @@ type OS struct {
 	// upgradeConfirm is the dialog that asks the person whether a pane may
 	// upgrade the daemon. See upgrade_confirm.go.
 	upgradeConfirm upgradeConfirmState
+	// askpass is the dialog that asks the person for a secret a program in
+	// a pane needs. See askpass_dialog.go.
+	askpass askpassState
 	// prompt is the prompt the palette shows. See prompt.go.
 	prompt promptState
 	// pressingTapeKeys is true while a tape's Press runs keys through the

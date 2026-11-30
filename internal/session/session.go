@@ -7,9 +7,11 @@ import (
 	"image/color"
 	"io"
 
-	"github.com/Gaurav-Gosain/tuios/internal/debuglog"
-	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"tuios.dev/vt/dnd"
+
+	"github.com/Gaurav-Gosain/tuios/internal/debuglog"
+	"github.com/Gaurav-Gosain/tuios/internal/envvars"
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 
 	"log"
 	"maps"
@@ -27,6 +29,11 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/google/uuid"
 
+	"tuios.dev/progresume"
+	"tuios.dev/progstatus"
+	"tuios.dev/vt"
+	"tuios.dev/vt/snapshot"
+
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guestenv"
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
@@ -36,10 +43,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/scrollclear"
 	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
 	"github.com/Gaurav-Gosain/tuios/internal/shellinteg"
-	"tuios.dev/progresume"
-	"tuios.dev/progstatus"
-	"tuios.dev/vt"
-	"tuios.dev/vt/snapshot"
 )
 
 // debugEnabled returns true if debug logging is enabled via TUIOS_DEBUG_INTERNAL env var
@@ -2122,6 +2125,9 @@ type SessionConfig struct {
 	// window id that runs the given command is started with, nil for none.
 	// See Manager.HerdrEnv.
 	HerdrEnv func(sessionID, windowID string, workspace int, command []string) []string
+	// AskpassEnv returns SSH_ASKPASS naming tuios's askpass program, and
+	// SSH_ASKPASS_REQUIRE, nil for none. See Manager.AskpassEnv.
+	AskpassEnv func() []string
 	// AgentEnv returns SSH_AUTH_SOCK naming the session's ssh agent link
 	// while [daemon] ssh_agent is follow, nil otherwise. The manager stamps
 	// it. See ssh_agent_follow.go.
@@ -4557,30 +4563,30 @@ func (s *Session) buildEnvFor(windowID string, workspace int, restored bool, ext
 	kitty, sixel := s.GraphicsCapabilities()
 	env = append(env, "TERM_PROGRAM="+guestenv.TermProgramFor(command, kitty, sixel))
 	env = append(env, "TERM_PROGRAM_VERSION="+guestenv.TermProgramVersion())
-	env = append(env, "TUIOS_SESSION="+s.Name())
+	env = append(env, envvars.Session+"="+s.Name())
 	// TUIOS_HOST names the machine this pane runs on. A pane is always local
 	// to the daemon that made it, so this is the daemon's own hostname, on
 	// every machine: a program that wants to know where it is reads it, and a
 	// program that sends mail to another machine signs with it.
 	if s.config != nil && s.config.HostName != "" {
-		env = append(env, "TUIOS_HOST="+s.config.HostName)
+		env = append(env, envvars.Host+"="+s.config.HostName)
 	}
 	if windowID != "" {
-		env = append(env, "TUIOS_WINDOW_ID="+windowID)
+		env = append(env, envvars.WindowID+"="+windowID)
 		// TUIOS_PANE_ID is an alias a state-reporting shim guards on, mirroring
 		// the pane-id contract other multiplexers' agent integrations use.
-		env = append(env, "TUIOS_PANE_ID="+windowID)
+		env = append(env, envvars.PaneID+"="+windowID)
 		// TUIOS_PANE_TOKEN proves the pane id to restrict-connection where
 		// the kernel cannot name the caller's pane. See pane_token.go.
 		if s.config != nil && s.config.PaneToken != nil {
 			if tok := s.config.PaneToken(windowID); tok != "" {
-				env = append(env, "TUIOS_PANE_TOKEN="+tok)
+				env = append(env, envvars.PaneToken+"="+tok)
 			}
 		}
 		// TUIOS_PANE_GRANTS says what the pane may do through tuios as it
 		// starts. pane-grants gives the current answer. See pane_grants.go.
 		if s.config != nil && s.config.grants != nil {
-			env = append(env, "TUIOS_PANE_GRANTS="+s.config.grants.envValue(windowID))
+			env = append(env, envvars.PaneGrants+"="+s.config.grants.envValue(windowID))
 		}
 	}
 	// TUIOS_ENV marks a process as running under tuios, and TUIOS_SOCKET tells a
@@ -4589,7 +4595,7 @@ func (s *Session) buildEnvFor(windowID string, workspace int, restored bool, ext
 	// report to when they are unset and no-ops.
 	env = append(env, "TUIOS_ENV=1")
 	if s.config != nil && s.config.SocketPath != "" {
-		env = append(env, "TUIOS_SOCKET="+s.config.SocketPath)
+		env = append(env, envvars.Socket+"="+s.config.SocketPath)
 	}
 	// TUIOS_SERVER names this daemon's server, so a tuios run in the pane
 	// reaches this daemon. It is set here rather than inherited, because the
@@ -4603,6 +4609,21 @@ func (s *Session) buildEnvFor(windowID string, workspace int, restored bool, ext
 	// socket here, when this pane starts one. See herdr_compat.go.
 	if s.config != nil && s.config.HerdrEnv != nil {
 		env = append(env, s.config.HerdrEnv(s.ID, windowID, s.herdrTabFor(windowID, workspace), command)...)
+	}
+	// ssh, git and gpg ask the person in the Inbox when the pane's program
+	// has no terminal (askpass.go). The person's own choice wins: a pane
+	// whose environment, the daemon's or the caller's, sets SSH_ASKPASS or
+	// SSH_ASKPASS_REQUIRE (never, prefer or force) gets neither from tuios.
+	if s.config != nil && s.config.AskpassEnv != nil && !slices.ContainsFunc(env, func(kv string) bool {
+		k, v, _ := strings.Cut(kv, "=")
+		return (k == "SSH_ASKPASS" || k == "SSH_ASKPASS_REQUIRE") && v != ""
+	}) {
+		if ask := s.config.AskpassEnv(); len(ask) > 0 {
+			env = slices.DeleteFunc(env, func(kv string) bool {
+				return strings.HasPrefix(kv, "SSH_ASKPASS=") || strings.HasPrefix(kv, "SSH_ASKPASS_REQUIRE=")
+			})
+			env = append(env, ask...)
+		}
 	}
 	// Mark restored shells so the user's shell rc (and scripts) can react, and
 	// so the restore is observable without relying on the visual banner.

@@ -628,7 +628,12 @@ func runIdleWindowOpts(t *testing.T, config string, o startOpts, budget idleBudg
 	wire := &wireRecorder{}
 	statsPath := filepath.Join(base, "tickstats")
 	o.out = wire
-	o.env = append(o.env, "TUIOS_STATS_FILE="+statsPath)
+	// The client drops its spare buffers once after a frame changed, at most
+	// every daemon.cleanup_seconds after the last drop. The first drop runs at
+	// boot. At the default 30 s the next one's tick, which runs no scan, fell
+	// inside the window of a slow run. An hour keeps it out of every window.
+	// TestClientReleasesEmulatorScratch and the tests after it cover the drop.
+	o.env = append(o.env, "TUIOS_STATS_FILE="+statsPath, "TUIOS_CLEANUP_SECONDS=3600")
 	pprofPort := 0
 	wakeDir := ""
 	if budget.traced {

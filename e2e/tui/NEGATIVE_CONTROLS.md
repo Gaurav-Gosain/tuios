@@ -19536,6 +19536,19 @@ Run on 2026-11-21 on Linux. Each control is one change to the branch, run alone 
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestKeysLostWithALinkAreDroppedAndThePersonIsTold$' .
+## A notice without its burn-down still goes on time
+
+`TestANoticeGoesOnTimeWithoutItsBurn` raises "Tiling on" with `notifications.duration = 2`, under the knob `notice_burn=off` that the harness sets for every client. Once the block is drawn the dock must hold still while the notice shows, and the notice must go between 1.5 s and 3 s after it showed.
+
+Run on 2026-11-21 on Linux, real backend.
+
+| Control | Test | Result | Verdict |
+| --- | --- | --- | --- |
+| The burn on for the client (`notice_burn=on`) | `TestANoticeGoesOnTimeWithoutItsBurn` | 2 of 2 runs: "the dock holds still while the notice shows" fails | **caught** |
+| This change | `TestANoticeGoesOnTimeWithoutItsBurn` | 8 of 8 runs pass | fixed |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestANoticeGoesOnTimeWithoutItsBurn$' .
 ```
 
 ## A launcher scan that found nothing
@@ -20570,3 +20583,15 @@ Run on 2026-11-22 on Linux, real backend, against main at 202648800. Both contro
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestAgentReportOnlyFromTheHarnessInThePane$' .
 ```
+## Idle windows and the client's buffer drop
+
+`TestIdleCostStaysLow` runs each idle client with `TUIOS_CLEANUP_SECONDS=3600`. The client drops its spare buffers once after a frame changed, at most every `daemon.cleanup_seconds` after the last drop, and the first drop runs at boot. At the default 30 s, the next drop's tick (no scan, no frame) landed inside the window of a run that took over about 30 s, and a window that allows no tick failed with "handled 1 maintenance ticks (budget 0)".
+
+The control adds a pause after the setup of `agent title on a hidden workspace`, so the window covers the 30 s mark, as on a slow runner. The probe is not committed. Run on 2026-11-28 on Linux (amd64), with one build of main at 2e6daf6c3 for both test trees.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| main's `idle_test.go`, pause 12 s and 15 s, 3 runs | 6 of 6 fail: "handled 1 maintenance ticks (budget 0)", with `ticks=1 work=0 renders=0` | **caught** |
+| This change, the same pauses, 2 runs | 4 of 4 pass, with `ticks=0` | n/a |
+| A 1 s interval and a settle until ticks stop, tried first | `clock on` and `agent spinner in a watched pane` fail: each frame rebuilds the canvas and arms another drop 1 s later | rejected |
+| This change, the whole `TestIdleCostStaysLow`, 3 runs | 3 of 3 pass, all 10 subtests | n/a |

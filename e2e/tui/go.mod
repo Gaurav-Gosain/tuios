@@ -19,7 +19,7 @@ require (
 	golang.org/x/sys v0.50.0
 	golang.org/x/term v0.48.0
 	tuios.dev/shot v0.2.2-0.20261120215113-0f1cffa25ec1
-	tuios.dev/vt v0.3.4-0.20261129202444-38bee27b7e06
+	tuios.dev/vt v0.3.4-0.20261130005826-e15a6aff44ef
 )
 
 require (
@@ -60,7 +60,7 @@ require (
 	github.com/tklauser/numcpus v0.12.0 // indirect
 	github.com/xo/terminfo v1.2.0 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
-	go.mitchellh.com/libghostty v0.0.0-20261107144202-b13f277ddcb2 // indirect
+	go.mitchellh.com/libghostty v0.0.0-20261123035439-5bbe1d0d0990 // indirect
 	golang.org/x/crypto v0.59.0 // indirect
 	golang.org/x/image v0.48.0 // indirect
 	golang.org/x/net v0.62.0 // indirect

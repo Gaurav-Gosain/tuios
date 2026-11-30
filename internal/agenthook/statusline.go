@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/integration"
 )
 
@@ -96,12 +97,12 @@ func ReportStatusLine(o StatusLineOptions, harness string, payload []byte, sio I
 			stampDir = dir
 		}
 	}
-	out.Session = cmp.Or(o.Session, getenv("TUIOS_SESSION"))
+	out.Session = cmp.Or(o.Session, getenv(envvars.Session))
 	switch {
 	case o.Window != "":
 		out.Window, out.PaneBy = o.Window, "flag"
-	case getenv("TUIOS_PANE_ID") != "":
-		out.Window, out.PaneBy = getenv("TUIOS_PANE_ID"), "env"
+	case getenv(envvars.PaneID) != "":
+		out.Window, out.PaneBy = getenv(envvars.PaneID), "env"
 	default:
 		// No pane named: ask the daemon which pane this process runs in,
 		// the way agent-hook does. A status line runs several times a

@@ -13,11 +13,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
-	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
+
+	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
+	"github.com/Gaurav-Gosain/tuios/internal/envvars"
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
 // agentProtoHoldMax bounds the wait on one Inbox hold. The daemon ends every
@@ -161,9 +163,9 @@ func runAgentProto(o agentProtoOptions, argv []string) int {
 		return 1
 	}
 	s.Agent = agent
-	if window := os.Getenv("TUIOS_PANE_ID"); window != "" {
+	if window := os.Getenv(envvars.PaneID); window != "" {
 		r := &paneReporter{
-			session: os.Getenv("TUIOS_SESSION"),
+			session: os.Getenv(envvars.Session),
 			window:  window,
 			harness: harness,
 			dial:    func() (*session.VerbClient, error) { return session.DialVerbClientAs(version) },

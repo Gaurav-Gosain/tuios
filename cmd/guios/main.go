@@ -21,6 +21,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/ui"
 	"golang.org/x/term"
 
+	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/cli"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/clilink"
@@ -68,13 +69,10 @@ func main() {
 
 func runApp() {
 	servePprof()
-	// guios's live Go heap is about 10 MB: after a flood of output it holds
-	// a few MB more than that, which the default 32 MB floor of a trim
-	// would keep.
 	// Started from a pane, as Kero Dev by `mygo dev` in the installed Kero:
 	// the pane's variables name its kerod, not this build's.
-	if os.Getenv("TUIOS_PANE_ID") != "" {
-		for _, k := range []string{"TUIOS_SESSION", "TUIOS_PANE_ID", "TUIOS_WINDOW"} {
+	if os.Getenv(envvars.PaneID) != "" {
+		for _, k := range []string{envvars.Session, envvars.PaneID, envvars.WindowID} {
 			os.Unsetenv(k)
 		}
 	}

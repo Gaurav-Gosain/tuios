@@ -18,6 +18,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/crashexit"
+	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
@@ -622,7 +623,7 @@ func (e *Engine) baseEnv() []string {
 	e.mu.Unlock()
 	// TUIOS_ATTACHED_HOST is set, and empty, on this machine too, so a
 	// script that reads it never picks up the value of an outer client.
-	return append(os.Environ(), "TUIOS_SESSION="+session, "TUIOS_SOCKET="+socket, "TUIOS_ATTACHED_HOST="+host)
+	return append(os.Environ(), envvars.Session+"="+session, envvars.Socket+"="+socket, "TUIOS_ATTACHED_HOST="+host)
 }
 
 // dockKillGrace bounds how long a wait may go on after the kill.

@@ -43,6 +43,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Read the tool versions
+        id: tools
+        run: grep -E '^[A-Z_]+=' scripts/tool-versions.env >> "$GITHUB_OUTPUT"
+
       - uses: ./.github/actions/setup-go
         with:
           go-version-file: go.mod
@@ -50,9 +54,8 @@ jobs:
 
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          # Pinned, so a new linter release cannot fail a pull request that
-          # changed nothing. Bump it on purpose.
-          version: v2.14.0
+          # Pinned in scripts/tool-versions.env.
+          version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           args: --timeout 20m
 
       # ./... stops at a nested module, so each Go library of this repository
@@ -61,7 +64,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' progstatus ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.14.0
+          version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: progstatus
           args: --timeout 10m
 
@@ -69,7 +72,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' vt ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.14.0
+          version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: vt
           args: --timeout 10m
 
@@ -77,7 +80,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' swatch ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.14.0
+          version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: swatch
           args: --timeout 10m
 
@@ -85,7 +88,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' shot ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.14.0
+          version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: shot
           args: --timeout 10m
 
@@ -93,7 +96,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' tml ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.14.0
+          version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: tml
           args: --timeout 10m
 
@@ -101,7 +104,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' plot ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.14.0
+          version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: plot
           args: --timeout 10m
 
@@ -109,7 +112,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' loom ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.14.0
+          version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: loom
           args: --timeout 10m
 
@@ -117,7 +120,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' sketch ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.14.0
+          version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: sketch
           args: --timeout 10m
 
@@ -125,7 +128,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' acp ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.14.0
+          version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: acp
           args: --timeout 10m
 
@@ -133,7 +136,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' harness ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.14.0
+          version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: harness
           args: --timeout 10m
 
@@ -141,7 +144,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' progresume ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.14.0
+          version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: progresume
           args: --timeout 10m
 
@@ -149,7 +152,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' nitpick ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.14.0
+          version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: nitpick
           args: --timeout 10m
 
@@ -177,6 +180,10 @@ jobs:
           # The merge base with the target branch decides what changed.
           fetch-depth: 0
 
+      - name: Read the tool versions
+        id: tools
+        run: grep -E '^[A-Z_]+=' scripts/tool-versions.env >> "$GITHUB_OUTPUT"
+
       # Go refuses a U+FEFF anywhere but the first bytes of a file ("illegal
       # byte order mark"). Some editors and agent tools turn a \uFEFF escape
       # into the literal character, so this names the file before the build
@@ -200,7 +207,7 @@ jobs:
 
       - name: govulncheck
         if: ${{ !cancelled() && inputs.vet != 'false' }}
-        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+        run: go run golang.org/x/vuln/cmd/govulncheck@${{ steps.tools.outputs.GOVULNCHECK_VERSION }} ./...
 
       - name: Check the changed files
         if: ${{ !cancelled() }}

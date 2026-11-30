@@ -5,11 +5,13 @@ import (
 	"os"
 	"strings"
 
+	"github.com/spf13/cobra"
+
+	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
-	"github.com/spf13/cobra"
 )
 
 // newWhoamiCommand builds `tuios whoami`: where the caller runs, as the daemon
@@ -205,16 +207,16 @@ func whoamiWindows(client *session.VerbClient, res *whoamiResult) {
 func staleEnv(res *whoamiResult, getenv func(string) string) []string {
 	stale := []string{}
 	pane := res.WindowID
-	for _, name := range []string{"TUIOS_PANE_ID", "TUIOS_WINDOW_ID"} {
+	for _, name := range []string{envvars.PaneID, envvars.WindowID} {
 		if v := getenv(name); v != "" && v != pane {
 			stale = append(stale, name)
 		}
 	}
-	if v := getenv("TUIOS_SESSION"); v != "" && v != res.Session {
-		stale = append(stale, "TUIOS_SESSION")
+	if v := getenv(envvars.Session); v != "" && v != res.Session {
+		stale = append(stale, envvars.Session)
 	}
-	if v := getenv("TUIOS_SOCKET"); v != "" && res.Daemon.Socket != "" && v != res.Daemon.Socket {
-		stale = append(stale, "TUIOS_SOCKET")
+	if v := getenv(envvars.Socket); v != "" && res.Daemon.Socket != "" && v != res.Daemon.Socket {
+		stale = append(stale, envvars.Socket)
 	}
 	return stale
 }
