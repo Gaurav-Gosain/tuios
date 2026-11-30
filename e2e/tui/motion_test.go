@@ -433,34 +433,48 @@ func (h *hostTape) bytes() ([]byte, bool) {
 	return append([]byte(nil), h.b.Bytes()...), h.full
 }
 
-// presentedRows replays the tape and returns one row of the screen at the
-// close of every synchronized update that ends after from: the row as each
-// frame a conforming host presents shows it, and as no other.
+// presentedRows replays the tape and returns one row of the screen as the
+// host showed it at from, then one at the close of every synchronized update
+// that ends after from: the row as each frame a conforming host presents
+// shows it, and as no other. The row at from comes first because a loaded
+// client may never send its first frame of a transition: the renderer writes
+// only the newest frame it holds, so the frame equal to the screen already
+// shown can be passed over, and the screen at from is then the starting value.
 func presentedRows(tape []byte, cols, rows, row, from int) []string {
 	emu := vt.NewEmulator(cols, rows)
 	var out []string
 	pos := 0
+	shown := false
 	for {
 		i := bytes.Index(tape[pos:], syncEnd)
 		if i < 0 {
 			return out
 		}
 		end := pos + i + len(syncEnd)
+		if end > from && !shown {
+			shown = true
+			out = append(out, emuRow(emu, cols, row))
+		}
 		_, _ = emu.Write(tape[pos:end])
 		pos = end
 		if end <= from {
 			continue
 		}
-		var sb strings.Builder
-		for x := range cols {
-			if c := emu.CellAt(x, row); c != nil && c.Content != "" {
-				sb.WriteString(c.Content)
-			} else {
-				sb.WriteString(" ")
-			}
-		}
-		out = append(out, sb.String())
+		out = append(out, emuRow(emu, cols, row))
 	}
+}
+
+// emuRow is one row of emu's screen, a space for each empty cell.
+func emuRow(emu *vt.Emulator, cols, row int) string {
+	var sb strings.Builder
+	for x := range cols {
+		if c := emu.CellAt(x, row); c != nil && c.Content != "" {
+			sb.WriteString(c.Content)
+		} else {
+			sb.WriteString(" ")
+		}
+	}
+	return sb.String()
 }
 
 // drawnRect is a pane's rectangle as one frame drew it.
