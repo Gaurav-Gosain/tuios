@@ -122,12 +122,6 @@ func (d *Daemon) executeDaemonCommandEnv(sess *Session, commandType string, args
 		target := ""
 		if len(args) > 0 {
 			target = args[0]
-		} else {
-			id, err := focusedWindowID(sess.GetState())
-			if err != nil {
-				return nil, err
-			}
-			target = id
 		}
 		return nil, sess.SetDaemonWindowMinimized(target, minimize)
 

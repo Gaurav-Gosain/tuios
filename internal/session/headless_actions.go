@@ -89,11 +89,7 @@ func (d *Daemon) runHeadlessAction(sess *Session, name string, base NewWindowOpt
 	case "move_workspace_right":
 		return nil, headlessMoveWorkspace(sess, 1)
 	case "minimize_window":
-		id, err := focusedWindowID(sess.GetState())
-		if err != nil {
-			return nil, err
-		}
-		return nil, sess.SetDaemonWindowMinimized(id, true)
+		return nil, sess.SetDaemonWindowMinimized("", true)
 	case "restore_all":
 		return nil, headlessRestoreAll(sess)
 	}

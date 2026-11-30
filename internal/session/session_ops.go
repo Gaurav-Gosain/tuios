@@ -1093,10 +1093,22 @@ func (s *Session) RestoreFocusedDaemonWindow() {
 	})
 }
 
-// SetDaemonWindowMinimized sets the minimized flag on the window matching target.
+// SetDaemonWindowMinimized sets the minimized flag on the window matching
+// target, or on the focused window when target is empty.
 func (s *Session) SetDaemonWindowMinimized(target string, minimized bool) error {
 	return s.mutateState(func(state *SessionState) error {
-		idx, err := findWindowStateIndex(state.Windows, target)
+		// An empty target is the focused window, read under the state lock:
+		// read before it, two presses at once both named the same window,
+		// and the second hid nothing.
+		id := target
+		if id == "" {
+			focused, err := focusedWindowID(state)
+			if err != nil {
+				return err
+			}
+			id = focused
+		}
+		idx, err := findWindowStateIndex(state.Windows, id)
 		if err != nil {
 			return err
 		}
