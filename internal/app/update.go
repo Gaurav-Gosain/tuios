@@ -1233,6 +1233,11 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	if m.handleHostVersion(msg) {
 		return m, nil
 	}
+	// A kitty graphics answer that came after the startup probe. See
+	// kitty_late_probe.go. It reads a DA1 reply and lets it through.
+	if m.handleLateKittyProbe(msg) {
+		return m, nil
+	}
 	// An SSH client's DA1 answer. See sixel_probe.go.
 	if m.handleSixelProbe(msg) {
 		return m, nil

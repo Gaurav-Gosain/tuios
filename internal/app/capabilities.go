@@ -70,6 +70,9 @@ type HostCapabilities struct {
 	// still answers, and the program's input reader then gets the reply;
 	// see handleSixelProbe.
 	DA1Late bool
+	// KittyLate says the startup probe gave up before the host answered
+	// its kitty graphics question. See kitty_late_probe.go.
+	KittyLate bool
 	// Warnings are problems with the overrides, shown once the UI is up.
 	Warnings     []string
 	TrueColor    bool
@@ -426,6 +429,7 @@ func ProbeTerminal(caps *HostCapabilities, out io.Writer, read func(timeout time
 	// A host that stores images in its cells cannot have them moved or
 	// cleared; see cell_bound_images.go.
 	dropCellBoundGraphics(caps, response, os.Getenv)
+	caps.KittyLate = caps.DA1Late && !caps.KittyGraphics && !caps.CellBoundImages
 }
 
 // writePaletteQuery appends the colour questions to the probe batch: the

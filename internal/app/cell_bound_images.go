@@ -2,8 +2,6 @@ package app
 
 import (
 	tea "charm.land/bubbletea/v2"
-
-	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
 // Hosts that store an image in their cells.
@@ -111,15 +109,7 @@ func (m *OS) handleHostVersion(msg tea.Msg) bool {
 	}
 	m.LogInfo("host %q stores images in its cells: kitty=%v sixel=%v", v.Name, caps.KittyGraphics, caps.SixelGraphics)
 	m.refreshKittyPlaceholderMode()
-	terminal.SetGraphicsCapabilities(
-		m.KittyPassthrough != nil && m.KittyPassthrough.IsEnabled(),
-		m.SixelPassthrough != nil && m.SixelPassthrough.IsEnabled(),
-		caps.KittyAnimation,
-	)
-	if client := m.DaemonClient; client != nil {
-		sixel, kitty, symbols := caps.SixelGraphics, caps.KittyGraphics, drawsSymbols(m.Settings.ImageSymbols, caps)
-		go func() { _ = client.ReportGraphics(sixel, kitty, symbols) }()
-	}
+	m.publishGraphics()
 	return true
 }
 

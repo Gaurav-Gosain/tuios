@@ -1373,6 +1373,9 @@ type OS struct {
 	scriptCmds []tea.Cmd
 	// Kitty Graphics Protocol passthrough for forwarding to host terminal
 	KittyPassthrough *KittyPassthrough
+	// lateAnimationOK says the host accepted the animation probe's valid
+	// frame edit in a late answer. See kitty_late_probe.go.
+	lateAnimationOK bool
 	// Sixel Graphics passthrough for forwarding to host terminal
 	SixelPassthrough *SixelPassthrough
 	// kittySymbols draws kitty images as glyphs on a host without

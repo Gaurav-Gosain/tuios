@@ -38,13 +38,13 @@ import (
 // first, so a terminal that stores images in its cells is known before its
 // DA1 could turn sixel on (handleHostVersion).
 func (m *OS) sixelProbe() tea.Cmd {
-	if m.SixelPassthrough == nil || m.hostCaps().SixelPinned {
+	kitty := m.lateKittyQuery()
+	sixel := m.SixelPassthrough != nil && !m.hostCaps().SixelPinned &&
+		(m.Client == ClientSSH || m.hostCaps().DA1Late)
+	if !sixel && kitty == "" {
 		return nil
 	}
-	if m.Client != ClientSSH && !m.hostCaps().DA1Late {
-		return nil
-	}
-	return tea.Raw(xtversionQuery + ansi.RequestPrimaryDeviceAttributes)
+	return tea.Raw(xtversionQuery + kitty + ansi.RequestPrimaryDeviceAttributes)
 }
 
 // handleSixelProbe takes the DA1 reply. It reports whether msg was one.
