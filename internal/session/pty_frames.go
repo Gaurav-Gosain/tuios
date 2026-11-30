@@ -6,6 +6,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
+	"tuios.dev/vt"
 	"tuios.dev/vt/snapshot"
 )
 
@@ -241,10 +242,9 @@ func (d *Daemon) streamFrames(cs *connState, pty *PTY, sub *ptySubscriber) *ptyS
 // or one the last frame was taken inside. state is the next frame, sent the
 // last one, and last its position (-1 before the first).
 //
-// Only the client moves the cursor past an image it places, and only the
-// client draws it. The daemon's emulator does neither, so a frame taken after
-// the command holds neither, and a stream rebuilt there never gives the
-// client the command. The stream is rebuilt where the command starts. The
+// Only the client draws an image, and a ghostty backend daemon does not move
+// the cursor past one either, so a frame taken after the command holds
+// neither, and a stream rebuilt there never gives the client the command. The stream is rebuilt where the command starts. The
 // daemon's screen there is the screen of state when only graphics commands
 // come between, and the screen of sent when the command started inside it.
 // Otherwise it starts at last, and its bytes carry the command.
@@ -265,6 +265,19 @@ func (d *Daemon) framePassedGraphics(cs *connState, pty *PTY, sub *ptySubscriber
 	}
 	frame, resume := (*TerminalState)(nil), lo
 	switch {
+	case pty.laysOutKitty():
+		// This emulator lays out each placement as the client does
+		// (vt.Emulator.ReserveKittyPlacement), so a frame taken after a
+		// command began holds the cursor move and the scroll of it. Given
+		// that frame and the command again, the client laid the image out
+		// twice and its rows ran ahead of every other client's. The client
+		// already has the screen at last, and the stream from there carries
+		// the command whole. With no frame sent yet, the screen goes at its
+		// own position: the rows are right, and the picture comes with the
+		// next attach or redraw.
+		if sent == nil {
+			frame, resume = state, state.Seq
+		}
 	case only:
 		frame, resume = state, from
 	case from < lo && sent != nil:
@@ -279,6 +292,15 @@ func (d *Daemon) framePassedGraphics(cs *connState, pty *PTY, sub *ptySubscriber
 		sub.sent.Store(resume)
 	}
 	return resume, true
+}
+
+// laysOutKitty reports whether the pane's emulator lays out a kitty
+// placement in its grid, as the client's does. The ghostty backend does not.
+func (p *PTY) laysOutKitty() bool {
+	p.terminalMu.RLock()
+	defer p.terminalMu.RUnlock()
+	_, ok := p.terminal.(interface{ ReserveKittyPlacement(*vt.KittyCommand) })
+	return ok
 }
 
 // graphicsSince is gfxScanner.spanSince for the pane's stream.
