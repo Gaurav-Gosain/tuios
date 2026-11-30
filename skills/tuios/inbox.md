@@ -75,7 +75,9 @@ While that machine's link is down it ends in `[unreachable, seen 5m ago]`.
   grouped by what each needs: Needs you, Ready for review, Working, Idle,
   Settled. The person can settle you (put you away until you need them).
   You come back by yourself when you ask, fail, finish a turn or mail them.
-  `list-agents` shows `settled`. You cannot settle yourself or another agent.
+  `list-agents` shows `settled` while you are on the Settled shelf. An agent
+  at rest for more than an hour is on it too. You cannot settle yourself or
+  another agent.
   Your row shows your state, how long you have been in it, and what you do
   now. Report your state as it changes; that view is drawn from it.
 - A pane marked with `tuios set-agent-quiet -w NAME` is a background worker. It

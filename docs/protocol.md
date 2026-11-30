@@ -381,7 +381,9 @@ working.
 `unsettle`, which name a pane with `session` and `window` (see
 [mark-attention](#mark-attention)). What changes for an existing caller:
 
-- `get-agent-state` and every `list-agents` entry gain `settled`. The synced
+- `get-agent-state` and every `list-agents` entry gain `settled`. It is true
+  while the agent is on the Settled shelf: the person settled it, or it has
+  rested for more than an hour. The synced
   window state and the session listing's window rows gain `agent_settled`,
   omitted when false and taken from the daemon's own state on every client
   push. A row of another machine's agents (`list-hosts` with agents) carries

@@ -3603,7 +3603,9 @@ before. That needs no settle and no timer: the agents view compares the time
 of the state with the clock it already ticks while it is open.
 
 The settle is the daemon's, a field on the pane (`agent_settled` in the
-window state, `settled` in `list-agents` and `get-agent-state`). Every client
+window state). `settled` in `list-agents` and `get-agent-state` says that
+the agent is on the Settled shelf: the person settled it, or it has rested
+for more than an hour, by the rule the agents view uses. Every client
 draws the same shelf: a second terminal, `tuios-web`, and the agents view of
 another machine linked with `tuios hosts`. The rail folds a settled agent
 into its `+N at rest` line. Only the person can settle, with

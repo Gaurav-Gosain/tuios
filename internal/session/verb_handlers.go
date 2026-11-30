@@ -2452,8 +2452,10 @@ func (d *Daemon) verbGetAgentState(cs *connState, params json.RawMessage) (any, 
 		// draft_held is true while the person's draft in the input box
 		// holds the next queued message.
 		"draft_held": w.AgentDraftHeld,
-		// settled says the person put the agent away (agent_settle.go).
-		"settled": w.AgentSettled,
+		// settled says the agent sits on the Settled shelf: the person put
+		// it away, or it has rested past AgentSettleAfter. list-agents
+		// answers the same (agent_settle.go).
+		"settled": IsAgentSettled(w.ShownAgentState().Name(), !sess.finishedUnread(&w), w.AgentStateAt, w.AgentSettled, time.Now().UnixNano()),
 		// subagents is how many subagents the pane's agent is running, as
 		// its hooks reported them; meta's subagents key says the same in
 		// words.
