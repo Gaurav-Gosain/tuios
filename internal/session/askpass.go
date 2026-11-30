@@ -135,7 +135,7 @@ func (d *Daemon) verbAskpass(cs *connState, params json.RawMessage) (any, *verbE
 	}
 	wait := askpassDefaultWait
 	if p.Timeout > 0 {
-		wait = min(time.Duration(p.Timeout)*time.Millisecond, maxAskWait)
+		wait = min(time.Duration(p.Timeout)*time.Millisecond, MaxAskWait)
 	}
 	if cs == nil || cs.viaLink || !d.agentsEnabled() {
 		return nil, askpassRefused("askpass asks in the Inbox of this machine: it is refused over a link and with the agent features off")
