@@ -44,16 +44,11 @@ const MaxSequence = 2048
 // asks for.
 const MaxArgv = 64
 
-// maxHeld is the longest payload Parse reads at all. A longer one is treated
-// as a report the parser could not hold, which is ignored, so a flood of long
-// sequences costs no hash.
 const maxHeld = 16 << 10
 
 // Window is how far a report's time may be from the terminal's clock.
 const Window = 60 * time.Second
 
-// tokenBytes is the randomness in a token: 24 bytes are 32 characters of
-// base64url, 192 bits.
 const tokenBytes = 24
 
 // NewToken returns a fresh token of 32 characters of [A-Za-z0-9_-] from the
@@ -251,21 +246,16 @@ func Parse(payload []byte, token string, now time.Time) Result {
 		res.Reason = "not exactly one of argv and clear"
 		return res
 	case res.Message.Clear && res.Message.Cwd != "":
-		// A clear carries nothing else that means anything. The cwd is
-		// dropped rather than refused: the rules name no conflict for it.
 		res.Message.Cwd = ""
 	}
 	res.Outcome, res.Reason = Accepted, ""
 	return res
 }
 
-// maxPID is the largest pid Parse names as an owner. A larger one is a pid
-// the terminal cannot represent, which the specification reads as no owner.
 const maxPID = 1<<31 - 1
 
 func ignored(why string) Result { return Result{Outcome: Ignored, Reason: why} }
 
-// firstValue is the value of the first pair with key k.
 func firstValue(pairs []string, k string) (string, bool) {
 	for _, p := range pairs {
 		if key, v, ok := strings.Cut(p, "="); ok && key == k {
@@ -275,7 +265,6 @@ func firstValue(pairs []string, k string) (string, bool) {
 	return "", false
 }
 
-// count is how many pairs have key k.
 func count(pairs []string, k string) int {
 	n := 0
 	for _, p := range pairs {
@@ -286,7 +275,6 @@ func count(pairs []string, k string) int {
 	return n
 }
 
-// positive reads [1-9][0-9]* into an int64.
 func positive(s string) (int64, bool) {
 	if s == "" || s[0] < '1' || s[0] > '9' {
 		return 0, false
@@ -300,8 +288,6 @@ func positive(s string) (int64, bool) {
 	return n, err == nil
 }
 
-// decodeArgv reads the argv value: base64 elements joined by ",". The first
-// is a bare command name that does not start with -, or an absolute path.
 func decodeArgv(v string) ([]string, string) {
 	parts := strings.Split(v, ",")
 	if len(parts) > MaxArgv {
@@ -328,9 +314,6 @@ func decodeArgv(v string) ([]string, string) {
 	return argv, ""
 }
 
-// decodeText decodes one base64 element of argv or cwd: standard base64,
-// padding optional but right when present, UTF-8 text with no control
-// characters.
 func decodeText(p string) (string, bool) {
 	enc := base64.RawStdEncoding
 	if strings.Contains(p, "=") {
@@ -349,8 +332,6 @@ func decodeText(p string) (string, bool) {
 	return s, true
 }
 
-// checkNeed reads a need value: key names joined by ",", each one this
-// package implements.
 func checkNeed(v string) string {
 	for k := range strings.SplitSeq(v, ",") {
 		if !validKey(k) {

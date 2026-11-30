@@ -8,8 +8,6 @@ import (
 	"time"
 )
 
-// specReporter reports as the specification's examples do: the dummy token,
-// time 1795543200, and the pid given.
 func specReporter(pid int, out *strings.Builder) *Reporter {
 	return &Reporter{Token: "dummy-token-replace-me", PID: pid, Out: out,
 		Now: func() time.Time { return time.Unix(1795543200, 0) }}

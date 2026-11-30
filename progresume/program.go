@@ -59,8 +59,6 @@ func (r *Reporter) send(rep Message) error {
 	t := now()
 	rep.PID, rep.Time = r.PID, t.Unix()
 	seq := Sequence(rep, r.Token)
-	// The report is checked as a terminal would check it, so a program finds
-	// out here that a report breaks a rule, and not by a missing resume.
 	if res := Parse([]byte(seq[2:len(seq)-2]), r.Token, t); res.Outcome != Accepted {
 		return fmt.Errorf("%w: %s", ErrInvalid, res.Reason)
 	}
@@ -74,9 +72,6 @@ var (
 	envErr      error
 )
 
-// fromEnv is the Reporter of this process. The first call reads the token
-// and removes it from the environment, so no process this one starts can
-// report in its place.
 func fromEnv() (*Reporter, error) {
 	envOnce.Do(func() {
 		tok := os.Getenv(TokenEnv)

@@ -9,9 +9,6 @@ import (
 	"unicode/utf8"
 )
 
-// The examples of the specification, revision 0.5, with its token and its
-// real macs. A terminal that reads them differently is not interoperable,
-// which is why this test is kept beside the end-to-end ones.
 const specToken = "dummy-token-replace-me"
 
 var specNow = time.Unix(1795543200, 0)
@@ -41,7 +38,6 @@ func TestSpecExamples(t *testing.T) {
 		}
 	}
 
-	// The table of invalid reports. M is the right mac of the keys before it.
 	signed := func(body string) string { return "7577;" + body + ":mac=" + Mac(body, specToken) }
 	T := strconv.FormatInt(specNow.Unix(), 10)
 	invalid := []struct {
@@ -57,7 +53,6 @@ func TestSpecExamples(t *testing.T) {
 		{"argv and clear", signed("pid=74877:time=" + T + ":argv=bnZpbQ==:clear=1"), Rejected},
 		{"relative cwd", signed("pid=74877:time=" + T + ":argv=bnZpbQ==:cwd=cHJvamVjdA=="), Rejected},
 		{"need later", signed("pid=74877:time=" + T + ":argv=bnZpbQ==:need=later"), Rejected},
-		// And the rules the table does not spell out.
 		{"empty argv", signed("pid=74877:time=" + T + ":argv="), Rejected},
 		{"wrong padding", signed("pid=74877:time=" + T + ":argv=bnZpbQ="), Rejected},
 		{"repeated key", signed("pid=74877:time=" + T + ":argv=bnZpbQ==:argv=bnZpbQ=="), Rejected},
@@ -80,8 +75,6 @@ func TestSpecExamples(t *testing.T) {
 		}
 	}
 
-	// The limits: a report at the limit is read, one argv element more or a
-	// byte more is not.
 	argv := slices.Repeat([]string{"x"}, MaxArgv)
 	payload := []byte(trimSeq(Sequence(Message{PID: 1, Time: specNow.Unix(), Argv: argv}, specToken)))
 	if res := Parse(payload, specToken, specNow); res.Outcome != Accepted {
@@ -102,8 +95,6 @@ func TestSpecExamples(t *testing.T) {
 	}
 }
 
-// padTo is a valid report payload whose sequence, the opener and a BEL
-// included, is total bytes long. An unknown key holds the padding.
 func padTo(total int) []byte {
 	base := "pid=1:time=" + strconv.FormatInt(specNow.Unix(), 10) + ":argv=eA==:z="
 	pad := total - (len("\x1b]") + len("7577;") + len(base) + len(":mac=") + 64 + len("\a"))
@@ -111,7 +102,6 @@ func padTo(total int) []byte {
 	return []byte("7577;" + body + ":mac=" + Mac(body, specToken))
 }
 
-// trimSeq is the payload of a sequence Sequence made: no opener, no ST.
 func trimSeq(seq string) string {
 	return strings.TrimSuffix(strings.TrimPrefix(seq, "\x1b]"), "\x1b\\")
 }
@@ -151,8 +141,6 @@ func FuzzParse(f *testing.F) {
 		if res.Outcome == Accepted {
 			checkAccepted(t, payload, res.Message)
 		}
-		// A report this package writes reads back as written, when its
-		// values are ones a report can carry.
 		r := Message{PID: 4242, Time: specNow.Unix(), Argv: []string{"prog", arg, ""}, Cwd: cwd, Clear: clear}
 		if clear {
 			r.Argv, r.Cwd = nil, ""
@@ -171,7 +159,6 @@ func FuzzParse(f *testing.F) {
 	})
 }
 
-// checkAccepted holds an accepted report to the rules a resume relies on.
 func checkAccepted(t *testing.T, payload []byte, r Message) {
 	t.Helper()
 	body := strings.TrimPrefix(string(payload), "7577;")
@@ -204,8 +191,6 @@ func checkAccepted(t *testing.T, payload []byte, r Message) {
 	}
 }
 
-// carriable reports whether s is text a report can carry: UTF-8 with no
-// control characters.
 func carriable(s string) bool {
 	if !utf8.ValidString(s) {
 		return false

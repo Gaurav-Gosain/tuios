@@ -28,13 +28,9 @@ func main() {
 	}
 	cwd, _ := os.Getwd()
 	err := progresume.Report(append([]string{"resume-wrap"}, args...), cwd)
-	// Only a report that breaks a rule is worth a word. No token or no
-	// terminal means there is nothing to report to.
 	if errors.Is(err, progresume.ErrInvalid) {
 		fmt.Fprintf(os.Stderr, "resume-wrap: the terminal cannot resume %s: %v\n", args[0], err)
 	}
-	// Report took the token out of the environment, also when it sent
-	// nothing.
 	progresume.TakeToken()
 	bin, err := exec.LookPath(args[0])
 	if err != nil {
