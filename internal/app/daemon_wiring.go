@@ -400,7 +400,13 @@ func (m *OS) adoptEmptySessionVersion(state *session.SessionState) {
 	// session with nothing set, so tiling is off.
 	m.WorkspaceLayoutMode = nil
 	m.sessionLayoutMode = ""
+	// The focus and the tiling mode this client was given are the session
+	// just left's. Kept, the [startup] tiling that follows matched the
+	// tiling key of a tiled session left behind, so its push was marked
+	// TilingUnmoved and the daemon kept the new session floating.
+	m.focusGivenSet, m.tilingGivenSet = false, false
 	if state != nil {
+		defer m.noteStateGiven(state)
 		m.AutoTiling = state.AutoTiling
 		// The per-workspace modes are the session's, and kept from the session
 		// just left they followed the client here: the next switch found the
