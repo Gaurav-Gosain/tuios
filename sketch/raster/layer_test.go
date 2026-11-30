@@ -1,8 +1,5 @@
 //go:build !race
 
-// The race detector makes this drawing about ten times slower (29 s), so the
-// test runs without it.
-
 package raster
 
 import (
