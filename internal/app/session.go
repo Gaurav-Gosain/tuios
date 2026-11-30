@@ -707,6 +707,7 @@ func (m *OS) ApplyStateSyncFrom(state *session.SessionState, sourceID string) er
 	}
 
 	zoomRetile := false
+	staleRects := false
 	m.settleSizes(func() {
 		m.applyPopupRects(false)
 		zoomRetile = m.applyZoomState(unzoomed)
@@ -718,10 +719,12 @@ func (m *OS) ApplyStateSyncFrom(state *session.SessionState, sourceID string) er
 		case !tilingWasOn && m.AutoTiling:
 			m.settleBorderMode(m.CurrentWorkspace)
 		}
-		if m.AutoTiling && len(m.Windows) > 0 && len(created) == 0 && len(removed) == 0 &&
-			(geometryChanged || workspaceRetile || zoomRetile || treeRetile || masterRetile || sidebarRetile ||
-				m.tiledLayoutStale() || (treeOps && m.bspRectsOffTree())) {
-			m.TileAllWindows()
+		if m.AutoTiling && len(m.Windows) > 0 && len(created) == 0 && len(removed) == 0 {
+			retile := geometryChanged || workspaceRetile || zoomRetile || treeRetile || masterRetile || sidebarRetile
+			staleRects = !retile && (m.tiledLayoutStale() || (treeOps && m.bspRectsOffTree()))
+			if retile || staleRects {
+				m.TileAllWindows()
+			}
 		}
 		if sidebarRetile && !m.AutoTiling {
 			m.ClampWindowsToView()
@@ -735,6 +738,17 @@ func (m *OS) ApplyStateSyncFrom(state *session.SessionState, sourceID string) er
 		}
 	}
 	if stripMoved && m.AutoTiling && m.UseScrollingLayout {
+		m.SyncStateToDaemon()
+	}
+	// The same for rectangles the retile above found stale in a state the
+	// daemon sent on its own account: it holds a layout this client does not
+	// draw, and every broadcast it makes would hand it back and resize the
+	// shells to it, until something else pushed. Never for a peer's push,
+	// which is that peer's layout (see TestApplyingAPeerSyncPushesNothingBack),
+	// nor on another reason to retile, which can be a peer's tree op ahead of
+	// its push. A layout the retile only confirmed is not sent: a zoom reads as
+	// stale on every sync.
+	if staleRects && !fromPeer && m.laidOutOffState(incomingByID) {
 		m.SyncStateToDaemon()
 	}
 

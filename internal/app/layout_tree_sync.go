@@ -6,6 +6,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
 func (m *OS) treeOpsOn() bool {
@@ -161,13 +162,37 @@ func (m *OS) bspRectsOffTree() bool {
 		if !ok {
 			return true
 		}
-		x, y, width, height := m.dragSlotOf(w)
-		for _, anim := range m.Animations {
-			if anim != nil && anim.Window == w && !anim.Complete {
-				x, y, width, height = anim.EndX, anim.EndY, anim.EndWidth, anim.EndHeight
-			}
+		if x, y, width, height := m.layoutSlotOf(w); x != rect.X || y != rect.Y || width != rect.W || height != rect.H {
+			return true
 		}
-		if x != rect.X || y != rect.Y || width != rect.W || height != rect.H {
+	}
+	return false
+}
+
+// layoutSlotOf is where the layout has a pane: the slot a drag left, and for a
+// pane on its way somewhere, where it is going.
+func (m *OS) layoutSlotOf(w *terminal.Window) (x, y, width, height int) {
+	x, y, width, height = m.dragSlotOf(w)
+	for _, anim := range m.Animations {
+		if anim != nil && anim.Window == w && !anim.Complete {
+			x, y, width, height = anim.EndX, anim.EndY, anim.EndWidth, anim.EndHeight
+		}
+	}
+	return x, y, width, height
+}
+
+// laidOutOffState reports whether a tiled pane on screen is laid out somewhere
+// other than the rectangle byID, a state's windows by ID, gives it.
+func (m *OS) laidOutOffState(byID map[string]*session.WindowState) bool {
+	for _, w := range m.Windows {
+		if w == nil || w.Workspace != m.CurrentWorkspace || w.Minimized || w.IsFloating {
+			continue
+		}
+		ws := byID[w.ID]
+		if ws == nil {
+			continue
+		}
+		if x, y, width, height := m.layoutSlotOf(w); x != ws.X || y != ws.Y || width != ws.Width || height != ws.Height {
 			return true
 		}
 	}
