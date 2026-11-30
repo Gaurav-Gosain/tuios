@@ -101,8 +101,9 @@ func splitAPC(t *testing.T, out []byte) [][]byte {
 // replayHost is an independent reference kitty host holding one image, so
 // patches can be applied to it exactly as a kitty terminal would apply them.
 // It implements only the protocol slice the damage path emits: a=f edits of
-// the root frame (r=1), chunked with m=1, applied with X=1 overwrite or X=0
-// alpha blend. It is written from the kitty spec rather than sharing code
+// a frame (r=N), a=f that adds a frame over a copy of another (c=N), chunked
+// with m=1, applied with X=1 overwrite or X=0 alpha blend, a=c copies of a
+// whole frame onto another, and a=a switches of the frame on screen. It is written from the kitty spec rather than sharing code
 // with the patch builder, so the round trip is checked against a second
 // reading of the protocol, not against the code under test.
 type replayHost struct {
@@ -120,6 +121,21 @@ type replayImage struct {
 	Height int
 	Format vt.KittyGraphicsFormat
 	Data   []byte
+	// Extra are the frames after the root frame, and Shown the number of
+	// the frame on screen, 1 for the root frame.
+	Extra [][]byte
+	Shown int
+}
+
+// frame returns the pixels of frame n, 1 for the root frame, or nil.
+func (img *replayImage) frame(n int) []byte {
+	switch {
+	case n == 1:
+		return img.Data
+	case n >= 2 && n-2 < len(img.Extra):
+		return img.Extra[n-2]
+	}
+	return nil
 }
 
 func newReplayHost(id uint32, format vt.KittyGraphicsFormat, width, height int, data []byte) *replayHost {
@@ -131,13 +147,17 @@ func newReplayHost(id uint32, format vt.KittyGraphicsFormat, width, height int, 
 	}}
 }
 
-// image returns what the host now holds under this id.
+// image returns what the host now shows under this id: the frame on screen.
 func (h *replayHost) image(t *testing.T) *replayImage {
 	t.Helper()
 	if h.img == nil {
 		t.Fatalf("host no longer holds image %d at all", h.id)
 	}
-	return h.img
+	shown := *h.img
+	if data := h.img.frame(max(h.img.Shown, 1)); data != nil {
+		shown.Data = data
+	}
+	return &shown
 }
 
 func (h *replayHost) handle(cmd *vt.KittyCommand) error {
@@ -151,7 +171,29 @@ func (h *replayHost) handle(cmd *vt.KittyCommand) error {
 		h.pendingCmd, h.pendingData = nil, nil
 		return h.applyFrameEdit(&full)
 	}
-	if cmd.Action != vt.KittyActionFrame {
+	switch cmd.Action {
+	case vt.KittyActionFrame:
+	case vt.KittyActionCompose:
+		// r is the source frame and c the destination, the whole image.
+		if h.img == nil || cmd.ImageID != h.id {
+			return fmt.Errorf("ENOENT: image %d not found", cmd.ImageID)
+		}
+		src, dst := h.img.frame(cmd.Rows), h.img.frame(cmd.Columns)
+		if src == nil || dst == nil {
+			return fmt.Errorf("ENOENT: no frame %d or %d", cmd.Rows, cmd.Columns)
+		}
+		copy(dst, src)
+		return nil
+	case vt.KittyActionAnimation:
+		if h.img == nil || cmd.ImageID != h.id {
+			return fmt.Errorf("ENOENT: image %d not found", cmd.ImageID)
+		}
+		if h.img.frame(cmd.Columns) == nil {
+			return fmt.Errorf("no frame %d to show", cmd.Columns)
+		}
+		h.img.Shown = cmd.Columns
+		return nil
+	default:
 		return fmt.Errorf("unsupported action %c", cmd.Action)
 	}
 	if cmd.More {
@@ -164,20 +206,31 @@ func (h *replayHost) handle(cmd *vt.KittyCommand) error {
 	return h.applyFrameEdit(cmd)
 }
 
-// applyFrameEdit applies one complete a=f to the root frame. In a=f, r names
-// the target frame, x/y the destination offset, s/v the source rectangle, and
-// X=1 means overwrite rather than blend.
+// applyFrameEdit applies one complete a=f. In a=f, r names the target frame,
+// or with no r, c names the frame a new frame starts as a copy of; x/y the
+// destination offset, s/v the source rectangle, and X=1 means overwrite
+// rather than blend.
 func (h *replayHost) applyFrameEdit(cmd *vt.KittyCommand) error {
 	if h.img == nil || cmd.ImageID != h.id {
 		return fmt.Errorf("ENOENT: image %d not found", cmd.ImageID)
 	}
-	if cmd.Rows != 1 {
-		return fmt.Errorf("only root-frame edits are supported (r=%d)", cmd.Rows)
+	target := h.img.frame(cmd.Rows)
+	if cmd.Rows == 0 {
+		base := h.img.frame(cmd.Columns)
+		if base == nil {
+			return fmt.Errorf("a new frame needs a base frame here (c=%d)", cmd.Columns)
+		}
+		target = append([]byte(nil), base...)
+		h.img.Extra = append(h.img.Extra, target)
+	}
+	if target == nil {
+		return fmt.Errorf("ENOENT: no frame %d", cmd.Rows)
 	}
 	if cmd.Compression != vt.KittyCompressionNone {
 		return fmt.Errorf("compressed patches are not supported")
 	}
 	img := h.img
+	data := target
 	bpp := rawBytesPerPixel(img.Format)
 	if bpp == 0 {
 		return fmt.Errorf("image format %d is not raw pixels", img.Format)
@@ -207,11 +260,11 @@ func (h *replayHost) applyFrameEdit(cmd *vt.KittyCommand) error {
 		so := row * srcStride
 		do := (dstY+row)*dstStride + dstX*bpp
 		if overwrite && srcBPP == bpp {
-			copy(img.Data[do:do+srcStride], cmd.Data[so:so+srcStride])
+			copy(data[do:do+srcStride], cmd.Data[so:so+srcStride])
 			continue
 		}
 		for col := range srcW {
-			replayBlendPixel(img.Data[do+col*bpp:], bpp, cmd.Data[so+col*srcBPP:], srcBPP, overwrite)
+			replayBlendPixel(data[do+col*bpp:], bpp, cmd.Data[so+col*srcBPP:], srcBPP, overwrite)
 		}
 	}
 	return nil
@@ -328,7 +381,7 @@ func TestBitmapPatchRoundTripReproducesFrame(t *testing.T) {
 			},
 		},
 		{
-			name: "geometry off the grid", width: 37, height: 13, format: vt.KittyFormatRGBA,
+			name: "geometry off the grid", width: 69, height: 29, format: vt.KittyFormatRGBA,
 			mutate: func(b []byte, w, h, bpp int) {
 				paintRect(b, w, bpp, 33, 9, 4, 4, 9)
 				paintRect(b, w, bpp, 1, 0, 2, 2, 10)
@@ -427,6 +480,11 @@ func TestBitmapWidePatchIsNeverChunked(t *testing.T) {
 		params, payload, ok := strings.Cut(strings.TrimSuffix(
 			strings.TrimPrefix(string(seq), "\x1b_G"), "\x1b\\"), ";")
 		if !ok {
+			// The frame copy and the frame switch around the edits carry no
+			// pixels.
+			if strings.HasPrefix(params, "a=c,") || strings.HasPrefix(params, "a=a,") {
+				continue
+			}
 			t.Fatalf("patch %d has no payload separator: %q", i, seq)
 		}
 		keys := strings.Split(params, ",")

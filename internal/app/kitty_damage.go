@@ -44,6 +44,12 @@ const (
 	// that quietly dropped the image (kitty enforces a storage quota) is not
 	// left patching something that is no longer there.
 	resyncAfterPatches = 240
+	// maxPatchesPerFrame is the most frame edits one frame may take. Each
+	// edit costs the host about as much as a whole frame: kitty reads the
+	// frame back out of its store, draws the rectangle into it and stores the
+	// whole frame again. A frame that needs more edits than this goes whole,
+	// which the host decodes once.
+	maxPatchesPerFrame = 32
 	// maxFullFallbacks is how many frames in a row may fail to patch before
 	// the image is written off as undiffable. A video whose every frame
 	// changes everywhere should go back to the delivery path built for large
@@ -76,6 +82,12 @@ type bitmapCache struct {
 	// fullRuns counts whole frames sent in a row where a patch was hoped for.
 	patches  int
 	fullRuns int
+	// shown is the host frame the placement shows: 1, the image's root
+	// frame, or 2, the frame tuios adds to draw a frame of several edits off
+	// screen. backFrame says frame 2 exists on the host. A whole
+	// transmission replaces every frame, so it sets shown back to 1.
+	shown     int
+	backFrame bool
 }
 
 // bitmapUpdate says what emitBitmap decided to do with a frame.
@@ -155,17 +167,77 @@ func (kp *KittyPassthrough) emitBitmap(
 	}
 
 	rects := splitPatchRects(damageRects(prev.data, raw, width, height, bpp), bpp)
-	if len(rects) == 0 {
+	if len(rects) == 0 || len(rects) > maxPatchesPerFrame ||
+		2*patchBytes(rects, bpp) > len(raw) {
 		kp.rememberBitmap(windowID, hostID, format, width, height, raw, false)
 		return bitmapFull
 	}
 
-	for _, r := range rects {
-		kp.pendingOutput = append(kp.pendingOutput,
-			buildFramePatch(hostID, format, raw, width, bpp, r)...)
-	}
+	kp.pendingOutput = appendFramePatches(kp.pendingOutput, prev, hostID, format, raw, width, bpp, rects)
 	kp.rememberBitmap(windowID, hostID, format, width, height, raw, true)
 	return bitmapPatched
+}
+
+// patchBytes is the pixel data a set of patches carries.
+func patchBytes(rects []damageRect, bpp int) int {
+	n := 0
+	for _, r := range rects {
+		n += r.w * r.h * bpp
+	}
+	return n
+}
+
+// appendFramePatches writes rects as frame edits so the host shows the new
+// frame whole or not at all.
+//
+// kitty applies an edit of the frame on screen at once, inside a
+// synchronized update too: the update keeps the old cells on screen, but the
+// picture it keeps shares its texture with the live image. A frame of several
+// edits was shown with some of them applied. So one edit goes onto the frame
+// on screen, and more than one go onto a second frame off screen, which is
+// then shown in one step. That frame starts as a copy of the one on screen
+// (a=c), and the two frames swap roles on each frame.
+func appendFramePatches(
+	out []byte,
+	entry *bitmapCache,
+	hostID uint32,
+	format vt.KittyGraphicsFormat,
+	raw []byte,
+	width, bpp int,
+	rects []damageRect,
+) []byte {
+	shown := max(entry.shown, 1)
+	if len(rects) == 1 {
+		return append(out, buildFramePatch(hostID, format, raw, width, bpp, rects[0], shown)...)
+	}
+	back := 3 - shown
+	if back == 2 && !entry.backFrame {
+		// The first edit makes frame 2, drawn over a copy of frame 1.
+		out = append(out, buildFramePatch(hostID, format, raw, width, bpp, rects[0], 0)...)
+		rects = rects[1:]
+		entry.backFrame = true
+	} else {
+		out = fmt.Appendf(out, "\x1b_Ga=c,i=%d,r=%d,c=%d,C=1,q=2\x1b\\", hostID, shown, back)
+	}
+	for _, r := range rects {
+		out = append(out, buildFramePatch(hostID, format, raw, width, bpp, r, back)...)
+	}
+	entry.shown = back
+	return fmt.Appendf(out, "\x1b_Ga=a,i=%d,c=%d,q=2\x1b\\", hostID, back)
+}
+
+// showRootFrames puts frame 1 back on screen for every image of the window
+// that shows frame 2, with frame 2's pixels. A guest that edits its images
+// itself names frame 1 as the one on screen. Callers hold kp.mu.
+func (kp *KittyPassthrough) showRootFrames(windowID string) {
+	for hostID, entry := range kp.lastBitmap[windowID] {
+		if entry.shown != 2 {
+			continue
+		}
+		kp.pendingOutput = fmt.Appendf(kp.pendingOutput,
+			"\x1b_Ga=c,i=%d,r=2,c=1,C=1,q=2\x1b\\\x1b_Ga=a,i=%d,c=1,q=2\x1b\\", hostID, hostID)
+		entry.shown = 1
+	}
 }
 
 // forwardAnimation passes a guest's a=f / a=a / a=c through to the host,
@@ -199,6 +271,7 @@ func (kp *KittyPassthrough) forwardAnimation(cmd *vt.KittyCommand, rawData []byt
 
 	// The edit changes pixels the host holds, and it is the guest that knows
 	// what they now are, so our own record of that bitmap is stale.
+	kp.showRootFrames(windowID)
 	kp.forgetBitmaps(windowID, 0)
 	kp.pendingOutput = append(kp.pendingOutput, out...)
 
@@ -443,6 +516,7 @@ func (kp *KittyPassthrough) rememberBitmap(
 	case patched:
 		entry.patches++
 		entry.fullRuns = 0
+		return
 	case sameGeometry:
 		entry.patches = 0
 		entry.fullRuns++
@@ -452,6 +526,7 @@ func (kp *KittyPassthrough) rememberBitmap(
 		entry.patches = 0
 		entry.fullRuns = 0
 	}
+	entry.shown, entry.backFrame = 1, false
 }
 
 // forgetBitmaps drops the cached bitmaps for a window, or for one image in it
@@ -554,17 +629,17 @@ func splitPatchRects(rects []damageRect, bpp int) []damageRect {
 	return out
 }
 
-// buildFramePatch writes one damage rectangle as an a=f edit of the image's
-// root frame. r=1 names that frame, which is the bitmap the placement already
-// shows, and X=1 overwrites rather than blends, so the patch is exactly the
-// new pixels. No placement is emitted: the host repaints what is already
-// placed.
+// buildFramePatch writes one damage rectangle as an a=f edit of a frame of
+// the image, or, with frame 0, as a new frame drawn over a copy of frame 1.
+// X=1 overwrites rather than blends, so the patch is exactly the new pixels.
+// No placement is emitted: the host repaints what is already placed.
 func buildFramePatch(
 	hostID uint32,
 	format vt.KittyGraphicsFormat,
 	raw []byte,
 	width, bpp int,
 	r damageRect,
+	frame int,
 ) []byte {
 	stride := width * bpp
 	rowBytes := r.w * bpp
@@ -582,8 +657,12 @@ func buildFramePatch(
 		return nil
 	}
 	var out bytes.Buffer
-	fmt.Fprintf(&out, "\x1b_Ga=f,i=%d,r=1,X=1,f=%d,s=%d,v=%d,x=%d,y=%d,q=2;",
-		hostID, format, r.w, r.h, r.x, r.y)
+	target := fmt.Sprintf("r=%d", frame)
+	if frame == 0 {
+		target = "c=1"
+	}
+	fmt.Fprintf(&out, "\x1b_Ga=f,i=%d,%s,X=1,f=%d,s=%d,v=%d,x=%d,y=%d,q=2;",
+		hostID, target, format, r.w, r.h, r.x, r.y)
 	out.WriteString(base64.StdEncoding.EncodeToString(pixels))
 	out.WriteString("\x1b\\")
 	return out.Bytes()
