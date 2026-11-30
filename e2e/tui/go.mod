@@ -67,7 +67,7 @@ require (
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	tuios.dev/acp v0.0.0-20261130094043-6ac74451a826 // indirect
-	tuios.dev/harness v0.0.0-20261130174738-3fade7d25ac0 // indirect
+	tuios.dev/harness v0.0.0-20261130181233-90eaea9b59ff // indirect
 	tuios.dev/loom v0.2.3-0.20261130094120-9bdf31caee62 // indirect
 	tuios.dev/plot v0.2.3-0.20261130094042-3c9169ea5843 // indirect
 	tuios.dev/progresume v0.0.0-20261130094044-7fef5c828482 // indirect
