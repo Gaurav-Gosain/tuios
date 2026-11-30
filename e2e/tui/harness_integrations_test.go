@@ -2108,9 +2108,15 @@ func TestAgentReportOnlyFromTheHarnessInThePane(t *testing.T) {
 	checkUntouched("the claim of the pane's shell")
 
 	// The positive half: the same harness and hook, run from the pane's shell.
+	// The stand-in harness stays in the pane until the test releases it with
+	// a newline, as a real harness stays after its hook returns. Once it
+	// exits the daemon lapses its report on a pane at its shell, by design
+	// (agent_detect.go), and a sweep between the reads below would take the
+	// pane off list-agents.
 	explain := filepath.Join(base, "inside-explain.json")
+	hook := quote(tuiosBin) + " agent-hook claude-code --timeout 10s --explain 2>" + quote(explain) + "; printf '%s-%s\\n' INSIDE DONE; read -r _ </dev/tty"
 	line := "printf '%s' '" + `{"hook_event_name":"UserPromptSubmit","session_id":"own-1","prompt":"in the pane"}` + "' | " +
-		standInEnv + "=harness " + quote(self) + " " + quote(tuiosBin) + " agent-hook claude-code --timeout 10s --explain 2>" + quote(explain) + "; printf '%s-%s\\n' INSIDE DONE\n"
+		standInEnv + "=harness " + quote(self) + " sh -c " + quote(hook) + "; printf '%s-%s\\n' INSIDE FREE\n"
 	if out, err := tuiosCLI(t, base, "send-text", "-s", session, line); err != nil {
 		t.Fatalf("send-text: %v\n%s", err, out)
 	}
@@ -2135,6 +2141,10 @@ func TestAgentReportOnlyFromTheHarnessInThePane(t *testing.T) {
 	if _, listed := paneHarness(t, base, session)[win]; !listed {
 		t.Error("list-agents does not list the pane its own harness reported")
 	}
+	if out, err := tuiosCLI(t, base, "send-text", "-s", session, "\n"); err != nil {
+		t.Fatalf("send-text: %v\n%s", err, out)
+	}
+	waitCapture(t, base, session, "0", "INSIDE-FREE")
 
 	// A pane chosen with --window by a harness whose environment names no pane
 	// is the caller's choice, as the suite's other hook tests make it, and is
