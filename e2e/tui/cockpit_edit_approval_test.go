@@ -3,7 +3,6 @@ package tuie2e
 import (
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/Gaurav-Gosain/tuitest"
 )
@@ -47,7 +46,7 @@ func TestCockpitHeldEditIsReviewedInThePane(t *testing.T) {
 	if text := term.Screen().Text(); strings.Contains(text, "Allow once") || strings.Contains(text, "a allow") {
 		t.Fatalf("ASSERTION: the edit's card offers an allow\n%s", term.Snapshot())
 	}
-	time.Sleep(answerSettle)
+	pause(t, "a key pressed before the card settles may not reach it", answerSettle)
 	for _, key := range []string{"a", "1"} {
 		if err := term.SendKeys(key); err != nil {
 			t.Fatalf("%s: %v", key, err)
@@ -55,7 +54,7 @@ func TestCockpitHeldEditIsReviewedInThePane(t *testing.T) {
 		if err := term.WaitForText("Review this edit in the pane. Enter opens the pane.", uiTimeout); err != nil {
 			t.Fatalf("ASSERTION: %s on a held edit did not say where to review it: %v\n%s", key, err, term.Snapshot())
 		}
-		time.Sleep(answerSettle)
+		pause(t, "a wrong answer would reach the daemon within this time", answerSettle)
 		if n := heldApprovals(t, base, "api"); n != 1 {
 			t.Fatalf("ASSERTION: %s answered a held edit: %d held", key, n)
 		}

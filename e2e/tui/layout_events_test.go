@@ -77,7 +77,7 @@ func tileOn(t *testing.T, base, sess string) {
 		if err == nil && strings.Contains(out, `"tiling_mode":"tiling"`) {
 			return
 		}
-		time.Sleep(50 * time.Millisecond)
+		pause(t, "poll again", 50*time.Millisecond)
 	}
 	out, _ := tuiosCLI(t, base, "call", "session-info", `{"session":"`+sess+`"}`)
 	t.Fatalf("tiling never came on:\n%s", out)
@@ -376,7 +376,7 @@ func TestLayoutChangedFollowsASplit(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatalf("the attached client kept the old tree: its first pane is %d wide, was %d\n%s", split(), before.Width, term.Snapshot())
 		}
-		time.Sleep(50 * time.Millisecond)
+		pause(t, "poll again", 50*time.Millisecond)
 	}
 	fmt.Fprintf(&log, "first pane on screen: %d columns, was %d\n", split(), before.Width)
 	saveArtifact(t, term, dir, "after-set-layout-tree")
@@ -411,7 +411,7 @@ func TestLayoutChangedFollowsASplit(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatalf("the attached client did not draw the pane at %d,%d\n%s", at.X, at.Y, term.Snapshot())
 		}
-		time.Sleep(50 * time.Millisecond)
+		pause(t, "poll again", 50*time.Millisecond)
 	}
 	fmt.Fprintf(&log, "first pane's corner on screen at %d,%d\n", at.X, at.Y)
 	saveArtifact(t, term, dir, "after-set-layout-state")
@@ -579,6 +579,6 @@ $T zoom-window -w "$X" --on
 		if time.Now().After(deadline) {
 			t.Fatalf("ASSERTION: the client's layout is not the agent's: agent %+v, logs %+v, tests %+v (share %.2f)", a, l, x, share)
 		}
-		time.Sleep(100 * time.Millisecond)
+		pause(t, "poll again", 100*time.Millisecond)
 	}
 }

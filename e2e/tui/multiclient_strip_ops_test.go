@@ -57,7 +57,7 @@ func stripCols(t *testing.T, base, sess string, panes int) (int, string) {
 			return len(st.Scroll.Columns), sj
 		}
 		last = sj
-		time.Sleep(150 * time.Millisecond)
+		pause(t, "poll again", 150*time.Millisecond)
 	}
 	t.Fatalf("the strip never held still: %s", last)
 	return 0, ""
@@ -231,7 +231,7 @@ func TestAStripKeyReachesThePeer(t *testing.T) {
 			_, sj := daReadStrip(t, base, name)
 			t.Fatalf("scroll_consume on the first client did not reach the session: %s", sj)
 		}
-		time.Sleep(100 * time.Millisecond)
+		pause(t, "poll again", 100*time.Millisecond)
 	}
 	stripPushes(t, base, name, a, b, 4, "after scroll_consume on the first client")
 	if n, sj := stripCols(t, base, name, 4); n != 3 {
@@ -267,7 +267,7 @@ func TestPanesComeAndGoInTheStrip(t *testing.T) {
 			_, sj := daReadStrip(t, base, name)
 			t.Fatalf("the new pane never joined the strip: %s", sj)
 		}
-		time.Sleep(100 * time.Millisecond)
+		pause(t, "poll again", 100*time.Millisecond)
 	}
 	stripCols(t, base, name, 4)
 	requireSameScreens(t, a, b, "after a pane opened")
@@ -284,7 +284,7 @@ func TestPanesComeAndGoInTheStrip(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatalf("the closed pane is still in the strip: %s", sj)
 		}
-		time.Sleep(100 * time.Millisecond)
+		pause(t, "poll again", 100*time.Millisecond)
 	}
 	stripCols(t, base, name, 3)
 	stripPushes(t, base, name, a, b, 3, "after a pane closed")
@@ -339,7 +339,7 @@ func TestAStripColumnWidthHolds(t *testing.T) {
 			_, sj := daReadStrip(t, base, name)
 			t.Fatalf("scroll_cycle_width changed no width the session holds: %s", sj)
 		}
-		time.Sleep(100 * time.Millisecond)
+		pause(t, "poll again", 100*time.Millisecond)
 	}
 	stripPushes(t, base, name, a, b, 3, "after scroll_cycle_width")
 	if p, f := width(); p == p0 && f == f0 {
@@ -443,7 +443,7 @@ func TestStripActionsRunWithATUIAttached(t *testing.T) {
 			if time.Now().After(deadline) {
 				t.Fatalf("%s: %s did not hold: before %s now %s", action, what, bj, nj)
 			}
-			time.Sleep(100 * time.Millisecond)
+			pause(t, "poll again", 100*time.Millisecond)
 		}
 	}
 	changed := func(_, _ daStrip, bj, nj string) bool { return bj != nj }
@@ -481,7 +481,7 @@ func TestStripKeysFromTwoClientsAtOnce(t *testing.T) {
 		deadline := time.Now().Add(uiTimeout)
 		n, sj := stripCols(t, base, name, 6)
 		for n > 4 && time.Now().Before(deadline) {
-			time.Sleep(100 * time.Millisecond)
+			pause(t, "poll again", 100*time.Millisecond)
 			n, sj = stripCols(t, base, name, 6)
 		}
 		fmt.Fprintf(&log, "round %d: two scroll_consume at once: %d columns\n", round, n)
@@ -566,7 +566,7 @@ func TestADaemonRotateSlides(t *testing.T) {
 		if time.Now().After(deadline) {
 			break
 		}
-		time.Sleep(100 * time.Millisecond)
+		pause(t, "poll again", 100*time.Millisecond)
 	}
 	var b strings.Builder
 	var xs []int

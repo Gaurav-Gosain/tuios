@@ -120,7 +120,7 @@ func TestDaemonActionRunsOnceWithATUIAttached(t *testing.T) {
 			if time.Now().After(deadline) {
 				t.Fatalf("%s: %s did not hold: current %d focused %s %+v", action, what, s.Current, s.Focused, s.Windows)
 			}
-			time.Sleep(100 * time.Millisecond)
+			pause(t, "poll again", 100*time.Millisecond)
 		}
 	}
 	step("select_window_1", "the first pane is focused", func(s daState) bool { return s.Focused == first })
@@ -263,7 +263,7 @@ func TestDaemonActionFromAPaneKeepsItsGrants(t *testing.T) {
 			if time.Now().After(deadline) {
 				t.Fatalf("run-command %s in the pane never finished", action)
 			}
-			time.Sleep(150 * time.Millisecond)
+			pause(t, "poll again", 150*time.Millisecond)
 		}
 		got, _ := os.ReadFile(outFile)
 		t.Logf("%s from the pane: %s", action, got)
@@ -316,7 +316,7 @@ func daWait(t *testing.T, base, sess, what string, ok func(daState) bool) daStat
 		if time.Now().After(deadline) {
 			t.Fatalf("%s did not hold: current %d focused %s %+v", what, s.Current, s.Focused, s.Windows)
 		}
-		time.Sleep(100 * time.Millisecond)
+		pause(t, "poll again", 100*time.Millisecond)
 	}
 }
 
@@ -397,7 +397,7 @@ func TestDaemonActionsFromTwoClientsAtOnce(t *testing.T) {
 	for round := range 10 {
 		together(t, a, "m", b, "m")
 		s := daWait(t, base, name, fmt.Sprintf("round %d: two presses of minimize_window", round), func(s daState) bool { return s.minimized() >= 2 })
-		time.Sleep(300 * time.Millisecond)
+		pause(t, "the state must stay as it is", 300*time.Millisecond)
 		if s = daRead(t, base, name); s.minimized() != 2 {
 			t.Fatalf("round %d: %d panes minimized after two presses at once, want 2: %+v", round, s.minimized(), s.Windows)
 		}
@@ -466,7 +466,7 @@ func TestDaemonDirectionActionsRunWithATUIAttached(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatalf("swap_left: the right pane did not move left: %v", g)
 		}
-		time.Sleep(100 * time.Millisecond)
+		pause(t, "poll again", 100*time.Millisecond)
 	}
 	// The pane now on the left is focused: resize_pane_right_5 grows it.
 	w0 := g[right].Width
@@ -476,7 +476,7 @@ func TestDaemonDirectionActionsRunWithATUIAttached(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatalf("resize_pane_right_5: the focused pane is %d wide, was %d", g[right].Width, w0)
 		}
-		time.Sleep(100 * time.Millisecond)
+		pause(t, "poll again", 100*time.Millisecond)
 	}
 	requireOneLayout(t, base, name, a, b, 2, "after the direction actions")
 
@@ -550,10 +550,10 @@ func TestDaemonResizeFromTwoClientsAtOnce(t *testing.T) {
 		deadline := time.Now().Add(uiTimeout)
 		now := daRootRatio(t, base, name)
 		for now < want-step/2 && time.Now().Before(deadline) {
-			time.Sleep(100 * time.Millisecond)
+			pause(t, "poll again", 100*time.Millisecond)
 			now = daRootRatio(t, base, name)
 		}
-		time.Sleep(300 * time.Millisecond)
+		pause(t, "the state must stay as it is", 300*time.Millisecond)
 		now = daRootRatio(t, base, name)
 		fmt.Fprintf(&log, "round %d: root ratio %.4f -> %.4f (want %.4f)\n", round, ratio, now, want)
 		if now < want-step/2 || now > want+step/2 {
@@ -622,7 +622,7 @@ func TestDaemonLayoutActionsRunWithATUIAttached(t *testing.T) {
 			if time.Now().After(deadline) {
 				t.Fatalf("%s: %s did not hold: before %+v now %+v", action, what, before, now)
 			}
-			time.Sleep(100 * time.Millisecond)
+			pause(t, "poll again", 100*time.Millisecond)
 		}
 	}
 	step("rotate_split", "the tree changed", func(b, n daLayout) bool { return string(n.Tree) != string(b.Tree) })
@@ -665,9 +665,9 @@ func TestDaemonMastersFromTwoClientsAtOnce(t *testing.T) {
 		t.Helper()
 		deadline := time.Now().Add(uiTimeout)
 		for count() != want && time.Now().Before(deadline) {
-			time.Sleep(100 * time.Millisecond)
+			pause(t, "poll again", 100*time.Millisecond)
 		}
-		time.Sleep(300 * time.Millisecond)
+		pause(t, "the state must stay as it is", 300*time.Millisecond)
 		if got := count(); got != want {
 			t.Fatalf("%s: %d masters, want %d: a press was lost", what, got, want)
 		}
@@ -734,7 +734,7 @@ func TestDaemonHeightStepRunsWithATUIAttached(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatalf("resize_height_grow: the tree did not change")
 		}
-		time.Sleep(100 * time.Millisecond)
+		pause(t, "poll again", 100*time.Millisecond)
 	}
 	alive(t, a, "after the height step")
 }
@@ -786,7 +786,7 @@ func TestDaemonKillSessionAction(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatalf("kill_session with no client left the session: %s", sessions())
 		}
-		time.Sleep(100 * time.Millisecond)
+		pause(t, "poll again", 100*time.Millisecond)
 	}
 	if !strings.Contains(sessions(), "keep") {
 		t.Fatalf("kill_session took another session too: %s", sessions())
@@ -796,7 +796,7 @@ func TestDaemonKillSessionAction(t *testing.T) {
 	if !daRun(t, base, "da-d2", "kill_session") {
 		t.Fatalf("kill_session with a TUI attached answered routed false; the person's dialog was skipped")
 	}
-	time.Sleep(500 * time.Millisecond)
+	pause(t, "the state must stay as it is", 500*time.Millisecond)
 	if !strings.Contains(sessions(), "da-d2") {
 		t.Fatalf("kill_session with a TUI attached killed the session before the person answered: %s", sessions())
 	}

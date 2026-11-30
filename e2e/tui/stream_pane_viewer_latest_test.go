@@ -75,7 +75,7 @@ func TestStreamPaneViewerTakesLatest(t *testing.T) {
 			if time.Now().After(deadline) {
 				t.Fatalf("%s: the pane is %s", what, got)
 			}
-			time.Sleep(200 * time.Millisecond)
+			pause(t, "poll the pane size again", 200*time.Millisecond)
 		}
 	}
 	tuiInput := func() {
@@ -153,7 +153,7 @@ func TestStreamPaneViewerTakesLatest(t *testing.T) {
 	}
 
 	// The lease alone yields to the client.
-	time.Sleep(1500 * time.Millisecond)
+	pause(t, "a lease with no input must not take the pane: wait past the hold", 1500*time.Millisecond)
 	if got := size(); got != tui {
 		t.Fatalf("a yielding lease with no input sized the pane: %s, want the client's %s", got, tui)
 	}
@@ -170,13 +170,13 @@ func TestStreamPaneViewerTakesLatest(t *testing.T) {
 	fmt.Fprintf(&log, "TUI input: %s\n", got)
 
 	// The viewer's window gains focus, past the TUI client's hold.
-	time.Sleep(1500 * time.Millisecond)
+	pause(t, "the viewer's focus counts only past the TUI client's hold", 1500*time.Millisecond)
 	send('A', nil)
 	got = until("after the viewer's A frame", func(s string) bool { return s == "6x30" })
 	fmt.Fprintf(&log, "viewer A frame: %s\n", got)
 
 	// The viewer keeps it with no one typing, longer than the hold.
-	time.Sleep(2 * time.Second)
+	pause(t, "the viewer must keep latest past the hold with no input", 2*time.Second)
 	if got := size(); got != "6x30" {
 		t.Fatalf("the viewer lost latest with no input anywhere: %s", got)
 	}

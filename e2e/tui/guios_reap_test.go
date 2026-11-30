@@ -82,7 +82,7 @@ func TestGuiosReapClosesOnlyExitedPanes(t *testing.T) {
 			if time.Now().After(deadline) {
 				t.Fatalf("ASSERTION: %s. The client's log:\n%s", what, readLog())
 			}
-			time.Sleep(100 * time.Millisecond)
+			pause(t, "poll again", 100*time.Millisecond)
 		}
 	}
 	waitFor("the guios client never subscribed", func() bool {
@@ -101,7 +101,7 @@ func TestGuiosReapClosesOnlyExitedPanes(t *testing.T) {
 			strings.Contains(readLog(), "its program exited with code 3")
 	})
 	// Give the client a few more builds to get any other one wrong.
-	time.Sleep(2 * time.Second)
+	pause(t, "the state must stay as it is", 2*time.Second)
 	now := windows()
 	if !now[live] {
 		t.Fatalf("ASSERTION: the client closed the live pane. The client's log:\n%s", readLog())

@@ -146,7 +146,7 @@ func guiosLayoutChild(args string) {
 		if sid != "" {
 			break
 		}
-		time.Sleep(100 * time.Millisecond)
+		<-time.After(100 * time.Millisecond)
 	}
 	if sid == "" {
 		fail("the session %s never showed in the state", name)

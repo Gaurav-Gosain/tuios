@@ -106,7 +106,7 @@ func TestGuiosBrowserPaneIsAWebWindow(t *testing.T) {
 			if time.Now().After(deadline) {
 				t.Fatalf("ASSERTION: %s: the session's native windows are %+v, want one of kind web on %s. The client's log:\n%s", what, web, want, readLog())
 			}
-			time.Sleep(100 * time.Millisecond)
+			pause(t, "poll again", 100*time.Millisecond)
 		}
 	}
 
@@ -171,12 +171,12 @@ func guiosBrowserChild(args string) {
 		if web != "" {
 			break
 		}
-		time.Sleep(100 * time.Millisecond)
+		<-time.After(100 * time.Millisecond)
 	}
 	if web == "" {
 		fail("no web window after the split")
 	}
-	time.Sleep(time.Second)
+	<-time.After(time.Second)
 	if err := c.Call("pane.page", proto.PageParams{ID: web, URL: second, Title: "Second"}, nil); err != nil {
 		fail("pane.page: %v", err)
 	}

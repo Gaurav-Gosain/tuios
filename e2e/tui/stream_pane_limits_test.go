@@ -209,7 +209,7 @@ func TestStreamPaneClientFrameMemory(t *testing.T) {
 	}
 	// Every byte has gone through the proxy once a verb on the control
 	// stream answers after them.
-	time.Sleep(2 * time.Second)
+	pause(t, "let the proxy pass every byte before the control verb", 2*time.Second)
 	if _, verr := ctl.call(t, "session-info", map[string]any{"session": streamSession}); verr != nil {
 		t.Fatalf("session-info: %v", verr)
 	}
@@ -231,7 +231,7 @@ func TestStreamPaneClientFrameMemory(t *testing.T) {
 	// would not do: a shell without line editing (dash on Linux CI) reads
 	// in canonical mode, where the terminal keeps only 4095 bytes of a line.
 	spType(t, ctl, w1, "stty raw -echo; head -c 65536 | wc -c | sed 's/^ */LIMIT-/'; stty sane\n")
-	time.Sleep(500 * time.Millisecond)
+	pause(t, "the shell must be in raw mode before the input", 500*time.Millisecond)
 	s.send(t, 'I', []byte(strings.Repeat("x", 64<<10)))
 	spWait(t, ctl, w1, "LIMIT-65536")
 	s.close()
@@ -394,7 +394,7 @@ func TestStreamPaneFromAPane(t *testing.T) {
 			if time.Now().After(deadline) {
 				t.Fatalf("%s; the pane client logged:\n%s\npane:\n%s", what, got, strings.Join(spLines(t, ctl, w1), "\n"))
 			}
-			time.Sleep(100 * time.Millisecond)
+			pause(t, "poll the pane client log again", 100*time.Millisecond)
 		}
 	}
 	got := waitLog("the pane client never got two refusals", func(s string) bool {
@@ -468,7 +468,7 @@ func TestStreamPaneLeaseOutlivesADroppedLink(t *testing.T) {
 		t.Logf("stdio-proxy exited: %v", err)
 	}
 	dropped := time.Now()
-	time.Sleep(time.Second)
+	pause(t, "the lease must hold just after the link drops", time.Second)
 	spType(t, ctl, w1, "clear; echo HELD-$(stty size | tr ' ' x)\n")
 	if got := spSize(t, ctl, w1, "HELD-"); got != "6x30" {
 		t.Fatalf("ASSERTION: %s after the link dropped the pane is %s, want 6x30: the lease ended with the link", time.Since(dropped).Round(time.Millisecond), got)
@@ -486,7 +486,7 @@ func TestStreamPaneLeaseOutlivesADroppedLink(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatalf("ASSERTION: the pane is still 6x30 %s after the link dropped", time.Since(dropped).Round(time.Second))
 		}
-		time.Sleep(time.Second)
+		pause(t, "poll the pane size again", time.Second)
 	}
 }
 
@@ -591,7 +591,7 @@ func TestStreamPaneYieldingLease(t *testing.T) {
 		}
 	}
 
-	time.Sleep(time.Second)
+	pause(t, "the yielding lease must leave the pane at the client's size", time.Second)
 	spType(t, ctl, w1, "clear; echo T1-$(stty size | tr ' ' x)\n")
 	if got := spSize(t, ctl, w1, "T1-"); got != tui {
 		t.Fatalf("a yielding lease clamped the client's pane: %s, want %s", got, tui)
@@ -613,7 +613,7 @@ func TestStreamPaneYieldingLease(t *testing.T) {
 
 	// The theme changes mid-stream: OSC 11 answers the new background.
 	send('V', []byte(`{"bg":"#123456","fg":"#fedcba"}`))
-	time.Sleep(300 * time.Millisecond)
+	pause(t, "the V frame reaches the daemon before the query", 300*time.Millisecond)
 	spType(t, ctl, w1, `clear; bash -c 'stty -echo; printf "\033]11;?\007"; IFS= read -rs -t 1 -d X x; stty echo; echo BG-$(printf %s "$x" | grep -o "rgb:[0-9a-f/]*")-END'`+"\n")
 	if !spShows(t, ctl, w1, "BG-rgb:1212/3434/5656-END") {
 		t.Fatalf("OSC 11 did not follow the V frame:\n%s", strings.Join(spLines(t, ctl, w1), "\n"))
@@ -629,12 +629,12 @@ func TestStreamPaneYieldingLease(t *testing.T) {
 		return fmt.Sprint(res["host_focus"])
 	}
 	send('F', []byte{2})
-	time.Sleep(300 * time.Millisecond)
+	pause(t, "the F frame reaches the daemon", 300*time.Millisecond)
 	if got := focus(); got != "focused" {
 		t.Fatalf("after F 2 host_focus is %s, want focused", got)
 	}
 	send('F', []byte{0})
-	time.Sleep(300 * time.Millisecond)
+	pause(t, "the F frame reaches the daemon", 300*time.Millisecond)
 	if got := focus(); got == "focused" {
 		t.Fatalf("after F 0 host_focus is still focused")
 	}
@@ -668,7 +668,7 @@ func TestStreamPaneYieldingLease(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatalf("the pane kept the lease's size after a client attached")
 		}
-		time.Sleep(200 * time.Millisecond)
+		pause(t, "poll again", 200*time.Millisecond)
 	}
 	writeReviewArtifact(t, "stream-yield.txt", log.String())
 }

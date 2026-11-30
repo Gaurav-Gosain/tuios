@@ -154,7 +154,7 @@ func TestIcatStyleStreamReachesHost(t *testing.T) {
 			last := fmt.Sprintf(`\033_Ga=T,q=2;%s\033\\`, enc[cut:])
 			host.mark("icat")
 			runToExit(t, term, "printf '"+first+last+"'")
-			time.Sleep(time.Second)
+			pause(t, "the state must stay as it is", time.Second)
 
 			_, direct := hostTransmits(t, host.bytes())
 			if len(direct) != 1 {
@@ -194,7 +194,7 @@ func TestKittenIcatDrawsInAPane(t *testing.T) {
 			runToExit(t, term, kitten+" icat --stdin=no "+path)
 			// Stream mode. The bytes go through tuios.
 			runToExit(t, term, kitten+" icat --stdin=no --transfer-mode=stream "+path)
-			time.Sleep(time.Second)
+			pause(t, "the state must stay as it is", time.Second)
 
 			paths, direct := hostTransmits(t, host.bytes())
 			// tuios follows symlinks before it hands a path on, and /tmp is one
@@ -225,7 +225,7 @@ func TestKittenIcatDrawsInAPane(t *testing.T) {
 			}
 			if reachable {
 				runToExit(t, term, kitten+" icat --stdin=no --transfer-mode=memory "+path)
-				time.Sleep(time.Second)
+				pause(t, "the state must stay as it is", time.Second)
 				names := forwardedShmNames(host.bytes())
 				if len(names) != 1 {
 					t.Errorf("memory mode: host was handed shared memory names %v, want one", names)
@@ -282,7 +282,7 @@ func TestKittyImageRowsSurviveAReattach(t *testing.T) {
 		draw = kitten + " icat --stdin=no --transfer-mode=stream " + path
 	}
 	runInShell(t, first, `printf 'BEF%s\n' ORE-IMG; `+draw+`; printf 'AFT%s\n' ER-IMG`, "AFTER-IMG", shellTimeout)
-	time.Sleep(time.Second)
+	pause(t, "the state must stay as it is", time.Second)
 	before, after := rows(first)
 	if before < 0 || after <= before+1 {
 		t.Fatalf("the image took no rows (before %d, after %d), so this tests nothing\n%s", before, after, first.Snapshot())
@@ -298,14 +298,14 @@ func TestKittyImageRowsSurviveAReattach(t *testing.T) {
 	waitExit(t, first, "after leader d")
 
 	second := attach()
-	time.Sleep(time.Second)
+	pause(t, "the state must stay as it is", time.Second)
 	if b, a := rows(second); b != before || a != after {
 		t.Fatalf("after the reattach the lines are on rows %d and %d, want %d and %d\n%s", b, a, before, after, second.Snapshot())
 	}
 	if err := second.Resize(100, 34); err != nil {
 		t.Fatalf("resize: %v", err)
 	}
-	time.Sleep(2 * time.Second)
+	pause(t, "the state must stay as it is", 2*time.Second)
 	if b, a := rows(second); a-b != after-before {
 		t.Fatalf("after the resize the lines are %d rows apart, want %d\n%s", a-b, after-before, second.Snapshot())
 	}

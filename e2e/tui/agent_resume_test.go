@@ -129,7 +129,7 @@ argv = ["echo", "resumed-{session_id}"]
 		if time.Now().After(deadline) {
 			t.Fatalf("ASSERTION: the running Claude's resume does not keep its flags: %v\n%s", err, out)
 		}
-		time.Sleep(100 * time.Millisecond)
+		pause(t, "poll again", 100*time.Millisecond)
 	}
 	// restart-server names the agent before it asks, from the daemon's own
 	// reading of the pane.
@@ -165,7 +165,7 @@ argv = ["echo", "resumed-{session_id}"]
 		if time.Now().After(deadline) {
 			t.Fatalf("the restore did not offer every resume:\n%s", out)
 		}
-		time.Sleep(100 * time.Millisecond)
+		pause(t, "poll again", 100*time.Millisecond)
 	}
 	if out, err := tuiosCLI(t, base, "resume-agent", "-s", "e2e-resume", "--dry-run"); err != nil || strings.TrimSpace(out) != "echo resumed-5f1c-9a3d" {
 		t.Fatalf("resume-agent --dry-run: %v\n%s", err, out)
@@ -247,7 +247,7 @@ argv = ["echo", "resumed-{session_id}"]
 			if time.Now().After(deadline) {
 				t.Fatalf("ASSERTION: %s: resumed %v, want %d in all\n%s", what, resumed, n, term.Snapshot())
 			}
-			time.Sleep(100 * time.Millisecond)
+			pause(t, "poll again", 100*time.Millisecond)
 		}
 	}
 	// stayed waits for the view to be open on the given count, with no
@@ -349,7 +349,7 @@ argv = ["echo", "resumed-{session_id}"]
 		if time.Now().After(deadline) {
 			t.Fatalf("the offers stayed open after the resumes:\n%s", out)
 		}
-		time.Sleep(100 * time.Millisecond)
+		pause(t, "poll again", 100*time.Millisecond)
 	}
 	alive(t, term, "after resuming from the Inbox")
 }
@@ -379,7 +379,7 @@ func waitUnwrapped(t *testing.T, base, session, text string) {
 		if time.Now().After(deadline) {
 			t.Fatalf("the pane never showed %q:\n%s", text, out)
 		}
-		time.Sleep(100 * time.Millisecond)
+		pause(t, "poll again", 100*time.Millisecond)
 	}
 }
 
@@ -428,7 +428,7 @@ func TestAutoResumeLeavesApprovalsOffToThePerson(t *testing.T) {
 			if time.Now().After(deadline) {
 				t.Fatalf("the flags of %s were not kept:\n%s", a.session, out)
 			}
-			time.Sleep(100 * time.Millisecond)
+			pause(t, "poll again", 100*time.Millisecond)
 		}
 	}
 	mustCLI(t, base, "restart-server", "--yes")
@@ -445,11 +445,11 @@ func TestAutoResumeLeavesApprovalsOffToThePerson(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatalf("ASSERTION: no Resume row names approvals off for the risky agent:\n%s", out)
 		}
-		time.Sleep(100 * time.Millisecond)
+		pause(t, "poll again", 100*time.Millisecond)
 	}
 	// Past the point the safe one was typed, and well past the auto stagger:
 	// nothing reached the risky pane.
-	time.Sleep(2 * time.Second)
+	pause(t, "the state must stay as it is", 2*time.Second)
 	if out := mustCLI(t, base, "capture-pane", "-s", agents[1].session); strings.Contains(out, "claude --resume") {
 		t.Fatalf("ASSERTION: auto mode resumed an agent with approvals off:\n%s", out)
 	}
@@ -553,7 +553,7 @@ case "$TUIOS_RESTORED":%q in 1:unmarked*) PS1='ready> ' ;; esac
 				if time.Now().After(deadline) {
 					t.Fatalf("no resume outcome:\n%s", mustCLI(t, base, "list-attention"))
 				}
-				time.Sleep(50 * time.Millisecond)
+				pause(t, "poll again", 50*time.Millisecond)
 			}
 			elapsed := time.Since(stamp(started))
 			if !tc.ask {
@@ -636,7 +636,7 @@ func TestEndedConversationResumes(t *testing.T) {
 				}
 				t.Fatalf("the conversation whose agent left is not listed:\n%s", out)
 			}
-			time.Sleep(100 * time.Millisecond)
+			pause(t, "poll again", 100*time.Millisecond)
 		}
 	}
 	listed()

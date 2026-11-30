@@ -105,7 +105,7 @@ func TestGuiosRailPaneIsTheTUIs(t *testing.T) {
 		if strings.Contains(out, "RAILPANE") || time.Now().After(deadline) {
 			break
 		}
-		time.Sleep(100 * time.Millisecond)
+		pause(t, "poll again", 100*time.Millisecond)
 	}
 	if !strings.Contains(out, "RAILPANE") {
 		t.Fatalf("ASSERTION: the rail pane does not show what its command printed:\n%s", out)
@@ -143,7 +143,7 @@ func guiosRailPaneChild(name string) {
 		if s = find(); s != nil {
 			break
 		}
-		time.Sleep(100 * time.Millisecond)
+		<-time.After(100 * time.Millisecond)
 	}
 	if s == nil {
 		fail("the session %s never showed in the state", name)
@@ -158,7 +158,7 @@ func guiosRailPaneChild(name string) {
 		if s = find(); s != nil && s.RailPane != nil {
 			break
 		}
-		time.Sleep(100 * time.Millisecond)
+		<-time.After(100 * time.Millisecond)
 	}
 	if s == nil || s.RailPane == nil || s.RailKey != line {
 		fail("the state never showed the rail pane keyed %q: %+v", line, s)
