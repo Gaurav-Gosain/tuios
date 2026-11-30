@@ -6,20 +6,6 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 )
 
-// Kitty image cells in an emulator that draws no images.
-//
-// A kitty terminal moves the cursor past an image it places, unless the
-// guest asks it not to (C=1): to the last row of the image, right after its
-// last column. An emulator that only mirrors a pane, such as the daemon's,
-// draws no pixels and so moved nothing, and its grid ended up rows short of
-// the terminal the guest drew on. A client that paints that grid (guios after
-// a resize) then drew the text under an image over the image's rows.
-//
-// ReserveKittyPlacement moves the cursor as kitty does and writes the cells
-// the image covers as sixel marker cells under id 0: reserved, drawn blank,
-// and carried by the grid as it scrolls and reflows, so a client can find
-// where the image now is. See sixel_marker.go.
-
 // KittyPlacementCells returns the rows and columns a placement covers, as a
 // kitty terminal works them out: the c= and r= keys, or the image's pixels
 // (the source rectangle, else s= and v=, else a PNG's header) over the cell
@@ -34,8 +20,6 @@ func KittyPlacementCells(cmd *KittyCommand, cellW, cellH int) (rows, cols int) {
 	}
 	w, h := cmd.Width, cmd.Height
 	if (w <= 0 || h <= 0) && cmd.Format == KittyFormatPNG && len(cmd.pngHead) >= 24 {
-		// IHDR: width and height, big endian, after the 8-byte signature
-		// and the chunk's length and type.
 		w, h = int(binary.BigEndian.Uint32(cmd.pngHead[16:])), int(binary.BigEndian.Uint32(cmd.pngHead[20:]))
 	}
 	if cmd.SourceWidth > 0 {
@@ -49,7 +33,6 @@ func KittyPlacementCells(cmd *KittyCommand, cellW, cellH int) (rows, cols int) {
 	}
 	switch {
 	case cmd.Columns > 0:
-		// Scaled to c= columns, the height by the aspect ratio.
 		w2 := cmd.Columns * cellW
 		w, h = w2, h*w2/w
 	case cmd.Rows > 0:
@@ -91,19 +74,12 @@ func (e *Emulator) ReserveKittyImageSpace(rows, cols int) {
 	e.layOutKittyImage(rows, cols, false)
 }
 
-// layOutKittyImage scrolls so the image's rows fit under the cursor, marks
-// its cells when mark is set, and leaves the cursor on the image's last row,
-// right after its last column.
 func (e *Emulator) layOutKittyImage(rows, cols int, mark bool) {
 	startX, startY := e.scr.CursorPosition()
 	height, width := e.scr.Height(), e.scr.Width()
 	scroll := 0
 	if startY+rows > height {
-		// Bounded as in ReserveImageSpace: a hostile r= could otherwise
-		// drive a very long scroll loop. A picture taller than the screen
-		// runs into the scrollback, as in kitty.
 		scroll = min(startY+rows-height, maxReserveScroll)
-		// A blank pen, as in placeSixel: the guest printed no text.
 		e.scr.withBlankPen(func() {
 			for range scroll {
 				e.scr.ScrollUp(1)
@@ -112,7 +88,6 @@ func (e *Emulator) layOutKittyImage(rows, cols int, mark bool) {
 	}
 	top := startY - scroll
 	if mark {
-		// A marker states at most SixelMaxCells rows and columns.
 		for r := range min(rows, SixelMaxCells) {
 			y := top + r
 			if y < 0 || y >= height {
@@ -131,8 +106,6 @@ func (e *Emulator) layOutKittyImage(rows, cols int, mark bool) {
 			}
 		}
 	}
-	// The last row of the image, right after its last column. At the right
-	// edge kitty wraps once: column 0 of the next row.
 	y := min(max(top+rows-1, 0), height-1)
 	x := startX + cols
 	if x >= width {

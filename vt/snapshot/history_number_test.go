@@ -58,8 +58,6 @@ func TestSnapshotCarriesHistoryNumbers(t *testing.T) {
 		}
 	}
 
-	// The source dropped lines of its own first, so its numbering does not
-	// start at zero.
 	write(0, 600)
 	src.ClearScrollback()
 	write(600, 640)
@@ -70,14 +68,12 @@ func TestSnapshotCarriesHistoryNumbers(t *testing.T) {
 	}
 	check("a fresh emulator", dst)
 
-	// Away while the source moved on: handed only the missing lines.
 	write(640, 700)
 	if err := Apply(dst, Capture(src, 30, 4, 0, dst.ScrollbackLen())); err != nil {
 		t.Fatal(err)
 	}
 	check("an emulator that held history", dst)
 
-	// From there the same output to both keeps them in step.
 	b := new(strings.Builder)
 	for i := 700; i < 730; i++ {
 		fmt.Fprintf(b, "line %d\r\n", i)
@@ -86,8 +82,6 @@ func TestSnapshotCarriesHistoryNumbers(t *testing.T) {
 	_, _ = dst.Write([]byte(b.String()))
 	check("the same output to both", dst)
 
-	// The lines the emulator does not hold come from the source by number,
-	// a page at a time, up to the source's oldest.
 	for before := baseOf(dst); ; {
 		page, finish := CaptureHistoryPage(src, before, 64)
 		finish()
@@ -119,8 +113,6 @@ func TestSnapshotCarriesHistoryNumbers(t *testing.T) {
 		before = page.First
 	}
 
-	// A page and a snapshot carry the source's epoch, and a resize of the
-	// source that moves the numbers changes it.
 	if st := Capture(src, 30, 4, 0, 0); st.ScrollbackEpoch != src.ScrollbackEpoch() {
 		t.Fatalf("the snapshot carries epoch %d, the source is in %d", st.ScrollbackEpoch, src.ScrollbackEpoch())
 	}
@@ -129,8 +121,6 @@ func TestSnapshotCarriesHistoryNumbers(t *testing.T) {
 	if page.Epoch != src.ScrollbackEpoch() {
 		t.Fatalf("the page carries epoch %d, the source is in %d", page.Epoch, src.ScrollbackEpoch())
 	}
-	// A number far outside the history does not overflow: the page holds
-	// the newest lines, or none.
 	for _, before := range []int64{math.MaxInt64, math.MinInt64} {
 		p, finish := CaptureHistoryPage(src, before, 8)
 		finish()
@@ -153,24 +143,17 @@ func TestSnapshotCarriesHistoryNumbers(t *testing.T) {
 		t.Fatalf("a snapshot without numbers set the base to %d, want it kept from 77", got)
 	}
 
-	// A daemon that restarts restores the pane from its saved history, and
-	// the restored lines keep their numbers.
 	saved := CaptureHistory(src, 50).State(50)
 	restored := vt.NewWithScrollback(30, 4, 500)
 	if err := ApplyHistory(restored, saved); err != nil {
 		t.Fatal(err)
 	}
-	// Rows past the source's history were on its screen, which the restore
-	// puts into the history.
 	for n := baseOf(restored); n < min(end(restored), end(src)); n++ {
 		if got, want := text(restored, n), text(src, n); got != want {
 			t.Fatalf("restored line %d is %q, the source held %q", n, got, want)
 		}
 	}
 
-	// A client that held more history than the restored pane keeps it. The
-	// lines the pane no longer holds get numbers below the pane's oldest, and
-	// a page for them is empty.
 	if err := Apply(dst, Capture(restored, 30, 4, 0, 0)); err != nil {
 		t.Fatal(err)
 	}

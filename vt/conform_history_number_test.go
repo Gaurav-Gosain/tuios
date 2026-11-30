@@ -1,19 +1,5 @@
 package vt_test
 
-// Conformance for history line numbers (Terminal.ScrollbackBase). A client
-// keeps less history than its daemon and asks the daemon for older lines by
-// number, so the two emulators must give each line the same number although
-// each drops lines at its own limit.
-//
-// Ways it can go wrong, each covered below:
-//   - a ring at its limit drops a line and does not count it;
-//   - a clear, or a smaller limit, drops lines and does not count them;
-//   - a reflow joins the rows of a wrapped line and splits them again, and
-//     a smaller ring that dropped the start of the line lays out fewer rows,
-//     so the numbers of every later line differ;
-//   - a taller screen takes rows back from the history, more from a larger
-//     ring, and the numbers of every later line differ.
-
 import (
 	"fmt"
 	"strings"
@@ -22,9 +8,6 @@ import (
 	"tuios.dev/vt"
 )
 
-// numbered is the text of every history line of e by its number. Leading
-// rows of a line whose start e dropped are left out: a reflow lays that line
-// out from what e holds of it, which another emulator lays out whole.
 func numbered(e vt.Terminal) map[int64]string {
 	out := map[int64]string{}
 	base, ok := e.ScrollbackBase()
@@ -51,14 +34,11 @@ func numbered(e vt.Terminal) map[int64]string {
 	return out
 }
 
-// cursorNumber is the number of e's cursor row.
 func cursorNumber(e vt.Terminal) int64 {
 	base, _ := e.ScrollbackBase()
 	return base + int64(e.ScrollbackLen()+e.CursorPosition().Y)
 }
 
-// sameNumbers fails when small and big give their cursor rows different
-// numbers, or give a line both hold different text.
 func sameNumbers(t *testing.T, step string, small, big vt.Terminal) {
 	t.Helper()
 	if s, b := cursorNumber(small), cursorNumber(big); s != b {
@@ -159,9 +139,6 @@ func TestConform_HistoryNumbers(t *testing.T) {
 	})
 
 	t.Run("a reflow of a line whose start the small ring dropped", func(t *testing.T) {
-		// One line of 200 columns, still being typed, wraps over ten rows.
-		// The small ring holds only its last rows, so a reflow joins less
-		// of it there than in the big ring, and lays it out in fewer rows.
 		small, big := vt.NewWithScrollback(20, 4, 3), vt.NewWithScrollback(20, 4, 500)
 		both := []vt.Terminal{small, big}
 		feedAll(both, lines(0, 30, 0)+strings.Repeat("y", 200))
@@ -191,25 +168,20 @@ func TestConform_HistoryNumbers(t *testing.T) {
 		e := vt.NewWithScrollback(20, 4, 10)
 		feedAll([]vt.Terminal{e}, lines(0, 30, 12))
 		epoch := e.ScrollbackEpoch()
-		// A full ring drops a line for each it takes: no number moves.
 		feedAll([]vt.Terminal{e}, lines(30, 40, 12))
 		if e.ScrollbackEpoch() != epoch {
 			t.Fatal("drops from the old end changed the epoch")
 		}
-		// The same base again renumbers nothing, and changes nothing.
 		base, _ := e.ScrollbackBase()
 		gen := e.ScrollbackGeneration()
 		e.SetScrollbackBase(base)
 		if e.ScrollbackEpoch() != epoch || e.ScrollbackGeneration() != gen {
 			t.Fatal("setting the base it already has changed the epoch or the generation")
 		}
-		// A taller screen takes rows back from the history: the numbers stay.
 		e.Resize(20, 8)
 		if e.ScrollbackEpoch() != epoch {
 			t.Fatal("a taller screen that only took rows back changed the epoch")
 		}
-		// A narrower screen wraps the screen's lines into more rows, and the
-		// history is numbered back from the cursor row.
 		before, _ := e.ScrollbackBase()
 		e.Resize(10, 8)
 		after, _ := e.ScrollbackBase()

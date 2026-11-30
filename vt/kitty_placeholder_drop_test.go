@@ -22,7 +22,6 @@ func TestDroppedPlaceholderSplitReadPlacesAtTheFirstCell(t *testing.T) {
 		row.WriteRune(kitty.Diacritic(c))
 	}
 	data := "\x1b[3;3H" + row.String()
-	// Cut between the row mark and the column mark of the fourth cell.
 	cell := string(kitty.Placeholder) + string(kitty.Diacritic(0))
 	cut := strings.Index(data, cell+string(kitty.Diacritic(3))) + len(cell)
 

@@ -43,8 +43,6 @@ func CaptureHistoryPage(t vt.Terminal, before int64, limit int) (page *HistoryPa
 		return nil, func() {}
 	}
 	n := t.ScrollbackLen()
-	// Clamped first, so a number from the wire cannot overflow the
-	// subtraction.
 	before = min(max(before, base), base+int64(n))
 	end := before - base
 	from := max(end-int64(max(limit, 0)), 0)

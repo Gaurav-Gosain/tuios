@@ -1,12 +1,5 @@
 package vt_test
 
-// Conformance cases that run through vt.New, so the build checks whichever
-// backend it compiles: the pure emulator by default, libghostty-vt under the
-// ghostty tag. The ghostty-vt job runs them on the second.
-//
-// Each group matches a fix in libghostty-vt 1.0.2, so both backends are held
-// to the same behaviour.
-
 import (
 	"fmt"
 	"strings"
@@ -16,9 +9,6 @@ import (
 	"tuios.dev/vt/snapshot"
 )
 
-// backendBugs maps a backend name (vt.Backend) to the reason a case fails
-// there. A case with an entry for the backend under test must fail, and says
-// so when it passes, so a fixed bug cannot stay on the list.
 type backendBugs map[string]string
 
 const (
@@ -26,8 +16,6 @@ const (
 	ghostty = "ghostty"
 )
 
-// report fails the test with problems, or, when the case is a known bug on
-// this backend, when there are none.
 func report(t *testing.T, bugs backendBugs, problems []string) {
 	t.Helper()
 	bug := bugs[vt.Backend]
@@ -42,7 +30,6 @@ func report(t *testing.T, bugs backendBugs, problems []string) {
 	}
 }
 
-// Known bugs, by what causes them.
 var (
 	reprintArmsWrap = backendBugs{ghostty: "libghostty-vt arms a wrap only at the right margin, and the restore cannot set the margins after that without DECRC, which would overwrite the guest's saved cursor"}
 	pureSkinTone    = backendBugs{pure: "the pure emulator measures a cluster with x/ansi, as the compositor does, and x/ansi keeps a narrow base one cell wide; the two must agree, so this waits for a width both use"}
@@ -58,8 +45,6 @@ func newBackend(t *testing.T, cols, rows int, in string) vt.Terminal {
 	return term
 }
 
-// softWraps returns one byte per screen row: 'w' when the row wraps into the
-// next one, '.' when it does not.
 func softWraps(t *testing.T, term vt.Terminal) string {
 	t.Helper()
 	var b strings.Builder
@@ -77,8 +62,6 @@ func softWraps(t *testing.T, term vt.Terminal) string {
 	return b.String()
 }
 
-// screenText is the visible screen, one line per row, trailing blanks
-// trimmed. A wide cluster prints once, in its lead column.
 func screenText(term vt.Terminal) string {
 	var b strings.Builder
 	for y := range term.Height() {
@@ -105,7 +88,6 @@ func screenText(term vt.Terminal) string {
 // region. The table is the one libghostty-vt 1.0.2 tests itself with, less
 // the continuation flag, which the Terminal interface does not expose.
 func TestBackendLineMovesKeepSoftWraps(t *testing.T) {
-	// Four lines of 13 characters at 10 columns. Rows 1, 3, 5 and 7 wrap.
 	const fill = "\x1b[H" +
 		"aaaaaaaaaaAAA\r\n" +
 		"bbbbbbbbbbBBB\r\n" +
@@ -134,8 +116,6 @@ func TestBackendLineMovesKeepSoftWraps(t *testing.T) {
 		{"SU, region edges split pairs", "\x1b[2;5r\x1b[S", ".w....w.", nil},
 		{"SD, region edges split pairs", "\x1b[2;5r\x1b[T", "...w..w.", nil},
 		{"RI, region edges split pairs", "\x1b[2;5r\x1b[2;1H\x1bM", "...w..w.", nil},
-		// Left and right margins move cells, not rows, so every row keeps
-		// its state. This is what xterm does.
 		{"IL inside left and right margins", "\x1b[?69h\x1b[3;8s\x1b[3;3H\x1b[L", "w.w.w.w.", nil},
 		{"DL inside left and right margins", "\x1b[?69h\x1b[3;8s\x1b[3;3H\x1b[M", "w.w.w.w.", nil},
 	} {
@@ -156,7 +136,6 @@ func TestBackendLineMovesKeepSoftWraps(t *testing.T) {
 func TestBackendLineMovesClearSpacerHead(t *testing.T) {
 	for _, op := range []string{"\x1b[L", "\x1b[M"} {
 		t.Run(fmt.Sprintf("%q", op), func(t *testing.T) {
-			// AAAA and a spacer in the last column, then the emoji and B.
 			term := newBackend(t, 5, 4, "AAAA\U0001F600B\x1b[2;1H"+op)
 			var problems []string
 			if wrapped, _ := term.RowSoftWrapped(0); wrapped {
@@ -183,8 +162,6 @@ func TestBackendLineMovesKeepPromptMark(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		in   string
-		// want is the screen row of the mark, negative in the scrollback,
-		// or gone.
 		want int
 	}{
 		{"IL inside margins that leave it", prompt(3) + "\x1b[?69h\x1b[3;10s\x1b[3;3H\x1b[L", 3},
@@ -232,15 +209,11 @@ func TestBackendLineMovesKeepPromptMark(t *testing.T) {
 // pending away from the last column, applies it to a new terminal, and then
 // writes the same bytes to both. The two screens and cursors must match.
 func TestBackendSnapshotKeepsPendingWrap(t *testing.T) {
-	// Margins at columns 3 and 12, and ten characters from column 3. That
-	// fills the margins and leaves a wrap pending at column 12.
 	const margin = "\x1b[?69h\x1b[3;12s\x1b[1;3Hten chars!"
 	for _, tc := range []struct {
 		name, setup, after string
-		// pending says a wrap is pending when the setup ends. A carriage
-		// return clears it, and DECRC in the after bytes brings it back.
-		pending bool
-		bugs    backendBugs
+		pending            bool
+		bugs               backendBugs
 	}{
 		{"at the right margin", margin, "X", true, nil},
 		{"saved with DECSC", margin + "\x1b7\r\n", "\x1b8X", false, nil},
@@ -301,8 +274,6 @@ func TestBackendSkinToneWidensBase(t *testing.T) {
 		{"last column, no autowrap", 2, false, 2, 0, false, "2,0"},
 	} {
 		for _, second := range seconds {
-			// VS16 widens on both backends. A skin tone modifier does not
-			// change a cluster that is narrow anyway.
 			var bugs backendBugs
 			if second != 0xFE0F && tc.wide {
 				bugs = pureSkinTone
