@@ -429,6 +429,9 @@ func (d *Daemon) holdToPane(verb string, kind scopeKind, params json.RawMessage,
 	mine := func(name string) *verbError { return ownOr(name, session, ", or omitted") }
 	switch kind {
 	case scopeSelf:
+		if peerPaneReportVerbs[verb] {
+			break
+		}
 		if session != own {
 			return nil, deny("it writes a pane's own record, and the caller's pane is in session " + own)
 		}

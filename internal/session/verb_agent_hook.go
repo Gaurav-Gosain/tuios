@@ -15,6 +15,11 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
 )
 
+var peerPaneReportVerbs = map[string]bool{
+	"agent-hook-event":       true,
+	"agent-statusline-event": true,
+}
+
 type hookCall struct {
 	Harness     string            `json:"harness"`
 	Event       string            `json:"event"`

@@ -174,6 +174,38 @@ func TestReadOnlyGrantRefusesTypingAndMail(t *testing.T) {
 	result(t, callP(c, t, "set-agent-state", map[string]any{"state": "working"}))
 }
 
+// TestAPaneReportsThroughTheVerbsThatNameNoPane: agent-hook-event and
+// agent-statusline-event name no session and no window; their handler finds
+// the caller's pane from its process. A pane without admin must still reach
+// them, as it reaches set-agent-state, or every hook event pays a refused
+// call and a start of tuios agent-hook.
+func TestAPaneReportsThroughTheVerbsThatNameNoPane(t *testing.T) {
+	d, sp, a1, _, _ := scopeFixture(t)
+	d.setApprovalPeer(func(*connState) (bool, string) { return true, a1 })
+	verbs := []string{"agent-hook-event", "agent-statusline-event"}
+	for _, verb := range verbs {
+		e := verbRegistry()[verb]
+		names := slices.ContainsFunc(e.params, func(p verbParam) bool { return p.Name == "session" || p.Name == "window" })
+		if e.scope != scopeSelf || grantKind(verb) != scopeSelf || names {
+			t.Fatalf("%s is not a self report that names no pane", verb)
+		}
+	}
+	// The last is no grant at all, which still reports about itself.
+	for _, grants := range [][]string{{"read"}, {"read", "write", "fan"}, {}} {
+		d.manager.SetPanePermissions(config.ResolvedPermissions{Strict: true, Grants: grants})
+		c := dialVerb(t, sp)
+		for _, verb := range verbs {
+			// No params: the handler refuses them as invalid, after the
+			// grants let the call through. Nothing is reported or asked.
+			resp := callP(c, t, verb, nil)
+			e, _ := resp["error"].(map[string]any)
+			if msg, _ := e["message"].(string); !strings.Contains(msg, "harness") {
+				t.Errorf("grants %v: %s did not reach its handler: %s", grants, verb, msg)
+			}
+		}
+	}
+}
+
 func TestFanGrantReachesTheFanGroup(t *testing.T) {
 	d, sp, a1, _, b1 := scopeFixture(t)
 	mustSetWorktree(t, d, "b", &WorktreeInfo{LaunchedFrom: "a", LaunchedFromID: d.manager.GetSession("a").ID})
