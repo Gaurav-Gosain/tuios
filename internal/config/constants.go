@@ -623,18 +623,19 @@ func expandTitle(format, title string, index int, cwd string, extra ...string) s
 // FormatWorkspaceTab renders a dock workspace tab label from the configured
 // DockWorkspaceTabFormat. Placeholders are {index} (the workspace number),
 // {name} (the workspace's name), {title} (the title of the workspace's active
-// pane, as its title bar shows it), {icon} (the [dock.tabs] number_glyphs
-// entry for the number) and {zoom} (the [dock.tabs] zoom_marker while the
-// workspace has a zoomed pane). name is empty for a workspace with no name,
-// and title for one whose active pane shows no title.
+// pane, as its title bar shows it), {label} (the workspace's own name, else
+// its active pane's name), {icon} (the [dock.tabs] number_glyphs entry for
+// the number) and {zoom} (the [dock.tabs] zoom_marker while the workspace has
+// a zoomed pane). name is empty for a workspace with no name, title for one
+// whose active pane shows no title, and label for one with neither name.
 //
 // An unnamed workspace's {name} is empty when the format also has {index},
 // and the separator next to it goes too, so "{index} {name}" reads "7", not
 // "7 7". In any other format it is the number, and an empty format returns the
-// name, or the number, unchanged: the default look. An empty {title} goes
-// with its separator the same way, and a format that comes out empty, such as
-// "{title}" over a pane with no title, shows the number.
-func (s *Settings) FormatWorkspaceTab(name, title string, index int, icon, zoom string) string {
+// name, or the number, unchanged: the default look. An empty {title} or
+// {label} goes with its separator the same way, and a format that comes out
+// empty, such as "{title}" over a pane with no title, shows the number.
+func (s *Settings) FormatWorkspaceTab(name, title, label string, index int, icon, zoom string) string {
 	number := strconv.Itoa(index - s.WorkspaceIndexOffset)
 	format := s.DockWorkspaceTabFormat
 	if name == "" && (format == "" || !strings.Contains(format, "{index}")) {
@@ -643,27 +644,31 @@ func (s *Settings) FormatWorkspaceTab(name, title string, index int, icon, zoom 
 	if format == "" {
 		return name
 	}
-	field, titleField := name, title
+	field, titleField, labelField := name, title, label
 	if name == "" {
 		field = emptyTabField
 	}
 	if title == "" {
 		titleField = emptyTabField
 	}
-	label := strings.NewReplacer(
+	if label == "" {
+		labelField = emptyTabField
+	}
+	out := strings.NewReplacer(
 		"{name}", field,
 		"{title}", titleField,
+		"{label}", labelField,
 		"{index}", number,
 		"{icon}", icon,
 		"{zoom}", zoom,
 	).Replace(format)
-	if name == "" || title == "" {
-		label = dropEmptyTabFields(label)
+	if name == "" || title == "" || label == "" {
+		out = dropEmptyTabFields(out)
 	}
-	if strings.TrimSpace(label) == "" {
+	if strings.TrimSpace(out) == "" {
 		return number
 	}
-	return label
+	return out
 }
 
 const emptyTabField = "\x00"

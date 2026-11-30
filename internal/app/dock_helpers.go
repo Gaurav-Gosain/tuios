@@ -116,22 +116,50 @@ func (m *OS) workspaceTabText(tabs *config.DockTabsConfig, n int) string {
 	if n == m.dockWorkspace() && tabs.ZoomMarker != "" && m.zoomedWindow() != nil {
 		zoom = tabs.ZoomMarker
 	}
-	title := ""
-	if strings.Contains(m.Settings.DockWorkspaceTabFormat, "{title}") {
+	format := m.Settings.DockWorkspaceTabFormat
+	title, label := "", ""
+	if strings.Contains(format, "{title}") {
 		title = m.workspaceTabTitle(n)
 	}
-	return m.Settings.FormatWorkspaceTab(printableTitle(m.workspaceGivenName(n)), title, n, tabs.Icon(n), zoom)
+	if strings.Contains(format, "{label}") {
+		label = m.workspaceTabLabel(n)
+	}
+	return m.Settings.FormatWorkspaceTab(printableTitle(m.workspaceGivenName(n)), title, label, n, tabs.Icon(n), zoom)
 }
 
 func (m *OS) workspaceTabTitle(n int) string {
+	return m.paneTabTitle(m.workspaceActivePane(n))
+}
+
+func (m *OS) workspaceTabLabel(n int) string {
+	if name := printableTitle(m.WorkspaceNames[n]); name != "" {
+		return name
+	}
 	w := m.workspaceActivePane(n)
+	if w == nil {
+		return ""
+	}
+	if w.CustomName == "" {
+		if icon := printableTitle(m.paneIconName(w)); icon != "" {
+			return icon
+		}
+	}
+	return m.paneTabTitle(w)
+}
+
+func (m *OS) paneTabTitle(w *terminal.Window) string {
 	if w == nil {
 		return ""
 	}
 	name := paneName(w, &m.Settings)
 	if m.windowUnwatched(w) {
-		if t := m.daemonWindowTitle(w.ID); t != "" && !isDefaultTitle(t, w.ID) {
-			name = printableTitle(t)
+		// The listing's title stands even when empty: the local one is the
+		// last a state push gave, and a cleared title never comes back on it.
+		if t, ok := m.daemonWindowTitle(w.ID); ok {
+			name = ""
+			if !isDefaultTitle(t, w.ID) {
+				name = printableTitle(t)
+			}
 		}
 	}
 	if name == "" && m.Settings.WindowTitleFormat == "" {
@@ -141,20 +169,21 @@ func (m *OS) workspaceTabTitle(n int) string {
 }
 
 func (m *OS) dockTabsReadListing() bool {
+	format := m.Settings.DockWorkspaceTabFormat
 	return m.Settings.DockbarPosition != "hidden" &&
-		strings.Contains(m.Settings.DockWorkspaceTabFormat, "{title}")
+		(strings.Contains(format, "{title}") || strings.Contains(format, "{label}"))
 }
 
-func (m *OS) daemonWindowTitle(id string) string {
+func (m *OS) daemonWindowTitle(id string) (title string, ok bool) {
 	if m.DaemonClient == nil {
-		return ""
+		return "", false
 	}
 	for _, s := range m.DaemonClient.SessionWindows(m.SessionName) {
 		if s.ID == id {
-			return s.Title
+			return s.Title, true
 		}
 	}
-	return ""
+	return "", false
 }
 
 func (m *OS) workspacePillName(n int) string {
@@ -197,6 +226,12 @@ func (m *OS) workspacePillHidesName(n int) bool {
 	format := m.Settings.DockWorkspaceTabFormat
 	if format == "" || strings.Contains(format, "{name}") {
 		return false
+	}
+	// {label} shows the given name whenever the workspace has one.
+	if strings.Contains(format, "{label}") {
+		if given := printableTitle(m.workspaceGivenName(n)); given != "" && given == m.workspaceTabLabel(n) {
+			return false
+		}
 	}
 	return m.workspacePillName(n) != strconv.Itoa(m.workspaceDisplayNumber(n)) || !strings.Contains(format, "{index}")
 }

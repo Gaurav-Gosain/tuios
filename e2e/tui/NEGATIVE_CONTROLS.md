@@ -21092,3 +21092,20 @@ Run on 2026-12-01 on Linux, real backend, against main at 724acdb6a.
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestASlowDaemonStartIsWaitedFor$' .
 ```
+## A workspace tab that shows its label
+
+`TestWorkspaceTabFollowsPaneTitle` in `workspace_tab_title_test.go` (issue #2090), its second half. After the `{title}` checks the config is saved again with `dock_workspace_tab_format = "{index} {label}"`. The pane on workspace 2, which the client does not show, has no OSC 1 name, and its tab must show its title. It then sets an OSC 1 name, which must replace the title, and a newer title after it must not come back. The pane is given a name, which must beat the OSC 1 name, and the workspace is given a name, which must beat the pane's. Clearing the workspace's name, the pane's name, the OSC 1 name and the title in turn must step the tab back to the pane's name, the OSC 1 name, the title and the number alone.
+
+Run on Linux on 2026-11-30, real backend, on main at f98afe596 with this change. The branch passes the test on the real and the sim backend.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| `workspaceTabLabel` returns nothing | "ASSERTION: {label} on an unnamed workspace shows its pane's title" | **caught** |
+| `workspaceTabLabel` skips the OSC 1 name | "ASSERTION: {label} shows the OSC 1 name over the title" | **caught** |
+| `workspaceTabLabel` takes the OSC 1 name over a name given to the pane | "ASSERTION: {label} shows the pane's given name over its OSC 1 name" | **caught** |
+| `workspaceTabLabel` skips the workspace's name | "ASSERTION: {label} shows the workspace's name over the pane's" | **caught** |
+| `dockTabsReadListing` counts only `{title}`, so the listing is not refreshed for `{label}` | "ASSERTION: {label} on an unnamed workspace shows its pane's title" | **caught** |
+| `paneTabTitle` falls back to the local title when the listing's title is empty, as before this change | 1 of 6 runs: "ASSERTION: an empty {label} leaves the tab its number", the tab kept `2 farfour`. 5 of 6 runs pass, because a state push that lands after the title is cleared also clears the local copy | not caught reliably |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestWorkspaceTabFollowsPaneTitle$' -v .`.

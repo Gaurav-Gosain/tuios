@@ -1759,7 +1759,8 @@ applies at once.
 [`appearance.dock_workspace_tooltip`](config-options.md#appearance.dock_workspace_tooltip) shows the workspace name above a pill
 when you hover it. The name shows when the pill cuts the name short. It also
 shows when [`appearance.dock_workspace_tab_format`](config-options.md#appearance.dock_workspace_tab_format) has no `{name}`, for
-example with number-only tabs. A workspace with no name shows its number,
+example with number-only tabs. A `{label}` that shows the name counts as
+`{name}`. A workspace with no name shows its number,
 but only when the tab format has no `{index}`. The option is on by default.
 
 ```toml
@@ -2390,7 +2391,7 @@ active_fg        = "bg"
 inactive_bg      = "bright_black"
 active_underline = false
 ```
-Besides `{index}` and `{name}`, the tab format takes `{title}`, `{icon}` and `{zoom}`.
+Besides `{index}` and `{name}`, the tab format takes `{title}`, `{label}`, `{icon}` and `{zoom}`.
 `{name}` is the name you gave the workspace. A workspace you did not name
 shows the name its active pane gave with OSC 1. The active pane is the focused
 one, or the one that had the focus last. Only OSC 1 counts: shells and agents
@@ -2408,6 +2409,15 @@ tmux's `automatic-rename` does, also for a workspace you are not looking at.
 With `"{index} {title}"` a tab reads `1 nvim` while you edit and `1 ~/src`
 at the prompt. An empty title goes with its separator, as an empty `{name}`
 does. A format that comes out empty shows the number.
+`{label}` is the name you gave the workspace. A workspace you did not name
+takes the name of its active pane: the name the pane's program gave with OSC 1,
+else the pane's title as `{title}` shows it. A name you gave the pane, with
+`tuios set-window --name` or a rename, is part of that title and beats the
+OSC 1 name, so a name you give always wins over one a program gives. With none
+of these `{label}` is empty and goes with its separator, so `{index}` carries
+the tab. With `"{index} {label}"` a tab reads `1 ~/src/app` at the prompt,
+`1 nvim` while you edit, and `2 api` for a workspace named `api`. Like
+`{title}`, it follows a workspace you are not looking at.
 `{index}` is the workspace's number, which is its position: dragging a tab to
 another place, or moving the workspace with `move_workspace_left` and
 `move_workspace_right`, renumbers it, and `Alt+N` goes to it by its new number.

@@ -826,7 +826,7 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "appearance.dock_workspace_tab_format", Type: OptionString, Section: "dock",
-		Description: "Workspace tab template accepting {index}, {name}, {title}, {icon} and {zoom} (empty: {name}). {title} is the title of the workspace's active pane. With {index} in it, an unnamed workspace shows only its number",
+		Description: "Workspace tab template accepting {index}, {name}, {title}, {label}, {icon} and {zoom} (empty: {name}). {title} is the title of the workspace's active pane. {label} is the workspace's name, else the pane's OSC 1 name, else its {title}; a name you gave the pane beats OSC 1. With {index} in it, an unnamed workspace's {name} is empty",
 	},
 	{
 		Path: "appearance.dock_workspace_tooltip", Type: OptionBool, Section: "dock",
