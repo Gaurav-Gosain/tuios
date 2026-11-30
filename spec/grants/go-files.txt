@@ -40,6 +40,7 @@ internal/session/verb_hints.go
 internal/session/verb_port_connect.go
 internal/session/verb_preview.go
 internal/session/verb_preview_run.go
+internal/session/verb_programs.go
 internal/session/verb_protocol.go
 internal/session/verb_protocol_agents.go
 internal/session/verb_protocol_task.go
