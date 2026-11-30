@@ -377,3 +377,7 @@ func waitFileExists(t failer, path, what string, timeout time.Duration) {
 		return err == nil, path + " is not there yet"
 	})
 }
+
+// modelLinkDelay holds a model host's write for d, the time its link takes to
+// carry the bytes. It is a device speed, not a wait for a condition.
+func modelLinkDelay(d time.Duration) { time.Sleep(d) }

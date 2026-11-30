@@ -101,7 +101,7 @@ func (h *modelHost) Write(p []byte) (int, error) {
 		}
 	}
 	if h.rate > 0 {
-		time.Sleep(time.Duration(float64(len(p)) / h.rate * float64(time.Second)))
+		modelLinkDelay(time.Duration(float64(len(p)) / h.rate * float64(time.Second)))
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -358,22 +358,19 @@ func startKittyStream(t *testing.T, host *modelHost) (term *tuitest.Terminal, co
 	runInShell(t, term, "echo STREAM\"\"PANE", "STREAMPANE", shellTimeout)
 	count = filepath.Join(t.TempDir(), "count")
 	typeLine(t, term, fmt.Sprintf("%s %d %d %dx%d %s", buildKittyStream(t), kittyStreamW, kittyStreamH, host.rw, host.rh, count))
-	deadline := time.Now().Add(shellTimeout)
-	for guestFrames(count) < 5 {
-		if time.Now().After(deadline) {
-			t.Fatalf("the game never wrote a frame\n%s", term.Snapshot())
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+	waitUntil(t, "the game to write its first frames", shellTimeout, func() (bool, string) {
+		n := guestFrames(count)
+		return n >= 5, fmt.Sprintf("%d frames written", n)
+	})
 	return term, count
 }
 
 // streamRates counts, over d, the frames the game wrote and the pictures the
 // host showed.
-func streamRates(host *modelHost, count string, d time.Duration) (wrote, shown, torn int) {
+func streamRates(t *testing.T, host *modelHost, count string, d time.Duration) (wrote, shown, torn int) {
 	g0 := guestFrames(count)
 	s0, t0, _ := host.counts()
-	time.Sleep(d)
+	pause(t, "count frames over a fixed window", d)
 	s1, t1, _ := host.counts()
 	return guestFrames(count) - g0, s1 - s0, t1 - t0
 }
@@ -397,7 +394,7 @@ func TestKittyGameIsPacedToTheHost(t *testing.T) {
 	_, count := startKittyStream(t, host)
 
 	const window = 4 * time.Second
-	wrote, shown, torn := streamRates(host, count, window)
+	wrote, shown, torn := streamRates(t, host, count, window)
 	host.mu.Lock()
 	edits, transmits, samples := host.edits, host.transmits, strings.Join(host.samples, "; ")
 	host.mu.Unlock()
@@ -429,7 +426,7 @@ func TestKittyGameFramesAreWhole(t *testing.T) {
 			host := newModelHost(0, tc.rw, tc.rh)
 			_, count := startKittyStream(t, host)
 			const window = 3 * time.Second
-			wrote, shown, torn := streamRates(host, count, window)
+			wrote, shown, torn := streamRates(t, host, count, window)
 			host.mu.Lock()
 			samples, edits, transmits := strings.Join(host.samples, "; "), host.edits, host.transmits
 			host.mu.Unlock()
@@ -477,11 +474,10 @@ func TestKittyLateProbeAnswerKeepsGraphics(t *testing.T) {
 			count := filepath.Join(t.TempDir(), "count")
 			runToExit(t, term, fmt.Sprintf("%s %d %d 8x8 %s 3", buildKittyStream(t), kittyStreamW, kittyStreamH, count))
 			var transmits int
-			deadline := time.Now().Add(5 * time.Second)
-			for transmits == 0 && time.Now().Before(deadline) {
+			waitUntil(t, "a picture to reach the host after a late probe answer", 5*time.Second, func() (bool, string) {
 				_, _, transmits = host.counts()
-				time.Sleep(50 * time.Millisecond)
-			}
+				return transmits > 0, fmt.Sprintf("%d pictures reached the host", transmits)
+			})
 			writeStreamArtifact(t, fmt.Sprintf("%s: host answered the probe after 800 ms; the game wrote %d frames, %d pictures reached the host",
 				name, guestFrames(count), transmits))
 			if transmits == 0 {
