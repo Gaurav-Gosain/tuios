@@ -159,6 +159,11 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 			}
 			continue
 		}
+		// One frame in flight for a client that reports them: this one
+		// waits on the queue until the last one was taken.
+		if chunk.frame != nil && !sub.waitFrameTaken(cs.done, d.ctx.Done()) {
+			return
+		}
 		batch = batch[:0]
 		resize = ptyChunk{}
 		// A dropped frame costs nothing to skip.

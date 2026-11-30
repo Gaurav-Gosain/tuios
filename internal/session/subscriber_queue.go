@@ -71,6 +71,7 @@ func (q *ptyQueue) heldBatch() (capacity int, kept time.Duration) {
 func newSubscriber() *ptySubscriber {
 	sub := &ptySubscriber{}
 	sub.out.wake = make(chan struct{}, 1)
+	sub.gfxWake = make(chan struct{}, 1)
 	return sub
 }
 

@@ -1505,6 +1505,9 @@ func (m *OS) flushGraphicsForView() {
 		if m.KittyPassthrough != nil && m.KittyPassthrough.HasPlacements() {
 			m.KittyPassthrough.HideAllPlacements()
 		}
+		// Nothing goes to the host while images are hidden, so no pane waits
+		// on it. See kitty_host_held.go.
+		m.KittyPassthrough.releaseAllHostHeld()
 	} else {
 		m.GetKittyGraphicsCmd()
 		m.RefreshTextSizing()

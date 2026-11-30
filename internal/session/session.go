@@ -4686,6 +4686,8 @@ type ptySubscriber struct {
 	// sent and the last one reported. See graphics_backpressure.go.
 	gfxHold           atomic.Bool
 	gfxSent, gfxTaken atomic.Uint64
+	// gfxWake tells the stream goroutine a mark was reported.
+	gfxWake chan struct{}
 
 	// Read and written by broadcast only, under streamMu. seen is the stream
 	// position this client has been handed or skipped up to. open is the

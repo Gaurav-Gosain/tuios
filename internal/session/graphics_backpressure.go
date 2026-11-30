@@ -123,6 +123,38 @@ func (sub *ptySubscriber) markFrameSent() uint64 {
 	return mark
 }
 
+// maxFrameInFlight bounds how long a stream waits for the client to report the
+// frame it has in flight before it sends the next one anyway.
+var maxFrameInFlight = 250 * time.Millisecond
+
+// waitFrameTaken waits, before a stream sends a frame, while the client has the
+// last frame in flight: sent and not yet reported taken by its terminal. The
+// frame stays on the queue meanwhile, so a newer frame of the same image drops
+// it there (kitty_frames.go). A client slower than the program then skips
+// frames on the daemon instead of taking every one into its own queue, where
+// a slow one stopped reading its socket and was dropped by the write deadline:
+// a client attaching to a pane that streams frames was. It reports false when
+// the connection or the daemon ends.
+func (sub *ptySubscriber) waitFrameTaken(done, stop <-chan struct{}) bool {
+	if !sub.gfxHold.Load() || sub.gfxSent.Load() <= sub.gfxTaken.Load() {
+		return true
+	}
+	limit := time.NewTimer(maxFrameInFlight)
+	defer limit.Stop()
+	for sub.gfxSent.Load() > sub.gfxTaken.Load() {
+		select {
+		case <-sub.gfxWake:
+		case <-limit.C:
+			return true
+		case <-done:
+			return false
+		case <-stop:
+			return false
+		}
+	}
+	return true
+}
+
 // handlePTYGraphicsTaken records that the client's terminal took a pane's
 // frames up to a mark, and wakes the pane if it is held.
 func (d *Daemon) handlePTYGraphicsTaken(cs *connState, msg *Message) error {
@@ -142,6 +174,10 @@ func (d *Daemon) handlePTYGraphicsTaken(cs *connState, msg *Message) error {
 		if payload.Mark <= seen || sub.gfxTaken.CompareAndSwap(seen, payload.Mark) {
 			break
 		}
+	}
+	select {
+	case sub.gfxWake <- struct{}{}:
+	default:
 	}
 	if session := d.manager.GetSessionByID(sessionID); session != nil {
 		if pty := session.GetPTY(payload.PTYID); pty != nil {

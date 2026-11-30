@@ -139,6 +139,20 @@ func (kp *KittyPassthrough) releaseHostHeld(taken uint64) {
 	}
 }
 
+// releaseAllHostHeld ends every hold, for a frame that sends no graphics to
+// the host: while images are hidden the host takes nothing, and a pane held
+// for it would wait for nothing.
+func (kp *KittyPassthrough) releaseAllHostHeld() {
+	if kp == nil {
+		return
+	}
+	kp.mu.Lock()
+	defer kp.mu.Unlock()
+	if len(kp.hostHeld) > 0 {
+		kp.releaseHostHeld(kp.hostHeldSeq)
+	}
+}
+
 // writePending writes what flushPendingHeld took to the host, then ends the
 // hold of the windows it carried. taken is the hostHeldSeq it saw.
 func (kp *KittyPassthrough) writePending(data []byte, taken uint64) {
