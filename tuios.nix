@@ -24,7 +24,7 @@ pkgs.buildGo127Module rec {
   ];
 
   # The build sandbox has no network, so Go cannot fetch a newer toolchain
-  # there: the nixpkgs Go must be at least the go line in go.mod (1.26.8).
+  # there: the nixpkgs Go must be at least the go line in go.mod (1.27.3).
   # buildGo127Module builds with go_1_27, which is 1.27.3 in the pinned
   # nixpkgs. The toolchain line in go.mod may be newer: "local" needs only
   # the go line. The default go there is still 1.26. "local" makes a Go that is too old fail with that plain message
@@ -75,5 +75,5 @@ pkgs.buildGo127Module rec {
   '';
 
   # This has to be updated each time dependencies are updated.
-  vendorHash = "sha256-lPAyWme/5KYqJfrWz/bsTuY75iuN/6f1G1lDs6nrZW8=";
+  vendorHash = "sha256-jn25gbyuMMrTCu4wlE8QUQIE8CtsqN9TBuG5cjuT2qE=";
 }
