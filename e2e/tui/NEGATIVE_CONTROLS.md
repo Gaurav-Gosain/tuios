@@ -19259,6 +19259,9 @@ Repeat from `e2e/tui` with
 ## Links in the rows of the custom rail section
 
 `TestRailCustomRowLinkOpensOnClickAndEnter` in `rail_custom_test.go` (issue #2179). The section's command prints a row with no link, a row with one OSC 8 link and a row with two. A click on a link must open it, a click on the rest of a row must open the row's first link, and a click on the row with no link must open nothing. Enter with the rail cursor on a row must open its first link. What opened is read from the link opener's record.
+## A workspace tab that follows its pane's title
+
+`TestWorkspaceTabFollowsPaneTitle` in `workspace_tab_title_test.go` (issue #2090). The tab format is `"{index} {title}"`. A pane on workspace 2, which the client does not show, sets its title twice, and the tab must follow both. The focused pane on workspace 1 sets its title, and its tab must show it. An empty title must leave the tab its number.
 
 Run on Linux on 2026-11-19. The branch passes the test.
 
@@ -19541,6 +19544,9 @@ TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestKeysLost
 ## A question the agent takes back, and the end of its turn
 
 `TestProtocolPaneACPv2CancelAndWait` sends "withdraw it": the fake ACP agent asks a permission, takes it back with `$/cancel_request`, and ends its turn as soon as it has the answer. The pane must say "answered: cancelled (the agent withdrew the question)". The knob `acp_withdraw_hold_ms=500` holds the pane between its two steps for the withdrawal, answering the agent and telling the session, so the turn always ends inside the gap when the answer goes first.
+## A settings change and a quit right after it
+
+`TestASettingSurvivesAQuitRightAfterIt` runs `tuios set-config appearance.border_style double` against an attached client and closes the client as soon as set-config answers. The knob `settings_save_hold_ms=3000` holds the write on its way to config.toml, so the client always quits while the write is out. config.toml must hold the value after the client is gone.
 
 Run on 2026-11-21 on Linux, real backend.
 
@@ -20499,4 +20505,68 @@ Run on 2026-11-22 on Linux, real backend, against main at 6389da637. The control
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestAgentsOnAfterStartingOffStartsTheInbox$' .
+## A t=f stream is placed with each frame
+
+`TestAFileStreamIsPlacedWithEachFrame` runs frameloop in a pane with the file transport: each frame is one a=T,t=f inside a synchronized update, from a ring of three files, under one image id, the way srterm sends its frames. After the first frames, every frame must reach the host as one a=T that places it, with no a=t and no a=p on its own.
+
+Run on 2026-11-22 on Linux, real backend, daemon mode, against main at 439add5fa.
+
+| Control | Test | Result | Verdict |
+| --- | --- | --- | --- |
+| `internal/app/kitty_passthrough_forward.go` of main | `TestAFileStreamIsPlacedWithEachFrame` | 3 of 3 runs: 0 frames with their placement, 108 frames alone, 108 placements on their own | **caught** |
+| This change | `TestAFileStreamIsPlacedWithEachFrame` | 5 of 5 runs pass: 108 frames with their placement, none alone | fixed |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestAFileStreamIsPlacedWithEachFrame$' .
+```
+| `workspaceTabTitle` returns nothing | "ASSERTION: workspace 2's tab shows its pane's title" | **caught** |
+| `dockTabsReadListing` returns false, so the listing is not refreshed | "ASSERTION: workspace 2's tab shows its pane's title" | **caught** |
+
+Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestWorkspaceTabFollowsPaneTitle$' -v .`.
+| No write on the way out (main with the knob) | `TestASettingSurvivesAQuitRightAfterIt` | 3 of 3 runs: "config.toml has no border_style = \"double\" after the client quit: the write was lost" | **caught** |
+| This change | `TestASettingSurvivesAQuitRightAfterIt` | 8 of 8 runs pass | fixed |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestASettingSurvivesAQuitRightAfterIt$' .
+## An attach through a host says what it waits for
+
+`TestAttachOnAHostSaysWhatItWaitsFor` holds the first link attempt of the daemon on this machine with knob `hold_host_dial`, and runs `tuios attach --host build`. The terminal must say "Connecting to build. Waiting for the link..." while the link is held. With the hold lifted, the far session is drawn. With the hold kept, the attach ends with "The link to build did not come up in 15 seconds." and the `tuios hosts` fix.
+
+Run on 2026-11-22 on Linux, real backend, against main at 6389da637.
+
+| Control | Test | Result | Verdict |
+| --- | --- | --- | --- |
+| This change without the status lines in `runDaemonSessionOn` | `TestAttachOnAHostSaysWhatItWaitsFor/link_comes` | 3 of 3 runs: "the terminal did not say it waits for the link". The screen showed only "Starting TUIOS daemon...". | **caught** |
+| This change | `TestAttachOnAHostSaysWhatItWaitsFor` | 5 of 5 runs pass | fixed |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestAttachOnAHostSaysWhatItWaitsFor$' .
+## A pane refused more grants is told what works
+
+`TestAPaneRefusedMoreGrantsIsToldWhatWorks` runs under strict with the read grant. The pane runs `tuios set-pane-grants --grants read,write` and is refused. The refusal must say to run set-pane-grants in a terminal outside tuios, that no pane holds respond, and that [agents.permissions] in config.toml is the other way. The refusal must stay about as long as before, so the start of it stays on the screen in the narrow panes of `TestHerdrSocketAPI` and `TestStrictModeHoldsEveryPane`.
+
+Run on 2026-11-22 on Linux, real backend, against main at c15ba94b0.
+
+| Control | Test | Result | Verdict |
+| --- | --- | --- | --- |
+| The old refusal text in `internal/session/pane_grants.go` | `TestAPaneRefusedMoreGrantsIsToldWhatWorks` | 3 of 3 runs: "the refusal does not say \"in a terminal outside tuios\"" | **caught** |
+| This change | `TestAPaneRefusedMoreGrantsIsToldWhatWorks` | 5 of 5 runs pass | fixed |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestAPaneRefusedMoreGrantsIsToldWhatWorks$' .
+## A detached stand-in keeps its harness's terminal open
+
+`TestAgentReportOnlyFromTheHarnessInThePane` runs the hook under a stand-in server that gives the harness a pty of its own. Nothing referred to the pty master once the harness had started, so the garbage collector could close it while the harness ran. The kernel then hung up the harness's terminal. SIGHUP ended the harness and the hook before the hook wrote its `--explain` line, and the test read an empty line. The server now closes the master after the harness exits.
+
+Run on 2026-11-22 on Linux, real backend, against main at 202648800. Both controls run the garbage collector every millisecond in the stand-in server, so the collector runs while the harness does.
+
+| Control | Test | Result | Verdict |
+| --- | --- | --- | --- |
+| Main, collector every millisecond | `TestAgentReportOnlyFromTheHarnessInThePane` | 3 of 3 runs: "the hook's --explain line is not JSON: unexpected end of JSON input", the CI failure | **caught** |
+| This change, collector every millisecond | `TestAgentReportOnlyFromTheHarnessInThePane` | 3 of 3 runs pass | fixed |
+| This change | `TestAgentReportOnlyFromTheHarnessInThePane` | 5 of 5 runs pass | fixed |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestAgentReportOnlyFromTheHarnessInThePane$' .
 ```
