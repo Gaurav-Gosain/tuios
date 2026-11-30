@@ -281,8 +281,9 @@ func (m *OS) RestoreFromState(state *session.SessionState) error {
 		m.LogInfo("[RESTORE] RestoreFromState: state is nil")
 		return nil
 	}
-	// The focus an attach starts from is the one the daemon gave.
-	defer m.noteFocusGiven(state)
+	// The focus and the tiling mode an attach starts from are the ones the
+	// daemon gave.
+	defer m.noteStateGiven(state)
 
 	m.LogInfo("[RESTORE] RestoreFromState: restoring %d windows", len(state.Windows))
 
@@ -622,8 +623,9 @@ func (m *OS) ApplyStateSyncFrom(state *session.SessionState, sourceID string) er
 		}
 	}()
 	// Runs before the answer above is pushed, which then says whether this
-	// client moved the focus away from what the daemon gave it.
-	defer m.noteFocusGiven(state)
+	// client moved the focus or the tiling mode away from what the daemon
+	// gave it.
+	defer m.noteStateGiven(state)
 
 	// Which window was focused before any of this was applied. It is read here
 	// rather than beside the focus adoption below because the window list is
@@ -2538,6 +2540,8 @@ func (m *OS) SyncStateToDaemon() {
 	// one, not what the state is.
 	key := focusKey(state)
 	state.FocusUnmoved = m.focusGivenSet && key == m.focusGiven
+	tiling := tilingKey(state)
+	state.TilingUnmoved = m.tilingGivenSet && tiling == m.tilingGiven
 	state.FocusByCommand = m.commandDriving || m.commandFocusMoved
 
 	if err := m.DaemonClient.UpdateState(state); err != nil {
@@ -2549,7 +2553,13 @@ func (m *OS) SyncStateToDaemon() {
 	m.syncedFP, m.syncedFPSet = fp, true
 	m.layoutGenPushed = state.LayoutGen
 	m.focusGiven, m.focusGivenSet = key, true
+	m.tilingGiven, m.tilingGivenSet = tiling, true
 	m.commandFocusMoved = false
+}
+
+// tilingKey is what a state says of the session's tiling mode.
+func tilingKey(state *session.SessionState) string {
+	return fmt.Sprintf("%t|%s", state.AutoTiling, state.LayoutMode)
 }
 
 // focusKey is what a state says of the session's focus: the workspace, the
@@ -2566,11 +2576,12 @@ func focusKey(state *session.SessionState) string {
 	return b.String()
 }
 
-// noteFocusGiven records the focus a state from the daemon gave this client.
-// A push that still shows it says the focus did not move here. See
-// SessionState.FocusUnmoved.
-func (m *OS) noteFocusGiven(state *session.SessionState) {
+// noteStateGiven records the focus and the tiling mode a state from the
+// daemon gave this client. A push that still shows them says they did not
+// change here. See SessionState.FocusUnmoved and TilingUnmoved.
+func (m *OS) noteStateGiven(state *session.SessionState) {
 	m.focusGiven, m.focusGivenSet = focusKey(state), true
+	m.tilingGiven, m.tilingGivenSet = tilingKey(state), true
 }
 
 // warnOnBuildMismatch says so when the daemon is running a different build of

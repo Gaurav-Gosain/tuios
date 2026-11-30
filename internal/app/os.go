@@ -1120,6 +1120,11 @@ type OS struct {
 	// given by a sync. A push that still shows it is marked FocusUnmoved.
 	focusGiven    string
 	focusGivenSet bool
+	// tilingGiven is the tiling mode (tilingKey) this client last pushed or
+	// was given by a sync. A push that still shows it is marked
+	// TilingUnmoved.
+	tilingGiven    string
+	tilingGivenSet bool
 
 	// lastConfigMaster is the configured master-stack shape as this OS last
 	// saw it. See adoptConfigMasterLayout.

@@ -718,6 +718,17 @@ type SessionState struct {
 	// noteFocused). False from an older client. Read and cleared by the
 	// daemon, never stored.
 	FocusByCommand bool `json:"focus_by_command,omitempty"`
+	// TilingUnmoved marks a push whose tiling mode (AutoTiling and
+	// LayoutMode) is the one its client was last given or last pushed:
+	// nobody at that client turned tiling on or off or changed the layout
+	// since. Such a push says nothing about the tiling mode, so the daemon
+	// keeps the session's. It is FocusUnmoved for the tiling mode: a client
+	// that pushed for a reason of its own while a peer's tiling switch was
+	// on its way turned tiling back for everyone, and it refused the peer's
+	// broadcast as older than its own push, so the switch was lost. False
+	// from an older client, whose push is taken as sent. Read and cleared by
+	// the daemon, never stored.
+	TilingUnmoved bool `json:"tiling_unmoved,omitempty"`
 
 	MasterRatio float64 `json:"master_ratio"`
 	AutoTiling  bool    `json:"auto_tiling"`
@@ -3879,10 +3890,16 @@ func (s *Session) updateStateFrom(state *SessionState, seen bool) (accepted, beh
 	state.FocusUnmoved = false
 	byCommand := state.FocusByCommand
 	state.FocusByCommand = false
+	tilingUnmoved := state.TilingUnmoved
+	state.TilingUnmoved = false
 	prev := s.state
 	if prev != nil && unmoved && keepSessionFocus(state, prev) {
 		// The push's focus was stale and the session's stands, so the
 		// client is answered with the state as merged.
+		accepted = false
+	}
+	if prev != nil && tilingUnmoved && keepSessionTiling(state, prev) {
+		// The same for the tiling mode.
 		accepted = false
 	}
 	staleForeign := false

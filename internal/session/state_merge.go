@@ -580,6 +580,17 @@ func keepSessionFocus(incoming, canonical *SessionState) bool {
 	return true
 }
 
+// keepSessionTiling puts the session's tiling mode on a push that did not
+// change it (SessionState.TilingUnmoved), and reports whether that changed
+// the push.
+func keepSessionTiling(incoming, canonical *SessionState) bool {
+	if incoming.AutoTiling == canonical.AutoTiling && incoming.LayoutMode == canonical.LayoutMode {
+		return false
+	}
+	incoming.AutoTiling, incoming.LayoutMode = canonical.AutoTiling, canonical.LayoutMode
+	return true
+}
+
 // sameStrip reports whether two strip offsets are the same, nil being none.
 func sameStrip(a, b *ScrollStripState) bool {
 	if a == nil || b == nil {
