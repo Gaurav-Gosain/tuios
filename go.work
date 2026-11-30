@@ -22,8 +22,6 @@ use (
 
 replace tuios.dev/acp v0.0.0-20261130094043-6ac74451a826 => ./acp
 
-replace tuios.dev/harness v0.0.0-20261130094043-b3257b2d297e => ./harness
-
 replace tuios.dev/loom v0.2.3-0.20261130094120-9bdf31caee62 => ./loom
 
 replace tuios.dev/plot v0.2.3-0.20261130094042-3c9169ea5843 => ./plot
@@ -41,3 +39,5 @@ replace tuios.dev/swatch v0.1.2-0.20261130094043-bc993b250bb5 => ./swatch
 replace tuios.dev/tml v0.1.2-0.20261130094043-7a81a586d69c => ./tml
 
 replace tuios.dev/vt v0.3.4-0.20261130094044-dcbdaa8249be => ./vt
+
+replace tuios.dev/harness v0.0.0-20261130174738-3fade7d25ac0 => ./harness
