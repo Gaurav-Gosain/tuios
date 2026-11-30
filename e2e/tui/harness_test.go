@@ -490,14 +490,16 @@ func startIn(t *testing.T, base string, o startOpts) *tuitest.Terminal {
 		}
 	})
 	env = append(env, o.env...)
-	// The client's knobs: notice_burn=off (see TestMain) under any the test
-	// gives, which win.
+	// The client's knobs: notice_burn=off under any the test gives, which win.
 	env = withKnobs(append([]string{testknob.Env + "=notice_burn=off"}, env...))
 	// The client answers settle probes in a file of its own, so a test can
 	// wait for it to catch up rather than pause (see settled). A client in the
 	// test process shares the process's knobs, so it does not answer.
 	marks := ""
-	if !simOn && !o.noSettleProbe {
+	// A wrap such as hostterm answers the client's queries itself and drops
+	// them from the stream, so the bytes the client wrote and the bytes the
+	// terminal read never agree, and such a client is paused for instead.
+	if !simOn && !o.noSettleProbe && len(o.wrap) == 0 {
 		// A folder of its own, not t.TempDir: the knobs are a comma-separated
 		// list, and a subtest name with a comma in it would cut the path.
 		dir, err := os.MkdirTemp("", "settle")
