@@ -382,6 +382,19 @@ func (s *Session) paneRunsAgent(windowID string) bool {
 	return false
 }
 
+// replayProgramStatus raises the pane's records again once its window is in
+// the state. A program that reports before then has its report parsed, and
+// applyProgramStatus finds no window to put it on. Nothing raises the change
+// again until the program reports once more, which an idle agent may never do.
+func (s *Session) replayProgramStatus(ptyID string) {
+	pty := s.GetPTY(ptyID)
+	if pty == nil || len(pty.ProgramStatusRecords()) == 0 {
+		return
+	}
+	pty.progStatusDirty.Store(true)
+	pty.flushProgramStatus()
+}
+
 // yieldNoneClaim lets go of a window whose claim is held by a source stronger
 // than the program and says none: a harness that reported it left the pane.
 // Such a claim holds nothing worth keeping, so a program that reports in the

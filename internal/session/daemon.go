@@ -1510,6 +1510,14 @@ func (d *Daemon) onSessionCreated(s *Session) {
 			d.paneCreators.Delete(ev.Window)
 			forgetMovedWindow(ev.Window)
 		}
+		if ev.Type == EventWindowCreated && ev.PTYID != "" {
+			// The pane's process starts before its window is in the state,
+			// so a program that reports at once is parsed while there is no
+			// window to put the records on. Apply them now. Off the state
+			// lock, which is held while this event is raised.
+			ptyID := ev.PTYID
+			d.goTracked(func() { s.replayProgramStatus(ptyID) })
+		}
 		if ev.Type == eventProgramStatus {
 			if s.applyProgramStatus(ev.Window, ev.PTYID, !d.agentsOff.Load(), d.agentMatcher.isHarnessID) {
 				// The program let go of the pane. What is true of it now
