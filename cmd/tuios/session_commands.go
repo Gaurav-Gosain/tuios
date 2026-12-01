@@ -24,6 +24,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"github.com/charmbracelet/x/ansi"
 	"golang.org/x/term"
 )
@@ -1036,6 +1037,9 @@ func runDaemon(foreground, disableAutoRestore bool) error {
 		return startDaemonBackground()
 	}
 
+	if hold, err := time.ParseDuration(testknob.String("daemon_start_delay")); err == nil {
+		time.Sleep(hold)
+	}
 	daemonCfg := foregroundDaemonConfig()
 	daemonCfg.DisableAutoRestore = disableAutoRestore
 	daemon := session.NewDaemon(daemonCfg)

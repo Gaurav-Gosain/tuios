@@ -21077,3 +21077,18 @@ before any test.
 
 Repeat from `e2e/tui` with
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestAnAgyExeInWingetLinksIsAntigravity$' -v .`.
+
+## A slow daemon start is waited for
+
+`TestASlowDaemonStartIsWaitedFor` holds the daemon that `tuios new --detach` starts for 6 s before it listens, with the `daemon_start_delay` knob. The command must wait for the daemon while it runs, say that it waits, and create the session. A loaded CI runner took over 5 s to start a daemon, and `TestHookClaimLapsesWithTheHarness/host-pid` failed with "daemon did not start within 5s".
+
+Run on 2026-12-01 on Linux, real backend, against main at 724acdb6a.
+
+| Control | Test | Result | Verdict |
+| --- | --- | --- | --- |
+| main with only the `daemon_start_delay` knob added | `TestASlowDaemonStartIsWaitedFor` | 3 of 3 runs: "daemon did not start within 5s" | **caught** |
+| This change | `TestASlowDaemonStartIsWaitedFor` | 3 of 3 runs pass | fixed |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestASlowDaemonStartIsWaitedFor$' .
+```

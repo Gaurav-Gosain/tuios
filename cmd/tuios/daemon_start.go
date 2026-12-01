@@ -15,6 +15,8 @@ import (
 
 const daemonStartTimeout = 5 * time.Second
 
+const daemonStartLimit = 60 * time.Second
+
 var errDaemonUnreachable = errors.New("no daemon is running and one could not be started")
 
 func ensureDaemon() error {
@@ -79,7 +81,9 @@ func startDaemonBackground(daemonArgs ...string) error {
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
 
-	deadline := time.Now().Add(daemonStartTimeout)
+	start := time.Now()
+	deadline := start.Add(daemonStartLimit)
+	noted := false
 	childGone := false
 	var childErr error
 	for {
@@ -88,6 +92,10 @@ func startDaemonBackground(daemonArgs ...string) error {
 		}
 		if time.Now().After(deadline) {
 			break
+		}
+		if !noted && !childGone && time.Since(start) >= daemonStartTimeout {
+			noted = true
+			fmt.Fprintln(os.Stderr, "The daemon is slow to start. tuios waits while it runs.")
 		}
 		select {
 		case childErr = <-exited:
@@ -106,7 +114,7 @@ func startDaemonBackground(daemonArgs ...string) error {
 		}
 		return errors.New("the daemon exited immediately without taking the socket")
 	}
-	return errfmt.Errorf("daemon did not start within %v", daemonStartTimeout)
+	return errfmt.Errorf("daemon did not start within %v", daemonStartLimit)
 }
 
 func waitForDaemon(timeout time.Duration) bool {
