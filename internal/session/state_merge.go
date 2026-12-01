@@ -31,6 +31,7 @@ func retainDaemonExclusive(incoming, canonical *SessionState) {
 	if incoming.WorkspaceNames == nil {
 		incoming.WorkspaceNames = canonical.WorkspaceNames
 	}
+	incoming.WorkspaceAccents = canonical.WorkspaceAccents
 	if incoming.FocusHistory == nil {
 		incoming.FocusHistory = canonical.FocusHistory
 	}

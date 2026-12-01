@@ -61,6 +61,7 @@ type dockWorkspaceTab struct {
 	Gap       int
 	Add       bool
 	State     dockTabState
+	Accent    string
 }
 
 type dockTabState uint8
@@ -273,6 +274,7 @@ func (m *OS) buildDockWorkspaceTabs() []dockWorkspaceTab {
 			Width:     m.dockTabWidth(&style, label),
 			Gap:       gap,
 			State:     m.workspaceTabState(&style, n),
+			Accent:    m.WorkspaceAccents[n],
 		})
 	}
 	flat := style.Flat()

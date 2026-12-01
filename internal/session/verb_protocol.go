@@ -2213,6 +2213,21 @@ func buildVerbRegistry() map[string]verbEntry {
 			},
 			handler: (*Daemon).verbSetWorkspaceName,
 		},
+		"set-workspace-accent": {
+			scope: scopeDeny,
+			link:  needWrite,
+			params: []verbParam{
+				sessionParam,
+				{Name: "workspace", Type: "int", Required: true},
+				{Name: "accent", Type: "string"},
+			},
+			returns: []verbParam{
+				{Name: "type", Type: "string"},
+				{Name: "workspace", Type: "int"},
+				{Name: "accent", Type: "string"},
+			},
+			handler: (*Daemon).verbSetWorkspaceAccent,
+		},
 		"set-session-order": {
 			scope: scopeDeny,
 			link:  needWrite,

@@ -2470,6 +2470,11 @@ done_bg      = "#4e8cf2"   # an agent finished a turn you have not looked at
 - The current workspace's tab never carries them.
 - With every key of a state empty, tuios draws nothing for that state.
 
+A script that knows something tuios does not, such as a pull request that is
+ready to merge, colours a tab itself with `tuios set-workspace-accent 2 green`
+(`tuios set-workspace-accent 2` clears it). The accent is the tab's ground
+while the workspace is out of view. A state colour above wins over it.
+
 `examples/dock/README.md` is the full contract and five working recipes.
 
 ## Show or hide the rail in every session

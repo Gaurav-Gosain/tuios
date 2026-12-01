@@ -745,6 +745,11 @@ type SessionState struct {
 	// sees it. A workspace's number is its position, and a move renumbers the
 	// name with the rest of the workspace (see workspace_renumber.go).
 	WorkspaceNames map[int]string `json:"workspace_names,omitempty"`
+	// WorkspaceAccents maps a workspace number to the colour its tab is drawn
+	// in, set with set-workspace-accent and recorded verbatim, as a session's
+	// Accent is. It is daemon-owned and moves with the workspace, as its name
+	// does.
+	WorkspaceAccents map[int]string `json:"workspace_accents,omitempty"`
 	// IconNames maps a window ID to the name its program gave with OSC 1, the
 	// one an unnamed workspace shows while the window is its active one. OSC 0
 	// does not set it (vt.Callbacks.ExplicitIconName). It is a live fact,
@@ -2560,6 +2565,9 @@ func (s *Session) snapshotStateLocked() *SessionState {
 	if s.state.WorkspaceNames != nil {
 		stateCopy.WorkspaceNames = make(map[int]string, len(s.state.WorkspaceNames))
 		maps.Copy(stateCopy.WorkspaceNames, s.state.WorkspaceNames)
+	}
+	if s.state.WorkspaceAccents != nil {
+		stateCopy.WorkspaceAccents = maps.Clone(s.state.WorkspaceAccents)
 	}
 	if s.state.WorkspaceOrder != nil {
 		stateCopy.WorkspaceOrder = slices.Clone(s.state.WorkspaceOrder)

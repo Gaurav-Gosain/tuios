@@ -780,6 +780,26 @@ func (s *Session) SetDaemonWorkspaceName(ws int, name string) error {
 	})
 }
 
+// SetDaemonWorkspaceAccent sets the colour of workspace ws's tab, or clears
+// it when accent is empty. The value is recorded as given, as a session's
+// accent is: a client that cannot read it draws the tab as if it had none.
+func (s *Session) SetDaemonWorkspaceAccent(ws int, accent string) error {
+	return s.mutateState(func(state *SessionState) error {
+		if ws < 1 || ws > state.workspaceBound() {
+			return errfmt.Errorf("workspace %d out of range (1-%d)", ws, state.workspaceBound())
+		}
+		if accent == "" {
+			delete(state.WorkspaceAccents, ws)
+			return nil
+		}
+		if state.WorkspaceAccents == nil {
+			state.WorkspaceAccents = make(map[int]string)
+		}
+		state.WorkspaceAccents[ws] = accent
+		return nil
+	})
+}
+
 // FollowDaemonWindow shows the workspace window id is on and focuses it: a
 // move's follow. The daemon numbers workspaces with no gap, so a move past
 // an empty workspace lands lower than the number asked for, and the follow

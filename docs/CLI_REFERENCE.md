@@ -4077,6 +4077,36 @@ tuios set-workspace-name 2
 
 ---
 
+### `tuios set-workspace-accent`
+
+Set the colour of a workspace's tab in the dock: an ANSI colour name or a
+`#rrggbb` value. Every attached client shares it, and it moves with the
+workspace. The tab of the workspace on screen keeps its own colours, and a
+`[dock.tabs]` agent state colour wins over it. Pass no accent to clear it.
+
+**Usage:**
+```bash
+tuios set-workspace-accent <workspace> [accent] [flags]
+```
+
+**Arguments:**
+- `workspace`: Workspace number, 1-based
+- `accent`: An ANSI colour name or a `#rrggbb` value. Omit to clear it.
+
+**Flags:**
+- `-s, --session <name>`: Target session (default: this pane's session, else the most recently active)
+
+**Examples:**
+```bash
+# Colour the tab of workspace 2
+tuios set-workspace-accent 2 green
+
+# Clear it
+tuios set-workspace-accent 2
+```
+
+---
+
 ## Inspection Commands
 
 Query the state of a running TUIOS session. These commands are designed for scripting and return structured data about windows and session state.

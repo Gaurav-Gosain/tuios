@@ -209,6 +209,7 @@ It also has more about the verbs that need it.
 - [`set-task-dispatch`](#set-task-dispatch)
 - [`set-task-stage`](#set-task-stage)
 - [`set-window`](#set-window)
+- [`set-workspace-accent`](#set-workspace-accent)
 - [`set-workspace-name`](#set-workspace-name)
 - [`set-workspace-order`](#set-workspace-order)
 - [`ship-commit`](#ship-commit)
@@ -5462,6 +5463,26 @@ Change a window's name, minimized state, or the uri of a web, view or app window
 
 ```json
 {"id":1,"verb":"set-window","params":{"session":"work","window":"build","name":"api tests","minimized":false}}
+```
+
+### `set-workspace-accent`
+
+Set the colour of a workspace's tab in the dock. Every attached client shares it, it survives a reattach, and it moves with the workspace. The tab of the workspace on screen keeps its own colours, and a [dock.tabs] agent state colour wins over it.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one. |
+| `workspace` | int | yes |  | Workspace number to colour. |
+| `accent` | string |  |  | An ANSI colour name ("cyan", "bright blue") or a #rrggbb value, recorded verbatim. Omit or pass an empty string to clear it. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `type` | string | Always workspace_accent_set. |
+| `workspace` | int | The workspace number. |
+| `accent` | string | The accent as recorded, empty when it was cleared. |
+
+```json
+{"id":1,"verb":"set-workspace-accent","params":{"session":"work","workspace":2,"accent":"green"}}
 ```
 
 ### `set-workspace-name`

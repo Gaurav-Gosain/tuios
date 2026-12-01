@@ -330,7 +330,8 @@ its terminal for its colours again.
 workspace out of view whose pane waits for a person, rang the bell or printed.
 `attention_bg`, `working_fg`, `working_bg`, `done_fg` and `done_bg` colour
 such a tab by its agent's state: waiting, then at work, then finished a turn
-the person has not looked at.
+the person has not looked at. `tuios set-workspace-accent 2 green` colours one
+tab from a script, and a state colour wins over it.
 
 `appearance.border_focused_gradient = "#33ccff #00ff99"` draws the focused
 border as a static gradient, in the direction `border_gradient_angle` gives

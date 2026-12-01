@@ -1649,6 +1649,37 @@ name to clear it.`,
 	return setWorkspaceNameCmd
 }
 
+func newSetWorkspaceAccentCommand() *cobra.Command {
+	var setWorkspaceAccentSession string
+	setWorkspaceAccentCmd := &cobra.Command{
+		Use:   "set-workspace-accent <workspace> [accent]",
+		Short: "Set the colour of a workspace's tab",
+		Long: `Set the colour of a workspace's tab in the dock: an ANSI colour name or a
+#rrggbb value. Every attached client shares it, and it moves with the
+workspace. The tab of the workspace on screen keeps its own colours, and a
+[dock.tabs] agent state colour wins over it. Pass no accent to clear it.`,
+		Example: `  # Colour the tab of workspace 2
+  tuios set-workspace-accent 2 green
+
+  # Clear it
+  tuios set-workspace-accent 2`,
+		Args: cobra.RangeArgs(1, 2),
+		RunE: func(_ *cobra.Command, args []string) error {
+			workspace, err := strconv.Atoi(args[0])
+			if err != nil {
+				return errfmt.Errorf("workspace must be a number, got %q", args[0])
+			}
+			accent := ""
+			if len(args) > 1 {
+				accent = args[1]
+			}
+			return runSetWorkspaceAccent(setWorkspaceAccentSession, workspace, accent)
+		},
+	}
+	addSessionFlag(setWorkspaceAccentCmd, &setWorkspaceAccentSession)
+	return setWorkspaceAccentCmd
+}
+
 func newLogsCommand() *cobra.Command {
 	var logsCount int
 	var logsClear bool

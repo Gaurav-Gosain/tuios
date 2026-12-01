@@ -144,6 +144,7 @@ func (st *SessionState) renumberWorkspaces(newOf map[int]int) {
 	st.WorkspaceFocus = RenumberWorkspaceMap(st.WorkspaceFocus, newOf)
 	st.FocusHistory = RenumberWorkspaceMap(st.FocusHistory, newOf)
 	st.WorkspaceNames = RenumberWorkspaceMap(st.WorkspaceNames, newOf)
+	st.WorkspaceAccents = RenumberWorkspaceMap(st.WorkspaceAccents, newOf)
 	st.WorkspaceTrees = RenumberWorkspaceMap(st.WorkspaceTrees, newOf)
 	st.WorkspaceMasterRatio = RenumberWorkspaceMap(st.WorkspaceMasterRatio, newOf)
 	st.WorkspaceStackRatio = RenumberWorkspaceMap(st.WorkspaceStackRatio, newOf)
@@ -278,6 +279,11 @@ func (s *Session) noteWorkspacesLocked() bool {
 			names := maps.Clone(st.WorkspaceNames)
 			delete(names, ws)
 			st.WorkspaceNames = names
+		}
+		if st.WorkspaceAccents[ws] != "" {
+			accents := maps.Clone(st.WorkspaceAccents)
+			delete(accents, ws)
+			st.WorkspaceAccents = accents
 		}
 		if s.selfEmptied[ws] {
 			if s.gaps == nil {
@@ -468,6 +474,7 @@ func (s *Session) workspaceRenumberMissedLocked(base int) bool {
 
 func takeWorkspaceMapsFrom(incoming, canonical *SessionState) {
 	incoming.WorkspaceNames = maps.Clone(canonical.WorkspaceNames)
+	incoming.WorkspaceAccents = maps.Clone(canonical.WorkspaceAccents)
 	incoming.WorkspaceMasterRatio = maps.Clone(canonical.WorkspaceMasterRatio)
 	incoming.WorkspaceStackRatio = maps.Clone(canonical.WorkspaceStackRatio)
 	incoming.WorkspaceMasterSplits = cloneMasterSplits(canonical.WorkspaceMasterSplits)

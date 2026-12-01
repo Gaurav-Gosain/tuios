@@ -244,6 +244,7 @@ func StateFingerprint(s *SessionState) uint64 {
 		}
 	}
 	hashIntStr(s.WorkspaceNames)
+	hashIntStr(s.WorkspaceAccents)
 
 	num(len(s.WorkspaceMasterRatio))
 	for _, k := range sortedIntKeys(s.WorkspaceMasterRatio) {

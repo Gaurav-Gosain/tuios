@@ -147,10 +147,15 @@ func dockTabGapText(t *config.DockTabsConfig, pal overlay.Palette) string {
 	return t.Separator
 }
 
-func dockTab(t *config.DockTabsConfig, label string, active, dragged bool, state dockTabState, pal overlay.Palette, caps dockCaps) string {
+func dockTab(t *config.DockTabsConfig, label string, active, dragged bool, state dockTabState, accent string, pal overlay.Palette, caps dockCaps) string {
 	var ink, ground color.Color
 	if !active {
 		ink, ground = dockTabStateColors(t, state, &pal)
+		if ink == nil && ground == nil {
+			if a, ok := ParseAccent(accent); ok {
+				ground = a.RGB()
+			}
+		}
 	}
 	if t.Flat() {
 		return flatWorkspaceTab(label, active, dragged, t, pal, caps, ink, ground)
@@ -292,7 +297,7 @@ func drawDockWorkspaceStrip(k *dockStripKey) dockStripDrawn {
 			b.WriteString(gapText)
 			x, drawn = x+t.Gap, drawn+t.Gap
 		}
-		b.WriteString(dockTab(style, t.Label, t.Active, t.Dragged, t.State, pal, l.caps))
+		b.WriteString(dockTab(style, t.Label, t.Active, t.Dragged, t.State, t.Accent, pal, l.caps))
 		d.hits = append(d.hits, dockWorkspaceHit{X0: x, X1: x + t.Width, Workspace: t.Workspace})
 		x, drawn = x+t.Width, drawn+t.Width
 	}
@@ -308,7 +313,7 @@ func drawDockWorkspaceStrip(k *dockStripKey) dockStripDrawn {
 			b.WriteString(gapText)
 			x += l.add.Gap
 		}
-		b.WriteString(dockTab(style, l.add.Label, false, false, dockTabQuiet, pal, l.caps))
+		b.WriteString(dockTab(style, l.add.Label, false, false, dockTabQuiet, "", pal, l.caps))
 		d.hits = append(d.hits, dockWorkspaceHit{X0: x, X1: x + l.add.Width, Workspace: 0})
 	}
 	d.text = b.String()

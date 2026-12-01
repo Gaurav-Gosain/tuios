@@ -1313,6 +1313,29 @@ func (d *Daemon) verbSetWorkspaceName(cs *connState, params json.RawMessage) (an
 	return map[string]any{"type": "workspace_name_set", "workspace": p.Workspace, "name": name}, nil
 }
 
+func (d *Daemon) verbSetWorkspaceAccent(cs *connState, params json.RawMessage) (any, *verbError) {
+	var p struct {
+		Session   string `json:"session"`
+		Workspace int    `json:"workspace"`
+		Accent    string `json:"accent"`
+	}
+	if verr := decodeParams(params, &p); verr != nil {
+		return nil, verr
+	}
+	if p.Workspace == 0 {
+		return nil, invalidParam("workspace", "workspace is required and is the workspace number, e.g. 1")
+	}
+	sess, verr := d.resolveVerbSession(cs, p.Session)
+	if verr != nil {
+		return nil, verr
+	}
+	accent := strings.TrimSpace(p.Accent)
+	if err := sess.SetDaemonWorkspaceAccent(p.Workspace, accent); err != nil {
+		return nil, invalidParam("workspace", err.Error())
+	}
+	return map[string]any{"type": "workspace_accent_set", "workspace": p.Workspace, "accent": accent}, nil
+}
+
 func (d *Daemon) verbSetWorkspaceOrder(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
 		Session string `json:"session"`

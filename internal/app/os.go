@@ -627,6 +627,7 @@ type OS struct {
 	// unnamed workspace shows its number, so an absent entry is not a missing
 	// label but the normal case.
 	WorkspaceNames        map[int]string
+	WorkspaceAccents      map[int]string
 	paneIconNames         map[string]string
 	pendingWorkspaceOrder []int
 	workspaceTabKeys      map[int]int

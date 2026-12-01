@@ -1914,7 +1914,7 @@ The verbs, grouped by what they do. [protocol-verbs.md](protocol-verbs.md) lists
 
 ### Workspaces and layout
 
-[`list-workspaces`](protocol-verbs.md#list-workspaces), [`select-workspace`](protocol-verbs.md#select-workspace), [`set-workspace-name`](protocol-verbs.md#set-workspace-name), [`set-workspace-order`](protocol-verbs.md#set-workspace-order), [`set-layout`](protocol-verbs.md#set-layout), [`layout-template`](protocol-verbs.md#layout-template), [`run-command`](protocol-verbs.md#run-command), [`layout-tree`](protocol-verbs.md#layout-tree), [`set-layout-tree`](protocol-verbs.md#set-layout-tree), [`set-layout-state`](protocol-verbs.md#set-layout-state), [`arrange`](protocol-verbs.md#arrange).
+[`list-workspaces`](protocol-verbs.md#list-workspaces), [`select-workspace`](protocol-verbs.md#select-workspace), [`set-workspace-name`](protocol-verbs.md#set-workspace-name), [`set-workspace-accent`](protocol-verbs.md#set-workspace-accent), [`set-workspace-order`](protocol-verbs.md#set-workspace-order), [`set-layout`](protocol-verbs.md#set-layout), [`layout-template`](protocol-verbs.md#layout-template), [`run-command`](protocol-verbs.md#run-command), [`layout-tree`](protocol-verbs.md#layout-tree), [`set-layout-tree`](protocol-verbs.md#set-layout-tree), [`set-layout-state`](protocol-verbs.md#set-layout-state), [`arrange`](protocol-verbs.md#arrange).
 
 ### Input and output
 

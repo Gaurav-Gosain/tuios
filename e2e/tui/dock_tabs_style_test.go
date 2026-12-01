@@ -377,6 +377,71 @@ func TestDockTabStateColours(t *testing.T) {
 	}
 }
 
+// TestDockTabWorkspaceAccent: set-workspace-accent draws the ground of the tab
+// of a workspace out of view in the colour given, for a script that knows
+// something tuios does not. A [dock.tabs] agent state colour wins over it
+// while the state lasts, and clearing the accent gives the tab its own ground
+// back.
+//
+// How this could pass wrongly: both grounds are ones no default draws, read
+// off the tab's own cells; the accent must be absent before the verb runs,
+// come back when the agent state ends, and be gone after it is cleared.
+func TestDockTabWorkspaceAccent(t *testing.T) {
+	base := t.TempDir()
+	writeConfig(t, base, "[dock.tabs]\nworking_bg = \"#ffff00\"\n")
+	term := startIn(t, base, startOpts{cols: 120, rows: 30, args: []string{"new", "e2e"}, env: []string{"COLORTERM=truecolor"}})
+	killDaemon(t, base)
+	waitBoot(t, term)
+	newWindow(t, term)
+	renameWindow(t, term, "AGENTPANE")
+	sendKeys(t, term, tuitest.Ctrl('b'), "w", "2")
+	waitDockWorkspace(t, term, 2)
+	newWindow(t, term)
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return strings.Contains(dockRow(s), "2:1") }, uiTimeout); err != nil {
+		t.Fatalf("workspace 2 never got its window: %v\n%s", err, term.Snapshot())
+	}
+	ground := func(r, g, b uint8) func(tuitest.Screen) bool {
+		return func(s tuitest.Screen) bool {
+			col := pillColumn(dockRow(s), " 1 ")
+			if col < 0 {
+				return false
+			}
+			c := s.Cell(col+1, dockRowIndex(s))
+			return c.Bg.Kind == tuitest.ColorRGB && c.Bg.R == r && c.Bg.G == g && c.Bg.B == b
+		}
+	}
+	green, yellow := ground(0, 0xff, 0), ground(0xff, 0xff, 0)
+	plain := func(s tuitest.Screen) bool {
+		return pillColumn(dockRow(s), " 1 ") >= 0 && !green(s) && !yellow(s)
+	}
+	cli := func(args ...string) {
+		t.Helper()
+		if out, err := tuiosCLI(t, base, args...); err != nil {
+			t.Fatalf("tuios %s failed: %v\n%s", strings.Join(args, " "), err, out)
+		}
+	}
+	if !plain(term.Screen()) {
+		t.Fatalf("tab 1 wore an accent before any was set\n%s", term.SnapshotStyled())
+	}
+	cli("set-workspace-accent", "-s", "e2e", "1", "#00ff00")
+	if err := term.WaitFor(green, uiTimeout); err != nil {
+		t.Fatalf("tab 1 never took the accent set-workspace-accent gave it: %v\n%s", err, term.SnapshotStyled())
+	}
+	saveArtifact(t, term, artifactDir(t), "accent")
+	cli("set-agent-state", "working", "-s", "e2e", "-w", "AGENTPANE")
+	if err := term.WaitFor(yellow, uiTimeout); err != nil {
+		t.Fatalf("working_bg never won over the accent of tab 1: %v\n%s", err, term.SnapshotStyled())
+	}
+	cli("set-agent-state", "idle", "-s", "e2e", "-w", "AGENTPANE")
+	if err := term.WaitFor(green, uiTimeout); err != nil {
+		t.Fatalf("tab 1 never went back to its accent after the agent stopped: %v\n%s", err, term.SnapshotStyled())
+	}
+	cli("set-workspace-accent", "-s", "e2e", "1")
+	if err := term.WaitFor(plain, uiTimeout); err != nil {
+		t.Fatalf("tab 1 kept its accent after it was cleared: %v\n%s", err, term.SnapshotStyled())
+	}
+}
+
 // TestDockTabsCapsAndColours: [dock.tabs] caps puts rounded ends on flat tabs,
 // each drawn in its own tab's ground; the pill style takes the [dock.tabs]
 // colours; and active_underline says whether the current tab is underlined,

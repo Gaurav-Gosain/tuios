@@ -163,6 +163,20 @@ func runSetLayout(sessionName string, tiling *bool, equalize, rotate bool, maste
 	return nil
 }
 
+func runSetWorkspaceAccent(sessionName string, workspace int, accent string) error {
+	return callAndReport("set-workspace-accent", map[string]any{
+		"session":   sessionName,
+		"workspace": workspace,
+		"accent":    accent,
+	}, func(res map[string]any) {
+		if accent == "" {
+			fmt.Printf("Cleared the accent of workspace %v.\n", res["workspace"])
+			return
+		}
+		fmt.Printf("The tab of workspace %v is now %v.\n", res["workspace"], res["accent"])
+	})
+}
+
 func runSetWorkspaceName(sessionName string, workspace int, name string) error {
 	return callAndReport("set-workspace-name", map[string]any{
 		"session":   sessionName,

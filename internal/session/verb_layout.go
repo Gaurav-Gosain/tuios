@@ -389,6 +389,7 @@ func (d *Daemon) verbListWorkspaces(cs *connState, params json.RawMessage) (any,
 		entry := map[string]any{
 			"workspace":    ws,
 			"name":         state.WorkspaceNames[ws],
+			"accent":       state.WorkspaceAccents[ws],
 			"window_count": countOnWorkspace(state, ws),
 			"current":      ws == state.CurrentWorkspace,
 		}

@@ -7884,8 +7884,19 @@ Run on 2026-12-01.
 |---|---|---|---|---|
 | The tab ignored the agent's state | yes | `dockTab` takes only the attention ink, as before the keys existed | `TestDockTabStateColours` ("tab 1 never took working_bg while its pane was working") | **caught** |
 
-The fixed build passes `TestDockTabStateColours`, `TestDockTabAttentionInk`
-and the other `TestDockTabs*`.
+`TestDockTabWorkspaceAccent` sets an accent on workspace 1 with
+`set-workspace-accent` while workspace 2 is in view, and requires the ground
+of tab 1 to be the accent, then `working_bg` while its agent works, then the
+accent again, then neither once the accent is cleared.
+
+Run on 2026-12-01.
+
+| Bug | Fix removed | How | Tests that fail | Verdict |
+|---|---|---|---|---|
+| The tab ignored its accent | yes | `buildDockWorkspaceTabs` never gives the tab its accent | `TestDockTabWorkspaceAccent` ("tab 1 never took the accent set-workspace-accent gave it") | **caught** |
+
+The fixed build passes `TestDockTabStateColours`, `TestDockTabWorkspaceAccent`,
+`TestDockTabAttentionInk` and the other `TestDockTabs*`.
 
 ## The ZOOM notice stays after unzoom
 

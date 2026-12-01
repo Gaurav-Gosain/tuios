@@ -5726,6 +5726,40 @@
       "{\"id\":1,\"verb\":\"set-window\",\"params\":{\"session\":\"work\",\"window\":\"build\",\"name\":\"api tests\",\"minimized\":false}}"
     ]
   },
+  "set-workspace-accent": {
+    "description": "Set the colour of a workspace's tab in the dock. Every attached client shares it, it survives a reattach, and it moves with the workspace. The tab of the workspace on screen keeps its own colours, and a [dock.tabs] agent state colour wins over it.",
+    "params": [
+      {
+        "name": "session",
+        "description": "Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one."
+      },
+      {
+        "name": "workspace",
+        "description": "Workspace number to colour."
+      },
+      {
+        "name": "accent",
+        "description": "An ANSI colour name (\"cyan\", \"bright blue\") or a #rrggbb value, recorded verbatim. Omit or pass an empty string to clear it."
+      }
+    ],
+    "returns": [
+      {
+        "name": "type",
+        "description": "Always workspace_accent_set."
+      },
+      {
+        "name": "workspace",
+        "description": "The workspace number."
+      },
+      {
+        "name": "accent",
+        "description": "The accent as recorded, empty when it was cleared."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"set-workspace-accent\",\"params\":{\"session\":\"work\",\"workspace\":2,\"accent\":\"green\"}}"
+    ]
+  },
   "set-workspace-name": {
     "description": "Name a workspace. The workspace keeps its number for addressing. An unnamed workspace shows the name its active pane gave with OSC 1, else its number.",
     "params": [

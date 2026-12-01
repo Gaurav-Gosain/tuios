@@ -25,6 +25,9 @@ func (m *OS) adoptSessionLabels(state *session.SessionState) {
 	if !maps.Equal(m.paneIconNames, state.IconNames) {
 		m.paneIconNames = maps.Clone(state.IconNames)
 	}
+	if !maps.Equal(m.WorkspaceAccents, state.WorkspaceAccents) {
+		m.WorkspaceAccents = maps.Clone(state.WorkspaceAccents)
+	}
 	if len(state.WorkspaceNames) == 0 {
 		m.WorkspaceNames = nil
 		return
