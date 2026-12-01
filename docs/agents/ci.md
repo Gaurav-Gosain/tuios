@@ -79,7 +79,8 @@ The maintainer can land a commit without a pull request. A push to a branch
 named `land/*` runs the same jobs and the whole e2e suite as the
 `full-suite` label. A later push to that branch cancels the earlier run.
 `scripts/full-suite-passed.sh` counts that run, and the push to main skips
-the real cells shards that already ran on that commit.
+the real cells shards that already ran on that commit. Main moves to the
+tested commit by fast-forward, and then the `land/*` branch is deleted.
 
 ## Keep main green
 
