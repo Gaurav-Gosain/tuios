@@ -36,15 +36,17 @@ jobs:
           go-version-file: go.mod
           cache-id: wasm
 
+      # The runner image ships brotli and Google Chrome (CHROME_BIN), so this
+      # job needs no apt on that image. apt runs only for what is missing:
+      # security.ubuntu.com failing to answer has failed this job before.
       - name: Tools for compressing the wasm and the fonts
         run: |
-          .github/scripts/apt-install.sh brotli
+          command -v brotli >/dev/null || .github/scripts/apt-install.sh brotli
 
-      # The build is the long step. The Go tests and the browser download run
-      # beside it, because neither needs its output. The browser download comes
-      # after the tools step on purpose: both call apt-get, and two apt-get
-      # processes at once fail on the dpkg lock. The tools step also repairs
-      # the apt sources, which the browser's own apt call then uses.
+      # The build is the long step. The Go tests and the browser setup run
+      # beside it, because neither needs its output. The browser setup comes
+      # after the tools step on purpose: a fallback install calls apt-get, and
+      # two apt-get processes at once fail on the dpkg lock.
       - parallel:
           - name: Tests of the browser build's Go side
             run: go test -count=1 ./internal/webshell/ ./internal/learn/...
@@ -55,10 +57,15 @@ jobs:
           - name: Headless Chromium for the smoke test
             run: |
               npm install --prefix "$RUNNER_TEMP/pw" playwright-core
-              "$RUNNER_TEMP/pw/node_modules/.bin/playwright-core" install --with-deps chromium
+              if [ ! -x "${CHROME_BIN:-/usr/bin/google-chrome}" ]; then
+                .github/scripts/apt-install.sh
+                "$RUNNER_TEMP/pw/node_modules/.bin/playwright-core" install --with-deps chromium
+              fi
 
       - name: Smoke test in headless Chromium
         run: |
+          chrome=${CHROME_BIN:-/usr/bin/google-chrome}
+          [ -x "$chrome" ] && export CHROMIUM=$chrome
           PLAYWRIGHT_CORE="$RUNNER_TEMP/pw/node_modules/playwright-core/index.mjs" \
             node cmd/tuios-wasm/smoke.mjs learn-web "$RUNNER_TEMP/smoke.png"
 
@@ -66,6 +73,8 @@ jobs:
       # with a frame per step.
       - name: Lesson smoke test in headless Chromium
         run: |
+          chrome=${CHROME_BIN:-/usr/bin/google-chrome}
+          [ -x "$chrome" ] && export CHROMIUM=$chrome
           PLAYWRIGHT_CORE="$RUNNER_TEMP/pw/node_modules/playwright-core/index.mjs" \
             node cmd/tuios-wasm/smoke-lessons.mjs learn-web "$RUNNER_TEMP/lesson-frames" basics
 
