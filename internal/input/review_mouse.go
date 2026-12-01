@@ -8,10 +8,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/app"
 )
 
-// handleReviewMouseClick handles a press while the review is open. A left
-// press on a key hint in the footer is that key, run through the review's
-// own keys, so a click does what the hint says. Any other left press goes to
-// the review's places (app.ReviewMouseClick).
 func handleReviewMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if msg.Button != tea.MouseLeft {
 		return o, nil
@@ -26,7 +22,6 @@ func handleReviewMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd)
 	return o, nil
 }
 
-// reviewKeyNames are the named keys a review hint can show.
 var reviewKeyNames = map[string]rune{
 	"enter": tea.KeyEnter, "esc": tea.KeyEscape, "tab": tea.KeyTab,
 	"space": tea.KeySpace, "backspace": tea.KeyBackspace,
@@ -34,9 +29,6 @@ var reviewKeyNames = map[string]rune{
 	"pgup": tea.KeyPgUp, "pgdown": tea.KeyPgDown, "home": tea.KeyHome, "end": tea.KeyEnd,
 }
 
-// reviewKeyPress is the key press a hint's key names: one character, or a
-// named key, after any ctrl+, alt+ and shift+. ok is false for a key it
-// cannot name.
 func reviewKeyPress(key string) (tea.KeyPressMsg, bool) {
 	var mod tea.KeyMod
 	for {

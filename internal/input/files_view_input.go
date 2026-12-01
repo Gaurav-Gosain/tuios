@@ -7,11 +7,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
 
-// handleFilesViewInput handles a key while the Files view is on top. It owns
-// every key but the leader: a key meant for the view must not reach a pane
-// or the rail under it. The keys are [keybindings.files]. Quick look beside
-// the list takes its own keys first, as it does beside the rail: tab goes
-// into the file, and inside the file its scope takes every key.
 func handleFilesViewInput(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if o.KeybindRegistry == nil {
 		o.CloseFilesView()
@@ -61,9 +56,6 @@ func handleFilesViewInput(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	return o, filesAction(act, o)
 }
 
-// filesLookKey runs a key of quick look's own table while the preview is
-// beside the list, the way the rail does. ok is false for a key the preview
-// does not take, which then goes to the view.
 func filesLookKey(msg tea.KeyPressMsg, o *app.OS) (tea.Cmd, bool) {
 	act := tableAction(o, msg, o.KeybindRegistry, config.TableQuickLook)
 	handled := false
@@ -93,8 +85,6 @@ func filesLookKey(msg tea.KeyPressMsg, o *app.OS) (tea.Cmd, bool) {
 	return nil, handled
 }
 
-// filesPromptKey handles a key while a line is typed in the view: the
-// filter or the go to line. Every printable key is text.
 func filesPromptKey(msg tea.KeyPressMsg, o *app.OS) tea.Cmd {
 	switch msg.String() {
 	case "enter":
@@ -113,6 +103,4 @@ func filesPromptKey(msg tea.KeyPressMsg, o *app.OS) tea.Cmd {
 	return nil
 }
 
-// filesAction runs one action of [keybindings.files]. The switch is the
-// app's, so a click on a footer hint runs the same code as its key.
 func filesAction(act string, o *app.OS) tea.Cmd { return o.FilesAction(act) }
