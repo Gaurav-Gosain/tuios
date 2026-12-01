@@ -59,8 +59,10 @@ done
 
 # The lessons, the same bytes tuios.lessons() returns. The docs site's hub
 # reads them without loading the wasm, and checks the hash in manifest.json
-# against the engine it loads.
-go run ./cmd/tuios-wasm/lessonsjson >"$out/lessons.json"
+# against the engine it loads. It reads the same go.mod copy as the wasm
+# build: GOWORK is off, so the plain go.mod would fetch each library at its
+# pin, and a pinned commit that is only on a fork cannot be fetched.
+go run -modfile "$modfile" ./cmd/tuios-wasm/lessonsjson >"$out/lessons.json"
 
 if [ -d "$here/web" ]; then
 	cp -R "$here/web/." "$out/"
