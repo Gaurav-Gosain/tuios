@@ -226,7 +226,7 @@ func (m *OS) applyReviewReverted(msg ReviewRevertedMsg) tea.Cmd {
 		}
 	}
 	m.reviewNotify(text, kind, m.Settings.NotificationDuration*2)
-	return m.ReviewReload()
+	return tea.Batch(m.ReviewReload(), m.nextQueuedReviewStage())
 }
 
 func (r *reviewState) reviewLastRevert(path string) *reviewRevertStep {

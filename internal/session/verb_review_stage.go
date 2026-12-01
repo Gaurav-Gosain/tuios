@@ -10,8 +10,10 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/review"
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
 // Error codes review-stage raises, on top of the shared ones.
@@ -140,6 +142,9 @@ func (d *Daemon) verbReviewStage(cs *connState, params json.RawMessage) (any, *v
 	}
 	if verr != nil {
 		return nil, verr
+	}
+	if hold := testknob.Millis("review_stage_reply_hold_ms"); hold > 0 {
+		time.Sleep(min(hold, time.Minute))
 	}
 	return map[string]any{
 		"type":     "review_stage",

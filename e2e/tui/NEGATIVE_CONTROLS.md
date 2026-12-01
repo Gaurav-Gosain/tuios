@@ -21109,3 +21109,18 @@ Run on Linux on 2026-11-30, real backend, on main at f98afe596 with this change.
 
 Repeat from `e2e/tui` with
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestWorkspaceTabFollowsPaneTitle$' -v .`.
+
+## A review key during a stage is kept
+
+`TestReviewKeyDuringAStageIsKept` holds each review-stage answer 1.5 s after the index changed, with the `review_stage_reply_hold_ms` knob. The person presses a and then z at once. z must undo the stage once the stage is answered. `TestReviewOverlayStagesAHunk` failed on a CI runner when a live reload drew the mark of an undo before its answer came, and the next z was dropped.
+
+Run on 2026-12-01 on Linux, real backend, against main at 64741ee2c.
+
+| Control | Test | Result | Verdict |
+| --- | --- | --- | --- |
+| main with only the `review_stage_reply_hold_ms` knob added | `TestReviewKeyDuringAStageIsKept` | 3 of 3 runs: "z pressed while the stage was on its way" times out with the hunk still staged | **caught** |
+| This change | `TestReviewKeyDuringAStageIsKept` | 3 of 3 runs pass | fixed |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestReviewKeyDuringAStageIsKept$' .
+```

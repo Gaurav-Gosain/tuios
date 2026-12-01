@@ -229,6 +229,10 @@ func (m *OS) ReviewStage(unstage, whole bool) tea.Cmd {
 // ReviewUndoStage takes back the last stage or unstage made in this review.
 func (m *OS) ReviewUndoStage() tea.Cmd {
 	r := &m.review
+	if r.diff != nil && r.staging {
+		m.queueReviewStage(m.ReviewUndoStage)
+		return nil
+	}
 	if !m.reviewStageAllowed() {
 		return nil
 	}
@@ -250,6 +254,10 @@ func (m *OS) reviewStageCmd(params map[string]any, hunk *review.Hunk, done strin
 		return nil
 	}
 	params["human_nonce"] = nonce
+	if r.staging {
+		m.queueReviewStage(func() tea.Cmd { return m.reviewStageCmd(params, hunk, done) })
+		return nil
+	}
 	if params["session"] == nil {
 		params["session"], params["window"] = r.diff.Session, r.diff.Window
 	}
@@ -304,7 +312,7 @@ var errReviewNothingToStage = errors.New("nothing to change")
 func (m *OS) reviewStageAllowed() bool {
 	r := &m.review
 	switch {
-	case r.diff == nil || r.staging:
+	case r.diff == nil:
 		return false
 	case !r.reviewIndexable():
 		m.reviewNotify("You cannot stage changes here. Staging works on one pane's own changes", "info", m.Settings.NotificationDuration)
@@ -345,7 +353,31 @@ func (m *OS) applyReviewStaged(msg ReviewStagedMsg) tea.Cmd {
 		kind = "error"
 	}
 	m.reviewNotify(text, kind, m.Settings.NotificationDuration)
-	return m.reviewIndexCmd()
+	return tea.Batch(m.reviewIndexCmd(), m.nextQueuedReviewStage())
+}
+
+func (m *OS) queueReviewStage(run func() tea.Cmd) {
+	r := &m.review
+	if len(r.queued) == 0 {
+		r.queuedGen = r.gen
+	}
+	r.queued = append(r.queued, run)
+}
+
+func (m *OS) nextQueuedReviewStage() tea.Cmd {
+	r := &m.review
+	for len(r.queued) > 0 && !r.staging {
+		run := r.queued[0]
+		r.queued = r.queued[1:]
+		if r.queuedGen != r.gen || !r.open {
+			r.queued = nil
+			return nil
+		}
+		if cmd := run(); cmd != nil {
+			return cmd
+		}
+	}
+	return nil
 }
 
 func (m *OS) reviewStageHints(add func(key, label string)) {

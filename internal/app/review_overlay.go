@@ -162,6 +162,8 @@ type reviewState struct {
 	index         *reviewIndex
 	stageMarks    map[*review.File][]reviewHunkStage
 	staging       bool
+	queued        []func() tea.Cmd
+	queuedGen     uint64
 	undo          []reviewUndoStep
 	revertAsk     *reviewRevertAsk
 	listWidth     int
