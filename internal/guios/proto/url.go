@@ -54,8 +54,6 @@ func address(text string) (string, bool) {
 	return "", false
 }
 
-// hasScheme tells a URL with a scheme, as "https://", "file:///" or
-// "about:blank", from a host and port, as "localhost:3000".
 func hasScheme(text string) bool {
 	u, err := url.Parse(text)
 	if err != nil || u.Scheme == "" {
@@ -64,7 +62,6 @@ func hasScheme(text string) bool {
 	if strings.HasPrefix(text[len(u.Scheme)+1:], "//") {
 		return true
 	}
-	// "about:blank", "data:…", "mailto:…": not a port after a host.
 	switch strings.ToLower(u.Scheme) {
 	case "about", "data", "mailto", "javascript", "blob", "view-source":
 		return true

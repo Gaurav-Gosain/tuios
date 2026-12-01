@@ -6,13 +6,6 @@ import (
 	"golang.org/x/net/html"
 )
 
-// An HTML file shows as its page's text and pictures, laid out as Markdown
-// and drawn by the viewer's Markdown view: headings, paragraphs, lists,
-// links, tables, quotes, code and the pictures of its folder. No web engine
-// runs it: scripts, styles, forms and frames are dropped, and nothing is
-// fetched, so a page from anywhere is safe to look at.
-
-// htmlNodesMax bounds the elements read of a page.
 const htmlNodesMax = 200_000
 
 // HTMLToMarkdown turns an HTML page into Markdown for the viewer.
@@ -61,7 +54,6 @@ func hasH1(n *html.Node) bool {
 	return false
 }
 
-// dropped are the elements whose content does not show.
 var dropped = map[string]bool{"script": true, "style": true, "head": true, "noscript": true, "template": true,
 	"iframe": true, "object": true, "embed": true, "form": true, "button": true, "input": true, "select": true,
 	"textarea": true, "svg": true, "canvas": true, "nav": false}
@@ -75,7 +67,6 @@ func attr(n *html.Node, key string) string {
 	return ""
 }
 
-// block writes n's children as blocks, indent spaces in (inside a list).
 func (w *mdWriter) block(n *html.Node, indent int) {
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		if w.nodes++; w.nodes > htmlNodesMax {
@@ -142,8 +133,6 @@ func (w *mdWriter) block(n *html.Node, indent int) {
 	}
 }
 
-// item writes a list item: its own text on the marker's line, the blocks
-// inside it under it.
 func (w *mdWriter) item(li *html.Node, indent int, mark string) {
 	pad := strings.Repeat(" ", indent)
 	var text strings.Builder
@@ -233,7 +222,6 @@ var inlineTag = map[string]bool{"a": true, "b": true, "strong": true, "i": true,
 	"kbd": true, "sub": true, "sup": true, "s": true, "del": true, "mark": true, "small": true, "abbr": true, "time": true,
 	"u": true, "ins": true, "label": true, "cite": true, "q": true, "img": true}
 
-// inline is n's children as one line of Markdown.
 func (w *mdWriter) inline(n *html.Node) string {
 	if n.Type == html.ElementNode && n.Data == "img" {
 		return w.inlineNode(n)
@@ -328,7 +316,6 @@ func textOf(n *html.Node) string {
 	return b.String()
 }
 
-// collapse folds runs of white space into one space, as a browser does.
 func collapse(s string) string {
 	if !strings.ContainsAny(s, "\n\t\r ") {
 		return s
@@ -355,13 +342,11 @@ func collapse(s string) string {
 	return b.String()
 }
 
-// escapeMD keeps text from reading as Markdown syntax.
 func escapeMD(s string) string {
 	r := strings.NewReplacer(`\`, `\\`, "*", `\*`, "_", `\_`, "`", "\\`", "[", `\[`, "]", `\]`, "<", "&lt;", "#", `\#`)
 	return r.Replace(s)
 }
 
-// put writes each part in turn, with no string built of them first.
 func (w *mdWriter) put(parts ...string) {
 	for _, s := range parts {
 		w.b.WriteString(s)

@@ -14,8 +14,6 @@ import (
 
 func TestMain(m *testing.M) { os.Exit(testutil.RunIsolated(m)) }
 
-// notVariables are literals that begin with TUIOS_ and are not a variable: a
-// prefix tested with HasPrefix.
 var notVariables = map[string]bool{"TUIOS_PANE": true}
 
 // TestEveryVariableInTheCodeIsInTheTable reads the non-test Go source and
@@ -80,8 +78,6 @@ func TestEveryVariableInTheCodeIsInTheTable(t *testing.T) {
 	}
 }
 
-// pairedNames are table names the scan cannot see as a literal because the
-// constants of this package carry them.
 var pairedNames = []string{PaneID, WindowID, WindowName, Session, SessionRemote, Socket, PaneToken, PaneGrants, PaneHosted, PaneTTY, Restored, Host}
 
 // TestTableIsWellFormed holds the table to its own rules: sorted names with no

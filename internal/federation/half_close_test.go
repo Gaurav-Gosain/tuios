@@ -26,7 +26,6 @@ func TestHalfCloseKeepsTheOtherDirection(t *testing.T) {
 	if _, err := s.Write([]byte("request")); err != nil {
 		t.Fatal(err)
 	}
-	// The far side's answer comes right after the open.
 	for i := 0; !s.halfOK.Load(); i++ {
 		if i > 500 {
 			t.Fatal("the far side never answered the HalfClose open")
@@ -68,8 +67,6 @@ func TestHalfCloseKeepsTheOtherDirection(t *testing.T) {
 		t.Fatal("a whole close reads as a half-close")
 	}
 
-	// A stream opened without HalfClose gets no answer, so CloseWrite must
-	// refuse rather than send a frame an older peer cannot read.
 	plain, err := hub.open(0, StreamOpen{})
 	if err != nil {
 		t.Fatal(err)

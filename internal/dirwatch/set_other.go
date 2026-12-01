@@ -10,8 +10,7 @@ import (
 // Set watches several directories. On this platform it holds one Watcher per
 // directory; see the Linux version for why that one shares an instance.
 type Set struct {
-	notify func(dir string)
-	// content says the set also reports files written (NewContentSet).
+	notify  func(dir string)
 	content bool
 
 	mu     sync.Mutex

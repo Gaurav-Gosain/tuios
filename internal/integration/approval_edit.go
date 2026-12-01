@@ -12,21 +12,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 )
 
-// Edits answered from the Inbox with their body.
-//
-// An Edit, MultiEdit or Write is not decided by its path: what it writes is
-// the call. So the Inbox only offers one with its whole body, the path and
-// every hunk, which a client shows as a diff. The daemon holds the body,
-// serves it from get-approval, and refuses an allow that does not name the
-// body's digest (EditBody.Digest), so an allow made from the line alone, or
-// from another body, answers nothing.
-//
-// An edit is kept in the pane, as before, when its body is over MaxEdit, has
-// a character that would make it read as something else (anything but a
-// printable character, a tab or a newline), or carries a field the body does
-// not show. NotebookEdit is always kept in the pane. "Always" is never offered
-// for an edit: it would allow later edits nobody read.
-
 // MaxEdit bounds an edit's body, in bytes: the path and every old and new
 // string together. It is the plan bound.
 const MaxEdit = MaxPlan
@@ -54,8 +39,6 @@ type EditBody struct {
 // EditTools are the tools whose body the Inbox can show.
 var EditTools = []string{"Edit", "MultiEdit", "Write"}
 
-// editDigestTag starts the canonical encoding. A change to the encoding
-// changes the tag.
 const editDigestTag = "tuios-edit-v1\n"
 
 // Canonical is the encoding edit_sha is the digest of: editDigestTag, then
@@ -146,19 +129,10 @@ func (e EditBody) Showable() bool {
 	return true
 }
 
-// editTextShown reports whether a diff can show s as it is: printable text
-// with tabs and newlines (invisible.PrintableText: no format character, no
-// character that draws as a blank, no long stack of combining marks). U+FFFD
-// is refused too: a JSON decoder puts it where the harness sent bytes that
-// are not UTF-8 or a lone surrogate, so the diff would show a character the
-// file does not get.
 func editTextShown(s string) bool {
 	return invisible.PrintableText(s) && !strings.ContainsRune(s, utf8.RuneError)
 }
 
-// claudeEditApproval is the Approval for a Claude Code Edit, MultiEdit or
-// Write, or nil for one the Inbox keeps in the pane. The line is the path,
-// shown whole, and the body rides beside it.
 func claudeEditApproval(p fields) *Approval {
 	tool := p.str("tool_name")
 	input := p.obj("tool_input")
@@ -180,9 +154,6 @@ func claudeEditApproval(p fields) *Approval {
 	}
 }
 
-// claudeEditBody reads tool_input into a body. Every field must be one the
-// body shows, with the type the tool takes; anything else keeps the edit in
-// the pane.
 func claudeEditBody(tool string, input fields) (EditBody, bool) {
 	path, ok := input["file_path"].(string)
 	if !ok {
@@ -227,8 +198,6 @@ func claudeEditBody(tool string, input fields) (EditBody, bool) {
 	return body, true
 }
 
-// claudeHunk reads one old_string, new_string and replace_all. extra are the
-// other keys m may carry.
 func claudeHunk(m map[string]any, extra ...string) (EditHunk, bool) {
 	if !onlyKeys(m, append([]string{"old_string", "new_string", "replace_all"}, extra...)...) {
 		return EditHunk{}, false

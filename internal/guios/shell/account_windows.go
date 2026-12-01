@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 )
 
-// account returns the shell Windows Terminal opens: PowerShell 7 when it
-// is installed, else Windows PowerShell, else cmd.exe.
 func account() string {
 	if p, err := exec.LookPath("pwsh.exe"); err == nil {
 		return p

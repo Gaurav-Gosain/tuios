@@ -15,12 +15,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/remote"
 )
 
-// kero's configuration is a file of lines `key = value`, as Ghostty's:
-// `#` starts a comment, and keys that hold lists, as env and keybind,
-// repeat. The keys are Ghostty's where they mean what Ghostty's do. A
-// file holds what the user changed; the rest is the defaults. The
-// Settings window edits it in place, keeping its comments and order.
-
 // ConfigPath returns the configuration file: $KERO_CONFIG, else
 // $XDG_CONFIG_HOME/kero/config, else ~/.config/kero/config; kero-dev in
 // place of kero for a development build (proto.Name).
@@ -36,11 +30,10 @@ func ConfigPath() string {
 	return filepath.Join(base, proto.Name(), "config")
 }
 
-// key is a key of the configuration: how it reads and writes a setting.
 type key struct {
 	name string
 	doc  string
-	list bool // repeats, one value a line
+	list bool
 	get  func(*Settings) []string
 	set  func(*Settings, []string) error
 }
@@ -90,7 +83,6 @@ func numberKey(name, doc string, get func(*Settings) float64, set func(*Settings
 		}}
 }
 
-// mapChoice maps the values of a choice in the file to those of Settings.
 func mapChoice(name, doc string, f func(*Settings) *string, file, ours []string) key {
 	return key{name: name, doc: doc + " (" + strings.Join(file, ", ") + ")",
 		get: func(s *Settings) []string { return []string{file[max(slices.Index(ours, *f(s)), 0)]} },
@@ -104,8 +96,6 @@ func mapChoice(name, doc string, f func(*Settings) *string, file, ours []string)
 		}}
 }
 
-// keys are the configuration's keys, in the order a new file and
-// `kero config show` list them.
 var keys = []key{
 	mapChoice("new-session-directory", "where a new session starts", func(s *Settings) *string { return &s.NewSessionDir },
 		[]string{"current", "project", "home"}, []string{"current", "project", "home"}),
@@ -297,7 +287,7 @@ var keys = []key{
 	{name: "browser-filter-list", doc: "a filter list browser-block-ads blocks with: " + strings.Join(adListIDs(), ", ") + ", or a list's https URL; repeat it, and leave it empty for none", list: true,
 		get: func(s *Settings) []string {
 			if len(s.AdLists) == 0 {
-				return []string{""} // none, rather than the defaults
+				return []string{""}
 			}
 			return slices.Clone(s.AdLists)
 		},
@@ -307,7 +297,7 @@ var keys = []key{
 			for _, id := range v {
 				switch _, ok := adblock.Find(id); {
 				case id == "":
-					s.AdLists = s.AdLists[:0] // an empty value clears the lists before it
+					s.AdLists = s.AdLists[:0]
 				case !ok:
 					bad = append(bad, fmt.Sprintf("%q is no list", id))
 				case !slices.Contains(s.AdLists, id):
@@ -347,8 +337,6 @@ var keys = []key{
 					bad = append(bad, fmt.Sprintf("%q is not <keys>=<action>", b))
 					continue
 				}
-				// Ghostty marks a global shortcut global:; kero's actions
-				// know which are.
 				keys, id := accelerator(strings.TrimPrefix(strings.TrimSpace(b[:i]), "global:")), strings.TrimSpace(b[i+1:])
 				if id == "unbind" {
 					for _, a := range actions.All {
@@ -382,14 +370,8 @@ func keroThemeNames() []string {
 	return names
 }
 
-// legacyBackground is the key that chose kero's theme before theme took
-// kero's themes by name, for theme = kero, then its default. parse reads
-// it, and format writes theme in its place.
 const legacyBackground = "background"
 
-// legacyRemoteControl let programs drive the app through kero focus and
-// kero do, which tuios has no commands for: the key, and the host option of
-// that name, are read and dropped, so an older configuration still loads.
 const legacyRemoteControl = "remote-control"
 
 func adListIDs() []string {
@@ -409,8 +391,6 @@ func findKey(name string) *key {
 	return nil
 }
 
-// configKeys writes an accelerator as the file does: "CmdOrCtrl+Shift+D"
-// as "cmd+shift+d".
 func configKeys(accel string) string {
 	parts := strings.Split(accel, "+")
 	if strings.HasSuffix(accel, "++") {
@@ -431,8 +411,6 @@ func configKeys(accel string) string {
 	return strings.Join(parts, "+")
 }
 
-// accelerator reads keys as the file writes them: "cmd+shift+d" as
-// "CmdOrCtrl+Shift+D".
 func accelerator(keys string) string {
 	keys = strings.TrimSpace(keys)
 	parts := strings.Split(keys, "+")
@@ -457,10 +435,9 @@ func accelerator(keys string) string {
 	return strings.Join(parts, "+")
 }
 
-// line is a line of a configuration file.
 type line struct {
 	text       string
-	key, value string // for a line setting a key
+	key, value string
 }
 
 func parseLines(data string) []line {
@@ -476,7 +453,7 @@ func parseLines(data string) []line {
 					l.value = l.value[1 : len(l.value)-1]
 				}
 			} else {
-				l.key = t // a key without a value: a problem
+				l.key = t
 			}
 		}
 		if raw != "" || len(out) > 0 {
@@ -489,7 +466,6 @@ func parseLines(data string) []line {
 	return out
 }
 
-// parse reads a configuration over the defaults, with what it got wrong.
 func parse(data string) (Settings, []string) {
 	s := Default()
 	var problems []string
@@ -521,7 +497,7 @@ func parse(data string) (Settings, []string) {
 		k := findKey(name)
 		v := values[name]
 		if !k.list && v[len(v)-1] == "" && name != "font-family" && name != "command" {
-			continue // a key left empty keeps its default
+			continue
 		}
 		if err := k.set(&s, v); err != nil {
 			problems = append(problems, name+": "+err.Error())
@@ -539,10 +515,6 @@ func quote(v string) string {
 	return v
 }
 
-// format writes s into a configuration, over the file's lines: a key the
-// file sets takes its new values where it is; one the file leaves out is
-// written at the end when it differs from its default. Comments, blank
-// lines and keys kero does not know stay as they are.
 func format(s Settings, data string) string {
 	def := Default()
 	lines := parseLines(data)
@@ -557,13 +529,12 @@ func format(s Settings, data string) string {
 	for _, l := range lines {
 		k := findKey(l.key)
 		if l.key == legacyBackground {
-			k = findKey("theme") // theme holds it now
+			k = findKey("theme")
 		}
 		switch {
 		case k == nil:
 			out = append(out, l.text)
 		case written[k.name]:
-			// A list's other lines: its values went at its first.
 		default:
 			emit(k)
 		}

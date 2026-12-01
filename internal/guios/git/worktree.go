@@ -8,10 +8,6 @@ import (
 	"strings"
 )
 
-// Linked worktrees of a session's own (plans/git.md, Phase 3): what kero
-// writes to a repository besides a revert, adding the worktree and its
-// branch as a session starts in it, and removing them as it closes.
-
 // Main returns the repository's main checkout, "" for a bare repository's
 // or a submodule's worktree, whose git directory is no .git of one.
 func (r Repo) Main() string {

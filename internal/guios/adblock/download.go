@@ -51,8 +51,6 @@ func Find(id string) (Source, bool) {
 	return Source{}, false
 }
 
-// file names the file a source is downloaded into: a list of another's
-// URL by a hash of it.
 func (s Source) file() string {
 	if s.ID != s.URL {
 		return s.ID + ".txt"
@@ -88,7 +86,7 @@ func Load(ctx context.Context, dir string, sources []Source) ([]string, error) {
 		}
 		b, err := os.ReadFile(path)
 		if err != nil {
-			continue // not downloaded, which errs tells
+			continue
 		}
 		lists = append(lists, string(b))
 	}
@@ -98,8 +96,6 @@ func Load(ctx context.Context, dir string, sources []Source) ([]string, error) {
 	return lists, nil
 }
 
-// download saves url's body at path, unless it did not change since a
-// copy of that time, which then counts as downloaded now.
 func download(ctx context.Context, rawURL, path string, since time.Time) error {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
@@ -127,8 +123,6 @@ func download(ctx context.Context, rawURL, path string, since time.Time) error {
 	if err != nil {
 		return err
 	}
-	// Not a captive portal's page, say: lists start with a header, as
-	// "[Adblock Plus 2.0]", or a comment.
 	if t := strings.TrimSpace(string(body[:min(len(body), 64)])); !strings.HasPrefix(t, "[") && !strings.HasPrefix(t, "!") {
 		return errfmt.Errorf("%s is no filter list", rawURL)
 	}

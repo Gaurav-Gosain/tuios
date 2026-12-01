@@ -5,8 +5,6 @@ import (
 	"strings"
 )
 
-// pageOrder is the order the generated page lists the kinds in, with the
-// heading and a line of intro for each.
 var pageOrder = []struct {
 	Kind  Kind
 	Title string

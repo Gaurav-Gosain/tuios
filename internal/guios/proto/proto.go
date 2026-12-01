@@ -544,7 +544,6 @@ func (s *Session) WorkDir() string {
 	return s.Pane.WorkDir()
 }
 
-// urgency orders statuses by how much they need the user.
 func urgency(p *Pane) int {
 	switch {
 	case p.Status == Waiting:
@@ -605,9 +604,6 @@ func (p *Pane) PaneName() string {
 	return "shell"
 }
 
-// defaultTitle reports whether t is the title tuios gives a window that set
-// none, "Terminal " and its id's first eight characters: an id, not a name
-// (QM-016). The process names the pane then.
 func (p *Pane) defaultTitle(t string) bool {
 	return len(p.ID) >= 8 && t == "Terminal "+p.ID[:8]
 }
@@ -655,8 +651,6 @@ func (s *Session) DisplayName(from string) string {
 			p = f
 		}
 	}
-	// A session of browsers alone goes by its page: beside a terminal,
-	// a browser names it no more than a shell does.
 	if p.Browser() && !s.hasTerminal() {
 		return p.PaneName()
 	}
@@ -701,13 +695,13 @@ func firstRune(s string) (rune, int) {
 
 func isTitleGlyph(r rune) bool {
 	switch {
-	case r >= 0x2800 && r <= 0x28FF: // braille spinners
+	case r >= 0x2800 && r <= 0x28FF:
 		return true
-	case r >= 0x2700 && r <= 0x27BF: // dingbats: ✳ ✶ ✻ ✽ ✓ ✗
+	case r >= 0x2700 && r <= 0x27BF:
 		return true
-	case r >= 0x25A0 && r <= 0x25FF: // geometric shapes: ◇ ◆ ● ◐
+	case r >= 0x25A0 && r <= 0x25FF:
 		return true
-	case r >= 0x2600 && r <= 0x26FF: // misc symbols: ⚡ ☐
+	case r >= 0x2600 && r <= 0x26FF:
 		return true
 	case strings.ContainsRune("·•*✦✧⏺⏵>»", r):
 		return true
@@ -734,15 +728,10 @@ func looksLikePath(t string) bool {
 		windowsPath(t) || consoleTitle(t)
 }
 
-// windowsPath tells a path of a drive: C:\Users.
 func windowsPath(t string) bool {
 	return len(t) > 2 && t[1] == ':' && (t[2] == '\\' || t[2] == '/')
 }
 
-// consoleTitle tells the title Windows gives a console, its program's
-// path, after "Administrator: " in the user's language when it is
-// elevated, and before " - ping" while cmd.exe runs a command:
-// "管理员: C:\Program Files\PowerShell\7\pwsh.exe".
 func consoleTitle(t string) bool {
 	i := strings.Index(t, `:\`)
 	if i < 1 || !windowsPath(t[i-1:]) {

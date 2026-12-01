@@ -12,31 +12,20 @@ import (
 	"github.com/ebitengine/purego"
 )
 
-// The macOS frameworks the native decoders call, through purego: no cgo, so
-// the app still builds with CGO_ENABLED=0. They load on the first preview
-// that needs them, not at start.
-
-// cgRect is a CGRect, flat: four doubles, which purego passes and returns
-// in float registers (a homogeneous float aggregate) as the C ABI does.
 type cgRect struct{ X, Y, W, H float64 }
 
-// cgAffine is a CGAffineTransform: six doubles, returned through memory.
 type cgAffine struct{ A, B, C, D, Tx, Ty float64 }
 
-// CoreFoundation's number types and the bitmap layout the decoders draw in.
 const (
 	cfNumberSInt64Type = 4
-	// kCGImageAlphaPremultipliedLast with the default byte order: R, G,
-	// B, A in memory, alpha premultiplied, as image.RGBA holds them.
-	cgBitmapRGBA = 1
-	cgPDFCropBox = 1
+	cgBitmapRGBA       = 1
+	cgPDFCropBox       = 1
 )
 
 var cg struct {
 	once sync.Once
 	err  error
 
-	// CoreFoundation
 	CFRelease                                    func(ref uintptr)
 	CFURLCreateFromFileSystemRepresentation      func(alloc uintptr, buf *byte, n int, dir bool) uintptr
 	CFDictionaryCreate                           func(alloc uintptr, keys, values *uintptr, n int, kcb, vcb uintptr) uintptr
@@ -45,7 +34,6 @@ var cg struct {
 	CFNumberGetValue                             func(num uintptr, typ int, value unsafe.Pointer) bool
 	keyCallBacks, valueCallBacks, kCFBooleanTrue uintptr
 
-	// CoreGraphics
 	CGColorSpaceCreateDeviceRGB      func() uintptr
 	CGColorSpaceRelease              func(cs uintptr)
 	CGBitmapContextCreate            func(data unsafe.Pointer, w, h, bpc, bpr uintptr, cs uintptr, info uint32) uintptr
@@ -71,7 +59,6 @@ var cg struct {
 	CGPDFPageGetDrawingTransform  func(page uintptr, box int32, r cgRect, rotate int32, keepAspect bool) cgAffine
 	CGContextDrawPDFPage          func(ctx, page uintptr)
 
-	// ImageIO
 	CGImageSourceCreateWithURL                                            func(url, opts uintptr) uintptr
 	CGImageSourceGetCount                                                 func(src uintptr) uintptr
 	CGImageSourceCopyPropertiesAtIndex                                    func(src uintptr, i uintptr, opts uintptr) uintptr
@@ -80,11 +67,9 @@ var cg struct {
 	kThumbAlways, kThumbTransform, kThumbMaxSize, kShouldCacheImmediately uintptr
 }
 
-// loadCG opens the frameworks once and reports whether they are there.
 func loadCG() error {
 	cg.once.Do(func() {
 		defer func() {
-			// RegisterLibFunc panics on a symbol it cannot find.
 			if r := recover(); r != nil {
 				cg.err = errfmt.Errorf("macOS graphics frameworks: %v", r)
 			}
@@ -97,8 +82,6 @@ func loadCG() error {
 			return h
 		}
 		cf, cgl, iio := open("CoreFoundation"), open("CoreGraphics"), open("ImageIO")
-		// sym is the address of a global; ref is the CFTypeRef a global
-		// constant holds.
 		sym := func(lib uintptr, name string) uintptr {
 			p, err := purego.Dlsym(lib, name)
 			if err != nil {
@@ -108,9 +91,6 @@ func loadCG() error {
 		}
 		ref := func(lib uintptr, name string) uintptr {
 			p := sym(lib, name)
-			// The address of the global, read as a pointer to the
-			// CFTypeRef it holds, without turning a uintptr into an
-			// unsafe.Pointer that vet would flag.
 			return **(**uintptr)(unsafe.Pointer(&p))
 		}
 
@@ -163,7 +143,6 @@ func loadCG() error {
 	return cg.err
 }
 
-// cfURL makes a file URL of a path. Release it with CFRelease.
 func cfURL(path string) (uintptr, error) {
 	if path == "" {
 		return 0, errors.New("no path")
@@ -176,10 +155,8 @@ func cfURL(path string) (uintptr, error) {
 	return u, nil
 }
 
-// cfNumber makes a CFNumber of n. Release it with CFRelease.
 func cfNumber(n int64) uintptr { return cg.CFNumberCreate(0, cfNumberSInt64Type, unsafe.Pointer(&n)) }
 
-// cfInt reads a CFNumber in dict under key, 0 when there is none.
 func cfInt(dict, key uintptr) int64 {
 	v := cg.CFDictionaryGetValue(dict, key)
 	if v == 0 {
@@ -192,8 +169,6 @@ func cfInt(dict, key uintptr) int64 {
 	return n
 }
 
-// cfDict makes a CFDictionary of CF keys and values, which it retains.
-// Release it with CFRelease.
 func cfDict(keys, values []uintptr) uintptr {
 	if len(keys) == 0 {
 		return 0
@@ -201,9 +176,6 @@ func cfDict(keys, values []uintptr) uintptr {
 	return cg.CFDictionaryCreate(0, &keys[0], &values[0], len(keys), cg.keyCallBacks, cg.valueCallBacks)
 }
 
-// bitmap is a CGBitmapContext of w by h pixels, RGBA premultiplied, in
-// memory CoreGraphics holds. Its y axis goes up, so a page or picture drawn
-// in it the usual way comes out upright in its rows.
 type bitmap struct {
 	ctx  uintptr
 	w, h int
@@ -222,7 +194,6 @@ func newBitmap(w, h int) (*bitmap, error) {
 	return &bitmap{ctx: ctx, w: w, h: h}, nil
 }
 
-// image copies the bitmap into an image.RGBA, whose layout it shares.
 func (b *bitmap) image() *image.RGBA {
 	img := image.NewRGBA(image.Rect(0, 0, b.w, b.h))
 	src := cg.CGBitmapContextGetData(b.ctx)

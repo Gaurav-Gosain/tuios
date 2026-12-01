@@ -21,11 +21,7 @@ type Stamp struct {
 	Tree    string
 	tmp     *tempDir
 	skipped map[string]bool
-	// dirs are the times of every folder that holds a path of the stamp,
-	// and of every folder above one, up to the work tree's root. A file
-	// made, removed or renamed anywhere changes the time of a folder here:
-	// the first folder above it that was already there.
-	dirs map[string]time.Time
+	dirs    map[string]time.Time
 }
 
 // ErrNoStamp is SnapshotStamp's answer for a jj workspace, which has no git
@@ -42,7 +38,6 @@ func SnapshotStamp(ctx context.Context, path string, maxUntracked int64) (*Stamp
 	if err != nil {
 		return nil, nil, err
 	}
-	// Of the index kind, so SweepTemp removes one a crashed process left.
 	tmp, tctx, err := newTemp(ctx, "index")
 	if err != nil {
 		return nil, nil, err
@@ -100,8 +95,6 @@ func (s *Stamp) Changed(ctx context.Context, path string) (bool, error) {
 			return true, nil
 		}
 	}
-	// It writes only the stamp's own index, never the repository's. A file
-	// that changed makes it exit 1.
 	env := []string{"GIT_INDEX_FILE=" + filepath.Join(s.tmp.path, "index")}
 	cmd := childproc.Git(ctx, path, "update-index", "--refresh")
 	cmd.Env = append(cmd.Env, gitstate.Find(path).GitEnv()...)

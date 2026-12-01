@@ -28,7 +28,6 @@ type Doc interface {
 	Close()
 }
 
-// nativePDF opens a PDF with the platform's renderer: Quartz on macOS.
 var nativePDF func(path string) (Doc, error)
 
 // MaxPagePx bounds a page's width in pixels, zoomed in as far as it goes.
@@ -49,24 +48,18 @@ func OpenPDF(ctx context.Context, path string) (Doc, error) {
 	return openPoppler(ctx, path)
 }
 
-// popplerDoc draws pages with pdftoppm, one run a page, and reads their
-// sizes with one run of pdfinfo.
 type popplerDoc struct {
 	path  string
 	pages int
-	sizes [][2]float64 // by page; the last size stands for the pages past it
+	sizes [][2]float64
 }
 
-// maxSizedPages bounds the pages whose sizes pdfinfo lists; the pages past
-// them take the last page's size.
 const maxSizedPages = 5000
 
 func openPoppler(ctx context.Context, path string) (Doc, error) {
 	if Tool("pdftoppm") == "" {
 		return nil, ErrNoTool("pdftoppm")
 	}
-	// One run says the count and each page's size: pdfinfo stops at the
-	// last page of a shorter range.
 	out, err := run(ctx, 16<<20, "pdfinfo", "-f", "1", "-l", strconv.Itoa(maxSizedPages), path)
 	if err != nil {
 		if _, ok := err.(ErrNoTool); ok {
@@ -90,7 +83,6 @@ func openPoppler(ctx context.Context, path string) (Doc, error) {
 	return d, nil
 }
 
-// pdfError is what the viewer says of a PDF poppler could not open.
 func pdfError(out []byte, err error) error {
 	s := strings.ToLower(string(out))
 	if strings.Contains(s, "password") || strings.Contains(s, "encrypt") {
@@ -99,7 +91,6 @@ func pdfError(out []byte, err error) error {
 	return ErrUnreadable
 }
 
-// popplerSizes reads "Page N size: W x H pts" and "Page N rot: R" lines.
 func popplerSizes(out []byte, n int) [][2]float64 {
 	sizes := make([][2]float64, 0, n)
 	sc := bufio.NewScanner(bytes.NewReader(out))
@@ -145,8 +136,6 @@ func (d *popplerDoc) PageSize(i int) (w, h float64) {
 func (d *popplerDoc) Render(ctx context.Context, i, widthPx int) (image.Image, error) {
 	widthPx = min(max(widthPx, 16), MaxPagePx)
 	p := strconv.Itoa(i + 1)
-	// PPM, as pdftoppm writes it with no format named: no compression to
-	// make and undo, five times faster than PNG for a page.
 	out, err := run(ctx, 160<<20, "pdftoppm", "-f", p, "-l", p, "-scale-to-x", strconv.Itoa(widthPx), "-scale-to-y", "-1",
 		"-aa", "yes", "-aaVector", "yes", "-singlefile", d.path)
 	if ctx.Err() != nil {
@@ -171,13 +160,10 @@ func (d *popplerDoc) Words(ctx context.Context, i int) (string, error) {
 	return strings.ToValidUTF8(string(out), ""), nil
 }
 
-// isPNM reports whether b starts as a Netpbm picture: P1 to P6.
 func isPNM(b []byte) bool {
 	return len(b) > 3 && b[0] == 'P' && b[1] >= '1' && b[1] <= '6' && (b[2] == ' ' || b[2] == '\n' || b[2] == '\r' || b[2] == '\t' || b[2] == '#')
 }
 
-// decodePNM reads any Netpbm picture: bitmaps, gray and colour, plain or
-// binary, of 8 or 16 bits.
 func decodePNM(b []byte) (*image.RGBA, error) {
 	kind := b[1]
 	pos := 2
@@ -238,7 +224,6 @@ func decodePNM(b []byte) (*image.RGBA, error) {
 	}
 	switch kind {
 	case '1':
-		// A plain bitmap's digits need no space between them.
 		for i := 0; i < w*h; i++ {
 			for pos < len(b) && b[pos] != '0' && b[pos] != '1' {
 				if b[pos] == '#' {
@@ -284,7 +269,7 @@ func decodePNM(b []byte) (*image.RGBA, error) {
 				set(y*w+x, [3]byte{g, g, g})
 			}
 		}
-	default: // 5, 6
+	default:
 		pos++
 		size := 1
 		if maxval > 255 {
@@ -313,7 +298,6 @@ func decodePNM(b []byte) (*image.RGBA, error) {
 	return img, nil
 }
 
-// decodePPM reads a binary PPM (P6, maxval 255) into an RGBA picture.
 func decodePPM(b []byte) (*image.RGBA, error) {
 	var fields [4]int
 	pos := 0
@@ -351,7 +335,7 @@ func decodePPM(b []byte) (*image.RGBA, error) {
 		fields[k] = n
 	}
 	w, h, maxval := fields[1], fields[2], fields[3]
-	pos++ // the one whitespace after maxval
+	pos++
 	if maxval != 255 || w <= 0 || h <= 0 || len(b)-pos < w*h*3 {
 		return nil, errors.New("bad PPM")
 	}

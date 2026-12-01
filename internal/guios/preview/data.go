@@ -15,15 +15,10 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
-// Tables, JSON and archives, parsed off the UI thread into what their views
-// show. Each is bounded: a table's rows, a tree's nodes, an archive's
-// entries. What a bound cuts is said, not hidden.
-
-// The bounds.
 const (
 	tableBytesMax = 64 << 20
 	tableRowsMax  = 500_000
-	cellMax       = 4096 // runes kept of a cell
+	cellMax       = 4096
 	jsonBytesMax  = 64 << 20
 	jsonNodesMax  = 2_000_000
 	archiveMax    = 50_000
@@ -97,7 +92,6 @@ func ReadTable(ctx context.Context, path string) (*TableData, error) {
 		return nil, ErrEmpty
 	}
 	if _, err := br.Peek(1); err == nil && !t.Capped {
-		// The byte bound cut the file.
 		if fi, err := f.Stat(); err == nil && fi.Size() > tableBytesMax {
 			t.Capped = true
 		}
@@ -144,11 +138,6 @@ func truncRunes(s string, n int) string {
 	}
 	return s
 }
-
-// JSON values as a tree: nodes in document order, each a value with the key
-// or index it has in its parent. A container's children follow it, and End
-// is the node after its last descendant, so the children of node i are
-// i+1, then each child's End, up to i's End.
 
 // JSONKind is what a JSON value is.
 type JSONKind byte
@@ -212,7 +201,7 @@ func ReadJSON(ctx context.Context, path string) (*JSONTree, error) {
 	type frame struct {
 		node int
 		obj  bool
-		key  string // an object's next key, once read
+		key  string
 		has  bool
 		idx  int
 	}
@@ -251,7 +240,6 @@ func ReadJSON(ctx context.Context, path string) (*JSONTree, error) {
 			t.Capped = true
 			break
 		}
-		// An object's key comes as a string token before its value.
 		if len(stack) > 0 {
 			if top := &stack[len(stack)-1]; top.obj && !top.has {
 				if s, ok := tok.(string); ok {
@@ -282,10 +270,9 @@ func ReadJSON(ctx context.Context, path string) (*JSONTree, error) {
 			add(JSONNode{Kind: JSONNull, Value: "null", End: int32(len(t.Nodes) + 1)})
 		}
 		if len(stack) == 0 {
-			break // one value at the top
+			break
 		}
 	}
-	// A tree cut short closes its open containers where it stopped.
 	for _, fr := range stack {
 		t.Nodes[fr.node].End = int32(len(t.Nodes))
 	}
@@ -345,8 +332,6 @@ func ListArchive(ctx context.Context, path string) ([]ArchiveEntry, bool, error)
 	return entries, capped, nil
 }
 
-// parseTarLine reads a line of `bsdtar -tv`: mode, links, owner, group,
-// size, month, day, time or year, then the name.
 func parseTarLine(line string) (ArchiveEntry, bool) {
 	f := strings.Fields(line)
 	if len(f) < 9 || len(f[0]) < 10 {
@@ -356,7 +341,6 @@ func parseTarLine(line string) (ArchiveEntry, bool) {
 	if err != nil {
 		return ArchiveEntry{}, false
 	}
-	// The name is what follows the eighth field, spaces and all.
 	rest := line
 	for k := 0; k < 8; k++ {
 		rest = strings.TrimLeft(rest, " \t")

@@ -5,10 +5,6 @@ import (
 	"testing"
 )
 
-// Edits offered to the Inbox with their body. These are security-boundary
-// tests: each one is a way the Inbox could allow an edit the person did not
-// read, and the hook must keep that edit in the pane.
-
 func editPayload(tool string, input map[string]any, suggestions any) map[string]any {
 	p := map[string]any{
 		"hook_event_name": "PermissionRequest",
@@ -32,8 +28,6 @@ func TestEditDigestIsTheDocumentedEncoding(t *testing.T) {
 	if got := e.Digest(); got != "083b4feca6eb899c647825870da77656ca952ce2dce1db687cf85a68bf7d85de" {
 		t.Fatalf("digest %s", got)
 	}
-	// Field bounds are part of the digest: moving a byte from one string to
-	// the next, or flipping replace_all, is another edit.
 	for _, other := range []EditBody{
 		{Tool: "Edit", Path: "/w/a.go", Hunks: []EditHunk{{Old: "x := 1", New: "\nx := 2\n"}}},
 		{Tool: "Edit", Path: "/w/a.go", Hunks: []EditHunk{{Old: "x := 1\n", New: "x := 2\n", ReplaceAll: true}}},
@@ -80,7 +74,6 @@ func TestEditsAreOfferedWithTheirBody(t *testing.T) {
 			if got := a.Edit.Lines(); got != tc.lines {
 				t.Errorf("lines %d, want %d", got, tc.lines)
 			}
-			// Never always: it would allow later edits nobody read.
 			if strings.Join(a.Options, ",") != "once,deny" || len(a.Scope) != 0 {
 				t.Errorf("options %v scope %v, want once and deny only", a.Options, a.Scope)
 			}
@@ -143,7 +136,6 @@ func TestEditsTheInboxDoesNotHold(t *testing.T) {
 			}
 		})
 	}
-	// Exactly the bounds are still offered.
 	if d := translatePayload(t, "claude", editPayload("MultiEdit", map[string]any{"file_path": "/w/a", "edits": manyHunks(MaxEditHunks)}, nil)); d.Approval == nil {
 		t.Errorf("%d hunks were not offered", MaxEditHunks)
 	}

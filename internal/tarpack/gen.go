@@ -30,8 +30,6 @@ func main() {
 	var paths []string
 	var roots []string
 	for _, arg := range os.Args[2:] {
-		// go generate runs no shell, so a pattern such as *.json is expanded
-		// here.
 		matches, err := filepath.Glob(arg)
 		if err != nil || len(matches) == 0 {
 			matches = []string{arg}

@@ -11,18 +11,10 @@ import (
 	"unicode"
 )
 
-// A text too large to hold whole reads through a line index: the offset of
-// every 256th line, found in one pass on a goroutine, so a 1 GB log holds
-// about 30 KB of index for 4 million lines. A block of lines is read when
-// the view shows it, from the nearest mark, and a few blocks are kept.
-
-// markEvery is how many lines one mark of the index covers.
 const markEvery = 256
 
-// lineCut is the most of a line kept for the view.
 const lineCut = 4096
 
-// blocksKept bounds the blocks of lines kept, each markEvery lines.
 const blocksKept = 48
 
 // TextFile is a large text read a block of lines at a time.
@@ -32,17 +24,17 @@ type TextFile struct {
 	f    *os.File
 
 	mu     sync.Mutex
-	marks  []int64 // marks[k] is where line k*markEvery starts
-	lines  int64   // the lines counted so far
-	done   bool    // the whole file is counted
+	marks  []int64
+	lines  int64
+	done   bool
 	blocks map[int]*textBlock
-	order  []int // blocks by last use, oldest first
+	order  []int
 	asked  map[int]bool
 }
 
 type textBlock struct {
 	lines []string
-	cut   bool // a line in it was longer than lineCut
+	cut   bool
 }
 
 // OpenText opens a large text for its line index.
@@ -112,7 +104,6 @@ func (t *TextFile) Index(ctx context.Context, progress func()) error {
 			}
 		}
 	}
-	// A last line with no newline is a line too.
 	if t.size > 0 {
 		var end [1]byte
 		if _, err := t.f.ReadAt(end[:], t.size-1); err == nil && end[0] != '\n' {
@@ -173,7 +164,6 @@ func (t *TextFile) Line(i int64, ready func()) (string, bool) {
 	return "", false
 }
 
-// touch marks block k the last used. The lock is held.
 func (t *TextFile) touch(k int) {
 	for i, o := range t.order {
 		if o == k {
@@ -184,11 +174,7 @@ func (t *TextFile) touch(k int) {
 	t.order = append(t.order, k)
 }
 
-// readBlock reads the lines between two offsets, at most markEvery. A
-// block at the end of a file not counted yet holds what lines there are.
 func (t *TextFile) readBlock(from, to int64) *textBlock {
-	// A block holds markEvery lines; one past the index read so far ends
-	// where its lines do, at most 4 MiB on.
 	limit := min(to-from, 4<<20)
 	buf := make([]byte, limit)
 	n, _ := t.f.ReadAt(buf, from)
@@ -211,7 +197,6 @@ func (t *TextFile) readBlock(from, to int64) *textBlock {
 	return b
 }
 
-// lineOffset is where line i starts: from its mark, reading forward.
 func (t *TextFile) lineOffset(i int64) (int64, bool) {
 	t.mu.Lock()
 	k := int(i / markEvery)
@@ -226,7 +211,7 @@ func (t *TextFile) lineOffset(i int64) (int64, bool) {
 	for skip > 0 {
 		n, _ := t.f.ReadAt(buf, off)
 		if n == 0 {
-			break // past the end: the last line's start is as far as it goes
+			break
 		}
 		chunk := buf[:n]
 		used := 0
@@ -282,7 +267,6 @@ func (t *TextFile) Find(ctx context.Context, needle string, from int64, back boo
 			break
 		}
 		data := buf[:n]
-		// Whole lines only, so a match and its line count agree.
 		if off+int64(n) < t.size {
 			if j := bytes.LastIndexByte(data, '\n'); j >= 0 {
 				data = data[:j+1]
@@ -301,8 +285,6 @@ func (t *TextFile) Find(ctx context.Context, needle string, from int64, back boo
 	return 0, ErrNotFound
 }
 
-// findBack looks for the last match before line from, a block at a time
-// back from its mark.
 func (t *TextFile) findBack(ctx context.Context, nb []byte, fold bool, from int64) (int64, error) {
 	k := int(from / markEvery)
 	for ; k >= 0; k-- {

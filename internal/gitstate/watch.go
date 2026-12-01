@@ -32,8 +32,6 @@ func WatchDirs(dir string) (dirs []string, found bool) {
 	if !ok {
 		return []string{filepath.Clean(dir)}, false
 	}
-	// A folder named twice is watched once: dirwatch.Set.Add of a folder it
-	// holds does nothing.
 	dirs = []string{gitdir, commondir}
 	if usesReftable(commondir) {
 		return append(dirs, filepath.Join(gitdir, "reftable"), filepath.Join(commondir, "reftable")), true
@@ -51,8 +49,6 @@ func WatchDirs(dir string) (dirs []string, found bool) {
 	return dirs, true
 }
 
-// refFolder is the folder a loose ref's file is in under base, or the
-// nearest folder above it that exists, and never one above base.
 func refFolder(base, ref string) string {
 	dir := filepath.Dir(filepath.Join(base, filepath.FromSlash(ref)))
 	for dir != base && len(dir) > len(base) {

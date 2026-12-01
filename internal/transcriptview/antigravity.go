@@ -5,41 +5,12 @@ import (
 	"strings"
 )
 
-// An Antigravity CLI conversation (agy, read at 1.5.14), at
-// ~/.gemini/antigravity-cli/brain/<conversation id>/.system_generated/logs/
-// transcript_full.jsonl. Each line is one step: {step_index, source, type,
-// status, created_at, ...}, where step_index counts from 0 across the
-// conversation, type is USER_INPUT, PLANNER_RESPONSE, GENERIC or
-// SYSTEM_MESSAGE, and status is DONE, ERROR or RUNNING. RUNNING is a command
-// agy left running in the background: the result says so and gives a task
-// id, no later step replaces it, and the call shows ok with that text.
-//
-// A USER_INPUT's content holds the person's words in <USER_REQUEST>, then
-// context agy adds in tags of its own: <ADDITIONAL_METADATA> and
-// <USER_SETTINGS_CHANGE>. A PLANNER_RESPONSE has whichever of content,
-// thinking and tool_calls the reply has, each call {name, args} with
-// PascalCase args (Path, CommandLine, Target and Replacement) and no id. A
-// GENERIC step is one call's result: content, and error when status is
-// ERROR. It names no call either. A response with N calls is followed by
-// their N results at the next N step indexes, in call order, so here a
-// call's id is the step index of its result. agy writes no ids to check that
-// against, so a step it put between a reply and its results, or results
-// written in the order the calls finished, would shift the statuses of the
-// rest of that reply's calls. A SYSTEM_MESSAGE is a reminder agy injects
-// itself, which nobody in the conversation wrote, and it does not show.
-//
-// transcript.jsonl beside the file holds the same steps with long values
-// cut, so it is not read.
-
-// agyLine decodes one step.
 func agyLine(r *reader, line []byte, off int64) (decoded, bool) {
 	rec, ok := parseObj(line)
 	if !ok {
 		return decoded{}, false
 	}
 	step, hasStep := rec["step_index"].(float64)
-	// stepID is the id that pairs a call with its result: the step index n
-	// steps after this one. A step with no index pairs with nothing.
 	stepID := func(n int) string {
 		if !hasStep {
 			return ""
@@ -81,13 +52,6 @@ func agyLine(r *reader, line []byte, off int64) (decoded, bool) {
 	return decoded{entries: out}, true
 }
 
-// agyRequest is the person's words in a USER_INPUT: the part inside the
-// <USER_REQUEST> it starts with. The prompt may itself name the tags, so the
-// request ends at the last </USER_REQUEST>: the blocks agy adds after it
-// hold only the time and settings prose. Input that does not start with the
-// tag shows whole, unless it is all one tag named in capitals and
-// underscores, as agy names its own: a settings note alone does not show,
-// and nor does a person's own text in one such tag.
 func agyRequest(s string) string {
 	if rest, ok := strings.CutPrefix(strings.TrimSpace(s), "<USER_REQUEST>"); ok {
 		if end := strings.LastIndex(rest, "</USER_REQUEST>"); end >= 0 {
@@ -102,20 +66,11 @@ func agyRequest(s string) string {
 	return s
 }
 
-// agyCut opens a result whose output was too long: agy saves the whole
-// result to a file, names the file, and after agyPreview gives the result
-// again with the middle of its output cut out.
 const (
 	agyCut     = "The tool's output was truncated due to being too long."
 	agyPreview = "Here is a preview with the middle of the output truncated:\n"
 )
 
-// agyResult is a GENERIC step's content without the "Created At:" and
-// "Completed At:" lines agy puts first, and whether it is a command that
-// exited with a code other than 0. agy marks such a step DONE: the step ran,
-// and only the text says the command failed. When agy cut the output, the
-// time lines and the exit line open the preview, so they are read there,
-// and agy's note stays in front of it to say the output is not whole.
 func agyResult(s string) (string, bool) {
 	s = agyDropTimes(s)
 	note := ""
@@ -133,8 +88,6 @@ func agyResult(s string) (string, bool) {
 	return note + s, false
 }
 
-// agyDropTimes is s without the "Created At:" and "Completed At:" lines it
-// starts with.
 func agyDropTimes(s string) string {
 	for {
 		line, rest, _ := strings.Cut(s, "\n")
@@ -145,7 +98,6 @@ func agyDropTimes(s string) string {
 	}
 }
 
-// agyClass is what an Antigravity CLI tool does.
 func agyClass(name string) toolClass {
 	switch name {
 	case "edit_file":

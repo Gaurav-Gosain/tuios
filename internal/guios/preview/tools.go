@@ -13,10 +13,6 @@ import (
 	"time"
 )
 
-// A Finder or Dock launch has a thin PATH, without Homebrew's folders, so a
-// tool is looked for in PATH, then in the folders package managers use, then
-// in the login shell's PATH, read once.
-
 var (
 	toolMu    sync.Mutex
 	toolPaths = map[string]string{}
@@ -74,7 +70,6 @@ func isExec(p string) bool {
 	return err == nil && !fi.IsDir() && fi.Mode()&0o111 != 0
 }
 
-// loginPath is the PATH of the login shell, read with a 3 s cap.
 func loginPath() []string {
 	sh := os.Getenv("SHELL")
 	if sh == "" || runtime.GOOS == "windows" {
@@ -89,11 +84,8 @@ func loginPath() []string {
 	return filepath.SplitList(strings.TrimSpace(string(out)))
 }
 
-// toolTimeout bounds one run of a tool.
 const toolTimeout = 20 * time.Second
 
-// run runs a tool and returns what it wrote, at most limit bytes. A
-// cancelled ctx kills it, which is how a newer request stops an older one.
 func run(ctx context.Context, limit int, name string, args ...string) ([]byte, error) {
 	bin := Tool(name)
 	if bin == "" {
@@ -117,7 +109,6 @@ func run(ctx context.Context, limit int, name string, args ...string) ([]byte, e
 	return out.buf.Bytes(), nil
 }
 
-// capped is a buffer that keeps at most limit bytes and drops the rest.
 type capped struct {
 	buf   bytes.Buffer
 	limit int

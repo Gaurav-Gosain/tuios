@@ -7,11 +7,6 @@ import (
 	"image"
 )
 
-// ImageIO decodes pictures on macOS: HEIC, AVIF, RAW and the formats Go
-// reads too. Its thumbnail call scales while it decodes (a JPEG by its DCT),
-// so a 48 megapixel photo comes back at the size asked for without the
-// whole picture in memory, and upright by its EXIF.
-
 func init() { nativeImage = imageIO }
 
 func imageIO(ctx context.Context, path string, maxPx int) (image.Image, int, int, error) {
@@ -48,8 +43,6 @@ func imageIO(ctx context.Context, path string, maxPx int) (image.Image, int, int
 		w, h = h, w
 	}
 	if int64(w)*int64(h) > 1<<30 {
-		// ImageIO would read it, scaled; a picture past a gigapixel is
-		// still refused, as the Go path refuses it.
 		return nil, 0, 0, ErrTooLarge
 	}
 	side := min(maxPx, max(w, h))

@@ -12,7 +12,6 @@ import (
 	"testing"
 )
 
-// featuresFile declares every handshake feature.
 const featuresFile = "internal/session/features.go"
 
 // TestFeatureNamesAreDeclaredInFeaturesGo is the feature lint. A handshake
@@ -92,7 +91,6 @@ func f(c *TUIClient, s FeatureSet, o other) {
 	}
 }
 
-// featureConsts returns the names of the Feature constants declared in src.
 func featureConsts(t *testing.T, src []byte) map[string]bool {
 	t.Helper()
 	f, err := parser.ParseFile(token.NewFileSet(), featuresFile, src, 0)
@@ -117,10 +115,6 @@ func featureConsts(t *testing.T, src []byte) map[string]bool {
 	return out
 }
 
-// undeclaredFeatures returns file:line for every feature check in src that
-// names a feature not in declared. A HasFeature call is a feature check
-// always. A Has call is one when its argument is named Feature*, since Has is
-// a common method name.
 func undeclaredFeatures(t *testing.T, name string, src []byte, declared map[string]bool) []string {
 	t.Helper()
 	fset := token.NewFileSet()

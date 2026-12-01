@@ -19,7 +19,6 @@ func wait(ctx context.Context, pid int) error {
 	}
 	unix.CloseOnExec(kq)
 	defer func() { _ = unix.Close(kq) }()
-	// The pipe is how a cancel wakes the goroutine parked in kevent.
 	var wake [2]int
 	if err := unix.Pipe(wake[:]); err != nil {
 		return err

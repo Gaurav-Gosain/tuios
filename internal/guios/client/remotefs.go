@@ -10,12 +10,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
-// A linked machine's files, through its daemon's file verbs (file-list,
-// file-stat, file-read) over the link. The far machine decides what a link
-// may read (its link policy), and refuses the rest with forbidden. Writes go
-// through tuios cp and the transfers, never through these.
-
-// remoteFSList lists a folder of the host.
 func (c *Client) remoteFSList(p proto.FSListParams) (proto.FSList, error) {
 	dir := p.Dir
 	if dir == "" {
@@ -45,8 +39,6 @@ func (c *Client) remoteFSList(p proto.FSListParams) (proto.FSList, error) {
 	return out, nil
 }
 
-// remoteFSStat describes a path printed in a pane of the host: relative to
-// the pane's folder unless absolute.
 func (c *Client) remoteFSStat(p proto.FSStatParams) (proto.FSStat, error) {
 	pth := strings.TrimSpace(p.Path)
 	if !path.IsAbs(pth) && !strings.HasPrefix(pth, "~") && p.Base != "" {
@@ -72,7 +64,6 @@ func (c *Client) remoteFSStat(p proto.FSStatParams) (proto.FSStat, error) {
 	return proto.FSStat{Path: res.Path, Exists: res.Exists, Dir: dir, Size: res.Size}, nil
 }
 
-// remoteFSRead reads a file of the host, at most p.Max bytes.
 func (c *Client) remoteFSRead(p proto.FSReadParams) (proto.FSRead, error) {
 	params := map[string]any{"path": p.Path}
 	if p.Max > 0 {
@@ -92,7 +83,6 @@ func (c *Client) remoteFSRead(p proto.FSReadParams) (proto.FSRead, error) {
 	return proto.FSRead{Data: b}, err
 }
 
-// errRemoteWrite answers a file write on a linked machine.
 func (c *Client) errRemoteWrite() error {
 	return errfmt.Errorf("guios does not change files on %s from here. Copy files there with Copy to %s", c.host, c.host)
 }

@@ -10,38 +10,15 @@ import (
 	"tuios.dev/vt"
 )
 
-// Sixel images.
-//
-// The pane's terminal (libghostty-vt in the terminal plugin) draws kitty
-// images and has no sixel decoder. The daemon tells programs the pane draws
-// sixel, as a sixel terminal would, and lays a sixel image out in its own
-// emulator: it reserves the image's cells and leaves the cursor at column 0
-// of the row under the image (vt.Emulator.placeSixel). So the stream turns
-// each sixel image a program writes into the same picture as a kitty image,
-// decoded by the decoder the TUI uses, and moves the cursor where the
-// daemon's emulator moved it. The two terminals then keep the same grid.
-
-// sixelMaxBody bounds the bytes of one sixel image held while it arrives. An
-// image past it goes to the terminal as it came, which draws nothing.
 const sixelMaxBody = 64 << 20
 
-// sixelConv rewrites sixel images in a pane's output as kitty images. It
-// keeps the state of an image split across output frames.
 type sixelConv struct {
-	// held is output not yet passed on: a trailing ESC that may start a
-	// DCS, or a DCS whose kind is not known yet, or a sixel image that has
-	// not ended. body says held is a sixel image ("ESC P params q ...").
-	held []byte
-	body bool
-	// scanned is how far into held a sixel image was searched for its end,
-	// so a large image is not searched again from its start each frame.
+	held    []byte
+	body    bool
 	scanned int
-	// keep sees the output passed on, in order, and keeps each picture
-	// for the next snapshot (images.go).
-	keep imageKeep
+	keep    imageKeep
 }
 
-// reset drops what is held, for a snapshot, which paints a fresh terminal.
 func (c *sixelConv) reset() {
 	c.held = nil
 	c.body = false
@@ -49,15 +26,11 @@ func (c *sixelConv) reset() {
 	c.keep.reset()
 }
 
-// pass appends output passed on as it came, and shows it to keep.
 func (c *sixelConv) pass(out, b []byte, cellW int) []byte {
 	c.keep.observe(b, cellW)
 	return append(out, b...)
 }
 
-// convert returns the output to pass on for in, with each complete sixel
-// image as a kitty image. cellW and cellH are the pane's cell in pixels, the
-// cell the daemon lays images out at.
 func (c *sixelConv) convert(in []byte, cellW, cellH int) []byte {
 	if len(c.held) == 0 && bytes.IndexByte(in, 0x1b) < 0 {
 		c.keep.observe(in, cellW)
@@ -90,8 +63,6 @@ func (c *sixelConv) convert(in []byte, cellW, cellH int) []byte {
 			}
 			out = c.pass(out, buf[:i], cellW)
 			buf = buf[i:]
-			// The DCS is a sixel image when its parameters (digits and
-			// semicolons) end in 'q', with no intermediate byte.
 			j := 2
 			for j < len(buf) && (buf[j] >= '0' && buf[j] <= '9' || buf[j] == ';') {
 				j++
@@ -107,8 +78,6 @@ func (c *sixelConv) convert(in []byte, cellW, cellH int) []byte {
 			}
 			c.body, from = true, 2
 		}
-		// buf starts with "ESC P"; the image ends at ST (ESC \). Any other
-		// ESC ends it too, and CAN or SUB cancel it, as they end a DCS.
 		end, next, cancel := -1, 0, false
 	scan:
 		for k := from; k < len(buf); k++ {
@@ -129,7 +98,6 @@ func (c *sixelConv) convert(in []byte, cellW, cellH int) []byte {
 		}
 		if end < 0 {
 			if len(buf) > sixelMaxBody {
-				// Too large to hold: the terminal gets it as it came.
 				out = c.pass(out, buf, cellW)
 				c.body = false
 				return out
@@ -137,7 +105,6 @@ func (c *sixelConv) convert(in []byte, cellW, cellH int) []byte {
 			if !owned {
 				buf = append([]byte(nil), buf...)
 			}
-			// The last byte may be an ESC that starts the end.
 			c.held, c.scanned = buf, max(2, len(buf)-1)
 			return out
 		}
@@ -146,7 +113,6 @@ func (c *sixelConv) convert(in []byte, cellW, cellH int) []byte {
 			var cols int
 			out, cols = appendSixelAsKitty(out, buf[2:end], cellW, cellH)
 			if n := bytes.LastIndex(out[at:], []byte("\x1b\\")); n >= 0 {
-				// The kitty commands, without the cursor moves after.
 				c.keep.keepSixel(out[at:at+n+2], cols)
 			}
 		}
@@ -156,9 +122,6 @@ func (c *sixelConv) convert(in []byte, cellW, cellH int) []byte {
 	return out
 }
 
-// appendSixelAsKitty appends a kitty image for the sixel DCS body ("params q
-// data"), placed at the cursor, then moves the cursor to column 0 of the row
-// under the image, scrolling as needed, as the daemon's emulator does.
 func appendSixelAsKitty(out, body []byte, cellW, cellH int) ([]byte, int) {
 	cmd := vt.ParseSixelCommand(body)
 	if cmd == nil {
@@ -177,8 +140,6 @@ func appendSixelAsKitty(out, body []byte, cellW, cellH int) ([]byte, int) {
 		_, _ = w.Write(img.RGBA(image.Rect(0, 0, img.Width, img.Height)))
 		_ = w.Close()
 		data := base64.StdEncoding.EncodeToString(z.Bytes())
-		// No image id: the terminal names it, so it never meets an id a
-		// program chose. q=2: a reply would go to the program.
 		const chunk = 4096
 		for i := 0; i == 0 || i < len(data); i += chunk {
 			part := data[i:min(i+chunk, len(data))]

@@ -125,7 +125,6 @@ var byExt = map[string]Kind{
 	".ttf": Font, ".otf": Font, ".ttc": Font, ".otc": Font,
 }
 
-// archiveSuffixes are the names of archives with two extensions.
 var archiveSuffixes = []string{".tar.gz", ".tar.bz2", ".tar.xz", ".tar.zst"}
 
 // ByName is the kind a file's name says, Unknown when it says none.
@@ -144,9 +143,6 @@ func ByName(name string) Kind {
 // file of no known name shows as text when its start reads as text.
 func Detect(name string, head []byte) Kind {
 	if k := Sniff(head); k != Unknown {
-		// A name that says text over bytes that say a picture: the
-		// bytes win. A name that says a kind the sniff agrees with, or
-		// a finer one (an MP4 named .m4a is audio), keeps the name's.
 		if nk := ByName(name); nk != Unknown && compatible(nk, k) {
 			return nk
 		}
@@ -161,13 +157,12 @@ func Detect(name string, head []byte) Kind {
 	return Binary
 }
 
-// compatible reports whether a kind by name fits the kind the bytes say.
 func compatible(byName, sniffed Kind) bool {
 	switch {
 	case byName == sniffed:
 		return true
 	case sniffed == Video && byName == Audio, sniffed == Audio && byName == Video:
-		return true // MP4 and Ogg hold either
+		return true
 	case sniffed == Archive && (byName == Archive):
 		return true
 	case sniffed == Image && byName == Animation, sniffed == Animation && byName == Image:
@@ -202,18 +197,17 @@ func Sniff(b []byte) Kind {
 		}
 		return Video
 	case has("\x1aE\xdf\xa3"):
-		return Video // Matroska and WebM
+		return Video
 	case has("ID3"), has("fLaC"), has("OggS"), has("FORM") && len(b) >= 12 && string(b[8:12]) == "AIFF":
 		return Audio
 	case len(b) >= 2 && b[0] == 0xff && b[1]&0xe0 == 0xe0 && b[1]&0x06 != 0:
-		return Audio // an MPEG audio frame with no tag before it
+		return Audio
 	case has("PK\x03\x04"), has("PK\x05\x06"), has("\x1f\x8b"), has("7z\xbc\xaf\x27\x1c"), has("Rar!\x1a\x07"),
 		has("\xfd7zXZ\x00"), has("BZh"), has("\x28\xb5\x2f\xfd"):
 		return Archive
 	case len(b) > 262 && string(b[257:262]) == "ustar":
 		return Archive
 	case has("\x00\x01\x00\x00\x00"), has("OTTO\x00"), has("true\x00"), has("ttcf\x00"):
-		// The sfnt version, then a count of tables under 256.
 		if len(b) >= 12 {
 			return Font
 		}

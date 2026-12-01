@@ -6,18 +6,18 @@ import (
 	"errors"
 	"image"
 	"image/color"
-	_ "image/gif"  // decoders for image.Decode
-	_ "image/jpeg" // decoders for image.Decode
-	_ "image/png"  // decoders for image.Decode
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 
-	_ "golang.org/x/image/bmp" // decoders for image.Decode
+	_ "golang.org/x/image/bmp"
 	"golang.org/x/image/draw"
-	_ "golang.org/x/image/tiff" // decoders for image.Decode
-	_ "golang.org/x/image/webp" // decoders for image.Decode
+	_ "golang.org/x/image/tiff"
+	_ "golang.org/x/image/webp"
 )
 
 // The bounds of a picture. A small file can hold a huge picture, so the
@@ -25,18 +25,11 @@ import (
 const (
 	// MaxPx is the longest side a picture keeps: enough to zoom in on a
 	// picture in a viewer a third of a 5K screen wide.
-	MaxPx = 4096
-	// imageFileMax bounds the file read whole for a picture.
+	MaxPx        = 4096
 	imageFileMax = 256 << 20
-	// decodeMax bounds the memory one decode takes, its buffers counted.
-	decodeMax = 512 << 20
+	decodeMax    = 512 << 20
 )
 
-// directFormats are those the viewer's own decoder reads (MyGo's
-// DecodeBitmap, which turns a photo upright by its EXIF), so a picture of
-// one, no larger than MaxPx, goes to it as its bytes: the viewer can then
-// drop its pixels once they are on the GPU, and decode them again from the
-// bytes if it needs them.
 var directFormats = map[string]bool{"png": true, "jpeg": true, "gif": true, "webp": true, "bmp": true}
 
 // Picture is a picture read for the viewer: its bytes, for the viewer's
@@ -48,9 +41,6 @@ type Picture struct {
 	Format string // as image.Decode names it, or the tool that read it
 }
 
-// nativeImage decodes a picture with the platform's decoder, at most maxPx
-// on its long side, upright. Set on macOS (ImageIO), where it reads HEIC,
-// AVIF, RAW and the rest. It returns the picture's own size too.
 var nativeImage func(ctx context.Context, path string, maxPx int) (img image.Image, w, h int, err error)
 
 // DecodeImage reads the picture at path. maxPx bounds its long side, 0 for
@@ -67,8 +57,6 @@ func DecodeImage(ctx context.Context, path string, maxPx int) (*Picture, error) 
 		return nil, ErrTooLarge
 	}
 	ext := strings.ToLower(filepath.Ext(path))
-	// The platform's decoder reads what Go's do not, and a large JPEG at a
-	// fraction of its size without decoding all of it.
 	if nativeImage != nil && (!goReads[ext] || fi.Size() > 4<<20) {
 		if img, w, h, err := nativeImage(ctx, path, maxPx); err == nil {
 			return &Picture{Img: img, W: w, H: h, Format: "native"}, nil
@@ -91,7 +79,6 @@ func DecodeImage(ctx context.Context, path string, maxPx int) (*Picture, error) 
 	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
-		// HEIC, AVIF, JPEG XL and icons: a tool reads them, where one is.
 		return toolImage(ctx, path, maxPx)
 	}
 	orient := 1
@@ -108,8 +95,6 @@ func DecodeImage(ctx context.Context, path string, maxPx int) (*Picture, error) 
 	if int64(cfg.Width)*int64(cfg.Height)*int64(bytesPerPixel(cfg.ColorModel)) > decodeMax {
 		return nil, ErrTooLarge
 	}
-	// A large JPEG decodes in Go at about 30 megapixels a second; libjpeg's
-	// djpeg scales it down as it decodes, five to ten times faster.
 	if format == "jpeg" && (cfg.Width > 2*maxPx || cfg.Height > 2*maxPx || cfg.Width*cfg.Height > 12_000_000) {
 		if img, err := djpeg(ctx, path, cfg.Width, cfg.Height, maxPx); err == nil {
 			img = Fit(img, maxPx)
@@ -133,11 +118,8 @@ func DecodeImage(ctx context.Context, path string, maxPx int) (*Picture, error) 
 	return &Picture{Img: img, W: w, H: h, Format: format}, nil
 }
 
-// goReads are the extensions Go's decoders here read.
 var goReads = map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true, ".bmp": true, ".tif": true, ".tiff": true}
 
-// djpeg decodes a JPEG with libjpeg's djpeg, scaled by the eighths that
-// keep it at least maxPx on its long side.
 func djpeg(ctx context.Context, path string, w, h, maxPx int) (image.Image, error) {
 	long := max(w, h)
 	m := min(max((8*maxPx+long-1)/long, 1), 8)
@@ -148,7 +130,6 @@ func djpeg(ctx context.Context, path string, w, h, maxPx int) (image.Image, erro
 	return decodePPM(out)
 }
 
-// bytesPerPixel is what a pixel of the color model takes, decoded, at most.
 func bytesPerPixel(m color.Model) int {
 	switch m {
 	case color.RGBA64Model, color.NRGBA64Model:
@@ -161,8 +142,6 @@ func bytesPerPixel(m color.Model) int {
 	return 4
 }
 
-// toolImage reads a picture Go cannot through a tool: ImageMagick, then
-// ffmpeg. Each writes a PNG of at most maxPx.
 func toolImage(ctx context.Context, path string, maxPx int) (*Picture, error) {
 	size := itoa(maxPx) + "x" + itoa(maxPx) + ">"
 	tries := []struct {
@@ -193,8 +172,6 @@ func toolImage(ctx context.Context, path string, maxPx int) (*Picture, error) {
 		}
 		b := img.Bounds()
 		w, h := b.Dx(), b.Dy()
-		// The tool scaled it: its own size comes from the tool's header
-		// when it says, else the size it sent.
 		if ow, oh, ok := headerSize(path); ok {
 			w, h = ow, oh
 		}
@@ -206,7 +183,6 @@ func toolImage(ctx context.Context, path string, maxPx int) (*Picture, error) {
 	return nil, ErrUnreadable
 }
 
-// headerSize reads a HEIF's size from its ispe box, without decoding it.
 func headerSize(path string) (w, h int, ok bool) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -216,8 +192,6 @@ func headerSize(path string) (w, h int, ok bool) {
 	buf := make([]byte, 64<<10)
 	n, _ := io.ReadFull(f, buf)
 	buf = buf[:n]
-	// The largest ispe is the primary picture's; the small ones are its
-	// thumbnail and the grid's tiles.
 	for i := bytes.Index(buf, []byte("ispe")); i >= 0 && i+16 <= len(buf); {
 		bw := int(be32(buf[i+8:]))
 		bh := int(be32(buf[i+12:]))
@@ -248,7 +222,6 @@ func Fit(img image.Image, maxPx int) image.Image {
 	}
 	tw, th := fitSize(w, h, maxPx)
 	if w >= 2*tw && h >= 2*th {
-		// Bilinear to twice the target, then one halving.
 		dst := image.NewRGBA(image.Rect(0, 0, 2*tw, 2*th))
 		draw.ApproxBiLinear.Scale(dst, dst.Bounds(), img, b, draw.Src, nil)
 		return halve(dst)
@@ -258,7 +231,6 @@ func Fit(img image.Image, maxPx int) image.Image {
 	return dst
 }
 
-// fitSize is w by h scaled to at most maxPx on its long side.
 func fitSize(w, h, maxPx int) (int, int) {
 	if w >= h {
 		return maxPx, max(h*maxPx/w, 1)
@@ -266,7 +238,6 @@ func fitSize(w, h, maxPx int) (int, int) {
 	return max(w*maxPx/h, 1), maxPx
 }
 
-// halve averages each 2 by 2 block of src into a pixel.
 func halve(src *image.RGBA) *image.RGBA {
 	w, h := src.Rect.Dx()/2, src.Rect.Dy()/2
 	dst := image.NewRGBA(image.Rect(0, 0, w, h))
@@ -284,8 +255,6 @@ func halve(src *image.RGBA) *image.RGBA {
 	return dst
 }
 
-// exifOrientation reads a JPEG's EXIF orientation, 1 (upright) when it has
-// none.
 func exifOrientation(b []byte) int {
 	if len(b) < 4 || b[0] != 0xff || b[1] != 0xd8 {
 		return 1
@@ -295,7 +264,7 @@ func exifOrientation(b []byte) int {
 		marker := b[i+1]
 		n := int(b[i+2])<<8 | int(b[i+3])
 		if marker == 0xda || n < 2 || i+2+n > len(b) {
-			return 1 // the scan starts: no EXIF before it
+			return 1
 		}
 		seg := b[i+4 : i+2+n]
 		if marker == 0xe1 && len(seg) > 14 && string(seg[:6]) == "Exif\x00\x00" {
@@ -306,7 +275,6 @@ func exifOrientation(b []byte) int {
 	return 1
 }
 
-// tiffOrientation finds tag 0x0112 in the first IFD of a TIFF header.
 func tiffOrientation(t []byte) int {
 	if len(t) < 8 {
 		return 1

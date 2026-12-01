@@ -5,11 +5,6 @@ import (
 	"testing"
 )
 
-// The parsers here read bytes of files the person did not write: a tag a
-// download carries, a PPM a tool printed, an EXIF block. A file that lies
-// about its lengths must not crash the viewer. The seeds run with the
-// ordinary suite; go test -fuzz runs the mutator.
-
 func FuzzTags(f *testing.F) {
 	f.Add([]byte("ID3\x03\x00\x00\x00\x00\x00\x20TIT2\x00\x00\x00\x06\x00\x00\x00Quiet"))
 	f.Add([]byte("ID3\x04\x00\x00\x00\x00\x00\x30APIC\x00\x00\x00\x20\x00\x00\x00image/png\x00\x03desc\x00\x89PNG"))

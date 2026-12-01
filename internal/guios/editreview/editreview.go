@@ -72,14 +72,11 @@ func Lines(e integration.EditBody, width int) []Line {
 	add := func(hunk int, kind Kind, prefix, text string) {
 		wrapped := ansi.Hardwrap(text, width-len(prefix), true)
 		if kind == KindHead || kind == KindNote {
-			// The words are tuios's own, so they wrap between words.
 			wrapped = ansi.Wrap(text, width-len(prefix), "")
 		}
 		for k, part := range strings.Split(wrapped, "\n") {
 			lead := prefix
 			if k > 0 && (kind == KindOld || kind == KindNew) {
-				// A wrapped row of code keeps the column under the text,
-				// so the "- " or "+ " is said once, on its first row.
 				lead = strings.Repeat(" ", len(prefix))
 			}
 			out = append(out, Line{Hunk: hunk, Kind: kind, Text: lead + part, Cont: k > 0})
@@ -97,9 +94,6 @@ func Lines(e integration.EditBody, width int) []Line {
 	return out
 }
 
-// head is what a hunk's head line says, or "" for an Edit's one plain hunk.
-// The card's title names the file, so the head says only what the title
-// does not: which change this is, and how it acts.
 func head(e integration.EditBody, i int) string {
 	if e.Tool == "Write" {
 		return "Writes the whole file. It replaces the file if the file exists."
@@ -125,9 +119,6 @@ func head(e integration.EditBody, i int) string {
 	return s
 }
 
-// side adds the lines of one string of a hunk. An empty string is one empty
-// line, so the person sees that side is empty, and text with no line break at
-// its end is marked, since "a" and "a\n" are different edits.
 func side(add func(int, Kind, string, string), hunk int, kind Kind, prefix, s string) {
 	if s == "" {
 		add(hunk, kind, prefix, "")
@@ -142,8 +133,6 @@ func side(add func(int, Kind, string, string), hunk int, kind Kind, prefix, s st
 	}
 }
 
-// visible is one line with its tabs as spaces to the next tab stop and its
-// trailing spaces and tabs marked, each by its own mark.
 func visible(l string) string {
 	body := strings.TrimRight(l, " \t")
 	var b strings.Builder

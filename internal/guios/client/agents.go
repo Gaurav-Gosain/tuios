@@ -10,15 +10,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
-// The agent cockpit (cmd/guios/cockpit*.go) reads the daemon's agents, its
-// Inbox and an agent's conversation, and answers for the person. It does so
-// on a connection of its own, so a slow transcript read never holds up a
-// pane's split or close on the control connection, and that connection
-// holds the person's presence (attach-presence): the nonce that respond,
-// reply-approval, agent-transcript and the other person's verbs take. The
-// connection opens the first time the cockpit asks for something, so an app
-// that never opens the cockpit opens none.
-
 // Agent is one row of list-agents.
 type Agent struct {
 	Window         string         `json:"window_id"`
@@ -51,7 +42,6 @@ type Agent struct {
 // Key names the agent across the daemon and its hosts.
 func (a Agent) Key() string { return a.Host + "\x00" + a.Session + "\x00" + a.Window }
 
-// cockpitConn is the cockpit's connection and the presence it holds.
 type cockpitConn struct {
 	mu    sync.Mutex
 	vc    *session.VerbClient
@@ -62,7 +52,6 @@ type cockpitConn struct {
 // person: it runs inside a pane, for one.
 var ErrNotHuman = errors.New("the daemon does not take this app as the person")
 
-// conn returns the cockpit's connection, opening it and its presence.
 func (c *Client) cockpit() (*cockpitConn, error) {
 	c.mu.Lock()
 	if c.ck == nil {
@@ -129,8 +118,6 @@ func (c *Client) Verb(name string, params map[string]any, human bool) (json.RawM
 	}
 	raw, err := vc.Call(name, params)
 	if errors.Is(err, session.ErrVerbClientBroken) || err != nil && !isVerbError(err) {
-		// The connection broke: the next call opens another, with a new
-		// presence.
 		ck.mu.Lock()
 		if ck.vc == vc {
 			ck.vc.Close()
@@ -175,7 +162,6 @@ func (c *Client) Agents() ([]Agent, []session.AttentionItem, error) {
 	return al.Agents, il.Items, nil
 }
 
-// closeCockpit ends the cockpit's connection, and its presence.
 func (c *Client) closeCockpit() {
 	c.mu.Lock()
 	ck := c.ck

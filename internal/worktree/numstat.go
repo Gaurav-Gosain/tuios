@@ -12,22 +12,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/gitstate"
 )
 
-// Comparing the attempts of a fan: how much each one changed against its
-// base, and what two of them did differently.
-//
-// Both read a worktree's working state, committed or not, untracked files
-// included and ignored files left out, as one git tree. The tree is written
-// through a temporary index, so the worktree's own index and files are as they
-// were: what the agent staged stays staged and nothing is added. The objects
-// the tree needs are written to the repository's object store as loose
-// objects, which git gc collects like any other unreferenced object.
-//
-// An untracked file larger than the caller's limit is left out and never
-// read. Staging a file copies it into the object store, and a clean filter
-// such as Git LFS's copies it again into its own store, so a multi-gigabyte
-// data file the repository does not track would otherwise be copied on every
-// read, and a read cut off by its timeout would leave a partial copy behind.
-
 // Numstat is how much a worktree changed against a base: the files that
 // differ and the lines added and removed in them. A binary file counts as a
 // file with no lines.
@@ -59,10 +43,6 @@ func SnapshotTree(ctx context.Context, path string, maxUntracked int64) (string,
 		if err != nil {
 			return "", nil, err
 		}
-		// jj writes a conflicted commit's tree with a .jjconflict-* folder for
-		// each side, while the files on disk hold the conflict markers. The
-		// files are the working state, and jj reads markers written back as
-		// the same conflict.
 		tree, err := runCtx(ctx, path, nil, "rev-parse", "--verify", id+"^{tree}")
 		if err != nil {
 			return "", nil, err
@@ -81,9 +61,6 @@ func SnapshotTree(ctx context.Context, path string, maxUntracked int64) (string,
 	return tree, mergeSkipped(skipped, late), nil
 }
 
-// jjMaterialize returns tree, jj's tree of the working-copy commit in the
-// workspace at root, with each conflicted file as it is on disk. Other paths
-// keep jj's entries, so a path a sparse workspace leaves off disk stays.
 func jjMaterialize(ctx context.Context, root, tree string) (string, error) {
 	out, err := runCtx(ctx, root, nil, "ls-tree", "-r", "-z", "--name-only", tree)
 	if err != nil {
@@ -98,7 +75,6 @@ func jjMaterialize(ctx context.Context, root, tree string) (string, error) {
 			drop = append(drop, p)
 		case strings.HasPrefix(dir, ".jjconflict-") && rest != "":
 			drop = append(drop, p)
-			// A side that deletes the file leaves nothing on disk to write.
 			if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rest))); err == nil && !seen[rest] {
 				seen[rest] = true
 				write = append(write, rest)
@@ -130,8 +106,6 @@ func jjMaterialize(ctx context.Context, root, tree string) (string, error) {
 	return strings.TrimSpace(out), err
 }
 
-// mergeSkipped is the large files a caller listed first and the ones stageAll
-// found after it, sorted.
 func mergeSkipped(skipped, late []string) []string {
 	if len(late) == 0 {
 		return skipped
@@ -141,11 +115,6 @@ func mergeSkipped(skipped, late []string) []string {
 	return slices.Compact(all)
 }
 
-// snapshotTreeExcluding is SnapshotTree with the paths in exclude, relative
-// to path, left out. They are never read, so a large file costs nothing. An
-// untracked file larger than limit bytes that was not in exclude, because it
-// was made or grew after the caller listed them, is left out too and
-// returned.
 func snapshotTreeExcluding(ctx context.Context, path string, exclude []string, limit int64) (string, []string, error) {
 	tmp, ctx, err := newTemp(ctx, "index")
 	if err != nil {
@@ -155,8 +124,6 @@ func snapshotTreeExcluding(ctx context.Context, path string, exclude []string, l
 	return snapshotInto(ctx, path, exclude, limit, filepath.Join(tmp.path, "index"))
 }
 
-// snapshotInto is snapshotTreeExcluding with the index it writes at index, a
-// file in a folder the caller owns.
 func snapshotInto(ctx context.Context, path string, exclude []string, limit int64, index string) (string, []string, error) {
 	env := []string{"GIT_INDEX_FILE=" + index}
 	if copyIndex(ctx, path, index) {
@@ -166,10 +133,7 @@ func snapshotInto(ctx context.Context, path string, exclude []string, limit int6
 			return "", nil, err
 		}
 	}
-	// git refuses an empty file as an index, so it starts from nothing.
 	_ = os.Remove(index)
-	// A repository with no commit yet has no HEAD to start from, and every
-	// file is new, so the index starts empty.
 	if _, err := runCtx(ctx, path, env, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"); err == nil {
 		if _, err := runCtx(ctx, path, env, "read-tree", "HEAD"); err != nil {
 			return "", nil, err
@@ -178,8 +142,6 @@ func snapshotInto(ctx context.Context, path string, exclude []string, limit int6
 	return addAndWriteTree(ctx, path, env, exclude, limit)
 }
 
-// copyIndex copies the index of the worktree at path over dest, and reports
-// whether it did. The worktree's index is only read.
 func copyIndex(ctx context.Context, path, dest string) bool {
 	out, err := runCtx(ctx, path, nil, "rev-parse", "--git-path", "index")
 	if err != nil {
@@ -203,15 +165,10 @@ func copyIndex(ctx context.Context, path, dest string) bool {
 	if os.WriteFile(dest, data, 0o600) != nil {
 		return false
 	}
-	// git trusts an entry's stat data only when the file is older than the
-	// index. The copy keeps the original's time, so a file changed just after
-	// the agent's last git call is still hashed again.
 	_ = os.Chtimes(dest, info.ModTime(), info.ModTime())
 	return true
 }
 
-// addAndWriteTree stages every file of the worktree at path into the index env
-// names and writes it as a tree.
 func addAndWriteTree(ctx context.Context, path string, env []string, exclude []string, limit int64) (string, []string, error) {
 	late, err := stageAll(ctx, path, env, nil, exclude, limit)
 	if err != nil {
@@ -240,16 +197,6 @@ func StageAll(ctx context.Context, dir string, env, specs, exclude []string) err
 	return err
 }
 
-// stageAll is StageAll that also leaves out each untracked file larger than
-// limit bytes (none when limit is zero or less), and returns those paths.
-//
-// The size is read from the list stageAll stages, just before it stages it.
-// A caller's own list of large files is older: an agent that writes while a
-// snapshot runs can make a file after it, which git would then read whole.
-// A file can still grow in the moment between the size check and git's read
-// of it. git then stores it whole, so the staged sizes are read back and an
-// entry past the limit is taken out of the index before any tree is written
-// (dropLargeStaged).
 func stageAll(ctx context.Context, dir string, env, specs, exclude []string, limit int64) ([]string, error) {
 	if len(specs) == 0 {
 		specs = []string{"."}
@@ -278,8 +225,6 @@ func stageAll(ctx context.Context, dir string, env, specs, exclude []string, lim
 	var late, added []string
 	seen := map[string]bool{}
 	for p := range strings.SplitSeq(out, "\x00") {
-		// A path that ends in a slash is a repository inside the work tree
-		// that is not a submodule; git add records only a warning for it.
 		if p == "" || skip[p] || seen[p] || strings.HasSuffix(p, "/") {
 			continue
 		}
@@ -308,15 +253,8 @@ func stageAll(ctx context.Context, dir string, env, specs, exclude []string, lim
 	return append(late, grew...), err
 }
 
-// stageAllBeforeAdd, when set, runs between stageAll's size check and its
-// update-index. Tests grow a file there.
 var stageAllBeforeAdd func()
 
-// dropLargeStaged takes each of paths, untracked files stageAll staged into
-// the index env names, out of that index when its staged blob is larger than
-// limit bytes, and returns those paths. Such a file grew after the size
-// check. No tree holds it, so its blob is unreachable and git gc prunes it.
-// It reads the index once (ls-files) and the sizes in one cat-file.
 func dropLargeStaged(ctx context.Context, dir string, env, specs, paths []string, limit int64) ([]string, error) {
 	if len(paths) == 0 || limit <= 0 {
 		return nil, nil
@@ -331,7 +269,6 @@ func dropLargeStaged(ctx context.Context, dir string, env, specs, paths []string
 	}
 	var oids, names []string
 	for e := range strings.SplitSeq(out, "\x00") {
-		// MODE OID STAGE, a tab, then the path.
 		meta, p, ok := strings.Cut(e, "\t")
 		if !ok || !want[p] {
 			continue
@@ -425,7 +362,6 @@ func DiffWorking(ctx context.Context, a, b string, stat bool, maxUntracked int64
 
 // HeadCommitCtx is HeadCommit bounded by ctx.
 func HeadCommitCtx(ctx context.Context, path string) (string, error) {
-	// A jj workspace's HEAD is @-; without a ".git" git has none for it.
 	if r := gitstate.Find(path); r.JJ {
 		return gitstate.JJCommit(ctx, r.Root, "@-", false)
 	}
@@ -512,9 +448,6 @@ func ChangedPaths(ctx context.Context, root, from, to string) ([]string, error) 
 	return paths, nil
 }
 
-// runCtx is runEnv bounded by ctx: a git that takes longer than the caller
-// can wait is killed.
-//
 //go:noinline
 func runCtx(ctx context.Context, dir string, env []string, args ...string) (string, error) {
 	return runGit(ctx, dir, env, nil, args...)

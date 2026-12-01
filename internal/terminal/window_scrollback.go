@@ -32,10 +32,6 @@ func (w *Window) ScrollbackLenSync() int {
 	return n
 }
 
-// The history methods below count the lines only the daemon holds
-// (window_history_remote.go) above the ones the emulator holds: index 0 is
-// the oldest line either holds.
-
 // ScrollbackLen returns the number of lines in the scrollback buffer.
 func (w *Window) ScrollbackLen() int {
 	if w.Terminal == nil {
@@ -73,7 +69,6 @@ func (w *Window) ScrollbackRows(from, end int, fn func(index int, line uv.Line) 
 	}
 	span := w.remoteLines()
 	extra := span.n
-	// A range is read from the pages already read: see UnreadHistory.
 	for i := max(from, 0); i < min(end, extra); i++ {
 		line, _, _, _ := w.remote.Load().line(w, span.first+int64(i), span.local, false)
 		if !fn(i, line) {
@@ -181,13 +176,6 @@ func (w *Window) EnterCopyModeCentered() {
 	w.enterCopyMode(0, w.ContentHeight()/2)
 }
 
-// copyEntryCursor is the terminal cursor clamped to the pane's content area.
-//
-// The lock is a try, not a wait, for the reason cursor rendering gives: a pane
-// in an output burst holds the exclusive side almost continuously, and entering
-// copy mode must not stall behind it. When the lock is busy the cursor the last
-// frame saw is used, which is at most a frame stale. The try also means a
-// caller that already holds the read lock cannot deadlock here.
 func (w *Window) copyEntryCursor() (int, int) {
 	pos, _, _ := w.GuestCursor()
 	maxX := max(w.ContentWidth()-1, 0)
@@ -204,7 +192,7 @@ func (w *Window) enterCopyMode(x, y int) {
 	w.CopyMode.State = CopyModeNormal
 	w.CopyMode.CursorX = x
 	w.CopyMode.CursorY = y
-	w.CopyMode.ScrollOffset = 0 // Start at live content
+	w.CopyMode.ScrollOffset = 0
 	w.CopyMode.Search.Set("")
 	w.CopyMode.SearchMatches = nil
 	w.CopyMode.CurrentMatch = 0
@@ -305,7 +293,6 @@ func (w *Window) ExitCopyMode() {
 		w.CopyMode.SearchCache.Valid = false
 	}
 
-	// CRITICAL: Return to live content (bottom of scrollback)
 	w.ScrollbackOffset = 0
 	w.InvalidateCache()
 }

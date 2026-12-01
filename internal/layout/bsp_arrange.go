@@ -2,12 +2,6 @@ package layout
 
 import "slices"
 
-// The rules that decide where a pane goes in a workspace's tree. They are
-// here, beside the tree, so every client that lays panes out by the tree
-// places a pane the same way: the terminal client and the desktop app put a
-// new pane, and a pane the tree is missing, in the same leaf on the same
-// side.
-
 // AddWindow puts a new window into the tree by splitting target: toward
 // preselect when one is set, else on the side the tree's auto scheme picks,
 // at an even split. A target the tree does not hold, 0 included, is the
@@ -54,8 +48,6 @@ func (t *BSPTree) PruneTo(ids []int) bool {
 	return pruned
 }
 
-// lastLeaf is the window of the tree's last leaf in reading order, or 0 for
-// an empty tree.
 func (t *BSPTree) lastLeaf() int {
 	ids := t.GetAllWindowIDs()
 	if len(ids) == 0 {

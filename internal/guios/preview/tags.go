@@ -10,14 +10,8 @@ import (
 	"unicode/utf16"
 )
 
-// Tags without ffprobe: what an MP3's ID3v2 tag, a FLAC's metadata blocks
-// and a WAV's header say, read in Go. ffprobe reads more, so it goes first
-// where it is.
-
-// tagReadMax bounds what is read of a file's start for its tags.
 const tagReadMax = 16 << 20
 
-// tagFacts reads the facts of a sound file without a tool.
 func tagFacts(path string) (Facts, bool) {
 	b, size, ok := readHead(path, tagReadMax)
 	if !ok {
@@ -42,7 +36,6 @@ func tagFacts(path string) (Facts, bool) {
 	return f, true
 }
 
-// tagCover reads a sound file's cover picture without a tool.
 func tagCover(path string, maxPx int) (image.Image, bool) {
 	b, _, ok := readHead(path, tagReadMax)
 	if !ok {
@@ -82,8 +75,6 @@ func readHead(path string, limit int) ([]byte, int64, bool) {
 	return b, fi.Size(), true
 }
 
-// id3Tags reads an ID3v2.3 or 2.4 tag's text frames and its first picture,
-// and returns where the tag ends.
 func id3Tags(b []byte, f *Facts, pic *[]byte) int {
 	if len(b) < 10 {
 		return len(b)
@@ -109,7 +100,6 @@ func id3Tags(b []byte, f *Facts, pic *[]byte) int {
 			}
 		}
 		if id == "APIC" && pic != nil && *pic == nil && len(body) > 4 {
-			// encoding, MIME\0, picture type, description\0, data
 			enc := body[0]
 			rest := body[1:]
 			i := bytes.IndexByte(rest, 0)
@@ -129,11 +119,10 @@ func syncsafe(b []byte) int {
 	return int(b[0]&0x7f)<<21 | int(b[1]&0x7f)<<14 | int(b[2]&0x7f)<<7 | int(b[3]&0x7f)
 }
 
-// id3Text decodes a text frame's body in its encoding.
 func id3Text(enc byte, b []byte) string {
 	var s string
 	switch enc {
-	case 1, 2: // UTF-16 with a byte order mark, or big endian
+	case 1, 2:
 		be := enc == 2
 		if len(b) >= 2 && b[0] == 0xfe && b[1] == 0xff {
 			be, b = true, b[2:]
@@ -149,7 +138,7 @@ func id3Text(enc byte, b []byte) string {
 			}
 		}
 		s = string(utf16.Decode(u))
-	case 0: // Latin-1
+	case 0:
 		r := make([]rune, len(b))
 		for i, c := range b {
 			r[i] = rune(c)
@@ -161,7 +150,6 @@ func id3Text(enc byte, b []byte) string {
 	return strings.TrimSpace(strings.TrimRight(strings.ToValidUTF8(s, ""), "\x00"))
 }
 
-// skipID3String skips a NUL-ended string in its encoding.
 func skipID3String(enc byte, b []byte) []byte {
 	if enc == 1 || enc == 2 {
 		for i := 0; i+1 < len(b); i += 2 {
@@ -177,13 +165,11 @@ func skipID3String(enc byte, b []byte) []byte {
 	return nil
 }
 
-// mp3Duration guesses an MP3's length from its first frame's bit rate, which
-// holds for a file of one rate.
 func mp3Duration(b []byte, size int64, f *Facts) {
 	rates := [16]int{0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0}
 	srates := [4]int{44100, 48000, 32000, 0}
 	for i := 0; i+4 <= len(b) && i < 64<<10; i++ {
-		if b[i] != 0xff || b[i+1]&0xfe != 0xfa { // MPEG-1 Layer III
+		if b[i] != 0xff || b[i+1]&0xfe != 0xfa {
 			continue
 		}
 		br := rates[b[i+2]>>4] * 1000
@@ -201,7 +187,6 @@ func mp3Duration(b []byte, size int64, f *Facts) {
 	}
 }
 
-// flacTags reads a FLAC's STREAMINFO, VORBIS_COMMENT and PICTURE blocks.
 func flacTags(b []byte, f *Facts, pic *[]byte) {
 	f.AudioCodec = "flac"
 	for p := 4; p+4 <= len(b); {
@@ -250,7 +235,6 @@ func flacTags(b []byte, f *Facts, pic *[]byte) {
 	}
 }
 
-// vorbisComments reads Vorbis comments: NAME=value, little endian lengths.
 func vorbisComments(b []byte, f *Facts) {
 	if len(b) < 8 {
 		return
@@ -279,7 +263,6 @@ func vorbisComments(b []byte, f *Facts) {
 	}
 }
 
-// wavFacts reads a WAV's fmt chunk and the length of its data.
 func wavFacts(b []byte, f *Facts) {
 	var byteRate int64
 	for p := 12; p+8 <= len(b); {

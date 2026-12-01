@@ -7,10 +7,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
-// Copies between machines: this machine's daemon runs them (tuios cp), goes
-// on after a dropped link and checks each file with sha256. The app starts
-// them, lists them and follows them.
-
 // Transfer is one copy, as transfer-list reports it.
 type Transfer = session.TransferRow
 

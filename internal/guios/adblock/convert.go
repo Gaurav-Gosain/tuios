@@ -77,8 +77,6 @@ func (r *Rules) Lists() []string {
 	return lists
 }
 
-// typeNames maps Adblock Plus's types to WebKit's resource types. Others
-// than these make a filter that WebKit cannot apply as Adblock Plus does.
 var typeNames = map[string]string{
 	"script": "script", "image": "image", "stylesheet": "style-sheet", "css": "style-sheet",
 	"font": "font", "media": "media", "xmlhttprequest": "raw", "xhr": "raw",
@@ -87,8 +85,6 @@ var typeNames = map[string]string{
 	"document": "document", "doc": "document",
 }
 
-// subresources are the types of a filter that names none: Adblock Plus
-// applies it to neither pages nor popups.
 var subresources = []string{"image", "style-sheet", "script", "font", "raw", "svg-document", "media", "ping"}
 
 // Convert converts filters in Adblock Plus syntax, one a line, adding the
@@ -117,29 +113,20 @@ func (r *Rules) Convert(filters string) (skipped int) {
 
 type converter struct {
 	*Rules
-	// hides are the element hiding filters by selector, in order, which
-	// their exceptions (#@#) change before they become rules.
 	hides     map[string]*hiding
 	selectors []string
 }
 
-// hiding is what hides a selector: on every page (generic) but on the
-// domains of unless, and on the domains of on; on those excepted (#@#)
-// it does not, and exceptAll undoes it everywhere.
 type hiding struct {
 	generic   bool
 	unless    []string
-	on        [][]string // a filter's domains each
+	on        [][]string
 	excepted  []string
 	exceptAll bool
 }
 
-// cosmeticMarkers start what follows a cosmetic filter's domains: those
-// WebKit can do (## and #@#) and those it cannot.
 var cosmeticMarkers = []string{"##", "#@#", "#?#", "#@?#", "#$#", "#@$#", "#%#", "#@%#", "$$", "$@$"}
 
-// cosmetic converts a cosmetic filter, and reports whether the line is
-// one, and whether it took it: an element hiding filter WebKit can apply.
 func (c *converter) cosmetic(line string) (cosmetic, took bool) {
 	at, marker := -1, ""
 	for _, m := range cosmeticMarkers {
@@ -173,9 +160,6 @@ func (c *converter) cosmetic(line string) (cosmetic, took bool) {
 	case marker == "#@#":
 		h.excepted = append(h.excepted, ifDomains...)
 	case len(ifDomains) > 0:
-		// A domain of the page's that a filter excludes is mostly one of
-		// the subdomains it names: WebKit takes either the domains or the
-		// exclusions, so the domains win.
 		h.on = append(h.on, ifDomains)
 	case len(unless) > 0:
 		h.unless = append(h.unless, unless...)
@@ -183,12 +167,11 @@ func (c *converter) cosmetic(line string) (cosmetic, took bool) {
 	case line[:at] == "":
 		h.generic = true
 	default:
-		return true, false // only domains WebKit cannot name
+		return true, false
 	}
 	return true, true
 }
 
-// cosmeticDomains reports whether s may be a cosmetic filter's domains.
 func cosmeticDomains(s string) bool {
 	for _, c := range []byte(s) {
 		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '-' || c == ',' || c == '~' || c == '*' || c == '_' || c >= 0x80) {
@@ -198,8 +181,6 @@ func cosmeticDomains(s string) bool {
 	return true
 }
 
-// procedural are pseudo-classes of extended CSS, which only the
-// blockers' own scripts take, and which make WebKit skip a rule.
 var procedural = []string{
 	":-abp-", ":has-text(", ":contains(", ":xpath(", ":matches-css", ":upward(", ":remove(",
 	":style(", ":min-text-length(", ":watch-attr(", ":matches-path(", ":matches-attr(",
@@ -207,8 +188,6 @@ var procedural = []string{
 	":-ext-", ":remove-attr(", ":remove-class(",
 }
 
-// hidingSelector reports whether WebKit can hide what selector selects:
-// CSS, not extended CSS, a style to apply or a scriptlet.
 func hidingSelector(selector string) bool {
 	if selector == "" || strings.HasPrefix(selector, "+js(") || strings.HasPrefix(selector, "^") ||
 		strings.ContainsAny(selector, "{}") {
@@ -227,11 +206,6 @@ func hidingSelector(selector string) bool {
 	return true
 }
 
-// domainList parses the domains of a filter, separated by sep, into those
-// it applies on and those it does not (~), for WebKit's if-domain and
-// unless-domain: with their subdomains ("*"), lowercase and ASCII. ok is
-// false when it names domains WebKit cannot, as entities ("example.*"),
-// and none it can.
 func domainList(s, sep string) (ifDomains, unless []string, ok bool) {
 	if s == "" {
 		return nil, nil, true
@@ -265,14 +239,8 @@ func validDomain(d string) bool {
 	return true
 }
 
-// selectorsPerRule is how many selectors a hiding rule holds, as a list
-// of selectors. WebKit skips a rule one of whose selectors it cannot
-// parse, so a selector with a pseudo-class, the likeliest to be one, has
-// a rule of its own.
 const selectorsPerRule = 100
 
-// pseudo reports whether selector has a pseudo-class or element: a ":"
-// outside of quotes and brackets.
 func pseudo(selector string) bool {
 	var quote byte
 	depth := 0
@@ -297,8 +265,6 @@ func pseudo(selector string) bool {
 	return false
 }
 
-// finish turns the element hiding filters into rules, grouping the
-// selectors of the same domains.
 func (c *converter) finish() {
 	type group struct {
 		trigger   Trigger
@@ -310,7 +276,7 @@ func (c *converter) finish() {
 		key, _ := jsonx.Marshal(t)
 		k := string(key)
 		if pseudo(selector) {
-			k += "\x00" + selector // alone
+			k += "\x00" + selector
 		}
 		g := groups[k]
 		if g == nil || len(g.selectors) == selectorsPerRule {
@@ -349,8 +315,6 @@ func (c *converter) finish() {
 	c.hides, c.selectors = nil, nil
 }
 
-// network converts a filter of what loads, and reports whether it took
-// it.
 func (c *converter) network(line string) bool {
 	except := strings.HasPrefix(line, "@@")
 	pattern := strings.TrimPrefix(line, "@@")
@@ -359,7 +323,7 @@ func (c *converter) network(line string) bool {
 		pattern, options = pattern[:i], pattern[i+1:]
 	}
 	if len(pattern) > 1 && pattern[0] == '/' && pattern[len(pattern)-1] == '/' {
-		return false // a regular expression, which WebKit's may not take
+		return false
 	}
 	filter, ok := urlFilter(pattern)
 	if !ok {
@@ -398,7 +362,6 @@ func (c *converter) network(line string) bool {
 		case except && (name == "elemhide" || name == "ehide" || name == "generichide" || name == "ghide" || name == "specifichide" || name == "shide"):
 			hiding = true
 		case (name == "document" || name == "doc") && !not:
-			// ~document leaves pages out, a type to subtract below.
 			if except {
 				page = true
 			} else {
@@ -417,7 +380,7 @@ func (c *converter) network(line string) bool {
 				t.LoadContext = []string{"child-frame"}
 			}
 		default:
-			return false // redirect, csp, removeparam and the like
+			return false
 		}
 	}
 	if len(notTypes) > 0 {
@@ -436,17 +399,12 @@ func (c *converter) network(line string) bool {
 			t.LoadContext = nil
 		}
 	} else if !strings.HasPrefix(pattern, "||") && !page && !hiding {
-		// Adblock Plus applies a filter of no type to what pages load,
-		// not to pages. One of a domain applies to every load, its frames
-		// and its pages too, as uBlock Origin's do: a rule a filter, as
-		// WebKit tells frames from pages only by a rule of their own.
 		t.ResourceType = subresources
 	}
 	switch {
 	case except && (page || hiding):
-		// Pages of the filter's: what blocks, or hides, in them is undone.
 		if len(t.IfDomain)+len(t.UnlessDomain) > 0 {
-			return false // WebKit takes one condition
+			return false
 		}
 		if d, ok := filterDomain(pattern); ok {
 			t.IfDomain = []string{"*" + d}
@@ -468,9 +426,6 @@ func (c *converter) network(line string) bool {
 	return true
 }
 
-// optionNames are the names of filters' options, those WebKit can do
-// and those it cannot, which tell a filter's options after its last "$"
-// from a "$" of its pattern.
 var optionNames = []string{
 	"script", "image", "stylesheet", "css", "font", "media", "xmlhttprequest", "xhr", "subdocument",
 	"frame", "websocket", "ping", "popup", "object", "object-subrequest", "other", "document", "doc",
@@ -483,15 +438,12 @@ var optionNames = []string{
 	"urlblock", "jsinject", "referrerpolicy", "ipaddress", "reason",
 }
 
-// filterOptions reports whether s may be the options of a filter, after
-// its "$", rather than part of its pattern: it starts with an option.
 func filterOptions(s string) bool {
 	name, _, _ := strings.Cut(s, ",")
 	name, _, _ = strings.Cut(name, "=")
 	return slices.Contains(optionNames, strings.TrimPrefix(name, "~"))
 }
 
-// filterDomain returns the domain of a pattern that is one, "||domain^".
 func filterDomain(pattern string) (string, bool) {
 	d, ok := strings.CutPrefix(pattern, "||")
 	if !ok {
@@ -502,18 +454,13 @@ func filterDomain(pattern string) (string, bool) {
 	return d, validDomain(d)
 }
 
-// hostPrefix is what "||" becomes: the URL's scheme, and any subdomains.
 const hostPrefix = `^[^:]+://+([^:/]+\.)?`
 
-// separator is Adblock Plus's "^": a character other than a letter, a
-// digit, or one of "_-.%".
 const separator = `[^a-zA-Z0-9_.%-]`
 
-// urlFilter converts a filter's pattern into a regular expression WebKit
-// takes, false for one it cannot: with characters other than ASCII.
 func urlFilter(pattern string) (string, bool) {
 	var b strings.Builder
-	host := false // in the host, after "||"
+	host := false
 	if p, ok := strings.CutPrefix(pattern, "||"); ok {
 		b.WriteString(hostPrefix)
 		pattern, host = p, true
@@ -526,7 +473,7 @@ func urlFilter(pattern string) (string, bool) {
 		pattern, end = p, true
 	}
 	if host && (pattern == "" || pattern[0] == '*' || pattern[0] == '^') {
-		return "", false // matches every URL
+		return "", false
 	}
 	for i := 0; i < len(pattern); i++ {
 		c := pattern[i]
@@ -538,8 +485,6 @@ func urlFilter(pattern string) (string, bool) {
 				b.WriteString(".*")
 			}
 		case c == '^' && host:
-			// After a host comes a port or the path, which a URL always
-			// has.
 			b.WriteString("[/:]")
 			host = false
 		case c == '^' && i == len(pattern)-1 && !end:

@@ -43,7 +43,6 @@ func QuickLookInFile(path string) (QuickLookConfig, error) {
 	return doc.QuickLook, nil
 }
 
-// validateQuickLook warns about a previewer that quick look skips.
 func validateQuickLook(cfg *UserConfig, result *ValidationResult) {
 	for i, p := range cfg.QuickLook.Previewers {
 		if msg := p.Problem(); msg != "" {

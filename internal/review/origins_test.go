@@ -83,9 +83,9 @@ func TestOriginsCreditEachLineToItsStep(t *testing.T) {
 	}
 	commit("a\nb\nc\nd\n")
 	baseSHA := testutil.Git(t, dir, "rev-parse", "HEAD")
-	t1 := commit("a\nONE\nb\nc\nd\n")            // step 1 adds ONE
-	t2 := commit("TOP\na\nONE\nb\nc\nd\nTWO\n")  // step 2 adds TOP above and TWO below
-	t3 := commit("TOP\na\nONE\nb\nC3\nd\nTWO\n") // after the last step: c becomes C3
+	t1 := commit("a\nONE\nb\nc\nd\n")
+	t2 := commit("TOP\na\nONE\nb\nc\nd\nTWO\n")
+	t3 := commit("TOP\na\nONE\nb\nC3\nd\nTWO\n")
 
 	d, err := Build(ctx, Options{Dir: dir, Base: Base{Name: "base", SHA: baseSHA}, Tree: t3, Context: 3})
 	if err != nil {

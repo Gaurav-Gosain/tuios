@@ -18,16 +18,8 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
-// The methods a client on another machine sees the host's files through:
-// a folder to open a project in, a path a pane printed, an image to
-// preview, a file pasted into a pane. They read and write what the user
-// kerod runs as can, as the panes' programs do.
-
-// maxEntries bounds a directory's listing.
 const maxEntries = 5000
 
-// hostPath makes a path of the host absolute: ~ and ~/… are the home's, a
-// relative one is base's (the home's when base is "").
 func hostPath(p, base string) string {
 	p = strings.TrimSpace(p)
 	switch {
@@ -110,7 +102,6 @@ func fsStat(p proto.FSStatParams) proto.FSStat {
 	return proto.FSStat{Path: path, Exists: true, Dir: st.IsDir(), Size: st.Size()}
 }
 
-// maxRead bounds what fs.read reads: an image to preview.
 const maxRead = 32 << 20
 
 func fsRead(p proto.FSReadParams) (proto.FSRead, error) {
@@ -132,8 +123,6 @@ func fsRead(p proto.FSReadParams) (proto.FSRead, error) {
 	return proto.FSRead{Data: b}, err
 }
 
-// fsWrite writes a file the user edited in the app, as it was read, or
-// over whatever it is now, forced, as the user chose to.
 func fsWrite(p proto.FSWriteParams) (string, error) {
 	path := hostPath(p.Path, "")
 	hash := p.Hash
@@ -151,12 +140,8 @@ func fsWrite(p proto.FSWriteParams) (string, error) {
 	return git.Hash([]byte(p.Text)), nil
 }
 
-// pokeAt would have the panes where a file is show their changes anew.
-// The daemon finds git changes on its own tick, so nothing is needed here.
 func pokeAt(string) {}
 
-// changeable returns a path of the host the user may make, move or
-// delete: absolute, and neither the root of its volume nor the home.
 func changeable(p string) (string, error) {
 	if !filepath.IsAbs(p) {
 		return "", errfmt.Errorf("%s is not an absolute path", p)
@@ -168,7 +153,6 @@ func changeable(p string) (string, error) {
 	return p, nil
 }
 
-// fsCreate makes a file, empty, or a folder, with the folders it is in.
 func fsCreate(p proto.FSCreateParams) error {
 	path, err := changeable(p.Path)
 	if err != nil {
@@ -194,8 +178,6 @@ func fsCreate(p proto.FSCreateParams) error {
 	return err
 }
 
-// fsRename moves a file or folder to a path that is free, or to another
-// case of its own name.
 func fsRename(p proto.FSRenameParams) error {
 	from, err := changeable(p.From)
 	if err != nil {
@@ -221,7 +203,6 @@ func fsRename(p proto.FSRenameParams) error {
 	return nil
 }
 
-// fsDelete deletes a file or folder, and what is in it.
 func fsDelete(p proto.FSDeleteParams) error {
 	path, err := changeable(p.Path)
 	if err != nil {
@@ -237,15 +218,8 @@ func fsDelete(p proto.FSDeleteParams) error {
 	return nil
 }
 
-// maxPaste bounds a pasted file, which comes in a request of a control
-// connection, base64.
 const maxPaste = 32 << 20
 
-// pasteDir is where files pasted into panes go: a directory of the
-// user's alone, in $XDG_RUNTIME_DIR, else in the temporary directory,
-// which the system empties. Each level is made private, or checked to be:
-// a directory of the shared temporary one that someone else made, or that
-// others may write to, is refused.
 func pasteDir() (string, error) {
 	base := filepath.Join(os.TempDir(), "kero")
 	if uid := os.Getuid(); uid >= 0 {
@@ -265,8 +239,6 @@ func pasteDir() (string, error) {
 	return dir, nil
 }
 
-// privateDir makes a directory only its user reaches, or checks that one
-// is: never through a link, never one of another user's.
 func privateDir(dir string) error {
 	st, err := os.Lstat(dir)
 	if errors.Is(err, os.ErrNotExist) {
@@ -287,15 +259,10 @@ func privateDir(dir string) error {
 	return nil
 }
 
-// pasteFile puts a file pasted into a pane on this machine, where its
-// program reads it, under a name of its own, and lets go of those older
-// than a week.
 func pasteFile(p proto.PasteFileParams) (proto.PasteFile, error) {
 	if len(p.Data) > maxPaste {
 		return proto.PasteFile{}, errfmt.Errorf("a pasted file is at most %d MB", maxPaste>>20)
 	}
-	// Its last element, of no directory, with nothing a shell or a system
-	// would take otherwise.
 	name := path.Base(path.Clean("/" + strings.ReplaceAll(p.Name, `\`, "/")))
 	if name == "/" {
 		name = "pasted"

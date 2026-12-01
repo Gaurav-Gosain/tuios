@@ -79,8 +79,6 @@ func TestNativeDecoders(t *testing.T) {
 	pic("photo.jpg", 1600, "imageio-photo-jpg.png")
 	pic("banner.webp", 1600, "imageio-banner-webp.png")
 
-	// A JPEG stored on its side, with EXIF orientation 6: it comes back
-	// upright, 1200 by 800, as the banner it was made from.
 	if path := filepath.Join(in, "rot6.jpg"); fileExists(path) {
 		img, w, h, err := nativeImage(ctx, path, 1600)
 		if err != nil {
@@ -92,8 +90,6 @@ func TestNativeDecoders(t *testing.T) {
 		save("imageio-rot6-upright.png", img)
 	}
 
-	// AVFoundation: a film's facts and frames, a sound file's tags and
-	// cover.
 	media := func(file string, atMs int64, name string) {
 		path := filepath.Join(in, file)
 		if !fileExists(path) {
@@ -119,7 +115,6 @@ func TestNativeDecoders(t *testing.T) {
 	media("film.mp4", 59900, "avf-film-end.png")
 	media("song.mp3", 0, "avf-song-cover.png")
 
-	// The package's own entry points pick the native path on this system.
 	start := time.Now()
 	p, err := DecodeImage(ctx, filepath.Join(in, "shot.heic"), 1600)
 	if err != nil {

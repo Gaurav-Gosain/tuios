@@ -66,8 +66,6 @@ var StartDaemon func() error
 type Client struct {
 	Welcome proto.Welcome
 
-	// host is the linked machine whose daemon this is, "" for this
-	// machine's. Every connection the client opens goes there.
 	host string
 
 	mu      sync.Mutex
@@ -78,12 +76,8 @@ type Client struct {
 
 	st *stateKeeper
 
-	// ck is the agent cockpit's connection, nil until it is used
-	// (agents.go).
 	ck *cockpitConn
 
-	// viewMu guards what the person looks at: the session shown, the
-	// focused pane of each session, and the open streams (stream.go).
 	viewMu  sync.Mutex
 	viewing string
 	focused map[string]string
@@ -142,8 +136,6 @@ func ConnectVia(d Dialer) (*Client, error) {
 // Host is the linked machine the client's daemon runs on, "" for this one.
 func (c *Client) Host() string { return c.host }
 
-// dial opens another connection to the client's daemon: this machine's, or
-// a linked machine's through this machine's daemon.
 func (c *Client) dial() (*session.VerbClient, error) {
 	return dialHost(c.host)
 }
@@ -186,8 +178,6 @@ func (c *Client) Close() error {
 
 func (c *Client) end() { c.once.Do(func() { close(c.closed) }) }
 
-// verb calls a daemon verb on the control connection. One call at a time:
-// the daemon answers in order.
 func (c *Client) verb(name string, params any) (json.RawMessage, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -233,7 +223,6 @@ func (c *Client) Go(method string, params any, fn func(error)) {
 	}()
 }
 
-// decode turns a method's params, as the app built them, into T.
 func decode[T any](params any) (T, error) {
 	var out T
 	if params == nil {

@@ -13,8 +13,6 @@ import (
 	"strings"
 )
 
-// maxText is the size of the largest file shown whole: larger ones show
-// as their patch.
 const maxText = 1 << 20
 
 // Snapshot writes a tree of the working tree as it is, its tracked files
@@ -74,14 +72,12 @@ func (r Repo) Base(ctx context.Context, base, turn string) (rev, name string, er
 		}
 	}
 	if _, err := run(ctx, r.Root, nil, "rev-parse", "--verify", "--quiet", "HEAD"); err != nil {
-		// No commit yet: everything is new.
 		out, err := r.emptyTree(ctx)
 		return out, "HEAD", err
 	}
 	return "HEAD", "HEAD", nil
 }
 
-// emptyTree returns the id of the empty tree, of the repository's hash.
 func (r Repo) emptyTree(ctx context.Context) (string, error) {
 	cmd := []string{"hash-object", "-t", "tree", "--stdin"}
 	git := command()
@@ -215,7 +211,7 @@ func (r Repo) FileText(ctx context.Context, rev, path, oldPath string) (Text, er
 	t.Hash = Hash(nb)
 	ob, err := run(ctx, r.Root, nil, "cat-file", "blob", rev+":"+oldPath)
 	if err != nil {
-		ob = nil // added since
+		ob = nil
 	}
 	switch {
 	case binary(ob) || binary(nb):
@@ -229,8 +225,6 @@ func (r Repo) FileText(ctx context.Context, rev, path, oldPath string) (Text, er
 	return t, nil
 }
 
-// readWorking reads a file of the working tree as git sees it: a symbolic
-// link is its target's path, not what it points to.
 func readWorking(full string) ([]byte, error) {
 	fi, err := os.Lstat(full)
 	if err != nil {
@@ -265,7 +259,7 @@ func (r Repo) Changed(ctx context.Context, rev, path string) (bool, error) {
 	}
 	ob, err := run(ctx, r.Root, nil, "cat-file", "blob", rev+":"+path)
 	if err != nil {
-		return nb != nil, nil // not in rev: changed when it is now
+		return nb != nil, nil
 	}
 	return !bytes.Equal(ob, nb), nil
 }
@@ -322,9 +316,6 @@ func WriteFile(full, hash, text string) error {
 	return err
 }
 
-// local returns the file of the worktree a slash-separated path names,
-// refusing one outside it, through .. or a symbolic link, or in its git
-// directory.
 func (r Repo) local(p string) (string, error) {
 	slashed := p
 	if filepath.Separator == '\\' {
@@ -336,8 +327,6 @@ func (r Repo) local(p string) (string, error) {
 		return "", errors.New("not a path in the worktree: " + p)
 	}
 	full := filepath.Join(r.Root, filepath.FromSlash(clean))
-	// The directory holding it, with its links resolved, must be the
-	// worktree's.
 	root, err := filepath.EvalSymlinks(r.Root)
 	if err != nil {
 		return "", err
@@ -345,7 +334,7 @@ func (r Repo) local(p string) (string, error) {
 	dir, err := filepath.EvalSymlinks(filepath.Dir(full))
 	if err != nil {
 		if os.IsNotExist(err) {
-			return full, nil // gone: nothing to read or write through it
+			return full, nil
 		}
 		return "", err
 	}
@@ -355,8 +344,6 @@ func (r Repo) local(p string) (string, error) {
 	return full, nil
 }
 
-// binary reports whether b looks like no text: a NUL in its first 8 KB,
-// as git judges.
 func binary(b []byte) bool {
 	return bytes.IndexByte(b[:min(len(b), 8000)], 0) >= 0
 }

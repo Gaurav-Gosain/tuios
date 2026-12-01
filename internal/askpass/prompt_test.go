@@ -21,7 +21,6 @@ func TestRead(t *testing.T) {
 		{"Enter the code: ", KindSecret, ""},
 		{"Are you sure you want to continue connecting (yes/no/[fingerprint])? ", KindConfirm, ""},
 		{"Username for 'https://github.com': ", KindUsername, "https://github.com"},
-		// A word that holds pin is not a PIN.
 		{"Spinning up, type the token:", KindSecret, ""},
 	}
 	for _, c := range cases {

@@ -17,18 +17,11 @@ import (
 	"github.com/ebitengine/purego/objc"
 )
 
-// AVFoundation reads films and sound on macOS when this Mac has no ffmpeg:
-// the facts of an asset, its frame at a time, a sound file's cover. The
-// package's ffprobe and ffmpeg paths go first where they are installed,
-// since they read more containers; most Macs have neither.
-
 func init() {
 	nativeFacts = avFacts
 	nativeFrame = avFrame
 }
 
-// cmTime is a CMTime: 24 bytes, which purego passes and returns through
-// memory as the C ABI does for a struct of its size.
 type cmTime struct {
 	Value     int64
 	Timescale int32
@@ -36,7 +29,6 @@ type cmTime struct {
 	Epoch     int64
 }
 
-// cgSize is a CGSize: two doubles in float registers.
 type cgSize struct{ W, H float64 }
 
 var av struct {
@@ -61,7 +53,6 @@ var av struct {
 	selCopyCGImage, selEstimatedDataRate objc.SEL
 }
 
-// loadAV opens AVFoundation and CoreMedia once.
 func loadAV() error {
 	av.once.Do(func() {
 		defer func() {
@@ -128,9 +119,6 @@ func loadAV() error {
 	return av.err
 }
 
-// withPool runs fn on one thread inside an autorelease pool: the objects
-// AVFoundation hands back autoreleased go when fn ends, not never, as they
-// would on a goroutine's thread with no pool.
 func withPool(fn func()) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -139,7 +127,6 @@ func withPool(fn func()) {
 	fn()
 }
 
-// asset opens a file as an AVURLAsset, autoreleased.
 func asset(path string) (objc.ID, error) {
 	u, err := cfURL(path)
 	if err != nil {
@@ -153,7 +140,6 @@ func asset(path string) (objc.ID, error) {
 	return a, nil
 }
 
-// firstTrack is an asset's first track of a media type, 0 for none.
 func firstTrack(a objc.ID, media objc.ID) objc.ID {
 	tracks := a.Send(av.selTracksWithMediaType, media)
 	if tracks == 0 || objc.Send[uint](tracks, av.selCount) == 0 {
@@ -162,7 +148,6 @@ func firstTrack(a objc.ID, media objc.ID) objc.ID {
 	return tracks.Send(av.selObjectAtIndex, uint(0))
 }
 
-// firstFormat is a track's first format description, 0 for none.
 func firstFormat(track objc.ID) uintptr {
 	descs := track.Send(av.selFormatDescriptions)
 	if descs == 0 || objc.Send[uint](descs, av.selCount) == 0 {
@@ -171,7 +156,6 @@ func firstFormat(track objc.ID) uintptr {
 	return uintptr(descs.Send(av.selObjectAtIndex, uint(0)))
 }
 
-// goString reads an NSString.
 func goString(s objc.ID) string {
 	if s == 0 {
 		return ""
@@ -188,7 +172,6 @@ func goString(s objc.ID) string {
 	return strings.ToValidUTF8(string(unsafe.Slice((*byte)(ptr), n)), "")
 }
 
-// goBytes copies an NSData's bytes.
 func goBytes(d objc.ID) []byte {
 	if d == 0 {
 		return nil
@@ -202,7 +185,6 @@ func goBytes(d objc.ID) []byte {
 	return bytes.Clone(unsafe.Slice((*byte)(ptr), n))
 }
 
-// fourCC names a codec's four-character code as ffprobe names it.
 func fourCC(code uint32) string {
 	b := []byte{byte(code >> 24), byte(code >> 16), byte(code >> 8), byte(code)}
 	s := strings.TrimSpace(string(b))
@@ -233,7 +215,6 @@ func fourCC(code uint32) string {
 	return s
 }
 
-// commonKeys maps AVFoundation's common metadata keys to the tags' names.
 var commonKeys = map[string]string{"title": "title", "artist": "artist", "albumName": "album", "creationDate": "date", "type": "genre", "creator": "artist"}
 
 func avFacts(ctx context.Context, path string) (Facts, error) {
@@ -259,7 +240,7 @@ func avFacts(ctx context.Context, path string) (Facts, error) {
 			t := objc.Send[cgAffine](v, av.selPreferredTransform)
 			f.W, f.H = int(math.Round(size.W)), int(math.Round(size.H))
 			if math.Abs(t.A) < 0.5 && math.Abs(t.B) > 0.5 {
-				f.W, f.H = f.H, f.W // a phone's film, turned
+				f.W, f.H = f.H, f.W
 			}
 			f.FPS = math.Round(float64(objc.Send[float32](v, av.selNominalFrameRate))*100) / 100
 			if d := firstFormat(v); d != 0 {
@@ -270,8 +251,6 @@ func avFacts(ctx context.Context, path string) (Facts, error) {
 			if d := firstFormat(s); d != 0 {
 				f.AudioCodec = fourCC(av.CMFormatDescriptionGetMediaSubType(d))
 				if p := av.CMAudioFormatDescriptionGetStreamBasicDescription(d); p != 0 {
-					// AudioStreamBasicDescription: mSampleRate first, a
-					// double; mChannelsPerFrame at byte 28.
 					ptr := *(*unsafe.Pointer)(unsafe.Pointer(&p))
 					f.SampleRate = int(*(*float64)(ptr))
 					f.Channels = int(*(*uint32)(unsafe.Add(ptr, 28)))
@@ -330,10 +309,6 @@ func avFrame(ctx context.Context, path string, atMs int64, maxPx int) (image.Ima
 		}
 		gen.Send(av.selSetAppliesTransform, true)
 		gen.Send(av.selSetMaximumSize, cgSize{float64(maxPx), float64(maxPx)})
-		// The default tolerance takes the nearest frame that decodes
-		// fast, a key frame, as the ffmpeg path does. The last frame of
-		// a film starts before its end, so a miss there looks a second
-		// back.
 		for _, back := range []int64{0, 1000} {
 			at := av.CMTimeMakeWithSeconds(float64(max(atMs-back, 0))/1000, 600)
 			var nsErr objc.ID
@@ -353,7 +328,6 @@ func avFrame(ctx context.Context, path string, atMs int64, maxPx int) (image.Ima
 	return out, err
 }
 
-// avCover is a sound file's artwork, decoded and fitted.
 func avCover(a objc.ID, maxPx int) (image.Image, error) {
 	items := a.Send(av.selCommonMetadata)
 	if items == 0 {
@@ -378,7 +352,6 @@ func avCover(a objc.ID, maxPx int) (image.Image, error) {
 	return nil, ErrNoFrame
 }
 
-// drawCGImage copies a CGImage into an image.RGBA.
 func drawCGImage(img uintptr) (image.Image, error) {
 	w, h := int(cg.CGImageGetWidth(img)), int(cg.CGImageGetHeight(img))
 	if w <= 0 || h <= 0 {

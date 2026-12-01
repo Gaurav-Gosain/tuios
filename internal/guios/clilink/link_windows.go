@@ -10,11 +10,6 @@ import (
 	"strings"
 )
 
-// On Windows the command is a copy of the app's executable that runs in
-// the console: the app's runs without one (the GUI subsystem), so shells
-// would neither wait for it nor show what it prints. kero.target names the
-// executable it is a copy of, as it was then.
-
 func target(bin string) string {
 	b, err := os.ReadFile(filepath.Join(bin, "kero.target"))
 	if err != nil {
@@ -24,7 +19,6 @@ func target(bin string) string {
 	return exe
 }
 
-// stamp tells an executable's version: its path, size and time.
 func stamp(exe string) (string, error) {
 	st, err := os.Stat(exe)
 	if err != nil {
@@ -37,7 +31,7 @@ func stamp(exe string) (string, error) {
 // needs it: elsewhere the CLI is tuios itself.
 func Link(exe, bin string) error {
 	if strings.EqualFold(filepath.Dir(exe), filepath.Clean(bin)) {
-		return nil // the command itself, which started kerod
+		return nil
 	}
 	want, err := stamp(exe)
 	if err != nil {
@@ -63,8 +57,6 @@ func Link(exe, bin string) error {
 	if err := os.WriteFile(tmp, b, 0o755); err != nil {
 		return err
 	}
-	// A running executable can't be replaced, but it can be moved: the
-	// last one goes aside, to be removed once nothing runs it.
 	olds, _ := filepath.Glob(filepath.Join(bin, "kero.exe.old*"))
 	for _, o := range olds {
 		os.Remove(o)
@@ -81,23 +73,21 @@ func Link(exe, bin string) error {
 	return os.WriteFile(filepath.Join(bin, "kero.target"), []byte(want), 0o644)
 }
 
-// consoleExecutable turns a GUI executable into a console one: its
-// subsystem, and without its signature, which the change breaks.
 func consoleExecutable(b []byte) ([]byte, error) {
 	bad := errors.New("clilink: not a Windows executable")
 	if len(b) < 0x40 || b[0] != 'M' || b[1] != 'Z' {
 		return nil, bad
 	}
 	pe := int(binary.LittleEndian.Uint32(b[0x3c:]))
-	opt := pe + 24 // the optional header, after the signature and file header
+	opt := pe + 24
 	if pe < 0 || opt+128 > len(b) || !bytes.Equal(b[pe:pe+4], []byte("PE\x00\x00")) {
 		return nil, bad
 	}
-	var dirs int // the data directories
+	var dirs int
 	switch binary.LittleEndian.Uint16(b[opt:]) {
-	case 0x10b: // PE32
+	case 0x10b:
 		dirs = opt + 96
-	case 0x20b: // PE32+
+	case 0x20b:
 		dirs = opt + 112
 	default:
 		return nil, bad
@@ -106,8 +96,6 @@ func consoleExecutable(b []byte) ([]byte, error) {
 	if binary.LittleEndian.Uint16(b[opt+68:]) == guiSubsystem {
 		binary.LittleEndian.PutUint16(b[opt+68:], consoleSubsystem)
 	}
-	// The certificate table, the fifth directory: a file offset, at the
-	// end of the file.
 	sec := dirs + 4*8
 	if sec+8 <= len(b) {
 		off := int(binary.LittleEndian.Uint32(b[sec:]))

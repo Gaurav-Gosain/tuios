@@ -89,9 +89,6 @@ type Palette struct {
 	Kbd       Color
 	KbdBorder Color
 
-	// tiers, when set, are text2 and text3 as a theme gives them by hand
-	// (Tilly): finish starts from them rather than from the foreground
-	// mixed toward the background.
 	tiers [2]Color
 }
 
@@ -188,16 +185,10 @@ func Tinted(th *Term, accent Color) *Palette {
 	p.Card = bg
 	p.CardDim = bg.Alpha(float32(p.CardDim.A) / 255)
 	p.Text, p.TextMuted, p.TextFaint = fg, fg.Mix(bg, 0.38), fg.Mix(bg, 0.56)
-	// The text tiers keep their contrast on the cards whatever the theme:
-	// 4.5:1 for the second, 3:1 for the third (DESIGN.md section 1). A
-	// low-contrast theme moves them toward its foreground until they do.
 	p.TextMuted = legible(p.TextMuted, fg, bg, 4.5)
 	p.TextFaint = legible(p.TextFaint, fg, bg, 3)
 	p.Done, p.OnDone = fg, bg
 	p.Accent = accent
-	// The states take the theme's own blue and red, so a theme colors
-	// them too, where they read on its cards: the bright one in the dark
-	// when the plain one is too dim there.
 	p.Work = readable(th.Palette[4], th.Palette[12], bg, p.Dark)
 	p.Danger = readable(th.Palette[1], th.Palette[9], bg, p.Dark)
 	if p.Dark {
@@ -210,30 +201,14 @@ func Tinted(th *Term, accent Color) *Palette {
 	return &p
 }
 
-// finish makes the Palette's text colors legible on every surface they
-// sit on, not only on the card (council round 1, visual 3 to 5): the
-// selected row, a control's fill (the reply box), a chip and the ground.
-// The worst of those for each tier is the one checked: in the dark the
-// lightest, in the light the darkest. text2 keeps 4.5:1 and text3 3:1
-// there (DESIGN.md section 1), and needs-you and danger text 4.5:1.
 func (p *Palette) finish(fg, bg Color) {
-	// The terminals keep the theme's own foreground: the veil reads on it.
 	termFg := fg
-	// The focused pane's edge is the accent, as the TUI draws the focused
-	// pane's border: a grey edge at 11 % ink left focus to the cursor
-	// alone in a grid of panes.
 	if p.Dark {
 		p.FocusLine = p.Accent.Alpha(0.7)
 	} else {
 		p.FocusLine = p.Accent.Alpha(0.8)
 	}
 	worst := p.worstSurface(bg)
-	// text3 carries information (ages, labels, hints, counts) on the
-	// cards, the lists and the sidebar, on the ground a shade under the
-	// cards: every tier keeps 4.5:1 there, in every theme (DESIGN.md
-	// section 1). The tiers aim at 5:1: a small regular face draws its
-	// strokes' cores a little lighter than the token, so 5:1 on the token
-	// reads 4.5:1 on the frame's pixels (council round 3, visual M2).
 	grounds := []Color{bg, Darker(bg, 0.04), Darker(bg, 0.03)}
 	if !p.Dark {
 		grounds = append(grounds, bg.Mix(p.Sidebar, 0.6))
@@ -245,8 +220,6 @@ func (p *Palette) finish(fg, bg Color) {
 		}
 		return m
 	}
-	// A theme whose own foreground falls under that gets a text a step
-	// further from its background; the terminals keep the theme's.
 	for _, g := range append(grounds, worst) {
 		p.Text = apart(p.Text, g, 5)
 	}
@@ -257,53 +230,39 @@ func (p *Palette) finish(fg, bg Color) {
 	}
 	p.TextMuted = legible(muted, fg, worst, 4.5)
 	p.TextFaint = legible(faint, fg, worst, 3)
-	// Short of 5:1, a tier moves toward text until it has it, or is text.
 	for i := 0; i < 60 && least(p.TextFaint) < 5; i++ {
 		p.TextFaint = p.TextFaint.Mix(fg, 0.06)
 	}
-	// text2 stays a step stronger than text3, so the tiers hold.
 	for i := 0; i < 60 && (least(p.TextMuted) < 5 || Contrast(p.TextMuted, bg) < Contrast(p.TextFaint, bg)+1); i++ {
 		p.TextMuted = p.TextMuted.Mix(fg, 0.06)
 	}
 	p.AccentFill, p.AccentInk = InkFill(p.Accent)
 	p.AttnFill, p.AttnInk = InkFill(p.Attention)
 	p.Veil = dimVeil(termFg, bg, p.CardDim.Over(Darker(bg, 0.04)), p.Veil.A)
-	// An attempt's letter on its accent chip keeps 5:1 (visual M2).
 	p.AccentText = deepen(p.Accent, p.Accent.Alpha(0.16).Over(worst), 5)
 	attnWorst := worst
 	if s := p.AttnSoft.Over(bg); p.Dark == (Luminance(s) > Luminance(attnWorst)) {
 		attnWorst = s
 	}
 	p.AttnText = deepen(p.Attention, attnWorst, 4.5)
-	// On the focused card's ground, or a theme's own, the chip's amber
-	// keeps 4.5:1: it goes deeper (or brighter) until it does.
 	p.AttnChip = deepen(p.AttnChip, p.AttnSoft.Over(bg), 4.5)
 	dangerWorst := worst
 	if s := p.Danger.Alpha(0.1).Over(bg); p.Dark == (Luminance(s) > Luminance(dangerWorst)) {
 		dangerWorst = s
 	}
 	p.DangerText = deepen(p.Danger, dangerWorst, 4.5)
-	// White on the fill: the fill goes darker until white reads on it.
 	p.DangerFill = deepen(p.Danger, Hex("#ffffff"), 4.5)
-	// The risky tag's ink on its tint over the card it sits on, at 5:1:
-	// the text token read 4.58:1 there in light themes (Mac round 6,
-	// visual S3). Where the text token has 5:1 already, as in the dark,
-	// it stays.
 	p.DangerTag = deepen(p.DangerText, p.Danger.Alpha(DangerTagTint).Over(bg), 5)
 }
 
 // DangerTagTint is the opacity of the danger's tint under a danger tag.
 const DangerTagTint = 0.14
 
-// worstSurface is the surface text has the least contrast on: the
-// lightest of them in the dark, the darkest in the light.
 func (p *Palette) worstSurface(bg Color) Color {
 	surfaces := []Color{bg, p.RowSelected.Over(bg), p.Chip.Over(bg), p.RowHover.Over(bg), p.Sidebar}
 	if p.Dark {
 		surfaces = append(surfaces, p.Control.Over(bg), p.RowSelected.Over(p.RowHover.Over(bg)))
 	} else {
-		// The ground is a shade under the cards (ghosttyLook), and a chip
-		// sits on it too.
 		ground := Darker(bg, 0.03)
 		surfaces = append(surfaces, ground, p.Chip.Over(ground), p.RowHover.Over(ground))
 	}
@@ -322,9 +281,6 @@ func Darker(c Color, d float32) Color {
 	return Oklch(max(l-d, 0), ch, h)
 }
 
-// deepen is c with its hue and chroma kept and its lightness moved away
-// from bg, in small steps, until it has ratio of contrast on bg: darker on
-// a light ground, lighter on a dark one.
 func deepen(c, bg Color, ratio float64) Color {
 	l, ch, h := ToOklch(c)
 	down := Luminance(bg) > 0.18
@@ -342,9 +298,6 @@ func deepen(c, bg Color, ratio float64) Color {
 	return c
 }
 
-// apart is c with its hue and chroma kept and its lightness moved away
-// from bg, the way c already lies from it, until it has ratio of contrast
-// on bg.
 func apart(c, bg Color, ratio float64) Color {
 	l, ch, h := ToOklch(c)
 	lb, _, _ := ToOklch(bg)
@@ -361,8 +314,6 @@ func apart(c, bg Color, ratio float64) Color {
 	return c
 }
 
-// legible is c moved toward fg, in steps, until it has at least ratio of
-// contrast on bg, or fg itself.
 func legible(c, fg, bg Color, ratio float64) Color {
 	for i := 0; i < 10 && Contrast(c, bg) < ratio; i++ {
 		c = c.Mix(fg, 0.25)
@@ -391,8 +342,6 @@ func Contrast(a, b Color) float64 {
 	return (la + 0.05) / (lb + 0.05)
 }
 
-// readable is c, or alt where c is too close to the background bg to
-// read as a mark: below a lightness gap of 0.3 in OKLCH.
 func readable(c, alt, bg Color, dark bool) Color {
 	l, _, _ := ToOklch(c)
 	lb, _, _ := ToOklch(bg)
@@ -460,11 +409,6 @@ func AwayFrom(fill, ink Color, f float32) Color {
 	return fill.Mix(Hex("#ffffff"), f)
 }
 
-// dimVeil is the veil over a pane the person is not in: the theme's own
-// background at up to alpha, no more than keeps the theme's foreground at
-// 4.8:1 on ground under the veil, which reads 4.5:1 on the frame's pixels
-// (council round 5, visual M3). Dimming toward the theme's background keeps the
-// pane in the theme's hue; a fixed grey turned gruvbox cool.
 func dimVeil(fg, bg, ground Color, alpha uint8) Color {
 	for a := float32(alpha) / 255; a > 0; a -= 0.01 {
 		v := bg.Alpha(a)

@@ -31,15 +31,12 @@ var (
 	gitPath string
 )
 
-// command returns the git to run, or "" for none.
 func command() string {
 	gitOnce.Do(func() {
 		p, err := exec.LookPath("git")
 		if err != nil {
 			return
 		}
-		// /usr/bin/git without the command line tools is a stub that
-		// shows a dialog asking to install them, each time it runs.
 		if runtime.GOOS == "darwin" && p == "/usr/bin/git" && exec.Command("/usr/bin/xcode-select", "-p").Run() != nil {
 			return
 		}
@@ -48,12 +45,10 @@ func command() string {
 	return gitPath
 }
 
-// run runs git in dir, with env added, and returns its output.
 func run(ctx context.Context, dir string, env []string, args ...string) ([]byte, error) {
 	return runInput(ctx, dir, env, nil, args...)
 }
 
-// runInput runs git as run does, with stdin as its input.
 func runInput(ctx context.Context, dir string, env []string, stdin []byte, args ...string) ([]byte, error) {
 	git := command()
 	if git == "" {
@@ -100,7 +95,6 @@ func Open(ctx context.Context, dir string) (Repo, error) {
 	if len(lines) != 3 {
 		return Repo{}, errors.New("git rev-parse: not a worktree")
 	}
-	// --git-common-dir is relative to dir, unless absolute.
 	path := func(p string) string {
 		p = filepath.FromSlash(strings.TrimSpace(p))
 		if !filepath.IsAbs(p) {
@@ -118,7 +112,6 @@ func Ignored(ctx context.Context, dir string, names []string) map[string]bool {
 		return nil
 	}
 	in := []byte(strings.Join(names, "\x00") + "\x00")
-	// It exits 1 when it ignores none of them.
 	out, err := runInput(ctx, dir, nil, in, "check-ignore", "--stdin", "-z")
 	if err != nil && len(out) == 0 {
 		return nil
@@ -186,7 +179,7 @@ func (r Repo) Status(ctx context.Context) (Status, error) {
 			st.Files++
 		case f[0] == '2':
 			st.Files++
-			i++ // the path it was renamed from
+			i++
 		case f[0] == '?':
 			st.Files++
 			untracked = append(untracked, f[2:])
@@ -202,8 +195,6 @@ func (r Repo) Status(ctx context.Context) (Status, error) {
 			st.Removed += n.removed
 		}
 	}
-	// git diff leaves out untracked files: count their lines here, as
-	// many as a glance needs.
 	for i, p := range untracked {
 		if i == 200 {
 			break
@@ -214,8 +205,6 @@ func (r Repo) Status(ctx context.Context) (Status, error) {
 	return st, nil
 }
 
-// operation returns the operation in progress in the worktree, "" for
-// none.
 func (r Repo) operation() string {
 	for _, op := range []struct{ file, name string }{
 		{"rebase-merge", "rebase"}, {"rebase-apply", "rebase"}, {"MERGE_HEAD", "merge"},
@@ -228,8 +217,6 @@ func (r Repo) operation() string {
 	return ""
 }
 
-// countLines counts the lines of a text file of up to a megabyte, 0 for a
-// larger or binary one.
 func countLines(path string) int {
 	fi, err := os.Lstat(path)
 	if err != nil || !fi.Mode().IsRegular() || fi.Size() > maxText {
@@ -263,7 +250,6 @@ func (r Repo) DefaultBranch() string {
 	return ""
 }
 
-// hasRef reports whether the repository has a ref, loose or packed.
 func (r Repo) hasRef(ref string) bool {
 	if _, err := os.Stat(filepath.Join(r.Common, filepath.FromSlash(ref))); err == nil {
 		return true
@@ -295,15 +281,12 @@ func (r Repo) Stamp(branch string) string {
 	return b.String()
 }
 
-// numstat is a line of git diff --numstat.
 type numstat struct {
 	path           string
 	added, removed int
 	binary         bool
 }
 
-// parseNumstat reads git diff --numstat -z: "added\tremoved\tpath", or
-// for a rename "added\tremoved\t" then the old path and the new.
 func parseNumstat(out []byte) []numstat {
 	var ns []numstat
 	fields := strings.Split(string(out), "\x00")

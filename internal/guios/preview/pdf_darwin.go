@@ -8,19 +8,14 @@ import (
 	"sync"
 )
 
-// Quartz draws PDF pages on macOS: the renderer Preview uses, built into
-// the system, with no tool to install.
-
 func init() { nativePDF = openQuartzPDF }
 
-// quartzDoc is a PDF open in Quartz. Drawing pages of one document from two
-// goroutines at once is not safe, so its calls take turns.
 type quartzDoc struct {
 	mu    sync.Mutex
 	doc   uintptr
 	path  string
 	pages int
-	sizes [][2]float64 // by page, rotated as shown
+	sizes [][2]float64
 }
 
 func openQuartzPDF(path string) (Doc, error) {
@@ -46,8 +41,6 @@ func openQuartzPDF(path string) (Doc, error) {
 		return nil, ErrNoPages
 	}
 	d := &quartzDoc{doc: doc, path: path, pages: n}
-	// Every page's size, as the viewer lays the pages out before it
-	// draws them. A box read is cheap: 5,000 pages take a few ms.
 	m := min(n, maxSizedPages)
 	d.sizes = make([][2]float64, 0, m)
 	for i := 1; i <= m; i++ {
@@ -61,7 +54,6 @@ func openQuartzPDF(path string) (Doc, error) {
 	return d, nil
 }
 
-// pageSize is a page's crop box, turned by its rotation.
 func pageSize(page uintptr) [2]float64 {
 	r := cg.CGPDFPageGetBoxRect(page, cgPDFCropBox)
 	w, h := r.W, r.H
@@ -118,9 +110,7 @@ func (d *quartzDoc) Render(ctx context.Context, i, widthPx int) (image.Image, er
 	defer bm.release()
 	cg.CGContextSetRGBFillColor(bm.ctx, 1, 1, 1, 1)
 	cg.CGContextFillRect(bm.ctx, cgRect{0, 0, float64(widthPx), float64(heightPx)})
-	cg.CGContextSetInterpolationQuality(bm.ctx, 3) // kCGInterpolationHigh, for pictures in the page
-	// The drawing transform never scales up, so the scale comes first and
-	// the transform only moves and turns the page into a box of its size.
+	cg.CGContextSetInterpolationQuality(bm.ctx, 3)
 	cg.CGContextScaleCTM(bm.ctx, scale, scale)
 	t := cg.CGPDFPageGetDrawingTransform(page, cgPDFCropBox, cgRect{0, 0, size[0], size[1]}, 0, true)
 	cg.CGContextConcatCTM(bm.ctx, t)
@@ -131,9 +121,6 @@ func (d *quartzDoc) Render(ctx context.Context, i, widthPx int) (image.Image, er
 	return bm.image(), nil
 }
 
-// Words reads a page's text with poppler's pdftotext where this Mac has it.
-// Quartz has no text call; PDFKit's is Objective-C and not worth the bridge
-// for a view the Mac's pictures already serve.
 func (d *quartzDoc) Words(ctx context.Context, i int) (string, error) {
 	return (&popplerDoc{path: d.path}).Words(ctx, i)
 }

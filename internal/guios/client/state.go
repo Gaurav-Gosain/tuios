@@ -20,17 +20,8 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
-// The app reads the daemon as kero's proto.State: projects, sessions and
-// their panes, sent whole on every change. tuios has no projects: a session's
-// space (set-session-space) is its project, and sessions with none share one
-// project, defaultProject. A session's panes are those of the workspace it
-// shows, laid out by that workspace's tree (layouttree.go). Where the
-// workspace keeps no tree, the split tree is the app's own, kept here and
-// saved under the app's state folder.
-
 const defaultProject = "sessions"
 
-// sessionRow and windowRow are what list-sessions and list-windows say.
 type sessionRow struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
@@ -50,40 +41,29 @@ type sessionRow struct {
 	} `json:"worktree"`
 }
 
-// windowRow is a window as list-windows gives it.
 type windowRow = session.WindowRow
 
-// stateKeeper builds the state and keeps it current from the daemon's events.
 type stateKeeper struct {
 	c *Client
 
-	// convGen counts the events after which the daemon may have recorded
-	// an ended conversation (State.Conversations).
 	convGen atomic.Uint64
 
-	buildMu sync.Mutex
-	mu      sync.Mutex
-	state   *proto.State
-	layouts map[string]*proto.Layout // by session id
-	trees   map[string]treeInfo      // the shown workspace's tree, by session id
-	shown   map[string][]windowRow   // the shown workspace's panes, by session id
-	// prevFocus is the focus each session had at the last build, which a
-	// new pane splits; pending the split guios asked for, by session id.
-	prevFocus map[string]string
-	pending   map[string]pendingSplit
-	// floated is where each pane floated out of the split tree tiled, by
-	// pane id, so that tiled again it goes back there (session.FloatSlot).
-	floated map[string]session.FloatSlot
-	zoom    map[string]string // the pane guios zoomed, by session id, with no TUI to zoom it
-	unread  map[string]bool   // pane ids with a finished turn not seen
-	viewed  string
-	started int64
-	// paneSession finds a pane's session, for streams and pane methods.
+	buildMu     sync.Mutex
+	mu          sync.Mutex
+	state       *proto.State
+	layouts     map[string]*proto.Layout
+	trees       map[string]treeInfo
+	shown       map[string][]windowRow
+	prevFocus   map[string]string
+	pending     map[string]pendingSplit
+	floated     map[string]session.FloatSlot
+	zoom        map[string]string
+	unread      map[string]bool
+	viewed      string
+	started     int64
 	paneSession map[string]string
-	sessionName map[string]string // session id to name
-	// closing are the windows being closed because their program exited
-	// (exits.go).
-	closing map[string]bool
+	sessionName map[string]string
+	closing     map[string]bool
 
 	kick chan struct{}
 }
@@ -98,7 +78,6 @@ func newStateKeeper(c *Client) *stateKeeper {
 	return k
 }
 
-// lookup returns a pane's session id and name.
 func (k *stateKeeper) lookup(pane string) (sid, name string, ok bool) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
@@ -112,7 +91,6 @@ func (k *stateKeeper) lookup(pane string) (sid, name string, ok bool) {
 	return sid, k.sessionName[sid], true
 }
 
-// sessionByID returns a session's name.
 func (k *stateKeeper) nameOf(sid string) string {
 	k.mu.Lock()
 	defer k.mu.Unlock()
@@ -122,11 +100,7 @@ func (k *stateKeeper) nameOf(sid string) string {
 	return sid
 }
 
-// build reads the daemon and makes the state anew.
 func (k *stateKeeper) build() (*proto.State, error) {
-	// One build at a time: a build places a pane the tree lacks and writes
-	// the tree before the next build reads it, so two builds never place
-	// one pane two ways.
 	k.buildMu.Lock()
 	defer k.buildMu.Unlock()
 	raw, err := k.c.verb("list-sessions", nil)
@@ -146,7 +120,6 @@ func (k *stateKeeper) build() (*proto.State, error) {
 	names := map[string]string{}
 	home := ""
 	if k.c.host == "" {
-		// Another machine's home is not this one's.
 		home, _ = os.UserHomeDir()
 	}
 	for _, s := range sl.Sessions {
@@ -184,31 +157,23 @@ func (k *stateKeeper) build() (*proto.State, error) {
 			ks.Checkout = &proto.Checkout{Repo: w.Repo, RepoRoot: w.RepoRoot, Branch: w.Branch, Path: w.Path, Linked: !w.Main}
 		}
 		ti := k.readTree(s.Name, ws)
-		// A pane whose program exited goes, unless it stays (keep_open):
-		// guios closes it, as a TUI client does (exits.go).
 		gone, hide, end := exitedIn(wl.Windows, ws)
 		goneID := goneIDs(gone)
 		if len(gone) > 0 {
 			reaps = append(reaps, reap{session: s.Name, windows: gone, end: end && !ti.TUI})
 		}
-		// The panes of the workspace the session shows; the others are
-		// counted on their workspaces.
 		var shown []windowRow
 		var minimized []minimizedPane
 		counts := map[int]*proto.Workspace{}
 		for _, w := range wl.Windows {
 			paneSession[w.ID] = s.ID
 			if w.Scratch && session.IsScratchWorkspace(w.Workspace) && !(hide && slices.Contains(goneID, w.ID)) {
-				// A scratch terminal's group, the built-in one that the
-				// TUI's toggle_scratch shows or a command entry's: a
-				// pane of no workspace's.
 				p := k.pane(w)
 				p.Workspace = w.Workspace
 				p.ScratchName = w.ScratchName
 				ks.Scratch = append(ks.Scratch, p)
 			}
 			if w.Rail != "" && !(hide && slices.Contains(goneID, w.ID)) {
-				// The rail pane: in no workspace's list, drawn in the rail.
 				p := k.pane(w)
 				ks.RailPane, ks.RailKey = &p, w.Rail
 			}
@@ -231,9 +196,6 @@ func (k *stateKeeper) build() (*proto.State, error) {
 				cw.Status = p.Status
 			}
 			if w.Minimized || w.Workspace != ws {
-				// A minimized pane stays out of the panes until it is
-				// restored. On the shown workspace it is listed, for the
-				// rail's minimized row.
 				if w.Minimized && w.Workspace == ws {
 					minimized = append(minimized, minimizedPane{p: p, at: w.MinimizedAt})
 				}
@@ -275,9 +237,6 @@ func (k *stateKeeper) build() (*proto.State, error) {
 			ks.Lead = ks.Panes[i].ID
 		}
 		if ks.Pane.Dir == "" {
-			// A workspace with no pane: where the session's other panes
-			// work, else its own folder. list-sessions may give that
-			// folder by its last name alone, which is no path to start in.
 			for _, w := range wl.Windows {
 				if w.Rail == "" && filepath.IsAbs(w.Cwd) {
 					ks.Pane.Dir = w.Cwd
@@ -291,7 +250,6 @@ func (k *stateKeeper) build() (*proto.State, error) {
 		st.Sessions = append(st.Sessions, ks)
 	}
 	sort.SliceStable(st.Projects, func(i, j int) bool {
-		// The shared project first, then spaces by name.
 		a, b := k.c.spaceOf(st.Projects[i].ID), k.c.spaceOf(st.Projects[j].ID)
 		if (a == defaultProject) != (b == defaultProject) {
 			return a == defaultProject
@@ -308,9 +266,6 @@ func (k *stateKeeper) build() (*proto.State, error) {
 	return st, nil
 }
 
-// pane is a tuios window as a kero pane. tuios's agent states map onto
-// kero's statuses: needs_input is waiting, errored is error, done is idle
-// with the turn unread until the app views the pane.
 func (k *stateKeeper) pane(w windowRow) proto.Pane {
 	title := w.DisplayName
 	if title == "" {
@@ -327,32 +282,21 @@ func (k *stateKeeper) pane(w windowRow) proto.Pane {
 		p.AgentState = "unknown"
 	}
 	if w.Kind == "tml" {
-		// A TML surface, drawn by the app (cmd/guios/tml_view.go). Its
-		// program is the daemon's placeholder, as a web window's is.
 		p.Surface = w.Surface
 		p.Process, p.Running = "", false
 	}
 	if w.Kind == "web" {
-		// A browser pane, drawn by the app's web view (proto.Pane.Browser).
-		// Its program is the daemon's placeholder: its title ("Terminal
-		// …") and its process (sleep) say nothing of the page, so the pane
-		// is named by its page, unless the person named it.
 		p.URL = w.URI
 		p.Process, p.Running = "", false
 		if !p.Named {
 			p.Title = ""
 		}
 	}
-	// A pane named by the person or its program shows that name: kero
-	// shows a pane's title while a program runs in it.
 	if p.Process == "" && title != "" && !strings.HasPrefix(title, "Terminal ") && !looksLikePrompt(title) {
 		p.Process = title
 	}
 	switch {
 	case w.Agent == "working" && w.AgentReason == "silent":
-		// It reported working and then went quiet: the daemon shows it
-		// as unknown (list-agents), so it spins no more. Not unread: a
-		// pane gone quiet has not finished.
 	case w.Agent == "working":
 		p.Status = proto.Working
 	case w.Agent == "needs_input":
@@ -373,9 +317,6 @@ func (k *stateKeeper) pane(w windowRow) proto.Pane {
 		delete(k.unread, w.ID)
 		k.mu.Unlock()
 	}
-	// The worktree the pane's folder is in, read from its files (no git
-	// process but for the upstream counts, which gitstate caches): the
-	// Changes and Files tabs show only a pane with one.
 	if g, ok := gitstate.Read(p.WorkDir()); ok && p.WorkDir() != "" {
 		gi := &proto.GitInfo{Root: g.Root, Upstream: g.Upstream, Ahead: g.Ahead, Behind: g.Behind}
 		if !g.Detached {
@@ -392,9 +333,6 @@ func (k *stateKeeper) pane(w windowRow) proto.Pane {
 		p.Records = append(p.Records, rec)
 	}
 	if w.Exited && w.KeepOpen {
-		// A pane that stays after its program exited (keep_open), with the
-		// line the daemon wrote under the output: its status, as the
-		// terminal plugin counts one a signal ended.
 		p.Status, p.ExitCode = proto.Exited, w.ExitCode
 		if w.Signal > 0 {
 			p.ExitCode = 128 + w.Signal
@@ -403,7 +341,6 @@ func (k *stateKeeper) pane(w windowRow) proto.Pane {
 	return p
 }
 
-// seen marks a session's finished turns as read, as the app shows it.
 func (k *stateKeeper) seen(sid string) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
@@ -452,9 +389,6 @@ func (k *stateKeeper) loadLayouts() {
 	}
 }
 
-// watch subscribes to the daemon's events on a connection of its own and
-// sends the state anew after each burst of them. Nothing polls: with no
-// event, nothing runs.
 func (k *stateKeeper) watch() {
 	vc, err := k.c.dial()
 	if err != nil {
@@ -462,8 +396,6 @@ func (k *stateKeeper) watch() {
 		return
 	}
 	defer vc.Close()
-	// The theme a session was told with set-option before guios came:
-	// option-set says the ones after.
 	for _, key := range ThemeOptions {
 		if v, ok := sessionOption(vc, key); ok {
 			k.c.emit(proto.Message{Event: "daemon", Daemon: &proto.DaemonEvent{Type: "option-set", Key: key, Value: v}})
@@ -474,20 +406,11 @@ func (k *stateKeeper) watch() {
 		"window-retitled", "window-exit", "window-moved", "window-focused", "window-minimized", "window-restored",
 		"agent-state", "agent-seen", "notification", "bell", "attention", "prompt", "command-finished",
 		"workspace-switched", "layout-changed",
-		// A command starting or ending in a pane: its name in the panes'
-		// headers and the sidebar.
 		"window-foreground",
-		// A shell that moved to another folder: the folder in the panes'
-		// headers and the sidebar. A cd changes no title in a shell that
-		// sets none, so nothing else would say so.
 		"window-cwd",
-		// For the agent cockpit only: they change no pane.
 		"transcript", "agent-message", "task-claimed", "task-finished", "task-changed", "agent-activity",
-		// A judge's verdict, which the fan comparison reads again on.
 		"fan-verdict",
-		// tuios set-config on a theme, which guios follows.
 		"option-set",
-		// A TML surface opened, changed or closed: the app draws it.
 		"tml-surface",
 	}); err != nil {
 		k.c.end()
@@ -501,28 +424,24 @@ func (k *stateKeeper) watch() {
 			return
 		}
 		var ev struct {
-			Type    string `json:"type"`
-			Session string `json:"session"`
-			Window  string `json:"window"`
-			Title   string `json:"title"`
-			Body    string `json:"body"`
-			Message string `json:"message"`
-			Key     string `json:"key"`
-			Value   string `json:"value"`
-			// TML is a tml-surface event's change.
-			TML *proto.TMLChange `json:"tml_surface"`
+			Type    string           `json:"type"`
+			Session string           `json:"session"`
+			Window  string           `json:"window"`
+			Title   string           `json:"title"`
+			Body    string           `json:"body"`
+			Message string           `json:"message"`
+			Key     string           `json:"key"`
+			Value   string           `json:"value"`
+			TML     *proto.TMLChange `json:"tml_surface"`
 		}
 		_ = jsonx.Unmarshal(line, &ev)
 		if ev.Type == "tml-surface" {
-			// No pane changed: the window's own events say when one opens
-			// or closes. The app keeps the surface's tree and state.
 			if ev.TML != nil {
 				k.c.emit(proto.Message{Event: "daemon", Daemon: &proto.DaemonEvent{Type: ev.Type, Session: ev.Session, Window: ev.Window, TML: ev.TML}})
 			}
 			continue
 		}
 		if ev.Type == "option-set" {
-			// No pane changed. Only the theme options reach the app.
 			if slices.Contains(ThemeOptions, ev.Key) {
 				k.c.emit(proto.Message{Event: "daemon", Daemon: &proto.DaemonEvent{Type: ev.Type, Session: ev.Session, Key: ev.Key, Value: ev.Value}})
 			}
@@ -530,11 +449,8 @@ func (k *stateKeeper) watch() {
 		}
 		debugf("event %s: %s", k.c.host, ev.Type)
 		if ev.Type == "window-closed" || ev.Type == "agent-state" {
-			// The daemon records an ended conversation on either.
 			k.convGen.Add(1)
 		}
-		// A window-exit event only asks for a build, which reads from
-		// list-windows whether the window's own PTY exited (exits.go).
 		switch ev.Type {
 		case "agent-state", "agent-seen", "attention", "window-closed", "window-created", "window-retitled",
 			"transcript", "agent-message", "task-claimed", "task-finished", "task-changed", "agent-activity", "fan-verdict":
@@ -542,7 +458,6 @@ func (k *stateKeeper) watch() {
 		}
 		switch ev.Type {
 		case "transcript", "agent-message", "task-claimed", "task-finished", "task-changed", "agent-activity", "fan-verdict":
-			// No pane changed: the state stays as it is.
 			continue
 		}
 		if ev.Type == "notification" {
@@ -555,8 +470,6 @@ func (k *stateKeeper) watch() {
 	}
 }
 
-// emitter builds and sends the state once per burst of events: the first
-// event waits 30 ms for the rest of its burst.
 func (k *stateKeeper) emitter() {
 	for {
 		select {
@@ -586,9 +499,6 @@ func (k *stateKeeper) sessionOf(name string) string {
 	return name
 }
 
-// projectID is the app's id of a space. A linked machine's spaces are its
-// own: their ids carry the host's name, so the "sessions" of two machines
-// are two projects.
 func (c *Client) projectID(space string) string {
 	if c.host == "" {
 		return space
@@ -596,7 +506,6 @@ func (c *Client) projectID(space string) string {
 	return c.host + "/" + space
 }
 
-// spaceOf is the space of a project id.
 func (c *Client) spaceOf(id string) string {
 	if c.host == "" {
 		return id
@@ -613,8 +522,6 @@ func firstOf(s ...string) string {
 	return ""
 }
 
-// looksLikePrompt reports a shell's own title, user@host:dir, which names
-// no program.
 func looksLikePrompt(t string) bool {
 	at, colon := strings.IndexByte(t, '@'), strings.IndexByte(t, ':')
 	return at > 0 && colon > at
@@ -649,9 +556,6 @@ func (c *Client) SetThemeOption(key, value string) (applied bool, err error) {
 	return res.Applied, nil
 }
 
-// sessionOption is the value set-option gave key on the daemon's default
-// session, and false when no set-option did: a value from config.toml or
-// the default is guios's to read from the file.
 func sessionOption(vc *session.VerbClient, key string) (string, bool) {
 	raw, err := vc.Call("get-option", map[string]any{"key": key})
 	if err != nil {
@@ -667,13 +571,8 @@ func sessionOption(vc *session.VerbClient, key string) (string, bool) {
 	return res.Value, true
 }
 
-// unknownEventType matches the daemon's refusal of an event type it does
-// not know: "unknown event type NAME".
 var unknownEventType = regexp.MustCompile(`unknown event type ([a-z0-9-]+)`)
 
-// subscribeKnown subscribes to types, leaving out each one an older daemon
-// does not know. A daemon refuses the whole subscribe for one unknown type,
-// which left guios with no events at all: never connected.
 func subscribeKnown(vc *session.VerbClient, types []string) error {
 	for range len(types) + 1 {
 		_, err := vc.Call("subscribe", map[string]any{"types": types})
@@ -689,10 +588,6 @@ func subscribeKnown(vc *session.VerbClient, types []string) error {
 	return errors.New("subscribe: no event type the daemon knows")
 }
 
-// userName is a session's name as the app shows it: "" for a name tuios
-// makes up for a session nobody named ("session-" and eight hex digits,
-// or a number on older daemons), so the app names it after what runs in
-// it, as for an unnamed one.
 func userName(name string) string {
 	rest, ok := strings.CutPrefix(name, "session-")
 	if !ok || rest == "" {
@@ -718,15 +613,11 @@ func (c *Client) Refresh() {
 	}
 }
 
-// minimizedPane is a minimized pane with when it was minimized, for the
-// session's Minimized list.
 type minimizedPane struct {
 	p  proto.Pane
 	at int64
 }
 
-// minimizedOrder is the panes in the order they were minimized, oldest first,
-// then window order, as the TUI's dock lists them.
 func minimizedOrder(in []minimizedPane) []proto.Pane {
 	slices.SortStableFunc(in, func(a, b minimizedPane) int { return cmp.Compare(a.at, b.at) })
 	out := make([]proto.Pane, len(in))

@@ -6,10 +6,6 @@ import (
 	"testing"
 )
 
-// guiOnly are the module paths only the desktop app (cmd/guios) may build
-// in. The tuios and tuios-web binaries ship under a size ceiling and run on
-// machines with no GTK, so a GUI toolkit in their import graph is a bug even
-// when it compiles.
 var guiOnly = []string{"github.com/Gaurav-Gosain/mygo"}
 
 // TestShippedBinariesLeaveTheGUIToolkitOut is the binary boundary lint. It

@@ -66,7 +66,6 @@ func Oklch(l, c, h float32) Color {
 	r, g, b := gamutMap(displayP3, float64(l), float64(c), float64(h))
 	r, g, b = linearP3ToSRGB(r, g, b)
 	er, eg, eb := encode(r), encode(g), encode(b)
-	// MyGo keeps the extended components in fixed point, 1/8192 a step.
 	q := func(v float64) float64 { return math.Round(v*8192) / 8192 }
 	er, eg, eb = q(er), q(eg), q(eb)
 	const eps = 1.0 / 512
@@ -181,13 +180,10 @@ func Tilly(dark bool) (th *Term, p *Palette, ground Color) {
 	return th, p, t.ground
 }
 
-// tillyLook is the colours of one appearance of Tilly.
 type tillyLook struct {
 	ground, card, raised, text, text2, text3 Color
 	accent, work, need, done, err            Color
-	// ansi is the terminal's 16 colours, Catppuccin's (Mocha in the
-	// dark, Latte in the light) as tuios's banner uses them.
-	ansi [16]string
+	ansi                                     [16]string
 }
 
 var tillyDark = tillyLook{

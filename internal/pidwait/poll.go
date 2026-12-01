@@ -7,10 +7,8 @@ import (
 	"time"
 )
 
-// pollInterval is how often a platform with no exit notice checks.
 const pollInterval = time.Second
 
-// pollWait checks alive once a second until it is false or ctx ends.
 func pollWait(ctx context.Context, pid int, alive func(int) bool) error {
 	if !alive(pid) {
 		return ErrNotRunning

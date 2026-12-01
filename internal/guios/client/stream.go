@@ -35,25 +35,19 @@ import (
 // terminal keeps showing that frame meanwhile, so a reconnect never blanks
 // the pane. Lost reports the wait.
 type Stream struct {
-	c       *Client
-	session string
-	sid     string
-	window  string
-	params  map[string]any
-	// shown is the last F frame sent: session.PaneHidden, PaneVisible or
-	// PaneFocused. Guarded by c.viewMu.
-	shown byte
-	// activity says the daemon takes A frames on this stream (the reply's
-	// activity), set at each open.
+	c        *Client
+	session  string
+	sid      string
+	window   string
+	params   map[string]any
+	shown    byte
 	activity atomic.Bool
 	Welcome  proto.Welcome
 
-	// psMu guards ps, which a reconnect replaces.
 	psMu sync.RWMutex
 	ps   *session.PaneStream
 
-	buf []byte
-	// sixel turns the output's sixel images into kitty images (sixel.go).
+	buf    []byte
 	sixel  sixelConv
 	closed chan struct{}
 	once   sync.Once
@@ -73,27 +67,17 @@ type Stream struct {
 	OnLink func(up bool)
 	lost   atomic.Bool
 
-	// renew says the daemon took no yield: its fit lease lapses after the
-	// daemon's TTL (30 s) unless sent again, so the last one is sent
-	// every leaseRenew while the stream is open. With yield the daemon
-	// keeps a local lease, and no timer runs.
 	renew    bool
 	leaseMu  sync.Mutex
 	lease    [4]int
 	renewing bool
 	theme    *session.ViewerReport
 
-	// hist is where the history the terminal holds starts in the pane's
-	// (history.go).
 	hist history
 }
 
-// leaseRenew is how often a lease is sent again on a daemon without yield,
-// well inside its 30 s TTL.
 const leaseRenew = 10 * time.Second
 
-// clients are the clients the app connected last, by host ("" for this
-// machine), for the panes' streams.
 var (
 	currentMu sync.Mutex
 	clients   = map[string]*Client{}
@@ -134,13 +118,6 @@ func AttachVia(d Dialer, id string) (*Stream, error) {
 	if window == sid {
 		window = ""
 	}
-	// The pane takes this view's size only while no TUI client shows the
-	// session (fit, yield). While one does, the pane keeps the size the
-	// TUI gave it, and the view draws that grid: a TUI's panes never change
-	// size because guios shows them.
-	// The pane comes as a snapshot of the daemon's screen where it changes
-	// size: the terminal here reflows nothing itself, so it shows what
-	// the daemon's emulator laid out (QA-011).
 	params := map[string]any{"session_id": sid, "session": name, "fit": true, "yield": true, "repaint_on_resize": true, "row_ids": true}
 	if window != "" {
 		params["window"] = window
@@ -151,8 +128,6 @@ func AttachVia(d Dialer, id string) (*Stream, error) {
 		return nil, err
 	}
 	if window == "" {
-		// A reconnect opens the pane it streamed, not the session's
-		// focused one of that time.
 		params["window"] = reply.Window
 	}
 	s := &Stream{ps: ps, c: c, session: name, sid: sid, window: reply.Window, params: params, closed: make(chan struct{}), Gone: make(chan struct{}), renew: renew}
@@ -162,7 +137,6 @@ func AttachVia(d Dialer, id string) (*Stream, error) {
 	return s, nil
 }
 
-// openPane dials the host's daemon and opens a pane's stream on it.
 func openPane(host string, params map[string]any) (*session.PaneStream, session.PaneStreamReply, bool, error) {
 	vc, err := dialHost(host)
 	if err != nil {
@@ -170,8 +144,6 @@ func openPane(host string, params map[string]any) (*session.PaneStream, session.
 	}
 	ps, reply, err := vc.OpenPaneStream(params)
 	renew := false
-	// An older daemon refuses a parameter it does not know, one at a time:
-	// drop each optional one it refuses and ask again.
 	for range len(optionalPaneParams) {
 		name := refusedParam(err)
 		if !slices.Contains(optionalPaneParams, name) {
@@ -183,15 +155,9 @@ func openPane(host string, params map[string]any) (*session.PaneStream, session.
 		delete(params, name)
 		switch name {
 		case "yield":
-			// From before yielding leases: its fit lease holds a TUI
-			// client's pane at most at this view's size.
 			renew = true
 		case "repaint_on_resize":
-			// From before repaints: the terminal here reflows at the
-			// 'R' frames, as it did.
 		case "row_ids":
-			// From before row ids: no H frame comes, so the history
-			// stays unknown and pane-history is never asked for it.
 		}
 		ps, reply, err = vc.OpenPaneStream(params)
 	}
@@ -202,13 +168,8 @@ func openPane(host string, params map[string]any) (*session.PaneStream, session.
 	return ps, reply, renew, nil
 }
 
-// optionalPaneParams are the stream-pane parameters a daemon from before
-// them refuses, and that guios can do without.
 var optionalPaneParams = []string{"repaint_on_resize", "yield", "row_ids"}
 
-// refusedParam is the parameter an invalid_params refusal names: the hint's,
-// or else the word after "has no parameter" in the error of a daemon that
-// gives no hint. It is "" for any other error.
 func refusedParam(err error) string {
 	if err == nil {
 		return ""
@@ -225,8 +186,6 @@ func refusedParam(err error) string {
 	return strings.Trim(name, `"`)
 }
 
-// backs wake the streams of a host that wait for its link: closed and
-// replaced when the link is back (LinkBack).
 var (
 	backMu sync.Mutex
 	backs  = map[string]chan struct{}{}
@@ -268,7 +227,6 @@ func (s *Stream) pane() *session.PaneStream {
 // a reset terminal, then the output.
 func (s *Stream) Read(p []byte) (int, error) {
 	if len(s.buf) == 0 {
-		// The terminal wrote all it read before: a snapshot's bytes too.
 		s.hist.written()
 	}
 	for len(s.buf) == 0 {
@@ -295,11 +253,6 @@ func (s *Stream) Read(p []byte) (int, error) {
 			if s.OnResized != nil {
 				s.OnResized(cols, rows)
 			}
-			// A full reset first: the snapshot paints a fresh terminal.
-			// The daemon keeps no pixels: an image's cells come as marker
-			// characters. The pictures this stream passed on are drawn
-			// again where their cells are now, and the rest are blank
-			// (images.go).
 			s.sixel.reset()
 			body := s.sixel.keep.replay(payload[12:])
 			if bytes.Contains(body, []byte(vt.SixelMarkerLead)) {
@@ -319,10 +272,6 @@ func (s *Stream) Read(p []byte) (int, error) {
 		case session.PaneFrameEnd:
 			s.goneOnce.Do(func() { close(s.Gone) })
 			if paneEnded(string(payload)) {
-				// The program exited, or the window closed: the app
-				// closes the pane, or keeps it with its last frame
-				// (keep_open). An end of the stream here would have the
-				// terminal write "[Disconnected]" over that frame.
 				<-s.closed
 			}
 			return 0, io.EOF
@@ -333,16 +282,10 @@ func (s *Stream) Read(p []byte) (int, error) {
 	return n, nil
 }
 
-// trimEvery is how much output the panes take between two asks for a
-// trim (memtrim): parsing a flood of output allocates, and the Go heap
-// keeps its peak after the flood ends unless it is handed back.
 const trimEvery = 1 << 20
 
-// outputSince counts the output bytes the streams took since the last ask.
 var outputSince atomic.Int64
 
-// outputRead counts n bytes of output, and asks for a trim once the panes
-// took trimEvery. The trim runs only once the output stopped (memtrim.Request).
 func outputRead(n int) {
 	if outputSince.Add(int64(n)) >= trimEvery {
 		outputSince.Store(0)
@@ -350,21 +293,12 @@ func outputRead(n int) {
 	}
 }
 
-// paneEnded reports whether a stream's exit reason says the pane's program
-// ended or its window closed ("exited 0", "killed 15", "closed"), and not
-// that the daemon stopped or refused the stream.
 func paneEnded(reason string) bool {
 	return reason == "closed" || strings.HasPrefix(reason, "exited ") || strings.HasPrefix(reason, "killed ")
 }
 
-// reopenGiveUp is how long a linked machine's stream waits for its pane
-// to come back before it ends. The far daemon keeps the pane's program for
-// as long as it runs, so the wait is only a bound on a host gone for good.
 const reopenGiveUp = 30 * time.Minute
 
-// reopen opens a lost stream of a linked machine's pane again, waiting
-// longer each time, up to 5 s between tries. It reports false when the
-// stream was closed, the pane is gone, or the wait passed reopenGiveUp.
 func (s *Stream) reopen() bool {
 	select {
 	case <-s.closed:
@@ -403,7 +337,6 @@ func (s *Stream) reopen() bool {
 		s.ps = ps
 		s.psMu.Unlock()
 		s.activity.Store(reply.Activity)
-		// The new stream knows nothing of this view yet.
 		s.leaseMu.Lock()
 		if s.lease[0] > 0 {
 			_ = s.sendLease()
@@ -435,8 +368,6 @@ func (s *Stream) Write(p []byte) (int, error) {
 	for off := 0; off < len(p); off += session.PaneStreamMaxInput {
 		end := min(off+session.PaneStreamMaxInput, len(p))
 		if s.lost.Load() {
-			// The link is down: what the person types now would reach
-			// the program late, or never. The pane says it reconnects.
 			return len(p), nil
 		}
 		if err := s.pane().Input(p[off:end]); err != nil {
@@ -449,7 +380,6 @@ func (s *Stream) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// debugStreams prints the streams' opens, reopens and leases on stderr.
 var debugStreams = os.Getenv("GUIOS_DEBUG_STREAMS") != ""
 
 func debugf(f string, args ...any) {
@@ -469,8 +399,6 @@ func (s *Stream) ResizePixels(cols, rows, cellW, cellH int) error {
 	s.leaseMu.Lock()
 	defer s.leaseMu.Unlock()
 	s.lease = [4]int{cols, rows, cellW, cellH}
-	// A daemon without yield lets a lease lapse after its TTL, and so does
-	// a linked machine's daemon for a stream over a link, yield or not.
 	if (s.renew || s.c.host != "") && !s.renewing {
 		s.renewing = true
 		renewAdd(s)
@@ -478,8 +406,6 @@ func (s *Stream) ResizePixels(cols, rows, cellW, cellH int) error {
 	return s.sendLease()
 }
 
-// sendLease sends the last lease. A daemon without yield predates the cell
-// pixels too, and takes only the 4-byte L frame. Hold leaseMu.
 func (s *Stream) sendLease() error {
 	l := s.lease
 	ps := s.pane()
@@ -489,9 +415,6 @@ func (s *Stream) sendLease() error {
 	return ps.LeaseCell(l[0], l[1], l[2], l[3])
 }
 
-// The streams whose leases lapse unless sent again: one ticker sends them
-// all every leaseRenew, and stops once none is left, so a window of remote
-// panes wakes once every leaseRenew, not once per pane.
 var (
 	renewMu  sync.Mutex
 	renewSet = map[*Stream]struct{}{}
@@ -555,7 +478,6 @@ func (s *Stream) CellSize() (w, h int) {
 // asks the terminal for them (OSC 10, 11 and 4) gets this view's while no
 // TUI client shows the session.
 func (s *Stream) UseTheme(th *terminal.Theme) error {
-	// A daemon without yield predates the V frame too.
 	if th == nil || s.renew {
 		return nil
 	}
@@ -589,12 +511,6 @@ func (s *Stream) Close() error {
 	return err
 }
 
-// What the person looks at. The app says which session it shows ("view")
-// and which pane of it has the focus ("focus"). Each stream tells the
-// daemon whether its pane is hidden, on screen, or on screen with the
-// focus, as a TUI client's focus does: a finished turn on the focused pane
-// counts as seen, and the pane gets focus reports.
-
 func (c *Client) addStream(s *Stream) {
 	c.viewMu.Lock()
 	if c.streams == nil {
@@ -611,7 +527,6 @@ func (c *Client) removeStream(s *Stream) {
 	c.viewMu.Unlock()
 }
 
-// setView records the session the app shows, "" for none.
 func (c *Client) setView(sid string) {
 	c.viewMu.Lock()
 	c.viewing = sid
@@ -619,7 +534,6 @@ func (c *Client) setView(sid string) {
 	c.applyView()
 }
 
-// setFocus records the pane that has the focus in a session.
 func (c *Client) setFocus(sid, pane string) {
 	c.viewMu.Lock()
 	if c.focused == nil {
@@ -646,7 +560,6 @@ func (c *Client) FocusIn(sid string) {
 	}
 }
 
-// applyView sends each stream whose state changed its F frame.
 func (c *Client) applyView() {
 	c.viewMu.Lock()
 	defer c.viewMu.Unlock()

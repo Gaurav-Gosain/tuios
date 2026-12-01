@@ -8,12 +8,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// These are security-boundary tests: an allow of an edit is let through only
-// when the person was shown every line of its body, and each way a card
-// could show less than the body (a clipped line, a tab, trailing spaces, a
-// hidden replace_all, a hunk scrolled past) is a way to allow an edit nobody
-// read.
-
 const width = 40
 
 func TestEveryLineFitsTheWidth(t *testing.T) {
@@ -53,7 +47,6 @@ func TestEveryHunkSaysWhatItDoes(t *testing.T) {
 		{Old: "c", New: "d", ReplaceAll: true},
 	}}
 	lines := Lines(e, width)
-	// A head may wrap to more than one line; join each hunk's.
 	var heads []string
 	for _, l := range lines {
 		if l.Kind != KindHead {

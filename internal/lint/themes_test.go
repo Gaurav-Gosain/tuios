@@ -9,10 +9,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
-// The floors of the theme contrast lint, as WCAG contrast ratios. A tier
-// and the unfocused pane's text are designed for 5:1 and 4.8:1 on the
-// token, and hold 4.5:1, the AA floor, on the frame's pixels. A fill's ink
-// is designed for 5:1 and reaches it on every theme (roles.InkFill).
 const (
 	floorText = 4.5
 	floorInk  = 5.0

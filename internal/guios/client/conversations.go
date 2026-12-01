@@ -10,16 +10,10 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
-// The agents' ended conversations come from the daemon (list-conversations),
-// which records one when its pane closes or its agent ends. Archiving is
-// the app's own: the daemon has no archive, so the archived ids are kept in
-// archived.json in the app's folder.
-
 func (c *Client) conversations() ([]proto.Conversation, error) {
 	raw, err := c.verb("list-conversations", nil)
 	var old *OldDaemonError
 	if errors.As(err, &old) {
-		// A daemon from before the list keeps none: nothing to show.
 		return nil, nil
 	}
 	if err != nil {
@@ -47,8 +41,6 @@ func (c *Client) conversations() ([]proto.Conversation, error) {
 	return out, nil
 }
 
-// resumeConversation starts an ended conversation again in a new session
-// of its own, in the conversation's folder.
 func (c *Client) resumeConversation(p proto.ConversationParams) (proto.Session, error) {
 	raw, err := c.verb("new-session", map[string]any{"window": false})
 	if err != nil {
@@ -100,8 +92,6 @@ func setArchived(agent, id string, on bool) {
 	}
 }
 
-// agentOf is the app's name for a tuios harness id, and harnessOf the
-// other way: the app names Claude Code "claude", tuios "claude-code".
 func agentOf(harness string) string {
 	if harness == "claude-code" {
 		return "claude"

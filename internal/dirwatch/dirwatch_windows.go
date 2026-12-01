@@ -25,10 +25,8 @@ func Watch(dir string, notify func()) (*Watcher, error) {
 	return watchDir(dir, false, notify)
 }
 
-// fileByDir is true: the directory's watch sees the writes to its files.
 const fileByDir = true
 
-// watchContentDir is Watch that also reports a file in dir written.
 func watchContentDir(dir string, notify func()) (*Watcher, error) {
 	return watchDir(dir, true, notify)
 }
@@ -40,7 +38,6 @@ func WatchFile(path string, notify func()) (*Watcher, error) {
 	return watchContentDir(filepath.Dir(path), notify)
 }
 
-// watchFile is not used here: AddFile watches the file's directory.
 func watchFile(string, func()) (*Watcher, error) { return nil, ErrUnsupported }
 
 func watchDir(dir string, writes bool, notify func()) (*Watcher, error) {

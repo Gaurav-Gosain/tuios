@@ -156,29 +156,26 @@ func (s *Settings) Host(name string) *Host {
 // Default returns the settings of a new install.
 func Default() Settings {
 	return Settings{
-		NewSessionDir: "current",
-		SessionName:   proto.NameFocused,
-		SidebarRows:   "detailed",
-		ConfirmClose:  true,
-		TuiosKeys:     true,
-		KeepHistory:   true,
-		ResumeAgents:  "ask",
-		QuitConfirm:   true,
-		AppIcon:       "dock-and-menubar",
-		Appearance:    "system",
-		Language:      "system",
-		Vibrancy:      true,
-		DimUnfocused:  true,
-		FontSize:      13,
-		// The font's own line, as Ghostty draws it (council round 2, N3).
-		LineHeight:  1.0,
-		FontWeight:  400,
-		Ligatures:   true,
-		MinContrast: 3,
-		Cursor:      "block",
-		CursorBlink: true,
-		// The tuios theme, Omarchy's included, so that the TUI and the
-		// app match; paper where tuios names none.
+		NewSessionDir:   "current",
+		SessionName:     proto.NameFocused,
+		SidebarRows:     "detailed",
+		ConfirmClose:    true,
+		TuiosKeys:       true,
+		KeepHistory:     true,
+		ResumeAgents:    "ask",
+		QuitConfirm:     true,
+		AppIcon:         "dock-and-menubar",
+		Appearance:      "system",
+		Language:        "system",
+		Vibrancy:        true,
+		DimUnfocused:    true,
+		FontSize:        13,
+		LineHeight:      1.0,
+		FontWeight:      400,
+		Ligatures:       true,
+		MinContrast:     3,
+		Cursor:          "block",
+		CursorBlink:     true,
 		LightTheme:      "tuios",
 		DarkTheme:       "tuios",
 		Clipboard:       "ask",
@@ -231,8 +228,6 @@ var KeroThemes = []struct{ ID, Name string }{
 // Path returns the settings' file, the configuration (ConfigPath).
 func Path() string { return ConfigPath() }
 
-// legacyPath is where kero kept its settings before the configuration
-// file, as JSON, which the first Load moves into it.
 func legacyPath() string { return filepath.Join(proto.Dir(), "settings.json") }
 
 var (
@@ -275,8 +270,6 @@ func Problems() []string {
 	return slices.Clone(problems)
 }
 
-// migrate moves the settings of the JSON file kero kept before into the
-// configuration, once; mu is held.
 func migrate() {
 	if _, err := os.Stat(Path()); err == nil {
 		return
@@ -285,7 +278,6 @@ func migrate() {
 	if err != nil {
 		return
 	}
-	// Then, the themes were "kero" for background's.
 	old := struct {
 		Settings
 		Background string `json:"background"`
@@ -300,8 +292,6 @@ func migrate() {
 	}
 	s.normalize()
 	if write(s) == nil {
-		// A file not moved aside is read again at the next start, which
-		// writes the same settings: nothing is lost.
 		if err := os.Rename(legacyPath(), legacyPath()+".migrated"); err != nil {
 			log.Printf("guios: settings: %v", err)
 		}
@@ -325,9 +315,6 @@ func Save(s Settings) error {
 	return nil
 }
 
-// write writes the configuration; mu is held. A configuration that is a
-// symlink, as one kept in a dotfiles repository is, stays one: the file it
-// points to is what changes.
 func write(s Settings) error {
 	path := Target()
 	old, _ := os.ReadFile(path)
@@ -350,8 +337,6 @@ func write(s Settings) error {
 // is a symlink to, as one kept in a dotfiles repository.
 func Target() string { return target(Path()) }
 
-// target returns the file a path's symlinks lead to, even one not there
-// yet, else the path itself.
 func target(path string) string {
 	for range 40 {
 		dest, err := os.Readlink(path)
@@ -369,10 +354,6 @@ func target(path string) string {
 // Clone returns a copy that shares nothing with s.
 func (s Settings) Clone() Settings { return clone(s) }
 
-// fetchedScrollback is the most a pane's terminal keeps of its own while
-// the daemon keeps the pane's history and gives its rows ids: the rest is
-// fetched as the view nears the top. At 4 MB, six panes that printed a lot
-// held 15 MB more than at 1 MB.
 const fetchedScrollback = 1 << 20
 
 // PaneScrollback is the scrollback limit of a pane's terminal: the
@@ -411,7 +392,6 @@ func clone(s Settings) Settings {
 	return s
 }
 
-// normalize keeps values in range, as a file edited by hand may not.
 func (s *Settings) normalize() {
 	d := Default()
 	oneOf := func(v *string, def string, ok ...string) {
@@ -453,8 +433,6 @@ func (s *Settings) normalize() {
 	s.LightTheme, s.DarkTheme = keroTheme(s.LightTheme, d.LightTheme), keroTheme(s.DarkTheme, d.DarkTheme)
 }
 
-// keroTheme is a theme as kero had it before theme took kero's themes by
-// name: "kero" was the one background chose, bg, and "" none.
 func keroTheme(theme, bg string) string {
 	if theme == "" || theme == "kero" {
 		return bg
@@ -462,9 +440,6 @@ func keroTheme(theme, bg string) string {
 	return theme
 }
 
-// keroThemeName is the name of one of kero's themes as background, which
-// theme followed before it took them by name, wrote it: "rex" in the JSON
-// settings, else as theme does; "" for none.
 func keroThemeName(bg string) string {
 	for _, t := range KeroThemes {
 		if bg == t.ID || bg == t.Name {

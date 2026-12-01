@@ -13,10 +13,6 @@ import (
 	"golang.org/x/image/math/fixed"
 )
 
-// A font file shows as a specimen drawn with its own outlines, in Go: the
-// window's text engine draws only the fonts it has installed.
-
-// fontFileMax bounds a font file read whole.
 const fontFileMax = 64 << 20
 
 // FontInfo is what a font's name table says.
@@ -88,7 +84,6 @@ func OpenFont(path string) (*FontFile, error) {
 	return &FontFile{Info: info, f: f}, nil
 }
 
-// specimenLines are the specimen's lines: a size in points and the text.
 var specimenLines = []struct {
 	size float64
 	text string

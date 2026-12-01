@@ -13,10 +13,8 @@ import (
 
 const allowHistory = "//tuios:allow-history"
 
-// historyDirs are the packages that read a pane's history to show or copy it.
 var historyDirs = []string{"internal/app", "internal/input"}
 
-// historyMethods are the emulator methods that read the main screen's history.
 var historyMethods = map[string]bool{
 	"ScrollbackLen":         true,
 	"ScrollbackLine":        true,
@@ -111,8 +109,6 @@ func m(w *Window) int {
 	}
 }
 
-// directHistoryReads returns file:line for every history method called on a
-// Terminal field in src, outside an allow marker.
 func directHistoryReads(t *testing.T, name string, src []byte) []string {
 	t.Helper()
 	fset := token.NewFileSet()
@@ -154,9 +150,6 @@ func directHistoryReads(t *testing.T, name string, src []byte) []string {
 	return out
 }
 
-// emulatorNames returns the names in fn that hold a window's emulator: a
-// vt.Terminal parameter, and a variable set from a Terminal field. It does not
-// follow scopes: a name is counted in the whole function.
 func emulatorNames(fn *ast.FuncDecl) map[string]bool {
 	names := map[string]bool{}
 	for _, field := range fn.Type.Params.List {
@@ -192,7 +185,6 @@ func emulatorNames(fn *ast.FuncDecl) map[string]bool {
 	return names
 }
 
-// isEmulator reports whether e is a Terminal field or one of names.
 func isEmulator(e ast.Expr, names map[string]bool) bool {
 	switch x := e.(type) {
 	case *ast.SelectorExpr:

@@ -9,12 +9,8 @@ import (
 	"testing"
 )
 
-// agentsCoreLimit is the most AGENTS.md may hold. Every agent that works on
-// tuios reads the whole file on each request, so a rule that does not apply to
-// most changes belongs in a topic file under docs/agents, named from the core.
 const agentsCoreLimit = 12 * 1024
 
-// topicDir is the folder of the topic files AGENTS.md points at.
 const topicDir = "docs/agents"
 
 var (
@@ -80,9 +76,6 @@ func TestAgentsCoreNamesEveryTopicFile(t *testing.T) {
 	}
 }
 
-// relativeLinks returns the targets of the Markdown links in text that point
-// at a file in the repository, without their anchors. A link inside a fenced
-// code block is code, and a link with a scheme or only an anchor is skipped.
 func relativeLinks(text string) []string {
 	var out []string
 	inFence := false

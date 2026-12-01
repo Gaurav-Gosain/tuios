@@ -65,8 +65,6 @@ type PaneText interface {
 	SemanticMarkers() *vt.SemanticMarkerList
 }
 
-// paneTextOf is the window's paneText, kept while the emulator is the same,
-// so a reader that asks for it per key or per row does not allocate.
 func (w *Window) paneTextOf() *paneText {
 	t := w.Terminal
 	if p := w.paneText.Load(); p != nil && p.t == t {
@@ -77,9 +75,6 @@ func (w *Window) paneTextOf() *paneText {
 	return p
 }
 
-// paneText is a pane's emulator with its history read through the window.
-// It forwards only the methods PaneText names: a type that embeds vt.Terminal
-// gets a wrapper for each of its many methods, tens of KB of binary.
 type paneText struct {
 	t vt.Terminal
 	w *Window

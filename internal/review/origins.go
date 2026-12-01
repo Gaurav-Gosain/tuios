@@ -6,20 +6,6 @@ import (
 	"strings"
 )
 
-// Who made each line of a diff.
-//
-// A review's diff is the base against the work tree now. Between the two lie
-// the turns of the agents that worked in the tree, each saved as a checkpoint
-// (worktree.SaveCheckpoint). Origins walks that chain: from the base to the
-// first checkpoint, from each checkpoint to the next, and from the last to the
-// work tree now. Each step's diff says which lines it added, and the step is
-// credited with them. A line keeps its step through the later steps, as blame
-// keeps a commit, until a later step removes or rewrites it.
-//
-// What this cannot tell: a checkpoint holds the whole work tree, so a line the
-// person wrote while an agent's turn ran is credited to that turn, and two
-// agents whose turns overlap share the lines of the one that ended first.
-
 // OriginStep is one step of the chain: the tree before it, the tree after it,
 // and the author it credits, an index the caller gives meaning to. Judge,
 // when set, is asked about each line the step added, by its path and text:
@@ -49,7 +35,6 @@ const (
 	PersonUnsure
 )
 
-// owner is who a line is credited to, and whether that is unsure.
 type owner struct {
 	author int
 	unsure bool
@@ -122,12 +107,8 @@ func Origins(ctx context.Context, files []File, steps []OriginStep, read OriginD
 	return nil
 }
 
-// stepHunk is one hunk of a -U0 diff: old lines a to a+b-1 became new lines
-// c to c+d-1.
 type stepHunk struct{ a, b, c, d int }
 
-// applyStep carries owners through one step's diff and credits the step's
-// author with the lines it added, as its judge says.
 func applyStep(owners map[string]map[int]owner, diff string, s OriginStep) {
 	path, old := "", ""
 	var hunks []stepHunk
@@ -162,7 +143,6 @@ func applyStep(owners map[string]map[int]owner, diff string, s OriginStep) {
 		case strings.HasPrefix(line, "+++ "):
 			p := strings.TrimPrefix(line, "+++ ")
 			if p == "/dev/null" {
-				// A file the step removed keeps no owners.
 				delete(owners, old)
 				path = ""
 				continue
@@ -179,9 +159,6 @@ func applyStep(owners map[string]map[int]owner, diff string, s OriginStep) {
 	flush()
 }
 
-// moveOwners is own after hunks: an owned line the step left alone moves by
-// the lines added and removed above it, a line it removed is dropped, and the
-// lines it added get added, in order.
 func moveOwners(own map[int]owner, hunks []stepHunk, added []owner) map[int]owner {
 	out := make(map[int]owner, len(own))
 	for l, a := range own {
@@ -210,7 +187,6 @@ func moveOwners(own map[int]owner, hunks []stepHunk, added []owner) map[int]owne
 	return out
 }
 
-// parseStepHunk reads "@@ -a[,b] +c[,d] @@".
 func parseStepHunk(line string) (stepHunk, bool) {
 	f := strings.Fields(line)
 	if len(f) < 3 {

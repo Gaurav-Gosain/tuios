@@ -11,15 +11,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
-// The Omarchy integration: the tuios agents widget in the Omarchy bar, and a
-// tuios row in the Omarchy menu. Omarchy 4 keeps its plugins in
-// ~/.config/omarchy/plugins/ID and the menu rows of the person in
-// ~/.config/omarchy/extensions/omarchy-menu.jsonc. Omarchy reads both from
-// the home folder whatever XDG_CONFIG_HOME says, so tuios does too.
-//
-// integrations/omarchy is the source. assets/omarchy is a copy for the
-// archive, and TestOmarchyPluginMatchesItsSource keeps the two the same.
-
 // OmarchyID is the name integration install, status and uninstall take for
 // Omarchy.
 const OmarchyID = "omarchy"
@@ -28,16 +19,9 @@ const OmarchyID = "omarchy"
 const OmarchyPluginID = "tuios.agents"
 
 const (
-	omarchyAssets = "assets/omarchy/tuios.agents/"
-	// omarchyMenuScript is the menu, a bash script with jq, as Omarchy's own
-	// menus are.
+	omarchyAssets     = "assets/omarchy/tuios.agents/"
 	omarchyMenuScript = "tuios-menu"
-	// omarchyWidgetMark is in the Widget.qml tuios ships, so a plugin folder
-	// tuios wrote is told from one of the person's own.
 	omarchyWidgetMark = "// tuios agents in the Omarchy bar."
-	// omarchyMenuMarker is the whole-line comment above the menu row install
-	// adds. The Omarchy menu strips only whole-line comments, so the marker
-	// cannot sit at the end of the row.
 	omarchyMenuMarker = "// tuios integration: the next line is the tuios row"
 	omarchyMenuGlyph  = "\uf120"
 )
@@ -59,9 +43,6 @@ func OmarchyMenuPath(env Env) string {
 	return filepath.Join(OmarchyDir(env), "extensions", "omarchy-menu.jsonc")
 }
 
-// omarchyFiles are the files of the plugin folder as this build ships them
-// for the tuios binary at the path tuios: the widget's default command and
-// menu, and the menu's tuios line, are filled in.
 func omarchyFiles(env Env, tuios string) map[string][]byte {
 	a := assets()
 	word := func(s string) []byte { b, _ := jsonx.Marshal(s); return b }
@@ -75,10 +56,8 @@ func omarchyFiles(env Env, tuios string) map[string][]byte {
 	}
 }
 
-// omarchyMenuPath is the menu script in the plugin folder.
 func omarchyMenuPath(env Env) string { return filepath.Join(OmarchyPluginDir(env), omarchyMenuScript) }
 
-// omarchyMenuRow is the row install adds to the menu file.
 func omarchyMenuRow(env Env) string {
 	b, _ := jsonx.Marshal(struct {
 		Icon        string `json:"icon"`
@@ -106,8 +85,6 @@ type OmarchyResult struct {
 	Notes []string
 }
 
-// omarchyPluginState sorts the plugin folder against the files this build
-// ships for tuios.
 func omarchyPluginState(env Env, tuios string) (string, error) {
 	dir := OmarchyPluginDir(env)
 	if _, err := os.Stat(dir); err != nil {
@@ -129,7 +106,6 @@ func omarchyPluginState(env Env, tuios string) (string, error) {
 	return state, nil
 }
 
-// omarchyMenuState sorts the menu file's tuios row.
 func omarchyMenuState(data []byte) string {
 	lines := strings.Split(string(data), "\n")
 	for _, l := range lines {
@@ -145,8 +121,6 @@ func omarchyMenuState(data []byte) string {
 	return "missing"
 }
 
-// withoutOmarchyRow is the menu file with the marked row and its marker
-// taken out.
 func withoutOmarchyRow(data []byte) []byte {
 	if data == nil {
 		return nil
@@ -165,12 +139,6 @@ func withoutOmarchyRow(data []byte) []byte {
 	return []byte(strings.Join(kept, ""))
 }
 
-// withOmarchyRow is the menu file with the marked row put first in its
-// object, right after the opening brace. The Omarchy menu takes a trailing
-// comma, so no line of the person's own changes, and uninstall gives the
-// file back byte for byte. A file whose first line that is not a comment
-// does not open an object is refused: the Omarchy menu drops every row of a
-// file it cannot read.
 func withOmarchyRow(data []byte, env Env) ([]byte, error) {
 	row := "  " + omarchyMenuMarker + "\n  " + omarchyMenuRow(env) + "\n"
 	if strings.TrimSpace(string(data)) == "" || omarchyEmptyMenu(data) {
@@ -235,8 +203,6 @@ func OmarchyInstall(env Env, tuios string, run OmarchyRunner, force bool) (Omarc
 		res.Notes = append(res.Notes, "The tuios agents widget in "+dir+" is current.")
 	}
 
-	// The widget goes on before the menu row, so a menu file install cannot
-	// read still leaves a working widget.
 	note := "Turned on the tuios agents widget in the Omarchy bar."
 	if run == nil {
 		err = errors.New("omarchy-shell is not on PATH")
@@ -305,8 +271,6 @@ func OmarchyUninstall(env Env, tuios string, run OmarchyRunner) (OmarchyResult, 
 		return res, err
 	}
 	if out := withoutOmarchyRow(have); have != nil && !bytes.Equal(out, have) {
-		// install's first write kept the file as it was: with no row left,
-		// that copy comes back, and a file install made goes.
 		backup, _ := readOptional(menu + BackupSuffix)
 		if backup != nil && omarchyEmptyMenu(out) && omarchyEmptyMenu(backup) {
 			out = backup
@@ -327,7 +291,6 @@ func OmarchyUninstall(env Env, tuios string, run OmarchyRunner) (OmarchyResult, 
 	return res, nil
 }
 
-// omarchyEmptyMenu says the menu file holds an empty object and nothing else.
 func omarchyEmptyMenu(data []byte) bool {
 	return strings.Join(strings.Fields(string(data)), "") == "{}"
 }

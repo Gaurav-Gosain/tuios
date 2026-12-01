@@ -46,7 +46,6 @@ type Spec struct {
 	Timeout string `json:"timeout,omitempty" toml:"timeout"`
 }
 
-// placeholders are the names a command may hold in braces.
 var placeholders = [...]string{"path", "name", "dir", "width", "height", "line"}
 
 // Check returns what is wrong with a previewer, in a sentence, or "".
@@ -78,8 +77,6 @@ func (s Spec) Check(name string) string {
 			if j < 0 {
 				break
 			}
-			// Only a lowercase word is read as a placeholder, so a command
-			// can hold {} or a jq filter such as {a: .b}.
 			if key := rest[i+1 : i+j]; placeholderWord(key) && !slices.Contains(placeholders[:], key) {
 				if why == "" {
 					why = "names {" + key + "}. Use {path}, {name}, {dir}, {width}, {height} or {line}."
@@ -97,8 +94,6 @@ func (s Spec) Check(name string) string {
 	return "The previewer " + name + " " + why
 }
 
-// placeholderWord reports whether key is a lowercase word of two letters
-// or more, as a placeholder is.
 func placeholderWord(key string) bool {
 	for _, c := range key {
 		if (c < 'a' || c > 'z') && c != '_' {
@@ -130,7 +125,6 @@ func Expand(command []string, file string, dir bool, size Size) []string {
 	}
 	name := filepath.Base(file)
 	if strings.HasPrefix(name, "-") {
-		// A name is never read as a flag.
 		name = "./" + name
 	}
 	r := strings.NewReplacer("{path}", file, "{name}", name, "{dir}", folder,

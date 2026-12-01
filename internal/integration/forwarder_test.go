@@ -9,8 +9,6 @@ import (
 	"testing"
 )
 
-// runSh runs one installed command the way a harness does: through sh, with
-// PATH set to dirs and path as stdin.
 func runSh(t *testing.T, cmd, path, stdin string) (string, int) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -29,7 +27,6 @@ func runSh(t *testing.T, cmd, path, stdin string) (string, int) {
 	return string(out), code
 }
 
-// fakeTuios writes a program named name into dir that prints what it ran.
 func fakeTuios(t *testing.T, dir, name, print string) {
 	t.Helper()
 	path := filepath.Join(dir, name)

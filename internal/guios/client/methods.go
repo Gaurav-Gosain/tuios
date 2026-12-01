@@ -26,9 +26,8 @@ func errNotYet(what string) error {
 	return errfmt.Errorf("%s is not available with the tuios daemon yet", what)
 }
 
-var watchOnce sync.Map // *Client to *sync.Once
+var watchOnce sync.Map
 
-// dispatch serves one of the app's methods with the daemon's verbs.
 func (c *Client) dispatch(method string, params any) (any, error) {
 	switch method {
 	case "subscribe":
@@ -72,8 +71,6 @@ func (c *Client) dispatch(method string, params any) (any, error) {
 		return c.split(p)
 
 	case "pane.page":
-		// The page a browser pane moved to, kept by the daemon as the web
-		// window's uri, so a restore and every other client open it.
 		p, err := decode[proto.PageParams](params)
 		if err != nil {
 			return nil, err
@@ -205,9 +202,6 @@ func (c *Client) dispatch(method string, params any) (any, error) {
 		return c.arrangeOp(p)
 
 	case "rail.pane":
-		// The rail's pane section: the rail-pane verb the TUI's rail calls,
-		// so a TUI and guios on one session share the pane its command line
-		// keys.
 		p, err := decode[proto.RailPaneParams](params)
 		if err != nil {
 			return nil, err
@@ -224,8 +218,6 @@ func (c *Client) dispatch(method string, params any) (any, error) {
 		return true, nil
 
 	case "scratch":
-		// The TUI's scratch terminal (toggle_scratch): the built-in scratch
-		// group, which the daemon puts on a scratch workspace and focuses.
 		p, err := decode[proto.ScratchParams](params)
 		if err != nil {
 			return nil, err
@@ -233,8 +225,6 @@ func (c *Client) dispatch(method string, params any) (any, error) {
 		args := map[string]any{"session": c.st.nameOf(p.Session), "scratch": true, "scratch_name": config.DefaultScratchName}
 		switch {
 		case p.From != "":
-			// The daemon reads the pane's folder now: guios's copy of it
-			// is from the last state, which a cd does not send.
 			args["cwd_from"] = p.From
 		case p.Dir != "":
 			args["cwd"] = p.Dir
@@ -361,7 +351,6 @@ func (c *Client) dispatch(method string, params any) (any, error) {
 	return nil, errfmt.Errorf("unknown method %q", method)
 }
 
-// localWrite serves the methods that write files on this machine.
 func (c *Client) localWrite(method string, params any) (any, error) {
 	switch method {
 	case "fs.create":
@@ -409,7 +398,6 @@ func (c *Client) gitDispatch(method string, params any) (any, error) {
 	return nil, errfmt.Errorf("unknown method %q", method)
 }
 
-// kickState has the state sent anew, as after an event.
 func (c *Client) kickState() {
 	select {
 	case c.st.kick <- struct{}{}:
@@ -417,7 +405,6 @@ func (c *Client) kickState() {
 	}
 }
 
-// create makes a session with its first pane.
 func (c *Client) create(p proto.CreateParams) (proto.Session, error) {
 	params := map[string]any{"window": true}
 	if p.Name != "" {
@@ -430,7 +417,6 @@ func (c *Client) create(p proto.CreateParams) (proto.Session, error) {
 		params["command"] = p.Command
 	}
 	if env := paneEnv(); env != nil && c.host == "" {
-		// A linked machine refuses env from a link.
 		params["env"] = env
 	}
 	if p.Cols > 0 && p.Rows > 0 {
@@ -451,7 +437,6 @@ func (c *Client) create(p proto.CreateParams) (proto.Session, error) {
 	return c.sessionNamed(res.Name, res.ID)
 }
 
-// split makes a pane beside one of a session's.
 func (c *Client) split(p proto.CreateParams) (proto.Session, error) {
 	sid, name, ok := c.st.lookup(p.Split)
 	if !ok {
@@ -463,17 +448,11 @@ func (c *Client) split(p proto.CreateParams) (proto.Session, error) {
 	}
 	params := map[string]any{"session": name}
 	if p.URL != "" {
-		// A browser pane: a window of kind web, which guios draws with its
-		// web view. Its program is the daemon's placeholder, which prints
-		// the page for a terminal client; it takes no folder, command or
-		// environment.
 		params["kind"], params["uri"] = "web", p.URL
 		p.Dir, p.Command, p.Host = "", nil, ""
 	}
 	dir := p.Dir
 	if dir == "" && beside != "" && p.Host == "" {
-		// A pane on another machine starts in its home there: this
-		// pane's folder is this machine's.
 		dir = c.paneDir(sid, beside)
 	}
 	if p.Host != "" {
@@ -488,8 +467,6 @@ func (c *Client) split(p proto.CreateParams) (proto.Session, error) {
 	if env := paneEnv(); env != nil && c.host == "" && p.Host == "" && p.URL == "" {
 		params["env"] = env
 	}
-	// The side the new pane takes, or "" for the side the layout picks:
-	// tuios's auto scheme in the split tree.
 	dirn := p.Direction
 	c.st.mu.Lock()
 	ti := c.st.trees[sid]
@@ -501,10 +478,6 @@ func (c *Client) split(p proto.CreateParams) (proto.Session, error) {
 		}
 	}
 	c.st.mu.Unlock()
-	// A TUI on the session places a new pane in the workspace's layout
-	// itself, so the split goes through it: a tree written here would race
-	// the one it writes for the new pane. A pane the daemon makes splits
-	// the focused pane there, so the focus goes first.
 	if ti.TUI && beside != "" && len(p.Command) == 0 && p.Ratio == 0 && p.Host == "" && p.URL == "" {
 		if dirn != "" && ti.UseTree {
 			if _, err := c.verb("split-window", map[string]any{"session": name, "window": beside, "side": dirn}); err == nil {
@@ -514,22 +487,16 @@ func (c *Client) split(p proto.CreateParams) (proto.Session, error) {
 		_, _ = c.verb("focus-window", map[string]any{"session": name, "window": beside})
 	}
 	if !ti.TUI && beside != "" {
-		// layoutOf puts the pane in the tree when it shows up, as the
-		// TUI's insertSyncedWindow does with its pending split.
 		c.st.mu.Lock()
 		c.st.pending[sid] = pendingSplit{target: beside, side: dirn, at: time.Now()}
 		c.st.mu.Unlock()
 	}
 	if p.Cols > 0 && p.Rows > 0 && p.Host == "" {
-		// The pane starts at the size it will show at, so its shell
-		// prints its first prompt at it (QA-011).
 		params["cols"], params["rows"] = p.Cols, p.Rows
 	}
 	_, err := c.verb("new-window", params)
 	var ve *session.VerbCallError
 	if errors.As(err, &ve) && ve.Code == session.ErrVerbInvalidParams && params["cols"] != nil {
-		// A daemon from before cols and rows refuses them: the pane
-		// starts at the session's size there, as it always did.
 		delete(params, "cols")
 		delete(params, "rows")
 		_, err = c.verb("new-window", params)
@@ -540,9 +507,6 @@ func (c *Client) split(p proto.CreateParams) (proto.Session, error) {
 	return c.sessionNamed(name, sid)
 }
 
-// zoom zooms a pane, or unzooms it when it is the zoomed one. A TUI on the
-// session zooms it there, so every client shows the zoom; with none, the
-// zoom is guios's alone.
 func (c *Client) zoom(sid, pane string) error {
 	c.st.mu.Lock()
 	ti := c.st.trees[sid]
@@ -555,7 +519,6 @@ func (c *Client) zoom(sid, pane string) error {
 	if ti.TUI {
 		target := pane
 		if cur != "" && cur != pane {
-			// Unzoom the zoomed one first, then zoom this one.
 			if _, err := c.verb("focus-window", map[string]any{"session": name, "window": cur}); err != nil {
 				return err
 			}
@@ -580,7 +543,6 @@ func (c *Client) zoom(sid, pane string) error {
 	return nil
 }
 
-// sessionNamed reads the state and returns one session of it.
 func (c *Client) sessionNamed(name, id string) (proto.Session, error) {
 	st, err := c.st.build()
 	if err != nil {
@@ -611,9 +573,6 @@ func (c *Client) paneDir(sid, pane string) string {
 	return ""
 }
 
-// gitCall serves git.changes, git.file and git.revert in this process, on
-// the pane's working directory. A turn's base is the agent's checkpoint in
-// tuios, which comes later; head and branch work now.
 func (c *Client) gitCall(method string, params any) (any, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -690,8 +649,6 @@ func (c *Client) repoOf(ctx context.Context, pane, base string) (git.Repo, strin
 	return r, rev, name, err
 }
 
-// envMu guards env, the variables the app adds to every new pane's
-// environment (the Environment settings).
 var (
 	envMu sync.Mutex
 	env   map[string]string
@@ -710,7 +667,6 @@ func SetPaneEnv(kvs []string) {
 	envMu.Unlock()
 }
 
-// paneEnv is what SetPaneEnv set, or nil for none.
 func paneEnv() map[string]string {
 	envMu.Lock()
 	defer envMu.Unlock()
@@ -720,9 +676,6 @@ func paneEnv() map[string]string {
 	return env
 }
 
-// layoutTemplate runs the daemon's layout-template verb for a session: the
-// layouts are files of the daemon's machine, so a session on a linked host
-// lists and loads that host's. list answers []proto.SavedLayout.
 func (c *Client) layoutTemplate(action string, p proto.LayoutTemplateParams) (any, error) {
 	c.st.mu.Lock()
 	name := c.st.sessionName[p.Session]
@@ -762,8 +715,6 @@ func (c *Client) layoutTemplate(action string, p proto.LayoutTemplateParams) (an
 	return out, nil
 }
 
-// railArgv is a rail pane's command line as the TUI starts it: through sh -c,
-// or cmd /C on Windows (internal/app's commandArgv with no environment).
 func railArgv(line string) []string {
 	line = strings.TrimSpace(line)
 	if runtime.GOOS == "windows" {

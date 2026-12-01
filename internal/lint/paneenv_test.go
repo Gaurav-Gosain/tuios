@@ -9,10 +9,6 @@ import (
 	"testing"
 )
 
-// paneEnvLiteral matches a string literal that names one of the variables tuios
-// sets in every pane. Every reader takes the name from internal/envvars, so a
-// rename or a removal is one edit and the table stays the one list (S25). A
-// literal for TUIOS_PANE alone is a prefix test and is not matched.
 var paneEnvLiteral = regexp.MustCompile("[\"`]TUIOS_(PANE_ID|WINDOW_ID|WINDOW_NAME|SESSION|SESSION_REMOTE|SOCKET|PANE_TOKEN|PANE_GRANTS|PANE_HOSTED|PANE_TTY|RESTORED|HOST)=?[\"`]")
 
 // TestPaneEnvNamesComeFromTheTable fails on a non-test Go file outside
@@ -34,7 +30,6 @@ func TestPaneEnvNamesComeFromTheTable(t *testing.T) {
 			}
 			return nil
 		}
-		// testutil cannot import envvars: envvars tests import testutil.
 		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || rel == filepath.Join("internal", "testutil", "xdgisolate.go") {
 			return nil
 		}

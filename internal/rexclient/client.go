@@ -15,7 +15,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
-// The subprotocols and paths of the two connections.
 const (
 	controlProtocol = "rex.control.v1"
 	dataProtocol    = "rex.data.terminal.v1"
@@ -44,7 +43,6 @@ type Control struct {
 	err     error
 }
 
-// request is a request on the control connection.
 type request struct {
 	Type    string `json:"type"`
 	ID      string `json:"id"`
@@ -57,7 +55,6 @@ type reply struct {
 	err     error
 }
 
-// envelope is a message on the control connection.
 type envelope struct {
 	Type    string          `json:"type"`
 	ID      string          `json:"id,omitempty"`
@@ -69,7 +66,6 @@ type envelope struct {
 	} `json:"error,omitempty"`
 }
 
-// hello introduces this client as an app named tuios.
 const hello = `{"type":"hello","api_revision":19,"api_min_revision":19,"client":{"kind":"app","platform":"` +
 	runtime.GOOS + `","name":"tuios","label":"tuios"}}`
 
@@ -194,7 +190,6 @@ type Block struct {
 	BlockID   string `json:"block_id"`
 }
 
-// blockArgs is the payload of a block method.
 type blockArgs struct {
 	SessionID string `json:"session_id"`
 	BlockID   string `json:"block_id"`
@@ -258,7 +253,6 @@ func (c *Control) Event(b Block, kind string, payload any) error {
 	}{b, event{kind, payload}})
 }
 
-// sessionRef names a session in a request.
 type sessionRef struct {
 	SessionID string `json:"session_id"`
 }
@@ -459,8 +453,6 @@ func (d *Data) Close() error { return d.ws.close() }
 // ErrBlockEnded is the end of a block's stream because the block ended.
 var ErrBlockEnded = errors.New("the Rex shell ended")
 
-// snapshotEnd is the length of the Ghostty snapshot at the start of b, -1
-// while its FINISH record has not arrived.
 func snapshotEnd(b []byte) (int, error) {
 	const envelope = "GHOSTSNP\x01\x00"
 	const headerLen, finish = 10, 6

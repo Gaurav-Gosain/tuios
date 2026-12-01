@@ -24,7 +24,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
 
-// The WebSocket opcodes Rex uses.
 const (
 	opContinuation = 0
 	opText         = 1
@@ -34,24 +33,17 @@ const (
 	opPong         = 10
 )
 
-// maxMessage bounds one message from the server. Rex's control limit is
-// 1 MiB, and a data message is smaller.
 const maxMessage = 16 << 20
 
-// websocketGUID is the RFC 6455 key suffix.
 const websocketGUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
-// conn is a client WebSocket over a stream connection. Reads happen on one
-// goroutine at a time. Writes take mu, so a pong and a message do not mix.
 type conn struct {
-	c  net.Conn
-	r  *bufio.Reader
-	mu sync.Mutex
-	// CloseCode is the code of the server's close frame, 0 for none.
+	c         net.Conn
+	r         *bufio.Reader
+	mu        sync.Mutex
 	closeCode int
 }
 
-// dialWS opens a WebSocket at path with the subprotocol.
 func dialWS(e Endpoint, path, protocol string) (*conn, error) {
 	c, err := e.dial()
 	if err != nil {
@@ -81,7 +73,6 @@ func dialWS(e Endpoint, path, protocol string) (*conn, error) {
 	return &conn{c: c, r: r}, nil
 }
 
-// write sends one unfragmented, masked frame.
 func (w *conn) write(op byte, payload []byte) error {
 	var mask [4]byte
 	_, _ = rand.Read(mask[:])
@@ -108,10 +99,8 @@ func (w *conn) write(op byte, payload []byte) error {
 	return err
 }
 
-// errClosed is the server's close frame. conn.closeCode holds its code.
 var errClosed = errors.New("the Rex server closed the connection")
 
-// read returns the next text or binary message, answering pings on the way.
 func (w *conn) read() (op byte, msg []byte, err error) {
 	var data []byte
 	var first byte
@@ -171,10 +160,8 @@ func (w *conn) read() (op byte, msg []byte, err error) {
 	}
 }
 
-// ready ends the handshake deadline.
 func (w *conn) ready() { _ = w.c.SetDeadline(time.Time{}) }
 
-// close sends a normal close and closes the connection.
 func (w *conn) close() error {
 	_ = w.write(opClose, []byte{0x03, 0xe8})
 	return w.c.Close()
@@ -186,12 +173,8 @@ type Endpoint struct {
 	Addr    string
 }
 
-// handshakeTimeout bounds the connect, the upgrade and the first message, so
-// a host that is down or a server that does not answer fails with a message.
 const handshakeTimeout = 10 * time.Second
 
-// dial connects with a deadline that conn.ready clears after the first
-// message.
 func (e Endpoint) dial() (net.Conn, error) {
 	c, err := net.DialTimeout(e.Network, e.Addr, handshakeTimeout)
 	if err != nil {

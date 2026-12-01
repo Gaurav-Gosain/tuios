@@ -32,8 +32,6 @@ const Env = "TUIOS_TEST_KNOBS"
 // "1". A later pair of one name wins.
 func Parse(s string) map[string]string {
 	k := map[string]string{}
-	// strings.Split, not SplitSeq: the iterator adds about 300 bytes to the
-	// binary, and this runs once.
 	for _, pair := range strings.Split(s, ",") {
 		pair = strings.TrimSpace(pair)
 		if pair == "" {
@@ -104,12 +102,8 @@ func Millis(name string) time.Duration {
 	return time.Duration(n) * time.Millisecond
 }
 
-// written counts the bytes this process wrote to its terminal, for the answer
-// to a settle probe (internal/app/settle_probe.go). Only a process with the
-// settle_marks knob set counts.
 var written atomic.Int64
 
-// counting reports whether the settle_marks knob is set.
 var counting = sync.OnceValue(func() bool { return String("settle_marks") != "" })
 
 // Wrote adds n to the bytes this process wrote to its terminal, when the

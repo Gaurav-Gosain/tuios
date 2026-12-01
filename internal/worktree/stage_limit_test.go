@@ -86,7 +86,6 @@ func TestSnapshotDropsAFileThatGrowsAsItIsRead(t *testing.T) {
 	if !strings.Contains(files, "small.txt") || strings.Contains(files, "grows.bin") {
 		t.Errorf("the tree holds:\n%s\nwant small.txt and not grows.bin", files)
 	}
-	// git read the file whole, so its blob is stored, but no tree holds it.
 	sha := testutil.Git(t, repo, "hash-object", grows)
 	testutil.Git(t, repo, "gc", "-q", "--prune=now")
 	if exec.Command("git", "-C", repo, "cat-file", "-e", sha).Run() == nil {

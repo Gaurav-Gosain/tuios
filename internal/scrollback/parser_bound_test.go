@@ -8,22 +8,8 @@ import (
 	"tuios.dev/vt"
 )
 
-// The scrollback browser reads a bounded command from the buffer when a C
-// mark captured no text.
-//
-// The failure modes this is written against:
-//   - a C mark more than 64 lines after its B captures nothing, so the
-//     browser falls back to the buffer, and reads every line from B to C as
-//     the command, which grows with the output a program printed after B;
-//   - the bound cuts the fallback for a command it should read whole: a
-//     command of a few lines with no C mark.
-
-// maxFallbackLines is the most lines the fallback reads. It mirrors the
-// unexported maxFallbackCommandLines in parser.go, which this external test
-// package cannot read: change both together.
 const maxFallbackLines = 64
 
-// parse writes input to an 80 column terminal and returns it and its blocks.
 func parse(t *testing.T, input string) (vt.Terminal, []scrollback.CommandBlock) {
 	t.Helper()
 	term := vt.NewWithScrollback(80, 24, 10000)
@@ -49,7 +35,6 @@ func TestFallbackCommandIsBounded(t *testing.T) {
 			strings.Repeat(strings.Repeat("x", 78)+"\r\n", lines) +
 			"\x1b]133;C\x07ok\r\n" + done + prompt
 		term, blocks := parse(t, input)
-		// The browser reads the buffer only for a C mark with no text.
 		if c := term.SemanticMarkers().Last(vt.MarkerCommandExecuted); c == nil || c.CapturedText != "" {
 			t.Fatalf("the C mark %d lines after B captured text, want none, so the browser reads the buffer", lines)
 		}

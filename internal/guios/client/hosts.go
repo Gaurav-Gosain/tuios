@@ -6,11 +6,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
-// The machines this machine's daemon links (tuios hosts). The daemon holds
-// one ssh link to each, and says how each stands: list-hosts, and the
-// host-changed event when a link moves. The app shows a host's sessions
-// through ConnectHost once its link is up.
-
 // HostReport is a linked machine as list-hosts reports it. Every field but
 // Host and Status may be empty: a link that never came up knows no version
 // and no load.

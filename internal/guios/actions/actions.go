@@ -114,14 +114,9 @@ var All = []Action{
 	{ID: "text.bigger", Title: "Bigger", Menu: "View", Keys: "CmdOrCtrl+="},
 	{ID: "text.smaller", Title: "Smaller", Menu: "View", Keys: "CmdOrCtrl+-"},
 	{ID: "text.reset", Title: "Actual size", Menu: "View", Keys: "CmdOrCtrl+0"},
-	// No shortcut until the user gives it one: a global shortcut takes its
-	// keys from every other app, as Control+` from VS Code's terminal.
 	{ID: "quickTerminal.toggle", Title: "Quick terminal", Menu: "View", Global: true},
 }
 
-// pcKeys are the defaults on Windows and Linux, where Control is the
-// terminal's: Control+T, D, W or R belong to the shell, so the shortcuts add
-// Shift, as Windows Terminal's do, or Alt; "" leaves an action without one.
 var pcKeys = map[string]string{
 	"settings.open":       "Ctrl+,",
 	"app.quitAll":         "",
@@ -222,7 +217,7 @@ func Glyphs(accel string) string {
 	}
 	parts := strings.Split(accel, "+")
 	key := parts[len(parts)-1]
-	if key == "" && len(parts) > 1 { // "CmdOrCtrl++"
+	if key == "" && len(parts) > 1 {
 		key = "+"
 	}
 	if runtime.GOOS != "darwin" {
@@ -267,8 +262,6 @@ func Glyphs(accel string) string {
 	return b.String()
 }
 
-// words writes an accelerator as Windows and Linux menus show it:
-// "Ctrl+Shift+D".
 func words(mods []string, key string) string {
 	var ctrl, alt, shift, super bool
 	for _, m := range mods {

@@ -9,18 +9,6 @@ import (
 	"strings"
 )
 
-// Reverting a hunk: taking one hunk of the diff against the base out of the
-// working file, so the file has the base's lines there again, and putting it
-// back. Unlike staging, this writes the working tree, and nothing else: the
-// index is not touched.
-//
-// The patch is the hunk reversed, built forward against the working file
-// (SelectionPatch with every change selected and unstage set, which builds a
-// selection reversed). Applied, it reverts the hunk. Applied reversed, it
-// puts the hunk back. git apply writes all of a patch or none of it, and
-// refuses when the file around the hunk is not as the patch expects, so
-// neither ever writes over an edit made in between.
-
 // Sum is a short digest of h's lines, which says whether a hunk read again
 // is the one a caller saw. Two hunks with the same header can differ in their
 // lines, so the header alone does not say it.

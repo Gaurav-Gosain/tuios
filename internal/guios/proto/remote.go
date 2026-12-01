@@ -1,19 +1,5 @@
 package proto
 
-// A remote client, the app or the CLI on another machine, reaches kerod
-// through one connection: an SSH or WSL session running `kero __bridge` on
-// the host, or one of kerod's network listeners (see package remote). It
-// opens with a Hello of kind "mux", which a MuxWelcome answers, then
-// carries streams (yamux): each stream is a connection as a local client
-// opens one to the socket, a control or an attach connection, starting
-// with its own Hello.
-//
-// The mux layer changes far less often than the protocol it carries, so
-// that a client still talks to a host of another protocol, to tell the
-// user so and to update it: MuxVersion is its version, and the host
-// streams (Hello kinds "host.restart" and "host.update") are answered
-// whatever the protocol.
-
 // MuxVersion is the version of the mux layer: a MuxWelcome of another
 // one ends the connection.
 const MuxVersion = 1

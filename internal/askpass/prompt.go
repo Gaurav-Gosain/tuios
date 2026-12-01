@@ -67,9 +67,6 @@ func Read(prompt string) Prompt {
 	return p
 }
 
-// subject finds the key file or the account in a prompt: the quoted path of
-// "Enter passphrase for key '/home/u/.ssh/id_ed25519'", the account of
-// "git@host's password", the target of "Password for 'https://host'".
 func subject(text, lower string) string {
 	if i := strings.Index(lower, "'s password"); i > 0 {
 		return unquote(text[:i])
@@ -79,15 +76,12 @@ func subject(text, lower string) string {
 		return ""
 	}
 	rest := text[i+len(" for "):]
-	// ssh names the key's type first: "PIN for ECDSA-SK key /k".
 	if j := strings.Index(rest, "key "); j >= 0 && !strings.ContainsAny(rest[:j], "'\"/") {
 		rest = rest[j+len("key "):]
 	}
 	return unquote(rest)
 }
 
-// unquote takes the quoted part of s when it has one, else s without the
-// punctuation around it.
 func unquote(s string) string {
 	s = strings.TrimSpace(s)
 	if q := strings.IndexAny(s, "'\""); q >= 0 {
@@ -110,7 +104,6 @@ func Tidy(s string) string {
 	return s
 }
 
-// credentialFlags are the flags whose value is a password or a token.
 var credentialFlags = []string{"--password", "--passwd", "--pass", "--passphrase", "--token", "--secret", "--api-key"}
 
 // MaskCommandLine joins a command line for the dialog with its credentials
@@ -120,8 +113,6 @@ var credentialFlags = []string{"--password", "--passwd", "--pass", "--passphrase
 func MaskCommandLine(args []string) string {
 	out := make([]string, len(args))
 	maskNext := false
-	// sshpass's own options come before the command it runs, whose -p is
-	// ssh's port.
 	sshpassOpts := len(args) > 0 && filepath.Base(args[0]) == "sshpass"
 	for i, a := range args {
 		if i > 0 && !maskNext && !strings.HasPrefix(a, "-") {
@@ -144,14 +135,8 @@ func MaskCommandLine(args []string) string {
 	return strings.Join(out, " ")
 }
 
-// urlUserinfo matches a URL's scheme and userinfo: the user, and the
-// password when there is one.
 var urlUserinfo = lazyre.New(`([A-Za-z][A-Za-z0-9+.-]*)://([^/?#@\s:]*)(:[^/?#@\s]*)?@`)
 
-// maskURLUserinfo replaces the password in every URL's userinfo in s:
-// https://user:TOKEN@host gives https://user:***@host. A userinfo with no
-// colon is a token in an http or https URL, https://TOKEN@host gives
-// https://***@host, and a user name in any other, so ssh://git@host stays.
 func maskURLUserinfo(s string) string {
 	if !strings.Contains(s, "@") {
 		return s

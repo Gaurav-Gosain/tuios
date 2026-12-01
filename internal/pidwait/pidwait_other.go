@@ -15,7 +15,6 @@ func wait(ctx context.Context, pid int) error {
 	return pollWait(ctx, pid, alive)
 }
 
-// alive reports whether a process has pid.
 func alive(pid int) bool {
 	p, err := os.FindProcess(pid)
 	return err == nil && p.Signal(syscall.Signal(0)) == nil

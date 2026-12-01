@@ -10,7 +10,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/testutil"
 )
 
-// numberedBody is n lines "line i", with the lines in at put in their place.
 func numberedBody(n int, at map[int]string) string {
 	var b strings.Builder
 	for i := 1; i <= n; i++ {
@@ -108,7 +107,6 @@ func TestRevertTakesOutOneHunkAndPutsItBack(t *testing.T) {
 		t.Error("a revert or an undo wrote the index")
 	}
 
-	// A patch whose file changed under it is refused, and writes nothing.
 	f := fileOf(t, read(), "a.go")
 	p, err := RevertPatch(f, &f.Hunks[0])
 	if err != nil {
@@ -123,7 +121,6 @@ func TestRevertTakesOutOneHunkAndPutsItBack(t *testing.T) {
 		t.Error("a refused revert wrote the file")
 	}
 
-	// The digest tells two hunks apart that share a header.
 	g := fileOf(t, read(), "a.go")
 	if g.Hunks[0].Header == f.Hunks[0].Header && g.Hunks[0].Sum() == f.Hunks[0].Sum() {
 		t.Error("a hunk with a new line has the same digest")

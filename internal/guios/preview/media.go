@@ -5,18 +5,13 @@ import (
 	"context"
 	"errors"
 	"image"
-	_ "image/jpeg" // ffmpeg's frames
+	_ "image/jpeg"
 	"math"
 	"strconv"
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
-
-// Films and sound: ffprobe says what a file holds, and ffmpeg reads one
-// frame at a time, which is all a preview shows; nothing plays. A film's
-// frame is read at a key frame first, which needs no decode of the frames
-// before it, so a seek costs one decode wherever it lands.
 
 // Facts are what a film or a sound file holds.
 type Facts struct {
@@ -37,15 +32,11 @@ type Facts struct {
 	Engine string
 }
 
-// nativeFacts and nativeFrame read a film with the platform's framework:
-// AVFoundation on macOS, set there when it is built in.
 var (
 	nativeFacts func(ctx context.Context, path string) (Facts, error)
 	nativeFrame func(ctx context.Context, path string, atMs int64, maxPx int) (image.Image, error)
 )
 
-// The film containers and the protocol ffmpeg may read: the open file and
-// no other, so a playlist named .mp4 cannot make it read other files.
 const (
 	mediaProtocols = "file"
 	mediaFormats   = "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mp3,flac,ogg,wav,aiff,aac,asf"
@@ -57,8 +48,6 @@ const (
 func MediaFacts(ctx context.Context, path string) (Facts, error) {
 	if nativeFacts != nil {
 		if f, err := nativeFacts(ctx, path); err == nil {
-			// AVFoundation leaves out tags an ID3 or FLAC tag holds, as
-			// an MP3's year: the file's own tags fill them in.
 			if ByName(path) == Audio {
 				if t, ok := tagFacts(path); ok {
 					for k, v := range t.Tags {
@@ -151,9 +140,6 @@ func Frame(ctx context.Context, path string, atMs int64, maxPx int) (image.Image
 		}
 		return nil, ErrNoTool("ffmpeg")
 	}
-	// Key frames first. A film with few has none past this point, so the
-	// next try decodes. The last frame of a film starts before its end,
-	// so the last try looks a second back.
 	for _, try := range []struct {
 		keys bool
 		back int64

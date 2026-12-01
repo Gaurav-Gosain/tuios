@@ -21,8 +21,6 @@ func IndexTree(ctx context.Context, path string) (string, error) {
 	defer tmp.remove()
 	index := filepath.Join(tmp.path, "index")
 	if !copyIndex(ctx, path, index) {
-		// No index yet, or an empty one: git refuses an empty file as an
-		// index, and with no file its tree is the empty tree.
 		_ = os.Remove(index)
 	}
 	out, err := runCtx(ctx, path, []string{"GIT_INDEX_FILE=" + index}, "write-tree")

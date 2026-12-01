@@ -14,7 +14,6 @@ const Polls = false
 func wait(ctx context.Context, pid int) error {
 	fd, err := unix.PidfdOpen(pid, unix.PIDFD_NONBLOCK)
 	if errors.Is(err, unix.EINVAL) {
-		// PIDFD_NONBLOCK came with Linux 5.10.
 		fd, err = unix.PidfdOpen(pid, 0)
 		if err == nil {
 			err = unix.SetNonblock(fd, true)
@@ -24,13 +23,10 @@ func wait(ctx context.Context, pid int) error {
 	case errors.Is(err, unix.ESRCH):
 		return ErrNotRunning
 	case errors.Is(err, unix.ENOSYS):
-		// A kernel before 5.3 has no pidfd.
 		return pollWait(ctx, pid, alive)
 	case err != nil:
 		return err
 	}
-	// On the runtime's poller the wait parks a goroutine, not a thread, and
-	// Close wakes it.
 	f := os.NewFile(uintptr(fd), "pidfd")
 	defer func() { _ = f.Close() }()
 	rc, err := f.SyscallConn()
@@ -53,7 +49,6 @@ func wait(ctx context.Context, pid int) error {
 	return nil
 }
 
-// alive reports whether a process has pid, a zombie included.
 func alive(pid int) bool {
 	err := unix.Kill(pid, 0)
 	return err == nil || errors.Is(err, unix.EPERM)
