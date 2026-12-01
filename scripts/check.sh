@@ -361,14 +361,36 @@ check_gopls() {
 	if [ -z "$mb" ]; then
 		mb=$(git merge-base "$base" HEAD 2>/dev/null) || return 0
 	fi
+	# Only a file with an added line can fail the gate, so a file the branch
+	# only deleted lines from is not checked. The files sort by path, so the
+	# files of one directory sit together.
 	while IFS= read -r f; do
 		[ -f "$f" ] && files+=("$f")
 	done < <({
-		git diff --name-only --diff-filter=d "$mb" -- '*.go'
+		git diff --numstat --no-renames --diff-filter=d "$mb" -- '*.go' | awk -F'\t' '$1 != "0" { print $3 }'
 		git ls-files --others --exclude-standard '*.go'
 	} | sort -u)
 	[ ${#files[@]} -eq 0 ] && return 0
-	out=$($GOPLS check "${files[@]}" 2>&1 | grep -v '^go: downloading ')
+	# One gopls check holds every package it was given in memory, and a branch
+	# that touches thousands of files ran the CI runner out of memory. gopls
+	# runs on batches of about gopls_batch files instead. A batch ends only
+	# between two directories, so a package is loaded once, unless its own
+	# directory is bigger than a batch.
+	local batch=() dir prev="" b=${gopls_batch:-200}
+	out=""
+	for f in "${files[@]}" ""; do
+		dir=${f%/*}
+		[ "$dir" = "$f" ] && dir=.
+		if [ -z "$f" ] || { [ ${#batch[@]} -ge "$b" ] && [ "$dir" != "$prev" ]; }; then
+			if [ ${#batch[@]} -gt 0 ]; then
+				out+=$($GOPLS check "${batch[@]}" 2>&1 | grep -v '^go: downloading ')$'\n'
+			fi
+			batch=()
+		fi
+		[ -n "$f" ] && batch+=("$f")
+		prev=$dir
+	done
+	out=$(grep -v '^$' <<<"$out")
 	[ -z "$out" ] && return 0
 	grep ' \[[a-z0-9,]*\]$' <<<"$out" >"$log_dir/gopls-other-platforms.log"
 	host=$(grep -v $'^\t' <<<"$out" | grep -v ' \[[a-z0-9,]*\]$' | sed "s|^$root/||")
