@@ -139,10 +139,6 @@ func BaseName(s string) string {
 	}
 	s = strings.TrimPrefix(path.Base(slashed(s)), "-")
 	lower := strings.ToLower(s)
-	// A native Windows binary's name carries ".exe". On Windows exe and argv[0]
-	// keep it, and so does comm on a host that names a process by its file.
-	// Kept, it would make "agy.exe" match no manifest's name and "node.exe" no
-	// exe_base, so a Windows agent would never be identified.
 	if before, ok := strings.CutSuffix(lower, ".exe"); ok {
 		return before
 	}

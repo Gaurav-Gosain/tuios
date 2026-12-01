@@ -30,9 +30,6 @@ func TestMatchExeGlob(t *testing.T) {
 		{"claude", "/usr/bin/claude", true},
 		{"claude", "/usr/bin/claude/inner", false},
 
-		// A Windows path matches with its backslashes and its mixed case, but
-		// ".exe" stays part of the name: a glob written for a Unix binary does
-		// not quietly claim a Windows one.
 		{"**/winget/links/agy.exe", `C:\Users\u\AppData\Local\Microsoft\WinGet\Links\agy.exe`, true},
 		{"**/bin/agy", `C:\Users\u\AppData\Local\Microsoft\WinGet\Links\agy.exe`, false},
 		{"**/bin/agy", "/home/u/.local/bin/agy.exe", false},
@@ -63,7 +60,6 @@ func TestBaseName(t *testing.T) {
 		{`C:\Users\u\AppData\Local\Microsoft\WinGet\Links\agy.exe`, "agy"},
 		{`C:\Program Files\nodejs\node.exe`, "node"},
 		{`C:\Users\u\AppData\Roaming\npm\node_modules\@openai\codex\bin\codex.js`, "codex"},
-		// Only a trailing ".exe" is a Windows binary's extension.
 		{"agy.exe.bak", "agy.exe.bak"},
 		{"", ""},
 	}

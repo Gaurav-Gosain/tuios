@@ -95,8 +95,6 @@ func TestForegroundReadsAConsoleTreeOnWindows(t *testing.T) {
 			t.Errorf("the walk under the root = %v, want the nested cmd at 1 and ping at 2", walked)
 		}
 
-		// Children of the root that are not on its console, each newer than
-		// the nested shell.
 		off := map[string]uint32{
 			"no console":           windows.DETACHED_PROCESS,
 			"a hidden console":     windows.CREATE_NO_WINDOW,
@@ -114,13 +112,6 @@ func TestForegroundReadsAConsoleTreeOnWindows(t *testing.T) {
 			}
 		}
 
-		// The positive half: a child on the root's console takes the pane. A
-		// process attaches to its console as it starts, after CreateProcess
-		// returns, and until then reads the pid of the process that created
-		// it as its host, so the pane is read until it settles. The children
-		// above are read at once: the root has attached by now, and a child
-		// reads this process's pid, then none or a console of its own, never
-		// the root's.
 		child := startChildOf(t, root, 0)
 		pid := child.Process.Pid
 		waitLeaderIs(t, root, pid)
@@ -130,8 +121,6 @@ func TestForegroundReadsAConsoleTreeOnWindows(t *testing.T) {
 		}
 		probe := func(p int) procProbe { return probeProcess(table, p) }
 
-		// The same pid in a table that gives it another creation time is
-		// another process: one that took the pid after the snapshot.
 		reused := procTable{procs: maps.Clone(table.procs), children: table.children}
 		row := reused.procs[pid]
 		row.created++
@@ -143,9 +132,6 @@ func TestForegroundReadsAConsoleTreeOnWindows(t *testing.T) {
 			t.Errorf("a pid listed with another creation time reads as %+v, want nothing", info)
 		}
 
-		// Once the child exits, the table read while it ran still lists it,
-		// and the probe passes over it: first while a handle keeps its
-		// process object, then once no process has its pid.
 		held, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid))
 		if err != nil {
 			t.Fatalf("open %d: %v", pid, err)
@@ -287,7 +273,6 @@ func BenchmarkProcessTableRead(b *testing.B) {
 	b.ReportMetric(float64(len(table.procs)), "procs")
 }
 
-// freshTable makes the next currentProcTable read the table again.
 func freshTable(t *testing.T) {
 	t.Helper()
 	processTable.Lock()
@@ -295,9 +280,6 @@ func freshTable(t *testing.T) {
 	processTable.Unlock()
 }
 
-// openConsolePane opens a pane on a pseudo console running argv, as the
-// daemon opens one, and returns its root pid. The pane and every process
-// under it are killed when the test ends.
 func openConsolePane(t *testing.T, argv ...string) int {
 	t.Helper()
 	pty, cmd, err := ptyspawn.Spawn(80, 24, func() *exec.Cmd { return exec.Command(argv[0], argv[1:]...) }, nil)
@@ -305,11 +287,6 @@ func openConsolePane(t *testing.T, argv ...string) int {
 		t.Fatalf("Spawn %q: %v", argv, err)
 	}
 	root := cmd.Process.Pid
-	// The pane blocks once its output is not read. It is read, and a host
-	// that asks for the terminal's attributes answered as tuios's emulator
-	// would, through copies of the pipe handles that the reader closes
-	// itself: closing the pane closes its own handles, and closing a handle
-	// a read still waits on is an invalid handle under strict handle checks.
 	pipes, ok := pty.(interface {
 		InPipeWriteFd() uintptr
 		OutPipeReadFd() uintptr
@@ -349,8 +326,6 @@ func openConsolePane(t *testing.T, argv ...string) int {
 	return root
 }
 
-// dupHandle is a copy of handle h of this process, for a goroutine to use and
-// close on its own.
 func dupHandle(t *testing.T, h uintptr) windows.Handle {
 	t.Helper()
 	self := windows.CurrentProcess()
@@ -361,8 +336,6 @@ func dupHandle(t *testing.T, h uintptr) windows.Handle {
 	return dup
 }
 
-// startChildOf starts a ping as a child of parent, with the creation flags
-// given. It is killed when the test ends.
 func startChildOf(t *testing.T, parent int, flags uint32) *exec.Cmd {
 	t.Helper()
 	h, err := windows.OpenProcess(windows.PROCESS_CREATE_PROCESS|windows.PROCESS_DUP_HANDLE, false, uint32(parent))
@@ -386,8 +359,6 @@ func startChildOf(t *testing.T, parent int, flags uint32) *exec.Cmd {
 	return cmd
 }
 
-// waitLeader waits until the leader of the pane whose root is root is a
-// process named name, and returns it.
 func waitLeader(t *testing.T, root int, name string) int {
 	t.Helper()
 	deadline := time.Now().Add(15 * time.Second)
@@ -403,7 +374,6 @@ func waitLeader(t *testing.T, root int, name string) int {
 	return 0
 }
 
-// waitLeaderIs waits until pid leads the pane whose root is root.
 func waitLeaderIs(t *testing.T, root, pid int) {
 	t.Helper()
 	deadline := time.Now().Add(15 * time.Second)
@@ -418,8 +388,6 @@ func waitLeaderIs(t *testing.T, root, pid int) {
 	t.Fatalf("with a child on the root's console (%d), the leader = %d, %v; want that child", pid, got, ok)
 }
 
-// waitPidFreed waits until the process table listed under pid is gone: no
-// process has the pid, or another process has taken it.
 func waitPidFreed(t *testing.T, table procTable, pid int) {
 	t.Helper()
 	gone := func() bool {
@@ -440,10 +408,6 @@ func waitPidFreed(t *testing.T, table procTable, pid int) {
 	}
 }
 
-// waitSameConsole waits until pid is attached to the console root is. A
-// process attaches as it starts, after CreateProcess returns, and until then
-// reads the pid of the process that created it as its host. This process
-// creates both here, so the host they share must be a console host.
 func waitSameConsole(t *testing.T, root, pid int) {
 	t.Helper()
 	deadline := time.Now().Add(15 * time.Second)
@@ -463,10 +427,6 @@ func waitSameConsole(t *testing.T, root, pid int) {
 	}
 }
 
-// waitDetached waits until root is attached to its console and pid, started
-// with no console, reads none. Until they attach, both read this process,
-// which created them, as their host, and the child reads as on the root's
-// console.
 func waitDetached(t *testing.T, root, pid int) {
 	t.Helper()
 	deadline := time.Now().Add(15 * time.Second)
@@ -487,9 +447,6 @@ func waitDetached(t *testing.T, root, pid int) {
 	}
 }
 
-// attached is whether p reads a console host: a conhost.exe or
-// OpenConsole.exe the table lists, and not this process, whose pid a process
-// it started reads until it attaches.
 func attached(table procTable, p procProbe) bool {
 	if !p.consoleKnown || p.console == 0 || p.console == os.Getpid() {
 		return false

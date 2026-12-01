@@ -32,8 +32,6 @@ func readPaneForeground(pty *PTY, shell string, full bool) paneForeground {
 	if !ok || pgid <= 0 {
 		return fg
 	}
-	// On Windows the leader is a pid and not a group, and a client would
-	// signal it as one.
 	if foregroundIsGroup {
 		fg.pgid = pgid
 	}
@@ -67,8 +65,6 @@ func readPaneForeground(pty *PTY, shell string, full bool) paneForeground {
 	case pgid != fg.shellPID, len(procs) > 1, foregroundCommand(leader, true, shell) != "":
 		fg.state = foregroundProgramState
 	case !foregroundIsGroup:
-		// On Windows a shell with no console child is often busy all the
-		// same, so the shell alone is not a prompt.
 	default:
 		fg.state = foregroundShell
 	}

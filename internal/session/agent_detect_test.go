@@ -125,24 +125,19 @@ func fakeResolver(table map[string]fakeProc) func(string) (foregroundInfo, bool)
 	}
 }
 
-// treeProc is one process of a table a leader test builds: its row, and what
-// probing it reads.
 type treeProc struct {
 	row   tableProc
 	probe procProbe
 }
 
-// onConsole is a running process attached to the console host host.
 func onConsole(host int) procProbe {
 	return procProbe{readable: true, alive: true, console: host, consoleKnown: true}
 }
 
-// winProc is a treeProc running on console 5, the pane's in these tests.
 func winProc(pid, ppid int, created int64, name string) treeProc {
 	return treeProc{tableProc{pid: pid, ppid: ppid, created: created, name: name}, onConsole(5)}
 }
 
-// with is p with what probing it reads replaced.
 func (p treeProc) with(probe procProbe) treeProc { p.probe = probe; return p }
 
 // TestConsoleLeader checks the rules that pick a Windows pane's foreground

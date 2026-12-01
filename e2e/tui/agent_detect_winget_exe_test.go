@@ -9,8 +9,6 @@ import (
 	"time"
 )
 
-// agyScript is the agent's side of the stand-in: it waits for a line from the
-// test, so the process stays in the pane's foreground until then.
 const agyScript = `#!/bin/sh
 read -r _
 exit 0
@@ -119,8 +117,6 @@ func TestAnAgyExeInWingetLinksIsAntigravity(t *testing.T) {
 		t.Errorf("ASSERTION: the antigravity manifest did not match on comm=agy (matched %v, rule %q, reason %q)", m.Matched, m.Rule, m.Reason)
 	}
 
-	// The same binary outside winget's folder. The script exits on a line,
-	// and the shell starts the copy.
 	if out, err := tuiosCLI(t, base, "send-text", "-s", session, "-w", "0", "\n"); err != nil {
 		t.Fatalf("end agy.exe: %v\n%s", err, out)
 	}
@@ -135,9 +131,6 @@ func TestAnAgyExeInWingetLinksIsAntigravity(t *testing.T) {
 	if out, err := tuiosCLI(t, base, "send-text", "-s", session, "-w", "0", other+" "+script+"\n"); err != nil {
 		t.Fatalf("start tools/agy.exe: %v\n%s", err, out)
 	}
-	// The pane keeps the label of the program before until the detector has
-	// read the new one, so the wait is for the new process and the label
-	// both. A detector that takes the name alone keeps antigravity and fails.
 	waitUntil(t, "the pane runs agy.exe from tools and leaves antigravity", 20*time.Second, func() (bool, string) {
 		if ok, out := explain(); !ok {
 			return false, out
