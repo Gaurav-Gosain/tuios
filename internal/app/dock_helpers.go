@@ -153,8 +153,6 @@ func (m *OS) paneTabTitle(w *terminal.Window) string {
 	}
 	name := paneName(w, &m.Settings)
 	if m.windowUnwatched(w) {
-		// The listing's title stands even when empty: the local one is the
-		// last a state push gave, and a cleared title never comes back on it.
 		if t, ok := m.daemonWindowTitle(w.ID); ok {
 			name = ""
 			if !isDefaultTitle(t, w.ID) {
@@ -227,7 +225,6 @@ func (m *OS) workspacePillHidesName(n int) bool {
 	if format == "" || strings.Contains(format, "{name}") {
 		return false
 	}
-	// {label} shows the given name whenever the workspace has one.
 	if strings.Contains(format, "{label}") {
 		if given := printableTitle(m.workspaceGivenName(n)); given != "" && given == m.workspaceTabLabel(n) {
 			return false

@@ -85,16 +85,12 @@ func TestWorkspaceTabFollowsPaneTitle(t *testing.T) {
 	})
 	saveFrame(t, term, "workspace-tab-title-cleared")
 
-	// {label}: the same panes through the other placeholder.
 	saveConfigLikeAnEditor(t, base, "[appearance]\ndock_workspace_tab_format = \"{index} {label}\"\n")
 
-	// An unnamed workspace with no OSC 1 name: the label is the title, from a
-	// pane out of view.
 	sendIconPane(t, base, far, `printf '\033]2;farthree\007'`)
 	waitIconDock(t, term, "ASSERTION: {label} on an unnamed workspace shows its pane's title", func(s tuitest.Screen) bool { return dockCellOK(s, "2 farthree") })
 	waitIconDock(t, term, "ASSERTION: {label} on the workspace in view shows the focused pane's title", func(s tuitest.Screen) bool { return dockCellOK(s, "1 homeone") })
 
-	// The OSC 1 name beats the title.
 	sendIconPane(t, base, far, `printf '\033]1;farlabel\007'`)
 	waitIconDock(t, term, "ASSERTION: {label} shows the OSC 1 name over the title", func(s tuitest.Screen) bool {
 		return dockCellOK(s, "2 farlabel") && !dockCellOK(s, "farthree")
@@ -107,7 +103,6 @@ func TestWorkspaceTabFollowsPaneTitle(t *testing.T) {
 		return dockCellOK(s, "2 farlabel") && !dockCellOK(s, "farfour"), term.Snapshot()
 	})
 
-	// A name given to the pane beats its OSC 1 name.
 	if out, err := tuiosCLI(t, base, "set-window", "-s", wsIconSession, "-w", far, "--name", "farpane"); err != nil {
 		t.Fatalf("name the far pane: %v\n%s", err, out)
 	}
@@ -115,8 +110,6 @@ func TestWorkspaceTabFollowsPaneTitle(t *testing.T) {
 		return dockCellOK(s, "2 farpane") && !dockCellOK(s, "farlabel")
 	})
 
-	// The workspace's name beats them all, and clearing it gives the pane's
-	// name back.
 	if out, err := tuiosCLI(t, base, "set-workspace-name", "-s", wsIconSession, "2", "api"); err != nil {
 		t.Fatalf("name workspace 2: %v\n%s", err, out)
 	}
@@ -131,8 +124,6 @@ func TestWorkspaceTabFollowsPaneTitle(t *testing.T) {
 		return dockCellOK(s, "2 farpane") && !dockCellOK(s, "2 api")
 	})
 
-	// With the pane's name cleared the OSC 1 name is back, with that cleared
-	// the title, and with no title the number stands alone.
 	if out, err := tuiosCLI(t, base, "set-window", "-s", wsIconSession, "-w", far, "--name", ""); err != nil {
 		t.Fatalf("clear the far pane's name: %v\n%s", err, out)
 	}
