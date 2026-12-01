@@ -190,13 +190,10 @@ func TestAPaneReportsThroughTheVerbsThatNameNoPane(t *testing.T) {
 			t.Fatalf("%s is not a self report that names no pane", verb)
 		}
 	}
-	// The last is no grant at all, which still reports about itself.
 	for _, grants := range [][]string{{"read"}, {"read", "write", "fan"}, {}} {
 		d.manager.SetPanePermissions(config.ResolvedPermissions{Strict: true, Grants: grants})
 		c := dialVerb(t, sp)
 		for _, verb := range verbs {
-			// No params: the handler refuses them as invalid, after the
-			// grants let the call through. Nothing is reported or asked.
 			resp := callP(c, t, verb, nil)
 			e, _ := resp["error"].(map[string]any)
 			if msg, _ := e["message"].(string); !strings.Contains(msg, "harness") {
