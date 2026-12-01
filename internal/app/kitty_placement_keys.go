@@ -10,10 +10,11 @@ type placementKey struct {
 	host, slot uint32
 }
 
+const placementStride uint32 = 64
+
 const (
-	placementStride       uint32 = 64
-	maxPlacementsPerImage        = 256
-	maxPlacementsPerPane         = 4096
+	maxPlacementsPerImage = 256
+	maxPlacementsPerPane  = 4096
 )
 
 type placementIndex struct {
