@@ -36,6 +36,9 @@ func handleNavigatorInput(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	}
 	switch key {
 	case "esc", "q":
+		if key == "esc" && o.NavigatorClearMark() {
+			return o, nil
+		}
 		if key == "esc" && o.NavigatorQuery() != "" {
 			o.NavigatorSetQuery("")
 			return o, nil
@@ -54,6 +57,12 @@ func handleNavigatorInput(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.NavigatorToggle()
 	case "v":
 		o.NavigatorCycleLayout()
+	case "m":
+		o.NavigatorMark()
+	case "p":
+		return o, o.NavigatorMoveMarked()
+	case "u":
+		return o, o.NavigatorUndo()
 	}
 	return o, nil
 }
