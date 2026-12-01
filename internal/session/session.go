@@ -1080,6 +1080,7 @@ type PTY struct {
 	largeSlot                chan struct{}
 	largeSlotOnce            sync.Once
 	largeSince               atomic.Int64
+	inputMu                  sync.Mutex
 	deliveryHold             deliveryHold
 	sessionID                string
 	home                     atomic.Pointer[Session]
@@ -3733,11 +3734,14 @@ func (p *PTY) unsubscribe(clientID string, only *ptySubscriber) int64 {
 // Input of more than largeFrame bytes, such as a paste, takes the pane's one
 // slot for a large write. A second large write waits for the slot, so large
 // writes into a pane that reads go in one after another, however many queue.
-// It is refused with errPaneInputBusy once the write holding the slot has
-// held it longer than paneWriteWait: the pane is not reading. The clock is
-// the holder's, not the waiter's, so a write queued behind several others
-// into a pane that reads slowly is not taken for one into a pane that does
-// not read. A pane whose program does not read its input blocks the write,
+// It is refused with errPaneInputBusy once the pane has taken no part of the
+// write holding the slot for paneWriteWait: the pane is not reading. The
+// holder goes in largeFrame bytes at a time and the clock restarts after
+// each, so a write into a pane that reads slowly may take longer than
+// paneWriteWait in all. The clock is the holder's, not the waiter's, so a
+// write queued behind several others into a pane that reads slowly is not
+// taken for one into a pane that does not read either. inputMu keeps each
+// write whole, so input typed during a paste waits for the end of it. A pane whose program does not read its input blocks the write,
 // and the write holds the input's memory while it waits, so one waiting
 // write per pane bounds that memory to the largest input, 16 MiB, for each
 // pane, plus the writes waiting for the slot, each until the pane has not
@@ -3767,7 +3771,21 @@ func (p *PTY) writeNow(data []byte) (int, error) {
 	if s := p.owner(); s != nil {
 		s.noteActivity()
 	}
-	return p.pty.Write(data)
+	p.inputMu.Lock()
+	defer p.inputMu.Unlock()
+	if len(data) <= largeFrame {
+		return p.pty.Write(data)
+	}
+	written := 0
+	for written < len(data) {
+		n, err := p.pty.Write(data[written:min(written+largeFrame, len(data))])
+		written += n
+		if err != nil {
+			return written, err
+		}
+		p.largeSince.Store(time.Now().UnixNano())
+	}
+	return written, nil
 }
 
 var paneWriteWait = 5 * time.Second

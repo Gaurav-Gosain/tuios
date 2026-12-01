@@ -608,6 +608,10 @@ func (s *slowPane) Resize(int, int) error    { return nil }
 //     writes hold memory without bound.
 //  3. A write that arrives after the holder has waited past paneWriteWait
 //     waits again instead of being refused at once.
+//  4. A write behind a holder that takes longer than paneWriteWait in all,
+//     into a pane that reads all the while, is refused. The slot timed the
+//     whole write, so on a loaded runner a 1 MiB send-text into cat took
+//     over five seconds and the writes queued behind it were refused.
 func TestLargeWriteWaitIsTimedFromTheHolder(t *testing.T) {
 	old := paneWriteWait
 	paneWriteWait = time.Second
@@ -625,6 +629,23 @@ func TestLargeWriteWaitIsTimedFromTheHolder(t *testing.T) {
 			for i := range 4 {
 				if err := <-errs; err != nil {
 					t.Errorf("write %d of 4 into a pane that reads: %v", i+1, err)
+				}
+			}
+		})
+	})
+
+	t.Run("a long write into a pane that reads keeps the slot", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			p := &PTY{pty: &slowPane{read: 600 * time.Millisecond, closed: make(chan struct{})}}
+			defer func() { _ = p.pty.Close() }()
+			long := make([]byte, 4*largeFrame)
+			errs := make(chan error, 2)
+			go func() { _, err := p.Write(long); errs <- err }()
+			synctest.Wait()
+			go func() { _, err := p.Write(data); errs <- err }()
+			for i := range 2 {
+				if err := <-errs; err != nil {
+					t.Errorf("write %d of 2 into a pane that reads: %v", i+1, err)
 				}
 			}
 		})
