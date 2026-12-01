@@ -14,26 +14,17 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// Copies between machines, as tuios cp makes them: the Files tab starts
-// them, and the sidebar's Transfers section shows them, with their
-// progress, until the person clears the ones that ended. This machine's
-// daemon runs every copy and follows it across a dropped link.
-
-// transfers is what the app knows of the copies: the daemon's list, newest
-// first, and the ids whose end the app already told.
 type transfers struct {
 	rows  []client.Transfer
 	told  map[string]bool
-	known bool // the list came once: copies that ended before are not told
+	known bool
 }
 
-// watchTransfers follows the copies of this machine's daemon.
 func (a *App) watchTransfers(cl *client.Client) {
 	cl.WatchTransfers(func() { a.update(a.refreshTransfers) })
 	a.refreshTransfers()
 }
 
-// refreshTransfers reads the copies again, off the main thread.
 func (a *App) refreshTransfers() {
 	cl := a.local().cl
 	if cl == nil {
@@ -48,8 +39,6 @@ func (a *App) refreshTransfers() {
 	}()
 }
 
-// applyTransfers takes the daemon's list, and tells each copy that ended
-// since the last one.
 func (a *App) applyTransfers(rows []client.Transfer) {
 	t := &a.xfer
 	if t.told == nil {
@@ -78,8 +67,6 @@ func transferEnded(state string) bool {
 	return state == "done" || state == "failed" || state == "cancelled"
 }
 
-// transferPlace names a machine of a copy: the host, "This computer" for
-// this one.
 func transferPlace(host string) string {
 	if host == "" {
 		return locales.HostThisComputer()
@@ -87,8 +74,6 @@ func transferPlace(host string) string {
 	return host
 }
 
-// copyTo copies a file or folder of a host to another machine's receive
-// folder (its ~/Downloads/tuios, unless its owner set files_roots).
 func (a *App) copyTo(from *host, src string, to *host) {
 	cl := a.local().cl
 	if cl == nil {
@@ -110,7 +95,6 @@ func (a *App) copyTo(from *host, src string, to *host) {
 	}()
 }
 
-// copyMenu adds to a file's menu a Copy to item for each other machine.
 func (a *App) copyMenu(m *ui.Menu, from *host, src string) {
 	if len(a.hosts) < 2 {
 		return
@@ -128,7 +112,6 @@ func (a *App) copyMenu(m *ui.Menu, from *host, src string) {
 	}
 }
 
-// transfersSection is the sidebar's list of copies, while there are any.
 func (a *App) transfersSection(c *ui.Context, pal *palette) {
 	rows := a.xfer.rows
 	if len(rows) == 0 {
@@ -170,8 +153,6 @@ func (a *App) transfersSection(c *ui.Context, pal *palette) {
 	}
 }
 
-// transferRow is one copy: its name, where it goes, its progress, and a
-// button that stops it while it runs.
 func (a *App) transferRow(c *ui.Context, pal *palette, r client.Transfer) {
 	row := ui.Column(c.Key("xfer-"+r.ID)).Padding(5, 8, 6, rowInset).Gap(4).Radius(8)
 	hovered := row.Hovered()
@@ -206,7 +187,6 @@ func (a *App) transferRow(c *ui.Context, pal *palette, r client.Transfer) {
 	})
 }
 
-// transferState says in a word or a number how a copy stands.
 func (a *App) transferState(r client.Transfer) string {
 	switch r.State {
 	case "running":

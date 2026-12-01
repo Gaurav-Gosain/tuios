@@ -12,16 +12,8 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// Markdown in the cockpit: internal/markdown reads the text into blocks and
-// runs, and this draws them with the app's type, the GPUI rewrite's look:
-// headings by weight and size, lists with hanging marks, quotes on a bar,
-// code on its own ground with its language and a copy button, highlighted
-// by internal/diffview, and tables with a ruled header.
-
-// mdBody is the body text's size.
 const mdBody = fsProse
 
-// markdownView draws blocks.
 func (a *App) markdownView(c *ui.Context, pal *palette, blocks []markdown.Block, mono string) {
 	ui.Column(c).Gap(10).AlignItems(ui.Stretch).Children(func() {
 		for i := range blocks {
@@ -30,7 +22,6 @@ func (a *App) markdownView(c *ui.Context, pal *palette, blocks []markdown.Block,
 	})
 }
 
-// mdRuns are a paragraph's runs as spans.
 func mdRuns(pal *palette, src string, mono string, size float32) []ui.Span {
 	runs := inlineRuns(src)
 	out := make([]ui.Span, 0, len(runs))
@@ -68,15 +59,6 @@ func mdRuns(pal *palette, src string, mono string, size float32) []ui.Span {
 	return out
 }
 
-// chipGap keeps a code span's chip off the text beside it. MyGo draws a
-// span's rounded Background a little wider than its glyphs, by
-// min(size*0.22, Radius) on each side, and lays the span out as if it were
-// not: the chip covered most of the space before and after it ("in`x`and").
-// The gap is an inline object as wide as that overhang, on the chip's side
-// of the neighbour. Its rune is a zero width space where the neighbour is a
-// space, so the line still breaks there, and a word joiner where it is
-// not, so a chip and its punctuation stay on one line. copyThread drops
-// both runes again.
 func chipGap(space bool, chip ui.Span) ui.Span {
 	r := "\u2060"
 	if space {
@@ -85,8 +67,6 @@ func chipGap(space bool, chip ui.Span) ui.Span {
 	return ui.Span{Text: r, ObjectWidth: min(chip.Size*0.22, chip.Radius)}
 }
 
-// copyThread is the thread's copy: the selected parts of its paragraphs,
-// one a line, as MyGo copies them, without chipGap's runes.
 func copyThread(parts []ui.SelectedText) transfer.Data {
 	var b strings.Builder
 	for i, p := range parts {
@@ -104,7 +84,6 @@ func copyThread(parts []ui.SelectedText) transfer.Data {
 	return transfer.TextData(b.String())
 }
 
-// mdBlock draws one block.
 func (a *App) mdBlock(c *ui.Context, pal *palette, b *markdown.Block, mono string, depth int) {
 	switch b.Kind {
 	case markdown.Paragraph:
@@ -117,7 +96,6 @@ func (a *App) mdBlock(c *ui.Context, pal *palette, b *markdown.Block, mono strin
 		ui.Column(c).Gap(6).Margin(6, 0, 2, 0).Children(func() {
 			ui.RichText(c, mdRuns(pal, b.Text, mono, size)...).FontSize(size).FontWeight(wSemibold).LineHeight(1.3)
 			if b.Level <= 2 {
-				// GitHub's rule under the two top levels.
 				ui.Box(c).Height(1).Background(pal.divider)
 			}
 		})
@@ -141,7 +119,6 @@ func (a *App) mdBlock(c *ui.Context, pal *palette, b *markdown.Block, mono strin
 	}
 }
 
-// mdItem is a list item: its mark hangs left of its blocks.
 func (a *App) mdItem(c *ui.Context, pal *palette, b *markdown.Block, mono string, depth int) {
 	ui.Row(c).Gap(8).AlignItems(ui.Start).Children(func() {
 		mark := "•"
@@ -166,8 +143,6 @@ func (a *App) mdItem(c *ui.Context, pal *palette, b *markdown.Block, mono string
 	})
 }
 
-// codeBlock is fenced code: its language, a copy button, the lines
-// highlighted, scrolled sideways rather than wrapped.
 func (a *App) codeBlock(c *ui.Context, pal *palette, b *markdown.Block, mono string) {
 	syn := a.syntaxColors(c, pal)
 	spans := cachedSpans(b, func() [][]diffview.Span { return diffview.HighlightLang(b.Lang, b.Lines) })
@@ -203,8 +178,6 @@ func (a *App) codeBlock(c *ui.Context, pal *palette, b *markdown.Block, mono str
 	})
 }
 
-// mdTable is a pipe table: a bold header over a rule, cells aligned as
-// written.
 func (a *App) mdTable(c *ui.Context, pal *palette, b *markdown.Block, mono string) {
 	align := func(i int) ui.Align {
 		if i < len(b.Align) {
@@ -241,10 +214,6 @@ func (a *App) mdTable(c *ui.Context, pal *palette, b *markdown.Block, mono strin
 	})
 }
 
-// The caches keep what a frame would otherwise work out again on every
-// frame of a scroll: a paragraph's runs by its source, and a code block's or
-// a hunk's highlighting by the block. They are dropped whole once they grow
-// past their bound.
 var (
 	runsCache  = map[string][]markdown.Run{}
 	spansCache = map[any][][]diffview.Span{}

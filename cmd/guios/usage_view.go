@@ -16,26 +16,15 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// The resource views draw the sampler's readings (usage.go) in the app's
-// type: a figure beside a sparkline of its last minute, kero's quiet
-// grounds, the accent for CPU and the attention orange for memory.
-
-// sparkline draws s as a line over a soft area, w by h, scaled to top (the
-// largest reading when top is 0).
 func sparkline(c *ui.Context, key string, s series, top float32, col ui.Color, w, h float32) ui.Element {
 	box := ui.Box(c.Key(key)).Height(h).Shrink(0).Unselectable()
 	if w > 0 {
 		box.Width(w)
 	}
-	// A trend only once it has one: a flat line on its ground read as a
-	// broken chart (polish wave 1, item 8), as it did in the agents view's
-	// figures (usageFigure). The figure beside it says the value.
 	if !moves(s) {
 		return box
 	}
 	if top <= 0 {
-		// A figure with no top of its own, as memory: its peak sits at
-		// three quarters of the height, so a steady figure reads as a line.
 		top = slices.Max(s) * 4 / 3
 	}
 	top = max(top, 1e-6)
@@ -43,8 +32,6 @@ func sparkline(c *ui.Context, key string, s series, top float32, col ui.Color, w
 	xs := make([]float32, n)
 	ys := make([]float32, n)
 	for i, v := range s {
-		// The readings so far across the whole width, the newest at the
-		// right edge.
 		xs[i] = float32(i) / float32(max(n-1, 1))
 		ys[i] = min(v/top, 1)*0.9 + 0.05
 	}
@@ -56,9 +43,6 @@ func sparkline(c *ui.Context, key string, s series, top float32, col ui.Color, w
 	return box
 }
 
-// trendline is a small line of a figure's readings over a hairline
-// baseline, with no fill and no ground, so that it does not read as a
-// progress bar (council round 1, visual 25).
 func trendline(c *ui.Context, pal *palette, key string, s series, top float32, w, h float32) ui.Element {
 	box := ui.Box(c.Key(key)).Size(w, h).Shrink(0).Unselectable()
 	if top <= 0 && len(s) > 0 {
@@ -85,8 +69,6 @@ func trendline(c *ui.Context, pal *palette, key string, s series, top float32, w
 	return box
 }
 
-// moves tells that a series has three readings or more that differ by
-// more than a hair: a trend worth a line.
 func moves(s series) bool {
 	if len(s) < 3 {
 		return false
@@ -95,7 +77,6 @@ func moves(s series) bool {
 	return hi-lo > max(hi*0.02, 1e-3)
 }
 
-// meter draws a fraction as a short bar.
 func meter(c *ui.Context, pal *palette, frac float64, col ui.Color, w float32) {
 	frac = min(max(frac, 0), 1)
 	ui.Box(c).Size(w, 5).Shrink(0).Radius(rChip).Background(pal.divider).Children(func() {
@@ -103,13 +84,9 @@ func meter(c *ui.Context, pal *palette, frac float64, col ui.Color, w float32) {
 	})
 }
 
-// usageFigure is a label, a sparkline and its figure, on one line.
 func usageFigure(c *ui.Context, pal *palette, key, label string, s series, top float32, figure string) {
 	ui.Row(c.Key(key)).Gap(7).AlignItems(ui.Center).Shrink(0).Children(func() {
 		ui.Text(c, label).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine()
-		// A trend only once it has one: a flat line on its baseline read
-		// as a blank, "CPU ___ 0%" (council round 2, S4). Until then the
-		// label and the value say it.
 		if moves(s) {
 			trendline(c, pal, "spark", s, top, 32, 14)
 		}
@@ -117,8 +94,6 @@ func usageFigure(c *ui.Context, pal *palette, key, label string, s series, top f
 	})
 }
 
-// agentUsage is the selected agent's line in the agents view: its pane's
-// CPU and memory, and the context and cost its harness reports.
 func (a *App) agentUsage(c *ui.Context, pal *palette, ag client.Agent) {
 	var pu *paneUsage
 	if u := a.usage; u != nil && ag.Host == "" {
@@ -132,8 +107,6 @@ func (a *App) agentUsage(c *ui.Context, pal *palette, ag client.Agent) {
 	ui.Row(c.Key("usage")).GapX(18).GapY(6).AlignItems(ui.Center).Margin(6, 0, 0, 0).Wrap().Children(func() {
 		if pu != nil {
 			usageFigure(c, pal, "cpu", locales.UsageCPU(), pu.cpu, 100, cpuText(pu.cpuNow))
-			// Memory on one scale for every agent: 256 MB, or more for
-			// one that went past it. A flat 7 MB is a low line.
 			usageFigure(c, pal, "mem", locales.UsageMemory(), pu.mem, max(256, slices.Max(append(series{0}, pu.mem...))), bytesText(pu.rss))
 		}
 		if hasCtx {
@@ -156,7 +129,6 @@ func (a *App) agentUsage(c *ui.Context, pal *palette, ag client.Agent) {
 	})
 }
 
-// metaPercent reads a meta value such as "42%".
 func metaPercent(v any) (float64, bool) {
 	s, ok := v.(string)
 	if !ok {
@@ -166,14 +138,11 @@ func metaPercent(v any) (float64, bool) {
 	return f, err == nil
 }
 
-// toggleUsage shows or hides the sidebar's usage panel.
 func (a *App) toggleUsage() {
 	a.usageOpen = !a.usageOpen
 	a.syncUsage()
 }
 
-// usagePanel is the sidebar's usage panel: this machine's load and memory,
-// the linked hosts' load, and the shown session's panes by CPU.
 func (a *App) usagePanel(c *ui.Context, pal *palette) {
 	if !a.usageOpen {
 		return
@@ -201,15 +170,11 @@ func (a *App) usagePanel(c *ui.Context, pal *palette) {
 		case !u.supported:
 			ui.Text(c, locales.UsageNotSupported()).FontSize(fsSmall).TextColor(pal.textFaint).LineHeight(1.4)
 		}
-		// This machine.
 		ui.Text(c, locales.UsageMachine()).FontSize(fsSmall).TextColor(pal.textFaint)
 		if u.loadOK && u.cores > 0 {
-			// The run queue as it is, and the cores it runs on: "141 %"
-			// read as more than the machine has.
 			usageRow(c, pal, "load", locales.UsageLoad(), u.load, 100, pal.accent, strconv.FormatFloat(u.load1, 'f', 1, 64), locales.UsageOfCores(u.cores))
 		}
 		usageRow(c, pal, "mem", locales.UsageMemory(), u.mem, 100, pal.attention, strconv.Itoa(int(u.memPct+0.5))+"%", "")
-		// The linked hosts.
 		if len(u.hosts) > 0 {
 			ui.Text(c, locales.UsageHosts()).FontSize(fsSmall).TextColor(pal.textFaint).Margin(4, 0, 0, 0)
 			for _, h := range u.hosts {
@@ -225,7 +190,6 @@ func (a *App) usagePanel(c *ui.Context, pal *palette) {
 				})
 			}
 		}
-		// The shown session's panes, the busiest first.
 		s := a.workSession()
 		if s == nil || !u.supported {
 			return
@@ -270,8 +234,6 @@ func (a *App) usagePanel(c *ui.Context, pal *palette) {
 	})
 }
 
-// usageRow is one of the machine's figures: a label, a sparkline that takes
-// the room, the figure and a note.
 func usageRow(c *ui.Context, pal *palette, key, label string, s series, top float32, col ui.Color, figure, note string) {
 	ui.Row(c.Key(key)).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, label).FontSize(fsBody).TextColor(pal.text).Width(58).SingleLine()

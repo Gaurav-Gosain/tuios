@@ -12,34 +12,21 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// Films show a frame at a time, as the TUI's quick look does: no playback,
-// which would cost a core and a timer for what the desktop's player does
-// better. The frame comes from AVFoundation on macOS and from ffmpeg
-// elsewhere, one read at a time: a drag on the bar or a held key asks for
-// the latest place only, read when the last read ends. J and K move 5 % of
-// the film, h and l (or the arrows) a second, g and G to the start and the
-// end, and t shows a strip of seven frames to jump to.
-//
-// Sound files show their cover, their tags and what they hold.
-
-// filmPx is the long side a film's frame is read at.
 const filmPx = 1600
 
-// stripFrames is the filmstrip's frames, and stripPx their long side.
 const (
 	stripFrames = 7
 	stripPx     = 320
 )
 
-// lookFilm is a film's state.
 type lookFilm struct {
 	facts   *preview.Facts
 	err     string
 	frame   *ui.Bitmap
-	at      int64 // the frame shown, in ms
-	want    int64 // the frame asked for
+	at      int64
+	want    int64
 	reading bool
-	failed  string // why the last frame could not be read
+	failed  string
 
 	strip        bool
 	stripPics    [stripFrames]*ui.Bitmap
@@ -47,7 +34,6 @@ type lookFilm struct {
 	stripRead    bool
 }
 
-// startFilm reads the film's facts, then its frame 5 % in.
 func (a *App) startFilm(l *fileLook) {
 	if l.film != nil && (l.film.facts != nil || l.film.err != "") {
 		return
@@ -78,7 +64,6 @@ func (a *App) startFilm(l *fileLook) {
 	}()
 }
 
-// mediaMessage is what the viewer says of a film or sound it cannot read.
 func mediaMessage(err error) string {
 	if nt, ok := err.(preview.ErrNoTool); ok {
 		return locales.LookNoFfmpeg(string(nt))
@@ -86,7 +71,6 @@ func mediaMessage(err error) string {
 	return lookErrText(err)
 }
 
-// filmSeek moves to ms, read once the read under way ends.
 func (a *App) filmSeek(l *fileLook, ms int64) {
 	fm := l.film
 	if fm == nil || fm.facts == nil {
@@ -96,8 +80,6 @@ func (a *App) filmSeek(l *fileLook, ms int64) {
 	a.filmRead(l)
 }
 
-// filmRead reads the frame asked for, unless a read is under way: its end
-// reads again when the ask moved meanwhile.
 func (a *App) filmRead(l *fileLook) {
 	fm := l.film
 	if fm.reading || fm.want == fm.at && fm.frame != nil {
@@ -133,8 +115,6 @@ func (a *App) filmRead(l *fileLook) {
 	}()
 }
 
-// readStrip reads the filmstrip's frames, one after the other, after the
-// main frame.
 func (a *App) readStrip(l *fileLook) {
 	fm := l.film
 	if fm == nil || fm.facts == nil || fm.stripReading || fm.stripRead {
@@ -159,7 +139,6 @@ func (a *App) readStrip(l *fileLook) {
 	}()
 }
 
-// filmView is the frame, the bar, and the strip when it shows.
 func (a *App) filmView(c *ui.Context, pal *palette, l *fileLook) {
 	fm := l.film
 	switch {
@@ -177,7 +156,6 @@ func (a *App) filmView(c *ui.Context, pal *palette, l *fileLook) {
 			if ev.Kind != ui.InputScroll {
 				return false
 			}
-			// The wheel moves 1 % of the film a notch.
 			d := ev.DY
 			if !ev.Precise {
 				d *= 10
@@ -186,8 +164,6 @@ func (a *App) filmView(c *ui.Context, pal *palette, l *fileLook) {
 			return true
 		})
 		if bm := fm.frame; bm != nil {
-			// Fitted whole in the stage, letterboxed, by hand: an Image
-			// child kept its own size and the stage cut it to its middle.
 			stage.Draw(func(p *ui.Painter, r ui.Rect) {
 				p.Clip(r, 0, func() { p.Image(bm, r, ui.Contain) })
 			})
@@ -227,7 +203,6 @@ func (a *App) filmView(c *ui.Context, pal *palette, l *fileLook) {
 	})
 }
 
-// filmBar is the bar to move through the film: a click or a drag goes there.
 func (a *App) filmBar(c *ui.Context, pal *palette, l *fileLook) {
 	fm := l.film
 	dur := max(fm.facts.DurationMs, 1)
@@ -280,7 +255,6 @@ func (a *App) filmBar(c *ui.Context, pal *palette, l *fileLook) {
 	})
 }
 
-// filmStrip is seven frames across the film; a click goes to one.
 func (a *App) filmStrip(c *ui.Context, pal *palette, l *fileLook) {
 	fm := l.film
 	dur := fm.facts.DurationMs
@@ -305,7 +279,6 @@ func (a *App) filmStrip(c *ui.Context, pal *palette, l *fileLook) {
 	})
 }
 
-// codecName is a codec as people know it.
 func codecName(c string) string {
 	switch strings.ToLower(c) {
 	case "h264", "avc1":
@@ -337,7 +310,6 @@ func codecName(c string) string {
 	return c
 }
 
-// trimFloat writes f with at most two decimals and none it does not need.
 func trimFloat(f float64) string {
 	n := int64(f*100 + 0.5)
 	s := itoa(int(n / 100))
@@ -355,16 +327,12 @@ func trimFloat(f float64) string {
 
 var stripIcon = icon(`<rect x="2" y="4" width="12" height="8" rx="1.2"/><path d="M6 4v8M10 4v8"/>`)
 
-// --- sound ---
-
-// lookAudio is a sound file's state.
 type lookAudio struct {
 	facts *preview.Facts
 	cover *ui.Bitmap
 	err   string
 }
 
-// startAudio reads the file's facts and its cover.
 func (a *App) startAudio(l *fileLook) {
 	if l.audio != nil {
 		return
@@ -399,7 +367,6 @@ func (a *App) startAudio(l *fileLook) {
 	}()
 }
 
-// audioView is the cover, the title and what the file holds.
 func (a *App) audioView(c *ui.Context, pal *palette, l *fileLook) {
 	au := l.audio
 	switch {
@@ -425,7 +392,6 @@ func (a *App) audioView(c *ui.Context, pal *palette, l *fileLook) {
 	}
 	ui.Scroll(c.Key("audio")).Grow(1).MinHeight(0).Children(func() {
 		ui.Column(c).Padding(28, 24).Gap(16).AlignItems(ui.Center).Children(func() {
-			// The facts under the cover, as wide as it and a little more.
 			art := ui.Box(c.Key("cover")).Size(220, 220).Radius(12).Clip().Background(pal.chip).Center()
 			raised(art, pal)
 			art.Children(func() {
@@ -475,7 +441,6 @@ func (a *App) audioView(c *ui.Context, pal *palette, l *fileLook) {
 	})
 }
 
-// factsTable is rows of a name and a value, the names in the quiet ink.
 func factsTable(c *ui.Context, pal *palette, rows [][2]string, width float32) {
 	ui.Column(c.Key("facts")).AlignSelf(ui.Stretch).MaxWidth(width).Gap(0).Children(func() {
 		for i, r := range rows {

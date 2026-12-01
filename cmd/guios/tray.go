@@ -13,31 +13,16 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// Kero's icon in the menu bar on macOS, as Settings › General chooses
-// (settings.AppIcons), and always in the notification area on Windows and
-// Linux. While it shows, closing the window leaves Kero running there,
-// until the user quits; the icon opens the window again.
-
-// trayTemplate is the frog of the app's icon, black on transparent for
-// macOS to tint: 14 points tall in the menu bar's 18, as other apps'
-// icons are, at 2×.
-//
 //go:embed icons/tray-template.png
 var trayTemplate []byte
 
-// trayColor is the app's icon, for the notification area.
-//
 //go:embed icons/tray.png
 var trayColor []byte
 
-// showsTray tells whether the app's icon shows in the menu bar or the
-// notification area.
 func showsTray(s settings.Settings) bool {
 	return runtime.GOOS != "darwin" || s.AppIcon != "dock"
 }
 
-// activationPolicy is macOS's for a setting: no Dock icon for the menu bar
-// alone.
 func activationPolicy(s settings.Settings) mygo.ActivationPolicy {
 	if s.AppIcon == "menubar" {
 		return mygo.ActivationPolicyAccessory
@@ -45,21 +30,14 @@ func activationPolicy(s settings.Settings) mygo.ActivationPolicy {
 	return mygo.ActivationPolicyRegular
 }
 
-// changeAppIcon shows the app's icon where the settings now say, as the
-// user chose another place for it.
 func (a *App) changeAppIcon() {
 	if runtime.GOOS == "darwin" {
 		mygo.App.SetActivationPolicy(activationPolicy(a.set))
-		// Without a Dock icon, macOS may leave the app inactive behind
-		// another's windows: the Settings window the user chose in stays
-		// in front.
 		mygo.App.Focus()
 	}
 	a.applyTray()
 }
 
-// applyTray adds or removes the icon in the menu bar or notification area,
-// as the settings say, in the running app.
 func (a *App) applyTray() {
 	switch show := showsTray(a.set); {
 	case show && a.tray == nil:
@@ -72,7 +50,6 @@ func (a *App) applyTray() {
 			log.Println("kero: tray:", err)
 			return
 		}
-		// Windows' left click, where the right one opens the menu.
 		t.OnClick(a.showWindow)
 		a.tray = t
 	case !show && a.tray != nil:
@@ -81,11 +58,7 @@ func (a *App) applyTray() {
 	}
 }
 
-// trayMenu is the icon's menu: the window, Settings, updates, and
-// quitting.
 func (a *App) trayMenu() *mygo.Menu {
-	// The updater's window in front, as from the menu bar alone, where the
-	// app may not be.
 	check := updater.MenuItem()
 	click := check.Click
 	check.Click = func(it *mygo.MenuItem, w *mygo.Window) {
@@ -106,8 +79,6 @@ func (a *App) trayMenu() *mygo.Menu {
 	})
 }
 
-// showWindow brings the main window to the front, made anew if it was
-// closed.
 func (a *App) showWindow() {
 	if a.win == nil {
 		return
@@ -123,8 +94,6 @@ func (a *App) showWindow() {
 	mygo.App.Focus()
 }
 
-// windowClosed lets go of what the main window showed: its panes'
-// terminals and pages, which a window made anew attaches again.
 func (a *App) windowClosed() {
 	a.winOpen, a.focused = false, false
 	for id := range a.terms {
@@ -136,9 +105,6 @@ func (a *App) windowClosed() {
 	a.reportView()
 }
 
-// lastWindowClosed quits, unless the app's icon shows in the menu bar or
-// the notification area, which opens the window again. A Linux desktop
-// without a tray has no icon.
 func (a *App) lastWindowClosed() {
 	if a.tray == nil {
 		mygo.App.Quit()

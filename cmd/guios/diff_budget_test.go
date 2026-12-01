@@ -58,7 +58,6 @@ func TestBigDiffScrollsWithinBudget(t *testing.T) {
 	}
 }
 
-// hunkLine is a line of a ckHunk.
 type hunkLine = struct {
 	Op   string `json:"op"`
 	Old  int    `json:"old"`

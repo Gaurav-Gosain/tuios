@@ -15,73 +15,48 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// A PDF scrolls as one column of pages, as Preview and Quick Look show one.
-// The page sizes are known when it opens, so every page has its place before
-// it is drawn, and only the pages in view (and one each side) are drawn: by
-// Quartz on macOS, by pdftoppm elsewhere, at the pixels the viewer shows
-// them at. A page shows as soon as it is drawn, and pages far from the view
-// are let go.
-//
-// J and K go a page, the wheel and the bar scroll, + - 0 and a pinch zoom
-// about the pointer, z goes between fit to width and fit to page, and :
-// (or a click on the page count) asks for a page.
-
 const (
-	pagePad = 16 // around the column of pages
-	pageGap = 12 // between pages
-	// pageAsksMax is the pages drawn at once.
+	pagePad     = 16
+	pageGap     = 12
 	pageAsksMax = 2
-	// pagesKept bounds the pages held drawn.
-	pagesKept = 8
+	pagesKept   = 8
 )
 
-// lookPDF is a PDF's state.
 type lookPDF struct {
-	doc   preview.Doc
-	pages int
-	err   string
-	// sizes are the pages' sizes in points, tops their places from the
-	// first page's top, in points, without the gaps, and widest the widest.
+	doc    preview.Doc
+	pages  int
+	err    string
 	sizes  [][2]float64
 	tops   []float64
 	widest float64
 
 	scroll       ui.ScrollState
 	viewW, viewH float32
-	// zoomK multiplies the fit; fitPage fits a whole page in place of the
-	// width; shownZoom is the DIPs a point the last frame showed.
-	zoomK     float32
-	fitPage   bool
-	shownZoom float32
-	devScale  float32
+	zoomK        float32
+	fitPage      bool
+	shownZoom    float32
+	devScale     float32
 
-	page int // the page at the top third of the view
-	keep int // the page to show once it opens, from 1; 0 for none
+	page int
+	keep int
 	pics map[int]*pagePic
 	asks map[int]*pageAsk
 
-	goTo     bool
-	goToText string
-	// layoutTries counts the frames built before the view had a size.
+	goTo        bool
+	goToText    string
 	layoutTries int
 }
 
-// pagePic is a page drawn at px pixels wide. Its pixels stay on the CPU
-// too: packing pages as PNGs, so they could leave it, cost a hitch of 30 to
-// 50 ms each time a packed page came back into view (its upload and its
-// decode on the UI thread), so pagesKept bounds them instead.
 type pagePic struct {
 	bm *ui.Bitmap
 	px int
 }
 
-// pageAsk is a page being drawn.
 type pageAsk struct {
 	px     int
 	cancel context.CancelFunc
 }
 
-// startPDF opens the document on a goroutine.
 func (a *App) startPDF(l *fileLook) {
 	if l.pdf != nil && (l.pdf.doc != nil || l.pdf.err != "") {
 		return
@@ -142,7 +117,6 @@ func (a *App) startPDF(l *fileLook) {
 	}()
 }
 
-// pdfMessage is what the viewer says of a PDF it cannot open.
 func pdfMessage(err error) string {
 	if nt, ok := err.(preview.ErrNoTool); ok {
 		return locales.LookNoPoppler(string(nt))
@@ -150,8 +124,6 @@ func pdfMessage(err error) string {
 	return lookErrText(err)
 }
 
-// ptScale is the DIPs a point at the zoom: the widest page fits the width,
-// or the tallest fits the height with fitPage.
 func (pd *lookPDF) ptScale() float32 {
 	if pd.widest <= 0 || pd.viewW <= 0 {
 		return 1
@@ -167,18 +139,15 @@ func (pd *lookPDF) ptScale() float32 {
 	return max(s*pd.zoomK, 0.05)
 }
 
-// pageTop is page i's top in the content, in DIPs at scale s.
 func (pd *lookPDF) pageTop(i int, s float32) float32 {
 	return pagePad + float32(pd.tops[i])*s + float32(i)*pageGap
 }
 
-// pageAt is the page at y in the content.
 func (pd *lookPDF) pageAt(y, s float32) int {
 	i := sort.Search(pd.pages, func(i int) bool { return pd.pageTop(i+1, s) > y })
 	return min(max(i, 0), pd.pages-1)
 }
 
-// pdfGo scrolls to page i.
 func (a *App) pdfGo(l *fileLook, i int) {
 	pd := l.pdf
 	if pd == nil || pd.doc == nil {
@@ -189,8 +158,6 @@ func (a *App) pdfGo(l *fileLook, i int) {
 	pd.scroll.ScrollTo(pd.scroll.X, pd.pageTop(i, pd.ptScale())-pagePad/2, ui.Smooth)
 }
 
-// pdfZoom zooms by k about the view point (px, py), the centre for -1; 0
-// goes back to fit.
 func (a *App) pdfZoom(l *fileLook, k, px, py float32) {
 	pd := l.pdf
 	if pd == nil || pd.doc == nil {
@@ -206,8 +173,6 @@ func (a *App) pdfZoom(l *fileLook, k, px, py float32) {
 		pd.zoomK = min(max(pd.zoomK*k, 0.25), 8)
 	}
 	ns := pd.ptScale()
-	// The point under (px, py) stays there: its place in the content, in
-	// points, is the same at both scales, but for the pad and the gaps.
 	cy := pd.scroll.Y + py
 	page := pd.pageAt(cy, old)
 	within := (cy - pd.pageTop(page, old)) / old
@@ -215,13 +180,11 @@ func (a *App) pdfZoom(l *fileLook, k, px, py float32) {
 	jumpTo(&pd.scroll, max((cx-pagePad)*ns/old+pagePad-px, 0), max(pd.pageTop(page, ns)+within*ns-py, 0))
 }
 
-// jumpTo scrolls to x, y at once, ending a glide on its way.
 func jumpTo(st *ui.ScrollState, x, y float32) {
 	st.X, st.Y = x, y
 	st.ScrollTo(x, y, ui.Animation{Duration: time.Nanosecond})
 }
 
-// pdfView is the column of pages and its bar.
 func (a *App) pdfView(c *ui.Context, pal *palette, l *fileLook) {
 	pd := l.pdf
 	switch {
@@ -238,8 +201,6 @@ func (a *App) pdfView(c *ui.Context, pal *palette, l *fileLook) {
 	ui.Column(c.Key("pdf-view")).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
 		sc := ui.ScrollBoth(c.Key("pages")).TrackScroll(&pd.scroll).Grow(1).MinHeight(0).Background(pal.sidebar.Alpha(0.35))
 		if b := sc.Bounds(); b.W > 0 && (b.W != pd.viewW || b.H != pd.viewH) {
-			// The view changed size: the page at the top stays there, at
-			// the new scale, and the frame builds again at it.
 			old := pd.ptScale()
 			top := pd.pageAt(pd.scroll.Y, old)
 			within := (pd.scroll.Y - pd.pageTop(top, old)) / old
@@ -252,8 +213,6 @@ func (a *App) pdfView(c *ui.Context, pal *palette, l *fileLook) {
 			c.Invalidate()
 		}
 		if pd.viewW == 0 && pd.layoutTries < 30 {
-			// Not laid out yet: the next frame knows the size, and asks
-			// for the pages at it.
 			pd.layoutTries++
 			c.Invalidate()
 		}
@@ -279,7 +238,6 @@ func (a *App) pdfView(c *ui.Context, pal *palette, l *fileLook) {
 		pd.shownZoom = s
 		contentH := pd.pageTop(pd.pages, s) - pageGap + pagePad
 		contentW := max(pd.viewW, float32(pd.widest)*s+2*pagePad)
-		// The pages in view, and one screen each side.
 		top, bottom := pd.scroll.Y-pd.viewH, pd.scroll.Y+2*pd.viewH
 		first, last := pd.pageAt(max(top, 0), s), pd.pageAt(bottom, s)
 		if pd.viewH > 0 {
@@ -297,8 +255,6 @@ func (a *App) pdfView(c *ui.Context, pal *palette, l *fileLook) {
 	})
 }
 
-// pdfPage is one page in its place: the page's ground, its picture once
-// drawn, and its number until then.
 func (a *App) pdfPage(c *ui.Context, pal *palette, pd *lookPDF, i int, s, contentW float32) {
 	w, h := float32(pd.sizes[i][0])*s, float32(pd.sizes[i][1])*s
 	x := (contentW - w) / 2
@@ -318,31 +274,25 @@ func (a *App) pdfPage(c *ui.Context, pal *palette, pd *lookPDF, i int, s, conten
 	}
 }
 
-// pdfWant asks for the pages near the view, first to last, drawn at the
-// pixels they show at, nearest first, and lets go of the pages far from the
-// view.
 func (a *App) pdfWant(l *fileLook, first, last int, s float32) {
 	pd := l.pdf
 	if pd.viewW == 0 {
-		return // the scale is known from the first laid out frame
+		return
 	}
 	scale := pd.devScale
 	if scale == 0 {
 		scale = 2
 	}
-	// Steps of 128 px, so a small resize draws nothing again.
 	want := func(i int) int {
 		px := int(math.Ceil(float64(float32(pd.sizes[i][0])*s*scale)/128)) * 128
 		return min(max(px, 256), preview.MaxPagePx)
 	}
-	// Asks for pages that left the view stop.
 	for i, ask := range pd.asks {
 		if i < first-1 || i > last+1 {
 			ask.cancel()
 			delete(pd.asks, i)
 		}
 	}
-	// Pages far away go.
 	if len(pd.pics) > pagesKept {
 		for i := range pd.pics {
 			if i < first-2 || i > last+2 {
@@ -381,8 +331,6 @@ func absInt(n int) int {
 	return n
 }
 
-// pdfRender draws page i at px pixels wide on a goroutine, shows it, then
-// packs it.
 func (a *App) pdfRender(l *fileLook, i, px int) {
 	pd := l.pdf
 	ctx, cancel := context.WithCancel(l.ctx)
@@ -408,8 +356,6 @@ func (a *App) pdfRender(l *fileLook, i, px int) {
 	}()
 }
 
-// pdfBar is the bar under the pages: the page and its count, which a click
-// turns into a field for a page, the zoom, and the fit.
 func (a *App) pdfBar(c *ui.Context, pal *palette, l *fileLook) {
 	pd := l.pdf
 	ui.Row(c.Key("pdf-bar")).Height(36).Shrink(0).Padding(0, 10).Gap(4).AlignItems(ui.Center).Children(func() {
@@ -463,8 +409,6 @@ func (a *App) pdfBar(c *ui.Context, pal *palette, l *fileLook) {
 	})
 }
 
-// pdfFit goes between fit to the width and fit to the page, the page in
-// view staying in view.
 func (a *App) pdfFit(l *fileLook) {
 	pd := l.pdf
 	page := pd.page
@@ -472,7 +416,6 @@ func (a *App) pdfFit(l *fileLook) {
 	jumpTo(&pd.scroll, 0, pd.pageTop(page, pd.ptScale())-pagePad/2)
 }
 
-// lookGoTo opens the field for a page, or a line of a large text.
 func (a *App) lookGoTo(l *fileLook) {
 	switch {
 	case l.current() == viewOwn && l.pdf != nil && l.pdf.doc != nil:

@@ -24,18 +24,9 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
-// favicons are the icons browser panes show in their address bars. An
-// icon shows from memory as soon as its site's page does, else from the
-// disk, where the last icon of each site is kept for the next launch;
-// the page then tells which icon it has, which is downloaded only when it
-// is another, or old.
 type favicons struct {
-	// icons are the decoded icons, by their URL; sites are the URL of each
-	// site's last icon, by origin.
-	icons map[string]*favicon
-	sites map[string]string
-	// reading are the sites whose icon is being read from the disk, and
-	// fetching the icons being downloaded.
+	icons             map[string]*favicon
+	sites             map[string]string
 	reading, fetching map[string]bool
 }
 
@@ -45,11 +36,8 @@ type favicon struct {
 	at   time.Time
 }
 
-// faviconMaxAge is how long an icon is kept before it is downloaded again.
 const faviconMaxAge = 7 * 24 * time.Hour
 
-// faviconDir is where sites' icons are kept: the user's cache directory,
-// as they can always be downloaded again, else kero's.
 func faviconDir() string {
 	if os.Getenv("GUIOS_HOME") == "" {
 		if base, err := os.UserCacheDir(); err == nil {
@@ -59,8 +47,6 @@ func faviconDir() string {
 	return filepath.Join(proto.Dir(), "favicons")
 }
 
-// siteOrigin returns the scheme and host of a page's URL: what its icon
-// is kept by.
 func siteOrigin(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
@@ -69,8 +55,6 @@ func siteOrigin(raw string) string {
 	return u.Scheme + "://" + u.Host
 }
 
-// favicon returns the icon of a browser pane's page: the one it told,
-// else its site's last, which it reads from the disk the first time.
 func (a *App) favicon(e *webEntry) ui.ImageSource {
 	f := &a.icons
 	if f.icons == nil {
@@ -97,7 +81,7 @@ func (a *App) favicon(e *webEntry) ui.ImageSource {
 			a.update(func() {
 				delete(f.reading, origin)
 				if _, ok := f.sites[origin]; ok {
-					return // the page told its icon meanwhile
+					return
 				}
 				f.sites[origin] = u
 				if img != nil && f.icons[u] == nil {
@@ -109,8 +93,6 @@ func (a *App) favicon(e *webEntry) ui.ImageSource {
 	return nil
 }
 
-// findFavicon asks the page which icons it has, best first, and shows the
-// first that decodes, downloading it unless it is in memory and fresh.
 func (a *App) findFavicon(e *webEntry) {
 	if e.view == nil || e.view.IsDestroyed() || siteOrigin(e.url) == "" {
 		return
@@ -135,7 +117,7 @@ func (a *App) findFavicon(e *webEntry) {
 		}
 		a.update(func() {
 			if e.url != at {
-				return // the page went elsewhere
+				return
 			}
 			a.useFavicon(e, urls)
 		})
@@ -144,7 +126,7 @@ func (a *App) findFavicon(e *webEntry) {
 
 func (a *App) useFavicon(e *webEntry, urls []string) {
 	f := &a.icons
-	a.favicon(e) // makes the maps
+	a.favicon(e)
 	origin := siteOrigin(e.url)
 	for _, u := range urls {
 		if i := f.icons[u]; i != nil && time.Since(i.at) < faviconMaxAge {
@@ -167,7 +149,6 @@ func (a *App) useFavicon(e *webEntry, urls []string) {
 			writeFavicon(origin, u, data)
 		}
 		a.update(func() {
-			// Icons that fail stay unasked for until the next launch.
 			if img == nil {
 				return
 			}
@@ -181,10 +162,6 @@ func (a *App) useFavicon(e *webEntry, urls []string) {
 	}()
 }
 
-// faviconScript lists the page's icons, best first for a small one on a
-// Retina screen: an icon of 32 pixels or more, the smallest such, then
-// one of no size said, an SVG, a smaller one, Apple's touch icon, and
-// the site's /favicon.ico.
 const faviconScript = `
 const out = [];
 const links = [...document.querySelectorAll('link[rel~="icon" i], link[rel~="apple-touch-icon" i], link[rel~="apple-touch-icon-precomposed" i]')]
@@ -215,8 +192,6 @@ return [...new Set(out)];
 
 var faviconClient = &http.Client{Timeout: 10 * time.Second}
 
-// fetchFavicon downloads the first of urls that decodes, and returns its
-// URL, its bytes and its image.
 func fetchFavicon(urls []string) (string, []byte, ui.ImageSource) {
 	for _, u := range urls {
 		data, err := getFavicon(u)
@@ -259,8 +234,6 @@ func getFavicon(u string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(res.Body, 1<<20))
 }
 
-// decodeFavicon decodes an icon: an ICO, an SVG, or what a Bitmap
-// decodes.
 func decodeFavicon(data []byte) ui.ImageSource {
 	if img := decodeICO(data); img != nil {
 		return ui.NewBitmap(img)
@@ -278,8 +251,6 @@ func decodeFavicon(data []byte) ui.ImageSource {
 	return nil
 }
 
-// decodeICO decodes the picture of an ICO file nearest 32 pixels and no
-// smaller, else its largest: a PNG, or a bitmap of 32, 24 or 8 bits.
 func decodeICO(data []byte) image.Image {
 	if len(data) < 6 || binary.LittleEndian.Uint16(data[0:]) != 0 || binary.LittleEndian.Uint16(data[2:]) != 1 {
 		return nil
@@ -328,8 +299,6 @@ func decodeICO(data []byte) image.Image {
 	return decodeDIB(pic)
 }
 
-// decodeDIB decodes an ICO's bitmap: its header, its pixels bottom up,
-// then a mask of a bit a pixel, set where the pixel is clear.
 func decodeDIB(d []byte) image.Image {
 	if len(d) < 40 {
 		return nil
@@ -389,8 +358,6 @@ func decodeDIB(d []byte) image.Image {
 			img.SetNRGBA(x, y, c)
 		}
 	}
-	// A bitmap of 32 bits has its alpha, unless every pixel's is nought:
-	// the mask then says.
 	if (bpp != 32 || !alpha) && hasMask {
 		for y := range h {
 			row := d[mask+(h-1-y)*maskStride:]
@@ -406,8 +373,6 @@ func decodeDIB(d []byte) image.Image {
 	return img
 }
 
-// A site's icon on the disk is a file named for its origin: the icon's
-// URL on a line, then its bytes.
 func faviconPath(origin string) string {
 	h := sha256.Sum256([]byte(origin))
 	return filepath.Join(faviconDir(), hex.EncodeToString(h[:12]))
@@ -434,7 +399,6 @@ func writeFavicon(origin, u string, data []byte) {
 	if u == "" || strings.Contains(u, "\n") {
 		return
 	}
-	// A cache: an icon not written is fetched again next time.
 	if err := writePrivate(faviconPath(origin), append([]byte(u+"\n"), data...)); err != nil {
 		log.Printf("guios: favicon: %v", err)
 	}

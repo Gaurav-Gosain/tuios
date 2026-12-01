@@ -33,12 +33,11 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// settingsPage is a page of the Settings window.
 type settingsPage struct {
 	id           string
 	title        func() string
 	icon         *ui.SVG
-	experimental bool // tagged so beside its title
+	experimental bool
 }
 
 var settingsPages = []settingsPage{
@@ -54,39 +53,35 @@ var settingsPages = []settingsPage{
 	{"advanced", locales.PageAdvanced, glyph("f7-slider-horizontal-3"), false},
 }
 
-// settingsState is what the Settings window keeps besides the settings.
 type settingsState struct {
-	// preview is the Terminal page's sample terminal, with the font and
-	// themes it was last given.
 	preview                   *terminal.Terminal
 	previewFont               terminal.Font
 	previewLight, previewDark *terminal.Theme
 	page                      string
-	recording                 string // the action whose shortcut is being typed
+	recording                 string
 	recordRef                 ui.Handle
-	filter                    string // the keyboard page's search
-	query                     string // the sidebar's search, of every page
+	filter                    string
+	query                     string
 	searchRef                 ui.Handle
-	revealed                  string // the query and page the search last scrolled to
+	revealed                  string
 	draft                     map[string]string
 	envDraft                  string
 	shellDraft                string
 	shellEditing              bool
-	loginOpen                 bool // open at login, as the system says
+	loginOpen                 bool
 	updates                   updatePrefs
 	cliPath                   string
-	service                   string // kerod, as last asked
-	notice                    string // a line under the keyboard page, as of a conflict
+	service                   string
+	notice                    string
 	toast                     string
-	menus                     map[string]*searchMenu   // the search menus', by key
-	problems                  []string                 // what the configuration file got wrong
-	scrolls                   map[string]*smoothScroll // each page's, for its scroll edge
-	host                      hostDraft                // the Hosts page's form
-	hostEdit                  hostDraft                // a host's, as the user edits it
-	confirm                   *confirmation            // a question, asked in this window
+	menus                     map[string]*searchMenu
+	problems                  []string
+	scrolls                   map[string]*smoothScroll
+	host                      hostDraft
+	hostEdit                  hostDraft
+	confirm                   *confirmation
 }
 
-// openSettings shows the Settings window, on a page.
 func (a *App) openSettings(page string) {
 	if page != "" {
 		a.ss.page = page
@@ -100,9 +95,6 @@ func (a *App) openSettings(page string) {
 		return
 	}
 	a.ss.loginOpen = mygo.App.OpenAtLogin()
-	// tuios's config may have changed since the app started, by hand or
-	// by the TUI: the switches show what the daemon reads now (council
-	// round 3, visual S11).
 	held := a.set
 	loadTuiosSettings(&held)
 	tuiosHeld(&a.set, held)
@@ -124,27 +116,21 @@ func (a *App) openSettings(page string) {
 		Content:  ui.View(a.settingsView),
 	}
 	if a.win != nil && a.win.IsFullScreen() {
-		// Over a main window in full screen, Settings opened as a full
-		// screen Space of its own, with its page spread across the
-		// display (Mac round 2, feel S4). As the main window's child that
-		// cannot go full screen, it shows over it there at its own size.
 		opts.Parent, opts.DisableFullScreen = a.win, true
 	}
 	a.setWin = mygo.NewWindow(framed(opts))
 	a.setWin.OnClosed(func() {
 		offUpdates()
 		a.setWin = nil
-		a.setRecording("") // the menus take their shortcuts back
+		a.setRecording("")
 		a.ss.query = ""
 	})
 }
 
-// updatePrefs are the updater's, as last read: the page reads these, not
-// the updater, which needs the running app.
 type updatePrefs struct {
-	enabled     bool // this copy of Kero can update itself
-	automatic   bool // checks in the background
-	download    bool // and installs what it finds without asking
+	enabled     bool
+	automatic   bool
+	download    bool
 	lastChecked time.Time
 }
 
@@ -161,7 +147,6 @@ func (a *App) refreshAgents() {
 	a.ss.cliPath = cliInstalled()
 }
 
-// refreshService asks kerod how it is, off the main thread.
 func (a *App) refreshService() {
 	go func() {
 		line := locales.SvcNotRunning()
@@ -201,7 +186,6 @@ func durationWords(d time.Duration) string {
 	return locales.DurDays(int(d.Hours() / 24))
 }
 
-// closeSettings closes the Settings window.
 func (a *App) closeSettings() {
 	if a.setWin != nil {
 		a.setWin.Close()
@@ -218,9 +202,6 @@ func (a *App) settingsView(c *ui.Context) {
 	}
 	found := a.searchSettings()
 	c.OnShortcut(ui.Cmd, ui.KeyF, func() { a.ss.searchRef.Focus(c) })
-	// Escape and Ctrl+W (Cmd+W on macOS, Ctrl+Shift+W too elsewhere)
-	// close the window, as a dialog's do. Escape first empties the search,
-	// and a shortcut being recorded takes every key.
 	if a.ss.recording == "" {
 		c.OnShortcut(0, ui.KeyEscape, func() {
 			if a.ss.query != "" {
@@ -237,9 +218,6 @@ func (a *App) settingsView(c *ui.Context) {
 	row := ui.Row(c).Fill().AlignItems(ui.Stretch)
 	backdrop(c, row)
 	row.Children(func() {
-		// Under the traffic lights on macOS; elsewhere the search starts
-		// the sidebar, centered on barMid as the page's title and the
-		// window controls are.
 		top := float32(topBar)
 		if ownControls {
 			top = barMid - (controlH+2)/2
@@ -278,10 +256,6 @@ func (a *App) settingsView(c *ui.Context) {
 						page = p
 					}
 				}
-				// The page scrolls under its header, which macOS 27's hard
-				// scroll edge frosts it under, as System Settings does.
-				// The edge shows, as AppKit's, once content is under the bar,
-				// or while the pointer is over it.
 				if a.ss.scrolls == nil {
 					a.ss.scrolls = map[string]*smoothScroll{}
 				}
@@ -343,15 +317,11 @@ func (a *App) settingsView(c *ui.Context) {
 	if a.ss.confirm != nil {
 		confirmDialog(c, pal, &a.ss.confirm, nil)
 	}
-	// The controls edit a.set: what changed applies, and saves.
 	if !reflect.DeepEqual(a.set, a.applied) {
 		a.applySettings(a.set)
 	}
 }
 
-// searchSettings applies the sidebar's search: it shows a page with
-// finds, when the page shown has none, and sets what the pages highlight.
-// It returns what searchResults does.
 func (a *App) searchSettings() map[string][]string {
 	found := searchResults(a.ss.query, a.set.Shortcuts)
 	searchHits, searchReveal = nil, ""
@@ -373,17 +343,12 @@ func (a *App) searchSettings() map[string][]string {
 	for _, l := range labels {
 		searchHits[l] = true
 	}
-	// The first find comes into view once for each query and page, after
-	// which the page scrolls as the user likes.
 	if at := a.ss.query + "\x00" + a.ss.page; len(labels) > 0 && a.ss.revealed != at {
 		a.ss.revealed, searchReveal = at, labels[0]
 	}
 	return found
 }
 
-// settingsSearch is the sidebar's search field, which finds settings in
-// every page by their labels, their keys in the configuration file, and
-// words for them.
 func (a *App) settingsSearch(c *ui.Context, pal *palette) {
 	var in ui.Element
 	frame := ui.Row(c.Key("search")).Cursor(ui.CursorText).Margin(0, 0, 10, 0)
@@ -391,7 +356,6 @@ func (a *App) settingsSearch(c *ui.Context, pal *palette) {
 		ui.Icon(c, searchIcon).Size(14, 14).TextColor(pal.textFaint).Shrink(0)
 		in = ui.TextInputBase(c.Key("in"), &a.ss.query).Bind(&a.ss.searchRef).Grow(1).MinWidth(0).AlignSelf(ui.Stretch).FontSize(fsBody).
 			Placeholder(locales.CommonSearch()).Label(locales.SettingsSearchLabel())
-		// Escape empties the search, and with it empty closes the window.
 		in.OnShortcut(0, ui.KeyEscape, func() {
 			if a.ss.query == "" {
 				a.closeSettings()
@@ -419,7 +383,7 @@ func (a *App) settingsNav(c *ui.Context, pal *palette, p settingsPage) {
 	sel := a.ss.page == p.id
 	item := ui.Row(c.Key(p.id)).Height(hRow).Padding(0, 10).Gap(10).AlignItems(ui.Center).Radius(rRow)
 	if pal.dark {
-		item.Border(1, ui.Transparent) // room for the chosen item's edge
+		item.Border(1, ui.Transparent)
 	}
 	bg := ui.Transparent
 	switch {
@@ -430,7 +394,6 @@ func (a *App) settingsNav(c *ui.Context, pal *palette, p settingsPage) {
 		bg = pal.rowHover
 	}
 	item.Background(item.AnimateColor("bg", bg, ui.Animation{Duration: dHoverOut}))
-	// A quick tap can press and release between frames; keep its click too.
 	if (item.Pressed() || item.Clicked()) && !sel {
 		a.ss.page = p.id
 		a.setRecording("")
@@ -444,8 +407,6 @@ func (a *App) settingsNav(c *ui.Context, pal *palette, p settingsPage) {
 	})
 }
 
-// groupTitle is a group's title, which the search highlights as it does
-// a setting.
 func groupTitle(c *ui.Context, pal *palette, title string) {
 	row := ui.Row(c.Key("title-"+title)).Padding(0, 4)
 	row.Children(func() {
@@ -454,13 +415,12 @@ func groupTitle(c *ui.Context, pal *palette, title string) {
 	})
 }
 
-// group is a titled set of settings, on a soft panel.
 func settingsGroup(c *ui.Context, pal *palette, title, note string, fn func()) {
 	ui.Column(c).Gap(8).Children(func() {
 		if title != "" {
 			groupTitle(c, pal, title)
 		}
-		if fn != nil { // a group of a note alone has no panel
+		if fn != nil {
 			groupRows = 0
 			ui.Column(c).Radius(rCard).Background(pal.chip).Padding(4, 16).Children(fn)
 		}
@@ -470,11 +430,8 @@ func settingsGroup(c *ui.Context, pal *palette, title, note string, fn func()) {
 	})
 }
 
-// groupRows counts the rows of the group being built, so that a divider
-// goes between them, as in macOS's Settings.
 var groupRows int
 
-// setting is a row of a group: a label, what it does, and its control.
 func settingRow(c *ui.Context, pal *palette, label, detail string, control func()) {
 	var fn func()
 	if detail != "" {
@@ -485,8 +442,6 @@ func settingRow(c *ui.Context, pal *palette, label, detail string, control func(
 	settingRowWith(c, pal, label, fn, control)
 }
 
-// settingPathRow is settingRow for a file or a folder: its path on one
-// line, cut at its start.
 func settingPathRow(c *ui.Context, pal *palette, label, path string, control func()) {
 	settingRowWith(c, pal, label, func() {
 		ui.Row(c).MinWidth(0).Children(func() { pathLine(c, "path-"+label, path, fsSmall, pal.textMuted) })
@@ -497,15 +452,9 @@ func settingRowWith(c *ui.Context, pal *palette, label string, detail func(), co
 	if groupRows++; groupRows > 1 {
 		ui.Box(c).Height(1).Shrink(0).Background(pal.text.Alpha(0.07))
 	}
-	// The control goes under the label where a description would have
-	// less than 300 DIPs beside it: a wide control never squeezes what it
-	// is for into a column of words (DESIGN.md section 6).
 	row := ui.Row(c.Key("row-"+label)).Padding(11, 0).GapX(16).GapY(10).AlignItems(ui.Center).Wrap()
 	row.Children(func() {
 		searchHighlight(c, row, label, pal, 10, -2)
-		// A label alone needs only its own width beside the control; with
-		// a description it keeps 300, so the description reads in lines
-		// rather than a column of words.
 		least := natural(c, flat(label), fsBody, 0) + 4
 		if detail != nil {
 			least = 300
@@ -520,15 +469,10 @@ func settingRowWith(c *ui.Context, pal *palette, label string, detail func(), co
 	})
 }
 
-// segmented chooses one of ids into value, as macOS's segmented control
-// shows it: a soft track, the choice a lighter fill raised a hair, thin
-// separators between the others, and labels of one weight.
 func segmented(c *ui.Context, key string, value *string, ids, labels []string) {
 	segmentedIn(c, key, value, ids, labels, false)
 }
 
-// segmentedIn is segmented, across the width it has when fill is set,
-// its segments sharing it.
 func segmentedIn(c *ui.Context, key string, value *string, ids, labels []string, fill bool) {
 	pal := paletteFor(c)
 	i := max(slices.Index(ids, *value), 0)
@@ -543,7 +487,6 @@ func segmentedIn(c *ui.Context, key string, value *string, ids, labels []string,
 	seg.Track.Height(hControlSm).Padding(2).Radius(rControl).Background(track).AlignItems(ui.Center).Children(func() {
 		for n, label := range labels {
 			if n > 0 {
-				// A separator, where neither segment beside it is chosen.
 				sep := ui.Box(c).Width(1).Height(12).Shrink(0)
 				if n != i && n-1 != i {
 					sep.Background(pal.text.Alpha(0.14))
@@ -551,7 +494,6 @@ func segmentedIn(c *ui.Context, key string, value *string, ids, labels []string,
 			}
 			s := seg.Segment(n).FillHeight().Padding(0, 12).Radius(rRow).Center()
 			if fill {
-				// Each its share of the width as its label's.
 				s.Grow(float32(utf8.RuneCountInString(label))).Basis(0).MinWidth(0).Padding(0, 6)
 			}
 			if n == i {
@@ -567,7 +509,6 @@ func segmentedIn(c *ui.Context, key string, value *string, ids, labels []string,
 			})
 		}
 	})
-	// The choice lands after this runs: take it then.
 	seg.Track.OnChange(func() { *value = ids[i] })
 }
 
@@ -610,7 +551,6 @@ func (a *App) generalPage(c *ui.Context, pal *palette) {
 				[]string{locales.SetDiffAuto(), locales.ChangesUnified(), locales.ChangesSplit()})
 		})
 	})
-	// Windows and Linux always show the icon, in the notification area.
 	if runtime.GOOS == "darwin" {
 		detail := ""
 		if s.AppIcon != "dock" {
@@ -635,7 +575,6 @@ func (a *App) generalPage(c *ui.Context, pal *palette) {
 	a.updatesGroup(c, pal)
 }
 
-// browserPage is Settings › Browser: what browser panes block.
 func (a *App) browserPage(c *ui.Context, pal *palette) {
 	s := &a.set
 	lists := ""
@@ -652,8 +591,6 @@ func (a *App) browserPage(c *ui.Context, pal *palette) {
 	})
 }
 
-// adListRows are the filter lists to block with: those Kero offers, and
-// those of other URLs the configuration names.
 func adListRows(c *ui.Context, pal *palette, s *settings.Settings) {
 	sources := slices.Clone(adblock.Catalog)
 	for _, id := range s.AdLists {
@@ -665,7 +602,6 @@ func adListRows(c *ui.Context, pal *palette, s *settings.Settings) {
 		on := slices.Contains(s.AdLists, src.ID)
 		settingRow(c, pal, src.Name, adListDetail(src), func() {
 			toggle(c.Key("adlist-"+src.ID), &on, pal).OnChange(func() {
-				// In the order of the rows, whatever order the file had.
 				var lists []string
 				for _, other := range sources {
 					if other.ID == src.ID && on || other.ID != src.ID && slices.Contains(s.AdLists, other.ID) {
@@ -681,7 +617,6 @@ func adListRows(c *ui.Context, pal *palette, s *settings.Settings) {
 	}
 }
 
-// adListDetail says what a filter list blocks, or where it is.
 func adListDetail(src adblock.Source) string {
 	switch src.ID {
 	case "easylist":
@@ -744,8 +679,6 @@ func (a *App) appearancePage(c *ui.Context, pal *palette) {
 	a.themeGroup(c, pal)
 }
 
-// languageName names a language in itself, as "简体中文", so that whoever
-// reads it finds theirs; "system" in the language the app shows.
 func languageName(tag string) string {
 	if tag == "system" {
 		return locales.SetLanguageSystem()
@@ -753,7 +686,6 @@ func languageName(tag string) string {
 	return i18n.Autonym(tag)
 }
 
-// appIconName names a place the app's icon shows (settings.AppIcons).
 func appIconName(id string) string {
 	switch id {
 	case "dock":
@@ -764,8 +696,6 @@ func appIconName(id string) string {
 	return locales.SetAppIconBoth()
 }
 
-// localeTag is the tag of a language setting for App.SetLocale: "" follows
-// the system's languages.
 func localeTag(language string) string {
 	if language == "system" {
 		return ""
@@ -773,22 +703,13 @@ func localeTag(language string) string {
 	return language
 }
 
-// fontChoices are the fonts the picker offers: kero's own first, then
-// the system's, then common coding fonts the user may have installed.
 var fontChoices = []string{bundledFont, "System", "SF Mono", "Menlo", "Monaco", "JetBrains Mono", "Fira Code", "Cascadia Code",
 	"Iosevka", "Berkeley Mono", "Geist Mono", "IBM Plex Mono", "Source Code Pro", "Hack", "Maple Mono"}
 
-// fontOptions are the families the font menu offers: kero's own, the
-// system's, the common coding fonts, and every monospaced family the
-// machine has, so that a font installed with the system is there to pick.
-// Fonts installed while kero runs show after a restart, as MyGo lists
-// them once. The system's is named in the language the app shows now.
 func fontOptions() []string {
 	return append([]string{fontChoices[0], locales.SetFontSystem()}, otherFonts()...)
 }
 
-// otherFonts are the families of fontOptions after kero's own and the
-// system's, listed once.
 var otherFonts = sync.OnceValue(func() []string {
 	var opts []string
 	seen := map[string]bool{fontChoices[0]: true, bundledFont: true}
@@ -819,8 +740,6 @@ func (a *App) terminalPage(c *ui.Context, pal *palette) {
 			fontDetail = locales.SetFontMissing(s.FontFamily) + " " + fontDetail
 		}
 		settingRow(c, pal, locales.SetFont(), fontDetail, func() {
-			// The picker's names for the settings' values: "" is kero's
-			// font, "monospace" the system's.
 			family := s.FontFamily
 			switch family {
 			case "":
@@ -894,7 +813,6 @@ func (a *App) terminalPage(c *ui.Context, pal *palette) {
 			segmented(c, "clip", &s.Clipboard, []string{"ask", "allow", "deny"}, []string{locales.SetAsk(), locales.SetAllow(), locales.SetDeny()})
 		})
 	})
-	// mouse-scroll-multiplier's discrete: and precision:.
 	settingsGroup(c, pal, locales.SetScrolling(), "", func() {
 		settingRow(c, pal, locales.SetWheelScroll(), locales.SetWheelScrollDetail(), func() {
 			rows := []float32{1, 2, 3, 4, 5, 6, 8, 10}
@@ -917,12 +835,7 @@ func (a *App) terminalPage(c *ui.Context, pal *palette) {
 	})
 }
 
-// terminalPreview shows text as the terminals would draw it: the font,
-// its size and line height, and the colors of the window's appearance.
 func (a *App) terminalPreview(c *ui.Context, pal *palette) {
-	// The sample draws through a terminal as a pane does, with the pane's
-	// font and themes, so that what the slider and the pickers show is the
-	// pitch, the glyphs and the joins of a pane (council round 2, N3).
 	t := a.previewTerm()
 	if t == nil {
 		return
@@ -936,17 +849,12 @@ func (a *App) terminalPreview(c *ui.Context, pal *palette) {
 		a.ss.previewLight, a.ss.previewDark = light, dark
 		t.SetTheme(light, dark)
 	}
-	// Room for its seven rows at the pitch the pane draws: the
-	// terminal lays them out itself, from the font's own line.
 	rowH := float32(math.Ceil(float64(a.set.FontSize * 1.32 * a.set.LineHeight)))
 	raised(ui.Box(c.Key("term-preview")).Radius(rCard).Clip().Height(7*rowH+2*10+6), pal).Children(func() {
 		terminal.View(c.Key("preview"), t).Fill()
 	})
 }
 
-// previewSample is what the preview terminal shows: a prompt with Nerd
-// Font icons, powerline segments, a box that must join with no gaps, code
-// and the 16 colours.
 const previewSample = "\x1b[?25l" +
 	"\x1b[30;44m \uf07b ~/dev/tuios \x1b[34;45m\ue0b0\x1b[30;45m \ue0a0 main \x1b[35;42m\ue0b0\x1b[30;42m ok \x1b[0;32m\ue0b0\x1b[0m git status\r\n" +
 	"\x1b[33m┌──────────┬─────┐\r\n│ name     │ cpu │\r\n│ guios    │  3% │\r\n└──────────┴─────┘\x1b[0m\r\n" +
@@ -954,8 +862,6 @@ const previewSample = "\x1b[?25l" +
 	"\x1b[40m  \x1b[41m  \x1b[42m  \x1b[43m  \x1b[44m  \x1b[45m  \x1b[46m  \x1b[47m  " +
 	"\x1b[100m  \x1b[101m  \x1b[102m  \x1b[103m  \x1b[104m  \x1b[105m  \x1b[106m  \x1b[107m  \x1b[0m"
 
-// previewTerm is the Settings preview's terminal, made once: it runs no
-// program and shows previewSample.
 func (a *App) previewTerm() *terminal.Terminal {
 	if a.ss.preview != nil {
 		return a.ss.preview
@@ -973,8 +879,6 @@ func (a *App) previewTerm() *terminal.Terminal {
 	return t
 }
 
-// idleConn is a terminal's connection to nothing: it reads nothing until
-// closed and takes what is typed.
 type idleConn struct{ done chan struct{} }
 
 func (c idleConn) Read([]byte) (int, error) {
@@ -998,8 +902,6 @@ func fontsEqual(a, b terminal.Font) bool {
 
 func (a *App) shellPage(c *ui.Context, pal *palette) {
 	s := &a.set
-	// The shell a pane runs: the daemon takes $SHELL before the
-	// account's shell, as panes started by guios inherit it.
 	login := os.Getenv("SHELL")
 	if login == "" {
 		login = shell.Login()
@@ -1015,7 +917,6 @@ func (a *App) shellPage(c *ui.Context, pal *palette) {
 			}
 			in := textField(c, "shell", &a.ss.shellDraft, proto.ShortDir(login), 220, pal)
 			a.ss.shellEditing = in.Focused()
-			// Kept as it is submitted, or as the field loses the focus.
 			in.OnSubmit(func() { a.set.Shell = strings.TrimSpace(a.ss.shellDraft) })
 			if !a.ss.shellEditing && strings.TrimSpace(a.ss.shellDraft) != s.Shell {
 				a.set.Shell = strings.TrimSpace(a.ss.shellDraft)
@@ -1080,7 +981,6 @@ func (a *App) notificationsPage(c *ui.Context, pal *palette) {
 	})
 	settingsGroup(c, pal, locales.SetHow(), "", func() {
 		settingRow(c, pal, locales.SetPlaySound(), "", func() { toggle(c.Key("ns"), &s.NotifySound, pal) })
-		// The Dock is macOS's: elsewhere these rows would set nothing.
 		if runtime.GOOS == "darwin" {
 			settingRow(c, pal, locales.SetDockBadge(), locales.SetDockBadgeDetail(), func() { toggle(c.Key("nb"), &s.DockBadge, pal) })
 			settingRow(c, pal, locales.SetDockBounce(), locales.SetDockBounceDetail(), func() { toggle(c.Key("nbo"), &s.BounceDock, pal) })
@@ -1104,8 +1004,6 @@ func (a *App) notificationsPage(c *ui.Context, pal *palette) {
 func (a *App) agentsPage(c *ui.Context, pal *palette) {
 	s := &a.set
 	states := cli.SkillStates()
-	// The prompts reach Agents only through the Claude Code integration:
-	// without it the switch would do nothing (council round 3, S5).
 	claude := slices.IndexFunc(states, func(st cli.SkillState) bool { return st.Agent == "claude-code" })
 	missing := claude >= 0 && states[claude].State == "missing"
 	settingsGroup(c, pal, locales.SetApprovals(), "", func() {
@@ -1132,8 +1030,6 @@ func (a *App) agentsPage(c *ui.Context, pal *palette) {
 			if a.ss.cliPath != "" {
 				label = locales.CommonReinstall()
 			}
-			// One primary on the page: the Approvals row's Install when
-			// that row needs it, else this one (council round 4, S10).
 			if button(c, "cli", label, "", a.ss.cliPath == "" && !missing, pal) {
 				a.installCLI()
 				time.AfterFunc(1500*time.Millisecond, func() { a.update(a.refreshAgents) })
@@ -1157,8 +1053,6 @@ func (a *App) agentsPage(c *ui.Context, pal *palette) {
 					if st.State == "outdated" {
 						label = locales.CommonUpdate()
 					}
-					// The Claude Code row's Install repeats the Approvals
-					// row's: one primary is enough.
 					if button(c, "in-"+agent, label, "", false, pal) {
 						if err := cli.InstallSkill(agent); err != nil {
 							a.toastIn(c, err.Error())
@@ -1172,8 +1066,6 @@ func (a *App) agentsPage(c *ui.Context, pal *palette) {
 	codeBlock(c, pal, "tuios status working --msg \"Deploying\" --progress 40\ntuios status blocked --kind permission --msg \"Approve the migration?\"\ntuios status done --msg \"Deployed\"")
 }
 
-// docLink opens a page of the documentation in the browser: the
-// accent's words and an arrow, under the group it tells more of.
 func (a *App) docLink(c *ui.Context, pal *palette, key, label, url string) {
 	b := ui.ButtonBase(c.Key(key)).AlignSelf(ui.Start).Padding(2, 4).Gap(3).Radius(rChip).AlignItems(ui.Center).Label(label).Tooltip(url)
 	col := pal.accent
@@ -1246,8 +1138,6 @@ func (a *App) advancedPage(c *ui.Context, pal *palette) {
 	})
 }
 
-// ensureConfig writes the configuration file, with its header, when
-// there is none yet, so that there is a file to open.
 func (a *App) ensureConfig() {
 	if _, err := os.Stat(settings.Path()); err != nil {
 		if err := settings.Save(a.set); err != nil {
@@ -1256,16 +1146,12 @@ func (a *App) ensureConfig() {
 	}
 }
 
-// openConfig opens the configuration in the user's text editor.
 func (a *App) openConfig() {
 	a.ensureConfig()
 	a.openTextFile(settings.Path())
 }
 
-// toastIn shows a short message in the window c is of.
 func (a *App) toastIn(c *ui.Context, msg string) { showToast(c, msg) }
-
-// --- keyboard ---
 
 func (a *App) keyboardPage(c *ui.Context, pal *palette) {
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
@@ -1357,7 +1243,6 @@ func (a *App) shortcutRow(c *ui.Context, pal *palette, act actions.Action) {
 				return a.recordKey(act, ev.Mods, ev.Key)
 			})
 			if !a.ss.recordRef.Focused(c) && !chip.Pressed() {
-				// Focus went elsewhere: the shortcut stays.
 				c.After(200 * time.Millisecond)
 			}
 		}
@@ -1374,9 +1259,6 @@ func (a *App) shortcutRow(c *ui.Context, pal *palette, act actions.Action) {
 	})
 }
 
-// setRecording starts or ends typing a shortcut. While one is typed, the
-// menus give up their key equivalents, which macOS gives keys to first:
-// else typing one bound already, as ⌘D, would split a pane, not record.
 func (a *App) setRecording(id string) {
 	if a.ss.recording == id {
 		return
@@ -1389,7 +1271,6 @@ func (a *App) setRecording(id string) {
 	}
 }
 
-// shortcutNeeds tells what a shortcut needs, typed without it.
 func shortcutNeeds() string {
 	if runtime.GOOS == "darwin" {
 		return locales.SetShortcutNeedsMac()
@@ -1397,7 +1278,6 @@ func shortcutNeeds() string {
 	return locales.SetShortcutNeedsPc()
 }
 
-// recordKey takes a key typed for a shortcut, reporting whether it took it.
 func (a *App) recordKey(act actions.Action, mods ui.Modifiers, key ui.Key) bool {
 	switch {
 	case key == ui.KeyEscape && mods == 0:
@@ -1410,7 +1290,7 @@ func (a *App) recordKey(act actions.Action, mods ui.Modifiers, key ui.Key) bool 
 	}
 	name, ok := keyNames[key]
 	if !ok {
-		return false // a modifier alone, or a key menus can't take
+		return false
 	}
 	if mods&(ui.Super|ui.Ctrl|ui.Alt) == 0 && !strings.HasPrefix(name, "F") {
 		a.ss.notice = shortcutNeeds()
@@ -1437,8 +1317,6 @@ func (a *App) recordKey(act actions.Action, mods ui.Modifiers, key ui.Key) bool 
 	return true
 }
 
-// setShortcut binds an action, taking the keys from any other that had
-// them.
 func (a *App) setShortcut(id, accel string) {
 	sc := map[string]string{}
 	for k, v := range a.set.Shortcuts {
@@ -1465,7 +1343,6 @@ func (a *App) setShortcut(id, accel string) {
 	a.set.Shortcuts = sc
 }
 
-// keyNames are the keys a shortcut takes, by their accelerator names.
 var keyNames = func() map[ui.Key]string {
 	m := map[ui.Key]string{
 		ui.KeyEnter: "Enter", ui.KeyTab: "Tab", ui.KeySpace: "Space", ui.KeyBackspace: "Backspace", ui.KeyDelete: "Delete",
@@ -1490,8 +1367,6 @@ var keyNames = func() map[ui.Key]string {
 	return m
 }()
 
-// menuTitle is a menu's name as the menu bar shows it, from its id in
-// actions.All: "Kero", the upstream app's menu, is guios's.
 func menuTitle(id string) string {
 	if f, ok := map[string]func() string{"Kero": locales.MenuApp, "Session": locales.MenuSession, "Edit": locales.MenuEdit, "Pane": locales.MenuPane, "Layout": locales.MenuLayout, "Workspace": locales.MenuWorkspace, "View": locales.MenuView}[id]; ok {
 		return f()

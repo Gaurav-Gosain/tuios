@@ -7,14 +7,9 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
-// The icons are Framework7's, drawn after SF Symbols so that they feel at
-// home on macOS, a few of other sets where it has none, and programs'
-// logos from Simple Icons, as Iconify serves them: see icons/README.md.
-//
 //go:embed icons/*.svg
 var iconFiles embed.FS
 
-// glyph returns an icon of the set, as "f7-gear-alt".
 func glyph(name string) *ui.SVG {
 	b, err := iconFiles.ReadFile("icons/" + name + ".svg")
 	if err != nil {
@@ -23,7 +18,6 @@ func glyph(name string) *ui.SVG {
 	return ui.MustParseSVG(b)
 }
 
-// icon draws an icon of kero's own, on 16, as a status glyph.
 func icon(shapes string) *ui.SVG {
 	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">` + shapes + `</svg>`))
 }
@@ -67,8 +61,6 @@ var (
 	archiveIcon      = icon(`<rect x="2" y="3" width="12" height="3" rx="1"/><path d="M3 6v6.5a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V6M6.5 9h3"/>`)
 )
 
-// programIcons are the logos of programs a pane may run, by the name kerod
-// gives the foreground program, its agent or its script's runtime.
 var programIcons = map[string]*ui.SVG{}
 
 func init() {
@@ -83,10 +75,6 @@ func init() {
 	}
 }
 
-// programIcon is the logo of the pane's foreground program, as Claude's
-// for Claude Code and Node.js's for a script node runs; the terminal's
-// while the shell is in the foreground or the program has none; a globe
-// for a browser.
 func programIcon(p *proto.Pane) *ui.SVG {
 	if p.Browser() {
 		return globeIcon

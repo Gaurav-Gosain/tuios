@@ -14,35 +14,14 @@ import (
 	"tuios.dev/tml"
 )
 
-// TML inputs in guios (part 2): button, checkbox, toggle, input, textarea,
-// select, slider and form.
-//
-// An input runs its document's actions with loom.RunActions, the code a
-// loom Surface runs, so a press does in guios what it does in the TUI: set,
-// sort, tab and fold change the state or the view here, and emit, close,
-// copy and pane come back as effects. What changed the state goes to the
-// daemon in one tml-input, with the person's nonce, as the TUI sends it:
-// the state ops, the emits for the owner, the pane() actions and a close.
-// A field's value goes to its bind path, or stays in the view's text when
-// it has none, and a form's on-submit gets form.NAME for each named field,
-// as in loom.
-//
-// A pane() action that types into a pane or starts a program waits for the
-// person's yes the first time a surface asks for it, as in the TUI: the
-// question shows over the surface, with the command it runs.
-
-// tmlAsk is a pane() action waiting for the person's yes.
 type tmlAsk struct {
 	verb   string
 	params map[string]any
 	key    string
 }
 
-// tmlActionsPerPress is the most pane actions one press runs, as the daemon
-// holds a tml-input to.
 const tmlActionsPerPress = 4
 
-// actions are the parsed actions of an attribute, parsed once.
 func (r *tmlDraw) actions(n *tml.Node, attr string) []tml.Action {
 	src := n.AttrString(attr)
 	if src == "" {
@@ -59,8 +38,6 @@ func (r *tmlDraw) actions(n *tml.Node, attr string) []tml.Action {
 	return acts
 }
 
-// run runs actions from the node at ptr, with event as event.value when it
-// is not nil, and carries out the result.
 func (r *tmlDraw) run(acts []tml.Action, ptr string, vars map[string]any, event map[string]any) {
 	if len(acts) == 0 {
 		return
@@ -79,8 +56,6 @@ func (r *tmlDraw) run(acts []tml.Action, ptr string, vars map[string]any, event 
 	r.a.tmlResult(r.v, res)
 }
 
-// fieldKey is the key of a field's value in the view's text: its id, else
-// its pointer, as loom keys it.
 func fieldKey(n *tml.Node, ptr string) string {
 	if id := n.ID(); id != "" {
 		return id
@@ -88,8 +63,6 @@ func fieldKey(n *tml.Node, ptr string) string {
 	return ptr
 }
 
-// fieldValue is a field's value: its bind path's, else the view's text,
-// else its value attribute.
 func (r *tmlDraw) fieldValue(n *tml.Node, ptr string, vars map[string]any) any {
 	if p := n.AttrString("bind"); p != "" {
 		if ptr, err := tml.PathPointer(p); err == nil {
@@ -104,8 +77,6 @@ func (r *tmlDraw) fieldValue(n *tml.Node, ptr string, vars map[string]any) any {
 	return v
 }
 
-// setField gives a field a value and runs its on-change, as loom's
-// setField does.
 func (r *tmlDraw) setField(n *tml.Node, ptr string, vars map[string]any, value any) {
 	res := loom.Result{View: true}
 	if p := n.AttrString("bind"); p != "" {
@@ -134,9 +105,6 @@ func (r *tmlDraw) setField(n *tml.Node, ptr string, vars map[string]any, value a
 	r.a.tmlResult(r.v, res)
 }
 
-// submit runs the on-submit of the form being drawn, with form.NAME for
-// each named field. A form with a required field that is empty does not
-// submit.
 func (r *tmlDraw) submit() {
 	f := r.form
 	if f == nil {
@@ -177,14 +145,12 @@ func (r *tmlDraw) submit() {
 	r.run(r.actions(f.n, "on-submit"), f.ptr, env, map[string]any{"value": values})
 }
 
-// tmlForm is the form whose fields are being drawn.
 type tmlForm struct {
 	n    *tml.Node
 	ptr  string
 	vars map[string]any
 }
 
-// input draws an input element.
 func (r *tmlDraw) input(n *tml.Node, ptr string, vars map[string]any) {
 	c, pal := r.c, r.pal
 	disabled := false
@@ -253,7 +219,6 @@ func (r *tmlDraw) input(n *tml.Node, ptr string, vars map[string]any) {
 			in.Disabled(disabled)
 			switch {
 			case !in.Focused() && *p != cur:
-				// Not being typed in: the state is the truth.
 				*p = cur
 			case *p != cur && !disabled:
 				r.setField(n, ptr, vars, *p)
@@ -300,8 +265,6 @@ func (r *tmlDraw) input(n *tml.Node, ptr string, vars map[string]any) {
 	}
 }
 
-// tmlOptions are a select's choices: strings, or objects with value and
-// label.
 func tmlOptions(opts []any) (ids, labels []string) {
 	for _, o := range opts {
 		switch x := o.(type) {
@@ -320,7 +283,6 @@ func tmlOptions(opts []any) (ids, labels []string) {
 	return ids, labels
 }
 
-// spanText is the text of styled runs.
 func spanText(spans []ui.Span) string {
 	var b strings.Builder
 	for _, s := range spans {
@@ -329,9 +291,6 @@ func spanText(spans []ui.Span) string {
 	return b.String()
 }
 
-// tmlResult carries out what an input did: the state and the emits for the
-// daemon, the pane() actions (a first one that types or starts a program
-// waits for the person), a copy, and a close.
 func (a *App) tmlResult(v *tmlView, res loom.Result) {
 	ops := tmlStateOps(v.store.State(), res.Changed)
 	var events []map[string]any
@@ -390,7 +349,6 @@ func (a *App) tmlResult(v *tmlView, res loom.Result) {
 	a.tmlSend(p)
 }
 
-// tmlSend sends a tml-input with the person's nonce, off the main thread.
 func (a *App) tmlSend(p map[string]any) {
 	if a.tmlSent != nil {
 		a.tmlSent(p)
@@ -412,15 +370,11 @@ func (a *App) tmlSend(p map[string]any) {
 	}()
 }
 
-// tmlAskKey names a pane() action for the person's yes: its verb and what
-// it types or runs.
 func tmlAskKey(verb string, params map[string]any) string {
 	b, _ := jsonx.Marshal(params)
 	return verb + " " + string(b)
 }
 
-// tmlAskBar asks the person whether a surface may run a pane() action that
-// types into a pane or starts a program, the first time it asks.
 func (a *App) tmlAskBar(c *ui.Context, pal *palette, v *tmlView) {
 	ask := v.ask
 	what := tmlAskText(ask)
@@ -442,8 +396,6 @@ func (a *App) tmlAskBar(c *ui.Context, pal *palette, v *tmlView) {
 	})
 }
 
-// tmlAskText is the question for a pane() action, with the whole text it
-// types or the whole command it starts.
 func tmlAskText(ask *tmlAsk) string {
 	switch ask.verb {
 	case "send-text":
@@ -467,9 +419,6 @@ func tmlAskText(ask *tmlAsk) string {
 	return locales.TmlAskRun(ask.verb)
 }
 
-// tmlStateOps is the JSON Patch that brings the daemon's copy of the state
-// to state at the paths changed: one add per changed path (a child of a
-// path already sent is left out), or a remove when the path is gone.
 func tmlStateOps(state map[string]any, changed []string) []tml.Op {
 	var ops []tml.Op
 	var done []string
@@ -487,7 +436,6 @@ func tmlStateOps(state map[string]any, changed []string) []tml.Op {
 		if err != nil {
 			continue
 		}
-		// A path in an array replaces its element: add would insert one.
 		op := "add"
 		if i := strings.LastIndex(p, "/"); i > 0 {
 			if parent, ok := tmlLookup(state, p[:i]); ok {
@@ -501,7 +449,6 @@ func tmlStateOps(state map[string]any, changed []string) []tml.Op {
 	return ops
 }
 
-// tmlLookup reads a JSON Pointer in state.
 func tmlLookup(state map[string]any, ptr string) (any, bool) {
 	var cur any = state
 	for _, seg := range strings.Split(strings.TrimPrefix(ptr, "/"), "/") {

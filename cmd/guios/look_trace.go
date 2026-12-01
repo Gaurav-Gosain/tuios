@@ -6,12 +6,8 @@ import (
 	"time"
 )
 
-// lookTrace logs how long each step of showing a file takes, from the click
-// to the kind known, the first page drawn, the index done: GUIOS_LOOK_TRACE=1
-// turns it on, for the perf harness. Off, it costs one bool check a step.
 var lookTrace = os.Getenv("GUIOS_LOOK_TRACE") != ""
 
-// mark logs step what of the look, once, with the time since it opened.
 func (l *fileLook) mark(what string) {
 	if !lookTrace {
 		return

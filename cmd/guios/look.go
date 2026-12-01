@@ -17,33 +17,13 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// A file of Files shows in the viewer as what it is: a picture, a PDF's
-// pages, a film's frames, a table, a JSON tree, an archive's listing, a
-// font's specimen, Markdown drawn, and a text in the editor. The work each
-// kind needs runs on goroutines (internal/guios/preview), and what it makes
-// comes back to the view through App.update. The look of a file holds what
-// was read for it; closing the viewer, or showing another file, cancels its
-// reads and lets go of its pictures.
-//
-// The keys follow the TUI's quick look (internal/config's quick_look
-// binds): J and K move by the kind's unit (a page, a frame, 5 % of a film,
-// half a screen of text), ctrl+d and ctrl+u by half a screen, g and G to the
-// start and the end, + - 0 zoom a picture or a page, f fills the panes'
-// room with the viewer, t shows a film's filmstrip and v the file's next
-// view.
-
-// The quick look panel over the panes: its inset from their edges, and the
-// widest it gets.
 const (
 	lookInset    = 32
 	lookPanelMax = 1180
 )
 
-// editMax bounds the texts the viewer edits: a larger text shows through
-// the line index (preview.TextFile), read only.
 const editMax = 16 << 20
 
-// fileLook is what the viewer read of a file to show it.
 type fileLook struct {
 	path, name string
 	kind       preview.Kind
@@ -53,18 +33,13 @@ type fileLook struct {
 	mode       os.FileMode
 	ctx        context.Context
 	cancel     context.CancelFunc
-	err        string // why nothing shows
-	busy       bool   // the first read is under way
+	err        string
+	busy       bool
 	since      time.Time
-	// view is the view shown, an index into views(): the kind's own first.
-	view int
-	// checking tells a stat of the file is under way, to see it changed.
-	checking bool
-	// marked are the steps lookTrace logged.
-	marked map[string]bool
-	// viewPx is the long side a picture is first decoded at, from the
-	// viewer's width.
-	viewPx int
+	view       int
+	checking   bool
+	marked     map[string]bool
+	viewPx     int
 
 	img   *lookImage
 	pdf   *lookPDF
@@ -79,17 +54,15 @@ type fileLook struct {
 	hex   *lookHex
 }
 
-// lookView names a view of a file, as its tab says.
 type lookView int
 
 const (
-	viewOwn     lookView = iota // the kind's own: the picture, the pages, the table
-	viewText                    // its text in the editor
-	viewHex                     // its bytes
-	viewDetails                 // what the file is: size, dates, permissions, what was read
+	viewOwn lookView = iota
+	viewText
+	viewHex
+	viewDetails
 )
 
-// views are the views of the file, in the order v steps through them.
 func (l *fileLook) views() []lookView {
 	switch l.kind {
 	case preview.Text:
@@ -105,13 +78,11 @@ func (l *fileLook) views() []lookView {
 	return []lookView{viewOwn, viewHex, viewDetails}
 }
 
-// current is the view shown.
 func (l *fileLook) current() lookView {
 	vs := l.views()
 	return vs[min(l.view, len(vs)-1)]
 }
 
-// viewName is a view's name on its tab.
 func (l *fileLook) viewName(v lookView) string {
 	switch v {
 	case viewText:
@@ -145,14 +116,10 @@ func (l *fileLook) viewName(v lookView) string {
 	return locales.LookViewPreview()
 }
 
-// wantsText tells that the view shown is the file's text, which the editor
-// reads through fs.read (files.go).
 func (l *fileLook) wantsText() bool {
 	return l.detected && l.current() == viewText && l.size <= editMax
 }
 
-// openLook starts reading a file to show: what kind it is from its name and
-// first bytes, then the kind's read.
 func (a *App) openLook(path string) *fileLook {
 	ctx, cancel := context.WithCancel(context.Background())
 	l := &fileLook{path: path, name: filepath.Base(path), ctx: ctx, cancel: cancel, busy: true, since: time.Now()}
@@ -174,7 +141,6 @@ func (a *App) openLook(path string) *fileLook {
 			l.size, l.mod, l.mode = fi.Size(), fi.ModTime(), fi.Mode()
 			l.kind = preview.Detect(l.name, head)
 			if l.kind == preview.Text && l.size > editMax {
-				// Too large to edit: the line index reads it.
 				l.view = 0
 			}
 			l.detected = true
@@ -185,7 +151,6 @@ func (a *App) openLook(path string) *fileLook {
 	return l
 }
 
-// readHead reads the first n bytes of a file.
 func readHead(path string, n int) []byte {
 	f, err := os.Open(path)
 	if err != nil {
@@ -197,7 +162,6 @@ func readHead(path string, n int) []byte {
 	return b[:k]
 }
 
-// startLook starts the read the view shown needs, once.
 func (a *App) startLook(l *fileLook) {
 	switch l.current() {
 	case viewText:
@@ -235,7 +199,6 @@ func (a *App) startLook(l *fileLook) {
 	}
 }
 
-// closeLook stops a look's reads and lets go of what it holds.
 func (l *fileLook) close() {
 	if l == nil {
 		return
@@ -254,12 +217,9 @@ func (l *fileLook) close() {
 	if l.hex != nil {
 		l.hex.close()
 	}
-	// What a picture or a table took comes back to the system once things
-	// settle.
 	memtrim.Request()
 }
 
-// setView shows another view of the file.
 func (a *App) setView(l *fileLook, i int) {
 	vs := l.views()
 	i = ((i % len(vs)) + len(vs)) % len(vs)
@@ -270,8 +230,6 @@ func (a *App) setView(l *fileLook, i int) {
 	a.startLook(l)
 }
 
-// checkLook sees whether the file changed since it was read, and reads it
-// again when it did, keeping the place shown (the page, the zoom).
 func (a *App) checkLook(fv *fileView) {
 	l := fv.look
 	if l == nil || l.checking || !l.detected {
@@ -293,8 +251,6 @@ func (a *App) checkLook(fv *fileView) {
 			if fi.ModTime().Equal(l.mod) && fi.Size() == l.size {
 				return
 			}
-			// Read anew: the same view, the same place where the kind
-			// keeps one.
 			next := a.openLook(path)
 			next.view = l.view
 			keepPlace(l, next)
@@ -304,7 +260,6 @@ func (a *App) checkLook(fv *fileView) {
 	}()
 }
 
-// lookBody is the viewer's body for a file: the view shown.
 func (a *App) lookBody(c *ui.Context, pal *palette, fv *fileView) {
 	l := fv.look
 	switch {
@@ -350,8 +305,6 @@ func (a *App) lookBody(c *ui.Context, pal *palette, fv *fileView) {
 	}
 }
 
-// lookWaiting is a view whose read is under way: nothing for the first
-// 150 ms, so a fast read never flashes, then a spinner.
 func lookWaiting(c *ui.Context, pal *palette, l *fileLook) {
 	if wait := 150*time.Millisecond - time.Since(l.since); wait > 0 {
 		ui.Box(c).Grow(1)
@@ -364,15 +317,12 @@ func lookWaiting(c *ui.Context, pal *palette, l *fileLook) {
 	})
 }
 
-// lookFailed shows why a view has nothing, with what to do.
 func lookFailed(c *ui.Context, pal *palette, msg string) {
 	ui.Column(c).Grow(1).Center().Gap(6).Padding(24).Children(func() {
 		ui.Text(c, msg).FontSize(fsBody).FontWeight(wMedium).TextColor(pal.textMuted).TextAlign(ui.Center).MaxWidth(360).LineHeight(1.4)
 	})
 }
 
-// lookMeta is what the header says after the file's name: the place in it
-// (a page, a time, a zoom) and its size.
 func (a *App) lookMeta(l *fileLook) string {
 	if l == nil || !l.detected {
 		return ""
@@ -413,8 +363,6 @@ func (a *App) lookMeta(l *fileLook) string {
 	return strings.Join(parts, " · ")
 }
 
-// lookErrText is what the viewer says of a read that failed, in the
-// person's language.
 func lookErrText(err error) string {
 	var nt preview.ErrNoTool
 	switch {
@@ -444,7 +392,6 @@ func lookErrText(err error) string {
 	return locales.LookUnreadable()
 }
 
-// kindName is a kind as the details say it.
 func kindName(k preview.Kind) string {
 	switch k {
 	case preview.Text:
@@ -479,7 +426,6 @@ func kindName(k preview.Kind) string {
 	return locales.LookKindFile()
 }
 
-// groupDigits writes n with a comma between each three digits.
 func groupDigits(n int) string {
 	s := itoa(n)
 	if len(s) <= 3 {
@@ -499,7 +445,6 @@ func groupDigits(n int) string {
 	return b.String()
 }
 
-// humanSize is a size in bytes as a person reads it.
 func sizeText(n int64) string {
 	const k = 1024
 	switch {
@@ -524,7 +469,6 @@ func oneDecimal(f float64) string {
 	return itoa(t/10) + "." + itoa(t%10)
 }
 
-// clock is a time in a film as m:ss, or h:mm:ss past an hour.
 func filmClock(ms int64) string {
 	s := max(ms, 0) / 1000
 	h, m := s/3600, s/60%60
@@ -541,8 +485,6 @@ func filmClock(ms int64) string {
 	return itoa(int(m)) + ":" + two(s)
 }
 
-// lookBar is the row under the viewer's header: the file's views as tabs,
-// and what the header has no room for, the place in the file and its size.
 func (a *App) lookBar(c *ui.Context, pal *palette, l *fileLook) {
 	if l == nil || !l.detected {
 		return
@@ -574,8 +516,6 @@ func (a *App) lookBar(c *ui.Context, pal *palette, l *fileLook) {
 	})
 }
 
-// lookHints is the quick look panel's last row: the keys that work now,
-// in plain words.
 func (a *App) lookHints(c *ui.Context, pal *palette, l *fileLook) {
 	if l == nil || !l.detected {
 		return
@@ -604,13 +544,10 @@ func (a *App) lookHints(c *ui.Context, pal *palette, l *fileLook) {
 	})
 }
 
-// lookKeys are the keys of a file's view while the viewer has the keyboard
-// and no text field in it takes them: the TUI's quick look keys.
 func (a *App) lookKeys(card ui.Element, v *sideView, l *fileLook) {
 	if l == nil || !l.detected {
 		return
 	}
-	// The editor takes every key for its text.
 	if l.current() == viewText && l.size <= editMax {
 		return
 	}
@@ -694,8 +631,6 @@ func (a *App) lookKeys(card ui.Element, v *sideView, l *fileLook) {
 	}
 }
 
-// lookSeek moves by the kind's unit: a page, a frame, 5 % of a film, half
-// a screen of the rest.
 func (a *App) lookSeek(l *fileLook, dir int) {
 	switch {
 	case l.current() != viewOwn:
@@ -711,7 +646,6 @@ func (a *App) lookSeek(l *fileLook, dir int) {
 	}
 }
 
-// lookHalf scrolls by half the view.
 func (a *App) lookHalf(l *fileLook, dir int) {
 	switch {
 	case l.current() == viewHex && l.hex != nil:
@@ -738,8 +672,6 @@ func (a *App) lookHalf(l *fileLook, dir int) {
 	}
 }
 
-// lookLine moves one step: a line, a row, a page in a PDF, a second in a
-// film, a pan when a picture is zoomed.
 func (a *App) lookLine(l *fileLook, dir int) {
 	switch {
 	case l.current() == viewHex && l.hex != nil:
@@ -765,8 +697,6 @@ func (a *App) lookLine(l *fileLook, dir int) {
 	}
 }
 
-// lookColumn moves sideways: a table's columns, a film by a second, a
-// zoomed picture's pan.
 func (a *App) lookColumn(l *fileLook, dir int) {
 	switch {
 	case l.current() != viewOwn:
@@ -779,7 +709,6 @@ func (a *App) lookColumn(l *fileLook, dir int) {
 	}
 }
 
-// lookEdge goes to the start or the end.
 func (a *App) lookEdge(l *fileLook, end bool) {
 	switch {
 	case l.current() == viewHex && l.hex != nil:
@@ -836,7 +765,6 @@ func (a *App) lookEdge(l *fileLook, end bool) {
 	}
 }
 
-// lookZoom zooms a picture or a PDF's pages by k, or back to fit for 0.
 func (a *App) lookZoom(l *fileLook, k float32) {
 	switch {
 	case l.current() != viewOwn:
@@ -854,15 +782,12 @@ func (a *App) lookZoom(l *fileLook, k float32) {
 	}
 }
 
-// lookSpace plays or holds a GIF, and does nothing for the rest.
 func (a *App) lookSpace(l *fileLook) {
 	if l.img != nil && l.img.player != nil && l.current() == viewOwn {
 		a.gifPlay(l, !l.img.player.Playing())
 	}
 }
 
-// keepPlace carries the place shown (page, zoom, view) from a look to the
-// one that reads the same file again after it changed.
 func keepPlace(old, next *fileLook) {
 	if old.pdf != nil {
 		next.pdf = &lookPDF{keep: old.pdf.page + 1, zoomK: old.pdf.zoomK, fitPage: old.pdf.fitPage}

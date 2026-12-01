@@ -6,13 +6,13 @@ import (
 	"encoding/base64"
 	"image"
 	"image/color"
-	_ "image/gif" // data:image/gif
+	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
 	"strings"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
-	_ "golang.org/x/image/webp" // data:image/webp
+	_ "golang.org/x/image/webp"
 	"tuios.dev/plot"
 	"tuios.dev/sketch"
 	"tuios.dev/sketch/raster"
@@ -21,35 +21,21 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// The media of a TML surface: images and Mermaid diagrams. Both decode or
-// draw on a goroutine and show when ready, so a large one never holds a
-// frame.
-
-// Bounds on what a surface may ask guios to decode. The validator holds a
-// data: image to 4 MiB; its pixels are held here, since a small PNG can
-// say it is huge.
 const (
-	tmlImagePixels = 4096 * 4096
-	// tmlMermaidScale is the most device pixels per DIP a diagram is drawn
-	// at.
+	tmlImagePixels  = 4096 * 4096
 	tmlMermaidScale = 3
 )
 
-// tmlMedia is one image or diagram of a surface, decoded or drawn.
 type tmlMedia struct {
-	busy bool
-	bm   *ui.Bitmap
-	// w and h are the size in DIPs it shows at, at most the width.
-	w, h float32
-	err  string
-	// scale and dark are what a diagram was drawn for, and avail the width
-	// it last had.
+	busy  bool
+	bm    *ui.Bitmap
+	w, h  float32
+	err   string
 	scale float32
 	dark  bool
 	avail float32
 }
 
-// media is the entry for key, made on first use.
 func (v *tmlView) media(key string) *tmlMedia {
 	if v.medias == nil {
 		v.medias = map[string]*tmlMedia{}
@@ -62,16 +48,11 @@ func (v *tmlView) media(key string) *tmlMedia {
 	return m
 }
 
-// mediaKey names an image or diagram by its content, so an edit to the
-// source decodes again and a move in the document does not.
 func mediaKey(kind, src string) string {
 	sum := sha256.Sum256([]byte(src))
 	return kind + ":" + base64.RawStdEncoding.EncodeToString(sum[:12])
 }
 
-// image draws a data: image. A file: image is in the owner's files
-// folder on the daemon's machine, which guios does not read, so it shows
-// its alt text as loom does.
 func (r *tmlDraw) image(n *tml.Node, ptr string, vars map[string]any) {
 	c, pal := r.c, r.pal
 	alt := r.str(n, "alt", vars)
@@ -113,8 +94,6 @@ func (r *tmlDraw) image(n *tml.Node, ptr string, vars map[string]any) {
 	}
 }
 
-// tmlBackground runs work on a goroutine after the frame, and what it
-// returns on the main thread, which draws again.
 func (a *App) tmlBackground(work func() func()) {
 	if a.tmlWork != nil {
 		a.tmlWork(work)
@@ -128,7 +107,6 @@ func (a *App) tmlBackground(work func() func()) {
 	})
 }
 
-// dataImage is the payload of a data:image URI of a format TML takes.
 func dataImage(src string) ([]byte, bool) {
 	for _, t := range [...]string{"png", "jpeg", "gif", "webp"} {
 		prefix := "data:image/" + t + ";base64,"
@@ -140,8 +118,6 @@ func dataImage(src string) ([]byte, bool) {
 	return nil, false
 }
 
-// decodeTMLImage decodes an image once its header says its size is within
-// bounds, and returns it with its size in DIPs.
 func decodeTMLImage(data []byte) (*ui.Bitmap, float32, float32, string) {
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
@@ -154,13 +130,9 @@ func decodeTMLImage(data []byte) (*ui.Bitmap, float32, float32, string) {
 	if err != nil {
 		return nil, 0, 0, locales.TmlImageUnreadable()
 	}
-	// An image counts its pixels as DIPs at 2x, as a screenshot of a
-	// Retina screen is meant to show.
 	return ui.NewBitmap(img), float32(cfg.Width) / 2, float32(cfg.Height) / 2, ""
 }
 
-// mediaNote is what shows in place of an image or diagram that cannot:
-// its alt text, and why when there is a reason.
 func (r *tmlDraw) mediaNote(ptr, alt, why string) {
 	c, pal := r.c, r.pal
 	ui.Row(c.Key(ptr)).Gap(8).AlignItems(ui.Center).Padding(8, 12).Radius(rControl).Background(chartTrack(pal)).AlignSelf(ui.Start).Children(func() {
@@ -174,9 +146,6 @@ func (r *tmlDraw) mediaNote(ptr, alt, why string) {
 	})
 }
 
-// mermaid draws a diagram with sketch in the surface's colours, then to a
-// bitmap at the screen's scale. A diagram that cannot be drawn shows its
-// source under a note, as in loom.
 func (r *tmlDraw) mermaid(n *tml.Node, ptr string, _ map[string]any) {
 	c, pal := r.c, r.pal
 	src := strings.TrimSpace(r.raw(n, nil))
@@ -208,9 +177,6 @@ func (r *tmlDraw) mermaid(n *tml.Node, ptr string, _ map[string]any) {
 			}
 		})
 	}
-	// The drawing starts in the build, at the last scale a frame painted
-	// at, so a diagram below the fold has its size before it scrolls into
-	// view; the paint draws it again when the scale was another.
 	if r.v.scale == 0 {
 		r.v.scale = 2
 	}
@@ -224,8 +190,6 @@ func (r *tmlDraw) mermaid(n *tml.Node, ptr string, _ map[string]any) {
 		el.Height(tmlCellH * 4)
 		return
 	}
-	// A diagram wider than the pane shrinks to fit it. The width is the last
-	// frame's, so a change asks for one more frame.
 	bm, w, h := m.bm, m.w, m.h
 	avail := el.Bounds().W
 	if avail <= 0 {
@@ -243,7 +207,6 @@ func (r *tmlDraw) mermaid(n *tml.Node, ptr string, _ map[string]any) {
 	})
 }
 
-// drawMermaid renders the source to SVG and the SVG to a bitmap.
 func drawMermaid(src string, th *sketch.Theme, scale float32) (*ui.Bitmap, float32, float32, string) {
 	out, err := sketch.Render(src, sketch.RenderOptions{Theme: th})
 	if err != nil {
@@ -253,14 +216,10 @@ func drawMermaid(src string, th *sketch.Theme, scale float32) (*ui.Bitmap, float
 	if err != nil {
 		return nil, 0, 0, oneLineText(err.Error())
 	}
-	// sketch sets text at 16 px; the diagram shows at the body text's size.
 	k := float32(fsBody) / 16
 	return ui.NewBitmap(img), float32(out.Width) * k, float32(out.Height) * k, ""
 }
 
-// sketchTheme is the surface's palette as a diagram theme: text and lines
-// in the text colours, quiet node fills a step off the card, the accent,
-// and the chart series colours.
 func (r *tmlDraw) sketchTheme() *sketch.Theme {
 	pal := r.pal
 	nc := func(c ui.Color) color.Color { return color.NRGBA{R: c.R, G: c.G, B: c.B, A: c.A} }
@@ -282,5 +241,4 @@ func (r *tmlDraw) sketchTheme() *sketch.Theme {
 	return t
 }
 
-// tmlImageIcon marks an image that does not show.
 var tmlImageIcon = icon(`<rect x="2.5" y="3" width="11" height="10" rx="1.5"/><circle cx="6" cy="6.5" r="1.2"/><path d="M3 12l3.5-3.5 2.5 2.5 2-2 2.5 2.5"/>`)

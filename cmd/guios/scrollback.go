@@ -12,13 +12,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// The scrollback browser (the prefix and s), as the TUI's: the pane's past
-// commands, found by its shell's OSC 133 marks, newest first, with what
-// each printed. j and k move, J and K scroll the output, / filters, y
-// copies the output, c the command line, Enter types the command line at
-// the prompt again, q or Escape leaves. The daemon's capture-pane cuts the
-// history into commands (its commands parameter).
-
 type scrollCommand struct {
 	cmdline  string
 	exit     int
@@ -31,15 +24,14 @@ type scrollBrowser struct {
 	pane     string
 	cmds     []scrollCommand
 	sel      int
-	skip     int // the output's first row shown
+	skip     int
 	query    string
-	filter   bool // the filter is being typed
+	filter   bool
 	loading  bool
 	message  string
 	listRefs ui.ScrollState
 }
 
-// openScrollback reads the pane's last commands from the daemon.
 func (a *App) openScrollback() {
 	s := a.session(a.selected)
 	if s == nil {
@@ -77,7 +69,6 @@ func (a *App) openScrollback() {
 			end := min(at+c.Lines, len(rows))
 			out := rows[at:end]
 			at = end
-			// The first row is the prompt with the command line on it.
 			if len(out) > 0 {
 				out = out[1:]
 			}
@@ -86,11 +77,10 @@ func (a *App) openScrollback() {
 				sc.exit = *c.Exit
 			}
 			if sc.cmdline == "" && !sc.finished {
-				continue // the prompt waiting now
+				continue
 			}
 			cmds = append(cmds, sc)
 		}
-		// Newest first.
 		for i, j := 0, len(cmds)-1; i < j; i, j = i+1, j-1 {
 			cmds[i], cmds[j] = cmds[j], cmds[i]
 		}
@@ -101,7 +91,6 @@ func (a *App) openScrollback() {
 	})
 }
 
-// shown are the commands the filter keeps.
 func (b *scrollBrowser) shown() []int {
 	var out []int
 	for i, c := range b.cmds {
@@ -112,7 +101,6 @@ func (b *scrollBrowser) shown() []int {
 	return out
 }
 
-// scrollbackKey takes a key in the browser.
 func (a *App) scrollbackKey(k string) {
 	b := &a.sbr
 	b.message = ""

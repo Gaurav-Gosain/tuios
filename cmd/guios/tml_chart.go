@@ -11,20 +11,10 @@ import (
 	"tuios.dev/tml"
 )
 
-// The charts of a TML surface, drawn as shapes rather than cells. The rows
-// are read with loom's chart readers, so a chart shows the same values,
-// labels and colours as in a terminal pane. The sizes follow loom's rows,
-// in tmlCellH each, unless the element sets h.
-
-// chartPie is the most slices a pie draws: the rest fold into "other",
-// as plot.Pie folds them.
 const chartPie = 12
 
-// maxChartSeries bounds the y fields of a line or an area, as loom does.
 const maxChartSeries = 12
 
-// chartColor is the colour of a plot role: a series, a heat step, the
-// track, or a TML role, with a fade toward the card.
 func (r *tmlDraw) chartColor(role plot.Role, def ui.Color) ui.Color {
 	pal := r.pal
 	base, k := role.Faded()
@@ -50,13 +40,8 @@ func (r *tmlDraw) chartColor(role plot.Role, def ui.Color) ui.Color {
 	return col
 }
 
-// chartTrack is the empty part of a gauge or a bar, and the land of a
-// map: a step from the card toward the text, which shows on a light card
-// as on a dark one.
 func chartTrack(pal *palette) ui.Color { return pal.card.Mix(pal.text, 0.09) }
 
-// chartLabel draws s at x, y: align 0 starts there, 1 ends there and 0.5
-// centres on it. It returns the width.
 func chartLabel(p *ui.Painter, x, y float32, s string, size float32, col ui.Color, align float32) float32 {
 	sp := ui.Span{Text: s, Size: size, Color: col}
 	w, _ := p.MeasureText(0, sp)
@@ -64,8 +49,6 @@ func chartLabel(p *ui.Painter, x, y float32, s string, size float32, col ui.Colo
 	return w
 }
 
-// chartRange is the low and high end of the finite values, with 0 inside
-// it for a chart drawn up from a base.
 func chartRange(withZero bool, vals ...[]float64) (lo, hi float64, ok bool) {
 	lo, hi = math.Inf(1), math.Inf(-1)
 	for _, vs := range vals {
@@ -89,7 +72,6 @@ func chartRange(withZero bool, vals ...[]float64) (lo, hi float64, ok bool) {
 
 func finiteNum(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
 
-// chart draws one chart element: its title and legend, then its body.
 func (r *tmlDraw) chart(n *tml.Node, ptr string, vars map[string]any) {
 	c, pal := r.c, r.pal
 	title := r.str(n, "title", vars)
@@ -178,13 +160,11 @@ func (r *tmlDraw) chart(n *tml.Node, ptr string, vars map[string]any) {
 	})
 }
 
-// truthyAttr is a flag attribute, false when absent.
 func (r *tmlDraw) truthyAttr(n *tml.Node, attr string, vars map[string]any) bool {
 	v, ok := r.value(n, attr, vars)
 	return ok && tml.Truthy(v)
 }
 
-// chartLegend draws legend items in a row: a swatch and its label.
 func (r *tmlDraw) chartLegend(items []plot.LegendItem) {
 	c, pal := r.c, r.pal
 	for i, it := range items {
@@ -195,9 +175,6 @@ func (r *tmlDraw) chartLegend(items []plot.LegendItem) {
 	}
 }
 
-// yAxis draws the value labels and guide lines of a plot area, the top,
-// the middle and the base, and returns the room the labels take at the
-// left.
 func (r *tmlDraw) yAxis(p *ui.Painter, b ui.Rect, lo, hi float64, format func(float64) string) float32 {
 	pal := r.pal
 	labels := []float64{hi, (lo + hi) / 2, lo}
@@ -215,8 +192,6 @@ func (r *tmlDraw) yAxis(p *ui.Painter, b ui.Rect, lo, hi float64, format func(fl
 	return gap
 }
 
-// barChart draws columns (or bars with horiz) up from zero, each in its
-// row's role, its label under it and its value over it where it fits.
 func (r *tmlDraw) barChart(e ui.Element, vals []float64, labels []string, roles []plot.Role, role plot.Role, horiz bool) ui.Element {
 	pal := r.pal
 	hx, _, over := e.PointerPosition()
@@ -325,9 +300,6 @@ func (r *tmlDraw) barChart(e ui.Element, vals []float64, labels []string, roles 
 	})
 }
 
-// lineChart draws each series as a line over evenly spaced points, filled
-// down to the base for an area. A missing value breaks the line. The
-// pointer shows the values at the nearest point.
 func (r *tmlDraw) lineChart(e ui.Element, series []plot.Series, labels []string, fill, axis bool) ui.Element {
 	pal := r.pal
 	hx, _, over := e.PointerPosition()
@@ -441,7 +413,6 @@ func (r *tmlDraw) lineChart(e ui.Element, series []plot.Series, labels []string,
 	})
 }
 
-// chartTip draws a small card of spans beside x, inside b.
 func (r *tmlDraw) chartTip(p *ui.Painter, b ui.Rect, x, y float32, spans []ui.Span) {
 	if len(spans) == 0 {
 		return
@@ -458,8 +429,6 @@ func (r *tmlDraw) chartTip(p *ui.Painter, b ui.Rect, x, y float32, spans []ui.Sp
 	p.RichText(box.X+8, box.Y+5, 0, spans...)
 }
 
-// histogram counts the values into bins, with plot's counting, and draws
-// the counts as touching columns with the range under them.
 func (r *tmlDraw) histogram(e ui.Element, vals []float64, bins int, role plot.Role) ui.Element {
 	pal := r.pal
 	hx, _, over := e.PointerPosition()
@@ -507,9 +476,6 @@ func (r *tmlDraw) histogram(e ui.Element, vals []float64, bins int, role plot.Ro
 	})
 }
 
-// heatmap draws a grid of cells shaded in five steps from the card to the
-// accent, as loom's heat roles step, with the row labels at the left and
-// the column labels under the grid.
 func (r *tmlDraw) heatmap(e ui.Element, grid [][]float64, rowL, colL []string) ui.Element {
 	pal := r.pal
 	hx, hy, over := e.PointerPosition()
@@ -554,7 +520,6 @@ func (r *tmlDraw) heatmap(e ui.Element, grid [][]float64, rowL, colL []string) u
 				}
 			}
 		}
-		// Every column label when they fit, else the first and the last.
 		ly := b.Y + b.H - labelH + 3
 		fits := true
 		for _, l := range colL {
@@ -579,12 +544,9 @@ func (r *tmlDraw) heatmap(e ui.Element, grid [][]float64, rowL, colL []string) u
 	})
 }
 
-// pie draws the shares of a whole from twelve o'clock clockwise, with the
-// legend at the right: each slice's label and share, as plot gives them.
 func (r *tmlDraw) pie(e ui.Element, vals []float64, labels []string, donut bool) ui.Element {
 	c, pal := r.c, r.pal
 	legend := plot.Pie{Values: vals, Labels: labels}.Legend()
-	// The slices past the twelfth fold into one, as in the legend.
 	shares := make([]float64, 0, min(len(vals), chartPie))
 	total := 0.0
 	for i, v := range vals {
@@ -624,7 +586,6 @@ func (r *tmlDraw) pie(e ui.Element, vals []float64, labels []string, donut bool)
 					p.FillPath(arcPath(cx, cy, rad, inner, at, at+sweep), r.chartColor(role, pal.accent))
 					at += sweep
 				}
-				// A thin card line between the slices keeps them apart.
 				if len(shares) > 1 {
 					at = -math.Pi / 2
 					for _, v := range shares {
@@ -645,7 +606,6 @@ func (r *tmlDraw) pie(e ui.Element, vals []float64, labels []string, donut bool)
 	})
 }
 
-// chartLegendColumn draws legend items one under the other.
 func (r *tmlDraw) chartLegendColumn(items []plot.LegendItem) {
 	c, pal := r.c, r.pal
 	for i, it := range items {
@@ -656,8 +616,6 @@ func (r *tmlDraw) chartLegendColumn(items []plot.LegendItem) {
 	}
 }
 
-// arcPath is a slice of a disc from angle a0 to a1, or of a ring when
-// inner is over 0.
 func arcPath(cx, cy, rad, inner float32, a0, a1 float64) *ui.Path {
 	steps := max(2, int(math.Ceil((a1-a0)/(math.Pi/48))))
 	pt := func(rr float32, a float64) (float32, float32) {
@@ -684,8 +642,6 @@ func arcPath(cx, cy, rad, inner float32, a0, a1 float64) *ui.Path {
 	return path.Close()
 }
 
-// sparkline draws a one-row trend: the title, the line and the last
-// value, as loom lays it out.
 func (r *tmlDraw) sparkline(n *tml.Node, ptr string, vars map[string]any, title string, role plot.Role) {
 	c, pal := r.c, r.pal
 	vals := loom.ChartValues(r.data(n, "values", vars), "")
@@ -735,8 +691,6 @@ func (r *tmlDraw) sparkline(n *tml.Node, ptr string, vars map[string]any, title 
 	})
 }
 
-// gauge draws a value against its maximum: the label, a meter and the
-// share.
 func (r *tmlDraw) gauge(n *tml.Node, ptr string, vars map[string]any, title string, role plot.Role) {
 	c, pal := r.c, r.pal
 	value := r.num(n, "value", vars, math.NaN())
@@ -768,12 +722,8 @@ func (r *tmlDraw) gauge(n *tml.Node, ptr string, vars map[string]any, title stri
 	})
 }
 
-// mapPitch is the side of one map pixel in DIPs: plot draws the world in
-// half blocks, two square pixels to a cell, and each is a dot here.
 const mapPitch = 3
 
-// worldMap draws the countries shaded by value, with plot's map and its
-// legend, as dots on the card.
 func (r *tmlDraw) worldMap(n *tml.Node, ptr string, vars map[string]any, title string) {
 	c, pal := r.c, r.pal
 	data := r.data(n, "data", vars)
@@ -796,13 +746,9 @@ func (r *tmlDraw) worldMap(n *tml.Node, ptr string, vars map[string]any, title s
 		if title != "" {
 			ui.Text(c, title).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.textMuted).SingleLine()
 		}
-		// The map's shape follows its width, which is known from the last
-		// frame: the first frame leaves the room and asks for another.
 		body := ui.Box(c.Key("map")).Clip()
 		bw := body.Bounds().W
 		if bw <= 0 {
-			// The first frame: the pane's width from the view, which the
-			// paint corrects when it is off.
 			view, _ := r.vars["view"].(map[string]any)
 			w, _ := view["width"].(float64)
 			bw = max(float32(w)*tmlCellW-28, 120)
@@ -811,8 +757,6 @@ func (r *tmlDraw) worldMap(n *tml.Node, ptr string, vars map[string]any, title s
 		_, rows := mp.Fit(cols, cols, plot.Blocks)
 		grid := r.v.mapGrid(key, fmt.Sprint(cols, mp.Log, codes), func() *plot.Grid { return mp.Draw(cols, rows, plot.Blocks) })
 		body.Height(float32(rows) * 2 * mapPitch).Draw(func(p *ui.Painter, b ui.Rect) {
-			// The width changed since the last frame: draw again at it, once
-			// for each width, so a width that will not settle cannot loop.
 			if w := int(b.W / mapPitch); w != cols && cols < 600 && r.v.mapAsk(key, w) {
 				p.After(0)
 			}
@@ -844,8 +788,6 @@ func (r *tmlDraw) worldMap(n *tml.Node, ptr string, vars map[string]any, title s
 	})
 }
 
-// mapGrid is the drawn map of an element, drawn again only when its width
-// or values change: the world is a few hundred thousand cells to walk.
 func (v *tmlView) mapGrid(key, sig string, draw func() *plot.Grid) *plot.Grid {
 	if m, ok := v.maps[key]; ok && m.sig == sig {
 		return m.grid
@@ -858,8 +800,6 @@ func (v *tmlView) mapGrid(key, sig string, draw func() *plot.Grid) *plot.Grid {
 	return g
 }
 
-// mapAsk reports whether the map has not yet asked for a frame at width w,
-// and notes that it has.
 func (v *tmlView) mapAsk(key string, w int) bool {
 	m := v.maps[key]
 	if m.asked == w {
@@ -870,10 +810,8 @@ func (v *tmlView) mapAsk(key string, w int) bool {
 	return true
 }
 
-// tmlMap is a drawn map and what it was drawn from.
 type tmlMap struct {
-	sig  string
-	grid *plot.Grid
-	// asked is the width the map last asked for a frame at.
+	sig   string
+	grid  *plot.Grid
 	asked int
 }

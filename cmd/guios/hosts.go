@@ -18,53 +18,33 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// host is a tuios daemon the app shows: this machine's, first, then those
-// of the machines this machine's daemon links (tuios hosts), in its order.
-// The daemon holds the links: the app reaches a host's daemon through this
-// machine's (client.ConnectHost), and reads how each link stands from
-// list-hosts.
 type host struct {
-	name string        // "" for this machine
-	cfg  settings.Host // the app's own choices for a remote host: its color
-	// rep is how this machine's daemon says the host stands: its link, its
-	// version and its load.
-	rep  client.HostReport
-	cl   *client.Client
-	conn connState
-	err  string // why the host's sessions don't show
-	// dialFail is why the daemon of a host whose link is up did not take
-	// the app, when the app can fix it: the daemon stopped, or speaks
-	// another protocol.
+	name      string
+	cfg       settings.Host
+	rep       client.HostReport
+	cl        *client.Client
+	conn      connState
+	err       string
 	dialFail  int
-	daemonApp string // the tuios version its daemon runs
+	daemonApp string
 	daemonFP  string
 	info      proto.HostInfo
 	retries   int
-	gen       int  // connection attempts: the results of one another followed are dropped
-	dialing   bool // a connection attempt is under way
-	loaded    bool // a state came
-	// convs are the conversations the host's daemon remembers, for the
-	// sidebar, as of its count of their changes convGen; convAsked tells
-	// that they're asked for.
+	gen       int
+	dialing   bool
+	loaded    bool
 	convs     []proto.Conversation
 	convGen   uint64
 	convKnown bool
 	convAsked bool
 	viewSent  *string
-	// busy is what the app does on the host for the user: "start",
-	// "install" or "update".
-	busy string
-	// poked is when the app last asked the daemon to dial the host now.
-	poked time.Time
-	// alias is the host listed before this one that reaches the same far
-	// daemon (one Instance), as two names for one address do. Its
-	// sessions show there only, so this host connects to nothing.
-	alias string
+	busy      string
+	poked     time.Time
+	alias     string
 }
 
 func (h *host) remote() bool { return h.name != "" }
 
-// dialer names the host's daemon for the panes' streams.
 func (h *host) dialer() client.Dialer {
 	if h.remote() {
 		return client.Host(h.name)
@@ -72,11 +52,8 @@ func (h *host) dialer() client.Dialer {
 	return client.Local{NoStart: true}
 }
 
-// addr is the host's address, as tuios hosts add was given it.
 func (h *host) addr() string { return h.rep.Addr }
 
-// label names the host for the user: its name, "This Computer" for this
-// one.
 func (h *host) label() string {
 	if !h.remote() {
 		return locales.HostThisComputer()
@@ -84,8 +61,6 @@ func (h *host) label() string {
 	return h.name
 }
 
-// windows reports whether the host runs Windows, whose paths have drives
-// and backslashes.
 func (h *host) windows() bool {
 	if !h.remote() {
 		return runtime.GOOS == "windows"
@@ -93,7 +68,6 @@ func (h *host) windows() bool {
 	return h.info.OS == "windows"
 }
 
-// shortDir writes a directory of the host with ~ for its home.
 func (h *host) shortDir(dir string) string {
 	if !h.remote() {
 		return proto.ShortDir(dir)
@@ -113,7 +87,6 @@ func (h *host) shortDir(dir string) string {
 	return dir
 }
 
-// joinPath joins a directory of the host and a name in it.
 func (h *host) joinPath(dir, name string) string {
 	if h.windows() {
 		return strings.TrimRight(dir, `\/`) + `\` + name
@@ -121,8 +94,6 @@ func (h *host) joinPath(dir, name string) string {
 	return path.Join(dir, name)
 }
 
-// stale reports whether this machine's daemon runs another build than the
-// app's tuios: never for a remote host, whose version shows on its row.
 func (h *host) stale() bool {
 	if h.remote() || h.conn != connReady || h.daemonApp == "" {
 		return false
@@ -130,8 +101,6 @@ func (h *host) stale() bool {
 	return kerodStale(h.daemonApp, h.daemonFP)
 }
 
-// version is the tuios version a host's daemon runs, as its link or its
-// hello said.
 func (h *host) version() string {
 	if h.rep.DaemonVersion != "" {
 		return h.rep.DaemonVersion
@@ -141,8 +110,6 @@ func (h *host) version() string {
 
 func (a *App) local() *host { return a.hosts[0] }
 
-// hostOf returns the host of a session, a pane or a project, by id: this
-// machine when none has it.
 func (a *App) hostOf(id string) *host {
 	if h := a.owner[id]; h != nil {
 		return h
@@ -150,7 +117,6 @@ func (a *App) hostOf(id string) *host {
 	return a.local()
 }
 
-// hostNamed returns a remote host, by name, else nil.
 func (a *App) hostNamed(name string) *host {
 	for _, h := range a.hosts[1:] {
 		if strings.EqualFold(h.name, name) {
@@ -160,19 +126,14 @@ func (a *App) hostNamed(name string) *host {
 	return nil
 }
 
-// selectedHost is the host of the session shown, this machine's when
-// none is.
 func (a *App) selectedHost() *host { return a.hostOf(a.selected) }
 
-// syncHosts follows the app's settings for the hosts it shows: their
-// colors. Which hosts there are is the daemon's (applyHosts).
 func (a *App) syncHosts() {
 	for _, h := range a.hosts[1:] {
 		h.cfg = a.hostPrefs(h.name)
 	}
 }
 
-// hostPrefs are the app's own choices for a host.
 func (a *App) hostPrefs(name string) settings.Host {
 	if cfg := a.set.Host(name); cfg != nil {
 		return *cfg
@@ -180,21 +141,14 @@ func (a *App) hostPrefs(name string) settings.Host {
 	return settings.Host{Name: name}
 }
 
-// hostsEvery is how often the app asks this machine's daemon how its links
-// stand, besides the host-changed events: a far machine's load moves
-// without one.
 const hostsEvery = 60 * time.Second
 
-// refreshHosts asks this machine's daemon how its links stand, off the main
-// thread, and follows the answer.
 func (a *App) refreshHosts() {
 	if cl := a.local().cl; cl != nil {
 		a.refreshHostsOn(cl)
 	}
 }
 
-// refreshHostsOn asks cl's daemon for its links, off the main thread, and
-// draws again only when what the app shows of them changed.
 func (a *App) refreshHostsOn(cl *client.Client) {
 	go func() {
 		reps, load, err := cl.Hosts()
@@ -202,9 +156,6 @@ func (a *App) refreshHostsOn(cl *client.Client) {
 			return
 		}
 		a.hostsMu.Lock()
-		// A link that failed and dials again says connecting for the
-		// moment of the dial, about once a minute: the app keeps showing
-		// why it failed until the dial ends.
 		for i, r := range reps {
 			if last, ok := a.hostsLast[r.Host]; ok && r.Status == client.HostConnecting && failedLink(last.Status) {
 				reps[i].Status, reps[i].Reason, reps[i].Detail = last.Status, last.Reason, last.Detail
@@ -214,7 +165,6 @@ func (a *App) refreshHostsOn(cl *client.Client) {
 		for _, r := range reps {
 			a.hostsLast[r.Host] = r
 		}
-		// Nothing the app shows changed: no frame, no work.
 		key := hostsShown(reps)
 		same := key == a.hostsKey
 		a.hostsKey = key
@@ -226,8 +176,6 @@ func (a *App) refreshHostsOn(cl *client.Client) {
 	}()
 }
 
-// failedLink tells a link status that keeps a host's sessions from
-// showing until something changes.
 func failedLink(status string) bool {
 	switch status {
 	case client.HostUnreachable, client.HostNoDaemon, client.HostNoTuios, client.HostIncompatible, client.HostSignIn:
@@ -236,8 +184,6 @@ func failedLink(status string) bool {
 	return false
 }
 
-// hostsShown is what the app shows of the daemon's links, as text: two
-// answers that differ only in what it does not show draw nothing anew.
 func hostsShown(reps []client.HostReport) string {
 	var b strings.Builder
 	for _, r := range reps {
@@ -247,10 +193,6 @@ func hostsShown(reps []client.HostReport) string {
 	return b.String()
 }
 
-// watchHosts follows the links of this machine's daemon: on its events,
-// and every hostsEvery while it links any machine, for the load and the
-// round trip, which change with no event. With no machine linked nothing
-// runs between events: no timer, no frame.
 func (a *App) watchHosts(cl *client.Client) {
 	cl.WatchHosts(func() { a.refreshHostsOn(cl) })
 	a.refreshHostsOn(cl)
@@ -258,9 +200,6 @@ func (a *App) watchHosts(cl *client.Client) {
 	a.tickHosts(cl)
 }
 
-// tickHosts starts the hostsEvery tick, unless it runs: it runs off the
-// main thread, and stops once the daemon links no machine (applyHosts
-// starts it again when one comes).
 func (a *App) tickHosts(cl *client.Client) {
 	if !a.hostsTicking.CompareAndSwap(false, true) {
 		return
@@ -281,8 +220,6 @@ func (a *App) tickHosts(cl *client.Client) {
 	time.AfterFunc(hostsEvery, tick)
 }
 
-// applyHosts takes the daemon's word on its links: hosts added, removed,
-// and how each stands, and connects to those whose link is up.
 func (a *App) applyHosts(reps []client.HostReport, load client.HostReport) {
 	a.localLoad = load
 	if cl := a.local().cl; cl != nil && len(reps) > 0 {
@@ -305,8 +242,6 @@ func (a *App) applyHosts(reps []client.HostReport, load client.HostReport) {
 	}
 	a.hosts = keep
 	a.hostsKnown = true
-	// Two links that reach one far daemon show its sessions once, under
-	// the first.
 	first := map[string]string{}
 	for _, h := range keep[1:] {
 		h.alias = ""
@@ -318,22 +253,17 @@ func (a *App) applyHosts(reps []client.HostReport, load client.HostReport) {
 			}
 		}
 	}
-	// The sessions shown follow the hosts' order.
 	a.mergeState(a.local(), proto.State{Projects: a.projectsOf(a.local()), Sessions: a.sessionsOf(a.local())})
 	for _, h := range keep[1:] {
 		a.followLink(h)
 	}
-	// The session shown may have gone with its host.
 	a.reselect()
 	a.updateTitle()
-	// Settings › Hosts shows the links too, in a window of its own.
 	if a.setWin != nil {
 		a.setWin.Invalidate()
 	}
 }
 
-// followLink sets how the app stands with a remote host from its link, and
-// connects to its daemon once the link is up.
 func (a *App) followLink(h *host) {
 	if h.alias != "" {
 		if h.cl != nil || h.dialing || h.loaded {
@@ -360,8 +290,6 @@ func (a *App) followLink(h *host) {
 	}
 }
 
-// closeHost lets go of a host: its connection, its terminals, and its
-// sessions in the sidebar.
 func (a *App) closeHost(h *host) {
 	h.gen++
 	a.dropTerms(h)
@@ -371,7 +299,6 @@ func (a *App) closeHost(h *host) {
 	}
 	a.mergeState(h, proto.State{})
 	h.loaded = false
-	// Its browser panes' pages, which this machine shows, go with it.
 	for id := range a.webs {
 		if a.sessionOfPane(id) == nil {
 			a.dropWeb(id)
@@ -379,11 +306,8 @@ func (a *App) closeHost(h *host) {
 	}
 }
 
-// connect connects to this machine's daemon, starting it.
 func (a *App) connect() { a.connectHost(a.local()) }
 
-// connectHost connects to a host's daemon: this machine's, or a linked
-// machine's through this machine's daemon.
 func (a *App) connectHost(h *host) {
 	h.gen++
 	gen := h.gen
@@ -403,22 +327,15 @@ func (a *App) connectHost(h *host) {
 	}()
 }
 
-// Why a linked machine's daemon did not take the app.
 const (
 	dialOK = iota
 	dialStopped
 	dialProtocol
 )
 
-// hostDialError words why a linked machine's daemon did not take the app,
-// and says which of the cases above it is. The dial's own error is written for a
-// daemon on this machine: a link that hangs up before the hello answers
-// reads there as an old daemon, with "run tuios kill-server" as the fix,
-// which run here would end this machine's daemon and every pane.
 func hostDialError(name string, err error) (string, int) {
 	if pm, ok := errors.AsType[*session.ProtocolMismatchError](err); ok {
 		if _, refused := errors.AsType[*session.VerbCallError](pm.Cause); refused {
-			// The daemon there answered, and speaks another protocol.
 			return locales.HostOtherProtocol(name), dialProtocol
 		}
 		return locales.HostDaemonStopped(name), dialStopped
@@ -430,7 +347,6 @@ func hostDialError(name string, err error) (string, int) {
 	return msg, dialOK
 }
 
-// connected takes the result of connectHost.
 func (a *App) connected(h *host, gen int, cl *client.Client, err error) {
 	if h.gen != gen || !slices.Contains(a.hosts, h) {
 		if cl != nil {
@@ -447,8 +363,6 @@ func (a *App) connected(h *host, gen int, cl *client.Client, err error) {
 		}
 		h.retries++
 		if h.remote() && h.rep.Status == client.HostUp {
-			// The link is up and its daemon did not take the app: say
-			// why, and try again a little later.
 			h.conn = connFailed
 			h.err, h.dialFail = hostDialError(h.name, err)
 		} else if h.remote() {
@@ -457,7 +371,6 @@ func (a *App) connected(h *host, gen int, cl *client.Client, err error) {
 			h.conn, h.err = connFailed, err.Error()
 		}
 		a.retryLater(h)
-		// The session shown last may be of this host, which failed.
 		if !h.loaded {
 			a.reselect()
 		}
@@ -465,9 +378,6 @@ func (a *App) connected(h *host, gen int, cl *client.Client, err error) {
 	}
 	h.cl, h.conn, h.err, h.retries, h.dialFail = cl, connReady, "", 0, dialOK
 	if !h.remote() {
-		// Opened from a pane's shell, the app takes on the pane's
-		// environment and the daemon does not take it as the person:
-		// the sidebar says so (fromPaneNotice).
 		go func() {
 			person := cl.ActsAsPerson()
 			a.update(func() {
@@ -483,18 +393,13 @@ func (a *App) connected(h *host, gen int, cl *client.Client, err error) {
 	h.viewSent = nil
 	a.reportView()
 	if !h.remote() {
-		// The panes a script opens go in by the window's grid from the
-		// first (QM-009).
 		a.sendGrid(h, [2]int{})
 	}
 	if !h.remote() {
 		a.watchHosts(cl)
 		a.watchTransfers(cl)
-		// The badge and the keys to what needs you read the agents and
-		// the Inbox (cockpit_needs.go).
 		a.refreshCockpit()
 	} else {
-		// Its OS and home, for its paths: ~ for its home in the sidebar.
 		go func() {
 			goos, home := cl.HostInfo()
 			a.update(func() {
@@ -510,10 +415,6 @@ func (a *App) connected(h *host, gen int, cl *client.Client, err error) {
 	}()
 }
 
-// retryLater connects to a host again after a failure: this machine's a
-// few times, as its daemon may be starting; another's while its link is
-// up, waiting longer each time, up to half a minute. A link that is down
-// comes back by the daemon's own retries, which applyHosts follows.
 func (a *App) retryLater(h *host) {
 	gen := h.gen
 	var wait time.Duration
@@ -536,19 +437,12 @@ func (a *App) retryLater(h *host) {
 	})
 }
 
-// reconnect connects to a host again, unless it is.
 func (a *App) reconnect(h *host) {
 	if slices.Contains(a.hosts, h) && h.cl == nil && h.busy == "" && !h.dialing {
 		a.connectHost(h)
 	}
 }
 
-// disconnected follows a host's daemon going away, as when it was
-// restarted, or its link dropped. This machine's terminals are done, and
-// attach again. A remote host's keep their last frame and open their
-// streams again on their own (client.Stream), so a link that drops and
-// comes back never blanks a pane; its sessions stay listed, faded, while
-// the app reconnects.
 func (a *App) disconnected(h *host, cl *client.Client) {
 	if h.cl != cl {
 		return
@@ -557,14 +451,12 @@ func (a *App) disconnected(h *host, cl *client.Client) {
 	h.conn = connConnecting
 	if !h.remote() {
 		a.dropTerms(h)
-		// What changed while the app was away tells nothing new.
 		for _, s := range a.sessionsOf(h) {
 			delete(a.statuses, s.ID)
 		}
 		time.AfterFunc(300*time.Millisecond, func() { a.update(func() { a.reconnect(h) }) })
 		return
 	}
-	// The link tells when the host is back.
 	a.refreshHosts()
 	time.AfterFunc(time.Second, func() {
 		a.update(func() {
@@ -575,9 +467,6 @@ func (a *App) disconnected(h *host, cl *client.Client) {
 	})
 }
 
-// newPaneOn opens a pane in a session of this machine whose program runs on
-// a linked machine, beside the session's focused pane, as tuios new-window
-// --host does. It stays in the session, titled HOST:NAME.
 func (a *App) newPaneOn(s *proto.Session, host string) {
 	if s == nil {
 		return
@@ -589,8 +478,6 @@ func (a *App) newPaneOn(s *proto.Session, host string) {
 	a.split(s, proto.CreateParams{Split: at, Direction: "right", Host: host})
 }
 
-// pokeHost has this machine's daemon dial a machine's link now, at most
-// once every pokeEvery: the person looks at its sessions.
 func (a *App) pokeHost(h *host) {
 	local := a.local().cl
 	if local == nil || time.Since(h.poked) < pokeEvery {
@@ -599,18 +486,12 @@ func (a *App) pokeHost(h *host) {
 	h.poked = time.Now()
 	name := h.name
 	go func() {
-		// A poke that fails changes nothing: the link's state, which
-		// list-hosts tells, says why the machine is not up.
 		if err := local.RetryHost(name); err != nil {
 			log.Printf("guios: dial %s: %v", name, err)
 		}
 	}()
 }
 
-// pokeWhileLost pokes the machine of a pane whose stream lost its link,
-// every pokeEvery while the pane shows and the stream waits. The daemon's own
-// redials wait longer each time, up to a minute, and a person who looks at
-// the pane wants it back as soon as the machine answers.
 func (a *App) pokeWhileLost(id string, st *client.Stream) {
 	t := time.NewTicker(pokeEvery)
 	defer t.Stop()
@@ -631,11 +512,8 @@ func (a *App) pokeWhileLost(id string, st *client.Stream) {
 	}
 }
 
-// pokeEvery is the least time between two pokes of one machine.
 const pokeEvery = 5 * time.Second
 
-// dropTerms lets go of a host's terminals, which attach again as they
-// show.
 func (a *App) dropTerms(h *host) {
 	for id := range a.terms {
 		if a.hostOf(id) == h {
@@ -644,7 +522,6 @@ func (a *App) dropTerms(h *host) {
 	}
 }
 
-// sessionsOf returns a host's sessions, in the state the app shows.
 func (a *App) sessionsOf(h *host) []proto.Session {
 	var out []proto.Session
 	for _, s := range a.st.Sessions {
@@ -665,9 +542,6 @@ func (a *App) projectsOf(h *host) []proto.Project {
 	return out
 }
 
-// mergeState makes st a host's part of the state the app shows, the
-// hosts' parts in their order: what the app changed in the others before
-// their kerods' states come stays.
 func (a *App) mergeState(h *host, st proto.State) {
 	var projects []proto.Project
 	var sessions []proto.Session
@@ -695,8 +569,6 @@ func (a *App) mergeState(h *host, st proto.State) {
 	a.st.Projects, a.st.Sessions, a.owner = projects, sessions, owner
 }
 
-// own records a session the app just made as a host's, before its
-// kerod's state, which has it, comes.
 func (a *App) own(h *host, s proto.Session) {
 	if a.owner == nil {
 		a.owner = map[string]*host{}
@@ -708,9 +580,6 @@ func (a *App) own(h *host, s proto.Session) {
 	}
 }
 
-// hostedName is a session's name, with its host's for a remote one, as
-// a notification and the window's title say it, so that a host cannot
-// pass for this machine.
 func (a *App) hostedName(s *proto.Session) string {
 	name := a.railName(s)
 	if h := a.hostOf(s.ID); h.remote() {
@@ -719,8 +588,6 @@ func (a *App) hostedName(s *proto.Session) string {
 	return name
 }
 
-// allLoaded reports whether every host's state came, or failed to: the
-// session the app showed last may be of one still connecting.
 func (a *App) allLoaded() bool {
 	for _, h := range a.hosts {
 		if !h.loaded && h.conn == connConnecting {
@@ -730,8 +597,6 @@ func (a *App) allLoaded() bool {
 	return true
 }
 
-// neighbor is the session that takes a gone one's place: the next in order
-// that is still there, else the one before. "" when id was not in order.
 func neighbor(order []string, id string, have func(string) *proto.Session) string {
 	i := slices.Index(order, id)
 	if i < 0 {
@@ -750,9 +615,6 @@ func neighbor(order []string, id string, have func(string) *proto.Session) strin
 	return ""
 }
 
-// reselect shows another session when the one shown is gone: the first,
-// once every host's state came or failed to, as the one the app showed
-// last may be of a host still connecting.
 func (a *App) reselect() {
 	if a.session(a.selected) != nil {
 		return

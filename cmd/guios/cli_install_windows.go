@@ -15,12 +15,8 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// cliBin is the directory of the kero command, which kerod keeps and
-// sessions have on their PATH.
 func cliBin() string { return filepath.Join(proto.Dir(), "bin") }
 
-// installCLI puts the kero command on the user's PATH, for terminals
-// started from now on.
 func (a *App) installCLI() {
 	exe, err := os.Executable()
 	if err != nil {
@@ -42,8 +38,6 @@ func (a *App) installCLI() {
 	}()
 }
 
-// cliInstalled returns where the kero command is installed, and what it
-// runs, "" when the user's PATH lacks it.
 func cliInstalled() string {
 	if !onUserPath(cliBin()) {
 		return ""
@@ -85,8 +79,6 @@ func onUserPath(dir string) bool {
 	return false
 }
 
-// addToUserPath appends dir to the user's PATH, and tells the shell, so
-// that what Explorer starts next has it.
 func addToUserPath(dir string) error {
 	if onUserPath(dir) {
 		return nil

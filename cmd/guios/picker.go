@@ -13,32 +13,24 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// folderPicker lists the folders of a host, to open a project in, as the
-// system's dialog does this machine's: kerod there lists them (fs.list).
 type folderPicker struct {
-	open bool
-	host *host
-	// list is the folder listed, nil while it comes, and err why it did
-	// not; gen tells the listing asked for last.
-	list *proto.FSList
-	err  string
-	gen  int
-	// query filters the folders, or, as ~/… or /…, names one to go to.
+	open   bool
+	host   *host
+	list   *proto.FSList
+	err    string
+	gen    int
 	query  string
 	index  int
 	hidden bool
 	scroll smoothScroll
-	reveal bool // the chosen folder scrolls into view, once
+	reveal bool
 }
 
-// pickerItem is a folder the picker offers.
 type pickerItem struct {
 	name, path string
 	repo, up   bool
 }
 
-// openProjectOn lists a host's folders, from its home, to open a project
-// in one.
 func (a *App) openProjectOn(h *host) {
 	if h.cl == nil {
 		a.toast(locales.HostNotConnected(h.name))
@@ -48,7 +40,6 @@ func (a *App) openProjectOn(h *host) {
 	a.pickerGo("~")
 }
 
-// pickerGo lists a folder of the picker's host.
 func (a *App) pickerGo(dir string) {
 	p := &a.picker
 	p.gen++
@@ -70,14 +61,11 @@ func (a *App) pickerGo(dir string) {
 				a.picker.err = err.Error()
 				return
 			}
-			// It shows from its first folder, whatever the last one's scroll.
 			a.picker.list, a.picker.reveal = &l, true
 		})
 	}()
 }
 
-// pickerItems are the folders the picker shows: the parent, then those of
-// the folder listed that the query matches.
 func (a *App) pickerItems() []pickerItem {
 	p := &a.picker
 	if p.list == nil {
@@ -112,8 +100,6 @@ func (a *App) pickerItems() []pickerItem {
 	return items
 }
 
-// isPathQuery tells a query that names a folder rather than filters: on
-// Windows, ~\…, a share's \\server\… and a drive's C:\… too.
 func isPathQuery(q string, windows bool) bool {
 	if strings.HasPrefix(q, "/") || q == "~" || strings.HasPrefix(q, "~/") {
 		return true
@@ -139,7 +125,6 @@ func (a *App) pickerView(c *ui.Context, pal *palette) {
 			Label(locales.PickerTitle(h.label()))
 		ui.Row(c).Height(42).Shrink(0).Padding(0, 16).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, hostIcon).Size(14, 14).TextColor(pal.hostColor(h))
-			// The machine it lists, which any other can take the place of.
 			if len(a.hosts) > 1 {
 				a.pickerHosts(c, pal, h)
 			} else {
@@ -178,7 +163,6 @@ func (a *App) pickerView(c *ui.Context, pal *palette) {
 			q := strings.TrimSpace(p.query)
 			switch {
 			case c.Shortcut(ui.Cmd, ui.KeyEnter):
-				// Opens the folder chosen, without going in.
 				openDir = a.pickerChosen(items)
 			case in.Submitted() || c.Shortcut(0, ui.KeyEnter) || c.Shortcut(0, ui.KeyTab):
 				switch {
@@ -252,8 +236,6 @@ func (a *App) pickerView(c *ui.Context, pal *palette) {
 	}
 }
 
-// pickerChosen is the folder Open opens: the one chosen in the list,
-// else, as with the parent chosen, the folder listed.
 func (a *App) pickerChosen(items []pickerItem) string {
 	p := &a.picker
 	if len(items) > 0 && !items[p.index].up {
@@ -265,8 +247,6 @@ func (a *App) pickerChosen(items []pickerItem) string {
 	return ""
 }
 
-// pickerHosts is the picker's switch of machines: the one it lists, and
-// each other, which a click lists instead.
 func (a *App) pickerHosts(c *ui.Context, pal *palette, shown *host) {
 	ui.Row(c.Key("hosts")).Gap(2).AlignItems(ui.Center).MinWidth(0).Shrink(1).Children(func() {
 		for _, h := range a.hosts {

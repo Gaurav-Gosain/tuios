@@ -13,31 +13,17 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// The sidebar's agent rows: under a session, one row per agent pane, with
-// its state, its name and what it needs, those that need the person first,
-// as the TUI's rail lists them. They read the list the badge reads
-// (cockpit_needs.go). A click selects the agent in the agents view, a
-// double click opens its pane.
-
-// sbAgentsMax is how many agents a session lists before "+N more".
 const sbAgentsMax = 5
 
-// sbAgentH is an agent row's height: its name over its harness and what
-// it is at, as the TUI rail and the agents list show an agent.
 const sbAgentH = 38
 
-// sbMoreH is the height of a "+N more" row.
 const sbMoreH = 24
 
-// sbAgent is one agent row: the agent, and what needs the person, if
-// anything does.
 type sbAgent struct {
 	i    int
 	need *ckNeed
 }
 
-// sessionAgents are the agents of a session of this machine, in the
-// session's layout order.
 func (a *App) sessionAgents(s *proto.Session, needs []ckNeed) []sbAgent {
 	ck := &a.ck
 	if !ck.loaded || a.hostOf(s.ID).remote() {
@@ -62,11 +48,6 @@ func (a *App) sessionAgents(s *proto.Session, needs []ckNeed) []sbAgent {
 			out = append(out, sbAgent{i: i, need: byAgent[i]})
 		}
 	}
-	// In the order the tiles show them, as the shells' rows, whatever
-	// their state: a state change never moves a row (DESIGN.md, principle
-	// 3). Needs you at the top of the rail points to the agents that wait;
-	// their rows here keep their place, with their mark (Mac round 1, feel
-	// S2, visual S5).
 	pos := paneRank(s)
 	sort.SliceStable(out, func(x, y int) bool {
 		return pos[ck.agents[out[x].i].Window] < pos[ck.agents[out[y].i].Window]
@@ -74,9 +55,6 @@ func (a *App) sessionAgents(s *proto.Session, needs []ckNeed) []sbAgent {
 	return out
 }
 
-// agentRow is one agent: under its session, or in Needs you. Line 1 is
-// its mark, its name and, while it waits for the person, how long; line 2 is its
-// harness and what it is at, or what it asks.
 func (a *App) agentRow(c *ui.Context, pal *palette, ag client.Agent, need *ckNeed) {
 	it := a.ckItemOf(ag)
 	if need != nil {
@@ -95,7 +73,7 @@ func (a *App) agentRow(c *ui.Context, pal *palette, ag client.Agent, need *ckNee
 	}
 	verb, rest := ckLine2(ag, it)
 	if ckSilent(ag) && it == nil {
-		c.After(time.Second) // the age in line 2 counts up
+		c.After(time.Second)
 	}
 	pointerTooltip(c, row, "ag-tip-"+ag.Window, locales.SidebarAgentTip())
 	st, unread := a.ckShownStatus(ag, it)
@@ -116,21 +94,12 @@ func (a *App) agentRow(c *ui.Context, pal *palette, ag client.Agent, need *ckNee
 					name.FontWeight(wSemibold)
 				}
 				ui.Spacer(c)
-				// How long it has waited, on a row that needs the person
-				// alone: ago asks for a frame each time a label changes,
-				// and every age on screen changes at its own minute.
 				if ag.StateAt > 0 && need != nil {
 					ui.Text(c, ago(ag.StateAt/int64(time.Millisecond), c.Now())).FontSize(fsSmall).TextColor(pal.textFaint).FontFeatures("tnum").SingleLine().Shrink(0)
 				}
 			})
 			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 				if ag.Harness != "" {
-					// The program's mark; its name only when the line says
-					// nothing else. "claude" on every row of a fleet of one
-					// program said nothing (Mac round 2, visual S2). The
-					// detail header names it.
-					// The mark only among more than one harness (Mac round
-					// 5, visual S3).
 					if a.ck.agentHarnesses() > 1 {
 						ui.Icon(c, harnessIcon(ag.Harness)).Size(12, 12).TextColor(pal.textMuted).Shrink(0).Tooltip(harnessName(ag.Harness))
 					}
@@ -157,9 +126,6 @@ func (a *App) agentRow(c *ui.Context, pal *palette, ag client.Agent, need *ckNee
 	})
 }
 
-// sbAgentName is an agent row's name: the agent's, or its harness's while
-// the pane's title is only a shell's prompt ("me@host:~/src"), which tells
-// nothing.
 func sbAgentName(name, harness string) string {
 	if at := strings.IndexByte(name, '@'); at > 0 && strings.Contains(name[at:], ":") && !strings.Contains(name[:at], " ") {
 		if harness != "" {
@@ -172,8 +138,6 @@ func sbAgentName(name, harness string) string {
 	return name
 }
 
-// showInCockpit opens the agents view on an agent, by its key, or on the
-// list for "".
 func (a *App) showInCockpit(key string) {
 	ck := &a.ck
 	if !ck.open {
@@ -186,7 +150,6 @@ func (a *App) showInCockpit(key string) {
 	a.moveKeys("view")
 }
 
-// sessionNeeds is how many agents of a session need the person.
 func (a *App) sessionNeeds(s *proto.Session) int {
 	n := 0
 	for _, r := range a.sessionAgents(s, a.sbNeeds) {

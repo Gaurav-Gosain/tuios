@@ -16,42 +16,23 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
-// The viewer's edits not saved outlast the app, as VS Code's hot exit
-// keeps them: quitting asks nothing, and the next launch shows them as it
-// left them, not saved still. The app writes them, with what each
-// session's viewer showed, to unsaved.json, a moment after the user
-// pauses typing, so that a crash loses no more than that, and as it
-// quits. An edit comes back as its file's text loads, in Files or in a
-// diff of Changes, and with the hash of the file it was made on, so that
-// saving it over a file changed meanwhile asks first (askOverwrite);
-// until then it stays in the file.
-
-// backupDelay is how long the user pauses typing before their edits are
-// backed up.
 const backupDelay = time.Second
 
-// viewerBackup is unsaved.json: what each session's viewer shows, and the
-// edits not saved.
 type viewerBackup struct {
 	Views   map[string]viewBackup `json:"views,omitempty"`
 	Unsaved []unsavedText         `json:"unsaved,omitempty"`
 }
 
-// viewBackup is what a session's viewer shows: the diffs of Changes, or a
-// file of Files.
 type viewBackup struct {
 	Kind string `json:"kind"`
-	Pane string `json:"pane,omitempty"` // the file's
+	Pane string `json:"pane,omitempty"`
 	Path string `json:"path,omitempty"`
 	Rel  string `json:"rel,omitempty"`
 }
 
-// unsavedText is a text the user edited and didn't save: a file of
-// Files, or the new side of a diff of Changes (Kind), as its file has it,
-// line endings too, and the hash of the file it was made on.
 type unsavedText struct {
 	Kind string `json:"kind"`
-	Host string `json:"host,omitempty"` // "" for this machine
+	Host string `json:"host,omitempty"`
 	Pane string `json:"pane,omitempty"`
 	Path string `json:"path"`
 	Hash string `json:"hash"`
@@ -64,19 +45,12 @@ func unsavedKey(kind, host, path string) string { return kind + "\x00" + host + 
 
 func backupPath() string { return filepath.Join(proto.Dir(), "unsaved.json") }
 
-// backupState is what the app keeps of its backups.
 type backupState struct {
-	// unsaved are the edits backed up that no text shows yet, by kind,
-	// host and path (unsavedKey).
-	unsaved map[string]unsavedText
-	// sig is what the backup is of, as last seen, changed when it
-	// changed; written what the file has.
+	unsaved      map[string]unsavedText
 	sig, written string
 	changed      time.Time
 }
 
-// loadBackup reads the viewers and the edits the app left as it last
-// quit.
 func (a *App) loadBackup() {
 	b, err := os.ReadFile(backupPath())
 	if err != nil {
@@ -108,8 +82,6 @@ func (a *App) loadBackup() {
 	}
 }
 
-// restoreEdit puts back in b, a text just loaded, the edit backed up of
-// its file, if any, with the hash of the file it was made on.
 func (a *App) restoreEdit(kind string, h *host, path string, b *editor.Buffer, hash *string) {
 	key := unsavedKey(kind, h.name, path)
 	u, ok := a.side.backup.unsaved[key]
@@ -121,7 +93,6 @@ func (a *App) restoreEdit(kind string, h *host, path string, b *editor.Buffer, h
 	*hash = u.Hash
 }
 
-// backupNow is the backup of the viewers as they are.
 func (a *App) backupNow() viewerBackup {
 	vb := viewerBackup{Views: map[string]viewBackup{}}
 	for sid, v := range a.side.views {
@@ -144,8 +115,6 @@ func (a *App) backupNow() viewerBackup {
 	return vb
 }
 
-// backupSig is what the backup is of, cheaply: each viewer's, and each
-// text's with edits, at its version.
 func (a *App) backupSig() string {
 	var b strings.Builder
 	for sid, v := range a.side.views {
@@ -164,8 +133,6 @@ func (a *App) backupSig() string {
 	return b.String()
 }
 
-// backupEdits writes the backup once what it is of changed, and the user
-// paused for backupDelay.
 func (a *App) backupEdits(c *ui.Context) {
 	bs := &a.side.backup
 	sig := a.backupSig()
@@ -183,8 +150,6 @@ func (a *App) backupEdits(c *ui.Context) {
 	writeBackup(a.backupNow())
 }
 
-// writeBackup writes the backup: small, the texts the user edited alone,
-// and written as they pause, so at once.
 func writeBackup(vb viewerBackup) {
 	path := backupPath()
 	if len(vb.Views) == 0 && len(vb.Unsaved) == 0 {
@@ -195,13 +160,11 @@ func writeBackup(vb viewerBackup) {
 	if err != nil {
 		return
 	}
-	// Private: it holds what the user typed.
 	if err := writePrivate(path, b); err != nil {
 		log.Printf("guios: save %s: %v", path, err)
 	}
 }
 
-// backupOnQuit writes the backup as the app quits.
 func (a *App) backupOnQuit() {
 	writeBackup(a.backupNow())
 }

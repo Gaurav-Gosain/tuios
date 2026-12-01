@@ -14,8 +14,6 @@ import (
 
 func jsonUnmarshal(raw []byte, out any) error { return json.Unmarshal(raw, out) }
 
-// cockpitSide is the side column, in a window wide enough for it: what the
-// selected agent is, where its state came from, and what waits for it.
 func (a *App) cockpitSide(c *ui.Context, pal *palette) {
 	ag, ok := a.ckSelectedAgent()
 	ui.Column(c.Key("side")).Width(ckSideW).Shrink(0).Gap(10).Padding(16, 16).Background(ckGround(pal)).Children(func() {
@@ -32,9 +30,6 @@ func (a *App) cockpitSide(c *ui.Context, pal *palette) {
 				oneLine(c, v, fsSmall, 0).TextColor(pal.text)
 			})
 		}
-		// What the header does not say: the header names the agent, its
-		// session and folder in short, and the pill its state (Mac round
-		// 1, visual S9).
 		if m, ok := ag.Meta["model"].(string); ok {
 			row(locales.CockpitDetailModel(), m)
 		}
@@ -47,8 +42,6 @@ func (a *App) cockpitSide(c *ui.Context, pal *palette) {
 				row(locales.CockpitDetailBranch(), gitShort(g))
 			}
 		}
-		// The folder as the header writes it, from home (Mac round 2,
-		// visual S3).
 		folder := ag.Cwd
 		if ag.Host == "" {
 			folder = proto.ShortDir(folder)
@@ -57,8 +50,6 @@ func (a *App) cockpitSide(c *ui.Context, pal *palette) {
 		if ag.StateAt > 0 {
 			row(locales.CockpitDetailSince(), time.Unix(0, ag.StateAt).Format("15:04"))
 		}
-		// Where the state came from matters only when it is not the
-		// agent's own report, as the row's tooltip says.
 		if ckSourceShown(ag.Source) {
 			row(locales.CockpitDetailSource(), ckSource(ag.Source))
 		}

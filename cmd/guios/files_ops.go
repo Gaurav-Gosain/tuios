@@ -14,27 +14,16 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// The Files tab makes files and folders, renames and deletes them, as
-// VS Code's explorer does: New File and New Folder, in its header for the
-// root and in a row's menu for its folder, put a field for the name in
-// the tree, where the entry will be, which Return makes, as does leaving
-// it, and Escape leaves; a name with slashes makes the folders in it.
-// Rename puts the field in the entry's place. Delete asks first, and moves
-// a file of this machine to the trash, but deletes a remote host's for
-// good, as kerod has no trash there to move it to.
-
-// nameEdit is the name the user types in the tree: of a file or a folder
-// to make in dir, or for an entry to rename.
 type nameEdit struct {
-	op      string // editNewFile, editNewFolder or editRename
+	op      string
 	session string
-	pane    string // a pane of the host
-	host    string // its name
-	dir     string // the folder it is in, on the host
-	rel     string // that folder's, in the root
-	path    string // the entry renamed, and its rel
+	pane    string
+	host    string
+	dir     string
+	rel     string
+	path    string
 	oldRel  string
-	dirEnt  bool // the entry renamed is a folder
+	dirEnt  bool
 	name    string
 	frames  int
 }
@@ -45,8 +34,6 @@ const (
 	editRename    = "rename"
 )
 
-// startCreate puts the field for a new file's name, or a new folder's, at
-// the top of a folder, which it unfolds.
 func (a *App) startCreate(s *proto.Session, pane, dir, rel string, folder bool) {
 	h := a.hostOf(pane)
 	op := editNewFile
@@ -57,20 +44,17 @@ func (a *App) startCreate(s *proto.Session, pane, dir, rel string, folder bool) 
 	a.side.files.open[filesKey(h, dir)] = true
 }
 
-// startRenameEntry puts the field for an entry's new name in its place.
 func (a *App) startRenameEntry(s *proto.Session, pane string, it fileItem) {
 	a.side.files.edit = &nameEdit{op: editRename, session: s.ID, pane: pane, host: a.hostOf(pane).name, dir: it.parent, rel: it.parentRel,
 		path: it.path, oldRel: it.rel, dirEnt: it.Dir, name: it.Name}
 }
 
-// nameRow is the field the user types a name in, in the tree.
 func (a *App) nameRow(c *ui.Context, pal *palette, it fileItem) {
 	fs := &a.side.files
 	e := fs.edit
 	row := treeRow(c, pal, it.depth, true)
 	row.Children(func() {
 		ui.Box(c).Size(9, 9).Shrink(0)
-		// The icon of the name as typed.
 		fileIconImage(c, pal, strings.TrimSpace(e.name), e.op == editNewFolder || e.op == editRename && e.dirEnt, false)
 		in := ui.TextInputBase(c.Key("name"), &e.name).Grow(1).MinWidth(0).FontSize(fsBody).AutoFocus().Label(it.Name)
 		switch {
@@ -79,7 +63,6 @@ func (a *App) nameRow(c *ui.Context, pal *palette, it fileItem) {
 		case in.Submitted():
 			a.commitName()
 		case !in.Focused() && !in.Pressed() && in.Valid():
-			// Leaving it makes the entry, once it took the focus.
 			if e.frames < 3 {
 				e.frames++
 				c.Invalidate()
@@ -90,7 +73,6 @@ func (a *App) nameRow(c *ui.Context, pal *palette, it fileItem) {
 	})
 }
 
-// commitName makes the file or folder named, or renames the entry.
 func (a *App) commitName() {
 	fs := &a.side.files
 	e := fs.edit
@@ -102,7 +84,6 @@ func (a *App) commitName() {
 	if name == "" || e.op == editRename && name == path.Base(e.oldRel) {
 		return
 	}
-	// A new entry's name may name folders too; a renamed one's not.
 	parts := strings.FieldsFunc(name, func(r rune) bool { return r == '/' || r == '\\' })
 	bad := len(parts) == 0 || e.op == editRename && len(parts) > 1
 	for _, p := range parts {
@@ -138,14 +119,13 @@ func (a *App) commitName() {
 				a.toast(msg)
 				return
 			}
-			fs.gen++ // the folders list anew
+			fs.gen++
 			switch e.op {
 			case editRename:
 				a.renamed(h, e.path, to, e.oldRel, rel)
 			case editNewFolder:
 				fs.open[filesKey(h, to)] = true
 			default:
-				// A new file opens, as the user is to write it.
 				if s := a.session(e.session); s != nil {
 					a.askToSave(a.fileTargets(a.side.views[s.ID]), func() {
 						if s := a.session(e.session); s != nil {
@@ -159,7 +139,6 @@ func (a *App) commitName() {
 	}()
 }
 
-// fileTargets is the file of a viewer with edits to save, if any.
 func (a *App) fileTargets(v *sideView) []editTarget {
 	if v == nil || v.file == nil {
 		return nil
@@ -170,8 +149,6 @@ func (a *App) fileTargets(v *sideView) []editTarget {
 	return nil
 }
 
-// renamed follows an entry of a host renamed, from to to: the files the
-// viewers show in it, edits and all, and its folders unfolded.
 func (a *App) renamed(h *host, from, to, fromRel, toRel string) {
 	moved := func(p string) (string, bool) {
 		switch {
@@ -202,8 +179,6 @@ func (a *App) renamed(h *host, from, to, fromRel, toRel string) {
 	}
 }
 
-// askDelete asks to delete a file or folder: to the trash for one of this
-// machine, for good for a remote host's.
 func (a *App) askDelete(pane string, it fileItem) {
 	h := a.hostOf(pane)
 	title := locales.FilesDeleteFileTitle(it.Name)
@@ -227,7 +202,6 @@ func (a *App) askDelete(pane string, it fileItem) {
 	}
 }
 
-// deleteEntry deletes a file or folder, as askDelete says.
 func (a *App) deleteEntry(h *host, it fileItem) {
 	cl := h.cl
 	if cl == nil && h.remote() {
@@ -246,7 +220,6 @@ func (a *App) deleteEntry(h *host, it fileItem) {
 				return
 			}
 			a.side.files.gen++
-			// A file a viewer shows is gone: read anew, it says so.
 			for _, v := range a.side.views {
 				if fv := v.file; fv != nil && a.hostOf(fv.pane) == h && (fv.path == it.path || withinDir(fv.path, it.path)) {
 					fv.fetched = time.Time{}
@@ -256,8 +229,6 @@ func (a *App) deleteEntry(h *host, it fileItem) {
 	}()
 }
 
-// entryMenu is a row's menu: a new file or folder in its folder, the
-// folder's own for a folder, and the row's rename and delete.
 func (a *App) entryMenu(m *ui.Menu, s *proto.Session, pane string, it fileItem) {
 	dir, rel := it.parent, it.parentRel
 	if it.Dir {

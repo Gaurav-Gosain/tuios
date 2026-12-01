@@ -14,43 +14,28 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
-// peek is the image a path printed in a pane shows while Command hovers
-// it, in a flyout beside the path: the file, as of its modification time,
-// decoded on a goroutine.
 type peek struct {
-	path string // the file, or for a host's, what finds it there
-	name string // the file's name, as the caption says it
-	mod  time.Time
-	bm   *ui.Bitmap // nil while it decodes, or when it is no image
-	// shown tells that a pane still hovers it this frame; the flyout
-	// closes, and the bitmap goes, at the end of a frame without.
+	path  string
+	name  string
+	mod   time.Time
+	bm    *ui.Bitmap
 	shown bool
 
-	win    *mygo.Window // the flyout, once the bitmap is
+	win    *mygo.Window
 	anchor mygo.Rectangle
 	w, h   int
 }
 
-// peekable are the extensions of the images ui.DecodeBitmap reads.
 var peekable = map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true, ".bmp": true}
 
-// maxPeekBytes keeps a huge file from being read whole for a glance.
 const maxPeekBytes = 64 << 20
 
-// The most a preview's picture takes, in DIPs; its padding, and the height
-// of its caption.
 const (
 	peekW, peekH         = 360, 260
 	peekPad, peekCaption = 6, 22
-	// peekMinW leaves a small picture's caption room.
-	peekMinW = 150
+	peekMinW             = 150
 )
 
-// imagePeek shows the image a path names, which Command hovers in a pane's
-// terminal at at, in the terminal's coordinates, in a flyout below the
-// path, or above it where the screen has no room below. term is the
-// terminal's box in the window. A remote pane's image is its host's,
-// which kerod there reads.
 func (a *App) imagePeek(paneID, link string, at, term ui.Rect) {
 	if !peekable[strings.ToLower(filepath.Ext(lineSuffix.ReplaceAllString(link, "")))] {
 		return
@@ -67,13 +52,9 @@ func (a *App) imagePeek(paneID, link string, at, term ui.Rect) {
 	w, h := peekSize(a.peek.bm)
 	r := func(v float32) int { return int(math.Round(float64(v))) }
 	anchor := mygo.Rectangle{X: r(term.X + at.X), Y: r(term.Y + at.Y), Width: r(at.W), Height: r(at.H)}
-	// The flyout is a window: it opens, or follows the link, once the
-	// view is built.
 	a.defer_(func() { a.showPeek(anchor, r(max(w+2*peekPad, peekMinW)), r(h+peekPad+peekCaption)) })
 }
 
-// localPeek decodes the image of a path of this machine, as of its
-// modification time, reporting whether there is one.
 func (a *App) localPeek(paneID, link string) bool {
 	path := a.resolvePath(paneID, link)
 	if path == "" {
@@ -106,8 +87,6 @@ func (a *App) localPeek(paneID, link string) bool {
 	return true
 }
 
-// remotePeek decodes the image of a path of a host, which its kerod
-// finds (fs.stat) and reads (fs.read), once as long as it is hovered.
 func (a *App) remotePeek(h *host, paneID, link string) {
 	path, base := lineSuffix.ReplaceAllString(link, ""), a.workDir(paneID)
 	key := h.name + "\x00" + base + "\x00" + path
@@ -141,8 +120,6 @@ func (a *App) remotePeek(h *host, paneID, link string) {
 	}()
 }
 
-// peekSize is the size the picture shows at: its own, up to peekW by
-// peekH.
 func peekSize(bm *ui.Bitmap) (w, h float32) {
 	pw, ph := bm.Size()
 	if pw == 0 || ph == 0 {
@@ -152,8 +129,6 @@ func peekSize(bm *ui.Bitmap) (w, h float32) {
 	return max(float32(pw)*s, 1), max(float32(ph)*s, 1)
 }
 
-// showPeek opens the flyout of the image, w by h, against anchor, or
-// moves it there.
 func (a *App) showPeek(anchor mygo.Rectangle, w, h int) {
 	p := &a.peek
 	if a.win == nil || p.bm == nil {
@@ -188,7 +163,6 @@ func (a *App) showPeek(anchor mygo.Rectangle, w, h int) {
 	}
 }
 
-// closePeek closes the flyout of the image, if open.
 func (a *App) closePeek() {
 	if a.peek.win != nil {
 		a.peek.win.Close()
@@ -196,8 +170,6 @@ func (a *App) closePeek() {
 	}
 }
 
-// peekView is the flyout's: the picture, with the file's name and the
-// picture's size in pixels under it. The system draws its shadow and edge.
 func (a *App) peekView(c *ui.Context) {
 	a.looks()
 	pal := paletteFor(c)

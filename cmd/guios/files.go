@@ -16,50 +16,30 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// The Files tab is the tree of the worktree of the pane the user is in,
-// else of its directory, as kerod lists it (fs.list), a folder at a time
-// as the user unfolds it: what git ignores shows faded, and .git not at
-// all. A click on a file opens it in the viewer, as text the user edits
-// (edits.go), which follows the file as it changes.
-
-// filesState is the Files tab's.
 type filesState struct {
-	// dirs are the folders listed, open the folders unfolded, by host and
-	// path (filesKey); places the trees' places, by host and root.
-	dirs   map[string]*dirList
-	open   map[string]bool
-	places map[string]*ui.ListState
-	// gen counts the times the tab came to show, each of which lists its
-	// folders anew; shown tells it shows this frame, and showed that it
-	// did the frame before.
+	dirs          map[string]*dirList
+	open          map[string]bool
+	places        map[string]*ui.ListState
 	gen           int
 	shown, showed bool
-	// edit is the name the user types in the tree (files_ops.go).
-	edit *nameEdit
-	// cursor is the row the keys are on, by path: j and k move it, space
-	// shows its file in the viewer, and the viewer follows it while open
-	// (the TUI's quick look keys).
-	cursor string
+	edit          *nameEdit
+	cursor        string
 }
 
-// dirList is a folder as kerod listed it.
 type dirList struct {
 	entries []proto.FSEntry
 	err     string
 	busy    bool
-	stamp   string // the worktree's status it was listed at (gitStamp)
+	stamp   string
 	gen     int
 	fetched time.Time
 }
 
-// fileItem is a row of the tree: a file or a folder, depth folders in, or
-// why a folder shows nothing, err, or the field the user types a name in,
-// edit.
 type fileItem struct {
 	proto.FSEntry
-	path      string // on the host
-	rel       string // in the root, with slashes
-	parent    string // the folder it is in, on the host
+	path      string
+	rel       string
+	parent    string
 	parentRel string
 	depth     int
 	open      bool
@@ -67,34 +47,25 @@ type fileItem struct {
 	edit      bool
 }
 
-// fileView is a file the viewer shows, as its text.
 type fileView struct {
-	pane  string // a pane of the host it is on
-	path  string // on the host
-	rel   string // in the Files' root, which its header shows
-	st    *editor.State
-	hash  string // of the file as its text shows it (git.Hash)
-	edits edited
-	err   string
-	// gone, large and binary say why it shows no text: there is no file
-	// there any more, or one too large, or one that isn't text.
+	pane                string
+	path                string
+	rel                 string
+	st                  *editor.State
+	hash                string
+	edits               edited
+	err                 string
 	gone, large, binary bool
 	busy                bool
 	stamp               string
 	fetched             time.Time
-	// look is what was read to show it as what it is (look.go); nil for
-	// a file of another machine, which shows as its text.
-	look *fileLook
+	look                *fileLook
 }
 
-// maxView bounds the files the viewer shows as text.
 const maxView = editMax
 
-// filesKey keys a path of a host.
 func filesKey(h *host, p string) string { return h.name + "\x00" + p }
 
-// filesRoot is the folder the Files tab shows, and the pane it is of: the
-// worktree of the one the user is in, else its directory.
 func (a *App) filesRoot(s *proto.Session) (*proto.Pane, string) {
 	p := withGit(s, s.PaneByID(a.focusOf(s)))
 	switch {
@@ -108,8 +79,6 @@ func (a *App) filesRoot(s *proto.Session) (*proto.Pane, string) {
 	return p, p.Dir
 }
 
-// filesSide is the Files tab: the root's tree, a folder listed as it
-// unfolds, and again as the worktree changes.
 func (a *App) filesSide(c *ui.Context, pal *palette, s *proto.Session) {
 	fs := &a.side.files
 	if !fs.showed {
@@ -139,9 +108,6 @@ func (a *App) filesSide(c *ui.Context, pal *palette, s *proto.Session) {
 			asking++
 		}
 	}
-	// The folders shown, listed again as the worktree's status changes,
-	// as the tab shows anew, and every few seconds while an agent works,
-	// a few at a time.
 	list := func(dir string) *dirList {
 		l := fs.dirs[filesKey(h, dir)]
 		stale := l == nil || !l.busy && (l.stamp != stamp || l.gen != fs.gen || working && time.Since(l.fetched) > 5*time.Second)
@@ -162,7 +128,6 @@ func (a *App) filesSide(c *ui.Context, pal *palette, s *proto.Session) {
 			items = append(items, fileItem{path: dir, rel: rel + "/!", depth: depth, err: l.err})
 			return
 		}
-		// A new entry's name, at the top of its folder.
 		if e := fs.edit; e != nil && e.op != editRename && e.host == h.name && e.dir == dir {
 			items = append(items, fileItem{FSEntry: proto.FSEntry{Dir: e.op == editNewFolder}, rel: rel + "/+", parent: dir, parentRel: rel, depth: depth, edit: true})
 		}
@@ -218,8 +183,6 @@ func (a *App) filesSide(c *ui.Context, pal *palette, s *proto.Session) {
 		shown = v.file.path
 	}
 	sid, pid := s.ID, p.ID
-	// open shows a file in the viewer, in the place of the one it shows,
-	// saved first; focus gives the viewer the keyboard.
 	open := func(it fileItem, focus bool) {
 		s := a.session(sid)
 		if s == nil {
@@ -227,7 +190,7 @@ func (a *App) filesSide(c *ui.Context, pal *palette, s *proto.Session) {
 		}
 		v := a.side.views[sid]
 		if v != nil && v.file != nil && v.file.path == it.path {
-			a.openView(s, sideFiles, nil) // the one it shows
+			a.openView(s, sideFiles, nil)
 			if focus {
 				a.focusViewer()
 			}
@@ -295,12 +258,6 @@ func (a *App) filesSide(c *ui.Context, pal *palette, s *proto.Session) {
 	a.treeKeys(tree, ls, s, items, cur, shown, open)
 }
 
-// treeKeys are the Files tree's keys, the TUI's rail and quick look keys:
-// j and k (and the arrows) move the cursor, l and h open and close a
-// folder, space shows the file in the viewer or closes it, Enter opens it
-// with the keyboard in it, Tab goes into the viewer, and while the viewer
-// shows a file it follows the cursor, and J, K, ctrl+d, ctrl+u, f, t and v
-// act on it, as in the TUI.
 func (a *App) treeKeys(tree ui.Element, ls *ui.ListState, s *proto.Session, items []fileItem, cur int, shown string, open func(fileItem, bool)) {
 	fs := &a.side.files
 	h := a.hostOf(s.ID)
@@ -326,7 +283,6 @@ func (a *App) treeKeys(tree ui.Element, ls *ui.ListState, s *proto.Session, item
 		it := items[i]
 		fs.cursor = it.path
 		ls.ScrollIntoView(i)
-		// The viewer follows, unless its text has edits to save.
 		if v := a.viewOf(s); v != nil && v.kind == sideFiles && v.file != nil && !it.Dir && it.path != shown {
 			if t := a.fileTarget(v.file); !t.dirty() {
 				open(it, false)
@@ -375,8 +331,6 @@ func (a *App) treeKeys(tree ui.Element, ls *ui.ListState, s *proto.Session, item
 		case v != nil && v.kind == sideFiles && v.file != nil && v.file.path == it.path:
 			a.closeView(s)
 		default:
-			// Quick look: over the panes, so no terminal rewraps, unless
-			// the viewer already shows beside them.
 			quick := v == nil || v.kind != sideFiles
 			open(it, false)
 			if v := a.viewOf(s); v != nil && quick {
@@ -434,8 +388,6 @@ func (a *App) treeKeys(tree ui.Element, ls *ui.ListState, s *proto.Session, item
 	}
 }
 
-// treeEntry is a file of the Files tab's tree, which a click opens in the
-// viewer; faded, it is one git ignores.
 func (a *App) treeEntry(c *ui.Context, pal *palette, it fileItem, current bool, open func()) ui.Element {
 	row := treeRow(c, pal, it.depth, current).Tooltip(it.rel)
 	if it.Ignored {
@@ -452,8 +404,6 @@ func (a *App) treeEntry(c *ui.Context, pal *palette, it fileItem, current bool, 
 	return row
 }
 
-// fetchDir asks kerod for a folder's entries, dotfiles too, marking what
-// git ignores in a worktree.
 func (a *App) fetchDir(h *host, dir string, ignored bool, stamp string) *dirList {
 	fs := &a.side.files
 	key := filesKey(h, dir)
@@ -479,10 +429,6 @@ func (a *App) fetchDir(h *host, dir string, ignored bool, stamp string) *dirList
 	return l
 }
 
-// fileViewer is the viewer of a file of Files: the file as what it is
-// (look.go), or its text, which it reads again as the worktree changes, and
-// every few seconds while an agent works, while the user has no edits of it
-// to save.
 func (a *App) fileViewer(c *ui.Context, pal *palette, s *proto.Session, fv *fileView, width float32) {
 	h := a.hostOf(fv.pane)
 	if fv.look == nil && !h.remote() {
@@ -490,8 +436,6 @@ func (a *App) fileViewer(c *ui.Context, pal *palette, s *proto.Session, fv *file
 	}
 	l := fv.look
 	if l != nil {
-		// The pixels a picture is first decoded at: the viewer's width on
-		// a 2x screen, at least 1024; zoom asks for more.
 		l.viewPx = min(max(int(width*2), 1024), firstPx)
 	}
 	stamp := ""
@@ -509,7 +453,6 @@ func (a *App) fileViewer(c *ui.Context, pal *palette, s *proto.Session, fv *file
 	case text && !fv.busy && !editing && h.cl != nil && stale:
 		a.loadFile(h.cl, fv, stamp)
 	case !text && l.detected && stale:
-		// A file shown as what it is reads again when it changed.
 		fv.fetched, fv.stamp = time.Now(), stamp
 		a.checkLook(fv)
 	}
@@ -556,8 +499,6 @@ func (a *App) fileViewer(c *ui.Context, pal *palette, s *proto.Session, fv *file
 	}
 }
 
-// loadFile reads a file of the viewer: its text into its editor, anew for
-// its first, else as an edit, so that it stays scrolled where it was.
 func (a *App) loadFile(cl *client.Client, fv *fileView, stamp string) {
 	fv.busy = true
 	go func() {
@@ -582,7 +523,6 @@ func (a *App) loadFile(cl *client.Client, fv *fileView, stamp string) {
 			if fv.gone || fv.large || fv.binary {
 				return
 			}
-			// Not over what the user typed as it came.
 			if fv.st != nil && (fv.st.Buffer.Modified() || fv.edits.saving) {
 				return
 			}
@@ -594,8 +534,6 @@ func (a *App) loadFile(cl *client.Client, fv *fileView, stamp string) {
 	}()
 }
 
-// showFile puts a file as read in its viewer, and with its first text the
-// user's edit of it backed up as the app last quit, if any.
 func (a *App) showFile(fv *fileView, data []byte) {
 	first := fv.st == nil
 	fv.hash = git.Hash(data)
@@ -605,7 +543,6 @@ func (a *App) showFile(fv *fileView, data []byte) {
 	}
 }
 
-// showFileText puts a file's text in its viewer's editor, as saved.
 func showFileText(fv *fileView, text string) {
 	if fv.st == nil {
 		buf := editor.NewBuffer(text)
@@ -617,8 +554,6 @@ func showFileText(fv *fileView, text string) {
 	fv.st.Buffer.MarkSaved()
 }
 
-// isBinary tells a file that isn't text, as git does: a NUL in its first
-// 8000 bytes.
 func isBinary(data []byte) bool {
 	return bytes.IndexByte(data[:min(len(data), 8000)], 0) >= 0
 }

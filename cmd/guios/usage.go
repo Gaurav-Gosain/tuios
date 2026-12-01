@@ -9,42 +9,17 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 )
 
-// Resource views: the CPU and memory of each pane's processes, the
-// machine's load and the load of linked hosts, as small charts in the
-// agents view (the selected agent's pane) and in the sidebar's usage panel.
-//
-// The numbers come from the daemon's pane-usage verb, which reads the
-// system only when asked, and from list-hosts for the hosts. A sampler
-// asks only while a view that shows them is open: the agents view or the
-// usage panel. It asks once a second while the numbers move, and backs off
-// to once every usageMaxGap while they do not; a daemon event (a pane
-// starts or ends a command, an agent changes state) brings it back to once
-// a second. It hands
-// the window a new reading only when a figure the views show changes, as
-// they round it; a chart that only moved on waits for that. A still
-// machine costs no frames.
-
 const (
-	// usageHistory is how many readings a chart shows.
-	usageHistory = 60
-	// usageGap is the time between readings while the numbers move, and
-	// usageMaxGap the longest the back-off goes to.
-	usageGap    = time.Second
-	usageMaxGap = time.Minute
-	// usageQuiet is how many still readings start the back-off.
-	usageQuiet = 3
-	// usageHostsEvery is how often the hosts' loads are read: their
-	// daemons send them on the link's heartbeat, every 15 s.
+	usageHistory    = 60
+	usageGap        = time.Second
+	usageMaxGap     = time.Minute
+	usageQuiet      = 3
 	usageHostsEvery = 15 * time.Second
-	// usageBusyCPU is the share of one core, in percent, at which a pane
-	// counts as working for the sampler's pace.
-	usageBusyCPU = 2.0
+	usageBusyCPU    = 2.0
 )
 
-// series is a chart's last readings, oldest first.
 type series []float32
 
-// push adds v, dropping the oldest past usageHistory.
 func (s series) push(v float32) series {
 	if len(s) >= usageHistory {
 		s = append(s[:0:0], s[len(s)-usageHistory+1:]...)
@@ -52,15 +27,13 @@ func (s series) push(v float32) series {
 	return append(s, v)
 }
 
-// paneUsage is one pane's readings.
 type paneUsage struct {
 	cpu, mem series
-	cpuNow   float64 // percent of one core
-	rss      int64   // bytes
+	cpuNow   float64
+	rss      int64
 	procs    int
 }
 
-// hostLoad is one linked host's load.
 type hostLoad struct {
 	name          string
 	cores         int
@@ -69,43 +42,30 @@ type hostLoad struct {
 	working       int
 }
 
-// usageView is one reading as the views draw it. The sampler builds a new
-// one for each change and the window takes it whole, so the views never
-// see one half built.
 type usageView struct {
 	supported bool
 	at        time.Time
-	panes     map[string]*paneUsage // by session name and window id
+	panes     map[string]*paneUsage
 	cores     int
 	load1     float64
 	memPct    float64
 	loadOK    bool
-	load, mem series // the machine's load in percent of its cores, and memory in use
+	load, mem series
 	hosts     []hostLoad
 }
 
-// usageKey names a pane in usageView.panes.
 func usageKey(session, window string) string { return session + "\x00" + window }
 
-// usageSampler is the sampler's state shared with the window.
 type usageSampler struct {
-	want    atomic.Bool // a view that shows the numbers is open
+	want    atomic.Bool
 	running atomic.Bool
 	wake    chan struct{}
-	// cl is this machine's client, as the window last saw it.
-	cl atomic.Pointer[client.Client]
-	// linked says the app has linked machines, whose loads the sampler
-	// reads too.
-	linked atomic.Bool
+	cl      atomic.Pointer[client.Client]
+	linked  atomic.Bool
 }
 
-// usageWanted reports whether a view that shows the numbers is open.
-// The agents view shows them only for an agent: with none, it reads nothing.
 func (a *App) usageWanted() bool { return a.usageOpen || a.ck.open && len(a.ck.agents) > 0 }
 
-// syncUsage starts the sampler when a view that shows the numbers opened,
-// and lets it stop when none is open. The view calls it on every frame;
-// it changes nothing while nothing opened or closed.
 func (a *App) syncUsage() {
 	want := a.usageWanted()
 	was := a.sampler.want.Swap(want)
@@ -118,13 +78,10 @@ func (a *App) syncUsage() {
 	case want && a.sampler.running.CompareAndSwap(false, true):
 		go a.usageLoop(a.sampler.wake)
 	case want && !was:
-		// A view opened while the sampler waits out its back-off.
 		a.nudgeUsage()
 	}
 }
 
-// nudgeUsage brings the sampler back to a reading a second, as after a
-// daemon event.
 func (a *App) nudgeUsage() {
 	if w := a.sampler.wake; w != nil {
 		select {
@@ -134,11 +91,8 @@ func (a *App) nudgeUsage() {
 	}
 }
 
-// usageLoop reads until no view wants the numbers.
 func (a *App) usageLoop(wake chan struct{}) {
 	defer a.sampler.running.Store(false)
-	// last is the last reading, which the charts go on from, and drawn the
-	// last one the window took, which a new one is compared with.
 	var last, drawn *usageView
 	gap, quiet := usageGap, 0
 	var hostsAt time.Time
@@ -174,8 +128,6 @@ func (a *App) usageLoop(wake chan struct{}) {
 				drawn = next
 				a.update(func() { a.usage = v })
 			}
-			// The pace follows the panes: the machine's load is a minute's
-			// average, which a reading every usageMaxGap shows well enough.
 			if busy {
 				quiet = 0
 			} else {
@@ -192,7 +144,6 @@ func (a *App) usageLoop(wake chan struct{}) {
 	}
 }
 
-// paneUsageReply is a pane-usage answer.
 type paneUsageReply struct {
 	Supported bool `json:"supported"`
 	Panes     []struct {
@@ -210,8 +161,6 @@ type paneUsageReply struct {
 	} `json:"machine"`
 }
 
-// readUsage takes a reading and adds it to the charts of last. nil when the
-// daemon did not answer: it may predate pane-usage.
 func readUsage(cl *client.Client, last *usageView, hosts []hostLoad) *usageView {
 	var r paneUsageReply
 	if err := cl.VerbInto("pane-usage", nil, false, &r); err != nil {
@@ -244,7 +193,6 @@ func readUsage(cl *client.Client, last *usageView, hosts []hostLoad) *usageView 
 	return v
 }
 
-// readHostLoads reads the linked hosts' loads from list-hosts.
 func readHostLoads(cl *client.Client) []hostLoad {
 	var r struct {
 		Hosts []struct {
@@ -269,17 +217,6 @@ func readHostLoads(cl *client.Client) []hostLoad {
 	return out
 }
 
-// usageChanged reports whether next shows a figure other than last does, as
-// the views round them (draw), and whether a pane works (busy). A chart
-// that only moved on is not drawn again until a figure changes.
-//
-// An idle shell reads 0.0 % and 0.1 % by turns: a figure that changes
-// while nothing works. A share under usageBusyCPU that moves is not drawn
-// again until another figure changes, and only a pane at usageBusyCPU or
-// more keeps the pace at a reading a second. Before, four idle panes kept
-// it there, and each reading drawn cost the main thread a frame: some 60
-// wakeups, as the Go runtime watches the main thread's P for 10 ms after
-// each call from GTK.
 func usageChanged(last, next *usageView) (draw, busy bool) {
 	if last == nil || last.supported != next.supported || len(last.panes) != len(next.panes) {
 		return true, true
@@ -298,8 +235,6 @@ func usageChanged(last, next *usageView) (draw, busy bool) {
 			return true, busy
 		}
 	}
-	// The machine's load moves a point either way all the time on a busy
-	// machine: two points make a change worth a frame.
 	if iabs(loadPct(last)-loadPct(next)) >= 2 || math.Round(last.memPct) != math.Round(next.memPct) || !slices.Equal(last.hosts, next.hosts) {
 		return true, busy
 	}
@@ -313,12 +248,10 @@ func iabs(n int) int {
 	return n
 }
 
-// loadPct is the machine's load in whole percent of its cores.
 func loadPct(v *usageView) int {
 	return int(math.Round(100 * v.load1 / float64(max(v.cores, 1))))
 }
 
-// cpuText is a CPU share as the views show it: one decimal below 10 %.
 func cpuText(pct float64) string {
 	if pct < 9.95 {
 		return trimZero(math.Round(pct*10)/10) + "%"
@@ -326,7 +259,6 @@ func cpuText(pct float64) string {
 	return itoa(int(math.Round(pct))) + "%"
 }
 
-// bytesText is a memory size in binary units, as the views show it.
 func bytesText(b int64) string {
 	const k = 1024
 	switch {
@@ -339,7 +271,6 @@ func bytesText(b int64) string {
 	}
 }
 
-// trimZero is v with one decimal, without a trailing ".0".
 func trimZero(v float64) string {
 	i := int(v)
 	d := int(math.Round((v - float64(i)) * 10))

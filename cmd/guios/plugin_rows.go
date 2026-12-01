@@ -15,24 +15,11 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
-// The herdr plugins the tuios config enables, as palette rows (parity gap
-// 18c): one per action and one per pane, as the TUI lists them
-// (internal/app/plugin_palette.go). The daemon runs them, through its herdr
-// socket, which is this machine's: a row is offered for a session of this
-// machine only, and the daemon refuses a plugin that is not enabled there.
-//
-// The rows come from the daemon's own list (plugin.list), read as the
-// palette opens, rather than from a discovery of guios's own: the daemon
-// has found the plugins already, and reading the manifests here linked
-// all of internal/herdrplugin into guios for one list.
-
-// pluginRow is one action or pane of an enabled plugin.
 type pluginRow struct {
 	plugin, entry, placement, label string
 	pane                            bool
 }
 
-// pluginList is plugin.list's answer, the fields the rows use.
 type pluginList struct {
 	Plugins []struct {
 		PluginID  string   `json:"plugin_id"`
@@ -54,8 +41,6 @@ type pluginList struct {
 	} `json:"plugins"`
 }
 
-// thisPlatform is this machine as a herdr manifest names it
-// (herdrplugin.CurrentPlatform).
 func thisPlatform() string {
 	switch runtime.GOOS {
 	case "darwin":
@@ -66,8 +51,6 @@ func thisPlatform() string {
 	return "linux"
 }
 
-// runsHere reports whether an entry's platforms, else its plugin's, take
-// this machine, as herdrplugin's Supported does.
 func runsHere(item, plugin []string) bool {
 	list := item
 	if list == nil {
@@ -76,8 +59,6 @@ func runsHere(item, plugin []string) bool {
 	return list == nil || slices.Contains(list, thisPlatform())
 }
 
-// pluginRowsOf are the rows of plugin.list's answer: the runnable entries
-// of the enabled plugins whose manifest loaded.
 func pluginRowsOf(l pluginList) []pluginRow {
 	var out []pluginRow
 	for _, p := range l.Plugins {
@@ -98,8 +79,6 @@ func pluginRowsOf(l pluginList) []pluginRow {
 	return out
 }
 
-// loadPlugins reads the daemon's plugin list for the palette, when the
-// config enables any: the rows show once the answer lands.
 func (a *App) loadPlugins() {
 	if a.tk.reg == nil || a.tk.reg.GetConfig() == nil || len(a.tk.reg.GetConfig().Plugins.Enabled) == 0 {
 		a.plugins = nil
@@ -115,7 +94,6 @@ func (a *App) loadPlugins() {
 	}()
 }
 
-// pluginItems are the rows of the enabled plugins, for session s.
 func (a *App) pluginItems(s *proto.Session) []paletteItem {
 	if s == nil || a.hostOf(s.ID).remote() {
 		return nil
@@ -133,8 +111,6 @@ func (a *App) pluginItems(s *proto.Session) []paletteItem {
 	return out
 }
 
-// pluginRequest sends one herdr method to this machine's daemon and
-// decodes its answer into out, when out is not nil.
 func pluginRequest(method string, params map[string]any, out any) error {
 	sock, err := session.GetSocketPath()
 	if err != nil {
@@ -150,7 +126,6 @@ func pluginRequest(method string, params map[string]any, out any) error {
 	if out == nil {
 		return nil
 	}
-	// The answer is the response line: the result is under result.
 	var body any = resp
 	if r, ok := resp["result"]; ok {
 		body = r
@@ -162,8 +137,6 @@ func pluginRequest(method string, params map[string]any, out any) error {
 	return json.Unmarshal(raw, out)
 }
 
-// pluginCall sends one herdr method to this machine's daemon off the main
-// thread; done gets its error on it.
 func (a *App) pluginCall(method string, params map[string]any, done func(error)) {
 	go func() {
 		err := pluginRequest(method, params, nil)
@@ -171,7 +144,6 @@ func (a *App) pluginCall(method string, params map[string]any, done func(error))
 	}()
 }
 
-// pluginContext is the focused pane of s, for a plugin call's context.
 func (a *App) pluginContext(s *proto.Session, source string) map[string]any {
 	ctx := map[string]any{"invocation_source": source}
 	if s != nil {
@@ -182,9 +154,6 @@ func (a *App) pluginContext(s *proto.Session, source string) map[string]any {
 	return ctx
 }
 
-// invokePluginAction runs a plugin action. pluginID may be empty: the daemon
-// then finds the action by its id, bare or qualified, as for a command
-// entry of type plugin_action.
 func (a *App) invokePluginAction(s *proto.Session, pluginID, action, label string) {
 	if s == nil || a.hostOf(s.ID).remote() {
 		a.toast(locales.PluginNeedsLocal(label))
@@ -201,8 +170,6 @@ func (a *App) invokePluginAction(s *proto.Session, pluginID, action, label strin
 	})
 }
 
-// openPluginPane opens a plugin's pane, beside the focused one when its
-// placement splits or zooms.
 func (a *App) openPluginPane(s *proto.Session, pluginID, entry, placement, label string) {
 	if s == nil || a.hostOf(s.ID).remote() {
 		a.toast(locales.PluginNeedsLocal(label))

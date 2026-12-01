@@ -20,63 +20,43 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// paletteState is the command palette's: a field that finds sessions,
-// panes, conversations and commands as one types.
 type paletteState struct {
-	open   bool
-	query  string
-	index  int
-	scroll smoothScroll
-	// list builds only the rows in view. It keeps the heights it measured
-	// from one opening to the next.
-	list   ui.ListState
-	reveal bool // the chosen item scrolls into view, once
-	// convs are the conversations the hosts' kerods remember, the last to
-	// run first, as they come; only shows them alone (Resume
-	// Conversation…), and gen tells the palette they came for.
-	convs []hostConversation
-	only  bool
-	gen   int
-	// custom, when set, are the only items, under customLabel: a list to
-	// choose from, as the paste buffers.
+	open        bool
+	query       string
+	index       int
+	scroll      smoothScroll
+	list        ui.ListState
+	reveal      bool
+	convs       []hostConversation
+	only        bool
+	gen         int
 	custom      []paletteItem
 	customLabel string
 }
 
-// hostConversation is a conversation a host's kerod remembers.
 type hostConversation struct {
 	host *host
 	proto.Conversation
 }
 
-// recentConversations is how many conversations the palette shows before
-// the user types.
 const recentConversations = 5
 
-// paletteItem is a session, a pane, a conversation or a command the
-// palette offers.
 type paletteItem struct {
 	session *proto.Session
-	pane    *proto.Pane // with session, the session's pane
+	pane    *proto.Pane
 	conv    *hostConversation
 	title   string
 	detail  string
-	// keys are what runs it, as the menus show keys: guios's shortcut,
-	// then the tuios prefix keys; "" for none.
-	keys  [2]string
-	run   func()
-	score int
-	hits  []int  // the title's bytes the query matched
-	words string // what finds it besides its title and detail, unshown
-	top   bool   // what the query asks for outright, before any match
-	// danger marks a command that ends or deletes something: its title
-	// is in the danger colour.
-	danger bool
-	// menu, when set, is the row's context menu.
-	menu func(*ui.Menu)
+	keys    [2]string
+	run     func()
+	score   int
+	hits    []int
+	words   string
+	top     bool
+	danger  bool
+	menu    func(*ui.Menu)
 }
 
-// paletteDanger are the commands that end or delete something.
 var paletteDanger = map[string]bool{"app.quitAll": true, "session.close": true}
 
 func (a *App) openPalette() {
@@ -85,14 +65,11 @@ func (a *App) openPalette() {
 	a.loadPlugins()
 }
 
-// openConversations opens the palette on the conversations alone.
 func (a *App) openConversations() {
 	a.openPalette()
 	a.pal.only = true
 }
 
-// loadConversations asks every host's kerod for the conversations it
-// remembers. An older one knows of none.
 func (a *App) loadConversations() {
 	gen := a.pal.gen
 	for _, h := range a.hosts {
@@ -118,8 +95,6 @@ func (a *App) loadConversations() {
 	}
 }
 
-// conversationItems are the palette's conversations: those no pane runs,
-// as a session the palette has already shows them; all of them with only.
 func (a *App) conversationItems() []paletteItem {
 	var items []paletteItem
 	names := map[string]string{}
@@ -154,8 +129,6 @@ func (a *App) conversationItems() []paletteItem {
 	return items
 }
 
-// resumeConversation shows the session running a conversation of a
-// host's, or starts one resuming it, beside the session shown.
 func (a *App) resumeConversation(h *host, cv proto.Conversation) {
 	cl := h.cl
 	if cl == nil {
@@ -196,15 +169,10 @@ func (a *App) paletteItems() []paletteItem {
 	for _, p := range a.st.Projects {
 		names[p.ID] = p.Name
 	}
-	// ⌘1 to ⌘9 (Ctrl elsewhere) show the sidebar's first nine rows.
 	order := a.visibleOrder()
 	for _, g := range a.groups() {
 		for _, s := range g.sessions {
 			id := s.ID
-			// The project's name, unless it is the group's own word
-			// ("Sessions"), which the header over the rows says already.
-			// The parts that are there, joined: a part left empty adds no
-			// separator, so no row starts with " · " (QM-011).
 			var parts []string
 			h := a.hostOf(id)
 			if h.remote() {
@@ -237,9 +205,6 @@ func (a *App) paletteItems() []paletteItem {
 	return append(items, a.commandItems()...)
 }
 
-// paneItems are the panes to go to: every pane of each session that has
-// more than one, on any of its workspaces. The selected session's shown
-// panes carry the tuios keys that go to them (the prefix, then 1 to 9).
 func (a *App) paneItems() []paletteItem {
 	var items []paletteItem
 	for _, g := range a.groups() {
@@ -277,9 +242,6 @@ func (a *App) paneItems() []paletteItem {
 	return append(items, a.minimizedItems()...)
 }
 
-// minimizedItems are "Restore <name>" for each minimized pane of every
-// session's shown workspace, with the tuios keys that restore it in the
-// selected session (the prefix, m, then its place in the minimized order).
 func (a *App) minimizedItems() []paletteItem {
 	var items []paletteItem
 	for _, g := range a.groups() {
@@ -301,9 +263,6 @@ func (a *App) minimizedItems() []paletteItem {
 	return items
 }
 
-// jumpToPane shows a pane of a session and puts the user in it. A pane on
-// another workspace is shown by focusing it, which shows its workspace
-// (focus-window), for every client of the session.
 func (a *App) jumpToPane(sid, pane string) {
 	s := a.session(sid)
 	if s == nil {
@@ -325,8 +284,6 @@ func (a *App) jumpToPane(sid, pane string) {
 	a.call(sid, "focus", proto.FocusParams{Session: sid, Pane: pane}, nil)
 }
 
-// paletteTitles are the titles the palette gives the actions whose menu
-// title says too little without its menu around it.
 var paletteTitles = map[string]func() string{
 	"pane.close":    locales.PaneClose,
 	"text.bigger":   locales.PaletteTextBigger,
@@ -336,14 +293,9 @@ var paletteTitles = map[string]func() string{
 	"agents.new":    locales.PaletteNewAgent,
 }
 
-// commandItems are the commands: guios's actions with their shortcut and
-// the tuios prefix keys of the same action, the tuios keymap's actions
-// guios has no action of its own for, Settings' pages, and the rest.
 func (a *App) commandItems() []paletteItem {
 	var cmds []paletteItem
-	// Commands are found by their English names too, in any language.
 	en := locales.In("en")
-	// An address typed opens in a browser beside the pane the user is in.
 	if q := strings.TrimSpace(a.pal.query); proto.IsAddress(q) && a.session(a.selected) != nil {
 		cmds = append(cmds, paletteItem{title: locales.PaletteOpenInBrowser(), detail: proto.BrowserURL(q), top: true,
 			run: func() { a.openBrowser(q) }})
@@ -358,7 +310,7 @@ func (a *App) commandItems() []paletteItem {
 	for _, act := range actions.All {
 		id := act.ID
 		if id == "palette.open" || id == "pane.restart" {
-			continue // this, and what tuios does not do
+			continue
 		}
 		title := strings.TrimSuffix(actionTitle(id), "…")
 		if t := paletteTitles[id]; t != nil {
@@ -370,8 +322,6 @@ func (a *App) commandItems() []paletteItem {
 			words: act.Title + " " + actionWords[id] + " " + ta + " " + config.ActionDescriptions[ta],
 			run:   func() { a.run(id, nil) }})
 	}
-	// The keymap's own actions; those only a TUI runs while one shows the
-	// session.
 	s := a.session(a.selected)
 	for _, r := range keyRows {
 		if r.kero != "" || r.tui && (s == nil || !s.TUI) {
@@ -424,8 +374,6 @@ func (a *App) commandItems() []paletteItem {
 		}
 	}
 	cmds = append(cmds, paletteItem{title: locales.MachineAdd(), words: en.MachineAdd(), run: func() { a.openSettings("hosts") }})
-	// What ends something comes last, after New session and the rest
-	// (council round 3, visual n1).
 	slices.SortStableFunc(cmds[first:], func(x, y paletteItem) int {
 		switch {
 		case x.danger == y.danger:
@@ -438,7 +386,6 @@ func (a *App) commandItems() []paletteItem {
 	return cmds
 }
 
-// What a palette's item is, which its group in the list goes by.
 const (
 	paletteSession = iota
 	palettePane
@@ -458,14 +405,8 @@ func (it *paletteItem) kind() int {
 	return paletteCommand
 }
 
-// paletteGroups are the headers of the kinds, in their order.
 var paletteGroups = [...]func() string{locales.PaletteSessions, locales.PalettePanes, locales.PaletteConversations, locales.PaletteCommands}
 
-// paletteMatch scores how well the query finds an item, as fzf does
-// (pkg/fuzzy): higher is better, ok false no match. The title found as
-// letters in order counts most. Otherwise each word of the query must be
-// in the title as letters in order, or start a word of the detail or the
-// words. hits are the title's bytes it matched.
 func paletteMatch(m *fuzzy.Matcher, query string, it *paletteItem) (score int, hits []int, ok bool) {
 	query = strings.TrimSpace(query)
 	if query == "" {
@@ -490,8 +431,6 @@ func paletteMatch(m *fuzzy.Matcher, query string, it *paletteItem) (score int, h
 	return score, slices.Compact(hits), true
 }
 
-// startsWord reports whether a word of s starts with t, in any case. Words
-// part at anything but letters and digits, as a path's names.
 func startsWord(s, t string) bool {
 	t = strings.ToLower(t)
 	for _, w := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
@@ -502,8 +441,6 @@ func startsWord(s, t string) bool {
 	return false
 }
 
-// paletteSpans are a title's runs, the bytes the query matched in the
-// accent color.
 func paletteSpans(title string, hits []int, pal *palette) []ui.Span {
 	if len(hits) == 0 {
 		return []ui.Span{{Text: title}}
@@ -531,8 +468,6 @@ func paletteSpan(text string, hit bool, pal *palette) ui.Span {
 	return ui.Span{Text: text}
 }
 
-// paletteRanked are the palette's items that the query finds, best first
-// while something is typed.
 func (a *App) paletteRanked() []paletteItem {
 	var items []paletteItem
 	var m fuzzy.Matcher
@@ -553,8 +488,6 @@ func (a *App) paletteRanked() []paletteItem {
 	return items
 }
 
-// paletteStep moves the palette's choice by d rows: past either end it
-// goes round to the other, a page at a time it stops there.
 func (a *App) paletteStep(d, n int) {
 	if n == 0 {
 		return
@@ -569,7 +502,6 @@ func (a *App) paletteStep(d, n int) {
 	a.pal.index, a.pal.reveal = i, true
 }
 
-// palettePage is how many rows PageUp and PageDown move.
 const palettePage = 8
 
 func (a *App) paletteView(c *ui.Context, pal *palette) {
@@ -591,8 +523,6 @@ func (a *App) paletteView(c *ui.Context, pal *palette) {
 			none = locales.PaletteNoConversations()
 		}
 	}
-	// As wide as the window lets it be, up to paletteW, at 12 % of its
-	// height.
 	ww, wh := c.Size()
 	width := float32(paletteW)
 	if ww > 0 {
@@ -621,10 +551,6 @@ func (a *App) paletteView(c *ui.Context, pal *palette) {
 			}
 			if a.sheetInput("palette", in) || in.Submitted() || c.Shortcut(0, ui.KeyEnter) {
 				if a.pal.query != ranked {
-					// The field took text in this frame, with the Enter
-					// after it: the items above are ranked by the query
-					// before that text, whose first is a session row
-					// (b10). Choose from the query the field holds.
 					items = a.paletteRanked()
 					a.pal.index = min(max(a.pal.index, 0), max(len(items)-1, 0))
 				}
@@ -634,9 +560,6 @@ func (a *App) paletteView(c *ui.Context, pal *palette) {
 			}
 		})
 		ui.Box(c).Height(1).Shrink(0).Background(pal.divider)
-		// The rows: a group's header over its first item while nothing is
-		// typed (a ranked list would split into runs under them), then
-		// the items. Only those in view are built.
 		type palRow struct{ head, item int }
 		rows := make([]palRow, 0, len(items)+len(paletteGroups))
 		lastKind := -1
@@ -660,8 +583,6 @@ func (a *App) paletteView(c *ui.Context, pal *palette) {
 				ls.ScrollIntoView(chosenRow)
 			}
 		}
-		// One title column for every row, so that the details start at one
-		// x: as wide as the widest title in view, at most 40 % of the row.
 		rowW := width - 2*6 - 2*10
 		titleW := float32(0)
 		for i := range min(len(items), 60) {
@@ -703,13 +624,8 @@ func (a *App) paletteView(c *ui.Context, pal *palette) {
 				case paletteConversation:
 					ui.Icon(c, programIcon(&proto.Pane{Agent: it.conv.Agent})).Size(14, 14).TextColor(pal.textFaint)
 				default:
-					// A command has no icon of its own: the slot stays, so
-					// that every title starts at one x.
 					ui.Box(c).Size(14, 14).Shrink(0)
 				}
-				// One line each: the title in its column, the detail after
-				// it, giving way to the keys, at most 45 % of the row (T3
-				// Code's palette caps it so).
 				col := pal.text
 				if it.danger {
 					col = pal.dangerText
@@ -726,8 +642,6 @@ func (a *App) paletteView(c *ui.Context, pal *palette) {
 			})
 		})
 		a.pal.scroll.track(c, list).Grow(1).MinHeight(0).Padding(6, 6, 18, 6)
-		// The list fades out at the panel's foot rather than end flush on
-		// its edge.
 		ui.Box(c.Key("foot-fade")).Absolute().Left(0).Right(0).Bottom(0).Height(12).PassThrough().
 			LinearGradient(ui.LinearGradient{Angle: 180, From: pal.popover.Alpha(0), To: pal.popover})
 	})
@@ -746,15 +660,6 @@ func (a *App) confirmView(c *ui.Context, pal *palette) {
 	}
 }
 
-// confirmDialog asks *pending's question in c's window, and clears it once
-// answered, which it reports. keys binds the dialog for the key owner and
-// gives its kept answer (confirmKeys), nil in a window the owner does not
-// serve.
-//
-// A destructive question opens with Cancel focused: a typed letter or a
-// space, as from a line typed at once after Ctrl+B x, neither confirms
-// nor cancels it: they drop (dropTyped).
-// Enter does, and a click on the button (Mac round 6, M1).
 func confirmDialog(c *ui.Context, pal *palette, pending **confirmation, keys func(ui.Element) ui.Key) bool {
 	cf := *pending
 	run, alt := false, false
@@ -762,16 +667,12 @@ func confirmDialog(c *ui.Context, pal *palette, pending **confirmation, keys fun
 		dialogMotion(backdrop, panel, pal.overlay)
 		width := float32(dialogW)
 		if cf.alt != "" {
-			width = 480 // room for a third button
+			width = 480
 		}
 		ww, _ := c.Size()
 		floating(panel.Width(min(width, ww-2*sp4)).Padding(sp5).Gap(sp2).Radius(rSheet).Background(pal.popover), pal).Label(cf.title)
-		// Enter is the action's while a button has the focus too: the
-		// panel takes it before the focused button does.
 		enter := panel.Shortcut(0, ui.KeyEnter) || c.Shortcut(0, ui.KeyEnter)
 		if cf.destroy {
-			// A typed letter or space acts on no button: the panel takes
-			// them before the focused one does, and they drop.
 			dropTyped(panel, "sheet confirm")
 		}
 		ui.Text(c, cf.title).FontSize(fsTitle).FontWeight(wSemibold).TextColor(pal.text).MaxLines(2)
@@ -812,8 +713,6 @@ func confirmDialog(c *ui.Context, pal *palette, pending **confirmation, keys fun
 	return true
 }
 
-// dropTyped takes the keys that type text in el, before the element in it
-// that has the focus, and drops them with a line in the key audit.
 func dropTyped(el ui.Element, why string) {
 	for _, k := range proseKeys {
 		for _, m := range []ui.Modifiers{0, ui.Shift} {
@@ -824,9 +723,7 @@ func dropTyped(el ui.Element, why string) {
 	}
 }
 
-// shortcuts are the window's keys that no menu item has.
 func (a *App) shortcuts(c *ui.Context) {
-	// What a dialog or a mode copied goes to the clipboard, open or not.
 	if a.copyText != "" {
 		c.WriteClipboard(a.copyText)
 		showToast(c, locales.ToastCopied())
@@ -853,15 +750,8 @@ func (a *App) shortcuts(c *ui.Context) {
 	}
 }
 
-// paletteWarmAfter is how long after the app has loaded the palette's
-// text is measured ahead (warmPalette): late enough to stay out of the
-// start, early enough to come before most first opens.
 const paletteWarmAfter = 1500 * time.Millisecond
 
-// warmPalette measures, once, the text the palette's first rows show, at
-// their sizes and weights, in a frame of its own while nothing else
-// happens. The first open then finds the fonts loaded and the text
-// shaped, and its first frame lays out as fast as a later one's.
 func (a *App) warmPalette(c *ui.Context) {
 	w := &a.palWarm
 	if w.done || !a.loaded || a.pal.open {
@@ -896,7 +786,6 @@ func (a *App) warmPalette(c *ui.Context) {
 	}
 }
 
-// paletteMark is a session's same-name mark in the palette's detail.
 func paletteMark(m string) string {
 	if m == "" {
 		return ""
@@ -904,12 +793,6 @@ func paletteMark(m string) string {
 	return " · " + m
 }
 
-// allKeymapItems are the rest of the tuios keymap's actions, the ones
-// keyRows does not list (parity gap 18): every action with a description,
-// titled by it, as the TUI's palette lists them. A row is listed when guios
-// runs the action itself or the daemon runs it with no TUI attached (gap 1);
-// the others only while a TUI shows the session, marked so. What guios does
-// not do (notInGuios) and a declared menu's open_menu are left out.
 func (a *App) allKeymapItems(s *proto.Session, tuiosOf map[string]string) []paletteItem {
 	listed := map[string]bool{}
 	for _, r := range keyRows {
@@ -943,8 +826,6 @@ func (a *App) allKeymapItems(s *proto.Session, tuiosOf map[string]string) []pale
 	return out
 }
 
-// guiosRunsAction reports whether a keymap action runs with no TUI
-// attached: on guios's own path, or in the daemon.
 func guiosRunsAction(action string) bool {
 	if to, ok := keyAliases[action]; ok {
 		action = to

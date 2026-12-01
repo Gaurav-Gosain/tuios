@@ -19,53 +19,29 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// The fan comparison: every attempt of a fan side by side, with the judge's
-// verdict on top, as the TUI's (internal/app/cockpit_compare.go). c on an
-// attempt in the agents view, or its Compare attempts button, opens it. j
-// asks an agent to judge, k twice keeps one attempt and removes the others
-// with their changes stashed, Enter opens the attempt's pane, and Esc goes
-// back.
-//
-// Cost: compare-fan runs when the view opens, after j, and when a daemon
-// event says the fan's verdict came, never on a timer. It runs git in each
-// worktree under the daemon's own timeout.
-
-// ckCompareTimeout bounds compare-fan, which runs git in every attempt.
 const ckCompareTimeout = 30 * time.Second
 
-// ckJudgeTimeout bounds judge-fan, which waits for the judge to be ready.
 const ckJudgeTimeout = 3 * time.Minute
 
-// ckCompare is the open comparison.
 type ckCompare struct {
-	open    bool
-	session string
-	gen     uint64
-	loading bool
-	err     string
-	res     *ckCompareResult
-	focus   int
-	focusOn string
-	// armed is the attempt k was pressed on once; armedGen is the read the
-	// first k asked for, which a second k waits for. confirm says the
-	// second k asked for one more read, and keepSig is what it must show
-	// again for the keep to run.
-	armed    string
-	armedGen uint64
-	// askJudge holds that the judge chord asked to start a judge: Enter
-	// starts it.
-	askJudge bool
-	confirm  bool
-	keepSig  string
-	// busy is what runs now ("judge", "keep"), note what last ended.
+	open       bool
+	session    string
+	gen        uint64
+	loading    bool
+	err        string
+	res        *ckCompareResult
+	focus      int
+	focusOn    string
+	armed      string
+	armedGen   uint64
+	askJudge   bool
+	confirm    bool
+	keepSig    string
 	busy, note string
 	verdictAt  int64
-	// judge is the session of the judge j started, whose turn ending may
-	// carry the verdict on a daemon that sends no fan-verdict.
-	judge string
+	judge      string
 }
 
-// ckCompareResult is compare-fan's answer.
 type ckCompareResult struct {
 	Group    string         `json:"group"`
 	FanID    string         `json:"fan_id"`
@@ -84,7 +60,6 @@ type ckCompareResult struct {
 	} `json:"verdict"`
 }
 
-// ckFanAttempt is one row of compare-fan.
 type ckFanAttempt struct {
 	Session string `json:"session"`
 	Branch  string `json:"branch"`
@@ -108,12 +83,8 @@ type ckFanAttempt struct {
 	IgnoredHash  string              `json:"ignored_hash"`
 }
 
-// ckLetter is an attempt's letter: A, B, C.
 func ckLetter(i int) string { return string(rune('A' + i%26)) }
 
-// ckFanLetters are the letters of the fans' attempts by session: A for
-// the fan's first session, B for its -2, as the TUI and the comparison
-// name them. A session alone in its group has no letter.
 func ckFanLetters(agents []client.Agent) map[string]string {
 	groups := map[string][]string{}
 	for _, ag := range agents {
@@ -137,8 +108,6 @@ func ckFanLetters(agents []client.Agent) map[string]string {
 	return out
 }
 
-// ckFanOrder sorts a fan's sessions the way fan numbers them: the stem,
-// then -2, -3 and on.
 func ckFanOrder(a, b string) int {
 	num := func(s string) (string, int) {
 		if i := strings.LastIndexByte(s, '-'); i > 0 {
@@ -156,8 +125,6 @@ func ckFanOrder(a, b string) int {
 	return na - nb
 }
 
-// ckAttemptLetter is the agent's letter in its fan, "" when it is not an
-// attempt of one.
 func (a *App) ckAttemptLetter(ag client.Agent) string {
 	if !ckFanOf(ag) {
 		return ""
@@ -165,9 +132,6 @@ func (a *App) ckAttemptLetter(ag client.Agent) string {
 	return a.ck.letters[ag.Session]
 }
 
-// ckAgentName is the name an agent's row shows. An attempt of a fan
-// shows the fan's task, with its letter beside it: the attempts' own
-// names are the harness's, "claude" twice (council round 3, visual S5).
 func (a *App) ckAgentName(ag client.Agent) string {
 	if a.ckAttemptLetter(ag) == "" {
 		return ag.Name
@@ -176,7 +140,6 @@ func (a *App) ckAgentName(ag client.Agent) string {
 		line, _, _ := strings.Cut(strings.TrimSpace(p), "\n")
 		return line
 	}
-	// The fan's group is its task as a slug: "fan/try-two-ways".
 	g := ag.Group
 	if i := strings.LastIndexByte(g, '/'); i >= 0 {
 		g = g[i+1:]
@@ -190,11 +153,8 @@ func (a *App) ckAgentName(ag client.Agent) string {
 	return ag.Name
 }
 
-// ckFanOf reports whether the agent is an attempt of a fan on this machine.
 func ckFanOf(ag client.Agent) bool { return ag.Group != "" && ag.Host == "" && ag.Session != "" }
 
-// ckHasSiblings reports whether the agent is an attempt of a fan with
-// another attempt listed: the comparison has something to compare.
 func (a *App) ckHasSiblings(ag client.Agent) bool {
 	if !ckFanOf(ag) {
 		return false
@@ -207,7 +167,6 @@ func (a *App) ckHasSiblings(ag client.Agent) bool {
 	return false
 }
 
-// openCompare is c: the comparison of the selected attempt's fan.
 func (a *App) openCompare() {
 	ag, ok := a.ckSelectedAgent()
 	if !ok || !ckFanOf(ag) {
@@ -218,7 +177,6 @@ func (a *App) openCompare() {
 	a.compareFetch()
 }
 
-// compareFetch reads the comparison again.
 func (a *App) compareFetch() {
 	cp := a.ck.cmp
 	cl := a.cockpitClient()
@@ -238,7 +196,6 @@ func (a *App) compareFetch() {
 	}()
 }
 
-// applyCompare takes compare-fan's answer.
 func (a *App) applyCompare(gen uint64, res *ckCompareResult, err error) {
 	cp := a.ck.cmp
 	if cp == nil || gen != cp.gen {
@@ -271,7 +228,6 @@ func (a *App) applyCompare(gen uint64, res *ckCompareResult, err error) {
 	if !cp.confirm {
 		return
 	}
-	// The read the second k asked for: keep only what was shown.
 	cp.confirm = false
 	cp.armedGen = cp.gen
 	if r, ok := cp.focused(); !ok || r.Session != cp.armed || ckIgnoredFailed(res.Rows, cp.focus) != "" {
@@ -285,9 +241,6 @@ func (a *App) applyCompare(gen uint64, res *ckCompareResult, err error) {
 	a.compareKeepNow()
 }
 
-// compareEvent reads the comparison again when an event names a session of
-// the fan or its judge: a verdict came, or an attempt or the judge changed
-// state. A keep that waits for a second k keeps the list it showed.
 func (a *App) compareEvent(sess string) {
 	cp := a.ck.cmp
 	if cp == nil || !cp.open || cp.loading || cp.busy != "" || cp.armed != "" || cp.res == nil {
@@ -309,7 +262,6 @@ func (cp *ckCompare) focused() (ckFanAttempt, bool) {
 	return cp.res.Rows[cp.focus], true
 }
 
-// ckKeepSig is what a keep of attempt keep removes, as a read showed it.
 func ckKeepSig(rows []ckFanAttempt, keep int) string {
 	var b strings.Builder
 	for i, r := range rows {
@@ -323,8 +275,6 @@ func ckKeepSig(rows []ckFanAttempt, keep int) string {
 	return b.String()
 }
 
-// ckIgnoredFailed names the attempts whose ignored files could not be
-// listed, "" when every list was read. A keep waits for a list.
 func ckIgnoredFailed(rows []ckFanAttempt, keep int) string {
 	var parts []string
 	for i, r := range rows {
@@ -335,7 +285,6 @@ func ckIgnoredFailed(rows []ckFanAttempt, keep int) string {
 	return strings.Join(parts, " · ")
 }
 
-// compareJudge starts an agent that judges the attempts.
 func (a *App) compareJudge() {
 	cp := a.ck.cmp
 	cl := a.cockpitClient()
@@ -382,7 +331,6 @@ func (a *App) compareJudge() {
 	}()
 }
 
-// compareErr is a verb's error in words.
 func compareErr(err error) string {
 	if verr, ok := errors.AsType[*session.VerbCallError](err); ok && verr.Code == session.ErrVerbUnknownVerb {
 		return locales.CompareOldDaemon()
@@ -390,9 +338,6 @@ func compareErr(err error) string {
 	return flat(err.Error())
 }
 
-// compareKeep is the keep chord or the Keep button: the first says what a
-// keep does; Enter, or a second click, keeps the focused attempt and
-// removes the others (confirmed).
 func (a *App) compareKeep(confirmed bool) {
 	cp := a.ck.cmp
 	if cp == nil || cp.busy != "" {
@@ -407,15 +352,12 @@ func (a *App) compareKeep(confirmed bool) {
 		return
 	}
 	if cp.armed != r.Session {
-		// The first press reads the attempts again: the warning lists the
-		// files a keep deletes as they are now.
 		cp.armed, cp.confirm, cp.note, cp.askJudge = r.Session, false, "", false
 		a.compareFetch()
 		cp.armedGen = cp.gen
 		return
 	}
 	if !confirmed {
-		// The chord again does nothing: Enter keeps.
 		return
 	}
 	if cp.loading || cp.confirm || cp.armedGen != cp.gen {
@@ -426,13 +368,10 @@ func (a *App) compareKeep(confirmed bool) {
 		cp.armedGen = cp.gen
 		return
 	}
-	// The second k reads once more, and keeps only when nothing changed.
 	cp.keepSig, cp.confirm, cp.note = ckKeepSig(cp.res.Rows, cp.focus), true, ""
 	a.compareFetch()
 }
 
-// compareKeepNow keeps the focused attempt and removes the others, as the
-// last read showed them.
 func (a *App) compareKeepNow() {
 	cp := a.ck.cmp
 	cl := a.cockpitClient()
@@ -482,7 +421,6 @@ func (a *App) compareKeepNow() {
 				text += " " + locales.CompareKeptLeft(res.Left)
 			}
 			a.toast(text)
-			// The kept attempt keeps the selection.
 			for _, ag := range a.ck.agents {
 				if ag.Host == "" && ag.Session == kept {
 					a.ck.selectWhenSeen = ag.Key()
@@ -493,7 +431,6 @@ func (a *App) compareKeepNow() {
 	}()
 }
 
-// compareGo is Enter: the focused attempt's pane.
 func (a *App) compareGo() {
 	cp := a.ck.cmp
 	r, ok := cp.focused()
@@ -510,7 +447,6 @@ func (a *App) compareGo() {
 	cp.note = locales.CompareNoPane(r.Session)
 }
 
-// compareView draws the comparison while it is open.
 func (a *App) compareView(c *ui.Context, pal *palette) {
 	cp := a.ck.cmp
 	if cp == nil || !a.ck.open {
@@ -535,9 +471,6 @@ func (a *App) compareView(c *ui.Context, pal *palette) {
 			ui.Column(c).Grow(1).Center().Children(func() { ui.Spinner(c) })
 		default:
 			a.compareVerdict(c, pal, cp)
-			// The attempts side by side; they scroll sideways only when
-			// they do not fit at 260 each. The row holds the keys, so
-			// Enter is the view's, not a button's.
 			colW := (w - 2*sp5 - float32(max(n-1, 0))*sp3 - 4) / float32(max(n, 1))
 			cols := func() {
 				for i, r := range cp.res.Rows {
@@ -561,10 +494,6 @@ func (a *App) compareView(c *ui.Context, pal *palette) {
 	}
 }
 
-// compareKeys are the comparison's keys. The arrows, Home, End and Tab
-// move between the attempts. Ctrl+Alt+J asks to start a judge and
-// Ctrl+Alt+K asks to keep: Enter does what was asked, and Escape or any
-// other key drops it. A printable key never acts (cockpit_guard.go).
 func (a *App) compareKeys(c *ui.Context, panel ui.Element, cp *ckCompare, n int) {
 	step := func(d int) {
 		if f := min(max(cp.focus+d, 0), n-1); f != cp.focus && f >= 0 {
@@ -572,8 +501,6 @@ func (a *App) compareKeys(c *ui.Context, panel ui.Element, cp *ckCompare, n int)
 		}
 	}
 	if _, ok := typedText(panel); ok {
-		// Compare has no field: the text drops what was asked, and runs
-		// nothing.
 		cp.armed, cp.askJudge = "", false
 		a.toast(locales.CompareKeysHere())
 		c.Invalidate()
@@ -616,8 +543,6 @@ func (a *App) compareKeys(c *ui.Context, panel ui.Element, cp *ckCompare, n int)
 	c.Invalidate()
 }
 
-// ckKeepable reports whether an attempt can be kept: it has stopped, with
-// changes to keep.
 func ckKeepable(r ckFanAttempt) bool {
 	if r.Gone || r.State == "working" {
 		return false
@@ -625,7 +550,6 @@ func ckKeepable(r ckFanAttempt) bool {
 	return len(r.FileList) > 0 || r.Files != nil && *r.Files > 0
 }
 
-// compareHeader is the title, the fan and its base, and close.
 func (a *App) compareHeader(c *ui.Context, pal *palette, cp *ckCompare) {
 	ui.Row(c).Gap(sp3).AlignItems(ui.Center).Shrink(0).Children(func() {
 		ui.Text(c, locales.CompareTitle()).FontSize(fsTitle).FontWeight(wSemibold).TextColor(pal.text).SingleLine().Shrink(0)
@@ -647,7 +571,6 @@ func (a *App) compareHeader(c *ui.Context, pal *palette, cp *ckCompare) {
 	}
 }
 
-// compareVerdict is the judge's verdict, when there is one.
 func (a *App) compareVerdict(c *ui.Context, pal *palette, cp *ckCompare) {
 	v := cp.res.Verdict
 	if v == nil {
@@ -675,7 +598,6 @@ func (a *App) compareVerdict(c *ui.Context, pal *palette, cp *ckCompare) {
 	})
 }
 
-// compareAttempt is one attempt's column.
 func (a *App) compareAttempt(c *ui.Context, pal *palette, cp *ckCompare, i int, r ckFanAttempt, w float32) {
 	focused := i == cp.focus
 	picked := cp.res.Verdict != nil && cp.res.Verdict.Pick == r.Session
@@ -718,7 +640,6 @@ func (a *App) compareAttempt(c *ui.Context, pal *palette, cp *ckCompare, i int, 
 				ui.Text(c, word).FontSize(fsSmall).FontWeight(wMedium).SingleLine()
 			}).Shrink(0)
 		})
-		// The diff's size, and what verify said.
 		ui.Row(c).Gap(sp2).AlignItems(ui.Center).Children(func() {
 			if r.Files != nil {
 				ui.Text(c, locales.CompareFiles(*r.Files)).FontSize(fsSmall).TextColor(pal.textMuted).FontFeatures("tnum").SingleLine()
@@ -762,7 +683,6 @@ func (a *App) compareAttempt(c *ui.Context, pal *palette, cp *ckCompare, i int, 
 	})
 }
 
-// compareState is an attempt's state in a word and a colour.
 func compareState(pal *palette, r ckFanAttempt) (string, ui.Color) {
 	switch {
 	case r.Gone:
@@ -779,7 +699,6 @@ func compareState(pal *palette, r ckFanAttempt) (string, ui.Color) {
 	return locales.CockpitIdle(), pal.textMuted
 }
 
-// compareFoot is the note or the keep's warning, the hints and the buttons.
 func (a *App) compareFoot(c *ui.Context, pal *palette, cp *ckCompare) {
 	r, ok := cp.focused()
 	switch {
@@ -822,7 +741,6 @@ func (a *App) compareFoot(c *ui.Context, pal *palette, cp *ckCompare) {
 		}
 		switch {
 		case ok && !ckKeepable(r):
-			// Nothing to keep yet: the button shows, off, and says why.
 			label := locales.CompareKeep(ckLetter(cp.focus))
 			b := ui.ButtonBase(c.Key("cmp-keep")).Height(hControl).Padding(0, sp3).Gap(6).Radius(rControl).AlignItems(ui.Center).Shrink(0).
 				Label(label).Disabled(true).Tooltip(locales.CompareNothingToKeep(ckLetter(cp.focus)))

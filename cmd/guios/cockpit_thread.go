@@ -22,55 +22,29 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// The thread: the selected agent's conversation, read with agent-transcript
-// (decoded by internal/transcriptview in the daemon) and drawn as a chat.
-// The person's prompts sit in bubbles on the right; the agent's answers are
-// Markdown (internal/markdown) with code highlighted by internal/diffview;
-// tool calls fold to one line each, consecutive reads and searches join one
-// row, and edits open on their diff.
-//
-// Cost: entries are read once and then only those after the cursor, when
-// the daemon tells the transcript grew. Markdown is parsed once per entry,
-// code highlighted once per block. The list builds only the items in view,
-// and nothing draws while nothing changes.
-
-// ckThreadKeep is how many agents' threads stay read, the TUI's 3.
 const ckThreadKeep = 3
 
-// ckThreadMax bounds the entries a thread keeps: the oldest go first.
 const ckThreadMax = 2000
 
-// ckThread is one agent's conversation as read.
 type ckThread struct {
-	agent   client.Agent
-	entries []transcriptview.Entry
-	cursor  string
-	older   string
-	more    bool
-	loading bool
-	// loadedAt is when the read under way started: one that never
-	// answers does not keep the thread blank (ckReadStuck).
-	loadedAt time.Time
-	err      string
-	// failed says the last read failed for a cause a retry can fix, not
-	// for want of a transcript.
-	failed bool
-	// unsupported says tuios cannot read this harness's transcripts: a
-	// retry cannot change that (council round 3, S7).
+	agent       client.Agent
+	entries     []transcriptview.Entry
+	cursor      string
+	older       string
+	more        bool
+	loading     bool
+	loadedAt    time.Time
+	err         string
+	failed      bool
 	unsupported bool
 	usedAt      time.Time
 
-	items []ckItem
-	list  ui.ListState
-	// scroll moves the list on the frame clock (smoothScroll).
-	scroll smoothScroll
-	// open holds the tool items the person unfolded, by item key; shut the
-	// edits they folded.
+	items      []ckItem
+	list       ui.ListState
+	scroll     smoothScroll
 	open, shut map[string]bool
-	// md holds each text entry's blocks, parsed once, by entry id.
-	md map[string][]markdown.Block
-	// images holds the images read, by entry id (cockpit_image.go).
-	images map[string]*ckThreadImage
+	md         map[string][]markdown.Block
+	images     map[string]*ckThreadImage
 }
 
 type ckItemKind uint8
@@ -79,36 +53,32 @@ const (
 	ckItemUser ckItemKind = iota
 	ckItemText
 	ckItemThinking
-	ckItemTools // reads and searches joined
+	ckItemTools
 	ckItemTool
 	ckItemEdit
 	ckItemTodos
 	ckItemPlan
 	ckItemError
 	ckItemOlder
-	ckItemImage  // an image in a prompt or an answer
-	ckItemRun    // a run of tool calls between two answers, folded into one line
-	ckItemWorked // how long a finished turn worked, under its last answer
+	ckItemImage
+	ckItemRun
+	ckItemWorked
 )
 
-// ckItem is one item of the chat: an entry, or several joined.
 type ckItem struct {
 	kind  ckItemKind
 	key   string
 	at    int64
 	e     transcriptview.Entry
-	calls []transcriptview.Entry // the joined reads and searches
-	res   *transcriptview.Entry  // a call's result
+	calls []transcriptview.Entry
+	res   *transcriptview.Entry
 	md    []markdown.Block
-	label bool     // the first of a turn's answers, which carries the agent's name
-	run   []ckItem // a run's calls, as their own items
+	label bool
+	run   []ckItem
 }
 
-// threadKey names an agent's thread.
 func threadKey(ag client.Agent) string { return ag.Session + "\x00" + ag.Window }
 
-// fetchThread reads the agent's conversation: all of it when fresh (the
-// newest page), else what came after the cursor.
 func (a *App) fetchThread(ag client.Agent, fresh bool) {
 	cl := a.cockpitClient()
 	if cl == nil || ag.Window == "" {
@@ -121,9 +91,6 @@ func (a *App) fetchThread(ag client.Agent, fresh bool) {
 	key := threadKey(ag)
 	th := ck.threads[key]
 	if th == nil {
-		// Used now: with no time, the new thread was the oldest, and
-		// dropOldThreads dropped it at once, so a fourth thread never
-		// kept a read and showed as having no conversation.
 		th = &ckThread{agent: ag, usedAt: time.Now(), open: map[string]bool{}, shut: map[string]bool{}, md: map[string][]markdown.Block{}}
 		th.list.FollowEnd = true
 		th.list.Key = func(i int) any { return th.items[i].key }
@@ -177,7 +144,6 @@ func (a *App) fetchThread(ag client.Agent, fresh bool) {
 	}()
 }
 
-// fetchOlder reads the page before the oldest entry read.
 func (a *App) fetchOlder(th *ckThread) {
 	cl := a.cockpitClient()
 	if cl == nil || th.loading || th.older == "" {
@@ -205,18 +171,10 @@ func (a *App) fetchOlder(th *ckThread) {
 	}()
 }
 
-// ckReadStuck is how long a read of a thread may go unanswered before
-// the next selection or event reads again.
 const ckReadStuck = 5 * time.Second
 
-// ckSpinFor is how long an empty thread shows a spinner while it reads.
 const ckSpinFor = time.Second
 
-// ckTranscriptError says why a thread cannot be read, in the app's words.
-//
-// Only the daemon's no_transcript answer says the agent has no
-// conversation; any other failure is a read that did not work, which the
-// thread offers to try again (threadView).
 func ckTranscriptError(err error) string {
 	if ve, ok := errors.AsType[*session.VerbCallError](err); ok {
 		switch ve.Code {
@@ -229,14 +187,11 @@ func ckTranscriptError(err error) string {
 	return err.Error()
 }
 
-// ckUnsupported reports whether a transcript read failed because tuios
-// cannot read the harness's transcripts.
 func ckUnsupported(err error) bool {
 	ve, ok := errors.AsType[*session.VerbCallError](err)
 	return ok && ve.Code == session.ErrVerbUnsupportedHarness
 }
 
-// dropOldThreads keeps the ckThreadKeep threads used last.
 func (a *App) dropOldThreads() {
 	for len(a.ck.threads) > ckThreadKeep {
 		var oldest string
@@ -250,7 +205,6 @@ func (a *App) dropOldThreads() {
 	}
 }
 
-// ckFold reports whether a tool is a read or a search, which fold together.
 func ckFold(tool string) bool {
 	switch tool {
 	case "Read", "Grep", "Glob", "LS", "WebFetch", "WebSearch", "read_file", "list_directory", "glob", "search_file_content", "grep", "read", "list", "view":
@@ -259,10 +213,6 @@ func ckFold(tool string) bool {
 	return false
 }
 
-// buildItems turns entries into the chat's items: results join their calls,
-// reads and searches in a row join one item, two or more calls in a row
-// fold into one run (ckRuns), and a finished turn ends with how long it
-// worked. working says the agent's last turn has not finished.
 func buildItems(entries []transcriptview.Entry, more bool, mdc map[string][]markdown.Block, working bool) []ckItem {
 	parse := func(id, src string) []markdown.Block {
 		if b, ok := mdc[id]; ok && id != "" {
@@ -301,7 +251,6 @@ func buildItems(entries []transcriptview.Entry, more bool, mdc map[string][]mark
 		switch {
 		case e.Kind == transcriptview.KindToolResult:
 			if calls[e.ToolID] {
-				// Drawn with its call.
 				continue
 			}
 			it.kind = ckItemTool
@@ -314,8 +263,6 @@ func buildItems(entries []transcriptview.Entry, more bool, mdc map[string][]mark
 			it.md = parse(e.ID, e.Text)
 			it.label = lastRole != "assistant"
 		case e.Kind == transcriptview.KindThinking && strings.TrimSpace(e.Text) == "":
-			// Claude Code writes its thinking redacted, a signature with no
-			// text: a row for it says nothing and splits every run.
 			continue
 		case e.Kind == transcriptview.KindThinking:
 			it.kind = ckItemThinking
@@ -359,15 +306,10 @@ func buildItems(entries []transcriptview.Entry, more bool, mdc map[string][]mark
 	return ckWorked(ckRuns(items), working)
 }
 
-// ckTooly reports whether an item is a tool call, which a run may hold.
 func ckTooly(it ckItem) bool {
 	return it.kind == ckItemTool || it.kind == ckItemTools || it.kind == ckItemEdit
 }
 
-// ckRuns folds two or more tool calls in a row into one run item, so a turn
-// reads as its answers with one line of work between them. Thinking between
-// the calls goes into the run, shown when it opens: an agent that thinks
-// before each call would otherwise leave no two calls in a row.
 func ckRuns(items []ckItem) []ckItem {
 	out := make([]ckItem, 0, len(items))
 	for i := 0; i < len(items); {
@@ -390,9 +332,6 @@ func ckRuns(items []ckItem) []ckItem {
 	return out
 }
 
-// ckWorked adds, under the last answer of each finished turn, how long the
-// turn worked: from the person's prompt to the turn's last entry. The last
-// turn counts as finished once the agent is no longer working.
 func ckWorked(items []ckItem, working bool) []ckItem {
 	out := make([]ckItem, 0, len(items)+4)
 	start, last := int64(0), int64(0)
@@ -417,7 +356,6 @@ func ckWorked(items []ckItem, working bool) []ckItem {
 	return out
 }
 
-// ckRunSummary is a run in words: "Edited 1 file and ran 2 commands".
 func ckRunSummary(run []ckItem) (string, bool) {
 	edits, commands, reads, others := 0, 0, 0, 0
 	failed := false
@@ -465,7 +403,6 @@ func ckRunSummary(run []ckItem) (string, bool) {
 	return s, failed
 }
 
-// ckRunRunning reports whether a run's last call has not finished.
 func ckRunRunning(run []ckItem) bool {
 	for i := len(run) - 1; i >= 0; i-- {
 		if ckTooly(run[i]) {
@@ -475,7 +412,6 @@ func ckRunRunning(run []ckItem) bool {
 	return false
 }
 
-// ckCommand reports whether a tool runs a shell command.
 func ckCommand(tool string) bool {
 	switch tool {
 	case "Bash", "shell", "run_shell_command", "bash", "exec_command", "local_shell":
@@ -484,7 +420,6 @@ func ckCommand(tool string) bool {
 	return false
 }
 
-// workedFor is a turn's length as "2m 42s", "48s", "1h 5m".
 func workedFor(ms int64) string {
 	d := time.Duration(ms) * time.Millisecond
 	h, m, s := int(d.Hours()), int(d.Minutes())%60, int(d.Seconds())%60
@@ -497,44 +432,31 @@ func workedFor(ms int64) string {
 	return fmt.Sprintf("%ds", s)
 }
 
-// threadView draws the selected agent's thread.
 func (a *App) threadView(c *ui.Context, pal *palette, ag client.Agent) {
 	th := a.ck.threads[threadKey(ag)]
 	if th == nil {
 		a.fetchThread(ag, true)
 		th = a.ck.threads[threadKey(ag)]
 	}
-	// Every thread with no messages shows the same empty state, with its
-	// icon tile, whatever the reason (council round 1, visual 6).
 	switch {
 	case a.ck.cardShown && (th == nil || len(th.items) == 0 && !th.unsupported && !th.failed):
-		// An empty thread over an approval card: the card is the message.
-		// One gap the same in every frame, read or not, so the card starts
-		// under the tabs and never moves as the read ends (Mac round 5,
-		// visual S1, feel S2).
 		ui.Box(c.Key("thread-card-gap")).Height(ckCardGap).Shrink(0)
 		if th != nil && th.loading {
 			c.After(ckSpinFor)
 		}
 		return
 	case th == nil:
-		// No read could start: the daemon is not connected.
 		ui.Column(c).Grow(1).Center().Children(func() { ui.Spinner(c) })
 		return
 	case len(th.items) == 0 && th.loading && time.Since(th.loadedAt) < ckSpinFor:
-		// A spinner for a read's first second only: past it the tab says
-		// what it holds, and the messages come in when the read ends (Mac
-		// round 1, visual S4).
 		c.After(ckSpinFor - time.Since(th.loadedAt))
 		ui.Column(c).Grow(1).Center().Children(func() { ui.Spinner(c) })
 		return
 	case len(th.items) == 0 && th.loading && time.Since(th.loadedAt) < ckReadStuck:
-		// Look again when the read would count as stuck.
 		c.After(ckReadStuck - time.Since(th.loadedAt))
 		a.ckEmptyThread(c, pal, locales.CockpitThreadEmpty(), "")
 		return
 	case len(th.items) == 0 && th.unsupported:
-		// No retry: the harness's transcripts are not read at all.
 		ui.Column(c.Key("thread-empty")).Grow(1).MinHeight(0).Children(func() {
 			emptyBlock(c, pal, threadIcon, locales.CockpitThreadUnsupported(harnessName(ag.Harness)), locales.CockpitThreadUnsupportedDetail(), false, func() {
 				if button(c, "open-pane", locales.CockpitOpenPane(), "↵", true, pal) {
@@ -544,7 +466,6 @@ func (a *App) threadView(c *ui.Context, pal *palette, ag client.Agent) {
 		})
 		return
 	case len(th.items) == 0 && (th.failed || th.loading):
-		// A read that failed says so, and offers another.
 		emptyBlock(c, pal, nil, locales.CockpitThreadFailed(), th.err, false, func() {
 			if button(c, "retry", locales.CommonTryAgain(), "", true, pal) {
 				a.fetchThread(ag, true)
@@ -552,9 +473,6 @@ func (a *App) threadView(c *ui.Context, pal *palette, ag client.Agent) {
 		})
 		return
 	case len(th.items) == 0 && th.err == locales.CockpitNoTranscript() && !a.integrationMissing(c, ag.Harness):
-		// The integration is in: the transcript comes with the agent's
-		// first turn, and the thread says what it said before the
-		// state changed (Mac round 3, workflow S3).
 		a.ckEmptyThread(c, pal, locales.CockpitThreadEmpty(), "")
 		return
 	case len(th.items) == 0 && th.err != "":
@@ -570,15 +488,10 @@ func (a *App) threadView(c *ui.Context, pal *palette, ag client.Agent) {
 		Rows(func(r ui.ListRow) { a.itemView(r.Context, pal, th, &th.items[r.Index], mono) })
 }
 
-// ckCardGap is the room between the tabs and an approval card over an
-// empty thread.
 const ckCardGap = 16
 
-// threadIcon is a speech bubble, for a thread's empty state.
 var threadIcon = icon(`<path d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H8l-3 2.5v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z"/>`)
 
-// ckEmptyThread is a thread's empty state: it fills the tab's room, so
-// that a thread with nothing to show is never a blank column.
 func (a *App) ckEmptyThread(c *ui.Context, pal *palette, title, detail string) {
 	col := ui.Column(c.Key("thread-empty")).Grow(1).MinHeight(0)
 	col.Children(func() {
@@ -586,7 +499,6 @@ func (a *App) ckEmptyThread(c *ui.Context, pal *palette, title, detail string) {
 	})
 }
 
-// itemView draws one chat item.
 func (a *App) itemView(c *ui.Context, pal *palette, th *ckThread, it *ckItem, mono string) {
 	switch it.kind {
 	case ckItemOlder:
@@ -596,7 +508,6 @@ func (a *App) itemView(c *ui.Context, pal *palette, th *ckThread, it *ckItem, mo
 			}
 		})
 	case ckItemUser:
-		// The person's prompt, in a bubble on the right.
 		ui.Column(c).AlignItems(ui.End).Gap(4).Children(func() {
 			ui.Row(c).Gap(6).Children(func() {
 				ui.Text(c, locales.CockpitYou()).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.textMuted)
@@ -625,8 +536,6 @@ func (a *App) itemView(c *ui.Context, pal *palette, th *ckThread, it *ckItem, mo
 			ui.Text(c, it.e.Text).FontSize(fsSmall).Italic().LineHeight(1.5).TextColor(pal.textMuted)
 		})
 	case ckItemRun:
-		// One line for the run, which opens on a click to its calls, each
-		// as it is drawn alone. A run with a failed call opens by itself.
 		summary, failed := ckRunSummary(it.run)
 		if failed && !th.shut[it.key] && !th.open[it.key] {
 			th.open[it.key] = true
@@ -669,7 +578,6 @@ func (a *App) itemView(c *ui.Context, pal *palette, th *ckThread, it *ckItem, mo
 	}
 }
 
-// foldItem is an item drawn as one line that a click opens.
 func (a *App) foldItem(c *ui.Context, pal *palette, th *ckThread, it *ckItem, head, body func()) {
 	open := th.open[it.key]
 	ui.Column(c).Gap(6).Children(func() {
@@ -692,7 +600,6 @@ func (a *App) foldItem(c *ui.Context, pal *palette, th *ckThread, it *ckItem, he
 	})
 }
 
-// statusMark is a call's status: a check, a cross, or a dot while it runs.
 func statusMark(c *ui.Context, pal *palette, status string) {
 	switch status {
 	case transcriptview.StatusError:
@@ -712,7 +619,6 @@ func callStatus(it *ckItem) string {
 	return it.e.Status
 }
 
-// toolsItem is reads and searches in a row, joined to one line.
 func (a *App) toolsItem(c *ui.Context, pal *palette, th *ckThread, it *ckItem, mono string) {
 	counts := map[string]int{}
 	var order []string
@@ -746,7 +652,6 @@ func (a *App) toolsItem(c *ui.Context, pal *palette, th *ckThread, it *ckItem, m
 	})
 }
 
-// toolItem is one call with its result: folded, except a failed one.
 func (a *App) toolItem(c *ui.Context, pal *palette, th *ckThread, it *ckItem, mono string) {
 	status := callStatus(it)
 	failed := status == transcriptview.StatusError
@@ -780,7 +685,6 @@ func (a *App) toolItem(c *ui.Context, pal *palette, th *ckThread, it *ckItem, mo
 	})
 }
 
-// todosItem is a todo list as a checklist with its progress.
 func (a *App) todosItem(c *ui.Context, pal *palette, it *ckItem) {
 	done := 0
 	for _, t := range it.e.Todos {
@@ -819,10 +723,8 @@ func (a *App) todosItem(c *ui.Context, pal *palette, it *ckItem) {
 	})
 }
 
-// ckEditLines is how many diff lines an edit shows before "Show all".
 const ckEditLines = 12
 
-// editItem is an edit, open on its diff.
 func (a *App) editItem(c *ui.Context, pal *palette, th *ckThread, it *ckItem, mono string) {
 	d := it.e.Diff
 	open := !th.shut[it.key]
@@ -865,11 +767,6 @@ func (a *App) editItem(c *ui.Context, pal *palette, th *ckThread, it *ckItem, mo
 	})
 }
 
-// diffWidthSeen asks for one more frame when a diff's width differs from
-// the one its rows were last sized to. The width is the last frame's, so
-// a diff's first frame has none: with nothing else to paint, an idle app
-// would keep rows that stop at their text (council round 3, visual S1).
-// A width that holds asks for nothing.
 func (a *App) diffWidthSeen(c *ui.Context, id uint64, w float32) {
 	if prev, ok := a.diffW[id]; ok && prev == w {
 		return
@@ -889,30 +786,15 @@ func diffLineCount(d *transcriptview.Diff) int {
 	return n
 }
 
-// diffColorsFor is the added and removed colours.
 func (a *App) diffColorsFor(pal *palette) (ui.Color, ui.Color) {
 	added, removed, _ := a.diffColors(pal)
 	return added, removed
 }
 
-// diffView draws a diff's hunks: line numbers, the sign, the code
-// highlighted, the changed words lit.
-//
-// Every row is one line high (diffRowH), so the rows in view follow from
-// where the diff is in its page (a.diffClip, a.diffScrollY): only
-// those are built, with a margin of half a view above and below, and boxes of
-// the height of the rest. A checkpoint of 4,900 lines built every line, 3
-// elements each, every frame: 47.5 ms a frame and 56 MB of garbage while
-// scrolling, now 7.2 ms and 1.4 MB (Atlas, 2026-11-09). Rows are keyed by
-// line, so a row keeps its text layout as the range moves. The rows keep
-// the width of the longest line, so the sideways scroll does not change as
-// they come and go.
 func (a *App) diffView(c *ui.Context, pal *palette, d *transcriptview.Diff, all bool, mono string) {
 	added, removed := a.diffColorsFor(pal)
 	syn := a.syntaxColors(c, pal)
 	sc := ui.ScrollHorizontal(c)
-	// The lines' colors run the card's width, however short the lines:
-	// a percent of a sideways scroll's content is of the content.
 	view := sc.Bounds().W
 	a.diffWidthSeen(c, sc.ID(), view)
 	n := diffRows(d)
@@ -925,17 +807,11 @@ func (a *App) diffView(c *ui.Context, pal *palette, d *transcriptview.Diff, all 
 		was, seen := a.diffAt[d]
 		switch {
 		case box.H > 0 && seen:
-			// Where the diff starts in its page's content, from the last
-			// frame, and where the page is scrolled now: a jump (the scroll
-			// bar, End) builds the rows it lands on in the frame it lands.
 			top := box.Y - clip.Y + was.scrollY
 			at := a.diffScrollY - top
-			// Half a view of margin each side: a wheel step moves far less
-			// in a frame, and each row more is laid out every frame.
 			first = max(0, int((at-clip.H/2)/diffRowH))
 			last = min(n, int((at+clip.H*3/2)/diffRowH)+1)
 		default:
-			// The diff's first frame: where it lands is not known yet.
 			last = min(n, diffFirstRows)
 			c.Invalidate()
 		}
@@ -1009,8 +885,6 @@ func (a *App) diffView(c *ui.Context, pal *palette, d *transcriptview.Diff, all 
 					}
 					runs := codeSpans(l.Text, sp, syn, pal.text)
 					runs = litWords(runs, l.Text, l.Words, word)
-					// Keyed by line, so a row keeps its element, and its text
-					// its layout, as the rows in view move.
 					ui.Row(c.Key(r)).Background(bg).Height(diffRowH).Shrink(0).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, strconv.Itoa(num)).Font(mono).FontSize(fsSmall).TextColor(pal.textFaint).Width(40).TextAlign(ui.End).Padding(0, 8, 0, 0).FontFeatures("tnum").Unselectable()
 						ui.Text(c, sign).Font(mono).FontSize(fsSmall).TextColor(pal.textMuted).Width(16).Unselectable()
@@ -1026,23 +900,15 @@ func (a *App) diffView(c *ui.Context, pal *palette, d *transcriptview.Diff, all 
 }
 
 const (
-	// diffRowH is the height of a diff row: one line of code at fsCode
-	// and line height 1.5.
-	diffRowH = fsCode * 1.5
-	// diffFirstRows is how many rows a diff builds before its first frame
-	// says where it is.
+	diffRowH      = fsCode * 1.5
 	diffFirstRows = 200
 )
 
-// diffBuilt is the rows a diff built in a frame, and how far its page was
-// scrolled then.
 type diffBuilt struct {
 	first, last int
 	scrollY     float32
 }
 
-// diffRows is how many rows a diff draws: its lines, and a mark between
-// two hunks.
 func diffRows(d *transcriptview.Diff) int {
 	n := max(0, len(d.Hunks)-1)
 	for _, h := range d.Hunks {
@@ -1051,9 +917,6 @@ func diffRows(d *transcriptview.Diff) int {
 	return n
 }
 
-// diffWidth is the width of d's longest line with its gutter, measured once
-// per diff: JetBrains Mono's advance is 0.6 em, and a tab draws as four
-// spaces (detab).
 func (a *App) diffWidth(d *transcriptview.Diff) float32 {
 	if w, ok := a.diffWide[d]; ok {
 		return w
@@ -1073,7 +936,6 @@ func (a *App) diffWidth(d *transcriptview.Diff) float32 {
 	return w
 }
 
-// syntaxColors are the colours of diffview's classes, from the code theme.
 func (a *App) syntaxColors(c *ui.Context, pal *palette) [diffview.NumClasses]ui.Color {
 	t := a.codeTheme(c, pal)
 	var out [diffview.NumClasses]ui.Color
@@ -1086,7 +948,6 @@ func (a *App) syntaxColors(c *ui.Context, pal *palette) [diffview.NumClasses]ui.
 		}
 		return pal.text
 	}
-	// diffview's classes as the editor's token kinds.
 	out[diffview.Keyword] = tok(1)
 	out[diffview.Type] = tok(2)
 	out[diffview.Func] = tok(3)
@@ -1102,7 +963,6 @@ func (a *App) syntaxColors(c *ui.Context, pal *palette) [diffview.NumClasses]ui.
 	return out
 }
 
-// codeSpans cuts a line into runs by its highlight spans.
 func codeSpans(text string, spans []diffview.Span, syn [diffview.NumClasses]ui.Color, plain ui.Color) []ui.Span {
 	if text == "" {
 		return []ui.Span{{Text: " ", Color: plain}}
@@ -1125,13 +985,10 @@ func codeSpans(text string, spans []diffview.Span, syn [diffview.NumClasses]ui.C
 	return out
 }
 
-// litWords puts a ground behind the changed words of a line. Words are in
-// UTF-16 code units of text.
 func litWords(runs []ui.Span, text string, words []transcriptview.Range, bg ui.Color) []ui.Span {
 	if len(words) == 0 {
 		return runs
 	}
-	// Byte offsets of each UTF-16 unit.
 	var at []int
 	for i, r := range text {
 		at = append(at, i)
@@ -1170,8 +1027,6 @@ func litWords(runs []ui.Span, text string, words []transcriptview.Range, bg ui.C
 	return out
 }
 
-// detab draws a tab as four spaces: the text engine gives a tab at the
-// start of a run no width.
 func detab(runs []ui.Span) []ui.Span {
 	for i := range runs {
 		if strings.Contains(runs[i].Text, "\t") {
@@ -1181,10 +1036,6 @@ func detab(runs []ui.Span) []ui.Span {
 	return runs
 }
 
-// integrationMissing reports whether the harness's integration is known
-// to be missing on this machine, from tuios integration status, read off
-// the main thread at most every 30 seconds. Until the first read it is
-// not known, and reports false.
 func (a *App) integrationMissing(c *ui.Context, harness string) bool {
 	in := &a.integ
 	if now := c.Now(); !in.reading && now.Sub(in.at) > 30*time.Second {
@@ -1200,9 +1051,6 @@ func (a *App) integrationMissing(c *ui.Context, harness string) bool {
 	return in.missing[harness]
 }
 
-// ckRelPath is a call's target as the thread shows it: a path under the
-// agent's folder from that folder ("api/retry.go"), as the TUI and
-// Conductor show it, anything else as it is.
 func ckRelPath(target, cwd string) string {
 	if cwd == "" || !filepath.IsAbs(target) {
 		return target
@@ -1213,8 +1061,6 @@ func ckRelPath(target, cwd string) string {
 	return target
 }
 
-// ckPathText is a target drawn short (ckRelPath), with the full path on
-// hover when it was cut.
 func ckPathText(c *ui.Context, target, cwd string) ui.Element {
 	short := ckRelPath(target, cwd)
 	t := ui.Text(c, short)

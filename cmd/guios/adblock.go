@@ -14,23 +14,13 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
-// adBlock blocks ads and trackers in browser panes (browser-block-ads):
-// the first time a pane shows a page with the setting on, it downloads
-// the filter lists the settings name (browser-filter-list), if it has
-// to, and compiles them off the main thread, and again when the user
-// chooses other lists. Pages made before that is done get the rules when
-// it is.
 type adBlock struct {
 	started bool
-	// lists are those compiled, or compiling, last; gen counts the
-	// compiles, so that only the latest one's rules apply.
-	lists []string
-	gen   int
-	rules []*mygo.ContentRules // main thread
+	lists   []string
+	gen     int
+	rules   []*mygo.ContentRules
 }
 
-// adRules returns the rules browser panes' pages apply: none while the
-// setting is off or the rules are not compiled yet.
 func (a *App) adRules() []*mygo.ContentRules {
 	if !a.set.BlockAds {
 		return nil
@@ -39,8 +29,6 @@ func (a *App) adRules() []*mygo.ContentRules {
 	return a.ads.rules
 }
 
-// compileAds compiles the lists the settings name, unless those compiled
-// or compiling last are those.
 func (a *App) compileAds() {
 	if a.ads.started && slices.Equal(a.ads.lists, a.set.AdLists) {
 		return
@@ -55,7 +43,7 @@ func (a *App) compileAds() {
 		}
 		a.update(func() {
 			if a.ads.gen != gen {
-				return // other lists compile now
+				return
 			}
 			a.ads.rules = rules
 			a.applyAdBlock()
@@ -63,8 +51,6 @@ func (a *App) compileAds() {
 	}()
 }
 
-// applyAdBlock gives the open browser panes' pages the rules, or takes
-// them away, as the settings are; they apply to the loads from then on.
 func (a *App) applyAdBlock() {
 	rules := a.adRules()
 	for _, e := range a.webs {
@@ -74,13 +60,8 @@ func (a *App) applyAdBlock() {
 	}
 }
 
-// compiling has one compile run at a time: each compiles the lists
-// kero-ads-0, kero-ads-1 and so on, and replaces what the one before it
-// compiled under those ids.
 var compiling sync.Mutex
 
-// compileAdBlock compiles the filter lists of ids, as many content rule
-// lists as they take, keeping those it compiled if one fails.
 func compileAdBlock(ids []string) ([]*mygo.ContentRules, error) {
 	compiling.Lock()
 	defer compiling.Unlock()

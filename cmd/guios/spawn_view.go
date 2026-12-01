@@ -10,30 +10,18 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// The sheet's look: a dialog over the agents view, two columns as the TUI's
-// (the task and the agent's choices at the left, the machines at the
-// right), the attempts under both, and the hints and the buttons at the
-// foot. Every label is one line; the notice says why Start did nothing.
-
 const (
-	spawnW      = 760 // the sheet's widest
-	spawnSideW  = 288 // the machines column
-	spawnStackW = 620 // under this, the machines go under the choices
-	spawnLabelW = 96  // the label column of a field row
+	spawnW      = 760
+	spawnSideW  = 288
+	spawnStackW = 620
+	spawnLabelW = 96
 )
 
-// spawnHandles are the sheet's fields that a notice or a key puts the focus
-// in.
 type spawnHandles struct {
 	task, agent, model, branch, base, machine, attempts ui.Handle
-	// taskFull is that the task takes every line the sheet can spare
-	// (alt+m). other is the height of the rest of the sheet, measured while
-	// the task was not full, so a full task is the window's room less it.
-	taskFull bool
-	other    float32
-	// room is the most the sheet may be, and panelH its height, in the
-	// last frame.
-	room, panelH float32
+	taskFull                                            bool
+	other                                               float32
+	room, panelH                                        float32
 }
 
 func (h *spawnHandles) of(f spawnField) *ui.Handle {
@@ -54,7 +42,6 @@ func (h *spawnHandles) of(f spawnField) *ui.Handle {
 	return &h.task
 }
 
-// spawnView draws the sheet while it is open.
 func (a *App) spawnView(c *ui.Context, pal *palette) {
 	s := a.ck.spawn
 	if s == nil || !a.ck.open {
@@ -109,13 +96,6 @@ func (a *App) spawnView(c *ui.Context, pal *palette) {
 		a.spawnFoot(c, pal, s, h, &start)
 	})
 	if s.focusAgain {
-		// At once, in the frame the sheet opens: its fields are bound
-		// now, and a key typed before the next frame lands in the field.
-		// The route that opened the sheet may take the focus back after
-		// this frame: the palette gives it back to the field it came
-		// from as it closes, the agents view to its list as it opens. So
-		// the sheet asks again each frame until the field has it, for a
-		// few frames (QA-064).
 		f := h.of(s.focusField)
 		s.focusTries++
 		switch {
@@ -137,12 +117,9 @@ func (a *App) spawnView(c *ui.Context, pal *palette) {
 	}
 }
 
-// spawnHeader is the title, what the agent starts from, and close.
 func (a *App) spawnHeader(c *ui.Context, pal *palette, s *spawnSheet) {
 	ui.Row(c).Gap(sp3).AlignItems(ui.Center).Shrink(0).Children(func() {
 		ui.Text(c, locales.SpawnTitle()).FontSize(fsTitle).FontWeight(wSemibold).TextColor(pal.text).SingleLine().Shrink(0)
-		// The real target: the folder, then the session it goes in, then
-		// the branch it starts from (council round 4, workflow S1).
 		var parts []string
 		if s.folder != "" {
 			parts = append(parts, locales.SpawnIn(a.local().shortDir(s.folder)))
@@ -163,8 +140,6 @@ func (a *App) spawnHeader(c *ui.Context, pal *palette, s *spawnSheet) {
 	})
 }
 
-// spawnLabel is a field's label: its name, the accent while it holds the
-// focus, the attention colour while the notice points at it.
 func spawnLabel(c *ui.Context, pal *palette, s *spawnSheet, f spawnField, text string, focused bool) {
 	col := pal.textMuted
 	switch {
@@ -176,8 +151,6 @@ func spawnLabel(c *ui.Context, pal *palette, s *spawnSheet, f spawnField, text s
 	ui.Text(c, text).FontSize(fsSmall).FontWeight(wMedium).TextColor(col).SingleLine()
 }
 
-// spawnTask is the task box: the task in prose, the images pasted or
-// dropped, and its keys. It reports whether Enter asked to start.
 func (a *App) spawnTask(c *ui.Context, pal *palette, s *spawnSheet, h *spawnHandles) bool {
 	start := false
 	ui.Column(c).Gap(6).Children(func() {
@@ -206,8 +179,6 @@ func (a *App) spawnTask(c *ui.Context, pal *palette, s *spawnSheet, h *spawnHand
 					in.MinHeight(full).MaxHeight(full)
 				}
 			case a.set.ReplyRows > 0:
-				// agents.reply_rows lines, each fsProse at 1.5, and the
-				// box's padding as the default's 176 leaves it.
 				in.MaxHeight(max(66, float32(a.set.ReplyRows)*fsProse*1.5+spawnTaskPad))
 			default:
 				in.MaxHeight(176)
@@ -238,14 +209,11 @@ func (a *App) spawnTask(c *ui.Context, pal *palette, s *spawnSheet, h *spawnHand
 					return true
 				}
 				if k.Key == ui.KeyEscape && k.Mods == 0 {
-					// One Escape closes the sheet: the box would take the
-					// first for itself, and the sheet stayed open.
 					s.task.text = k.Text()
 					a.update(a.spawnClose)
 					return true
 				}
 				if k.Key == ui.KeyEnter && (k.Mods == 0 || k.Mods == ui.Cmd) {
-					// This runs between frames: the next frame starts.
 					s.task.text = k.Text()
 					s.followTask()
 					s.wantStart = true
@@ -264,17 +232,12 @@ func (a *App) spawnTask(c *ui.Context, pal *palette, s *spawnSheet, h *spawnHand
 	return start
 }
 
-// spawnChoices are the agent, the model, where it works, and for a new
-// worktree its branch and base. It reports whether Enter in a field asked
-// to start.
 func (a *App) spawnChoices(c *ui.Context, pal *palette, s *spawnSheet, h *spawnHandles) bool {
 	start := false
-	// Agent: the first agents as chips, the rest in a list.
 	ui.Column(c).Gap(6).Children(func() {
 		spawnLabel(c, pal, s, spAgent, locales.SpawnAgent(), h.agent.FocusWithin(c))
 		a.spawnAgents(c, pal, s, h)
 	})
-	// Model: a field, with the models running agents report.
 	ui.Column(c).Gap(6).Children(func() {
 		spawnLabel(c, pal, s, spModel, locales.SpawnModel(), h.model.FocusWithin(c))
 		var models []string
@@ -290,7 +253,6 @@ func (a *App) spawnChoices(c *ui.Context, pal *palette, s *spawnSheet, h *spawnH
 			}
 		})
 	})
-	// Where it works.
 	ui.Column(c).Gap(6).Children(func() {
 		spawnLabel(c, pal, s, spWhere, locales.SpawnWhere(), false)
 		ui.Row(c).Children(func() {
@@ -339,8 +301,6 @@ func (a *App) spawnChoices(c *ui.Context, pal *palette, s *spawnSheet, h *spawnH
 	return start
 }
 
-// spawnCombo is a text field with a list of choices under it, which Down or
-// typing opens. It reports whether Enter asked to start.
 func (a *App) spawnCombo(c *ui.Context, pal *palette, key string, value *string, placeholder string, options []string, bind *ui.Handle, width float32) bool {
 	start := false
 	cb := ui.ComboboxBase(c.Key(key), value)
@@ -373,10 +333,7 @@ func (a *App) spawnCombo(c *ui.Context, pal *palette, key string, value *string,
 	return start
 }
 
-// spawnAgents is the agent picker: the first four agents as chips, the rest
-// in a list. Left and Right step the agent, Down or Space opens the list.
 func (a *App) spawnAgents(c *ui.Context, pal *palette, s *spawnSheet, h *spawnHandles) {
-	// The list closed by Esc or a pick gives the focus back to the field.
 	if s.listWas && !s.listOpen {
 		a.defer_(func() { h.agent.Focus() })
 	}
@@ -405,8 +362,6 @@ func (a *App) spawnAgents(c *ui.Context, pal *palette, s *spawnSheet, h *spawnHa
 			ui.Text(c, locales.SpawnNoAgentFound()).FontSize(fsSmall).TextColor(pal.attention).SingleLine()
 			return
 		}
-		// The chips: the first four, and the picked one when it is
-		// further down the list.
 		shown := min(n, 4)
 		if s.agent >= shown {
 			shown--
@@ -460,8 +415,6 @@ func (a *App) spawnAgents(c *ui.Context, pal *palette, s *spawnSheet, h *spawnHa
 	}
 	ui.PopoverBase(c.Key("ag-list"), more, &s.listOpen, func(panel ui.Element) {
 		menuPanel(panel, pal).Margin(4, 0, 0, 0).Width(280).MaxHeight(300)
-		// The arrows move among the agents; the picked one has the focus
-		// as the list opens.
 		ui.Scroll(c.Key("ag-items")).MaxHeight(290).FocusGroup(ui.Vertical).Children(func() {
 			for i, x := range s.agents {
 				item := ui.ButtonBase(c.Key("li-"+x.id)).Height(menuItemH).Padding(0, 8).Gap(8).Radius(rRow).AlignItems(ui.Center).Label(x.cmd).FocusRing(false)
@@ -496,7 +449,6 @@ func (a *App) spawnAgents(c *ui.Context, pal *palette, s *spawnSheet, h *spawnHa
 	})
 }
 
-// spawnAgentNote says how an agent stands on this machine.
 func spawnAgentNote(x spawnAgent) string {
 	switch {
 	case x.seen > 0:
@@ -507,8 +459,6 @@ func spawnAgentNote(x spawnAgent) string {
 	return locales.SpawnAgentMissing()
 }
 
-// spawnAgentPicked follows a new agent: attempt A is always it, and a
-// notice about the agent is gone.
 func (a *App) spawnAgentPicked(s *spawnSheet) {
 	if len(s.vary) > 0 {
 		s.vary[0] = s.agent
@@ -518,7 +468,6 @@ func (a *App) spawnAgentPicked(s *spawnSheet) {
 	}
 }
 
-// spawnMachines is the machine list, best fit first.
 func (a *App) spawnMachines(c *ui.Context, pal *palette, s *spawnSheet, h *spawnHandles) {
 	focused := h.machine.FocusWithin(c)
 	ui.Row(c).AlignItems(ui.Center).Children(func() {
@@ -559,7 +508,6 @@ func (a *App) spawnMachines(c *ui.Context, pal *palette, s *spawnSheet, h *spawn
 			row.Children(func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					spawnRadio(c, pal, picked)
-					// The name keeps its room: "this machine" gives way first.
 					oneLine(c, m.name, fsBody, wMedium).TextColor(pal.text).Shrink(0).MaxWidth(150)
 					if m.host == "" {
 						oneLine(c, locales.SpawnThisMachine(), fsSmall, 0).TextColor(pal.textFaint).Shrink(2)
@@ -597,7 +545,6 @@ func (a *App) spawnMachines(c *ui.Context, pal *palette, s *spawnSheet, h *spawn
 	ui.Text(c, locales.SpawnOrderHolds()).FontSize(fsSmall).TextColor(pal.textFaint).MaxLines(2)
 }
 
-// spawnRadio is a radio mark: a ring, filled with the accent when on.
 func spawnRadio(c *ui.Context, pal *palette, on bool) {
 	b := ui.Box(c).Size(12, 12).Radius(6).Shrink(0).Center()
 	if on {
@@ -609,7 +556,6 @@ func spawnRadio(c *ui.Context, pal *palette, on bool) {
 	b.InsetShadow(0, 0, 0, 1.2, pal.textFaint)
 }
 
-// spawnBar is a load bar 56 wide.
 func spawnBar(c *ui.Context, pal *palette, frac float32) {
 	col := pal.work
 	if frac > 0.8 {
@@ -620,8 +566,6 @@ func spawnBar(c *ui.Context, pal *palette, frac float32) {
 	})
 }
 
-// spawnAttempts is the attempts stepper, what it means, and an agent chip
-// per attempt.
 func (a *App) spawnAttempts(c *ui.Context, pal *palette, s *spawnSheet, h *spawnHandles) {
 	row := ui.Row(c.Key("attempts")).Gap(sp3).AlignItems(ui.Center).Focusable().Bind(&h.attempts).Label(locales.SpawnAttempts()).Radius(rControl)
 	switch {
@@ -715,7 +659,6 @@ func (a *App) spawnAttempts(c *ui.Context, pal *palette, s *spawnSheet, h *spawn
 	})
 }
 
-// spawnFoot is the notice, the hints and the buttons.
 func (a *App) spawnFoot(c *ui.Context, pal *palette, s *spawnSheet, h *spawnHandles, start *bool) {
 	switch {
 	case s.notice != "":
@@ -742,6 +685,4 @@ func (a *App) spawnFoot(c *ui.Context, pal *palette, s *spawnSheet, h *spawnHand
 	})
 }
 
-// spawnTaskPad is the task box's padding over its lines, as the default
-// height of 176 leaves it for eight lines.
 const spawnTaskPad = 8

@@ -11,30 +11,17 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// The command palette's keys, and the tuios keymap's actions it lists.
-//
-// The palette opens on the tuios config's palette keys while tuios keys are
-// on: [keybindings.global] command_palette (Ctrl+P by default), as in the
-// TUI, and [keybindings.gui] command_palette (Ctrl+Shift+P, which a GUI on
-// macOS reads as Cmd+P). The menu's Command palette item (palette.open)
-// opens it too, and on macOS Cmd+Shift+P, as in editors. Cmd+K is not one:
-// it clears the terminal on macOS, and Ctrl+K is the shell's on Linux.
-
-// keyChord is a key with the modifiers held for it.
 type keyChord struct {
 	mods ui.Modifiers
 	key  ui.Key
 }
 
-// paletteChords reads the palette keys of one section of the tuios
-// keymap. gui says the section is [keybindings.gui], whose Ctrl+Shift a
-// GUI on macOS reads as Cmd.
 func paletteChords(keys []string, gui bool) []keyChord {
 	var out []keyChord
 	for _, k := range keys {
 		mods, key, ok := leaderChord(normKey(k))
 		if !ok || mods == 0 {
-			continue // a bare key would type nowhere else
+			continue
 		}
 		if gui && runtime.GOOS == "darwin" && mods&(ui.Ctrl|ui.Shift) == ui.Ctrl|ui.Shift {
 			mods = mods&^(ui.Ctrl|ui.Shift) | ui.Super
@@ -44,9 +31,6 @@ func paletteChords(keys []string, gui bool) []keyChord {
 	return out
 }
 
-// paletteShortcuts opens the palette on its keys. The window's shortcuts
-// see a key before the terminal does, and take only these chords: every
-// other key reaches the pane.
 func (a *App) paletteShortcuts(c *ui.Context) {
 	open := false
 	if a.keysOn() && !a.tk.live() && !a.nest {
@@ -62,11 +46,6 @@ func (a *App) paletteShortcuts(c *ui.Context) {
 	}
 }
 
-// keyRow is a tuios keymap action the palette lists with the keys the
-// config gives it under the prefix. kero names the guios action it is the
-// same as, whose row then shows those keys too; else title names its own
-// row, which runs the action as the prefix does. tui says only a tuios TUI
-// on the session runs it.
 type keyRow struct {
 	action string
 	kero   string
@@ -74,9 +53,6 @@ type keyRow struct {
 	tui    bool
 }
 
-// keyRows are the keymap's actions guios runs, in the order the palette
-// lists their own rows. The numbered ones (workspaces, panes) are added by
-// number.
 var keyRows = []keyRow{
 	{action: "prefix_new_window", kero: "pane.new"},
 	{action: "prefix_split_vertical", kero: "pane.split.right"},
@@ -102,7 +78,6 @@ var keyRows = []keyRow{
 	{action: "new_workspace", kero: "workspace.new"},
 	{action: "next_workspace", kero: "workspace.next"},
 	{action: "prev_workspace", kero: "workspace.previous"},
-	// The layouts, which guios lays out itself (layoutKeys).
 	{action: "prefix_toggle_tiling", kero: "layout.tiling"},
 	{action: "cycle_layout", kero: "layout.next"},
 	{action: "prefix_rotate_split", kero: "layout.rotate"},
@@ -137,9 +112,6 @@ func init() {
 	}
 }
 
-// prefixKeys is what to press for a keymap action under the prefix, as
-// "Ctrl+B |"; "" while tuios keys are off, or for an action the config
-// gives no prefix key.
 func (a *App) prefixKeys(action string) string {
 	tk := &a.tk
 	if !a.keysOn() || tk.reg == nil {
@@ -153,8 +125,6 @@ func (a *App) prefixKeys(action string) string {
 	return ""
 }
 
-// pressLabel shows the leader and the keys after it as guios's menus show
-// keys: "Ctrl+B |", "Ctrl+B w 1".
 func pressLabel(leader, rest string) string {
 	parts := []string{chordLabel(leader)}
 	for _, k := range strings.Fields(rest) {

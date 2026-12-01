@@ -19,43 +19,31 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// The cockpit's other tabs: Changes (review-diff, with notes), Checkpoints
-// (list-checkpoints, checkpoint-diff, restore-checkpoint), Mail (the
-// agents' mailbox) and Board (the session's task cards as kanban columns,
-// as tuios PR #1548 draws them in the TUI). Each reads the daemon when its
-// tab opens and when the daemon tells of a change, never on a timer.
-
-// ckTabs holds what the tabs read.
 type ckTabs struct {
-	changes map[string]*ckDiff // by agent
+	changes map[string]*ckDiff
 	cps     map[string]*ckCheckpoints
 	mail    *ckMail
 	board   *ckBoard
 }
 
-// ckDiff is a diff as review-diff or checkpoint-diff gave it.
 type ckDiff struct {
-	loading bool
-	err     string
-	base    string
-	// root is the work tree the paths are in, on the agent's machine.
-	root  string
-	files []ckFile
-	notes []ckNote
-	// note is the line a note is being written on, "" for none.
+	loading        bool
+	err            string
+	base           string
+	root           string
+	files          []ckFile
+	notes          []ckNote
 	note, noteText string
 	scroll         smoothScroll
 }
 
 type ckFile struct {
-	Path    string   `json:"path"`
-	Status  string   `json:"status"`
-	Added   int      `json:"added"`
-	Removed int      `json:"removed"`
-	Hunks   []ckHunk `json:"hunks"`
-	// Truncated says the daemon sent the file's counts and no lines: it
-	// has more lines than a diff carries (review.DefaultLimits).
-	Truncated bool `json:"truncated"`
+	Path      string   `json:"path"`
+	Status    string   `json:"status"`
+	Added     int      `json:"added"`
+	Removed   int      `json:"removed"`
+	Hunks     []ckHunk `json:"hunks"`
+	Truncated bool     `json:"truncated"`
 	diff      *transcriptview.Diff
 }
 
@@ -80,7 +68,6 @@ type ckNote struct {
 	Done bool   `json:"resolved"`
 }
 
-// asDiff is a file as the thread's diff, which diffView draws.
 func (f *ckFile) asDiff() *transcriptview.Diff {
 	if f.diff != nil {
 		return f.diff
@@ -104,7 +91,6 @@ func (f *ckFile) asDiff() *transcriptview.Diff {
 	return d
 }
 
-// ckTabOpened reads what the tab shows, when it opens.
 func (a *App) ckTabOpened() {
 	ag, ok := a.ckSelectedAgent()
 	switch a.ck.tab {
@@ -121,21 +107,17 @@ func (a *App) ckTabOpened() {
 	}
 }
 
-// ckMailChanged reads the mail again when the Mail tab or view shows.
 func (a *App) ckMailChanged(*proto.DaemonEvent) {
 	if a.ck.tab == tabMail || a.ck.view == viewMail {
 		a.fetchMail()
 	}
 }
 
-// ckTasksChanged reads the cards again when the board shows.
 func (a *App) ckTasksChanged() {
 	if a.ck.view == viewBoard {
 		a.fetchBoard()
 	}
 }
-
-// --- Changes ---
 
 func (a *App) fetchAgentChanges(ag client.Agent) {
 	cl := a.cockpitClient()
@@ -184,8 +166,6 @@ func (a *App) changesView(c *ui.Context, pal *palette, ag client.Agent) {
 	})
 }
 
-// diffPage draws a diff by file, with a line's note on a click when notes
-// is set.
 func (a *App) diffPage(c *ui.Context, pal *palette, ag client.Agent, d *ckDiff, notes bool, actions func()) {
 	switch {
 	case d == nil || d.loading && len(d.files) == 0:
@@ -245,9 +225,6 @@ func (a *App) diffPage(c *ui.Context, pal *palette, ag client.Agent, d *ckDiff, 
 	})
 }
 
-// diffCut stands for the lines of a file the daemon did not send, as there
-// are more than a diff carries: it says so, and opens the file on this
-// machine when the agent works here.
 func (a *App) diffCut(c *ui.Context, pal *palette, ag client.Agent, d *ckDiff, f *ckFile) {
 	ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(4, 12, 10, 12).Children(func() {
 		ui.Text(c, locales.CockpitDiffCut(f.Added+f.Removed)).FontSize(fsSmall).TextColor(pal.textMuted).Grow(1).MinWidth(0)
@@ -261,7 +238,6 @@ func (a *App) diffCut(c *ui.Context, pal *palette, ag client.Agent, d *ckDiff, f
 	})
 }
 
-// fileNotes lists a file's review notes, and adds one.
 func (a *App) fileNotes(c *ui.Context, pal *palette, ag client.Agent, d *ckDiff, f *ckFile) {
 	ui.Column(c).Gap(6).Padding(4, 12, 10, 12).Children(func() {
 		for _, n := range d.notes {
@@ -284,7 +260,6 @@ func (a *App) fileNotes(c *ui.Context, pal *palette, ag client.Agent, d *ckDiff,
 			if in.Submitted() && strings.TrimSpace(d.noteText) != "" {
 				p := map[string]any{"action": "add", "path": f.Path, "text": d.noteText}
 				if len(f.Hunks) > 0 {
-					// A note on the file goes on its first hunk.
 					p["hunk"] = f.Hunks[0].Header
 				}
 				a.reviewNote(ag, p)
@@ -322,8 +297,6 @@ func (a *App) reviewNote(ag client.Agent, p map[string]any) {
 	}()
 }
 
-// sendReview gives the notes to the agent (send-review), which queues them
-// for its next turn, or sends them now when it waits.
 func (a *App) sendReview(ag client.Agent) {
 	cl := a.cockpitClient()
 	if cl == nil {
@@ -342,16 +315,13 @@ func (a *App) sendReview(ag client.Agent) {
 	}()
 }
 
-// --- Checkpoints ---
-
-// ckCheckpoints are an agent's checkpoints and the diff of the one chosen.
 type ckCheckpoints struct {
 	loading bool
 	err     string
 	list    []ckCheckpoint
 	chosen  int
 	diff    *ckDiff
-	confirm int // the checkpoint a restore waits on its second click for
+	confirm int
 }
 
 type ckCheckpoint struct {
@@ -511,30 +481,20 @@ func (a *App) restoreCheckpoint(ag client.Agent, cp *ckCheckpoints) {
 	}()
 }
 
-// --- Mail ---
-
 type ckMail struct {
-	loading bool
-	err     string
-	msgs    []ckMsg
-	draft   string
-	replyTo int64
-	md      map[string][]markdown.Block
-	// replySess is the session of the message replyTo names: ids are a
-	// session's own.
+	loading   bool
+	err       string
+	msgs      []ckMsg
+	draft     string
+	replyTo   int64
+	md        map[string][]markdown.Block
 	replySess string
-	// focus is the Mail view's focus binding.
-	focus ui.Handle
-	// cur is the message the Mail view's cursor is on, by mailKey: j and
-	// k move it, r and Enter answer it.
-	cur string
+	focus     ui.Handle
+	cur       string
 }
 
-// mailKey names a message across sessions: ids are a session's own.
 func mailKey(msg ckMsg) string { return msg.Session + "/" + itoa(int(msg.ID)) }
 
-// mailReplied puts the Mail view's keys back on the message just answered:
-// the reply box that had them is gone (council round 3, S4).
 func (a *App) mailReplied(m *ckMail, sess string, id int64) {
 	if m == nil || a.ck.view != viewMail {
 		return
@@ -558,9 +518,6 @@ type ckMsg struct {
 	Held     bool   `json:"held"`
 }
 
-// fetchMail reads the mail of every session that has an agent here: the
-// Mail view lists what is for the person, and an agent's Mail tab what is
-// to and from it.
 func (a *App) fetchMail() {
 	cl := a.cockpitClient()
 	t := &a.ck.tabs
@@ -620,8 +577,6 @@ func (a *App) fetchMail() {
 	}()
 }
 
-// mailView is an agent's Mail tab: the mail to and from it, of the list
-// the Mail view reads.
 func (a *App) mailView(c *ui.Context, pal *palette, ag client.Agent) {
 	m := a.ck.tabs.mail
 	if m == nil {
@@ -644,19 +599,15 @@ func (a *App) mailView(c *ui.Context, pal *palette, ag client.Agent) {
 			}
 		})
 	})
-	// The reply box below writes to the agent, as mail or as a prompt.
 }
 
-// mailCard is one message: who to whom, the text, and a reply link.
 func (a *App) mailCard(c *ui.Context, pal *palette, m *ckMail, msg ckMsg, in bool) {
 	mono := a.termFamily()
 	card := ui.Column(c.Key(msg.Session+"/"+itoa(int(msg.ID)))).Gap(6).Padding(10, 14).Radius(rCard).Background(ckGround(pal))
 	switch {
 	case m.replyTo == msg.ID && m.replySess == msg.Session:
-		// The message the reply box answers.
 		card.Background(pal.accent.Alpha(0.10)).Border(1, pal.accent.Alpha(0.45))
 	case a.ck.view == viewMail && m.cur == mailKey(msg) && m.replyTo == 0:
-		// The Mail view's cursor.
 		card.Border(2, pal.accent)
 	}
 	card.Children(func() {
@@ -689,15 +640,12 @@ func (a *App) mailCard(c *ui.Context, pal *palette, m *ckMail, msg ckMsg, in boo
 		}
 		a.markdownView(c, pal, blocks, mono)
 		if msg.To == "human" {
-			// The person's replies in its thread, so a reply sent shows.
 			for _, rep := range m.msgs {
 				if rep.Session == msg.Session && rep.Thread == msg.Thread && rep.From == "human" && rep.SentAt > msg.SentAt {
 					ui.Column(c.Key("rep-"+itoa(int(rep.ID)))).Gap(4).Margin(4, 0, 0, 0).Padding(8, 12).Radius(rControl).Background(pal.accent.Alpha(0.10)).Children(func() {
 						ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 							ui.Text(c, locales.CockpitYouTo(rep.ToName)).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.text)
 							if rep.Unread {
-								// The agent has not read it yet: it waits in
-								// its inbox (council round 3, S3).
 								chip(c, pal, pal.chip, pal.textMuted, func() {
 									ui.Text(c, locales.CockpitQueued()).FontSize(fsSmall).FontWeight(wMedium).SingleLine()
 								}).Shrink(0)
@@ -721,8 +669,6 @@ func (a *App) mailCard(c *ui.Context, pal *palette, m *ckMail, msg ckMsg, in boo
 	})
 }
 
-// mailReplyTo starts the person's reply to msg: the agent's reply box
-// answers it, as mail.
 func (a *App) mailReplyTo(m *ckMail, msg ckMsg) {
 	m.replyTo, m.replySess, m.cur = msg.ID, msg.Session, mailKey(msg)
 	switch {
@@ -739,15 +685,12 @@ func (a *App) mailReplyTo(m *ckMail, msg ckMsg) {
 	}
 }
 
-// mailCompose is the line that mails an agent, as the person.
 func (a *App) mailCompose(c *ui.Context, pal *palette, m *ckMail, sess, to, name string) {
 	ui.Row(c.Key("mail-compose")).Shrink(0).Gap(8).AlignItems(ui.Center).Padding(8, a.ckSide(24), 8, a.ckSide(24)).Children(func() {
 		ph := locales.CockpitMailTo(name)
 		if m.replyTo != 0 {
 			ph = locales.CockpitMailReply(int(m.replyTo))
 		}
-		// Keyed by the message answered, so that Reply as you puts the
-		// keys here each time: typed text never reaches the list.
 		in := textField(c, "mail-text-"+itoa(int(m.replyTo)), &m.draft, ph, 0, pal).Grow(1).AutoFocus()
 		send := sizedButton(c, "mail-send", locales.CockpitSendMail(), "", false, 28, 7, pal)
 		if (in.Submitted() || send) && strings.TrimSpace(m.draft) != "" {
@@ -792,9 +735,6 @@ func (a *App) sendMail(sess, to string, m *ckMail) {
 	}()
 }
 
-// mailAnswered follows a reply to an agent: the person's unread mail from
-// it is read now, so its count, the badge, its sidebar row and its Inbox
-// item go, and a toast says the reply waits in the agent's inbox.
 func (a *App) mailAnswered(sess, from, name string) {
 	cl := a.cockpitClient()
 	m := a.ck.tabs.mail
@@ -807,17 +747,13 @@ func (a *App) mailAnswered(sess, from, name string) {
 			msg := &m.msgs[i]
 			if msg.Session == sess && msg.From == from && msg.To == "human" && msg.Unread {
 				threads[msg.Thread] = true
-				msg.Unread = false // at once; the read confirms it
+				msg.Unread = false
 			}
 		}
 	}
-	// Mail waits in the agent's inbox until the agent reads it: it is not
-	// sent to the agent yet, as the TUI's "1 queued" says.
 	a.toast(locales.CockpitQueuedFor(name))
 	go func() {
 		for t := range threads {
-			// Not a peek: the person's inbox read marks the thread read,
-			// and the daemon closes its mail item.
 			_, _ = cl.Verb("read-agent-messages", map[string]any{"session": sess, "to": "human", "thread": t, "limit": 50}, false)
 		}
 		a.update(func() {
@@ -827,7 +763,6 @@ func (a *App) mailAnswered(sess, from, name string) {
 	}()
 }
 
-// ckPassHeld passes held mail on to the agent it was for.
 func (a *App) ckPassHeld(it session.AttentionItem) {
 	cl := a.cockpitClient()
 	if cl == nil || it.HeldID == 0 {

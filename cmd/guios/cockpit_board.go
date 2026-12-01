@@ -15,19 +15,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// The task board: a session's task cards as kanban columns, one per stage
-// in stage order, as tuios PR #1548 draws them in the TUI. A column shows
-// its count; Done starts folded and lists its newest card first. A card
-// shows its title, its holder's state and name, or Blocked and why, or
-// free, and its id and age.
-//
-// Keys while the board holds the focus: h l and the arrows go between
-// columns, j k between cards, H L (Shift with the arrows) move the card a
-// stage, Enter goes to the holder's pane, n adds a card to the column, t
-// takes the card for the selected agent. A click selects a card, a double
-// click goes to the pane, and a drag onto another column moves the card.
-
-// ckStages are the stages, in order.
 var ckStages = []string{"todo", "plan", "doing", "verify", "review", "shipped", "done"}
 
 func ckStageTitle(s string) string {
@@ -48,33 +35,23 @@ func ckStageTitle(s string) string {
 	return locales.CockpitStageDone()
 }
 
-// ckBoard is the board's state.
 type ckBoard struct {
-	loading bool
-	err     string
-	session string
-	cards   []session.TaskRow
-	sel     string // the selected card's id
-	col     int    // the column the cursor is in, for an empty one
-	opened  map[string]bool
-	focus   ui.Handle
-	adding  int // the column a new card is typed into, -1 for none
-	draft   string
-	// caretEnd puts the caret after the draft once the field shows: typed
-	// text opened it. addNote says Enter adds nothing here.
+	loading           bool
+	err               string
+	session           string
+	cards             []session.TaskRow
+	sel               string
+	col               int
+	opened            map[string]bool
+	focus             ui.Handle
+	adding            int
+	draft             string
 	caretEnd, addNote bool
-	// ask is the card the claim chord asks to give to the selected agent.
-	ask string
-	// first is the first column the board shows, and width the width it
-	// had in the last frame.
-	first int
-	width float32
-	// heads are the widths the columns' headings need: the title, the
-	// count and the add button, measured in the last frame.
-	heads []float32
-	// rail tells that the columns do not all fit at their own width: an empty
-	// column is a rail with its count and its title on its side.
-	rail bool
+	ask               string
+	first             int
+	width             float32
+	heads             []float32
+	rail              bool
 }
 
 func (a *App) fetchBoard() {
@@ -109,7 +86,6 @@ func (a *App) fetchBoard() {
 	}()
 }
 
-// column is the cards of a stage, Done's newest first.
 func (b *ckBoard) column(stage string) []session.TaskRow {
 	var out []session.TaskRow
 	for _, t := range b.cards {
@@ -123,14 +99,10 @@ func (b *ckBoard) column(stage string) []session.TaskRow {
 	return out
 }
 
-// No column folds now: the board has the whole card, and a column that
-// shows a count draws its cards. b.opened stays for a person who folds
-// Done by hand.
 func (b *ckBoard) folded(stage string) bool {
 	return stage == "done" && b.opened[stage+"-folded"]
 }
 
-// cursor is the selected card's column and row, -1 when none is.
 func (b *ckBoard) cursor() (int, int) {
 	for ci, st := range ckStages {
 		for ri, t := range b.column(st) {
@@ -151,7 +123,6 @@ func (b *ckBoard) card(id string) (session.TaskRow, bool) {
 	return session.TaskRow{}, false
 }
 
-// boardView draws the board of a session, every session's for "".
 func (a *App) boardView(c *ui.Context, pal *palette, sess string) {
 	t := &a.ck.tabs
 	if t.board == nil || t.board.session != sess {
@@ -180,10 +151,6 @@ func (a *App) boardView(c *ui.Context, pal *palette, sess string) {
 		box := ui.Row(c.Key("cols")).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Gap(boardGap).Padding(14, 16)
 		w := box.Bounds().W
 		b.heads = boardHeads(c, b)
-		// Rails by fit, not by window width: the empty columns fold to
-		// rails when, at their own width, the columns would not all fit,
-		// so no column with cards hides behind the edge as a stub
-		// (council round 5, visual S6).
 		b.rail = false
 		saved := b.first
 		if f, l, _ := b.run(w); f > 0 || l < len(ckStages)-1 {
@@ -192,8 +159,6 @@ func (a *App) boardView(c *ui.Context, pal *palette, sess string) {
 		b.first = saved
 		first, last, widths := b.run(w)
 		if w != b.width {
-			// The run is worked out from the last frame's width: build
-			// again once with this one, as after a resize.
 			b.width = w
 			c.Invalidate()
 		}
@@ -211,13 +176,6 @@ func (a *App) boardView(c *ui.Context, pal *palette, sess string) {
 	})
 }
 
-// Board column widths: a column with cards is at least boardColMin wide
-// (boardColMinRail in a narrow window) and grows to boardColMax with room
-// to spare, then past it. An empty or folded one is boardColNarrow, all of
-// one width, or a boardColRail rail when they would not all fit so: the
-// empty columns give way first, so no column with cards hides behind the
-// edge button while an empty one keeps its room (council round 3, visual
-// S6). An edge button for hidden columns is boardEdgeW.
 const (
 	boardColMin     = 200
 	boardColMinRail = 140
@@ -229,12 +187,8 @@ const (
 	boardPadX       = 32
 )
 
-// boardHeadPad is what a column's heading takes beside its title and
-// count: the column's padding (8 each side), the heading's (4 each side),
-// three gaps of 6 and the 20 DIP add button.
 const boardHeadPad = 16 + 8 + 18 + 20
 
-// boardHeads are the widths the columns' headings need, in stage order.
 func boardHeads(c *ui.Context, b *ckBoard) []float32 {
 	heads := make([]float32, len(ckStages))
 	for i, st := range ckStages {
@@ -245,10 +199,6 @@ func boardHeads(c *ui.Context, b *ckBoard) []float32 {
 	return heads
 }
 
-// run is the columns the board shows in w DIPs, whole ones only: from
-// b.first on, moved so the cursor's column is in it, as the TUI's board
-// shows the run round the cursor. widths are the columns' widths, the room
-// left over shared by the columns with cards.
 func (b *ckBoard) run(w float32) (first, last int, widths []float32) {
 	n := len(ckStages)
 	need := make([]float32, n)
@@ -264,18 +214,13 @@ func (b *ckBoard) run(w float32) (first, last int, widths []float32) {
 				need[i] = boardColMinRail
 			}
 		}
-		// A column is never narrower than its heading: an empty column
-		// shows its whole title, as "Shipped 0". A rail shows it on its
-		// side.
 		if i < len(b.heads) && (wide[i] || !b.rail) {
 			need[i] = max(need[i], b.heads[i])
 		}
 	}
 	if w <= 0 {
-		w = 600 // the first frame: no width yet
+		w = 600
 	}
-	// fits reports whether columns i..j fit, with an edge button on each
-	// side that has hidden columns.
 	fits := func(i, j int) bool {
 		sum := float32(boardPadX)
 		for k := i; k <= j; k++ {
@@ -305,7 +250,6 @@ func (b *ckBoard) run(w float32) (first, last int, widths []float32) {
 		}
 		first++
 	}
-	// Room to spare at the end: show columns before first too.
 	for first > 0 && fits(first-1, last) {
 		first--
 	}
@@ -340,8 +284,6 @@ func (b *ckBoard) run(w float32) (first, last int, widths []float32) {
 		}
 	}
 	if spare > 0 && nwide > 0 {
-		// What is left goes to the columns with cards too: the empty
-		// ones keep one width.
 		add := spare / float32(nwide)
 		for k := first; k <= last; k++ {
 			if wide[k] {
@@ -352,15 +294,11 @@ func (b *ckBoard) run(w float32) (first, last int, widths []float32) {
 	return first, last, widths
 }
 
-// boardEdge is the button for the columns hidden past one edge, dir -1
-// for the left and 1 for the right, n of them. A click moves the run a
-// column that way.
 func (a *App) boardEdge(c *ui.Context, pal *palette, b *ckBoard, dir, n int) {
 	key := "edge-r"
 	if dir < 0 {
 		key = "edge-l"
 	}
-	// The tooltip names the hidden columns and their cards.
 	var names []string
 	for k := range ckStages {
 		if dir < 0 && k < b.first || dir > 0 && k >= len(ckStages)-n {
@@ -377,7 +315,6 @@ func (a *App) boardEdge(c *ui.Context, pal *palette, b *ckBoard, dir, n int) {
 		btn.Border(2, pal.accent)
 	}
 	if id, ok := ui.Drop[string](btn); ok {
-		// A card dropped here goes to the nearest hidden column.
 		next := b.first - 1
 		if dir > 0 {
 			next = len(ckStages) - n
@@ -399,8 +336,6 @@ func (a *App) boardEdge(c *ui.Context, pal *palette, b *ckBoard, dir, n int) {
 	}
 }
 
-// step moves the run a column: the cursor goes to the first hidden column
-// that way.
 func (b *ckBoard) step(dir int) {
 	first, last, _ := b.run(b.width)
 	ci := last + 1
@@ -419,15 +354,11 @@ func (b *ckBoard) step(dir int) {
 	}
 }
 
-// boardColumn is one stage's column.
 func (a *App) boardColumn(c *ui.Context, pal *palette, b *ckBoard, ci int, st string, width float32) {
 	cards := b.column(st)
 	folded := b.folded(st)
 	col := ui.Column(c.Key(st)).Gap(8).Padding(8).Radius(rCard).Background(ckGround(pal)).AlignItems(ui.Stretch)
 	col.Width(width).Shrink(0)
-	// Nothing rings a column: the selected card has the ring, as the
-	// list's row does (council round 5, visual S2). In a column with no
-	// card, the cursor shows as its title in the accent.
 	cursorHere := b.sel == "" && b.col == ci && b.focus.FocusWithin(c)
 	if _, over := ui.DragOver[string](col); over {
 		col.Border(2, pal.accent)
@@ -467,9 +398,6 @@ func (a *App) boardColumn(c *ui.Context, pal *palette, b *ckBoard, ci int, st st
 			}
 		})
 		if b.adding == ci {
-			// The card is added only on Ctrl+Enter or Add: typed text that
-			// opened the field adds nothing by itself (council round 4,
-			// workflow M2).
 			add := func() {
 				if strings.TrimSpace(b.draft) != "" {
 					a.addCard(b, st, b.draft)
@@ -478,7 +406,6 @@ func (a *App) boardColumn(c *ui.Context, pal *palette, b *ckBoard, ci int, st st
 				}
 			}
 			var in ui.Element
-			// In a row: the field grows across the column, not down it.
 			ui.Row(c).Shrink(0).Children(func() {
 				in = textField(c, "new-card", &b.draft, locales.CockpitCardPlaceholder(), 0, pal).AutoFocus()
 			})
@@ -522,9 +449,6 @@ func (a *App) boardColumn(c *ui.Context, pal *palette, b *ckBoard, ci int, st st
 	})
 }
 
-// boardRail is an empty column in a narrow window: its count, and its
-// title read from the top down. A click puts the cursor in it, where n
-// adds a card.
 func (a *App) boardRail(c *ui.Context, pal *palette, b *ckBoard, col ui.Element, ci int, st string, n int) {
 	col.Padding(8, 0).AlignItems(ui.Center).Gap(10).Cursor(ui.CursorPointer).Tooltip(ckStageTitle(st) + " " + itoa(n))
 	if col.Clicked() {
@@ -545,13 +469,10 @@ func (a *App) boardRail(c *ui.Context, pal *palette, b *ckBoard, col ui.Element,
 	})
 }
 
-// boardCard is one card.
 func (a *App) boardCard(c *ui.Context, pal *palette, b *ckBoard, t session.TaskRow) {
 	on := t.ID == b.sel
 	card := ui.Column(c.Key(t.Session+"/"+t.ID)).Gap(6).Padding(9, 10).Radius(rControl).Background(pal.card).Cursor(ui.CursorPointer)
 	if on {
-		// The selected card drags to another column: a card that drags
-		// takes no click, so a click selects it first.
 		card.Drag(t.ID)
 	}
 	keysRing(card, on && b.focus.FocusWithin(c) && !a.keysOwned(), pal, rControl)
@@ -569,15 +490,12 @@ func (a *App) boardCard(c *ui.Context, pal *palette, b *ckBoard, t session.TaskR
 	if (card.Pressed() || card.Clicked()) && b.sel != t.ID {
 		b.sel = t.ID
 		b.focus.Focus()
-		// The click came in this build: build again to show it.
 		c.Invalidate()
 	}
 	if card.DoubleClicked() {
 		a.goToHolder(t)
 	}
 	card.ContextMenu(func(m *ui.Menu) {
-		// No state changes here: the builder also runs to collect the
-		// menu's shortcuts.
 		for _, st := range ckStages {
 			if st != t.Stage && m.Item(locales.CockpitMoveTo(ckStageTitle(st))).Chosen() {
 				a.moveCard(b, t.ID, st)
@@ -617,7 +535,6 @@ func (a *App) boardCard(c *ui.Context, pal *palette, b *ckBoard, t session.TaskR
 	})
 }
 
-// ckStateStatus is an agent state as the status mark draws it.
 func ckStateStatus(state string) (proto.Status, bool) {
 	switch state {
 	case "working":
@@ -632,7 +549,6 @@ func ckStateStatus(state string) (proto.Status, bool) {
 	return proto.Idle, false
 }
 
-// boardKeys are the board's keys.
 func (a *App) boardKeys(c *ui.Context, root ui.Element, b *ckBoard) (handled bool) {
 	if !b.focus.FocusWithin(c) {
 		return false
@@ -650,9 +566,6 @@ func (a *App) boardKeys(c *ui.Context, root ui.Element, b *ckBoard) (handled boo
 		}
 		b.sel = cards[min(max(ri, 0), len(cards)-1)].ID
 	}
-	// A printable key never acts here: it opens the card field of the
-	// column with the text, and the card is added only on Ctrl+Enter or
-	// Add (cockpit_guard.go). The chords of ckChords act.
 	if b.ask != "" {
 		switch {
 		case key(0, ui.KeyEnter):
@@ -729,7 +642,6 @@ func (a *App) moveCard(b *ckBoard, id, stage string) {
 	if cl == nil || !ok || t.Stage == stage {
 		return
 	}
-	// The card moves at once; the daemon's task-changed event confirms it.
 	for i := range b.cards {
 		if b.cards[i].ID == id && b.cards[i].Session == t.Session {
 			b.cards[i].Stage = stage
@@ -769,7 +681,6 @@ func (a *App) addCard(b *ckBoard, stage, title string) {
 	}()
 }
 
-// takeCard gives the card to the agent the cockpit has selected.
 func (a *App) takeCard(b *ckBoard, t session.TaskRow) {
 	cl := a.cockpitClient()
 	ag, ok := a.ckSelectedAgent()
@@ -788,7 +699,6 @@ func (a *App) takeCard(b *ckBoard, t session.TaskRow) {
 	}()
 }
 
-// goToHolder shows the pane that holds the card.
 func (a *App) goToHolder(t session.TaskRow) {
 	if t.Holder == nil {
 		a.toast(locales.CockpitCardFree())

@@ -10,35 +10,23 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// What needs the person. The Agents badge, the cockpit's Needs you group,
-// the footer chip and the keys that go to what needs you (Ctrl+Shift+J,
-// prefix o) all read this one list, so they never disagree. It is built
-// from the daemon's agents and its Inbox, which the app reads whenever the
-// daemon tells of a change, with the cockpit open or not.
-
-// Need tiers, in the order the keys go through them.
 const (
-	needState = iota // the agent waits for input, or failed
-	needMail         // mail for the person
-	needItem         // another Inbox item: an approval a hook holds, a question
+	needState = iota
+	needMail
+	needItem
 )
 
-// ckNeed is one agent, or one Inbox item with no agent here, that needs
-// the person.
 type ckNeed struct {
-	agent int // index in cockpit.agents, -1 for none
+	agent int
 	item  *session.AttentionItem
 	tier  int
-	since int64 // unix nanoseconds
+	since int64
 }
 
-// needItemKind reports whether an Inbox item asks something of the person.
 func needItemKind(it *session.AttentionItem) bool {
 	return it.SnoozedUntil == 0 && it.Kind != session.AttentionFinished && it.Kind != session.AttentionOutbox
 }
 
-// needs lists what needs the person, one entry per agent, in the order the
-// keys go to them: by tier, then the oldest wait first.
 func (ck *cockpit) needs() []ckNeed {
 	byKey := make(map[string]int, len(ck.agents))
 	for i, ag := range ck.agents {
@@ -46,7 +34,7 @@ func (ck *cockpit) needs() []ckNeed {
 			byKey[ag.Session+"\x00"+ag.Window] = i
 		}
 	}
-	at := map[int]int{} // agent -> index in out
+	at := map[int]int{}
 	var out []ckNeed
 	for i := range ck.agents {
 		ag := ck.agents[i]
@@ -100,8 +88,6 @@ func (ck *cockpit) needs() []ckNeed {
 	return out
 }
 
-// needsCount is how many agents need the person: the badge's number. Before
-// the daemon's lists are read, it counts the panes that wait.
 func (a *App) needsCount() int {
 	if a.ck.loaded {
 		return len(a.ck.needs())
@@ -125,7 +111,6 @@ func (a *App) needsCount() int {
 	return n
 }
 
-// needAgents is the set of agents that need the person, by their index.
 func (ck *cockpit) needAgents() map[int]bool {
 	set := map[int]bool{}
 	for _, n := range ck.needs() {
@@ -136,9 +121,6 @@ func (ck *cockpit) needAgents() map[int]bool {
 	return set
 }
 
-// jumpToAttention goes to the next thing that needs the person, after the
-// one in front of them: its pane, or the agents view for what is answered
-// there (mail, an approval a hook holds, an item with no pane here).
 func (a *App) jumpToAttention() {
 	ck := &a.ck
 	if !ck.loaded {
@@ -157,8 +139,6 @@ func (a *App) jumpToAttention() {
 		a.toast(locales.ToastNothingNeedsYou())
 		return
 	}
-	// The one in front of the person: the cockpit's selection while it is
-	// open, else the focused pane.
 	cur := -1
 	if ck.open {
 		if r, ok := a.ckSelected(); ok {
@@ -174,8 +154,6 @@ func (a *App) jumpToAttention() {
 	a.goToNeed(n)
 }
 
-// goToNeed shows one need: in the agents view when it is open or when its
-// answer is there, else its pane.
 func (a *App) goToNeed(n ckNeed) {
 	ck := &a.ck
 	inView := ck.open || n.agent < 0 || n.tier == needMail || n.item != nil && ckHeld(*n.item)
@@ -197,12 +175,10 @@ func (a *App) goToNeed(n ckNeed) {
 	}
 }
 
-// ckJump is a row the cockpit selects once its rows are built.
 type ckJump struct {
 	agent, item string
 }
 
-// ckTakeJump selects the row a jump asked for, once the rows are built.
 func (a *App) ckTakeJump() {
 	ck := &a.ck
 	j := ck.jumpTo
@@ -222,7 +198,6 @@ func (a *App) ckTakeJump() {
 	}
 }
 
-// The cockpit's views.
 const (
 	viewAgents = iota
 	viewBoard

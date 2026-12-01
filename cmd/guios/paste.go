@@ -21,17 +21,11 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// maxUpload bounds what a paste into a remote pane uploads, and maxFile
-// each file of it, as kerod takes them (paste.file).
 const (
 	maxUpload = 64 << 20
 	maxFile   = 32 << 20
 )
 
-// remotePaste takes a paste into a pane of another machine, where this
-// machine's paths mean nothing: the files and the image it holds go to
-// the host (paste.file), and their paths there are pasted, which the
-// programs there read, as Claude Code an image's. Text pastes as it is.
 func (a *App) remotePaste(id string, d transfer.Data) bool {
 	h := a.hostOf(id)
 	if !h.remote() {
@@ -40,7 +34,6 @@ func (a *App) remotePaste(id string, d transfer.Data) bool {
 	files, _ := d.Files()
 	var image []byte
 	if len(files) == 0 {
-		// Text, as of cells copied with a picture of them, pastes as text.
 		if t, err := d.Read(transfer.Text); err == nil && len(t) > 0 {
 			return false
 		}
@@ -56,8 +49,6 @@ func (a *App) remotePaste(id string, d transfer.Data) bool {
 		return true
 	}
 	dialer := h.dialer()
-	// What goes up: the image's bytes, or a file, read off the main
-	// thread.
 	type upload struct {
 		name, file string
 		data       []byte
@@ -88,8 +79,6 @@ func (a *App) remotePaste(id string, d transfer.Data) bool {
 		a.toast(locales.PasteUploading(h.name))
 	}
 	go func() {
-		// A connection of its own, so that a large file holds up none of
-		// the host's other calls, as the sidebar's.
 		cl, err := client.ConnectVia(dialer)
 		if err != nil {
 			a.update(func() { a.toast(fmt.Sprintf("%s: %v", h.name, err)) })
@@ -123,8 +112,6 @@ func (a *App) remotePaste(id string, d transfer.Data) bool {
 	return true
 }
 
-// shellEscape writes a path as one word of a POSIX shell, as dropped
-// files' are: a backslash before what the shell would read otherwise.
 func shellEscape(p string) string {
 	var b strings.Builder
 	for _, r := range p {
@@ -137,10 +124,6 @@ func shellEscape(p string) string {
 	return b.String()
 }
 
-// pastedPath writes a path of a host as one word of its shells: of a
-// POSIX shell, else, on Windows, of PowerShell, the shell of its panes:
-// in single quotes, in which nothing expands, unless it is all letters,
-// digits and . _ - : \ /.
 func pastedPath(h *host, p string) string {
 	if !h.windows() {
 		return shellEscape(p)
@@ -153,16 +136,10 @@ func pastedPath(h *host, p string) string {
 	return p
 }
 
-// pasteDir is where the images pasted into panes are kept, as files a
-// program takes by their paths. A var for tests.
 var pasteDir = func() string { return filepath.Join(os.TempDir(), "guios-paste") }
 
-// pasteKeep is how long a pasted image's file stays: an agent may come
-// back to the path long after the paste.
 const pasteKeep = 7 * 24 * time.Hour
 
-// pasteImageTypes are the images a paste saves for a program, by the
-// extension of their file: those coding agents take.
 var pasteImageTypes = map[transfer.Format]string{
 	transfer.PNG: ".png",
 	"image/jpeg": ".jpg",
@@ -170,31 +147,11 @@ var pasteImageTypes = map[transfer.Format]string{
 	"image/webp": ".webp",
 }
 
-// pasteImage takes a paste of the clipboard that holds an image and no
-// text, as a screenshot copied to the clipboard does, and pastes the path
-// of a file with the image instead, as dropping the file on the pane
-// would: coding agents take the path as an image they attach.
-//
-// The terminal's own paste cannot carry the image to the program. The
-// program runs in kerod's terminal, where a Kitty clipboard protocol paste
-// event (mode 5522) cannot go, since the frames kerod sends do not carry
-// the mode and kerod refuses such reads (ClipboardForward); and a paste of
-// an image alone sends nothing, or an empty bracketed paste, which the
-// user sees as a paste that did nothing. So every paste of an image ends
-// in a path or in a toast that says why not.
-//
-// It runs on the main thread, as Options.OnPaste does, with what the
-// clipboard holds, and reports whether it took the paste: it takes none
-// that has text, which pastes as it is, or neither files nor an image.
-// Files with no text paste as their paths.
 func (a *App) pasteImage(id string, d transfer.Data) bool {
 	t := a.termFor(id)
 	if t == nil {
 		return false
 	}
-	// The terminal asks only for a clipboard that holds something, so
-	// nothing here is a clipboard that could not be read, as when it
-	// changed meanwhile or an image is too big to convert.
 	if len(d.Formats()) == 0 {
 		a.toast(locales.ToastPasteClipboardUnreadable())
 		return true
@@ -203,9 +160,6 @@ func (a *App) pasteImage(id string, d transfer.Data) bool {
 		return false
 	}
 	if files, _ := d.Files(); len(files) > 0 {
-		// Files copied in Finder, or an image copied with its file, as
-		// some apps do, offer no text: the terminal's paste would send
-		// nothing, so their paths go, as a drop of them sends.
 		quoted := make([]string, len(files))
 		for i, f := range files {
 			quoted[i] = quotePath(runtime.GOOS, a.paneShell(id), f)
@@ -238,8 +192,6 @@ func (a *App) pasteImage(id string, d transfer.Data) bool {
 	return true
 }
 
-// imageToPaste returns the image format of d to paste: PNG if it has it,
-// else the first of its image formats.
 func imageToPaste(d transfer.Data) (transfer.Format, bool) {
 	formats := d.Formats()
 	if slices.Contains(formats, transfer.PNG) {
@@ -253,9 +205,6 @@ func imageToPaste(d transfer.Data) (transfer.Format, bool) {
 	return "", false
 }
 
-// pasteImageError says why an image could not be saved for a paste, and
-// what the user can do: the toast is all they see, so the system's error
-// is told alone only for what is not one of the causes they can mend.
 func pasteImageError(err error, dir string) string {
 	switch {
 	case errors.Is(err, fs.ErrPermission):
@@ -266,8 +215,6 @@ func pasteImageError(err error, dir string) string {
 	return locales.ToastPasteImageFailed(err.Error())
 }
 
-// paneShell returns the name of the shell of a pane, or of the pane in
-// front of a session, by id.
 func (a *App) paneShell(id string) string {
 	for i := range a.st.Sessions {
 		if p := a.st.Sessions[i].PaneByID(id); p != nil {
@@ -282,9 +229,6 @@ func (a *App) paneShell(id string) string {
 	return ""
 }
 
-// savePastedImage writes an image to a file of its own, with the extension,
-// in pasteDir, which only the user can enter, and returns its path. Images kept longer than
-// pasteKeep go.
 func savePastedImage(img []byte, ext string) (string, error) {
 	dir := pasteDir()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -306,8 +250,6 @@ func savePastedImage(img []byte, ext string) (string, error) {
 	return f.Name(), nil
 }
 
-// prunePasted removes the images of earlier pastes last written before
-// the time, and nothing else.
 func prunePasted(dir string, before time.Time) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -324,7 +266,6 @@ func prunePasted(dir string, before time.Time) {
 	}
 }
 
-// isPasteExt reports whether ext is the extension of a pasted image's file.
 func isPasteExt(ext string) bool {
 	for _, e := range pasteImageTypes {
 		if e == ext {
@@ -334,11 +275,6 @@ func isPasteExt(ext string) bool {
 	return false
 }
 
-// quotePath quotes a path for the shell a pane runs, so that the shell
-// takes it as one argument whatever it holds: as it is when it holds
-// nothing a shell reads otherwise, else in single quotes, in which POSIX
-// shells and PowerShell expand nothing. cmd.exe has double quotes only.
-// shell is the shell's name or path, "" for the platform's default.
 func quotePath(goos, shell, path string) string {
 	safe := "._-/"
 	if goos == "windows" {
@@ -356,8 +292,6 @@ func quotePath(goos, shell, path string) string {
 	case name == "cmd" && goos == "windows":
 		return `"` + path + `"`
 	case name == "pwsh" || name == "powershell" || goos == "windows" && !posix:
-		// A single quote is doubled, and so are the curly ones, which
-		// PowerShell reads as one.
 		var b strings.Builder
 		b.WriteByte('\'')
 		for _, r := range path {

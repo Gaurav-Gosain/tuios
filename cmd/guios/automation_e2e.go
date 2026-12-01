@@ -2,14 +2,6 @@
 
 package main
 
-// The automation socket for scripted checks and frames: MYGO_AUTOMATION
-// names it. Only a build with -tags guiose2e has it.
-//
-// GUIOS_PROBE names a second socket for latency checks: each line "count
-// C" is answered with how many times the character C appears in the text
-// of the terminals the app holds. It reads the emulators directly, off the
-// main thread, so a key sent through the automation socket can be timed to
-// its echo in the emulator.
 import (
 	"bufio"
 	"encoding/json"
@@ -32,28 +24,17 @@ import (
 func init() {
 	onNewApp = startProbe
 	startAudit()
-	// GUIOS_MOTION_SCALE slows the chrome's animations down, k times, to
-	// capture frames on the way.
 	if k, err := strconv.ParseFloat(os.Getenv("GUIOS_MOTION_SCALE"), 64); err == nil && k > 0 {
 		scaleMotion(k)
 	}
-	// GUIOS_ATTACH_DELAY holds every pane's attach that long, to check
-	// what a person types meanwhile (typeahead.go).
 	if d, err := time.ParseDuration(os.Getenv("GUIOS_ATTACH_DELAY")); err == nil {
 		attachDelay = d
 	}
-	// GUIOS_ACTION_DELAY runs every prefix action that long after the
-	// prefix took its key: a main thread slow to come back, which a window
-	// out of sight gives now and then, so what is typed meanwhile shows
-	// where it goes (tuios_keys.go).
 	if d, err := time.ParseDuration(os.Getenv("GUIOS_ACTION_DELAY")); err == nil && d > 0 {
 		postAction = func(a *App, fn func()) {
 			time.AfterFunc(d, func() { a.update(fn) })
 		}
 	}
-	// GUIOS_KEY_AUDIT=FILE writes a line for each thing the keyboard
-	// owner does (key_owner.go): hold, keep, done, land and drop, with the
-	// time, so a key lost or sent to the wrong place shows where.
 	if path := os.Getenv("GUIOS_KEY_AUDIT"); path != "" {
 		if f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
 			keyAudit = func(ev, what, note string) {
@@ -70,17 +51,11 @@ func init() {
 			}
 		}
 	}
-	// GUIOS_SCROLL_TRACE prints where smoothScroll puts the content in
-	// each frame, as MyGo's MYGO_SCROLL_TRACE does for a terminal.
 	if os.Getenv("GUIOS_SCROLL_TRACE") != "" {
 		scrollTrace = func(y float32) { fmt.Fprintf(os.Stderr, "SCROLLTRACE %d %.2f\n", time.Now().UnixNano(), y) }
 	}
 }
 
-// startAudit writes, with GUIOS_FRAME_AUDIT=FILE, one JSON line a frame:
-// its time and, for each pane the frame draws, how its terminal shows
-// (live, copy or blank), the card's size, and how many characters other
-// than spaces its terminal holds.
 func startAudit() {
 	path := os.Getenv("GUIOS_FRAME_AUDIT")
 	if path == "" {
@@ -97,11 +72,9 @@ func startAudit() {
 		W     float32 `json:"w"`
 		H     float32 `json:"h"`
 		Chars int     `json:"chars"`
-		// Cols is the terminal's width in cells, and TW the width of the
-		// view that draws it: a change of theme must change neither.
-		Cols int     `json:"cols"`
-		TW   float32 `json:"tw"`
-		X    float32 `json:"x"`
+		Cols  int     `json:"cols"`
+		TW    float32 `json:"tw"`
+		X     float32 `json:"x"`
 	}
 	var panes []paneAudit
 	auditPane = func(id, mode string, t *terminal.Terminal) {
@@ -169,9 +142,6 @@ func startProbe(a *App) {
 				mu.Unlock()
 				sc := bufio.NewScanner(conn)
 				for sc.Scan() {
-					// "image PATH" puts an image in the reply box of the
-					// cockpit's agent, as a paste of it does: a headless
-					// compositor has no clipboard to paste from.
 					if p, ok := strings.CutPrefix(sc.Text(), "image "); ok {
 						a.update(func() {
 							if s := a.ck.spawn; s != nil && s.open {
@@ -185,8 +155,6 @@ func startProbe(a *App) {
 						conn.Write([]byte("ok\n"))
 						continue
 					}
-					// "confirm" opens a dialog no key asked for, as an event
-					// of the daemon does: what the keys kept then do (G2).
 					if sc.Text() == "confirm" {
 						a.update(func() {
 							a.confirm = &confirmation{open: true, title: "Probe", detail: "A dialog the probe opened.", action: "OK", run: func() {}}
@@ -194,8 +162,6 @@ func startProbe(a *App) {
 						conn.Write([]byte("ok\n"))
 						continue
 					}
-					// "size W H" sizes the main window, for frames at a
-					// width: a headless compositor has no edge to drag.
 					if p, ok := strings.CutPrefix(sc.Text(), "size "); ok {
 						var w, h int
 						if _, err := fmt.Sscan(p, &w, &h); err == nil {
@@ -204,8 +170,6 @@ func startProbe(a *App) {
 						conn.Write([]byte("ok\n"))
 						continue
 					}
-					// "clip" answers the clipboard's text, read through the
-					// app as a paste reads it, and "clip TEXT" writes it.
 					if sc.Text() == "clip" || strings.HasPrefix(sc.Text(), "clip ") {
 						set, write := strings.CutPrefix(sc.Text(), "clip ")
 						got := make(chan string, 1)
@@ -218,13 +182,6 @@ func startProbe(a *App) {
 						conn.Write([]byte(strconv.Quote(<-got) + "\n"))
 						continue
 					}
-					// "toast TEXT" shows a toast, for frames of one coming
-					// and going.
-					// "action NAME" runs a keymap action as its key would,
-					// and answers the toast it left after a second and a
-					// half ("" for none): the check that a bound name works
-					// in guios rather than saying it needs the TUI. A
-					// run-command answers on the daemon's time, so the wait.
 					if name, ok := strings.CutPrefix(sc.Text(), "action "); ok {
 						a.update(func() { a.lastToast = ""; a.runKeyAction(name) })
 						time.Sleep(1500 * time.Millisecond)
@@ -234,10 +191,6 @@ func startProbe(a *App) {
 						conn.Write(append(line, '\n'))
 						continue
 					}
-					// "opencheck" proves the opener writes to GUIOS_OPEN_LOG
-					// instead of opening: the QA kit runs it before any probe
-					// and refuses to go on when it answers "unguarded". With
-					// no log it opens nothing at all.
 					if sc.Text() == "opencheck" {
 						if openLog == "" {
 							conn.Write([]byte("unguarded\n"))
@@ -249,10 +202,6 @@ func startProbe(a *App) {
 						conn.Write([]byte("logged\n"))
 						continue
 					}
-					// "hints" opens hint mode on the focused pane, as the
-					// prefix and F do, and answers each label's text, as one
-					// JSON line. "hintkey K" gives hint mode one key, as the
-					// keymap spells it ("a", "A", "ctrl+a", "super+a").
 					if sc.Text() == "hints" {
 						got := make(chan map[string]string, 1)
 						a.update(func() {
@@ -280,14 +229,6 @@ func startProbe(a *App) {
 						conn.Write(append(line, '\n'))
 						continue
 					}
-					// "loadkeys" reads the tuios keymap again, as the window's
-					// focus does: a QA run changes the config while the window
-					// has no focus to give. "stepkey K" gives the prefix one key,
-					// as the keymap spells it, as a press does, and answers
-					// whether the prefix took it, whether it is still armed, the
-					// menu it is in, and the toast after a second and a half.
-					// "arm" arms the prefix on the focused pane, as the leader
-					// key does.
 					if sc.Text() == "arm" {
 						done := make(chan struct{})
 						a.update(func() {
@@ -302,11 +243,6 @@ func startProbe(a *App) {
 						conn.Write([]byte("ok\n"))
 						continue
 					}
-					// "palette Q" opens the palette (or keeps the list it
-					// shows, a launcher's say) with the query Q and answers the
-					// ranked rows, title and detail, the first 30. "palettepick
-					// N" runs row N of that ranking as Enter does: the palette
-					// closes, then the row runs.
 					if q, ok := strings.CutPrefix(sc.Text(), "palette"); ok && (q == "" || q[0] == ' ') {
 						got := make(chan []map[string]string, 1)
 						a.update(func() {
@@ -343,8 +279,6 @@ func startProbe(a *App) {
 						conn.Write([]byte(<-done + "\n"))
 						continue
 					}
-					// "helprows" answers the help sheet's rows: group, keys,
-					// what.
 					if sc.Text() == "helprows" {
 						got := make(chan [][3]string, 1)
 						a.update(func() {
@@ -386,9 +320,6 @@ func startProbe(a *App) {
 						conn.Write([]byte("ok\n"))
 						continue
 					}
-					// "texts" answers each pane's terminal text, by pane
-					// id, as one JSON line: the QA's check that a pane
-					// shows the daemon's screen.
 					if sc.Text() == "texts" {
 						got := make(chan map[string]string, 1)
 						a.update(func() {
@@ -419,8 +350,6 @@ func startProbe(a *App) {
 	}()
 }
 
-// scaleMotion makes every animation of motion.go k times as long: the e2e
-// build's GUIOS_MOTION_SCALE slows them down to capture frames on the way.
 func scaleMotion(k float64) {
 	for _, a := range []*ui.Animation{&motionQuick, &motionOut, &motionBase, &motionLayout, &sidebarMotion} {
 		a.Duration = time.Duration(float64(a.Duration) * k)

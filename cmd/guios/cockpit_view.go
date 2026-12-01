@@ -17,29 +17,16 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// The cockpit's look: the fleet column on the sidebar's ground, the focus
-// area on the card's, rows two lines high with the TUI's anatomy (state,
-// name, harness, session, age; then the one thing worth reading).
-
 const (
-	ckFleetW    = 316
-	ckFleetMinW = 236
-	// ckStackBelow is the card width under which the cockpit shows one
-	// column at a time: the agents column at its narrowest beside a focus
-	// area too narrow for the thread and the reply box.
-	ckStackBelow = 680
-	// ckNarrowBelow is the card width under which the cockpit drops what
-	// it shows twice: the counts in its header, the harness by the name.
+	ckFleetW      = 316
+	ckFleetMinW   = 236
+	ckStackBelow  = 680
 	ckNarrowBelow = 440
 	ckSideW       = 268
 	ckRowH        = hRow2
 	ckRowH1       = 30
 )
 
-// ckIdleAllDone reports whether every agent at rest in the Idle group
-// finished its turn, which the person saw: the group and its count then
-// say Done, not Idle, which reads as an agent that did nothing (Mac round
-// 6, visual S2). A group with one agent that has no state says Idle.
 func (a *App) ckIdleAllDone() bool {
 	now := time.Now()
 	n := 0
@@ -56,7 +43,6 @@ func (a *App) ckIdleAllDone() bool {
 	return n > 0
 }
 
-// ckGroupTitle names a group, as its heading says it.
 func ckGroupTitle(g int) string {
 	switch g {
 	case ckNeeds:
@@ -73,7 +59,6 @@ func ckGroupTitle(g int) string {
 	return locales.CockpitGroupSnoozed()
 }
 
-// harnessName is a harness id as people say it.
 func harnessName(id string) string {
 	switch id {
 	case "claude-code":
@@ -86,7 +71,6 @@ func harnessName(id string) string {
 	return id
 }
 
-// harnessIcon is a harness's logo, the terminal's for one without.
 func harnessIcon(id string) *ui.SVG {
 	if i := programIcons[harnessName(id)]; i != nil {
 		return i
@@ -94,7 +78,6 @@ func harnessIcon(id string) *ui.SVG {
 	return terminalIcon
 }
 
-// ckGround is the fleet and side columns' ground: a step off the card's.
 func ckGround(pal *palette) ui.Color {
 	if pal.dark {
 		return pal.card.Mix(ui.Hex("#000000"), 0.18)
@@ -102,7 +85,6 @@ func ckGround(pal *palette) ui.Color {
 	return pal.card.Mix(pal.sidebar, 0.6)
 }
 
-// cockpitCard draws the cockpit in the place of the session's card.
 func (a *App) cockpitCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32) {
 	ck := &a.ck
 	ck.rows = a.buildCockpitRows(c)
@@ -110,8 +92,6 @@ func (a *App) cockpitCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown fl
 	a.ckTakeJump()
 	a.ckClamp()
 	a.ckTakeAdvance(c)
-	// The card's own width, as the frame lays it out: the window less
-	// both sidebars and the gaps (view.go).
 	cw := a.side.rowW
 	ck.stacked = cw < ckStackBelow
 	ck.narrow = cw < ckNarrowBelow
@@ -120,23 +100,13 @@ func (a *App) cockpitCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown fl
 		ck.fleetW = cw - 2*cardGap
 	}
 	card := paned(ui.Column(c.Key("cockpit")).Grow(1).MinHeight(0).Radius(rPane).Background(pal.card), pal).Clip()
-	// Toasts sit in one place: centred over the card, above its key line
-	// (council round 5, visual S5).
 	ck.cardRect = card.Bounds()
 	card.Children(func() {
 		a.cockpitHeader(c, pal, bar, shown)
 		ui.Box(c).Height(1).Shrink(0).Background(pal.divider)
-		// With no agent, the empty state takes the whole card: no column
-		// says "Select an agent", no hint names a key that does nothing.
 		empty := ck.loaded && len(ck.rows) == 0
-		// Keyed: the header's elements come and go as the counts change,
-		// and an unkeyed body became another element with them, with the
-		// reply box in it, which lost the keyboard focus as a key came.
 		body := ui.Row(c.Key("ck-body")).Grow(1).MinHeight(0).AlignItems(ui.Stretch)
 		body.Children(func() {
-			// The board and the mail for the person take the whole card.
-			// The agents column stays, zero wide: it holds the keys that
-			// come back to it.
 			switch ck.view {
 			case viewBoard:
 				a.cockpitFleet(c, pal, 0, false)
@@ -152,9 +122,6 @@ func (a *App) cockpitCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown fl
 				return
 			}
 			if ck.stacked {
-				// One column at a time: the agents, or the chosen one.
-				// The agents column stays, empty, while the focus shows:
-				// it holds the keys.
 				focus := ck.stackFocus
 				a.cockpitFleet(c, pal, 0, !focus)
 				if focus {
@@ -186,7 +153,6 @@ func (a *App) cockpitCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown fl
 	})
 }
 
-// cockpitHeader is "Agents", a count per state that filters, and close.
 func (a *App) cockpitHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32) {
 	ck := &a.ck
 	var n [ckGroups]int
@@ -197,10 +163,7 @@ func (a *App) cockpitHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown 
 			head[r.group] = true
 		}
 	}
-	// The list shows the agents column, with its group heads and their
-	// counts: unless the stacked card shows one agent instead.
 	listShown := ck.view == viewAgents && !(ck.stacked && ck.stackFocus)
-	// Needs you counts what the badge counts (cockpit_needs.go).
 	if ck.loaded {
 		n[ckNeeds] = len(ck.needs())
 	}
@@ -211,19 +174,14 @@ func (a *App) cockpitHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown 
 			})
 		}
 		ui.Row(c).Gap(sp2).AlignItems(ui.Center).Shrink(0).Children(func() {
-			// Tilly, with the selected session on her screen (tilly.go).
 			a.tilly(c, pal, "tilly", 24, a.session(a.selected))
 			ui.Text(c, locales.CockpitTitle()).FontSize(fsTitle).FontWeight(wSemibold).TextColor(pal.text).SingleLine().Shrink(0)
 		})
 		count := func(key string, g int, st proto.Status, unread bool, label string) {
 			if n[g] == 0 || ck.narrow {
-				// A narrow card has no room: the groups' heads count them.
 				return
 			}
 			if g == ckNeeds && head[g] && listShown && !ck.needsOnly {
-				// The Needs you head counts them already, right under it
-				// (Mac round 4, visual S4). While the filter is on, the chip
-				// stays, to turn it off.
 				return
 			}
 			b := ui.ButtonBase(c.Key(key)).Height(hControlSm).Padding(0, 8).Gap(6).Radius(rRow).AlignItems(ui.Center).Shrink(0).Label(label)
@@ -280,23 +238,15 @@ func (a *App) cockpitHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown 
 	})
 }
 
-// cockpitFleet is the column of agents, grouped, with its keys.
-// ckFleetWidth is the agents column's width in a cockpit w DIPs wide: its
-// full width while the focus keeps room for two board columns, narrower
-// down to ckFleetMinW in a narrow window.
 func ckFleetWidth(w float32) float32 {
 	return min(max(w-560, ckFleetMinW), ckFleetW)
 }
 
-// A width of 0 fills the card, as the stacked cockpit draws it, and shown
-// false draws the column empty and zero wide: it still holds the focus
-// and the keys while the stacked cockpit shows the focus area.
 func (a *App) cockpitFleet(c *ui.Context, pal *palette, width float32, shown bool) {
 	ck := &a.ck
 	col := ui.Column(c.Key("fleet")).AlignItems(ui.Stretch).Background(ckGround(pal)).
 		Focusable().FocusRing(false).Bind(&ck.fleetFocus).Label(locales.CockpitTitle())
 	if shown && width > 0 {
-		// Toasts show over the foot of the list (toasts.go).
 		ck.fleetRect = col.Bounds()
 	} else {
 		ck.fleetRect = ui.Rect{}
@@ -337,7 +287,6 @@ func (a *App) cockpitFleet(c *ui.Context, pal *palette, width float32, shown boo
 	})
 }
 
-// cockpitEmpty says no agent runs, and how to start one.
 func (a *App) cockpitEmpty(c *ui.Context, pal *palette) {
 	emptyBlock(c, pal, agentsIcon, locales.CockpitEmptyTitle(), locales.CockpitEmptyDetail(), false, func() {
 		if button(c, "ck-empty-new", locales.CockpitNewAgent(), chordName(chNewAgent), true, pal) {
@@ -346,8 +295,6 @@ func (a *App) cockpitEmpty(c *ui.Context, pal *palette) {
 	})
 }
 
-// ckHead is a group's heading: its title, its count and a fold mark. A
-// click folds it.
 func (a *App) ckHead(c *ui.Context, pal *palette, r ckRow) {
 	ck := &a.ck
 	row := ui.Row(c.Key(r.key)).Height(28).Padding(0, 8).Gap(6).AlignItems(ui.Center).Radius(rRow).Margin(6, 0, 0, 0).Cursor(ui.CursorPointer)
@@ -379,7 +326,6 @@ func (a *App) ckHead(c *ui.Context, pal *palette, r ckRow) {
 	})
 }
 
-// ckMore is the row a long group folds its tail into.
 func (a *App) ckMore(c *ui.Context, pal *palette, r ckRow) {
 	row := ui.Row(c.Key(r.key)).Height(ckRowH1).Padding(0, 10, 0, 32).AlignItems(ui.Center).Radius(rRow).Cursor(ui.CursorPointer)
 	if row.Hovered() {
@@ -394,10 +340,6 @@ func (a *App) ckMore(c *ui.Context, pal *palette, r ckRow) {
 	})
 }
 
-// ckLine2 is what a row's second line says: a verb that names what the
-// person is asked, in the attention colour, and the text. The verb comes
-// from the item's kind, never from the agent's own words: a message's first
-// word is not a state, and bolding it read as one (Mac round 1, V-M2).
 func ckLine2(ag client.Agent, it *session.AttentionItem) (verb, rest string) {
 	if it != nil {
 		s := it.Summary
@@ -418,8 +360,6 @@ func ckLine2(ag client.Agent, it *session.AttentionItem) (verb, rest string) {
 	}
 	if ag.Message != "" {
 		if ckSilent(ag) && ag.StateAt > 0 {
-			// Its last report said working, and none came since: how
-			// long, and what it said (Mac round 5, workflow S1).
 			return "", locales.CockpitSilentMessage(ckSilentFor(ag, time.Now()), ag.Message)
 		}
 		if ckStopped(ag, it) {
@@ -427,12 +367,6 @@ func ckLine2(ag client.Agent, it *session.AttentionItem) (verb, rest string) {
 		}
 		return "", ag.Message
 	}
-	// While it works, what the hooks said it is doing (polish wave 1,
-	// item 2: a working row said No activity): the tool call running now,
-	// which the daemon clears at a turn's end, a new prompt and a rest, so
-	// it is never a stale turn's; else the prompt it works on. At rest the
-	// prompt is left out: the daemon keeps it across a /clear and a new
-	// conversation, where it would be the last one's.
 	if ag.State == "working" {
 		if now, _ := ag.Meta[session.AgentMetaNow].(string); now != "" {
 			return ckNowWords(now, ag.Cwd)
@@ -444,8 +378,6 @@ func ckLine2(ag client.Agent, it *session.AttentionItem) (verb, rest string) {
 	return "", ""
 }
 
-// ckNowWords is the daemon's "Tool: target" in words: "Running" and the
-// command, "Editing" and the file, the file shown from the agent's folder.
 func ckNowWords(now, cwd string) (verb, rest string) {
 	tool, target, _ := strings.Cut(now, ": ")
 	short := ckRelPath(target, cwd)
@@ -464,10 +396,6 @@ func ckNowWords(now, cwd string) (verb, rest string) {
 	return tool, short
 }
 
-// ckShortTarget is what a row shows of an approval's target: an edit's path
-// relative to the agent's folder ("retry/backoff.go"), or from home when it
-// is outside it, so the file name is not cut off behind a long folder
-// (Mac round 1, workflow S1). Any other tool's target is shown as sent.
 func ckShortTarget(tool, target, cwd string) string {
 	if !slices.Contains(integration.EditTools, tool) || !filepath.IsAbs(target) {
 		return target
@@ -478,11 +406,6 @@ func ckShortTarget(tool, target, cwd string) string {
 	return proto.ShortDir(target)
 }
 
-// ckStopped reports whether a row's text is old: the agent is at rest or
-// went silent (the daemon shows a hooked pane that stopped reporting as
-// unknown) and said nothing since, so its last message ("Running the retry
-// tests") no longer says what it does. The line then reads "Stopped · ..."
-// in text3.
 func ckStopped(ag client.Agent, it *session.AttentionItem) bool {
 	if it != nil || ag.Message == "" || ckSilent(ag) {
 		return false
@@ -490,7 +413,6 @@ func ckStopped(ag client.Agent, it *session.AttentionItem) bool {
 	return ag.State == string(session.AgentStateIdle) || ag.State == string(session.AgentStateUnknown)
 }
 
-// ckRowView is one agent's or item's row.
 func (a *App) ckRowView(c *ui.Context, pal *palette, r ckRow) {
 	ck := &a.ck
 	ag := ck.rowAgent(r)
@@ -503,11 +425,8 @@ func (a *App) ckRowView(c *ui.Context, pal *palette, r ckRow) {
 	}
 	verb, rest := ckLine2(ag, r.item)
 	if ckSilent(ag) && r.item == nil {
-		c.After(time.Second) // the age in line 2 counts up
+		c.After(time.Second)
 	}
-	// Every agent's row is two lines high, an idle one too: a row with
-	// nothing to say says so, so that the rows keep one height (council
-	// round 1, visual 23).
 	h := float32(ckRowH)
 	sel := r.key == ck.sel
 	row := ui.Row(c.Key(r.key)).Height(h).Padding(0, 10, 0, 8).Gap(10).AlignItems(ui.Center).Radius(rControl).Margin(0, 0, 1, 0)
@@ -528,8 +447,6 @@ func (a *App) ckRowView(c *ui.Context, pal *palette, r ckRow) {
 	row.Background(row.AnimateColor("bg", bg, ui.Animation{Duration: dHoverOut}))
 	if row.Pressed() || row.Clicked() {
 		a.ckSelect(r)
-		// The owner moves the keyboard: to the list, or to the reply box
-		// that text typed meanwhile went to (key_owner.go).
 		a.moveKeys("row")
 	}
 	if row.Clicked() && ck.stacked {
@@ -540,8 +457,6 @@ func (a *App) ckRowView(c *ui.Context, pal *palette, r ckRow) {
 		a.goToAgent(ag)
 	}
 	row.ContextMenu(func(m *ui.Menu) { a.ckRowMenu(m, r) })
-	// The folder, beside the row: the state's source is the Details
-	// column's, not the tooltip's.
 	rowTooltip(c, row, "ck-tip-"+r.key, a.hostOf(ag.Session).shortDir(filepath.Clean(ag.Cwd)))
 	st, unread := a.ckShownStatus(ag, r.item)
 	since := ag.StateAt / int64(time.Millisecond)
@@ -553,21 +468,12 @@ func (a *App) ckRowView(c *ui.Context, pal *palette, r ckRow) {
 	if unread || r.group == ckNeeds {
 		weight = wSemibold
 	}
-	// The name keeps its room: the harness's name gives way first, which
-	// its icon still tells (DESIGN.md section 7). The trailing slot holds
-	// the age alone: the session is the focus column's to say. The row's
-	// content: the column less the list's and the row's padding and edge,
-	// then the mark, the name, the age and four gaps.
 	letter := a.ckAttemptLetter(ag)
 	room := ck.fleetW - 16 - 18 - 2 - 14 - 4*7 - natural(c, age, fsSmall, 0) - natural(c, name, fsBody, weight)
 	if letter != "" {
 		room -= attemptChipW + 7
 	}
 	harnessW := 12 + 4 + natural(c, harnessName(harness), fsSmall, 0)
-	// A row with no harness reported shows its terminal icon alone, not
-	// the word "agent" (Mac round 1, visual S3).
-	// The harness's word only tells rows apart when the list holds more
-	// than one harness: else its icon says it (Mac round 4, visual S4).
 	showHarness := room >= harnessW && harness != "" && ck.manyHarness
 	row.Children(func() {
 		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
@@ -577,9 +483,6 @@ func (a *App) ckRowView(c *ui.Context, pal *palette, r ckRow) {
 					attemptChip(c, pal, letter)
 				}
 				oneLine(c, name, fsBody, weight).TextColor(pal.text)
-				// The mark too tells rows apart only in a list of more than
-				// one harness; a row with none keeps its terminal icon (Mac
-				// round 5, visual S3). The detail header names who asks.
 				if ck.manyHarness || harness == "" {
 					ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
 						ic := ui.Icon(c, harnessIcon(harness)).Size(12, 12).TextColor(pal.textFaint).Shrink(0)
@@ -594,13 +497,11 @@ func (a *App) ckRowView(c *ui.Context, pal *palette, r ckRow) {
 				ui.Text(c, age).FontSize(fsSmall).TextColor(pal.textFaint).FontFeatures("tnum").SingleLine().Shrink(0)
 			})
 			if verb == "" && rest == "" && ag.Message == "" {
-				// An agent just started says its task until it reports.
 				rest = ck.spawnTasks[ag.Name]
 			}
 			if verb != "" || rest != "" {
 				ui.RichText(c, ckLine2Spans(pal, verb, flat(rest), ckStopped(ag, r.item), r.item != nil)...).FontSize(fsSmall).SingleLine().Ellipsis("…").MinWidth(0).Margin(0, 0, 0, 21)
 			} else if ckSilent(ag) && ag.StateAt > 0 {
-				// How long since its last report, which said working.
 				ui.Text(c, locales.CockpitNoReportFor(ckSilentFor(ag, c.Now()))).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine().Margin(0, 0, 0, 21)
 			} else {
 				ui.Text(c, locales.CockpitNoActivity()).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine().Margin(0, 0, 0, 21)
@@ -609,11 +510,8 @@ func (a *App) ckRowView(c *ui.Context, pal *palette, r ckRow) {
 	})
 }
 
-// attemptChipW is the width of an attempt's letter chip.
 const attemptChipW = 16
 
-// attemptChip is an attempt's letter, A, B, C, in a chip before its name:
-// the attempts of a fan run the same agent, so the letter tells them apart.
 func attemptChip(c *ui.Context, pal *palette, letter string) {
 	ui.Row(c).Size(attemptChipW, attemptChipW).Shrink(0).Radius(rChip).Background(pal.accent.Alpha(0.16)).Center().
 		Label(locales.CockpitAttempt(letter)).Children(func() {
@@ -621,13 +519,9 @@ func attemptChip(c *ui.Context, pal *palette, letter string) {
 	})
 }
 
-// ckLine2Spans draws a second line: an ask's verb in the attention colour,
-// the rest muted, or faint when it is old (ckStopped).
 func ckLine2Spans(pal *palette, verb, rest string, stopped, needs bool) []ui.Span {
 	var out []ui.Span
 	if verb != "" {
-		// The attention colour says the agent needs the person; what it is
-		// doing on its own ("Running") is in the row's text colour.
 		col := pal.text
 		if needs {
 			col = pal.attnText
@@ -641,10 +535,7 @@ func ckLine2Spans(pal *palette, verb, rest string, stopped, needs bool) []ui.Spa
 	return append(out, ui.Span{Text: rest, Color: col})
 }
 
-// ckRowMenu is a row's context menu: every action the row has.
 func (a *App) ckRowMenu(m *ui.Menu, r ckRow) {
-	// No state changes here but in a chosen item's: the builder also runs
-	// to collect the menu's shortcuts.
 	ck := &a.ck
 	if r.agent >= 0 {
 		ag := ck.agents[r.agent]
@@ -668,8 +559,6 @@ func (a *App) ckRowMenu(m *ui.Menu, r ckRow) {
 	if r.item != nil {
 		m.Separator()
 		if held := ckHeld(*r.item); held {
-			// An allow from the menu asks as the keys do: the confirm
-			// step says what runs, and Enter does it.
 			if m.Item(locales.CockpitAllowOnce()).Chosen() {
 				a.ckSelect(r)
 				a.ckAskFor(askOnce)
@@ -687,7 +576,6 @@ func (a *App) ckRowMenu(m *ui.Menu, r ckRow) {
 		if r.item.SnoozedUntil != 0 {
 			label = locales.CockpitWake()
 		}
-		// A held approval waits on its hook and cannot be snoozed.
 		if !ckHeld(*r.item) && m.Item(label).Chosen() {
 			a.ckSelect(r)
 			a.ckSnooze()
@@ -699,22 +587,10 @@ func (a *App) ckRowMenu(m *ui.Menu, r ckRow) {
 	}
 }
 
-// cockpitKeys are the keys typed in the fleet's list. A printable
-// key goes to the reply box (cockpit_guard.go). The rest are the list's
-// moves, Enter and Escape, and the chords of ckChords.
 func (a *App) cockpitKeys(c *ui.Context, col ui.Element) {
 	ck := &a.ck
-	// No check that the list has the focus: MyGo gives the list only keys
-	// typed while the focus was in it, and one that waited for a later
-	// frame comes after the focus moved on (as the key before it moved it
-	// to the reply box), which the list must still read.
 	key := func(mods ui.Modifiers, k ui.Key) bool { return col.Shortcut(mods, k) }
 	if !ck.open {
-		// The view is shut and fades out: the list reads no keys. A
-		// shortcut it asked for would take a key typed for the pane, and
-		// it is not built to read it in the next frame (Mac round 5, feel
-		// M1). The owner's window shortcuts keep what is typed meanwhile
-		// (catchListKeys).
 		return
 	}
 	if ck.lightbox != nil {
@@ -728,8 +604,6 @@ func (a *App) cockpitKeys(c *ui.Context, col ui.Element) {
 		return
 	}
 	if a.keysHeld() && a.ownListKey(c, col) {
-		// The owner has the keys: they wait for where they go
-		// (key_owner.go). Typed text goes on to the reply box.
 		c.Invalidate()
 		return
 	}
@@ -737,8 +611,6 @@ func (a *App) cockpitKeys(c *ui.Context, col ui.Element) {
 		return
 	}
 	if text, ok := typedText(col); ok {
-		// Typed text: it never acts. It goes to the selected agent's
-		// reply box, which takes the keys that follow.
 		if !a.ckProse(text) {
 			a.toast(locales.CockpitKeysNeedAgent())
 		}
@@ -746,7 +618,6 @@ func (a *App) cockpitKeys(c *ui.Context, col ui.Element) {
 		return
 	}
 	if m, k, ok := listKeyIn(col); ok && a.listKey(m, k) {
-		// The key came in this build: build again to show what it did.
 		c.Invalidate()
 		return
 	}
@@ -755,8 +626,6 @@ func (a *App) cockpitKeys(c *ui.Context, col ui.Element) {
 	}
 }
 
-// listKeys are the keys of the agents list that type no text and are not
-// chords: Tab, the moves, Enter, the arrows and Escape.
 var listKeys = []struct {
 	mods ui.Modifiers
 	key  ui.Key
@@ -766,7 +635,6 @@ var listKeys = []struct {
 	{0, ui.KeyEnter}, {0, ui.KeyLeft}, {0, ui.KeyRight}, {0, ui.KeyEscape},
 }
 
-// listKeyIn is the key of listKeys the list got in this build.
 func listKeyIn(col ui.Element) (ui.Modifiers, ui.Key, bool) {
 	for _, k := range listKeys {
 		if col.Shortcut(k.mods, k.key) {
@@ -776,16 +644,10 @@ func listKeyIn(col ui.Element) (ui.Modifiers, ui.Key, bool) {
 	return 0, 0, false
 }
 
-// listKey is the agents list's key route for a key that types no text: a
-// key it got, and a key the owner lands there (key_owner.go). It reports
-// whether the key did something.
 func (a *App) listKey(mods ui.Modifiers, k ui.Key) bool {
 	ck := &a.ck
 	is := func(m ui.Modifiers, x ui.Key) bool { return mods == m && k == x }
 	if is(0, ui.KeyTab) {
-		// Tab goes on to the reply box, the next stop in the view, as a
-		// form's Tab does; it was a second Down that stopped at the last
-		// row (council round 5, feel S3). Shift+Tab in the box comes back.
 		if ag, ok := a.ckSelectedAgent(); ok && ag.Window != "" && ag.Host == "" {
 			a.ckFocusReply()
 			return true
@@ -833,8 +695,6 @@ func (a *App) listKey(mods ui.Modifiers, k ui.Key) bool {
 	return true
 }
 
-// ckMoveBy moves the cursor by d selectable rows, or to the first (to -1)
-// or the last (to 1).
 func (a *App) ckMoveBy(d, to int) {
 	ck := &a.ck
 	switch to {
@@ -862,8 +722,6 @@ func (a *App) ckMoveBy(d, to int) {
 	}
 }
 
-// ckChordKeys runs the agents list's chords (ckChords). It reports whether
-// one came.
 func (a *App) ckChordKeys(col ui.Element) bool {
 	for _, ch := range ckChords {
 		if ch.list && col.Shortcut(ch.mods, ch.key) {
@@ -874,8 +732,6 @@ func (a *App) ckChordKeys(col ui.Element) bool {
 	return false
 }
 
-// chordKey runs the list's chord of a key the owner lands in the list
-// (key_owner.go). It reports whether the key is one.
 func (a *App) chordKey(mods ui.Modifiers, key ui.Key) bool {
 	for _, ch := range ckChords {
 		if ch.list && ch.mods == mods && ch.key == key {
@@ -886,7 +742,6 @@ func (a *App) chordKey(mods ui.Modifiers, key ui.Key) bool {
 	return false
 }
 
-// runChord runs one of the agents list's chords.
 func (a *App) runChord(id chordID) {
 	ck := &a.ck
 	switch id {
@@ -910,7 +765,6 @@ func (a *App) runChord(id chordID) {
 		case ok && r.item != nil:
 			a.toast(locales.CockpitNoSnoozeHeld())
 		default:
-			// Say what the press found: nothing to snooze here.
 			name := locales.CockpitUnnamed()
 			if ag, ok := a.ckSelectedAgent(); ok && ag.Name != "" {
 				name = ag.Name
@@ -938,10 +792,7 @@ func (a *App) runChord(id chordID) {
 	}
 }
 
-// cockpitHints is the key line at the foot.
 func (a *App) cockpitHints(c *ui.Context, pal *palette) {
-	// The hints that fit, from the left; the count of agents keeps its
-	// room at the right.
 	room := a.side.rowW - 28 - 100
 	ui.Row(c).Height(hRow).Shrink(0).AlignItems(ui.Center).Gap(sp3).Padding(0, 14).Clip().Children(func() {
 		hint := func(k, what string) {
@@ -952,14 +803,12 @@ func (a *App) cockpitHints(c *ui.Context, pal *palette) {
 			}
 			room -= need
 			if k == "" {
-				// Not a key: plain text, as "Type to reply".
 				ui.Text(c, what).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine()
 				return
 			}
 			keyHint(c, pal, k, what)
 		}
 		if d := c.Now().Sub(a.ck.nothingAt); d < 1500*time.Millisecond && a.ck.view == viewAgents {
-			// A chord found nothing to answer.
 			c.After(1500*time.Millisecond - d)
 			msg := locales.CockpitNothingWaits()
 			switch {
@@ -972,13 +821,10 @@ func (a *App) cockpitHints(c *ui.Context, pal *palette) {
 			return
 		}
 		if a.ck.question != nil && a.ck.view == viewAgents {
-			// The open confirm step takes the key line: what Enter does.
 			a.ckQuestionLine(c, pal)
 			return
 		}
 		if b := a.ck.tabs.board; a.ck.view == viewBoard && b != nil && b.ask != "" {
-			// The board's give asks in the key line, as the list's
-			// confirm step does.
 			t, _ := b.card(b.ask)
 			ag, _ := a.ckSelectedAgent()
 			ui.Text(c, locales.CockpitAskGive(t.Title, ag.Name)).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.text).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
@@ -1002,7 +848,6 @@ func (a *App) cockpitHints(c *ui.Context, pal *palette) {
 			hint("", locales.CockpitTypeToReply())
 			hint("Esc", locales.CockpitHintList())
 		case a.ck.reply.box.FocusWithin(c):
-			// The keys of the field that has them.
 			hint("↵", locales.CockpitHintSend())
 			hint("⇧↵", locales.CockpitHintNewLine())
 			if ag, d, ok := a.ckDraftWaiting(); ok && d != nil && a.ckCardWaits(ag) {
@@ -1035,24 +880,15 @@ func (a *App) cockpitHints(c *ui.Context, pal *palette) {
 	})
 }
 
-// ckAllHints is the key line of a cockpit wide enough for both
-// columns: the chords that do something on the selected row, Ctrl+Enter
-// allow first (council round 4, S2).
 func (a *App) ckAllHints(hint func(k, what string)) {
 	r, ok := a.ckSelected()
 	item := ok && r.item != nil
-	// A question gets only its answers and reply: nothing to allow, reject
-	// or snooze (council round 5, visual S4).
 	question := item && ckIsQuestion(*r.item)
 	answerable := item && ckAnswerable(*r.item) && !question
-	// The chord to allow only where the card has the button for it.
 	allows := item && a.ckCardAllows(*r.item)
 	if ag, _, waiting := a.ckDraftWaiting(); waiting && a.ckCardWaits(ag) {
-		// A card waits: Ctrl+Enter queues the draft, and types nothing
-		// into the pane.
 		hint(chordName(chAllow), locales.CockpitHintQueue())
 	} else if waiting {
-		// The reply box holds text: Ctrl+Enter sends it.
 		hint(chordName(chAllow), locales.CockpitHintSendNow())
 	} else if allows {
 		hint(chordName(chAllow), locales.CockpitHintAllow())
@@ -1079,11 +915,7 @@ func (a *App) ckAllHints(hint func(k, what string)) {
 	}
 }
 
-// agentsRow is the sidebar's row that opens the cockpit, with how many
-// agents need the person.
 func (a *App) agentsRow(c *ui.Context, pal *palette) {
-	// The agents that need the person, from the one list the keys to them
-	// read too (cockpit_needs.go).
 	waiting := a.needsCount()
 	on := a.ck.open
 	row := ui.Row(c.Key("agents-row")).Height(rowH).Padding(0, 10, 0, rowInset).Gap(10).AlignItems(ui.Center).Radius(rRow).Margin(0, 0, 6, 0).
@@ -1109,8 +941,6 @@ func (a *App) agentsRow(c *ui.Context, pal *palette) {
 		if waiting > 0 {
 			countBadge(c, waiting, pal.attnFill, pal.attnInk)
 		}
-		// New agent, in space the row keeps for it: it shows while the
-		// pointer is over the row, and its place never moves the badge.
 		nb := ui.ButtonBase(c.Key("agents-new")).Size(22, 22).Radius(rRow).Center().Shrink(0).
 			Label(locales.CockpitNewAgent()).Tooltip(a.tip(locales.CockpitNewAgent(), "agents.new"))
 		if !row.Hovered() && !nb.Hovered() {
@@ -1127,9 +957,6 @@ func (a *App) agentsRow(c *ui.Context, pal *palette) {
 	})
 }
 
-// ckAsk reads an approval's summary, as a hook, a screen rule or a report
-// writes it ("approve Bash: go test ./...", "Allow Bash go test ./...",
-// "Bash: rm -rf build/"), into the tool and what it acts on.
 func ckAsk(summary string) (tool, target string, ok bool) {
 	v, rest, found := strings.Cut(summary, " ")
 	if !found {
@@ -1138,7 +965,6 @@ func ckAsk(summary string) (tool, target string, ok bool) {
 	switch strings.ToLower(v) {
 	case "allow", "approve":
 	default:
-		// "Tool: target", a tool's name as one word before the colon.
 		if t, ok := strings.CutSuffix(v, ":"); ok && ckToolName(t) {
 			return t, rest, true
 		}
@@ -1150,13 +976,9 @@ func ckAsk(summary string) (tool, target string, ok bool) {
 	if t, r, found := strings.Cut(rest, " "); found {
 		return t, r, true
 	}
-	// A screen rule's "Allow Bash?" names the tool and asks: the row and
-	// the button already ask, so the mark goes.
 	return strings.TrimSuffix(rest, "?"), "", true
 }
 
-// ckToolName reports whether s reads as a tool's name: one word of letters,
-// digits, _ . and -, that starts with a letter ("Bash", "mcp__fs__read").
 func ckToolName(s string) bool {
 	if s == "" || !unicode.IsLetter(rune(s[0])) {
 		return false
@@ -1169,12 +991,10 @@ func ckToolName(s string) bool {
 	return true
 }
 
-// ckMessage is a quiet centred message in the focus area.
 func (a *App) ckMessage(c *ui.Context, pal *palette, title, detail string) {
 	emptyBlock(c, pal, nil, title, detail, false, nil)
 }
 
-// clock is a time in unix milliseconds as hours and minutes.
 func clock(ms int64) string {
 	if ms == 0 {
 		return ""
@@ -1182,7 +1002,6 @@ func clock(ms int64) string {
 	return time.UnixMilli(ms).Format("15:04")
 }
 
-// ckCodeBg is the ground of code and diffs: a step under the card.
 func ckCodeBg(pal *palette) ui.Color {
 	if pal.dark {
 		return pal.card.Mix(ui.Hex("#000000"), 0.28)
@@ -1190,25 +1009,14 @@ func ckCodeBg(pal *palette) ui.Color {
 	return pal.card.Mix(pal.sidebar, 0.75)
 }
 
-// ckMark is a state's mark as the cockpit draws it: the sidebar's shapes,
-// held still. The sidebar's working ring turns and its needs-you dot
-// pulses, which draws 60 frames a second for as long as one shows; the
-// cockpit lists many agents and keeps the TUI's rule of no spinners, so it
-// costs no frame while nothing changes.
 func ckMark(c *ui.Context, pal *palette, st proto.Status, unread bool, size float32) ui.Element {
 	return statusIcon(c, pal, st, unread, size)
 }
 
-// ckSide is the room at each side of the thread, its approval card and
-// its reply box: at least min, more once the focus column is wider than
-// threadW, so that no line of the thread runs longer (DESIGN.md
-// section 9).
 func (a *App) ckSide(min float32) float32 {
 	return max(min, (a.ck.focusW-threadW)/2)
 }
 
-// newAgentButton is the agents view's New agent button: a plus and its
-// label, with n as its key.
 func newAgentButton(c *ui.Context, pal *palette, tip string) bool {
 	b := ui.ButtonBase(c.Key("ck-new")).Height(hControlSm).Padding(0, 10, 0, 8).Gap(6).Radius(rControl).AlignItems(ui.Center).Shrink(0).
 		Label(locales.CockpitNewAgent()).Tooltip(tip)
@@ -1226,8 +1034,6 @@ func newAgentButton(c *ui.Context, pal *palette, tip string) bool {
 	return b.Clicked()
 }
 
-// ownListKey gives the key the list got in this build to the owner while it
-// has the keys, and reports whether one came.
 func (a *App) ownListKey(c *ui.Context, col ui.Element) bool {
 	if text, ok := typedText(col); ok {
 		if !a.ckProse(text) {
@@ -1242,7 +1048,6 @@ func (a *App) ownListKey(c *ui.Context, col ui.Element) bool {
 	return false
 }
 
-// agentHarnesses is how many harnesses the known agents use, for the rail.
 func (ck *cockpit) agentHarnesses() int {
 	var first string
 	for _, ag := range ck.agents {
@@ -1260,7 +1065,6 @@ func (ck *cockpit) agentHarnesses() int {
 	return 1
 }
 
-// harnessesShown is how many harnesses the agents in the list use.
 func (ck *cockpit) harnessesShown() int {
 	seen := map[string]bool{}
 	for _, r := range ck.rows {

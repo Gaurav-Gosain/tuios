@@ -35,8 +35,6 @@ func main() {
 		fmt.Println("guios", client.Version)
 		return
 	}
-	// The sessions live in the tuios daemon, which this app starts with
-	// the tuios binary when none runs (findTuios, ensureDaemon).
 	tuios, err := findTuios(os.Getenv("GUIOS_TUIOS"))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "guios:", err)
@@ -44,8 +42,6 @@ func main() {
 	}
 	cli.Tuios = tuios
 	client.StartDaemon = func() error { return ensureDaemon(tuios) }
-	// `kero` alone in a terminal, through the CLI's link to the app's
-	// executable: open the app as the Finder would.
 	if len(os.Args) == 1 && term.IsTerminal(int(os.Stdin.Fd())) {
 		if exe, err := os.Executable(); err == nil {
 			if real, err := filepath.EvalSymlinks(exe); err == nil {
@@ -54,8 +50,6 @@ func main() {
 						return
 					}
 				}
-				// On Windows the command is a copy of the app's executable
-				// (package clilink), which knows what it is a copy of.
 				if bin := filepath.Dir(real); runtime.GOOS == "windows" && strings.EqualFold(bin, filepath.Join(proto.Dir(), "bin")) {
 					if app := clilink.Target(bin); app != "" && exec.Command(app).Start() == nil {
 						return
@@ -69,8 +63,6 @@ func main() {
 
 func runApp() {
 	servePprof()
-	// Started from a pane, as Kero Dev by `mygo dev` in the installed Kero:
-	// the pane's variables name its kerod, not this build's.
 	if os.Getenv(envvars.PaneID) != "" {
 		for _, k := range []string{envvars.Session, envvars.PaneID, envvars.WindowID} {
 			os.Unsetenv(k)
@@ -79,16 +71,12 @@ func runApp() {
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
 	}
-	// The updater's menu and settings need the plugin. With no updates
-	// in mygo.json it checks nothing: guios has no signed releases yet.
 	mygo.Use(native.Plugin)
 	a := newApp()
 	loadFonts()
 	mygo.Theme.SetSource(mygo.ThemeSource(a.set.Appearance))
 	mygo.App.SetLocale(localeTag(a.set.Language))
 	mygo.App.SetMenu(a.menu())
-	// Windows draw anew in another language; the menu and the titles,
-	// set once, are made again in it.
 	mygo.App.OnLocaleChanged(func(string) {
 		a.update(func() {
 			mygo.App.SetMenu(a.menu())
@@ -119,14 +107,11 @@ func runApp() {
 		a.savePrefs()
 		a.backupOnQuit()
 	})
-	// Windows leaves an icon in the notification area after its app until
-	// the pointer passes over it.
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
 		if a.tray != nil {
 			a.tray.Destroy()
 		}
 	})
-	// No Dock icon from the start for the menu bar alone.
 	if runtime.GOOS == "darwin" {
 		mygo.App.SetActivationPolicy(activationPolicy(a.set))
 	}
@@ -148,8 +133,6 @@ func runApp() {
 	}
 }
 
-// openWindow makes the main window: as Kero starts, and again after
-// closing it left Kero running in the menu bar or the notification area.
 func (a *App) openWindow() {
 	a.win = mygo.NewWindow(framed(mygo.WindowOptions{
 		Title:     "guios",
@@ -168,8 +151,6 @@ func (a *App) openWindow() {
 			a.focused = true
 			a.reportView()
 			a.loadKeys()
-			// The window's focus-in, not a click on a pane, makes guios
-			// the session's latest client (viewer_latest.go).
 			if h := a.selectedHost(); h != nil && h.cl != nil && a.selected != "" {
 				go h.cl.FocusIn(a.selected)
 			}
@@ -179,8 +160,6 @@ func (a *App) openWindow() {
 		a.update(func() {
 			a.focused = false
 			a.reportView()
-			// A prefix waiting for its next key ends with the focus: the
-			// person went to another app, and the card must not wait there.
 			if a.tk.live() {
 				a.tk.disarm()
 				a.focusTerminal()
@@ -193,5 +172,4 @@ func (a *App) openWindow() {
 	}
 }
 
-// newSessionIn starts a session in a directory of a host, in its project.
 func (a *App) newSessionIn(h *host, dir string) { a.create(h, proto.CreateParams{Dir: dir}, "") }

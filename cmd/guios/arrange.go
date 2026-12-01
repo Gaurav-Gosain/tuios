@@ -14,22 +14,13 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
 )
 
-// The layouts tuios places by rectangles: master-stack, scrolling and
-// floating, and panes floating over the split tree. The client lays them out
-// with tuios's own engine in the cells of the session's box
-// (internal/guios/client/arrange.go); here the cells are drawn at the pane
-// area's scale. A floating pane moves by its header and resizes from its
-// edges, and one let go at an edge of the area snaps to a half, a quarter or
-// the whole area, as in the TUI.
-
-// floatDrag is a floating pane being moved or resized.
 type floatDrag struct {
 	session, pane string
-	el            string     // the element dragged: the header's grip or gap, or an edge
-	edges         int        // 0 moves it; else edgeLeft | edgeRight | edgeTop | edgeBottom
-	start         proto.Rect // its cells when the drag began
-	dx, dy        float32    // how far the pointer went, in pixels
-	px, py        float32    // the pointer in the area, for the snap
+	el            string
+	edges         int
+	start         proto.Rect
+	dx, dy        float32
+	px, py        float32
 }
 
 const (
@@ -39,14 +30,11 @@ const (
 	edgeBottom
 )
 
-// masterDrag is the line between the masters and the stack being dragged.
 type masterDrag struct {
 	session string
 	ratio   float64
 }
 
-// arranged draws a session's panes at their rectangles: the layout's
-// first, then those floating over it, the topmost last.
 func (a *App) arranged(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32, s *proto.Session, right bool) {
 	ar := s.Arrange
 	key := "arrange-" + s.ID
@@ -72,8 +60,6 @@ func (a *App) arranged(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 			}
 		}
 	}
-	// The focused floating pane is in front, as the TUI raises the
-	// window it focuses.
 	fl := slices.Clone(ar.Float)
 	if f := a.focusOf(s); floats[f] {
 		fl = append(slices.DeleteFunc(fl, func(id string) bool { return id == f }), f)
@@ -87,7 +73,6 @@ func (a *App) arranged(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 	shownRects := a.cascade(s, b, fl)
 	area.Children(func() {
 		if s.Layout != nil {
-			// The split tree under the panes floating over it.
 			a.tiled(c, pal, bar, shown, s, right)
 		}
 		for _, id := range order {
@@ -97,7 +82,7 @@ func (a *App) arranged(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 				continue
 			}
 			if !ok {
-				continue // drawn by the tree
+				continue
 			}
 			if sr, moved := shownRects[id]; moved {
 				r = sr
@@ -109,16 +94,8 @@ func (a *App) arranged(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 	})
 }
 
-// cascadeStep is how far each floating pane the area moved sits down and
-// right of the one before it.
 const cascadeStep = 24
 
-// cascade places the floating panes, in fl's order, that do not fit the
-// area b whole: each one cascadeStep further down and right from the
-// area's top left, and cut to the area if it must be. A smaller window
-// then shows every pane, none stacked at one edge (council round 4, visual
-// M2). The session keeps their rectangles, so they go back as the window
-// grows. It answers the cells each moved pane shows at.
 func (a *App) cascade(s *proto.Session, b ui.Rect, fl []string) map[string]proto.Rect {
 	if b.W <= 0 || b.H <= 0 {
 		return nil
@@ -145,22 +122,17 @@ func (a *App) cascade(s *proto.Session, b ui.Rect, fl []string) map[string]proto
 	return out
 }
 
-// pxRect is a rectangle of cells in the area's pixels.
 func pxRect(box, r proto.Rect, b ui.Rect) (x, y, w, h float32) {
 	sx, sy := b.W/float32(max(box.W, 1)), b.H/float32(max(box.H, 1))
 	return float32(r.X-box.X) * sx, float32(r.Y-box.Y) * sy, float32(r.W) * sx, float32(r.H) * sy
 }
 
-// cellRect is a rectangle of the area's pixels in cells.
 func cellRect(box proto.Rect, b ui.Rect, x, y, w, h float32) proto.Rect {
 	sx, sy := float32(max(box.W, 1))/max(b.W, 1), float32(max(box.H, 1))/max(b.H, 1)
 	round := func(v float32) int { return int(math.Round(float64(v))) }
 	return proto.Rect{X: box.X + round(x*sx), Y: box.Y + round(y*sy), W: max(round(w*sx), 1), H: max(round(h*sy), 1)}
 }
 
-// arrangedPane is one pane at its rectangle. A tiled pane keeps the gap to
-// its neighbours, as the split tree's dividers do; a floating one has a
-// shadow and edges to resize it by.
 func (a *App) arrangedPane(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32, s *proto.Session, p *proto.Pane, r proto.Rect, b ui.Rect, float, right bool) {
 	box := s.Arrange.Box
 	x, y, w, h := pxRect(box, r, b)
@@ -171,14 +143,12 @@ func (a *App) arrangedPane(c *ui.Context, pal *palette, bar ui.TitleBar, shown f
 	}
 	wrap := ui.Column(c.Key("at-" + p.ID)).Absolute().AlignItems(ui.Stretch)
 	if b.W <= 0 {
-		// Before the area has a size: in percent of it.
 		wrap.LeftPercent(float32(r.X-box.X) * 100 / float32(max(box.W, 1))).TopPercent(float32(r.Y-box.Y) * 100 / float32(max(box.H, 1))).
 			WidthPercent(float32(r.W) * 100 / float32(max(box.W, 1))).HeightPercent(float32(r.H) * 100 / float32(max(box.H, 1)))
 	} else {
 		wrap.Left(x).Top(y).Width(w).Height(h)
 	}
 	if !float {
-		// Half the gap on each side a neighbour is on.
 		half := float32(paneGap) / 2
 		var l, t, rr, bb float32
 		if r.X > box.X {
@@ -196,11 +166,6 @@ func (a *App) arrangedPane(c *ui.Context, pal *palette, bar ui.TitleBar, shown f
 		wrap.Padding(t, rr, bb, l)
 		a.arrangedWidth(p.ID, b, w-l-rr)
 	} else {
-		// The gap tiled cards keep, on the right and below, as the
-		// tiles do, so floating panes made from a tiling do not touch;
-		// an opaque ground, so the pane under one does not show through
-		// it; and the shadow of a card that floats (council round 4,
-		// visual M2).
 		if r.X+r.W < box.X+box.W {
 			w = max(w-paneGap, 0)
 		}
@@ -213,8 +178,6 @@ func (a *App) arrangedPane(c *ui.Context, pal *palette, bar ui.TitleBar, shown f
 		a.arrangedWidth(p.ID, b, w)
 		wrap.Radius(rPane).Background(pal.card).Shadow(0, 1, 3, 0, pal.cardShadow).Shadow(0, 14, 36, 0, pal.floatShadow)
 	}
-	// A pane the area cuts, as the scrolling strip's are, touches no edge
-	// of the window.
 	top := r.Y == box.Y && !float
 	left := r.X == box.X && !float
 	edgeRight := r.X+r.W == box.X+box.W && !float && right
@@ -226,13 +189,11 @@ func (a *App) arrangedPane(c *ui.Context, pal *palette, bar ui.TitleBar, shown f
 	})
 }
 
-// rect is the dragged pane's rectangle in the area's pixels now.
 func (d *floatDrag) rect(box proto.Rect, b ui.Rect) (x, y, w, h float32) {
 	x, y, w, h = pxRect(box, d.start, b)
 	if d.edges == 0 {
 		return x + d.dx, y + d.dy, w, h
 	}
-	// The smallest a pane gets, as the TUI's drag keeps it.
 	minW := float32(config.DefaultWindowWidth) * b.W / float32(max(box.W, 1))
 	minH := float32(config.DefaultWindowHeight) * b.H / float32(max(box.H, 1))
 	if d.edges&edgeLeft != 0 {
@@ -252,8 +213,6 @@ func (d *floatDrag) rect(box proto.Rect, b ui.Rect) (x, y, w, h float32) {
 	return x, y, w, h
 }
 
-// dragFloat follows a floating pane's move or resize by an element's drag,
-// and places the pane where it is let go.
 func (a *App) dragFloat(c *ui.Context, el string, e ui.Element, s *proto.Session, p *proto.Pane, edges int) bool {
 	d := &a.fdrag
 	dx, dy, ok := e.Dragged()
@@ -266,8 +225,6 @@ func (a *App) dragFloat(c *ui.Context, el string, e ui.Element, s *proto.Session
 				return false
 			}
 			if sr, moved := a.cascade(s, a.paneRef("arrange-"+s.ID).Bounds(c), s.Arrange.Float)[p.ID]; moved {
-				// From where the area moved it to, not from where the
-				// session keeps it.
 				r = sr
 			}
 			*d = floatDrag{session: s.ID, pane: p.ID, el: el, edges: edges, start: r}
@@ -283,12 +240,9 @@ func (a *App) dragFloat(c *ui.Context, el string, e ui.Element, s *proto.Session
 		cells := cellRect(box, b, x, y, w, h)
 		params := proto.ArrangeParams{Session: s.ID, Op: "rect", Pane: p.ID, Rect: &cells}
 		if edges == 0 {
-			// The TUI snaps by where the pointer lets go.
 			at := cellRect(box, b, d.px, d.py, 0, 0)
 			params.At = &at
 		}
-		// Shown where it was let go until the state that has it comes,
-		// kept on screen as the client keeps it.
 		if edges == 0 {
 			r := layout.IntoView(layout.Rect{X: cells.X, Y: cells.Y, W: cells.W, H: cells.H}, layout.Rect{X: box.X, Y: box.Y, W: box.W, H: box.H})
 			cells.X, cells.Y = r.X, r.Y
@@ -304,7 +258,6 @@ func (a *App) dragFloat(c *ui.Context, el string, e ui.Element, s *proto.Session
 	return mine
 }
 
-// snapped is the rectangle a drop at params.At snaps to, nil for none.
 func snapped(s *proto.Session, params proto.ArrangeParams) *proto.Rect {
 	if params.At == nil {
 		return nil
@@ -319,7 +272,6 @@ func snapped(s *proto.Session, params proto.ArrangeParams) *proto.Rect {
 	return &proto.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
 }
 
-// resizeEdges are a floating pane's edges and corners, which resize it.
 func (a *App) resizeEdges(c *ui.Context, s *proto.Session, p *proto.Pane, r proto.Rect, b ui.Rect) {
 	const grip = 8
 	for _, e := range []struct {
@@ -358,8 +310,6 @@ func (a *App) resizeEdges(c *ui.Context, s *proto.Session, p *proto.Pane, r prot
 	}
 }
 
-// snapPreview shows, while a floating pane is moved to an edge, the half,
-// quarter or whole area it snaps to.
 func (a *App) snapPreview(c *ui.Context, pal *palette, s *proto.Session, b ui.Rect) {
 	d := a.fdrag
 	if d.session != s.ID || d.pane == "" || d.edges != 0 || b.W <= 0 {
@@ -376,8 +326,6 @@ func (a *App) snapPreview(c *ui.Context, pal *palette, s *proto.Session, b ui.Re
 		Background(pal.accent.Alpha(0.10)).InsetShadow(0, 0, 28, 0, pal.accent.Alpha(0.25))
 }
 
-// masterLine is the line between the masters and the stack, which a drag
-// moves: the masters' share changes when it is let go.
 func (a *App) masterLine(c *ui.Context, pal *palette, s *proto.Session, b ui.Rect) {
 	ml := s.Arrange.Master
 	if ml == nil || b.W <= 0 {
@@ -404,7 +352,6 @@ func (a *App) masterLine(c *ui.Context, pal *palette, s *proto.Session, b ui.Rec
 	if line.Hovered() || line.Pressed() || held {
 		line.Draw(func(p *ui.Painter, r ui.Rect) {
 			if held {
-				// Where the masters will end when it is let go.
 				if ml.Vertical {
 					p.Fill(ui.Rect{X: r.X + r.W/2 - 1, Y: r.Y, W: 2, H: r.H}, pal.accent.Alpha(0.8), 1)
 				} else {
@@ -428,7 +375,6 @@ func (a *App) masterLine(c *ui.Context, pal *palette, s *proto.Session, b ui.Rec
 		}
 		md.ratio = min(max(md.ratio+float64(delta/size), layout.MinSplitRatio), layout.MaxSplitRatio)
 	} else if md.session == s.ID && !line.Pressed() {
-		// The masters' share, from their own side of the line.
 		ratio := md.ratio
 		if !ml.Before {
 			ratio = 1 - ratio
@@ -438,8 +384,6 @@ func (a *App) masterLine(c *ui.Context, pal *palette, s *proto.Session, b ui.Rec
 	}
 }
 
-// arrangedNeighbour is the pane beside the focused one toward dir, by the
-// rectangles, as tuios's directional focus finds it.
 func arrangedNeighbour(s *proto.Session, from, dir string) string {
 	ar := s.Arrange
 	side, ok := layout.ParseSide(dir)
@@ -464,7 +408,6 @@ func arrangedNeighbour(s *proto.Session, from, dir string) string {
 	return ""
 }
 
-// paneOrder is a session's panes in the order its layout takes them.
 func paneOrder(s *proto.Session) []string {
 	if s.Layout != nil && s.Arrange == nil {
 		return s.Layout.Panes()
@@ -476,9 +419,6 @@ func paneOrder(s *proto.Session) []string {
 	return ids
 }
 
-// arrange asks the session's host for a change to the shown layout. A
-// change that moved the focus, as the strip's focus actions do, puts the
-// keyboard there.
 func (a *App) arrange(s *proto.Session, op string, set func(*proto.ArrangeParams)) {
 	if s == nil {
 		return
@@ -505,11 +445,6 @@ func (a *App) arrange(s *proto.Session, op string, set func(*proto.ArrangeParams
 				return
 			}
 			if s := a.session(sid); s != nil && res.Focus != "" {
-				// A pane the op restored is not among the session's panes
-				// until the state push that follows: the focus is kept for
-				// it, and the keyboard goes to it once its terminal is
-				// drawn (wantFocus). Dropped, a restore from the rail left
-				// the focus on the pane that had it.
 				if a.focus == nil {
 					a.focus = map[string]string{}
 				}
@@ -524,12 +459,6 @@ func (a *App) arrange(s *proto.Session, op string, set func(*proto.ArrangeParams
 	}()
 }
 
-// arrangedWidth notes the width an arranged card has in this frame, for
-// its header's plan (planHeader), as the tiles note theirs. Before the
-// area has a size there is none: one left from a frame the tiles drew, at
-// another window size, planned the header for that width, and at 1100
-// DIPs the need chip ran under the card's edge, cut mid letter (Mac round
-// 3, V3-M1).
 func (a *App) arrangedWidth(pane string, area ui.Rect, w float32) {
 	if area.W <= 0 {
 		delete(a.motion.width, pane)

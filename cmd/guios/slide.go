@@ -12,57 +12,27 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
-// A workspace switch slides: the panes of the workspace left go out to one
-// side as those of the one shown come in from the other, toward the left
-// for a higher number, on motionLayout's curve.
-//
-// A switch to a workspace the session showed lately starts in the frame
-// of the key: its panes come in as they last showed (wsLeft keeps the
-// workspace the session shown left last, and those it left in the last
-// leftKeep, with their terminals), and the daemon's answer puts the live
-// panes in their place on the way. A workspace whose panes changed since,
-// one let go, or one never shown, waits for the daemon: the hold keeps
-// the last frame until its panes have attached (workspaces.go), and the
-// slide starts as they show.
-//
-// The panes not live are drawn as they were, without their buttons, as
-// one cached bitmap clipped to the panes' area: they take no input and
-// never draw over the sidebar. A copy is laid out as its live card is, so
-// the size its terminal view asks for is the pane's own.
-
-// wsSlide is a workspace switch on its way.
 type wsSlide struct {
-	from  proto.Session // the session as it showed before the switch
-	to    int           // the workspace shown
-	dir   float32       // 1 when the panes go left
-	w, h  float32       // the panes' area as it showed, in DIPs
-	since time.Time     // when the switch came
-	shown time.Time     // when the slide began
-	// incoming is the workspace asked for, as it last showed, while the
-	// daemon has not answered: nil for a slide that waited for it.
+	from     proto.Session
+	to       int
+	dir      float32
+	w, h     float32
+	since    time.Time
+	shown    time.Time
 	incoming *proto.Session
 }
 
-// slideLead is how far a slide is on its way in its first frame: half a
-// frame, as the key came between frames.
 const slideLead = 8 * time.Millisecond
 
-// leftWS is a workspace the session left, as it showed, and when.
 type leftWS struct {
 	s  proto.Session
 	at time.Time
 }
 
-// leftKeep is how long a workspace left before the last one keeps its
-// terminals: each costs memory (QA-049). The one left last stays.
 const leftKeep = 60 * time.Second
 
-// leftPrune is the timer of the next workspace whose keep runs out, nil
-// while none is due: it never wakes the app at idle for nothing.
 var leftPrune *time.Timer
 
-// leaveWorkspace keeps old, the workspace the session leaves, and its
-// terminals, so that a switch back to it can start at once.
 func (a *App) leaveWorkspace(old proto.Session) {
 	if len(old.Panes) == 0 {
 		return
@@ -74,9 +44,6 @@ func (a *App) leaveWorkspace(old proto.Session) {
 	a.pruneLeft()
 }
 
-// pruneLeft lets go of the workspaces left more than leftKeep ago, but
-// the one each session left last, and of their terminals. It sets the
-// timer for the next one due.
 func (a *App) pruneLeft() {
 	now := time.Now()
 	last := map[string]time.Time{}
@@ -103,7 +70,6 @@ func (a *App) pruneLeft() {
 		}
 	}
 	if len(gone) > 0 {
-		// Their terminals go, unless something else still shows them.
 		live := map[string]bool{}
 		for _, s := range a.st.Sessions {
 			for _, p := range s.Panes {
@@ -126,11 +92,8 @@ func (a *App) pruneLeft() {
 	}
 }
 
-// wsKey names a workspace of a session in wsLeft.
 func wsKey(session string, n int) string { return session + "\x00" + strconv.Itoa(n) }
 
-// stillLeft reports whether left, a workspace as it showed, holds the panes
-// the session has on it now: the same panes, none closed, none added.
 func stillLeft(s *proto.Session, left proto.Session) bool {
 	n := 0
 	for _, p := range s.Others {
@@ -144,9 +107,6 @@ func stillLeft(s *proto.Session, left proto.Session) bool {
 	return n == len(left.Panes)
 }
 
-// slideNow starts the switch of s to workspace n in this frame, if the
-// session showed n before with the panes it has there now: they come in
-// as they showed.
 func (a *App) slideNow(s *proto.Session, n int) {
 	l, ok := a.wsLeft[wsKey(s.ID, n)]
 	left := l.s
@@ -173,13 +133,11 @@ func (a *App) slideNow(s *proto.Session, n int) {
 	holdLeases(motionLayout.Duration)
 }
 
-// startSlide notes a switch of old's session to workspace to.
 func (a *App) startSlide(old proto.Session, to int) {
 	if a.calm || len(old.Panes) == 0 {
 		return
 	}
 	if sl := a.slides[old.ID]; sl != nil && sl.to == to && sl.incoming != nil {
-		// It began with the key: the daemon's answer goes on with it.
 		return
 	}
 	if a.slides == nil {
@@ -189,27 +147,21 @@ func (a *App) startSlide(old proto.Session, to int) {
 	if to < old.Workspace {
 		dir = -1
 	}
-	// The area as the last frame laid it out, of the workspace left.
 	a.slides[old.ID] = &wsSlide{from: old, to: to, dir: dir, w: a.area.W + cardGap, h: a.area.H, since: time.Now()}
 }
 
-// slideOf returns the slide of session s this frame shows, and how far it
-// is, 0 to 1; nil while the old workspace still shows, and once it is
-// over.
 func (a *App) slideOf(c *ui.Context, s *proto.Session) (*wsSlide, float32) {
 	sl := a.slides[s.ID]
 	if sl == nil {
 		return nil, 1
 	}
 	if s.Workspace != sl.to && sl.incoming == nil {
-		// The hold shows the workspace left.
 		if time.Since(sl.since) > holdMax+time.Second {
-			delete(a.slides, s.ID) // another switch came first
+			delete(a.slides, s.ID)
 		}
 		return nil, 1
 	}
 	if sl.incoming != nil && s.Workspace != sl.to && time.Since(sl.since) > holdMax {
-		// The daemon never answered: the panes shown stay.
 		delete(a.slides, s.ID)
 		return nil, 1
 	}
@@ -219,28 +171,21 @@ func (a *App) slideOf(c *ui.Context, s *proto.Session) (*wsSlide, float32) {
 	}
 	if sl.shown.IsZero() {
 		sl.shown = c.Now()
-		// The panes keep their grids while they slide.
 		holdLeases(motionLayout.Duration)
 	}
 	t := float32(c.Now().Sub(sl.shown)) / float32(motionLayout.Duration)
-	// Done once the panes are within half a DIP of their place: no frame
-	// after the last that moves them.
 	k := easeOut(min(max(t, 0), 1))
 	if (t >= 1 || (1-k)*sl.w < 0.5) && s.Workspace == sl.to {
 		delete(a.slides, s.ID)
 		return nil, 1
 	}
 	if t >= 1 {
-		// There, before the daemon's answer: the panes wait in place.
 		return sl, 1
 	}
 	c.AnimationFrame()
 	return sl, k
 }
 
-// frozenPanes draws the panes of s as they last showed, at x across the
-// area, w x h DIPs with the gap after it: no buttons, no input, one cached
-// bitmap, and no size of theirs goes to the daemon.
 func (a *App) frozenPanes(c *ui.Context, pal *palette, s *proto.Session, key string, x, w, h float32) {
 	out := ui.Box(c.Key(key)).Absolute().Left(0).Top(0).Width(w-cardGap).Height(h).
 		Translate(x, 0).Cache().IgnoreInput(true)

@@ -11,21 +11,13 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// hostDraft is the Hosts page's form, which adds a host, or a host's,
-// which edits its address.
 type hostDraft struct {
 	name, addr string
 	err        string
-	// editing is the name of the host edited, "" for none.
-	editing string
-	// busy says tuios hosts add runs for the form.
-	busy bool
+	editing    string
+	busy       bool
 }
 
-// hostsPage is Settings › Hosts: the machines this machine's tuios daemon
-// links, as tuios hosts lists them. The page writes the [hosts] table of
-// the tuios config through tuios hosts add and remove, and the daemon
-// follows it at once.
 func (a *App) hostsPage(c *ui.Context, pal *palette) {
 	settingsGroup(c, pal, locales.SetHosts(), locales.SetHostsDetail(), func() {
 		if len(a.hosts) == 1 {
@@ -54,8 +46,6 @@ func (a *App) hostsPage(c *ui.Context, pal *palette) {
 	a.docLink(c, pal, "hosts-docs", locales.SetHostsDocs(), "https://tuios.dev/docs")
 }
 
-// hostRow is a host in Settings › Hosts: its address, how its link stands,
-// and what the user may do about it.
 func (a *App) hostRow(c *ui.Context, pal *palette, h *host) {
 	if groupRows++; groupRows > 1 {
 		ui.Box(c).Height(1).Shrink(0).Background(pal.text.Alpha(0.07))
@@ -110,7 +100,6 @@ func (a *App) hostRow(c *ui.Context, pal *palette, h *host) {
 	})
 }
 
-// hostEditor is a host's row as the user edits its address.
 func (a *App) hostEditor(c *ui.Context, pal *palette, h *host) {
 	d := &a.ss.hostEdit
 	ui.Column(c.Key("edit-"+h.name)).Padding(10, 0).Gap(8).Children(func() {
@@ -135,8 +124,6 @@ func (a *App) hostEditor(c *ui.Context, pal *palette, h *host) {
 	})
 }
 
-// saveHost gives a host the address the user edited, as tuios hosts add
-// with the host's name does. The tuios binary the link found there stays.
 func (a *App) saveHost(h *host) {
 	d := &a.ss.hostEdit
 	addr := strings.TrimSpace(d.addr)
@@ -164,7 +151,6 @@ func (a *App) saveHost(h *host) {
 	}, args...)
 }
 
-// hostStatus says how the app stands with a host, in a sentence.
 func (a *App) hostStatus(h *host) string {
 	if t := a.hostProblem(h); t != "" {
 		return t
@@ -182,8 +168,6 @@ func (a *App) hostStatus(h *host) string {
 	return s
 }
 
-// defaultHostName is the name a host of an address takes when the user
-// gives none: the machine's name in it.
 func defaultHostName(addr string) string {
 	addr = strings.TrimSpace(addr)
 	if i := strings.Index(addr, "://"); i >= 0 {
@@ -207,8 +191,6 @@ func defaultHostName(addr string) string {
 	return b.String()
 }
 
-// addHost adds the host of the Hosts page's form, as tuios hosts add does.
-// The daemon opens its link at once, and the host shows in the sidebar.
 func (a *App) addHost() {
 	d := &a.ss.host
 	addr := strings.TrimSpace(d.addr)

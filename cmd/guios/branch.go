@@ -10,15 +10,10 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// gitChip is a pane's branch and its changes since HEAD, after its title:
-// a click shows the Changes tab and the diffs. In a narrow pane, whose header the
-// title and its controls fill, it shows its counts alone, or nothing.
 func (a *App) gitChip(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pane, plan headerPlan) {
 	g := p.Git
 	compact := plan.gitCompact
 	summary := gitSummary(g)
-	// It gives up its room before the title does: its branch shrinks
-	// first, down to its counts.
 	b := ui.ButtonBase(c.Key("git")).Height(24).Padding(0, 8).Gap(5).Radius(rRow).AlignItems(ui.Center).Shrink(0).
 		Label(summary).Tooltip(summary + "\n" + a.tip(locales.GitShowChanges(), "changes.toggle"))
 	if plan.sized {
@@ -44,7 +39,6 @@ func (a *App) gitChip(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pa
 	}
 }
 
-// branchName is a worktree's branch, or its commit while detached.
 func branchName(g *proto.GitInfo) string {
 	if g.Branch != "" {
 		return g.Branch
@@ -55,7 +49,6 @@ func branchName(g *proto.GitInfo) string {
 	return g.Head
 }
 
-// gitState names an operation in progress.
 func gitState(st string) string {
 	if say, ok := map[string]func() string{
 		"merge": locales.GitMerging, "rebase": locales.GitRebasing, "cherry-pick": locales.GitCherryPicking, "revert": locales.GitReverting,
@@ -65,8 +58,6 @@ func gitState(st string) string {
 	return ""
 }
 
-// gitSummary says a worktree's status in a line: its branch, how far it
-// is from its upstream, and what changed, as "fix-login ↑2 · 3 files +40 −2".
 func gitSummary(g *proto.GitInfo) string {
 	var b strings.Builder
 	b.WriteString(branchName(g))
@@ -97,8 +88,6 @@ func gitSummary(g *proto.GitInfo) string {
 	return b.String()
 }
 
-// gitShort is a branch with its changes, for a sidebar row: "feat/retry
-// ↑1 +12 −3".
 func gitShort(g *proto.GitInfo) string {
 	var b strings.Builder
 	b.WriteString(branchName(g))
@@ -119,8 +108,6 @@ func gitShort(g *proto.GitInfo) string {
 	return b.String()
 }
 
-// sessionGit is the worktree a session's row tells of: its lead pane's,
-// else the one of the pane the user was in last, else any of its panes'.
 func sessionGit(s *proto.Session) *proto.GitInfo {
 	if s.Git != nil {
 		return s.Git
@@ -136,9 +123,6 @@ func sessionGit(s *proto.Session) *proto.GitInfo {
 	return nil
 }
 
-// offBranch is the branch to show by a session's name in the sidebar: one
-// other than its repository's default, as an agent's in a worktree of its
-// own; "" for the default, which every other session is on.
 func offBranch(g *proto.GitInfo) string {
 	if g == nil || g.Default == "" || g.Branch == g.Default {
 		return ""

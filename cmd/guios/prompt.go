@@ -11,11 +11,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// A one-line prompt over the window, as the TUI's rename and note
-// dialogs: Enter keeps what is typed, an empty field clears the name, and
-// Escape leaves it as it was.
-
-// promptState is an open prompt.
 type promptState struct {
 	open        bool
 	title       string
@@ -23,13 +18,8 @@ type promptState struct {
 	value       string
 	placeholder string
 	run         func(string)
-	// selected tells that the field's text was selected once it took
-	// the focus: typing replaces the old name (council round 3, S12).
-	selected bool
+	selected    bool
 }
-
-// rename pane, rename workspace and the session's note, as the prefix's
-// r, w r and I.
 
 func (a *App) renamePane() {
 	s := a.session(a.selected)
@@ -76,9 +66,6 @@ func (a *App) setNote() {
 		run:         func(note string) { a.call(sid, "note", proto.NoteParams{Session: sid, Note: note}, nil) }})
 }
 
-// openPrompt opens p, unless a prompt is open: the one open keeps the
-// keyboard, and a second one over it, as a rename key run while a rename
-// waits, bound the prompt's field twice in one frame and ended the app.
 func (a *App) openPrompt(p *promptState) {
 	if a.prompt != nil && a.prompt.open {
 		return
@@ -86,7 +73,6 @@ func (a *App) openPrompt(p *promptState) {
 	a.prompt = p
 }
 
-// promptView draws the open prompt.
 func (a *App) promptView(c *ui.Context, pal *palette) {
 	pr := a.prompt
 	if pr == nil {

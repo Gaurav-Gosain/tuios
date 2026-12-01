@@ -14,20 +14,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// Copy mode: the TUI's (internal/input/copymode_*), over a pane's text.
-//
-// The prefix then [ shows the pane's screen and history as rows of text,
-// with a cursor that moves as in vim: h j k l, w b e and W B E, 0 ^ $,
-// gg G, H M L, { }, %, f F t T and ; ,, Ctrl+U Ctrl+D Ctrl+B Ctrl+F, with
-// a count before any of them. v, V and Ctrl+V select by character, line
-// and block, o goes to the selection's other end, and y or c copies it
-// to the clipboard. / and ? search down and up, n and N go on, Ctrl+L
-// clears the search. q or Escape leaves, i leaves for the pane.
-//
-// The rows are the pane's, at its width: the terminal's text, its long
-// lines cut where the screen wraps them.
-
-// copyVisual is a copy mode selection's kind.
 type copyVisual int
 
 const (
@@ -37,53 +23,37 @@ const (
 	visualBlock
 )
 
-// copyMode is the state of copy mode, on one pane at a time.
 type copyMode struct {
-	pane string
-	rows [][]rune
-	// wraps[y] is true when row y is cut from a longer line and carries on
-	// in row y+1: a copy joins the two without a newline, as the TUI does.
-	wraps []bool
-	// hist is the terminal's rows as VT sequences, read as copy mode
-	// opened; styles are the style of each rune of rows, read from it in
-	// the theme of the window's darkness (dark), nil where the terminal
-	// gave none (a full-screen program's screen).
+	pane   string
+	rows   [][]rune
+	wraps  []bool
 	hist   []byte
 	cols   int
 	styles [][]cellStyle
 	dark   bool
-	cy, cx int // the cursor's row and column
-	top    int // the first row shown
-	shown  int // how many rows show, as the last frame laid them out
+	cy, cx int
+	top    int
+	shown  int
 	visual copyVisual
-	ay, ax int // the selection's other end
+	ay, ax int
 
-	count   int    // a count typed before a motion
-	pending string // g, f, F, t or T, waiting for the next key
-	find    string // the last f F t T and its character, for ; and ,
+	count   int
+	pending string
+	find    string
 
-	query     string // the search
-	searching bool   // the search is being typed
-	back      bool   // the search goes up (?)
-	editing   string // the search as it is typed
+	query     string
+	searching bool
+	back      bool
+	editing   string
 
-	message string // the status line's message, until the next key
+	message string
 	ref     ui.Handle
 
-	// hints are the labeled texts of hint mode (the prefix and F), nil
-	// outside it, and typed what of a label has been typed.
-	hints []copyHint
-	typed string
-	// hintAction is what the hint label typed so far asks for: hintCopy,
-	// hintType or hintOpen, the strongest of its letters.
+	hints      []copyHint
+	typed      string
 	hintAction int
 }
 
-// copyHint is a text hint mode labels on the screen: a URL, a path, a
-// commit hash, an address.
-// copyPadY and copyPadX are the copy mode view's padding: where its first
-// row and column start. They are the terminal's, so the text stays where it
-// was when copy mode opens.
 const copyPadY, copyPadX = termPadY, termPadX
 
 type copyHint struct {
@@ -92,14 +62,10 @@ type copyHint struct {
 	label   string
 }
 
-// hintPattern finds what hint mode labels, as the TUI's hints do.
 var hintPattern = regexp.MustCompile(`https?://[^\s'"<>()]+|(?:~|\.{1,2})?/[\w.@%+-]+(?:/[\w.@%+-]*)*|\b[0-9a-f]{7,40}\b|\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b`)
 
-// hintLabels are the keys of the labels, the home row first.
 const hintLabels = "asdfghjklqwertyuiopzxcvbnm"
 
-// openHints labels the texts on the pane's screen to copy one by its
-// label: the prefix and F.
 func (a *App) openHints() {
 	a.openCopyMode()
 	cm := a.cm
@@ -137,17 +103,12 @@ func (a *App) openHints() {
 	cm.message = locales.CopyModeHintsHint()
 }
 
-// What a completed hint label does, as in the TUI's hints: a label copies
-// its text; typed with Shift it also types it into the pane, and with Ctrl
-// or Cmd it also opens it. The strongest of the label's letters counts.
 const (
 	hintCopy = iota
 	hintType
 	hintOpen
 )
 
-// hintLetter reads one key of hint mode: the label letter and what it asks
-// for. Shift comes as the capital letter; Ctrl and Cmd as a chord.
 func hintLetter(k string) (string, int, bool) {
 	action := hintCopy
 	for _, pre := range []string{"ctrl+", "super+"} {
@@ -167,8 +128,6 @@ func hintLetter(k string) (string, int, bool) {
 	return k, action, true
 }
 
-// hintKey takes a key in hint mode: a label's letters copy its text, and
-// with Shift or Ctrl and Cmd type it or open it.
 func (a *App) hintKey(k string) {
 	cm := a.cm
 	if k == "esc" || k == "q" && cm.typed == "" {
@@ -202,9 +161,6 @@ func (a *App) hintKey(k string) {
 	}
 }
 
-// runHint does what a completed label asked for beyond the copy. The text
-// is typed into, or opened from, the pane hint mode opened on, which is the
-// screen the person read the label from, even if the focus moved since.
 func (a *App) runHint(pane, text string, action int) {
 	switch action {
 	case hintType:
@@ -212,9 +168,6 @@ func (a *App) runHint(pane, text string, action int) {
 		if s == nil {
 			return
 		}
-		// paste: the daemon removes the control characters a pane's output
-		// can hold and brackets the text when the program asked for it, as
-		// the TUI's hints paste.
 		a.verbOn(s.ID, "send-text", map[string]any{"window": pane, "text": text, "paste": true}, func(_ json.RawMessage, err error) {
 			if err != nil {
 				a.toast(locales.HintTypeFailed(err.Error()))
@@ -227,10 +180,6 @@ func (a *App) runHint(pane, text string, action int) {
 			a.toast(locales.HintOpenOff())
 			return
 		}
-		// What a Command+click on the same text opens, by the same rules
-		// (openLink): a path from the pane's folder, another machine's
-		// through that machine, and a URL openLink leaves with the system,
-		// as the terminal does for a click.
 		if a.openLink(pane, text) {
 			return
 		}
@@ -239,7 +188,6 @@ func (a *App) runHint(pane, text string, action int) {
 			return
 		}
 		if strings.Contains(text, "/") {
-			// A path openLink did not find from the pane's folder.
 			a.toast(locales.HintNoFile(text))
 			return
 		}
@@ -247,8 +195,6 @@ func (a *App) runHint(pane, text string, action int) {
 	}
 }
 
-// hintSpans draws a row in hint mode: each text marked, its label over
-// its first characters.
 func (cm *copyMode) hintSpans(y int, pal *palette) []ui.Span {
 	row := cm.rows[y]
 	var spans []ui.Span
@@ -277,7 +223,6 @@ func (cm *copyMode) hintSpans(y int, pal *palette) []ui.Span {
 	return spans
 }
 
-// openCopyMode starts copy mode on the pane the user is in.
 func (a *App) openCopyMode() {
 	s := a.session(a.selected)
 	if s == nil {
@@ -297,7 +242,6 @@ func (a *App) openCopyMode() {
 	} else {
 		cm.rows, cm.wraps = wrapRows(e.term.Text(), cols)
 	}
-	// The cursor starts on the last row with text, as the shell's prompt.
 	cm.cy = len(cm.rows) - 1
 	for cm.cy > 0 && len(cm.rows[cm.cy]) == 0 {
 		cm.cy--
@@ -309,8 +253,6 @@ func (a *App) openCopyMode() {
 	a.cm = cm
 }
 
-// wrapRows cuts the terminal's text into the rows the screen shows at
-// cols columns: a long line takes as many rows as the screen gives it.
 func wrapRows(text string, cols int) ([][]rune, []bool) {
 	cols = max(cols, 1)
 	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
@@ -330,9 +272,6 @@ func wrapRows(text string, cols int) ([][]rune, []bool) {
 	return rows, wraps
 }
 
-// copyKey takes a key in copy mode, as the keymap spells it ("j",
-// "ctrl+u", "esc"). It reports whether copy mode took it: every key, while
-// copy mode lasts.
 func (a *App) copyKey(k string) {
 	cm := a.cm
 	if cm == nil {
@@ -374,7 +313,6 @@ func (a *App) copyKey(k string) {
 		cm.count = 0
 		return
 	}
-	// A count: 1 to 9, and 0 after them.
 	if len(k) == 1 && k[0] >= '1' && k[0] <= '9' || k == "0" && cm.count > 0 {
 		cm.count = min(cm.count*10+int(k[0]-'0'), 99999)
 		cm.message = strconv.Itoa(cm.count)
@@ -504,7 +442,6 @@ func (a *App) copyKey(k string) {
 	cm.clamp()
 }
 
-// copySearchKey takes a key while the search is typed.
 func (a *App) copySearchKey(k string) {
 	cm := a.cm
 	switch k {
@@ -534,8 +471,6 @@ func (a *App) copySearchKey(k string) {
 	}
 }
 
-// copyText types text into copy mode, key by key, as a terminal's text
-// comes on Linux.
 func (a *App) copyTyped(text string) {
 	for _, r := range text {
 		k := string(r)
@@ -560,7 +495,6 @@ func (cm *copyMode) takeCount(def int) int {
 	return n
 }
 
-// clamp keeps the cursor on the text and in view.
 func (cm *copyMode) clamp() {
 	cm.cy = min(max(cm.cy, 0), len(cm.rows)-1)
 	cm.cx = min(max(cm.cx, 0), max(len(cm.rows[cm.cy])-1, 0))
@@ -583,8 +517,6 @@ func firstNonBlank(r []rune) int {
 	return 0
 }
 
-// class is a character's kind for word motions: 0 space, 1 word, 2 other;
-// a WORD (W, B, E) has only space and the rest.
 func class(r rune, big bool) int {
 	switch {
 	case unicode.IsSpace(r):
@@ -595,8 +527,6 @@ func class(r rune, big bool) int {
 	return 2
 }
 
-// at is the character at a position, a space past a row's end; rows end
-// in a newline, which is space.
 func (cm *copyMode) at(y, x int) rune {
 	if x < len(cm.rows[y]) {
 		return cm.rows[y][x]
@@ -604,8 +534,6 @@ func (cm *copyMode) at(y, x int) rune {
 	return ' '
 }
 
-// step moves a position one character forward or back across rows. It
-// reports false at either end of the text.
 func (cm *copyMode) step(y, x *int, fwd bool) bool {
 	if fwd {
 		if *x+1 < len(cm.rows[*y]) {
@@ -630,7 +558,6 @@ func (cm *copyMode) step(y, x *int, fwd bool) bool {
 	return false
 }
 
-// word moves as w, b, e and W, B, E do.
 func (cm *copyMode) word(k string) {
 	big := k == "W" || k == "B" || k == "E"
 	y, x := cm.cy, cm.cx
@@ -651,7 +578,7 @@ func (cm *copyMode) word(k string) {
 		}
 		for cls() == 0 {
 			if len(cm.rows[y]) == 0 && y != row {
-				break // an empty row is a word
+				break
 			}
 			if !cm.step(&y, &x, true) {
 				break
@@ -701,7 +628,6 @@ func (cm *copyMode) word(k string) {
 	cm.cy, cm.cx = y, x
 }
 
-// paragraph moves to the next or the previous empty row.
 func (cm *copyMode) paragraph(down bool) {
 	d := -1
 	if down {
@@ -714,8 +640,6 @@ func (cm *copyMode) paragraph(down bool) {
 	cm.cy = min(max(y, 0), len(cm.rows)-1)
 }
 
-// matchBracket goes to the bracket that matches the one at the cursor, or
-// the first one after it on the row.
 func (cm *copyMode) matchBracket() {
 	pairs := map[rune]rune{'(': ')', '[': ']', '{': '}', ')': '(', ']': '[', '}': '{'}
 	row := cm.rows[cm.cy]
@@ -744,7 +668,6 @@ func (cm *copyMode) matchBracket() {
 	}
 }
 
-// findChar moves as f, F, t and T do, on the cursor's row.
 func (cm *copyMode) findChar(p string, ch rune) {
 	row := cm.rows[cm.cy]
 	switch p {
@@ -779,8 +702,6 @@ func (cm *copyMode) findChar(p string, ch rune) {
 	}
 }
 
-// search moves to the next match of the query, up or down, round past
-// the end. A query in lower case finds any case.
 func (cm *copyMode) search(up bool) bool {
 	q := []rune(cm.query)
 	fold := strings.ToLower(cm.query) == cm.query
@@ -822,8 +743,6 @@ func (cm *copyMode) search(up bool) bool {
 	return false
 }
 
-// span is the selection's columns on a row, end excluded; ok false when
-// the row has none.
 func (cm *copyMode) span(y int) (from, to int, ok bool) {
 	if cm.visual == visualNone {
 		return 0, 0, false
@@ -853,8 +772,6 @@ func (cm *copyMode) span(y int) (from, to int, ok bool) {
 	return from, to, true
 }
 
-// selected is the selection's text: rows joined by newlines, the block's
-// rows each cut to its columns.
 func (cm *copyMode) selected() string {
 	var b strings.Builder
 	for y := range cm.rows {
@@ -866,32 +783,20 @@ func (cm *copyMode) selected() string {
 		from, to = min(from, len(row)), min(to, len(row))
 		part := string(row[from:to])
 		if cm.visual != visualBlock && y < len(cm.wraps) && cm.wraps[y] && y < max(cm.ay, cm.cy) {
-			// A row cut from a longer line carries on in the next: no
-			// newline, and its spaces at the edge are text.
 			b.WriteString(part)
 			continue
 		}
 		b.WriteString(strings.TrimRight(part, " "))
 		b.WriteByte('\n')
 	}
-	// Rows under the last text are padding: a selection that runs into
-	// the empty screen adds no empty lines, as in the TUI.
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// copyView draws copy mode over a pane: its rows of text in the
-// terminal's font, the selection, the search's matches, the cursor, and a
-// status line. It takes every key.
 func (a *App) copyView(c *ui.Context, pal *palette) {
 	cm := a.cm
 	size := a.set.FontSize
-	// The terminal's rows: its cell's height, as the view last sized it.
 	rowH := float32(math.Ceil(float64(size * a.set.LineHeight * 1.32)))
 	cellW := float32(math.Ceil(float64(size * 0.6)))
-	// The stream's cell is in device pixels (the lease the view sent),
-	// copy mode's rows in DIPs: on a 2x display a row in pixels is two
-	// in DIPs. Until copy mode drew once the scale is unknown, and the
-	// row is the font's.
 	if e := a.terms[cm.pane]; e != nil && e.stream != nil && a.cmScale > 0 {
 		w, h := e.stream.CellSize()
 		if h > 0 {
@@ -905,9 +810,6 @@ func (a *App) copyView(c *ui.Context, pal *palette) {
 	box.HandleInput(func(ev ui.InputEvent) bool {
 		switch ev.Kind {
 		case ui.InputPointerDown, ui.InputPointerMove:
-			// A drag selects, as in the pane: the press puts the cursor
-			// under the pointer, and a move with the button held selects
-			// from there. y copies it.
 			if ev.Button != 0 || cm.hints != nil || cm.searching {
 				return ev.Kind == ui.InputPointerDown
 			}
@@ -932,7 +834,7 @@ func (a *App) copyView(c *ui.Context, pal *palette) {
 			return true
 		case ui.InputKeyDown:
 			if typesText(ev.Mods, ev.Key) {
-				return true // its text comes next
+				return true
 			}
 			if k, ok := keyString(ev.Mods, ev.Key); ok {
 				a.copyKey(k)
@@ -959,7 +861,6 @@ func (a *App) copyView(c *ui.Context, pal *palette) {
 	}
 	mono := a.termFamily()
 	if cm.hist != nil && cm.dark != pal.dark {
-		// The colours by index are the theme's of the window's darkness.
 		light, dark := a.termThemes()
 		th := light
 		if pal.dark {
@@ -979,8 +880,6 @@ func (a *App) copyView(c *ui.Context, pal *palette) {
 			th = dark
 		}
 		tfg, tbg = th.Foreground, th.Background
-		// The theme's selection colours, as the pane draws a selection;
-		// unset, the foreground a third opaque.
 		selBg, selFg = th.Selection, th.SelectionText
 		if selBg == (ui.Color{}) {
 			selBg = tfg.Alpha(0.33)
@@ -1052,8 +951,6 @@ func (a *App) copyView(c *ui.Context, pal *palette) {
 							text += " "
 						}
 					}
-					// The terminal's own colours and attributes, and copy
-					// mode's marks on top.
 					sp := cs.span(text, tfg, tbg)
 					switch st {
 					case 1:
@@ -1091,8 +988,6 @@ func (a *App) copyView(c *ui.Context, pal *palette) {
 			case visualBlock:
 				mode = locales.CopyModeVisualBlock()
 			}
-			// The mode is the bar's one word that matters: it keeps its
-			// width, and the message beside it gives way.
 			chip(c, pal, pal.accent.Alpha(0.18), pal.accent, func() {
 				ui.Text(c, mode).FontSize(fsSmall).FontWeight(wSemibold).SingleLine()
 			}).Shrink(0)
@@ -1107,7 +1002,6 @@ func (a *App) copyView(c *ui.Context, pal *palette) {
 				ui.Text(c, cm.message).FontSize(12).TextColor(pal.textMuted).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0)
 			}
 			ui.Spacer(c)
-			// Where the cursor is, in words: "7:23 7" said nothing.
 			ui.Text(c, locales.CopyModeWhere(cm.cy+1, len(cm.rows), cm.cx+1)).
 				FontSize(fsSmall).FontFeatures("tnum").TextColor(pal.textMuted).SingleLine().Shrink(0)
 		})

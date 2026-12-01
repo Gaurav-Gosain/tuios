@@ -13,23 +13,12 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// The parts of the sidebar that bring it to the TUI's rail (QA-018): a
-// search field, the Needs you group first, the panes under each session,
-// worktrees under their repository's session, Files and New session. They
-// draw from the state and the agent lists the daemon's events keep, and
-// ask for no frame of their own.
-
-// sbPanesMax is how many panes a session lists before "+N more".
 const sbPanesMax = 4
 
-// sbPaneH is a pane row's height.
 const sbPaneH = 26
 
-// sbNeedsMax is how many agents Needs you lists before "+N more".
 const sbNeedsMax = 5
 
-// railSearch is the search field at the sidebar's top: it opens the
-// palette, which finds sessions, panes, agents and commands.
 func (a *App) railSearch(c *ui.Context, pal *palette) {
 	row := ui.Row(c.Key("rail-search")).Height(hControl).Margin(0, 0, 6, 0).Padding(0, 6, 0, 10).Gap(8).AlignItems(ui.Center).
 		Radius(rControl).Background(pal.chip).Cursor(ui.CursorPointer).Label(locales.CommonSearch())
@@ -50,7 +39,6 @@ func (a *App) railSearch(c *ui.Context, pal *palette) {
 	})
 }
 
-// railHeader is a section's header: its name, and a count after it.
 func railHeader(c *ui.Context, pal *palette, key, name string, count int, fg ui.Color) {
 	inset := float32(rowInset)
 	if pal.dark {
@@ -64,9 +52,6 @@ func railHeader(c *ui.Context, pal *palette, key, name string, count int, fg ui.
 	})
 }
 
-// needsSection is the Needs you group, first in the sidebar as in the TUI
-// rail: each agent of this machine that asks something, failed or has
-// mail, the oldest wait first, as the badge counts them.
 func (a *App) needsSection(c *ui.Context, pal *palette) {
 	if !a.ck.loaded || len(a.sbNeeds) == 0 {
 		return
@@ -83,9 +68,6 @@ func (a *App) needsSection(c *ui.Context, pal *palette) {
 	ui.Column(c.Key("needs")).Margin(0, 0, 12, 0).Children(func() {
 		railHeader(c, pal, "needs-hdr", locales.StatusNeedsYou(), shown, pal.attnText)
 		if a.ck.open {
-			// The Agents view lists the same rows beside the rail: the
-			// group keeps its header and count alone (Mac round 2, visual
-			// S1).
 			return
 		}
 		n := 0
@@ -104,7 +86,6 @@ func (a *App) needsSection(c *ui.Context, pal *palette) {
 	})
 }
 
-// moreRow is a "+N more" row under a list.
 func (a *App) moreRow(c *ui.Context, pal *palette, key, label string, fn func()) {
 	more := ui.Row(c.Key(key)).Height(sbMoreH).Padding(0, 10, 0, rowInset+24).AlignItems(ui.Center).Radius(rRow).Cursor(ui.CursorPointer)
 	if more.Hovered() {
@@ -119,10 +100,6 @@ func (a *App) moreRow(c *ui.Context, pal *palette, key, label string, fn func())
 	})
 }
 
-// shellPanes are a session's panes that run no agent (the agent rows list
-// those), when it has more than one, in the order the tiles show them, and
-// the detail each row says: what runs in each and where, as the TUI rail's
-// terminals.
 func (a *App) shellPanes(s *proto.Session) ([]*proto.Pane, []string) {
 	if len(s.Panes)+len(s.Others) < 2 {
 		return nil, nil
@@ -132,10 +109,7 @@ func (a *App) shellPanes(s *proto.Session) ([]*proto.Pane, []string) {
 		agents[a.ck.agents[r.i].Window] = true
 	}
 	var panes []*proto.Pane
-	var nums []int // each pane's number in the session, from 1
-	// In the order the tiles show them, left to right and top down, so
-	// the pane second on screen is second here too, not under "more"
-	// (QM-006). A pane the layout does not hold keeps its place after.
+	var nums []int
 	at := map[string]int{}
 	for k, id := range paneOrder(s) {
 		at[id] = k
@@ -166,9 +140,6 @@ func (a *App) shellPanes(s *proto.Session) ([]*proto.Pane, []string) {
 	if len(panes) == 0 {
 		return nil, nil
 	}
-	// Panes that would read the same, as three shells, get a detail:
-	// their folder within the session's, else their number, as the
-	// palette's Ctrl+B 1, 2, 3 (council round 5, visual M2).
 	h := a.hostOf(s.ID)
 	details := make([]string, len(panes))
 	seen := map[string]int{}
@@ -181,19 +152,12 @@ func (a *App) shellPanes(s *proto.Session) ([]*proto.Pane, []string) {
 			if details[k] != "" {
 				details[k] += " · "
 			}
-			// The number alone said nothing (QM-005): it is the pane's
-			// number, as Ctrl+B and the palette count them.
 			details[k] += locales.SidebarPaneNumber(strconv.Itoa(nums[k]))
 		}
 	}
 	return panes, details
 }
 
-// railRows lists a session's panes under it, the agents' and the shells',
-// in one list in the order the tiles show them, left to right and top
-// down: an agent's row is not put after every shell (Mac round 4, feel
-// S3). A click goes to the pane, or for an agent to its place in the
-// agents view.
 func (a *App) railRows(c *ui.Context, pal *palette, s *proto.Session) {
 	defer a.minimizedRows(c, pal, s)
 	agents := a.sessionAgents(s, a.sbNeeds)
@@ -227,12 +191,8 @@ func (a *App) railRows(c *ui.Context, pal *palette, s *proto.Session) {
 	})
 }
 
-// sbRailMax is how many rows a session lists under it before a row that
-// says how many more.
 const sbRailMax = sbPanesMax + sbAgentsMax
 
-// paneRank is each pane's place in the order the tiles show them; a pane
-// the layout does not hold, and the session's other panes, come after.
 func paneRank(s *proto.Session) map[string]int {
 	at := map[string]int{}
 	for k, id := range paneOrder(s) {
@@ -254,10 +214,6 @@ func paneRank(s *proto.Session) map[string]int {
 	return at
 }
 
-// paneFolder is a pane's folder within its session's, as "docs" or
-// "src/api", "" for the session's own; a folder outside it goes by its
-// last name, and the home folder of h is "~", as the header and the TUI
-// name it.
 func paneFolder(s *proto.Session, p *proto.Pane, h *host) string {
 	d, root := p.WorkDir(), s.WorkDir()
 	if d == "" || d == root {
@@ -272,15 +228,7 @@ func paneFolder(s *proto.Session, p *proto.Pane, h *host) string {
 	return proto.DirName(d)
 }
 
-// paneRow is one pane under its session: a mark of its state, what runs
-// in it, and detail, what tells it from the others (paneRows).
 func (a *App) paneRow(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pane, detail string, focused bool, h *host) {
-	// The row keeps the focus where it is, and its press moves the person
-	// into the pane in the press's own event: keys typed right after it
-	// reach the terminal that had the focus, whose owner gives them to the
-	// pane (key_owner.go). Acting on the click, a build later, left them
-	// with no element: a line typed with the click was lost (Mac round 6,
-	// visual S1).
 	row := ui.Row(c.Key("pn-"+p.ID)).Height(sbPaneH).Padding(0, 10, 0, rowInset+4).Gap(8).AlignItems(ui.Center).Radius(rRow).
 		Cursor(ui.CursorPointer).Label(p.PaneName()).KeepFocus()
 	if row.Hovered() {
@@ -324,8 +272,6 @@ func (a *App) paneRow(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pa
 	})
 }
 
-// newSessionRow is New session at the end of the session list, as the
-// TUI rail has it.
 func (a *App) newSessionRow(c *ui.Context, pal *palette) {
 	row := ui.Row(c.Key("rail-new-session")).Height(hControl).Margin(6, 0, 0, 0).Padding(0, 10, 0, rowInset).Gap(8).AlignItems(ui.Center).
 		Radius(rRow).Cursor(ui.CursorPointer).Label(locales.ActionNewSession())
@@ -348,8 +294,6 @@ func (a *App) newSessionRow(c *ui.Context, pal *palette) {
 	})
 }
 
-// filesRow is Files in the sidebar: the shown session's folder, which a
-// click opens in the Files tab of the right sidebar.
 func (a *App) filesRow(c *ui.Context, pal *palette) {
 	s := a.session(a.selected)
 	if s == nil {
@@ -376,12 +320,6 @@ func (a *App) filesRow(c *ui.Context, pal *palette) {
 	})
 }
 
-// worktreeOrder puts each session in a linked worktree under the session
-// of its repository's main checkout, as the TUI rail nests them, and says
-// which are nested. A linked one with no such session keeps its place.
-//
-// letter names a fan attempt's letter: a fan's attempts sit in its order,
-// A before B, as the agents list has them (council round 5, visual M2).
 func worktreeOrder(in []*proto.Session, letter func(*proto.Session) string) (out []*proto.Session, nested map[string]bool) {
 	mains := map[string]bool{}
 	for _, s := range in {
@@ -409,8 +347,6 @@ func worktreeOrder(in []*proto.Session, letter func(*proto.Session) string) (out
 	}
 	nested = map[string]bool{}
 	out = make([]*proto.Session, 0, len(in))
-	// Each repository's linked sessions follow its first main session, as
-	// in the TUI rail.
 	first := map[string]int{}
 	for i, s := range in {
 		if k := s.Checkout; k != nil && !k.Linked {
@@ -434,9 +370,6 @@ func worktreeOrder(in []*proto.Session, letter func(*proto.Session) string) (out
 	return out, nested
 }
 
-// enterPane moves the person into pane of session sid, as a click on its
-// row: the session shows, the pane has the focus, and the keys go there
-// through the owner.
 func (a *App) enterPane(sid, pane string) {
 	if a.selected != sid {
 		a.selectSession(sid)
@@ -447,11 +380,6 @@ func (a *App) enterPane(sid, pane string) {
 	}
 }
 
-// minimizedRows is the shown workspace's minimized panes under a session's
-// rows: a row that says how many, folded until the person opens it, and
-// under it each pane by name in the order they were minimized, the TUI
-// dock's order, which the restore digits count in. A click on a pane
-// restores it and moves the focus to it. The fold is kept in prefs.
 func (a *App) minimizedRows(c *ui.Context, pal *palette, s *proto.Session) {
 	if len(s.Minimized) == 0 {
 		return
@@ -502,8 +430,6 @@ func (a *App) minimizedRows(c *ui.Context, pal *palette, s *proto.Session) {
 			ui.Textf(c, "%d", i+1).FontSize(fsSmall).TextColor(pal.textFaint).FontFeatures("tnum").Shrink(0)
 			oneLine(c, p.PaneName(), fsSmall, wMedium).TextColor(pal.textMuted)
 			ui.Spacer(c)
-			// The folder as a pane row writes it: within the session's, or ~,
-			// and none for the session's own.
 			if d := paneFolder(s, p, h); d != "" {
 				ui.Text(c, d).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine().Ellipsis("…").MinWidth(0).Shrink(2).MaxWidth(110)
 			}
@@ -511,8 +437,6 @@ func (a *App) minimizedRows(c *ui.Context, pal *palette, s *proto.Session) {
 	}
 }
 
-// restorePane restores minimized pane pid of session sid and focuses it,
-// through the daemon's arrange op.
 func (a *App) restorePane(sid, pid string) {
 	s := a.session(sid)
 	if s == nil {

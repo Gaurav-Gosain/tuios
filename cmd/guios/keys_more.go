@@ -16,20 +16,11 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// The last tuios prefix keys guios runs: e (the sidebar takes the keys), u
-// (the copies between machines), Z (calm mode) and D (the debug card).
-
-// --- e: the sidebar takes the keyboard, as the TUI's rail does.
-
-// sidebarKeys is the sidebar's keyboard mode: a cursor over the sessions
-// that the rail's keymap moves ([keybindings.sidebar]).
 type sidebarKeys struct {
 	on     bool
-	cursor string // the session under the cursor
+	cursor string
 }
 
-// exploreSidebar gives the sidebar the keyboard, or gives it back to the
-// pane: the prefix and e.
 func (a *App) exploreSidebar() {
 	if a.sb.on {
 		a.leaveSidebar()
@@ -46,8 +37,6 @@ func (a *App) leaveSidebar() {
 	a.defer_(a.focusTerminal)
 }
 
-// sidebarKey takes a key in the sidebar's keyboard mode, as the keymap
-// spells it.
 func (a *App) sidebarKey(k string) {
 	ids := a.visibleOrder()
 	if len(ids) == 0 {
@@ -106,8 +95,6 @@ func (a *App) sidebarKey(k string) {
 	a.sb.cursor = ids[min(i, len(ids)-1)]
 }
 
-// sidebarKeysView is the element that holds the keyboard while the sidebar
-// has it.
 func (a *App) sidebarKeysView(c *ui.Context) {
 	if !a.sb.on {
 		return
@@ -134,10 +121,6 @@ func (a *App) sidebarKeysView(c *ui.Context) {
 	box.TextCaret(ui.Rect{})
 }
 
-// --- u: the copies between machines.
-
-// transfersPanel is the panel of every copy (the prefix and u). The
-// sidebar's Transfers section shows three.
 type transfersPanel struct {
 	open   bool
 	scroll ui.ScrollState
@@ -152,7 +135,6 @@ func (a *App) transfersView(c *ui.Context, pal *palette) {
 		dialogMotion(backdrop, panel, pal.overlay)
 		backdrop.Justify(ui.Start).Padding(84, 0, 0, 0)
 		floating(panel.Width(520).MaxHeight(520).Padding(16).Gap(6).Radius(rSheet).Background(pal.popover), pal).Label(locales.TransfersTitle())
-		// Holds the keyboard, so Escape reaches the panel.
 		ui.Box(c.Key("keys")).Width(0).Height(0).Focusable().FocusRing(false).AutoFocus()
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, locales.TransfersTitle()).FontSize(15).FontWeight(650).TextColor(pal.text)
@@ -173,13 +155,8 @@ func (a *App) transfersView(c *ui.Context, pal *palette) {
 	}
 }
 
-// --- Z: calm mode, as the TUI's (internal/app/calm.go): nothing moves or
-// blinks, and only what needs the user notifies. guios holds the other
-// notifications and says how many when calm goes off.
-
 func (a *App) toggleCalm() {
 	a.calm = !a.calm
-	// The cursor's blink is the terminal's: they attach again with it.
 	for id := range a.terms {
 		a.dropTerm(id)
 	}
@@ -196,15 +173,11 @@ func (a *App) toggleCalm() {
 	a.calmHeld = 0
 }
 
-// --- D: the debug card: frame times, wakeups, memory, terminals.
-
-// debugCard is what the card measures. Its numbers are sampled once a
-// second while it shows, and nothing runs while it does not.
 type debugCard struct {
 	on      bool
-	frames  []time.Duration // the last frames' build times
-	count   int             // frames since the last sample
-	last    time.Time       // the last sample
+	frames  []time.Duration
+	count   int
+	last    time.Time
 	fps     float64
 	wakeups float64
 	ctx     int64
@@ -212,7 +185,6 @@ type debugCard struct {
 	gor     int
 }
 
-// debugFrame records one frame's build time.
 func (a *App) debugFrame(d time.Duration) {
 	g := &a.dbg
 	if !g.on {
@@ -225,8 +197,6 @@ func (a *App) debugFrame(d time.Duration) {
 	}
 }
 
-// ctxSwitches is the process's context switches, all its threads': its
-// wakeups.
 func ctxSwitches() int64 {
 	tasks, err := os.ReadDir("/proc/self/task")
 	if err != nil {

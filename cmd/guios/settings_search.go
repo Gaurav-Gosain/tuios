@@ -11,15 +11,10 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// searchEntry is a setting the Settings window's search finds: its page,
-// its label as its row shows it, and words that find it besides, as its
-// key in the configuration file.
 type searchEntry struct {
 	page, label, words string
 }
 
-// settingsIndex is the settings the search finds, labelled in the
-// language the app shows, as their rows are.
 func settingsIndex() []searchEntry {
 	entries := []searchEntry{
 		{"general", locales.SetNewSessionsStartIn(), "new-session-directory folder current project home tab"},
@@ -93,8 +88,6 @@ func settingsIndex() []searchEntry {
 	return entries
 }
 
-// searchEntries are the index and the actions, which the keyboard page
-// lists, with the shortcuts they have.
 func searchEntries(shortcuts map[string]string) []searchEntry {
 	out := settingsIndex()
 	for _, act := range actions.All {
@@ -105,8 +98,6 @@ func searchEntries(shortcuts map[string]string) []searchEntry {
 	return out
 }
 
-// actionWords find actions besides their titles: what one looks for an
-// action by when its title doesn't say it.
 var actionWords = map[string]string{
 	"settings.open":       "preferences options config configure",
 	"cli.install":         "kero command line shell path terminal",
@@ -150,7 +141,6 @@ var actionWords = map[string]string{
 	"text.reset":          "zoom reset font size default text",
 }
 
-// pageWords find Settings' pages in the palette besides their titles.
 var pageWords = map[string]string{
 	"general":       "preferences startup",
 	"appearance":    "theme color dark light font look",
@@ -164,7 +154,6 @@ var pageWords = map[string]string{
 	"advanced":      "config file daemon kerod log reset",
 }
 
-// matches reports whether every word of a query is in a text.
 func matches(text string, terms []string) bool {
 	text = strings.ToLower(text)
 	for _, t := range terms {
@@ -175,9 +164,6 @@ func matches(text string, terms []string) bool {
 	return len(terms) > 0
 }
 
-// searchResults returns what a query finds, by page: the labels of the
-// settings it finds, an empty list for a page whose title it is, and
-// nothing for the others. It returns nil for an empty query.
 func searchResults(query string, shortcuts map[string]string) map[string][]string {
 	terms := strings.Fields(strings.ToLower(query))
 	if len(terms) == 0 {
@@ -197,17 +183,11 @@ func searchResults(query string, shortcuts map[string]string) map[string][]strin
 	return out
 }
 
-// The search's finds on the page shown, by label, which settingRow and
-// settingsGroup highlight as they build; nil while not searching. The
-// Settings window is the only view that builds them, and sets these
-// before it does.
 var (
 	searchHits   map[string]bool
-	searchReveal string // the find to scroll to, in this build only
+	searchReveal string
 )
 
-// searchHighlight marks a find of the search behind el, a row or a
-// title, as a tint wider than it by dx on each side, and taller by dy.
 func searchHighlight(c *ui.Context, el ui.Element, label string, pal *palette, dx, dy float32) {
 	hit := searchHits[label]
 	t := el.Animate("hit", b2f(hit), dArrive)

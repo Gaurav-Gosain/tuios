@@ -14,8 +14,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// run runs one of the app's actions, from a menu, a key or the palette,
-// on the main thread.
 func (a *App) run(id string, args map[string]string) {
 	s := a.session(a.selected)
 	switch id {
@@ -53,8 +51,6 @@ func (a *App) run(id string, args map[string]string) {
 	case "agents.toggle":
 		a.toggleCockpit()
 	case "agents.new":
-		// On the board, with a card selected, the agent starts on the
-		// card, as n did.
 		if b := a.ck.tabs.board; a.ck.open && a.ck.view == viewBoard && b != nil {
 			if t, ok := b.card(b.sel); ok {
 				a.newAgentFor(t)
@@ -77,7 +73,6 @@ func (a *App) run(id string, args map[string]string) {
 	case "session.close":
 		a.closeSession(a.selected, true)
 	case "find.open":
-		// In the viewer, its file's find bar, or its diff's.
 		if v := a.viewOf(s); a.side.focused && v != nil {
 			if v.kind == sideFiles && v.file != nil && v.file.st != nil {
 				v.file.st.Find("")
@@ -94,8 +89,6 @@ func (a *App) run(id string, args map[string]string) {
 	case "find.previous":
 		a.findStep(true)
 	case "pane.new":
-		// As the TUI's new window: the focused pane splits on the side
-		// the layout picks.
 		if s == nil {
 			a.run("session.new", args)
 			return
@@ -184,22 +177,17 @@ func (a *App) run(id string, args map[string]string) {
 	}
 }
 
-// item is a menu item running an action, with the user's shortcut.
 func (a *App) item(id string) *mygo.MenuItem {
 	act, _ := actions.Find(id)
 	return &mygo.MenuItem{
 		Label:       actionTitle(id),
 		Accelerator: a.accelerator(act),
 		Click: func(*mygo.MenuItem, *mygo.Window) {
-			// Closing is the window's in front: Settings closes itself.
 			if (id == "pane.close" || id == "session.close") && a.setWin != nil && mygo.FocusedWindow() == a.setWin {
 				a.setWin.Close()
 				return
 			}
 			if fastActions[id] && a.win != nil {
-				// GTK runs the item on the main thread: the action goes
-				// at once, not through the main loop's queue, which
-				// held it about 11 ms past the key's frame.
 				a.run(id, nil)
 				a.win.Invalidate()
 				return
@@ -209,8 +197,6 @@ func (a *App) item(id string) *mygo.MenuItem {
 	}
 }
 
-// fastActions are the actions whose first frame the person waits for:
-// the sidebar and the workspaces. Their menu items run them at once.
 var fastActions = func() map[string]bool {
 	m := map[string]bool{"sidebar.toggle": true, "workspace.next": true, "workspace.previous": true}
 	for n := 1; n <= 9; n++ {
@@ -219,8 +205,6 @@ var fastActions = func() map[string]bool {
 	return m
 }()
 
-// actionTitles are the actions' titles in the language the app shows;
-// an Action's Title stays English, for `kero actions`.
 var actionTitles = map[string]func() string{
 	"settings.open":           locales.ActionSettings,
 	"cli.install":             locales.ActionInstallCli,
@@ -301,8 +285,6 @@ func init() {
 	}
 }
 
-// actionTitle is an action's title as the menus, the palette and
-// Settings show it.
 func actionTitle(id string) string {
 	if t, ok := actionTitles[id]; ok {
 		return t()
@@ -311,9 +293,6 @@ func actionTitle(id string) string {
 	return act.Title
 }
 
-// accelerator is an action's shortcut in the menus: none while the user
-// types a new one in Settings, and none of a global one, which the system
-// takes before the menus.
 func (a *App) accelerator(act actions.Action) string {
 	if a.ss.recording != "" || act.Global {
 		return ""
@@ -321,8 +300,6 @@ func (a *App) accelerator(act actions.Action) string {
 	return actions.Keys(act, a.set.Shortcuts)
 }
 
-// items returns the items of a menu's actions, in their order, with
-// separators where the groups change.
 func (a *App) items(menu string, groups ...[]string) []*mygo.MenuItem {
 	var out []*mygo.MenuItem
 	for i, g := range groups {
@@ -341,8 +318,6 @@ func (a *App) menu() *mygo.Menu {
 		mygo.Separator(), {Role: mygo.RoleHide}, {Role: mygo.RoleHideOthers}, {Role: mygo.RoleUnhide}, mygo.Separator(),
 		{Label: locales.MenuQuitApp(mygo.App.Name()), Accelerator: quitKeys, ToolTip: locales.MenuQuitTip(), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
 		a.item("app.quitAll")}
-	// The app menu is macOS's: MyGo leaves it out elsewhere, with its items'
-	// shortcuts, so they go in a menu of Kero's there, without macOS's own.
 	kero := &mygo.MenuItem{Role: mygo.RoleAppMenu, Submenu: appMenu}
 	if runtime.GOOS != "darwin" {
 		kero = &mygo.MenuItem{Label: "guios", Submenu: []*mygo.MenuItem{a.item("settings.open"), a.item("cli.install"), mygo.Separator(),
@@ -361,7 +336,6 @@ func (a *App) menu() *mygo.Menu {
 			[]string{"palette.open", "conversation.resume", "session.attention", "agents.toggle", "agents.new", "session.next", "session.previous"},
 			[]string{"session.rename", "pane.restart"},
 			[]string{"pane.close", "session.close"})},
-		// The Edit menu's own items, then finding.
 		{Role: mygo.RoleEditMenu, Submenu: append([]*mygo.MenuItem{{Role: mygo.RoleUndo}, {Role: mygo.RoleRedo}, mygo.Separator(),
 			{Role: mygo.RoleCut}, {Role: mygo.RoleCopy}, {Role: mygo.RolePaste}, {Role: mygo.RoleSelectAll}, mygo.Separator()},
 			a.items("Edit", []string{"find.open", "find.next", "find.previous"})...)},
@@ -377,13 +351,10 @@ func (a *App) menu() *mygo.Menu {
 	})
 }
 
-// layoutModes are the layout actions' modes, as the client names them.
 var layoutModes = map[string]string{
 	"layout.bsp": "bsp", "layout.master": "master-stack", "layout.scrolling": "scrolling", "layout.floating": "floating",
 }
 
-// layoutMenu is the Layout menu: the four layouts, then what each one
-// can change, in submenus by layout.
 func (a *App) layoutMenu() []*mygo.MenuItem {
 	items := a.items("Layout",
 		[]string{"layout.bsp", "layout.master", "layout.scrolling", "layout.floating", "layout.next", "layout.tiling"},
@@ -398,8 +369,6 @@ func (a *App) layoutMenu() []*mygo.MenuItem {
 			[]string{"layout.snap.left", "layout.snap.right", "layout.snap.full", "layout.snap.unsnap"})})
 }
 
-// workspaceMenu is the Workspace menu: next, previous and new, each
-// workspace, and moving the pane to one.
 func (a *App) workspaceMenu() []*mygo.MenuItem {
 	var show, move []string
 	for n := 1; n <= 9; n++ {
@@ -410,13 +379,11 @@ func (a *App) workspaceMenu() []*mygo.MenuItem {
 	return append(items, mygo.Separator(), &mygo.MenuItem{Label: locales.MenuMovePaneToWorkspace(), Submenu: a.items("Workspace", move)})
 }
 
-// keys is an action's shortcut as the menus show it, "" when it has none.
 func (a *App) keys(id string) string {
 	act, _ := actions.Find(id)
 	return actions.Glyphs(actions.Keys(act, a.set.Shortcuts))
 }
 
-// tip is a button's tooltip: what it does, with its action's shortcut.
 func (a *App) tip(title, id string) string {
 	if k := a.keys(id); k != "" {
 		return title + " (" + k + ")"
@@ -424,7 +391,6 @@ func (a *App) tip(title, id string) string {
 	return title
 }
 
-// menuShortcut shows an action's shortcut by a context menu's item.
 func (a *App) menuShortcut(it *ui.MenuItem, id string) *ui.MenuItem {
 	act, _ := actions.Find(id)
 	parts := strings.Split(actions.Keys(act, a.set.Shortcuts), "+")
@@ -451,7 +417,6 @@ func (a *App) menuShortcut(it *ui.MenuItem, id string) *ui.MenuItem {
 	return it
 }
 
-// quitKeys quits the app: Control+Q is the terminal's on Windows and Linux.
 var quitKeys = func() string {
 	if runtime.GOOS == "darwin" {
 		return "CmdOrCtrl+Q"

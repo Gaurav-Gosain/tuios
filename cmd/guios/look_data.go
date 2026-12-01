@@ -18,13 +18,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// Tables, JSON trees, archives, hex dumps, fonts and the details of a file.
-// Each is parsed off the UI thread, and each list builds only the rows in
-// view, so a table of half a million rows scrolls as one of ten.
-
-// --- tables ---
-
-// lookTable is a CSV or TSV file's state.
 type lookTable struct {
 	data *preview.TableData
 	err  string
@@ -62,7 +55,6 @@ func (a *App) startTable(l *fileLook) {
 				if d.Numeric[i] {
 					align = ui.End
 				}
-				// The header is bolder than the cells: its runes take more.
 				w := min(max(float32(d.Width[i])*7.4+24, float32(len([]rune(title)))*8.2+30, 56), 360)
 				t.cols = append(t.cols, ui.TableColumn{Title: title, ID: itoa(i), Width: w, MinWidth: 40, Align: align})
 			}
@@ -105,7 +97,6 @@ func (a *App) tableView(c *ui.Context, pal *palette, l *fileLook) {
 	})
 }
 
-// oneLineText joins a cell's lines with spaces.
 func oneLineText(s string) string {
 	if strings.ContainsAny(s, "\n\r\t") {
 		return strings.Join(strings.Fields(s), " ")
@@ -113,9 +104,6 @@ func oneLineText(s string) string {
 	return s
 }
 
-// --- JSON ---
-
-// lookJSON is a JSON file's tree.
 type lookJSON struct {
 	tree  *preview.JSONTree
 	err   string
@@ -142,7 +130,6 @@ func (a *App) startJSON(l *fileLook) {
 			}
 			j.tree = t
 			l.mark("parsed " + itoa(len(t.Nodes)) + " nodes")
-			// The root and its children open, as a reader looks first.
 			j.state.Open.Add(0)
 			for _, k := range j.children(0) {
 				if len(j.children(k)) <= 50 {
@@ -153,7 +140,6 @@ func (a *App) startJSON(l *fileLook) {
 	}()
 }
 
-// children are a node's children, kept once asked.
 func (j *lookJSON) children(i int32) []int32 {
 	if k, ok := j.kids[i]; ok {
 		return k
@@ -213,9 +199,6 @@ func (a *App) jsonView(c *ui.Context, pal *palette, l *fileLook) {
 	})
 }
 
-// --- archives ---
-
-// lookArchive is an archive's listing, as a tree of its folders.
 type lookArchive struct {
 	entries  []preview.ArchiveEntry
 	capped   bool
@@ -239,8 +222,6 @@ func (a *App) startArchive(l *fileLook) {
 		kids, sizes, dirs := map[string][]string{}, map[string]int64{}, map[string]bool{}
 		var unpacked int64
 		if err == nil {
-			// An archive need not name its folders: a folder is added the
-			// first time something is in it.
 			seen := map[string]bool{"": true}
 			var addDir func(d string)
 			addDir = func(d string) {
@@ -300,7 +281,6 @@ func (a *App) startArchive(l *fileLook) {
 			}
 			l.mark("listed")
 			ar.entries, ar.capped, ar.kids, ar.sizes, ar.dirs, ar.unpacked = entries, capped, kids, sizes, dirs, unpacked
-			// One folder at the top, as most archives hold, opens.
 			if top := kids[""]; len(top) == 1 && dirs[top[0]] {
 				ar.state.Open.Add(top[0])
 			}
@@ -348,13 +328,8 @@ func (a *App) archiveView(c *ui.Context, pal *palette, l *fileLook) {
 	})
 }
 
-// --- hex ---
-
-// hexBlock is the bytes a block of the hex view reads at once.
 const hexBlock = 64 << 10
 
-// lookHex is a file's bytes as a hex dump: rows of 16, read a block at a
-// time as they show, a few blocks kept.
 type lookHex struct {
 	path  string
 	size  int64
@@ -365,8 +340,7 @@ type lookHex struct {
 	order []int64
 	asked map[int64]bool
 	shown [2]int
-	// per is the bytes a row shows: 16, or 8 in a narrow viewer.
-	per int
+	per   int
 }
 
 func (a *App) startHex(l *fileLook) {
@@ -390,8 +364,6 @@ func (h *lookHex) close() {
 func (h *lookHex) first() int { return h.shown[0] }
 func (h *lookHex) rows() int  { return max(h.shown[1]-h.shown[0], 1) }
 
-// hexRow is the bytes of row i, and whether they are read; a block not yet
-// read is read on a goroutine.
 func (a *App) hexRow(h *lookHex, i int) ([]byte, bool) {
 	off := int64(i) * int64(h.per)
 	blk := off / hexBlock * hexBlock
@@ -436,8 +408,6 @@ func (a *App) hexView(c *ui.Context, pal *palette, l *fileLook) {
 	}
 	mono := a.termFamily()
 	col := ui.Column(c.Key("hex")).Grow(1).MinHeight(0).AlignItems(ui.Stretch)
-	// Sixteen bytes a row where they fit, eight where they do not: a row
-	// of 16 is 76 characters of the code font.
 	if w := col.Bounds().W; w > 0 {
 		per := 16
 		if w < 76*7.6+40 {
@@ -488,10 +458,6 @@ func (a *App) hexView(c *ui.Context, pal *palette, l *fileLook) {
 	})
 }
 
-// --- details ---
-
-// detailsView is what the file is: its size, its dates, its permissions,
-// and what was read of it.
 func (a *App) detailsView(c *ui.Context, pal *palette, l *fileLook) {
 	rows := [][2]string{
 		{locales.LookFactName(), l.name},
@@ -540,9 +506,6 @@ func (a *App) detailsView(c *ui.Context, pal *palette, l *fileLook) {
 	})
 }
 
-// --- fonts ---
-
-// lookFont is a font file's specimen, drawn for the viewer's width.
 type lookFont struct {
 	ff      *preview.FontFile
 	err     string
@@ -551,7 +514,7 @@ type lookFont struct {
 	bmScale float32
 	bmDark  bool
 	drawing bool
-	size    float32 // the specimen's zoom, 0 for 1
+	size    float32
 	scroll  ui.ScrollState
 	viewH   float32
 	widthIn float32
@@ -645,8 +608,6 @@ func (a *App) fontView(c *ui.Context, pal *palette, l *fileLook) {
 	})
 }
 
-// fontWant draws the specimen again for a new width, scale or theme, on a
-// goroutine.
 func (a *App) fontWant(l *fileLook, pal *palette, widthPx int, scale float32) {
 	fo := l.font
 	if widthPx <= 0 || fo.drawing {

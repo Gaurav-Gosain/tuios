@@ -12,49 +12,21 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
-// End grids (Mac round 6, a pane split from the CLI). A terminal tells the
-// daemon its size only from a built frame: the view lays out its grid and
-// asks (MyGo, viewResize). A window that builds no frame, as one occluded
-// while an agent splits a pane, left the new pane at the daemon's own
-// layout size (18x6); one lone frame, the first of the split's move, left
-// it at the move's first width (2 columns), which the lease hold then sent.
-// A program that starts there lays out wrong until the person looks.
-//
-// guios knows the tiles' end boxes without a frame: the layout's fractions
-// of the tiles' area. With what a frame at rest taught it (the scale, the
-// cell in pixels, the chrome of a card around its terminal), it turns each
-// end box into the grid MyGo will lay out, and sends that as soon as the
-// box is known: on a state push, and in the first frame of a move. A frame
-// at rest still asks for its own grid, and wins.
-
-// leaseMath is what turns a tile's box into a terminal's grid.
 type leaseMath struct {
-	scale float32
-	// inset is a card's box less its terminal's, by the kind of tile
-	// (tileKind): the header, and the edges a card keeps by the window's.
-	inset map[[3]bool][2]float32
-	// area is each session's tiles area, the gaps in (ew, eh), and right
-	// whether its tiles reach the window's right edge, as the last frame
-	// laid them out.
-	area  map[string][2]float64
-	right map[string]bool
-	// sent is the last set of end grids sent for each session.
-	sent map[string]string
-	// pending are end grids of panes with no stream yet, sent on attach.
-	pending map[string][2]int
-	// restBefore says the last frame laid the tiles out at rest, so the
-	// terminals' bounds it left are the ones a frame at rest shows.
+	scale      float32
+	inset      map[[3]bool][2]float32
+	area       map[string][2]float64
+	right      map[string]bool
+	sent       map[string]string
+	pending    map[string][2]int
 	restBefore bool
 }
 
-// cellPx is the terminals' cell in pixels, as the last ask gave it.
 var cellPx struct {
 	mu   sync.Mutex
 	w, h int
 }
 
-// tilesMoving tells the asks made while the tiles move from those of a
-// frame at rest (flushLeases). The asks come on the terminals' goroutines.
 var tilesMoving atomic.Bool
 
 func noteCell(w, h int) {
@@ -66,23 +38,17 @@ func noteCell(w, h int) {
 	cellPx.mu.Unlock()
 }
 
-// tileKind is what a card's chrome depends on: whether it is at the top,
-// at the left and at the window's right edge.
 func tileKind(t frac, right bool) [3]bool {
 	const eps = 1e-6
 	return [3]bool{t.y < eps, t.x < eps, t.x+t.w > 1-eps && right}
 }
 
-// tileBox is the card's box for t in an area of ew x eh, as tiled places it.
 func tileBox(t frac, ew, eh float64) (w, h float32) {
 	x0, y0 := math.Round(t.x*ew), math.Round(t.y*eh)
 	x1, y1 := math.Round((t.x+t.w)*ew-paneGap), math.Round((t.y+t.h)*eh-paneGap)
 	return float32(max(x1-x0, 0)), float32(max(y1-y0, 0))
 }
 
-// gridFor is the grid MyGo lays out for a terminal box of w x h DIPs
-// (plugins/terminal paint.go, view.layout), and false while what it needs
-// is not known.
 func (m *leaseMath) gridFor(w, h float32) (cols, rows int, ok bool) {
 	cellPx.mu.Lock()
 	cw, ch := cellPx.w, cellPx.h
@@ -98,8 +64,6 @@ func (m *leaseMath) gridFor(w, h float32) (cols, rows int, ok bool) {
 	return cols, rows, true
 }
 
-// learnTiles notes, in a frame at rest, the chrome of each tiled card
-// around its terminal, and the tiles' area.
 func (a *App) learnTiles(c *ui.Context, sid string, target map[string]frac, ew, eh float64, right bool) {
 	m := &a.lease
 	if m.area == nil {
@@ -119,8 +83,6 @@ func (a *App) learnTiles(c *ui.Context, sid string, target map[string]frac, ew, 
 	}
 }
 
-// sendEndGrids sends the end grid of each pane of target, laid out in an
-// area of ew x eh, once for each set of them.
 func (a *App) sendEndGrids(sid string, target map[string]frac, ew, eh float64, right bool) {
 	m := &a.lease
 	if len(m.inset) == 0 {
@@ -165,7 +127,6 @@ func (a *App) sendEndGrids(sid string, target map[string]frac, ew, eh float64, r
 	}
 }
 
-// endLease sends pane id's end grid, or keeps it for its attach.
 func (a *App) endLease(id string, cols, rows int) {
 	if e := a.terms[id]; e != nil && e.gate != nil {
 		e.gate.sendEnd(cols, rows)
@@ -177,7 +138,6 @@ func (a *App) endLease(id string, cols, rows int) {
 	a.lease.pending[id] = [2]int{cols, rows}
 }
 
-// attachedEnd sends the end grid kept for a pane whose stream just came.
 func (a *App) attachedEnd(id string, g *gated) {
 	if p, ok := a.lease.pending[id]; ok {
 		delete(a.lease.pending, id)
@@ -185,8 +145,6 @@ func (a *App) attachedEnd(id string, g *gated) {
 	}
 }
 
-// stateEndGrids lays out the shown session's tiles from a state, with the
-// last frame's area, and sends their end grids: no frame needed.
 func (a *App) stateEndGrids(s *proto.Session) {
 	m := &a.lease
 	if s == nil || s.ID != a.selected {
@@ -218,12 +176,8 @@ func (a *App) stateEndGrids(s *proto.Session) {
 	}
 }
 
-// endGridFresh is how long an end grid stands in for the asks held while
-// the tiles move (flushLeases).
 const endGridFresh = 2 * time.Second
 
-// sendEnd sends cols x rows as the pane's end grid, with the cell the
-// terminals last asked with.
 func (g *gated) sendEnd(cols, rows int) {
 	cellPx.mu.Lock()
 	cw, ch := cellPx.w, cellPx.h
@@ -235,14 +189,12 @@ func (g *gated) sendEnd(cols, rows int) {
 	_ = g.send(l)
 }
 
-// endFor is the pane's end grid while it is fresh.
 func (g *gated) endFor() ([4]int, bool) {
 	g.lmu.Lock()
 	defer g.lmu.Unlock()
 	return g.end, !g.endAt.IsZero() && time.Since(g.endAt) < endGridFresh
 }
 
-// send asks the daemon for l, unless it was the last size asked.
 func (g *gated) send(l [4]int) error {
 	g.lmu.Lock()
 	if g.lastSent == l {

@@ -11,13 +11,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// Saved layouts, the Layout menu's Save layout… and Load layout…: the
-// daemon's layout-template verb, so a layout is a file of the daemon's
-// machine, the one the TUI's picker lists for the same session. A save
-// keeps the workspace's panes, their names, folders and splits; a load puts
-// them back, opening the panes it lacks.
-
-// saveLayout asks for a name and saves the shown workspace under it.
 func (a *App) saveLayout() {
 	s := a.session(a.selected)
 	if s == nil {
@@ -41,8 +34,6 @@ func (a *App) saveLayout() {
 		}})
 }
 
-// openLayouts lists the saved layouts in the palette, each with its panes
-// and when it was saved; a row loads its layout, and its menu deletes it.
 func (a *App) openLayouts() {
 	s := a.session(a.selected)
 	if s == nil {
@@ -73,7 +64,6 @@ func (a *App) openLayouts() {
 	}()
 }
 
-// layoutItems are the palette's rows for the layouts ls of session sid.
 func (a *App) layoutItems(sid string, ls []proto.SavedLayout) []paletteItem {
 	now := time.Now()
 	items := make([]paletteItem, 0, len(ls))
@@ -99,7 +89,6 @@ func (a *App) layoutItems(sid string, ls []proto.SavedLayout) []paletteItem {
 	return items
 }
 
-// loadLayout loads the layout called name on the shown workspace of sid.
 func (a *App) loadLayout(sid, name string) {
 	a.call(sid, "layout.load", proto.LayoutTemplateParams{Session: sid, Name: name}, func(err error) {
 		if err != nil {
@@ -110,8 +99,6 @@ func (a *App) loadLayout(sid, name string) {
 	})
 }
 
-// deleteLayout asks, then deletes the layout called name and lists the
-// layouts again.
 func (a *App) deleteLayout(sid, name string) {
 	a.confirm = &confirmation{open: true, title: locales.ConfirmDeleteLayout(name), detail: locales.ConfirmDeleteLayoutDetail(),
 		action: locales.LayoutDelete(), destroy: true,

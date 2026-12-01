@@ -22,58 +22,29 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// tuios keys: the TUI's prefix key and its menus, in guios. The keymap is
-// tuios's own: config.toml read through internal/config, the registry and
-// the which-key tables the TUI reads, so a key the user rebinds there is
-// rebound here too. An action runs on guios's own path where it has one
-// (split, close, focus, workspaces), else as `tuios run-command` on the
-// session, which the TUI runs when one shows the session.
-//
-// A key reaches the state machine two ways. Keys with a modifier, and keys
-// that type no text (Escape, Tab, the arrows), come as key presses through
-// the terminal's OnKey, on the main thread. Keys that type text come on
-// Linux as text alone, which OnKey never sees: the terminal writes it to
-// its connection, and gated.Write hands it here while the prefix is armed.
-// Both paths step the same locked state, in the order the keys came.
-
-// repeatWindow is how long the prefix stays armed after an action that
-// repeats, as the TUI's prefix_repeat_time default.
 const repeatWindow = config.PrefixRepeatTimeDefault * time.Millisecond
 
-// whichKeyDelay is how long after the prefix the menu shows, as the TUI's
-// which_key_delay_ms default: a person who knows the keys never sees it.
 const whichKeyDelay = config.WhichKeyDelayMSDefault * time.Millisecond
 
-// tuiosKeys is the prefix's state and the keymap it reads.
 type tuiosKeys struct {
 	mu       sync.Mutex
 	reg      *config.KeybindRegistry
-	leader   string // the leader key as the registry spells keys, "ctrl+b"
-	literal  []byte // what the leader sends to a program, 0x02 for ctrl+b
+	leader   string
+	literal  []byte
 	whichKey bool
-	path     string // config.toml, and its time when it was read
+	path     string
 	modTime  time.Time
-	// nestExit is the key that leaves nest mode.
 	nestExit string
-	// palette are the command palette's keys (palette_keys.go).
-	palette []keyChord
+	palette  []keyChord
 
-	armed atomic.Bool // read by the terminals' writers
-	// repeat is when the repeat window of an action that stays armed ends
-	// (Unix ns), 0 outside one: until then only such actions take keys.
+	armed  atomic.Bool
 	repeat atomic.Int64
-	menu   string    // "" the leader's menu, else a sub-prefix's
-	since  time.Time // when the prefix was pressed
-	pane   string    // the pane whose terminal took the leader, "" none
-	// card is the which-key card, which takes the keys while no terminal
-	// has them.
-	card ui.Handle
+	menu   string
+	since  time.Time
+	pane   string
+	card   ui.Handle
 }
 
-// loadKeys reads tuios's keymap, again only when config.toml changed. It
-// runs as the app starts, as its window takes the focus and as the prefix
-// is pressed, so a rebind applies with no watcher. Call it on the main
-// thread.
 func (a *App) loadKeys() {
 	tk := &a.tk
 	path, _ := xdg.SearchConfigFile("tuios/config.toml")
@@ -101,8 +72,6 @@ func (a *App) loadKeys() {
 		tk.nestExit = config.DefaultNestExitKey
 	}
 	if tk.reg == nil && cfg.Appearance.Calm != nil {
-		// Calm mode starts as the config says (appearance.calm); the
-		// prefix and Z change it for this run.
 		a.calm = *cfg.Appearance.Calm
 	}
 	tk.palette = append(paletteChords(cfg.Keybindings.Global["command_palette"], false),
@@ -110,8 +79,6 @@ func (a *App) loadKeys() {
 	tk.path, tk.modTime = path, mod
 }
 
-// normKey spells a key as the registry compares it: a single character as
-// it is, a chord in lower case.
 func normKey(k string) string {
 	k = strings.TrimSpace(k)
 	if utf8.RuneCountInString(k) == 1 {
@@ -120,8 +87,6 @@ func normKey(k string) string {
 	return strings.ToLower(k)
 }
 
-// keyBytes is what a key sends to a program: a Control chord its control
-// byte, an Alt chord Escape then the key.
 func keyBytes(k string) []byte {
 	switch {
 	case strings.HasPrefix(k, "ctrl+"):
@@ -149,7 +114,6 @@ func keyBytes(k string) []byte {
 	return nil
 }
 
-// keyNamesTK are the names tuios gives the keys that type no text.
 var keyNamesTK = map[ui.Key]string{
 	ui.KeyEnter: "enter", ui.KeyEscape: "esc", ui.KeyBackspace: "backspace", ui.KeyTab: "tab",
 	ui.KeySpace: "space", ui.KeyDelete: "delete", ui.KeyInsert: "insert", ui.KeyHome: "home",
@@ -157,8 +121,6 @@ var keyNamesTK = map[ui.Key]string{
 	ui.KeyRight: "right", ui.KeyUp: "up", ui.KeyDown: "down",
 }
 
-// usChars are the characters of the keys that type them on a US layout,
-// unshifted and shifted, for a key press that comes without its text.
 var usChars = map[ui.Key][2]string{
 	ui.KeyMinus: {"-", "_"}, ui.KeyEqual: {"=", "+"}, ui.KeyComma: {",", "<"}, ui.KeyPeriod: {".", ">"},
 	ui.KeySlash: {"/", "?"}, ui.KeySemicolon: {";", ":"}, ui.KeyQuote: {"'", "\""},
@@ -168,8 +130,6 @@ var usChars = map[ui.Key][2]string{
 	ui.Key7: {"7", "&"}, ui.Key8: {"8", "*"}, ui.Key9: {"9", "("},
 }
 
-// keyString spells a key press as tuios's keymap does: "ctrl+b", "R",
-// "shift+tab", "|". It reports false for a key it has no name for.
 func keyString(mods ui.Modifiers, key ui.Key) (string, bool) {
 	var base string
 	shift := mods&ui.Shift != 0
@@ -210,9 +170,6 @@ func keyString(mods ui.Modifiers, key ui.Key) (string, bool) {
 	return b.String(), true
 }
 
-// typesText reports whether a key press, with these modifiers, types text
-// that the terminal writes, which then comes to take: a printable key with
-// Shift at most.
 func typesText(mods ui.Modifiers, key ui.Key) bool {
 	if mods&^ui.Shift != 0 {
 		return false
@@ -220,8 +177,6 @@ func typesText(mods ui.Modifiers, key ui.Key) bool {
 	return key >= ui.KeyA && key <= ui.KeyZ || usChars[key] != [2]string{}
 }
 
-// typedKey reads the bytes a terminal writes for one key that typed text,
-// as the keymap spells it.
 func typedKey(p []byte) (string, bool) {
 	r, n := utf8.DecodeRune(p)
 	if n != len(p) || r == utf8.RuneError {
@@ -236,8 +191,6 @@ func typedKey(p []byte) (string, bool) {
 	return string(r), true
 }
 
-// live reports whether the prefix takes keys: armed, and inside the
-// repeat window when in one.
 func (tk *tuiosKeys) live() bool {
 	if !tk.armed.Load() {
 		return false
@@ -250,11 +203,8 @@ func (tk *tuiosKeys) live() bool {
 	return true
 }
 
-// keysOn reports whether tuios keys work: the setting, and a keymap read.
 func (a *App) keysOn() bool { return a.set.TuiosKeys }
 
-// keyDown sees a key press in a pane's terminal before the terminal does.
-// It reports whether the prefix took it.
 func (a *App) keyDown(pane string, mods ui.Modifiers, key ui.Key) bool {
 	if !a.keysOn() {
 		return false
@@ -262,8 +212,6 @@ func (a *App) keyDown(pane string, mods ui.Modifiers, key ui.Key) bool {
 	tk := &a.tk
 	k, ok := keyString(mods, key)
 	if a.nest {
-		// Nest mode: every key goes to the pane, the leader too, until the
-		// key that leaves it, as the TUI's prefix and Enter.
 		if ok && k == tk.nestExit {
 			a.nest = false
 			if a.win != nil {
@@ -285,16 +233,14 @@ func (a *App) keyDown(pane string, mods ui.Modifiers, key ui.Key) bool {
 		return true
 	}
 	if typesText(mods, key) {
-		// Its text comes to gated.Write, which takes it.
 		return false
 	}
 	if !ok {
-		return tk.repeat.Load() == 0 // a key with no name in tuios: swallowed, as the TUI does
+		return tk.repeat.Load() == 0
 	}
 	return a.stepKey(k)
 }
 
-// arm starts the prefix for a pane's terminal, "" for none.
 func (a *App) arm(pane string) {
 	tk := &a.tk
 	tk.mu.Lock()
@@ -307,7 +253,6 @@ func (a *App) arm(pane string) {
 	}
 }
 
-// disarm ends the prefix, wherever it is.
 func (tk *tuiosKeys) disarm() {
 	tk.mu.Lock()
 	tk.armed.Store(false)
@@ -316,9 +261,6 @@ func (tk *tuiosKeys) disarm() {
 	tk.mu.Unlock()
 }
 
-// takeTyped reads text a terminal got while the prefix is armed as the
-// prefix's next key, on the main thread (the terminal's OnText, and the
-// owner's replay). It reports whether it took the text.
 func (a *App) takeTyped(p []byte) bool {
 	if !a.tk.live() {
 		return false
@@ -330,11 +272,8 @@ func (a *App) takeTyped(p []byte) bool {
 	return a.stepKey(k)
 }
 
-// declaredMenuPrefix starts tk.menu while a declared menu is open:
-// "menus.NAME", as the config names the menu's keys.
 const declaredMenuPrefix = config.MenuSectionPrefix
 
-// declaredMenu is the menu called name in the tuios config the keys read.
 func (tk *tuiosKeys) declaredMenu(name string) (config.MenuConfig, bool) {
 	if tk.reg == nil || tk.reg.GetConfig() == nil {
 		return config.MenuConfig{}, false
@@ -342,9 +281,6 @@ func (tk *tuiosKeys) declaredMenu(name string) (config.MenuConfig, bool) {
 	return tk.reg.GetConfig().Keybindings.Menu(name)
 }
 
-// openDeclaredMenu opens the menu name for the next key, as open_menu:NAME
-// on a key of its own does, outside the prefix: the prefix arms in it. A
-// name the config does not declare says so.
 func (a *App) openDeclaredMenu(name string) {
 	tk := &a.tk
 	tk.mu.Lock()
@@ -364,7 +300,6 @@ func (a *App) openDeclaredMenu(name string) {
 	}
 }
 
-// subMenus are the actions that open a sub-prefix, and the menu each opens.
 var subMenus = map[string]string{
 	"prefix_workspace": "workspace",
 	"prefix_window":    "window",
@@ -372,13 +307,6 @@ var subMenus = map[string]string{
 	"prefix_minimize":  "minimize",
 }
 
-// stepKey takes the prefix's next key: it opens a sub-prefix, sends the
-// leader to the pane, runs an action, or cancels. It runs on the main
-// thread, in the event of the key; the action runs on a later turn of it
-// (postAction), and until it ran the owner keeps every key typed after
-// this one (actStart, actDone). It reports whether it took the key: in a
-// repeat window, a key of no repeating action ends the prefix and goes on
-// to the pane.
 func (a *App) stepKey(k string) bool {
 	tk := &a.tk
 	tk.mu.Lock()
@@ -400,13 +328,10 @@ func (a *App) stepKey(k string) bool {
 	case "minimize":
 		action = tk.reg.Action(config.TableMinimizePrefix, k)
 	case "labels":
-		// The panes' labels show: a number goes to that pane.
 		if n, err := strconv.Atoi(k); err == nil && n >= 0 && n <= 9 {
 			action = "prefix_select_" + k
 		}
 	}
-	// A declared menu ([keybindings.menus.NAME], open_menu:NAME): its keys,
-	// and whether it stays open after one runs.
 	sticky := false
 	if declared, ok := strings.CutPrefix(menu, declaredMenuPrefix); ok {
 		action = tk.reg.GetMenuAction(declared, k)
@@ -414,8 +339,6 @@ func (a *App) stepKey(k string) bool {
 			sticky = mc.Sticky
 		}
 	}
-	// A key that opens a declared menu, from the prefix or a menu: the next
-	// key is that menu's.
 	if next, ok := config.MenuNameOf(action); ok {
 		if _, ok := tk.declaredMenu(next); ok {
 			tk.menu, tk.since = declaredMenuPrefix+next, time.Now()
@@ -439,11 +362,7 @@ func (a *App) stepKey(k string) bool {
 	case ok:
 		tk.menu, tk.since = sub, time.Now()
 	case sticky && action != "":
-		// A sticky menu stays open after its key runs, until esc or a key
-		// it does not bind, as tmux's -r: h h h resizes three steps.
 	case repeats:
-		// Stays armed for a moment, so a run of arrows costs one prefix,
-		// as in the TUI.
 		tk.repeat.Store(time.Now().Add(repeatWindow).UnixNano())
 	default:
 		tk.armed.Store(false)
@@ -451,13 +370,9 @@ func (a *App) stepKey(k string) bool {
 	}
 	tk.mu.Unlock()
 	if sticky && action == "" && k != "esc" && k != "ctrl+c" {
-		// A key a sticky menu does not bind closes it and goes on to the
-		// pane, as the TUI passes it, so the letter typed after the
-		// resizes is not lost.
 		return false
 	}
 	if !leaderAgain && (action == "" || subMenus[action] != "") {
-		// A sub-prefix, or a key that cancels: nothing runs later.
 		if a.win != nil {
 			a.win.Invalidate()
 		}
@@ -465,7 +380,6 @@ func (a *App) stepKey(k string) bool {
 	}
 	run := func() {
 		if leaderAgain {
-			// The leader two times sends it to the program, as tmux does.
 			if t := a.termFor(pane); t != nil && len(tk.literal) > 0 {
 				t.Send(tk.literal)
 			}
@@ -474,7 +388,7 @@ func (a *App) stepKey(k string) bool {
 		a.runKeyAction(action)
 	}
 	if a.win == nil {
-		run() // no main loop to post to (tests)
+		run()
 		return true
 	}
 	a.actStart(action)
@@ -486,14 +400,8 @@ func (a *App) stepKey(k string) bool {
 	return true
 }
 
-// postAction runs a prefix action on the main thread, after the key that
-// chose it. The e2e build can hold it (GUIOS_ACTION_DELAY).
 var postAction = func(a *App, fn func()) { a.update(fn) }
 
-// nativeActions are the keymap's actions guios runs on its own path, and
-// daemonActions those it asks the daemon to run (run-command): the TUI
-// runs them when one shows the session. The which-key card lists these
-// alone; the rest are the TUI's own screens (copy mode, tape, scrollback).
 var nativeActions = map[string]bool{
 	"prefix_new_window": true, "window_prefix_new": true,
 	"prefix_close_window": true, "window_prefix_close": true,
@@ -513,7 +421,6 @@ var nativeActions = map[string]bool{
 	"prev_workspace": true, "next_workspace": true,
 	"prefix_workspace": true, "prefix_window": true, "prefix_layout": true, "prefix_minimize": true,
 	"workspace_prefix_cancel": true, "window_prefix_cancel": true, "layout_prefix_cancel": true, "minimize_prefix_cancel": true,
-	// The layouts, which guios lays out with tuios's engine (layoutKeys).
 	"prefix_toggle_tiling": true, "toggle_tiling": true, "window_prefix_tiling": true, "cycle_layout": true,
 	"prefix_rotate_split": true, "rotate_split": true, "prefix_equalize_splits": true, "equalize_splits": true,
 	"window_prefix_float":     true,
@@ -530,7 +437,6 @@ var daemonActions = map[string]bool{
 	"close_workspace": true, "last_workspace": true,
 }
 
-// layoutKeys are the keymap's layout actions as guios's own.
 var layoutKeys = map[string]string{
 	"prefix_toggle_tiling": "layout.tiling", "toggle_tiling": "layout.tiling", "window_prefix_tiling": "layout.tiling",
 	"cycle_layout":        "layout.next",
@@ -546,18 +452,15 @@ var layoutKeys = map[string]string{
 	"snap_fullscreen": "layout.snap.full", "unsnap": "layout.snap.unsnap",
 }
 
-// snapCorners are the corner snaps by their keymap action.
 var snapCorners = map[string]string{
 	"snap_corner_1": "top-left", "snap_corner_2": "top-right", "snap_corner_3": "bottom-left", "snap_corner_4": "bottom-right",
 }
 
-// digitOf is the number a numbered action ends in, as in prefix_select_3.
 func digitOf(action, prefix string) (int, bool) {
 	n, err := strconv.Atoi(strings.TrimPrefix(action, prefix))
 	return n, err == nil && strings.HasPrefix(action, prefix)
 }
 
-// runKeyAction runs a keymap action, on the main thread.
 func (a *App) runKeyAction(action string) {
 	if to, ok := keyAliases[action]; ok {
 		action = to
@@ -574,8 +477,6 @@ func (a *App) runKeyAction(action string) {
 		return
 	}
 	if notInGuios[action] {
-		// A TUI mode or the terminal's mouse: guios has neither, so the
-		// key does nothing, said plainly, not "needs the TUI".
 		a.toast(locales.KeysNotInGuios())
 		return
 	}
@@ -732,7 +633,6 @@ func (a *App) runKeyAction(action string) {
 		a.restartDaemon()
 		return
 	case "reload_config":
-		// guios reads the config again whenever it changes.
 	case "prefix_toggle_spotlight":
 		a.spotlight = !a.spotlight
 	case "prefix_help":
@@ -747,8 +647,6 @@ func (a *App) runKeyAction(action string) {
 	case "prefix_keybinds":
 		a.openSettings("keyboard")
 	case "prefix_toggle_sidebar":
-		// Not on the card: its row there is the TUI's spotlight and other
-		// rail too.
 		a.toggleSidebar()
 	case "prefix_file_search":
 		a.toggleSide(sideFiles)
@@ -757,8 +655,6 @@ func (a *App) runKeyAction(action string) {
 	case "prefix_inbox":
 		a.toggleCockpit()
 		if a.ck.open {
-			// The agents view holds the keys: n there starts an agent,
-			// as the TUI's prefix i then n.
 			return
 		}
 	case "prefix_mail":
@@ -767,7 +663,6 @@ func (a *App) runKeyAction(action string) {
 	case "prefix_next_attention":
 		a.jumpToAttention()
 		if a.ck.open {
-			// It went to a row of the agents view, which holds the keys.
 			return
 		}
 	case "new_workspace":
@@ -782,10 +677,8 @@ func (a *App) runKeyAction(action string) {
 	case "minimize_prefix_restore_all", "restore_all":
 		a.arrange(s, "restore", nil)
 	case "scroll_focus_left", "scroll_focus_right":
-		// The strip's columns, as the TUI's scroll focus keys move.
 		a.arrange(s, "scroll."+strings.TrimPrefix(action, "scroll_focus_"), nil)
 	case "snap_left", "snap_right":
-		// As the TUI's: a snap with tiling off, else a move of the focus.
 		if s != nil && s.LayoutMode == "floating" {
 			a.run("layout.snap."+strings.TrimPrefix(action, "snap_"), nil)
 		} else {
@@ -817,8 +710,6 @@ func (a *App) runKeyAction(action string) {
 	a.focusTerminal()
 }
 
-// selectPaneN puts the user in a session's nth pane, as the TUI's
-// prefix_select_N: 1 the first, 0 the tenth.
 func (a *App) selectPaneN(s *proto.Session, n int) {
 	if s == nil {
 		return
@@ -834,14 +725,12 @@ func (a *App) selectPaneN(s *proto.Session, n int) {
 	a.paneRef(id).Focus()
 }
 
-// keysShortcut arms the prefix where no terminal has the keyboard, as in a
-// workspace with no pane: the card then takes the next keys.
 func (a *App) keysShortcut(c *ui.Context) {
 	if !a.keysOn() || a.tk.live() {
 		return
 	}
 	if s := a.session(a.selected); s != nil && len(s.Panes) > 0 {
-		return // a pane's terminal has the leader (keyDown)
+		return
 	}
 	a.loadKeys()
 	mods, key, ok := leaderChord(a.tk.leader)
@@ -850,7 +739,6 @@ func (a *App) keysShortcut(c *ui.Context) {
 	}
 }
 
-// leaderChord reads a leader such as "ctrl+b" as a key and its modifiers.
 func leaderChord(k string) (ui.Modifiers, ui.Key, bool) {
 	parts := strings.Split(k, "+")
 	var mods ui.Modifiers
@@ -885,7 +773,6 @@ func leaderChord(k string) (ui.Modifiers, ui.Key, bool) {
 	return 0, 0, false
 }
 
-// keysTitle is the card's title for a menu.
 func (a *App) keysTitle(menu string) string {
 	if name, ok := strings.CutPrefix(menu, declaredMenuPrefix); ok {
 		if a.tk.reg != nil && a.tk.reg.GetConfig() != nil {
@@ -906,8 +793,6 @@ func (a *App) keysTitle(menu string) string {
 	return locales.KeysMenuPrefix()
 }
 
-// keysCard is the which-key card: the keys of the menu the prefix is in,
-// as the TUI shows them, at the window's bottom right.
 func (a *App) keysCard(c *ui.Context, pal *palette) {
 	tk := &a.tk
 	if !tk.live() || tk.reg == nil || tk.repeat.Load() != 0 || a.labelsShown() {
@@ -916,25 +801,16 @@ func (a *App) keysCard(c *ui.Context, pal *palette) {
 	tk.mu.Lock()
 	menu, since, pane := tk.menu, tk.since, tk.pane
 	tk.mu.Unlock()
-	// The card takes the keys when no terminal has them: the prefix came
-	// where no pane is, or the pane it came in has lost the keyboard since.
-	// A workspace switch that lands while the prefix waits hides that pane,
-	// and the next keys, Escape too, would then reach nothing and leave the
-	// prefix armed (Mac round 1, F-M1).
 	viaCard := pane == "" || !a.paneRef(pane).FocusWithin(c)
 	if !viaCard && !tk.whichKey {
 		return
 	}
-	// The card shows after the which-key delay wherever the prefix came, so
-	// a person who knows the keys never sees it, also on an empty workspace.
 	shown := menu != "" || c.Now().Sub(since) >= whichKeyDelay
 	if !shown {
 		c.After(whichKeyDelay - c.Now().Sub(since))
 	}
 	var groups []config.KeybindingGroup
 	if name, ok := strings.CutPrefix(menu, declaredMenuPrefix); ok && tk.reg.GetConfig() != nil {
-		// A declared menu shows every key it binds: they run as their keys
-		// do (runKeyAction), most of them in the daemon.
 		groups = config.MenuKeybindingGroups(&tk.reg.GetConfig().Keybindings, name)
 	}
 	for _, g := range config.PrefixMenuGroups(tk.reg, menu, config.MenuState{Daemon: true, Minimized: -1}) {
@@ -951,22 +827,17 @@ func (a *App) keysCard(c *ui.Context, pal *palette) {
 	card := ui.Column(c.Key("tuios-keys")).Absolute().Right(cardGap+12).Bottom(cardGap+12).
 		Padding(14, 16).Gap(10).Radius(rCard).Background(pal.popover).Label(a.keysTitle(menu))
 	floating(card, pal)
-	// It fades in and rises 4 DIPs once the which-key delay is over, and
-	// fades out as the prefix ends, as one cached bitmap.
 	card.Transition(ui.ElementTransition{Animation: &motionOut, Exit: &ui.Motion{Opacity: 0, Y: 4}})
 	if k := card.AnimateTo("in", b2f(shown), motionQuick); k < 1 {
 		card.Cache().Opacity(k).Translate(0, 4*(1-k))
 	}
 	if viaCard {
-		// No terminal has the keyboard: the card takes it, and the keys.
 		card.Focusable().FocusRing(false).Bind(&tk.card)
 		if !tk.card.Focused(c) {
 			tk.card.Focus()
 		}
 		card.HandleInput(func(ev ui.InputEvent) bool {
 			if !a.tk.live() && (ev.Kind == ui.InputKeyDown || ev.Kind == ui.InputText) {
-				// The prefix ended and the card still has the keys: they
-				// go where the keys go now, as typed there (key_owner.go).
 				switch {
 				case ev.Kind == ui.InputText:
 					a.keepKey(heldKey{text: ev.Text})
@@ -1037,7 +908,6 @@ func (a *App) keysCard(c *ui.Context, pal *palette) {
 	})
 }
 
-// chordLabel shows a chord as guios's menus do: "Ctrl+B".
 func chordLabel(k string) string {
 	l := config.KeyLabel(k)
 	if i := strings.LastIndexByte(l, '+'); i > 0 && i == len(l)-2 {
@@ -1046,8 +916,6 @@ func chordLabel(k string) string {
 	return l
 }
 
-// labelsShown reports whether the panes show their labels (the prefix and
-// Q): the next number goes to that pane.
 func (a *App) labelsShown() bool {
 	if !a.tk.live() {
 		return false
@@ -1057,9 +925,6 @@ func (a *App) labelsShown() bool {
 	return a.tk.menu == "labels"
 }
 
-// keyAliases are the keymap's bare names for actions guios runs under
-// another name: a user may bind either, and both run here (parity gap 1,
-// step 0).
 var keyAliases = map[string]string{
 	"toggle_spotlight":      "prefix_toggle_spotlight",
 	"toggle_help":           "prefix_help",
@@ -1074,8 +939,6 @@ var keyAliases = map[string]string{
 	"prefix_detach":         "app_close_window",
 }
 
-// notInGuios are keymap actions for what only a terminal client has: its
-// modes, its mouse capture and its own prefix.
 var notInGuios = map[string]bool{
 	"enter_terminal_mode": true,
 	"enter_window_mode":   true,

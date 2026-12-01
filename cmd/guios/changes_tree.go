@@ -8,31 +8,19 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
-// The Changes tab's tree is the files changed, in their folders: a click
-// on a file opens the viewer on their diffs, scrolled to it, one on a
-// folder folds it, and while the viewer shows them the file whose diff is
-// at the top shows as the one there, the tree scrolling along to it. It
-// lists them in the diffs' order, the worktree's paths', so that it reads
-// down as they do.
-
-// treeNode is a folder of the tree, or a file: a folder with a folder
-// alone in it is one, named "internal/auth", as GitHub shows them.
 type treeNode struct {
 	name string
-	path string // the folder's, or the file's
-	file int    // the file's index in the list, -1 for a folder
+	path string
+	file int
 	kids []*treeNode
 }
 
-// treeItem is a row of the tree as it shows, its folders' folds as the
-// user left them.
 type treeItem struct {
 	*treeNode
 	depth int
 	open  bool
 }
 
-// fileTree makes the tree of a list's files, in their order.
 func fileTree(files []proto.GitFile) []*treeNode {
 	root := &treeNode{file: -1}
 	dirs := map[string]*treeNode{}
@@ -65,7 +53,6 @@ func fileTree(files []proto.GitFile) []*treeNode {
 	return root.kids
 }
 
-// treeItems are the rows of a tree, but those inside a folder closed.
 func treeItems(nodes []*treeNode, closed func(dir string) bool) []treeItem {
 	var items []treeItem
 	var walk func(nodes []*treeNode, depth int)
@@ -82,7 +69,6 @@ func treeItems(nodes []*treeNode, closed func(dir string) bool) []treeItem {
 	return items
 }
 
-// changesTree is the tree of the files the Changes tab lists.
 func (a *App) changesTree(c *ui.Context, pal *palette, s *proto.Session, cf *changesFrame) {
 	ch := &a.side.changes
 	res, scope := cf.list, cf.scope
@@ -91,9 +77,6 @@ func (a *App) changesTree(c *ui.Context, pal *palette, s *proto.Session, cf *cha
 	}
 	items := treeItems(ch.tree, func(dir string) bool { return ch.treeClosed[scope+"|"+dir] })
 
-	// The file there, while the viewer shows the diffs: the one whose diff
-	// is at the top; at the end of the list, where the file chosen last
-	// may not come to the top, that one while it shows.
 	cur := ""
 	if ls := cf.ls; ls != nil {
 		first, last := ls.Visible()
@@ -151,19 +134,14 @@ func (a *App) changesTree(c *ui.Context, pal *palette, s *proto.Session, cf *cha
 	}).Grow(1).MinHeight(0).Padding(0, 10, 16, 10)
 }
 
-// treeKey is what a row of a tree is, as its list keeps its state by: a
-// file and a folder may have the same path, as one became the other.
 type treeKey struct {
 	path string
 	dir  bool
 }
 
-// treeRow is a row of a tree, depth folders in, the one there chosen as
-// a session's row is.
 func treeRow(c *ui.Context, pal *palette, depth int, current bool) ui.Element {
 	row := ui.Row(c.Key("row")).Height(26).Padding(0, 8, 0, 6+12*float32(depth)).Gap(5).AlignItems(ui.Center).Radius(rRow)
 	if pal.dark {
-		// Room for the chosen row's edge in every row.
 		row.Border(1, ui.Transparent)
 	}
 	switch {
@@ -176,8 +154,6 @@ func treeRow(c *ui.Context, pal *palette, depth int, current bool) ui.Element {
 	return row
 }
 
-// treeFolder is a folder of a tree, which a click folds or unfolds;
-// faded, it is one git ignores.
 func (a *App) treeFolder(c *ui.Context, pal *palette, name, tip string, depth int, open, faded bool, toggle func()) ui.Element {
 	row := treeRow(c, pal, depth, false).Tooltip(tip)
 	if faded {
@@ -195,8 +171,6 @@ func (a *App) treeFolder(c *ui.Context, pal *palette, name, tip string, depth in
 	return row
 }
 
-// treeFile is a changed file of the tree: its icon, its name, and its
-// change as a letter in its color at the right, as VS Code shows them.
 func (a *App) treeFile(c *ui.Context, pal *palette, it treeItem, f proto.GitFile, current bool, pick func()) {
 	tip := f.Path
 	if f.OldPath != "" {

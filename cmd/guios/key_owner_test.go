@@ -10,13 +10,6 @@ import (
 	"testing"
 )
 
-// The key owner's phase has one writer, and a prefix action that runs on a
-// later turn of the main thread has the owner keep the keys until it ran.
-// Both are rules of the source, which the compiler accepts broken: a phase
-// set in a second place, or an action posted without actStart, is the gap
-// of design-G (G1) back, and shows only as a key lost now and then.
-
-// guiosFiles parses the package's non-test files.
 func guiosFiles(t *testing.T) (*token.FileSet, []*ast.File) {
 	t.Helper()
 	paths, err := filepath.Glob("*.go")

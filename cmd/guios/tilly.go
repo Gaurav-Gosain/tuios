@@ -9,14 +9,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
-// Tilly is tuios's mascot: a lilac CRT whose screen is a tiled layout
-// (~/dev/tuios/assets/brand/mark.svg). guios draws her in its empty
-// states. Her screen shows the layout of the session she stands for, as
-// tiny tiles, and a tile whose pane needs the person is amber (`need`).
-// She does not move while nothing changes. When a pane newly needs the
-// person, its tile blinks twice in steps of 250 ms, and not at all when
-// the desktop asks for less motion.
-
 //go:embed brand/tilly.svg
 var tillyFullSVG []byte
 
@@ -24,16 +16,10 @@ var tillyFullSVG []byte
 var tillyBodySVG []byte
 
 var (
-	// tillyFull is the mark as it is, for no session: her own face on
-	// her screen.
 	tillyFull = ui.MustParseSVG(tillyFullSVG)
-	// tillyBody is the mark with an empty screen, which tillyScreen fills.
 	tillyBody = ui.MustParseSVG(tillyBodySVG)
 )
 
-// The screen's tile area in the mark's 512 box: the mark's inner units
-// are 3.5 to the box's, its screen's tiles at (30, 48) to (90, 92) of
-// them, offset by (46, 32).
 const (
 	tillyUnit  = 3.5 / 512
 	tillyAreaX = (46 + 3.5*30) / 512
@@ -43,8 +29,6 @@ const (
 	tillyStep  = 250 * time.Millisecond
 )
 
-// tillyState is what Tilly saw last: the panes that needed the person,
-// and when one began to, for its blink.
 type tillyState struct {
 	seen    bool
 	waiting map[string]bool
@@ -52,7 +36,6 @@ type tillyState struct {
 	blinkID string
 }
 
-// tillyTile is one tile of her screen.
 type tillyTile struct {
 	r      frac
 	focus  bool
@@ -60,8 +43,6 @@ type tillyTile struct {
 	paneID string
 }
 
-// tilly draws Tilly at size (a square, in DIPs) for the session s, or with
-// her own face for none.
 func (a *App) tilly(c *ui.Context, pal *palette, key string, size float32, s *proto.Session) ui.Element {
 	box := ui.Box(c.Key(key)).Size(size, size).Shrink(0)
 	if s == nil {
@@ -87,7 +68,6 @@ func (a *App) tilly(c *ui.Context, pal *palette, key string, size float32, s *pr
 			}
 			lit := t.needs
 			if t.needs && t.paneID == blinkID && since < 3*tillyStep {
-				// Off, on, off in steps of 250 ms, then on for good.
 				lit = int(since/tillyStep)%2 == 1
 				p.After(tillyStep - since%tillyStep)
 			}
@@ -108,8 +88,6 @@ func (a *App) tilly(c *ui.Context, pal *palette, key string, size float32, s *pr
 	return box
 }
 
-// tillyNotice keeps which tiles need the person, and starts a blink for
-// one that began to since the last frame.
 func (a *App) tillyNotice(c *ui.Context, tiles []tillyTile, now time.Time) {
 	st := &a.tillyS
 	waiting := map[string]bool{}
@@ -124,8 +102,6 @@ func (a *App) tillyNotice(c *ui.Context, tiles []tillyTile, now time.Time) {
 	st.seen, st.waiting = true, waiting
 }
 
-// tillyTiles is the tiles of s's screen: its split tree's panes where it
-// has one, else its panes side by side, and the zoomed pane alone.
 func tillyTiles(s *proto.Session) []tillyTile {
 	byID := map[string]*proto.Pane{}
 	for i := range s.Panes {

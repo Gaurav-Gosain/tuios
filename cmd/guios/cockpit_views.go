@@ -10,12 +10,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// The cockpit's views beside the agents: the task board of every session,
-// with every stage, and the mail agents sent to the person. Each takes the
-// whole card. b and Shift+M open them from the agents, Escape comes back,
-// and prefix M opens the mail.
-
-// ckSetView shows a view of the cockpit.
 func (a *App) ckSetView(v int) {
 	ck := &a.ck
 	ck.view = v
@@ -31,7 +25,6 @@ func (a *App) ckSetView(v int) {
 	}
 }
 
-// openMailView opens the cockpit on the mail for the person.
 func (a *App) openMailView() {
 	if !a.ck.open {
 		a.toggleCockpit()
@@ -39,8 +32,6 @@ func (a *App) openMailView() {
 	a.ckSetView(viewMail)
 }
 
-// mailNeeds is how many agents have mail for the person: the Mail view's
-// count, from the list the badge reads.
 func (ck *cockpit) mailNeeds() int {
 	if !ck.loaded {
 		return 0
@@ -54,8 +45,6 @@ func (ck *cockpit) mailNeeds() int {
 	return n
 }
 
-// ckViewButton is a header button that shows a view, and the agents again
-// while the view shows.
 func (a *App) ckViewButton(c *ui.Context, pal *palette, v int, label string, n int, tip string) {
 	ck := &a.ck
 	on := ck.view == v
@@ -64,8 +53,6 @@ func (a *App) ckViewButton(c *ui.Context, pal *palette, v int, label string, n i
 	case on:
 		chosen(b.Background(pal.rowSelected), pal)
 	case b.Pressed():
-		// The press state, as the other controls have (council round 4,
-		// feel S4).
 		b.Background(pressedQuiet(pal))
 	case b.Hovered():
 		b.Background(pal.rowHover)
@@ -91,8 +78,6 @@ func (a *App) ckViewButton(c *ui.Context, pal *palette, v int, label string, n i
 	}
 }
 
-// humanMailView lists every message to the person, unread first, newest
-// first within each, with a line to answer the one chosen.
 func (a *App) humanMailView(c *ui.Context, pal *palette) {
 	ck := &a.ck
 	m := ck.tabs.mail
@@ -131,12 +116,10 @@ func (a *App) humanMailView(c *ui.Context, pal *palette) {
 		}
 		list := ui.Scroll(c.Key("hm")).Padding(14, a.ckSide(24), 10, a.ckSide(24))
 		if m.replyTo != 0 && ck.reply.full {
-			// alt+m in the reply: the list gives way to its heading.
 			list.Shrink(0).Height(ckMailListMinH)
 		} else {
 			list.Grow(1).MinHeight(0)
 		}
-		// Toasts show over the foot of the list, above the reply box.
 		ck.fleetRect = list.Bounds()
 		list.Children(func() {
 			ui.Column(c).Gap(12).Children(func() {
@@ -151,8 +134,6 @@ func (a *App) humanMailView(c *ui.Context, pal *palette) {
 				if msg.ID != m.replyTo || msg.Session != m.replySess {
 					continue
 				}
-				// The agent's own reply box, as the thread has it, set
-				// to mail; a sender that is no agent here gets the line.
 				if ag, ok := ck.agentByWindow(msg.Session, msg.From); ok {
 					a.replyBox(c, pal, ag)
 				} else {
@@ -163,7 +144,6 @@ func (a *App) humanMailView(c *ui.Context, pal *palette) {
 	})
 }
 
-// agentByWindow is the agent of this machine in a session's pane.
 func (ck *cockpit) agentByWindow(sess, window string) (client.Agent, bool) {
 	for _, ag := range ck.agents {
 		if ag.Host == "" && ag.Session == sess && ag.Window == window {
@@ -173,10 +153,6 @@ func (ck *cockpit) agentByWindow(sess, window string) (client.Agent, bool) {
 	return client.Agent{}, false
 }
 
-// mailKeys are the Mail view's keys while its list has them: the arrows,
-// Home, End and Tab move between the messages, Enter answers the one the
-// cursor is on, and Escape goes back to the agents. Typed text starts the
-// reply, with the text in it.
 func (a *App) mailKeys(c *ui.Context, col ui.Element, m *ckMail, mine []ckMsg) {
 	ck := &a.ck
 	at := -1
@@ -199,8 +175,6 @@ func (a *App) mailKeys(c *ui.Context, col ui.Element, m *ckMail, mine []ckMsg) {
 		}
 	}
 	if text, ok := typedText(col); ok {
-		// Typed text never acts: it starts the reply to the message the
-		// cursor is on, with the text, whole (council round 4, M1).
 		if at >= 0 {
 			msg := mine[at]
 			a.mailReplyTo(m, msg)

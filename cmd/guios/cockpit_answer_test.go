@@ -28,10 +28,8 @@ func TestAnswerToastNamesOnlyWhatTheAgentTook(t *testing.T) {
 		name, verb, sent string
 		raw              string
 		err              error
-		// taken is whether the agent took the answer; hook is the decision
-		// the hook printed, "" for none.
-		taken bool
-		hook  string
+		taken            bool
+		hook             string
 	}{
 		{"held, answered", "reply-approval", "once",
 			`{"type":"approval_replied","request_id":"r1","decision":"once","applied":true,"reason":"answered"}`, nil, true, "once"},

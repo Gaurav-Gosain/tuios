@@ -49,7 +49,6 @@ func TestTMLChartsShowWhatLoomShows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// loom pads the legend into columns, such as "go   75%".
 	cells := strings.Join(strings.Fields(s.Render(100, 80).String()), " ")
 	a, _ := tmlApp(t, doc)
 	a.tmlWork = func(work func() func()) { work()() }
@@ -68,8 +67,6 @@ func TestTMLChartsShowWhatLoomShows(t *testing.T) {
 			t.Errorf("ASSERTION: loom shows %q, guios does not.\nguios: %s", w, texts)
 		}
 	}
-	// The map's legend: the shades loom names, from the lowest to the
-	// highest.
 	for _, w := range []string{"≥ 2", "≥ 8"} {
 		if !strings.Contains(cells, w) {
 			t.Fatalf("the test is wrong: loom's map legend does not show %q:\n%s", w, cells)
@@ -123,7 +120,6 @@ func checkTML(t *testing.T, src string) *tml.Node {
 	return doc
 }
 
-// testPNG is a 16 by 16 picture of one colour as a data: URI.
 func testPNG(t *testing.T, c color.NRGBA) string {
 	t.Helper()
 	img := image.NewNRGBA(image.Rect(0, 0, 16, 16))
@@ -148,8 +144,6 @@ func hasColour(img *image.RGBA, c color.NRGBA) bool {
 	return false
 }
 
-// columnRuns is the height of each column of pixels in colour c, one per
-// run of such columns from left to right: the bars of a chart.
 func columnRuns(img *image.RGBA, c ui.Color) []int {
 	b := img.Bounds()
 	var runs []int

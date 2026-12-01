@@ -9,20 +9,12 @@ import (
 	"github.com/Gaurav-Gosain/mygo/ui"
 )
 
-// cellStyle is how a terminal cell draws: copy mode keeps the terminal's
-// colours and attributes, and puts only its selection, search hits and
-// cursor on top (council round 1, visual 10). The zero value is the
-// terminal's default.
 type cellStyle struct {
 	fg, bg                   ui.Color
 	bold, dim, italic, under bool
 	strike, reverse          bool
 }
 
-// styledLines reads what the terminal shows as VT rows (its History: SGR
-// and text, one logical line to a CRLF, soft wraps joined) into lines of
-// runes and the style of each rune. It reads only SGR and skips every
-// other sequence. Colours by index take the theme's palette.
 func styledLines(b []byte, th *terminal.Theme) ([][]rune, [][]cellStyle) {
 	var lines [][]rune
 	var styles [][]cellStyle
@@ -53,7 +45,6 @@ func styledLines(b []byte, th *terminal.Theme) ([][]rune, [][]cellStyle) {
 			case 'm':
 				st = applySGR(st, params, th)
 			case 'C':
-				// Cursor forward: blank cells.
 				n, _ := strconv.Atoi(params)
 				for range max(n, 1) {
 					line, ls = append(line, ' '), append(ls, st)
@@ -61,7 +52,6 @@ func styledLines(b []byte, th *terminal.Theme) ([][]rune, [][]cellStyle) {
 			}
 			i = j + 1
 		case ch == 0x1b && i+1 < len(s) && s[i+1] == ']':
-			// An OSC (a hyperlink): to its BEL or ST.
 			j := i + 2
 			for j < len(s) && s[j] != 0x07 && !(s[j] == 0x1b && j+1 < len(s) && s[j+1] == '\\') {
 				j++
@@ -83,7 +73,6 @@ func styledLines(b []byte, th *terminal.Theme) ([][]rune, [][]cellStyle) {
 	if len(line) > 0 {
 		lines, styles = append(lines, line), append(styles, ls)
 	}
-	// The lines' trailing blanks go, as wrapRows trims them.
 	for k, l := range lines {
 		n := len(l)
 		for n > 0 && l[n-1] == ' ' && styles[k][n-1].bg == (ui.Color{}) {
@@ -94,7 +83,6 @@ func styledLines(b []byte, th *terminal.Theme) ([][]rune, [][]cellStyle) {
 	return lines, styles
 }
 
-// applySGR is st after the SGR parameters p.
 func applySGR(st cellStyle, p string, th *terminal.Theme) cellStyle {
 	if p == "" {
 		return cellStyle{}
@@ -167,8 +155,6 @@ func applySGR(st cellStyle, p string, th *terminal.Theme) cellStyle {
 	return st
 }
 
-// indexColor is a colour of the 256: the theme's 16, the 6x6x6 cube and
-// the grays.
 func indexColor(i int, th *terminal.Theme) ui.Color {
 	switch {
 	case i < 0:
@@ -191,7 +177,6 @@ func indexColor(i int, th *terminal.Theme) ui.Color {
 	return ui.Color{}
 }
 
-// wrapStyled cuts styled lines into rows of cols, as wrapRows does.
 func wrapStyled(lines [][]rune, styles [][]cellStyle, cols int) ([][]rune, [][]cellStyle, []bool) {
 	cols = max(cols, 1)
 	var rows [][]rune
@@ -211,8 +196,6 @@ func wrapStyled(lines [][]rune, styles [][]cellStyle, cols int) ([][]rune, [][]c
 	return rows, rs, wraps
 }
 
-// span is the cell style as a span of text, on the theme's default
-// foreground fg and background bg.
 func (st cellStyle) span(text string, fg, bg ui.Color) ui.Span {
 	sp := ui.Span{Text: text, Color: st.fg, Italic: st.italic, Underline: st.under, Strikethrough: st.strike}
 	if sp.Color == (ui.Color{}) {

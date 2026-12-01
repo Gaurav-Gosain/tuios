@@ -29,21 +29,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// The New agent sheet: the TUI's spawn sheet (internal/app/cockpit_spawn.go)
-// in guios. n in the agents view, its New agent button, the sidebar's, the
-// palette and Ctrl+Shift+N open it over the agents view. It asks for the
-// task (with images), the agent, the model, where the agent works (a new
-// worktree on a branch from a base, or this folder), the machine and how many
-// attempts, and Start hands them to the daemon's own verbs: fan for new
-// worktrees, one attempt or several, and start-agent for this folder.
-//
-// Cost: opening starts one goroutine that loads the harness manifests, looks
-// each program up on PATH and reads the folder's git state. Nothing polls
-// while the sheet is open, and a closed sheet costs nothing. The machines are
-// ranked when the sheet opens and hold their order while it is open, so a row
-// never moves under the pointer.
-
-// spawnField is one stop of the sheet, for the notice that points at it.
 type spawnField uint8
 
 const (
@@ -58,27 +43,18 @@ const (
 	spStart
 )
 
-// spawnMaxAttempts is the most attempts one sheet starts, as the TUI's.
 const spawnMaxAttempts = 8
 
-// spawnStartTimeout bounds a start: start-agent answers once the agent is at
-// its prompt, which it gives two minutes, and a worktree checkout of a large
-// repository is not instant.
 const spawnStartTimeout = 5 * time.Minute
 
-// spawnCommon are the harnesses most people run, by manifest id, in the order
-// the sheet offers them when none runs.
 var spawnCommon = []string{"claude-code", "codex", "gemini", "opencode"}
 
-// spawnAgent is one harness the sheet offers.
 type spawnAgent struct {
 	id, cmd   string
-	seen      int  // panes that run it now
-	installed bool // cmd is on this app's PATH
+	seen      int
+	installed bool
 }
 
-// spawnMachine is one machine the sheet offers: this one ("" host) or a
-// linked one.
 type spawnMachine struct {
 	host, name string
 	cores      int
@@ -88,53 +64,40 @@ type spawnMachine struct {
 	up         bool
 }
 
-// spawnSheet is the open sheet, or a closed one kept as the draft.
 type spawnSheet struct {
-	// failed holds that the draft is a start the daemon refused: its
-	// notice says why when the sheet opens again.
-	failed bool
-	open   bool
-	// task is the task and its images, as the reply box holds a message.
+	failed              bool
+	open                bool
 	task                ckDraft
 	model, branch, base string
-	// where is "worktree" or "folder", as the segmented control holds it.
-	where string
-	// branchAuto is the branch the task last named: the field follows the
-	// task while it holds that name.
-	branchAuto string
-	agents     []spawnAgent
-	agent      int
-	models     map[string][]string
-	branches   []string
-	// The folder and what git says of it. read is false until the read
-	// answers; repo is empty outside a repository.
-	folder           string
-	read             bool
-	repo, root, head string
-	origin           string
-	dirty            int
-	machines         []spawnMachine
-	machine          int
-	attempts         int
-	vary             []int // the agent of each attempt; A is the sheet's
-	notice           string
-	noticeAt         spawnField
-	starting         bool
-	gen              uint64
-	session          string // the session start-agent opens the pane in
-	focusField       spawnField
-	focusAgain       bool
-	focusTries       int
-	whereSeen        string
-	// card is the task card the sheet opened on, nil for none: Start
-	// hands it to the daemon, which claims it for the new pane.
-	card              *spawnCard
-	wantStart         bool
-	listOpen, listWas bool
+	where               string
+	branchAuto          string
+	agents              []spawnAgent
+	agent               int
+	models              map[string][]string
+	branches            []string
+	folder              string
+	read                bool
+	repo, root, head    string
+	origin              string
+	dirty               int
+	machines            []spawnMachine
+	machine             int
+	attempts            int
+	vary                []int
+	notice              string
+	noticeAt            spawnField
+	starting            bool
+	gen                 uint64
+	session             string
+	focusField          spawnField
+	focusAgain          bool
+	focusTries          int
+	whereSeen           string
+	card                *spawnCard
+	wantStart           bool
+	listOpen, listWas   bool
 }
 
-// spawnPreset is what the sheet remembers for a folder: every choice but the
-// task and the branch.
 type spawnPreset struct {
 	Agent    string `json:"agent,omitempty"`
 	Model    string `json:"model,omitempty"`
@@ -144,7 +107,6 @@ type spawnPreset struct {
 	Base     string `json:"base,omitempty"`
 }
 
-// spawnInfo is what the sheet's read found.
 type spawnInfo struct {
 	agents                   []spawnAgent
 	repo, root, head, origin string
@@ -154,7 +116,6 @@ type spawnInfo struct {
 
 func (s *spawnSheet) worktree() bool { return s.where != "folder" }
 
-// host is the machine picked, "" for this one.
 func (s *spawnSheet) host() string {
 	if s.machine < len(s.machines) {
 		return s.machines[s.machine].host
@@ -162,21 +123,14 @@ func (s *spawnSheet) host() string {
 	return ""
 }
 
-// presetKey is the folder a preset is kept for: the repository's root, else
-// the folder.
 func (s *spawnSheet) presetKey() string { return cmp.Or(s.root, s.folder) }
 
-// newAgent opens the sheet over the agents view, with the draft of the last
-// sheet when one was kept.
 func (a *App) newAgent() {
 	if a.cockpitClient() == nil {
 		a.toast(locales.SpawnNoDaemon())
 		return
 	}
 	ck := &a.ck
-	// Opened from outside the agents view (a terminal, the palette), the
-	// sheet starts in the focused pane's session and folder, not in the
-	// agent the view had selected last (council round 4, workflow S1).
 	inAgents := ck.open
 	if !ck.open {
 		a.toggleCockpit()
@@ -189,9 +143,6 @@ func (a *App) newAgent() {
 	ck.spawnDraft = nil
 	folder, sess := a.spawnFolder(inAgents)
 	if s == nil || s.folder != folder {
-		// The common case is one step: Enter starts the last agent in
-		// this folder on this machine (council round 1, M1). A worktree,
-		// once picked, is remembered for the folder.
 		s = &spawnSheet{attempts: 1, where: "folder", folder: folder}
 		a.spawnApplyPreset(s, a.prefs.Spawn[folder])
 	}
@@ -213,13 +164,8 @@ func (a *App) newAgent() {
 	}()
 }
 
-// spawnCard is the task card a sheet starts an agent on.
 type spawnCard struct{ session, id string }
 
-// newAgentFor is n on a board card, as the TUI's: the sheet with the card's
-// prompt as the task, its title until the prompt is read. Start claims the
-// card for the new pane. A draft kept from Esc keeps its own task, and the
-// card is not tied to it.
 func (a *App) newAgentFor(t session.TaskRow) {
 	a.newAgent()
 	s := a.ck.spawn
@@ -243,8 +189,6 @@ func (a *App) newAgentFor(t session.TaskRow) {
 		}
 		err := cl.VerbInto("get-task", map[string]any{"session": t.Session, "id": t.ID}, false, &d)
 		a.update(func() {
-			// The prompt takes the title's place while the person has not
-			// changed it.
 			if err == nil && d.Prompt != "" && a.ck.spawn == s && s.task.text == t.Title {
 				s.task.text = d.Prompt
 				s.followTask()
@@ -253,12 +197,9 @@ func (a *App) newAgentFor(t session.TaskRow) {
 	}()
 }
 
-// spawnApplyPreset takes the choices a folder remembers.
 func (a *App) spawnApplyPreset(s *spawnSheet, pr spawnPreset) {
 	if pr == (spawnPreset{}) {
 		pr = a.prefs.Spawn[""]
-		// The agent alone carries over from another folder: where it
-		// works and how many attempts are the folder's.
 		pr = spawnPreset{Agent: pr.Agent, Model: pr.Model}
 	}
 	s.model, s.base = pr.Model, pr.Base
@@ -274,10 +215,6 @@ func (a *App) spawnApplyPreset(s *spawnSheet, pr spawnPreset) {
 	}
 }
 
-// spawnFolder is the folder "this folder" means, and the session a pane
-// started there goes in. In the agents view it is the selected agent's
-// folder and session (council round 3, S1); else the selected session's
-// focused pane, when it is on this machine, else home.
 func (a *App) spawnFolder(inAgents bool) (string, string) {
 	if inAgents {
 		if ag, ok := a.ckSelectedAgent(); ok && ag.Host == "" && ag.Cwd != "" && filepath.IsAbs(ag.Cwd) {
@@ -285,9 +222,6 @@ func (a *App) spawnFolder(inAgents bool) (string, string) {
 		}
 	}
 	if s := a.session(a.selected); s != nil && !a.hostOf(s.ID).remote() {
-		// The daemon's name of the session, also for one the person did
-		// not name: without it the start would make a session or pick
-		// another (QA-071).
 		name := s.Name
 		if name == "" {
 			name = a.sessionName(s.ID)
@@ -300,8 +234,6 @@ func (a *App) spawnFolder(inAgents bool) (string, string) {
 	return proto.Home(), ""
 }
 
-// spawnSeen counts the agents that run now, by harness, and the models they
-// report.
 func (a *App) spawnSeen(s *spawnSheet) {
 	count := map[string]int{}
 	s.models = map[string][]string{}
@@ -324,17 +256,11 @@ func (a *App) spawnSeen(s *spawnSheet) {
 	a.spawnSortAgents(s)
 }
 
-// spawnSortAgents orders the agents: running ones by how many, then the
-// installed ones, then the common ones, then the rest by name. The picked
-// agent stays picked; a new sheet picks the one the folder or the last
-// start used.
 func (a *App) spawnSortAgents(s *spawnSheet) {
 	picked, vary := a.spawnPicked(s)
 	a.spawnSortAgentsAs(s, picked, vary)
 }
 
-// spawnPicked is the agent picked and the agent of each attempt, by id, to
-// pick again after the list changes.
 func (a *App) spawnPicked(s *spawnSheet) (string, []string) {
 	picked := a.ck.spawnLast
 	if s.agent < len(s.agents) && s.read {
@@ -379,10 +305,6 @@ func (a *App) spawnSortAgentsAs(s *spawnSheet, picked string, vary []string) {
 	}
 }
 
-// spawnRank lists the machines best fit first: by spare cores (the cores the
-// load leaves free, less half a core per working agent), then the machines
-// that report no load by fewest working agents. A machine whose link is down
-// is last and cannot be picked.
 func (a *App) spawnRank(s *spawnSheet) {
 	picked := s.host()
 	working := map[string]int{}
@@ -399,8 +321,6 @@ func (a *App) spawnRank(s *spawnSheet) {
 	if l := a.localLoad; l.LoadKnown() {
 		local.cores, local.load, local.loadOK = l.Cores, l.Load1, true
 	} else if load, ok := spawnLoadAvg(); ok {
-		// No load from the daemon while no machine is linked: this
-		// machine's own, read once as the sheet opens.
 		local.cores, local.load, local.loadOK = runtime.NumCPU(), load, true
 	}
 	ms := []spawnMachine{local}
@@ -441,9 +361,6 @@ func (a *App) spawnRank(s *spawnSheet) {
 	}
 }
 
-// readSpawnInfo reads, off the main thread, the harness manifests, which of
-// their programs are on PATH, and the folder's repository, branch, origin,
-// uncommitted files and local branches.
 func readSpawnInfo(folder string) spawnInfo {
 	var info spawnInfo
 	if reg, _ := harness.Load(harness.UserDir()); reg != nil {
@@ -473,7 +390,6 @@ func readSpawnInfo(folder string) spawnInfo {
 	return info
 }
 
-// applySpawnInfo takes what the read found.
 func (a *App) applySpawnInfo(gen uint64, info spawnInfo) {
 	s := a.ck.spawn
 	if s == nil || s.gen != gen {
@@ -505,8 +421,6 @@ func (a *App) applySpawnInfo(gen uint64, info spawnInfo) {
 	if s.base == "" || !slices.Contains(s.branches, s.base) {
 		s.base = s.head
 	}
-	// A preset kept for the repository's root, read now that the root is
-	// known, when the folder itself had none.
 	if pr, ok := a.prefs.Spawn[s.root]; ok && s.root != s.folder && a.prefs.Spawn[s.folder] == (spawnPreset{}) {
 		a.spawnApplyPreset(s, pr)
 		a.spawnSortAgents(s)
@@ -515,13 +429,10 @@ func (a *App) applySpawnInfo(gen uint64, info spawnInfo) {
 	a.spawnSetAttempts(s, s.attempts)
 }
 
-// spawnCanWorktree reports whether a new worktree can be made: the folder is
-// in a repository, and one on another machine is found by its origin.
 func (s *spawnSheet) spawnCanWorktree() bool {
 	return s.repo != "" && (s.host() == "" || s.origin != "")
 }
 
-// spawnNoWorktree says why there can be no new worktree.
 func spawnNoWorktree(s *spawnSheet) string {
 	switch {
 	case !s.read:
@@ -532,7 +443,6 @@ func spawnNoWorktree(s *spawnSheet) string {
 	return locales.SpawnNoOrigin(s.host())
 }
 
-// spawnSetWhere sets where the agent works. This folder takes one attempt.
 func (a *App) spawnSetWhere(s *spawnSheet, where string) {
 	switch {
 	case where == "worktree" && !s.spawnCanWorktree():
@@ -548,7 +458,6 @@ func (a *App) spawnSetWhere(s *spawnSheet, where string) {
 	}
 }
 
-// spawnPickMachine picks machine i when it can take an agent.
 func (a *App) spawnPickMachine(s *spawnSheet, i int) {
 	if i < 0 || i >= len(s.machines) || !s.machines[i].up {
 		return
@@ -562,8 +471,6 @@ func (a *App) spawnPickMachine(s *spawnSheet, i int) {
 	}
 }
 
-// spawnSetAttempts sets how many attempts start, 1 to 8. More than one
-// needs new worktrees.
 func (a *App) spawnSetAttempts(s *spawnSheet, n int) {
 	n = min(max(n, 1), spawnMaxAttempts)
 	if n > 1 && !s.worktree() {
@@ -580,8 +487,6 @@ func (a *App) spawnSetAttempts(s *spawnSheet, n int) {
 	s.vary, s.attempts = s.vary[:n], n
 }
 
-// spawnVary gives the attempts different agents: the installed ones and the
-// running ones in turn, from the sheet's agent.
 func (a *App) spawnVary(s *spawnSheet) {
 	var pool []int
 	for i, x := range s.agents {
@@ -598,7 +503,6 @@ func (a *App) spawnVary(s *spawnSheet) {
 	}
 }
 
-// attemptAgent is the agent of attempt i.
 func (s *spawnSheet) attemptAgent(i int) int {
 	if i == 0 || i >= len(s.vary) {
 		return s.agent
@@ -606,8 +510,6 @@ func (s *spawnSheet) attemptAgent(i int) int {
 	return s.vary[i]
 }
 
-// spawnFollowTask names the branch after the task while the person has not
-// named it.
 func (s *spawnSheet) followTask() {
 	cur := strings.TrimSpace(s.branch)
 	if cur != "" && cur != s.branchAuto {
@@ -617,15 +519,12 @@ func (s *spawnSheet) followTask() {
 	s.branch, s.branchAuto = b, b
 }
 
-// spawnStopWords are left out of a branch named after a task.
 var spawnStopWords = map[string]bool{
 	"a": true, "an": true, "the": true, "to": true, "of": true, "and": true, "or": true, "for": true,
 	"in": true, "on": true, "at": true, "with": true, "is": true, "are": true, "be": true, "it": true,
 	"this": true, "that": true, "make": true, "please": true, "can": true, "you": true, "we": true, "i": true,
 }
 
-// spawnBranchName is a branch named after the task: agent/ and its first
-// three words that say something, as the TUI's.
 func spawnBranchName(task string) string {
 	if w := spawnTaskWords(task, 3); len(w) > 0 {
 		return "agent/" + strings.Join(w, "-")
@@ -633,7 +532,6 @@ func spawnBranchName(task string) string {
 	return ""
 }
 
-// spawnTaskWords are the first n words of a task that say what it is.
 func spawnTaskWords(task string, n int) []string {
 	var words []string
 	for _, w := range strings.FieldsFunc(strings.ToLower(task), func(r rune) bool {
@@ -650,9 +548,6 @@ func spawnTaskWords(task string, n int) []string {
 	return words
 }
 
-// spawnAgentName is the name of an agent started on task: its first three
-// words, more words when an agent here has that name, else a number. Four
-// agents with tasks that start alike got one name (QA-075).
 func (a *App) spawnAgentName(task string) string {
 	taken := map[string]bool{}
 	for _, ag := range a.ck.agents {
@@ -682,7 +577,6 @@ func (a *App) spawnAgentName(task string) string {
 	}
 }
 
-// spawnClose closes the sheet and keeps it as the draft the next open shows.
 func (a *App) spawnClose() {
 	ck := &a.ck
 	if ck.spawn != nil {
@@ -692,8 +586,6 @@ func (a *App) spawnClose() {
 	ck.fleetFocus.Focus()
 }
 
-// spawnSavePreset keeps the sheet's choices, but not the task or the branch,
-// for the next sheet in this folder.
 func (a *App) spawnSavePreset(s *spawnSheet, says bool) {
 	pr := spawnPreset{Model: strings.TrimSpace(s.model), Folder: !s.worktree(), Attempts: s.attempts, Host: s.host(), Base: strings.TrimSpace(s.base)}
 	if pr.Base == s.head {
@@ -705,7 +597,6 @@ func (a *App) spawnSavePreset(s *spawnSheet, says bool) {
 	if a.prefs.Spawn == nil {
 		a.prefs.Spawn = map[string]spawnPreset{}
 	}
-	// Bounded: a folder kept for each start would grow without end.
 	if len(a.prefs.Spawn) > 200 {
 		clear(a.prefs.Spawn)
 	}
@@ -718,13 +609,10 @@ func (a *App) spawnSavePreset(s *spawnSheet, says bool) {
 	}
 }
 
-// spawnShellWord quotes s as one POSIX shell word.
 func spawnShellWord(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-// spec is the agent command of attempt i as fan reads it: the program, and
-// the model as one shell word for an attempt of the sheet's agent.
 func (s *spawnSheet) spec(i int) string {
 	ai := s.attemptAgent(i)
 	cmd := s.agents[ai].cmd
@@ -734,8 +622,6 @@ func (s *spawnSheet) spec(i int) string {
 	return cmd
 }
 
-// sessionNamed reports whether a session of this machine has the name:
-// start-agent would put the agent in it rather than make one.
 func (a *App) sessionNamed(name string) bool {
 	for i := range a.st.Sessions {
 		if a.st.Sessions[i].Name == name {
@@ -745,17 +631,12 @@ func (a *App) sessionNamed(name string) bool {
 	return false
 }
 
-// spawnStarted is the daemon's answer to a Start.
 type spawnStarted struct {
-	text string
-	warn bool
-	// selectKey is the agent row the agents view selects once it shows.
+	text      string
+	warn      bool
 	selectKey string
 }
 
-// spawnStart checks the sheet and starts the agents. The sheet closes at once
-// and the next one opens empty; a refused start puts its task back as the
-// draft, with the error, so it loses nothing.
 func (a *App) spawnStart() {
 	s := a.ck.spawn
 	if s == nil {
@@ -818,8 +699,6 @@ func (a *App) spawnStart() {
 		fail(spMachine, locales.HostNotConnected(host))
 		return
 	}
-	// The images go as files the agent reads, named in the task as the
-	// reply box's images are typed: "[Image #1] PATH".
 	if len(s.task.images) > 0 {
 		paths, err := spawnSaveImages(s.task.images)
 		if err != nil {
@@ -832,7 +711,6 @@ func (a *App) spawnStart() {
 	}
 	params := map[string]any{"prompt": task}
 	if host == "" {
-		// The agent is looked up where this app finds programs.
 		params["env"] = map[string]string{"PATH": os.Getenv("PATH")}
 	}
 	verb, what := "start-agent", s.agents[s.agent].cmd
@@ -867,14 +745,9 @@ func (a *App) spawnStart() {
 		if s.session != "" {
 			params["session"] = s.session
 		}
-		// Named after the task, as a worktree's branch is: the row says
-		// what it works on from its first frame, not "Terminal 23a8…",
-		// and the agents view selects it as soon as its pane shows.
 		if name := a.spawnAgentName(task); name != "" {
 			params["name"] = name
 			if s.session == "" && !a.sessionNamed(name) {
-				// The session the start makes is named after the task
-				// too; a session that was there keeps its name (QA-071).
 				params["session"] = name
 			}
 			ck := &a.ck
@@ -885,9 +758,6 @@ func (a *App) spawnStart() {
 			ck.selectName = name
 		}
 	}
-	// The daemon takes the card in the call: start-agent opens the pane in
-	// the card's session and claims the card for it, and fan stamps the
-	// card with the fan it makes.
 	card := s.card
 	if host != "" {
 		card = nil
@@ -903,10 +773,6 @@ func (a *App) spawnStart() {
 	a.spawnSavePreset(s, false)
 	s.starting, s.notice = true, ""
 	a.spawnClose()
-	// The next sheet starts empty, though the daemon has not answered:
-	// start-agent can take two minutes, and a person starts the next agent
-	// meanwhile (council round 3, M2). The choices are in the preset; the
-	// task comes back only if the start fails.
 	if a.ck.spawnDraft == s {
 		a.ck.spawnDraft = nil
 	}
@@ -921,23 +787,17 @@ func (a *App) spawnStart() {
 	}
 	attempts := s.attempts
 	cockpit := a.cockpitClient()
-	// Read here, not in the call's goroutine: it reads the agents.
 	fanStem := ""
 	if verb == "fan" {
 		fanStem = a.spawnAgentName(task)
 	}
 	go func() {
 		if params["task"] != nil && cockpit != nil {
-			// The card is the person's to hand out: the call carries
-			// their nonce, which the daemon takes from any connection
-			// of this app.
 			if nonce, err := cockpit.HumanNonce(); err == nil {
 				params["human_nonce"] = nonce
 			}
 		}
 		raw, err := cl.LongVerb(verb, params, spawnStartTimeout)
-		// A card that cannot be taken refuses the call: the agent starts
-		// without it, and the notice says why.
 		leftOut := ""
 		if verr, ok := errors.AsType[*session.VerbCallError](err); ok && params["task"] != nil && spawnTaskRefused(verr) {
 			leftOut = flat(verr.Message)
@@ -967,9 +827,6 @@ func (a *App) spawnStart() {
 		if err == nil {
 			_ = json.Unmarshal(raw, &res)
 		}
-		// A fan's panes are named after the task, as one agent's is, with
-		// the attempt's letter: "add-jitter-test-a", not "Terminal 8178…"
-		// (council round 3, S2).
 		named := map[string]string{}
 		if err == nil && verb == "fan" {
 			stem := fanStem
@@ -989,7 +846,6 @@ func (a *App) spawnStart() {
 				}
 			}
 		}
-		// What became of the card, said after the start's own words.
 		held := ""
 		switch {
 		case err != nil || card == nil:
@@ -1007,8 +863,6 @@ func (a *App) spawnStart() {
 			if err != nil {
 				why := locales.SpawnFailed(strings.TrimSuffix(strings.TrimSpace(err.Error()), "."))
 				a.toast(why)
-				// The task comes back with the error, in the next sheet,
-				// unless the person has a sheet of their own now.
 				if ck := &a.ck; ck.spawn == nil && ck.spawnDraft == nil {
 					s.notice, s.noticeAt, s.failed = why, spStart, true
 					ck.spawnDraft = s
@@ -1047,8 +901,6 @@ func (a *App) spawnStart() {
 	}()
 }
 
-// applySpawnStarted says what became of a start that worked, drops its
-// draft, and selects the new agent once the agents view lists it.
 func (a *App) applySpawnStarted(s *spawnSheet, out spawnStarted) {
 	ck := &a.ck
 	if ck.spawnDraft == s {
@@ -1065,8 +917,6 @@ func (a *App) applySpawnStarted(s *spawnSheet, out spawnStarted) {
 	a.refreshCockpit()
 }
 
-// spawnSaveImages writes the task's images where this machine's agents can
-// read them: one private folder per start under the cache, kept a day.
 func spawnSaveImages(images []ckImage) ([]string, error) {
 	root, err := os.UserCacheDir()
 	if err != nil {
@@ -1076,7 +926,6 @@ func spawnSaveImages(images []ckImage) ([]string, error) {
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return nil, err
 	}
-	// The folders of earlier starts, a day old, go.
 	if ents, err := os.ReadDir(root); err == nil {
 		for _, e := range ents {
 			if fi, err := e.Info(); err == nil && time.Since(fi.ModTime()) > 24*time.Hour {
@@ -1092,7 +941,6 @@ func spawnSaveImages(images []ckImage) ([]string, error) {
 	for _, im := range images {
 		ext := strings.ToLower(filepath.Ext(im.name))
 		if !isPasteExt(ext) {
-			// A pasted image has no name to tell its kind: its bytes do.
 			switch http.DetectContentType(im.data) {
 			case "image/jpeg":
 				ext = ".jpg"
@@ -1113,7 +961,6 @@ func spawnSaveImages(images []ckImage) ([]string, error) {
 	return out, nil
 }
 
-// spawnLoadAvg is this machine's one-minute load, where the system says it.
 func spawnLoadAvg() (float64, bool) {
 	b, err := os.ReadFile("/proc/loadavg")
 	if err != nil {
@@ -1124,9 +971,6 @@ func spawnLoadAvg() (float64, bool) {
 	return v, err == nil
 }
 
-// spawnTaskRefused reports whether a refusal names one of the parameters
-// the sheet sends for a card: the card cannot be taken, or the daemon is
-// older than them.
 func spawnTaskRefused(err *session.VerbCallError) bool {
 	if err.Hint == nil {
 		return false
@@ -1138,8 +982,6 @@ func spawnTaskRefused(err *session.VerbCallError) bool {
 	return false
 }
 
-// spawnSessionLabel is the name the sidebar shows for the session a start
-// goes in, by its daemon name: "" for a new session.
 func (a *App) spawnSessionLabel(name string) string {
 	if name == "" {
 		return ""

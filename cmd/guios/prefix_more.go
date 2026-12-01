@@ -13,11 +13,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// The tuios prefix keys guios runs that are no action of kero's: each does
-// what the TUI's key does (internal/input), on guios's own screen.
-
-// verbOn calls a daemon verb on a session of the selected session's host,
-// and hands its JSON to done on the main thread.
 func (a *App) verbOn(sid, verb string, args map[string]any, done func(raw json.RawMessage, err error)) {
 	h := a.hostOf(sid)
 	if h.cl == nil {
@@ -35,14 +30,11 @@ func (a *App) verbOn(sid, verb string, args map[string]any, done func(raw json.R
 	}()
 }
 
-// paneRef is a pane of a session, for the moves between panes.
 type panePlace struct {
 	sid  string
 	pane *proto.Pane
 }
 
-// everyPane is every pane of every session, in the sidebar's order: the
-// shown workspace's first, then the others'.
 func (a *App) everyPane() []panePlace {
 	var out []panePlace
 	for _, id := range a.visibleOrder() {
@@ -60,8 +52,6 @@ func (a *App) everyPane() []panePlace {
 	return out
 }
 
-// stepAgent goes to the next or the previous pane an agent runs in, in
-// the sidebar's order, round past the end: the prefix and J, K.
 func (a *App) stepAgent(d int) {
 	var agents []panePlace
 	cur := -1
@@ -89,7 +79,6 @@ func (a *App) stepAgent(d int) {
 	a.jumpToPane(agents[i].sid, agents[i].pane.ID)
 }
 
-// newestPane is the pane whose state changed last among those want takes.
 func (a *App) newestPane(want func(*proto.Pane) bool) (panePlace, bool) {
 	var best panePlace
 	found := false
@@ -101,8 +90,6 @@ func (a *App) newestPane(want func(*proto.Pane) bool) (panePlace, bool) {
 	return best, found
 }
 
-// jumpNewestFinished goes to the newest turn an agent finished that
-// nobody has seen: the prefix and O.
 func (a *App) jumpNewestFinished() {
 	p, ok := a.newestPane(func(p *proto.Pane) bool { return p.Unread && p.Status == proto.Idle })
 	if !ok {
@@ -112,9 +99,6 @@ func (a *App) jumpNewestFinished() {
 	a.jumpToPane(p.sid, p.pane.ID)
 }
 
-// jumpNewestMessage goes to the pane with the newest message, a program's
-// notification or report: the prefix and j. showLast shows it in full
-// instead: the prefix and N.
 func (a *App) jumpNewestMessage(showLast bool) {
 	p, ok := a.newestPane(func(p *proto.Pane) bool { return p.Message != "" })
 	if !ok {
@@ -132,8 +116,6 @@ func (a *App) jumpNewestMessage(showLast bool) {
 	a.jumpToPane(p.sid, p.pane.ID)
 }
 
-// pasteClipboardImage pastes the clipboard's image as the path of a file
-// with it, as an agent takes an image: the prefix and V.
 func (a *App) pasteClipboardImage() {
 	s := a.session(a.selected)
 	if s == nil {
@@ -146,8 +128,6 @@ func (a *App) pasteClipboardImage() {
 	}
 }
 
-// pasteBuffer types the newest paste buffer into the pane: the prefix and
-// ]. A copy mode yank adds one.
 func (a *App) pasteBuffer(name string) {
 	s := a.session(a.selected)
 	if s == nil {
@@ -164,7 +144,6 @@ func (a *App) pasteBuffer(name string) {
 	})
 }
 
-// chooseBuffer lists the paste buffers to paste one: the prefix and #.
 func (a *App) chooseBuffer() {
 	s := a.session(a.selected)
 	if s == nil {
@@ -196,15 +175,12 @@ func (a *App) chooseBuffer() {
 	})
 }
 
-// addBuffer keeps a copy mode yank as a paste buffer, as the TUI's does.
 func (a *App) addBuffer(text string) {
 	if s := a.session(a.selected); s != nil && text != "" {
 		a.verbOn(s.ID, "set-buffer", map[string]any{"data": text}, func(json.RawMessage, error) {})
 	}
 }
 
-// screenshot renders the pane to a picture under screenshot.directory:
-// the prefix and C.
 func (a *App) screenshot() {
 	s := a.session(a.selected)
 	if s == nil {
@@ -223,8 +199,6 @@ func (a *App) screenshot() {
 	})
 }
 
-// pickPath asks for a file or folder and types its path at the pane's
-// cursor, quoted for the shell: the prefix and .
 func (a *App) pickPath() {
 	s := a.session(a.selected)
 	if s == nil {
@@ -248,7 +222,6 @@ func (a *App) pickPath() {
 	}()
 }
 
-// shellQuote quotes a path for a POSIX shell when it needs it.
 func shellQuote(p string) string {
 	if p != "" && strings.IndexFunc(p, func(r rune) bool {
 		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("/._-+:@%~,", r))
@@ -258,8 +231,6 @@ func shellQuote(p string) string {
 	return "'" + strings.ReplaceAll(p, "'", `'\''`) + "'"
 }
 
-// editScrollback opens the pane's history in the editor ($VISUAL, else
-// $EDITOR, else vi), in a pane beside it: the prefix and E.
 func (a *App) editScrollback() {
 	s := a.session(a.selected)
 	if s == nil {

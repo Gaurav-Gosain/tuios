@@ -18,14 +18,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// The tape manager (the prefix and T): the tapes in tuios's tape folder,
-// as the TUI lists them, to play one. With a TUI on the session the TUI
-// plays it (tuios tape exec), every command. With none, guios plays the
-// commands that type into the pane, wait, and make, close and move between
-// panes, and says how many others it left out.
-
-// tapeDir is the folder tuios keeps tapes in (internal/app's
-// GetTapeDirectory).
 func tapeDir() string {
 	p, err := xdg.DataFile("tuios/tapes")
 	if err != nil {
@@ -34,7 +26,6 @@ func tapeDir() string {
 	return filepath.Dir(p)
 }
 
-// openTapes lists the tapes in the palette.
 func (a *App) openTapes() {
 	dir := tapeDir()
 	entries, _ := os.ReadDir(dir)
@@ -59,7 +50,6 @@ func (a *App) openTapes() {
 	a.pal.custom, a.pal.customLabel = items, locales.KeysTapesLabel()
 }
 
-// playTape plays a tape on the session shown.
 func (a *App) playTape(path string) {
 	s := a.session(a.selected)
 	if s == nil {
@@ -111,7 +101,6 @@ func (a *App) playTape(path string) {
 	}()
 }
 
-// sessionName is the daemon's name of a session.
 func (a *App) sessionName(sid string) string {
 	if h := a.hostOf(sid); h.cl != nil {
 		return h.cl.SessionName(sid)
@@ -119,7 +108,6 @@ func (a *App) sessionName(sid string) string {
 	return sid
 }
 
-// tapeKeys are the bytes of the tape's key commands.
 var tapeKeys = map[tape.CommandType]string{
 	tape.CommandTypeEnter: "\r", tape.CommandTypeSpace: " ", tape.CommandTypeBackspace: "\x7f",
 	tape.CommandTypeDelete: "\x1b[3~", tape.CommandTypeTab: "\t", tape.CommandTypeEscape: "\x1b",
@@ -127,8 +115,6 @@ var tapeKeys = map[tape.CommandType]string{
 	tape.CommandTypeLeft: "\x1b[D", tape.CommandTypeHome: "\x1b[H", tape.CommandTypeEnd: "\x1b[F",
 }
 
-// tapeStep runs one command off the main thread. It reports false for a
-// command guios does not play.
 func (a *App) tapeStep(c *tape.Command) bool {
 	send := func(b string) {
 		done := make(chan struct{})
@@ -151,7 +137,7 @@ func (a *App) tapeStep(c *tape.Command) bool {
 			}
 		})
 		<-done
-		time.Sleep(300 * time.Millisecond) // the new pane attaches
+		time.Sleep(300 * time.Millisecond)
 	}
 	switch c.Type {
 	case tape.CommandTypeType:

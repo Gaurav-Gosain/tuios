@@ -71,8 +71,6 @@ func TestTMLDrawsWhatLoomDraws(t *testing.T) {
   <code lang="sh">git tag {state.tag}</code>
 </tml>`,
 	}
-	// Words: runs of letters and digits, as loom's cells hold them with its
-	// own marks (box edges, bars, glyphs) around them.
 	word := regexp.MustCompile(`[A-Za-z0-9][A-Za-z0-9.%:-]*`)
 	for name, src := range docs {
 		t.Run(name, func(t *testing.T) {
@@ -86,8 +84,6 @@ func TestTMLDrawsWhatLoomDraws(t *testing.T) {
 			}
 			cells := s.Render(100, 30).String()
 			got := strings.Join(guiosTexts(t, doc), " ")
-			// Case is the drawing's: loom writes a table's headers in
-			// capitals, as a terminal has no bold to set them apart.
 			lower := strings.ToLower(got)
 			for _, w := range word.FindAllString(cells, -1) {
 				if !strings.Contains(lower, strings.ToLower(strings.TrimRight(w, ".:"))) {
@@ -128,7 +124,6 @@ func TestTMLPatchReachesTheDrawing(t *testing.T) {
 	}
 }
 
-// tmlApp is an App that holds doc as surface s1, as tml-get would leave it.
 func tmlApp(t *testing.T, doc *tml.Node) (*App, *tmlView) {
 	t.Helper()
 	store, err := tml.StoreFor(doc, nil)
@@ -139,8 +134,6 @@ func tmlApp(t *testing.T, doc *tml.Node) (*App, *tmlView) {
 	return &App{tmls: map[string]*tmlView{"s1": v}}, v
 }
 
-// guiosTexts draws doc as a TML pane in the headless tester and returns
-// the texts it shows.
 func guiosTexts(t *testing.T, doc *tml.Node) []string {
 	t.Helper()
 	a, _ := tmlApp(t, doc)

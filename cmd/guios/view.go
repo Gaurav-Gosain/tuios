@@ -17,44 +17,27 @@ import (
 )
 
 const (
-	// barMid is the line the title bar's contents center on: the traffic
-	// lights, the sidebar's buttons, the panes' headers. topBar is the
-	// sidebar's title bar, centered on it, and headerH a header of a card,
-	// which starts cardGap down, centered on it too.
-	barMid  = 30
-	topBar  = 2 * barMid
-	headerH = 2 * (barMid - cardGap)
-	cardGap = 8 // around the card
-	rowH    = hRow
-	rowH2   = hRow2 // a detailed row, of two lines
-	rowH3   = 64    // a detailed session row: name, last agent line, branch
-	// rowInset is where a sidebar row's text starts: a session's name and
-	// its group's.
+	barMid   = 30
+	topBar   = 2 * barMid
+	headerH  = 2 * (barMid - cardGap)
+	cardGap  = 8
+	rowH     = hRow
+	rowH2    = hRow2
+	rowH3    = 64
 	rowInset = 12
 )
 
-// chrome is where the sidebar's animation puts things, in whole pixels so
-// that edges stay crisp. Each is rounded once, from one progress quantized
-// to the sidebar's pixels, so that they move together: rounded apart,
-// they would step at different frames, and a title, their sum, would
-// shake by a pixel as the spring settles.
 type chrome struct {
-	shown     float32 // the sidebar's progress, 0 hidden to 1 shown
-	sideW     float32 // the sidebar's width as shown
-	mainPad   float32 // the left padding of the cards' column
-	headerPad float32 // the left padding of the header at the left edge
+	shown     float32
+	sideW     float32
+	mainPad   float32
+	headerPad float32
 }
 
-// buttonsLeft places the sidebar's buttons that the header holds while
-// the sidebar hides, in the header's coordinates, so that they stay where
-// they are in the window, after the traffic lights, as the card slides.
 func (ch chrome) buttonsLeft(bar ui.TitleBar) float32 {
 	return lead(bar) - (ch.sideW + ch.mainPad)
 }
 
-// lead is where the sidebar's buttons start in the window, with the sidebar
-// shown or not: after the traffic lights on macOS; elsewhere inside the
-// card's edge, which they come over as the sidebar hides.
 func lead(bar ui.TitleBar) float32 {
 	if ownControls {
 		return bar.Left + 2*cardGap
@@ -62,22 +45,14 @@ func lead(bar ui.TitleBar) float32 {
 	return bar.Left + cardGap
 }
 
-// sideSlide is the left sidebar's slide: 0 hidden, 1 shown. guios eases
-// it itself, not with AnimateTo, so that it moves in the frame that takes
-// the key (AnimateTo's first frame shows the value it starts from), and
-// stops in the frame whose width rounds to the target.
 type sideSlide struct {
 	from, cur, to float32
 	start         time.Time
 	set           bool
 }
 
-// sideLead is how far the slide is already on its way in the frame that
-// starts it: half a frame, as the key came between frames.
 const sideLead = 8 * time.Millisecond
 
-// step returns how far the sidebar shows in this frame, on its way to
-// target, for a sidebar w DIPs wide.
 func (s *sideSlide) step(c *ui.Context, target, w float32) float32 {
 	now := c.Now()
 	switch {
@@ -103,8 +78,6 @@ func (s *sideSlide) step(c *ui.Context, target, w float32) float32 {
 	return s.cur
 }
 
-// sidebarMotion slides the sidebars in and out: motionLayout's length,
-// on a curve that settles without a long tail.
 var sidebarMotion = ui.Animation{Duration: motionLayout.Duration, Ease: ui.CubicBezier(0.25, 1, 0.5, 1)}
 
 func chromeFor(progress, width float32, bar ui.TitleBar) chrome {
@@ -112,9 +85,6 @@ func chromeFor(progress, width float32, bar ui.TitleBar) chrome {
 	w := round(width * min(max(progress, 0), 1))
 	s := w / width
 	pad := round(cardGap * (1 - s))
-	// Where the header's title starts in the window, rounded once: after
-	// the traffic lights and the sidebar's buttons with the sidebar
-	// hidden, 16 into the card with it shown.
 	hidden, shown := lead(bar)+16+60, width+16
 	x := round(hidden + (shown-hidden)*s)
 	return chrome{shown: s, sideW: w, mainPad: pad, headerPad: x - w - pad}
@@ -128,14 +98,12 @@ func b2f(b bool) float32 {
 }
 
 func (a *App) view(c *ui.Context) {
-	// The names that tell sessions apart, for the sidebar and the palette.
 	a.sbLabels = a.sessionLabels()
 	if a.dbg.on {
 		t0 := time.Now()
 		defer func() { a.debugFrame(time.Since(t0)) }()
 	}
 	if a.calm {
-		// Calm mode: every frame is a still one.
 		c.DisableAnimations()
 	}
 	agoDue = time.Time{}
@@ -143,18 +111,10 @@ func (a *App) view(c *ui.Context) {
 		defer auditFrame(a, c)
 	}
 	a.syncUsage()
-	// Every view reads one state per agent, held moves too (agent_shown.go).
 	a.shareAgentStates()
-	// First: keys it lands go to their target before the target is built.
 	a.keyOwnerView(c)
 	defer func() {
-		// A frame when the first "ago" label shown changes, and none while
-		// no label would.
 		if !agoDue.IsZero() {
-			// One frame a minute at most, on the minute, for every label
-			// due in it: the agents view shows many ages, each of which
-			// would cost a frame of its own. ago's steps make it one
-			// frame each 5 minutes, then each hour, as the ages grow.
 			due := agoDue
 			if t := due.Truncate(time.Minute); !t.Equal(due) {
 				due = t.Add(time.Minute)
@@ -164,18 +124,13 @@ func (a *App) view(c *ui.Context) {
 	}()
 	a.looks()
 	pal := paletteFor(c)
-	// The frame a theme or the appearance changes in draws every color of
-	// the new look at once. A ground that faded from the old one showed the
-	// old theme in the focused pane, which is opaque, for a frame (Mac
-	// rounds 4 and 5, feel S1). An Animation with no Duration is a spring
-	// in MyGo, not a cut, so only DisableAnimations lands it in this frame.
 	if a.lastPal != nil && a.lastPal != pal {
 		c.DisableAnimations()
 	}
 	a.lastPal = pal
 	c.SetTheme(borderless(c, pal))
 
-	a.ck.cardKey = "" // the approval card sets it as it draws
+	a.ck.cardKey = ""
 	if a.pendingToast != "" {
 		showToast(c, a.pendingToast)
 		a.pendingToast = ""
@@ -186,27 +141,16 @@ func (a *App) view(c *ui.Context) {
 	bar := c.TitleBar()
 	row := ui.Row(c).Fill().AlignItems(ui.Stretch)
 	backdrop(c, row)
-	// A curve, not a spring: a spring's long tail crawls under a pixel a
-	// frame, which whole pixels turn into hops and holds, a shake as it
-	// settles. This one lands in 200 ms, moving in every frame.
 	winW0, winH0 := c.Size()
 	a.winGrew = [2]float32{}
 	if ws := [2]float32{winW0, winH0}; ws != a.winSeen {
 		if a.winSeen[0] > 0 {
 			a.winGrew = [2]float32{ws[0] - a.winSeen[0], ws[1] - a.winSeen[1]}
 		}
-		// A frame laid out at a new window size places the panes from the
-		// boxes of the frame before it (Bounds): one more frame places
-		// them in this one's (QA-072).
 		a.winSeen = ws
 		c.AnimationFrame()
 	}
-	// In a narrow window the sidebar gets out of the panes' way, as the
-	// right one does, until the person shows it there (toggleSidebar).
-	// So does it when the panes do not fit beside it: it goes before
-	// any pane does (council round 4, feel M2).
 	a.leftCrowded = winW0 > 0 && (winW0 < narrowWindow || a.panesCrowded)
-	// The tiles say it again in this frame, when they show.
 	a.crowdedLast, a.panesCrowded = a.panesCrowded, false
 	if !a.leftCrowded {
 		a.leftForced = false
@@ -214,14 +158,8 @@ func (a *App) view(c *ui.Context) {
 	progress := a.sidebarSlide.step(c, b2f(a.sidebarShown()), a.prefs.SidebarWidth)
 	a.chrome = chromeFor(progress, a.prefs.SidebarWidth, bar)
 	shown := a.chrome.shown
-	// The right sidebar, beside a session's panes, comes and goes as the
-	// left one does, in whole pixels, as the user shows or hides it: it
-	// shows at once as the app opens with it shown, without a session for
-	// a moment, and goes at once with the panes.
 	work := a.workSession()
 	rightW := a.rightWidth()
-	// In a window too narrow for it beside the cards, it gets out of their
-	// way, coming back as the window widens, unless shown anyway.
 	winW, _ := c.Size()
 	leftW := float32(0)
 	if a.sidebarShown() {
@@ -232,16 +170,10 @@ func (a *App) view(c *ui.Context) {
 		a.side.forced = false
 	}
 	right := float32(0)
-	// The agents view takes the whole of the panes' place: the right
-	// sidebar, which is about the session's panes, steps aside for it.
 	p := row.AnimateTo("right", b2f(a.rightShown() && !a.ck.open), sidebarMotion)
 	if work != nil {
 		right = float32(math.Round(float64(rightW * min(max(p, 0), 1))))
 	}
-	// The panes' terminals keep their grids while a sidebar slides, and
-	// take the new size once, in the frame it lands in, as a layout move's
-	// do (releaseLeases): a hold left to run out sent it 80 ms later, a
-	// step of its own after the slide.
 	if moving := func(v float32) bool { return v > 0 && v < 1 }; moving(progress) || moving(p) {
 		holdLeases(80 * time.Millisecond)
 		a.side.sliding = true
@@ -250,12 +182,8 @@ func (a *App) view(c *ui.Context) {
 		releaseLeases()
 	}
 	a.side.barW = right
-	// The gaps around the cards move the window too; the right one closes
-	// as the sidebar comes beside the cards.
 	rightPad := float32(math.Round(float64(cardGap * (1 - right/rightW))))
 	a.side.edge = rightPad
-	// The cards' row's width in this frame, which the viewer's comes of:
-	// the last frame's would lag a frame as the window resizes, and shake.
 	a.side.rowW = winW - a.chrome.sideW - right - a.chrome.mainPad - rightPad
 	a.side.cf = nil
 	a.side.files.showed, a.side.files.shown = a.side.files.shown, false
@@ -284,14 +212,10 @@ func (a *App) view(c *ui.Context) {
 			a.card(c, pal, bar, shown)
 		})
 		if right > 0 && work != nil {
-			// Its content stays at its width as it slides in from the
-			// window's edge.
 			ui.Row(c.Key("right")).Width(right).Shrink(0).AlignItems(ui.Stretch).ClipX().Children(func() {
 				ui.Column(c).Width(rightW).Shrink(0).AlignItems(ui.Stretch).Opacity(0.4 + 0.6*right/rightW).
 					Children(func() { a.rightSidebar(c, pal, work) })
 			})
-			// Over the cards and the sidebar both, which would take the
-			// pointer from it on either side of their edge.
 			a.rightHandle(c, right)
 		}
 	})
@@ -315,12 +239,10 @@ func (a *App) view(c *ui.Context) {
 	a.worktreeView(c, pal)
 	a.keysCard(c, pal)
 	a.keySink(c)
-	// A preview that showed no more fades in anew next time.
 	if !a.previewShown {
 		a.previewKey = ""
 	}
 	a.previewShown = false
-	// An image previewed no more closes, and lets go of its bitmap.
 	if !a.peek.shown {
 		a.closePeek()
 		a.peek = peek{}
@@ -336,9 +258,7 @@ func (a *App) view(c *ui.Context) {
 	}
 }
 
-// resizeHandle is the sidebar's edge, which a drag moves.
 func (a *App) resizeHandle(c *ui.Context, pal *palette) {
-	// A drag leaves the keyboard in the pane the user is in.
 	h := ui.Box(c.Key("resize")).Absolute().Left(-4).Top(0).Bottom(0).Width(9).Cursor(ui.CursorResizeColumn).KeepFocus()
 	if dx, _, ok := h.Dragged(); ok {
 		if a.sideDrag == 0 {
@@ -356,7 +276,6 @@ func (a *App) resizeHandle(c *ui.Context, pal *palette) {
 	}
 }
 
-// iconButton is a quiet square button with an icon, as in a toolbar.
 func iconButton(c *ui.Context, key string, svg *ui.SVG, label string, pal *palette, fn func()) {
 	b := ui.ButtonBase(c.Key(key)).Size(hControl, 26).Radius(rRow).Center().TextColor(pal.textMuted).Label(label).Tooltip(label)
 	if b.Pressed() {
@@ -371,17 +290,11 @@ func iconButton(c *ui.Context, key string, svg *ui.SVG, label string, pal *palet
 	}
 }
 
-// tipsAt are where pointerTooltip's tips show, by key: where the pointer
-// rested as each came, which they keep while they show.
 var tipsAt = map[string]ui.Point{}
 
-// pointerTooltip shows s as el's tooltip, as Element.Tooltip does, but
-// where macOS shows its tooltips: below the pointer where it came to rest,
-// clear of the arrow, rather than centered above el, which a long row
-// puts far from where the user looks.
 func pointerTooltip(c *ui.Context, el ui.Element, key, s string) {
 	el.Description(s)
-	const below = 18 // the arrow's height, from its tip
+	const below = 18
 	px, py, over := el.PointerPosition()
 	at, showing := tipsAt[key]
 	if !showing {
@@ -419,16 +332,10 @@ func pointerTooltip(c *ui.Context, el ui.Element, key, s string) {
 	}
 }
 
-// renameInput is a name edited in place, as a field: the control's fill,
-// the text in the text colour, and a 2 px accent ring.
 func renameInput(in ui.Element, pal *palette) ui.Element {
 	return in.Height(hControlSm).Padding(0, 6).Radius(rRow).Background(pal.control).TextColor(pal.text).Border(2, pal.accent).FocusRing(false)
 }
 
-// rowTooltip is a list row's tooltip: beside the row, to its right, so
-// that it covers neither the row's own text nor the rows around it
-// (QA-062). Each line is one line: a path cut at its start, so that its
-// last folders stay (DESIGN.md section 7, rule 4).
 func rowTooltip(c *ui.Context, el ui.Element, key, s string) {
 	el.Description(s)
 	ui.TooltipBase(c, el, func(tip ui.Element) {
@@ -458,13 +365,10 @@ func rowTooltip(c *ui.Context, el ui.Element, key, s string) {
 	})
 }
 
-// railFoot is the room below the rail list's last row.
 const railFoot = 8
 
-// rowTipMax is the widest line of a row's tooltip.
 const rowTipMax = 360
 
-// kbd is a key cap: 18 high, at least as wide, in a ring.
 func kbd(c *ui.Context, pal *palette, keys string) {
 	ui.Row(c).Height(hKbd).MinWidth(hKbd).Padding(0, 5).Radius(rChip).Background(pal.kbd).Border(1, pal.kbdBorder).
 		AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
@@ -472,29 +376,18 @@ func kbd(c *ui.Context, pal *palette, keys string) {
 	})
 }
 
-// --- the sidebar ---
-
 func (a *App) sidebar(c *ui.Context, pal *palette, bar ui.TitleBar) {
-	// What needs the person, once a frame, for the agent rows.
 	a.sbNeeds = nil
 	if a.ck.loaded {
 		a.sbNeeds = a.ck.needs()
 	}
 	ui.Row(c).Height(topBar).Shrink(0).AlignItems(ui.Center).Padding(0, 12, 0, lead(bar)).Gap(2).DragWindow().Children(func() {
-		// After the traffic lights on macOS, at the right; elsewhere the
-		// window controls are at the right, and the buttons at the left,
-		// where they stay as the sidebar hides (chrome.buttonsLeft).
 		if runtime.GOOS == "darwin" {
 			ui.Spacer(c)
 		}
 		iconButton(c, "hide-sidebar", sidebarIcon, a.tip(locales.SidebarHide(), "sidebar.toggle"), pal, a.toggleSidebar)
 		iconButton(c, "new-session", plusIcon, a.tip(locales.ActionNewSession(), "session.new"), pal, func() { a.newSession("") })
 	})
-	// The space between and below the rows moves the window, as the top
-	// bar does.
-	// A hairline parts the list from the footer, in the colour of the
-	// panes' edge (hairline). The fade
-	// that was there drew a dark band over the rail's ground.
 	ui.Column(c.Key("sessions-wrap")).Grow(1).MinHeight(0).Children(func() {
 		ui.Scroll(c.Key("sessions")).Grow(1).MinHeight(0).Padding(0, 10, railFoot, 10).DragWindow().Children(func() {
 			a.railSearch(c, pal)
@@ -507,7 +400,6 @@ func (a *App) sidebar(c *ui.Context, pal *palette, bar ui.TitleBar) {
 	})
 	ui.Box(c.Key("rail-foot-line")).Height(1).Shrink(0).Background(hairline(pal))
 	a.fromPaneNotice(c, pal)
-	// The copies between machines stay in view under the list.
 	ui.Column(c.Key("xfers")).Padding(0, 10, 0, 10).Shrink(0).Children(func() { a.transfersSection(c, pal) })
 	a.usagePanel(c, pal)
 	a.sidebarFooter(c, pal)
@@ -516,8 +408,6 @@ func (a *App) sidebar(c *ui.Context, pal *palette, bar ui.TitleBar) {
 func (a *App) groupView(c *ui.Context, pal *palette, g group, gi int, n *int) {
 	id, key := g.project.ID, g.key()
 	collapsed := a.prefs.Collapsed[key]
-	// The agents that need the person, as the Agents badge counts them;
-	// the sessions that wait until the daemon's lists are read.
 	needs := 0
 	for _, s := range g.sessions {
 		switch {
@@ -531,8 +421,6 @@ func (a *App) groupView(c *ui.Context, pal *palette, g group, gi int, n *int) {
 	if gi == 0 {
 		top = 2
 	}
-	// Its name starts where its sessions' names do (sessionRow), past the
-	// edge a row keeps in dark mode.
 	inset := float32(rowInset)
 	if pal.dark {
 		inset++
@@ -561,13 +449,9 @@ func (a *App) groupView(c *ui.Context, pal *palette, g group, gi int, n *int) {
 			a.startProjectRename(id)
 		}
 		m.Separator()
-		// A remote group's menu has its host's, as the host has no header.
 		if g.host.remote() {
 			m.Submenu(g.host.name, func(m *ui.Menu) { a.hostMenu(m, g.host) })
 		}
-		// Close All Sessions ends the sessions the project holds, not the
-		// project itself, asking first as closing the project does: what
-		// runs in them ends with them.
 		if m.Item(locales.SidebarCloseAllSessions()).Disabled(len(g.sessions) == 0).Chosen() {
 			name, count := g.project.Name, len(g.sessions)
 			a.confirm = &confirmation{
@@ -611,14 +495,9 @@ func (a *App) groupView(c *ui.Context, pal *palette, g group, gi int, n *int) {
 		turn := chev.AnimateTo("turn", 90*(1-b2f(collapsed)), ui.Snappy)
 		chev.Rotate(turn).Opacity(chev.Animate("shown", b2f(hovered || collapsed), dHoverOut))
 		ui.Spacer(c)
-		// A machine's first group says how its link stands while it is
-		// not up.
 		if g.first && g.host.remote() {
 			a.hostState(c, pal, g.host)
 		}
-		// The count shows while the group is folded: open, its rows and
-		// the rail's Needs you say it, and a fourth count on one screen
-		// was noise (Mac round 1, visual S1).
 		if needs > 0 && collapsed {
 			ui.Text(c, locales.SidebarNeedsYou(needs)).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.attnText).FontFeatures("tnum").SingleLine().Shrink(0)
 		}
@@ -635,7 +514,6 @@ func (a *App) groupView(c *ui.Context, pal *palette, g group, gi int, n *int) {
 	})
 	ordered, nested := worktreeOrder(g.sessions, a.railLetter)
 	if collapsed {
-		// The session shown stays in view.
 		for _, s := range ordered {
 			if s.ID == a.selected {
 				a.sessionRow(c, pal, s, n, nested[s.ID])
@@ -648,15 +526,9 @@ func (a *App) groupView(c *ui.Context, pal *palette, g group, gi int, n *int) {
 	}
 }
 
-// sessionRow is a session's row. nested is a session in a linked worktree
-// under its repository's session: it sits in by a step, with the branch
-// mark by its name.
 func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, nested bool) {
 	*n++
 	index := *n
-	// While the agents view holds the main area, its sidebar entry is
-	// the one selected: the session's row shows none (council round 3,
-	// visual S6 of round 2).
 	selected := s.ID == a.selected
 	lit := selected && !(a.ck.open && a.loaded)
 	detailed := a.set.SidebarRows != "compact"
@@ -671,13 +543,10 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 	row := ui.Row(c.Key(s.ID)).Height(h).Padding(0, 10, 0, inset).Gap(10).AlignItems(ui.Center).Radius(rRow).Margin(0, 0, 1, 0)
 	hovered := row.Hovered()
 	if pal.dark {
-		// Room for the chosen row's edge in every row, so that choosing
-		// one moves no text.
 		row.Border(1, ui.Transparent)
 	}
 	bg := ui.Transparent
 	if a.sb.on && a.sb.cursor == s.ID {
-		// The sidebar's keyboard cursor (the prefix and e).
 		row.Border(1.5, pal.accent)
 	}
 	switch {
@@ -688,15 +557,10 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 		bg = pal.rowHover
 	}
 	row.Background(row.AnimateColor("bg", bg, ui.Animation{Duration: dHoverOut}))
-	// A session of a host the app lost shows as it was, faded, until the
-	// host is back.
 	if h := a.hostOf(s.ID); h.remote() && h.conn != connReady {
 		row.Opacity(0.55)
 	}
 	if row.Pressed() || row.Clicked() {
-		// A session clicked in the sidebar is the one to look at: the
-		// Agents view over the panes closes, the shown session's row too
-		// (polish wave 1, item 4).
 		if a.ck.open {
 			a.closeCockpit()
 		}
@@ -719,15 +583,11 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 		tip += "\n" + gitSummary(g)
 	}
 	if a.renaming != s.ID {
-		// No tooltip over the name while it is edited.
 		rowTooltip(c, row, "tip-"+s.ID, tip)
 	}
 	row.ContextMenu(func(m *ui.Menu) { a.sessionMenu(m, s) })
 	row.Children(func() {
 		if a.renaming == s.ID {
-			// An edited name is a field: the focus ring, and the name in
-			// the text colour, so that it does not read as a placeholder
-			// (council round 1, visual 27).
 			in := renameInput(ui.TextInputBase(c.Key("rename"), &a.renameBuf).Grow(1).MinWidth(0).FontSize(fsBody).AutoFocus().
 				Placeholder(s.DisplayName(a.set.SessionName)), pal)
 			if in.Submitted() || in.Shortcut(0, ui.KeyEscape) {
@@ -742,8 +602,6 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 			}
 			return
 		}
-		// room is the width the name has: the line's, less what follows
-		// it there, from the last frame; 0 while unknown.
 		letter := a.railLetter(s)
 		name := func(room float32) {
 			full := a.railTitle(s, nested)
@@ -754,11 +612,6 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 			if s.Unread || lit {
 				weight = wSemibold
 			}
-			// Cut in the middle: the end of a name tells a fan's
-			// attempts apart, as "-2" (council round 3, visual S5).
-			// A branch that does not fit goes by its last part first
-			// ("fan/try-two-ways-2" as "try-two-ways-2"); the full one
-			// is in the tooltip.
 			if nested && room > 0 && natural(c, full, fsBody, weight) > room {
 				if i := strings.LastIndexByte(full, '/'); i >= 0 && i+1 < len(full) {
 					full = full[i+1:]
@@ -767,7 +620,6 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 			shown := midCut(c, full, fsBody, weight, room)
 			name := ui.Text(c, shown).FontSize(fsBody).FontWeight(weight).SingleLine().Ellipsis("…").Shrink(1).MinWidth(0).TextColor(pal.text)
 			if shown != full || nested {
-				// A nested row's tooltip names the session too.
 				tip := full
 				if nested {
 					tip = a.railTitle(s, true) + "\n" + a.railName(s)
@@ -778,14 +630,10 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 				name.TextColor(pal.textMuted)
 			}
 			if m := a.railMark(s); m != "" {
-				// The mark that tells it from a session of the same
-				// name: faint, apart, and no part of the name.
 				ui.Text(c, "· "+m).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine().Shrink(0).
 					Tooltip(locales.SidebarSameName())
 			}
 		}
-		// The mark's place, kept when there is no mark, so that one
-		// coming moves no text.
 		mark := func() {
 			if a.sessionMarked(s) {
 				statusIconP(c.Key("sess-mark-"+s.ID), pal, s.Status, s.Unread, s.Progress, 14)
@@ -801,22 +649,14 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 			if index <= 9 && a.cmdHeld(c) {
 				ui.Text(c, actions.Glyphs(fmt.Sprintf("CmdOrCtrl+%d", index))).FontSize(fsSmall).TextColor(pal.textMuted).FontFeatures("tnum").SingleLine().Shrink(0)
 			} else {
-				// The name gives way to these, never they to the name.
 				ui.Text(c, ago(s.Since, c.Now())).FontSize(fsSmall).TextColor(pal.textFaint).FontFeatures("tnum").SingleLine().Shrink(0)
 			}
 		}
 		if detailed {
-			// Three lines of a fixed height, so that no state change
-			// reflows the row (DESIGN.md principle 3): the state mark, the
-			// name and its age; what the agent said last, or what runs;
-			// the branch and its changes.
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 				line1 := ui.Row(c.Key("line1")).Gap(sp2).AlignItems(ui.Center)
 				room := float32(0)
 				if b := line1.Bounds(); b.W > 0 {
-					// Less everything else on the line, so that the
-					// name is cut once, in its middle, and never again
-					// at its end (council round 5, visual M2).
 					room = b.W - natural(c, whenText, fsSmall, 0) - 14 - 3*sp2
 					if nested {
 						room -= 12 + sp2
@@ -837,19 +677,14 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 					ui.Spacer(c)
 					when()
 				})
-				// Lines 2 and 3 start under the name, past the mark.
 				verb, line2, msg, line3 := a.sessionLines(s, g, nested)
 				ui.Column(c).Gap(2).Padding(0, 0, 0, 14+sp2).MinWidth(0).Children(func() {
 					if verb != "" {
-						// The agent rows' two parts: the verb in the need
-						// colour, then what it names in text2.
 						ui.Row(c).Gap(4).MinWidth(0).Children(func() {
 							ui.Text(c, verb).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.attnText).SingleLine().Shrink(0)
 							ui.Text(c, flat(line2)).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
 						})
 					} else {
-						// text2, 4.5:1 on every ground (DESIGN.md section 6): a
-						// message reads stronger by its weight.
 						t := ui.Text(c, flat(line2)).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine().Ellipsis("…").MinWidth(0)
 						if msg {
 							t.FontWeight(wMedium)
@@ -863,7 +698,6 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 				ui.Icon(c, branchIcon).Size(12, 12).TextColor(pal.textMuted).Shrink(0)
 			}
 			name(0)
-			// A branch of its own, as an agent's in a worktree, by the name.
 			if b := offBranch(g); b != "" {
 				ui.Text(c, b).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine().Ellipsis("…").Shrink(3).MinWidth(24).MaxWidth(120)
 			}
@@ -876,8 +710,6 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 	a.railRows(c, pal, s)
 }
 
-// renameStarted keeps a rename from ending in the frame it began in,
-// before its input took the focus.
 func (a *App) renameStarted(c *ui.Context) bool {
 	if a.renameFrames < 3 {
 		a.renameFrames++
@@ -903,7 +735,6 @@ func (a *App) sessionMenu(m *ui.Menu, s *proto.Session) {
 		}
 	}
 	h := a.hostOf(id)
-	// A pane whose program runs on a linked machine, in this session.
 	if !h.remote() && len(a.hosts) > 1 {
 		for _, o := range a.hosts[1:] {
 			if m.Item(locales.NewPaneOn(o.name)).Disabled(o.conn != connReady).Chosen() {
@@ -913,7 +744,6 @@ func (a *App) sessionMenu(m *ui.Menu, s *proto.Session) {
 		}
 	}
 	m.Submenu(locales.SessionMoveToProject(), func(m *ui.Menu) {
-		// A session moves among its host's projects alone.
 		for _, p := range a.projectsOf(h) {
 			if m.Item(p.Name).Checked(p.ID == s.Project).Disabled(p.ID == s.Project).Chosen() {
 				pid := p.ID
@@ -937,11 +767,6 @@ func (a *App) sessionMenu(m *ui.Menu, s *proto.Session) {
 	}
 }
 
-// sidebarFooter is the sidebar's foot: the buttons for projects, the
-// palette and Settings; then, at the right, what across the sessions
-// wants a look, each a button going to the next session of it, and
-// nothing while nothing does, or the connection to kerod while there is
-// none.
 func (a *App) sidebarFooter(c *ui.Context, pal *palette) {
 	ui.Row(c).Height(36).Shrink(0).Padding(0, 12, 4, 12).Gap(2).AlignItems(ui.Center).DragWindow().Children(func() {
 		iconButton(c, "open-project", folderIcon, a.tip(locales.ActionOpenProject(), "project.open"), pal, a.openProject)
@@ -961,8 +786,6 @@ func (a *App) sidebarFooter(c *ui.Context, pal *palette) {
 			waiting := func(s *proto.Session) bool { return s.Status == proto.Waiting }
 			working := func(s *proto.Session) bool { return s.Status == proto.Working }
 			done := func(s *proto.Session) bool { return s.Status == proto.Idle && s.Unread }
-			// The rail's Needs you lists the waits already: the chip is for
-			// a session that waits with no agent in that list.
 			if len(a.sbNeeds) == 0 {
 				a.footerChip(c, pal, proto.Waiting, false, waiting, pal.attnText, locales.FooterNeedsYou, a.tip(locales.FooterGoToIt(), "session.attention"), a.jumpToAttention)
 			}
@@ -976,14 +799,9 @@ func (a *App) sidebarFooter(c *ui.Context, pal *palette) {
 	})
 }
 
-// footerChip counts the sessions that are, by is, as their rows' status
-// icon and the count, in fg; a click goes to the next of them, by jump,
-// or else after the one shown. one and many word its label and tooltip,
-// as "%d session needs you". It shows nothing while none is.
 func (a *App) footerChip(c *ui.Context, pal *palette, st proto.Status, unread bool, is func(*proto.Session) bool, fg ui.Color, say func(int) string, hint string, jump func()) {
 	n := 0
 	for i := range a.st.Sessions {
-		// A host the app lost says nothing new, as for the Dock's badge.
 		if h := a.hostOf(a.st.Sessions[i].ID); h.remote() && h.conn != connReady {
 			continue
 		}
@@ -996,8 +814,6 @@ func (a *App) footerChip(c *ui.Context, pal *palette, st proto.Status, unread bo
 		words = say(n)
 	}
 	if st == proto.Waiting && a.ck.loaded {
-		// Agents, as the Agents badge counts them; the sessions in the
-		// tooltip.
 		agents := a.needsCount()
 		if agents > 0 {
 			if words != "" {
@@ -1028,8 +844,6 @@ func (a *App) footerChip(c *ui.Context, pal *palette, st proto.Status, unread bo
 	}
 }
 
-// restartChip offers to restart kerod into this version of Kero, while it
-// runs another.
 func (a *App) restartChip(c *ui.Context, pal *palette) {
 	b := ui.ButtonBase(c.Key("chip-restart")).Height(hControlSm).Padding(0, 8, 0, 8).Gap(6).Radius(rRow).AlignItems(ui.Center).
 		Label(locales.CommonRestartService()).Tooltip(locales.UpdateRestartTip())
@@ -1045,7 +859,6 @@ func (a *App) restartChip(c *ui.Context, pal *palette) {
 	}
 }
 
-// footerNote says how the connection to kerod is, by a dot.
 func (a *App) footerNote(c *ui.Context, pal *palette, dot ui.Color, label string) {
 	ui.Row(c).Gap(7).Padding(0, 6).AlignItems(ui.Center).Children(func() {
 		ui.Box(c).Size(6, 6).Radius(3).Background(dot)
@@ -1054,14 +867,6 @@ func (a *App) footerNote(c *ui.Context, pal *palette, dot ui.Color, label string
 	})
 }
 
-// ago is how long ago a time in Unix milliseconds was, shortly, in the
-// language the app shows. Its steps grow with the age, so an idle window
-// redraws less as its ages grow: each minute up to 10 minutes, each 5
-// minutes up to an hour, then each hour, day and week. The label rounds
-// down to its step ("12m" shows as "10m" until 15m), so it never says a
-// time the next redraw would not.
-//
-// It moves agoDue to when the label changes, if that is sooner.
 func ago(ms int64, now time.Time) string {
 	if ms == 0 {
 		return ""
@@ -1095,25 +900,14 @@ func ago(ms int64, now time.Time) string {
 	return locales.AgoWeeks(int(d / (7 * 24 * time.Hour)))
 }
 
-// agoDue is when the soonest "ago" label of the frame being built changes,
-// zero when it shows none. Only the main thread, which builds frames,
-// touches it.
 var agoDue time.Time
 
-// statusDone is an agent that finished and was seen: a check in text2,
-// where idle keeps its hollow ring (council round 3, visual S4). The
-// daemon has no such pane state; the agents' marks alone draw it.
 const statusDone proto.Status = "done"
 
-// statusIcon draws a session's status, as the sidebar shows it: a ring
-// turning while it works, an amber ring when it needs the user, a green
-// check when it is done and not seen yet, a hollow dot once seen.
 func statusIcon(c *ui.Context, pal *palette, st proto.Status, unread bool, size float32) ui.Element {
 	return statusIconP(c, pal, st, unread, -1, size)
 }
 
-// statusIconP is statusIcon with a program's progress (OSC 7501), 0–100,
-// which a working ring fills instead of turning; -1 for none.
 func statusIconP(c *ui.Context, pal *palette, st proto.Status, unread bool, progress int, size float32) ui.Element {
 	box := ui.Box(c).Size(size, size).Shrink(0)
 	switch {
@@ -1136,7 +930,6 @@ func statusIconP(c *ui.Context, pal *palette, st proto.Status, unread bool, prog
 			var track ui.Path
 			track.Circle(cx, cy, rad)
 			p.StrokePath(&track, 1.7, pal.work.Alpha(0.25))
-			// From the top, clockwise: the circle starts at 3 o'clock.
 			p.Transform(ui.Rotation(-90), cx, cy, func() {
 				var arc ui.Path
 				arc.Circle(cx, cy, rad)
@@ -1146,9 +939,6 @@ func statusIconP(c *ui.Context, pal *palette, st proto.Status, unread bool, prog
 			var track ui.Path
 			track.Circle(cx, cy, rad)
 			p.StrokePath(&track, 1.7, pal.work.Alpha(0.25))
-			// A still arc, as the agents view draws: a turning one asked
-			// for a frame at the display's rate, about 2,400 wakeups a
-			// second for as long as any agent worked.
 			p.Transform(ui.Rotation(-90), cx, cy, func() {
 				var arc ui.Path
 				arc.Circle(cx, cy, rad)
@@ -1158,8 +948,6 @@ func statusIconP(c *ui.Context, pal *palette, st proto.Status, unread bool, prog
 			var ring ui.Path
 			ring.Circle(cx, cy, rad)
 			p.StrokePath(&ring, 1.7, pal.attention)
-			// Still, as in the agents view: a pulse cost a frame at the
-			// display's rate while anything waited.
 			var dot ui.Path
 			dot.Circle(cx, cy, rad*0.42)
 			p.FillPath(&dot, pal.attention)
@@ -1187,27 +975,17 @@ func statusIconP(c *ui.Context, pal *palette, st proto.Status, unread bool, prog
 			p.Line(cx-k, cy-k, cx+k, cy+k, 1.5, col)
 			p.Line(cx+k, cy-k, cx-k, cy+k, 1.5, col)
 		case unread, st == statusDone:
-			// Done is one mark everywhere: the plain check in the done
-			// green. A filled disc for a result not seen yet read as a
-			// second mark for done (Mac round 4, visual S4), and a grey
-			// check as a third (Mac round 1, visual S8).
 			check := (&ui.Path{}).MoveTo(cx-rad*0.62, cy+0.3).LineTo(cx-rad*0.14, cy+rad*0.52).LineTo(cx+rad*0.66, cy-rad*0.48)
 			p.StrokePath(check, 1.6, pal.done)
 		default:
-			// Idle is a hollow dot: the check means done, to review
-			// (council round 1, visual 24).
 			var ring ui.Path
-			ring.Circle(cx, cy, max(rad*0.5, 3)) // a 6 px ring at least (council round 2, S7)
+			ring.Circle(cx, cy, max(rad*0.5, 3))
 			p.StrokePath(&ring, 1.5, pal.textFaint)
 		}
 	})
 	return box
 }
 
-// --- the card ---
-
-// workSession is the session whose panes the window shows, nil for none:
-// a message shows in their place.
 func (a *App) workSession() *proto.Session {
 	s := a.session(a.selected)
 	if s == nil || a.hostOf(s.ID).conn == connVersion || !a.loaded {
@@ -1216,15 +994,9 @@ func (a *App) workSession() *proto.Session {
 	return s
 }
 
-// card is the main card: the session's panes, or the agents view over
-// them. The agents view rises over the panes as it opens and sinks as it
-// closes, and the panes stay built under it while it moves: no frame shows
-// the empty canvas. At rest only one of the two is built, so the panes
-// cost nothing while the agents view shows.
 func (a *App) card(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32) {
 	on := a.ck.open && a.loaded
 	stack := ui.Box(c.Key("card-stack")).Grow(1).MinHeight(0).Bind(a.paneRef("card-stack"))
-	// The display's scale, for the cell of the grid (displayScale).
 	stack.Draw(func(p *ui.Painter, _ ui.Rect) {
 		if s := p.Scale(); s > 0 && s != a.paintScale {
 			a.paintScale = s
@@ -1232,9 +1004,6 @@ func (a *App) card(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32) 
 		}
 	})
 	if a.workSession() == nil {
-		// No panes shown: the grid goes to the local host all the same,
-		// from the area panes would take, so the first panes a script
-		// opens go in by the window's size (QM-009).
 		a.reportGrid(c, a.local(), a.paneRef("card-stack").Bounds(c))
 	}
 	move := motionQuick
@@ -1252,8 +1021,6 @@ func (a *App) card(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32) 
 		if k > 0 {
 			over := ui.Column(c.Key("agents")).Absolute().Left(0).Top(0).Right(0).Bottom(0).AlignItems(ui.Stretch)
 			if k < 1 {
-				// One cached bitmap fades and moves, not the view's
-				// layers: frames stay as cheap as at rest.
 				over.Cache().Opacity(k).Translate(0, 8*(1-k))
 				if !on {
 					over.PassThrough()
@@ -1265,8 +1032,6 @@ func (a *App) card(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32) 
 	})
 }
 
-// workCard is the session's panes, or what the app has to say without
-// one.
 func (a *App) workCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32) {
 	s := a.session(a.selected)
 	h := a.local()
@@ -1280,7 +1045,6 @@ func (a *App) workCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 			a.panes(c, pal, bar, shown, s, true)
 			return
 		}
-		// The panes, then the viewer.
 		row := ui.Row(c.Key("with-side")).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Bind(a.paneRef("with-side"))
 		w := a.side.rowW
 		row.Children(func() {
@@ -1288,12 +1052,7 @@ func (a *App) workCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 				a.panes(c, pal, bar, shown, s, v.full)
 			})
 			if v.full {
-				// Quick look: the viewer floats over the panes as a panel,
-				// and the panes keep their size, so no terminal rewraps
-				// under it.
 				pw := min(max(w-2*lookInset, 320), lookPanelMax)
-				// A veil over the panes sets the panel apart; a click on
-				// it closes quick look, as a click outside a popover does.
 				veil := ui.Box(c.Key("look-veil")).Absolute().Left(0).Top(0).Bottom(0).Width(w).Radius(14).Background(pal.overlay.Alpha(0.5))
 				if veil.Clicked() {
 					sid := s.ID
@@ -1304,14 +1063,7 @@ func (a *App) workCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 				})
 				return
 			}
-			// The viewer (Changes, or a file from Files) is a drawer over the
-			// panes' right side: the panes keep their size, so no terminal
-			// rewraps or shrinks to a sliver while it shows (council round
-			// 1, visual 7; QA-051). Its left edge still sizes it.
 			dw := a.drawerWidth(w)
-			// Esc closes the drawer from wherever the keyboard is, a pane
-			// aside, which takes its own Esc: a click on a file in Files
-			// leaves the keyboard with no one.
 			if pane := a.paneRef(a.focusOf(s)); !pane.Focused(c) && c.Shortcut(0, ui.KeyEscape) {
 				sid := s.ID
 				a.defer_(func() {
@@ -1326,7 +1078,6 @@ func (a *App) workCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 		})
 		return
 	}
-	// No session: one card, for what the app has to say.
 	card := paned(ui.Column(c).Grow(1).MinHeight(0).Radius(rPane).Background(pal.card), pal).Clip()
 	card.Children(func() {
 		left := a.chrome.headerPad
@@ -1373,8 +1124,6 @@ func (a *App) message(c *ui.Context, pal *palette, title, detail, action string,
 }
 
 func (a *App) emptyState(c *ui.Context, pal *palette) {
-	// No session yet (DESIGN.md section 6): Tilly, one question, one line
-	// under it, and the four ways to start, each with its keys.
 	ui.Column(c).Fill().Center().Padding(sp6).Children(func() {
 		a.tilly(c, pal, "empty-tilly", 96, nil)
 		ui.Text(c, locales.EmptyTitle()).FontSize(fsDisplay).FontWeight(wSemibold).TextColor(pal.text).
@@ -1404,16 +1153,11 @@ func (a *App) emptyState(c *ui.Context, pal *palette) {
 	})
 }
 
-// emptyGridW is the width of the empty state's grid of cards.
 const emptyGridW = 600
 
-// startCard is one way to start, in the empty state's grid: an icon, a
-// label and its keys, on a card that lifts under the pointer.
 func startCard(c *ui.Context, pal *palette, key, label, keys string, icon *ui.SVG) bool {
 	b := ui.ButtonBase(c.Key(key)).Grow(1).Basis(0).MinWidth(0).Height(hRow2+sp4).Padding(0, sp4).Gap(sp3).
 		Radius(rCard).AlignItems(ui.Center).Label(label)
-	// Raised in the dark; on the window's lilac ground in the light,
-	// where a raised white card would not show on the white one.
 	base := pal.popover
 	if !pal.dark {
 		base = pal.sidebar
@@ -1439,12 +1183,8 @@ func startCard(c *ui.Context, pal *palette, key, label, keys string, icon *ui.SV
 	return b.Clicked()
 }
 
-// cmdHintDelay is how long Cmd (Ctrl elsewhere) must be held alone before
-// the sidebar shows the keys that go to its rows. A chord pressed at once,
-// as Ctrl+D, then does not flash them for a frame.
 const cmdHintDelay = 350 * time.Millisecond
 
-// cmdHeld reports whether Cmd has been held alone for cmdHintDelay.
 func (a *App) cmdHeld(c *ui.Context) bool {
 	if c.Modifiers() != ui.Cmd {
 		a.cmdAt = time.Time{}
@@ -1460,20 +1200,14 @@ func (a *App) cmdHeld(c *ui.Context) bool {
 	return true
 }
 
-// toastBox is where toasts show: over the foot of the agents list, or of
-// the Mail view's list, else at the bottom centre.
 func (a *App) toastBox() *ui.Rect {
 	ck := &a.ck
 	if !ck.open || ck.cardRect.W <= 0 {
 		return nil
 	}
-	// Over the foot of the list, the agents' or the Mail view's, which is
-	// empty there. Centred over the card, a toast covered the reply box's
-	// hints and ran up to its Send button (Mac round 1, workflow S4).
 	if r := ck.fleetRect; r.W >= 220 {
 		return &r
 	}
-	// No list: the card's bottom right, above its key line.
 	r := ck.cardRect
 	r.H -= hRow + sp4
 	if w := float32(dialogW) + 2*sp4; r.W > w {

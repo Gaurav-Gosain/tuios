@@ -14,69 +14,32 @@ import (
 	"tuios.dev/tml"
 )
 
-// TML surfaces in guios (polish wave 1, item 10; notes/plan-laneC.md).
-//
-// A program, a script or an agent opens a TML surface on the daemon, which
-// holds its tree, its state and its version in a window of kind tml. The
-// TUI draws it with tuios.dev/loom, into cells. guios draws the same tree
-// with its own widgets, built every frame as the rest of guios is, and keeps
-// loom's meaning: tuios.dev/tml evaluates the bindings and expressions,
-// loom's RunActions runs the actions, and each client keeps its own view
-// state in a loom.View.
-//
-// The surface comes from tml-get, once, and stays current through the
-// daemon's tml-surface events: a patch to the version held is applied to
-// the store; anything else (a replace, a version missed) reads the surface
-// again.
-//
-// Sizes in a TML document are in terminal cells, so a cell here is the
-// terminal font's cell: w="30", pad and gap look as they do in the TUI.
-//
-// Part 1 draws layout, text and status: col, row, grid, spacer, scroll,
-// stack, card, text and its inline styles, heading, code, markdown, badge,
-// status, progress, spinner, stat and kv. Any other element says that
-// guios does not draw it yet, and the document is never blank.
-
-// tmlView is the app's copy of one surface.
 type tmlView struct {
-	surface string
-	doc     *tml.Node
-	store   *tml.Store
-	view    *loom.View
-	version uint64
-	title   string
-	loading bool
-	err     string
-	// tmpl holds the parsed templates of the document's attributes and
-	// text runs, and expr the paths of its each attributes, by source.
-	tmpl map[string]*tml.Template
-	expr map[string]*tml.Expr
-	// acts holds the parsed actions of its action attributes, by source.
-	acts map[string][]tml.Action
-	// text holds what each text field shows while it is typed in, by the
-	// field's key (tml_input.go).
-	text map[string]*string
-	// ask is a pane() action waiting for the person's yes, and confirmed
-	// the ones the person said yes to.
+	surface   string
+	doc       *tml.Node
+	store     *tml.Store
+	view      *loom.View
+	version   uint64
+	title     string
+	loading   bool
+	err       string
+	tmpl      map[string]*tml.Template
+	expr      map[string]*tml.Expr
+	acts      map[string][]tml.Action
+	text      map[string]*string
 	ask       *tmlAsk
 	confirmed map[string]bool
-	// toasts are when each toast with a ttl first showed (tml_data.go).
-	toasts map[string]time.Time
-	// maps are the drawn world maps and medias the decoded images and
-	// drawn diagrams (tml_chart.go, tml_media.go).
-	maps   map[string]tmlMap
-	medias map[string]*tmlMedia
-	// scale is the last scale a diagram was painted at.
-	scale float32
+	toasts    map[string]time.Time
+	maps      map[string]tmlMap
+	medias    map[string]*tmlMedia
+	scale     float32
 }
 
-// tmlCellW and tmlCellH are a terminal cell in DIPs, at the code font.
 const (
 	tmlCellW = fsCode * 0.6
 	tmlCellH = fsCode * 1.5
 )
 
-// tmlFor returns the view of a surface, reading it the first time.
 func (a *App) tmlFor(surface string) *tmlView {
 	if a.tmls == nil {
 		a.tmls = map[string]*tmlView{}
@@ -90,7 +53,6 @@ func (a *App) tmlFor(surface string) *tmlView {
 	return v
 }
 
-// fetchTML reads a surface whole with tml-get.
 func (a *App) fetchTML(v *tmlView) {
 	cl := a.cockpitClient()
 	if cl == nil || v.loading {
@@ -125,8 +87,6 @@ func (a *App) fetchTML(v *tmlView) {
 	}()
 }
 
-// tmlEvent follows a surface the app holds: a patch to the version it has
-// goes to its store, a close drops it, and anything else reads it again.
 func (a *App) tmlEvent(ev *proto.DaemonEvent) {
 	if ev == nil || ev.TML == nil {
 		return
@@ -154,7 +114,6 @@ func (a *App) tmlEvent(ev *proto.DaemonEvent) {
 	}
 }
 
-// paneTML draws a TML pane's surface under its header.
 func (a *App) paneTML(c *ui.Context, pal *palette, p *proto.Pane) {
 	v := a.tmlFor(p.Surface)
 	body := ui.Scroll(c.Key("tml")).Grow(1).MinHeight(0).Padding(10, 14, 14, 14)
@@ -184,7 +143,6 @@ func (a *App) paneTML(c *ui.Context, pal *palette, p *proto.Pane) {
 	})
 }
 
-// tmlBand is loom's width class: narrow under 72 cells, medium under 120.
 func tmlBand(cols float64) string {
 	switch {
 	case cols < 72:
@@ -195,7 +153,6 @@ func tmlBand(cols float64) string {
 	return "wide"
 }
 
-// tmlDraw draws one surface in one frame.
 type tmlDraw struct {
 	a    *App
 	c    *ui.Context
@@ -203,11 +160,9 @@ type tmlDraw struct {
 	v    *tmlView
 	mono string
 	vars map[string]any
-	// form is the form whose fields are being drawn, for submit.
 	form *tmlForm
 }
 
-// template is the parsed template of s, parsed once per surface.
 func (r *tmlDraw) template(s string) *tml.Template {
 	t, ok := r.v.tmpl[s]
 	if !ok {
@@ -217,7 +172,6 @@ func (r *tmlDraw) template(s string) *tml.Template {
 	return t
 }
 
-// value is an attribute's value: a binding evaluated, else the literal.
 func (r *tmlDraw) value(n *tml.Node, attr string, vars map[string]any) (any, bool) {
 	v, ok := n.Attr(attr)
 	if !ok {
@@ -244,7 +198,6 @@ func (r *tmlDraw) value(n *tml.Node, attr string, vars map[string]any) (any, boo
 	return out, true
 }
 
-// str is an attribute as text.
 func (r *tmlDraw) str(n *tml.Node, attr string, vars map[string]any) string {
 	v, ok := r.value(n, attr, vars)
 	if !ok || v == nil {
@@ -253,7 +206,6 @@ func (r *tmlDraw) str(n *tml.Node, attr string, vars map[string]any) string {
 	return tml.Stringify(v)
 }
 
-// num is an attribute as a number.
 func (r *tmlDraw) num(n *tml.Node, attr string, vars map[string]any, def float64) float64 {
 	v, ok := r.value(n, attr, vars)
 	if !ok {
@@ -270,7 +222,6 @@ func (r *tmlDraw) num(n *tml.Node, attr string, vars map[string]any, def float64
 	return def
 }
 
-// truthy is a condition attribute, true when absent.
 func (r *tmlDraw) truthy(n *tml.Node, attr string, vars map[string]any) bool {
 	v, ok := r.value(n, attr, vars)
 	if !ok {
@@ -279,8 +230,6 @@ func (r *tmlDraw) truthy(n *tml.Node, attr string, vars map[string]any) bool {
 	return tml.Truthy(v)
 }
 
-// children draws the component children of n, each once per element of
-// its each, as loom builds them.
 func (r *tmlDraw) children(n *tml.Node, ptr string, vars map[string]any) {
 	for i, ch := range n.Children {
 		if ch.IsText() || ch.Type == "state" {
@@ -302,13 +251,11 @@ func (r *tmlDraw) children(n *tml.Node, ptr string, vars map[string]any) {
 				scope[k] = x
 			}
 			scope[alias], scope["index"] = el, float64(j)
-			// The element's key holds its index, so each copy is its own.
 			r.node(ch, cp+"#"+strconv.Itoa(j), scope)
 		}
 	}
 }
 
-// node draws one element, or nothing when its if is false.
 func (r *tmlDraw) node(n *tml.Node, ptr string, vars map[string]any) {
 	if !r.truthy(n, "if", vars) {
 		return
@@ -317,8 +264,6 @@ func (r *tmlDraw) node(n *tml.Node, ptr string, vars map[string]any) {
 	gap := float32(r.num(n, "gap", vars, 0)) * tmlCellW
 	switch n.Type {
 	case "col", "stack":
-		// A column's children take its width unless it aligns them, as in
-		// loom.
 		align := ui.Stretch
 		if a := n.AttrString("align"); a != "" {
 			align = tmlAlign(a)
@@ -413,8 +358,6 @@ func (r *tmlDraw) node(n *tml.Node, ptr string, vars map[string]any) {
 			})
 		})
 	case "kv":
-		// The keys' column is as wide as its longest key, as in loom, and a
-		// long value wraps under its own column.
 		keyW := float32(0)
 		for _, it := range n.Children {
 			if it.Type == "item" {
@@ -447,7 +390,6 @@ func (r *tmlDraw) node(n *tml.Node, ptr string, vars map[string]any) {
 	}
 }
 
-// box applies the common size attributes: w and h in cells, fill and grow.
 func (r *tmlDraw) box(e ui.Element, n *tml.Node, vars map[string]any) ui.Element {
 	if pad := n.AttrString("pad"); pad != "" {
 		f := strings.Fields(pad)
@@ -485,9 +427,6 @@ func (r *tmlDraw) box(e ui.Element, n *tml.Node, vars map[string]any) ui.Element
 	return e
 }
 
-// raw is the text content of an element whose content is raw (code,
-// markdown): its text as written. Raw content holds no bindings, as in
-// loom: a {state.x} in code is code.
 func (r *tmlDraw) raw(n *tml.Node, _ map[string]any) string {
 	var b strings.Builder
 	for _, ch := range n.Children {
@@ -498,8 +437,6 @@ func (r *tmlDraw) raw(n *tml.Node, _ map[string]any) string {
 	return b.String()
 }
 
-// data is the array an each or a list attribute names: a literal array, or
-// a path (state.rows, item.kids) without braces, as loom reads it.
 func (r *tmlDraw) data(n *tml.Node, attr string, vars map[string]any) []any {
 	v, ok := n.Attr(attr)
 	if !ok {
@@ -536,7 +473,6 @@ func (r *tmlDraw) data(n *tml.Node, attr string, vars map[string]any) []any {
 	return arr
 }
 
-// render is a text run with its bindings filled in.
 func (r *tmlDraw) render(s string, vars map[string]any) string {
 	if !strings.Contains(s, "{") {
 		return s
@@ -547,8 +483,6 @@ func (r *tmlDraw) render(s string, vars map[string]any) string {
 	return s
 }
 
-// inline is an element's inline content as styled runs: b, i, u, s, c, kbd
-// and a, nested, over the base style.
 func (r *tmlDraw) inline(n *tml.Node, vars map[string]any, base ui.Span) []ui.Span {
 	var out []ui.Span
 	var walk func(n *tml.Node, st ui.Span)
@@ -589,8 +523,6 @@ func (r *tmlDraw) inline(n *tml.Node, vars map[string]any, base ui.Span) []ui.Sp
 	return out
 }
 
-// role is the colour of a TML role, as loom's Palette maps the roles to
-// cells; def when the role is empty or one this part does not colour.
 func (r *tmlDraw) role(name string, def ui.Color) ui.Color {
 	pal := r.pal
 	switch name {
@@ -618,7 +550,6 @@ func (r *tmlDraw) role(name string, def ui.Color) ui.Color {
 	return def
 }
 
-// tmlAlign is a TML align as a MyGo cross alignment.
 func tmlAlign(s string) ui.Align {
 	switch s {
 	case "center":
@@ -631,8 +562,6 @@ func tmlAlign(s string) ui.Align {
 	return ui.Start
 }
 
-// tmlStatus is a TML status state as the app's agent status, and whether
-// it shows as a finished turn (the filled check).
 func tmlStatus(s string) (proto.Status, bool) {
 	switch s {
 	case "working":

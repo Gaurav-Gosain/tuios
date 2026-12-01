@@ -6,13 +6,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// The launcher (parity gap 18): the programs on the PATH of the machine the
-// session runs on, as the TUI's launcher lists them (run_anything.go), and
-// one chosen runs in a new pane there. The daemon of that machine lists
-// them (list-programs), so a session on a linked host lists that host's.
-// Only programs: guios has no desktop entry to start, and Open covers files.
-
-// openLauncher lists the programs in the palette, for the shown session.
 func (a *App) openLauncher() {
 	s := a.session(a.selected)
 	if s == nil {
@@ -46,9 +39,6 @@ func (a *App) openLauncher() {
 	})
 }
 
-// runProgram opens a pane in session sid running the program at path. The
-// argv goes with the request, so no shell parses it; the pane closes when
-// the program exits, as the TUI's launcher does.
 func (a *App) runProgram(sid, name, path string) {
 	a.verbOn(sid, "new-window", map[string]any{"name": name, "command": []string{path}}, func(_ json.RawMessage, err error) {
 		if err != nil {

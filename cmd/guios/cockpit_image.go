@@ -11,20 +11,11 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// Images in a thread. A page of the conversation names an image on its
-// "[image]" entry (Entry.Image) and leaves its data in the transcript; the
-// thread reads the data by the entry's id (agent-transcript with image)
-// when the item first shows, and draws it as a thumbnail in its bubble. A
-// click, or Space on the agent's row, shows it whole over the agents view.
-// A daemon that names no image leaves the "[image]" text, drawn as before.
-
-// Thumbnail bounds, in DIPs.
 const (
 	ckThumbW = 240
 	ckThumbH = 160
 )
 
-// ckThreadImage is one image of a thread, as read.
 type ckThreadImage struct {
 	bm      *ui.Bitmap
 	w, h    int
@@ -32,7 +23,6 @@ type ckThreadImage struct {
 	failed  bool
 }
 
-// threadImage is the entry's image, read once.
 func (a *App) threadImage(th *ckThread, e transcriptview.Entry) *ckThreadImage {
 	if th.images == nil {
 		th.images = map[string]*ckThreadImage{}
@@ -72,7 +62,6 @@ func (a *App) threadImage(th *ckThread, e transcriptview.Entry) *ckThreadImage {
 	return im
 }
 
-// thumbSize is an image's size fit inside the thumbnail bounds.
 func thumbSize(w, h int) (float32, float32) {
 	if w <= 0 || h <= 0 {
 		return ckThumbW, ckThumbH
@@ -81,8 +70,6 @@ func thumbSize(w, h int) (float32, float32) {
 	return max(float32(w)*k, 24), max(float32(h)*k, 24)
 }
 
-// imageItem draws an image of the thread: in a bubble on the right for the
-// person's, on the left for the agent's.
 func (a *App) imageItem(c *ui.Context, pal *palette, th *ckThread, it *ckItem) {
 	user := it.e.Role == transcriptview.RoleUser
 	im := a.threadImage(th, it.e)
@@ -118,8 +105,6 @@ func (a *App) imageItem(c *ui.Context, pal *palette, th *ckThread, it *ckItem) {
 	})
 }
 
-// lightbox shows an image whole over the agents view. A click, Escape or
-// Space closes it.
 func (a *App) lightbox(c *ui.Context, pal *palette) {
 	im := a.ck.lightbox
 	if im == nil || im.bm == nil {
@@ -131,7 +116,6 @@ func (a *App) lightbox(c *ui.Context, pal *palette) {
 		c.Invalidate()
 		a.ck.lightbox = nil
 	}
-	// Whole, at most its own size: a small image is not blown up.
 	room := veil.Bounds()
 	w, h := float32(im.w), float32(im.h)
 	if room.W > 64 && room.H > 64 {

@@ -10,18 +10,6 @@ import (
 	"tuios.dev/tml"
 )
 
-// TML data and containers in guios (part 3): list, table, tree, tabs,
-// modal, toast and split.
-//
-// Each keeps loom's view state in the surface's loom.View, under the
-// element's id, or its pointer when it has none: the open tab, a table's
-// sort and filter, the cursor row, the open nodes of a tree. A table's
-// rows are sorted and filtered with loom's own SortRows and FilterRows, a
-// column's format is evaluated with value and row as loom gives them, and
-// on-select gets item and value, so a table orders and picks in guios as it
-// does in the TUI.
-
-// viewKey is the key of an element's view state.
 func viewKey(n *tml.Node, ptr string) string {
 	if id := n.ID(); id != "" {
 		return id
@@ -29,12 +17,10 @@ func viewKey(n *tml.Node, ptr string) string {
 	return ptr
 }
 
-// selectRow runs an element's on-select for the item picked.
 func (r *tmlDraw) selectRow(n *tml.Node, ptr string, vars map[string]any, item any) {
 	r.run(r.actions(n, "on-select"), ptr, vars, map[string]any{"item": item, "value": item})
 }
 
-// data draws a data or container element of part 3.
 func (r *tmlDraw) dataNode(n *tml.Node, ptr string, vars map[string]any) {
 	switch n.Type {
 	case "list":
@@ -54,8 +40,6 @@ func (r *tmlDraw) dataNode(n *tml.Node, ptr string, vars map[string]any) {
 	}
 }
 
-// list repeats its children once per element of items, as item (or as),
-// and, with select, picks a row.
 func (r *tmlDraw) list(n *tml.Node, ptr string, vars map[string]any) {
 	c, pal := r.c, r.pal
 	items := r.data(n, "items", vars)
@@ -90,7 +74,6 @@ func (r *tmlDraw) list(n *tml.Node, ptr string, vars map[string]any) {
 	})
 }
 
-// tmlScope is vars with one element of a repeat in scope.
 func tmlScope(vars map[string]any, alias string, el any, i int) map[string]any {
 	out := make(map[string]any, len(vars)+2)
 	for k, x := range vars {
@@ -100,7 +83,6 @@ func tmlScope(vars map[string]any, alias string, el any, i int) map[string]any {
 	return out
 }
 
-// tmlColumn is a table column as drawn.
 type tmlColumn struct {
 	field, title, align string
 	format              *tml.Expr
@@ -108,7 +90,6 @@ type tmlColumn struct {
 	width               float32
 }
 
-// table draws rows of a state array under sortable column headers.
 func (r *tmlDraw) table(n *tml.Node, ptr string, vars map[string]any) {
 	c, pal := r.c, r.pal
 	key := viewKey(n, ptr)
@@ -235,7 +216,6 @@ func (r *tmlDraw) table(n *tml.Node, ptr string, vars map[string]any) {
 	})
 }
 
-// expression is a parsed expression, parsed once per surface.
 func (r *tmlDraw) expression(src string) *tml.Expr {
 	if r.v.expr == nil {
 		r.v.expr = map[string]*tml.Expr{}
@@ -248,8 +228,6 @@ func (r *tmlDraw) expression(src string) *tml.Expr {
 	return e
 }
 
-// tree draws nested state objects, each by its label field, with its
-// children field folded open to open levels.
 func (r *tmlDraw) tree(n *tml.Node, ptr string, vars map[string]any) {
 	c, pal := r.c, r.pal
 	key := viewKey(n, ptr)
@@ -309,8 +287,6 @@ func (r *tmlDraw) tree(n *tml.Node, ptr string, vars map[string]any) {
 	})
 }
 
-// tabs draws its tabs' titles, and the open tab under them. The open tab is
-// in the state at value, or in the view; on-change gets event.value.
 func (r *tmlDraw) tabs(n *tml.Node, ptr string, vars map[string]any) {
 	c, pal := r.c, r.pal
 	key := viewKey(n, ptr)
@@ -380,7 +356,6 @@ func (r *tmlDraw) tabs(n *tml.Node, ptr string, vars map[string]any) {
 	})
 }
 
-// modal draws its content in a raised card while open is true.
 func (r *tmlDraw) modal(n *tml.Node, ptr string, vars map[string]any) {
 	if v, ok := r.value(n, "open", vars); ok && !tml.Truthy(v) {
 		return
@@ -395,8 +370,6 @@ func (r *tmlDraw) modal(n *tml.Node, ptr string, vars map[string]any) {
 	})
 }
 
-// toastNode draws a banner in its role's colour, gone after ttl from when
-// guios first drew it. It asks for one frame at the end, and none before.
 func (r *tmlDraw) toastNode(n *tml.Node, ptr string, vars map[string]any) {
 	c, pal := r.c, r.pal
 	key := viewKey(n, ptr)
@@ -422,8 +395,6 @@ func (r *tmlDraw) toastNode(n *tml.Node, ptr string, vars map[string]any) {
 	})
 }
 
-// split lays its two children side by side (dir h, the default) or one
-// over the other (dir v), the first taking ratio of the room.
 func (r *tmlDraw) split(n *tml.Node, ptr string, vars map[string]any) {
 	c, pal := r.c, r.pal
 	ratio := float32(min(max(r.num(n, "ratio", vars, 0.5), 0.1), 0.9))

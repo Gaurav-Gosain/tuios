@@ -13,25 +13,16 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// Help: the keys, as the TUI's help (prefix then ?) lists them. The tuios
-// prefix menus as the config binds them, with the leader before each key,
-// and guios's own shortcuts. A filter finds a key by what it does or by
-// the key. Escape or the prefix and ? again closes it.
-
-// helpState is the help sheet's.
 type helpState struct {
 	open   bool
 	query  string
 	scroll ui.ScrollState
 }
 
-// helpRow is one key of the sheet.
 type helpRow struct {
 	group, keys, what string
 }
 
-// helpRows are the sheet's keys: each tuios prefix menu guios runs, then
-// guios's shortcuts by menu.
 func (a *App) helpRows() []helpRow {
 	var rows []helpRow
 	tk := &a.tk
@@ -53,8 +44,6 @@ func (a *App) helpRows() []helpRow {
 				case g.Title != "":
 					title += " · " + groupWords(g.Title)
 				case m != "":
-					// A menu with no groups is a prefix group too, and says
-					// so as the others do: "Prefix · Minimize".
 					title = locales.KeysMenuPrefix() + " · " + title
 				}
 				for _, b := range g.Bindings {
@@ -71,8 +60,6 @@ func (a *App) helpRows() []helpRow {
 		}
 		rows = append(rows, a.declaredMenuRows()...)
 	}
-	// The agents view's keys: typed text goes to the reply box, and the
-	// actions are chords (cockpit_chords.go).
 	ag := locales.KeysAgentsGroup()
 	rows = append(rows,
 		helpRow{ag, locales.CockpitHintTypeKey(), locales.KeysTypeToReply()},
@@ -88,14 +75,10 @@ func (a *App) helpRows() []helpRow {
 		}
 		what := strings.TrimSuffix(actionTitle(act.ID), "…")
 		if act.ID == "pane.close" {
-			// The menu's "Close" is the pane's on this sheet, as the
-			// prefix's Close pane is.
 			what = locales.PaneClose()
 		}
 		rows = append(rows, helpRow{"guios · " + menuTitle(act.Menu), k, what})
 	}
-	// The splits go right, then down, in every group, as guios's own
-	// menu lists them.
 	for i := 0; i+1 < len(rows); i++ {
 		if rows[i].what == locales.ActionSplitDown() && rows[i+1].what == locales.ActionSplitRight() && rows[i].group == rows[i+1].group {
 			rows[i], rows[i+1] = rows[i+1], rows[i]
@@ -104,10 +87,6 @@ func (a *App) helpRows() []helpRow {
 	return rows
 }
 
-// paneWords is a tuios key's description in guios's words. The TUI names
-// a pane a window and says "Split horizontal" for the split below. guios
-// says pane and "Split down" on every other screen, so its keys say so too.
-// A key binding names the first action of its row.
 func paneWords(b config.Keybinding) string {
 	switch b.Action {
 	case "prefix_new_window", "window_prefix_new":
@@ -133,7 +112,6 @@ func paneWords(b config.Keybinding) string {
 	case "minimize_window", "minimize_prefix_focused":
 		return locales.KeysMinimizePane()
 	case "minimize_prefix_restore_1":
-		// The TUI adds the count of minimized panes: "Restore window (2 minimized)".
 		if i := strings.IndexByte(b.Description, '('); i > 0 {
 			return locales.KeysRestorePane() + " " + b.Description[i:]
 		}
@@ -150,8 +128,6 @@ func paneWords(b config.Keybinding) string {
 	return b.Description
 }
 
-// groupWords is a tuios menu group's title in guios's words: its Windows
-// are guios's panes.
 func groupWords(title string) string {
 	if title == "Windows" {
 		return locales.KeysGroupPanes()
@@ -163,9 +139,6 @@ func (a *App) openHelp() {
 	a.help = helpState{open: true}
 }
 
-// helpView is the help sheet, over the window. It is the palette's
-// shell (council round 1, visual 18): the same top, query row, hairline
-// and group labels. Two columns of groups from 1440 wide.
 func (a *App) helpView(c *ui.Context, pal *palette) {
 	if !a.help.open {
 		return
@@ -183,20 +156,15 @@ func (a *App) helpView(c *ui.Context, pal *palette) {
 	}
 	ww, wh := c.Size()
 	two := ww >= 1440 && len(rows) > 12
-	// One width, whatever the query finds: the sheet does not jump as
-	// the user types (council round 3, visual S7).
 	width := float32(980)
 	if ww > 0 {
 		width = min(width, ww-160)
 	}
-	// The cap column is as wide as its widest cap, and the labels follow.
 	capW := float32(0)
 	for _, r := range rows {
 		capW = max(capW, natural(c, keyCap(r.keys), fsCaption, wMedium)+2*5+2)
 	}
 	capW += sp4
-	// The groups, each with its rows, split into two columns of about one
-	// height when there is room.
 	type group struct {
 		title string
 		rows  []helpRow
@@ -258,7 +226,6 @@ func (a *App) helpView(c *ui.Context, pal *palette) {
 				}
 			})
 		})
-		// A hairline over the footer, so the last row ends on a line.
 		ui.Box(c).Height(1).Shrink(0).Background(pal.divider)
 		ui.Text(c, locales.HelpFooter()).FontSize(fsSmall).TextColor(pal.textMuted).Padding(10, 16, 12, 16).Shrink(0)
 	})
@@ -267,8 +234,6 @@ func (a *App) helpView(c *ui.Context, pal *palette) {
 	}
 }
 
-// keyCap is a key as its cap reads: two keys a slash apart ("|/\\")
-// written with "or", so that they do not run together.
 func keyCap(keys string) string {
 	i := strings.LastIndexByte(keys, ' ')
 	last := keys[i+1:]
@@ -278,8 +243,6 @@ func keyCap(keys string) string {
 	return keys
 }
 
-// helpSpans is a label with the query's match in the accent, as the
-// palette marks its matches.
 func helpSpans(what, q string, pal *palette) []ui.Span {
 	if q == "" {
 		return []ui.Span{{Text: what}}
@@ -291,9 +254,6 @@ func helpSpans(what, q string, pal *palette) []ui.Span {
 	return []ui.Span{paletteSpan(what[:i], false, pal), paletteSpan(what[i:i+len(q)], true, pal), paletteSpan(what[i+len(q):], false, pal)}
 }
 
-// declaredMenuRows are the keys of the menus the tuios config declares
-// ([keybindings.menus.NAME]), each under the keys that open it, as the TUI's
-// help lists them. A menu nothing opens is listed under its name alone.
 func (a *App) declaredMenuRows() []helpRow {
 	tk := &a.tk
 	if tk.reg == nil || tk.reg.GetConfig() == nil {

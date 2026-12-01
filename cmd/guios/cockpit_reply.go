@@ -22,57 +22,32 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// The reply box: what the person writes to the selected agent, with images
-// pasted or dropped. Enter queues the message for the agent's next rest
-// (queue-prompt, as the TUI's reply area does), Ctrl+Enter (Cmd+Enter on
-// the Mac) types it into the pane now, Shift+Enter starts a new line. The
-// messages that wait in the agent's queue show above the box, each with a
-// button that drops it (list-queued, cancel-queued).
-
-// ckMaxImages is how many images a message carries, queue-prompt's bound.
 const ckMaxImages = 8
 
-// ckImageMax is the most bytes an image may have, queue-prompt's bound.
 const ckImageMax = 8 << 20
 
-// ckReply is the reply box's state.
 type ckReply struct {
-	drafts map[string]*ckDraft // by agent
-	box    ui.Handle
-	queued map[string][]ckQueued // by agent, as list-queued said
-	asked  map[string]bool       // the agents whose queue was read
-	// focusNext puts the keys in the box once it is built: the Mail view
-	// builds it only when a reply starts.
+	drafts    map[string]*ckDraft
+	box       ui.Handle
+	queued    map[string][]ckQueued
+	asked     map[string]bool
 	focusNext bool
-	// boxAgent, boxDraft and boxMail are the agent, the draft and the
-	// way of the box last built: the keys the owner lands there go to
-	// them (key_owner.go). toEnd puts the caret at the end of the text
-	// they added.
-	boxAgent client.Agent
-	boxDraft *ckDraft
-	boxMail  bool
-	toEnd    bool
-	// full is that the box takes all the room the view above it can spare
-	// (alt+m, as the TUI's editor): the view above gives way to its least,
-	// and the box grows into what that leaves.
-	full bool
-	// asMail holds, by agent, that the box sends mail to the agent's
-	// inbox rather than a prompt typed into its pane.
-	asMail map[string]bool
-	// texts holds the whole text of each message this app queued, by its
-	// queue id, for Send now: list-queued gives only its first line.
-	texts map[string]string
+	boxAgent  client.Agent
+	boxDraft  *ckDraft
+	boxMail   bool
+	toEnd     bool
+	full      bool
+	asMail    map[string]bool
+	texts     map[string]string
 }
 
-// ckDraft is a message being written.
 type ckDraft struct {
 	text    string
-	last    string // the last message sent
+	last    string
 	images  []ckImage
 	sending bool
 }
 
-// ckImage is an image in a draft.
 type ckImage struct {
 	name string
 	data []byte
@@ -80,7 +55,6 @@ type ckImage struct {
 	n    int
 }
 
-// ckQueued is a message waiting in an agent's queue.
 type ckQueued struct {
 	ID     string `json:"id"`
 	Window string `json:"window"`
@@ -102,10 +76,8 @@ func (a *App) draftFor(ag client.Agent) *ckDraft {
 	return d
 }
 
-// ckFocusReply puts the keys in the reply box.
 func (a *App) ckFocusReply() { a.ck.reply.box.Focus() }
 
-// replyBox draws the box for the agent.
 func (a *App) replyBox(c *ui.Context, pal *palette, ag client.Agent) {
 	if ag.Window == "" || ag.Host != "" {
 		return
@@ -130,9 +102,6 @@ func (a *App) replyBox(c *ui.Context, pal *palette, ag client.Agent) {
 			a.replyBoxBody(c, pal, ag, d)
 			return
 		}
-		// The queue scrolls past two and a half rows, so it never pushes
-		// the approval card's buttons or the box off the view (QA-079).
-		// The half row says there is more.
 		ui.Scroll(c.Key("queue")).Shrink(0).MaxHeight(ckQueueMaxH).Children(func() {
 			ui.Column(c).Gap(8).Children(func() {
 				a.queuedRows(c, pal, ag, queued, cardWaits)
@@ -142,18 +111,14 @@ func (a *App) replyBox(c *ui.Context, pal *palette, ag client.Agent) {
 	})
 }
 
-// ckQueueMaxH is the most height the queued messages take over the box.
 const ckQueueMaxH = 128
 
-// queuedRows draws the messages waiting in the agent's queue.
 func (a *App) queuedRows(c *ui.Context, pal *palette, ag client.Agent, queued []ckQueued, cardWaits bool) {
 	r := &a.ck.reply
 	for _, q := range queued {
 		ui.Row(c.Key("q-"+q.ID)).Gap(8).AlignItems(ui.Center).Padding(6, 10).Radius(rControl).Background(ckGround(pal)).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 				oneLine(c, q.Text, fsBody, 0).TextColor(pal.text)
-				// Why it waits, from the queue's state; a card that
-				// waits comes first.
 				why := ckQueuedWhy(q.State)
 				if cardWaits {
 					why = locales.CockpitWaitsForAnswer()
@@ -172,12 +137,8 @@ func (a *App) queuedRows(c *ui.Context, pal *palette, ag client.Agent, queued []
 	}
 }
 
-// replyBoxBody draws the box a reply is written in, under the queue.
 func (a *App) replyBoxBody(c *ui.Context, pal *palette, ag client.Agent, d *ckDraft) {
 	r := &a.ck.reply
-	// Keyed: the queue comes and goes above the box, and an unkeyed box
-	// became another element each time, which took the keyboard focus from
-	// the field. A reply typed after Enter queued the last one went nowhere.
 	box := ui.Column(c.Key("reply-box")).Radius(rCard).Padding(10, 12, 8, 12).Gap(8).Background(pal.control)
 	if r.full {
 		box.Grow(1).MinHeight(0)
@@ -197,25 +158,12 @@ func (a *App) replyBoxBody(c *ui.Context, pal *palette, ag client.Agent, d *ckDr
 	box.Children(func() {
 		mail := r.asMail[ag.Key()]
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			// One box, two ways to reach the agent: a prompt typed
-			// into its pane, or mail to its inbox.
-			// The hints sit on the control's fill, the lightest surface
-			// in the dark: text2 keeps them at 4.5:1 there (council
-			// round 3, visual S3).
 			ui.Text(c, locales.CockpitSendAs()).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine().Shrink(0)
-			// A segmented control, as Settings draws them: the chosen
-			// segment raised on a soft track, so that it shows on the
-			// light theme's white box too (council round 2, S5).
 			ui.Row(c).Gap(2).Padding(2).Radius(rControl).Background(pal.chip).Shrink(0).Children(func() {
 				a.sendAsChip(c, pal, ag, false, locales.CockpitSendAsPrompt())
 				a.sendAsChip(c, pal, ag, true, locales.CockpitSendAsMail())
 			})
 			ui.Spacer(c)
-			// The queue types a reply when the agent rests. At a prompt
-			// this app holds, that is once the prompt is answered (Mac
-			// round 2, workflow S3); a prompt it does not hold (the hold
-			// ended, approvals off) may never be answered here, so the
-			// note says only what the queue does (Mac round 5, workflow S2).
 			note := locales.CockpitNextTurn()
 			if r, ok := a.ckSelected(); ok && r.item != nil && ckHeld(*r.item) &&
 				(r.item.Kind == session.AttentionApproval || r.item.Kind == session.AttentionPlan) {
@@ -275,13 +223,9 @@ func (a *App) replyBoxBody(c *ui.Context, pal *palette, ag client.Agent, d *ckDr
 			return took
 		})
 		ui.Row(c).Gap(sp3).AlignItems(ui.Center).Children(func() {
-			// The hints as key caps, as the hint bar draws them; they
-			// leave the row as it narrows, the send button stays.
 			ui.Row(c).Gap(sp3).AlignItems(ui.Center).Grow(1).MinWidth(0).Clip().Children(func() {
 				keyHint(c, pal, keyName("CmdOrCtrl+V"), locales.CockpitHintImage())
 				keyHint(c, pal, "⇧↵", locales.CockpitHintNewLine())
-				// Ctrl+↵ sends now only while the box has text: empty, it
-				// allows (cockpit_ask.go).
 				switch {
 				case strings.TrimSpace(d.text) == "" && len(d.images) == 0:
 				case a.ckCardWaits(ag):
@@ -290,15 +234,10 @@ func (a *App) replyBoxBody(c *ui.Context, pal *palette, ag client.Agent, d *ckDr
 					keyHint(c, pal, keyName("CmdOrCtrl+Enter"), locales.CockpitHintSendNow())
 				}
 			})
-			// While the confirm step is open, its button owns Enter:
-			// Send drops its cap and its accent.
 			keys, primary := "↵", true
 			if a.ck.question != nil {
 				keys, primary = "", false
 			} else if !a.ck.reply.box.FocusWithin(c) {
-				// Enter goes to the list while the box has no focus:
-				// one ↵ cap on screen, on what Enter does (Mac round 1,
-				// feel S5).
 				keys = ""
 			}
 			if sizedButton(c, "send", locales.CockpitSend(), keys, primary, hControlSm, rControl, pal) {
@@ -308,15 +247,12 @@ func (a *App) replyBoxBody(c *ui.Context, pal *palette, ag client.Agent, d *ckDr
 	})
 }
 
-// sendAsChip is one way the box sends: a prompt, or mail.
 func (a *App) sendAsChip(c *ui.Context, pal *palette, ag client.Agent, mail bool, label string) {
 	r := &a.ck.reply
 	on := r.asMail[ag.Key()] == mail
 	b := ui.ButtonBase(c.Key(label)).Height(20).Padding(0, 8).Radius(rRow).AlignItems(ui.Center).Shrink(0).Label(label)
 	switch {
 	case on:
-		// The box is the control's fill: in the dark the chosen segment
-		// takes the lighter hover fill to stand out of it.
 		fill := pal.control
 		if pal.dark {
 			fill = pal.controlHover
@@ -339,7 +275,6 @@ func (a *App) sendAsChip(c *ui.Context, pal *palette, ag client.Agent, mail bool
 	}
 }
 
-// ckSendAs sets how the box sends to an agent.
 func (a *App) ckSendAs(ag client.Agent, mail bool) {
 	r := &a.ck.reply
 	if r.asMail == nil {
@@ -348,8 +283,6 @@ func (a *App) ckSendAs(ag client.Agent, mail bool) {
 	r.asMail[ag.Key()] = mail
 }
 
-// sendBox sends the box's text as the switch says: a prompt queued for
-// the agent's rest, or mail to its inbox.
 func (a *App) sendBox(ag client.Agent, d *ckDraft, mail bool) {
 	if !mail {
 		a.sendReply(ag, d, false)
@@ -394,9 +327,6 @@ func (a *App) sendBox(ag client.Agent, d *ckDraft, mail bool) {
 	}()
 }
 
-// ckCardWaits reports whether an approval, a plan or a question waits on
-// the agent: its pane shows a prompt, and nothing guios types may reach the
-// pane's input until it is answered (council round 5, M1).
 func (a *App) ckCardWaits(ag client.Agent) bool {
 	for _, it := range a.ck.items {
 		if it.Session != ag.Session || it.Window != ag.Window || it.Host != ag.Host {
@@ -410,10 +340,6 @@ func (a *App) ckCardWaits(ag client.Agent) bool {
 	return false
 }
 
-// keyName is a shortcut as this platform writes it.
-//
-// Keys are written one way on every cap: Ctrl+↵, ⇧↵, Esc (council round 5,
-// visual S3). Prose spells them out: "Press Ctrl+Enter".
 func keyName(keys string) string {
 	keys = strings.Replace(keys, "Enter", "↵", 1)
 	if rest, ok := strings.CutPrefix(keys, "CmdOrCtrl+"); ok {
@@ -425,8 +351,6 @@ func keyName(keys string) string {
 	return keys
 }
 
-// imageChip is an image in the draft: its picture, name and size, and a
-// button that takes it out.
 func (a *App) imageChip(c *ui.Context, pal *palette, d *ckDraft, i int) {
 	img := d.images[i]
 	ui.Row(c.Key(fmt.Sprint("img", img.n))).Gap(8).AlignItems(ui.Center).Padding(4, 6, 4, 4).Radius(rControl).Background(pal.chip).Children(func() {
@@ -454,7 +378,6 @@ func (a *App) imageChip(c *ui.Context, pal *palette, d *ckDraft, i int) {
 	})
 }
 
-// humanSize is a byte count as people read it.
 func humanSize(n int) string {
 	switch {
 	case n >= 1<<20:
@@ -465,8 +388,6 @@ func humanSize(n int) string {
 	return fmt.Sprintf("%d B", n)
 }
 
-// pasteImageInto takes an image from the clipboard into the draft. It
-// reports whether the clipboard held one.
 func (a *App) pasteImageInto(d *ckDraft) bool {
 	data, err := mygo.Clipboard.Read()
 	if err != nil {
@@ -485,7 +406,6 @@ func (a *App) pasteImageInto(d *ckDraft) bool {
 	return true
 }
 
-// addImageFiles takes dropped image files into the draft.
 func (a *App) addImageFiles(d *ckDraft, files []string) {
 	for _, f := range files {
 		ext := strings.ToLower(filepath.Ext(f))
@@ -519,8 +439,6 @@ func (a *App) addImage(d *ckDraft, name string, b []byte) {
 	d.images = append(d.images, ckImage{name: name, data: b, bm: bm, n: n})
 }
 
-// sendReply sends the draft: queued for the agent's next rest, or typed
-// into the pane now.
 func (a *App) sendReply(ag client.Agent, d *ckDraft, now bool) {
 	cl := a.cockpitClient()
 	text := strings.TrimSpace(d.text)
@@ -533,9 +451,6 @@ func (a *App) sendReply(ag client.Agent, d *ckDraft, now bool) {
 	}
 	forCard := now && a.ckCardWaits(ag)
 	if forCard {
-		// The pane shows a permission dialog or a question: an Enter typed
-		// into it would pick the dialog's option. The draft is queued, and
-		// goes in when the agent rests (council round 5, M1).
 		now = false
 	}
 	var verb string
@@ -590,8 +505,6 @@ func (a *App) sendReply(ag client.Agent, d *ckDraft, now bool) {
 	}()
 }
 
-// ckQueueError is a failed send in words: the daemon's message names the
-// window by its id and ends in an error code.
 func ckQueueError(err error, name string) string {
 	var ve *session.VerbCallError
 	if errors.As(err, &ve) && ve.Code == session.ErrVerbQueueFull {
@@ -600,7 +513,6 @@ func ckQueueError(err error, name string) string {
 	return err.Error()
 }
 
-// fetchQueued reads the agent's queue.
 func (a *App) fetchQueued(ag client.Agent) {
 	cl := a.cockpitClient()
 	if cl == nil {
@@ -624,7 +536,6 @@ func (a *App) fetchQueued(ag client.Agent) {
 	}()
 }
 
-// ckQueuedWhy says why a queued message waits.
 func ckQueuedWhy(state string) string {
 	switch state {
 	case "delivering":
@@ -635,15 +546,12 @@ func ckQueuedWhy(state string) string {
 	return locales.CockpitQueuedWaiting()
 }
 
-// sendQueuedNow takes a waiting message out of the queue and types it into
-// the pane now.
 func (a *App) sendQueuedNow(ag client.Agent, id, text string) {
 	cl := a.cockpitClient()
 	if cl == nil {
 		return
 	}
 	if a.ckCardWaits(ag) {
-		// Not into a pane at a prompt: the Enter would answer it.
 		a.toast(locales.CockpitWaitsForAnswer())
 		return
 	}
@@ -664,7 +572,6 @@ func (a *App) sendQueuedNow(ag client.Agent, id, text string) {
 	}()
 }
 
-// cancelQueued drops a waiting message.
 func (a *App) cancelQueued(ag client.Agent, id string) {
 	cl := a.cockpitClient()
 	if cl == nil {
@@ -681,19 +588,12 @@ func (a *App) cancelQueued(ag client.Agent, id string) {
 	}()
 }
 
-// replyKey is the reply box's key route: the keys it gives a meaning of its
-// own, with text the box's text. It reports whether it took the key, and
-// whether it changed text. The box's OnTextKey and the keys the owner lands
-// in the box (key_owner.go) both come here.
 func (a *App) replyKey(ag client.Agent, d *ckDraft, mail bool, mods ui.Modifiers, key ui.Key, text *string) (took, set bool) {
 	switch {
 	case key == ui.KeyTab && mods == ui.Shift:
-		// Back to the list, the stop before the box.
 		a.ck.fleetFocus.Focus()
 		return true, false
 	case key == ui.KeyEnter && mods == ui.Cmd && !mail && strings.TrimSpace(*text) == "" && len(d.images) == 0:
-		// An empty box sends nothing: Ctrl+Enter allows, as it does in
-		// the list.
 		a.ckAllowChord()
 		return true, false
 	case key == ui.KeyEnter && mods == ui.Cmd && !mail:
@@ -701,8 +601,6 @@ func (a *App) replyKey(ag client.Agent, d *ckDraft, mail bool, mods ui.Modifiers
 		a.sendReply(ag, d, true)
 		return true, false
 	case key == ui.KeyEnter && mods == 0 && strings.TrimSpace(*text) == "" && len(d.images) == 0 && !mail:
-		// Enter in an empty box opens the agent's pane, as Enter in the
-		// list does.
 		a.goToAgent(ag)
 		return true, false
 	case key == ui.KeyEnter && mods == 0:
@@ -710,12 +608,10 @@ func (a *App) replyKey(ag client.Agent, d *ckDraft, mail bool, mods ui.Modifiers
 		a.sendBox(ag, d, mail)
 		return true, false
 	case key == ui.KeyUp && mods == 0 && *text == "" && d.last != "":
-		// The last message sent, to send again or change.
 		*text = d.last
 		return true, true
 	case key == ui.KeyEscape:
 		if m := a.ck.tabs.mail; a.ck.view == viewMail && m != nil {
-			// In the Mail view, Escape drops the reply.
 			m.replyTo = 0
 			m.focus.Focus()
 			return true, false
@@ -726,13 +622,8 @@ func (a *App) replyKey(ag client.Agent, d *ckDraft, mail bool, mods ui.Modifiers
 	return false, false
 }
 
-// ckMailListMinH is what alt+m leaves the mail list above a reply: its
-// heading and one row.
 const ckMailListMinH = 80
 
-// fullHeightKey reports whether a key in a reply box or a task toggles its
-// full height: alt+m, as the TUI's editor. On macOS Option+M types µ, which
-// a text box never hands on as a key, so there Control+M does it too.
 func fullHeightKey(mods ui.Modifiers, key ui.Key) bool {
 	if key != ui.KeyM {
 		return false

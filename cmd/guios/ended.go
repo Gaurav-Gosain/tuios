@@ -12,11 +12,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
-// The sidebar's Ended and Archived (session-history): the coding agents'
-// conversations that kerod remembers and no pane runs now, to resume in a
-// session of their own, as the palette's Recent Conversations do.
-
-// endedShown is how many of Ended show until Show All.
 const endedShown = 5
 
 type hostEnded struct {
@@ -24,8 +19,6 @@ type hostEnded struct {
 	c proto.Conversation
 }
 
-// askConversations asks the hosts whose conversations changed for them,
-// as their states counted (State.Conversations).
 func (a *App) askConversations() {
 	for _, h := range a.hosts {
 		cl := h.cl
@@ -40,7 +33,6 @@ func (a *App) askConversations() {
 			a.update(func() {
 				h.convAsked = false
 				if err != nil {
-					// An older kerod knows of none: ask it no more.
 					h.convs, h.convKnown = nil, true
 					return
 				}
@@ -52,7 +44,6 @@ func (a *App) askConversations() {
 
 func (a *App) endedSections(c *ui.Context, pal *palette) {
 	a.askConversations()
-	// Those a pane runs now show as their sessions.
 	running := map[proto.AgentSession]bool{}
 	for _, s := range a.st.Sessions {
 		for _, p := range s.Panes {
@@ -219,8 +210,6 @@ func (a *App) endedSectionMenu(m *ui.Menu, key string, list []hostEnded) {
 	}
 }
 
-// archiveConversation moves a conversation to Archived, or back, at once,
-// as its kerod will.
 func (a *App) archiveConversation(h *host, cv proto.Conversation, archived bool) {
 	if i := slices.IndexFunc(h.convs, func(o proto.Conversation) bool { return o.Agent == cv.Agent && o.ID == cv.ID }); i >= 0 {
 		h.convs[i].Archived = archived
@@ -228,16 +217,11 @@ func (a *App) archiveConversation(h *host, cv proto.Conversation, archived bool)
 	a.callOn(h, "conversation.archive", proto.ConversationParams{Agent: cv.Agent, ID: cv.ID, Archived: archived}, nil)
 }
 
-// forgetConversation has a conversation's kerod forget it; the agent
-// keeps its own history of it.
 func (a *App) forgetConversation(h *host, cv proto.Conversation) {
 	h.convs = slices.DeleteFunc(h.convs, func(o proto.Conversation) bool { return o.Agent == cv.Agent && o.ID == cv.ID })
 	a.callOn(h, "conversation.forget", proto.ConversationParams{Agent: cv.Agent, ID: cv.ID}, nil)
 }
 
-// skillHint tells, while there's no conversation to list, that listing
-// them needs Kero's skill, which tells kerod each conversation's id: when
-// no kind of agent has it.
 func (a *App) skillHint(c *ui.Context, pal *palette) {
 	if now := c.Now(); now.Sub(a.skillsAt) > 30*time.Second {
 		a.skillsAt = now

@@ -17,60 +17,35 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// Pictures: fit to the viewer, a small one at its own size; + - 0, a pinch
-// or Ctrl and the wheel zoom at the pointer; a drag, the wheel or the arrows
-// pan a picture zoomed past the viewer; a double click goes between fit and
-// its own size. A GIF of several frames plays, space holds it, and J and K
-// step a frame at a time. An SVG draws as a drawing, at every zoom sharp.
-
-// picPad is the margin a picture keeps from the card's edges at fit.
 const picPad = 16
 
-// gifMemMax bounds a GIF's frames in memory, a byte a pixel each: a larger
-// one shows its first frame.
 const gifMemMax = 256 << 20
 
-// lookImage is a picture's state.
 type lookImage struct {
-	bm     *ui.Bitmap
-	svg    *ui.SVG
-	w, h   int // its own size
-	format string
-	err    string
-	// shownFrames counts the frames the bitmap showed in: its pixels leave
-	// the CPU after a few. bmW is its width in pixels, sharpAsked that it
-	// was asked again at preview.MaxPx.
-	shownFrames int
-	bmW         int
-	sharpAsked  bool
-	// scale is DIPs per picture pixel, 0 to fit; shown is the scale the
-	// last frame drew at, which the header says.
+	bm           *ui.Bitmap
+	svg          *ui.SVG
+	w, h         int
+	format       string
+	err          string
+	shownFrames  int
+	bmW          int
+	sharpAsked   bool
 	scale, shown float32
-	// cx and cy are the picture's point at the viewer's centre, in its own
-	// pixels, while zoomed.
-	cx, cy float32
-	boxW   float32
-	boxH   float32
+	cx, cy       float32
+	boxW         float32
+	boxH         float32
 
-	// A GIF of frames: the player plays them; step is a second decoder
-	// for J and K while it holds, drawn into stepBm.
-	player *ui.VideoPlayer
-	data   []byte
-	frames int
-	stepAt int // the frame shown while stepping, -1 while it plays
-	step   ui.VideoDecoder
-	stepBm *ui.Bitmap
-	// playFrom is when the GIF began playing: it holds after gifPlayMax,
-	// so a viewer left open costs nothing.
+	player   *ui.VideoPlayer
+	data     []byte
+	frames   int
+	stepAt   int
+	step     ui.VideoDecoder
+	stepBm   *ui.Bitmap
 	playFrom time.Time
 }
 
-// gifPlayMax is how long a GIF plays before it holds on its frame. Space or
-// the play button plays it again.
 const gifPlayMax = 20 * time.Second
 
-// fit is the scale that shows the picture whole in the box, a small one at
-// its own size.
 func (im *lookImage) fit() float32 {
 	if im.w == 0 || im.h == 0 || im.boxW <= 0 || im.boxH <= 0 {
 		return 1
@@ -78,7 +53,6 @@ func (im *lookImage) fit() float32 {
 	return min(im.boxW/float32(im.w), im.boxH/float32(im.h), 1)
 }
 
-// effScale is the scale the picture shows at.
 func (im *lookImage) effScale() float32 {
 	if im.scale > 0 {
 		return im.scale
@@ -86,8 +60,6 @@ func (im *lookImage) effScale() float32 {
 	return im.fit()
 }
 
-// zoom zooms by k about the box point (px, py), the centre for -1; 0 goes
-// back to fit.
 func (im *lookImage) zoom(k, px, py float32) {
 	if k == 0 {
 		im.scale = 0
@@ -101,7 +73,6 @@ func (im *lookImage) zoom(k, px, py float32) {
 	if im.scale == 0 {
 		im.cx, im.cy = float32(im.w)/2, float32(im.h)/2
 	}
-	// The picture's point under (px, py) stays there.
 	ox, oy := im.cx+(px-im.boxW/2)/s, im.cy+(py-im.boxH/2)/s
 	im.cx, im.cy = ox-(px-im.boxW/2)/ns, oy-(py-im.boxH/2)/ns
 	im.scale = ns
@@ -111,7 +82,6 @@ func (im *lookImage) zoom(k, px, py float32) {
 	im.clamp()
 }
 
-// pan moves the view by dx, dy DIPs.
 func (im *lookImage) pan(dx, dy float32) {
 	if im.scale == 0 {
 		return
@@ -121,8 +91,6 @@ func (im *lookImage) pan(dx, dy float32) {
 	im.clamp()
 }
 
-// clamp keeps the picture over the box where it is larger, centred where
-// it is not.
 func (im *lookImage) clamp() {
 	s := im.effScale()
 	clampAxis := func(c *float32, size, box float32) {
@@ -137,12 +105,8 @@ func (im *lookImage) clamp() {
 	clampAxis(&im.cy, float32(im.h), im.boxH)
 }
 
-// firstPx is the long side a picture is first decoded at: sharp at the
-// viewer's widest on a 2x screen. Zooming in past it decodes it again at
-// preview.MaxPx, once.
 const firstPx = 2560
 
-// startImage decodes the picture on a goroutine.
 func (a *App) startImage(l *fileLook) {
 	if l.img != nil {
 		return
@@ -162,7 +126,6 @@ func (a *App) startImage(l *fileLook) {
 			a.update(func() { im.err = lookErrText(err) })
 			return
 		}
-		// A GIF of several frames plays.
 		var player *ui.VideoPlayer
 		frames := 1
 		if pic.Format == "gif" {
@@ -206,9 +169,6 @@ func (a *App) startImage(l *fileLook) {
 	}()
 }
 
-// packLater packs a decoded picture as a JPEG or PNG on a goroutine and
-// shows that in its place: the bitmap of the packed bytes lets its pixels
-// go once the GPU has them, where one of the pixels keeps them.
 func (a *App) packLater(l *fileLook, im *lookImage, img image.Image, was *ui.Bitmap) {
 	ctx := l.ctx
 	go func() {
@@ -224,8 +184,6 @@ func (a *App) packLater(l *fileLook, im *lookImage, img image.Image, was *ui.Bit
 	}()
 }
 
-// needSharper reports whether the picture shows larger than its bitmap
-// holds, by a quarter, and a sharper one can be read.
 func (im *lookImage) needSharper(devScale float32) bool {
 	if im.sharpAsked || im.bm == nil || im.bmW == 0 || im.bmW >= im.w || im.bmW >= preview.MaxPx || im.boxW <= 1 {
 		return false
@@ -233,8 +191,6 @@ func (im *lookImage) needSharper(devScale float32) bool {
 	return im.effScale()*float32(im.w)*devScale > float32(im.bmW)*1.25
 }
 
-// wantSharper decodes the picture again at preview.MaxPx once it shows
-// larger than its bitmap holds.
 func (a *App) wantSharper(l *fileLook, im *lookImage, devScale float32) {
 	if !im.needSharper(devScale) {
 		return
@@ -264,9 +220,6 @@ func (a *App) wantSharper(l *fileLook, im *lookImage, devScale float32) {
 	}()
 }
 
-// bitmapOf makes a picture a bitmap: one the viewer's decoder reads as its
-// bytes, which can let its pixels go once shown and decode them again, and
-// a decoded one as its pixels, at once (packLater packs it after).
 func bitmapOf(pic *preview.Picture) (*ui.Bitmap, error) {
 	if pic.Data != nil {
 		return ui.DecodeBitmap(pic.Data)
@@ -274,8 +227,6 @@ func bitmapOf(pic *preview.Picture) (*ui.Bitmap, error) {
 	return ui.NewBitmap(pic.Img), nil
 }
 
-// packBitmap is a decoded picture as a JPEG, or a PNG where it has
-// transparency, decoded back as a bitmap that keeps the bytes.
 func packBitmap(img image.Image) (*ui.Bitmap, error) {
 	var buf bytes.Buffer
 	if opaque(img) {
@@ -291,7 +242,6 @@ func packBitmap(img image.Image) (*ui.Bitmap, error) {
 	return ui.DecodeBitmap(buf.Bytes())
 }
 
-// opaque reports whether a picture has no transparent pixel worth keeping.
 func opaque(img image.Image) bool {
 	if o, ok := img.(interface{ Opaque() bool }); ok {
 		return o.Opaque()
@@ -299,7 +249,6 @@ func opaque(img image.Image) bool {
 	return false
 }
 
-// startSVG parses the drawing on a goroutine.
 func (a *App) startSVG(l *fileLook) {
 	if l.img != nil {
 		return
@@ -329,7 +278,6 @@ func (a *App) startSVG(l *fileLook) {
 	}()
 }
 
-// readCapped reads a file of at most limit bytes.
 func readCapped(path string, limit int64) ([]byte, error) {
 	fi, err := os.Stat(path)
 	if err != nil {
@@ -347,7 +295,6 @@ func (e lookError) Error() string { return string(e) }
 
 const errFileTooLarge = lookError("preview: the file is too large to show")
 
-// imageView is a picture, a GIF or a drawing, with its zoom.
 func (a *App) imageView(c *ui.Context, pal *palette, l *fileLook) {
 	im := l.img
 	switch {
@@ -367,7 +314,6 @@ func (a *App) imageView(c *ui.Context, pal *palette, l *fileLook) {
 			stage.Cursor(ui.CursorGrab)
 		}
 		if b := stage.Bounds(); b.W > 0 {
-			// The picture keeps a margin from the card's edges.
 			w, h := max(b.W-2*picPad, 1), max(b.H-2*picPad, 1)
 			if w != im.boxW || h != im.boxH {
 				im.boxW, im.boxH = w, h
@@ -409,7 +355,6 @@ func (a *App) imageView(c *ui.Context, pal *palette, l *fileLook) {
 		}
 		playing := im.player != nil && im.stepAt < 0
 		if playing && im.scale == 0 {
-			// The player's own element draws the frames as they come.
 			stage.Children(func() {
 				ui.Video(c.Key("gif"), im.player).Absolute().Left(picPad).Right(picPad).Top(picPad).Bottom(picPad).Fit(ui.ScaleDown)
 			})
@@ -438,16 +383,11 @@ func (a *App) imageView(c *ui.Context, pal *palette, l *fileLook) {
 					}
 					dw, dh := float32(im.w)*s, float32(im.h)*s
 					dst := ui.Rect{X: r.X + r.W/2 - cx*s, Y: r.Y + r.H/2 - cy*s, W: dw, H: dh}
-					// The element's Clip holds its children; its own
-					// drawing is clipped here, so a zoomed picture stays
-					// in its box.
 					p.Clip(r, 0, func() { p.Image(src, dst, ui.FillBox) })
 				})
 			}
 		}
 		if im.bm != nil {
-			// Once on the GPU, the pixels of a bitmap of bytes leave the
-			// CPU; they decode again from the bytes if needed.
 			if im.shownFrames++; im.shownFrames == 3 {
 				a.defer_(im.bm.ReleasePixels)
 			}
@@ -461,7 +401,6 @@ func (a *App) imageView(c *ui.Context, pal *palette, l *fileLook) {
 	})
 }
 
-// gifBar is a GIF's controls: play or hold, and the frame while it holds.
 func (a *App) gifBar(c *ui.Context, pal *palette, l *fileLook) {
 	im := l.img
 	if im.player.Playing() && im.stepAt < 0 {
@@ -488,7 +427,6 @@ func (a *App) gifBar(c *ui.Context, pal *palette, l *fileLook) {
 	})
 }
 
-// gifPlay plays a GIF or holds it.
 func (a *App) gifPlay(l *fileLook, play bool) {
 	im := l.img
 	if im == nil || im.player == nil {
@@ -506,8 +444,6 @@ func (a *App) gifPlay(l *fileLook, play bool) {
 	}
 }
 
-// gifStep shows the next or the previous frame, holding the GIF; 0 shows
-// the first.
 func (a *App) gifStep(l *fileLook, dir int) {
 	im := l.img
 	if im == nil || im.player == nil || im.frames < 2 {
@@ -521,8 +457,6 @@ func (a *App) gifStep(l *fileLook, dir int) {
 	a.gifStepTo(l, ((at%im.frames)+im.frames)%im.frames)
 }
 
-// gifStepTo draws frame n into the step bitmap, on a goroutine: frames draw
-// over the ones before them, so it decodes from the first.
 func (a *App) gifStepTo(l *fileLook, n int) {
 	im := l.img
 	im.stepAt = n
@@ -549,7 +483,6 @@ func (a *App) gifStepTo(l *fileLook, n int) {
 		if frame.Image == nil {
 			return
 		}
-		// A copy: the decoder draws the next frame into the same picture.
 		b := frame.Image.Bounds()
 		cp := image.NewRGBA(b)
 		copyImage(cp, frame.Image)
@@ -567,7 +500,6 @@ func (a *App) gifStepTo(l *fileLook, n int) {
 	}()
 }
 
-// copyImage copies src into dst, of the same bounds.
 func copyImage(dst *image.RGBA, src image.Image) {
 	if s, ok := src.(*image.RGBA); ok && s.Rect == dst.Rect {
 		copy(dst.Pix, s.Pix)

@@ -18,22 +18,8 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// Markdown draws with MyGo's ui/markdown, the parser and view that pass
-// CommonMark and GitHub's extensions: tables, task lists, footnotes, the
-// formatting tags (<kbd>, <sub>, <sup>, <br>) and images from the
-// document's folder. guios adds GitHub's alerts (> [!NOTE] and the four
-// others) and the type and colours of its design. Images from the web do
-// not load: a document is the agent's or a stranger's as often as the
-// person's, and a fetch tells its author someone read it.
-//
-// A text too large to edit (editMax) shows read only through a line index
-// (preview.TextFile), with / to find, n and N for the next and the
-// previous match, : to go to a line and w to wrap.
-
-// mdMax bounds a Markdown file drawn whole.
 const mdMax = 4 << 20
 
-// lookMD is a Markdown file's state.
 type lookMD struct {
 	src    string
 	err    string
@@ -41,8 +27,7 @@ type lookMD struct {
 	scroll ui.ScrollState
 	viewH  float32
 	dark   bool
-	// inner are the options of the views inside alerts.
-	inner markdown.Options
+	inner  markdown.Options
 }
 
 func (a *App) startMD(l *fileLook) {
@@ -54,7 +39,6 @@ func (a *App) startMD(l *fileLook) {
 	ctx, p, html := l.ctx, l.path, l.kind == preview.HTML
 	go func() {
 		data, err := readCapped(p, mdMax)
-		// A page is laid out as Markdown on this goroutine.
 		var htmlSrc string
 		if html && err == nil {
 			htmlSrc = preview.HTMLToMarkdown(strings.ToValidUTF8(string(data), "\uFFFD"))
@@ -76,10 +60,6 @@ func (a *App) startMD(l *fileLook) {
 	}()
 }
 
-// detabFences expands the tabs in a document's fenced code blocks to
-// stops of 4 columns. The text engine gives a tab at the start of a run no
-// width, so Go's indented lines drew flush left (council round 3, visual
-// S9); the thread and the text preview go through detab for the same.
 func detabFences(src string) string {
 	if !strings.Contains(src, "\t") {
 		return src
@@ -105,7 +85,6 @@ func detabFences(src string) string {
 	return strings.Join(lines, "")
 }
 
-// expandTabs puts spaces for each tab in s, to the next stop of width.
 func expandTabs(s string, width int) string {
 	var b strings.Builder
 	col := 0
@@ -122,9 +101,6 @@ func expandTabs(s string, width int) string {
 	return b.String()
 }
 
-// mdTheme is the Markdown theme of the design: prose at 14 on 1.6, GitHub's
-// headings with a rule under the first two levels, code in the terminal's
-// font on its own ground.
 func (a *App) mdTheme(c *ui.Context, pal *palette) *markdown.Theme {
 	t := markdown.DefaultTheme(c.Theme())
 	t.FontSize = 14
@@ -182,10 +158,6 @@ func (a *App) mdView(c *ui.Context, pal *palette, l *fileLook) {
 	if b := sc.Bounds(); b.H > 0 {
 		m.viewH = b.H
 	}
-	// A table fits the panel: a column wraps its cells past about a third
-	// of the text's width, in steps of 2 ems so that the layout is kept
-	// while the panel holds its size (council round 1, visual 9). A table
-	// still too wide scrolls sideways inside the panel.
 	if b := sc.Bounds(); b.W > 0 && m.opts.Theme != nil {
 		ems := min(max(float32(int((min(b.W, 760+56)-56)/14/2.2/2))*2, 8), 24)
 		if m.opts.Theme.TableMaxColumn != ems {
@@ -201,8 +173,6 @@ func (a *App) mdView(c *ui.Context, pal *palette, l *fileLook) {
 	})
 }
 
-// mdLink opens a link: a web page in the browser, a heading in place, a
-// file of the document's folder in the viewer.
 func (a *App) mdLink(l *fileLook, url string) {
 	switch {
 	case strings.HasPrefix(url, "#"):
@@ -228,8 +198,6 @@ func (a *App) mdLink(l *fileLook, url string) {
 	}
 }
 
-// docImages loads a document's images from its folder or the repository
-// it is in, never from the web, nor from a path that leaves both.
 func docImages(dir string) func(url string) (ui.ImageSource, error) {
 	root := dir
 	for d := dir; ; {
@@ -276,8 +244,6 @@ func docImages(dir string) func(url string) (ui.ImageSource, error) {
 	}
 }
 
-// alertKinds are GitHub's alerts, by their marker.
-// alertTitle is an alert's title, by its marker.
 func alertTitle(kind string) string {
 	switch kind {
 	case "TIP":
@@ -294,8 +260,6 @@ func alertTitle(kind string) string {
 
 var alertMark = regexp.MustCompile(`^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$`)
 
-// mdAlert draws a quote that starts with an alert's marker as the alert: a
-// bar and a title in its colour, and the rest of the quote under them.
 func (a *App) mdAlert(c *ui.Context, pal *palette, m *lookMD, d *parser.Document, i int) bool {
 	b := d.Block(i)
 	if b.Kind != parser.Quote {
@@ -332,8 +296,6 @@ func (a *App) mdAlert(c *ui.Context, pal *palette, m *lookMD, d *parser.Document
 	return true
 }
 
-// alertColor is an alert's colour: the accent for a note, the roles of the
-// design for the others.
 func alertColor(pal *palette, kind string) ui.Color {
 	switch kind {
 	case "TIP":
@@ -380,9 +342,6 @@ var (
 	htmlDrop    = regexp.MustCompile(`(?is)<(script|style)\b.*?</(script|style)>`)
 )
 
-// mdHTML draws an HTML block as READMEs use them: pictures, centred
-// headers, and the text of the rest with its tags dropped. Scripts and
-// styles go with their content; nothing runs.
 func (a *App) mdHTML(c *ui.Context, pal *palette, m *lookMD, html string) {
 	html = htmlDrop.ReplaceAllString(htmlComment.ReplaceAllString(html, ""), "")
 	center := htmlCenter.MatchString(html)
@@ -422,7 +381,6 @@ func (a *App) mdHTML(c *ui.Context, pal *palette, m *lookMD, html string) {
 	})
 }
 
-// mdPicture is an <img> of an HTML block, loaded as Markdown's images are.
 func (a *App) mdPicture(c *ui.Context, pal *palette, m *lookMD, src, alt string, w float32) {
 	pics := mdPics(m)
 	p, ok := pics[src]
@@ -458,7 +416,6 @@ type mdPic struct {
 	done bool
 }
 
-// mdPicsOf keeps each document's HTML pictures.
 var mdPicsOf = map[*lookMD]map[string]*mdPic{}
 
 func mdPics(m *lookMD) map[string]*mdPic {
@@ -471,15 +428,12 @@ func mdPics(m *lookMD) map[string]*mdPic {
 	return mdPicsOf[m]
 }
 
-// --- large texts ---
-
 const (
 	promptNone = iota
 	promptFind
 	promptGoTo
 )
 
-// lookBig is a text too large to edit, read through its line index.
 type lookBig struct {
 	tf        *preview.TextFile
 	err       string
@@ -487,8 +441,8 @@ type lookBig struct {
 	wrap      bool
 	prompt    int
 	query     string
-	find      string // the last search
-	hit       int64  // the line of the last match, -1 for none
+	find      string
+	hit       int64
 	searching bool
 	note      string
 	shown     [2]int
@@ -556,7 +510,6 @@ func (a *App) bigView(c *ui.Context, pal *palette, l *fileLook) {
 				}
 				spans := bigSpans(line, q, fold, pal, mono)
 				t := ui.RichText(c, spans...).MinWidth(0).Grow(1)
-				// The line of the match wraps, so the match shows.
 				if !b.wrap && int64(i) != b.hit {
 					t.SingleLine()
 				}
@@ -575,7 +528,6 @@ func (a *App) bigView(c *ui.Context, pal *palette, l *fileLook) {
 	})
 }
 
-// bigSpans is a line with the matches of q marked.
 func bigSpans(line, q string, fold bool, pal *palette, mono string) []ui.Span {
 	if q == "" {
 		return []ui.Span{{Text: line, Font: mono, Size: 12.5, Color: pal.text}}
@@ -602,7 +554,6 @@ func bigSpans(line, q string, fold bool, pal *palette, mono string) []ui.Span {
 	return out
 }
 
-// bigPrompt is the field to find text or to go to a line.
 func (a *App) bigPrompt(c *ui.Context, pal *palette, l *fileLook) {
 	b := l.big
 	label, hint := locales.LookFind(), locales.LookFindHint()
@@ -637,22 +588,18 @@ func (a *App) bigPrompt(c *ui.Context, pal *palette, l *fileLook) {
 	})
 }
 
-// lookFind opens the find field of a large text.
 func (a *App) lookFind(l *fileLook) {
 	if l.current() == viewText && l.big != nil {
 		l.big.prompt, l.big.query = promptFind, l.big.find
 	}
 }
 
-// lookFindNext goes to the next match, or the previous one.
 func (a *App) lookFindNext(l *fileLook, back bool) {
 	if l.current() == viewText && l.big != nil && l.big.find != "" {
 		a.bigFind(l, back)
 	}
 }
 
-// bigFind looks for the search from the last match, on a goroutine; a newer
-// search stops it.
 func (a *App) bigFind(l *fileLook, back bool) {
 	b := l.big
 	if b.cancel != nil {

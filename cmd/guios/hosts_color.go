@@ -11,8 +11,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// hostColors are the colors of settings.HostColors, light and dark, which
-// mark a host's groups in the sidebar and its panes' headers.
 var hostColors = map[string][2]ui.Color{
 	"red":    {ui.Hex("#d9453b"), ui.Hex("#ff7a70")},
 	"orange": {ui.Hex("#dc6a1f"), ui.Hex("#ff9d5c")},
@@ -24,8 +22,6 @@ var hostColors = map[string][2]ui.Color{
 	"pink":   {ui.Hex("#cf4c7c"), ui.Hex("#f58fb5")},
 }
 
-// hostColorName is a host's color: its own, else the one its name picks,
-// which stays the same from run to run.
 func hostColorName(h *host) string {
 	if h.cfg.Color != "" {
 		return h.cfg.Color
@@ -35,8 +31,6 @@ func hostColorName(h *host) string {
 	return settings.HostColors[f.Sum32()%uint32(len(settings.HostColors))]
 }
 
-// linkUp is the color of a machine's link dot while the link is up: the
-// green of the host colors.
 func (pal *palette) linkUp() ui.Color {
 	if pal.dark {
 		return hostColors["green"][1]
@@ -44,8 +38,6 @@ func (pal *palette) linkUp() ui.Color {
 	return hostColors["green"][0]
 }
 
-// hostColor is the color that marks a host's sessions: the text's for
-// this machine, which no other's is.
 func (pal *palette) hostColor(h *host) ui.Color {
 	if !h.remote() {
 		return pal.textMuted
@@ -57,7 +49,6 @@ func (pal *palette) hostColor(h *host) ui.Color {
 	return c[0]
 }
 
-// colorMenu sets a host's color, in its settings.
 func (a *App) colorMenu(m *ui.Menu, h *host) {
 	m.Submenu(locales.HostColor(), func(m *ui.Menu) {
 		if m.Item(locales.HostColorAuto()).Checked(h.cfg.Color == "").Chosen() {

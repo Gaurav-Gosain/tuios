@@ -18,57 +18,29 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-// The scratch terminal is the TUI's: toggle_scratch (the prefix and g)
-// shows the session's scratch group, a pane on a scratch workspace that no
-// list, pill or session key reaches, over the workspace the user is on. The
-// daemon makes it, started in the focused pane's folder, and focuses it.
-// The focus on a scratch pane is what tells every client to show it, so a
-// TUI on the same session shows the same scratch, and guios shows its
-// dropdown as a TUI shows the scratch: guios follows the daemon's focus.
-// Hiding it gives the focus back to the pane the user was in.
-//
-// guios shows it two ways: as a dropdown over the panes in the main window
-// (the prefix and g), and as the quick terminal, a panel that drops down
-// from the top of the screen as its global shortcut is pressed, over every
-// app, as Ghostty's quick terminal and Quake's console do. Both show the
-// scratch of the session the window shows.
-
 const (
 	quickAction = "quickTerminal.toggle"
-	quickHeight = 0.4 // of the work area of the display with the pointer
+	quickHeight = 0.4
 	quickSlide  = 180 * time.Millisecond
 )
 
-// quickTerm is the scratch's state, on the main thread.
 type quickTerm struct {
-	win   *mygo.Window // the panel, made as it first shows
-	shown bool         // the panel shows, or slides down
-	// drop says the dropdown shows over the panes of session.
-	drop    bool
-	session string
-	// back is the pane the focus goes back to as the scratch hides.
-	back string
-	// creating says the daemon makes the session's scratch, until its pane
-	// shows in the state.
-	creating bool
-	// seen is the session the last state showed, and seenFocus whether its
-	// focus was on its scratch: a change of it is the daemon's, as a TUI
-	// shows or hides the scratch.
-	seen      string
-	seenFocus bool
-	pane      string     // the pane the panel's terminal shows
-	e         *termEntry // that terminal, attached
-	ref       ui.Handle
-	err       string
-	// keys is the global shortcut registered, and asked what the settings
-	// asked for last, which failed when it is not keys.
+	win         *mygo.Window
+	shown       bool
+	drop        bool
+	session     string
+	back        string
+	creating    bool
+	seen        string
+	seenFocus   bool
+	pane        string
+	e           *termEntry
+	ref         ui.Handle
+	err         string
 	keys, asked string
-	slides      atomic.Int64 // counts slides: the last one moves the panel
+	slides      atomic.Int64
 }
 
-// applyGlobalShortcuts registers the quick terminal's shortcut as the
-// settings say: none while the user types a shortcut in Settings, which
-// would else toggle the terminal rather than record.
 func (a *App) applyGlobalShortcuts() {
 	q := &a.quick
 	want := ""
@@ -103,8 +75,6 @@ func (a *App) toggleQuick() {
 	}
 }
 
-// scratchPane is the pane of a session's scratch to show: the one with the
-// focus, else the first of the built-in group, nil for none.
 func scratchPane(s *proto.Session) *proto.Pane {
 	if s == nil {
 		return nil
@@ -117,7 +87,6 @@ func scratchPane(s *proto.Session) *proto.Pane {
 	return namedScratch(s, config.DefaultScratchName)
 }
 
-// namedScratch is the first pane of the scratch group name, nil for none.
 func namedScratch(s *proto.Session, name string) *proto.Pane {
 	if s == nil {
 		return nil
@@ -130,8 +99,6 @@ func namedScratch(s *proto.Session, name string) *proto.Pane {
 	return nil
 }
 
-// scratchFocused reports whether the daemon's focus is on the session's
-// scratch, which every client then shows.
 func scratchFocused(s *proto.Session) bool {
 	if s == nil {
 		return false
@@ -144,11 +111,6 @@ func scratchFocused(s *proto.Session) bool {
 	return false
 }
 
-// toggleScratch is the TUI's scratch key (toggle_scratch).
-//
-// It follows the daemon: the scratch hides while the shown session's focus
-// is on it, or the dropdown shows it, and shows otherwise. So a toggle
-// never falls out of step with what the daemon and a TUI show.
 func (a *App) toggleScratch() {
 	if a.quick.drop || scratchFocused(a.session(a.selected)) {
 		a.hideDrop()
@@ -157,8 +119,6 @@ func (a *App) toggleScratch() {
 	}
 }
 
-// showDrop shows the scratch dropdown over the panes, starting the scratch
-// first if the session has none.
 func (a *App) showDrop() {
 	q := &a.quick
 	s := a.session(a.selected)
@@ -177,8 +137,6 @@ func (a *App) showDrop() {
 	}
 }
 
-// hideDrop hides the scratch dropdown, and the keyboard goes back to the
-// pane the user was in.
 func (a *App) hideDrop() {
 	q := &a.quick
 	s := a.session(q.session)
@@ -196,9 +154,6 @@ func (a *App) hideDrop() {
 	}
 }
 
-// openScratch puts the daemon's focus on the session's scratch, or has the
-// daemon start it, in the focused pane's folder, as the TUI's scratchDir.
-// It remembers the pane to go back to.
 func (a *App) openScratch(s *proto.Session) {
 	q := &a.quick
 	if !scratchFocused(s) {
@@ -226,27 +181,17 @@ func (a *App) openScratch(s *proto.Session) {
 	})
 }
 
-// leaveScratch gives the daemon's focus back from the session's scratch to
-// the pane the user was in, which hides it in every client.
-//
-// On a workspace with no pane there is none to go back to: selecting the
-// workspace the session shows takes the focus off the scratch, as the
-// daemon's select-workspace does.
 func (a *App) leaveScratch(s *proto.Session) {
 	if !scratchFocused(s) {
 		return
 	}
 	if back := a.backPane(s); back != "" {
-		// guios's own focus follows, so what gives the keyboard back to
-		// the pane the user is in gives it to this one.
 		a.setFocus(s, back)
 		return
 	}
 	a.call(s.ID, "workspace", proto.WorkspaceParams{Session: s.ID, Workspace: s.Workspace}, nil)
 }
 
-// backPane is the pane the keyboard goes back to as the scratch hides: the
-// one the user was in, if it is still on the workspace, "" for none.
 func (a *App) backPane(s *proto.Session) string {
 	if s.PaneByID(a.quick.back) != nil {
 		return a.quick.back
@@ -254,9 +199,6 @@ func (a *App) backPane(s *proto.Session) string {
 	return keysPane(a, s)
 }
 
-// keysPane is the pane that has the keys: the daemon's focus, which a
-// workspace switch moves, else guios's own. After a tour of workspaces
-// guios's own can still name the pane the workspace had before.
 func keysPane(a *App, s *proto.Session) string {
 	if p := s.PaneByID(s.Focus); p != nil {
 		return p.ID
@@ -264,9 +206,6 @@ func keysPane(a *App, s *proto.Session) string {
 	return a.focusOf(s)
 }
 
-// quickChanged follows a state of the daemon: the dropdown shows while the
-// shown session's focus is on its scratch, as a TUI shows it, and the
-// panel follows the scratch's pane.
 func (a *App) quickChanged() {
 	q := &a.quick
 	s := a.session(a.selected)
@@ -276,7 +215,6 @@ func (a *App) quickChanged() {
 	}
 	switch {
 	case s == nil || s.ID != q.seen:
-		// Another session: its scratch shows if its focus is there.
 		q.seen, q.seenFocus = "", f
 		if s != nil {
 			q.seen = s.ID
@@ -296,7 +234,6 @@ func (a *App) quickChanged() {
 		}
 	}
 	if q.drop && scratchPane(s) == nil && !q.creating {
-		// The scratch's shell exited.
 		q.drop = false
 		a.moveKeys("scratch")
 	}
@@ -305,12 +242,10 @@ func (a *App) quickChanged() {
 	}
 }
 
-// showQuick drops the quick terminal down on the display with the pointer,
-// starting the scratch first if the session has none.
 func (a *App) showQuick() {
 	q := &a.quick
 	if q.drop {
-		q.drop = false // the panel shows it now; the focus stays on it
+		q.drop = false
 	}
 	if q.win == nil {
 		a.makeQuick()
@@ -330,9 +265,6 @@ func (a *App) showQuick() {
 	q.win.Focus()
 }
 
-// hideQuick slides the quick terminal back up, which gives the keyboard
-// back to the app the user was in, and the daemon's focus back to the pane
-// the user was in.
 func (a *App) hideQuick() {
 	if !a.quick.shown {
 		return
@@ -341,7 +273,6 @@ func (a *App) hideQuick() {
 	a.leaveScratch(a.session(a.selected))
 }
 
-// hidePanel slides the panel up, and leaves the daemon's focus be.
 func (a *App) hidePanel() {
 	q := &a.quick
 	if !q.shown {
@@ -352,8 +283,6 @@ func (a *App) hidePanel() {
 	a.slideQuick(r, r.Y, r.Y-r.Height, q.win.Hide)
 }
 
-// slideQuick moves the panel, as big as r, from the top edge from to to,
-// then runs done: at once where the desktop asks for less motion.
 func (a *App) slideQuick(r mygo.Rectangle, from, to int, done func()) {
 	q := &a.quick
 	n := q.slides.Add(1)
@@ -373,7 +302,7 @@ func (a *App) slideQuick(r mygo.Rectangle, from, to int, done func()) {
 		defer tick.Stop()
 		for range tick.C {
 			if q.slides.Load() != n {
-				return // another slide took over
+				return
 			}
 			p := min(float64(time.Since(start))/float64(quickSlide), 1)
 			ease := 1 - (1-p)*(1-p)*(1-p)
@@ -392,7 +321,6 @@ func (a *App) slideQuick(r mygo.Rectangle, from, to int, done func()) {
 	}()
 }
 
-// makeQuick makes the quick terminal's panel, hidden.
 func (a *App) makeQuick() {
 	q := &a.quick
 	q.win = mygo.NewWindow(inspectable(mygo.WindowOptions{
@@ -405,9 +333,6 @@ func (a *App) makeQuick() {
 		Height:        400,
 		Content:       ui.View(a.quickView),
 	}))
-	// Closing it, as with ⌘W, hides it; quitting destroys it. A quit
-	// closes every window, and a close this prevents cancels the quit, so
-	// it only hides while the app is not quitting.
 	q.win.OnClose(func(e *mygo.CloseEvent) {
 		if a.quitting {
 			return
@@ -415,12 +340,9 @@ func (a *App) makeQuick() {
 		e.PreventDefault()
 		a.hideQuick()
 	})
-	// It goes as the user goes elsewhere, as Ghostty's does.
 	q.win.OnBlur(a.hideQuick)
 }
 
-// attachQuick attaches the panel's terminal to the scratch pane of the
-// session the window shows.
 func (a *App) attachQuick() {
 	q := &a.quick
 	s := a.session(a.selected)
@@ -455,10 +377,9 @@ func (a *App) attachQuick() {
 		g := &gated{Stream: stream, ready: make(chan struct{}), app: a, pane: id}
 		o := a.termOptions(id, g)
 		o.ResizeByConn = true
-		// No card under it: the terminal paints its background.
 		o.Transparent = false
 		o.Padding = terminal.Padding{X: 16, Y: 10}
-		o.OnCopy = nil // the window's toast is not in sight
+		o.OnCopy = nil
 		term, err := terminal.New(o)
 		if err != nil {
 			stream.Close()
@@ -481,7 +402,6 @@ func (a *App) attachQuick() {
 			e.term, e.stream = term, stream
 			q.ref.Focus()
 		})
-		// The pane ended, as its shell exited: the panel goes up.
 		<-term.Done()
 		post(func() {
 			if q.e == e {
@@ -492,7 +412,6 @@ func (a *App) attachQuick() {
 	}()
 }
 
-// dropQuick lets go of the panel's terminal.
 func (a *App) dropQuick() {
 	q := &a.quick
 	if q.e == nil {
@@ -507,7 +426,6 @@ func (a *App) dropQuick() {
 	q.e, q.pane = nil, ""
 }
 
-// quickView is the panel's content: the terminal, or what keeps it.
 func (a *App) quickView(c *ui.Context) {
 	q := &a.quick
 	a.looks()
@@ -530,17 +448,11 @@ func (a *App) quickView(c *ui.Context) {
 	}
 }
 
-// quickDropH is the dropdown's height, of the panes' room, and the least
-// it takes.
 const (
 	quickDropH   = 0.45
 	quickDropMin = 180
 )
 
-// dropView is the scratch dropdown over the panes, h DIPs high: it slides
-// down from the top of the card as it shows and back up as it hides. At
-// rest while hidden it builds nothing. Its terminal is the main window's
-// terminal of the scratch pane, as a pane's is.
 func (a *App) dropView(c *ui.Context, pal *palette, stack ui.Element, h float32) {
 	q := &a.quick
 	p := scratchPane(a.session(q.session))
@@ -549,9 +461,6 @@ func (a *App) dropView(c *ui.Context, pal *palette, stack ui.Element, h float32)
 		return
 	}
 	dh := max(h*quickDropH, quickDropMin)
-	// It slides opaque, with its shadow, from under the card's top edge,
-	// which clips it: no frame shows the panes through it. The clip leaves
-	// room for the shadow, and takes no pointer itself.
 	shadow := float32(48)
 	clip := ui.Box(c.Key("scratch-clip")).Absolute().Left(-shadow).Top(0).Right(-shadow).Height(dh + shadow).Clip().PassThrough()
 	clip.Children(func() {
@@ -559,10 +468,8 @@ func (a *App) dropView(c *ui.Context, pal *palette, stack ui.Element, h float32)
 	})
 }
 
-// dropPanel is the dropdown itself, k of the way down.
 func (a *App) dropPanel(c *ui.Context, pal *palette, p *proto.Pane, k, dh, shadow float32) {
 	q := &a.quick
-	// A command entry's group is named by the entry.
 	title := locales.ScratchTerminal()
 	if p != nil && p.ScratchName != config.DefaultScratchName && p.Title != "" {
 		title = p.Title
@@ -570,14 +477,12 @@ func (a *App) dropPanel(c *ui.Context, pal *palette, p *proto.Pane, k, dh, shado
 	panel := floating(ui.Column(c.Key("scratch")).Absolute().Left(shadow).Top(0).Right(shadow).Height(dh).Radius(rPane).Clip().
 		Background(lookFor(c).term.Background).AlignItems(ui.Stretch).Label(title), pal)
 	if k < 1 {
-		// One cached bitmap moves, as the agents view does.
 		panel.Cache().Translate(0, -(dh+shadow)*(1-k))
 	}
 	if !q.drop {
 		panel.PassThrough()
 	}
 	panel.Children(func() {
-		// A header as a pane's: what it is, and the key that hides it.
 		ui.Row(c.Key("scratch-head")).Height(headerH).Shrink(0).AlignItems(ui.Center).Gap(8).Padding(0, 10, 0, 16).Children(func() {
 			ui.Icon(c, terminalIcon).Size(14, 14).TextColor(pal.textMuted).Shrink(0)
 			ui.Text(c, title).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.text).SingleLine()
@@ -585,8 +490,6 @@ func (a *App) dropPanel(c *ui.Context, pal *palette, p *proto.Pane, k, dh, shado
 				ui.Text(c, proto.ShortDir(p.Dir)).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine().Ellipsis("…").MinWidth(0).Shrink(2)
 			}
 			if keys := a.scratchKeys(); keys != "" {
-				// A key cap and its word, as every other hint (council
-				// round 3, visual n3).
 				keyHint(c, pal, keys, locales.ScratchHide())
 			}
 			ui.Spacer(c)
@@ -611,9 +514,6 @@ func (a *App) dropPanel(c *ui.Context, pal *palette, p *proto.Pane, k, dh, shado
 	})
 }
 
-// holdScratch holds the keys while the scratch shows or hides: until its
-// terminal attaches, as the daemon may still start it, and they go to it
-// (keyTarget); as it hides, they go back to the pane the user is in.
 func (a *App) holdScratch() {
 	q := &a.quick
 	a.holdKeys("scratch", scratchWait, func() bool {
@@ -630,8 +530,6 @@ func (a *App) holdScratch() {
 	})
 }
 
-// scratchKeys are the keys that show and hide the scratch, as "Ctrl+B g",
-// "" while the tuios keys are off or the key is not bound.
 func (a *App) scratchKeys() string {
 	tk := &a.tk
 	if !a.keysOn() || tk.reg == nil {
@@ -644,7 +542,6 @@ func (a *App) scratchKeys() string {
 	return chordLabel(tk.leader) + " " + ks[0]
 }
 
-// quickTermFor returns the panel's terminal when it shows a pane, else nil.
 func (a *App) quickTermFor(id string) *terminal.Terminal {
 	if q := &a.quick; q.pane == id && q.e != nil {
 		return q.e.term
@@ -652,8 +549,6 @@ func (a *App) quickTermFor(id string) *terminal.Terminal {
 	return nil
 }
 
-// termFor returns the terminal of a pane, the window's or the panel's,
-// else nil.
 func (a *App) termFor(id string) *terminal.Terminal {
 	if e := a.terms[id]; e != nil && e.term != nil {
 		return e.term
