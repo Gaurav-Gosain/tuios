@@ -65,10 +65,14 @@ func (d *Daemon) dialogClients(shows func(*connState) bool) int {
 	return n
 }
 
-func (d *Daemon) confirmUpgrade(cs *connState, bin handoffBinary, closeExited []string) string {
-	refuse := func(why string) string {
+func (d *Daemon) confirmUpgrade(cs *connState, bin handoffBinary, closeExited []string) (code, why string) {
+	refuse := func(why string) (string, string) {
 		LogBasic("Live upgrade from a pane refused: %s", why)
-		return why
+		return ErrVerbForbidden, why
+	}
+	notAnswered := func(why string) (string, string) {
+		LogBasic("Live upgrade from a pane refused: %s", why)
+		return ErrVerbUpgradeNotAnswered, why
 	}
 	if why := d.upgradeDialogRefusal(); why != "" {
 		return refuse(why)
@@ -106,15 +110,15 @@ func (d *Daemon) confirmUpgrade(cs *connState, bin handoffBinary, closeExited []
 	LogBasic("Live upgrade to %s: the ask ended %s %s", bin.path, out.Reason, out.Answer)
 	switch {
 	case out.Reason == AskAnswered && out.Answer == upgradeAnswerYes:
-		return ""
+		return "", ""
 	case out.Reason == AskAnswered:
-		return "The person answered No. Do not ask again unless they ask for the upgrade"
+		return ErrVerbForbidden, "The person answered No. Do not ask again unless they ask for the upgrade"
 	case out.Reason == approvalEndTimeout:
-		return fmt.Sprintf("Nobody answered the dialog within %d seconds. Run the command again, and ask the person to choose Yes in the dialog", int(upgradeConfirmTimeout().Round(time.Second)/time.Second))
+		return notAnswered(fmt.Sprintf("Nobody answered the dialog within %d seconds. Run the command again, and ask the person to choose Yes in the dialog", int(upgradeConfirmTimeout().Round(time.Second)/time.Second)))
 	case out.Reason == askEndShutdown:
-		return "The daemon is shutting down"
+		return ErrVerbForbidden, "The daemon is shutting down"
 	}
-	return fmt.Sprintf("The dialog closed without an answer (%s). Run the command again, and ask the person to choose Yes in the dialog", out.Reason)
+	return notAnswered(fmt.Sprintf("The dialog closed without an answer (%s). Run the command again, and ask the person to choose Yes in the dialog", out.Reason))
 }
 
 func (d *Daemon) placeOnPane(window string, item *AttentionItem) (WindowState, bool) {
