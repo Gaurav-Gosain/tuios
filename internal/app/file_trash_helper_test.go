@@ -7,7 +7,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/filetrash"
 )
 
-// tempTrash points the trash at a folder made for this test.
 func tempTrash(t *testing.T) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "Trash")

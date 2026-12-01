@@ -18,7 +18,6 @@ func TestNavigatorFollowsStripOrder(t *testing.T) {
 	m.UseScrollingLayout, m.AutoTiling = true, true
 	m.SessionName = "api"
 
-	// Created a, b, c, d; the strip holds them c, a, (d over b stacked).
 	ids := map[string]int{"aaaaaaaa1111": 1, "bbbbbbbb2222": 2, "cccccccc3333": 3, "dddddddd4444": 4}
 	m.BSPIDToWindowID = map[int]string{}
 	for w, n := range ids {
@@ -43,7 +42,6 @@ func TestNavigatorFollowsStripOrder(t *testing.T) {
 		t.Errorf("navigator current session pane order = %v, want %q", got, want)
 	}
 
-	// Outside scrolling layout the creation order stands.
 	m.UseScrollingLayout = false
 	s = m.navigatorCurrentSession()
 	got = got[:0]

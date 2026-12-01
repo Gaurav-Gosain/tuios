@@ -17,123 +17,68 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
-// # Drag and drop in the Files view
-//
-// A press on a row arms a drag. Past the drag threshold the rows are held:
-// the row pressed, or every marked row when the row pressed is marked. The
-// label at the pointer says the verb, the count, the size and the folder a
-// release puts them in, or why it would not.
-//
-// A drop on a folder row goes into that folder, on a file row or empty space
-// into the side's folder, and on a crumb into that folder. On one machine a
-// drop moves, between machines it copies, and alt flips the two. A folder
-// row held filesSpringWait opens, and so does a tab or a side's name on the
-// top bar, so a deep target needs no keys.
-//
-// While a drag is held the footer is the drop shelf: the pane the view came
-// from, the other panes of the workspace and the agents of the session. A
-// drop on a pane types the paths there, quoted for its program, by the rules
-// of file_drop.go. A drop on an agent opens its reply with the files in it.
-//
-// When the pointer rests filesCheckRest on a folder, one file-check asks
-// whether the names are there already, and the label says what the copy will
-// do with them.
-//
-// Every drop has a key: c, m, p, P, I and the reply.
-
-// filesSpringWait is how long a folder or a tab is held before it opens, and
-// filesCheckRest how long the pointer rests on a folder before the check.
 const (
 	filesSpringWait = 700 * time.Millisecond
 	filesCheckRest  = 150 * time.Millisecond
 )
 
-// filesDropKind is what a drop lands on.
 type filesDropKind uint8
 
 const (
 	filesDropNone filesDropKind = iota
-	// filesDropFolder is a folder of a side: a folder row, a crumb, or the
-	// side's own folder.
 	filesDropFolder
-	// filesDropTab is a tab on the top bar, and filesDropSide the name of
-	// a side drawn alone. Held, either goes on screen.
 	filesDropTab
 	filesDropSide
-	// filesDropPane and filesDropAgent are the shelf's panes and agents.
 	filesDropPane
 	filesDropAgent
 )
 
-// filesDropTarget is where a release would put the held rows.
 type filesDropTarget struct {
-	kind filesDropKind
-	// side is the side of a folder, dir the folder, row the screen row of
-	// the folder row under the pointer (-1 for none) and crumb the crumb
-	// (-1 for none). open is the folder row's name, which a hold opens.
-	side  uint64
-	dir   string
-	row   int
-	crumb int
-	open  string
-	// tab is the tab or the side on the top bar.
-	tab int
-	// window is the pane or the agent on the shelf.
-	window string
-	// refusal says why a release does nothing, and here that the target is
-	// the folder the rows are in, which is said without a warning.
+	kind    filesDropKind
+	side    uint64
+	dir     string
+	row     int
+	crumb   int
+	open    string
+	tab     int
+	window  string
 	refusal string
 	here    bool
 }
 
-// same reports whether a and b are one target, so the check and the hold
-// start once per target and not once per cell.
 func (a filesDropTarget) same(b filesDropTarget) bool {
 	return a.kind == b.kind && a.side == b.side && a.dir == b.dir && a.tab == b.tab && a.window == b.window && a.crumb == b.crumb && a.row == b.row
 }
 
-// filesDrag is a press on a row and the drag it may become.
 type filesDrag struct {
 	pressed, dragging bool
 	px, py            int
-	// from is the side the rows are on: its machine, its folder, whether
-	// that is the disk of this client, and the rows by name.
-	from  uint64
-	host  string
-	dir   string
-	local bool
-	names []string
-	dirs  map[string]bool
-	size  int64
-	// alt is whether alt was held at the last motion.
-	alt bool
-	at  filesDropTarget
-	// gen moves with each new target, so a hold or a check for an old one
-	// does nothing.
-	gen uint64
-	// check is the answer of the check on at, once it came.
-	check *filesDropCheck
+	from              uint64
+	host              string
+	dir               string
+	local             bool
+	names             []string
+	dirs              map[string]bool
+	size              int64
+	alt               bool
+	at                filesDropTarget
+	gen               uint64
+	check             *filesDropCheck
 }
 
-// filesDropCheck counts the held files that are in the target folder
-// already: with the same bytes, and with other bytes.
 type filesDropCheck struct{ same, differ int }
 
-// filesShelfHit is one pane or agent on the drop shelf and its columns.
 type filesShelfHit struct {
 	window string
 	agent  bool
 	x0, x1 int
 }
 
-// filesDragTickMsg is the end of a hold (spring) or of a rest (check) on
-// the target of gen.
 type filesDragTickMsg struct {
 	gen    uint64
 	spring bool
 }
 
-// filesDropCheckMsg is the answer of the check on the target of gen.
 type filesDropCheckMsg struct {
 	gen   uint64
 	check filesDropCheck
@@ -144,7 +89,6 @@ type filesDropCheckMsg struct {
 // the pointer.
 func (m *OS) FilesDragActive() bool { return m.explorer.open && m.explorer.drag.pressed }
 
-// filesArmDrag arms a drag of row at on side s, pressed at x, y.
 func (m *OS) filesArmDrag(s *filesSide, x, y, at int) {
 	if at < 0 || at >= len(s.rows) || s.Dir == "" {
 		return
@@ -210,8 +154,6 @@ func (m *OS) FilesDragMotion(x, y int, alt bool) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// filesDropPointer sets the pointer for the target: not allowed on a
-// refusal, copy on a target that takes the rows.
 func (m *OS) filesDropPointer() {
 	at := m.explorer.drag.at
 	switch {
@@ -224,7 +166,6 @@ func (m *OS) filesDropPointer() {
 	}
 }
 
-// filesDropAt is the target under the screen cell x, y.
 func (m *OS) filesDropAt(x, y int) filesDropTarget {
 	e := &m.explorer
 	at := filesDropTarget{row: -1, crumb: -1}
@@ -283,15 +224,11 @@ func (m *OS) filesDropAt(x, y int) filesDropTarget {
 	return at
 }
 
-// filesDropMove reports whether a drop on side o moves the rows: on one
-// machine it does, between machines it copies, and alt flips it.
 func (m *OS) filesDropMove(o *filesSide) bool {
 	d := &m.explorer.drag
 	return (m.filesHostOf(o) == d.host) != d.alt
 }
 
-// filesDropRefusal says why a release on at would do nothing. here is set
-// when at is the folder the rows are in.
 func (m *OS) filesDropRefusal(at filesDropTarget) (refusal string, here bool) {
 	d := &m.explorer.drag
 	switch at.kind {
@@ -338,8 +275,6 @@ func (m *OS) filesDropRefusal(at filesDropTarget) (refusal string, here bool) {
 	return "", false
 }
 
-// filesOnPaneHost reports whether the held rows are on the machine of pane
-// w, so their paths name files there.
 func (m *OS) filesOnPaneHost(w *terminal.Window) bool {
 	d := &m.explorer.drag
 	host := w.Host
@@ -349,8 +284,6 @@ func (m *OS) filesOnPaneHost(w *terminal.Window) bool {
 	return host == d.host && w.CwdHost == ""
 }
 
-// filesDragPaths is the paths of the held rows, a folder with a slash at
-// its end.
 func (m *OS) filesDragPaths() []string {
 	d := &m.explorer.drag
 	out := make([]string, 0, len(d.names))
@@ -379,8 +312,6 @@ func (m *OS) HandleFilesDragTick(msg filesDragTickMsg) tea.Cmd {
 	if !msg.spring {
 		return m.filesDropCheckCmd(at, d.gen)
 	}
-	// The target is gone from under the pointer once it opens. The next
-	// motion finds the new one.
 	d.at = filesDropTarget{row: -1, crumb: -1}
 	d.gen++
 	e.gen++
@@ -391,7 +322,6 @@ func (m *OS) HandleFilesDragTick(msg filesDragTickMsg) tea.Cmd {
 		m.filesFocusSide(at.tab)
 	case filesDropFolder:
 		if s := m.filesSideByID(at.side); s != nil && at.open != "" {
-			// The held rows keep their folder: the drag carries it.
 			s.marks, s.filter = nil, ""
 			return m.filesReadSide(s, at.dir, "")
 		}
@@ -399,9 +329,6 @@ func (m *OS) HandleFilesDragTick(msg filesDragTickMsg) tea.Cmd {
 	return nil
 }
 
-// filesDropCheckCmd asks whether the held names are in the folder of at,
-// and with what bytes. A move inside a far machine is a rename, which
-// leaves a name that is there alone, so it asks nothing.
 func (m *OS) filesDropCheckCmd(at filesDropTarget, gen uint64) tea.Cmd {
 	d := m.explorer.drag
 	o := m.filesSideByID(at.side)
@@ -511,9 +438,6 @@ func (m *OS) CancelFilesDrag() {
 	m.ResetPointerShape()
 }
 
-// filesDropOnPane types the held paths into a pane, quoted for its
-// program, and goes back to the pane. Files on this machine go to a pane on
-// another one through drop-files, which copies them there first.
 func (m *OS) filesDropOnPane(id string) tea.Cmd {
 	w := m.windowByID(id)
 	if w == nil {
@@ -561,8 +485,6 @@ func (m *OS) filesDropOnPane(id string) tea.Cmd {
 	return nil
 }
 
-// filesDropOnAgent opens the reply to an agent with the held paths in it.
-// An image is attached as a picture, as a pasted path to one is.
 func (m *OS) filesDropOnAgent(id string) tea.Cmd {
 	w := m.windowByID(id)
 	if w == nil {
@@ -586,9 +508,6 @@ func (m *OS) filesDropOnAgent(id string) tea.Cmd {
 	return tea.Sequence(cmds...)
 }
 
-// filesShelfPanes is what the drop shelf offers: the pane the view came
-// from, the other panes of the workspace, then the agents of the session in
-// the other workspaces.
 func (m *OS) filesShelfPanes() []*terminal.Window {
 	var out []*terminal.Window
 	seen := map[string]bool{}
@@ -612,8 +531,6 @@ func (m *OS) filesShelfPanes() []*terminal.Window {
 	return out
 }
 
-// drawFilesShelf draws the drop shelf on the footer's row while rows are
-// held, and keeps each pane's columns.
 func (m *OS) drawFilesShelf(c *ckCanvas, pal overlay.Palette, y, w, top int) {
 	e := &m.explorer
 	e.hintsY = top + y
@@ -642,9 +559,6 @@ func (m *OS) drawFilesShelf(c *ckCanvas, pal overlay.Palette, y, w, top int) {
 	}
 }
 
-// drawFilesDropMark draws where a release would put the held rows: the
-// folder row, the crumb, or a bar down both edges of the side for its own
-// folder. A refused target is drawn in the warning colour.
 func (m *OS) drawFilesDropMark(c *ckCanvas, pal overlay.Palette, top int) {
 	d := &m.explorer.drag
 	at := d.at
@@ -656,8 +570,6 @@ func (m *OS) drawFilesDropMark(c *ckCanvas, pal overlay.Palette, top int) {
 		return
 	}
 	refused := at.refusal != "" && !at.here
-	// The bars run down the side for its own folder, and along the one row
-	// of a folder row or a crumb.
 	y0, y1 := s.box.y-top, s.box.y-top+s.box.h
 	switch {
 	case at.row >= 0:
@@ -684,8 +596,6 @@ func (m *OS) drawFilesDropMark(c *ckCanvas, pal overlay.Palette, top int) {
 	}
 }
 
-// filesDropMarkCells marks a target's cells: as the cursor row is marked,
-// or in the warning colour for a refusal.
 func (m *OS) filesDropMarkCells(c *ckCanvas, pal overlay.Palette, x, y, w int, refused bool) {
 	ink := pal.AccentBright
 	if refused {
@@ -699,7 +609,6 @@ func (m *OS) filesDropMarkCells(c *ckCanvas, pal overlay.Palette, x, y, w int, r
 	})
 }
 
-// filesDragLabel is the label at the pointer.
 func (m *OS) filesDragLabel() string {
 	d := &m.explorer.drag
 	what := countOf(len(d.names), "item")
@@ -735,8 +644,6 @@ func (m *OS) filesDragLabel() string {
 	return what + "  Drop on a folder, a side or a pane. Esc cancels."
 }
 
-// filesDropFolderLabel is the label for a folder: the verb, the rows, the
-// machine and the folder, and what the check found there.
 func (m *OS) filesDropFolderLabel(what string, at filesDropTarget) string {
 	d := &m.explorer.drag
 	o := m.filesSideByID(at.side)
@@ -773,7 +680,6 @@ func (m *OS) filesDropFolderLabel(what string, at filesDropTarget) string {
 	return text
 }
 
-// filesThere is "1 is there" or "3 are there".
 func filesThere(n int) string {
 	if n == 1 {
 		return "1 is there"
@@ -781,13 +687,11 @@ func filesThere(n int) string {
 	return itoaFiles(n) + " are there"
 }
 
-// renderFilesDragLabel is the label's layer, or nil when no rows are held.
 func (m *OS) renderFilesDragLabel() *lipgloss.Layer {
 	d := &m.explorer.drag
 	if !m.explorer.open || !d.dragging {
 		return nil
 	}
 	label := m.renderDropLabel(m.filesDragLabel(), d.at.refusal != "" && !d.at.here, "files-drag-label")
-	// Above the view and quick look beside it.
 	return label.Z(m.overlayZ(overlayKindFiles) + 2)
 }

@@ -35,8 +35,8 @@ func TestReviewNoteGoesToTheLinesAuthor(t *testing.T) {
 		{1, ""},
 		{3, ""},
 		{4, ""},
-		{5, ""},  // context: the hunk's main author, claude
-		{-1, ""}, // the hunk: claude
+		{5, ""},
+		{-1, ""},
 	} {
 		if got := m.reviewDefaultReceiver(h, c.line); got != c.want {
 			t.Errorf("a note on line %d goes to %q, want %q", c.line, got, c.want)
@@ -46,8 +46,6 @@ func TestReviewNoteGoesToTheLinesAuthor(t *testing.T) {
 		t.Errorf("the receivers are %+v, want claude and you", rs)
 	}
 
-	// With no agent turn known, "you" is not evidence: the note goes to the
-	// pane, as before authors were known.
 	m.review.diff.Authors = authors[:1]
 	if got := m.reviewDefaultReceiver(h, 0); got != "" {
 		t.Errorf("with no agent known, a note on a line of you's goes to %q, want the pane", got)

@@ -8,12 +8,8 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
-// filesLookHeader is the rows quick look draws above its body beside the
-// Files view's list, in place of its frame.
 const filesLookHeader = 1
 
-// quickLookFilesSync is QuickLookSync while the Files view owns the preview:
-// it follows the view's cursor, and goes when the view or its look goes.
 func (m *OS) quickLookFilesSync() tea.Cmd {
 	ql := &m.quickLook
 	if !m.explorer.open || !m.explorer.look {
@@ -22,8 +18,6 @@ func (m *OS) quickLookFilesSync() tea.Cmd {
 	}
 	t, ok := m.filesLookTarget()
 	if ql.walked {
-		// The view's cursor moved to another row: the preview follows it
-		// again.
 		if !ok || t == ql.walkFrom {
 			return nil
 		}
@@ -35,8 +29,6 @@ func (m *OS) quickLookFilesSync() tea.Cmd {
 	return m.quickLookShow(t)
 }
 
-// quickLookCovered reports whether a panel is over the preview, which then
-// draws no picture. The Files view is under its own preview.
 func (m *OS) quickLookCovered() bool {
 	if !m.AnyOverlayOpen() {
 		return false
@@ -44,9 +36,6 @@ func (m *OS) quickLookCovered() bool {
 	return !m.quickLook.files || m.topmostOverlayKind() != overlayKindFiles
 }
 
-// filesLookHeader draws quick look's header beside the Files view's list:
-// the file's mark and name, and on the right the keys that go into it. It
-// sits on the row of the list's machine row, on the same ground.
 func (m *OS) filesLookHeader(pal overlay.Palette, w int) string {
 	ql := &m.quickLook
 	c := (*ckCanvas)(nil).reset(w, 1, ckColor(pal.Panel))
@@ -80,7 +69,6 @@ func (m *OS) filesLookHeader(pal overlay.Palette, w int) string {
 	var lead, full []ckSeg
 	switch q := ql.copy; {
 	case q != nil && !q.cm.Implicit && q.cm.State.InVisual():
-		// Copy mode has its own keys, the ones its legend names.
 		lead = seg(seg(nil, "y", "copy"), "esc", "end the selection")
 	case q != nil && !q.cm.Implicit:
 		lead = seg(seg(nil, "v", "select"), "q", "leave copy mode")
@@ -96,7 +84,6 @@ func (m *OS) filesLookHeader(pal overlay.Palette, w int) string {
 	}
 	lead = hint(lead, config.TableFiles, config.ActionFilesFill, "fill")
 	full = hint(full, config.TableFiles, config.ActionFilesFill, "fill")
-	// A narrow header drops the copy keys first, then every key.
 	for _, segs := range [...][]ckSeg{full, lead} {
 		if ckWidth(segs...)+ckWidth(ckSeg{t: name})+6 < w {
 			c.textR(w-1, 0, segs...)

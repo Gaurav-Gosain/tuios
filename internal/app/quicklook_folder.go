@@ -13,47 +13,26 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
-// A folder in quick look is a list you can walk. The rows are the rail's file
-// rows: the same marks, icon colours and names. Inside, the keys move a
-// selection, enter or l opens the selected row in place (a folder lists, a
-// file shows its preview), and backspace or h goes to the folder above, with
-// the selection on the row just left. r shows the folder in the rail.
-//
-// The walk keeps no history: up is the parent of what is shown, read again,
-// so a folder that changed while you were in a file shows as it is now.
-//
-// The age is the rail's elapsed time format (agentElapsed). Size and age come from a stat of the rows on screen and the screen after
-// them, never of the whole folder: one read per screen the selection reaches,
-// one at a time, and none while the panel is too narrow for the columns.
-
 const (
-	// quickLookDirColsMin is the narrowest panel that shows size and age.
 	quickLookDirColsMin = 60
-	// quickLookDirSizeW and quickLookDirAgeW are the two columns' widths.
-	quickLookDirSizeW = 9
-	quickLookDirAgeW  = 4
-	// quickLookStatMax bounds the names one stat read asks for.
-	quickLookStatMax = 256
+	quickLookDirSizeW   = 9
+	quickLookDirAgeW    = 4
+	quickLookStatMax    = 256
 )
 
-// quickLookStat is the size and the change time of one row of a folder.
 type quickLookStat struct {
 	size  int64
 	mtime int64
 	dir   bool
-	// known says the stat answered. A name it did not describe is held as
-	// asked, and its row shows no size and no age.
 	known bool
 }
 
-// quickLookStatsMsg carries the stats of rows of a folder back to the loop.
 type quickLookStatsMsg struct {
 	res    *quickLookResult
 	stats  map[string]quickLookStat
 	failed bool
 }
 
-// quickLookOnFolder reports whether the panel shows a folder's rows.
 func (ql *quickLookState) quickLookOnFolder() bool {
 	r := ql.res
 	return ql.open && r != nil && r.kind == "dir" && r.target == ql.target && !ql.quickLookOffMain()
@@ -63,8 +42,6 @@ func (ql *quickLookState) quickLookOnFolder() bool {
 // enter, h and l walk it.
 func (m *OS) QuickLookOnFolder() bool { return m.quickLook.quickLookOnFolder() }
 
-// quickLookWalk shows t in place of what the panel shows, with the keyboard
-// inside it. want is the row to select once a folder is read.
 func (m *OS) quickLookWalk(t quickLookTarget, want string) tea.Cmd {
 	ql := &m.quickLook
 	m.quickLookStartWalk()
@@ -74,8 +51,6 @@ func (m *OS) quickLookWalk(t quickLookTarget, want string) tea.Cmd {
 	return cmd
 }
 
-// quickLookStartWalk notes the rail's row when a walk begins, so a move of the
-// rail's cursor away from it ends the walk (QuickLookSync).
 func (m *OS) quickLookStartWalk() {
 	ql := &m.quickLook
 	if !ql.walked {
@@ -131,8 +106,6 @@ func (m *OS) QuickLookRevealInRail() tea.Cmd {
 		}
 	}
 	if ql.free {
-		// A path from a pane is on this machine. The rail shows it when it
-		// is on screen and lists this machine.
 		if m.filesView.Host != "" || m.AttachedHost != "" || !m.OpenFileView(dir) {
 			m.ShowNotification("The rail cannot show this folder now.", "info", m.Settings.NotificationDuration)
 			return nil
@@ -146,9 +119,6 @@ func (m *OS) QuickLookRevealInRail() tea.Cmd {
 	}
 	cmd := m.requestFileList(dir, m.filesView.Origin, true)
 	m.followFileRow(name)
-	// The rail's cursor lands on the row when the listing is drawn, and the
-	// preview follows the rail again from then (quickLookRejoin). Until then
-	// it shows the row itself, and a key on the rail does not move it.
 	m.quickLookStartWalk()
 	ql.rejoin, ql.inside, ql.dirWant = true, false, ""
 	if ql.quickLookOnFolder() && name != "" {
@@ -159,23 +129,17 @@ func (m *OS) QuickLookRevealInRail() tea.Cmd {
 	return cmd
 }
 
-// quickLookRejoin lets the preview follow the rail's cursor again once the
-// rail has put its cursor on the row r showed. sidebarPublishNav calls it
-// when a walk of the rail's listing lands.
 func (ql *quickLookState) quickLookRejoin() {
 	if ql.rejoin {
 		ql.rejoin, ql.walked = false, false
 	}
 }
 
-// quickLookSelect moves the selection of a folder by n rows, held to the rows.
 func (ql *quickLookState) quickLookSelect(n int) {
 	last := len(ql.res.folder.Entries) - 1
 	ql.dirSel = max(min(ql.dirSel+n, last), 0)
 }
 
-// quickLookDirPick selects the row named want of a folder just read, or the
-// first row, and scrolls so the selection is in the middle when it is far down.
 func (ql *quickLookState) quickLookDirPick(r *quickLookResult, rows int) {
 	ql.dirSel = 0
 	if ql.dirWant != "" {
@@ -192,7 +156,6 @@ func (ql *quickLookState) quickLookDirPick(r *quickLookResult, rows int) {
 	}
 }
 
-// drawQuickLookDir draws a folder's rows from the top of the body.
 func (m *OS) drawQuickLookDir(c *ckCanvas, pal overlay.Palette, r *quickLookResult, top, rows, w int) {
 	ql := &m.quickLook
 	n := len(r.folder.Entries)
@@ -216,8 +179,6 @@ func (m *OS) drawQuickLookDir(c *ckCanvas, pal overlay.Palette, r *quickLookResu
 		if cols {
 			right -= quickLookDirSizeW + quickLookDirAgeW + 2
 		}
-		// The rail's own row, so the two lists look the same. The selection
-		// is the rail's row under the pointer.
 		st := sidebarRowState{Cursor: ql.inside && at == ql.dirSel}
 		if st.Cursor {
 			c.fill(0, y, w-1, 1, sidebarRowBg(st, pal))
@@ -232,8 +193,6 @@ func (m *OS) drawQuickLookDir(c *ckCanvas, pal overlay.Palette, r *quickLookResu
 	}
 }
 
-// quickLookDirPlace is the folder's path in at most w cells, cut from the
-// front: the last folders are the ones that say where you are.
 func quickLookDirPlace(t quickLookTarget, w int) string {
 	where := t.path
 	if t.host == "" {
@@ -242,9 +201,6 @@ func quickLookDirPlace(t quickLookTarget, w int) string {
 	return truncPathLeft(where, max(w, 1))
 }
 
-// QuickLookFolderClick acts on a press on a folder's row at x, y on the
-// screen: the first press selects the row and takes the keyboard inside, a
-// press on the selected row opens it. It reports false off the rows.
 func (m *OS) quickLookFolderClick(x, y int) (tea.Cmd, bool) {
 	ql := &m.quickLook
 	if !ql.quickLookOnFolder() {
@@ -265,9 +221,6 @@ func (m *OS) quickLookFolderClick(x, y int) (tea.Cmd, bool) {
 	return nil, true
 }
 
-// quickLookDirStatsRead reads the size and age of the rows on screen and of
-// the screen after them, when they are not held. Update asks after every
-// message. Only one read is out at a time.
 func (m *OS) quickLookDirStatsRead() tea.Cmd {
 	ql := &m.quickLook
 	if !ql.quickLookOnFolder() || ql.dirStatOut {
@@ -316,8 +269,6 @@ func (m *OS) quickLookDirStatsRead() tea.Cmd {
 	}
 }
 
-// quickLookStatsOf holds the stats of names from what the stat said. A name
-// it did not describe is held as asked, with no size and no age.
 func quickLookStatsOf(r *quickLookResult, names []string, infos []session.FileInfo) quickLookStatsMsg {
 	out := make(map[string]quickLookStat, len(names))
 	for _, name := range names {
@@ -329,7 +280,6 @@ func quickLookStatsOf(r *quickLookResult, names []string, infos []session.FileIn
 	return quickLookStatsMsg{res: r, stats: out}
 }
 
-// applyQuickLookStats keeps the stats of a folder still on the panel.
 func (m *OS) applyQuickLookStats(msg quickLookStatsMsg) {
 	ql := &m.quickLook
 	ql.dirStatOut = false

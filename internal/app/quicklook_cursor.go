@@ -9,37 +9,14 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
-// The cursor inside a text preview. While the keyboard is inside a text, a
-// cell cursor and a quiet highlight of its line show where the reader is. The
-// line and column keys, the half page keys, start and end move the cursor,
-// and the view scrolls only to keep it in view, as less with a cursor or
-// vim's normal mode do. A move of the view the cursor did not make (the
-// wheel, the ruler, a resize) brings the cursor into the view in the next
-// frame. A search and go to line put the cursor on the line they find. A
-// click on the text puts it under the pointer. Copy mode starts at the
-// cursor, and the cursor stays where copy mode ended.
-//
-// Nothing runs for it: the cursor is drawn with the frame, and it does not
-// blink.
-
-// quickLookCursor is the cursor in a text. line is an index into res.lines,
-// as scroll is, so a window joined above the held text or let go moves both
-// by the same lines. col is the column the cursor wants, in cells: j and k
-// keep it across a short line, as vim does, and the frame shows the cursor
-// on the last character of a line shorter than that.
 type quickLookCursor struct {
 	line, col int
 }
 
-// quickLookDrawnRow is one row of the text the last frame drew: its line,
-// the byte of the line it starts at, and the column of the line it starts
-// at.
 type quickLookDrawnRow struct {
 	line, at, col int
 }
 
-// cursorShown reports whether the text shows the cursor: the keyboard is
-// inside a text, in its own view, and copy mode is off.
 func (ql *quickLookState) cursorShown() bool {
 	r := ql.res
 	return ql.open && ql.inside && ql.copy == nil && quickLookText(r) && r.target == ql.target &&
@@ -50,12 +27,8 @@ func (ql *quickLookState) cursorShown() bool {
 // cursor, where v and V select. Other views keep v for the next view.
 func (m *OS) QuickLookCursorShown() bool { return m.quickLook.cursorShown() }
 
-// cursorTo puts the cursor on line at column col.
 func (ql *quickLookState) cursorTo(line, col int) { ql.cur = quickLookCursor{line: line, col: col} }
 
-// quickLookCellAt is the cluster of line under column want: the column it
-// starts at and its byte. A column past the end of the line is the last
-// cluster, and an empty line is 0, 0.
 func quickLookCellAt(line string, want int) (col, at int) {
 	x := 0
 	for i := 0; i < len(line); {
@@ -74,7 +47,6 @@ func quickLookCellAt(line string, want int) (col, at int) {
 	return col, at
 }
 
-// quickLookColOf is the column byte at of line starts at.
 func quickLookColOf(line string, at int) int {
 	x := 0
 	for i := 0; i < min(at, len(line)); {
@@ -88,7 +60,6 @@ func quickLookColOf(line string, at int) int {
 	return x
 }
 
-// quickLookWrapRowOf is the row of line, wrapped at width, that holds byte at.
 func quickLookWrapRowOf(line string, at, width int) int {
 	row, from := 0, 0
 	for {
@@ -101,8 +72,6 @@ func quickLookWrapRowOf(line string, at, width int) int {
 	}
 }
 
-// cursorCell is the cursor's line as the frame shows it: the column and the
-// byte of the cluster it is on. With wrap off, the cursor stays on the row.
 func (ql *quickLookState) cursorCell() (col, at int) {
 	r := ql.res
 	want := ql.cur.col
@@ -112,9 +81,6 @@ func (ql *quickLookState) cursorCell() (col, at int) {
 	return quickLookCellAt(r.lines[ql.cur.line], want)
 }
 
-// cursorFollow holds the cursor to the held text and scrolls the view, as
-// little as it can, so the cursor's row is in it. It uses the size of the
-// text in the last frame.
 func (ql *quickLookState) cursorFollow() {
 	r := ql.res
 	if !ql.cursorShown() {
@@ -126,8 +92,6 @@ func (ql *quickLookState) cursorFollow() {
 	if rows <= 0 || w <= 0 {
 		return
 	}
-	// The frame shows no lower top than this, so the view is held to it
-	// first: G puts the top past the end.
 	last := len(r.lines) - rows
 	if ql.wrap {
 		last = quickLookLastWrapped(r.lines, rows, w)
@@ -141,7 +105,6 @@ func (ql *quickLookState) cursorFollow() {
 		ql.scroll = max(ql.scroll, cur.line-rows+1)
 		return
 	}
-	// The lowest top that still shows the cursor's row.
 	_, at := ql.cursorCell()
 	used := quickLookWrapRowOf(r.lines[cur.line], at, w) + 1
 	top := cur.line
@@ -156,8 +119,6 @@ func (ql *quickLookState) cursorFollow() {
 	ql.scroll = max(ql.scroll, top)
 }
 
-// cursorIntoView moves the cursor into the view when a move of the view left
-// it out: the frame draws the lines from on.
 func (ql *quickLookState) cursorIntoView(from int) {
 	r := ql.res
 	cur := &ql.cur
@@ -210,7 +171,6 @@ func (m *OS) QuickLookCursorMove(act string) bool {
 		if act == "half_up" {
 			n = -n
 		}
-		// The view and the cursor move together, as ctrl+d does in vim.
 		m.QuickLookScroll(n)
 		cur.line += n
 	case "start":
@@ -242,8 +202,6 @@ func (m *OS) QuickLookCursorAt(x, y int) bool {
 	return true
 }
 
-// quickLookMatchCol is the column of the first match of q in line, 0 when
-// there is none.
 func quickLookMatchCol(line, q string) int {
 	hay := line
 	if quickLookFold(q) {
@@ -256,10 +214,6 @@ func quickLookMatchCol(line, q string) int {
 	return quickLookColOf(line, i)
 }
 
-// drawQuickLookCursorRow marks a drawn row of the cursor's line: the quiet
-// line highlight over the code, and the cursor cell when the row holds it.
-// at and end are the bytes of the line the row shows, and col the column of
-// the line it starts at.
 func (m *OS) drawQuickLookCursorRow(c *ckCanvas, pal overlay.Palette, x, y, w, at, end, col int, last bool) {
 	ql := &m.quickLook
 	bg := pal.RowSelQuiet

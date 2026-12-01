@@ -21,81 +21,29 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
-// # Git marks in the rail's files section
-//
-// A file the listing shows that git sees as changed carries a letter at the
-// right edge of its row, and its name takes the letter's ink: M modified, A
-// added, U untracked, D deleted, R renamed, C in conflict. The letters are the
-// ones VS Code uses, and the letters and inks are the Files view's
-// (files_view_git.go). A folder that holds a change carries the Files view's
-// quiet dot.
-// appearance.sidebar.files_git_status turns the marks off.
-//
-// The marks come from one git status of the listed folder, -z and limited to
-// the folder by its pathspec, so a large repository is walked only under the
-// folder on screen. Only a listing of this machine has marks: a folder of
-// another machine is on a disk git here cannot read.
-//
-// What it costs:
-//
-//   - A folder in no repository costs a few file name reads (gitstate.Find),
-//     off the update goroutine, and no git runs.
-//   - git runs when the section comes to a folder, and again when something
-//     the marks show can have moved: a file in the listed folder or in an open
-//     tree folder is written, made or removed, the repository's git folders
-//     change (a stage, a commit, a checkout), or the command in the listing's
-//     pane ends. One dirwatch content set watches those folders.
-//   - The reads are paced by their own cost, as the Files view's are: the next
-//     starts no sooner than railGitGap after the last ended, or four times as
-//     long as the last took.
-//   - Each read has railGitTimeout and reads at most railGitMaxOut of output.
-//     A read that hits either shows what it parsed.
-//   - Nothing runs while nothing changes, and nothing runs while the section
-//     is off the screen. The watch ends with the section.
-
-// railGitGap is the least time between the end of one read and the start of
-// the next.
 const railGitGap = 250 * time.Millisecond
 
-// railGitTimeout bounds one git status.
 const railGitTimeout = 3 * time.Second
 
-// railGitMaxOut bounds the output one git status may give, in bytes.
 const railGitMaxOut = 4 << 20
 
-// railGitMaxMarks bounds the marks one read keeps.
 const railGitMaxMarks = 20000
 
-// railGitState is the files section's git marks and the state of their reads.
 type railGitState struct {
-	// dir is the listed folder the marks are for, and root its repository's
-	// work tree, "" outside one.
-	dir, root string
-	// marks is each changed path's letter, by its path from dir, slash
-	// separated. dirs is each folder from dir that holds a mark, and
-	// untracked each untracked folder git did not walk into, with a trailing
-	// slash.
-	marks     map[string]string
-	dirs      map[string]bool
-	untracked []string
-	// gen moves when the marks change, for the rail's frame cache. seq stamps
-	// the reads, so an answer for a folder since left is dropped.
-	gen, seq uint64
-	// reading is set while a read runs, again when a change came in during
-	// it, and stale when a change came in with no read running.
+	dir, root             string
+	marks                 map[string]string
+	dirs                  map[string]bool
+	untracked             []string
+	gen, seq              uint64
 	reading, again, stale bool
 	started, lastEnd      time.Time
 	lastTook              time.Duration
-	// key is the watch's targets, and on says the watch is up. lgen tells
-	// this section's watch from one since ended.
-	key  string
-	on   bool
-	lgen uint64
-	// fg is the command the listing's pane ran when the sync last looked.
-	fg string
+	key                   string
+	on                    bool
+	lgen                  uint64
+	fg                    string
 }
 
-// railGitMsg is one read of the listed folder.
 type railGitMsg struct {
 	seq   uint64
 	dir   string
@@ -104,22 +52,16 @@ type railGitMsg struct {
 	unt   []string
 }
 
-// railGitGoMsg starts the read the pace held back.
 type railGitGoMsg struct{ seq uint64 }
 
-// railGitReadyMsg says whether the watch is up.
 type railGitReadyMsg struct {
 	gen uint64
 	key string
 	ok  bool
 }
 
-// railGitChangedMsg says something the marks show changed on disk.
 type railGitChangedMsg struct{ gen uint64 }
 
-// railGitWanted reports whether the marks are on and the section shows a
-// readable listing of this machine. shown is whether either rail draws the
-// files section.
 func (m *OS) railGitWanted(shown bool) bool {
 	v := &m.filesView
 	return shown && m.Settings.SidebarFilesGitStatus && m.AttachedHost == "" &&
@@ -139,8 +81,6 @@ func (m *OS) RailGitSyncCmd(shown bool) tea.Cmd {
 	}
 	dir := m.filesView.Dir
 	if dir != g.dir {
-		// The marks are by path from the folder, so the old ones say nothing
-		// about the new folder. They go at once.
 		g.dir, g.root = dir, ""
 		g.marks, g.dirs, g.untracked = nil, nil, nil
 		g.reading, g.again, g.stale = false, false, false
@@ -166,9 +106,6 @@ func (m *OS) RailGitSyncCmd(shown bool) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// railGitCommandEnded reports whether the command in the listing's pane has
-// ended since the last look: a git add or a git commit typed there changes
-// the marks.
 func (m *OS) railGitCommandEnded() bool {
 	g := &m.railGit
 	fg := ""
@@ -180,8 +117,6 @@ func (m *OS) railGitCommandEnded() bool {
 	return ended
 }
 
-// railGitRead reads the listed folder now, or holds the read: until the read
-// out ends, or until the pace allows.
 func (m *OS) railGitRead() tea.Cmd {
 	g := &m.railGit
 	if g.reading {
@@ -202,7 +137,6 @@ func (m *OS) railGitRead() tea.Cmd {
 	}
 }
 
-// applyRailGitGo starts the read the pace held back.
 func (m *OS) applyRailGitGo(msg railGitGoMsg) tea.Cmd {
 	g := &m.railGit
 	if msg.seq != g.seq || !g.reading {
@@ -212,7 +146,6 @@ func (m *OS) applyRailGitGo(msg railGitGoMsg) tea.Cmd {
 	return m.railGitRead()
 }
 
-// applyRailGit takes a read in.
 func (m *OS) applyRailGit(msg railGitMsg) tea.Cmd {
 	g := &m.railGit
 	if msg.seq != g.seq || msg.dir != g.dir {
@@ -233,7 +166,6 @@ func (m *OS) applyRailGit(msg railGitMsg) tea.Cmd {
 	return tea.Batch(next, m.railGitWatch())
 }
 
-// railGitDirs is each folder that holds a mark.
 func railGitDirs(marks map[string]string, unt []string) map[string]bool {
 	if len(marks) == 0 && len(unt) == 0 {
 		return nil
@@ -255,10 +187,6 @@ func railGitDirs(marks map[string]string, unt []string) map[string]bool {
 	return dirs
 }
 
-// readRailGit runs git status in dir and answers its repository's work tree
-// and the marks by path from dir. It answers no root outside a repository,
-// and no marks in a jj workspace, where git's index is jj's export and not a
-// record of what was staged.
 func readRailGit(dir string) (root string, marks map[string]string, unt []string) {
 	repo := gitstate.Find(dir)
 	if repo.Root == "" || repo.JJ {
@@ -271,10 +199,6 @@ func readRailGit(dir string) (root string, marks map[string]string, unt []string
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), railGitTimeout)
 	defer cancel()
-	// Porcelain v1 with -z: its paths are from the work tree's root, and its
-	// format is fixed by git's compatibility promise. The pathspec keeps the
-	// walk under the listed folder. Untracked folders are one entry, not a
-	// walk of every file in them.
 	cmd := childproc.Git(ctx, dir, "status", "--porcelain", "-z",
 		"--untracked-files=normal", "--ignore-submodules=dirty", "--", ".")
 	cmd.Env = append(cmd.Env, "GIT_PAGER=cat", "GIT_OPTIONAL_LOCKS=0")
@@ -287,7 +211,6 @@ func readRailGit(dir string) (root string, marks map[string]string, unt []string
 	}
 	data, _ := io.ReadAll(io.LimitReader(out, railGitMaxOut))
 	if len(data) == railGitMaxOut {
-		// Past the bound: what was read is kept, and git is ended.
 		cancel()
 	}
 	_ = cmd.Wait()
@@ -295,9 +218,6 @@ func readRailGit(dir string) (root string, marks map[string]string, unt []string
 	return root, marks, unt
 }
 
-// railGitPrefix is dir's path from root, slash separated with a trailing
-// slash, "" for root itself. Both are taken with their links resolved, as
-// git takes them.
 func railGitPrefix(root, dir string) (string, bool) {
 	if r, err := filepath.EvalSymlinks(root); err == nil {
 		root = r
@@ -315,16 +235,12 @@ func railGitPrefix(root, dir string) (string, bool) {
 	return filepath.ToSlash(rel) + "/", true
 }
 
-// parseRailGit reads git status --porcelain -z output into marks by path
-// from the folder whose path from the root is prefix. A rename's entry is
-// followed by the path it came from, which is skipped.
 func parseRailGit(data []byte, prefix string) (map[string]string, []string) {
 	var marks map[string]string
 	var unt []string
 	for len(data) > 0 {
 		i := bytes.IndexByte(data, 0)
 		if i < 0 {
-			// The output was cut inside an entry.
 			break
 		}
 		ent := data[:i]
@@ -363,15 +279,10 @@ func parseRailGit(data []byte, prefix string) (map[string]string, []string) {
 	return marks, unt
 }
 
-// railGitConflict is the letter of a path in conflict. The review has no
-// such status: a conflict stops a review before it is drawn.
 const railGitConflict = "C"
 
-// railGitFolder is the mark of a folder that holds a change.
 const railGitFolder = "."
 
-// railGitLetter is the letter of one status entry's two columns, "" for an
-// entry the rail does not mark. The letters are the Files view's.
 func railGitLetter(x, y byte) string {
 	switch {
 	case x == '?' && y == '?':
@@ -390,9 +301,6 @@ func railGitLetter(x, y byte) string {
 	return review.StatusModified
 }
 
-// railGitMark is the mark of the entry at key, its path from the listed
-// folder: a changed file's letter, or railGitFolder for a folder that holds
-// a change.
 func (m *OS) railGitMark(key string, dir bool) string {
 	g := &m.railGit
 	if g.dir == "" || g.dir != m.filesView.Dir || !m.Settings.SidebarFilesGitStatus {
@@ -403,7 +311,6 @@ func (m *OS) railGitMark(key string, dir bool) string {
 	}
 	if dir {
 		if l, ok := g.marks[key]; ok && l != review.StatusUntracked {
-			// A submodule is a folder git marks as one path.
 			return l
 		}
 		if g.dirs[key] {
@@ -419,8 +326,6 @@ func (m *OS) railGitMark(key string, dir bool) string {
 	return ""
 }
 
-// railGitInk is the ink of a letter, the Files view's: the name and the
-// letter take it.
 func railGitInk(letter string, pal overlay.Palette) color.Color {
 	if letter == railGitConflict {
 		return pal.Warn
@@ -428,8 +333,6 @@ func railGitInk(letter string, pal overlay.Palette) color.Color {
 	return reviewStatusColor(letter, pal)
 }
 
-// railGitRight is the styled mark at the right of a row and its width, and
-// the ink the name takes, nil to keep the row's own.
 func (m *OS) railGitRight(row fileRowSpec, bg color.Color, pal overlay.Palette) (right string, w int, nameInk color.Color) {
 	if row.Kind != sidebarRowFileEntry {
 		return "", 0, nil
@@ -449,8 +352,6 @@ func (m *OS) railGitRight(row fileRowSpec, bg color.Color, pal overlay.Palette) 
 	return sidebarStyle(bg, ink).Bold(true).Render(letter), 1, ink
 }
 
-// railGitWatchTargets is what the watch looks at: the listed folder, each
-// open tree folder under it, and the repository's git folders.
 func (m *OS) railGitWatchTargets() (dirs []string, key string) {
 	g := &m.railGit
 	if g.root == "" {
@@ -482,9 +383,6 @@ func (m *OS) railGitWatchTargets() (dirs []string, key string) {
 	return dirs, strings.Join(dirs, "\x00")
 }
 
-// railGitWatch points the watch at what the marks show, off the update
-// goroutine. It returns nil when the watch is up on the same targets. A model
-// nobody named watches nothing, for the reason fileWatchTarget gives.
 func (m *OS) railGitWatch() tea.Cmd {
 	g := &m.railGit
 	if m.Client == ClientUnknown {
@@ -506,7 +404,6 @@ func (m *OS) railGitWatch() tea.Cmd {
 	}
 }
 
-// applyRailGitReady starts the listener the first time the watch is up.
 func (m *OS) applyRailGitReady(msg railGitReadyMsg) tea.Cmd {
 	g := &m.railGit
 	if msg.gen != g.lgen || msg.key != g.key {
@@ -520,7 +417,6 @@ func (m *OS) applyRailGitReady(msg railGitReadyMsg) tea.Cmd {
 	return nil
 }
 
-// railGitListen waits for a change, lets the burst settle, and reports it.
 func (m *OS) railGitListen(gen uint64) tea.Cmd {
 	lv := &m.railGitLive
 	lv.mu.Lock()
@@ -542,8 +438,6 @@ func (m *OS) railGitListen(gen uint64) tea.Cmd {
 	}
 }
 
-// applyRailGitChanged marks the marks stale, for the next sync to read, and
-// listens for the next change.
 func (m *OS) applyRailGitChanged(msg railGitChangedMsg) tea.Cmd {
 	g := &m.railGit
 	if msg.gen != g.lgen || g.dir == "" {
@@ -557,22 +451,17 @@ func (m *OS) applyRailGitChanged(msg railGitChangedMsg) tea.Cmd {
 	return m.railGitListen(msg.gen)
 }
 
-// railGitStop drops the marks and ends their watch, off the update goroutine.
 func (m *OS) railGitStop() {
 	lv := &m.railGitLive
 	m.railGit = railGitState{gen: m.railGit.gen + 1, seq: m.railGit.seq + 1}
 	go railGitEndWatch(lv)
 }
 
-// stopRailGitWatch ends the marks' watch for good, when the client exits. An
-// SSH or web client is a goroutine in a long-lived server, so a watch left up
-// would keep its listener and the model alive after the session ended.
 func (m *OS) stopRailGitWatch() {
 	m.railGit = railGitState{gen: m.railGit.gen + 1, seq: m.railGit.seq + 1}
 	railGitEndWatch(&m.railGitLive)
 }
 
-// railGitEndWatch closes the watch's set and its stop channel.
 func railGitEndWatch(lv *reviewLive) {
 	lv.mu.Lock()
 	defer lv.mu.Unlock()

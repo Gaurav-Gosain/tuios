@@ -16,46 +16,24 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Previewers in quick look: the person's own commands for a type of file
-// (session.Previewer). Each previewer that matches the file is a view on the
-// row of tabs, before the built-in views, and the first one is the view a
-// file opens on. v steps to the next view.
-//
-// A previewer runs on the machine that has the file: here in this process
-// for a file of this machine, there through file-preview-run for a file of
-// another. One run is out at a time. Moving to another file or closing the
-// preview ends a run here. A run that ended with exit 0 is kept for the
-// file, its change time and its size, so going back to a file shows it at
-// once. A command that names {width} or {height} runs again when the panel
-// changes size.
-
-// quickLookViewRun starts the id of a previewer's view: the prefix and the
-// previewer's name.
 const quickLookViewRun = "run:"
 
-// quickLookRunKeep bounds the runs kept for files seen before.
 const quickLookRunKeep = 8
 
-// quickLookRun is the output of one previewer for one file.
 type quickLookRun struct {
-	target quickLookTarget
-	name   string
-	output string
-	// lines is the text, or the ANSI text with SGR only, a line each.
-	lines []string
-	img   *composer.Image
-	// note says why there is nothing to show, warn that it is an error.
-	note string
-	warn bool
-	cut  bool
-	// w and h are the size the command was given, sized that it named them.
-	w, h  int
-	sized bool
-	// mtime and size are the file's, for the kept runs.
+	target      quickLookTarget
+	name        string
+	output      string
+	lines       []string
+	img         *composer.Image
+	note        string
+	warn        bool
+	cut         bool
+	w, h        int
+	sized       bool
 	mtime, size int64
 }
 
-// quickLookRunMsg carries a finished run back to the loop.
 type quickLookRunMsg struct {
 	gen   int
 	names []string
@@ -63,7 +41,6 @@ type quickLookRunMsg struct {
 	run   *quickLookRun
 }
 
-// quickLookRunName is the previewer of view v, or "".
 func quickLookRunName(v string) string {
 	name, _ := strings.CutPrefix(v, quickLookViewRun)
 	if name == v {
@@ -72,7 +49,6 @@ func quickLookRunName(v string) string {
 	return name
 }
 
-// quickLookRunNames is the previewers that match the file on the panel.
 func (ql *quickLookState) quickLookRunNames() []string {
 	if r := ql.res; r != nil && r.target == ql.target {
 		return r.previewers
@@ -80,7 +56,6 @@ func (ql *quickLookState) quickLookRunNames() []string {
 	return nil
 }
 
-// quickLookRunEnd ends the run that is out, if one is.
 func (ql *quickLookState) quickLookRunEnd() {
 	if ql.runCancel != nil {
 		ql.runCancel()
@@ -90,15 +65,11 @@ func (ql *quickLookState) quickLookRunEnd() {
 	ql.runGen++
 }
 
-// quickLookRunSize is the size a previewer is given: the body of the panel.
 func (m *OS) quickLookRunSize() (w, h int) {
 	innerW, bodyH := m.quickLookSize()
 	return max(innerW-3, 1), max(bodyH-3, 1)
 }
 
-// quickLookRunRead starts the run the panel needs: the previewer of the view
-// on the panel, or a probe of a folder on another machine, whose previewers
-// only that machine knows. Update asks after every message.
 func (m *OS) quickLookRunRead() tea.Cmd {
 	ql := &m.quickLook
 	r := ql.res
@@ -133,9 +104,6 @@ func (m *OS) quickLookRunRead() tea.Cmd {
 	gen := ql.runGen
 	ql.runOut = true
 	ascii := overlay.UseASCII()
-	// Each run goes through file-preview-run on the machine that has the
-	// file, this one too. Moving to another file closes the call, and the
-	// daemon then ends the run.
 	ctx, cancel := context.WithCancel(context.Background())
 	ql.runCancel = cancel
 	call := m.verbOnHostCallerFor(ctx.Done(), previewspec.TimeoutMax+transferCallTimeout)
@@ -161,15 +129,10 @@ func (m *OS) quickLookRunRead() tea.Cmd {
 	}
 }
 
-// quickLookHere reports whether quick look reads t in its own process: a
-// file of this machine, with no daemon to ask. With a daemon, the daemon
-// reads it, on the machine it runs on.
 func (m *OS) quickLookHere(t quickLookTarget) bool {
 	return t.host == "" && m.DaemonClient == nil
 }
 
-// quickLookRunReply turns a file-preview-run answer for the previewer
-// name, or for a probe when name is "", into the message for the panel.
 func quickLookRunReply(t quickLookTarget, name string, gen int, reply session.PreviewRunReply, err error, ascii bool) quickLookRunMsg {
 	msg := quickLookRunMsg{gen: gen}
 	if err != nil {
@@ -187,7 +150,6 @@ func quickLookRunReply(t quickLookTarget, name string, gen int, reply session.Pr
 	return msg
 }
 
-// quickLookRunFrom turns a run into what the panel draws.
 func quickLookRunFrom(t quickLookTarget, run *session.PreviewRun, ascii bool) *quickLookRun {
 	out := &quickLookRun{target: t, name: run.Name, output: run.Output, cut: run.Cut}
 	switch {
@@ -219,7 +181,6 @@ func quickLookRunFrom(t quickLookTarget, run *session.PreviewRun, ascii bool) *q
 	return out
 }
 
-// applyQuickLookRun keeps a run for the file still on the panel.
 func (m *OS) applyQuickLookRun(msg quickLookRunMsg) {
 	ql := &m.quickLook
 	if msg.gen != ql.runGen {
@@ -228,7 +189,6 @@ func (m *OS) applyQuickLookRun(msg quickLookRunMsg) {
 	ql.runOut, ql.runCancel = false, nil
 	r := ql.res
 	if msg.named && r != nil && r.target == ql.target {
-		// A folder of another machine: its previewers came with the run.
 		r.previewers = msg.names
 		if ql.view == "" && len(msg.names) > 0 {
 			ql.quickLookSetView(quickLookViewRun + msg.names[0])
@@ -242,8 +202,6 @@ func (m *OS) applyQuickLookRun(msg quickLookRunMsg) {
 		run.name = quickLookRunName(ql.view)
 	}
 	ql.run = run
-	// A folder has no mtime and size here to tell a stale run, so its runs
-	// are not kept.
 	if run.target.host == "" && !run.target.dir && !run.warn {
 		kept := ql.runKept[:0]
 		for _, k := range ql.runKept {
@@ -255,7 +213,6 @@ func (m *OS) applyQuickLookRun(msg quickLookRunMsg) {
 	}
 }
 
-// quickLookRunShown is the run of the view on the panel, when it is read.
 func (ql *quickLookState) quickLookRunShown() *quickLookRun {
 	name := quickLookRunName(ql.view)
 	if run := ql.run; name != "" && run != nil && run.target == ql.target && run.name == name {
@@ -264,7 +221,6 @@ func (ql *quickLookState) quickLookRunShown() *quickLookRun {
 	return nil
 }
 
-// quickLookDrawRun draws the view of a previewer.
 func (m *OS) quickLookDrawRun(c *ckCanvas, pal overlay.Palette, top, rows, w int) {
 	ql := &m.quickLook
 	run := ql.quickLookRunShown()
@@ -296,8 +252,6 @@ func (m *OS) quickLookDrawRun(c *ckCanvas, pal overlay.Palette, top, rows, w int
 	}
 }
 
-// quickLookRunPictureRes is the picture of the view on the panel as a result
-// the picture code draws, or nil.
 func (ql *quickLookState) quickLookRunPictureRes() *quickLookResult {
 	run := ql.quickLookRunShown()
 	if run == nil || run.img == nil {
@@ -306,10 +260,6 @@ func (ql *quickLookState) quickLookRunPictureRes() *quickLookResult {
 	return &quickLookResult{target: run.target, kind: "image", img: run.img, width: run.img.Width, height: run.img.Height}
 }
 
-// quickLookSGROnly keeps the text and the SGR sequences of s: colours and
-// styles. Every other escape and control character is dropped, so the
-// output of a command cannot move the cursor, change a mode, set the title
-// or pass a sequence through to the terminal. A tab is four spaces.
 func quickLookSGROnly(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
@@ -318,8 +268,6 @@ func quickLookSGROnly(s string) string {
 		seq, width, n, next := ansi.DecodeSequence(s, state, nil)
 		r, _ := utf8.DecodeRuneInString(seq)
 		switch {
-		// A combining mark has no width of its own. A C1 control written
-		// as UTF-8 has none either, and some terminals act on it.
 		case width > 0 || r >= 0x300 || seq == "\n" || ansi.HasCsiPrefix(seq) && strings.HasSuffix(seq, "m"):
 			b.WriteString(seq)
 		case seq == "\t":

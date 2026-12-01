@@ -11,11 +11,6 @@ import (
 	"tuios.dev/vt"
 )
 
-// superfileSequence is what superfile (v1.6.0, src/pkg/file_preview/kitty.go)
-// writes for an image preview: one a=T command that both transmits the image
-// and declares a virtual placement of c by r cells, sent in chunks, with no
-// C=1. Then the cursor goes to the preview panel and the placeholder grid is
-// printed there, one CUP per row.
 func superfileSequence(guestID uint32, cols, rows, atRow, atCol int) string {
 	const w, h = 4, 2
 	pixels := make([]byte, w*h*4)
@@ -57,7 +52,6 @@ func superfileSequence(guestID uint32, cols, rows, atRow, atCol int) string {
 // name.
 func TestATransmitThatDeclaresAVirtualPlacement(t *testing.T) {
 	kp := newTestKittyPassthrough(t)
-	// A host that draws placeholder cells, as kitty and ghostty do.
 	kp.SetHostPlaceholders(true)
 	winID := "test-window-id-abcdef12"
 	const guestID uint32 = 40376
@@ -68,7 +62,6 @@ func TestATransmitThatDeclaresAVirtualPlacement(t *testing.T) {
 	term.SetKittyImageIDTranslator(func(g uint32) (uint32, bool) {
 		return kp.HostImageID(winID, g)
 	})
-	// Wired the way setupKittyPassthrough wires a pane, reservation included.
 	reserved := 0
 	term.SetKittyPassthroughFunc(func(cmd *vt.KittyCommand, raw []byte) {
 		pos := term.CursorPosition()
@@ -79,8 +72,6 @@ func TestATransmitThatDeclaresAVirtualPlacement(t *testing.T) {
 		}
 	})
 
-	// Park the cursor on the last row, where a full-screen application often
-	// leaves it: a reservation there scrolls the whole screen.
 	if _, err := term.Write([]byte("\x1b[?1049h\x1b[1;1HTOP\x1b[12;1H")); err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +102,6 @@ func TestATransmitThatDeclaresAVirtualPlacement(t *testing.T) {
 		t.Errorf("a real placement was recorded for a virtual one; it would be drawn at the cursor")
 	}
 
-	// The cells are where the application put them and name the host image.
 	for y := 4; y < 4+rows; y++ {
 		for x := 10; x < 10+cols; x++ {
 			cell := term.CellAt(x, y)
@@ -129,7 +119,6 @@ func TestATransmitThatDeclaresAVirtualPlacement(t *testing.T) {
 // takes the other branch in ForwardCommand.
 func TestASingleChunkTransmitWithAVirtualPlacement(t *testing.T) {
 	kp := newTestKittyPassthrough(t)
-	// A host that draws placeholder cells, as kitty and ghostty do.
 	kp.SetHostPlaceholders(true)
 	winID := "test-window-id-abcdef12"
 	body := "a=T,U=1,i=77,f=32,s=1,v=1,c=5,r=2,q=2;AAAAAA=="
@@ -165,7 +154,6 @@ func TestASingleChunkTransmitWithAVirtualPlacement(t *testing.T) {
 // failed this, cells naming host id 1 and the placement naming 2.
 func TestCellsBeforeTheImageNameTheSameHostID(t *testing.T) {
 	kp := newTestKittyPassthrough(t)
-	// A host that draws placeholder cells, as kitty and ghostty do.
 	kp.SetHostPlaceholders(true)
 	winID := "test-window-id-abcdef12"
 	const guestID uint32 = 31485

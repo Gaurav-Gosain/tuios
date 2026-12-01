@@ -40,7 +40,6 @@ func TestQuickLookSharpReadAfterAReset(t *testing.T) {
 		t.Fatalf("the same zoom asked for %d pixels, then %d: the test needs the same size", px, ql.zoom.sharpPx)
 	}
 
-	// The stopped read answers first, with nothing.
 	m.applyQuickLookSharp(quickLookSharpMsg{target: target, page: 1, seq: first})
 	sharp := &composer.Image{Width: 2560, Height: 1280}
 	m.applyQuickLookSharp(quickLookSharpMsg{target: target, page: 1, seq: second, img: sharp})

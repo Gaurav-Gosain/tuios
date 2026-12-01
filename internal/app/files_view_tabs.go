@@ -6,14 +6,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Tabs and sides. A tab holds one side, or two side by side; \ turns the
-// second on and off, tab moves the keys between them, < and > move the
-// divider, and Z shows the side with the keys alone. [ and ] go through the
-// tabs, + opens one on the folder of the side with the keys, and ctrl+w
-// closes one. Between 80 and 99 columns a tab of two sides draws one side
-// at a time, and tab flips between them.
-
-// filesTabCur is the tab on screen.
 func (m *OS) filesTabCur() *filesTab {
 	e := &m.explorer
 	if len(e.tabs) == 0 {
@@ -26,18 +18,14 @@ func (m *OS) filesTabCur() *filesTab {
 	return e.tabs[e.tab]
 }
 
-// filesCur is the side with the keys.
 func (m *OS) filesCur() *filesSide { return m.filesTabCur().cur() }
 
-// newFilesSide is an empty side on host, with the sort and the switches a
-// person chose last.
 func (m *OS) newFilesSide(host string) *filesSide {
 	e := &m.explorer
 	e.ids++
 	return &filesSide{host: host, id: e.ids, sort: e.sort, reverse: e.reverse, hidden: e.hidden}
 }
 
-// filesSideByID is the side a read was for, or nil when it is gone.
 func (m *OS) filesSideByID(id uint64) *filesSide {
 	for _, t := range m.explorer.tabs {
 		for _, s := range t.sides {
@@ -49,7 +37,6 @@ func (m *OS) filesSideByID(id uint64) *filesSide {
 	return nil
 }
 
-// filesCopySide is a new side on the machine and folder of s.
 func (m *OS) filesCopySide(s *filesSide) (*filesSide, string) {
 	n := m.newFilesSide(s.host)
 	n.home = s.home
@@ -91,7 +78,6 @@ func (m *OS) FilesOtherSide() {
 	m.explorer.gen++
 }
 
-// filesFocusSide gives the keys to side i of the tab on screen.
 func (m *OS) filesFocusSide(i int) {
 	t := m.filesTabCur()
 	if i == t.focus || t.sides[i] == nil {
@@ -112,7 +98,6 @@ func (m *OS) FilesDivider(delta int) {
 	m.explorer.gen++
 }
 
-// filesDividerAt puts the divider at screen column x.
 func (m *OS) filesDividerAt(x int) {
 	t := m.filesTabCur()
 	w := m.GetRenderWidth()
@@ -184,9 +169,6 @@ func (m *OS) FilesCloseTab() {
 	e.gen++
 }
 
-// filesTabName is the name of tab t on the top bar: the machine and the
-// folder of one side, or the two sides' machines with a two-way arrow. Two
-// sides on one machine are named by their folders.
 func (m *OS) filesTabName(t *filesTab, arrow string) string {
 	a := t.sides[0]
 	if !t.two || t.sides[1] == nil {
@@ -202,7 +184,6 @@ func (m *OS) filesTabName(t *filesTab, arrow string) string {
 	return na + " " + path.Base(filesSideDir(a)) + " " + arrow + " " + path.Base(filesSideDir(b))
 }
 
-// filesSideDir is the folder of s, or the one asked for before a read lands.
 func filesSideDir(s *filesSide) string {
 	if s.Dir != "" {
 		return s.Dir

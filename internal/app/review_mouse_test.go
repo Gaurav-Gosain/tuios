@@ -7,8 +7,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/review"
 )
 
-// longReviewDiff is sampleDiff with a third file of n added lines, so its
-// diff is taller than the panes.
 func longReviewDiff(n int) map[string]any {
 	d := sampleDiff()
 	lines := make([]review.Line, n)
@@ -22,7 +20,6 @@ func longReviewDiff(n int) map[string]any {
 	return d
 }
 
-// openLong opens the review on longReviewDiff and shows long.txt.
 func openLong(t *testing.T) *OS {
 	t.Helper()
 	m, f := reviewOS(t)

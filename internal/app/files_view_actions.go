@@ -7,8 +7,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
 
-// filesDividerStep is how far < and > move the divider, in percent of the
-// width.
 const filesDividerStep = 5
 
 // FilesAction runs one action of [keybindings.files], for a key or a click

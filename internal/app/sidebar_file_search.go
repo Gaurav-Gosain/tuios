@@ -9,8 +9,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
-// Search is bounded so a large or remote tree cannot keep the picker waiting.
-// When the time is up, the results found so far are shown as partial.
 const (
 	fileSearchMaxDirs  = 1500
 	fileSearchMaxFiles = 5000
@@ -56,9 +54,6 @@ func (m *OS) OpenFileSearch(fromSidebar bool) tea.Cmd {
 	return m.openFileSearchAt(root, origin, false)
 }
 
-// openFileSearchAt searches below root, read the way origin's folder is. A
-// result goes to the Files view when toView is set, and to the rail's files
-// section when it is not.
 func (m *OS) openFileSearchAt(root, origin string, toView bool) tea.Cmd {
 	client, host := m.DaemonClient, m.AttachedHost
 	m.fileSearchView = toView
@@ -69,7 +64,6 @@ func (m *OS) openFileSearchAt(root, origin string, toView bool) tea.Cmd {
 	m.fileSearchErr = ""
 	m.fileSearchCancel = new(atomic.Bool)
 	m.OpenCommandPalette()
-	// Over the Files view, opened in the same key, the palette goes on top.
 	m.reconcileOverlayZOrder()
 	m.raiseOverlay("palette")
 	gen := m.fileSearchGen

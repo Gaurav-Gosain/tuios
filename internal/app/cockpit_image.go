@@ -18,50 +18,19 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
-// The image view: one picture of the draft at the largest size the screen
-// holds, over the whole agents view (DESIGN.md 3.10, frame f). It names the
-// image, its size in pixels and bytes and where it came from. o opens it in
-// the desktop's viewer, c saves a copy and copies its path, s saves a copy,
-// left and right step through the draft's images, and esc or a click outside
-// the picture closes it.
-//
-// On a kitty host the picture zooms as quick look's does (quicklook_zoom.go):
-// + and - zoom, the wheel zooms around the pointer, 0 fits and 1 shows 100%.
-// A zoomed picture moves with a drag and with the arrows and h, j, k and l. A
-// zoom or a move step sends no picture: a placement shows the part in view
-// with a source rect, and placeholder cells show it by the cells they name,
-// of one virtual placement the size of the whole zoomed picture.
-//
-// The picture goes through the reply previews' pipeline: kitty graphics
-// placed after the frame where the host has them, block glyphs from
-// shot/mosaic where it does not, and a line of words at 16 colours. It is
-// prepared once per image and size, off the update loop.
-
-// ckImageView is the open image view.
 type ckImageView struct {
-	imgs []*composer.Image
-	idx  int
-	who  string
-	// from says where an image of the conversation came from, in place of
-	// who for a draft's.
-	from string
-	// saved is where each image was saved, by index, so c and s write
-	// one copy.
-	saved map[int]string
-	// box is the picture's cell box in the last frame, on the screen.
-	box          overlay.Rect
-	cols, rows   int
-	mode         composer.PreviewMode
-	placeX, plcY int
-	// zoom is the picture's zoom, and fitCols and fitRows the box at the
-	// fit, which its pictures are prepared for. key is the picture placed.
-	zoom             picZoom
-	fitCols, fitRows int
-	key              previewKey
-	// crop is the part of the picture in the box, for a placement. ph says
-	// the picture is drawn as placeholder cells: phCols and phRows are the
-	// whole picture's cell box at the zoom, and phCol and phRow the first
-	// cell in view.
+	imgs                         []*composer.Image
+	idx                          int
+	who                          string
+	from                         string
+	saved                        map[int]string
+	box                          overlay.Rect
+	cols, rows                   int
+	mode                         composer.PreviewMode
+	placeX, plcY                 int
+	zoom                         picZoom
+	fitCols, fitRows             int
+	key                          previewKey
 	crop                         image.Rectangle
 	ph                           bool
 	phCols, phRows, phCol, phRow int
@@ -70,7 +39,6 @@ type ckImageView struct {
 // CockpitImageOpen reports whether the image view is up.
 func (m *OS) CockpitImageOpen() bool { return m.ShowInbox && m.Inbox.ck.img != nil }
 
-// cockpitOpenImage opens the view on the draft's image i.
 func (m *OS) cockpitOpenImage(i int) tea.Cmd {
 	ed := m.Inbox.reply.editor
 	if ed == nil {
@@ -82,7 +50,6 @@ func (m *OS) cockpitOpenImage(i int) tea.Cmd {
 	}
 	m.Inbox.ck.img = &ckImageView{imgs: imgs, idx: i, who: ed.who, saved: map[int]string{}}
 	m.cockpitTouch()
-	// A click opens the view, and the mouse path asks for no picture.
 	return m.CockpitImagePicture()
 }
 
@@ -97,7 +64,6 @@ func (m *OS) CockpitImageKey(key string) tea.Cmd {
 	case "esc", "q":
 		m.cockpitCloseImage()
 	case "left", "h":
-		// A zoomed picture moves. At the fit the key shows the image before.
 		if !m.cockpitImageZoom("column_left") {
 			v.idx, v.zoom = (v.idx-1+len(v.imgs))%len(v.imgs), picZoom{}
 		}
@@ -133,14 +99,11 @@ func (m *OS) CockpitImageKey(key string) tea.Cmd {
 	return nil
 }
 
-// cockpitCloseImage closes the image view.
 func (m *OS) cockpitCloseImage() {
 	m.Inbox.ck.img = nil
 	m.cockpitTouch()
 }
 
-// cockpitImageClick handles a click while the view is up: one outside the
-// picture closes it, and one on the zoomed picture starts a drag.
 func (m *OS) cockpitImageClick(x, y int) {
 	v := m.Inbox.ck.img
 	switch {
@@ -151,9 +114,6 @@ func (m *OS) cockpitImageClick(x, y int) {
 	}
 }
 
-// cockpitImageGeom is the layout of the zoom in a canvas w by h cells, from
-// the last layout. ok is false where the picture does not zoom: a host with
-// no kitty graphics, or a picture tuios cannot decode.
 func (m *OS) cockpitImageGeom(w, h int) (quickLookZoomGeom, bool) {
 	v := m.Inbox.ck.img
 	img := v.imgs[v.idx]
@@ -163,28 +123,20 @@ func (m *OS) cockpitImageGeom(w, h int) (quickLookZoomGeom, bool) {
 	margin := ckImageMargin(w)
 	g := quickLookZoomGeom{availW: max(w-2*margin-4, 1), availH: max(h-7, 3) - 2}
 	g.cw, g.ch = m.quickLookCell()
-	// The base is the image's own pixels: the view has all of them.
 	g.bw, g.bh = float64(img.Width), float64(img.Height)
 	g.fit = min(float64(v.fitCols*g.cw)/g.bw, float64(v.fitRows*g.ch)/g.bh)
-	// A small image fits above 100%: it still zooms a few steps.
 	g.top = max(quickLookZoomMax, g.fit*quickLookZoomStep*quickLookZoomStep)
 	if v.ph {
-		// Placeholder cells name at most placeholderMaxCells rows and
-		// columns of the zoomed picture.
 		g.top = min(g.top, float64(placeholderMaxCells*g.cw)/g.bw, float64(placeholderMaxCells*g.ch)/g.bh)
 	}
 	return g, g.fit > 0 && g.top > g.fit*1.001
 }
 
-// cockpitImageGeomNow is the layout of the zoom on the screen as it is now.
 func (m *OS) cockpitImageGeomNow() (quickLookZoomGeom, bool) {
 	res := m.viewReserve()
 	return m.cockpitImageGeom(m.GetRenderWidth(), m.GetRenderHeight()-res.Top-res.Bottom)
 }
 
-// cockpitImageZoom runs a zoom key, or a line or column key that moves the
-// zoomed picture (see quickLookZoomGeom.act). It reports false where the
-// key does nothing, so a column key steps through the images.
 func (m *OS) cockpitImageZoom(act string) bool {
 	v := m.Inbox.ck.img
 	g, ok := m.cockpitImageGeomNow()
@@ -198,9 +150,6 @@ func (m *OS) cockpitImageZoom(act string) bool {
 	return ok
 }
 
-// cockpitImageWheel zooms one notch around the pointer while it is over the
-// picture. The view shows one picture and has nothing to scroll, so the
-// wheel zooms there as it does over quick look's picture.
 func (m *OS) cockpitImageWheel(x, y int, up bool) {
 	v := m.Inbox.ck.img
 	g, ok := m.cockpitImageGeomNow()
@@ -246,8 +195,6 @@ func (m *OS) CockpitImageRelease() bool {
 	return true
 }
 
-// cockpitSaveImage writes the image to the screenshot folder, once, and
-// returns its path, "" when it could not be written.
 func (m *OS) cockpitSaveImage() string {
 	v := m.Inbox.ck.img
 	if path, ok := v.saved[v.idx]; ok {
@@ -272,9 +219,6 @@ func (m *OS) cockpitSaveImage() string {
 	return path
 }
 
-// ckWriteNew writes data to a new file in dir named name, or name with a
-// number in front when one is there already. It never replaces a file and
-// never follows a link: the file is created with O_EXCL.
 func ckWriteNew(dir, name string, data []byte) (string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
@@ -299,7 +243,6 @@ func ckWriteNew(dir, name string, data []byte) (string, error) {
 	}
 }
 
-// drawImageView draws the image view over the whole canvas.
 func (m *OS) drawImageView(c *ckCanvas, l ckLook, top int) {
 	v := m.Inbox.ck.img
 	pal := l.pal
@@ -325,7 +268,6 @@ func (m *OS) drawImageView(c *ckCanvas, l ckLook, top int) {
 	px, py, cols, rows := v.placeX, v.plcY-top, v.cols, v.rows
 	switch {
 	case img.Width <= 0 || img.Height <= 0:
-		// A format tuios cannot decode, such as WebP: no picture comes.
 		msg := "tuios cannot draw this image."
 		if p.CanOpen() {
 			msg += " o opens it in the viewer."
@@ -379,13 +321,6 @@ func (m *OS) drawImageView(c *ckCanvas, l ckLook, top int) {
 	c.text(x0, fy, rx-2, hints...)
 }
 
-// cockpitImageLayout places the view's picture for a canvas of w by h cells
-// whose first row is screen row top: the largest box that holds its shape,
-// zoomed, centred in the area under the header.
-//
-// A zoomed picture takes the box its zoom gives, and shows the part in view:
-// a source rect of the picture for a placement, or the cells of that part of
-// the whole zoomed picture for placeholder cells.
 func (m *OS) cockpitImageLayout(w, h, top int) {
 	v := m.Inbox.ck.img
 	margin := ckImageMargin(w)
@@ -396,8 +331,6 @@ func (m *OS) cockpitImageLayout(w, h, top int) {
 	v.ph = v.mode == composer.PreviewPixels && m.threadPlaceholders()
 	maxCols, maxRows := w-2*margin-4, ah-2
 	if v.ph {
-		// Placeholder cells name at most placeholderMaxCells rows and
-		// columns, on a very wide screen too.
 		maxCols, maxRows = min(maxCols, placeholderMaxCells), min(maxRows, placeholderMaxCells)
 	}
 	cols, rows := ckFitBox(img, maxCols, maxRows, float64(ch)/float64(cw), 1)
@@ -420,7 +353,6 @@ func (m *OS) cockpitImageLayout(w, h, top int) {
 			v.crop = zv.crop
 		}
 	} else if v.zoom.scale > 0 {
-		// The host lost its graphics, or the screen changed: the fit.
 		v.zoom = picZoom{}
 	}
 	v.box = overlay.Rect{X0: px, Y0: top + py, X1: px + cols, Y1: top + py + rows}
@@ -428,7 +360,6 @@ func (m *OS) cockpitImageLayout(w, h, top int) {
 	v.placeX, v.plcY = px, top+py
 }
 
-// ckImageMargin is the image view's margin on each side of a canvas w wide.
 func ckImageMargin(w int) int {
 	if w >= 120 {
 		return 8
@@ -448,10 +379,6 @@ func (m *OS) CockpitImagePicture() tea.Cmd {
 	return tea.Batch(m.cockpitImagePicture(), m.cockpitImageSharp())
 }
 
-// cockpitImageSharp prepares the sharper copy the zoom wants, and places it
-// once it is ready: a copy at a power of quickLookZoomTier of the fit's
-// size, up to the image's own pixels (see quickLookZoomKey). Until then the
-// last picture placed stays. It is nil at the fit.
 func (m *OS) cockpitImageSharp() tea.Cmd {
 	v := m.Inbox.ck.img
 	if v == nil || v.zoom.scale <= 0 {
@@ -478,13 +405,11 @@ func (m *OS) cockpitImageSharp() tea.Cmd {
 	return m.prepareKey(img, want, m.cockpitPalette().Panel)
 }
 
-// ckFitBox is the largest box of at most maxCols by maxRows cells that holds
-// img's shape, scaled by zoom. aspect is a cell's height over its width.
 func ckFitBox(img *composer.Image, maxCols, maxRows int, aspect, zoom float64) (int, int) {
 	if img.Width <= 0 || img.Height <= 0 {
 		return max(int(float64(maxCols)*zoom), 1), max(int(float64(maxRows)*zoom), 1)
 	}
-	ratio := float64(img.Width) / float64(img.Height) * aspect // cols per row
+	ratio := float64(img.Width) / float64(img.Height) * aspect
 	rows := float64(maxRows)
 	cols := rows * ratio
 	if cols > float64(maxCols) {
@@ -494,7 +419,6 @@ func ckFitBox(img *composer.Image, maxCols, maxRows int, aspect, zoom float64) (
 	return max(int(math.Round(cols*zoom)), 1), max(int(math.Round(rows*zoom)), 1)
 }
 
-// cockpitImagePicture prepares the view's picture when it is not ready.
 func (m *OS) cockpitImagePicture() tea.Cmd {
 	v := m.Inbox.ck.img
 	if v == nil || v.cols <= 0 || v.mode == composer.PreviewText {
@@ -509,9 +433,6 @@ func (m *OS) cockpitImagePicture() tea.Cmd {
 	return m.prepareKey(img, k, m.cockpitPalette().Panel)
 }
 
-// cockpitImagePlacement is the view's picture as a kitty placement, when the
-// view is up in pixel mode: the part in view, or for placeholder cells the
-// virtual placement of the whole zoomed picture.
 func (m *OS) cockpitImagePlacement() (previewPlacement, bool) {
 	v := m.Inbox.ck.img
 	if !m.CockpitImageOpen() || v.mode != composer.PreviewPixels || v.cols <= 0 {

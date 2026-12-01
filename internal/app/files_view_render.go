@@ -18,25 +18,14 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// The Files view's layout, top to bottom: the top bar, a blank row, the side
-// (machine row, crumbs, the rule that says the side has the keys, the column
-// names and the rows), the footer and the key hints. Quick look takes the
-// right part of the body beside the side, or the whole body under 100
-// columns. See file-explorer-design.md in the notes for the mocks.
-
 const (
-	// filesLookSplitW is the narrowest view that draws quick look beside the
-	// list. Below it quick look takes the body.
-	filesLookSplitW = 100
-	// filesModifiedMin is the narrowest side that draws the Modified column,
-	// and filesSizeMin the narrowest that draws the Size column on every row.
+	filesLookSplitW  = 100
 	filesModifiedMin = 60
 	filesSizeMin     = 40
 	filesSizeW       = 9
 	filesModifiedW   = 9
 )
 
-// filesFrame is what the last frame was drawn for, and the frame.
 type filesFrame struct {
 	ok                bool
 	gen               uint64
@@ -48,7 +37,6 @@ type filesFrame struct {
 	content           string
 }
 
-// filesGlyphs are the marks the view draws, in nerd font or plain form.
 type filesGlyphs struct {
 	files, here, host, crumb, rule, div, arrow string
 }
@@ -64,8 +52,6 @@ func (m *OS) filesGlyphs() filesGlyphs {
 	return g
 }
 
-// renderFilesView draws the view between the dock's rows. It answers the
-// content, its screen row and its size.
 func (m *OS) renderFilesView() (string, int, int, int) {
 	e := &m.explorer
 	res := m.viewReserve()
@@ -95,13 +81,6 @@ func (m *OS) renderFilesView() (string, int, int, int) {
 	return key.content, top, w, h
 }
 
-// drawFilesView draws the whole view on c: the top bar, the sides of the
-// tab on screen and quick look, and the footer.
-//
-// Two sides are drawn side by side from filesLookSplitW columns. Below it
-// the side with the keys is drawn alone, and tab flips to the other. Quick
-// look takes the other side's place, or the whole body below
-// filesLookSplitW.
 func (m *OS) drawFilesView(c *ckCanvas, pal overlay.Palette, w, h, top int) {
 	e := &m.explorer
 	t := m.filesTabCur()
@@ -139,7 +118,6 @@ func (m *OS) drawFilesView(c *ckCanvas, pal overlay.Palette, w, h, top int) {
 		e.divX = lw
 		switch {
 		case look && t.shown():
-			// Quick look takes the other side's place.
 			mine, other := left, right
 			if t.focus == 1 {
 				mine, other = right, left
@@ -164,8 +142,6 @@ func (m *OS) drawFilesView(c *ckCanvas, pal overlay.Palette, w, h, top int) {
 	m.drawFilesHints(c, pal, hintsY, w, top)
 }
 
-// drawFilesTopBar draws the Files mark, the tabs and the switches of the
-// side with the keys. It keeps each tab's columns for a click.
 func (m *OS) drawFilesTopBar(c *ckCanvas, pal overlay.Palette, g filesGlyphs, w, top int) {
 	e := &m.explorer
 	s := m.filesCur()
@@ -182,7 +158,6 @@ func (m *OS) drawFilesTopBar(c *ckCanvas, pal overlay.Palette, g filesGlyphs, w,
 	}
 	ink := pal.FgDim
 	if sum := m.filesCopiesSummary(); sum != "" {
-		// While copies move, the top bar says how many and how fast.
 		right, ink = transferArrow()+" "+sum, pal.AccentBright
 	}
 	rx := w - 1 - ansi.StringWidth(right)
@@ -193,8 +168,6 @@ func (m *OS) drawFilesTopBar(c *ckCanvas, pal overlay.Palette, g filesGlyphs, w,
 	split := w >= filesLookSplitW
 	for i, t := range e.tabs {
 		if i == e.tab && t.two && !split && t.sides[1] != nil {
-			// One side is drawn at a time: the tab names both machines, and
-			// the one on screen is lit. A click on the other one flips.
 			x0 := x
 			x = c.text(x, 0, rx-1, ckSeg{t: " " + itoaFiles(i+1) + "  ", fg: pal.Fg, bg: pal.Surface})
 			for j := range 2 {
@@ -231,7 +204,6 @@ func (m *OS) drawFilesTopBar(c *ckCanvas, pal overlay.Palette, g filesGlyphs, w,
 	}
 }
 
-// itoaFiles is n in decimal, for the tab numbers.
 func itoaFiles(n int) string {
 	if n >= 0 && n < 10 {
 		return string(rune('0' + n))
@@ -239,10 +211,6 @@ func itoaFiles(n int) string {
 	return strconv.Itoa(n)
 }
 
-// drawFilesSide draws side s in box b. top is the screen row of the canvas,
-// for the click targets. keys says the side has the keys: its rule is in
-// the accent and its cursor row in the cursor's ground, and the other side
-// keeps its cursor in the quieter ground.
 func (m *OS) drawFilesSide(c *ckCanvas, pal overlay.Palette, g filesGlyphs, s *filesSide, b filesBox, top int, keys bool) {
 	if s == nil {
 		return
@@ -251,7 +219,6 @@ func (m *OS) drawFilesSide(c *ckCanvas, pal overlay.Palette, g filesGlyphs, s *f
 	x0, right := b.x+1, b.x+b.w-1
 	y := b.y
 	reading := s.loading && time.Since(s.loadingAt) >= filesReadingAfter
-	// The machine row.
 	c.fill(b.x, y, b.w, 2, ckColor(pal.Panel))
 	name, here := m.filesMachineOf(s)
 	glyph, where := g.host, "linked"
@@ -269,13 +236,11 @@ func (m *OS) drawFilesSide(c *ckCanvas, pal overlay.Palette, g filesGlyphs, s *f
 	case badge != "":
 		c.textR(right, y, ckSeg{t: badge, fg: ink})
 	}
-	// The crumbs.
 	y++
 	s.crumbsY = top + y
 	s.crumbs = s.crumbs[:0]
 	sortW := c.textR(right, y, ckSeg{t: s.sort.String(), fg: pal.FgDim})
 	m.drawFilesCrumbs(c, pal, g, s, x0, y, sortW-2)
-	// The rule: the side with the keys has the accent.
 	y++
 	rule := pal.Accent
 	if !keys {
@@ -283,8 +248,6 @@ func (m *OS) drawFilesSide(c *ckCanvas, pal overlay.Palette, g filesGlyphs, s *f
 	}
 	c.hline(b.x, y, b.w, g.rule, rule)
 	y++
-	// The columns. Under 80 columns the view draws the names alone, and the
-	// size of the cursor row only.
 	narrow := m.GetRenderWidth() < 80
 	nameX := x0 + 1
 	sizeR, modR := right, right
@@ -306,14 +269,11 @@ func (m *OS) drawFilesSide(c *ckCanvas, pal overlay.Palette, g filesGlyphs, s *f
 	if showSize {
 		nameW = sizeR - filesSizeW - 1 - nameX
 	}
-	// The git marks take the end of the name column. See files_view_git.go.
 	nameW -= m.filesGitMarkW(s)
 	m.drawFilesRows(c, pal, s, b, y, rows, nameX, nameW, sizeR, modR, showSize, showMod, keys)
 	m.drawFilesFooter(c, pal, s, x0, right, footY, keys)
 }
 
-// drawFilesCrumbs draws the folder as crumbs from x, up to limit, and keeps
-// each crumb's columns for a click. A long path loses its first crumbs.
 func (m *OS) drawFilesCrumbs(c *ckCanvas, pal overlay.Palette, g filesGlyphs, s *filesSide, x, y, limit int) {
 	dir := s.Dir
 	if dir == "" {
@@ -375,9 +335,6 @@ func (m *OS) drawFilesCrumbs(c *ckCanvas, pal overlay.Palette, g filesGlyphs, s 
 	}
 }
 
-// drawFilesRows draws the rows of the listing and, after them, the copies
-// on their way into the folder; or the one row that says why there are no
-// rows.
 func (m *OS) drawFilesRows(c *ckCanvas, pal overlay.Palette, s *filesSide, b filesBox, y, rows, nameX, nameW, sizeR, modR int, showSize, showMod, keys bool) {
 	note := func(text string, warn bool) {
 		ink := pal.FgMute
@@ -420,8 +377,6 @@ func (m *OS) drawFilesRows(c *ckCanvas, pal overlay.Palette, s *filesSide, b fil
 		en := s.Entries[idx]
 		ry := y + i
 		drawn++
-		// The side without the keys keeps its cursor in the quieter ground,
-		// drawn here under a row that draws none of its own.
 		st := sidebarRowState{Cursor: at == s.cursor && keys}
 		switch {
 		case st.Cursor:
@@ -430,15 +385,12 @@ func (m *OS) drawFilesRows(c *ckCanvas, pal overlay.Palette, s *filesSide, b fil
 			c.fill(b.x, ry, b.w, 1, ckColor(cmp.Or[color.Color](pal.RowSelQuiet, pal.RowSel)))
 		}
 		if renaming && at == s.cursor {
-			// The name is edited in its row.
 			c.text(nameX+1, ry, nameX+nameW, ckSeg{t: e.input, fg: pal.Fg, attrs: ckBold}, ckSeg{t: "▏", fg: pal.Accent})
 		} else {
 			c.draw(nameX-1, ry, nameW+1, m.sidebarFileRow(fileRowSpec{Kind: sidebarRowFileEntry, Name: en.Name, Dir: en.Dir, Icon: en.Icon}, nameW+1, pal, st))
 		}
 		m.filesGitDrawMark(c, pal, s, en, nameX+nameW, ry)
 		if s.marked(en.Name) {
-			// A marked row has the accent bar in the gutter and its name in
-			// the accent.
 			c.text(b.x, ry, b.x+1, ckSeg{t: "▌", fg: pal.Accent})
 			c.restyle(nameX+1, ry, nameW, 1, func(cell *uv.Cell) { cell.Style.Fg = ckColor(pal.AccentBright) })
 		}
@@ -455,8 +407,6 @@ func (m *OS) drawFilesRows(c *ckCanvas, pal overlay.Palette, s *filesSide, b fil
 			c.textR(modR, ry, ckSeg{t: agentElapsed("file", in.MTime*int64(time.Millisecond), now) + " ago", fg: pal.FgMute})
 		}
 	}
-	// The copies on their way here, in the dim italic ink, with their bar
-	// where the size goes and their rate where the time goes.
 	for i, r := range arriving {
 		ry := y + drawn + i
 		if drawn+i >= rows {
@@ -466,7 +416,6 @@ func (m *OS) drawFilesRows(c *ckCanvas, pal overlay.Palette, s *filesSide, b fil
 		if r.Kind == "dir" {
 			name += "/"
 		}
-		// The file's own mark, muted: it is not here yet.
 		x := nameX - 1
 		if icon := fileIconFor(r.Name, r.Kind == "dir"); icon.Glyph != "" && !m.Settings.NoNerdFont && !overlay.UseASCII() {
 			c.text(x+1, ry, nameX+nameW, ckSeg{t: icon.Glyph, fg: pal.FgMute})
@@ -495,8 +444,6 @@ func (m *OS) drawFilesRows(c *ckCanvas, pal overlay.Palette, s *filesSide, b fil
 	}
 }
 
-// drawFilesFooter draws the count, the marks, the filter or the line being
-// typed.
 func (m *OS) drawFilesFooter(c *ckCanvas, pal overlay.Palette, s *filesSide, x0, right, y int, keys bool) {
 	e := &m.explorer
 	prompt := e.prompt
@@ -554,18 +501,13 @@ func (m *OS) drawFilesFooter(c *ckCanvas, pal overlay.Palette, s *filesSide, x0,
 	}
 }
 
-// filesHint is one key hint of the footer: the key, its word, and what a
-// click on it runs.
 type filesHint struct {
 	key, label string
 	run        func(m *OS) tea.Cmd
 	x0, x1     int
-	// off says the key cannot write where it would: a press says why.
-	off bool
+	off        bool
 }
 
-// filesHints is the footer's hints: quick look's keys first while it is
-// beside the list, then the view's.
 func (m *OS) filesHints() []filesHint {
 	e := &m.explorer
 	var out []filesHint
@@ -582,8 +524,6 @@ func (m *OS) filesHints() []filesHint {
 			out = append(out, filesHint{key: keys[0], label: label, run: run})
 		}
 	}
-	// The footer holds what fits at 160 columns, in the order of the mock.
-	// Every other key is in the keys list (?), which-key and keybinds.
 	if e.look {
 		act(config.ActionFilesQuickLook, "close look")
 		look(config.TableQuickLook, "go_inside", "read inside", func(m *OS) tea.Cmd { m.QuickLookGoInside(); return nil })
@@ -593,12 +533,10 @@ func (m *OS) filesHints() []filesHint {
 	}
 	act(config.ActionFilesOpen, "open")
 	if !e.look && m.filesCursorChanged() {
-		// With quick look beside the list, its own v steps its views.
 		act(config.ActionFilesReview, "review")
 	}
 	act(config.ActionFilesEdit, "edit in a pane")
 	act(config.ActionFilesMark, "mark")
-	// A key that writes where this machine may not is drawn dim.
 	writes := func(action, label string, s *filesSide) {
 		n := len(out)
 		act(action, label)
@@ -629,8 +567,6 @@ func (m *OS) filesHints() []filesHint {
 	return out
 }
 
-// drawFilesHints draws the keys of the view on its last row, and keeps
-// where each went: a click on a hint runs it.
 func (m *OS) drawFilesHints(c *ckCanvas, pal overlay.Palette, y, w, top int) {
 	c.fill(0, y, w, 1, ckColor(pal.Panel))
 	e := &m.explorer
@@ -654,7 +590,6 @@ func (m *OS) drawFilesHints(c *ckCanvas, pal overlay.Palette, y, w, top int) {
 	}
 }
 
-// filesKey is the first key bound to a Files action, or "".
 func (m *OS) filesKey(action string) string {
 	if m.KeybindRegistry == nil {
 		return ""
@@ -665,8 +600,6 @@ func (m *OS) filesKey(action string) string {
 	return ""
 }
 
-// filesChecked is the word a copy that landed and passed its check shows in
-// the Modified column.
 func filesChecked() string {
 	if overlay.UseASCII() {
 		return "+ checked"

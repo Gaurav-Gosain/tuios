@@ -13,32 +13,12 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
-// Acting on a hunk from the review: X reverts it in the working file, z puts
-// it back, and o opens the file in an editor pane at the hunk.
-//
-// X is a review-revert call on the reviewed pane, carrying this client's
-// attach nonce. It names the hunk by its header and the digest of its lines,
-// so the daemon reverts only the hunk the person saw. An agent's hunk is
-// reverted at once: its turn's checkpoint keeps it. The person's own hunk,
-// or one no one is known to have made, is asked about first, since nothing
-// else keeps it. A hunk of an agent that writes now is refused: a revert
-// under a live writer races its next edit. The agent is not told of a
-// revert. The status line says so, and c leaves it a note.
-//
-// A revert is a step of the same undo list as a stage, so z takes back the
-// last of either. Until then the diff shows where the hunk was.
-
-// reviewRevertStep is a revert z can take back: the daemon's id for its
-// patch, and what the marker row says.
 type reviewRevertStep struct {
 	id, path    string
 	line, lines int
-	// who made the hunk, and in which turn: "claude, turn 3", or empty for
-	// the person's own lines.
-	who string
+	who         string
 }
 
-// reviewRevertAsk is a revert of the person's own lines, waiting for y.
 type reviewRevertAsk struct {
 	path string
 	hunk review.Hunk
@@ -55,13 +35,10 @@ type ReviewRevertedMsg struct {
 	Err   error
 }
 
-// reviewWriterRefusal is what X says on a hunk whose agent works now.
 func reviewWriterRefusal(who string) string {
 	return who + " writes this hunk now, so X is refused until it stops. c sends it a note instead."
 }
 
-// reviewHunkSize is how many lines h changes: its added lines or its
-// removed ones, whichever are more, so a line replaced is one.
 func reviewHunkSize(h review.Hunk) int {
 	add, del := 0, 0
 	for _, ln := range h.Lines {
@@ -75,10 +52,6 @@ func reviewHunkSize(h review.Hunk) int {
 	return max(add, del)
 }
 
-// reviewHunkWriter is the agent writing now among those that made h's
-// changed lines, empty for none. A pane of this session says its state now.
-// For one in another session the diff says whether it worked when it was
-// read.
 func (m *OS) reviewHunkWriter(h review.Hunk) string {
 	r := &m.review
 	for _, ln := range h.Lines {
@@ -101,8 +74,6 @@ func (m *OS) reviewHunkWriter(h review.Hunk) string {
 	return ""
 }
 
-// reviewActAllowed says whether a key that writes may act here, and says why
-// not in the dock.
 func (m *OS) reviewActAllowed(what string) bool {
 	r := &m.review
 	switch {
@@ -167,8 +138,6 @@ func (m *OS) ReviewRevertAnswer(yes bool) tea.Cmd {
 	return m.reviewRevertCmd(ask.path, ask.hunk, ask.step, "")
 }
 
-// reviewRevertCmd sends review-revert for hunk h of path as the person.
-// agent is who made it, for the status line.
 func (m *OS) reviewRevertCmd(path string, h review.Hunk, step reviewRevertStep, agent string) tea.Cmd {
 	r := &m.review
 	nonce, ok := m.reviewNonce()
@@ -205,7 +174,6 @@ func (m *OS) reviewRevertCmd(path string, h review.Hunk, step reviewRevertStep, 
 	}
 }
 
-// reviewRevertUndoCmd puts back the hunk of the revert step s.
 func (m *OS) reviewRevertUndoCmd(s reviewUndoStep) tea.Cmd {
 	r := &m.review
 	nonce, ok := m.reviewNonce()
@@ -222,8 +190,6 @@ func (m *OS) reviewRevertUndoCmd(s reviewUndoStep) tea.Cmd {
 	}
 }
 
-// applyReviewReverted shows what a revert or its undo did, and reads the
-// diff again.
 func (m *OS) applyReviewReverted(msg ReviewRevertedMsg) tea.Cmd {
 	r := &m.review
 	if msg.Gen != r.gen || !r.open {
@@ -234,7 +200,6 @@ func (m *OS) applyReviewReverted(msg ReviewRevertedMsg) tea.Cmd {
 	kind := "info"
 	switch {
 	case msg.Undo:
-		// Put back, or refused: either way z goes on to the step before.
 		if len(r.undo) > 0 {
 			r.undo = r.undo[:len(r.undo)-1]
 		}
@@ -245,7 +210,6 @@ func (m *OS) applyReviewReverted(msg ReviewRevertedMsg) tea.Cmd {
 	case msg.Err != nil:
 		text, kind = "Nothing reverted: "+reviewErrorText(msg.Err), "error"
 		if callErr, ok := errors.AsType[*session.VerbCallError](msg.Err); ok && callErr.Code == session.ErrVerbAgentWriting {
-			// The pane started work after the key: the daemon's check.
 			who, _, _ := strings.Cut(callErr.Message, " writes this hunk now")
 			text, kind = reviewWriterRefusal(who), "warning"
 		}
@@ -265,8 +229,6 @@ func (m *OS) applyReviewReverted(msg ReviewRevertedMsg) tea.Cmd {
 	return m.ReviewReload()
 }
 
-// reviewLastRevert is the last step of the undo list when it is a revert in
-// path.
 func (r *reviewState) reviewLastRevert(path string) *reviewRevertStep {
 	if len(r.undo) == 0 {
 		return nil
@@ -278,8 +240,6 @@ func (r *reviewState) reviewLastRevert(path string) *reviewRevertStep {
 	return s
 }
 
-// reviewRevertedWords is the marker row of revert s: "Reverted 4 lines at
-// line 39 (claude, turn 3). z undoes".
 func (m *OS) reviewRevertedWords(s *reviewRevertStep) string {
 	words := "Reverted " + reviewCount(s.lines, "line") + " at line " + strconv.Itoa(s.line)
 	if s.who != "" {
@@ -330,8 +290,6 @@ func (m *OS) ReviewOpenEditor() tea.Cmd {
 	}
 }
 
-// reviewOpenLine is the line of the working file o opens at: the line under
-// the cursor, the line after a removed one, or the hunk's first changed line.
 func reviewOpenLine(h review.Hunk, row reviewRow) int {
 	at := 0
 	if row.kind == reviewRowLine && row.line >= 0 && row.line < len(h.Lines) {

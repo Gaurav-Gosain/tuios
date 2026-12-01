@@ -6,20 +6,6 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 )
 
-// The copy sweep over the agents view's thread.
-//
-// The thread copies text three ways: y in copy mode, a mouse selection, and a
-// code block's copy. Each one starts the sweep a pane copy starts, with the
-// same clock, band and setting (copy_flash.go). Only the region differs: it
-// is written down in the thread's own rows, not in screen cells, because the
-// view can move between the copy and the next frame. Copy mode ends at a y,
-// and the thread is then drawn from where it follows, not from where copy
-// mode had scrolled it. Each frame maps the rows it shows to the screen, so
-// the light stays on the text that was copied and a row out of view is
-// left out.
-
-// copyFlashSpan is the columns lo to hi of one thread row that a copy took.
-// lo > hi when it took none.
 type copyFlashSpan struct{ lo, hi int }
 
 // CockpitCopyFlash starts the sweep over the selection of copy mode over the
@@ -35,10 +21,6 @@ func (m *OS) CockpitCopyFlash(start, end terminal.Position, line, block bool) {
 	m.noteThreadCopyFlash(q.key, top, spans)
 }
 
-// ckCopySpans is the cells of rows a selection from start to end takes, as
-// the yank takes them (ckCopyRowsText), cut to the text on each row: the
-// chrome copy mode leaves blank is not copied, so the light does not cross
-// it. top is the first row.
 func ckCopySpans(rows []ckCopyRow, w int, start, end terminal.Position, line, block bool) (int, []copyFlashSpan) {
 	if start.Y > end.Y || start.Y == end.Y && start.X > end.X {
 		start, end = end, start
@@ -68,8 +50,6 @@ func ckCopySpans(rows []ckCopyRow, w int, start, end terminal.Position, line, bl
 	return top, spans
 }
 
-// ckCellsTextSpan is the first and last column of cells that hold text, a
-// wide character counted to its last column. last < first for a blank row.
 func ckCellsTextSpan(cells []uv.Cell) (first, last int) {
 	first, last = len(cells), -1
 	for x := range cells {
@@ -83,8 +63,6 @@ func ckCellsTextSpan(cells []uv.Cell) (first, last int) {
 	return first, last
 }
 
-// noteCodeCopyFlash starts the sweep over code block key of t: the block's
-// box, from its header to its last row, across its ground.
 func (m *OS) noteCodeCopyFlash(t *agentThread, key string) {
 	if t == nil || len(t.lines) != len(t.body) || t.viewW <= 0 {
 		return
@@ -109,8 +87,6 @@ func (m *OS) noteCodeCopyFlash(t *agentThread, key string) {
 	m.noteThreadCopyFlash(t.key, top, spans)
 }
 
-// noteThreadCopyFlash starts the sweep over spans of the thread with this
-// key, from row top. A copy of nothing but blank rows starts none.
 func (m *OS) noteThreadCopyFlash(key string, top int, spans []copyFlashSpan) {
 	lit := false
 	for _, s := range spans {
@@ -124,11 +100,6 @@ func (m *OS) noteThreadCopyFlash(key string, top int, spans []copyFlashSpan) {
 	}
 }
 
-// drawThreadCopyFlash draws the sweep over thread t, when one runs over it:
-// n rows of the thread from row first are drawn w cells wide from canvas
-// cell x, y0. Only the cells it shows are lit, and the band is sized to
-// them. A copy wholly out of view ends the sweep, which would otherwise keep
-// the motion clock running to draw nothing.
 func (m *OS) drawThreadCopyFlash(c *ckCanvas, t *agentThread, x, y0, w, first, n int) {
 	f := m.copyFlash
 	if t == nil || f == nil || f.Thread != t.key || w <= 0 || n <= 0 {

@@ -8,14 +8,6 @@ import (
 	"testing"
 )
 
-// The most bytes one frame may allocate after the long thread of
-// benchBigThread grew by one answer. A rebuild joined every card's lines into
-// four slices that grew from nothing by doubling and copying, the thread's
-// lines among them, about 1,050,000 bytes a frame. With the slices sized
-// before the join about 580,000 are left, most of it the cards themselves.
-// The figure sits far above that, so small changes to the cards do not trip
-// it, and below both the first and the figure with the thread's lines left
-// to grow (about 970,000), so that growth cannot come back unseen.
 const threadAppendFrameBytes = 800_000
 
 // TestAThreadRebuildSizesItsLinesBeforeTheJoin holds the bytes of a frame

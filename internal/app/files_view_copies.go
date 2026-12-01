@@ -14,40 +14,23 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// # Copy jobs
-//
-// One c or m of the Files view is one job, however many files it sends. The
-// engine runs a copy per file, and the job holds their ids: the Copies list
-// draws one row for the job with its totals and, under it, a row per file;
-// and one notice says how the job ended. A copy started anywhere else is a
-// job of one.
-
-// filesJob is the copies one action started.
 type filesJob struct {
-	id int
-	// src and dst are where the files come from and go: a machine and a
-	// folder.
+	id              int
 	srcHost, srcDir string
 	dstHost, dstDir string
 	move            bool
-	// names is the files asked for, and ids the copies the engine took, by
-	// name. A name with no id did not start.
-	names []string
-	ids   map[string]string
-	// failed is the names whose copy could not start, and noticed says the
-	// job's end was told.
-	failed   map[string]string
-	noticed  bool
-	startsAt time.Time
+	names           []string
+	ids             map[string]string
+	failed          map[string]string
+	noticed         bool
+	startsAt        time.Time
 }
 
-// filesJobCallMsg is the answer to one transfer-start of a job.
 type filesJobCallMsg struct {
 	job  int
 	call transferCallMsg
 }
 
-// filesNewJob keeps a job for names about to be sent.
 func (m *OS) filesNewJob(srcHost, srcDir string, names []string, dstHost, dstDir string, move bool) *filesJob {
 	e := &m.explorer
 	e.jobSeq++
@@ -61,7 +44,6 @@ func (m *OS) filesNewJob(srcHost, srcDir string, names []string, dstHost, dstDir
 	return j
 }
 
-// filesJobByID is the job with id, or nil.
 func (m *OS) filesJobByID(id int) *filesJob {
 	for _, j := range m.explorer.jobs {
 		if j.id == id {
@@ -71,7 +53,6 @@ func (m *OS) filesJobByID(id int) *filesJob {
 	return nil
 }
 
-// filesJobOfCopy is the job a copy belongs to, or nil.
 func (m *OS) filesJobOfCopy(transferID string) *filesJob {
 	for _, j := range m.explorer.jobs {
 		for _, id := range j.ids {
@@ -100,8 +81,6 @@ func (m *OS) HandleFilesJobCall(msg filesJobCallMsg) tea.Cmd {
 	return tea.Batch(cmd, m.filesJobMaybeEnded(j))
 }
 
-// filesJobRows is the engine's rows of a job's copies, in the order of its
-// names. ok is false while a copy of it has not answered yet.
 func (m *OS) filesJobRows(j *filesJob) (rows []session.TransferRow, ok bool) {
 	ok = true
 	for _, name := range j.names {
@@ -119,7 +98,6 @@ func (m *OS) filesJobRows(j *filesJob) (rows []session.TransferRow, ok bool) {
 	return rows, ok
 }
 
-// filesJobMaybeEnded tells the end of job j once: all its copies ended.
 func (m *OS) filesJobMaybeEnded(j *filesJob) tea.Cmd {
 	if j == nil || j.noticed {
 		return nil
@@ -173,14 +151,11 @@ func (m *OS) filesJobMaybeEnded(j *filesJob) tea.Cmd {
 	return nil
 }
 
-// filesCopyJob is one row group of the Copies list: a job of the view, or a
-// copy started anywhere else.
 type filesCopyJob struct {
 	job  *filesJob
 	rows []session.TransferRow
 }
 
-// filesCopyJobs is the Copies list's groups, newest first.
 func (m *OS) filesCopyJobs() []filesCopyJob {
 	var out []filesCopyJob
 	taken := map[string]bool{}
@@ -202,8 +177,6 @@ func (m *OS) filesCopyJobs() []filesCopyJob {
 	return out
 }
 
-// state is the group's state: asks, running, paused, waiting, queued, done
-// or failed, in that order of weight.
 func (g filesCopyJob) state() string {
 	has := map[string]bool{}
 	for _, r := range g.rows {
@@ -223,7 +196,6 @@ func (g filesCopyJob) state() string {
 	return "done"
 }
 
-// totals is the bytes done and in all, the rate, and the time left.
 func (g filesCopyJob) totals() (done, size int64, rate float64, left time.Duration) {
 	for _, r := range g.rows {
 		done += r.Done
@@ -238,8 +210,6 @@ func (g filesCopyJob) totals() (done, size int64, rate float64, left time.Durati
 	return done, size, rate, left
 }
 
-// filesCopiesSummary is the top bar's word for the copies: how many are on
-// their way and how fast, or "" while none is.
 func (m *OS) filesCopiesSummary() string {
 	n, rate := 0, 0.0
 	for _, r := range m.transfers.rows {
@@ -261,10 +231,6 @@ func (m *OS) filesCopiesSummary() string {
 	return text
 }
 
-// filesBar draws a bar of cells cells for pct percent from x on row y, and
-// answers the column after it: a filled part, a half cell for the part of a
-// cell past it, and a dotted rest. It reads in shapes, so it holds at 16
-// colours, and it is the one bar of the view.
 func filesBar(c *ckCanvas, pal overlay.Palette, x, y, cells int, pct float64, ink color.Color) int {
 	full, half, dot := "━", "╸", "·"
 	if overlay.UseASCII() {
@@ -279,7 +245,6 @@ func filesBar(c *ckCanvas, pal overlay.Palette, x, y, cells int, pct float64, in
 		fill += half
 		left--
 	} else if n == 0 && pct > 0 && left > 0 {
-		// Under a cell of progress still shows: a bar that moved looks moved.
 		fill += half
 		left--
 	}
@@ -287,18 +252,12 @@ func filesBar(c *ckCanvas, pal overlay.Palette, x, y, cells int, pct float64, in
 	return c.text(x, y, x+cells, ckSeg{t: fill, fg: ink}, ckSeg{t: rests, fg: pal.FgMute})
 }
 
-// filesCopyHit is one click target of the Copies list.
 type filesCopyHit struct {
 	y, x0, x1 int
-	// what is open, pause or cancel, and group the row's place in
-	// filesCopyJobs.
-	what  string
-	group int
+	what      string
+	group     int
 }
 
-// filesCopiesRows is how many rows the Copies list takes under the sides:
-// none while no copy is to be shown; else a header, a row per group, and
-// the files of the open groups, up to a third of the view.
 func (m *OS) filesCopiesRows(h int) int {
 	if !m.transfersShown() || len(m.transfers.rows) == 0 {
 		return 0
@@ -313,7 +272,6 @@ func (m *OS) filesCopiesRows(h int) int {
 	return min(n, max(h/3, 3))
 }
 
-// stateWord is the header's word for a state.
 func filesStateWord(s string) string {
 	switch s {
 	case "running":
@@ -332,10 +290,6 @@ func filesStateWord(s string) string {
 	return "done"
 }
 
-// drawFilesCopies draws the Copies list from row y: a header that counts the
-// groups by state, then a row per group with its route, its bar and its
-// totals, and under an open group a row per file. top is the canvas's
-// screen row, for the click targets.
 func (m *OS) drawFilesCopies(c *ckCanvas, pal overlay.Palette, y, w, rows, top int) {
 	e := &m.explorer
 	e.copyHits = e.copyHits[:0]
@@ -364,8 +318,6 @@ func (m *OS) drawFilesCopies(c *ckCanvas, pal overlay.Palette, y, w, rows, top i
 	}
 	ry := y + 1
 	barW := min(max(w/5, 10), 32)
-	// Every bar of the list starts in one column, left of the widest
-	// tail a running copy has (totals, rate, time left, pause, cancel).
 	barX := max(w-1-barW-62, w/3)
 	for gi, g := range groups {
 		if ry >= y+rows {
@@ -386,7 +338,6 @@ func (m *OS) drawFilesCopies(c *ckCanvas, pal overlay.Palette, y, w, rows, top i
 	}
 }
 
-// drawFilesCopyGroup draws one group's row.
 func (m *OS) drawFilesCopyGroup(c *ckCanvas, pal overlay.Palette, g filesCopyJob, gi, y, w, barX, barW, top int) {
 	e := &m.explorer
 	state := g.state()
@@ -398,8 +349,6 @@ func (m *OS) drawFilesCopyGroup(c *ckCanvas, pal overlay.Palette, g filesCopyJob
 		r := g.rows[0]
 		srcHost, srcDir, dstHost, dstDir = r.Src.Host, r.Src.Path, r.Dst.Host, r.Dst.Path
 	}
-	// The controls on the right: pause or go on, and cancel. They are words,
-	// and a click on one runs it.
 	var controls []ckSeg
 	pauseWord := "pause"
 	if state == "paused" || state == "waiting" {
@@ -419,7 +368,6 @@ func (m *OS) drawFilesCopyGroup(c *ckCanvas, pal overlay.Palette, g filesCopyJob
 			filesCopyHit{y: top + y, x0: right - len("cancel"), x1: right, what: "cancel", group: gi})
 		right = cx - 3
 	}
-	// The totals.
 	done, size, rate, left := g.totals()
 	pct := 0.0
 	if size > 0 {
@@ -469,7 +417,6 @@ func (m *OS) drawFilesCopyGroup(c *ckCanvas, pal overlay.Palette, g filesCopyJob
 		filesBar(c, pal, bx, y, barW, pct, barInk)
 		right = bx - 2
 	}
-	// The route on the left: a click on it opens the group's files.
 	x := c.text(1, y, right, ckSeg{t: glyph + " ", fg: ink})
 	route := []ckSeg{
 		{t: transferPlaceShort(srcHost), fg: pal.Fg, attrs: ckBold}, {t: ":" + m.filesShortOn(srcHost, srcDir), fg: pal.FgDim},
@@ -480,7 +427,6 @@ func (m *OS) drawFilesCopyGroup(c *ckCanvas, pal overlay.Palette, g filesCopyJob
 	e.copyHits = append(e.copyHits, filesCopyHit{y: top + y, x0: 0, x1: end, what: "open", group: gi})
 }
 
-// drawFilesCopyFile draws one file of an open group.
 func (m *OS) drawFilesCopyFile(c *ckCanvas, pal overlay.Palette, r session.TransferRow, y, w, barX, barW int) {
 	state, nameInk := r.State, pal.Fg
 	switch state {
@@ -563,8 +509,6 @@ func (m *OS) FilesCopiesClick(x, y int) (tea.Cmd, bool) {
 	return nil, false
 }
 
-// filesStateGlyph is the glyph and ink of a copy or a file of one in the
-// Copies list, by its state.
 func filesStateGlyph(state string, pal overlay.Palette) (string, color.Color) {
 	glyph, ascii, ink := "▸", ">", pal.AccentBright
 	switch state {

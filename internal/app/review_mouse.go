@@ -5,32 +5,10 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
-// The review with the mouse. Every place on the frame comes from the layout
-// the frame was drawn with (reviewLayout), except the footer's key hints and
-// the scroll bar, which the frame records as it draws them:
-//
-//   - a click on a file in the list opens it, and gives the diff the keys
-//   - a click on a diff row puts the cursor there; on a hunk header it also
-//     folds or unfolds the hunk
-//   - the wheel scrolls the side under the pointer: the list, or the diff
-//   - a press on the rule between the two sides drags it, which sets the
-//     list's width for this and every later review
-//   - a press on the diff's scroll bar drags it; a press on its track jumps
-//     there first
-//   - a click on a key hint in the footer is that key (see ReviewHintKeyAt)
-//
-// The rows are 0 for the top edge, 1 for the header, 2 for its rule, and the
-// panes from reviewPaneTop. The columns: the edge, a space, the list, a
-// space, the rule, a space, the diff, the scroll bar and the edge.
-
-// reviewPaneTop is the first screen row of the two panes.
 const reviewPaneTop = 3
 
-// reviewDiffMin is the narrowest diff column the overlay lays out. A drag
-// on the rule stops there.
 const reviewDiffMin = 20
 
-// reviewDrag is what a held press on the review moves.
 type reviewDrag int
 
 const (
@@ -39,17 +17,13 @@ const (
 	reviewDragBar
 )
 
-// reviewHintSpan is where one key hint of the footer is on screen.
 type reviewHintSpan struct {
-	x0, x1 int // the cells x0 to x1-1
+	x0, x1 int
 	key    string
 }
 
-// reviewFold names a folded hunk: its file and its header, so the fold
-// outlasts a reload that keeps the hunk.
 type reviewFold struct{ path, header string }
 
-// reviewScrollBar is the diff's scroll bar as the last frame drew it.
 type reviewScrollBar struct {
 	shown              bool
 	x, top, rows       int
@@ -57,7 +31,6 @@ type reviewScrollBar struct {
 	total              int
 }
 
-// reviewGeometry is where the parts of the frame are on screen.
 type reviewGeometry struct {
 	w, h, listW, diffW, paneH int
 	listX, ruleX, diffX       int
@@ -69,15 +42,11 @@ func (m *OS) reviewGeometry() reviewGeometry {
 		listX: 2, ruleX: 3 + listW, diffX: 5 + listW}
 }
 
-// reviewPaneRow is the pane row of screen row y, and whether y is in the
-// panes.
 func (g reviewGeometry) reviewPaneRow(y int) (int, bool) {
 	row := y - reviewPaneTop
 	return row, row >= 0 && row < g.paneH
 }
 
-// reviewLaidOut reports whether the frame shows the two panes, which a
-// screen too small for them does not.
 func (g reviewGeometry) reviewLaidOut() bool {
 	return g.w >= reviewMinW && g.h >= reviewMinH && g.diffW >= reviewDiffMin
 }
@@ -90,7 +59,6 @@ func (m *OS) ReviewMouseClick(x, y int) {
 	if !g.reviewLaidOut() {
 		return
 	}
-	// The header's count of new hunks goes to the next one.
 	if y == 1 && r.follow.x1 > r.follow.x0 && x >= r.follow.x0 && x < r.follow.x1 {
 		m.reviewPersonMoved()
 		m.ReviewNextNew()
@@ -100,13 +68,10 @@ func (m *OS) ReviewMouseClick(x, y int) {
 		m.reviewCompareClick(y)
 		return
 	}
-	// The authors in the header and in the @ menu.
 	if m.reviewWhoClick(x, y) {
 		return
 	}
 	if r.editor != nil {
-		// The line being typed keeps the keys. Its footer hints save or drop
-		// it, and a click on the receiver's name gives the note to the next.
 		if row, ok := g.reviewPaneRow(y); ok && r.editorAt == row+1 && m.reviewEditorNameAt(x-g.diffX, g.diffW) {
 			m.reviewNextReceiver()
 		}
@@ -129,7 +94,6 @@ func (m *OS) ReviewMouseClick(x, y int) {
 	}
 }
 
-// reviewListClick opens the file on list row row.
 func (m *OS) reviewListClick(row int) {
 	r := &m.review
 	idx := r.listScroll + row
@@ -142,9 +106,6 @@ func (m *OS) reviewListClick(row int) {
 	r.listFocus, r.listBack = false, 0
 }
 
-// reviewDiffClick puts the cursor on diff row row, and folds or unfolds the
-// hunk when it is a hunk's header. On the author of a hunk's header, at x
-// from the column's first cell, it shows that author only.
 func (m *OS) reviewDiffClick(row, x int) {
 	r := &m.review
 	rows := m.reviewRows(m.reviewRowsWidth())
@@ -159,9 +120,6 @@ func (m *OS) reviewDiffClick(row, x int) {
 	}
 }
 
-// reviewCompareClick puts the compare view's cursor on the attempt at
-// screen row y. The attempts start under the header, its rule and the
-// column names.
 func (m *OS) reviewCompareClick(y int) {
 	c := m.review.compare
 	if c == nil || c.confirmKeep != "" || m.review.editor != nil {
@@ -191,8 +149,6 @@ func (m *OS) ReviewFoldHunk() bool {
 	return true
 }
 
-// reviewToggleFold folds or unfolds hunk h of the file shown, and keeps the
-// cursor on its header.
 func (m *OS) reviewToggleFold(h int) {
 	r := &m.review
 	e := r.currentFile()
@@ -216,7 +172,6 @@ func (m *OS) reviewToggleFold(h int) {
 	}
 }
 
-// reviewFolded reports whether hunk h of the file at path is folded.
 func (r *reviewState) reviewFolded(path, header string) bool {
 	return r.folds[reviewFold{path, header}]
 }
@@ -274,8 +229,6 @@ func (m *OS) ReviewMouseRelease() bool {
 	return held
 }
 
-// reviewBarPress starts a drag of the scroll bar from pane row row. A press
-// on the track first moves the thumb's middle there.
 func (m *OS) reviewBarPress(row int) {
 	r := &m.review
 	b := r.bar
@@ -288,8 +241,6 @@ func (m *OS) reviewBarPress(row int) {
 	r.drag = reviewDragBar
 }
 
-// reviewBarMove scrolls the diff so the thumb starts on pane row top, and
-// keeps the cursor on a row in view.
 func (m *OS) reviewBarMove(top int) {
 	r := &m.review
 	b := r.bar
@@ -303,8 +254,6 @@ func (m *OS) reviewBarMove(top int) {
 	m.reviewScrollTo(hidden - offset)
 }
 
-// reviewScrollTo shows the diff from row top, and moves the cursor onto a
-// row in view, since the frame keeps the cursor's row in view.
 func (m *OS) reviewScrollTo(top int) {
 	r := &m.review
 	rows := m.reviewRows(m.reviewRowsWidth())
@@ -316,7 +265,6 @@ func (m *OS) reviewScrollTo(top int) {
 	r.scroll = min(max(top, 0), max(len(rows)-page, 0))
 	if r.cursor < r.scroll {
 		r.cursor = reviewStep(rows, r.scroll, 0)
-		// A note's later row moves back to the note's first, above the view.
 		if r.cursor < r.scroll {
 			r.cursor = reviewStep(rows, r.cursor, 1)
 		}
@@ -326,9 +274,6 @@ func (m *OS) reviewScrollTo(top int) {
 	}
 }
 
-// reviewBarCells draws the diff's scroll bar, one cell per pane row, for
-// total rows of which the panes show rows from r.scroll, and records it for
-// the mouse. Blank cells when every row is in view.
 func (m *OS) reviewBarCells(x, total, rows int, pal overlay.Palette) []string {
 	r := &m.review
 	out := make([]string, rows)
@@ -359,7 +304,6 @@ func (m *OS) reviewBarCells(x, total, rows int, pal overlay.Palette) []string {
 	return out
 }
 
-// reviewBarSettings is the scroll bar's look, the panes' own.
 func (m *OS) reviewBarSettings() *config.Settings { return &m.Settings }
 
 // ReviewHintKeyAt is the key of the footer hint at x, y, empty when there is
@@ -378,7 +322,6 @@ func (m *OS) ReviewHintKeyAt(x, y int) string {
 	return ""
 }
 
-// reviewHintKey is the key a hint stands for, as the review's keys read it.
 func reviewHintKey(h overlay.Hint) string {
 	if h.Key == overlay.EnterGlyph {
 		return "enter"

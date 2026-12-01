@@ -8,14 +8,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 )
 
-// The Files view's machine picker. A click on a side's machine row, or M,
-// lists the machines the side can show: this machine, every host with the
-// state of its link, and the ssh hosts of ~/.ssh/config that are not hosts
-// yet. It is the window picker's list with a purpose of its own, so the
-// rows, the filter and the keys are the same.
-
-// filesWaitHost is a side that opens on a machine once its link is up: a
-// host the picker added, or one that was offline when it was picked.
 type filesWaitHost struct {
 	side uint64
 	host string
@@ -36,8 +28,6 @@ func (m *OS) FilesPickMachine() {
 	m.raiseOverlay("hostpicker")
 }
 
-// filesMachineItems is this machine, then every host with its link's state,
-// then the ssh hosts that are not hosts yet, under their own heading.
 func (m *OS) filesMachineItems() []HostPickerItem {
 	items := []HostPickerItem{{Label: thisMachineLabel(), Up: true}}
 	known := map[string]bool{}
@@ -102,8 +92,6 @@ func (m *OS) ChooseHostForFilesSide(item HostPickerItem) tea.Cmd {
 	return m.filesShowMachine(s, item.Name)
 }
 
-// filesShowMachine shows host on side s, in the folder the side shows when
-// that folder is there too, else in the home folder.
 func (m *OS) filesShowMachine(s *filesSide, host string) tea.Cmd {
 	if host == m.AttachedHost {
 		host = ""
@@ -122,8 +110,6 @@ func (m *OS) filesShowMachine(s *filesSide, host string) tea.Cmd {
 	return m.filesReadSide(s, dir, "")
 }
 
-// filesMachineUp opens a side that waits for a machine once the snapshot
-// says the link is up.
 func (m *OS) filesMachineUp() tea.Cmd {
 	e := &m.explorer
 	w := e.waitHost
@@ -138,7 +124,6 @@ func (m *OS) filesMachineUp() tea.Cmd {
 	return m.filesShowMachine(s, w.host)
 }
 
-// filesMachineRowHit reports whether y is the machine row of side s.
 func filesMachineRowHit(s *filesSide, y int) bool {
 	return s.crumbsY > 0 && y == s.crumbsY-1
 }

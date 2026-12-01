@@ -18,86 +18,38 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
-// # Git marks in the Files view
-//
-// A side that shows a folder of this machine inside a repository marks each
-// changed file with its git status (M, A, D, R, U) and a dot in the colour of
-// the agent that made most of its lines, the same author the review names
-// (review_authors.go). A folder that holds a change gets a quiet dot. Quick
-// look on a changed file has a Changes view, the file's hunks drawn as the
-// review draws them, and it opens on it. v on a changed file opens the review
-// on that file, and O in the review shows the file here.
-//
-// The marks come from the daemon's review-diff with dir: the same diff, the
-// same tree and the same authors as the review, of the uncommitted changes,
-// so the two never disagree. A side of another machine, or of a client
-// attached to another machine, has no marks.
-//
-// What it costs:
-//
-//   - A folder in no repository costs nothing: finding the repository reads
-//     a few file names (gitstate.Find), off the update goroutine, and no git
-//     runs.
-//   - A repository is read once when a side comes to it, and again when a
-//     file in it changes on disk. One dirwatch content set watches the work
-//     tree's root, the git folders, the folders on screen and each changed
-//     file's folder, as the live review does (review_live.go). The reads are
-//     paced the same way: no sooner than reviewLiveGap after the last ended,
-//     or four times as long as it took.
-//   - Nothing runs while nothing changes. Closing the view ends the watch.
-
-// filesGitMaxRepos bounds the repositories the view reads at once: one per
-// side of every tab.
 const filesGitMaxRepos = 8
 
-// filesGitMark is one changed file's mark.
 type filesGitMark struct {
 	status string
-	// origin is the file's main author, an index into the diff's authors
-	// from 1, 0 for none.
 	origin int
-	// file is the file's diff, for quick look.
-	file *review.File
+	file   *review.File
 }
 
-// filesGitRepo is one repository a side shows, and its last diff.
 type filesGitRepo struct {
-	root string
-	diff *reviewDiffResult
-	// marks is by path from root, slash separated, and dirs is each folder
-	// that holds a mark.
-	marks map[string]filesGitMark
-	dirs  map[string]bool
-	// reading is set while a read runs, again when a change came in during
-	// it. lastEnd and lastTook pace the next.
+	root             string
+	diff             *reviewDiffResult
+	marks            map[string]filesGitMark
+	dirs             map[string]bool
 	reading, again   bool
 	started, lastEnd time.Time
 	lastTook         time.Duration
 }
 
-// filesGitState is the marks of the view: the repositories its sides show,
-// and its watch.
 type filesGitState struct {
-	// gen tells this view's answers from a view since closed.
-	gen uint64
-	// roots is each side's repository by the folder it shows, "" for none.
+	gen   uint64
 	roots map[string]string
 	repos map[string]*filesGitRepo
-	// key is the watch's targets, on says the watch is up.
-	key string
-	on  bool
-	// draw moves when a mark changes, for the frame caches.
-	draw uint64
+	key   string
+	on    bool
+	draw  uint64
 }
 
-// filesGitRootsMsg is where the sides' folders are: the repository of each,
-// "" for none.
 type filesGitRootsMsg struct {
 	gen   uint64
 	roots map[string]string
 }
 
-// filesGitMsg is a read of one repository.
 type filesGitMsg struct {
 	gen  uint64
 	root string
@@ -105,24 +57,19 @@ type filesGitMsg struct {
 	err  error
 }
 
-// filesGitReadyMsg says whether the watch is up.
 type filesGitReadyMsg struct {
 	gen uint64
 	key string
 	ok  bool
 }
 
-// filesGitChangedMsg says something the marks show changed on disk.
 type filesGitChangedMsg struct{ gen uint64 }
 
-// filesGitGoMsg starts a read of root the pace held back.
 type filesGitGoMsg struct {
 	gen  uint64
 	root string
 }
 
-// filesGitDirs is the folders of this machine the view's sides show. A side
-// of another machine, or a client attached to another machine, has none.
 func (m *OS) filesGitDirs() []string {
 	e := &m.explorer
 	if !e.open || m.AttachedHost != "" || !m.IsDaemonSession || m.filesCaller() == nil {
@@ -142,8 +89,6 @@ func (m *OS) filesGitDirs() []string {
 	return dirs
 }
 
-// filesGitSync finds the repository of each folder on screen, off the update
-// goroutine: it reads file names only.
 func (m *OS) filesGitSync() tea.Cmd {
 	dirs := m.filesGitDirs()
 	if len(dirs) == 0 {
@@ -167,8 +112,6 @@ func (m *OS) filesGitSync() tea.Cmd {
 	}
 }
 
-// applyFilesGitRoots starts a read of each repository newly on screen, drops
-// the ones no side shows, and points the watch at what is left.
 func (m *OS) applyFilesGitRoots(msg filesGitRootsMsg) tea.Cmd {
 	g := &m.filesGit
 	if msg.gen != g.gen || !m.explorer.open {
@@ -200,8 +143,6 @@ func (m *OS) applyFilesGitRoots(msg filesGitRootsMsg) tea.Cmd {
 	return tea.Batch(append(cmds, m.filesGitWatch())...)
 }
 
-// filesGitRead reads root's diff now, or holds it: until the read out ends,
-// or until the pace allows.
 func (m *OS) filesGitRead(root string) tea.Cmd {
 	g := &m.filesGit
 	r := g.repos[root]
@@ -237,7 +178,6 @@ func (m *OS) filesGitRead(root string) tea.Cmd {
 	}
 }
 
-// applyFilesGitGo starts the read the pace held back.
 func (m *OS) applyFilesGitGo(msg filesGitGoMsg) tea.Cmd {
 	g := &m.filesGit
 	r := g.repos[msg.root]
@@ -248,8 +188,6 @@ func (m *OS) applyFilesGitGo(msg filesGitGoMsg) tea.Cmd {
 	return m.filesGitRead(msg.root)
 }
 
-// applyFilesGit takes a read in: the marks, the watch, and quick look when
-// it shows a file of the repository.
 func (m *OS) applyFilesGit(msg filesGitMsg) tea.Cmd {
 	g := &m.filesGit
 	r := g.repos[msg.root]
@@ -265,8 +203,6 @@ func (m *OS) applyFilesGit(msg filesGitMsg) tea.Cmd {
 		next = m.filesGitRead(msg.root)
 	}
 	if msg.err != nil {
-		// A repository git cannot read shows no marks. The view says
-		// nothing: the marks are a help, not the listing.
 		r.diff, r.marks, r.dirs = nil, nil, nil
 	} else {
 		r.diff = msg.diff
@@ -277,7 +213,6 @@ func (m *OS) applyFilesGit(msg filesGitMsg) tea.Cmd {
 	return tea.Batch(next, m.filesGitWatch())
 }
 
-// filesGitMarks is a diff's marks by path, and the folders that hold one.
 func filesGitMarks(d *reviewDiffResult) (map[string]filesGitMark, map[string]bool) {
 	marks := make(map[string]filesGitMark, len(d.Files))
 	dirs := map[string]bool{}
@@ -291,9 +226,6 @@ func filesGitMarks(d *reviewDiffResult) (map[string]filesGitMark, map[string]boo
 	return marks, dirs
 }
 
-// filesGitWatchTargets is what the watch looks at: each repository's root,
-// its git folders, the folders on screen and each changed file's folder, and
-// each changed file where a folder watch misses writes.
 func (m *OS) filesGitWatchTargets() (dirs, files []string, key string) {
 	g := &m.filesGit
 	seen := map[string]bool{}
@@ -326,8 +258,6 @@ func (m *OS) filesGitWatchTargets() (dirs, files []string, key string) {
 	for _, dir := range shown {
 		add(dir)
 	}
-	// A folder watch on kqueue misses a write to a file in it, so each file
-	// on screen in a repository is watched too, up to the bound.
 	for _, f := range m.filesGitShownFiles(shown) {
 		if len(files) < reviewLiveMax {
 			files = append(files, f)
@@ -351,7 +281,6 @@ func (m *OS) filesGitWatchTargets() (dirs, files []string, key string) {
 	return dirs, files, strings.Join(dirs, "\x00") + "\x01" + strings.Join(files, "\x00")
 }
 
-// filesGitShownFiles is the files the sides show in the folders dirs.
 func (m *OS) filesGitShownFiles(dirs []string) []string {
 	var out []string
 	for _, t := range m.explorer.tabs {
@@ -370,12 +299,9 @@ func (m *OS) filesGitShownFiles(dirs []string) []string {
 	return out
 }
 
-// filesGitWatch points the watch at what the marks show, off the update
-// goroutine. It returns nil when the watch is up on the same targets.
 func (m *OS) filesGitWatch() tea.Cmd {
 	g := &m.filesGit
 	if len(g.repos) == 0 && !g.on && g.key == "" {
-		// No repository on screen and no watch up: nothing to set up.
 		return nil
 	}
 	dirs, files, key := m.filesGitWatchTargets()
@@ -391,7 +317,6 @@ func (m *OS) filesGitWatch() tea.Cmd {
 	}
 }
 
-// applyFilesGitReady starts the listener the first time the watch is up.
 func (m *OS) applyFilesGitReady(msg filesGitReadyMsg) tea.Cmd {
 	g := &m.filesGit
 	if msg.gen != g.gen || msg.key != g.key {
@@ -405,7 +330,6 @@ func (m *OS) applyFilesGitReady(msg filesGitReadyMsg) tea.Cmd {
 	return nil
 }
 
-// filesGitListen waits for a change, lets the burst settle, and reports it.
 func (m *OS) filesGitListen(gen uint64) tea.Cmd {
 	lv := &m.filesGitLive
 	lv.mu.Lock()
@@ -427,8 +351,6 @@ func (m *OS) filesGitListen(gen uint64) tea.Cmd {
 	}
 }
 
-// applyFilesGitChanged reads every repository again and listens for the
-// next change.
 func (m *OS) applyFilesGitChanged(msg filesGitChangedMsg) tea.Cmd {
 	g := &m.filesGit
 	if msg.gen != g.gen || !m.explorer.open {
@@ -441,8 +363,6 @@ func (m *OS) applyFilesGitChanged(msg filesGitChangedMsg) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// filesGitStop ends the marks and their watch, when the view closes or opens
-// again. The watch is ended off the update goroutine.
 func (m *OS) filesGitStop() {
 	lv := &m.filesGitLive
 	m.filesGit = filesGitState{draw: m.filesGit.draw + 1}
@@ -459,8 +379,6 @@ func (m *OS) filesGitStop() {
 	}()
 }
 
-// filesGitAt is the repository and the path from its root of name in side
-// s's folder, and false outside every repository the view read.
 func (m *OS) filesGitAt(s *filesSide, name string) (*filesGitRepo, string, bool) {
 	g := &m.filesGit
 	if s == nil || s.host != "" || len(g.repos) == 0 {
@@ -479,8 +397,6 @@ func (m *OS) filesGitAt(s *filesSide, name string) (*filesGitRepo, string, bool)
 	return r, filepath.ToSlash(rel), true
 }
 
-// filesGitMarkFor is the mark of entry en of side s: a changed file's, or
-// a quiet one for a folder that holds a change.
 func (m *OS) filesGitMarkFor(s *filesSide, en fileEntry) (*filesGitRepo, filesGitMark, bool) {
 	r, rel, ok := m.filesGitAt(s, en.Name)
 	if !ok {
@@ -493,8 +409,6 @@ func (m *OS) filesGitMarkFor(s *filesSide, en fileEntry) (*filesGitRepo, filesGi
 	return r, mk, ok
 }
 
-// filesGitMarkW is the cells the marks take at the end of a side's name
-// column: none outside a repository with marks.
 func (m *OS) filesGitMarkW(s *filesSide) int {
 	if r, _, ok := m.filesGitAt(s, "."); ok && len(r.marks) > 0 {
 		return 4
@@ -502,8 +416,6 @@ func (m *OS) filesGitMarkW(s *filesSide) int {
 	return 0
 }
 
-// filesGitDrawMark draws en's mark at x on row y: the author dot and the
-// status letter, or a quiet dot for a folder.
 func (m *OS) filesGitDrawMark(c *ckCanvas, pal overlay.Palette, s *filesSide, en fileEntry, x, y int) {
 	r, mk, ok := m.filesGitMarkFor(s, en)
 	if !ok {
@@ -521,8 +433,6 @@ func (m *OS) filesGitDrawMark(c *ckCanvas, pal overlay.Palette, s *filesSide, en
 	c.text(x+1, y, x+4, ckSeg{t: dot, fg: rs.reviewAuthorInk(mk.origin, pal)}, ckSeg{t: " "}, ckSeg{t: mk.status, fg: reviewStatusColor(mk.status, pal), attrs: ckBold})
 }
 
-// filesGitFileOf is the diff of the file quick look shows, nil when it is
-// not a changed file of a repository on screen.
 func (m *OS) filesGitFileOf(t quickLookTarget) (*filesGitRepo, *review.File) {
 	g := &m.filesGit
 	if !m.quickLook.files || t.host != "" || t.dir || len(g.repos) == 0 {
@@ -541,8 +451,6 @@ func (m *OS) filesGitFileOf(t quickLookTarget) (*filesGitRepo, *review.File) {
 	return nil, nil
 }
 
-// filesGitDrawChanges draws quick look's Changes view: the file's hunks as
-// the review draws them, each header with the chip of who made it.
 func (m *OS) filesGitDrawChanges(c *ckCanvas, pal overlay.Palette, top, rows, w int) {
 	ql := &m.quickLook
 	r, f := m.filesGitFileOf(ql.target)
@@ -640,7 +548,6 @@ func (m *OS) FilesReview() tea.Cmd {
 	return cmd
 }
 
-// filesReviewPane is the pane FilesReview reviews root through, nil for none.
 func (m *OS) filesReviewPane(root string) *terminal.Window {
 	in := func(w *terminal.Window) bool {
 		if w == nil || w.Host != "" || w.CwdHost != "" {
@@ -692,8 +599,6 @@ func (m *OS) ReviewShowInFiles() tea.Cmd {
 	return cmd
 }
 
-// filesCursorChanged reports whether the row under the cursor is a changed
-// file, which v reviews.
 func (m *OS) filesCursorChanged() bool {
 	en, _, ok := m.filesCursorEntry()
 	if !ok || en.Dir {

@@ -12,29 +12,12 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
-// Where a side on another machine may write.
-//
-// A far daemon says in its file-list reply what this machine may do in the
-// folder (see session/verb_files_access.go). The machine row shows it as a
-// badge, the footer of a read only side says where this machine may write,
-// and a key that writes there says why it does nothing, before a call is
-// tried. A far daemon too old to say leaves the badge at "unknown", and its
-// refusals come back in its own words, as before.
-//
-// d on a far side moves the rows to that machine's trash with file-trash,
-// and u puts them back with file-untrash.
-
-// filesAccess is what this machine may do in a side's folder, as the far
-// daemon said it. known is false for a side on this machine, and for a far
-// daemon that does not say.
 type filesAccess struct {
 	known, files, write bool
 	roots               []string
-	// denied counts the names the far read rules leave out.
-	denied int
+	denied              int
 }
 
-// filesAccessReply is the access part of a file-list reply.
 type filesAccessReply struct {
 	Access *struct {
 		Files bool     `json:"files"`
@@ -44,7 +27,6 @@ type filesAccessReply struct {
 	Denied int `json:"denied"`
 }
 
-// accessOf reads the access part of a file-list reply.
 func (r filesAccessReply) accessOf() filesAccess {
 	if r.Access == nil {
 		return filesAccess{denied: r.Denied}
@@ -52,8 +34,6 @@ func (r filesAccessReply) accessOf() filesAccess {
 	return filesAccess{known: true, files: r.Access.Files, write: r.Access.Write, roots: r.Access.Roots, denied: r.Denied}
 }
 
-// filesWriteRefusal says why this machine may not write in side s's
-// folder, or "" when it may, or when the far daemon did not say.
 func (m *OS) filesWriteRefusal(s *filesSide) string {
 	if s == nil || !s.access.known || s.access.write {
 		return ""
@@ -66,8 +46,6 @@ func (m *OS) filesWriteRefusal(s *filesSide) string {
 	return name + " lets you write only in " + strings.Join(s.access.roots, ", ") + "."
 }
 
-// filesRefuseWrite shows why side s takes no write, and reports whether it
-// did.
 func (m *OS) filesRefuseWrite(s *filesSide) bool {
 	why := m.filesWriteRefusal(s)
 	if why == "" {
@@ -77,8 +55,6 @@ func (m *OS) filesRefuseWrite(s *filesSide) bool {
 	return true
 }
 
-// filesAccessBadge is the badge at the right of side s's machine row, and
-// its colour. A side on this machine has none.
 func (m *OS) filesAccessBadge(s *filesSide, pal overlay.Palette) (string, color.Color) {
 	if _, here := m.filesMachineOf(s); here || s.Dir == "" {
 		return "", nil
@@ -95,11 +71,8 @@ func (m *OS) filesAccessBadge(s *filesSide, pal overlay.Palette) (string, color.
 	return "read only here", pal.Warning
 }
 
-// filesFarTrash moves names in dir on host to that machine's trash.
 func (m *OS) filesFarTrash(host, dir string, names []string) tea.Cmd {
 	call := m.verbOnHostCaller()
-	// The sides name the machine this client is attached to by its name,
-	// and the verb by "".
 	side := cmp.Or(host, m.AttachedHost)
 	paths := make([]string, len(names))
 	for i, name := range names {
@@ -131,7 +104,6 @@ func (m *OS) filesFarTrash(host, dir string, names []string) tea.Cmd {
 	}
 }
 
-// undoFarTrash puts back what a trash on another machine took.
 func (m *OS) undoFarTrash(u filesUndo) tea.Cmd {
 	call := m.verbOnHostCaller()
 	side := cmp.Or(u.host, m.AttachedHost)
@@ -150,7 +122,6 @@ func (m *OS) undoFarTrash(u filesUndo) tea.Cmd {
 	}
 }
 
-// filesParentOn is the folder of a path in the form of its machine.
 func filesParentOn(p string) string {
 	if i := strings.LastIndexAny(p, "/\\"); i > 0 {
 		return p[:i]

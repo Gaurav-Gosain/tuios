@@ -32,7 +32,6 @@ func TestFilesGitFolderInNoRepositoryReadsNothing(t *testing.T) {
 	if r := m.filesGit.repos[repo]; r == nil || !r.reading {
 		t.Errorf("a folder in a repository started no read: %+v", r)
 	}
-	// An answer for a view since closed is dropped.
 	if cmd := m.applyFilesGitRoots(filesGitRootsMsg{gen: 6, roots: map[string]string{repo: repo}}); cmd != nil {
 		t.Error("an answer of an old view did something")
 	}

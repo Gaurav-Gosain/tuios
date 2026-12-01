@@ -49,9 +49,6 @@ func TestQuickLookFolderFrameBudget(t *testing.T) {
 		return content
 	}
 
-	// small is a folder a few screens tall: its moves scroll as the full
-	// folder's do. A key held through it, down and back up, makes as many
-	// moves as a walk of the full folder.
 	const small = 200
 	moves := fileViewMaxEntries - 2
 	folder(small)
@@ -76,8 +73,6 @@ func TestQuickLookFolderFrameBudget(t *testing.T) {
 		t.Errorf("the panel does not show the selected row file00001.go")
 	}
 
-	// A key held from the first row to the last: one move and one frame
-	// each, as the loop does them.
 	start = time.Now()
 	for range moves {
 		m.QuickLookLine(true)

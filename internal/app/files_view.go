@@ -17,36 +17,12 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
-// # The Files view
-//
-// A full screen view of the folders of every machine this client reaches:
-// the focused pane's machine, this machine, and every linked host. Ctrl+B f
-// opens it at the focused pane's folder. It is an overlay kind like the agents
-// view: it fills the screen between the dock's rows and owns the keyboard.
-//
-// A side is one machine and one folder. It holds the folder as a fileListing,
-// read the way every other view reads a folder (file_listing.go), with the
-// details of each row beside it: size, time and mode from file-list. The
-// cursor, the sort, the filter and the hidden switch are the view's own.
-//
-// Quick look is the view's preview. Space puts it beside the list, where it
-// follows the cursor as it follows the rail's, with all its views, its folder
-// walk and its zoom. See quicklook.go: the panel is placed in the view's box
-// while the view owns it.
-//
-// Nothing runs while the view is at rest: a folder is read when the person
-// goes to it, and no timer runs while no read is out.
-
 const overlayKindFiles = "files"
 
-// filesReadingAfter is how long a read runs before the machine row says so.
-// A local read lands well inside it, so the row does not blink.
 const filesReadingAfter = 150 * time.Millisecond
 
-// filesCallTimeout bounds one file-list call to another machine.
 const filesCallTimeout = 10 * time.Second
 
-// filesSort is the order of a side's rows. Folders are always first.
 type filesSort uint8
 
 const (
@@ -55,7 +31,6 @@ const (
 	filesSortTime
 )
 
-// String is the sort's word in the crumbs row.
 func (s filesSort) String() string {
 	switch s {
 	case filesSortSize:
@@ -66,101 +41,61 @@ func (s filesSort) String() string {
 	return "name"
 }
 
-// filesPrompt is the line being typed at the foot of the view.
 type filesPrompt uint8
 
 const (
 	filesNoPrompt filesPrompt = iota
 	filesPromptFilter
 	filesPromptGoTo
-	// filesPromptRename edits the cursor row's name in its row, and
-	// filesPromptNew asks for a new name. filesPromptCopy and
-	// filesPromptMove ask where to send the marks with one side on screen.
 	filesPromptRename
 	filesPromptNew
 	filesPromptCopy
 	filesPromptMove
 )
 
-// filesSide is one machine and one folder.
 type filesSide struct {
-	// host is the machine, "" for the machine of this client's daemon.
 	host string
-	// fileListing is the folder on screen. Dir is empty until a read lands.
 	fileListing
-	// infos is the details of each entry, by its index in Entries. A read
-	// with no details leaves it short, and a row past it draws no size.
-	infos []session.FileInfo
-	// home is the home folder on the side's machine, for the crumbs.
-	home string
-	// access is what this machine may do in the folder. See
-	// files_view_access.go.
-	access filesAccess
-	// want is the folder asked for, and gen stamps the read out for it.
-	want string
-	gen  uint64
-	// loading says a read is out, since loadingAt.
-	loading   bool
-	loadingAt time.Time
-	// pick is the name the cursor goes to when the read lands.
-	pick string
-	// rows is the entries on screen, as indexes into Entries, after the
-	// hidden switch, the filter and the sort.
-	rows   []int
-	cursor int
-	scroll int
-	// id names the side to a read that lands after a tab closed.
-	id uint64
-	// sort, reverse, hidden and filter are the side's own: two sides of
-	// one tab often want different orders.
-	sort    filesSort
-	reverse bool
-	hidden  bool
-	filter  string
-	// marks is the marked rows, by name.
-	marks map[string]bool
-	// homeIfMissing reads the home folder when the read out now fails: a
-	// side moved to another machine tries the same folder there first.
-	homeIfMissing bool
-	// landed is the copies that landed here, by name, with the time the
-	// listing first had them: their rows say "checked" for a few seconds.
-	// settle counts the reads again for a copy that ended before its file
-	// was in the listing.
-	landed map[string]time.Time
-	settle int
-	// rowsTop is the screen row of the first listing row, rowsN the rows
-	// that fit, box the side on the screen, crumbsY the crumbs row and
-	// crumbs their click targets, all as last drawn.
+	infos          []session.FileInfo
+	home           string
+	access         filesAccess
+	want           string
+	gen            uint64
+	loading        bool
+	loadingAt      time.Time
+	pick           string
+	rows           []int
+	cursor         int
+	scroll         int
+	id             uint64
+	sort           filesSort
+	reverse        bool
+	hidden         bool
+	filter         string
+	marks          map[string]bool
+	homeIfMissing  bool
+	landed         map[string]time.Time
+	settle         int
 	rowsTop, rowsN int
 	box            filesBox
 	crumbsY        int
 	crumbs         []filesCrumb
 }
 
-// filesTab is one tab of the view: one side, or two side by side.
 type filesTab struct {
 	sides [2]*filesSide
-	// two says both sides are on screen, and focus is the side with the
-	// keys.
 	two   bool
 	focus int
-	// ratio is the left side's share of the width, in percent. zoom shows
-	// the focused side alone, and keeps the other for the next Z.
 	ratio int
 	zoom  bool
 }
 
-// filesRatioDefault is the divider's place: half way.
 const filesRatioDefault = 50
 
-// cur is the side with the keys.
 func (t *filesTab) cur() *filesSide { return t.sides[t.focus] }
 
-// shown reports whether both sides are drawn.
 func (t *filesTab) shown() bool { return t.two && !t.zoom }
 
-// short is dir with the side's home folder written as ~, the way a shell
-// prompt writes it.
 func (s *filesSide) short(dir string) string {
 	h := s.home
 	switch {
@@ -174,105 +109,64 @@ func (s *filesSide) short(dir string) string {
 	return dir
 }
 
-// explorerState is the Files view.
 type explorerState struct {
-	open bool
-	// tabs is the view's tabs, and tab the one on screen.
-	tabs []*filesTab
-	tab  int
-	// ids hands out side ids.
-	ids uint64
-	// origin is the pane the view was opened from. I types into it.
-	origin string
-	// sort, reverse and hidden are what a new side starts with: the last
-	// a person chose.
-	sort    filesSort
-	reverse bool
-	hidden  bool
-	// prompt is the line being typed, and input its text. renaming is the
-	// name a rename started from.
-	prompt   filesPrompt
-	input    string
-	renaming string
-	// clip is what y took, and undo the changes u can take back, newest
-	// last. See files_view_ops.go.
-	clip *filesClip
-	undo []filesUndo
-	// jobs is the copies the view started, a job per action, jobSeq the last
-	// job id, and jobOpen the jobs whose files the Copies list shows. They
-	// outlive the view, so a job that ends after it closed still tells its
-	// end once. copyHits is the Copies list's click targets as last drawn.
-	// See files_view_copies.go.
-	jobs     []*filesJob
-	jobSeq   int
-	jobOpen  map[int]bool
-	copyHits []filesCopyHit
-	// machineFor is the side the machine picker was opened for, and
-	// waitHost a side that opens on a machine once its link is up. See
-	// files_view_machine.go.
-	machineFor uint64
-	waitHost   filesWaitHost
-	// look says quick look is beside the list.
-	look bool
-	// gen moves when anything the view draws changes, for its frame cache.
-	gen uint64
-	// frame is the last frame drawn and what it was drawn for.
-	frame filesFrame
-	// lookBox is the box quick look is drawn in, tabHits the tabs' click
-	// targets on the top bar, and divX the divider's column, all as last
-	// drawn. divX is -1 with one side.
-	lookBox filesBox
-	tabHits []filesTabHit
-	divX    int
-	// segHits is the two machine names of the tab on screen when one side
-	// is drawn at a time: a click on one shows it.
-	segHits [2]filesTabHit
-	// dividerDrag says a press on the divider is held: the motion moves it.
-	// clickDiv says the last click was on the divider, for a double click.
+	open                  bool
+	tabs                  []*filesTab
+	tab                   int
+	ids                   uint64
+	origin                string
+	sort                  filesSort
+	reverse               bool
+	hidden                bool
+	prompt                filesPrompt
+	input                 string
+	renaming              string
+	clip                  *filesClip
+	undo                  []filesUndo
+	jobs                  []*filesJob
+	jobSeq                int
+	jobOpen               map[int]bool
+	copyHits              []filesCopyHit
+	machineFor            uint64
+	waitHost              filesWaitHost
+	look                  bool
+	gen                   uint64
+	frame                 filesFrame
+	lookBox               filesBox
+	tabHits               []filesTabHit
+	divX                  int
+	segHits               [2]filesTabHit
 	dividerDrag, clickDiv bool
-	// tabsY is the screen row of the top bar.
-	tabsY int
-	// clickAt is when the cursor row was last clicked, for a double click.
-	clickAt time.Time
-	// hints is the footer's key hints as last drawn, on the screen row
-	// hintsY. A click on one runs it.
-	hints  []filesHint
-	hintsY int
-	// drag is a press on a row and the drag it may become, and shelf the
-	// drop shelf's panes as last drawn. See files_view_drag.go.
-	drag  filesDrag
-	shelf []filesShelfHit
+	tabsY                 int
+	clickAt               time.Time
+	hints                 []filesHint
+	hintsY                int
+	drag                  filesDrag
+	shelf                 []filesShelfHit
 }
 
-// filesBox is a rectangle on the screen.
 type filesBox struct{ x, y, w, h int }
 
-// contains reports whether the cell x, y is in the box.
 func (b filesBox) contains(x, y int) bool {
 	return x >= b.x && x < b.x+b.w && y >= b.y && y < b.y+b.h
 }
 
-// filesTabHit is one tab on the top bar and the columns it was drawn on.
 type filesTabHit struct{ x0, x1 int }
 
-// filesCrumb is one folder of the crumbs row and the columns it was drawn on.
 type filesCrumb struct {
 	dir    string
 	x0, x1 int
 }
 
-// filesListMsg is a finished read of a side's folder.
 type filesListMsg struct {
-	id    uint64
-	gen   uint64
-	l     fileListing
-	infos []session.FileInfo
-	home  string
-	// access is what this machine may do there, as a far daemon says it.
+	id     uint64
+	gen    uint64
+	l      fileListing
+	infos  []session.FileInfo
+	home   string
 	access filesAccess
 }
 
-// filesReadingMsg asks for a frame once a read has run filesReadingAfter.
 type filesReadingMsg struct{ id, gen uint64 }
 
 // FilesViewOpen reports whether the Files view is up.
@@ -306,7 +200,6 @@ func (m *OS) OpenFilesView() tea.Cmd {
 	return m.openFilesViewAt(host, dir, origin)
 }
 
-// openFilesViewAt opens the view on dir of host.
 func (m *OS) openFilesViewAt(host, dir, origin string) tea.Cmd {
 	e := &m.explorer
 	m.filesGitStop()
@@ -335,8 +228,6 @@ func (m *OS) CloseFilesView() {
 	*e = explorerState{sort: e.sort, reverse: e.reverse, hidden: e.hidden, gen: e.gen + 1, ids: e.ids, divX: -1, undo: e.undo, clip: e.clip, jobs: e.jobs, jobSeq: e.jobSeq, jobOpen: e.jobOpen}
 }
 
-// filesCaller is how the view asks a machine for a listing, or nil for a
-// client with no daemon, which reads its own disk.
 func (m *OS) filesCaller() func(host, verb string, params map[string]any) (json.RawMessage, error) {
 	if m.DaemonClient == nil && m.transfers.call == nil {
 		return nil
@@ -344,18 +235,14 @@ func (m *OS) filesCaller() func(host, verb string, params map[string]any) (json.
 	return m.verbOnHostCallerFor(nil, filesCallTimeout)
 }
 
-// filesRead asks for dir on the side's machine. pick is the row to put the
-// cursor on when it lands. The old rows stay up while it runs.
 func (m *OS) filesRead(dir, pick string) tea.Cmd {
 	return m.filesReadSide(m.filesCur(), dir, pick)
 }
 
-// filesReadSide asks for dir on side s's machine.
 func (m *OS) filesReadSide(s *filesSide, dir, pick string) tea.Cmd {
 	return m.filesReadSideAfter(s, dir, pick, 0)
 }
 
-// filesReadSideAfter is filesReadSide with the read put off by wait.
 func (m *OS) filesReadSideAfter(s *filesSide, dir, pick string, wait time.Duration) tea.Cmd {
 	s.gen++
 	s.want, s.pick = dir, pick
@@ -392,8 +279,6 @@ func (m *OS) HandleFilesList(msg filesListMsg) tea.Cmd {
 	s.loading = false
 	e.gen++
 	if msg.l.Err != "" && len(s.Entries) > 0 {
-		// A folder that cannot be read leaves the one on screen, and says
-		// why in the machine row.
 		s.Err = msg.l.Err
 		return nil
 	}
@@ -432,11 +317,8 @@ func (m *OS) HandleFilesReading(msg filesReadingMsg) {
 	}
 }
 
-// filesRebuild works out the rows on screen from the listing, the hidden
-// switch, the filter and the sort. It runs when one of them changes.
 func (m *OS) filesRebuild() { m.filesRebuildSide(m.filesCur()) }
 
-// filesRebuildSide is filesRebuild for side s.
 func (m *OS) filesRebuildSide(s *filesSide) {
 	e := &m.explorer
 	s.rows = s.rows[:0]
@@ -473,7 +355,6 @@ func (m *OS) filesRebuildSide(s *filesSide) {
 				c = cmp.Compare(info(b).MTime, info(a).MTime)
 			}
 			if c == 0 {
-				// The listing is in name order already.
 				c = cmp.Compare(a, b)
 			}
 			if s.reverse {
@@ -486,10 +367,8 @@ func (m *OS) filesRebuildSide(s *filesSide) {
 	e.gen++
 }
 
-// filesPick puts the cursor on the row named name, when it is on screen.
 func (m *OS) filesPick(name string) { filesPickSide(m.filesCur(), name) }
 
-// filesPickSide is filesPick for side s.
 func filesPickSide(s *filesSide, name string) {
 	if name == "" {
 		return
@@ -502,12 +381,10 @@ func filesPickSide(s *filesSide, name string) {
 	}
 }
 
-// filesCursorEntry is the entry under the cursor.
 func (m *OS) filesCursorEntry() (fileEntry, session.FileInfo, bool) {
 	return filesSideEntry(m.filesCur())
 }
 
-// filesSideEntry is the entry under side s's cursor.
 func filesSideEntry(s *filesSide) (fileEntry, session.FileInfo, bool) {
 	if s.cursor < 0 || s.cursor >= len(s.rows) {
 		return fileEntry{}, session.FileInfo{}, false
@@ -520,14 +397,10 @@ func filesSideEntry(s *filesSide) (fileEntry, session.FileInfo, bool) {
 	return s.Entries[i], info, true
 }
 
-// filesJoin joins a name to the side's folder, in the side's machine's form.
 func (m *OS) filesJoin(name string) string { return m.filesJoinSide(m.filesCur(), name) }
 
-// filesJoinSide is filesJoin for side s.
 func (m *OS) filesJoinSide(s *filesSide, name string) string {
 	if s.host != "" || m.AttachedHost != "" {
-		// A far machine's path is in its own form. Every machine tuios
-		// links to but Windows uses slashes, and path.Join keeps them.
 		if strings.Contains(s.Dir, "\\") {
 			return s.Dir + "\\" + name
 		}
@@ -719,14 +592,11 @@ func (m *OS) FilesPromptSubmit() tea.Cmd {
 	t := m.filesTabCur()
 	host, dir := filesParseGoTo(text, t.cur().host)
 	if host != t.cur().host {
-		// Another machine is another side: nothing of the old one holds.
 		t.sides[t.focus] = m.newFilesSide(host)
 	}
 	return m.filesRead(dir, "")
 }
 
-// filesParseGoTo reads "host:path", "host:" or a path. A path alone stays
-// on the side's machine. A Windows drive letter is a path, not a host.
 func filesParseGoTo(text, host string) (string, string) {
 	h, p, ok := strings.Cut(text, ":")
 	if !ok || len(h) == 1 || strings.ContainsAny(h, "/\\~") {
@@ -763,11 +633,8 @@ func (m *OS) FilesEscape() {
 	}
 }
 
-// filesSideMachine is the machine name the view shows for the side, and
-// whether it is this client's own machine.
 func (m *OS) filesSideMachine() (string, bool) { return m.filesMachineOf(m.filesCur()) }
 
-// filesMachineOf is filesSideMachine for side s.
 func (m *OS) filesMachineOf(s *filesSide) (string, bool) {
 	host := s.host
 	if host == "" {
@@ -779,7 +646,6 @@ func (m *OS) filesMachineOf(s *filesSide) (string, bool) {
 	return host, false
 }
 
-// filesCopyPath is the path Y copies: host:path for another machine.
 func (m *OS) filesCopyPath(full string) string {
 	if name, here := m.filesSideMachine(); !here {
 		return name + ":" + full
@@ -843,7 +709,6 @@ func (m *OS) FilesEdit() tea.Cmd {
 	return func() tea.Msg { return filesEditMsg{inspectEditTarget(full, editor)} }
 }
 
-// filesEditMsg is a local edit target checked off the loop.
 type filesEditMsg struct{ fileEditMsg }
 
 // HandleFilesEdit opens the editor pane the view asked for.
@@ -902,7 +767,6 @@ func (m *OS) FilesToggleLook() tea.Cmd {
 	return m.quickLookShow(t)
 }
 
-// filesLookTarget is what quick look shows for the row under the cursor.
 func (m *OS) filesLookTarget() (quickLookTarget, bool) {
 	en, _, ok := m.filesCursorEntry()
 	if !ok {
@@ -921,9 +785,6 @@ func (m *OS) filesLookTarget() (quickLookTarget, bool) {
 	return t, true
 }
 
-// readListingDetails reads dir on host with the details of each name, for
-// the Files view. call is nil for a client with no daemon, which reads its
-// own disk. It runs off the update goroutine.
 func readListingDetails(call func(host, verb string, params map[string]any) (json.RawMessage, error), host, dir string) (fileListing, []session.FileInfo, string, filesAccess) {
 	if call == nil {
 		l, infos, home := readLocalDetails(dir)
@@ -953,11 +814,8 @@ func readListingDetails(call func(host, verb string, params map[string]any) (jso
 	return l, reply.Entries, reply.Home, reply.accessOf()
 }
 
-// fileListPage is the most rows one read of a folder asks for. A folder
-// with more says so, and the filter narrows it.
 const fileListPage = 5000
 
-// readLocalDetails is readListingDetails on this client's own disk.
 func readLocalDetails(dir string) (fileListing, []session.FileInfo, string) {
 	home, _ := os.UserHomeDir()
 	full := pathroot.ExpandHome(dir)
@@ -981,7 +839,6 @@ func readLocalDetails(dir string) (fileListing, []session.FileInfo, string) {
 	return l, infos, home
 }
 
-// filesReadError is the words for a read of host that failed.
 func filesReadError(host string, err error) string {
 	if host == "" {
 		return verbErrText(err)

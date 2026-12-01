@@ -23,8 +23,6 @@ import (
 // that fill the width. The v0.8.0 defaults are tested on their own, from
 // config.DefaultSettings, in sidebar_defaults_test.go.
 func TestMain(m *testing.M) {
-	// After the redirect, so applying the looks reads nothing of the
-	// developer's: with no theme set it would follow their Omarchy theme.
 	code := testutil.RunIsolated(m, func(string) {
 		cfg := config.DefaultConfig()
 		config.PinPreV080Appearance(&cfg.Appearance)
@@ -36,24 +34,14 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// paneGoroutines are the goroutines a test starts when it opens a daemon
-// window or plays video through a client model. Each one runs until the
-// window is closed or the model is cleaned up.
 var paneGoroutines = []string{
 	"terminal.(*Window).outputWriter",
 	"terminal.(*Window).renderCoalescer",
 	"app.(*KittyPassthrough).asyncFrameWriter",
 }
 
-// leftNoPaneGoroutines reports whether every pane goroutine has ended once the
-// tests are done, and prints the ones still running when some have not.
-//
-// A leaked one costs nothing on its own, but they add up: a full run once
-// left about 2,500, and AllocsPerRun, which counts the whole process, then
-// charged their work to the test that happened to be measuring.
 func leftNoPaneGoroutines() bool {
 	var counts map[string]int
-	// A window that a cleanup closed ends its goroutines a moment later.
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		counts = countGoroutines(paneGoroutines)
@@ -75,8 +63,6 @@ func leftNoPaneGoroutines() bool {
 	return false
 }
 
-// countGoroutines counts the live goroutines whose stack names each of fns.
-// Functions with no goroutine are left out.
 func countGoroutines(fns []string) map[string]int {
 	buf := make([]byte, 1<<20)
 	for {

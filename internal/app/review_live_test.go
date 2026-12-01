@@ -7,8 +7,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/review"
 )
 
-// longFileDiff is sampleDiff with long.txt: the lines in top, then n lines
-// "row 1" to "row n", all added.
 func longFileDiff(top []string, n int) map[string]any {
 	d := sampleDiff()
 	var lines []review.Line
@@ -60,7 +58,6 @@ func TestReviewLiveReadKeepsTheCursorRow(t *testing.T) {
 		t.Errorf("row 10 moved on screen after a live read:\n%v", lines)
 	}
 
-	// A read while a note is typed is held.
 	m.ReviewNote(false)
 	if m.review.editor == nil {
 		t.Fatal("c opened no note editor")

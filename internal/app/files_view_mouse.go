@@ -6,17 +6,13 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// filesDoubleClick is how soon a second click on the same row opens it.
 const filesDoubleClick = 400 * time.Millisecond
 
-// filesCovered reports whether a panel is open over the Files view.
 func (m *OS) filesCovered() bool {
 	stack := m.OverlayStack()
 	return len(stack) > 0 && stack[len(stack)-1] != overlayKindFiles
 }
 
-// filesSideAt is the index of the side drawn under x, y on the tab on
-// screen, or -1.
 func (m *OS) filesSideAt(x, y int) int {
 	t := m.filesTabCur()
 	for i, s := range t.sides {
@@ -60,8 +56,6 @@ func (m *OS) FilesClick(x, y int) tea.Cmd {
 		return nil
 	}
 	now := time.Now()
-	// The divider takes the cells either side of it too: they are the sides'
-	// margins, and a line one cell wide is hard to hit.
 	if e.divX >= 0 && x >= e.divX-1 && x <= e.divX+1 && y > e.tabsY+1 {
 		if now.Sub(e.clickAt) < filesDoubleClick && e.clickDiv {
 			m.FilesDividerReset()
@@ -123,7 +117,6 @@ func (m *OS) FilesMotion(x int) bool {
 // FilesRelease lets go of a held divider.
 func (m *OS) FilesRelease() { m.explorer.dividerDrag = false }
 
-// filesWheelRows is how far one notch of the wheel scrolls a side.
 const filesWheelRows = 3
 
 // FilesWheel scrolls the rows of the side under x, y three at a time. The
