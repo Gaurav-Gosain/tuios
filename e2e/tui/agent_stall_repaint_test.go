@@ -8,34 +8,6 @@ import (
 	"time"
 )
 
-// The silence timer on a pane whose agent repaints without saying anything.
-//
-// A TUI agent that draws its own blinking cursor (Mistral Vibe does, as do
-// Textual programs) writes a byte or two to the pane twice a second while it
-// sits at its prompt. Before this test the stall clock counted every byte as
-// activity, so a pane the foreground detector had called working stayed
-// working for as long as the agent was open: hours, on a real machine.
-//
-// How this could pass wrongly, written down first:
-//   - A timer that demotes every pane would pass the blink half. The counter
-//     half runs the same fixture with text that changes every second and
-//     must still be working after three stall windows.
-//   - A fake agent the detector never recognises would never be working, so
-//     the blink half would pass on "not working". Both halves first wait for
-//     working with source detect.
-//   - A demotion the next blink takes back would pass a single read. The
-//     blink half reads again for two more stall windows and fails on any
-//     working read.
-//   - A blink the emulator dropped would be no repaint at all. The blink
-//     agent inverts and clears a real cell, the shape Vibe's cursor has.
-//
-// Negative control: with the stall clock on raw output (PTY.LastOutput in
-// stallScan, nextStallCheck and reconcileAgentOnOutput), the blink half never
-// leaves working and fails at its first wait.
-
-// blinkAgent draws a prompt and then blinks one cell, inverse video on and
-// off, once a second, the way an agent's own cursor does. It runs no child
-// process, so the foreground process stays the script the detector knows.
 const blinkAgent = `#!/bin/bash
 printf 'blinkagent ready> '
 while :; do
@@ -46,8 +18,6 @@ while :; do
 done
 `
 
-// countAgent writes a line whose text changes once a second, the way an
-// agent's elapsed-time counter does while it works.
 const countAgent = `#!/bin/bash
 printf 'countagent ready\n'
 n=0
@@ -58,12 +28,8 @@ while :; do
 done
 `
 
-// stallRepaintStall is the stall window the fixture configures, in seconds.
 const stallRepaintStall = 2
 
-// stallRepaintFixture starts a detached session "stall" with one pane named
-// AGENTPANE, both fake agents on PATH and named by agent_binaries, and the
-// stall window short. It returns the isolation root.
 func stallRepaintFixture(t *testing.T) string {
 	t.Helper()
 	base := t.TempDir()
@@ -117,7 +83,6 @@ func TestStallTimerIgnoresARepaintThatChangesNoText(t *testing.T) {
 			}
 
 			if tc.wantWorking {
-				// Three stall windows of changing text: every read is working.
 				stayTrue(t, "an agent whose text changes every second stays working", 3*stall, func() (bool, string) {
 					st := readAgentState(t, base, "stall", "AGENTPANE")
 					if st.State != "working" {
@@ -129,8 +94,6 @@ func TestStallTimerIgnoresARepaintThatChangesNoText(t *testing.T) {
 				return
 			}
 
-			// The blink is the only output. Within a few stall windows the
-			// timer must see through it.
 			waitUntil(t, "a pane that only blinks its cursor leaves working", 4*stall+5*time.Second, func() (bool, string) {
 				st = readAgentState(t, base, "stall", "AGENTPANE")
 				return st.State != "working", fmt.Sprintf("state=%s source=%s", st.State, st.Source)
@@ -140,7 +103,6 @@ func TestStallTimerIgnoresARepaintThatChangesNoText(t *testing.T) {
 				t.Fatalf("the pane lost its agent instead of going quiet: %+v", st)
 			}
 
-			// And the next blinks must not take it back to working.
 			stayTrue(t, "a blink does not take the quiet pane back to working", 2*stall, func() (bool, string) {
 				st := readAgentState(t, base, "stall", "AGENTPANE")
 				if st.State == "working" {

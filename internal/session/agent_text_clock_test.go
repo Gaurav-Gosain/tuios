@@ -6,8 +6,6 @@ import (
 	"tuios.dev/vt"
 )
 
-// applyToPane writes text to the pane's emulator the way the VT writer does:
-// under terminalMu, with vtSeq moved to the position the text ends at.
 func applyToPane(p *PTY, text string) {
 	p.terminalMu.Lock()
 	defer p.terminalMu.Unlock()
@@ -28,7 +26,6 @@ func TestTextClockSeesABurstThatLandsAfterARead(t *testing.T) {
 		t.Fatalf("first read = %d, want 100", got)
 	}
 
-	// The burst is stamped but the emulator has not taken it in yet.
 	p.lastOutput.Store(200)
 	if got := p.TextChangedAt(); got != 100 {
 		t.Fatalf("read before the emulator applied the burst = %d, want 100", got)
@@ -49,7 +46,7 @@ func TestTextClockIgnoresAStyleOnlyRepaint(t *testing.T) {
 	_ = p.TextChangedAt()
 
 	p.lastOutput.Store(300)
-	applyToPane(p, "\x1b[7m\x1b[1;8H \x1b[0m\x1b[1;8H ") // a blink: invert one cell, clear it
+	applyToPane(p, "\x1b[7m\x1b[1;8H \x1b[0m\x1b[1;8H ")
 	if got := p.TextChangedAt(); got != 100 {
 		t.Fatalf("a blink moved the clock to %d, want 100", got)
 	}

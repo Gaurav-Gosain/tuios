@@ -666,10 +666,6 @@ func (s *Session) reconcileAgentOnOutput(
 		return false
 	}
 
-	// The text clock is read here, with no state lock held: it takes the PTY
-	// table, the clock's lock and the emulator's, and a chunk being applied
-	// holds the last for as long as it takes. Read before the lock, it can only
-	// be older than the state it is compared with, which keeps a pane quiet.
 	var textAt int64
 	if s.paneQuiet(ptyID) {
 		textAt = s.textChangedAt(ptyID)
@@ -693,10 +689,6 @@ func (s *Session) reconcileAgentOnOutput(
 				if !quiet || claim.source.Rank() > AgentSourceDetect.Rank() {
 					return errNoAgentDetectChange
 				}
-				// Spoke, and not only repainted: a cursor the agent blinks
-				// for itself is output with no text in it, and taking that
-				// for work undid every demotion within half a second. See
-				// textClock.
 				if textAt <= w.AgentStateAt {
 					return errNoAgentDetectChange
 				}

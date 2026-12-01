@@ -899,12 +899,6 @@ func (d *Daemon) onSessionCreated(s *Session) {
 							}
 							s.readTranscriptOnOutput(ptyID)
 							s.scanPaneForAgent(ptyID, reg)
-							// The output event is raised when a chunk is
-							// queued for the emulator, not when it is applied,
-							// so the reconcile it ran may have read the screen
-							// before the text was on it. A burst of one line
-							// and then silence left a demoted pane quiet.
-							// By the settle look the emulator has caught up.
 							if d.agentDetectInterval > 0 {
 								s.reconcileAgentOnOutput(ptyID, d.foregroundResolver(s), d.agentMatcher.identifyDetail)
 							}

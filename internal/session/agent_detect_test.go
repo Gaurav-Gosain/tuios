@@ -680,13 +680,11 @@ func TestAgentResumesFromABurstTheEmulatorAppliedLate(t *testing.T) {
 		t.Fatalf("stall heuristic demoted %d windows, want 1", n)
 	}
 
-	// The burst is stamped; the emulator has nothing from it yet.
 	pty.lastOutput.Store(time.Now().UnixNano())
 	if sess.reconcileAgentOnOutput(ptyID, running, agent.identifyDetail) {
 		t.Fatal("the pane resumed before any new text was on the screen")
 	}
 
-	// The emulator catches up, and the settle look reconciles again.
 	applyToPane(pty, clearScreen+"Thinking...\r\n")
 	if !sess.reconcileAgentOnOutput(ptyID, running, agent.identifyDetail) {
 		t.Fatal("the reconcile after the emulator applied the burst did not resume the pane")

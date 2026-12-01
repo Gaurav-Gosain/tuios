@@ -651,8 +651,6 @@ func (s *Session) applyStallHeuristic(now time.Time, stall time.Duration, lastOu
 			kept = append(kept, c)
 		}
 		pending = kept
-		// Output that landed while look ran counts, so the clocks are read
-		// again here and not under the write lock below.
 		readClocks()
 	}
 

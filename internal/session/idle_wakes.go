@@ -84,8 +84,6 @@ func (s *Session) detectPending() bool {
 }
 
 func (s *Session) nextStallAt(stall time.Duration, lastOutput func(ptyID string) int64) (int64, bool) {
-	// The clocks are read after the state lock is let go: see
-	// applyStallHeuristic.
 	type working struct {
 		ptyID   string
 		stateAt int64
