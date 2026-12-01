@@ -38,6 +38,6 @@ replace tuios.dev/swatch v0.1.2-0.20261130094043-bc993b250bb5 => ./swatch
 
 replace tuios.dev/tml v0.1.2-0.20261130094043-7a81a586d69c => ./tml
 
-replace tuios.dev/harness v0.0.0-20261130181233-90eaea9b59ff => ./harness
-
 replace tuios.dev/vt v0.3.4-0.20261201061813-8989c40044de => ./vt
+
+replace tuios.dev/harness v0.0.0-20261201141504-b1b1288e84fb => ./harness
