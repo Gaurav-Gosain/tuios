@@ -9,27 +9,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
-// A client that retiles a layout the daemon holds has to tell the daemon, or
-// every broadcast the daemon makes after that hands the old layout back.
-//
-// The shape that was met: a pane opened from another pane while the client was
-// on a different workspace kept the daemon's raw placement box, and that box
-// became the session's rectangle beside the other panes' older tiling. Back on
-// that workspace, each broadcast (an agent's state, a title, a cwd) put the
-// panes at the daemon's rectangles, the staleness check retiled them, and
-// nothing pushed the retile. So the daemon kept the old layout, and the next
-// broadcast did it all again: the panes and their shells flipped between two
-// sizes about three times a second until the person typed something.
-//
-// How this could pass without the fix, written down first:
-//   - The client could keep the daemon's layout and never retile. The client
-//     is checked to end on its own tiling.
-//   - The daemon could already hold the tiled layout, so a missing push would
-//     not show. The test waits until the daemon holds the stale one first.
-//   - The second broadcast could differ from the first in its rectangles too,
-//     so it would move nothing whatever the fix does. It is the daemon's own
-//     newest state, with only a title changed.
-
 // TestAStaleDaemonLayoutIsReplacedByTheRetile: the daemon holds two panes at a
 // two-pane tiling and the third at the placement box, the client retiles the
 // three when a broadcast carries them, and the daemon must end up holding the
@@ -54,10 +33,6 @@ func TestAStaleDaemonLayoutIsReplacedByTheRetile(t *testing.T) {
 		return sameRects(stateRects(st), tiled)
 	})
 
-	// The stale layout, as a client pushed it: the first two panes at a
-	// two-pane tiling, the third at the box a pane is placed in before it is
-	// tiled. The client then retiles on its own and pushes nothing, which is
-	// where the session stood when the flipping started.
 	bounds := r.m.GetBSPBounds()
 	half := bounds.W / 2
 	px, py, pw, ph := r.m.NewWindowPlacement()
@@ -88,8 +63,6 @@ func TestAStaleDaemonLayoutIsReplacedByTheRetile(t *testing.T) {
 		}
 	}
 
-	// A broadcast the daemon makes on its own account, carrying the stale
-	// layout it holds.
 	first := daemon.get()
 	first.Windows[0].Title = "agent working"
 	if err := r.m.ApplyStateSync(first); err != nil {
@@ -103,8 +76,6 @@ func TestAStaleDaemonLayoutIsReplacedByTheRetile(t *testing.T) {
 		return sameRects(stateRects(st), tiled)
 	})
 
-	// The next broadcast says the same thing apart from a title, and must
-	// move nothing.
 	resized = nil
 	second := daemon.get()
 	second.Windows[0].Title = "agent idle"
@@ -119,7 +90,6 @@ func TestAStaleDaemonLayoutIsReplacedByTheRetile(t *testing.T) {
 	}
 }
 
-// windowRects is every pane's rectangle on the client, by window ID.
 func windowRects(m *OS) map[string]layout.Rect {
 	out := make(map[string]layout.Rect, len(m.Windows))
 	for _, w := range m.Windows {
@@ -128,7 +98,6 @@ func windowRects(m *OS) map[string]layout.Rect {
 	return out
 }
 
-// stateRects is every pane's rectangle in a state, by window ID.
 func stateRects(st *session.SessionState) map[string]layout.Rect {
 	out := make(map[string]layout.Rect, len(st.Windows))
 	for _, w := range st.Windows {

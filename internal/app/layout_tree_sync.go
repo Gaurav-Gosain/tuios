@@ -169,8 +169,6 @@ func (m *OS) bspRectsOffTree() bool {
 	return false
 }
 
-// layoutSlotOf is where the layout has a pane: the slot a drag left, and for a
-// pane on its way somewhere, where it is going.
 func (m *OS) layoutSlotOf(w *terminal.Window) (x, y, width, height int) {
 	x, y, width, height = m.dragSlotOf(w)
 	for _, anim := range m.Animations {
@@ -181,8 +179,6 @@ func (m *OS) layoutSlotOf(w *terminal.Window) (x, y, width, height int) {
 	return x, y, width, height
 }
 
-// laidOutOffState reports whether a tiled pane on screen is laid out somewhere
-// other than the rectangle byID, a state's windows by ID, gives it.
 func (m *OS) laidOutOffState(byID map[string]*session.WindowState) bool {
 	for _, w := range m.Windows {
 		if w == nil || w.Workspace != m.CurrentWorkspace || w.Minimized || w.IsFloating {
