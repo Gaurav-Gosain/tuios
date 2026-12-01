@@ -1266,6 +1266,10 @@ type PTY struct {
 	holds       atomic.Int64
 	holdsRanOut atomic.Int64
 	heldNanos   atomic.Int64
+	// terminalTook counts the frames pacing clients reported their
+	// terminal took, and spentAt is its value when the last hold ran out.
+	terminalTook atomic.Uint64
+	spentAt      uint64 // readOutput only
 	// readOutput only: when reportPacing last wrote, and what.
 	pacingReportAt time.Time
 	pacingReported pacingCounts

@@ -145,6 +145,33 @@ func TestPacingHoldIsCappedOncePerEpisode(t *testing.T) {
 	}
 }
 
+// TestPacingHoldComesBackWhenTheTerminalTakesAFrame: a hold ran out once, and
+// the client then keeps up with the pane read freely. At every read the next
+// frame waits for the client, so it looks behind, and the reads stayed free
+// for good: the game ran at the rate the daemon could read it while the host
+// showed one frame in fifteen. The client's terminal taking a frame ends the
+// free reads.
+func TestPacingHoldComesBackWhenTheTerminalTakesAFrame(t *testing.T) {
+	prev := maxGraphicsHold
+	maxGraphicsHold = 50 * time.Millisecond
+	t.Cleanup(func() { maxGraphicsHold = prev })
+
+	p := pacingPTY(t)
+	p.Subscribe("slow", 0)
+	p.feedReads(pacingFrame(0, 8<<10))
+	if took := holdReturns(t, p, 2*time.Second, nil); took < maxGraphicsHold {
+		t.Fatalf("the first hold ended after %s, before its cap of %s", took, maxGraphicsHold)
+	}
+	if took := holdReturns(t, p, time.Second, nil); took > 10*time.Millisecond {
+		t.Fatalf("a read after the cap ran out was held for %s with no frame taken", took)
+	}
+	p.noteTerminalTook()
+	p.feedReads(pacingFrame(1, 8<<10))
+	if took := holdReturns(t, p, 2*time.Second, nil); took < maxGraphicsHold {
+		t.Fatalf("after the terminal took a frame the read was held for %s, want the cap of %s", took, maxGraphicsHold)
+	}
+}
+
 func TestPacingNeedsEveryPacingClientBehind(t *testing.T) {
 	prev := maxGraphicsHold
 	maxGraphicsHold = 10 * time.Second

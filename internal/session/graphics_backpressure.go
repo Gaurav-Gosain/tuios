@@ -30,8 +30,11 @@ import (
 // handed several frames in each write and showed only the last.
 //
 // A wait ends after maxGraphicsHold. The pane is then read freely until some
-// client catches up, so a client that takes nothing at all costs the program
-// one maxGraphicsHold, not one per read. Read-only viewers and clients on other
+// client catches up or a client's terminal takes a frame, so a client that
+// takes nothing at all costs the program one maxGraphicsHold, not one per
+// read. A read sees a client that keeps up with a pane read freely as behind
+// nearly every time, because the next frame is already waiting for it, so the
+// taken frame is what ends the free reads for a client that reports marks. Read-only viewers and clients on other
 // machines never hold the pane. Every pane that does not stream graphics is
 // read as before.
 //
@@ -169,9 +172,14 @@ func (d *Daemon) handlePTYGraphicsTaken(cs *connState, msg *Message) error {
 	if sub == nil {
 		return nil
 	}
+	advanced := false
 	for {
 		seen := sub.gfxTaken.Load()
-		if payload.Mark <= seen || sub.gfxTaken.CompareAndSwap(seen, payload.Mark) {
+		if payload.Mark <= seen {
+			break
+		}
+		if sub.gfxTaken.CompareAndSwap(seen, payload.Mark) {
+			advanced = true
 			break
 		}
 	}
@@ -181,6 +189,9 @@ func (d *Daemon) handlePTYGraphicsTaken(cs *connState, msg *Message) error {
 	}
 	if session := d.manager.GetSessionByID(sessionID); session != nil {
 		if pty := session.GetPTY(payload.PTYID); pty != nil {
+			if advanced && !sub.noPace.Load() {
+				pty.noteTerminalTook()
+			}
 			pty.wakePacer()
 		}
 	}
@@ -227,6 +238,12 @@ func (c *TUIClient) ReportPTYGraphicsTaken(ptyID string, mark uint64) error {
 	return c.send(msg)
 }
 
+// noteTerminalTook counts a frame that a pacing client's terminal took. A
+// hold that ran out is armed again by it.
+func (p *PTY) noteTerminalTook() {
+	p.terminalTook.Add(1)
+}
+
 // wakePacer tells a held pane to check its clients again.
 func (p *PTY) wakePacer() {
 	if !p.holding.Load() {
@@ -248,8 +265,12 @@ func (p *PTY) holdForSlowSubscribers() {
 		return
 	}
 	if p.holdSpent {
-		// This wait already ran out. Read on until a client catches up.
-		return
+		// This wait already ran out. Read on until a client catches up or
+		// a client's terminal takes a frame.
+		if p.terminalTook.Load() == p.spentAt {
+			return
+		}
+		p.holdSpent = false
 	}
 	p.holding.Store(true)
 	defer p.holding.Store(false)
@@ -271,7 +292,7 @@ func (p *PTY) holdForSlowSubscribers() {
 		case <-p.ctx.Done():
 			return
 		case <-limit.C:
-			p.holdSpent = true
+			p.holdSpent, p.spentAt = true, p.terminalTook.Load()
 			p.holdsRanOut.Add(1)
 			debugLog("[DEBUG] PTY %s: no client caught up in %s, reading on", p.ID[:8], maxGraphicsHold)
 			return
