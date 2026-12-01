@@ -12,7 +12,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// holdRow is one hold as the hold verbs return it (internal/session/holds.go).
 type holdRow struct {
 	Name      string `json:"name"`
 	Reason    string `json:"reason"`
@@ -22,8 +21,6 @@ type holdRow struct {
 	ExpiresAt int64  `json:"expires_at"`
 }
 
-// newHoldCommand builds `tuios hold`: named holds the daemon keeps for every
-// session, such as a quiet window for timing runs.
 func newHoldCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "hold",
@@ -205,7 +202,6 @@ func newHoldListCommand() *cobra.Command {
 	return cmd
 }
 
-// runWaitForHold is tuios wait-for hold-released NAME.
 func runWaitForHold(name string, timeout int, jsonOut bool) error {
 	params := map[string]any{"condition": "hold-released", "name": name, "timeout": timeout}
 	grace := time.Duration(timeout)*time.Millisecond + 10*time.Second
@@ -230,7 +226,6 @@ func runWaitForHold(name string, timeout int, jsonOut bool) error {
 	return nil
 }
 
-// writeHoldTable prints one line per hold.
 func writeHoldTable(w io.Writer, holds []holdRow, now time.Time) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "NAME\tHOLDER\tAGE\tENDS\tREASON")
@@ -245,7 +240,6 @@ func writeHoldTable(w io.Writer, holds []holdRow, now time.Time) {
 	_ = tw.Flush()
 }
 
-// printHoldsUnder prints the holds of a list-agents answer under its table.
 func printHoldsUnder(w io.Writer, raw []byte) {
 	var res struct {
 		Holds []holdRow `json:"holds"`
@@ -257,7 +251,6 @@ func printHoldsUnder(w io.Writer, raw []byte) {
 	writeHoldTable(w, res.Holds, time.Now())
 }
 
-// holdEnds says how a hold ends.
 func holdEnds(h holdRow, now time.Time) string {
 	switch {
 	case h.ExpiresAt > 0 && h.Holder != "":
@@ -269,7 +262,6 @@ func holdEnds(h holdRow, now time.Time) string {
 	}
 }
 
-// holdSpan is a duration for a person: whole seconds.
 func holdSpan(d time.Duration) string {
 	return max(d, 0).Round(time.Second).String()
 }

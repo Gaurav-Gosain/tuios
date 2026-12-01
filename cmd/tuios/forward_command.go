@@ -20,8 +20,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
-// forwardMaxConns bounds the open connections of one forward. A browser
-// opens about six for each origin, and a viewer two or three.
 const forwardMaxConns = 64
 
 func newForwardCmd() *cobra.Command {
@@ -65,7 +63,6 @@ must allow open, as for run --host.`,
 	return cmd
 }
 
-// parseForwardTarget reads HOST:PORT.
 func parseForwardTarget(arg string) (string, int, error) {
 	host, p, ok := strings.Cut(arg, ":")
 	if !ok || host == "" || p == "" {
@@ -82,9 +79,6 @@ func runForward(out io.Writer, host string, port, local int, addrFile string) er
 	if err := ensureDaemon(); err != nil {
 		return err
 	}
-	// One connection first, so a host that is down, a policy without open
-	// or a port that nothing listens on fails here and not at the first
-	// connection a program makes.
 	probe, err := session.DialHostPort(host, version, port)
 	if err != nil {
 		return forwardDialError(host, err)
@@ -97,13 +91,10 @@ func runForward(out io.Writer, host string, port, local int, addrFile string) er
 	}
 	addr := ln.Addr().(*net.TCPAddr)
 	lns := []net.Listener{ln}
-	// Some programs resolve localhost to ::1 first. Listen there too when
-	// the same port is free.
 	if ln6, err := net.Listen("tcp", net.JoinHostPort("::1", strconv.Itoa(addr.Port))); err == nil {
 		lns = append(lns, ln6)
 	}
 	if addrFile != "" {
-		// Written whole and renamed, so a reader never sees half an address.
 		tmp := addrFile + ".tmp"
 		if err := os.WriteFile(tmp, []byte(addr.String()+"\n"), 0o600); err != nil {
 			return errfmt.Errorf("cannot write the address to %s: %w", addrFile, err)
@@ -130,8 +121,6 @@ func runForward(out io.Writer, host string, port, local int, addrFile string) er
 	return nil
 }
 
-// listenForward listens on 127.0.0.1: on local when it is 0 or more, else on
-// port when it is free, else on any free port.
 func listenForward(port, local int) (net.Listener, error) {
 	if local >= 0 {
 		ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(local)))
@@ -158,8 +147,6 @@ func acceptForward(ctx context.Context, ln net.Listener, host string, port int, 
 			if ctx.Err() != nil || errors.Is(err, net.ErrClosed) {
 				return
 			}
-			// A lasting error, such as too many open files, waits a little
-			// longer each time, as net/http does, so it does not spin.
 			if delay == 0 {
 				fmt.Fprintf(os.Stderr, "tuios forward: cannot accept a connection: %v\n", err)
 				delay = 5 * time.Millisecond
@@ -181,7 +168,7 @@ func acceptForward(ctx context.Context, ln net.Listener, host string, port int, 
 		select {
 		case slots <- struct{}{}:
 		default:
-			_ = c.Close() // too many open connections
+			_ = c.Close()
 			continue
 		}
 		go func() {
@@ -191,7 +178,6 @@ func acceptForward(ctx context.Context, ln net.Listener, host string, port int, 
 	}
 }
 
-// spliceForward joins one local connection to the port on host.
 func spliceForward(ctx context.Context, c net.Conn, host string, port int) {
 	defer c.Close()
 	remote, err := session.DialHostPort(host, version, port)
@@ -211,7 +197,6 @@ func spliceForward(ctx context.Context, c net.Conn, host string, port int) {
 	}
 }
 
-// forwardDialError says why a connection to the port did not open.
 func forwardDialError(host string, err error) error {
 	if _, ok := errors.AsType[*session.HostConnectError](err); ok {
 		return explainHostConnectError(host, err)

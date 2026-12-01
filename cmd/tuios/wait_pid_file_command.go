@@ -11,7 +11,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
-// runWaitForPid is tuios wait-for pid PID.
 func runWaitForPid(arg string, timeout int, jsonOut bool) error {
 	pid, err := strconv.Atoi(arg)
 	if err != nil || pid <= 0 {
@@ -39,8 +38,6 @@ func runWaitForPid(arg string, timeout int, jsonOut bool) error {
 	return nil
 }
 
-// runWaitForFile is tuios wait-for file PATH. The daemon may run in another
-// folder, so a relative path is made absolute here.
 func runWaitForFile(arg, pattern string, timeout int, jsonOut bool) error {
 	path := arg
 	if !filepath.IsAbs(path) {
@@ -75,8 +72,6 @@ func runWaitForFile(arg, pattern string, timeout int, jsonOut bool) error {
 	return nil
 }
 
-// waitGrace is how long the CLI waits for an answer to a wait of timeout
-// milliseconds.
 func waitGrace(timeout int) time.Duration {
 	return time.Duration(timeout)*time.Millisecond + 10*time.Second
 }

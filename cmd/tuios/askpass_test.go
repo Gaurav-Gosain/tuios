@@ -27,8 +27,6 @@ func TestAskpassNoticeAsksNothing(t *testing.T) {
 	}
 }
 
-// foregroundTerminalForTest reports whether this test process runs as the
-// foreground job of a terminal, where the program would ask there.
 func foregroundTerminalForTest() bool {
 	tty, ok := foregroundTerminal()
 	if ok {

@@ -28,16 +28,15 @@ func TestParseProcAddr(t *testing.T) {
 // the peer's socket, a TIME_WAIT row of the same tuple, and a row of another
 // destination must not count. Two live rows for one tuple are ambiguous.
 func TestSocketOwnersMatchesTheWholeTuple(t *testing.T) {
-	peer := &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 40000} // 0100007F:9C40
-	us := &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 8080}    // 0100007F:1F90
+	peer := &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 40000}
+	us := &net.TCPAddr{IP: net.ParseIP("127.0.0.1"), Port: 8080}
 	table := "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n" +
-		"   0: 0100007F:9C40 0100007F:1F91 01 00000000:00000000 00:00000000 00000000  1001        0 11 1\n" + // another destination
-		"   1: 0100007F:9C40 0100007F:1F90 06 00000000:00000000 00:00000000 00000000     0        0 0 1\n" + // TIME_WAIT
+		"   0: 0100007F:9C40 0100007F:1F91 01 00000000:00000000 00:00000000 00000000  1001        0 11 1\n" +
+		"   1: 0100007F:9C40 0100007F:1F90 06 00000000:00000000 00:00000000 00000000     0        0 0 1\n" +
 		"   2: 0100007F:9C40 0100007F:1F90 01 00000000:00000000 00:00000000 00000000  1000        0 12 1\n"
 	if got := socketOwners(table, peer, us); !slices.Equal(got, []string{"1000"}) {
 		t.Fatalf("socketOwners = %v, want [1000]", got)
 	}
-	// A client that shut its write side is in FIN_WAIT2 (05) and still counts.
 	finWait := strings.Replace(table, "1F90 01 00000000:00000000 00:00000000 00000000  1000", "1F90 05 00000000:00000000 00:00000000 00000000  1000", 1)
 	if got := socketOwners(finWait, peer, us); !slices.Equal(got, []string{"1000"}) {
 		t.Fatalf("socketOwners in FIN_WAIT2 = %v, want [1000]", got)

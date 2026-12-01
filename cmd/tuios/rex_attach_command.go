@@ -24,7 +24,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/rexclient"
 )
 
-// rexSession is the label of the Rex session tuios opens shells in.
 const rexSession = "tuios"
 
 func newRexAttachCommand() *cobra.Command {
@@ -53,14 +52,6 @@ func newRexAttachCommand() *cobra.Command {
 	return cmd
 }
 
-// runRexKeeper runs the bridge as a child and waits for it.
-//
-// A closing pane gets SIGHUP in each of its process groups and then SIGKILL
-// for its own program after a short grace (session.killPaneTree). Closing a
-// Rex block can take longer than that grace, and a block lives on without a
-// client. So the pane's program is this keeper, and the bridge is its child in
-// the same process group: the child gets the SIGHUP, outlives the keeper's
-// SIGKILL and closes the block.
 func runRexKeeper() error {
 	self, err := os.Executable()
 	if err != nil {
@@ -68,8 +59,6 @@ func runRexKeeper() error {
 	}
 	child := childproc.Command(self, append(os.Args[1:], "--bridge")...)
 	child.Stdin, child.Stdout, child.Stderr = os.Stdin, os.Stdout, os.Stderr
-	// The child acts on these. Caught here, not ignored: an ignored signal
-	// stays ignored across exec.
 	sigs := make(chan os.Signal, 4)
 	signal.Notify(sigs, syscall.SIGHUP, syscall.SIGTERM, syscall.SIGINT, syscall.SIGWINCH)
 	defer signal.Stop(sigs)
@@ -87,15 +76,8 @@ func runRexKeeper() error {
 }
 
 func runRexAttach(target, blockID string) error {
-	// Caught from the start, so a pane closed while the shell starts still
-	// closes it. No signal.Stop: the process ends when this returns, and
-	// SIGHUP must not end it before the block is closed.
 	sigs := make(chan os.Signal, 4)
 	signal.Notify(sigs, syscall.SIGWINCH, syscall.SIGHUP, syscall.SIGTERM, syscall.SIGINT)
-	// A closed pane leaves this process in a background group of a terminal
-	// with no session leader, where restoring the terminal mode would stop it
-	// with SIGTTOU. So that is ignored, and the block closes before the
-	// terminal is restored.
 	signal.Ignore(syscall.SIGTTOU)
 
 	ep, err := rexEndpoint(target)
@@ -126,12 +108,9 @@ func runRexAttach(target, blockID string) error {
 	if old, err := term.MakeRaw(fd); err == nil {
 		defer func() { _ = term.Restore(fd, old) }()
 	}
-	// A new shell belongs to this pane from the start. A running shell
-	// belongs to it once it shows here, so a failed reattach leaves it be.
 	closeBlock := blockID == ""
 	defer func() {
 		if closeBlock {
-			// A closing pane sends SIGHUP again when its terminal goes.
 			signal.Ignore(syscall.SIGHUP, syscall.SIGTERM, syscall.SIGINT)
 			_, _ = ctl.Call("block.close", b)
 		}
@@ -170,9 +149,6 @@ func runRexAttach(target, blockID string) error {
 			out <- chunk
 		}
 	}()
-	// The block's own terminal on the Rex server answers the shell's
-	// requests. The filter keeps them from this pane's terminal too, which
-	// would answer again, and the bridge would type that answer in.
 	var filter queryFilter
 	for {
 		select {
@@ -185,8 +161,6 @@ func runRexAttach(target, blockID string) error {
 				closeBlock = false
 				return nil
 			}
-			// A lost stream is not a closed pane: the shell stays for
-			// --rex-block.
 			_ = disown()
 			return errfmt.Errorf("lost the Rex data stream, and the shell %s keeps running: %w", b.BlockID, err)
 		case <-detach:
@@ -204,16 +178,10 @@ func runRexAttach(target, blockID string) error {
 	}
 }
 
-// rexEndpoint reads a target the way monstar does. A bare name is a host
-// on the tailnet, at Rex's port.
 func rexEndpoint(target string) (rexclient.Endpoint, error) {
 	return rexclient.ParseEndpoint(target, os.Getenv("REX_SERVER"), os.Getenv("XDG_RUNTIME_DIR"), os.Getuid())
 }
 
-// rexSeed writes the block's screen and scrollback to this pane, as escape
-// sequences, before the live output. The format call and the data stream are
-// two cuts of the shell's output: output the shell writes between them is
-// not shown. It is taken first, so nothing is drawn twice.
 func rexSeed(ctl *rexclient.Control, b rexclient.Block) error {
 	const chunk = 960 << 10
 	const format = `{"format":"vt","max_bytes":983040,"extra_cursor":true,"extra_modes":true,` +
@@ -255,13 +223,6 @@ func rexSeed(ctl *rexclient.Control, b rexclient.Block) error {
 	return err
 }
 
-// rexForwardInput sends what is typed in the pane to the shell, as typed. It
-// signals detach on the detach sequence and stops there.
-//
-// A tail of a read waits for the next one when it may start the detach
-// sequence (two bytes or more: a lone ESC is a key and goes at once), or
-// when it cuts a UTF-8 character. A tail that no read completes goes after
-// rexTailWait, on a timer that exists only while a tail waits.
 func rexForwardInput(ctl *rexclient.Control, b rexclient.Block, detach chan<- struct{}) {
 	var (
 		mu    sync.Mutex
@@ -310,10 +271,8 @@ func rexForwardInput(ctl *rexclient.Control, b rexclient.Block, detach chan<- st
 	}
 }
 
-// rexTailWait is how long a tail waits for the read that completes it.
 const rexTailWait = 50 * time.Millisecond
 
-// rexTail is how many bytes at the end of data wait for the next read.
 func rexTail(data []byte) int {
 	seq := rexclient.DetachSequence
 	for k := min(len(data), len(seq)-1); k >= 2; k-- {
@@ -321,8 +280,6 @@ func rexTail(data []byte) int {
 			return k
 		}
 	}
-	// A legacy mouse report is six bytes, ESC [ M and three raw bytes. A
-	// whole one at the end is complete. The start of one waits.
 	x10 := []byte("\x1b[M")
 	if len(data) >= 6 && bytes.Equal(data[len(data)-6:len(data)-3], x10) {
 		return 0
@@ -345,9 +302,6 @@ func rexTail(data []byte) int {
 	return 0
 }
 
-// rexSend types data into the block. Rex takes typed input as text, so a
-// legacy mouse report whose raw bytes are not text, past column 95, goes as a
-// mouse event, which the block encodes again for its program.
 func rexSend(ctl *rexclient.Control, b rexclient.Block, data []byte) {
 	start := 0
 	for i := 0; ; i += 3 {
@@ -369,8 +323,6 @@ func rexSend(ctl *rexclient.Control, b rexclient.Block, data []byte) {
 	}
 }
 
-// rexMouse sends a legacy mouse report's button code cb at cell x, y as a
-// Rex mouse or wheel event.
 func rexMouse(ctl *rexclient.Control, b rexclient.Block, cb, x, y int) {
 	var mods []string
 	for bit, name := range []string{"shift", "alt", "ctrl"} {

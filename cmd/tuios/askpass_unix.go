@@ -11,11 +11,6 @@ import (
 	"golang.org/x/term"
 )
 
-// foregroundTerminal opens the controlling terminal when the program that
-// ran this one, ssh, is in its foreground job. A background child of an
-// agent may still hold the terminal, and reading it would take the agent's
-// keys, so it does not count. Whether the foreground job is a person's or
-// an agent's, the daemon says from the pane (runAsAskpass).
 func foregroundTerminal() (*os.File, bool) {
 	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	if err != nil {
@@ -30,9 +25,6 @@ func foregroundTerminal() (*os.File, bool) {
 	return tty, true
 }
 
-// readHidden reads one line from tty with echo off. A signal while it reads,
-// such as ctrl+c, puts echo back before the program ends, as ssh's own
-// prompt does, so the terminal is not left silent.
 func readHidden(tty *os.File) ([]byte, error) {
 	fd := int(tty.Fd())
 	state, err := term.GetState(fd)

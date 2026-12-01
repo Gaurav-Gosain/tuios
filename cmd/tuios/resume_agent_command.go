@@ -11,7 +11,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// resumeAgentResult is the resume-agent result the CLI prints.
 type resumeAgentResult struct {
 	WindowID       string `json:"window_id"`
 	Harness        string `json:"harness"`
@@ -44,7 +43,6 @@ func runResumeAgent(sessionName, windowTarget string, dryRun, jsonOutput bool) e
 	return printResumeAgent(os.Stdout, raw)
 }
 
-// printResumeAgent says what was typed, or with a dry run what would be.
 func printResumeAgent(w io.Writer, raw json.RawMessage) error {
 	var res resumeAgentResult
 	if err := jsonx.Unmarshal(raw, &res); err != nil {
@@ -54,8 +52,6 @@ func printResumeAgent(w io.Writer, raw json.RawMessage) error {
 	case !res.Typed:
 		fmt.Fprintln(w, res.Command)
 	case res.AgentSessionID == "":
-		// A program that reported its own command (OSC 7577): no harness,
-		// no conversation.
 		fmt.Fprintf(w, "Resumed the program in %s: %s\n", shortWindowID(res.WindowID), res.Command)
 	default:
 		what := "conversation " + plainLine(res.AgentSessionID)
@@ -70,7 +66,6 @@ func printResumeAgent(w io.Writer, raw json.RawMessage) error {
 	return nil
 }
 
-// newResumeAgentCommand is `tuios resume-agent`.
 func newResumeAgentCommand() *cobra.Command {
 	var sessionName, windowTarget string
 	var dryRun, jsonOutput bool

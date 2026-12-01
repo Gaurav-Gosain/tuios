@@ -27,15 +27,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
-// tuios plugins: the plugins tuios runs, native (tuios-plugin.toml) and herdr
-// (herdr-plugin.toml). docs/PLUGINS.md is the contract. See internal/herdrplugin for
-// where plugins are found and internal/session/plugin_host.go for what runs.
-//
-// list and info read the files and need no daemon. enable, disable, link and
-// unlink change [plugins] in config.toml. With a daemon running they go
-// through the daemon, which applies the change at once and refuses it from a
-// pane. run, open and log need the daemon.
-
 func newPluginsCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "plugins",
@@ -58,31 +49,20 @@ You must run install, update, uninstall, approve, enable, disable, link, unlink 
 	return cmd
 }
 
-// pluginsConfigPath is config.toml.
 func pluginsConfigPath() (string, error) {
 	return config.GetConfigPath()
 }
 
-// discoverPlugins lists the plugins as config.toml says.
 func discoverPlugins() ([]herdrplugin.Entry, string, error) {
 	return procsetup.Plugins()
 }
 
-// inPane reports whether this command runs inside a tuios pane.
 func inPane() bool {
 	return os.Getenv(envvars.PaneID) != "" || os.Getenv(envvars.WindowID) != ""
 }
 
-// confirmToken is the token of the person's Yes to this command's change,
-// asked for from a pane by paneConfirm. pluginCall passes it to the daemon.
 var confirmToken string
 
-// paneConfirm asks the person whether this command may make its change,
-// when it runs inside a tuios pane. The daemon shows a dialog at the
-// attached clients, with the plugin as the daemon reads it from id or the
-// folder path, and only a key the person presses there answers it
-// (internal/session/plugin_confirm.go). Outside a pane it asks nothing.
-// The error says what happened and what to do.
 func paneConfirm(change, id, path, source string) error {
 	if !inPane() {
 		return nil
@@ -106,8 +86,6 @@ func paneConfirm(change, id, path, source string) error {
 	raw, err := client.CallWithTimeout("plugin-confirm", params, session.PluginConfirmWait+15*time.Second)
 	var refused *session.VerbCallError
 	if errors.As(err, &refused) && refused.Code == session.ErrVerbForbidden {
-		// The daemon's refusal says what happened and what to do.
-		// The error printer adds the full stop.
 		return errors.New(strings.TrimSuffix(refused.Message, "."))
 	}
 	if err != nil {
@@ -124,13 +102,10 @@ func paneConfirm(change, id, path, source string) error {
 	return nil
 }
 
-// errFromPane is the refusal of a trust change from inside a pane.
 func errFromPane(what string) error {
 	return errfmt.Errorf("tuios plugins %s is for the person, and this command runs inside a tuios pane. Nothing was changed. Run it from a terminal outside tuios", what)
 }
 
-// pluginCall sends one plugin method to the daemon's herdr socket. ok is
-// false when no daemon runs.
 func pluginCall(method string, params map[string]any, timeout time.Duration) (map[string]any, bool, error) {
 	path, err := herdrSocketPath()
 	if err != nil {
@@ -153,7 +128,6 @@ func pluginCall(method string, params map[string]any, timeout time.Duration) (ma
 	return result, true, nil
 }
 
-// needDaemon is pluginCall for a method that has no meaning without one.
 func needDaemon(method string, params map[string]any, timeout time.Duration) (map[string]any, error) {
 	res, running, err := pluginCall(method, params, timeout)
 	if err != nil {
@@ -498,8 +472,6 @@ func newPluginsBuildCommand() *cobra.Command {
 	}
 }
 
-// buildEnv drops the variables herdr drops for a build: the ones that name
-// a server, a pane or a plugin.
 func buildEnv(env []string) []string {
 	out := env[:0:0]
 	for _, kv := range env {
@@ -653,8 +625,6 @@ func newPluginsLogCommand() *cobra.Command {
 	return cmd
 }
 
-// pluginConfigDir makes and returns a plugin's HERDR_PLUGIN_CONFIG_DIR, for
-// herdr plugin config-dir.
 func pluginConfigDir(id string) (string, error) {
 	n, ok := herdrplugin.NormalizeID(id)
 	if !ok {
