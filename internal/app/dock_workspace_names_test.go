@@ -35,7 +35,7 @@ func chipOS(t *testing.T) *OS {
 func TestWorkspaceChipWidthFollowsItsLabel(t *testing.T) {
 	m := chipOS(t)
 	for _, tab := range m.buildDockWorkspaceTabs() {
-		drawn := lipgloss.Width(workspacePill(tab.Label, tab.Active, false, &config.DockTabsConfig{}, theme.UI(), dockCapsOf(&config.Global), nil))
+		drawn := lipgloss.Width(workspacePill(tab.Label, tab.Active, false, &config.DockTabsConfig{}, theme.UI(), dockCapsOf(&config.Global), nil, nil))
 		if drawn != tab.Width {
 			t.Errorf("workspace %d's chip draws %d cells but claims %d", tab.Workspace, drawn, tab.Width)
 		}
@@ -43,8 +43,8 @@ func TestWorkspaceChipWidthFollowsItsLabel(t *testing.T) {
 			t.Errorf("workspace %d's recorded width %d is not its label's %d",
 				tab.Workspace, tab.Width, workspacePillWidth(tab.Label, &config.Global))
 		}
-		if a, b := lipgloss.Width(workspacePill(tab.Label, true, false, &config.DockTabsConfig{}, theme.UI(), dockCapsOf(&config.Global), nil)),
-			lipgloss.Width(workspacePill(tab.Label, false, false, &config.DockTabsConfig{}, theme.UI(), dockCapsOf(&config.Global), nil)); a != b {
+		if a, b := lipgloss.Width(workspacePill(tab.Label, true, false, &config.DockTabsConfig{}, theme.UI(), dockCapsOf(&config.Global), nil, nil)),
+			lipgloss.Width(workspacePill(tab.Label, false, false, &config.DockTabsConfig{}, theme.UI(), dockCapsOf(&config.Global), nil, nil)); a != b {
 			t.Errorf("workspace %d measures %d active and %d inactive", tab.Workspace, a, b)
 		}
 	}

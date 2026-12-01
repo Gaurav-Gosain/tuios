@@ -245,6 +245,11 @@ var fileKeys = []FileKey{
 	dockLookKey("dock.tabs.zoom_marker"),
 	dockLookKey("dock.tabs.show_add"),
 	dockLookKey("dock.tabs.attention_fg"),
+	dockLookKey("dock.tabs.attention_bg"),
+	dockLookKey("dock.tabs.working_fg"),
+	dockLookKey("dock.tabs.working_bg"),
+	dockLookKey("dock.tabs.done_fg"),
+	dockLookKey("dock.tabs.done_bg"),
 	dockLookKey("dock.tabs.bell_marker"),
 	dockLookKey("dock.tabs.activity_marker"),
 

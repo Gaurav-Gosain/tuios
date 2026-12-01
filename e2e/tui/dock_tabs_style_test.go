@@ -321,6 +321,62 @@ func TestDockTabAttentionInk(t *testing.T) {
 	saveArtifact(t, term, artifactDir(t), "attention")
 }
 
+// TestDockTabStateColours: [dock.tabs] working_bg, done_bg and attention_bg
+// draw the ground of the tab of a workspace out of view by what its agent
+// does: at work, finished a turn nobody looked at, or waiting for a person.
+// The state is set the way a pane's shim sets it, through set-agent-state.
+//
+// How this could pass wrongly: each ground is one no default draws, read off
+// the tab's own cells; none may show before a state is set, and each state
+// must replace the ground of the one before it.
+func TestDockTabStateColours(t *testing.T) {
+	base := t.TempDir()
+	writeConfig(t, base, "[dock.tabs]\nworking_bg = \"#ffff00\"\ndone_bg = \"#0000ff\"\nattention_bg = \"#ff0000\"\n")
+	term := startIn(t, base, startOpts{cols: 120, rows: 30, args: []string{"new", "e2e"}, env: []string{"COLORTERM=truecolor"}})
+	killDaemon(t, base)
+	waitBoot(t, term)
+	newWindow(t, term)
+	renameWindow(t, term, "AGENTPANE")
+	sendKeys(t, term, tuitest.Ctrl('b'), "w", "2")
+	waitDockWorkspace(t, term, 2)
+	newWindow(t, term)
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return strings.Contains(dockRow(s), "2:1") }, uiTimeout); err != nil {
+		t.Fatalf("workspace 2 never got its window: %v\n%s", err, term.Snapshot())
+	}
+	ground := func(r, g, b uint8) func(tuitest.Screen) bool {
+		return func(s tuitest.Screen) bool {
+			col := pillColumn(dockRow(s), " 1 ")
+			if col < 0 {
+				return false
+			}
+			c := s.Cell(col+1, dockRowIndex(s))
+			return c.Bg.Kind == tuitest.ColorRGB && c.Bg.R == r && c.Bg.G == g && c.Bg.B == b
+		}
+	}
+	steps := []struct {
+		state, key string
+		want       func(tuitest.Screen) bool
+	}{
+		{"working", "working_bg", ground(0xff, 0xff, 0)},
+		{"done", "done_bg", ground(0, 0, 0xff)},
+		{"needs_input", "attention_bg", ground(0xff, 0, 0)},
+	}
+	for _, step := range steps {
+		if step.want(term.Screen()) {
+			t.Fatalf("tab 1 wore %s before its pane was %s\n%s", step.key, step.state, term.SnapshotStyled())
+		}
+	}
+	for _, step := range steps {
+		if out, err := tuiosCLI(t, base, "set-agent-state", step.state, "-s", "e2e", "-w", "AGENTPANE"); err != nil {
+			t.Fatalf("set-agent-state %s failed: %v\n%s", step.state, err, out)
+		}
+		if err := term.WaitFor(step.want, uiTimeout); err != nil {
+			t.Fatalf("tab 1 never took %s while its pane was %s: %v\n%s", step.key, step.state, err, term.SnapshotStyled())
+		}
+		saveArtifact(t, term, artifactDir(t), step.state)
+	}
+}
+
 // TestDockTabsCapsAndColours: [dock.tabs] caps puts rounded ends on flat tabs,
 // each drawn in its own tab's ground; the pill style takes the [dock.tabs]
 // colours; and active_underline says whether the current tab is underlined,

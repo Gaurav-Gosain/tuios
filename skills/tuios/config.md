@@ -328,6 +328,9 @@ its terminal for its colours again.
 
 `[dock.tabs]` `attention_fg`, `bell_marker` and `activity_marker` mark a
 workspace out of view whose pane waits for a person, rang the bell or printed.
+`attention_bg`, `working_fg`, `working_bg`, `done_fg` and `done_bg` colour
+such a tab by its agent's state: waiting, then at work, then finished a turn
+the person has not looked at.
 
 `appearance.border_focused_gradient = "#33ccff #00ff99"` draws the focused
 border as a static gradient, in the direction `border_gradient_angle` gives

@@ -24,13 +24,16 @@ func dockStripArrowFg(pal overlay.Palette) color.Color {
 	return theme.Readable(pal.FgDim, pal.Canvas)
 }
 
-func workspacePill(label string, active, dragged bool, t *config.DockTabsConfig, pal overlay.Palette, caps dockCaps, ink color.Color) string {
+func workspacePill(label string, active, dragged bool, t *config.DockTabsConfig, pal overlay.Palette, caps dockCaps, ink, stateGround color.Color) string {
 	fg, ground := tabColor(t.InactiveFg, &pal), tabColor(t.InactiveBg, &pal)
 	if active {
 		fg, ground = tabColor(t.ActiveFg, &pal), tabColor(t.ActiveBg, &pal)
 	}
 	if ground == nil {
 		ground = pal.Panel
+	}
+	if stateGround != nil {
+		fg, ground = nil, stateGround
 	}
 	if fg == nil {
 		fg = workspacePillFg(active, pal, ground)
@@ -69,16 +72,19 @@ func tabColor(s string, pal *overlay.Palette) color.Color {
 	return theme.ConfigColorOn(s, pal)
 }
 
-func flatWorkspaceTab(label string, active, dragged bool, t *config.DockTabsConfig, pal overlay.Palette, caps dockCaps, ink color.Color) string {
-	tab, ground := flatTabBody(label, active, dragged, t, pal, ink)
+func flatWorkspaceTab(label string, active, dragged bool, t *config.DockTabsConfig, pal overlay.Palette, caps dockCaps, ink, stateGround color.Color) string {
+	tab, ground := flatTabBody(label, active, dragged, t, pal, ink, stateGround)
 	if !t.Caps {
 		return tab
 	}
 	return capTab(tab, ground, caps)
 }
 
-func flatTabBody(label string, active, dragged bool, t *config.DockTabsConfig, pal overlay.Palette, ink color.Color) (string, color.Color) {
+func flatTabBody(label string, active, dragged bool, t *config.DockTabsConfig, pal overlay.Palette, ink, stateGround color.Color) (string, color.Color) {
 	fg, bg, bold := tabColor(t.InactiveFg, &pal), tabColor(t.InactiveBg, &pal), t.InactiveBold
+	if stateGround != nil {
+		fg, bg = nil, stateGround
+	}
 	if ink != nil {
 		fg = ink
 	}
@@ -141,15 +147,27 @@ func dockTabGapText(t *config.DockTabsConfig, pal overlay.Palette) string {
 	return t.Separator
 }
 
-func dockTab(t *config.DockTabsConfig, label string, active, dragged, attention bool, pal overlay.Palette, caps dockCaps) string {
-	var ink color.Color
-	if attention && !active {
-		ink = tabColor(t.AttentionFg, &pal)
+func dockTab(t *config.DockTabsConfig, label string, active, dragged bool, state dockTabState, pal overlay.Palette, caps dockCaps) string {
+	var ink, ground color.Color
+	if !active {
+		ink, ground = dockTabStateColors(t, state, &pal)
 	}
 	if t.Flat() {
-		return flatWorkspaceTab(label, active, dragged, t, pal, caps, ink)
+		return flatWorkspaceTab(label, active, dragged, t, pal, caps, ink, ground)
 	}
-	return workspacePill(label, active, dragged, t, pal, caps, ink)
+	return workspacePill(label, active, dragged, t, pal, caps, ink, ground)
+}
+
+func dockTabStateColors(t *config.DockTabsConfig, state dockTabState, pal *overlay.Palette) (ink, ground color.Color) {
+	switch state {
+	case dockTabAttention:
+		return tabColor(t.AttentionFg, pal), tabColor(t.AttentionBg, pal)
+	case dockTabWorking:
+		return tabColor(t.WorkingFg, pal), tabColor(t.WorkingBg, pal)
+	case dockTabDone:
+		return tabColor(t.DoneFg, pal), tabColor(t.DoneBg, pal)
+	}
+	return nil, nil
 }
 
 type dockCaps struct{ Left, Right string }
@@ -274,7 +292,7 @@ func drawDockWorkspaceStrip(k *dockStripKey) dockStripDrawn {
 			b.WriteString(gapText)
 			x, drawn = x+t.Gap, drawn+t.Gap
 		}
-		b.WriteString(dockTab(style, t.Label, t.Active, t.Dragged, t.Attention, pal, l.caps))
+		b.WriteString(dockTab(style, t.Label, t.Active, t.Dragged, t.State, pal, l.caps))
 		d.hits = append(d.hits, dockWorkspaceHit{X0: x, X1: x + t.Width, Workspace: t.Workspace})
 		x, drawn = x+t.Width, drawn+t.Width
 	}
@@ -290,7 +308,7 @@ func drawDockWorkspaceStrip(k *dockStripKey) dockStripDrawn {
 			b.WriteString(gapText)
 			x += l.add.Gap
 		}
-		b.WriteString(dockTab(style, l.add.Label, false, false, false, pal, l.caps))
+		b.WriteString(dockTab(style, l.add.Label, false, false, dockTabQuiet, pal, l.caps))
 		d.hits = append(d.hits, dockWorkspaceHit{X0: x, X1: x + l.add.Width, Workspace: 0})
 	}
 	d.text = b.String()

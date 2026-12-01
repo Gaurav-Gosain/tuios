@@ -60,8 +60,17 @@ type dockWorkspaceTab struct {
 	Width     int
 	Gap       int
 	Add       bool
-	Attention bool
+	State     dockTabState
 }
+
+type dockTabState uint8
+
+const (
+	dockTabQuiet dockTabState = iota
+	dockTabAttention
+	dockTabWorking
+	dockTabDone
+)
 
 type dockWorkspaceHit struct {
 	X0, X1, Y, Workspace int
@@ -263,7 +272,7 @@ func (m *OS) buildDockWorkspaceTabs() []dockWorkspaceTab {
 			Dragged:   m.dockWorkspaceDrag.Dragging && n == m.dockWorkspaceDrag.Workspace,
 			Width:     m.dockTabWidth(&style, label),
 			Gap:       gap,
-			Attention: style.AttentionFg != "" && n != m.dockWorkspace() && m.workspaceWantsAttention(n),
+			State:     m.workspaceTabState(&style, n),
 		})
 	}
 	flat := style.Flat()

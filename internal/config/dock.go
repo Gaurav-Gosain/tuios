@@ -189,6 +189,16 @@ type DockTabsConfig struct {
 	// for a person: an agent that asks for input or stopped on an error. A
 	// colour value; empty leaves the tab's ink alone.
 	AttentionFg string `toml:"attention_fg,omitempty"`
+	// AttentionBg is the ground of that tab. WorkingFg and WorkingBg colour
+	// the tab of a workspace while an agent on it works, and DoneFg and
+	// DoneBg while an agent on it finished a turn you have not looked at.
+	// A tab shows one state: waiting, then working, then done. Colour
+	// values; empty leaves that part of the tab alone.
+	AttentionBg string `toml:"attention_bg,omitempty"`
+	WorkingFg   string `toml:"working_fg,omitempty"`
+	WorkingBg   string `toml:"working_bg,omitempty"`
+	DoneFg      string `toml:"done_fg,omitempty"`
+	DoneBg      string `toml:"done_bg,omitempty"`
 	// BellMarker is put after the label of a workspace whose pane rang the
 	// bell since you last looked at it, and ActivityMarker after one whose
 	// pane printed. Empty draws none, and tuios then keeps no record of it.
@@ -531,7 +541,9 @@ func validateDock(cfg *UserConfig, result *ValidationResult) {
 	validateDockColors(result, "dock.tabs", map[string]string{
 		"separator_fg": t.SeparatorFg, "active_fg": t.ActiveFg, "active_bg": t.ActiveBg,
 		"inactive_fg": t.InactiveFg, "inactive_bg": t.InactiveBg,
-		"attention_fg": t.AttentionFg,
+		"attention_fg": t.AttentionFg, "attention_bg": t.AttentionBg,
+		"working_fg": t.WorkingFg, "working_bg": t.WorkingBg,
+		"done_fg": t.DoneFg, "done_bg": t.DoneBg,
 	})
 	validateDockColors(result, "dock.session", map[string]string{
 		"fg": cfg.Dock.Session.Fg, "bg": cfg.Dock.Session.Bg,

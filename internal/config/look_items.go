@@ -76,6 +76,11 @@ var lookFileKeys = map[string]lookFileKey{
 	"dock.tabs.zoom_marker":     tabMarkKey("What {zoom} shows on the tab of the current workspace while a pane in it is zoomed"),
 	"dock.tabs.show_add":        {Type: OptionBool, Description: "Keep the + tab in the flat style", Default: "false"},
 	"dock.tabs.attention_fg":    tabColourKey("Text colour of the tab of a workspace with a pane that waits for you"),
+	"dock.tabs.attention_bg":    tabColourKey("Background colour of the tab of a workspace with a pane that waits for you"),
+	"dock.tabs.working_fg":      tabColourKey("Text colour of the tab of a workspace with an agent at work"),
+	"dock.tabs.working_bg":      tabColourKey("Background colour of the tab of a workspace with an agent at work"),
+	"dock.tabs.done_fg":         tabColourKey("Text colour of the tab of a workspace with an agent that finished a turn you have not looked at"),
+	"dock.tabs.done_bg":         tabColourKey("Background colour of the tab of a workspace with an agent that finished a turn you have not looked at"),
 	"dock.tabs.bell_marker":     tabMarkKey("Text after the label of a workspace whose pane rang the bell. Empty shows none."),
 	"dock.tabs.activity_marker": tabMarkKey("Text after the label of a workspace whose pane printed since you looked. Empty shows none."),
 }

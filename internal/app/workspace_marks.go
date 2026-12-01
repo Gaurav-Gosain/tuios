@@ -67,13 +67,28 @@ func (m *OS) workspaceMarks(tabs *config.DockTabsConfig, n int) string {
 	return out
 }
 
-func (m *OS) workspaceWantsAttention(n int) bool {
+func (m *OS) workspaceTabState(tabs *config.DockTabsConfig, n int) dockTabState {
+	attention := tabs.AttentionFg != "" || tabs.AttentionBg != ""
+	working := tabs.WorkingFg != "" || tabs.WorkingBg != ""
+	done := tabs.DoneFg != "" || tabs.DoneBg != ""
+	if n == m.dockWorkspace() || (!attention && !working && !done) {
+		return dockTabQuiet
+	}
+	state := dockTabQuiet
 	for _, w := range m.Windows {
-		if w.Workspace == n && sidebarAttention(m.windowMarkState(w)) {
-			return true
+		if w.Workspace != n {
+			continue
+		}
+		switch s := m.windowMarkState(w); {
+		case attention && sidebarAttention(s):
+			return dockTabAttention
+		case working && s == string(session.AgentStateWorking):
+			state = dockTabWorking
+		case done && s == string(session.AgentStateDone) && state == dockTabQuiet:
+			state = dockTabDone
 		}
 	}
-	return false
+	return state
 }
 
 // PaneMarkMsg is the daemon's push that a pane this client does not stream

@@ -2447,6 +2447,29 @@ activity_marker = "#"         # after the label when a pane on it printed
   An older daemon does not report a pane on another workspace, so its tab
   gets no bell or activity mark.
 
+#### Tab colours by agent state
+
+Six keys colour the tab of a workspace you are not looking at by what the
+agent on it does, in the pill style and the flat style:
+
+```toml
+[dock.tabs]
+attention_fg = "#ffffff"   # an agent asks for input or stopped on an error
+attention_bg = "#d7263d"
+working_bg   = "#f2c14e"   # an agent works
+done_bg      = "#4e8cf2"   # an agent finished a turn you have not looked at
+```
+
+- Each state has a `_fg` key for the tab's ink and a `_bg` key for its
+  ground: `attention_fg` and `attention_bg`, `working_fg` and `working_bg`,
+  `done_fg` and `done_bg`. Each takes any [colour value](#colour-values).
+- A tab shows one state. Waiting comes first, then working, then done.
+- With only the `_bg` key of a state set, tuios picks an ink that reads on
+  that ground.
+- A `done` tab goes back to its own colours once you look at the workspace.
+- The current workspace's tab never carries them.
+- With every key of a state empty, tuios draws nothing for that state.
+
 `examples/dock/README.md` is the full contract and five working recipes.
 
 ## Show or hide the rail in every session

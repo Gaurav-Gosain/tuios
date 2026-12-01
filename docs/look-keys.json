@@ -887,6 +887,13 @@
       "max_bytes": 32
     },
     {
+      "path": "dock.tabs.attention_bg",
+      "type": "string",
+      "description": "Background colour of the tab of a workspace with a pane that waits for you",
+      "default": "",
+      "color": true
+    },
+    {
       "path": "dock.tabs.attention_fg",
       "type": "string",
       "description": "Text colour of the tab of a workspace with a pane that waits for you",
@@ -905,6 +912,20 @@
       "type": "bool",
       "description": "Draw rounded ends on each flat tab, in the colour of the tab",
       "default": "false"
+    },
+    {
+      "path": "dock.tabs.done_bg",
+      "type": "string",
+      "description": "Background colour of the tab of a workspace with an agent that finished a turn you have not looked at",
+      "default": "",
+      "color": true
+    },
+    {
+      "path": "dock.tabs.done_fg",
+      "type": "string",
+      "description": "Text colour of the tab of a workspace with an agent that finished a turn you have not looked at",
+      "default": "",
+      "color": true
     },
     {
       "path": "dock.tabs.inactive_bg",
@@ -965,6 +986,20 @@
         "flat"
       ],
       "max_bytes": 32
+    },
+    {
+      "path": "dock.tabs.working_bg",
+      "type": "string",
+      "description": "Background colour of the tab of a workspace with an agent at work",
+      "default": "",
+      "color": true
+    },
+    {
+      "path": "dock.tabs.working_fg",
+      "type": "string",
+      "description": "Text colour of the tab of a workspace with an agent at work",
+      "default": "",
+      "color": true
     },
     {
       "path": "dock.tabs.zoom_marker",

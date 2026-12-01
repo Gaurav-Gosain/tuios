@@ -656,6 +656,11 @@ The description of a table names its keys.
 | <a id="dock.tabs.zoom_marker"></a>`dock.tabs.zoom_marker` | string | empty | What {zoom} shows on the tab of the current workspace while a pane in it is zoomed. A look can set it. |
 | <a id="dock.tabs.show_add"></a>`dock.tabs.show_add` | bool | `false` | Keep the + tab in the flat style. A look can set it. |
 | <a id="dock.tabs.attention_fg"></a>`dock.tabs.attention_fg` | string | empty | Text colour of the tab of a workspace with a pane that waits for you. A look can set it. |
+| <a id="dock.tabs.attention_bg"></a>`dock.tabs.attention_bg` | string | empty | Background colour of the tab of a workspace with a pane that waits for you. A look can set it. |
+| <a id="dock.tabs.working_fg"></a>`dock.tabs.working_fg` | string | empty | Text colour of the tab of a workspace with an agent at work. A look can set it. |
+| <a id="dock.tabs.working_bg"></a>`dock.tabs.working_bg` | string | empty | Background colour of the tab of a workspace with an agent at work. A look can set it. |
+| <a id="dock.tabs.done_fg"></a>`dock.tabs.done_fg` | string | empty | Text colour of the tab of a workspace with an agent that finished a turn you have not looked at. A look can set it. |
+| <a id="dock.tabs.done_bg"></a>`dock.tabs.done_bg` | string | empty | Background colour of the tab of a workspace with an agent that finished a turn you have not looked at. A look can set it. |
 | <a id="dock.tabs.bell_marker"></a>`dock.tabs.bell_marker` | string | empty | Text after the label of a workspace whose pane rang the bell. Empty shows none. A look can set it. |
 | <a id="dock.tabs.activity_marker"></a>`dock.tabs.activity_marker` | string | empty | Text after the label of a workspace whose pane printed since you looked. Empty shows none. A look can set it. |
 

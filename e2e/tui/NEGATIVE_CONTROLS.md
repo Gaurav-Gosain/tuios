@@ -7872,6 +7872,21 @@ Run on 2026-10-17.
 The fixed build passes `TestDockTabsFlatStripTwoWorkspaces`,
 `TestDockTabAttentionInk`, the other `TestDockTabs*` and `TestIdleCostStaysLow`.
 
+## Workspace tab colours by agent state
+
+`TestDockTabStateColours` sets `working`, `done` and `needs_input` in turn on
+a pane of workspace 1 while workspace 2 is in view, and requires the ground of
+tab 1 to be `working_bg`, then `done_bg`, then `attention_bg`.
+
+Run on 2026-12-01.
+
+| Bug | Fix removed | How | Tests that fail | Verdict |
+|---|---|---|---|---|
+| The tab ignored the agent's state | yes | `dockTab` takes only the attention ink, as before the keys existed | `TestDockTabStateColours` ("tab 1 never took working_bg while its pane was working") | **caught** |
+
+The fixed build passes `TestDockTabStateColours`, `TestDockTabAttentionInk`
+and the other `TestDockTabs*`.
+
 ## The ZOOM notice stays after unzoom
 
 `TestZoomToggle` now requires the dock's ZOOM notice after each zoom, and
