@@ -1069,6 +1069,7 @@ The template itself is a JSON file in the directory 'tuios layout dir' prints.`,
 
 	rootCmd.AddGroup(&cobra.Group{ID: groupGettingStarted, Title: "getting started"})
 	rootCmd.AddCommand(newTutorCommand())
+	rootCmd.AddCommand(newThanksCommand())
 
 	addExplorers(rootCmd)
 	rejectUnknownSubcommands(rootCmd)

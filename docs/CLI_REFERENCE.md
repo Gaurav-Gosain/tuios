@@ -9,6 +9,7 @@ This document provides a complete reference for TUIOS command-line interface.
 - [Usage](#usage)
 - [Commands](#commands)
   - [tuios tutor](#tuios-tutor)
+  - [tuios thanks](#tuios-thanks)
   - [Root Command](#root-command)
   - [Theming](#theming)
     - [Looks: tuios look](#looks-tuios-look)
@@ -157,6 +158,17 @@ Below 60x16 the tutor asks for a bigger window and keeps your place.
 
 Run inside a tuios pane, the outer tuios takes `ctrl+b`. Press `ctrl+b`
 then `enter` to give every key to the tutor. `F12` gives the keys back.
+
+### `tuios thanks`
+
+Show how to support tuios. The command prints two lines and exits. It needs
+no daemon, no flags and no network.
+
+```bash
+$ tuios thanks
+tuios is free and built in the open.
+Support it: https://ko-fi.com/gauravgosain
+```
 
 ### Root Command
 
