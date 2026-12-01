@@ -136,6 +136,14 @@ func dockRun() int {
 		fmt.Fprintln(os.Stderr, "tuios-ci dock: tuios runs this on a focus. It needs TUIOS_PLUGIN_STATE_DIR.")
 		return 2
 	}
+	lock, err := os.OpenFile(filepath.Join(stateDir(), "dock.lock"), os.O_RDWR|os.O_CREATE, 0o600)
+	if err == nil {
+		defer lock.Close()
+		hold(lock)
+	}
+	if !newestFocus() {
+		return 0
+	}
 	f := focusOfFolder()
 	writeFocus(f)
 	if f.Repo == "" {
@@ -170,6 +178,21 @@ func dockRun() int {
 		cell("")
 	}
 	return 0
+}
+
+func newestFocus() bool {
+	seq, err := strconv.ParseUint(os.Getenv("TUIOS_PLUGIN_EVENT_SEQ"), 10, 64)
+	if err != nil || seq == 0 {
+		return true
+	}
+	path := filepath.Join(stateDir(), "dock-seq")
+	if b, err := os.ReadFile(path); err == nil {
+		if last, err := strconv.ParseUint(strings.TrimSpace(string(b)), 10, 64); err == nil && seq <= last {
+			return false
+		}
+	}
+	_ = os.WriteFile(path, []byte(strconv.FormatUint(seq, 10)+"\n"), 0o600)
+	return true
 }
 
 // buildOf is the build of one commit, and whether GitHub's answer changed

@@ -14,6 +14,10 @@ func take(f *os.File) bool {
 	return syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil
 }
 
+func hold(f *os.File) {
+	_ = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
+}
+
 // held says a process holds the lock of f.
 func held(f *os.File) bool {
 	if syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB) == nil {

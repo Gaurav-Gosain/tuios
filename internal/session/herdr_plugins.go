@@ -482,7 +482,7 @@ func (d *Daemon) herdrPluginActionInvoke(cs *connState, params json.RawMessage) 
 		}
 	}
 	ctx = ctx.merge(in.Context)
-	log, perr := d.plugins.run(e.Plugin, a.ID, "", a.Command, ctx, "", herdrplugin.DefaultTimeout)
+	log, perr := d.plugins.run(e.Plugin, a.ID, "", a.Command, ctx, "", 0, herdrplugin.DefaultTimeout)
 	if perr != nil {
 		return nil, fromPluginErr(perr)
 	}

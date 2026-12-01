@@ -5,8 +5,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -41,6 +43,7 @@ type pluginHost struct {
 	uiCount    map[string]int
 	uiStart    time.Time
 	fresh      *herdrTranslator
+	eventSeq   atomic.Uint64
 }
 
 type pluginPane struct {
@@ -239,14 +242,14 @@ func (h *pluginHost) runStartups() {
 			if e.Plugin.Supported(s.Platforms, "startup") != nil {
 				continue
 			}
-			if _, perr := h.run(e.Plugin, "", "startup", s.Command, ctx, "", 0); perr != nil {
+			if _, perr := h.run(e.Plugin, "", "startup", s.Command, ctx, "", 0, 0); perr != nil {
 				log.Printf("[PLUGINS] startup of %s did not start: %s", e.ID, perr.Msg)
 			}
 		}
 	}
 }
 
-func (h *pluginHost) run(p *herdrplugin.Plugin, actionID, event string, argv []string, ctx pluginContext, eventJSON string, timeout time.Duration) (herdrplugin.LogEntry, *herdrplugin.Error) {
+func (h *pluginHost) run(p *herdrplugin.Plugin, actionID, event string, argv []string, ctx pluginContext, eventJSON string, seq uint64, timeout time.Duration) (herdrplugin.LogEntry, *herdrplugin.Error) {
 	dirs := h.pluginDirs()
 	if err := dirs.EnsureUserDirs(p.PluginID); err != nil {
 		return herdrplugin.LogEntry{}, &herdrplugin.Error{Code: "plugin_user_dir_create_failed", Msg: err.Error()}
@@ -261,6 +264,9 @@ func (h *pluginHost) run(p *herdrplugin.Plugin, actionID, event string, argv []s
 		}
 		if eventJSON != "" {
 			env = append(env, "TUIOS_PLUGIN_EVENT_JSON="+eventJSON)
+		}
+		if seq != 0 {
+			env = append(env, "TUIOS_PLUGIN_EVENT_SEQ="+strconv.FormatUint(seq, 10))
 		}
 	}
 	if actionID != "" {
@@ -375,6 +381,7 @@ func (h *pluginHost) fireHooks(e herdrEvent) {
 	var eventJSON string
 	var ctx pluginContext
 	built := false
+	seq := h.eventSeq.Add(1)
 	for _, ent := range h.entries(false) {
 		if !ent.Runnable() {
 			continue
@@ -392,7 +399,7 @@ func (h *pluginHost) fireHooks(e herdrEvent) {
 				ctx = h.d.pluginContextForEvent(e, name)
 				built = true
 			}
-			if _, perr := h.run(ent.Plugin, "", name, hook.Command, ctx, eventJSON, herdrplugin.DefaultTimeout); perr != nil {
+			if _, perr := h.run(ent.Plugin, "", name, hook.Command, ctx, eventJSON, seq, herdrplugin.DefaultTimeout); perr != nil {
 				log.Printf("[PLUGINS] the %s hook of %s did not start: %s", name, ent.ID, perr.Msg)
 			}
 		}

@@ -261,6 +261,7 @@ Every process of a tuios plugin gets these variables.
 | `TUIOS_PLUGIN_ENTRY` | The `id` of the `[[process]]`, for an action or a pane. |
 | `TUIOS_PLUGIN_EVENT` | The event that ran an `event` process, such as `pane.focused`. |
 | `TUIOS_PLUGIN_EVENT_JSON` | The event as JSON. |
+| `TUIOS_PLUGIN_EVENT_SEQ` | The number of the event. A later event has a higher number. tuios starts the run of each event at once, so two runs can end in either order. Compare the numbers to keep the newest. |
 | `TUIOS_PLUGIN_SESSION` | The session of the focused pane. `-s` takes it. |
 | `TUIOS_PLUGIN_PANE` | The focused pane. `-w` takes it. |
 | `TUIOS_PLUGIN_CWD` | The folder of the focused pane. |

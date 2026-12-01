@@ -14,6 +14,8 @@ func take(*os.File) bool { return false }
 
 func held(*os.File) bool { return false }
 
+func hold(*os.File) {}
+
 func poke(int) error { return errors.New("no watcher on Windows") }
 
 func onPoke(func()) {}

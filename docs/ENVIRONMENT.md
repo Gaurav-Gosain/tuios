@@ -132,6 +132,7 @@ tuios sets these for the process of a plugin.
 | `TUIOS_PLUGIN_ENTRY` | The entry of the plugin that runs. |
 | `TUIOS_PLUGIN_EVENT` | The name of the event a plugin was called for. |
 | `TUIOS_PLUGIN_EVENT_JSON` | The event a plugin was called for, as JSON. |
+| `TUIOS_PLUGIN_EVENT_SEQ` | The number of the event a plugin was called for. A later event has a higher number. |
 | `TUIOS_PLUGIN_ID` | The id of the plugin. |
 | `TUIOS_PLUGIN_PANE` | The pane a plugin was called for. |
 | `TUIOS_PLUGIN_ROOT` | The folder the plugin is installed in. |

@@ -173,6 +173,7 @@ var All = []Var{
 	{"TUIOS_LAYOUT", Hook, "The layout mode, for a hook.", "internal/hooks/hooks.go sets it"},
 	{"TUIOS_PLUGIN_EVENT", Plugin, "The name of the event a plugin was called for.", "internal/session/plugin_host.go sets it"},
 	{"TUIOS_PLUGIN_EVENT_JSON", Plugin, "The event a plugin was called for, as JSON.", "internal/session/plugin_host.go sets it"},
+	{"TUIOS_PLUGIN_EVENT_SEQ", Plugin, "The number of the event a plugin was called for. A later event has a higher number.", "internal/session/plugin_host.go sets it"},
 	{"TUIOS_PREV_WORKSPACE", Hook, "The workspace before a switch, for a hook.", "internal/hooks/hooks.go sets it"},
 	{"TUIOS_RAIL_HEIGHT", Hook, "The height in rows of the rail section a custom command draws.", "internal/dockengine/engine.go sets it"},
 	{"TUIOS_RAIL_SECTION", Hook, "The name of the rail section a custom command draws.", "internal/dockengine/engine.go sets it"},
