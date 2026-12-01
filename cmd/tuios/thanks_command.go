@@ -6,8 +6,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// thanksText is all that tuios thanks prints. It is a constant, so the command
-// needs no daemon, no config and no network.
 const thanksText = `tuios is free and built in the open.
 Support it: https://ko-fi.com/gauravgosain
 `
