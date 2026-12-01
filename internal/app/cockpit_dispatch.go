@@ -24,9 +24,6 @@ func (m *OS) cockpitDispatchCmd() tea.Cmd {
 		return nil
 	}
 	call, sess, host := m.inboxActCaller(), m.SessionName, m.AttachedHost
-	// The board is the project of the focused pane's folder. A client
-	// attached through a host cannot read that folder, so it names the pane
-	// and the host's daemon reads it.
 	dir, win := "", ""
 	switch {
 	case m.AttachedHost != "":
@@ -187,8 +184,6 @@ func (m *OS) CockpitDispatchMode() tea.Cmd {
 		params["agent"] = "claude"
 		if pr := m.Inbox.ck.spawnPreset; pr != nil {
 			params["agent"], params["model"], params["effort"], params["permission_mode"], params["machine"] = cmp.Or(pr.Agent, "claude"), pr.Model, pr.Effort, pr.Permission, pr.Host
-			// The board is the attached host's, and to its daemon that host
-			// is here, not a linked machine.
 			if pr.Host != "" && pr.Host == m.AttachedHost {
 				params["machine"] = ""
 			}

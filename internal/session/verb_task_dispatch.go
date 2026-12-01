@@ -122,9 +122,6 @@ func (d *Daemon) verbSetTaskDispatch(cs *connState, params json.RawMessage) (any
 	if verr != nil {
 		return nil, verr
 	}
-	// Each machine's dispatch is set on that machine. The person on a client
-	// attached here through a link is on this machine: the attach nonce it
-	// signs with is this daemon's (#2306).
 	if cs != nil && cs.viaLink && caller.by != queueByHuman {
 		return nil, newVerbError(ErrVerbForbidden, "set-task-dispatch is refused over the link: each machine's dispatch is set on that machine")
 	}

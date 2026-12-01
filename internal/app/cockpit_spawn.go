@@ -212,7 +212,6 @@ func (m *OS) spawnPlaceCmd(s *spawnSheet, start bool) tea.Cmd {
 	if s.origin != "" {
 		params["repo_url"], params["local_origin"] = s.origin, s.origin
 	}
-	// The pick is this machine's daemon's, which knows its own cards only.
 	if c := s.card; c != nil && c.host == "" {
 		params["task"], params["task_session"] = c.id, c.session
 	}
@@ -1324,9 +1323,6 @@ func (m *OS) spawnStart() tea.Cmd {
 		if s.folder != "" {
 			params["cwd"] = s.folder
 		}
-		// The attached session is on the attached machine. A client attached
-		// through a host names it only to that host: this machine has no
-		// session of that name to start in.
 		if (m.AttachedHost == "" || host == m.AttachedHost) && m.SessionName != "" {
 			params["session"] = m.SessionName
 		}

@@ -73,7 +73,6 @@ func TestTheBoardShowsTheAttachedHostsCards(t *testing.T) {
 		t.Fatalf("ASSERTION: the board attached to alpha shows this machine's card\n%s", term.Snapshot())
 	}
 
-	// The list layout, with the cursor on alpha's session card.
 	if err := term.SendKeys("B"); err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +113,6 @@ func TestTheBoardShowsTheAttachedHostsCards(t *testing.T) {
 	}
 	saveCockpitFrames(t, term, "board-attached-host-moved-160x45")
 
-	// ctrl+t turns far's board on alpha to pull.
 	if err := term.SendKeys(tuitest.Ctrl('t')); err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +238,6 @@ func TestTheBoardStartsAnAgentOnTheAttachedHostsCard(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(fake, "claude"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// Every daemon of the fleet starts with this PATH, alpha's too.
 	t.Setenv("PATH", fake+string(os.PathListSeparator)+os.Getenv("PATH"))
 	f := startGlobalFleet(t)
 	if out, err := cliWithin(t, f.alpha, f.env, "task", "add", "-s", "far", "-p", "Make the far retry back off.", "Far session card"); err != nil {
