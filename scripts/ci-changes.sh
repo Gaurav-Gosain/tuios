@@ -13,7 +13,7 @@
 #     jobs that a push to main filters by path: ghostty, learn_web,
 #     clienttests, docker, nix and spec. Every other job runs in full on main;
 #   - every other event runs everything, and so does CHANGES_FULL=true (a
-#     pull request with the full-suite label).
+#     pull request with the full-suite label, or a push to a land/* branch).
 #
 # The rule is the same as e2e/tui/testselect: a path that no rule here names
 # and that is in no Go package runs everything. So do a change to a go.mod,
@@ -63,7 +63,7 @@ everything() {
 	emit
 }
 
-[ "${CHANGES_FULL:-}" != true ] || everything "the pull request has the full-suite label"
+[ "${CHANGES_FULL:-}" != true ] || everything "the full-suite label or a land/* branch"
 
 # The jobs a push to main runs only on a path match. spec also runs nightly.
 pathgated=(ghostty learn_web clienttests docker nix spec)

@@ -9,7 +9,9 @@ name: End-to-end TUI regressions
 # draft. A skipped shard shows as "skipping", never as "pass".
 on:
   push:
-    branches: [main]
+    # A push to a land/* branch runs the whole suite, as the full-suite label
+    # does on a pull request. The push to main after it finds that run.
+    branches: [main, "land/**"]
   pull_request:
     # labeled: the full-suite label starts a run of the whole suite on the
     # head (see "Choose the frame paths"). Any other label starts a run whose
@@ -40,8 +42,9 @@ concurrency:
   # A pull request's group is its ref, so a newer push cancels the run in
   # progress. Every other run (main, the nightly, a manual run) gets a group of
   # its own and is never cancelled or replaced while it waits. So does a run
-  # for a label other than full-suite, so it cancels nothing.
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && !(github.event.action == 'labeled' && github.event.label.name != 'full-suite') && github.ref || github.run_id }}
+  # for a label other than full-suite, so it cancels nothing. A land/* branch's
+  # group is its ref too.
+  group: ${{ github.workflow }}-${{ (github.event_name == 'pull_request' && !(github.event.action == 'labeled' && github.event.label.name != 'full-suite') || github.event_name == 'push' && startsWith(github.ref, 'refs/heads/land/')) && github.ref || github.run_id }}
   cancel-in-progress: true
 
 # The shard count, the lanes in each shard, and the time each lane may take.
@@ -69,7 +72,7 @@ jobs:
   # it. When it finds none, or the API fails, the shards run in full.
   tested:
     name: e2e-tui already tested
-    if: github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.skip_if_tested)
+    if: github.event_name == 'push' && !startsWith(github.ref, 'refs/heads/land/') || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.skip_if_tested)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -131,8 +134,8 @@ jobs:
           TUIOS_E2E: "1"
           GH_TOKEN: ${{ github.token }}
           E2E_SELECT_ALL: ${{ runner.temp }}/all.txt
-          # The full-suite label runs every test.
-          E2E_SELECT_FULL: ${{ contains(github.event.pull_request.labels.*.name, 'full-suite') }}
+          # The full-suite label, and a push to a land/* branch, run every test.
+          E2E_SELECT_FULL: ${{ contains(github.event.pull_request.labels.*.name, 'full-suite') || startsWith(github.ref, 'refs/heads/land/') }}
         run: |
           set -euo pipefail
           GITHUB_OUTPUT="$RUNNER_TEMP/select.out" ../../scripts/e2e-select.sh > "$RUNNER_TEMP/selected.txt"

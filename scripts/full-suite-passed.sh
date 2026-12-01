@@ -6,7 +6,8 @@
 # e2e-tui.yml that ran every test on the cells path on the real binary (see
 # e2e-tested.sh). It prints the two run URLs. It exits 1 when either is
 # missing or not done yet, and prints what it did not find. Landing on main
-# calls it after the full-suite label's runs end.
+# calls it after the full-suite label's runs end, or after the runs of a push
+# to a land/* branch (land-direct.sh).
 #
 # Needs gh with GH_TOKEN, and read access to Actions.
 set -uo pipefail
@@ -17,7 +18,7 @@ e2e=$("$(dirname "$0")/e2e-tested.sh" "$repo" "$sha")
 
 ci=""
 runs=$(gh api "repos/$repo/actions/workflows/ci.yml/runs?head_sha=$sha&status=completed&per_page=20" \
-	--jq '.workflow_runs[] | select(.head_sha == "'"$sha"'" and (.event == "pull_request" or .event == "merge_group")) | "\(.id) \(.html_url)"' 2>/dev/null) || runs=""
+	--jq '.workflow_runs[] | select(.head_sha == "'"$sha"'" and (.event == "pull_request" or .event == "merge_group" or (.event == "push" and (.head_branch | startswith("land/"))))) | "\(.id) \(.html_url)"' 2>/dev/null) || runs=""
 while read -r id url; do
 	[ -n "$id" ] || continue
 	read -r result changes < <(gh api "repos/$repo/actions/runs/$id/jobs?per_page=100" \

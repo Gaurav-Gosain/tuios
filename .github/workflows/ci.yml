@@ -11,11 +11,13 @@ name: CI
 # job on the commit it is about to land. A push to main runs every job,
 # except ghostty-vt, learn-web, clienttests, the image build, the Nix vendor
 # hash and the Lean spec, which run on main only when the push touched their
-# paths. A manual run runs everything.
+# paths. A manual run runs everything. A push to a land/* branch runs every job,
+# as the full-suite label does: it is how the maintainer lands a commit
+# without a pull request (see "Land a pull request" in AGENTS.md).
 
 on:
   push:
-    branches: [main]
+    branches: [main, "land/**"]
   pull_request:
     # labeled: the full-suite label runs every job on the head. Any other
     # label starts a run whose jobs all skip.
@@ -31,8 +33,9 @@ concurrency:
   # A pull request's group is its ref, so a newer push cancels the run in
   # progress. Every other run (main, a manual run) gets a group of its own and
   # is never cancelled or replaced while it waits. So does a run for a label
-  # other than full-suite, so it cancels nothing.
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && !(github.event.action == 'labeled' && github.event.label.name != 'full-suite') && github.ref || github.run_id }}
+  # other than full-suite, so it cancels nothing. A land/* branch's group is
+  # its ref too.
+  group: ${{ github.workflow }}-${{ (github.event_name == 'pull_request' && !(github.event.action == 'labeled' && github.event.label.name != 'full-suite') || github.event_name == 'push' && startsWith(github.ref, 'refs/heads/land/')) && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -79,8 +82,8 @@ jobs:
         id: changes
         env:
           CHANGES_BEFORE: ${{ github.event.before }}
-          # The full-suite label runs every job.
-          CHANGES_FULL: ${{ contains(github.event.pull_request.labels.*.name, 'full-suite') }}
+          # The full-suite label, and a push to a land/* branch, run every job.
+          CHANGES_FULL: ${{ contains(github.event.pull_request.labels.*.name, 'full-suite') || startsWith(github.ref, 'refs/heads/land/') }}
         run: |
           scripts/ci-changes.sh | tee "$RUNNER_TEMP/changes.txt"
           # scripts/full-suite-passed.sh reads this notice.

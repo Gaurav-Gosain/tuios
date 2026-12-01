@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # e2e-tested.sh REPO SHA
 #
-# Prints the URL of a pull_request or merge_group run of the e2e workflow on
-# commit SHA in which every real shard on the cells path ran and passed. A
+# Prints the URL of a pull_request or merge_group run, or a run for a push to a
+# land/* branch, of the e2e workflow on commit SHA in which every real shard on the cells path ran and passed. A
 # shard's job is named "e2e-tui (shard N of TOTAL)", and the run must have
 # passed TOTAL of them, so the count is the run's own and a change of the
 # shard count needs no change here. Prints nothing when there is no such
@@ -28,7 +28,7 @@ repo=$1
 sha=$2
 
 runs=$(gh api "repos/$repo/actions/workflows/e2e-tui.yml/runs?head_sha=$sha&status=completed&per_page=20" \
-	--jq '.workflow_runs[] | select(.head_sha == "'"$sha"'" and (.event == "pull_request" or .event == "merge_group")) | "\(.id) \(.html_url)"' 2>/dev/null) || exit 0
+	--jq '.workflow_runs[] | select(.head_sha == "'"$sha"'" and (.event == "pull_request" or .event == "merge_group" or (.event == "push" and (.head_branch | startswith("land/"))))) | "\(.id) \(.html_url)"' 2>/dev/null) || exit 0
 
 while read -r id url; do
 	[ -n "$id" ] || continue
