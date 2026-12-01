@@ -73,6 +73,14 @@ command) when that job fails, or when it reports more than about 50 tests
 without a measured time; a new test counts at the mean until then. Add a shard
 when a fresh file still leaves lanes within a minute of the limit.
 
+## Land without a pull request
+
+The maintainer can land a commit without a pull request. A push to a branch
+named `land/*` runs the same jobs and the whole e2e suite as the
+`full-suite` label. A later push to that branch cancels the earlier run.
+`scripts/full-suite-passed.sh` counts that run, and the push to main skips
+the real cells shards that already ran on that commit.
+
 ## Keep main green
 
 Main runs every Go test job and the whole e2e suite, so it catches what a

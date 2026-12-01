@@ -140,12 +140,6 @@ sim shards run every night on main, because each costs as much runner time
 as the cells path. A red sim shard does not fail `e2e-tui result`. A red
 string shard on main is a bug on main: fix it at once.
 
-The maintainer can land a commit without a pull request. A push to a branch
-named `land/*` runs the same jobs and the whole e2e suite as the
-`full-suite` label, and a later push to that branch cancels the earlier run.
-`scripts/full-suite-passed.sh` counts that run, and the push to main skips
-the real cells shards it already ran.
-
 ### Binary size
 
 The binary-size job builds tuios as the release does (`CGO_ENABLED=0`,
