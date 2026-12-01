@@ -166,5 +166,5 @@ tuios.dev/swatch v0.1.2-0.20261130094043-bc993b250bb5 h1:LD3EKHVjTcyB7P+E0WkHnNw
 tuios.dev/swatch v0.1.2-0.20261130094043-bc993b250bb5/go.mod h1:+ugij9/if5+9Gn+LQWgYwkr+KJgEKacdCGVGV+d5gzw=
 tuios.dev/tml v0.1.2-0.20261130094043-7a81a586d69c h1:m+C3s5IrDnVpmIjkR/fMbPRbr9z6ziJRGdPeMYJryuA=
 tuios.dev/tml v0.1.2-0.20261130094043-7a81a586d69c/go.mod h1:8F9rKdZTa4zslNLjGxEMDA+UUw3RODNSU/tbYDcSMdc=
-tuios.dev/vt v0.3.4-0.20261201052709-e60a222b749a h1:VKN0vH0YGvwVg+RdFPPPR0yCFQtKxnxRMRIlU86dAT0=
-tuios.dev/vt v0.3.4-0.20261201052709-e60a222b749a/go.mod h1:i1kb3HGY8FqqLHTmbVcHnZalHqkIaTL7bxbaEa/teNA=
+tuios.dev/vt v0.3.4-0.20261201055801-4670dc37d366 h1:2SmQ03Wk78MboCmM+DBAI7AKChDT+GOd5VVdy4dtCPk=
+tuios.dev/vt v0.3.4-0.20261201055801-4670dc37d366/go.mod h1:i1kb3HGY8FqqLHTmbVcHnZalHqkIaTL7bxbaEa/teNA=

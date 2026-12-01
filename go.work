@@ -40,4 +40,4 @@ replace tuios.dev/tml v0.1.2-0.20261130094043-7a81a586d69c => ./tml
 
 replace tuios.dev/harness v0.0.0-20261130181233-90eaea9b59ff => ./harness
 
-replace tuios.dev/vt v0.3.4-0.20261201052709-e60a222b749a => ./vt
+replace tuios.dev/vt v0.3.4-0.20261201055801-4670dc37d366 => ./vt
