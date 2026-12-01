@@ -16,7 +16,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// readWinsize reads the real PTY's window size, as a guest would.
 func readWinsize(t *testing.T, p *PTY) *unix.Winsize {
 	t.Helper()
 	fd, ok := p.pty.(interface{ Fd() uintptr })
@@ -30,9 +29,6 @@ func readWinsize(t *testing.T, p *PTY) *unix.Winsize {
 	return ws
 }
 
-// settledWinsize is readWinsize once no resize is held back. A resize inside
-// a burst reaches the kernel when the burst's quiet period ends (see
-// pty_winsize.go), and this reads the size the guest is left at.
 func settledWinsize(t *testing.T, p *PTY) *unix.Winsize {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
@@ -74,7 +70,6 @@ func TestPTYResizeKeepsThePixelSize(t *testing.T) {
 			ws.Xpixel, ws.Ypixel, 50*9, 10*18)
 	}
 
-	// A cell size change on its own still reaches the PTY.
 	if err := pty.UpdatePixelDimensions(10, 20); err != nil {
 		t.Fatalf("UpdatePixelDimensions: %v", err)
 	}
@@ -84,23 +79,12 @@ func TestPTYResizeKeepsThePixelSize(t *testing.T) {
 	}
 }
 
-// The pane scripts below stand in for readline's set_winsize (see
-// winsizeKeep): told by a line of input, the script sets the window size to
-// ROWS by COLS with stty, as readline writes back the size it read before a
-// resize. Echo is off, so the pane prints only what a script prints.
 const (
-	// putBackThenPrint prints after it puts the size back, as readline draws
-	// its prompt, and then reads nothing more.
-	putBackThenPrint = `stty -echo; echo READY; read x; stty rows $ROWS cols $COLS; echo PUT; exec sleep 600`
-	// putBackSilently prints nothing after it, so only the next input can
-	// find it.
-	putBackSilently = `stty -echo; echo READY; read x; stty rows $ROWS cols $COLS; read y; exec sleep 600`
-	// putBackPrintThenRead prints PUT, and AFTER on the next line of input:
-	// reading AFTER means the reader is done with the chunk that holds PUT.
+	putBackThenPrint     = `stty -echo; echo READY; read x; stty rows $ROWS cols $COLS; echo PUT; exec sleep 600`
+	putBackSilently      = `stty -echo; echo READY; read x; stty rows $ROWS cols $COLS; read y; exec sleep 600`
 	putBackPrintThenRead = `stty -echo; echo READY; read x; stty rows $ROWS cols $COLS; echo PUT; read y; echo AFTER; exec sleep 600`
 )
 
-// waitOutput waits for want in what tap has collected into seen.
 func waitOutput(t *testing.T, tap *outputTap, seen *strings.Builder, want string) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
@@ -113,8 +97,6 @@ func waitOutput(t *testing.T, tap *outputTap, seen *strings.Builder, want string
 	}
 }
 
-// waitKernelCells waits up to 5 seconds for the kernel to hold cols by rows,
-// and returns what it holds.
 func waitKernelCells(t *testing.T, p *PTY, cols, rows uint16) *unix.Winsize {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -127,8 +109,6 @@ func waitKernelCells(t *testing.T, p *PTY, cols, rows uint16) *unix.Winsize {
 	}
 }
 
-// putBackPane starts script at 40x12, resizes it to 50x10 and types the line
-// that makes it set rows by cols.
 func putBackPane(t *testing.T, script string, rows, cols int) (*PTY, *outputTap, *strings.Builder) {
 	t.Helper()
 	_, sess := newTestDaemonSession(t)
@@ -274,7 +254,6 @@ func TestWinsizeKeepDisarmsAfterTheWindow(t *testing.T) {
 		if k.check(50, 10, armedAt.Add(winsizeKeepFor)) || k.armed.Load() {
 			t.Fatalf("ASSERTION: a check after the window found the written size and left the keep armed: every chunk of output still reads the kernel's size")
 		}
-		// The trade-off: a put-back later than the window is not caught.
 		if k.check(40, 12, armedAt.Add(winsizeKeepFor+time.Millisecond)) {
 			t.Errorf("a disarmed keep reported 40x12 as put back")
 		}
@@ -287,16 +266,12 @@ func TestWinsizeKeepDisarmsAfterTheWindow(t *testing.T) {
 	})
 }
 
-// setKeepArmedAt moves the time the keep was armed at, as a test's stand-in
-// for waiting.
 func setKeepArmedAt(mu *sync.Mutex, k *winsizeKeep, at time.Time) {
 	mu.Lock()
 	defer mu.Unlock()
 	k.armedAt = at
 }
 
-// quietPane starts a pane that prints nothing at 40x12 and resizes it to
-// 50x10, which arms its put-back check.
 func quietPane(t *testing.T) *PTY {
 	t.Helper()
 	_, sess := newTestDaemonSession(t)
@@ -316,8 +291,6 @@ func quietPane(t *testing.T) *PTY {
 	return pty
 }
 
-// putBackKernel sets the kernel's size to cols by rows, as a shell that puts
-// back the size it read does.
 func putBackKernel(t *testing.T, p *PTY, cols, rows uint16) {
 	t.Helper()
 	fd, ok := p.pty.(interface{ Fd() uintptr })
@@ -340,7 +313,6 @@ func TestPTYPutBackCheckEndsAfterTheWindow(t *testing.T) {
 		if pty.winsizeKeep.armed.Load() {
 			t.Fatalf("ASSERTION: a check after the window found 50x10 and left the check armed: every chunk of output still takes the lock and reads the kernel's size")
 		}
-		// The trade-off: a put-back later than the window is kept.
 		putBackKernel(t, pty, 40, 12)
 		pty.flushWinsize()
 		if ws := readWinsize(t, pty); ws.Col != 40 || ws.Row != 12 {

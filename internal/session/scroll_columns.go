@@ -8,29 +8,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
 
-// The scrolling layout's columns as an op (notes: strip-ops-plan.md).
-//
-// A workspace's columns (which panes each column holds, top to bottom, and
-// how wide it is) decide every pane's rectangle in the scrolling layout, so
-// they are session state. A client used to send its whole columns in every
-// state push, and the later push won. A strip change the daemon made (the
-// arrange verb's scroll ops, which guios uses) was then put back by the push
-// of a client that built it on the columns from before: two scroll.consume
-// at once with two TUIs attached ended one column short of both.
-//
-// A client whose hello offers ScrollColumnOps sends a workspace's columns as
-// MsgScrollColumns when it changes them, the daemon applies the op under
-// mutateState, Version advances, and every client, the sender included, is
-// sent the result. Its pushes do not move the columns (columnsByOp). A
-// client that predates the op keeps sending them in its pushes, which the
-// daemon takes as before, so mixed versions keep working with the old rule.
-//
-// The op is the whole columns of one workspace, as for the trees: every strip
-// change in the client already ends in columns. Two ops on one workspace are
-// settled by the order they reach the daemon. The op is recorded like a tree
-// op (noteTreeOpLocked) and counted in the push sequence (PushSeen), so a
-// client drops every state built before its own op landed.
-
 // ScrollColumnsPayload is the body of MsgScrollColumns.
 type ScrollColumnsPayload struct {
 	// PushOrigin and PushSeq name the op in the sequence of the client's
@@ -43,14 +20,10 @@ type ScrollColumnsPayload struct {
 	Columns []SerializedScrollColumn
 }
 
-// maxScrollColumnWorkspaces caps how many workspaces hold columns, for the
-// reason maxMasterLayouts caps the shapes.
 const maxScrollColumnWorkspaces = 64
 
 var errScrollColumnsSame = errors.New("scroll columns op changes nothing")
 
-// liveColumns is cols with every pane that is not a window on ws dropped,
-// each pane once, and the columns left empty dropped.
 func liveColumns(state *SessionState, ws int, cols []SerializedScrollColumn) []SerializedScrollColumn {
 	on := make(map[string]bool, len(state.Windows))
 	for i := range state.Windows {
@@ -78,7 +51,6 @@ func liveColumns(state *SessionState, ws int, cols []SerializedScrollColumn) []S
 	return out
 }
 
-// sameColumns reports whether two workspaces' columns are the same.
 func sameColumns(a, b []SerializedScrollColumn) bool {
 	return slices.EqualFunc(a, b, func(x, y SerializedScrollColumn) bool {
 		return slices.Equal(x.Windows, y.Windows) && x.Proportion == y.Proportion && x.FixedWidth == y.FixedWidth && x.Active == y.Active
@@ -106,7 +78,6 @@ func (s *Session) ApplyScrollColumns(p *ScrollColumnsPayload) (bool, error) {
 		if !had && len(state.WorkspaceScrollColumns) >= maxScrollColumnWorkspaces {
 			return errfmt.Errorf("the session already holds the columns of %d workspaces", maxScrollColumnWorkspaces)
 		}
-		// The snapshot handed out before this aliases the map.
 		next := maps.Clone(state.WorkspaceScrollColumns)
 		if next == nil {
 			next = make(map[int][]SerializedScrollColumn, 1)
@@ -130,10 +101,6 @@ func (s *Session) ApplyScrollColumns(p *ScrollColumnsPayload) (bool, error) {
 	return true, nil
 }
 
-// handleScrollColumns applies a client's columns op. One that is applied
-// reaches every client through the state sink. One that changes nothing, or
-// that is refused, is answered to its sender alone with the state that
-// stands, so the sender never keeps showing columns the session did not take.
 func (d *Daemon) handleScrollColumns(cs *connState, msg *Message) error {
 	if cs.sessionID == "" {
 		return d.replyError(cs, msg, ErrCodeNotAttached, "not attached to any session")

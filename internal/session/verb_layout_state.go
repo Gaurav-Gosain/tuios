@@ -12,19 +12,8 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
 )
 
-// set-layout-state: the rest of a workspace's layout for a client that draws
-// the panes itself. layout-tree reads it beside the tree (layoutStateOf), and
-// set-layout-state writes it: which layout the workspace uses, whether tiling
-// is on, the master-stack shape and splits, the scrolling strip, the pane
-// order, and the rectangles of floating panes. Each is a field the terminal
-// client already keeps in the session and takes from every state it is sent,
-// so a change made here is laid out by every attached client.
-
-// maxLayoutStateWindows bounds the rectangles one call may set.
 const maxLayoutStateWindows = 256
 
-// errLayoutStateSame refuses a call that would change nothing, so it does
-// not advance Version and wake every client for nothing.
 var errLayoutStateSame = errors.New("layout state changes nothing")
 
 // LayoutStatePayload is what set-layout-state changes. A nil field is left
@@ -55,8 +44,6 @@ type WindowRect struct {
 	Floating *bool  `json:"floating,omitempty"`
 }
 
-// layoutStateOf fills in the workspace's layout besides its tree, as
-// layout-tree reports it.
 func layoutStateOf(out *layoutTreeReply, sess *Session, state *SessionState, ws int) {
 	mode := state.WorkspaceLayoutModes[ws]
 	if mode == "" {
@@ -93,9 +80,6 @@ func layoutStateOf(out *layoutTreeReply, sess *Session, state *SessionState, ws 
 	if g := state.PaneGeometry; g != nil && g.ScrollColumnWidth > 0 {
 		scroll["column_width"] = g.ScrollColumnWidth
 	}
-	// The stacking order of the workspace's panes, and the ones no client
-	// has placed: a client floating them draws them in that order, and
-	// places those itself.
 	z := map[string]int{}
 	var unplaced []string
 	for i := range state.Windows {
@@ -111,7 +95,6 @@ func layoutStateOf(out *layoutTreeReply, sess *Session, state *SessionState, ws 
 	out.Gap, out.Master, out.Scroll = gap, master, scroll
 }
 
-// verbSetLayoutState answers set-layout-state.
 func (d *Daemon) verbSetLayoutState(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
 		Session string `json:"session"`
@@ -193,8 +176,6 @@ func (s *Session) ApplyLayoutState(p *LayoutStatePayload) (bool, error) {
 		if _, ok := state.WorkspaceMasterLayout[ws]; !ok && (p.MasterPosition != "" || p.MasterCount != 0) && len(state.WorkspaceMasterLayout) >= maxMasterLayouts {
 			return errfmt.Errorf("the session already holds %d master layouts", maxMasterLayouts)
 		}
-		// The windows change in a copy, which replaces state.Windows only
-		// when something changed.
 		before := *state
 		wins := slices.Clone(state.Windows)
 		changed := false
@@ -282,8 +263,6 @@ func (s *Session) ApplyLayoutState(p *LayoutStatePayload) (bool, error) {
 			state.ScrollStrip = &ScrollStripState{ViewportX: *p.ViewportX}
 		}
 		if len(p.Order) > 1 {
-			// The windows named take the places they hold between them, in
-			// the order given; every other window keeps its place.
 			var at, named []int
 			seen := map[string]bool{}
 			for _, id := range p.Order {
@@ -314,7 +293,6 @@ func (s *Session) ApplyLayoutState(p *LayoutStatePayload) (bool, error) {
 				set(true)
 				w.X, w.Y, w.Width, w.Height = r.X, r.Y, r.Width, r.Height
 				w.Unplaced = false
-				// A pane moved by hand comes to the front.
 				if w.Z < top {
 					top++
 					w.Z = top

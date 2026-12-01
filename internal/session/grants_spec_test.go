@@ -19,28 +19,9 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 )
 
-// The differential test of pane grants and verb scopes against their Lean
-// model (spec/grants). It makes random states and calls from a seed, puts
-// each state on a test daemon, runs each call through the checks a JSON verb
-// passes (checkGrants, then checkScope, then the checks of the start verbs
-// and of set-pane-grants) and through the model's executable, and fails on
-// the first call where the two differ, with the seed, the state and the call.
-//
-//	(cd spec/grants && lake build)
-//	go test -tags spec -run TestGrantsMatchLeanModel ./internal/session/
-//
-// The seam is this file alone: it writes the state into the daemon's own
-// records (sessions, windows, the grant table and the config) and places the
-// caller with setApprovalPeer, so nothing in the shipped binary changes for
-// it. Every random state has the same four sessions of three panes each, so
-// the daemon starts its shells once.
-
 var (
-	grantCases = flag.Int("grantspec.n", 50000, "number of random states, each with grantCalls calls")
-	grantBin   = flag.String("grantspec.bin", "", "the Lean model's executable; empty is spec/grants/.lake/build/bin/grantspec")
-	// grantApplyOnly puts each state on the daemon and calls nothing, for
-	// spec/grants/go-files.sh: what this run covers is the setup, not the
-	// checks.
+	grantCases     = flag.Int("grantspec.n", 50000, "number of random states, each with grantCalls calls")
+	grantBin       = flag.String("grantspec.bin", "", "the Lean model's executable; empty is spec/grants/.lake/build/bin/grantspec")
 	grantApplyOnly = flag.Bool("grantspec.apply-only", false, "put each state on the daemon and run no call")
 )
 
@@ -50,7 +31,6 @@ const (
 	grantCalls    = 8
 )
 
-// The model's JSON. Every field is always written.
 type (
 	gsWorktree struct {
 		LaunchedFrom string `json:"launched_from"`
@@ -127,9 +107,6 @@ type (
 	}
 )
 
-// The verbs of the random calls: the verbs the model knows (verbs in
-// spec/grants/GrantSpec/Model.lean), at least one of each kind and every verb
-// a check names.
 var gsVerbs = []string{"hello", "pane-grants", "set-pane-grants", "resolve-pane", "list-sessions", "list-agents",
 	"capture-pane", "get-agent-state", "read-agent-messages", "compare-fan", "wait-for",
 	"set-agent-state", "ask-human", "request-approval", "send-agent-message", "send-text",
@@ -138,14 +115,12 @@ var gsVerbs = []string{"hello", "pane-grants", "set-pane-grants", "resolve-pane"
 	"kill-session", "set-option", "new-window", "transfer-start", "transfer-list",
 	"take-hold", "release-hold"}
 
-// gsUniverse is the test daemon and the real names of the model's symbols:
-// pane pN is window pane[N], session sN is named sN with ID id[N].
 type gsUniverse struct {
 	d     *Daemon
 	sess  []*Session
 	pane  []string
-	ids   map[string]string // model symbol -> real ID, for panes and session IDs
-	names map[string]string // real ID -> model symbol
+	ids   map[string]string
+	names map[string]string
 }
 
 const (
@@ -163,9 +138,6 @@ func newGrantUniverse(t *testing.T) *gsUniverse {
 				t.Fatal(err)
 			}
 		}
-		// A save re-detects the session's worktree from its shell's
-		// directory and replaces the record a case wrote, after the case
-		// was applied. The model holds the record as written.
 		stopSessionSaver(sess)
 		u.sess = append(u.sess, sess)
 		u.ids[fmt.Sprintf("i%d", i)] = sess.ID
@@ -184,7 +156,6 @@ func newGrantUniverse(t *testing.T) *gsUniverse {
 	return u
 }
 
-// real is the real name of a model symbol; "" stays "".
 func (u *gsUniverse) real(sym string) string {
 	if sym == "" {
 		return ""
@@ -203,7 +174,6 @@ func gsGrantBits(names []string) *Grants {
 	return &g
 }
 
-// apply writes the state into the daemon.
 func (u *gsUniverse) apply(t *testing.T, s gsState) {
 	d := u.d
 	d.manager.SetPanePermissions(config.ResolvedPermissions{Strict: s.Config.Strict, Grants: s.Config.Grants})
@@ -250,7 +220,6 @@ func (u *gsUniverse) apply(t *testing.T, s gsState) {
 	u.applyGrants(t, s)
 }
 
-// applyGrants writes the grant table, which set-pane-grants changes.
 func (u *gsUniverse) applyGrants(t *testing.T, s gsState) {
 	for _, p := range s.Panes {
 		if !u.d.manager.grants.set(u.real(p.ID), gsGrantBits(p.Grants)) {
@@ -259,7 +228,6 @@ func (u *gsUniverse) applyGrants(t *testing.T, s gsState) {
 	}
 }
 
-// gsDecision names a refusal the way the model does.
 func gsDecision(verr *verbError) string {
 	switch {
 	case verr == nil:
@@ -274,7 +242,6 @@ func gsDecision(verr *verbError) string {
 	return "error"
 }
 
-// params is the call's JSON params with real names.
 func (u *gsUniverse) params(c gsCall) json.RawMessage {
 	m := map[string]any{}
 	t := c.Target
@@ -307,7 +274,6 @@ func (u *gsUniverse) params(c gsCall) json.RawMessage {
 	return raw
 }
 
-// gsGrantParam is a grants parameter: none for the empty set.
 func gsGrantParam(names []string) []string {
 	if len(names) == 0 {
 		return []string{grantNone}
@@ -315,13 +281,10 @@ func gsGrantParam(names []string) []string {
 	return names
 }
 
-// run answers one call on the Go side.
 func (u *gsUniverse) run(t *testing.T, s gsState, c gsCall) gsAnswer {
 	d := u.d
 	window := u.real(c.Caller.Pane)
 	d.setApprovalPeer(func(*connState) (bool, string) { return window != "", window })
-	// A peer pid lets callerSession place the caller as it does a real
-	// process. The daemon's own pid is never read as a process in a pane.
 	cs := &connState{clientID: "grantspec", peerPID: os.Getpid()}
 	if r := c.Caller.Restriction; r != nil {
 		sc := &connScope{own: r.Own, readOnly: r.ReadOnly}
@@ -368,7 +331,6 @@ func (u *gsUniverse) run(t *testing.T, s gsState, c gsCall) gsAnswer {
 func gsPickGrants(r *rand.Rand) []string {
 	out := []string{}
 	for _, n := range config.PaneGrantNames {
-		// admin less often, so the rules below it are reached.
 		if n == config.PaneGrantAdmin && r.IntN(4) != 0 {
 			continue
 		}
@@ -443,8 +405,6 @@ func gsGen(r *rand.Rand) gsCase {
 		if r.IntN(2) == 0 {
 			t.Grants = gsPickGrants(r)
 		}
-		// From outside every pane, set-pane-grants with no session goes to
-		// the most recently active one, which the model does not know.
 		if c.Verb == "set-pane-grants" && c.Caller.Pane == "" && t.Session == "" {
 			t.Session = sname()
 		}
@@ -484,7 +444,6 @@ func gsSame(a, b gsAnswer) bool {
 	return bytes.Equal(x, y)
 }
 
-// gsModelBin is the Lean model's executable.
 func gsModelBin(t *testing.T) string {
 	if *grantBin != "" {
 		return *grantBin
@@ -496,8 +455,6 @@ func gsModelBin(t *testing.T) string {
 	return filepath.Join(filepath.Dir(filepath.Dir(wd)), "spec", "grants", ".lake", "build", "bin", "grantspec")
 }
 
-// gsRegressions are cases a random run found, each with the decision both
-// sides must give.
 var gsRegressions = []struct {
 	name string
 	want string
@@ -505,15 +462,11 @@ var gsRegressions = []struct {
 	json string
 }{
 	{
-		// s0 was launched from s1, so p3 in s1 reads s0 with the read grant.
-		// A save that re-detected s0's directory replaced its managed record
-		// with a detected one, and the Go side refused.
 		name: "a pane reads the session its own session launched",
 		want: "allow",
 		json: gsLaunchedFromCase,
 	},
 	{
-		// The negative control: without the launcher, s0 is out of reach.
 		name: "a pane reads a session its own session did not launch",
 		want: "forbidden",
 		edit: func(c *gsCase) { c.State.Sessions[0].Worktree.LaunchedFrom = "" },
@@ -521,7 +474,6 @@ var gsRegressions = []struct {
 	},
 }
 
-// gsLaunchedFromCase is seed 1795541135002539675, case 20400, call 5.
 const gsLaunchedFromCase = `{"state":{"sessions":[{"name":"s0","id":"i0","focused":"p2","worktree":{"launched_from":"i1","group":"g","managed":true,"repo_root":"r2","fan_id":"","judge_session":"ix","judge_window":"p5"}},{"name":"s1","id":"i1","focused":"p4","worktree":null},{"name":"s2","id":"i2","focused":"p7","worktree":{"launched_from":"i0","group":"","managed":true,"repo_root":"r1","fan_id":"f","judge_session":"","judge_window":""}},{"name":"s3","id":"i3","focused":"p9","worktree":{"launched_from":"","group":"g","managed":false,"repo_root":"r2","fan_id":"","judge_session":"","judge_window":""}}],"panes":[{"id":"p0","session":"s0","started_by":"p2","link":null,"depth":0,"grants":["read"],"needs_input":false,"approval":true},{"id":"p1","session":"s0","started_by":"p8","link":null,"depth":1,"grants":null,"needs_input":false,"approval":false},{"id":"p2","session":"s0","started_by":"p6","link":{"root":"p5","depth":0},"depth":3,"grants":["task"],"needs_input":false,"approval":false},{"id":"p3","session":"s1","started_by":"","link":null,"depth":3,"grants":["read","write","task"],"needs_input":false,"approval":false},{"id":"p4","session":"s1","started_by":"p11","link":{"root":"p6","depth":3},"depth":2,"grants":null,"needs_input":false,"approval":false},{"id":"p5","session":"s1","started_by":"","link":null,"depth":3,"grants":null,"needs_input":false,"approval":false},{"id":"p6","session":"s2","started_by":"px","link":null,"depth":3,"grants":null,"needs_input":true,"approval":false},{"id":"p7","session":"s2","started_by":"p5","link":null,"depth":4,"grants":null,"needs_input":false,"approval":false},{"id":"p8","session":"s2","started_by":"px","link":null,"depth":2,"grants":["respond","task"],"needs_input":false,"approval":false},{"id":"p9","session":"s3","started_by":"","link":null,"depth":1,"grants":["fan","respond","files"],"needs_input":true,"approval":true},{"id":"p10","session":"s3","started_by":"p5","link":{"root":"","depth":0},"depth":2,"grants":null,"needs_input":false,"approval":false},{"id":"p11","session":"s3","started_by":"px","link":null,"depth":3,"grants":null,"needs_input":false,"approval":true}],"config":{"strict":true,"grants":["read","respond","files","task"],"max_depth":1}},"calls":[{"caller":{"pane":"p3","restriction":null},"verb":"capture-pane","target":{"session":"s0","window":"px","from":"","select":false,"all_sessions":false,"allow_blocked":true,"grants":["files"]}}]}`
 
 func TestGrantsLeanRegressions(t *testing.T) {
@@ -546,9 +498,6 @@ func TestGrantsLeanRegressions(t *testing.T) {
 			if len(reply.Answers) != len(c.Calls) {
 				t.Fatalf("the model answered %d calls of %d", len(reply.Answers), len(c.Calls))
 			}
-			// The order CI ran in: a save starts on a state where s0 has no
-			// record, and the case is applied while it detects s0's
-			// directory.
 			before := c.State
 			before.Sessions = slices.Clone(c.State.Sessions)
 			before.Sessions[0].Worktree = nil
@@ -588,9 +537,6 @@ func TestGrantsMatchLeanModel(t *testing.T) {
 	model := startLeanModel(t, bin)
 	caseOf := func(i int) gsCase { return gsGen(rand.New(rand.NewPCG(seed, uint64(i)))) }
 
-	// A writer feeds the model while the test reads its answers, so the
-	// pipe never waits on a round trip. The Go side runs on one daemon, one
-	// case at a time.
 	go func() {
 		bw := bufio.NewWriterSize(model.in, 1<<20)
 		for i := range *grantCases {
@@ -601,9 +547,6 @@ func TestGrantsMatchLeanModel(t *testing.T) {
 		_ = bw.Flush()
 	}()
 
-	// seen counts the answers of each verb by decision, and under "pane"
-	// the calls served to a pane without admin, which is where the rules
-	// below admin branch.
 	seen := map[string]map[string]int{}
 	for i := range *grantCases {
 		reply, err := gsRead(model)

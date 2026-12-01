@@ -19,25 +19,12 @@ import (
 	"time"
 )
 
-// The differential test of the task card lifecycle against its Lean model
-// (spec/tasks). It makes random cards and move streams from a seed, runs each
-// stream through TaskState.apply and through the model's executable, and
-// fails on the first step where the two differ, with the seed and the
-// shortest stream it could find that still shows the difference.
-//
-//	(cd spec/tasks && lake build)
-//	go test -tags spec -run TestTaskMoveMatchesLeanModel ./internal/session/
-//
-// The seam is this file alone: it builds a cardMove and a TaskState from the
-// model's JSON, so nothing in the shipped binary changes for it.
-
 var (
 	specSeed    = flag.Uint64("spec.seed", 0, "seed of the random streams; 0 picks one from the clock")
 	specStreams = flag.Int("spec.n", 100000, "number of random streams")
 	specBin     = flag.String("spec.bin", "", "the Lean model's executable; empty is spec/tasks/.lake/build/bin/taskspec")
 )
 
-// The model's JSON. Every field is always present, as the model writes it.
 type (
 	specBlock struct {
 		Reason string `json:"reason"`
@@ -184,7 +171,6 @@ func (c specCard) task() TaskState {
 	return tk
 }
 
-// leanCardOf is the card's lifecycle fields as the model writes them.
 func leanCardOf(tk *TaskState) specCard {
 	c := specCard{Stage: tk.Stage, StageAt: tk.StageAt, Holder: tk.Holder, HeldAt: tk.HeldAt,
 		HolderName: tk.HolderName, HolderHarness: tk.HolderHarness, HolderSession: tk.HolderSession, Dispatched: tk.Dispatched,
@@ -228,7 +214,6 @@ func (m specMove) card() cardMove {
 	return out
 }
 
-// leanRefusal names the refusal of a claim the way the model does.
 func leanRefusal(verr *verbError) *string {
 	if verr == nil {
 		return nil
@@ -247,7 +232,6 @@ func leanRefusal(verr *verbError) *string {
 	return &name
 }
 
-// leanRunGo runs a stream through TaskState.apply.
 func leanRunGo(s cardStream) []cardStep {
 	tk := s.Card.task()
 	out := make([]cardStep, 0, len(s.Moves))
@@ -258,8 +242,6 @@ func leanRunGo(s cardStream) []cardStep {
 	return out
 }
 
-// The random streams. The pools are small, so names, windows and times
-// collide often, which is where the rules branch.
 var (
 	specWindows  = []string{"", "w1", "w2"}
 	specBys      = []string{taskByDaemon, "person", "w1", taskByDispatch}
@@ -359,7 +341,6 @@ func leanGen(r *rand.Rand) cardStream {
 	return cardStream{Card: c, Moves: moves}
 }
 
-// leanModel is one running copy of the model's executable.
 type leanModel struct {
 	cmd    *exec.Cmd
 	in     io.WriteCloser
@@ -379,8 +360,6 @@ func startLeanModel(t testing.TB, bin string) *leanModel {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Kept for the error of a model that stops: one stopped after a
-	// difference only reports a broken pipe.
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
@@ -391,7 +370,6 @@ func startLeanModel(t testing.TB, bin string) *leanModel {
 	return m
 }
 
-// wait waits for the model to exit, once.
 func (m *leanModel) wait() { m.waited.Do(func() { _ = m.cmd.Wait() }) }
 
 func (m *leanModel) read() (specAnswer, error) {
@@ -419,7 +397,6 @@ func leanEncode(s cardStream) []byte {
 	return append(b, '\n')
 }
 
-// run asks the model for one stream.
 func (m *leanModel) run(s cardStream) ([]cardStep, error) {
 	if _, err := m.in.Write(leanEncode(s)); err != nil {
 		return nil, err
@@ -428,8 +405,6 @@ func (m *leanModel) run(s cardStream) ([]cardStep, error) {
 	return a.Steps, err
 }
 
-// leanFirstDiff is the index of the first step where Go and the model differ, or
-// -1, with both steps as JSON.
 func leanFirstDiff(goSteps, leanSteps []cardStep) (int, string, string) {
 	for i := range max(len(goSteps), len(leanSteps)) {
 		var g, l []byte
@@ -446,8 +421,6 @@ func leanFirstDiff(goSteps, leanSteps []cardStep) (int, string, string) {
 	return -1, "", ""
 }
 
-// leanShrink cuts the stream to the first difference and then drops every move
-// it can while the two still differ.
 func leanShrink(t *testing.T, m *leanModel, s cardStream, at int) cardStream {
 	differs := func(s cardStream) bool {
 		l, err := m.run(s)
@@ -473,9 +446,6 @@ func leanShrink(t *testing.T, m *leanModel, s cardStream, at int) cardStream {
 func TestTaskMoveMatchesLeanModel(t *testing.T) {
 	bin := *specBin
 	if bin == "" {
-		// The repository root is two folders up from the package. The spec
-		// job of CI runs this test, so the unit test jobs need not run for
-		// a change to the model.
 		wd, err := os.Getwd()
 		if err != nil {
 			t.Fatal(err)
@@ -489,9 +459,6 @@ func TestTaskMoveMatchesLeanModel(t *testing.T) {
 	t.Logf("seed %d, %d streams (rerun with -spec.seed=%d)", seed, *specStreams, seed)
 	start := time.Now()
 
-	// Each worker owns one model process and the streams i with i%workers
-	// == w. A writer feeds the process while the worker reads its answers,
-	// so the pipe never waits on a round trip.
 	workers := min(runtime.GOMAXPROCS(0), 8)
 	type failure struct {
 		index      int
@@ -503,9 +470,7 @@ func TestTaskMoveMatchesLeanModel(t *testing.T) {
 		mu    sync.Mutex
 		first *failure
 		wg    sync.WaitGroup
-		// seen counts, for each move kind, the moves that changed the
-		// card, the ones that changed nothing and the refused claims.
-		seen = map[string]*[3]int{}
+		seen  = map[string]*[3]int{}
 	)
 	count := func(s cardStream, steps []cardStep) {
 		mu.Lock()
@@ -560,8 +525,6 @@ func TestTaskMoveMatchesLeanModel(t *testing.T) {
 						first = &failure{i, s, at, g, l}
 					}
 					mu.Unlock()
-					// Stop the model so the writer is not left blocked on
-					// a pipe no one reads.
 					_ = model.cmd.Process.Kill()
 					return
 				}

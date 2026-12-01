@@ -9,12 +9,8 @@ import (
 	"time"
 )
 
-// usageSupported says pane-usage can read processes here.
 const usageSupported = true
 
-// procUsage reads each pane's process tree and each process's
-// /proc/PID/stat: utime and stime in clock ticks (100 a second on every
-// Linux tuios runs on), and rss in pages.
 func procUsage(roots map[int]paneProc) (map[int]paneProc, map[int]*procStat) {
 	owner := paneTrees(roots)
 	page := int64(os.Getpagesize())
@@ -24,8 +20,6 @@ func procUsage(roots map[int]paneProc) (map[int]paneProc, map[int]*procStat) {
 		if err != nil {
 			continue
 		}
-		// The name in parentheses may hold spaces: fields count from
-		// after its closing parenthesis, where field 3 (state) is first.
 		s := string(b)
 		f := strings.Fields(s[strings.LastIndexByte(s, ')')+1:])
 		if len(f) < 22 {

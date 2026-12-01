@@ -10,23 +10,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
 )
 
-// Keymap actions with no TUI client (parity gap 1, step 1).
-//
-// run-command names any keymap action as the tape's Action command, and a
-// session with a TUI routes it there, where the TUI runs it in its own state.
-// With no TUI the daemon ran only its few tape commands and answered every
-// action that it needs an attached client, so guios, the CLI and an agent got
-// "this action needs the tuios TUI" for a focus or a workspace move the daemon
-// can do itself. These are the actions that are only an op on session state
-// the daemon owns already: it runs them here, through the same session ops the
-// verbs use, so every client gets the change in the next state push.
-//
-// What a client shows stays the client's (issue #162): the workspace a client
-// was on before, which last_workspace goes back to, is not here. kill_session
-// runs here only with no client, as the kill-session verb (batch D).
-
-// runHeadlessAction runs keymap action name on sess with no client, or
-// reports errNeedsClient for one it has no headless form of.
 func (d *Daemon) runHeadlessAction(sess *Session, name string, base NewWindowOptions) (map[string]any, error) {
 	if n, ok := actionDigit(name, "select_window_"); ok {
 		return nil, headlessSelectWindow(sess, n)
@@ -51,26 +34,18 @@ func (d *Daemon) runHeadlessAction(sess *Session, name string, base NewWindowOpt
 	}
 	switch name {
 	case "resize_master_grow", "resize_master_shrink":
-		// The TUI's key widens or narrows the focused pane by 4 columns
-		// (ResizeFocusedWindowWidth); in the split layout that is the
-		// resize step. Another layout is routed (runsAction).
 		side := layout.SideRight
 		if name == "resize_master_shrink" {
 			side = layout.SideLeft
 		}
 		return nil, d.headlessResizeStep(sess, side, 4)
 	case "resize_height_grow", "resize_height_shrink":
-		// ResizeFocusedWindowHeight by 2 rows.
 		side := layout.SideDown
 		if name == "resize_height_shrink" {
 			side = layout.SideUp
 		}
 		return nil, d.headlessResizeStep(sess, side, 2)
 	case "kill_session":
-		// With no client there is no person to ask, so the action is the
-		// kill-session verb, on the caller's connection and its grants.
-		// With a TUI attached it is routed: the TUI's close dialog asks
-		// the person first (batch D, daemon_actions.go).
 		if base.caller == nil {
 			return nil, errNeedsClient{verb: "Action " + name}
 		}
@@ -96,8 +71,6 @@ func (d *Daemon) runHeadlessAction(sess *Session, name string, base NewWindowOpt
 	return nil, errNeedsClient{verb: "Action " + name}
 }
 
-// actionDigit reads the 1 to 9 at the end of an action such as
-// select_window_3.
 func actionDigit(name, prefix string) (int, bool) {
 	rest, ok := strings.CutPrefix(name, prefix)
 	if !ok || len(rest) != 1 {
@@ -107,9 +80,6 @@ func actionDigit(name, prefix string) (int, bool) {
 	return n, err == nil && n >= 1 && n <= 9
 }
 
-// headlessSelectWindow focuses the nth window of the current workspace,
-// counted as the TUI counts them (selectWindowByIndex): in window order, and
-// past the minimized ones while the workspace tiles.
 func headlessSelectWindow(sess *Session, n int) error {
 	state := sess.GetState()
 	count := 0
@@ -125,8 +95,6 @@ func headlessSelectWindow(sess *Session, n int) error {
 	return errfmt.Errorf("workspace %d has %d windows, so there is no window %d", state.CurrentWorkspace, count, n)
 }
 
-// headlessLastPane focuses the pane focused before the current one on this
-// workspace, from the session's focus history (newest first).
 func headlessLastPane(sess *Session) error {
 	state := sess.GetState()
 	cur, _ := focusedWindowID(state)
@@ -141,12 +109,6 @@ func headlessLastPane(sess *Session) error {
 	return errfmt.Errorf("no pane to go back to on workspace %d", state.CurrentWorkspace)
 }
 
-// headlessSendToWorkspace moves the focused window to workspace ws. With
-// follow it switches to where the window went: the daemon numbers its
-// workspaces with no gap, so a move past an empty workspace lands on a lower
-// number than ws. Without follow the focus stays on the current workspace,
-// on the pane focused there before, as the TUI's MoveWindowToWorkspace does,
-// not on a window now out of view.
 func headlessSendToWorkspace(sess *Session, ws int, follow bool) error {
 	state := sess.GetState()
 	id, err := focusedWindowID(state)
@@ -159,7 +121,7 @@ func headlessSendToWorkspace(sess *Session, ws int, follow bool) error {
 	}
 	after := sess.GetState()
 	if _, err := findWindowStateIndex(after.Windows, id); err != nil {
-		return nil // it closed meanwhile
+		return nil
 	}
 	if follow {
 		return sess.FollowDaemonWindow(id)
@@ -188,9 +150,6 @@ func headlessSendToWorkspace(sess *Session, ws int, follow bool) error {
 	return sess.FocusDaemonWindow(next)
 }
 
-// headlessBreakPane moves the focused window to the first workspace with no
-// window and follows it there, as the TUI's BreakPane does. The scratch
-// workspace is never the target.
 func headlessBreakPane(sess *Session) (map[string]any, error) {
 	state := sess.GetState()
 	id, err := focusedWindowID(state)
@@ -217,15 +176,12 @@ func headlessBreakPane(sess *Session) (map[string]any, error) {
 	return map[string]any{"window_id": id, "workspace": ws}, nil
 }
 
-// headlessCloseWorkspace closes every window of the current workspace, as
-// close-workspace does.
 func headlessCloseWorkspace(sess *Session, by string) (map[string]any, error) {
 	state := sess.GetState()
 	ws := state.CurrentWorkspace
 	closed := []string{}
 	for _, id := range WindowsToCloseOnWorkspace(state.Windows, ws) {
 		if _, err := sess.CloseDaemonWindow(id, by); err != nil {
-			// A window that closed on its own meanwhile is not a failure.
 			if _, gone := findWindowStateIndex(sess.GetState().Windows, id); gone != nil {
 				continue
 			}
@@ -236,10 +192,6 @@ func headlessCloseWorkspace(sess *Session, by string) (map[string]any, error) {
 	return map[string]any{"workspace": ws, "closed": closed}, nil
 }
 
-// headlessMoveWorkspace swaps the current workspace with its neighbour,
-// delta -1 the one before and 1 the one after, as the TUI's MoveWorkspaceBy:
-// nothing at either end, past the last workspace with a window, or from the
-// scratch workspace.
 func headlessMoveWorkspace(sess *Session, delta int) error {
 	state := sess.GetState()
 	from := state.CurrentWorkspace
@@ -262,8 +214,6 @@ func headlessMoveWorkspace(sess *Session, delta int) error {
 	return err
 }
 
-// headlessRestoreAll restores every minimized window of the current
-// workspace.
 func headlessRestoreAll(sess *Session) error {
 	state := sess.GetState()
 	for _, w := range state.Windows {
@@ -276,8 +226,6 @@ func headlessRestoreAll(sess *Session) error {
 	return nil
 }
 
-// directionOf reads the left, right, up or down at the end of an action that
-// starts with one of prefixes, such as focus_up or swap_left.
 func directionOf(name string, prefixes ...string) (layout.Side, bool) {
 	for _, pre := range prefixes {
 		if rest, ok := strings.CutPrefix(name, pre); ok {
@@ -287,7 +235,6 @@ func directionOf(name string, prefixes ...string) (layout.Side, bool) {
 	return 0, false
 }
 
-// resizeStepOf reads resize_pane_DIR_N: the way and the cells.
 func resizeStepOf(name string) (layout.Side, int, bool) {
 	rest, ok := strings.CutPrefix(name, "resize_pane_")
 	if !ok {
@@ -305,11 +252,6 @@ func resizeStepOf(name string) (layout.Side, int, bool) {
 	return side, cells, true
 }
 
-// neighbourOf is the window toward side of the focused one on the current
-// workspace, by layout.Neighbour, the rule the TUI's FocusDirection uses. A
-// tiled workspace is laid out from its tree in the daemon's box now, since a
-// session no client shows may hold no rectangles or old ones; a floating one
-// takes the windows' recorded rectangles, with the floating fallback.
 func (d *Daemon) neighbourOf(sess *Session, side layout.Side) (WindowState, WindowState, error) {
 	state := sess.GetState()
 	id, err := focusedWindowID(state)
@@ -366,7 +308,6 @@ func sideName(s layout.Side) string {
 	return [...]string{"left", "right", "up", "down"}[s]
 }
 
-// headlessFocusSide focuses the pane toward side.
 func (d *Daemon) headlessFocusSide(sess *Session, side layout.Side) error {
 	_, to, err := d.neighbourOf(sess, side)
 	if err != nil {
@@ -375,13 +316,6 @@ func (d *Daemon) headlessFocusSide(sess *Session, side layout.Side) error {
 	return sess.FocusDaemonWindow(to.ID)
 }
 
-// headlessSwapSide swaps the focused pane with the one toward side. Where
-// the daemon arranges the workspace it swaps the two in the tree itself and
-// does not wait for a client to lay them out: a swap key from the TUI runs
-// on the TUI's own connection, and waiting there for that client's next
-// push (swapPanes' settleRects) held the push back for its whole timeout,
-// so the swap reached the screen two seconds late. Elsewhere swapPanes
-// hands the swap to the client.
 func (d *Daemon) headlessSwapSide(sess *Session, side layout.Side) error {
 	from, to, err := d.neighbourOf(sess, side)
 	if err != nil {
@@ -399,10 +333,6 @@ func (d *Daemon) headlessSwapSide(sess *Session, side layout.Side) error {
 	})
 }
 
-// headlessResizeStep makes the focused pane cells wider (right), narrower
-// (left), taller (down) or shorter (up), as the TUI's resize_pane keys: the
-// cells turn into a share of the daemon's box, and the tree moves the pane's
-// far border, or its near one at the far edge (layout.GrowPane).
 func (d *Daemon) headlessResizeStep(sess *Session, side layout.Side, cells int) error {
 	state := sess.GetState()
 	id, err := focusedWindowID(state)
@@ -427,8 +357,6 @@ func (d *Daemon) headlessResizeStep(sess *Session, side layout.Side, cells int) 
 	if side == layout.SideLeft || side == layout.SideUp {
 		delta = -delta
 	}
-	// With a client showing the session it lays the new tree out and sends
-	// its rectangles (DaemonLayout), as for the resize-window verb.
 	err = sess.arrangeLayout(!d.hasTUIClient(sess), func(_ *SessionState, e *layoutEdit) (int, error) {
 		if !e.tree(w.Workspace).GrowPane(e.leaf(w.ID), horizontal, delta) {
 			return 0, errLayoutUnchanged

@@ -12,9 +12,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/tarpack"
 )
 
-// verbDocGroups names the .verbs.json file that holds the docs of each group
-// of verbs. A verb in no group here is registered in verb_protocol.go, and
-// its doc is in verb_protocol.verbs.json.
 func verbDocGroups() []struct {
 	file  string
 	verbs map[string]verbEntry
@@ -82,8 +79,6 @@ func TestVerbDocsMatchTheRegistry(t *testing.T) {
 	for _, g := range verbDocGroups() {
 		verbs := map[string]verbEntry{}
 		for name, entry := range g.verbs {
-			// The registry's entry, where there is one: a group may take a
-			// parameter from its caller, as taskDispatchVerbs does.
 			if reg, ok := verbRegistry()[name]; ok {
 				entry = reg
 			}

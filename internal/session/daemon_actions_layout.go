@@ -6,18 +6,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
 
-// Keymap actions that change a workspace's layout shape (parity gap 1, step
-// 4, batch C1; issue #162): the mode, tiling, the master-stack shape and
-// the split tree's rotate and equalize. The daemon runs each through the
-// arrange verb's engine (verb_arrange.go), one op per session at a time,
-// with or without a TUI attached. A client used to work each out on its own
-// copy and send the whole master shape or tree back, so two that pressed
-// add_master at once each sent one master more than they read, and one
-// press was lost.
-
-// layoutTapeActions are the tape commands that are a batch C1 action under
-// another name: run-command resolves rotate_split to RotateSplit, and so on.
-// With no args they run as that action.
 var layoutTapeActions = map[string]string{
 	"RotateSplit":         "rotate_split",
 	"EqualizeSplits":      "equalize_splits",
@@ -28,7 +16,6 @@ var layoutTapeActions = map[string]string{
 	"CycleMasterPosition": "cycle_master_position",
 }
 
-// layoutActionOp is the arrange op of keymap action name, and its mode.
 func layoutActionOp(name string) (op, mode string, ok bool) {
 	switch name {
 	case "toggle_tiling":
@@ -47,9 +34,6 @@ func layoutActionOp(name string) (op, mode string, ok bool) {
 		return "master.remove", "", true
 	case "swap_with_master":
 		return "master.swap", "", true
-	// The scrolling layout's strip, which the engine changes only in that
-	// layout, as the TUI's keys do. With the columns as ops a TUI's push no
-	// longer puts a strip change back (scroll_columns.go).
 	case "scroll_consume":
 		return "scroll.consume", "", true
 	case "scroll_expel":
@@ -87,9 +71,6 @@ func IsLayoutAction(name string) bool {
 	return isStepAction(name)
 }
 
-// isStepAction reports whether name is a resize step the daemon runs in the
-// split layout only (layout.GrowPane): the TUI's width keys of 4 columns and
-// height keys of 2 rows.
 func isStepAction(name string) bool {
 	switch name {
 	case "resize_master_grow", "resize_master_shrink", "resize_height_grow", "resize_height_shrink":
@@ -98,8 +79,6 @@ func isStepAction(name string) bool {
 	return false
 }
 
-// headlessArrange runs arrange op on sess for the connection that asked,
-// so the verbs the engine calls hold that connection's grants.
 func (d *Daemon) headlessArrange(sess *Session, caller *connState, op, mode string) error {
 	if caller == nil {
 		return errNeedsClient{verb: "Action " + op}

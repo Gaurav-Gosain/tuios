@@ -11,15 +11,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/risk"
 )
 
-// Reading a held approval whole, and the answers that need more than the
-// summary line: risk acknowledgements and plans.
-//
-// get-approval reads, so it is scopeRead and a link needs list. It names a hold
-// by request id rather than by session, so it also takes session: from a pane
-// without admin the session is filled in as the pane's own, and a hold in
-// another session is not found. reply-approval and respond keep their own
-// rules: the person's nonce, or the respond grant for respond.
-
 // ErrVerbRiskUnacknowledged reports an allow for an approval that matched a
 // risk rule, sent without risk_ack naming exactly the rules it matched.
 // Nothing was answered.
@@ -30,14 +21,8 @@ const ErrVerbRiskUnacknowledged = "risk_unacknowledged"
 // answered and the hold runs on.
 const ErrVerbEditUnreviewed = "edit_unreviewed"
 
-// errEditUnreviewed is an allow of an edit without the digest of its body.
 var errEditUnreviewed = errors.New("edit not reviewed")
 
-// editUnreviewedError is the refusal for an allow of an edit whose body the
-// reply does not name.
-//
-// It does not carry the digest: a refusal that named it would let a client
-// allow the edit without ever fetching its body.
 func editUnreviewedError() *verbError {
 	return hintedVerbError(ErrVerbEditUnreviewed, "an allow of an edit must name in edit_sha the digest of the body that was shown", &VerbHint{
 		Param:  "edit_sha",
@@ -46,9 +31,6 @@ func editUnreviewedError() *verbError {
 	})
 }
 
-// fileToolCall reports whether a request is for a tool that writes a file,
-// by the tool it names or by the tool its line names: the person reads the
-// line, so a line that says Edit is an edit whatever tool rides beside it.
 func fileToolCall(tool, summary string) bool {
 	lineTool, _ := risk.ParseSummary(summary)
 	for _, name := range []string{tool, lineTool} {
@@ -59,10 +41,6 @@ func fileToolCall(tool, summary string) bool {
 	return false
 }
 
-// checkEditRequest checks an edit request-approval holds: a body the Inbox can
-// show as it is (integration.EditBody.Showable), on an approval, not a plan,
-// and the same call the risk rules and the line read: tool and target are the
-// body's tool and path, and summary is the line the hook reports for it.
 func checkEditRequest(e *integration.EditBody, isPlan bool, tool, target, summary string) *verbError {
 	switch {
 	case isPlan:
@@ -79,7 +57,6 @@ func checkEditRequest(e *integration.EditBody, isPlan bool, tool, target, summar
 	return nil
 }
 
-// getApprovalParams are what get-approval takes.
 type getApprovalParams struct {
 	RequestID string `json:"request_id"`
 	Session   string `json:"session"`
@@ -108,7 +85,6 @@ type ApprovalDetail struct {
 	Untrusted   bool                  `json:"untrusted"`
 }
 
-// holdDetail copies a running hold and the scope its item shows.
 func (a *attentionStore) holdDetail(requestID string) (approvalHold, []string, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -123,7 +99,6 @@ func (a *attentionStore) holdDetail(requestID string) (approvalHold, []string, b
 	return *h, scope, true
 }
 
-// verbGetApproval answers get-approval: a running hold, whole.
 func (d *Daemon) verbGetApproval(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p getApprovalParams
 	if verr := decodeParams(params, &p); verr != nil {
@@ -138,8 +113,6 @@ func (d *Daemon) verbGetApproval(cs *connState, params json.RawMessage) (any, *v
 		if verr != nil {
 			return nil, verr
 		}
-		// A hold in another session is not found, so a caller held to its
-		// own session learns nothing about the rest.
 		ok = sess.Name() == h.session
 	}
 	if !ok {
@@ -171,9 +144,7 @@ func (d *Daemon) verbGetApproval(cs *connState, params json.RawMessage) (any, *v
 		"plan_sha":     h.planSHA,
 		"risk":         hits,
 		"deny_message": h.denyMessage,
-		// The summary, the target, the plan and the edit are the agent's
-		// text.
-		"untrusted": true,
+		"untrusted":    true,
 	}
 	if h.edit != nil {
 		res["edit"], res["edit_sha"] = h.edit, h.editSHA

@@ -8,10 +8,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
 
-// leastAllocsPerRun is the least of three testing.AllocsPerRun readings of f,
-// 100 runs each. AllocsPerRun counts every allocation in the process: an
-// allocation the merge makes is in every reading, one a goroutine an earlier
-// test left winding down makes is not.
 func leastAllocsPerRun(f func()) float64 {
 	allocs := testing.AllocsPerRun(100, f)
 	for range 2 {
@@ -20,10 +16,6 @@ func leastAllocsPerRun(f func()) float64 {
 	return allocs
 }
 
-// mergeFixture is a session of n windows and a push of the same windows in
-// the same order, as benchState builds them. Each of the session's windows
-// holds a directory, a shell pid, a note, an agent state and an agent message
-// no other window has; the push holds none of them.
 func mergeFixture(n int) (canon, inc *SessionState) {
 	canon, inc = benchState(n), benchState(n)
 	for i := range canon.Windows {

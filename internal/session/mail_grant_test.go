@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// mailFixture is scopeFixture with b1 reporting as an agent, so list-agents
-// and selectors see it, and a1 given grants by the person.
 func mailFixture(t *testing.T, grants ...string) (d *Daemon, sp, a1, a2, b1 string) {
 	t.Helper()
 	d, sp, a1, a2, b1 = scopeFixture(t)
@@ -37,18 +35,14 @@ func TestMailGrantSendsToAnySessionAsThePane(t *testing.T) {
 	if sent["from"] != a1 || sent["session"] != "b" || sent["to"] != b1 {
 		t.Errorf("mail = %v, want from %s to %s in b", sent, a1, b1)
 	}
-	// Its own session still works, with the own session filled in.
 	if own := result(t, callP(c, t, "send-agent-message", map[string]any{"text": "notice"})); own["session"] != "a" {
 		t.Errorf("mail with no session went to %v, want the pane's own a", own["session"])
 	}
 
-	// The sender is the pane, never a claim.
 	wantForbidden(t, "from another pane", callP(c, t, "send-agent-message", map[string]any{"session": "b", "to": b1, "from": b1, "text": "x"}))
 	wantForbidden(t, "from human", callP(c, t, "send-agent-message", map[string]any{"session": "b", "to": b1, "from": "human", "text": "x"}))
-	// Another machine is not this daemon.
 	wantForbidden(t, "mail to a host", callP(c, t, "send-agent-message", map[string]any{"host": "far", "session": "b", "text": "x"}))
 
-	// mail types nothing, and reads nothing it could not read before.
 	wantForbidden(t, "send-text into b", callP(c, t, "send-text", map[string]any{"session": "b", "window": b1, "text": "x"}))
 	wantForbidden(t, "ask-agent of b", callP(c, t, "ask-agent", map[string]any{"session": "b", "window": b1, "text": "x"}))
 	wantForbidden(t, "queue-prompt into b", callP(c, t, "queue-prompt", map[string]any{"session": "b", "window": b1, "text": "x"}))
@@ -93,7 +87,6 @@ func TestMailGrantListsOnlyWhatAddressingNeeds(t *testing.T) {
 		t.Fatalf("list-agents --all-sessions rows = %v, want a2 and b1", rows)
 	}
 
-	// A selector across sessions gives the token a send by it takes.
 	sel := result(t, callP(c, t, "list-agents", map[string]any{"select": "session:b"}))
 	token, _ := sel["confirm"].(string)
 	if token == "" || len(sel["agents"].([]any)) != 1 {
@@ -104,8 +97,6 @@ func TestMailGrantListsOnlyWhatAddressingNeeds(t *testing.T) {
 		t.Errorf("send by selector = %v, want one sent", sent)
 	}
 
-	// A session it cannot read, named, is cut the same way; every window of
-	// it is not for mail to list.
 	one := result(t, callP(c, t, "list-agents", map[string]any{"session": "b"}))
 	if row := one["agents"].([]any)[0].(map[string]any); row["limited"] != true || row["cwd"] != nil {
 		t.Errorf("row of b listed by session = %v, want it cut", row)
@@ -128,7 +119,6 @@ func TestMailGrantAttachesOnlyThePanesOwnFiles(t *testing.T) {
 	if msg := resp["error"].(map[string]any)["message"].(string); !strings.Contains(msg, "own folder") {
 		t.Errorf("refusal %q does not name the pane's folder", msg)
 	}
-	// Mail into its own session, which write reaches, is held as before.
 	result(t, callP(c, t, "send-agent-message", map[string]any{"to": a2, "text": "see file", "attachments": []string{outside}}))
 }
 
@@ -155,7 +145,6 @@ func TestMailGrantWakesWithTheFixedLineOnly(t *testing.T) {
 		t.Error("a mail wake into a pane on a prompt passed")
 	}
 
-	// Without mail the wake into another session is refused, as before.
 	target.AgentState = AgentStateIdle
 	g := GrantRead | GrantWrite
 	d.manager.grants.set(a1, &g)

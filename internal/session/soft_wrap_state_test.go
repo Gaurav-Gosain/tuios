@@ -9,10 +9,6 @@ import (
 	"tuios.dev/vt"
 )
 
-// A snapshot writes cells, and cells say nothing about whether a row wrapped.
-// These tests hold ApplyTerminalState to the flags the sending emulator had,
-// on whichever backend the build selects.
-
 const wrapW, wrapH = 10, 4
 
 func wrapTerm(t *testing.T, input string) vt.Terminal {
@@ -78,7 +74,7 @@ func TestApplyTerminalStateWithoutWrapBitsClearsFlags(t *testing.T) {
 	client := wrapTerm(t, "0123456789abc")
 	daemon := wrapTerm(t, "http://b.c\r\nfoo.bar/zz")
 	state := TerminalStateOf(daemon, wrapW, wrapH, 100, client.ScrollbackLen())
-	state.ScreenWraps, state.ScrollbackWraps = nil, nil // an old peer
+	state.ScreenWraps, state.ScrollbackWraps = nil, nil
 	ApplyTerminalState(client, state)
 	for y, w := range rowWraps(t, client) {
 		if w {
@@ -149,7 +145,6 @@ func TestApplyTerminalStateCarriesWraps(t *testing.T) {
 	}
 }
 
-// historyText is each history row's text, oldest first.
 func historyText(term vt.Terminal) []string {
 	out := make([]string, term.ScrollbackLen())
 	for i := range out {

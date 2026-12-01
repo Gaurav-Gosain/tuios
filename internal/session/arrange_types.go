@@ -6,11 +6,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
 )
 
-// The layout engine's types (arrange_engine.go). guios's protocol uses them
-// as they are (internal/guios/proto aliases them), so the engine guios runs
-// against an older daemon and the one the arrange verb runs here take and
-// give the same values.
-
 // ArrangeView is a workspace's panes laid out: the box, each pane's
 // rectangle, the floating panes in order, and the line between the masters
 // and the stack in the master-stack layout.

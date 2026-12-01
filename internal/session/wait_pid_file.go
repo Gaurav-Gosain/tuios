@@ -16,33 +16,18 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/pidwait"
 )
 
-// The pid and file conditions of wait-for: a wait on something outside tuios.
-//
-// A lead that waited on a background job with a pgrep loop matched its own
-// command line and never ended. wait-for pid asks the kernel to say when the
-// process exits (internal/pidwait), and wait-for file asks it to say when a
-// file appears or is written (internal/dirwatch). Nothing polls, and nothing
-// runs once the wait ends.
-
 const (
 	waitPid  = "pid"
 	waitFile = "file"
 )
 
-// Bounds on a file wait.
 const (
 	waitFileMaxPattern = 1024
-	// waitFileMaxLine is the longest line a pattern is matched against. A
-	// longer line is matched in pieces of this size.
-	waitFileMaxLine = 64 << 10
-	// waitFileChunk is how much one read takes.
-	waitFileChunk = 256 << 10
-	// waitFileShownLine is how much of the matching line the result carries.
-	waitFileShownLine = 200
+	waitFileMaxLine    = 64 << 10
+	waitFileChunk      = 256 << 10
+	waitFileShownLine  = 200
 )
 
-// waitPidExit resolves when the process pid exits, at once when there is no
-// such process.
 func (d *Daemon) waitPidExit(pid int, deadline <-chan time.Time) (any, *verbError) {
 	if pid <= 0 {
 		return nil, invalidParam("pid", "pid is required for the pid condition, and is a process id above 0")
@@ -79,11 +64,6 @@ func (d *Daemon) waitPidExit(pid int, deadline <-chan time.Time) (any, *verbErro
 	return nil, newVerbError(ErrVerbInternal, "cannot wait for process "+strconv.Itoa(pid)+": "+err.Error())
 }
 
-// fileWaitRefusal is the refusal of a file wait the caller may not make. A
-// file wait says whether a file exists and whether its text matches, which
-// is a read of the file, so it is held to the rules of a file read: a pane
-// needs the files grant, a restricted connection may not, and a linked
-// machine needs files and keeps to the read roots and the deny list.
 func (d *Daemon) fileWaitRefusal(cs *connState, path string) *verbError {
 	if cs == nil {
 		return nil
@@ -106,9 +86,6 @@ func (d *Daemon) fileWaitRefusal(cs *connState, path string) *verbError {
 	return nil
 }
 
-// waitFileMatch resolves when the file at path exists, and with pattern,
-// when a line of it matches. The watches start before each look, so a change
-// between the two wakes the wait.
 func (d *Daemon) waitFileMatch(cs *connState, path, pattern string, deadline <-chan time.Time) (any, *verbError) {
 	if path == "" || !filepath.IsAbs(path) {
 		return nil, invalidParam("path", "path is required for the file condition, and must be absolute")
@@ -163,36 +140,23 @@ func (d *Daemon) waitFileMatch(cs *connState, path, pattern string, deadline <-c
 	}
 }
 
-// fileWaiter is the state of one file wait: the watches, and how far into
-// the file the lines have been matched.
 type fileWaiter struct {
 	path   string
 	re     *regexp.Regexp
 	events chan struct{}
 
-	// dir watches the entries of the nearest folder of path that exists, so
-	// the file, or a folder on the way to it, appearing wakes the wait.
-	// dirInfo tells that folder from a new one made at the same path.
 	dir     *dirwatch.Watcher
 	dirPath string
 	dirInfo os.FileInfo
-	// fileW watches the file's writes, while it exists and a pattern is
-	// matched.
-	fileW *dirwatch.Watcher
-	// file is the file that was read, to tell it from a new one at the path.
-	file os.FileInfo
-	// off is how far it was read, and carry the line it ended in.
-	off   int64
-	carry []byte
+	fileW   *dirwatch.Watcher
+	file    os.FileInfo
+	off     int64
+	carry   []byte
 }
 
 func (w *fileWaiter) nudge() { dirwatch.Nudge(w.events) }
 
-// watch points the watches at what is on disk now.
 func (w *fileWaiter) watch() error {
-	// A folder below can appear while the watch on the one above is made,
-	// and that watch would never see it. So after each new watch the folders
-	// are looked at again, until the nearest one stays the same.
 	for {
 		dir, info := nearestDir(filepath.Dir(w.path))
 		if w.dir != nil && dir == w.dirPath && os.SameFile(info, w.dirInfo) {
@@ -229,7 +193,6 @@ func (w *fileWaiter) watch() error {
 	return nil
 }
 
-// nearestDir is dir, or the nearest folder above it that exists.
 func nearestDir(dir string) (string, os.FileInfo) {
 	for {
 		if st, err := os.Stat(dir); err == nil && st.IsDir() {
@@ -243,7 +206,6 @@ func nearestDir(dir string) (string, os.FileInfo) {
 	}
 }
 
-// check reports whether the wait is over, and the matching line.
 func (w *fileWaiter) check() (bool, string) {
 	st, err := os.Stat(w.path)
 	if err != nil {
@@ -258,8 +220,6 @@ func (w *fileWaiter) check() (bool, string) {
 		return false, ""
 	}
 	if w.file == nil || !os.SameFile(st, w.file) || st.Size() < w.off {
-		// A new file at the path, or this one cut short: read it from the
-		// start.
 		w.off, w.carry = 0, nil
 	}
 	w.file = st
@@ -284,15 +244,12 @@ func (w *fileWaiter) check() (bool, string) {
 			break
 		}
 	}
-	// The line the file ends in so far counts too: a marker printed with no
-	// newline yet still matches.
 	if len(w.carry) > 0 && w.re.Match(w.carry) {
 		return true, shownLine(w.carry)
 	}
 	return false, ""
 }
 
-// scan matches each whole line in data, with the line carried from before.
 func (w *fileWaiter) scan(data []byte) (string, bool) {
 	for len(data) > 0 {
 		i := bytes.IndexByte(data, '\n')

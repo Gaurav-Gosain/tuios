@@ -23,29 +23,12 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/previewspec"
 )
 
-// Previewers: commands quick look runs for the files they match, from
-// [[quick_look.previewer]] in config.toml and from the enabled plugins'
-// [[previewer]] entries, in that order. A previewer always runs on the
-// machine that has the file, from that machine's own config and plugins: a
-// client sends only the path and the size it wants, never a command.
-//
-// A run has no stdin and no shell. The path is one argument. It runs in the
-// file's folder, in a process group of its own, under a timeout, and its
-// output is capped: past the cap the group is killed and the output is cut.
-
 const (
-	previewRunTextMax = 1 << 20
-	// previewRunImageMax is the largest picture quick look can draw. Its
-	// base64 still fits in one frame over a link.
+	previewRunTextMax   = 1 << 20
 	previewRunImageMax  = composer.MaxImageBytes
 	previewRunStderrMax = 4 << 10
-	// previewRunWaitDelay bounds the wait for the output once the run ended:
-	// a child that left the process group may hold it open.
 	previewRunWaitDelay = 2 * time.Second
-	// previewersFor is how long a list read from the config and the plugins
-	// is kept while config.toml does not change, so a newly approved plugin
-	// shows within that time.
-	previewersFor = 30 * time.Second
+	previewersFor       = 30 * time.Second
 )
 
 // Previewer is one previewer of this machine.
@@ -147,7 +130,6 @@ func PreviewersFor(path string, dir bool, f *os.File) []Previewer {
 	return out
 }
 
-// previewerNames is the names of list.
 func previewerNames(list []Previewer) []string {
 	out := make([]string, len(list))
 	for i, p := range list {
@@ -185,8 +167,6 @@ func RunPreviewer(ctx context.Context, p Previewer, path string, dir bool, size 
 		cmd.Dir = path
 	}
 	w, h := strconv.Itoa(size.Width), strconv.Itoa(size.Height)
-	// The run gets no TUIOS_ variable of the process that runs it: a
-	// previewer cannot call tuios as a pane or as a plugin.
 	env := slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, "TUIOS_") })
 	cmd.Env = append(env, "COLUMNS="+w, "LINES="+h, "TUIOS_PREVIEW_PATH="+path)
 	if output == previewspec.OutputANSI {
@@ -208,7 +188,6 @@ func RunPreviewer(ctx context.Context, p Previewer, path string, dir bool, size 
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		run.TimedOut = true
 	case errors.Is(err, exec.ErrWaitDelay):
-		// The program ended well, and a child it left held the output.
 	case errors.As(err, &exit):
 		run.Exit = exit.ExitCode()
 	case err != nil:
@@ -217,8 +196,6 @@ func RunPreviewer(ctx context.Context, p Previewer, path string, dir bool, size 
 	return run
 }
 
-// capWriter keeps the first max bytes, or with tail the last, and calls
-// stop once more come.
 type capWriter struct {
 	buf  bytes.Buffer
 	max  int
@@ -255,7 +232,6 @@ type PreviewRunReply struct {
 	MTime      int64       `json:"mtime"`
 }
 
-// verbFilePreviewRun runs a previewer of this machine for one file here.
 func (d *Daemon) verbFilePreviewRun(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
 		Path   string `json:"path"`
@@ -288,7 +264,6 @@ func (d *Daemon) verbFilePreviewRun(cs *connState, params json.RawMessage) (any,
 		}
 		defer func() { _ = f.Close() }()
 	}
-	// The run ends when the caller leaves, as exec does.
 	ctx, cancel := context.WithCancel(d.ctx)
 	defer cancel()
 	gone, stopGone := askCancel(cs)
@@ -320,8 +295,6 @@ func PreviewRunHere(ctx context.Context, path, name string, size previewspec.Siz
 	return previewRunIn(ctx, path, fi, f, name, size), nil
 }
 
-// previewRunIn runs the previewer name, or the first one, of the file at
-// path, which f holds open.
 func previewRunIn(ctx context.Context, path string, fi os.FileInfo, f *os.File, name string, size previewspec.Size) PreviewRunReply {
 	list := PreviewersFor(path, fi.IsDir(), f)
 	out := PreviewRunReply{Path: path, Previewers: previewerNames(list), Size: fi.Size(), MTime: fi.ModTime().UnixMilli()}
@@ -339,8 +312,7 @@ func previewRunVerbs() map[string]verbEntry {
 	return map[string]verbEntry{
 		"file-preview-run": {
 			scope: scopeDeny,
-			// A run starts a program on this machine, as opening a pane does.
-			link: needFiles | needOpenBit,
+			link:  needFiles | needOpenBit,
 			params: []verbParam{
 				{Name: "path", Type: "string", Required: true},
 				{Name: "name", Type: "string"},

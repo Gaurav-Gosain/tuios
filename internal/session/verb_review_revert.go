@@ -14,22 +14,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/review"
 )
 
-// review-revert: taking one hunk of a pane's diff against its base out of the
-// working file, and putting it back.
-//
-// It writes the working tree of the worktree under the pane, and nothing
-// else: the index is not touched. Like review-stage it is the person's tool:
-// scopeDeny, write over a link, and a human_nonce, when given, must be live.
-//
-// A revert names the hunk by its header and its digest (review.Hunk.Sum), as
-// the caller read it with review-diff, with the same base and context. The
-// file is read again here, and a hunk that is not there now, or not the same,
-// is refused: the person reverts only what they saw. The patch is kept in the
-// daemon under an id, which undo takes. git apply refuses a patch whose file
-// changed around the hunk, so neither ever writes over an edit made after.
-// The kept patches live as long as the daemon, the newest
-// reviewRevertKept of them.
-
 // ErrVerbAgentWriting reports a revert of a hunk whose agent works now. A
 // revert under a live writer races its next edit. Nothing was changed.
 const ErrVerbAgentWriting = "agent_writing"
@@ -38,19 +22,14 @@ const ErrVerbAgentWriting = "agent_writing"
 // or whose patch the daemon no longer has. Nothing was changed.
 const ErrVerbRevertChanged = "revert_changed"
 
-// reviewRevertActions are what review-revert does.
 var reviewRevertActions = []string{"revert", "undo"}
 
-// reviewRevertKept bounds the patches kept for undo.
 const reviewRevertKept = 64
 
-// reviewRevert is one revert's patch, kept for its undo.
 type reviewRevert struct {
 	id, root, path, patch string
 }
 
-// reviewRevertStore keeps the newest reverts for undo. Its zero value is
-// ready.
 type reviewRevertStore struct {
 	mu   sync.Mutex
 	kept []reviewRevert
@@ -81,7 +60,6 @@ func (s *reviewRevertStore) drop(id string) {
 	s.kept = slices.DeleteFunc(s.kept, func(r reviewRevert) bool { return r.id == id })
 }
 
-// reviewRevertParams are what review-revert takes.
 type reviewRevertParams struct {
 	Session     string `json:"session"`
 	Window      string `json:"window"`
@@ -96,7 +74,6 @@ type reviewRevertParams struct {
 	HumanNonce  string `json:"human_nonce"`
 }
 
-// verbReviewRevert answers review-revert.
 func (d *Daemon) verbReviewRevert(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p reviewRevertParams
 	if verr := decodeParams(params, &p); verr != nil {
@@ -138,8 +115,6 @@ func (d *Daemon) verbReviewRevert(cs *connState, params json.RawMessage) (any, *
 			}
 		}
 	}
-	// As review-stage: a nonce no client holds is refused before the pane
-	// is looked up.
 	if p.HumanNonce != "" && !d.humanNonceHeld(p.HumanNonce, cs) {
 		if _, verr := d.reviewAuthorOf(cs, p.HumanNonce, "", "review-revert"); verr != nil {
 			return nil, verr
@@ -183,8 +158,6 @@ func (d *Daemon) verbReviewRevert(cs *connState, params json.RawMessage) (any, *
 		return out, nil
 	}
 
-	// The file itself may be gone (a deletion), so its folder is what has
-	// to resolve inside the worktree, symbolic links followed.
 	if dir := path.Dir(p.Path); dir != "." {
 		if _, err := review.InsideRoot(repo.root, dir); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, invalidParam("path", err.Error())
@@ -236,9 +209,6 @@ func (d *Daemon) verbReviewRevert(cs *connState, params json.RawMessage) (any, *
 	return out, nil
 }
 
-// reviewHunkWriter is the agent that made a line of hunk h of diff and works
-// now, empty for none. Who made each line is read as review-diff's origins
-// read it. A chain that cannot be read names no one.
 func (d *Daemon) reviewHunkWriter(ctx context.Context, repo reviewRepo, diff *review.Diff, h *review.Hunk) string {
 	authors, err := d.reviewOrigins(ctx, repo, diff)
 	if err != nil {

@@ -44,31 +44,22 @@ const (
 	FeatureGraphicsHold Feature = "graphics-hold"
 )
 
-// knownFeatures is every feature this build has.
 var knownFeatures = []Feature{FeatureRemoteHistory, FeaturePTYFrames, FeaturePTYFrameAcks, FeatureGraphicsHold}
 
-// featureOn reports whether this build can do f. A feature that depends on
-// the emulator backend is off where the backend lacks it.
 func featureOn(f Feature) bool {
 	switch f {
 	case FeatureRemoteHistory:
-		// remote_history=off stands for a peer that does not list it.
 		return numbersHistory() && testknob.String("remote_history") != "off"
 	case FeaturePTYFrames:
-		// pty_frames=off stands for a peer that does not list it.
 		return numbersHistory() && testknob.String("pty_frames") != "off"
 	case FeaturePTYFrameAcks:
-		// pty_frame_acks=off stands for a peer that does not list it.
 		return featureOn(FeaturePTYFrames) && testknob.String("pty_frame_acks") != "off"
 	case FeatureGraphicsHold:
-		// graphics_hold=off stands for a peer that does not list it.
 		return testknob.String("graphics_hold") != "off"
 	}
 	return true
 }
 
-// featureNames is the features of knownFeatures this build can do, as the
-// handshake sends them.
 func featureNames() []string {
 	var names []string
 	for _, f := range knownFeatures {
@@ -84,8 +75,6 @@ type FeatureSet struct {
 	on []Feature
 }
 
-// negotiateFeatures keeps the features of knownFeatures that the peer listed.
-// A name this build does not know is ignored.
 func negotiateFeatures(peer []string) FeatureSet {
 	var set FeatureSet
 	for _, f := range knownFeatures {

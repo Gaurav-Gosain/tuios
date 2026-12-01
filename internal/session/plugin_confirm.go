@@ -15,48 +15,13 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
-// A change to which plugins run, asked for from inside a pane.
-//
-// tuios plugins install, update, uninstall, approve, enable, disable, link,
-// unlink and build change what runs with the person's rights, so a process
-// inside a pane does not get to make one by asking (herdrPluginTrust). But
-// someone who works entirely inside tuios has no terminal outside it, so the
-// CLI in a pane asks the daemon first, with plugin-confirm, and the daemon
-// asks the person where they are: in the dialog a live upgrade from a pane
-// uses (upgrade_confirm.go), on every attached client of this machine.
-//
-// The ask is an AttentionItem with Plugin set, so it has the upgrade ask's
-// proof that a person answered: answer-ask takes it only with the nonce of a
-// client attached right now, from a process outside every pane, never over a
-// link, and only marked as a key pressed in the dialog. The client takes
-// only a key the person pressed there (internal/app/upgrade_confirm.go).
-//
-// What the dialog shows is what the daemon reads itself: the manifest in the
-// folder the CLI names, or the plugin the daemon lists under the id, with
-// what it runs and its grants in the words of the approval screen. The
-// source of a git install is the one thing the CLI says that the daemon
-// cannot check, since the daemon never fetches: the dialog shows it with the
-// folder the manifest was read from.
-//
-// A Yes gives the CLI a token. The trust verbs of that change take it, for
-// that plugin, from the same pane, for pluginConfirmLife. No, Esc, the wait
-// running out and no client that could answer refuse it. A plugin that asks
-// for admin is refused without a dialog: the approval screen has the person
-// type admin, which a Yes in a dialog is not. A plugin, and a call over a
-// link, are refused without a dialog, and a caller outside every pane needs
-// none.
-
-// pluginConfirmWait is how long a pane's change waits for the person.
 const pluginConfirmWait = 2 * time.Minute
 
 // PluginConfirmWait is pluginConfirmWait, for the CLI's call timeout.
 const PluginConfirmWait = pluginConfirmWait
 
-// pluginConfirmLife is how long a Yes lets its change run.
 const pluginConfirmLife = 10 * time.Minute
 
-// pluginChanges are the changes plugin-confirm asks about, with the trust
-// verbs a Yes lets run. A change with no verb runs in the CLI alone.
 var pluginChanges = map[string][]string{
 	"install":   {"plugin.restart", "plugin.enable"},
 	"update":    {"plugin.restart", "plugin.enable"},
@@ -80,20 +45,14 @@ type PluginTrustAsk struct {
 	PluginApprovalAsk
 }
 
-// pluginConfirmGrant is one Yes: the pane it was asked from, the plugin, and
-// the verbs it lets run until it ends.
 type pluginConfirmGrant struct {
 	window, pluginID, root, change string
 	until                          time.Time
-	// pin is what the dialog showed, for a change that lets the plugin
-	// run (plugin_confirm_pin.go). It is nil for one that stops it.
-	pin *pluginPin
+	pin                            *pluginPin
 }
 
-// pinnedChanges are the changes whose Yes holds to what the dialog showed.
 var pinnedChanges = map[string]bool{"install": true, "update": true, "approve": true, "enable": true, "link": true}
 
-// pluginConfirms are the grants that have not ended.
 type pluginConfirms struct {
 	mu     sync.Mutex
 	grants map[string]pluginConfirmGrant
@@ -130,7 +89,6 @@ func (p *pluginConfirms) get(token string) (pluginConfirmGrant, bool) {
 	return g, true
 }
 
-// pluginConfirmTimeout is pluginConfirmWait, or a test's shorter one.
 func pluginConfirmTimeout() time.Duration {
 	if handoffTestOn() {
 		if d := testknob.Millis("plugin_confirm_ms"); d > 0 {
@@ -140,9 +98,6 @@ func pluginConfirmTimeout() time.Duration {
 	return pluginConfirmWait
 }
 
-// pluginConfirmed reports whether token is a Yes that lets the pane on cs run
-// method on the plugin params names. why, when set, is the refusal to show:
-// the plugin changed after the Yes.
 func (d *Daemon) pluginConfirmed(cs *connState, method string, params json.RawMessage) (ok bool, why string) {
 	var in struct {
 		Token    string `json:"confirm_token"`
@@ -161,7 +116,6 @@ func (d *Daemon) pluginConfirmed(cs *connState, method string, params json.RawMe
 		return false, ""
 	}
 	if method == "plugin.approve" && (in.Allow == nil || *in.Allow != (g.change == "approve")) {
-		// A Yes to deny a plugin does not allow it, nor the other way.
 		return false, ""
 	}
 	root := ""
@@ -192,8 +146,6 @@ func (d *Daemon) pluginConfirmed(cs *connState, method string, params json.RawMe
 	return false, method + " is refused: the plugin " + g.pluginID + " changed after the person said yes, so " + what + ". Nothing was changed. Run the command again, so the person sees the plugin as it is now"
 }
 
-// verbPluginConfirm asks the person whether the pane on cs may make a
-// change to which plugins run, and gives a token when they say yes.
 func (d *Daemon) verbPluginConfirm(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
 		Change   string `json:"change"`
@@ -224,7 +176,6 @@ func (d *Daemon) verbPluginConfirm(cs *connState, params json.RawMessage) (any, 
 	case d.callerIsPlugin(cs):
 		return nil, refuse("A plugin cannot change which plugins run, and no dialog is shown for one. Run the command from a terminal outside tuios")
 	case d.mayActAsHuman(cs):
-		// The person, outside every pane, needs no dialog.
 		return map[string]any{"type": "plugin_confirmed", "needed": false}, nil
 	}
 	ask, why := d.pluginTrustAsk(p.Change, p.PluginID, p.Path, p.Source)
@@ -240,7 +191,6 @@ func (d *Daemon) verbPluginConfirm(cs *connState, params json.RawMessage) (any, 
 	}
 	var pin *pluginPin
 	if pinnedChanges[p.Change] {
-		// Read before the dialog opens, so the Yes holds to what it shows.
 		got, err := pinPlugin(ask.Folder)
 		if err != nil {
 			return nil, refuse("tuios cannot read the plugin folder to show it (" + strings.TrimSuffix(err.Error(), ".") + "). Run the command from a terminal outside tuios")
@@ -261,8 +211,6 @@ func (d *Daemon) verbPluginConfirm(cs *connState, params json.RawMessage) (any, 
 	return map[string]any{"type": "plugin_confirmed", "needed": true, "token": token, "plugin_id": ask.ID}, nil
 }
 
-// pluginTrustAsk reads the plugin the change is about: the manifest in path,
-// or the plugin listed under id. why says what is wrong when it cannot.
 func (d *Daemon) pluginTrustAsk(change, id, path, source string) (PluginTrustAsk, string) {
 	ask := PluginTrustAsk{Change: change}
 	if path != "" {
@@ -293,8 +241,6 @@ func (d *Daemon) pluginTrustAsk(change, id, path, source string) (PluginTrustAsk
 	return ask, ""
 }
 
-// pluginDialogRefusal says why no dialog could be shown for a pane's plugin
-// change right now, and "" when one can.
 func (d *Daemon) pluginDialogRefusal() string {
 	if d.dialogClients(func(cs *connState) bool { return cs.pluginDialog }) == 0 {
 		return "No client is attached to show the dialog. Run the command from a terminal outside tuios, or attach a client and run it again"
@@ -305,7 +251,6 @@ func (d *Daemon) pluginDialogRefusal() string {
 	return ""
 }
 
-// pluginChangeWords is the dialog's question for each change.
 var pluginChangeWords = map[string]string{
 	"install":   "Install the plugin %s?",
 	"update":    "Update the plugin %s?",
@@ -324,8 +269,6 @@ func PluginChangeQuestion(change, name string) string {
 	return fmt.Sprintf(pluginChangeWords[change], name)
 }
 
-// confirmPluginTrust asks the person in the dialog. It returns "" when they
-// said yes, and otherwise why not, as a sentence that says what to do next.
 func (d *Daemon) confirmPluginTrust(window string, ask PluginTrustAsk) string {
 	name := herdrplugin.ShownName(ask.Name)
 	if name == "" {

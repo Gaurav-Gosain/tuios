@@ -14,39 +14,19 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/herdrplugin"
 )
 
-// What a Yes to a plugin change pins.
-//
-// The pane that asked owns the plugin's folder, so after the Yes it could
-// change what the dialog showed before the change runs. The grant keeps the
-// manifest's trust hash, which covers what the plugin runs and its grants,
-// and a digest of every file in the folder at the moment the dialog opened.
-// Each trust verb that takes the token reads the folder again and refuses
-// on any difference. A build writes its outputs after the Yes, so for a
-// plugin with build commands a file may appear or change under an output
-// path: bin/, or a path a build command names after -o or --output. Any
-// other new or changed file, such as a source file the build would
-// compile, is a difference. A plugin with no build has no output path, so
-// every new or changed file is one.
-
-// The bounds of a folder the daemon reads for a pin.
 const (
 	pinMaxFiles = 20000
 	pinMaxBytes = 1 << 30
 )
 
-// pluginPin is what the dialog showed of the plugin in a folder.
 type pluginPin struct {
 	manifest string
 	files    map[string]string
-	// outputs are the paths, in the folder, a build may write.
-	outputs []string
+	outputs  []string
 }
 
-// errPinTooLarge is a folder too large to read for a pin.
 var errPinTooLarge = errors.New("the plugin folder is too large for tuios to check")
 
-// pinPlugin reads the plugin in root: its manifest and the digest of each
-// file, by its path in root. A folder named .git is left out.
 func pinPlugin(root string) (pluginPin, error) {
 	p, perr := herdrplugin.Load(root)
 	if perr != nil {
@@ -100,10 +80,6 @@ func pinPlugin(root string) (pluginPin, error) {
 	return pin, nil
 }
 
-// buildOutputs are the paths in the plugin folder that its build may
-// write: bin/, and each path a build command names after -o or --output.
-// A path outside the folder is left out. A plugin with no build writes
-// nothing, so it has none.
 func buildOutputs(p *herdrplugin.Plugin) []string {
 	if len(p.Build) == 0 {
 		return nil
@@ -134,7 +110,6 @@ func buildOutputs(p *herdrplugin.Plugin) []string {
 	return out
 }
 
-// output reports whether rel is a build output, or inside one.
 func (pin *pluginPin) output(rel string) bool {
 	for _, o := range pin.outputs {
 		if rel == o || strings.HasPrefix(rel, o+string(filepath.Separator)) {
@@ -157,8 +132,6 @@ func fileDigest(path string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// changedIn says what in root differs from the pin, and "" when nothing
-// does.
 func (pin *pluginPin) changedIn(root string) string {
 	now, err := pinPlugin(root)
 	if err != nil {
@@ -169,7 +142,6 @@ func (pin *pluginPin) changedIn(root string) string {
 	}
 	var changed []string
 	for rel, sum := range pin.files {
-		// A build rewrites its outputs, so a file under one may change.
 		if now.files[rel] != sum && !pin.output(rel) {
 			changed = append(changed, rel)
 		}

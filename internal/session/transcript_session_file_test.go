@@ -25,8 +25,6 @@ func TestSessionFileJoin(t *testing.T) {
 	}
 	d, sp := startTestDaemon(t)
 	c := dialVerb(t, sp)
-	// Each report goes to a pane of its own: a pane holds to the first
-	// session id reported for it.
 	n := 0
 	pane := func() (string, func() string) {
 		n++
@@ -45,7 +43,6 @@ func TestSessionFileJoin(t *testing.T) {
 		return map[string]any{"session": name, "window": "0", "state": "working", "harness": "amp", "agent_session_id": sid}
 	}
 
-	// herdr reports through the verb with no connection.
 	name, joined := pane()
 	raw, _ := json.Marshal(report(name, id))
 	if _, verr := d.verbSetAgentState(nil, raw); verr != nil {
@@ -64,8 +61,6 @@ func TestSessionFileJoin(t *testing.T) {
 			t.Fatalf("session id %q joined %s", sid, got)
 		}
 	}
-	// A pane that holds another session refuses the report, and a refused
-	// report joins nothing.
 	name, joined = pane()
 	result(t, callVerb(t, c, "set-agent-state", report(name, "T-other")))
 	if res := result(t, callVerb(t, c, "set-agent-state", report(name, id))); res["applied"] == true {
@@ -86,8 +81,6 @@ func TestSessionFileJoin(t *testing.T) {
 	}
 }
 
-// sessionFolderHarness keeps each session's transcript at a fixed path in a
-// folder named by the session id, and its hook reports only the id.
 const sessionFolderHarness = `schema_version = 1
 id = "folder-agent"
 [detect]
@@ -173,8 +166,6 @@ func TestSessionFolderJoin(t *testing.T) {
 		t.Fatalf("the new session joined %q, want %q", got, want)
 	}
 
-	// The glob, not session_file, says which ids name a session folder, and
-	// a file it does not match is refused in the reply.
 	write("x-1")
 	joined = pane("workb")
 	if res := identity("workb", "x-1"); res["transcript_refused"] == nil {
@@ -183,7 +174,6 @@ func TestSessionFolderJoin(t *testing.T) {
 	if got := joined(); got != "" {
 		t.Fatalf("session id %q joined %s", "x-1", got)
 	}
-	// A new id whose file is refused drops the join the pane had.
 	joined = pane("workd")
 	identity("workd", "s-1")
 	if got := joined(); got == "" {
@@ -196,7 +186,6 @@ func TestSessionFolderJoin(t *testing.T) {
 		t.Fatalf("a new session id whose file was refused kept the previous conversation's transcript %s", got)
 	}
 
-	// set-agent-state drops the previous join the same way.
 	joined = pane("workc")
 	state := func(sid string, named bool) {
 		t.Helper()
@@ -218,7 +207,6 @@ func TestSessionFolderJoin(t *testing.T) {
 	if got := joined(); got != "" {
 		t.Fatalf("set-agent-state with a new session id kept the previous conversation's transcript %s", got)
 	}
-	// A report with no harness is about the pane's.
 	want = write("s-5")
 	state("s-5", false)
 	if got := joined(); got != want {
@@ -244,8 +232,6 @@ func TestNewSessionDropsJoin(t *testing.T) {
 	}
 }
 
-// storeHarness keeps every session in one store and names a session by its
-// id, as opencode does.
 const storeHarness = `schema_version = 1
 id = "store-agent"
 [detect]
@@ -298,8 +284,6 @@ func TestStoreSessionDrop(t *testing.T) {
 	}
 }
 
-// jsonlFolderHarness is sessionFolderHarness with a transcript of JSONL
-// records, which raises the transcript event only for a whole record.
 const jsonlFolderHarness = `schema_version = 1
 id = "jsonl-agent"
 [detect]

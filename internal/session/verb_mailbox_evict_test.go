@@ -6,7 +6,6 @@ import (
 	"time"
 )
 
-// held reports whether the session's ring still holds the message with id.
 func held(bus *agentBus, session string, id uint64) bool {
 	bus.mu.Lock()
 	defer bus.mu.Unlock()
@@ -20,8 +19,6 @@ func TestFullRingDropsReadEntriesBeforeUnreadMail(t *testing.T) {
 	bus := newAgentBus()
 	read := bus.send("s", AgentMessage{Kind: agentMsgDirect, To: "alice", Text: "read this one"})
 	bus.read("s", readQuery{inbox: "alice"})
-	// Read an hour ago: mail read just now is kept longer
-	// (TestFullRingKeepsMailReadJustNow).
 	age(bus, "s", read.ID, 0, time.Hour)
 	unread := bus.send("s", AgentMessage{Kind: agentMsgDirect, To: "alice", Text: "left unread"})
 	ask := bus.send("s", AgentMessage{Kind: agentMsgAsk, To: "alice", Text: "an answer"})
@@ -40,8 +37,6 @@ func TestFullRingDropsReadEntriesBeforeUnreadMail(t *testing.T) {
 		t.Errorf("alice's inbox reports %d unread messages dropped, want 0: the one dropped was read", res.EvictedUnread)
 	}
 
-	// The positive half: with nothing left but unread mail, the oldest unread
-	// message goes, the caps hold, and alice is told.
 	for range agentMailboxMaxMessages {
 		bus.send("s", AgentMessage{Kind: agentMsgDirect, To: "alice", Text: "more"})
 	}
@@ -57,8 +52,6 @@ func TestFullRingDropsReadEntriesBeforeUnreadMail(t *testing.T) {
 	}
 }
 
-// age moves the send and read times of the message with id back by sent and
-// read, so a test sets how old an entry is without waiting.
 func age(bus *agentBus, session string, id uint64, sent, read time.Duration) {
 	bus.mu.Lock()
 	defer bus.mu.Unlock()
@@ -89,7 +82,6 @@ func TestFullRingKeepsMailReadJustNow(t *testing.T) {
 	fresh := bus.send("s", AgentMessage{Kind: agentMsgDirect, To: "lead", From: "worker", Text: "may I push?"})
 	bus.read("s", readQuery{inbox: "lead"})
 
-	// The ring is full. The lead answers.
 	reply := bus.send("s", AgentMessage{Kind: agentMsgDirect, To: "worker", From: "lead", Text: "yes", ReplyTo: fresh.ID})
 
 	if !held(bus, "s", fresh.ID) {
@@ -105,8 +97,6 @@ func TestFullRingKeepsMailReadJustNow(t *testing.T) {
 		t.Errorf("the human inbox reports %d unread messages dropped, want 1", got)
 	}
 
-	// The other side of the order: unread mail younger than a day still
-	// wins over mail read just now.
 	bus2 := newAgentBus()
 	for range agentMailboxMaxMessages - 1 {
 		bus2.send("s", AgentMessage{Kind: agentMsgDirect, To: "human", Text: "a report from this morning"})

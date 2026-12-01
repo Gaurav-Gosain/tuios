@@ -8,17 +8,6 @@ import (
 	"tuios.dev/vt"
 )
 
-// The kitty replay log holds what a program in a pane sends, so the program
-// decides how much it grows. These are the ways it could grow without bound:
-//
-//   - A program that animates under one id uploads it again for every frame.
-//   - A program that uploads unnamed images, which nothing replaces, one after
-//     another.
-//   - Many panes, each under its own bound, together over the daemon's.
-//   - A screen cleared, or the alternate screen left, with its commands kept.
-//
-// Each case checks the bound the log promises for it.
-
 func replayUpload(id uint32, size int) (*vt.KittyCommand, []byte) {
 	body := fmt.Appendf(nil, "Ga=T,f=100,i=%d;", id)
 	body = append(body, bytes.Repeat([]byte("A"), size)...)

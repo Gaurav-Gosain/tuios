@@ -8,19 +8,15 @@ import (
 	"time"
 )
 
-// archivedBus is a bus whose archive is on and writes under a temp folder.
 func archivedBus(t *testing.T) *agentBus {
 	t.Helper()
 	bus := newAgentBus()
 	bus.archive.dir = filepath.Join(t.TempDir(), "mail")
 	bus.archive.setOn(true)
-	// Registered after TempDir, so it runs first: a send at the end of a test
-	// can leave a write queued, and the folder must outlive that write.
 	t.Cleanup(func() { settleArchive(t, &bus.archive) })
 	return bus
 }
 
-// settleArchive waits until the archive's writer has written what is queued.
 func settleArchive(t *testing.T, a *mailArchive) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)

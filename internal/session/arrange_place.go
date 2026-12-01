@@ -6,10 +6,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
 )
 
-// Smallest terminal placeNew makes, in cells. A pane's rectangle in the
-// grid holds its terminal, its padding and its header too: placeOverCols
-// and placeOverRows more, as guios draws a pane at 13 px (a 74 by 25 cell
-// rectangle holds a 69 by 21 terminal).
 const (
 	placeMinCols  = 40
 	placeMinRows  = 8
@@ -72,8 +68,6 @@ func fits(r layout.Rect) bool {
 	return r.W >= placeMinCols+placeOverCols && r.H >= placeMinRows+placeOverRows
 }
 
-// splitsOf is the two ways to split r, along its longer side first. Cells
-// are about twice as tall as they are wide.
 func splitsOf(r layout.Rect) [2]layout.SplitType {
 	if r.W >= 2*r.H {
 		return [2]layout.SplitType{layout.SplitVertical, layout.SplitHorizontal}
@@ -81,13 +75,9 @@ func splitsOf(r layout.Rect) [2]layout.SplitType {
 	return [2]layout.SplitType{layout.SplitHorizontal, layout.SplitVertical}
 }
 
-// evenRun gives the panes of the run of dir splits leaf num is in equal
-// shares: the splits of dir joined to the one above leaf num, each pane or
-// subtree of another kind in it one share.
 func evenRun(t *layout.BSPTree, num int, dir layout.SplitType) *layout.BSPTree {
 	st := t.Serialize()
 	kind := int(dir)
-	// The path from the root to leaf num.
 	var path []*layout.SerializedNode
 	var find func(n *layout.SerializedNode) bool
 	find = func(n *layout.SerializedNode) bool {
@@ -162,7 +152,6 @@ func SlotOf(root *SerializedBSPNode, leaves map[int]string, pane string) (FloatS
 	return found, ok
 }
 
-// paneSet is the panes of the leaves under n, sorted.
 func paneSet(n *SerializedBSPNode, leaves map[int]string) []string {
 	var out []string
 	var walk func(n *SerializedBSPNode)
@@ -239,7 +228,6 @@ func SidePreselection(side string) layout.PreselectionDir {
 	return layout.PreselectionNone
 }
 
-// The split kinds of a serialized tree node: left and right, top and bottom.
 const (
 	layoutSplitVertical   = 1
 	layoutSplitHorizontal = 2
@@ -290,7 +278,6 @@ func PlaceMissing(ti ArrangeTree, wins []WindowRow, focus string, pc PlaceContex
 	}
 	switch {
 	case restored:
-		// In place: no other rule moves it.
 	case len(missing) == 1 && !tree.IsEmpty() && pc.Asked && shown[pc.Target]:
 		tree.AddWindow(missing[0], nums[pc.Target], SidePreselection(pc.Side), bounds, gap)
 		changed = true

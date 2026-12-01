@@ -12,39 +12,8 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/shimlink"
 )
 
-// Secrets a program in a pane asks the person for.
-//
-// ssh asks for a key's passphrase, git for a password and gpg for a PIN. An
-// agent's command has no terminal to ask on, so the program calls askpass,
-// and the daemon asks the person where they are: an ask in the Inbox, marked
-// with Secret, that a client opens as a dialog with a hidden field
-// (internal/app/askpass_dialog.go). The answer goes back to the call that
-// waits, which hands it to the program.
-//
-// The rules it keeps:
-//
-//   - Only the person answers. answer-ask takes the secret only with the
-//     nonce of a client attached right now, from a process outside every
-//     pane (human_sender.go, human_origin.go). An agent answers no prompt,
-//     its own or another's.
-//   - A program asks only from inside a pane, and only as that pane. The
-//     daemon finds the pane and the program that asks from the kernel's
-//     record of the process, never from what the caller says.
-//   - The secret is held in memory only, for one answer. It is never in the
-//     item, so it is never in the Inbox file, an event, a log line or a mail.
-//     The item is not saved at all: the call that waits on it ends with the
-//     daemon. The daemon zeroes the buffers it decodes the secret into and
-//     hands it on in. The copies inside the encoded request and reply frames
-//     are not cleared: Go gives no hold on them, and they are reused.
-//   - askpass and a secret's answer are refused over a link. A secret never
-//     leaves the machine it is typed on for another one.
-
-// askpassDefaultWait is how long askpass waits for the person when the caller
-// names no timeout.
 const askpassDefaultWait = 5 * time.Minute
 
-// Bounds, in bytes: a prompt (a host key question with its fingerprint is a
-// few hundred), an answer, and the program line the dialog shows.
 const (
 	askpassMaxPrompt  = 1024
 	askpassMaxSecret  = 4096
@@ -69,8 +38,6 @@ type SecretAsk struct {
 	Program string `json:"program,omitempty"`
 }
 
-// askpassPromptShown reports whether a prompt can be shown as written: valid
-// UTF-8, printable but for line breaks and tabs, and not too long.
 func askpassPromptShown(s string) bool {
 	if s == "" || len(s) > askpassMaxPrompt || !utf8.ValidString(s) {
 		return false
@@ -88,10 +55,6 @@ func askpassPromptShown(s string) bool {
 // this name.
 const AskpassLinkName = "tuios-askpass"
 
-// installAskpassLink makes the tuios-askpass link beside the daemon socket
-// and points every new pane's SSH_ASKPASS at it. OpenSSH runs SSH_ASKPASS as
-// one path with the prompt as its argument, so the program is chosen by the
-// link's name, not by an argument.
 func (d *Daemon) installAskpassLink(socketPath string) {
 	exe, err := d.agentProtoExecutable()
 	if err != nil {
@@ -106,26 +69,16 @@ func (d *Daemon) installAskpassLink(socketPath string) {
 	d.manager.SetAskpassAgentsOn(d.agentsEnabled)
 }
 
-// askpassRefused is askpass's refusal, with nothing asked.
 func askpassRefused(why string) *verbError {
 	return hintedVerbError(ErrVerbForbidden, why, &VerbHint{Detail: "Nothing was asked. Answer the prompt in a terminal where you can type."})
 }
 
-// verbAskpass asks the person for a secret on behalf of a program in the
-// caller's pane, and waits for the answer.
 func (d *Daemon) verbAskpass(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
-		Prompt  string `json:"prompt"`
-		Timeout int    `json:"timeout"`
-		// Terminal says the askpass program can ask on the pane's terminal,
-		// where the asking program is the foreground job. In a pane that
-		// runs no agent a person typed it, so the call answers terminal and
-		// asks nothing.
-		Terminal bool `json:"terminal"`
-		// NoInbox says the prompt must not wait for the person
-		// (GIT_TERMINAL_PROMPT=0): the call answers no_inbox where it would
-		// put the prompt in the Inbox.
-		NoInbox bool `json:"no_inbox"`
+		Prompt   string `json:"prompt"`
+		Timeout  int    `json:"timeout"`
+		Terminal bool   `json:"terminal"`
+		NoInbox  bool   `json:"no_inbox"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -149,16 +102,10 @@ func (d *Daemon) verbAskpass(cs *connState, params json.RawMessage) (any, *verbE
 	}
 	switch {
 	case p.Terminal && !isAgentWindow(w):
-		// A plain shell pane: a person typed the command, whatever wraps
-		// ssh, and answers on the terminal.
 		return map[string]any{"type": "askpass", "status": "terminal"}, nil
 	case p.NoInbox:
 		return map[string]any{"type": "askpass", "status": "no_inbox"}, nil
 	}
-	// The caller is the askpass program. The program that asks is the one
-	// that started it. The dialog shows its command line, and never says
-	// the prompt can be trusted: a process in the pane can run under a real
-	// ssh, as a ProxyCommand, and ask anything.
 	if ppid, ok := askpassParent(cs.peerPID); ok {
 		item.Secret.Program = attentionText(askpass.MaskCommandLine(askingProgram(ppid)), askpassMaxProgram)
 	}
@@ -168,9 +115,6 @@ func (d *Daemon) verbAskpass(cs *connState, params json.RawMessage) (any, *verbE
 	}
 	LogBasic("Secret prompt %s opened for pane %s", hold.id, shortID(own))
 
-	// A program that is killed while it waits, such as an ssh the agent
-	// stopped, takes its prompt with it. OpenSSH does not stop its askpass
-	// program when ssh itself is killed, so the daemon watches both.
 	stop := make(chan struct{})
 	defer close(stop)
 	gone := askpassWatch(cs.peerPID, stop)
@@ -205,11 +149,8 @@ func (d *Daemon) verbAskpass(cs *connState, params json.RawMessage) (any, *verbE
 	return res, nil
 }
 
-// askpassReply is askpass's answer. It zeroes the secret once the reply is
-// encoded.
 type askpassReply map[string]any
 
-// MarshalJSON encodes the reply and zeroes the secret it held.
 func (r askpassReply) MarshalJSON() ([]byte, error) {
 	data, err := jsonx.Marshal(map[string]any(r))
 	if b, ok := r["secret"].([]byte); ok {
@@ -218,10 +159,6 @@ func (r askpassReply) MarshalJSON() ([]byte, error) {
 	return data, err
 }
 
-// answerSecret ends an open secret prompt with the person's answer, or with
-// a cancel. The item closes with no answer on it. It reports whether this
-// call ended the prompt and how the prompt ended, and ok false when request
-// is no secret prompt, open or ended.
 func (a *attentionStore) answerSecret(requestID string, secret []byte, cancel bool, by string) (applied bool, reason string, ok bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -234,8 +171,6 @@ func (a *attentionStore) answerSecret(requestID string, secret []byte, cancel bo
 		a.closeLocked(hold.itemID, AskpassCancelled)
 		return true, AskpassCancelled, true
 	}
-	// The waiting call takes it from here. hold.secret holds one buffer, and
-	// a hold is answered once, since the answer deletes it.
 	hold.secret <- append([]byte(nil), secret...)
 	a.endAskLocked(requestID, askOutcome{Reason: AskAnswered, By: by})
 	a.closeLocked(hold.itemID, AttentionClosedAnswered)

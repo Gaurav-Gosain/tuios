@@ -8,29 +8,8 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 )
 
-// pane-history: the history rows above those a client holds.
-//
-// A stream-pane snapshot carries paneStreamScrollback rows of history, so a
-// viewer attaches fast. A viewer that scrolls to the top of what it holds asks
-// pane-history for the rows before it, by row id. A history row's id is its
-// index plus the number of rows the history has let go of from its oldest end
-// (vt.Emulator.HistoryDropped), so it stays the same while output adds rows
-// at the bottom and the ring drops them at the top. The H frame, sent before
-// each S frame to a stream that asked (row_ids), gives the id of the first
-// history row the snapshot carries.
-//
-// A resize keeps the ids of the rows a viewer fetches: the emulator lays out
-// again only the screen and the newest rows that belong to it, and keeps the
-// rest of the history at the width it was written at. A clear drops every
-// row, and counts them as let go of. The libghostty-vt emulator does
-// not count the rows its ring drops, so its panes have no ids: no H frame,
-// and pane-history refuses them.
-
 const (
-	// paneFrameHistory is the H frame: u64 id of the snapshot's first
-	// history row.
-	paneFrameHistory = 'H'
-	// paneHistoryDefault and paneHistoryMax bound one pane-history reply.
+	paneFrameHistory   = 'H'
 	paneHistoryDefault = 500
 	paneHistoryMax     = 2000
 )
@@ -39,7 +18,6 @@ const (
 // history rows no ids.
 const ErrVerbNoRowIDs = "no_row_ids"
 
-// historyCounter is an emulator that counts the history rows it let go of.
 type historyCounter interface{ HistoryDropped() int64 }
 
 // GetTerminalStateIDs is GetTerminalState for a stream: it also returns the
@@ -60,14 +38,12 @@ func (p *PTY) GetTerminalStateIDs(maxScrollback int) (*TerminalState, int64, boo
 	return state, hc.HistoryDropped() + int64(state.ScrollbackLen-len(state.Scrollback)), true
 }
 
-// writeHistoryID sends the H frame of the snapshot the stream holds.
 func (ps *paneStream) writeHistoryID() error {
 	var b [8]byte
 	binary.BigEndian.PutUint64(b[:], uint64(ps.snapFirst))
 	return ps.writeFrame(paneFrameHistory, b[:])
 }
 
-// verbPaneHistory answers pane-history.
 func (d *Daemon) verbPaneHistory(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
 		Session string `json:"session"`
@@ -107,12 +83,6 @@ func (d *Daemon) verbPaneHistory(cs *connState, params json.RawMessage) (any, *v
 	}, nil
 }
 
-// historyRows returns the history rows with ids from before-count up to
-// before, as VT sequences that print them row after row: each row's text and
-// styles, then "\r\n", or nothing after a row the next one continues (a soft
-// wrap), which is printed to the last column. first is the id of the first
-// row returned and oldest the id of the oldest row the pane holds. ok is
-// false when the emulator gives no ids.
 func (p *PTY) historyRows(before int64, count int) (rows string, first, oldest int64, ok bool) {
 	p.terminalMu.RLock()
 	defer p.terminalMu.RUnlock()
@@ -129,10 +99,6 @@ func (p *PTY) historyRows(before int64, count int) (rows string, first, oldest i
 	start := max(end-count, 0)
 	var b strings.Builder
 	t.ScrollbackRows(start, end, func(i int, line uv.Line) bool {
-		// A line is decoded padded to its width, and Render prints its
-		// blanks: a wrapped row then runs to its last column, and the row
-		// after continues it. Another row ends with "\r\n", without the
-		// blanks after its text, which Render prints last and unstyled.
 		s := line.Render()
 		if wrapped, _ := t.ScrollbackSoftWrapped(i); wrapped && i+1 < n {
 			b.WriteString(s)

@@ -60,8 +60,6 @@ func TestDaemonActionsFollowTheClientsHello(t *testing.T) {
 					t.Fatalf("%s: failed: %s", action, res.Message)
 				}
 				if tc.routed {
-					// The old client was the one to change it, by its push;
-					// this one did not, so the state is as it was.
 					if err := sess.SetDaemonWindowMinimized(sess.GetState().Windows[0].ID, action == "minimize_window"); err != nil {
 						t.Fatalf("%s: stand in for the old client's push: %v", action, err)
 					}
@@ -78,7 +76,6 @@ func TestDaemonActionsFollowTheClientsHello(t *testing.T) {
 	}
 }
 
-// dialActionsClient says hello as a TUI that sends daemon actions or not.
 func dialActionsClient(t *testing.T, socketPath string, actions bool) *boundsClient {
 	t.Helper()
 	conn, err := net.DialTimeout("unix", socketPath, 5*time.Second)
@@ -98,8 +95,6 @@ func dialActionsClient(t *testing.T, socketPath string, actions bool) *boundsCli
 	return c
 }
 
-// sawRemoteCommand reads frames for d and reports whether one was a remote
-// command.
 func (c *boundsClient) sawRemoteCommand(t *testing.T, d time.Duration) bool {
 	t.Helper()
 	deadline := time.Now().Add(d)

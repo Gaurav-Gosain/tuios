@@ -10,11 +10,8 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/childproc"
 )
 
-// usageSupported says pane-usage can read processes here.
 const usageSupported = true
 
-// procUsage reads every process's parent, CPU share and resident memory from
-// one ps listing.
 func procUsage(roots map[int]paneProc) (map[int]paneProc, map[int]*procStat) {
 	ctx, cancel := context.WithTimeout(context.Background(), portsCommandTimeout)
 	defer cancel()

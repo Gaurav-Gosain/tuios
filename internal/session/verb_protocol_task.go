@@ -4,11 +4,9 @@ import (
 	"slices"
 )
 
-// taskVerbs are the registry entries of the task verbs (verb_task.go).
 func taskVerbs() map[string]verbEntry {
 	id := verbParam{Name: "id", Type: "string", Required: true}
 	humanNonce := verbParam{Name: "human_nonce", Type: "string"}
-	// The fields of a card's row, which every verb that changes one returns.
 	row := []verbParam{
 		{Name: "id", Type: "string"},
 		{Name: "session", Type: "string"},
@@ -93,13 +91,8 @@ func taskVerbs() map[string]verbEntry {
 			handler: (*Daemon).verbAddTask,
 		},
 		"list-tasks": {
-			// The task cards (task.go). The listing and one card read the session;
-			// every change is the task grant's.
 			scope: scopeRead,
-			// The task cards. The listing carries titles and holders, which list
-			// reaches; a card's prompt is what a pane will be told to do, so a
-			// change needs write.
-			link: needList,
+			link:  needList,
 			params: []verbParam{
 				sessionParam,
 				{Name: "stage", Type: "string", Accepted: TaskStages},

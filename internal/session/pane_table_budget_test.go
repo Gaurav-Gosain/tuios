@@ -35,8 +35,6 @@ import (
 //
 // Each row has its own session.
 func TestAChangeThatMovesNoPaneBuildsNoPaneTable(t *testing.T) {
-	// A session of 100 panes, one of them a scratch pane and one on
-	// workspace 0, whose table has been built once.
 	fixture := func() *Session {
 		st := benchState(100)
 		st.Windows[10].Scratch = true
@@ -45,8 +43,6 @@ func TestAChangeThatMovesNoPaneBuildsNoPaneTable(t *testing.T) {
 		s.notePaneMovesLocked()
 		return s
 	}
-	// A session of two panes, on workspaces 1 and 2, whose table has been
-	// built once.
 	twoPanes := func() *Session {
 		s := &Session{state: &SessionState{Windows: []WindowState{
 			{ID: "a", PTYID: "p1", Workspace: 1},

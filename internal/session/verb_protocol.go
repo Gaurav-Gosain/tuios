@@ -22,24 +22,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
-// This file implements the typed, line-delimited JSON verb protocol layered
-// additively on the existing daemon socket. One request per line:
-//
-//	{"id": 1, "verb": "list-windows", "params": {"session": "work"}}
-//
-// and one response per line, either
-//
-//	{"id": 1, "result": {"type": "window_list", ...}}
-//
-// or
-//
-//	{"id": 1, "error": {"code": "session_not_found", "message": "..."}}
-//
-// The envelope id is opaque and echoed back verbatim. Error codes are stable
-// strings so a caller never has to cross-reference a numeric table. The binary
-// gob/PTY fast path is untouched; a connection is detected as JSON or binary
-// from its first byte on accept (see detectJSONClient).
-
 // VerbProtocolVersion is the version of the JSON verb protocol. It is reported
 // by the list-verbs introspection verb so a client can gate on it. Bump it only
 // on an incompatible change to the envelope or to an existing verb's contract;
@@ -153,120 +135,72 @@ const (
 	ErrVerbProtocolMismatch = "protocol_mismatch"
 )
 
-// The two federation error codes live in verb_hosts.go beside the verbs that
-// raise them: ErrVerbUnknownHost and ErrVerbHostUnreachable. Both are final.
-// A caller that gets either must report it, never retry into a different host
-// name, because reaching the wrong machine is worse than reaching none.
-
 // MinVerbProtocolVersion is the oldest protocol version this daemon still
 // serves. A caller announcing anything older is told to upgrade rather than
 // being allowed to proceed into undefined behavior.
 const MinVerbProtocolVersion = 1
 
-// verbRequest is one decoded request line. ID is opaque (number, string, or
-// absent) and echoed back on the response.
 type verbRequest struct {
 	ID     json.RawMessage `json:"id,omitempty"`
 	Verb   string          `json:"verb"`
 	Params json.RawMessage `json:"params,omitempty"`
 }
 
-// verbError is the error envelope with a stable string code. Hint, when
-// present, names the verb, CLI command, parameter, or closest spelling that
-// resolves the failure; it is additive and always omitempty, so a consumer that
-// reads only code and message is unaffected.
 type verbError struct {
-	Code    string    `json:"code"`
-	Message string    `json:"message"`
-	Hint    *VerbHint `json:"hint,omitempty"`
-	// Problems lists what is wrong with a TML document, on invalid_tml.
-	Problems any `json:"problems,omitempty"`
+	Code     string    `json:"code"`
+	Message  string    `json:"message"`
+	Hint     *VerbHint `json:"hint,omitempty"`
+	Problems any       `json:"problems,omitempty"`
 }
 
 func (e *verbError) Error() string { return e.Code + ": " + e.Message }
 
-// newVerbError builds a *verbError with the given code and message.
-//
 //go:noinline
 func newVerbError(code, message string) *verbError {
 	return &verbError{Code: code, Message: message}
 }
 
-// verbResponse is one response line. Exactly one of Result or Error is set.
 type verbResponse struct {
 	ID     json.RawMessage `json:"id,omitempty"`
 	Result any             `json:"result,omitempty"`
 	Error  *verbError      `json:"error,omitempty"`
 }
 
-// verbHandler executes one verb. params carries the raw JSON of the request's
-// params object (may be empty). It returns a result value to serialize, or a
-// *verbError describing why it failed.
 type verbHandler func(d *Daemon, cs *connState, params json.RawMessage) (any, *verbError)
 
-// verbParam documents one parameter of a verb for the list-verbs introspection
-// output, so an agent can discover the full call shape without reading the docs.
 type verbParam struct {
 	Name        string   `json:"name"`
-	Type        string   `json:"type"` // string | int | bool | []string | []int | object
+	Type        string   `json:"type"`
 	Required    bool     `json:"required,omitempty"`
 	Description string   `json:"description"`
-	Accepted    []string `json:"accepted,omitempty"` // closed value set, when there is one
+	Accepted    []string `json:"accepted,omitempty"`
 	Default     string   `json:"default,omitempty"`
-	// Nullable says the field can be null as well as its type. Only a
-	// returned field sets it: a parameter is omitted rather than sent null.
-	Nullable bool `json:"nullable,omitempty"`
+	Nullable    bool     `json:"nullable,omitempty"`
 }
 
-// verbEntry pairs a handler with the schema list-verbs reports: the parameters
-// and the result shape. The verb's description, the description of each
-// parameter and result field, and its copy-pasteable examples are text in the
-// .verbs.json file beside the Go file that registers the verb. See
-// verb_docs.go.
 type verbEntry struct {
-	params []verbParam
-	// returns names the fields of a successful result. A caller could learn how
-	// to make the call from params alone and still had to guess what came back,
-	// which is half a contract.
+	params  []verbParam
 	returns []verbParam
 	handler verbHandler
-	// scope is what the verb does, for a restricted connection and for a
-	// pane's grants (see conn_scope.go). An entry that names none is refused
-	// to every restricted caller, and a test fails on it.
-	scope scopeKind
-	// link is what the verb needs on a link connection (see link_policy.go):
-	// needNothing for nothing. An entry that names none is refused over every
-	// link, and a test fails on it.
-	link linkNeed
-	// stream is set on a verb that keeps its connection after the reply, as
-	// an event stream, a byte stream or a connection to something else. A
-	// one-shot caller such as tuios call reads it to refuse the verb, and
-	// list-verbs publishes it.
-	stream *verbStream
+	scope   scopeKind
+	link    linkNeed
+	stream  *verbStream
 }
 
-// verbStream says when a verb keeps its connection after the reply. With no
-// Param it always does. With Param, it does when that param is one of Values,
-// a bool param as "true".
 type verbStream struct {
 	Param  string   `json:"param,omitempty"`
 	Values []string `json:"values,omitempty"`
 }
 
-// verbDoc is the serialized form of a verbEntry in the list-verbs result.
 type verbDoc struct {
 	Verb        string      `json:"verb"`
 	Description string      `json:"description"`
 	Params      []verbParam `json:"params"`
 	Returns     []verbParam `json:"returns,omitempty"`
 	Examples    []string    `json:"examples,omitempty"`
-	// Stream is present on a verb that keeps the connection after its reply.
-	Stream *verbStream `json:"stream,omitempty"`
+	Stream      *verbStream `json:"stream,omitempty"`
 }
 
-// HoldsConnection reports whether a call of the verb with params keeps the
-// connection after its reply, so a caller that sends one request and reads
-// one reply cannot make it.
 func (doc verbDoc) HoldsConnection(params map[string]any) bool {
 	st := doc.Stream
 	if st == nil {
@@ -291,43 +225,27 @@ func (doc verbDoc) HoldsConnection(params map[string]any) bool {
 	return slices.Contains(st.Values, got)
 }
 
-// identityReturn, confidenceReturn and evidenceAgeReturn are the three
-// detection fields get-agent-state, explain-agent-detect and list-agents share,
-// declared once so the three verbs describe them in the same words.
 var (
 	identityReturn    = verbParam{Name: "identity", Type: "string", Accepted: []string{"report", "manifest", "list", "hint", ""}}
 	confidenceReturn  = verbParam{Name: "confidence", Type: "string", Accepted: []string{"certain", "strong", "none"}}
 	evidenceAgeReturn = verbParam{Name: "evidence_age_ms", Type: "int", Nullable: true}
 )
 
-// sessionParam is the session selector shared by nearly every verb.
 var sessionParam = verbParam{
 	Name: "session",
 	Type: "string",
 }
 
-// windowParam is the window selector shared by window-targeted verbs.
 var windowParam = verbParam{
 	Name: "window",
 	Type: "string",
 }
 
-// selectWriteParams are the two params a write addressed by selector takes.
 var selectWriteParams = []verbParam{
 	{Name: "select", Type: "string"},
 	{Name: "confirm", Type: "string"},
 }
 
-// verbRegistry returns the dispatch table for every JSON verb the daemon
-// supports, so list-verbs and dispatch share one source of truth.
-//
-// It is built on first use, not in init. A table that init builds is reachable
-// in every program that links this package, and so is every handler it names,
-// which is most of the daemon. The browser build links this package for its
-// types and never runs a daemon, and the table alone kept about 3 MB of daemon
-// code in it. A function rather than a package-level initializer, because the
-// table names list-verbs, which reads the table: an initializer would be a
-// static initialization cycle.
 func verbRegistry() map[string]verbEntry {
 	verbRegistryOnce.Do(func() { verbRegistryMap = buildVerbRegistry() })
 	return verbRegistryMap
@@ -338,7 +256,6 @@ var (
 	verbRegistryMap  map[string]verbEntry
 )
 
-// buildVerbRegistry makes the table verbRegistry returns.
 func buildVerbRegistry() map[string]verbEntry {
 	table := map[string]verbEntry{
 		"hello": {
@@ -354,11 +271,8 @@ func buildVerbRegistry() map[string]verbEntry {
 			handler: (*Daemon).verbHello,
 		},
 		"daemon-upgrade": {
-			// daemon-upgrade replaces the daemon every session runs under.
 			scope: scopeDeny,
-			// daemon-upgrade replaces the daemon's image. Its handler refuses it over
-			// a link too: an upgrade is run on the machine whose daemon it is.
-			link: needRelay,
+			link:  needRelay,
 			params: []verbParam{
 				{Name: "binary", Type: "string"},
 			},
@@ -378,9 +292,7 @@ func buildVerbRegistry() map[string]verbEntry {
 		},
 		"restrict-connection": {
 			scope: scopeOpen,
-			// restrict-connection only gives up authority on the calling
-			// connection, so it needs nothing.
-			link: needNothing,
+			link:  needNothing,
 			params: []verbParam{
 				{Name: "scope", Type: "string", Accepted: scopeNames, Default: ScopeOwn},
 				{Name: "read_only", Type: "bool", Default: "false"},
@@ -398,14 +310,8 @@ func buildVerbRegistry() map[string]verbEntry {
 			handler: (*Daemon).verbRestrictConnection,
 		},
 		"pane-grants": {
-			// pane-grants reports the caller's own grants and touches no session.
-			// set-pane-grants changes what a pane may do, which is not for a
-			// restricted caller.
 			scope: scopeOpen,
-			// pane-grants only reports; over a link it says no pane grants apply.
-			// set-pane-grants is refused over a link by its handler whatever the
-			// policy, and needs every capability here as well.
-			link: needNothing,
+			link:  needNothing,
 			params: []verbParam{
 				{Name: "pane_id", Type: "string"},
 				{Name: "pane_token", Type: "string"},
@@ -459,7 +365,6 @@ func buildVerbRegistry() map[string]verbEntry {
 			handler: (*Daemon).verbGetKeepAwake,
 		},
 		"set-keep-awake": {
-			// It changes what the person's machine does and saves config.toml.
 			scope: scopeDeny,
 			link:  needWrite,
 			params: []verbParam{
@@ -477,10 +382,8 @@ func buildVerbRegistry() map[string]verbEntry {
 			handler: (*Daemon).verbSetKeepAwake,
 		},
 		"apply-config": {
-			// apply-config is for the person, outside every pane.
 			scope: scopeDeny,
-			// apply-config is refused over a link by its handler as well.
-			link: needRelay,
+			link:  needRelay,
 			params: []verbParam{
 				{Name: "host", Type: "string"},
 			},
@@ -539,7 +442,6 @@ func buildVerbRegistry() map[string]verbEntry {
 			handler: (*Daemon).verbListDockComponents,
 		},
 		"plugin-cell": {
-			// A plugin's own verbs. checkPluginGrants holds them to the ui grant.
 			scope: scopeDeny,
 			link:  needWrite,
 			params: []verbParam{
@@ -629,8 +531,6 @@ func buildVerbRegistry() map[string]verbEntry {
 			handler: (*Daemon).verbNewSession,
 		},
 		"switch-session": {
-			// switch-session moves a client and detach-client takes clients off
-			// their sessions: client-level actions, like attach.
 			scope: scopeDeny,
 			link:  needWrite,
 			params: []verbParam{
@@ -764,8 +664,6 @@ func buildVerbRegistry() map[string]verbEntry {
 			link:  needOpen,
 			params: append([]verbParam{
 				{Name: "count", Type: "int"},
-				// agent is documented without Required on purpose: agents
-				// stands in for it. See Changes to existing verbs.
 				{Name: "agent", Type: "string"},
 				{Name: "agents", Type: "[]string"},
 				{Name: "prompt", Type: "string"},
@@ -800,12 +698,8 @@ func buildVerbRegistry() map[string]verbEntry {
 			handler: (*Daemon).verbFan,
 		},
 		"bundle-worktree": {
-			// From the host targeting work: reading a worktree's files out is for
-			// the person's own CLI (worktree pull), not a restricted caller.
 			scope: scopeDeny,
-			// bundle-worktree reads a worktree's files out, which write already
-			// reaches through a shell, and list must not.
-			link: needWrite,
+			link:  needWrite,
 			params: []verbParam{
 				{Name: "session", Type: "string"},
 				{Name: "full", Type: "bool", Default: "false"},
@@ -1005,11 +899,8 @@ func buildVerbRegistry() map[string]verbEntry {
 			handler: (*Daemon).verbListHosts,
 		},
 		"retry-host": {
-			// retry-host is the person's act from the rail or from 'tuios hosts
-			// signin'. A restricted caller has no reason to make a link dial.
 			scope: scopeDeny,
-			// Another machine has no reason to make this one's links dial.
-			link: needRelay,
+			link:  needRelay,
 			params: []verbParam{
 				{Name: "host", Type: "string"},
 			},
@@ -1081,11 +972,8 @@ func buildVerbRegistry() map[string]verbEntry {
 		},
 		"link-peer": {
 			stream: &verbStream{},
-			// From the host policy and dropped-link work: the link handshake,
-			// ending a hosted pane, and passing on held mail are for a link
-			// connection or the person's client, never a restricted caller.
-			scope: scopeDeny,
-			link:  needNothing,
+			scope:  scopeDeny,
+			link:   needNothing,
 			params: []verbParam{
 				{Name: "peer", Type: "string"},
 				{Name: "pinned", Type: "bool"},
@@ -1145,8 +1033,6 @@ func buildVerbRegistry() map[string]verbEntry {
 			handler: (*Daemon).verbPaneAgent,
 		},
 		"paste-image": {
-			// paste-image is the person's act and paste-pane-image the owning
-			// daemon's. Neither is for a restricted caller.
 			scope: scopeDeny,
 			link:  needWrite | needFiles,
 			params: []verbParam{
@@ -1165,13 +1051,7 @@ func buildVerbRegistry() map[string]verbEntry {
 		},
 		"paste-pane-image": {
 			scope: scopeDeny,
-			// paste-pane-image writes a file for a hosted pane, which the peer
-			// opened, and needs the pane's token as well. paste-image writes a file
-			// and has its path typed into a pane, which is what write already
-			// reaches. Its handler also wants the person. Both put a file from the
-			// other machine on this one, so both need files too: a person who took
-			// files away from a machine expects nothing it sends to land on disk.
-			link: needOpen | needFiles,
+			link:  needOpen | needFiles,
 			params: []verbParam{
 				{Name: "pane", Type: "string"},
 				{Name: "token", Type: "string"},
@@ -1200,9 +1080,7 @@ func buildVerbRegistry() map[string]verbEntry {
 		"pane-kitty-medium": {
 			stream: &verbStream{},
 			scope:  scopeDeny,
-			// pane-kitty-medium carries the bytes of a file a hosted pane named in a
-			// kitty graphics command: a file read, so it needs files.
-			link: needFiles,
+			link:   needFiles,
 			params: []verbParam{
 				{Name: "pane", Type: "string"},
 				{Name: "token", Type: "string"},
@@ -1386,15 +1264,8 @@ func buildVerbRegistry() map[string]verbEntry {
 		},
 		"tml-open": {
 			stream: &verbStream{Param: "events", Values: []string{"true"}},
-			// A pane opens, changes and closes a TML surface with the write grant,
-			// in its own session, and only its own surfaces (tmlOwnerCheck). The
-			// input verb acts as the person.
-			scope: scopeWrite,
-			// A link needs every relay capability to open or change a surface,
-			// which the default policy does not give: a surface names its owner on
-			// its frame, and a surface opened from another machine would need that
-			// machine's name there.
-			link: needRelay,
+			scope:  scopeWrite,
+			link:   needRelay,
 			params: []verbParam{
 				sessionParam,
 				{Name: "doc", Type: "string"},
@@ -1433,13 +1304,7 @@ func buildVerbRegistry() map[string]verbEntry {
 		},
 		"tml-input": {
 			scope: scopeDeny,
-			// A client attached over a link draws this machine's surfaces (see
-			// tml_surface.go, "Surfaces over a link"). Reading one is reading a
-			// screen. What the person does on one, and where it sits, is what the
-			// attach already does to a pane: tml-input and tml-place also need the
-			// attach nonce of a client on the link-human socket. A pane() action a
-			// tml-input carries is held to the verb it runs as well.
-			link: needWrite,
+			link:  needWrite,
 			params: []verbParam{
 				{Name: "surface", Type: "string"},
 				{Name: "human_nonce", Type: "string"},
@@ -1483,8 +1348,6 @@ func buildVerbRegistry() map[string]verbEntry {
 			handler: (*Daemon).verbTMLReplace,
 		},
 		"tml-get": {
-			// tml-get checks the surface's session and the read grant itself
-			// (tmlReach), so the pane that opened a surface reads it with write.
 			scope: scopeOpen,
 			link:  needList,
 			params: []verbParam{
@@ -1526,8 +1389,6 @@ func buildVerbRegistry() map[string]verbEntry {
 			handler: (*Daemon).verbTMLPlace,
 		},
 		"artifact-list": {
-			// artifact-list checks the pane and the read grant itself, so a pane
-			// reads its own artifacts with no grant.
 			scope: scopeOpen,
 			link:  needRelay,
 			params: []verbParam{
@@ -1539,7 +1400,6 @@ func buildVerbRegistry() map[string]verbEntry {
 			handler: (*Daemon).verbArtifactList,
 		},
 		"tml-validate": {
-			// tml-validate reads only the document it is given.
 			scope: scopeOpen,
 			link:  needNothing,
 			params: []verbParam{
@@ -1581,8 +1441,6 @@ func buildVerbRegistry() map[string]verbEntry {
 			handler: (*Daemon).verbSplitWindow,
 		},
 		"layout-template": {
-			// It opens panes and types their commands, as split-window
-			// opens one: the person's tool, not a restricted caller's.
 			scope: scopeDeny,
 			link:  needOpen,
 			params: []verbParam{
@@ -1908,10 +1766,6 @@ func buildVerbRegistry() map[string]verbEntry {
 			handler: (*Daemon).verbSendText,
 		},
 		"run": {
-			// From the shell command and ask-human work. run types a line at a
-			// prompt. ask-human asks the person as the caller's own pane, which
-			// is a report about that pane, like set-agent-state. answer-ask
-			// answers for the person, which no restricted caller does.
 			scope: scopeWrite,
 			link:  needWrite,
 			params: []verbParam{
@@ -1936,9 +1790,7 @@ func buildVerbRegistry() map[string]verbEntry {
 		"stream-pane": {
 			stream: &verbStream{},
 			scope:  scopeRead,
-			// stream-pane reads a pane. Its input and lease frames are checked
-			// as send-text and resize, frame by frame, so they need write.
-			link: needList,
+			link:   needList,
 			params: []verbParam{
 				sessionParam,
 				{Name: "window", Type: "string"},
@@ -1970,8 +1822,7 @@ func buildVerbRegistry() map[string]verbEntry {
 		},
 		"pane-history": {
 			scope: scopeRead,
-			// pane-history reads rows of a pane's history, as capture-pane.
-			link: needList,
+			link:  needList,
 			params: []verbParam{
 				sessionParam,
 				windowParam,
@@ -1987,11 +1838,8 @@ func buildVerbRegistry() map[string]verbEntry {
 			handler: (*Daemon).verbPaneHistory,
 		},
 		"plugin-confirm": {
-			// A restricted connection is automation, and gets no dialog.
 			scope: scopeDeny,
-			// The handler refuses it over a link: a change to a machine's
-			// plugins is asked on that machine.
-			link: needRelay,
+			link:  needRelay,
 			params: []verbParam{
 				{Name: "change", Type: "string", Required: true},
 				{Name: "plugin_id", Type: "string"},
@@ -2006,11 +1854,8 @@ func buildVerbRegistry() map[string]verbEntry {
 			handler: (*Daemon).verbPluginConfirm,
 		},
 		"attach-presence": {
-			// A restricted connection is automation, never the person.
 			scope: scopeDeny,
-			// attach-presence only names the person on this connection. What it
-			// lets the connection answer is checked by those verbs (respond).
-			link: needList,
+			link:  needList,
 			params: []verbParam{
 				{Name: "session", Type: "string"},
 			},
@@ -2022,11 +1867,8 @@ func buildVerbRegistry() map[string]verbEntry {
 			handler: (*Daemon).verbAttachPresence,
 		},
 		"register-push": {
-			// The phones for Web Push are the person's, like attach-presence.
 			scope: scopeDeny,
-			// A phone registered for Web Push gets what waits for the person, so
-			// the push verbs need what answering it needs.
-			link: needRespond,
+			link:  needRespond,
 			params: []verbParam{
 				{Name: "endpoint", Type: "string"},
 				{Name: "p256dh", Type: "string"},
@@ -2078,9 +1920,6 @@ func buildVerbRegistry() map[string]verbEntry {
 				windowParam,
 				{Name: "source", Type: "string", Accepted: captureSources, Default: "visible"},
 				{Name: "styled", Type: "bool", Default: "false"},
-				// scrollback and ansi predate source and styled and are still
-				// accepted; they are declared so a caller reading only list-verbs
-				// can see the whole call shape.
 				{Name: "scrollback", Type: "bool", Default: "false"},
 				{Name: "ansi", Type: "bool", Default: "false"},
 				{Name: "resolved", Type: "bool", Default: "false"},
@@ -2110,7 +1949,6 @@ func buildVerbRegistry() map[string]verbEntry {
 			handler: (*Daemon).verbCapturePane,
 		},
 		"clear-history": {
-			// Clearing a pane's history changes what every viewer of it sees.
 			scope: scopeWrite,
 			link:  needWrite,
 			params: []verbParam{
@@ -2314,11 +2152,8 @@ func buildVerbRegistry() map[string]verbEntry {
 			handler: (*Daemon).verbSetSessionAccent,
 		},
 		"set-note": {
-			// The return notes (verb_note.go): a line of text on a session or a
-			// pane, written in the caller's own session. Nothing is typed.
 			scope: scopeWrite,
-			// The return notes (verb_note.go).
-			link: needWrite,
+			link:  needWrite,
 			params: []verbParam{
 				sessionParam,
 				{Name: "window", Type: "string"},
@@ -2451,10 +2286,8 @@ func buildVerbRegistry() map[string]verbEntry {
 			handler: (*Daemon).verbSetAgentSession,
 		},
 		"report-agent-activity": {
-			// set-agent-state's activity with no state: the same record.
 			scope: scopeSelf,
-			// set-agent-state's activity with no state, so the same capability.
-			link: needWrite,
+			link:  needWrite,
 			params: []verbParam{
 				sessionParam,
 				windowParam,
@@ -2562,8 +2395,7 @@ func buildVerbRegistry() map[string]verbEntry {
 		},
 		"set-agent-quiet": {
 			scope: scopeDeny,
-			// It closes Inbox items, so it needs what dismiss-attention needs too.
-			link: needWrite | needRespond,
+			link:  needWrite | needRespond,
 			params: []verbParam{
 				sessionParam,
 				windowParam,
@@ -2596,10 +2428,8 @@ func buildVerbRegistry() map[string]verbEntry {
 			handler: (*Daemon).verbSetAgentMeta,
 		},
 		"report-program-status": {
-			// An OSC 7501 report the pane's process could not write to its terminal.
 			scope: scopeSelf,
-			// An OSC 7501 report, which sets the pane's agent state as set-agent-state does.
-			link: needWrite,
+			link:  needWrite,
 			params: []verbParam{
 				sessionParam,
 				{Name: "window", Type: "string"},
@@ -2907,8 +2737,7 @@ func buildVerbRegistry() map[string]verbEntry {
 		},
 		"ask-human": {
 			scope: scopeSelf,
-			// ask-human's own handler refuses every link caller as well.
-			link: needWrite,
+			link:  needWrite,
 			params: []verbParam{
 				sessionParam,
 				{Name: "window", Type: "string"},
@@ -2951,8 +2780,7 @@ func buildVerbRegistry() map[string]verbEntry {
 		},
 		"askpass": {
 			scope: scopeSelf,
-			// askpass's own handler refuses every link caller as well.
-			link: needWrite,
+			link:  needWrite,
 			params: []verbParam{
 				{Name: "prompt", Type: "string"},
 				{Name: "timeout", Type: "int", Default: "300000"},
@@ -2968,8 +2796,7 @@ func buildVerbRegistry() map[string]verbEntry {
 		},
 		"prompt": {
 			scope: scopeSelf,
-			// prompt's own handler refuses every link caller as well.
-			link: needWrite,
+			link:  needWrite,
 			params: []verbParam{
 				{Name: "kind", Type: "string"},
 				{Name: "title", Type: "string"},
@@ -3038,7 +2865,6 @@ func buildVerbRegistry() map[string]verbEntry {
 			handler: (*Daemon).verbReadAgentMessages,
 		},
 		"agent-mail-notice": {
-			// It marks the pane's own mail announced, so it is the pane's record.
 			scope: scopeSelf,
 			link:  needMail,
 			params: []verbParam{
@@ -3098,9 +2924,6 @@ func buildVerbRegistry() map[string]verbEntry {
 			handler: (*Daemon).verbAskAgent,
 		},
 
-		// The session stash. Two verbs and one contiguous block, because the
-		// store's whole surface is put and list; see stash.go for why there is
-		// no get and no delete.
 		"stash-put": {
 			scope: scopeMail,
 			link:  needMail,
@@ -3162,53 +2985,30 @@ func buildVerbRegistry() map[string]verbEntry {
 			handler: (*Daemon).verbStashGet,
 		},
 	}
-	// The verbs of the agent review, triage, queue and approval work, kept in
-	// a file of their own. See verb_protocol_agents.go.
 	maps.Copy(table, agentWorkVerbs())
 	maps.Copy(table, taskVerbs())
-	// exec, what tuios run --host sends. See verb_exec.go.
 	maps.Copy(table, execVerbs())
 	maps.Copy(table, portVerbs())
-	// The sender's view of its mail. See verb_receipts.go.
 	maps.Copy(table, receiptVerbs())
 	maps.Copy(table, holdVerbs())
 	maps.Copy(table, taskVerifyVerbs())
 	maps.Copy(table, taskDispatchVerbs(verbParam{Name: "human_nonce", Type: "string"}))
-	// The checkpoint verbs. See verb_checkpoint.go.
 	maps.Copy(table, checkpointVerbs())
-	// The ship verbs. See verb_ship.go.
 	maps.Copy(table, shipVerbs())
-	// The paste buffer verbs. See verb_buffers.go.
 	maps.Copy(table, bufferVerbs())
-	// list-programs, for a launcher. See verb_programs.go.
 	maps.Copy(table, programVerbs())
-	// The file verbs, transfers, the drop folder and previews. See
-	// verb_files.go, transfer.go, drop_files.go and verb_preview.go.
 	maps.Copy(table, fileVerbs())
 	maps.Copy(table, transferVerbs())
 	maps.Copy(table, dropVerbs())
 	maps.Copy(table, previewVerbs())
 	maps.Copy(table, previewRunVerbs())
-	// The tree stream, the check-ahead and the link speed test. See
-	// transfer_tree.go and transfer_speed.go.
 	maps.Copy(table, treeVerbs())
 	maps.Copy(table, speedVerbs())
-	// search-panes, command-history and list-ports. See verb_find.go and
-	// verb_ports.go.
 	maps.Copy(table, findVerbs())
-	// record-pane and the verbs around it. See pane_record.go.
 	maps.Copy(table, recordVerbs())
 	return table
 }
 
-// detectJSONClient inspects the first byte of the connection without consuming
-// it. A JSON verb-protocol client's first byte is '{' or leading whitespace; a
-// binary client's is the high byte of a big-endian length prefix (0x00/0x01 for
-// any sub-16MB frame), so the two never collide. It returns true when the
-// connection should be handled as JSON. When nothing arrives within
-// firstByteDeadline it returns errFirstByteTimeout, and the caller closes the
-// connection. On any other read error it returns false and lets the (short)
-// binary path observe the same error and clean up.
 func (d *Daemon) detectJSONClient(cs *connState, br *bufio.Reader) (bool, error) {
 	select {
 	case <-d.ctx.Done():
@@ -3217,10 +3017,6 @@ func (d *Daemon) detectJSONClient(cs *connState, br *bufio.Reader) (bool, error)
 		return false, nil
 	default:
 	}
-	// One deadline for the first byte, with no poll: shutdown and drop close
-	// the connection, which ends the wait. Every client speaks first, so a
-	// connection that stays silent this long is closed and gives its slot
-	// back. See frame_budget.go.
 	_ = cs.conn.SetReadDeadline(time.Now().Add(firstByteDeadline))
 	peeked, err := br.Peek(1)
 	_ = cs.conn.SetReadDeadline(time.Time{})
@@ -3229,36 +3025,23 @@ func (d *Daemon) detectJSONClient(cs *connState, br *bufio.Reader) (bool, error)
 		if errors.As(err, &ne) && ne.Timeout() {
 			return false, errFirstByteTimeout
 		}
-		// EOF or hard error: not JSON; the binary loop will re-observe it.
 		return false, nil
 	}
 	return isJSONStart(peeked[0]), nil
 }
 
-// handleJSONConnection runs the read/dispatch/respond loop for a JSON client. It
-// reads newline-delimited request objects, dispatches each, and writes one
-// response line per request. It blocks until the connection closes (which
-// shutdown and drop both trigger, unblocking the read).
 func (d *Daemon) handleJSONConnection(cs *connState, br *bufio.Reader) {
-	// No aggressive read deadline: an idle JSON control connection should not be
-	// dropped mid-wait. Shutdown and drop close the connection, which unblocks
-	// the scan and ends the loop.
 	_ = cs.conn.SetReadDeadline(time.Time{})
 
 	LogBasic("Client %s using JSON verb protocol", cs.clientID)
-	// A buffer upload the connection did not finish goes with it.
 	defer d.dropUploads(cs)
 
-	// Each line is memory of its own, bounded and charged to the daemon's
-	// budget when it is large. See verb_lines.go.
 	lr := &verbLineReader{d: d, cs: cs, br: br}
 	defer lr.done()
 
 	for {
 		raw, err := lr.next()
 		if err != nil {
-			// The rest of the line cannot be read as a request, so the
-			// connection ends after the answer.
 			switch {
 			case errors.Is(err, errVerbLineBusy):
 				_ = d.writeVerbError(cs, nil, "", newVerbError(ErrVerbBusy, err.Error()+"; nothing was done. Try again."))
@@ -3279,11 +3062,8 @@ func (d *Daemon) handleJSONConnection(cs *connState, br *bufio.Reader) {
 		if len(line) == 0 {
 			continue
 		}
-		// The line is the reader's own copy, so a routed verb that blocks
-		// (routeToTUISync) may keep a reference to its params.
 		err = d.dispatchVerbLine(cs, line, lr.done)
 		if err != nil {
-			// A write failure means the connection is gone; stop.
 			if cs.abandon != nil {
 				cs.abandon()
 			}
@@ -3291,10 +3071,6 @@ func (d *Daemon) handleJSONConnection(cs *connState, br *bufio.Reader) {
 			return
 		}
 		if cs.takeover != nil {
-			// The verb's reply is on the wire, and from here the connection
-			// is not a verb connection. See connState.takeover. It is cleared
-			// before it runs, because link-peer's takeover serves the same
-			// connection again, and a stale one would run after every verb.
 			take := cs.takeover
 			cs.takeover, cs.abandon = nil, nil
 			take(br)
@@ -3303,17 +3079,7 @@ func (d *Daemon) handleJSONConnection(cs *connState, br *bufio.Reader) {
 	}
 }
 
-// dispatchVerbLine parses one request line, runs its verb, and writes the
-// response. It returns an error only when writing the response fails (the
-// connection is unusable); verb-level failures are returned to the client as an
-// error envelope, not as a Go error.
-//
-// release, when not nil, gives back the read budget the line holds. It is
-// called once the request envelope is decoded, before the verb runs, so a
-// verb that waits (a send-text into a pane that does not read, a routed verb)
-// does not hold the budget while it waits. See verb_lines.go.
 func (d *Daemon) dispatchVerbLine(cs *connState, line []byte, release func()) error {
-	// A verb can change what the session listing shows.
 	d.wakes.listing.Set()
 	var req verbRequest
 	err := jsonx.Unmarshal(line, &req)
@@ -3340,8 +3106,6 @@ func (d *Daemon) dispatchVerbLine(cs *connState, line []byte, release func()) er
 	}
 	req.Params = params
 
-	// A report from a pane this machine runs for another machine goes to the
-	// machine that owns the pane's window. See hosted_calls.go.
 	if result, verr, handled := d.forwardHostedCall(cs, req.Verb, req.Params); handled {
 		if verr != nil {
 			return d.writeVerbError(cs, req.ID, req.Verb, verr)
@@ -3352,8 +3116,6 @@ func (d *Daemon) dispatchVerbLine(cs *connState, line []byte, release func()) er
 	cs.verbCall.begin(req.ID, req.Verb)
 	result, verr := entry.handler(d, cs, req.Params)
 	if !cs.verbCall.end() {
-		// A live upgrade answered the call while it ran, and is closing the
-		// connection.
 		return errVerbAnswered
 	}
 	replyFailed := cs.replyFailed
@@ -3367,21 +3129,10 @@ func (d *Daemon) dispatchVerbLine(cs *connState, line []byte, release func()) er
 		}
 		return err
 	}
-	// A subscribe verb stashes its fresh subscription for the streamer, which must
-	// start only after the ack line above is on the wire so no event precedes it.
 	d.startPendingStream(cs)
 	return nil
 }
 
-// admitVerb runs every check a verb call passes before its handler: the verb
-// exists, its parameters are declared, a call over a link is held to that
-// link's policy, and a call from a pane is held to the pane's grants and a
-// restricted connection to its scope. It returns the verb's entry and the
-// params the handler should see, which the checks may have filled in.
-//
-// Every caller of a verb goes through here: the verb socket, and the herdr
-// socket's adapters (herdr_api.go), so a herdr client in a pane is held to
-// exactly what the same call as a verb would be.
 func (d *Daemon) admitVerb(cs *connState, verb string, params json.RawMessage) (verbEntry, json.RawMessage, *verbError) {
 	entry, ok := verbRegistry()[verb]
 	if !ok {
@@ -3399,13 +3150,10 @@ func (d *Daemon) admitVerb(cs *connState, verb string, params json.RawMessage) (
 		return verbEntry{}, nil, verr
 	}
 
-	// An agent verb while the agent features are off. See agents_switch.go.
 	if verr := d.agentsOffRefusal(verb, params); verr != nil {
 		return verbEntry{}, nil, verr
 	}
 
-	// A call from another machine is held to that machine's link policy
-	// before its handler runs. See link_policy.go.
 	if verr := d.checkLinkVerb(cs, verb); verr != nil {
 		return verbEntry{}, nil, verr
 	}
@@ -3413,18 +3161,8 @@ func (d *Daemon) admitVerb(cs *connState, verb string, params json.RawMessage) (
 		markLinkServed(cs)
 	}
 
-	// A call from a pane is held to what the pane holds, and a connection
-	// that restricted itself is held to that too, before anything,
-	// forwarding included, sees the call. See pane_grants.go and
-	// conn_scope.go.
-	// Follow the pane's own stale session name before a rename alias can
-	// expand it to another session. See session_rename.go.
 	params = d.followOwnPane(cs, verb, params)
-	// A session named by a name it was renamed from is named by its current
-	// one from here on. See session_rename.go.
 	params = d.followRenamedSession(verb, params)
-	// A window moved out of the session named goes to the one it is in now.
-	// See window_move_session.go.
 	params = d.followMovedWindow(params)
 	granted, verr := d.checkGrants(cs, verb, params)
 	if verr != nil {
@@ -3437,10 +3175,6 @@ func (d *Daemon) admitVerb(cs *connState, verb string, params json.RawMessage) (
 	return entry, scoped, nil
 }
 
-// callVerb runs one verb for cs the way the verb socket does, checks and
-// all, and returns its result. It is how another protocol served by the
-// daemon (the herdr socket) reuses a verb rather than doing its work again.
-// A verb that streams (subscribe) is not called this way.
 func (d *Daemon) callVerb(cs *connState, verb string, params any) (any, *verbError) {
 	raw, err := jsonx.Marshal(params)
 	if err != nil {
@@ -3458,26 +3192,11 @@ func (d *Daemon) callVerb(cs *connState, verb string, params any) (any, *verbErr
 	return result, verr
 }
 
-// checkParamNames refuses a request carrying a parameter the verb does not
-// declare, before the handler ever sees it.
-//
-// Dropping an unknown field is what encoding/json does by default, and it is the
-// worst answer available to a machine caller: new-window with a workspace the
-// verb did not yet take reported a created window and put it wherever it liked,
-// with a success envelope and no way to tell. A caller that guessed a name, or
-// that is newer than the daemon it reached, has to learn that from the response
-// rather than from the pane it is looking at.
-//
-// The check runs against the same schema list-verbs publishes, so the two cannot
-// drift: a parameter a handler reads but does not declare is unreachable, and a
-// caller that read list-verbs can always spell every accepted name.
 func checkParamNames(verb string, entry verbEntry, params json.RawMessage) *verbError {
 	if len(bytes.TrimSpace(params)) == 0 {
 		return nil
 	}
 	var got map[string]json.RawMessage
-	// A params value that is not an object at all is left to the handler's
-	// decode, which already reports it as invalid_params with the decode error.
 	if err := jsonx.Unmarshal(params, &got); err != nil {
 		return nil
 	}
@@ -3505,19 +3224,6 @@ func checkParamNames(verb string, entry verbEntry, params json.RawMessage) *verb
 	return nil
 }
 
-// writeVerbError records the refusal and writes the error envelope. Every verb
-// failure leaves the daemon through here, so the log line and the response
-// cannot drift apart.
-//
-// The caller already learns why its call failed, from the code and the hint. The
-// gap this closes is on the other side: the daemon kept no memory of what it
-// refused, so a harness author debugging a wrapper could see their own traffic
-// but not the daemon's reading of it. One line per refusal in `tuios logs -f`
-// is that reading.
-//
-// The line carries the verb name, the client id and the refusal code, and not
-// the message. A message quotes what the caller sent, which for a path or a
-// title is content, and the level boundary keeps content out of basic.
 func (d *Daemon) writeVerbError(cs *connState, id json.RawMessage, verb string, verr *verbError) error {
 	name := verb
 	if name == "" {
@@ -3532,12 +3238,9 @@ func (d *Daemon) writeVerbError(cs *connState, id json.RawMessage, verb string, 
 	return d.writeVerbResponse(cs, &verbResponse{ID: id, Error: verr})
 }
 
-// writeVerbResponse serializes resp as one newline-terminated JSON line and
-// writes it under the connection's send mutex with a write deadline.
 func (d *Daemon) writeVerbResponse(cs *connState, resp *verbResponse) error {
 	data, err := jsonx.Marshal(resp)
 	if err != nil {
-		// Should not happen; fall back to a minimal internal error line.
 		data = []byte(`{"error":{"code":"internal","message":"failed to encode response"}}`)
 	}
 	data = append(escapeC1(data), '\n')
@@ -3549,12 +3252,6 @@ func (d *Daemon) writeVerbResponse(cs *connState, resp *verbResponse) error {
 	return werr
 }
 
-// verbListVerbs implements the list-verbs introspection verb. It reports every
-// verb with its parameter schema and examples, the protocol version range, and
-// the error-code catalog, which together are enough to drive the control plane
-// without reading the documentation. Naming a verb narrows the output to that
-// one verb.
-// verbListKeys reports the send-keys key grammar. It reads no session.
 func (d *Daemon) verbListKeys(_ *connState, _ json.RawMessage) (any, *verbError) {
 	return keyList(), nil
 }
@@ -3604,8 +3301,6 @@ func (d *Daemon) verbListVerbs(_ *connState, params json.RawMessage) (any, *verb
 	}, nil
 }
 
-// verbEnvelopeDoc describes the request and response envelopes themselves, so a
-// caller that has only ever seen list-verbs knows how to frame a call.
 var verbEnvelopeDoc = map[string]any{
 	"transport": "One JSON object per line on the daemon socket. One response line per request line.",
 	"request":   `{"id":<any>,"verb":"<name>","params":{...}}`,
@@ -3630,8 +3325,6 @@ func VerbDocs() []VerbDoc {
 	return out
 }
 
-// describeVerb renders one registry entry as its documented form: the schema
-// from the registry and the text from the verb docs.
 func describeVerb(name string, entry verbEntry) verbDoc {
 	text := verbDocTexts()[name]
 	params := withDescriptions(entry.params, text.Params)
@@ -3657,13 +3350,6 @@ func VerbHoldsConnection(verb string, params map[string]any) bool {
 	return ok && verbDoc{Stream: entry.stream}.HoldsConnection(params)
 }
 
-// verbHello implements the handshake verb. It exists so a version mismatch is
-// reported as a protocol_mismatch error on a live connection rather than
-// surfacing as a framing failure or a reset connection several calls later.
-//
-// A daemon that predates this verb answers unknown_verb, which still identifies
-// it as a working but older daemon; a daemon that predates the whole JSON
-// protocol closes the connection, which the client reports as a mismatch too.
 func (d *Daemon) verbHello(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
 		Client    string `json:"client"`
@@ -3676,9 +3362,6 @@ func (d *Daemon) verbHello(cs *connState, params json.RawMessage) (any, *verbErr
 		return nil, verr
 	}
 
-	// Recorded as the binary protocol's hello records it, so new-session
-	// gives a session this connection creates the caller's terminal. The
-	// shell is left to the daemon, as every hello leaves it.
 	cs.mu.Lock()
 	cs.hello = &HelloPayload{Term: helloTermValue(p.Term), ColorTerm: helloTermValue(p.ColorTerm)}
 	cs.mu.Unlock()
@@ -3713,49 +3396,23 @@ func (d *Daemon) verbHello(cs *connState, params json.RawMessage) (any, *verbErr
 		"pid":            os.Getpid(),
 		"instance":       d.instance,
 		"sessions":       len(infos),
-		// load is this machine's load, which a linked daemon reads off the
-		// hello its heartbeat sends anyway. See machine_load.go.
-		"load": machineLoad(infos),
-		// link_policy says this daemon holds links to a policy, so a proxy
-		// must reach it on a link socket and never on this one. See
-		// DialForLink in link_dial.go.
-		"link_policy": true,
-		// pane_grants says this daemon holds calls from panes to their
-		// grants and takes a pane's token with pane-grants, which the CLI
-		// presents where the kernel cannot name the caller's pane.
-		"pane_grants": true,
-		// os is the daemon's GOOS. A client attached from another machine
-		// builds a command line for this one: sh -c here, cmd /C on Windows.
-		"os": runtime.GOOS,
-		// handoff is the live handoff manifest version this image writes,
-		// which the binary tuios daemon upgrade names must read. The CLI
-		// running the upgrade may be of another build.
-		"handoff": HandoffVersion,
+		"load":           machineLoad(infos),
+		"link_policy":    true,
+		"pane_grants":    true,
+		"os":             runtime.GOOS,
+		"handoff":        HandoffVersion,
 	}
-	// mail_waiting is the mail this daemon keeps for the machine a link
-	// connection named, while its own link there is down. See held_mail.go.
 	if held := d.mailWaitingFor(cs); held != nil {
 		res["mail_waiting"] = held
 	}
-	// upgrade says this image took its panes over in a live upgrade, and
-	// what that measured. daemon upgrade waits for it.
 	if st := d.lastHandoff.Load(); st != nil {
 		res["upgrade"] = st
 	}
 	return res, nil
 }
 
-// maxHelloTermLen bounds a TERM or COLORTERM a hello names. Real names are a
-// few dozen bytes at most.
 const maxHelloTermLen = 64
 
-// helloTermValue is v, a TERM or COLORTERM a hello named, when it is short
-// printable ASCII with no spaces, and empty otherwise. It goes into the
-// environment of every pane of a session the connection creates, and only
-// PaneTerm on Unix checks TERM after this, so a link peer could otherwise put
-// control characters or a long string there. An empty value gives the
-// daemon's fallback. It is dropped rather than refused, because a refused
-// hello would fail every command of that user.
 func helloTermValue(v string) string {
 	if len(v) > maxHelloTermLen || !guestenv.ValidTermName(v) {
 		return ""

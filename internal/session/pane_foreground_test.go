@@ -2,7 +2,6 @@ package session
 
 import "testing"
 
-// foregroundOf is one window's entry of list-windows with foreground set.
 func foregroundOf(t *testing.T, c *verbConn, session, window string) map[string]any {
 	t.Helper()
 	res := result(t, callP(c, t, "list-windows", map[string]any{"session": session, "foreground": true}))
@@ -16,7 +15,6 @@ func foregroundOf(t *testing.T, c *verbConn, session, window string) map[string]
 	return nil
 }
 
-// processNamed is the entry of foreground_processes whose name is name.
 func processNamed(entry map[string]any, name string) map[string]any {
 	procs, _ := entry["foreground_processes"].([]any)
 	for _, raw := range procs {

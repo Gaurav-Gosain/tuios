@@ -12,23 +12,6 @@ import (
 	"unicode/utf8"
 )
 
-// Holds: named, machine-wide locks the daemon keeps.
-//
-// A hold says "do not do X on this machine now": a quiet window for timing
-// runs, a frozen shared tool, a PR a landing train owns. Before holds this was
-// a sentence in mail. Nothing enforced it, a worker started later never saw
-// it, and when it ended someone mailed every worker by hand.
-//
-// A hold belongs to one daemon and covers all of its sessions. A build script
-// runs "tuios hold check NAME" first, and a worker that must wait runs
-// "tuios wait-for hold-released NAME", which is woken by the hold-changed
-// event and costs nothing while it waits. A hold ends when its holder
-// releases it, when its ttl runs out, or when the holder pane closes. A
-// caller in no pane has no pane to close, so its hold needs a ttl.
-//
-// Nothing runs while no hold exists: the table is a map, and a ttl is one
-// timer per hold.
-
 // EventHoldChanged says a hold was taken, renewed or released. Hold carries
 // the hold's row. Action is taken, renewed or released, and on released
 // Reason says why: released, ttl, pane_closed or forced. It names no session.
@@ -38,7 +21,6 @@ const EventHoldChanged = "hold-changed"
 // a held name, and release-hold of another holder's hold without force.
 const ErrVerbHeld = "held"
 
-// Hold actions and release reasons, as hold-changed carries them.
 const (
 	holdTaken    = "taken"
 	holdRenewed  = "renewed"
@@ -50,27 +32,20 @@ const (
 	holdReasonForced     = "forced"
 )
 
-// Bounds on the hold table.
 const (
 	holdMaxCount  = 256
 	holdMaxReason = 200
 	holdMaxTTL    = 7 * 24 * time.Hour
 )
 
-// holdNameRE is a hold name: a word a shell reads unquoted.
 var holdNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$`)
 
-// holdOwner is who holds a hold. Exactly one field names it: a pane by its
-// window id, a linked machine by its peer name, a plugin by its id, or a
-// caller on this machine in no pane. Every caller in no pane is one owner,
-// so a hold taken from one shell is released from another.
 type holdOwner struct {
 	window  string
 	link    string
 	plugin  string
 	outside bool
-	// pid is the process that took the hold, for the row only.
-	pid int
+	pid     int
 }
 
 func (o holdOwner) same(p holdOwner) bool {
@@ -82,14 +57,11 @@ type holdEntry struct {
 	reason  string
 	owner   holdOwner
 	takenAt time.Time
-	// expires is zero for a hold with no ttl.
 	expires time.Time
 	timer   *time.Timer
-	// gen tells a ttl timer of an earlier take from the current one.
-	gen uint64
+	gen     uint64
 }
 
-// holdTable is the daemon's holds. Its zero value is empty and ready.
 type holdTable struct {
 	mu    sync.Mutex
 	holds map[string]*holdEntry
@@ -122,8 +94,6 @@ func holdVerbs() map[string]verbEntry {
 	}
 	return map[string]verbEntry{
 		"take-hold": {
-			// The same grant as send-agent-message: it leaves a record as
-			// the caller and types nothing (checkGrants).
 			scope: scopeMail,
 			link:  needMail,
 			params: []verbParam{
@@ -172,7 +142,6 @@ func holdVerbs() map[string]verbEntry {
 	}
 }
 
-// holdName checks a name a hold verb was given.
 func holdName(raw string) (string, *verbError) {
 	name := strings.TrimSpace(raw)
 	if name == "" {
@@ -184,7 +153,6 @@ func holdName(raw string) (string, *verbError) {
 	return name, nil
 }
 
-// holdCaller is who calls on cs, as a hold owner.
 func (d *Daemon) holdCaller(cs *connState) (holdOwner, *verbError) {
 	if cs == nil {
 		return holdOwner{outside: true}, nil
@@ -206,9 +174,6 @@ func (d *Daemon) holdCaller(cs *connState) (holdOwner, *verbError) {
 	return holdOwner{window: ref.Window, pid: cs.peerPID}, nil
 }
 
-// holdAdmin reports whether the caller on cs may release another holder's
-// hold: a pane with the admin grant, or a caller on this machine in no pane
-// whose connection is not restricted.
 func (d *Daemon) holdAdmin(cs *connState) bool {
 	if cs == nil {
 		return true
@@ -222,8 +187,6 @@ func (d *Daemon) holdAdmin(cs *connState) bool {
 	return cs.scope.Load() == nil
 }
 
-// holdRow is the row of e. It reads the holder pane's session, so it is not
-// called with a session's state lock held.
 func (d *Daemon) holdRow(e *holdEntry) HoldRow {
 	row := HoldRow{
 		Name:         e.name,
@@ -264,7 +227,6 @@ func (d *Daemon) holdRow(e *holdEntry) HoldRow {
 	return row
 }
 
-// heldError is the held refusal for e: who holds it, why, and for how long.
 func (d *Daemon) heldError(e *holdEntry, now time.Time, detail string) *verbError {
 	row := d.holdRow(e)
 	msg := e.name + " is held by " + row.Label + ". It was taken " + holdSpan(now.Sub(e.takenAt)) + " ago. Reason: " + e.reason + "."
@@ -277,7 +239,6 @@ func (d *Daemon) heldError(e *holdEntry, now time.Time, detail string) *verbErro
 	})
 }
 
-// holdSpan is a duration for a person: whole seconds.
 func holdSpan(d time.Duration) string {
 	return max(d, 0).Round(time.Second).String()
 }
@@ -286,7 +247,6 @@ func (d *Daemon) publishHold(action, reason string, row HoldRow) {
 	d.events.publish(streamEvent{Type: EventHoldChanged, Action: action, Reason: reason, Hold: &row})
 }
 
-// verbTakeHold answers take-hold.
 func (d *Daemon) verbTakeHold(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
 		Name   string `json:"name"`
@@ -367,8 +327,6 @@ func (d *Daemon) verbTakeHold(cs *connState, params json.RawMessage) (any, *verb
 	return map[string]any{"type": "hold", "renewed": renewed, "hold": row}, nil
 }
 
-// endHold drops the hold name when it is still the take gen names, and
-// announces it. A ttl timer and a closed pane end a hold this way.
 func (d *Daemon) endHold(name string, gen uint64, reason string) {
 	h := &d.holds
 	h.mu.Lock()
@@ -388,8 +346,6 @@ func (d *Daemon) endHold(name string, gen uint64, reason string) {
 	d.publishHold(holdReleased, reason, row)
 }
 
-// verbReleaseHold answers release-hold. A name no one holds is not an error:
-// a script that releases on its way out finds the ttl may have ended first.
 func (d *Daemon) verbReleaseHold(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
 		Name  string `json:"name"`
@@ -441,8 +397,6 @@ func (d *Daemon) verbReleaseHold(cs *connState, params json.RawMessage) (any, *v
 	return map[string]any{"type": "hold_release", "released": true, "name": name, "hold": row}, nil
 }
 
-// verbCheckHold answers check-hold: free is a result, held is the held error,
-// so a script that runs "tuios hold check NAME" stops on a held name.
 func (d *Daemon) verbCheckHold(_ *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
 		Name string `json:"name"`
@@ -460,21 +414,17 @@ func (d *Daemon) verbCheckHold(_ *connState, params json.RawMessage) (any, *verb
 	return map[string]any{"type": "hold_check", "name": name, "held": false}, nil
 }
 
-// verbListHolds answers list-holds.
 func (d *Daemon) verbListHolds(_ *connState, _ json.RawMessage) (any, *verbError) {
 	rows := d.holdRows()
 	return map[string]any{"type": "hold_list", "holds": rows, "total": len(rows)}, nil
 }
 
-// addHolds puts the holds on a list-agents answer, when there are any, so
-// the panes that list their peers also see what the machine is held for.
 func (d *Daemon) addHolds(out map[string]any) {
 	if rows := d.holdRows(); len(rows) > 0 {
 		out["holds"] = rows
 	}
 }
 
-// get is a copy of the hold name, when it is held.
 func (h *holdTable) get(name string) (holdEntry, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -485,12 +435,9 @@ func (h *holdTable) get(name string) (holdEntry, bool) {
 	return *e, true
 }
 
-// holdRows are the holds, oldest first.
 func (d *Daemon) holdRows() []HoldRow {
 	h := &d.holds
 	h.mu.Lock()
-	// Pointers, so the sort shares the code every pointer sort in the
-	// binary uses rather than adding one for this struct.
 	snaps := make([]*holdEntry, 0, len(h.holds))
 	for _, e := range h.holds {
 		c := *e
@@ -507,11 +454,6 @@ func (d *Daemon) holdRows() []HoldRow {
 	return rows
 }
 
-// noteHoldPaneClosed ends the holds of a pane that closed. It runs from the
-// session's event sink, which holds that session's state lock, so the check
-// runs on its own goroutine. A pane moved to another session raises
-// window-closed in the one it left and goes on running: the check waits for
-// any move in flight and keeps the holds of a window a session still has.
 func (d *Daemon) noteHoldPaneClosed(window string) {
 	h := &d.holds
 	h.mu.Lock()
@@ -538,8 +480,6 @@ func (d *Daemon) noteHoldPaneClosed(window string) {
 	}()
 }
 
-// waitHoldReleased resolves when no one holds name. It subscribes before it
-// looks, so a release between the two is not missed.
 func (d *Daemon) waitHoldReleased(raw string, deadline <-chan time.Time) (any, *verbError) {
 	name, verr := holdName(raw)
 	if verr != nil {
@@ -569,8 +509,6 @@ func (d *Daemon) waitHoldReleased(raw string, deadline <-chan time.Time) (any, *
 	}
 }
 
-// handoffHold is one hold, carried across a live upgrade, so a quiet window
-// does not end because the daemon was replaced.
 type handoffHold struct {
 	Name    string `json:"name"`
 	Reason  string `json:"reason"`
@@ -600,9 +538,6 @@ func (h *holdTable) handoffState() []handoffHold {
 	return out
 }
 
-// restoreHolds takes the holds a live upgrade carried. A hold whose ttl ended
-// during the upgrade is dropped, and one of a pane that did not come across
-// is ended once the panes are in (checkRestoredHolds).
 func (d *Daemon) restoreHolds(in []handoffHold) {
 	now := time.Now()
 	h := &d.holds
@@ -634,7 +569,6 @@ func (d *Daemon) restoreHolds(in []handoffHold) {
 	}
 }
 
-// checkRestoredHolds ends the carried holds of panes no session has.
 func (d *Daemon) checkRestoredHolds() {
 	h := &d.holds
 	h.mu.Lock()

@@ -5,15 +5,6 @@ import (
 	"strconv"
 )
 
-// layout-tree and set-layout-tree: a workspace's BSP tree for a client that
-// is not tuios, such as a desktop app that draws the panes itself. The tree is
-// the one the session holds (layout_tree.go), and its leaves are the
-// session's numbers; leaves names the window each number stands for, which is
-// what a client keeps, since the numbers are the daemon's. set-layout-tree is
-// a tree op as an attached client sends one, so every attached client takes
-// the tree with the state that follows.
-
-// verbLayoutTree answers layout-tree.
 func (d *Daemon) verbLayoutTree(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
 		Session   string `json:"session"`
@@ -59,8 +50,6 @@ func (d *Daemon) verbLayoutTree(cs *connState, params json.RawMessage) (any, *ve
 	return out, nil
 }
 
-// layoutTreeReply is the answer to layout-tree. The fields are in the order
-// of their keys, so the JSON reads as a map of them would.
 type layoutTreeReply struct {
 	Box        layoutBox          `json:"box"`
 	Gap        int                `json:"gap"`
@@ -79,7 +68,6 @@ type layoutTreeReply struct {
 	Z          map[string]int     `json:"z"`
 }
 
-// layoutBox is the cells the panes are laid out in.
 type layoutBox struct {
 	H int `json:"h"`
 	W int `json:"w"`
@@ -87,7 +75,6 @@ type layoutBox struct {
 	Y int `json:"y"`
 }
 
-// verbSetLayoutTree answers set-layout-tree.
 func (d *Daemon) verbSetLayoutTree(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
 		Session   string             `json:"session"`
@@ -121,8 +108,6 @@ func (d *Daemon) verbSetLayoutTree(cs *connState, params json.RawMessage) (any, 
 		return nil, invalidParam("workspace", err.Error())
 	}
 	if applied {
-		// The panes' rectangles move only when a client lays them out again,
-		// and with no client attached none does, so the change is raised here.
 		sess.emit(SessionEvent{Type: EventLayoutChanged, Workspace: p.Workspace})
 	}
 	return map[string]any{"type": "layout_tree_set", "session": sess.Name(), "workspace": p.Workspace, "changed": applied}, nil

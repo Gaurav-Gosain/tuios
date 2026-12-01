@@ -9,13 +9,6 @@ import (
 	"tuios.dev/vt/snapshot"
 )
 
-// A client can keep less history of a pane than its daemon does. It reads
-// the older lines from the daemon by their number (vt.Terminal.ScrollbackBase),
-// a page at a time. Both emulators are fed the same output, so they give each
-// line the same number, and a snapshot carries the numbering to a client that
-// attaches.
-
-// maxHistoryPage bounds the lines one MsgHistoryPage carries.
 const maxHistoryPage = 1024
 
 // ReadHistoryPayload asks for up to Max history lines of a pane that come
@@ -34,8 +27,6 @@ type HistoryPagePayload struct {
 	Page  *snapshot.HistoryPage `json:"page,omitempty"`
 }
 
-// numbersHistory reports whether this build's emulator numbers its history:
-// the pure emulator does, the ghostty backend does not.
 var numbersHistory = sync.OnceValue(func() bool {
 	_, ok := vt.NewWithScrollback(1, 1, 1).ScrollbackBase()
 	return ok
@@ -60,8 +51,6 @@ func (d *Daemon) handleReadHistory(cs *connState, msg *Message) error {
 	if err := msg.ParsePayload(&payload); err != nil {
 		return errfmt.Errorf("invalid read history payload: %w", err)
 	}
-	// As for a terminal state: only a pane of the session this client is
-	// attached to.
 	if cs.sessionID == "" {
 		return d.replyError(cs, msg, ErrCodeNotAttached, "not attached to any session")
 	}
@@ -90,8 +79,6 @@ func (c *TUIClient) ReadHistory(ptyID string, before int64, max int) (*snapshot.
 	if err != nil {
 		return nil, err
 	}
-	// The feature is newer than tagged replies, so the reply is matched by
-	// the request's id.
 	resp, err := c.sendAndWaitResponse(msg, MsgHistoryPage, MsgError)
 	if err != nil {
 		return nil, err

@@ -17,16 +17,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
 )
 
-// tuios's layout engine, run here. A workspace's layout is the session's:
-// the BSP tree (layout-tree), and beside it the layout in use, whether tiling
-// is on, the master-stack shape, the scrolling strip and the floating
-// rectangles (the rest of layout-tree's answer). guios lays the panes out
-// from them with internal/layout, the code the TUI lays them out with, in the
-// cells of the session's box, and draws the cells at its own scale. A change
-// made here goes back to the session (set-layout-tree, set-layout-state), so
-// a TUI on the same session lays the workspace out the same way, and every
-// layout works with no TUI attached.
-
 // Layout names as guios shows them. Floating is tiling off.
 const (
 	ArrangeModeBSP      = config.LayoutModeBSP
@@ -63,13 +53,10 @@ type ArrangeLayout struct {
 	Unplaced []string       `json:"unplaced"`
 }
 
-// layoutConf is what the engine reads from tuios's config.toml: the
-// defaults a workspace nobody changed is laid out with, as the TUI reads
-// them.
 type layoutConf struct {
 	set     config.Settings
-	tiled   bool   // [startup] tiled
-	layout  string // [startup] layout
+	tiled   bool
+	layout  string
 	path    string
 	modTime time.Time
 }
@@ -79,7 +66,6 @@ var (
 	conf   *layoutConf
 )
 
-// loadLayoutConf reads config.toml, again only when it changed.
 func loadLayoutConf() *layoutConf {
 	confMu.Lock()
 	defer confMu.Unlock()
@@ -151,11 +137,6 @@ func (ti *ArrangeTree) Bounds() layout.Rect {
 	}
 	b := ti.LS.Box
 	if b.W < 4 || b.H < 2 || !ti.TUI {
-		// With no TUI the box is the daemon's own 80 by 24, no client's:
-		// before guios measured its grid (a window not drawn yet, or out
-		// of sight), new panes went into it, where no split fits, and the
-		// layout came out by timing (QM-009). A pane area of a common
-		// window is closer.
 		return layout.Rect{W: 160, H: 45}
 	}
 	return layout.Rect{X: b.X, Y: b.Y, W: b.W, H: b.H}
@@ -356,9 +337,6 @@ func (ti *ArrangeTree) Arrange(wins []WindowRow, focus string) *ArrangeView {
 			}
 		}
 	}
-	// Floating panes keep their own rectangles, the topmost last. One with
-	// no rectangle yet (a pane the daemon made, which no client placed)
-	// takes the centred box, each one a step further down and right.
 	z := ti.LS.Z
 	slices.SortStableFunc(floats, func(x, y WindowRow) int { return z[x.ID] - z[y.ID] })
 	step := 0
@@ -376,7 +354,6 @@ func (ti *ArrangeTree) Arrange(wins []WindowRow, focus string) *ArrangeView {
 	return a
 }
 
-// union is the rectangle around a and b, b alone when first.
 func arrangeUnion(a, b layout.Rect, first bool) layout.Rect {
 	if first {
 		return b
@@ -385,9 +362,6 @@ func arrangeUnion(a, b layout.Rect, first bool) layout.Rect {
 	return layout.Rect{X: x, Y: y, W: max(a.X+a.W, b.X+b.W) - x, H: max(a.Y+a.H, b.Y+b.H) - y}
 }
 
-// masterLine is the edge of the masters that faces the stack, when the
-// masters fill one side of the box: none in the grid, or with the masters
-// in the centre, or with no stack.
 func arrangeMasterLine(m, b layout.Rect, stack bool) *MasterLine {
 	if !stack || m.W <= 0 {
 		return nil
@@ -406,17 +380,14 @@ func arrangeMasterLine(m, b layout.Rect, stack bool) *MasterLine {
 	return nil
 }
 
-// engine runs one op on a workspace.
 type engine struct {
-	call VerbCaller
-	// floated, when set, hears of a pane about to float out of the split
-	// tree, while the tree still holds it (toggleFloat).
+	call    VerbCaller
 	floated func(pane string)
 	name    string
 	ti      ArrangeTree
 	wins    []WindowRow
 	focus   string
-	state   map[string]any // set-layout-state params gathered by the op
+	state   map[string]any
 	result  ArrangeResult
 }
 
@@ -425,8 +396,6 @@ func (e *engine) set(k string, v any) {
 		e.state = map[string]any{"session": e.name, "workspace": e.ti.WS}
 	}
 	e.state[k] = v
-	// The engine's own copy follows, so flush lays the panes out as the
-	// session will have them.
 	ls := &e.ti.LS
 	switch k {
 	case "mode":
@@ -478,21 +447,10 @@ func arrangeFloat(v any) float64 {
 	return 0
 }
 
-// flush writes what the op set. With tiling on it also writes the
-// rectangle the layout now gives each tiled pane, as a TUI pushes the
-// rectangles of a layout it changed: a TUI on the session takes a peer's
-// layout by its rectangles.
 func (e *engine) flush() error {
 	if e.state == nil {
 		return nil
 	}
-	// In the scrolling layout with a TUI attached, the TUI lays the strip out
-	// from the columns it takes and sends its rectangles, as for a change of
-	// its own, so it slides the panes there. Rectangles written here were
-	// taken as they are, and a strip change by the daemon was a cut on its
-	// screen. The other layouts keep them: a TUI does not lay the panes out
-	// again for an order the daemon changed (a master swap), and their
-	// rectangles are what it shows.
 	tuiLaysOut := e.ti.TUI && e.ti.Mode() == ArrangeModeScroll
 	if !tuiLaysOut && (e.ti.LS.Tiling || e.ti.Mode() != ArrangeModeFloating) {
 		named := map[string]bool{}
@@ -517,7 +475,6 @@ func (e *engine) flush() error {
 	return err
 }
 
-// writeTree writes the workspace's BSP tree, and keeps it as the engine's.
 func (e *engine) writeTree(t *layout.BSPTree, leaves map[int]string) error {
 	st := SessionTree(t)
 	_, err := e.call("set-layout-tree", map[string]any{"session": e.name, "workspace": e.ti.WS, "tree": st, "leaves": leaves})
@@ -525,7 +482,6 @@ func (e *engine) writeTree(t *layout.BSPTree, leaves map[int]string) error {
 	return err
 }
 
-// rects is where the panes are now, in cells.
 func (e *engine) rects() map[string]layout.Rect {
 	out := map[string]layout.Rect{}
 	if e.ti.Mode() == ArrangeModeBSP {
@@ -553,7 +509,6 @@ func (e *engine) run(p ArrangeParams) error {
 	case "next":
 		return e.nextMode()
 	case "tiling":
-		// Tiling on again keeps the split tree, as the TUI's toggle does.
 		if e.ti.Mode() == ArrangeModeFloating {
 			return e.setMode(e.ti.TiledMode(), false)
 		}
@@ -585,16 +540,11 @@ func (e *engine) run(p ArrangeParams) error {
 	return errors.New("no such layout change: " + p.Op)
 }
 
-// setMode switches the workspace's layout, as the TUI's Enable* rows do: a
-// tree or a strip is built again from the panes, and tiling goes off with
-// every pane left where it was.
 func (e *engine) setMode(mode string, fresh bool) error {
 	if mode == e.ti.Mode() {
 		return nil
 	}
 	if mode == ArrangeModeFloating {
-		// Every pane stays where it was, brought on screen when the
-		// layout had it off, as the TUI's bringPanesIntoView does.
 		cur := e.rects()
 		b := e.ti.Bounds()
 		var rs []WindowRect
@@ -613,7 +563,6 @@ func (e *engine) setMode(mode string, fresh bool) error {
 	}
 	switch {
 	case mode == ArrangeModeBSP && fresh:
-		// A fresh tree, as enableBSPLayout clears the old one and tiles.
 		t, leaves, nums := e.ti.BSPTree()
 		t.PruneTo(nil)
 		var ids []int
@@ -625,8 +574,6 @@ func (e *engine) setMode(mode string, fresh bool) error {
 			return err
 		}
 	case mode == ArrangeModeScroll:
-		// A strip of one column a pane, as enableScrollingLayout and
-		// tiling on again build it.
 		e.ti.LS.Scroll.Columns, e.ti.LS.Scroll.ViewportX = nil, nil
 		sl, ids := e.ti.Strip(ArrangeTiled(e.wins), e.focus)
 		sl.ClampViewport(e.ti.Bounds().W)
@@ -638,9 +585,6 @@ func (e *engine) setMode(mode string, fresh bool) error {
 	return e.flush()
 }
 
-// nextMode is the TUI's cycle_layout: bsp, master-stack, scrolling, bsp.
-// Leaving master-stack or scrolling with tiling off turns it on, and
-// leaving bsp keeps it as it was, as toggleLayoutMode does.
 func (e *engine) nextMode() error {
 	switch e.ti.TiledMode() {
 	case ArrangeModeScroll:
@@ -656,14 +600,12 @@ func (e *engine) nextMode() error {
 	}
 }
 
-// treeOp rotates the focused pane's split, or evens out the splits.
 func (e *engine) treeOp(op string) error {
 	switch e.ti.Mode() {
 	case ArrangeModeMaster:
 		if op != "equalize" {
 			return nil
 		}
-		// As equalizeMasterStack: the configured ratio, and equal shares.
 		e.set("master_ratio", loadLayoutConf().set.MasterRatioFraction())
 		e.set("stack_ratio", 0)
 		e.set("master_splits", layout.MasterSplits{})
@@ -691,8 +633,6 @@ func (e *engine) treeOp(op string) error {
 		t.EqualizeRatios()
 	}
 	if now := arrangeFit(t.ApplyLayout(bounds, gap)); now < 1 && now < was {
-		// Panes a few columns wide wrap every line, and a shell that
-		// rewrapped its prompt keeps it broken when they grow back.
 		return ErrTooSmall
 	}
 	return e.writeTree(t, leaves)
@@ -710,8 +650,6 @@ const (
 // than MinPaneCols by MinPaneRows.
 var ErrTooSmall = errors.New("a pane would be too small")
 
-// fit is how the smallest of rects measures against the smallest pane: 1
-// or more when every pane is at least MinPaneCols by MinPaneRows.
 func arrangeFit(rects map[int]layout.Rect) float64 {
 	f := math.Inf(1)
 	for _, r := range rects {
@@ -720,10 +658,7 @@ func arrangeFit(rects map[int]layout.Rect) float64 {
 	return f
 }
 
-// masterOp changes the master-stack shape, as the TUI's master actions do.
 func (e *engine) masterOp(p ArrangeParams) error {
-	// As the TUI's: the shape is kept for the workspace in any tiled layout
-	// and shows in master-stack. Only the swap needs master-stack on.
 	if e.ti.Mode() == ArrangeModeFloating || (p.Op == "master.swap" && e.ti.Mode() != ArrangeModeMaster) {
 		return nil
 	}
@@ -731,8 +666,6 @@ func (e *engine) masterOp(p ArrangeParams) error {
 	t := ArrangeTiled(e.wins)
 	switch p.Op {
 	case "master.position":
-		// Mode names the side (set_master_position_SIDE); without it the
-		// masters go to the next side (cycle_master_position).
 		next := p.Mode
 		if next == "" {
 			i := slices.Index(config.MasterPositions, mp.Position)
@@ -743,7 +676,6 @@ func (e *engine) masterOp(p ArrangeParams) error {
 		e.set("master_position", next)
 		e.set("master_count", mp.Count)
 	case "master.add", "master.remove":
-		// As the TUI's AddMaster: no more masters than tiled panes.
 		n := mp.Count + 1
 		if p.Op == "master.add" && mp.Count >= len(t) {
 			n = mp.Count
@@ -758,8 +690,6 @@ func (e *engine) masterOp(p ArrangeParams) error {
 		e.set("master_position", mp.Position)
 		e.set("master_count", n)
 	case "master.swap":
-		// The focused pane and the first master change places, or the
-		// first master and the next pane when the focus is the master.
 		i := slices.IndexFunc(t, func(w WindowRow) bool { return w.ID == e.focus })
 		if i < 0 || len(t) < 2 {
 			return nil
@@ -778,8 +708,6 @@ func (e *engine) masterOp(p ArrangeParams) error {
 	return e.flush()
 }
 
-// swap puts two panes in each other's place: in the tree, or in the order
-// master-stack and scrolling take them.
 func (e *engine) swap(a, b string) error {
 	if a == "" || b == "" || a == b {
 		return nil
@@ -825,8 +753,6 @@ func (e *engine) swap(a, b string) error {
 	return e.flush()
 }
 
-// scrollOp moves about the scrolling strip, or changes its columns, as the
-// TUI's scrolling actions do, and keeps the focused column on screen.
 func (e *engine) scrollOp(p ArrangeParams) error {
 	if e.ti.Mode() != ArrangeModeScroll {
 		return nil
@@ -834,10 +760,6 @@ func (e *engine) scrollOp(p ArrangeParams) error {
 	t := ArrangeTiled(e.wins)
 	sl, ids := e.ti.Strip(t, e.focus)
 	w := e.ti.Bounds().W
-	// What the TUI's own actions do to the strip's offset: an action
-	// scrolls to the focused column, a focus that moved some other way
-	// only brings it on screen, a scroll moves it alone. The actions that
-	// move the focus to another window hand it to the
 	moves := false
 	switch p.Op {
 	case "scroll.left":
@@ -863,10 +785,8 @@ func (e *engine) scrollOp(p ArrangeParams) error {
 	}
 	switch p.Op {
 	case "scroll.view":
-		// A wheel or a drag over the strip: the cells it moves.
 		sl.ViewportX += p.Delta
 	case "scroll.reveal":
-		// The focus moved to Pane.
 		sl.EnsureFocusedVisible(w)
 	default:
 		sl.ScrollToFocusedColumn(w)
@@ -884,21 +804,15 @@ func (e *engine) scrollOp(p ArrangeParams) error {
 	return nil
 }
 
-// setRect places a floating pane, or snaps it to a half, a quarter or the
-// whole box when Snap names where the pointer let it go, as the TUI's drop
-// does.
 func (e *engine) setRect(p ArrangeParams) error {
 	if p.Rect == nil || p.Pane == "" {
 		return nil
 	}
 	b := e.ti.Bounds()
 	r := layout.Rect{X: p.Rect.X, Y: p.Rect.Y, W: p.Rect.W, H: p.Rect.H}
-	// The smallest pane the TUI lets a drag make.
 	r.W = min(max(r.W, config.DefaultWindowWidth), b.W)
 	r.H = min(max(r.H, config.DefaultWindowHeight), b.H)
 	if p.At != nil {
-		// A move: the pane stays on screen, so its header can be taken
-		// again, unless the pointer let it go at an edge, which snaps it.
 		r = layout.IntoView(r, b)
 		if q := layout.SnapZoneAt(b, p.At.X, p.At.Y); q != layout.NoSnap {
 			r = layout.SnapBounds(b, q)
@@ -908,10 +822,6 @@ func (e *engine) setRect(p ArrangeParams) error {
 	return e.flush()
 }
 
-// minimize minimizes the focused pane, or restores the Delta-th minimized
-// pane of the workspace (1 the first), or every one with Delta 0, as the
-// TUI's minimize menu does. The daemon keeps the flag (set-window), so it
-// works with no TUI attached.
 func (e *engine) minimize(p ArrangeParams) error {
 	set := func(id string, on bool) error {
 		_, err := e.call("set-window", map[string]any{"session": e.name, "window": id, "minimized": on})
@@ -923,10 +833,6 @@ func (e *engine) minimize(p ArrangeParams) error {
 		}
 		return set(e.focus, true)
 	}
-	// Read from the session now: the state the app last built can be
-	// older than the minimize just before this. The order is the one the
-	// TUI's dock and restore digits use: when each was minimized, oldest
-	// first (WindowState.MinimizedAt), then window order.
 	var rows []WindowRow
 	if raw, err := e.call("list-windows", map[string]any{"session": e.name}); err == nil {
 		var wl struct {
@@ -944,9 +850,6 @@ func (e *engine) minimize(p ArrangeParams) error {
 	for i, w := range rows {
 		mins[i] = w.ID
 	}
-	// Pane restores that pane when it is one of them. A client sends the
-	// focused pane as Pane on every op, which is not minimized, so any
-	// other Pane falls through to Delta.
 	if p.Pane != "" && slices.Contains(mins, p.Pane) {
 		e.result.Focus = p.Pane
 		return set(p.Pane, false)
@@ -966,14 +869,11 @@ func (e *engine) minimize(p ArrangeParams) error {
 	return nil
 }
 
-// snapNames are the snaps as the actions name them.
 var snapNames = map[string]layout.Snap{
 	"left": layout.SnapLeft, "right": layout.SnapRight, "full": layout.SnapFullScreen, "unsnap": layout.Unsnap,
 	"top-left": layout.SnapTopLeft, "top-right": layout.SnapTopRight, "bottom-left": layout.SnapBottomLeft, "bottom-right": layout.SnapBottomRight,
 }
 
-// snap puts the focused floating pane in a half, a quarter or the whole
-// box, or back in the middle, as the TUI's snap actions do with tiling off.
 func (e *engine) snap(name string) error {
 	q, ok := snapNames[name]
 	if !ok || e.focus == "" || e.ti.Mode() != ArrangeModeFloating {
@@ -984,8 +884,6 @@ func (e *engine) snap(name string) error {
 	return e.flush()
 }
 
-// toggleFloat lifts the focused pane out of the tiling at the rectangle it
-// has, or puts it back, as the TUI's ToggleFloating does.
 func (e *engine) toggleFloat() error {
 	if e.ti.Mode() == ArrangeModeFloating || e.focus == "" {
 		return nil
@@ -1012,9 +910,6 @@ func (e *engine) toggleFloat() error {
 	if err := e.flush(); err != nil {
 		return err
 	}
-	// A pane put back goes where it tiled before it floated, or else where
-	// the TUI puts a pane: the state build places a pane the tree lacks
-	// (layoutOf).
 	return nil
 }
 
@@ -1125,8 +1020,6 @@ type WindowRow struct {
 	KeepOpen bool   `json:"keep_open"`
 }
 
-// moveBeside puts pane beside target in the split tree, on side (left,
-// right, up or down) of it, as a pane dropped on the edge of another.
 func (e *engine) moveBeside(pane, target, side string) error {
 	sd, ok := layout.ParseSide(side)
 	if !ok || pane == "" || target == "" || pane == target || e.ti.Mode() != ArrangeModeBSP {
@@ -1141,10 +1034,6 @@ func (e *engine) moveBeside(pane, target, side string) error {
 	return e.writeTree(t, leaves)
 }
 
-// splitRatio sets the split that parts pane from target, the nearest one
-// with each on a side of it, to give pane's side ratio of the room: a
-// divider dragged, or set back to the middle. A split is named by a pane on
-// each side, which a client knows, not by the tree's own numbering.
 func (e *engine) splitRatio(pane, target string, ratio float64) error {
 	if pane == "" || target == "" || pane == target || ratio <= 0 || ratio >= 1 || e.ti.Mode() != ArrangeModeBSP {
 		return nil
@@ -1154,7 +1043,7 @@ func (e *engine) splitRatio(pane, target string, ratio float64) error {
 	if a == nil || b == nil {
 		return nil
 	}
-	above := map[*layout.TileNode]*layout.TileNode{} // ancestor -> the child on pane's path
+	above := map[*layout.TileNode]*layout.TileNode{}
 	for c := a; c.Parent != nil; c = c.Parent {
 		above[c.Parent] = c
 	}
@@ -1177,9 +1066,6 @@ func (e *engine) splitRatio(pane, target string, ratio float64) error {
 	return nil
 }
 
-// place puts the tiled panes the workspace's tree lacks into it, by tuios's
-// rules (PlaceMissing), with what the client knows of them in p, and writes
-// the tree. A TUI on the session places such panes itself.
 func (e *engine) place(p ArrangeParams) error {
 	if e.ti.Mode() != ArrangeModeBSP || e.ti.TUI {
 		return nil

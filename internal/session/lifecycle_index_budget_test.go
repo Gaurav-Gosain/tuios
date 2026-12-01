@@ -5,15 +5,6 @@ import (
 	"testing"
 )
 
-// The most a lifecycle snapshot of 100 windows, and one state change of a
-// session with 100 windows, may allocate. A snapshot that builds its window
-// index takes 12 at 100 windows, and 5 with the index made at full size;
-// without it, the window list and the empty index are 2. A daemon-side change
-// takes two snapshots and took 50 allocations, a rename or a focus move, with
-// the index built in each, and 36 with the index made at full size; without
-// it, 30. 36 sits far below the first and a few above the last, so the
-// daemon's own goroutines do not trip it; an index made at full size is held
-// by the snapshot's 2 and by the change that must fill none.
 const (
 	lifecycleSnapshotAllocs = 2
 	lifecycleChangeAllocs   = 36
@@ -50,10 +41,6 @@ const (
 //     the diff to report that window created.
 //   - The change never ran. The two daemon rows read the state back.
 func TestAStateChangeLooksAWindowUpAtItsOwnPlace(t *testing.T) {
-	// testing.AllocsPerRun counts every allocation in the process, so a
-	// goroutine a neighbour left winding down is charged to f. An allocation f
-	// makes itself is in every one of three readings, so the least still
-	// counts it.
 	least := func(f func()) float64 {
 		n := testing.AllocsPerRun(50, f)
 		for range 2 {
@@ -62,9 +49,6 @@ func TestAStateChangeLooksAWindowUpAtItsOwnPlace(t *testing.T) {
 		return n
 	}
 
-	// change runs what a daemon-side change runs between its two snapshots,
-	// in the order mutateStateLocked runs it, with st1 as the state before and
-	// st2 as the state after.
 	change := func(st1, st2 *SessionState) (before, after lifecycleSnapshot, events []SessionEvent) {
 		before = snapshotLifecycle(st1)
 		s := &Session{state: st2}
@@ -78,10 +62,6 @@ func TestAStateChangeLooksAWindowUpAtItsOwnPlace(t *testing.T) {
 		return before, after, events
 	}
 
-	// agents gives every window an agent at work that went silent, settled
-	// and quiet; every tenth from the second is at rest with a now key, every
-	// tenth from the third has no agent, so each of the five rules reaches
-	// its lookup.
 	agents := func(st *SessionState) {
 		for i := range st.Windows {
 			w := &st.Windows[i]
@@ -102,8 +82,6 @@ func TestAStateChangeLooksAWindowUpAtItsOwnPlace(t *testing.T) {
 		}
 	}
 
-	// session is a session of a fresh daemon with 100 windows and no pane
-	// behind any of them.
 	session := func(t *testing.T, name string) *Session {
 		t.Helper()
 		d, _ := startTestDaemon(t)

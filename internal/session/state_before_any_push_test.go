@@ -71,8 +71,6 @@ func TestAStateFromBeforeAnyPushIsRefusedAfterOwnPush(t *testing.T) {
 	if c.AcceptState(kept) {
 		t.Fatal("the client takes a state built before its own push: it undoes the push on this client alone")
 	}
-	// A daemon that keeps no table sends neither, and its states are taken
-	// as they always were.
 	old := *kept
 	old.PushTable = false
 	if c.PredatesOwnPush(&old) {

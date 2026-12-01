@@ -8,22 +8,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
 )
 
-// arrange: one change to a workspace's layout, worked out and written here
-// (parity gap 1, step 3; issue #162).
-//
-// A client that changes a layout by mode, master shape, strip, float or snap
-// used to run the layout engine itself, read the tree, work the change out
-// and write the whole tree and the whole layout state back. Two clients that
-// did so at once, two guios windows or guios and the CLI, each wrote a tree
-// built on the one they read, and the later write dropped the other's
-// change. The engine now runs in the daemon, one op per session at a time,
-// each reading what the last one wrote. It is the engine guios ran
-// (arrange_engine.go), with its logic unchanged: it talks to the session
-// through the same verbs, here through callVerb for the connection that
-// asked, so its grants and link policy hold for every step.
-
-// arrangeLocks runs one arrange per session at a time.
-var arrangeLocks sync.Map // session id -> *sync.Mutex
+var arrangeLocks sync.Map
 
 // RunArrange runs one layout op with call, on the workspace ti reads, over
 // the panes wins with focus the focused one. floated, when set, hears of a

@@ -7,23 +7,11 @@ import (
 	"github.com/Gaurav-Gosain/tuios/pkg/applist"
 )
 
-// list-programs: the programs on this machine's PATH, for a client's
-// launcher (parity gap 18). The TUI's launcher (internal/app/run_anything.go)
-// lists them from its own process; guios shows sessions of other machines
-// too, so it asks the daemon of the machine the session runs on, and a
-// session on a linked host is answered by that host's daemon
-// (forwardHostedCall), whose PATH is the one its panes run with. Desktop
-// entries are not listed: they start a desktop program, not a pane.
-
-// programCache is the scan of the PATH, refreshed on each call: Refresh
-// reads again only the directories whose time moved.
 var programCache struct {
 	once sync.Once
 	c    *applist.Cache
 }
 
-// maxPrograms bounds the answer. A PATH holds a few thousand programs at
-// most; the bound keeps a PATH full of generated files from filling a reply.
 const maxPrograms = 10000
 
 func programVerbs() map[string]verbEntry {

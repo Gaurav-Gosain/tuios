@@ -23,8 +23,6 @@ func DialHostPort(host, clientVersion string, port int) (net.Conn, error) {
 	return &bufferedConn{Conn: c.conn, r: c.r}, nil
 }
 
-// bufferedConn is a connection whose first bytes may already sit in the
-// reader that read the reply line.
 type bufferedConn struct {
 	net.Conn
 	r *bufio.Reader
@@ -32,8 +30,6 @@ type bufferedConn struct {
 
 func (b *bufferedConn) Read(p []byte) (int, error) { return b.r.Read(p) }
 
-// CloseWrite shuts the write side of the connection to this machine's
-// daemon, which passes it on to the far port.
 func (b *bufferedConn) CloseWrite() error {
 	if cw, ok := b.Conn.(interface{ CloseWrite() error }); ok {
 		return cw.CloseWrite()

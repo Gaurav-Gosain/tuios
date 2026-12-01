@@ -7,9 +7,6 @@ import (
 	"time"
 )
 
-// streamTrimChunk is one 16 KiB chunk of a flood: 2048 numbered lines of eight
-// bytes each, starting at line first. Every call makes a fresh slice, since the
-// queue holds the chunk as it is.
 func streamTrimChunk(first int) []byte {
 	const lines = 2048
 	b := make([]byte, 0, 16<<10)
@@ -19,9 +16,6 @@ func streamTrimChunk(first int) []byte {
 	return b
 }
 
-// readStreamBytes reads frames from the rig until n bytes of output have come,
-// and returns them with the time the last frame was read. It fails the test if
-// they have not all come within limit.
 func readStreamBytes(t *testing.T, r *gateRig, n int, limit time.Duration, keep bool) (got []byte, last time.Time) {
 	t.Helper()
 	deadline := time.NewTimer(limit)
@@ -72,8 +66,6 @@ func readStreamBytes(t *testing.T, r *gateRig, n int, limit time.Duration, keep 
 func TestAFloodedStreamGivesBackItsBatchAfterASecond(t *testing.T) {
 	const chunks = 16
 	const chunkBytes = 16 << 10
-	// The chunks queued behind the held lock go out as one batch, so the
-	// batch grows to at least their size.
 	const kept = (chunks - 1) * chunkBytes
 
 	r := newGateRig(t)
@@ -108,14 +100,11 @@ func TestAFloodedStreamGivesBackItsBatchAfterASecond(t *testing.T) {
 	if slots > queueKeep {
 		t.Fatalf("the flood grew the queue to %d slots, want it at %d or fewer so only the batch grew", slots, queueKeep)
 	}
-	// The stream records the batch's capacity before it sends the batch, so
-	// the last one is recorded once its bytes have been read.
 	if held, _ := sub.out.heldBatch(); held < kept {
 		t.Fatalf("the stream holds a batch of %d bytes right after the flood, want the batch of the %d queued chunks "+
 			"(at least %d bytes) kept until the stream has been idle for a second", held, chunks-1, kept)
 	}
 
-	// The batch is given back: wait for it, with room for a loaded runner.
 	var held int
 	var idle time.Duration
 	deadline := time.Now().Add(10 * time.Second)

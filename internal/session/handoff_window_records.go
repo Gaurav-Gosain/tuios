@@ -5,15 +5,6 @@ import (
 	"sync"
 )
 
-// What the daemon keeps about a window outside its session's state, carried
-// across a live handoff (docs/design/live-handoff.md, section 7.3): the plugin
-// that opened a pane, the protocol a start-agent --protocol pane speaks, the
-// pane that opened another one, and the sessions a window was moved out of.
-// Each is daemon memory keyed by window id, and each changes what a call
-// about the window does, so a window the next image adopts without it would
-// answer differently from the moment the image is up.
-
-// handoffWindowRecords fills the daemon record's window maps.
 func (d *Daemon) handoffWindowRecords(dr *handoffDaemon) {
 	if d.plugins != nil {
 		d.plugins.mu.Lock()
@@ -44,8 +35,6 @@ func (d *Daemon) handoffWindowRecords(dr *handoffDaemon) {
 	})
 }
 
-// restoreWindowRecords puts the daemon record's window maps back, before any
-// pane is adopted or any call is served.
 func (d *Daemon) restoreWindowRecords(dr handoffDaemon) {
 	if d.plugins != nil && len(dr.PluginPanes) > 0 {
 		d.plugins.mu.Lock()
@@ -68,7 +57,6 @@ func (d *Daemon) restoreWindowRecords(dr handoffDaemon) {
 	}
 }
 
-// stringSyncMap copies a sync.Map of string to string, nil when it is empty.
 func stringSyncMap(m *sync.Map) map[string]string {
 	var out map[string]string
 	m.Range(func(k, v any) bool {

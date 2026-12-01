@@ -41,7 +41,6 @@ func TestAPushThatDidNotSwitchTilingKeepsThePeersSwitch(t *testing.T) {
 		t.Errorf("after b's push that did not switch tiling, the session has tiling %v in %q, want a's switch: on in bsp", on, mode)
 	}
 
-	// The positive half: b switching tiling itself is taken as sent.
 	if !sess.UpdateState(state("b", false, "bsp")) {
 		t.Error("a push that switched tiling was not accepted")
 	}

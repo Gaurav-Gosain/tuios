@@ -14,9 +14,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/risk"
 )
 
-// Edits held with their body. These are security-boundary tests: each one is
-// a way an allow from the Inbox could reach an edit the person did not read.
-
 var (
 	testEdit = integration.EditBody{Tool: "Edit", Path: "notes.txt", Hunks: []integration.EditHunk{
 		{Old: "retries = 3\n", New: "retries = 5\n"},
@@ -26,8 +23,6 @@ var (
 	}}
 )
 
-// editsIn is testEdit and testOtherEdit on a path in the folder of the pane
-// window runs in, the absolute path a harness sends.
 func editsIn(t *testing.T, sess *Session, window string) (integration.EditBody, integration.EditBody) {
 	t.Helper()
 	w, _ := findWindowState(sess.GetState(), window)
@@ -44,7 +39,6 @@ func editLine(e integration.EditBody) string {
 	return "approve " + e.Tool + ": " + e.Path
 }
 
-// editParams is the request-approval a hook sends for e.
 func editParams(window string, e integration.EditBody, extra map[string]any) map[string]any {
 	p := map[string]any{
 		"session": "work", "window": window, "harness": "claude", "summary": editLine(e),
@@ -55,7 +49,6 @@ func editParams(window string, e integration.EditBody, extra map[string]any) map
 	return p
 }
 
-// holdEdit reports the pane blocked on e and holds it.
 func holdEdit(t *testing.T, c *verbConn, sp, window string, e integration.EditBody, extra map[string]any) (<-chan map[string]any, map[string]any) {
 	t.Helper()
 	setAgentState(t, c, "work", window, "needs_input", "approval", editLine(e))
@@ -89,15 +82,11 @@ func TestEditIsHeldAndAnsweredByDigest(t *testing.T) {
 	c := dialVerb(t, sp)
 	tui := attachTUI(t, sp, "other")
 
-	// The hook asks for always; an edit never gets it.
 	pending, it := holdEdit(t, c, sp, a, testEdit, map[string]any{
 		"options": []string{"once", "always", "deny"}, "always_scope": []string{"Edit (every call) for this session"},
 	})
 	id := it["request_id"].(string)
 	sha := testEdit.Digest()
-	// The item says an edit is held and how long it is, never its digest:
-	// edit_sha comes only from get-approval, with the body, so an allow
-	// cannot be made from the item alone.
 	if it["kind"] != AttentionApproval || it["held_edit"] != true || it["edit_lines"] != float64(2) || it["deny_message"] != true {
 		t.Fatalf("the held edit is %v", it)
 	}
@@ -108,8 +97,6 @@ func TestEditIsHeldAndAnsweredByDigest(t *testing.T) {
 		t.Fatalf("the held edit is %v, want once and deny with no scope and no risk", it)
 	}
 
-	// A report from the pane while the hold runs keeps what the hold put on
-	// the item: a client must not lose edit_sha and show an allow.
 	setAgentState(t, c, "work", a, "needs_input", "approval", riskyLine)
 	for _, x := range waitAttention(t, c, "the item after a new report", func(items []map[string]any) bool { return len(items) > 0 }) {
 		if x["window"] == a {
@@ -133,7 +120,6 @@ func TestEditIsHeldAndAnsweredByDigest(t *testing.T) {
 	for _, extra := range []map[string]any{{}, {"edit_sha": ""}, {"edit_sha": "0123"}, {"edit_sha": testOtherEdit.Digest()}, {"plan_sha": sha}} {
 		resp := replyWith(c, t, id, ApprovalOnce, tui.HumanNonce(), extra)
 		mustRefuse(t, resp, ErrVerbEditUnreviewed, fmt.Sprintf("an allow with %v", extra))
-		// The refusal does not hand out the digest it asks for.
 		if raw := fmt.Sprint(resp); strings.Contains(raw, sha) {
 			t.Fatalf("ASSERTION: the refusal carries the edit's digest: %s", raw)
 		}
@@ -152,7 +138,6 @@ func TestEditIsHeldAndAnsweredByDigest(t *testing.T) {
 		t.Errorf("get-approval after the answer: %s, want invalid_params", code)
 	}
 
-	// A deny takes no digest and carries its reason.
 	pending, it = holdEdit(t, c, sp, b, testEdit, nil)
 	res = result(t, replyWith(c, t, it["request_id"].(string), ApprovalDeny, tui.HumanNonce(), map[string]any{"message": "keep 3"}))
 	if res["applied"] != true {
@@ -282,8 +267,6 @@ func TestEditRequestRefusals(t *testing.T) {
 		{"a tool that is not the edit's tool", editParams(a, testEdit, map[string]any{"tool": "Write"})},
 		{"a line that is not the edit's", editParams(a, testEdit, map[string]any{"summary": "approve Edit: other.txt"})},
 		{"an edit on a plan", editParams(a, testEdit, map[string]any{"kind": "plan", "plan": "# x"})},
-		// A file tool with no body would be held as a plain approval,
-		// allowed from its path alone.
 		{"an edit tool with no body", editParams(a, testEdit, map[string]any{"edit": nil})},
 		{"a notebook edit", map[string]any{"session": "work", "window": a, "harness": "claude", "summary": "approve NotebookEdit: a.ipynb", "tool": "NotebookEdit", "target": "a.ipynb"}},
 		{"an edit line with no tool and no body", map[string]any{"session": "work", "window": a, "harness": "claude", "summary": editLine(testEdit)}},
@@ -318,8 +301,6 @@ func TestApprovalLineWithABlankLetterIsNotHeld(t *testing.T) {
 func TestALinkSwappedInWhileHeldNeedsTheAcknowledgement(t *testing.T) {
 	d, sp := startTestDaemon(t)
 	enableRiskyApprovals(t, d, 30*time.Second, nil)
-	// The pane's root is a folder of the test's own, so nothing is
-	// written where the test runs.
 	sess, a, _ := twoWindowSession(t, d, "work")
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
