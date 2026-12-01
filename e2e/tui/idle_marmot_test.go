@@ -15,16 +15,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// marmotWakeups is tuiosWakeups for a binary that marmot built, which has no
-// runtime trace. The client was started with MARMOT_TRACE=wakeups=dir/, so
-// its runtime writes a record to dir/wakeups.PID each time one of its threads
-// wakes from a sleep. This waits d, and counts the wakeups in that window
-// whose site is tuios, Bubble Tea or ultraviolet code: the code that made the
-// timer or readied the goroutine. Sites of the runtime alone (the scheduler,
-// the GC, the poller) are not counted, as the Go trace path does not count
-// the runtime's own goroutines. The window is read with marmot prof (the
-// marmot binary on PATH, or MARMOT), which names the sites from the binary's
-// pc table.
 func marmotWakeups(t *testing.T, pid int, dir string, d time.Duration) (int, []string) {
 	t.Helper()
 	path := filepath.Join(dir, "wakeups."+strconv.Itoa(pid))
@@ -36,9 +26,6 @@ func marmotWakeups(t *testing.T, pid int, dir string, d time.Duration) (int, []s
 	if err != nil {
 		t.Fatalf("the trace endpoint says %q, and the client wrote no wakeup trace: %v", traceUnsupported, err)
 	}
-	// The header: "MRMTWAKE", u32 version, u32 pid, u64 image base, and at
-	// offset 24 the runtime's start on CLOCK_MONOTONIC, which the records'
-	// times and the window count from.
 	if len(data) < 32 || string(data[:8]) != "MRMTWAKE" {
 		t.Fatalf("%s is not a marmot wakeup trace", path)
 	}
@@ -81,8 +68,6 @@ func marmotWakeups(t *testing.T, pid int, dir string, d time.Duration) (int, []s
 		total += s.Count
 		sites = append(sites, fmt.Sprintf("%d at %s (%s:%d), %s", s.Count, s.Function, s.File, s.Line, s.Cause))
 	}
-	// Without a pc table no site has a name, and none would count as tuios
-	// code: the check would pass whatever woke the client.
 	if rep.Total > 0 && !named {
 		t.Fatalf("marmot prof named no site of %d wakeups: the binary has no pc table, so build it without -s", rep.Total)
 	}
@@ -91,8 +76,6 @@ func marmotWakeups(t *testing.T, pid int, dir string, d time.Duration) (int, []s
 	return total, sites
 }
 
-// monotonicNow is CLOCK_MONOTONIC in nanoseconds, the clock of the marmot
-// wakeup trace.
 func monotonicNow(t *testing.T) uint64 {
 	t.Helper()
 	var ts unix.Timespec

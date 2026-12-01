@@ -9,10 +9,6 @@ import (
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
-// quickLookFolderStart writes ~/proj/walkdir, with a folder deep that holds
-// leaf.txt, and the files alpha.txt and beta.txt. It lists ~/proj in the
-// rail's files section. The folder is in the test's HOME, so a frame shows
-// ~/proj and no scratch folder.
 func quickLookFolderStart(t *testing.T) *tuitest.Terminal {
 	t.Helper()
 	base := t.TempDir()
@@ -30,7 +26,6 @@ func quickLookFolderStart(t *testing.T) *tuitest.Terminal {
 	return term
 }
 
-// quickLookFolderTree writes walkdir and top.txt into dir.
 func quickLookFolderTree(t *testing.T, dir string) {
 	t.Helper()
 	files := map[string]string{
@@ -50,9 +45,6 @@ func quickLookFolderTree(t *testing.T, dir string) {
 	}
 }
 
-// quickLookSelected waits for the row of name to be the lit row of a folder
-// in quick look: its cells on another ground than the row under it, which
-// is another row of the folder or the empty panel.
 func quickLookSelected(t *testing.T, term *tuitest.Terminal, why, name string) {
 	t.Helper()
 	lit := func(s tuitest.Screen) bool {
@@ -75,8 +67,6 @@ func quickLookSelected(t *testing.T, term *tuitest.Terminal, why, name string) {
 	}
 }
 
-// quickLookPanelFind finds want on screen right of the rail, where quick look
-// draws, so a row of the rail with the same name does not count.
 func quickLookPanelFind(s tuitest.Screen, want string) (col, row int, ok bool) {
 	cols, rows := s.Size()
 	for y := range rows {
@@ -89,7 +79,6 @@ func quickLookPanelFind(s tuitest.Screen, want string) (col, row int, ok bool) {
 	return 0, 0, false
 }
 
-// quickLookPanelLeft is the first column right of the rail at 140 columns.
 const quickLookPanelLeft = 28
 
 // TestQuickLookWalksAFolder opens quick look on a folder of the rail's files
@@ -120,7 +109,6 @@ func TestQuickLookWalksAFolder(t *testing.T) {
 	sendKeys(t, term, " ")
 	railLists(t, term, "space did not show walkdir", []string{"walkdir/ ", "deep/", "alpha.txt", "beta.txt", "3 items"}, nil)
 	saveCockpitFrames(t, term, "quick-look-folder-open")
-	// Each file row ends with its size and its age.
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		txt := s.Text()
 		return strings.Contains(txt, "20 B") && strings.Contains(txt, "<1m")
@@ -133,8 +121,6 @@ func TestQuickLookWalksAFolder(t *testing.T) {
 	quickLookSelected(t, term, "tab", "deep/")
 	saveCockpitFrames(t, term, "quick-look-folder-inside")
 
-	// Two backspaces in one write: the second walk starts while the read of
-	// ~/proj is out. The keyboard stays inside, on the folder ~/proj left.
 	sendKeys(t, term, "\x7f\x7f")
 	railLists(t, term, "two backspaces did not keep the keyboard inside the home folder", []string{"~ · 1 item", "Inside the folder"}, nil)
 	quickLookSelected(t, term, "two backspaces", "proj/ ")
@@ -170,16 +156,11 @@ func TestQuickLookWalksAFolder(t *testing.T) {
 	sendKeys(t, term, tuitest.Backspace)
 	quickLookSelected(t, term, "backspace from alpha.txt", "alpha.txt")
 	sendKeys(t, term, "r")
-	// The rail lists walkdir now, and the preview follows its cursor, which is
-	// on alpha.txt.
 	railLists(t, term, "r did not show walkdir in the rail", []string{"the alpha text line", "deep/"}, []string{"Inside the folder", "top.txt"})
 	saveCockpitFrames(t, term, "quick-look-folder-rail")
-	// The preview follows the rail's cursor again: j moves it to beta.txt.
 	sendKeys(t, term, "j")
 	railLists(t, term, "j on the rail after r", []string{"the beta text line"}, []string{"the alpha text line"})
 
-	// Walk again, then click a row of the rail: the walked preview does not
-	// stay on screen.
 	sendKeys(t, term, tuitest.Tab)
 	sendKeys(t, term, tuitest.Backspace)
 	railLists(t, term, "backspace from beta.txt", []string{"3 items", "Inside the folder"}, []string{"the beta text line"})

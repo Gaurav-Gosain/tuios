@@ -129,7 +129,6 @@ func TestHeadlessDirectionActions(t *testing.T) {
 	}
 	step("terminal_focus_right from a reaches the right column", func(l list) bool { return l.Focused == b || l.Focused == c })
 
-	// Resize a, which has a neighbour on its right: its right edge moves.
 	if err := run("FocusWindow", a); err != nil {
 		t.Fatalf("FocusWindow a: %v", err)
 	}
@@ -149,7 +148,6 @@ func TestHeadlessDirectionActions(t *testing.T) {
 		r := rect(l, a)
 		return r.X == ra1.X && near(r.W, ra1.W-20)
 	})
-	// Resize b, at the right edge: its left edge moves and it still grows.
 	rb0 := rect(l, b)
 	if err := run("FocusWindow", b); err != nil {
 		t.Fatalf("FocusWindow b: %v", err)
@@ -162,7 +160,6 @@ func TestHeadlessDirectionActions(t *testing.T) {
 		return r.X+r.W == rb0.X+rb0.W && near(r.W, rb0.W+5)
 	})
 
-	// Swap a with the pane on its right.
 	before := l
 	if err := run("FocusWindow", a); err != nil {
 		t.Fatalf("FocusWindow a: %v", err)

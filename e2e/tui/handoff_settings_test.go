@@ -42,15 +42,12 @@ import (
 //
 // NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "Live handoff").
 
-// windowListed reports whether session lists window.
 func windowListed(t *testing.T, base, session, window string) bool {
 	t.Helper()
 	_, ok := panePIDs(t, base, session)[window]
 	return ok
 }
 
-// waitWindowGone waits until session no longer lists window, and reports
-// whether it went.
 func waitWindowGone(t *testing.T, base, session, window string, timeout time.Duration) bool {
 	t.Helper()
 	deadline := time.Now().Add(scaled(timeout))
@@ -64,9 +61,6 @@ func waitWindowGone(t *testing.T, base, session, window string, timeout time.Dur
 	return false
 }
 
-// handOver runs test-handoff with params and waits for the new image. It
-// fails the test unless the daemon kept its pid, and returns the handoff's
-// answer.
 func handOver(t *testing.T, base string, params map[string]any) map[string]any {
 	t.Helper()
 	img := helloImage(t, base)
@@ -230,7 +224,6 @@ func TestSelfExecKeepsSessionOrder(t *testing.T) {
 		newCommandWindow(t, base, name, "home", false, "sh", "-c", "exec sleep 600")
 		pause(t, "the next session's creation time comes after this one's", 20*time.Millisecond)
 	}
-	// A new pane is activity in its session.
 	newCommandWindow(t, base, names[1], "used", false, "sh", "-c", "exec sleep 600")
 	type listedSession struct {
 		Name       string `json:"name"`
@@ -364,8 +357,6 @@ func TestSelfExecKeepsPluginPane(t *testing.T) {
 	}
 }
 
-// handoffHerdrTry is herdrCall that returns herdr's error as the answer rather than
-// failing the test.
 func handoffHerdrTry(t *testing.T, base, method string, params any) map[string]any {
 	t.Helper()
 	conn, err := net.Dial("unix", herdrSocket(base))
@@ -464,9 +455,6 @@ func TestSelfExecKeepsPaneCreator(t *testing.T) {
 	if b == "" {
 		t.Fatal("pane A opened no window")
 	}
-	// cat runs as a job of each shell, in a process group of its own, so the
-	// shell is not at its prompt. The test types it: a caller outside every
-	// pane is not held to the rule.
 	for _, w := range []string{b, c} {
 		_ = mustCall(t, base, "send-text", map[string]any{"session": sess, "window": w, "text": "sh -c 'echo cat-$((6*7)); exec cat'\n"})
 		waitHandoffPane(t, base, sess, w, regexp.MustCompile(`^cat-42`), 10*time.Second)
@@ -590,7 +578,6 @@ func TestSelfExecKeepsReportColors(t *testing.T) {
 	}
 }
 
-// sessionAttached reports whether a client shows session.
 func sessionAttached(t *testing.T, base, session string) bool {
 	t.Helper()
 	res := mustCall(t, base, "list-sessions", map[string]any{})
@@ -697,9 +684,6 @@ func TestDaemonUpgradeAcrossHandoffVersions(t *testing.T) {
 		if after.PID != older.PID {
 			t.Fatalf("ASSERTION: the daemon's pid changed from %d to %d", older.PID, after.PID)
 		}
-		// macOS runs the copy the older image kept, tuios.prev. Linux keeps
-		// the running image as an open descriptor and writes no copy, so the
-		// process names the older build's own file.
 		prevAbs, _ := filepath.Abs(prev)
 		ranOlder := strings.HasSuffix(exe, "tuios.prev") || sameFile(exe, prevAbs)
 		if fb, _ := stats["fallback"].(bool); !fb || !ranOlder {
@@ -711,16 +695,11 @@ func TestDaemonUpgradeAcrossHandoffVersions(t *testing.T) {
 			}
 		}
 	})
-	// The task state main keeps beside a v3 manifest: a pane of the older
-	// build holds a card on another machine (the manifest's far_holds), and
-	// the older daemon has dispatch settings of its own. This build adopts
-	// both: the card is let go on home when the pane closes, and the settings
-	// read the same.
 	t.Run("task holds and dispatch settings from the older build", func(t *testing.T) {
 		pp := startPoolOn(t, 2, true, prev)
 		t.Cleanup(func() { dumpDaemonLogOnFail(t, pp.base); dumpDaemonLogOnFail(t, pp.remote) })
 		const proj = "https://example.com/acme/api.git"
-		mustCLI(t, pp.base, "task", "add", "-s", "home", "--project", proj, "-p", "Retry on a 503.", "Fix the retry") // t1
+		mustCLI(t, pp.base, "task", "add", "-s", "home", "--project", proj, "-p", "Retry on a 503.", "Fix the retry")
 		mustCLI(t, pp.base, "task", "dispatch", "mode", "auto", "--agent", "claude", "--machine", "build", "--project", proj, "-s", "home")
 		cards, _ := waitAutoCards(t, pp.base, "home", "auto did not start t1 on build",
 			func(c map[string]autoCard) bool { return held(c, "t1") && c["t1"].Holder.Host != "" })

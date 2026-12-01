@@ -45,7 +45,6 @@ func TestWorkspaceTabFollowsPaneTitle(t *testing.T) {
 		t.Fatalf("panes home=%q far=%q, want one on each workspace: %+v", home, far, iconRows(t, base))
 	}
 
-	// A title from a pane the client does not stream.
 	sendIconPane(t, base, far, `printf '\033]2;farone\007'`)
 	waitIconRow(t, term, base, far, "list-windows carries the title", func(r iconRow) bool { return r.Title == "farone" })
 	waitIconDock(t, term, "ASSERTION: workspace 2's tab shows its pane's title", func(s tuitest.Screen) bool { return dockCellOK(s, "2 farone") })
@@ -53,18 +52,15 @@ func TestWorkspaceTabFollowsPaneTitle(t *testing.T) {
 		t.Fatalf("the session shows workspace %d, want 1: the title must come from a pane not in view", ws)
 	}
 
-	// The tab follows a new title.
 	sendIconPane(t, base, far, `printf '\033]2;fartwo\007'`)
 	waitIconDock(t, term, "ASSERTION: workspace 2's tab follows the new title", func(s tuitest.Screen) bool {
 		return dockCellOK(s, "2 fartwo") && !dockCellOK(s, "farone")
 	})
 
-	// The workspace in view follows its focused pane too.
 	sendIconPane(t, base, home, `printf '\033]2;homeone\007'`)
 	waitIconDock(t, term, "ASSERTION: workspace 1's tab shows the focused pane's title", func(s tuitest.Screen) bool { return dockCellOK(s, "1 homeone") })
 	saveFrame(t, term, "workspace-tab-title")
 
-	// An empty title leaves the number alone on the tab.
 	sendIconPane(t, base, far, `printf '\033]2;\007'`)
 	waitIconDock(t, term, "ASSERTION: an empty title leaves the tab its number", func(s tuitest.Screen) bool {
 		return !dockCellOK(s, "fartwo") && dockCellOK(s, "2")

@@ -14,14 +14,6 @@ import (
 	"golang.org/x/exp/trace"
 )
 
-// tuiosWakeups takes a runtime trace of the client on its --pprof port for d
-// and counts the goroutines of tuios code that woke in it: a goroutine that
-// went from waiting to runnable with a tuios, Bubble Tea or ultraviolet frame
-// on the stack it was waiting on. The runtime's own goroutines (GC, the
-// scavenger, the tracer) and the pprof server answering this request are not
-// counted. It answers the count and the wait sites, most frequent first.
-// traced is false, with nothing read, when the binary has no runtime trace
-// (a marmot build): read its wakeup trace instead (marmotWakeups).
 func tuiosWakeups(t *testing.T, port int, d time.Duration) (woke int, sites []string, traced bool) {
 	t.Helper()
 	conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", port), 5*time.Second)
@@ -88,12 +80,8 @@ func tuiosWakeups(t *testing.T, port int, d time.Duration) (woke int, sites []st
 	return total, sites, true
 }
 
-// traceUnsupported is what the trace endpoint of a marmot build answers.
 const traceUnsupported = "tracing is not supported by marmot"
 
-// tuiosWaitSite is the first frame of tuios, Bubble Tea or ultraviolet code
-// on a wait stack, empty when there is none or the stack is the pprof
-// server's.
 func tuiosWaitSite(s trace.Stack) string {
 	site := ""
 	for f := range s.Frames() {
@@ -108,14 +96,11 @@ func tuiosWaitSite(s trace.Stack) string {
 	return site
 }
 
-// tuiosFunc reports whether fn is tuios, Bubble Tea or ultraviolet code.
 func tuiosFunc(fn string) bool {
 	return strings.HasPrefix(fn, "github.com/Gaurav-Gosain/tuios/") || strings.HasPrefix(fn, "main.") ||
 		strings.HasPrefix(fn, "charm.land/") || strings.HasPrefix(fn, "github.com/charmbracelet/")
 }
 
-// pprofFunc reports whether fn is the pprof server, which answers the trace
-// request.
 func pprofFunc(fn string) bool {
 	return strings.HasPrefix(fn, "main.servePprof") || strings.HasPrefix(fn, "main.pprof")
 }

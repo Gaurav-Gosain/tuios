@@ -10,7 +10,6 @@ import (
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
-// crossCard is a card of a list-tasks row, with its holder's session.
 type crossCard struct {
 	ID     string `json:"id"`
 	Holder *struct {
@@ -20,7 +19,6 @@ type crossCard struct {
 	} `json:"holder"`
 }
 
-// crossCards are the cards of session, by id.
 func crossCards(t *testing.T, base, session string) (map[string]crossCard, string) {
 	t.Helper()
 	out := mustCLI(t, base, "task", "ls", "-s", session, "--json")
@@ -37,8 +35,6 @@ func crossCards(t *testing.T, base, session string) (map[string]crossCard, strin
 	return m, out
 }
 
-// lastRelease is the reason of the newest released entry in the history of
-// card id of session, "" for none.
 func lastRelease(t *testing.T, base, session, id string) string {
 	t.Helper()
 	out := mustCLI(t, base, "task", "get", id, "-s", session, "--json")
@@ -86,11 +82,9 @@ func TestAPaneOfAnotherSessionHoldsAProjectCard(t *testing.T) {
 	mustCLI(t, base, "task", "add", "-s", "lead", "--project", "git@github.com:acme/api.git", "port the parser")
 	mustCLI(t, base, "task", "add", "-s", "lead", "write the notes")
 
-	// A card without a project stays in its session.
 	if out := inPane(t, base, "crew", worker, "task claim t2 -s lead"); strings.Contains(out, "EXIT=0") || !strings.Contains(out, "project") {
 		t.Fatalf("ASSERTION: a pane of crew claimed t2, a card without a project, or the refusal does not say why:\n%s", out)
 	}
-	// A project card: the pane of crew takes it.
 	if out := inPane(t, base, "crew", worker, "task claim t1 -s lead"); !strings.Contains(out, "EXIT=0") {
 		t.Fatalf("ASSERTION: the pane of crew could not claim t1 of lead:\n%s", out)
 	}
@@ -111,7 +105,6 @@ func TestAPaneOfAnotherSessionHoldsAProjectCard(t *testing.T) {
 	_ = term.WaitStable(uiTimeout)
 	saveCockpitFrames(t, term, "board-cross-session-160x45")
 
-	// The holder's session is renamed: the row and the board follow.
 	mustCLI(t, base, "rename-session", "crew", "crew2")
 	waitUntil(t, "t1's holder does not name the renamed session crew2", uiTimeout, func() (bool, string) {
 		cards, raw := crossCards(t, base, "lead")
@@ -120,7 +113,6 @@ func TestAPaneOfAnotherSessionHoldsAProjectCard(t *testing.T) {
 	})
 	waitText(t, term, "the holder in the renamed session", "in crew2")
 
-	// The pane closes: the card is let go.
 	mustCLI(t, base, "close-window", "-s", "crew2", worker)
 	waitUntil(t, "t1 was not let go when its pane in crew closed", uiTimeout, func() (bool, string) {
 		cards, raw := crossCards(t, base, "lead")
@@ -135,13 +127,11 @@ func TestAPaneOfAnotherSessionHoldsAProjectCard(t *testing.T) {
 	_ = term.WaitStable(uiTimeout)
 	saveCockpitFrames(t, term, "board-cross-session-let-go-160x45")
 
-	// A second pane of crew takes it, and its agent leaves.
 	other := strings.TrimSpace(mustCLI(t, base, "new-window", "-s", "crew2", "other", "--no-focus", "--print-id"))
 	mustCLI(t, base, "set-agent-state", "-s", "crew2", "-w", other, "working", "--harness", "claude-code")
 	if out := inPane(t, base, "crew2", other, "task claim t1 -s lead"); !strings.Contains(out, "EXIT=0") {
 		t.Fatalf("ASSERTION: the second pane of crew2 could not claim t1:\n%s", out)
 	}
-	// A claim the holding pane makes again, as after a lost answer, holds.
 	if out := inPane(t, base, "crew2", other, "task claim t1 -s lead"); !strings.Contains(out, "EXIT=0") {
 		t.Fatalf("ASSERTION: the second claim of t1 by its holder failed:\n%s", out)
 	}

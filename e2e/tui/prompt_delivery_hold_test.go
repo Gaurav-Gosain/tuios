@@ -40,8 +40,6 @@ func TestDeliveredPromptStaysWhole(t *testing.T) {
 	if err := syscall.Mkfifo(pasted, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// The stand-in agent: raw input with no echo. It waits for the first
-	// byte, tells the test, and then copies what it reads to the file.
 	agent := filepath.Join(dir, "agent.sh")
 	script := "stty raw -echo\n" +
 		": > '" + ready + "'\n" +
@@ -54,7 +52,6 @@ func TestDeliveredPromptStaysWhole(t *testing.T) {
 	mustCLI(t, base, "send-text", "-s", sess, "-w", w, "bash "+agent+"\n")
 	waitForFileText(t, ready, func(string) bool { return true }, "the stand-in agent never started")
 
-	// The first byte of the paste opens the FIFO from the agent's side.
 	started := make(chan error, 1)
 	go func() {
 		_, err := os.ReadFile(pasted)

@@ -10,18 +10,10 @@ import (
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
-// runAnythingMarker is what the probe program prints, so seeing it on screen
-// proves the program itself ran in the new pane.
 const runAnythingMarker = "RUN_ANYTHING_OK"
 
-// probeName is distinctive enough that the palette query matches nothing else,
-// so Enter can only launch the probe.
 const probeName = "zzprobe"
 
-// writeProbe puts an executable in a directory whose path contains a space and
-// returns the directory. The space is the point: the launcher execs the listed
-// path as the pane's own process, so no shell ever re-parses it, and a path
-// that would have needed quoting must launch exactly like any other.
 func writeProbe(t *testing.T) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "odd dir")
@@ -35,15 +27,10 @@ func writeProbe(t *testing.T) string {
 	return dir
 }
 
-// launcherTitle is the header the launcher overlay renders. It is a different
-// overlay from the command palette, which is the point: a program is a thing
-// you start, not a verb tuios performs.
 const launcherTitle = "Run a program"
 
-// altSpace is the launcher's direct binding.
 var altSpace = tuitest.Alt(" ")
 
-// openLauncher opens the launcher and waits for it to be on screen.
 func openLauncher(t *testing.T, term *tuitest.Terminal) {
 	t.Helper()
 	if err := term.SendKeys(altSpace); err != nil {
@@ -54,17 +41,12 @@ func openLauncher(t *testing.T, term *tuitest.Terminal) {
 	}
 }
 
-// queryProbe opens the launcher and types the probe's name, waiting for its row.
 func queryProbe(t *testing.T, term *tuitest.Terminal) {
 	t.Helper()
 	openLauncher(t, term)
 	if err := term.SendKeys(probeName); err != nil {
 		t.Fatalf("type the probe's name: %v", err)
 	}
-	// The scan lands asynchronously, so the row trails the query. Waiting for
-	// the name is not enough on its own: the search box echoes it the moment it
-	// is typed, and that alone once satisfied this wait and let the test press
-	// Enter on an empty list. Two copies means the search box AND a row.
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		return strings.Count(s.Text(), probeName) >= 2
 	}, uiTimeout); err != nil {
@@ -72,8 +54,6 @@ func queryProbe(t *testing.T, term *tuitest.Terminal) {
 	}
 }
 
-// launchProbe drives the launcher end to end: open, query, run it with Enter,
-// and wait for the program's output in the new pane.
 func launchProbe(t *testing.T, term *tuitest.Terminal) {
 	t.Helper()
 	queryProbe(t, term)
@@ -120,8 +100,6 @@ func TestLauncherIsNotTheCommandPalette(t *testing.T) {
 	if err := term.SendKeys(probeName); err != nil {
 		t.Fatalf("type the probe's name: %v", err)
 	}
-	// The scan above has landed and listed the probe, so if the palette were
-	// ever going to rank it among the commands it has everything it needs.
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		return strings.Contains(s.Text(), "No matching commands")
 	}, uiTimeout); err != nil {
@@ -130,7 +108,6 @@ func TestLauncherIsNotTheCommandPalette(t *testing.T) {
 	if err := term.SendKeys(tuitest.Esc); err != nil {
 		t.Fatalf("close the palette: %v", err)
 	}
-	// The launcher's key is only routed once the palette has let go of it.
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		return !strings.Contains(s.Text(), paletteTitle)
 	}, uiTimeout); err != nil {
@@ -156,22 +133,12 @@ func TestLauncherTypesTheCommandOut(t *testing.T) {
 	if err := term.SendKeys(tuitest.Tab); err != nil {
 		t.Fatalf("type the probe out: %v", err)
 	}
-	// Enter only once the shell's prompt is up. Waiting for the probe's name
-	// was no wait at all, since the pane's border carries it as a title the
-	// moment the pane exists, and an Enter racing the shell's startup can be
-	// eaten by the termios handover.
 	waitForPaneShell(t, term)
-	// And pressing Enter now runs the very command that was waiting, which is
-	// the whole point of putting it there.
 	requireTypedThenRuns(t, term)
 }
 
-// argsProbeName is a program that prints each argument it got, between bars,
-// so a test can tell "two words" as one argument from two.
 const argsProbeName = "zzargs"
 
-// writeArgsProbe puts the argument probe in a directory of its own and
-// returns the directory.
 func writeArgsProbe(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -223,13 +190,10 @@ func TestLauncherRunsWithArguments(t *testing.T) {
 				waitBoot(t, term)
 			}
 
-			// Enter runs the line with its arguments.
 			openLauncher(t, term)
 			if err := term.SendKeys(argsProbeName + " hello 'two words'"); err != nil {
 				t.Fatalf("type the line: %v", err)
 			}
-			// The search box holds the line, so a second copy of the name is
-			// the program's row, still listed with the arguments typed.
 			if err := term.WaitFor(func(s tuitest.Screen) bool {
 				text := s.Text()
 				return strings.Count(text, argsProbeName) >= 2 && strings.Contains(text, "space arguments") && strings.Contains(text, "type it out")
@@ -245,7 +209,6 @@ func TestLauncherRunsWithArguments(t *testing.T) {
 			}
 			saveFrame(t, term, "launcher-arguments-ran-"+name)
 
-			// Tab types the whole line out, and nothing runs until Enter.
 			if err := term.SendKeys(tuitest.Alt(tuitest.Esc)); err != nil {
 				t.Fatalf("switch to window mode: %v", err)
 			}
@@ -262,14 +225,6 @@ func TestLauncherRunsWithArguments(t *testing.T) {
 			if err := term.SendKeys(tuitest.Tab); err != nil {
 				t.Fatalf("type the line out: %v", err)
 			}
-			// Wait for the line and for the new pane's prompt, not for the two
-			// side by side. Standalone writes the line into the PTY before the
-			// shell starts, so the tty echoes it first and the prompt lands after
-			// it. A shell with a line editor (bash, zsh) redraws pending input
-			// after its prompt, and dash does not: "zzargs typedzzsh$ " is the
-			// right screen there, and Enter still runs the line. The first pane
-			// carries one prompt, so a second one is the new pane's shell
-			// reading, which is also what makes the Enter below safe.
 			if err := term.WaitFor(func(s tuitest.Screen) bool {
 				text := s.Text()
 				return !strings.Contains(text, launcherTitle) &&
@@ -353,9 +308,6 @@ func TestRunAnythingExecsDaemonPane(t *testing.T) {
 			}, bootTimeout); err != nil {
 				t.Fatalf("client never attached: %v\n%s", err, term.Snapshot())
 			}
-			// An attached client boots into terminal mode; the palette works there too,
-			// but window-management mode is the launcher's home ground and keeps this
-			// test out of the insert-guard's way.
 			if err := term.SendKeys(tuitest.Alt(tuitest.Esc)); err != nil {
 				t.Fatalf("switch to window mode: %v", err)
 			}
@@ -370,8 +322,6 @@ func TestRunAnythingExecsDaemonPane(t *testing.T) {
 				t.Fatalf("run the probe: %v", err)
 			}
 			if !r.keepOpen {
-				// The pane opens and closes again. Its marker may never reach
-				// a frame, so the count going back to one is the proof.
 				if err := term.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) == 2 }, shellTimeout); err != nil {
 					t.Fatalf("the probe's pane never opened: %v\n%s", err, term.Snapshot())
 				}
@@ -386,8 +336,6 @@ func TestRunAnythingExecsDaemonPane(t *testing.T) {
 			}, shellTimeout); err != nil {
 				t.Fatalf("the kept pane does not show the output and the exit status: %v\n%s", err, term.Snapshot())
 			}
-			// It stays: a pane closed a moment after the line would pass the
-			// wait above.
 			time.Sleep(time.Second)
 			if n := countWindows(term.Screen()); n != 2 {
 				t.Fatalf("%d panes after the probe exited, want the kept pane and the first\n%s", n, term.Snapshot())

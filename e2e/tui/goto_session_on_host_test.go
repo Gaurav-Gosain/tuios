@@ -30,7 +30,6 @@ func TestGotoActsOnASessionOnAHost(t *testing.T) {
 	}
 	windowManagementMode(t, term)
 
-	// Delete spare on alpha.
 	if err := term.SendKeys(tuitest.Ctrl('b'), "S"); err != nil {
 		t.Fatalf("open go to: %v", err)
 	}
@@ -60,7 +59,6 @@ func TestGotoActsOnASessionOnAHost(t *testing.T) {
 	}
 	_ = term.WaitStable(uiTimeout)
 
-	// Rename old on alpha to old-two.
 	if err := term.SendKeys(tuitest.Ctrl('b'), "S"); err != nil {
 		t.Fatalf("open go to: %v", err)
 	}
@@ -160,7 +158,6 @@ func TestGotoNamesTheGrantAHostRefuses(t *testing.T) {
 	alive(t, term, "after the refused rename and delete")
 }
 
-// alphaSessions is the names of alpha's sessions, nil when they cannot be read.
 func alphaSessions(t *testing.T, f *globalFleet) []string {
 	t.Helper()
 	out, err := cliWithin(t, f.alpha, f.env, "ls", "--json")

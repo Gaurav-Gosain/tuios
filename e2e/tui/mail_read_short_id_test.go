@@ -8,11 +8,6 @@ import (
 	"testing"
 )
 
-// mailReadScript is an agent pane dropped to read,write,mail,task, as a
-// sandbox wrapper leaves it, that runs the read command of its mail notice as
-// the notice prints it, with the pane's short id. It then reads the inbox of
-// another pane by that pane's short id, and reads its own again for unread
-// mail. Each step prints its exit status.
 const mailReadScript = `T="$1"; S="$2"; MINE="$3"; OTHER="$4"; OUT="$5"; AGAIN="$6"
 "$T" set-pane-grants --grants read,write,mail,task >/dev/null; echo "GRANTS=$?"
 "$T" read-agent-messages -s "$S" -w "$MINE" --unread --json >"$OUT" 2>&1; echo "OWN=$?"

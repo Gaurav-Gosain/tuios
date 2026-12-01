@@ -96,8 +96,6 @@ func TestArrangePlace(t *testing.T) {
 	if !holds(after, nw.ID) || !holds(after, first) || !holds(after, second) {
 		t.Fatalf("after place the tree lacks a pane: %v", after.Leaves)
 	}
-	// The first pane and the new one under one top and bottom split, the
-	// first on top.
 	var root struct {
 		Root node `json:"root"`
 	}
@@ -123,7 +121,6 @@ func TestArrangePlace(t *testing.T) {
 	}
 }
 
-// node is a split tree node as layout-tree gives it.
 type node struct {
 	WindowID  int   `json:"window_id"`
 	SplitType int   `json:"split_type"`
@@ -131,7 +128,6 @@ type node struct {
 	Right     *node `json:"right"`
 }
 
-// parentOf is the split whose two children are the leaves a and b.
 func (n *node) parentOf(a, b int) *node {
 	if n == nil || n.Left == nil || n.Right == nil {
 		return nil

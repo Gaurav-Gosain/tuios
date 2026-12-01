@@ -30,8 +30,6 @@ func TestPaneViewOnAHost(t *testing.T) {
 	}
 	win := firstWindow(t, remote, "pv-far").ID
 
-	// The positive half: the same session on this machine's daemon is not
-	// there, so a view that works reached build.
 	if out, err := tuiosCLI(t, base, "list-windows", "-s", "pv-far"); err == nil {
 		t.Fatalf("a session pv-far exists on this machine too, so the test proves nothing:\n%s", out)
 	}

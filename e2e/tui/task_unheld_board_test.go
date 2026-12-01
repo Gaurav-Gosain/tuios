@@ -51,14 +51,10 @@ func TestTheBoardSaysWhatAnUnheldCardWaitsFor(t *testing.T) {
 		_ = term.WaitStable(uiTimeout)
 		saveCockpitFrames(t, term, "board-unheld-"+size.name)
 		if size.cols == 120 {
-			// The columns at this width show Todo to Verify only.
 			continue
 		}
-		// The columns at 200 and the list at 79 each show every card.
 		waitText(t, term, "the unheld cards", "No pane holds it", "Waits for verify", "Shipped  1")
 		if err := term.WaitFor(func(s tuitest.Screen) bool {
-			// free for the Todo and the Plan card only, and Shipped for the
-			// Shipped card as well as its head.
 			return strings.Count(s.Text(), "free") == 2 && strings.Count(s.Text(), "Shipped") == 2
 		}, uiTimeout); err != nil {
 			t.Errorf("ASSERTION: the board at %s does not say free for only the Todo and Plan cards and Shipped on the Shipped card: %v\n%s", size.name, err, term.Snapshot())

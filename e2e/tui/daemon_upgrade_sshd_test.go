@@ -32,18 +32,12 @@ import (
 //
 // NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "Live handoff", PR 5).
 
-// sshdHost is a container another daemon links to over ssh.
 type sshdHost struct {
-	// container is the Docker container's name.
-	container string
-	// addr is the ssh address of the container, an alias in config.
-	addr string
-	// config is the ssh client config that reaches it, and ssh a program
-	// that runs the real ssh with it, for TUIOS_SSH.
+	container   string
+	addr        string
 	config, ssh string
 }
 
-// sshdDocker runs docker with a deadline and returns its combined output.
 func sshdDocker(timeout time.Duration, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
@@ -51,9 +45,6 @@ func sshdDocker(timeout time.Duration, args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-// remoteSSHHost starts a container with sshd and a daemon of a Linux build
-// of this checkout, and returns how to reach it. It skips when the test was
-// not asked for, or when this machine cannot run it.
 func remoteSSHHost(t *testing.T) sshdHost {
 	t.Helper()
 	if os.Getenv("TUIOS_E2E_SSHD") == "" {
@@ -145,8 +136,6 @@ func remoteSSHHost(t *testing.T) sshdHost {
 	if err := os.WriteFile(h.config, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// exec, so the daemon's child is ssh itself and its command line names
-	// the config, which is how the tests find it among the daemon's children.
 	if err := os.WriteFile(h.ssh, []byte("#!/bin/sh\nexec "+sshPath+" -F "+h.config+" \"$@\"\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -158,10 +147,6 @@ func remoteSSHHost(t *testing.T) sshdHost {
 	return h
 }
 
-// linkChildren reads the daemon's children: the ssh processes that carry a
-// link to h, and every defunct child, whatever it ran. A defunct child's
-// command line is gone, so it cannot be told apart, and the daemon should
-// have none.
 func (h sshdHost) linkChildren(t *testing.T, pid int) (live, defunct, all []string) {
 	t.Helper()
 	all = childCommands(t, pid)
@@ -169,7 +154,6 @@ func (h sshdHost) linkChildren(t *testing.T, pid int) (live, defunct, all []stri
 		switch {
 		case strings.Contains(c, "<defunct>"):
 			defunct = append(defunct, c)
-		// ssh -G is the short-lived question the link asks before it dials.
 		case strings.Contains(c, h.config) && !strings.Contains(c, " -G "):
 			live = append(live, c)
 		}
@@ -177,8 +161,6 @@ func (h sshdHost) linkChildren(t *testing.T, pid int) (live, defunct, all []stri
 	return
 }
 
-// farProxies lists the stdio-proxy processes in the container: one per link
-// that reaches its daemon.
 func (h sshdHost) farProxies(t *testing.T) []string {
 	t.Helper()
 	out, err := sshdDocker(30*time.Second, "exec", h.container, "ps", "-o", "pid,args")
@@ -194,7 +176,6 @@ func (h sshdHost) farProxies(t *testing.T) []string {
 	return proxies
 }
 
-// childPID is the pid at the front of a childCommands entry.
 func childPID(entry string) string {
 	pid, _, _ := strings.Cut(entry, " ")
 	return pid
@@ -233,10 +214,6 @@ func TestFederationLinkToAnotherMachineAfterUpgrade(t *testing.T) {
 	after := helloImage(t, base)
 	listing := waitForHostListing(t, base, up, "the link to the container did not come back up after the upgrade")
 
-	// The old ssh has the old image's pipes closed under it by the exec, and
-	// may take a moment to notice and exit. Exiting is not enough: a child
-	// nobody waits for stays defunct. So the wait is for the end state, and
-	// a wrong one is reported as it stood at the deadline.
 	var live, defunct, all, proxies []string
 	deadline := time.Now().Add(scaled(10 * time.Second))
 	pace := newPollPace(pollMax)

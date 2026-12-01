@@ -36,8 +36,6 @@ func TestATiledDragFollowsTheDragThreshold(t *testing.T) {
 		cells int
 		drops bool
 	}
-	// Each threshold with the drag one cell short of it and the drag that
-	// reaches it.
 	options := []struct {
 		threshold int
 		rows      []row
@@ -46,10 +44,6 @@ func TestATiledDragFollowsTheDragThreshold(t *testing.T) {
 		{threshold: 4, rows: []row{{cells: 3, drops: false}, {cells: 4, drops: true}}},
 	}
 
-	// bspGesture presses C's title bar past its buttons and carries the
-	// pointer straight up, a cell at a time, leaving the button down. It keeps
-	// the frame from before the press and the settled one mid-drag, and works
-	// out where the held pane is drawn the way checkHeld does.
 	bspGesture := func(t *testing.T, term *tuitest.Terminal, p dropPanes, cells int) *drag {
 		t.Helper()
 		col := p.c.X + 10
@@ -75,8 +69,6 @@ func TestATiledDragFollowsTheDragThreshold(t *testing.T) {
 		return d
 	}
 
-	// stripBoard starts a daemon session tiled in layout with the threshold
-	// set, and two panes side by side, as tiledDragBoard does.
 	stripBoard := func(t *testing.T, session, layout string, threshold int) (*tuitest.Terminal, string, winRect, winRect) {
 		t.Helper()
 		base := t.TempDir()
@@ -98,10 +90,6 @@ func TestATiledDragFollowsTheDragThreshold(t *testing.T) {
 		return term, base, left, right
 	}
 
-	// stripGesture presses the left pane's title bar three cells from its right
-	// end, past the buttons at the left end, carries the pointer cells to the
-	// right on the same row a cell at a time, releases there and returns the
-	// settled geometry by pane.
 	stripGesture := func(t *testing.T, term *tuitest.Terminal, base string, left winRect, cells int) map[string]winRect {
 		t.Helper()
 		dir := artifactDir(t)

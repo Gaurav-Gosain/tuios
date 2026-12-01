@@ -38,7 +38,6 @@ func TestAgentsMaxDepthRefusesADeeperStart(t *testing.T) {
 	newCommandWindow(t, base, sess, "gen2", false, "sh", agent, "2")
 	evidence := map[string]any{"config": "[agents]\nmax_depth = 1"}
 
-	// gen1 starts gen0 from its own pane, at depth 2.
 	refused := waitFileHas(t, agent+".start1", "gen1's start-agent to end", 60*time.Second, func(s string) bool {
 		return strings.TrimSpace(s) != ""
 	})
@@ -61,16 +60,12 @@ func TestAgentsMaxDepthRefusesADeeperStart(t *testing.T) {
 	}
 	gen1 := rows["gen1"].Window
 
-	// The person names gen1 as the parent: the child would still be at
-	// depth 2.
 	out, err := handoffCLI(t, base, 60*time.Second, "start-agent", "-s", sess, agent+" 0", "--name", "byperson", "--parent", gen1)
 	evidence["person_names_gen1"] = out
 	if err == nil || !strings.Contains(out, "agents.max_depth is 1") {
 		t.Errorf("ASSERTION: a start under gen1 from outside every pane was not refused: %v\n%s", err, out)
 	}
 
-	// A shell between does not reset the count. lead is at depth 0 and
-	// opens the shell hop, at depth 1.
 	repo := testutil.GitRepo(t)
 	lead := newCommandWindow(t, base, sess, "lead", false, "sh")
 	if out, err := handoffCLI(t, base, 30*time.Second, "send-text", "-s", sess, "-w", lead,
@@ -86,8 +81,6 @@ func TestAgentsMaxDepthRefusesADeeperStart(t *testing.T) {
 	if out, err := handoffCLI(t, base, 30*time.Second, "send-text", "-s", sess, "-w", "hop", line); err != nil {
 		t.Fatalf("send-text into hop: %v\n%s", err, out)
 	}
-	// The typed line echoes the names, so only a digit after one is its
-	// exit status.
 	startExit, fanExit := regexp.MustCompile(`START_EXIT=\d`), regexp.MustCompile(`FAN_EXIT=\d`)
 	var hop string
 	waitUntil(t, "the shell hop to be refused its start-agent and fan", 60*time.Second, func() (bool, string) {
@@ -102,7 +95,6 @@ func TestAgentsMaxDepthRefusesADeeperStart(t *testing.T) {
 		t.Errorf("ASSERTION: the refused start from the shell hop still opened a pane")
 	}
 
-	// The file says 2 now, and the same start from the person passes.
 	saveConfigLikeAnEditor(t, base, "[agents]\nmax_depth = 2\n")
 	waitUntil(t, "a start at depth 2 to pass once agents.max_depth is 2", configWatchTimeout, func() (bool, string) {
 		out, err := handoffCLI(t, base, 60*time.Second, "start-agent", "-s", sess, agent+" 0", "--name", "byperson", "--parent", gen1, "--no-wait")

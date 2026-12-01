@@ -45,8 +45,6 @@ func TestFloodedPaneIsDrawnFromFrames(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			setKnobs(t, tc.knobs...)
-			// The line the test reads is at the basic log level, which the
-			// real daemon logs at and the in-process one does not.
 			if simOn {
 				if prev := session.GetDebugLevel(); prev < session.DebugBasic {
 					session.SetDebugLevel(session.DebugBasic)
@@ -62,17 +60,12 @@ func TestFloodedPaneIsDrawnFromFrames(t *testing.T) {
 			}
 			opts := copyColorOpts
 			opts.args = []string{"attach", sess}
-			// Under sim the daemon shares the client's knobs, which come in
-			// the client's environment.
 			opts.env = append(append([]string{}, opts.env...), testknob.Env+"="+testknob.Merge(os.Getenv(testknob.Env), tc.knobs...))
 			term := startIn(t, base, opts)
 			if err := term.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) == 1 }, bootTimeout); err != nil {
 				t.Fatalf("client never attached: %v\n%s", err, term.Snapshot())
 			}
-			// Under sim the daemon log is the process's, which holds the
-			// lines of the tests before this one too.
 			framedBefore := strings.Count(daemonLogs(t, base), "sent as frames")
-			// About 2.2 MB, while the client is attached.
 			if out, err := tuiosCLI(t, base, "send-text", "-s", sess, "-w", "0", "seq -f 'HIST%g' 1 200000; echo FLOOD''END\n"); err != nil {
 				t.Fatalf("send-text: %v: %s", err, out)
 			}
@@ -88,9 +81,6 @@ func TestFloodedPaneIsDrawnFromFrames(t *testing.T) {
 			}
 
 			enterCopyModeHere(t, term, "copy mode on the flooded pane")
-			// Forty rows up shows the lines just above the screen, in order.
-			// A client that numbered its own old lines as the newest ones
-			// shows lines from early in the flood here.
 			ups := make([]any, 40)
 			for i := range ups {
 				ups[i] = "k"
@@ -98,7 +88,6 @@ func TestFloodedPaneIsDrawnFromFrames(t *testing.T) {
 			sendKeys(t, term, ups...)
 			if err := term.WaitFor(func(s tuitest.Screen) bool {
 				text := s.Text()
-				// HIST199986 and later are on the screen itself.
 				for from := 199800; from <= 199980; from++ {
 					if hasHistRun(text, from, from+4) {
 						return true
@@ -162,11 +151,9 @@ func TestFloodedPanesAreFramedAsTheClientDraws(t *testing.T) {
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) == 4 }, bootTimeout); err != nil {
 		t.Fatalf("client never showed the four panes: %v\n%s", err, term.Snapshot())
 	}
-	// Tiled, so every pane is in view and drawn.
 	windowManagementMode(t, term)
 	enableTiling(t, term)
 	before := frameCounts(daemonLogs(t, base))
-	// About 1.6 MB a pane, while the client is attached.
 	for i := range 4 {
 		cmd := fmt.Sprintf("seq -f 'F%d-%%g' 1 160000; echo DONE''%d\n", i, i)
 		if out, err := tuiosCLI(t, base, "send-text", "-s", sess, "-w", strconv.Itoa(i), cmd); err != nil {
@@ -204,12 +191,10 @@ func TestFloodedPanesAreFramedAsTheClientDraws(t *testing.T) {
 	}
 }
 
-// frameCount is one pane's frame counts from the daemon log.
 type frameCount struct{ streams, sent, paced, unpaced int }
 
 var frameCountRE = regexp.MustCompile(`PTY (\S+) frames: (\d+) streams, (\d+) sent, (\d+) after the client drew the last, (\d+) with no report`)
 
-// frameCounts is the last frame counts the daemon log gives for each pane.
 func frameCounts(logs string) map[string]frameCount {
 	out := map[string]frameCount{}
 	for _, m := range frameCountRE.FindAllStringSubmatch(logs, -1) {
@@ -219,7 +204,6 @@ func frameCounts(logs string) map[string]frameCount {
 	return out
 }
 
-// daemonLogs is every line the daemon of base logged.
 func daemonLogs(t *testing.T, base string) string {
 	t.Helper()
 	logs, err := tuiosCLI(t, base, "logs", "--all")

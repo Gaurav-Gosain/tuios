@@ -49,7 +49,6 @@ func TestComingHomeFromAHostAsksForNoRetry(t *testing.T) {
 		t.Fatalf("create the far session: %v\n%s", err, out)
 	}
 
-	// This machine's daemon, on the isolation root's own runtime folder.
 	killDaemon(t, base)
 	if out, err := tuiosCLIEnv(t, base, env, "start-server"); err != nil {
 		t.Fatalf("start-server: %v\n%s", err, out)
@@ -64,7 +63,6 @@ func TestComingHomeFromAHostAsksForNoRetry(t *testing.T) {
 		return true, ""
 	})
 
-	// The client's own runtime folder, with the recorder on its socket.
 	clientRuntime := t.TempDir()
 	if err := os.Mkdir(filepath.Join(clientRuntime, "tuios"), 0o700); err != nil {
 		t.Fatalf("make the client's socket folder: %v", err)
@@ -86,19 +84,16 @@ func TestComingHomeFromAHostAsksForNoRetry(t *testing.T) {
 		return len(rec.linesWith(`"verb":"list-host-sessions"`)) > 0, rec.calls()
 	})
 
-	// The way out works, and its retry for build is seen.
 	mouseClick(t, term, 3, rows["far-shell"], tuitest.MouseLeft, 0)
 	waitRailCurrent(t, term, "far-shell")
 	waitUntil(t, "the recorder holds the retry-host for build the click out sent", uiTimeout, func() (bool, string) {
 		return len(rec.linesWith(`"verb":"retry-host"`, `"host":"build"`)) > 0, rec.calls()
 	})
 
-	// And home, through this machine's row on the rail.
 	mouseClick(t, term, 3, rows["home"], tuitest.MouseLeft, 0)
 	waitRailCurrent(t, term, "home")
 	alive(t, term, "after coming home from build")
 
-	// A call of the test's own, from a new process, after the click home.
 	out, err := tuiosCLIEnv(t, base, clientEnv, "call", "list-keys")
 	if err != nil {
 		t.Fatalf("tuios call list-keys through the recorder: %v\n%s", err, out)
@@ -119,18 +114,12 @@ func TestComingHomeFromAHostAsksForNoRetry(t *testing.T) {
 	alive(t, term, "after the checks on the recorded calls")
 }
 
-// trafficRecorder listens on a socket and passes each connection on to a
-// daemon's socket, keeping every byte the connecting side wrote, one record
-// for each connection, so lines of two connections never mix.
 type trafficRecorder struct {
 	mu    sync.Mutex
 	sent  []*bytes.Buffer
 	conns []net.Conn
 }
 
-// startTrafficRecorder listens at path and dials daemonSock once for each
-// connection it accepts. The test's cleanup closes the listener and every
-// connection, and the copies end with their connections.
 func startTrafficRecorder(t *testing.T, path, daemonSock string) *trafficRecorder {
 	t.Helper()
 	if len(path) > unixSocketPathMax {
@@ -180,7 +169,6 @@ func startTrafficRecorder(t *testing.T, path, daemonSock string) *trafficRecorde
 	return r
 }
 
-// recordedConn keeps what one client connection sent.
 type recordedConn struct {
 	r   *trafficRecorder
 	buf *bytes.Buffer
@@ -192,9 +180,6 @@ func (c *recordedConn) Write(p []byte) (int, error) {
 	return c.buf.Write(p)
 }
 
-// linesWith is every recorded line that holds all of subs. A connection that
-// carries an attach also carries binary frames, so a line is cut to start at
-// the call it holds.
 func (r *trafficRecorder) linesWith(subs ...string) []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -216,7 +201,6 @@ func (r *trafficRecorder) linesWith(subs ...string) []string {
 	return found
 }
 
-// calls is every recorded verb call, for a failure or the log to show.
 func (r *trafficRecorder) calls() string {
 	return strings.Join(r.linesWith(`"verb":`), "\n")
 }

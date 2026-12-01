@@ -12,8 +12,6 @@ import (
 	"testing"
 )
 
-// editApprovalAgent asks to edit path through the Claude Code hook, as the
-// installed integration does, and writes the hook's answer.
 func editApprovalAgent(path, out string) string {
 	return `#!/bin/bash
 echo "asking to edit notes.txt"
@@ -24,7 +22,6 @@ sleep 600
 `
 }
 
-// editBody is an edit as get-approval serves it.
 type editBody struct {
 	Tool  string `json:"tool"`
 	Path  string `json:"path"`
@@ -35,8 +32,6 @@ type editBody struct {
 	} `json:"hunks"`
 }
 
-// editDigest is edit_sha computed here from the encoding docs/protocol.md
-// gives, not from the daemon's code, so the test also checks the document.
 func editDigest(e editBody) string {
 	var b strings.Builder
 	b.WriteString("tuios-edit-v1\n")
@@ -89,8 +84,6 @@ func TestGUIBridgeEditApprovalNeedsItsDigest(t *testing.T) {
 
 	b := startBridge(t, base, "edit", 160, 48)
 	hook := filepath.Join(workDirIn(t, base), "hook.json")
-	// A short absolute path: nothing writes it, and a long temporary folder
-	// would be masked on the line, which keeps the edit in the pane.
 	const path = "/tmp/tuios-e2e/notes.txt"
 	agent := newPaneRunning(t, base, "edit", "editor", writeAgentScript(t, base, "edit.sh", editApprovalAgent(path, hook)))
 
@@ -139,7 +132,6 @@ func TestGUIBridgeEditApprovalNeedsItsDigest(t *testing.T) {
 	if detail.EditSHA != sha || !item.HeldEdit || item.EditLines != 2 {
 		t.Fatalf("edit_sha %q on get-approval, held_edit %v and %d lines on the item; the documented encoding gives %q", detail.EditSHA, item.HeldEdit, item.EditLines, sha)
 	}
-	// The digest comes only with the body: the item does not carry it.
 	if item.EditSHA != "" {
 		t.Fatalf("ASSERTION: the item carries edit_sha %q", item.EditSHA)
 	}
@@ -150,8 +142,6 @@ func TestGUIBridgeEditApprovalNeedsItsDigest(t *testing.T) {
 		t.Fatalf("always is offered on an edit: %v", detail.Options)
 	}
 
-	// The rules may read the path as outside the pane's worktree, and then
-	// every allow acknowledges that as a GUI would.
 	for _, tc := range []struct {
 		name  string
 		extra map[string]any
@@ -159,7 +149,6 @@ func TestGUIBridgeEditApprovalNeedsItsDigest(t *testing.T) {
 		{"an allow with no edit_sha", nil},
 		{"an allow with a wrong edit_sha", map[string]any{"edit_sha": strings.Repeat("0", 64)}},
 	} {
-		// risk_ack rides along, so edit_sha is the only thing missing.
 		params := map[string]any{"request_id": item.RequestID, "decision": "once", "summary": detail.Summary}
 		if len(item.Risk) > 0 {
 			params["risk_ack"] = item.Risk

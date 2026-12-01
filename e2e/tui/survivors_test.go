@@ -13,28 +13,8 @@ import (
 	"time"
 )
 
-// survivorGrace is how long the processes of a test have to end after its
-// teardown. A closing pane's program gets one second to act on the hangup
-// (paneCloseGrace in internal/session), so this leaves a wide margin.
 const survivorGrace = 5 * time.Second
 
-// failSurvivors fails the test when a process it started still runs after
-// its teardown, and kills that process. killDaemon calls it for each
-// isolation root a test stops a daemon in. The first call registers one check
-// for the test, before the daemons' own stops, so it runs after every daemon,
-// its panes and the clients are gone: a link's proxy ends only when both of
-// its daemons have. It looks at every root the test named by then.
-//
-// A process is the test's when its working directory is under a root, or its
-// environment points HOME or an XDG folder into one: every process the suite
-// starts gets those (xdgKeys), also one that changed its directory or left
-// its session with setsid. A process that has begun to exit, or that belongs
-// to another user, shows neither, so it is not counted. Linux only: it reads
-// /proc.
-//
-// Left running, such a process outlives the suite: a pane's background job
-// that writes to its dead terminal spins on EIO, and a helper that holds
-// connections sleeps on for days.
 func failSurvivors(t *testing.T, base string) {
 	t.Helper()
 	if runtime.GOOS != "linux" {
@@ -64,10 +44,8 @@ func failSurvivors(t *testing.T, base string) {
 	})
 }
 
-// survivorRoots maps a test to the isolation roots failSurvivors checks.
 var survivorRoots sync.Map
 
-// rootList is the isolation roots of one test.
 type rootList struct {
 	mu    sync.Mutex
 	bases []string
@@ -87,8 +65,6 @@ func (r *rootList) all() []string {
 	return slices.Clone(r.bases)
 }
 
-// testProcs lists the processes other than this one that belong to a test
-// with the isolation roots bases (ownedBy).
 func testProcs(bases []string) []int {
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
@@ -108,8 +84,6 @@ func testProcs(bases []string) []int {
 	return out
 }
 
-// ownedBy reports whether process pid works under one of bases, or has HOME
-// or an XDG folder in one.
 func ownedBy(pid int, bases []string) bool {
 	dir := filepath.Join("/proc", strconv.Itoa(pid))
 	if cwd, err := os.Readlink(filepath.Join(dir, "cwd")); err == nil && underAny(cwd, bases) {
@@ -128,13 +102,10 @@ func ownedBy(pid int, bases []string) bool {
 	return false
 }
 
-// underAny reports whether path is one of bases or in one.
 func underAny(path string, bases []string) bool {
 	return slices.ContainsFunc(bases, func(base string) bool { return under(path, base) })
 }
 
-// under reports whether path is base or in it. A folder removed while a
-// process works in it reads as "PATH (deleted)".
 func under(path, base string) bool {
 	path = strings.TrimSuffix(path, " (deleted)")
 	return path == base || strings.HasPrefix(path, base+string(filepath.Separator))

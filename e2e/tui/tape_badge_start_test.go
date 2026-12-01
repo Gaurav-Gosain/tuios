@@ -46,8 +46,6 @@ func TestAShellThatStartsInAProjectShowsItsTape(t *testing.T) {
 			if !daemon {
 				newWindow(t, term)
 			} else {
-				// The key, not newWindow: the client is held before it primes
-				// the new pane, so the pane is not on screen until the release.
 				_ = settledWindowCount(t, term)
 				if err := term.SendKeys("n"); err != nil {
 					t.Fatalf("send n: %v", err)

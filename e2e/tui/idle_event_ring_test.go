@@ -39,8 +39,6 @@ func TestIdleDaemonEventRingIsSmall(t *testing.T) {
 	}
 }
 
-// heapHeldBy sums the in-use bytes of the records in a debug=1 heap profile
-// whose stack names one of funcs.
 func heapHeldBy(profile string, funcs ...string) uint64 {
 	var total, bytes uint64
 	counted := false

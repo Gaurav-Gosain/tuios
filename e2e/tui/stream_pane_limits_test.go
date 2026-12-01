@@ -34,14 +34,10 @@ import (
 //     read grant is taken away keeps its stream, and
 //     TestStreamPaneFromAPane fails at "the stream outlived the read grant".
 
-// limitsConfig gives the phone every capability and the reader only list.
 const limitsConfig = "[agents.approvals]\nenabled = [\"claude-code\"]\nhold_seconds = 60\n\n" +
 	"[hosts.phone]\nallow = [\"list\", \"mail\", \"open\", \"write\", \"respond\"]\n\n" +
 	"[hosts.reader]\nallow = [\"list\"]\n"
 
-// limitsDaemon starts a daemon with limitsConfig and the session the
-// stream_pane helpers read, with two panes. It returns base and the two
-// window ids.
 func limitsDaemon(t *testing.T) (string, *phoneLink, *linkStream, string, string) {
 	t.Helper()
 	base := t.TempDir()
@@ -75,14 +71,12 @@ func limitsDaemon(t *testing.T) (string, *phoneLink, *linkStream, string, string
 	return base, link, ctl, w1, w2
 }
 
-// frameWithin reads one pane frame, or reports a timeout.
 func (s *linkStream) frameWithin(wait time.Duration) (byte, []byte, error) {
 	s.timeout = wait
 	defer func() { s.timeout = 0 }()
 	return s.tryFrame()
 }
 
-// nextOf reads frames until one of type typ and returns its payload.
 func (s *linkStream) nextOf(t *testing.T, typ byte, wait time.Duration) []byte {
 	t.Helper()
 	deadline := time.Now().Add(wait)
@@ -99,7 +93,6 @@ func (s *linkStream) nextOf(t *testing.T, typ byte, wait time.Duration) []byte {
 	return nil
 }
 
-// frameCode is the code of an E frame.
 func frameCode(t *testing.T, payload []byte) string {
 	t.Helper()
 	var e struct {
@@ -146,8 +139,6 @@ func TestStreamPaneHeldToTheLinkPolicy(t *testing.T) {
 	}
 	rs.close()
 
-	// A presence for a peer with list only: the nonce is made, and the
-	// verbs that use it still need their own capability.
 	rc := reader.open(t, true)
 	if _, verr := rc.call(t, "attach-presence", nil); verr != nil {
 		t.Fatalf("attach-presence with list: %v", verr)
@@ -157,8 +148,6 @@ func TestStreamPaneHeldToTheLinkPolicy(t *testing.T) {
 	}
 	rc.close()
 
-	// The nonce of a presence on a vouched stream does not answer from a
-	// stream the hub did not vouch for, on the same link and process.
 	pres, verr := ctl.call(t, "attach-presence", nil)
 	if verr != nil {
 		t.Fatalf("attach-presence: %v", verr)
@@ -207,8 +196,6 @@ func TestStreamPaneClientFrameMemory(t *testing.T) {
 	for _, s := range opened {
 		s.write(t, body)
 	}
-	// Every byte has gone through the proxy once a verb on the control
-	// stream answers after them.
 	pause(t, "let the proxy pass every byte before the control verb", 2*time.Second)
 	if _, verr := ctl.call(t, "session-info", map[string]any{"session": streamSession}); verr != nil {
 		t.Fatalf("session-info: %v", verr)
@@ -220,16 +207,11 @@ func TestStreamPaneClientFrameMemory(t *testing.T) {
 		t.Fatalf("the daemon grew by %d MiB for %d streams that each announced a 1 MiB frame and never finished it", grew, streams)
 	}
 
-	// The bound is on one frame, not on input: a frame at the limit is
-	// typed, and a longer paste goes as more frames.
 	s := link.open(t, true)
 	if _, verr := s.call(t, "stream-pane", map[string]any{"session": streamSession, "window": w1}); verr != nil {
 		t.Fatalf("stream-pane: %v", verr)
 	}
 	s.nextOf(t, 'S', uiTimeout)
-	// A program reads the frame in raw mode and counts it. A shell line
-	// would not do: a shell without line editing (dash on Linux CI) reads
-	// in canonical mode, where the terminal keeps only 4095 bytes of a line.
 	spType(t, ctl, w1, "stty raw -echo; head -c 65536 | wc -c | sed 's/^ */LIMIT-/'; stty sane\n")
 	pause(t, "the shell must be in raw mode before the input", 500*time.Millisecond)
 	s.send(t, 'I', []byte(strings.Repeat("x", 64<<10)))
@@ -328,9 +310,6 @@ func TestStreamPaneEndsWithItsWindow(t *testing.T) {
 	}
 }
 
-// paneClient is a stream-pane client that runs inside a pane, as an agent
-// would. It logs what it got, one line each, to the file named by its
-// second argument.
 const paneClient = `import json, os, socket, struct, sys
 win, path = sys.argv[1], sys.argv[2]
 log = open(path, "w", buffering=1)
@@ -419,7 +398,6 @@ func TestStreamPaneFromAPane(t *testing.T) {
 		t.Fatalf("a pane without the write grant leased its sibling from %s to %s", w2Size, got)
 	}
 
-	// The grant goes, and the stream with it.
 	if out, err := tuiosCLI(t, base, "set-pane-grants", "-s", streamSession, "-w", w1, "--grants", "none"); err != nil {
 		t.Fatalf("set-pane-grants: %v\n%s", err, out)
 	}
@@ -461,8 +439,6 @@ func TestStreamPaneLeaseOutlivesADroppedLink(t *testing.T) {
 		t.Fatalf("the leased pane is %s, want 6x30", got)
 	}
 
-	// The link drops: the proxy's stdin ends, as when ssh goes, and no close
-	// frame comes for the stream.
 	_ = viewer.in.Close()
 	if err := viewer.cmd.Wait(); err != nil {
 		t.Logf("stdio-proxy exited: %v", err)
@@ -493,7 +469,6 @@ func TestStreamPaneLeaseOutlivesADroppedLink(t *testing.T) {
 func TestStreamPaneLeaseOnTheDesktop(t *testing.T) {
 	base, link, ctl, w1, _ := limitsDaemon(t)
 	term := attachIn(t, base, streamSession, startOpts{})
-	// Tiled, so both panes show side by side.
 	enableTiling(t, term)
 
 	ps := link.open(t, true)
@@ -515,8 +490,6 @@ func TestStreamPaneLeaseOnTheDesktop(t *testing.T) {
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return screenHas(s, "RELEASED-END") }, uiTimeout); err != nil {
 		t.Fatalf("the desktop never drew the released pane: %v\n%s", err, term.Snapshot())
 	}
-	// The lease ends a moment after the stream closes, so the size is read
-	// again until it changes.
 	tries := 0
 	waitUntil(t, "the pane leaves the leased size after the stream closed", uiTimeout, func() (bool, string) {
 		prefix := "BACK-"
@@ -598,8 +571,6 @@ func TestStreamPaneYieldingLease(t *testing.T) {
 	}
 	fmt.Fprintf(&log, "yield lease held, client attached: %s\n", tui)
 
-	// The client leaves. The lease sizes the pane, and its cell sets the
-	// pixels the emulator answers CSI 14 t with: 6x18 by 30x9.
 	_ = term.Close()
 	spType(t, ctl, w1, "clear; echo T2-$(stty size | tr ' ' x)\n")
 	if got := spSize(t, ctl, w1, "T2-"); got != "6x30" {
@@ -611,7 +582,6 @@ func TestStreamPaneYieldingLease(t *testing.T) {
 	}
 	log.WriteString("no client: 6x30, CSI 14 t answers 4;108;270\n")
 
-	// The theme changes mid-stream: OSC 11 answers the new background.
 	send('V', []byte(`{"bg":"#123456","fg":"#fedcba"}`))
 	pause(t, "the V frame reaches the daemon before the query", 300*time.Millisecond)
 	spType(t, ctl, w1, `clear; bash -c 'stty -echo; printf "\033]11;?\007"; IFS= read -rs -t 1 -d X x; stty echo; echo BG-$(printf %s "$x" | grep -o "rgb:[0-9a-f/]*")-END'`+"\n")
@@ -620,7 +590,6 @@ func TestStreamPaneYieldingLease(t *testing.T) {
 	}
 	log.WriteString("V frame: OSC 11 answers rgb:1212/3434/5656\n")
 
-	// F 2 makes the session focused for session-info; F 0 takes it back.
 	focus := func() string {
 		res, verr := ctl.call(t, "session-info", map[string]any{"session": streamSession})
 		if verr != nil {
@@ -640,8 +609,6 @@ func TestStreamPaneYieldingLease(t *testing.T) {
 	}
 	fmt.Fprintf(&log, "F 2: host_focus focused; F 0: %s\n", focus())
 
-	// No L frame for longer than the 30 seconds a lease lasts: a local
-	// yielding lease does not expire.
 	select {
 	case e := <-codes:
 		t.Fatalf("the stream got an E frame: %s", e)
@@ -653,7 +620,6 @@ func TestStreamPaneYieldingLease(t *testing.T) {
 	}
 	log.WriteString("33s without L: still 6x30, no E frame\n")
 
-	// A client attaches again, and the pane goes back to its size.
 	term = attachIn(t, base, streamSession, startOpts{})
 	waitWindowCount(t, term, 2, "after the reattach")
 	deadline := time.Now().Add(uiTimeout)

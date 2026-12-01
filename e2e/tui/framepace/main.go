@@ -46,10 +46,6 @@ func size() (cols, rows, xpx, ypx int) {
 	return int(ws.cols), int(ws.rows), int(ws.xpixel), int(ws.ypixel)
 }
 
-// tag encodes seq as ten characters that differ in every position from the
-// previous frame's tag, and that hold no two equal neighbours. A renderer that
-// diffs cells therefore writes the whole tag as one run, and cannot shorten it
-// with a repeat sequence, so the host can find it in the byte stream.
 func tag(seq int) []byte {
 	digits := fmt.Sprintf("%08d", seq%100000000)
 	b := make([]byte, 0, 10)
@@ -227,9 +223,6 @@ func main() {
 				}
 			}
 		}
-		// The time is taken before the write: it is when the frame was ready,
-		// and a write that blocks is the terminal holding the guest back, which
-		// is part of the latency being measured.
 		ready := time.Now().UnixNano()
 		if err := out.Flush(); err != nil {
 			return

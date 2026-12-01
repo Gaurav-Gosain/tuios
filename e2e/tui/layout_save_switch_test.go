@@ -40,7 +40,6 @@ func TestALayoutSavedThenLeftHoldsItsWorkspace(t *testing.T) {
 		t.Fatalf("the three panes of workspace 1 never showed their prompts: %v\n%s", err, term.Snapshot())
 	}
 
-	// Save, and leave for workspace 2 before the daemon has the request.
 	sendKeys(t, term, tuitest.Ctrl('b'), "L", "s")
 	if err := term.WaitForText("Save layout", uiTimeout); err != nil {
 		t.Fatalf("the layout name prompt never opened: %v\n%s", err, term.Snapshot())

@@ -115,7 +115,6 @@ func TestGuiosSavesAndLoadsALayout(t *testing.T) {
 	}
 }
 
-// guiosLayoutChild is the client of TestGuiosSavesAndLoadsALayout.
 func guiosLayoutChild(args string) {
 	fail := func(f string, a ...any) {
 		fmt.Fprintf(os.Stderr, f+"\n", a...)

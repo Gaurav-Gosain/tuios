@@ -8,9 +8,6 @@ import (
 	"testing"
 )
 
-// fileFrameKeys matches the control keys of a kitty command that names a file
-// (t=f), so a test can tell a frame sent with its placement (a=T) from one sent
-// to wait for a placement (a=t).
 var fileFrameKeys = regexp.MustCompile("\x1b_G([^;\x1b]*t=f[^;\x1b]*);")
 
 // TestAFileStreamIsPlacedWithEachFrame: a guest that streams frames through a
@@ -38,8 +35,6 @@ func TestAFileStreamIsPlacedWithEachFrame(t *testing.T) {
 			return got >= n, fmt.Sprintf("%d frames\n%s", got, term.Snapshot())
 		})
 	}
-	// The first frames are placed by the refresh pass, which is what makes
-	// the placement a later frame can go out with.
 	waitFrames(20)
 	host.mark("steady")
 	from := guestFrames(count)

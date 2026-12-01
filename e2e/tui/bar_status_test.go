@@ -12,7 +12,6 @@ import (
 	"time"
 )
 
-// barLine is one line of tuios bar-status, the fields the test reads.
 type barLine struct {
 	Text     string `json:"text"`
 	Alt      string `json:"alt"`
@@ -152,8 +151,6 @@ func TestBarStatusFollowsTheAgents(t *testing.T) {
 		t.Errorf("ASSERTION: the working line is %+v, want text 1, working 1 and no rows", work)
 	}
 
-	// A working agent whose pane closes leaves no Inbox item and sends no
-	// agent-state event: only window-closed says it is gone.
 	if out, err := tuiosCLI(t, base, "new-window", "helper", "-s", "work"); err != nil {
 		t.Fatalf("new-window helper: %v\n%s", err, out)
 	}

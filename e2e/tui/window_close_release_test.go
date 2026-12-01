@@ -8,17 +8,12 @@ import (
 	"time"
 )
 
-// clientWindowGoroutines are the functions that run once per window, or once
-// per client, on an attached client. A window the client closes must take its
-// own with it.
 var clientWindowGoroutines = []string{
 	"terminal.(*Window).outputWriter",
 	"terminal.(*Window).renderCoalescer",
 	"app.(*KittyPassthrough).asyncFrameWriter",
 }
 
-// goroutineGroups reads the debug=1 goroutine profile and counts the
-// goroutines whose stack names each of fns, plus the total.
 func goroutineGroups(addr string, fns []string) (map[string]int, int, error) {
 	body, err := httpGet(fmt.Sprintf("http://%s/debug/pprof/goroutine?debug=1", addr))
 	if err != nil {
@@ -30,10 +25,7 @@ func goroutineGroups(addr string, fns []string) (map[string]int, int, error) {
 	}
 	total, _ := strconv.Atoi(m[1])
 	counts := make(map[string]int, len(fns))
-	// Each group is a block that starts "N @ addr addr ..." and lists its
-	// frames, one per line, after it.
 	for block := range strings.SplitSeq(body, "\n\n") {
-		// The first group follows the profile's own header line.
 		if i := strings.Index(block, "\n"); strings.HasPrefix(block, "goroutine profile:") && i >= 0 {
 			block = block[i+1:]
 		}
@@ -113,9 +105,6 @@ func TestClientClosesWindowGoroutines(t *testing.T) {
 		return len(ids) == 1 && ids[0] == keep, fmt.Sprintf("%d windows", len(ids))
 	})
 
-	// The margin is for goroutines that come and go on their own, such as a
-	// command bubbletea is running at the time of the read. A leak of one per
-	// window is fifty.
 	const margin = 10
 	waitUntil(t, fmt.Sprintf("the client let go of the goroutines of the %d windows it closed", len(opened)), time.Minute, func() (bool, string) {
 		c, total, state := read()

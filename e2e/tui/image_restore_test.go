@@ -9,15 +9,6 @@ import (
 	"tuios.dev/vt"
 )
 
-// Sixel images and kitty images drawn with Unicode placeholder cells after a
-// session switch, the yazi preview of #2616. The snapshot a client restores
-// a pane from holds cells: the marker cells of a sixel image named no image,
-// and the daemon's emulator had dropped the placeholder cells, so both
-// pictures were gone after a switch back, where a kitty image placed at the
-// cursor came back (TestKittyImageComesBackAfterLeavingThePane).
-
-// switchAwayAndBack switches the client on session main to other and back,
-// and waits for the pane's text to return.
 func switchAwayAndBack(t *testing.T, base string, term *tuitest.Terminal, text string) {
 	t.Helper()
 	if out, err := tuiosCLI(t, base, "switch-session", "-s", "main", "other"); err != nil {
@@ -33,7 +24,6 @@ func switchAwayAndBack(t *testing.T, base string, term *tuitest.Terminal, text s
 	}
 }
 
-// newMainAndOther starts a daemon with the sessions main and other.
 func newMainAndOther(t *testing.T) string {
 	t.Helper()
 	base := t.TempDir()
@@ -97,7 +87,6 @@ func TestPlaceholderImageComesBackAfterASessionSwitch(t *testing.T) {
 			if !ok {
 				t.Fatalf("the fixture's mark is not on the screen\n%s", term.Snapshot())
 			}
-			// The image is three cells wide, and AFTER follows its first row.
 			want := fmt.Sprintf("%d;%d", y+1, x-3+1)
 
 			host.mark("back")
@@ -111,8 +100,6 @@ func TestPlaceholderImageComesBackAfterASessionSwitch(t *testing.T) {
 	}
 }
 
-// countHostImageCells is how many cells of the stand-in sixel host show image
-// pixels.
 func countHostImageCells(hv *hostView) int {
 	n := 0
 	for y := range hv.emu.Height() {

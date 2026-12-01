@@ -61,7 +61,6 @@ func TestRotateSplitInMasterStack(t *testing.T) {
 		waitForShape(t, base, name, 2, "after the rotate from the right", masterShape("bottom", 1))
 		saveArtifact(t, term, dir, "bottom")
 
-		// Center with one stack pane is drawn on the left.
 		if out, err := tuiosCLI(t, base, "set-layout", "--master-position", "center", "-s", name); err != nil {
 			t.Fatalf("set-layout --master-position center: %v\n%s", err, out)
 		}
@@ -70,7 +69,6 @@ func TestRotateSplitInMasterStack(t *testing.T) {
 		waitForShape(t, base, name, 2, "center with one stack pane, after a rotate", masterShape("top", 1))
 		saveArtifact(t, term, dir, "center-one-stack-rotated")
 
-		// With two stack panes the masters are drawn in the center.
 		if out, err := tuiosCLI(t, base, "set-layout", "--master-position", "center", "-s", name); err != nil {
 			t.Fatalf("set-layout --master-position center: %v\n%s", err, out)
 		}
@@ -88,20 +86,14 @@ func TestRotateSplitInMasterStack(t *testing.T) {
 		base := t.TempDir()
 		const name = "rotate-tall"
 		term := masterSession(t, base, name, "", 2)
-		// Tall for two panes, and wide enough for the dock to say why.
 		if err := term.Resize(90, 50); err != nil {
 			t.Fatalf("resize the client: %v", err)
 		}
-		// The stored side is left. Two panes on a tall screen are drawn one
-		// above the other.
 		waitForShape(t, base, name, 2, "two panes on a tall screen", masterShape("top", 1))
 		sendKeys(t, term, tuitest.Ctrl('b'), "R")
-		// The dock cuts a long message to its width, so it is read in part here
-		// and whole from the command below.
 		waitScreen(t, term, "the dock message on a tall screen", "Two panes on a tall screen")
 		waitForShape(t, base, name, 2, "the tall screen after a rotate", masterShape("top", 1))
 		saveArtifact(t, term, artifactDir(t), "tall")
-		// The command says the same, and fails, as nothing changed.
 		out, err := tuiosCLI(t, base, "set-layout", "--rotate", "-s", name)
 		if err == nil || !strings.Contains(out, "Two panes on a tall screen stay one above the other") {
 			t.Fatalf("set-layout --rotate on a tall screen: err %v, want the reason\n%s", err, out)

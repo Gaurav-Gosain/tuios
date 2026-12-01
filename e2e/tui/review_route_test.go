@@ -78,8 +78,6 @@ func TestReviewSendsEachNoteToItsAuthor(t *testing.T) {
 	turn := func(window, harness string, edit func()) {
 		t.Helper()
 		cli("set-agent-state", "working", "-s", "agent", "-w", window, "--harness", harness)
-		// These panes have no transcript: the test waits for the turn
-		// start's snapshot, as TestReviewFiltersByAuthor does.
 		waitUntil(t, fmt.Sprintf("turn start %d is looked at", turns+1), uiTimeout, func() (bool, string) {
 			b, _ := os.ReadFile(daemonLog)
 			return strings.Count(string(b), "Turn start of window") > turns, string(b)
@@ -105,7 +103,6 @@ func TestReviewSendsEachNoteToItsAuthor(t *testing.T) {
 		files["b.go"][11] = "b.go B-AIDER-2"
 		write("b.go")
 	})
-	// The person's lines: one in Aider's hunk, one alone.
 	files["b.go"][13] = "b.go B-YOU-NEAR"
 	files["b.go"][45] = "b.go B-YOU-FAR"
 	write("b.go")
@@ -150,14 +147,12 @@ func TestReviewSendsEachNoteToItsAuthor(t *testing.T) {
 		until("the note editor never said "+label, func(s tuitest.Screen) bool { return screenHas(s, label+"_") })
 	}
 
-	// Claude Code's line, in the review of its own pane.
 	onLine("A-CLAUDE")
 	sendKeys(t, term, "c")
 	editorSays("you → claude-code: ")
 	sendKeys(t, term, "tell claude", tuitest.Enter)
 	until("the note to claude-code was never listed", func(s tuitest.Screen) bool { return screenHas(s, "note: tell claude") })
 
-	// Aider's line names Aider.
 	onLine("b.go")
 	onLine("B-AIDER-1")
 	sendKeys(t, term, "c")
@@ -166,8 +161,6 @@ func TestReviewSendsEachNoteToItsAuthor(t *testing.T) {
 	sendKeys(t, term, "tell aider", tuitest.Enter)
 	until("the note to aider was never listed", func(s tuitest.Screen) bool { return screenHas(s, "note to aider: tell aider") })
 
-	// The person's own line keeps the note. The receivers go round: the @
-	// hint, a click on the name, then @.
 	onLine("B-YOU-FAR")
 	sendKeys(t, term, "c")
 	editorSays("you → you, not sent: ")
@@ -182,7 +175,6 @@ func TestReviewSendsEachNoteToItsAuthor(t *testing.T) {
 	sendKeys(t, term, "my own todo", tuitest.Enter)
 	until("the kept note was never listed", func(s tuitest.Screen) bool { return screenHas(s, "note for you, not sent: my own todo") })
 
-	// A hunk of two hands goes to its main author by lines.
 	onLine("B-YOU-NEAR")
 	sendKeys(t, term, "C")
 	editorSays("you → aider (hunk): ")
@@ -236,8 +228,6 @@ func TestReviewSendsEachNoteToItsAuthor(t *testing.T) {
 		}
 	}
 
-	// The daemon refuses a receiver outside the worktree's agents, and a
-	// send to the person.
 	out, _ = tuiosCLI(t, base, "call", "review-note", `{"action":"add","session":"agent","window":"0","path":"a.go","line":10,"text":"x","to":"nowhere"}`)
 	if !strings.Contains(out, "is not an agent pane") {
 		t.Errorf("ASSERTION: review-note took to nowhere:\n%s", out)

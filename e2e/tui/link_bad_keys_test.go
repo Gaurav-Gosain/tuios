@@ -13,28 +13,6 @@ import (
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
-// Issue #2303: while a link to a host stalled and dropped again and again,
-// the client stopped taking keys, even for a pane on this machine.
-//
-// The ssh stand-in reaches a second real daemon. The test stops and kills the
-// link's far side in a loop and types into a local pane all the while. Every
-// command must come back within keyLatencyBudget. When one does not, the test
-// sends SIGQUIT to the client and to the daemon and logs both goroutine dumps,
-// so the failure says what held the keys.
-//
-// The case is a session with one window on build and one on this machine. A
-// resize of the window on build used to wait for its resize-pane answer in the
-// loop that reads the client's messages, for up to ten seconds while the link
-// stalled, and every key behind it waited too.
-//
-// Negative control: with remotePane.SetWinsize calling resize-pane itself
-// again, command 3, the first after a resize, does not come back in time, and
-// the daemon's dump shows handleResize waiting in federation.(*caller).call.
-// See NEGATIVE_CONTROLS.md.
-
-// keyLatencyBudget is the longest a typed command may take to come back from
-// a local shell while a link misbehaves. A link waits seconds before it gives
-// up, so a key that waits on a link takes longer than this.
 const keyLatencyBudget = 3 * time.Second
 
 func TestLocalKeysDoNotWaitOnABadLink(t *testing.T) {
@@ -49,8 +27,6 @@ func TestLocalKeysDoNotWaitOnABadLink(t *testing.T) {
 	if out, err := tuiosCLI(t, remote, "new", "far-busy", "--detach"); err != nil {
 		t.Fatalf("create the far session: %v\n%s", err, out)
 	}
-	// The client's stderr goes to a file, so a goroutine dump is kept whole
-	// and does not paint over the screen the assertions read.
 	term := startIn(t, base, startOpts{
 		args: []string{"new", "home"},
 		env:  env,
@@ -58,11 +34,7 @@ func TestLocalKeysDoNotWaitOnABadLink(t *testing.T) {
 	})
 	waitBoot(t, term)
 	toggleSidebarViaPalette(t, term)
-	// The rail lists the far session, so the link is up and the client asks
-	// the daemon about the host.
 	railShows(t, term, "far-busy")
-	// A window of this session that runs on build. The daemon resizes it over
-	// the link each time the layout changes.
 	if out, err := tuiosCLIEnv(t, base, env, "new-window", "faraway", "-s", "home", "--host", "build"); err != nil {
 		t.Fatalf("create a window on build: %v\n%s", err, out)
 	}
@@ -72,8 +44,6 @@ func TestLocalKeysDoNotWaitOnABadLink(t *testing.T) {
 	newWindow(t, term)
 	enableTiling(t, term)
 	enterTerminalMode(t, term)
-	// The keys go to the window on this machine: its shell has this
-	// machine's runtime directory.
 	runInShell(t, term, "echo LOCAL-\"\"$XDG_RUNTIME_DIR", "LOCAL-"+xdgDir(base, "XDG_RUNTIME_DIR"), shellTimeout)
 
 	stop := make(chan struct{})
@@ -82,14 +52,10 @@ func TestLocalKeysDoNotWaitOnABadLink(t *testing.T) {
 	stopShaking := sync.OnceFunc(func() { close(stop); wg.Wait() })
 	t.Cleanup(stopShaking)
 
-	// Two rounds of shakeTheLink: a stall and a drop each.
 	end := time.Now().Add(scaled(20 * time.Second))
 	worst := time.Duration(0)
 	for n := 1; time.Now().Before(end); n++ {
 		marker := fmt.Sprintf("KEY%04d", n)
-		// Every few commands the terminal changes size, as when a person
-		// resizes the window or a dialog opens. The layout changes, and
-		// every pane, the far one too, gets its new size.
 		if n%3 == 0 {
 			cols := 120 - 2*(n/3%2)
 			if err := term.Resize(cols, 40); err != nil {
@@ -116,9 +82,6 @@ func TestLocalKeysDoNotWaitOnABadLink(t *testing.T) {
 	alive(t, term, "after typing through a bad link")
 }
 
-// shakeTheLink makes the link to build bad until stop closes: it stalls the
-// far side for a few seconds, lets it go, then kills it so the link drops and
-// is dialed again. That is the pattern the report's log shows.
 func shakeTheLink(t *testing.T, stop <-chan struct{}) {
 	wait := func(d time.Duration) bool {
 		select {
@@ -152,9 +115,6 @@ func shakeTheLink(t *testing.T, stop <-chan struct{}) {
 	}
 }
 
-// goroutineDumps sends SIGQUIT to the client and to the daemon at base and
-// returns what each wrote. The Go runtime writes every goroutine to stderr on
-// SIGQUIT and exits. The daemon's stderr is its log file.
 func goroutineDumps(t *testing.T, base string, client int, clientStderr string) string {
 	t.Helper()
 	daemonLog := filepath.Join(xdgDir(base, "XDG_STATE_HOME"), "tuios", "daemon.log")
@@ -225,8 +185,6 @@ func TestKeysLostWithALinkAreDroppedAndThePersonIsTold(t *testing.T) {
 		n := countIn(daemonLog, " resized ")
 		return n > resizedBefore, fmt.Sprintf("%d resize lines, %d before", n, resizedBefore)
 	})
-	// Taken by the daemon and queued behind the size, which waits on the
-	// stopped link.
 	if _, err := callVerb(t, base, "send-text", map[string]any{"session": "near", "window": "far-pane", "text": "echo LOST\"\"KEYS-7\n"}); err != nil {
 		t.Fatalf("send-text to far-pane: %v", err)
 	}
@@ -253,7 +211,6 @@ func TestKeysLostWithALinkAreDroppedAndThePersonIsTold(t *testing.T) {
 		return w != nil && lost >= 1 && w["host_link"] == nil, out
 	})
 
-	// The pane answers again, and the lost command never runs there.
 	waitUntil(t, "far-pane answers after the link is back", uiTimeout*2, func() (bool, string) {
 		_, _ = callVerb(t, base, "send-text", map[string]any{"session": "near", "window": "far-pane", "text": "echo BACK-\"\"FAR\n"})
 		out, _ := tuiosOut(base, "capture-pane", "-s", "near", "-w", "far-pane")
@@ -266,7 +223,6 @@ func TestKeysLostWithALinkAreDroppedAndThePersonIsTold(t *testing.T) {
 	alive(t, term, "after keys were lost with the link")
 }
 
-// countIn is how many times s is in the file at path.
 func countIn(path, s string) int {
 	b, _ := os.ReadFile(path)
 	return strings.Count(string(b), s)

@@ -100,7 +100,6 @@ func TestGuiosReapClosesOnlyExitedPanes(t *testing.T) {
 		return strings.Contains(readLog(), "guios: closing window "+exits[:8]+" ") &&
 			strings.Contains(readLog(), "its program exited with code 3")
 	})
-	// Give the client a few more builds to get any other one wrong.
 	pause(t, "the state must stay as it is", 2*time.Second)
 	now := windows()
 	if !now[live] {
@@ -111,8 +110,6 @@ func TestGuiosReapClosesOnlyExitedPanes(t *testing.T) {
 	}
 }
 
-// guiosReapChild is the guios client: it subscribes, as the app does, and
-// runs until the test kills it.
 func guiosReapChild() {
 	c, err := guios.Connect(true)
 	if err != nil {
@@ -127,7 +124,6 @@ func guiosReapChild() {
 	<-c.Done()
 }
 
-// reapLastLine is the last non-empty line of out.
 func reapLastLine(out string) string {
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	return strings.TrimSpace(lines[len(lines)-1])

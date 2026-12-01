@@ -71,7 +71,6 @@ func main() {
 		fmt.Printf("PLACEHOLDERS-ERR size %dx%d %dx%dpx %v\n", cols, rows, xpx, ypx, err)
 		return
 	}
-	// The picture fills the rows between the header and the footer.
 	imgCols, imgRows := cols, rows-2
 	pixW, pixH := imgCols*(xpx/cols), imgRows*(ypx/rows)
 	pix := make([]byte, pixW*pixH*4)
@@ -83,9 +82,6 @@ func main() {
 		if transport == "shm" {
 			dir = "/dev/shm"
 		}
-		// The harness names shared memory objects with a prefix of its own,
-		// so it can remove them after a test even when this process dies by a
-		// signal and the deferred removal never runs.
 		prefix := "tuios-placeholders-"
 		if p := os.Getenv("TUIOS_E2E_SHM_PREFIX"); p != "" && transport == "shm" {
 			prefix = p
@@ -117,7 +113,6 @@ func main() {
 			for x := range imgCols {
 				cell := string(kitty.Placeholder) + string(kitty.Diacritic(y)) + string(kitty.Diacritic(x))
 				if split && x%7 == 3 {
-					// The base alone, a pause, then its marks.
 					_, _ = os.Stdout.WriteString(row.String())
 					row.Reset()
 					_, _ = os.Stdout.WriteString(string(kitty.Placeholder))
@@ -143,8 +138,6 @@ func main() {
 		for i := 0; i < len(pix); i += 4099 {
 			pix[i] = byte(seq)
 		}
-		// The cursor sits on the footer, as after printing a last line. A
-		// virtual placement is not drawn there.
 		fmt.Printf("\x1b[%d;1H", rows)
 		switch transport {
 		case "b64":
@@ -166,7 +159,6 @@ func main() {
 	}
 }
 
-// b64Frame is the frame as a direct transmission in 4096-byte chunks.
 func b64Frame(pix []byte, w, h, cols, rows int) []byte {
 	enc := base64.StdEncoding.EncodeToString(pix)
 	var b []byte

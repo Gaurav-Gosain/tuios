@@ -50,7 +50,6 @@ func main() {
 			pix[o], pix[o+1], pix[o+2] = byte(x*7), byte(y*5), byte(x^y)
 		}
 	}
-	// The alternate screen and no cursor, as a game takes the terminal.
 	_, _ = os.Stdout.WriteString("\x1b[?1049h\x1b[?25l\x1b[H")
 	var b strings.Builder
 	for n := 1; limit == 0 || n <= limit; n++ {
@@ -90,8 +89,6 @@ func main() {
 	_, _ = os.Stdout.WriteString("\x1b[?25h\x1b[?1049l")
 }
 
-// RegionColour is the colour of the region in frame n. No two frames in a
-// row share it, and no channel is ever equal to the background's there.
 func RegionColour(n int) (r, g, b byte) {
 	return byte(n * 37), byte(n*91 + 13), 255 - byte(n)
 }

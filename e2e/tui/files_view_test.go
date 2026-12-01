@@ -12,15 +12,11 @@ import (
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
-// filesViewFixture is a folder for the Files view: three folders, a Go
-// file, a Markdown file, a hidden file, a file in a folder, and a folder of
-// sixty files to scroll.
 func filesViewFixture(t *testing.T) string {
 	t.Helper()
 	return filesViewFixtureIn(t, t.TempDir())
 }
 
-// filesViewFixtureIn makes the fixture in dir and answers dir.
 func filesViewFixtureIn(t *testing.T, dir string) string {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -64,9 +60,6 @@ func TestFilesViewOneSide(t *testing.T) {
 	writeRemoteConfig(t, remote, relayFilesPolicy)
 	ssh := writeFakeSSHTo(t, base, remote)
 	writeOneHostConfig(t, base, tuiosBin)
-	// Both folders are under the home folder of their machine, so the view
-	// writes them with ~ and no frame shows a path of the machine the test
-	// runs on.
 	top := filepath.Join(remote, "HOME", "out")
 	if err := os.MkdirAll(top, 0o755); err != nil {
 		t.Fatal(err)
@@ -87,7 +80,6 @@ func TestFilesViewOneSide(t *testing.T) {
 	enterTerminalMode(t, term)
 	runInShell(t, term, "cd "+local+" && clear && printf '\\033]7;file://%s\\033\\\\%s\\n' \"$PWD\" lis\"\"ted", "listed", uiTimeout)
 
-	// Ctrl+B f: the view with the cursor in the list, and no finder over it.
 	sendKeys(t, term, tuitest.Ctrl('b'), "f")
 	railLists(t, term, "Ctrl+B f did not open the view on the list, or opened the finder over it",
 		[]string{"Files", "this machine", "alpha/", "zulu/", "main.go", "notes.md", "Name", "Size"}, []string{"Search files", ".hidden"})
@@ -96,25 +88,17 @@ func TestFilesViewOneSide(t *testing.T) {
 		return !strings.Contains(s, "Search files"), s
 	})
 	copiesFrame(t, term, "files-view-160x44")
-	// ctrl+f in the view opens the finder, and esc goes back to the list.
 	sendKeys(t, term, tuitest.Ctrl('f'))
 	railLists(t, term, "ctrl+f did not open the finder in the view", []string{"Search files", "this machine"}, nil)
 	sendKeys(t, term, tuitest.Esc)
 	railLists(t, term, "esc did not leave the finder for the list", []string{"main.go", "this machine"}, []string{"Search files"})
 
-	// l goes into the folder under the cursor, h comes back with the cursor
-	// on it.
 	sendKeys(t, term, "l")
 	railLists(t, term, "l did not go into alpha", []string{"needle.txt", "1 item"}, []string{"main.go"})
 	sendKeys(t, term, "h")
 	railLists(t, term, "h did not come back", []string{"main.go", "alpha/"}, []string{"needle.txt"})
 	railLists(t, term, "the crumbs did not write the home folder as ~", []string{"~ › project"}, []string{"/HOME"})
 
-	// The mouse: a click selects a row, a double click opens it, a click on
-	// a crumb goes to that folder, the wheel scrolls, and a click on a hint
-	// runs it.
-	// click clicks text below the top bar, where the tab also names the
-	// folder.
 	click := func(text string) {
 		t.Helper()
 		s := term.Screen()
@@ -127,7 +111,6 @@ func TestFilesViewOneSide(t *testing.T) {
 		}
 		t.Fatalf("no %q on screen:\n%s", text, term.Snapshot())
 	}
-	// hint clicks a footer hint: the last row that has its word.
 	hint := func(text string) {
 		t.Helper()
 		s := term.Screen()
@@ -170,7 +153,6 @@ func TestFilesViewOneSide(t *testing.T) {
 	hint("hidden")
 	railLists(t, term, "a second click on the hint did not hide them", []string{"hidden off"}, []string{".hidden"})
 
-	// / filters as it is typed, and space shows quick look beside the list.
 	sendKeys(t, term, "/", "mai")
 	railLists(t, term, "the filter did not narrow the rows", []string{"main.go", "/ mai"}, []string{"notes.md", "alpha/"})
 	sendKeys(t, term, tuitest.Enter)
@@ -183,12 +165,10 @@ func TestFilesViewOneSide(t *testing.T) {
 	sendKeys(t, term, tuitest.Esc)
 	railLists(t, term, "esc did not clear the filter", []string{"notes.md", "alpha/"}, nil)
 
-	// . shows the hidden files.
 	sendKeys(t, term, ".")
 	railLists(t, term, ". did not show the hidden file", []string{".hidden", "hidden on"}, nil)
 	sendKeys(t, term, ".")
 
-	// : goes to a folder on the linked host.
 	sendKeys(t, term, ":", "build:~/out", tuitest.Enter)
 	railLists(t, term, ": did not list the folder on build", []string{"build", "linked", "far.go", "~ › out"}, []string{"main.go", "this machine"})
 	sendKeys(t, term, "/", "far.go", tuitest.Enter, " ")
@@ -196,7 +176,6 @@ func TestFilesViewOneSide(t *testing.T) {
 	copiesFrame(t, term, "files-view-far-160x44")
 	sendKeys(t, term, " ")
 
-	// The narrow form.
 	if err := term.Resize(80, 24); err != nil {
 		t.Fatal(err)
 	}
@@ -206,20 +185,16 @@ func TestFilesViewOneSide(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// I types the path into the pane the view came from, and goes back.
 	sendKeys(t, term, ":", "local:~/project", tuitest.Enter)
 	railLists(t, term, ": did not come back to this machine", []string{"this machine", "notes.md"}, []string{"far.go"})
 	sendKeys(t, term, "/", "notes", tuitest.Enter, "I")
 	want := filepath.Join(local, "notes.md")
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		// The path wraps in the pane, across its border.
 		flat := strings.NewReplacer("\n", "", "│", "", " ", "").Replace(s.Text())
 		return !strings.Contains(s.Text(), "this machine") && strings.Contains(flat, want)
 	}, uiTimeout); err != nil {
 		t.Fatalf("I did not type the path into the pane: %v\n%s", err, term.Snapshot())
 	}
-	// No frame of this step: the pane shows the whole path of the test's
-	// folder.
 }
 
 // TestFilesViewOpenAddsNoIdleCost holds the open Files view, with quick look
@@ -289,8 +264,6 @@ func TestFilesViewOpenAddsNoIdleCost(t *testing.T) {
 	}
 }
 
-// filesDividerCol is the column of the Files view's divider on screen row
-// row, or -1.
 func filesDividerCol(s tuitest.Screen, row int) int {
 	for i, r := range []rune(s.Line(row)) {
 		if r == '│' {
@@ -336,7 +309,6 @@ func TestFilesViewTwoSides(t *testing.T) {
 	sendKeys(t, term, tuitest.Ctrl('b'), "f")
 	railLists(t, term, "Ctrl+B f did not open the view on the folder", []string{"main.go", "this machine"}, []string{"Search files"})
 
-	// \ opens the second side on the same folder, and : takes it to build.
 	sendKeys(t, term, "\\")
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		return strings.Count(s.Text(), "this machine") == 2 && filesDividerCol(s, 4) > 0
@@ -347,15 +319,12 @@ func TestFilesViewTwoSides(t *testing.T) {
 	railLists(t, term, "the second side did not go to build", []string{"far.go", "build", "linked", "this machine", "main.go", "←→"}, nil)
 	copiesFrame(t, term, "files-two-160x44")
 
-	// tab gives the keys to the left side: space shows its file in the right
-	// side's place.
 	sendKeys(t, term, tuitest.Tab, "/", "main", tuitest.Enter, " ")
 	railLists(t, term, "quick look did not take the other side's place", []string{"Hello says where it is.", "main.go"}, []string{"far.go"})
 	copiesFrame(t, term, "files-two-look-160x44")
 	sendKeys(t, term, " ", tuitest.Esc)
 	railLists(t, term, "space did not give the side back", []string{"far.go", "notes.md"}, []string{"Hello says where it is."})
 
-	// A click in a side gives it the keys: space then shows its file.
 	click := func(text string) {
 		t.Helper()
 		s := term.Screen()
@@ -374,7 +343,6 @@ func TestFilesViewTwoSides(t *testing.T) {
 	sendKeys(t, term, " ")
 	railLists(t, term, "space did not close the far file", []string{"main.go", "far.go"}, []string{"const Answer = 42"})
 
-	// < moves the divider, a drag moves it, a double click puts it back.
 	half := filesDividerCol(term.Screen(), 4)
 	sendKeys(t, term, "<", "<")
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return filesDividerCol(s, 4) < half-8 }, uiTimeout); err != nil {
@@ -391,7 +359,6 @@ func TestFilesViewTwoSides(t *testing.T) {
 		t.Fatalf("a double click did not put the divider back at %d: %v\n%s", half, err, term.Snapshot())
 	}
 
-	// Z shows the side with the keys alone, and both again.
 	sendKeys(t, term, "Z")
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return filesDividerCol(s, 4) < 0 }, uiTimeout); err != nil {
 		t.Fatalf("Z did not show one side: %v\n%s", err, term.Snapshot())
@@ -401,8 +368,6 @@ func TestFilesViewTwoSides(t *testing.T) {
 		t.Fatalf("Z did not show both sides again: %v\n%s", err, term.Snapshot())
 	}
 
-	// Tabs: + opens one, [ goes back, a click on the top bar switches, and
-	// ctrl+w closes it.
 	sendKeys(t, term, "+")
 	railLists(t, term, "+ did not open a second tab", []string{" 2  build ~/out "}, nil)
 	sendKeys(t, term, "[")
@@ -424,7 +389,6 @@ func TestFilesViewTwoSides(t *testing.T) {
 		t.Fatalf("ctrl+w did not close the second tab: %v\n%s", err, term.Snapshot())
 	}
 
-	// 120 columns: still side by side. 80: one side at a time.
 	if err := term.Resize(120, 40); err != nil {
 		t.Fatal(err)
 	}
@@ -446,7 +410,6 @@ func TestFilesViewTwoSides(t *testing.T) {
 	sendKeys(t, term, tuitest.Tab)
 	railLists(t, term, "tab did not flip to the other side at 80 columns", []string{"main.go", "this machine"}, []string{"far.go"})
 	copiesFrame(t, term, "files-two-80x24-flipped")
-	// A click on the other machine's name in the tab flips back.
 	col, _, ok = findOnGrid(term.Screen(), "build")
 	if !ok {
 		t.Fatalf("no build in the tab:\n%s", term.Snapshot())
@@ -473,8 +436,6 @@ func TestFilesViewCopies(t *testing.T) {
 	requireReal(t, "links a second daemon as a host")
 	base := t.TempDir()
 	remote := remoteMachine(t)
-	// build lets this machine write in its home folder, so a copy can land
-	// in ~/out.
 	writeRemoteConfig(t, remote, relayFilesPolicy+`files_roots = ["~"]`+"\n")
 	ssh := writeFakeSSHTo(t, base, remote)
 	writeOneHostConfig(t, base, tuiosBin)
@@ -499,10 +460,6 @@ func TestFilesViewCopies(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Each copy holds once it has moved a quarter of its bytes, for as long
-	// as the hold file is there (transfer_hold), so the test sees the copies
-	// on their way however fast the machine is. The test removes the file
-	// once it has checked them.
 	hold := filepath.Join(base, "hold")
 	if err := os.WriteFile(hold, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -523,13 +480,10 @@ func TestFilesViewCopies(t *testing.T) {
 	sendKeys(t, term, tuitest.Ctrl('b'), "f")
 	railLists(t, term, "Ctrl+B f did not open the view on big", []string{"part1.bin", "whole.bin"}, []string{"Search files"})
 
-	// x marks three rows; the footer counts them.
 	sendKeys(t, term, "x", "x", "x")
 	railLists(t, term, "x did not mark three rows", []string{"3 marked", "6 MiB"}, nil)
 	copiesFrame(t, term, "files-copy-marked")
 
-	// With one side, c asks where: build:~/out. Then build's side opens on
-	// that folder. The copies show in it before they land.
 	sendKeys(t, term, "c", "build:~/out", tuitest.Enter)
 	sendKeys(t, term, "\\", ":", "build:~/out", tuitest.Enter)
 	railLists(t, term, "the second side did not go to build", []string{"build", "linked", "~ › out"}, nil)
@@ -541,7 +495,6 @@ func TestFilesViewCopies(t *testing.T) {
 		t.Fatalf("the copies did not show on their way as one job: %v\n%s", err, term.Snapshot())
 	}
 	copiesFrame(t, term, "files-copy-mid")
-	// The job's pause and go on are clickable.
 	clickWord := func(word string) {
 		t.Helper()
 		s := term.Screen()
@@ -559,7 +512,6 @@ func TestFilesViewCopies(t *testing.T) {
 	copiesFrame(t, term, "files-copy-paused")
 	clickWord("go on")
 	railLists(t, term, "a click on go on did not go on", []string{"1 running"}, []string{"1 paused"})
-	// The copies go on to the end.
 	if err := os.Remove(hold); err != nil {
 		t.Fatal(err)
 	}
@@ -569,8 +521,6 @@ func TestFilesViewCopies(t *testing.T) {
 			return err == nil
 		})
 	}
-	// The far side reads its folder again once the copy ends: the three
-	// files are its own rows, and none is still on its way.
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		text := s.Text()
 		return strings.Contains(text, "3 items") && !strings.Contains(text, "arriving") && !strings.Contains(text, "%")
@@ -578,7 +528,6 @@ func TestFilesViewCopies(t *testing.T) {
 		t.Fatalf("the far side never listed the three files: %v\n%s", err, term.Snapshot())
 	}
 	copiesFrame(t, term, "files-copy-done")
-	// One notice for the job, not one per file.
 	railLists(t, term, "the job did not tell its end once", []string{"Copied 3 files to build."}, []string{"Copied part1.bin"})
 	for _, name := range []string{"part1.bin", "part2.bin", "part3.bin"} {
 		if a, b := fileSHA(t, filepath.Join(big, name)), fileSHA(t, filepath.Join(far, name)); a != b {
@@ -586,9 +535,6 @@ func TestFilesViewCopies(t *testing.T) {
 		}
 	}
 
-	// m moves whole.bin: the source stays while the copy runs, and goes once
-	// the copy is checked.
-	// The hold keeps the copy of the move on its way while the test looks.
 	if err := os.WriteFile(hold, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -611,8 +557,6 @@ func TestFilesViewCopies(t *testing.T) {
 	})
 	sendKeys(t, term, tuitest.Esc)
 
-	// On this machine: a rename in the row, undone; a new folder, undone; a
-	// file to the trash, brought back.
 	sendKeys(t, term, "/", "part1", tuitest.Enter, "r")
 	for range len("part1.bin") {
 		sendKeys(t, term, tuitest.Backspace)
@@ -653,8 +597,6 @@ func TestFilesViewCopies(t *testing.T) {
 	}
 }
 
-// filesWaitDisk waits for cond, a fact of a disk or of the screen, polled
-// every 50 ms, up to within.
 func filesWaitDisk(t *testing.T, within time.Duration, what string, cond func() bool) {
 	t.Helper()
 	waitUntil(t, what, within, func() (bool, string) { return cond(), "" })

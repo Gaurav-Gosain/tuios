@@ -15,14 +15,6 @@ import (
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
-// ciFixtures writes the GitHub API answers that fakeGH serves, with times
-// relative to now, so the plugin's own clock reads them as live.
-//
-// acme/shop has a running build on main (two workflows of one commit, with
-// a deploy job that GitHub has not made yet), a failed pull request build,
-// a run of an issue bot in which everything was skipped, a nightly run on
-// main, and five earlier main builds that passed. acme/quiet has only a
-// build that ended.
 func ciFixtures(t *testing.T, dir string, now time.Time) {
 	t.Helper()
 	at := func(ago float64) string {
@@ -95,11 +87,7 @@ func ciFixtures(t *testing.T, dir string, now time.Time) {
 	put(fmt.Sprintf("repos/%s/actions/jobs/%d/logs", shop, 1002), at(195)+" Set up job\n"+at(194)+" ##[group]Run go test ./...\n"+at(150)+" ok  acme/shop/cart 0.4s\n")
 	put(fmt.Sprintf("repos/%s/actions/jobs/%d/logs", shop, 1001), at(195)+" Set up job\n"+at(80)+" built\n")
 
-	// The failed build: the test runner names the failing test about a
-	// hundred lines above the runner's exit line.
 	t0 := 900.0
-	// The failed job comes first, so a pick of the last job that did work
-	// would show the build job.
 	jobs(shop, 201,
 		job(shop, 201, 2002, "Tests", "test", t0, t0-120, "failure",
 			step(1, "Set up job", t0, t0-1, "success"), step(2, "Check out", t0-1, t0-2, "success"),
@@ -130,9 +118,6 @@ func ciFixtures(t *testing.T, dir string, now time.Time) {
 	jobs(shop, 301)
 	jobs(shop, 401, job(shop, 401, 4001, "Nightly", "nightly", 1500, 1300, "success"))
 
-	// Five earlier main builds. Their runs end long after their jobs, so an
-	// estimate from whole builds says about 6m 40s left, and one from the
-	// jobs says about 4m 20s.
 	for k := range 5 {
 		start := 2000 + float64(k)*1000
 		sha := fmt.Sprintf("%040d", k+1)
@@ -164,9 +149,6 @@ func ciFixtures(t *testing.T, dir string, now time.Time) {
 	})
 }
 
-// ciFinish rewrites the answers of acme/shop as if its running build had
-// just failed in its test job, with the failing test a hundred lines above
-// the runner's exit line.
 func ciFinish(t *testing.T, dir string, now time.Time) {
 	t.Helper()
 	at := func(ago float64) string {
@@ -227,9 +209,6 @@ func ciFinish(t *testing.T, dir string, now time.Time) {
 	put("repos/acme/shop/actions/jobs/1002/logs", []byte(log.String()))
 }
 
-// fakeGH is a gh that answers gh api from the files in $CI_FAKE_DIR/answers,
-// with an ETag, and "not modified" for the ETag of the file. It writes each
-// call to $CI_FAKE_DIR/calls.
 const fakeGH = `#!/bin/sh
 echo "$*" >> "$CI_FAKE_DIR/calls"
 # A rerun or a browser: only the call counts.
@@ -306,8 +285,6 @@ func TestPluginCI(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// The plugin's folder with its program built, as an install leaves it,
-	// so the source folder stays clean.
 	installed := filepath.Join(fake, "ci")
 	manifest, err := os.ReadFile(filepath.Join(plugin, "tuios-plugin.toml"))
 	if err != nil {
@@ -378,7 +355,6 @@ func TestPluginCI(t *testing.T) {
 		return window(name)
 	}
 	pane := open("shop", "acme/shop")
-	// The plugin fills the screen, as it does for a person who zooms it.
 	if out, err := tuiosCLI(t, base, "run-command", "-s", "ci", "Action", "toggle_zoom"); err != nil {
 		t.Fatalf("zoom: %v\n%s", err, out)
 	}
@@ -405,10 +381,6 @@ func TestPluginCI(t *testing.T) {
 		return func(s string) bool { return re.MatchString(s) }
 	}
 
-	// The running build: one row for both workflows, and the estimate from
-	// the jobs, with the deploy still to come.
-	// About 4m 20s left at the start, less as the test runs. The whole
-	// builds say about 6m 30s.
 	estimate := regexp.MustCompile(`About (4m [0-3]?0s|3m \d+s) left`)
 	s := waitFor("the running build with its estimate", func(s string) bool {
 		return estimate.MatchString(s) && strings.Contains(s, "deploy")
@@ -428,7 +400,6 @@ func TestPluginCI(t *testing.T) {
 		t.Errorf("ASSERTION: the skipped build shows, or the nightly run is not a build of its own:\n%s", s)
 	}
 
-	// The failed build opens on the failed job, at the failing test.
 	press("j")
 	s = waitFor("the failed build at its failing test", func(s string) bool {
 		return strings.Contains(s, "Failed after") && strings.Contains(s, "order_test.go")
@@ -445,21 +416,17 @@ func TestPluginCI(t *testing.T) {
 		t.Errorf("ASSERTION: the log opens on the exit line, not on the failing test:\n%s", s)
 	}
 
-	// c copies the link of the job.
 	press("c")
 	waitFor("the copied link", func(s string) bool {
 		return strings.Contains(s, "Copied https://github.com/acme/shop/actions/runs/201/job/2002")
 	})
 
-	// The pull request of the build shows as a pill, and O opens it.
 	waitFor("the pill of the pull request", func(s string) bool { return strings.Contains(s, "Open #7 Add gift cards to the checkout") })
 	press("O")
 	waitFor("the pull request opened", func(s string) bool { return strings.Contains(calls(), "pr view 7 --web -R acme/shop") })
 	press("o")
 	waitFor("the job opened", func(s string) bool { return strings.Contains(calls(), "run view 201 --job 2002 --web -R acme/shop") })
 
-	// R runs the failed jobs again, but only on its second press: a rerun
-	// costs runner time.
 	press("R")
 	waitFor("the question before a rerun", func(s string) bool { return strings.Contains(s, "Press R again") })
 	if strings.Contains(calls(), "run rerun") {
@@ -471,8 +438,6 @@ func TestPluginCI(t *testing.T) {
 		t.Errorf("ASSERTION: the second R did not run the failed jobs of run 201 again:\n%s", calls())
 	}
 
-	// / searches the log: the count of matches, the first one in view, and
-	// ctrl+n steps to the next.
 	press("/")
 	for k := range strings.SplitSeq("TestShip01", "") {
 		press(k)
@@ -493,7 +458,6 @@ func TestPluginCI(t *testing.T) {
 	}
 	waitFor("the search closed", func(s string) bool { return !strings.Contains(s, "matches") })
 
-	// The filters, each by the builds it leaves.
 	press("S")
 	s = waitFor("the skipped build with S", count(9))
 	if !strings.Contains(s, "Label the issue") {
@@ -519,7 +483,6 @@ func TestPluginCI(t *testing.T) {
 	press("F")
 	waitFor("all builds again", count(8))
 
-	// G lists the repositories, narrowed by what you type.
 	press("G")
 	waitFor("the menu of repositories", func(s string) bool { return strings.Contains(s, "acme/storefront-api") })
 	press("a", "p", "i")
@@ -532,7 +495,6 @@ func TestPluginCI(t *testing.T) {
 	}
 	waitFor("the builds after esc", count(8))
 
-	// Opening the same repository again, twice, while its build runs.
 	for range 2 {
 		press("G")
 		waitFor("the menu of repositories", func(s string) bool { return strings.Contains(s, "acme/storefront-api") })
@@ -543,23 +505,12 @@ func TestPluginCI(t *testing.T) {
 		}
 		waitFor("acme/shop again", func(s string) bool { return estimate.MatchString(s) && count(8)(s) })
 	}
-	// The clock after the switches: TestOldTickStartsNoSecondClock in the
-	// plugin's module covers the tick of the repository before, which a
-	// count of wakeups here cannot tell from the GC's.
 
-	// The mouse, through the tuios client as a person uses it: a click on a
-	// job, on a build, on a filter and on a repository, and the wheel over
-	// the log. Each place comes from the screen, not from the layout.
-	// A window that new-window opens can already have the keyboard, and
-	// then an i would go to the plugin, so the client says its mode first.
 	if out, err := tuiosOut(base, "run-command", "-s", "ci", "--json", "GetSessionInfo"); err != nil {
 		t.Fatalf("GetSessionInfo: %v\n%s", err, out)
 	} else if mode, _ := sessionInfoMode(out); mode != "terminal" {
 		enterTerminalMode(t, term)
 	}
-	// leftmost finds text on the attached screen in the first cols cells,
-	// so a click lands on the list of builds and not on the same words in
-	// the build panel.
 	leftmost := func(want string, cols int) (int, int) {
 		t.Helper()
 		if err := term.WaitForText(want, uiTimeout); err != nil {
@@ -596,9 +547,6 @@ func TestPluginCI(t *testing.T) {
 	s = waitFor("the failed build after a click on its row", func(s string) bool {
 		return strings.Contains(s, "Failed after") && strings.Contains(s, "order_test.go")
 	})
-	// The top line of the log: the smallest line number in front of a test
-	// line. Two notches of the wheel move it up. tuios can send more than
-	// one report for a notch, so the check is the way, not the distance.
 	logLine := regexp.MustCompile(`(?m)\s(\d+) (?:---|===) `)
 	topLine := func(s string) int {
 		top := 0
@@ -637,10 +585,7 @@ func TestPluginCI(t *testing.T) {
 	click("The shop", 240)
 	waitFor("acme/shop after a click on its row", func(s string) bool { return strings.Contains(s, "Change the checkout") && count(8)(s) })
 
-	// The build ends while you watch it: the log is read again to its end,
-	// and it opens at the failing test.
 	ciFinish(t, answers, time.Now())
-	// A focus report starts a poll at once, as a poll on the timer would.
 	if out, err := tuiosCLI(t, base, "send-keys", "-s", "ci", "-w", pane, "\\e[I"); err != nil {
 		t.Fatalf("send-keys focus: %v\n%s", err, out)
 	}
@@ -652,13 +597,10 @@ func TestPluginCI(t *testing.T) {
 		t.Errorf("ASSERTION: the build that ended while watched does not open at its failing test:\n%s", s)
 	}
 
-	// Nothing runs in acme/quiet: after the first read, no gh call and
-	// almost no CPU.
 	quiet := open("quiet", "acme/quiet")
 	s = waitTextOf(t, "the quiet repository", uiTimeout*3, screenOf(quiet), func(s string) bool { return strings.Contains(s, "Passed in 5m 0s") })
 	saveText(t, "ci-quiet", s)
 	pid := pidOf(t, ci, "acme/quiet")
-	// The first reads and the start of the Go runtime settle first.
 	pause(t, "let the quiet pane settle after its first read", 3*time.Second)
 	before := strings.Count(calls(), "acme/quiet")
 	s0, c0 := procCost(pid)
@@ -670,13 +612,11 @@ func TestPluginCI(t *testing.T) {
 	if after != before {
 		t.Errorf("ASSERTION: the plugin called gh %d times in 10 s with nothing running", after-before)
 	}
-	// A renderer on a ticker wakes the process up some 600 times in 10 s.
 	if c1-c0 > 2 || s1-s0 > 50 {
 		t.Errorf("ASSERTION: the plugin wakes up with nothing running: %d context switches and %d CPU ticks in 10 s", s1-s0, c1-c0)
 	}
 }
 
-// pidOf is the pid of the process that runs bin with arg.
 func pidOf(t *testing.T, bin, arg string) int {
 	t.Helper()
 	dirs, _ := os.ReadDir("/proc")
@@ -694,8 +634,6 @@ func pidOf(t *testing.T, bin, arg string) int {
 	return 0
 }
 
-// procCost is the context switches of all the threads of a process and
-// its CPU ticks so far.
 func procCost(pid int) (switches, ticks int) {
 	p := "/proc/" + strconv.Itoa(pid)
 	tasks, _ := os.ReadDir(p + "/task")

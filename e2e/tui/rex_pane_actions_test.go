@@ -10,14 +10,8 @@ import (
 	"testing"
 )
 
-// rexServerWithEnv runs a Rex server of the test's own, on a socket in a
-// temporary folder, with its own state and config. Its blocks get env, so
-// the tuios they run reaches the test's daemon. It returns a function that
-// runs the rex CLI against it.
 func rexServerWithEnv(t *testing.T, env []string) func(args ...string) string {
 	t.Helper()
-	// Rex has no package the e2e workflow can install. The tests that run
-	// it skip where it is missing, as TestRexPaneDetachAndReattach does.
 	rex, err := exec.LookPath("rex")
 	if err != nil {
 		t.Skip("rex is not on PATH")
@@ -79,8 +73,6 @@ func rexServerWithEnv(t *testing.T, env []string) func(args ...string) string {
 // block, the mirror shows PANE-42 twice and the test fails.
 func TestRexShowsTuiosPanes(t *testing.T) {
 	requireReal(t, "it runs tuios pane-view in the blocks of a Rex server")
-	// The skip comes before the daemon starts, so a skipped run leaves
-	// nothing behind.
 	if _, err := exec.LookPath("rex"); err != nil {
 		t.Skip("rex is not on PATH")
 	}
@@ -186,8 +178,6 @@ func TestRexShowsTuiosPanes(t *testing.T) {
 	}
 }
 
-// jsonString is s as a JSON string, which Lua reads the same way for these
-// paths.
 func jsonString(s string) string {
 	b, _ := json.Marshal(s)
 	return string(b)

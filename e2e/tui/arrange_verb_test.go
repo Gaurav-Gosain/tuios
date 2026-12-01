@@ -90,8 +90,6 @@ func TestArrangeVerb(t *testing.T) {
 	if lt.Mode != "master-stack" || !lt.Tiling {
 		t.Fatalf("after mode master-stack: mode %q tiling %v", lt.Mode, lt.Tiling)
 	}
-	// Four callers, each on a connection of its own opened beforehand, send
-	// master.add at the same moment: a lost change shows as fewer masters.
 	count := max(lt.Master.Count, 1)
 	const callers = 4
 	conns := make([]net.Conn, callers)
@@ -149,8 +147,6 @@ func TestArrangeVerb(t *testing.T) {
 	if string(after.Tree) == string(before.Tree) {
 		t.Fatalf("rotate left the tree as it was: %s", after.Tree)
 	}
-	// A divider dragged: the split between the first two panes gives the
-	// first 70 percent of their room.
 	type wrect struct {
 		ID   string `json:"window_id"`
 		X, Y int
@@ -184,7 +180,6 @@ func TestArrangeVerb(t *testing.T) {
 			ids = append(ids, id)
 		}
 	}
-	// The pane right of first, sharing its top: its split's other side.
 	next := ""
 	for _, id := range ids[1:] {
 		if r0[id].X == r0[first].X+r0[first].W && r0[id].Y == r0[first].Y {
@@ -202,7 +197,6 @@ func TestArrangeVerb(t *testing.T) {
 	if !strings.Contains(string(t1.Tree), `"split_ratio":0.7`) && !strings.Contains(string(t1.Tree), `"split_ratio":0.3`) {
 		t.Fatalf("split.ratio 0.7: no split of the tree has 0.7 or 0.3: %s (was %s)", t1.Tree, t0.Tree)
 	}
-	// A pane dropped on the lower edge of another: it moves below it.
 	if err := arrange(map[string]any{"op": "move", "pane": first, "target": next, "mode": "down"}); err != nil {
 		t.Fatalf("arrange move: %v", err)
 	}

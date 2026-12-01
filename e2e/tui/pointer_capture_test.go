@@ -11,10 +11,6 @@ import (
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
-// pointerReporter is a pane program that tracks all motion in SGR cells (1003
-// and 1006) and prints each report on its own line as
-// <tag><button>;<x>;<y><M or m>. With capture it also asks tuios for pointer
-// capture (OSC 7731). The key x turns capture off again.
 func pointerReporter(tag string, capture bool) string {
 	on := ""
 	if capture {
@@ -27,13 +23,11 @@ func pointerReporter(tag string, capture bool) string {
 		`*) r=$r$c;; esac; done'`
 }
 
-// pointerReport is one line pointerReporter printed.
 type pointerReport struct {
 	button, x, y int
 	release      bool
 }
 
-// pointerReports reads every report with tag off the screen, top to bottom.
 func pointerReports(s tuitest.Screen, tag string) []pointerReport {
 	re := regexp.MustCompile(regexp.QuoteMeta(tag) + `(\d+);(-?\d+);(-?\d+)([Mm])\.`)
 	var out []pointerReport
@@ -46,7 +40,6 @@ func pointerReports(s tuitest.Screen, tag string) []pointerReport {
 	return out
 }
 
-// waitPointerReport waits for the report want with tag.
 func waitPointerReport(t *testing.T, term *tuitest.Terminal, what, tag string, want pointerReport) {
 	t.Helper()
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
@@ -85,13 +78,11 @@ func TestPointerCaptureKeepsTheDragInItsPane(t *testing.T) {
 			waitWindowCount(t, term, 2, "pointer capture setup")
 			enableTiling(t, term)
 
-			// Tiling puts the second pane on the right, with the focus.
 			enterTerminalMode(t, term)
 			runInShell(t, term, pointerReporter("R", true), "RON", shellTimeout)
 			clickToType(t, term, 20, 20)
 			runInShell(t, term, pointerReporter("L", false), "LON", shellTimeout)
 
-			// A click focuses the right pane and gives its cell under (120, 20).
 			mouseClick(t, term, 120, 20, tuitest.MouseLeft, 0)
 			var x0, y0 int
 			if err := term.WaitFor(func(s tuitest.Screen) bool {
@@ -106,7 +97,6 @@ func TestPointerCaptureKeepsTheDragInItsPane(t *testing.T) {
 				t.Fatalf("the click never reached the right pane: %v\n%s", err, term.Snapshot())
 			}
 
-			// The drag goes 100 columns to the left, into the left pane.
 			mouseDrag(t, term, 120, 20, 20, 20, tuitest.MouseLeft, 0)
 			waitPointerReport(t, term, "captured release", "R", pointerReport{button: 0, x: x0 - 100, y: y0, release: true})
 			waitPointerReport(t, term, "captured motion", "R", pointerReport{button: 32, x: x0 - 99, y: y0})
@@ -114,12 +104,10 @@ func TestPointerCaptureKeepsTheDragInItsPane(t *testing.T) {
 				t.Fatalf("the drag ended at x %d, which is not past the left edge", x0-100)
 			}
 
-			// Bare motion over the left pane, with the right pane focused.
 			mouseHover(t, term, 30, 20)
 			waitPointerReport(t, term, "captured hover", "R", pointerReport{button: 35, x: x0 - 90, y: y0})
 			saveFrame(t, term, "pointer-capture-"+tc.name+"-on")
 
-			// Capture off: the same drag five rows lower stops at the edge.
 			if err := term.SendKeys("x"); err != nil {
 				t.Fatal(err)
 			}
@@ -127,8 +115,6 @@ func TestPointerCaptureKeepsTheDragInItsPane(t *testing.T) {
 				t.Fatalf("the program never turned capture off: %v\n%s", err, term.Snapshot())
 			}
 			mouseDrag(t, term, 120, 25, 20, 25, tuitest.MouseLeft, 0)
-			// A press at the edge and its release show that every report of
-			// the drag has been read.
 			mouseClick(t, term, 120, 30, tuitest.MouseLeft, 0)
 			waitPointerReport(t, term, "click after the drag", "R", pointerReport{button: 0, x: x0, y: y0 + 10, release: true})
 			s := term.Screen()

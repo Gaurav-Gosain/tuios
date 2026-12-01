@@ -8,11 +8,8 @@ import (
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
-// layoutPrompt is the shell prompt of every pane in TestALoadedLayoutShowsItsShells.
-// It is unusual so a count of it on screen is a count of panes that drew.
 const layoutPrompt = "LYT>"
 
-// promptCount is the number of screen rows that show layoutPrompt.
 func promptCount(s tuitest.Screen) int {
 	n := 0
 	_, rows := s.Size()
@@ -55,15 +52,11 @@ func TestALoadedLayoutShowsItsShells(t *testing.T) {
 		t.Fatalf("the three panes of workspace 1 never showed their prompts: %v\n%s", err, term.Snapshot())
 	}
 
-	// Save it: prefix, the layout prefix, save.
 	sendKeys(t, term, tuitest.Ctrl('b'), "L", "s")
 	sendKeys(t, term, "t", "r", "i", "o", tuitest.Enter)
 	if err := term.WaitForText("Layout saved", uiTimeout); err != nil {
 		t.Fatalf("the layout was never saved: %v\n%s", err, term.Snapshot())
 	}
-	// The client says "Layout saved" when it asks the daemon, and the daemon
-	// saves the workspace the session shows when it gets there. The switch
-	// below waits until the file holds the layout.
 	waitUntil(t, "the daemon saves the layout", uiTimeout, func() (bool, string) {
 		out, err := tuiosCLI(t, base, "layout", "list", "--json")
 		return err == nil && strings.Contains(out, `"trio"`), out
@@ -76,9 +69,6 @@ func TestALoadedLayoutShowsItsShells(t *testing.T) {
 		t.Fatalf("workspace 2 never showed: %v\n%s", err, term.Snapshot())
 	}
 
-	// Load it: prefix, the layout prefix, load, and the only entry.
-	// The picker's row, not the name alone: the notice of the save names
-	// the layout too, and can still be on the dock.
 	sendKeys(t, term, tuitest.Ctrl('b'), "L", "l")
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		text := s.Text()
@@ -100,7 +90,6 @@ func TestALoadedLayoutShowsItsShells(t *testing.T) {
 			promptCount(term.Screen()), err, term.Snapshot())
 	}
 
-	// The pane has to stream, not only show a snapshot taken once.
 	enterTerminalMode(t, term)
 	runInShell(t, term, "echo "+splitMarker("LAYOUTLIVE"), "LAYOUTLIVE", shellTimeout)
 	time.Sleep(100 * time.Millisecond)

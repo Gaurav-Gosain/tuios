@@ -98,8 +98,6 @@ start_in_terminal_mode = true
 			saveTMLFrame(t, term, "cascade-before-click")
 
 			t.Run("floating", func(t *testing.T) {
-				// A first click focuses an unfocused surface without activating
-				// its button. Derive the point from the screen the user sees.
 				x, y := tmlLocate(t, term, "CLICK_TARGET")
 				mouseClick(t, term, x+1, y, tuitest.MouseLeft, 0)
 				deadline := time.Now().Add(uiTimeout)
@@ -133,8 +131,6 @@ start_in_terminal_mode = true
 				}
 			})
 
-			// Run the control even when floating fails. It uses the same owner,
-			// surface and mouse transport, after the public tiling toggle.
 			if tc.count == 3 {
 				t.Run("tiled-control", func(t *testing.T) {
 					before, err := os.ReadFile(events)
@@ -174,11 +170,6 @@ start_in_terminal_mode = true
 	}
 }
 
-// logHostAttachOnFailure logs what the daemon of the client at clientBase
-// knows about its link when the test fails: the hosts listing and the end
-// of its log. A client that attaches on a host draws nothing until the link
-// answers, so the screen alone does not say which step stalled. The cleanup
-// is registered after startIn, so it runs before that daemon is stopped.
 func logHostAttachOnFailure(t *testing.T, clientBase string) {
 	t.Helper()
 	t.Cleanup(func() {

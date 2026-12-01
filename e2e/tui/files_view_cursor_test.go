@@ -44,8 +44,6 @@ func TestFilesViewCursorInsideAFile(t *testing.T) {
 	sendKeys(t, term, tuitest.Tab)
 	railLists(t, term, "tab did not go inside the file", []string{"Inside the file"}, nil)
 
-	// cell is the cell of the preview at the column of want's first byte
-	// plus dx, on want's row.
 	cell := func(s tuitest.Screen, want string, dx int) (tuitest.Cell, bool) {
 		col, row, ok := findOnGrid(s, want)
 		if !ok {
@@ -53,9 +51,6 @@ func TestFilesViewCursorInsideAFile(t *testing.T) {
 		}
 		return s.Cell(col+dx, row), true
 	}
-	// marked says the cursor is on the cell dx into want: its ground is not
-	// the ground of the cell after it, which is on the highlighted line too,
-	// and the line's ground is not the ground of the plain line.
 	marked := func(s tuitest.Screen, want string, dx int, plain string) bool {
 		at, ok1 := cell(s, want, dx)
 		next, ok2 := cell(s, want, dx+1)
@@ -69,11 +64,8 @@ func TestFilesViewCursorInsideAFile(t *testing.T) {
 		}
 	}
 
-	// j moves the cursor to the second line, and l six times to the b of
-	// beta.
 	sendKeys(t, term, "j")
 	_ = term.WaitStable(uiTimeout)
-	// The frame before the check: on main it shows the file with no cursor.
 	saveCockpitFrames(t, term, "files-cursor-after-j")
 	waitFor("j did not show the cursor on the second line", func(s tuitest.Screen) bool {
 		return marked(s, "alpha beta", 0, "third line")
@@ -85,8 +77,6 @@ func TestFilesViewCursorInsideAFile(t *testing.T) {
 	})
 	saveCockpitFrames(t, term, "files-cursor-inside")
 
-	// v starts copy mode at the cursor with a selection, e e takes beta
-	// gamma, and y copies it.
 	from := len(clipboardWrites(out))
 	sendEach(t, term, "v", "e", "e")
 	railLists(t, term, "ASSERTION: the header does not name the keys of the selection", []string{"y copy", "esc end the selection"}, []string{"v select"})
@@ -95,8 +85,6 @@ func TestFilesViewCursorInsideAFile(t *testing.T) {
 	if got := rawWrite(t, term, out, from, "ASSERTION: v e e y at the cursor"); got != "beta gamma" {
 		t.Fatalf("ASSERTION: v e e y at the cursor copied %q, want %q", got, "beta gamma")
 	}
-	// esc leaves copy mode: the preview's keys are back, and the cursor is
-	// on the second line still.
 	sendKeys(t, term, tuitest.Esc)
 	waitFor("the cursor did not stay on the second line after esc", func(s tuitest.Screen) bool {
 		_, _, hint := findOnGrid(s, "v select")
@@ -105,7 +93,6 @@ func TestFilesViewCursorInsideAFile(t *testing.T) {
 		return hint && ok && ok2 && at.Bg != plain.Bg
 	})
 
-	// A click on the text puts the cursor under the pointer.
 	col, row := mustFind(t, term, "third line")
 	mouseClick(t, term, col+2, row, tuitest.MouseLeft, 0)
 	waitFor("a click did not put the cursor on the i of third", func(s tuitest.Screen) bool {

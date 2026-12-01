@@ -14,22 +14,6 @@ import (
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
-// The waits every test uses. A test waits on the thing it needs, never on a
-// guess of how long that takes:
-//
-//   - waitUntil polls a probe until it is done, and says what it saw last when
-//     it gives up;
-//   - stayTrue proves that something holds for a while, which is the only
-//     honest form of "nothing happens";
-//   - pause is the one bare pause, for a delay with nothing to observe, and it
-//     names its reason. TestNoNewBareSleeps lets the number of time.Sleep calls
-//     in a file only fall.
-//
-// TUIOS_E2E_TIME_SCALE multiplies every timeout and every pause, so a slow
-// machine scales the whole suite at once.
-
-// failer is what the waits need of a test: *testing.T, or a fake that records
-// the failure.
 type failer interface {
 	Helper()
 	Fatalf(format string, args ...any)
@@ -45,7 +29,6 @@ var (
 	timeScaleValue = 1.0
 )
 
-// scaled is d times TUIOS_E2E_TIME_SCALE.
 func scaled(d time.Duration) time.Duration {
 	timeScaleOnce.Do(func() {
 		if v, err := strconv.ParseFloat(os.Getenv("TUIOS_E2E_TIME_SCALE"), 64); err == nil && v > 0 {
@@ -55,11 +38,6 @@ func scaled(d time.Duration) time.Duration {
 	return time.Duration(float64(d) * timeScaleValue)
 }
 
-// waitUntil polls probe until it reports done, within timeout. The probe
-// returns what it saw, so the failure says what the state was when the wait
-// ran out. The first look is immediate, and the gap between looks grows from
-// pollFirst to pollMax: a condition that already holds costs nothing, and one
-// that takes seconds is not hammered.
 func waitUntil(t failer, what string, timeout time.Duration, probe func() (done bool, state string)) {
 	t.Helper()
 	timeout = scaled(timeout)
@@ -79,21 +57,14 @@ func waitUntil(t failer, what string, timeout time.Duration, probe func() (done 
 	}
 }
 
-// pollPace paces a poll the way waitUntil does: the first gap is pollFirst,
-// and each gap doubles, up to most. A condition that already holds is seen
-// almost at once, and a slow one is not polled harder than most allows. A
-// hand-written poll loop uses it in place of a fixed sleep, and keeps its own
-// condition, deadline and failure message.
 type pollPace struct{ gap, most time.Duration }
 
 func newPollPace(most time.Duration) *pollPace {
 	return &pollPace{gap: min(pollFirst, most), most: most}
 }
 
-// wait sleeps the next gap.
 func (p *pollPace) wait() { p.waitUntil(time.Time{}) }
 
-// waitUntil sleeps the next gap, but not past deadline, when one is set.
 func (p *pollPace) waitUntil(deadline time.Time) {
 	d := p.gap
 	if !deadline.IsZero() {
@@ -103,9 +74,6 @@ func (p *pollPace) waitUntil(deadline time.Time) {
 	p.gap = min(p.gap*2, p.most)
 }
 
-// stayTrue checks probe at every poll for d, and fails at the first look that
-// is not ok. It proves the condition held for that long, where a bare pause
-// proves only that time passed.
 func stayTrue(t failer, what string, d time.Duration, probe func() (ok bool, state string)) {
 	t.Helper()
 	d = scaled(d)
@@ -121,32 +89,14 @@ func stayTrue(t failer, what string, d time.Duration, probe func() (ok bool, sta
 	}
 }
 
-// pause waits for d, for a delay with nothing to observe: a product timer
-// that has no visible end, or the pace of a gesture. why says which, and shows
-// with -v.
 func pause(t *testing.T, why string, d time.Duration) {
 	t.Helper()
 	t.Logf("pause %s: %s", d, why)
 	time.Sleep(scaled(d))
 }
 
-// settleSeq numbers the settle probes of the run, so each answer names the
-// probe it is for.
 var settleSeq atomic.Int64
 
-// settled waits for the client to catch up: it has read every key sent to it
-// so far, the frame for them and for the output its panes had read is on the
-// screen, and no animation runs. It sends a settle probe, an APC the client
-// reads in order with the keys before it (internal/app/settle_probe.go), and
-// reads the answer from the client's marks file. The answer says how many
-// bytes the client had written, and settled waits until the terminal has read
-// as many. A busy client is probed again.
-//
-// A client that does not answer probes gets pause(t, why, d) as before: one
-// startIn did not start, one in the test process, one started with
-// noSettleProbe, an older tuios, or one whose frames Bubble Tea's renderer
-// writes (appearance.cell_frames off), since that renderer writes after the
-// answer.
 func settled(t *testing.T, term *tuitest.Terminal, why string, d time.Duration) {
 	t.Helper()
 	marks := settleMarksOf(term)
@@ -168,12 +118,6 @@ func settled(t *testing.T, term *tuitest.Terminal, why string, d time.Duration) 
 	t.Logf("settled in %s, %d probes, read %d of %d bytes: %s", time.Since(start).Round(time.Millisecond), probes, a.read, a.sent, why)
 }
 
-// settleScreen is WaitStable for a client that answers settle probes: it
-// returns once the client has drawn the frame for everything sent to it and
-// is not busy, or with an error once timeout runs out. A client that does not
-// answer probes gets WaitStable. Use it where a test waits for the client's
-// own reaction to a key. It does not wait for output a pane has not sent the
-// client yet, which WaitStable's quiet window can catch.
 func settleScreen(term *tuitest.Terminal, timeout time.Duration) error {
 	marks := settleMarksOf(term)
 	if marks == "" {
@@ -194,19 +138,11 @@ func settleScreen(term *tuitest.Terminal, timeout time.Duration) error {
 	return nil
 }
 
-// sendSettled sends keys one at a time and waits after each for the client
-// to settle: it has read the key and drawn what the key changed. A lone esc
-// first waits insertGuard, so the client reads it as esc and not as alt with
-// what follows, which the settle probe would be, since it starts with ESC. A
-// client that does not answer probes gets the beat the callers used to give
-// every key, 150 ms.
 func sendSettled(t *testing.T, term *tuitest.Terminal, keys ...any) {
 	t.Helper()
 	sendSettledBeat(t, term, 150*time.Millisecond, keys...)
 }
 
-// sendSettledBeat is sendSettled with the beat a client that does not answer
-// probes gets after each key.
 func sendSettledBeat(t *testing.T, term *tuitest.Terminal, beat time.Duration, keys ...any) {
 	t.Helper()
 	for _, k := range keys {
@@ -220,10 +156,6 @@ func sendSettledBeat(t *testing.T, term *tuitest.Terminal, beat time.Duration, k
 	}
 }
 
-// settleMarksOf is the marks file of a client startIn started, "" for a
-// client that does not answer settle probes. A client that answers them
-// creates the file when it starts. An older tuios does not, so a test that
-// attaches one beside the build under test pauses for it.
 func settleMarksOf(term *tuitest.Terminal) string {
 	v, ok := clientStarts.Load(term)
 	if !ok {
@@ -239,9 +171,6 @@ func settleMarksOf(term *tuitest.Terminal) string {
 	return marks
 }
 
-// settleProbe sends one settle probe and waits for its answer, and then, for
-// a client with its own screen, until the terminal has read every byte the
-// answer counts.
 func settleProbe(t failer, term *tuitest.Terminal, marks string) settleAnswer {
 	t.Helper()
 	id := strconv.FormatInt(settleSeq.Add(1), 10)
@@ -264,14 +193,11 @@ func settleProbe(t failer, term *tuitest.Terminal, marks string) settleAnswer {
 	return a
 }
 
-// settleAnswer is one line of a marks file (internal/app/settle_probe.go),
-// and read, the bytes the terminal had read when settleProbe returned.
 type settleAnswer struct {
 	sent, read   int64
 	busy, screen bool
 }
 
-// readSettleAnswer finds the answer to probe id in the marks file.
 func readSettleAnswer(marks, id string) (settleAnswer, bool) {
 	b, err := os.ReadFile(marks)
 	if err != nil {
@@ -291,7 +217,6 @@ func readSettleAnswer(marks, id string) (settleAnswer, bool) {
 	return settleAnswer{}, false
 }
 
-// fakeT records the first failure and stops the wait, as t.Fatalf does.
 type fakeT struct{ msg string }
 
 func (*fakeT) Helper() {}
@@ -301,8 +226,6 @@ func (f *fakeT) Fatalf(format string, args ...any) {
 	panic(f)
 }
 
-// failureOf runs fn against a fake test and returns the message it failed with,
-// or "" when it did not fail.
 func failureOf(fn func(failer)) (msg string) {
 	f := &fakeT{}
 	defer func() {
@@ -345,10 +268,6 @@ func TestWaitsFailWithTheirAssertionAndLastState(t *testing.T) {
 	}
 }
 
-// waitTextOf polls read until ok accepts what it returns, and returns it. The
-// failure prints what the source held last, so a test that waits on a file, a
-// listing or a capture says what it saw. It is the one shape behind the
-// wait helpers that poll text.
 func waitTextOf(t failer, what string, timeout time.Duration, read func() string, ok func(string) bool) string {
 	t.Helper()
 	var got string
@@ -359,8 +278,6 @@ func waitTextOf(t failer, what string, timeout time.Duration, read func() string
 	return got
 }
 
-// waitFileHas waits until the file at path exists and ok accepts its text, and
-// returns the text. A file that is not there yet reads as empty.
 func waitFileHas(t failer, path, what string, timeout time.Duration, ok func(string) bool) string {
 	t.Helper()
 	return waitTextOf(t, what+" ("+path+")", timeout, func() string {
@@ -369,7 +286,6 @@ func waitFileHas(t failer, path, what string, timeout time.Duration, ok func(str
 	}, ok)
 }
 
-// waitFileExists waits until path exists.
 func waitFileExists(t failer, path, what string, timeout time.Duration) {
 	t.Helper()
 	waitUntil(t, what, timeout, func() (bool, string) {
@@ -378,6 +294,4 @@ func waitFileExists(t failer, path, what string, timeout time.Duration) {
 	})
 }
 
-// modelLinkDelay holds a model host's write for d, the time its link takes to
-// carry the bytes. It is a device speed, not a wait for a condition.
 func modelLinkDelay(d time.Duration) { time.Sleep(d) }

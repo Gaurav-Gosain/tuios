@@ -71,8 +71,6 @@ func TestReviewAsksTheAgentsOwnEdits(t *testing.T) {
 		}
 	}
 
-	// The transcript: Claude Code's format, joined to the pane by its
-	// SessionStart hook.
 	tpath := filepath.Join(atProjects(base), "work", "e7f8a9b0.jsonl")
 	if err := os.MkdirAll(filepath.Dir(tpath), 0o700); err != nil {
 		t.Fatal(err)
@@ -119,15 +117,11 @@ func TestReviewAsksTheAgentsOwnEdits(t *testing.T) {
 
 	daemonLog := filepath.Join(xdgDir(base, "XDG_STATE_HOME"), "tuios", "daemon.log")
 	started := 0
-	// begin starts a turn. The agent's edit follows at once, as a fast one
-	// does, so the turn start's snapshot may already hold it.
 	begin := func() {
 		t.Helper()
 		cli("set-agent-state", "working", "-s", "agent", "--harness", "claude-code")
 		started++
 	}
-	// snapped waits for the turn start's snapshot, before a line that must
-	// come after it.
 	snapped := func() {
 		t.Helper()
 		waitUntil(t, fmt.Sprintf("turn start %d is looked at", started), uiTimeout, func() (bool, string) {
@@ -148,7 +142,6 @@ func TestReviewAsksTheAgentsOwnEdits(t *testing.T) {
 		})
 	}
 
-	// Turn 1: the agent's Edit, and the person's line, with no command.
 	begin()
 	lines[10] = "line 10 BY-AGENT-EDIT"
 	write()
@@ -158,11 +151,9 @@ func TestReviewAsksTheAgentsOwnEdits(t *testing.T) {
 	write()
 	end(1)
 
-	// Between the turns: the person's line.
 	lines[40] = "line 40 BETWEEN-TURNS"
 	write()
 
-	// Turn 2: an Edit, and a command that leaves a line no edit shows.
 	begin()
 	lines[50] = "line 50 TURN2-EDIT"
 	write()
@@ -184,10 +175,6 @@ func TestReviewAsksTheAgentsOwnEdits(t *testing.T) {
 		}
 		return ""
 	}
-	// The command of turn 2 and its line race the turn start's snapshot,
-	// as a hook's command does. Before the snapshot ends, the command's line
-	// and the person's line between the turns read "you ?". After it, the
-	// command's line reads "turn 2 ?" and the person's "you · not in a turn".
 	unsure := func(ch string) bool { return strings.Contains(ch, "turn 2 ?") || strings.Contains(ch, "you ?") }
 	for _, c := range []struct {
 		line, want string
@@ -209,7 +196,6 @@ func TestReviewAsksTheAgentsOwnEdits(t *testing.T) {
 	saveArtifact(t, term, art, "1-unsure-chip")
 	savePNG(t, term.Screen(), shot.XTermPalette(), art, "1-unsure-chip")
 
-	// The cursor on the unsure hunk: the status line says why.
 	row, col := findText(t, term, "BY-A-COMMAND")
 	leftClick(t, term, col, row)
 	waitScreen(t, term, "the status line never explained the ?", "Not in the agent edits. The agent may have run a tool on it, or you changed it.")

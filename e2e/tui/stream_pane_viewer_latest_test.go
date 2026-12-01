@@ -49,15 +49,12 @@ func TestStreamPaneViewerTakesLatest(t *testing.T) {
 	term := attachIn(t, base, streamSession, startOpts{})
 	enableTiling(t, term)
 	n := 0
-	// shell is what stty reads in the pane: logged, not asserted.
 	shell := func() string {
 		n++
 		mark := fmt.Sprintf("Z%d-", n)
 		spType(t, ctl, w1, "clear; echo "+mark+"$(stty size | tr ' ' x)\n")
 		return spSize(t, ctl, w1, mark)
 	}
-	// announced is the pane size, rows x cols, of the stream's last S or R
-	// frame: set by the frame reader below.
 	var announced atomic.Value
 	announced.Store("")
 	size := func() string {
@@ -152,38 +149,31 @@ func TestStreamPaneViewerTakesLatest(t *testing.T) {
 		}
 	}
 
-	// The lease alone yields to the client.
 	pause(t, "a lease with no input must not take the pane: wait past the hold", 1500*time.Millisecond)
 	if got := size(); got != tui {
 		t.Fatalf("a yielding lease with no input sized the pane: %s, want the client's %s", got, tui)
 	}
 	log.WriteString("yield lease, no viewer input: the client's size\n")
 
-	// The viewer types: its lease sizes the pane.
 	send('I', []byte("#\n"))
 	got := until("after the viewer's I frame", func(s string) bool { return s == "6x30" })
 	fmt.Fprintf(&log, "viewer I frame: %s\n", got)
 
-	// The TUI client types: the pane goes back to its size.
 	tuiInput()
 	got = until("after the TUI client's input", func(s string) bool { return s == tui })
 	fmt.Fprintf(&log, "TUI input: %s\n", got)
 
-	// The viewer's window gains focus, past the TUI client's hold.
 	pause(t, "the viewer's focus counts only past the TUI client's hold", 1500*time.Millisecond)
 	send('A', nil)
 	got = until("after the viewer's A frame", func(s string) bool { return s == "6x30" })
 	fmt.Fprintf(&log, "viewer A frame: %s\n", got)
 
-	// The viewer keeps it with no one typing, longer than the hold.
 	pause(t, "the viewer must keep latest past the hold with no input", 2*time.Second)
 	if got := size(); got != "6x30" {
 		t.Fatalf("the viewer lost latest with no input anywhere: %s", got)
 	}
 	log.WriteString("kept 2s with no input: 6x30\n")
 
-	// The viewer types and the TUI client types right after it, within the
-	// viewer's hold: no change yet, then the client's size once it ends.
 	send('I', []byte("#\n"))
 	tuiInput()
 	if got := size(); got != "6x30" {

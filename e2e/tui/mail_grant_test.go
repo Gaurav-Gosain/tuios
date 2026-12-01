@@ -10,11 +10,6 @@ import (
 	"time"
 )
 
-// mailSenderScript is an agent pane held to its own session: it drops its own
-// grants to read,write,mail,task, as a sandbox wrapper does before it execs
-// the agent, then tries to type into an agent of another session, lists the
-// agents of every session, and mails the one in the other session. Each step
-// prints its exit status, so the capture says what the daemon allowed.
 const mailSenderScript = `T="$1"; S="$2"; W="$3"; OUT="$4"
 "$T" set-pane-grants --grants read,write,mail,task >/dev/null; echo "GRANTS=$?"
 "$T" send-text -s "$S" -w "$W" 'typed-marker-9c1' >/dev/null 2>&1; echo "SENDTEXT=$?"
@@ -110,7 +105,6 @@ func TestMailGrantReachesAnotherSessionByMailOnly(t *testing.T) {
 		t.Fatalf("ASSERTION: the sender's listing of the other session is not cut to what addressing needs:\n%s", list)
 	}
 
-	// The agent at rest gets the fixed line, and nothing the sender wrote.
 	waitUntil(t, "the agent in the other session is woken for its mail", time.Until(sent.Add(mailWakeWait+uiTimeout)), func() (bool, string) {
 		n, out := gotLines(t, base, infra, agent)
 		if strings.Contains(out, "marker") {
@@ -130,10 +124,6 @@ func TestMailGrantReachesAnotherSessionByMailOnly(t *testing.T) {
 		t.Fatalf("ASSERTION: the mail is not in the agent's inbox from the sender's pane: %v\n%s", err, mail)
 	}
 
-	// The same pane, after the wake: it sees the receipt of the mail it sent
-	// to the other session, and over MCP the connection's own restriction
-	// still wins, so the default scope keeps it in its own session and
-	// --scope all lets the mail grant through.
 	sentOut := filepath.Join(base, "sent.json")
 	mcpOwn := filepath.Join(base, "mcp-own.jsonl")
 	mcpAll := filepath.Join(base, "mcp-all.jsonl")
@@ -165,8 +155,6 @@ func TestMailGrantReachesAnotherSessionByMailOnly(t *testing.T) {
 
 	own := mcpResults(t, mcpOwn)
 	fmt.Fprintf(&log, "== tuios mcp (default scope own) from the sender:\n%v\n", own)
-	// Scope own narrows the selector to the pane's own sessions, so the
-	// listing answers with no row of the other session rather than refusing.
 	if r := own[2]; r.isErr || len(agentRows(t, r)) != 0 {
 		t.Errorf("ASSERTION: under scope own the mail grant widened list_agents to the other session: %+v", r)
 	}
@@ -190,11 +178,6 @@ func TestMailGrantReachesAnotherSessionByMailOnly(t *testing.T) {
 	}
 }
 
-// mailFollowScript runs in the sender pane after the first mail was read: the
-// pane's receipts, then tuios mcp twice with TUIOS_PANE_TOKEN taken out, so
-// only the kernel places it, first at the default scope and then with
-// --scope all. Each MCP session lists the other session's agents by selector
-// and mails the agent there.
 const mailFollowScript = `T="$1"; S="$2"; W="$3"; SENT="$4"; OWN="$5"; ALL="$6"
 "$T" read-agent-messages --sent --json >"$SENT" 2>&1; echo "SENT=$?"
 reqs() {
@@ -208,13 +191,11 @@ reqs | env -u TUIOS_PANE_TOKEN "$T" mcp --scope all >"$ALL"; echo "MCPALL=$?"
 echo FOLLOW-DONE
 `
 
-// mcpResult is one tools/call answer: the last text block and isError.
 type mcpResult struct {
 	text  string
 	isErr bool
 }
 
-// agentRows decodes the agents of a tuios_list_agents answer.
 func agentRows(t *testing.T, r mcpResult) []map[string]any {
 	t.Helper()
 	var list struct {
@@ -226,7 +207,6 @@ func agentRows(t *testing.T, r mcpResult) []map[string]any {
 	return list.Agents
 }
 
-// mcpResults reads a tuios mcp output file into its tools/call answers by id.
 func mcpResults(t *testing.T, path string) map[float64]mcpResult {
 	t.Helper()
 	raw, err := os.ReadFile(path)

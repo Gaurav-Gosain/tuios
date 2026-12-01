@@ -57,7 +57,6 @@ func TestCockpitImageViewZooms(t *testing.T) {
 		}
 		saveCockpitFrames(t, term, "image-view-zoom", hostPictures(t, []byte(host.String()))...)
 
-		// A drag to the left and up shows more of the right and the bottom.
 		mouseDrag(t, term, cx, cy, cx-8, cy-4, tuitest.MouseLeft, 0)
 		var moved quickLookCrop
 		if err := term.WaitFor(func(tuitest.Screen) bool {
@@ -67,7 +66,6 @@ func TestCockpitImageViewZooms(t *testing.T) {
 			t.Fatalf("ASSERTION: the drag did not move the zoomed picture: before %+v, after %+v: %v", crop, moved, err)
 		}
 		saveCockpitFrames(t, term, "image-view-drag", hostPictures(t, []byte(host.String()))...)
-		// h moves it back to the left, and k up.
 		for _, k := range []struct {
 			key   string
 			moved func(c quickLookCrop) bool
@@ -88,7 +86,6 @@ func TestCockpitImageViewZooms(t *testing.T) {
 			t.Error("ASSERTION: a zoom or a move step sent the picture again: a step only places it")
 		}
 
-		// 0 fits the picture, and + zooms in past the fit again.
 		mark = len(host.String())
 		sendKeys(t, term, "0")
 		if err := term.WaitFor(func(s tuitest.Screen) bool {
@@ -113,8 +110,6 @@ func TestCockpitImageViewZooms(t *testing.T) {
 
 	t.Run("placeholders", func(t *testing.T) {
 		term, host := openThreadImageView(t, "[appearance]\nkitty_placeholders = \"on\"\n")
-		// The view's virtual placement is the box at the fit, wider than the
-		// thread's card.
 		var id string
 		var c0, r0 int
 		if err := term.WaitFor(func(tuitest.Screen) bool {
@@ -156,7 +151,6 @@ func TestCockpitImageViewZooms(t *testing.T) {
 		}, uiTimeout); err != nil {
 			t.Fatalf("ASSERTION: after a zoom into the middle the cells still start at the picture's corner: %+v", zoomed)
 		}
-		// A drag to the right and down shows more of the left and the top.
 		mouseDrag(t, term, cx, cy, cx+6, cy+3, tuitest.MouseLeft, 0)
 		var dragged phView
 		if err := term.WaitFor(func(s tuitest.Screen) bool {
@@ -180,8 +174,6 @@ func TestCockpitImageViewZooms(t *testing.T) {
 	})
 
 	t.Run("placeholders on a wide screen", func(t *testing.T) {
-		// 400 by 120 cells fits the 16:9 picture 380 cells wide, more than
-		// placeholder cells can name: the fit box stops at 297.
 		term, host := openThreadImageViewAt(t, 400, 120, "[appearance]\nkitty_placeholders = \"on\"\n")
 		var c, r int
 		if err := term.WaitFor(func(tuitest.Screen) bool {
@@ -200,14 +192,11 @@ func TestCockpitImageViewZooms(t *testing.T) {
 	})
 }
 
-// openThreadImageView starts a client on the cards thread with cfg, opens
-// the agents view and a click on the image card opens the image view.
 func openThreadImageView(t *testing.T, cfg string) (*tuitest.Terminal, *lockedBuffer) {
 	t.Helper()
 	return openThreadImageViewAt(t, 160, 52, cfg)
 }
 
-// openThreadImageViewAt is openThreadImageView on a client cols by rows.
 func openThreadImageViewAt(t *testing.T, cols, rows int, cfg string) (*tuitest.Terminal, *lockedBuffer) {
 	t.Helper()
 	term, host := startCardsThread(t, cols, rows, cfg)
@@ -228,15 +217,10 @@ func openThreadImageViewAt(t *testing.T, cols, rows int, cfg string) (*tuitest.T
 	return term, host
 }
 
-// phView is where the image view's placeholder cells are: the screen cell of
-// the first, the picture's row and column it names, and the cells in its row.
 type phView struct {
 	x, y, row, col, cols int
 }
 
-// viewPlaceholders finds the first row of placeholder cells that name image
-// id on the screen the host stream draws, replayed with placeholders kept
-// (see placeholderRows).
 func viewPlaceholders(s tuitest.Screen, host *lockedBuffer, id string) (phView, bool) {
 	cols, rows := s.Size()
 	em := vt.NewEmulator(cols, rows)

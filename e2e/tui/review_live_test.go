@@ -60,8 +60,6 @@ func TestReviewIsLive(t *testing.T) {
 	testutil.Git(t, repo, "add", "main.go")
 	testutil.Git(t, repo, "commit", "-q", "-m", "main")
 	session, path := reviewFanAt(t, base, repo, "live")
-	// Four hunks, and a fifth below, so the diff is taller than the pane and
-	// the view can scroll to keep a line where it is.
 	early := map[int]string{10: "line 10 CHANGED-10", 20: "line 20 CHANGED-20", 30: "line 30 CHANGED-30", 40: "line 40 CHANGED-40"}
 	with := func(extra map[int]string) map[int]string {
 		out := map[int]string{}
@@ -78,7 +76,6 @@ func TestReviewIsLive(t *testing.T) {
 	const cols, rows = 140, 36
 	term := attachIn(t, base, session, startOpts{cols: cols, rows: rows})
 	sendKeys(t, term, tuitest.Ctrl('b'), "v")
-	// No key from here on.
 	waitScreen(t, term, "the review never opened live", "Review", "CHANGED-30", "● live")
 	art := artifactDir(t)
 	frame := func(name string) {
@@ -94,14 +91,10 @@ func TestReviewIsLive(t *testing.T) {
 		}
 	}
 
-	// A line written from outside shows up.
 	write(path, "main.go", body(with(map[int]string{50: "line 50 LIVE-50"}), nil))
-	// LIVE-50 is below the screen, so the counts say it arrived.
 	until("a line written outside the client never reached the counts", func(s tuitest.Screen) bool { return screenHas(s, "+5 -5") })
 	frame("2-line-arrives")
 
-	// The cursor on CHANGED-30 stays on it, on the same screen row, when
-	// lines are added above it.
 	row, col := findText(t, term, "CHANGED-30")
 	leftClick(t, term, col, row)
 	cursorOn := func(s tuitest.Screen, y int) bool {
@@ -116,12 +109,10 @@ func TestReviewIsLive(t *testing.T) {
 	}
 	frame("3-cursor-kept")
 
-	// A new file joins the list.
 	write(path, "NEWFILE.txt", "made outside\n")
 	until("a new file never joined the list", func(s tuitest.Screen) bool { return screenHas(s, "NEWFILE.txt", "+9 -5") })
 	frame("4-new-file")
 
-	// A change made while a note is typed waits for the note.
 	hint := func(text string) {
 		t.Helper()
 		var x int
@@ -141,8 +132,6 @@ func TestReviewIsLive(t *testing.T) {
 	write(path, "main.go", body(with(map[int]string{50: "line 50 LIVE-50", 55: "line 55 HELD-55"}), []string{"TOP-1", "TOP-2", "TOP-3"}))
 	held := time.Now().Add(time.Second)
 	for time.Now().Before(held) {
-		// HELD-55 is below the screen, so the header's counts say whether
-		// it landed.
 		if s := term.Screen(); !screenHas(s, "+9 -5") || !screenHas(s, "esc drop") {
 			t.Fatalf("ASSERTION: a change landed while a note was typed\n%s", term.Snapshot())
 		}

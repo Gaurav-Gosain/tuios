@@ -15,22 +15,6 @@ import (
 	"tuios.dev/shot"
 )
 
-// The review overlay, end to end through the binary a person runs: a fan of
-// two fake agents in a throwaway repository, a client attached to one of
-// them, and the keys a person presses. Nothing here touches any repository
-// but the one fanFixture makes.
-
-// reviewFan starts a fan of two fake agents named try/NAME, waits for both
-// prompts to be typed, and changes README in the second attempt during its
-// agent's turn. It returns the second attempt's session.
-//
-// The change has to land inside the turn. A turn's checkpoint is taken when
-// it ends, and a line made after the last checkpoint is the agent's only
-// while the agent works, the person's otherwise. The fake's turn lasts a
-// second, so on a slow runner README was written after that checkpoint, the
-// line was the person's, and the note went to the person. So the fake's turn
-// is held open (fanTurnGate) from before the fan starts until README is
-// written.
 func reviewFan(t *testing.T, base, repo, name string) string {
 	t.Helper()
 	gate := fanTurnGate(base)
@@ -48,8 +32,6 @@ func reviewFan(t *testing.T, base, repo, name string) string {
 	return second
 }
 
-// reviewFanAt starts the fan reviewFan does and returns the second attempt's
-// session and its worktree, changing nothing in it.
 func reviewFanAt(t *testing.T, base, repo, name string) (string, string) {
 	t.Helper()
 	if out, err := tuiosCLI(t, base, "new", "plain", "--detach"); err != nil {
@@ -83,10 +65,6 @@ func reviewFanAt(t *testing.T, base, repo, name string) (string, string) {
 	return second, path
 }
 
-// sendKeys presses keys one after another, each in a write of its own. A
-// lone esc waits insertGuard before the next key, so the next key is not
-// read with it as alt and that key. No other key waits: tuios reads the keys
-// in order, and a test that needs a key's effect waits for it on the screen.
 func sendKeys(t *testing.T, term *tuitest.Terminal, keys ...any) {
 	t.Helper()
 	for _, k := range keys {
@@ -99,8 +77,6 @@ func sendKeys(t *testing.T, term *tuitest.Terminal, keys ...any) {
 	}
 }
 
-// loneEsc reports whether k sends a bare esc, the one key whose meaning
-// depends on what follows it.
 func loneEsc(k any) bool {
 	switch v := k.(type) {
 	case tuitest.Key:
@@ -111,7 +87,6 @@ func loneEsc(k any) bool {
 	return false
 }
 
-// waitScreen waits for every marker to be on screen.
 func waitScreen(t *testing.T, term *tuitest.Terminal, what string, markers ...string) {
 	t.Helper()
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
@@ -149,7 +124,6 @@ func TestReviewOverlayNotesSendCompareAndKeep(t *testing.T) {
 	waitScreen(t, term, "the review never opened", "Review", "1 file", "vs main", "M README", "retry three times", "c note")
 	saveFrame(t, term, "review-overlay-120x40")
 
-	// The cursor starts on the hunk; two rows down is the added line.
 	sendKeys(t, term, "j", "j", "c")
 	waitScreen(t, term, "c did not open the note line", "save", "drop")
 	if err := term.SendKeys("say why three"); err != nil {
@@ -190,7 +164,6 @@ func TestReviewOverlayNotesSendCompareAndKeep(t *testing.T) {
 	}
 	waitScreen(t, term, "the notes never read as sent", "sent ")
 
-	// The compare view.
 	sendKeys(t, term, "w")
 	waitScreen(t, term, "the compare view never showed both attempts", "Compare  try/ov in repo, 2 attempts", other+" ", session, "not run")
 	waitScreen(t, term, "the compare view never counted the change", "+1 -0")
@@ -210,7 +183,6 @@ func TestReviewOverlayNotesSendCompareAndKeep(t *testing.T) {
 	}
 	saveFrame(t, term, "review-compare-verified")
 
-	// The cursor is on the attempt the review came from, the one kept.
 	sendKeys(t, term, "K")
 	waitScreen(t, term, "K did not ask", "Keep "+session+" and remove "+other+"?")
 	sendKeys(t, term, "y")
@@ -436,7 +408,6 @@ func TestReviewWrappedNoteIsOneStop(t *testing.T) {
 		}
 	}
 
-	// The hunk header, the context line, then the note on it.
 	sendKeys(t, term, "j", "j")
 	waitMark("j onto the note", func() int { return rowOf("firstword") })
 	saveArtifact(t, term, dir, "note-selected")
@@ -506,8 +477,6 @@ func TestReviewFooterKeepsItsRightMargin(t *testing.T) {
 	waitScreen(t, term, "s did not switch to the split view", "s unified", "esc close")
 	saveArtifact(t, term, artifactDir(t), "review-split-footer")
 	s := term.Screen()
-	// The last hint is esc close, and at least one cell of margin is left
-	// before the frame. How many more depends on which hints fit.
 	line := strings.TrimSuffix(strings.TrimRight(s.Line(rowWith(s, "esc close")), " "), "│")
 	if !strings.HasSuffix(strings.TrimRight(line, " "), "esc close") || !strings.HasSuffix(line, " ") {
 		t.Fatalf("the footer does not end in a cell of margin before the frame: %q\n%s", line, term.Snapshot())
@@ -730,8 +699,6 @@ func TestReviewFileKeysFollowTheirBindings(t *testing.T) {
 	saveFrame(t, term, "review-empty-opens-on-files")
 	sendKeys(t, term, tuitest.Esc)
 
-	// [review] scope = "uncommitted" (#1472): README is committed in the
-	// worktree and ZETA is not. A review opens on ZETA alone, and u shows both.
 	if err := os.WriteFile(filepath.Join(path, "README"), []byte("hello\nretry three times\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -761,8 +728,6 @@ func TestReviewFileKeysFollowTheirBindings(t *testing.T) {
 	}
 	sendKeys(t, term, tuitest.Esc)
 
-	// The frames: a fresh client at truecolor and at 16 colours reads the
-	// setting from config.toml, which set-config wrote.
 	for _, d := range chromeDepths {
 		if d.name == "256" {
 			continue
@@ -779,8 +744,6 @@ func TestReviewFileKeysFollowTheirBindings(t *testing.T) {
 		sendKeys(t, c, tuitest.Esc)
 	}
 
-	// u, the base line and r keep the side that has the keys. ZETA is
-	// committed, so the uncommitted scope is empty.
 	testutil.Git(t, path, "add", "ZETA")
 	testutil.Git(t, path, "commit", "-q", "-m", "zeta")
 	sendKeys(t, term, tuitest.Ctrl('b'), "v")
@@ -868,8 +831,6 @@ func TestReviewOverlayStagesAHunk(t *testing.T) {
 	testutil.Git(t, repo, "add", "list.txt")
 	testutil.Git(t, repo, "commit", "-q", "-m", "list")
 
-	// Hunk 1 adds a line after line 01, hunk 2 changes line 15 and hunk 3
-	// changes line 28.
 	changed := slices.Clone(lines)
 	changed[14] = "LINE 15"
 	changed[27] = "LINE 28"
@@ -885,8 +846,6 @@ func TestReviewOverlayStagesAHunk(t *testing.T) {
 			t.Logf("save the cached diffs: %v", err)
 		}
 	})
-	// cached waits for git diff --cached to hold exactly want, its added and
-	// removed lines in order, and checks the working file kept its bytes.
 	cached := func(step string, want ...string) {
 		t.Helper()
 		var got []string
@@ -913,8 +872,6 @@ func TestReviewOverlayStagesAHunk(t *testing.T) {
 		}
 	}
 	var term *tuitest.Terminal
-	// marks waits for the hunk headers that say staged to be exactly want,
-	// each named by the start of its old side.
 	marks := func(step string, want ...string) {
 		t.Helper()
 		if err := term.WaitFor(func(s tuitest.Screen) bool {
@@ -943,7 +900,6 @@ func TestReviewOverlayStagesAHunk(t *testing.T) {
 	waitScreen(t, term, "the review never opened", "Review", "list.txt", "LINE 15", "a stage")
 	cached("before any key")
 
-	// The cursor starts on the first hunk. ] moves to the middle one.
 	sendKeys(t, term, "]", "a")
 	marks("a on the middle hunk", "-12,")
 	waitScreen(t, term, "the stage was not reported", "Hunk staged", "d unstage", "z undo")
@@ -973,9 +929,6 @@ func TestReviewOverlayStagesAHunk(t *testing.T) {
 	marks("D on the file")
 	cached("D on the file")
 
-	// Stage the last hunk, then change one more of its lines in the working
-	// file: after r the hunk is partly staged, and d takes the staged part
-	// out again.
 	sendKeys(t, term, "]", "a")
 	marks("a on the last hunk", "-25,")
 	cached("a on the last hunk", "-line 28", "+LINE 28")

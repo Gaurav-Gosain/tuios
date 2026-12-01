@@ -47,5 +47,4 @@ func TestLauncherSaysWhenTheScanFoundNothing(t *testing.T) {
 	}
 }
 
-// launcherNothingFound is what the launcher says once a scan found nothing.
 const launcherNothingFound = "No programs found on PATH."

@@ -128,7 +128,6 @@ func TestHeadlessKeymapActions(t *testing.T) {
 	run("last_pane", true)
 	step("last_pane goes back to the first window", func(l list) bool { return name(l, l.Focused) == a })
 
-	// a is focused on workspace 1 with b and c.
 	run("break_pane", true)
 	step("break_pane moves the focused window to the first empty workspace and follows", func(l list) bool {
 		return where(l, a).Workspace == 2 && l.Current == 2
@@ -136,9 +135,6 @@ func TestHeadlessKeymapActions(t *testing.T) {
 	if out, err := tuiosCLI(t, base, "run-command", "-s", sess, "SwitchWorkspace", "1"); err != nil {
 		t.Fatalf("SwitchWorkspace 1: %v\n%s", err, out)
 	}
-	// Workspace 1 has no focus recorded since a left it: the switch takes
-	// its first pane, as the TUI does, and leaves none on a window out of
-	// view.
 	step("SwitchWorkspace 1 focuses a pane of workspace 1", func(l list) bool {
 		return l.Current == 1 && where(l, name(l, l.Focused)).Workspace == 1
 	})
@@ -156,8 +152,6 @@ func TestHeadlessKeymapActions(t *testing.T) {
 	})
 	run("move_and_follow_3", true)
 	step("move_and_follow_3 moves the focused window off the others' workspace and follows it", func(l list) bool {
-		// Workspace 1 empties, and the daemon numbers workspaces with no
-		// gap, so the window lands on 2, below the 3 asked for.
 		return where(l, y).Workspace == l.Current && name(l, l.Focused) == y &&
 			where(l, a).Workspace != l.Current && where(l, x).Workspace != l.Current
 	})

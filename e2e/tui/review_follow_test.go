@@ -50,7 +50,6 @@ func TestReviewFollowsTheAgent(t *testing.T) {
 	if out, err := tuiosCLIIn(t, base, repo, "new", "agent", "--detach"); err != nil {
 		t.Fatalf("new session in the repository: %v: %s", err, out)
 	}
-	// The person's change, before the agent's turn starts.
 	lines[10] = "line 10 FIRST"
 	write()
 	if out, err := tuiosCLI(t, base, "set-agent-state", "working", "-s", "agent", "--harness", "claude-code"); err != nil {
@@ -60,7 +59,6 @@ func TestReviewFollowsTheAgent(t *testing.T) {
 	const rows = 40
 	term := attachIn(t, base, "agent", startOpts{cols: 140, rows: rows})
 	sendKeys(t, term, tuitest.Ctrl('b'), "v")
-	// No key from here on.
 	waitScreen(t, term, "the review never opened following the agent", "FIRST", "following claude-code")
 	art := artifactDir(t)
 	frame := func(name string) {
@@ -84,13 +82,11 @@ func TestReviewFollowsTheAgent(t *testing.T) {
 		return false
 	}
 
-	// The agent writes far down the file: the cursor follows.
 	lines[150] = "line 150 FOLLOWED"
 	write()
 	until("the cursor never followed to the new hunk", func(s tuitest.Screen) bool { return cursorHeaderAbove(s, "FOLLOWED") })
 	frame("1-followed")
 
-	// A wheel turn stops following.
 	diffX := 60
 	wheelAt(t, term, diffX, 10, tuitest.MouseWheelUp, 1)
 	until("the wheel never turned follow off", func(s tuitest.Screen) bool {
@@ -98,7 +94,6 @@ func TestReviewFollowsTheAgent(t *testing.T) {
 	})
 	before := term.Screen().Line(10)
 
-	// The next hunk is counted, and takes nothing.
 	lines[190] = "line 190 COUNTED"
 	write()
 	until("the header never counted the new hunk", func(s tuitest.Screen) bool { return screenHas(s, "1 new hunk ]") })
@@ -107,7 +102,6 @@ func TestReviewFollowsTheAgent(t *testing.T) {
 	}
 	frame("2-counted")
 
-	// A click on the count goes to it.
 	row, col := findText(t, term, "1 new hunk ]")
 	leftClick(t, term, col, row)
 	until("a click on the count never went to the new hunk", func(s tuitest.Screen) bool {
@@ -115,7 +109,6 @@ func TestReviewFollowsTheAgent(t *testing.T) {
 	})
 	frame("3-went-to-new")
 
-	// The footer's f follows again.
 	footer := rows - 2
 	var x int
 	until("the footer never offered f follow", func(s tuitest.Screen) bool {

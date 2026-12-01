@@ -14,8 +14,6 @@ import (
 	"time"
 )
 
-// farEcho is a TCP server on 127.0.0.1 that answers each line with "far:"
-// and the line. It stands for a program that listens on build.
 func farEcho(t *testing.T) int {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -37,16 +35,13 @@ func farEcho(t *testing.T) int {
 						return
 					}
 				}
-				_ = sc.Err() // a closed connection ends the loop, which is fine
+				_ = sc.Err()
 			}()
 		}
 	}()
 	return ln.Addr().(*net.TCPAddr).Port
 }
 
-// farSink is a TCP server on 127.0.0.1 that reads until its client shuts
-// its write side, then answers "got N" with the byte count and closes. It is
-// the shape of a client that half-closes (nc -N, printf | nc).
 func farSink(t *testing.T) int {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -70,8 +65,6 @@ func farSink(t *testing.T) int {
 	return ln.Addr().(*net.TCPAddr).Port
 }
 
-// startForward runs tuios forward and returns the process and the local
-// address it prints first.
 func startForward(t *testing.T, base string, env []string, args ...string) (*exec.Cmd, string) {
 	t.Helper()
 	cmd := exec.Command(tuiosBin, append([]string{"forward"}, args...)...)
@@ -120,7 +113,6 @@ func startForward(t *testing.T, base string, env []string, args ...string) (*exe
 	return cmd, addr
 }
 
-// askThrough sends one line to addr and returns the answer line.
 func askThrough(t *testing.T, addr, line string) string {
 	t.Helper()
 	c, err := net.DialTimeout("tcp", addr, 5*time.Second)
@@ -139,8 +131,6 @@ func askThrough(t *testing.T, addr, line string) string {
 	return strings.TrimSpace(got)
 }
 
-// listenAddrsOf is every TCP address in LISTEN that the process pid holds,
-// from /proc/net/tcp and tcp6 matched to the inodes in /proc/PID/fd.
 func listenAddrsOf(t *testing.T, pid int) []string {
 	t.Helper()
 	inodes := map[string]bool{}
@@ -156,7 +146,7 @@ func listenAddrsOf(t *testing.T, pid int) []string {
 		data, _ := os.ReadFile(table)
 		for _, line := range strings.Split(string(data), "\n")[1:] {
 			f := strings.Fields(line)
-			if len(f) > 9 && f[3] == "0A" && inodes[f[9]] { // 0A is LISTEN
+			if len(f) > 9 && f[3] == "0A" && inodes[f[9]] {
 				out = append(out, f[1])
 			}
 		}
@@ -217,8 +207,6 @@ func TestForwardReachesAPortOnAHost(t *testing.T) {
 	t.Run("through build", func(t *testing.T) {
 		log := filepath.Join(xdgDir(remote, "XDG_STATE_HOME"), "tuios", "daemon.log")
 		want := "connected to port " + strconv.Itoa(port) + " on this machine"
-		// One line for the check tuios forward makes at its start, and one
-		// for each connection of the bytes subtest.
 		waitUntil(t, "build's daemon logs each connection", 10*time.Second, func() (bool, string) {
 			data, _ := os.ReadFile(log)
 			n := strings.Count(string(data), want)
@@ -337,7 +325,7 @@ func TestForwardToAnOlderHost(t *testing.T) {
 	base := t.TempDir()
 	remote := remoteMachine(t)
 	ssh := writeFakeSSHTo(t, base, remote)
-	writeOneHostConfig(t, base, old) // the link's far side runs the old build
+	writeOneHostConfig(t, base, old)
 	env := []string{"TUIOS_SSH=" + ssh}
 	killDaemon(t, remote)
 	farStart := exec.Command(old, "new", "far", "--detach")
@@ -365,8 +353,6 @@ func TestForwardToAnOlderHost(t *testing.T) {
 		t.Fatalf("ASSERTION: the error is not a plain message that names the host: %q", errs)
 	}
 
-	// v0.12.1 has no exec verb either, so the listing proves the link: the
-	// far session must still be listed through it.
 	out, errs2, code2 := runSplit(t, base, env, "ls", "--host", "build")
 	if code2 != 0 || !strings.Contains(out, "far") {
 		dumpLinkLogs(t, base, remote)

@@ -12,15 +12,6 @@ import (
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
-// The scrolling strip as daemon state (notes: strip-ops-plan.md). A TUI used
-// to send its whole columns in every state push, and the later push won, so
-// a strip change the daemon made (the arrange verb's scroll ops, which guios
-// uses) was undone by the next push of a TUI built on the old columns. The
-// columns now travel as an op of their own, MsgScrollColumns, and a push
-// never moves them while every attached TUI sends that op.
-
-// stripSession is a scrolling session of n one-pane columns with two TUI
-// clients of one size, the focus on the first column.
 func stripSession(t *testing.T, name string, n int) (string, *tuitest.Terminal, *tuitest.Terminal) {
 	t.Helper()
 	base, a, b := daSession(t, name, n)
@@ -32,8 +23,6 @@ func stripSession(t *testing.T, name string, n int) (string, *tuitest.Terminal, 
 	return base, a, b
 }
 
-// stripCols reads the strip's column count once it holds still, and checks
-// every pane of the session is in it once.
 func stripCols(t *testing.T, base, sess string, panes int) (int, string) {
 	t.Helper()
 	var last string
@@ -115,8 +104,6 @@ func TestStripChangeByTheDaemonRacesATUIPush(t *testing.T) {
 	const name = "strip-s4b"
 	base, a, _ := stripSession(t, name, 4)
 	var log strings.Builder
-	// The op names the first column's pane, so where the focus cycle moves
-	// the focus does not change what it acts on.
 	race := func(op string) {
 		t.Helper()
 		st, _ := daReadStrip(t, base, name)
@@ -189,7 +176,6 @@ func TestTwoStripChangesByTheDaemonAtOnce(t *testing.T) {
 		if n != 4 {
 			t.Fatalf("round %d: two scroll.consume at once left %d columns, want 4: a change was lost: %s\n%s", round, n, sj, log.String())
 		}
-		// Back to six: expel the first column's panes below its top one.
 		for range 2 {
 			st, _ := daReadStrip(t, base, name)
 			col := st.Scroll.Columns[0].Windows
@@ -293,11 +279,6 @@ func TestPanesComeAndGoInTheStrip(t *testing.T) {
 	}
 }
 
-// stripPushes makes each client push (a focus cycle) and checks the strip
-// holds as it was and both clients draw the same. requireOneLayout compares
-// the rectangles each client pushes, which in the scrolling layout depend on
-// where the focus cycle left the strip scrolled, so the strip is compared
-// instead.
 func stripPushes(t *testing.T, base, sess string, a, b *tuitest.Terminal, panes int, what string) {
 	t.Helper()
 	_, before := stripCols(t, base, sess, panes)
@@ -365,7 +346,6 @@ func TestAStripChangeFromTheDaemonSlides(t *testing.T) {
 		env: []string{"TUIOS_RENDER_TRACE=" + trace}})
 	killDaemon(t, base)
 	waitBoot(t, term)
-	// A session started this way has no pane until the first one opens.
 	for range 3 {
 		newWindow(t, term)
 	}
@@ -553,8 +533,6 @@ func TestADaemonRotateSlides(t *testing.T) {
 	if out, err := tuiosCLI(t, base, "call", "arrange", `{"session":"`+name+`","op":"rotate"}`); err != nil {
 		t.Fatalf("arrange rotate: %v: %s", err, out)
 	}
-	// The screen can hold still before the state with the new tree lands,
-	// so the trace is read until the second pane stands under the first.
 	short := second[:8]
 	var frames []traceFrame
 	deadline := time.Now().Add(uiTimeout)

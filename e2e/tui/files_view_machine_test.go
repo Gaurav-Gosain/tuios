@@ -53,33 +53,27 @@ func TestFilesViewMachinePicker(t *testing.T) {
 	waitBoot(t, term)
 	waitForHostListing(t, base, func(s string) bool { return containsAll(s, "build", "up") }, "the daemon never reported build up")
 	newWindow(t, term)
-	// The side shows ~/project, which build does not have, so the side
-	// falls back to build's home folder.
 	enterTerminalMode(t, term)
 	runInShell(t, term, "cd ~/project && clear && printf '\\033]7;file://%s\\033\\\\%s\\n' \"$PWD\" lis\"\"ted", "listed", uiTimeout)
 	sendKeys(t, term, tuitest.Ctrl('b'), "f")
 	railLists(t, term, "Ctrl+B f did not open the view on its list", []string{"this machine"}, []string{"Search files"})
 
-	// A click on the machine row opens the picker.
 	clickOnText(t, term, "this machine")
 	railLists(t, term, "a click on the machine row did not open the machine picker",
 		[]string{"Show this side on", "build", "linked", "Add with ssh", "devbox"}, []string{"example"})
 	copiesFrame(t, term, "files-machine-picker")
 
-	// Typing filters, and enter shows the machine on the side.
 	sendKeys(t, term, "bui", tuitest.Enter)
 	railLists(t, term, "the side did not show build's home folder",
 		[]string{"build", "far-only.txt"}, []string{"Show this side on", "this machine"})
 	copiesFrame(t, term, "files-machine-build")
 
-	// M opens it too, and esc leaves the side as it is.
 	sendKeys(t, term, "M")
 	railLists(t, term, "M did not open the machine picker", []string{"Show this side on", "devbox"}, nil)
 	sendKeys(t, term, tuitest.Esc)
 	railLists(t, term, "esc did not close the machine picker", []string{"far-only.txt"}, []string{"Show this side on"})
 }
 
-// clickOnText clicks the first cell of the first place text is on screen.
 func clickOnText(t *testing.T, term *tuitest.Terminal, text string) {
 	t.Helper()
 	s := term.Screen()

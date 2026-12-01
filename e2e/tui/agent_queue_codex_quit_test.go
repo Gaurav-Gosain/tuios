@@ -45,7 +45,6 @@ func TestQueuedMessageReachesAShellCodexLeft(t *testing.T) {
 	cli("set working", "set-agent-state", "-s", sess, "working", "--harness", "codex")
 	cli("set idle", "set-agent-state", "-s", sess, "idle", "--harness", "codex")
 
-	// Codex runs, with a draft in its box: the entry waits.
 	enterTerminalMode(t, term)
 	const draft, queued = "half a thought", "queued-after-codex-quit-5c1a"
 	if err := term.Type(draft); err != nil {
@@ -62,8 +61,6 @@ func TestQueuedMessageReachesAShellCodexLeft(t *testing.T) {
 		return held(), term.Snapshot()
 	})
 
-	// Codex quits. Its last frame, draft and all, stays above the shell's
-	// prompt, and the pane still says codex.
 	if err := term.SendKeys(tuitest.Ctrl('c')); err != nil {
 		t.Fatal(err)
 	}

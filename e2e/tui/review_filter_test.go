@@ -72,9 +72,6 @@ func TestReviewFiltersByAuthor(t *testing.T) {
 	turn := func(window, harness string, edit func()) {
 		t.Helper()
 		cli("set-agent-state", "working", "-s", "agent", "-w", window, "--harness", harness)
-		// These panes have no transcript, so nothing can tell an edit that
-		// raced the turn start's snapshot from the person's: the test waits
-		// for the snapshot. TestReviewAsksTheAgentsOwnEdits covers the race.
 		waitUntil(t, fmt.Sprintf("turn start %d is looked at", turns+1), uiTimeout, func() (bool, string) {
 			b, _ := os.ReadFile(daemonLog)
 			return strings.Count(string(b), "Turn start of window") > turns, string(b)
@@ -100,7 +97,6 @@ func TestReviewFiltersByAuthor(t *testing.T) {
 		files["b.go"][11] = "b.go B-CODEX-2"
 		write("b.go")
 	})
-	// The person's lines, between the turns: one next to Codex's, one alone.
 	files["b.go"][13] = "b.go B-YOU-NEAR"
 	files["b.go"][45] = "b.go B-YOU-FAR"
 	write("b.go")
@@ -108,7 +104,6 @@ func TestReviewFiltersByAuthor(t *testing.T) {
 	const rows = 50
 	term := attachIn(t, base, "agent", startOpts{cols: 150, rows: rows})
 	sendKeys(t, term, tuitest.Ctrl('b'), "v")
-	// No key from here on.
 	waitScreen(t, term, "the review never named the authors", "A-CLAUDE", "claude-code · turn 1")
 	art := artifactDir(t)
 	frame := func(name string) {
@@ -123,7 +118,6 @@ func TestReviewFiltersByAuthor(t *testing.T) {
 		}
 	}
 
-	// b.go, then Codex's name on its hunk.
 	row, col := findText(t, term, "b.go")
 	leftClick(t, term, col, row)
 	until("b.go never opened", func(s tuitest.Screen) bool { return screenHas(s, "B-CODEX-1") && screenHas(s, "B-YOU-FAR") })
@@ -138,14 +132,12 @@ func TestReviewFiltersByAuthor(t *testing.T) {
 	})
 	frame("2-codex-only")
 
-	// What is hidden, clicked: everyone again.
 	row, col = findText(t, term, "claude-code, you hidden")
 	leftClick(t, term, col, row)
 	until("a click on what is hidden never showed everyone", func(s tuitest.Screen) bool {
 		return !screenHas(s, "showing") && screenHas(s, "B-YOU-FAR") && screenHas(s, "a.go")
 	})
 
-	// The @ hint, then Claude Code in the menu.
 	footer := rows - 2
 	var x int
 	until("the footer never offered @ who", func(s tuitest.Screen) bool {

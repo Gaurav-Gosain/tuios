@@ -76,7 +76,6 @@ func TestReviewWithTheMouseOnly(t *testing.T) {
 	const cols, rows = 140, 36
 	term := attachIn(t, base, session, startOpts{cols: cols, rows: rows})
 	sendKeys(t, term, tuitest.Ctrl('b'), "v")
-	// No key from here on.
 	waitScreen(t, term, "the review never opened", "Review", "f00.txt", "FILE-00")
 	art := artifactDir(t)
 	frame := func(name string) {
@@ -93,7 +92,6 @@ func TestReviewWithTheMouseOnly(t *testing.T) {
 			t.Fatalf("ASSERTION: %s: %v\n%s", what, err, term.Snapshot())
 		}
 	}
-	// ruleCol is the column of the rule between the list and the diff.
 	ruleCol := func(s tuitest.Screen) int {
 		line := []rune(s.Line(paneTop + 5))
 		for x := 2; x < len(line)-2; x++ {
@@ -116,7 +114,6 @@ func TestReviewWithTheMouseOnly(t *testing.T) {
 	listTop := func(s tuitest.Screen) string { return part(s, paneTop, 0, rule) }
 	diffTop := func(s tuitest.Screen) string { return part(s, paneTop, rule+1, cols) }
 
-	// The wheel over the list scrolls the list, and leaves the diff.
 	diffBefore := diffTop(s)
 	wheelAt(t, term, listX, paneTop+5, tuitest.MouseWheelDown, 4)
 	until("the wheel over the list never scrolled it to f12.txt", func(s tuitest.Screen) bool {
@@ -127,13 +124,11 @@ func TestReviewWithTheMouseOnly(t *testing.T) {
 	}
 	frame("2-list-wheel")
 
-	// A click on the last file opens it.
 	row, col := findText(t, term, "main.go")
 	leftClick(t, term, col, row)
 	waitScreen(t, term, "a click on main.go never opened it", "CHANGED-FIRST")
 	frame("3-file-click")
 
-	// The wheel over the diff scrolls the diff, and leaves the list.
 	s = term.Screen()
 	listBefore, diffBefore := listTop(s), diffTop(s)
 	wheelAt(t, term, diffX+10, paneTop+5, tuitest.MouseWheelDown, 2)
@@ -143,7 +138,6 @@ func TestReviewWithTheMouseOnly(t *testing.T) {
 	}
 	frame("4-diff-wheel")
 
-	// The scroll bar, in the column inside the right edge, drags to the end.
 	barX := cols - 2
 	thumb := func(s tuitest.Screen) (top, bottom int) {
 		top, bottom = -1, -1
@@ -171,7 +165,6 @@ func TestReviewWithTheMouseOnly(t *testing.T) {
 	mouseDrag(t, term, barX, bottom, barX, paneTop, tuitest.MouseLeft, 0)
 	until("a drag of the scroll bar never came back to the start", func(s tuitest.Screen) bool { return screenHas(s, "CHANGED-FIRST") })
 
-	// A click on the first hunk's header folds it, and a second unfolds it.
 	row, col = findText(t, term, "@@ -")
 	leftClick(t, term, col, row)
 	until("a click on the hunk header never folded it", func(s tuitest.Screen) bool {
@@ -184,12 +177,10 @@ func TestReviewWithTheMouseOnly(t *testing.T) {
 		return !screenHas(s, "lines folded") && screenHas(s, "CHANGED-FIRST")
 	})
 
-	// A drag on the rule moves it.
 	mouseDrag(t, term, rule, paneTop+8, rule+12, paneTop+8, tuitest.MouseLeft, 0)
 	until("a drag on the rule never moved it 12 columns", func(s tuitest.Screen) bool { return ruleCol(s) == rule+12 })
 	frame("7-rule-drag")
 
-	// The footer's hints are buttons.
 	hint := func(text string) {
 		t.Helper()
 		var x int

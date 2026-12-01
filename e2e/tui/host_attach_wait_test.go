@@ -64,8 +64,6 @@ func TestAttachOnAHostSaysWhatItWaitsFor(t *testing.T) {
 		if err := term.WaitForText(status, uiTimeout); err != nil {
 			t.Fatalf("ASSERTION: the terminal did not say it waits for the link: %v\n%s", err, term.Snapshot())
 		}
-		// This machine's daemon gives the link 15 seconds and then refuses
-		// the connection. The wait is that budget and room.
 		if err := term.WaitFor(func(s tuitest.Screen) bool {
 			text := s.Text()
 			return strings.Contains(text, "The link to build did not come up in 15 seconds.") && strings.Contains(text, "tuios hosts")

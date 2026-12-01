@@ -58,8 +58,6 @@ func TestReviewRevertsAHunk(t *testing.T) {
 	testutil.Git(t, repo, "add", "a.go")
 	testutil.Git(t, repo, "commit", "-q", "-m", "a")
 
-	// The editor o opens: a script named vi, so it is given +line, that
-	// prints what it was given.
 	bin := t.TempDir()
 	editor := filepath.Join(bin, "vi")
 	if err := os.WriteFile(editor, []byte("#!/bin/sh\necho EDITOR-GOT \"$@\"\nexec sleep 60\n"), 0o755); err != nil {
@@ -77,8 +75,6 @@ func TestReviewRevertsAHunk(t *testing.T) {
 	}
 	daemonLog := filepath.Join(xdgDir(base, "XDG_STATE_HOME"), "tuios", "daemon.log")
 	cli("set-agent-state", "working", "-s", "agent", "-w", "0", "--harness", "claude-code")
-	// The pane has no transcript, so nothing could tell an edit that raced
-	// the turn start's snapshot from the person's: the test waits for it.
 	waitUntil(t, "the turn start is looked at", uiTimeout, func() (bool, string) {
 		b, _ := os.ReadFile(daemonLog)
 		return strings.Contains(string(b), "Turn start of window"), string(b)
@@ -107,7 +103,6 @@ func TestReviewRevertsAHunk(t *testing.T) {
 	const rows = 40
 	term := attachIn(t, base, "agent", startOpts{cols: 140, rows: rows, env: []string{"EDITOR=" + editor, "VISUAL="}})
 	sendKeys(t, term, tuitest.Ctrl('b'), "v")
-	// No key from here on.
 	waitScreen(t, term, "the review never named the author", "A-CLAUDE", "claude-code · turn 1")
 	art := artifactDir(t)
 	frame := func(name string) {
@@ -122,7 +117,6 @@ func TestReviewRevertsAHunk(t *testing.T) {
 		}
 	}
 	footer := rows - 2
-	// hint clicks the footer's hint that starts with words.
 	hint := func(words string) {
 		t.Helper()
 		var x int
@@ -142,7 +136,6 @@ func TestReviewRevertsAHunk(t *testing.T) {
 		leftClick(t, term, col, row)
 	}
 
-	// Claude Code's hunk: reverted at once, in the file only.
 	onLine("A-CLAUDE")
 	hint("X revert")
 	until("the revert never marked where the hunk was", func(s tuitest.Screen) bool {
@@ -151,14 +144,12 @@ func TestReviewRevertsAHunk(t *testing.T) {
 	waitUntil(t, "A-CLAUDE leaves a.go, and A-YOU stays", uiTimeout, onDisk("A-YOU", "A-CLAUDE"))
 	frame("1-reverted")
 
-	// z puts it back.
 	hint("z undo revert")
 	waitUntil(t, "A-CLAUDE is back in a.go", uiTimeout, onDisk("A-CLAUDE", ""))
 	until("the diff never showed A-CLAUDE again", func(s tuitest.Screen) bool {
 		return screenHas(s, "A-CLAUDE") && screenHas(s, "The hunk is back in the file") && !screenHas(s, "Reverted 1 line")
 	})
 
-	// The person's own line: asked first.
 	onLine("A-YOU")
 	hint("X revert")
 	until("X on the person's line never asked", func(s tuitest.Screen) bool {
@@ -177,7 +168,6 @@ func TestReviewRevertsAHunk(t *testing.T) {
 		return screenHas(s, "Reverted. z puts it back") && screenHas(s, "Reverted 1 line at line 45.")
 	})
 
-	// While Claude Code works, X on its hunk is refused.
 	cli("set-agent-state", "working", "-s", "agent", "-w", "0", "--harness", "claude-code")
 	onLine("A-CLAUDE")
 	hint("X revert")
@@ -188,8 +178,6 @@ func TestReviewRevertsAHunk(t *testing.T) {
 	if ok, s := onDisk("A-CLAUDE", "")(); !ok {
 		t.Fatalf("ASSERTION: the refused revert wrote a.go:\n%s", s)
 	}
-	// The daemon refuses it too, for a client that did not yet know the
-	// agent works.
 	out, err := tuiosCLI(t, base, "call", "review-diff", `{"session":"agent","window":"0","paths":["a.go"]}`)
 	var diff struct {
 		Files []review.File `json:"files"`
@@ -216,14 +204,12 @@ func TestReviewRevertsAHunk(t *testing.T) {
 	if ok, s := onDisk("A-CLAUDE", "")(); !ok {
 		t.Fatalf("ASSERTION: the daemon's refused revert wrote a.go:\n%s", s)
 	}
-	// A hunk not as the caller read it is refused before anything else.
 	params, _ = json.Marshal(map[string]any{"action": "revert", "session": "agent", "window": "0", "path": "a.go", "hunk": claude.Header, "sum": "0000000000000000"})
 	out, _ = tuiosCLI(t, base, "call", "review-revert", string(params))
 	if !strings.Contains(out, "hunk_changed") {
 		t.Fatalf("ASSERTION: the daemon took a hunk whose lines differ from the ones read:\n%s", out)
 	}
 
-	// o opens a.go in an editor pane at the cursor's line.
 	hint("o open")
 	until("o never opened the editor at line 10", func(s tuitest.Screen) bool {
 		return screenHas(s, "EDITOR-GOT +10 ") && screenHas(s, "a.go")

@@ -12,15 +12,6 @@ import (
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
-// Parity gap 1, step 4, batch A: the keymap actions that are an op on
-// session state (select_window_N, last_pane, send_to_workspace_N,
-// move_and_follow_N, break_pane, close_workspace, move_workspace_left and
-// right, minimize_window, restore_all; not last_pane) run in the daemon even with a TUI
-// attached. Before, run-command routed them to the TUI, which changed its
-// own copy and pushed it, the third class of issue #162: the daemon owned
-// the field for run-command callers while a push still owned it for keys.
-
-// daState is the part of list-windows the batch reads.
 type daState struct {
 	Current int    `json:"current_workspace"`
 	Focused string `json:"focused_window_id"`
@@ -62,7 +53,6 @@ func (s daState) has(id string) (int, bool) {
 	return 0, false
 }
 
-// daRun runs action by run-command and returns whether a client ran it.
 func daRun(t *testing.T, base, sess, action string) (routed bool) {
 	t.Helper()
 	params, _ := json.Marshal(map[string]any{"session": sess, "command": action})
@@ -133,16 +123,12 @@ func TestDaemonActionRunsOnceWithATUIAttached(t *testing.T) {
 		return ws == 2 && s.Current == 1
 	})
 	waitWindowCount(t, term, 1, "the TUI after send_to_workspace_2")
-	// Workspace 1 empties, and the daemon numbers workspaces with no gap, so
-	// the one both panes are on is 1 again.
 	step("move_and_follow_2", "the first pane joined the second and the view followed", func(s daState) bool {
 		ws, _ := s.win(first)
 		ws2, _ := s.win(second)
 		return ws == ws2 && s.Current == ws && s.Focused == first
 	})
 	waitWindowCount(t, term, 2, "the TUI on workspace 2")
-	// last_pane stays the TUI's: it goes back across workspaces from the
-	// TUI's own record. See daemon_actions.go.
 	if !daRun(t, base, sess, "last_pane") {
 		t.Fatalf("last_pane answered routed false; it stays the TUI's")
 	}
@@ -248,9 +234,6 @@ func TestDaemonActionFromAPaneKeepsItsGrants(t *testing.T) {
 	}
 	for i, action := range []string{"select_window_1", "send_to_workspace_2"} {
 		outFile, done := filepath.Join(base, fmt.Sprint("t6-", i)), filepath.Join(base, fmt.Sprint("t6-", i, ".done"))
-		// admin lets the pane call run-command and does not imply respond,
-		// so only the respond check stands between the action and the
-		// client.
 		line := fmt.Sprintf("%s call run-command '{\"session\":\"%s\",\"command\":\"%s\"}' > %s 2>&1; echo done > %s\n", tuiosBin, sess, action, outFile, done)
 		if out, err := tuiosCLI(t, base, "send-text", "-s", sess, "-w", reader, line); err != nil {
 			t.Fatalf("send-text: %v: %s", err, out)
@@ -279,12 +262,8 @@ func TestDaemonActionFromAPaneKeepsItsGrants(t *testing.T) {
 	alive(t, term, "after the refused actions")
 }
 
-// daKeys binds the batch A actions with no free default key in window
-// management mode.
 const daKeys = "[keybindings.window_management]\nsend_to_workspace_2 = [\"alt+x\"]\nresize_pane_right_5 = [\"alt+r\"]\nadd_master = [\"alt+a\"]\nremove_master = [\"alt+d\"]\nscroll_consume = [\"alt+c\"]\n"
 
-// daSession is treeOpsSession with daKeys and n tiled panes: a detached
-// session, two TUI clients of one size.
 func daSession(t *testing.T, name string, n int) (string, *tuitest.Terminal, *tuitest.Terminal) {
 	t.Helper()
 	base := t.TempDir()
@@ -304,7 +283,6 @@ func daSession(t *testing.T, name string, n int) (string, *tuitest.Terminal, *tu
 	return base, a, b
 }
 
-// daWait polls the daemon's state until ok holds.
 func daWait(t *testing.T, base, sess, what string, ok func(daState) bool) daState {
 	t.Helper()
 	deadline := time.Now().Add(uiTimeout)
@@ -413,7 +391,6 @@ func TestDaemonActionsFromTwoClientsAtOnce(t *testing.T) {
 	}
 }
 
-// daGeom is the daemon's rectangles by window id, once they settle.
 func daGeom(t *testing.T, base, sess string, n int) map[string]winRect {
 	t.Helper()
 	m := map[string]winRect{}
@@ -468,7 +445,6 @@ func TestDaemonDirectionActionsRunWithATUIAttached(t *testing.T) {
 		}
 		pause(t, "poll again", 100*time.Millisecond)
 	}
-	// The pane now on the left is focused: resize_pane_right_5 grows it.
 	w0 := g[right].Width
 	run("resize_pane_right_5")
 	deadline = time.Now().Add(uiTimeout)
@@ -480,8 +456,6 @@ func TestDaemonDirectionActionsRunWithATUIAttached(t *testing.T) {
 	}
 	requireOneLayout(t, base, name, a, b, 2, "after the direction actions")
 
-	// In the scrolling layout a side is a column, which the client works
-	// out: the same action is routed to it.
 	if out, err := tuiosCLI(t, base, "call", "arrange", `{"session":"`+name+`","op":"mode","mode":"scrolling"}`); err != nil {
 		t.Fatalf("arrange mode scrolling: %v: %s", err, out)
 	}
@@ -490,8 +464,6 @@ func TestDaemonDirectionActionsRunWithATUIAttached(t *testing.T) {
 	}
 }
 
-// daRootRatio is the split ratio at the root of the current workspace's
-// tree, as layout-tree reports it.
 func daRootRatio(t *testing.T, base, sess string) float64 {
 	t.Helper()
 	out, err := tuiosCLI(t, base, "call", "layout-tree", `{"session":"`+sess+`"}`)
@@ -568,7 +540,6 @@ func TestDaemonResizeFromTwoClientsAtOnce(t *testing.T) {
 	}
 }
 
-// daLayout is the part of layout-tree batch C reads.
 type daLayout struct {
 	Mode   string `json:"mode"`
 	Tiling bool   `json:"tiling"`
@@ -688,7 +659,6 @@ func TestDaemonMastersFromTwoClientsAtOnce(t *testing.T) {
 	}
 }
 
-// daStrip is the scrolling layout's columns as layout-tree reports them.
 type daStrip struct {
 	Scroll struct {
 		Width   int `json:"column_width"`
@@ -739,7 +709,6 @@ func TestDaemonHeightStepRunsWithATUIAttached(t *testing.T) {
 	alive(t, a, "after the height step")
 }
 
-// daFocusFirstColumn focuses the pane of the strip's first column.
 func daFocusFirstColumn(t *testing.T, base, sess string) {
 	t.Helper()
 	st, sj := daReadStrip(t, base, sess)

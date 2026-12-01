@@ -8,18 +8,10 @@ import (
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
-// appearance.window_mode_indicator, read where a host terminal sees it: the
-// colour of a marker the shell printed and of the focused pane's border, in
-// terminal mode and then in window mode. Discussion 2249 asked for a window
-// mode that cannot be missed: people came back from another window and typed
-// into the wrong mode.
-
-// wmiConfig is a tiled catppuccin_mocha session with the indicator set.
 func wmiConfig(kind string) string {
 	return "[appearance]\ntheme = \"catppuccin_mocha\"\nwindow_mode_indicator = \"" + kind + "\"\n[startup]\ntiled = true\n"
 }
 
-// wmiCells are the marker's first cell and the border cell left of it.
 func wmiCells(s tuitest.Screen) (marker, border tuitest.Cell, ok bool) {
 	_, rows := s.Size()
 	for r := range rows {
@@ -35,8 +27,6 @@ func wmiCells(s tuitest.Screen) (marker, border tuitest.Cell, ok bool) {
 	return tuitest.Cell{}, tuitest.Cell{}, false
 }
 
-// dockPill is the ground of the dock's mode pill: the first cell of the last
-// row that has a background.
 func dockPill(s tuitest.Screen) tuitest.Cell {
 	cols, rows := s.Size()
 	for c := range cols {
@@ -47,8 +37,6 @@ func dockPill(s tuitest.Screen) tuitest.Cell {
 	return tuitest.Cell{}
 }
 
-// wmiStart boots kind, prints the marker in terminal mode, and returns the
-// terminal and the marker and border cells in terminal mode.
 func wmiStart(t *testing.T, kind string, env []string) (*tuitest.Terminal, tuitest.Cell, tuitest.Cell) {
 	t.Helper()
 	base := spotlightConfigFile(t, wmiConfig(kind))
@@ -77,7 +65,6 @@ func TestWindowModeIndicator(t *testing.T) {
 	}
 }
 
-// windowModeIndicatorAt runs the three indicators at one colour depth.
 func windowModeIndicatorAt(t *testing.T, depth string, env []string) {
 	t.Run("bar", func(t *testing.T) {
 		term, marker, _ := wmiStart(t, "bar", env)

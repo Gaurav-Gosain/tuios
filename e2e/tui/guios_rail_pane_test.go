@@ -112,7 +112,6 @@ func TestGuiosRailPaneIsTheTUIs(t *testing.T) {
 	}
 }
 
-// guiosRailPaneChild is the client of TestGuiosRailPaneIsTheTUIs.
 func guiosRailPaneChild(name string) {
 	fail := func(f string, a ...any) {
 		fmt.Fprintf(os.Stderr, f+"\n", a...)

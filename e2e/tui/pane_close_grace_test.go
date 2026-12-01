@@ -52,8 +52,6 @@ func TestPaneCloseGivesTheProgramTimeToSave(t *testing.T) {
 	var log strings.Builder
 	seed := 700000 + os.Getpid()%100000*10
 
-	// saver writes its pid, and on SIGHUP waits 300 ms, writes "saved" and
-	// exits. The wait in the shell ends on the signal.
 	saver := func(sess, name string, n int) (pidFile, savedFile string) {
 		t.Helper()
 		pidFile = filepath.Join(dir, name+".pid")
@@ -63,8 +61,6 @@ func TestPaneCloseGivesTheProgramTimeToSave(t *testing.T) {
 		cli("new-window", name, "-s", sess, "--no-focus", "--", "sh", "-c", script)
 		return pidFile, savedFile
 	}
-	// deaf ignores SIGHUP and runs until it is killed. Its marker is in its
-	// own command line.
 	deaf := func(sess, name string, n int) (pidFile, marker string) {
 		t.Helper()
 		pidFile = filepath.Join(dir, name+".pid")
@@ -97,9 +93,6 @@ func TestPaneCloseGivesTheProgramTimeToSave(t *testing.T) {
 		})
 		fmt.Fprintf(&log, "%s: the saver wrote its file\n", what)
 	}
-	// ends waits for the deaf program to end and returns the time from since
-	// until it was seen gone. The first look is at once, so the time seen is
-	// at most one poll late.
 	ends := func(what string, pid int, marker string, since time.Time) time.Duration {
 		t.Helper()
 		waitUntil(t, what+": the program that ignores SIGHUP is killed after the grace", 5*time.Second, func() (bool, string) {
@@ -112,13 +105,11 @@ func TestPaneCloseGivesTheProgramTimeToSave(t *testing.T) {
 
 	cli("new", "grace", "--detach")
 
-	// close-window, the saver.
 	sp, sf := saver("grace", "saver", 1)
 	pidOf(sp, "trap")
 	cli("close-window", windowIDByName(t, base, "grace", "saver"), "-s", "grace")
 	saved("close-window", sf)
 
-	// close-window, the deaf program: alive through the grace, gone after it.
 	dp, dm := deaf("grace", "deaf", 2)
 	dpid := pidOf(dp, dm)
 	deafWin := windowIDByName(t, base, "grace", "deaf")
@@ -128,8 +119,6 @@ func TestPaneCloseGivesTheProgramTimeToSave(t *testing.T) {
 		t.Errorf("close-window: the program that ignores SIGHUP ended %s after the close, want a grace of about a second", took)
 	}
 
-	// kill-server, both at once. The daemon waits for the grace, so the deaf
-	// program is gone soon after the command returns.
 	sp, sf = saver("grace", "saver2", 3)
 	pidOf(sp, "trap")
 	dp, dm = deaf("grace", "deaf2", 4)

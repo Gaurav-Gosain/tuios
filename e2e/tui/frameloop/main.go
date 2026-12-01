@@ -38,9 +38,6 @@ func size() (cols, rows, xpx, ypx int, err error) {
 }
 
 func main() {
-	// The geometry is reported through a file rather than the screen: the app
-	// takes the alt screen immediately afterwards, so anything printed is gone
-	// before a poll of the grid can see it.
 	var geomFile string
 	if len(os.Args) > 1 {
 		geomFile = os.Args[1]
@@ -51,29 +48,16 @@ func main() {
 			fps = n
 		}
 	}
-	// repaint is how long the app takes to re-render after being resized. A
-	// browser is not instant: it keeps painting the frame it already has, at
-	// the old pixel size, while it relays out. That interval is the one where
-	// the terminal has been told one size and the bitmap is still the other.
 	var repaint time.Duration
 	if len(os.Args) > 3 {
 		if ms, err := strconv.Atoi(os.Args[3]); err == nil && ms > 0 {
 			repaint = time.Duration(ms) * time.Millisecond
 		}
 	}
-	// transport is "shm" (t=s, the default), "b64" (t=d, the payload inline
-	// in chunked escapes), "mpv" (the way mpv's --vo=kitty sends a frame: a
-	// cursor move, then f=24 with no image id, inline in chunked escapes) or
-	// "file" (the way srterm sends a frame: a=T,t=f inside a synchronized
-	// update, from a ring of three files it writes again in turn). The bitmap and the geometry are identical either
-	// way, so anything that differs downstream is the transport's own.
 	transport := "shm"
 	if len(os.Args) > 4 && os.Args[4] != "" {
 		transport = os.Args[4]
 	}
-	// countFile, when given, holds how many frames the app has written so far,
-	// so a test can see whether the terminal held the app back. Each count is
-	// written after the frame's write returned.
 	var countFile string
 	if len(os.Args) > 5 {
 		countFile = os.Args[5]
@@ -82,9 +66,6 @@ func main() {
 	wrote := func() {
 		written++
 		if countFile != "" {
-			// Write a temporary file and rename it over the count. A plain
-			// WriteFile truncates first, so a reader could find the file
-			// empty, and a reader that gave up then counted 0 frames.
 			tmp := countFile + ".tmp"
 			if os.WriteFile(tmp, []byte(strconv.Itoa(written)), 0o644) == nil {
 				_ = os.Rename(tmp, countFile)
@@ -92,16 +73,6 @@ func main() {
 		}
 	}
 
-	// One shared memory object per size, and the object is never resized once
-	// advertised: a terminal maps what it is handed, and truncating it under
-	// the map is a bus error in the reader rather than a torn frame. Its
-	// contents are another matter, and are rewritten in place for every frame.
-	//
-	// A buffer that is filled once and then advertised over and over is not a
-	// stream, it is one picture announced repeatedly, and a passthrough is
-	// entitled to notice that the host is already showing it. Standing in for a
-	// video player means painting something different each time, the way the
-	// direct transport's stand-in already did.
 	var made []string
 	var shmFile *os.File
 	var ring, madeFiles []string
@@ -142,9 +113,6 @@ func main() {
 			}
 			return nil
 		}
-		// The harness names the objects with a prefix of its own, so it can
-		// remove them after a test even when this process dies by a signal and
-		// the deferred removal never runs.
 		prefix := os.Getenv("TUIOS_E2E_SHM_PREFIX")
 		if prefix == "" {
 			prefix = "tuios-frameloop-"
@@ -157,8 +125,6 @@ func main() {
 		if shmFile != nil {
 			_ = shmFile.Close()
 		}
-		// Kept open and written through at offset zero from here on, so the
-		// object is never truncated under a terminal that has it mapped.
 		f, err := os.OpenFile(path, os.O_WRONLY, 0o600)
 		if err != nil {
 			return err
@@ -169,16 +135,11 @@ func main() {
 		return nil
 	}
 
-	// Report the geometry before taking the screen, so the harness can read it
-	// off the grid and know what the guest was actually told.
 	cols, rows, xpx, ypx, err := size()
 	if err != nil {
 		fmt.Printf("FRAMELOOP-ERR %v\n", err)
 		return
 	}
-	// Appended, not overwritten: the harness wants every size this app was ever
-	// given, because the question it asks of tuios is whether the host was ever
-	// told a rectangle the guest was not.
 	report := func(c, r, x, y int) {
 		if geomFile == "" {
 			return
@@ -209,8 +170,6 @@ func main() {
 
 	seq := 0
 	if transport == "text" {
-		// A text flood of the same shape: a full screen of text a frame, as
-		// fast as the terminal takes it, and no graphics at all.
 		for {
 			seq++
 			_, _ = os.Stdout.Write(buildTextFrame(seq, cols, rows))
@@ -219,9 +178,6 @@ func main() {
 	}
 	tick := time.NewTicker(time.Second / time.Duration(fps))
 	defer tick.Stop()
-	// relayout fires when the app has finished re-rendering at a new size. It
-	// is armed by a resize and never blocks the frame loop, so the old frame
-	// keeps going out in the meantime, which is the whole point.
 	relayout := time.NewTimer(time.Hour)
 	defer relayout.Stop()
 	if !relayout.Stop() {
@@ -244,8 +200,6 @@ func main() {
 				report(cols, rows, xpx, ypx)
 			}
 		case <-tick.C:
-			// Every frame differs, the way an animating guest's does, so no
-			// frame is the picture already on screen.
 			seq++
 			for i := 0; i < len(pix); i += 4099 {
 				pix[i] = byte(seq)
@@ -282,10 +236,6 @@ func main() {
 	}
 }
 
-// buildB64Frame is the same frame the shared-memory path advertises, sent as a
-// direct transmission instead: one a=T carrying the control keys and the first
-// 4096 bytes of base64, then continuation chunks that carry only m=. This is
-// the chunking real direct-transport clients use (kitten icat, chafa, wlterm).
 func buildB64Frame(pix []byte, w, h int) []byte {
 	enc := base64.StdEncoding.EncodeToString(pix)
 	b := []byte("\x1b[H")
@@ -313,7 +263,6 @@ func buildB64Frame(pix []byte, w, h int) []byte {
 	return b
 }
 
-// buildTextFrame is one screen of coloured text that changes every frame.
 func buildTextFrame(seq, cols, rows int) []byte {
 	b := []byte("\x1b[H")
 	for r := 0; r < rows-1; r++ {
@@ -326,16 +275,13 @@ func buildTextFrame(seq, cols, rows int) []byte {
 	return b
 }
 
-// buildMpvFrame is the frame as mpv's --vo=kitty sends it: RGB with no alpha
-// (f=24), no image id, the cursor left in place (C=1), in 4096-byte chunks
-// behind a cursor move. With no id, every frame is a new image.
 func buildMpvFrame(pix []byte, w, h int) []byte {
 	rgb := make([]byte, 0, w*h*3)
 	for i := 0; i+3 < len(pix); i += 4 {
 		rgb = append(rgb, pix[i], pix[i+1], pix[i+2])
 	}
 	enc := base64.StdEncoding.EncodeToString(rgb)
-	b := []byte("\x1b[1;1f") // mpv moves the cursor with CSI f
+	b := []byte("\x1b[1;1f")
 	first := true
 	for len(enc) > 0 {
 		chunk := enc[:min(len(enc), 4096)]

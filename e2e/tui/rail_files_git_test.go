@@ -93,14 +93,11 @@ func TestRailFilesGitMarks(t *testing.T) {
 	alive(t, term, "after the git marks")
 }
 
-// railGitIdentity is the identity of the test repository's commits.
 var railGitIdentity = []string{
 	"GIT_AUTHOR_NAME=e2e", "GIT_AUTHOR_EMAIL=e2e",
 	"GIT_COMMITTER_NAME=e2e", "GIT_COMMITTER_EMAIL=e2e",
 }
 
-// railGitMarkOf is the git mark at the right of the rail row that lists
-// name: the letter, or "" for none. ok is false when no row lists name.
 func railGitMarkOf(s tuitest.Screen, name string) (string, bool) {
 	for line := range strings.SplitSeq(s.Text(), "\n") {
 		i := strings.Index(line, " "+name+" ")
@@ -119,7 +116,6 @@ func railGitMarkOf(s tuitest.Screen, name string) (string, bool) {
 	return "", false
 }
 
-// isRailLetter reports whether r can continue a word on the grid.
 func isRailLetter(r rune) bool {
 	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9'
 }

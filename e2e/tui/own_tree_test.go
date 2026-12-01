@@ -46,8 +46,6 @@ func TestAFanPaneClosesAndWaitsForItsOwnTree(t *testing.T) {
 	}
 	evidence := map[string]any{"lead": lead, "stranger": stranger}
 
-	// run types line into lead, with its output and exit status in a file,
-	// and returns the file's text once the line has ended.
 	step := 0
 	run := func(line string) string {
 		t.Helper()
@@ -107,7 +105,6 @@ func TestAFanPaneClosesAndWaitsForItsOwnTree(t *testing.T) {
 		return true, ""
 	})
 
-	// The selector matches the strangers too. The wait keeps to the tree.
 	out := run(T + " wait-for agent-state --select state:idle --until idle --every --timeout 20000 --json")
 	var answer struct {
 		Panes []struct {
@@ -129,11 +126,9 @@ func TestAFanPaneClosesAndWaitsForItsOwnTree(t *testing.T) {
 		t.Errorf("ASSERTION: the wait answered panes %v, want the tree %v and no stranger", got, want)
 	}
 
-	// The grandchild closes by name.
 	if out := run(T + " close-window -s " + sess + " gen0"); !served(out) {
 		t.Errorf("ASSERTION: lead could not close its grandchild gen0:\n%s", out)
 	}
-	// A stranger renamed to gen0 is still a stranger.
 	if out, err := handoffCLI(t, base, 30*time.Second, "set-window", "-s", sess, "-w", stranger, "--name", "gen0"); err != nil {
 		t.Fatalf("rename the stranger: %v\n%s", err, out)
 	}
@@ -142,12 +137,10 @@ func TestAFanPaneClosesAndWaitsForItsOwnTree(t *testing.T) {
 			t.Errorf("ASSERTION: close-window %s outside the tree was not refused for the admin grant:\n%s", target, out)
 		}
 	}
-	// A child in another session closes by its id, with no session named.
 	if out := run(T + " close-window " + ids["far"]); !served(out) {
 		t.Errorf("ASSERTION: lead could not close far in the other session:\n%s", out)
 	}
 
-	// Without fan, the tree is not the pane's to close or wait for.
 	if out, err := handoffCLI(t, base, 30*time.Second, "set-pane-grants", "-s", sess, "-w", lead, "--grants", "read,write"); err != nil {
 		t.Fatalf("set-pane-grants: %v\n%s", err, out)
 	}

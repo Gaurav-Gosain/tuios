@@ -127,9 +127,6 @@ func TestGuiosBrowserPaneIsAWebWindow(t *testing.T) {
 	}
 }
 
-// guiosBrowserChild is the guios client: it splits the pane given with a
-// URL, as New browser pane does, and reports the page moving, as the web
-// view does when the person follows a link.
 func guiosBrowserChild(args string) {
 	fail := func(f string, a ...any) {
 		fmt.Fprintf(os.Stderr, f+"\n", a...)

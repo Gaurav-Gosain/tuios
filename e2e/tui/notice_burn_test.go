@@ -42,8 +42,6 @@ func TestANoticeGoesOnTimeWithoutItsBurn(t *testing.T) {
 	}
 	shown := time.Now()
 	_, rows := term.Screen().Size()
-	// The burn changes the colours of the rule above the dock, not its text,
-	// so the rows are compared cell by cell, colour included.
 	dockRows := func(s tuitest.Screen) string {
 		cols, _ := s.Size()
 		var b strings.Builder
@@ -55,9 +53,6 @@ func TestANoticeGoesOnTimeWithoutItsBurn(t *testing.T) {
 		}
 		return b.String()
 	}
-	// The block takes a frame or two to draw its cap and rule. Then the dock
-	// holds still: with the burn it changes on every frame until the notice
-	// goes.
 	last, since := "", time.Now()
 	waitUntil(t, "the dock holds still while the notice shows", time.Second, func() (bool, string) {
 		if now := dockRows(term.Screen()); now != last {

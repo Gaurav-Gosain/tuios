@@ -29,12 +29,9 @@ func TestIdleClientFreesItsFrameBuffers(t *testing.T) {
 	requireReal(t, "reads the heap of the real client")
 	addr := fmt.Sprintf("127.0.0.1:%d", freePort(t))
 	base := t.TempDir()
-	// A long circle, so its first frames still show nearly all of the old
-	// frame.
 	writeConfig(t, base, "[appearance]\ntheme = \"tokyonight\"\ntheme_transition = \"circle\"\ntheme_transition_duration = 2000\n")
 	term := startIn(t, base, startOpts{
 		cols: perfCols, rows: perfRows,
-		// The theme transition is an animation.
 		animations: true,
 		args:       []string{"new", "frames", "--pprof", addr},
 		env:        append(perfEnvVars(), "TUIOS_CLEANUP_SECONDS=2", "GODEBUG=memprofilerate=1"),
@@ -49,8 +46,6 @@ func TestIdleClientFreesItsFrameBuffers(t *testing.T) {
 		t.Fatalf("the first line never showed: %v\n%s", err, term.Snapshot())
 	}
 
-	// The buffers are held while the client draws: a reading now that finds
-	// none says the profile does not see them.
 	heap, err := readHeapProfile(addr)
 	if err != nil {
 		t.Fatalf("read the client heap profile: %v", err)
@@ -72,10 +67,6 @@ func TestIdleClientFreesItsFrameBuffers(t *testing.T) {
 	})
 	t.Logf("the idle client holds %d KiB of canvas", held/1024)
 
-	// A theme transition starts from the frame the terminal shows. The
-	// canvas that held it is gone, so the frame comes from the copy the
-	// terminal writer keeps. Taken from nothing, the circle would start on a
-	// blank screen, and the first line would be gone outside it.
 	shown := term.Snapshot()
 	if out, err := tuiosCLI(t, base, "set-config", "--no-save", "-s", "frames", "appearance.theme", "catppuccin_mocha"); err != nil {
 		t.Fatalf("set the theme: %v: %s", err, out)
@@ -98,11 +89,6 @@ func TestIdleClientFreesItsFrameBuffers(t *testing.T) {
 	}
 }
 
-// readHeapProfile reads the heap profile of the process that serves pprof at
-// addr, after a collection (gc=1), in its binary form. The text form
-// (debug=1) writes every frame of every record out again: with
-// memprofilerate=1 it is about 150 times the size and takes about 15 times
-// as long, about 5 s on a fast machine.
 func readHeapProfile(addr string) (*profile.Profile, error) {
 	body, err := httpGet(fmt.Sprintf("http://%s/debug/pprof/heap?gc=1", addr))
 	if err != nil {
@@ -111,11 +97,6 @@ func readHeapProfile(addr string) (*profile.Profile, error) {
 	return profile.Parse(strings.NewReader(body))
 }
 
-// heapBytesFrom sums the in-use bytes of the samples in a heap profile
-// allocated directly by one of the given call pairs: the frame that allocates
-// and the function that called it, the runtime's own frames skipped. A buffer
-// some other code allocates on the way through (the frame check's scratch
-// below GetCanvas) is not counted.
 func heapBytesFrom(p *profile.Profile, pairs ...[2]string) uint64 {
 	inuse := -1
 	for i, st := range p.SampleType {
@@ -142,9 +123,6 @@ func heapBytesFrom(p *profile.Profile, pairs ...[2]string) uint64 {
 	return total
 }
 
-// callers returns the first n function names of a sample's stack, from the
-// leaf out, with inlined calls as their own frames and the runtime's frames
-// skipped.
 func callers(s *profile.Sample, n int) []string {
 	var names []string
 	for _, loc := range s.Location {
@@ -161,7 +139,6 @@ func callers(s *profile.Sample, n int) []string {
 	return names
 }
 
-// frameBufferAllocs are where the canvas is allocated.
 var frameBufferAllocs = [][2]string{
 	{"ultraviolet.NewBuffer", "(*OS).GetCanvas"},
 }

@@ -77,8 +77,6 @@ func TestReviewNamesWhoMadeEachHunk(t *testing.T) {
 			return len(got.Checkpoints) >= n, out
 		})
 	}
-	// starts waits for the daemon to have looked at n turn starts, so a line
-	// written after it is the turn's and not the person's.
 	daemonLog := filepath.Join(xdgDir(base, "XDG_STATE_HOME"), "tuios", "daemon.log")
 	starts := func(n int) {
 		t.Helper()
@@ -111,7 +109,6 @@ func TestReviewNamesWhoMadeEachHunk(t *testing.T) {
 	sendKeys(t, term, tuitest.Ctrl('b'), "v")
 	waitScreen(t, term, "the review never opened", "Review", "TURN-1", "BY-YOU")
 	chipOn := func(s tuitest.Screen, hunkLine, chip string) bool {
-		// The chip is on the header row above the hunk's changed line.
 		row, _, ok := textAt(s, hunkLine, 0)
 		for y := row - 1; ok && y >= 0 && y > row-6; y-- {
 			if strings.Contains(s.Line(y), "@@") {
@@ -133,9 +130,6 @@ func TestReviewNamesWhoMadeEachHunk(t *testing.T) {
 	saveArtifact(t, term, art, "1-who-made-each-hunk")
 	savePNG(t, term.Screen(), shot.XTermPalette(), art, "1-who-made-each-hunk")
 
-	// One more change of the person's, then turn 3 runs and writes a line:
-	// the live review names it as writing, and both of the person's hunks
-	// still say "you".
 	lines[60] = "line 60 BY-YOU-AGAIN"
 	write()
 	begin()

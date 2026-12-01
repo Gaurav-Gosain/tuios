@@ -1,32 +1,5 @@
 package tuie2e
 
-// Smooth under load: frame pacing and typing latency while other panes
-// produce heavy output.
-//
-// Each case opens one pane to type in and N busy panes, tiled. The busy
-// panes run a mix of heavy writers: yes, a fast seq, cat of a large log in a
-// loop, and framepace drawing a full screen at 60 Hz (the shape of htop or
-// btop). The focused pane is a plain shell. While the others run, keys are
-// typed into it at a person's pace and each echo is timed to the frame that
-// shows it.
-//
-// The numbers:
-//
-//	frame     the time between two frames the client writes to the host.
-//	late      frames that came more than half a period after the one before.
-//	missing   frames the host did not get against max_fps times the run time.
-//	tui       of the 60 Hz guests' frames, the share that reached the host.
-//	key       keystroke to the frame that shows its echo, p50/p99/max.
-//	cpu       the client's and the daemon's CPU, in ms per second of run.
-//
-//	cd e2e/tui && TUIOS_E2E=1 TUIOS_PERF=1 go test -count=1 -v -run TestPerfSmooth .
-//
-// TUIOS_PERF_CASES narrows the cases to the names that contain one of its
-// comma-separated words. TUIOS_PERF_PPROF names a directory for CPU profiles
-// of the client and the daemon over the typed window, and TUIOS_PERF_TRACE
-// (with TUIOS_PERF_PPROF) adds an execution trace of each, 3 seconds long.
-// TUIOS_PERF_OUT keeps each case's report as JSON.
-
 import (
 	"encoding/json"
 	"fmt"
@@ -42,15 +15,13 @@ import (
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
-// smoothCase is one load measurement.
 type smoothCase struct {
 	name    string
 	maxFPS  int
-	busy    int      // busy panes beside the focused one
-	writers []string // the writers, given to the busy panes in turn
+	busy    int
+	writers []string
 }
 
-// smoothReport is one case's result, also written as JSON.
 type smoothReport struct {
 	Case       string     `json:"case"`
 	MaxFPS     int        `json:"max_fps"`
@@ -81,8 +52,6 @@ func (r smoothReport) line() string {
 		r.ClientCPU, r.DaemonCPU, r.HostMBps)
 }
 
-// smoothLog writes a log of about 64 MB, the shape of a build or server log,
-// for the cat writer.
 func smoothLog(t *testing.T, dir string) string {
 	t.Helper()
 	path := filepath.Join(dir, "big.log")
@@ -97,7 +66,6 @@ func smoothLog(t *testing.T, dir string) string {
 	return path
 }
 
-// writerCmd is the shell line that starts a writer in a busy pane.
 func writerCmd(kind, logPath, framepace, guestLog string, seqBase int) string {
 	switch kind {
 	case "yes":
@@ -174,8 +142,6 @@ func runSmoothCase(t *testing.T, sc smoothCase) smoothReport {
 	if out, err := tuiosCLI(t, base, "focus-window", ids[0], "-s", "fp"); err != nil {
 		t.Fatalf("focus the typing pane: %v: %s", err, out)
 	}
-	// An attached client starts in terminal mode, so keys reach the shell.
-	// Let the writers reach their steady rate.
 	pause(t, "the writers reach their steady rate, which nothing on screen shows", time.Second)
 
 	daemonPid := 0
@@ -238,7 +204,6 @@ func runSmoothCase(t *testing.T, sc smoothCase) smoothReport {
 		DaemonCPU:  float64(d1-d0) * 10 / secs,
 		HostMBps:   float64(hostBytes) / secs / 1e6,
 	}
-	// The 60 Hz guests: which of their frames in the window reached the host.
 	clock.mu.Lock()
 	lo, hi := t0.UnixNano(), t1.UnixNano()-int64(100*time.Millisecond)
 	for _, gl := range guestLogs {
@@ -293,8 +258,6 @@ func TestPerfSmooth(t *testing.T) {
 	}
 }
 
-// drainCmd is the shell line of a finite flood for a busy pane. It creates
-// doneFile when the program has written the last byte.
 func drainCmd(kind, logPath, doneFile string) string {
 	done := "; touch " + doneFile + "\n"
 	switch kind {
@@ -308,14 +271,12 @@ func drainCmd(kind, logPath, doneFile string) string {
 	return ""
 }
 
-// The size of each finite flood: a few seconds of output for one pane.
 const (
 	drainYesLines = 15_000_000
 	drainSeqTo    = 10_000_000
 	drainCatTimes = 3
 )
 
-// drainBytes is how many bytes drainCmd prints, for the CPU per MB.
 func drainBytes(kind, logPath string) int64 {
 	switch kind {
 	case "yes":
@@ -366,11 +327,7 @@ func TestPerfSmoothDrain(t *testing.T) {
 	}
 }
 
-// drainReport is one finite flood: how long the client took to take it in,
-// the frames the host got meanwhile, and the CPU per MB of each process.
 type drainReport struct {
-	// key is from a key typed into the first pane to the next frame the
-	// host gets, for runDrainCase with keys.
 	key                perf.Stats
 	took               time.Duration
 	frames             int
@@ -378,8 +335,6 @@ type drainReport struct {
 	clientMB, daemonMB float64
 }
 
-// runDrainCase sends a finite flood of each writer's kind to a pane of its
-// own, tiled, at max_fps 120, and waits until the client has taken it in.
 func runDrainCase(t *testing.T, name string, writers []string, keys bool) drainReport {
 	t.Helper()
 	base := t.TempDir()
@@ -413,8 +368,6 @@ func runDrainCase(t *testing.T, name string, writers []string, keys bool) drainR
 		newWindowIn(t, base, "fp")
 		ids = windowIDs(t, base, "fp")
 	}
-	// Every pane's shell has printed its prompt, so no typed command
-	// reaches a shell that is not reading yet.
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		return countWindows(s) >= len(writers) && strings.Count(s.Text(), "$") >= len(writers)
 	}, shellTimeout); err != nil {
@@ -435,8 +388,6 @@ func runDrainCase(t *testing.T, name string, writers []string, keys bool) drainR
 	ends0 := len(clock.ends)
 	clock.mu.Unlock()
 	t0 := time.Now()
-	// TUIOS_PERF_PPROF takes a CPU profile and an execution trace of
-	// both processes over the first seconds of the flood.
 	var profWG sync.WaitGroup
 	if profDir != "" {
 		_ = os.MkdirAll(profDir, 0o755)
@@ -462,8 +413,6 @@ func runDrainCase(t *testing.T, name string, writers []string, keys bool) drainR
 			t.Fatalf("start the flood: %v", err)
 		}
 	}
-	// With keys, a letter is typed into the first pane every typingGap while
-	// the floods run, and timed to the next frame the host gets.
 	var keyLat perf.Dist
 	stopKeys := make(chan struct{})
 	var keysWG sync.WaitGroup
@@ -494,15 +443,11 @@ func runDrainCase(t *testing.T, name string, writers []string, keys bool) drainR
 						keyLat = append(keyLat, time.Duration(at-sent.UnixNano()))
 						break
 					}
-					<-look.C // a poll of the frame clock, not a fixed wait
+					<-look.C
 				}
 			}
 		})
 	}
-	// Done when every program has finished and the client has taken
-	// in what it was sent: its CPU time stays the same over three
-	// samples in a row. A tiled pane can be one row tall, so a marker
-	// on screen would scroll out of sight.
 	waitUntil(t, "every flood finishes", 5*time.Minute, func() (bool, string) {
 		left := 0
 		for i := range writers {
@@ -514,8 +459,6 @@ func runDrainCase(t *testing.T, name string, writers []string, keys bool) drainR
 	})
 	close(stopKeys)
 	keysWG.Wait()
-	// The drain ends when the client last took CPU time, once it has
-	// stayed the same for quietFor.
 	const quietFor = 300 * time.Millisecond
 	last, changed := cpuTicks(term.Pid()), time.Now()
 	waitUntil(t, "the client goes quiet", time.Minute, func() (bool, string) {
@@ -535,7 +478,6 @@ func runDrainCase(t *testing.T, name string, writers []string, keys bool) drainR
 		frames = append(frames, time.Duration(ends[i]-ends[i-1]))
 	}
 	st := frames.Stats()
-	// peak is the most frames the host got inside any one second.
 	peak := 0
 	for i, j := 0, 0; j < len(ends); j++ {
 		for ends[j]-ends[i] >= int64(time.Second) {
@@ -560,8 +502,6 @@ func runDrainCase(t *testing.T, name string, writers []string, keys bool) drainR
 	return drainReport{key: keyLat.Stats(), took: took, frames: len(ends), frame: st, clientMB: cms / mb, daemonMB: dms / mb}
 }
 
-// writeSyscalls is the count of write system calls a process has made, from
-// /proc/PID/io (syscw), or 0 where that file cannot be read.
 func writeSyscalls(pid int) int64 {
 	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/io", pid))
 	if err != nil {

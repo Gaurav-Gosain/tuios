@@ -13,11 +13,6 @@ import (
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
-// programRepo gives the repository at repo programs of its own, each of which
-// appends its name to marker when git runs it: a clean and a smudge filter
-// and a textconv on *.txt, diff.external, and the hooks git runs on add, on a
-// ref update and on checkout. It then changes a.txt, so git has a file to
-// filter.
 func programRepo(t *testing.T, repo, marker string) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(repo, ".gitattributes"), []byte("*.txt filter=probe diff=probe\n"), 0o644); err != nil {
@@ -49,7 +44,6 @@ func programRepo(t *testing.T, repo, marker string) {
 	}
 }
 
-// programsRan reads and clears marker.
 func programsRan(marker string) []string {
 	data, _ := os.ReadFile(marker)
 	_ = os.Remove(marker)
@@ -286,8 +280,6 @@ git_refresh_ms = 500
 		t.Errorf("ASSERTION: the git section follows the OSC 7 report, not the shell's repository:\n%s", term.Snapshot())
 	}
 
-	// The positive half: a shell that really is in the other repository
-	// moves the section there.
 	runInShell(t, term, "cd "+told+` && printf '\033]7;file://%s\033\\%s\n' "$PWD" mo""ved`, "moved", uiTimeout)
 	railWait("ASSERTION: the git section never followed the shell into the other repository", func(s tuitest.Screen) bool { return onRail(s, "told-c") })
 	alive(t, term, "after the git section")
@@ -356,7 +348,6 @@ func TestShipFromAPaneRunsNoRepositoryHook(t *testing.T) {
 		t.Errorf("ASSERTION: ship push from a pane ran the repository's hooks: %v", ran)
 	}
 
-	// The positive half: the person's own ship verbs run the hooks.
 	f.write("person.txt", "from the person\n")
 	f.tr.ok("ship", "commit", "-s", f.session, "-m", "From the person")
 	if ran := programsRan(marker); !slices.Contains(ran, "pre-commit") || !slices.Contains(ran, "post-commit") {

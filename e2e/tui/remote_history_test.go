@@ -70,8 +70,6 @@ func TestCopyModeReadsOldHistoryFromTheDaemon(t *testing.T) {
 				}, uiTimeout); err != nil {
 					t.Fatalf("ASSERTION: the top of the history is not HIST1 to HIST5\n%s", term.Snapshot())
 				}
-				// HIST1500 is in a page no reader asked for: the search does
-				// not find it, and says what it did not search.
 				sendKeys(t, term, "/")
 				sendKeys(t, term, "HIST1500", tuitest.Enter)
 				if err := term.WaitFor(func(s tuitest.Screen) bool {
@@ -81,8 +79,6 @@ func TestCopyModeReadsOldHistoryFromTheDaemon(t *testing.T) {
 				}
 				return
 			}
-			// The fallback: the oldest line the snapshot carried is on top,
-			// and nothing older is shown.
 			var top int
 			if err := term.WaitFor(func(s tuitest.Screen) bool {
 				top = firstHist(s.Text())
@@ -100,8 +96,6 @@ func TestCopyModeReadsOldHistoryFromTheDaemon(t *testing.T) {
 	}
 }
 
-// hasHistRun reports whether text holds the lines HISTfrom to HISTto, one
-// under the other.
 func hasHistRun(text string, from, to int) bool {
 	var want []string
 	for i := from; i <= to; i++ {
@@ -123,7 +117,6 @@ func hasHistRun(text string, from, to int) bool {
 	return false
 }
 
-// histOn reports whether a screen line shows the pane line w whole.
 func histOn(line, w string) bool {
 	for _, f := range strings.FieldsFunc(line, func(r rune) bool { return r == ' ' || r == '│' || r == '|' }) {
 		if f == w {
@@ -133,7 +126,6 @@ func histOn(line, w string) bool {
 	return false
 }
 
-// firstHist is the number of the first HIST line on screen, or 0.
 func firstHist(text string) int {
 	for _, line := range strings.Split(text, "\n") {
 		for _, f := range strings.Fields(line) {

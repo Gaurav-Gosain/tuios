@@ -24,8 +24,6 @@ func TestAReloadWithoutAThemeTurnsTheThemeOff(t *testing.T) {
 	enterTerminalMode(t, term)
 	artifacts := artifactDir(t)
 
-	// find is where marker is on the screen. The shell builds each marker, so
-	// the command line does not hold it.
 	find := func(s tuitest.Screen, marker string) (x, y int) {
 		_, rows := s.Size()
 		for y := range rows {
@@ -52,7 +50,6 @@ func TestAReloadWithoutAThemeTurnsTheThemeOff(t *testing.T) {
 	if ink := red("RED-4417"); ink.Kind != tuitest.ColorRGB {
 		t.Fatalf("under the dracula theme the red text is not a true colour: the ink is %+v\n%s", ink, term.Snapshot())
 	}
-	// The pane's left border, on the row of the first marker.
 	bx, by := find(term.Screen(), "RED-4417")
 	bx--
 	border := term.Screen().Cell(bx, by)

@@ -31,13 +31,11 @@ func TestStreamPaneSendsRowIDsOnlyWhenAsked(t *testing.T) {
 	tr := newSPTranscript(t)
 	defer tr.save()
 
-	// More rows than a snapshot carries (500), so rows lie above it.
 	spType(t, ctl, w1, "seq 1 900; echo ROWS-$((1+1))DONE\n")
 	spWait(t, ctl, w1, "ROWS-2DONE")
 
 	viewer := startPhoneLink(t, base)
 
-	// Did not ask: S first, and no H through a repaint.
 	plain := viewer.open(t, true)
 	plain.streamPane(t, tr, map[string]any{"session": streamSession, "window": w1, "repaint_on_resize": true})
 	typ, _ := plain.frame(t, tr)
@@ -64,7 +62,6 @@ func TestStreamPaneSendsRowIDsOnlyWhenAsked(t *testing.T) {
 	}
 	plain.send(t, 'L', []byte{0, 0, 0, 0})
 
-	// Asked: H, then S.
 	asked := viewer.open(t, true)
 	asked.streamPane(t, tr, map[string]any{"session": streamSession, "window": w1, "row_ids": true})
 	typ, payload := asked.frame(t, tr)
@@ -93,14 +90,10 @@ func TestStreamPaneSendsRowIDsOnlyWhenAsked(t *testing.T) {
 	}
 }
 
-// spEscape matches the escape sequences a snapshot or a pane-history reply
-// draws with.
 var spEscape = regexp.MustCompile(`\x1b\[[0-9;?<>=!]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b[()][0-9A-Za-z]|\x1b[=>78DEHMNOZc]`)
 
 func spPlain(s string) string { return spEscape.ReplaceAllString(s, "") }
 
-// firstNumberRow is the first non-blank row of s with the escapes taken
-// out, as a number.
 func firstNumberRow(s string) (int, bool) {
 	for line := range strings.SplitSeq(spPlain(s), "\n") {
 		line = strings.TrimSpace(line)

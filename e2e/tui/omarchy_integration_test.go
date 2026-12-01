@@ -10,10 +10,6 @@ import (
 	"testing"
 )
 
-// omarchyRig is a home folder with an Omarchy config folder, and stand-ins
-// for the Omarchy programs on PATH. Each stand-in writes how it was called
-// to a log. omarchy-menu-select prints the first row that matches
-// OMARCHY_PICK, as the menu prints the row a person chose.
 type omarchyRig struct {
 	base, home, log string
 	env             []string
@@ -49,8 +45,6 @@ func newOmarchyRig(t *testing.T) omarchyRig {
 	return r
 }
 
-// menu runs the tuios-menu script install wrote, with tuios's own
-// environment for the test's daemon.
 func (r omarchyRig) menu(t *testing.T, args ...string) {
 	t.Helper()
 	cmd := exec.Command(filepath.Join(r.home, ".config", "omarchy", "plugins", "tuios.agents", "tuios-menu"), args...)
@@ -71,8 +65,6 @@ func (r omarchyRig) run(t *testing.T, args ...string) string {
 	return out
 }
 
-// waitLog waits until the log holds want, since the menu does not wait for
-// the terminal it opens, then takes the log.
 func (r omarchyRig) waitLog(t *testing.T, want string) string {
 	t.Helper()
 	waitTextOf(t, "a log line "+want, uiTimeout*3, func() string {
@@ -89,8 +81,6 @@ func (r omarchyRig) takeLog(t *testing.T) string {
 	return string(b)
 }
 
-// omarchyJSONC reads a menu file the way the Omarchy menu does: whole-line
-// comments removed, then trailing commas.
 func omarchyJSONC(t *testing.T, data string) map[string]map[string]string {
 	t.Helper()
 	var kept []string
@@ -148,8 +138,6 @@ func TestOmarchyIntegration(t *testing.T) {
 	if _, err := exec.LookPath("jq"); err != nil {
 		t.Skip("the tuios menu needs jq, as Omarchy has it")
 	}
-	// Install writes the tuios on PATH when it is this binary, as PATH names
-	// it, not the file a link resolves to, which an upgrade replaces.
 	stable := tuiosBin
 	if p, err := exec.LookPath("tuios"); err == nil {
 		a, aerr := os.Stat(p)
@@ -309,7 +297,6 @@ func TestOmarchyIntegration(t *testing.T) {
 	})
 }
 
-// readOr is the file's text, or "" when it cannot be read.
 func readOr(path string) string {
 	b, _ := os.ReadFile(path)
 	return string(b)

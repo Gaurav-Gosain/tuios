@@ -51,7 +51,6 @@ func TestWaitForPidAndFile(t *testing.T) {
 		}
 	}
 
-	// A process the test started, so the daemon is not its parent.
 	proc := exec.Command("sleep", "60")
 	if err := proc.Start(); err != nil {
 		t.Fatal(err)
@@ -69,7 +68,6 @@ func TestWaitForPidAndFile(t *testing.T) {
 		t.Errorf("ASSERTION: a wait on a process that is gone did not end at once:\n%s", out)
 	}
 
-	// A file in a folder that does not exist yet.
 	ready := filepath.Join(base, "out", "sub", "ready")
 	done = startCLIBackground(t, base, "wait-for", "file", ready, "--timeout", "60000")
 	blocked("the file wait stays blocked while there is no file", done)
@@ -83,7 +81,6 @@ func TestWaitForPidAndFile(t *testing.T) {
 		t.Errorf("ASSERTION: the file wait did not see the file: %v\n%s", r.err, r.out)
 	}
 
-	// A log that a running program appends to and keeps open.
 	logPath := filepath.Join(base, "build.log")
 	f, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {

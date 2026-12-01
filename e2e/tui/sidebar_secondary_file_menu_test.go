@@ -61,7 +61,6 @@ sections = %q
 						}
 						mouseClick(t, term, x+1, y, tuitest.MouseLeft, 0)
 					} else {
-						// Copy path is first; Preview and Edit precede Open with system.
 						if action == "Open with system" {
 							sendKeys(t, term, "j", "j", "j")
 						}

@@ -9,9 +9,6 @@ import (
 	"time"
 )
 
-// paneRun types script into the pane id, with its output and exit status
-// written to name.out once it ends, and returns that path. The file appears
-// whole, so a reader never sees half of it.
 func paneRun(t *testing.T, base, session, id, name, script string) string {
 	t.Helper()
 	out := filepath.Join(base, name+".out")
@@ -58,8 +55,6 @@ func TestHoldsAreMachineWideAndEndWithTheirHolder(t *testing.T) {
 		t.Fatalf("ASSERTION: the holder pane could not take the hold:\n%s", took)
 	}
 
-	// Negative control: check fails while the hold is held, and says who
-	// holds it and why.
 	out, err := tuiosCLI(t, base, "hold", "check", "e2e-quiet")
 	fmt.Fprintf(&report, "check while held:\n%s\n", out)
 	if err == nil {
@@ -94,7 +89,6 @@ func TestHoldsAreMachineWideAndEndWithTheirHolder(t *testing.T) {
 	}
 	mustCLI(t, base, "hold", "check", "e2e-quiet")
 
-	// The holder pane closes, and its hold ends.
 	took = paneResult(t, paneRun(t, base, sess, holder, "take-pane", bin+" hold take e2e-pane --reason 'pane bound'"), "the holder pane never took the second hold")
 	if !strings.Contains(took, "EXIT=0") {
 		t.Fatalf("ASSERTION: the holder pane could not take the second hold:\n%s", took)
@@ -108,7 +102,6 @@ func TestHoldsAreMachineWideAndEndWithTheirHolder(t *testing.T) {
 		return err == nil, out
 	})
 
-	// Outside every pane a hold needs a ttl, and ends with it.
 	if out, err := tuiosCLI(t, base, "hold", "take", "e2e-ttl", "--reason", "short"); err == nil || !strings.Contains(out, "ttl") {
 		t.Errorf("ASSERTION: a hold taken outside a pane without --ttl was not refused for it:\n%s", out)
 	}

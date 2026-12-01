@@ -21,12 +21,8 @@ import (
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
-// askpassCanary is the secret the tests type. No file, event, log or frame
-// may ever hold it.
 const askpassCanary = "Canary-7Qx-passphrase"
 
-// askpassHelper builds testdata/askpasscall and returns its path and the
-// file it writes its results to.
 func askpassHelper(t *testing.T) (bin, out string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -37,14 +33,11 @@ func askpassHelper(t *testing.T) (bin, out string) {
 	return bin, filepath.Join(dir, "out.txt")
 }
 
-// askpassResult waits until the helper's result file holds want.
 func askpassResult(t *testing.T, path, want string) {
 	t.Helper()
 	waitFileHas(t, path, "the helper wrote "+want, uiTimeout, func(s string) bool { return strings.Contains(s, want) })
 }
 
-// askpassEvents subscribes to every event of the session and returns what
-// the stream carried so far, for the canary check.
 func askpassEvents(t *testing.T, base, session string) func() string {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
@@ -87,7 +80,6 @@ func askpassEvents(t *testing.T, base, session string) func() string {
 	}
 }
 
-// noCanaryIn fails when any file under base holds the canary.
 func noCanaryIn(t *testing.T, base string) {
 	t.Helper()
 	files := 0
@@ -231,8 +223,6 @@ func TestAskpassShowsTheMaskedCommandLine(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// The token goes on the command line from a file, so the pane never
-	// shows it as typed.
 	urlFile := filepath.Join(t.TempDir(), "url")
 	if err := os.WriteFile(urlFile, []byte("https://bob:"+token+"@example.com/r.git"), 0o600); err != nil {
 		t.Fatal(err)
@@ -269,7 +259,6 @@ func TestAskpassShowsTheMaskedCommandLine(t *testing.T) {
 	noTokenIn(t, base, token)
 }
 
-// noTokenIn fails when any file under base holds s.
 func noTokenIn(t *testing.T, base, s string) {
 	t.Helper()
 	_ = filepath.WalkDir(base, func(path string, d fs.DirEntry, err error) error {

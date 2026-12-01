@@ -62,7 +62,6 @@ func TestFilesViewWriteAccess(t *testing.T) {
 	sendKeys(t, term, tuitest.Ctrl('b'), "f")
 	railLists(t, term, "Ctrl+B f did not open the view", []string{"this machine"}, nil)
 
-	// ~ on build: read only, with the reason, and the hidden names counted.
 	sendKeys(t, term, ":", "build:~", tuitest.Enter)
 	railLists(t, term, "the side did not say build's home is read only", []string{"build", "notes.txt", "read only here", "build lets you write only in ~/out."}, []string{"write access unknown"})
 	if !regexp.MustCompile(`[1-9][0-9]* hidden by build's read rules`).MatchString(term.Screen().Text()) {
@@ -82,12 +81,10 @@ func TestFilesViewWriteAccess(t *testing.T) {
 	}
 	copiesFrame(t, term, "files-access-read-only")
 
-	// ~/out on build: this machine may write there.
 	sendKeys(t, term, ":", "build:~/out", tuitest.Enter)
 	railLists(t, term, "the side did not say ~/out takes writes", []string{"old.log", "you can write here"}, []string{"read only here"})
 	copiesFrame(t, term, "files-access-write")
 
-	// d moves old.log to build's trash, and u brings it back.
 	sendKeys(t, term, "d")
 	filesWaitDisk(t, uiTimeout, "old.log to go to build's trash", func() bool {
 		_, err := os.Stat(filepath.Join(out, "old.log"))

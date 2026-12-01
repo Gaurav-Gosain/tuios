@@ -19,14 +19,6 @@ import (
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
-// The Program Resume Protocol (OSC 7577) end to end, on the real binary.
-//
-// rep sends one report the way the specification's resume-wrap does, for
-// the pid it is given, with its first argument bending one rule. reswrap is
-// resume-wrap itself: it reports itself and its arguments for its own pid,
-// with the folder it runs in, takes the token out of its environment and
-// becomes the program. fakeprog prints how often it ran, its arguments, its
-// folder and whether it holds a token, and then waits.
 const programResumeRep = `#!/bin/sh
 mode=$1 pid=$2
 shift 2
@@ -50,7 +42,6 @@ unset OSC7577_TOKEN
 exec "$@"
 `
 
-// programResumeFake is fakeprog, with the file that counts its runs.
 func programResumeFake(count string) string {
 	return "#!/bin/sh\nn=$(cat " + count + " 2>/dev/null || echo 0); n=$((n+1)); echo $n > " + count + "\n" +
 		"printf 'RUN%s ARGS:' $n; for a in \"$@\"; do printf '[%s]' \"$a\"; done; printf '\\n'\n" +
@@ -59,8 +50,6 @@ func programResumeFake(count string) string {
 		"exec sleep 600\n"
 }
 
-// installProgramResumeTools writes rep, reswrap and fakeprog to a folder at
-// the front of PATH, which every pane and the restored shells inherit.
 func installProgramResumeTools(t *testing.T, base string) {
 	t.Helper()
 	bin := filepath.Join(base, "bin")
@@ -78,8 +67,6 @@ func installProgramResumeTools(t *testing.T, base string) {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+agentFreePath("/usr/bin", "/bin"))
 }
 
-// savedPrograms is the program_resume record of each window in a session's
-// state file.
 func savedPrograms(base, session string) ([]savedProgram, string) {
 	data, err := os.ReadFile(filepath.Join(xdgDir(base, "XDG_STATE_HOME"), "tuios", "sessions", session+".json"))
 	if err != nil {
@@ -107,8 +94,6 @@ type savedProgram struct {
 	Cwd  string   `json:"cwd"`
 }
 
-// waitSaved waits until the session's state file holds exactly the records
-// want, none for an empty want.
 func waitSaved(t *testing.T, base, session, what string, timeout time.Duration, want ...[]string) {
 	t.Helper()
 	waitUntil(t, what, timeout, func() (bool, string) {
@@ -152,7 +137,6 @@ func TestProgramResumeBringsTheProgramBack(t *testing.T) {
 	base := t.TempDir()
 	killDaemon(t, base)
 	installProgramResumeTools(t, base)
-	// The shortest save cadence, so an owner that exits is noticed soon.
 	writeConfig(t, base, "[daemon]\nsave_seconds = 10\n")
 
 	const session = "e2e-program-resume"
@@ -166,8 +150,6 @@ func TestProgramResumeBringsTheProgramBack(t *testing.T) {
 	}
 	mustCLI(t, base, "new", session, "--detach")
 
-	// The pane's own token, written to a file by the shell so it never
-	// reaches the pane's screen or its saved history.
 	tokFile := filepath.Join(base, "tok1")
 	mustCLI(t, base, "send-text", "-s", session, "printf %s \"$OSC7577_TOKEN\" > "+tokFile+"\n")
 	var token string
@@ -177,8 +159,6 @@ func TestProgramResumeBringsTheProgramBack(t *testing.T) {
 		return len(token) >= 22, token
 	})
 
-	// A subshell runs the program in the folder, so the shell stays where it
-	// is and the restore must change to the folder itself.
 	mustCLI(t, base, "send-text", "-s", session, "(cd '"+work+"' && reswrap fakeprog '$(reboot)' 'a; b' '')\n")
 	waitUnwrapped(t, base, session, "RUN1 ARGS:[$(reboot)][a; b][]")
 	waitUnwrapped(t, base, session, "RUN1 TOKEN:absent")
@@ -199,7 +179,6 @@ func TestProgramResumeBringsTheProgramBack(t *testing.T) {
 	mustCLI(t, base, "restart-server", "--yes")
 	waitForSessionInfo(t, base, session)
 
-	// The row shows the command, with every argument a shell reads quoted.
 	const shown = `reswrap fakeprog "$(reboot)" "a; b" ""`
 	waitUntil(t, "the restored pane offers the program", uiTimeout, func() (bool, string) {
 		out, _ := tuiosCLI(t, base, "list-attention")
@@ -208,17 +187,12 @@ func TestProgramResumeBringsTheProgramBack(t *testing.T) {
 	if out, err := tuiosCLI(t, base, "resume-agent", "-s", session, "--dry-run"); err != nil || strings.TrimSpace(out) != shown {
 		t.Fatalf("ASSERTION: resume-agent --dry-run does not show the program: %v\n%s", err, out)
 	}
-	// The restore took the record off the pane: nothing is saved until the
-	// program reports again.
-	// It says "program", with single spaces: a program record has no
-	// harness and no conversation id to name.
 	if out := mustCLI(t, base, "resume-agent", "-s", session); !strings.HasPrefix(out, "Resumed the program in ") || strings.Contains(out, "conversation") || strings.Contains(out, "  ") {
 		t.Fatalf("ASSERTION: resume-agent words a program as a conversation: %q", out)
 	}
 	waitUnwrapped(t, base, session, "RUN2 ARGS:[$(reboot)][a; b][]")
 	waitUnwrapped(t, base, session, "RUN2 PWD:"+realWork)
 	waitUnwrapped(t, base, session, "RUN2 TOKEN:absent")
-	// reswrap reported again, with the restored pane's new token.
 	waitSaved(t, base, session, "the resumed program reports again", uiTimeout, want)
 	if out, _ := tuiosCLI(t, base, "list-attention"); strings.Contains(out, shown) {
 		t.Fatalf("ASSERTION: the Resume row stayed after the resume:\n%s", out)
@@ -234,8 +208,6 @@ func TestProgramResumeBringsTheProgramBack(t *testing.T) {
 	checkNestedToken(t, base, token)
 }
 
-// checkProgramResumeRules holds the record of one pane to the rules. rep
-// reports for the pane's shell ($$), which runs as long as the pane does.
 func checkProgramResumeRules(t *testing.T, base string) {
 	t.Helper()
 	const s = "e2e-program-rules"
@@ -244,8 +216,6 @@ func checkProgramResumeRules(t *testing.T, base string) {
 		mustCLI(t, base, "send-text", "-s", s, "rep "+mode+" $$ "+strings.Join(args, " ")+"\n")
 	}
 	sync := func(mark string) {
-		// The typed line holds SYNC-%s, never SYNC-mark, so only the output
-		// matches, wherever typeahead put it.
 		mustCLI(t, base, "send-text", "-s", s, "printf 'SYNC-%s\\n' "+mark+"\n")
 		waitUnwrapped(t, base, s, "SYNC-"+mark)
 	}
@@ -253,10 +223,8 @@ func checkProgramResumeRules(t *testing.T, base string) {
 	rep("good", "cat", "good")
 	waitSaved(t, base, s, "a good report makes a record", uiTimeout, []string{"cat", "good"})
 
-	// Ignored: no effect at all, so the record stays past the next save.
 	rep("badmac", "cat", "badmac")
 	rep("old", "cat", "old")
-	// Inside the time window, but older than the last report of the shell.
 	rep("replay", "cat", "replay")
 	sync("ignored")
 	stayTrue(t, "a report with a wrong mac, an old time or a replayed time changes nothing", 4*time.Second, func() (bool, string) {
@@ -264,7 +232,6 @@ func checkProgramResumeRules(t *testing.T, base string) {
 		return len(got) == 1 && slices.Equal(got[0].Argv, []string{"cat", "good"}), raw
 	})
 
-	// Rejected: the owner's record goes.
 	rep("good", "./run.sh")
 	waitSaved(t, base, s, "a relative program is rejected and removes the record", uiTimeout)
 
@@ -273,8 +240,6 @@ func checkProgramResumeRules(t *testing.T, base string) {
 	rep("clear")
 	waitSaved(t, base, s, "a clear removes the record", uiTimeout)
 
-	// An old time from a process with no report before it and no record
-	// above it: only the time window stops it.
 	mustCLI(t, base, "send-text", "-s", s, "sh -c 'rep old $$ cat old; sleep 4'\n")
 	sync("old-child")
 	stayTrue(t, "a report with an old time from a new process changes nothing", 3*time.Second, func() (bool, string) {
@@ -282,12 +247,10 @@ func checkProgramResumeRules(t *testing.T, base string) {
 		return len(got) == 0, raw
 	})
 
-	// A record whose owner exits goes, a little after.
 	mustCLI(t, base, "send-text", "-s", s, "sh -c 'rep good $$ cat child; sleep 5'\n")
 	waitSaved(t, base, s, "a child of the shell may own the record", uiTimeout, []string{"cat", "child"})
 	waitSaved(t, base, s, "the record goes when its owner exits", 40*time.Second)
 
-	// Closing the pane drops its record with the window.
 	rep("good", "cat", "closed")
 	waitSaved(t, base, s, "the record is saved before the close", uiTimeout, []string{"cat", "closed"})
 	ids := paneIDs(t, base, s)
@@ -296,8 +259,6 @@ func checkProgramResumeRules(t *testing.T, base string) {
 	waitSaved(t, base, s, "closing the pane drops its record", uiTimeout)
 }
 
-// checkNestedToken starts a second daemon the way a pane would, with the
-// outer pane's token in its environment. Its pane gets a token of its own.
 func checkNestedToken(t *testing.T, base, outer string) {
 	t.Helper()
 	inner := t.TempDir()
@@ -315,8 +276,6 @@ func checkNestedToken(t *testing.T, base, outer string) {
 		return len(got) >= 22 && got != outer, "inner token " + strconv.Quote(got)
 	})
 
-	// With program resume off, the panes get no token, and none from the
-	// daemon's own environment either.
 	off := t.TempDir()
 	killDaemon(t, off)
 	writeConfig(t, off, "[daemon]\nresume_programs = false\n")
@@ -333,7 +292,6 @@ func checkNestedToken(t *testing.T, base, outer string) {
 	})
 }
 
-// assertTokenNotSaved fails when any file the daemon saved holds the token.
 func assertTokenNotSaved(t *testing.T, base, token string) {
 	t.Helper()
 	root := xdgDir(base, "XDG_STATE_HOME")
@@ -348,8 +306,6 @@ func assertTokenNotSaved(t *testing.T, base, token string) {
 	})
 }
 
-// clientReports are the OSC 7577 reports in a client's output that the
-// token signs: each body, decoded.
 func clientReports(t *testing.T, wire, token string) []clientReport {
 	t.Helper()
 	var out []clientReport
@@ -412,7 +368,6 @@ func TestClientReportsItsAttachCommand(t *testing.T) {
 	const token = "e2e-outer-terminal-token-0123456789"
 	mustCLI(t, base, "new", "e2e-client-resume", "--detach")
 	mustCLI(t, base, "new", "e2e-client-other", "--detach")
-	// The client names itself by the path the kernel gives its binary.
 	bin, err := filepath.Abs(tuiosBin)
 	if err == nil {
 		bin, err = filepath.EvalSymlinks(bin)
@@ -446,8 +401,6 @@ func TestClientReportsItsAttachCommand(t *testing.T) {
 		return last.clear && last.pid == pid, strconv.Itoa(len(rs)) + " reports"
 	})
 
-	// A hangup and a SIGTERM are what a client gets when its terminal ends,
-	// which is when the record is needed.
 	for _, sig := range []syscall.Signal{syscall.SIGHUP, syscall.SIGTERM} {
 		var out lockedBuffer
 		startIn(t, base, startOpts{args: []string{"attach", "e2e-client-resume"}, env: []string{"OSC7577_TOKEN=" + token}, out: &out})

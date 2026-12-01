@@ -13,10 +13,6 @@ import (
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
-// askpassKey makes an ed25519 key locked with askpassCanary, with the real
-// ssh-keygen, and returns its path and its public key line. ssh-keygen -y on
-// it asks for the passphrase through the same OpenSSH code ssh uses, which
-// honours SSH_ASKPASS and SSH_ASKPASS_REQUIRE.
 func askpassKey(t *testing.T) (key, pub string) {
 	t.Helper()
 	keygen, err := exec.LookPath("ssh-keygen")
@@ -35,9 +31,6 @@ func askpassKey(t *testing.T) (key, pub string) {
 	return key, f[0] + " " + f[1]
 }
 
-// askpassCleanEnv takes the developer's own askpass program out of the
-// daemon's environment, which panes inherit, so the test sees what tuios
-// sets.
 func askpassCleanEnv(t *testing.T) {
 	t.Setenv("SSH_ASKPASS", "")
 	t.Setenv("SSH_ASKPASS_REQUIRE", "")
@@ -109,8 +102,6 @@ func TestAskpassSSHInAShellPaneAsksInThePane(t *testing.T) {
 	}
 }
 
-// askpassInPane runs ssh-keygen as the foreground job of a shell pane, with
-// prefix before it on the command line, and answers in the pane.
 func askpassInPane(t *testing.T, prefix string) {
 	t.Helper()
 	askpassCleanEnv(t)
@@ -183,7 +174,6 @@ func TestAskpassKeepsThePersonsOwnChoice(t *testing.T) {
 	}
 }
 
-// buildNotty builds testdata/notty and returns its path.
 func buildNotty(t *testing.T) string {
 	t.Helper()
 	notty := filepath.Join(t.TempDir(), "notty")

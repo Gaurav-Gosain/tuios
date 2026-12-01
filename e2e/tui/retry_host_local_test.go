@@ -50,7 +50,6 @@ func TestRetryHostAnswersForThisMachine(t *testing.T) {
 	defer art.save()
 	sock := hubSocket(base)
 
-	// Phase A: no hosts configured.
 	t.Run("local is up with no hosts", func(t *testing.T) {
 		c := dialLines(t, sock, art)
 		wantLocalUp(t, c.call(`{"id":1,"verb":"retry-host","params":{"host":"local"}}`))
@@ -75,13 +74,10 @@ func TestRetryHostAnswersForThisMachine(t *testing.T) {
 		}
 	})
 
-	// Phase B: host build, dialed through a stand-in that counts its runs.
 	requireReal(t, "the daemon runs the ssh stand-in as a process of its own and the test counts its runs")
 	if out, err := tuiosCLI(t, base, "kill-server"); err != nil {
 		t.Fatalf("kill-server: %v\n%s", err, out)
 	}
-	// The config is written only once the daemon is gone: a daemon still
-	// running would take it as a reload and dial with the real ssh.
 	waitUntil(t, "the daemon's socket stops answering after kill-server", uiTimeout, func() (bool, string) {
 		conn, err := net.DialTimeout("unix", sock, time.Second)
 		if err != nil {
@@ -158,9 +154,6 @@ func TestRetryHostAnswersForThisMachine(t *testing.T) {
 	})
 }
 
-// lineConn is one raw connection to a daemon's socket. Each call writes one
-// request line as given and reads one reply line, and both go in the
-// artifact.
 type lineConn struct {
 	t    *testing.T
 	conn net.Conn
@@ -168,8 +161,6 @@ type lineConn struct {
 	art  *atArtifact
 }
 
-// lineReply is one reply line and what it carried: a result, or an error
-// code.
 type lineReply struct {
 	request, reply string
 	result         map[string]any
@@ -212,8 +203,6 @@ func (c *lineConn) call(request string) lineReply {
 	return r
 }
 
-// wantLocalUp is the answer for this machine: a result of type host_retry,
-// host local, status up.
 func wantLocalUp(t *testing.T, r lineReply) {
 	t.Helper()
 	if r.code != "" || r.result == nil {
@@ -233,10 +222,6 @@ func wantVerbError(t *testing.T, r lineReply, code string) {
 	}
 }
 
-// writeCountingSSH puts an ssh stand-in in dir that adds one line to runs
-// each time it runs, then fails the way ssh does against a machine that
-// refuses the key. Nothing reaches the network and nothing reads the
-// developer's ssh configuration.
 func writeCountingSSH(t *testing.T, dir, runs string) string {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -250,14 +235,11 @@ func writeCountingSSH(t *testing.T, dir, runs string) string {
 	return ssh
 }
 
-// standInRuns is how many times the counting ssh stand-in ran.
 func standInRuns(runs string) int {
 	data, _ := os.ReadFile(runs) //nolint:gosec // the test's own file
 	return strings.Count(string(data), "\n")
 }
 
-// standInRunTimes is each run of the counting ssh stand-in, in seconds after
-// since.
 func standInRunTimes(runs string, since time.Time) string {
 	data, _ := os.ReadFile(runs) //nolint:gosec // the test's own file
 	var times []string

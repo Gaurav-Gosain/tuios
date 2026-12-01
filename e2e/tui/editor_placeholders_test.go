@@ -34,8 +34,6 @@ import (
 //   - with the no-placeholder branch adding "+LINE" for any editor, the two
 //     no-placeholder cases fail.
 
-// placeholderEditor writes an editor named myedit, which tuios does not
-// know, that records its arguments one per line and a line "--" after them.
 func placeholderEditor(t *testing.T, base string) (string, string) {
 	t.Helper()
 	dir := filepath.Join(base, "editor bin")
@@ -51,7 +49,6 @@ func placeholderEditor(t *testing.T, base string) (string, string) {
 	return editor, record
 }
 
-// waitEditorArgs waits for the editor's first run to record exactly want.
 func waitEditorArgs(t *testing.T, term *tuitest.Terminal, record, what string, want []string) {
 	t.Helper()
 	waitUntil(t, what+": the editor got the arguments it should", uiTimeout, func() (bool, string) {
@@ -66,8 +63,6 @@ func waitEditorArgs(t *testing.T, term *tuitest.Terminal, record, what string, w
 	})
 }
 
-// editorSetting is the editor command as one TOML string: the stub's path,
-// quoted for the word split, then the arguments.
 func editorSetting(editor, args string) string {
 	cmd := "'" + editor + "'"
 	if args != "" {
@@ -173,7 +168,6 @@ func TestEditorPlaceholdersOpenAtTheLine(t *testing.T) {
 			term := attachIn(t, base, "agent", startOpts{cols: 140, rows: 40, env: []string{"EDITOR=", "VISUAL="}})
 			sendKeys(t, term, tuitest.Ctrl('b'), "v")
 			waitScreen(t, term, "the review never showed the change", "CHANGED")
-			// The cursor is on the file's one hunk; o opens it at its changed line.
 			sendKeys(t, term, "o")
 			waitEditorArgs(t, term, record, tc.name, tc.want(file))
 		})

@@ -12,10 +12,6 @@ import (
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
-// rexScratch runs a Rex server of the test's own, on a socket in a temporary
-// folder, with its own state, config and home, so nothing of the person's
-// Rex is touched. It returns the server's unix:// address and a function
-// that runs the rex CLI against it.
 func rexScratch(t *testing.T) (string, func(args ...string) string) {
 	t.Helper()
 	rex, err := exec.LookPath("rex")
@@ -73,7 +69,6 @@ func rexScratch(t *testing.T) (string, func(args ...string) string) {
 	return addr, run
 }
 
-// rexTuiosBlocks lists the blocks of the scratch server's tuios session.
 func rexTuiosBlocks(t *testing.T, rex func(args ...string) string) []string {
 	t.Helper()
 	const lua = `local sid
@@ -147,9 +142,6 @@ func TestRexPaneDetachAndReattach(t *testing.T) {
 		func(s string) bool { return strings.Contains(s, "REX-42") })
 	saveFrame(t, term, "rex-pane")
 
-	// A lone Esc reaches the program in the Rex shell at once. The bridge
-	// holds back a tail that may start the detach sequence, and an Esc alone
-	// must not count as one: vim, less and fzf act on it.
 	if out, err := tuiosCLI(t, base, "send-text", "-s", "work", "-w", "rx",
 		"sh -c 'x=ESC; stty raw -echo; echo ready-$x-now; b=$(dd bs=1 count=1 2>/dev/null | od -An -tx1 | tr -d \" \"); stty sane; echo got-$b'\n"); err != nil {
 		t.Fatalf("send-text: %v\n%s", err, out)
@@ -162,9 +154,6 @@ func TestRexPaneDetachAndReattach(t *testing.T) {
 	waitTextOf(t, "a lone Esc read by the program in the Rex shell", uiTimeout*3, func() string { return capture("rx") },
 		func(s string) bool { return strings.Contains(s, "got-1b") })
 
-	// A request the program makes gets one answer. The Rex server answers
-	// it, and the pane's terminal must not answer it again through the
-	// bridge, where the answer arrives as typed input.
 	if out, err := tuiosCLI(t, base, "send-text", "-s", "work", "-w", "rx",
 		"sh -c 'x=CPR; stty raw -echo min 0 time 5; printf \"\\033[6n\"; sleep 1; b=$(dd bs=256 count=1 2>/dev/null | od -An -tx1 | tr -d \" \\n\"); stty sane; echo got-$x-$b-end'\n"); err != nil {
 		t.Fatalf("send-text: %v\n%s", err, out)
@@ -177,8 +166,6 @@ func TestRexPaneDetachAndReattach(t *testing.T) {
 		t.Errorf("ASSERTION: a cursor request got %d answers, want 1: %s", n, answers)
 	}
 
-	// rex_detach acts only on a pane whose program is tuios rex-attach, as
-	// the daemon's poll of the pane's foreground reports it.
 	waitTextOf(t, "the Rex pane's program in the window list", uiTimeout*3, func() string {
 		out, _ := tuiosCLI(t, base, "list-windows", "-s", "work", "--json")
 		return out

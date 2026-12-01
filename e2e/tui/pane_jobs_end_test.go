@@ -55,13 +55,11 @@ func TestPaneJobsEndWithThePane(t *testing.T) {
 	})
 }
 
-// procAlive reports whether pid runs and is no zombie.
 func procAlive(pid int) bool {
 	stat, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
 	if err != nil {
 		return false
 	}
-	// The state follows the command name, which is in parentheses.
 	s := string(stat)
 	i := strings.LastIndexByte(s, ')')
 	return i < 0 || i+2 >= len(s) || s[i+2] != 'Z'

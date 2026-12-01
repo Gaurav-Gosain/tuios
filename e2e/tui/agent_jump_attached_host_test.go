@@ -102,17 +102,12 @@ func TestDockAlertJumpComesBackFromAHost(t *testing.T) {
 	if out, err := cliWithin(t, f.here, f.env, "switch-session", "alpha:far"); err != nil {
 		t.Fatalf("switch the client to far on alpha: %v\n%s", err, out)
 	}
-	// The client is on alpha once this machine's daemon has no session
-	// attached. alpha's list-clients is no proof: the link from this machine
-	// is a client there too.
 	if err := term.WaitFor(func(_ tuitest.Screen) bool { return len(attachedSessions(f.here)) == 0 }, uiTimeout); err != nil {
 		t.Fatalf("the client never left this machine for alpha: %v\n%s", err, term.Snapshot())
 	}
 	_ = term.WaitStable(uiTimeout)
 	saveCockpitFrames(t, term, "alert-on-alpha")
 
-	// The dock may have let the alert go by now, so it is taken from the
-	// message view (prefix N), which keeps the newest message.
 	if err := term.SendKeys(tuitest.Ctrl('b'), "N"); err != nil {
 		t.Fatalf("open the last message: %v", err)
 	}
@@ -133,7 +128,6 @@ func TestDockAlertJumpComesBackFromAHost(t *testing.T) {
 	alive(t, term, "after the jump back from alpha")
 }
 
-// alphaWindowID is the id of the window named name in alpha's session far.
 func alphaWindowID(t *testing.T, f *globalFleet, name string) string {
 	t.Helper()
 	out, err := cliWithin(t, f.alpha, f.env, "list-windows", "-s", "far", "--json")
@@ -158,8 +152,6 @@ func alphaWindowID(t *testing.T, f *globalFleet, name string) string {
 	return ""
 }
 
-// alphaFocused is the focused window of alpha's session far, "" when it cannot
-// be read.
 func alphaFocused(t *testing.T, f *globalFleet) string {
 	t.Helper()
 	out, err := cliWithin(t, f.alpha, f.env, "list-windows", "-s", "far", "--json")

@@ -34,8 +34,6 @@ func TestNavigatorCountsAHiddenScratchPane(t *testing.T) {
 	}
 	waitCount(t, term, 0, "with only the hidden scratch terminal left")
 
-	// want is what the navigator must show for work: its row's count, and on
-	// work's own screen also the card line under the row.
 	wantRow := func(where string, want ...string) {
 		t.Helper()
 		if err := term.WaitFor(func(s tuitest.Screen) bool {
@@ -74,8 +72,6 @@ func TestNavigatorCountsAHiddenScratchPane(t *testing.T) {
 // The way it can go wrong, an assertion: the row counts the scratch pane as
 // a plain pane and says 1 until the load lands.
 func TestNavigatorCountsAScratchPaneOnAHost(t *testing.T) {
-	// alpha's client draws the rail pane, so work also holds the rail pane.
-	// It is in the session's window count and is no pane of the layout.
 	f := startGlobalFleetWith(t, map[string]string{"beta": "someone@betabox"},
 		"\n[appearance.sidebar]\nenabled = true\nsections = \"sessions,terminals,pane\"\n\n"+
 			"[appearance.sidebar.pane]\ntitle = \"railtv\"\nheight = 6\ncommand = \"sleep 600\"\n")
@@ -120,12 +116,10 @@ func TestNavigatorCountsAScratchPaneOnAHost(t *testing.T) {
 	}
 	saveCockpitFrames(t, term, "navigator-host-scratch")
 
-	// tuios ls counts the same panes: on alpha, and from here across the link.
 	if ls, err := tuiosCLI(t, f.alpha, "ls"); err != nil || !strings.Contains(ls, "1 scratch pane") {
 		t.Errorf("ASSERTION: tuios ls on alpha does not count work as 1 scratch pane: %v\n%s", err, ls)
 	}
 	all, err := tuiosCLIEnv(t, f.here, f.env, "ls", "--all-hosts")
-	// Each host is a header line and then its own table.
 	workRow, host := "", ""
 	for line := range strings.SplitSeq(all, "\n") {
 		if name := strings.TrimSpace(line); name == "local" || name == "alpha" || name == "beta" {

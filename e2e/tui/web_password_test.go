@@ -27,9 +27,6 @@ func TestWebPasswordGuardsTheSession(t *testing.T) {
 	if err := os.WriteFile(pwFile, []byte("e2e-horse-battery\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// TUIOS_WEB_PASSWORD is set empty, which tuios-web reads as unset, so a
-	// value in the environment of the run does not become a second password
-	// source beside the file, which tuios-web refuses.
 	addr, _ := startTuiosWebEnv(t, base, []string{"TUIOS_WEB_PASSWORD="}, "--ephemeral", "--password-file", pwFile)
 
 	for _, tc := range []struct {

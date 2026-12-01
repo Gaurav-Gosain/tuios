@@ -32,16 +32,12 @@ func TestSimpleProfileFocusFollowsMouse(t *testing.T) {
 			term := startIn(t, base, startOpts{cols: 160, rows: 30, args: []string{"new", session}})
 			killDaemon(t, base)
 			waitBoot(t, term)
-			// n on the welcome screen opens the first pane. Every key then goes
-			// to the pane, so the second one comes from the leader, which the
-			// simple profile keeps.
 			for n, keys := range [][]any{{"n"}, {tuitest.Ctrl('b'), "c"}} {
 				if err := term.SendKeys(keys...); err != nil {
 					t.Fatalf("send %q: %v", keys, err)
 				}
 				waitUntil(t, fmt.Sprintf("pane %d opens", n+1), uiTimeout, func() (bool, string) {
 					s := term.Screen()
-					// The welcome box has a corner too, so it must be gone.
 					return paneCount(s) == n+1 && !screenHas(s, "Terminal UI Operating System"), term.Snapshot()
 				})
 			}
@@ -59,7 +55,6 @@ func TestSimpleProfileFocusFollowsMouse(t *testing.T) {
 				return start != "", term.Snapshot()
 			})
 
-			// The new pane has the focus. One of the two halves is the other pane.
 			mouseHover(t, term, 40, 15)
 			mouseHover(t, term, 41, 15)
 			if tc.moves {

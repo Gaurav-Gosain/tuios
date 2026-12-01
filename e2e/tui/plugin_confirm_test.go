@@ -41,7 +41,6 @@ title = "Hello"
 command = ["sh", "-c", "echo hello"]
 `
 
-// trustPlugin writes the test plugin's folder.
 func trustPlugin(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -51,8 +50,6 @@ func trustPlugin(t *testing.T) string {
 	return dir
 }
 
-// paneInstall has the agent pane run tuios plugins install on dir, and
-// returns a function that waits for its exit status and the time it took.
 func (r *confirmRig) paneInstall(t *testing.T, dir string) func() (string, time.Duration) {
 	t.Helper()
 	r.runs++
@@ -66,8 +63,6 @@ func (r *confirmRig) paneInstall(t *testing.T, dir string) func() (string, time.
 	}
 }
 
-// waitTrustDialog waits for the plugin dialog on term, saves it, and waits
-// past the moment it ignores keys for.
 func (r *confirmRig) waitTrustDialog(t *testing.T, term *tuitest.Terminal, name string) {
 	t.Helper()
 	if err := term.WaitForText(trustDialogTitle, 60*time.Second); err != nil {
@@ -84,8 +79,6 @@ func waitNoTrustDialog(t *testing.T, term *tuitest.Terminal, what string) {
 	}
 }
 
-// trustInstalled reports whether tuios plugins list, run outside every pane,
-// shows the plugin, and whether it is on.
 func trustInstalled(t *testing.T, base string) (listed, on bool) {
 	t.Helper()
 	out, _ := tuiosCLI(t, base, "plugins", "list")
@@ -98,16 +91,12 @@ func trustInstalled(t *testing.T, base string) (listed, on bool) {
 	return false, false
 }
 
-// paneSaid is the pane's scrollback with every space taken out, so a
-// message wrapped at the pane's width still reads as one.
 func paneSaid(t *testing.T, r *confirmRig) (string, []string) {
 	t.Helper()
 	lines := mustScrollback(t, r.base, r.sess, r.agent)
 	return strings.Join(strings.Fields(strings.Join(lines, "")), ""), lines
 }
 
-// squashed is s with every space and border character taken out, so text
-// the dialog wraps reads as one line.
 func squashed(s string) string {
 	return strings.Map(func(c rune) rune {
 		if c == ' ' || c == '\n' || c == '\t' || strings.ContainsRune("│╭╮╰╯─┃┏┓┗┛━", c) {

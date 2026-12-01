@@ -64,7 +64,6 @@ func TestArrangeRestoreByPaneAndOrder(t *testing.T) {
 			t.Fatalf("minimize %s: %v\n%s", n, err, out)
 		}
 	}
-	// arrange returns the pane the client is to focus, as guios applies it.
 	arrange := func(params string) string {
 		t.Helper()
 		out, err := tuiosCLI(t, base, "call", "arrange", params)

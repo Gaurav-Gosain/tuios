@@ -18,70 +18,29 @@ import (
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
-// A game in a pane that draws with kitty graphics, as doom-term and
-// terminal-doom do, against a host terminal that shows pictures more slowly
-// than the game makes them. Three things have to hold, and each test here
-// fails on the build before the fix:
-//
-//   - The game runs at the rate the host takes its frames. The client used to
-//     read the pane as fast as the game wrote, and handed the host every frame
-//     the game made: terminal-doom made four times as many as kitty showed.
-//   - The host never shows a part-drawn frame. kitty applies a frame edit of
-//     the picture on screen at once, inside a synchronized update too, and a
-//     frame sent as several edits was shown with some of them applied.
-//   - A host that answers the startup probe late still gets pictures. The
-//     probe gave up after 300 ms, and a loaded kitty that answered after that
-//     had every picture drawn as cells for the whole session.
-//
-// The host is modelled here: modelHost reads the client's output the way kitty
-// applies it, and counts what it shows. How these could pass wrongly, written
-// down first:
-//   - The model could see no frames at all. Every test asks for a floor of
-//     frames shown.
-//   - A torn frame could go unseen because the model only looks at the end of
-//     each write. It looks after every graphics command that changes the
-//     picture on screen, as kitty may draw at any point.
-//   - The guest could be slow for reasons of its own, which would read as
-//     paced. The unpaced run is the negative control: on the build before the
-//     fix the guest writes far more frames than the host shows.
-
-// kittyStreamW and kittyStreamH are the guest's frame size in pixels. A frame
-// is 72 KB of RGB, 96 KB as base64.
 const kittyStreamW, kittyStreamH = 200, 120
 
-// modelHost is a kitty terminal reduced to what these tests read: the images
-// it holds, their frames, the frame each shows, and what reached the screen.
-// rate, when set, is how many bytes a second it reads, which makes it the slow
-// host: a Write that takes longer holds the client's writes back the way a
-// terminal that reads slowly does.
 type modelHost struct {
-	rate float64
-	// rw and rh are the guest's solid region, which must be one colour
-	// whenever the host shows the picture.
+	rate   float64
 	rw, rh int
 	probe  chan struct{}
 
-	mu      sync.Mutex
-	carry   []byte
-	inSync  bool
-	images  map[uint32]*modelImage
-	loading *modelLoad
-	// shown counts the pictures presented: one at each end of a
-	// synchronized update, or each write outside one, whose region differs
-	// from the last presented. torn counts the times the picture on screen
-	// had more than one colour in the region.
+	mu          sync.Mutex
+	carry       []byte
+	inSync      bool
+	images      map[uint32]*modelImage
+	loading     *modelLoad
 	shown, torn int
 	last        [3]byte
 	samples     []string
 	transmits   int
-	// edits counts the frame edits (a=f) the host applied.
-	edits int
+	edits       int
 }
 
 type modelImage struct {
 	w, h   int
 	frames [][]byte
-	cur    int // index into frames
+	cur    int
 }
 
 type modelLoad struct {
@@ -144,8 +103,6 @@ func (h *modelHost) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// command applies one graphics command, its keys and payload between ESC _ G
-// and ST.
 func (h *modelHost) command(body []byte) {
 	head, payload, _ := bytes.Cut(body, []byte(";"))
 	keys := map[string]string{}
@@ -238,8 +195,6 @@ func (h *modelHost) command(body []byte) {
 	}
 }
 
-// regionColour returns the colour of the region in the picture img shows,
-// and whether the region is one colour.
 func (h *modelHost) regionColour(img *modelImage) ([3]byte, bool) {
 	frame := img.frames[img.cur]
 	var first [3]byte
@@ -255,7 +210,6 @@ func (h *modelHost) regionColour(img *modelImage) ([3]byte, bool) {
 	return first, true
 }
 
-// check looks at the picture image id shows now, after a command changed it.
 func (h *modelHost) check(id uint32) {
 	img := h.images[id]
 	if img == nil || img.w != kittyStreamW || img.h != kittyStreamH {
@@ -269,7 +223,6 @@ func (h *modelHost) check(id uint32) {
 	}
 }
 
-// present counts a picture that reached the screen.
 func (h *modelHost) present() {
 	for _, img := range h.images {
 		if img.w != kittyStreamW || img.h != kittyStreamH {
@@ -288,8 +241,6 @@ func (h *modelHost) counts() (shown, torn, transmits int) {
 	return h.shown, h.torn, h.transmits
 }
 
-// answerAnimatingProbe answers the startup probe as kitty does: graphics,
-// files, and both halves of the animation probe, so frame edits are on.
 func answerAnimatingProbe(t *testing.T, term *tuitest.Terminal, probe <-chan struct{}, cols, rows int) {
 	t.Helper()
 	go func() {
@@ -312,7 +263,6 @@ var (
 	kittyStreamErr  error
 )
 
-// buildKittyStream compiles the game stand-in once per test binary.
 func buildKittyStream(t *testing.T) string {
 	t.Helper()
 	kittyStreamOnce.Do(func() {
@@ -334,8 +284,6 @@ func buildKittyStream(t *testing.T) string {
 	return kittyStreamBin
 }
 
-// startKittyStream attaches one client with host as its terminal to a fresh
-// daemon session and runs the game in its pane with region rw x rh.
 func startKittyStream(t *testing.T, host *modelHost) (term *tuitest.Terminal, count string) {
 	t.Helper()
 	base := t.TempDir()
@@ -346,10 +294,8 @@ func startKittyStream(t *testing.T, host *modelHost) (term *tuitest.Terminal, co
 	term = startIn(t, base, startOpts{
 		cols: pacingCols, rows: pacingRows,
 		args: []string{"attach", "stream"},
-		// The probe's animation answer races the emulator's own answers,
-		// and frame edits are what these tests look at.
-		env: []string{"TUIOS_SIXEL_GRAPHICS=0", "TUIOS_KITTY_ANIMATION=1"},
-		out: host,
+		env:  []string{"TUIOS_SIXEL_GRAPHICS=0", "TUIOS_KITTY_ANIMATION=1"},
+		out:  host,
 	})
 	answerAnimatingProbe(t, term, host.probe, pacingCols, pacingRows)
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) == 1 }, bootTimeout); err != nil {
@@ -365,8 +311,6 @@ func startKittyStream(t *testing.T, host *modelHost) (term *tuitest.Terminal, co
 	return term, count
 }
 
-// streamRates counts, over d, the frames the game wrote and the pictures the
-// host showed.
 func streamRates(t *testing.T, host *modelHost, count string, d time.Duration) (wrote, shown, torn int) {
 	g0 := guestFrames(count)
 	s0, t0, _ := host.counts()
@@ -375,7 +319,6 @@ func streamRates(t *testing.T, host *modelHost, count string, d time.Duration) (
 	return guestFrames(count) - g0, s1 - s0, t1 - t0
 }
 
-// writeStreamArtifact keeps what a run measured, for the PR and for a rerun.
 func writeStreamArtifact(t *testing.T, lines ...string) {
 	t.Helper()
 	body := strings.Join(lines, "\n") + "\n"

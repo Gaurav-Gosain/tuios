@@ -76,8 +76,6 @@ func TestFilesViewDragAndDrop(t *testing.T) {
 	railLists(t, term, "the second side did not go to build", []string{"build", "linked", "inbox"}, nil)
 	sendKeys(t, term, tuitest.Tab)
 
-	// at finds text on the screen, on the left side or the right one, and
-	// answers the cell of its first letter.
 	at := func(text string, right bool) (int, int) {
 		t.Helper()
 		s := term.Screen()
@@ -97,8 +95,6 @@ func TestFilesViewDragAndDrop(t *testing.T) {
 		t.Fatalf("no %q on the screen:\n%s", text, term.Snapshot())
 		return 0, 0
 	}
-	// carry presses at the first cell, moves to the second cell by cell,
-	// and waits for the label.
 	carry := func(fromX, fromY, toX, toY int, mods tuitest.KeyMods, label string) {
 		t.Helper()
 		mousePress(t, term, fromX, fromY, tuitest.MouseLeft, mods)
@@ -110,15 +106,12 @@ func TestFilesViewDragAndDrop(t *testing.T) {
 			t.Fatalf("the label never said %q: %v\n%s", label, err, term.Snapshot())
 		}
 	}
-	// below is a cell of a side's footer, which is the side's own folder.
 	below := func(right bool) (int, int) {
 		x, _ := at("Name", right)
 		_, y := at(" item", right)
 		return x + 1, y
 	}
 
-	// Three marked files onto inbox on build: a copy. Held, inbox opens,
-	// and the label names it.
 	sendKeys(t, term, "j", "x", "x", "x")
 	railLists(t, term, "x did not mark three rows", []string{"3 marked"}, nil)
 	px, py := at("part1.bin", false)
@@ -169,8 +162,6 @@ func TestFilesViewDragAndDrop(t *testing.T) {
 	}
 	saveTransferArtifact(t, "files-drag-transfers", json.RawMessage(raw))
 
-	// part1.bin is in inbox now: resting on the folder, the label says so.
-	// esc puts it down, and nothing is copied.
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return !strings.Contains(s.Text(), "marked") }, uiTimeout); err != nil {
 		t.Fatalf("the drop left the marks: %v\n%s", err, term.Snapshot())
 	}
@@ -184,7 +175,6 @@ func TestFilesViewDragAndDrop(t *testing.T) {
 	}
 	mouseRelease(t, term, bx, by, tuitest.MouseLeft, 0)
 
-	// whole.bin with alt: a move between machines.
 	wx, wy := at("whole.bin", false)
 	carry(wx+2, wy, bx, by, tuitest.ModAlt, "Move whole.bin (1 MiB) into build ~/out/inbox.")
 	mouseRelease(t, term, bx, by, tuitest.MouseLeft, tuitest.ModAlt)
@@ -194,7 +184,6 @@ func TestFilesViewDragAndDrop(t *testing.T) {
 		return os.IsNotExist(errSrc) && errDst == nil
 	})
 
-	// part3.bin onto the crumb project: a move on this machine.
 	cx, cy := at("project", false)
 	px, py = at("part3.bin", false)
 	carry(px+2, py, cx+1, cy, 0, "into")
@@ -211,7 +200,6 @@ func TestFilesViewDragAndDrop(t *testing.T) {
 		return os.IsNotExist(errSrc) && errDst == nil
 	})
 
-	// sub onto itself: refused, and it stays.
 	sx, sy := at("sub", false)
 	mousePress(t, term, sx+1, sy, tuitest.MouseLeft, 0)
 	mouseMotion(t, term, sx+4, sy, tuitest.MouseLeft, 0)
@@ -225,7 +213,6 @@ func TestFilesViewDragAndDrop(t *testing.T) {
 		t.Fatalf("ASSERTION: the refused drop moved sub: %v", err)
 	}
 
-	// part2.bin onto the pane on the drop shelf: the pane has the path.
 	px, py = at("part2.bin", false)
 	mousePress(t, term, px+2, py, tuitest.MouseLeft, 0)
 	mouseMotion(t, term, px+4, py+1, tuitest.MouseLeft, 0)
@@ -243,8 +230,6 @@ func TestFilesViewDragAndDrop(t *testing.T) {
 	}
 	copiesFrame(t, term, "files-drag-shelf")
 	mouseRelease(t, term, tx, hy, tuitest.MouseLeft, 0)
-	// The path wraps at the pane's edge, at a column that moves with the
-	// length of the test's temp folder, so read it with the lines joined.
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		return strings.Contains(unwrapped(paneBorderRows(s.Text())), "big/part2.bin")
 	}, uiTimeout); err != nil {

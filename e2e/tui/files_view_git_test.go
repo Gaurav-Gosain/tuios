@@ -14,9 +14,6 @@ import (
 	"tuios.dev/shot"
 )
 
-// filesGitRepo makes a repository with a.go and sub/b.go committed, a
-// session agent in it, and a Claude Code turn that changes line 10 of a.go.
-// The person then changes sub/b.go and makes new.txt.
 func filesGitRepo(t *testing.T, base string) string {
 	t.Helper()
 	repo := testutil.GitRepo(t)
@@ -139,13 +136,11 @@ func TestFilesViewMarksChangesAndReviewsThem(t *testing.T) {
 	})
 	frame("1-marks")
 
-	// Live: a file changed now is marked with no key pressed.
 	if err := os.WriteFile(filepath.Join(repo, "same.txt"), []byte("changed\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	until("a file changed with the view open was never marked", func(s tuitest.Screen) bool { return marked(s, "same.txt", "M") })
 
-	// Quick look on a.go opens on its changes.
 	row, col := findText(t, term, "a.go")
 	leftClick(t, term, col, row)
 	sendKeys(t, term, " ")
@@ -170,7 +165,6 @@ func TestFilesViewMarksChangesAndReviewsThem(t *testing.T) {
 		})
 		leftClick(t, term, x, y)
 	}
-	// new.txt is not the review's first file: v must open the review on it.
 	row, col = findText(t, term, "new.txt")
 	leftClick(t, term, col, row)
 	hint("v review")
@@ -184,7 +178,6 @@ func TestFilesViewMarksChangesAndReviewsThem(t *testing.T) {
 		return screenHas(s, "this machine") && marked(s, "new.txt", "U")
 	})
 	frame("4-back-in-files")
-	// The cursor is on new.txt: v reviews it again.
 	sendKeys(t, term, "v")
 	until("the cursor was not on new.txt after O", func(s tuitest.Screen) bool { return screenHas(s, "Review", "+ fresh") && !screenHas(s, "A-CLAUDE") })
 }

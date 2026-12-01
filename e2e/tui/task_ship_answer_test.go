@@ -58,8 +58,6 @@ func TestReadyToMergeAnswerStaysWithItsCard(t *testing.T) {
 		if out := inPane(t, base, "home", w, "task done "+c.id); !strings.Contains(out, "EXIT=0") {
 			t.Fatalf("tuios task done %s: %s", c.id, out)
 		}
-		// The agent ends its turn, as its Stop hook says. ship-commit
-		// refuses while the agent in the pane is working.
 		mustCLI(t, base, "set-agent-state", "-s", "home", "-w", w, "done", "--harness", "claude-code")
 	}
 	waitLife(t, base, "home", uiTimeout, "the two cards did not reach review",
@@ -73,8 +71,6 @@ func TestReadyToMergeAnswerStaysWithItsCard(t *testing.T) {
 	sendKeys(t, term, "b")
 	waitText(t, term, "the board", "Verify passed")
 	sendKeys(t, term, "B")
-	// j walks the cards. M opens Ready to merge on the card under the
-	// cursor, and its key bar names the card.
 	ready := func(id string) {
 		t.Helper()
 		for i := 0; ; i++ {

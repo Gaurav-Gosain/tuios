@@ -50,8 +50,6 @@ func TestPluginCIDock(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// The plugin's folder with its program built and no build command, as
-	// an install leaves it.
 	installed := filepath.Join(fake, "ci")
 	manifest, err := os.ReadFile(filepath.Join(plugin, "tuios-plugin.toml"))
 	if err != nil {
@@ -80,9 +78,6 @@ func TestPluginCIDock(t *testing.T) {
 		saveText(t, "ci-dock-gh-calls", string(b))
 	})
 
-	// Checkouts of acme/shop: the running build, a build that failed, a
-	// commit with no build, and a build that will pass. Each has a commit
-	// of its own, so each has its own commit id.
 	checkout := func(name string) (string, string) {
 		t.Helper()
 		dir := testutil.GitRepo(t)
@@ -98,10 +93,6 @@ func TestPluginCIDock(t *testing.T) {
 	now := time.Now()
 	runsFile := filepath.Join(answers, "repos_acme_shop_actions_runs_per_page_100")
 	swap := strings.NewReplacer(strings.Repeat("a", 40), workSHA, strings.Repeat("b", 40), giftSHA)
-	// answer rewrites the fixtures: the commits of the checkouts in place
-	// of the made-up ones, a workflow file for each run, the build that
-	// will pass in the state okState ("" for none yet), and the runs of
-	// each commit on their own.
 	answer := func(okState string) {
 		t.Helper()
 		b, err := os.ReadFile(runsFile)
@@ -200,8 +191,6 @@ func TestPluginCIDock(t *testing.T) {
 	}
 	has := func(text string) func(string) bool { return func(s string) bool { return strings.Contains(s, text) } }
 	noCell := func(s string) bool { return !strings.Contains(s, "CI ") }
-	// procs are the processes of the plugin's program whose arguments
-	// start with args.
 	procs := func(args ...string) []int {
 		var out []int
 		dirs, _ := os.ReadDir("/proc")
@@ -231,8 +220,6 @@ func TestPluginCIDock(t *testing.T) {
 	}
 	left := regexp.MustCompile(`CI \d+m \d+s left`)
 
-	// The running build: the focus sets the cell, and one watcher moves it
-	// to the time left.
 	open("work", work)
 	s := waitDock("the cell of the running build", left.MatchString)
 	savePNG(t, term.Screen(), hostPalette(t, ""), art, "cell-running")
@@ -254,9 +241,6 @@ func TestPluginCIDock(t *testing.T) {
 		t.Fatalf("ASSERTION: a message while the build runs:\n%s", term.Snapshot())
 	}
 
-	// A build that failed before any focus: the cell names the test, no
-	// watcher starts and no message comes. A click on the cell opens the
-	// builds on its commit, which is not the newest build.
 	open("gift", gift)
 	waitDock("the cell of the failed build", has("CI failed: TestOrderTot"))
 	if n := watchers(); n != 1 {
@@ -292,8 +276,6 @@ func TestPluginCIDock(t *testing.T) {
 		return pane.MatchString(s), s
 	})
 	saveText(t, "ci-dock-click", term.Snapshot())
-	// The pane of the builds is a tuios-ci too. Close it, so the idle
-	// check below counts only what the dock started.
 	for _, id := range windows() {
 		if !slices.Contains(before, id) {
 			if out, err := tuiosCLI(t, base, "close-window", "-s", "dock", id); err != nil {
@@ -305,8 +287,6 @@ func TestPluginCIDock(t *testing.T) {
 		t.Fatalf("ASSERTION: a message for a build that ended before any focus:\n%s", term.Snapshot())
 	}
 
-	// The build ends while the watcher runs: one message, and the cell
-	// names the failing test.
 	ciFinish(t, answers, now)
 	answer("")
 	focusOn("plain")
@@ -315,8 +295,6 @@ func TestPluginCIDock(t *testing.T) {
 		t.Fatalf("ASSERTION: no message at the end of the build: %v\n%s", err, term.Snapshot())
 	}
 	savePNG(t, term.Screen(), hostPalette(t, ""), art, "message")
-	// The message hides the cells on the right while it shows. An error
-	// stays until esc.
 	if err := term.SendKeys("\x1b"); err != nil {
 		t.Fatal(err)
 	}
@@ -327,7 +305,6 @@ func TestPluginCIDock(t *testing.T) {
 	waitDock("the cell of the build that failed", has("CI failed: TestCheckout"))
 	focusOn("plain")
 	waitGone("the build ended and the focus moved")
-	// More focuses on the ended builds bring no other message.
 	for range 2 {
 		focusOn("work")
 		waitDock("the cell of the ended build", has("CI failed: TestCheckout"))
@@ -342,12 +319,9 @@ func TestPluginCIDock(t *testing.T) {
 		t.Fatalf("ASSERTION: focuses on ended builds left %d tuios-ci processes", n)
 	}
 
-	// A commit with no build clears the cell.
 	open("none", none)
 	waitDock("no cell for a commit with no build", noCell)
 
-	// A build that passes while the watcher runs: "CI ok" for a moment,
-	// then no cell.
 	answer("running")
 	open("ok", okDir)
 	waitDock("the cell of the build that will pass", has("CI "))
@@ -357,8 +331,6 @@ func TestPluginCIDock(t *testing.T) {
 	if err := term.WaitForText("CI: Build passed: Add the receipt", 3*uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: no message when the build passed: %v\n%s", err, term.Snapshot())
 	}
-	// The message hides the cell for a moment, and CI ok stays for 30
-	// seconds, so the cell shows after the message.
 	waitDock("CI ok after the pass", has("CI ok"))
 	waitUntil(t, "CI ok goes after 30 seconds", 45*time.Second, func() (bool, string) {
 		return !strings.Contains(dock(), "CI ok"), term.Snapshot()
@@ -367,7 +339,6 @@ func TestPluginCIDock(t *testing.T) {
 	waitGone("the passed build ended and the focus moved")
 	saveText(t, "ci-dock-idle", "no tuios-ci process after the builds ended and the focus moved\n")
 
-	// tuios-ci wait.
 	wait := func(sha string) (int, string) {
 		t.Helper()
 		b, err := exec.Command(ci, "wait", "acme/shop", "--sha", sha, "--start", "0").CombinedOutput()

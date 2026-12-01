@@ -46,8 +46,6 @@ func TestIdleGivesHeapBack(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("the trim watch reads /proc/PID/smaps_rollup, a Linux file")
 	}
-	// The daemon looks for a trim at the end of its cleanup pass, which
-	// runs this long after the last activity.
 	t.Setenv("TUIOS_CLEANUP_SECONDS", "2")
 	t.Setenv("GOGC", "off")
 	base := t.TempDir()
@@ -66,11 +64,6 @@ func TestIdleGivesHeapBack(t *testing.T) {
 	clientAddr := fmt.Sprintf("127.0.0.1:%d", freePort(t))
 	client := &trimWatch{name: "client", addr: clientAddr}
 	procs := []*trimWatch{client, {name: "daemon", addr: daemonAddr, pid: daemonPid}}
-	// Both processes are watched in /proc from their start, which costs them
-	// nothing, so each peak is seen whichever process trims first, and
-	// whether it trims before the burst or after it. A heap profile
-	// allocates in the process it reads, and read in a loop it keeps the
-	// process from counting as quiet.
 	stop := make(chan struct{})
 	done := make(chan struct{})
 	go func() {
@@ -123,8 +116,6 @@ func TestIdleGivesHeapBack(t *testing.T) {
 	}
 	waitForCapture(t, base, nil, []string{"-s", "mem", "-w", ids[0], "--lines", "3"}, "BURST2DONE")
 
-	// The trim after the burst waits for the end of the 30 s interval that
-	// the start trim began, and then for a 2 s settle.
 	waitUntil(t, "the idle client and daemon did not both trim again after the burst", 45*time.Second, func() (bool, string) {
 		return allTrimmed(t, procs, trims)
 	})
@@ -138,10 +129,6 @@ func TestIdleGivesHeapBack(t *testing.T) {
 	}
 }
 
-// allTrimmed reports whether every process fell 1 MiB below its peak and ran
-// a trim past the count in before. A fall alone does not show a trim: the
-// daemon's private memory fell 5 MB once with none, outside the Go heap. The
-// count is read only after the fall, since a read allocates in the process.
 func allTrimmed(t *testing.T, procs []*trimWatch, before map[string]uint64) (bool, string) {
 	all := true
 	var state []string
@@ -156,8 +143,6 @@ func allTrimmed(t *testing.T, procs []*trimWatch, before map[string]uint64) (boo
 	return all, strings.Join(state, "\n")
 }
 
-// trimWatch follows one process's private memory: the highest it has reached
-// since the last reset, and the largest fall below that.
 type trimWatch struct {
 	name, addr string
 	pid        int
@@ -169,10 +154,6 @@ type trimWatch struct {
 	readAt time.Time
 }
 
-// trimCount is the process's count of forced collections, its trims. It
-// reads the heap profile at most once in 3 s unless now is set: a profile
-// allocates in the process it reads, and read faster it keeps the process
-// from counting as quiet.
 func (w *trimWatch) trimCount(t *testing.T, now bool) uint64 {
 	t.Helper()
 	if !now && time.Since(w.readAt) < 3*time.Second {
@@ -186,7 +167,6 @@ func (w *trimWatch) trimCount(t *testing.T, now bool) uint64 {
 	return w.trims
 }
 
-// setPid starts the watch of a process that started after the sampling.
 func (w *trimWatch) setPid(pid int) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -207,14 +187,12 @@ func (w *trimWatch) sample() {
 	w.fell = max(w.fell, w.peak-now)
 }
 
-// reset forgets the peak and the fall, so the next sample starts again.
 func (w *trimWatch) reset() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.peak, w.fell = 0, 0
 }
 
-// gaveBack reports whether the process fell 1 MiB or more below a peak.
 func (w *trimWatch) gaveBack() bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -227,8 +205,6 @@ func (w *trimWatch) String() string {
 	return fmt.Sprintf("%s: private dirty peak %d KiB, largest fall below a peak %d KiB", w.name, w.peak/1024, w.fell/1024)
 }
 
-// privateDirty is the process's private dirty memory in bytes, from
-// smaps_rollup: its heap, stacks and runtime data, without the binary.
 func privateDirty(pid int) uint64 {
 	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/smaps_rollup", pid))
 	if err != nil {
@@ -245,8 +221,6 @@ func privateDirty(pid int) uint64 {
 
 var memStatLine = regexp.MustCompile(`(?m)^# (\w+) = (\d+)$`)
 
-// memStats reads the runtime.MemStats lines of a heap profile, without the
-// collection gc=1 would force.
 func memStats(addr string) (map[string]uint64, error) {
 	body, err := httpGet(fmt.Sprintf("http://%s/debug/pprof/heap?debug=1", addr))
 	if err != nil {
