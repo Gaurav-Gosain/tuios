@@ -157,6 +157,48 @@ jobs:
           AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
           HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
 
+  # The AUR packages are generated and pushed by GoReleaser above. This builds
+  # each one from the PKGBUILD the AUR now serves, in a clean Arch container,
+  # and runs the binary the package installs. A package that installs a
+  # missing, empty or wrong binary fails the release here, before users
+  # report it.
+  aur-check:
+    needs: goreleaser
+    if: ${{ !inputs.ghostty_darwin_only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: archlinux:base-devel
+    steps:
+      - name: Build and run each AUR package
+        run: |
+          set -eu
+          version="${TAG#v}"
+          useradd -m builder
+          # sketch has no --version flag, so it lists its themes instead.
+          for triple in tuios-bin:tuios:--version tuios-web-bin:tuios-web:--version \
+            tuios-sketch-bin:sketch:-themes tuios-plot-bin:tplot:--version tuios-tml-bin:tml:--version; do
+            pkg="${triple%%:*}"
+            rest="${triple#*:}"
+            bin="${rest%%:*}"
+            arg="${rest#*:}"
+            dir="/home/builder/${pkg}"
+            mkdir -p "$dir"
+            # The AUR can serve the old PKGBUILD for a short while after the push.
+            for attempt in 1 2 3 4 5 6 7 8 9 10; do
+              curl -fsSL -o "$dir/PKGBUILD" "https://aur.archlinux.org/cgit/aur.git/plain/PKGBUILD?h=${pkg}"
+              grep -qx "pkgver=${version}" "$dir/PKGBUILD" && break
+              [ "$attempt" = 10 ] && { echo "${pkg}: the AUR still serves an older pkgver"; exit 1; }
+              sleep 30
+            done
+            chown -R builder "$dir"
+            su builder -c "cd '$dir' && makepkg --nodeps --noconfirm"
+            out="$dir/out"
+            mkdir -p "$out"
+            bsdtar -xf "$dir/${pkg}-${version}-"*"-x86_64.pkg.tar.zst" -C "$out" "usr/bin/${bin}"
+            test -s "$out/usr/bin/${bin}" || { echo "${pkg}: usr/bin/${bin} is empty"; exit 1; }
+            "$out/usr/bin/${bin}" "$arg" < /dev/null
+          done
+
   # Darwin cannot be cross-compiled with cgo from Linux without macOS SDK
   # hacks, so the ghostty-tagged darwin artifacts build natively on a mac
   # runner and attach to the same release.
