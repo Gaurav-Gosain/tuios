@@ -10,7 +10,7 @@ import (
 
 func (m *OS) fileDragToDesktop(x, y int) bool {
 	d := &m.fileDrag
-	if !d.Dragging || d.Canceled || !d.HostGesture || d.Src.Host != "" || !m.dndHostOn() || m.dndDrag != nil || m.inAnyRail(x, y) {
+	if !d.Pressed || d.Canceled || !d.HostGesture || d.Src.Host != "" || !m.dndHostOn() || m.dndDrag != nil {
 		return false
 	}
 	held := *d
@@ -24,7 +24,7 @@ func (m *OS) fileDragToDesktop(x, y int) bool {
 	m.dndDrag = &dndDrag{phase: dndBuilding, relay: true, rail: &held, flags: 1, x: lx, y: ly, sx: x, sy: y,
 		mimes:     []string{"text/uri-list", "text/plain"},
 		presented: map[int][]byte{0: []byte(uri), 1: []byte(held.Src.Path)}, hostPending: map[int]bool{}}
-	dndLog("rail drag of %s leaves the rail: offered to the terminal", held.Src.Name)
+	dndLog("rail drag of %s handed to the terminal", held.Src.Name)
 	m.dndHostSend(dnd.Command{Type: 'o', Op: 1, Payload: []byte("text/uri-list text/plain")})
 	m.dndHostSendData(dnd.Command{Type: 'p', X: 0}, []byte(uri))
 	m.dndHostSendData(dnd.Command{Type: 'p', X: 1}, []byte(held.Src.Path))

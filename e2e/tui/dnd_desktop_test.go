@@ -639,7 +639,7 @@ func TestDnDDesktopBridge(t *testing.T) {
 		desk.screenshot(t, "rail-after-drop")
 		got := waitFile(t, filepath.Join(dst, "rail-out.txt"), func(s string) bool { return s == "payload from the rail\n" }, "the kitten in the other window never copied the file from the rail")
 		_ = os.WriteFile(filepath.Join(artifactDir(t), "copied.txt"), []byte(got), 0o644)
-		for _, want := range []string{"rail drag of rail-out.txt leaves the rail", "host send t=P o=0 x=-1", "host recv t=e o=0 x=4"} {
+		for _, want := range []string{"rail drag of rail-out.txt handed to the terminal", "host send t=P o=0 x=-1", "host recv t=e o=0 x=4"} {
 			if !strings.Contains(d.log(), want) {
 				t.Errorf("the exchange with kitty lacks %q:\n%s", want, d.log())
 			}
@@ -665,7 +665,7 @@ func TestDnDDesktopBridge(t *testing.T) {
 		if pasted != want {
 			t.Errorf("the reader got %q, want %q", pasted, want)
 		}
-		for _, want := range []string{"rail drag of rail-in.txt leaves the rail", "host recv t=M"} {
+		for _, want := range []string{"rail drag of rail-in.txt handed to the terminal", "host recv t=M"} {
 			if !strings.Contains(d.log(), want) {
 				t.Errorf("the exchange with kitty lacks %q:\n%s", want, d.log())
 			}

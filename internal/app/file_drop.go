@@ -88,9 +88,6 @@ func (m *OS) FileDragMotion(x, y int, alt bool) {
 		d.Dragging = true
 		m.tooltipClear()
 	}
-	if m.fileDragToDesktop(x, y) {
-		return
-	}
 	d.Alt = alt
 	w := m.dropTargetAt(x, y)
 	switch {
@@ -466,8 +463,6 @@ func (m *OS) fileDragLabel() string {
 	}
 	v := d.Verdict
 	switch {
-	case v.Window == "" && d.HostGesture && m.dndHostOn() && d.Src.Host == "":
-		return name + "  Move it to a pane or out of the window. Esc cancels."
 	case v.Window == "":
 		return name + "  Move it to a pane. Esc cancels."
 	case v.Refusal != "":
