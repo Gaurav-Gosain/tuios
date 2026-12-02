@@ -194,7 +194,7 @@ func FilterMouseMotion(model tea.Model, msg tea.Msg) tea.Msg {
 		return msg
 	}
 
-	if m.Inbox.ck.mouse.Armed || m.quickLook.mouse.Armed {
+	if m.Inbox.ck.mouse.Armed || m.quickLook.mouse.Armed || m.AgentMail.sel.down {
 		return msg
 	}
 

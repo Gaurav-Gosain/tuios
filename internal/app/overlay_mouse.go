@@ -92,6 +92,9 @@ func (m *OS) OverlayMouseClick(x, y int, right bool) (bool, tea.Cmd) {
 		m.startOverlayDrag(h.Kind, lx, ly)
 		return true, nil
 	}
+	if h.Kind == "agentmail" && m.agentMailPress(lx, ly) {
+		return true, nil
+	}
 
 	switch {
 	case h.Geo.TabPrev.Contains(lx, ly):
@@ -135,6 +138,10 @@ func (m *OS) startOverlayDrag(kind string, lx, ly int) {
 // Returns true when the motion was consumed (a drag is in progress or the
 // cursor is over a panel), so the pane underneath never sees it.
 func (m *OS) OverlayMouseMotion(x, y int) bool {
+	if m.AgentMail.sel.down {
+		m.agentMailDrag(x, y)
+		return true
+	}
 	if m.OverlayDrag.Active {
 		h, ok := m.overlayHitByKind(m.OverlayDrag.Kind)
 		if !ok {

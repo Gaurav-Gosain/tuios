@@ -306,7 +306,11 @@ func (m *OS) renderAgentMailThread() (string, overlay.Geometry, []overlayRowHit)
 	strong := overlay.Style(bg).Foreground(pal.Fg).Bold(true)
 	caution := overlay.Style(bg).Foreground(pal.Warning)
 
-	view := agentMailView{thread: st.Thread}
+	if st.view.thread != st.Thread || st.view.width != width {
+		st.sel = agentMailSel{}
+	}
+	view := agentMailView{thread: st.Thread, width: width}
+	hi := overlay.Style(pal.Selected).Foreground(pal.Fg)
 	var lines []string
 	add := func(s string, r agentMailRow) {
 		lines = append(lines, s)
@@ -367,7 +371,12 @@ func (m *OS) renderAgentMailThread() (string, overlay.Geometry, []overlayRowHit)
 				if k > 0 {
 					r.pad = pad
 				}
-				add(mute.Render("  "+gutter)+dim.Render(view.rowText(r)), r)
+				view.rows = append(view.rows, r)
+				text := dim.Render(view.rowText(r))
+				if from, to, ok := view.selBytes(st.sel, len(view.rows)-1); ok {
+					text = view.selRowText(r, from, to, dim, hi)
+				}
+				lines = append(lines, mute.Render("  "+gutter)+text)
 			}
 		}
 		add(mute.Render("  "+session.UntrustedClose), head)
@@ -435,6 +444,22 @@ func (m *OS) renderAgentMailThread() (string, overlay.Geometry, []overlayRowHit)
 	view.bodyX, view.bodyY = geo.BodyX, geo.BodyY
 	st.view = view
 	return content, geo, nil
+}
+
+func (v *agentMailView) selRowText(r agentMailRow, from, to int, plain, hi lipgloss.Style) string {
+	line := v.lines[r.msg][r.line]
+	pre, mid, post := line[r.a:from], line[from:to], strings.TrimRight(line[to:r.b], " ")
+	if post == "" {
+		mid = strings.TrimRight(mid, " ")
+	}
+	out := plain.Render(strings.Repeat(" ", r.pad) + pre)
+	if mid != "" {
+		out += hi.Render(mid)
+	}
+	if post != "" {
+		out += plain.Render(post)
+	}
+	return out
 }
 
 func (m *OS) agentMailDraftAt(geo overlay.Geometry, rows int) {

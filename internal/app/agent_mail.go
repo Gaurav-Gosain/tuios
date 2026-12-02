@@ -123,6 +123,8 @@ type AgentMailState struct {
 	ComposeTo string
 	wires     draftWires
 	view      agentMailView
+	sel       agentMailSel
+	pick      uint64
 }
 
 type agentMailThread struct {

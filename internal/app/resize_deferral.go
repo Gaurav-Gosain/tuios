@@ -146,6 +146,7 @@ func (m *OS) endGestureWithoutButton() {
 // last held motion gave it and only the persist was still outstanding.
 func (m *OS) EndPointerGrabs() {
 	m.OverlayDrag.Active = false
+	m.AgentMail.sel.down = false
 	m.accentDragging = false
 	m.accentDrag = accentHitNone
 	m.SidebarDrag = sidebarDragState{}

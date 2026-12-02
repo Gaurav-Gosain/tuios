@@ -55,6 +55,10 @@ func handleMouseRelease(msg tea.MouseReleaseMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.OverlayMouseRelease()
 		return o, o.FilesDragRelease(mouse.X, mouse.Y, mouse.Mod.Contains(tea.ModAlt))
 	}
+	if cmd, ok := o.AgentMailRelease(); ok {
+		o.OverlayMouseRelease()
+		return o, cmd
+	}
 	panelDrag := o.OverlayDragActive()
 	o.OverlayMouseRelease()
 	if panelDrag {

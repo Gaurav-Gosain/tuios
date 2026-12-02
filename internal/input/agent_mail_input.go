@@ -18,6 +18,9 @@ func handleAgentMailInput(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	o.NoteAction(action)
 	switch action {
 	case config.ActionMailBack:
+		if o.AgentMail.Thread != 0 && o.AgentMailClearSelection() {
+			return o, nil
+		}
 		o.AgentMailBack()
 	case config.ActionMailOpen:
 		if o.AgentMail.Thread == 0 {

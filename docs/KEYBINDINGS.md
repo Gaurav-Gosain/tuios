@@ -2645,7 +2645,11 @@ message, `esc` closes. `n` opens a list of the agents in this session. Choose
 one with `enter`, type the message, and press `enter` to send it. In an open
 thread, `r` replies, `y` copies the message in view as it was sent, `o` goes to
 the pane that last wrote, and `esc` goes back to the list. When two messages
-are in view, `y` copies the newer one.
+are in view, `y` copies the newer one. A click on a message makes `y` copy
+that message. Drag over the text to select it. The selection leaves out the
+gutter and the line breaks of the wrap. With `appearance.copy_on_select` on, the
+release copies the selection. Otherwise `y` copies it. `esc` clears the
+selection.
 
 The message editor works as the reply does: `ctrl+j` adds a line, a
 long paste shows as one block, and `ctrl+v` attaches the clipboard's image. A
