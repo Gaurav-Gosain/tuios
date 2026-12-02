@@ -505,7 +505,7 @@ func TestDnDDesktopBridge(t *testing.T) {
 		other := desk.startKitty(t, "dndA", dst, 600, 500, 0, 0, nil, kitten, "dnd", "--drop-anywhere=copy")
 		d, panes := startDeskTuios(t, desk, deskConfig, 2)
 		defer d.saveLog("yazi-out")
-		d.run(panes[0], "cd "+src+" && HOME="+home+" exec "+yazi, "drag-me.txt")
+		d.run(panes[0], "cd "+src+" && HOME="+home+" TMPDIR="+home+" exec "+yazi, "drag-me.txt")
 		d.run(panes[1], readerPane(filepath.Join(d.base, "pasted")), "SINKREADY")
 		time.Sleep(time.Second)
 		row, col := d.find(panes[0], "drag-me.txt")
