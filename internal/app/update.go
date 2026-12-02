@@ -978,6 +978,10 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	if m.handleHostDnD(msg) {
 		return m, nil
 	}
+	if _, ok := msg.(tea.RawMsg); ok {
+		m.renderSkipped = true
+		return m, nil
+	}
 
 	switch msg := msg.(type) {
 	case sidebarSessionNotice:
@@ -1824,13 +1828,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		}
 
 		if _, isMotion := msg.(tea.MouseMotionMsg); isMotion {
-			now := time.Now()
-			if now.Sub(m.motionBudgetFrom()) < m.framePeriod() {
-				m.renderSkipped = true
-				m.pointerMotionPending = true
-			} else {
-				m.lastInteractionRender = now
-			}
+			m.budgetPointerMotion(time.Now())
 		}
 		return newModel, cmd
 

@@ -2,6 +2,7 @@ package app
 
 import (
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -94,6 +95,9 @@ func (m *OS) handleHostDnD(msg tea.Msg) bool {
 		if cmd, ok := m.dndHost.asm.Add(cmd); ok {
 			dndLog("host recv %s", dndFmt(cmd))
 			m.onHostDnD(cmd)
+			if cmd.Type == 'm' {
+				m.budgetPointerMotion(time.Now())
+			}
 		}
 	}
 	return true

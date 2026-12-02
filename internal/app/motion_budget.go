@@ -30,3 +30,12 @@ func (m *OS) motionBudgetFrom() time.Time {
 	}
 	return from
 }
+
+func (m *OS) budgetPointerMotion(now time.Time) {
+	if now.Sub(m.motionBudgetFrom()) < m.framePeriod() {
+		m.renderSkipped = true
+		m.pointerMotionPending = true
+		return
+	}
+	m.lastInteractionRender = now
+}
