@@ -186,6 +186,8 @@ type Window struct {
 	// CachedCursorColor is the cursor colour the guest set with OSC 12, nil
 	// when it set none, so the host keeps its own.
 	CachedCursorColor color.Color
+	// SyncHoldAt is when SyncHoldContent was rendered. See SyncHoldFresh.
+	SyncHoldAt time.Time
 	// SyncHoldContent is the last frame this window rendered from a guest that
 	// was not mid-update, kept solely so the synchronized-output hold (DEC 2026)
 	// has something complete to present. Every other cache here is invalidated
@@ -928,6 +930,17 @@ func (w *Window) GuestCursor() (pos uv.Position, hidden, ok bool) {
 		w.RUnlockIO()
 	}
 	return w.CachedCursor, w.CachedCursorHidden, true
+}
+
+// SyncHoldFresh reports whether the frame the synchronized-output hold falls
+// back on is younger than vt.SyncMaxHold. The emulator bounds one open update
+// to that long, but a guest that writes its updates back to back, faster than
+// the pane is read, has a new one open at almost every read. The hold then
+// kept serving a frame from before the guest began, for as long as it wrote.
+// An older frame is not held, so the pane shows the guest's current state, as
+// a terminal does when its own hold times out.
+func (w *Window) SyncHoldFresh() bool {
+	return time.Since(w.SyncHoldAt) < vt.SyncMaxHold
 }
 
 // SetHasFocus records whether this pane has focus on a screen someone could be

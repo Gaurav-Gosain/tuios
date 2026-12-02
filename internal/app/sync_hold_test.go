@@ -1,13 +1,19 @@
 package app
 
 import (
+	"fmt"
+	"io"
 	"strings"
 	"testing"
+	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/vt"
 
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
+	"github.com/Gaurav-Gosain/tuios/internal/termio"
 )
 
 func paintCompleteFrame(t *testing.T, win *terminal.Window) {
@@ -174,4 +180,101 @@ func composedPane(t *testing.T, id string) (*terminal.Window, *OS) {
 
 func composedFrame(m *OS) string {
 	return ansi.Strip(lipgloss.Sprint(m.GetCanvas(true).Render()))
+}
+
+func ageHeldFrame(win *terminal.Window) {
+	win.SyncHoldAt = time.Now().Add(-2 * vt.SyncMaxHold)
+	win.MarkContentDirty()
+}
+
+// TestSyncHoldEndsWithAStaleFrame is the bound on the hold. The emulator ends
+// one open update after vt.SyncMaxHold, but a guest whose updates follow each
+// other without a gap opens a new one at every read, so the emulator reports
+// an update open for as long as the guest writes. The hold must not serve a
+// frame older than vt.SyncMaxHold: the pane shows the guest's current state.
+// The first half is the hold still holding a fresh frame.
+func TestSyncHoldEndsWithAStaleFrame(t *testing.T) {
+	for _, focused := range []bool{true, false} {
+		t.Run(fmt.Sprintf("focused=%v", focused), func(t *testing.T) {
+			win := newTestWindow(t, "sync-hold-0005", 60, 20)
+			m := newTestOS(win)
+
+			paintCompleteFrame(t, win)
+			if out := m.renderTerminal(win, focused, false); !strings.Contains(out, "OLDLINETWO") {
+				t.Fatalf("setup: complete frame did not render: %q", out)
+			}
+			applyHalfUpdate(t, win)
+			if got := m.renderTerminal(win, focused, false); strings.Contains(got, "NEWLINEONE") {
+				t.Fatalf("a fresh held frame was not held:\n%q", got)
+			}
+
+			ageHeldFrame(win)
+			if !win.Terminal.IsSyncActive() {
+				t.Fatal("setup: the guest's update is no longer open")
+			}
+			if got := m.renderTerminal(win, focused, false); !strings.Contains(got, "NEWLINEONE") {
+				t.Errorf("served a held frame older than vt.SyncMaxHold:\n%q", got)
+			}
+		})
+	}
+}
+
+// TestComposedFrameEndsAStaleHold is the same bound on the frame the host is
+// handed, which the compositor's layer hold can serve without reading the
+// window again.
+func TestComposedFrameEndsAStaleHold(t *testing.T) {
+	win, m := composedPane(t, "sync-hold-0006")
+
+	paintCompleteFrame(t, win)
+	if frame := composedFrame(m); !strings.Contains(frame, "OLDLINETWO") {
+		t.Fatalf("setup: complete frame did not compose:\n%s", frame)
+	}
+	applyHalfUpdate(t, win)
+	if frame := composedFrame(m); strings.Contains(frame, "NEWLINEONE") {
+		t.Fatalf("a fresh held frame was not held:\n%s", frame)
+	}
+
+	ageHeldFrame(win)
+	if frame := composedFrame(m); !strings.Contains(frame, "NEWLINEONE") {
+		t.Errorf("composed a held frame older than vt.SyncMaxHold:\n%s", frame)
+	}
+}
+
+// TestDirectPaneEndsAStaleHold is the same bound on a pane drawn from its
+// emulator's cells (pane_cells.go), which holds the cells it drew last rather
+// than SyncHoldContent.
+func TestDirectPaneEndsAStaleHold(t *testing.T) {
+	m, win := fastPathOS(t, "bottom")
+	m.UseScreen(io.Discard, []string{"TERM=xterm-256color"}, colorprofile.TrueColor, termio.Output{Raw: true})
+	frame := func() string {
+		win.MarkContentDirty()
+		c, _ := m.composeFrameParts()
+		var b strings.Builder
+		for y := range c.Lines {
+			for x := range c.Lines[y] {
+				b.WriteString(c.Lines[y][x].Content)
+			}
+			b.WriteByte('\n')
+		}
+		return b.String()
+	}
+
+	paintCompleteFrame(t, win)
+	d := m.chooseDirectPane()
+	if d.w == nil {
+		t.Fatal("setup: the lone pane is not drawn from its cells")
+	}
+	d.release()
+	if got := frame(); !strings.Contains(got, "OLDLINETWO") {
+		t.Fatalf("setup: complete frame did not compose:\n%s", got)
+	}
+	applyHalfUpdate(t, win)
+	if got := frame(); strings.Contains(got, "NEWLINEONE") || !strings.Contains(got, "OLDLINETWO") {
+		t.Fatalf("a fresh held frame was not held:\n%s", got)
+	}
+
+	m.directHold.fresh = time.Now().Add(-2 * vt.SyncMaxHold)
+	if got := frame(); !strings.Contains(got, "NEWLINEONE") {
+		t.Errorf("drew held cells older than vt.SyncMaxHold:\n%s", got)
+	}
 }
