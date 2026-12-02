@@ -275,6 +275,7 @@ var actionTable = [...]ActionSpec{
 	{Name: "mail_open", Desc: "Mailbox: open the thread, or reply in an open one", Run: RunView},
 	{Name: "mail_reply", Desc: "Mailbox: reply in the open thread", Run: RunView},
 	{Name: "mail_focus_pane", Desc: "Mailbox: go to the pane that last wrote", Run: RunView},
+	{Name: "mail_copy", Desc: "Mailbox: copy the message in view, as it was sent", Run: RunView},
 	{Name: "mail_new", Desc: "Mailbox: write a new message to an agent", Run: RunView},
 	{Name: "mail_back", Desc: "Mailbox: back, or close", Run: RunView},
 

@@ -30,6 +30,8 @@ func handleAgentMailInput(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.AgentMailStartNew()
 	case config.ActionMailFocusPane:
 		o.AgentMailFocusPane()
+	case config.ActionMailCopy:
+		return o, o.AgentMailCopy()
 	case config.ActionMailUp:
 		o.AgentMailMove(-1)
 	case config.ActionMailDown:

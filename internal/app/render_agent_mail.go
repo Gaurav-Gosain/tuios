@@ -285,15 +285,6 @@ func agentMailGutter() string {
 	return session.UntrustedGutter
 }
 
-func agentMailFenceBody(body string, width int) []string {
-	avail := max(width-lipgloss.Width(agentMailGutter()), 1)
-	var out []string
-	for _, raw := range session.UntrustedBodyLines(body, "") {
-		out = append(out, wrapPlain(printableTitle(raw), avail)...)
-	}
-	return out
-}
-
 func agentMailThreadLabel(id uint64) string {
 	return "#" + strconv.FormatUint(id, 10)
 }
@@ -315,15 +306,25 @@ func (m *OS) renderAgentMailThread() (string, overlay.Geometry, []overlayRowHit)
 	strong := overlay.Style(bg).Foreground(pal.Fg).Bold(true)
 	caution := overlay.Style(bg).Foreground(pal.Warning)
 
+	view := agentMailView{thread: st.Thread}
 	var lines []string
+	add := func(s string, r agentMailRow) {
+		lines = append(lines, s)
+		view.rows = append(view.rows, r)
+	}
+	gutter := agentMailGutter()
+	view.textX = 2 + lipgloss.Width(gutter)
 	title := "Mail"
 	for i, mm := range msgs {
 		if i == 0 {
 			title = "Mail " + agentMailThreadLabel(st.Thread) + ": " + agentMailSummary(mm)
 		}
 		if i > 0 {
-			lines = append(lines, "")
+			add("", agentMailRow{msg: -1, line: -1})
 		}
+		head := agentMailRow{msg: i, line: -1}
+		view.ids = append(view.ids, mm.ID)
+		view.from = append(view.from, agentMailSender(mm))
 		who := agentMailSender(mm) + arrow + agentMailName(mm.To, mm.ToLabel, true)
 		if mm.Kind == "ask" {
 			who = agentMailSender(mm) + " asked " + agentMailName(mm.To, mm.ToLabel, true)
@@ -337,14 +338,14 @@ func (m *OS) renderAgentMailThread() (string, overlay.Geometry, []overlayRowHit)
 			}
 		}
 		gap := max(width-lipgloss.Width(who)-lipgloss.Width(age)-1, 1)
-		lines = append(lines, strong.Render(overlay.Truncate(who, max(width-lipgloss.Width(age)-2, 1)))+
-			mute.Render(strings.Repeat(" ", gap)+age))
+		add(strong.Render(overlay.Truncate(who, max(width-lipgloss.Width(age)-2, 1)))+
+			mute.Render(strings.Repeat(" ", gap)+age), head)
 		if agentMailFromLink(mm) {
-			lines = append(lines, caution.Render(overlay.Truncate("  "+agentMailLinkGlyph()+" from "+agentMailOriginHost(mm)+", over a link. Written on another machine.", width)))
+			add(caution.Render(overlay.Truncate("  "+agentMailLinkGlyph()+" from "+agentMailOriginHost(mm)+", over a link. Written on another machine.", width)), head)
 		}
 		if mm.Subject != "" {
 			for _, l := range wrapPlain(printableTitle(mm.Subject), width-2) {
-				lines = append(lines, dim.Render("  "+l))
+				add(dim.Render("  "+l), head)
 			}
 		}
 		body := strings.TrimRight(mm.Text, "\n")
@@ -352,26 +353,37 @@ func (m *OS) renderAgentMailThread() (string, overlay.Geometry, []overlayRowHit)
 			body = "(the pane printed nothing)"
 		}
 		for _, l := range agentMailFenceOpen(agentMailFenceSender(mm), width-2) {
-			lines = append(lines, mute.Render("  "+l))
+			add(mute.Render("  "+l), head)
 		}
-		gutter := agentMailGutter()
-		for _, l := range agentMailFenceBody(body, width-2) {
-			lines = append(lines, mute.Render("  "+gutter)+dim.Render(l))
+		var bodyLines []string
+		for _, raw := range session.UntrustedBodyLines(body, "") {
+			bodyLines = append(bodyLines, agentMailBodyLine(raw))
 		}
-		lines = append(lines, mute.Render("  "+session.UntrustedClose))
+		view.lines = append(view.lines, bodyLines)
+		for li, bl := range bodyLines {
+			spans, pad := agentMailWrapLine(bl, width-view.textX)
+			for k, sp := range spans {
+				r := agentMailRow{msg: i, line: li, a: sp[0], b: sp[1]}
+				if k > 0 {
+					r.pad = pad
+				}
+				add(mute.Render("  "+gutter)+dim.Render(view.rowText(r)), r)
+			}
+		}
+		add(mute.Render("  "+session.UntrustedClose), head)
 		if mm.Kind == "ask" && mm.SettledBy != "" {
-			lines = append(lines, mute.Render("  settled by "+mm.SettledBy))
+			add(mute.Render("  settled by "+mm.SettledBy), head)
 		}
 		for _, att := range mm.Attachments {
 			note := ""
 			if att.Missing {
 				note = " (missing)"
 			}
-			lines = append(lines, mute.Render(overlay.Truncate("  + "+att.Path+note, width)))
+			add(mute.Render(overlay.Truncate("  + "+att.Path+note, width)), head)
 		}
 	}
 	if len(lines) == 0 {
-		lines = append(lines, mute.Render("  This thread is empty."))
+		add(mute.Render("  This thread is empty."), agentMailRow{msg: -1, line: -1})
 	}
 
 	var hints []overlay.Hint
@@ -385,7 +397,7 @@ func (m *OS) renderAgentMailThread() (string, overlay.Geometry, []overlayRowHit)
 		draft = m.agentMailDraftLines("reply: ", width, hints)
 		extra += 1 + len(draft)
 	} else {
-		hints = m.keyHints(config.ActionMailReply, "reply", config.ActionMailFocusPane, "open pane")
+		hints = m.keyHints(config.ActionMailReply, "reply", config.ActionMailCopy, "copy", config.ActionMailFocusPane, "open pane")
 		if down, up := m.inboxKey(config.ActionMailDown), m.inboxKey(config.ActionMailUp); down != "" && up != "" {
 			hints = append(hints, overlay.Hint{Key: down + "/" + up, Label: "scroll"})
 		}
@@ -419,6 +431,9 @@ func (m *OS) renderAgentMailThread() (string, overlay.Geometry, []overlayRowHit)
 	if st.Composing {
 		m.agentMailDraftAt(geo, rows)
 	}
+	view.top, view.visible = st.ThreadScroll, end-st.ThreadScroll
+	view.bodyX, view.bodyY = geo.BodyX, geo.BodyY
+	st.view = view
 	return content, geo, nil
 }
 

@@ -2643,8 +2643,9 @@ on `+N more` shows the rest.
 In the mailbox: `j` and `k` move, `enter` opens a thread, `n` writes a new
 message, `esc` closes. `n` opens a list of the agents in this session. Choose
 one with `enter`, type the message, and press `enter` to send it. In an open
-thread, `r` replies, `o` goes to the pane that last wrote, and `esc` goes back
-to the list.
+thread, `r` replies, `y` copies the message in view as it was sent, `o` goes to
+the pane that last wrote, and `esc` goes back to the list. When two messages
+are in view, `y` copies the newer one.
 
 The message editor works as the reply does: `ctrl+j` adds a line, a
 long paste shows as one block, and `ctrl+v` attaches the clipboard's image. A
@@ -2673,8 +2674,8 @@ These keys are in three sections of their own, rebindable like any other:
 `[keybindings.inbox_peek]` (the prompt: `peek_approve`, `peek_approve_always`,
 `peek_deny`, `peek_type`, `peek_read_again`, `peek_go`, `peek_back`) and
 `[keybindings.mail]` (the mailbox: `mail_down`, `mail_up`, `mail_page_down`,
-`mail_page_up`, `mail_open`, `mail_reply`, `mail_focus_pane`, `mail_new`,
-`mail_back`).
+`mail_page_up`, `mail_open`, `mail_reply`, `mail_copy`, `mail_focus_pane`,
+`mail_new`, `mail_back`).
 The footers name whatever key the config binds. The digits `1` to `9` are not
 bindings: they pick an answer by the number the prompt shows. The selector
 line and the reply, message and answer lines take text, so every key there is
@@ -3416,7 +3417,7 @@ The default keys of this section are in [Default keys: Inbox prompt](keybindings
 
 A digit chooses that numbered option of the prompt.
 
-The mailbox (<kbd>m</kbd> in the Inbox) uses `[keybindings.mail]`: <kbd>j</kbd>/<kbd>k</kbd> (`mail_down`, `mail_up`), <kbd>PgDn</kbd>/<kbd>PgUp</kbd> (`mail_page_down`, `mail_page_up`), <kbd>Enter</kbd> opens a thread (`mail_open`), <kbd>r</kbd> replies (`mail_reply`), <kbd>o</kbd> goes to the pane (`mail_focus_pane`), <kbd>n</kbd> writes a new message to an agent (`mail_new`) and <kbd>Esc</kbd> or <kbd>q</kbd> goes back (`mail_back`).
+The mailbox (<kbd>m</kbd> in the Inbox) uses `[keybindings.mail]`: <kbd>j</kbd>/<kbd>k</kbd> (`mail_down`, `mail_up`), <kbd>PgDn</kbd>/<kbd>PgUp</kbd> (`mail_page_down`, `mail_page_up`), <kbd>Enter</kbd> opens a thread (`mail_open`), <kbd>r</kbd> replies (`mail_reply`), <kbd>y</kbd> copies the message in view (`mail_copy`), <kbd>o</kbd> goes to the pane (`mail_focus_pane`), <kbd>n</kbd> writes a new message to an agent (`mail_new`) and <kbd>Esc</kbd> or <kbd>q</kbd> goes back (`mail_back`).
 
 The reply editor and the message editor take every key. <kbd>Enter</kbd> sends, <kbd>Ctrl</kbd>+<kbd>J</kbd> or <kbd>Shift</kbd>+<kbd>Enter</kbd> adds a line, <kbd>Ctrl</kbd>+<kbd>V</kbd> attaches the clipboard image, <kbd>@</kbd> names an agent, a pane or a file, <kbd>↑</kbd> and <kbd>Ctrl</kbd>+<kbd>R</kbd> bring back an earlier reply, and <kbd>Ctrl</kbd>+<kbd>G</kbd> opens `$EDITOR`. These keys are not bindings. The full list is in [The reply editor](https://tuios.dev/docs/agent-inbox#the-reply-editor).
 

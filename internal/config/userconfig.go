@@ -1981,6 +1981,7 @@ const (
 	ActionMailOpen      = "mail_open"
 	ActionMailReply     = "mail_reply"
 	ActionMailFocusPane = "mail_focus_pane"
+	ActionMailCopy      = "mail_copy"
 	ActionMailNew       = "mail_new"
 	ActionMailBack      = "mail_back"
 )
@@ -2234,6 +2235,7 @@ func getDefaultMailKeybinds() map[string][]string {
 		ActionMailOpen:      {"enter"},
 		ActionMailReply:     {"r"},
 		ActionMailFocusPane: {"o"},
+		ActionMailCopy:      {"y"},
 		ActionMailNew:       {"n"},
 		ActionMailBack:      {"esc", "q"},
 	}

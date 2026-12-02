@@ -345,6 +345,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | Keys | Action | Description |
 |---|---|---|
 | `esc`, `q` | `mail_back` | Mailbox: back, or close |
+| `y` | `mail_copy` | Mailbox: copy the message in view, as it was sent |
 | `j`, `down`, `ctrl+n` | `mail_down` | Mailbox: next thread |
 | `o` | `mail_focus_pane` | Mailbox: go to the pane that last wrote |
 | `n` | `mail_new` | Mailbox: write a new message to an agent |

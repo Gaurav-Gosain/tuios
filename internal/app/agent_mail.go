@@ -122,6 +122,7 @@ type AgentMailState struct {
 	// new message rather than a reply. Empty while the draft is a reply.
 	ComposeTo string
 	wires     draftWires
+	view      agentMailView
 }
 
 type agentMailThread struct {
