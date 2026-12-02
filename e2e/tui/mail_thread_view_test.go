@@ -1,6 +1,9 @@
 package tuie2e
 
 import (
+	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -14,7 +17,11 @@ func openMailThread(t *testing.T, out *lockedBuffer, cols, rows int, body string
 	if o, err := tuiosCLI(t, base, "new", "e2e-ctrlp", "--detach"); err != nil {
 		t.Fatalf("create detached session: %v: %s", err, o)
 	}
-	term := startIn(t, base, startOpts{args: []string{"attach", "e2e-ctrlp"}, out: out, cols: cols, rows: rows})
+	opts := startOpts{args: []string{"attach", "e2e-ctrlp"}, cols: cols, rows: rows}
+	if out != nil {
+		opts.out = out
+	}
+	term := startIn(t, base, opts)
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) == 1 }, bootTimeout); err != nil {
 		t.Fatalf("client never attached: %v\n%s", err, term.Snapshot())
 	}
@@ -126,4 +133,64 @@ func TestMailThreadCopiesTheMessage(t *testing.T) {
 	}
 	saveFrame(t, term, "mail-thread-copy")
 	alive(t, term, "after copying a message")
+}
+
+func mailLongBody() (wide string, body string) {
+	wide = "this line is ninety cells wide and fits on one row once the thread view grows wider ok"
+	var lines []string
+	for i := 1; i <= 150; i++ {
+		lines = append(lines, fmt.Sprintf("line %03d of the long message", i))
+	}
+	return wide, strings.Join(append(lines, wide), "\n")
+}
+
+var mailPosition = regexp.MustCompile(`Lines (\d+) to (\d+) of (\d+)`)
+
+func mailLines(t *testing.T, term *tuitest.Terminal) (first, last, total int) {
+	t.Helper()
+	m := mailPosition.FindStringSubmatch(term.Snapshot())
+	if m == nil {
+		t.Fatalf("ASSERTION: the thread view shows no position:\n%s", term.Snapshot())
+	}
+	first, _ = strconv.Atoi(m[1])
+	last, _ = strconv.Atoi(m[2])
+	total, _ = strconv.Atoi(m[3])
+	return first, last, total
+}
+
+// TestMailThreadUsesTheScreen opens a long message on a 200 by 60 terminal.
+// The thread view grows past the old 66 by 16 box: a 90 cell line fits on one
+// row, more than 30 rows show, and the footer says which lines are in view.
+// pgup moves a page and keeps one row of the last page on screen. The
+// artifact is the frame mail-thread-large.
+//
+// NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md):
+//   - with the body cap of 16 rows put back in renderAgentMailThread, the test
+//     fails at "rows in view".
+//   - with agentMailThreadWidth returning agentMailWidth, the test fails at
+//     "the 90 cell line wraps".
+func TestMailThreadUsesTheScreen(t *testing.T) {
+	wide, body := mailLongBody()
+	term := openMailThread(t, nil, 200, 60, body)
+	if !strings.Contains(term.Snapshot(), "│ "+wide) {
+		t.Fatalf("ASSERTION: the 90 cell line wraps:\n%s", term.Snapshot())
+	}
+	first, last, total := mailLines(t, term)
+	if last != total {
+		t.Fatalf("ASSERTION: the thread did not open at its end: lines %d to %d of %d", first, last, total)
+	}
+	if rows := last - first + 1; rows <= 30 {
+		t.Fatalf("ASSERTION: %d rows in view on a 60 row terminal, want more than 30:\n%s", rows, term.Snapshot())
+	}
+	saveFrame(t, term, "mail-thread-large")
+	if err := term.SendKeys(tuitest.PageUp); err != nil {
+		t.Fatal(err)
+	}
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		m := mailPosition.FindStringSubmatch(s.Text())
+		return m != nil && m[2] == strconv.Itoa(first)
+	}, uiTimeout); err != nil {
+		t.Fatalf("ASSERTION: pgup from lines %d to %d did not end the page at line %d: %v\n%s", first, last, first, err, term.Snapshot())
+	}
+	alive(t, term, "after paging a long mail thread")
 }

@@ -2649,7 +2649,9 @@ are in view, `y` copies the newer one. A click on a message makes `y` copy
 that message. Drag over the text to select it. The selection leaves out the
 gutter and the line breaks of the wrap. With `appearance.copy_on_select` on, the
 release copies the selection. Otherwise `y` copies it. `esc` clears the
-selection.
+selection. The thread view grows with the screen, up to 100 columns wide and
+the full height. `pgup` and `pgdown` move one page and keep one line of the
+last page on screen. A long thread shows "Lines X to Y of Z" under the text.
 
 The message editor works as the reply does: `ctrl+j` adds a line, a
 long paste shows as one block, and `ctrl+v` attaches the clipboard's image. A

@@ -15,7 +15,7 @@ import (
 
 const agentMailWidth = 66
 
-const agentMailRows = 16
+const agentMailWideWidth = 100
 
 const agentMailEmptyRows = 10
 
@@ -289,11 +289,19 @@ func agentMailThreadLabel(id uint64) string {
 	return "#" + strconv.FormatUint(id, 10)
 }
 
+func (m *OS) agentMailThreadWidth() int {
+	room := m.modalRoomWidth()
+	if room <= 0 {
+		return agentMailWidth
+	}
+	return clampInt(room-8, agentMailWidth, agentMailWideWidth)
+}
+
 func (m *OS) renderAgentMailThread() (string, overlay.Geometry, []overlayRowHit) {
 	st := &m.AgentMail
 	pal := m.overlayUI()
 	bg := pal.Surface
-	width := m.panelWidth(agentMailWidth)
+	width := m.panelWidth(m.agentMailThreadWidth())
 	now := time.Now()
 	msgs := m.agentMailThreadMessages(st.Thread)
 
@@ -415,12 +423,23 @@ func (m *OS) renderAgentMailThread() (string, overlay.Geometry, []overlayRowHit)
 	if st.Error != "" {
 		extra++
 	}
-	rows, hints := m.panelBody(clampInt(len(lines), 6, agentMailRows), extra, width, nil, hints)
+	rows, fitted := m.panelBody(max(len(lines), 6), extra, width, nil, hints)
+	more := len(lines) > rows
+	if more {
+		rows, fitted = m.panelBody(len(lines), extra+1, width, nil, hints)
+	}
+	hints = fitted
 	st.ThreadScroll = clampInt(st.ThreadScroll, 0, max(len(lines)-rows, 0))
 	end := min(st.ThreadScroll+rows, len(lines))
 	body := append([]string{}, lines[st.ThreadScroll:end]...)
 	for len(body) < rows {
 		body = append(body, "")
+	}
+	drawn := rows
+	if more {
+		body = append(body, overlay.Style(bg).Foreground(pal.FgMute).Italic(true).
+			Render(fmt.Sprintf("  Lines %d to %d of %d", st.ThreadScroll+1, end, len(lines))))
+		drawn++
 	}
 	if st.Composing {
 		body = append(body, overlay.Rule(width, bg, pal))
@@ -438,7 +457,7 @@ func (m *OS) renderAgentMailThread() (string, overlay.Geometry, []overlayRowHit)
 	}
 	content, geo := panel.Render(pal)
 	if st.Composing {
-		m.agentMailDraftAt(geo, rows)
+		m.agentMailDraftAt(geo, drawn)
 	}
 	view.top, view.visible = st.ThreadScroll, end-st.ThreadScroll
 	view.bodyX, view.bodyY = geo.BodyX, geo.BodyY

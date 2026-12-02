@@ -7,6 +7,29 @@ below. Two of them are **not** caught here; that is written down rather than
 papered over, because a suite whose real coverage is unknown is worse than no
 suite.
 
+## The mailbox thread view cannot copy, select or grow
+
+The thread view had no copy key (#2665), a press on the text dragged the
+panel (#2666), and the view stayed at 66 by 16 on any screen (#2667).
+`mail_thread_view_test.go` sends mail to the person and opens its thread.
+`TestMailThreadCopiesTheMessage` presses `y` and reads the clipboard.
+`TestMailThreadDragSelects` drags over three lines, one of them wrapped.
+`TestMailThreadUsesTheScreen` opens a long message on a 200 by 60 terminal
+and pages up.
+
+Run on 2026-12-02 on Linux, each control one change to this branch:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| The `mail_copy` case cut from `handleAgentMailInput` | `TestMailThreadCopiesTheMessage` | `y copied nothing: nothing reached the clipboard` | caught |
+| The `agentMailPress` call cut from `OverlayMouseClick` | `TestMailThreadDragSelects` | `the drag copied nothing: nothing reached the clipboard` | caught |
+| The body capped at 16 rows again in `renderAgentMailThread` | `TestMailThreadUsesTheScreen` | `16 rows in view on a 60 row terminal, want more than 30` | caught |
+| `agentMailThreadWidth` returns `agentMailWidth` | `TestMailThreadUsesTheScreen` | `the 90 cell line wraps` | caught |
+
+The frames are `mail-thread-copy`, `mail-thread-select` and
+`mail-thread-large` under `TUIOS_E2E_FRAMES`. Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestMailThread' -v .`.
+
 ## A pane is refused the read command of its own mail notice
 
 The mail notice tells an agent to run `tuios read-agent-messages -w <short id>

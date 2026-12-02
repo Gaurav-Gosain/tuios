@@ -40,9 +40,9 @@ func handleAgentMailInput(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	case config.ActionMailDown:
 		o.AgentMailMove(1)
 	case config.ActionMailPageUp:
-		o.AgentMailMove(-10)
+		o.AgentMailPage(-1)
 	case config.ActionMailPageDown:
-		o.AgentMailMove(10)
+		o.AgentMailPage(1)
 	}
 	return o, nil
 }

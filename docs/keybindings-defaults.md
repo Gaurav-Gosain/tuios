@@ -350,8 +350,8 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `o` | `mail_focus_pane` | Mailbox: go to the pane that last wrote |
 | `n` | `mail_new` | Mailbox: write a new message to an agent |
 | `enter` | `mail_open` | Mailbox: open the thread, or reply in an open one |
-| `pgdown` | `mail_page_down` | Mailbox: ten threads down |
-| `pgup` | `mail_page_up` | Mailbox: ten threads up |
+| `pgdown` | `mail_page_down` | Mailbox: ten threads down, or a page of the open thread |
+| `pgup` | `mail_page_up` | Mailbox: ten threads up, or a page of the open thread |
 | `r` | `mail_reply` | Mailbox: reply in the open thread |
 | `k`, `up`, `ctrl+p` | `mail_up` | Mailbox: previous thread |
 

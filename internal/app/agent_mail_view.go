@@ -246,6 +246,17 @@ func (m *OS) agentMailCopySelection() tea.Cmd {
 	return cmd
 }
 
+// AgentMailPage moves a page: in an open thread the rows in view less one,
+// so one row stays on screen, and in the list ten threads.
+func (m *OS) AgentMailPage(dir int) {
+	st := &m.AgentMail
+	if st.Thread != 0 && st.view.thread == st.Thread && st.view.visible > 0 {
+		m.AgentMailMove(dir * max(st.view.visible-1, 1))
+		return
+	}
+	m.AgentMailMove(dir * 10)
+}
+
 // AgentMailClearSelection takes the selection off the thread view, and
 // reports whether there was one.
 func (m *OS) AgentMailClearSelection() bool {
