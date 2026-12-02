@@ -78,7 +78,7 @@ func (m *OS) chooseDirectPane() directPane {
 		d.release()
 		return directPane{}
 	}
-	if screen.IsSyncActive() {
+	if screen.IsSyncActive() && time.Since(m.directHold.fresh) < vt.SyncMaxHold {
 		if !m.directHeld(w) {
 			d.release()
 			return directPane{}

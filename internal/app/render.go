@@ -173,7 +173,7 @@ func (m *OS) GetCanvas(render bool) *frameCanvas {
 			continue
 		}
 
-		if window.Terminal != nil && window.Terminal.IsSyncActive() &&
+		if window.Terminal != nil && window.Terminal.IsSyncActive() && window.SyncHoldFresh() &&
 			window.CachedLayer != nil && !borderStale &&
 			window.CachedLayer.GetX() == window.X &&
 			window.CachedLayer.GetY() == window.Y &&
