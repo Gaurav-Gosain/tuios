@@ -12436,6 +12436,28 @@ TUIOS_E2E_KITTY=/path/to/kitty TUIOS_E2E_YAZI=/path/to/yazi go test -count=1
 `e2e/tui`, with `Xvfb`, `xdotool` and `xclip` in `PATH`; the emulated test
 needs none of them.
 
+
+## Drag and drop: the drag label follows a fast drag
+
+`TestDnDOverlayFollowsAFastDrag` plays the terminal's side of the desktop
+bridge on a 300 by 80 screen with two panes full of coloured text. It sends
+2000 OSC 72 moves at 1000 a second, each to its own cell, and reads the time
+at which the drag label first stands at each move or a later one. It fails
+when the p95 of that delay is over 50 ms.
+
+| Build | Moves a second | p50 | p95 | Max | Result |
+| --- | --- | --- | --- | --- | --- |
+| main at 0f70148b7 | 532 (the client stopped reading its input) | 429.6 ms | 1090.5 ms | 1272.5 ms | **caught** |
+| the fix | 1000 | 12.9 ms | 20.7 ms | 24.5 ms | pass |
+| the fix without the motion budget on a terminal move in `handleHostDnD` (`internal/app/dnd_host.go`) | 551 | 239.9 ms | 791.9 ms | 953.9 ms | **caught** |
+| the fix without the `tea.RawMsg` case in `handleMsg` (`internal/app/update.go`), so each answer to the terminal draws a frame | 995 | 41.1 ms | 96.9 ms | 120.4 ms | **caught** |
+
+On main each move drew a whole frame, and the answer to each move drew
+another one. The renderer fell behind, the moves queued in the input, and the
+label showed positions from a second before. Repeat from `e2e/tui` with
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestDnDOverlayFollowsAFastDrag$' -v .`.
+The numbers are in `latency.txt` under `TUIOS_E2E_FRAMES`.
+
 ## Copy mode keys from discussion #281
 
 `TestCopyPipeKeys` adds a copy pipe on `X` whose command writes its own value to a file, sets a paste buffer with `tuios set-buffer`, and prints nothing, as `tmux-copy-it` does. The clipboard must get no write, the newest buffer must stay the command's, and the key must add exactly one buffer. A copy pipe on `x` exits 3, and the plain selection must reach the clipboard and the newest buffer. `TestCopyModeCtrlCAndFocusKeys` binds `alt+h` and `alt+l` to the terminal-mode focus keys, and `ctrl+u` and `ctrl+c` to a focus key as well. It presses `alt+h` in copy mode, runs a command in the left pane, presses `alt+l` and finds the copy cursor where it was. `ctrl+u` and `ctrl+b` must move the copy cursor and leave focus alone. `ctrl+c` must leave copy mode from normal mode, a selection, the search prompt and a pending `f`, and from multi copy mode in normal mode, a selection, the search prompt, a search with no match and the save prompt, with no clipboard write. `TestCopyModeLegend` reads `ctrl+c` off the dock in normal mode, the search prompt and a selection. Each control was built into its own binary. Run on 2026-10-30 on Linux.
