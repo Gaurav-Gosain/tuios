@@ -2,6 +2,7 @@ package app
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -442,6 +443,11 @@ func GetCommandPaletteItems() []CommandPaletteItem {
 			Bind:     "close_workspace",
 		},
 		{
+			Name:     "Rename workspace",
+			Category: "Window",
+			Bind:     "workspace_prefix_rename",
+		},
+		{
 			Name:     "Clear multifocus",
 			Bind:     "clear_multifocus",
 			Category: "Window",
@@ -795,6 +801,15 @@ func GetCommandPaletteItems() []CommandPaletteItem {
 			Category: "Session",
 		},
 	}...)
+	for n := 1; n <= 9; n++ {
+		ws := strconv.Itoa(n)
+		items = append(items, CommandPaletteItem{
+			Name:     "Move window to workspace " + ws,
+			Also:     "Move pane to workspace " + ws,
+			Bind:     "move_and_follow_" + ws,
+			Category: "Window",
+		})
+	}
 	defaultShortcuts(items)
 	return items
 }
