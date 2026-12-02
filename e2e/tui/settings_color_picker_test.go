@@ -52,6 +52,11 @@ func clickSettingsRow(t *testing.T, term *tuitest.Terminal, label string) {
 
 func openSettings(t *testing.T, term *tuitest.Terminal) {
 	t.Helper()
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return !strings.Contains(s.Text(), "Focused border color")
+	}, uiTimeout); err != nil {
+		t.Fatalf("the settings panel from the last step is still open: %v\n%s", err, term.Snapshot())
+	}
 	if err := term.SendKeys(",", "1"); err != nil {
 		t.Fatalf("open settings: %v", err)
 	}
