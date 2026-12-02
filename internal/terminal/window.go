@@ -186,8 +186,10 @@ type Window struct {
 	// CachedCursorColor is the cursor colour the guest set with OSC 12, nil
 	// when it set none, so the host keeps its own.
 	CachedCursorColor color.Color
-	// SyncHoldAt is when SyncHoldContent was rendered. See SyncHoldFresh.
-	SyncHoldAt time.Time
+	// SyncHoldSince is when the renderer began to hold this pane through the
+	// guest's open synchronized update, zero while it holds nothing. See
+	// SyncHoldFresh and ResetSyncHold.
+	SyncHoldSince time.Time
 	// SyncHoldContent is the last frame this window rendered from a guest that
 	// was not mid-update, kept solely so the synchronized-output hold (DEC 2026)
 	// has something complete to present. Every other cache here is invalidated
@@ -932,15 +934,28 @@ func (w *Window) GuestCursor() (pos uv.Position, hidden, ok bool) {
 	return w.CachedCursor, w.CachedCursorHidden, true
 }
 
-// SyncHoldFresh reports whether the frame the synchronized-output hold falls
-// back on is younger than vt.SyncMaxHold. The emulator bounds one open update
-// to that long, but a guest that writes its updates back to back, faster than
-// the pane is read, has a new one open at almost every read. The hold then
-// kept serving a frame from before the guest began, for as long as it wrote.
-// An older frame is not held, so the pane shows the guest's current state, as
-// a terminal does when its own hold times out.
+// SyncHoldFresh reports whether the synchronized-output hold may go on, and
+// starts its clock. A render about to hold calls it: the first call of a hold
+// sets SyncHoldSince and returns true, a later one returns true while the hold
+// is younger than vt.SyncMaxHold. The emulator bounds one open update to that
+// long, but a guest that writes its updates back to back, faster than the pane
+// is read, has a new one open at almost every read and is never seen with none
+// open. Its hold then ends after the bound, and the pane shows the guest's
+// current state, as a terminal does when its own hold times out. A render that
+// sees no update open calls ResetSyncHold, so a pane that sat idle starts its
+// next hold with a full vt.SyncMaxHold.
 func (w *Window) SyncHoldFresh() bool {
-	return time.Since(w.SyncHoldAt) < vt.SyncMaxHold
+	if w.SyncHoldSince.IsZero() {
+		w.SyncHoldSince = time.Now()
+		return true
+	}
+	return time.Since(w.SyncHoldSince) < vt.SyncMaxHold
+}
+
+// ResetSyncHold ends the clock of the synchronized-output hold. A render calls
+// it when it sees the guest with no update open. See SyncHoldFresh.
+func (w *Window) ResetSyncHold() {
+	w.SyncHoldSince = time.Time{}
 }
 
 // SetHasFocus records whether this pane has focus on a screen someone could be

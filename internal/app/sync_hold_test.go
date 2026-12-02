@@ -182,17 +182,34 @@ func composedFrame(m *OS) string {
 	return ansi.Strip(lipgloss.Sprint(m.GetCanvas(true).Render()))
 }
 
-func ageHeldFrame(win *terminal.Window) {
-	win.SyncHoldAt = time.Now().Add(-2 * vt.SyncMaxHold)
+func ageHold(win *terminal.Window) {
+	win.SyncHoldSince = time.Now().Add(-2 * vt.SyncMaxHold)
 	win.MarkContentDirty()
+}
+
+func sitIdle() {
+	time.Sleep(vt.SyncMaxHold + 100*time.Millisecond)
+}
+
+func cellsFrame(m *OS, win *terminal.Window) string {
+	win.MarkContentDirty()
+	c, _ := m.composeFrameParts()
+	var b strings.Builder
+	for y := range c.Lines {
+		for x := range c.Lines[y] {
+			b.WriteString(c.Lines[y][x].Content)
+		}
+		b.WriteByte('\n')
+	}
+	return b.String()
 }
 
 // TestSyncHoldEndsWithAStaleFrame is the bound on the hold. The emulator ends
 // one open update after vt.SyncMaxHold, but a guest whose updates follow each
 // other without a gap opens a new one at every read, so the emulator reports
-// an update open for as long as the guest writes. The hold must not serve a
-// frame older than vt.SyncMaxHold: the pane shows the guest's current state.
-// The first half is the hold still holding a fresh frame.
+// an update open for as long as the guest writes. The hold must not last longer
+// than vt.SyncMaxHold: the pane shows the guest's current state. The first half
+// is a hold that has just begun still holding.
 func TestSyncHoldEndsWithAStaleFrame(t *testing.T) {
 	for _, focused := range []bool{true, false} {
 		t.Run(fmt.Sprintf("focused=%v", focused), func(t *testing.T) {
@@ -205,15 +222,15 @@ func TestSyncHoldEndsWithAStaleFrame(t *testing.T) {
 			}
 			applyHalfUpdate(t, win)
 			if got := m.renderTerminal(win, focused, false); strings.Contains(got, "NEWLINEONE") {
-				t.Fatalf("a fresh held frame was not held:\n%q", got)
+				t.Fatalf("a hold that has just begun did not hold:\n%q", got)
 			}
 
-			ageHeldFrame(win)
+			ageHold(win)
 			if !win.Terminal.IsSyncActive() {
 				t.Fatal("setup: the guest's update is no longer open")
 			}
 			if got := m.renderTerminal(win, focused, false); !strings.Contains(got, "NEWLINEONE") {
-				t.Errorf("served a held frame older than vt.SyncMaxHold:\n%q", got)
+				t.Errorf("held the frame longer than vt.SyncMaxHold:\n%q", got)
 			}
 		})
 	}
@@ -231,12 +248,12 @@ func TestComposedFrameEndsAStaleHold(t *testing.T) {
 	}
 	applyHalfUpdate(t, win)
 	if frame := composedFrame(m); strings.Contains(frame, "NEWLINEONE") {
-		t.Fatalf("a fresh held frame was not held:\n%s", frame)
+		t.Fatalf("a hold that has just begun did not hold:\n%s", frame)
 	}
 
-	ageHeldFrame(win)
+	ageHold(win)
 	if frame := composedFrame(m); !strings.Contains(frame, "NEWLINEONE") {
-		t.Errorf("composed a held frame older than vt.SyncMaxHold:\n%s", frame)
+		t.Errorf("held the layer longer than vt.SyncMaxHold:\n%s", frame)
 	}
 }
 
@@ -246,18 +263,6 @@ func TestComposedFrameEndsAStaleHold(t *testing.T) {
 func TestDirectPaneEndsAStaleHold(t *testing.T) {
 	m, win := fastPathOS(t, "bottom")
 	m.UseScreen(io.Discard, []string{"TERM=xterm-256color"}, colorprofile.TrueColor, termio.Output{Raw: true})
-	frame := func() string {
-		win.MarkContentDirty()
-		c, _ := m.composeFrameParts()
-		var b strings.Builder
-		for y := range c.Lines {
-			for x := range c.Lines[y] {
-				b.WriteString(c.Lines[y][x].Content)
-			}
-			b.WriteByte('\n')
-		}
-		return b.String()
-	}
 
 	paintCompleteFrame(t, win)
 	d := m.chooseDirectPane()
@@ -265,16 +270,105 @@ func TestDirectPaneEndsAStaleHold(t *testing.T) {
 		t.Fatal("setup: the lone pane is not drawn from its cells")
 	}
 	d.release()
-	if got := frame(); !strings.Contains(got, "OLDLINETWO") {
+	if got := cellsFrame(m, win); !strings.Contains(got, "OLDLINETWO") {
 		t.Fatalf("setup: complete frame did not compose:\n%s", got)
 	}
 	applyHalfUpdate(t, win)
-	if got := frame(); strings.Contains(got, "NEWLINEONE") || !strings.Contains(got, "OLDLINETWO") {
-		t.Fatalf("a fresh held frame was not held:\n%s", got)
+	if got := cellsFrame(m, win); strings.Contains(got, "NEWLINEONE") || !strings.Contains(got, "OLDLINETWO") {
+		t.Fatalf("a hold that has just begun did not hold:\n%s", got)
 	}
 
-	m.directHold.fresh = time.Now().Add(-2 * vt.SyncMaxHold)
-	if got := frame(); !strings.Contains(got, "NEWLINEONE") {
-		t.Errorf("drew held cells older than vt.SyncMaxHold:\n%s", got)
+	ageHold(win)
+	if got := cellsFrame(m, win); !strings.Contains(got, "NEWLINEONE") {
+		t.Errorf("held the cells longer than vt.SyncMaxHold:\n%s", got)
+	}
+}
+
+// TestSyncHoldAfterAnIdlePane is where the bound starts. A pane that sits quiet
+// for longer than vt.SyncMaxHold and then gets a synchronized redraw must hold
+// its last complete frame: the bound counts from when the hold begins, not from
+// when the held frame was drawn. The pane has held an update before, so the
+// render that sees that update closed must also clear the clock.
+func TestSyncHoldAfterAnIdlePane(t *testing.T) {
+	for _, focused := range []bool{true, false} {
+		t.Run(fmt.Sprintf("focused=%v", focused), func(t *testing.T) {
+			win := newTestWindow(t, "sync-hold-0007", 60, 20)
+			m := newTestOS(win)
+
+			paintCompleteFrame(t, win)
+			if out := m.renderTerminal(win, focused, false); !strings.Contains(out, "OLDLINETWO") {
+				t.Fatalf("setup: complete frame did not render: %q", out)
+			}
+			applyHalfUpdate(t, win)
+			if got := m.renderTerminal(win, focused, false); strings.Contains(got, "NEWLINEONE") {
+				t.Fatalf("setup: the first update was not held:\n%q", got)
+			}
+			closeUpdate(t, win)
+			if got := m.renderTerminal(win, focused, false); !strings.Contains(got, "NEWLINETWO") {
+				t.Fatalf("setup: the closed update did not render:\n%q", got)
+			}
+
+			sitIdle()
+			applyHalfUpdate(t, win)
+			if got := m.renderTerminal(win, focused, false); !strings.Contains(got, "NEWLINETWO") {
+				t.Errorf("presented the half-drawn frame of an update opened after the pane sat idle:\n%q", got)
+			}
+		})
+	}
+}
+
+// TestComposedFrameHoldsAfterAnIdlePane is the same start of the bound on the
+// compositor's layer hold.
+func TestComposedFrameHoldsAfterAnIdlePane(t *testing.T) {
+	win, m := composedPane(t, "sync-hold-0008")
+
+	paintCompleteFrame(t, win)
+	if frame := composedFrame(m); !strings.Contains(frame, "OLDLINETWO") {
+		t.Fatalf("setup: complete frame did not compose:\n%s", frame)
+	}
+	applyHalfUpdate(t, win)
+	if frame := composedFrame(m); strings.Contains(frame, "NEWLINEONE") {
+		t.Fatalf("setup: the first update was not held:\n%s", frame)
+	}
+	closeUpdate(t, win)
+	if frame := composedFrame(m); !strings.Contains(frame, "NEWLINETWO") {
+		t.Fatalf("setup: the closed update did not compose:\n%s", frame)
+	}
+
+	sitIdle()
+	applyHalfUpdate(t, win)
+	if frame := composedFrame(m); !strings.Contains(frame, "NEWLINETWO") {
+		t.Errorf("composed the half-drawn frame of an update opened after the pane sat idle:\n%s", frame)
+	}
+}
+
+// TestDirectPaneHoldsAfterAnIdlePane is the same start of the bound on a pane
+// drawn from its emulator's cells.
+func TestDirectPaneHoldsAfterAnIdlePane(t *testing.T) {
+	m, win := fastPathOS(t, "bottom")
+	m.UseScreen(io.Discard, []string{"TERM=xterm-256color"}, colorprofile.TrueColor, termio.Output{Raw: true})
+
+	paintCompleteFrame(t, win)
+	d := m.chooseDirectPane()
+	if d.w == nil {
+		t.Fatal("setup: the lone pane is not drawn from its cells")
+	}
+	d.release()
+	if got := cellsFrame(m, win); !strings.Contains(got, "OLDLINETWO") {
+		t.Fatalf("setup: complete frame did not compose:\n%s", got)
+	}
+	applyHalfUpdate(t, win)
+	if got := cellsFrame(m, win); strings.Contains(got, "NEWLINEONE") || !strings.Contains(got, "OLDLINETWO") {
+		t.Fatalf("setup: the first update was not held:\n%s", got)
+	}
+	closeUpdate(t, win)
+	if got := cellsFrame(m, win); !strings.Contains(got, "NEWLINETWO") {
+		t.Fatalf("setup: the closed update did not compose:\n%s", got)
+	}
+
+	sitIdle()
+	applyHalfUpdate(t, win)
+	if got := cellsFrame(m, win); !strings.Contains(got, "NEWLINETWO") {
+		t.Errorf("drew the half-drawn cells of an update opened after the pane sat idle:\n%s", got)
 	}
 }
