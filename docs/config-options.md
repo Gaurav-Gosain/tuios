@@ -598,7 +598,7 @@ The description of a table names its keys.
 | <a id="agents.checkpoints.enabled"></a>`agents.checkpoints.enabled` | bool | `true` | Save the git work tree of the pane of an agent each time the agent ends a turn that changed a file. |
 | <a id="agents.checkpoints.keep"></a>`agents.checkpoints.keep` | int | `50` | How many checkpoints one pane keeps, at most 1000. 0 uses the default. |
 | <a id="agents.checkpoints.max_untracked_mb"></a>`agents.checkpoints.max_untracked_mb` | int | `50` | Leave an untracked file larger than this many megabytes out of a checkpoint. A negative value sets no limit. |
-| <a id="agents.presets.NAME"></a>`agents.presets.NAME` | table | none | A way to start one kind of agent: tuios start-agent --preset NAME. It names the agent and any of args, add_dirs, grants, model, effort, permission_mode, env, after_ready and ready_timeout. |
+| <a id="agents.presets.NAME"></a>`agents.presets.NAME` | table | none | A way to start one kind of agent: tuios start-agent --preset NAME. It names the agent and any of cwd, args, add_dirs, grants, model, effort, permission_mode, env, after_ready and ready_timeout. |
 
 ### notify
 

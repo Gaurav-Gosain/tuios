@@ -21247,3 +21247,18 @@ Run on 2026-12-02 on Linux (go1.27.4-X:nodwarf5), real backend, on main at 056bb
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestCockpitCardShowsItsPanesBranch$' .
 ```
+
+## The New agent sheet starts an agent in a chosen folder
+
+`TestNewAgentSheetStartsInAChosenFolder` opens the New agent sheet with two panes in two folders. It picks the other pane's folder from the Folder list, starts the agent in "This folder", and reads the new pane's folder from the daemon. Then it starts `tuios start-agent --preset inother`, whose preset has `cwd`, from the test's own folder.
+
+Run on 2026-12-02 on Linux (go1.27.4-X:nodwarf5), real backend, on this branch over main at 292041e69.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The sheet ignores the picked folder | `spawnStart` sends `m.spawnFolder()` as `cwd` in place of `s.folder` | "the pane say-hello-there works in .../other": it works in the pane's folder | **caught** |
+| The preset has no folder | `expandAgentPreset` merges no `cwd` | "the pane from-preset works in .../other": it works in the caller's folder | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestNewAgentSheetStartsInAChosenFolder$' .
+```

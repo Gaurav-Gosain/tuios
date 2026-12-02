@@ -1330,7 +1330,9 @@ tuios start-agent --protocol codex codex --name tests
 
 `--preset NAME` starts from an `[agents.presets.NAME]` entry of your config
 (see [CONFIGURATION.md](CONFIGURATION.md)), which may name the agent,
-so `<agent>` can be left out. A flag you pass wins over the preset's. `args`,
+so `<agent>` can be left out. A preset's `cwd` is the folder the agent
+starts in when you pass no `--cwd`, `--repo` or `--clone`. A flag you pass
+wins over the preset's. `args`,
 `env` and `after_ready` are the preset's, then yours. `--grants` replaces the
 preset's grants, and a preset never gives more than you may give. The preset
 is read from this machine's config, merged by this machine's daemon, and sent

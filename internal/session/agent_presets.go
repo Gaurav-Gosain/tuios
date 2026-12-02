@@ -37,6 +37,7 @@ func (d *Daemon) agentPresetNames() []string {
 
 type presetParams struct {
 	Agent          string            `json:"agent,omitempty"`
+	Cwd            string            `json:"cwd,omitempty"`
 	Args           []string          `json:"args,omitempty"`
 	AddDirs        []string          `json:"add_dirs,omitempty"`
 	Grants         []string          `json:"grants,omitempty"`
@@ -85,8 +86,15 @@ func (d *Daemon) expandAgentPreset(params json.RawMessage) (json.RawMessage, *ve
 		}
 		env[k] = v
 	}
-	from, _ := jsonx.Marshal(presetParams{preset.Agent, preset.Args, preset.AddDirs, preset.Grants, preset.Model,
-		preset.Effort, preset.PermissionMode, env, preset.AfterReady, preset.ReadyTimeout})
+	cwd := preset.Cwd
+	for _, key := range []string{"cwd", "repo", "repo_url", "clone"} {
+		if _, has := m[key]; has {
+			cwd = ""
+		}
+	}
+	from, _ := jsonx.Marshal(presetParams{Agent: preset.Agent, Cwd: cwd, Args: preset.Args, AddDirs: preset.AddDirs, Grants: preset.Grants,
+		Model: preset.Model, Effort: preset.Effort, PermissionMode: preset.PermissionMode, Env: env, AfterReady: preset.AfterReady,
+		ReadyTimeout: preset.ReadyTimeout})
 	var fields map[string]json.RawMessage
 	_ = jsonx.Unmarshal(from, &fields)
 	for key, v := range fields {

@@ -31,6 +31,7 @@ type sidebarStateFile struct {
 	AgentsSort             string              `json:"agents_sort,omitempty"`
 	AgentsSeen             bool                `json:"agents_seen,omitempty"`
 	SpawnPreset            *spawnPreset        `json:"spawn_preset,omitempty"`
+	SpawnFolders           []string            `json:"spawn_folders,omitempty"`
 	AgentNoticesDismissed  []string            `json:"agent_notices_dismissed,omitempty"`
 	MachineOffersNever     []string            `json:"machine_offers_never,omitempty"`
 	Collapsed              bool                `json:"collapsed,omitempty"`
@@ -80,6 +81,7 @@ func (m *OS) loadSidebarState() {
 	m.SidebarAgentFilter, m.SidebarAgentSort = st.AgentsFilter, st.AgentsSort
 	m.SidebarAgentsSeen = st.AgentsSeen
 	m.Inbox.ck.spawnPreset = st.SpawnPreset
+	m.Inbox.ck.spawnFolders = st.SpawnFolders
 	m.Inbox.ck.ckFoldsFromFile(st.AgentsFolds)
 	m.Inbox.ck.ckPinsFromFile(st.AgentsPins)
 	m.Inbox.ck.boardList = st.BoardList
@@ -179,6 +181,7 @@ func (m *OS) saveSidebarState() {
 		AgentsSort:             m.SidebarAgentSort,
 		AgentsSeen:             m.SidebarAgentsSeen,
 		SpawnPreset:            m.Inbox.ck.spawnPreset,
+		SpawnFolders:           m.Inbox.ck.spawnFolders,
 		AgentsFolds:            m.Inbox.ck.ckFoldsToFile(),
 		AgentsPins:             m.Inbox.ck.ckPinsToFile(),
 		BoardList:              m.Inbox.ck.boardList,

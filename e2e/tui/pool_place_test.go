@@ -310,7 +310,7 @@ func TestAnyMachineInTheSheets(t *testing.T) {
 	sendKeys(t, term, "Add a retry to the client.")
 	_ = term.WaitStable(uiTimeout)
 	saveCockpitFrames(t, term, "sheet-default-this-machine-160x45")
-	sendKeys(t, term, tuitest.Key("\x1b[Z"), tuitest.Key("\x1b[Z"), tuitest.Key("\x1b[Z"), tuitest.Key("\x1b[Z"), tuitest.Up, tuitest.Up)
+	sendKeys(t, term, tuitest.Key("\x1b[Z"), tuitest.Key("\x1b[Z"), tuitest.Key("\x1b[Z"), tuitest.Key("\x1b[Z"), tuitest.Key("\x1b[Z"), tuitest.Up, tuitest.Up)
 	_ = term.WaitStable(uiTimeout)
 	saveCockpitFrames(t, term, "sheet-any-machine-160x45")
 	sendKeys(t, term, tuitest.Key("\x1b[13;5u"))

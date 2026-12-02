@@ -3731,6 +3731,7 @@ max_untracked_mb = 50
 
 [agents.presets.worker]
 agent = "claude"
+cwd = "~/src/api"
 args = ["--verbose"]
 add_dirs = ["~/notes"]
 grants = ["read", "write", "task"]
@@ -3806,7 +3807,7 @@ ready_timeout = 180000
   config apply` from outside tuios, or a restart. An approval of a child agent
   always goes to the person, and no pane can answer it.
 - `[agents.presets.NAME]` names a `tuios start-agent --preset NAME`: the
-  agent, and any of `args`, `add_dirs`, `grants`, `model`, `effort`,
+  agent, and any of `cwd`, `args`, `add_dirs`, `grants`, `model`, `effort`,
   `permission_mode`, `env` (each `NAME=VALUE`), `after_ready` and
   `ready_timeout` (milliseconds). `add_dirs` passes the harness's
   `[launch] add_dir_flag` (Claude Code: `--add-dir`) once per directory,
@@ -3815,7 +3816,9 @@ ready_timeout = 180000
   agent is ready, before `--prompt`, step by step: a step that is one key
   name (`Enter`, `Escape`, `Tab`, `C-c`) is that key, anything else is typed
   as text. A step is refused while the agent waits on a prompt of its own,
-  which stops the rest. A file change applies at once.
+  which stops the rest. `cwd` is the folder the agent starts in, with `~`
+  as the home folder of the machine the agent starts on. `--cwd`, `--repo`
+  and `--clone` replace it. A file change applies at once.
 - `[agents.checkpoints]` saves the git work tree of an agent's pane each time
   the agent finishes a turn that changed a file (`tuios checkpoint`).
   `enabled` is true by default. `keep` is how many checkpoints one pane keeps:

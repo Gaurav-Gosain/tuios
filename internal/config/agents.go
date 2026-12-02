@@ -385,6 +385,10 @@ type AgentPreset struct {
 	Agent string `toml:"agent,omitempty"`
 	// Args go after the harness's own flags and before the caller's.
 	Args []string `toml:"args,omitempty"`
+	// Cwd is the folder the agent starts in when the caller names no folder
+	// and no repository. ~ is the home folder of the machine the agent
+	// starts on.
+	Cwd string `toml:"cwd,omitempty"`
 	// AddDirs are more directories the agent may work in, each passed with
 	// the harness's add-dir flag ([launch] add_dir_flag). ~ is the home
 	// folder of the machine the agent starts on.

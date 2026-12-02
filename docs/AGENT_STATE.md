@@ -2553,10 +2553,17 @@ the keys refuse.
 A click on a row selects it and leaves the view open. A double-click, or
 `enter`, goes to the agent's pane and closes the view. `n` and the
 `+ New agent` button open the New agent sheet: the task, the agent, the
-model, the effort and the permission mode, a new worktree or this folder, the
-machine and the attempts. `enter` starts the agent through `fan` (a new
-worktree) or `start-agent` (this folder), and the task is typed once the
-agent is ready.
+model, the effort and the permission mode, the folder, a new worktree or this
+folder, the machine and the attempts. `enter` starts the agent through `fan`
+(a new worktree) or `start-agent` (this folder), and the task is typed once
+the agent is ready.
+
+The Folder field at the top of the sheet starts as the focused pane's folder.
+`shift+tab` from the task goes to it. Type another folder, or press `down` for
+a list: the folders of the open panes, then the folders of past agents.
+`~` is your home folder, and a relative path starts from the folder shown.
+"This folder" starts the agent in that folder. "New worktree" makes the
+worktree from the repository of that folder.
 
 The task is the reply's editor: `@` names a file of the folder or an agent, a
 pasted image path or `ctrl+v` adds an image, and `ctrl+j` starts a new line.

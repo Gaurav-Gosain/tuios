@@ -137,12 +137,24 @@ func (m *OS) drawSpawnSheet(c *ckCanvas, l ckLook, top int) {
 		from = "from " + s.repo + " / " + s.head
 	case s.repo != "":
 		from = "from " + s.repo
-	case s.folder != "":
-		from = "in " + s.folder
 	}
 	ex := c.textR(right, y, ckSeg{t: "esc", fg: t.key, attrs: ckBold}, ckSeg{t: " close", fg: pal.FgMute})
 	hit(ex, y, right, y+1, "close")
-	c.text(x, y, ex-2, ckSeg{t: "New agent", fg: pal.Fg, attrs: ckBold}, ckSeg{t: "   " + ckTrunc(from, ex-x-16), fg: pal.FgMute})
+	lx := c.text(x, y, ex-2, ckSeg{t: "New agent", fg: pal.Fg, attrs: ckBold}) + 3
+	m.spawnLabel(c, l, s, spFolder, lx, y, "Folder")
+	hit(lx, y, lx+6, y+1, "field:"+strconv.Itoa(int(spFolder)))
+	hx := lx + 8
+	room := ex - 2 - hx
+	hw := min(spawnFolderFieldMax, room)
+	if from != "" {
+		hw = min(hw, max(room-ckWidth(ckSeg{t: from})-2, spawnFolderFieldMin))
+	}
+	if hw >= spawnFolderFieldMin {
+		m.spawnInput(c, l, t, s, spFolder, s.folderEd, hx, y, hw, "The pane's folder", "", true, len(s.folderItems) > 0, top)
+		if from != "" {
+			c.text(hx+hw+2, y, ex-2, ckSeg{t: ckTrunc(from, ex-4-hx-hw), fg: pal.FgMute})
+		}
+	}
 	y += 2
 
 	m.spawnLabel(c, l, s, spTask, x, y, "Task")
@@ -524,7 +536,11 @@ func (m *OS) spawnInput(c *ckCanvas, l ckLook, t spawnTone, s *spawnSheet, f spa
 		if !live {
 			ink = pal.FgMute
 		}
-		c.text(x+2, y, x+w-sw, ckSeg{t: ckTrunc(ed.Text(), w-sw-3), fg: ink})
+		shown := ckTrunc(ed.Text(), w-sw-3)
+		if f == spFolder {
+			shown = spawnTailTrunc(ed.Text(), w-sw-3)
+		}
+		c.text(x+2, y, x+w-sw, ckSeg{t: shown, fg: ink})
 	}
 	if pal.Depth == overlay.Depth16 {
 		spawnBrackets(c, l, x, y, w, 1)
@@ -727,4 +743,11 @@ func spawnAnyWords(s *spawnSheet) (pick, why string, warn bool) {
 		return s.place.Name, s.place.Why, false
 	}
 	return "finding", "Asking each machine for its room.", false
+}
+
+func spawnTailTrunc(s string, w int) string {
+	if w <= 1 || ansi.StringWidth(s) <= w {
+		return s
+	}
+	return ansi.TruncateLeft(s, ansi.StringWidth(s)-w+1, "…")
 }

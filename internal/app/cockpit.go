@@ -173,6 +173,7 @@ type cockpitState struct {
 	spawnGen                     uint64
 	spawnLast                    string
 	spawnPreset                  *spawnPreset
+	spawnFolders                 []string
 	spawnBg                      []uv.Line
 	spawnBgAt                    ckFrameKey
 	spawnFade                    map[color.Color]color.Color

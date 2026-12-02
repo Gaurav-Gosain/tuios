@@ -176,7 +176,7 @@ var fileKeys = []FileKey{
 	{Path: "agents.checkpoints.max_untracked_mb", Type: OptionInt, Section: "agents", Default: strconv.Itoa(DefaultCheckpointMaxUntrackedMB),
 		Description: "Leave an untracked file larger than this many megabytes out of a checkpoint. A negative value sets no limit."},
 	{Path: "agents.presets.NAME", Type: FileKeyTable, Section: "agents", Default: "none",
-		Description: "A way to start one kind of agent: tuios start-agent --preset NAME. It names the agent and any of args, add_dirs, grants, model, effort, permission_mode, env, after_ready and ready_timeout."},
+		Description: "A way to start one kind of agent: tuios start-agent --preset NAME. It names the agent and any of cwd, args, add_dirs, grants, model, effort, permission_mode, env, after_ready and ready_timeout."},
 
 	{Path: "notify.enabled", Type: OptionBool, Section: "notify", Default: "true",
 		Description: "Send notifications to your phone. false turns every notification off. tuios sends nothing without a provider."},

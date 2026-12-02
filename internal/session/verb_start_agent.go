@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/pathroot"
 )
 
 const startAgentDefaultReadyTimeout = 2 * time.Minute
@@ -66,6 +68,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 	if p.Workspace < 0 {
 		return nil, invalidParam("workspace", "workspace is a workspace number, e.g. 2. Omit it for the calling pane's workspace, else the one the session shows")
 	}
+	p.Cwd = pathroot.ExpandHome(p.Cwd)
 	if p.Cwd != "" && p.named() {
 		return nil, invalidParam("cwd", "pass cwd or a repository, not both: the agent starts in the repository's main checkout")
 	}

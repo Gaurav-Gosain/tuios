@@ -37,7 +37,8 @@ import (
 type spawnField uint8
 
 const (
-	spTask spawnField = iota
+	spFolder spawnField = iota
+	spTask
 	spAgent
 	spModel
 	spEffort
@@ -77,6 +78,9 @@ type spawnMachine struct {
 
 type spawnSheet struct {
 	task, model, branch, base  *composer.Model
+	folderEd                   *composer.Model
+	folderItems                []spawnItem
+	startWhenRead              bool
 	field                      spawnField
 	agents                     []spawnAgent
 	agent                      int
@@ -119,6 +123,7 @@ type spawnPlacedMsg struct {
 
 type spawnInfoMsg struct {
 	gen                uint64
+	folder             string
 	ready              *spawnReady
 	agents             []spawnAgent
 	repo, head, origin string
@@ -165,6 +170,7 @@ func (m *OS) CockpitNewAgent() tea.Cmd {
 			model:    composer.New(composer.Options{MaxRows: 1, SingleLine: true, Placeholder: "The agent's default"}),
 			branch:   composer.New(composer.Options{MaxRows: 1, SingleLine: true}),
 			base:     composer.New(composer.Options{MaxRows: 1, SingleLine: true}),
+			folderEd: composer.New(composer.Options{MaxRows: 1, SingleLine: true}),
 			attempts: 1,
 			worktree: true,
 		}
@@ -183,6 +189,8 @@ func (m *OS) CockpitNewAgent() tea.Cmd {
 	ck.spawnGen++
 	s.gen = ck.spawnGen
 	s.folder = m.spawnFolder()
+	s.startWhenRead = false
+	s.folderItems = m.spawnFolderItems(s.folder)
 	m.spawnWireTask(s)
 	m.spawnSeen(s)
 	m.spawnRank(s)
@@ -191,8 +199,10 @@ func (m *OS) CockpitNewAgent() tea.Cmd {
 	if m.LearnMode && m.learnSpawn != nil {
 		info := m.learnSpawn()
 		s.folder = info.Folder
+		s.folderEd.SetText(spawnFolderText(s.folder))
 		return m.learnSpawnInfoCmd(s.gen, info)
 	}
+	s.folderEd.SetText(spawnFolderText(s.folder))
 	return tea.Batch(spawnInfoCmd(s.gen, s.folder), m.spawnReadyCmd(s))
 }
 
@@ -560,7 +570,7 @@ func spawnLoadAvg() (float64, bool) {
 
 func spawnInfoCmd(gen uint64, folder string) tea.Cmd {
 	return func() tea.Msg {
-		msg := spawnInfoMsg{gen: gen}
+		msg := spawnInfoMsg{gen: gen, folder: folder}
 		if reg, _ := harness.Load(harness.UserDir()); reg != nil {
 			for _, id := range reg.IDs() {
 				mf := reg.Lookup(id)
@@ -615,6 +625,9 @@ func (m *OS) applySpawnInfo(msg spawnInfoMsg) tea.Cmd {
 		}
 		return nil
 	}
+	if msg.folder != s.folder {
+		return nil
+	}
 	seen := map[string]int{}
 	for _, a := range s.agents {
 		seen[a.id] = a.seen
@@ -649,6 +662,10 @@ func (m *OS) applySpawnInfo(msg spawnInfoMsg) tea.Cmd {
 	}
 	if s.base.Empty() && s.head != "" {
 		s.base.SetText(s.head)
+	}
+	if s.startWhenRead {
+		s.startWhenRead = false
+		return tea.Batch(m.spawnPlaceCmd(s, false), m.spawnStart())
 	}
 	return m.spawnPlaceCmd(s, false)
 }
@@ -702,6 +719,8 @@ func (s *spawnSheet) editor() *composer.Model {
 		return s.branch
 	case spBase:
 		return s.base
+	case spFolder:
+		return s.folderEd
 	}
 	return nil
 }
@@ -732,8 +751,9 @@ func (m *OS) CockpitSpawnKey(msg tea.KeyPressMsg) tea.Cmd {
 	if s == nil {
 		return nil
 	}
-	before := s.agentID()
+	before, field := s.agentID(), s.field
 	cmd := m.spawnKey(s, msg)
+	cmd = tea.Batch(cmd, m.spawnFolderLeft(s, field))
 	if s2 := m.Inbox.ck.spawn; s2 == s && s.agentID() != before && !s.starting {
 		return tea.Batch(cmd, m.spawnPlaceCmd(s, false))
 	}
@@ -931,6 +951,8 @@ func (s *spawnSheet) listItems(f spawnField) []spawnItem {
 			}
 			out = append(out, it)
 		}
+	case spFolder:
+		out = append(out, s.folderItems...)
 	}
 	return out
 }
@@ -960,6 +982,8 @@ func (s *spawnSheet) openList(f spawnField) {
 		cur = s.choice(f)
 	case spBase:
 		cur = strings.TrimSpace(s.base.Text())
+	case spFolder:
+		cur = s.folder
 	}
 	for i, it := range items {
 		if it.value == cur {
@@ -968,11 +992,11 @@ func (s *spawnSheet) openList(f spawnField) {
 	}
 }
 
-func (m *OS) pickList(s *spawnSheet, i int) {
+func (m *OS) pickList(s *spawnSheet, i int) tea.Cmd {
 	items := s.listItems(s.listFor)
 	s.list = false
 	if i < 0 || i >= len(items) {
-		return
+		return nil
 	}
 	switch s.listFor {
 	case spAgent:
@@ -985,7 +1009,12 @@ func (m *OS) pickList(s *spawnSheet, i int) {
 		s.permission = items[i].value
 	case spBase:
 		s.base.SetText(items[i].value)
+	case spFolder:
+		s.folderEd.SetText(spawnFolderText(items[i].value))
+		cmd, _ := m.spawnApplyFolder(s)
+		return cmd
 	}
+	return nil
 }
 
 const spawnTaskRows = 6
@@ -1046,7 +1075,7 @@ func (m *OS) spawnListKey(s *spawnSheet, key string) tea.Cmd {
 	}
 	switch i, what := s.dd.Key(key, false, m.ListKeys); what {
 	case ddKeyPicked:
-		m.pickList(s, i)
+		return m.pickList(s, i)
 	case ddKeyClosed:
 		s.list = false
 	}
@@ -1233,6 +1262,14 @@ func (m *OS) spawnStart() tea.Cmd {
 		s.placed, s.placedHost, s.placedTaskHost = false, "", ""
 		return nil
 	}
+	if s.folderPending() && !s.starting {
+		cmd, ok := m.spawnApplyFolder(s)
+		if !ok {
+			return nil
+		}
+		s.startWhenRead = true
+		return cmd
+	}
 	if _, ok := s.task.Submit(); !ok {
 		return fail(spTask, "")
 	}
@@ -1331,6 +1368,7 @@ func (m *OS) spawnStart() tea.Cmd {
 		}
 	}
 	m.Inbox.ck.spawnLast = s.agents[s.agent].id
+	m.spawnRememberFolder(s.folder)
 	s.starting, s.notice = true, ""
 	m.spawnClose()
 	where := ""
@@ -1471,11 +1509,17 @@ func (m *OS) applySpawnStarted(msg spawnStartedMsg) {
 
 func (m *OS) spawnClick(x, y int) tea.Cmd {
 	s := m.Inbox.ck.spawn
+	field := s.field
+	cmd := m.spawnClickAt(s, x, y)
+	return tea.Batch(cmd, m.spawnFolderLeft(s, field))
+}
+
+func (m *OS) spawnClickAt(s *spawnSheet, x, y int) tea.Cmd {
 	if s.list && s.dd != nil {
 		row, inside := s.dd.RowAt(x, y)
 		switch {
 		case row >= 0:
-			m.pickList(s, row)
+			return m.pickList(s, row)
 		case !inside:
 			s.list = false
 		}
