@@ -140,9 +140,9 @@ type Node struct {
 	// has attached to since: its layout is back and its shells are new. Always
 	// false for window nodes.
 	Restored bool
-	// Branch is the git branch the session's focused pane is in, empty when
-	// it is not in a checkout or the daemon did not say. Always empty for
-	// window nodes.
+	// Branch is the git branch the session's focused pane is in, or for a
+	// window node the branch of that pane's own folder. Empty when it is not
+	// in a checkout or the daemon did not say.
 	Branch string
 	// Note is the session's return note, empty for none. Always empty for
 	// window nodes.
@@ -287,6 +287,9 @@ type WindowInput struct {
 	Quiet bool
 	// Cwd is the folder the pane works in, empty when it is not known.
 	Cwd string
+	// Branch is the git branch checked out in Cwd, empty when it is in no
+	// checkout or not known.
+	Branch string
 	// Subagents is how many subagents the pane's agent is running.
 	Subagents int
 	// SubagentList is the pane's subagents themselves, in start order. Nil
@@ -446,6 +449,7 @@ func BuildSession(s SessionInput) Node {
 			Settled:       w.Settled,
 			Quiet:         w.Quiet,
 			Cwd:           w.Cwd,
+			Branch:        w.Branch,
 			Subagents:     w.Subagents,
 			SubagentList:  w.SubagentList,
 			Program:       w.Program,

@@ -314,6 +314,7 @@ type sidebarAgentEntry struct {
 	Quiet         bool
 	Subagents     int
 	Cwd           string
+	Branch        string
 	Program       []sessiontree.ProgramRecord
 	PR            string
 	SessionLabel  string
@@ -1963,6 +1964,7 @@ func (m *OS) agentEntries(sessions []sessiontree.Node) []sidebarAgentEntry {
 				Settled:      win.Settled,
 				Quiet:        win.Quiet,
 				Cwd:          win.Cwd,
+				Branch:       win.Branch,
 				Subagents:    win.Subagents,
 				Children:     win.SubagentList,
 				Parent:       win.Parent,

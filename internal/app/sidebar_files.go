@@ -646,6 +646,7 @@ func (m *OS) takeDaemonCwd(w *terminal.Window, ws *session.WindowState) {
 		return
 	}
 	w.CwdHost = ws.CwdHost
+	w.DaemonBranch = ws.Branch
 	if w.CwdAnnounced && m.paneIsLocal(w) {
 		adoptWindowCwd(w, ws.Cwd)
 		return

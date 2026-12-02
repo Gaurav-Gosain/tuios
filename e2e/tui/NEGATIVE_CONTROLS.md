@@ -21151,3 +21151,18 @@ The frames are under `TUIOS_E2E_FRAMES`, in each test's folder.
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios \
   go test -count=1 -run '^TestTheBoard(ShowsTheAttachedHostsCards|FollowsTheClientToAnotherHost|StartsAnAgentOnTheAttachedHostsCard)$' -v .
 ```
+
+## Each Inbox card shows its own pane's branch
+
+`TestCockpitCardShowsItsPanesBranch` runs two agent panes in one session. Each pane is in its own worktree on its own branch, and the session's first window is in the api-auth worktree. The test selects each card and reads the branch in its header.
+
+Run on 2026-12-02 on Linux (go1.27.4-X:nodwarf5), real backend, on main at 056bb125d.
+
+| Control | Test | Result | Verdict |
+| --- | --- | --- | --- |
+| Main, no fix | `TestCockpitCardShowsItsPanesBranch` | "the docs-cli card shows \"agent/api-auth\", want agent/docs-cli" | **caught** |
+| This change | `TestCockpitCardShowsItsPanesBranch` | passes | fixed |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestCockpitCardShowsItsPanesBranch$' .
+```

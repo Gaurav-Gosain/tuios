@@ -408,6 +408,7 @@ func (m *OS) sidebarSignature() uint64 {
 		}
 		mixS(w.Cwd)
 		mixS(w.DaemonCwd)
+		mixS(w.DaemonBranch)
 		if w.AgentSubagents > 0 {
 			mixI(w.AgentSubagents)
 		}

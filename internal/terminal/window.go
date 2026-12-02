@@ -422,6 +422,9 @@ type Window struct {
 	// client that takes the directory from the daemon can tell a new answer
 	// from the same answer sent again. See app.OS.takeDaemonCwd.
 	DaemonCwd string
+	// DaemonBranch is the git branch the daemon reports for the pane's
+	// folder, empty when it is in no checkout or the daemon did not say.
+	DaemonBranch string
 	// CwdAnnounced says this client parsed an OSC 7 report from the pane's
 	// shell itself, so Cwd is the shell's own answer and as fresh as any.
 	CwdAnnounced bool

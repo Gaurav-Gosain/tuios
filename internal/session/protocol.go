@@ -766,6 +766,10 @@ type WindowSummary struct {
 	// agents view warns when two working agents share one. Additive and
 	// omitted when empty.
 	Cwd string `json:"cwd,omitempty"`
+	// Branch is the git branch checked out in the pane's folder, as
+	// WindowState.Branch has it. Additive and omitted when empty, which is
+	// what an older peer sends.
+	Branch string `json:"branch,omitempty"`
 }
 
 // ClientInfo describes one daemon connection for listing.

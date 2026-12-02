@@ -1523,13 +1523,14 @@ func ckItemVerb(it session.AttentionItem) (verb, rest string) {
 const ckDraftVerb = "Waits:"
 
 type ckWorktree struct {
-	branch, group, path, prompt, repo string
-	fanID                             string
-	failed                            int
-	pick, judgeWindow                 string
-	verdictAt                         int64
-	name                              string
-	main                              bool
+	branch, rawBranch, group, path string
+	prompt, repo                   string
+	fanID                          string
+	failed                         int
+	pick, judgeWindow              string
+	verdictAt                      int64
+	name                           string
+	main                           bool
 }
 
 func ckFanKey(host string, w ckWorktree) string {
@@ -1589,7 +1590,11 @@ func (m *OS) ckWorktreeOf(e sidebarAgentEntry) ckWorktree {
 			return w
 		}
 	}
-	return m.Inbox.ck.branches[e.Host+"\x00"+e.SessionID]
+	w := m.Inbox.ck.branches[e.Host+"\x00"+e.SessionID]
+	if e.Branch != "" && e.Branch != w.rawBranch {
+		return ckWorktree{branch: printableTitle(e.Branch), name: w.name}
+	}
+	return w
 }
 
 func (m *OS) ckAgentSession(e sidebarAgentEntry) string {
@@ -1605,7 +1610,7 @@ func (m *OS) ckBranches() map[string]ckWorktree {
 	out := map[string]ckWorktree{}
 	for _, s := range m.BuildSessionTree().Sessions {
 		if w := s.Worktree; w != nil && w.Branch != "" {
-			out[s.Host+"\x00"+s.ID] = ckWorktree{branch: printableTitle(w.Branch), group: w.Group, fanID: w.FanID,
+			out[s.Host+"\x00"+s.ID] = ckWorktree{branch: printableTitle(w.Branch), rawBranch: w.Branch, group: w.Group, fanID: w.FanID,
 				path: printableTitle(w.Path), prompt: printableTitle(w.Prompt), failed: w.PRFailed, repo: w.RepoRoot,
 				pick: w.Pick, judgeWindow: w.JudgeWindow, verdictAt: w.VerdictAt, name: s.ID, main: w.Main}
 		}

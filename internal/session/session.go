@@ -174,6 +174,11 @@ type WindowState struct {
 	// is for or what comes next. Only the set-note verb writes it, so a client
 	// sync never moves it, and it is saved with the session. Empty for none.
 	Note string `json:"note,omitempty"`
+	// Branch is the git branch checked out in the pane's folder, empty when
+	// it is in no checkout or not known yet. A live fact like CwdHost, read
+	// from the pane's own place record, so two panes of one session in two
+	// worktrees each say their own branch.
+	Branch string `json:"branch,omitempty"`
 	// CwdHost names the machine the pane's shell last reported its folder on,
 	// when that is not the machine the pane runs on: the pane is running ssh.
 	// Empty otherwise. A live fact, filled into every snapshot and never
@@ -2365,6 +2370,7 @@ func (s *Session) fillLiveFacts(state *SessionState) {
 		w := &state.Windows[i]
 		place := live[w.PTYID].place
 		w.CwdHost = place.elsewhere
+		w.Branch = place.branch
 		dnd := live[w.PTYID].dnd
 		w.DnDAccepts, w.DnDOffers, w.DnDID, w.DnDOwner = dnd.accepts, dnd.offers, dnd.id, dnd.owner
 		switch {
@@ -2436,6 +2442,7 @@ type placeFact struct {
 	cwd       string
 	elsewhere string
 	seed      string
+	branch    string
 }
 
 type paneFact struct {
@@ -2459,6 +2466,7 @@ func (s *Session) livePaneFacts() map[string]paneFact {
 			if fact.place.cwd == "" {
 				fact.place.seed = pty.place.Cwd()
 			}
+			fact.place.branch = pty.place.Branch()
 		}
 		if fact.title != "" || fact.iconName != "" || fact.place != (placeFact{}) || fact.dnd.accepts || fact.dnd.offers {
 			out[id] = fact
@@ -2497,6 +2505,21 @@ func (s *Session) liveCwds() map[string]string {
 	s.cwdCache, s.cwdReadAt = cwds, time.Now()
 	s.cwdCacheMu.Unlock()
 	return cwds
+}
+
+func (s *Session) liveBranches() map[string]string {
+	s.ptysMu.RLock()
+	defer s.ptysMu.RUnlock()
+	out := make(map[string]string, len(s.ptys))
+	for id, pty := range s.ptys {
+		if _, remote := pty.pty.(*remotePane); remote {
+			continue
+		}
+		if b := pty.place.Branch(); b != "" {
+			out[id] = b
+		}
+	}
+	return out
 }
 
 func (s *Session) liveTitles() map[string]string {
@@ -3297,6 +3320,7 @@ func (s *Session) Info() SessionInfo {
 func (s *Session) windowSummaries() []WindowSummary {
 	live := s.liveTitles()
 	cwds := s.liveCwds()
+	branches := s.liveBranches()
 
 	s.stateMu.RLock()
 	defer s.stateMu.RUnlock()
@@ -3346,6 +3370,7 @@ func (s *Session) windowSummaries() []WindowSummary {
 			Note:          w.Note,
 			AgentParent:   agentParentRef(*w),
 			Cwd:           firstNonEmpty(cwds[w.PTYID], w.Cwd),
+			Branch:        branches[w.PTYID],
 		})
 	}
 	return out
