@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"image/color"
 	"strings"
-	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -115,7 +114,7 @@ func cacheRender(window *terminal.Window, content string, cols, rows, dim int) {
 	window.SetCachedContentDim(dim)
 	if window.Terminal == nil || !window.Terminal.IsSyncActive() {
 		window.SyncHoldContent = content
-		window.SyncHoldAt = time.Now()
+		window.ResetSyncHold()
 	}
 	window.ContentDirty = false
 }
