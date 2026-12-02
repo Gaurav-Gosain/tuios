@@ -326,8 +326,16 @@ why.
 - The name holds a line break or a control character.
 - The pane is in copy mode.
 
-A drag never copies or moves the file. To turn the drag off, set
+A drag onto a pane never copies or moves the file. To turn the drag off, set
 `appearance.sidebar.file_drag = false`.
+
+With `[panes] drag_and_drop_desktop = true`, in a terminal that speaks the
+drag and drop protocol (kitty), a row that leaves the rail becomes the
+desktop's drag. Drop it on a pane to paste the path as above. Drop it on
+another window, a file manager say, to give that window the file. The other
+window decides whether it copies the file. The desktop drag is for a client on
+this machine only. Over SSH, through tuios-web or attached to another
+machine's daemon, the row stays inside tuios.
 
 When the session runs on another machine, tuios does not check the file on your
 machine. If the editor is not on that machine, no pane opens. tuios shows a

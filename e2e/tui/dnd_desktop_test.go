@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Gaurav-Gosain/tuitest"
+	"tuios.dev/vt"
 )
 
 const deskConfig = dndConfig + "drag_and_drop_desktop = true\n"
@@ -228,6 +230,8 @@ type deskTuios struct {
 	base, session string
 	win           kittyWindow
 	cw, ch        int
+	cols, rows    int
+	tape          string
 	logFrom       int64
 }
 
@@ -255,7 +259,8 @@ func startDeskTuios(t *testing.T, desk *x11Desk, config string, n int) (*deskTui
 	if st, err := os.Stat(dndDebugLog); err == nil {
 		d.logFrom = st.Size()
 	}
-	d.win = desk.startKitty(t, "tuiosB", base, 630, 700, 640, 0, env,
+	d.tape = filepath.Join(base, "client.bytes")
+	d.win = desk.startKitty(t, "tuiosB", base, 630, 700, 640, 0, env, "--dump-bytes", d.tape,
 		"sh", "-c", buildDnDPeer(t)+" winsize "+size+" && exec "+tuiosBin+" attach --terminal-mode "+session+" 2>"+filepath.Join(base, "client.err"))
 	ws := waitFile(t, size, func(s string) bool { return len(strings.Fields(s)) == 4 }, "kitty never reported its size")
 	f := strings.Fields(ws)
@@ -267,6 +272,7 @@ func startDeskTuios(t *testing.T, desk *x11Desk, config string, n int) (*deskTui
 		t.Fatalf("kitty reported a size with a zero in it: %q", ws)
 	}
 	d.cw, d.ch = xpx/cols, ypx/rows
+	d.cols, d.rows = cols, rows
 	var rects []winRect
 	deadline := time.Now().Add(bootTimeout)
 	for {
@@ -325,6 +331,32 @@ func hostOffers(log string) int {
 }
 
 var hostDataRequests = regexp.MustCompile(`host send t=r o=\d+ x=[1-9]`)
+
+func (d *deskTuios) screenFind(text string) (col, row int, ok bool) {
+	tape, err := os.ReadFile(d.tape)
+	if err != nil || d.cols == 0 {
+		return 0, 0, false
+	}
+	em := vt.NewEmulator(d.cols, d.rows)
+	_, _ = em.Write(tape)
+	want := []rune(text)
+	for y := range d.rows {
+		for x := 0; x+len(want) <= d.cols; x++ {
+			hit := true
+			for i, r := range want {
+				c := em.CellAt(x+i, y)
+				if c == nil || c.Content != string(r) {
+					hit = false
+					break
+				}
+			}
+			if hit {
+				return x, y, true
+			}
+		}
+	}
+	return 0, 0, false
+}
 
 func (d *deskTuios) saveLog(name string) {
 	_ = os.WriteFile(filepath.Join(artifactDir(d.t), name+".dnd.log"), []byte(d.log()+"\n"), 0o644)
@@ -572,6 +604,72 @@ func TestDnDDesktopBridge(t *testing.T) {
 		x1, y1 := d.cell(panes[0], panes[0].Width/2, panes[0].Height/2)
 		desk.drag(x1, y1, x, y)
 		waitFile(t, filepath.Join(dst, "across.txt"), func(s string) bool { return s == "payload across.txt\n" }, "the drag after the stuck one never delivered its file")
+	})
+
+	railRow := func(t *testing.T, d *deskTuios, panes []winRect, dir, name string) (int, int, []winRect) {
+		t.Helper()
+		for _, p := range panes {
+			d.run(p, "cd "+dir+" && printf '\\033]7;file://%s\\033\\\\' \"$PWD\"; echo IN''DIR", "INDIR")
+		}
+		if out, err := tuiosCLI(t, d.base, "run-command", "-s", d.session, "Action", "prefix_toggle_sidebar"); err != nil {
+			t.Fatalf("open the rail: %v\n%s", err, out)
+		}
+		var col, row int
+		waitUntil(t, "the files section lists "+name, uiTimeout, func() (bool, string) {
+			var ok bool
+			col, row, ok = d.screenFind(name)
+			return ok, d.log()
+		})
+		rects := waitForSettledGeometryIn(t, d.base, d.session, len(panes))
+		slices.SortFunc(rects, func(a, b winRect) int { return a.X - b.X })
+		return d.win.x + col*d.cw + d.cw/2, d.win.y + row*d.ch + d.ch/2, rects
+	}
+
+	t.Run("a row of the files section drags out to another window", func(t *testing.T) {
+		src, dst := t.TempDir(), t.TempDir()
+		if err := os.WriteFile(filepath.Join(src, "rail-out.txt"), []byte("payload from the rail\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		other := desk.startKitty(t, "dndA", dst, 600, 500, 0, 0, nil, kitten, "dnd", "--drop-anywhere=copy")
+		d, panes := startDeskTuios(t, desk, deskConfig, 2)
+		defer d.saveLog("rail-out")
+		x, y, _ := railRow(t, d, panes, src, "rail-out.txt")
+		desk.screenshot(t, "rail-before-drag")
+		desk.drag(x, y, other.x+300, other.y+250)
+		desk.screenshot(t, "rail-after-drop")
+		got := waitFile(t, filepath.Join(dst, "rail-out.txt"), func(s string) bool { return s == "payload from the rail\n" }, "the kitten in the other window never copied the file from the rail")
+		_ = os.WriteFile(filepath.Join(artifactDir(t), "copied.txt"), []byte(got), 0o644)
+		for _, want := range []string{"rail drag of rail-out.txt leaves the rail", "host send t=P o=0 x=-1", "host recv t=e o=0 x=4"} {
+			if !strings.Contains(d.log(), want) {
+				t.Errorf("the exchange with kitty lacks %q:\n%s", want, d.log())
+			}
+		}
+	})
+
+	t.Run("a row of the files section drops on a pane through kitty", func(t *testing.T) {
+		src := t.TempDir()
+		file := filepath.Join(src, "rail-in.txt")
+		if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		d, panes := startDeskTuios(t, desk, deskConfig, 2)
+		defer d.saveLog("rail-to-pane")
+		x, y, panes := railRow(t, d, panes, src, "rail-in.txt")
+		out := filepath.Join(d.base, "pasted")
+		d.run(panes[1], readerPane(out), "SINKREADY")
+		tx, ty := d.cell(panes[1], 10, 5)
+		desk.drag(x, y, tx, ty)
+		desk.screenshot(t, "rail-to-pane")
+		want := "\x1b[200~" + file + " \x1b[201~"
+		pasted := waitFile(t, out, func(s string) bool { return strings.Contains(s, "\x1b[201~") }, "the reader never got the paste")
+		if pasted != want {
+			t.Errorf("the reader got %q, want %q", pasted, want)
+		}
+		for _, want := range []string{"rail drag of rail-in.txt leaves the rail", "host recv t=M"} {
+			if !strings.Contains(d.log(), want) {
+				t.Errorf("the exchange with kitty lacks %q:\n%s", want, d.log())
+			}
+		}
 	})
 
 	t.Run("with the switch off nothing is bridged", func(t *testing.T) {

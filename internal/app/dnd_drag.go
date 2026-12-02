@@ -58,6 +58,7 @@ type dndDrag struct {
 	hostBuf     []byte
 	gen         int
 	active      time.Time
+	rail        *fileDragState
 }
 
 const dndDropTimeout = 30 * time.Second
@@ -855,6 +856,9 @@ func (m *OS) dndLabelFrom() string {
 	d := m.dndDrag
 	if d.fromHost {
 		return "the desktop"
+	}
+	if d.rail != nil {
+		return "the files section"
 	}
 	if w := m.windowByID(d.source); w != nil {
 		return m.dndPaneName(w)

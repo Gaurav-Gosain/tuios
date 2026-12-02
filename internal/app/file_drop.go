@@ -40,10 +40,11 @@ type fileDragState struct {
 	Src            dropSource
 	Alt            bool
 	Verdict        dropVerdict
+	HostGesture    bool
 }
 
 // FileDragActive reports whether a press on a files row owns the pointer.
-func (m *OS) FileDragActive() bool { return m.fileDrag.Pressed }
+func (m *OS) FileDragActive() bool { return m.fileDrag.Pressed || m.railDragStarting() }
 
 func (m *OS) armFileDrag(hit sidebarRowHit, x, y int) bool {
 	if !m.Settings.SidebarFileDrag || m.learnFiles() {
@@ -87,6 +88,9 @@ func (m *OS) FileDragMotion(x, y int, alt bool) {
 		d.Dragging = true
 		m.tooltipClear()
 	}
+	if m.fileDragToDesktop(x, y) {
+		return
+	}
 	d.Alt = alt
 	w := m.dropTargetAt(x, y)
 	switch {
@@ -103,6 +107,7 @@ func (m *OS) FileDragMotion(x, y int, alt bool) {
 // past the drag threshold is a click on the row. alt held on a folder types a
 // cd instead of the path.
 func (m *OS) FileDragRelease(x, y int, alt bool) {
+	m.railDragTakeBack()
 	d := m.fileDrag
 	m.fileDrag = fileDragState{}
 	if !d.Pressed || d.Canceled {
@@ -144,6 +149,7 @@ func (m *OS) fileRowClick(hit sidebarRowHit, copyPath bool) {
 
 // CancelFileDrag is esc while a row is held. Nothing is dropped.
 func (m *OS) CancelFileDrag() {
+	m.railDragTakeBack()
 	if !m.fileDrag.Pressed {
 		return
 	}
@@ -460,6 +466,8 @@ func (m *OS) fileDragLabel() string {
 	}
 	v := d.Verdict
 	switch {
+	case v.Window == "" && d.HostGesture && m.dndHostOn() && d.Src.Host == "":
+		return name + "  Move it to a pane or out of the window. Esc cancels."
 	case v.Window == "":
 		return name + "  Move it to a pane. Esc cancels."
 	case v.Refusal != "":
@@ -538,6 +546,9 @@ func (m *OS) applyDropRing(canvas *frameCanvas, id string) {
 func (m *OS) fileDragHeldKey() string {
 	if d := &m.fileDrag; d.Dragging && !d.Canceled {
 		return d.Hit.WindowID
+	}
+	if d := m.dndDrag; d != nil && d.rail != nil {
+		return d.rail.Hit.WindowID
 	}
 	return ""
 }

@@ -274,6 +274,11 @@ func (m *OS) onHostGesture() {
 	if d := m.dndDrag; d != nil && d.relay && d.phase < dndStarted {
 		m.dndDrag = nil
 	}
+	if d := &m.fileDrag; d.Pressed && !d.Canceled {
+		d.HostGesture = true
+		m.fileDragToDesktop(m.LastMouseX, m.LastMouseY)
+		return
+	}
 	if press == nil || m.dndDrag != nil {
 		return
 	}
@@ -301,6 +306,10 @@ func (m *OS) onHostDragEvent(cmd dnd.Command) {
 	if d == nil || !d.relay {
 		return
 	}
+	if d.rail != nil {
+		m.railDragEvent(d, cmd)
+		return
+	}
 	if cmd.X == 5 {
 		d.hostPending[cmd.Y] = true
 	}
@@ -324,6 +333,10 @@ func (m *OS) onHostDragError(cmd dnd.Command) {
 	}
 	m.dndDrag = nil
 	m.ResetPointerShape()
+	if d.rail != nil && d.phase == dndBuilding {
+		m.fileDrag = *d.rail
+		m.fileDrag.HostGesture = false
+	}
 }
 
 func (m *OS) dndHostMouseSeen() {

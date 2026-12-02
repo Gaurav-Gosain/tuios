@@ -12392,6 +12392,34 @@ beside it. `TestDnDDesktopBridge` (needs `TUIOS_E2E_KITTY`) and
 Repeat with `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test
 -count=1 -run 'TestDnDLabelNamesEachPathOfALine' -v .` from `e2e/tui`.
 
+## Drag and drop: a row of the files section to the desktop
+
+`TestRailFileDragToTheDesktop` plays the terminal's side of the desktop
+bridge while a row of the rail's files section is dragged. The row is held in
+the rail after the terminal reports the drag gesture, then moved over a
+reader pane. The client must offer nothing while the row is in the rail, then
+offer text/uri-list and text/plain with the data sent ahead and start the
+drag. A drop from the terminal must paste the path into the reader, and a
+data request from another window must get the file URI back. A button
+released before the terminal starts the drag must drop the path once, inside
+the window. Over ssh no protocol message goes out and the in-window drop
+still lands. Run on 2026-12-02 on Linux with Go 1.27.3, based on
+`84899e5`.
+
+| Control: what was cut | Test failure | Verdict |
+| --- | --- | --- |
+| `internal/app/file_drop.go`, the `m.fileDragToDesktop(x, y)` call in `FileDragMotion`, so a row that leaves the rail stays tuios's own | `a_row_that_leaves_the_rail_becomes_the_desktop's_drag` and `a_button_released_before_the_terminal_starts_the_drag_drops_in_the_window`: "the offer: the client never wrote \"\\x1b]72;t=o:o=1:x=0:y=0:X=0:Y=0:m=0;text/uri-list text/plain\\x1b\\\\\"" | **caught** |
+| `internal/app/dnd_rail.go`, the `m.inAnyRail(x, y)` check in `fileDragToDesktop`, so the gesture alone starts the desktop drag | `a_row_that_leaves_the_rail_becomes_the_desktop's_drag`: "the client offered the drag while the row was still in the rail" | **caught** |
+
+Under each control the ssh subtest passes, and on the build with the code in
+place all three pass. `TestDnDDesktopBridge` has two more subtests for the
+same drag in a real kitty: a row dragged to another window, where the kitten
+copies the file, and a row dragged onto a pane. They run in the e2e-kitty
+workflow.
+
+Repeat with `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test
+-count=1 -run 'TestRailFileDragToTheDesktop' -v .` from `e2e/tui`.
+
 ## Drag and drop with the desktop
 
 `TestDnDDesktopBridge` runs tuios in a real kitty under Xvfb, with
