@@ -118,7 +118,7 @@ func (m *OS) OpenAgentsFromDock() {
 	if m.Tooltip.Source == tooltipDockSession {
 		m.tooltipClear()
 	}
-	m.OpenInbox("")
+	m.OpenInboxOnFocused()
 }
 
 // CanCreateSession reports whether there is a daemon to create a session on.

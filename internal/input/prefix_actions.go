@@ -330,7 +330,7 @@ func handlePrefixMail(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 }
 
 func handlePrefixInbox(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
-	o.OpenInbox("")
+	o.OpenInboxOnFocused()
 	return o, nil
 }
 

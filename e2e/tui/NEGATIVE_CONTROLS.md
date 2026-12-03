@@ -21353,4 +21353,17 @@ Run on 2026-12-03 on Linux (go1.27.4-X:nodwarf5), real backend, on this branch o
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=10 -v -run '^(TestDaemonActionFromAKeyReachesThePeer|TestDaemonActionsFromTwoClientsAtOnce)$' .
+## Ctrl+B i opens the agents view on the agent of the focused pane
+
+`TestInboxOpensOnTheFocusedAgent` starts two agents: alpha needs you, bravo works. It focuses the pane of bravo and presses Ctrl+B i, folds the Working group and presses Ctrl+B i again, then focuses a pane with no agent and presses Ctrl+B i.
+
+Run on 2026-12-03 on Linux (go1.27.4-X:nodwarf5), real backend, on this branch over main at db74dbc34.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| Ctrl+B i ignores the focused pane | `handlePrefixInbox` calls `OpenInbox("")` | "with the pane of bravo focused, ctrl+b i did not open the agents view on bravo (cursor \"▌ ●  alpha ...\")" | **caught** |
+| The folded group opens, the cursor stays | `OpenInboxOnFocused` does not set the cursor again after `ckOpenGroupOf` | "with the group of bravo folded, ctrl+b i did not open the agents view on bravo" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestInboxOpensOnTheFocusedAgent$' .
 ```

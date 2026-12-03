@@ -1143,6 +1143,66 @@ func (m *OS) OpenInbox(filter string) {
 	}
 }
 
+// OpenInboxOnFocused shows the Inbox with the cursor on the agent of the
+// focused pane: on its attention item if it has one, else on its agent row.
+// A folded group that holds the row opens. When the focused pane runs no
+// agent, it opens as OpenInbox does.
+func (m *OS) OpenInboxOnFocused() {
+	key := m.focusedAgentKey()
+	m.OpenInbox("")
+	ck := &m.Inbox.ck
+	if !m.ShowInbox || key == "" || ck.akey == key {
+		return
+	}
+	ck.key, ck.akey, ck.scroll, ck.follow = "", key, 0, true
+	m.cockpitTouchRows()
+	if !ck.board && m.ckOpenGroupOf(key) {
+		ck.key, ck.akey = "", key
+		m.cockpitTouchRows()
+	}
+	m.cockpitRows()
+	m.cockpitClamp()
+	m.cockpitSync()
+	m.cockpitTouch()
+}
+
+func (m *OS) ckOpenGroupOf(key string) bool {
+	ck := &m.Inbox.ck
+	for _, r := range m.cockpitRows() {
+		if r.kind != ckRowHead || !r.folded {
+			continue
+		}
+		for _, h := range r.hidden {
+			if h.agent >= 0 && agentKey(ck.agents[h.agent]) == key {
+				m.CockpitToggleGroup(r.group, false)
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (m *OS) focusedAgentKey() string {
+	w := m.GetFocusedWindow()
+	if w == nil {
+		return ""
+	}
+	key, n := "", 0
+	for _, e := range m.inboxAgentsList() {
+		if e.WindowID != w.ID {
+			continue
+		}
+		if e.Focused {
+			return agentKey(e)
+		}
+		key, n = agentKey(e), n+1
+	}
+	if n != 1 {
+		return ""
+	}
+	return key
+}
+
 // OpenInboxOn shows the Inbox with the cursor on the item with this id, as
 // soon as a listing holds it. A notification's link opens tuios-web this way.
 // An item already gone leaves the cursor where OpenInbox puts it.
