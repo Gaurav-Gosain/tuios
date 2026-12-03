@@ -1,8 +1,8 @@
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./assets/brand/banner-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="./assets/brand/banner-light.png">
-    <img alt="tuios: a terminal window manager that knows what your agents are doing. Tilly, a small purple CRT whose screen is a tiled layout, stands beside the tuios wordmark and a tiled terminal session." src="./assets/brand/banner-light.png" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/brand/banner-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="./assets/brand/banner-light.svg">
+    <img alt="tuios: a terminal window manager that knows what your agents are doing. Tilly, a small purple CRT whose screen is a tiled layout, stands beside the tuios wordmark and a tiled terminal session." src="./assets/brand/banner-light.svg" width="100%">
   </picture>
 
   <p><strong>TUIOS: Terminal UI Operating System</strong></p>
@@ -13,6 +13,7 @@
   <br>
   <a title="This tool is Tool of The Week on Terminal Trove, The $HOME of all things in the terminal" href="https://terminaltrove.com/"><img src="https://cdn.terminaltrove.com/media/badges/tool_of_the_week/png/terminal_trove_tool_of_the_week_green_on_dark_grey_bg.png" alt="Terminal Trove Tool of The Week" style="width: 250px;" /></a>
   <a href="https://trendshift.io/repositories/19270" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/19270" alt="Gaurav-Gosain/tuios on Trendshift" width="250" height="55"/></a>
+  <p><sub>tuios is free and built by one person. <a href="https://ko-fi.com/gauravgosain">Support it on Ko-fi</a>.</sub></p>
 </div>
 
 <picture>
@@ -58,6 +59,7 @@ What changed in v0.10.1 is in the [release notes](docs/release-notes/v0.10.1.md)
 - [Architecture](#architecture)
 - [Performance](#performance)
 - [Development](#development)
+- [Support](#support)
 - [Contributors](#contributors)
 - [License](#license)
 <!--toc:end-->
@@ -379,7 +381,15 @@ just check --changed       # Run fmt, vet, lint, vulns, tidy and cross builds on
 The `justfile` holds the other dev commands, and `just` lists them. See
 [CONTRIBUTING.md](docs/CONTRIBUTING.md).
 
-**Support:** [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/B0B81N8V1R)
+## Support
+
+<a href="https://ko-fi.com/gauravgosain">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/brand/kofi-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="./assets/brand/kofi-light.svg">
+    <img alt="tuios is free and built by one person. A coffee keeps it going. Support tuios on Ko-fi at ko-fi.com/gauravgosain." src="./assets/brand/kofi-light.svg" width="100%">
+  </picture>
+</a>
 
 ## Star History
 
