@@ -1,6 +1,7 @@
 package tuie2e
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -135,10 +136,17 @@ func waitText(t *testing.T, term *tuitest.Terminal, what string, want ...string)
 // TestRailMarksAFinishedTurnUnread: a finished turn the person dismissed from
 // the Inbox comes back as unread when u is pressed on its row in the rail's
 // agents section, for every client and for the command line.
+//
+// The rail cursor walks up from the bottom one key at a time until the
+// docs-agent row carries the cursor mark. A fixed count of keys lands on
+// another row when the rail's footer has more or fewer buttons.
 func TestRailMarksAFinishedTurnUnread(t *testing.T) {
 	term, base := attachClientBase(t)
 	if out, err := tuiosCLI(t, base, "new", "e2e-unread", "--detach"); err != nil {
 		t.Fatalf("create the second session: %v\n%s", err, out)
+	}
+	if out, err := tuiosCLI(t, base, "set-window", "-s", "e2e-unread", "-w", "0", "--name", "docs-agent"); err != nil {
+		t.Fatalf("name the agent pane: %v\n%s", err, out)
 	}
 	for _, state := range []string{"working", "done"} {
 		if out, err := tuiosCLI(t, base, "set-agent-state", "-s", "e2e-unread", state, "--harness", "claude-code", "-m", "wrote the docs"); err != nil {
@@ -165,23 +173,47 @@ func TestRailMarksAFinishedTurnUnread(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitText(t, term, "the rail takes the keyboard", railPill)
-	if err := term.SendKeys("G", "k", "k", "u"); err != nil {
-		t.Fatal(err)
+	step := func(key string) {
+		t.Helper()
+		before := railLook(term.Screen())
+		sendKeys(t, term, key)
+		waitUntil(t, key+" moves the rail cursor", uiTimeout, func() (bool, string) {
+			return railLook(term.Screen()) != before, term.Snapshot()
+		})
 	}
-	waitText(t, term, "the dock's word", "unread", "Marked")
-	deadline := time.Now().Add(uiTimeout)
-	for {
-		out, _ := tuiosCLI(t, base, "list-attention", "--json")
-		if strings.Contains(out, `"marked_unread": true`) || strings.Contains(out, `"marked_unread":true`) {
+	onAgent := func(s tuitest.Screen) bool {
+		r := railRowOf(s, "docs-agent")
+		return r >= 0 && railRowMarkedOffGround(s, r)
+	}
+	step("G")
+	for range 12 {
+		if onAgent(term.Screen()) {
 			break
 		}
-		if time.Now().After(deadline) {
-			t.Fatalf("the finished turn did not come back unread:\n%s\n%s", out, term.Snapshot())
-		}
-		time.Sleep(100 * time.Millisecond)
+		step("k")
 	}
+	if !onAgent(term.Screen()) {
+		t.Fatalf("the rail cursor never reached the docs-agent row:\n%s", term.Snapshot())
+	}
+	sendKeys(t, term, "u")
+	waitText(t, term, "the dock's word", "unread", "Marked")
+	waitUntil(t, "the finished turn comes back unread", uiTimeout, func() (bool, string) {
+		out, _ := tuiosCLI(t, base, "list-attention", "--json")
+		return strings.Contains(out, `"marked_unread": true`) || strings.Contains(out, `"marked_unread":true`), out
+	})
 	saveFrame(t, term, "rail-marked-unread")
 	alive(t, term, "after marking a finished turn unread from the rail")
+}
+
+func railLook(s tuitest.Screen) string {
+	_, rows := s.Size()
+	var b strings.Builder
+	for r := range rows {
+		for x := range railWidth {
+			fmt.Fprint(&b, s.Cell(x, r))
+		}
+	}
+	return b.String()
 }
 
 // TestAClickedFoldFoldsAgainOnPaneFocus: agent rows long at rest fold into
