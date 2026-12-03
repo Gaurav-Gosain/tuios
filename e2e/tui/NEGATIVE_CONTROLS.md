@@ -7,6 +7,35 @@ below. Two of them are **not** caught here; that is written down rather than
 papered over, because a suite whose real coverage is unknown is worse than no
 suite.
 
+## Rex backend blocks keep their panes
+
+With `setup{ backend = true }`, a Rex split is a tuios pane that Rex shows
+with `tuios pane-view --own`. `TestRexBackendBlocks`
+(`rex_backend_test.go`) prints 3000 lines in the pane, crashes Rex with
+SIGKILL, stops it, and starts it again each time. It checks that the pane
+runs while Rex is down, that the block shows the same pane again, and that
+Rex holds each line one time. Then it checks the agent state in the inbox
+and on the block, `tuios_detach_block`, the close of a block, and that a
+Rex split without backend mode makes no pane.
+
+Run on 2026-12-03 on Linux, against a real Rex server:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `blockClosedOnPurpose` takes a Rex server that does not answer as a close (no `rexAnswers` check, an empty status counts as not found) | `TestRexBackendBlocks` | `a Rex crash ended the pane` | caught |
+| `setup{}` with no backend | `TestRexBackendBlocks`, last step | without backend, `tuios_split` is refused and a Rex split makes no tuios pane | checked in every run |
+
+Two faults that this test found are fixed in the same change, and are not
+repeatable on demand: a snapshot taken before the emulator had the leased
+size, and a history push that left the cursor at the bottom. Each one put a
+shell prompt over `big-2999` in about half of the runs before the fix. Seven
+runs in a row after the fix passed.
+
+The frames are `rex-backend-before`, `rex-backend-after-stop` and
+`rex-backend-two-splits` under `TUIOS_E2E_FRAMES`. Repeat from `e2e/tui`
+with `rex` on the PATH:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRexBackendBlocks$' -v .`.
+
 ## The mailbox thread view cannot copy, select or grow
 
 The thread view had no copy key (#2665), a press on the text dragged the

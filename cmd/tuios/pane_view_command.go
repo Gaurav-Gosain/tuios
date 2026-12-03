@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -36,7 +38,9 @@ const (
 )
 
 func newPaneViewCommand() *cobra.Command {
-	var sessionName, window, size string
+	var sessionName, window, size, cwd string
+	var newPane, own bool
+	var history int
 	cmd := &cobra.Command{
 		Use:   "pane-view",
 		Short: "Show one pane in this terminal, with no tuios around it",
@@ -62,6 +66,23 @@ In a terminal that reads OSC 7501, such as Rex, pane-view reports the pane's
 agent state there as one record, and clears it when the state is gone and
 when pane-view ends. The pane's own OSC 7501 is then not passed through.
 
+With --new, pane-view opens a new pane and shows it. The pane is in the
+session rex unless -s names another, and the session starts with no client
+when it is missing. The new pane starts in --cwd, else in this folder. Put a
+command after -- to run it in place of the shell.
+
+pane-view --new and --own make the pane belong to this terminal:
+
+- In a Rex block, pane-view tells Rex to run it again after Rex restarts, so
+  the block shows the same pane again. tuios must be on your login shell's
+  PATH for this.
+- When you close the Rex block, the pane ends too. When Rex quits, stops or
+  crashes, the pane keeps running.
+- SIGUSR1 makes pane-view leave the pane running when its terminal closes.
+
+When pane-view shows a pane, it first writes the pane's history, up to
+--history rows, into this terminal's scrollback.
+
 Exit status: the status of the pane's program, 128 plus the signal that
 ended it, 3 when the pane's window closed with its program still running,
 and 1 for an error.`,
@@ -72,26 +93,85 @@ and 1 for an error.`,
   tuios pane-view -s work -w build --size pane
 
   # Show a pane of the session work on the host build, through the link
-  tuios pane-view -s build:work -w agent`,
-		Args: cobra.NoArgs,
-		RunE: func(_ *cobra.Command, _ []string) error {
-			if window == "" {
-				return errfmt.Errorf("pane-view needs a pane: pass -w with its id or name")
-			}
+  tuios pane-view -s build:work -w agent
+
+  # Open a new pane in the session rex and show it, as a Rex block does
+  tuios pane-view --new --cwd ~/src/app`,
+		Args: cobra.ArbitraryArgs,
+		RunE: func(_ *cobra.Command, args []string) error {
 			if size != "follow" && size != "pane" {
 				return errfmt.Errorf("--size takes follow or pane, not %q", size)
+			}
+			if history < 0 {
+				return errfmt.Errorf("--history takes 0 or more rows, not %d", history)
+			}
+			if len(args) > 0 && !newPane {
+				return errfmt.Errorf("only pane-view --new takes a command. Put it after --")
+			}
+			rex := takeRexEnv()
+			if newPane {
+				return runNewPaneView(sessionName, window, cwd, args, size, history, rex)
+			}
+			if window == "" {
+				return errfmt.Errorf("pane-view needs a pane: pass -w with its id or name, or --new for a new pane")
 			}
 			host, sess, win, err := resolveTarget(sessionName, window)
 			if err != nil {
 				return err
 			}
-			return runPaneView(host, sess, win, size == "follow")
+			return runPaneView(paneViewOptions{host: host, session: sess, window: win, follow: size == "follow", own: own, history: history, rex: rex})
 		},
 	}
 	addSessionFlag(cmd, &sessionName)
 	addWindowFlag(cmd, &window, "The pane to show, by id or name")
 	cmd.Flags().StringVar(&size, "size", "follow", "follow: the pane takes this terminal's size when it can. pane: the pane keeps its size")
+	cmd.Flags().BoolVar(&newPane, "new", false, "Open a new pane and show it. The pane belongs to this terminal")
+	cmd.Flags().BoolVar(&own, "own", false, "The pane belongs to this terminal: it ends when you close the terminal on purpose")
+	cmd.Flags().StringVar(&cwd, "cwd", "", "With --new: the folder the new pane starts in (default: this folder)")
+	cmd.Flags().IntVar(&history, "history", 10000, "The most rows of the pane's history to write first")
 	return cmd
+}
+
+type paneViewOptions struct {
+	host, session, window string
+	follow, own           bool
+	history               int
+	rex                   rexEnv
+}
+
+func runNewPaneView(sessionName, window, cwd string, command []string, size string, history int, rex rexEnv) error {
+	if window != "" {
+		return errfmt.Errorf("pane-view --new opens its own pane. Leave out -w")
+	}
+	if strings.Contains(sessionName, ":") {
+		return errfmt.Errorf("pane-view --new opens a pane on this machine only. Name a session without a machine")
+	}
+	if sessionName == "" {
+		sessionName = paneViewBackendSession
+	}
+	if cwd == "" {
+		cwd, _ = os.Getwd()
+	}
+	cols, rows := 80, 24
+	if c, r, err := term.GetSize(int(os.Stdout.Fd())); err == nil && c > 0 && r > 0 {
+		cols, rows = c, r
+	}
+	id, err := createBackendPane(sessionName, cwd, command, cols, rows)
+	if err != nil {
+		return err
+	}
+	if rex.block != "" {
+		_ = os.Setenv("REX_BLOCK", rex.block)
+	}
+	if rex.token != "" {
+		_ = os.Setenv("OSC7577_TOKEN", rex.token)
+	}
+	if err := execOwned(sessionName, id, size, history); err != nil {
+		_ = os.Unsetenv("OSC7577_TOKEN")
+		_ = os.Unsetenv("REX_BLOCK")
+		return runPaneView(paneViewOptions{session: sessionName, window: id, follow: size == "follow", own: true, history: history, rex: rex})
+	}
+	return nil
 }
 
 type paneView struct {
@@ -100,6 +180,12 @@ type paneView struct {
 	sessionID string
 	window    string
 	follow    bool
+	own       bool
+	history   int
+	rex       rexEnv
+	detached  atomic.Bool
+	histFirst int64
+	histIDs   bool
 	viewer    *session.ViewerReport
 	in        *os.File
 	out       *os.File
@@ -119,13 +205,16 @@ type paneView struct {
 	filter queryFilter
 }
 
-func runPaneView(host, sessionName, window string, follow bool) error {
+func runPaneView(o paneViewOptions) error {
 	in, out := os.Stdin, os.Stdout
 	if !term.IsTerminal(int(in.Fd())) || !term.IsTerminal(int(out.Fd())) {
 		return errfmt.Errorf("pane-view needs a terminal on its input and output")
 	}
-	v := &paneView{host: host, session: sessionName, window: window, follow: follow, in: in, out: out}
+	v := &paneView{host: o.host, session: o.session, window: o.window, follow: o.follow, own: o.own, history: o.history, rex: o.rex, in: in, out: out}
 	v.cols, v.rows = v.termSize()
+	if v.rex.block != "" {
+		v.cols, v.rows = v.settledSize()
+	}
 
 	old, err := term.MakeRaw(int(in.Fd()))
 	if err != nil {
@@ -139,12 +228,20 @@ func runPaneView(host, sessionName, window string, follow bool) error {
 		})
 	}
 	defer restore()
-	sigs := make(chan os.Signal, 1)
+	sigs := make(chan os.Signal, 4)
 	signal.Notify(sigs, paneViewSignals...)
 	go func() {
-		sig := <-sigs
-		restore()
-		os.Exit(128 + signalNumber(sig))
+		for sig := range sigs {
+			if isDetachSignal(sig) {
+				v.detached.Store(true)
+				continue
+			}
+			restore()
+			if v.blockClosedOnPurpose(sig) {
+				v.closePane()
+			}
+			os.Exit(128 + signalNumber(sig))
+		}
 	}()
 
 	keys := make(chan []byte, 16)
@@ -153,9 +250,13 @@ func runPaneView(host, sessionName, window string, follow bool) error {
 	v.viewer = v.probe()
 
 	reply, err := v.connect()
+	if err != nil && v.own && v.host == "" && (verbCode(err, session.ErrVerbWindowNotFound) || verbCode(err, session.ErrVerbSessionNotFound)) {
+		reply, err = v.replacePane()
+	}
 	if err != nil {
 		return err
 	}
+	v.reportResume()
 	v.session, v.sessionID, v.window = reply.Session, reply.SessionID, reply.Window
 	if reply.Title != "" {
 		_, _ = fmt.Fprintf(out, "\x1b]2;%s\x07", sanitizeTitle(reply.Title))
@@ -177,6 +278,9 @@ func runPaneView(host, sessionName, window string, follow bool) error {
 			end, err = "", errors.New(end)
 		}
 		if end != "" {
+			if c := v.clearResume(); c != "" {
+				v.writeOut([]byte(c))
+			}
 			restore()
 			return paneViewExit(end)
 		}
@@ -350,7 +454,7 @@ func (v *paneView) connect() (session.PaneStreamReply, error) {
 	if err != nil {
 		return session.PaneStreamReply{}, err
 	}
-	params := map[string]any{"window": v.window, "lease_cols": v.cols, "lease_rows": v.rows, "fit": v.follow}
+	params := map[string]any{"window": v.window, "lease_cols": v.cols, "lease_rows": v.rows, "fit": v.follow, "row_ids": v.history > 0 && v.host == ""}
 	if v.viewer != nil {
 		params["viewer"] = v.viewer
 	}
@@ -410,12 +514,22 @@ func (v *paneView) pumpOutput() (string, error) {
 			return "", err
 		}
 		switch kind {
+		case session.PaneFrameHistory:
+			if len(payload) >= 8 {
+				v.histFirst, v.histIDs = int64(binary.BigEndian.Uint64(payload[:8])), true
+			}
 		case session.PaneFrameSnapshot:
 			seq, _ := session.PaneFrameSeq(payload)
 			v.setSeq(seq)
 			if len(payload) >= 12 {
 				v.writeOut([]byte(paneViewClear))
 				v.filter = queryFilter{dropStatus: v.statusOn}
+				if v.histIDs {
+					v.histIDs = false
+					older := v.olderHistory(v.histFirst)
+					_, termRows := v.size()
+					v.writeOut(v.filter.Write(historyPush(older, max(termRows, int(binary.BigEndian.Uint16(payload[10:12]))))))
+				}
 				v.writeOut(v.filter.Write(payload[12:]))
 			}
 		case session.PaneFrameOutput:

@@ -1,0 +1,462 @@
+package tuie2e
+
+import (
+	"encoding/json"
+	"fmt"
+	"image/color"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/shot"
+	"tuios.dev/vt"
+)
+
+type rexBackend struct {
+	t     *testing.T
+	rex   string
+	env   []string
+	args  []string
+	srv   *exec.Cmd
+	log   *os.File
+	state string
+}
+
+func newRexBackend(t *testing.T, base string, setup string) *rexBackend {
+	t.Helper()
+	rex, err := exec.LookPath("rex")
+	if err != nil {
+		t.Skip("rex is not on PATH")
+	}
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(tuiosBin, filepath.Join(bin, "tuios")); err != nil {
+		t.Fatal(err)
+	}
+	luaDir, err := filepath.Abs(filepath.Join("..", "..", "integrations", "rex"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := filepath.Join(dir, "init.lua")
+	script := "package.path = " + jsonString(luaDir+"/?.lua;") + " .. package.path\n" +
+		"require(\"tuios\").setup{ bin = " + jsonString(tuiosBin) + setup + " }\n"
+	if err := os.WriteFile(cfg, []byte(script), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var env []string
+	for _, kv := range cliEnv(base) {
+		if strings.HasPrefix(kv, "REX_") || strings.HasPrefix(kv, "OSC7577_") {
+			continue
+		}
+		if p, ok := strings.CutPrefix(kv, "PATH="); ok {
+			kv = "PATH=" + bin + string(os.PathListSeparator) + p
+		}
+		env = append(env, kv)
+	}
+	_ = os.Chmod(xdgDir(base, "XDG_RUNTIME_DIR"), 0o700)
+	state := filepath.Join(dir, "state")
+	r := &rexBackend{t: t, rex: rex, env: env, state: state, args: []string{"server", "run", "--state-dir", state, "--config", cfg}}
+	r.log, _ = os.Create(filepath.Join(dir, "server.log"))
+	t.Cleanup(func() {
+		r.stop()
+		_ = r.log.Close()
+		b, _ := os.ReadFile(filepath.Join(dir, "server.log"))
+		saveText(t, "rex-server-log", string(b))
+	})
+	r.start()
+	return r
+}
+
+func (r *rexBackend) start() {
+	r.t.Helper()
+	r.srv = exec.Command(r.rex, r.args...)
+	r.srv.Env = r.env
+	r.srv.Stdout, r.srv.Stderr = r.log, r.log
+	if err := r.srv.Start(); err != nil {
+		r.t.Fatalf("start a scratch Rex server: %v", err)
+	}
+	waitTextOf(r.t, "the scratch Rex server", uiTimeout*3, func() string {
+		out, err := r.try("server", "status")
+		if err != nil {
+			return ""
+		}
+		return out
+	}, func(s string) bool { return strings.Contains(s, "pid:") })
+}
+
+func (r *rexBackend) stop() {
+	if r.srv == nil {
+		return
+	}
+	_, _ = r.try("server", "stop")
+	done := make(chan struct{})
+	go func() { _ = r.srv.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		_ = r.srv.Process.Kill()
+		<-done
+	}
+	r.srv = nil
+}
+
+func (r *rexBackend) crash() {
+	r.t.Helper()
+	_ = r.srv.Process.Kill()
+	_ = r.srv.Wait()
+	r.srv = nil
+}
+
+func (r *rexBackend) try(args ...string) (string, error) {
+	cmd := exec.Command(r.rex, append([]string{"--autostart=false"}, args...)...)
+	cmd.Env = r.env
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+func (r *rexBackend) run(args ...string) string {
+	r.t.Helper()
+	out, err := r.try(args...)
+	if err != nil {
+		r.t.Fatalf("rex %s: %v\n%s", strings.Join(args, " "), err, out)
+	}
+	return out
+}
+
+func (r *rexBackend) jsonOf(v any, args ...string) {
+	r.t.Helper()
+	out := r.run(args...)
+	if i := strings.Index(out, "{"); i < 0 || json.Unmarshal([]byte(out[i:]), v) != nil {
+		r.t.Fatalf("rex %s gave no JSON: %s", strings.Join(args, " "), out)
+	}
+}
+
+func (r *rexBackend) ownedPane(block string) string {
+	var recs struct {
+		Records []struct {
+			Command []string `json:"command"`
+			Trusted bool     `json:"trusted"`
+		} `json:"records"`
+	}
+	out, err := r.try("block", "call", "-b", block, "program_resume_records")
+	if err != nil || json.Unmarshal([]byte(out), &recs) != nil {
+		return ""
+	}
+	for _, rec := range recs.Records {
+		if c := rec.Command; rec.Trusted && len(c) == 7 && c[0] == "tuios" && c[1] == "pane-view" && c[2] == "--own" {
+			return c[6]
+		}
+	}
+	return ""
+}
+
+func (r *rexBackend) viewerPID(block string) int {
+	r.t.Helper()
+	type proc struct {
+		PID  int    `json:"pid"`
+		Name string `json:"name"`
+	}
+	var p struct {
+		Child      *proc `json:"child"`
+		Foreground *proc `json:"foreground"`
+	}
+	r.jsonOf(&p, "block", "call", "-b", block, "process")
+	for _, c := range []*proc{p.Foreground, p.Child} {
+		if c != nil && c.Name == "tuios" {
+			return c.PID
+		}
+	}
+	r.t.Fatalf("block %s runs no tuios process", block)
+	return 0
+}
+
+func waitProcessGone(t *testing.T, what string, pid int) {
+	t.Helper()
+	waitTextOf(t, what, uiTimeout*3, func() string {
+		if syscall.Kill(pid, 0) == nil {
+			return "running"
+		}
+		return "gone"
+	}, func(s string) bool { return s == "gone" })
+}
+
+func backendPanes(t *testing.T, base string) map[string]bool {
+	t.Helper()
+	out, _ := tuiosCLI(t, base, "list-windows", "-s", "rex", "--json")
+	var list struct {
+		Windows []struct {
+			ID string `json:"window_id"`
+		} `json:"windows"`
+	}
+	ids := map[string]bool{}
+	if json.Unmarshal([]byte(out), &list) == nil {
+		for _, w := range list.Windows {
+			ids[w.ID] = true
+		}
+	}
+	return ids
+}
+
+func historyFaults(text string, n int) []string {
+	count := map[string]int{}
+	for _, l := range strings.Split(text, "\n") {
+		count[strings.TrimSpace(l)]++
+	}
+	var bad []string
+	for i := 1; i <= n; i++ {
+		if c := count[fmt.Sprintf("big-%d", i)]; c != 1 {
+			bad = append(bad, fmt.Sprintf("big-%d x%d", i, c))
+		}
+	}
+	return bad
+}
+
+func (r *rexBackend) saveRexFrame(name string, blocks ...string) {
+	r.t.Helper()
+	p := shot.XTermPalette()
+	type pane struct {
+		em         *vt.Emulator
+		cols, rows int
+	}
+	var panes []pane
+	width, height := 0, 0
+	for _, b := range blocks {
+		var size struct{ Columns, Rows int }
+		r.jsonOf(&size, "block", "call", "-b", b, "size")
+		var f struct {
+			Content string `json:"content"`
+		}
+		r.jsonOf(&f, "block", "call", "-b", b, "format", `{"format":"vt"}`)
+		em := vt.NewEmulator(size.Columns, size.Rows)
+		_, _ = em.Write([]byte(f.Content))
+		panes = append(panes, pane{em, size.Columns, size.Rows})
+		width += size.Columns + 1
+		height = max(height, size.Rows)
+	}
+	g := shot.NewGrid(max(width-1, 1), max(height, 1), p.FG, p.BG)
+	x0 := 0
+	for i, pn := range panes {
+		for y := range pn.rows {
+			for x := range pn.cols {
+				c := pn.em.CellAt(x, y)
+				if c == nil {
+					continue
+				}
+				cell := shot.Cell{Cluster: c.Content, Width: uint8(max(min(c.Width, 2), 0)),
+					FG: emColor(c.Style.Fg, p, p.FG), BG: emColor(c.Style.Bg, p, p.BG), BGDefault: c.Style.Bg == nil}
+				if cell.Cluster == " " {
+					cell.Cluster = ""
+				}
+				g.Cells[y][x0+x] = cell
+			}
+		}
+		x0 += pn.cols
+		if i < len(panes)-1 {
+			for y := range height {
+				g.Cells[y][x0] = shot.Cell{Cluster: "│", Width: 1, FG: p.ANSI[8], BG: p.BG, BGDefault: true}
+			}
+			x0++
+		}
+	}
+	saveGridPNG(r.t, g, artifactDir(r.t), name)
+}
+
+func emColor(c color.Color, p *shot.Palette, def shot.Color) shot.Color {
+	switch v := c.(type) {
+	case nil:
+		return def
+	case ansi.BasicColor:
+		return p.ANSI[int(v)%16]
+	case ansi.IndexedColor:
+		if v < 16 {
+			return p.ANSI[v]
+		}
+		return shot.XTerm256(int(v))
+	}
+	cr, cg, cb, _ := c.RGBA()
+	return shot.RGB(uint8(cr>>8), uint8(cg>>8), uint8(cb>>8))
+}
+
+// TestRexBackendBlocks: with setup{ backend = true }, a Rex split is a pane
+// of a headless tuios session. Rex keeps the splits, tuios keeps the
+// programs: a Rex stop or crash leaves each pane running, Rex brings each
+// block back on the same pane with its history once, closing a block ends
+// its pane, and tuios_detach_block keeps it.
+//
+// How it could pass wrongly, written down first:
+//   - The split could run a plain shell that prints the marker itself: the
+//     marker is typed into the tuios pane with tuios send-text, and the pane
+//     must be new in the session rex.
+//   - The history could come from Rex's own saved scrollback, not from tuios:
+//     each restart must hold every line 1 to 3000 exactly once, and Rex
+//     starts a restored terminal empty (no line is shown twice).
+//   - The pane could survive a close because nothing ends it, and a crash
+//     because the test looks too soon: the close must end the pane, and the
+//     crash must keep it, both checked after the block is gone.
+//   - The restored block could show another pane: its reported pane must be
+//     the one it showed before.
+//
+// NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "Rex backend blocks keep
+// their panes"). With setup{} (no backend), tuios_split does not exist and
+// Rex's own split makes no tuios pane: the last step checks that.
+func TestRexBackendBlocks(t *testing.T) {
+	requireReal(t, "it runs tuios pane-view in the blocks of a real Rex server")
+	if _, err := exec.LookPath("rex"); err != nil {
+		t.Skip("rex is not on PATH")
+	}
+	base := t.TempDir()
+	killDaemon(t, base)
+	if out, err := tuiosCLI(t, base, "start-server"); err != nil {
+		t.Fatalf("start the daemon: %v\n%s", err, out)
+	}
+	rex := newRexBackend(t, base, ", backend = true")
+
+	rex.run("new", "work")
+	var split struct {
+		Blocks []string `json:"block_ids"`
+	}
+	rex.jsonOf(&split, "do", "-s", "work", "tuios_split", "direction=right", "folder="+base)
+	if len(split.Blocks) != 1 {
+		t.Fatalf("ASSERTION: tuios_split made %d blocks, want 1", len(split.Blocks))
+	}
+	block := split.Blocks[0]
+	var pane string
+	waitTextOf(t, "the new block's pane in the session rex", uiTimeout*3, func() string {
+		pane = rex.ownedPane(block)
+		return pane
+	}, func(s string) bool { return s != "" && backendPanes(t, base)[s] })
+
+	paneText := func() string {
+		out, _ := tuiosCLI(t, base, "capture-pane", "-s", "rex", "-w", pane, "--scrollback", "--lines", "0")
+		return out
+	}
+	waitTextOf(t, "the shell prompt in the pane", uiTimeout*3, paneText, func(s string) bool { return strings.Contains(s, "$") })
+	if out, err := tuiosCLI(t, base, "send-text", "-s", "rex", "-w", pane, "seq -f big-%g 1 3000\n"); err != nil {
+		t.Fatalf("send-text: %v\n%s", err, out)
+	}
+	waitTextOf(t, "big-3000 in the Rex block", uiTimeout*3, func() string {
+		out, _ := rex.try("capture", "-b", block)
+		return out
+	}, func(s string) bool { return strings.Contains(s, "\nbig-3000\n") })
+	if bad := historyFaults(paneText(), 3000); len(bad) > 0 {
+		t.Fatalf("the tuios pane does not hold each line once before the restart: %v", bad[:min(len(bad), 8)])
+	}
+	rex.saveRexFrame("rex-backend-before", block)
+
+	restored := func(why string, viewer int) {
+		t.Helper()
+		waitProcessGone(t, "tuios pane-view to end after the "+why, viewer)
+		if !backendPanes(t, base)[pane] {
+			t.Fatalf("ASSERTION: a Rex %s ended the pane", why)
+		}
+		rex.start()
+		var got string
+		waitTextOf(t, "the block back on its pane after the "+why, uiTimeout*4, func() string {
+			if rex.ownedPane(block) != pane {
+				return ""
+			}
+			got, _ = rex.try("capture", "-b", block)
+			return got
+		}, func(s string) bool { return strings.Contains(s, "\nbig-3000\n") })
+		saveText(t, "rex-after-"+why, got)
+		if bad := historyFaults(got, 3000); len(bad) > 0 {
+			t.Errorf("ASSERTION: after the %s, Rex does not hold each line once: %v\nthe end of the block:\n%s", why, bad[:min(len(bad), 8)], got[max(strings.Index(got, "big-2990"), 0):])
+		}
+	}
+	since := time.Now()
+	waitTextOf(t, "Rex to save the block", 2*time.Minute, func() string {
+		saves, _ := filepath.Glob(filepath.Join(rex.state, "terminal", "*", "*.snap"))
+		for _, s := range saves {
+			if fi, err := os.Stat(s); err == nil && fi.ModTime().After(since) {
+				return "saved"
+			}
+		}
+		return ""
+	}, func(s string) bool { return s == "saved" })
+	viewer := rex.viewerPID(block)
+	rex.crash()
+	restored("crash", viewer)
+	viewer = rex.viewerPID(block)
+	rex.stop()
+	restored("stop", viewer)
+	rex.saveRexFrame("rex-backend-after-stop", block)
+
+	if out, err := tuiosCLI(t, base, "set-agent-state", "needs_input", "-s", "rex", "-w", pane, "-m", "Run make?"); err != nil {
+		t.Fatalf("set-agent-state: %v\n%s", err, out)
+	}
+	waitTextOf(t, "the agent's question in the Inbox", uiTimeout*3, func() string {
+		out, _ := tuiosCLI(t, base, "list-attention", "--json")
+		return out
+	}, func(s string) bool { return strings.Contains(s, pane) })
+	waitTextOf(t, "the agent's state on the Rex block", uiTimeout*3, func() string {
+		out, _ := rex.try("block", "call", "-b", block, "program_status")
+		return out
+	}, func(s string) bool { return strings.Contains(s, "blocked") || strings.Contains(s, "Run make?") })
+
+	var second struct {
+		Blocks []string `json:"block_ids"`
+	}
+	rex.jsonOf(&second, "do", "-b", block, "tuios_split", "direction=right")
+	if len(second.Blocks) != 1 {
+		t.Fatalf("ASSERTION: the second tuios_split made %d blocks", len(second.Blocks))
+	}
+	var other string
+	waitTextOf(t, "the second block's pane", uiTimeout*3, func() string {
+		other = rex.ownedPane(second.Blocks[0])
+		return other
+	}, func(s string) bool { return s != "" && s != pane && backendPanes(t, base)[s] })
+	rex.saveRexFrame("rex-backend-two-splits", block, second.Blocks[0])
+
+	if out, err := rex.try("do", "-b", block, "tuios_detach_block"); err != nil {
+		proc, _ := rex.try("block", "call", "-b", block, "process")
+		t.Fatalf("tuios_detach_block: %v\n%s\nprocess: %s", err, out, proc)
+	}
+	waitTextOf(t, "the detached block gone from Rex", uiTimeout*3, func() string {
+		out, _ := rex.try("api", "call", "target.resolve", `{"kinds":["session"],"queries":["`+block+`"]}`)
+		return out
+	}, func(s string) bool { return strings.Contains(s, "not_found") })
+	time.Sleep(time.Second) //tuios:allow-sleep a kept pane must still be there after pane-view has gone
+	if !backendPanes(t, base)[pane] {
+		t.Errorf("ASSERTION: tuios_detach_block ended the pane")
+	}
+
+	var sess struct {
+		Results []struct {
+			Target struct {
+				Session string `json:"session_id"`
+			} `json:"target"`
+		} `json:"results"`
+	}
+	rex.jsonOf(&sess, "api", "call", "target.resolve", `{"kinds":["session"],"queries":["`+second.Blocks[0]+`"]}`)
+	if len(sess.Results) != 1 {
+		t.Fatalf("no session for the second block")
+	}
+	rex.run("api", "call", "block.close", `{"session_id":"`+sess.Results[0].Target.Session+`","block_id":"`+second.Blocks[0]+`"}`)
+	waitTextOf(t, "the closed block's pane ended", uiTimeout*3, func() string {
+		if backendPanes(t, base)[other] {
+			return "running"
+		}
+		return "gone"
+	}, func(s string) bool { return s == "gone" })
+
+	rex.stop()
+	plain := newRexBackend(t, base, "")
+	plain.run("new", "plain")
+	before := backendPanes(t, base)
+	if out, err := plain.try("do", "-s", "plain", "tuios_split"); err == nil {
+		t.Errorf("ASSERTION: without backend, tuios_split exists: %s", out)
+	}
+	plain.run("split", "-s", "plain")
+	time.Sleep(2 * time.Second) //tuios:allow-sleep a plain Rex split must not make a pane in that time
+	if after := backendPanes(t, base); len(after) != len(before) {
+		t.Errorf("ASSERTION: without backend, a Rex split made a tuios pane: %d, then %d", len(before), len(after))
+	}
+}

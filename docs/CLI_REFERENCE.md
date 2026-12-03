@@ -4380,6 +4380,7 @@ Show one pane in this terminal, with no tuios around it.
 **Usage:**
 ```bash
 tuios pane-view -w <window> [flags]
+tuios pane-view --new [flags] [-- command]
 ```
 
 The pane's output goes to this terminal as it is. What you type goes to the
@@ -4417,6 +4418,24 @@ and when `pane-view` ends, it clears the record.
 Close the terminal to stop viewing. The pane and its session keep running.
 After a daemon restart, `pane-view` resumes on the new daemon.
 
+With `--new`, `pane-view` opens a new pane and shows it. The pane is in the
+session `rex`, unless `-s` names another. tuios makes the session when it
+does not exist. The new pane starts in `--cwd`, else in this folder. Put a
+command after `--` to run it in place of the shell.
+
+With `--new` or `--own`, the pane belongs to this terminal:
+
+- In a Rex block, `pane-view` tells Rex to run it again after Rex restarts
+  (OSC 7577). The block then shows the same pane again. tuios must be on the
+  PATH of your login shell.
+- When you close the Rex block, the pane ends. When Rex stops or crashes, the
+  pane keeps running.
+- SIGUSR1 makes `pane-view` keep the pane running when its terminal closes.
+
+When `pane-view` shows a pane, it first writes the history of the pane into
+the scrollback of this terminal, up to `--history` rows. See
+[REX.md](REX.md), "tuios as the backend of Rex".
+
 Exit status:
 - the status of the pane's program when it exits
 - 128 plus the signal that ended the pane's program, or ended `pane-view`
@@ -4427,6 +4446,10 @@ Exit status:
 - `-s, --session <name>`: Target session (default: this pane's session, else the most recently active)
 - `-w, --window <window>`: The pane to show, by ID or name
 - `--size follow|pane`: Whether the pane takes this terminal's size (default: follow)
+- `--new`: Open a new pane and show it. The pane belongs to this terminal
+- `--own`: The pane belongs to this terminal. It ends when you close the terminal on purpose
+- `--cwd <folder>`: With `--new`, the folder the new pane starts in (default: this folder)
+- `--history <rows>`: The most rows of the pane's history to write first (default: 10000)
 
 **Examples:**
 ```bash
@@ -4435,6 +4458,9 @@ tuios pane-view -s work -w build
 
 # Keep the pane at the size the session gives it
 tuios pane-view -s work -w build --size pane
+
+# Open a new pane in the session rex and show it, as a Rex block does
+tuios pane-view --new --cwd ~/src/app
 ```
 
 ### `tuios list-windows`

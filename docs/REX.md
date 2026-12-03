@@ -200,6 +200,18 @@ tuios peek-prompt -w review --json     # prints the prompt_id
 rex do tuios_answer window=review answer=approve prompt_id=75f8b9fadb5b5dfc
 ```
 
+### See every agent and pane
+
+`tuios_rail` lists the agents and the panes of this machine, with the
+state of each one. The agents that wait come first. Pick one. When a Rex
+block shows the pane, Rex focuses that block. Otherwise, the pane shows in
+a new split beside the focused block.
+
+```sh
+rex do tuios_rail
+rex do tuios_rail session=work window=build
+```
+
 ### When tuios is updated
 
 `tuios.lua` reads the list at each config load, so `rex config reload` picks
@@ -272,6 +284,112 @@ The names of the earlier `tuios.lua`, `tuios_agents`, `tuios_mail` and
 `tuios_next_waiting`, still bind the same actions. A key for an action Rex
 does not have is left unbound, and `tuios_check` names it, so a key for an
 action a later tuios drops never stops Rex loading the rest of `init.lua`.
+
+## tuios as the backend of Rex
+
+In backend mode, Rex is the screen and tuios keeps the programs. Each new
+Rex split or tab is a pane of a tuios session. Rex shows the pane with
+`tuios pane-view`. The pane keeps running when Rex stops or crashes. When
+Rex starts again, each block shows the same pane again, with its history.
+
+Backend mode is off by default. Turn it on in `init.lua`:
+
+```lua
+require("tuios").setup{ backend = true }
+
+-- Another tuios session for the panes, and no keys.
+require("tuios").setup{ backend = { session = "work", keys = false } }
+```
+
+The panes go in the tuios session `rex`, unless `session` names another.
+tuios makes the session when it does not exist.
+
+### Keys in backend mode
+
+Backend mode takes the keys of Rex for Mac that open a split or a tab. A
+split or a tab that you open the usual way is then a tuios pane.
+
+| Key | Action |
+| --- | --- |
+| `cmd+d` | `tuios_split` to the right |
+| `shift+cmd+d` | `tuios_split` down |
+| `shift+cmd+right`, `left`, `down`, `up` | `tuios_split` in that direction |
+| `cmd+enter` | `tuios_split` along the longer side of the block |
+| `cmd+t` | `tuios_new_tab` |
+
+`keys = false` leaves the keys of Rex as they are. The actions still work
+from the palette and from `rex do`.
+
+### Actions in backend mode
+
+| Action | What it does |
+| --- | --- |
+| `tuios_split` | Opens a new split beside the focused block, with a new tuios pane. The pane starts in the folder of the focused block. |
+| `tuios_new_tab` | Opens a new Rex tab with a new tuios pane. |
+| `tuios_detach_block` | Closes the focused block. The pane keeps running. |
+| `tuios_reopen` | Shows a pane of the backend session in a new split. Use it for a pane that no block shows. |
+
+```sh
+rex do tuios_split direction=down
+rex do tuios_split folder="$HOME/src/app"
+rex do tuios_reopen
+```
+
+### When a pane ends
+
+| You do this | The pane |
+| --- | --- |
+| Close the block or the tab | Ends. |
+| Run `tuios_detach_block` | Keeps running. `tuios_reopen` shows it again. |
+| Stop Rex, or Rex crashes | Keeps running. Rex shows it again when it starts. |
+| Exit the shell in the pane | Ends. `tuios pane-view` stops in the block. |
+
+tuios knows a close from a crash. A block that is gone while the Rex server
+still answers is a close. When the server does not answer, tuios keeps the
+pane.
+
+### History
+
+When a block shows a pane, the block gets the history of the pane, up to
+10000 lines. `tuios pane-view --history N` sets another limit. Each line
+shows one time, also after a Rex restart: Rex starts each block again with
+an empty screen, and tuios writes the history into it.
+
+### New blocks that Rex opens itself
+
+The keys and actions cover the splits and tabs that you open. Rex opens a
+block of its own too, such as the first block of a new window. To make
+each of these a tuios pane, set the startup command in Rex for Mac:
+
+1. Open Settings, then Terminal, then Shell.
+2. Set Startup command to `tuios pane-view --new`.
+3. Open a new Rex window. `tuios list-windows -s rex` shows a new pane.
+
+When the shell that Rex starts does not find `tuios`, give the full path,
+such as `/opt/homebrew/bin/tuios pane-view --new`.
+
+### Test it on a Mac
+
+1. Install the integration: `tuios integration install rex`.
+2. Add `backend = true` to the `setup{}` line in `init.lua`, then run
+   `rex config reload`.
+3. Press `cmd+d`. A new split opens. `tuios list-windows -s rex` shows its
+   pane.
+4. In the split, run `seq 1 3000`.
+5. Quit the Rex app, then run `rex server stop`. `tuios list-windows -s rex`
+   still shows the pane.
+6. Open Rex again. The split shows the same pane. Scroll up: each number
+   from 1 to 3000 shows one time.
+7. Run `kill -9` on the Rex server process, then open Rex again. The split
+   shows the same pane again.
+8. Run `tuios set-agent-state needs_input -s rex -w PANE -m "Run make?"`
+   with the pane id. The tuios inbox lists the question, and Rex shows the
+   state on the block.
+9. Run `tuios_detach_block` from the palette. The split closes, and the
+   pane is still in `tuios list-windows -s rex`. Run `tuios_reopen` and
+   pick it.
+10. Close the split. The pane is gone from
+    `tuios list-windows -s rex`.
 
 ## Agents that wait
 
@@ -382,6 +500,12 @@ message. The prompt is typed once the agent is ready.
 - Rex's palette lists the agent actions before any agent has run, while
   tuios's own palette waits for one.
 - `install` talks to the local Rex server, or the one `REX_SERVER` names.
+- In backend mode, Rex saves the record that brings a block back about once
+  a minute, and when it stops. When Rex crashes before it saves a new block,
+  that block comes back as a plain shell. The pane keeps running.
+  `tuios_reopen` shows it again.
+- When no block shows a backend pane, the pane takes the size of the tuios
+  session. When a block shows it again, it takes the size of the block.
 
 
 ## Rex shells in tuios panes

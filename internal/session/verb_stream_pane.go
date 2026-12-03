@@ -149,13 +149,22 @@ func (d *Daemon) verbStreamPane(cs *connState, params json.RawMessage) (any, *ve
 			ps.cols, ps.rows = pty.sizeAt(ps.pos)
 		}
 	}
-	if ps.sub == nil {
+	snapshot := ps.sub == nil
+	if p.LeaseCols > 0 && snapshot {
+		if err := ps.setLease(p.LeaseCols, p.LeaseRows, true); err != nil {
+			ps.close()
+			return nil, newVerbError(ErrVerbInternal, "could not resize the pane: "+err.Error())
+		}
+		ps.pty.waitTerminalSize(leaseSettleWait)
+	}
+	if snapshot {
 		if verr := ps.snapshotSubscribe(); verr != nil {
+			ps.close()
 			return nil, verr
 		}
 	}
-	if p.LeaseCols > 0 {
-		if err := ps.setLease(p.LeaseCols, p.LeaseRows); err != nil {
+	if p.LeaseCols > 0 && !snapshot {
+		if err := ps.setLease(p.LeaseCols, p.LeaseRows, false); err != nil {
 			ps.close()
 			return nil, newVerbError(ErrVerbInternal, "could not resize the pane: "+err.Error())
 		}
@@ -249,6 +258,21 @@ func (ps *paneStream) snapshotSubscribe() *verbError {
 }
 
 const linkLeaseLinger = 15 * time.Second
+
+const leaseSettleWait = 500 * time.Millisecond
+
+func (p *PTY) waitTerminalSize(timeout time.Duration) {
+	deadline := time.Now().Add(timeout)
+	for {
+		p.terminalMu.RLock()
+		done := p.terminal == nil || (p.terminal.Width() == p.width && p.terminal.Height() == p.height)
+		p.terminalMu.RUnlock()
+		if done || p.ctx.Err() != nil || time.Now().After(deadline) {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
 
 func (ps *paneStream) close() {
 	ps.done.Do(func() {
@@ -724,7 +748,7 @@ func (ps *paneStream) lease(payload []byte) *verbError {
 			return verr
 		}
 	}
-	if err := ps.setLease(cols, rows); err != nil {
+	if err := ps.setLease(cols, rows, false); err != nil {
 		return newVerbError(ErrVerbInternal, "could not resize the pane: "+err.Error())
 	}
 	return nil
@@ -738,7 +762,7 @@ func (ps *paneStream) admitLease(cols, rows int) *verbError {
 	return verr
 }
 
-func (ps *paneStream) setLease(cols, rows int) error {
+func (ps *paneStream) setLease(cols, rows int, now bool) error {
 	ps.leaseMu.Lock()
 	defer ps.leaseMu.Unlock()
 	if ps.closed {
@@ -751,8 +775,12 @@ func (ps *paneStream) setLease(cols, rows int) error {
 		ps.pty.setNoClients(home.tuiClients.Load() == 0)
 	}
 	ps.pty.noteLeadOwner(ps.d.viewerLeadOwner(home.ID))
-	return ps.pty.SetViewerLease(ps.subID, paneLease{width: cols, height: rows,
-		fit: ps.fit, yield: ps.yield, cellW: ps.cellW, cellH: ps.cellH, owner: ps.owner})
+	l := paneLease{width: cols, height: rows,
+		fit: ps.fit, yield: ps.yield, cellW: ps.cellW, cellH: ps.cellH, owner: ps.owner}
+	if now {
+		return ps.pty.setViewerLeaseNow(ps.subID, l)
+	}
+	return ps.pty.SetViewerLease(ps.subID, l)
 }
 
 func (ps *paneStream) noteActivity() {

@@ -94,6 +94,20 @@ func (p *PTY) SetViewerLease(holder string, l paneLease) error {
 	return p.applyLeasesLocked()
 }
 
+func (p *PTY) setViewerLeaseNow(holder string, l paneLease) error {
+	p.streamMu.Lock()
+	defer p.streamMu.Unlock()
+	if p.leases == nil {
+		p.leases = make(map[string]paneLease)
+	}
+	p.leases[holder] = l
+	if p.leaseTimer != nil {
+		p.leaseTimer.Stop()
+		p.leaseTimer = nil
+	}
+	return p.applyLeasesLocked()
+}
+
 func (p *PTY) applyLeases() {
 	p.streamMu.Lock()
 	defer p.streamMu.Unlock()

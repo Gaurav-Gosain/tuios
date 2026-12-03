@@ -1037,6 +1037,402 @@ local function mirror_session(ctx, args)
   return { session = session, window_id = w.window_id, block_ids = w.block_ids }
 end
 
+
+-- M.backend_session is the tuios session that backend blocks put their panes
+-- in, unless setup{ backend = { session = ... } } names another.
+M.backend_session = "rex"
+
+-- M.backend_keys are the keys backend mode takes from Rex: Rex's own keys
+-- for a new split and a new tab (its Mac Actions page), so a split or tab
+-- you open the usual way is a tuios pane.
+M.backend_keys = {
+  { "cmd+d", "tuios_split", { direction = "right" } },
+  { "shift+cmd+d", "tuios_split", { direction = "down" } },
+  { "shift+cmd+right", "tuios_split", { direction = "right" } },
+  { "shift+cmd+left", "tuios_split", { direction = "left" } },
+  { "shift+cmd+down", "tuios_split", { direction = "down" } },
+  { "shift+cmd+up", "tuios_split", { direction = "up" } },
+  { "cmd+enter", "tuios_split", { direction = "auto" } },
+  { "cmd+t", "tuios_new_tab" },
+}
+
+local terminal = "com.superlogical.terminal"
+
+-- backend_opts is setup's backend option as a table, or nil when backend
+-- mode is off.
+local function backend_opts()
+  local b = opts and opts.backend
+  if b == true then
+    return {}
+  end
+  if type(b) == "table" then
+    return b
+  end
+  return nil
+end
+
+local function backend_session()
+  local b = backend_opts() or {}
+  return filled(b.session) and b.session or M.backend_session
+end
+
+-- M.owned_pane reads the resume record of a block that tuios pane-view
+-- --new or --own runs in, and returns the pane's session and window id.
+function M.owned_pane(records)
+  for _, r in ipairs(type(records) == "table" and type(records.records) == "table" and records.records or {}) do
+    local c = type(r) == "table" and r.command
+    if type(c) == "table" and c[2] == "pane-view" and c[3] == "--own" and c[4] == "-s" and c[6] == "-w" then
+      return c[5], c[7]
+    end
+  end
+  return nil
+end
+
+local function block_pane(block_id)
+  if not filled(block_id) then
+    return nil
+  end
+  return M.owned_pane(rex.block.call(terminal, "program_resume_records", { block_id = block_id }))
+end
+
+-- block_cwd is the folder a new split beside the block starts in: the tuios
+-- pane's folder for a block that shows one, else the folder Rex knows.
+local function block_cwd(block_id)
+  if not filled(block_id) then
+    return nil
+  end
+  local session, window = block_pane(block_id)
+  if session ~= nil then
+    local ok, listing = pcall(json_call, { "list-windows", "--all", "--json" })
+    for _, p in ipairs(ok and type(listing.panes) == "table" and listing.panes or {}) do
+      if type(p) == "table" and p.session == session and p.window_id == window and filled(p.cwd) then
+        return p.cwd
+      end
+    end
+  end
+  local pwd = rex.block.call(terminal, "pwd", { block_id = block_id })
+  if type(pwd) == "table" and filled(pwd.pwd) then
+    return pwd.pwd
+  end
+  local proc = rex.block.call(terminal, "process", { block_id = block_id })
+  local fg = type(proc) == "table" and (proc.foreground or proc.child)
+  if type(fg) == "table" and filled(fg.cwd) then
+    return fg.cwd
+  end
+  return nil
+end
+
+-- M.backend_block is a Rex terminal block that opens a new tuios pane with
+-- tuios pane-view --new. The pane belongs to the block.
+function M.backend_block(session, cwd)
+  local cmd = { M.program(), "pane-view", "--new", "-s", session }
+  local options = { command = cmd, shell = "none" }
+  if filled(cwd) then
+    cmd[#cmd + 1] = "--cwd"
+    cmd[#cmd + 1] = cwd
+    options.cwd = cwd
+  end
+  return rex.layout.block{ flavor = "com.superlogical.terminal.shell", options = options }
+end
+
+local split_sides = {
+  right = { "horizontal", "after" },
+  left = { "horizontal", "before" },
+  down = { "vertical", "after" },
+  up = { "vertical", "before" },
+}
+
+-- M.auto_direction splits a block side by side when it is wide, else one
+-- above the other. A cell is about twice as tall as it is wide.
+function M.auto_direction(size)
+  local cols = type(size) == "table" and tonumber(size.columns) or 0
+  local rows = type(size) == "table" and tonumber(size.rows) or 0
+  if cols >= rows * 2 then
+    return "right"
+  end
+  return "down"
+end
+
+-- split is tuios_split: a new Rex split beside the focused block, with a new
+-- tuios pane in it.
+local function split(ctx, args)
+  args = args or {}
+  local dir = filled(args.direction) and args.direction or "right"
+  if dir == "auto" then
+    dir = M.auto_direction(filled(ctx.block_id) and rex.block.call(terminal, "size", { block_id = ctx.block_id }) or nil)
+  end
+  local side = split_sides[dir]
+  if side == nil then
+    error("direction is right, left, down, up or auto, not " .. tostring(dir) .. ".", 0)
+  end
+  local session = filled(args.session) and args.session or backend_session()
+  local r, err = rex.session.new_split{
+    anchor_id = filled(ctx.block_id) and ctx.block_id or nil,
+    direction = side[1], side = side[2], focus = true,
+    layout = M.backend_block(session, filled(args.folder) and args.folder or block_cwd(ctx.block_id)),
+  }
+  if r == nil then
+    error("Rex could not open a split: " .. tostring(err), 0)
+  end
+  return { session = session, block_ids = r.block_ids }
+end
+
+-- new_tab is tuios_new_tab: a new Rex tab with a new tuios pane in it.
+local function new_tab(ctx, args)
+  args = args or {}
+  local session = filled(args.session) and args.session or backend_session()
+  local w, err = rex.session.new_window{
+    layout = M.backend_block(session, filled(args.folder) and args.folder or block_cwd(ctx.block_id)),
+  }
+  if w == nil then
+    error("Rex could not open a tab: " .. tostring(err), 0)
+  end
+  return { session = session, window_id = w.window_id, block_ids = w.block_ids }
+end
+
+-- detach_block is tuios_detach_block: close the focused block and keep its
+-- tuios pane running. A block that pane-view --new or --own runs in gets
+-- SIGUSR1 first, so pane-view leaves the pane when the block closes.
+local function detach_block(ctx, args)
+  args = args or {}
+  local block = filled(args.block) and args.block or ctx.block_id
+  if not filled(block) then
+    error("No block has the focus. Give the block as an argument: block.", 0)
+  end
+  -- Rex runs a restored block's command through the shell, so tuios is
+  -- the foreground process there, and the child of a new block.
+  local proc = rex.block.call(terminal, "process", { block_id = block })
+  proc = type(proc) == "table" and proc or {}
+  local child = nil
+  for _, p in ipairs({ proc.foreground, proc.child }) do
+    if child == nil and type(p) == "table" and p.name == "tuios" then
+      child = p
+    end
+  end
+  if child == nil then
+    error("This block does not show a tuios pane. Nothing was closed.", 0)
+  end
+  local session, window = block_pane(block)
+  if session ~= nil then
+    local r = rex.exec({ "kill", "-USR1", tostring(child.pid) }, { timeout = 5 })
+    if r == nil or not r.ok then
+      error("tuios pane-view did not get the signal. The block stays open.", 0)
+    end
+    rex.exec({ "sleep", "0.2" })
+  end
+  local ok, err = rex.call("block.close", { session_id = ctx.session_id, block_id = block })
+  if ok == nil then
+    error("Rex could not close the block: " .. tostring(err), 0)
+  end
+  return { session = session, window = window, block_id = block }
+end
+
+-- M.rex_blocks lists the Rex blocks that show an owned tuios pane, by the
+-- pane's window id.
+function M.rex_blocks()
+  local out = {}
+  local list = rex.call("session.list")
+  for _, s in ipairs(type(list) == "table" and type(list.sessions) == "table" and list.sessions or {}) do
+    local blocks = rex.call("session.list_blocks", { session_id = s.session_id })
+    for _, b in ipairs(type(blocks) == "table" and type(blocks.blocks) == "table" and blocks.blocks or {}) do
+      if type(b) == "table" and b.creator_name == terminal and b.placement == "placed" then
+        local _, window = block_pane(b.block_id)
+        if window ~= nil then
+          out[window] = { session_id = s.session_id, block_id = b.block_id }
+        end
+      end
+    end
+  end
+  return out
+end
+
+local state_icons = { needs_input = "person", blocked = "person", working = "clock", idle = "terminal" }
+
+-- M.rail_items are the rex.ui.pick rows of tuios_rail: one per pane of this
+-- machine, agents that wait first, then agents, then the other panes. waits
+-- maps a window id to the unix nanoseconds since it waits. shown maps a
+-- window id to the Rex block that shows it.
+function M.rail_items(listing, waits, shown)
+  local rows = {}
+  for _, p in ipairs(type(listing) == "table" and type(listing.panes) == "table" and listing.panes or {}) do
+    if type(p) == "table" and filled(p.session) and filled(p.window_id) and not filled(p.host) then
+      local state = filled(p.agent_state) and p.agent_state ~= "none" and p.agent_state or nil
+      local since = waits and waits[p.window_id]
+      local rank = since and 0 or state and 1 or 2
+      local title = filled(p.name) and p.name or filled(p.title) and p.title or p.window_id:sub(1, 8)
+      local sub = p.session
+      if state then
+        sub = sub .. ", " .. state:gsub("_", " ")
+      end
+      if shown and shown[p.window_id] then
+        sub = sub .. ", shown in Rex"
+      end
+      rows[#rows + 1] = {
+        rank = rank, since = since or 0,
+        item = {
+          id = p.session .. "\t" .. p.window_id, title = one_line(title, 80), subtitle = sub,
+          icon = since and "person" or state_icons[state or ""] or "terminal",
+          detail = since and M.waited(since) or nil,
+        },
+      }
+    end
+  end
+  table.sort(rows, function(a, b)
+    if a.rank ~= b.rank then
+      return a.rank < b.rank
+    end
+    if a.since ~= b.since then
+      return a.since < b.since
+    end
+    return a.item.id < b.item.id
+  end)
+  local items = {}
+  for _, r in ipairs(rows) do
+    items[#items + 1] = r.item
+  end
+  return items
+end
+
+-- rail is tuios_rail: pick an agent or a pane of this machine. Rex focuses
+-- the block that shows it, or shows it in a new split.
+local function rail(ctx, args)
+  args = args or {}
+  local session, window = args.session, args.window
+  local shown = M.rex_blocks()
+  if not (filled(session) and filled(window)) then
+    local waits = {}
+    local ok, waiting = pcall(M.waiting)
+    for _, it in ipairs(ok and waiting or {}) do
+      if not filled(it.host) then
+        waits[it.window] = tonumber(it.since) or 0
+      end
+    end
+    local items = M.rail_items(json_call({ "list-windows", "--all", "--json" }), waits, shown)
+    if #items == 0 then
+      error("tuios has no pane on this machine. Start tuios, then run this again.", 0)
+    end
+    local v, why, detail = rex.ui.pick{ title = "tuios", placeholder = "Filter agents and panes", items = items, confirm = "Go to it" }
+    if v == nil then
+      if why == "cancelled" then
+        return { cancelled = true }
+      end
+      unanswered(why, detail, "Give the pane as args: session and window.")
+    end
+    session, window = v:match("^(.-)\t(.*)$")
+  end
+  local at = shown[window]
+  if at ~= nil then
+    local r, err = rex.session.focus_block{ session_id = at.session_id, block_id = at.block_id }
+    if r == nil then
+      error("Rex could not focus the block: " .. tostring(err), 0)
+    end
+    return { session = session, window = window, block_id = at.block_id, focused = true }
+  end
+  local r, err = rex.session.new_split{
+    anchor_id = filled(ctx.block_id) and ctx.block_id or nil, direction = "horizontal", side = "after", focus = true,
+    layout = pane_block(session, window),
+  }
+  if r == nil then
+    error("Rex could not open a split: " .. tostring(err), 0)
+  end
+  return { session = session, window = window, block_ids = r.block_ids }
+end
+
+-- reopen is tuios_reopen: pick a pane of the backend session and show it in
+-- a new split, owned by the split, as a backend block. For a pane whose
+-- block Rex did not bring back.
+local function reopen(ctx, args)
+  args = args or {}
+  local session = filled(args.session) and args.session or backend_session()
+  local window = args.window
+  if not filled(window) then
+    local shown = M.rex_blocks()
+    local items = {}
+    for _, p in ipairs(json_call({ "list-windows", "--all", "--json" }).panes or {}) do
+      if type(p) == "table" and p.session == session and filled(p.window_id) and not shown[p.window_id] then
+        local title = filled(p.name) and p.name or filled(p.title) and p.title or p.window_id:sub(1, 8)
+        items[#items + 1] = { id = p.window_id, title = one_line(title, 80), subtitle = filled(p.cwd) and home_path(p.cwd) or session, icon = "terminal" }
+      end
+    end
+    if #items == 0 then
+      error("Every pane of the tuios session " .. session .. " shows in Rex.", 0)
+    end
+    local v, why, detail = rex.ui.pick{ title = "Open a pane again", placeholder = "Filter panes", items = items, confirm = "Open it here" }
+    if v == nil then
+      if why == "cancelled" then
+        return { cancelled = true }
+      end
+      unanswered(why, detail, "Give the pane as args: window.")
+    end
+    window = v
+  end
+  local r, err = rex.session.new_split{
+    anchor_id = filled(ctx.block_id) and ctx.block_id or nil, direction = "horizontal", side = "after", focus = true,
+    layout = rex.layout.block{
+      flavor = "com.superlogical.terminal.shell",
+      options = { command = { M.program(), "pane-view", "--own", "-s", session, "-w", window }, shell = "none" },
+    },
+  }
+  if r == nil then
+    error("Rex could not open a split: " .. tostring(err), 0)
+  end
+  return { session = session, window = window, block_ids = r.block_ids }
+end
+
+-- M.backend_actions are the actions of backend mode.
+function M.backend_actions()
+  local where = {
+    session = { type = "string", description = "The tuios session for the pane. Without it: rex, or the backend session." },
+    folder = { type = "string", description = "The folder the pane starts in. Without it: the folder of the focused block." },
+  }
+  return {
+    {
+      name = "tuios_split",
+      title = "tuios: Split With a New Pane",
+      description = "Open a new Rex split beside the focused block, with a new tuios pane in it. Close the split to end the pane.",
+      keywords = "tuios split pane new right down backend",
+      args = {
+        type = "object",
+        properties = {
+          direction = { type = "string", enum = { "right", "left", "down", "up", "auto" }, description = "Where the split goes. Without it: right." },
+          session = where.session, folder = where.folder,
+        },
+      },
+      run = split,
+    },
+    {
+      name = "tuios_new_tab",
+      title = "tuios: New Tab With a New Pane",
+      description = "Open a new Rex tab with a new tuios pane in it. Close the tab to end the pane.",
+      keywords = "tuios tab window new pane backend",
+      args = { type = "object", properties = { session = where.session, folder = where.folder } },
+      run = new_tab,
+    },
+    {
+      name = "tuios_detach_block",
+      title = "tuios: Close the Block, Keep the Pane",
+      description = "Close the focused Rex block. Its tuios pane keeps running. Open it again with tuios: Open a Pane Again.",
+      keywords = "tuios detach close keep pane block",
+      args = { type = "object", properties = { block = { type = "string", description = "The block. Without it: the focused block." } } },
+      run = detach_block,
+    },
+    {
+      name = "tuios_reopen",
+      title = "tuios: Open a Pane Again",
+      description = "Pick a pane of the backend session that no Rex block shows, and open it in a new split.",
+      keywords = "tuios reopen restore pane detach backend",
+      args = {
+        type = "object",
+        properties = {
+          session = where.session,
+          window = { type = "string", description = "The pane's window id. Without it: Rex asks." },
+        },
+      },
+      run = reopen,
+    },
+  }
+end
+
 -- check is tuios_check: which tuios the actions run, its version, the
 -- focused pane's session, whether Start an Agent finds its agent, and
 -- whether the actions Rex loaded are the ones that tuios lists now.
@@ -1114,7 +1510,7 @@ function M.actions(list)
   end
   local out, seen, clash = {}, {
     tuios_start_agent = true, tuios_switch_session = true, tuios_open_pane = true,
-    tuios_mirror_session = true, tuios_answer = true, tuios_check = true,
+    tuios_mirror_session = true, tuios_answer = true, tuios_rail = true, tuios_check = true,
   }, {}
   for _, a in ipairs(rows) do
     local name = type(a) == "table" and type(a.name) == "string" and a.name or ""
@@ -1196,6 +1592,20 @@ function M.actions(list)
     run = answer,
   }
   out[#out + 1] = {
+    name = "tuios_rail",
+    title = "tuios: Agents and Panes",
+    description = "Pick an agent or a pane of this machine, with its state. Rex focuses the block that shows it, or shows it in a new split.",
+    keywords = "tuios rail agents panes sidebar inbox state go",
+    args = {
+      type = "object",
+      properties = {
+        session = { type = "string", description = "The pane's session. Needs window." },
+        window = { type = "string", description = "The pane's window id. Needs session." },
+      },
+    },
+    run = rail,
+  }
+  out[#out + 1] = {
     name = "tuios_check",
     title = "tuios: Check the Rex Integration",
     description = "Say which tuios the actions run, its version, the session of the focused pane, and whether Rex has the actions that tuios lists.",
@@ -1252,6 +1662,23 @@ function M.setup(o)
     }
     known[a.name] = true
   end
+  if backend_opts() ~= nil then
+    for _, a in ipairs(M.backend_actions()) do
+      rex.action{
+        name = a.name, title = a.title, description = a.description, category = "tuios",
+        keywords = a.keywords, args = a.args, run = a.run,
+      }
+      known[a.name] = true
+      defined[#defined + 1] = a
+    end
+    -- Rex runs pane-view --own again in each backend block after it restarts.
+    local ok, err = pcall(rex.set, "resume.trust.tuios", {
+      command = { "tuios", "pane-view", "--own", "-s", rex.match.name, "-w", rex.match.name },
+    })
+    if not ok then
+      loaded.backend = "Rex does not resume backend blocks: " .. tostring(err)
+    end
+  end
   loaded.count = #defined
   local unbound = {}
   local keys, mode_key = M.keys_of(opts.keys)
@@ -1280,6 +1707,15 @@ function M.setup(o)
       local ok, err = pcall(rex.bind, key, target)
       if not ok then
         unbound[#unbound + 1] = tostring(name) .. " (" .. tostring(err) .. ")"
+      end
+    end
+  end
+  local b = backend_opts()
+  if b ~= nil and b.keys ~= false then
+    for _, k in ipairs(M.backend_keys) do
+      local ok, err = pcall(rex.bind, k[1], k[2], k[3])
+      if not ok then
+        unbound[#unbound + 1] = k[2] .. " on " .. k[1] .. " (" .. tostring(err) .. ")"
       end
     end
   end
