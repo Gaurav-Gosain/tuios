@@ -252,19 +252,20 @@ func TestReviewFrameAndStatusLine(t *testing.T) {
 	term := attachIn(t, base, session, startOpts{})
 	sendKeys(t, term, tuitest.Ctrl('b'), "v")
 	waitScreen(t, term, "the review never opened", "Review", "M README", "esc close")
-	joined := 0
-	for l := range strings.SplitSeq(term.Snapshot(), "\n") {
-		l = strings.TrimSpace(l)
-		if strings.HasPrefix(l, "├") && strings.HasSuffix(l, "┤") {
-			joined++
+	waitUntil(t, "the header's and the footer's rules to meet the frame", 10*time.Second, func() (bool, string) {
+		snap := term.Snapshot()
+		joined, short := 0, 0
+		for l := range strings.SplitSeq(snap, "\n") {
+			l = strings.TrimSpace(l)
+			if strings.HasPrefix(l, "├") && strings.HasSuffix(l, "┤") {
+				joined++
+			}
+			if strings.HasPrefix(l, "│─") {
+				short++
+			}
 		}
-		if strings.HasPrefix(l, "│─") {
-			t.Errorf("a rule stops short of the frame: %q", l)
-		}
-	}
-	if joined < 2 {
-		t.Errorf("%d rules meet the frame, want the header's and the footer's\n%s", joined, term.Snapshot())
-	}
+		return joined >= 2 && short == 0, snap
+	})
 	saveArtifact(t, term, dir, "review")
 
 	if out, err := tuiosCLI(t, base, "new-window", "extra", "-s", session, "--no-focus"); err != nil {
