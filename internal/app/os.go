@@ -1391,6 +1391,7 @@ type OS struct {
 	sidebarFocusSecondary   bool
 	sidebarDrawing          bool
 	sidebarDrawingWidth     int
+	railStandalone          *railStandaloneFrame
 	sidebarDrawingEdge      sidebarEdge
 	railCustomSecond        railCustomState
 	sidebarTitles           map[string]railTitleEntry

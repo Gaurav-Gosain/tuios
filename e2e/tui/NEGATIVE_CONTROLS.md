@@ -36,6 +36,25 @@ The frames are `rex-backend-before`, `rex-backend-after-stop` and
 with `rex` on the PATH:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRexBackendBlocks$' -v .`.
 
+## A click in the Rex rail-view shows the pane
+
+`tuios_rail_view` opens `tuios rail-view` in a narrow Rex split.
+`TestRexRailView` (`rex_rail_view_test.go`) sends Rex mouse clicks to the
+agent rows of that block. A click on a pane that no block shows must open it
+in a new block beside the others, and leave the rail its width. A click on a
+pane that a block shows must focus that block and open none.
+
+Run on 2026-12-03 on Linux, against a real Rex server:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `railView.click` finds no row (`ok = false` after `paneAt`) | `TestRexRailView` | `a click on side/bee shows its pane in a new block` | caught |
+
+Five runs in a row passed. The frames are `rex-rail-view` and
+`rex-rail-view-after` under `TUIOS_E2E_FRAMES`. Repeat from `e2e/tui` with
+`rex` on the PATH:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRexRailView$' -v .`.
+
 ## The mailbox thread view cannot copy, select or grow
 
 The thread view had no copy key (#2665), a press on the text dragged the

@@ -317,7 +317,7 @@ clients = {
 tuios.setup{ bin = "/opt/bin/tuios", keys = { tuios_prefix_inbox = "cmd+shift+a", tuios_mail = "cmd+shift+m" } }
 argv_is(execs[1], { "/opt/bin/tuios", "actions", "--json" }, "setup asks tuios for its actions")
 argv_is(order, { "tuios_new_window", "tuios_prefix_inbox", "tuios_prefix_mail", "tuios_prefix_next_attention", "tuios_goto_picker",
-  "tuios_prefix_selection", "tuios_start_agent", "tuios_switch_session", "tuios_open_pane", "tuios_mirror_session", "tuios_answer", "tuios_rail", "tuios_check" }, "one action per entry, in its order, once, without new_agent or a bad name")
+  "tuios_prefix_selection", "tuios_start_agent", "tuios_switch_session", "tuios_open_pane", "tuios_mirror_session", "tuios_answer", "tuios_rail", "tuios_rail_view", "tuios_check" }, "one action per entry, in its order, once, without new_agent or a bad name")
 check(actions.tuios_prefix_inbox.title == "tuios: Agents: What Needs You", "title in Rex's style: " .. tostring(actions.tuios_prefix_inbox.title))
 check(actions.tuios_goto_picker.title == "tuios: Go To: An Agent, Session, Workspace or Pane", "go-to title: " .. tostring(actions.tuios_goto_picker.title))
 check(actions.tuios_new_window.description == "desc of new_window" and actions.tuios_new_window.category == "tuios", "description and category")
@@ -371,7 +371,7 @@ start_fail = false
 local c = actions.tuios_check.run(ctx, {})
 check(c.tuios == "/opt/bin/tuios" and c.version == "tuios version 9.9.9" and c.session == "work", "tuios_check reports the program, version and session")
 check(c.agent == "claude" and c.agent_installed == true, "tuios_check says the default agent is found")
-check(c.actions == 14 and c.actions_current == true and c.actions_note == nil, "tuios_check says Rex has the list tuios gives: " .. tostring(c.actions))
+check(c.actions == 15 and c.actions_current == true and c.actions_note == nil, "tuios_check says Rex has the list tuios gives: " .. tostring(c.actions))
 list_tbl.actions[#list_tbl.actions + 1] = row("layout_off", "Layout: off", "Layout")
 c = actions.tuios_check.run(ctx, {})
 check(c.actions_current == false, "tuios_check sees a list that changed since Rex loaded it")
@@ -390,7 +390,7 @@ c = actions.tuios_check.run(ctx, {})
 check(tostring(c.keys_note):find("tuios_nope", 1, true), "tuios_check names the unbound key: " .. tostring(c.keys_note))
 
 -- Each way the list can fail: no error, the fallback, and a note.
-local fallback = { "tuios_goto_picker", "tuios_prefix_inbox", "tuios_prefix_mail", "tuios_prefix_next_attention", "tuios_start_agent", "tuios_switch_session", "tuios_open_pane", "tuios_mirror_session", "tuios_answer", "tuios_rail", "tuios_check" }
+local fallback = { "tuios_goto_picker", "tuios_prefix_inbox", "tuios_prefix_mail", "tuios_prefix_next_attention", "tuios_start_agent", "tuios_switch_session", "tuios_open_pane", "tuios_mirror_session", "tuios_answer", "tuios_rail", "tuios_rail_view", "tuios_check" }
 for _, case in ipairs({
   { mode = "old", note = "older than this tuios.lua" },
   { mode = "garbage", note = "gave no list" },

@@ -64,7 +64,7 @@ pane is left out, since Rex runs it on the focused pane. When tuios cannot
 read `config.toml`, Rex still gets the built-in actions and `tuios_check`
 says why. Run `rex config reload` after you add an action.
 
-Four more are written in `tuios.lua`:
+These are written in `tuios.lua`:
 
 | Action | Palette title | What it does |
 | --- | --- | --- |
@@ -73,6 +73,8 @@ Four more are written in `tuios.lua`:
 | `tuios_open_pane` | tuios: Show a Pane Here | Lists the tuios panes on this machine, and shows the one you pick in a new Rex split, with `tuios pane-view`. See "Show tuios panes in Rex" |
 | `tuios_mirror_session` | tuios: Mirror a Session | Opens a new Rex window with one split for each pane of a tuios session, each shown with `tuios pane-view` |
 | `tuios_answer` | tuios: Answer an Agent | Lists the agents that wait on an approval or a question, shows the answers of the one you pick, and sends the answer you pick. See "Answer an agent" |
+| `tuios_rail` | tuios: Agents and Panes | Lists the agents and the panes of this machine. Rex focuses the block that shows the one you pick, or shows it in a new split. See "See every agent and pane" |
+| `tuios_rail_view` | tuios: Show the Rail | Shows the tuios rail in a narrow split on the left. A click on a row shows that pane in Rex. See "See every agent and pane" |
 | `tuios_check` | tuios: Check the Rex Integration | Says which tuios the actions run, its version, the focused pane's session, whether the default agent is found, and whether Rex has the actions this tuios lists |
 
 ### Start an agent
@@ -211,6 +213,21 @@ a new split beside the focused block.
 rex do tuios_rail
 rex do tuios_rail session=work window=build
 ```
+
+`tuios_rail_view` keeps the tuios rail open in a narrow split on the left
+of the window. The split runs `tuios rail-view`. It shows the sessions,
+panes and agents as the tuios rail does. Click a pane, an agent or a session
+to show that pane in Rex, as `tuios_rail` does. A new split opens beside
+the other blocks, so the rail stays narrow. When the window already has the
+rail, `tuios_rail_view` focuses it.
+
+```sh
+rex do tuios_rail_view
+rex do tuios_rail_view ratio=0.25
+```
+
+`ratio` is the part of the window width that the rail gets. The default is
+0.2.
 
 ### When tuios is updated
 

@@ -6,7 +6,6 @@ import (
 	"context"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"syscall"
 	"time"
@@ -43,23 +42,6 @@ func (v *paneView) blockClosedOnPurpose(sig os.Signal) bool {
 	}
 	time.Sleep(300 * time.Millisecond)
 	return rexAnswers(v.rex)
-}
-
-func rexProgram(e rexEnv) string {
-	if e.bin != "" {
-		if p := filepath.Join(e.bin, "rex"); fileIsExec(p) {
-			return p
-		}
-	}
-	if p, err := exec.LookPath("rex"); err == nil {
-		return p
-	}
-	return ""
-}
-
-func fileIsExec(p string) bool {
-	st, err := os.Stat(p)
-	return err == nil && !st.IsDir() && st.Mode()&0o111 != 0
 }
 
 func rexCall(e rexEnv, method, args string) ([]byte, bool) {

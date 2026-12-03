@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -188,4 +190,21 @@ func (v *paneView) settledSize() (int, int) {
 		}
 	}
 	return cols, rows
+}
+
+func rexProgram(e rexEnv) string {
+	if e.bin != "" {
+		if p := filepath.Join(e.bin, "rex"); fileIsExec(p) {
+			return p
+		}
+	}
+	if p, err := exec.LookPath("rex"); err == nil {
+		return p
+	}
+	return ""
+}
+
+func fileIsExec(p string) bool {
+	st, err := os.Stat(p)
+	return err == nil && !st.IsDir() && st.Mode()&0o111 != 0
 }

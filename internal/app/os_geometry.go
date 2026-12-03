@@ -290,6 +290,9 @@ func (m *OS) GetRenderWidth() int {
 // to nothing. If the floor would be violated it steps down to a narrower variant
 // first, then hides.
 func (m *OS) GetSidebarWidth() int {
+	if f := m.railStandalone; f != nil {
+		return f.width
+	}
 	if m.sidebarDrawing {
 		return m.sidebarDrawingWidth
 	}

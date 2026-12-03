@@ -1328,14 +1328,100 @@ local function rail(ctx, args)
     end
     return { session = session, window = window, block_id = at.block_id, focused = true }
   end
+  local anchor = filled(ctx.block_id) and ctx.block_id or nil
+  local main = anchor and M.beside_rail(ctx.session_id, anchor)
   local r, err = rex.session.new_split{
-    anchor_id = filled(ctx.block_id) and ctx.block_id or nil, direction = "horizontal", side = "after", focus = true,
+    anchor_id = main or anchor, direction = "horizontal", side = "after", focus = true,
     layout = pane_block(session, window),
   }
   if r == nil then
     error("Rex could not open a split: " .. tostring(err), 0)
   end
   return { session = session, window = window, block_ids = r.block_ids }
+end
+
+M.rail_label = "tuios rail"
+
+-- tiled_layout is the layout of the tiled layer of the window that holds
+-- block_id, or of the active window when block_id is nil.
+local function tiled_layout(session_id, block_id)
+  local view = rex.call("session.view", { session_id = session_id })
+  if type(view) ~= "table" or type(view.windows) ~= "table" then
+    return nil
+  end
+  local function holds(node)
+    if type(node) ~= "table" then
+      return false
+    end
+    if node.block_id == block_id then
+      return true
+    end
+    return type(node.split) == "table" and (holds(node.split.before) or holds(node.split.after))
+  end
+  for _, w in ipairs(view.windows) do
+    for _, layer in ipairs(type(w.layers) == "table" and w.layers or {}) do
+      if layer.kind == "tiled" and type(layer.layout) == "table" then
+        if (block_id ~= nil and holds(layer.layout)) or (block_id == nil and w.window_id == view.active_window_id) then
+          return layer.layout
+        end
+      end
+    end
+  end
+  return nil
+end
+
+local function node_id(node)
+  if type(node.split) == "table" then
+    return node.split.split_id
+  end
+  return node.block_id
+end
+
+-- M.beside_rail is the split or block beside the tuios rail-view block
+-- block_id, so a pane the rail-view opens goes beside the other blocks and
+-- leaves the rail narrow. It is nil when block_id is no rail-view block.
+function M.beside_rail(session_id, block_id)
+  local root = tiled_layout(session_id, block_id)
+  if type(root) ~= "table" or type(root.split) ~= "table" then
+    return nil
+  end
+  local s = root.split
+  if s.direction == "horizontal" and type(s.before) == "table" and s.before.block_id == block_id and type(s.after) == "table" then
+    return node_id(s.after)
+  end
+  return nil
+end
+
+-- rail_view is tuios_rail_view: show tuios rail-view in a narrow split on the
+-- left of the window, or focus the rail-view block that is there.
+local function rail_view(ctx, args)
+  args = args or {}
+  local blocks = rex.call("session.list_blocks", { session_id = ctx.session_id })
+  for _, b in ipairs(type(blocks) == "table" and type(blocks.blocks) == "table" and blocks.blocks or {}) do
+    if type(b) == "table" and b.label == M.rail_label and b.placement == "placed" then
+      local r, err = rex.session.focus_block{ session_id = ctx.session_id, block_id = b.block_id }
+      if r == nil then
+        error("Rex could not focus the block: " .. tostring(err), 0)
+      end
+      return { block_id = b.block_id, focused = true }
+    end
+  end
+  local root = tiled_layout(ctx.session_id, filled(ctx.block_id) and ctx.block_id or nil)
+  local ratio = tonumber(args.ratio) or 0.2
+  if ratio <= 0 or ratio >= 1 then
+    error("ratio must be more than 0 and less than 1.", 0)
+  end
+  local r, err = rex.session.new_split{
+    anchor_id = root and node_id(root) or nil, direction = "horizontal", side = "before", ratio = ratio, focus = false,
+    layout = rex.layout.block{
+      flavor = "com.superlogical.terminal.shell", label = M.rail_label,
+      options = { command = { M.program(), "rail-view" } },
+    },
+  }
+  if r == nil then
+    error("Rex could not open a split: " .. tostring(err), 0)
+  end
+  return { block_ids = r.block_ids }
 end
 
 -- reopen is tuios_reopen: pick a pane of the backend session and show it in
@@ -1604,6 +1690,19 @@ function M.actions(list)
       },
     },
     run = rail,
+  }
+  out[#out + 1] = {
+    name = "tuios_rail_view",
+    title = "tuios: Show the Rail",
+    description = "Show the tuios rail in a narrow split on the left. A click on a pane or an agent shows it in Rex.",
+    keywords = "tuios rail sidebar agents panes sessions split",
+    args = {
+      type = "object",
+      properties = {
+        ratio = { type = "number", description = "The part of the window width that the rail gets. The default is 0.2." },
+      },
+    },
+    run = rail_view,
   }
   out[#out + 1] = {
     name = "tuios_check",

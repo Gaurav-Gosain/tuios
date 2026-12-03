@@ -913,17 +913,15 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 	if w <= 0 {
 		return nil, 0
 	}
-	height := m.ViewUsableHeight()
+	geo := m.railPanelGeometry(w)
+	height := geo.height
 	if height <= 0 {
 		return nil, 0
 	}
 
-	topMargin := m.viewReserve().Top
-	side := m.legacySidebarEdge()
-	if m.sidebarDrawing {
-		side = m.sidebarDrawingEdge
-	}
-	sidebarX := sidebarEdgeX(side, w, m.GetRenderWidth())
+	topMargin := geo.top
+	side := geo.side
+	sidebarX := geo.x
 	edgeLeft := side == sidebarLeft
 	contentX0 := sidebarX
 	if !edgeLeft {
@@ -936,6 +934,9 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 	edge := sidebarEdgeRule(&m.Settings, m.railRule())
 	if m.sidebarRailFocused() || !m.sidebarDrawing && m.RailPaneFocused() {
 		edge = lipgloss.NewStyle().Foreground(pal.Accent).Render(m.Settings.GetWindowBorderLeft())
+	}
+	if m.railStandalone != nil {
+		edge = " "
 	}
 
 	lines := make([]string, 0, height)
@@ -2074,7 +2075,7 @@ func (m *OS) sidebarFooter(variant, cw int, pal overlay.Palette,
 	hoverLine, hoverX int, isCursor func(sidebarRowKind) bool,
 ) ([]string, []sidebarFooterZone) {
 	stepGlyph, canStep := m.sidebarCollapseGlyph(variant)
-	if !canStep {
+	if !canStep || m.railStandalone != nil {
 		return nil, nil
 	}
 

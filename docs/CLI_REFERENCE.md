@@ -4463,6 +4463,39 @@ tuios pane-view -s work -w build --size pane
 tuios pane-view --new --cwd ~/src/app
 ```
 
+### `tuios rail-view`
+
+Show the tuios rail alone in this terminal.
+
+**Usage:**
+```bash
+tuios rail-view
+```
+
+The rail shows the sessions, panes and agents of the tuios daemon on this
+machine, with their state. It draws as it does in tuios, at the full size of
+this terminal.
+
+`rail-view` does not attach. It is no client of any session, so the size of
+each pane does not change.
+
+In a Rex block, a click on a pane, an agent or a session shows that pane in
+Rex. A click on a session shows its first pane that waits for you, else its
+first pane. Rex focuses the block that shows the pane, or opens the pane in a
+new split. This needs the tuios integration for Rex. Outside Rex, a click
+does nothing. See [REX.md](REX.md), "See every agent and pane".
+
+Press q or Ctrl-C to quit.
+
+**Examples:**
+```bash
+# Show the rail in a narrow Rex split
+rex do tuios_rail_view
+
+# Show the rail in this terminal
+tuios rail-view
+```
+
 ### `tuios list-windows`
 
 List all windows in a TUIOS session.
