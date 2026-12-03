@@ -298,6 +298,22 @@ func daWait(t *testing.T, base, sess, what string, ok func(daState) bool) daStat
 	}
 }
 
+func requireTiledToTheEdges(t *testing.T, term *tuitest.Terminal, what string) {
+	t.Helper()
+	waitUntil(t, what+": the tiled panes reach both sides of the screen on every row", 5*time.Second, func() (bool, string) {
+		s := term.Screen()
+		cols, rows := s.Size()
+		for r := range max(0, rows-3) {
+			for _, c := range []int{0, cols - 1} {
+				if ru := s.Cell(c, r).Rune; ru < 0x2500 || ru > 0x257f {
+					return false, fmt.Sprintf("row %d column %d has no pane border\n%s", r, c, term.Snapshot())
+				}
+			}
+		}
+		return true, ""
+	})
+}
+
 func (s daState) minimized() int {
 	n := 0
 	for _, w := range s.Windows {
@@ -317,6 +333,9 @@ func (s daState) minimized() int {
 //     the daemon's state for the value it set.
 //   - The peer's later push could undo it after the check: requireOneLayout
 //     makes both clients push, and the state is read again after.
+//   - Both clients could keep the minimized pane's slot as a blank gap and
+//     still draw the same screen: each client's panes must reach both sides
+//     of the screen on every row.
 func TestDaemonActionFromAKeyReachesThePeer(t *testing.T) {
 	const name = "da-t2"
 	base, a, b := daSession(t, name, 3)
@@ -327,6 +346,8 @@ func TestDaemonActionFromAKeyReachesThePeer(t *testing.T) {
 		t.Fatal(err)
 	}
 	daWait(t, base, name, "minimize_window from the first client", func(s daState) bool { return s.minimized() == 1 })
+	requireTiledToTheEdges(t, a, "the first client after minimize_window")
+	requireTiledToTheEdges(t, b, "the second client after minimize_window")
 	requireSameScreens(t, a, b, "after minimize_window")
 	if err := a.SendKeys("M"); err != nil {
 		t.Fatal(err)
@@ -368,6 +389,9 @@ func TestDaemonActionFromAKeyReachesThePeer(t *testing.T) {
 //     goroutines at once, and every one must minimize two.
 //   - A press could be lost and a later one make the count up: the count is
 //     checked after every round, not only at the end.
+//   - Both clients could keep a minimized pane's slot as a blank gap and
+//     still draw the same screen: each client's panes must reach both sides
+//     of the screen on every row.
 func TestDaemonActionsFromTwoClientsAtOnce(t *testing.T) {
 	const name = "da-t3"
 	base, a, b := daSession(t, name, 4)
@@ -379,6 +403,8 @@ func TestDaemonActionsFromTwoClientsAtOnce(t *testing.T) {
 		if s = daRead(t, base, name); s.minimized() != 2 {
 			t.Fatalf("round %d: %d panes minimized after two presses at once, want 2: %+v", round, s.minimized(), s.Windows)
 		}
+		requireTiledToTheEdges(t, a, fmt.Sprintf("round %d minimized, the first client", round))
+		requireTiledToTheEdges(t, b, fmt.Sprintf("round %d minimized, the second client", round))
 		requireSameScreens(t, a, b, fmt.Sprintf("round %d minimized", round))
 		together(t, a, "M", b, "M")
 		daWait(t, base, name, fmt.Sprintf("round %d: restore_all", round), func(s daState) bool { return s.minimized() == 0 })

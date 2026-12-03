@@ -452,7 +452,8 @@ func (m *OS) ApplyStateSyncFrom(state *session.SessionState, sourceID string) er
 	var created []*terminal.Window
 	var floated, unfloated []*terminal.Window
 	var unzoomed []*terminal.Window
-	var minimized, restored bool
+	var minimized, restored, shownChanged bool
+	shownWorkspace := clampWorkspace(state.CurrentWorkspace)
 
 	for _, ws := range state.Windows {
 		if existingWindow, exists := existingByID[ws.ID]; exists {
@@ -461,6 +462,9 @@ func (m *OS) ApplyStateSyncFrom(state *session.SessionState, sourceID string) er
 			wasMinimized := existingWindow.Minimized
 			m.updateWindowFromState(existingWindow, &ws)
 			if wasMinimized != existingWindow.Minimized {
+				if existingWindow.Workspace == shownWorkspace {
+					shownChanged = true
+				}
 				if existingWindow.Minimized {
 					minimized = true
 				} else {
@@ -720,7 +724,7 @@ func (m *OS) ApplyStateSyncFrom(state *session.SessionState, sourceID string) er
 			m.settleBorderMode(m.CurrentWorkspace)
 		}
 		if m.AutoTiling && len(m.Windows) > 0 && len(created) == 0 && len(removed) == 0 {
-			retile := geometryChanged || workspaceRetile || zoomRetile || treeRetile || masterRetile || sidebarRetile
+			retile := geometryChanged || workspaceRetile || zoomRetile || treeRetile || masterRetile || sidebarRetile || shownChanged
 			staleRects = !retile && (m.tiledLayoutStale() || (treeOps && m.bspRectsOffTree()))
 			if retile || staleRects {
 				m.TileAllWindows()

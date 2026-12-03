@@ -21333,3 +21333,24 @@ Run on 2026-12-02 on Linux (go1.27.4-X:nodwarf5), real backend, on this branch o
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestNewAgentSheetStartsInAChosenFolder$' .
 ```
+
+## A pane minimized by a push leaves no gap
+
+When a state push minimizes a pane on the shown workspace, the client must tile
+again. A pane whose slot was inside the layout left a blank gap on every client.
+`TestDaemonActionFromAKeyReachesThePeer` and
+`TestDaemonActionsFromTwoClientsAtOnce` (`multiclient_daemon_actions_test.go`)
+check that each client's panes reach both sides of the screen on every row
+after the minimize.
+
+Run on 2026-12-03 on Linux (go1.27.4-X:nodwarf5), real backend, on this branch over main at db74dbc34.
+
+| Control | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| Main, no fix, 3 runs | `TestDaemonActionFromAKeyReachesThePeer` | "row 19 column 119 has no pane border", 3 of 3 runs | **caught** |
+| Main, no fix, 3 runs | `TestDaemonActionsFromTwoClientsAtOnce` | "round 1 minimized, the first client ... row 19 column 0 has no pane border", 3 of 3 runs | **caught** |
+| This change, 10 runs, 3 busy loops at nice 19 | both tests | 20 of 20 runs pass | fixed |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=10 -v -run '^(TestDaemonActionFromAKeyReachesThePeer|TestDaemonActionsFromTwoClientsAtOnce)$' .
+```
