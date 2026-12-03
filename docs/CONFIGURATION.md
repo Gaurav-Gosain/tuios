@@ -3596,13 +3596,13 @@ the width, and the view keeps it; a double click on the edge gives it back to
 | Value | What the view shows |
 |---|---|
 | `column` | The list column, for any number of agents |
-| `strip` | A strip of chips above the focus, when the chips fit on one row |
+| `strip` | A strip of chips above the focus. When the chips do not fit on one row, the strip shows the chips near the cursor and a count of the others |
 | `auto` | The strip for two agents or fewer, and the column for more |
 
-The view shows the column for a folded group, the task board, a filter and a
-search. On a screen narrower than 80 columns the list fills the screen, and
-`l` opens the focus. `\` in the view switches between the column and the
-strip. tuios keeps that choice in `sidebar.json` in its state folder. The
+The task board has no strip. In `auto`, the view also shows the column for a
+folded group, a filter and a search. On a screen narrower than 80 columns the list fills the screen, and
+`l` opens the focus. `\` in the view hides the column and shows the strip.
+Press `\` again to show the column. tuios keeps that choice in `sidebar.json` in its state folder. The
 choice wins over `view_list`. The settings page has this option on the
 Behavior tab, as "Agent list".
 

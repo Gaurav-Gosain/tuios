@@ -7,6 +7,27 @@ below. Two of them are **not** caught here; that is written down rather than
 papered over, because a suite whose real coverage is unknown is worse than no
 suite.
 
+## The `\` key hides the list column of the agents view
+
+`\` in the agents view must hide the list column and show the strip. The
+strip was refused when its chips did not fit on one row, and for a folded
+group, a filter or a search. Then `\` saved the strip as the choice and the
+screen did not change. `TestCockpitStripKeyHidesList`
+(`cockpit_strip_key_test.go`) opens the view on six agents with long names at
+200x50. It presses `\` and checks for the strip with a count of the hidden
+chips. It presses `\` again for the column, folds a group, and presses `\`
+once more for the strip.
+
+Run on 2026-12-03 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `render_cockpit.go` from main: the strip is refused when its chips do not fit | `TestCockpitStripKeyHidesList` | `\ did not hide the list column of six agents whose chips do not fit` | caught |
+
+The frames are `strip-key-column`, `strip-key-strip` and
+`strip-key-folded` under `TUIOS_E2E_FRAMES`. Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestCockpitStripKeyHidesList$' -v .`.
+
 ## Rex backend blocks keep their panes
 
 With `setup{ backend = true }`, a Rex split is a tuios pane that Rex shows

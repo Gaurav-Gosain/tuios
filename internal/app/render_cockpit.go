@@ -379,12 +379,11 @@ func (m *OS) drawCockpit(c *ckCanvas, l ckLook, top int, now time.Time) {
 	}
 
 	fleetW := m.cockpitFleetWidth(c.w)
-	strip := c.w >= ckOneColumn && !folded && !ck.board && !ck.needsOnly && ck.chip == 0 && st.Filter == "" && st.Select == "" && st.agents.query == ""
+	strip := c.w >= ckOneColumn && !ck.board && agents > 0
 	switch m.ckListMode() {
 	case config.AgentsViewListStrip:
-		strip = strip && m.ckStripWidth(l) <= c.w-4
 	case config.AgentsViewListAuto:
-		strip = strip && agents <= 2
+		strip = strip && agents <= 2 && !folded && !ck.needsOnly && ck.chip == 0 && st.Filter == "" && st.Select == "" && st.agents.query == ""
 	default:
 		strip = false
 	}
@@ -1643,16 +1642,71 @@ func (m *OS) ckHasLine2(r ckRow, e sidebarAgentEntry) bool {
 	return m.ckBranch(e) != "" || e.PR != "" || e.Message != "" || (r.hasItem && r.item.Summary != "")
 }
 
+type ckStripItem struct {
+	r         ckRow
+	chip, art []ckSeg
+	w         int
+}
+
+func ckStripSpan(widths []int, cur, room int) (from, to int) {
+	if len(widths) == 0 {
+		return 0, 0
+	}
+	more := func(n int) int {
+		if n == 0 {
+			return 0
+		}
+		return len(strconv.Itoa(n)) + 5
+	}
+	fits := func(from, to int) bool {
+		w := 0
+		for _, cw := range widths[from:to] {
+			w += cw + 2
+		}
+		return w-2+more(from)+more(len(widths)-to) <= room
+	}
+	from, to = cur, cur+1
+	for {
+		switch {
+		case to < len(widths) && fits(from, to+1):
+			to++
+		case from > 0 && fits(from-1, to):
+			from--
+		default:
+			return from, to
+		}
+	}
+}
+
 func (m *OS) drawCockpitStrip(c *ckCanvas, l ckLook, y, top int) int {
 	ck := &m.Inbox.ck
 	pal := l.pal
 	sel, _ := m.cockpitSelected()
-	x := 2
+	var items []ckStripItem
+	var widths []int
+	cur := 0
 	for _, r := range ck.rows {
 		if !r.selectable() {
 			continue
 		}
 		chip, art := m.ckStripChip(l, r, r.key == sel.key)
+		w := ckWidth(chip...)
+		if art != nil {
+			w += 1 + ckWidth(art...)
+		}
+		if r.key == sel.key {
+			cur = len(items)
+		}
+		items = append(items, ckStripItem{r: r, chip: chip, art: art, w: w})
+		widths = append(widths, w)
+	}
+	from, to := ckStripSpan(widths, cur, c.w-4)
+	x := 2
+	if from > 0 {
+		x = c.text(x, y, 0, ckSeg{t: overlay.ArrowLeft() + " +" + strconv.Itoa(from), fg: pal.FgDim}) + 2
+	}
+	for _, it := range items[from:to] {
+		r, chip, art := it.r, it.chip, it.art
 		x0 := x
 		x = c.text(x, y, 0, chip...)
 		c.mark(pal, x0, y, x-x0, 1, overlay.RowState{Cursor: r.key == sel.key, Focused: true})
@@ -1663,6 +1717,9 @@ func (m *OS) drawCockpitStrip(c *ckCanvas, l ckLook, y, top int) int {
 			ck.hits = append([]ckHit{{x0: cx, y0: top + y, x1: x, y1: top + y + 1, kind: ckHitAction, action: "artrow:" + r.key}}, ck.hits...)
 		}
 		x += 2
+	}
+	if n := len(items) - to; n > 0 {
+		c.text(x, y, 0, ckSeg{t: "+" + strconv.Itoa(n) + " " + overlay.ArrowRight(), fg: pal.FgDim})
 	}
 	return y + 1
 }
@@ -1691,21 +1748,6 @@ func (m *OS) ckStripChip(l ckLook, r ckRow, cursor bool) (chip, art []ckSeg) {
 		art = []ckSeg{{t: l.g(ckGlyphNeeds) + " " + ckArtChip, fg: pal.Attention, attrs: ckBold}}
 	}
 	return chip, art
-}
-
-func (m *OS) ckStripWidth(l ckLook) int {
-	w := 0
-	for _, r := range m.Inbox.ck.rows {
-		if !r.selectable() {
-			continue
-		}
-		chip, art := m.ckStripChip(l, r, false)
-		w += ckWidth(chip...) + 2
-		if art != nil {
-			w += 1 + ckWidth(art...)
-		}
-	}
-	return max(w-2, 0)
 }
 
 func (m *OS) cockpitEmptyLines(rows []ckRow) []string {
