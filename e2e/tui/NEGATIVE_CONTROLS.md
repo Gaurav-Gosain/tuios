@@ -21362,7 +21362,7 @@ Run on 2026-12-03 on Linux (go1.27.4-X:nodwarf5), real backend, on this branch o
 | Control | How | Failure | Verdict |
 | --- | --- | --- | --- |
 | Ctrl+B i ignores the focused pane | `handlePrefixInbox` calls `OpenInbox("")` | "with the pane of bravo focused, ctrl+b i did not open the agents view on bravo (cursor \"▌ ●  alpha ...\")" | **caught** |
-| The folded group opens, the cursor stays | `OpenInboxOnFocused` does not set the cursor again after `ckOpenGroupOf` | "with the group of bravo folded, ctrl+b i did not open the agents view on bravo" | **caught** |
+| The folded group opens, the cursor stays | `cockpitFocusAgent` does not set the cursor again after `ckOpenGroupOf` | "with the group of bravo folded, ctrl+b i did not open the agents view on bravo" | **caught** |
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestInboxOpensOnTheFocusedAgent$' .

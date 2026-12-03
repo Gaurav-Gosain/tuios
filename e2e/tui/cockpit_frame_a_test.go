@@ -470,11 +470,8 @@ func TestCockpitFanCompare(t *testing.T) {
 	}, uiTimeout); err != nil {
 		t.Fatalf("the cockpit did not open again: %v\n%s", err, term.Snapshot())
 	}
-	_ = term.WaitStable(uiTimeout)
-	row, col = findText(t, term, "cache-2")
-	mouseClick(t, term, col, row, tuitest.MouseLeft, 0)
-	if err := term.WaitFor(func(s tuitest.Screen) bool { return strings.Contains(s.Text(), "c compare") }, uiTimeout); err != nil {
-		t.Fatalf("B's row does not offer c again: %v\n%s", err, term.Snapshot())
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return containsAll(s.Text(), "c compare", "Reply to cache-2") }, uiTimeout); err != nil {
+		t.Fatalf("ASSERTION: the view did not open again on B's row, the agent of the focused pane, with c to compare: %v\n%s", err, term.Snapshot())
 	}
 	if err := term.SendKeys("c"); err != nil {
 		t.Fatal(err)

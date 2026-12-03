@@ -64,6 +64,9 @@ func TestCockpitCardShowsItsPanesBranch(t *testing.T) {
 		t.Fatalf("client never attached: %v\n%s", err, term.Snapshot())
 	}
 	windowManagementMode(t, term)
+	if out, err := tuiosCLI(t, base, "focus-window", "-s", "crew", "api-auth"); err != nil {
+		t.Fatalf("focus api-auth: %v\n%s", err, out)
+	}
 	sendKeys(t, term, tuitest.Ctrl('b'), "i")
 	headerBranch := func(s tuitest.Screen, name string) string {
 		_, rows := s.Size()

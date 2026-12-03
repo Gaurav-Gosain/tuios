@@ -1111,6 +1111,19 @@ func (m *OS) syncInboxSelectedID() {
 
 // OpenInbox shows the Inbox, narrowed to one kind or to none.
 func (m *OS) OpenInbox(filter string) {
+	m.openInbox(filter, "")
+}
+
+// OpenInboxOnFocused shows the Inbox with the cursor on the agent of the
+// focused pane: on its attention item if it has one, else on its agent row.
+// A folded group that holds the row opens. When the focused pane runs no
+// agent, it opens as OpenInbox does. A popup the Inbox takes in still puts
+// the cursor on the agent that asks.
+func (m *OS) OpenInboxOnFocused() {
+	m.openInbox("", m.focusedAgentKey())
+}
+
+func (m *OS) openInbox(filter, focus string) {
 	if m.refuseAgentsOff() {
 		return
 	}
@@ -1138,22 +1151,16 @@ func (m *OS) OpenInbox(filter string) {
 	m.cockpitRows()
 	m.cockpitClamp()
 	m.cockpitSync()
+	if focus != "" && st.ck.akey != focus {
+		m.cockpitFocusAgent(focus)
+	}
 	if filter == "" {
 		m.cockpitAdoptFloating()
 	}
 }
 
-// OpenInboxOnFocused shows the Inbox with the cursor on the agent of the
-// focused pane: on its attention item if it has one, else on its agent row.
-// A folded group that holds the row opens. When the focused pane runs no
-// agent, it opens as OpenInbox does.
-func (m *OS) OpenInboxOnFocused() {
-	key := m.focusedAgentKey()
-	m.OpenInbox("")
+func (m *OS) cockpitFocusAgent(key string) {
 	ck := &m.Inbox.ck
-	if !m.ShowInbox || key == "" || ck.akey == key {
-		return
-	}
 	ck.key, ck.akey, ck.scroll, ck.follow = "", key, 0, true
 	m.cockpitTouchRows()
 	if !ck.board && m.ckOpenGroupOf(key) {
