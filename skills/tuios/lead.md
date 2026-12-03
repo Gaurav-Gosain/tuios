@@ -18,6 +18,9 @@ and messages to many workers in tuios.
    `restart-server` or `kill-session` on it, and do not start a desktop
    program from a test. Try things on a daemon of your own (see Clean up).
 4. Close only the panes that you opened.
+5. Close a worker as soon as its work is in. A finished worker still holds
+   memory. Do not keep it open for a task that may come later. Start a new
+   worker for new work.
 
 ## Start a worker, and keep its id
 
@@ -261,6 +264,25 @@ Close each worker when its work is in and its mail is read:
 tuios read-agent-messages -s crew-api -w api-docs --peek
 tuios close-window -s crew-api api-docs
 ```
+
+Before you close it, remove what the worker made for its task:
+
+- the worktrees and checkouts, after its change lands
+- its branches, by exact name
+- the scratch daemons it started (`tuios --server NAME kill-server`)
+- the processes it started, by exact pid
+- its scratch files and build output
+
+Check the crew often. List the panes of each crew session, and close each pane
+whose agent state is `done` and whose work you have:
+
+```sh
+tuios list-agents -s crew-api
+```
+
+When the machine is low on memory, close the finished workers first. Then tell
+the person which processes use the most memory. Do not stop a process that you
+did not start.
 
 Try tuios itself on a daemon of your own, never on the person's. A named
 server has its own socket and sessions, and stops on its own:
