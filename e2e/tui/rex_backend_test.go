@@ -423,10 +423,12 @@ func TestRexBackendBlocks(t *testing.T) {
 		out, _ := rex.try("api", "call", "target.resolve", `{"kinds":["session"],"queries":["`+block+`"]}`)
 		return out
 	}, func(s string) bool { return strings.Contains(s, "not_found") })
-	time.Sleep(time.Second) //tuios:allow-sleep a kept pane must still be there after pane-view has gone
-	if !backendPanes(t, base)[pane] {
-		t.Errorf("ASSERTION: tuios_detach_block ended the pane")
-	}
+	stayTrue(t, "the pane kept after tuios_detach_block", time.Second, func() (bool, string) {
+		if backendPanes(t, base)[pane] {
+			return true, "running"
+		}
+		return false, "tuios_detach_block ended the pane"
+	})
 
 	var sess struct {
 		Results []struct {
@@ -455,8 +457,8 @@ func TestRexBackendBlocks(t *testing.T) {
 		t.Errorf("ASSERTION: without backend, tuios_split exists: %s", out)
 	}
 	plain.run("split", "-s", "plain")
-	time.Sleep(2 * time.Second) //tuios:allow-sleep a plain Rex split must not make a pane in that time
-	if after := backendPanes(t, base); len(after) != len(before) {
-		t.Errorf("ASSERTION: without backend, a Rex split made a tuios pane: %d, then %d", len(before), len(after))
-	}
+	stayTrue(t, "no tuios pane for a plain Rex split", 2*time.Second, func() (bool, string) {
+		after := backendPanes(t, base)
+		return len(after) == len(before), fmt.Sprintf("without backend, a Rex split made a tuios pane: %d, then %d", len(before), len(after))
+	})
 }
