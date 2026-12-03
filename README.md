@@ -13,7 +13,14 @@
   <br>
   <a title="This tool is Tool of The Week on Terminal Trove, The $HOME of all things in the terminal" href="https://terminaltrove.com/"><img src="https://cdn.terminaltrove.com/media/badges/tool_of_the_week/png/terminal_trove_tool_of_the_week_green_on_dark_grey_bg.png" alt="Terminal Trove Tool of The Week" style="width: 250px;" /></a>
   <a href="https://trendshift.io/repositories/19270" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/19270" alt="Gaurav-Gosain/tuios on Trendshift" width="250" height="55"/></a>
-  <p><sub>tuios is free and built by one person. <a href="https://ko-fi.com/gauravgosain">Support it on Ko-fi</a>.</sub></p>
+  <br>
+  <a href="https://ko-fi.com/gauravgosain">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./assets/brand/kofi-dark.svg">
+      <source media="(prefers-color-scheme: light)" srcset="./assets/brand/kofi-light.svg">
+      <img alt="tuios is free and built by one person. A coffee keeps it going. Support tuios on Ko-fi at ko-fi.com/gauravgosain." src="./assets/brand/kofi-light.svg" width="720">
+    </picture>
+  </a>
 </div>
 
 <picture>
@@ -383,13 +390,7 @@ The `justfile` holds the other dev commands, and `just` lists them. See
 
 ## Support
 
-<a href="https://ko-fi.com/gauravgosain">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./assets/brand/kofi-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="./assets/brand/kofi-light.svg">
-    <img alt="tuios is free and built by one person. A coffee keeps it going. Support tuios on Ko-fi at ko-fi.com/gauravgosain." src="./assets/brand/kofi-light.svg" width="100%">
-  </picture>
-</a>
+tuios is free and built by one person. If it helps you, you can buy Tilly a coffee on [Ko-fi](https://ko-fi.com/gauravgosain).
 
 ## Star History
 
