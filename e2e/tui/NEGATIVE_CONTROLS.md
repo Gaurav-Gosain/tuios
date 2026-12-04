@@ -21427,4 +21427,17 @@ TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestPaletteR
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestSSHWindowInAGlobalSessionRunsTheSSH$' .
+## The command line runs a tuios command
+
+`TestCommandLineRunsATuiosCommand` (`command_line_test.go`) presses Ctrl+B :, runs `new-window probe -- sh -c ...`, an unknown command, reads the history, runs `new-window shellA` from terminal mode and types into it, then runs `tuios new-window shellB` in the scratch terminal and types into shellB.
+
+Run on 2026-12-04 on Linux (go1.27.4-X:nodwarf5), real backend, on this branch over main at d612275e6.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| No prefix : | the `command_line` prefix default taken out | "command palette did not open after ctrl+b :" | **caught** |
+| Scratch gives back the old mode (main) | `syncScratchView` leaves the box without the new pane and mode | "after tuios new-window in the scratch terminal, typed text did not reach shellB" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestCommandLineRunsATuiosCommand$' .
 ```

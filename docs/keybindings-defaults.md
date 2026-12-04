@@ -482,6 +482,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `ctrl+b #` | `choose_buffer` | Choose a paste buffer to paste |
 | `ctrl+b /` | `choose_tree` | Find a pane in every session and go to it |
 | `ctrl+b x` | `close_window` | Close window |
+| `ctrl+b :` | `command_line` | Run a tuios command in this session |
 | `ctrl+b P` | `command_palette` | Open the command palette |
 | `ctrl+b Q` | `display_panes` | Label the panes and focus one by its label |
 | `ctrl+b E` | `edit_scrollback` | Open the scrollback in the editor |

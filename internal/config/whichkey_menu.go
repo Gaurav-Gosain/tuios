@@ -170,6 +170,7 @@ var leaderMenuRows = []menuRow{
 
 var leaderToolRows = []menuRow{
 	{parts: []menuPart{{"command_palette", "Command palette"}}, desc: "Command palette"},
+	{parts: []menuPart{{"command_line", "Command line"}}, desc: "Command line"},
 	{parts: []menuPart{{"reload_config", "Reload config"}}, desc: "Reload config"},
 	{parts: []menuPart{{"send_prefix", "Send the leader"}}, desc: "Send the leader"},
 	{parts: []menuPart{{"launcher", "Launcher"}}, desc: "Launcher"},

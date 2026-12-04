@@ -191,6 +191,9 @@ func (d *ActionDispatcher) registerHandlers() {
 
 	d.Register("command_palette", handleOpenCommandPalette)
 	d.Register("launcher", handleOpenLauncher)
+	d.Register("command_line", func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+		return o, o.OpenCommandLine()
+	})
 	d.Register("new_session", handleNewSession)
 	d.Register("next_session", handleNextSession)
 	d.Register("prev_session", handlePrevSession)

@@ -570,6 +570,7 @@ var actionTable = [...]ActionSpec{
 
 	{Name: "command_palette", Desc: "Open the command palette", Mobile: MobileButton{Label: "cmds", Order: 6}, Aliases: []Action{"prefix_command_palette"}},
 	{Name: "launcher", Desc: "Open the app launcher"},
+	{Name: "command_line", Desc: "Run a tuios command in this session"},
 	{Name: "new_session", Desc: "Make a session, asking which machine"},
 
 	{Name: "script_pause", Desc: "Pause or resume the playing tape", Run: RunView},

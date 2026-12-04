@@ -1646,6 +1646,10 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.ApplyNewWindowOnHost(msg)
 		return m, nil
 
+	case CommandLineRanMsg:
+		m.ApplyCommandLineRan(msg)
+		return m, nil
+
 	case PasteRefusedMsg:
 		m.ShowNotification(msg.Message, "error", m.Settings.NotificationDuration)
 		return m, listenClientEventsUntil(m.stopSignal(), m.ClientEventChan)

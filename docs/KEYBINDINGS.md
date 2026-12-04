@@ -1031,6 +1031,37 @@ The action is `toggle_scratch`, and `[scratch]` sets the size of the box. See
 [SESSIONS.md](SESSIONS.md#the-scratch-terminal). To add more scratch terminals
 on keys of their own, see [Command keys](#command-keys).
 
+A command in the scratch terminal that focuses another pane, such as
+`tuios new-window`, hides the box. The keyboard stays in terminal mode, so you
+can type in the new pane at once.
+
+## Command line
+
+`Ctrl+B :` opens the command line, as `prefix :` does in tmux. It is the
+command palette with `:` typed. Type a tuios command after the `:`, without
+`tuios`, and press `Enter`. The command runs in this session, as if you ran
+it in a shell outside every pane:
+
+```text
+:new-window mon -- htop
+:new-window logs -- tail -f /var/log/syslog
+:new-window build --workspace 2
+```
+
+- Quotes and backslashes group words as in a shell. Nothing else is expanded:
+  `$HOME`, `~` and `*` stay as you typed them.
+- A new window takes the focus, and the keyboard stays in the mode it was in.
+  Add `--no-focus` to keep the focus where it is.
+- The dock shows the first line of the output. When the command fails, the dock
+  shows the error.
+- With nothing typed after the `:`, the list shows the commands you ran, the
+  newest first. Type to filter them.
+- A command that does not end in 30 seconds is stopped.
+- The command line runs only in a session on this machine.
+
+The action is `command_line`. The command palette has it as "Run a tuios
+command".
+
 ## New worktree
 
 `Ctrl+B U` makes a worktree of the repository of the focused pane's folder.

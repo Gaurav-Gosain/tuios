@@ -145,6 +145,12 @@ func GetCommandPaletteItems() []CommandPaletteItem {
 			Bind:     "launcher",
 			Category: PaletteCategoryRun,
 		},
+		{
+			Name:     "Run a tuios command",
+			Also:     "Command prompt",
+			Bind:     "command_line",
+			Category: PaletteCategoryRun,
+		},
 
 		{
 			Name:     "Start the screen saver",

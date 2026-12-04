@@ -990,8 +990,9 @@ type OS struct {
 	// rather than per frame: with a few thousand programs on $PATH, rebuilding
 	// per frame is the difference between an overlay that costs nothing to
 	// leave open and one that does not.
-	LauncherItems   []LauncherItem
-	launcherScanned bool
+	LauncherItems      []LauncherItem
+	launcherScanned    bool
+	commandLineHistory []string
 	// LauncherOpenedAt is when the launcher last opened, which is when its
 	// scan started: "Scanning for programs" waits for the loading delay.
 	LauncherOpenedAt time.Time

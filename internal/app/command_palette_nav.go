@@ -64,6 +64,9 @@ func (m *OS) filteredPaletteItems() []CommandPaletteItem {
 	if m.fileSearch {
 		return matchPaletteItems(m.allPaletteItems(), m.paletteList.Query.String())
 	}
+	if rest, ok := commandLineQuery(m.paletteList.Query.String()); ok {
+		return m.commandLineRows(rest)
+	}
 	return FilterCommandPalette(m.allPaletteItems(), m.paletteList.Query.String())
 }
 
