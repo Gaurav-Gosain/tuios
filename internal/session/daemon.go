@@ -113,6 +113,7 @@ type Daemon struct {
 	federationProblems   []string
 	hostsWatcher         *config.Watcher
 	configPath           string
+	configMu             sync.Mutex
 	plugins              *pluginHost
 	pluginsWaiting       atomic.Bool
 	pluginAsksMu         sync.Mutex

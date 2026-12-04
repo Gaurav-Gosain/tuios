@@ -1,7 +1,9 @@
 package session
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"math"
 	"os"
@@ -22,7 +24,7 @@ func (d *Daemon) startHostsWatch() {
 		log.Printf("[FEDERATION] The daemon cannot watch the config file. A host change needs a restart: %v", err)
 		return
 	}
-	w, err := config.NewWatcherWithOptions(d.configPath, d.onConfigReload, config.WatcherOptions{
+	w, err := config.NewWatcherWithOptions(d.configPath, d.onConfigFileChanged, config.WatcherOptions{
 		DeliverSelfWrites: true,
 		DeliverUnchanged:  true,
 	})
@@ -43,6 +45,17 @@ func (d *Daemon) stopHostsWatch() {
 	if w != nil {
 		w.Stop()
 	}
+}
+
+func (d *Daemon) onConfigFileChanged(cfg *config.UserConfig, err error) {
+	if err == nil {
+		d.configMu.Lock()
+		defer d.configMu.Unlock()
+		if cfg, err = config.ReloadConfig(d.configPath); errors.Is(err, fs.ErrNotExist) {
+			return
+		}
+	}
+	d.onConfigReload(cfg, err)
 }
 
 func (d *Daemon) onConfigReload(cfg *config.UserConfig, err error) {

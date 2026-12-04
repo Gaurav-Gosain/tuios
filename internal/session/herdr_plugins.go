@@ -263,6 +263,8 @@ func (d *Daemon) writePlugins(edit func(path string) error, change func(*config.
 		}
 		path = p
 	}
+	d.configMu.Lock()
+	defer d.configMu.Unlock()
 	if err := edit(path); err != nil {
 		return herdrErr("plugin_registry_save_failed", err.Error())
 	}

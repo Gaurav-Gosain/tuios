@@ -104,6 +104,8 @@ func (d *Daemon) verbApplyConfig(cs *connState, params json.RawMessage) (any, *v
 	if d.configPath == "" {
 		return nil, newVerbError(ErrVerbCommandFailed, "this daemon reads no config file")
 	}
+	d.configMu.Lock()
+	defer d.configMu.Unlock()
 	var lc *config.LayeredConfig
 	var data []byte
 	lc, err := config.LoadLayered(d.configPath)
