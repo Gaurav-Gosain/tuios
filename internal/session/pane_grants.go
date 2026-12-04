@@ -1040,7 +1040,7 @@ var typingTapeCommands = map[tape.CommandType]bool{
 	tape.CommandTypeRun: true,
 }
 
-func (d *Daemon) refuseTapeTyping(cs *connState, p *ExecuteCommandPayload) string {
+func (d *Daemon) refuseTapeTyping(cs *connState, sess *Session, p *ExecuteCommandPayload) string {
 	pa := d.paneAuthority(cs)
 	if pa == nil || pa.grants.Has(GrantRespond) {
 		return ""
@@ -1055,9 +1055,39 @@ func (d *Daemon) refuseTapeTyping(cs *connState, p *ExecuteCommandPayload) strin
 		return ""
 	}
 	if ct, ok := tape.ResolveCommandName(p.CommandType); ok && typingTapeCommands[ct] {
+		if ct == tape.CommandTypeAction && d.userActionTypesNothing(sess, p.Args) {
+			return ""
+		}
 		return why
 	}
 	return ""
+}
+
+func (d *Daemon) userActionTypesNothing(sess *Session, args []string) bool {
+	if sess == nil || len(args) == 0 || !strings.HasPrefix(args[0], config.UserActionPrefix) {
+		return false
+	}
+	cfg, err := config.LoadUserConfig()
+	if err != nil {
+		return false
+	}
+	var where string
+	if a, ok := cfg.UserActionFor(args[0]); ok {
+		if a.Body() != "run" {
+			return false
+		}
+		where = a.AsCommand().ResolvedType()
+	} else if c, ok := cfg.Keybindings.CommandFor(config.CommandActionPrefix + strings.TrimPrefix(args[0], config.UserActionPrefix)); ok {
+		where = c.ResolvedType()
+	}
+	switch where {
+	case config.CommandTypePopup, config.CommandTypePane, config.CommandTypeScratch:
+		return true
+	case config.CommandTypeShell:
+		client := d.findTUIClient(sess.ID)
+		return client != nil && !client.viaLink
+	}
+	return false
 }
 
 func (d *Daemon) checkGrantMessage(cs *connState, t MessageType) *verbError {

@@ -21,7 +21,9 @@ import (
 // [[keybindings.command]] entry runs as user:NAME; an action with a
 // placeholder in a shell's -c script is left out with a warning that says
 // why; --dry-run prints the filled arguments; tuios actions list names each
-// action and its source; a pane with only the read grant may not run one.
+// action and its source; a pane with only the read grant may not run one; a
+// pane with admin and no respond grant runs a silent action (#2688) and may
+// not run a built-in one.
 //
 // How it could pass wrongly: a shell that read the title would still write a
 // file, so the file must hold the title byte for byte and the file the title
@@ -32,7 +34,8 @@ import (
 //
 // Negative control: with ExpandRun handing the title to sh -c (the
 // placeholder spliced into a script), the marker file appears and the check
-// fails.
+// fails. With userActionTypesNothing returning false, the admin pane is
+// refused the silent action and the check fails.
 func TestUserActionsRunFromAKeyAndTheCLI(t *testing.T) {
 	base := t.TempDir()
 	killDaemon(t, base)
@@ -40,11 +43,17 @@ func TestUserActionsRunFromAKeyAndTheCLI(t *testing.T) {
 	out := filepath.Join(base, "title.out")
 	marker := filepath.Join(base, "pwned")
 	note := filepath.Join(base, "command.out")
+	marked := filepath.Join(base, "marked.out")
 	cfg := `[[actions]]
 name = "save-title"
 label = "Save the pane title"
 key = "prefix+alt+u"
 run = ["/bin/sh", "-c", "printf '%s' \"$1\" > ` + out + `", "save-title", "{pane.title}"]
+in = "silent"
+
+[[actions]]
+name = "mark-it"
+run = ["/bin/sh", "-c", "echo marked > ` + marked + `"]
 in = "silent"
 
 [[actions]]
@@ -134,5 +143,21 @@ grants = ["read"]
 	fmt.Fprintf(&log, "pane:\n%s\n", refused)
 	if strings.Contains(refused, "EXIT=0") || !strings.Contains(refused, "refused") {
 		t.Errorf("ASSERTION: a pane with only read ran an action:\n%s", refused)
+	}
+
+	admin := strings.TrimSpace(mustCLI(t, base, "new-window", "-s", "S", "admin", "--no-focus", "--print-id", "--grants", "admin"))
+	inPane := func(name, action string) string {
+		file := filepath.Join(base, name)
+		mustCLI(t, base, "send-text", "-s", "S", "-w", admin, tuiosBin+" actions run "+action+" > "+file+".tmp 2>&1; echo EXIT=$? >> "+file+".tmp; mv "+file+".tmp "+file+"\n")
+		got := waitForFileText(t, file, func(s string) bool { return strings.Contains(s, "EXIT=") }, "the admin pane never ran "+action)
+		fmt.Fprintf(&log, "admin pane, %s:\n%s\n", action, got)
+		return got
+	}
+	if got := inPane("silent.out", "mark-it"); !strings.Contains(got, "EXIT=0") {
+		t.Errorf("ASSERTION: a pane without the respond grant may not run a silent action:\n%s", got)
+	}
+	waitForFileText(t, marked, func(s string) bool { return strings.Contains(s, "marked") }, "the silent action never ran from the admin pane")
+	if got := inPane("builtin.out", "more-panes"); strings.Contains(got, "EXIT=0") || !strings.Contains(got, "respond grant") {
+		t.Errorf("ASSERTION: a pane without the respond grant ran a built-in action:\n%s", got)
 	}
 }

@@ -7562,8 +7562,10 @@ config.toml when there is none. Rex's `tuios.lua` reads it at each config load
 
 `list` prints each action's name, key, source (`actions` or `command key`) and
 what it runs; with NAME, that one action, and for an entry tuios ignores, why. `run` runs it as its key would, in the
-client attached to the session, on the focused pane, through `run-command`:
-from inside a pane it needs the respond grant. `--dry-run` runs nothing and
+client attached to the session, on the focused pane, through `run-command`.
+From inside a pane, a built-in or plugin action needs the respond grant. A
+`silent` action or a `shell` entry needs it when the client is on a
+different machine. Other `run` actions and command key entries do not. `--dry-run` runs nothing and
 prints the arguments the action would run, with the placeholders filled from
 the pane `-w` names (default: the focused pane), each argument quoted on its
 own line.

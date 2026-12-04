@@ -288,8 +288,10 @@ func newActionsRunCommand() *cobra.Command {
 		Use:   "run NAME [key=value...] [-w PANE] [--dry-run]",
 		Short: "Run an action in the session's client",
 		Long: `Run an action as its key would, in the client attached to the session, on
-the focused pane. A process inside a pane needs the respond grant, as
-run-command does. --dry-run prints what the action would run, with the
+the focused pane. A process inside a pane needs the admin grant, as
+run-command does. A run action or a command key entry needs no more. A
+built-in or plugin action also needs the respond grant. So does a silent
+action or a shell entry when the client is on a different machine. --dry-run prints what the action would run, with the
 placeholders filled from the pane -w names (default: the focused pane).
 
 key=value gives a value to an argument of the action. An ask step with no

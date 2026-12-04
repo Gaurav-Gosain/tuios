@@ -1475,7 +1475,10 @@ that name.
 
 User actions are read from config.toml only. `tuios set-option`, which a pane
 can call, cannot add or change one. From inside a pane, `tuios actions run`
-needs the respond grant.
+of a `run` action or a command key entry needs no respond grant. A built-in
+or plugin action needs the respond grant. A `silent` action or a `shell`
+entry needs it when the client is on a different machine, because the command
+then runs on that machine.
 
 `tuios actions list` lists your actions, `tuios actions list NAME` shows one
 (and why tuios ignores it, when it does), and `tuios actions run NAME --dry-run` prints the arguments it would

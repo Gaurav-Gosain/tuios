@@ -27,6 +27,20 @@ Run on 2026-12-03 on Linux:
 The frames are `strip-key-column`, `strip-key-strip` and
 `strip-key-folded` under `TUIOS_E2E_FRAMES`. Repeat from `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestCockpitStripKeyHidesList$' -v .`.
+## A pane without the respond grant runs a silent action
+
+`tuios actions run` sends `run-command Action user:NAME`. The daemon counted
+every action as typing, so a pane without the respond grant was refused a
+silent action that only starts a program (#2688).
+`TestUserActionsRunFromAKeyAndTheCLI` (`user_actions_test.go`) runs a silent
+action from a pane with the admin grant and no respond grant, and checks the
+file it writes. The same pane is still refused a built-in action.
+
+Run on 2026-12-04 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `userActionTypesNothing` returns false | `TestUserActionsRunFromAKeyAndTheCLI` | `the silent action never ran from the admin pane` | caught |
 
 ## Rex backend blocks keep their panes
 

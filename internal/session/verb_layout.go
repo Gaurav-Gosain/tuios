@@ -891,16 +891,16 @@ func (d *Daemon) verbRunCommand(cs *connState, params json.RawMessage) (any, *ve
 		return nil, invalidParam("command", unknownCommandMessage(p.Command))
 	}
 	p.Command, p.Args = canonical, args
-	if why := d.refuseTapeTyping(cs, &ExecuteCommandPayload{CommandType: p.Command}); why != "" {
+	sess, verr := d.resolveVerbSession(cs, p.Session)
+	if verr != nil {
+		return nil, verr
+	}
+	if why := d.refuseTapeTyping(cs, sess, &ExecuteCommandPayload{CommandType: p.Command, Args: p.Args}); why != "" {
 		return nil, hintedVerbError(ErrVerbForbidden, "run-command "+p.Command+" is refused for this pane: "+why, &VerbHint{
 			Verb:    "send-keys",
 			Command: "tuios send-keys -w <window> <keys>",
 			Detail:  "Nothing was run. Name the pane to type into with send-keys or send-text.",
 		})
-	}
-	sess, verr := d.resolveVerbSession(cs, p.Session)
-	if verr != nil {
-		return nil, verr
 	}
 	if why := d.refuseMultifocusInto(cs, sess, p.Command, p.Args); why != "" {
 		return nil, newVerbError(ErrVerbForbidden, "run-command "+p.Command+" is refused for this pane: "+why)

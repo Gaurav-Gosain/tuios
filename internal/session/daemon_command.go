@@ -75,7 +75,7 @@ func (d *Daemon) handleExecuteCommand(cs *connState, msg *Message) error {
 		}
 		payload.CommandType, payload.Args = canonical, args
 	}
-	if why := d.refuseTapeTyping(cs, &payload); why != "" {
+	if why := d.refuseTapeTyping(cs, session, &payload); why != "" {
 		return d.sendCommandResult(cs, payload.RequestID, false, "run-command is refused for this pane: "+why)
 	}
 	var newWindowEnv []string
