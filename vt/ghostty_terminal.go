@@ -431,7 +431,9 @@ func (t *GhosttyTerminal) Resize(width, height int) {
 		t.tabstops = uv.DefaultTabStops(width)
 	}
 	t.width, t.height = width, height
+	marks, refs := t.trackMarksLocked()
 	_ = t.term.Resize(clampU16(width), clampU16(height), uint32(t.cellW), uint32(t.cellH))
+	t.placeMarksLocked(marks, refs)
 	t.bufs[0].Resize(width, height)
 	if t.bufs[1] != nil {
 		t.bufs[1].Resize(width, height)
@@ -442,6 +444,44 @@ func (t *GhosttyTerminal) Resize(width, height int) {
 	q := t.takeQueue()
 	t.mu.Unlock()
 	t.drain(q)
+}
+
+func (t *GhosttyTerminal) trackMarksLocked() ([]SemanticMarker, []*gh.TrackedGridRef) {
+	if t.semanticMarkers == nil || !t.semanticMarkers.nonEmpty.Load() || t.activeAltLiveLocked() {
+		return nil, nil
+	}
+	t.scanner.flushOut()
+	marks := t.semanticMarkers.Markers()
+	refs := make([]*gh.TrackedGridRef, len(marks))
+	for i, m := range marks {
+		ref, err := t.term.TrackGridRef(gh.Point{Tag: gh.PointTagScreen, X: uint16(max(m.Col, 0)), Y: uint32(m.AbsLine)})
+		if err == nil {
+			refs[i] = ref
+		}
+	}
+	return marks, refs
+}
+
+func (t *GhosttyTerminal) placeMarksLocked(marks []SemanticMarker, refs []*gh.TrackedGridRef) {
+	if marks == nil {
+		return
+	}
+	kept := marks[:0]
+	for i, m := range marks {
+		ref := refs[i]
+		if ref == nil {
+			kept = append(kept, m)
+			continue
+		}
+		p, err := ref.Point(gh.PointTagScreen)
+		ref.Close()
+		if err != nil {
+			continue
+		}
+		m.AbsLine, m.Col = int(p.Y), int(p.X)
+		kept = append(kept, m)
+	}
+	t.semanticMarkers.replace(kept)
 }
 
 // SetCellSize records the host cell size in pixels and forwards it so

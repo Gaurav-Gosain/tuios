@@ -146,12 +146,13 @@ func TestConform_Reflow(t *testing.T) {
 // TestReflowMovesSemanticMarks: an OSC 133 mark names a row by its absolute
 // index, and the scrollback browser reads the command and its output from
 // there. A reflow moves rows, so the marks have to move with them, or the
-// browser reads the wrong rows. The libghostty backend does not move them:
-// its marks point at the rows the text was on before the reflow.
+// browser reads the wrong rows. It runs on both backends: libghostty-vt
+// reflows inside the library, so its marks follow tracked cells.
 func TestReflowMovesSemanticMarks(t *testing.T) {
-	emu := vt.NewEmulator(10, 4)
+	emu := vt.New(10, 4)
+	t.Cleanup(func() { _ = emu.Close() })
 	for i := range 4 {
-		_, _ = emu.WriteString("\x1b]133;A\x07p" + string(rune('0'+i)) + "-abcdefgh\r\n")
+		_, _ = emu.Write([]byte("\x1b]133;A\x07p" + string(rune('0'+i)) + "-abcdefgh\r\n"))
 	}
 	text := func(abs, col int) string {
 		n := emu.ScrollbackLen()
@@ -160,8 +161,15 @@ func TestReflowMovesSemanticMarks(t *testing.T) {
 			line = emu.ScrollbackLine(abs)
 		} else {
 			for x := range emu.Width() {
-				line = append(line, *emu.CellAt(x, abs-n))
+				c := emu.CellAt(x, abs-n)
+				if c == nil {
+					return ""
+				}
+				line = append(line, *c)
 			}
+		}
+		if col > len(line) {
+			return ""
 		}
 		var b strings.Builder
 		for _, c := range line[col:] {
