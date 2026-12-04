@@ -57,8 +57,9 @@ func agentWorkVerbs() map[string]verbEntry {
 			handler: (*Daemon).verbAgentStatusLineEvent,
 		},
 		"agent-transcript": {
-			scope: scopeDeny,
-			link:  needTranscripts,
+			scope:  scopeDeny,
+			link:   needTranscripts,
+			render: "highlight",
 			params: []verbParam{
 				sessionParam,
 				{Name: "window", Type: "string", Required: true},
@@ -84,8 +85,9 @@ func agentWorkVerbs() map[string]verbEntry {
 			handler: (*Daemon).verbAgentTranscript,
 		},
 		"review-diff": {
-			scope: scopeRead,
-			link:  needWrite,
+			scope:  scopeRead,
+			link:   needWrite,
+			render: "highlight",
 			params: []verbParam{
 				sessionParam,
 				windowParam,

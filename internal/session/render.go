@@ -5,6 +5,8 @@ import (
 	"errors"
 
 	"tuios.dev/tml"
+
+	"github.com/Gaurav-Gosain/tuios/internal/diffview"
 )
 
 // Renderer draws the pictures a daemon serves, such as a TML surface for
@@ -44,9 +46,14 @@ type verbRender struct {
 	Available bool   `json:"available"`
 }
 
+func highlights() bool { return diffview.Enabled }
+
 func describeRender(when string) *verbRender {
-	if when == "" {
+	switch when {
+	case "":
 		return nil
+	case "highlight":
+		return &verbRender{When: when, Available: diffview.Enabled}
 	}
 	return &verbRender{When: when, Available: renderer != nil}
 }

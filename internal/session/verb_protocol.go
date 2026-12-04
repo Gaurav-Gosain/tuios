@@ -3420,6 +3420,7 @@ func (d *Daemon) verbHello(cs *connState, params json.RawMessage) (any, *verbErr
 		"pid":            os.Getpid(),
 		"instance":       d.instance,
 		"render":         renderer != nil,
+		"highlight":      highlights(),
 		"sessions":       len(infos),
 		"load":           machineLoad(infos),
 		"link_policy":    true,

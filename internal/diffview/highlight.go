@@ -1,4 +1,4 @@
-//go:build !js
+//go:build !js && !nochroma
 
 package diffview
 
