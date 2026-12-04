@@ -21493,3 +21493,22 @@ The second control is not caught because the screenshot cannot see it. With no t
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestServerBinaryRunsSessions$' .
 ```
+
+## The next hunk key after the agent reverts every change
+
+The review counts a hunk the agent wrote while follow is off as new. When the
+agent then reverts the file, the live diff has no files. The count stayed in
+the header, and the next hunk key divided by the number of files, zero, and
+the client showed "tuios hit a bug". `TestReviewNextHunkAfterTheAgentRevertsEverything`
+(`review_follow_test.go`) counts one new hunk, reverts the file, checks that
+the header drops the count, presses `]`, and opens the review again.
+
+Run on 2026-12-04 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `review_follow.go` from main | `TestReviewNextHunkAfterTheAgentRevertsEverything` | `the review never showed the empty diff without the stale count` | caught |
+| `review_follow.go` from main, the stale count check removed | the same test | `runtime error: integer divide by zero` in `ReviewNextNew` on the panic screen | caught |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestReviewNextHunkAfterTheAgentRevertsEverything$' -v .`.

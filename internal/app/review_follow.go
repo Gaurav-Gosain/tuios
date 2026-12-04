@@ -1,6 +1,7 @@
 package app
 
 import (
+	"maps"
 	"strconv"
 	"strings"
 
@@ -56,12 +57,14 @@ func (m *OS) reviewFollowRead() {
 		working    bool
 	}
 	var fresh []found
+	live := make(map[string]bool, len(r.follow.fresh))
 	for fi, e := range r.files {
 		if e.file == nil {
 			continue
 		}
 		for hi, h := range e.file.Hunks {
 			k := reviewHunkKey(e.path, h)
+			live[k] = true
 			if r.follow.seen[k] {
 				continue
 			}
@@ -75,6 +78,7 @@ func (m *OS) reviewFollowRead() {
 			fresh = append(fresh, found{fi, hi, ok && a.Working})
 		}
 	}
+	maps.DeleteFunc(r.follow.fresh, func(k string, _ bool) bool { return !live[k] })
 	if !r.follow.on || len(fresh) == 0 || r.editor != nil {
 		return
 	}
@@ -137,7 +141,7 @@ func (m *OS) reviewSeenUnderCursor() {
 // and reports whether there was one.
 func (m *OS) ReviewNextNew() bool {
 	r := &m.review
-	if len(r.follow.fresh) == 0 {
+	if len(r.follow.fresh) == 0 || len(r.files) == 0 {
 		return false
 	}
 	row, _ := m.reviewRowUnderCursor()

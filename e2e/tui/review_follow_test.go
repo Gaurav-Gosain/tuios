@@ -122,3 +122,78 @@ func TestReviewFollowsTheAgent(t *testing.T) {
 	leftClick(t, term, x, footer)
 	until("a click on f follow never followed again", func(s tuitest.Screen) bool { return screenHas(s, "following claude-code") })
 }
+
+// TestReviewNextHunkAfterTheAgentRevertsEverything counts a new hunk with
+// follow off, then the agent reverts the file, so the live diff has no files
+// at all. The header must drop the count of a hunk that is gone, and the next
+// hunk key must leave the client running.
+//
+// How it could pass wrongly, written down first:
+//   - The refresh could fail and keep the old files. The empty state must be
+//     on screen before the key.
+//   - A crashed client leaves a screen without the review on it. The review
+//     must close on esc and open again after the key.
+func TestReviewNextHunkAfterTheAgentRevertsEverything(t *testing.T) {
+	base := t.TempDir()
+	killDaemon(t, base)
+	repo := testutil.GitRepo(t)
+	file := filepath.Join(repo, "main.go")
+	lines := map[int]string{}
+	write := func() {
+		t.Helper()
+		var b strings.Builder
+		for i := 1; i <= 200; i++ {
+			if s, ok := lines[i]; ok {
+				b.WriteString(s)
+			} else {
+				fmt.Fprintf(&b, "line %d", i)
+			}
+			b.WriteByte('\n')
+		}
+		if err := os.WriteFile(file, []byte(b.String()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write()
+	testutil.Git(t, repo, "add", "main.go")
+	testutil.Git(t, repo, "commit", "-q", "-m", "main")
+	if out, err := tuiosCLIIn(t, base, repo, "new", "agent", "--detach"); err != nil {
+		t.Fatalf("new session in the repository: %v: %s", err, out)
+	}
+	lines[10] = "line 10 FIRST"
+	write()
+	if out, err := tuiosCLI(t, base, "set-agent-state", "working", "-s", "agent", "--harness", "claude-code"); err != nil {
+		t.Fatalf("set-agent-state: %v: %s", err, out)
+	}
+
+	term := attachIn(t, base, "agent", startOpts{cols: 140, rows: 40})
+	sendKeys(t, term, tuitest.Ctrl('b'), "v")
+	waitScreen(t, term, "the review never opened following the agent", "FIRST", "following claude-code")
+	art := artifactDir(t)
+	until := func(what string, ok func(tuitest.Screen) bool) {
+		t.Helper()
+		if err := term.WaitFor(ok, uiTimeout); err != nil {
+			t.Fatalf("ASSERTION: %s: %v\n%s", what, err, term.Snapshot())
+		}
+	}
+
+	wheelAt(t, term, 60, 10, tuitest.MouseWheelUp, 1)
+	until("the wheel never turned follow off", func(s tuitest.Screen) bool { return !screenHas(s, "following claude-code") })
+	lines[190] = "line 190 COUNTED"
+	write()
+	until("the header never counted the new hunk", func(s tuitest.Screen) bool { return screenHas(s, "1 new hunk ]") })
+
+	clear(lines)
+	write()
+	until("the review never showed the empty diff without the stale count", func(s tuitest.Screen) bool {
+		return screenHas(s, "No uncommitted changes") && !screenHas(s, "new hunk")
+	})
+	saveArtifact(t, term, art, "1-reverted")
+
+	sendKeys(t, term, "]")
+	sendKeys(t, term, tuitest.Esc)
+	until("the review never closed after the next hunk key", func(s tuitest.Screen) bool { return !screenHas(s, "No uncommitted changes") })
+	sendKeys(t, term, tuitest.Ctrl('b'), "v")
+	waitScreen(t, term, "the client never opened the review again after the next hunk key", "No uncommitted changes")
+	saveArtifact(t, term, art, "2-reopened")
+}
