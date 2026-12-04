@@ -15,6 +15,9 @@ var tuiModules = []string{
 	modulePath + "/internal/input",
 	modulePath + "/internal/composer",
 	modulePath + "/internal/overlay",
+	modulePath + "/internal/sessionrender",
+	modulePath + "/internal/tmldraw",
+	"tuios.dev/loom",
 }
 
 // TestServerLeavesTheTUIOut is the daemon split lint: the daemon side does not

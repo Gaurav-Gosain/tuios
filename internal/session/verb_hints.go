@@ -122,6 +122,7 @@ var errorCodeCatalog = []struct {
 	{ErrVerbNoRecording, "stop-recording or mark-recording named a pane that is not being recorded, or whose recording ended. Nothing changed. list-recordings shows the recordings that run."},
 	{ErrVerbNoBuffer, "No paste buffer has the name given, or there are no paste buffers when none was named. Nothing was read, pasted or deleted. list-buffers shows the names."},
 	{ErrVerbTaskHeld, "claim-task named a card another pane holds. Nothing changed. Claim another with next, or wait for task-changed released."},
+	{ErrVerbCannotRender, "The verb has to draw, and this daemon was built without the drawing code (tuios-server). Run the daemon with tuios. list-verbs marks such a verb with render.available false."},
 	{ErrVerbHeld, "Another holder has the hold: take-hold or check-hold named a held hold, or release-hold named another holder's hold without force. Nothing changed. The message names the holder, the reason and the age. Wait with wait-for hold-released, or ask the holder."},
 	{ErrVerbTaskDone, "block-task named a card that is done. Nothing changed. Move the card to another stage first."},
 	{ErrVerbAttachmentTooLarge, "attach-task refused a file over [tasks] attachment_max_mib, or one that would take the session's card files over attachment_session_mib. Nothing was attached. The message names the size and the limit."},

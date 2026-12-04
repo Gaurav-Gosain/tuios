@@ -33,6 +33,7 @@ tuios/
 │   │   └── window_unix.go / window_nounix.go  # Platform-specific window and PTY glue
 │   ├── ptyspawn/           # The one path every PTY-backed process is spawned through (spawn_unix.go, spawn_windows.go)
 │   ├── session/            # The daemon: sessions, PTYs (session.go), wire protocol, JSON verbs
+│   ├── sessionrender/      # The daemon's drawing code (session.Renderer); tuios sets it, tuios-server has none
 │   ├── childproc/          # Starts the daemon's helper programs (git, ssh, gh, hooks) with no console window
 │   ├── serverscope/        # Names the daemon a process belongs to, for named servers
 │   ├── sockpath/           # The daemon's socket folder and the longest socket path
