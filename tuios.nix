@@ -75,5 +75,5 @@ pkgs.buildGo127Module rec {
   '';
 
   # This has to be updated each time dependencies are updated.
-  vendorHash = "sha256-245Roc9yPFLmP6E3cDGZpmQSF+HRx/k1kfl7oA9PrN8=";
+  vendorHash = "sha256-JLnqW4NW5T5MqPFp6uU0B8BSmTo/wrcgw8CbqsZxS84=";
 }
