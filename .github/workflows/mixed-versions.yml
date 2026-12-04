@@ -1,5 +1,5 @@
 # Runs the end-to-end tests that pair this build with the previous minor
-# release, v0.12.1 (scripts/e2e-mixed-versions.sh). A client and a daemon one
+# release, OLD_VERSION below (scripts/e2e-mixed-versions.sh). A client and a daemon one
 # minor release apart must work together. The old binary is the release
 # archive, checked against the release's checksums and against the sum pinned
 # here, and cached. ci.yml calls this workflow when a change reaches the

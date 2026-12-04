@@ -25,6 +25,7 @@
 #   tidy       go mod tidy -diff for every module, and library-pins.sh check
 #   cross      go build for every OS in scripts/platforms.txt
 #   deadcode   unreachable functions (report)
+#   commits    scripts/commit-check.sh on the branch's commits, with --changed
 #
 # Each check writes its full output under $CHECK_LOG_DIR (default
 # .dev/check), and the gate ends with one line per check.
@@ -477,6 +478,11 @@ check_deadcode() {
 	return 1
 }
 
+check_commits() {
+	[ "$changed" = 1 ] || return 0
+	scripts/commit-check.sh "$merge_base..HEAD"
+}
+
 # ---------------------------------------------------------------- run
 
 if [ "$changed" = 1 ]; then
@@ -505,6 +511,7 @@ run gopls gate check_gopls
 run tidy gate check_tidy
 run cross gate check_cross
 run deadcode report check_deadcode
+run commits gate check_commits
 
 echo
 printf '%-10s %-7s %7s %7s\n' check result lines time
