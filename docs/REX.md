@@ -216,8 +216,19 @@ rex do tuios_rail session=work window=build
 
 `tuios_rail_view` keeps the tuios rail open in a narrow split on the left
 of the window. The split runs `tuios rail-view`. It shows the sessions,
-panes and agents as the tuios rail does. Click a pane, an agent or a session
-to show that pane in Rex, as `tuios_rail` does. A new split opens beside
+panes and agents as the tuios rail does. The rail selects the session `rex`
+when it exists, and the terminals section lists the panes of the selected
+session.
+
+| Click | What happens |
+| --- | --- |
+| A pane or an agent | When a Rex block shows the pane, Rex focuses that block. Otherwise, the pane shows in a new split beside the other blocks. |
+| A session | Selects the session. The terminals section lists its panes. |
+| The `+` of the terminals section | Makes a new pane in the selected session and shows it in a new split. |
+| The `+` of the sessions section | Makes a new tuios session. |
+| A filter, a sort or a fold | Changes the agents section, as in the tuios rail. |
+
+Turn the mouse wheel over a section to scroll it. The new split opens beside
 the other blocks, so the rail stays narrow. When the window already has the
 rail, `tuios_rail_view` focuses it.
 

@@ -768,6 +768,11 @@ func (m *OS) sidebarWheel(x, y int, up bool) bool {
 	if !m.SidebarBandContains(x, y) {
 		return false
 	}
+	m.scrollSectionAt(y, up)
+	return true
+}
+
+func (m *OS) scrollSectionAt(y int, up bool) {
 	offsets := m.sidebarScrollOffsets()
 	for s, band := range m.sidebarSectionY {
 		if y < band[0] || y >= band[1] {
@@ -778,12 +783,14 @@ func (m *OS) sidebarWheel(x, y int, up bool) bool {
 		} else {
 			*offsets[s] += m.Settings.ScrollLines
 		}
-		break
+		return
 	}
-	return true
 }
 
 func (m *OS) sidebarCurrentSessionID() string {
+	if m.railStandalone != nil && m.railViewSession != "" {
+		return m.railViewSession
+	}
 	if m.SessionName == "" {
 		return "local"
 	}

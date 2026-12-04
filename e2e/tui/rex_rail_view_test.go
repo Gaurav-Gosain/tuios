@@ -4,11 +4,13 @@ import (
 	"encoding/json"
 	"math"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 type rexNode struct {
@@ -212,27 +214,49 @@ func TestRexRailView(t *testing.T) {
 	if out, err := tuiosCLI(t, base, "send-text", "-s", "side", "-w", bee, "echo bee-$((6*7))\n"); err != nil {
 		t.Fatalf("send-text: %v\n%s", err, out)
 	}
-	railText := waitTextOf(t, "both agents in the rail", uiTimeout*3, func() string {
+	hasRow := func(s, name string) bool {
+		for _, line := range strings.Split(s, "\n") {
+			if slices.Contains(strings.Fields(line), name) {
+				return true
+			}
+		}
+		return false
+	}
+	railCapture := func() string {
 		out, _ := rex.try("capture", "-b", rail)
 		return out
-	}, func(s string) bool { return strings.Contains(s, "rex/ant") && strings.Contains(s, "side/bee") })
+	}
+	railText := waitTextOf(t, "both agents in the rail", uiTimeout*3, railCapture, func(s string) bool { return hasRow(s, "ant") && hasRow(s, "side/bee") })
 	saveText(t, "rex-rail-view", railText)
 	rex.saveRexFrame("rex-rail-view", rail, antBlock)
 
-	click := func(label string) {
-		t.Helper()
-		out, _ := rex.try("capture", "-b", rail)
-		for y, line := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
-			x := strings.Index(line, label)
-			if x < 0 || strings.Contains(line, "sessions") {
+	at := func(label string) (int, int, bool) {
+		for y, line := range strings.Split(strings.TrimRight(railCapture(), "\n"), "\n") {
+			if strings.Contains(line, "sessions") {
 				continue
 			}
-			for _, action := range []string{"press", "release"} {
-				rex.run("api", "call", "block.event", `{"session_id":"`+sid+`","block_id":"`+rail+`","event":{"type":"mouse","payload":{"action":"`+action+`","button":"left","x":`+strconv.Itoa(x)+`,"y":`+strconv.Itoa(y)+`}}}`)
+			for x := 0; x+len(label) <= len(line); x++ {
+				if line[x:x+len(label)] != label || (x > 0 && line[x-1] != ' ') || (x+len(label) < len(line) && line[x+len(label)] != ' ') {
+					continue
+				}
+				return utf8.RuneCountInString(line[:x]), y, true
 			}
-			return
 		}
-		t.Fatalf("no row %q in the rail:\n%s", label, out)
+		return 0, 0, false
+	}
+	clickAt := func(x, y int) {
+		t.Helper()
+		for _, action := range []string{"press", "release"} {
+			rex.run("api", "call", "block.event", `{"session_id":"`+sid+`","block_id":"`+rail+`","event":{"type":"mouse","payload":{"action":"`+action+`","button":"left","x":`+strconv.Itoa(x)+`,"y":`+strconv.Itoa(y)+`}}}`)
+		}
+	}
+	click := func(label string) {
+		t.Helper()
+		x, y, ok := at(label)
+		if !ok {
+			t.Fatalf("no row %q in the rail:\n%s", label, railCapture())
+		}
+		clickAt(x, y)
 	}
 	type blk struct {
 		ID    string `json:"block_id"`
@@ -286,8 +310,7 @@ func TestRexRailView(t *testing.T) {
 				beeBlock = b
 			}
 		}
-		out, _ := rex.try("capture", "-b", rail)
-		return out
+		return railCapture()
 	}, func(s string) bool { return beeBlock != "" })
 	if focused() != beeBlock {
 		t.Errorf("ASSERTION: the new block of bee does not have the focus")
@@ -303,10 +326,88 @@ func TestRexRailView(t *testing.T) {
 		t.Errorf("the stand-in for Rex for Mac evened out the panes %d times, want 2: the rail was never pushed", n)
 	}
 
-	click("rex/ant")
-	waitTextOf(t, "a click on rex/ant focuses the block that shows ant", uiTimeout*3, focused, func(s string) bool { return s == antBlock })
+	click("ant")
+	waitTextOf(t, "a click on ant focuses the block that shows ant", uiTimeout*3, focused, func(s string) bool { return s == antBlock })
 	if got := len(placed()); got != before+1 {
 		t.Errorf("ASSERTION: the click on a shown pane made a block: %d blocks, want %d", got, before+1)
 	}
+
+	click("side/bee")
+	waitTextOf(t, "a second click on side/bee focuses the block the first click opened", uiTimeout*3, focused, func(s string) bool { return s == beeBlock })
+	stayTrue(t, "no second block for side/bee", time.Second, func() (bool, string) {
+		got := len(placed())
+		return got == before+1, "the second click on side/bee made another block: " + strconv.Itoa(got-before) + " new blocks, want 1"
+	})
 	rex.saveRexFrame("rex-rail-view-after", rail, antBlock, beeBlock)
+
+	terminals := func(s string) []string {
+		lines := strings.Split(s, "\n")
+		var rows []string
+		for i, line := range lines {
+			if !strings.HasPrefix(strings.TrimSpace(line), "terminals") {
+				continue
+			}
+			for _, l := range lines[i+1:] {
+				f := strings.Fields(l)
+				if len(f) == 0 || f[0] == "───" || f[0] == "agents" {
+					break
+				}
+				rows = append(rows, f[len(f)-1])
+			}
+		}
+		return rows
+	}
+	if got := terminals(railCapture()); !slices.Contains(got, "ant") || slices.Contains(got, "bee") {
+		t.Errorf("ASSERTION: at the start the rail lists the panes of the session rex, got %v", got)
+	}
+	click("side")
+	waitTextOf(t, "a click on the session side lists its panes", uiTimeout*3, railCapture, func(s string) bool {
+		got := terminals(s)
+		return slices.Contains(got, "bee") && !slices.Contains(got, "ant")
+	})
+	rex.saveRexFrame("rex-rail-view-session", rail)
+
+	if _, _, ok := at("all"); !ok {
+		t.Fatalf("no filter chip in the agents header:\n%s", railCapture())
+	}
+	click("all")
+	waitTextOf(t, "a click on the filter keeps the agents of the selected session", uiTimeout*3, railCapture, func(s string) bool {
+		return hasRow(s, "here") && hasRow(s, "bee") && !hasRow(s, "rex/ant")
+	})
+	click("here")
+	waitTextOf(t, "a second click on the filter shows every agent", uiTimeout*3, railCapture, func(s string) bool { return hasRow(s, "all") && hasRow(s, "rex/ant") })
+
+	for range 30 {
+		if out, err := tuiosCLI(t, base, "new-window", "-s", "side"); err != nil {
+			t.Fatalf("new-window: %v\n%s", err, out)
+		}
+	}
+	first := func(s string) string {
+		if rows := terminals(s); len(rows) > 0 {
+			return rows[0]
+		}
+		return ""
+	}
+	top := waitTextOf(t, "the 31 panes of side in the rail", uiTimeout*3, railCapture, func(s string) bool { return len(terminals(s)) > 3 && first(s) != "" })
+	_, ty, _ := at("terminals")
+	rex.run("send", "-b", rail, "\x1b[<65;3;"+strconv.Itoa(ty+3)+"M\x1b[<65;3;"+strconv.Itoa(ty+3)+"M")
+	waitTextOf(t, "the wheel scrolls the panes of the rail", uiTimeout*3, railCapture, func(s string) bool { return first(s) != "" && first(s) != first(top) })
+
+	known = map[string]bool{}
+	for _, b := range placed() {
+		known[b] = true
+	}
+	panesBefore := strings.Count(func() string { out, _ := tuiosCLI(t, base, "list-windows", "-s", "side", "--json"); return out }(), `"window_id"`)
+	line := strings.Split(railCapture(), "\n")[ty]
+	clickAt(utf8.RuneCountInString(strings.TrimRight(line, " "))-1, ty)
+	waitTextOf(t, "the + of the terminals section opens a pane of side in a new block", uiTimeout*3, func() string {
+		out, _ := tuiosCLI(t, base, "list-windows", "-s", "side", "--json")
+		n := 0
+		for _, b := range placed() {
+			if !known[b] {
+				n++
+			}
+		}
+		return strconv.Itoa(strings.Count(out, `"window_id"`)-panesBefore) + " " + strconv.Itoa(n)
+	}, func(s string) bool { return s == "1 1" })
 }

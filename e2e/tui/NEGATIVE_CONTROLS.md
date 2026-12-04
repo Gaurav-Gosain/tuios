@@ -103,9 +103,12 @@ The frame is `rex-shell-exit-restored` under `TUIOS_E2E_FRAMES`. Repeat from
 
 `tuios_rail_view` opens `tuios rail-view` in a narrow Rex split.
 `TestRexRailView` (`rex_rail_view_test.go`) sends Rex mouse clicks to the
-agent rows of that block. A click on a pane that no block shows must open it
-in a new block beside the others, and leave the rail its width. A click on a
-pane that a block shows must focus that block and open none.
+rows of that block. A click on a pane that no block shows must open it in a
+new block beside the others, and leave the rail its width. A second click on
+that pane must focus the block that the first click opened, and open none. A
+click on a session must list its panes. A click on the agents filter must
+change it. The mouse wheel over 30 panes must scroll the terminals section.
+The `+` of the terminals section must make one pane and one block.
 
 Run on 2026-12-03 on Linux, against a real Rex server:
 
@@ -113,6 +116,9 @@ Run on 2026-12-03 on Linux, against a real Rex server:
 | --- | --- | --- | --- |
 | `railView.click` finds no row (`ok = false` after `paneAt`) | `TestRexRailView` | `a click on side/bee shows its pane in a new block` | caught |
 | The two `M.hold_rail` call sites cut from `tuios.lua` (in `M.split_beside` and `rail_view`) | `TestRexRailView` | `the rail has 0.333 of the width, want 0.4, after tuios_rail_view` | caught |
+| `M.rex_blocks` ignores the `rex_blocks` of `list-windows` (run 2026-12-04) | `TestRexRailView` | `a second click on side/bee focuses the block the first click opened` | caught |
+| A click on a session row does not select it (run 2026-12-04) | `TestRexRailView` | `a click on the session side lists its panes` | caught |
+| rail-view ignores the mouse wheel (run 2026-12-04) | `TestRexRailView` | `the wheel scrolls the panes of the rail` | caught |
 
 The test stands in for Rex for Mac with Autobalance splits on: each time a
 block opens, it gives every split an even share, after the split is made. The

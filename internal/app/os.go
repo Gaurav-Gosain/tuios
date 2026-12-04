@@ -1393,6 +1393,7 @@ type OS struct {
 	sidebarDrawing          bool
 	sidebarDrawingWidth     int
 	railStandalone          *railStandaloneFrame
+	railViewSession         string
 	sidebarDrawingEdge      sidebarEdge
 	railCustomSecond        railCustomState
 	sidebarTitles           map[string]railTitleEntry

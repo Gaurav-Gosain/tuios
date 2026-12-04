@@ -14,6 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/childproc"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
@@ -28,11 +29,18 @@ draws as it does in tuios, at the full size of this terminal.
 rail-view does not attach. It is no client of any session, so the size of
 each pane does not change.
 
-In a Rex block, a click on a pane, an agent or a session shows that pane in
-Rex. A click on a session shows its first pane that waits for you, else its
-first pane. Rex focuses the block that shows the pane, or opens the pane in
-a new split. This needs the tuios integration for Rex. Outside Rex, a click
-does nothing.
+One session is selected, and the terminals section lists its panes. At the
+start it is the session rex, else the first session. Click a session to
+select it. The filter, the sort and the folds work as in the tuios rail, and
+the mouse wheel scrolls a section.
+
+In a Rex block, a click on a pane or an agent shows that pane in Rex. Rex
+focuses the block that shows the pane, or opens the pane in a new split.
+The "+" of the terminals section opens a new pane in the selected session
+and shows it. This needs the tuios integration for Rex. Outside Rex, a click
+on a pane does nothing.
+
+The "+" of the sessions section makes a session.
 
 Press q or Ctrl-C to quit.`,
 		Example: `  # Show the rail in a narrow Rex split
@@ -59,12 +67,32 @@ func runRailView() error {
 	userConfig, settings := loadAndApplyConfig()
 	settings.SidebarSections = railViewSections(settings.SidebarSections)
 	m := app.NewOS(app.OSOptions{Client: app.ClientLocal, DaemonClient: client, UserConfig: userConfig, Settings: settings})
-	var pick app.RailPick
+	act := app.RailActions{NewSession: railViewNewSession}
 	if block := os.Getenv("REX_BLOCK"); block != "" {
 		bin := os.Getenv("REX_BIN_DIR")
-		pick = func(sessionName, window string) error { return rexShowPane(bin, block, sessionName, window) }
+		act.Pick = func(sessionName, window string) error { return rexShowPane(bin, block, sessionName, window) }
+		act.NewPane = railViewNewPane
 	}
-	_, err := tea.NewProgram(app.NewRailView(m, client, pick), app.ProgramOptions()...).Run()
+	_, err := tea.NewProgram(app.NewRailView(m, client, act), app.ProgramOptions()...).Run()
+	return err
+}
+
+func railViewNewPane(sessionName string) (string, error) {
+	raw, err := localVerb("new-window", map[string]any{"session": sessionName, "focus": false}, 10*time.Second, false)
+	if err != nil {
+		return "", err
+	}
+	var res struct {
+		WindowID string `json:"window_id"`
+	}
+	if jerr := jsonx.Unmarshal(raw, &res); jerr != nil || res.WindowID == "" {
+		return "", errfmt.Errorf("failed to read the new pane's id: %s", raw)
+	}
+	return res.WindowID, nil
+}
+
+func railViewNewSession(name string) error {
+	_, err := localVerb("new-session", map[string]any{"name": name}, 10*time.Second, false)
 	return err
 }
 
