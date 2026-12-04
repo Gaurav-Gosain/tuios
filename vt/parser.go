@@ -154,6 +154,12 @@ func isStringState(st parser.State) bool {
 }
 
 func (p *seqParser) advance(b byte) parser.Action {
+	if p.state == parser.GroundState && b >= 0xa0 && (b < 0xc2 || b > 0xf4) {
+		if p.handler.Print != nil {
+			p.handler.Print(utf8.RuneError)
+		}
+		return parser.PrintAction
+	}
 	if b >= 0x80 && p.inStringState() {
 		p.performAction(parser.PutAction, p.state, b)
 		return parser.PutAction

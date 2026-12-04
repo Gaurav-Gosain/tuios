@@ -98,16 +98,16 @@ func TestConform_UnicodeOnScreen(t *testing.T) {
 			},
 		},
 		{
-			name:   "bytes that cannot start a character are dropped",
+			name:   "bytes that cannot start a character become replacement characters",
 			in:     "a\xff\xfeb",
-			cursor: "2,0",
-			want:   "ab",
+			cursor: "4,0",
+			want:   "a\ufffd\ufffdb",
 		},
 		{
 			name:      "an overlong encoding does not become the character it encodes",
 			in:        "a\xc0\x80b",
-			cursor:    "2,0",
-			want:      "ab",
+			cursor:    "3,0",
+			want:      "a\ufffdb",
 			unhandled: true,
 		},
 		{
@@ -143,25 +143,45 @@ func TestConform_UnicodeOnScreen(t *testing.T) {
 	})
 }
 
-// TestConform_InvalidUTF8IsInconsistent records a divergence that is not fixed.
-//
-// Invalid UTF-8 is handled two different ways depending on which way it is
-// invalid. A byte that cannot start a character is dropped without trace, while
-// a well-formed-looking sequence that decodes out of range becomes one U+FFFD.
-// Unicode's own recommendation is one U+FFFD per maximal invalid subpart, which
-// would give both of these a visible replacement character.
-//
-// It is left open because terminals disagree with each other here more than any
-// of them disagrees with Unicode, and because the property that matters,
-// invalid input never becoming a valid character, already holds. Fixing it
-// means changing the decoder in x/ansi rather than anything in this package.
-func TestConform_InvalidUTF8IsInconsistent(t *testing.T) {
+// TestConform_StrayByteIsReplaced: a byte that cannot start a character draws
+// one U+FFFD, as xterm and libghostty-vt do, and as Unicode recommends for
+// each maximal invalid subpart. The C1 range 0x80 to 0x9F stays a control.
+func TestConform_StrayByteIsReplaced(t *testing.T) {
 	runConform(t, []conformCase{
 		{
-			name:     "a stray byte gets a replacement character too",
-			in:       "a\xffb",
-			want:     "a\ufffdb",
-			knownBug: "bytes that cannot start a character are dropped instead of replaced",
+			name:   "a stray byte gets a replacement character too",
+			in:     "a\xffb",
+			cursor: "3,0",
+			want:   "a\ufffdb",
+		},
+		{
+			name:   "each byte past the last lead byte gets its own replacement character",
+			in:     "a\xf5\xf8\xfeb",
+			cursor: "5,0",
+			want:   "a\ufffd\ufffd\ufffdb",
+		},
+		{
+			name:   "an overlong lead byte gets a replacement character",
+			in:     "a\xc0\xc1b",
+			cursor: "4,0",
+			want:   "a\ufffd\ufffdb",
+		},
+		{
+			name:   "a continuation byte with no lead gets a replacement character",
+			in:     "a\xa0\xbfb",
+			cursor: "4,0",
+			want:   "a\ufffd\ufffdb",
+		},
+		{
+			name:   "a stray byte ends a cluster and the next one starts clean",
+			in:     "e\u0301\xffe\u0301",
+			cursor: "3,0",
+			want:   "e\u0301\ufffde\u0301",
+			cells: []cellWant{
+				{x: 0, y: 0, content: "e\u0301"},
+				{x: 1, y: 0, content: "\ufffd"},
+				{x: 2, y: 0, content: "e\u0301"},
+			},
 		},
 	})
 }
