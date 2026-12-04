@@ -2162,7 +2162,8 @@ open a pane on the machine that the focused pane is connected to with ssh. See
 
 [`appearance.new_window_follow_ssh`](config-options.md#appearance.new_window_follow_ssh) makes the ordinary actions do the same:
 `split_horizontal`, `split_vertical` and `new_window`. When the focused pane
-does not run ssh, these actions open an ordinary pane. The default is `false`.
+does not run ssh, these actions open an ordinary pane. In a global session, the
+ordinary actions still ask which machine. The default is `false`.
 
 ```toml
 [appearance]

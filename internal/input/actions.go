@@ -345,7 +345,7 @@ func handleNewWindow(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.NewSidebarSessionWindow()
 		return o, nil
 	}
-	if o.FollowSSHOnNewWindow() {
+	if o.FollowSSHOnNewWindow() && !o.NewWindowAsksForAMachine() {
 		o.NewWindowSSH()
 		return o, nil
 	}
@@ -701,7 +701,7 @@ func handleSplitHorizontal(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.NewSidebarSessionWindow()
 		return o, nil
 	}
-	if o.FollowSSHOnNewWindow() {
+	if o.FollowSSHOnNewWindow() && !o.NewWindowAsksForAMachine() {
 		return handleSplitSSHHorizontal(tea.KeyPressMsg{}, o)
 	}
 	if o.AutoTiling {
@@ -716,7 +716,7 @@ func handleSplitVertical(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.NewSidebarSessionWindow()
 		return o, nil
 	}
-	if o.FollowSSHOnNewWindow() {
+	if o.FollowSSHOnNewWindow() && !o.NewWindowAsksForAMachine() {
 		return handleSplitSSHVertical(tea.KeyPressMsg{}, o)
 	}
 	if o.AutoTiling {

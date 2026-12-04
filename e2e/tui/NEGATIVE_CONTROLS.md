@@ -21406,6 +21406,9 @@ TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestInboxOpe
 ## The palette reaches nest mode and the last window
 
 `TestPaletteReachesNestModeAndTheLastWindow` (`palette_nest_last_test.go`) walks focus over three panes, runs the palette row "Go to the last window", presses Ctrl+B l, then runs the palette row "Nest mode" and leaves nest mode with F12.
+## An ssh window in a global session runs the ssh
+
+`TestSSHWindowInAGlobalSessionRunsTheSSH` (`ssh_window_global_test.go`) runs a fake ssh in a pane of a global session with alpha and beta up, and `appearance.new_window_follow_ssh` on. It runs the palette row "New window that runs the focused pane's ssh", presses Ctrl+B c, then runs the row again from a pane on alpha.
 
 Run on 2026-12-04 on Linux (go1.27.4-X:nodwarf5), real backend, on this branch over main at 245f8bb53.
 
@@ -21417,4 +21420,10 @@ Run on 2026-12-04 on Linux (go1.27.4-X:nodwarf5), real backend, on this branch o
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestPaletteReachesNestModeAndTheLastWindow$' .
+| The picker back (main) | `newWindowFollowingSSH` opens the machine picker in a global session | "the ssh window asked which machine to run on" | **caught** |
+| No guard for the option | `handleNewWindow` follows ssh without `NewWindowAsksForAMachine` | "with new_window_follow_ssh on, prefix c in the global session did not ask which machine" | **caught** |
+| No notice for a pane on alpha | the notice taken out of `newWindowFollowingSSH` | "the dock does not say that the ssh of a pane on alpha cannot be followed" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestSSHWindowInAGlobalSessionRunsTheSSH$' .
 ```

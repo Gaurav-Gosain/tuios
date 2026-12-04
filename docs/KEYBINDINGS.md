@@ -1952,6 +1952,11 @@ When the focused pane does not run ssh, the action opens an ordinary pane. You
 can use the keys in every pane. Some ssh lines also get an ordinary pane. See
 [CONFIGURATION.md](CONFIGURATION.md#lines-that-are-not-followed).
 
+In a global session, these actions do not ask which machine. The new pane
+runs on the same machine as the focused pane. tuios cannot follow the ssh of
+a pane on another machine. For that pane, the action asks which machine, as
+an ordinary new window does, and the new pane is an ordinary shell.
+
 The actions have no default key. The command palette has an entry for each
 one. To bind them, add them to a section. This example uses keys for
 window-management mode:

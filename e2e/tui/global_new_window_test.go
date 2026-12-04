@@ -112,13 +112,18 @@ func startGlobalFleet(t *testing.T) *globalFleet {
 
 func startGlobalFleetWith(t *testing.T, alphaHosts map[string]string, alphaConfig ...string) *globalFleet {
 	t.Helper()
+	return startGlobalFleetEnv(t, nil, alphaHosts, alphaConfig...)
+}
+
+func startGlobalFleetEnv(t *testing.T, extra []string, alphaHosts map[string]string, alphaConfig ...string) *globalFleet {
+	t.Helper()
 	f := &globalFleet{here: t.TempDir(), alpha: remoteMachine(t), beta: remoteMachine(t)}
 	ssh := writeFakeSSHMulti(t, f.here, map[string]string{
 		"someone@alphabox": f.alpha,
 		"someone@betabox":  f.beta,
 		"someone@herebox":  f.here,
 	})
-	f.env = []string{"TUIOS_SSH=" + ssh}
+	f.env = append([]string{"TUIOS_SSH=" + ssh}, extra...)
 	f.machine = map[string]string{
 		filepath.Base(f.here):  "here",
 		filepath.Base(f.alpha): "alpha",
