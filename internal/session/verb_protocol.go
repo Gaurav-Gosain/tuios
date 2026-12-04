@@ -190,6 +190,7 @@ type verbEntry struct {
 	scope   scopeKind
 	link    linkNeed
 	stream  *verbStream
+	render  string
 }
 
 type verbStream struct {
@@ -204,6 +205,7 @@ type verbDoc struct {
 	Returns     []verbParam `json:"returns,omitempty"`
 	Examples    []string    `json:"examples,omitempty"`
 	Stream      *verbStream `json:"stream,omitempty"`
+	Render      *verbRender `json:"render,omitempty"`
 }
 
 func (doc verbDoc) HoldsConnection(params map[string]any) bool {
@@ -1918,8 +1920,9 @@ func buildVerbRegistry() map[string]verbEntry {
 			handler: (*Daemon).verbRemovePush,
 		},
 		"capture-pane": {
-			scope: scopeRead,
-			link:  needList,
+			scope:  scopeRead,
+			link:   needList,
+			render: "tml_pane",
 			params: []verbParam{
 				sessionParam,
 				windowParam,
@@ -3358,6 +3361,7 @@ func describeVerb(name string, entry verbEntry) verbDoc {
 		Returns:     withDescriptions(entry.returns, text.Returns),
 		Examples:    text.Examples,
 		Stream:      entry.stream,
+		Render:      describeRender(entry.render),
 	}
 }
 
@@ -3415,6 +3419,7 @@ func (d *Daemon) verbHello(cs *connState, params json.RawMessage) (any, *verbErr
 		"daemon_version": d.version,
 		"pid":            os.Getpid(),
 		"instance":       d.instance,
+		"render":         renderer != nil,
 		"sessions":       len(infos),
 		"load":           machineLoad(infos),
 		"link_policy":    true,

@@ -2,6 +2,7 @@ package tuie2e
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,8 +18,11 @@ import (
 // pane's output reaches capture-pane, and the pid file names the server, so
 // no tuios daemon started in its place. A screenshot of the pane must match,
 // byte for byte, the one a tuios daemon takes of the same pane, since the server
-// reads themes and colours without lipgloss. The capture and the screenshot
-// go to TUIOS_E2E_ARTIFACTS.
+// reads themes and colours without lipgloss. A TML pane shows the line the
+// server has no drawing code: capture-pane on it answers the cannot_render
+// refusal, list-verbs marks capture-pane render.available false, and a tuios
+// daemon draws the same pane. The capture, the refusal and the screenshot go
+// to TUIOS_E2E_ARTIFACTS.
 func TestServerBinaryRunsSessions(t *testing.T) {
 	requireReal(t, "runs cmd/tuios-server as a process of its own")
 	bin := filepath.Join(t.TempDir(), "tuios-server")
@@ -88,7 +92,23 @@ func TestServerBinaryRunsSessions(t *testing.T) {
 		t.Fatalf("the screenshot from tuios-server (%d bytes) differs from the one a tuios daemon takes (%d bytes); both are in %s",
 			len(served), len(own), dir)
 	}
+
+	refusal, render := captureTMLPaneOn(t, plain)
+	if refusal != "" || !strings.Contains(render, "TML-DRAWN") {
+		t.Fatalf("a tuios daemon must draw the TML pane; capture-pane said %q", refusal)
+	}
+	refusal, render = captureTMLPaneOn(t, base)
+	if !strings.Contains(refusal, "This build cannot render this. Run it with tuios.") {
+		t.Fatalf("tuios-server must refuse to draw the TML pane; capture-pane said %q", refusal)
+	}
+	if !strings.Contains(render, `"available":false`) {
+		t.Fatalf("list-verbs on tuios-server must mark capture-pane render.available false: %s", render)
+	}
+
 	if dir := os.Getenv("TUIOS_E2E_ARTIFACTS"); dir != "" {
+		if err := os.WriteFile(filepath.Join(dir, "tuios-server-refusal.txt"), []byte(refusal), 0o644); err != nil {
+			t.Errorf("write the artifact: %v", err)
+		}
 		if err := os.WriteFile(filepath.Join(dir, "tuios-server-pane.txt"), []byte(pane), 0o644); err != nil {
 			t.Errorf("write the artifact: %v", err)
 		}
@@ -124,6 +144,33 @@ func servePane(t *testing.T, base string, daemonLog func() string) (string, []by
 		t.Fatal(err)
 	}
 	return pane, data
+}
+
+const serverTMLDoc = `<tml version="1" title="Server"><col pad="1"><text>TML-DRAWN</text></col></tml>`
+
+func captureTMLPaneOn(t *testing.T, base string) (refusal, drawn string) {
+	t.Helper()
+	params, _ := json.Marshal(map[string]any{"session": "srv", "doc": serverTMLDoc, "target": "pane"})
+	out, err := tuiosCLI(t, base, "call", "tml-open", string(params))
+	if err != nil {
+		t.Fatalf("tml-open: %v\n%s", err, out)
+	}
+	var opened struct {
+		WindowID string `json:"window_id"`
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &opened); err != nil || opened.WindowID == "" {
+		t.Fatalf("tml-open gave no window id: %v\n%s", err, out)
+	}
+	verbs, err := tuiosCLI(t, base, "call", "list-verbs", `{"verb":"capture-pane"}`)
+	if err != nil {
+		t.Fatalf("list-verbs: %v\n%s", err, verbs)
+	}
+	got, err := tuiosCLI(t, base, "capture-pane", "-s", "srv", "-w", opened.WindowID)
+	if err != nil {
+		return got, verbs
+	}
+	return "", got + "\n" + verbs
 }
 
 func pidFilesIn(dir string) []string {

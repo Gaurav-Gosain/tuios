@@ -12,7 +12,7 @@ Over the socket every failure carries a stable code in the error envelope:
 `session_exists`, `window_not_found`, `no_windows`, `pty_not_found`,
 `lease_expired`, `plugin_needs_approval`, `plugin_admin_not_approved`,
 `plugin_id_shadowed`,
-`needs_client`, `option_not_found`, `command_failed`, `timeout`, `not_ready`,
+`needs_client`, `cannot_render`, `option_not_found`, `command_failed`, `timeout`, `not_ready`,
 `agent_blocked`, `prompt_stalled`, `loop_refused`, `rate_limited`,
 `no_keyboard`, `forbidden`, `not_human`, `prompt_changed`, `not_resumable`,
 `no_shell_integration`, `not_at_prompt`, `confirm_required`, `no_transcript`,
@@ -65,6 +65,7 @@ A retry without a change fails the same way, except for `busy`, `too_many_connec
 | `no_keyboard` | `human` has no pane. Use `ask-human` or mail to `human`. |
 | `queue_full` | The pane already holds `[agents.queue] max` queued messages. Wait for the agent to take them, or drop one with `tuios queue rm`. |
 | `task_held` | Another pane holds the card you claimed. Nothing changed. Take another with `tuios task claim --next`, or wait for `task-changed` released. |
+| `cannot_render` | The daemon is tuios-server, which has no drawing code. A verb that draws, such as `capture-pane` on a TML pane, fails. Run the daemon with tuios. `list-verbs` marks such a verb with `render.available` false. |
 | `held` | Another holder has the hold. Nothing changed. The message names the holder, the reason and the age. Wait with `tuios wait-for hold-released NAME`, or ask the holder. Do not release it with `--force` unless the person asks. |
 | `task_done` | You blocked a card that is done. Nothing changed. Move it to another stage first with `tuios task stage ID STAGE`. |
 | `no_task` | No card has that id, or `claim --next` found none open: every card is held, blocked or done. `tuios task ls` lists them. Stop, or wait for `task-changed` added. |

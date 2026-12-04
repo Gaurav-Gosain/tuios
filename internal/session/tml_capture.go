@@ -1,28 +1,12 @@
 package session
 
 import (
-	"encoding/json"
-
-	"tuios.dev/loom"
+	"errors"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/theme"
-	"github.com/Gaurav-Gosain/tuios/internal/tmldraw"
 )
 
 const tmlMaxView = 16 << 10
-
-func tmlDecodeView(raw json.RawMessage) *loom.View {
-	if len(raw) == 0 {
-		return nil
-	}
-	var v loom.View
-	if jsonx.Unmarshal(raw, &v) != nil {
-		return nil
-	}
-	v.Text, v.Caret = nil, nil
-	return &v
-}
 
 func (d *Daemon) tmlSurfaceForWindow(windowID string) *tmlSurface {
 	d.tml.mu.Lock()
@@ -43,22 +27,20 @@ func (d *Daemon) captureTMLWindow(w WindowState, cols, rows int, styled bool) (c
 	d.tml.mu.Lock()
 	doc := s.doc
 	state, _ := jsonx.Marshal(s.store.State())
-	view := tmlDecodeView(s.view)
+	view := s.view
 	d.tml.mu.Unlock()
 	if doc == nil {
 		return "", nil, nil
 	}
-	placement := "pane"
-	if w.Popup {
-		placement = "popup"
+	if renderer == nil {
+		return "", s, errCannotDraw
 	}
-	content, err = tmldraw.Draw(doc, tmldraw.Options{
-		Width: cols, Height: rows, Inset: true,
-		Placement: placement,
-		State:     state,
-		View:      view,
-		Styled:    styled,
-		Palette:   tmldraw.Palette(theme.UI(), false),
+	content, err = renderer.DrawTML(doc, TMLDraw{
+		Width: cols, Height: rows,
+		Popup:  w.Popup,
+		State:  state,
+		View:   view,
+		Styled: styled,
 	})
 	return content, s, err
 }
@@ -66,6 +48,9 @@ func (d *Daemon) captureTMLWindow(w WindowState, cols, rows int, styled bool) (c
 func (d *Daemon) captureTMLPane(w WindowState, pty *PTY, styled, resolved bool, palette []string, trim bool, start, end, lines int) (map[string]any, *verbError) {
 	cols, rows := pty.Size()
 	content, s, err := d.captureTMLWindow(w, cols, rows, styled)
+	if errors.Is(err, errCannotDraw) {
+		return nil, newVerbError(ErrVerbCannotRender, cannotRenderText)
+	}
 	if err != nil {
 		return nil, newVerbError(ErrVerbInternal, "could not draw the TML surface: "+err.Error())
 	}

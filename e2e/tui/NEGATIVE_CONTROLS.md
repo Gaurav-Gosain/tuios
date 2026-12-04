@@ -21475,13 +21475,15 @@ Run on 2026-12-04 on Linux (go1.27.4-X:nodwarf5), real backend, on this branch o
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestCommandLineRunsATuiosCommand$' .
 ## tuios-server serves sessions with no TUI
 
-`TestServerBinaryRunsSessions` builds `cmd/tuios-server` with `-tags nolipgloss` and runs it as the daemon of an isolated base. It makes a session and a pane with the tuios CLI, and reads the pane output with `capture-pane`. Then it checks that the pid file names tuios-server, so no tuios daemon started in its place. A screenshot of the pane must match, byte for byte, the screenshot that a tuios daemon takes. The capture and the screenshot go to `TUIOS_E2E_ARTIFACTS`.
+`TestServerBinaryRunsSessions` builds `cmd/tuios-server` with `-tags nolipgloss` and runs it as the daemon of an isolated base. It makes a session and a pane with the tuios CLI, and reads the pane output with `capture-pane`. Then it checks that the pid file names tuios-server, so no tuios daemon started in its place. A screenshot of the pane must match, byte for byte, the screenshot that a tuios daemon takes. On a TML pane, capture-pane on tuios-server must answer "This build cannot render this. Run it with tuios.", and list-verbs must mark capture-pane with `render.available` false. A tuios daemon must draw the same pane. The capture and the screenshot go to `TUIOS_E2E_ARTIFACTS`.
 
 Run on 2026-12-04 on Linux (go1.27.4-X:nodwarf5), real backend, on this branch over main at aedf65882.
 
 | Control | How | Failure | Verdict |
 | --- | --- | --- | --- |
 | The server never serves | `run` blocks before `session.NewDaemon(cfg).Run()` | "tuios-server writes its pid file, waited 30s" | **caught** |
+| tuios sets no renderer | `cmd/tuios/renderer.go` calls `session.SetRenderer(nil)` | "a tuios daemon must draw the TML pane; capture-pane said \"capture-pane failed: This build cannot render this. Run it with tuios. ...\"" | **caught** |
+| tuios-server captures a TML pane as raw text | `captureTMLWindow` returns no surface when there is no renderer | "tuios-server must refuse to draw the TML pane; capture-pane said \"\"" | **caught** |
 | The tagged NoColor reads as black | `isNoColor` in `chromekit/nocolor_nolipgloss.go` keeps only `case nil:` | none: the screenshot passes | **not caught** |
 
 The second control is not caught because the screenshot cannot see it. With no theme, the palette background is black, and `noColor` is also black. `TestNoColorHoldsWithoutLipgloss` in `internal/lint` catches it. That test runs the chromekit NoColor check under `-tags nolipgloss` and fails with "NoColor and nil must read as the default colour". Run on 2026-12-04 (go1.27.4-X:nodwarf5) over main at 605da702b.
