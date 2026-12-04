@@ -33,6 +33,7 @@ type listedPane struct {
 	Cwd                 string          `json:"cwd,omitempty"`
 	Focused             bool            `json:"focused"`
 	AgentState          string          `json:"agent_state,omitempty"`
+	RexBlocks           []string        `json:"rex_blocks,omitempty"`
 	PID                 int             `json:"pid,omitempty"`
 	TTY                 string          `json:"tty,omitempty"`
 	ForegroundState     string          `json:"foreground_state,omitempty"`
@@ -189,16 +190,17 @@ func listSessionPanes(client *listConn, host, name string, foreground bool, text
 		Session string `json:"session_name"`
 		Focused string `json:"focused_window_id"`
 		Windows []struct {
-			ID         string `json:"window_id"`
-			Display    string `json:"display_name"`
-			Title      string `json:"title"`
-			Cwd        string `json:"cwd"`
-			Command    string `json:"foreground_cmd"`
-			Workspace  int    `json:"workspace"`
-			Scratch    bool   `json:"scratch"`
-			AgentState string `json:"agent_state"`
-			PID        int    `json:"pid"`
-			TTY        string `json:"tty"`
+			ID         string   `json:"window_id"`
+			Display    string   `json:"display_name"`
+			Title      string   `json:"title"`
+			Cwd        string   `json:"cwd"`
+			Command    string   `json:"foreground_cmd"`
+			Workspace  int      `json:"workspace"`
+			Scratch    bool     `json:"scratch"`
+			AgentState string   `json:"agent_state"`
+			RexBlocks  []string `json:"rex_blocks"`
+			PID        int      `json:"pid"`
+			TTY        string   `json:"tty"`
 
 			ForegroundState     string          `json:"foreground_state"`
 			ForegroundPGID      int             `json:"foreground_process_group_id"`
@@ -228,7 +230,7 @@ func listSessionPanes(client *listConn, host, name string, foreground bool, text
 			Host: host, Untrusted: host != "", Session: name,
 			Workspace: w.Workspace, WorkspaceNm: wsNames[w.Workspace],
 			WindowID: w.ID, Name: w.Display, Title: w.Title, Command: w.Command, Cwd: w.Cwd,
-			Focused: w.ID == list.Focused, AgentState: state,
+			Focused: w.ID == list.Focused, AgentState: state, RexBlocks: w.RexBlocks,
 			PID: w.PID, TTY: w.TTY,
 			ForegroundState: w.ForegroundState, ForegroundPGID: w.ForegroundPGID, ForegroundProcesses: w.ForegroundProcesses,
 		}

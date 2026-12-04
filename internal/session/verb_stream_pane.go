@@ -173,7 +173,7 @@ func (d *Daemon) verbStreamPane(cs *connState, params json.RawMessage) (any, *ve
 	if p.Viewer != nil {
 		ps.viewer = true
 		ps.viewerReport, ps.viewerSess = *p.Viewer, sess
-		sess.addViewer(ps.subID, *p.Viewer)
+		sess.addViewer(ps.subID, ps.window, *p.Viewer)
 	}
 
 	title := pty.Title()
@@ -803,7 +803,7 @@ func (ps *paneStream) report(payload []byte) *verbError {
 		ps.viewerSess.removeViewer(ps.subID)
 	}
 	ps.viewerSess = home
-	home.addViewer(ps.subID, r)
+	home.addViewer(ps.subID, ps.window, r)
 	return nil
 }
 
@@ -853,7 +853,7 @@ func (ps *paneStream) followHomeLocked() *Session {
 		if ps.viewerSess != nil {
 			ps.viewerSess.removeViewer(ps.subID)
 		}
-		home.addViewer(ps.subID, ps.viewerReport)
+		home.addViewer(ps.subID, ps.window, ps.viewerReport)
 		ps.viewerSess = home
 	}
 	return home

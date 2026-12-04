@@ -15,7 +15,7 @@ local M = {}
 
 -- M.version is the version of this file. tuios integration status compares it
 -- with the one the installed tuios ships.
-M.version = 9
+M.version = 10
 
 -- The Rex block kind that runs a terminal.
 local TERMINAL = "com.superlogical.terminal"
@@ -1313,19 +1313,39 @@ local function detach_block(ctx, args)
   return { session = session, window = window, block_id = block }
 end
 
--- M.rex_blocks lists the Rex blocks that show an owned tuios pane, by the
--- pane's window id.
-function M.rex_blocks()
-  local out = {}
+-- M.rex_blocks lists the Rex blocks that show a tuios pane, by the pane's
+-- window id. listing is tuios list-windows --all --json: each pane-view
+-- tells tuios its REX_BLOCK, and the listing gives them as rex_blocks. A
+-- block that the listing does not name, as with an older tuios daemon, is
+-- found by its resume record, which only an owned pane-view writes.
+function M.rex_blocks(listing)
+  local placed, order = {}, {}
   local list = rex.call("session.list")
   for _, s in ipairs(type(list) == "table" and type(list.sessions) == "table" and list.sessions or {}) do
     local blocks = rex.call("session.list_blocks", { session_id = s.session_id })
     for _, b in ipairs(type(blocks) == "table" and type(blocks.blocks) == "table" and blocks.blocks or {}) do
-      if type(b) == "table" and b.creator_name == terminal and b.placement == "placed" then
-        local _, window = block_pane(b.block_id)
-        if window ~= nil then
-          out[window] = { session_id = s.session_id, block_id = b.block_id }
+      if type(b) == "table" and b.creator_name == terminal and b.placement == "placed" and b.label ~= M.rail_label then
+        placed[b.block_id] = s.session_id
+        order[#order + 1] = b.block_id
+      end
+    end
+  end
+  local out, used = {}, {}
+  for _, p in ipairs(type(listing) == "table" and type(listing.panes) == "table" and listing.panes or {}) do
+    if type(p) == "table" and filled(p.window_id) and type(p.rex_blocks) == "table" then
+      for _, b in ipairs(p.rex_blocks) do
+        if placed[b] ~= nil and out[p.window_id] == nil then
+          out[p.window_id] = { session_id = placed[b], block_id = b }
+          used[b] = true
         end
+      end
+    end
+  end
+  for _, b in ipairs(order) do
+    if not used[b] then
+      local _, window = block_pane(b)
+      if window ~= nil and out[window] == nil then
+        out[window] = { session_id = placed[b], block_id = b }
       end
     end
   end
@@ -1384,7 +1404,8 @@ end
 local function rail(ctx, args)
   args = args or {}
   local session, window = args.session, args.window
-  local shown = M.rex_blocks()
+  local listing = json_call({ "list-windows", "--all", "--json" })
+  local shown = M.rex_blocks(listing)
   if not (filled(session) and filled(window)) then
     local waits = {}
     local ok, waiting = pcall(M.waiting)
@@ -1393,7 +1414,7 @@ local function rail(ctx, args)
         waits[it.window] = tonumber(it.since) or 0
       end
     end
-    local items = M.rail_items(json_call({ "list-windows", "--all", "--json" }), waits, shown)
+    local items = M.rail_items(listing, waits, shown)
     if #items == 0 then
       error("tuios has no pane on this machine. Start tuios, then run this again.", 0)
     end
@@ -1614,9 +1635,10 @@ local function reopen(ctx, args)
   local session = filled(args.session) and args.session or backend_session()
   local window = args.window
   if not filled(window) then
-    local shown = M.rex_blocks()
+    local listing = json_call({ "list-windows", "--all", "--json" })
+    local shown = M.rex_blocks(listing)
     local items = {}
-    for _, p in ipairs(json_call({ "list-windows", "--all", "--json" }).panes or {}) do
+    for _, p in ipairs(listing.panes or {}) do
       if type(p) == "table" and p.session == session and filled(p.window_id) and not shown[p.window_id] then
         local title = filled(p.name) and p.name or filled(p.title) and p.title or p.window_id:sub(1, 8)
         items[#items + 1] = { id = p.window_id, title = one_line(title, 80), subtitle = filled(p.cwd) and home_path(p.cwd) or session, icon = "terminal" }

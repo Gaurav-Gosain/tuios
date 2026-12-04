@@ -275,6 +275,7 @@ func runPaneView(o paneViewOptions) error {
 	v.keys = keys
 	go readKeys(in, keys)
 	v.viewer = v.probe()
+	v.viewer.RexBlock = v.rex.block
 
 	reply, err := v.connect()
 	if err != nil && v.own && v.host == "" && (verbCode(err, session.ErrVerbWindowNotFound) || verbCode(err, session.ErrVerbSessionNotFound)) {

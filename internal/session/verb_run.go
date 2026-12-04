@@ -89,6 +89,11 @@ func addPaneMeta(sess *Session, data map[string]any) {
 		if pty := sess.GetPTY(id); pty != nil {
 			addOnePaneMeta(pty, w)
 		}
+		if win, _ := w["window_id"].(string); win != "" {
+			if blocks := sess.rexBlocksOf(win); len(blocks) > 0 {
+				w["rex_blocks"] = blocks
+			}
+		}
 	}
 }
 
