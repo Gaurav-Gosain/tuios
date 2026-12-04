@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-const agentsCoreLimit = 12 * 1024
+const agentsCoreLimit = 6 * 1024
 
 const topicDir = "docs/agents"
 
