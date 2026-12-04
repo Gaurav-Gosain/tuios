@@ -1,6 +1,7 @@
 package tuie2e
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -109,6 +110,11 @@ func waitTransferState(t *testing.T, base, id, state string, timeout time.Durati
 // row while it runs, the panel's row, a pause that stops the bytes, a cut
 // link that the dock says is waiting, the end checked, and the dock item
 // leaving after it.
+//
+// The link is cut only once the resumed copy moves bytes again, so the cut
+// lands on an open stream. Right after a resume the copy has no stream yet.
+// A cut then only drops the host link, and when the copy's first call comes
+// after the link is back, the copy never waits.
 func TestCopiesShowInTheDockRailAndPanel(t *testing.T) {
 	base, remote, term := copiesMachines(t, 64<<20)
 
@@ -187,6 +193,10 @@ func TestCopiesShowInTheDockRailAndPanel(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	waitUntil(t, "the resumed copy moves bytes", uiTimeout, func() (bool, string) {
+		r := transferNow(t, base, id)
+		return r.Done > a, fmt.Sprintf("%+v", r)
+	})
 	if n := cutSlowLink(t, base); n == 0 {
 		t.Fatalf("no link to cut")
 	}
