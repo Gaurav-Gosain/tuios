@@ -7,8 +7,8 @@ import (
 
 	uv "github.com/charmbracelet/ultraviolet"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -97,7 +97,7 @@ func (m *OS) slideAllowed() bool {
 	if m.Settings.WorkspaceTransitionStyle() == config.WorkspaceTransitionNone || m.screensaver.active || !m.themeFx.drawn {
 		return false
 	}
-	if m.Settings.WorkspaceTransitionStyle() == config.WorkspaceTransitionFade && theme.Depth() == overlay.Depth16 {
+	if m.Settings.WorkspaceTransitionStyle() == config.WorkspaceTransitionFade && theme.Depth() == chromekit.Depth16 {
 		return false
 	}
 	frame := m.slideFrameInterval()

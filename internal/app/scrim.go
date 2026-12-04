@@ -6,8 +6,8 @@ import (
 
 	uv "github.com/charmbracelet/ultraviolet"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"tuios.dev/vt"
 )
@@ -97,7 +97,7 @@ func (m *OS) applyScrimIn(canvas *frameCanvas, area image.Rectangle, dim int) {
 	if dim <= 0 {
 		return
 	}
-	faintOnly := theme.Depth() == overlay.Depth16
+	faintOnly := theme.Depth() == chromekit.Depth16
 	s := &m.motion.scrim
 	if !faintOnly {
 		s.setToward(m.scrimToward())
@@ -145,7 +145,7 @@ func (m *OS) scrimToward() color.Color {
 
 func (m *OS) scrimDialogGround(canvas *frameCanvas, r image.Rectangle, dim int) {
 	r = r.Intersect(canvas.Bounds())
-	if r.Empty() || dim <= 0 || theme.Depth() == overlay.Depth16 {
+	if r.Empty() || dim <= 0 || theme.Depth() == chromekit.Depth16 {
 		return
 	}
 	corner := canvas.Lines[r.Min.Y]

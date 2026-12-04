@@ -6,6 +6,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
@@ -20,7 +21,7 @@ func (m *OS) drawReplyArea(c *ckCanvas, l ckLook, e sidebarAgentEntry, name stri
 	if e.State == "working" {
 		when = "typed when it rests"
 	}
-	label, key := pal.FgDim, overlay.ReadableAt(pal.AccentBright, l.panel, overlay.MarkFloor)
+	label, key := pal.FgDim, chromekit.ReadableAt(pal.AccentBright, l.panel, chromekit.MarkFloor)
 	hints := []ckSeg{{t: "@", fg: key, attrs: ckBold}, {t: " mention   ", fg: label},
 		{t: "ctrl+v", fg: key, attrs: ckBold}, {t: " image   ", fg: label},
 		{t: "ctrl+j", fg: key, attrs: ckBold}, {t: " new line", fg: label}}
@@ -31,7 +32,7 @@ func (m *OS) drawReplyArea(c *ckCanvas, l ckLook, e sidebarAgentEntry, name stri
 			hints = append([]ckSeg{{t: m.sendNowKeyName(), fg: key, attrs: ckBold}, {t: " send now   ", fg: label}}, hints...)
 		}
 	}
-	send := ckSeg{t: " " + overlay.EnterGlyph + " " + verb + " ", fg: overlay.Readable(pal.Fg, pal.Card), bg: pal.Card, attrs: ckBold}
+	send := ckSeg{t: " " + overlay.EnterGlyph + " " + verb + " ", fg: chromekit.Readable(pal.Fg, pal.Card), bg: pal.Card, attrs: ckBold}
 	tx := x + 4
 	hints = ckFitHints(hints, right-14-tx)
 
@@ -93,7 +94,7 @@ func (m *OS) drawReplyArea(c *ckCanvas, l ckLook, e sidebarAgentEntry, name stri
 	c.hline(x, y-1, w, hzGlyph(), l.edge)
 	c.fill(x, y, w, y1-y, l.panel)
 	bar := "▌"
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		bar = "|"
 	}
 	for i := y; i < y1; i++ {
@@ -118,7 +119,7 @@ func (m *OS) drawReplyArea(c *ckCanvas, l ckLook, e sidebarAgentEntry, name stri
 				break
 			}
 			x0 := cx
-			cx = c.text(cx, row, 0, ckSeg{t: " " + label + " ", fg: overlay.Readable(pal.Fg, pal.Card), bg: pal.Card})
+			cx = c.text(cx, row, 0, ckSeg{t: " " + label + " ", fg: chromekit.Readable(pal.Fg, pal.Card), bg: pal.Card})
 			c.mark(pal, x0, row, cx-x0, 1, ckOn)
 			st.ck.hits = append(st.ck.hits, ckHit{x0: x0, y0: top + row, x1: cx, y1: top + row + 1, kind: ckHitAction, action: "image:" + strconv.Itoa(i)})
 			cx += 2
@@ -179,7 +180,7 @@ func ckImageSize(img *composer.Image) string {
 		return strings.ToUpper(img.Format)
 	}
 	x := "×"
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		x = "x"
 	}
 	return strconv.Itoa(img.Width) + x + strconv.Itoa(img.Height)

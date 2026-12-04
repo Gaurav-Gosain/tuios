@@ -4,6 +4,7 @@ import (
 	"image"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/pathroot"
 
 	"charm.land/lipgloss/v2"
@@ -167,7 +168,7 @@ func (m *OS) renderPathPicker(p *pathPicker, width, rows int) (string, overlay.G
 func (m *OS) pathPickerTitle(p *pathPicker, room int) string {
 	dir := printableTitle(pathroot.ContractHome(p.dir, p.home))
 	if p.loading {
-		dir += " " + overlay.Ellipsis()
+		dir += " " + chromekit.Ellipsis()
 	}
 	return truncateLeft(dir, room)
 }
@@ -179,7 +180,7 @@ func truncateLeft(s string, width int) string {
 	if ansi.StringWidth(s) <= width {
 		return s
 	}
-	ell := overlay.Ellipsis()
+	ell := chromekit.Ellipsis()
 	keep := width - ansi.StringWidth(ell)
 	if keep <= 0 {
 		return ell
@@ -191,15 +192,15 @@ func truncateLeft(s string, width int) string {
 	return ell + string(r)
 }
 
-func (m *OS) pathPickerRow(p *pathPicker, i, width int, pal overlay.Palette) string {
+func (m *OS) pathPickerRow(p *pathPicker, i, width int, pal chromekit.Palette) string {
 	base := pal.Canvas
 	e := p.entries[p.matches[i]]
-	st := overlay.RowState{Cursor: i == p.cursor, Focused: true, Hover: i == p.hover}
+	st := chromekit.RowState{Cursor: i == p.cursor, Focused: true, Hover: i == p.hover}
 	ground := pal.Ground(st, base)
 
 	marker := "  "
 	if st.Cursor {
-		marker = overlay.Sigil()
+		marker = chromekit.Sigil()
 	}
 	out := overlay.Style(ground).Foreground(pal.Accent).Bold(true).Render(marker)
 
@@ -232,10 +233,10 @@ func (m *OS) pathPickerRow(p *pathPicker, i, width int, pal overlay.Palette) str
 	return pal.Row(out, width, st, base)
 }
 
-func (m *OS) pathPickerFilterLine(p *pathPicker, width int, pal overlay.Palette) string {
+func (m *OS) pathPickerFilterLine(p *pathPicker, width int, pal chromekit.Palette) string {
 	base := pal.Canvas
-	glyph := overlay.SigilMark()
-	if !m.Settings.NerdFontsOff() && !overlay.UseASCII() {
+	glyph := chromekit.SigilMark()
+	if !m.Settings.NerdFontsOff() && !chromekit.UseASCII() {
 		glyph = pathPickerSearchGlyph
 	}
 	lead := overlay.Style(base).Foreground(pal.AccentBright).Render(glyph) + overlay.Style(base).Render(" ")

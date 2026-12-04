@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
@@ -37,7 +38,7 @@ func (m *OS) listMoveKeys(letters bool) string {
 		return ""
 	}
 	if up[0] == "up" && down[0] == "down" {
-		if overlay.UseASCII() {
+		if chromekit.UseASCII() {
 			return "up/down"
 		}
 		return "↑↓"

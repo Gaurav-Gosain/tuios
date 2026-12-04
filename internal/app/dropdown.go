@@ -3,11 +3,12 @@ package app
 import (
 	"strconv"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
-var ddHover = overlay.RowState{Hover: true}
+var ddHover = chromekit.RowState{Hover: true}
 
 type ddItem struct {
 	label, note    string

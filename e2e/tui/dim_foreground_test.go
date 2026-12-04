@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuitest"
 	"tuios.dev/shot"
 )
@@ -245,12 +245,12 @@ func TestDimFollowsHostColors(t *testing.T) {
 		if plainB.Fg.Kind != tuitest.ColorDefault {
 			t.Errorf("the focused pane's default text is %+v, want the terminal's default", plainB.Fg)
 		}
-		want := overlay.MixColors(ground(nordFg), ground(toward), float64(dim)/100)
+		want := chromekit.MixColors(ground(nordFg), ground(toward), float64(dim)/100)
 		if got, ok := cellRGB(plainA.Fg); !ok || !nearRGB(got, want) {
 			t.Errorf("the unfocused pane's default text is %+v, want %v: the host's text carried toward %s",
 				plainA.Fg, want, toward)
 		}
-		wantRed := overlay.MixColors(ground(nordANSI[1]), ground(toward), float64(dim)/100)
+		wantRed := chromekit.MixColors(ground(nordANSI[1]), ground(toward), float64(dim)/100)
 		if got, ok := cellRGB(redA.Fg); !ok || !nearRGB(got, wantRed) {
 			t.Errorf("the unfocused pane's red text is %+v, want %v: the host's red carried toward %s",
 				redA.Fg, wantRed, toward)

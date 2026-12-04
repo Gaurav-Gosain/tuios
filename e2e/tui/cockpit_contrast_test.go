@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuitest"
 	"tuios.dev/shot"
@@ -175,7 +176,7 @@ func measureRow(s tuitest.Screen, y, x0, x1 int, run chromeRun, host *shot.Palet
 		if structureInk(fg, bg, run.depth.name) {
 			continue
 		}
-		cells = append(cells, inkCell{x: x, y: y, text: c.Content, ratio: overlay.ContrastRatio(fg, bg), fg: fg, bg: bg})
+		cells = append(cells, inkCell{x: x, y: y, text: c.Content, ratio: chromekit.ContrastRatio(fg, bg), fg: fg, bg: bg})
 	}
 	return cells, line.String()
 }
@@ -239,10 +240,10 @@ func checkReplyArea(t *testing.T, term *tuitest.Terminal, s tuitest.Screen, run 
 			}
 		}
 		for _, c := range cells {
-			floor, role := overlay.ContrastFloor, "text"
+			floor, role := chromekit.ContrastFloor, "text"
 			switch {
 			case keyAt[c.x-x0]:
-				floor, role = overlay.MarkFloor, "key"
+				floor, role = chromekit.MarkFloor, "key"
 			case draftAt[c.x-x0]:
 				floor, role = 7, "draft"
 			}
@@ -276,9 +277,9 @@ func checkSheet(t *testing.T, term *tuitest.Terminal, s tuitest.Screen, run chro
 		cells, text := measureRow(s, y, x0, x1, run, host)
 		ph := spansOf(text, []string{"What should the agent do?"})
 		for _, c := range cells {
-			floor, role := overlay.MarkFloor, "glyph"
+			floor, role := chromekit.MarkFloor, "glyph"
 			if ph[c.x-x0] {
-				floor, role = overlay.ContrastFloor, "placeholder"
+				floor, role = chromekit.ContrastFloor, "placeholder"
 			}
 			if c.ratio < floor {
 				fails.add(role, c, floor, text)

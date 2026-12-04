@@ -4,12 +4,13 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
 const recent = tapeCols
 
-func renderTape(s Snapshot, pal overlay.Palette, w, h int) []string {
+func renderTape(s Snapshot, pal chromekit.Palette, w, h int) []string {
 	bg := pal.Canvas
 	g := glyphs()
 	var out []string
@@ -61,7 +62,7 @@ func renderTape(s Snapshot, pal overlay.Palette, w, h int) []string {
 	return fit(out, w, h, bg)
 }
 
-func renderFunnel(s Snapshot, pal overlay.Palette, w, h int) []string {
+func renderFunnel(s Snapshot, pal chromekit.Palette, w, h int) []string {
 	bg := pal.Canvas
 	g := glyphs()
 	var out []string
@@ -105,7 +106,7 @@ func renderFunnel(s Snapshot, pal overlay.Palette, w, h int) []string {
 	return fit(out, w, h, bg)
 }
 
-func funnelRow(a Attempt, s Snapshot, pal overlay.Palette, figure, cells int, newest bool) string {
+func funnelRow(a Attempt, s Snapshot, pal chromekit.Palette, figure, cells int, newest bool) string {
 	bg := pal.Canvas
 	g := glyphs()
 
@@ -138,7 +139,7 @@ func funnelRow(a Attempt, s Snapshot, pal overlay.Palette, figure, cells int, ne
 	return strings.Join([]string{
 		ink(bg, pal.FgDim).Render(fig),
 		ink(bg, bg).Render(" "),
-		barInk.Render(overlay.Fill(bar, cells, bg)),
+		barInk.Render(chromekit.Fill(bar, cells, bg)),
 		ink(bg, bg).Render(" "),
 		markInk.Render(mark),
 		ink(bg, pal.FgMute).Render(" " + a.Pass),

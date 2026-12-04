@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/gitstate"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
@@ -194,7 +195,7 @@ func (m *OS) gitRows() []gitRowSpec {
 	return rows
 }
 
-func (m *OS) sidebarGitRow(row gitRowSpec, cw int, pal overlay.Palette, st sidebarRowState) string {
+func (m *OS) sidebarGitRow(row gitRowSpec, cw int, pal chromekit.Palette, st sidebarRowState) string {
 	rowBg := sidebarRowBg(st, pal)
 
 	right, rightW := "", 0
@@ -227,7 +228,7 @@ func (m *OS) sidebarGitRow(row gitRowSpec, cw int, pal overlay.Palette, st sideb
 	return sidebarComposeGroupRow(indent, gutter, glyph, name, right, cw, rowBg)
 }
 
-func gitDivergenceToken(text string, rowBg color.Color, pal overlay.Palette) string {
+func gitDivergenceToken(text string, rowBg color.Color, pal chromekit.Palette) string {
 	var out strings.Builder
 	for _, part := range splitDivergence(text) {
 		ink := pal.Success

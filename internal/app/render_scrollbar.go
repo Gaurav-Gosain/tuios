@@ -5,8 +5,8 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -171,7 +171,7 @@ const (
 	scrollbarQuietTrackContrast = 2.0
 )
 
-func blendColors(a, b color.Color, t float64) color.Color { return overlay.MixColors(a, b, t) }
+func blendColors(a, b color.Color, t float64) color.Color { return chromekit.MixColors(a, b, t) }
 
 func scrollbarQuietInk(ground color.Color, want float64) color.Color {
 	ink := theme.ContrastText(ground)

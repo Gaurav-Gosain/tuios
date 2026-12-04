@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
@@ -182,7 +182,7 @@ func TestNotificationTruncationCutsTheMessageNotTheSeverity(t *testing.T) {
 			if cap := notifCap(sev, &m.Settings); !strings.Contains(plain, cap) {
 				t.Errorf("width %d, %s: truncation took the severity cap: %q", width, sev, plain)
 			}
-			if !strings.Contains(plain, overlay.Ellipsis()) {
+			if !strings.Contains(plain, chromekit.Ellipsis()) {
 				t.Errorf("width %d, %s: a cut message should say it was cut: %q", width, sev, plain)
 			}
 			if strings.Contains(plain, long) {

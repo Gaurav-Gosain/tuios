@@ -4,7 +4,7 @@ import (
 	"image/color"
 
 	"charm.land/lipgloss/v2"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 )
 
 // WindowDots are the close, minimise and zoom controls' colours: the macOS
@@ -37,7 +37,7 @@ func LinkHover() color.Color {
 // at once: the theme's border.multifocus, else slot 3, yellow, the
 // terminal's own yellow.
 func BorderMultifocus() color.Color {
-	return chromeFurnitureOr(RoleBorderMultifocus, overlay.Slot(3))
+	return chromeFurnitureOr(RoleBorderMultifocus, chromekit.Slot(3))
 }
 
 // ScrollIndicator is the ink of the scrollback position on a window's bottom
@@ -55,12 +55,12 @@ func CursorFallback() (fg, bg color.Color) {
 	return slotAt16(15, tokWhite), slotAt16(0, tokBlack)
 }
 
-// ShowkeysKey is the key-cast pill for an ordinary key: its ground and ink.
+// ShowkeysKey is the key-cast pill for an ordinary key: its ground and chromekit.
 func ShowkeysKey() (bg, fg color.Color) {
 	return slotAt16(8, tokKeyGround), slotAt16(15, tokWhite)
 }
 
-// ShowkeysLeader is the key-cast pill for the leader key: its ground and ink.
+// ShowkeysLeader is the key-cast pill for the leader key: its ground and chromekit.
 // With a theme the ground is its accent_bright.
 func ShowkeysLeader() (bg, fg color.Color) {
 	if Current() == nil {

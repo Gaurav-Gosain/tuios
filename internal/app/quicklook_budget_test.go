@@ -7,6 +7,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/diffview"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
@@ -23,12 +24,12 @@ func TestQuickLookFrameAllocationBudget(t *testing.T) {
 	m.KeybindRegistry = config.NewKeybindRegistry(config.DefaultConfig())
 
 	shipped := m.Settings
-	ascii, nerd, panels := overlay.UseASCII(), overlay.UseNerdFonts(), overlay.FramePanels()
+	ascii, nerd, panels := chromekit.UseASCII(), overlay.UseNerdFonts(), chromekit.FramePanels()
 	t.Cleanup(func() {
 		syncOverlaySettings(&shipped)
-		overlay.SetASCII(ascii)
+		chromekit.SetASCII(ascii)
 		overlay.SetNerdFonts(nerd)
-		overlay.SetFramePanels(panels)
+		chromekit.SetFramePanels(panels)
 	})
 	m.Settings.BorderStyle = "rounded"
 	syncOverlaySettings(&m.Settings)

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/Gaurav-Gosain/tuitest"
 	"tuios.dev/shot"
@@ -182,7 +182,7 @@ func findPalette(t *testing.T, term *tuitest.Terminal) palettePanel {
 		t.Fatalf("no search rule under the palette's title\n%s", term.Snapshot())
 	}
 	p.ruleStart, p.ruleEnd = col, col+w
-	p.left, p.right = p.ruleStart-overlay.DefaultPanelPadding, p.ruleEnd+overlay.DefaultPanelPadding
+	p.left, p.right = p.ruleStart-chromekit.DefaultPanelPadding, p.ruleEnd+chromekit.DefaultPanelPadding
 	p.selRow = p.titleRow + 4
 	if !strings.Contains(s.Line(p.selRow), "›") {
 		p.selRow++
@@ -416,14 +416,14 @@ func checkRailInk(t *testing.T, term *tuitest.Terminal, themeName, depth string)
 	}
 	ground := color.Color(latteGround)
 	if depth == "256" {
-		ground = overlay.To256(latteGround)
+		ground = chromekit.To256(latteGround)
 	}
 	if c.Bg.Kind != tuitest.ColorDefault {
 		ground = tuiColor(c.Bg)
 	}
 	ink := tuiColor(c.Fg)
-	if ratio := overlay.ContrastRatio(ink, ground); ratio < overlay.ContrastFloor {
-		t.Fatalf("a rail name is %v on %v, %.2f:1, under the %.1f:1 floor\n%s", ink, ground, ratio, overlay.ContrastFloor, term.SnapshotStyled())
+	if ratio := chromekit.ContrastRatio(ink, ground); ratio < chromekit.ContrastFloor {
+		t.Fatalf("a rail name is %v on %v, %.2f:1, under the %.1f:1 floor\n%s", ink, ground, ratio, chromekit.ContrastFloor, term.SnapshotStyled())
 	}
 }
 
@@ -485,7 +485,7 @@ func TestUnfocusedListKeepsItsCursor(t *testing.T) {
 			sendKeys(t, term, "\t")
 			if err := term.WaitFor(func(s tuitest.Screen) bool {
 				r, c, ok := textAt(s, "README", 0)
-				return ok && r == row && c == pathCol && s.Cell(col-1, row).Content == overlay.SigilMark()
+				return ok && r == row && c == pathCol && s.Cell(col-1, row).Content == chromekit.SigilMark()
 			}, uiTimeout); err != nil {
 				t.Fatalf("tab did not give the keyboard to the file list: %v\n%s", err, term.Snapshot())
 			}
@@ -517,7 +517,7 @@ func TestUnfocusedListKeepsItsCursor(t *testing.T) {
 			quietHunk := s.Cell(hunkCol, hunkRow).Bg
 			sendKeys(t, term, "\t", "j")
 			if err := term.WaitFor(func(s tuitest.Screen) bool {
-				return s.Cell(col-1, row).Content != overlay.SigilMark() && s.Cell(hunkCol, hunkRow).Bg != quietHunk
+				return s.Cell(col-1, row).Content != chromekit.SigilMark() && s.Cell(hunkCol, hunkRow).Bg != quietHunk
 			}, uiTimeout); err != nil {
 				t.Fatalf("the diff cursor never left the hunk header, or the header never showed a quiet cursor: %v\n%s",
 					err, term.SnapshotStyled())

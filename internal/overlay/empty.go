@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -40,16 +41,16 @@ func ShowLoading(started, now time.Time) bool {
 // and returns exactly rows lines. When the region is too short for all of it,
 // the detail goes first and then the hint, since the headline is what says why
 // the region is empty.
-func (e Empty) Lines(width, rows int, bg color.Color, pal Palette) []string {
+func (e Empty) Lines(width, rows int, bg color.Color, pal chromekit.Palette) []string {
 	width, rows = max(width, 1), max(rows, 1)
 	blank := Style(bg).Render(strings.Repeat(" ", width))
 	center := func(s string) string {
 		w := lipgloss.Width(s)
 		if w > width {
-			s, w = ansi.Truncate(s, width, Ellipsis()), width
+			s, w = ansi.Truncate(s, width, chromekit.Ellipsis()), width
 		}
 		left := (width - w) / 2
-		return Fill(Style(bg).Render(strings.Repeat(" ", left))+s, width, bg)
+		return chromekit.Fill(Style(bg).Render(strings.Repeat(" ", left))+s, width, bg)
 	}
 
 	msg := center(Style(bg).Foreground(pal.FgDim).Render(e.Message))

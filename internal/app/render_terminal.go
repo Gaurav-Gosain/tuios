@@ -6,9 +6,9 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/hints"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/pool"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -26,7 +26,7 @@ type markStyles struct {
 
 type markInputs struct {
 	gen, hostGen                uint64
-	depth                       overlay.Depth
+	depth                       chromekit.Depth
 	selBg, selFg                string
 	selBold                     bool
 	searchBg, searchFg, matchBg string
@@ -78,10 +78,10 @@ func (m *OS) selectionStyle(s *config.Settings) lipgloss.Style {
 	if theme.Current() == nil && m.host.fg != nil {
 		ink = m.host.fg
 	}
-	if overlay.ContrastRatio(overlay.Shown(ink), overlay.Shown(bg)) >= overlay.ContrastFloor {
+	if chromekit.ContrastRatio(chromekit.Shown(ink), chromekit.Shown(bg)) >= chromekit.ContrastFloor {
 		return st
 	}
-	return st.Foreground(overlay.Readable(ink, bg))
+	return st.Foreground(chromekit.Readable(ink, bg))
 }
 
 func linkHoverStyle() lipgloss.Style {
@@ -417,7 +417,7 @@ func (m *OS) renderTerminal(window *terminal.Window, isFocused bool, inTerminalM
 		dimFg, dimBg, dimPal = m.paneDimGround()
 		dimT = float64(dim) / 100
 		dimText = m.Settings.DimForeground
-		if m.windowModeIndicator("tint") && theme.Depth() == overlay.Depth16 {
+		if m.windowModeIndicator("tint") && theme.Depth() == chromekit.Depth16 {
 			dimFg, dimBg, dimPal = nil, nil, nil
 			dimText = true
 		}

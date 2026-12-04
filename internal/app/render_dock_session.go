@@ -5,8 +5,8 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
@@ -52,7 +52,7 @@ func (m *OS) dockSessionStripWidth() int {
 	return lipgloss.Width(strip)
 }
 
-func (m *OS) dockAgentsCell(waiting int, pal overlay.Palette) dockSessionCell {
+func (m *OS) dockAgentsCell(waiting int, pal chromekit.Palette) dockSessionCell {
 	body := " " + dockSessionIcon(DockSessionAgents, &m.Settings) + " "
 	st := lipgloss.NewStyle().Bold(true)
 	switch {
@@ -67,7 +67,7 @@ func (m *OS) dockAgentsCell(waiting int, pal overlay.Palette) dockSessionCell {
 	return dockSessionCell{Text: st.Render(body), Width: lipgloss.Width(body), Action: DockSessionAgents}
 }
 
-func (m *OS) dockSessionCell(a DockSessionAction, pal overlay.Palette) dockSessionCell {
+func (m *OS) dockSessionCell(a DockSessionAction, pal chromekit.Palette) dockSessionCell {
 	body := " " + dockSessionIcon(a, &m.Settings) + " "
 
 	st := lipgloss.NewStyle()

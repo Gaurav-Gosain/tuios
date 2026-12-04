@@ -8,10 +8,10 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/ghpr"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -331,11 +331,11 @@ func (m *OS) sidebarAgentsHaveNotes(agents []sidebarAgentEntry, variant int) boo
 	return false
 }
 
-func sidebarTokenColor(name string, pal overlay.Palette) color.Color {
+func sidebarTokenColor(name string, pal chromekit.Palette) color.Color {
 	return theme.ConfigColorOn(name, &pal)
 }
 
-func (m *OS) sidebarTokenStyle(base lipgloss.Style, tk sidebarAgentToken, pal overlay.Palette) lipgloss.Style {
+func (m *OS) sidebarTokenStyle(base lipgloss.Style, tk sidebarAgentToken, pal chromekit.Palette) lipgloss.Style {
 	look := sidebarTokenDefaultLook(tk).Overlay(m.Settings.SidebarAgentRow.Style(tk.Name).Resolve(tk.Text, tk.Number, tk.HasNumber))
 	if c := sidebarTokenColor(look.Fg, pal); c != nil {
 		base = base.Foreground(c)
@@ -350,7 +350,7 @@ func (m *OS) sidebarTokenStyle(base lipgloss.Style, tk sidebarAgentToken, pal ov
 }
 
 func sidebarAgentSep() string {
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		return " . "
 	}
 	return " · "
@@ -405,7 +405,7 @@ func sidebarAgentFit(s *railScratch, prefix, after []sidebarAgentToken, nameW in
 	return figure, keep, nameRoom
 }
 
-func (m *OS) sidebarAgentRun(tokens []sidebarAgentToken, keep []bool, sep string, baseFor func(sidebarAgentToken) lipgloss.Style, sepStyle lipgloss.Style, pal overlay.Palette) string {
+func (m *OS) sidebarAgentRun(tokens []sidebarAgentToken, keep []bool, sep string, baseFor func(sidebarAgentToken) lipgloss.Style, sepStyle lipgloss.Style, pal chromekit.Palette) string {
 	var b strings.Builder
 	for i, tk := range tokens {
 		if !keep[i] {
@@ -417,7 +417,7 @@ func (m *OS) sidebarAgentRun(tokens []sidebarAgentToken, keep []bool, sep string
 	return b.String()
 }
 
-func (m *OS) sidebarAgentPrefixRun(tokens []sidebarAgentToken, keep []bool, base lipgloss.Style, pal overlay.Palette) string {
+func (m *OS) sidebarAgentPrefixRun(tokens []sidebarAgentToken, keep []bool, base lipgloss.Style, pal chromekit.Palette) string {
 	var b strings.Builder
 	for i, tk := range tokens {
 		if !keep[i] {

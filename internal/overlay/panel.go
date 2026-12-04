@@ -3,12 +3,12 @@ package overlay
 import (
 	"fmt"
 	"sync"
-	"sync/atomic"
 
 	"image/color"
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -35,34 +35,6 @@ type Panel struct {
 	ActiveTab int
 	Body      string // pre-styled, multi-line; each line is surface-filled
 	Hints     []Hint
-}
-
-// DefaultPanelPadding is the surface cells padding each side of a panel's
-// content, and MaxPanelPadding is as wide as it is allowed to get: past this
-// the padding is wider than the narrowest panel the family will draw, so the
-// frame would be mostly margin.
-const (
-	DefaultPanelPadding = 2
-	MaxPanelPadding     = 6
-)
-
-var panelPadding atomic.Int64
-
-// SetPanelPadding sets the cells of surface padding each side of a panel's
-// content. Out-of-range and zero take the default, so a config that has never
-// mentioned it draws what it always drew.
-func SetPanelPadding(cells int) {
-	if cells <= 0 || cells > MaxPanelPadding {
-		cells = DefaultPanelPadding
-	}
-	panelPadding.Store(int64(cells))
-}
-
-func sidePad() int {
-	if v := panelPadding.Load(); v > 0 {
-		return int(v)
-	}
-	return DefaultPanelPadding
 }
 
 // MinPanelWidth is the narrowest inner content width a panel is asked to lay
@@ -186,9 +158,9 @@ func planTabRun(tabs []string, active, width int) tabRun {
 	}
 }
 
-func tabArrows() (string, string) { return ArrowLeft(), ArrowRight() }
+func tabArrows() (string, string) { return chromekit.ArrowLeft(), chromekit.ArrowRight() }
 
-func tabsRow(tabs []string, active int, bg color.Color, pal Palette, originX, originY, width int) (string, []Rect, Rect, Rect) {
+func tabsRow(tabs []string, active int, bg color.Color, pal chromekit.Palette, originX, originY, width int) (string, []Rect, Rect, Rect) {
 	pill := func(name string, isActive bool) string {
 		if isActive {
 			return Chip(name, pal.Accent, pal.PillFg)
@@ -253,7 +225,7 @@ func tabsRow(tabs []string, active int, bg color.Color, pal Palette, originX, or
 	return b.String(), rects, prev, next
 }
 
-func footerRows(hints []Hint, bg color.Color, pal Palette, width int) []string {
+func footerRows(hints []Hint, bg color.Color, pal chromekit.Palette, width int) []string {
 	key := footerKey(hints, bg, pal, width)
 	footerMemo.Lock()
 	strip, ok := footerMemo.m[key]
@@ -277,9 +249,9 @@ var footerMemo struct {
 
 const footerMemoMax = 64
 
-func footerKey(hints []Hint, bg color.Color, pal Palette, width int) string {
+func footerKey(hints []Hint, bg color.Color, pal chromekit.Palette, width int) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%d|%d|%t|%s|%s|%T%v|%T%v|%T%v|", width, CurrentDepth(), UseASCII(), Ellipsis(), EnterKey(),
+	fmt.Fprintf(&b, "%d|%d|%t|%s|%s|%T%v|%T%v|%T%v|", width, chromekit.CurrentDepth(), chromekit.UseASCII(), chromekit.Ellipsis(), EnterKey(),
 		bg, bg, pal.AccentBright, pal.AccentBright, pal.FgDim, pal.FgDim)
 	for _, h := range hints {
 		b.WriteString(h.Key)
@@ -290,8 +262,8 @@ func footerKey(hints []Hint, bg color.Color, pal Palette, width int) string {
 	return b.String()
 }
 
-func renderHints(f fittedHints, sep int, bg color.Color, pal Palette) (string, int) {
-	keyStyle := Style(bg).Foreground(Readable(pal.AccentBright, bg)).Bold(true)
+func renderHints(f fittedHints, sep int, bg color.Color, pal chromekit.Palette) (string, int) {
+	keyStyle := Style(bg).Foreground(chromekit.Readable(pal.AccentBright, bg)).Bold(true)
 	labelStyle := Style(bg).Foreground(pal.FgDim)
 	gap := labelStyle.Render(strings.Repeat(" ", sep))
 	var b strings.Builder
@@ -308,14 +280,14 @@ func renderHints(f fittedHints, sep int, bg color.Color, pal Palette) (string, i
 		if len(f.Hints) > 0 {
 			b.WriteString(gap)
 		}
-		b.WriteString(labelStyle.Render(Ellipsis()))
+		b.WriteString(labelStyle.Render(chromekit.Ellipsis()))
 	}
 	return b.String(), hintsWidth(f.Hints, sep, f.Truncated)
 }
 
 // Render assembles the panel and returns the rendered string plus the geometry
 // of its interactive regions in panel-relative coordinates.
-func (p Panel) Render(pal Palette) (string, Geometry) {
+func (p Panel) Render(pal chromekit.Palette) (string, Geometry) {
 	bg := pal.Surface
 	totalW := p.Width + 2*sidePad()
 	pad := Style(bg).Render(strings.Repeat(" ", sidePad()))
@@ -345,7 +317,7 @@ func (p Panel) Render(pal Palette) (string, Geometry) {
 
 	if pal.Framed && sidePad() >= 1 {
 		tl, tr, bl, br, h, v := panelFrame(pal)
-		edge := Style(bg).Foreground(pal.frameInk(pal.Edge))
+		edge := Style(bg).Foreground(pal.FrameInk(pal.Edge))
 		side := edge.Render(v)
 		inner := totalW - 2
 		innerPad := Style(bg).Render(strings.Repeat(" ", sidePad()-1))
@@ -398,17 +370,17 @@ func (p Panel) Render(pal Palette) (string, Geometry) {
 // wide with at least one blank cell of padding on every side, and the frame
 // takes that outermost cell, so the block keeps its size. On a palette that
 // needs no frame the rows come back as they are.
-func FrameBlock(rows []string, totalW int, bg color.Color, pal Palette) []string {
+func FrameBlock(rows []string, totalW int, bg color.Color, pal chromekit.Palette) []string {
 	if !pal.Framed || len(rows) < 2 || totalW < 2 {
 		return rows
 	}
 	tl, tr, bl, br, h, v := panelFrame(pal)
-	edge := Style(bg).Foreground(pal.frameInk(pal.Edge))
+	edge := Style(bg).Foreground(pal.FrameInk(pal.Edge))
 	side := edge.Render(v)
 	out := make([]string, len(rows))
 	out[0] = edge.Render(tl + strings.Repeat(h, totalW-2) + tr)
 	for i := 1; i < len(rows)-1; i++ {
-		out[i] = side + Fill(ansi.Cut(rows[i], 1, totalW-1), totalW-2, bg) + side
+		out[i] = side + chromekit.Fill(ansi.Cut(rows[i], 1, totalW-1), totalW-2, bg) + side
 	}
 	out[len(rows)-1] = edge.Render(bl + strings.Repeat(h, totalW-2) + br)
 	return out

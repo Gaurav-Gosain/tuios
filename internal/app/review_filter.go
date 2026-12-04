@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/review"
 	"github.com/charmbracelet/x/ansi"
@@ -226,7 +227,7 @@ func (m *OS) reviewFilterTo(hidden map[string]bool) {
 	r.cursor, r.scroll = 0, 0
 }
 
-func (m *OS) reviewWhoWords(x int, pal overlay.Palette) []reviewSeg {
+func (m *OS) reviewWhoWords(x int, pal chromekit.Palette) []reviewSeg {
 	r := &m.review
 	r.filter.heads = r.filter.heads[:0]
 	if !r.reviewFiltered() {
@@ -256,7 +257,7 @@ func (m *OS) reviewWhoWords(x int, pal overlay.Palette) []reviewSeg {
 	return segs
 }
 
-func (r *reviewState) reviewWhoInk(who string, pal overlay.Palette) color.Color {
+func (r *reviewState) reviewWhoInk(who string, pal chromekit.Palette) color.Color {
 	if who == "you" {
 		return pal.Warning
 	}
@@ -268,16 +269,16 @@ func (r *reviewState) reviewWhoInk(who string, pal overlay.Palette) color.Color 
 	return pal.Fg
 }
 
-func (m *OS) reviewWhoMenuLine(width int, pal overlay.Palette) string {
+func (m *OS) reviewWhoMenuLine(width int, pal chromekit.Palette) string {
 	r := &m.review
 	r.filter.items = r.filter.items[:0]
 	shown, hidden := "●", "○"
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		shown, hidden = "*", "-"
 	}
 	segs := []reviewSeg{{pal.AccentBright, " Who:", true}}
 	x := 1 + ansi.StringWidth(segs[0].text)
-	cur := pal.Ground(overlay.RowState{Cursor: true, Focused: true}, pal.Surface)
+	cur := pal.Ground(chromekit.RowState{Cursor: true, Focused: true}, pal.Surface)
 	item := func(i int, dot string, dotInk color.Color, text string, ink color.Color, span reviewWhoSpan) {
 		segs = append(segs, reviewSeg{pal.FgDim, "  ", false})
 		x += 2
@@ -292,9 +293,9 @@ func (m *OS) reviewWhoMenuLine(width int, pal overlay.Palette) string {
 			bg = cur
 		}
 		if dot != "" {
-			segs = append(segs, reviewSeg{nil, reviewSGR(overlay.Readable(dotInk, bg), bg, true, dot), false})
+			segs = append(segs, reviewSeg{nil, reviewSGR(chromekit.Readable(dotInk, bg), bg, true, dot), false})
 		}
-		segs = append(segs, reviewSeg{nil, reviewSGR(overlay.Readable(ink, bg), bg, true, text), false})
+		segs = append(segs, reviewSeg{nil, reviewSGR(chromekit.Readable(ink, bg), bg, true, text), false})
 		x += w
 	}
 	counts := r.reviewWhoCounts()

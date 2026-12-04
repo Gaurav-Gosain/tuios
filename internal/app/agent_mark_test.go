@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/agentstate"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/charmbracelet/x/ansi"
@@ -17,9 +17,9 @@ var agentMarkStates = slices.DeleteFunc(agentstate.Names(), func(n string) bool 
 
 func inGlyphMode(t *testing.T, on bool, f func()) {
 	t.Helper()
-	prev := overlay.UseASCII()
-	overlay.SetASCII(on)
-	defer overlay.SetASCII(prev)
+	prev := chromekit.UseASCII()
+	chromekit.SetASCII(on)
+	defer chromekit.SetASCII(prev)
 	f()
 }
 

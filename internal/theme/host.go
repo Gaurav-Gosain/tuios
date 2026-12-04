@@ -4,7 +4,7 @@ import (
 	"image/color"
 	"sync/atomic"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 )
 
 var matchHost atomic.Bool
@@ -44,7 +44,7 @@ func sameColor(a, b color.Color) bool {
 }
 
 func hostDarkChrome(ground color.Color) Chrome {
-	c := Chrome{Canvas: ground, Surface: overlay.Lighter(ground, chromeRamp.canvas)}
+	c := Chrome{Canvas: ground, Surface: chromekit.Lighter(ground, chromeRamp.canvas)}
 	c.deriveRamp()
 	return c
 }

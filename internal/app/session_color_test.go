@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
@@ -221,10 +221,10 @@ func TestSessionColoursNeverShareARow(t *testing.T) {
 	auto := assignSessionColors(slices.Clone(ordered), make([]bool, len(pool)), pool)
 	settleAdjacentRows(ordered, auto, map[string]Accent{}, pool, theme.TerminalBg())
 	shown := func(name string) color.Color {
-		return overlay.Shown(theme.Readable(auto[name].RGB(), theme.TerminalBg()))
+		return chromekit.Shown(theme.Readable(auto[name].RGB(), theme.TerminalBg()))
 	}
 	for i := 1; i < len(ordered); i++ {
-		if overlay.Distance(shown(ordered[i]), shown(ordered[i-1])) < sessionHueMinGap {
+		if chromekit.Distance(shown(ordered[i]), shown(ordered[i-1])) < sessionHueMinGap {
 			t.Errorf("%q and %q wear hues that look the same in neighbouring rows", ordered[i-1], ordered[i])
 		}
 	}
@@ -268,9 +268,9 @@ func TestSessionColoursOnOneDarkNeverShare(t *testing.T) {
 		if !ok {
 			t.Fatalf("%q has no colour", name)
 		}
-		s := overlay.Shown(theme.Readable(a.RGB(), theme.TerminalBg()))
+		s := chromekit.Shown(theme.Readable(a.RGB(), theme.TerminalBg()))
 		for i, prev := range shown {
-			if overlay.Distance(s, prev) < sessionHueMinGap {
+			if chromekit.Distance(s, prev) < sessionHueMinGap {
 				t.Errorf("on one_dark, %q and %q show colours that look the same", names[i], name)
 			}
 		}
@@ -309,7 +309,7 @@ func TestSessionPoolRebuildsWhenTheThemeChangesUnderTheSameGround(t *testing.T) 
 	if same {
 		for i := range before {
 			same = same && before[i].slot == after[i].slot &&
-				overlay.Distance(before[i].shown, after[i].shown) < sessionHueMinGap
+				chromekit.Distance(before[i].shown, after[i].shown) < sessionHueMinGap
 		}
 	}
 	if same {
@@ -326,12 +326,12 @@ func TestSessionPoolRebuildsOnADepthChange(t *testing.T) {
 	withTheme(t, "kanagawa")
 	m, _ := sessionColorOS(t, 120, 40)
 
-	prev := overlay.CurrentDepth()
-	t.Cleanup(func() { overlay.SetDepth(prev) })
-	overlay.SetDepth(overlay.DepthTrueColor)
+	prev := chromekit.CurrentDepth()
+	t.Cleanup(func() { chromekit.SetDepth(prev) })
+	chromekit.SetDepth(chromekit.DepthTrueColor)
 	wide := m.sessionPool()
 
-	overlay.SetDepth(overlay.Depth256)
+	chromekit.SetDepth(chromekit.Depth256)
 	narrow := m.sessionPool()
 
 	if len(wide) == len(narrow) {

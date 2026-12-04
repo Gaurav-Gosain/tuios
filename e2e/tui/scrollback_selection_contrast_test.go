@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
@@ -69,9 +69,9 @@ func TestScrollbackBrowserSelectionIsReadable(t *testing.T) {
 					continue
 				}
 				fg, bg := cellColour(cell.Fg, host, host.FG), cellColour(cell.Bg, host, host.BG)
-				if r := overlay.ContrastRatio(fg, bg); r < overlay.ContrastFloor {
+				if r := chromekit.ContrastRatio(fg, bg); r < chromekit.ContrastFloor {
 					t.Fatalf("ASSERTION: selected %q at column %d is %.2f:1 (%v on %v), under %.1f\n%s",
-						cell.Content, c, r, fg, bg, overlay.ContrastFloor, term.SnapshotStyled())
+						cell.Content, c, r, fg, bg, chromekit.ContrastFloor, term.SnapshotStyled())
 				}
 			}
 		})

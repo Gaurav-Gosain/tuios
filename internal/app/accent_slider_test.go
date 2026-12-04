@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 )
 
 type sliderRow struct {
@@ -102,7 +102,7 @@ func TestAccentSLStepsOffACellAndBackOntoIt(t *testing.T) {
 					m.AccentPickerSliderStep(ch, -dir)
 					if got := m.AccentPicker.Cur; got != want {
 						t.Fatalf("cell (%d,%d): %s out and back gave %s, want %s",
-							col, row, ch.label(), overlay.Hex(got), overlay.Hex(want))
+							col, row, ch.label(), chromekit.Hex(got), chromekit.Hex(want))
 					}
 					if m.AccentPicker.Col != col || m.AccentPicker.Row != row {
 						t.Fatalf("cell (%d,%d): %s out and back left the cursor on (%d,%d)",
@@ -179,7 +179,7 @@ func TestAccentSLAndGridAreOneModel(t *testing.T) {
 		}
 		if want := hslToRGB(m.AccentPicker.Hue, m.AccentPicker.Sat, m.AccentPicker.Light); m.AccentPicker.Cur != want {
 			t.Errorf("S=%d%%: the colour is %s, want %s from the model it holds",
-				v, overlay.Hex(m.AccentPicker.Cur), overlay.Hex(want))
+				v, chromekit.Hex(m.AccentPicker.Cur), chromekit.Hex(want))
 		}
 	}
 }
@@ -272,7 +272,7 @@ func TestAccentSliderDragRidesThePointer(t *testing.T) {
 	m.accentPickerDragTo(red.X0+5, red.Y0)
 	if m.AccentPicker.Cur != before {
 		t.Errorf("motion with no button held moved the slider: %s -> %s",
-			overlay.Hex(before), overlay.Hex(m.AccentPicker.Cur))
+			chromekit.Hex(before), chromekit.Hex(m.AccentPicker.Cur))
 	}
 
 	m.pointerDown = true
@@ -370,7 +370,7 @@ func TestAccentSliderReturningToTheSeedWritesNothing(t *testing.T) {
 	m.AccentPickerSetSlider(accentChanR, was)
 	if m.AccentPicker.Cur != seedRGB {
 		t.Fatalf("the slider did not come back to the seed: %s vs %s",
-			overlay.Hex(m.AccentPicker.Cur), seed.Hex())
+			chromekit.Hex(m.AccentPicker.Cur), seed.Hex())
 	}
 
 	m.ClearWindowAccent(id)
@@ -386,6 +386,6 @@ func TestAccentSliderReturningToTheSeedWritesNothing(t *testing.T) {
 	want := m.AccentPicker.Cur
 	m.AccentPickerApply()
 	if got, _ := m.WindowAccent(id); got.RGB() != want {
-		t.Errorf("a moved slider stored %s, want %s", got.Hex(), overlay.Hex(want))
+		t.Errorf("a moved slider stored %s, want %s", got.Hex(), chromekit.Hex(want))
 	}
 }

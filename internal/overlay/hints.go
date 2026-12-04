@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 )
 
 // HintPriority orders the hints of a strip for dropping. The zero value is
@@ -57,7 +58,7 @@ func hintsWidth(hints []Hint, sep int, truncated bool) int {
 		if len(hints) > 0 {
 			w += sep
 		}
-		w += lipgloss.Width(Ellipsis())
+		w += lipgloss.Width(chromekit.Ellipsis())
 	}
 	return w
 }

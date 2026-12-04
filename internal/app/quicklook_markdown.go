@@ -12,10 +12,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/markdown"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
@@ -151,7 +151,7 @@ func (m *OS) quickLookMDImage(md *ckMD, r *quickLookResult, b markdown.Block, fi
 		note(ti.err)
 		return
 	case ti.img == nil:
-		note("Reading the image" + overlay.Ellipsis())
+		note("Reading the image" + chromekit.Ellipsis())
 		return
 	case p.Mode() == composer.PreviewText:
 		note("This terminal cannot draw the picture.")
@@ -219,7 +219,7 @@ func (m *OS) quickLookMDImagesCmd() tea.Cmd {
 	if r.target.host != "" {
 		call = m.verbOnHostCaller()
 	}
-	ascii := overlay.UseASCII()
+	ascii := chromekit.UseASCII()
 	for key, ti := range ql.mdImgs {
 		switch {
 		case ti.img != nil:

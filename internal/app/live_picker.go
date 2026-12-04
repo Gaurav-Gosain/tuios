@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
@@ -15,8 +16,8 @@ type livePickerPanel struct {
 	Visible int
 	Hints   []overlay.Hint
 	Empty   string
-	Row     func(id string, selected bool, pal overlay.Palette, width int) string
-	Footer  func(pal overlay.Palette) []string
+	Row     func(id string, selected bool, pal chromekit.Palette, width int) string
+	Footer  func(pal chromekit.Palette) []string
 }
 
 func (m *OS) renderLivePicker(p livePickerPanel) (string, overlay.Geometry, []overlayRowHit) {

@@ -19,7 +19,6 @@ var tuiModules = []string{
 
 var serverTUIPending = []string{
 	"charm.land/lipgloss/v2",
-	modulePath + "/internal/overlay",
 }
 
 // TestServerLeavesTheTUIOut is the daemon split lint: the daemon side does not

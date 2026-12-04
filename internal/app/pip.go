@@ -8,9 +8,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -353,7 +353,7 @@ func (m *OS) renderPiP() *lipgloss.Layer {
 	pal := theme.UI()
 	state, seen := m.railAgentState(src.ID, src.AgentState, src.AgentCompletionSeq)
 	name := pipPaneName(src)
-	key := fmt.Sprintf("%d:%d:%s:%s:%t:%d:%t", box.Dx(), box.Dy(), name, state, seen, src.AgentSubagents, overlay.UseASCII())
+	key := fmt.Sprintf("%d:%d:%s:%s:%t:%d:%t", box.Dx(), box.Dy(), name, state, seen, src.AgentSubagents, chromekit.UseASCII())
 	if m.pip.box == "" || m.pip.boxKey != key {
 		m.pip.box = pipFrame(m.pip.body, cols, rows, name, state, seen, src.AgentSubagents, pal)
 		m.pip.boxKey = key
@@ -507,9 +507,9 @@ func pipRowHasText(scr pipScreen, y, w int) bool {
 	return false
 }
 
-func pipFrame(body string, cols, rows int, name, state string, seen bool, running int, pal overlay.Palette) string {
+func pipFrame(body string, cols, rows int, name, state string, seen bool, running int, pal chromekit.Palette) string {
 	tl, tr, bl, br, hz, vl := "╭", "╮", "╰", "╯", "─", "│"
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		tl, tr, bl, br, hz, vl = "+", "+", "+", "+", "-", "|"
 	}
 	edge := lipgloss.NewStyle().Foreground(pal.Accent)
@@ -520,7 +520,7 @@ func pipFrame(body string, cols, rows int, name, state string, seen bool, runnin
 		mark = lipgloss.NewStyle().Foreground(glyphColor).Bold(sidebarAttention(state)).Render(" " + glyph)
 	}
 	tail := "…"
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		tail = "."
 	}
 	title := ""

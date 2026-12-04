@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/textedit"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -128,7 +129,7 @@ func (m *OS) renderSettings() (string, overlay.Geometry, []overlayRowHit) {
 			}
 		}
 		line, control, stepless := m.settingsRow(items[i], i == m.settingsList.Cursor, pal, width, extra)
-		lines = append(lines, pal.Row(line, width, overlay.RowState{Cursor: i == m.settingsList.Cursor, Focused: true}, bg))
+		lines = append(lines, pal.Row(line, width, chromekit.RowState{Cursor: i == m.settingsList.Cursor, Focused: true}, bg))
 		infos = append(infos, rowInfo{control: control, stepless: stepless, idx: i})
 	}
 	if searching && len(items) == 0 {
@@ -188,7 +189,7 @@ func (m *OS) renderSettings() (string, overlay.Geometry, []overlayRowHit) {
 	return content, geo, rows
 }
 
-func settingsDescription(desc string, width, n int, pal overlay.Palette) []string {
+func settingsDescription(desc string, width, n int, pal chromekit.Palette) []string {
 	style := overlay.Style(pal.Surface).Foreground(pal.FgDim).Italic(true)
 	avail := width - 2
 	wrapped := wrapPlain(desc, avail)
@@ -206,12 +207,12 @@ func settingsDescription(desc string, width, n int, pal overlay.Palette) []strin
 	return out
 }
 
-func (m *OS) settingsRow(item settingItem, selected bool, pal overlay.Palette, width int, extra ...settingsRowExtra) (string, string, bool) {
+func (m *OS) settingsRow(item settingItem, selected bool, pal chromekit.Palette, width int, extra ...settingsRowExtra) (string, string, bool) {
 	var ex settingsRowExtra
 	if len(extra) > 0 {
 		ex = extra[0]
 	}
-	bg := pal.Ground(overlay.RowState{Cursor: selected, Focused: true}, pal.Surface)
+	bg := pal.Ground(chromekit.RowState{Cursor: selected, Focused: true}, pal.Surface)
 	marker := "  "
 	if selected {
 		marker = "› "
@@ -252,7 +253,7 @@ func (m *OS) settingsRow(item settingItem, selected bool, pal overlay.Palette, w
 	changed := ""
 	if m.settingDiffers(item) {
 		changed = " •"
-		if overlay.UseASCII() {
+		if chromekit.UseASCII() {
 			changed = " *"
 		}
 		avail = max(avail-lipgloss.Width(changed), 1)
@@ -290,7 +291,7 @@ func (m *OS) settingsRow(item settingItem, selected bool, pal overlay.Palette, w
 
 const settingsNumberEditorCells = 14
 
-func (m *OS) settingsNumberEditor(item settingItem, bg color.Color, pal overlay.Palette, width int) string {
+func (m *OS) settingsNumberEditor(item settingItem, bg color.Color, pal chromekit.Palette, width int) string {
 	lo, hi, ok := m.SettingsEditNumberRange()
 	if !ok {
 		return overlay.Cycler(m.settingsEdit.String(), true, bg, pal)
@@ -319,10 +320,10 @@ func (m *OS) settingsNumberEditor(item settingItem, bg color.Color, pal overlay.
 	return body
 }
 
-func settingsNumberSlider(value, lo, hi int, bg color.Color, pal overlay.Palette) string {
+func settingsNumberSlider(value, lo, hi int, bg color.Color, pal chromekit.Palette) string {
 	track, thumb := settingsMeterGlyphs()
 	handle := "\u25cf"
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		handle = "#"
 	}
 	at := 0
@@ -345,7 +346,7 @@ func settingsNumberSlider(value, lo, hi int, bg color.Color, pal overlay.Palette
 	return b.String()
 }
 
-func (m *OS) settingsColorControl(item settingItem, selected bool, bg color.Color, pal overlay.Palette, width int) string {
+func (m *OS) settingsColorControl(item settingItem, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
 	val := item.value(m)
 	unset := val == item.Unset
 
@@ -368,7 +369,7 @@ func (m *OS) settingsColorControl(item settingItem, selected bool, bg color.Colo
 	return out + overlay.Style(bg).Foreground(fg).Italic(unset).Render(text) + bracket.Render(" ]")
 }
 
-func (m *OS) settingsStringControl(item settingItem, selected bool, bg color.Color, pal overlay.Palette, width int) string {
+func (m *OS) settingsStringControl(item settingItem, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
 	editing := m.SettingsEditing && selected
 	val := item.value(m)
 	if editing {
@@ -401,7 +402,7 @@ func (m *OS) settingsStringControl(item settingItem, selected bool, bg color.Col
 
 const settingsMeterCells = 6
 
-func settingsMeter(fraction float64, selected bool, bg color.Color, pal overlay.Palette) string {
+func settingsMeter(fraction float64, selected bool, bg color.Color, pal chromekit.Palette) string {
 	if math.IsNaN(fraction) {
 		fraction = 0
 	}
@@ -422,7 +423,7 @@ func settingsMeter(fraction float64, selected bool, bg color.Color, pal overlay.
 }
 
 func settingsMeterGlyphs() (on, off string) {
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		return "=", "-"
 	}
 	return "\u2501", "\u2500"
@@ -430,7 +431,7 @@ func settingsMeterGlyphs() (on, off string) {
 
 func settingsCaretText(l *textedit.Line, room int) string {
 	bar := "▏"
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		bar = "_"
 	}
 	before, at, after := l.Parts()

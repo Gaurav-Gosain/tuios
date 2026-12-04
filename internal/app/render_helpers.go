@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
@@ -16,11 +17,11 @@ import (
 )
 
 func agentStateIndicator(state string) string {
-	return config.AgentStateMark(state, overlay.UseASCII())
+	return config.AgentStateMark(state, chromekit.UseASCII())
 }
 
 func agentMarkWidth() int {
-	return config.AgentMarkWidth(overlay.UseASCII())
+	return config.AgentMarkWidth(chromekit.UseASCII())
 }
 
 func agentMarkLead() int {
@@ -31,7 +32,7 @@ func agentMarkGap(mark string) string {
 	return strings.Repeat(" ", max(agentMarkLead()-lipgloss.Width(mark), 1))
 }
 
-func agentMark(state string, doneSeen bool, running int, pal overlay.Palette) (string, color.Color) {
+func agentMark(state string, doneSeen bool, running int, pal chromekit.Palette) (string, color.Color) {
 	shown := displayState(state, doneSeen, running)
 	return agentStateIndicator(shown), agentGlyphColor(shown, pal)
 }
@@ -222,7 +223,7 @@ func windowTitleText(window *terminal.Window, markState string, position int, ma
 	maxNameLen := max(maxWidth-6, 0)
 	nameWidth := ansi.StringWidth(windowName)
 	if nameWidth > maxNameLen {
-		if maxNameLen > ansi.StringWidth(overlay.Ellipsis()) {
+		if maxNameLen > ansi.StringWidth(chromekit.Ellipsis()) {
 			windowName = overlay.Truncate(windowName, maxNameLen)
 		} else {
 			return indicator

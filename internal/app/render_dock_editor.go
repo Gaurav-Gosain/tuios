@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
@@ -46,7 +47,7 @@ func (m *OS) renderDockEditor() (string, overlay.Geometry, []overlayRowHit) {
 	start := m.dockList.Scroll
 	end := min(start+visible, len(rows))
 	for i := start; i < end; i++ {
-		lines = append(lines, pal.Row(m.dockEditorLine(rows[i], i == m.dockList.Cursor, pal, width), width, overlay.RowState{Cursor: i == m.dockList.Cursor, Focused: true}, pal.Surface))
+		lines = append(lines, pal.Row(m.dockEditorLine(rows[i], i == m.dockList.Cursor, pal, width), width, chromekit.RowState{Cursor: i == m.dockList.Cursor, Focused: true}, pal.Surface))
 	}
 	for shown := end - start; shown < visible; shown++ {
 		lines = append(lines, overlay.Style(bg).Render(" "))
@@ -80,7 +81,7 @@ func (m *OS) renderDockEditor() (string, overlay.Geometry, []overlayRowHit) {
 	return content, geo, hits
 }
 
-func (m *OS) dockEditorLine(row dockEditorRow, selected bool, pal overlay.Palette, width int) string {
+func (m *OS) dockEditorLine(row dockEditorRow, selected bool, pal chromekit.Palette, width int) string {
 	bg := pal.Surface
 
 	if row.Kind == dockRowHeader {
@@ -94,7 +95,7 @@ func (m *OS) dockEditorLine(row dockEditorRow, selected bool, pal overlay.Palett
 	nameColor := pal.FgDim
 	marker := "  "
 	if selected {
-		bg = pal.Ground(overlay.RowState{Cursor: true, Focused: true}, bg)
+		bg = pal.Ground(chromekit.RowState{Cursor: true, Focused: true}, bg)
 		nameColor = pal.Fg
 		marker = "› "
 	}
@@ -130,7 +131,7 @@ func (m *OS) dockEditorLine(row dockEditorRow, selected bool, pal overlay.Palett
 		overlay.Style(bg).Render(" ")
 }
 
-func (m *OS) dockEditorDetail(rows []dockEditorRow, pal overlay.Palette, width int) string {
+func (m *OS) dockEditorDetail(rows []dockEditorRow, pal chromekit.Palette, width int) string {
 	bg := pal.Surface
 	if m.dockList.Cursor < 0 || m.dockList.Cursor >= len(rows) {
 		return overlay.Style(bg).Render(" ")

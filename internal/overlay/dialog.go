@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -43,7 +44,7 @@ func DialogFitWidth(preferred, screenW int) int {
 }
 
 func dialogFrame() (tl, tr, bl, br, h, v string) {
-	if UseASCII() {
+	if chromekit.UseASCII() {
 		return "+", "+", "+", "+", "-", "|"
 	}
 	if f := frame.Load(); f != nil {
@@ -71,8 +72,8 @@ func EdgeBorder() lipgloss.Border {
 	}
 }
 
-func panelFrame(pal Palette) (tl, tr, bl, br, h, v string) {
-	if pal.Depth == Depth16 {
+func panelFrame(pal chromekit.Palette) (tl, tr, bl, br, h, v string) {
+	if pal.Depth == chromekit.Depth16 {
 		return edgeFrame()
 	}
 	return dialogFrame()
@@ -80,25 +81,15 @@ func panelFrame(pal Palette) (tl, tr, bl, br, h, v string) {
 
 // DashRule returns a dashed internal separator, the micro-dialog's answer to a
 // Panel's solid rule: lighter, so it divides without drawing a second frame.
-func DashRule(width int, bg color.Color, pal Palette) string {
-	ch := DashRuleGlyph()
+func DashRule(width int, bg color.Color, pal chromekit.Palette) string {
+	ch := chromekit.DashRuleGlyph()
 	return Style(bg).Foreground(pal.FgMute).Render(strings.Repeat(ch, max(width, 0)))
-}
-
-// DashRuleGlyph is the one cell DashRule repeats, exposed so a host reporting
-// what a glyph set draws can read the same answer the dialog does.
-func DashRuleGlyph() string {
-	def := "╌"
-	if UseASCII() {
-		def = "-"
-	}
-	return chromeOr(func(c *Chrome) string { return c.DashRule }, def)
 }
 
 // EnterKey names the return key for a hint strip: the glyph where it renders,
 // the word where it does not. Three cells either way, like "esc" beside it.
 func EnterKey() string {
-	if UseASCII() {
+	if chromekit.UseASCII() {
 		return "enter"
 	}
 	return EnterGlyph
@@ -114,7 +105,7 @@ func hintKey(k string) string {
 	if k == EnterGlyph {
 		return EnterKey()
 	}
-	if UseASCII() {
+	if chromekit.UseASCII() {
 		if word, ok := asciiArrowKeys[k]; ok {
 			return word
 		}
@@ -126,20 +117,6 @@ var asciiArrowKeys = map[string]string{
 	"↑↓": "up/down", "←→": "left/right",
 	"↑": "up", "↓": "down", "←": "left", "→": "right",
 }
-
-// SigilMark is the one-cell marker fronting an input field or the row a cursor
-// is on. Sigil is the same mark plus its trailing space, which is the two-cell
-// form list rows and search lines use.
-func SigilMark() string {
-	def := "›"
-	if UseASCII() {
-		def = ">"
-	}
-	return chromeOr(func(c *Chrome) string { return c.Sigil }, def)
-}
-
-// Sigil is SigilMark plus a space.
-func Sigil() string { return SigilMark() + " " }
 
 // Cursor renders one cell as the text cursor: reverse video over the colours
 // the row already carries, rather than a painted background. A bg-painted
@@ -158,7 +135,7 @@ func Cursor(ch string, bg, fg color.Color) string {
 // whole hints dropped by priority. A key or a label is never cut in the
 // middle, and the esc hint stays. It returns the strip and its width. It is
 // for a surface with a fixed room for a mode's keys, such as the dock.
-func FitHintStrip(hints []Hint, width int, bg color.Color, pal Palette) (string, int) {
+func FitHintStrip(hints []Hint, width int, bg color.Color, pal chromekit.Palette) (string, int) {
 	if len(hints) == 0 || width <= 0 {
 		return "", 0
 	}
@@ -172,19 +149,19 @@ func HintStripWidth(hints []Hint) int {
 
 // Render assembles the dialog and returns the rendered string plus the geometry
 // of its interactive regions in dialog-relative coordinates.
-func (d Dialog) Render(pal Palette) (string, Geometry) {
+func (d Dialog) Render(pal chromekit.Palette) (string, Geometry) {
 	bg := pal.Canvas
 	w := max(d.Width, MinDialogWidth)
 	tl, tr, bl, br, h, v := dialogFrame()
 
-	frame := Style(bg).Foreground(pal.frameInk(pal.FgMute))
+	frame := Style(bg).Foreground(pal.FrameInk(pal.FgMute))
 	rule := func(n int) string { return frame.Render(strings.Repeat(h, max(n, 0))) }
 
 	top := frame.Render(tl)
 	if title := Truncate(d.Title, max(w-3, 1)); title != "" {
 		top += rule(1) +
 			Style(bg).Render(" ") +
-			Style(bg).Foreground(Readable(pal.Accent, bg)).Bold(true).Render(title) +
+			Style(bg).Foreground(chromekit.Readable(pal.Accent, bg)).Bold(true).Render(title) +
 			Style(bg).Render(" ") +
 			rule(w-lipgloss.Width(title)-3)
 	} else {
@@ -213,7 +190,7 @@ func (d Dialog) Render(pal Palette) (string, Geometry) {
 		if lipgloss.Width(bodyLine) > w {
 			bodyLine = ansi.Truncate(bodyLine, w, "")
 		}
-		lines = append(lines, side+Fill(bodyLine, w, bg)+side)
+		lines = append(lines, side+chromekit.Fill(bodyLine, w, bg)+side)
 	}
 	lines = append(lines, bottom)
 
@@ -286,7 +263,7 @@ func FieldLineSelect(text string, caret, lo, hi, width int, bg, fg, selBg, selFg
 	}
 	plain := Style(bg).Foreground(fg)
 	sel := Style(selBg).Foreground(selFg)
-	if selBg == nil || isNoColor(selBg) {
+	if selBg == nil || chromekit.IsNoColor(selBg) {
 		sel = Style(bg).Foreground(fg).Reverse(true)
 	}
 	var b strings.Builder

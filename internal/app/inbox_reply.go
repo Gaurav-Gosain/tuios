@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
@@ -794,7 +795,7 @@ func (m *OS) inboxReplyHints() ([]overlay.Hint, bool) {
 	if ed == nil {
 		return nil, false
 	}
-	hints := slices.DeleteFunc(slices.Clone(ed.comp.Hints(overlay.UseASCII())), func(h composer.Hint) bool {
+	hints := slices.DeleteFunc(slices.Clone(ed.comp.Hints(chromekit.UseASCII())), func(h composer.Hint) bool {
 		return replyAreaHints[h.Label]
 	})
 	return composerHints(hints), true

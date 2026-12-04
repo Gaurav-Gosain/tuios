@@ -118,13 +118,13 @@ window. `docs/ARCHITECTURE.md` draws both sides.
 
 The literal rule is in [AGENTS.md](../../AGENTS.md). The palette rules:
 
-- The palette is built per colour depth (`overlay.Depth`: truecolor, 256, 16).
-  At 16 colours every ground is `overlay.NoColor`, so a state that a ground
+- The palette is built per colour depth (`chromekit.Depth`: truecolor, 256, 16).
+  At 16 colours every ground is `chromekit.NoColor`, so a state that a ground
   would show has to go through `pal.Row` or `pal.Mark`.
-- Lists follow one rule: `overlay.RowState{Cursor, Focused, Hover}`, the row's
+- Lists follow one rule: `chromekit.RowState{Cursor, Focused, Hover}`, the row's
   ground from `pal.Ground(st, base)`, and the finished row through
   `pal.Row(content, width, st, base)`. An unfocused list keeps its cursor.
-- Blend with `overlay.MixColors` (OKLab); measure with `overlay.Readable` and
+- Blend with `chromekit.MixColors` (OKLab); measure with `chromekit.Readable` and
   `ReadableAt`, which measure the colour the depth will actually show.
 - guios takes its chrome colours from `internal/guios/roles`. The `tuioslint`
   gate checks every tuios theme and Paper against its contrast floors

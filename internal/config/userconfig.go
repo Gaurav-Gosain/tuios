@@ -15,10 +15,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/hints"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/scrollclear"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -1380,7 +1380,7 @@ func DefaultConfig() *UserConfig {
 			Motion:                   MotionFull,
 			ModalDim:                 new(ModalDimDefault),
 			PopupDim:                 new(PopupDimDefault),
-			PanelPadding:             overlay.DefaultPanelPadding,
+			PanelPadding:             chromekit.DefaultPanelPadding,
 			ClockFormat:              DefaultClockFormat,
 			TilingScheme:             TilingSchemeSpiral,
 			MasterRatio:              MasterRatioDefault,
@@ -2770,8 +2770,8 @@ func fillMissingAppearance(cfg, defaultCfg *UserConfig) {
 	}
 	if cfg.Appearance.PanelPadding <= 0 {
 		cfg.Appearance.PanelPadding = defaultCfg.Appearance.PanelPadding
-	} else if cfg.Appearance.PanelPadding > overlay.MaxPanelPadding {
-		cfg.Appearance.PanelPadding = overlay.MaxPanelPadding
+	} else if cfg.Appearance.PanelPadding > chromekit.MaxPanelPadding {
+		cfg.Appearance.PanelPadding = chromekit.MaxPanelPadding
 	}
 	if cfg.Appearance.ClockFormat == "" {
 		cfg.Appearance.ClockFormat = defaultCfg.Appearance.ClockFormat
@@ -2941,7 +2941,7 @@ func ApplyAppearanceConfig(cfg *UserConfig, s *Settings) {
 	s.ScrollColumnWidth = clampPercent(cfg.Appearance.ScrollColumnWidth, ScrollColumnWidthMin, s.ScrollColumnMax, ScrollColumnWidthDefault)
 	s.ScrollColumnPresets = ScrollColumnPresetFractions(cfg.Appearance.ScrollColumnPresets)
 	s.DimForeground = cfg.Appearance.DimForeground == nil || *cfg.Appearance.DimForeground
-	overlay.SetPanelPadding(cfg.Appearance.PanelPadding)
+	chromekit.SetPanelPadding(cfg.Appearance.PanelPadding)
 	if s.GlyphSet == "" {
 		s.GlyphSet = theme.GlyphSetNone
 	}

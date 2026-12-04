@@ -5,11 +5,12 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/fuzz"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
-func renderRail(s Snapshot, o Options, pal overlay.Palette, w, h int) []string {
+func renderRail(s Snapshot, o Options, pal chromekit.Palette, w, h int) []string {
 	bg := pal.Panel
 	var out []string
 	add := func(parts ...string) { out = append(out, row(w, bg, parts...)) }
@@ -54,7 +55,7 @@ func renderRail(s Snapshot, o Options, pal overlay.Palette, w, h int) []string {
 	return append(body, fit(strip, w, 1, bg)...)
 }
 
-func hintStrip(hints []overlay.Hint, bg color.Color, pal overlay.Palette) string {
+func hintStrip(hints []overlay.Hint, bg color.Color, pal chromekit.Palette) string {
 	parts := make([]string, 0, len(hints))
 	for _, h := range hints {
 		parts = append(parts,
@@ -63,7 +64,7 @@ func hintStrip(hints []overlay.Hint, bg color.Color, pal overlay.Palette) string
 	return strings.Join(parts, ink(bg, bg).Render("  "))
 }
 
-func renderInvariants(s Snapshot, pal overlay.Palette, w int) []string {
+func renderInvariants(s Snapshot, pal chromekit.Palette, w int) []string {
 	bg := pal.Panel
 	g := glyphs()
 	var out []string
@@ -113,7 +114,7 @@ func renderInvariants(s Snapshot, pal overlay.Palette, w int) []string {
 	return out
 }
 
-func renderCallout(s Snapshot, pal overlay.Palette, w int) []string {
+func renderCallout(s Snapshot, pal chromekit.Palette, w int) []string {
 	bg := pal.Panel
 	g := glyphs()
 	var out []string
@@ -151,7 +152,7 @@ func families(rules []fuzz.RuleInfo) []family {
 	return out
 }
 
-func renderMix(s Snapshot, pal overlay.Palette, w int) []string {
+func renderMix(s Snapshot, pal chromekit.Palette, w int) []string {
 	bg := pal.Panel
 	g := glyphs()
 	var out []string
@@ -188,7 +189,7 @@ func renderMix(s Snapshot, pal overlay.Palette, w int) []string {
 	return out
 }
 
-func renderLedger(s Snapshot, pal overlay.Palette, w int) []string {
+func renderLedger(s Snapshot, pal chromekit.Palette, w int) []string {
 	bg := pal.Panel
 	var out []string
 	add := func(parts ...string) { out = append(out, row(w, bg, parts...)) }

@@ -4,7 +4,7 @@ import (
 	"image/color"
 	"testing"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
@@ -39,9 +39,9 @@ func TestAccentCursorReadsOnEverySwatch(t *testing.T) {
 
 	if worst < accentCursorFloor {
 		t.Errorf("the cursor measures %.2f:1 on %s, under the %.1f:1 graphics floor",
-			worst, overlay.Hex(worstOn), accentCursorFloor)
+			worst, chromekit.Hex(worstOn), accentCursorFloor)
 	}
-	t.Logf("worst cursor contrast %.2f:1 on %s", worst, overlay.Hex(worstOn))
+	t.Logf("worst cursor contrast %.2f:1 on %s", worst, chromekit.Hex(worstOn))
 }
 
 // TestContrastTextPicksTheBetterInk: whichever ink in its vocabulary reads
@@ -70,7 +70,7 @@ func TestContrastTextPicksTheBetterInk(t *testing.T) {
 		for ink := range inks {
 			if best := theme.ContrastRatio(ink, bg); best > got+0.001 {
 				t.Fatalf("on %s the chosen ink reads %.2f:1 where %v reads %.2f:1",
-					overlay.Hex(bg), got, ink, best)
+					chromekit.Hex(bg), got, ink, best)
 			}
 		}
 	}

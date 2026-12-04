@@ -8,8 +8,8 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/pool"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
@@ -336,9 +336,9 @@ func TestTheTintIsDerivedFromTheGround(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			bg := lipgloss.Color(tc.bg)
-			tint := overlay.Tone(bg, copyFlashLift)
+			tint := chromekit.Tone(bg, copyFlashLift)
 
-			got := overlay.ContrastRatio(tint, bg)
+			got := chromekit.ContrastRatio(tint, bg)
 			if got < 1.3 {
 				t.Errorf("the tint measures %.2f against the ground, too little to see", got)
 			}

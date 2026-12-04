@@ -21,11 +21,11 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Gaurav-Gosain/tuios/internal/app"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/hostsetup"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
@@ -141,12 +141,12 @@ func newSetupModel() (*setupModel, context.Context) {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 	m := &setupModel{cancel: cancel, end: make(chan setupEnd, 1), width: 100}
 	pal := theme.UI()
-	no := overlay.NoColor
+	no := chromekit.NoColor
 	edge := func(c color.Color) color.Color {
-		if pal.Depth == overlay.Depth16 {
+		if pal.Depth == chromekit.Depth16 {
 			return c
 		}
-		return overlay.MixColors(c, pal.Canvas, 0.5)
+		return chromekit.MixColors(c, pal.Canvas, 0.5)
 	}
 	fg := [inkN]color.Color{pal.Fg, pal.Fg, pal.FgDim, pal.FgMute, pal.AccentBright, pal.Success, pal.Warn, pal.Attention, pal.Info,
 		pal.Accent, pal.PillFg, pal.FgDim, pal.Fg, pal.FgDim, pal.Fg, edge(pal.Success), edge(pal.Attention), edge(pal.Warn), pal.Edge}
@@ -160,7 +160,7 @@ func newSetupModel() (*setupModel, context.Context) {
 		case inkSel, inkSelBold:
 			bg = pal.RowSel
 		}
-		st := lipgloss.NewStyle().Foreground(overlay.Readable(c, bg))
+		st := lipgloss.NewStyle().Foreground(chromekit.Readable(c, bg))
 		if bg != no {
 			st = st.Background(bg)
 		}

@@ -7,8 +7,8 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
@@ -18,7 +18,7 @@ func withASCII(t *testing.T) {
 	config.Global.UseASCIIOnly = true
 	t.Cleanup(func() {
 		config.Global.UseASCIIOnly = prev
-		overlay.SetASCII(prev)
+		chromekit.SetASCII(prev)
 	})
 }
 
@@ -31,7 +31,7 @@ func withASCII(t *testing.T) {
 // No warm-up here on purpose: this is the first frame the process draws.
 func TestASCIIModeIsRightOnTheFirstFrame(t *testing.T) {
 	withASCII(t)
-	overlay.SetASCII(false)
+	chromekit.SetASCII(false)
 
 	withSidebar(t, true, "left", config.SidebarDefaultWidth)
 	m := newNarrowOS(t, 120, 40)

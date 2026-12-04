@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/integration"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
@@ -110,7 +111,7 @@ func (m *OS) renderIntegrationAsk() (string, overlay.Geometry, []overlayRowHit) 
 	for _, l := range wrapPlain(effect, max(width-2, 10)) {
 		body = append(body, dialogBodyLine(l, width, pal.FgDim, bg))
 	}
-	body = append(body, overlay.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg))
+	body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg))
 	top := len(body)
 	body = append(body,
 		dialogAnswerRow(word, a.selected == integrationRowYes, false, width, pal),

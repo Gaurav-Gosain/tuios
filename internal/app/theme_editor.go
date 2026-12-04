@@ -8,8 +8,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/textedit"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	tint "github.com/lrstanley/bubbletint/v2"
@@ -95,7 +95,7 @@ type themeEditorState struct {
 	live         bool
 	resolved     *tint.Tint
 	chrome       *theme.Chrome
-	pal          overlay.Palette
+	pal          chromekit.Palette
 	err          error
 	typing       textedit.Line
 	typingOn     bool
@@ -376,7 +376,7 @@ func (m *OS) themeEditorGround(row themeEditorRow) color.Color {
 
 func (m *OS) themeEditorFloor(row themeEditorRow) (float64, color.Color) {
 	st := &m.themeEditor
-	if st.resolved == nil || theme.Depth() == overlay.Depth16 {
+	if st.resolved == nil || theme.Depth() == chromekit.Depth16 {
 		return 0, nil
 	}
 	if row.pane >= 0 {
@@ -392,14 +392,14 @@ func (m *OS) themeEditorFloor(row themeEditorRow) (float64, color.Color) {
 		return theme.MarkFloor, bg
 	}
 	floor, ground := theme.FloorOf(row.role, st.resolved, st.pal)
-	if ground == nil || overlay.IsNoColor(ground) {
+	if ground == nil || chromekit.IsNoColor(ground) {
 		return 0, nil
 	}
 	return floor, ground
 }
 
 func themeEditorRatio(c, ground color.Color) float64 {
-	return overlay.ContrastRatio(overlay.Shown(c), overlay.Shown(ground))
+	return chromekit.ContrastRatio(chromekit.Shown(c), chromekit.Shown(ground))
 }
 
 func (m *OS) themeEditorSource(row themeEditorRow) string {
@@ -453,7 +453,7 @@ func (m *OS) ThemeEditorPick() {
 		return
 	}
 	c := m.themeEditorColour(row)
-	if overlay.IsNoColor(c) {
+	if chromekit.IsNoColor(c) {
 		m.openAccentPicker(AccentTargetThemeRole, m.themeEditorRowID(row), Accent{}, accentSourceNone)
 		return
 	}
@@ -546,12 +546,12 @@ func (m *OS) ThemeEditorCommitTyping() {
 	switch {
 	case value == "":
 	case row.pane >= 0:
-		c, ok := overlay.ParseHex(value)
+		c, ok := chromekit.ParseHex(value)
 		if !ok {
 			m.ShowNotification("A pane colour is #rrggbb. "+value+" is not", "warning", m.Settings.NotificationWarningDuration)
 			return
 		}
-		value = overlay.Hex(c)
+		value = chromekit.Hex(c)
 	default:
 		if _, err := theme.ParseColor(value); err != nil {
 			m.ShowNotification(err.Error(), "warning", m.Settings.NotificationWarningDuration)
@@ -611,21 +611,21 @@ func (m *OS) ThemeEditorFix() {
 	if !ok || row.fixed || row.dark {
 		return
 	}
-	if theme.Depth() == overlay.Depth16 {
+	if theme.Depth() == chromekit.Depth16 {
 		m.ShowNotification("This terminal shows 16 colours. Its own palette decides the contrast", "info", m.Settings.NotificationDuration)
 		return
 	}
 	floor, ground := m.themeEditorFloor(row)
 	c := m.themeEditorColour(row)
-	if floor <= 0 || ground == nil || c == nil || overlay.IsNoColor(c) {
+	if floor <= 0 || ground == nil || c == nil || chromekit.IsNoColor(c) {
 		return
 	}
 	if themeEditorRatio(c, ground) >= floor {
 		m.ShowNotification(row.label+" already reads on its ground", "info", m.Settings.NotificationDuration)
 		return
 	}
-	fixed := overlay.FixLightness(c, ground, floor)
-	m.themeEditorSet(row, overlay.Hex(toRGBA(fixed)))
+	fixed := chromekit.FixLightness(c, ground, floor)
+	m.themeEditorSet(row, chromekit.Hex(toRGBA(fixed)))
 }
 
 const themeEditorFlashFor = 400 * time.Millisecond
@@ -642,12 +642,12 @@ func (m *OS) ThemeEditorFlash() tea.Cmd {
 		return nil
 	}
 	c := m.themeEditorColour(row)
-	if c == nil || overlay.IsNoColor(c) {
+	if c == nil || chromekit.IsNoColor(c) {
 		return nil
 	}
 	rgb := toRGBA(c)
 	flash := st.draft.Clone()
-	flash.Chrome[row.role] = overlay.Hex(color.RGBA{R: 255 - rgb.R, G: 255 - rgb.G, B: 255 - rgb.B, A: 0xff})
+	flash.Chrome[row.role] = chromekit.Hex(color.RGBA{R: 255 - rgb.R, G: 255 - rgb.G, B: 255 - rgb.B, A: 0xff})
 	if flash.Preview() != nil {
 		return nil
 	}

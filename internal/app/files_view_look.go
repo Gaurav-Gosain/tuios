@@ -4,8 +4,8 @@ import (
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
 const filesLookHeader = 1
@@ -36,7 +36,7 @@ func (m *OS) quickLookCovered() bool {
 	return !m.quickLook.files || m.topmostOverlayKind() != overlayKindFiles
 }
 
-func (m *OS) filesLookHeader(pal overlay.Palette, w int) string {
+func (m *OS) filesLookHeader(pal chromekit.Palette, w int) string {
 	ql := &m.quickLook
 	c := (*ckCanvas)(nil).reset(w, 1, ckColor(pal.Panel))
 	t := ql.target
@@ -46,7 +46,7 @@ func (m *OS) filesLookHeader(pal overlay.Palette, w int) string {
 		name += "/"
 	}
 	x := 1
-	if icon.Glyph != "" && !m.Settings.NoNerdFont && !overlay.UseASCII() {
+	if icon.Glyph != "" && !m.Settings.NoNerdFont && !chromekit.UseASCII() {
 		x = c.text(x, 0, w-1, ckSeg{t: icon.Glyph + " ", fg: pal.AccentBright})
 	}
 	c.text(x, 0, w-1, ckSeg{t: name, fg: pal.Fg, attrs: ckBold})

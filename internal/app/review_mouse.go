@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
@@ -274,7 +275,7 @@ func (m *OS) reviewScrollTo(top int) {
 	}
 }
 
-func (m *OS) reviewBarCells(x, total, rows int, pal overlay.Palette) []string {
+func (m *OS) reviewBarCells(x, total, rows int, pal chromekit.Palette) []string {
 	r := &m.review
 	out := make([]string, rows)
 	blank := reviewSpaces(1, pal.Surface)

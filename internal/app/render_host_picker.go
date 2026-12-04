@@ -5,6 +5,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
@@ -28,7 +29,7 @@ func (m *OS) renderHostPicker() (string, overlay.Geometry, []overlayRowHit) {
 			{Key: overlay.EnterGlyph, Label: "open"},
 			{Key: "esc", Label: "cancel"},
 		},
-		RenderRow: func(i int, selected bool, rowBg color.Color, pal overlay.Palette, width int) string {
+		RenderRow: func(i int, selected bool, rowBg color.Color, pal chromekit.Palette, width int) string {
 			item := filtered[i]
 			if item.Section {
 				return listRowLine(width, "  ", item.Label, "", pal.FgMute, pal.FgMute, false, rowBg, pal)

@@ -5,6 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
@@ -12,7 +13,7 @@ import (
 
 func (m *OS) sendNowKeyName() string {
 	if runtime.GOOS == "darwin" {
-		if overlay.UseASCII() {
+		if chromekit.UseASCII() {
 			if m.KeyboardEnhancementsEnabled {
 				return "ctrl+enter"
 			}

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
@@ -83,7 +84,7 @@ func (m *OS) TooltipPending() bool {
 	return m.tooltipsEnabled(m.Tooltip.Source) && !m.Tooltip.Shown
 }
 
-func tooltipLabel(text string, room int, pal overlay.Palette) string {
+func tooltipLabel(text string, room int, pal chromekit.Palette) string {
 	pad := strings.Repeat(" ", tooltipPad)
 	body := pad + overlay.Truncate(text, max(room-2*tooltipPad, 1)) + pad
 	return lipgloss.NewStyle().Background(pal.Surface).Foreground(pal.Fg).Render(body)

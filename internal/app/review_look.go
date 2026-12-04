@@ -4,20 +4,20 @@ import (
 	"image/color"
 	"strconv"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/diffview"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/review"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
 type reviewLook struct {
 	key            string
-	pal            overlay.Palette
+	pal            chromekit.Palette
 	dv             *diffview.Theme
 	hunkBg, noteBg color.Color
 }
 
-func diffTheme(pal overlay.Palette, ground color.Color) *diffview.Theme {
+func diffTheme(pal chromekit.Palette, ground color.Color) *diffview.Theme {
 	syntax := diffview.DefaultSyntax()
 	if t := theme.Current(); t != nil {
 		var slots [16]color.Color
@@ -57,7 +57,7 @@ func newReviewLook(g ground) *reviewLook {
 		case t != nil && !isNilColor(theme.TerminalFg()):
 			fg = theme.TerminalFg()
 		default:
-			fg = overlay.ContrastText(ground)
+			fg = chromekit.ContrastText(ground)
 		}
 	case t != nil && !isNilColor(theme.TerminalBg()):
 		ground = theme.TerminalBg()
@@ -67,7 +67,7 @@ func newReviewLook(g ground) *reviewLook {
 	}
 	ground = solidColor(ground)
 	switch {
-	case pal.Depth == overlay.Depth16:
+	case pal.Depth == chromekit.Depth16:
 		ground = pal.Surface
 	case ground != solidColor(pal.Surface):
 		pal = reviewPaletteOn(pal, ground, solidColor(fg))
@@ -75,30 +75,30 @@ func newReviewLook(g ground) *reviewLook {
 	l := &reviewLook{pal: pal}
 	l.dv = diffTheme(pal, ground)
 	l.hunkBg, l.noteBg = pal.Surface, pal.Surface
-	if pal.Depth != overlay.Depth16 {
-		l.hunkBg = overlay.Shown(overlay.MixColors(ground, pal.Info, 0.12))
-		l.noteBg = overlay.Shown(overlay.MixColors(ground, pal.Warning, 0.10))
+	if pal.Depth != chromekit.Depth16 {
+		l.hunkBg = chromekit.Shown(chromekit.MixColors(ground, pal.Info, 0.12))
+		l.noteBg = chromekit.Shown(chromekit.MixColors(ground, pal.Warning, 0.10))
 	}
 	return l
 }
 
-func reviewPaletteOn(pal overlay.Palette, ground, fg color.Color) overlay.Palette {
+func reviewPaletteOn(pal chromekit.Palette, ground, fg color.Color) chromekit.Palette {
 	p := pal
 	p.Canvas, p.Panel, p.Surface = ground, ground, ground
-	p.Fg = overlay.Readable(fg, ground)
-	p.FgDim = overlay.ReadableAt(overlay.MixColors(p.Fg, ground, 0.3), ground, overlay.ContrastFloor)
-	p.FgMute = overlay.ReadableAt(overlay.MixColors(p.Fg, ground, 0.5), ground, overlay.MarkFloor)
-	p.Accent = overlay.ReadableAt(pal.Accent, ground, overlay.MarkFloor)
-	p.AccentBright = overlay.Readable(pal.AccentBright, ground)
+	p.Fg = chromekit.Readable(fg, ground)
+	p.FgDim = chromekit.ReadableAt(chromekit.MixColors(p.Fg, ground, 0.3), ground, chromekit.ContrastFloor)
+	p.FgMute = chromekit.ReadableAt(chromekit.MixColors(p.Fg, ground, 0.5), ground, chromekit.MarkFloor)
+	p.Accent = chromekit.ReadableAt(pal.Accent, ground, chromekit.MarkFloor)
+	p.AccentBright = chromekit.Readable(pal.AccentBright, ground)
 	p.Selected = p.Accent
-	p.Success = overlay.Readable(pal.Success, ground)
-	p.Warn = overlay.Readable(pal.Warn, ground)
-	p.Info = overlay.Readable(pal.Info, ground)
-	p.Warning = overlay.Readable(pal.Warning, ground)
-	p.RowSel = overlay.MixColors(ground, pal.Accent, 0.22)
-	p.Card = overlay.MixColors(ground, p.Fg, 0.08)
+	p.Success = chromekit.Readable(pal.Success, ground)
+	p.Warn = chromekit.Readable(pal.Warn, ground)
+	p.Info = chromekit.Readable(pal.Info, ground)
+	p.Warning = chromekit.Readable(pal.Warning, ground)
+	p.RowSel = chromekit.MixColors(ground, pal.Accent, 0.22)
+	p.Card = chromekit.MixColors(ground, p.Fg, 0.08)
 	p.RowSelQuiet, p.Hover = nil, nil
-	return overlay.Derive(p)
+	return chromekit.Derive(p)
 }
 
 const reviewHighlightChunk = 64

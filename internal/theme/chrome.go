@@ -5,8 +5,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
@@ -38,8 +38,8 @@ type Chrome struct {
 	// Warning is the copy-mode pill and a warning notification. Derived from
 	// yellow.
 	Warning color.Color
-	// Error is an error notification and the chrome's alert ink. Derived from
-	// red, and from bright_red for the alert ink.
+	// Error is an error notification and the chrome's alert chromekit. Derived from
+	// red, and from bright_red for the alert chromekit.
 	Error color.Color
 	// Info is an info notification. Derived from blue.
 	Info color.Color
@@ -80,7 +80,7 @@ func ChromeNames(r Role) bool { return chromeFurniture(r) != nil }
 
 func chromeFurniture(r Role) color.Color {
 	c := CurrentChrome()
-	if c == nil || Depth() == overlay.Depth16 {
+	if c == nil || Depth() == chromekit.Depth16 {
 		return nil
 	}
 	return c.Furniture(r)
@@ -154,7 +154,7 @@ func buildChrome(raw chromeRaw, t *tint.Tint) (*Chrome, error) {
 
 func parseChromeSpec(s string) ColorSpec {
 	s = strings.TrimSpace(s)
-	if c, ok := overlay.ParseHex(s); ok {
+	if c, ok := chromekit.ParseHex(s); ok {
 		return ColorSpec{kind: kindRGB, rgb: c}
 	}
 	c, err := ParseColor(s)
@@ -221,26 +221,26 @@ func (c *Chrome) deriveRamp() {
 	}
 	if c.Canvas == nil {
 		c.derived[RoleCanvas] = true
-		c.Canvas = overlay.Darker(c.Surface, chromeRamp.canvas)
+		c.Canvas = chromekit.Darker(c.Surface, chromeRamp.canvas)
 	}
 	if c.Panel == nil {
 		c.derived[RolePanel] = true
-		c.Panel = overlay.Darker(c.Surface, chromeRamp.panel)
+		c.Panel = chromekit.Darker(c.Surface, chromeRamp.panel)
 	}
 	if c.Card == nil {
 		c.derived[RoleCard] = true
-		c.Card = overlay.Lighter(c.Surface, chromeRamp.card)
+		c.Card = chromekit.Lighter(c.Surface, chromeRamp.card)
 	}
 	text := []color.Color{c.Canvas, c.Panel, c.Surface, c.Card}
-	c.fg = overlay.Tone(c.Surface, chromeRamp.fg)
-	c.fgDim = overlay.Tone(c.Surface, chromeRamp.fgDim)
-	c.fgMute = overlay.Tone(c.Surface, chromeRamp.fgMute)
+	c.fg = chromekit.Tone(c.Surface, chromeRamp.fg)
+	c.fgDim = chromekit.Tone(c.Surface, chromeRamp.fgDim)
+	c.fgMute = chromekit.Tone(c.Surface, chromeRamp.fgMute)
 	for _, g := range text {
-		c.fg = overlay.ReadableAt(c.fg, g, ContrastFloor)
-		c.fgDim = overlay.ReadableAt(c.fgDim, g, ContrastFloor)
+		c.fg = chromekit.ReadableAt(c.fg, g, ContrastFloor)
+		c.fgDim = chromekit.ReadableAt(c.fgDim, g, ContrastFloor)
 	}
 	for _, g := range text[:3] {
-		c.fgMute = overlay.ReadableAt(c.fgMute, g, MarkFloor)
+		c.fgMute = chromekit.ReadableAt(c.fgMute, g, MarkFloor)
 	}
 }
 

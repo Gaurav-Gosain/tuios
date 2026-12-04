@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -31,10 +31,10 @@ const sessionHueMinGap = 0.05
 func sessionAccentPool(bg color.Color) []sessionHue {
 	pool := make([]sessionHue, 0, sessionAccentSlotCount)
 	for _, idx := range sessionAccentSlots {
-		shown := overlay.Shown(theme.Readable(SlotAccent(idx).RGB(), bg))
+		shown := chromekit.Shown(theme.Readable(SlotAccent(idx).RGB(), bg))
 		crowded := false
 		for _, kept := range pool {
-			if overlay.Distance(shown, kept.shown) < sessionHueMinGap {
+			if chromekit.Distance(shown, kept.shown) < sessionHueMinGap {
 				crowded = true
 				break
 			}
@@ -49,7 +49,7 @@ func sessionAccentPool(bg color.Color) []sessionHue {
 type sessionPoolKey struct {
 	slots [sessionAccentSlotCount]color.RGBA
 	bg    color.RGBA
-	depth overlay.Depth
+	depth chromekit.Depth
 }
 
 func (m *OS) sessionPool() []sessionHue {
@@ -58,7 +58,7 @@ func (m *OS) sessionPool() []sessionHue {
 		key.slots[i] = SlotAccent(idx).RGB()
 	}
 	key.bg = toRGBA(m.terminalBg())
-	key.depth = overlay.CurrentDepth()
+	key.depth = chromekit.CurrentDepth()
 	if m.sessionPoolCache != nil && m.sessionPoolKey == key {
 		return m.sessionPoolCache
 	}
@@ -183,13 +183,13 @@ func (m *OS) refreshSessionColors(names []string) {
 
 func settleAdjacentRows(names []string, auto, own map[string]Accent, pool []sessionHue, bg color.Color) {
 	shown := func(a Accent) color.Color {
-		return overlay.Shown(theme.Readable(a.RGB(), bg))
+		return chromekit.Shown(theme.Readable(a.RGB(), bg))
 	}
 	sameHue := func(a, b color.Color) bool {
 		if a == nil || b == nil {
 			return a == nil && b == nil
 		}
-		return overlay.Distance(a, b) < sessionHueMinGap
+		return chromekit.Distance(a, b) < sessionHueMinGap
 	}
 	eff := make([]Accent, len(names))
 	hues := make([]color.Color, len(names))
@@ -303,7 +303,7 @@ func (m *OS) sessionBorderTint() (window, terminal, unfocused color.Color, ok bo
 		return nil, nil, nil, false
 	}
 	window, terminal = theme.SessionBorderModes(tint, m.host.bg)
-	return window, terminal, overlay.MixColors(window, bg, sessionBorderQuiet), true
+	return window, terminal, chromekit.MixColors(window, bg, sessionBorderQuiet), true
 }
 
 func (m *OS) rowGround(rowBg color.Color) color.Color {

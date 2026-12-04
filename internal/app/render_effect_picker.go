@@ -6,6 +6,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	tfx "github.com/Gaurav-Gosain/tuiffects"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
@@ -78,8 +79,8 @@ func (m *OS) renderEffectPicker() (string, overlay.Geometry, []overlayRowHit) {
 	return content, geo, rows
 }
 
-func (m *OS) effectRow(name string, selected bool, pal overlay.Palette, width int) string {
-	st := overlay.RowState{Cursor: selected, Focused: true}
+func (m *OS) effectRow(name string, selected bool, pal chromekit.Palette, width int) string {
+	st := chromekit.RowState{Cursor: selected, Focused: true}
 	bg := pal.Ground(st, pal.Surface)
 	nameColor := pal.FgDim
 	marker := "  "
@@ -138,7 +139,7 @@ func effectOpeningSentence(band effectOpeningBand) string {
 	}
 }
 
-func (m *OS) effectPickerDetail(items []string, pal overlay.Palette, width int) []string {
+func (m *OS) effectPickerDetail(items []string, pal chromekit.Palette, width int) []string {
 	bg := pal.Surface
 	if m.effectList.Cursor < 0 || m.effectList.Cursor >= len(items) {
 		return blankLines(bg, effectPickerDetailRows+1)

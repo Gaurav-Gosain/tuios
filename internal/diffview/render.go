@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -73,7 +73,7 @@ func (t *Theme) CodeRanges(text string, spans []Span, changed []Range, kind Kind
 	if xOff > 0 && left > 0 {
 		styled = ansi.TruncateLeft(styled, xOff, "")
 	}
-	ell := overlay.Ellipsis()
+	ell := chromekit.Ellipsis()
 	ellW := ansi.StringWidth(ell)
 	known := left
 	switch {
@@ -145,7 +145,7 @@ func (t *Theme) Sign(kind Kind, cursor, scrolled bool) string {
 	}
 	after := " "
 	if scrolled {
-		after = overlay.Ellipsis()
+		after = chromekit.Ellipsis()
 		if ansi.StringWidth(after) != 1 {
 			after = "<"
 		}

@@ -8,9 +8,9 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/previewspec"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/charmbracelet/x/ansi"
@@ -103,7 +103,7 @@ func (m *OS) quickLookRunRead() tea.Cmd {
 	ql.runGen++
 	gen := ql.runGen
 	ql.runOut = true
-	ascii := overlay.UseASCII()
+	ascii := chromekit.UseASCII()
 	ctx, cancel := context.WithCancel(context.Background())
 	ql.runCancel = cancel
 	call := m.verbOnHostCallerFor(ctx.Done(), previewspec.TimeoutMax+transferCallTimeout)
@@ -221,11 +221,11 @@ func (ql *quickLookState) quickLookRunShown() *quickLookRun {
 	return nil
 }
 
-func (m *OS) quickLookDrawRun(c *ckCanvas, pal overlay.Palette, top, rows, w int) {
+func (m *OS) quickLookDrawRun(c *ckCanvas, pal chromekit.Palette, top, rows, w int) {
 	ql := &m.quickLook
 	run := ql.quickLookRunShown()
 	if run == nil {
-		c.text(1, top, w-1, ckSeg{t: "Running " + quickLookRunName(ql.view) + overlay.Ellipsis(), fg: pal.FgMute})
+		c.text(1, top, w-1, ckSeg{t: "Running " + quickLookRunName(ql.view) + chromekit.Ellipsis(), fg: pal.FgMute})
 		return
 	}
 	y := top

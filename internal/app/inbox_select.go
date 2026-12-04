@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -71,7 +72,7 @@ func (m *OS) InboxSelectCancel() {
 func (m *OS) selectLine(width int) string {
 	pal := m.cockpitPalette()
 	bg := pal.Surface
-	label := overlay.Style(bg).Foreground(overlay.Readable(pal.FgDim, bg)).Render("select ")
+	label := overlay.Style(bg).Foreground(chromekit.Readable(pal.FgDim, bg)).Render("select ")
 	lines := m.Inbox.selectEd.Render(max(width-7, 8), composerStyles(pal), bg)
 	if len(lines) == 0 {
 		return label

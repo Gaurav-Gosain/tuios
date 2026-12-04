@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -186,7 +187,7 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 				lines = append(lines, headerStyle.Render(overlay.Truncate(l.header, width)))
 				continue
 			}
-			st := overlay.RowState{Cursor: l.item == m.paletteList.Cursor, Focused: true}
+			st := chromekit.RowState{Cursor: l.item == m.paletteList.Cursor, Focused: true}
 			lines = append(lines, pal.Row(paletteRow(filtered[l.item], st.Cursor, pal, width, metaW), width, st, bg))
 		}
 		for len(lines) < visible+2+len(head) {
@@ -227,8 +228,8 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 	return content, geo, rows
 }
 
-func paletteRow(item CommandPaletteItem, selected bool, pal overlay.Palette, width, metaW int) string {
-	bg := pal.Ground(overlay.RowState{Cursor: selected, Focused: true}, pal.Surface)
+func paletteRow(item CommandPaletteItem, selected bool, pal chromekit.Palette, width, metaW int) string {
+	bg := pal.Ground(chromekit.RowState{Cursor: selected, Focused: true}, pal.Surface)
 	nameColor := pal.FgDim
 	if selected {
 		nameColor = pal.Fg
@@ -250,7 +251,7 @@ func paletteRow(item CommandPaletteItem, selected bool, pal overlay.Palette, wid
 
 	marker := "  "
 	if selected {
-		marker = overlay.Sigil()
+		marker = chromekit.Sigil()
 	}
 	mark, markW := "", 0
 	if item.promptMark != promptMarkNone {
@@ -269,7 +270,7 @@ func paletteRow(item CommandPaletteItem, selected bool, pal overlay.Palette, wid
 	return left + overlay.Style(bg).Render(strings.Repeat(" ", gap)) + right
 }
 
-func paletteRowName(name, agentState string, doneSeen bool, running int, match []int, bg, nameColor color.Color, selected bool, pal overlay.Palette) string {
+func paletteRowName(name, agentState string, doneSeen bool, running int, match []int, bg, nameColor color.Color, selected bool, pal chromekit.Palette) string {
 	nameStyle := overlay.Style(bg).Foreground(nameColor).Bold(selected)
 	glyph, glyphColor := agentMark(agentState, doneSeen, running, pal)
 	glyphAt := -1
@@ -280,7 +281,7 @@ func paletteRowName(name, agentState string, doneSeen bool, running int, match [
 		return nameStyle.Render(name)
 	}
 
-	hitStyle := overlay.Style(bg).Foreground(theme.Readable(pal.Accent, bg)).Bold(true).Underline(pal.Depth == overlay.Depth16)
+	hitStyle := overlay.Style(bg).Foreground(theme.Readable(pal.Accent, bg)).Bold(true).Underline(pal.Depth == chromekit.Depth16)
 	var out, run strings.Builder
 	hot := false
 	flush := func() {
@@ -320,7 +321,7 @@ func paletteRowName(name, agentState string, doneSeen bool, running int, match [
 	return out.String()
 }
 
-func searchWithCount(search, count string, width int, bg color.Color, pal overlay.Palette) string {
+func searchWithCount(search, count string, width int, bg color.Color, pal chromekit.Palette) string {
 	sw, cw := lipgloss.Width(search), lipgloss.Width(count)
 	if count == "" || sw+2+cw > width {
 		return search

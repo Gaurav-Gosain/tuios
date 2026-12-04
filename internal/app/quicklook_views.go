@@ -14,8 +14,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
@@ -271,7 +271,7 @@ func (m *OS) quickLookReadDetails() tea.Cmd {
 	if t.host != "" {
 		call = m.verbOnHostCaller()
 	}
-	ascii := overlay.UseASCII()
+	ascii := chromekit.UseASCII()
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), quickLookTimeout)
 		defer cancel()
@@ -361,7 +361,7 @@ func (m *OS) QuickLookColumn(forward bool) {
 	}
 }
 
-func (m *OS) quickLookDrawTabs(c *ckCanvas, pal overlay.Palette, r *quickLookResult, y, w int) {
+func (m *OS) quickLookDrawTabs(c *ckCanvas, pal chromekit.Palette, r *quickLookResult, y, w int) {
 	ql := &m.quickLook
 	x := 1
 	for _, v := range m.quickLookViews() {
@@ -375,7 +375,7 @@ func (m *OS) quickLookDrawTabs(c *ckCanvas, pal overlay.Palette, r *quickLookRes
 	}
 }
 
-func (m *OS) quickLookDrawView(c *ckCanvas, pal overlay.Palette, r *quickLookResult, top, rows, w int) {
+func (m *OS) quickLookDrawView(c *ckCanvas, pal chromekit.Palette, r *quickLookResult, top, rows, w int) {
 	ql := &m.quickLook
 	d := ql.details
 	var lines []string
@@ -416,7 +416,7 @@ func (m *OS) quickLookDrawView(c *ckCanvas, pal overlay.Palette, r *quickLookRes
 	}
 }
 
-func quickLookDrawDetails(c *ckCanvas, pal overlay.Palette, d *quickLookDetails, top, w int) {
+func quickLookDrawDetails(c *ckCanvas, pal chromekit.Palette, d *quickLookDetails, top, w int) {
 	rows := [][2]string{
 		{"Path", d.path},
 		{"Permissions", strings.TrimSpace(d.mode + "  " + d.owner + "  " + d.group)},
@@ -431,7 +431,7 @@ func quickLookDrawDetails(c *ckCanvas, pal overlay.Palette, d *quickLookDetails,
 	}
 }
 
-func quickLookDrawTable(c *ckCanvas, pal overlay.Palette, ql *quickLookState, t *quickLookTable, top, rows, w int) {
+func quickLookDrawTable(c *ckCanvas, pal chromekit.Palette, ql *quickLookState, t *quickLookTable, top, rows, w int) {
 	cell := func(row []string, y int, attrs uint8) {
 		x := 1
 		for i := ql.column; i < len(t.widths) && x < w-1; i++ {
@@ -450,7 +450,7 @@ func quickLookDrawTable(c *ckCanvas, pal overlay.Palette, ql *quickLookState, t 
 	}
 	cell(t.rows[0], top, ckBold)
 	rule := "─"
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		rule = "-"
 	}
 	c.hline(1, top+1, max(w-2, 0), rule, pal.FgMute)
@@ -474,7 +474,7 @@ func quickLookColumnsShown(t *quickLookTable, first, w int) string {
 	return "Columns " + strconv.Itoa(first+1) + " to " + strconv.Itoa(last+1)
 }
 
-func quickLookDrawArchive(c *ckCanvas, pal overlay.Palette, ql *quickLookState, r *quickLookResult, top, rows, w int) {
+func quickLookDrawArchive(c *ckCanvas, pal chromekit.Palette, ql *quickLookState, r *quickLookResult, top, rows, w int) {
 	ql.scroll = max(min(ql.scroll, len(r.archive)-rows), 0)
 	for i := 0; i < rows && ql.scroll+i < len(r.archive); i++ {
 		e := r.archive[ql.scroll+i]
@@ -490,7 +490,7 @@ func quickLookDrawArchive(c *ckCanvas, pal overlay.Palette, ql *quickLookState, 
 	}
 }
 
-func quickLookDrawHex(c *ckCanvas, pal overlay.Palette, ql *quickLookState, r *quickLookResult, top, rows, w int) {
+func quickLookDrawHex(c *ckCanvas, pal chromekit.Palette, ql *quickLookState, r *quickLookResult, top, rows, w int) {
 	ql.scroll = max(min(ql.scroll, len(r.lines)-rows), 0)
 	for i := 0; i < rows && ql.scroll+i < len(r.lines); i++ {
 		line := r.lines[ql.scroll+i]

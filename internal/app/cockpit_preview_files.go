@@ -8,11 +8,11 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/ghpr"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -43,7 +43,7 @@ type kbFile struct {
 type ckMDKey struct {
 	width       int
 	theme, look uint64
-	depth       overlay.Depth
+	depth       chromekit.Depth
 	ascii, nerd bool
 }
 
@@ -295,7 +295,7 @@ func (m *OS) ckAttachmentBody(l ckLook, a session.TaskAttachment, width int) []c
 	return note("This kind of file has no preview. tuios task attachment get saves it.")
 }
 
-func kbCut(lines []ckLine, pal overlay.Palette) []ckLine {
+func kbCut(lines []ckLine, pal chromekit.Palette) []ckLine {
 	if len(lines) <= kbBodyLines {
 		return lines
 	}

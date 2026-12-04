@@ -7,6 +7,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -65,7 +66,7 @@ func (m *OS) renderTMLDialogBox(window *terminal.Window, content string) string 
 	w := window.ContentWidth()
 	tl, tr, bl, br, h, v, vr := "╭", "╮", "╰", "╯", "─", "│", "│"
 	bottomRule := "─"
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		tl, tr, bl, br, h, v, vr, bottomRule = "+", "+", "+", "+", "-", "|", "|", "-"
 	}
 	frame := overlay.Style(bg).Foreground(pal.FgMute)
@@ -103,14 +104,14 @@ func (m *OS) renderTMLDialogBox(window *terminal.Window, content string) string 
 			top += overlay.Style(bg).Foreground(pal.FgMute).Render(sep)
 			used += len([]rune(sep))
 		}
-		top += overlay.Style(bg).Foreground(overlay.Readable(pal.Accent, bg)).Bold(true).Render(titleText)
+		top += overlay.Style(bg).Foreground(chromekit.Readable(pal.Accent, bg)).Bold(true).Render(titleText)
 		used += lipgloss.Width(titleText)
 	}
 	dock := " dock "
 	dockW := lipgloss.Width(dock)
 	var controls []WindowButtonRect
 	if fill := w - used - 2 - dockW; fill >= 1 {
-		top += gap + rule(fill) + overlay.Style(bg).Foreground(overlay.Readable(pal.AccentBright, bg)).Bold(true).Render(dock) + rule(1) + frame.Render(tr)
+		top += gap + rule(fill) + overlay.Style(bg).Foreground(chromekit.Readable(pal.AccentBright, bg)).Bold(true).Render(dock) + rule(1) + frame.Render(tr)
 		controls = []WindowButtonRect{{Action: WindowButtonFloat, X: window.X + 1 + w - 1 - dockW, W: dockW, Y: window.Y}}
 	} else {
 		top += gap + rule(w-used-1) + frame.Render(tr)
@@ -139,7 +140,7 @@ func (m *OS) renderTMLDialogBox(window *terminal.Window, content string) string 
 		if i < len(lines) {
 			l = lines[i]
 		}
-		out = append(out, left+overlay.Fill(l, w, bg)+right)
+		out = append(out, left+chromekit.Fill(l, w, bg)+right)
 	}
 	out = append(out, bottom)
 	m.recordWindowButtons(window.ID, controls)

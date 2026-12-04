@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
@@ -71,7 +72,7 @@ func (m *OS) keyModeChip() string {
 	}
 	pal := m.groundUI()
 	chip := lipgloss.NewStyle().Background(pal.AccentTint).
-		Foreground(overlay.Readable(pal.Accent, pal.AccentTint)).Bold(true).
+		Foreground(chromekit.Readable(pal.Accent, pal.AccentTint)).Bold(true).
 		Render(" " + m.keyModeLabel() + " ")
 	hint := []overlay.Hint{{Key: "esc", Label: "leave", Priority: overlay.HintEssential}}
 	strip, _ := overlay.FitHintStrip(hint, overlay.HintStripWidth(hint), pal.Panel, pal)

@@ -8,7 +8,7 @@ import (
 	"sync"
 
 	"charm.land/lipgloss/v2"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/charmbracelet/x/ansi"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
@@ -162,7 +162,7 @@ func GetANSIPalette() [16]color.Color {
 // default colours, as slotColor has them.
 //
 // At 256 colours each colour is already the palette entry the chrome would
-// pick (overlay.To256). Left in truecolor, a cell reached the frame writer as
+// pick (chromekit.To256). Left in truecolor, a cell reached the frame writer as
 // RGB and was stepped down by its cube-first rule: nord's #2e3440 ground
 // became the teal 23 and Latte's red the grey 241. Converted here, it is done
 // once per theme or depth change and never per cell.
@@ -174,11 +174,11 @@ func EmulatorColors() (fg, bg, cur color.Color, pal [16]color.Color, ok bool) {
 		return nil, nil, nil, pal, false
 	}
 	d := Depth()
-	if d == overlay.Depth16 {
+	if d == chromekit.Depth16 {
 		return nil, nil, nil, pal, false
 	}
 	fg, bg, cur, pal = TerminalFg(), TerminalBg(), TerminalCursor(), GetANSIPalette()
-	if d == overlay.Depth256 {
+	if d == chromekit.Depth256 {
 		fg, bg, cur = to256(fg), to256(bg), to256(cur)
 		for i := range pal {
 			pal[i] = to256(pal[i])
@@ -191,7 +191,7 @@ func to256(c color.Color) color.Color {
 	if c == nil {
 		return nil
 	}
-	return overlay.To256(c)
+	return chromekit.To256(c)
 }
 
 // ANSIOrder returns a theme's sixteen ANSI colours in index order, 0 to 15:
@@ -321,7 +321,7 @@ func SessionBorderModes(tint, hostBg color.Color) (window, terminal color.Color)
 		return tint, focused
 	}
 	b := bordersOn(hostBg)
-	if Depth() == overlay.Depth16 || tint == nil {
+	if Depth() == chromekit.Depth16 || tint == nil {
 		return tint, b.terminal
 	}
 	key := [3][4]uint32{rgbaKey(tint), rgbaKey(b.terminal), rgbaKey(b.ground)}
@@ -334,23 +334,23 @@ func SessionBorderModes(tint, hostBg color.Color) (window, terminal color.Color)
 		}
 	}
 
-	lg := overlay.Lightness(b.ground)
+	lg := chromekit.Lightness(b.ground)
 	out := 1.0
 	if lg > 0.5 {
 		out = -1
 	}
-	dist := func(c color.Color) float64 { return (overlay.Lightness(c) - lg) * out }
+	dist := func(c color.Color) float64 { return (chromekit.Lightness(c) - lg) * out }
 	ok := func(c color.Color) bool { return ContrastRatio(c, b.ground) >= MarkFloor }
 	at := func(c color.Color, d, ch float64) color.Color {
-		return overlay.Vivid(c, lg+d*out, ch)
+		return chromekit.Vivid(c, lg+d*out, ch)
 	}
 
-	terminal = at(b.terminal, dist(b.terminal), max(overlay.Chroma(tint), overlay.Chroma(b.terminal)))
+	terminal = at(b.terminal, dist(b.terminal), max(chromekit.Chroma(tint), chromekit.Chroma(b.terminal)))
 	window = tint
 	if want := dist(terminal) - modeLightnessGap; dist(tint) > want {
 		window = nil
 		for d := want; d < dist(tint); d += 0.01 {
-			if c := at(tint, d, overlay.Chroma(terminal)); ok(c) {
+			if c := at(tint, d, chromekit.Chroma(terminal)); ok(c) {
 				window = c
 				break
 			}
@@ -360,10 +360,10 @@ func SessionBorderModes(tint, hostBg color.Color) (window, terminal color.Color)
 		}
 	}
 	if need := dist(window) + modeLightnessGap; dist(terminal) < need {
-		terminal = at(b.terminal, need, max(overlay.Chroma(tint), overlay.Chroma(b.terminal)))
+		terminal = at(b.terminal, need, max(chromekit.Chroma(tint), chromekit.Chroma(b.terminal)))
 	}
-	if overlay.Chroma(window) > overlay.Chroma(terminal) {
-		window = at(window, dist(window), overlay.Chroma(terminal))
+	if chromekit.Chroma(window) > chromekit.Chroma(terminal) {
+		window = at(window, dist(window), chromekit.Chroma(terminal))
 	}
 
 	m.keys[m.next], m.out[m.next] = key, [2]color.Color{window, terminal}
@@ -396,8 +396,8 @@ func bordersOn(hostBg color.Color) borderSet {
 	switch c := focusedOverride(borderFocusedTerminal); {
 	case c != nil:
 		b.terminal, tFixed = c, true
-	case Depth() == overlay.Depth16:
-		b.terminal = overlay.Slot(10)
+	case Depth() == chromekit.Depth16:
+		b.terminal = chromekit.Slot(10)
 	case t == nil:
 		b.terminal = hostBorderInk(lipgloss.Color("#AAFFAA"), hostBg)
 	default:
@@ -423,7 +423,7 @@ func bordersOn(hostBg color.Color) borderSet {
 	if b.ground == nil {
 		b.ground = color.Black
 	}
-	if Depth() == overlay.Depth16 {
+	if Depth() == chromekit.Depth16 {
 		return b
 	}
 	return spaceBorders(b, wFixed, tFixed, uFixed, t == nil)
@@ -459,16 +459,16 @@ func spaceBorders(b borderSet, wFixed, tFixed, uFixed, vivid bool) borderSet {
 		}
 	}
 
-	lg := overlay.Lightness(b.ground)
+	lg := chromekit.Lightness(b.ground)
 	out := 1.0
 	if lg > 0.5 {
 		out = -1
 	}
-	dist := func(c color.Color) float64 { return (overlay.Lightness(c) - lg) * out }
+	dist := func(c color.Color) float64 { return (chromekit.Lightness(c) - lg) * out }
 	at := func(c color.Color, d float64) (color.Color, bool) {
 		l := lg + d*out
-		moved := overlay.WithLightness(c, l)
-		return moved, math.Abs(overlay.Lightness(moved)-l) <= 0.02 && ContrastRatio(moved, b.ground) >= MarkFloor
+		moved := chromekit.WithLightness(c, l)
+		return moved, math.Abs(chromekit.Lightness(moved)-l) <= 0.02 && ContrastRatio(moved, b.ground) >= MarkFloor
 	}
 	pull := func(limit float64) {
 		if uFixed || dist(b.unfocused) <= limit {
@@ -483,7 +483,7 @@ func spaceBorders(b borderSet, wFixed, tFixed, uFixed, vivid bool) borderSet {
 	}
 
 	reserve := 0.0
-	if !tFixed && math.Abs(overlay.Lightness(b.window)-overlay.Lightness(b.terminal)) < modeLightnessGap {
+	if !tFixed && math.Abs(chromekit.Lightness(b.window)-chromekit.Lightness(b.terminal)) < modeLightnessGap {
 		reserve = modeLightnessGap
 	}
 	pull(min(dist(b.window)-reserve, dist(b.terminal)) - focusLightnessGap)
@@ -529,23 +529,23 @@ func spaceBorders(b borderSet, wFixed, tFixed, uFixed, vivid bool) borderSet {
 const noThemeChroma = 0.15
 
 func vividAt(c color.Color, limit float64) color.Color {
-	return overlay.Vivid(c, overlay.Lightness(c), max(limit, overlay.Chroma(c)))
+	return chromekit.Vivid(c, chromekit.Lightness(c), max(limit, chromekit.Chroma(c)))
 }
 
 func modesApart(window, terminal, ground color.Color, least float64) color.Color {
-	lw, lg := overlay.Lightness(window), overlay.Lightness(ground)
+	lw, lg := chromekit.Lightness(window), chromekit.Lightness(ground)
 	out := 1.0
 	if lg > 0.5 {
 		out = -1
 	}
-	far := func(c color.Color) bool { return least < 0 || (overlay.Lightness(c)-lg)*out >= least-0.01 }
-	if math.Abs(lw-overlay.Lightness(terminal)) >= modeLightnessGap && far(terminal) {
+	far := func(c color.Color) bool { return least < 0 || (chromekit.Lightness(c)-lg)*out >= least-0.01 }
+	if math.Abs(lw-chromekit.Lightness(terminal)) >= modeLightnessGap && far(terminal) {
 		return terminal
 	}
 	var fallback color.Color
 	for _, l := range []float64{lw - modeLightnessGap*out, lw + modeLightnessGap*out} {
-		c := overlay.WithLightness(terminal, l)
-		if math.Abs(overlay.Lightness(c)-l) > 0.02 || ContrastRatio(c, ground) < MarkFloor {
+		c := chromekit.WithLightness(terminal, l)
+		if math.Abs(chromekit.Lightness(c)-l) > 0.02 || ContrastRatio(c, ground) < MarkFloor {
 			continue
 		}
 		if far(c) {
@@ -618,7 +618,7 @@ func neutralBorderOn(ground color.Color) color.Color {
 	out := ink
 	const steps = 50
 	for i := 1; i <= steps; i++ {
-		c := overlay.MixColors(ground, ink, float64(i)/steps)
+		c := chromekit.MixColors(ground, ink, float64(i)/steps)
 		if ContrastRatio(c, ground) >= neutralBorderFloor {
 			out = c
 			break
@@ -799,5 +799,5 @@ func ColorToString(c color.Color) string {
 		return "#000000"
 	}
 	r, g, b, _ := c.RGBA()
-	return overlay.Hex(color.RGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8), A: 0xff})
+	return chromekit.Hex(color.RGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8), A: 0xff})
 }
