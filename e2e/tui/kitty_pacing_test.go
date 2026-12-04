@@ -209,9 +209,21 @@ func pacingLog(t *testing.T, base string) []string {
 // and one of them stops reading. The guest and the other client keep their
 // rate. The stopped client skips the frames it missed, and when it reads again
 // it gets whole frames: no image data printed as text, and no image deleted.
+//
+// The rates while one client is stopped are held to the rates with the other
+// client reading alone. The daemon holds the guest only while every client is
+// behind, so with two clients reading the guest goes at the pace of the faster
+// one. When the faster one is the client that stops, the guest falls to the
+// pace of the slower one, which is the right pace and not a hold by the
+// stopped client. On a busy runner the guest went from 26 frames to 15 that
+// way, with the reading client taking 14 of them.
 func TestKittyStuckClientDoesNotSlowTheOthers(t *testing.T) {
 	requireReal(t, "asserts on OS processes (pids, signals, /proc)")
 	base, fast, count := startPacedGuest(t, "b64")
+	const window = 3 * time.Second
+	guestAlone, gotAlone := rate(count, window, fast)
+	t.Logf("one reading:  guest wrote %d frames, the client got %d in %s", guestAlone, gotAlone[0], window)
+
 	stuck := attachPacingClient(t, base, "pacing")
 	t.Cleanup(stuck.resume)
 	deadline := time.Now().Add(shellTimeout)
@@ -222,7 +234,6 @@ func TestKittyStuckClientDoesNotSlowTheOthers(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 
-	const window = 3 * time.Second
 	guestBoth, gotBoth := rate(count, window, fast, stuck)
 	t.Logf("both reading: guest wrote %d frames, the clients got %v in %s", guestBoth, gotBoth, window)
 
@@ -244,16 +255,17 @@ func TestKittyStuckClientDoesNotSlowTheOthers(t *testing.T) {
 	t.Logf("daemon: %s", strings.Join(log, "\n  "))
 	totals := sumPacing(log)
 
-	if gotBoth[0] < 6 {
-		t.Fatalf("the reading client got only %d frames in %s before the stop; the stream is not running", gotBoth[0], window)
+	if gotAlone[0] < 6 || gotBoth[0] < 6 {
+		t.Fatalf("the reading client got only %d frames alone and %d with the other in %s before the stop; the stream is not running",
+			gotAlone[0], gotBoth[0], window)
 	}
-	if gotStuck[0]*10 < gotBoth[0]*6 {
-		t.Errorf("the reading client got %d frames while the other was stopped, %d before: the stopped client set the pace",
-			gotStuck[0], gotBoth[0])
+	if gotStuck[0]*10 < gotAlone[0]*6 {
+		t.Errorf("the reading client got %d frames while the other was stopped, %d alone: the stopped client set the pace",
+			gotStuck[0], gotAlone[0])
 	}
-	if guestStuck*10 < guestBoth*6 {
-		t.Errorf("the guest wrote %d frames while a client was stopped, %d before: the stopped client held the guest",
-			guestStuck, guestBoth)
+	if guestStuck*10 < guestAlone*6 {
+		t.Errorf("the guest wrote %d frames while a client was stopped, %d with the reading client alone: the stopped client held the guest",
+			guestStuck, guestAlone)
 	}
 	if gotAfter[0] < 3 {
 		t.Errorf("the stopped client got only %d frames after it read again", gotAfter[0])
