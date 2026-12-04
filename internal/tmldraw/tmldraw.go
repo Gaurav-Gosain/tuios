@@ -15,7 +15,6 @@ import (
 	"slices"
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/loom"
 	"tuios.dev/tml"
@@ -99,11 +98,7 @@ func Palette(pal overlay.Palette, ascii bool) *loom.Palette {
 	}
 	maps.Copy(roles, chartRoles(pal))
 	for k, c := range roles {
-		if c == nil {
-			delete(roles, k)
-			continue
-		}
-		if _, none := c.(lipgloss.NoColor); none {
+		if overlay.IsNoColor(c) {
 			delete(roles, k)
 		}
 	}
