@@ -9,4 +9,9 @@
 //
 //   - frame: the frame layer. A frame is a varint type, a varint length and a
 //     body. Every TRP stream and datagram carries frames.
+//   - msg: the messages of proto/tuios.proto, with a codec that trpgen
+//     generates.
+//   - wire: the runtime of the generated codec.
+//   - cmd/trpgen: the generator. It reads a proto3 file and writes a Go codec
+//     with no reflection.
 package trp

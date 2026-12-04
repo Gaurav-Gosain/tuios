@@ -11,6 +11,14 @@ TRP is a draft. It is experimental. The wire format can change without notice.
 
 - `frame` reads and writes frames. A frame is a varint type, a varint length
   and a body. The body is at most 1 MiB.
+- `msg` holds the messages of `proto/tuios.proto`. Each message encodes to
+  the protobuf wire format and decodes from it.
+- `wire` is the runtime of the generated code.
+- `cmd/trpgen` generates the code in `msg` from the schema.
+
+The schema is `proto/tuios.proto`. Any protobuf library can read and write
+the messages. The generated Go code makes the same bytes as the official Go
+runtime, and the tests check it against that runtime.
 
 ## Install
 
@@ -41,4 +49,20 @@ for {
 }
 ```
 
-The package uses only the standard library.
+## Encode and decode a message
+
+```go
+in := &msg.Input{Seq: 1, Data: []byte("ls\r")}
+buf = in.AppendProto(buf[:0])
+err := w.WriteFrame(frame.Type(in.FrameType()), buf)
+
+var out msg.Input
+err = out.UnmarshalAlias(f.Body) // out points into f.Body
+```
+
+## Generate the code
+
+```sh
+go generate ./msg           # after a change to proto/tuios.proto
+go generate ./internal/pb   # the reference code for the tests; needs protoc
+```

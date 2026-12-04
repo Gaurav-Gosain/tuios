@@ -1,0 +1,3 @@
+go test fuzz v1
+byte('\b')
+[]byte("\x80\x80\x80\x800\x80\x80\x80\x800")
