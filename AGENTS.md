@@ -11,3 +11,11 @@ just e2e PATTERN      # e2e tests, under e2e/tui (TUIOS_E2E=1)
 ```
 
 Use conventional commit subjects, such as `fix: ...` or `feat: ...`.
+
+Rules that no check holds:
+
+- A raw `go test` or build uses every core. Use `just`, or `nice -n 10 taskset -c 0-7`.
+- `just install`, `deploy` and `restart` touch the live daemon. Run them only when asked.
+- Never tag a release.
+- State the binary size change in the pull request (`just size`).
+- Main moves by fast-forward after the full suite passes. Never merge on GitHub.
