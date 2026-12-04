@@ -111,7 +111,12 @@ func (d *Dialer) Dial(ctx context.Context, addr string) (Conn, error) {
 				results <- dialResult{quic: true, err: err}
 				return
 			}
-			d.Failures.Clear(addr)
+			select {
+			case <-c.HandshakeComplete():
+				d.Failures.Clear(addr)
+			default:
+				go d.watchEarly(c, addr, cfg)
+			}
 			results <- dialResult{c: c, quic: true}
 		}()
 	} else {
@@ -159,6 +164,45 @@ func (d *Dialer) Dial(ctx context.Context, addr string) (Conn, error) {
 		}
 	}
 }
+
+func (d *Dialer) watchEarly(c *quicConn, addr string, cfg *tls.Config) {
+	delay := d.RaceDelay
+	if delay == 0 {
+		delay = RaceDelay
+	}
+	t := time.NewTimer(delay)
+	defer t.Stop()
+	select {
+	case <-c.HandshakeComplete():
+		d.Failures.Clear(addr)
+		return
+	case <-c.Context().Done():
+		return
+	case <-t.C:
+	}
+	if d.NoTCP {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	tc, err := dialTCP(ctx, addr, cfg)
+	if err != nil {
+		return
+	}
+	_ = tc.CloseWithError(0, "probe")
+	select {
+	case <-c.HandshakeComplete():
+		d.Failures.Clear(addr)
+		return
+	default:
+	}
+	d.Failures.Record(addr)
+	_ = c.CloseWithError(CodeQUICStalled, "the QUIC handshake did not finish and TCP works")
+}
+
+// CodeQUICStalled is the close code of an early QUIC connection that Dial
+// gave up on. Dial again: the next Dial goes to TCP.
+const CodeQUICStalled = 0x7101
 
 func closeLosers(results <-chan dialResult, n int) {
 	for range n {

@@ -110,6 +110,20 @@ type Migrator interface {
 	Migrate(ctx context.Context) error
 }
 
+// Cause returns why c closed, as a *CloseError when it closed with a code,
+// or nil while it is open.
+func Cause(c Conn) error {
+	select {
+	case <-c.Context().Done():
+	default:
+		return nil
+	}
+	if q, ok := c.(*quicConn); ok {
+		return mapQUICErr(context.Cause(q.c.Context()))
+	}
+	return context.Cause(c.Context())
+}
+
 // CloseError is the error a Conn returns once the peer closed it with a code.
 type CloseError struct {
 	Code   uint64

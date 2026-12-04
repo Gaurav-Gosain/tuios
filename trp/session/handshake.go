@@ -314,6 +314,8 @@ func Handshake(ctx context.Context, c transport.Conn, cfg *ClientConfig) (*Clien
 	}
 	select {
 	case <-c.HandshakeComplete():
+	case <-c.Context().Done():
+		return nil, closeCause(c, transport.ErrClosed)
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
@@ -374,7 +376,7 @@ func Handshake(ctx context.Context, c transport.Conn, cfg *ClientConfig) (*Clien
 func closeCause(c transport.Conn, err error) error {
 	select {
 	case <-c.Context().Done():
-		if cause := context.Cause(c.Context()); cause != nil {
+		if cause := transport.Cause(c); cause != nil {
 			return cause
 		}
 	case <-time.After(100 * time.Millisecond):

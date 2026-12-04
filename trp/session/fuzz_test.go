@@ -78,6 +78,10 @@ func FuzzDecodeMessages(f *testing.F) {
 			func() message { return new(ErrorMsg) },
 			func() message { return new(Verb) },
 			func() message { return new(VerbResult) },
+			func() message { return new(Ping) },
+			func() message { return new(PaneOutputHeader) },
+			func() message { return new(Input) },
+			func() message { return new(InputAck) },
 		} {
 			m := mk()
 			if m.Decode(b) != nil {
@@ -130,6 +134,12 @@ func normal(m message) message {
 		c := *v
 		if len(c.Result) == 0 {
 			c.Result = nil
+		}
+		return &c
+	case *Input:
+		c := *v
+		if len(c.Data) == 0 {
+			c.Data = nil
 		}
 		return &c
 	}

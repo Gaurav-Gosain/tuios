@@ -128,6 +128,7 @@ const (
 	maxPaneSeqs   = 4096
 	maxVerbName   = 64
 	maxVerbParams = 1 << 20
+	maxInput      = 64 << 10
 )
 
 // StreamOpen is the first frame of every stream. It names the stream's family
@@ -399,6 +400,113 @@ func (m *VerbResult) Decode(b []byte) error {
 			m.Result, err = f.bytes(maxVerbParams)
 		case 3:
 			m.Error, err = f.str(maxText)
+		}
+		return err
+	})
+}
+
+// Ping is a heartbeat. The peer answers with a Pong that echoes Seq and Time.
+type Ping struct {
+	Seq  uint64
+	Time uint64
+}
+
+// Append encodes m.
+func (m *Ping) Append(b []byte) []byte {
+	b = appendVarintField(b, 1, m.Seq)
+	return appendVarintField(b, 2, m.Time)
+}
+
+// Decode reads m from a frame body.
+func (m *Ping) Decode(b []byte) error {
+	*m = Ping{}
+	return walk(b, func(f field) (err error) {
+		switch f.num {
+		case 1:
+			m.Seq, err = f.varint()
+		case 2:
+			m.Time, err = f.varint()
+		}
+		return err
+	})
+}
+
+// PaneOutputHeader is the first frame after StreamOpen on a pane output
+// stream. Seq is the pane offset of the first byte that follows. Gap is true
+// when the server no longer holds the bytes the client asked for, so the
+// stream starts later than asked.
+type PaneOutputHeader struct {
+	Pane string
+	Seq  uint64
+	Gap  bool
+}
+
+// Append encodes m.
+func (m *PaneOutputHeader) Append(b []byte) []byte {
+	b = appendStringField(b, 1, m.Pane)
+	b = appendVarintField(b, 2, m.Seq)
+	return appendBoolField(b, 3, m.Gap)
+}
+
+// Decode reads m from a frame body.
+func (m *PaneOutputHeader) Decode(b []byte) error {
+	*m = PaneOutputHeader{}
+	return walk(b, func(f field) (err error) {
+		switch f.num {
+		case 1:
+			m.Pane, err = f.str(maxPaneID)
+		case 2:
+			m.Seq, err = f.varint()
+		case 3:
+			var v uint64
+			v, err = f.varint()
+			m.Gap = v != 0
+		}
+		return err
+	})
+}
+
+// Input carries bytes for a pane. Seq counts inputs from 1 per pane and
+// session, so the server can drop one it already wrote.
+type Input struct {
+	Seq  uint64
+	Data []byte
+}
+
+// Append encodes m.
+func (m *Input) Append(b []byte) []byte {
+	b = appendVarintField(b, 1, m.Seq)
+	return appendBytesField(b, 2, m.Data)
+}
+
+// Decode reads m from a frame body.
+func (m *Input) Decode(b []byte) error {
+	*m = Input{}
+	return walk(b, func(f field) (err error) {
+		switch f.num {
+		case 1:
+			m.Seq, err = f.varint()
+		case 2:
+			m.Data, err = f.bytes(maxInput)
+		}
+		return err
+	})
+}
+
+// InputAck is the highest input seq the server wrote to the pane.
+type InputAck struct {
+	Seq uint64
+}
+
+// Append encodes m.
+func (m *InputAck) Append(b []byte) []byte { return appendVarintField(b, 1, m.Seq) }
+
+// Decode reads m from a frame body.
+func (m *InputAck) Decode(b []byte) error {
+	*m = InputAck{}
+	return walk(b, func(f field) (err error) {
+		if f.num == 1 {
+			m.Seq, err = f.varint()
 		}
 		return err
 	})

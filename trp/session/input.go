@@ -1,0 +1,157 @@
+package session
+
+import (
+	"context"
+	"sync"
+
+	"tuios.dev/trp/frame"
+	"tuios.dev/trp/transport"
+)
+
+// InputLog is the client side of a pane's input. It numbers each input and
+// keeps it until the server acknowledges it, so after a new connection the
+// client sends again exactly what the server may not have written.
+type InputLog struct {
+	mu    sync.Mutex
+	next  uint64
+	acked uint64
+	held  []Input
+}
+
+const maxHeldInputs = 4096
+
+// NewInputLog starts at seq 1.
+func NewInputLog() *InputLog { return &InputLog{next: 1} }
+
+// Add numbers data and keeps it until acknowledged.
+func (l *InputLog) Add(data []byte) Input {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	in := Input{Seq: l.next, Data: append([]byte(nil), data...)}
+	l.next++
+	l.held = append(l.held, in)
+	if len(l.held) > maxHeldInputs {
+		l.held = l.held[len(l.held)-maxHeldInputs:]
+	}
+	return in
+}
+
+// Ack drops the inputs up to seq.
+func (l *InputLog) Ack(seq uint64) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if seq <= l.acked {
+		return
+	}
+	l.acked = seq
+	i := 0
+	for i < len(l.held) && l.held[i].Seq <= seq {
+		i++
+	}
+	l.held = l.held[i:]
+}
+
+// Unacked returns the inputs the server has not acknowledged, oldest first.
+func (l *InputLog) Unacked() []Input {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return append([]Input(nil), l.held...)
+}
+
+// InputSender sends a pane's input on one stream and reads the acks.
+type InputSender struct {
+	log *InputLog
+	mu  sync.Mutex
+	w   *frame.Writer
+}
+
+// NewInputSender sends the log's unacked inputs on st at once, then reads
+// acks into the log until the stream ends.
+func NewInputSender(st transport.Stream, log *InputLog) (*InputSender, error) {
+	s := &InputSender{log: log, w: frame.NewWriter(st)}
+	for _, in := range log.Unacked() {
+		if err := s.w.WriteFrame(frame.TypeInput, in.Append(nil)); err != nil {
+			return nil, err
+		}
+	}
+	go func() {
+		r := frame.NewReader(st)
+		for {
+			f, err := r.Next()
+			if err != nil {
+				return
+			}
+			var a InputAck
+			if f.Type == frame.TypeInputAck && a.Decode(f.Body) == nil {
+				log.Ack(a.Seq)
+			}
+		}
+	}()
+	return s, nil
+}
+
+// Send numbers data, keeps it in the log and sends it.
+func (s *InputSender) Send(data []byte) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	in := s.log.Add(data)
+	return s.w.WriteFrame(frame.TypeInput, in.Append(nil))
+}
+
+// InputState is the server side of a pane's input in one session: the
+// highest seq written to the pane. It outlives connections.
+type InputState struct {
+	mu      sync.Mutex
+	applied uint64
+}
+
+// Applied is the highest seq written.
+func (s *InputState) Applied() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.applied
+}
+
+// ServeInput reads inputs from st and passes each new one to write, in
+// order. It drops an input whose seq it already wrote, and acks after each
+// write. A seq that skips ahead is a protocol error: an input is never
+// dropped silently.
+func ServeInput(ctx context.Context, st transport.Stream, state *InputState, write func([]byte) error) error {
+	r := frame.NewReader(st)
+	w := frame.NewWriter(st)
+	for {
+		f, err := r.Next()
+		if err != nil {
+			return err
+		}
+		if f.Type != frame.TypeInput {
+			continue
+		}
+		var in Input
+		if in.Decode(f.Body) != nil {
+			return ErrProtocol
+		}
+		state.mu.Lock()
+		switch {
+		case in.Seq <= state.applied:
+			state.mu.Unlock()
+		case in.Seq != state.applied+1:
+			state.mu.Unlock()
+			return ErrProtocol
+		default:
+			if err := write(in.Data); err != nil {
+				state.mu.Unlock()
+				return err
+			}
+			state.applied = in.Seq
+			state.mu.Unlock()
+		}
+		ack := InputAck{Seq: state.Applied()}
+		if err := w.WriteFrame(frame.TypeInputAck, ack.Append(nil)); err != nil {
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
+}
