@@ -101,6 +101,11 @@ local opts = {}
 -- replaces it with a stub.
 M.env = {
   getenv = os.getenv,
+  -- hostname is the name of the machine the Rex server runs on.
+  hostname = function()
+    local ok, r = pcall(rex.exec, { "uname", "-n" }, { timeout = 5 })
+    return ok and type(r) == "table" and (r.stdout or ""):match("^%s*(%S+)") or nil
+  end,
   -- exists says whether a file is there and can be read.
   exists = function(path)
     local f = io.open(path, "r")
@@ -111,6 +116,50 @@ M.env = {
     return true
   end,
 }
+
+-- local_host says whether host, from a file:// URL, names this machine.
+local hostname
+local function local_host(host)
+  host = host:lower()
+  if host == "" or host == "localhost" then
+    return true
+  end
+  if hostname == nil then
+    hostname = (M.env.hostname() or ""):lower()
+  end
+  return hostname ~= "" and (host == hostname or host:match("^[^.]*") == hostname:match("^[^.]*"))
+end
+
+-- M.local_dir is the folder dir names on this machine, or nil. dir is a path,
+-- or a file:// URL as a shell reports its folder with OSC 7 and Rex gives it
+-- back as a block's pwd: percent-encoded, with the host the shell runs on. A
+-- URL of another host, such as a shell over ssh, names no folder here.
+function M.local_dir(dir)
+  if type(dir) ~= "string" or dir == "" then
+    return nil
+  end
+  local host, path = dir:match("^[Ff][Ii][Ll][Ee]://([^/]*)(/.*)$")
+  if path == nil then
+    if dir:match("^%a[%w+.-]*://") then
+      return nil
+    end
+    return dir
+  end
+  if not local_host((host:gsub(":%d+$", ""))) then
+    return nil
+  end
+  path = path:gsub("%%(%x%x)", function(h)
+    return string.char(tonumber(h, 16))
+  end)
+  if path:find("[%z\1-\31\127]") then
+    return nil
+  end
+  -- A native Windows shell reports file://HOST/C:/x.
+  if path:match("^/%a:") then
+    path = path:sub(2)
+  end
+  return path
+end
 
 -- install_dirs are the folders tuios is installed to, in the order program
 -- looks in them: scripts/install.sh, Homebrew on Apple silicon and on Intel,
@@ -840,7 +889,7 @@ local function start_agent(ctx, args)
   end
   if filled(folder) then
     argv[#argv + 1] = "--cwd"
-    argv[#argv + 1] = folder
+    argv[#argv + 1] = filled(machine) and folder or M.folder_arg(folder)
   end
   local r = run(argv)
   return { session = s, window = (r.stdout or ""):match("^%s*(%S+)") }
@@ -959,10 +1008,10 @@ local function open_pane(ctx, args)
     end
     session, window = v:match("^(.-)\t(.*)$")
   end
-  local r, err = rex.session.new_split{
+  local r, err = M.split_beside(ctx, {
     anchor_id = ctx.block_id, direction = "horizontal", side = "after", focus = true,
     layout = pane_block(session, window),
-  }
+  })
   if r == nil then
     error("Rex could not open a split: " .. tostring(err), 0)
   end
@@ -1117,7 +1166,10 @@ local function block_pane(block_id)
 end
 
 -- block_cwd is the folder a new split beside the block starts in: the tuios
--- pane's folder for a block that shows one, else the folder Rex knows.
+-- pane's folder for a block that shows one, else the folder Rex knows. Rex
+-- gives the shell's own report first, a file:// URL, then the folder of the
+-- program in the block, which is also the one to use when the report names
+-- another machine.
 local function block_cwd(block_id)
   if not filled(block_id) then
     return nil
@@ -1126,21 +1178,34 @@ local function block_cwd(block_id)
   if session ~= nil then
     local ok, listing = pcall(json_call, { "list-windows", "--all", "--json" })
     for _, p in ipairs(ok and type(listing.panes) == "table" and listing.panes or {}) do
-      if type(p) == "table" and p.session == session and p.window_id == window and filled(p.cwd) then
-        return p.cwd
+      if type(p) == "table" and p.session == session and p.window_id == window and M.local_dir(p.cwd) then
+        return M.local_dir(p.cwd)
       end
     end
   end
   local pwd = rex.block.call(terminal, "pwd", { block_id = block_id })
-  if type(pwd) == "table" and filled(pwd.pwd) then
-    return pwd.pwd
+  if type(pwd) == "table" and M.local_dir(pwd.pwd) then
+    return M.local_dir(pwd.pwd)
   end
   local proc = rex.block.call(terminal, "process", { block_id = block_id })
   local fg = type(proc) == "table" and (proc.foreground or proc.child)
-  if type(fg) == "table" and filled(fg.cwd) then
-    return fg.cwd
+  if type(fg) == "table" then
+    return M.local_dir(fg.cwd)
   end
   return nil
+end
+
+-- M.folder_arg is the folder argument of an action as a path on this machine:
+-- ~ is the home folder, and a file:// URL is read as block_cwd reads one.
+function M.folder_arg(folder)
+  if not filled(folder) then
+    return nil
+  end
+  local dir = M.local_dir(expand_home(folder))
+  if dir == nil then
+    error("folder " .. folder .. " is not a folder on this machine.", 0)
+  end
+  return dir
 end
 
 -- M.backend_block is a Rex terminal block that opens a new tuios pane with
@@ -1187,11 +1252,11 @@ local function split(ctx, args)
     error("direction is right, left, down, up or auto, not " .. tostring(dir) .. ".", 0)
   end
   local session = filled(args.session) and args.session or backend_session()
-  local r, err = rex.session.new_split{
+  local r, err = M.split_beside(ctx, {
     anchor_id = filled(ctx.block_id) and ctx.block_id or nil,
     direction = side[1], side = side[2], focus = true,
-    layout = M.backend_block(session, filled(args.folder) and args.folder or block_cwd(ctx.block_id)),
-  }
+    layout = M.backend_block(session, M.folder_arg(args.folder) or block_cwd(ctx.block_id)),
+  })
   if r == nil then
     error("Rex could not open a split: " .. tostring(err), 0)
   end
@@ -1203,7 +1268,7 @@ local function new_tab(ctx, args)
   args = args or {}
   local session = filled(args.session) and args.session or backend_session()
   local w, err = rex.session.new_window{
-    layout = M.backend_block(session, filled(args.folder) and args.folder or block_cwd(ctx.block_id)),
+    layout = M.backend_block(session, M.folder_arg(args.folder) or block_cwd(ctx.block_id)),
   }
   if w == nil then
     error("Rex could not open a tab: " .. tostring(err), 0)
@@ -1351,10 +1416,10 @@ local function rail(ctx, args)
   end
   local anchor = filled(ctx.block_id) and ctx.block_id or nil
   local main = anchor and M.beside_rail(ctx.session_id, anchor)
-  local r, err = rex.session.new_split{
+  local r, err = M.split_beside(ctx, {
     anchor_id = main or anchor, direction = "horizontal", side = "after", focus = true,
     layout = pane_block(session, window),
-  }
+  })
   if r == nil then
     error("Rex could not open a split: " .. tostring(err), 0)
   end
@@ -1413,6 +1478,101 @@ function M.beside_rail(session_id, block_id)
   return nil
 end
 
+local function first_block(node)
+  while type(node) == "table" and type(node.split) == "table" do
+    node = node.split.before
+  end
+  return type(node) == "table" and node.block_id or nil
+end
+
+-- M.rail_of finds the tuios rail-view block in view, a session.view result:
+-- the block on the left of the top split of the window that holds block_id,
+-- or of the active window. It gives the rail block, the first block on the
+-- right of the border, and the part of the width the rail has.
+function M.rail_of(view, block_id)
+  for _, w in ipairs(type(view) == "table" and type(view.windows) == "table" and view.windows or {}) do
+    local labels, layers = {}, type(w.layers) == "table" and w.layers or {}
+    for _, layer in ipairs(layers) do
+      for _, b in ipairs(type(layer) == "table" and type(layer.blocks) == "table" and layer.blocks or {}) do
+        if type(b) == "table" and b.block_id ~= nil then
+          labels[b.block_id] = b.label or ""
+        end
+      end
+    end
+    local mine = block_id == nil and w.window_id == view.active_window_id or block_id ~= nil and labels[block_id] ~= nil
+    for _, layer in ipairs(mine and layers or {}) do
+      local s = type(layer) == "table" and layer.kind == "tiled" and type(layer.layout) == "table" and layer.layout.split
+      if type(s) == "table" and s.direction == "horizontal" and type(s.before) == "table" and labels[s.before.block_id] == M.rail_label then
+        return { rail = s.before.block_id, beside = first_block(s.after), ratio = tonumber(s.ratio) }
+      end
+    end
+  end
+  return nil
+end
+
+-- M.rail_watch is how long, in seconds, hold_rail watches the layout after a
+-- split, and M.rail_poll how often it looks.
+M.rail_watch = 1
+M.rail_poll = 0.1
+
+-- pause waits seconds. An action from the config file has no rex.sleep.
+local function pause(seconds)
+  if type(rex.sleep) == "function" then
+    rex.sleep(seconds)
+  else
+    pcall(rex.exec, { "sleep", tostring(seconds) }, { timeout = 5 })
+  end
+end
+
+-- M.hold_rail keeps the rail of the window that holds block_id at ratio of
+-- the window width. With Autobalance splits on (Settings, Interface, Splits &
+-- Focus), Rex for Mac evens out the panes of a tab when one opens. It does
+-- that after the split is made, and it takes the rail to an even share. An
+-- action from the config file gets no events, so hold_rail looks at the
+-- layout for a short while and puts the border back each time it moved.
+function M.hold_rail(session_id, block_id, ratio)
+  if not filled(session_id) then
+    return
+  end
+  local polls = math.ceil(M.rail_watch / M.rail_poll)
+  for i = 0, polls do
+    local rail = M.rail_of(rex.call("session.view", { session_id = session_id }), block_id)
+    if rail == nil or rail.beside == nil or rail.ratio == nil then
+      return
+    end
+    if math.abs(rail.ratio - ratio) > 0.001 then
+      rex.session.resize_pane{ session_id = session_id, direction = "horizontal", before_block_id = rail.rail, after_block_id = rail.beside, ratio = ratio }
+    end
+    if i < polls then
+      pause(M.rail_poll)
+    end
+  end
+end
+
+-- session_of is the Rex session of the action. An action run with a block
+-- and no session (rex do -b) has no ctx.session_id, but its rex.session
+-- calls default to the session of the block.
+local function session_of(ctx)
+  if filled(ctx.session_id) then
+    return ctx.session_id
+  end
+  local ok, view = pcall(rex.session.view, {})
+  return ok and type(view) == "table" and view.session_id or nil
+end
+
+-- M.split_beside is rex.session.new_split for a split in the window of the
+-- focused block. The rail of that window keeps the width it had.
+function M.split_beside(ctx, spec)
+  local sid = session_of(ctx)
+  local ok, view = pcall(rex.call, "session.view", { session_id = sid })
+  local rail = filled(sid) and ok and M.rail_of(view, filled(ctx.block_id) and ctx.block_id or nil)
+  local r, err = rex.session.new_split(spec)
+  if r ~= nil and rail and type(r.block_ids) == "table" and r.block_ids[1] ~= nil then
+    M.hold_rail(sid, r.block_ids[1], rail.ratio)
+  end
+  return r, err
+end
+
 -- rail_view is tuios_rail_view: show tuios rail-view in a narrow split on the
 -- left of the window, or focus the rail-view block that is there.
 local function rail_view(ctx, args)
@@ -1442,6 +1602,7 @@ local function rail_view(ctx, args)
   if r == nil then
     error("Rex could not open a split: " .. tostring(err), 0)
   end
+  M.hold_rail(session_of(ctx), r.block_ids[1], ratio)
   return { block_ids = r.block_ids }
 end
 
@@ -1473,13 +1634,13 @@ local function reopen(ctx, args)
     end
     window = v
   end
-  local r, err = rex.session.new_split{
+  local r, err = M.split_beside(ctx, {
     anchor_id = filled(ctx.block_id) and ctx.block_id or nil, direction = "horizontal", side = "after", focus = true,
     layout = rex.layout.block{
       flavor = "com.superlogical.terminal.shell",
       options = { command = { M.program(), "pane-view", "--own", "-s", session, "-w", window, "--rex-bin", M.program() }, shell = "none" },
     },
-  }
+  })
   if r == nil then
     error("Rex could not open a split: " .. tostring(err), 0)
   end

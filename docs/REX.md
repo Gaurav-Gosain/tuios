@@ -229,6 +229,12 @@ rex do tuios_rail_view ratio=0.25
 `ratio` is the part of the window width that the rail gets. The default is
 0.2.
 
+With Autobalance splits on (Settings > Interface > Splits & Focus), Rex for
+Mac makes the panes of a tab the same width when a pane opens. After each
+split that a tuios action opens, the action puts the rail back at its width.
+The action then takes about one second longer. A split that you open with a
+key of Rex itself can still make the rail wider. Drag the border back.
+
 ### When tuios is updated
 
 `tuios.lua` reads the list at each config load, so `rex config reload` picks
@@ -341,7 +347,7 @@ from the palette and from `rex do`.
 
 | Action | What it does |
 | --- | --- |
-| `tuios_split` | Opens a new split beside the focused block, with a new tuios pane. The pane starts in the folder of the focused block. |
+| `tuios_split` | Opens a new split beside the focused block, with a new tuios pane. The pane starts in the folder of the focused block. When the shell in the block reports a folder on another machine, such as over ssh, the pane starts in the folder of the program in the block. |
 | `tuios_new_tab` | Opens a new Rex tab with a new tuios pane. |
 | `tuios_detach_block` | Closes the focused block. The pane keeps running. |
 | `tuios_reopen` | Shows a pane of the backend session in a new split. Use it for a pane that no block shows. |

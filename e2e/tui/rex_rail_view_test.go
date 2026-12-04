@@ -2,11 +2,110 @@ package tuie2e
 
 import (
 	"encoding/json"
+	"math"
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
+
+type rexNode struct {
+	Block string `json:"block_id"`
+	Split *struct {
+		Direction string   `json:"direction"`
+		Ratio     float64  `json:"ratio"`
+		Before    *rexNode `json:"before"`
+		After     *rexNode `json:"after"`
+	} `json:"split"`
+}
+
+func (n *rexNode) blocks() int {
+	if n == nil {
+		return 0
+	}
+	if n.Split == nil {
+		return 1
+	}
+	return n.Split.Before.blocks() + n.Split.After.blocks()
+}
+
+func (n *rexNode) first() string {
+	for n != nil && n.Split != nil {
+		n = n.Split.Before
+	}
+	if n == nil {
+		return ""
+	}
+	return n.Block
+}
+
+func (r *rexBackend) tiled(sid string) *rexNode {
+	var v struct {
+		Windows []struct {
+			Layers []struct {
+				Kind   string   `json:"kind"`
+				Layout *rexNode `json:"layout"`
+			} `json:"layers"`
+		} `json:"windows"`
+	}
+	out, err := r.try("api", "call", "session.view", `{"session_id":"`+sid+`"}`)
+	if err != nil || json.Unmarshal([]byte(out), &v) != nil || len(v.Windows) == 0 {
+		return nil
+	}
+	for _, l := range v.Windows[0].Layers {
+		if l.Kind == "tiled" {
+			return l.Layout
+		}
+	}
+	return nil
+}
+
+func (r *rexBackend) autobalance(sid string) *atomic.Int32 {
+	var n atomic.Int32
+	done, stopped := make(chan struct{}), make(chan struct{})
+	last := r.tiled(sid).blocks()
+	if last == 0 {
+		r.t.Fatalf("session.view shows no blocks in %s", sid)
+	}
+	go func() {
+		defer close(stopped)
+		tick := time.NewTicker(20 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-tick.C:
+			}
+			root := r.tiled(sid)
+			count := root.blocks()
+			if count > last {
+				var even func(*rexNode)
+				even = func(node *rexNode) {
+					if node == nil || node.Split == nil {
+						return
+					}
+					s := node.Split
+					want := float64(s.Before.blocks()) / float64(node.blocks())
+					if math.Abs(s.Ratio-want) > 0.001 {
+						_, _ = r.try("api", "call", "session.resize_pane", `{"session_id":"`+sid+`","direction":"`+s.Direction+`","before_block_id":"`+s.Before.first()+`","after_block_id":"`+s.After.first()+`","ratio":`+strconv.FormatFloat(want, 'f', -1, 64)+`}`)
+					}
+					even(s.Before)
+					even(s.After)
+				}
+				even(root)
+				n.Add(1)
+			}
+			if count > 0 {
+				last = count
+			}
+		}
+	}()
+	r.t.Cleanup(func() { close(done); <-stopped })
+	return &n
+}
 
 // TestRexRailView runs tuios rail-view in a narrow block of a real Rex server
 // and clicks its agent rows. A click on a pane that a block shows focuses that
@@ -71,6 +170,36 @@ func TestRexRailView(t *testing.T) {
 		return bee
 	}, func(s string) bool { return s != "" })
 
+	var sess struct {
+		Results []struct {
+			Target struct {
+				Session string `json:"session_id"`
+			} `json:"target"`
+		} `json:"results"`
+	}
+	rex.jsonOf(&sess, "api", "call", "target.resolve", `{"kinds":["session"],"queries":["`+antBlock+`"]}`)
+	if len(sess.Results) == 0 {
+		t.Fatalf("rex could not resolve the session of the split")
+	}
+	sid := sess.Results[0].Target.Session
+	balanced := rex.autobalance(sid)
+	railRatio := func() float64 {
+		if root := rex.tiled(sid); root != nil && root.Split != nil {
+			return root.Split.Ratio
+		}
+		return 0
+	}
+	holds := func(what string) {
+		t.Helper()
+		waitTextOf(t, "the rail back at 0.4 of the width, "+what, uiTimeout*3, func() string {
+			return strconv.FormatFloat(railRatio(), 'f', 3, 64)
+		}, func(s string) bool { return s == "0.400" })
+		stayTrue(t, what, time.Second, func() (bool, string) {
+			got := railRatio()
+			return math.Abs(got-0.4) < 0.001, "the rail has " + strconv.FormatFloat(got, 'f', 3, 64) + " of the width, want 0.4, " + what
+		})
+	}
+
 	var rv struct {
 		Blocks []string `json:"block_ids"`
 	}
@@ -79,21 +208,10 @@ func TestRexRailView(t *testing.T) {
 		t.Fatalf("ASSERTION: tuios_rail_view made %d blocks, want 1", len(rv.Blocks))
 	}
 	rail := rv.Blocks[0]
+	holds("after tuios_rail_view")
 	if out, err := tuiosCLI(t, base, "send-text", "-s", "side", "-w", bee, "echo bee-$((6*7))\n"); err != nil {
 		t.Fatalf("send-text: %v\n%s", err, out)
 	}
-	var sess struct {
-		Results []struct {
-			Target struct {
-				Session string `json:"session_id"`
-			} `json:"target"`
-		} `json:"results"`
-	}
-	rex.jsonOf(&sess, "api", "call", "target.resolve", `{"kinds":["session"],"queries":["`+rail+`"]}`)
-	if len(sess.Results) == 0 {
-		t.Fatalf("rex could not resolve the session of the rail block")
-	}
-	sid := sess.Results[0].Target.Session
 	railText := waitTextOf(t, "both agents in the rail", uiTimeout*3, func() string {
 		out, _ := rex.try("capture", "-b", rail)
 		return out
@@ -179,6 +297,10 @@ func TestRexRailView(t *testing.T) {
 	}
 	if got := railCols(); got != narrow {
 		t.Errorf("ASSERTION: the new split took its room from the rail: %d columns, want %d", got, narrow)
+	}
+	holds("after the click on side/bee")
+	if n := balanced.Load(); n < 2 {
+		t.Errorf("the stand-in for Rex for Mac evened out the panes %d times, want 2: the rail was never pushed", n)
 	}
 
 	click("rex/ant")

@@ -127,7 +127,7 @@ and 1 for an error.`,
 	cmd.Flags().StringVar(&size, "size", "follow", "follow: the pane takes this terminal's size when it can. pane: the pane keeps its size")
 	cmd.Flags().BoolVar(&newPane, "new", false, "Open a new pane and show it. The pane belongs to this terminal")
 	cmd.Flags().BoolVar(&own, "own", false, "The pane belongs to this terminal: it ends when you close the terminal on purpose")
-	cmd.Flags().StringVar(&cwd, "cwd", "", "With --new: the folder the new pane starts in (default: this folder)")
+	cmd.Flags().StringVar(&cwd, "cwd", "", "With --new: the folder the new pane starts in, or its file:// URL (default: this folder)")
 	cmd.Flags().IntVar(&history, "history", 10000, "The most rows of the pane's history to write first")
 	cmd.Flags().StringVar(&rexBin, "rex-bin", "", "The tuios that Rex runs again in this block after Rex restarts")
 	_ = cmd.Flags().MarkHidden("rex-bin")
@@ -142,6 +142,20 @@ type paneViewOptions struct {
 	rexBin                string
 }
 
+func paneViewCwd(cwd string) (string, error) {
+	if len(cwd) < len("file://") || !strings.EqualFold(cwd[:len("file://")], "file://") {
+		return cwd, nil
+	}
+	dir, host, ok := session.ParseCwdAnnouncement(cwd)
+	switch {
+	case !ok:
+		return "", errfmt.Errorf("--cwd %s is not a folder URL. Give a folder on this machine", cwd)
+	case host != "":
+		return "", errfmt.Errorf("--cwd %s is a folder on %s. Give a folder on this machine", cwd, host)
+	}
+	return dir, nil
+}
+
 func runNewPaneView(sessionName, window, cwd string, command []string, size string, history int, rex rexEnv, rexBin string) error {
 	if window != "" {
 		return errfmt.Errorf("pane-view --new opens its own pane. Leave out -w")
@@ -154,6 +168,10 @@ func runNewPaneView(sessionName, window, cwd string, command []string, size stri
 	}
 	if cwd == "" {
 		cwd, _ = os.Getwd()
+	} else if dir, err := paneViewCwd(cwd); err != nil {
+		return err
+	} else {
+		cwd = dir
 	}
 	cols, rows := 80, 24
 	if c, r, err := term.GetSize(int(os.Stdout.Fd())); err == nil && c > 0 && r > 0 {

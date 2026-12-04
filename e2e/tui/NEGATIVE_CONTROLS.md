@@ -85,11 +85,44 @@ Run on 2026-12-03 on Linux, against a real Rex server:
 | Change | Test | Failure | Verdict |
 | --- | --- | --- | --- |
 | `railView.click` finds no row (`ok = false` after `paneAt`) | `TestRexRailView` | `a click on side/bee shows its pane in a new block` | caught |
+| The two `M.hold_rail` call sites cut from `tuios.lua` (in `M.split_beside` and `rail_view`) | `TestRexRailView` | `the rail has 0.333 of the width, want 0.4, after tuios_rail_view` | caught |
+
+The test stands in for Rex for Mac with Autobalance splits on: each time a
+block opens, it gives every split an even share, after the split is made. The
+rail must get back the 0.4 it was given and keep it for a second, after
+`tuios_rail_view` and after the click. The stand-in must have acted both
+times. The control row above was run on 2026-12-04.
 
 Five runs in a row passed. The frames are `rex-rail-view` and
 `rex-rail-view-after` under `TUIOS_E2E_FRAMES`. Repeat from `e2e/tui` with
 `rex` on the PATH:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRexRailView$' -v .`.
+
+## A Rex split starts in the folder of its block
+
+`TestRexSplitStartsInTheBlockFolder` (`rex_split_folder_test.go`) opens
+plain Rex blocks that report a folder over OSC 7, and runs `tuios_split`
+with no folder from each. Rex gives the report back as the block's pwd, a
+percent-encoded `file://` URL. The folder has a space in its name. A URL
+of this machine and of `localhost` must start the pane in that folder. A
+URL of another machine names a folder that also exists here, and the pane
+must start in the folder of the block's program instead. `tuios pane-view
+--new --cwd` must take a URL of this machine, and refuse one of another
+machine.
+
+Run on 2026-12-04 on Linux, against a real Rex server. Each control is one
+change:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `block_cwd` returns Rex's pwd as it is | `TestRexSplitStartsInTheBlockFolder` | `a URL of another machine: the pane of the new block`: pane-view refuses the URL. The URLs of this machine pass, as pane-view reads them | caught |
+| `local_host` takes every host as this machine | `TestRexSplitStartsInTheBlockFolder` | `the pane started in ".../other host", want ".../dir with space"` | caught |
+| `runNewPaneView` does not call `paneViewCwd` | `TestRexSplitStartsInTheBlockFolder` | `pane-view --cwd with a URL: the pane of the new block`: `stat file://...: no such file or directory` | caught |
+
+Before the fix, `tuios_split` from a plain fish block in Rex failed the same
+way: `file://HOST/.../dir%20with%20space: stat ...: no such file or
+directory`. Repeat from `e2e/tui` with `rex` on the PATH:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRexSplitStartsInTheBlockFolder$' -v .`.
 
 ## The mailbox thread view cannot copy, select or grow
 

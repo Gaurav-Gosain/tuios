@@ -4448,7 +4448,7 @@ Exit status:
 - `--size follow|pane`: Whether the pane takes this terminal's size (default: follow)
 - `--new`: Open a new pane and show it. The pane belongs to this terminal
 - `--own`: The pane belongs to this terminal. It ends when you close the terminal on purpose
-- `--cwd <folder>`: With `--new`, the folder the new pane starts in (default: this folder)
+- `--cwd <folder>`: With `--new`, the folder the new pane starts in (default: this folder). A `file://` URL of this machine works too, as a shell reports its folder with OSC 7
 - `--history <rows>`: The most rows of the pane's history to write first (default: 10000)
 
 **Examples:**
