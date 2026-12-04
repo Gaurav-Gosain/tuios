@@ -17,6 +17,11 @@ const daemonStartTimeout = 5 * time.Second
 
 const daemonStartLimit = 60 * time.Second
 
+const (
+	daemonPollFirst = 2 * time.Millisecond
+	daemonPollLast  = 50 * time.Millisecond
+)
+
 var errDaemonUnreachable = errors.New("no daemon is running and one could not be started")
 
 func ensureDaemon() error {
@@ -86,6 +91,7 @@ func startDaemonBackground(daemonArgs ...string) error {
 	noted := false
 	childGone := false
 	var childErr error
+	poll := daemonPollFirst
 	for {
 		if session.IsDaemonRunning() {
 			return nil
@@ -104,8 +110,9 @@ func startDaemonBackground(daemonArgs ...string) error {
 			if grace := time.Now().Add(time.Second); grace.Before(deadline) {
 				deadline = grace
 			}
-		case <-time.After(50 * time.Millisecond):
+		case <-time.After(poll):
 		}
+		poll = min(2*poll, daemonPollLast)
 	}
 
 	if childGone {
@@ -119,6 +126,7 @@ func startDaemonBackground(daemonArgs ...string) error {
 
 func waitForDaemon(timeout time.Duration) bool {
 	deadline := time.Now().Add(timeout)
+	poll := daemonPollFirst
 	for {
 		if session.IsDaemonRunning() {
 			return true
@@ -126,6 +134,7 @@ func waitForDaemon(timeout time.Duration) bool {
 		if time.Now().After(deadline) {
 			return false
 		}
-		time.Sleep(50 * time.Millisecond)
+		time.Sleep(poll)
+		poll = min(2*poll, daemonPollLast)
 	}
 }
