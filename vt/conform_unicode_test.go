@@ -198,7 +198,9 @@ func TestConform_StrayByteIsReplaced(t *testing.T) {
 // first non-ASCII one on a line a buffered write. That is the hottest path in
 // the emulator, and the cost is not worth it for the thirteen code points with
 // this property, none of which changes what the line looks like: the Prepend
-// characters are all invisible formatting marks.
+// characters are all invisible formatting marks. libghostty-vt 1.0.2 also puts
+// U+0600 and the b in separate cells, so the expected result here follows
+// UAX #29 rule GB9b and no terminal checked so far.
 func TestConform_PrependBeforeASCII(t *testing.T) {
 	runConform(t, []conformCase{
 		{
