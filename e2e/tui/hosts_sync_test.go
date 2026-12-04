@@ -412,8 +412,10 @@ func TestHostsSyncRestartWithYes(t *testing.T) {
 // runs a program, and the new build restarts it.
 //
 // The plan has to name the program and both versions before anything stops.
-// The restart has to leave a daemon of the new build that holds the session,
-// restored, and the command has to say so.
+// The restart has to leave a daemon of the new build, with a new pid, that
+// holds the session, and the command has to say so. The test does not read the
+// restored mark: the client's reattach clears it, and the reattach can land
+// before any listing.
 //
 // A client of the new build is attached through it, so its dock shows the
 // version notice for the old daemon. After the restart it reattaches to a
@@ -445,6 +447,7 @@ func TestRestartServerMovesTheDaemonToTheNewBuild(t *testing.T) {
 		tuiosBin = next
 		term = attachIn(t, base, name, startOpts{cols: 120, rows: 40})
 	})
+	oldDaemon := runningDaemon(t, base)
 	const notice = "The daemon runs dev."
 	if err := term.WaitForText(notice, bootTimeout); err != nil {
 		t.Fatalf("ASSERTION: the client of the new build never showed the version notice: %v\n%s", err, term.Snapshot())
@@ -485,8 +488,8 @@ func TestRestartServerMovesTheDaemonToTheNewBuild(t *testing.T) {
 			t.Errorf("ASSERTION: a restart with another plan's digest was not refused: %v\n%s", err, out)
 		}
 	})
-	if info := waitForSessionInfo(t, base, name); info.Restored {
-		t.Errorf("ASSERTION: the refused restart restarted the daemon anyway")
+	if d := runningDaemon(t, base); d.PID != oldDaemon.PID {
+		t.Errorf("ASSERTION: the refused restart restarted the daemon anyway: pid %d, then %d", oldDaemon.PID, d.PID)
 	}
 
 	var done string
@@ -509,13 +512,14 @@ func TestRestartServerMovesTheDaemonToTheNewBuild(t *testing.T) {
 			t.Errorf("ASSERTION: the restart does not say %q:\n%s", want, done)
 		}
 	}
-	if info := waitForSessionInfo(t, base, name); !info.Restored {
-		t.Errorf("ASSERTION: the session is not marked restored, so no new daemon holds it")
-	}
 
 	const reattached = "The daemon restarted. tuios reattached."
 	if err := term.WaitForText(reattached, bootTimeout); err != nil {
 		t.Fatalf("ASSERTION: the client did not reattach after restart-server: %v\n%s", err, term.Snapshot())
+	}
+	waitForSessionInfo(t, base, name)
+	if d := runningDaemon(t, base); d.PID == oldDaemon.PID || d.Version != syncNextVersion {
+		t.Errorf("ASSERTION: no new daemon holds the session: before pid %d, now pid %d on %q", oldDaemon.PID, d.PID, d.Version)
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		return !strings.Contains(s.Text(), reattached)
@@ -587,6 +591,24 @@ func TestRestartServerFromAPaneLeavesADaemon(t *testing.T) {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
+}
+
+func runningDaemon(t *testing.T, base string) struct {
+	PID     int    `json:"pid"`
+	Version string `json:"version"`
+} {
+	t.Helper()
+	out, err := tuiosCLI(t, base, "whoami", "--json")
+	var res struct {
+		Daemon struct {
+			PID     int    `json:"pid"`
+			Version string `json:"version"`
+		} `json:"daemon"`
+	}
+	if err != nil || json.Unmarshal([]byte(out), &res) != nil || res.Daemon.PID == 0 {
+		t.Fatalf("read the daemon with whoami --json: %v\n%s", err, out)
+	}
+	return res.Daemon
 }
 
 func sameFile(a, b string) bool {
