@@ -1,0 +1,473 @@
+// tuios remote protocol (TRP), version 1. Draft, experimental.
+//
+// This file is the schema of every frame body except PaneOutput, whose body
+// is raw VT bytes. The frame type of each message is in the comment above
+// it and in the FrameType enum. The specification is docs/protocol/TRP.md.
+//
+// Rules for changes inside version 1:
+//   - Add fields with new numbers. Never reuse or renumber a field.
+//   - Never change the type of a field.
+//   - A reader ignores fields it does not know.
+//   - The generator (trp/cmd/trpgen) accepts a subset of proto3: messages,
+//     enums, scalar, bytes, string, enum and message fields, and repeated
+//     fields. It does not accept oneof, map, optional or nested declarations.
+//     A choice between messages is several message fields, of which the
+//     sender sets one.
+
+syntax = "proto3";
+
+package tuios.trp.v1;
+
+option go_package = "tuios.dev/trp/msg";
+
+// FrameType is the type number of each frame. It mirrors trp/frame.
+enum FrameType {
+  FRAME_TYPE_UNSPECIFIED = 0;
+  FRAME_TYPE_STREAM_OPEN = 1;
+  FRAME_TYPE_ERROR = 2;
+  FRAME_TYPE_PING = 3;
+  FRAME_TYPE_PONG = 4;
+  FRAME_TYPE_HELLO = 8;
+  FRAME_TYPE_WELCOME = 9;
+  FRAME_TYPE_AUTH = 10;
+  FRAME_TYPE_AUTH_RESULT = 11;
+  FRAME_TYPE_VERB = 16;
+  FRAME_TYPE_VERB_RESULT = 17;
+  FRAME_TYPE_EVENT = 18;
+  FRAME_TYPE_PANE_OUTPUT_HEADER = 32;
+  FRAME_TYPE_PANE_OUTPUT = 33;
+  FRAME_TYPE_PANE_STATE = 34;
+  FRAME_TYPE_PANE_STATE_ACK = 35;
+  FRAME_TYPE_INPUT = 36;
+  FRAME_TYPE_INPUT_ACK = 37;
+  FRAME_TYPE_PRESENCE = 38;
+  FRAME_TYPE_IMAGE_BEGIN = 48;
+  FRAME_TYPE_IMAGE_CHUNK = 49;
+  FRAME_TYPE_IMAGE_REF = 50;
+  FRAME_TYPE_IMAGE_HAVE = 51;
+  FRAME_TYPE_TRANSFER_OFFER = 56;
+  FRAME_TYPE_TRANSFER_ACCEPT = 57;
+  FRAME_TYPE_TRANSFER_CHUNK = 58;
+  FRAME_TYPE_TRANSFER_END = 59;
+  FRAME_TYPE_AGENT = 64;
+}
+
+// Family is the kind of a stream. It mirrors trp/frame.
+enum Family {
+  FAMILY_UNSPECIFIED = 0;
+  FAMILY_CONTROL = 1;
+  FAMILY_EVENTS = 2;
+  FAMILY_PANE_OUTPUT = 3;
+  FAMILY_INPUT = 4;
+  FAMILY_GRAPHICS = 5;
+  FAMILY_TRANSFER = 6;
+  FAMILY_FORWARD = 7;
+}
+
+// ---------------------------------------------------------------------------
+// Connection and stream control.
+
+// StreamOpen is the first frame of every stream. Frame type 0x01.
+message StreamOpen {
+  Family family = 1;
+  // pane is the pane id for the pane-output and input families. At most 64
+  // bytes.
+  string pane = 2;
+  // transfer is the transfer id for the transfer family, the image id for
+  // the graphics family and the forward id for the forward family.
+  uint64 transfer = 3;
+}
+
+// ErrorCode says why a stream or a connection ends. A connection close
+// carries the same code as its application error code.
+enum ErrorCode {
+  ERROR_CODE_OK = 0;              // no error, a normal close
+  ERROR_CODE_PROTOCOL = 1;        // a malformed frame, a frame out of order or an unknown family
+  ERROR_CODE_NOT_AUTHORIZED = 2;  // the server accepted none of the client's keys
+  ERROR_CODE_TIMEOUT = 3;         // the peer did not finish the handshake in time
+  ERROR_CODE_NOT_ALLOWED = 4;     // the request is not allowed, such as a verb before Auth
+}
+
+// Error ends a stream, or the connection when it is on the control stream.
+// Frame type 0x02.
+message Error {
+  ErrorCode code = 1;
+  // message is one line of plain English for a log or for the person. At
+  // most 1024 bytes.
+  string message = 2;
+}
+
+// Ping is the application heartbeat. Each side sends one on the control
+// stream every 15 seconds. Frame type 0x03.
+message Ping {
+  // seq counts the sender's pings from 1.
+  uint64 seq = 1;
+  // time is the sender's clock in nanoseconds since the Unix epoch. Only the
+  // sender reads it, to measure the round trip.
+  uint64 time = 2;
+}
+
+// Pong answers a Ping. Its body is the body of the Ping, unchanged.
+// Frame type 0x04.
+message Pong {
+  uint64 seq = 1;
+  uint64 time = 2;
+}
+
+// ---------------------------------------------------------------------------
+// Session setup.
+
+// PaneSeq is the output offset a client holds for one pane.
+message PaneSeq {
+  string pane = 1;
+  // seq is the byte offset in the pane's output since the pane started.
+  uint64 seq = 2;
+}
+
+// Hello is the first frame from the client on the control stream, after
+// its StreamOpen. Frame type 0x08.
+message Hello {
+  // version is the protocol version of the client. It is 1. The server
+  // closes the connection when it does not speak that version.
+  uint64 version = 1;
+  // caps is a bit set of optional features. Version 1 defines no bits. A
+  // peer ignores bits it does not know.
+  uint64 caps = 2;
+  // resume_token is the token from an earlier Welcome. Empty for a new
+  // session. At most 256 bytes.
+  bytes resume_token = 3;
+  // panes is the output offset the client holds per pane, for a resume. At
+  // most 4096 entries.
+  repeated PaneSeq panes = 4;
+  // build is the client's tuios version or SDK name and version. At most
+  // 1024 bytes.
+  string build = 5;
+}
+
+// Welcome accepts the client after a successful Auth. Frame type 0x09.
+message Welcome {
+  // session_id is the 16-byte id of the session.
+  bytes session_id = 1;
+  // resume_token is a new token for the next resume. It is bound to the
+  // client's key and to session_id. Empty when the server does not issue
+  // tokens.
+  bytes resume_token = 2;
+  // caps is the bit set of optional features the server turned on.
+  uint64 caps = 3;
+  // resumed is true when the server continued the session of
+  // Hello.resume_token.
+  bool resumed = 4;
+  // principal names the accepted key, as its SHA256 fingerprint.
+  string principal = 5;
+}
+
+// Auth proves that the client holds an SSH private key. Frame type 0x0a.
+message Auth {
+  // sig is an sshsig blob with namespace "tuios-trp-auth" over the TLS
+  // exporter value with label "EXPORTER-tuios-auth" and length 32. The blob
+  // holds the public key. At most 16 KiB.
+  bytes sig = 1;
+}
+
+// AuthResult refuses one Auth. The client may then send an Auth for
+// another key. A server accepts an Auth with a Welcome, not an AuthResult.
+// Frame type 0x0b.
+message AuthResult {
+  bool ok = 1;
+  // message says why the server refused the key. At most 1024 bytes.
+  string message = 2;
+}
+
+// ---------------------------------------------------------------------------
+// Control.
+
+// Verb is a request to the server. Version 1 carries every JSON verb of
+// docs/protocol-verbs.md unchanged: name is the verb and params is its
+// params object as JSON. Frame type 0x10.
+message Verb {
+  // id ties the VerbResult to the request. It is unique per connection.
+  uint64 id = 1;
+  string name = 2;
+  // params is a JSON object. Empty means no params.
+  bytes params = 3;
+}
+
+// VerbResult answers a Verb. Frame type 0x11.
+message VerbResult {
+  uint64 id = 1;
+  // result is the verb's result as JSON, when error is empty. At most 1 MiB.
+  bytes result = 2;
+  // error is the error text, when the verb failed. At most 1024 bytes.
+  string error = 3;
+}
+
+// Event is a pushed event of the subscribe verb. Version 1 carries each
+// event as its JSON object. Typed fields carry the hot events as well, so a
+// client can skip the JSON. Frame type 0x12.
+message Event {
+  uint64 seq = 1;
+  // type is the event type, such as "agent-state" or "window-created".
+  string type = 2;
+  string session = 3;
+  string window = 4;
+  // host names the linked machine the event is from. Empty for this one.
+  string host = 5;
+  int64 unix_ms = 6;
+  // json is the event object exactly as the subscribe verb sends it.
+  bytes json = 7;
+  // agent_state is set for an agent-state event.
+  AgentState agent_state = 8;
+  // gap is set when the server dropped events. reason says why.
+  string gap_reason = 9;
+  string boot_id = 10;
+}
+
+// ---------------------------------------------------------------------------
+// Panes.
+
+// PaneOutputHeader is the first frame after StreamOpen on a pane-output
+// stream. PaneOutput frames follow, with raw VT bytes. Frame type 0x20.
+message PaneOutputHeader {
+  string pane = 1;
+  // seq is the output offset of the first byte of the next PaneOutput frame.
+  uint64 seq = 2;
+  // gap is true when the server no longer holds the bytes the client asked
+  // for, so the stream starts later than Hello.panes asked.
+  bool gap = 3;
+}
+
+// Style is one cell style of a PaneState.
+message Style {
+  // fg and bg are 0xRRGGBB with bit 24 set, or a palette index with bit 25
+  // set, or 0 for the default colour.
+  uint32 fg = 1;
+  uint32 bg = 2;
+  // attrs is a bit set: 1 bold, 2 faint, 4 italic, 8 underline, 16 blink,
+  // 32 reverse, 64 hidden, 128 strikethrough.
+  uint32 attrs = 3;
+  // underline_color uses the encoding of fg.
+  uint32 underline_color = 4;
+  // link is an OSC 8 target. Empty for none.
+  string link = 5;
+}
+
+// Run is text in one style on a row.
+message Run {
+  uint32 col = 1;
+  // style indexes PaneState.styles.
+  uint32 style = 2;
+  string text = 3;
+}
+
+// Row is one changed screen row.
+message Row {
+  uint32 y = 1;
+  repeated Run runs = 2;
+}
+
+// Cursor is the cursor of a pane.
+message Cursor {
+  uint32 x = 1;
+  uint32 y = 2;
+  bool hidden = 3;
+  // shape is 0 default, 1 block, 2 underline, 3 bar.
+  uint32 shape = 4;
+  bool blink = 5;
+}
+
+// PaneState is a screen diff from the state the client acknowledged at
+// base_seq to the state at new_seq. A base_seq of 0 means a whole screen.
+// It goes in a datagram when it fits, else on the pane-output stream.
+// Frame type 0x22.
+message PaneState {
+  string pane = 1;
+  uint64 base_seq = 2;
+  uint64 new_seq = 3;
+  Cursor cursor = 4;
+  repeated Style styles = 5;
+  repeated Row rows = 6;
+  uint32 cols = 7;
+  uint32 rows_total = 8;
+  // scrolled is the number of rows the screen scrolled up since base_seq.
+  // The client moves its rows before it applies rows.
+  uint32 scrolled = 9;
+  string title = 10;
+}
+
+// PaneStateAck says the client holds the state at seq. The server diffs
+// from the newest acknowledged state. Frame type 0x23.
+message PaneStateAck {
+  string pane = 1;
+  uint64 seq = 2;
+}
+
+// Input carries bytes for a pane, on its input stream. Frame type 0x24.
+message Input {
+  // seq numbers input frames from 1 per pane and session. The server drops a
+  // frame whose seq it already wrote, so a resend after a resume is safe.
+  uint64 seq = 1;
+  // data is the bytes for the PTY. At most 64 KiB.
+  bytes data = 2;
+}
+
+// InputAck says the server wrote every input frame up to seq to the PTY.
+// The server sends it on the input stream. Frame type 0x25.
+message InputAck {
+  uint64 seq = 1;
+}
+
+// Presence says what the client shows. It goes in a datagram. A newer seq
+// replaces an older one. Frame type 0x26.
+message Presence {
+  uint64 seq = 1;
+  // focused is the pane with the keyboard focus.
+  string focused = 2;
+  // visible are the panes on the client's screen.
+  repeated string visible = 3;
+  uint32 cols = 4;
+  uint32 rows = 5;
+  // active is false when the client is in the background or asleep.
+  bool active = 6;
+}
+
+// ---------------------------------------------------------------------------
+// Graphics.
+
+// ImageBegin starts an image on a graphics stream. ImageChunk frames with
+// the bytes follow. Frame type 0x30.
+message ImageBegin {
+  uint64 image = 1;
+  // hash is the SHA-256 of the whole image bytes.
+  bytes hash = 2;
+  uint64 size = 3;
+  // format is "png", "rgba" or "rgb".
+  string format = 4;
+  uint32 width = 5;
+  uint32 height = 6;
+  // preview is true for a small first version. A full version with another
+  // hash follows.
+  bool preview = 7;
+}
+
+// ImageChunk carries image bytes at an offset. Frame type 0x31.
+message ImageChunk {
+  uint64 image = 1;
+  uint64 offset = 2;
+  bytes data = 3;
+}
+
+// ImageRef places a cached image by hash, in place of the kitty graphics
+// escape in pane output. Frame type 0x32.
+message ImageRef {
+  string pane = 1;
+  bytes hash = 2;
+  // seq is the output offset where the image goes.
+  uint64 seq = 3;
+  uint32 image_id = 4;
+  uint32 placement_id = 5;
+  uint32 cols = 6;
+  uint32 rows = 7;
+}
+
+// ImageHave lists image hashes the client holds, so the server sends only
+// a reference. Frame type 0x33.
+message ImageHave {
+  repeated bytes hashes = 1;
+}
+
+// ---------------------------------------------------------------------------
+// Transfers.
+
+// TransferOffer offers a file on a transfer stream. Frame type 0x38.
+message TransferOffer {
+  uint64 transfer = 1;
+  string name = 2;
+  uint64 size = 3;
+  uint32 mode = 4;
+  int64 mtime_unix_ms = 5;
+  // hash is the SHA-256 of the file, when the sender knows it.
+  bytes hash = 6;
+  // path is the target path on the receiving side.
+  string path = 7;
+}
+
+// TransferAccept accepts an offer from an offset. An offset above 0
+// resumes a cut transfer. Frame type 0x39.
+message TransferAccept {
+  uint64 transfer = 1;
+  uint64 offset = 2;
+  // refuse is true to refuse the offer. reason says why.
+  bool refuse = 3;
+  string reason = 4;
+}
+
+// TransferChunk carries file bytes at an offset. Frame type 0x3a.
+message TransferChunk {
+  uint64 transfer = 1;
+  uint64 offset = 2;
+  bytes data = 3;
+}
+
+// TransferEnd ends a transfer. Frame type 0x3b.
+message TransferEnd {
+  uint64 transfer = 1;
+  bytes hash = 2;
+  bool ok = 3;
+  string error = 4;
+}
+
+// ---------------------------------------------------------------------------
+// Agents.
+
+// AgentState is the state of the agent in a pane.
+message AgentState {
+  string pane = 1;
+  // state is "idle", "working", "needs_input", "errored" or "done".
+  string state = 2;
+  // harness is the agent CLI, such as "claude-code".
+  string harness = 3;
+  string title = 4;
+  uint64 tokens = 5;
+  int64 unix_ms = 6;
+  string session = 7;
+}
+
+// AgentStart starts an agent in a new pane.
+message AgentStart {
+  string harness = 1;
+  string prompt = 2;
+  string cwd = 3;
+  string session = 4;
+  string name = 5;
+}
+
+// Approval is a request from an agent for the person's answer, or the
+// answer to one.
+message Approval {
+  string id = 1;
+  string pane = 2;
+  // kind is "tool", "plan" or "ask".
+  string kind = 3;
+  string question = 4;
+  repeated string options = 5;
+  // answer is the chosen option. Empty in a request.
+  string answer = 6;
+}
+
+// Mail is a message between agents or from an agent to the person.
+message Mail {
+  uint64 id = 1;
+  string from = 2;
+  string to = 3;
+  string text = 4;
+  int64 unix_ms = 5;
+}
+
+// Agent carries one agent message. The sender sets one field.
+// Frame type 0x40.
+message Agent {
+  AgentStart start = 1;
+  AgentState state = 2;
+  Approval approval = 3;
+  Mail mail = 4;
+}
