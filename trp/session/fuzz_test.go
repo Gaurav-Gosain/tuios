@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+	"tuios.dev/trp/frame"
 )
 
 func FuzzVerifyProof(f *testing.F) {
@@ -133,4 +134,28 @@ func normal(m message) message {
 		return &c
 	}
 	return m
+}
+
+func FuzzReadOpen(f *testing.F) {
+	ok, _ := frame.Append(nil, frame.TypeStreamOpen, (&StreamOpen{Family: 3, Pane: "p"}).Append(nil))
+	f.Add(ok)
+	f.Add([]byte{0x01, 0x80, 0x00})
+	f.Fuzz(func(t *testing.T, b []byte) {
+		open, err := readOpen(bytes.NewReader(b))
+		if err != nil {
+			return
+		}
+		again, err := readOpen(bytes.NewReader(mustAppendOpen(t, open)))
+		if err != nil || again != open {
+			t.Fatalf("round trip: %+v became %+v (%v)", open, again, err)
+		}
+	})
+}
+
+func mustAppendOpen(t *testing.T, o StreamOpen) []byte {
+	b, err := frame.Append(nil, frame.TypeStreamOpen, o.Append(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }

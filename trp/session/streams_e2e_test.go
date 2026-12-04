@@ -1,0 +1,219 @@
+package session
+
+import (
+	"context"
+	"encoding/binary"
+	"io"
+	"slices"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"tuios.dev/trp/frame"
+	"tuios.dev/trp/internal/linkshim"
+	"tuios.dev/trp/transport"
+)
+
+func pair(t *testing.T, quic bool, prof linkshim.Profile) (client, server transport.Conn) {
+	t.Helper()
+	id, err := transport.GenerateIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := transport.Listen("127.0.0.1:0", id, transport.ListenOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Shutdown() })
+	sh, err := linkshim.New(l.Addr().String(), prof, prof, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sh.Close() })
+	ctx := ctx10(t)
+	got := make(chan transport.Conn, 1)
+	go func() {
+		c, err := l.Accept(ctx)
+		if err == nil {
+			got <- c
+		}
+	}()
+	c, err := (&transport.Dialer{Pin: id.Pin(), NoQUIC: !quic, NoTCP: quic}).Dial(ctx, sh.Addr())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.CloseWithError(0, "") })
+	select {
+	case s := <-got:
+		t.Cleanup(func() { _ = s.CloseWithError(0, "") })
+		return c, s
+	case <-ctx.Done():
+		t.Fatal("no server connection")
+		return nil, nil
+	}
+}
+
+func TestE2EStreamFamiliesAreRouted(t *testing.T) {
+	for _, quic := range []bool{true, false} {
+		t.Run(map[bool]string{true: "quic", false: "tcp"}[quic], func(t *testing.T) {
+			c, s := pair(t, quic, linkshim.Profile{Delay: 5 * time.Millisecond})
+			ctx := ctx10(t)
+			bad, err := c.OpenStream(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, _ := frame.Append(nil, frame.TypeStreamOpen, (&StreamOpen{Family: 99}).Append(nil))
+			if _, err := bad.Write(raw); err != nil {
+				t.Fatal(err)
+			}
+			opens := []StreamOpen{
+				{Family: uint32(frame.FamilyControl)},
+				{Family: uint32(frame.FamilyPaneOutput), Pane: "p1"},
+				{Family: uint32(frame.FamilyInput), Pane: "p1"},
+				{Family: uint32(frame.FamilyTransfer), Transfer: 42},
+			}
+			for _, o := range opens {
+				st, err := OpenStream(ctx, c, o, NewPacer(c.RTTStats))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := st.Write([]byte("x")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, want := range opens {
+				got, st, err := AcceptStream(ctx, s)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got != want {
+					t.Fatalf("got %+v, want %+v", got, want)
+				}
+				b := make([]byte, 1)
+				if _, err := io.ReadFull(st, b); err != nil || b[0] != 'x' {
+					t.Fatalf("first byte after StreamOpen: %q %v", b, err)
+				}
+			}
+			_ = bad.SetReadDeadline(time.Now().Add(5 * time.Second))
+			f, err := frame.NewReader(bad).Next()
+			if err != nil || f.Type != frame.TypeError {
+				t.Fatalf("a stream of an unknown family got %v %v, want an Error frame", f.Type, err)
+			}
+			if _, err := OpenStream(ctx, c, StreamOpen{Family: 99}, nil); err != ErrUnknownFamily {
+				t.Fatalf("opening an unknown family: %v", err)
+			}
+		})
+	}
+}
+
+type echoRun struct {
+	p95, p99  time.Duration
+	bulkBytes int64
+	dur       time.Duration
+}
+
+func keysUnderBulk(t *testing.T, bulk, paced bool, dur time.Duration) echoRun {
+	t.Helper()
+	prof := linkshim.Profile{Delay: 25 * time.Millisecond, Rate: 20e6, Queue: 50 * time.Millisecond}
+	c, s := pair(t, true, prof)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		for {
+			_, st, err := AcceptStream(ctx, s)
+			if err != nil {
+				return
+			}
+			go func() { _, _ = io.Copy(st, st) }()
+		}
+	}()
+	if bulk {
+		var p *Pacer
+		if paced {
+			p = NewPacer(s.RTTStats)
+		}
+		go func() {
+			st, err := OpenStream(ctx, s, StreamOpen{Family: uint32(frame.FamilyTransfer), Transfer: 1}, p)
+			if err != nil {
+				return
+			}
+			chunk := make([]byte, 16<<10)
+			for ctx.Err() == nil {
+				if _, err := st.Write(chunk); err != nil {
+					return
+				}
+			}
+		}()
+	}
+	var got atomic.Int64
+	go func() {
+		_, st, err := AcceptStream(ctx, c)
+		if err != nil {
+			return
+		}
+		buf := make([]byte, 64<<10)
+		for {
+			n, err := st.Read(buf)
+			got.Add(int64(n))
+			if err != nil {
+				return
+			}
+		}
+	}()
+	in, err := OpenStream(ctx, c, StreamOpen{Family: uint32(frame.FamilyInput), Pane: "p"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	warm := time.NewTimer(2 * time.Second)
+	<-warm.C
+	start := time.Now()
+	var lat []time.Duration
+	key := make([]byte, 8)
+	tick := time.NewTicker(20 * time.Millisecond)
+	defer tick.Stop()
+	_ = in.SetReadDeadline(time.Now().Add(dur + 10*time.Second))
+	for i := uint64(0); time.Since(start) < dur; i++ {
+		<-tick.C
+		binary.BigEndian.PutUint64(key, i)
+		at := time.Now()
+		if _, err := in.Write(key); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.ReadFull(in, key); err != nil {
+			t.Fatal(err)
+		}
+		lat = append(lat, time.Since(at))
+	}
+	slices.Sort(lat)
+	return echoRun{
+		p95:       lat[len(lat)*95/100],
+		p99:       lat[len(lat)*99/100],
+		bulkBytes: got.Load(),
+		dur:       time.Since(start) + 2*time.Second,
+	}
+}
+
+// The bulk lane pacer keeps keystrokes near the idle round trip while a
+// transfer fills the rest of the link. Without the pacer the transfer fills
+// the bottleneck queue, which is the negative control.
+func TestE2EPacedBulkKeepsKeystrokesFast(t *testing.T) {
+	if testing.Short() {
+		t.Skip("a timing test of 30 seconds")
+	}
+	const dur = 6 * time.Second
+	idle := keysUnderBulk(t, false, false, dur)
+	unpaced := keysUnderBulk(t, true, false, dur)
+	paced := keysUnderBulk(t, true, true, dur)
+	t.Logf("p95: idle %v, unpaced %v, paced %v", idle.p95, unpaced.p95, paced.p95)
+	t.Logf("bulk: unpaced %d bytes, paced %d bytes", unpaced.bulkBytes, paced.bulkBytes)
+	margin := 25 * time.Millisecond
+	if unpaced.p95 < idle.p95+margin {
+		t.Fatalf("control failed: unpaced bulk left p95 at %v (idle %v), so the link did not queue", unpaced.p95, idle.p95)
+	}
+	if paced.p95 > idle.p95+margin {
+		t.Fatalf("paced bulk put p95 at %v, idle is %v", paced.p95, idle.p95)
+	}
+	if paced.bulkBytes < unpaced.bulkBytes/2 {
+		t.Fatalf("the pacer starved the transfer: %d bytes against %d unpaced", paced.bulkBytes, unpaced.bulkBytes)
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -36,7 +37,11 @@ const (
 	muxDatagram muxType = 6
 	muxClose    muxType = 7
 	muxStop     muxType = 8
+	muxPing     muxType = 9
+	muxPong     muxType = 10
 )
+
+const muxPingEvery = 200 * time.Millisecond
 
 // ErrMuxProtocol reports a frame that breaks the multiplexer rules. It closes
 // the connection, because the byte stream cannot be trusted after it.
@@ -53,7 +58,7 @@ func readMuxFrame(r io.Reader, hdr *[muxHeaderSize]byte, buf []byte) (muxFrame, 
 		return muxFrame{}, err
 	}
 	f := muxFrame{typ: muxType(hdr[0]), stream: binary.BigEndian.Uint32(hdr[1:5])}
-	if f.typ < muxOpen || f.typ > muxStop {
+	if f.typ < muxOpen || f.typ > muxPong {
 		return muxFrame{}, ErrMuxProtocol
 	}
 	n := binary.BigEndian.Uint32(hdr[5:9])
@@ -110,6 +115,14 @@ type muxConn struct {
 	closeErr error
 	done     chan struct{}
 	once     sync.Once
+
+	wrote   atomic.Bool
+	pingMu  sync.Mutex
+	pingAt  time.Time
+	pingSeq uint64
+	srtt    time.Duration
+	minRTT  time.Duration
+	latest  time.Duration
 }
 
 func newMuxConn(nc net.Conn, tc *tls.Conn, client bool) *muxConn {
@@ -136,13 +149,58 @@ func newMuxConn(nc net.Conn, tc *tls.Conn, client bool) *muxConn {
 	}
 	go m.readLoop()
 	go m.controlLoop()
+	go m.pingLoop()
 	return m
+}
+
+func (m *muxConn) pingLoop() {
+	t := time.NewTicker(muxPingEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-m.done:
+			return
+		case <-t.C:
+		}
+		if !m.wrote.Swap(false) {
+			continue
+		}
+		m.pingMu.Lock()
+		if !m.pingAt.IsZero() {
+			m.pingMu.Unlock()
+			continue
+		}
+		m.pingSeq++
+		m.pingAt = time.Now()
+		seq := m.pingSeq
+		m.pingMu.Unlock()
+		m.queueControl(muxPing, 0, binary.BigEndian.AppendUint64(nil, seq))
+	}
+}
+
+func (m *muxConn) pong(payload []byte) {
+	seq := binary.BigEndian.Uint64(payload)
+	m.pingMu.Lock()
+	defer m.pingMu.Unlock()
+	if seq != m.pingSeq || m.pingAt.IsZero() {
+		return
+	}
+	sample := time.Since(m.pingAt)
+	m.pingAt = time.Time{}
+	m.latest = sample
+	if m.minRTT == 0 || sample < m.minRTT {
+		m.minRTT = sample
+	}
+	if m.srtt == 0 {
+		m.srtt = sample
+	} else {
+		m.srtt = (7*m.srtt + sample) / 8
+	}
 }
 
 func (m *muxConn) Kind() Kind                         { return KindTCP }
 func (m *muxConn) NativeDatagrams() bool              { return false }
 func (m *muxConn) Used0RTT() bool                     { return false }
-func (m *muxConn) RTT() time.Duration                 { return 0 }
 func (m *muxConn) LocalAddr() net.Addr                { return m.nc.LocalAddr() }
 func (m *muxConn) RemoteAddr() net.Addr               { return m.nc.RemoteAddr() }
 func (m *muxConn) Context() context.Context           { return m.ctx }
@@ -156,6 +214,18 @@ func (m *muxConn) ExportKeyingMaterial(label string, context []byte, length int)
 	}
 	cs := m.tls.ConnectionState()
 	return cs.ExportKeyingMaterial(label, context, length)
+}
+
+func (m *muxConn) RTTStats() RTTStats {
+	m.pingMu.Lock()
+	defer m.pingMu.Unlock()
+	return RTTStats{Min: m.minRTT, Smoothed: m.srtt, Latest: m.latest}
+}
+
+func (m *muxConn) RTT() time.Duration {
+	m.pingMu.Lock()
+	defer m.pingMu.Unlock()
+	return m.srtt
 }
 
 func (m *muxConn) err() error {
@@ -213,6 +283,9 @@ func (m *muxConn) writeRaw(urgent bool, b []byte) error {
 	if _, err := m.nc.Write(b); err != nil {
 		m.shutdown(err)
 		return err
+	}
+	if b[0] == byte(muxData) {
+		m.wrote.Store(true)
 	}
 	return nil
 }
@@ -321,6 +394,16 @@ func (m *muxConn) handle(f muxFrame) error {
 		select {
 		case m.datagrams <- append([]byte(nil), f.payload...):
 		default:
+		}
+		return nil
+	case muxPing, muxPong:
+		if f.stream != 0 || len(f.payload) != 8 {
+			return ErrMuxProtocol
+		}
+		if f.typ == muxPing {
+			m.queueControl(muxPong, 0, append([]byte(nil), f.payload...))
+		} else {
+			m.pong(f.payload)
 		}
 		return nil
 	case muxClose:

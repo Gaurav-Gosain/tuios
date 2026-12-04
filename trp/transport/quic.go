@@ -64,9 +64,14 @@ func (q *quicConn) Kind() Kind                         { return KindQUIC }
 func (q *quicConn) HandshakeComplete() <-chan struct{} { return q.c.HandshakeComplete() }
 func (q *quicConn) Used0RTT() bool                     { return q.c.ConnectionState().Used0RTT }
 func (q *quicConn) RTT() time.Duration                 { return q.c.ConnectionStats().SmoothedRTT }
-func (q *quicConn) LocalAddr() net.Addr                { return q.c.LocalAddr() }
-func (q *quicConn) RemoteAddr() net.Addr               { return q.c.RemoteAddr() }
-func (q *quicConn) Context() context.Context           { return q.c.Context() }
+
+func (q *quicConn) RTTStats() RTTStats {
+	s := q.c.ConnectionStats()
+	return RTTStats{Min: s.MinRTT, Smoothed: s.SmoothedRTT, Latest: s.LatestRTT}
+}
+func (q *quicConn) LocalAddr() net.Addr      { return q.c.LocalAddr() }
+func (q *quicConn) RemoteAddr() net.Addr     { return q.c.RemoteAddr() }
+func (q *quicConn) Context() context.Context { return q.c.Context() }
 
 func (q *quicConn) ExportKeyingMaterial(label string, context []byte, length int) ([]byte, error) {
 	cs := q.c.ConnectionState().TLS

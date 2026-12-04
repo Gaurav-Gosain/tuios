@@ -24,7 +24,7 @@ func FuzzReadMuxFrame(f *testing.F) {
 			if len(fr.payload) > muxMaxPayload {
 				t.Fatalf("payload of %d bytes passed the limit", len(fr.payload))
 			}
-			if fr.typ < muxOpen || fr.typ > muxStop {
+			if fr.typ < muxOpen || fr.typ > muxPong {
 				t.Fatalf("type %d passed", fr.typ)
 			}
 		}

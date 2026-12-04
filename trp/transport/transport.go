@@ -81,9 +81,12 @@ type Conn interface {
 	// for this connection. It is unique per connection and known only to its
 	// two ends. Valid once HandshakeComplete is closed.
 	ExportKeyingMaterial(label string, context []byte, length int) ([]byte, error)
-	// RTT is the smoothed round trip time when the carrier measures one, else
-	// zero.
+	// RTT is the smoothed round trip time, queueing included, or zero before
+	// the first sample. The TCP carrier samples it only while data flows.
 	RTT() time.Duration
+	// RTTStats returns the lowest, the smoothed and the latest round trip
+	// time. Each is zero before the first sample.
+	RTTStats() RTTStats
 
 	LocalAddr() net.Addr
 	RemoteAddr() net.Addr
@@ -92,6 +95,11 @@ type Conn interface {
 	// CloseWithError closes the connection and tells the peer the code and the
 	// message.
 	CloseWithError(code uint64, msg string) error
+}
+
+// RTTStats are round trip times of a connection, queueing included.
+type RTTStats struct {
+	Min, Smoothed, Latest time.Duration
 }
 
 // Migrator is implemented by a client QUIC Conn. Migrate moves the

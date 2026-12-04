@@ -98,7 +98,7 @@ jobs:
           - pkg: trp/transport
             targets: FuzzReadMuxFrame FuzzMuxConn FuzzParsePin FuzzParseFailures
           - pkg: trp/session
-            targets: FuzzVerifyProof FuzzAuthorizedKeys FuzzTokenCheck FuzzDecodeMessages
+            targets: FuzzVerifyProof FuzzAuthorizedKeys FuzzTokenCheck FuzzDecodeMessages FuzzReadOpen
           - pkg: swatch/omarchy
             targets: FuzzResolve
           - pkg: swatch/teaswatch
