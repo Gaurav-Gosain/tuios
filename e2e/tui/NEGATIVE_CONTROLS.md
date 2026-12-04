@@ -21405,7 +21405,7 @@ TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestInboxOpe
 
 ## The palette reaches nest mode and the last window
 
-`TestPaletteReachesNestModeAndTheLastWindow` (`palette_nest_last_test.go`) walks focus over three panes, runs the palette row "Go to the last window", then runs the palette row "Nest mode" and leaves nest mode with F12.
+`TestPaletteReachesNestModeAndTheLastWindow` (`palette_nest_last_test.go`) walks focus over three panes, runs the palette row "Go to the last window", presses Ctrl+B l, then runs the palette row "Nest mode" and leaves nest mode with F12.
 
 Run on 2026-12-04 on Linux (go1.27.4-X:nodwarf5), real backend, on this branch over main at 245f8bb53.
 
@@ -21413,6 +21413,7 @@ Run on 2026-12-04 on Linux (go1.27.4-X:nodwarf5), real backend, on this branch o
 | --- | --- | --- | --- |
 | No palette rows | both rows taken out of `GetCommandPaletteItems` | "the palette never listed \"Go to the last window\" for \"last window\"" | **caught** |
 | No nest row | the "Nest mode" row taken out | "the palette never listed \"Nest mode\" for \"nest\"" | **caught** |
+| No prefix l | the `last_pane` prefix default taken out | "ctrl+b l moved focus to a17ddc3d, want the last window 31f0c9dc" | **caught** |
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestPaletteReachesNestModeAndTheLastWindow$' .

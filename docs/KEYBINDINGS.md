@@ -153,7 +153,8 @@ Nest mode gives every key to the program in the pane, the leader too, until
 you press one key to end it. It is tmux-matryoshka's prefix `Enter`, for a
 tmux in the pane, or a tuios on another machine, that uses the same leader.
 The `nest` action turns it on. Its default key is the leader, then `enter`,
-in every preset. To put it on a key of its own:
+in every preset. The command palette has it as "Nest mode". To put it on a key
+of its own:
 
 ```toml
 [keybindings.terminal_mode]
@@ -730,6 +731,8 @@ pane       payments › 1 › nvim                ~/src/payments
 A pane of the session you are attached to ends with its working directory, with your home folder as `~`. On a narrow screen the folder is cut in the middle, and it is left out before the name gives way. `current` stays last.
 
 With nothing typed, the first row is the place you were on last, so `Ctrl+B G` and `enter` take you back to where you were. The agents that need you come right after it, the one waiting longest first, then the other places you were on recently, the most recent first, then every agent, session and workspace. Panes are listed once you type something. A session has many panes, and the ones you were just on are already in the recent places.
+
+To go back to the last window only, press `Ctrl+B l`, as in tmux. The action is `last_pane`, and `;` does the same in window mode. The command palette has it as "Go to the last window".
 
 Typed words are a fuzzy search over the names a row shows: the session, the workspace, the pane and its folder, and for an agent its harness and its last message. A `key:value` term narrows the rows instead, and every term has to match. The terms are the selector the agents view takes (`harness:`, `state:`, `needs:you`, `session:`, `group:`, `host:`, `name:`), and three more:
 

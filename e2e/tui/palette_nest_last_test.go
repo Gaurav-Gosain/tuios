@@ -7,20 +7,23 @@ import (
 )
 
 // TestPaletteReachesNestModeAndTheLastWindow (discussions #2685 and #2686):
-// the palette finds nest mode and the last window by plain words.
+// the palette finds nest mode and the last window by plain words, and the
+// leader followed by l goes to the last window as tmux's prefix l does.
 //
 //  1. Focus walks over three panes by the focus-window CLI, so the last
 //     window is the middle one.
 //  2. The palette row "Go to the last window", found by "last window", moves
 //     focus back to it. The daemon's focus is read, not the screen.
-//  3. The palette row "Nest mode", found by "nest", turns nest mode on: the
+//  3. ctrl+b l moves focus back again.
+//  4. The palette row "Nest mode", found by "nest", turns nest mode on: the
 //     dock says NEST F12. F12 turns it off.
 //
 // Frames "1-last-window-row" and "2-nest-row" show the two rows.
 //
 // NEGATIVE CONTROL (NEGATIVE_CONTROLS.md, "The palette reaches nest mode and
 // the last window"): without the two palette rows the palette never lists
-// them and steps 2 and 3 fail.
+// them and steps 2 and 4 fail. Without the prefix l default step 3 fails,
+// because focus does not move.
 func TestPaletteReachesNestModeAndTheLastWindow(t *testing.T) {
 	const sess = "palnest"
 	term, base := tiledPanes(t, sess, "", 3)
@@ -58,6 +61,11 @@ func TestPaletteReachesNestModeAndTheLastWindow(t *testing.T) {
 	prev := waitFocusChange(t, base, sess, ids[2])
 	if prev == ids[2] {
 		t.Fatalf("ASSERTION: the palette row did not move focus\n%s", term.Snapshot())
+	}
+
+	sendKeys(t, term, tuitest.Ctrl('b'), "l")
+	if got := waitFocusChange(t, base, sess, prev); got != ids[2] {
+		t.Fatalf("ASSERTION: ctrl+b l moved focus to %s, want the last window %s\n%s", got[:8], ids[2][:8], term.Snapshot())
 	}
 
 	openPaletteRowShot(t, term, dir, "nest", "Nest mode", "2-nest-row")

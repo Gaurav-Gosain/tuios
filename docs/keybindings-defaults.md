@@ -490,6 +490,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `ctrl+b up` | `focus_up` | Focus the pane above |
 | `ctrl+b G` | `goto_picker` | Go to an agent, session, workspace or pane |
 | `ctrl+b F` | `hints` | Label the text on the pane to copy it |
+| `ctrl+b l` | `last_pane` | Back to the previous pane |
 | `ctrl+b a` | `launcher` | Open the app launcher |
 | `ctrl+b enter` | `nest` | Send every key to the pane, the leader too, until nest_exit_key |
 | `ctrl+b c` | `new_window` | New window |
