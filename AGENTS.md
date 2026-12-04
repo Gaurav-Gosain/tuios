@@ -21,7 +21,7 @@ TUIOS (Terminal UI Operating System) is a terminal-based window manager built in
 
 ## Layout in short
 
-- `cmd/tuios` is the CLI. `cmd/tuios-web`, `cmd/tuios-wasm` and `cmd/tuios-fuzz` are the other binaries.
+- `cmd/tuios` is the CLI. `cmd/tuios-web`, `cmd/tuios-wasm`, `cmd/tuios-fuzz` and `cmd/tuios-server` are the other binaries.
 - `internal/app` is the window manager (the `OS` model, rendering, update). `internal/input` routes keys and the mouse.
 - `internal/session` is the daemon: sessions, PTYs, the wire protocol and the JSON verbs.
 - `internal/terminal` and `internal/ptyspawn` own the windows and their PTYs. `internal/config` holds the config and the keybind registry.
