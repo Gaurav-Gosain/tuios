@@ -459,6 +459,12 @@ func (g *grid) blankRows(y, end int, c *uv.Cell) {
 	}
 }
 
+func blankPlainLine(line uv.Line) {
+	for x := range line {
+		line[x].Content = " "
+	}
+}
+
 func blankLine(line uv.Line) {
 	for x := range line {
 		if c := &line[x]; plainPen(c) {

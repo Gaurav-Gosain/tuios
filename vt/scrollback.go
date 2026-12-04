@@ -133,15 +133,15 @@ func (sb *Scrollback) PushLine(line uv.Line) {
 	sb.push(line[:n], len(line))
 }
 
-func (sb *Scrollback) pushTrimmed(line uv.Line, ext int, f rowFlag) {
+func (sb *Scrollback) pushTrimmed(line uv.Line, ext int, f rowFlag) bool {
 	if len(line) == 0 {
-		return
+		return false
 	}
 	n := min(ext, len(line))
 	for n > 0 && isBlankCell(&line[n-1]) {
 		n--
 	}
-	sb.pushFlagged(line[:n], len(line), f)
+	return sb.pushFlagged(line[:n], len(line), f)
 }
 
 // PushBlankLine stores a blank line of the given width as the newest
@@ -167,7 +167,7 @@ func (sb *Scrollback) push(cells uv.Line, width int) {
 	sb.pushFlagged(cells, width, 0)
 }
 
-func (sb *Scrollback) pushFlagged(cells uv.Line, width int, f rowFlag) {
+func (sb *Scrollback) pushFlagged(cells uv.Line, width int, f rowFlag) (plain bool) {
 	if sb.discard {
 		sb.base++
 		if sb.holdTrims {
@@ -175,7 +175,7 @@ func (sb *Scrollback) pushFlagged(cells uv.Line, width int, f rowFlag) {
 		} else if sb.onTrim != nil {
 			sb.onTrim(1)
 		}
-		return
+		return false
 	}
 	inPlace := len(sb.lines) == sb.maxLines
 	var buf []byte
@@ -191,7 +191,7 @@ func (sb *Scrollback) pushFlagged(cells uv.Line, width int, f rowFlag) {
 		}
 		buf = make([]byte, 0, size)
 	}
-	buf = sb.encodeLine(buf, cells, width)
+	buf, plain = sb.encodeLine(buf, cells, width)
 
 	if inPlace {
 		sb.lines[sb.tail] = buf
@@ -206,9 +206,13 @@ func (sb *Scrollback) pushFlagged(cells uv.Line, width int, f rowFlag) {
 		sb.wraps = append(sb.wraps, f)
 	}
 
-	sb.tail = (sb.tail + 1) % sb.maxLines
+	if sb.tail++; sb.tail == sb.maxLines {
+		sb.tail = 0
+	}
 	if sb.full {
-		sb.head = (sb.head + 1) % sb.maxLines
+		if sb.head++; sb.head == sb.maxLines {
+			sb.head = 0
+		}
 		sb.base++
 		if sb.holdTrims {
 			sb.heldTrims++
@@ -220,6 +224,7 @@ func (sb *Scrollback) pushFlagged(cells uv.Line, width int, f rowFlag) {
 		sb.full = true
 	}
 	sb.gen++
+	return plain
 }
 
 func (sb *Scrollback) truncate(n int) {
@@ -252,12 +257,13 @@ func isPlainASCIICell(c *uv.Cell) bool {
 		c.Link.URL == "" && c.Link.Params == ""
 }
 
-func (sb *Scrollback) encodeLine(buf []byte, cells uv.Line, width int) []byte {
+func (sb *Scrollback) encodeLine(buf []byte, cells uv.Line, width int) ([]byte, bool) {
 	buf = binary.AppendUvarint(buf, uint64(width))
 	var style packedStyle
 	var link uv.Link
 	clear(sb.lineLinks)
 	sb.lineLinks = sb.lineLinks[:0]
+	plain := true
 	for i := 0; i < len(cells); i++ {
 		if style == (packedStyle{}) && link == (uv.Link{}) {
 			for i < len(cells) && isPlainASCIICell(&cells[i]) {
@@ -268,6 +274,7 @@ func (sb *Scrollback) encodeLine(buf []byte, cells uv.Line, width int) []byte {
 				break
 			}
 		}
+		plain = false
 		c := &cells[i]
 		if st := sb.packStyle(&c.Style); st != style {
 			style = st
@@ -286,7 +293,7 @@ func (sb *Scrollback) encodeLine(buf []byte, cells uv.Line, width int) []byte {
 		}
 		buf = sb.appendContent(buf, c.Content)
 	}
-	return buf
+	return buf, plain
 }
 
 func (sb *Scrollback) appendLink(buf []byte, l uv.Link) []byte {

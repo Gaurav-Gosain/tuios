@@ -435,7 +435,9 @@ func (s *screen) rotateWholeScreenUp(n int, save bool) bool {
 		n = height
 	}
 
+	fill := s.blankCell()
 	if save {
+		blankFill := isBlankFill(fill)
 		for i, row := range lines[:n] {
 			if row == nil {
 				s.scrollback.PushBlankLine(s.buf.Width())
@@ -443,7 +445,10 @@ func (s *screen) rotateWholeScreenUp(n int, save bool) bool {
 				if t := s.buf.rowTail(i); len(t) > 0 {
 					s.scrollback.PushLine(s.buf.withTail(i, row))
 				} else {
-					s.scrollback.pushTrimmed(row, s.buf.ext[i], s.buf.wrap[i])
+					if s.scrollback.pushTrimmed(row, s.buf.ext[i], s.buf.wrap[i]) && blankFill {
+						blankPlainLine(row[:min(s.buf.ext[i], len(row))])
+						s.buf.ext[i] = 0
+					}
 					continue
 				}
 			}
@@ -452,7 +457,7 @@ func (s *screen) rotateWholeScreenUp(n int, save bool) bool {
 	}
 	s.buf.scrollWindow(n)
 
-	s.buf.blankRows(height-n, height, s.blankCell())
+	s.buf.blankRows(height-n, height, fill)
 	return true
 }
 

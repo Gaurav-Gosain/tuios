@@ -347,10 +347,17 @@ func TestEncodeLinePlainShortcutWritesTheSameBytes(t *testing.T) {
 			}
 			line[x] = c
 		}
-		got := sb.encodeLine(nil, line, len(line))
+		got, plain := sb.encodeLine(nil, line, len(line))
 		want := sb.encodeLineReference(nil, line, len(line))
 		if !bytes.Equal(got, want) {
 			t.Fatalf("round %d: line %#v\n got  %x\n want %x", round, line, got, want)
+		}
+		wantPlain := true
+		for x := range line {
+			wantPlain = wantPlain && isPlainASCIICell(&line[x])
+		}
+		if plain != wantPlain {
+			t.Fatalf("round %d: line %#v reported plain=%v, want %v", round, line, plain, wantPlain)
 		}
 	}
 }
