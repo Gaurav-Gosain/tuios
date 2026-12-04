@@ -17,20 +17,15 @@ var tuiModules = []string{
 	modulePath + "/internal/overlay",
 }
 
-var serverTUIPending = []string{
-	"charm.land/lipgloss/v2",
-}
-
 // TestServerLeavesTheTUIOut is the daemon split lint: the daemon side does not
 // import the TUI side. It lists every package cmd/tuios-server builds and
 // fails on a TUI one, with the import chain that pulls it in. The daemon owns
 // sessions, PTYs and emulators and draws nothing, so it needs none of
-// tuiModules. serverTUIPending is what the server still builds while the split
-// goes on. An entry leaves it in the change that cuts its last edge, and the
-// list only shrinks.
+// tuiModules. It lists the build with the nolipgloss tag, which is how the
+// server ships: without the tag, chromekit gives NoColor lipgloss's type.
 func TestServerLeavesTheTUIOut(t *testing.T) {
 	root := repoRoot(t)
-	cmd := exec.Command("go", "list", "-deps", "-f", "{{.ImportPath}} {{join .Imports \" \"}}", "./cmd/tuios-server")
+	cmd := exec.Command("go", "list", "-tags", "nolipgloss", "-deps", "-f", "{{.ImportPath}} {{join .Imports \" \"}}", "./cmd/tuios-server")
 	cmd.Dir = root
 	out, err := cmd.Output()
 	if err != nil {
@@ -52,15 +47,16 @@ func TestServerLeavesTheTUIOut(t *testing.T) {
 	slices.Sort(found)
 	found = slices.Compact(found)
 	for _, mod := range found {
-		if !slices.Contains(serverTUIPending, mod) {
-			t.Errorf("cmd/tuios-server builds the TUI package %s:\n  %s", mod,
-				strings.Join(importChain(imports, modulePath+"/cmd/tuios-server", mod), "\n  -> "))
-		}
+		t.Errorf("cmd/tuios-server builds the TUI package %s:\n  %s", mod,
+			strings.Join(importChain(imports, modulePath+"/cmd/tuios-server", mod), "\n  -> "))
 	}
-	for _, mod := range serverTUIPending {
-		if !slices.Contains(found, mod) {
-			t.Errorf("cmd/tuios-server no longer builds %s. Remove it from serverTUIPending", mod)
-		}
+}
+
+func TestNoColorHoldsWithoutLipgloss(t *testing.T) {
+	cmd := exec.Command("go", "test", "-tags", "nolipgloss", "-count=1", "-run", "^TestNoColorIsTheDefault$", "./internal/chromekit")
+	cmd.Dir = repoRoot(t)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("chromekit under -tags nolipgloss: %v\n%s", err, out)
 	}
 }
 

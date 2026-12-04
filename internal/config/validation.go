@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode"
 
-	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -585,13 +585,13 @@ func validateScrollbar(cfg *UserConfig, result *ValidationResult) {
 	sb := cfg.Appearance.Scrollbar
 
 	checkGlyph := func(key, value string) {
-		if value == "" || lipgloss.Width(value) == 1 {
+		if value == "" || chromekit.Width(value) == 1 {
 			return
 		}
 		result.Warnings = append(result.Warnings, ValidationError{
 			Field:   "appearance",
 			Key:     "scrollbar." + key,
-			Message: fmt.Sprintf("'%s' is %d cells wide; the scrollbar is one column, so the default glyph is used instead", value, lipgloss.Width(value)),
+			Message: fmt.Sprintf("'%s' is %d cells wide; the scrollbar is one column, so the default glyph is used instead", value, chromekit.Width(value)),
 		})
 	}
 	checkGlyph("thumb", sb.Thumb)

@@ -1,6 +1,7 @@
 package tuie2e
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,20 +12,24 @@ import (
 )
 
 // TestServerBinaryRunsSessions runs cmd/tuios-server, the daemon with no TUI,
-// as the daemon of an isolated base, and drives it with the tuios CLI. A
-// session and a pane come up on it, the pane's output reaches capture-pane,
-// and the pid file names the server, so no tuios daemon started in its place.
-// The capture is written to TUIOS_E2E_ARTIFACTS as tuios-server-pane.txt.
+// built with -tags nolipgloss as it ships, as the daemon of an isolated base,
+// and drives it with the tuios CLI. A session and a pane come up on it, the
+// pane's output reaches capture-pane, and the pid file names the server, so
+// no tuios daemon started in its place. A screenshot of the pane must match,
+// byte for byte, the one a tuios daemon takes of the same pane, since the server
+// reads themes and colours without lipgloss. The capture and the screenshot
+// go to TUIOS_E2E_ARTIFACTS.
 func TestServerBinaryRunsSessions(t *testing.T) {
 	requireReal(t, "runs cmd/tuios-server as a process of its own")
 	bin := filepath.Join(t.TempDir(), "tuios-server")
-	build := goBuild("-o", bin, "./cmd/tuios-server")
+	build := goBuild("-tags", "nolipgloss", "-o", bin, "./cmd/tuios-server")
 	build.Dir = "../.."
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build cmd/tuios-server: %v\n%s", err, out)
 	}
 
 	base := t.TempDir()
+	writeConfig(t, base, defaultPaneBackground)
 	server := exec.Command(bin)
 	server.Dir = workDirIn(t, base)
 	server.Env = append(os.Environ(), "SHELL=/bin/sh")
@@ -67,26 +72,58 @@ func TestServerBinaryRunsSessions(t *testing.T) {
 	})
 	killDaemon(t, base)
 
+	pane, served := servePane(t, base, serverLog)
+	if found := pidFilesIn(runtimeDir); !strings.Contains(strings.Join(found, " "), "="+pid) {
+		t.Fatalf("the daemon pid file does not name tuios-server (pid %s): %v", pid, found)
+	}
+
+	plain := t.TempDir()
+	writeConfig(t, plain, defaultPaneBackground)
+	killDaemon(t, plain)
+	_, own := servePane(t, plain, func() string { return "" })
+	if !bytes.Equal(served, own) {
+		dir := artifactDir(t)
+		_ = os.WriteFile(filepath.Join(dir, "tuios-server-shot.png"), served, 0o644)
+		_ = os.WriteFile(filepath.Join(dir, "tuios-daemon-shot.png"), own, 0o644)
+		t.Fatalf("the screenshot from tuios-server (%d bytes) differs from the one a tuios daemon takes (%d bytes); both are in %s",
+			len(served), len(own), dir)
+	}
+	if dir := os.Getenv("TUIOS_E2E_ARTIFACTS"); dir != "" {
+		if err := os.WriteFile(filepath.Join(dir, "tuios-server-pane.txt"), []byte(pane), 0o644); err != nil {
+			t.Errorf("write the artifact: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "tuios-server-shot.png"), served, 0o644); err != nil {
+			t.Errorf("write the artifact: %v", err)
+		}
+	}
+}
+
+const defaultPaneBackground = "[appearance]\npane_background = \"bg\"\n"
+
+func servePane(t *testing.T, base string, daemonLog func() string) (string, []byte) {
+	t.Helper()
 	if out, err := tuiosCLI(t, base, "new", "-d", "srv"); err != nil {
-		t.Fatalf("new -d srv: %v\n%s\n%s", err, out, serverLog())
+		t.Fatalf("new -d srv: %v\n%s\n%s", err, out, daemonLog())
 	}
 	if out, err := tuiosCLI(t, base, "new-window", "echo", "-s", "srv", "--no-focus", "--",
-		"/bin/sh", "-c", "printf 'served-%s\\n' $((6*7)); exec sleep 900"); err != nil {
-		t.Fatalf("new-window: %v\n%s\n%s", err, out, serverLog())
+		"/bin/sh", "-c", "printf '\\033[1;31mserved\\033[m-%s\\n' $((6*7)); exec sleep 900"); err != nil {
+		t.Fatalf("new-window: %v\n%s\n%s", err, out, daemonLog())
 	}
 	var pane string
 	waitUntil(t, "the pane output reaches capture-pane", 30*time.Second, func() (bool, string) {
 		pane, _ = tuiosCLI(t, base, "capture-pane", "-s", "srv", "-w", "echo")
 		return strings.Contains(pane, "served-42"), pane
 	})
-	if found := pidFilesIn(runtimeDir); !strings.Contains(strings.Join(found, " "), "="+pid) {
-		t.Fatalf("the daemon pid file does not name tuios-server (pid %s): %v", pid, found)
+	shot := filepath.Join(base, "shot.png")
+	if out, err := tuiosCLI(t, base, "screenshot", "-s", "srv", "-w", "echo", "--format", "png",
+		"--frame", "none", "--out", shot, "--no-copy"); err != nil {
+		t.Fatalf("tuios screenshot: %v\n%s\n%s", err, out, daemonLog())
 	}
-	if dir := os.Getenv("TUIOS_E2E_ARTIFACTS"); dir != "" {
-		if err := os.WriteFile(filepath.Join(dir, "tuios-server-pane.txt"), []byte(pane), 0o644); err != nil {
-			t.Errorf("write the artifact: %v", err)
-		}
+	data, err := os.ReadFile(shot)
+	if err != nil {
+		t.Fatal(err)
 	}
+	return pane, data
 }
 
 func pidFilesIn(dir string) []string {

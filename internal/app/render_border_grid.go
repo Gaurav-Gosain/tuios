@@ -256,7 +256,7 @@ func (m *OS) renderSeparatorOverlay() []*lipgloss.Layer {
 
 	key := separatorKey{
 		bounds: bounds, viewW: viewW, viewH: viewH,
-		rules: rules, border: border, focus: focus,
+		rules: rules, border: lipgloss.Border(border), focus: focus,
 		unfocused: unfocusedStr, focused: focusedStr,
 	}
 	if memo := &m.separatorMemo; memo.valid && memo.key == key &&

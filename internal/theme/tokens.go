@@ -3,7 +3,6 @@ package theme
 import (
 	"image/color"
 
-	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 )
 
@@ -83,13 +82,13 @@ func SpotlightShade() color.Color { return spotlightShade }
 var spotlightShade color.Color = color.RGBA{A: 0xFF}
 
 var (
-	tokDotClose        = lipgloss.Color("#ff5f57")
-	tokDotMinimise     = lipgloss.Color("#febc2e")
-	tokDotZoom         = lipgloss.Color("#28c840")
-	tokLinkHover       = lipgloss.Color("#7DCFFF")
-	tokScrollIndicator = lipgloss.Color("#fbbf24")
-	tokWhite           = lipgloss.Color("#ffffff")
-	tokBlack           = lipgloss.Color("#000000")
-	tokKeyGround       = lipgloss.Color("#3a3a5e")
-	tokLeaderGround    = lipgloss.Color("#00d9ff")
+	tokDotClose        = chromekit.Color("#ff5f57")
+	tokDotMinimise     = chromekit.Color("#febc2e")
+	tokDotZoom         = chromekit.Color("#28c840")
+	tokLinkHover       = chromekit.Color("#7DCFFF")
+	tokScrollIndicator = chromekit.Color("#fbbf24")
+	tokWhite           = chromekit.Color("#ffffff")
+	tokBlack           = chromekit.Color("#000000")
+	tokKeyGround       = chromekit.Color("#3a3a5e")
+	tokLeaderGround    = chromekit.Color("#00d9ff")
 )

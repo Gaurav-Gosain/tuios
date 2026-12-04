@@ -518,7 +518,7 @@ func checkDividersUseTheirOwnGlyphs(f *fuzzOS) []fuzz.Violation {
 	if !f.m.Settings.SharedBorders || !f.framePaintsPanes() {
 		return nil
 	}
-	own := styleGlyphs(f.m.Settings.GetBorderForStyle())
+	own := styleGlyphs(lipgloss.Border(f.m.Settings.GetBorderForStyle()))
 	if own == "" {
 		return nil
 	}

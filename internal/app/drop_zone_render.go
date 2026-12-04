@@ -77,7 +77,7 @@ func dropRingBorder(s *config.Settings) lipgloss.Border {
 		}
 		return lipgloss.RoundedBorder()
 	}
-	return b
+	return lipgloss.Border(b)
 }
 
 func dropRingGlyph(b *lipgloss.Border, rect image.Rectangle, x, y int) string {
