@@ -1,0 +1,12 @@
+{
+  "kind": "decode",
+  "name": "last-string-wins",
+  "message": "Verb",
+  "input": "last-string-wins.bin",
+  "input_hex": "120161120162",
+  "canonical_hex": "120162",
+  "value": {
+    "name": "b"
+  },
+  "note": "a string field given twice keeps the last value"
+}

@@ -1,0 +1,14 @@
+{
+  "kind": "decode",
+  "name": "fields-out-of-order",
+  "message": "Verb",
+  "input": "fields-out-of-order.bin",
+  "input_hex": "1a027b7d120470696e670807",
+  "canonical_hex": "0807120470696e671a027b7d",
+  "value": {
+    "id": "7",
+    "name": "ping",
+    "params": "e30="
+  },
+  "note": "fields in reverse number order decode as in order"
+}

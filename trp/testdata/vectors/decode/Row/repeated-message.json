@@ -1,0 +1,20 @@
+{
+  "kind": "decode",
+  "name": "repeated-message",
+  "message": "Row",
+  "input": "repeated-message.bin",
+  "input_hex": "12020801080512020802",
+  "canonical_hex": "08051202080112020802",
+  "value": {
+    "runs": [
+      {
+        "col": 1
+      },
+      {
+        "col": 2
+      }
+    ],
+    "y": 5
+  },
+  "note": "repeated message fields keep their order"
+}

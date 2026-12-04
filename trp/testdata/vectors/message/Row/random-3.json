@@ -1,0 +1,21 @@
+{
+  "kind": "message",
+  "name": "random-3",
+  "message": "Row",
+  "input": "random-3.bin",
+  "input_hex": "08808080800812100880808080081a083664636461666437120608ffffffff0f",
+  "canonical_hex": "08808080800812100880808080081a083664636461666437120608ffffffff0f",
+  "value": {
+    "runs": [
+      {
+        "col": 2147483648,
+        "text": "6dcdafd7"
+      },
+      {
+        "col": 4294967295
+      }
+    ],
+    "y": 2147483648
+  },
+  "note": "random field values, fields in number order"
+}

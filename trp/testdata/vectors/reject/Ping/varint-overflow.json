@@ -1,0 +1,8 @@
+{
+  "kind": "reject",
+  "name": "varint-overflow",
+  "message": "Ping",
+  "input": "varint-overflow.bin",
+  "input_hex": "08ffffffffffffffffff02",
+  "error": "overflow"
+}

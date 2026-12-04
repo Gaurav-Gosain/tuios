@@ -1,0 +1,19 @@
+{
+  "kind": "message",
+  "name": "random-1",
+  "message": "Event",
+  "input": "random-1.bin",
+  "input_hex": "2201002a0e68c3a96c6c6f2c20e4b896e7958c307f4218120836646364616664371a016128ffffffffffffffffff01",
+  "canonical_hex": "2201002a0e68c3a96c6c6f2c20e4b896e7958c307f4218120836646364616664371a016128ffffffffffffffffff01",
+  "value": {
+    "agent_state": {
+      "harness": "a",
+      "state": "6dcdafd7",
+      "tokens": "18446744073709551615"
+    },
+    "host": "héllo, 世界",
+    "unix_ms": "127",
+    "window": "\u0000"
+  },
+  "note": "random field values, fields in number order"
+}

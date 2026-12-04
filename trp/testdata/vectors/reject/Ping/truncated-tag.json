@@ -1,0 +1,8 @@
+{
+  "kind": "reject",
+  "name": "truncated-tag",
+  "message": "Ping",
+  "input": "truncated-tag.bin",
+  "input_hex": "80",
+  "error": "truncated"
+}

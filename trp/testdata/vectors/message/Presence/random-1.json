@@ -1,0 +1,13 @@
+{
+  "kind": "message",
+  "name": "random-1",
+  "message": "Presence",
+  "input": "random-1.bin",
+  "input_hex": "08808080800828ffffffff0f",
+  "canonical_hex": "08808080800828ffffffff0f",
+  "value": {
+    "rows": 4294967295,
+    "seq": "2147483648"
+  },
+  "note": "random field values, fields in number order"
+}

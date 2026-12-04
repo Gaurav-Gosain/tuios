@@ -1,0 +1,8 @@
+{
+  "kind": "frames",
+  "name": "truncated-body",
+  "input": "truncated-body.bin",
+  "input_hex": "210561",
+  "error": "truncated",
+  "note": "the stream ends inside a body"
+}

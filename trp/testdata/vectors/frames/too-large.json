@@ -1,0 +1,8 @@
+{
+  "kind": "frames",
+  "name": "too-large",
+  "input": "too-large.bin",
+  "input_hex": "21818040",
+  "error": "too_large",
+  "note": "a body over 1 MiB"
+}

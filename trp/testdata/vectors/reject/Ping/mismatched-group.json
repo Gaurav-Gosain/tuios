@@ -1,0 +1,8 @@
+{
+  "kind": "reject",
+  "name": "mismatched-group",
+  "message": "Ping",
+  "input": "mismatched-group.bin",
+  "input_hex": "bb06c406",
+  "error": "group"
+}

@@ -1,0 +1,14 @@
+{
+  "kind": "message",
+  "name": "random-2",
+  "message": "ImageHave",
+  "input": "random-2.bin",
+  "input_hex": "0a041b5b6d00",
+  "canonical_hex": "0a041b5b6d00",
+  "value": {
+    "hashes": [
+      "G1ttAA=="
+    ]
+  },
+  "note": "random field values, fields in number order"
+}

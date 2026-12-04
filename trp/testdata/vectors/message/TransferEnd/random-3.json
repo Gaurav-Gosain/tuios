@@ -1,0 +1,14 @@
+{
+  "kind": "message",
+  "name": "random-3",
+  "message": "TransferEnd",
+  "input": "random-3.bin",
+  "input_hex": "12051b5b6d00ff1801220a6c696e650a627265616b",
+  "canonical_hex": "12051b5b6d00ff1801220a6c696e650a627265616b",
+  "value": {
+    "error": "line\nbreak",
+    "hash": "G1ttAP8=",
+    "ok": true
+  },
+  "note": "random field values, fields in number order"
+}

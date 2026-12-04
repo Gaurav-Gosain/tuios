@@ -1,0 +1,8 @@
+{
+  "kind": "reject",
+  "name": "wire-type-7",
+  "message": "Ping",
+  "input": "wire-type-7.bin",
+  "input_hex": "0f",
+  "error": "wire_type"
+}

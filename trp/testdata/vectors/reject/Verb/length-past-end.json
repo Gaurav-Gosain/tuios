@@ -1,0 +1,8 @@
+{
+  "kind": "reject",
+  "name": "length-past-end",
+  "message": "Verb",
+  "input": "length-past-end.bin",
+  "input_hex": "120561",
+  "error": "truncated"
+}

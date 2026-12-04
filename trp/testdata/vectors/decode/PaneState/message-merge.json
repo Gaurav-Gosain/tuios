@@ -1,0 +1,15 @@
+{
+  "kind": "decode",
+  "name": "message-merge",
+  "message": "PaneState",
+  "input": "message-merge.bin",
+  "input_hex": "2202080122021002",
+  "canonical_hex": "220408011002",
+  "value": {
+    "cursor": {
+      "x": 1,
+      "y": 2
+    }
+  },
+  "note": "a message field given twice merges the two"
+}

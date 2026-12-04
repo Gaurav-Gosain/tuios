@@ -1,0 +1,14 @@
+{
+  "kind": "message",
+  "name": "random-3",
+  "message": "Welcome",
+  "input": "random-3.bin",
+  "input_hex": "0a051b5b6d00ff12041b5b6d002a0a6c696e650a627265616b",
+  "canonical_hex": "0a051b5b6d00ff12041b5b6d002a0a6c696e650a627265616b",
+  "value": {
+    "principal": "line\nbreak",
+    "resume_token": "G1ttAA==",
+    "session_id": "G1ttAP8="
+  },
+  "note": "random field values, fields in number order"
+}

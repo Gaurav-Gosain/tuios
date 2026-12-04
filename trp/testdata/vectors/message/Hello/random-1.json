@@ -1,0 +1,18 @@
+{
+  "kind": "message",
+  "name": "random-1",
+  "message": "Hello",
+  "input": "random-1.bin",
+  "input_hex": "08ac0210ffffffff0f220610ffffffff0f",
+  "canonical_hex": "08ac0210ffffffff0f220610ffffffff0f",
+  "value": {
+    "caps": "4294967295",
+    "panes": [
+      {
+        "seq": "4294967295"
+      }
+    ],
+    "version": "300"
+  },
+  "note": "random field values, fields in number order"
+}

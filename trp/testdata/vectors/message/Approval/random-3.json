@@ -1,0 +1,13 @@
+{
+  "kind": "message",
+  "name": "random-3",
+  "message": "Approval",
+  "input": "random-3.bin",
+  "input_hex": "1204776f726b1a04776f726b",
+  "canonical_hex": "1204776f726b1a04776f726b",
+  "value": {
+    "kind": "work",
+    "pane": "work"
+  },
+  "note": "random field values, fields in number order"
+}

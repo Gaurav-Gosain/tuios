@@ -1,0 +1,12 @@
+{
+  "kind": "message",
+  "name": "random-1",
+  "message": "PaneOutputHeader",
+  "input": "random-1.bin",
+  "input_hex": "10808080808020",
+  "canonical_hex": "10808080808020",
+  "value": {
+    "seq": "1099511627776"
+  },
+  "note": "random field values, fields in number order"
+}

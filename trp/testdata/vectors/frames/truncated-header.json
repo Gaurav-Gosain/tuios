@@ -1,0 +1,8 @@
+{
+  "kind": "frames",
+  "name": "truncated-header",
+  "input": "truncated-header.bin",
+  "input_hex": "21",
+  "error": "truncated",
+  "note": "the stream ends inside a header"
+}

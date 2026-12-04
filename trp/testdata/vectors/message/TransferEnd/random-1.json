@@ -1,0 +1,14 @@
+{
+  "kind": "message",
+  "name": "random-1",
+  "message": "TransferEnd",
+  "input": "random-1.bin",
+  "input_hex": "08ac0212021b5b1801",
+  "canonical_hex": "08ac0212021b5b1801",
+  "value": {
+    "hash": "G1s=",
+    "ok": true,
+    "transfer": "300"
+  },
+  "note": "random field values, fields in number order"
+}

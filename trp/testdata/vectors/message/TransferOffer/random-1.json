@@ -1,0 +1,14 @@
+{
+  "kind": "message",
+  "name": "random-1",
+  "message": "TransferOffer",
+  "input": "random-1.bin",
+  "input_hex": "08ffffffff0f120a6c696e650a627265616b32011b",
+  "canonical_hex": "08ffffffff0f120a6c696e650a627265616b32011b",
+  "value": {
+    "hash": "Gw==",
+    "name": "line\nbreak",
+    "transfer": "4294967295"
+  },
+  "note": "random field values, fields in number order"
+}

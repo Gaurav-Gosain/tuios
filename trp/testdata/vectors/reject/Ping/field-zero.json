@@ -1,0 +1,8 @@
+{
+  "kind": "reject",
+  "name": "field-zero",
+  "message": "Ping",
+  "input": "field-zero.bin",
+  "input_hex": "0001",
+  "error": "field_number"
+}

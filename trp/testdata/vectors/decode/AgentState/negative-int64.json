@@ -1,0 +1,12 @@
+{
+  "kind": "decode",
+  "name": "negative-int64",
+  "message": "AgentState",
+  "input": "negative-int64.bin",
+  "input_hex": "30ffffffffffffffffff01",
+  "canonical_hex": "30ffffffffffffffffff01",
+  "value": {
+    "unix_ms": "-1"
+  },
+  "note": "a negative int64 takes ten bytes"
+}

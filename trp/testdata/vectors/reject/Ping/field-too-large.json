@@ -1,0 +1,8 @@
+{
+  "kind": "reject",
+  "name": "field-too-large",
+  "message": "Ping",
+  "input": "field-too-large.bin",
+  "input_hex": "808080801001",
+  "error": "field_number"
+}

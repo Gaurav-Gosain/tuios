@@ -1,0 +1,12 @@
+{
+  "kind": "message",
+  "name": "random-3",
+  "message": "TransferAccept",
+  "input": "random-3.bin",
+  "input_hex": "10ffffffffffffffffff01",
+  "canonical_hex": "10ffffffffffffffffff01",
+  "value": {
+    "offset": "18446744073709551615"
+  },
+  "note": "random field values, fields in number order"
+}

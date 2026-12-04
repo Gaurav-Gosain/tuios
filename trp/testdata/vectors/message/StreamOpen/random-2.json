@@ -1,0 +1,12 @@
+{
+  "kind": "message",
+  "name": "random-2",
+  "message": "StreamOpen",
+  "input": "random-2.bin",
+  "input_hex": "120100",
+  "canonical_hex": "120100",
+  "value": {
+    "pane": "\u0000"
+  },
+  "note": "random field values, fields in number order"
+}

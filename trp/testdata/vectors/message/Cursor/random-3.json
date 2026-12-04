@@ -1,0 +1,14 @@
+{
+  "kind": "message",
+  "name": "random-3",
+  "message": "Cursor",
+  "input": "random-3.bin",
+  "input_hex": "10800118012801",
+  "canonical_hex": "10800118012801",
+  "value": {
+    "blink": true,
+    "hidden": true,
+    "y": 128
+  },
+  "note": "random field values, fields in number order"
+}

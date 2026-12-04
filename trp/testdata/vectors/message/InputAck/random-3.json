@@ -1,0 +1,12 @@
+{
+  "kind": "message",
+  "name": "random-3",
+  "message": "InputAck",
+  "input": "random-3.bin",
+  "input_hex": "08ffffffff0f",
+  "canonical_hex": "08ffffffff0f",
+  "value": {
+    "seq": "4294967295"
+  },
+  "note": "random field values, fields in number order"
+}

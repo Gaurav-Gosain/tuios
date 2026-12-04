@@ -1,0 +1,19 @@
+{
+  "kind": "message",
+  "name": "random-2",
+  "message": "Event",
+  "input": "random-2.bin",
+  "input_hex": "120a6c696e650a627265616b1a04776f726b2204776f726b2a0e68c3a96c6c6f2c20e4b896e7958c30ac023a041b5b6d004a0161520e68c3a96c6c6f2c20e4b896e7958c",
+  "canonical_hex": "120a6c696e650a627265616b1a04776f726b2204776f726b2a0e68c3a96c6c6f2c20e4b896e7958c30ac023a041b5b6d004a0161520e68c3a96c6c6f2c20e4b896e7958c",
+  "value": {
+    "boot_id": "héllo, 世界",
+    "gap_reason": "a",
+    "host": "héllo, 世界",
+    "json": "G1ttAA==",
+    "session": "work",
+    "type": "line\nbreak",
+    "unix_ms": "300",
+    "window": "work"
+  },
+  "note": "random field values, fields in number order"
+}

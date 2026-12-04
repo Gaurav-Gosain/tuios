@@ -1,0 +1,22 @@
+{
+  "kind": "message",
+  "name": "random-1",
+  "message": "Agent",
+  "input": "random-1.bin",
+  "input_hex": "0a250a0100120a6c696e650a627265616b220a6c696e650a627265616b2a08366463646166643712101201001a083664636461666437220100",
+  "canonical_hex": "0a250a0100120a6c696e650a627265616b220a6c696e650a627265616b2a08366463646166643712101201001a083664636461666437220100",
+  "value": {
+    "start": {
+      "harness": "\u0000",
+      "name": "6dcdafd7",
+      "prompt": "line\nbreak",
+      "session": "line\nbreak"
+    },
+    "state": {
+      "harness": "6dcdafd7",
+      "state": "\u0000",
+      "title": "\u0000"
+    }
+  },
+  "note": "random field values, fields in number order"
+}

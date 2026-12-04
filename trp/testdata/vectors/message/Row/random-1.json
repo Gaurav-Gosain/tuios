@@ -1,0 +1,16 @@
+{
+  "kind": "message",
+  "name": "random-1",
+  "message": "Row",
+  "input": "random-1.bin",
+  "input_hex": "120c1a0a6c696e650a627265616b",
+  "canonical_hex": "120c1a0a6c696e650a627265616b",
+  "value": {
+    "runs": [
+      {
+        "text": "line\nbreak"
+      }
+    ]
+  },
+  "note": "random field values, fields in number order"
+}

@@ -1,0 +1,8 @@
+{
+  "kind": "reject",
+  "name": "truncated-varint",
+  "message": "Ping",
+  "input": "truncated-varint.bin",
+  "input_hex": "0880",
+  "error": "truncated"
+}

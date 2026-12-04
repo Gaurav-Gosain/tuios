@@ -14,4 +14,6 @@
 //   - wire: the runtime of the generated codec.
 //   - cmd/trpgen: the generator. It reads a proto3 file and writes a Go codec
 //     with no reflection.
+//   - conform and cmd/trpconform: the conformance suite runner, for the test
+//     vectors in testdata/vectors.
 package trp

@@ -1,0 +1,13 @@
+{
+  "kind": "message",
+  "name": "random-1",
+  "message": "ImageChunk",
+  "input": "random-1.bin",
+  "input_hex": "0880808080802010ffffffffffffffffff01",
+  "canonical_hex": "0880808080802010ffffffffffffffffff01",
+  "value": {
+    "image": "1099511627776",
+    "offset": "18446744073709551615"
+  },
+  "note": "random field values, fields in number order"
+}

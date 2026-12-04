@@ -1,0 +1,16 @@
+{
+  "kind": "message",
+  "name": "random-3",
+  "message": "Presence",
+  "input": "random-3.bin",
+  "input_hex": "120836646364616664371a04776f726b20ffffffff0f",
+  "canonical_hex": "120836646364616664371a04776f726b20ffffffff0f",
+  "value": {
+    "cols": 4294967295,
+    "focused": "6dcdafd7",
+    "visible": [
+      "work"
+    ]
+  },
+  "note": "random field values, fields in number order"
+}

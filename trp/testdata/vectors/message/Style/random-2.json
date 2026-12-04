@@ -1,0 +1,13 @@
+{
+  "kind": "message",
+  "name": "random-2",
+  "message": "Style",
+  "input": "random-2.bin",
+  "input_hex": "1080012a083664636461666437",
+  "canonical_hex": "1080012a083664636461666437",
+  "value": {
+    "bg": 128,
+    "link": "6dcdafd7"
+  },
+  "note": "random field values, fields in number order"
+}

@@ -1,0 +1,12 @@
+{
+  "kind": "decode",
+  "name": "long-varint",
+  "message": "Ping",
+  "input": "long-varint.bin",
+  "input_hex": "0881808000",
+  "canonical_hex": "0801",
+  "value": {
+    "seq": "1"
+  },
+  "note": "a varint longer than needed decodes to its value"
+}

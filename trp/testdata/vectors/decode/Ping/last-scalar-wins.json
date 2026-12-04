@@ -1,0 +1,12 @@
+{
+  "kind": "decode",
+  "name": "last-scalar-wins",
+  "message": "Ping",
+  "input": "last-scalar-wins.bin",
+  "input_hex": "08010802",
+  "canonical_hex": "0802",
+  "value": {
+    "seq": "2"
+  },
+  "note": "a scalar field given twice keeps the last value"
+}

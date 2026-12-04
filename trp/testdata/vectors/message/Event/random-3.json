@@ -1,0 +1,23 @@
+{
+  "kind": "message",
+  "name": "random-3",
+  "message": "Event",
+  "input": "random-3.bin",
+  "input_hex": "1a0a6c696e650a627265616b2a0161308080808080203a041b5b6d004227120a6c696e650a627265616b1a0a6c696e650a627265616b2204776f726b28808080800830ac024a04776f726b",
+  "canonical_hex": "1a0a6c696e650a627265616b2a0161308080808080203a041b5b6d004227120a6c696e650a627265616b1a0a6c696e650a627265616b2204776f726b28808080800830ac024a04776f726b",
+  "value": {
+    "agent_state": {
+      "harness": "line\nbreak",
+      "state": "line\nbreak",
+      "title": "work",
+      "tokens": "2147483648",
+      "unix_ms": "300"
+    },
+    "gap_reason": "work",
+    "host": "a",
+    "json": "G1ttAA==",
+    "session": "line\nbreak",
+    "unix_ms": "1099511627776"
+  },
+  "note": "random field values, fields in number order"
+}

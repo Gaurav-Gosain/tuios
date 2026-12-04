@@ -1,0 +1,13 @@
+{
+  "kind": "message",
+  "name": "random-1",
+  "message": "Input",
+  "input": "random-1.bin",
+  "input_hex": "08ac0212051b5b6d00ff",
+  "canonical_hex": "08ac0212051b5b6d00ff",
+  "value": {
+    "data": "G1ttAP8=",
+    "seq": "300"
+  },
+  "note": "random field values, fields in number order"
+}

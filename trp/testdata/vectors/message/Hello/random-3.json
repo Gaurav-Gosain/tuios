@@ -1,0 +1,14 @@
+{
+  "kind": "message",
+  "name": "random-3",
+  "message": "Hello",
+  "input": "random-3.bin",
+  "input_hex": "2200",
+  "canonical_hex": "2200",
+  "value": {
+    "panes": [
+      {}
+    ]
+  },
+  "note": "random field values, fields in number order"
+}

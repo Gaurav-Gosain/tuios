@@ -1,0 +1,13 @@
+{
+  "kind": "message",
+  "name": "random-3",
+  "message": "AuthResult",
+  "input": "random-3.bin",
+  "input_hex": "08011204776f726b",
+  "canonical_hex": "08011204776f726b",
+  "value": {
+    "message": "work",
+    "ok": true
+  },
+  "note": "random field values, fields in number order"
+}

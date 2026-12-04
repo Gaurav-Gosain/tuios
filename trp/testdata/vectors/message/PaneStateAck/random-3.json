@@ -1,0 +1,12 @@
+{
+  "kind": "message",
+  "name": "random-3",
+  "message": "PaneStateAck",
+  "input": "random-3.bin",
+  "input_hex": "0a0a6c696e650a627265616b",
+  "canonical_hex": "0a0a6c696e650a627265616b",
+  "value": {
+    "pane": "line\nbreak"
+  },
+  "note": "random field values, fields in number order"
+}

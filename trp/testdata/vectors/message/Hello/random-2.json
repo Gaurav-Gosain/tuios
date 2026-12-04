@@ -1,0 +1,14 @@
+{
+  "kind": "message",
+  "name": "random-2",
+  "message": "Hello",
+  "input": "random-2.bin",
+  "input_hex": "0880808080081a021b5b2a0e68c3a96c6c6f2c20e4b896e7958c",
+  "canonical_hex": "0880808080081a021b5b2a0e68c3a96c6c6f2c20e4b896e7958c",
+  "value": {
+    "build": "héllo, 世界",
+    "resume_token": "G1s=",
+    "version": "2147483648"
+  },
+  "note": "random field values, fields in number order"
+}

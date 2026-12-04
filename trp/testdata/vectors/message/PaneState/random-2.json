@@ -1,0 +1,14 @@
+{
+  "kind": "message",
+  "name": "random-2",
+  "message": "PaneState",
+  "input": "random-2.bin",
+  "input_hex": "180138ffffffff0f52083664636461666437",
+  "canonical_hex": "180138ffffffff0f52083664636461666437",
+  "value": {
+    "cols": 4294967295,
+    "new_seq": "1",
+    "title": "6dcdafd7"
+  },
+  "note": "random field values, fields in number order"
+}

@@ -1,0 +1,13 @@
+{
+  "kind": "message",
+  "name": "random-3",
+  "message": "TransferChunk",
+  "input": "random-3.bin",
+  "input_hex": "08808080800810808080808020",
+  "canonical_hex": "08808080800810808080808020",
+  "value": {
+    "offset": "1099511627776",
+    "transfer": "2147483648"
+  },
+  "note": "random field values, fields in number order"
+}

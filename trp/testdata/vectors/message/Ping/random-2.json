@@ -1,0 +1,13 @@
+{
+  "kind": "message",
+  "name": "random-2",
+  "message": "Ping",
+  "input": "random-2.bin",
+  "input_hex": "087f10ffffffffffffffffff01",
+  "canonical_hex": "087f10ffffffffffffffffff01",
+  "value": {
+    "seq": "127",
+    "time": "18446744073709551615"
+  },
+  "note": "random field values, fields in number order"
+}

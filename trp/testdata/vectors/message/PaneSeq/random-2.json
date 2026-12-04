@@ -1,0 +1,13 @@
+{
+  "kind": "message",
+  "name": "random-2",
+  "message": "PaneSeq",
+  "input": "random-2.bin",
+  "input_hex": "0a04776f726b108001",
+  "canonical_hex": "0a04776f726b108001",
+  "value": {
+    "pane": "work",
+    "seq": "128"
+  },
+  "note": "random field values, fields in number order"
+}

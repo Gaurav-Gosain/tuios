@@ -1,0 +1,13 @@
+{
+  "kind": "frames",
+  "name": "two-byte-type",
+  "input": "two-byte-type.bin",
+  "input_hex": "ac020107",
+  "frames": [
+    {
+      "type": 300,
+      "body_hex": "07"
+    }
+  ],
+  "note": "a type number above 127"
+}

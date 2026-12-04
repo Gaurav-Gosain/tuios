@@ -1,0 +1,13 @@
+{
+  "kind": "message",
+  "name": "random-2",
+  "message": "TransferAccept",
+  "input": "random-2.bin",
+  "input_hex": "1801220e68c3a96c6c6f2c20e4b896e7958c",
+  "canonical_hex": "1801220e68c3a96c6c6f2c20e4b896e7958c",
+  "value": {
+    "reason": "héllo, 世界",
+    "refuse": true
+  },
+  "note": "random field values, fields in number order"
+}

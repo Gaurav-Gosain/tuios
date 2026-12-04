@@ -1,0 +1,13 @@
+{
+  "kind": "message",
+  "name": "random-1",
+  "message": "PaneSeq",
+  "input": "random-1.bin",
+  "input_hex": "0a0e68c3a96c6c6f2c20e4b896e7958c107f",
+  "canonical_hex": "0a0e68c3a96c6c6f2c20e4b896e7958c107f",
+  "value": {
+    "pane": "héllo, 世界",
+    "seq": "127"
+  },
+  "note": "random field values, fields in number order"
+}

@@ -1,0 +1,12 @@
+{
+  "kind": "message",
+  "name": "random-2",
+  "message": "ImageRef",
+  "input": "random-2.bin",
+  "input_hex": "208001",
+  "canonical_hex": "208001",
+  "value": {
+    "image_id": 128
+  },
+  "note": "random field values, fields in number order"
+}

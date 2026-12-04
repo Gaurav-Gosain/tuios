@@ -1,0 +1,14 @@
+{
+  "kind": "message",
+  "name": "random-2",
+  "message": "Verb",
+  "input": "random-2.bin",
+  "input_hex": "088080808080201201611a041b5b6d00",
+  "canonical_hex": "088080808080201201611a041b5b6d00",
+  "value": {
+    "id": "1099511627776",
+    "name": "a",
+    "params": "G1ttAA=="
+  },
+  "note": "random field values, fields in number order"
+}

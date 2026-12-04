@@ -1,0 +1,26 @@
+{
+  "kind": "message",
+  "name": "random-1",
+  "message": "PaneState",
+  "input": "random-1.bin",
+  "input_hex": "32020801320b12091080011a04776f726b40ac02520e68c3a96c6c6f2c20e4b896e7958c",
+  "canonical_hex": "32020801320b12091080011a04776f726b40ac02520e68c3a96c6c6f2c20e4b896e7958c",
+  "value": {
+    "rows": [
+      {
+        "y": 1
+      },
+      {
+        "runs": [
+          {
+            "style": 128,
+            "text": "work"
+          }
+        ]
+      }
+    ],
+    "rows_total": 300,
+    "title": "héllo, 世界"
+  },
+  "note": "random field values, fields in number order"
+}

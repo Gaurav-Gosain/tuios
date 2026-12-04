@@ -1,0 +1,15 @@
+{
+  "kind": "message",
+  "name": "random-1",
+  "message": "TransferAccept",
+  "input": "random-1.bin",
+  "input_hex": "08ffffffffffffffffff0110ac021801220100",
+  "canonical_hex": "08ffffffffffffffffff0110ac021801220100",
+  "value": {
+    "offset": "300",
+    "reason": "\u0000",
+    "refuse": true,
+    "transfer": "18446744073709551615"
+  },
+  "note": "random field values, fields in number order"
+}

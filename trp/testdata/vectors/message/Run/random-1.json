@@ -1,0 +1,12 @@
+{
+  "kind": "message",
+  "name": "random-1",
+  "message": "Run",
+  "input": "random-1.bin",
+  "input_hex": "08ffffffff0f",
+  "canonical_hex": "08ffffffff0f",
+  "value": {
+    "col": 4294967295
+  },
+  "note": "random field values, fields in number order"
+}

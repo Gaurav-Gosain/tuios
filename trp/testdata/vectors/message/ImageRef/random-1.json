@@ -1,0 +1,14 @@
+{
+  "kind": "message",
+  "name": "random-1",
+  "message": "ImageRef",
+  "input": "random-1.bin",
+  "input_hex": "0a083664636461666437187f28ffffffff0f",
+  "canonical_hex": "0a083664636461666437187f28ffffffff0f",
+  "value": {
+    "pane": "6dcdafd7",
+    "placement_id": 4294967295,
+    "seq": "127"
+  },
+  "note": "random field values, fields in number order"
+}

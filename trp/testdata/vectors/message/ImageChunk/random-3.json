@@ -1,0 +1,9 @@
+{
+  "kind": "message",
+  "name": "random-3",
+  "message": "ImageChunk",
+  "input": "random-3.bin",
+  "input_hex": "",
+  "value": {},
+  "note": "random field values, fields in number order"
+}

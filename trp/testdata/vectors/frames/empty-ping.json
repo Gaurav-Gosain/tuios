@@ -1,0 +1,13 @@
+{
+  "kind": "frames",
+  "name": "empty-ping",
+  "input": "empty-ping.bin",
+  "input_hex": "0300",
+  "frames": [
+    {
+      "type": 3,
+      "body_hex": ""
+    }
+  ],
+  "note": "a frame with an empty body"
+}

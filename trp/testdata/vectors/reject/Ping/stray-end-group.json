@@ -1,0 +1,8 @@
+{
+  "kind": "reject",
+  "name": "stray-end-group",
+  "message": "Ping",
+  "input": "stray-end-group.bin",
+  "input_hex": "0c",
+  "error": "group"
+}

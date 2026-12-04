@@ -1,0 +1,13 @@
+{
+  "kind": "message",
+  "name": "random-2",
+  "message": "PaneStateAck",
+  "input": "random-2.bin",
+  "input_hex": "0a0e68c3a96c6c6f2c20e4b896e7958c10ac02",
+  "canonical_hex": "0a0e68c3a96c6c6f2c20e4b896e7958c10ac02",
+  "value": {
+    "pane": "héllo, 世界",
+    "seq": "300"
+  },
+  "note": "random field values, fields in number order"
+}

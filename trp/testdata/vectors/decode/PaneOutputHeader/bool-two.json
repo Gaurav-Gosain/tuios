@@ -1,0 +1,12 @@
+{
+  "kind": "decode",
+  "name": "bool-two",
+  "message": "PaneOutputHeader",
+  "input": "bool-two.bin",
+  "input_hex": "1802",
+  "canonical_hex": "1801",
+  "value": {
+    "gap": true
+  },
+  "note": "a bool with a value other than 0 or 1 is true"
+}

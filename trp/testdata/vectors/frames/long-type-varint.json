@@ -1,0 +1,8 @@
+{
+  "kind": "frames",
+  "name": "long-type-varint",
+  "input": "long-type-varint.bin",
+  "input_hex": "830000",
+  "error": "varint",
+  "note": "a type varint longer than needed"
+}

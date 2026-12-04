@@ -1,0 +1,15 @@
+{
+  "kind": "message",
+  "name": "random-2",
+  "message": "Welcome",
+  "input": "random-2.bin",
+  "input_hex": "0a011b12051b5b6d00ff1880012001",
+  "canonical_hex": "0a011b12051b5b6d00ff1880012001",
+  "value": {
+    "caps": "128",
+    "resume_token": "G1ttAP8=",
+    "resumed": true,
+    "session_id": "Gw=="
+  },
+  "note": "random field values, fields in number order"
+}

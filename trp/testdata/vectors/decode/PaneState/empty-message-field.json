@@ -1,0 +1,12 @@
+{
+  "kind": "decode",
+  "name": "empty-message-field",
+  "message": "PaneState",
+  "input": "empty-message-field.bin",
+  "input_hex": "2200",
+  "canonical_hex": "2200",
+  "value": {
+    "cursor": {}
+  },
+  "note": "a message field that is set but empty is kept"
+}

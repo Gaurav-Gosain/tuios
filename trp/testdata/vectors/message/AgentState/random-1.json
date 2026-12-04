@@ -1,0 +1,12 @@
+{
+  "kind": "message",
+  "name": "random-1",
+  "message": "AgentState",
+  "input": "random-1.bin",
+  "input_hex": "1a0100",
+  "canonical_hex": "1a0100",
+  "value": {
+    "harness": "\u0000"
+  },
+  "note": "random field values, fields in number order"
+}

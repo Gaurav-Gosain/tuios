@@ -1,0 +1,14 @@
+{
+  "kind": "message",
+  "name": "random-1",
+  "message": "Mail",
+  "input": "random-1.bin",
+  "input_hex": "088080808080202204776f726b287f",
+  "canonical_hex": "088080808080202204776f726b287f",
+  "value": {
+    "id": "1099511627776",
+    "text": "work",
+    "unix_ms": "127"
+  },
+  "note": "random field values, fields in number order"
+}

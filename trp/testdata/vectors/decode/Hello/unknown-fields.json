@@ -1,0 +1,13 @@
+{
+  "kind": "decode",
+  "name": "unknown-fields",
+  "message": "Hello",
+  "input": "unknown-fields.bin",
+  "input_hex": "0801980605a2060178ad0601020304b1060102030405060708bb060801bc061001",
+  "canonical_hex": "08011001",
+  "value": {
+    "caps": "1",
+    "version": "1"
+  },
+  "note": "unknown fields of every wire type are skipped"
+}

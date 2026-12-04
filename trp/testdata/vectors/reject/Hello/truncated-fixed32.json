@@ -1,0 +1,8 @@
+{
+  "kind": "reject",
+  "name": "truncated-fixed32",
+  "message": "Hello",
+  "input": "truncated-fixed32.bin",
+  "input_hex": "ad060102",
+  "error": "truncated"
+}

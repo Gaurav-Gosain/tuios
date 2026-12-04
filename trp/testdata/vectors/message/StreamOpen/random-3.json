@@ -1,0 +1,14 @@
+{
+  "kind": "message",
+  "name": "random-3",
+  "message": "StreamOpen",
+  "input": "random-3.bin",
+  "input_hex": "080112016118ffffffff0f",
+  "canonical_hex": "080112016118ffffffff0f",
+  "value": {
+    "family": "FAMILY_CONTROL",
+    "pane": "a",
+    "transfer": "4294967295"
+  },
+  "note": "random field values, fields in number order"
+}

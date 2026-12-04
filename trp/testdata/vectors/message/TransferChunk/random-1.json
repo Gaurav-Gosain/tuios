@@ -1,0 +1,13 @@
+{
+  "kind": "message",
+  "name": "random-1",
+  "message": "TransferChunk",
+  "input": "random-1.bin",
+  "input_hex": "10ac021a021b5b",
+  "canonical_hex": "10ac021a021b5b",
+  "value": {
+    "data": "G1s=",
+    "offset": "300"
+  },
+  "note": "random field values, fields in number order"
+}

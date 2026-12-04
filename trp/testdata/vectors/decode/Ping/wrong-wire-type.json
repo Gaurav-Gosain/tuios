@@ -1,0 +1,12 @@
+{
+  "kind": "decode",
+  "name": "wrong-wire-type",
+  "message": "Ping",
+  "input": "wrong-wire-type.bin",
+  "input_hex": "0a01001005",
+  "canonical_hex": "1005",
+  "value": {
+    "time": "5"
+  },
+  "note": "a known field with the wrong wire type is skipped as unknown"
+}

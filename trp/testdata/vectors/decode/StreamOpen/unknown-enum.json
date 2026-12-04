@@ -1,0 +1,12 @@
+{
+  "kind": "decode",
+  "name": "unknown-enum",
+  "message": "StreamOpen",
+  "input": "unknown-enum.bin",
+  "input_hex": "0863",
+  "canonical_hex": "0863",
+  "value": {
+    "family": 99
+  },
+  "note": "an enum value the schema does not name is kept"
+}

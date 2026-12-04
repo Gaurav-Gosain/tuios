@@ -1,0 +1,13 @@
+{
+  "kind": "message",
+  "name": "random-2",
+  "message": "ImageChunk",
+  "input": "random-2.bin",
+  "input_hex": "08ac021a031b5b6d",
+  "canonical_hex": "08ac021a031b5b6d",
+  "value": {
+    "data": "G1tt",
+    "image": "300"
+  },
+  "note": "random field values, fields in number order"
+}

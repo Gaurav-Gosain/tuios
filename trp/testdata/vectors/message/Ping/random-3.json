@@ -1,0 +1,12 @@
+{
+  "kind": "message",
+  "name": "random-3",
+  "message": "Ping",
+  "input": "random-3.bin",
+  "input_hex": "108080808008",
+  "canonical_hex": "108080808008",
+  "value": {
+    "time": "2147483648"
+  },
+  "note": "random field values, fields in number order"
+}

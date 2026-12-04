@@ -1,0 +1,8 @@
+{
+  "kind": "reject",
+  "name": "bad-nested",
+  "message": "PaneState",
+  "input": "bad-nested.bin",
+  "input_hex": "22020880",
+  "error": "truncated"
+}

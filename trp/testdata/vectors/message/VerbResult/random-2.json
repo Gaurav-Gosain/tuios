@@ -1,0 +1,12 @@
+{
+  "kind": "message",
+  "name": "random-2",
+  "message": "VerbResult",
+  "input": "random-2.bin",
+  "input_hex": "08ac02",
+  "canonical_hex": "08ac02",
+  "value": {
+    "id": "300"
+  },
+  "note": "random field values, fields in number order"
+}

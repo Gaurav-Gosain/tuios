@@ -1,0 +1,8 @@
+{
+  "kind": "reject",
+  "name": "invalid-utf8",
+  "message": "Verb",
+  "input": "invalid-utf8.bin",
+  "input_hex": "1202fffe",
+  "error": "utf8"
+}
