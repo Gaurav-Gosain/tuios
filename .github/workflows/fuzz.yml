@@ -93,6 +93,8 @@ jobs:
             targets: FuzzParse
           - pkg: progresume
             targets: FuzzParse
+          - pkg: trp/frame
+            targets: FuzzParse FuzzReader FuzzRoundTrip
           - pkg: swatch/omarchy
             targets: FuzzResolve
           - pkg: swatch/teaswatch

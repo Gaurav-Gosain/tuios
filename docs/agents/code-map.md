@@ -108,6 +108,7 @@ tuios/
 ├── sketch/                 # tuios.dev/sketch, a Go module of its own: Mermaid diagrams to SVG in pure Go, a port of pele; raster/ and text/ outputs
 ├── swatch/                 # tuios.dev/swatch, a Go module of its own: desktop theme palettes (Omarchy), followed live
 ├── tml/                    # tuios.dev/tml, a Go module of its own: the TML markup for surfaces (codecs, validator, expressions, JSON Patch); draws nothing
+├── trp/                    # tuios.dev/trp, a Go module of its own: the tuios remote protocol (draft, experimental); frame/ reads and writes frames
 ├── vt/                     # tuios.dev/vt, a Go module of its own: the terminal emulator, pure Go, plus libghostty-vt behind -tags ghostty
 │   ├── emulator.go         # The pure Go Emulator and its write path
 │   ├── parser.go           # Parser state machine
