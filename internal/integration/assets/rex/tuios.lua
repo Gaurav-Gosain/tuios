@@ -1032,6 +1032,21 @@ function M.pane_items(listing)
   return items
 end
 
+-- M.session_items are the rows "All panes of SESSION" that tuios_open_pane
+-- adds after the panes, one for each session of items. Each id is a tab
+-- and the session, so the id has no session part before the tab.
+function M.session_items(items)
+  local out, seen = {}, {}
+  for _, it in ipairs(items) do
+    local s = type(it.id) == "string" and it.id:match("^(.-)\t") or nil
+    if filled(s) and not seen[s] then
+      seen[s] = true
+      out[#out + 1] = { id = "\t" .. s, title = "All panes of " .. s, subtitle = "A new Rex tab with one split for each pane", icon = "terminal" }
+    end
+  end
+  return out
+end
+
 -- open_pane is tuios_open_pane: pick a tuios pane of this machine and show
 -- it in a new Rex split beside the focused block. args.session and
 -- args.window skip the question.
@@ -1043,6 +1058,9 @@ local function open_pane(ctx, args)
     if #items == 0 then
       error("tuios has no pane on this machine. Start tuios, then run this again.", 0)
     end
+    for _, it in ipairs(M.session_items(items)) do
+      items[#items + 1] = it
+    end
     local v, why, detail = rex.ui.pick{ title = "Show a tuios pane", placeholder = "Filter panes", items = items, confirm = "Show it here" }
     if v == nil then
       if why == "cancelled" then
@@ -1051,6 +1069,9 @@ local function open_pane(ctx, args)
       unanswered(why, detail, "Give the pane as args: session and window.")
     end
     session, window = v:match("^(.-)\t(.*)$")
+    if session == "" then
+      return M.mirror(ctx, { session = window })
+    end
   end
   local r, err = M.split_beside(ctx, {
     anchor_id = ctx.block_id, direction = "horizontal", side = "after", focus = true,
@@ -1088,6 +1109,10 @@ end
 -- session is args.session, else the one the focused pane shows, else Rex
 -- asks.
 local function mirror_session(ctx, args)
+  return M.mirror(ctx, args)
+end
+
+function M.mirror(ctx, args)
   args = args or {}
   local session = args.session
   if not filled(session) then
@@ -1671,6 +1696,15 @@ local function rail_view(ctx, args)
   return { block_ids = r.block_ids }
 end
 
+-- owned_block is a Rex terminal block that shows the pane window of session
+-- with pane-view --own, so the pane belongs to the block.
+local function owned_block(session, window)
+  return rex.layout.block{
+    flavor = "com.superlogical.terminal.shell",
+    options = { command = { M.program(), "pane-view", "--own", "-s", session, "-w", window, "--rex-bin", M.program() }, shell = "none" },
+  }
+end
+
 -- reopen is tuios_reopen: pick a pane of the backend session and show it in
 -- a new split, owned by the split, as a backend block. For a pane whose
 -- block Rex did not bring back.
@@ -1702,15 +1736,152 @@ local function reopen(ctx, args)
   end
   local r, err = M.split_beside(ctx, {
     anchor_id = filled(ctx.block_id) and ctx.block_id or nil, direction = "horizontal", side = "after", focus = true,
-    layout = rex.layout.block{
-      flavor = "com.superlogical.terminal.shell",
-      options = { command = { M.program(), "pane-view", "--own", "-s", session, "-w", window, "--rex-bin", M.program() }, shell = "none" },
-    },
+    layout = owned_block(session, window),
   })
   if r == nil then
     error("Rex could not open a split: " .. tostring(err), 0)
   end
   return { session = session, window = window, block_ids = r.block_ids }
+end
+
+-- M.rect_layout is a Rex layout for panes laid out as rectangles, each a
+-- table with x, y, width, height and id. It cuts the set along a line that
+-- no pane crosses, side by side first, so a tuios tiling comes back as the
+-- same splits. A set with no such line, as floating panes give, is cut in
+-- halves. block makes the block of one id.
+function M.rect_layout(panes, block)
+  if #panes == 1 then
+    return block(panes[1].id)
+  end
+  local function cut(pos, size, split)
+    local lo, hi = math.huge, -math.huge
+    for _, p in ipairs(panes) do
+      lo, hi = math.min(lo, p[pos]), math.max(hi, p[pos] + p[size])
+    end
+    local edges = {}
+    for _, p in ipairs(panes) do
+      if p[pos] > lo then
+        edges[#edges + 1] = p[pos]
+      end
+    end
+    table.sort(edges)
+    for _, at in ipairs(edges) do
+      local a, b, clean = {}, {}, true
+      for _, p in ipairs(panes) do
+        if p[pos] >= at then
+          b[#b + 1] = p
+        elseif p[pos] + p[size] <= at + 1 then
+          a[#a + 1] = p
+        else
+          clean = false
+          break
+        end
+      end
+      if clean and #a > 0 and #b > 0 and hi > lo then
+        return split((at - lo) / (hi - lo), M.rect_layout(a, block), M.rect_layout(b, block))
+      end
+    end
+    return nil
+  end
+  local l = cut("x", "width", rex.layout.horizontal) or cut("y", "height", rex.layout.vertical)
+  if l ~= nil then
+    return l
+  end
+  local a, b = {}, {}
+  for i, p in ipairs(panes) do
+    if i <= math.ceil(#panes / 2) then
+      a[#a + 1] = p
+    else
+      b[#b + 1] = p
+    end
+  end
+  return rex.layout.horizontal(#a / #panes, M.rect_layout(a, block), M.rect_layout(b, block))
+end
+
+-- stale_blocks lists the placed Rex blocks that show an owned pane of
+-- session that tuios no longer has: live maps the session's window ids.
+local function stale_blocks(session, live)
+  local out = {}
+  local list = rex.call("session.list")
+  for _, s in ipairs(type(list) == "table" and type(list.sessions) == "table" and list.sessions or {}) do
+    local blocks = rex.call("session.list_blocks", { session_id = s.session_id })
+    for _, b in ipairs(type(blocks) == "table" and type(blocks.blocks) == "table" and blocks.blocks or {}) do
+      if type(b) == "table" and b.creator_name == terminal and b.placement == "placed" then
+        local sess, window = block_pane(b.block_id)
+        if sess == session and window ~= nil and not live[window] then
+          out[#out + 1] = { session_id = s.session_id, block_id = b.block_id }
+        end
+      end
+    end
+  end
+  return out
+end
+
+-- sync is tuios_sync: open each pane of the backend session that no Rex
+-- block shows, in one new tab for each tuios workspace, laid out as tuios
+-- lays them out. Then offer to close the blocks whose pane is gone.
+local function sync(ctx, args)
+  args = args or {}
+  local session = filled(args.session) and args.session or backend_session()
+  local shown = M.rex_blocks(json_call({ "list-windows", "--all", "--json" }))
+  local ok, list = pcall(json_call, { "list-windows", "-s", session, "--json" })
+  local windows = ok and type(list.windows) == "table" and list.windows or {}
+  local live, spaces, order = {}, {}, {}
+  for _, w in ipairs(windows) do
+    if type(w) == "table" and filled(w.window_id) then
+      live[w.window_id] = true
+      if not shown[w.window_id] and w.minimized ~= true and w.scratch ~= true and w.exited ~= true and w.rail == nil then
+        local ws = tonumber(w.workspace) or 1
+        if spaces[ws] == nil then
+          spaces[ws] = {}
+          order[#order + 1] = ws
+        end
+        local p = spaces[ws]
+        p[#p + 1] = { id = w.window_id, x = tonumber(w.x) or 0, y = tonumber(w.y) or 0, width = tonumber(w.width) or 1, height = tonumber(w.height) or 1 }
+      end
+    end
+  end
+  table.sort(order)
+  local out = { session = session, opened = 0, closed = 0, kept = 0, window_ids = {} }
+  for _, ws in ipairs(order) do
+    local w, err = rex.session.new_window{
+      layout = M.rect_layout(spaces[ws], function(id) return owned_block(session, id) end),
+    }
+    if w == nil then
+      error("Rex could not open a tab: " .. tostring(err), 0)
+    end
+    out.opened = out.opened + #spaces[ws]
+    out.window_ids[#out.window_ids + 1] = w.window_id
+  end
+  local stale = stale_blocks(session, live)
+  if #stale == 0 then
+    return out
+  end
+  local close = args.close
+  if close == nil or close == "" then
+    local n = #stale
+    local v, why, detail = rex.ui.pick{
+      title = n == 1 and "1 block shows a tuios pane that ended" or (n .. " blocks show a tuios pane that ended"),
+      placeholder = "Close them or keep them",
+      items = {
+        { id = "close", title = "Close them", icon = "terminal" },
+        { id = "keep", title = "Keep them", icon = "terminal" },
+      },
+    }
+    if v == nil and why ~= "cancelled" and why ~= "no_client" and why ~= "unsupported" then
+      unanswered(why, detail, "Give the answer as an arg: close=true or close=false.")
+    end
+    close = v == "close"
+  end
+  if close == true or close == "true" then
+    for _, b in ipairs(stale) do
+      if rex.call("block.close", { session_id = b.session_id, block_id = b.block_id }) ~= nil then
+        out.closed = out.closed + 1
+      end
+    end
+  end
+  out.kept = #stale - out.closed
+  return out
 end
 
 -- M.backend_actions are the actions of backend mode.
@@ -1749,6 +1920,20 @@ function M.backend_actions()
       keywords = "tuios detach close keep pane block",
       args = { type = "object", properties = { block = { type = "string", description = "The block. Without it: the focused block." } } },
       run = detach_block,
+    },
+    {
+      name = "tuios_sync",
+      title = "tuios: Sync Rex With the Backend Session",
+      description = "Open each pane of the backend session that no Rex block shows, in a new tab laid out as in tuios. Then close or keep the blocks whose pane ended.",
+      keywords = "tuios sync reopen restore panes layout backend",
+      args = {
+        type = "object",
+        properties = {
+          session = where.session,
+          close = { type = "boolean", description = "Close the blocks whose pane ended. Without it: Rex asks." },
+        },
+      },
+      run = sync,
     },
     {
       name = "tuios_reopen",

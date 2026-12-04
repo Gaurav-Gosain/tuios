@@ -70,7 +70,7 @@ These are written in `tuios.lua`:
 | --- | --- | --- |
 | `tuios_start_agent` | tuios: Start an Agent | Asks for the agent, the machine, the folder and the first prompt, then starts the agent in a new tuios pane and focuses it. See "Start an agent" |
 | `tuios_switch_session` | tuios: Switch or Attach a Session | Lists the tuios sessions. The tuios client in the focused pane switches to the session you pick. From a pane with no tuios client, a new Rex window attaches it |
-| `tuios_open_pane` | tuios: Show a Pane Here | Lists the tuios panes on this machine, and shows the one you pick in a new Rex split, with `tuios pane-view`. See "Show tuios panes in Rex" |
+| `tuios_open_pane` | tuios: Show a Pane Here | Lists the tuios panes on this machine, and shows the one you pick in a new Rex split, with `tuios pane-view`. Pick "All panes of SESSION" to show each pane of a session. See "Show tuios panes in Rex" |
 | `tuios_mirror_session` | tuios: Mirror a Session | Opens a new Rex window with one split for each pane of a tuios session, each shown with `tuios pane-view` |
 | `tuios_answer` | tuios: Answer an Agent | Lists the agents that wait on an approval or a question, shows the answers of the one you pick, and sends the answer you pick. See "Answer an agent" |
 | `tuios_rail` | tuios: Agents and Panes | Lists the agents and the panes of this machine. Rex focuses the block that shows the one you pick, or shows it in a new split. See "See every agent and pane" |
@@ -134,6 +134,9 @@ shows in a new Rex split beside the focused block. The split runs
 `tuios pane-view`, so the pane gets Rex's scrollback and selection, and its
 agent state shows in Rex. Close the split, and the pane keeps running in
 tuios.
+
+The list also has one row "All panes of SESSION" for each session. Pick it
+to show each pane of that session, as `tuios_mirror_session` does.
 
 `tuios_mirror_session` opens a new Rex window with one split for each pane
 of a tuios session, up to 8. It takes the session of the focused pane. When
@@ -362,12 +365,17 @@ from the palette and from `rex do`.
 | `tuios_new_tab` | Opens a new Rex tab with a new tuios pane. |
 | `tuios_detach_block` | Closes the focused block. The pane keeps running. |
 | `tuios_reopen` | Shows a pane of the backend session in a new split. Use it for a pane that no block shows. |
+| `tuios_sync` | Shows each pane of the backend session that no block shows. Each tuios workspace opens in a new Rex tab, with the splits in the tuios layout. It then asks what to do with the blocks whose pane ended: close them or keep them. |
 
 ```sh
 rex do tuios_split direction=down
 rex do tuios_split folder="$HOME/src/app"
 rex do tuios_reopen
+rex do tuios_sync
+rex do tuios_sync close=true
 ```
+
+`close=true` closes the blocks whose pane ended, and does not ask.
 
 ### When a pane ends
 

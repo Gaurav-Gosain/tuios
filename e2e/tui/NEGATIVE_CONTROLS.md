@@ -127,9 +127,29 @@ rail must get back the 0.4 it was given and keep it for a second, after
 times. The control row above was run on 2026-12-04.
 
 Five runs in a row passed. The frames are `rex-rail-view` and
-`rex-rail-view-after` under `TUIOS_E2E_FRAMES`. Repeat from `e2e/tui` with
-`rex` on the PATH:
+`rex-rail-view-after` and `rex-rail-view-session` under `TUIOS_E2E_FRAMES`.
+Repeat from `e2e/tui` with `rex` on the PATH:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRexRailView$' -v .`.
+
+## tuios_sync shows each backend pane that no block shows
+
+`TestRexBackendSync` (`rex_backend_test.go`) first runs a client action in a
+backend block. The message must name the session `rex` and say to attach a
+tuios client. The test then detaches a block, adds two panes to the session
+`rex` and runs `tuios_sync close=true`. Sync must open the 3 panes that no
+block shows, in one new tab, and each pane must then have one Rex block. A
+second sync must open none.
+
+Run on 2026-12-04 on Linux, against a real Rex server:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `sync` skips no pane that a block shows | `TestRexBackendSync` | `opened 4 panes, want 3` | caught |
+| `M.session_of` does not stop on a session that no client shows | `TestRexBackendSync` | `a client action in a backend block does not say what it needs` | caught |
+
+The frame is `rex-sync-tab` under `TUIOS_E2E_FRAMES`. Repeat from `e2e/tui`
+with `rex` on the PATH:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRexBackendSync$' -v .`.
 
 ## A Rex split starts in the folder of its block
 

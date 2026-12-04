@@ -818,7 +818,7 @@ ui_asked, ui_answers, ui_strict = {}, { { "docs\tw2" } }, true
 local _, shown = try(actions.tuios_open_pane.run, ctx, {})
 local split = rex_splits[#rex_splits] or {}
 local pick = ui_asked[1] and ui_asked[1].spec or { items = {} }
-check(#pick.items == 2 and pick.items[2].title == "vim" and pick.items[2].subtitle == "docs, working", "the pick lists this machine's panes only")
+check(#pick.items == 4 and pick.items[2].title == "vim" and pick.items[2].subtitle == "docs, working" and pick.items[3].title == "All panes of work" and pick.items[4].title == "All panes of docs", "the pick lists this machine's panes only, then each session's panes")
 check(split.anchor_id == "b1" and split.direction == "horizontal" and split.side == "after" and split.focus == true, "the split goes beside the focused block")
 argv_is(split.layout and split.layout.block.options.command, { "/opt/bin/tuios", "pane-view", "-s", "docs", "-w", "w2" }, "the split runs pane-view on the picked pane")
 check(type(shown) == "table" and shown.session == "docs" and shown.block_ids[1] == "block:s1", "the action names the pane and the new block")

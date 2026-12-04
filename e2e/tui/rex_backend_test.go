@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -575,4 +576,128 @@ func TestRexBackendShellExit(t *testing.T) {
 	rex.saveRexFrame("rex-shell-exit-restored", second)
 	rex.run("send-key", "-b", second, "ctrl+d")
 	gone("Ctrl+D in a block that Rex brought back", second, secondPane)
+}
+
+// TestRexBackendSync: tuios_sync opens each pane of the backend session that
+// no Rex block shows, in a new tab, and a second run opens nothing. In a
+// backend block, a tuios action that needs a client says so.
+//
+// How it could pass wrongly, written down first:
+//   - Sync could open every pane, also the ones a block shows: a pane that a
+//     block shows stays in one block, and the second run opens none.
+//   - The new blocks could show other panes, or panes that do not belong to
+//     them: each pane of the session must report a placed Rex block.
+//   - The action error could be the old one, which says the block shows no
+//     tuios session: the message must name the session rex.
+//
+// NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "Sync Rex with the backend
+// session").
+func TestRexBackendSync(t *testing.T) {
+	requireReal(t, "it runs tuios pane-view in the blocks of a real Rex server")
+	if _, err := exec.LookPath("rex"); err != nil {
+		t.Skip("rex is not on PATH")
+	}
+	base := t.TempDir()
+	killDaemon(t, base)
+	if out, err := tuiosCLI(t, base, "start-server"); err != nil {
+		t.Fatalf("start the daemon: %v\n%s", err, out)
+	}
+	rex := newRexBackend(t, base, ", backend = true")
+	rex.run("new", "work")
+
+	var split struct {
+		Blocks []string `json:"block_ids"`
+	}
+	rex.jsonOf(&split, "do", "-s", "work", "tuios_split", "direction=right", "folder="+base)
+	if len(split.Blocks) != 1 {
+		t.Fatalf("ASSERTION: tuios_split made %d blocks, want 1", len(split.Blocks))
+	}
+	kept := split.Blocks[0]
+	var keptPane string
+	waitTextOf(t, "the pane of the split", uiTimeout*3, func() string {
+		keptPane = rex.ownedPane(kept)
+		return keptPane
+	}, func(s string) bool { return s != "" && backendPanes(t, base)[s] })
+
+	out, err := rex.try("do", "-b", kept, "tuios_prefix_inbox")
+	if err == nil || !strings.Contains(out, "no tuios client shows the session rex") {
+		t.Errorf("ASSERTION: a client action in a backend block does not say what it needs: %v\n%s", err, out)
+	}
+
+	var shown struct {
+		Blocks []string `json:"block_ids"`
+	}
+	rex.jsonOf(&shown, "do", "-s", "work", "tuios_split", "direction=down", "folder="+base)
+	if len(shown.Blocks) != 1 {
+		t.Fatalf("ASSERTION: the second tuios_split made %d blocks, want 1", len(shown.Blocks))
+	}
+	var shownPane string
+	waitTextOf(t, "the pane of the second split", uiTimeout*3, func() string {
+		shownPane = rex.ownedPane(shown.Blocks[0])
+		return shownPane
+	}, func(s string) bool { return s != "" })
+	rex.run("do", "-b", kept, "tuios_detach_block")
+	waitTextOf(t, "the detached block gone", uiTimeout*3, func() string {
+		out, _ := rex.try("api", "call", "target.resolve", `{"kinds":["session"],"queries":["`+kept+`"]}`)
+		return out
+	}, func(s string) bool { return strings.Contains(s, "not_found") })
+	for range 2 {
+		if out, err := tuiosCLI(t, base, "new-window", "-s", "rex"); err != nil {
+			t.Fatalf("new-window: %v\n%s", err, out)
+		}
+	}
+
+	type paneBlocks struct {
+		Windows []struct {
+			ID     string   `json:"window_id"`
+			Blocks []string `json:"rex_blocks"`
+		} `json:"windows"`
+	}
+	blocksOf := func() map[string][]string {
+		out, _ := tuiosCLI(t, base, "list-windows", "-s", "rex", "--json")
+		var l paneBlocks
+		got := map[string][]string{}
+		if i := strings.Index(out, "{"); i >= 0 && json.Unmarshal([]byte(out[i:]), &l) == nil {
+			for _, w := range l.Windows {
+				got[w.ID] = w.Blocks
+			}
+		}
+		return got
+	}
+	if got := blocksOf(); len(got) != 4 || len(got[shownPane]) != 1 || len(got[keptPane]) != 0 {
+		t.Fatalf("before the sync, want 4 panes and one block on %s only, got %v", shownPane, got)
+	}
+
+	var res struct {
+		Opened  int      `json:"opened"`
+		Windows []string `json:"window_ids"`
+	}
+	rex.jsonOf(&res, "do", "-s", "work", "tuios_sync", "close=true")
+	if res.Opened != 3 || len(res.Windows) != 1 {
+		t.Errorf("ASSERTION: tuios_sync opened %d panes in %d tabs, want 3 in 1", res.Opened, len(res.Windows))
+	}
+	var tabBlocks []string
+	waitTextOf(t, "each pane of the session rex in one Rex block", uiTimeout*4, func() string {
+		got := blocksOf()
+		tabBlocks = tabBlocks[:0]
+		for id, b := range got {
+			if len(b) != 1 {
+				return id + " has blocks " + strings.Join(b, ",")
+			}
+			if id != shownPane {
+				tabBlocks = append(tabBlocks, b[0])
+			}
+		}
+		return "ok"
+	}, func(s string) bool { return s == "ok" })
+	slices.Sort(tabBlocks)
+	rex.saveRexFrame("rex-sync-tab", tabBlocks...)
+
+	var again struct {
+		Opened int `json:"opened"`
+	}
+	rex.jsonOf(&again, "do", "-s", "work", "tuios_sync", "close=true")
+	if again.Opened != 0 {
+		t.Errorf("ASSERTION: a second tuios_sync opened %d panes, want 0", again.Opened)
+	}
 }
