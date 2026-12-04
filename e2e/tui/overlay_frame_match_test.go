@@ -106,7 +106,7 @@ type cellProbe struct {
 func paletteInterior(s tuitest.Screen, b overlayBox) []cellProbe {
 	body := cellProbe{"body text", -1, -1}
 	for y := b.y0 + 1; y < b.y1; y++ {
-		if x := rowCol(s, y, "New window"); x > b.x0 && x < b.x1 {
+		if x := rowCol(s, y, "Run a tuios command"); x > b.x0 && x < b.x1 {
 			body.x, body.y = x, y
 			break
 		}

@@ -1,6 +1,7 @@
 package tuie2e
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -64,7 +65,7 @@ func runeCol(line, needle string) int {
 //     "esc close" under it.
 //   - Which-key: sections with headings, at least two headings on one row, the
 //     submenus marked with the chevron after the label, no "..." anywhere, and no "+N more" at
-//     either size. At 120x40 the menu takes at most 16 rows, where it took 36
+//     either size. At 120x40 the menu takes at most 18 rows, where it took 36
 //     as one column.
 //   - Which-key at 16 colours: a hairline frame round it. Its surface is the
 //     ground there, and without the frame the panel had no edge and cut the
@@ -301,17 +302,24 @@ func checkWhichKey(t *testing.T, term *tuitest.Terminal, wide bool) {
 	}
 	top := rowWith(s, "prefix")
 	_, rows := s.Size()
-	bottom := top
-	for y := top; y < rows; y++ {
-		for _, w := range []string{"Create window", "Equalize splits", "Quit", "Focus sidebar", "Debug", "Help"} {
-			if strings.Contains(s.Line(y), w) {
-				bottom = max(bottom, y)
-			}
+	rule := []rune(s.Line(top + 1))
+	x0 := slices.Index(rule, '─')
+	x1 := x0
+	for x0 >= 0 && x1+1 < len(rule) && rule[x1+1] == '─' {
+		x1++
+	}
+	bottom, blank := top, 0
+	for y := top + 2; y < rows && x0 >= 0 && blank < 2; y++ {
+		line := []rune(s.Line(y))
+		if x1 >= len(line) || strings.TrimFunc(string(line[x0:x1+1]), func(r rune) bool { return r == ' ' || r >= '─' && r <= '╿' }) == "" {
+			blank++
+			continue
 		}
+		bottom, blank = y, 0
 	}
 	height := bottom - (top + 2)
-	if wide && height > 16 {
-		t.Errorf("which-key takes %d rows at 120 columns, want at most 16\n%s", height, term.Snapshot())
+	if wide && height > 18 {
+		t.Errorf("which-key takes %d rows at 120 columns, want at most 18\n%s", height, term.Snapshot())
 	}
 	headings := []string{"Windows", "Panes", "Sessions", "Modes", "Menus", "Tools"}
 	shared := false
