@@ -38,7 +38,8 @@ func newRexBackend(t *testing.T, base string, setup string) *rexBackend {
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(tuiosBin, filepath.Join(bin, "tuios")); err != nil {
+	stale := "#!/bin/sh\necho \"stale tuios on PATH ran: $*\" >&2\nexit 3\n"
+	if err := os.WriteFile(filepath.Join(bin, "tuios"), []byte(stale), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	luaDir, err := filepath.Abs(filepath.Join("..", "..", "integrations", "rex"))
@@ -151,7 +152,7 @@ func (r *rexBackend) ownedPane(block string) string {
 		return ""
 	}
 	for _, rec := range recs.Records {
-		if c := rec.Command; rec.Trusted && len(c) == 7 && c[0] == "tuios" && c[1] == "pane-view" && c[2] == "--own" {
+		if c := rec.Command; rec.Trusted && len(c) == 9 && c[0] == tuiosBin && c[1] == "pane-view" && c[2] == "--own" && c[7] == "--rex-bin" && c[8] == tuiosBin {
 			return c[6]
 		}
 	}
@@ -303,6 +304,10 @@ func emColor(c color.Color, p *shot.Palette, def shot.Color) shot.Color {
 //     crash must keep it, both checked after the block is gone.
 //   - The restored block could show another pane: its reported pane must be
 //     the one it showed before.
+//   - The restart could run another tuios than the one setup names, as a
+//     bare "tuios" in the resume command does: the shell finds an older
+//     install first. A stub tuios that fails sits first on PATH, and the
+//     resume record must name the setup's tuios.
 //
 // NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "Rex backend blocks keep
 // their panes"). With setup{} (no backend), tuios_split does not exist and

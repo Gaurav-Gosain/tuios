@@ -15,7 +15,7 @@ local M = {}
 
 -- M.version is the version of this file. tuios integration status compares it
 -- with the one the installed tuios ships.
-M.version = 8
+M.version = 9
 
 -- The Rex block kind that runs a terminal.
 local TERMINAL = "com.superlogical.terminal"
@@ -1076,6 +1076,27 @@ local function backend_session()
   return filled(b.session) and b.session or M.backend_session
 end
 
+-- M.resume_commands are the commands pane-view reports for Rex to run again
+-- after a restart, by trust rule name. The blocks that tuios.lua makes pass
+-- --rex-bin, so the command starts with that same program and names it again.
+-- The "tuios" forms are for a block that runs pane-view --new without it, as
+-- Rex's startup command does. --server follows -w when the daemon has a name.
+function M.resume_commands(prog)
+  local function own(first, ...)
+    local c = { first, "pane-view", "--own", "-s", rex.match.name, "-w", rex.match.name }
+    for _, a in ipairs({ ... }) do
+      c[#c + 1] = a
+    end
+    return c
+  end
+  return {
+    tuios = own("tuios"),
+    tuios_server = own("tuios", "--server", rex.match.name),
+    tuios_bin = own(prog, "--rex-bin", prog),
+    tuios_bin_server = own(prog, "--server", rex.match.name, "--rex-bin", prog),
+  }
+end
+
 -- M.owned_pane reads the resume record of a block that tuios pane-view
 -- --new or --own runs in, and returns the pane's session and window id.
 function M.owned_pane(records)
@@ -1125,7 +1146,7 @@ end
 -- M.backend_block is a Rex terminal block that opens a new tuios pane with
 -- tuios pane-view --new. The pane belongs to the block.
 function M.backend_block(session, cwd)
-  local cmd = { M.program(), "pane-view", "--new", "-s", session }
+  local cmd = { M.program(), "pane-view", "--new", "-s", session, "--rex-bin", M.program() }
   local options = { command = cmd, shell = "none" }
   if filled(cwd) then
     cmd[#cmd + 1] = "--cwd"
@@ -1456,7 +1477,7 @@ local function reopen(ctx, args)
     anchor_id = filled(ctx.block_id) and ctx.block_id or nil, direction = "horizontal", side = "after", focus = true,
     layout = rex.layout.block{
       flavor = "com.superlogical.terminal.shell",
-      options = { command = { M.program(), "pane-view", "--own", "-s", session, "-w", window }, shell = "none" },
+      options = { command = { M.program(), "pane-view", "--own", "-s", session, "-w", window, "--rex-bin", M.program() }, shell = "none" },
     },
   }
   if r == nil then
@@ -1770,12 +1791,14 @@ function M.setup(o)
       known[a.name] = true
       defined[#defined + 1] = a
     end
-    -- Rex runs pane-view --own again in each backend block after it restarts.
-    local ok, err = pcall(rex.set, "resume.trust.tuios", {
-      command = { "tuios", "pane-view", "--own", "-s", rex.match.name, "-w", rex.match.name },
-    })
-    if not ok then
-      loaded.backend = "Rex does not resume backend blocks: " .. tostring(err)
+    -- Rex runs pane-view --own again in each backend block after it restarts,
+    -- with the command pane-view reports (resumeArgv in cmd/tuios). A rule
+    -- trusts one command line exactly, so there is one for each form.
+    for name, command in pairs(M.resume_commands(M.program())) do
+      local ok, err = pcall(rex.set, "resume.trust." .. name, { command = command })
+      if not ok then
+        loaded.backend = "Rex does not resume backend blocks: " .. tostring(err)
+      end
     end
   end
   loaded.count = #defined

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
 )
 
 var paneViewSignals = []os.Signal{syscall.SIGTERM, syscall.SIGHUP, syscall.SIGINT, syscall.SIGQUIT, syscall.SIGUSR1}
@@ -24,12 +25,12 @@ func signalNumber(sig os.Signal) int {
 
 func isDetachSignal(sig os.Signal) bool { return sig == syscall.SIGUSR1 }
 
-func execOwned(sessionName, window, size string, history int) error {
+func execOwned(sessionName, window, size string, history int, rexBin string) error {
 	bin, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	argv := append(resumeArgv(sessionName, window), "--size", size, "--history", strconv.Itoa(history))
+	argv := append(resumeArgv(rexBin, sessionName, window, serverscope.Name()), "--size", size, "--history", strconv.Itoa(history))
 	return syscall.Exec(bin, argv, os.Environ())
 }
 

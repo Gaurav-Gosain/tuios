@@ -58,6 +58,7 @@ Run on 2026-12-03 on Linux, against a real Rex server:
 | Change | Test | Failure | Verdict |
 | --- | --- | --- | --- |
 | `blockClosedOnPurpose` takes a Rex server that does not answer as a close (no `rexAnswers` check, an empty status counts as not found) | `TestRexBackendBlocks` | `a Rex crash ended the pane` | caught |
+| `resumeArgv` writes a bare `tuios` again (the command before this change) | `TestRexBackendBlocks` | "the new block's pane in the session rex: waited 30s" (the resume command does not start with the test binary) | **caught** |
 | `setup{}` with no backend | `TestRexBackendBlocks`, last step | without backend, `tuios_split` is refused and a Rex split makes no tuios pane | checked in every run |
 
 Two faults that this test found are fixed in the same change, and are not

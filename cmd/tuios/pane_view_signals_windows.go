@@ -14,7 +14,7 @@ func signalNumber(os.Signal) int { return 2 }
 
 func isDetachSignal(os.Signal) bool { return false }
 
-func execOwned(string, string, string, int) error {
+func execOwned(string, string, string, int, string) error {
 	return errfmt.Errorf("pane-view --new is not offered on Windows")
 }
 

@@ -38,7 +38,7 @@ const (
 )
 
 func newPaneViewCommand() *cobra.Command {
-	var sessionName, window, size, cwd string
+	var sessionName, window, size, cwd, rexBin string
 	var newPane, own bool
 	var history int
 	cmd := &cobra.Command{
@@ -110,7 +110,7 @@ and 1 for an error.`,
 			}
 			rex := takeRexEnv()
 			if newPane {
-				return runNewPaneView(sessionName, window, cwd, args, size, history, rex)
+				return runNewPaneView(sessionName, window, cwd, args, size, history, rex, rexBin)
 			}
 			if window == "" {
 				return errfmt.Errorf("pane-view needs a pane: pass -w with its id or name, or --new for a new pane")
@@ -119,7 +119,7 @@ and 1 for an error.`,
 			if err != nil {
 				return err
 			}
-			return runPaneView(paneViewOptions{host: host, session: sess, window: win, follow: size == "follow", own: own, history: history, rex: rex})
+			return runPaneView(paneViewOptions{host: host, session: sess, window: win, follow: size == "follow", own: own, history: history, rex: rex, rexBin: rexBin})
 		},
 	}
 	addSessionFlag(cmd, &sessionName)
@@ -129,6 +129,8 @@ and 1 for an error.`,
 	cmd.Flags().BoolVar(&own, "own", false, "The pane belongs to this terminal: it ends when you close the terminal on purpose")
 	cmd.Flags().StringVar(&cwd, "cwd", "", "With --new: the folder the new pane starts in (default: this folder)")
 	cmd.Flags().IntVar(&history, "history", 10000, "The most rows of the pane's history to write first")
+	cmd.Flags().StringVar(&rexBin, "rex-bin", "", "The tuios that Rex runs again in this block after Rex restarts")
+	_ = cmd.Flags().MarkHidden("rex-bin")
 	return cmd
 }
 
@@ -137,9 +139,10 @@ type paneViewOptions struct {
 	follow, own           bool
 	history               int
 	rex                   rexEnv
+	rexBin                string
 }
 
-func runNewPaneView(sessionName, window, cwd string, command []string, size string, history int, rex rexEnv) error {
+func runNewPaneView(sessionName, window, cwd string, command []string, size string, history int, rex rexEnv, rexBin string) error {
 	if window != "" {
 		return errfmt.Errorf("pane-view --new opens its own pane. Leave out -w")
 	}
@@ -166,10 +169,10 @@ func runNewPaneView(sessionName, window, cwd string, command []string, size stri
 	if rex.token != "" {
 		_ = os.Setenv("OSC7577_TOKEN", rex.token)
 	}
-	if err := execOwned(sessionName, id, size, history); err != nil {
+	if err := execOwned(sessionName, id, size, history, rexBin); err != nil {
 		_ = os.Unsetenv("OSC7577_TOKEN")
 		_ = os.Unsetenv("REX_BLOCK")
-		return runPaneView(paneViewOptions{session: sessionName, window: id, follow: size == "follow", own: true, history: history, rex: rex})
+		return runPaneView(paneViewOptions{session: sessionName, window: id, follow: size == "follow", own: true, history: history, rex: rex, rexBin: rexBin})
 	}
 	return nil
 }
@@ -183,6 +186,7 @@ type paneView struct {
 	own       bool
 	history   int
 	rex       rexEnv
+	rexBin    string
 	detached  atomic.Bool
 	histFirst int64
 	histIDs   bool
@@ -210,7 +214,7 @@ func runPaneView(o paneViewOptions) error {
 	if !term.IsTerminal(int(in.Fd())) || !term.IsTerminal(int(out.Fd())) {
 		return errfmt.Errorf("pane-view needs a terminal on its input and output")
 	}
-	v := &paneView{host: o.host, session: o.session, window: o.window, follow: o.follow, own: o.own, history: o.history, rex: o.rex, in: in, out: out}
+	v := &paneView{host: o.host, session: o.session, window: o.window, follow: o.follow, own: o.own, history: o.history, rex: o.rex, rexBin: o.rexBin, in: in, out: out}
 	v.cols, v.rows = v.termSize()
 	if v.rex.block != "" {
 		v.cols, v.rows = v.settledSize()

@@ -15,6 +15,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
@@ -83,8 +84,32 @@ func resumeReport(token string, pid int, now time.Time, pairs string) string {
 	return "\x1b]7577;" + body + ":mac=" + hex.EncodeToString(sum[:]) + "\x1b\\"
 }
 
-func resumeArgv(sessionName, window string) []string {
-	return []string{"tuios", "pane-view", "--own", "-s", sessionName, "-w", window}
+func resumeArgv(rexBin, sessionName, window, server string) []string {
+	argv := []string{resumeProgram(rexBin), "pane-view", "--own", "-s", sessionName, "-w", window}
+	if server != "" {
+		argv = append(argv, "--server", server)
+	}
+	if rexBin != "" {
+		argv = append(argv, "--rex-bin", rexBin)
+	}
+	return argv
+}
+
+func resumeProgram(rexBin string) string {
+	if rexBin != "" {
+		return rexBin
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return "tuios"
+	}
+	self, _ = filepath.EvalSymlinks(self)
+	if p, err := exec.LookPath("tuios"); err == nil {
+		if q, err := filepath.EvalSymlinks(p); err == nil && q == self {
+			return "tuios"
+		}
+	}
+	return self
 }
 
 func resumeArgvPair(argv []string) string {
@@ -99,7 +124,7 @@ func (v *paneView) reportResume() {
 	if !v.own || v.rex.token == "" || v.host != "" {
 		return
 	}
-	v.writeOut([]byte(resumeReport(v.rex.token, os.Getpid(), time.Now(), resumeArgvPair(resumeArgv(v.session, v.window)))))
+	v.writeOut([]byte(resumeReport(v.rex.token, os.Getpid(), time.Now(), resumeArgvPair(resumeArgv(v.rexBin, v.session, v.window, serverscope.Name())))))
 }
 
 func (v *paneView) clearResume() string {
