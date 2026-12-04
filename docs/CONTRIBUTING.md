@@ -2,7 +2,7 @@
 
 The full guide (setup, PR process, code style, testing) lives on the docs site: https://tuios.dev/docs/contributing
 
-For working in this tree, [AGENTS.md](../AGENTS.md) is the orientation document: build and test commands, the check gate and the testing rules. It names the topic files under [docs/agents](agents/), which hold the rules that no check enforces.
+For working in this tree, [AGENTS.md](../AGENTS.md) gives the build, test and check commands. The checks in `just check` and the tests hold the rules.
 
 The short version:
 

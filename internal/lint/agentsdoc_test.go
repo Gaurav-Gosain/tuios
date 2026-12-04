@@ -4,74 +4,28 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 	"testing"
 )
 
-const agentsCoreLimit = 6 * 1024
+const agentsCoreLimit = 1024
 
-const topicDir = "docs/agents"
+var mdLink = regexp.MustCompile(`\]\(([^)\s]+)\)`)
 
-var (
-	mdLink    = regexp.MustCompile(`\]\(([^)\s]+)\)`)
-	topicLink = regexp.MustCompile(`\]\((` + topicDir + `/[^)#\s]+)\)`)
-)
-
-// TestAgentsCoreNamesEveryTopicFile holds AGENTS.md and the topic files under
-// docs/agents together: the core stays under its size limit, every topic file
-// it names exists, every file in the folder is named in the core, and every
-// relative link in the core and in each topic file resolves. A topic file the
-// core does not name is a file no agent finds, and a link that points nowhere
-// is a rule no agent reads.
-func TestAgentsCoreNamesEveryTopicFile(t *testing.T) {
+// TestAgentsCoreStaysShort holds AGENTS.md under its size limit and checks that
+// every relative link in it resolves.
+func TestAgentsCoreStaysShort(t *testing.T) {
 	root := repoRoot(t)
 	core, err := os.ReadFile(filepath.Join(root, "AGENTS.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if n := len(core); n > agentsCoreLimit {
-		t.Errorf("AGENTS.md is %d bytes, over the %d byte limit: move a section to a topic file under %s and name it in the core", n, agentsCoreLimit, topicDir)
+		t.Errorf("AGENTS.md is %d bytes, over the %d byte limit: put the rule in a check or a test instead", n, agentsCoreLimit)
 	}
-
-	named := map[string]bool{}
-	for _, m := range topicLink.FindAllStringSubmatch(string(core), -1) {
-		named[m[1]] = true
-	}
-	entries, err := os.ReadDir(filepath.Join(root, topicDir))
-	if err != nil {
-		t.Fatal(err)
-	}
-	present := map[string]bool{}
-	for _, e := range entries {
-		rel := topicDir + "/" + e.Name()
-		present[rel] = true
-		if !named[rel] {
-			t.Errorf("%s is not named in AGENTS.md: add it to the topic file table", rel)
-		}
-	}
-	for rel := range named {
-		if !present[rel] {
-			t.Errorf("AGENTS.md names %s, which does not exist", rel)
-		}
-	}
-
-	files := []string{"AGENTS.md"}
-	for rel := range present {
-		files = append(files, rel)
-	}
-	sort.Strings(files)
-	for _, rel := range files {
-		text, err := os.ReadFile(filepath.Join(root, rel))
-		if err != nil {
-			t.Error(err)
-			continue
-		}
-		for _, target := range relativeLinks(string(text)) {
-			path := filepath.Join(root, filepath.Dir(rel), filepath.FromSlash(target))
-			if _, err := os.Stat(path); err != nil {
-				t.Errorf("%s links to %s, which does not resolve", rel, target)
-			}
+	for _, target := range relativeLinks(string(core)) {
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(target))); err != nil {
+			t.Errorf("AGENTS.md links to %s, which does not resolve", target)
 		}
 	}
 }

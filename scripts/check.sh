@@ -26,6 +26,10 @@
 #   cross      go build for every OS in scripts/platforms.txt
 #   deadcode   unreachable functions (report)
 #   commits    scripts/commit-check.sh on the branch's commits, with --changed
+#   tests      go test on the changed packages, with --changed (e2e/tui is
+#              left out: just e2e runs it)
+#   sleeps     TestNoNewBareSleeps against the merge base, with --changed,
+#              when the branch changed an e2e/tui test file
 #
 # Each check writes its full output under $CHECK_LOG_DIR (default
 # .dev/check), and the gate ends with one line per check.
@@ -483,6 +487,33 @@ check_commits() {
 	scripts/commit-check.sh "$merge_base..HEAD"
 }
 
+check_tests() {
+	[ "$changed" = 1 ] || return 0
+	local mod rc=0 p
+	for mod in "${modules[@]}"; do
+		[ "$mod" = e2e/tui ] && continue
+		mapfile -t p < <(pkgs "$mod")
+		[ ${#p[@]} -eq 0 ] && continue
+		(cd "$mod" && go test -count=1 "${p[@]}") || rc=1
+	done
+	return $rc
+}
+
+# The ratchet skips without TUIOS_E2E and without a merge base, so outside CI
+# nobody saw it fail. It runs here with both set.
+check_sleeps() {
+	[ "$changed" = 1 ] || return 0
+	local f hit=0 v
+	for f in "${changed_go[@]}"; do
+		case "$f" in e2e/tui/*_test.go) hit=1 ;; esac
+	done
+	[ "$hit" = 1 ] || return 0
+	(
+		for v in $(compgen -e | grep '^TUIOS_'); do unset "$v"; done
+		cd e2e/tui && TUIOS_E2E=1 TUIOS_E2E_BASE="$merge_base" go test -count=1 -run '^TestNoNewBareSleeps$' .
+	)
+}
+
 # ---------------------------------------------------------------- run
 
 if [ "$changed" = 1 ]; then
@@ -512,6 +543,8 @@ run tidy gate check_tidy
 run cross gate check_cross
 run deadcode report check_deadcode
 run commits gate check_commits
+run tests gate check_tests
+run sleeps gate check_sleeps
 
 echo
 printf '%-10s %-7s %7s %7s\n' check result lines time
