@@ -40,10 +40,10 @@ func createBackendPane(sessionName, cwd string, command []string, cols, rows int
 	if err := ensureDaemon(); err != nil {
 		return "", err
 	}
-	win := map[string]any{"session": sessionName, "cwd": cwd, "focus": false, "cols": cols, "rows": rows}
-	sess := map[string]any{"name": sessionName, "cwd": cwd, "width": cols, "height": rows, "window": true}
+	win := map[string]any{"session": sessionName, "cwd": cwd, "focus": false, "cols": cols, "rows": rows, "close_on_exit": true}
+	sess := map[string]any{"name": sessionName, "cwd": cwd, "width": cols, "height": rows, "window": false}
 	if len(command) > 0 {
-		win["command"], sess["command"] = command, command
+		win["command"] = command
 	}
 	var res struct {
 		WindowID string `json:"window_id"`
@@ -59,14 +59,7 @@ func createBackendPane(sessionName, cwd string, command []string, cols, rows int
 		if !verbCode(err, session.ErrVerbSessionNotFound) {
 			return "", err
 		}
-		raw, err = localVerb("new-session", sess, 0, false)
-		if err == nil {
-			if jerr := jsonx.Unmarshal(raw, &res); jerr != nil || res.WindowID == "" {
-				return "", errfmt.Errorf("failed to read the new pane's id: %v: %s", jerr, raw)
-			}
-			return res.WindowID, nil
-		}
-		if !verbCode(err, session.ErrVerbSessionExists) {
+		if _, err = localVerb("new-session", sess, 0, false); err != nil && !verbCode(err, session.ErrVerbSessionExists) {
 			return "", err
 		}
 	}

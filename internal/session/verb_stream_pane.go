@@ -327,9 +327,6 @@ type paneExit struct{ reason string }
 func (e *paneExit) Error() string { return e.reason }
 
 func (ps *paneStream) exitReason() *paneExit {
-	if ps.pty.ctx.Err() != nil {
-		return &paneExit{reason: "closed"}
-	}
 	if code, exited := ps.pty.ExitStatus(); exited {
 		if sig := ps.pty.ExitSignal(); sig > 0 {
 			return &paneExit{reason: "killed " + strconv.Itoa(sig)}

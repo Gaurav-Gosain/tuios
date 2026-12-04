@@ -74,6 +74,30 @@ func rexBlockStatus(e rexEnv) string {
 	return res.Results[0].Status
 }
 
+func (v *paneView) closeRexBlock() {
+	if v.rex.block == "" || v.host != "" {
+		return
+	}
+	args, _ := jsonx.Marshal(map[string]any{"kinds": []string{"session"}, "queries": []string{v.rex.block}})
+	out, ok := rexCall(v.rex, "target.resolve", string(args))
+	if !ok {
+		return
+	}
+	var res struct {
+		Results []struct {
+			Status string `json:"status"`
+			Target struct {
+				Session string `json:"session_id"`
+			} `json:"target"`
+		} `json:"results"`
+	}
+	if jsonx.Unmarshal(out, &res) != nil || len(res.Results) != 1 || res.Results[0].Target.Session == "" {
+		return
+	}
+	closeArgs, _ := jsonx.Marshal(map[string]any{"session_id": res.Results[0].Target.Session, "block_id": v.rex.block})
+	_, _ = rexCall(v.rex, "block.close", string(closeArgs))
+}
+
 func rexAnswers(e rexEnv) bool {
 	_, ok := rexCall(e, "server.status", "{}")
 	return ok

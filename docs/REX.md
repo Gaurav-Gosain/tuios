@@ -365,7 +365,7 @@ rex do tuios_reopen
 | Close the block or the tab | Ends. |
 | Run `tuios_detach_block` | Keeps running. `tuios_reopen` shows it again. |
 | Stop Rex, or Rex crashes | Keeps running. Rex shows it again when it starts. |
-| Exit the shell in the pane | Ends. `tuios pane-view` stops in the block. |
+| Exit the shell in the pane, such as with Ctrl+D | Ends. The block closes, also a block that Rex brought back after a restart. |
 
 tuios knows a close from a crash. A block that is gone while the Rex server
 still answers is a close. When the server does not answer, tuios keeps the

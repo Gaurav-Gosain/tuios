@@ -19,3 +19,5 @@ func execOwned(string, string, string, int, string) error {
 }
 
 func (v *paneView) blockClosedOnPurpose(os.Signal) bool { return false }
+
+func (v *paneView) closeRexBlock() {}

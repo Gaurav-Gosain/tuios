@@ -78,6 +78,7 @@ pane-view --new and --own make the pane belong to this terminal:
   PATH for this.
 - When you close the Rex block, the pane ends too. When Rex quits, stops or
   crashes, the pane keeps running.
+- When the program in the pane exits, the pane ends and the Rex block closes.
 - SIGUSR1 makes pane-view leave the pane running when its terminal closes.
 
 When pane-view shows a pane, it first writes the pane's history, up to
@@ -206,6 +207,7 @@ type paneView struct {
 	rex       rexEnv
 	rexBin    string
 	detached  atomic.Bool
+	ending    atomic.Bool
 	histFirst int64
 	histIDs   bool
 	viewer    *session.ViewerReport
@@ -258,6 +260,9 @@ func runPaneView(o paneViewOptions) error {
 				v.detached.Store(true)
 				continue
 			}
+			if v.ending.Load() {
+				continue
+			}
 			restore()
 			if v.blockClosedOnPurpose(sig) {
 				v.closePane()
@@ -300,10 +305,18 @@ func runPaneView(o paneViewOptions) error {
 			end, err = "", errors.New(end)
 		}
 		if end != "" {
+			ended := paneEnded(end)
+			if ended && v.own {
+				v.ending.Store(true)
+			}
 			if c := v.clearResume(); c != "" {
 				v.writeOut([]byte(c))
 			}
 			restore()
+			if ended && v.own {
+				v.closePane()
+				v.closeRexBlock()
+			}
 			return paneViewExit(end)
 		}
 		if rerr := v.reconnect(); rerr != nil {
@@ -311,6 +324,10 @@ func runPaneView(o paneViewOptions) error {
 			return errfmt.Errorf("lost the pane stream (%v) and could not resume it: %w", err, rerr)
 		}
 	}
+}
+
+func paneEnded(end string) bool {
+	return end == "closed" || strings.HasPrefix(end, "exited ") || strings.HasPrefix(end, "killed ")
 }
 
 func paneViewExit(end string) error {

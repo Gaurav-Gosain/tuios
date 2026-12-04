@@ -467,3 +467,112 @@ func TestRexBackendBlocks(t *testing.T) {
 		return len(after) == len(before), fmt.Sprintf("without backend, a Rex split made a tuios pane: %d, then %d", len(before), len(after))
 	})
 }
+
+// TestRexBackendShellExit: Ctrl+D in a backend block ends the shell, and
+// then the pane ends in tuios and the Rex block closes. This holds for a new
+// block, which runs pane-view alone, and for a block that Rex brought back
+// after a restart, which runs pane-view as a job of the login shell.
+//
+// How it could pass wrongly, written down first:
+//   - The pane could stay in the session with its program exited, and still
+//     be listed: the pane id must be gone from list-windows.
+//   - The block could close only because Rex closes a block whose program
+//     exited: the second block is one that Rex brought back, where pane-view
+//     runs under a shell that stays when pane-view exits.
+//   - The restart could start a new pane, so Ctrl+D ends some other pane:
+//     the restored block must report the same pane before the key.
+//   - A non-zero exit could keep the block open: the first shell exits with
+//     the status of false.
+//
+// NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "Ctrl+D ends a backend
+// pane and its block").
+func TestRexBackendShellExit(t *testing.T) {
+	requireReal(t, "it runs tuios pane-view in the blocks of a real Rex server")
+	if _, err := exec.LookPath("rex"); err != nil {
+		t.Skip("rex is not on PATH")
+	}
+	base := t.TempDir()
+	killDaemon(t, base)
+	if out, err := tuiosCLI(t, base, "start-server"); err != nil {
+		t.Fatalf("start the daemon: %v\n%s", err, out)
+	}
+	rex := newRexBackend(t, base, ", backend = true")
+	rex.run("new", "work")
+
+	open := func() (string, string) {
+		t.Helper()
+		var split struct {
+			Blocks []string `json:"block_ids"`
+		}
+		rex.jsonOf(&split, "do", "-s", "work", "tuios_split", "direction=right", "folder="+base)
+		if len(split.Blocks) != 1 {
+			t.Fatalf("ASSERTION: tuios_split made %d blocks, want 1", len(split.Blocks))
+		}
+		var pane string
+		waitTextOf(t, "the new block's pane", uiTimeout*3, func() string {
+			pane = rex.ownedPane(split.Blocks[0])
+			return pane
+		}, func(s string) bool { return s != "" && backendPanes(t, base)[s] })
+		waitTextOf(t, "the shell prompt in the block", uiTimeout*3, func() string {
+			out, _ := rex.try("capture", "-b", split.Blocks[0])
+			return out
+		}, func(s string) bool { return strings.Contains(s, "$") })
+		return split.Blocks[0], pane
+	}
+	gone := func(what, block, pane string) {
+		t.Helper()
+		waitTextOf(t, what+": the pane gone from the session rex", uiTimeout*3, func() string {
+			if backendPanes(t, base)[pane] {
+				return "listed"
+			}
+			return "gone"
+		}, func(s string) bool { return s == "gone" })
+		waitTextOf(t, what+": the block gone from Rex", uiTimeout*3, func() string {
+			out, _ := rex.try("api", "call", "target.resolve", `{"kinds":["session"],"queries":["`+block+`"]}`)
+			return out
+		}, func(s string) bool { return strings.Contains(s, "not_found") })
+	}
+
+	first, firstPane := open()
+	second, secondPane := open()
+	rex.run("send", "-b", first, "false\n")
+	waitTextOf(t, "false to run in the first block", uiTimeout*3, func() string {
+		out, _ := rex.try("capture", "-b", first)
+		return out
+	}, func(s string) bool { return strings.Count(s, "$") >= 2 })
+	rex.run("send-key", "-b", first, "ctrl+d")
+	gone("Ctrl+D in a new block", first, firstPane)
+
+	viewer := rex.viewerPID(second)
+	rex.stop()
+	waitProcessGone(t, "tuios pane-view to end after the stop", viewer)
+	rex.start()
+	type proc struct {
+		PID  int    `json:"pid"`
+		Name string `json:"name"`
+	}
+	var procs struct {
+		Child      *proc `json:"child"`
+		Foreground *proc `json:"foreground"`
+	}
+	waitTextOf(t, "the second block back on its pane", uiTimeout*4, func() string {
+		if rex.ownedPane(second) != secondPane {
+			return ""
+		}
+		out, err := rex.try("block", "call", "-b", second, "process")
+		if err != nil || json.Unmarshal([]byte(out), &procs) != nil || procs.Foreground == nil || procs.Foreground.Name != "tuios" || procs.Foreground.PID == viewer {
+			return ""
+		}
+		return "back"
+	}, func(s string) bool { return s == "back" })
+	if procs.Child == nil || procs.Child.Name == "tuios" {
+		t.Logf("this Rex runs the restored pane-view with no shell above it, so the second check is the same as the first")
+	}
+	waitTextOf(t, "the restored block to show the prompt", uiTimeout*3, func() string {
+		out, _ := rex.try("capture", "-b", second)
+		return out
+	}, func(s string) bool { return strings.Contains(s, "$") })
+	rex.saveRexFrame("rex-shell-exit-restored", second)
+	rex.run("send-key", "-b", second, "ctrl+d")
+	gone("Ctrl+D in a block that Rex brought back", second, secondPane)
+}

@@ -80,6 +80,25 @@ The frames are `rex-backend-before`, `rex-backend-after-stop` and
 with `rex` on the PATH:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRexBackendBlocks$' -v .`.
 
+## Ctrl+D ends a backend pane and its block
+
+`TestRexBackendShellExit` (`rex_backend_test.go`) opens two backend
+blocks. It runs `false` and presses Ctrl+D in the first, then stops and
+starts Rex and presses Ctrl+D in the second, which Rex brought back under the
+login shell. It checks that each pane is gone from `list-windows -s rex` and
+that each block is gone from Rex.
+
+Run on 2026-12-04 on Linux, against a real Rex server:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `createBackendPane` opens the pane without `close_on_exit`, and pane-view does not close the pane when its program ends (the code before this change) | `TestRexBackendShellExit` | `Ctrl+D in a new block: the pane gone from the session rex` | caught |
+| pane-view does not close its Rex block when the pane ends | `TestRexBackendShellExit` | `Ctrl+D in a block that Rex brought back: the block gone from Rex` | caught |
+
+The frame is `rex-shell-exit-restored` under `TUIOS_E2E_FRAMES`. Repeat from
+`e2e/tui` with `rex` on the PATH:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRexBackendShellExit$' -v .`.
+
 ## A click in the Rex rail-view shows the pane
 
 `tuios_rail_view` opens `tuios rail-view` in a narrow Rex split.
