@@ -14,9 +14,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/childproc"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/dirwatch"
 	"github.com/Gaurav-Gosain/tuios/internal/gitstate"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/review"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -326,14 +326,14 @@ func (m *OS) railGitMark(key string, dir bool) string {
 	return ""
 }
 
-func railGitInk(letter string, pal overlay.Palette) color.Color {
+func railGitInk(letter string, pal chromekit.Palette) color.Color {
 	if letter == railGitConflict {
 		return pal.Warn
 	}
 	return reviewStatusColor(letter, pal)
 }
 
-func (m *OS) railGitRight(row fileRowSpec, bg color.Color, pal overlay.Palette) (right string, w int, nameInk color.Color) {
+func (m *OS) railGitRight(row fileRowSpec, bg color.Color, pal chromekit.Palette) (right string, w int, nameInk color.Color) {
 	if row.Kind != sidebarRowFileEntry {
 		return "", 0, nil
 	}
@@ -343,7 +343,7 @@ func (m *OS) railGitRight(row fileRowSpec, bg color.Color, pal overlay.Palette) 
 		return "", 0, nil
 	case railGitFolder:
 		dot := "●"
-		if overlay.UseASCII() || m.Settings.UseASCIIOnly {
+		if chromekit.UseASCII() || m.Settings.UseASCIIOnly {
 			dot = "*"
 		}
 		return sidebarStyle(bg, pal.FgDim).Render(dot), 1, nil

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuitest"
 	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/shot"
@@ -219,7 +219,7 @@ func TestChromeLooksAndFooters(t *testing.T) {
 }
 
 func isLight(c color.Color) bool {
-	return overlay.ContrastRatio(c, color.Black) > overlay.ContrastRatio(c, color.White)
+	return chromekit.ContrastRatio(c, color.Black) > chromekit.ContrastRatio(c, color.White)
 }
 
 func cellColour(c tuitest.Color, host *shot.Palette, def shot.Color) color.Color {
@@ -262,14 +262,14 @@ func checkPanelInk(t *testing.T, term *tuitest.Terminal, name, depth string, s t
 			if structureInk(fg, bg, depth) {
 				continue
 			}
-			ratio := overlay.ContrastRatio(fg, bg)
+			ratio := chromekit.ContrastRatio(fg, bg)
 			if ratio < worst {
 				worst, at = ratio, fmt.Sprintf("%q at (%d,%d), %v on %v", c.Content, x, y, fg, bg)
 			}
 		}
 	}
-	if worst < overlay.MarkFloor {
-		t.Errorf("%s: a glyph measures %.2f:1, under the %.1f:1 floor: %s\n%s", name, worst, overlay.MarkFloor, at, term.SnapshotStyled())
+	if worst < chromekit.MarkFloor {
+		t.Errorf("%s: a glyph measures %.2f:1, under the %.1f:1 floor: %s\n%s", name, worst, chromekit.MarkFloor, at, term.SnapshotStyled())
 	}
 }
 
@@ -401,13 +401,13 @@ func checkPaletteCount(t *testing.T, term *tuitest.Terminal, s tuitest.Screen, c
 	count, name := s.Cell(end, countRow), s.Cell(p.ruleStart+2, p.selRow+1)
 	host := shot.XTermPalette()
 	bg := cellColour(count.Bg, host, host.BG)
-	cr := overlay.ContrastRatio(cellColour(count.Fg, host, host.FG), bg)
-	nr := overlay.ContrastRatio(cellColour(name.Fg, host, host.FG), cellColour(name.Bg, host, host.BG))
+	cr := chromekit.ContrastRatio(cellColour(count.Fg, host, host.FG), bg)
+	nr := chromekit.ContrastRatio(cellColour(name.Fg, host, host.FG), cellColour(name.Bg, host, host.BG))
 	if cr >= nr {
 		t.Errorf("palette: the count measures %.2f:1, no quieter than a command's name at %.2f:1\n%s", cr, nr, term.SnapshotStyled())
 	}
-	if cr < overlay.MarkFloor {
-		t.Errorf("palette: the count measures %.2f:1, under the %.1f:1 floor\n%s", cr, overlay.MarkFloor, term.SnapshotStyled())
+	if cr < chromekit.MarkFloor {
+		t.Errorf("palette: the count measures %.2f:1, under the %.1f:1 floor\n%s", cr, chromekit.MarkFloor, term.SnapshotStyled())
 	}
 }
 
@@ -449,16 +449,16 @@ func checkScrim(t *testing.T, term *tuitest.Terminal, base string, look chromeLo
 	gb, ga := cellColour(groundBefore.Bg, host, host.BG), cellColour(groundAfter.Bg, host, host.BG)
 	fb, fa := cellColour(before.Fg, host, host.FG), cellColour(after.Fg, host, host.FG)
 	if look.light {
-		if ratio := overlay.ContrastRatio(gb, ga); ratio > 1.1 {
+		if ratio := chromekit.ContrastRatio(gb, ga); ratio > 1.1 {
 			t.Errorf("the dim moved the light ground behind the palette from %v to %v, %.2f:1 apart\n%s", gb, ga, ratio, term.SnapshotStyled())
 		}
 		if !isLight(ga) {
 			t.Errorf("the ground behind the palette is %v, no longer light\n%s", ga, term.SnapshotStyled())
 		}
-		if overlay.ContrastRatio(fa, ground) >= overlay.ContrastRatio(fb, ground) {
+		if chromekit.ContrastRatio(fa, ground) >= chromekit.ContrastRatio(fb, ground) {
 			t.Errorf("the rail's text did not fade toward the ground: %v then %v on %v\n%s", fb, fa, ground, term.SnapshotStyled())
 		}
-	} else if !after.Faint && overlay.ContrastRatio(fa, color.Black) >= overlay.ContrastRatio(fb, color.Black) {
+	} else if !after.Faint && chromekit.ContrastRatio(fa, color.Black) >= chromekit.ContrastRatio(fb, color.Black) {
 		t.Errorf("the dim did not turn the rail's text down on the dark look: %v then %v\n%s", fb, fa, term.SnapshotStyled())
 	}
 	closePalette(t, term, "after the scrim")
@@ -466,11 +466,11 @@ func checkScrim(t *testing.T, term *tuitest.Terminal, base string, look chromeLo
 
 func structureInk(fg, bg color.Color, depth string) bool {
 	if depth == "256" {
-		prev := overlay.CurrentDepth()
-		overlay.SetDepth(overlay.Depth256)
-		defer overlay.SetDepth(prev)
+		prev := chromekit.CurrentDepth()
+		chromekit.SetDepth(chromekit.Depth256)
+		defer chromekit.SetDepth(prev)
 	}
-	ink := overlay.Structure(bg)
+	ink := chromekit.Structure(bg)
 	if idx, ok := ink.(ansi.IndexedColor); ok {
 		ink = tuiColor(tuitest.Color{Kind: tuitest.ColorIndexed, Index: uint8(idx)})
 	}

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
@@ -728,7 +728,7 @@ var optionSpecs = []Option{
 		Path: "appearance.panel_padding", Type: OptionInt, Section: "appearance",
 		Unit:        "columns",
 		Description: "Columns of padding each side of an overlay panel's content",
-		Min:         1, Max: overlay.MaxPanelPadding,
+		Min:         1, Max: chromekit.MaxPanelPadding,
 	},
 	{
 		Path: "appearance.dim_unfocused", Type: OptionInt, Section: "appearance",

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
@@ -14,12 +15,12 @@ const ckCompareColMin = 26
 
 func ckTint(l ckLook, c, ground color.Color, t float64) color.Color {
 	switch l.pal.Depth {
-	case overlay.Depth16:
-		return overlay.NoColor
-	case overlay.Depth256:
-		return overlay.To256(overlay.MixColors(c, ground, t))
+	case chromekit.Depth16:
+		return chromekit.NoColor
+	case chromekit.Depth256:
+		return chromekit.To256(chromekit.MixColors(c, ground, t))
 	}
-	return ckFlat(overlay.MixColors(c, ground, t))
+	return ckFlat(chromekit.MixColors(c, ground, t))
 }
 
 func ckSpan(d time.Duration) string {
@@ -77,11 +78,11 @@ func (m *OS) drawCompare(c *ckCanvas, l ckLook, x, y, w, y1, top int, now time.T
 	var pill ckSeg
 	switch {
 	case res.Verdict != nil:
-		pill = ckSeg{t: " " + l.g(ckGlyphReview) + " judged ", fg: overlay.Readable(pal.Success, l.okTint), bg: l.okTint, attrs: ckBold}
+		pill = ckSeg{t: " " + l.g(ckGlyphReview) + " judged ", fg: chromekit.Readable(pal.Success, l.okTint), bg: l.okTint, attrs: ckBold}
 	case done == len(rows):
-		pill = ckSeg{t: " " + l.g(ckGlyphReview) + " pick one ", fg: overlay.Readable(pal.Success, l.okTint), bg: l.okTint, attrs: ckBold}
+		pill = ckSeg{t: " " + l.g(ckGlyphReview) + " pick one ", fg: chromekit.Readable(pal.Success, l.okTint), bg: l.okTint, attrs: ckBold}
 	default:
-		pill = ckSeg{t: " " + l.g(ckGlyphWorking) + " working ", fg: overlay.Readable(pal.Busy, l.busyTint), bg: l.busyTint, attrs: ckBold}
+		pill = ckSeg{t: " " + l.g(ckGlyphWorking) + " working ", fg: chromekit.Readable(pal.Busy, l.busyTint), bg: l.busyTint, attrs: ckBold}
 	}
 	px := c.textR(right, y, pill)
 	c.mark(pal, px, y, right-px, 1, ckOn)
@@ -291,8 +292,8 @@ func (m *OS) drawJudgeCard(c *ckCanvas, l ckLook, x, y, w, top int, now time.Tim
 			keyBg, keyInk, labelBg, labelInk = pal.Accent, pal.PillFg, pal.Accent, pal.PillFg
 		}
 		x0 := bx
-		bx = c.text(bx, by, right-2, ckSeg{t: " " + b[0] + " ", fg: overlay.Readable(keyInk, keyBg), bg: keyBg, attrs: ckBold},
-			ckSeg{t: " " + b[1] + " ", fg: overlay.Readable(labelInk, labelBg), bg: labelBg})
+		bx = c.text(bx, by, right-2, ckSeg{t: " " + b[0] + " ", fg: chromekit.Readable(keyInk, keyBg), bg: keyBg, attrs: ckBold},
+			ckSeg{t: " " + b[1] + " ", fg: chromekit.Readable(labelInk, labelBg), bg: labelBg})
 		c.mark(pal, x0, by, bx-x0, 1, ckOn)
 		ck.hits = append(ck.hits, ckHit{x0: x0, y0: top + by, x1: bx, y1: top + by + 1, kind: ckHitAction, action: b[2]})
 		bx += 2
@@ -340,7 +341,7 @@ func (m *OS) drawAttempt(c *ckCanvas, l ckLook, a ckFanAttempt, i, x, y, cw, y1,
 	}
 	c.fill(x, y, cw, y1-y, ground)
 	ck.hits = append(ck.hits, ckHit{x0: x, y0: top + y, x1: x + cw, y1: top + y1, kind: ckHitAction, action: "cmp:focus:" + strconv.Itoa(i)})
-	ink := func(c color.Color) color.Color { return overlay.Readable(c, ground) }
+	ink := func(c color.Color) color.Color { return chromekit.Readable(c, ground) }
 	right := x + cw - 2
 	yy := y + 1
 	if recommended {
@@ -354,11 +355,11 @@ func (m *OS) drawAttempt(c *ckCanvas, l ckLook, a ckFanAttempt, i, x, y, cw, y1,
 	px := right
 	if recommended {
 		tint := ckTint(l, pal.Accent, ground, 0.55)
-		px = c.textR(right, yy, ckSeg{t: " recommended ", fg: overlay.Readable(pal.Fg, tint), bg: tint, attrs: ckBold}) - 1
+		px = c.textR(right, yy, ckSeg{t: " recommended ", fg: chromekit.Readable(pal.Fg, tint), bg: tint, attrs: ckBold}) - 1
 		c.mark(pal, px+1, yy, right-px-1, 1, ckOn)
 	}
-	cx := c.text(x+2, yy, px, ckSeg{t: " " + ckLetter(i) + " ", fg: overlay.Readable(chipInk, chipBg), bg: chipBg, attrs: ckBold})
-	c.mark(pal, x+2, yy, 3, 1, overlay.RowState{Cursor: focused, Focused: focused})
+	cx := c.text(x+2, yy, px, ckSeg{t: " " + ckLetter(i) + " ", fg: chromekit.Readable(chipInk, chipBg), bg: chipBg, attrs: ckBold})
+	c.mark(pal, x+2, yy, 3, 1, chromekit.RowState{Cursor: focused, Focused: focused})
 	c.text(cx+2, yy, px, ckSeg{t: ckTrunc(m.ckAttemptName(a.Session), px-cx-2), fg: ink(pal.Fg), attrs: ckBold})
 	yy++
 	who := ckHarness(firstNonEmptyStr(a.Harness, a.Agent))
@@ -445,8 +446,8 @@ func (m *OS) drawAttempt(c *ckCanvas, l ckLook, a ckFanAttempt, i, x, y, cw, y1,
 			}
 			c.fill(x+2, yy, cw-4, 1, lg)
 			text := printableTitle(strings.ReplaceAll(dl.Text, "\t", "    "))
-			c.text(x+3, yy, right, ckSeg{t: ckPadLeft(strconv.Itoa(dl.Line), 4) + " ", fg: overlay.Readable(pal.FgMute, lg)},
-				ckSeg{t: sign + " ", fg: sInk}, ckSeg{t: ckTrunc(text, max(right-x-11, 1)), fg: overlay.Readable(pal.Fg, lg)})
+			c.text(x+3, yy, right, ckSeg{t: ckPadLeft(strconv.Itoa(dl.Line), 4) + " ", fg: chromekit.Readable(pal.FgMute, lg)},
+				ckSeg{t: sign + " ", fg: sInk}, ckSeg{t: ckTrunc(text, max(right-x-11, 1)), fg: chromekit.Readable(pal.Fg, lg)})
 			yy++
 		}
 		yy++

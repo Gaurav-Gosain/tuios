@@ -6,6 +6,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -78,7 +79,7 @@ func (m *OS) captureLayers() []*lipgloss.Layer {
 	return layers
 }
 
-func (m *OS) captureHintStrip(pal overlay.Palette) string {
+func (m *OS) captureHintStrip(pal chromekit.Palette) string {
 	if m.Capture.OverOverlay {
 		hints := []overlay.Hint{
 			{Key: "drag", Label: "select region"},
@@ -110,7 +111,7 @@ func (m *OS) captureHintStrip(pal overlay.Palette) string {
 	return captureHints(pal, hints)
 }
 
-func captureHints(pal overlay.Palette, hints []overlay.Hint) string {
+func captureHints(pal chromekit.Palette, hints []overlay.Hint) string {
 	key := lipgloss.NewStyle().Background(pal.Card).Foreground(pal.AccentBright).Bold(true)
 	label := lipgloss.NewStyle().Background(pal.Card).Foreground(pal.Fg)
 	sep := lipgloss.NewStyle().Background(pal.Card).Foreground(pal.FgMute).Render(" · ")
@@ -123,7 +124,7 @@ func captureHints(pal overlay.Palette, hints []overlay.Hint) string {
 	return pad + strings.Join(parts, sep) + pad
 }
 
-func (m *OS) captureOutline(pal overlay.Palette, x, y, w, h int, chip string) []*lipgloss.Layer {
+func (m *OS) captureOutline(pal chromekit.Palette, x, y, w, h int, chip string) []*lipgloss.Layer {
 	if w < 1 || h < 1 {
 		return nil
 	}

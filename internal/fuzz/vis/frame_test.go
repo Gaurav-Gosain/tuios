@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/fuzz"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -13,7 +13,7 @@ import (
 // is an escape sequence aimed at a terminal. Echoing one unlaundered would let
 // the system under test drive the instrument that is measuring it.
 func TestGeneratedPayloadsCannotDriveTheTerminal(t *testing.T) {
-	overlay.SetASCII(false)
+	chromekit.SetASCII(false)
 	d := New(Options{
 		Width: 100, Height: 30,
 		Rules: []fuzz.RuleInfo{{Name: "panic", Family: "process", Doc: "Update swallowed a panic"}},

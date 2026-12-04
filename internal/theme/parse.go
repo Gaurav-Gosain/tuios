@@ -7,8 +7,8 @@ import (
 	"sync"
 
 	"charm.land/tone"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/charmbracelet/x/ansi"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
@@ -181,7 +181,7 @@ func ParseColor(s string) (ColorSpec, error) {
 	case s == "":
 		return ColorSpec{}, nil
 	case s[0] == '#':
-		if c, ok := overlay.ParseHex(s); ok {
+		if c, ok := chromekit.ParseHex(s); ok {
 			return ColorSpec{kind: kindRGB, rgb: c}, nil
 		}
 	case s[0] >= '0' && s[0] <= '9':
@@ -228,7 +228,7 @@ func colorName(s string) string {
 // at pal's depth. A nil pal is for a caller that draws on no palette of its
 // own, such as a pane border or a pane's selection: a role is then read off
 // the dialog palette, UI, and only when c is a role. Nil when c is unset.
-func (c ColorSpec) On(pal *overlay.Palette) color.Color {
+func (c ColorSpec) On(pal *chromekit.Palette) color.Color {
 	switch c.kind {
 	case kindRGB:
 		return c.rgb
@@ -250,7 +250,7 @@ func (c ColorSpec) On(pal *overlay.Palette) color.Color {
 // Resolve is On with no palette of its own. See On.
 func (c ColorSpec) Resolve() color.Color { return c.On(nil) }
 
-func roleOn(r Role, pal *overlay.Palette) color.Color {
+func roleOn(r Role, pal *chromekit.Palette) color.Color {
 	switch r {
 	case RoleAccent:
 		return pal.Accent
@@ -286,9 +286,9 @@ func roleOn(r Role, pal *overlay.Palette) color.Color {
 	return furnitureRole(r)
 }
 
-func slotColor(i int, d overlay.Depth) color.Color {
+func slotColor(i int, d chromekit.Depth) color.Color {
 	var c *tint.Color
-	if t := Current(); t != nil && d != overlay.Depth16 {
+	if t := Current(); t != nil && d != chromekit.Depth16 {
 		switch i {
 		case slotFg:
 			c = t.Fg
@@ -302,9 +302,9 @@ func slotColor(i int, d overlay.Depth) color.Color {
 	case c != nil:
 		return c
 	case i < 16:
-		return overlay.Slot(i)
+		return chromekit.Slot(i)
 	}
-	return overlay.NoColor
+	return chromekit.NoColor
 }
 
 var specMemo struct {
@@ -343,7 +343,7 @@ func ConfigColor(s string) color.Color { return SpecOf(s).Resolve() }
 
 // ConfigColorOn is the colour a config value means on pal, or nil when it is
 // unset or not a colour. See On.
-func ConfigColorOn(s string, pal *overlay.Palette) color.Color { return SpecOf(s).On(pal) }
+func ConfigColorOn(s string, pal *chromekit.Palette) color.Color { return SpecOf(s).On(pal) }
 
 // IsColor reports whether s is a colour value: empty is not. It reads through
 // the memo, so a caller on the frame path pays a map lookup, not a parse.

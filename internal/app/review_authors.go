@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/review"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
@@ -19,7 +19,7 @@ func (r *reviewState) reviewAuthorOf(origin int) (reviewAuthorInfo, bool) {
 	return r.diff.Authors[origin-1], true
 }
 
-func (r *reviewState) reviewAuthorInk(origin int, pal overlay.Palette) color.Color {
+func (r *reviewState) reviewAuthorInk(origin int, pal chromekit.Palette) color.Color {
 	a, ok := r.reviewAuthorOf(origin)
 	if !ok || a.Kind != "agent" {
 		return pal.Warning
@@ -35,7 +35,7 @@ func (r *reviewState) reviewAuthorInk(origin int, pal overlay.Palette) color.Col
 }
 
 func reviewAuthorBar() string {
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		return "|"
 	}
 	return "▎"
@@ -98,16 +98,16 @@ func (m *OS) reviewUnsureUnderCursor() bool {
 	return reviewHunkUnsure(h, main)
 }
 
-func (r *reviewState) reviewHunkChip(h review.Hunk, pal overlay.Palette, bg color.Color, now time.Time) []reviewSeg {
+func (r *reviewState) reviewHunkChip(h review.Hunk, pal chromekit.Palette, bg color.Color, now time.Time) []reviewSeg {
 	main, second := reviewMainOrigin(h.Lines)
 	if main == 0 {
 		return nil
 	}
 	name, rest := r.reviewAuthorWords(main, now, reviewHunkUnsure(h, main))
-	segs := []reviewSeg{{overlay.Readable(r.reviewAuthorInk(main, pal), bg), name, true}, {overlay.Readable(pal.FgDim, bg), rest, false}}
+	segs := []reviewSeg{{chromekit.Readable(r.reviewAuthorInk(main, pal), bg), name, true}, {chromekit.Readable(pal.FgDim, bg), rest, false}}
 	if second != 0 {
 		n2, _ := r.reviewAuthorWords(second, now, false)
-		segs = append(segs, reviewSeg{overlay.Readable(pal.FgDim, bg), " + ", false}, reviewSeg{overlay.Readable(r.reviewAuthorInk(second, pal), bg), n2, true})
+		segs = append(segs, reviewSeg{chromekit.Readable(pal.FgDim, bg), " + ", false}, reviewSeg{chromekit.Readable(r.reviewAuthorInk(second, pal), bg), n2, true})
 	}
 	return segs
 }

@@ -10,6 +10,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
@@ -31,13 +32,13 @@ func spawnTones(l ckLook) spawnTone {
 	pal := l.pal
 	t := spawnTone{sheet: pal.Surface, field: l.panel, pick: ckFlat(pal.AccentTint)}
 	switch pal.Depth {
-	case overlay.Depth256:
-		t.field = overlay.Apart256(t.field, pal.Surface)
-		t.pick = overlay.Apart256(overlay.To256(t.pick), pal.Surface)
-	case overlay.Depth16:
-		t.pick = overlay.NoColor
+	case chromekit.Depth256:
+		t.field = chromekit.Apart256(t.field, pal.Surface)
+		t.pick = chromekit.Apart256(chromekit.To256(t.pick), pal.Surface)
+	case chromekit.Depth16:
+		t.pick = chromekit.NoColor
 	}
-	t.key = overlay.ReadableAt(pal.AccentBright, t.sheet, overlay.MarkFloor)
+	t.key = chromekit.ReadableAt(pal.AccentBright, t.sheet, chromekit.MarkFloor)
 	return t
 }
 
@@ -125,7 +126,7 @@ func (m *OS) drawSpawnSheet(c *ckCanvas, l ckLook, top int) {
 		s.hits = append(s.hits, ckHit{x0: x0, y0: top + y0, x1: x1, y1: top + y1, kind: ckHitAction, action: action})
 	}
 	c.fill(p.x0, p.y0, p.w0, p.h0, t.sheet)
-	if pal.Depth == overlay.Depth16 {
+	if pal.Depth == chromekit.Depth16 {
 		spawnFrame(c, l, p.x0, p.y0, p.w0, p.h0)
 	}
 	x, w, right := p.x, p.w, p.x+p.w
@@ -186,7 +187,7 @@ func (m *OS) drawSpawnSheet(c *ckCanvas, l ckLook, top int) {
 		}
 	}
 	c.textR(right-2, y+box, ckSeg{t: "ctrl+j", fg: t.key, attrs: ckBold}, ckSeg{t: " new line", fg: pal.FgMute})
-	if pal.Depth == overlay.Depth16 {
+	if pal.Depth == chromekit.Depth16 {
 		spawnBrackets(c, l, x, y+1, w, box)
 	}
 	y += box + 2
@@ -249,7 +250,7 @@ func (m *OS) drawSpawnSheet(c *ckCanvas, l ckLook, top int) {
 	c.mark(pal, sx, fy, right-sx, 1, ckOn)
 	hit(sx, fy, right, fy+1, "start")
 	cx := c.textR(sx-2, fy, btn("Cancel", spCancel, pal.Fg, pal.Card, 0))
-	c.mark(pal, cx, fy, sx-2-cx, 1, overlay.RowState{Cursor: true})
+	c.mark(pal, cx, fy, sx-2-cx, 1, chromekit.RowState{Cursor: true})
 	hit(cx, fy, sx-2, fy+1, "cancel")
 	keys := []ckSeg{{t: overlay.EnterKey(), fg: t.key, attrs: ckBold}, {t: " start   ", fg: pal.FgMute},
 		{t: "tab", fg: t.key, attrs: ckBold}, {t: " next field   ", fg: pal.FgMute}}
@@ -294,7 +295,7 @@ func (m *OS) drawSpawnChips(c *ckCanvas, l ckLook, t spawnTone, s *spawnSheet, x
 			break
 		}
 		x0 := cx
-		segs := []ckSeg{{t: " " + string(rune('A'+i)) + " ", fg: overlay.ReadableAt(pal.AccentBright, pal.Card, overlay.MarkFloor), bg: pal.Card, attrs: ckBold},
+		segs := []ckSeg{{t: " " + string(rune('A'+i)) + " ", fg: chromekit.ReadableAt(pal.AccentBright, pal.Card, chromekit.MarkFloor), bg: pal.Card, attrs: ckBold},
 			{t: " " + name + " ", fg: pal.Fg, bg: t.field}}
 		if where != "" {
 			segs = append(segs, ckSeg{t: where, fg: pal.FgMute, bg: t.field})
@@ -332,7 +333,7 @@ func spawnBrackets(c *ckCanvas, l ckLook, x, y, w, h int) {
 	}
 }
 
-func spawnStyles(pal overlay.Palette, field color.Color) composer.Styles {
+func spawnStyles(pal chromekit.Palette, field color.Color) composer.Styles {
 	st := composerStyles(pal)
 	st.Field = field
 	st.Sigil = " "
@@ -342,7 +343,7 @@ func spawnStyles(pal overlay.Palette, field color.Color) composer.Styles {
 func (m *OS) spawnLabel(c *ckCanvas, l ckLook, s *spawnSheet, f spawnField, x, y int, text string) {
 	ink := l.pal.FgDim
 	if s.field == f {
-		ink = overlay.ReadableAt(l.pal.AccentBright, l.pal.Surface, overlay.MarkFloor)
+		ink = chromekit.ReadableAt(l.pal.AccentBright, l.pal.Surface, chromekit.MarkFloor)
 	}
 	c.text(x, y, 0, ckSeg{t: text, fg: ink, attrs: ckBold})
 }
@@ -393,7 +394,7 @@ func (m *OS) drawSpawnFields(c *ckCanvas, l ckLook, t spawnTone, p spawnLayout, 
 		case i == s.agent:
 			seg = ckSeg{t: " " + a.cmd + " ", fg: pal.PillFg, bg: pal.Accent, attrs: ckBold}
 		case s.read && a.seen == 0 && !a.installed:
-			seg.fg = overlay.ReadableAt(pal.FgMute, pal.Card, overlay.MarkFloor)
+			seg.fg = chromekit.ReadableAt(pal.FgMute, pal.Card, chromekit.MarkFloor)
 		}
 		x0 := sx
 		sx = c.text(sx, y+1, limit, seg)
@@ -438,7 +439,7 @@ func (m *OS) drawSpawnFields(c *ckCanvas, l ckLook, t spawnTone, p spawnLayout, 
 		m.spawnLabel(c, l, s, f, px, y, label)
 		v := s.choice(f)
 		if f == spPermission && launch.RiskyPermission(v) {
-			c.text(px+len(label)+2, y, x+w, ckSeg{t: "approvals off", fg: overlay.ReadableAt(pal.Warning, t.sheet, overlay.MarkFloor), attrs: ckBold})
+			c.text(px+len(label)+2, y, x+w, ckSeg{t: "approvals off", fg: chromekit.ReadableAt(pal.Warning, t.sheet, chromekit.MarkFloor), attrs: ckBold})
 		}
 		shown := v
 		if shown == "" {
@@ -449,7 +450,7 @@ func (m *OS) drawSpawnFields(c *ckCanvas, l ckLook, t spawnTone, p spawnLayout, 
 		s.at[f], s.atX[f] = y+1, px
 		px = c.text(px, y+1, x+w, seg)
 		if s.field == f {
-			c.mark(pal, x0, y+1, px-x0, 1, overlay.RowState{Cursor: true, Focused: true})
+			c.mark(pal, x0, y+1, px-x0, 1, chromekit.RowState{Cursor: true, Focused: true})
 		}
 		hit(x0, y, px, y+1, "field:"+strconv.Itoa(int(f)))
 		hit(x0, y+1, px, y+2, "list:"+strconv.Itoa(int(f)))
@@ -542,7 +543,7 @@ func (m *OS) spawnInput(c *ckCanvas, l ckLook, t spawnTone, s *spawnSheet, f spa
 		}
 		c.text(x+2, y, x+w-sw, ckSeg{t: shown, fg: ink})
 	}
-	if pal.Depth == overlay.Depth16 {
+	if pal.Depth == chromekit.Depth16 {
 		spawnBrackets(c, l, x, y, w, 1)
 	}
 	if live {
@@ -578,10 +579,10 @@ func (m *OS) drawSpawnMachines(c *ckCanvas, l ckLook, t spawnTone, p spawnLayout
 				c.text(x, y+r, 0, ckSeg{t: l.g(ckGlyphBar), fg: pal.Accent})
 			}
 		}
-		quiet := overlay.ReadableAt(pal.FgMute, ground, overlay.MarkFloor)
+		quiet := chromekit.ReadableAt(pal.FgMute, ground, chromekit.MarkFloor)
 		mark, mk, ink := l.g(ckGlyphIdle), quiet, pal.Fg
 		if picked {
-			mark, mk = l.g(ckGlyphPicked), overlay.ReadableAt(pal.AccentBright, ground, overlay.MarkFloor)
+			mark, mk = l.g(ckGlyphPicked), chromekit.ReadableAt(pal.AccentBright, ground, chromekit.MarkFloor)
 		}
 		if !mc.up {
 			ink = quiet
@@ -593,9 +594,9 @@ func (m *OS) drawSpawnMachines(c *ckCanvas, l ckLook, t spawnTone, p spawnLayout
 			if picked && warn {
 				missing = why
 			}
-			pickInk := overlay.ReadableAt(pal.FgDim, ground, overlay.ContrastFloor)
+			pickInk := chromekit.ReadableAt(pal.FgDim, ground, chromekit.ContrastFloor)
 			if warn {
-				pickInk = overlay.ReadableAt(pal.Warning, ground, overlay.MarkFloor)
+				pickInk = chromekit.ReadableAt(pal.Warning, ground, chromekit.MarkFloor)
 			}
 			if p.twoLine {
 				c.textR(right-2, y, ckSeg{t: pick, fg: pickInk})
@@ -624,7 +625,7 @@ func (m *OS) drawSpawnMachines(c *ckCanvas, l ckLook, t spawnTone, p spawnLayout
 				bar = pal.Warning
 			}
 			empty := l.g(ckGlyphUnload)
-			if pal.Depth == overlay.Depth16 && !l.ascii {
+			if pal.Depth == chromekit.Depth16 && !l.ascii {
 				empty = "·"
 			}
 			load = []ckSeg{{t: strings.Repeat(l.g(ckGlyphLoad), n), fg: bar}, {t: strings.Repeat(empty, 10-n), fg: l.edgePanel},
@@ -647,9 +648,9 @@ func (m *OS) drawSpawnMachines(c *ckCanvas, l ckLook, t spawnTone, p spawnLayout
 			end := right - 2
 			if agent != "" && mc.up {
 				words, ok := spawnReadyWords(mc, s.agents[s.agent].id, agent)
-				ink := overlay.ReadableAt(pal.FgDim, ground, overlay.ContrastFloor)
+				ink := chromekit.ReadableAt(pal.FgDim, ground, chromekit.ContrastFloor)
 				if !ok {
-					ink = overlay.ReadableAt(pal.Warning, ground, overlay.MarkFloor)
+					ink = chromekit.ReadableAt(pal.Warning, ground, chromekit.MarkFloor)
 					if picked {
 						missing = words
 					}
@@ -703,9 +704,9 @@ func (c *ckCanvas) dim(l ckLook, cache map[color.Color]color.Color) {
 		if out, ok := cache[col]; ok {
 			return out
 		}
-		out := overlay.MixColors(col, l.canvas, 0.6)
-		if pal.Depth == overlay.Depth256 {
-			out = overlay.To256(out)
+		out := chromekit.MixColors(col, l.canvas, 0.6)
+		if pal.Depth == chromekit.Depth256 {
+			out = chromekit.To256(out)
 		} else {
 			out = ckFlat(out)
 		}
@@ -716,7 +717,7 @@ func (c *ckCanvas) dim(l ckLook, cache map[color.Color]color.Color) {
 		line := c.buf.Lines[y]
 		for x := range line {
 			cell := &line[x]
-			if pal.Depth == overlay.Depth16 {
+			if pal.Depth == chromekit.Depth16 {
 				cell.Style.Bg = nil
 				cell.Style.Attrs = cell.Style.Attrs&^uv.AttrReverse | uv.AttrFaint
 				continue

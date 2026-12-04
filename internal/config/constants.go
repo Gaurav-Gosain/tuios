@@ -11,8 +11,8 @@ import (
 	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/lrstanley/go-nf/glyphs/fa"
 	"github.com/lrstanley/go-nf/glyphs/ple"
@@ -1307,7 +1307,7 @@ func (s *Settings) glyphSetBorder() lipgloss.Border {
 		return b
 	}
 	pick := func(dst *string, src string) {
-		if src != "" && (!s.UseASCIIOnly || overlay.IsASCII(src)) {
+		if src != "" && (!s.UseASCIIOnly || chromekit.IsASCII(src)) {
 			*dst = src
 		}
 	}

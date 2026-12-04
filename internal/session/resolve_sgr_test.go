@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 )
 
 func mochaPalette() [16]color.Color {
@@ -17,7 +17,7 @@ func mochaPalette() [16]color.Color {
 	}
 	var pal [16]color.Color
 	for i, h := range hex {
-		c, ok := overlay.ParseHex(h)
+		c, ok := chromekit.ParseHex(h)
 		if !ok {
 			panic("bad test palette: " + h)
 		}

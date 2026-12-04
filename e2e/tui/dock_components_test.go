@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
@@ -371,8 +371,8 @@ fg      = "accent"
 	if lc.Bg != light {
 		t.Errorf("styled custom cell has bg %+v, want %+v", lc.Bg, light)
 	}
-	if ratio := overlay.ContrastRatio(tuiColor(lc.Fg), tuiColor(lc.Bg)); ratio < overlay.ContrastFloor {
-		t.Errorf("a cell with a custom bg and no fg has ink %+v on %+v, %.2f:1, under the %.1f:1 floor", lc.Fg, lc.Bg, ratio, overlay.ContrastFloor)
+	if ratio := chromekit.ContrastRatio(tuiColor(lc.Fg), tuiColor(lc.Bg)); ratio < chromekit.ContrastFloor {
+		t.Errorf("a cell with a custom bg and no fg has ink %+v on %+v, %.2f:1, under the %.1f:1 floor", lc.Fg, lc.Bg, ratio, chromekit.ContrastFloor)
 	}
 	if c := s.Cell(lx+len("LIGHTCELL")+1, ly); c.Content != ")" || c.Fg != light {
 		t.Errorf("styled custom cell's cap is %q in %+v, want \")\" in %+v", c.Content, c.Fg, light)

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/charmbracelet/colorprofile"
@@ -98,7 +99,7 @@ func TestAccentHintsArePressable(t *testing.T) {
 		t.Error("the apply hint left the picker open")
 	}
 	if got, _ := m.WindowAccent(id); got.RGB() != want {
-		t.Errorf("the apply hint stored %s, want %s", got.Hex(), overlay.Hex(want))
+		t.Errorf("the apply hint stored %s, want %s", got.Hex(), chromekit.Hex(want))
 	}
 
 	m = accentTestOS(t, 120, 30)
@@ -157,10 +158,10 @@ func TestAccentPickerStaysCoherentOnALesserTerminal(t *testing.T) {
 				m.OpenAccentPicker("aaaaaaaa1111")
 				m.AccentPickerSetSlider(accentChanR, 137)
 
-				overlay.SetASCII(ascii)
+				chromekit.SetASCII(ascii)
 				SetAccentColorProfile(prof)
 				lines, geo := accentFrame(t, m)
-				overlay.SetASCII(false)
+				chromekit.SetASCII(false)
 
 				name := prof.String()
 				for i, l := range lines {
@@ -170,7 +171,7 @@ func TestAccentPickerStaysCoherentOnALesserTerminal(t *testing.T) {
 					}
 				}
 				text := strings.Join(lines, "\n")
-				if !strings.Contains(text, overlay.Hex(m.AccentPicker.Cur)) {
+				if !strings.Contains(text, chromekit.Hex(m.AccentPicker.Cur)) {
 					t.Errorf("%s ascii=%v w=%d: the frame lost the hex:\n%s", name, ascii, w, text)
 				}
 				if m.accentSlidersShown() && !strings.Contains(text, "137") {
@@ -216,12 +217,12 @@ func TestAccentHarmonyKeepsTheHeldSaturationAndLightness(t *testing.T) {
 
 	before := make([]string, count)
 	for i := range count {
-		before[i] = overlay.Hex(m.AccentPicker.harmonyColor(i, count))
+		before[i] = chromekit.Hex(m.AccentPicker.harmonyColor(i, count))
 	}
 	for i := range count {
 		m.AccentPickerHarmonyAt(i)
 		for j := range count {
-			if got := overlay.Hex(m.AccentPicker.harmonyColor(j, count)); got != before[j] {
+			if got := chromekit.Hex(m.AccentPicker.harmonyColor(j, count)); got != before[j] {
 				t.Fatalf("landing on chip %d moved chip %d from %s to %s", i, j, before[j], got)
 			}
 		}

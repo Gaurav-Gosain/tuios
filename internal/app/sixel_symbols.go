@@ -8,7 +8,7 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/charmbracelet/colorprofile"
@@ -237,10 +237,10 @@ func symbolColors() (mosaic.Colors, bool) {
 	case colorprofile.ASCII, colorprofile.NoTTY:
 		return mosaic.TrueColor, false
 	}
-	switch overlay.CurrentDepth() {
-	case overlay.Depth256:
+	switch chromekit.CurrentDepth() {
+	case chromekit.Depth256:
 		return mosaic.XTerm256, true
-	case overlay.Depth16:
+	case chromekit.Depth16:
 		return mosaic.ANSI16, true
 	}
 	return mosaic.TrueColor, true

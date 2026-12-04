@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"tuios.dev/shot"
 )
 
@@ -31,7 +31,7 @@ func paletteFromParams(hex []string) ([16]color.Color, *verbError) {
 	}
 	var pal [16]color.Color
 	for i, h := range hex {
-		c, ok := overlay.ParseHex(h)
+		c, ok := chromekit.ParseHex(h)
 		if !ok {
 			return [16]color.Color{}, newVerbError(ErrVerbInvalidParams, "palette["+strconv.Itoa(i)+"] is not a hex colour: "+h)
 		}

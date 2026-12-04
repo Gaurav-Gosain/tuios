@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -567,7 +568,7 @@ func (m *OS) inboxPlanBody(width int) []string {
 		return pv.body
 	}
 	bar := "│ "
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		bar = "| "
 	}
 	inner := max(width-4, 8)
@@ -722,9 +723,9 @@ func (m *OS) inboxDetailExtra(it session.AttentionItem) (detail func(width int) 
 			st := overlay.Style(bg)
 			var lines []string
 			for _, l := range wrapPlain(printableTitle(it.Summary), max(width-4, 8)) {
-				lines = append(lines, overlay.Fill(st.Foreground(pal.Fg).Render("  "+l), width, bg))
+				lines = append(lines, chromekit.Fill(st.Foreground(pal.Fg).Render("  "+l), width, bg))
 			}
-			lines = append(lines, overlay.Fill(st.Foreground(overlay.Readable(pal.FgDim, bg)).Render("  Reason:"), width, bg))
+			lines = append(lines, chromekit.Fill(st.Foreground(chromekit.Readable(pal.FgDim, bg)).Render("  Reason:"), width, bg))
 			for _, l := range r.ed.Render(max(width-2, 8), composerStyles(pal), bg) {
 				lines = append(lines, st.Render("  ")+l)
 			}

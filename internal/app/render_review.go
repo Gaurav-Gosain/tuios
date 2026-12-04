@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/diffview"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
@@ -63,7 +64,7 @@ func reviewPaint(segs []reviewSeg, width int, bg color.Color) string {
 		}
 		w := ansi.StringWidth(sg.text)
 		if used+w > width {
-			ell := overlay.Ellipsis()
+			ell := chromekit.Ellipsis()
 			room := width - used
 			text := ansi.Truncate(sg.text, room, ell)
 			if ansi.StringWidth(ell) >= room {
@@ -116,7 +117,7 @@ func reviewInk(text string, fg, bg color.Color) string {
 
 func reviewText(s string) string {
 	s = strings.ReplaceAll(s, "\t", "    ")
-	ascii := overlay.UseASCII()
+	ascii := chromekit.UseASCII()
 	var b strings.Builder
 	b.Grow(len(s))
 	for _, r := range s {
@@ -128,7 +129,7 @@ func reviewText(s string) string {
 }
 
 func reviewBar() string {
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		return ">"
 	}
 	return "▌"
@@ -426,7 +427,7 @@ func reviewPlace(f *review.File, n review.Note) (hunk, line int) {
 func reviewFrame(w, h int, title string, body []string, border, bg color.Color) string {
 	tl, tr, bl, br, hz, vt := "╭", "╮", "╰", "╯", "─", "│"
 	lj, rj := "├", "┤"
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		tl, tr, bl, br, hz, vt = "+", "+", "+", "+", "-", "|"
 		lj, rj = "+", "+"
 	}
@@ -458,7 +459,7 @@ func reviewFrame(w, h int, title string, body []string, border, bg color.Color) 
 	return strings.Join(lines, "\n")
 }
 
-func reviewHintParts(hints []overlay.Hint, pal overlay.Palette) []string {
+func reviewHintParts(hints []overlay.Hint, pal chromekit.Palette) []string {
 	key := lipgloss.NewStyle().Foreground(pal.AccentBright).Background(pal.Surface).Bold(true)
 	label := lipgloss.NewStyle().Foreground(pal.FgDim).Background(pal.Surface)
 	parts := make([]string, 0, len(hints))
@@ -472,11 +473,11 @@ func reviewHintParts(hints []overlay.Hint, pal overlay.Palette) []string {
 	return parts
 }
 
-func reviewHintStrip(hints []overlay.Hint, pal overlay.Palette) string {
+func reviewHintStrip(hints []overlay.Hint, pal chromekit.Palette) string {
 	return strings.Join(reviewHintParts(hints, pal), reviewSpaces(2, pal.Surface))
 }
 
-func reviewHintsSpans(hints []overlay.Hint, width int, pal overlay.Palette) (string, []reviewHintSpan) {
+func reviewHintsSpans(hints []overlay.Hint, width int, pal chromekit.Palette) (string, []reviewHintSpan) {
 	if len(hints) == 0 {
 		return reviewSpaces(width, pal.Surface), nil
 	}
@@ -508,20 +509,20 @@ func reviewHintsSpans(hints []overlay.Hint, width int, pal overlay.Palette) (str
 }
 
 func reviewFoldOpen() string {
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		return "v"
 	}
 	return "▾"
 }
 
 func reviewFoldShut() string {
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		return ">"
 	}
 	return "▸"
 }
 
-func (m *OS) reviewFooterHints(hints []overlay.Hint, width int, pal overlay.Palette) string {
+func (m *OS) reviewFooterHints(hints []overlay.Hint, width int, pal chromekit.Palette) string {
 	s, spans := reviewHintsSpans(hints, width, pal)
 	m.reviewRecordHints(spans, 1)
 	return s
@@ -571,7 +572,7 @@ func (m *OS) renderReview() string {
 	return reviewFrame(w, h, "", body, pal.Accent, pal.Surface)
 }
 
-func (m *OS) reviewStatusRule(width int, pal overlay.Palette) string {
+func (m *OS) reviewStatusRule(width int, pal chromekit.Palette) string {
 	for i := len(m.Notifications) - 1; i >= 0 && m.review.statusID != ""; i-- {
 		last := m.Notifications[i]
 		if last.ID == m.review.statusID && !last.StartTime.Before(m.review.openedAt) && last.Message != "" {
@@ -592,20 +593,20 @@ func (m *OS) reviewStatusRule(width int, pal overlay.Palette) string {
 }
 
 func hzGlyph() string {
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		return "-"
 	}
 	return "─"
 }
 
 func vtGlyph() string {
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		return "|"
 	}
 	return "│"
 }
 
-func (m *OS) reviewHeader(pal overlay.Palette) []reviewSeg {
+func (m *OS) reviewHeader(pal chromekit.Palette) []reviewSeg {
 	r := &m.review
 	d := r.diff
 	name, pane := r.who, ""
@@ -676,7 +677,7 @@ func (m *OS) reviewHeader(pal overlay.Palette) []reviewSeg {
 	return append(segs, m.reviewWhoWords(at, pal)...)
 }
 
-func (m *OS) reviewListLines(width, paneH int, pal overlay.Palette) []string {
+func (m *OS) reviewListLines(width, paneH int, pal chromekit.Palette) []string {
 	r := &m.review
 	out := make([]string, paneH)
 	if r.file != r.listShown {
@@ -701,19 +702,19 @@ func (m *OS) reviewListLines(width, paneH int, pal overlay.Palette) []string {
 			status = e.file.Status
 		}
 		counts := reviewFileCounts(*r, e)
-		st := overlay.RowState{Cursor: idx == r.file, Focused: r.listFocus}
+		st := chromekit.RowState{Cursor: idx == r.file, Focused: r.listFocus}
 		mark, markFg := " ", pal.AccentBright
 		bg := pal.Ground(st, pal.Surface)
 		fg := pal.FgDim
 		if st.Cursor {
 			fg = pal.Fg
 			if st.Focused {
-				mark = overlay.SigilMark()
+				mark = chromekit.SigilMark()
 			}
 		}
 		if o := reviewFileOrigin(e.file); mark == " " && o > 0 {
 			mark, markFg = "●", r.reviewAuthorInk(o, pal)
-			if overlay.UseASCII() {
+			if chromekit.UseASCII() {
 				mark = "*"
 			}
 		}
@@ -746,7 +747,7 @@ func reviewListPath(path string, pathW, back int) string {
 	if w <= pathW {
 		return path
 	}
-	ell := overlay.Ellipsis()
+	ell := chromekit.Ellipsis()
 	ellW := ansi.StringWidth(ell)
 	start := max(w-pathW-back, 0)
 	end := start + pathW
@@ -765,7 +766,7 @@ func reviewListPath(path string, pathW, back int) string {
 	return head + ansi.Cut(path, start, end) + tail
 }
 
-func reviewStatusColor(status string, pal overlay.Palette) color.Color {
+func reviewStatusColor(status string, pal chromekit.Palette) color.Color {
 	switch status {
 	case review.StatusAdded, review.StatusUntracked:
 		return pal.Success
@@ -846,7 +847,7 @@ func (m *OS) reviewDiffLines(width, paneH int, look *reviewLook) []string {
 			continue
 		}
 		sel := idx == r.cursor || (selNote >= 0 && rows[idx].kind == reviewRowNote && rows[idx].note == selNote)
-		out[i] = d.row(rows[idx], overlay.RowState{Cursor: sel, Focused: !r.listFocus})
+		out[i] = d.row(rows[idx], chromekit.RowState{Cursor: sel, Focused: !r.listFocus})
 		if rows[idx].kind == reviewRowEditor {
 			r.editorAt = i + 1
 		}
@@ -863,37 +864,37 @@ type reviewDraw struct {
 	split bool
 }
 
-func (d reviewDraw) row(row reviewRow, st overlay.RowState) string {
+func (d reviewDraw) row(row reviewRow, st chromekit.RowState) string {
 	if row.kind == reviewRowLine {
 		return d.rowBody(row, st)
 	}
 	return d.look.pal.Mark(d.rowBody(row, st), st)
 }
 
-func reviewCursorTint(bg color.Color, pal overlay.Palette, st overlay.RowState) color.Color {
-	if pal.Depth == overlay.Depth16 {
+func reviewCursorTint(bg color.Color, pal chromekit.Palette, st chromekit.RowState) color.Color {
+	if pal.Depth == chromekit.Depth16 {
 		return bg
 	}
 	t := 0.24
 	if !st.Focused {
 		t = 0.12
 	}
-	return overlay.Shown(overlay.MixColors(bg, pal.Accent, t))
+	return chromekit.Shown(chromekit.MixColors(bg, pal.Accent, t))
 }
 
-func (d reviewDraw) rowBody(row reviewRow, st overlay.RowState) string {
+func (d reviewDraw) rowBody(row reviewRow, st chromekit.RowState) string {
 	pal, dv := d.look.pal, d.look.dv
 	cursor := st.Cursor
 	mark, markInk := " ", pal.AccentBright
 	if cursor && st.Focused && (row.kind != reviewRowNote || row.first) {
-		mark = overlay.SigilMark()
+		mark = chromekit.SigilMark()
 	} else if row.kind == reviewRowLine && d.file != nil {
 		if ln := d.file.Hunks[row.hunk].Lines[row.line]; ln.Op != "context" && ln.Origin > 0 {
 			mark, markInk = reviewAuthorBar(), d.m.review.reviewAuthorInk(ln.Origin, pal)
 		}
 	}
 	markCell := func(bg color.Color) string {
-		return reviewInk(mark, overlay.Readable(markInk, bg), bg)
+		return reviewInk(mark, chromekit.Readable(markInk, bg), bg)
 	}
 	rowBg := func(bg color.Color) color.Color {
 		if cursor {
@@ -924,13 +925,13 @@ func (d reviewDraw) rowBody(row reviewRow, st overlay.RowState) string {
 		var stage reviewSeg
 		switch d.m.review.reviewHunkMark(d.file, row.hunk) {
 		case reviewInIndex:
-			stage = reviewSeg{overlay.Readable(pal.Success, bg), "staged ", true}
+			stage = reviewSeg{chromekit.Readable(pal.Success, bg), "staged ", true}
 		case reviewInIndex | reviewInWork:
-			stage = reviewSeg{overlay.Readable(pal.Warning, bg), "partly staged ", true}
+			stage = reviewSeg{chromekit.Readable(pal.Warning, bg), "partly staged ", true}
 		}
 		var right []reviewSeg
 		if e := d.m.review.currentFile(); e != nil && d.m.review.reviewHunkFresh(e.path, d.file.Hunks[row.hunk]) {
-			right = append(right, reviewSeg{overlay.Readable(pal.AccentBright, bg), "  new", true})
+			right = append(right, reviewSeg{chromekit.Readable(pal.AccentBright, bg), "  new", true})
 		}
 		chipAt, chipW := 0, 0
 		if chip := d.m.review.reviewHunkChip(d.file.Hunks[row.hunk], pal, bg, time.Now()); chip != nil {
@@ -967,14 +968,14 @@ func (d reviewDraw) rowBody(row reviewRow, st overlay.RowState) string {
 			delete(f.chips, row.hunk)
 		}
 		line := reviewPaint([]reviewSeg{
-			{overlay.Readable(pal.FgDim, bg), " " + fold, folded},
-			{overlay.Readable(pal.Info, bg), " " + head, false},
-			{overlay.Readable(pal.FgDim, bg), ctx, false},
+			{chromekit.Readable(pal.FgDim, bg), " " + fold, folded},
+			{chromekit.Readable(pal.Info, bg), " " + head, false},
+			{chromekit.Readable(pal.FgDim, bg), ctx, false},
 		}, left, bg)
 		if rightW > 0 {
 			for i := range right {
 				if right[i].fg == nil {
-					right[i].fg = overlay.Readable(pal.FgDim, bg)
+					right[i].fg = chromekit.Readable(pal.FgDim, bg)
 				}
 			}
 			line += reviewPaint(right, rest-left, bg)
@@ -1005,7 +1006,7 @@ func (d reviewDraw) rowBody(row reviewRow, st overlay.RowState) string {
 			if n.Outdated {
 				fg = pal.FgDim
 			}
-			fg = overlay.Readable(fg, bg)
+			fg = chromekit.Readable(fg, bg)
 			return lead + reviewPaint([]reviewSeg{{fg, reviewBar() + " ", false}, {fg, row.text, false}}, room, bg)
 		}
 		ed := d.m.review.editor
@@ -1022,7 +1023,7 @@ func (d reviewDraw) rowBody(row reviewRow, st overlay.RowState) string {
 		if ansi.StringWidth(draft) > space && space > 0 {
 			draft = ansi.TruncateLeft(draft, ansi.StringWidth(draft)-space, "")
 		}
-		return lead + reviewPaint(append(segs, reviewSeg{overlay.Readable(pal.Fg, bg), draft + "_", false}), room, bg)
+		return lead + reviewPaint(append(segs, reviewSeg{chromekit.Readable(pal.Fg, bg), draft + "_", false}), room, bg)
 	}
 	return reviewSpaces(d.width, pal.Surface)
 }
@@ -1073,7 +1074,7 @@ func (d reviewDraw) scrolled(h, l int) bool {
 	return strings.TrimSpace(ansi.Truncate(text, x, "")) != ""
 }
 
-func (d reviewDraw) unifiedLine(row reviewRow, st overlay.RowState, markCell func(color.Color) string) string {
+func (d reviewDraw) unifiedLine(row reviewRow, st chromekit.RowState, markCell func(color.Color) string) string {
 	dv, pal := d.look.dv, d.look.pal
 	cursor := st.Cursor
 	ln := d.file.Hunks[row.hunk].Lines[row.line]
@@ -1082,13 +1083,13 @@ func (d reviewDraw) unifiedLine(row reviewRow, st overlay.RowState, markCell fun
 	codeW := d.width - 1 - 2*gw - diffview.SignWidth
 	lead, oldNum, newNum := markCell(dv.GutterBg(shown, cursor)), dv.Gutter(ln.Old, gw, shown, cursor), dv.Gutter(ln.New, gw, shown, cursor)
 	sign, code := dv.Sign(kind, cursor, d.scrolled(row.hunk, row.line)), d.code(row.hunk, row.line, shown, cursor, codeW)
-	if pal.Depth == overlay.Depth16 {
+	if pal.Depth == chromekit.Depth16 {
 		return pal.Mark(lead+oldNum+newNum, st) + sign + code
 	}
 	return lead + oldNum + newNum + sign + code
 }
 
-func (d reviewDraw) splitLine(row reviewRow, st overlay.RowState, markCell func(color.Color) string) string {
+func (d reviewDraw) splitLine(row reviewRow, st chromekit.RowState, markCell func(color.Color) string) string {
 	dv, pal := d.look.dv, d.look.pal
 	cursor := st.Cursor
 	lines := d.file.Hunks[row.hunk].Lines
@@ -1115,7 +1116,7 @@ func (d reviewDraw) splitLine(row reviewRow, st overlay.RowState, markCell func(
 			gutter = dv.Gutter(num(ln), gw, shown, cursor)
 			sign, code = dv.Sign(kind, cursor, d.scrolled(row.hunk, l)), d.code(row.hunk, l, shown, cursor, w)
 		}
-		if pal.Depth == overlay.Depth16 {
+		if pal.Depth == chromekit.Depth16 {
 			return pal.Mark(lead+gutter, st) + sign + code
 		}
 		return lead + gutter + sign + code
@@ -1124,12 +1125,12 @@ func (d reviewDraw) splitLine(row reviewRow, st overlay.RowState, markCell func(
 	if left >= 0 {
 		first = d.shownKind(lines[left])
 	}
-	rule := reviewInk(vtGlyph(), overlay.Structure(pal.Surface), pal.Surface)
+	rule := reviewInk(vtGlyph(), chromekit.Structure(pal.Surface), pal.Surface)
 	return side(markCell(dv.GutterBg(first, cursor)), left, func(ln review.Line) int { return ln.Old }, leftW) + rule +
 		side("", right, func(ln review.Line) int { return ln.New }, avail-leftW)
 }
 
-func (m *OS) reviewFooter(width int, pal overlay.Palette) string {
+func (m *OS) reviewFooter(width int, pal chromekit.Palette) string {
 	r := &m.review
 	if ed := r.editor; ed != nil {
 		switch ed.kind {
@@ -1154,7 +1155,7 @@ func (m *OS) reviewFooter(width int, pal overlay.Palette) string {
 	return m.reviewFooterHints(m.reviewKeyHints(), width, pal)
 }
 
-func (m *OS) reviewPromptLine(label, draft string, hints []overlay.Hint, width int, pal overlay.Palette) string {
+func (m *OS) reviewPromptLine(label, draft string, hints []overlay.Hint, width int, pal chromekit.Palette) string {
 	keys := reviewHintStrip(hints, pal)
 	at := width - ansi.StringWidth(keys) - 1
 	spans := make([]reviewHintSpan, 0, len(hints))
@@ -1173,7 +1174,7 @@ func (m *OS) reviewPromptLine(label, draft string, hints []overlay.Hint, width i
 	return line + keys + reviewSpaces(1, pal.Surface)
 }
 
-func (m *OS) reviewAskLine(question string, hints []overlay.Hint, width int, pal overlay.Palette) string {
+func (m *OS) reviewAskLine(question string, hints []overlay.Hint, width int, pal chromekit.Palette) string {
 	keys := reviewHintStrip(hints, pal)
 	at := width - ansi.StringWidth(keys) - 1
 	spans := make([]reviewHintSpan, 0, len(hints))

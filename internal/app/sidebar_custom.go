@@ -6,6 +6,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/dockengine"
 
 	tea "charm.land/bubbletea/v2"
@@ -80,12 +81,12 @@ func (m *OS) railCustomRows() []string {
 	return strings.Split(text, "\n")
 }
 
-func (m *OS) sidebarCustomRow(text string, cw int, pal overlay.Palette, st sidebarRowState) string {
+func (m *OS) sidebarCustomRow(text string, cw int, pal chromekit.Palette, st sidebarRowState) string {
 	rowBg := sidebarRowBg(st, pal)
 	text = strings.TrimRight(text, " ")
 	var body string
 	if strings.Contains(text, "\x1b]8;") {
-		body = ansi.Truncate(text, max(cw-1, 0), overlay.Ellipsis())
+		body = ansi.Truncate(text, max(cw-1, 0), chromekit.Ellipsis())
 	} else {
 		body = overlay.Truncate(text, max(cw-1, 0))
 	}

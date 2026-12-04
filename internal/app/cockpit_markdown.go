@@ -10,9 +10,9 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/diffview"
 	"github.com/Gaurav-Gosain/tuios/internal/markdown"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 )
 
@@ -66,7 +66,7 @@ func (md *ckMD) layout(text string, width int, opt markdown.Options) []ckLine {
 	blocks, cut := markdown.ParseWith(strings.TrimSpace(text), opt)
 	md.blocks(blocks, nil, nil, width, l.pal.Fg, 0, false)
 	if cut {
-		md.lines = append(md.lines, ckLine{segs: []ckSeg{{t: overlay.Ellipsis() + " the rest is not shown", fg: l.pal.FgMute}}})
+		md.lines = append(md.lines, ckLine{segs: []ckSeg{{t: chromekit.Ellipsis() + " the rest is not shown", fg: l.pal.FgMute}}})
 	}
 	return md.lines
 }
@@ -83,7 +83,7 @@ func (md *ckMD) blocks(bs []markdown.Block, first, rest []ckSeg, width int, ink 
 	}
 }
 
-func ckAlert(pal overlay.Palette, kind string) (string, color.Color) {
+func ckAlert(pal chromekit.Palette, kind string) (string, color.Color) {
 	switch kind {
 	case "TIP":
 		return "Tip", pal.Success
@@ -235,7 +235,7 @@ func (md *ckMD) runs(rs []markdown.Run, ink color.Color, attrs uint8) []ckSeg {
 		}
 		if r.Style&markdown.CodeSpan != 0 {
 			s.fg = pal.AccentBright
-			if pal.Depth != overlay.Depth16 {
+			if pal.Depth != chromekit.Depth16 {
 				s.bg = l.panel
 			}
 		}
@@ -826,7 +826,7 @@ func ckAlignSegs(segs []ckSeg, w int, align markdown.Align) []ckSeg {
 			out = append(out, s)
 			break
 		}
-		return append(out, ckSeg{t: overlay.Ellipsis()})
+		return append(out, ckSeg{t: chromekit.Ellipsis()})
 	}
 	pad := w - have
 	lead := 0

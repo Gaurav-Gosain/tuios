@@ -9,6 +9,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/hostsetup"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/textedit"
@@ -20,7 +21,7 @@ var msStepNames = []string{"Pick", "Test", "Set up tuios", "Both ways", "Done"}
 type msPainter struct {
 	c          *ckCanvas
 	l          ckLook
-	pal        overlay.Palette
+	pal        chromekit.Palette
 	t          spawnTone
 	s          *machineSheet
 	x, w, y    int
@@ -54,7 +55,7 @@ func (m *OS) renderMachineSheet() (string, overlay.Geometry) {
 		p.doneView()
 	}
 	p.c.fill(0, p.bottom-1, w0, h0-p.bottom+1, t.sheet)
-	if l.pal.Depth == overlay.Depth16 {
+	if l.pal.Depth == chromekit.Depth16 {
 		spawnFrame(p.c, l, 0, 0, w0, h0)
 	}
 	p.footer()
@@ -148,7 +149,7 @@ func (p *msPainter) footer() {
 		if i == 0 {
 			st = ckSeg{t: st.t, fg: pal.PillFg, bg: pal.Accent, attrs: ckBold}
 		}
-		if pal.Depth == overlay.Depth16 {
+		if pal.Depth == chromekit.Depth16 {
 			st = ckSeg{t: "[" + label + "]", fg: pal.Fg, attrs: st.attrs}
 		}
 		r = p.c.textR(r, fy, st) - 2
@@ -167,7 +168,7 @@ func (p *msPainter) field(y int, label string, l *textedit.Line, placeholder str
 	pal, w := p.pal, min(p.w, 72)
 	p.put(p.x, y, pal.FgDim, true, label)
 	p.c.fill(p.x, y+1, w, 1, p.t.field)
-	if pal.Depth == overlay.Depth16 {
+	if pal.Depth == chromekit.Depth16 {
 		spawnBrackets(p.c, p.l, p.x, y+1, w, 1)
 	}
 	text := l.String()
@@ -194,7 +195,7 @@ func (p *msPainter) field(y int, label string, l *textedit.Line, placeholder str
 
 func (p *msPainter) row(y int, cur bool) int {
 	if cur {
-		st := overlay.RowState{Cursor: true, Focused: true}
+		st := chromekit.RowState{Cursor: true, Focused: true}
 		p.c.fill(p.x, y, p.w, 1, p.pal.Ground(st, p.t.pick))
 		p.c.mark(p.pal, p.x, y, p.w, 1, st)
 		p.put(p.x, y, p.pal.Accent, false, p.l.g(ckGlyphBar))

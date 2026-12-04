@@ -15,12 +15,12 @@ import (
 	"runtime"
 
 	"github.com/Gaurav-Gosain/tuios/internal/app"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/herdrplugin"
 	"github.com/Gaurav-Gosain/tuios/internal/hostsync"
 	"github.com/Gaurav-Gosain/tuios/internal/input"
 	"github.com/Gaurav-Gosain/tuios/internal/mermaid"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/release"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/sketchplugin"
@@ -51,7 +51,7 @@ func Setup(o Options) {
 	app.SetInputHandler(input.HandleInput)
 }
 
-func drawMermaidPicture(src string, cols, rows, cellW, cellH int, pal overlay.Palette, ansi [16]color.Color, bg color.Color) ([]byte, int, int, error) {
+func drawMermaidPicture(src string, cols, rows, cellW, cellH int, pal chromekit.Palette, ansi [16]color.Color, bg color.Color) ([]byte, int, int, error) {
 	th := mermaid.Theme(pal, ansi, bg, pal.Fg)
 	pic, err := mermaid.Draw(src, th, mermaid.PictureOptions{Cols: cols, Rows: rows, CellW: cellW, CellH: cellH,
 		Plugin: func(src string) (string, float64, float64, error) {

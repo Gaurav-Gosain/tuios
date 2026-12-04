@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
@@ -194,7 +194,7 @@ func TestSidebarSignatureFollowsTheGlyphSet(t *testing.T) {
 	prevASCII, prevStyle := config.Global.UseASCIIOnly, config.Global.BorderStyle
 	t.Cleanup(func() {
 		config.Global.UseASCIIOnly, config.Global.BorderStyle = prevASCII, prevStyle
-		overlay.SetASCII(prevASCII)
+		chromekit.SetASCII(prevASCII)
 	})
 
 	flips := []struct {
@@ -207,7 +207,7 @@ func TestSidebarSignatureFollowsTheGlyphSet(t *testing.T) {
 	for _, f := range flips {
 		t.Run(f.name, func(t *testing.T) {
 			config.Global.UseASCIIOnly, config.Global.BorderStyle = false, "rounded"
-			overlay.SetASCII(false)
+			chromekit.SetASCII(false)
 			m := &OS{
 				Settings:      config.Global,
 				Windows:       []*terminal.Window{{ID: "w1", CustomName: "ALPHA", AgentState: "needs_input"}},
@@ -219,7 +219,7 @@ func TestSidebarSignatureFollowsTheGlyphSet(t *testing.T) {
 			before, sig := sidebarText(t, m), m.sidebarSignature()
 
 			f.flip()
-			overlay.SetASCII(m.Settings.UseASCIIOnly)
+			chromekit.SetASCII(m.Settings.UseASCIIOnly)
 			m.sidebarCache.invalidate()
 			after := sidebarText(t, m)
 

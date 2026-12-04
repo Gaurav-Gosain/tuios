@@ -3,7 +3,7 @@ package config
 import (
 	"sync/atomic"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
@@ -24,7 +24,7 @@ var agentMarkDefaults = map[string]struct{ glyph, ascii string }{
 // the cockpit, draws its own when this is empty; every other surface takes
 // AgentStateMark.
 func SetAgentStateMark(state string, ascii bool) string {
-	if g := theme.Glyphs().StateMark(state); g != "" && (!ascii || overlay.IsASCII(g)) {
+	if g := theme.Glyphs().StateMark(state); g != "" && (!ascii || chromekit.IsASCII(g)) {
 		return g
 	}
 	return ""

@@ -20,8 +20,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/fuzz"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
 // Cadence defaults. Thirty frames a second is what a terminal recording wants;
@@ -128,7 +128,7 @@ func Fits(w, h int) bool { return w >= MinWidth && h >= MinHeight }
 // Observer: the interface would still be satisfied by the embedded state, but
 // the engine's Start would go to the wrong method.
 func (d *Display) Open() {
-	overlay.SetASCII(d.opts.ASCII)
+	chromekit.SetASCII(d.opts.ASCII)
 	d.enter()
 	go d.loop()
 }

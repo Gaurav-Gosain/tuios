@@ -8,8 +8,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 
@@ -419,7 +419,7 @@ type viewMarkCache struct {
 	width int
 }
 
-func viewMarkLabel(key viewMarkKey, pal overlay.Palette) string {
+func viewMarkLabel(key viewMarkKey, pal chromekit.Palette) string {
 	glyphs := [4]string{"←", "→", "↑", "↓"}
 	if key.ascii {
 		glyphs = [4]string{"<", ">", "^", "v"}

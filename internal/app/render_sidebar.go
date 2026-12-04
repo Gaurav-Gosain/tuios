@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -67,8 +68,8 @@ type sidebarRowState struct {
 
 func (st sidebarRowState) lit() bool { return st.Cursor || st.Hover }
 
-func (st sidebarRowState) mark(pal overlay.Palette, row string) string {
-	rs := overlay.RowState{Cursor: st.Cursor, Focused: st.Focused, Hover: st.Hover}
+func (st sidebarRowState) mark(pal chromekit.Palette, row string) string {
+	rs := chromekit.RowState{Cursor: st.Cursor, Focused: st.Focused, Hover: st.Hover}
 	return pal.CursorText(pal.Mark(row, rs), rs, sidebarNameCol()-1)
 }
 
@@ -88,14 +89,14 @@ func (m *OS) railRowState(hover, cursor bool) sidebarRowState {
 	return sidebarRowState{Cursor: cursor, Hover: hover, Focused: m.sidebarRailFocused(), CursorBg: m.Settings.SidebarCursorBackground}
 }
 
-func railCursorBg(v string, pal overlay.Palette) color.Color {
-	if v == "" || pal.Depth == overlay.Depth16 {
+func railCursorBg(v string, pal chromekit.Palette) color.Color {
+	if v == "" || pal.Depth == chromekit.Depth16 {
 		return nil
 	}
 	return theme.ConfigColorOn(v, &pal)
 }
 
-func sidebarRowBg(st sidebarRowState, pal overlay.Palette) color.Color {
+func sidebarRowBg(st sidebarRowState, pal chromekit.Palette) color.Color {
 	switch {
 	case st.Cursor && st.Focused:
 		if c := railCursorBg(st.CursorBg, pal); c != nil {
@@ -108,7 +109,7 @@ func sidebarRowBg(st sidebarRowState, pal overlay.Palette) color.Color {
 	return nil
 }
 
-func sidebarHeaderAdd(kind sidebarRowKind, cw, labelW int, pal overlay.Palette, hoverX int, cursor bool, s *config.Settings, rowBg color.Color) (string, sidebarTokenSpan, bool) {
+func sidebarHeaderAdd(kind sidebarRowKind, cw, labelW int, pal chromekit.Palette, hoverX int, cursor bool, s *config.Settings, rowBg color.Color) (string, sidebarTokenSpan, bool) {
 	gw := lipgloss.Width(sidebarAddGlyph(s))
 	x0 := cw - 1 - gw
 	if x0 < labelW+sidebarHeaderGap {
@@ -165,7 +166,7 @@ func sidebarVariant(w int) int {
 	}
 }
 
-func agentGlyphColor(state string, pal overlay.Palette) color.Color {
+func agentGlyphColor(state string, pal chromekit.Palette) color.Color {
 	switch state {
 	case "working":
 		return pal.Busy
@@ -184,7 +185,7 @@ func agentGlyphColor(state string, pal overlay.Palette) color.Color {
 	}
 }
 
-func sidebarStateColor(state string, doneSeen bool, pal overlay.Palette) color.Color {
+func sidebarStateColor(state string, doneSeen bool, pal chromekit.Palette) color.Color {
 	if state == "done" && doneSeen {
 		return pal.FgMute
 	}
@@ -195,7 +196,7 @@ func sidebarAttention(state string) bool {
 	return state == "needs_input" || state == "errored"
 }
 
-func sidebarSeverityColor(state string, pal overlay.Palette) color.Color {
+func sidebarSeverityColor(state string, pal chromekit.Palette) color.Color {
 	switch state {
 	case "needs_input":
 		return pal.Warning
@@ -206,18 +207,18 @@ func sidebarSeverityColor(state string, pal overlay.Palette) color.Color {
 	}
 }
 
-func sidebarGutter(current bool, state string, bg color.Color, pal overlay.Palette, s *config.Settings) string {
+func sidebarGutter(current bool, state string, bg color.Color, pal chromekit.Palette, s *config.Settings) string {
 	return sidebarGutterTinted(current, state, nil, bg, pal, s)
 }
 
-func railFocusTint(tint color.Color, pal overlay.Palette) color.Color {
+func railFocusTint(tint color.Color, pal chromekit.Palette) color.Color {
 	if tint != nil {
 		return tint
 	}
 	return pal.Accent
 }
 
-func sidebarGutterTinted(current bool, state string, tint, bg color.Color, pal overlay.Palette, s *config.Settings) string {
+func sidebarGutterTinted(current bool, state string, tint, bg color.Color, pal chromekit.Palette, s *config.Settings) string {
 	switch {
 	case current && s.GetRailRowStyle() == config.RailRowMarker:
 		return sidebarStyle(bg, railFocusTint(tint, pal)).Bold(true).Render(s.GetRailMarker())
@@ -230,7 +231,7 @@ func sidebarGutterTinted(current bool, state string, tint, bg color.Color, pal o
 	}
 }
 
-func sidebarGutterNameMarked(state string, bg color.Color, pal overlay.Palette, s *config.Settings) string {
+func sidebarGutterNameMarked(state string, bg color.Color, pal chromekit.Palette, s *config.Settings) string {
 	if sidebarAttention(state) {
 		return sidebarStyle(bg, sidebarSeverityColor(state, pal)).Render(s.GetRailAttentionMark())
 	}
@@ -252,13 +253,13 @@ func railNameMarks(s *config.Settings) bool {
 	return marked
 }
 
-func railCurrentName(text string, tint, bg color.Color, pal overlay.Palette, s *config.Settings) string {
+func railCurrentName(text string, tint, bg color.Color, pal chromekit.Palette, s *config.Settings) string {
 	ink := railFocusTint(tint, pal)
 	if s.GetRailRowStyle() == config.RailRowUnderline {
 		return sidebarStyle(bg, ink).Underline(true).Render(text)
 	}
 	caps := sidebarStyle(bg, ink)
-	fill := lipgloss.NewStyle().Background(ink).Foreground(overlay.ContrastText(ink))
+	fill := lipgloss.NewStyle().Background(ink).Foreground(chromekit.ContrastText(ink))
 	return caps.Render(s.GetWindowPillLeft()) + fill.Render(text) + caps.Render(s.GetWindowPillRight())
 }
 
@@ -387,7 +388,7 @@ func sidebarFit(s string, cw int, bg color.Color) string {
 }
 
 func chromeGlyph(r rune) bool {
-	return config.IsAgentMarkRune(r, overlay.UseASCII())
+	return config.IsAgentMarkRune(r, chromekit.UseASCII())
 }
 
 func printableTitle(s string) string {
@@ -395,7 +396,7 @@ func printableTitle(s string) string {
 }
 
 func printableRunes(s string) string {
-	ascii := overlay.UseASCII()
+	ascii := chromekit.UseASCII()
 	var b strings.Builder
 	b.Grow(len(s))
 	for _, r := range s {
@@ -430,7 +431,7 @@ func printableRune(r rune, ascii bool) bool {
 
 func sidebarNameCol() int { return 1 + agentMarkLead() }
 
-func sidebarGlyph(state string, doneSeen bool, running int, bg color.Color, pal overlay.Palette, s *config.Settings) string {
+func sidebarGlyph(state string, doneSeen bool, running int, bg color.Color, pal chromekit.Palette, s *config.Settings) string {
 	if !s.SidebarShowGlyphs {
 		return sidebarStyle(bg, nil).Render(" ")
 	}
@@ -449,21 +450,21 @@ func sidebarGlyphState(state string, doneSeen bool) string {
 	return state
 }
 
-func sidebarQuietDot(bg color.Color, pal overlay.Palette, s *config.Settings) string {
+func sidebarQuietDot(bg color.Color, pal chromekit.Palette, s *config.Settings) string {
 	if !s.SidebarShowGlyphs {
 		return sidebarStyle(bg, nil).Render(" ")
 	}
 	return sidebarQuietDotTinted(pal.FgMute, bg, pal, s)
 }
 
-func dotTint(tint color.Color, pal overlay.Palette, stated bool) color.Color {
+func dotTint(tint color.Color, pal chromekit.Palette, stated bool) color.Color {
 	if tint == nil || stated {
 		return pal.FgMute
 	}
 	return tint
 }
 
-func sidebarQuietDotTinted(tint, bg color.Color, pal overlay.Palette, s *config.Settings) string {
+func sidebarQuietDotTinted(tint, bg color.Color, pal chromekit.Palette, s *config.Settings) string {
 	if !s.SidebarShowGlyphs {
 		return sidebarStyle(bg, nil).Render(" ")
 	}
@@ -480,7 +481,7 @@ func sidebarHeaderRightRoom(cw, labelW int) int {
 	return max(cw-labelW-sidebarHeaderGap-1, 0)
 }
 
-func sidebarHeaderRowRuled(label, right string, cw int, pal overlay.Palette, s *config.Settings) string {
+func sidebarHeaderRowRuled(label, right string, cw int, pal chromekit.Palette, s *config.Settings) string {
 	headings := s.GetRailHeaderCase() == config.RailHeaderUppercase
 	style := s.GetRailHeaderStyle()
 	section := label
@@ -503,7 +504,7 @@ func sidebarHeaderRowRuled(label, right string, cw int, pal overlay.Palette, s *
 	case config.RailHeaderPill:
 		ground := pal.FgMute
 		caps := sidebarStyle(nil, ground)
-		fill := lipgloss.NewStyle().Background(ground).Foreground(overlay.ContrastText(ground)).Bold(headings)
+		fill := lipgloss.NewStyle().Background(ground).Foreground(chromekit.ContrastText(ground)).Bold(headings)
 		shown = caps.Render(s.GetWindowPillLeft()) + fill.Render(text) + caps.Render(s.GetWindowPillRight())
 	case config.RailHeaderIcon:
 		if icon := s.GetRailSectionIcon(section); icon != "" {
@@ -542,7 +543,7 @@ func sidebarHeaderRowRuled(label, right string, cw int, pal overlay.Palette, s *
 }
 
 func sidebarHeaderCutFront(right string, rw, room int) string {
-	ell := overlay.Ellipsis()
+	ell := chromekit.Ellipsis()
 	ew := lipgloss.Width(ell)
 	if room <= ew {
 		return ""
@@ -636,7 +637,7 @@ func (c sidebarAgentCountInfo) text(form int) string {
 	}
 }
 
-func (c sidebarAgentCountInfo) render(form int, hover bool, pal overlay.Palette) string {
+func (c sidebarAgentCountInfo) render(form int, hover bool, pal chromekit.Palette) string {
 	if hover {
 		return sidebarStyle(nil, pal.Fg).Render(c.text(form))
 	}
@@ -658,7 +659,7 @@ func sidebarAttentionCounts(state string, doneSeen bool) (blocked, done bool) {
 	return sidebarAttention(state), state == "done" && !doneSeen
 }
 
-func (m *OS) sidebarAgentsControls(cw, headerW int, pal overlay.Palette, hoverX int, count sidebarAgentCountInfo) (string, []sidebarTokenSpan) {
+func (m *OS) sidebarAgentsControls(cw, headerW int, pal chromekit.Palette, hoverX int, count sidebarAgentCountInfo) (string, []sidebarTokenSpan) {
 	filter, sort := "all", "you"
 	filterOn, sortOn := false, false
 	if m.sidebarAgentsFilter() == sidebarAgentsSession {
@@ -671,7 +672,7 @@ func (m *OS) sidebarAgentsControls(cw, headerW int, pal overlay.Palette, hoverX 
 		sort, sortOn = "rec", true
 	}
 	sep := " · "
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		sep = " . "
 	}
 	mail, mailOn := sidebarMailToken(m.AgentMailUnread())
@@ -781,14 +782,14 @@ func sidebarMarkCell(glyph string, bg color.Color) string {
 	return glyph + sidebarStyle(bg, nil).Render(agentMarkGap(glyph))
 }
 
-func sidebarRuleInk(bg color.Color, pal overlay.Palette) color.Color {
+func sidebarRuleInk(bg color.Color, pal chromekit.Palette) color.Color {
 	if bg != nil {
 		return pal.FgMute
 	}
 	return pal.Surface
 }
 
-func sidebarComposeRuledRow(indent int, gutter, glyph, name, right string, cw int, bg color.Color, pal overlay.Palette, s *config.Settings) string {
+func sidebarComposeRuledRow(indent int, gutter, glyph, name, right string, cw int, bg color.Color, pal chromekit.Palette, s *config.Settings) string {
 	row := gutter + sidebarStyle(bg, nil).Render(strings.Repeat(" ", max(indent, 0))) +
 		sidebarMarkCell(glyph, bg) + name
 	rw := lipgloss.Width(right)
@@ -1343,7 +1344,7 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 		})
 	}
 	overflowRow := func(n, indent int) string {
-		more := overlay.Ellipsis() + " +" + strconv.Itoa(n)
+		more := chromekit.Ellipsis() + " +" + strconv.Itoa(n)
 		return compose(sidebarFit(strings.Repeat(" ", sidebarNameCol()+indent)+
 			sidebarStyle(nil, pal.FgMute).Render(more), cw, nil))
 	}
@@ -1505,7 +1506,7 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 				st.Hover = true
 			}
 			if row.Tree {
-				rs := overlay.RowState{Cursor: st.Cursor, Focused: st.Focused, Hover: st.Hover}
+				rs := chromekit.RowState{Cursor: st.Cursor, Focused: st.Focused, Hover: st.Hover}
 				lines = append(lines, compose(pal.CursorText(pal.Mark(m.sidebarFileRow(row, cw, pal, st), rs), rs, m.fileTreeNameCol(row))))
 				continue
 			}
@@ -2071,7 +2072,7 @@ func (m *OS) sidebarCollapseGlyph(variant int) (glyph string, ok bool) {
 	return collapse, true
 }
 
-func (m *OS) sidebarFooter(variant, cw int, pal overlay.Palette,
+func (m *OS) sidebarFooter(variant, cw int, pal chromekit.Palette,
 	hoverLine, hoverX int, isCursor func(sidebarRowKind) bool,
 ) ([]string, []sidebarFooterZone) {
 	stepGlyph, canStep := m.sidebarCollapseGlyph(variant)
@@ -2145,7 +2146,7 @@ func (m *OS) windowIndexByID(id string) int {
 
 const railNoteMin = 4
 
-func (m *OS) sidebarSessionRow(node sessiontree.Node, sessionIdx, variant, cw int, pal overlay.Palette, st sidebarRowState, dragged, showCounts, numberedHead bool) string {
+func (m *OS) sidebarSessionRow(node sessiontree.Node, sessionIdx, variant, cw int, pal chromekit.Palette, st sidebarRowState, dragged, showCounts, numberedHead bool) string {
 	rowBg := sidebarRowBg(st, pal)
 	folded := node.GroupHead && m.SidebarRepoCollapsed(node.Worktree.Repo)
 	if folded {
@@ -2285,7 +2286,7 @@ func (m *OS) terminalRowTint(e sidebarTerminalEntry, rowBg color.Color) color.Co
 	return tint
 }
 
-func (m *OS) sidebarTerminalRow(e sidebarTerminalEntry, cw int, pal overlay.Palette, st sidebarRowState, peeked bool) string {
+func (m *OS) sidebarTerminalRow(e sidebarTerminalEntry, cw int, pal chromekit.Palette, st sidebarRowState, peeked bool) string {
 	rowBg := sidebarRowBg(st, pal)
 
 	title := printableTitle(e.Title)
@@ -2399,14 +2400,14 @@ func (m *OS) workspaceTag(ws int) string {
 
 const sidebarWorkspaceTagMax = 8
 
-func (m *OS) sidebarAgentsEmptyRow(total, cw int, pal overlay.Palette, st sidebarRowState) string {
+func (m *OS) sidebarAgentsEmptyRow(total, cw int, pal chromekit.Palette, st sidebarRowState) string {
 	rowBg := sidebarRowBg(st, pal)
 	fg := pal.FgMute
 	if st.lit() {
 		fg = pal.Fg
 	}
 	sep := " · "
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		sep = " . "
 	}
 	text := "none here" + sep + strconv.Itoa(total) + " all"
@@ -2430,7 +2431,7 @@ func sidebarAgentName(e sidebarAgentEntry) string {
 	return "shell"
 }
 
-func (m *OS) sidebarAgentNoteRow(e sidebarAgentEntry, variant, cw int, pal overlay.Palette, st sidebarRowState) string {
+func (m *OS) sidebarAgentNoteRow(e sidebarAgentEntry, variant, cw int, pal chromekit.Palette, st sidebarRowState) string {
 	rowBg := sidebarRowBg(st, pal)
 	indent := sidebarNameCol() + 1 + e.nestIndent()
 	avail := sidebarNameAvailIn(cw, 0, e.nestIndent()) - 1
@@ -2507,7 +2508,7 @@ func sidebarNoteKeepLast(tokens []sidebarAgentToken, avail int, last string, dro
 	}
 }
 
-func (m *OS) sidebarAgentNoteText(tokens []sidebarAgentToken, quiet lipgloss.Style, avail int, pal overlay.Palette) string {
+func (m *OS) sidebarAgentNoteText(tokens []sidebarAgentToken, quiet lipgloss.Style, avail int, pal chromekit.Palette) string {
 	if len(tokens) == 0 {
 		return ""
 	}
@@ -2536,7 +2537,7 @@ func (m *OS) sidebarAgentNoteText(tokens []sidebarAgentToken, quiet lipgloss.Sty
 		b.WriteString(m.sidebarTokenStyle(quiet, tk, pal).Render(tk.Text))
 	}
 	if last.Text != "" && (room >= 2 || (b.Len() == 0 && room >= 1)) {
-		if cut := overlay.Truncate(last.Text, room); cut != "" && cut != overlay.Ellipsis() {
+		if cut := overlay.Truncate(last.Text, room); cut != "" && cut != chromekit.Ellipsis() {
 			if b.Len() > 0 {
 				b.WriteString(quiet.Render(sep))
 			}
@@ -2554,7 +2555,7 @@ func sidebarNoteSentence(name string) bool {
 	return false
 }
 
-func (m *OS) sidebarAgentRow(e sidebarAgentEntry, variant, cw int, pal overlay.Palette, st sidebarRowState, tall, focusMark bool) (string, int) {
+func (m *OS) sidebarAgentRow(e sidebarAgentEntry, variant, cw int, pal chromekit.Palette, st sidebarRowState, tall, focusMark bool) (string, int) {
 	var rowBg color.Color
 	fg := pal.FgDim
 	if e.State == "done" && !e.DoneSeen {

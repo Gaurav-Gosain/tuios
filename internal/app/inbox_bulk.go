@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
@@ -315,12 +316,12 @@ func (m *OS) bulkSheetLines(width, rows int) []string {
 	pal := theme.UI()
 	bg := pal.Surface
 	st := overlay.Style(bg)
-	fg := overlay.Readable(pal.Fg, bg)
-	dim := overlay.Readable(pal.FgDim, bg)
+	fg := chromekit.Readable(pal.Fg, bg)
+	dim := chromekit.Readable(pal.FgDim, bg)
 	var out []string
 	line := func(s string, ink color.Color) {
 		for _, l := range wrapPlain(s, max(width-2, 8)) {
-			out = append(out, overlay.Fill(st.Foreground(ink).Render("  "+l), width, bg))
+			out = append(out, chromekit.Fill(st.Foreground(ink).Render("  "+l), width, bg))
 		}
 	}
 	if n := len(sheet.held); n > 0 {
@@ -328,7 +329,7 @@ func (m *OS) bulkSheetLines(width, rows int) []string {
 		if n == 1 {
 			words = "1 needs a second look. Allow it one by one."
 		}
-		line(words+" ("+strings.Join(sheet.held, ", ")+")", overlay.Readable(pal.Warning, bg))
+		line(words+" ("+strings.Join(sheet.held, ", ")+")", chromekit.Readable(pal.Warning, bg))
 	}
 	held := out
 	out = nil
@@ -337,9 +338,9 @@ func (m *OS) bulkSheetLines(width, rows int) []string {
 	var items [][]string
 	used := 0
 	for i, b := range sheet.allow {
-		lines := []string{overlay.Fill(st.Foreground(fg).Render("  "+ansi.Truncate(inboxWho(b.item)+":", width-2, "…")), width, bg)}
+		lines := []string{chromekit.Fill(st.Foreground(fg).Render("  "+ansi.Truncate(inboxWho(b.item)+":", width-2, "…")), width, bg)}
 		for _, l := range wrapPlain(printableTitle(b.item.Summary), max(width-4, 8)) {
-			lines = append(lines, overlay.Fill(st.Foreground(dim).Render("    "+l), width, bg))
+			lines = append(lines, chromekit.Fill(st.Foreground(dim).Render("    "+l), width, bg))
 		}
 		left := room
 		if i == len(sheet.allow)-1 {
@@ -365,7 +366,7 @@ func (m *OS) bulkSheetLines(width, rows int) []string {
 		if n == 1 {
 			head = "Allow 1 approval once?"
 		}
-		out = append(out, overlay.Fill(st.Foreground(fg).Bold(true).Render("  "+head), width, bg))
+		out = append(out, chromekit.Fill(st.Foreground(fg).Bold(true).Render("  "+head), width, bg))
 		for _, lines := range items {
 			out = append(out, lines...)
 		}
@@ -375,7 +376,7 @@ func (m *OS) bulkSheetLines(width, rows int) []string {
 		if len(items) == 0 {
 			words = "The screen is too small to show an approval whole. Make the window larger, or allow them one by one."
 		}
-		line(words, overlay.Readable(pal.Warning, bg))
+		line(words, chromekit.Readable(pal.Warning, bg))
 	}
 	return append(out, held...)
 }

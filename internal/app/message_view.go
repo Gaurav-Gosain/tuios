@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
@@ -116,7 +117,7 @@ func messageLevelWord(level string) string {
 	}
 }
 
-func messageLevelColor(level string, pal overlay.Palette) color.Color {
+func messageLevelColor(level string, pal chromekit.Palette) color.Color {
 	switch strings.ToLower(level) {
 	case "error":
 		return pal.Warn
@@ -148,7 +149,7 @@ func capText(s string, n int) string {
 	for cut > 0 && s[cut]&0xC0 == 0x80 {
 		cut--
 	}
-	return s[:cut] + overlay.Ellipsis()
+	return s[:cut] + chromekit.Ellipsis()
 }
 
 const wrapCacheSize = 4

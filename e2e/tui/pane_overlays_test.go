@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuitest"
 	"tuios.dev/shot"
 )
@@ -142,7 +142,7 @@ func TestPaneOverlaysStepRowsFromThePaneGround(t *testing.T) {
 		fmt.Fprintf(&r, "search line bg=%+v\nselected row bg=%+v\n", ground, sel)
 		good := ground == matchPaneBg && sel.Kind == tuitest.ColorRGB && sel != matchPaneBg && sel != stockTrueColor.paletteSel
 		if sel.Kind == tuitest.ColorRGB {
-			ratio := overlay.ContrastRatio(truecolorRGB(sel), truecolorRGB(matchPaneBg))
+			ratio := chromekit.ContrastRatio(truecolorRGB(sel), truecolorRGB(matchPaneBg))
 			fmt.Fprintf(&r, "selected row to ground %.2f:1\n", ratio)
 			good = good && sel.B > sel.R && ratio > 1.05 && ratio < 1.6
 		}
@@ -188,9 +188,9 @@ var railProbes = []struct {
 	what, text string
 	floor      float64
 }{
-	{"the rail's attached session", "e2e-lite", overlay.ContrastFloor},
-	{"the rail's other session", "e2e-quill", overlay.ContrastFloor},
-	{"the rail's section header", "sessions", overlay.MarkFloor},
+	{"the rail's attached session", "e2e-lite", chromekit.ContrastFloor},
+	{"the rail's other session", "e2e-quill", chromekit.ContrastFloor},
+	{"the rail's section header", "sessions", chromekit.MarkFloor},
 }
 
 // TestRailReadsOnALightPaneGround attaches under catppuccin_mocha, a dark
@@ -272,7 +272,7 @@ func railInks(t *testing.T, art, name, extra string) map[string]color.Color {
 		if bg := s.Cell(col, row).Bg; bg.Kind == tuitest.ColorRGB {
 			ground = truecolorRGB(bg)
 		}
-		ratio := overlay.ContrastRatio(ink, ground)
+		ratio := chromekit.ContrastRatio(ink, ground)
 		fmt.Fprintf(&report, "%s (%d,%d) ink=%v ground=%v %.2f:1\n", probe.what, col, row, ink, ground, ratio)
 		if ratio < probe.floor {
 			t.Errorf("%s at (%d,%d) is %v on %v, %.2f:1, under the %.1f:1 floor\n%s",

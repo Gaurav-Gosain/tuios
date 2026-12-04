@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 )
 
 func truncateLinear(s string, maxWidth int) string {
@@ -13,7 +14,7 @@ func truncateLinear(s string, maxWidth int) string {
 	if lipgloss.Width(s) <= maxWidth {
 		return s
 	}
-	ell := Ellipsis()
+	ell := chromekit.Ellipsis()
 	if lipgloss.Width(ell) >= maxWidth {
 		ell = ""
 	}

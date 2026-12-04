@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
@@ -44,7 +45,7 @@ func (m *OS) spotlightChip() string {
 	pal := m.groundUI()
 	ground := pal.WarningTint
 	label := lipgloss.NewStyle().Background(ground).
-		Foreground(overlay.Readable(pal.Warning, ground)).Bold(true).
+		Foreground(chromekit.Readable(pal.Warning, ground)).Bold(true).
 		Render(" " + spotlightChipLabel + " ")
 	hint := []overlay.Hint{m.spotlightOffHint()}
 	strip, _ := overlay.FitHintStrip(hint, overlay.HintStripWidth(hint), pal.Panel, pal)

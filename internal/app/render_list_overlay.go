@@ -8,6 +8,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
@@ -28,7 +29,7 @@ type listOverlay struct {
 	DetailFor    func(width int) []string
 	DetailAt     func(x, y int)
 	DetailStyled bool
-	RenderRow    func(i int, selected bool, rowBg color.Color, pal overlay.Palette, width int) string
+	RenderRow    func(i int, selected bool, rowBg color.Color, pal chromekit.Palette, width int) string
 	Position     func() (n, of int)
 	Unfocused    bool
 }
@@ -62,7 +63,7 @@ func (m *OS) renderListOverlay(cfg listOverlay) (string, overlay.Geometry, []ove
 	var lines []string
 	rowYOffset := 0
 	if cfg.Search {
-		search := overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(overlay.Sigil()) +
+		search := overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(chromekit.Sigil()) +
 			overlay.Style(bg).Foreground(pal.Fg).Render(cfg.Query) +
 			overlay.Cursor(" ", bg, pal.Fg)
 		if cfg.SearchLine != nil {
@@ -76,7 +77,7 @@ func (m *OS) renderListOverlay(cfg listOverlay) (string, overlay.Geometry, []ove
 	end := min(start+cfg.MaxVisible, cfg.Count)
 	shown := 0
 	for i := start; i < end; i++ {
-		st := overlay.RowState{Cursor: i == cfg.Selected, Focused: !cfg.Unfocused}
+		st := chromekit.RowState{Cursor: i == cfg.Selected, Focused: !cfg.Unfocused}
 		rowBg := pal.Ground(st, bg)
 		lines = append(lines, pal.Row(cfg.RenderRow(i, i == cfg.Selected, rowBg, pal, cfg.Width), cfg.Width, st, bg))
 		shown++
@@ -223,14 +224,14 @@ const listOverlayRows = 10
 
 func listRowMarker(selected bool) string {
 	if selected {
-		return overlay.Sigil()
+		return chromekit.Sigil()
 	}
 	return "  "
 }
 
-func listRowSpans(width int, marker, left, right string, bg color.Color, pal overlay.Palette) string {
+func listRowSpans(width int, marker, left, right string, bg color.Color, pal chromekit.Palette) string {
 	m := overlay.Style(bg).Foreground(pal.Accent).Bold(true).Render(marker)
-	ell := overlay.Style(bg).Foreground(pal.FgMute).Render(overlay.Ellipsis())
+	ell := overlay.Style(bg).Foreground(pal.FgMute).Render(chromekit.Ellipsis())
 	avail := width - lipgloss.Width(m) - lipgloss.Width(right) - 1
 	if lipgloss.Width(left) > avail {
 		left = ansi.Truncate(left, max(avail-lipgloss.Width(ell), 0), "") + ell
@@ -239,7 +240,7 @@ func listRowSpans(width int, marker, left, right string, bg color.Color, pal ove
 	return m + left + overlay.Style(bg).Render(strings.Repeat(" ", gap)) + right
 }
 
-func listRowLine(width int, marker, label, trailing string, labelColor, trailingColor color.Color, bold bool, bg color.Color, pal overlay.Palette) string {
+func listRowLine(width int, marker, label, trailing string, labelColor, trailingColor color.Color, bold bool, bg color.Color, pal chromekit.Palette) string {
 	left := overlay.Style(bg).Foreground(pal.Accent).Bold(true).Render(marker) +
 		overlay.Style(bg).Foreground(labelColor).Bold(bold).Render(label)
 	trail := ""

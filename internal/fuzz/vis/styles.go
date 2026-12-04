@@ -5,11 +5,12 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
-func palette(mono bool) overlay.Palette {
+func palette(mono bool) chromekit.Palette {
 	p := theme.UI()
 	if !mono {
 		return p
@@ -55,14 +56,14 @@ var asciiGlyphs = glyphset{
 }
 
 func glyphs() glyphset {
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		return asciiGlyphs
 	}
 	return unicodeGlyphs
 }
 
 func row(width int, bg color.Color, parts ...string) string {
-	return overlay.Fill(strings.Join(parts, ""), width, bg)
+	return chromekit.Fill(strings.Join(parts, ""), width, bg)
 }
 
 func ink(bg, fg color.Color) lipgloss.Style {
@@ -74,7 +75,7 @@ func bold(bg, fg color.Color) lipgloss.Style {
 }
 
 func launder(s string, maxWidth int) string {
-	ascii := overlay.UseASCII()
+	ascii := chromekit.UseASCII()
 	var b strings.Builder
 	b.Grow(len(s))
 	for _, r := range s {

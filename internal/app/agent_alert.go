@@ -3,9 +3,9 @@ package app
 import (
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/hooks"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
 	"github.com/Gaurav-Gosain/tuios/internal/sound"
@@ -295,7 +295,7 @@ func (m *OS) agentAlertName(w *terminal.Window) string {
 }
 
 func agentAlertSep() string {
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		return " - "
 	}
 	return " · "

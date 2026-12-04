@@ -5,11 +5,12 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/charmbracelet/x/ansi"
 )
 
-func overlayCard(lines []string, s Snapshot, o Options, pal overlay.Palette, w, h int) []string {
+func overlayCard(lines []string, s Snapshot, o Options, pal chromekit.Palette, w, h int) []string {
 	back := ghost(lines, pal)
 	card, _ := cardPanel(s, o, pal, w).Render(pal)
 	rows := strings.Split(card, "\n")
@@ -24,12 +25,12 @@ func overlayCard(lines []string, s Snapshot, o Options, pal overlay.Palette, w, 
 		x := max((w-cw)/2, 0)
 		left := ansi.Truncate(back[y], x, "")
 		right := ansi.TruncateLeft(back[y], x+cw, "")
-		back[y] = overlay.Fill(ansi.Truncate(left+r+right, w, ""), w, pal.Canvas)
+		back[y] = chromekit.Fill(ansi.Truncate(left+r+right, w, ""), w, pal.Canvas)
 	}
 	return back
 }
 
-func cardPanel(s Snapshot, o Options, pal overlay.Palette, w int) overlay.Panel {
+func cardPanel(s Snapshot, o Options, pal chromekit.Palette, w int) overlay.Panel {
 	g := glyphs()
 	width := overlay.FitWidth(72, w)
 	bg := pal.Surface

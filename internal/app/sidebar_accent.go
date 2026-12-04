@@ -5,6 +5,7 @@ import (
 	"math"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -29,7 +30,7 @@ func accentColor(idx int) color.Color {
 }
 
 func accentMark() string {
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		return "|"
 	}
 	return "▌"
@@ -326,7 +327,7 @@ func (s *accentPickerState) setCur(c color.RGBA) {
 
 func (s *accentPickerState) takeColor(c color.RGBA) {
 	s.Cur, s.Base = c, c
-	s.Hex = overlay.Hex(c)
+	s.Hex = chromekit.Hex(c)
 	s.Slot, s.Named = -1, ""
 }
 
@@ -336,7 +337,7 @@ func (m *OS) takeHarmony(i int) {
 	s.Harmony = clampInt(i, 0, max(count-1, 0))
 	c := s.harmonyColor(s.Harmony, count)
 	s.Cur = c
-	s.Hex = overlay.Hex(c)
+	s.Hex = chromekit.Hex(c)
 	s.Slot, s.Named = -1, ""
 }
 

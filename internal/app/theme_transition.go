@@ -7,8 +7,8 @@ import (
 
 	uv "github.com/charmbracelet/ultraviolet"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
@@ -52,7 +52,7 @@ func (m *OS) noticeThemeChange() {
 		return
 	}
 	style := m.Settings.ThemeTransitionStyle()
-	soft := theme.Depth() == overlay.DepthTrueColor
+	soft := theme.Depth() == chromekit.DepthTrueColor
 	if style == config.ThemeTransitionFade && !soft {
 		style = config.ThemeTransitionNone
 	}
@@ -245,7 +245,7 @@ func (m *OS) themeMix(a, b color.Color, level uint8) color.Color {
 		} else if len(t.mix) >= themeMixMax {
 			clear(t.mix)
 		}
-		c = overlay.MixColors(a, b, float64(level)/themeMixLevels)
+		c = chromekit.MixColors(a, b, float64(level)/themeMixLevels)
 		t.mix[k] = c
 	}
 	if pc := packColor8(c); pc == pb {

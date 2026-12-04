@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
@@ -21,8 +21,8 @@ func TestAgentStateIndicatorDistinctPerMode(t *testing.T) {
 	}
 
 	for _, ascii := range []bool{false, true} {
-		overlay.SetASCII(ascii)
-		t.Cleanup(func() { overlay.SetASCII(false) })
+		chromekit.SetASCII(ascii)
+		t.Cleanup(func() { chromekit.SetASCII(false) })
 
 		seen := map[string]session.AgentState{}
 		for _, state := range states {
@@ -46,8 +46,8 @@ func TestAgentStateIndicatorDistinctPerMode(t *testing.T) {
 // TestAgentStateIndicatorASCIIIsOneCell checks the ASCII glyphs fit the single
 // cell every caller reserves for them, including the 2-column glyph rail.
 func TestAgentStateIndicatorASCIIIsOneCell(t *testing.T) {
-	overlay.SetASCII(true)
-	t.Cleanup(func() { overlay.SetASCII(false) })
+	chromekit.SetASCII(true)
+	t.Cleanup(func() { chromekit.SetASCII(false) })
 
 	for _, state := range []session.AgentState{
 		session.AgentStateWorking,

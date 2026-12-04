@@ -11,8 +11,8 @@ import (
 
 	"charm.land/tone"
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
@@ -271,14 +271,14 @@ func (d *Draft) save(force bool) (string, error) {
 // draws them. Built at 256 or 16 colours, a role the theme leaves to a slot
 // showed the palette entry's hex, not the theme's. It reads no global theme
 // state, so a client measures a draft without putting it in force.
-func PaletteOf(t *tint.Tint, c *Chrome) overlay.Palette {
-	return buildUIWith(overlay.DepthTrueColor, t, c)
+func PaletteOf(t *tint.Tint, c *Chrome) chromekit.Palette {
+	return buildUIWith(chromekit.DepthTrueColor, t, c)
 }
 
 // RoleColour is the colour role r draws for the theme t and chrome c, whose
 // dialog palette is pal: the colour the theme names, or what the role falls
 // back to when it names none. A ground the theme does not name is nil.
-func RoleColour(r Role, t *tint.Tint, c *Chrome, pal overlay.Palette) color.Color {
+func RoleColour(r Role, t *tint.Tint, c *Chrome, pal chromekit.Palette) color.Color {
 	if f := c.Furniture(r); f != nil {
 		return f
 	}
@@ -288,7 +288,7 @@ func RoleColour(r Role, t *tint.Tint, c *Chrome, pal overlay.Palette) color.Colo
 	return roleOn(r, &pal)
 }
 
-func furnitureFallback(r Role, t *tint.Tint, pal overlay.Palette) color.Color {
+func furnitureFallback(r Role, t *tint.Tint, pal chromekit.Palette) color.Color {
 	var bg color.Color = uiCanvas
 	if t != nil {
 		bg = AsColor(t.Bg)
@@ -304,9 +304,9 @@ func furnitureFallback(r Role, t *tint.Tint, pal overlay.Palette) color.Color {
 		if t != nil {
 			return AsColor(t.Yellow)
 		}
-		return overlay.Slot(3)
+		return chromekit.Slot(3)
 	case RoleRule:
-		return overlay.Structure(bg)
+		return chromekit.Structure(bg)
 	case RoleAttention:
 		return pal.Attention
 	case RoleBusy:
@@ -325,7 +325,7 @@ func furnitureFallback(r Role, t *tint.Tint, pal overlay.Palette) color.Color {
 // on, for the theme t with dialog palette pal: text on the dialogs clears
 // the text floor, a pill, a mark or a border the mark floor. A ground has no
 // floor (0).
-func FloorOf(r Role, t *tint.Tint, pal overlay.Palette) (floor float64, ground color.Color) {
+func FloorOf(r Role, t *tint.Tint, pal chromekit.Palette) (floor float64, ground color.Color) {
 	var bg color.Color = uiCanvas
 	if t != nil {
 		bg = AsColor(t.Bg)

@@ -3,6 +3,7 @@ package app
 import (
 	"image/color"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
@@ -27,7 +28,7 @@ func (m *OS) renderQuitMenu() (string, overlay.Geometry, []overlayRowHit) {
 			{Key: "q", Label: "default"},
 			{Key: "esc", Label: "cancel"},
 		},
-		RenderRow: func(i int, selected bool, rowBg color.Color, pal overlay.Palette, width int) string {
+		RenderRow: func(i int, selected bool, rowBg color.Color, pal chromekit.Palette, width int) string {
 			it := items[i]
 			labelColor := pal.Fg
 			switch {

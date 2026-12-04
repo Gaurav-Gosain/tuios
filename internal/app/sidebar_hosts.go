@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
@@ -577,7 +578,7 @@ func (m *OS) setSidebarSessionOrder(host string, order []string) {
 }
 
 func (m *OS) drawHostRow(
-	node sessiontree.Node, cw, variant int, pal overlay.Palette, st sidebarRowState, canCreate, showCounts bool,
+	node sessiontree.Node, cw, variant int, pal chromekit.Palette, st sidebarRowState, canCreate, showCounts bool,
 	isCursor func(kind sidebarRowKind, sessionID, windowID string) bool,
 	recordHit func(kind sidebarRowKind, sessionID, windowID string, windowIndex, h int),
 	recordToken func(tk sidebarTokenSpan, sessionID string),
@@ -705,7 +706,7 @@ func hostDownLabel(status string, lastOK int64, now time.Time) string {
 }
 
 func hostDownMark() string {
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		return "x"
 	}
 	return "✕"
@@ -738,11 +739,11 @@ func hostDownFigure(node sessiontree.Node, nameW, cw int, now time.Time) (figure
 	return last, sidebarNameAvail(cw, lipgloss.Width(last))
 }
 
-func (m *OS) sidebarHostRow(node sessiontree.Node, cw int, pal overlay.Palette, add string, st sidebarRowState, collapsed bool) string {
+func (m *OS) sidebarHostRow(node sessiontree.Node, cw int, pal chromekit.Palette, add string, st sidebarRowState, collapsed bool) string {
 	return m.sidebarHostRowLit(node, cw, pal, add, st, collapsed, false)
 }
 
-func (m *OS) sidebarHostRowLit(node sessiontree.Node, cw int, pal overlay.Palette, add string, st sidebarRowState, collapsed, lit bool) string {
+func (m *OS) sidebarHostRowLit(node sessiontree.Node, cw int, pal chromekit.Palette, add string, st sidebarRowState, collapsed, lit bool) string {
 	rowBg := sidebarRowBg(st, pal)
 	up := node.HostStatus == string(federation.StatusUp)
 
@@ -803,7 +804,7 @@ func (m *OS) sidebarHostRowLit(node sessiontree.Node, cw int, pal overlay.Palett
 	return sidebarComposeRuledRow(0, gutter, glyph, name, right, cw, rowBg, pal, &m.Settings)
 }
 
-func (m *OS) sidebarRemoteSessionRow(node sessiontree.Node, cw, variant int, pal overlay.Palette, st sidebarRowState, showCounts bool) string {
+func (m *OS) sidebarRemoteSessionRow(node sessiontree.Node, cw, variant int, pal chromekit.Palette, st sidebarRowState, showCounts bool) string {
 	rowBg := sidebarRowBg(st, pal)
 	right, rightW := "", 0
 	if m.Settings.SidebarShowCounts && showCounts && node.WindowCount > 0 && variant == sidebarVariantFull {

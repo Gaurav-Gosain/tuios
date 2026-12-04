@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -26,7 +27,7 @@ var agentMailEmptyLines = []string{
 }
 
 func agentMailLinkGlyph() string {
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		return "~"
 	}
 	return "⇄"
@@ -34,7 +35,7 @@ func agentMailLinkGlyph() string {
 
 func agentMailWho(th agentMailThread) string {
 	arrow := " → "
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		arrow = " -> "
 	}
 	switch th.Kind {
@@ -106,7 +107,7 @@ func (m *OS) renderAgentMail() (string, overlay.Geometry, []overlayRowHit) {
 		Pending:    st.Loading && !overlay.ShowLoading(st.LoadingSince, now),
 		Hints:      m.keyHints(config.ActionMailOpen, "open", config.ActionMailNew, "new", config.ActionMailBack, "close"),
 		DetailFor:  m.agentMailErrorLines,
-		RenderRow: func(i int, selected bool, rowBg color.Color, pal overlay.Palette, width int) string {
+		RenderRow: func(i int, selected bool, rowBg color.Color, pal chromekit.Palette, width int) string {
 			return m.agentMailThreadRow(threads[i], selected, rowBg, pal, width, now)
 		},
 	})
@@ -139,7 +140,7 @@ func (m *OS) renderAgentMailPicker() (string, overlay.Geometry, []overlayRowHit)
 		Scroll:     &st.Pick.Scroll,
 		EmptyMsg:   "No agent runs in this session.",
 		Hints:      m.keyHints(config.ActionMailOpen, "write", config.ActionMailBack, "back"),
-		RenderRow: func(i int, selected bool, rowBg color.Color, pal overlay.Palette, width int) string {
+		RenderRow: func(i int, selected bool, rowBg color.Color, pal chromekit.Palette, width int) string {
 			w := targets[i]
 			right := overlay.Style(rowBg).Foreground(pal.FgMute).Render(w.AgentState)
 			labelColor := pal.FgDim
@@ -167,7 +168,7 @@ func (m *OS) renderAgentMailCompose() (string, overlay.Geometry, []overlayRowHit
 	}
 	hints := []overlay.Hint{{Key: overlay.EnterKey(), Label: "send"}, {Key: "esc", Label: "cancel"}}
 	if st.Comp != nil {
-		hints = composerHints(st.Comp.Hints(overlay.UseASCII()))
+		hints = composerHints(st.Comp.Hints(chromekit.UseASCII()))
 	}
 	draft := m.agentMailDraftLines("message: ", width, hints)
 	extra := 1 + len(draft)
@@ -205,7 +206,7 @@ func (m *OS) agentMailDraftLines(prompt string, width int, hints []overlay.Hint)
 	if st.draftAutomated() {
 		prompt = "automated " + prompt
 	}
-	out := []string{overlay.Fill(overlay.Style(bg).Foreground(pal.FgMute).Render(strings.TrimSpace(prompt)), width, bg)}
+	out := []string{chromekit.Fill(overlay.Style(bg).Foreground(pal.FgMute).Render(strings.TrimSpace(prompt)), width, bg)}
 	if st.Comp == nil {
 		return out
 	}
@@ -232,7 +233,7 @@ func (m *OS) agentMailWindowName(windowID string) string {
 	return shortWindowLabel(windowID)
 }
 
-func (m *OS) agentMailThreadRow(th agentMailThread, selected bool, rowBg color.Color, pal overlay.Palette, width int, now time.Time) string {
+func (m *OS) agentMailThreadRow(th agentMailThread, selected bool, rowBg color.Color, pal chromekit.Palette, width int, now time.Time) string {
 	right := overlay.Style(rowBg).Foreground(pal.FgMute).Render(strconv.Itoa(th.Count) + " · " + agentMailAge(th.LastAt, now))
 	switch {
 	case th.Unread && !th.Untouched:
@@ -279,7 +280,7 @@ func agentMailFenceOpen(who string, width int) []string {
 }
 
 func agentMailGutter() string {
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		return session.UntrustedGutterASCII
 	}
 	return session.UntrustedGutter
@@ -306,7 +307,7 @@ func (m *OS) renderAgentMailThread() (string, overlay.Geometry, []overlayRowHit)
 	msgs := m.agentMailThreadMessages(st.Thread)
 
 	arrow := " → "
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		arrow = " -> "
 	}
 	mute := overlay.Style(bg).Foreground(pal.FgMute)
@@ -409,7 +410,7 @@ func (m *OS) renderAgentMailThread() (string, overlay.Geometry, []overlayRowHit)
 	if st.Composing {
 		hints = []overlay.Hint{{Key: overlay.EnterKey(), Label: "send"}, {Key: "esc", Label: "cancel"}}
 		if st.Comp != nil {
-			hints = composerHints(st.Comp.Hints(overlay.UseASCII()))
+			hints = composerHints(st.Comp.Hints(chromekit.UseASCII()))
 		}
 		draft = m.agentMailDraftLines("reply: ", width, hints)
 		extra += 1 + len(draft)

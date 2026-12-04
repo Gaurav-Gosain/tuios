@@ -7,6 +7,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -442,13 +443,13 @@ func (m *OS) renderWhichKey() (string, int, int) {
 				mark := chevron(&m.Settings)
 				desc := overlay.Truncate(l.bind.Description, max(descW-1, 1))
 				pad := max(descW-lipgloss.Width(desc)-lipgloss.Width(mark), 0)
-				return overlay.Fill(key+subStyle.Render(desc)+overlay.Style(bg).Render(strings.Repeat(" ", pad))+subStyle.Render(mark), w, bg)
+				return chromekit.Fill(key+subStyle.Render(desc)+overlay.Style(bg).Render(strings.Repeat(" ", pad))+subStyle.Render(mark), w, bg)
 			}
-			return overlay.Fill(key+descStyle.Render(overlay.Truncate(l.bind.Description, descW)), w, bg)
+			return chromekit.Fill(key+descStyle.Render(overlay.Truncate(l.bind.Description, descW)), w, bg)
 		case l.header != "":
-			return overlay.Fill(headStyle.Render(overlay.Truncate(l.header, w)), w, bg)
+			return chromekit.Fill(headStyle.Render(overlay.Truncate(l.header, w)), w, bg)
 		}
-		return overlay.Fill("", w, bg)
+		return chromekit.Fill("", w, bg)
 	}
 
 	var body []string
@@ -462,10 +463,10 @@ func (m *OS) renderWhichKey() (string, int, int) {
 			if y < len(cols[i].lines) {
 				b.WriteString(cell(&cols[i], cols[i].lines[y]))
 			} else {
-				b.WriteString(overlay.Fill("", cols[i].width(), bg))
+				b.WriteString(chromekit.Fill("", cols[i].width(), bg))
 			}
 		}
-		body = append(body, overlay.Fill(b.String(), contentWidth, bg))
+		body = append(body, chromekit.Fill(b.String(), contentWidth, bg))
 	}
 	if more > 0 {
 		x, y := 0, 0
@@ -477,17 +478,17 @@ func (m *OS) renderWhichKey() (string, int, int) {
 		}
 		note := overlay.Style(bg).Foreground(pal.FgMute).Render(fmt.Sprintf("+%d more", more))
 		if y >= len(body) {
-			body = append(body, overlay.Fill("", contentWidth, bg))
+			body = append(body, chromekit.Fill("", contentWidth, bg))
 			y = len(body) - 1
 		}
 		row := body[y]
-		body[y] = overlay.Fill(ansi.Truncate(ansi.Truncate(row, x, "")+note, contentWidth, ""), contentWidth, bg)
+		body[y] = chromekit.Fill(ansi.Truncate(ansi.Truncate(row, x, "")+note, contentWidth, ""), contentWidth, bg)
 	}
 
 	pad := overlay.Style(bg).Render("  ")
 	blank := overlay.Style(bg).Render(strings.Repeat(" ", contentWidth+4))
 	lines := []string{blank,
-		pad + overlay.Fill(overlay.Style(bg).Foreground(pal.Fg).Bold(true).Render(overlay.Truncate(whichKeyTitle(title, m.Menu != ""), contentWidth)), contentWidth, bg) + pad,
+		pad + chromekit.Fill(overlay.Style(bg).Foreground(pal.Fg).Bold(true).Render(overlay.Truncate(whichKeyTitle(title, m.Menu != ""), contentWidth)), contentWidth, bg) + pad,
 		pad + overlay.Rule(contentWidth, bg, pal) + pad,
 	}
 	for _, l := range body {

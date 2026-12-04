@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -441,7 +442,7 @@ func sidebarWithChildren(parents []sidebarAgentEntry, info []sidebarChildParent,
 
 func sidebarChildIndent() int { return sidebarNameCol() + 1 }
 
-func (m *OS) sidebarChildLead(e sidebarAgentEntry, rowBg color.Color, pal overlay.Palette, second bool) string {
+func (m *OS) sidebarChildLead(e sidebarAgentEntry, rowBg color.Color, pal chromekit.Palette, second bool) string {
 	pad := sidebarStyle(rowBg, nil)
 	if !m.Settings.SidebarSubagents.Tree {
 		return pad.Render(strings.Repeat(" ", sidebarChildIndent()))
@@ -483,7 +484,7 @@ func sidebarSubagentNames(list []sessiontree.Subagent) string {
 	return strings.Join(names, ", ")
 }
 
-func (m *OS) sidebarChildRow(e sidebarAgentEntry, cw int, pal overlay.Palette, st sidebarRowState, second bool) string {
+func (m *OS) sidebarChildRow(e sidebarAgentEntry, cw int, pal chromekit.Palette, st sidebarRowState, second bool) string {
 	rowBg := sidebarRowBg(st, pal)
 	pad := sidebarStyle(rowBg, nil)
 	fields := m.Settings.SidebarSubagents.Fields

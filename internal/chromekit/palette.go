@@ -1,28 +1,16 @@
-// Package overlay provides composable, framework-agnostic building blocks for
-// borderless floating overlay panels rendered with charm.land/lipgloss/v2.
+// Package chromekit is the part of the chrome with no renderer in it: the
+// colour tokens, the Palette and the rules that derive and contrast-check it
+// (Derive), the per-depth rules (depth.go), the perceptual blend (oklab.go),
+// the one focus and hover rule every list follows (rows.go), and the glyphs
+// the chrome is drawn with (glyphs.go). Render code takes its colours from
+// here and from the theme package, never from a literal; a lint holds it to
+// that.
 //
-// The design is deliberately borderless: a panel is a solid Surface-filled
-// rectangle whose neutrals step by luminance (Canvas < Panel < Surface < Card)
-// so it reads as a raised, floating surface without box-drawing characters.
-// Selection is shown with a full-width highlight bar rather than an arrow, and
-// an inset accent title chip identifies the panel. At 16 colours, where a
-// surface cannot be told from the terminal's own background, a panel draws a
-// hairline frame instead and a selected row is reverse video (see Depth).
-//
-// Every renderer returns both the rendered string and a Geometry describing the
-// panel-relative rectangles of its interactive regions (title bar, tabs, body
-// origin), so a host can hit-test mouse events without duplicating layout math.
-//
-// This package is also where tuios keeps its colour tokens: the Palette, the
-// rules that derive and contrast-check it (Derive), the per-depth rules
-// (depth.go), the perceptual blend (oklab.go) and the one focus and hover rule
-// every list follows (rows.go). Render code takes its colours from here and
-// from the theme package, never from a literal; a lint holds it to that.
-//
-// The package holds no tuios state and depends only on lipgloss, the charm x
-// packages and the standard library, so it can be lifted out into a standalone
-// module.
-package overlay
+// It builds without lipgloss, so the daemon reads themes and colours with it
+// and cmd/tuios-server carries no TUI. Package overlay draws panels and
+// dialogs with it. NoColor is the one value that differs by build: see
+// nocolor.go.
+package chromekit
 
 import (
 	"image/color"
@@ -243,7 +231,9 @@ func nearestApart(c, surface color.Color) color.Color {
 // surface's own entry when the two land on it.
 func Apart256(c, surface color.Color) color.Color { return apart256(c, To256(surface)) }
 
-func (p Palette) frameInk(fallback color.Color) color.Color {
+// FrameInk is the colour a frame is drawn in: the palette's Frame, or
+// fallback when the palette has none.
+func (p Palette) FrameInk(fallback color.Color) color.Color {
 	if p.Frame != nil {
 		return p.Frame
 	}

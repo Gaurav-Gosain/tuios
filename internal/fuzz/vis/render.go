@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -32,7 +33,7 @@ func Render(s Snapshot, o Options) string {
 	return strings.Join(lines, "\n")
 }
 
-func renderLeft(s Snapshot, o Options, pal overlay.Palette, w, h int) []string {
+func renderLeft(s Snapshot, o Options, pal chromekit.Palette, w, h int) []string {
 	streamH := min(tapeRows+1, h)
 	var top []string
 	if o.Screen != nil {
@@ -49,7 +50,7 @@ func renderLeft(s Snapshot, o Options, pal overlay.Palette, w, h int) []string {
 	return fit(append(top, stream...), w, h, pal.Canvas)
 }
 
-func renderViewport(s Snapshot, o Options, pal overlay.Palette, w, h int) []string {
+func renderViewport(s Snapshot, o Options, pal chromekit.Palette, w, h int) []string {
 	screen := o.Screen()
 	if screen == "" || h < 3 {
 		return nil
@@ -88,7 +89,7 @@ func renderViewport(s Snapshot, o Options, pal overlay.Palette, w, h int) []stri
 	for _, l := range body {
 		out = append(out, row(w, pal.Canvas,
 			bar.Render(g.v),
-			overlay.Fill(ansi.Truncate(l, inner, ""), inner, pal.Canvas),
+			chromekit.Fill(ansi.Truncate(l, inner, ""), inner, pal.Canvas),
 			bar.Render(g.v)))
 	}
 	out = append(out, row(w, pal.Canvas, bar.Render(g.bl+strings.Repeat(g.h, inner)+g.br)))
@@ -114,15 +115,15 @@ func fit(lines []string, w, h int, bg color.Color) []string {
 	out := make([]string, 0, h)
 	for i := range h {
 		if i < len(lines) {
-			out = append(out, overlay.Fill(ansi.Truncate(lines[i], w, ""), w, bg))
+			out = append(out, chromekit.Fill(ansi.Truncate(lines[i], w, ""), w, bg))
 			continue
 		}
-		out = append(out, overlay.Fill("", w, bg))
+		out = append(out, chromekit.Fill("", w, bg))
 	}
 	return out
 }
 
-func ghost(lines []string, pal overlay.Palette) []string {
+func ghost(lines []string, pal chromekit.Palette) []string {
 	dim := ink(pal.Canvas, pal.FgMute)
 	out := make([]string, len(lines))
 	for i, l := range lines {

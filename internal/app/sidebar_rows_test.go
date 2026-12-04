@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
@@ -19,8 +20,8 @@ func TestSidebarSanitizesTitles(t *testing.T) {
 	if got := printableTitle(" nvim \x1b]0;x\x07"); got != "nvim ]0;x" {
 		t.Errorf("printableTitle = %q", got)
 	}
-	overlay.SetASCII(true)
-	t.Cleanup(func() { overlay.SetASCII(false) })
+	chromekit.SetASCII(true)
+	t.Cleanup(func() { chromekit.SetASCII(false) })
 	if got := printableTitle("café ▲"); got != "caf" {
 		t.Errorf("ASCII printableTitle = %q, want %q", got, "caf")
 	}
@@ -63,10 +64,10 @@ func TestSidebarASCIIFallback(t *testing.T) {
 	prevASCII := config.Global.UseASCIIOnly
 	config.Global.UseASCIIOnly = true
 	m.Settings.UseASCIIOnly = true
-	overlay.SetASCII(true)
+	chromekit.SetASCII(true)
 	t.Cleanup(func() {
 		config.Global.UseASCIIOnly = prevASCII
-		overlay.SetASCII(prevASCII)
+		chromekit.SetASCII(prevASCII)
 	})
 
 	agentShapes := map[rune]bool{'●': true, '▲': true, '○': true, '■': true, '×': true}
@@ -91,7 +92,7 @@ func TestSidebarASCIIFallback(t *testing.T) {
 	}
 
 	config.Global.UseASCIIOnly = false
-	overlay.SetASCII(false)
+	chromekit.SetASCII(false)
 	sanctioned := map[rune]bool{}
 	for _, r := range config.DockPillLeftChar + config.DockPillRightChar {
 		sanctioned[r] = true

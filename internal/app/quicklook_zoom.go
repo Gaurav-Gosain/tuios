@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
@@ -415,7 +416,7 @@ func (m *OS) quickLookSharpRead(g quickLookZoomGeom) tea.Cmd {
 	if paged {
 		want.Page, want.PagesKnown = page, true
 	}
-	ascii := overlay.UseASCII()
+	ascii := chromekit.UseASCII()
 	ctx, cancel := context.WithTimeout(context.Background(), quickLookTimeout)
 	z.sharpSeq++
 	z.sharpOut, z.sharpPx, z.sharpCancel = true, need, cancel

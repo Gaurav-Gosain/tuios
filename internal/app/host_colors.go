@@ -11,8 +11,8 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	tint "github.com/lrstanley/bubbletint/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
@@ -263,7 +263,7 @@ func (m *OS) terminalBg() color.Color {
 	return theme.TerminalBg()
 }
 
-func (m *OS) groundUI() overlay.Palette {
+func (m *OS) groundUI() chromekit.Palette {
 	if theme.Current() == nil && m.host.bg != nil {
 		return theme.GroundUIOn(m.host.bg, m.host.light)
 	}

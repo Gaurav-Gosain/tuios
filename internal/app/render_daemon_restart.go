@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/restartplan"
 )
@@ -22,7 +23,7 @@ func (m *OS) renderDaemonRestart() (string, overlay.Geometry, []overlayRowHit) {
 	base := overlay.Style(bg)
 	pad := base.Render("  ")
 	var body []string
-	line := func(s string) { body = append(body, overlay.Fill(s, width, bg)) }
+	line := func(s string) { body = append(body, chromekit.Fill(s, width, bg)) }
 	text := func(s string, ink color.Color, bold bool) {
 		st := base.Foreground(ink).Bold(bold)
 		for _, l := range wrapPlain(s, max(width-3, 1)) {
@@ -75,7 +76,7 @@ func (m *OS) renderDaemonRestart() (string, overlay.Geometry, []overlayRowHit) {
 				where += " Scroll to see more."
 			}
 			at := pad + base.Foreground(pal.FgMute).Render(where)
-			body = append(body[top:top+view:top+view], overlay.Fill(at, width, bg))
+			body = append(body[top:top+view:top+view], chromekit.Fill(at, width, bg))
 			hints = []overlay.Hint{{Key: "pgup pgdn", Label: "scroll"}, {Key: "r", Label: "restart"}, cancel}
 		}
 
@@ -88,7 +89,7 @@ func (m *OS) renderDaemonRestart() (string, overlay.Geometry, []overlayRowHit) {
 			case phase < r.phase:
 				mark, ink = "+ ", pal.Success
 			case phase == r.phase:
-				mark, ink, step = overlay.Sigil(), pal.Accent, step+"..."
+				mark, ink, step = chromekit.Sigil(), pal.Accent, step+"..."
 			}
 			text(mark+step, ink, phase == r.phase)
 		}

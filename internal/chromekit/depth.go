@@ -1,4 +1,4 @@
-package overlay
+package chromekit
 
 import (
 	"image/color"
@@ -6,7 +6,6 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -67,11 +66,6 @@ func SetDepth(d Depth) { depth.Store(uint32(d)) }
 // CurrentDepth is the depth the chrome is drawn for.
 func CurrentDepth() Depth { return Depth(depth.Load()) }
 
-// NoColor is the terminal's own default colour: no SGR is written for it, so
-// the terminal paints it from its own settings. It is what a 16-colour ground
-// is, and what a 16-colour primary ink is.
-var NoColor color.Color = lipgloss.NoColor{}
-
 // Slot is ANSI colour slot i (0 to 15), which the terminal paints from its own
 // palette. The 16-colour chrome is built from these so a user's palette decides
 // what the chrome looks like, as it does for everything else on their screen.
@@ -84,14 +78,6 @@ func Slot(i int) color.Color {
 func Grey(i int) color.Color {
 	// #nosec G115 -- i is clamped to [0, 23].
 	return ansi.IndexedColor(uint8(232 + min(max(i, 0), 23)))
-}
-
-func isNoColor(c color.Color) bool {
-	switch c.(type) {
-	case nil, lipgloss.NoColor, *lipgloss.NoColor:
-		return true
-	}
-	return false
 }
 
 // IsNoColor reports whether c is the terminal's default colour, for code

@@ -19,8 +19,8 @@ import (
 	"tuios.dev/loom"
 	"tuios.dev/tml"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
 // Inset is where a surface sits in a TML window's content box of cw by ch
@@ -75,12 +75,12 @@ func Pad(body string, dx, dy, cw, ch int) string {
 // the rest of tuios and keeps its contrast floors. At 16 colours the grounds
 // are the terminal's own, so they are left out and loom draws the cursor row
 // and a primary button in reverse video. ascii picks loom's ASCII glyphs.
-func Palette(pal overlay.Palette, ascii bool) *loom.Palette {
+func Palette(pal chromekit.Palette, ascii bool) *loom.Palette {
 	depth := loom.TrueColor
 	switch pal.Depth {
-	case overlay.Depth256:
+	case chromekit.Depth256:
 		depth = loom.Color256
-	case overlay.Depth16:
+	case chromekit.Depth16:
 		depth = loom.Color16
 	}
 	if ascii {
@@ -98,36 +98,36 @@ func Palette(pal overlay.Palette, ascii bool) *loom.Palette {
 	}
 	maps.Copy(roles, chartRoles(pal))
 	for k, c := range roles {
-		if overlay.IsNoColor(c) {
+		if chromekit.IsNoColor(c) {
 			delete(roles, k)
 		}
 	}
 	return loom.NewPalette(depth, roles)
 }
 
-func chartRoles(pal overlay.Palette) map[string]color.Color {
-	if pal.Depth == overlay.Depth16 {
+func chartRoles(pal chromekit.Palette) map[string]color.Color {
+	if pal.Depth == chromekit.Depth16 {
 		return map[string]color.Color{
-			loom.RoleTrack: overlay.Slot(8),
-			loom.RoleHeat1: overlay.Slot(4), loom.RoleHeat2: overlay.Slot(6),
-			loom.RoleHeat3: overlay.Slot(2), loom.RoleHeat4: overlay.Slot(3),
-			loom.RoleHeat5: overlay.Slot(13),
+			loom.RoleTrack: chromekit.Slot(8),
+			loom.RoleHeat1: chromekit.Slot(4), loom.RoleHeat2: chromekit.Slot(6),
+			loom.RoleHeat3: chromekit.Slot(2), loom.RoleHeat4: chromekit.Slot(3),
+			loom.RoleHeat5: chromekit.Slot(13),
 		}
 	}
 	if pal.Panel == nil || pal.Info == nil || pal.AccentBright == nil || pal.FgMute == nil {
 		return nil
 	}
 	out := map[string]color.Color{
-		loom.RoleTrack: overlay.MixColors(pal.Panel, pal.FgMute, 0.35),
-		loom.RoleHeat1: overlay.MixColors(pal.Panel, pal.Info, 0.35),
-		loom.RoleHeat2: overlay.MixColors(pal.Panel, pal.Info, 0.65),
+		loom.RoleTrack: chromekit.MixColors(pal.Panel, pal.FgMute, 0.35),
+		loom.RoleHeat1: chromekit.MixColors(pal.Panel, pal.Info, 0.35),
+		loom.RoleHeat2: chromekit.MixColors(pal.Panel, pal.Info, 0.65),
 		loom.RoleHeat3: pal.Info,
-		loom.RoleHeat4: overlay.MixColors(pal.Info, pal.AccentBright, 0.5),
+		loom.RoleHeat4: chromekit.MixColors(pal.Info, pal.AccentBright, 0.5),
 		loom.RoleHeat5: pal.AccentBright,
 	}
-	if pal.Depth == overlay.Depth256 {
+	if pal.Depth == chromekit.Depth256 {
 		for k, c := range out {
-			out[k] = overlay.To256(c)
+			out[k] = chromekit.To256(c)
 		}
 	}
 	return out

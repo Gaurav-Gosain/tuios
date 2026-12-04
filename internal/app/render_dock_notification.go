@@ -9,8 +9,8 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -179,7 +179,7 @@ func notifBudget(renderWidth int) int {
 	return budget
 }
 
-func (s notifStatus) notifMeta(pal overlay.Palette) string {
+func (s notifStatus) notifMeta(pal chromekit.Palette) string {
 	bg := pal.Canvas
 	dim := theme.Readable(pal.FgDim, bg)
 
@@ -312,7 +312,7 @@ func notifFit(message string, room int) string {
 	if lipgloss.Width(message) <= room {
 		return message
 	}
-	ell := overlay.Ellipsis()
+	ell := chromekit.Ellipsis()
 	ellW := lipgloss.Width(ell)
 	if room <= ellW {
 		return truncateToWidth(ell, room)

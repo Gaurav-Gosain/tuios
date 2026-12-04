@@ -14,10 +14,10 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/release"
 	"github.com/Gaurav-Gosain/tuios/internal/restartplan"
 )
@@ -401,7 +401,7 @@ func (m *OS) restartDaemonItem() settingItem {
 			}
 			return "runs " + m.DaemonClient.DaemonVersion()
 		},
-		ink: func(pal overlay.Palette) color.Color {
+		ink: func(pal chromekit.Palette) color.Color {
 			if m.DaemonClient != nil {
 				if c, _ := m.DaemonClient.BuildMismatch(); c != "" {
 					return pal.Warn

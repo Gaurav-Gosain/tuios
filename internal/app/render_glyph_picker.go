@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -39,14 +40,14 @@ func (m *OS) renderGlyphPicker() (string, overlay.Geometry, []overlayRowHit) {
 		Hints:   hints,
 		Empty:   "No matching glyph sets",
 		Row:     m.glyphRow,
-		Footer: func(pal overlay.Palette) []string {
+		Footer: func(pal chromekit.Palette) []string {
 			return m.glyphPickerDetail(items, pal, width)
 		},
 	})
 }
 
-func (m *OS) glyphRow(id string, selected bool, pal overlay.Palette, width int) string {
-	st := overlay.RowState{Cursor: selected, Focused: true}
+func (m *OS) glyphRow(id string, selected bool, pal chromekit.Palette, width int) string {
+	st := chromekit.RowState{Cursor: selected, Focused: true}
 	bg := pal.Ground(st, pal.Surface)
 	nameColor := pal.FgDim
 	marker := "  "
@@ -71,7 +72,7 @@ func (m *OS) glyphRow(id string, selected bool, pal overlay.Palette, width int) 
 	return pal.Mark(left+overlay.Style(bg).Render(strings.Repeat(" ", gap)), st) + shape
 }
 
-func (m *OS) glyphPickerDetail(items []string, pal overlay.Palette, width int) []string {
+func (m *OS) glyphPickerDetail(items []string, pal chromekit.Palette, width int) []string {
 	bg := pal.Surface
 	blank := overlay.Style(bg).Render(" ")
 	if m.glyphList.Cursor < 0 || m.glyphList.Cursor >= len(items) {

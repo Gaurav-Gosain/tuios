@@ -10,9 +10,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
@@ -320,7 +320,7 @@ func drawFileStat(c *ckCanvas, l ckLook, x, y, w int, path string, add, del int)
 	r = c.textR(r-1, y, counts[:len(counts)-1]...)
 	name := path
 	if room := r - 2 - x; ansi.StringWidth(name) > room {
-		name = overlay.Ellipsis() + ansi.TruncateLeft(name, ansi.StringWidth(name)-room+1, "")
+		name = chromekit.Ellipsis() + ansi.TruncateLeft(name, ansi.StringWidth(name)-room+1, "")
 	}
 	c.text(x, y, r-1, ckSeg{t: name, fg: l.pal.FgDim})
 }
@@ -390,7 +390,7 @@ func (m *OS) drawCheckpoints(c *ckCanvas, l ckLook, e sidebarAgentEntry, x, y, w
 
 func (m *OS) drawSide(c *ckCanvas, l ckLook, e sidebarAgentEntry, x, y0, w, y1 int) {
 	c.fill(x, y0, w, y1-y0, l.panel)
-	if l.pal.Depth == overlay.Depth16 {
+	if l.pal.Depth == chromekit.Depth16 {
 		for y := y0; y < y1; y++ {
 			c.text(x-1, y, 0, ckSeg{t: vtGlyph(), fg: l.edge})
 		}

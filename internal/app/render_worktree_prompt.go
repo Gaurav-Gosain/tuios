@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 )
@@ -43,7 +44,7 @@ func (m *OS) renderWorktreePrompt() (string, overlay.Geometry, []overlayRowHit) 
 	return content, geo, nil
 }
 
-func (m *OS) worktreePromptField(field worktreeField, label string, width int, pal overlay.Palette, bg color.Color) string {
+func (m *OS) worktreePromptField(field worktreeField, label string, width int, pal chromekit.Palette, bg color.Color) string {
 	active := m.worktreePrompt.Field == field
 	value := m.worktreeFieldText(field)
 
@@ -55,9 +56,9 @@ func (m *OS) worktreePromptField(field worktreeField, label string, width int, p
 		}
 	}
 
-	marker, ink := strings.Repeat(" ", lipgloss.Width(overlay.Sigil())), pal.FgDim
+	marker, ink := strings.Repeat(" ", lipgloss.Width(chromekit.Sigil())), pal.FgDim
 	if active {
-		marker, ink = overlay.Sigil(), pal.Fg
+		marker, ink = chromekit.Sigil(), pal.Fg
 	}
 	if quiet {
 		ink = pal.FgMute
@@ -74,10 +75,10 @@ func (m *OS) worktreePromptField(field worktreeField, label string, width int, p
 	if active && !quiet {
 		before, at, after := m.worktreeFieldBuffer(field).Parts()
 		row += overlay.FieldLine(before, at, after, room, bg, pal.Fg)
-		return overlay.Fill(row, width, bg)
+		return chromekit.Fill(row, width, bg)
 	}
 	row += overlay.Style(bg).Foreground(ink).Render(text)
-	return overlay.Fill(row, width, bg)
+	return chromekit.Fill(row, width, bg)
 }
 
 func labelPad(label string) string {

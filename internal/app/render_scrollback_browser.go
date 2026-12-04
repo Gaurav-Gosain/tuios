@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/scrollback"
@@ -30,7 +31,7 @@ func (m *OS) renderScrollbackBrowser() string {
 	pal := m.overlayUI()
 	accent := pal.AccentBright
 	dimFg := pal.FgMute
-	cursorRow := overlay.RowState{Cursor: true, Focused: true}
+	cursorRow := chromekit.RowState{Cursor: true, Focused: true}
 	selBg := pal.Ground(cursorRow, pal.Surface)
 	selFg := pal.Fg
 	normalFg := pal.FgDim
@@ -419,8 +420,8 @@ func buildRightPane(
 	visualBg := marks.visualBg
 	searchBg := marks.searchBg
 	normalTextFg := marks.normalFg
-	visualFg := overlay.Readable(normalTextFg, visualBg)
-	cursorFg := overlay.Readable(normalTextFg, cursorBg)
+	visualFg := chromekit.Readable(normalTextFg, visualBg)
+	cursorFg := chromekit.Readable(normalTextFg, cursorBg)
 
 	for i := range availH {
 		pIdx := scroll + i
@@ -676,7 +677,7 @@ func isCSIFinal(b byte) bool {
 	return b >= 0x40 && b <= 0x7E
 }
 
-func overlayBrowserHelp(w, h int, outputMode bool, accent, dimFg color.Color, pal overlay.Palette) string {
+func overlayBrowserHelp(w, h int, outputMode bool, accent, dimFg color.Color, pal chromekit.Palette) string {
 	var helpLines []string
 	titleText := "Keys"
 
@@ -777,14 +778,14 @@ type browserHint struct {
 	desc string
 }
 
-func browserFrameInk(pal overlay.Palette) color.Color {
+func browserFrameInk(pal chromekit.Palette) color.Color {
 	if !isNilColor(pal.Frame) {
 		return pal.Frame
 	}
 	return pal.AccentBright
 }
 
-func browserFooterHints(hints []browserHint, maxWidth int, s *config.Settings, pal overlay.Palette) string {
+func browserFooterHints(hints []browserHint, maxWidth int, s *config.Settings, pal chromekit.Palette) string {
 	pillBg := pal.Card
 	pillFg := pal.Fg
 	descFg := pal.FgMute

@@ -5,7 +5,7 @@ import (
 	"sync"
 
 	"charm.land/tone"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
@@ -15,22 +15,22 @@ import (
 const (
 	// ContrastFloor is the ratio a chrome label has to clear against the
 	// ground it is drawn on.
-	ContrastFloor = overlay.ContrastFloor
+	ContrastFloor = chromekit.ContrastFloor
 	// MarkFloor is the ratio a non-text mark has to clear: a cap, a glyph, a
 	// cursor block.
-	MarkFloor = overlay.MarkFloor
+	MarkFloor = chromekit.MarkFloor
 )
 
 // ContrastRatio returns the WCAG 2.1 contrast ratio between two colours.
-func ContrastRatio(a, b color.Color) float64 { return overlay.ContrastRatio(a, b) }
+func ContrastRatio(a, b color.Color) float64 { return chromekit.ContrastRatio(a, b) }
 
 // Readable returns c lifted toward the ground's text end until it clears
 // ContrastFloor against bg, and c untouched when it already does.
-func Readable(c, bg color.Color) color.Color { return overlay.Readable(c, bg) }
+func Readable(c, bg color.Color) color.Color { return chromekit.Readable(c, bg) }
 
 // ReadableAt is Readable against a chosen floor.
 func ReadableAt(c, bg color.Color, floor float64) color.Color {
-	return overlay.ReadableAt(c, bg, floor)
+	return chromekit.ReadableAt(c, bg, floor)
 }
 
 var uiCanvas = tone.Pepper
@@ -58,7 +58,7 @@ func RailRuleOn(bg color.Color) color.Color {
 			return held
 		}
 	}
-	ink := overlay.Structure(bg)
+	ink := chromekit.Structure(bg)
 	railRuleMemo.bg[railRuleMemo.next] = key
 	railRuleMemo.ink[railRuleMemo.next] = ink
 	railRuleMemo.next = (railRuleMemo.next + 1) % len(railRuleMemo.ink)
@@ -67,18 +67,18 @@ func RailRuleOn(bg color.Color) color.Color {
 
 // ContrastText picks a foreground that reads on the given (usually saturated)
 // background: near-white on a dark or mid accent, near-black on a light one.
-func ContrastText(bg color.Color) color.Color { return overlay.ContrastText(bg) }
+func ContrastText(bg color.Color) color.Color { return chromekit.ContrastText(bg) }
 
 var chromeRamp = struct {
 	canvas, panel, card float64
 	fg, fgDim, fgMute   float64
 }{
-	canvas: overlay.ContrastRatio(tone.Char, tone.Pepper),
-	panel:  overlay.ContrastRatio(tone.Char, tone.BBQ),
-	card:   overlay.ContrastRatio(tone.Iron, tone.Char),
-	fg:     overlay.ContrastRatio(tone.Butter, tone.Char),
-	fgDim:  overlay.ContrastRatio(tone.Smoke, tone.Char),
-	fgMute: overlay.ContrastRatio(tone.Squid, tone.Char),
+	canvas: chromekit.ContrastRatio(tone.Char, tone.Pepper),
+	panel:  chromekit.ContrastRatio(tone.Char, tone.BBQ),
+	card:   chromekit.ContrastRatio(tone.Iron, tone.Char),
+	fg:     chromekit.ContrastRatio(tone.Butter, tone.Char),
+	fgDim:  chromekit.ContrastRatio(tone.Smoke, tone.Char),
+	fgMute: chromekit.ContrastRatio(tone.Squid, tone.Char),
 }
 
 // UI returns the active chrome palette. Neutrals and semantic status colors come
@@ -99,12 +99,12 @@ var chromeRamp = struct {
 // The palette is built for the colour depth the terminal has (see Depth): the
 // designed ramp in truecolor, a hand-set grey ramp at 256 colours, and the
 // terminal's own colours, slots and attributes at 16. Every derived token and
-// every contrast check goes through overlay.Derive.
+// every contrast check goes through chromekit.Derive.
 //
 // It is memoised on what it is built from, because the derivation measures
 // every ink on every ground it is promised on and render code asks for the
 // palette many times a frame.
-func UI() overlay.Palette {
+func UI() chromekit.Palette {
 	key := currentUIKey()
 	uiMemo.Lock()
 	defer uiMemo.Unlock()
@@ -117,7 +117,7 @@ func UI() overlay.Palette {
 }
 
 type uiKey struct {
-	depth   overlay.Depth
+	depth   chromekit.Depth
 	tint    *tint.Tint
 	colours [6]*tint.Color
 	chrome  *Chrome
@@ -126,7 +126,7 @@ type uiKey struct {
 }
 
 func currentUIKey() uiKey {
-	k := uiKey{depth: Depth(), framed: overlay.FramePanels()}
+	k := uiKey{depth: Depth(), framed: chromekit.FramePanels()}
 	if t := Current(); t != nil {
 		k.tint = t
 		k.colours = [6]*tint.Color{t.BrightBlue, t.BrightCyan, t.BrightRed, t.BrightGreen, t.Yellow, t.Bg}
@@ -141,7 +141,7 @@ var uiMemo struct {
 	sync.Mutex
 	key   uiKey
 	valid bool
-	pal   overlay.Palette
+	pal   chromekit.Palette
 }
 
 // PaneUI is UI for an overlay drawn like a pane window: filled with ground,
@@ -155,8 +155,8 @@ var uiMemo struct {
 // The palette is kept per ground beside UI's, not in place of it: the clients
 // of one process can each have their own pane ground, and UI is what every
 // other caller, the rail and the dock among them, is drawn with.
-func PaneUI(ground color.Color) overlay.Palette {
-	if ground == nil || Depth() == overlay.Depth16 {
+func PaneUI(ground color.Color) chromekit.Palette {
+	if ground == nil || Depth() == chromekit.Depth16 {
 		return UI()
 	}
 	r, g, b, a := ground.RGBA()
@@ -168,7 +168,7 @@ func PaneUI(ground color.Color) overlay.Palette {
 	}
 	p := buildUIOn(key.ui.depth, Current(), CurrentChrome(), ground)
 	if paneUIMemo.m == nil || len(paneUIMemo.m) >= paneUIMemoMax {
-		paneUIMemo.m = make(map[paneUIKey]overlay.Palette, paneUIMemoMax)
+		paneUIMemo.m = make(map[paneUIKey]chromekit.Palette, paneUIMemoMax)
 	}
 	paneUIMemo.m[key] = p
 	return p
@@ -181,21 +181,21 @@ type paneUIKey struct {
 
 var paneUIMemo struct {
 	sync.Mutex
-	m map[paneUIKey]overlay.Palette
+	m map[paneUIKey]chromekit.Palette
 }
 
 const paneUIMemoMax = 16
 
-func buildUI(d overlay.Depth) overlay.Palette {
+func buildUI(d chromekit.Depth) chromekit.Palette {
 	return buildUIOn(d, Current(), CurrentChrome(), nil)
 }
 
-func buildUIWith(d overlay.Depth, cur *tint.Tint, ch *Chrome) overlay.Palette {
+func buildUIWith(d chromekit.Depth, cur *tint.Tint, ch *Chrome) chromekit.Palette {
 	return buildUIOn(d, cur, ch, nil)
 }
 
-func buildUIOn(d overlay.Depth, cur *tint.Tint, ch *Chrome, pane color.Color) overlay.Palette {
-	p := overlay.Palette{
+func buildUIOn(d chromekit.Depth, cur *tint.Tint, ch *Chrome, pane color.Color) chromekit.Palette {
+	p := chromekit.Palette{
 		Canvas:   uiCanvas,
 		Panel:    tone.BBQ,
 		Surface:  tone.Char,
@@ -271,12 +271,12 @@ func buildUIOn(d overlay.Depth, cur *tint.Tint, ch *Chrome, pane color.Color) ov
 	} else if h := hostInForce(); h != nil {
 		ground, groundLight = h.bg, h.light
 	}
-	if pane != nil && d != overlay.Depth16 {
+	if pane != nil && d != chromekit.Depth16 {
 		c := paneChrome(pane)
 		light, customRamp = GroundIsLight(pane), true
 		p.Canvas, p.Panel, p.RowSel, p.Surface, p.Card = c.Canvas, c.Panel, c.Panel, c.Surface, c.Card
 		p.Fg, p.FgDim, p.FgMute = c.fg, c.fgDim, c.fgMute
-	} else if ground != nil && !customRamp && d != overlay.Depth16 {
+	} else if ground != nil && !customRamp && d != chromekit.Depth16 {
 		var c Chrome
 		if groundLight {
 			light = true
@@ -292,39 +292,39 @@ func buildUIOn(d overlay.Depth, cur *tint.Tint, ch *Chrome, pane color.Color) ov
 	}
 
 	switch d {
-	case overlay.Depth16:
-		p.Accent, p.Selected, p.Info = overlay.Slot(12), overlay.Slot(12), overlay.Slot(12)
-		p.AccentBright = overlay.Slot(14)
-		p.Warn, p.Success, p.Warning = overlay.Slot(9), overlay.Slot(10), overlay.Slot(3)
-		p.Fg, p.FgDim, p.FgMute = overlay.NoColor, overlay.NoColor, overlay.Slot(8)
+	case chromekit.Depth16:
+		p.Accent, p.Selected, p.Info = chromekit.Slot(12), chromekit.Slot(12), chromekit.Slot(12)
+		p.AccentBright = chromekit.Slot(14)
+		p.Warn, p.Success, p.Warning = chromekit.Slot(9), chromekit.Slot(10), chromekit.Slot(3)
+		p.Fg, p.FgDim, p.FgMute = chromekit.NoColor, chromekit.NoColor, chromekit.Slot(8)
 		p.Attention, p.Busy = nil, nil
-	case overlay.Depth256:
+	case chromekit.Depth256:
 		if !customRamp && !light {
-			p.Canvas, p.Panel, p.Surface = overlay.Grey(2), overlay.Grey(3), overlay.Grey(5)
-			p.RowSel, p.RowSelQuiet, p.Hover, p.Card = overlay.Grey(3), overlay.Grey(4), overlay.Grey(6), overlay.Grey(7)
-			p.Fg, p.FgDim, p.FgMute = overlay.Grey(23), overlay.Grey(18), overlay.Grey(13)
+			p.Canvas, p.Panel, p.Surface = chromekit.Grey(2), chromekit.Grey(3), chromekit.Grey(5)
+			p.RowSel, p.RowSelQuiet, p.Hover, p.Card = chromekit.Grey(3), chromekit.Grey(4), chromekit.Grey(6), chromekit.Grey(7)
+			p.Fg, p.FgDim, p.FgMute = chromekit.Grey(23), chromekit.Grey(18), chromekit.Grey(13)
 		}
-		p.Accent, p.AccentBright, p.Selected = overlay.To256(p.Accent), overlay.To256(p.AccentBright), overlay.To256(p.Selected)
-		p.Warn, p.Success = overlay.To256(p.Warn), overlay.To256(p.Success)
-		p.Info, p.Warning = overlay.To256(p.Info), overlay.To256(p.Warning)
+		p.Accent, p.AccentBright, p.Selected = chromekit.To256(p.Accent), chromekit.To256(p.AccentBright), chromekit.To256(p.Selected)
+		p.Warn, p.Success = chromekit.To256(p.Warn), chromekit.To256(p.Success)
+		p.Info, p.Warning = chromekit.To256(p.Info), chromekit.To256(p.Warning)
 		if p.Attention != nil {
-			p.Attention = overlay.To256(p.Attention)
+			p.Attention = chromekit.To256(p.Attention)
 		}
 		if p.Busy != nil {
-			p.Busy = overlay.To256(p.Busy)
+			p.Busy = chromekit.To256(p.Busy)
 		}
 	}
 	if light {
 		liftOnLight(&p, d)
 	}
 
-	return overlay.Derive(p)
+	return chromekit.Derive(p)
 }
 
 const lightDialogStep = 1.2
 
 func lightDialogChrome(ground color.Color) Chrome {
-	c := Chrome{Canvas: ground, Surface: overlay.Darker(ground, lightDialogStep)}
+	c := Chrome{Canvas: ground, Surface: chromekit.Darker(ground, lightDialogStep)}
 	c.deriveRamp()
 	return c
 }
@@ -333,25 +333,25 @@ func paneChrome(ground color.Color) Chrome {
 	c := Chrome{
 		Canvas:  ground,
 		Surface: ground,
-		Panel:   stepOff(ground, chromeRamp.panel, overlay.Darker, overlay.Lighter),
-		Card:    stepOff(ground, chromeRamp.card, overlay.Lighter, overlay.Darker),
+		Panel:   stepOff(ground, chromeRamp.panel, chromekit.Darker, chromekit.Lighter),
+		Card:    stepOff(ground, chromeRamp.card, chromekit.Lighter, chromekit.Darker),
 	}
 	c.deriveRamp()
 	return c
 }
 
 func stepOff(ground color.Color, ratio float64, step, other func(color.Color, float64) color.Color) color.Color {
-	if c := step(ground, ratio); overlay.ContrastRatio(c, ground) >= 1+(ratio-1)/2 {
+	if c := step(ground, ratio); chromekit.ContrastRatio(c, ground) >= 1+(ratio-1)/2 {
 		return c
 	}
 	return other(ground, ratio)
 }
 
-func liftOnLight(p *overlay.Palette, d overlay.Depth) {
-	surface := []color.Color{overlay.Shown(p.Surface)}
-	rows := []color.Color{overlay.Shown(p.Surface), overlay.Shown(p.Panel)}
-	if d == overlay.Depth256 {
-		rows[1] = overlay.Apart256(p.Panel, p.Surface)
+func liftOnLight(p *chromekit.Palette, d chromekit.Depth) {
+	surface := []color.Color{chromekit.Shown(p.Surface)}
+	rows := []color.Color{chromekit.Shown(p.Surface), chromekit.Shown(p.Panel)}
+	if d == chromekit.Depth256 {
+		rows[1] = chromekit.Apart256(p.Panel, p.Surface)
 	}
 	inks := []struct {
 		ink     *color.Color
@@ -364,15 +364,15 @@ func liftOnLight(p *overlay.Palette, d overlay.Depth) {
 		{&p.Success, rows, MarkFloor}, {&p.Warning, rows, MarkFloor},
 	}
 	for _, it := range inks {
-		if d == overlay.Depth256 {
-			if q := overlay.ReadableEntry256(*it.ink, it.grounds, it.floor); q != nil {
+		if d == chromekit.Depth256 {
+			if q := chromekit.ReadableEntry256(*it.ink, it.grounds, it.floor); q != nil {
 				*it.ink = q
 			}
 			continue
 		}
 		reads := func(c color.Color) bool {
 			for _, g := range it.grounds {
-				if overlay.ContrastRatio(c, g) < it.floor {
+				if chromekit.ContrastRatio(c, g) < it.floor {
 					return false
 				}
 			}
@@ -380,12 +380,12 @@ func liftOnLight(p *overlay.Palette, d overlay.Depth) {
 		}
 		c := *it.ink
 		for step := 1.0; step < 21 && !reads(c); step *= 1.05 {
-			c = overlay.Darker(*it.ink, step)
+			c = chromekit.Darker(*it.ink, step)
 		}
 		*it.ink = c
 	}
-	if d == overlay.Depth256 {
-		p.Warning = overlay.WarningApart256(p.Warning, p.Warn, rows, MarkFloor)
+	if d == chromekit.Depth256 {
+		p.Warning = chromekit.WarningApart256(p.Warning, p.Warn, rows, MarkFloor)
 	}
 }
 
@@ -402,7 +402,7 @@ func liftOnLight(p *overlay.Palette, d overlay.Depth) {
 // tiers are measured on it the way a theme's own chrome surface is. On a dark
 // ground this is UI unchanged, and so it is at 16 colours, where the ground is
 // the terminal's own whatever it is.
-func GroundUI() overlay.Palette {
+func GroundUI() chromekit.Palette {
 	ground := RailGround()
 	return GroundUIOn(ground, GroundIsLight(ground))
 }
@@ -411,9 +411,9 @@ func GroundUI() overlay.Palette {
 // own background, which only a client can ask for and which differs between
 // the clients of one process. light is the caller's verdict on the ground,
 // so a client that holds its verdict with hysteresis keeps it here too.
-func GroundUIOn(ground color.Color, light bool) overlay.Palette {
+func GroundUIOn(ground color.Color, light bool) chromekit.Palette {
 	p := UI()
-	if p.Depth == overlay.Depth16 || !light || ground == nil {
+	if p.Depth == chromekit.Depth16 || !light || ground == nil {
 		return p
 	}
 	if c := CurrentChrome(); c != nil && c.Surface != nil {
@@ -427,7 +427,7 @@ func GroundUIOn(ground color.Color, light bool) overlay.Palette {
 	p.Canvas, p.Panel, p.RowSel, p.Surface, p.Card = c.Canvas, c.Panel, c.Panel, c.Surface, c.Card
 	p.Fg, p.FgDim, p.FgMute = c.fg, c.fgDim, c.fgMute
 	p.RowSelQuiet, p.Hover = nil, nil
-	p = overlay.Derive(p)
+	p = chromekit.Derive(p)
 	groundChromeMemo.Lock()
 	groundChromeMemo.c.pal, groundChromeMemo.c.derived, groundChromeMemo.c.derivedFor = p, true, key
 	groundChromeMemo.Unlock()
@@ -436,25 +436,25 @@ func GroundUIOn(ground color.Color, light bool) overlay.Palette {
 
 // GroundIsLight reports whether dark ink reads better on ground than light.
 func GroundIsLight(ground color.Color) bool {
-	return overlay.ContrastRatio(ground, color.Black) > overlay.ContrastRatio(ground, color.White)
+	return chromekit.ContrastRatio(ground, color.Black) > chromekit.ContrastRatio(ground, color.White)
 }
 
 var groundChromeMemo struct {
 	sync.Mutex
 	key   [4]uint32
-	depth overlay.Depth
+	depth chromekit.Depth
 	valid bool
 	c     groundRamp
 }
 
 type groundRamp struct {
 	Chrome
-	pal        overlay.Palette
+	pal        chromekit.Palette
 	derived    bool
 	derivedFor uiKey
 }
 
-func groundChrome(ground color.Color, d overlay.Depth) groundRamp {
+func groundChrome(ground color.Color, d chromekit.Depth) groundRamp {
 	r, g, b, a := ground.RGBA()
 	key := [4]uint32{r, g, b, a}
 	groundChromeMemo.Lock()
@@ -462,11 +462,11 @@ func groundChrome(ground color.Color, d overlay.Depth) groundRamp {
 	if groundChromeMemo.valid && groundChromeMemo.key == key && groundChromeMemo.depth == d {
 		return groundChromeMemo.c
 	}
-	surface := overlay.Darker(ground, chromeRamp.canvas)
+	surface := chromekit.Darker(ground, chromeRamp.canvas)
 	c := Chrome{
 		Canvas:  ground,
 		Surface: surface,
-		Panel:   overlay.Darker(surface, chromeRamp.panel),
+		Panel:   chromekit.Darker(surface, chromeRamp.panel),
 	}
 	c.deriveRamp()
 	groundChromeMemo.key, groundChromeMemo.depth, groundChromeMemo.valid = key, d, true
