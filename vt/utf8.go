@@ -213,7 +213,8 @@ func (e *Emulator) extendOpenGrapheme() {
 		e.grapheme = e.grapheme[:len(e.grapheme)-n]
 		return
 	}
-	s := string(e.grapheme)
+	var run clusterRun
+	s := run.str(e, e.grapheme, len(e.grapheme))
 	cluster := s
 
 	ox, oy := e.openGrapheme.x, e.openGrapheme.y
