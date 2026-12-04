@@ -161,7 +161,9 @@ of this machine and of `localhost` must start the pane in that folder. A
 URL of another machine names a folder that also exists here, and the pane
 must start in the folder of the block's program instead. `tuios pane-view
 --new --cwd` must take a URL of this machine, and refuse one of another
-machine.
+machine. The `pane-view --new` block has no `--rex-bin`, as Rex's startup
+command has none. After a Rex stop and start, the block must show the same
+pane again.
 
 Run on 2026-12-04 on Linux, against a real Rex server. Each control is one
 change:
@@ -171,6 +173,8 @@ change:
 | `block_cwd` returns Rex's pwd as it is | `TestRexSplitStartsInTheBlockFolder` | `a URL of another machine: the pane of the new block`: pane-view refuses the URL. The URLs of this machine pass, as pane-view reads them | caught |
 | `local_host` takes every host as this machine | `TestRexSplitStartsInTheBlockFolder` | `the pane started in ".../other host", want ".../dir with space"` | caught |
 | `runNewPaneView` does not call `paneViewCwd` | `TestRexSplitStartsInTheBlockFolder` | `pane-view --cwd with a URL: the pane of the new block`: `stat file://...: no such file or directory` | caught |
+| `tuios.lua` has no `tuios_path` trust rules (2026-12-05) | `TestRexSplitStartsInTheBlockFolder` | `pane-view --cwd with a URL: the pane of the new block`: Rex gives the record `untrusted_reason: no_rule` | caught |
+| No `tuios_path` trust rules, and `ownedPane` also takes an untrusted record (2026-12-05) | `TestRexSplitStartsInTheBlockFolder` | `the pane-view --new block back on its pane after the Rex stop` | caught |
 
 Before the fix, `tuios_split` from a plain fish block in Rex failed the same
 way: `file://HOST/.../dir%20with%20space: stat ...: no such file or

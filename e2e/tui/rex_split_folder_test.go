@@ -24,6 +24,10 @@ import (
 //
 // NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "A Rex split starts in the
 // folder of its block").
+//
+// The pane-view --new block runs with no --rex-bin, as Rex's startup command
+// does. Its resume record must be trusted, so that a Rex stop and start shows
+// the same pane in the block again.
 func TestRexSplitStartsInTheBlockFolder(t *testing.T) {
 	requireReal(t, "it runs tuios pane-view in the blocks of a real Rex server")
 	base := t.TempDir()
@@ -86,7 +90,7 @@ func TestRexSplitStartsInTheBlockFolder(t *testing.T) {
 		}
 		return ""
 	}
-	startsIn := func(what, block, want string) {
+	startsIn := func(what, block, want string) string {
 		t.Helper()
 		var pane string
 		waitTextOf(t, what+": the pane of the new block", uiTimeout*3, func() string {
@@ -101,6 +105,7 @@ func TestRexSplitStartsInTheBlockFolder(t *testing.T) {
 		if got != want {
 			t.Errorf("ASSERTION: %s: the pane started in %q, want %q", what, got, want)
 		}
+		return pane
 	}
 	split := func(from string) string {
 		t.Helper()
@@ -130,11 +135,24 @@ func TestRexSplitStartsInTheBlockFolder(t *testing.T) {
 		rex.jsonOf(&r, "api", "call", "-s", "work", "session.new_split", `{"direction":"horizontal","side":"after","layout":`+string(layout)+`}`)
 		return r.Blocks[0]
 	}
-	startsIn("pane-view --cwd with a URL", view(fileURL(host, here)), here)
+	viewed := view(fileURL(host, here))
+	viewedPane := startsIn("pane-view --cwd with a URL", viewed, here)
 	refused := view(fileURL("elsewhere.invalid", there))
 	msg := waitTextOf(t, "pane-view --cwd with a URL of another machine", uiTimeout*3, func() string {
 		out, _ := rex.try("capture", "-b", refused)
 		return out
 	}, func(s string) bool { return strings.Contains(s, "is a folder on elsewhere.invalid") })
 	saveText(t, "rex-pane-view-other-host", msg)
+
+	rex.waitSaved()
+	viewer := rex.viewerPID(viewed)
+	rex.stop()
+	waitProcessGone(t, "tuios pane-view to end after the Rex stop", viewer)
+	rex.start()
+	waitTextOf(t, "the pane-view --new block back on its pane after the Rex stop", uiTimeout*4, func() string {
+		if pid := rex.viewerOf(viewed); pid == 0 || pid == viewer {
+			return ""
+		}
+		return rex.ownedPane(viewed)
+	}, func(s string) bool { return s == viewedPane })
 }

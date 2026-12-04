@@ -153,15 +153,28 @@ func (r *rexBackend) ownedPane(block string) string {
 		return ""
 	}
 	for _, rec := range recs.Records {
-		if c := rec.Command; rec.Trusted && len(c) == 9 && c[0] == tuiosBin && c[1] == "pane-view" && c[2] == "--own" && c[7] == "--rex-bin" && c[8] == tuiosBin {
-			return c[6]
+		c := rec.Command
+		if !rec.Trusted || len(c) < 7 || c[0] != tuiosBin || c[1] != "pane-view" || c[2] != "--own" || c[3] != "-s" || c[5] != "-w" {
+			continue
 		}
+		if i := slices.Index(c, "--rex-bin"); i >= 0 && (i+1 >= len(c) || c[i+1] != tuiosBin) {
+			continue
+		}
+		return c[6]
 	}
 	return ""
 }
 
 func (r *rexBackend) viewerPID(block string) int {
 	r.t.Helper()
+	pid := r.viewerOf(block)
+	if pid == 0 {
+		r.t.Fatalf("block %s runs no tuios process", block)
+	}
+	return pid
+}
+
+func (r *rexBackend) viewerOf(block string) int {
 	type proc struct {
 		PID  int    `json:"pid"`
 		Name string `json:"name"`
@@ -170,14 +183,30 @@ func (r *rexBackend) viewerPID(block string) int {
 		Child      *proc `json:"child"`
 		Foreground *proc `json:"foreground"`
 	}
-	r.jsonOf(&p, "block", "call", "-b", block, "process")
+	out, err := r.try("block", "call", "-b", block, "process")
+	if i := strings.Index(out, "{"); err != nil || i < 0 || json.Unmarshal([]byte(out[i:]), &p) != nil {
+		return 0
+	}
 	for _, c := range []*proc{p.Foreground, p.Child} {
 		if c != nil && c.Name == "tuios" {
 			return c.PID
 		}
 	}
-	r.t.Fatalf("block %s runs no tuios process", block)
 	return 0
+}
+
+func (r *rexBackend) waitSaved() {
+	r.t.Helper()
+	since := time.Now()
+	waitTextOf(r.t, "Rex to save the block", 2*time.Minute, func() string {
+		saves, _ := filepath.Glob(filepath.Join(r.state, "terminal", "*", "*.snap"))
+		for _, s := range saves {
+			if fi, err := os.Stat(s); err == nil && fi.ModTime().After(since) {
+				return "saved"
+			}
+		}
+		return ""
+	}, func(s string) bool { return s == "saved" })
 }
 
 func waitProcessGone(t *testing.T, what string, pid int) {
@@ -377,16 +406,7 @@ func TestRexBackendBlocks(t *testing.T) {
 			t.Errorf("ASSERTION: after the %s, Rex does not hold each line once: %v\nthe end of the block:\n%s", why, bad[:min(len(bad), 8)], got[max(strings.Index(got, "big-2990"), 0):])
 		}
 	}
-	since := time.Now()
-	waitTextOf(t, "Rex to save the block", 2*time.Minute, func() string {
-		saves, _ := filepath.Glob(filepath.Join(rex.state, "terminal", "*", "*.snap"))
-		for _, s := range saves {
-			if fi, err := os.Stat(s); err == nil && fi.ModTime().After(since) {
-				return "saved"
-			}
-		}
-		return ""
-	}, func(s string) bool { return s == "saved" })
+	rex.waitSaved()
 	viewer := rex.viewerPID(block)
 	rex.crash()
 	restored("crash", viewer)

@@ -1197,8 +1197,10 @@ end
 -- M.resume_commands are the commands pane-view reports for Rex to run again
 -- after a restart, by trust rule name. The blocks that tuios.lua makes pass
 -- --rex-bin, so the command starts with that same program and names it again.
--- The "tuios" forms are for a block that runs pane-view --new without it, as
--- Rex's startup command does. --server follows -w when the daemon has a name.
+-- A block that runs pane-view --new without --rex-bin, as Rex's startup
+-- command does, reports "tuios" when PATH finds that same tuios, and the path
+-- of the tuios binary otherwise: the "tuios" and "tuios_path" forms.
+-- --server follows -w when the daemon has a name.
 function M.resume_commands(prog)
   local function own(first, ...)
     local c = { first, "pane-view", "--own", "-s", rex.match.name, "-w", rex.match.name }
@@ -1210,6 +1212,8 @@ function M.resume_commands(prog)
   return {
     tuios = own("tuios"),
     tuios_server = own("tuios", "--server", rex.match.name),
+    tuios_path = own(prog),
+    tuios_path_server = own(prog, "--server", rex.match.name),
     tuios_bin = own(prog, "--rex-bin", prog),
     tuios_bin_server = own(prog, "--server", rex.match.name, "--rex-bin", prog),
   }
