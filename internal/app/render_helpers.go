@@ -61,7 +61,7 @@ func titleBadgeText(windowName, agentState string, badgeBg color.Color) string {
 }
 
 func getBorder(s *config.Settings) lipgloss.Border {
-	return s.GetBorderForStyle()
+	return lipgloss.Border(s.GetBorderForStyle())
 }
 
 func getNormalBorder(s *config.Settings) lipgloss.Border {

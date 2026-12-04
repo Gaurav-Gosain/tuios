@@ -10,7 +10,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -1053,7 +1052,7 @@ func DockModeIconUsable(value string) bool {
 			return false
 		}
 	}
-	return lipgloss.Width(value) <= DockModeIconMaxWidth
+	return chromekit.Width(value) <= DockModeIconMaxWidth
 }
 
 func (s *Settings) dockModeIcon(set *string, nerd, ascii string) string {
@@ -1240,33 +1239,33 @@ func (s *Settings) BorderJoinsChromeRules() bool {
 	return true
 }
 
-// GetBorderForStyle returns the lipgloss Border for the current style
-func (s *Settings) GetBorderForStyle() lipgloss.Border {
+// GetBorderForStyle returns the Border for the current style
+func (s *Settings) GetBorderForStyle() chromekit.Border {
 	if s.UseASCIIOnly || s.BorderStyle == "ascii" {
-		return lipgloss.ASCIIBorder()
+		return chromekit.ASCIIBorder()
 	}
 	if s.BorderStyle == BorderStyleGlyphs {
 		return s.glyphSetBorder()
 	}
 	switch s.BorderStyle {
 	case "normal":
-		return lipgloss.NormalBorder()
+		return chromekit.NormalBorder()
 	case "thick":
-		return lipgloss.ThickBorder()
+		return chromekit.ThickBorder()
 	case "double":
-		return lipgloss.DoubleBorder()
+		return chromekit.DoubleBorder()
 	case "hidden":
-		return lipgloss.HiddenBorder()
+		return chromekit.HiddenBorder()
 	case "block":
-		return lipgloss.BlockBorder()
+		return chromekit.BlockBorder()
 	case "outer-half-block":
-		return lipgloss.OuterHalfBlockBorder()
+		return chromekit.OuterHalfBlockBorder()
 	case "inner-half-block":
-		return lipgloss.InnerHalfBlockBorder()
+		return chromekit.InnerHalfBlockBorder()
 	case "rounded":
 		fallthrough
 	default:
-		return lipgloss.RoundedBorder()
+		return chromekit.RoundedBorder()
 	}
 }
 
@@ -1275,32 +1274,32 @@ func (s *Settings) GetBorderForStyle() lipgloss.Border {
 // rounded border: a solid or half-block frame round a three-row dialog
 // outweighs what it holds. The hidden style draws spaces, so a dialog keeps
 // its size and every hit rectangle in it.
-func (s *Settings) OverlayBorder() lipgloss.Border {
+func (s *Settings) OverlayBorder() chromekit.Border {
 	if s.UseASCIIOnly {
-		return lipgloss.ASCIIBorder()
+		return chromekit.ASCIIBorder()
 	}
 	switch s.BorderStyle {
 	case "normal":
-		return lipgloss.NormalBorder()
+		return chromekit.NormalBorder()
 	case "thick":
-		return lipgloss.ThickBorder()
+		return chromekit.ThickBorder()
 	case "double":
-		return lipgloss.DoubleBorder()
+		return chromekit.DoubleBorder()
 	case "ascii":
-		return lipgloss.ASCIIBorder()
+		return chromekit.ASCIIBorder()
 	case "hidden":
-		return lipgloss.HiddenBorder()
+		return chromekit.HiddenBorder()
 	case BorderStyleGlyphs:
 		return s.glyphSetBorder()
 	default:
-		return lipgloss.RoundedBorder()
+		return chromekit.RoundedBorder()
 	}
 }
 
-func (s *Settings) glyphSetBorder() lipgloss.Border {
-	b := lipgloss.RoundedBorder()
+func (s *Settings) glyphSetBorder() chromekit.Border {
+	b := chromekit.RoundedBorder()
 	if s.UseASCIIOnly {
-		b = lipgloss.ASCIIBorder()
+		b = chromekit.ASCIIBorder()
 	}
 	g := theme.Glyphs().Border
 	if g == nil {
@@ -1339,7 +1338,7 @@ func (s *Settings) scrollbarASCII() bool {
 }
 
 func (s *Settings) scrollbarGlyphOverride(glyph string) (string, bool) {
-	if glyph == "" || lipgloss.Width(glyph) != 1 {
+	if glyph == "" || chromekit.Width(glyph) != 1 {
 		return "", false
 	}
 	if s.scrollbarASCII() {

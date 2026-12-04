@@ -6,14 +6,14 @@ import (
 	"sort"
 	"sync"
 
-	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
 var defaultSwatch = []color.Color{
-	lipgloss.Color("#ff5555"), lipgloss.Color("#f1fa8c"), lipgloss.Color("#50fa7b"),
-	lipgloss.Color("#8be9fd"), lipgloss.Color("#6272a4"), lipgloss.Color("#bd93f9"),
-	lipgloss.Color("#f8f8f2"), lipgloss.Color("#282a36"),
+	chromekit.Color("#ff5555"), chromekit.Color("#f1fa8c"), chromekit.Color("#50fa7b"),
+	chromekit.Color("#8be9fd"), chromekit.Color("#6272a4"), chromekit.Color("#bd93f9"),
+	chromekit.Color("#f8f8f2"), chromekit.Color("#282a36"),
 }
 
 // ThemeSwatch returns a small, representative set of colors for a theme id, for
