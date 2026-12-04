@@ -1,0 +1,181 @@
+package session
+
+import (
+	"bufio"
+	"bytes"
+	"crypto/sha256"
+	"crypto/subtle"
+	"errors"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+
+	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/agent"
+)
+
+// Principal is a client that proved an SSH key.
+type Principal struct {
+	Key ssh.PublicKey
+	// Fingerprint is the SHA256 fingerprint ssh-keygen prints for Key.
+	Fingerprint string
+	// Comment is the comment of the matching authorized_keys line.
+	Comment string
+}
+
+// Authorizer decides whether a proven key may use the server.
+type Authorizer interface {
+	Authorize(key ssh.PublicKey, remote net.Addr) (Principal, error)
+}
+
+// ErrNotAuthorized reports a key the server does not accept.
+var ErrNotAuthorized = errors.New("trp: this key is not in authorized_keys")
+
+var allowedKeyOptions = map[string]bool{
+	"no-agent-forwarding": true,
+	"no-x11-forwarding":   true,
+	"no-user-rc":          true,
+}
+
+// AuthorizedKeys is an Authorizer backed by an OpenSSH authorized_keys file.
+// It reads the file again when its size or time changes.
+type AuthorizedKeys struct {
+	Path string
+
+	mu    sync.Mutex
+	stamp string
+	keys  []authorizedKey
+}
+
+type authorizedKey struct {
+	blob    []byte
+	comment string
+}
+
+const maxAuthorizedKeys = 1 << 20
+
+func parseAuthorizedKeys(data []byte) []authorizedKey {
+	var out []authorizedKey
+	sc := bufio.NewScanner(bytes.NewReader(data))
+	sc.Buffer(make([]byte, 0, 4096), 64<<10)
+	for sc.Scan() {
+		line := bytes.TrimSpace(sc.Bytes())
+		if len(line) == 0 || line[0] == '#' {
+			continue
+		}
+		pub, comment, opts, _, err := ssh.ParseAuthorizedKey(line)
+		if err != nil {
+			continue
+		}
+		if _, isCert := pub.(*ssh.Certificate); isCert {
+			continue
+		}
+		ok := true
+		for _, o := range opts {
+			if !allowedKeyOptions[strings.ToLower(o)] {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			out = append(out, authorizedKey{blob: pub.Marshal(), comment: comment})
+		}
+	}
+	return out
+}
+
+func (a *AuthorizedKeys) load() ([]authorizedKey, error) {
+	st, err := os.Stat(a.Path)
+	if err != nil {
+		return nil, err
+	}
+	stamp := st.ModTime().String() + "/" + strconv.FormatInt(st.Size(), 10)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if stamp == a.stamp {
+		return a.keys, nil
+	}
+	if st.Size() > maxAuthorizedKeys {
+		return nil, errors.New("trp: authorized_keys is too large")
+	}
+	data, err := os.ReadFile(a.Path)
+	if err != nil {
+		return nil, err
+	}
+	a.keys, a.stamp = parseAuthorizedKeys(data), stamp
+	return a.keys, nil
+}
+
+// Authorize accepts key when a usable line of the file holds it.
+func (a *AuthorizedKeys) Authorize(key ssh.PublicKey, _ net.Addr) (Principal, error) {
+	keys, err := a.load()
+	if err != nil {
+		return Principal{}, ErrNotAuthorized
+	}
+	blob := key.Marshal()
+	for _, k := range keys {
+		if subtle.ConstantTimeCompare(k.blob, blob) == 1 {
+			return Principal{Key: key, Fingerprint: ssh.FingerprintSHA256(key), Comment: k.comment}, nil
+		}
+	}
+	return Principal{}, ErrNotAuthorized
+}
+
+// DefaultAuthorizedKeys is the current user's ~/.ssh/authorized_keys.
+func DefaultAuthorizedKeys() (*AuthorizedKeys, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
+	return &AuthorizedKeys{Path: filepath.Join(home, ".ssh", "authorized_keys")}, nil
+}
+
+// LoadSigners returns the keys a client can prove: every key of the running
+// ssh-agent, then the unencrypted default key files in ~/.ssh. A key file
+// with a passphrase is skipped: load it into ssh-agent instead.
+func LoadSigners() ([]ssh.Signer, func(), error) {
+	var signers []ssh.Signer
+	cleanup := func() {}
+	if sock := os.Getenv("SSH_AUTH_SOCK"); sock != "" {
+		if c, err := net.Dial("unix", sock); err == nil {
+			if s, err := agent.NewClient(c).Signers(); err == nil {
+				signers = append(signers, s...)
+			}
+			cleanup = func() { _ = c.Close() }
+		}
+	}
+	home, err := os.UserHomeDir()
+	if err == nil {
+		for _, name := range []string{"id_ed25519", "id_ecdsa", "id_rsa"} {
+			data, err := os.ReadFile(filepath.Join(home, ".ssh", name))
+			if err != nil {
+				continue
+			}
+			s, err := ssh.ParsePrivateKey(data)
+			if err != nil {
+				continue
+			}
+			signers = appendNewSigner(signers, s)
+		}
+	}
+	if len(signers) == 0 {
+		cleanup()
+		return nil, func() {}, errors.New("trp: no SSH key found in ssh-agent or ~/.ssh")
+	}
+	return signers, cleanup, nil
+}
+
+func appendNewSigner(list []ssh.Signer, s ssh.Signer) []ssh.Signer {
+	blob := s.PublicKey().Marshal()
+	for _, have := range list {
+		if bytes.Equal(have.PublicKey().Marshal(), blob) {
+			return list
+		}
+	}
+	return append(list, s)
+}
+
+func keyHash(key ssh.PublicKey) [32]byte { return sha256.Sum256(key.Marshal()) }

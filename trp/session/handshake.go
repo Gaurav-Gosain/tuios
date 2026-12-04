@@ -1,0 +1,408 @@
+package session
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"golang.org/x/crypto/ssh"
+	"tuios.dev/trp/frame"
+	"tuios.dev/trp/transport"
+)
+
+// Version is the session protocol version a Hello carries.
+const Version = 1
+
+// HandshakeTimeout bounds a server's wait for a client's StreamOpen and
+// Hello.
+const HandshakeTimeout = 10 * time.Second
+
+// AuthTimeout bounds the whole handshake on a server, key proof included. It
+// is long enough for an ssh-agent confirm prompt (ssh-add -c) or the touch of
+// a hardware key. A client that does not answer in time gets a closed
+// connection with CodeTimeout, never a silent hang.
+const AuthTimeout = 60 * time.Second
+
+// DefaultEarlyVerbs are the verbs a server answers before the key proof when
+// ServerConfig.EarlyVerbs is nil. None of them reveals session data: no pane
+// content, no window list, no mail.
+var DefaultEarlyVerbs = map[string]bool{
+	"version":    true,
+	"list-verbs": true,
+	"ping":       true,
+}
+
+const maxAuthTries = 8
+
+// Error codes of an ErrorMsg and of a connection close.
+const (
+	CodeOK            = 0
+	CodeProtocol      = 1
+	CodeNotAuthorized = 2
+	CodeTimeout       = 3
+	CodeNotAllowed    = 4
+)
+
+var (
+	// ErrProtocol reports a peer that broke the session rules.
+	ErrProtocol = errors.New("trp: the peer broke the session protocol")
+	// ErrRefused reports a server that accepted none of the client's keys.
+	ErrRefused = errors.New("trp: the server accepted none of the keys")
+)
+
+const errNotEarly = "this verb is not allowed before authentication"
+
+// EarlyFunc answers a verb that came before the client proved its key. The
+// token is valid for a key, but the frames may be a replay of 0-RTT data, so
+// the verb must not change anything.
+type EarlyFunc func(ctx context.Context, tok Token, v *Verb) ([]byte, error)
+
+// ServerConfig sets how a server accepts sessions.
+type ServerConfig struct {
+	Authorizer Authorizer
+	TokenKey   *TokenKey
+	// TokenTTL overrides TokenTTL when not zero.
+	TokenTTL time.Duration
+	Caps     uint64
+	// EarlyVerbs names the verbs a client may send before it proves its key,
+	// with a valid resume token. EarlyVerb answers them. Nil means
+	// DefaultEarlyVerbs. A verb on this list is open to anyone who holds a
+	// stolen resume token or replays a client's first flight. Never add a
+	// verb that changes state or shows pane content, windows or mail, such
+	// as capture-pane, list-windows or read-agent-messages.
+	EarlyVerbs map[string]bool
+	// AuthTimeout overrides AuthTimeout when not zero.
+	AuthTimeout time.Duration
+	EarlyVerb   EarlyFunc
+	now         func() time.Time
+}
+
+func (c *ServerConfig) clock() time.Time {
+	if c.now != nil {
+		return c.now()
+	}
+	return time.Now()
+}
+
+// ServerSession is a client that proved its key.
+type ServerSession struct {
+	Conn      transport.Conn
+	Control   transport.Stream
+	Reader    *frame.Reader
+	Writer    *frame.Writer
+	ID        SessionID
+	Principal Principal
+	// Resumed is true when the client brought a valid token for this key, so
+	// ID is the session it had before.
+	Resumed bool
+	// Panes are the output offsets the client holds, from its Hello.
+	Panes []PaneSeq
+	// EarlyVerbs counts the verbs answered before the key proof.
+	EarlyVerbs int
+}
+
+func handshakeDone(c transport.Conn) bool {
+	select {
+	case <-c.HandshakeComplete():
+		return true
+	default:
+		return false
+	}
+}
+
+// Accept runs the server side of the handshake on a new connection. On
+// failure it closes the connection.
+func Accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSession, error) {
+	limit := cfg.AuthTimeout
+	if limit == 0 {
+		limit = AuthTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	s, code, err := accept(ctx, c, cfg)
+	if err != nil {
+		if code == CodeOK {
+			code = CodeProtocol
+		}
+		_ = c.CloseWithError(uint64(code), err.Error())
+		return nil, err
+	}
+	return s, nil
+}
+
+func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSession, int, error) {
+	hctx, hcancel := context.WithTimeout(ctx, HandshakeTimeout)
+	defer hcancel()
+	st, err := c.AcceptStream(hctx)
+	if err != nil {
+		return nil, CodeTimeout, err
+	}
+	stop := context.AfterFunc(ctx, func() { _ = st.SetReadDeadline(time.Now()) })
+	defer stop()
+	_ = st.SetReadDeadline(time.Now().Add(HandshakeTimeout))
+	r := frame.NewReader(st)
+	w := frame.NewWriter(st)
+	f, err := r.Next()
+	if err != nil {
+		return nil, CodeProtocol, err
+	}
+	var open StreamOpen
+	if f.Type != frame.TypeStreamOpen || open.Decode(f.Body) != nil || frame.Family(open.Family) != frame.FamilyControl {
+		return nil, CodeProtocol, ErrProtocol
+	}
+	if f, err = r.Next(); err != nil {
+		return nil, CodeProtocol, err
+	}
+	var hello Hello
+	if f.Type != frame.TypeHello || hello.Decode(f.Body) != nil || hello.Version != Version {
+		return nil, CodeProtocol, ErrProtocol
+	}
+	_ = st.SetReadDeadline(time.Time{})
+	early := cfg.EarlyVerbs
+	if early == nil {
+		early = DefaultEarlyVerbs
+	}
+	var tok Token
+	tokOK := false
+	if len(hello.ResumeToken) > 0 && cfg.TokenKey != nil {
+		tok, err = cfg.TokenKey.Check(hello.ResumeToken, cfg.clock())
+		tokOK = err == nil
+	}
+	sess := &ServerSession{Conn: c, Control: st, Reader: r, Writer: w, Panes: hello.Panes}
+	tries := 0
+	for {
+		f, err := r.Next()
+		if err != nil {
+			return nil, CodeProtocol, err
+		}
+		switch f.Type {
+		case frame.TypeVerb:
+			var v Verb
+			if v.Decode(f.Body) != nil {
+				return nil, CodeProtocol, ErrProtocol
+			}
+			res := VerbResult{ID: v.ID}
+			if tokOK && early[v.Name] && cfg.EarlyVerb != nil {
+				out, err := cfg.EarlyVerb(ctx, tok, &v)
+				if err != nil {
+					res.Error = err.Error()
+				} else {
+					res.Result = out
+					sess.EarlyVerbs++
+				}
+			} else {
+				res.Error = errNotEarly
+			}
+			if err := w.WriteFrame(frame.TypeVerbResult, res.Append(nil)); err != nil {
+				return nil, CodeProtocol, err
+			}
+		case frame.TypeAuth:
+			if !handshakeDone(c) {
+				return nil, CodeProtocol, ErrProtocol
+			}
+			tries++
+			if tries > maxAuthTries {
+				return nil, CodeNotAuthorized, ErrRefused
+			}
+			var a Auth
+			if a.Decode(f.Body) != nil {
+				return nil, CodeProtocol, ErrProtocol
+			}
+			p, err := checkAuth(c, cfg, &a)
+			if err != nil {
+				res := AuthResult{Message: err.Error()}
+				if err := w.WriteFrame(frame.TypeAuthResult, res.Append(nil)); err != nil {
+					return nil, CodeProtocol, err
+				}
+				continue
+			}
+			sess.Principal = p
+			if tokOK && tok.BoundTo(p.Key) {
+				sess.ID, sess.Resumed = tok.Session, true
+			} else {
+				sess.ID = NewSessionID()
+			}
+			ttl := cfg.TokenTTL
+			if ttl == 0 {
+				ttl = TokenTTL
+			}
+			wel := Welcome{SessionID: sess.ID[:], Caps: cfg.Caps, Resumed: sess.Resumed, Principal: p.Fingerprint}
+			if cfg.TokenKey != nil {
+				wel.ResumeToken = cfg.TokenKey.Mint(sess.ID, p.Key, cfg.clock().Add(ttl))
+			}
+			if err := w.WriteFrame(frame.TypeWelcome, wel.Append(nil)); err != nil {
+				return nil, CodeProtocol, err
+			}
+			return sess, CodeOK, nil
+		default:
+			return nil, CodeProtocol, ErrProtocol
+		}
+	}
+}
+
+func checkAuth(c transport.Conn, cfg *ServerConfig, a *Auth) (Principal, error) {
+	msg, err := c.ExportKeyingMaterial(ExporterLabel, nil, ExporterLen)
+	if err != nil {
+		return Principal{}, err
+	}
+	key, err := VerifyProof(a.Sig, msg)
+	if err != nil {
+		return Principal{}, err
+	}
+	if cfg.Authorizer == nil {
+		return Principal{}, ErrNotAuthorized
+	}
+	return cfg.Authorizer.Authorize(key, c.RemoteAddr())
+}
+
+// ClientConfig sets how a client opens a session.
+type ClientConfig struct {
+	// Signers are the keys to try, in order.
+	Signers     []ssh.Signer
+	ResumeToken []byte
+	Panes       []PaneSeq
+	Caps        uint64
+	Build       string
+	// EarlyVerbs go right after the Hello, in 0-RTT data when the connection
+	// has a ticket. Send only read-only verbs here.
+	EarlyVerbs []Verb
+}
+
+// ClientSession is an open session on the client side.
+type ClientSession struct {
+	Conn        transport.Conn
+	Control     transport.Stream
+	Reader      *frame.Reader
+	Writer      *frame.Writer
+	ID          SessionID
+	ResumeToken []byte
+	Resumed     bool
+	Caps        uint64
+	// Key is the key the server accepted.
+	Key ssh.PublicKey
+	// EarlyResults answer EarlyVerbs, in order.
+	EarlyResults []VerbResult
+}
+
+// Handshake runs the client side of the handshake. It sends the Hello and the
+// early verbs at once, waits for the TLS handshake, then proves each key in
+// turn until the server accepts one.
+func Handshake(ctx context.Context, c transport.Conn, cfg *ClientConfig) (*ClientSession, error) {
+	if len(cfg.Signers) == 0 {
+		return nil, errors.New("trp: no key to prove")
+	}
+	st, err := c.OpenStream(ctx)
+	if err != nil {
+		return nil, err
+	}
+	stop := context.AfterFunc(ctx, func() { _ = st.SetReadDeadline(time.Now()) })
+	defer stop()
+	r := frame.NewReader(st)
+	w := frame.NewWriter(st)
+	open := StreamOpen{Family: uint32(frame.FamilyControl)}
+	hello := Hello{Version: Version, Caps: cfg.Caps, ResumeToken: cfg.ResumeToken, Panes: cfg.Panes, Build: cfg.Build}
+	buf, _ := frame.Append(nil, frame.TypeStreamOpen, open.Append(nil))
+	buf, _ = frame.Append(buf, frame.TypeHello, hello.Append(nil))
+	for i := range cfg.EarlyVerbs {
+		var err error
+		if buf, err = frame.Append(buf, frame.TypeVerb, cfg.EarlyVerbs[i].Append(nil)); err != nil {
+			return nil, err
+		}
+	}
+	if _, err := st.Write(buf); err != nil {
+		return nil, err
+	}
+	select {
+	case <-c.HandshakeComplete():
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	msg, err := c.ExportKeyingMaterial(ExporterLabel, nil, ExporterLen)
+	if err != nil {
+		return nil, err
+	}
+	sess := &ClientSession{Conn: c, Control: st, Reader: r, Writer: w}
+	next := 0
+	sendNext := func() error {
+		if next >= len(cfg.Signers) || next >= maxAuthTries {
+			return ErrRefused
+		}
+		sig, err := signWatched(ctx, c, cfg.Signers[next], msg)
+		if err != nil {
+			return err
+		}
+		next++
+		a := Auth{Sig: sig}
+		return w.WriteFrame(frame.TypeAuth, a.Append(nil))
+	}
+	if err := sendNext(); err != nil {
+		return nil, err
+	}
+	for {
+		f, err := r.Next()
+		if err != nil {
+			return nil, closeCause(c, err)
+		}
+		switch f.Type {
+		case frame.TypeVerbResult:
+			var v VerbResult
+			if v.Decode(f.Body) != nil {
+				return nil, ErrProtocol
+			}
+			sess.EarlyResults = append(sess.EarlyResults, v)
+		case frame.TypeAuthResult:
+			if err := sendNext(); err != nil {
+				return nil, err
+			}
+		case frame.TypeWelcome:
+			var wel Welcome
+			if wel.Decode(f.Body) != nil || len(wel.SessionID) != len(sess.ID) {
+				return nil, ErrProtocol
+			}
+			copy(sess.ID[:], wel.SessionID)
+			sess.ResumeToken = wel.ResumeToken
+			sess.Resumed = wel.Resumed
+			sess.Caps = wel.Caps
+			sess.Key = cfg.Signers[next-1].PublicKey()
+			return sess, nil
+		default:
+			return nil, ErrProtocol
+		}
+	}
+}
+
+func closeCause(c transport.Conn, err error) error {
+	select {
+	case <-c.Context().Done():
+		if cause := context.Cause(c.Context()); cause != nil {
+			return cause
+		}
+	case <-time.After(100 * time.Millisecond):
+	}
+	return err
+}
+
+type signed struct {
+	sig []byte
+	err error
+}
+
+func signWatched(ctx context.Context, c transport.Conn, s ssh.Signer, msg []byte) ([]byte, error) {
+	done := make(chan signed, 1)
+	go func() {
+		sig, err := SignProof(s, msg)
+		done <- signed{sig, err}
+	}()
+	select {
+	case r := <-done:
+		return r.sig, r.err
+	case <-ctx.Done():
+		return nil, ErrSignTimeout
+	case <-c.Context().Done():
+		return nil, closeCause(c, ErrSignTimeout)
+	}
+}
+
+// ErrSignTimeout reports a key that did not sign in time, such as an
+// ssh-agent confirm prompt or a hardware key that nobody touched.
+var ErrSignTimeout = errors.New("trp: the SSH key did not sign in time; answer the ssh-agent prompt or touch the key")

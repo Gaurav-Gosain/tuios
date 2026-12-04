@@ -1,0 +1,405 @@
+package session
+
+import (
+	"encoding/binary"
+	"errors"
+	"unicode/utf8"
+)
+
+// ErrMalformed reports a message body that is not valid protobuf wire format
+// for its message, or breaks a limit.
+var ErrMalformed = errors.New("trp: malformed message")
+
+const (
+	wireVarint = 0
+	wireI64    = 1
+	wireBytes  = 2
+	wireI32    = 5
+)
+
+func appendTag(b []byte, field, wt int) []byte {
+	return binary.AppendUvarint(b, uint64(field)<<3|uint64(wt))
+}
+
+func appendVarintField(b []byte, field int, v uint64) []byte {
+	if v == 0 {
+		return b
+	}
+	return binary.AppendUvarint(appendTag(b, field, wireVarint), v)
+}
+
+func appendBoolField(b []byte, field int, v bool) []byte {
+	if !v {
+		return b
+	}
+	return appendVarintField(b, field, 1)
+}
+
+func appendBytesField(b []byte, field int, v []byte) []byte {
+	if len(v) == 0 {
+		return b
+	}
+	b = binary.AppendUvarint(appendTag(b, field, wireBytes), uint64(len(v)))
+	return append(b, v...)
+}
+
+func appendStringField(b []byte, field int, v string) []byte {
+	if v == "" {
+		return b
+	}
+	b = binary.AppendUvarint(appendTag(b, field, wireBytes), uint64(len(v)))
+	return append(b, v...)
+}
+
+type field struct {
+	num int
+	wt  int
+	u   uint64
+	b   []byte
+}
+
+func walk(b []byte, fn func(f field) error) error {
+	for len(b) > 0 {
+		tag, n := binary.Uvarint(b)
+		if n <= 0 || tag>>3 == 0 || tag>>3 > 1<<29 {
+			return ErrMalformed
+		}
+		b = b[n:]
+		f := field{num: int(tag >> 3), wt: int(tag & 7)}
+		switch f.wt {
+		case wireVarint:
+			v, n := binary.Uvarint(b)
+			if n <= 0 {
+				return ErrMalformed
+			}
+			f.u, b = v, b[n:]
+		case wireI64:
+			if len(b) < 8 {
+				return ErrMalformed
+			}
+			f.u, b = binary.LittleEndian.Uint64(b), b[8:]
+		case wireI32:
+			if len(b) < 4 {
+				return ErrMalformed
+			}
+			f.u, b = uint64(binary.LittleEndian.Uint32(b)), b[4:]
+		case wireBytes:
+			l, n := binary.Uvarint(b)
+			if n <= 0 || l > uint64(len(b)-n) {
+				return ErrMalformed
+			}
+			f.b, b = b[n:n+int(l)], b[n+int(l):]
+		default:
+			return ErrMalformed
+		}
+		if err := fn(f); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (f field) bytes(limit int) ([]byte, error) {
+	if f.wt != wireBytes || len(f.b) > limit {
+		return nil, ErrMalformed
+	}
+	return append([]byte(nil), f.b...), nil
+}
+
+func (f field) str(limit int) (string, error) {
+	if f.wt != wireBytes || len(f.b) > limit || !utf8.Valid(f.b) {
+		return "", ErrMalformed
+	}
+	return string(f.b), nil
+}
+
+func (f field) varint() (uint64, error) {
+	if f.wt != wireVarint {
+		return 0, ErrMalformed
+	}
+	return f.u, nil
+}
+
+const (
+	maxPaneID     = 64
+	maxToken      = 256
+	maxSig        = 16 << 10
+	maxText       = 1024
+	maxPaneSeqs   = 4096
+	maxVerbName   = 64
+	maxVerbParams = 1 << 20
+)
+
+// StreamOpen is the first frame of every stream. It names the stream's family
+// and, for a pane or a transfer, its target.
+type StreamOpen struct {
+	Family   uint32
+	Pane     string
+	Transfer uint64
+}
+
+// Append encodes m.
+func (m *StreamOpen) Append(b []byte) []byte {
+	b = appendVarintField(b, 1, uint64(m.Family))
+	b = appendStringField(b, 2, m.Pane)
+	return appendVarintField(b, 3, m.Transfer)
+}
+
+// Decode reads m from a frame body.
+func (m *StreamOpen) Decode(b []byte) error {
+	*m = StreamOpen{}
+	return walk(b, func(f field) (err error) {
+		switch f.num {
+		case 1:
+			var v uint64
+			v, err = f.varint()
+			if v > 1<<32-1 {
+				return ErrMalformed
+			}
+			m.Family = uint32(v)
+		case 2:
+			m.Pane, err = f.str(maxPaneID)
+		case 3:
+			m.Transfer, err = f.varint()
+		}
+		return err
+	})
+}
+
+// PaneSeq is the output offset a client holds for one pane.
+type PaneSeq struct {
+	Pane string
+	Seq  uint64
+}
+
+// Hello is the client's first frame on the control stream.
+type Hello struct {
+	Version     uint64
+	Caps        uint64
+	ResumeToken []byte
+	Panes       []PaneSeq
+	Build       string
+}
+
+// Append encodes m.
+func (m *Hello) Append(b []byte) []byte {
+	b = appendVarintField(b, 1, m.Version)
+	b = appendVarintField(b, 2, m.Caps)
+	b = appendBytesField(b, 3, m.ResumeToken)
+	for _, p := range m.Panes {
+		var sub []byte
+		sub = appendStringField(sub, 1, p.Pane)
+		sub = appendVarintField(sub, 2, p.Seq)
+		b = binary.AppendUvarint(appendTag(b, 4, wireBytes), uint64(len(sub)))
+		b = append(b, sub...)
+	}
+	return appendStringField(b, 5, m.Build)
+}
+
+// Decode reads m from a frame body.
+func (m *Hello) Decode(b []byte) error {
+	*m = Hello{}
+	return walk(b, func(f field) (err error) {
+		switch f.num {
+		case 1:
+			m.Version, err = f.varint()
+		case 2:
+			m.Caps, err = f.varint()
+		case 3:
+			m.ResumeToken, err = f.bytes(maxToken)
+		case 4:
+			if f.wt != wireBytes || len(m.Panes) >= maxPaneSeqs {
+				return ErrMalformed
+			}
+			var p PaneSeq
+			err = walk(f.b, func(g field) (err error) {
+				switch g.num {
+				case 1:
+					p.Pane, err = g.str(maxPaneID)
+				case 2:
+					p.Seq, err = g.varint()
+				}
+				return err
+			})
+			m.Panes = append(m.Panes, p)
+		case 5:
+			m.Build, err = f.str(maxText)
+		}
+		return err
+	})
+}
+
+// Auth proves the client's SSH key: Sig is an sshsig blob over the TLS
+// exporter value of this connection.
+type Auth struct {
+	Sig []byte
+}
+
+// Append encodes m.
+func (m *Auth) Append(b []byte) []byte { return appendBytesField(b, 1, m.Sig) }
+
+// Decode reads m from a frame body.
+func (m *Auth) Decode(b []byte) error {
+	*m = Auth{}
+	return walk(b, func(f field) (err error) {
+		if f.num == 1 {
+			m.Sig, err = f.bytes(maxSig)
+		}
+		return err
+	})
+}
+
+// AuthResult refuses one Auth. A client may then try another key.
+type AuthResult struct {
+	OK      bool
+	Message string
+}
+
+// Append encodes m.
+func (m *AuthResult) Append(b []byte) []byte {
+	b = appendBoolField(b, 1, m.OK)
+	return appendStringField(b, 2, m.Message)
+}
+
+// Decode reads m from a frame body.
+func (m *AuthResult) Decode(b []byte) error {
+	*m = AuthResult{}
+	return walk(b, func(f field) (err error) {
+		switch f.num {
+		case 1:
+			var v uint64
+			v, err = f.varint()
+			m.OK = v != 0
+		case 2:
+			m.Message, err = f.str(maxText)
+		}
+		return err
+	})
+}
+
+// Welcome accepts the client. It carries a fresh resume token bound to the
+// key the client proved.
+type Welcome struct {
+	SessionID   []byte
+	ResumeToken []byte
+	Caps        uint64
+	Resumed     bool
+	Principal   string
+}
+
+// Append encodes m.
+func (m *Welcome) Append(b []byte) []byte {
+	b = appendBytesField(b, 1, m.SessionID)
+	b = appendBytesField(b, 2, m.ResumeToken)
+	b = appendVarintField(b, 3, m.Caps)
+	b = appendBoolField(b, 4, m.Resumed)
+	return appendStringField(b, 5, m.Principal)
+}
+
+// Decode reads m from a frame body.
+func (m *Welcome) Decode(b []byte) error {
+	*m = Welcome{}
+	return walk(b, func(f field) (err error) {
+		switch f.num {
+		case 1:
+			m.SessionID, err = f.bytes(maxToken)
+		case 2:
+			m.ResumeToken, err = f.bytes(maxToken)
+		case 3:
+			m.Caps, err = f.varint()
+		case 4:
+			var v uint64
+			v, err = f.varint()
+			m.Resumed = v != 0
+		case 5:
+			m.Principal, err = f.str(maxText)
+		}
+		return err
+	})
+}
+
+// ErrorMsg ends a stream or the connection with a code and a reason.
+type ErrorMsg struct {
+	Code    uint64
+	Message string
+}
+
+// Append encodes m.
+func (m *ErrorMsg) Append(b []byte) []byte {
+	b = appendVarintField(b, 1, m.Code)
+	return appendStringField(b, 2, m.Message)
+}
+
+// Decode reads m from a frame body.
+func (m *ErrorMsg) Decode(b []byte) error {
+	*m = ErrorMsg{}
+	return walk(b, func(f field) (err error) {
+		switch f.num {
+		case 1:
+			m.Code, err = f.varint()
+		case 2:
+			m.Message, err = f.str(maxText)
+		}
+		return err
+	})
+}
+
+// Verb is one JSON verb request. Params is the JSON object of the verb.
+type Verb struct {
+	ID     uint64
+	Name   string
+	Params []byte
+}
+
+// Append encodes m.
+func (m *Verb) Append(b []byte) []byte {
+	b = appendVarintField(b, 1, m.ID)
+	b = appendStringField(b, 2, m.Name)
+	return appendBytesField(b, 3, m.Params)
+}
+
+// Decode reads m from a frame body.
+func (m *Verb) Decode(b []byte) error {
+	*m = Verb{}
+	return walk(b, func(f field) (err error) {
+		switch f.num {
+		case 1:
+			m.ID, err = f.varint()
+		case 2:
+			m.Name, err = f.str(maxVerbName)
+		case 3:
+			m.Params, err = f.bytes(maxVerbParams)
+		}
+		return err
+	})
+}
+
+// VerbResult answers a Verb with the same ID.
+type VerbResult struct {
+	ID     uint64
+	Result []byte
+	Error  string
+}
+
+// Append encodes m.
+func (m *VerbResult) Append(b []byte) []byte {
+	b = appendVarintField(b, 1, m.ID)
+	b = appendBytesField(b, 2, m.Result)
+	return appendStringField(b, 3, m.Error)
+}
+
+// Decode reads m from a frame body.
+func (m *VerbResult) Decode(b []byte) error {
+	*m = VerbResult{}
+	return walk(b, func(f field) (err error) {
+		switch f.num {
+		case 1:
+			m.ID, err = f.varint()
+		case 2:
+			m.Result, err = f.bytes(maxVerbParams)
+		case 3:
+			m.Error, err = f.str(maxText)
+		}
+		return err
+	})
+}
