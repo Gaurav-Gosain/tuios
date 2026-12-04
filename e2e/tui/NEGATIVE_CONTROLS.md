@@ -35,12 +35,20 @@ silent action that only starts a program (#2688).
 `TestUserActionsRunFromAKeyAndTheCLI` (`user_actions_test.go`) runs a silent
 action from a pane with the admin grant and no respond grant, and checks the
 file it writes. The same pane is still refused a built-in action.
+## A quick scratch exit is not an error
+
+The scratch key waits a short time for a scratch command that fails at
+start. A shell that the person closed in that time, with exit status 0, was
+reported as "The command scratch stopped with exit code 0." (#2690).
+`TestScratchQuickExitIsNotAnError` (`scratch_test.go`) opens the scratch
+terminal two times, types `exit` at once, and checks that no exit code shows.
 
 Run on 2026-12-04 on Linux:
 
 | Change | Test | Failure | Verdict |
 | --- | --- | --- | --- |
 | `userActionTypesNothing` returns false | `TestUserActionsRunFromAKeyAndTheCLI` | `the silent action never ran from the admin pane` | caught |
+| `handleScratchOpened` reports exit status 0 (no `Code == 0` return) | `TestScratchQuickExitIsNotAnError` | `a quick exit 0 shows no error` | caught |
 
 ## Rex backend blocks keep their panes
 

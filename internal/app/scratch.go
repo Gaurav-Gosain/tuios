@@ -76,7 +76,8 @@ type ScratchOpenedMsg struct {
 const scratchStoppedWait = 1500 * time.Millisecond
 
 // ScratchStoppedError is a scratch command that exited within
-// scratchStoppedWait of its start.
+// scratchStoppedWait of its start. Code 0 is a shell the person closed at
+// once, and is not reported.
 type ScratchStoppedError struct {
 	Code int
 	// WindowID is the pane that stopped. The client may still hold it until
@@ -531,6 +532,9 @@ func (m *OS) handleScratchOpened(msg ScratchOpenedMsg) {
 				m.deadScratch = map[string]bool{}
 			}
 			m.deadScratch[stopped.WindowID] = true
+		}
+		if stopped.Code == 0 {
+			return
 		}
 		m.ShowNotification(fmt.Sprintf("The command %s stopped with exit code %d.", msg.Label, stopped.Code), "error", m.Settings.NotificationDuration)
 		return

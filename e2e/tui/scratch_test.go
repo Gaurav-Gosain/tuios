@@ -229,6 +229,37 @@ func TestScratchTerminalShowsOneShell(t *testing.T) {
 	alive(t, term, "after the scratch terminal round trip")
 }
 
+// TestScratchQuickExitIsNotAnError: a scratch shell that the person closes
+// at once, with exit status 0, shows no error (#2690). The client waits a
+// short time for a scratch command that fails at start, and an exit 0 in
+// that time is not a failure.
+//
+// How it could pass wrongly: the exit could come after the wait, when no
+// check runs. So the exit is typed as soon as the scratch pane is listed,
+// and the test checks that the pane is gone before it watches the screen.
+// A scratch command that fails is still reported: TestCommandKeys checks
+// "stopped with exit code 7".
+//
+// Artifact: the screen after the quick exit, in the test log.
+//
+// Negative control: without the Code == 0 return in handleScratchOpened,
+// the screen shows "stopped with exit code 0." and the check fails.
+func TestScratchQuickExitIsNotAnError(t *testing.T) {
+	base := t.TempDir()
+	term := startScratchOuter(t, base)
+	for i := range 2 {
+		toggleScratch(t, term)
+		waitScratch(t, term, base, false, false, "the scratch show")
+		typeUntilGone(t, term, "exit", base)
+		stayTrue(t, "a quick exit 0 shows no error", 3*time.Second, func() (bool, string) {
+			s := term.Screen().Text()
+			return !strings.Contains(s, "exit code"), s
+		})
+		t.Logf("after quick exit %d:\n%s", i+1, term.Snapshot())
+	}
+	alive(t, term, "after the quick exits")
+}
+
 func typeUntilGone(t *testing.T, term *tuitest.Terminal, cmd, base string) {
 	t.Helper()
 	if err := term.SendKeys(cmd, tuitest.Enter); err != nil {
