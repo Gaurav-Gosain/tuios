@@ -177,7 +177,7 @@ func (m *OS) GetCanvas(render bool) *frameCanvas {
 			window.CachedLayer != nil && !borderStale &&
 			window.CachedLayer.GetX() == window.X &&
 			window.CachedLayer.GetY() == window.Y &&
-			window.CachedLayer.GetZ() == zIndex {
+			window.CachedLayer.GetZ() == zIndex && window.SyncHoldFresh() {
 			if renderTraceEnabled {
 				traceLayerHold(window, isFocused, "sync-2026")
 			}
