@@ -295,6 +295,8 @@ func (m *OS) syncScratchView() {
 	case isScratch(w) && w.Workspace != m.CurrentWorkspace:
 		m.showScratch(m.FocusedWindow)
 	case !isScratch(w) && m.InScratchView() && w.Workspace != m.CurrentWorkspace:
+		m.scratchReturnID = w.ID
+		m.scratchReturnMode = m.chosenMode()
 		m.leaveScratchView()
 	}
 }
