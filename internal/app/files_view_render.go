@@ -9,8 +9,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
@@ -31,7 +31,7 @@ type filesFrame struct {
 	gen               uint64
 	w, h, top         int
 	theme             uint64
-	depth             overlay.Depth
+	depth             chromekit.Depth
 	ascii, nerd, look bool
 	reading           bool
 	content           string
@@ -42,7 +42,7 @@ type filesGlyphs struct {
 }
 
 func (m *OS) filesGlyphs() filesGlyphs {
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		return filesGlyphs{files: "#", here: "*", host: "@", crumb: ">", rule: "=", div: "|", arrow: "<>"}
 	}
 	g := filesGlyphs{files: "", here: "", host: "", crumb: "›", rule: "━", div: "│", arrow: "←→"}
@@ -68,7 +68,7 @@ func (m *OS) renderFilesView() (string, int, int, int) {
 		}
 	}
 	key := filesFrame{ok: true, gen: e.gen, w: w, h: h, top: top, theme: theme.Generation(), depth: pal.Depth,
-		ascii: overlay.UseASCII(), nerd: !m.Settings.NoNerdFont, look: m.quickLook.open && m.quickLook.files, reading: reading}
+		ascii: chromekit.UseASCII(), nerd: !m.Settings.NoNerdFont, look: m.quickLook.open && m.quickLook.files, reading: reading}
 	f := e.frame
 	f.content = ""
 	if f == key && e.frame.content != "" {
@@ -81,7 +81,7 @@ func (m *OS) renderFilesView() (string, int, int, int) {
 	return key.content, top, w, h
 }
 
-func (m *OS) drawFilesView(c *ckCanvas, pal overlay.Palette, w, h, top int) {
+func (m *OS) drawFilesView(c *ckCanvas, pal chromekit.Palette, w, h, top int) {
 	e := &m.explorer
 	t := m.filesTabCur()
 	g := m.filesGlyphs()
@@ -142,7 +142,7 @@ func (m *OS) drawFilesView(c *ckCanvas, pal overlay.Palette, w, h, top int) {
 	m.drawFilesHints(c, pal, hintsY, w, top)
 }
 
-func (m *OS) drawFilesTopBar(c *ckCanvas, pal overlay.Palette, g filesGlyphs, w, top int) {
+func (m *OS) drawFilesTopBar(c *ckCanvas, pal chromekit.Palette, g filesGlyphs, w, top int) {
 	e := &m.explorer
 	s := m.filesCur()
 	c.fill(0, 0, w, 1, ckColor(pal.Panel))
@@ -211,7 +211,7 @@ func itoaFiles(n int) string {
 	return strconv.Itoa(n)
 }
 
-func (m *OS) drawFilesSide(c *ckCanvas, pal overlay.Palette, g filesGlyphs, s *filesSide, b filesBox, top int, keys bool) {
+func (m *OS) drawFilesSide(c *ckCanvas, pal chromekit.Palette, g filesGlyphs, s *filesSide, b filesBox, top int, keys bool) {
 	if s == nil {
 		return
 	}
@@ -274,7 +274,7 @@ func (m *OS) drawFilesSide(c *ckCanvas, pal overlay.Palette, g filesGlyphs, s *f
 	m.drawFilesFooter(c, pal, s, x0, right, footY, keys)
 }
 
-func (m *OS) drawFilesCrumbs(c *ckCanvas, pal overlay.Palette, g filesGlyphs, s *filesSide, x, y, limit int) {
+func (m *OS) drawFilesCrumbs(c *ckCanvas, pal chromekit.Palette, g filesGlyphs, s *filesSide, x, y, limit int) {
 	dir := s.Dir
 	if dir == "" {
 		dir = s.want
@@ -319,7 +319,7 @@ func (m *OS) drawFilesCrumbs(c *ckCanvas, pal overlay.Palette, g filesGlyphs, s 
 		from++
 	}
 	if from > 0 {
-		x = c.text(x, y, limit, ckSeg{t: overlay.Ellipsis() + " ", fg: pal.FgMute})
+		x = c.text(x, y, limit, ckSeg{t: chromekit.Ellipsis() + " ", fg: pal.FgMute})
 	}
 	for i := from; i < len(parts); i++ {
 		if i > from {
@@ -335,7 +335,7 @@ func (m *OS) drawFilesCrumbs(c *ckCanvas, pal overlay.Palette, g filesGlyphs, s 
 	}
 }
 
-func (m *OS) drawFilesRows(c *ckCanvas, pal overlay.Palette, s *filesSide, b filesBox, y, rows, nameX, nameW, sizeR, modR int, showSize, showMod, keys bool) {
+func (m *OS) drawFilesRows(c *ckCanvas, pal chromekit.Palette, s *filesSide, b filesBox, y, rows, nameX, nameW, sizeR, modR int, showSize, showMod, keys bool) {
 	note := func(text string, warn bool) {
 		ink := pal.FgMute
 		if warn {
@@ -417,7 +417,7 @@ func (m *OS) drawFilesRows(c *ckCanvas, pal overlay.Palette, s *filesSide, b fil
 			name += "/"
 		}
 		x := nameX - 1
-		if icon := fileIconFor(r.Name, r.Kind == "dir"); icon.Glyph != "" && !m.Settings.NoNerdFont && !overlay.UseASCII() {
+		if icon := fileIconFor(r.Name, r.Kind == "dir"); icon.Glyph != "" && !m.Settings.NoNerdFont && !chromekit.UseASCII() {
 			c.text(x+1, ry, nameX+nameW, ckSeg{t: icon.Glyph, fg: pal.FgMute})
 		}
 		c.text(nameX+2, ry, nameX+nameW, ckSeg{t: name, fg: pal.FgDim, attrs: ckItalic})
@@ -444,7 +444,7 @@ func (m *OS) drawFilesRows(c *ckCanvas, pal overlay.Palette, s *filesSide, b fil
 	}
 }
 
-func (m *OS) drawFilesFooter(c *ckCanvas, pal overlay.Palette, s *filesSide, x0, right, y int, keys bool) {
+func (m *OS) drawFilesFooter(c *ckCanvas, pal chromekit.Palette, s *filesSide, x0, right, y int, keys bool) {
 	e := &m.explorer
 	prompt := e.prompt
 	if !keys {
@@ -567,7 +567,7 @@ func (m *OS) filesHints() []filesHint {
 	return out
 }
 
-func (m *OS) drawFilesHints(c *ckCanvas, pal overlay.Palette, y, w, top int) {
+func (m *OS) drawFilesHints(c *ckCanvas, pal chromekit.Palette, y, w, top int) {
 	c.fill(0, y, w, 1, ckColor(pal.Panel))
 	e := &m.explorer
 	e.hints = e.hints[:0]
@@ -601,7 +601,7 @@ func (m *OS) filesKey(action string) string {
 }
 
 func filesChecked() string {
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		return "+ checked"
 	}
 	return "✓ checked"

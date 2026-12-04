@@ -176,7 +176,7 @@ The source checks in [docs/agents/source-checks.md](docs/agents/source-checks.md
 ### Colours in Render Code
 
 - Take every chrome colour from `theme.UI()` (dialogs) or `theme.GroundUI()`
-  (the rail and the dock), both an `overlay.Palette`, or from a named token in
+  (the rail and the dock), both a `chromekit.Palette`, or from a named token in
   `internal/theme`. Never write a literal: `internal/lint` rejects
   `lipgloss.Color("#...")`, constant `color.RGBA{...}`, CharmTone colours (`tone.*`) and
   constant `ansi.BasicColor`/`IndexedColor` in `internal/app`,

@@ -10,10 +10,10 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
@@ -21,7 +21,7 @@ import (
 // wide and rows cells tall, for cells cellW by cellH pixels, in the colours of
 // pal and ansi on the ground bg, and gives the cells it fills. The binary sets
 // it, so the browser build links no rasteriser.
-var MermaidPicture func(src string, cols, rows, cellW, cellH int, pal overlay.Palette, ansi [16]color.Color, bg color.Color) (png []byte, c, r int, err error)
+var MermaidPicture func(src string, cols, rows, cellW, cellH int, pal chromekit.Palette, ansi [16]color.Color, bg color.Color) (png []byte, c, r int, err error)
 
 const ckMermaidRows = 20
 
@@ -31,7 +31,7 @@ type mermaidPicKey struct {
 	src          string
 	cols, cw, ch int
 	look         uint64
-	depth        overlay.Depth
+	depth        chromekit.Depth
 }
 
 type mermaidPic struct {
@@ -77,7 +77,7 @@ func (m *OS) ToggleBlockPicture(key string) {
 	m.blocksChanged()
 }
 
-func (m *OS) mermaidPicFor(src string, cols int, pal overlay.Palette) *mermaidPic {
+func (m *OS) mermaidPicFor(src string, cols int, pal chromekit.Palette) *mermaidPic {
 	cw, ch := m.hostCellSize()
 	if cw <= 0 || ch <= 0 {
 		cw, ch = 8, 16

@@ -6,8 +6,8 @@ import (
 	"sort"
 	"sync"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
@@ -140,7 +140,7 @@ func glyphRoleNames() []string {
 
 func drawnIsASCII(drawn map[string]string) bool {
 	for _, glyph := range drawn {
-		if !overlay.IsASCII(glyph) {
+		if !chromekit.IsASCII(glyph) {
 			return false
 		}
 	}

@@ -7,8 +7,8 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -106,10 +106,10 @@ func TestNoteLineNeverEndsInABareEllipsis(t *testing.T) {
 	if got := note("日本語のメモ", 11); got != "claude" {
 		t.Errorf("a wide sentence cut to its ellipsis: got %q, want %q", got, "claude")
 	}
-	if got, want := note("日本語のメモ", 12), "claude"+sep+"日"+overlay.Ellipsis(); got != want {
+	if got, want := note("日本語のメモ", 12), "claude"+sep+"日"+chromekit.Ellipsis(); got != want {
 		t.Errorf("a wide sentence with room for a character: got %q, want %q", got, want)
 	}
-	if got, want := note("approve Bash", 11), "claude"+sep+"a"+overlay.Ellipsis(); got != want {
+	if got, want := note("approve Bash", 11), "claude"+sep+"a"+chromekit.Ellipsis(); got != want {
 		t.Errorf("a narrow sentence in two cells: got %q, want %q", got, want)
 	}
 }

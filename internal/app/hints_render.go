@@ -5,7 +5,7 @@ import (
 	"image/color"
 	"strings"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	uv "github.com/charmbracelet/ultraviolet"
 )
@@ -45,11 +45,11 @@ func (m *OS) applyHints(canvas *frameCanvas, id string, grounds *frameGrounds) {
 		ground = m.terminalBg()
 	}
 	ink := m.hintsInk()
-	faintOnly := theme.Depth() == overlay.Depth16
+	faintOnly := theme.Depth() == chromekit.Depth16
 
 	labelBg, labelFg := pal.Accent, pal.PillFg
-	matchFg := overlay.Readable(pal.Warning, ground)
-	typedFg := overlay.Readable(pal.Accent, ground)
+	matchFg := chromekit.Readable(pal.Warning, ground)
+	typedFg := chromekit.Readable(pal.Accent, ground)
 
 	rect := paneContentRect(window)
 	area := canvas.Bounds()
@@ -129,7 +129,7 @@ func (h *hintsState) dimFg(fg, bg, ink, ground color.Color) color.Color {
 	if h.dimmed == nil {
 		h.dimmed = make(map[[2]uint32]color.Color)
 	}
-	c := overlay.MixColors(from, to, float64(h.dim)/100)
+	c := chromekit.MixColors(from, to, float64(h.dim)/100)
 	h.dimmed[key] = c
 	return c
 }

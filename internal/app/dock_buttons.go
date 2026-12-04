@@ -6,6 +6,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/lrstanley/go-nf/glyphs/fa"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -73,7 +74,7 @@ func (m *OS) renderDockButtons(fit dockButtonsFit) (string, []dockCustomHit) {
 			bg, fg = pal.Accent, theme.Readable(pal.PillFg, pal.Accent)
 		}
 		st := lipgloss.NewStyle().Foreground(fg)
-		if !overlay.IsNoColor(bg) {
+		if !chromekit.IsNoColor(bg) {
 			st = st.Background(bg)
 		}
 		if x > 0 {

@@ -12,9 +12,9 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/diffview"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -388,7 +388,7 @@ type ckCard struct {
 type ckCardKey struct {
 	width                   int
 	theme, look             uint64
-	depth                   overlay.Depth
+	depth                   chromekit.Depth
 	ascii, nerd             bool
 	folded, expand, changes bool
 	variant                 int
@@ -633,15 +633,15 @@ func toolLineLabel(line string) string {
 
 func (m *OS) ckToolLine(l ckLook, kind, target, status string, width int) ckLine {
 	pal := l.pal
-	mark, ink := l.g(ckGlyphReview), overlay.MixColors(pal.Success, pal.FgMute, 0.5)
-	if pal.Depth == overlay.Depth16 {
+	mark, ink := l.g(ckGlyphReview), chromekit.MixColors(pal.Success, pal.FgMute, 0.5)
+	if pal.Depth == chromekit.Depth16 {
 		ink = pal.Success
 	}
 	var right []ckSeg
 	switch status {
 	case "error":
 		mark, ink = l.g(ckGlyphFailed), pal.Warn
-		right = []ckSeg{{t: " failed ", fg: overlay.Readable(pal.Warn, l.warnTint), bg: l.warnTint, attrs: ckBold}}
+		right = []ckSeg{{t: " failed ", fg: chromekit.Readable(pal.Warn, l.warnTint), bg: l.warnTint, attrs: ckBold}}
 	case "running":
 		mark, ink = l.g(ckGlyphWorking), pal.Busy
 		right = []ckSeg{{t: "running ", fg: pal.FgMute}}
@@ -956,7 +956,7 @@ func (m *OS) ckDiffCard(l ckLook, t *agentThread, en threadEntry, width int, who
 		spans := ckSideSpans(d.File, h.Lines[:take], texts)
 		oldN, newN := h.OldStart, h.NewStart
 		if hi > 0 {
-			ls = append(ls, ckLine{bg: l.panel, indent: gw + 1, segs: []ckSeg{{t: overlay.Ellipsis(), fg: pal.FgMute}}})
+			ls = append(ls, ckLine{bg: l.panel, indent: gw + 1, segs: []ckSeg{{t: chromekit.Ellipsis(), fg: pal.FgMute}}})
 		}
 		for i, ln := range h.Lines {
 			kind, n := diffview.Context, newN
@@ -1080,7 +1080,7 @@ func (m *OS) ckDiffTheme(l ckLook) *diffview.Theme {
 		return ck.dv
 	}
 	ground := l.panel
-	if l.pal.Depth == overlay.Depth16 {
+	if l.pal.Depth == chromekit.Depth16 {
 		ground = l.pal.Surface
 	}
 	ck.dv = diffTheme(l.pal, ground)

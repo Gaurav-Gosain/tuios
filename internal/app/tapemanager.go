@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
@@ -368,7 +369,7 @@ func (m *OS) RenderTapeManager() string {
 		lines = append(lines,
 			dim("Name this tape"),
 			"",
-			overlay.Style(bg).Foreground(pal.Accent).Bold(true).Render(overlay.Sigil())+
+			overlay.Style(bg).Foreground(pal.Accent).Bold(true).Render(chromekit.Sigil())+
 				m.tapeNameField(max(width-4, 1), bg, pal.Fg))
 		hints = []overlay.Hint{{Key: overlay.EnterKey(), Label: "save"}, {Key: "esc", Label: "cancel"}}
 
@@ -387,7 +388,7 @@ func (m *OS) RenderTapeManager() string {
 			{Key: "d", Label: "delete"},
 			{Key: "esc", Label: "close"},
 		}
-		if overlay.UseASCII() {
+		if chromekit.UseASCII() {
 			hints[0].Key = "jk"
 		}
 
@@ -432,18 +433,18 @@ const tapeManagerWidth = 56
 
 const tapeMessageLinger = 3 * time.Second
 
-func (m *OS) tapeFileRow(i, width int, pal overlay.Palette) string {
+func (m *OS) tapeFileRow(i, width int, pal chromekit.Palette) string {
 	file := m.TapeManager.Files[i]
 	selected := i == m.TapeManager.List.Cursor
 
-	st := overlay.RowState{Cursor: selected, Focused: true}
+	st := chromekit.RowState{Cursor: selected, Focused: true}
 	rowBg := pal.Ground(st, pal.Surface)
 	nameFg := pal.Fg
 
 	marker := "  "
 	if selected {
 		marker = "› "
-		if overlay.UseASCII() {
+		if chromekit.UseASCII() {
 			marker = "> "
 		}
 	}

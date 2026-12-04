@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
@@ -93,8 +94,8 @@ func (m *OS) contextMenuVisible(count int) int {
 	return min(count, max(rh-panelChromeRows, 1))
 }
 
-func (m *OS) contextMenuRow(it ContextMenuItem, selected bool, width int, bg color.Color, pal overlay.Palette) string {
-	st := overlay.RowState{Cursor: selected && !it.Dim, Focused: true}
+func (m *OS) contextMenuRow(it ContextMenuItem, selected bool, width int, bg color.Color, pal chromekit.Palette) string {
+	st := chromekit.RowState{Cursor: selected && !it.Dim, Focused: true}
 	rowBg := pal.Ground(st, bg)
 
 	labelColor := pal.Fg

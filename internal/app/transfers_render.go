@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -33,7 +34,7 @@ func transferBar(pct, cells int, fill, track, bg color.Color) string {
 }
 
 func transferArrow() string {
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		return "->"
 	}
 	return "→"
@@ -114,7 +115,7 @@ func (m *OS) transfersAnyDoneLately() bool {
 	return false
 }
 
-func (m *OS) transfersHostFigure(host string, rowBg color.Color, pal overlay.Palette) (string, int) {
+func (m *OS) transfersHostFigure(host string, rowBg color.Color, pal chromekit.Palette) (string, int) {
 	pct, ok := m.transfersHostMark(host)
 	if !ok {
 		return "", 0
@@ -224,7 +225,7 @@ func (m *OS) renderTransfers() (string, overlay.Geometry, []overlayRowHit) {
 		EmptyMsg:   empty,
 		Unfocused:  m.transfers.dialog != nil,
 		Hints:      m.transfersHints(),
-		RenderRow: func(i int, selected bool, rowBg color.Color, pal overlay.Palette, width int) string {
+		RenderRow: func(i int, selected bool, rowBg color.Color, pal chromekit.Palette, width int) string {
 			return transferPanelRow(rows[i], selected, rowBg, pal, width)
 		},
 		DetailFor: func(width int) []string {
@@ -241,7 +242,7 @@ func transferRoute(row session.TransferRow) string {
 	return transferPlaceShort(row.Src.Host) + " -> " + transferPlaceShort(row.Dst.Host)
 }
 
-func transferStatus(row session.TransferRow, pal overlay.Palette, bg color.Color) string {
+func transferStatus(row session.TransferRow, pal chromekit.Palette, bg color.Color) string {
 	st := func(c color.Color) lipgloss.Style { return overlay.Style(bg).Foreground(c) }
 	pct := transferPercent(row.Done, row.Size)
 	bytes := units.Bytes(row.Done) + "/" + units.Bytes(row.Size)
@@ -298,7 +299,7 @@ func transferFarHost(row session.TransferRow) string {
 	return row.Src.Host
 }
 
-func transferPanelRow(row session.TransferRow, selected bool, rowBg color.Color, pal overlay.Palette, width int) string {
+func transferPanelRow(row session.TransferRow, selected bool, rowBg color.Color, pal chromekit.Palette, width int) string {
 	nameInk := pal.FgDim
 	if selected {
 		nameInk = pal.Fg

@@ -6,20 +6,9 @@ import (
 	"sync/atomic"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/charmbracelet/x/ansi"
 )
-
-var ascii atomic.Bool
-
-// SetASCII records whether rendering must avoid non-ASCII glyphs.
-func SetASCII(v bool) {
-	ascii.Store(v)
-}
-
-// UseASCII reports whether rendering must avoid non-ASCII glyphs.
-func UseASCII() bool {
-	return ascii.Load()
-}
 
 var nerdFonts atomic.Bool
 
@@ -43,22 +32,13 @@ func Style(bg color.Color) lipgloss.Style {
 	return lipgloss.NewStyle().Background(bg)
 }
 
-// Fill pads s with bg-colored spaces so it spans width cells.
-func Fill(s string, width int, bg color.Color) string {
-	w := lipgloss.Width(s)
-	if w >= width {
-		return s
-	}
-	return s + Style(bg).Render(strings.Repeat(" ", width-w))
-}
-
 // Chip renders a small inset pill (used for titles and tags).
 //
 // At 16 colours a chip on a slot is drawn in reverse video: the slot becomes
 // the chip and the terminal's own background becomes its text, which reads in
 // any palette where a fixed ink would only read in some.
 func Chip(label string, bg, fg color.Color) string {
-	if _, ok := bg.(ansi.BasicColor); ok && CurrentDepth() == Depth16 {
+	if _, ok := bg.(ansi.BasicColor); ok && chromekit.CurrentDepth() == chromekit.Depth16 {
 		return lipgloss.NewStyle().Foreground(bg).Reverse(true).Bold(true).Render(" " + label + " ")
 	}
 	return lipgloss.NewStyle().
@@ -76,17 +56,17 @@ func Chip(label string, bg, fg color.Color) string {
 // measured against the card before it is written on it. Unmeasured it read
 // 2.45:1 with no theme at all, and this badge is what the splash, every panel
 // footer and every dialog tell the user to press.
-func KeyBadge(key string, pal Palette) string {
+func KeyBadge(key string, pal chromekit.Palette) string {
 	return lipgloss.NewStyle().
 		Background(pal.Card).
-		Foreground(Readable(pal.AccentBright, pal.Card)).
+		Foreground(chromekit.Readable(pal.AccentBright, pal.Card)).
 		Bold(true).
 		Padding(0, 1).
 		Render(key)
 }
 
 // KeyBadges joins several key badges with a bg-colored space.
-func KeyBadges(keys []string, bg color.Color, pal Palette) string {
+func KeyBadges(keys []string, bg color.Color, pal chromekit.Palette) string {
 	if len(keys) == 0 {
 		return ""
 	}
@@ -100,14 +80,14 @@ func KeyBadges(keys []string, bg color.Color, pal Palette) string {
 // Cycler renders an enum value as a ‹ value › control on the given row
 // background. The returned left/right arrow widths are two cells each, which
 // hosts use to hit-test decrement/increment clicks.
-func Cycler(value string, selected bool, bg color.Color, pal Palette) string {
+func Cycler(value string, selected bool, bg color.Color, pal chromekit.Palette) string {
 	arrowColor := pal.FgMute
 	valColor := pal.FgDim
 	if selected {
 		arrowColor = pal.AccentBright
 		valColor = pal.Fg
 	}
-	left, right := ArrowLeft(), ArrowRight()
+	left, right := chromekit.ArrowLeft(), chromekit.ArrowRight()
 	arrow := Style(bg).Foreground(arrowColor)
 	return arrow.Render(left+" ") +
 		Style(bg).Foreground(valColor).Bold(selected).Render(value) +
@@ -116,7 +96,7 @@ func Cycler(value string, selected bool, bg color.Color, pal Palette) string {
 
 // Toggle renders a boolean as an [ on ] / [ off ] control on the given row
 // background.
-func Toggle(on, selected bool, bg color.Color, pal Palette) string {
+func Toggle(on, selected bool, bg color.Color, pal chromekit.Palette) string {
 	label := "off"
 	fg := pal.FgMute
 	if on {
@@ -136,41 +116,8 @@ func Toggle(on, selected bool, bg color.Color, pal Palette) string {
 // Rule returns a full-width muted horizontal rule on the given background. It
 // degrades like DashRule does: a panel's own separator was the last unguarded
 // glyph the family drew in ASCII mode.
-func Rule(width int, bg color.Color, pal Palette) string {
-	ch := "─"
-	if UseASCII() {
-		ch = "-"
-	}
-	ch = chromeOr(func(c *Chrome) string { return c.Rule }, ch)
-	return Style(bg).Foreground(pal.FgMute).Render(strings.Repeat(ch, max(width, 0)))
-}
-
-// ArrowLeft and ArrowRight are the pair a cycler and an overflowing tab strip
-// point back and on with.
-func ArrowLeft() string {
-	def := "‹"
-	if UseASCII() {
-		def = "<"
-	}
-	return chromeOr(func(c *Chrome) string { return c.ArrowLeft }, def)
-}
-
-// ArrowRight is ArrowLeft pointing the other way.
-func ArrowRight() string {
-	def := "›"
-	if UseASCII() {
-		def = ">"
-	}
-	return chromeOr(func(c *Chrome) string { return c.ArrowRight }, def)
-}
-
-// Ellipsis returns the truncation marker for the current ASCII setting.
-func Ellipsis() string {
-	def := "…"
-	if UseASCII() {
-		def = "..."
-	}
-	return chromeOr(func(c *Chrome) string { return c.Ellipsis }, def)
+func Rule(width int, bg color.Color, pal chromekit.Palette) string {
+	return Style(bg).Foreground(pal.FgMute).Render(strings.Repeat(chromekit.RuleGlyph(), max(width, 0)))
 }
 
 // Truncate shortens s to fit within maxWidth display cells, appending an
@@ -182,7 +129,7 @@ func Truncate(s string, maxWidth int) string {
 	if lipgloss.Width(s) <= maxWidth {
 		return s
 	}
-	ell := Ellipsis()
+	ell := chromekit.Ellipsis()
 	if lipgloss.Width(ell) >= maxWidth {
 		ell = ""
 	}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
@@ -28,7 +29,7 @@ const (
 )
 
 type ckLook struct {
-	pal                    overlay.Palette
+	pal                    chromekit.Palette
 	canvas, panel, cursor  color.Color
 	hover, edge, edgePanel color.Color
 	add, del               color.Color
@@ -41,7 +42,7 @@ type ckLook struct {
 
 type ckLookKey struct {
 	theme                     uint64
-	depth                     overlay.Depth
+	depth                     chromekit.Depth
 	ascii, plain              bool
 	canvas, panel, fg, accent color.Color
 	glyphs                    *theme.GlyphSet
@@ -50,7 +51,7 @@ type ckLookKey struct {
 func (m *OS) cockpitLook() ckLook {
 	ck := &m.Inbox.ck
 	pal := m.cockpitPalette()
-	key := ckLookKey{theme: theme.Generation(), depth: pal.Depth, ascii: overlay.UseASCII(), plain: m.Settings.NoNerdFont,
+	key := ckLookKey{theme: theme.Generation(), depth: pal.Depth, ascii: chromekit.UseASCII(), plain: m.Settings.NoNerdFont,
 		canvas: pal.Canvas, panel: pal.Panel, fg: pal.Fg, accent: pal.Accent, glyphs: theme.Glyphs()}
 	if ck.lookAt != key || ck.look.pal.Canvas == nil {
 		ck.look, ck.lookAt = m.buildCockpitLook(pal), key
@@ -59,7 +60,7 @@ func (m *OS) cockpitLook() ckLook {
 	return ck.look
 }
 
-func (m *OS) cockpitPalette() overlay.Palette {
+func (m *OS) cockpitPalette() chromekit.Palette {
 	if theme.Current() == nil && m.host.bg != nil && m.host.light {
 		ck := &m.Inbox.ck
 		p := m.groundUI()
@@ -69,7 +70,7 @@ func (m *OS) cockpitPalette() overlay.Palette {
 		}
 		for _, c := range []*color.Color{&p.Success, &p.Warn, &p.Warning, &p.Attention, &p.Busy, &p.Info, &p.Accent, &p.AccentBright, &p.Selected} {
 			if *c != nil {
-				*c = overlay.ReadableAt(*c, p.Panel, overlay.MarkFloor)
+				*c = chromekit.ReadableAt(*c, p.Panel, chromekit.MarkFloor)
 			}
 		}
 		ck.hostPal = ckHostPal{pal: p, at: key, ok: true}
@@ -79,14 +80,14 @@ func (m *OS) cockpitPalette() overlay.Palette {
 }
 
 type ckHostPal struct {
-	pal overlay.Palette
+	pal chromekit.Palette
 	at  ckHostPalKey
 	ok  bool
 }
 
 type ckHostPalKey struct {
 	host, theme uint64
-	depth       overlay.Depth
+	depth       chromekit.Depth
 	panel       color.Color
 }
 
@@ -95,30 +96,30 @@ func (m *OS) cockpitLookGen() uint64 {
 	return m.Inbox.ck.lookGen
 }
 
-func (m *OS) buildCockpitLook(pal overlay.Palette) ckLook {
+func (m *OS) buildCockpitLook(pal chromekit.Palette) ckLook {
 	l := ckLook{pal: pal, canvas: pal.Canvas, panel: pal.Panel, cursor: pal.Surface}
-	l.ascii = overlay.UseASCII()
+	l.ascii = chromekit.UseASCII()
 	l.nerd = !l.ascii && !m.Settings.NoNerdFont
-	l.hover = overlay.MixColors(pal.Panel, pal.Fg, 0.06)
-	l.edge = overlay.Shown(overlay.Structure(pal.Canvas))
-	l.edgePanel = overlay.Shown(overlay.Structure(pal.Panel))
-	l.add = overlay.MixColors(pal.Success, pal.FgDim, 0.4)
-	l.del = overlay.MixColors(pal.Warn, pal.FgDim, 0.4)
-	tint := func(c color.Color) color.Color { return overlay.MixColors(c, pal.Canvas, 0.8) }
+	l.hover = chromekit.MixColors(pal.Panel, pal.Fg, 0.06)
+	l.edge = chromekit.Shown(chromekit.Structure(pal.Canvas))
+	l.edgePanel = chromekit.Shown(chromekit.Structure(pal.Panel))
+	l.add = chromekit.MixColors(pal.Success, pal.FgDim, 0.4)
+	l.del = chromekit.MixColors(pal.Warn, pal.FgDim, 0.4)
+	tint := func(c color.Color) color.Color { return chromekit.MixColors(c, pal.Canvas, 0.8) }
 	l.attnTint, l.busyTint, l.okTint, l.warnTint = tint(pal.Attention), tint(pal.Busy), tint(pal.Success), tint(pal.Warn)
 	l.accTint, l.infoTint = tint(pal.Accent), tint(pal.Info)
 	switch pal.Depth {
-	case overlay.Depth256:
-		l.cursor = overlay.Apart256(l.cursor, pal.Panel)
-		l.hover = overlay.Apart256(l.hover, pal.Panel)
-		l.add, l.del = overlay.To256(l.add), overlay.To256(l.del)
-		l.attnTint, l.busyTint = overlay.To256(l.attnTint), overlay.To256(l.busyTint)
-		l.okTint, l.warnTint = overlay.To256(l.okTint), overlay.To256(l.warnTint)
-		l.accTint, l.infoTint = overlay.To256(l.accTint), overlay.To256(l.infoTint)
-	case overlay.Depth16:
-		l.cursor, l.hover = overlay.NoColor, overlay.NoColor
-		l.attnTint, l.busyTint, l.okTint, l.warnTint = overlay.NoColor, overlay.NoColor, overlay.NoColor, overlay.NoColor
-		l.accTint, l.infoTint = overlay.NoColor, overlay.NoColor
+	case chromekit.Depth256:
+		l.cursor = chromekit.Apart256(l.cursor, pal.Panel)
+		l.hover = chromekit.Apart256(l.hover, pal.Panel)
+		l.add, l.del = chromekit.To256(l.add), chromekit.To256(l.del)
+		l.attnTint, l.busyTint = chromekit.To256(l.attnTint), chromekit.To256(l.busyTint)
+		l.okTint, l.warnTint = chromekit.To256(l.okTint), chromekit.To256(l.warnTint)
+		l.accTint, l.infoTint = chromekit.To256(l.accTint), chromekit.To256(l.infoTint)
+	case chromekit.Depth16:
+		l.cursor, l.hover = chromekit.NoColor, chromekit.NoColor
+		l.attnTint, l.busyTint, l.okTint, l.warnTint = chromekit.NoColor, chromekit.NoColor, chromekit.NoColor, chromekit.NoColor
+		l.accTint, l.infoTint = chromekit.NoColor, chromekit.NoColor
 		l.add, l.del = pal.Success, pal.Warn
 		l.edge, l.edgePanel = pal.Edge, pal.Edge
 	}
@@ -235,7 +236,7 @@ type ckFrameKey struct {
 	live, open, daemon   bool
 	keys                 *config.KeybindRegistry
 	hosts                uint64
-	depth                overlay.Depth
+	depth                chromekit.Depth
 	ascii, nerd, snoozes bool
 	tml, art             uint64
 	link                 ckLinkRun
@@ -444,7 +445,7 @@ func (m *OS) drawCockpit(c *ckCanvas, l ckLook, top int, now time.Time) {
 			fy = m.drawCockpitStrip(c, l, colTop, top) + 1
 		}
 		if c.w < ckOneColumn {
-			x := c.text(2, fy, 0, ckSeg{t: overlay.ArrowLeft() + " back", fg: l.pal.AccentBright, attrs: ckBold})
+			x := c.text(2, fy, 0, ckSeg{t: chromekit.ArrowLeft() + " back", fg: l.pal.AccentBright, attrs: ckBold})
 			ck.hits = append(ck.hits, ckHit{x0: 2, y0: top + fy, x1: x, y1: top + fy + 1, kind: ckHitAction, action: "back"})
 			fy += 2
 		}
@@ -727,7 +728,7 @@ func (m *OS) drawFleet(c *ckCanvas, l ckLook, w, y0, y1, top int) {
 		line += r.lines
 		m.drawFleetRow(c, l, r, r.key == sel.key && r.cursorable(), r.key == ck.hover, 0, y, w, top)
 	}
-	if pal.Depth == overlay.Depth16 && w < c.w {
+	if pal.Depth == chromekit.Depth16 && w < c.w {
 		for y := y0; y < y1; y++ {
 			c.text(w+1, y, 0, ckSeg{t: vtGlyph(), fg: l.edge})
 		}
@@ -922,7 +923,7 @@ func (m *OS) drawFleetRow(c *ckCanvas, l ckLook, r ckRow, cursor, hover bool, x,
 			if cursor {
 				c.fill(x, y, w, 1, l.cursor)
 				c.text(x, y, 0, ckSeg{t: "▌", fg: pal.Accent})
-				defer c.mark(pal, x+1, y, w-1, 1, overlay.RowState{Cursor: true, Focused: true})
+				defer c.mark(pal, x+1, y, w-1, 1, chromekit.RowState{Cursor: true, Focused: true})
 			}
 		}
 		var title string
@@ -958,7 +959,7 @@ func (m *OS) drawFleetRow(c *ckCanvas, l ckLook, r ckRow, cursor, hover bool, x,
 		c.text(x+5, y, right, ckSeg{t: words, fg: pal.FgMute})
 		return
 	case ckRowChild:
-		g, ink := l.ckStateMark("working", ckGlyphWorking), overlay.MixColors(pal.Busy, l.panel, 0.3)
+		g, ink := l.ckStateMark("working", ckGlyphWorking), chromekit.MixColors(pal.Busy, l.panel, 0.3)
 		if !r.child.Running() {
 			g, ink = l.ckStateMark("done", ckGlyphReview), pal.FgMute
 		}
@@ -995,7 +996,7 @@ func (m *OS) drawFleetRow(c *ckCanvas, l ckLook, r ckRow, cursor, hover bool, x,
 		ground = l.hover
 	}
 	c.fill(x, y, w, r.lines, ground)
-	defer c.mark(pal, x+1, y, w-1, r.lines, overlay.RowState{Cursor: cursor, Focused: cursor, Hover: hover})
+	defer c.mark(pal, x+1, y, w-1, r.lines, chromekit.RowState{Cursor: cursor, Focused: cursor, Hover: hover})
 	if cursor {
 		for i := range r.lines {
 			c.text(x, y+i, 0, ckSeg{t: "▌", fg: pal.Accent})
@@ -1023,7 +1024,7 @@ func (m *OS) drawFleetRow(c *ckCanvas, l ckLook, r ckRow, cursor, hover bool, x,
 		place += sepWord() + "link down"
 		wait = ""
 	}
-	ink := func(c color.Color) color.Color { return overlay.Readable(c, ground) }
+	ink := func(c color.Color) color.Color { return chromekit.Readable(c, ground) }
 	if r.attempt {
 		ax := c.text(x+2, y, right, ckSeg{t: ckTree(l, r.last), fg: l.edgePanel}, ckSeg{t: g + agentMarkGap(g), fg: gInk})
 		ax = c.text(ax, y, right, ckSeg{t: ckPad(ckTrunc(name, 11), 12), fg: ink(nameInk)})
@@ -1161,7 +1162,7 @@ func ckTree(l ckLook, last bool) string {
 	return "├ "
 }
 
-var ckOn = overlay.RowState{Cursor: true, Focused: true}
+var ckOn = chromekit.RowState{Cursor: true, Focused: true}
 
 func (m *OS) ckLinkDown(host string) bool {
 	for _, h := range m.FederationHosts {
@@ -1267,7 +1268,7 @@ func ckTruncMid(s string, n int) string {
 	tail := (n - 1) / 2
 	head := n - 1 - tail
 	end := ansi.TruncateLeft(s, ansi.StringWidth(s)-tail, "")
-	return ansi.Truncate(s, head, "") + overlay.Ellipsis() + end
+	return ansi.Truncate(s, head, "") + chromekit.Ellipsis() + end
 }
 
 func ckTruncPath(p string, n int) string {
@@ -1276,7 +1277,7 @@ func ckTruncPath(p string, n int) string {
 	}
 	i := strings.LastIndexByte(p, '/')
 	base := p[i+1:]
-	tail := overlay.Ellipsis() + "/" + base
+	tail := chromekit.Ellipsis() + "/" + base
 	room := n - ansi.StringWidth(tail)
 	if i < 0 || room < 0 {
 		return ckTrunc(base, n)
@@ -1703,13 +1704,13 @@ func (m *OS) drawCockpitStrip(c *ckCanvas, l ckLook, y, top int) int {
 	from, to := ckStripSpan(widths, cur, c.w-4)
 	x := 2
 	if from > 0 {
-		x = c.text(x, y, 0, ckSeg{t: overlay.ArrowLeft() + " +" + strconv.Itoa(from), fg: pal.FgDim}) + 2
+		x = c.text(x, y, 0, ckSeg{t: chromekit.ArrowLeft() + " +" + strconv.Itoa(from), fg: pal.FgDim}) + 2
 	}
 	for _, it := range items[from:to] {
 		r, chip, art := it.r, it.chip, it.art
 		x0 := x
 		x = c.text(x, y, 0, chip...)
-		c.mark(pal, x0, y, x-x0, 1, overlay.RowState{Cursor: r.key == sel.key, Focused: true})
+		c.mark(pal, x0, y, x-x0, 1, chromekit.RowState{Cursor: r.key == sel.key, Focused: true})
 		ck.hits = append(ck.hits, ckHit{x0: x0, y0: top + y, x1: x, y1: top + y + 1, kind: ckHitRow, key: r.key})
 		if art != nil {
 			cx := x + 1
@@ -1719,7 +1720,7 @@ func (m *OS) drawCockpitStrip(c *ckCanvas, l ckLook, y, top int) int {
 		x += 2
 	}
 	if n := len(items) - to; n > 0 {
-		c.text(x, y, 0, ckSeg{t: "+" + strconv.Itoa(n) + " " + overlay.ArrowRight(), fg: pal.FgDim})
+		c.text(x, y, 0, ckSeg{t: "+" + strconv.Itoa(n) + " " + chromekit.ArrowRight(), fg: pal.FgDim})
 	}
 	return y + 1
 }
@@ -1743,7 +1744,7 @@ func (m *OS) ckStripChip(l ckLook, r ckRow, cursor bool) (chip, art []ckSeg) {
 	if cursor {
 		bg, nameInk = l.cursor, pal.Fg
 	}
-	chip = []ckSeg{{t: " " + g + " ", fg: gInk, bg: bg}, {t: name + " ", fg: overlay.Readable(nameInk, bg), bg: bg, attrs: ckBold}}
+	chip = []ckSeg{{t: " " + g + " ", fg: gInk, bg: bg}, {t: name + " ", fg: chromekit.Readable(nameInk, bg), bg: bg, attrs: ckBold}}
 	if r.agent >= 0 && m.ckArtifactNew(e, false) {
 		art = []ckSeg{{t: l.g(ckGlyphNeeds) + " " + ckArtChip, fg: pal.Attention, attrs: ckBold}}
 	}
@@ -1816,7 +1817,7 @@ func (m *OS) drawCockpitEmpty(c *ckCanvas, l ckLook, y0, y1, top int, lines []st
 		if b.key != "" {
 			bx = c.text(bx, y, 0, ckSeg{t: " " + b.key + " ", fg: pal.PillFg, bg: pal.Accent, attrs: ckBold})
 		}
-		bx = c.text(bx, y, 0, ckSeg{t: " " + b.label + " ", fg: overlay.Readable(pal.Fg, pal.Card), bg: pal.Card})
+		bx = c.text(bx, y, 0, ckSeg{t: " " + b.label + " ", fg: chromekit.Readable(pal.Fg, pal.Card), bg: pal.Card})
 		c.mark(pal, x0, y, bx-x0, 1, ckOn)
 		ck.hits = append(ck.hits, ckHit{x0: x0, y0: top + y, x1: bx, y1: top + y + 1, kind: ckHitAction, action: b.action})
 		bx += 3
@@ -2203,7 +2204,7 @@ func (m *OS) drawFocus(c *ckCanvas, l ckLook, x, y, w, y1, top int, now time.Tim
 	if over := width() - w; over > 0 && pathAt >= 0 {
 		p := groups[pathAt][0].t
 		keep := max(ansi.StringWidth(p)-over-1, 8)
-		groups[pathAt][0].t = overlay.Ellipsis() + ansi.TruncateLeft(p, ansi.StringWidth(p)-keep, "")
+		groups[pathAt][0].t = chromekit.Ellipsis() + ansi.TruncateLeft(p, ansi.StringWidth(p)-keep, "")
 	}
 	for len(groups) > 1 && width() > w {
 		groups = groups[:len(groups)-1]
@@ -2361,7 +2362,7 @@ func (m *OS) drawFocusTabs(c *ckCanvas, l ckLook, tabs []string, x, w, rule, top
 				name, count, _ := strings.Cut(tab, " ")
 				segs := []ckSeg{{t: name, fg: pal.FgMute}}
 				if count != "" {
-					segs = append(segs, ckSeg{t: " " + count, fg: overlay.Shown(overlay.MixColors(pal.FgMute, l.canvas, 0.25))})
+					segs = append(segs, ckSeg{t: " " + count, fg: chromekit.Shown(chromekit.MixColors(pal.FgMute, l.canvas, 0.25))})
 				}
 				tx = c.text(tx, ty, right, segs...)
 			}
@@ -2490,7 +2491,7 @@ func (m *OS) drawStatePill(c *ckCanvas, l ckLook, r ckRow, e sidebarAgentEntry, 
 	if e.Settled && r.group == ckSettled {
 		words = "settled"
 	}
-	x := c.textR(right, y, ckSeg{t: " " + g + " " + words + " ", fg: overlay.Readable(ink, bg), bg: bg, attrs: ckBold})
+	x := c.textR(right, y, ckSeg{t: " " + g + " " + words + " ", fg: chromekit.Readable(ink, bg), bg: bg, attrs: ckBold})
 	c.mark(pal, x, y, right-x, 1, ckOn)
 	return x
 }
@@ -2526,7 +2527,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		inset, detail = m.ckApprovalLines(it, where, inner, now)
 		cut = len(inset) > 4
 		if cut {
-			inset = append(inset[:3], overlay.Ellipsis())
+			inset = append(inset[:3], chromekit.Ellipsis())
 		}
 	} else if fn, ok := m.inboxDetailExtra(it); ok {
 		detail = fn(inner + 2)
@@ -2683,10 +2684,10 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	}
 	c.text(tx, ty, x+w-14, ckSeg{t: "   " + inboxWho(it) + when, fg: pal.FgMute})
 	if inboxRisky(it) || len(it.RiskyFlags) > 0 {
-		c.textR(x+w-2, ty, ckSeg{t: " risky ", fg: overlay.Readable(pal.Warn, l.warnTint), bg: l.warnTint, attrs: ckBold})
+		c.textR(x+w-2, ty, ckSeg{t: " risky ", fg: chromekit.Readable(pal.Warn, l.warnTint), bg: l.warnTint, attrs: ckBold})
 	} else if !answerable && !(it.Kind == session.AttentionAsk && it.RequestID != "") {
 		cross := "×"
-		if overlay.UseASCII() {
+		if chromekit.UseASCII() {
 			cross = "x"
 		}
 		key := m.inboxKeyOr(config.ActionInboxDismiss, "d")
@@ -2740,7 +2741,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		yy++
 	}
 	if typing && len(btns) > 0 && yy+1 < y1 {
-		bx := c.text(x+3, yy+1, x+w-2, ckSeg{t: " " + inboxTypingWords + " ", fg: overlay.Readable(pal.Attention, l.cursor), bg: l.cursor, attrs: ckBold})
+		bx := c.text(x+3, yy+1, x+w-2, ckSeg{t: " " + inboxTypingWords + " ", fg: chromekit.Readable(pal.Attention, l.cursor), bg: l.cursor, attrs: ckBold})
 		c.text(bx+2, yy+1, x+w-2, ckSeg{t: "Stop typing to answer.", fg: pal.FgMute})
 		btns = nil
 	}
@@ -2759,8 +2760,8 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 			if bx+ckWidth(ckSeg{t: " " + b.key + "  " + b.label + " "}) > x+w-2 {
 				break
 			}
-			bx = c.text(bx, yy+1, 0, ckSeg{t: " " + b.key + " ", fg: overlay.Readable(keyInk, keyBg), bg: keyBg, attrs: ckBold},
-				ckSeg{t: " " + b.label + " ", fg: overlay.Readable(labelInk, labelBg), bg: labelBg})
+			bx = c.text(bx, yy+1, 0, ckSeg{t: " " + b.key + " ", fg: chromekit.Readable(keyInk, keyBg), bg: keyBg, attrs: ckBold},
+				ckSeg{t: " " + b.label + " ", fg: chromekit.Readable(labelInk, labelBg), bg: labelBg})
 			c.mark(pal, x0, yy+1, bx-x0, 1, ckOn)
 			st.ck.hits = append(st.ck.hits, ckHit{x0: x0, y0: top + yy + 1, x1: bx, y1: top + yy + 2, kind: ckHitAction, action: b.action})
 			bx += 2

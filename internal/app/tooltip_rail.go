@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -100,7 +100,7 @@ func sidebarTooltipBadgeLabel(info sidebarStripBadgeInfo) string {
 
 func sidebarTooltipSessionLabel(s sessiontree.Node) string {
 	sep := " · "
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		sep = " - "
 	}
 	label := printableTitle(s.Title) + sep + plural.Count(s.WindowCount, "terminal")
@@ -116,7 +116,7 @@ func sidebarTooltipSessionLabel(s sessiontree.Node) string {
 
 func sidebarTooltipTerminalLabel(e sidebarTerminalEntry) string {
 	sep := " · "
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		sep = " - "
 	}
 	label := printableTitle(e.Title)
@@ -134,7 +134,7 @@ func sidebarTooltipTerminalLabel(e sidebarTerminalEntry) string {
 
 func sidebarTooltipAgentLabel(e sidebarAgentEntry) string {
 	sep := " · "
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		sep = " - "
 	}
 	bare := printableTitle(e.Title)

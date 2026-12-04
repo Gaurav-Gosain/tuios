@@ -9,9 +9,9 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
@@ -148,7 +148,7 @@ func (m *OS) quickLookReadPage(page int) tea.Cmd {
 	t, pages, size, kind := ql.target, ql.res.pages, ql.res.size, ql.res.kind
 	maxPx := m.quickLookPagePx()
 	words := m.replyPreviewer().Mode() == composer.PreviewText
-	ascii := overlay.UseASCII()
+	ascii := chromekit.UseASCII()
 	ctx, cancel := context.WithTimeout(context.Background(), quickLookTimeout)
 	var call func(host, verb string, params map[string]any) (json.RawMessage, error)
 	if t.host != "" {
@@ -251,7 +251,7 @@ func quickLookUnit(r *quickLookResult) string {
 	return "Page"
 }
 
-func quickLookDrawBar(c *ckCanvas, pal overlay.Palette, ql *quickLookState, here, last string, pos, span int64, y, w int) {
+func quickLookDrawBar(c *ckCanvas, pal chromekit.Palette, ql *quickLookState, here, last string, pos, span int64, y, w int) {
 	label := ckSeg{t: here + "  ", fg: pal.Fg}
 	end := ckSeg{t: "  " + last, fg: pal.FgMute}
 	x0 := 1 + ckWidth(label)
@@ -262,7 +262,7 @@ func quickLookDrawBar(c *ckCanvas, pal overlay.Palette, ql *quickLookState, here
 	c.text(1, y, x0, label)
 	c.text(x1, y, w, end)
 	done, thumb, rest := "━", "●", "─"
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		done, thumb, rest = "=", "#", "-"
 	}
 	at := int(int64(x1-x0-1) * max(min(pos, span), 0) / max(span, 1))
@@ -321,7 +321,7 @@ func (m *OS) QuickLookBarRelease() bool {
 	return drag
 }
 
-func quickLookDrawPageWords(c *ckCanvas, pal overlay.Palette, lines []string, top, rows, w int) {
+func quickLookDrawPageWords(c *ckCanvas, pal chromekit.Palette, lines []string, top, rows, w int) {
 	for i := 0; i < rows && i < len(lines); i++ {
 		c.text(1, top+i, w-1, ckSeg{t: lines[i], fg: pal.Fg})
 	}

@@ -5,21 +5,21 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 )
 
 // TestParseColorForms is the vocabulary, one row per form.
 func TestParseColorForms(t *testing.T) {
-	pal := overlay.Palette{
+	pal := chromekit.Palette{
 		Accent: lipgloss.Color("#000001"), AccentBright: lipgloss.Color("#000002"),
 		Success: lipgloss.Color("#000003"), Warning: lipgloss.Color("#000004"),
 		Warn: lipgloss.Color("#000005"), Info: lipgloss.Color("#000006"),
 		Surface: lipgloss.Color("#000007"), Canvas: lipgloss.Color("#000008"),
 		Panel: lipgloss.Color("#000009"), Card: lipgloss.Color("#00000a"),
 		Fg: lipgloss.Color("#00000b"), FgDim: lipgloss.Color("#00000c"), FgMute: lipgloss.Color("#00000d"),
-		Depth: overlay.Depth16,
+		Depth: chromekit.Depth16,
 	}
 	for _, tc := range []struct {
 		in   string

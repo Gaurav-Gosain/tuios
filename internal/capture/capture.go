@@ -22,9 +22,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"tuios.dev/shot"
 )
@@ -147,7 +147,7 @@ func WithPaneBackground(p *shot.Palette, setting, themeID string) *shot.Palette 
 		return p
 	}
 	c := theme.ConfigColor(setting)
-	if c == nil || overlay.IsNoColor(c) {
+	if c == nil || chromekit.IsNoColor(c) {
 		return p
 	}
 	r, g, b, _ := c.RGBA()

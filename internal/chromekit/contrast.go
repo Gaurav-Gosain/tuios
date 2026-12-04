@@ -1,4 +1,4 @@
-package overlay
+package chromekit
 
 import (
 	"image/color"

@@ -5,6 +5,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
@@ -57,9 +58,9 @@ func (m *OS) renderTaskCapture() (string, overlay.Geometry) {
 			c.text(x+3, y+i, right-2, ckSeg{t: ln, fg: ink})
 		}
 	}
-	c.textR(right-2, y+box-1, ckSeg{t: "ctrl+j", fg: overlay.ReadableAt(pal.AccentBright, t.field, overlay.MarkFloor), attrs: ckBold},
-		ckSeg{t: " new line", fg: overlay.ReadableAt(pal.FgDim, t.field, overlay.ContrastFloor)})
-	if pal.Depth == overlay.Depth16 {
+	c.textR(right-2, y+box-1, ckSeg{t: "ctrl+j", fg: chromekit.ReadableAt(pal.AccentBright, t.field, chromekit.MarkFloor), attrs: ckBold},
+		ckSeg{t: " new line", fg: chromekit.ReadableAt(pal.FgDim, t.field, chromekit.ContrastFloor)})
+	if pal.Depth == chromekit.Depth16 {
 		spawnBrackets(c, l, x, y, w, box)
 	}
 	y += box + 1
@@ -92,16 +93,16 @@ func (m *OS) renderTaskCapture() (string, overlay.Geometry) {
 		x0 := px
 		end := c.text(px, y+1, right, ckSeg{t: " ‹ " + ckTrunc(p.value, 24) + " › ", fg: pal.Fg, bg: t.field})
 		if s.field == p.f {
-			c.mark(pal, x0, y+1, end-x0, 1, overlay.RowState{Cursor: true, Focused: true})
+			c.mark(pal, x0, y+1, end-x0, 1, chromekit.RowState{Cursor: true, Focused: true})
 		}
 		px = max(end, x0+ckWidth(ckSeg{t: p.label})) + 3
 	}
 	y += 3
 
 	if s.notice != "" {
-		c.text(x, y, right, ckSeg{t: ckTrunc(s.notice, w), fg: overlay.ReadableAt(pal.Warning, t.sheet, overlay.MarkFloor)})
+		c.text(x, y, right, ckSeg{t: ckTrunc(s.notice, w), fg: chromekit.ReadableAt(pal.Warning, t.sheet, chromekit.MarkFloor)})
 	}
-	if pal.Depth == overlay.Depth16 {
+	if pal.Depth == chromekit.Depth16 {
 		spawnFrame(c, l, 0, 0, w0, h0)
 	}
 

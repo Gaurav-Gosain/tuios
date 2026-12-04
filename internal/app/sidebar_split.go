@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
 type sidebarSplitState struct {
@@ -90,13 +90,13 @@ const sidebarDividerGrip = 3
 
 func sidebarDividerGlyph(s *config.Settings) string {
 	glyph := s.GetWindowBorderTop()
-	if overlay.UseASCII() || lipgloss.Width(glyph) != 1 {
+	if chromekit.UseASCII() || lipgloss.Width(glyph) != 1 {
 		return "-"
 	}
 	return glyph
 }
 
-func (m *OS) sidebarDividerRow(cw int, pal overlay.Palette, active bool) string {
+func (m *OS) sidebarDividerRow(cw int, pal chromekit.Palette, active bool) string {
 	glyph := sidebarDividerGlyph(&m.Settings)
 	if active {
 		return sidebarFit(sidebarStyle(nil, nil).Render(" ")+

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/tape"
 	"github.com/Gaurav-Gosain/tuios/internal/tape/trust"
@@ -269,11 +270,11 @@ func (m *OS) RenderTapeReview() string {
 		end := min(start+rows, len(content))
 		code := pal.Card
 		if end <= start {
-			lines = append(lines, overlay.Fill(
+			lines = append(lines, chromekit.Fill(
 				overlay.Style(code).Foreground(theme.Readable(pal.FgMute, code)).Italic(true).Render(" (empty)"), width, code))
 		}
 		for i := start; i < end; i++ {
-			lines = append(lines, overlay.Fill(
+			lines = append(lines, chromekit.Fill(
 				overlay.Style(code).Foreground(pal.Fg).Render(" "+overlay.Truncate(content[i], width-2)), width, code))
 		}
 		if len(content) > rows {
@@ -328,7 +329,7 @@ func tailFit(s string, width int) string {
 	return "..." + string(runes[len(runes)-(width-3):])
 }
 
-func tapeStatusLabel(status trust.Status, changed bool, bg color.Color, pal overlay.Palette) string {
+func tapeStatusLabel(status trust.Status, changed bool, bg color.Color, pal chromekit.Palette) string {
 	word, fg := "untrusted", pal.Warning
 	switch {
 	case status == trust.StatusTrusted:

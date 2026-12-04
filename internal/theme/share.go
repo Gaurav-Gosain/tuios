@@ -8,9 +8,9 @@ import (
 	"image/color"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
@@ -257,7 +257,7 @@ func ExportBase16(id string) ([]byte, error) {
 		if c != nil && c.Surface != nil {
 			return pick(c)
 		}
-		return overlay.MixColors(bg, fg, step)
+		return chromekit.MixColors(bg, fg, step)
 	}
 	red, yellow := AsColor(t.Red), AsColor(t.Yellow)
 	rows := [16]color.Color{
@@ -265,18 +265,18 @@ func ExportBase16(id string) ([]byte, error) {
 		ground(func(c *Chrome) color.Color { return c.Surface }, 0.08),
 		ground(func(c *Chrome) color.Color { return c.Card }, 0.16),
 		AsColor(t.BrightBlack),
-		overlay.MixColors(bg, fg, 0.6),
+		chromekit.MixColors(bg, fg, 0.6),
 		fg,
 		AsColor(t.White),
 		AsColor(t.BrightWhite),
 		named(func(c *Chrome) color.Color { return c.Error }, t.Red),
-		overlay.MixColors(red, yellow, 0.5),
+		chromekit.MixColors(red, yellow, 0.5),
 		named(func(c *Chrome) color.Color { return c.Warning }, t.Yellow),
 		named(func(c *Chrome) color.Color { return c.Success }, t.BrightGreen),
 		named(func(c *Chrome) color.Color { return c.AccentBright }, t.BrightCyan),
 		named(func(c *Chrome) color.Color { return c.Accent }, t.BrightBlue),
 		AsColor(t.Purple),
-		overlay.MixColors(red, bg, 0.4),
+		chromekit.MixColors(red, bg, 0.4),
 	}
 	var b strings.Builder
 	name, _ := jsonx.Marshal(t.DisplayName)

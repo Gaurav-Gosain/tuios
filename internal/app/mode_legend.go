@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
@@ -129,7 +130,7 @@ func modeLegendWidth(legend []overlay.Hint) int {
 	return overlay.HintStripWidth(legend) + 2
 }
 
-func renderModeLegend(legend []overlay.Hint, width int, pal overlay.Palette) string {
+func renderModeLegend(legend []overlay.Hint, width int, pal chromekit.Palette) string {
 	strip, w := overlay.FitHintStrip(legend, width-2, pal.Panel, pal)
 	if w == 0 {
 		return ""

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/Gaurav-Gosain/tuios/pkg/applist"
@@ -135,13 +136,13 @@ func (m *OS) launcherEmptyLine() string {
 		if !overlay.ShowLoading(m.LauncherOpenedAt, time.Now()) {
 			return ""
 		}
-		return "Scanning for programs" + overlay.Ellipsis()
+		return "Scanning for programs" + chromekit.Ellipsis()
 	}
 	return "No program matches"
 }
 
-func launcherRow(item LauncherItem, selected bool, pal overlay.Palette, width, iconW int) string {
-	st := overlay.RowState{Cursor: selected, Focused: true}
+func launcherRow(item LauncherItem, selected bool, pal chromekit.Palette, width, iconW int) string {
+	st := chromekit.RowState{Cursor: selected, Focused: true}
 	bg := pal.Ground(st, pal.Surface)
 	nameColor := pal.FgDim
 	if selected {
@@ -179,6 +180,6 @@ func launcherDetail(e applist.Entry) string {
 	return e.Dir
 }
 
-func launcherRowName(name string, match []int, bg, nameColor color.Color, selected bool, pal overlay.Palette) string {
+func launcherRowName(name string, match []int, bg, nameColor color.Color, selected bool, pal chromekit.Palette) string {
 	return paletteRowName(name, "", false, 0, match, bg, nameColor, selected, pal)
 }

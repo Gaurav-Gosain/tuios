@@ -74,6 +74,7 @@ tuios/
 │   ├── hints/              # Finds the things on screen a person may copy and labels them, for hints mode
 │   ├── pastebuf/           # Paste buffers of recent yanks, newest first, after tmux's
 │   ├── overlay/            # Panel and dialog primitives for chrome
+│   ├── chromekit/          # Colours, palette, list rows and chrome glyphs, with no lipgloss
 │   ├── composer/           # The editor a person writes to an agent in: multiline, undo, paste blocks
 │   ├── textedit/           # The editing rules every text field shares
 │   ├── explore/            # The full-screen browser behind keybinds browse, config browse and help -i

@@ -8,9 +8,9 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/dirwatch"
 	"github.com/Gaurav-Gosain/tuios/internal/gitstate"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
 const reviewLiveGap = 150 * time.Millisecond
@@ -336,9 +336,9 @@ func (m *OS) reviewLiveKeep(a reviewLiveAnchor) {
 
 func reviewLiveDot(on bool) string {
 	switch {
-	case overlay.UseASCII() && on:
+	case chromekit.UseASCII() && on:
 		return "*"
-	case overlay.UseASCII():
+	case chromekit.UseASCII():
 		return "o"
 	case on:
 		return "●"

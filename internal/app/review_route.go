@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/review"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -85,7 +85,7 @@ func (m *OS) reviewReceiverName(to string) string {
 	return shortWindowLabel(to)
 }
 
-func (m *OS) reviewReceiverInk(to string, pal overlay.Palette) color.Color {
+func (m *OS) reviewReceiverInk(to string, pal chromekit.Palette) color.Color {
 	for _, rc := range m.reviewReceivers() {
 		if rc.to == to && rc.origin > 0 {
 			return m.review.reviewAuthorInk(rc.origin, pal)
@@ -163,12 +163,12 @@ func (m *OS) reviewEditorWords(ed *reviewEditor) (lead, name, rest string) {
 	return lead, name, rest
 }
 
-func (m *OS) reviewEditorLabel(ed *reviewEditor, pal overlay.Palette, bg color.Color) []reviewSeg {
+func (m *OS) reviewEditorLabel(ed *reviewEditor, pal chromekit.Palette, bg color.Color) []reviewSeg {
 	lead, name, rest := m.reviewEditorWords(ed)
 	return []reviewSeg{
-		{overlay.Readable(pal.AccentBright, bg), lead, true},
-		{overlay.Readable(m.reviewReceiverInk(ed.to, pal), bg), name, true},
-		{overlay.Readable(pal.AccentBright, bg), rest, true},
+		{chromekit.Readable(pal.AccentBright, bg), lead, true},
+		{chromekit.Readable(m.reviewReceiverInk(ed.to, pal), bg), name, true},
+		{chromekit.Readable(pal.AccentBright, bg), rest, true},
 	}
 }
 

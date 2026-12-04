@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
 )
 
@@ -31,7 +31,7 @@ func TestAccentPickerSeedsOnTheColourThePaneWears(t *testing.T) {
 	}
 	m.OpenAccentPicker("aaaaaaaa1111")
 	if got := m.AccentPicker.Cur; got != want.RGB() {
-		t.Errorf("the picker opened on %s, want the session's colour %s", overlay.Hex(got), want.Hex())
+		t.Errorf("the picker opened on %s, want the session's colour %s", chromekit.Hex(got), want.Hex())
 	}
 	if m.AccentPicker.Src != accentSourceSession {
 		t.Error("the picker opened on the session's colour without saying it was inherited")
@@ -41,7 +41,7 @@ func TestAccentPickerSeedsOnTheColourThePaneWears(t *testing.T) {
 	m.SessionAccent = "brightmagenta"
 	m.OpenAccentPicker("aaaaaaaa1111")
 	if got, want := m.AccentPicker.Cur, SlotAccent(5).RGB(); got != want {
-		t.Errorf("with an explicit session accent the picker opened on %s, want %s", overlay.Hex(got), overlay.Hex(want))
+		t.Errorf("with an explicit session accent the picker opened on %s, want %s", chromekit.Hex(got), chromekit.Hex(want))
 	}
 	m.CloseAccentPicker()
 	m.SessionAccent = ""
@@ -50,7 +50,7 @@ func TestAccentPickerSeedsOnTheColourThePaneWears(t *testing.T) {
 	m.SetWindowAccent("aaaaaaaa1111", green)
 	m.OpenAccentPicker("aaaaaaaa1111")
 	if got := m.AccentPicker.Cur; got != green.RGB() {
-		t.Errorf("a pinned pane opened the picker on %s, want its own accent %s", overlay.Hex(got), green.Hex())
+		t.Errorf("a pinned pane opened the picker on %s, want its own accent %s", chromekit.Hex(got), green.Hex())
 	}
 	if m.AccentPicker.Src == accentSourceSession {
 		t.Error("a pinned pane opened the picker claiming an inherited colour")
@@ -107,7 +107,7 @@ func TestAccentApplyWithoutMovingKeepsInheritance(t *testing.T) {
 	want := m.AccentPicker.Cur
 	m.AccentPickerApply()
 	if a, ok := m.WindowAccent("aaaaaaaa1111"); !ok || a != RGBAccent(want) {
-		t.Errorf("picking a colour stored %+v, want %s", a, overlay.Hex(want))
+		t.Errorf("picking a colour stored %+v, want %s", a, chromekit.Hex(want))
 	}
 }
 

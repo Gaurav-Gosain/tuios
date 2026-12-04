@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -534,7 +535,7 @@ func (m *OS) threadBody(e sidebarAgentEntry, width, room int, now time.Time, car
 	}
 	key := threadBodyKey{
 		gen: t.gen, mailGen: m.AgentMail.Gen, theme: theme.Generation(), look: m.cockpitLookGen(),
-		width: width, minute: m.threadMinute(e, now), ascii: overlay.UseASCII(),
+		width: width, minute: m.threadMinute(e, now), ascii: chromekit.UseASCII(),
 		title: e.Title + "\x00" + e.Host, message: e.Message,
 		expand: t.expandAll, changes: m.cockpitTab() == "Changes",
 		working: e.State == string(session.AgentStateWorking),
@@ -601,7 +602,7 @@ func (m *OS) threadBodyLines(e sidebarAgentEntry, t *agentThread, width, room in
 	var out []string
 	note := func(s string) {
 		for _, l := range wrapPlain(s, max(width-2, 8)) {
-			out = append(out, overlay.Fill(st.Foreground(overlay.Readable(pal.FgDim, bg)).Render("  "+l), width, bg))
+			out = append(out, chromekit.Fill(st.Foreground(chromekit.Readable(pal.FgDim, bg)).Render("  "+l), width, bg))
 		}
 	}
 	if e.Host != "" {
@@ -672,7 +673,7 @@ func (m *OS) threadBodyLines(e sidebarAgentEntry, t *agentThread, width, room in
 	return out
 }
 
-func (m *OS) threadMail(e sidebarAgentEntry, width int, bg color.Color, pal overlay.Palette) []string {
+func (m *OS) threadMail(e sidebarAgentEntry, width int, bg color.Color, pal chromekit.Palette) []string {
 	var picked []int
 	for i := range m.AgentMail.Messages {
 		mm := &m.AgentMail.Messages[i]
@@ -702,14 +703,14 @@ func (m *OS) threadMail(e sidebarAgentEntry, width int, bg color.Color, pal over
 	return out
 }
 
-func threadAgentLine(text string, width int, bg color.Color, pal overlay.Palette) string {
+func threadAgentLine(text string, width int, bg color.Color, pal chromekit.Palette) string {
 	st := overlay.Style(bg)
 	mark := "│ "
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		mark = "| "
 	}
-	return overlay.Fill(st.Render("  ")+st.Foreground(overlay.Readable(pal.Edge, bg)).Render(mark)+
-		st.Foreground(overlay.Readable(pal.FgDim, bg)).Render(text), width, bg)
+	return chromekit.Fill(st.Render("  ")+st.Foreground(chromekit.Readable(pal.Edge, bg)).Render(mark)+
+		st.Foreground(chromekit.Readable(pal.FgDim, bg)).Render(text), width, bg)
 }
 
 func firstNonEmptyStr(a, b string) string {

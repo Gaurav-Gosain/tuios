@@ -4,6 +4,7 @@ import (
 	"image/color"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/textedit"
 )
@@ -39,12 +40,12 @@ func cleanName(text string) string {
 	return add
 }
 
-func fieldRow(l *textedit.Line, width int, bg color.Color, pal overlay.Palette) string {
+func fieldRow(l *textedit.Line, width int, bg color.Color, pal chromekit.Palette) string {
 	head := overlay.Style(bg).Render(" ") +
-		overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(overlay.Sigil())
+		overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(chromekit.Sigil())
 	if lo, hi, ok := l.Selection(); ok {
 		return head + overlay.FieldLineSelect(l.String(), l.Caret(), lo, hi, max(width-4, 1), bg, pal.Fg,
-			pal.Selected, overlay.Readable(pal.Fg, pal.Selected))
+			pal.Selected, chromekit.Readable(pal.Fg, pal.Selected))
 	}
 	before, at, after := l.Parts()
 	return head + overlay.FieldLine(before, at, after, max(width-4, 1), bg, pal.Fg)

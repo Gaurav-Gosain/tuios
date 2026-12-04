@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -63,7 +64,7 @@ func (m *OS) renderThemePicker() (string, overlay.Geometry, []overlayRowHit) {
 		Hints:   hints,
 		Empty:   "No matching themes",
 		Row:     m.themeRow,
-		Footer: func(pal overlay.Palette) []string {
+		Footer: func(pal chromekit.Palette) []string {
 			bg := pal.Surface
 			count := overlay.Style(bg).Render(" ")
 			if len(items) > visible {
@@ -95,8 +96,8 @@ func (m *OS) renderThemePicker() (string, overlay.Geometry, []overlayRowHit) {
 	})
 }
 
-func (m *OS) themeRow(id string, selected bool, pal overlay.Palette, width int) string {
-	st := overlay.RowState{Cursor: selected, Focused: true}
+func (m *OS) themeRow(id string, selected bool, pal chromekit.Palette, width int) string {
+	st := chromekit.RowState{Cursor: selected, Focused: true}
 	bg := pal.Ground(st, pal.Surface)
 	nameColor := pal.FgDim
 	marker := "  "
@@ -140,7 +141,7 @@ var themeSpecimenText = [...]struct {
 	slot int
 }{{"$ ", -1}, {"ls ", 12}, {"main ", 10}, {"ok ", 2}, {"warn ", 3}, {"error", 1}}
 
-func themeSpecimen(id string, width int, pal overlay.Palette) string {
+func themeSpecimen(id string, width int, pal chromekit.Palette) string {
 	slots, fg, bg, _, ok := theme.Colors(id)
 	if !ok {
 		return overlay.Style(pal.Surface).Foreground(pal.FgDim).

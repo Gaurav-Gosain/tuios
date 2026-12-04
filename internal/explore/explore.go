@@ -21,6 +21,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/textedit"
@@ -431,7 +432,7 @@ func (m *model) chromeRows() int {
 }
 
 func (m *model) innerWidth() int {
-	return max(m.w-2*overlay.DefaultPanelPadding, 10)
+	return max(m.w-2*chromekit.DefaultPanelPadding, 10)
 }
 
 func (m *model) layout() {
@@ -505,7 +506,7 @@ func (m *model) View() tea.View {
 			continue
 		}
 		it := m.cfg.Items[m.shown[i]]
-		rs := overlay.RowState{Cursor: i == m.cursor, Focused: m.focus == focusList, Hover: i == m.hover}
+		rs := chromekit.RowState{Cursor: i == m.cursor, Focused: m.focus == focusList, Hover: i == m.hover}
 		g := pal.Ground(rs, bg)
 		rowSt := func() lipgloss.Style { return overlay.Style(g) }
 		name := strings.Repeat("  ", it.Indent) + it.Name
@@ -517,7 +518,7 @@ func (m *model) View() tea.View {
 			nameInk = pal.AccentBright
 		}
 		cell := rowSt().Foreground(nameInk).Bold(rs.Cursor).Render(" " + overlay.Truncate(name, nameW-1))
-		cell = overlay.Fill(cell, nameW+1, g)
+		cell = chromekit.Fill(cell, nameW+1, g)
 		note := rowSt().Foreground(pal.FgDim).Render(overlay.Truncate(it.Note, max(iw-nameW-3, 0)))
 		row := cell + rowSt().Render(" ") + note
 		if lipgloss.Width(row) > iw {

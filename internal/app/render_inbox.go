@@ -11,6 +11,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
@@ -116,7 +117,7 @@ func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time) (string, overlay.Geome
 	}
 
 	bar := "│ "
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		bar = "| "
 	}
 	hints := []overlay.Hint{}
@@ -198,7 +199,7 @@ func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time) (string, overlay.Geome
 }
 
 func peekBodyLine(l string) string {
-	ascii := overlay.UseASCII()
+	ascii := chromekit.UseASCII()
 	var b strings.Builder
 	b.Grow(len(l))
 	for _, r := range l {
@@ -228,7 +229,7 @@ func inboxKindForPrompt(kind string) string {
 }
 
 func sepWord() string {
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		return ", "
 	}
 	return " · "

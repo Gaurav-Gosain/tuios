@@ -10,8 +10,8 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"tuios.dev/vt"
@@ -40,7 +40,7 @@ func TestThemeColorsKeepTheirKindAtEveryDepth(t *testing.T) {
 		t.Fatalf("only %d bundled themes; the registry did not load", len(ids))
 	}
 	for _, p := range []colorprofile.Profile{colorprofile.ANSI256, colorprofile.ANSI} {
-		t.Run(overlay.DepthOf(p).String(), func(t *testing.T) {
+		t.Run(chromekit.DepthOf(p).String(), func(t *testing.T) {
 			var failures []string
 			for _, id := range ids {
 				failures = append(failures, depthFailures(t, id, p)...)
@@ -51,7 +51,7 @@ func TestThemeColorsKeepTheirKindAtEveryDepth(t *testing.T) {
 					failures = append(failures[:40], fmt.Sprintf("... and %d more", n-40))
 				}
 				t.Fatalf("%d theme colours changed kind at %s colours:\n%s",
-					n, overlay.DepthOf(p), strings.Join(failures, "\n"))
+					n, chromekit.DepthOf(p), strings.Join(failures, "\n"))
 			}
 		})
 	}
@@ -70,7 +70,7 @@ func depthFailures(t *testing.T, id string, p colorprofile.Profile) []string {
 	theme.SetColorProfile(colorprofile.TrueColor)
 	designed := theme.UI()
 	theme.SetColorProfile(p)
-	depth := overlay.DepthOf(p)
+	depth := chromekit.DepthOf(p)
 
 	var out []string
 	check := func(what string, src, sent color.Color, slot int) {
@@ -124,9 +124,9 @@ func depthFailures(t *testing.T, id string, p colorprofile.Profile) []string {
 		{"info", designed.Info, shown.Info},
 		{"warning", designed.Warning, shown.Warning},
 	}
-	if depth == overlay.Depth256 && !theme.GroundIsLight(cur.Bg) {
+	if depth == chromekit.Depth256 && !theme.GroundIsLight(cur.Bg) {
 		for _, r := range roles {
-			if overlay.IsNoColor(r.src) {
+			if chromekit.IsNoColor(r.src) {
 				continue
 			}
 			check("role "+r.name+" "+colorHexOf(r.src), r.src, r.sent, -1)
@@ -135,10 +135,10 @@ func depthFailures(t *testing.T, id string, p colorprofile.Profile) []string {
 	return out
 }
 
-func kindChange(src, sent color.Color, depth overlay.Depth, slot int) string {
+func kindChange(src, sent color.Color, depth chromekit.Depth, slot int) string {
 	c := okLab(src)
 	chroma := math.Hypot(c[1], c[2])
-	if depth == overlay.Depth16 {
+	if depth == chromekit.Depth16 {
 		if slot >= 0 {
 			if b, ok := sent.(ansi.BasicColor); !ok || int(b) != slot {
 				return fmt.Sprintf("sent as %s, not as slot %d", describe(sent), slot)
@@ -187,7 +187,7 @@ func neutral256(i ansi.IndexedColor) bool {
 }
 
 func neutral16(c color.Color) bool {
-	if c == nil || overlay.IsNoColor(c) {
+	if c == nil || chromekit.IsNoColor(c) {
 		return true
 	}
 	b, ok := c.(ansi.BasicColor)
@@ -214,7 +214,7 @@ func describe(c color.Color) string {
 	case ansi.IndexedColor:
 		return fmt.Sprintf("index %d", v)
 	}
-	if overlay.IsNoColor(c) {
+	if chromekit.IsNoColor(c) {
 		return "no colour"
 	}
 	return colorHexOf(c)

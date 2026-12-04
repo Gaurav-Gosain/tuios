@@ -8,8 +8,8 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/diffview"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"tuios.dev/vt"
 )
@@ -262,7 +262,7 @@ func (q *quickLookCopy) cursorRow(ql *quickLookState) (row, x int) {
 	return 0, 0
 }
 
-func (m *OS) drawQuickLookCopy(c *ckCanvas, pal overlay.Palette, dv *diffview.Theme, r *quickLookResult, q *quickLookCopy, codeX, gutter, bodyTop int) {
+func (m *OS) drawQuickLookCopy(c *ckCanvas, pal chromekit.Palette, dv *diffview.Theme, r *quickLookResult, q *quickLookCopy, codeX, gutter, bodyTop int) {
 	ql := &m.quickLook
 	q.x0, q.y0 = codeX, bodyTop
 	top := q.top()

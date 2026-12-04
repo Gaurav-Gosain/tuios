@@ -7,8 +7,8 @@ import (
 
 	uv "github.com/charmbracelet/ultraviolet"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/markdown"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
 type ckMarkerGroup uint8
@@ -96,7 +96,7 @@ func (md *ckMD) pill(label string, attrs uint8) []ckSeg {
 	l := md.l
 	show, g, icon := ckMarkerRead(label)
 	if ckTextWidth(show) > ckMarkerLabelMax {
-		show = ckCutText(show, ckMarkerLabelMax-1) + overlay.Ellipsis()
+		show = ckCutText(show, ckMarkerLabelMax-1) + chromekit.Ellipsis()
 	}
 	ink, tint, solid := l.ckMarkerInk(g)
 	s := ckSeg{t: show, fg: ink, attrs: attrs | ckBold}
@@ -106,9 +106,9 @@ func (md *ckMD) pill(label string, attrs uint8) []ckSeg {
 		s.attrs |= uv.AttrReverse
 		ground = ink
 	case solid:
-		s.bg, s.fg, ground = ink, overlay.Readable(l.pal.PillFg, ink), ink
+		s.bg, s.fg, ground = ink, chromekit.Readable(l.pal.PillFg, ink), ink
 	default:
-		s.bg, s.fg = tint, overlay.Readable(ink, tint)
+		s.bg, s.fg = tint, chromekit.Readable(ink, tint)
 	}
 	if !l.nerd {
 		s.t = " " + show + " "

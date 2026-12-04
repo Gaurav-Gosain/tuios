@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -20,7 +20,7 @@ import (
 // vanished. A row's control then took as many cells as its own value, so no two
 // rows lined up.
 func TestTheGaugeDoesNotFollowTheScrollbarStyle(t *testing.T) {
-	pal := overlay.Palette{}
+	pal := chromekit.Palette{}
 	bg := pal.Surface
 
 	var widths []int
@@ -56,7 +56,7 @@ func TestTheGaugeDoesNotFollowTheScrollbarStyle(t *testing.T) {
 }
 
 func TestSettingsMeterBoundsAndNaN(t *testing.T) {
-	pal := overlay.Palette{}
+	pal := chromekit.Palette{}
 	bg := pal.Surface
 
 	for _, f := range []float64{-1.0, 0, 0.5, 1.0, 2.0, math.NaN(), math.Inf(1), math.Inf(-1)} {

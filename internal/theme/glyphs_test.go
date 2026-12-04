@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/adrg/xdg"
 )
 
@@ -67,7 +67,7 @@ func TestEveryBuiltinSetIsDrawableWhereItSaysItIs(t *testing.T) {
 			if glyph == "" {
 				continue
 			}
-			if set.ASCII && !overlay.IsASCII(glyph) {
+			if set.ASCII && !chromekit.IsASCII(glyph) {
 				t.Errorf("%s: %s is %q, which is not 7-bit, but the set claims ascii", id, role, glyph)
 			}
 		}

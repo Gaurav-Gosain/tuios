@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
@@ -36,8 +37,8 @@ func (m *OS) renderPresetPicker() (string, overlay.Geometry, []overlayRowHit) {
 		Visible: visible,
 		Hints:   hints,
 		Empty:   "No presets",
-		Row: func(name string, selected bool, pal overlay.Palette, width int) string {
-			st := overlay.RowState{Cursor: selected, Focused: true}
+		Row: func(name string, selected bool, pal chromekit.Palette, width int) string {
+			st := chromekit.RowState{Cursor: selected, Focused: true}
 			bg := pal.Ground(st, pal.Surface)
 			var about config.PresetAbout
 			var leader string
@@ -66,7 +67,7 @@ func (m *OS) renderPresetPicker() (string, overlay.Geometry, []overlayRowHit) {
 				overlay.Style(bg).Foreground(pal.FgDim).Render(sample)
 			return pal.Mark(text, st)
 		},
-		Footer: func(pal overlay.Palette) []string {
+		Footer: func(pal chromekit.Palette) []string {
 			bg := pal.Surface
 			dim := overlay.Style(bg).Foreground(pal.FgDim)
 			if p.list.Cursor < 0 || p.list.Cursor >= len(names) {

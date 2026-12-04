@@ -14,9 +14,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -640,7 +640,7 @@ func tmlWaitingFrame(w, h int) string {
 func (m *OS) tmlPaletteKey() string {
 	pal := theme.UI()
 	var b strings.Builder
-	b.WriteString(strconv.Itoa(int(overlay.CurrentDepth())))
+	b.WriteString(strconv.Itoa(int(chromekit.CurrentDepth())))
 	b.WriteString(strconv.FormatBool(m.Settings.UseASCIIOnly))
 	for _, c := range []color.Color{pal.Fg, pal.Accent, pal.Surface, pal.Panel, pal.Canvas, pal.Success, pal.Warn} {
 		b.WriteByte('|')

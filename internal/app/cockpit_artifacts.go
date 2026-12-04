@@ -10,9 +10,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"tuios.dev/loom"
@@ -537,13 +537,13 @@ func (m *OS) drawArtifacts(c *ckCanvas, l ckLook, e sidebarAgentEntry, x, y, w, 
 		}
 		right := x + w - 1
 		age := agentMailAge(a.At, now)
-		rx := c.textR(right, y, ckSeg{t: status, fg: overlay.Readable(pal.FgDim, ground)}, ckSeg{t: "  " + age, fg: overlay.Readable(pal.FgMute, ground)})
+		rx := c.textR(right, y, ckSeg{t: status, fg: chromekit.Readable(pal.FgDim, ground)}, ckSeg{t: "  " + age, fg: chromekit.Readable(pal.FgMute, ground)})
 		titleInk := pal.FgDim
 		if cursor {
 			titleInk = pal.Fg
 		}
-		c.text(x+2, y, rx-2, ckSeg{t: g, fg: gInk}, ckSeg{t: "  " + ckTrunc(printableTitle(cmpTitle(a)), max(rx-x-7, 4)), fg: overlay.Readable(titleInk, ground), attrs: boolAttr(cursor)})
-		c.mark(pal, x+1, y, w-1, 1, overlay.RowState{Cursor: cursor, Focused: cursor})
+		c.text(x+2, y, rx-2, ckSeg{t: g, fg: gInk}, ckSeg{t: "  " + ckTrunc(printableTitle(cmpTitle(a)), max(rx-x-7, 4)), fg: chromekit.Readable(titleInk, ground), attrs: boolAttr(cursor)})
+		c.mark(pal, x+1, y, w-1, 1, chromekit.RowState{Cursor: cursor, Focused: cursor})
 		m.Inbox.ck.hits = append(m.Inbox.ck.hits, ckHit{x0: x, y0: top + y, x1: x + w, y1: top + y + 1, kind: ckHitAction, action: "art:" + a.ID})
 		y++
 	}

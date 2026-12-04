@@ -8,11 +8,11 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/diffview"
 	"github.com/Gaurav-Gosain/tuios/internal/dirwatch"
 	"github.com/Gaurav-Gosain/tuios/internal/gitstate"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/pathroot"
 	"github.com/Gaurav-Gosain/tuios/internal/review"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
@@ -416,13 +416,13 @@ func (m *OS) filesGitMarkW(s *filesSide) int {
 	return 0
 }
 
-func (m *OS) filesGitDrawMark(c *ckCanvas, pal overlay.Palette, s *filesSide, en fileEntry, x, y int) {
+func (m *OS) filesGitDrawMark(c *ckCanvas, pal chromekit.Palette, s *filesSide, en fileEntry, x, y int) {
 	r, mk, ok := m.filesGitMarkFor(s, en)
 	if !ok {
 		return
 	}
 	dot := "●"
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		dot = "*"
 	}
 	if en.Dir {
@@ -451,7 +451,7 @@ func (m *OS) filesGitFileOf(t quickLookTarget) (*filesGitRepo, *review.File) {
 	return nil, nil
 }
 
-func (m *OS) filesGitDrawChanges(c *ckCanvas, pal overlay.Palette, top, rows, w int) {
+func (m *OS) filesGitDrawChanges(c *ckCanvas, pal chromekit.Palette, top, rows, w int) {
 	ql := &m.quickLook
 	r, f := m.filesGitFileOf(ql.target)
 	if f == nil {

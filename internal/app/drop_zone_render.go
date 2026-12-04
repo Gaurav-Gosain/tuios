@@ -7,8 +7,8 @@ import (
 	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"tuios.dev/vt"
 )
@@ -29,7 +29,7 @@ func (m *OS) applyDropZone(canvas *frameCanvas, id string) {
 	if clip.Empty() {
 		return
 	}
-	if theme.Depth() == overlay.Depth16 {
+	if theme.Depth() == chromekit.Depth16 {
 		drawDropRingReverse(canvas, rect, clip)
 		return
 	}
@@ -198,7 +198,7 @@ func (m *OS) dropWash(c color.Color, look *dropLook) color.Color {
 			break
 		}
 	}
-	out := theme.ReadableAt(overlay.MixColors(c, look.ink, dropWashMix), look.tint, theme.MarkFloor)
+	out := theme.ReadableAt(chromekit.MixColors(c, look.ink, dropWashMix), look.tint, theme.MarkFloor)
 	look.wash[slot] = dropWashEntry{key: key, out: out}
 	return out
 }

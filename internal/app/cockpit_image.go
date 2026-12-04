@@ -12,6 +12,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
@@ -308,7 +309,7 @@ func (m *OS) drawImageView(c *ckCanvas, l ckLook, top int) {
 	key("s", "save")
 	zoomed := v.zoom.scale > 0
 	if len(v.imgs) > 1 && !zoomed {
-		key(overlay.ArrowLeft()+" "+overlay.ArrowRight(), "other images")
+		key(chromekit.ArrowLeft()+" "+chromekit.ArrowRight(), "other images")
 	}
 	if _, ok := m.cockpitImageGeom(c.w, c.h); ok {
 		key("+ -", zoomLabel(v.zoom.scale))

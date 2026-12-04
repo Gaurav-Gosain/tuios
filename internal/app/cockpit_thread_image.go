@@ -8,9 +8,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
 const (
@@ -328,7 +328,7 @@ func ckImageWhat(en threadEntry, img *composer.Image) string {
 	}
 	if w > 0 && h > 0 {
 		x := "×"
-		if overlay.UseASCII() {
+		if chromekit.UseASCII() {
 			x = "x"
 		}
 		what += "  " + strconv.Itoa(w) + x + strconv.Itoa(h)

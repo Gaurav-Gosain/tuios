@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
@@ -211,7 +212,7 @@ func (m *OS) refoldAgentsOnPaneFocus() {
 	m.sidebarCache.invalidate()
 }
 
-func (m *OS) sidebarAgentFoldRow(e sidebarAgentEntry, cw int, pal overlay.Palette, st sidebarRowState, names bool) string {
+func (m *OS) sidebarAgentFoldRow(e sidebarAgentEntry, cw int, pal chromekit.Palette, st sidebarRowState, names bool) string {
 	rowBg := sidebarRowBg(st, pal)
 	fg := pal.FgMute
 	if st.lit() {

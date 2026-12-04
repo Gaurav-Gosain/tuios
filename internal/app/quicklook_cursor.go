@@ -3,10 +3,9 @@ package app
 import (
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
-
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
 type quickLookCursor struct {
@@ -214,7 +213,7 @@ func quickLookMatchCol(line, q string) int {
 	return quickLookColOf(line, i)
 }
 
-func (m *OS) drawQuickLookCursorRow(c *ckCanvas, pal overlay.Palette, x, y, w, at, end, col int, last bool) {
+func (m *OS) drawQuickLookCursorRow(c *ckCanvas, pal chromekit.Palette, x, y, w, at, end, col int, last bool) {
 	ql := &m.quickLook
 	bg := pal.RowSelQuiet
 	c.restyle(x, y, w, 1, func(cell *uv.Cell) { cell.Style.Bg = bg })

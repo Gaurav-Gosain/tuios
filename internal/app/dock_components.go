@@ -4,11 +4,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/dockengine"
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
@@ -161,7 +161,7 @@ func (m *OS) dockCustomCell(name string) string {
 	return renderDockCell(text, m.dockCellStyle(name), m.groundUI())
 }
 
-func renderDockCell(text string, st config.DockCellStyle, pal overlay.Palette) string {
+func renderDockCell(text string, st config.DockCellStyle, pal chromekit.Palette) string {
 	bg := pal.Panel
 	if c := theme.ConfigColorOn(st.Bg, &pal); c != nil {
 		bg = c
@@ -174,7 +174,7 @@ func renderDockCell(text string, st config.DockCellStyle, pal overlay.Palette) s
 	if st.CapLeft == "" && st.CapRight == "" {
 		return body
 	}
-	if overlay.IsNoColor(bg) {
+	if chromekit.IsNoColor(bg) {
 		return strings.Repeat(" ", lipgloss.Width(st.CapLeft)) + body + strings.Repeat(" ", lipgloss.Width(st.CapRight))
 	}
 	caps := lipgloss.NewStyle().Foreground(bg)

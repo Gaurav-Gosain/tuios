@@ -13,6 +13,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
@@ -686,7 +687,7 @@ func (m *OS) renderCopyDialog() (string, overlay.Geometry, []overlayRowHit) {
 		for _, wrapped := range wrapPlain(l, max(width-2, 1)) {
 			ink := pal.FgDim
 			if i == 0 {
-				body = append(body, overlay.Fill(overlay.Style(bg).Render(" ")+
+				body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+
 					overlay.Style(bg).Foreground(pal.Fg).Bold(true).Render(wrapped), width, bg))
 				continue
 			}
@@ -697,7 +698,7 @@ func (m *OS) renderCopyDialog() (string, overlay.Geometry, []overlayRowHit) {
 	hints := []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}, {Key: "esc", Label: "close"}}
 	var hits []overlayRowHit
 	if d.kind == copyDialogSendDir {
-		body = append(body, overlay.Fill(fieldRow(&d.input, width, bg, pal), width, bg))
+		body = append(body, chromekit.Fill(fieldRow(&d.input, width, bg, pal), width, bg))
 		note, ink := "A file that is there stays. The copy gets a new name.", pal.FgMute
 		if d.err != "" {
 			note, ink = d.err, pal.Warn
@@ -705,7 +706,7 @@ func (m *OS) renderCopyDialog() (string, overlay.Geometry, []overlayRowHit) {
 		body = append(body, dialogBodyLine(note, width, ink, bg))
 		hints = []overlay.Hint{{Key: overlay.EnterKey(), Label: "send"}, {Key: "esc", Label: "back"}}
 	} else {
-		body = append(body, overlay.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg))
+		body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg))
 		top := len(body)
 		for i := range d.rowCount() {
 			body = append(body, m.copyDialogRow(d, i, width, pal))
@@ -724,7 +725,7 @@ func (m *OS) renderCopyDialog() (string, overlay.Geometry, []overlayRowHit) {
 	return content, geo, nil
 }
 
-func (m *OS) copyDialogRow(d *copyDialog, idx, width int, pal overlay.Palette) string {
+func (m *OS) copyDialogRow(d *copyDialog, idx, width int, pal chromekit.Palette) string {
 	bg := pal.Canvas
 	cursor := d.list.Cursor == idx
 	if cursor {
@@ -732,7 +733,7 @@ func (m *OS) copyDialogRow(d *copyDialog, idx, width int, pal overlay.Palette) s
 	}
 	marker := " "
 	if cursor {
-		marker = overlay.SigilMark()
+		marker = chromekit.SigilMark()
 	}
 	var label string
 	if idx < len(d.rows) {
@@ -755,5 +756,5 @@ func (m *OS) copyDialogRow(d *copyDialog, idx, width int, pal overlay.Palette) s
 		overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(marker) +
 		overlay.Style(bg).Render(" ") +
 		overlay.Style(bg).Foreground(ink).Bold(cursor).Render(overlay.Truncate(label, max(width-4, 1)))
-	return pal.Mark(overlay.Fill(row, width, bg), overlay.RowState{Cursor: cursor, Focused: true})
+	return pal.Mark(chromekit.Fill(row, width, bg), chromekit.RowState{Cursor: cursor, Focused: true})
 }

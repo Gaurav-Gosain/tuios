@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
@@ -288,7 +289,7 @@ func (m *OS) centeredBoxLayer(box string, z int, id string) *lipgloss.Layer {
 }
 
 func syncOverlaySettings(s *config.Settings) {
-	overlay.SetASCII(s.UseASCIIOnly)
+	chromekit.SetASCII(s.UseASCIIOnly)
 	overlay.SetNerdFonts(!s.NerdFontsOff())
 	b := s.OverlayBorder()
 	overlay.SetFrame(overlay.Frame{
@@ -296,5 +297,5 @@ func syncOverlaySettings(s *config.Settings) {
 		BottomLeft: b.BottomLeft, BottomRight: b.BottomRight,
 		Horizontal: b.Top, Vertical: b.Left,
 	})
-	overlay.SetFramePanels(s.FramePanels)
+	chromekit.SetFramePanels(s.FramePanels)
 }

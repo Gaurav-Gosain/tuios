@@ -8,7 +8,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 	"github.com/charmbracelet/x/ansi"
@@ -231,9 +231,9 @@ func (m *OS) filesCopiesSummary() string {
 	return text
 }
 
-func filesBar(c *ckCanvas, pal overlay.Palette, x, y, cells int, pct float64, ink color.Color) int {
+func filesBar(c *ckCanvas, pal chromekit.Palette, x, y, cells int, pct float64, ink color.Color) int {
 	full, half, dot := "━", "╸", "·"
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		full, half, dot = "=", "-", "."
 	}
 	pct = max(min(pct, 100), 0)
@@ -290,7 +290,7 @@ func filesStateWord(s string) string {
 	return "done"
 }
 
-func (m *OS) drawFilesCopies(c *ckCanvas, pal overlay.Palette, y, w, rows, top int) {
+func (m *OS) drawFilesCopies(c *ckCanvas, pal chromekit.Palette, y, w, rows, top int) {
 	e := &m.explorer
 	e.copyHits = e.copyHits[:0]
 	c.fill(0, y, w, rows, ckColor(pal.Panel))
@@ -338,7 +338,7 @@ func (m *OS) drawFilesCopies(c *ckCanvas, pal overlay.Palette, y, w, rows, top i
 	}
 }
 
-func (m *OS) drawFilesCopyGroup(c *ckCanvas, pal overlay.Palette, g filesCopyJob, gi, y, w, barX, barW, top int) {
+func (m *OS) drawFilesCopyGroup(c *ckCanvas, pal chromekit.Palette, g filesCopyJob, gi, y, w, barX, barW, top int) {
 	e := &m.explorer
 	state := g.state()
 	glyph, ink := filesStateGlyph(state, pal)
@@ -427,7 +427,7 @@ func (m *OS) drawFilesCopyGroup(c *ckCanvas, pal overlay.Palette, g filesCopyJob
 	e.copyHits = append(e.copyHits, filesCopyHit{y: top + y, x0: 0, x1: end, what: "open", group: gi})
 }
 
-func (m *OS) drawFilesCopyFile(c *ckCanvas, pal overlay.Palette, r session.TransferRow, y, w, barX, barW int) {
+func (m *OS) drawFilesCopyFile(c *ckCanvas, pal chromekit.Palette, r session.TransferRow, y, w, barX, barW int) {
 	state, nameInk := r.State, pal.Fg
 	switch state {
 	case "running", "verifying":
@@ -509,7 +509,7 @@ func (m *OS) FilesCopiesClick(x, y int) (tea.Cmd, bool) {
 	return nil, false
 }
 
-func filesStateGlyph(state string, pal overlay.Palette) (string, color.Color) {
+func filesStateGlyph(state string, pal chromekit.Palette) (string, color.Color) {
 	glyph, ascii, ink := "▸", ">", pal.AccentBright
 	switch state {
 	case "paused":
@@ -523,7 +523,7 @@ func filesStateGlyph(state string, pal overlay.Palette) (string, color.Color) {
 	case "failed":
 		glyph, ascii, ink = "✕", "x", pal.Warn
 	}
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		return ascii, ink
 	}
 	return glyph, ink

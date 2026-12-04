@@ -4,6 +4,7 @@ import (
 	"image/color"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
@@ -45,7 +46,7 @@ func (m *OS) logViewerList() listOverlay {
 	}
 }
 
-func (m *OS) logViewerRow(i int, _ bool, rowBg color.Color, pal overlay.Palette, width int) string {
+func (m *OS) logViewerRow(i int, _ bool, rowBg color.Color, pal chromekit.Palette, width int) string {
 	msg := m.LogMessages[i]
 	level := msg.Level
 	line := overlay.Style(rowBg).Foreground(pal.FgDim).Render(" "+msg.Time.Format("15:04:05")+" ") +
@@ -60,7 +61,7 @@ func (m *OS) logDetail(text string, width int) []string {
 	wrapped := m.wrapCached(text, textW)
 	lines := append([]string(nil), wrapped[:min(len(wrapped), logDetailLines)]...)
 	if len(wrapped) > logDetailLines {
-		ell := overlay.Ellipsis()
+		ell := chromekit.Ellipsis()
 		last := truncateToWidth(lines[logDetailLines-1], max(textW-len([]rune(ell)), 1))
 		lines[logDetailLines-1] = strings.TrimRight(last, " ") + ell
 	}

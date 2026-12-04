@@ -7,9 +7,9 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
@@ -428,7 +428,7 @@ func recapTestCommand(cmdline string) string {
 			continue
 		}
 		if len(keep) == most {
-			keep = append(keep, overlay.Ellipsis())
+			keep = append(keep, chromekit.Ellipsis())
 			break
 		}
 		if len(w) > 2 && strings.HasSuffix(w, "/") {

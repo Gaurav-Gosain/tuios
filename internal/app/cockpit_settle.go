@@ -3,8 +3,8 @@ package app
 import (
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
 // InboxSettle settles the selected agent, or the marked ones, or takes a
@@ -129,8 +129,8 @@ func (m *OS) drawSettleButton(c *ckCanvas, l ckLook, r ckRow, from, pill, y, top
 	if x0 < from+3 {
 		return
 	}
-	x := c.text(x0, y, 0, ckSeg{t: key, fg: overlay.Readable(pal.AccentBright, pal.Card), bg: pal.Card, attrs: ckBold},
-		ckSeg{t: label, fg: overlay.Readable(pal.Fg, l.cursor), bg: l.cursor})
+	x := c.text(x0, y, 0, ckSeg{t: key, fg: chromekit.Readable(pal.AccentBright, pal.Card), bg: pal.Card, attrs: ckBold},
+		ckSeg{t: label, fg: chromekit.Readable(pal.Fg, l.cursor), bg: l.cursor})
 	c.mark(pal, x0, y, x-x0, 1, ckOn)
 	m.Inbox.ck.hits = append(m.Inbox.ck.hits, ckHit{x0: x0, y0: top + y, x1: x, y1: top + y + 1, kind: ckHitAction, action: "settle"})
 }

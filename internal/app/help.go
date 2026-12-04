@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/pkg/fuzzy"
@@ -960,7 +961,7 @@ func (m *OS) RenderHelpMenu() (string, overlay.Geometry) {
 	return panel.Render(pal)
 }
 
-func (m *OS) renderHelpBody(bindings []HelpBinding, inSearch, showCategoryTag bool, pal overlay.Palette, width, visibleRows int) string {
+func (m *OS) renderHelpBody(bindings []HelpBinding, inSearch, showCategoryTag bool, pal chromekit.Palette, width, visibleRows int) string {
 	bg := pal.Surface
 	var lines []string
 
@@ -1013,7 +1014,7 @@ func (m *OS) renderHelpBody(bindings []HelpBinding, inSearch, showCategoryTag bo
 	return strings.Join(lines, "\n")
 }
 
-func helpBindingRow(b HelpBinding, keyColW int, showCategoryTag bool, pal overlay.Palette, width int) string {
+func helpBindingRow(b HelpBinding, keyColW int, showCategoryTag bool, pal chromekit.Palette, width int) string {
 	bg := pal.Surface
 	keys := b.Keys
 	badges := overlay.KeyBadges(keys, bg, pal)

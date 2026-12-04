@@ -7,9 +7,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/filetrash"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
 type filesAccess struct {
@@ -55,7 +55,7 @@ func (m *OS) filesRefuseWrite(s *filesSide) bool {
 	return true
 }
 
-func (m *OS) filesAccessBadge(s *filesSide, pal overlay.Palette) (string, color.Color) {
+func (m *OS) filesAccessBadge(s *filesSide, pal chromekit.Palette) (string, color.Color) {
 	if _, here := m.filesMachineOf(s); here || s.Dir == "" {
 		return "", nil
 	}

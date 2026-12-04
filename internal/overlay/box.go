@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -33,13 +34,13 @@ type Box struct {
 }
 
 // Render draws the box on bg and returns its rows.
-func (b Box) Render(bg color.Color, pal Palette) []string {
+func (b Box) Render(bg color.Color, pal chromekit.Palette) []string {
 	w := max(b.Width, 2)
 	tl, tr, bl, br, h, v := edgeFrame()
 
 	edgeInk, titleInk := pal.Edge, pal.FgDim
 	if b.Active {
-		edgeInk, titleInk = Readable(pal.Accent, bg), Readable(pal.Accent, bg)
+		edgeInk, titleInk = chromekit.Readable(pal.Accent, bg), chromekit.Readable(pal.Accent, bg)
 	}
 	edge := Style(bg).Foreground(edgeInk)
 	rule := func(n int) string { return edge.Render(strings.Repeat(h, max(n, 0))) }
@@ -49,7 +50,7 @@ func (b Box) Render(bg color.Color, pal Palette) []string {
 	border := func(left, right string, lc, rc string) string {
 		lw, rw := lipgloss.Width(left), lipgloss.Width(right)
 		if lw > 0 && lw+4 > w {
-			left = ansi.Truncate(left, max(w-4, 1), Ellipsis())
+			left = ansi.Truncate(left, max(w-4, 1), chromekit.Ellipsis())
 			lw = lipgloss.Width(left)
 		}
 		used := 0
@@ -102,7 +103,7 @@ func (b Box) Render(bg color.Color, pal Palette) []string {
 		if lipgloss.Width(l) > w {
 			l = ansi.Truncate(l, w, "")
 		}
-		out = append(out, side+Fill(l, w, bg)+side)
+		out = append(out, side+chromekit.Fill(l, w, bg)+side)
 	}
 	out = append(out, border("", foot, bl, br))
 	return out

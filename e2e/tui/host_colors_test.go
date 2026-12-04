@@ -16,7 +16,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/Gaurav-Gosain/tuitest"
 	"tuios.dev/shot"
@@ -219,9 +219,9 @@ func checkRailReads(t *testing.T, term *tuitest.Terminal, ground color.Color, wh
 		if !measured {
 			t.Fatalf("%s: %s at (%d,%d) carries no colour to measure\n%s", when, probe.what, col, row, term.SnapshotStyled())
 		}
-		if ratio := overlay.ContrastRatio(ink, ground); ratio < overlay.ContrastFloor {
+		if ratio := chromekit.ContrastRatio(ink, ground); ratio < chromekit.ContrastFloor {
 			t.Errorf("%s: %s at (%d,%d) is %v on the host's ground %v, %.2f:1, under the %.1f:1 floor",
-				when, probe.what, col, row, ink, ground, ratio, overlay.ContrastFloor)
+				when, probe.what, col, row, ink, ground, ratio, chromekit.ContrastFloor)
 		}
 	}
 	for _, name := range []string{"e2e-light", "e2e-other"} {
@@ -243,9 +243,9 @@ func checkRailReads(t *testing.T, term *tuitest.Terminal, ground color.Color, wh
 		if !measured {
 			t.Fatalf("%s: the dot of %q at (%d,%d) carries no colour to measure\n%s", when, name, dotCol, row, term.SnapshotStyled())
 		}
-		if ratio := overlay.ContrastRatio(ink, ground); ratio < overlay.MarkFloor {
+		if ratio := chromekit.ContrastRatio(ink, ground); ratio < chromekit.MarkFloor {
 			t.Errorf("%s: the dot of %q at (%d,%d) is %v on the host's ground %v, %.2f:1, under the %.1f:1 mark floor",
-				when, name, dotCol, row, ink, ground, ratio, overlay.MarkFloor)
+				when, name, dotCol, row, ink, ground, ratio, chromekit.MarkFloor)
 		}
 	}
 	row, col, ok := textAt(s, "╭", 0)
@@ -256,9 +256,9 @@ func checkRailReads(t *testing.T, term *tuitest.Terminal, ground color.Color, wh
 	if !measured {
 		t.Fatalf("%s: the pane frame at (%d,%d) carries no colour to measure\n%s", when, col, row, term.SnapshotStyled())
 	}
-	if ratio := overlay.ContrastRatio(ink, ground); ratio < overlay.MarkFloor {
+	if ratio := chromekit.ContrastRatio(ink, ground); ratio < chromekit.MarkFloor {
 		t.Errorf("%s: the pane frame at (%d,%d) is %v on the host's ground %v, %.2f:1, under the %.1f:1 mark floor",
-			when, col, row, ink, ground, ratio, overlay.MarkFloor)
+			when, col, row, ink, ground, ratio, chromekit.MarkFloor)
 	}
 }
 

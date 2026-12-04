@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
@@ -40,7 +41,7 @@ func (m *OS) renderSectionEditor() (string, overlay.Geometry, []overlayRowHit) {
 	start := m.sectionList.Scroll
 	end := min(start+visible, len(rows))
 	for i := start; i < end; i++ {
-		lines = append(lines, pal.Row(m.sectionEditorLine(rows[i], i == m.sectionList.Cursor, pal, width), width, overlay.RowState{Cursor: i == m.sectionList.Cursor, Focused: true}, pal.Surface))
+		lines = append(lines, pal.Row(m.sectionEditorLine(rows[i], i == m.sectionList.Cursor, pal, width), width, chromekit.RowState{Cursor: i == m.sectionList.Cursor, Focused: true}, pal.Surface))
 	}
 	for shown := end - start; shown < visible; shown++ {
 		lines = append(lines, overlay.Style(bg).Render(" "))
@@ -74,7 +75,7 @@ func (m *OS) renderSectionEditor() (string, overlay.Geometry, []overlayRowHit) {
 	return content, geo, hits
 }
 
-func (m *OS) sectionEditorLine(row railEditorRow, selected bool, pal overlay.Palette, width int) string {
+func (m *OS) sectionEditorLine(row railEditorRow, selected bool, pal chromekit.Palette, width int) string {
 	bg := pal.Surface
 
 	if row.Kind == railRowHeader {
@@ -87,7 +88,7 @@ func (m *OS) sectionEditorLine(row railEditorRow, selected bool, pal overlay.Pal
 	nameColor := pal.FgDim
 	marker := "  "
 	if selected {
-		bg = pal.Ground(overlay.RowState{Cursor: true, Focused: true}, bg)
+		bg = pal.Ground(chromekit.RowState{Cursor: true, Focused: true}, bg)
 		nameColor = pal.Fg
 		marker = "› "
 	}
@@ -130,14 +131,14 @@ func (m *OS) sectionEditorLine(row railEditorRow, selected bool, pal overlay.Pal
 		overlay.Style(bg).Render(" ")
 }
 
-func (m *OS) sectionEditorDetail(rows []railEditorRow, pal overlay.Palette, width int) string {
+func (m *OS) sectionEditorDetail(rows []railEditorRow, pal chromekit.Palette, width int) string {
 	if m.sectionList.Cursor < 0 || m.sectionList.Cursor >= len(rows) {
 		return overlay.Style(pal.Surface).Render(" ")
 	}
 	return m.sectionEditorDetailFor(rows[m.sectionList.Cursor], pal, width)
 }
 
-func (m *OS) sectionEditorDetailFor(row railEditorRow, pal overlay.Palette, width int) string {
+func (m *OS) sectionEditorDetailFor(row railEditorRow, pal chromekit.Palette, width int) string {
 	bg := pal.Surface
 
 	var text string

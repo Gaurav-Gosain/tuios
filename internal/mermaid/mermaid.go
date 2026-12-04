@@ -14,8 +14,8 @@ import (
 
 	sketch "tuios.dev/sketch/core"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
 // Theme is the sketch theme of a tuios palette, for a diagram drawn on the
@@ -24,9 +24,9 @@ import (
 // node fills a step off the background, the accent the blue of the theme and
 // the eight series colours its ANSI hues, red, orange, yellow, green, cyan,
 // blue, purple and pink. Every colour that carries text or a line is held to
-// a contrast floor against bg: text at overlay.ContrastFloor, lines, marks and
-// series at overlay.MarkFloor.
-func Theme(pal overlay.Palette, ansi [16]color.Color, bg, fg color.Color) *sketch.Theme {
+// a contrast floor against bg: text at chromekit.ContrastFloor, lines, marks and
+// series at chromekit.MarkFloor.
+func Theme(pal chromekit.Palette, ansi [16]color.Color, bg, fg color.Color) *sketch.Theme {
 	if bg == nil {
 		bg = pal.Surface
 	}
@@ -45,16 +45,16 @@ func Theme(pal overlay.Palette, ansi [16]color.Color, bg, fg color.Color) *sketc
 	if accent == nil {
 		accent = blue
 	}
-	surface := overlay.MixColors(overlay.MixColors(bg, fg, 0.07), accent, 0.04)
-	surfaceAlt := overlay.MixColors(bg, fg, 0.12)
-	border := overlay.MixColors(bg, fg, 0.22)
-	text := readableOn(fg, overlay.ContrastFloor, bg, surface, surfaceAlt)
-	mark := func(c color.Color) color.Color { return overlay.ReadableAt(c, bg, overlay.MarkFloor) }
+	surface := chromekit.MixColors(chromekit.MixColors(bg, fg, 0.07), accent, 0.04)
+	surfaceAlt := chromekit.MixColors(bg, fg, 0.12)
+	border := chromekit.MixColors(bg, fg, 0.22)
+	text := readableOn(fg, chromekit.ContrastFloor, bg, surface, surfaceAlt)
+	mark := func(c color.Color) color.Color { return chromekit.ReadableAt(c, bg, chromekit.MarkFloor) }
 	t := &sketch.Theme{
 		Bg:         bg,
 		Fg:         text,
-		Muted:      readableOn(overlay.MixColors(fg, bg, 0.35), overlay.ContrastFloor, bg, surfaceAlt),
-		Line:       overlay.ReadableAt(overlay.MixColors(fg, bg, 0.1), bg, overlay.ContrastFloor),
+		Muted:      readableOn(chromekit.MixColors(fg, bg, 0.35), chromekit.ContrastFloor, bg, surfaceAlt),
+		Line:       chromekit.ReadableAt(chromekit.MixColors(fg, bg, 0.1), bg, chromekit.ContrastFloor),
 		Surface:    surface,
 		SurfaceAlt: surfaceAlt,
 		Border:     border,
@@ -63,7 +63,7 @@ func Theme(pal overlay.Palette, ansi [16]color.Color, bg, fg color.Color) *sketc
 		Radius:     6,
 	}
 	t.FgOnLight, t.FgOnDark = onFills(bg, text)
-	series := []color.Color{red, overlay.MixColors(red, yellow, 0.5), yellow, green, cyan, blue, magenta, overlay.MixColors(magenta, red, 0.4)}
+	series := []color.Color{red, chromekit.MixColors(red, yellow, 0.5), yellow, green, cyan, blue, magenta, chromekit.MixColors(magenta, red, 0.4)}
 	for i, c := range series {
 		t.Series[i] = mark(c)
 	}
@@ -76,7 +76,7 @@ const fillFloor = 4.0
 
 func onFills(bg, fg color.Color) (onLight, onDark color.Color) {
 	dark, light := bg, fg
-	if overlay.ContrastRatio(bg, color.Black) > overlay.ContrastRatio(fg, color.Black) {
+	if chromekit.ContrastRatio(bg, color.Black) > chromekit.ContrastRatio(fg, color.Black) {
 		dark, light = fg, bg
 	}
 	return toward(dark, color.Black), toward(light, color.White)
@@ -84,7 +84,7 @@ func onFills(bg, fg color.Color) (onLight, onDark color.Color) {
 
 func toward(c, end color.Color) color.Color {
 	for t := 0.0; t < 1; t += 0.05 {
-		if k := overlay.MixColors(c, end, t); overlay.ContrastRatio(k, fillFlip) >= fillFloor {
+		if k := chromekit.MixColors(c, end, t); chromekit.ContrastRatio(k, fillFlip) >= fillFloor {
 			return k
 		}
 	}
@@ -95,7 +95,7 @@ func readableOn(c color.Color, floor float64, grounds ...color.Color) color.Colo
 	least := func(c color.Color) float64 {
 		m := 100.0
 		for _, g := range grounds {
-			m = min(m, overlay.ContrastRatio(c, g))
+			m = min(m, chromekit.ContrastRatio(c, g))
 		}
 		return m
 	}
@@ -105,7 +105,7 @@ func readableOn(c color.Color, floor float64, grounds ...color.Color) color.Colo
 	best, bestT := color.Color(nil), 2.0
 	for _, end := range []color.Color{color.White, color.Black} {
 		for t := 0.05; t < bestT && t <= 1.0001; t += 0.05 {
-			if k := overlay.MixColors(c, end, t); least(k) >= floor {
+			if k := chromekit.MixColors(c, end, t); least(k) >= floor {
 				best, bestT = k, t
 				break
 			}
@@ -131,7 +131,7 @@ func ThemeNames() []string {
 
 // ThemeFor is the theme a name gives: "" or "tuios" builds one from the tuios
 // palette, any other name is one of sketch's named themes.
-func ThemeFor(name string, pal overlay.Palette, ansi [16]color.Color, bg, fg color.Color) (*sketch.Theme, error) {
+func ThemeFor(name string, pal chromekit.Palette, ansi [16]color.Color, bg, fg color.Color) (*sketch.Theme, error) {
 	if name == "" || strings.EqualFold(name, "tuios") {
 		return Theme(pal, ansi, bg, fg), nil
 	}

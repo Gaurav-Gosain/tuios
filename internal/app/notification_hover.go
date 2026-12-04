@@ -6,6 +6,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -129,7 +130,7 @@ func (m *OS) renderDockNotifTooltip() *lipgloss.Layer {
 	if len(lines) > notifTooltipLines {
 		lines = append([]string(nil), lines[:notifTooltipLines]...)
 		last := lines[notifTooltipLines-1]
-		ell := overlay.Ellipsis()
+		ell := chromekit.Ellipsis()
 		lines[notifTooltipLines-1] = strings.TrimRight(truncateToWidth(last, textW-lipgloss.Width(ell)), " ") + ell
 	}
 

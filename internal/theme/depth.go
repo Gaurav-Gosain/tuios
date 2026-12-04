@@ -5,14 +5,14 @@ import (
 	"os"
 	"sync/atomic"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/charmbracelet/colorprofile"
 )
 
 var colorProfile atomic.Uint32
 
 // SetColorProfile records the colour profile the frame is written through, and
-// with it the depth the chrome is drawn for (see overlay.Depth). A client sets
+// with it the depth the chrome is drawn for (see chromekit.Depth). A client sets
 // it from Bubble Tea's ColorProfileMsg, which is the same answer the frame
 // writer steps colours down by; the servers set it from their session's
 // environment.
@@ -22,7 +22,7 @@ var colorProfile atomic.Uint32
 // same limit the theme and the border overrides have.
 func SetColorProfile(p colorprofile.Profile) {
 	colorProfile.Store(uint32(p))
-	overlay.SetDepth(overlay.DepthOf(p))
+	chromekit.SetDepth(chromekit.DepthOf(p))
 }
 
 // ColorProfile is the colour profile the frame is written through. Before a
@@ -41,14 +41,14 @@ func ColorProfile() colorprofile.Profile {
 }
 
 // Depth is the colour depth the chrome is drawn for.
-func Depth() overlay.Depth {
+func Depth() chromekit.Depth {
 	ColorProfile()
-	return overlay.CurrentDepth()
+	return chromekit.CurrentDepth()
 }
 
 func slotAt16(i int, c color.Color) color.Color {
-	if Depth() == overlay.Depth16 {
-		return overlay.Slot(i)
+	if Depth() == chromekit.Depth16 {
+		return chromekit.Slot(i)
 	}
 	return c
 }

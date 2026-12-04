@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/herdrplugin"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -253,9 +254,9 @@ func (m *OS) renderPluginApproval() (string, overlay.Geometry, []overlayRowHit) 
 	word := pluginApprovalWord(a)
 	line("To allow it, type "+word+" and press Enter:", pal.Fg)
 	field := fieldTail(printableRunes(st.typed), max(width-4, 1))
-	body = append(body, overlay.Fill(
+	body = append(body, chromekit.Fill(
 		overlay.Style(bg).Render(" ")+
-			overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(overlay.Sigil())+
+			overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(chromekit.Sigil())+
 			overlay.Style(bg).Foreground(pal.Fg).Render(field)+
 			overlay.Cursor(" ", bg, pal.Fg), width, bg))
 	note, ink := "Not now leaves it off. You can answer later with tuios plugins approve.", pal.FgMute
@@ -270,7 +271,7 @@ func (m *OS) renderPluginApproval() (string, overlay.Geometry, []overlayRowHit) 
 	for _, wrapped := range wrapPlain(note, inner) {
 		line(wrapped, ink)
 	}
-	body = append(body, overlay.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg))
+	body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg))
 	top := len(body)
 	for i := range pluginApprovalRows {
 		body = append(body, m.pluginApprovalRow(i, width, pal))
@@ -285,7 +286,7 @@ func (m *OS) renderPluginApproval() (string, overlay.Geometry, []overlayRowHit) 
 	return content, geo, hits
 }
 
-func pluginAskLines(a *session.PluginApprovalAsk, inner int, pal overlay.Palette, line func(string, color.Color)) {
+func pluginAskLines(a *session.PluginApprovalAsk, inner int, pal chromekit.Palette, line func(string, color.Color)) {
 	line(a.ID+" "+herdrplugin.ShownName(a.Version), pal.FgDim)
 	from, src := "from ", a.Source
 	if p, ok := strings.CutPrefix(src, "folder "); ok {
@@ -327,7 +328,7 @@ func pluginAskLines(a *session.PluginApprovalAsk, inner int, pal overlay.Palette
 	line("Grants are not a sandbox. It can read your files.", pal.FgDim)
 }
 
-func (m *OS) pluginApprovalRow(idx, width int, pal overlay.Palette) string {
+func (m *OS) pluginApprovalRow(idx, width int, pal chromekit.Palette) string {
 	st := &m.pluginApproval
 	bg := pal.Canvas
 	cursor := st.selected == idx
@@ -336,7 +337,7 @@ func (m *OS) pluginApprovalRow(idx, width int, pal overlay.Palette) string {
 	}
 	marker := " "
 	if cursor {
-		marker = overlay.SigilMark()
+		marker = chromekit.SigilMark()
 	}
 	ink := pal.FgDim
 	if cursor {
@@ -349,5 +350,5 @@ func (m *OS) pluginApprovalRow(idx, width int, pal overlay.Palette) string {
 		overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(marker) +
 		overlay.Style(bg).Render(" ") +
 		overlay.Style(bg).Foreground(ink).Bold(cursor).Render(overlay.Truncate(pluginApprovalRows[idx], max(width-4, 1)))
-	return pal.Mark(overlay.Fill(row, width, bg), overlay.RowState{Cursor: cursor, Focused: true})
+	return pal.Mark(chromekit.Fill(row, width, bg), chromekit.RowState{Cursor: cursor, Focused: true})
 }

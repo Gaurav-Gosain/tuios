@@ -4,10 +4,9 @@ import (
 	"image/color"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
-
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
 type ckCanvas struct {
@@ -161,7 +160,7 @@ func (c *ckCanvas) hline(x, y, w int, glyph string, fg color.Color) {
 	}
 }
 
-func (c *ckCanvas) mark(pal overlay.Palette, x, y, w, h int, st overlay.RowState) {
+func (c *ckCanvas) mark(pal chromekit.Palette, x, y, w, h int, st chromekit.RowState) {
 	if fn := pal.MarkCell(st); fn != nil {
 		c.restyle(x, y, w, h, fn)
 	}
@@ -204,7 +203,7 @@ func ckTrunc(s string, n int) string {
 	if ansi.StringWidth(s) <= n {
 		return s
 	}
-	return ansi.Truncate(s, n, overlay.Ellipsis())
+	return ansi.Truncate(s, n, chromekit.Ellipsis())
 }
 
 func ckPad(s string, n int) string {

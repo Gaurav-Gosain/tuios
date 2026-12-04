@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
@@ -32,9 +33,9 @@ func (m *OS) renderSessionClose() (string, overlay.Geometry, []overlayRowHit) {
 
 	body := []string{
 		dialogTitleLine(m.sessionCloseQuestion(), max(width-1, 1), width, pal.Fg, bg),
-		overlay.Fill(overlay.Style(bg).Render(" ")+
+		chromekit.Fill(overlay.Style(bg).Render(" ")+
 			overlay.Style(bg).Foreground(tollColor).Render(overlay.Truncate(tollLine, max(width-1, 1))), width, bg),
-		overlay.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg),
+		chromekit.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg),
 		m.sessionCloseRow(SessionCloseRowCancel, width, pal),
 		m.sessionCloseRow(SessionCloseRowClose, width, pal),
 	}
@@ -46,7 +47,7 @@ func (m *OS) renderSessionClose() (string, overlay.Geometry, []overlayRowHit) {
 			if t != nil && t.Own > 0 {
 				lineColor = pal.Warn
 			}
-			body = append(body, overlay.Fill(overlay.Style(bg).Render(" ")+
+			body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+
 				overlay.Style(bg).Foreground(lineColor).Render(overlay.Truncate(line, max(width-1, 1))), width, bg))
 			tollLineDrawn = true
 		}
@@ -77,7 +78,7 @@ func (m *OS) renderSessionClose() (string, overlay.Geometry, []overlayRowHit) {
 	return content, geo, hits
 }
 
-func (m *OS) sessionCloseRow(idx, width int, pal overlay.Palette) string {
+func (m *OS) sessionCloseRow(idx, width int, pal chromekit.Palette) string {
 	label := "Cancel"
 	destructive := false
 	switch idx {
@@ -89,14 +90,14 @@ func (m *OS) sessionCloseRow(idx, width int, pal overlay.Palette) string {
 	return dialogAnswerRow(label, m.closeList.Cursor == idx, destructive, width, pal)
 }
 
-func dialogAnswerRow(label string, cursor, destructive bool, width int, pal overlay.Palette) string {
+func dialogAnswerRow(label string, cursor, destructive bool, width int, pal chromekit.Palette) string {
 	bg := pal.Canvas
 	if cursor {
 		bg = pal.Surface
 	}
 	marker := " "
 	if cursor {
-		marker = overlay.SigilMark()
+		marker = chromekit.SigilMark()
 	}
 	labelColor := pal.FgDim
 	switch {
@@ -111,5 +112,5 @@ func dialogAnswerRow(label string, cursor, destructive bool, width int, pal over
 		overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(marker) +
 		overlay.Style(bg).Render(" ") +
 		overlay.Style(bg).Foreground(labelColor).Bold(cursor).Render(label)
-	return overlay.Fill(row, width, bg)
+	return chromekit.Fill(row, width, bg)
 }

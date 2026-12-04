@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
@@ -185,9 +186,9 @@ func TestAccentHueNudgeReachesBetweenTheCells(t *testing.T) {
 
 	s := &m.AccentPicker
 	if want := hslToRGB(213, s.Sat, s.Light); s.Cur != want {
-		t.Errorf("hue 213 holds %s, want %s", overlay.Hex(s.Cur), overlay.Hex(want))
+		t.Errorf("hue 213 holds %s, want %s", chromekit.Hex(s.Cur), chromekit.Hex(want))
 	}
-	if want := overlay.Hex(s.Cur); !strings.Contains(strings.Join(pickerLines(t, m), "\n"), want) {
+	if want := chromekit.Hex(s.Cur); !strings.Contains(strings.Join(pickerLines(t, m), "\n"), want) {
 		t.Errorf("the dialog does not print the nudged colour %s", want)
 	}
 

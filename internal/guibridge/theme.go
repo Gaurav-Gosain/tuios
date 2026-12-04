@@ -5,7 +5,7 @@ import (
 	"image/color"
 	"reflect"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
@@ -53,7 +53,7 @@ func hex(c color.Color) string {
 	return fmt.Sprintf("#%02x%02x%02x", r>>8, g>>8, b>>8)
 }
 
-func paletteMap(p overlay.Palette) map[string]string {
+func paletteMap(p chromekit.Palette) map[string]string {
 	out := map[string]string{}
 	v := reflect.ValueOf(p)
 	ct := reflect.TypeFor[color.Color]()
@@ -63,7 +63,7 @@ func paletteMap(p overlay.Palette) map[string]string {
 			continue
 		}
 		c, _ := v.Field(i).Interface().(color.Color)
-		out[f.Name] = hex(overlay.Shown(c))
+		out[f.Name] = hex(chromekit.Shown(c))
 	}
 	return out
 }
@@ -91,14 +91,14 @@ func CurrentTheme() Theme {
 	t.BorderFocusedTerminal = hex(theme.BorderFocusedTerminal())
 	t.BorderUnfocused = hex(theme.BorderUnfocused())
 	t.BorderCopy = hex(theme.DockColorCopy())
-	t.BorderMultifocus = hex(overlay.Shown(theme.BorderMultifocus()))
+	t.BorderMultifocus = hex(chromekit.Shown(theme.BorderMultifocus()))
 	t.Agent = map[string]string{
-		"working":       hex(overlay.Shown(gp.Busy)),
-		"needs_input":   hex(overlay.Shown(gp.Attention)),
-		"idle":          hex(overlay.Shown(gp.FgMute)),
-		"done":          hex(overlay.Shown(gp.Success)),
-		"errored":       hex(overlay.Shown(gp.Warn)),
-		"limit_reached": hex(overlay.Shown(gp.Warn)),
+		"working":       hex(chromekit.Shown(gp.Busy)),
+		"needs_input":   hex(chromekit.Shown(gp.Attention)),
+		"idle":          hex(chromekit.Shown(gp.FgMute)),
+		"done":          hex(chromekit.Shown(gp.Success)),
+		"errored":       hex(chromekit.Shown(gp.Warn)),
+		"limit_reached": hex(chromekit.Shown(gp.Warn)),
 	}
 	return t
 }

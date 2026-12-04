@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
 // TestALayoutStringIsForgivingAndSaysWhy. The rail parses the layout on every
@@ -327,10 +327,10 @@ func TestFileIconsDegrade(t *testing.T) {
 		{"ascii", func(t *testing.T) {
 			prevCfg := config.Global.UseASCIIOnly
 			config.Global.UseASCIIOnly = true
-			overlay.SetASCII(true)
+			chromekit.SetASCII(true)
 			t.Cleanup(func() {
 				config.Global.UseASCIIOnly = prevCfg
-				overlay.SetASCII(false)
+				chromekit.SetASCII(false)
 			})
 		}, [3]string{">", "^", "."}},
 	} {

@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
@@ -248,7 +249,7 @@ func (m *OS) promptFooter() []overlay.Hint {
 }
 
 func promptMarks() (on, off string) {
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		return "x", "-"
 	}
 	return "✓", "·"
