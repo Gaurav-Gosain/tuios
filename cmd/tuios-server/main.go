@@ -2,12 +2,14 @@
 // emulators, grants and file transfer, with no TUI in the binary. It is
 // experimental. The one tuios binary stays the supported way to run a daemon.
 //
-// Build it with -tags nolipgloss:
+// Build it with -tags nolipgloss,nochroma:
 //
-//	go build -tags nolipgloss ./cmd/tuios-server
+//	go build -tags nolipgloss,nochroma ./cmd/tuios-server
 //
-// The tag gives chromekit.NoColor a type of its own, so the binary has no
-// lipgloss. Without the tag it builds and runs the same, with lipgloss in it.
+// nolipgloss gives chromekit.NoColor a type of its own, so the binary has no
+// lipgloss. nochroma leaves out the syntax lexers: review-diff and
+// agent-transcript send diffs with no syntax spans, and a client highlights
+// them itself. Without the tags it builds and runs the same, with both in it.
 package main
 
 import (

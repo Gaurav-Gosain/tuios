@@ -7,6 +7,8 @@ import (
 	"testing"
 )
 
+const serverTags = "nolipgloss,nochroma"
+
 var tuiModules = []string{
 	"charm.land/bubbletea/v2",
 	"charm.land/bubbles/v2",
@@ -18,17 +20,20 @@ var tuiModules = []string{
 	modulePath + "/internal/sessionrender",
 	modulePath + "/internal/tmldraw",
 	"tuios.dev/loom",
+	"github.com/alecthomas/chroma/v2",
+	modulePath + "/internal/diffview/lexers",
 }
 
 // TestServerLeavesTheTUIOut is the daemon split lint: the daemon side does not
 // import the TUI side. It lists every package cmd/tuios-server builds and
 // fails on a TUI one, with the import chain that pulls it in. The daemon owns
 // sessions, PTYs and emulators and draws nothing, so it needs none of
-// tuiModules. It lists the build with the nolipgloss tag, which is how the
-// server ships: without the tag, chromekit gives NoColor lipgloss's type.
+// tuiModules. It lists the build with serverTags, which is how the server
+// ships: without nolipgloss, chromekit gives NoColor lipgloss's type, and
+// without nochroma, diffview links the syntax lexers.
 func TestServerLeavesTheTUIOut(t *testing.T) {
 	root := repoRoot(t)
-	cmd := exec.Command("go", "list", "-tags", "nolipgloss", "-deps", "-f", "{{.ImportPath}} {{join .Imports \" \"}}", "./cmd/tuios-server")
+	cmd := exec.Command("go", "list", "-tags", serverTags, "-deps", "-f", "{{.ImportPath}} {{join .Imports \" \"}}", "./cmd/tuios-server")
 	cmd.Dir = root
 	out, err := cmd.Output()
 	if err != nil {
