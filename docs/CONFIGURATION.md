@@ -2152,7 +2152,7 @@ login = true   # default: false
 - On Windows the option does nothing.
 
 The change applies to new panes. A pane that runs a command, such as
-`tuios new-window -- htop`, runs the command as it is.
+`tuios new-window mon -- htop`, runs the command as it is.
 
 ## Splits that follow ssh
 
