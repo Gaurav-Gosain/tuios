@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/childproc"
-	"github.com/Gaurav-Gosain/tuios/internal/composer"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/herdrplugin"
 	"github.com/Gaurav-Gosain/tuios/internal/previewspec"
@@ -25,7 +24,7 @@ import (
 
 const (
 	previewRunTextMax   = 1 << 20
-	previewRunImageMax  = composer.MaxImageBytes
+	previewRunImageMax  = 8 << 20
 	previewRunStderrMax = 4 << 10
 	previewRunWaitDelay = 2 * time.Second
 	previewersFor       = 30 * time.Second

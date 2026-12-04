@@ -8,6 +8,7 @@ tuios/
 ├── cmd/tuios-web/          # Web terminal server binary (separate for security)
 ├── cmd/tuios-wasm/         # Browser build for the Learn tuios tour (js/wasm)
 ├── cmd/sketch-wasm/        # tuios.dev/sketch for the browser: the Mermaid playground at tuios.dev/sketch
+├── cmd/tuios-server/       # The daemon alone, with no TUI; experimental. internal/lint keeps the TUI packages out
 ├── cmd/tuios-fuzz/         # The property fuzzer, drawn while it runs; kept out of the shipped binary
 ├── internal/
 │   ├── app/                # Core window manager, OS model, rendering
