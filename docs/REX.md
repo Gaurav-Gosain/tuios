@@ -521,7 +521,11 @@ shows. A pane that runs a shell, or `ssh` to another machine, shows no tuios
 client on this machine, and the action says so.
 
 The tuios actions run `tuios run-command -s SESSION Action NAME`, which the
-client showing the session runs as its key would. Start an Agent runs
+client showing the session runs as its key would. A backend block shows a
+pane, and no tuios client. When no tuios client shows the session, the action
+stops with this message: "This action runs in a tuios client, and no tuios
+client shows the session S. Run tuios attach -s S in a Rex block, then run
+this action again." Start an Agent runs
 `tuios start-agent --no-wait`, which answers once the agent has started, well
 inside the 30 seconds Rex gives an action, so a failure shows as tuios's own
 message. The prompt is typed once the agent is ready.

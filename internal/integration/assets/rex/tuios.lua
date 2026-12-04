@@ -272,13 +272,31 @@ function M.client_of(ctx)
 end
 
 -- M.session_of returns the name of the tuios session that the client in the
--- focused block shows, or nil and why not.
+-- focused block shows, else the session of the pane that pane-view shows in
+-- it, or nil and why not.
 function M.session_of(ctx)
   local c, why = M.client_of(ctx)
-  if c == nil then
-    return nil, why
+  if c ~= nil then
+    return c.session
   end
-  return c.session
+  local s = M.viewed_session(ctx.block_id)
+  if s ~= nil then
+    return s
+  end
+  return nil, why
+end
+
+-- shown_by_client says whether a tuios client on this machine shows the
+-- session, so tuios run-command has a client to run an action in.
+local function shown_by_client(session)
+  local ok, r = pcall(run, { "list-clients", "--json" })
+  local dok, clients = pcall(rex.json.decode, ok and r.stdout or "")
+  for _, c in ipairs(dok and type(clients) == "table" and clients or {}) do
+    if type(c) == "table" and c.session == session then
+      return true
+    end
+  end
+  return false
 end
 
 -- session_or_error is session_of for an action: it raises the reason.
@@ -295,6 +313,10 @@ end
 local function client_action(name)
   return function(ctx, args)
     local s = session_or_error(ctx)
+    if not shown_by_client(s) then
+      error("This action runs in a tuios client, and no tuios client shows the session " .. s
+        .. ". Run tuios attach -s " .. s .. " in a Rex block, then run this action again.", 0)
+    end
     run({ "run-command", "-s", s, "Action", name })
     return { session = s }
   end
@@ -493,6 +515,28 @@ local function json_call(argv)
     error("tuios " .. argv[1] .. " gave no JSON.", 0)
   end
   return v
+end
+
+-- M.viewed_session returns the tuios session of the pane that tuios
+-- pane-view shows in a block, or nil. pane-view tells tuios its REX_BLOCK, and
+-- an owned pane-view also writes a resume record.
+function M.viewed_session(block_id)
+  if not filled(block_id) then
+    return nil
+  end
+  local ok, listing = pcall(json_call, { "list-windows", "--all", "--json" })
+  for _, p in ipairs(ok and type(listing.panes) == "table" and listing.panes or {}) do
+    for _, b in ipairs(type(p) == "table" and type(p.rex_blocks) == "table" and p.rex_blocks or {}) do
+      if b == block_id and not filled(p.host) then
+        return p.session
+      end
+    end
+  end
+  local rok, records = pcall(rex.block.call, TERMINAL, "program_resume_records", { block_id = block_id })
+  if rok then
+    return (M.owned_pane(records))
+  end
+  return nil
 end
 
 -- prompt_target is the -w and -s of a waiting item: HOST:SESSION:WINDOW for
