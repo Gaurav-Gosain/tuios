@@ -362,6 +362,12 @@ func GetCommandPaletteItems() []CommandPaletteItem {
 			Category: "Navigation",
 		},
 		{
+			Name:     "Go to the last window",
+			Also:     "Last pane",
+			Bind:     "last_pane",
+			Category: "Navigation",
+		},
+		{
 			Name:     "Workspace 1",
 			Bind:     "workspace_prefix_switch_1",
 			Category: "Navigation",
@@ -426,6 +432,11 @@ func GetCommandPaletteItems() []CommandPaletteItem {
 			Name:     "Previous layout",
 			Bind:     "prev_saved_layout",
 			Category: "Layout",
+		},
+		{
+			Name:     "Nest mode: send every key to the pane",
+			Category: "Window",
+			Bind:     "nest",
 		},
 		{
 			Name:     "Toggle multifocus",
