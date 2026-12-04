@@ -286,7 +286,7 @@ func runPaneView(o paneViewOptions) error {
 	}
 	v.reportResume()
 	v.session, v.sessionID, v.window = reply.Session, reply.SessionID, reply.Window
-	if reply.Title != "" {
+	if reply.Title != "" && reply.Title != "Terminal "+shortWindowID(reply.Window) {
 		_, _ = fmt.Fprintf(out, "\x1b]2;%s\x07", sanitizeTitle(reply.Title))
 	}
 	v.statusTitle = reply.Title
