@@ -4,7 +4,6 @@ import (
 	"image/color"
 	"sync"
 
-	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 )
 
@@ -57,7 +56,7 @@ func FileIconInkOn(hex string, bg color.Color) color.Color {
 	if ink, ok := fileIconMemo.ink[slot][hex]; ok {
 		return ink
 	}
-	ink := chromekit.ReadableAt(lipgloss.Color(hex), bg, chromekit.MarkFloor)
+	ink := chromekit.ReadableAt(chromekit.Color(hex), bg, chromekit.MarkFloor)
 	fileIconMemo.ink[slot][hex] = ink
 	return ink
 }

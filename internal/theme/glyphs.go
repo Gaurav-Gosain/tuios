@@ -12,7 +12,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -375,7 +374,7 @@ func sanitizeGlyphSet(set *GlyphSet) []string {
 		if role.width == 0 {
 			continue
 		}
-		if w := lipgloss.Width(*p); w != role.width {
+		if w := chromekit.Width(*p); w != role.width {
 			problems = append(problems, fmt.Sprintf(
 				"glyph set %s: %s is %d cells wide and the layout budgets %d, so it keeps the default",
 				set.ID, role.name, w, role.width))
@@ -384,7 +383,7 @@ func sanitizeGlyphSet(set *GlyphSet) []string {
 	}
 	if set.Border != nil {
 		for _, p := range borderFields(set.Border) {
-			if *p != "" && (!glyphPrintable(*p) || lipgloss.Width(*p) != 1) {
+			if *p != "" && (!glyphPrintable(*p) || chromekit.Width(*p) != 1) {
 				problems = append(problems, fmt.Sprintf(
 					"glyph set %s: a border rune must be one cell, so %q keeps the default", set.ID, *p))
 				*p = ""

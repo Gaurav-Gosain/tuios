@@ -1,6 +1,13 @@
 // Command tuios-server runs the tuios daemon alone: sessions, PTYs, the
 // emulators, grants and file transfer, with no TUI in the binary. It is
 // experimental. The one tuios binary stays the supported way to run a daemon.
+//
+// Build it with -tags nolipgloss:
+//
+//	go build -tags nolipgloss ./cmd/tuios-server
+//
+// The tag gives chromekit.NoColor a type of its own, so the binary has no
+// lipgloss. Without the tag it builds and runs the same, with lipgloss in it.
 package main
 
 import (

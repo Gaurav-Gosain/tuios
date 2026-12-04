@@ -73,3 +73,27 @@ func FuzzFillMatchesLipgloss(f *testing.F) {
 		}
 	})
 }
+
+// TestBordersMatchLipgloss holds the border styles to the lipgloss ones they
+// copy.
+func TestBordersMatchLipgloss(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		got  Border
+		want lipgloss.Border
+	}{
+		{"normal", NormalBorder(), lipgloss.NormalBorder()},
+		{"rounded", RoundedBorder(), lipgloss.RoundedBorder()},
+		{"block", BlockBorder(), lipgloss.BlockBorder()},
+		{"outer-half-block", OuterHalfBlockBorder(), lipgloss.OuterHalfBlockBorder()},
+		{"inner-half-block", InnerHalfBlockBorder(), lipgloss.InnerHalfBlockBorder()},
+		{"thick", ThickBorder(), lipgloss.ThickBorder()},
+		{"double", DoubleBorder(), lipgloss.DoubleBorder()},
+		{"hidden", HiddenBorder(), lipgloss.HiddenBorder()},
+		{"ascii", ASCIIBorder(), lipgloss.ASCIIBorder()},
+	} {
+		if lipgloss.Border(c.got) != c.want {
+			t.Errorf("%s border = %+v, lipgloss draws %+v", c.name, c.got, c.want)
+		}
+	}
+}

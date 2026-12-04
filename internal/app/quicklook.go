@@ -918,7 +918,7 @@ func (m *OS) renderQuickLook() (string, int, int) {
 	}
 	f := quickLookFrame{mdGen: ql.mdGen, mdOpen: ql.mdOpen, dirSel: ql.dirSel, dirStats: ql.dirStatsGen, run: ql.run, view: ql.view, viewScroll: ql.viewScroll, column: ql.column, details: ql.details, ok: true, look: ql.lookKey, res: ql.res, target: ql.target, scroll: ql.scroll, cur: ql.cur, inside: ql.inside,
 		prompt: ql.prompt, input: ql.input.String(), inputAt: ql.inputAt(), query: ql.query, status: ql.status, wrap: ql.wrap,
-		innerW: innerW, bodyH: bodyH, files: ql.files, key: key, seekKey: seekKey, insideKey: insideKey, border: m.Settings.OverlayBorder(),
+		innerW: innerW, bodyH: bodyH, files: ql.files, key: key, seekKey: seekKey, insideKey: insideKey, border: lipgloss.Border(m.Settings.OverlayBorder()),
 		canvas: pal.Canvas, fgMute: pal.FgMute, frame: pal.Frame, accent: pal.Accent,
 		accentBright: pal.AccentBright, fgDim: pal.FgDim, gitDraw: m.filesGit.draw}
 	var content string
