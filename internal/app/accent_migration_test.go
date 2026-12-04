@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
 func writeSidebarStateFile(t *testing.T, body string) {
@@ -77,7 +77,7 @@ func TestLegacyAccentFileRendersIdentically(t *testing.T) {
 	}
 	if got.RGB() != toRGBA(accentColor(4)) {
 		t.Errorf("slot 4 resolved to %s, want the theme's ANSI slot %s",
-			got.Hex(), overlay.Hex(toRGBA(accentColor(4))))
+			got.Hex(), chromekit.Hex(toRGBA(accentColor(4))))
 	}
 }
 
@@ -100,7 +100,7 @@ func TestLegacyAccentIndexZeroIsBrightBlack(t *testing.T) {
 		t.Fatalf("index 0 loaded as %+v, want slot 0", got)
 	}
 	if want := toRGBA(theme8()); got.RGB() != want {
-		t.Errorf("slot 0 resolved to %s, want bright black %s", got.Hex(), overlay.Hex(want))
+		t.Errorf("slot 0 resolved to %s, want bright black %s", got.Hex(), chromekit.Hex(want))
 	}
 }
 

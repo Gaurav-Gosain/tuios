@@ -6,6 +6,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 	"tuios.dev/shot"
@@ -76,9 +77,9 @@ func (m *OS) renderScreenshotPreview() (string, overlay.Geometry, []overlayRowHi
 		if i == 0 {
 			style = dim
 		}
-		lines = append(lines, overlay.Fill(style.Render("  "+meta), width, pal.Surface))
+		lines = append(lines, chromekit.Fill(style.Render("  "+meta), width, pal.Surface))
 	}
-	lines = append(lines, overlay.Fill("", width, pal.Surface))
+	lines = append(lines, chromekit.Fill("", width, pal.Surface))
 
 	_, _, picRows, hasPicture := m.screenshotPreviewPictureBox()
 	rows := m.shotPreviewCells(bodyCols, bodyRows)
@@ -87,10 +88,10 @@ func (m *OS) renderScreenshotPreview() (string, overlay.Geometry, []overlayRowHi
 	}
 	gutter := mute.Render("  ")
 	for _, row := range rows {
-		lines = append(lines, overlay.Fill(gutter+row, width, pal.Surface))
+		lines = append(lines, chromekit.Fill(gutter+row, width, pal.Surface))
 	}
 	if !hasPicture && p.Grid != nil && (p.Grid.Rows > bodyRows || p.Grid.Cols > bodyCols) {
-		lines = append(lines, overlay.Fill(mute.Render(
+		lines = append(lines, chromekit.Fill(mute.Render(
 			fmt.Sprintf("  Showing %d of %d rows. Scroll with the wheel or the arrows.",
 				min(bodyRows, p.Grid.Rows), p.Grid.Rows)), width, pal.Surface))
 	}

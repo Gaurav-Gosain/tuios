@@ -7,8 +7,8 @@ import (
 	"tuios.dev/loom"
 	"tuios.dev/tml"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/markdown"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/tmldraw"
 )
@@ -23,7 +23,7 @@ type ckBlockKey struct {
 	kind, src    string
 	width, gen   int
 	look         uint64
-	depth        overlay.Depth
+	depth        chromekit.Depth
 	ascii, plain bool
 }
 
@@ -101,9 +101,9 @@ func (md *ckMD) richBlock(b markdown.Block, first, rest []ckSeg, avail int) bool
 	return true
 }
 
-func (m *OS) blockDrawing(kind, src string, width int, pal overlay.Palette) *ckBlockDrawing {
+func (m *OS) blockDrawing(kind, src string, width int, pal chromekit.Palette) *ckBlockDrawing {
 	k := ckBlockKey{kind: kind, src: src, width: width, gen: m.blockGen, look: theme.Generation(),
-		depth: pal.Depth, ascii: overlay.UseASCII(), plain: m.Settings.NoNerdFont}
+		depth: pal.Depth, ascii: chromekit.UseASCII(), plain: m.Settings.NoNerdFont}
 	if d := m.blocks[k]; d != nil {
 		return d
 	}
@@ -115,7 +115,7 @@ func (m *OS) blockDrawing(kind, src string, width int, pal overlay.Palette) *ckB
 	return d
 }
 
-func (m *OS) drawBlock(kind, src string, width int, pal overlay.Palette, ascii bool) *ckBlockDrawing {
+func (m *OS) drawBlock(kind, src string, width int, pal chromekit.Palette, ascii bool) *ckBlockDrawing {
 	doc := src
 	switch {
 	case kind == "mermaid":
@@ -201,7 +201,7 @@ func (m *OS) CockpitBlockToggle(pic bool) {
 
 const ckBlockPicHit = "bpic:"
 
-func ckBlockHead(head ckLine, key string, can, pic bool, pal overlay.Palette) ckLine {
+func ckBlockHead(head ckLine, key string, can, pic bool, pal chromekit.Palette) ckLine {
 	source := []ckSeg{{t: "show the source", fg: pal.FgMute}, {t: "  "}}
 	if !can {
 		head.right = source

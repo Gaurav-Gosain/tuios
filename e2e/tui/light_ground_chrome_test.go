@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
@@ -96,9 +96,9 @@ func TestLightThemeRailAndDockAreReadable(t *testing.T) {
 		if !measured {
 			t.Fatalf("%s at (%d,%d) carries no colour to measure\n%s", probe.what, col, row, term.SnapshotStyled())
 		}
-		if ratio := overlay.ContrastRatio(ink, latteGround); ratio < overlay.ContrastFloor {
+		if ratio := chromekit.ContrastRatio(ink, latteGround); ratio < chromekit.ContrastFloor {
 			t.Errorf("%s at (%d,%d) is %v on the theme's ground, %.2f:1, under the %.1f:1 floor",
-				probe.what, col, row, ink, ratio, overlay.ContrastFloor)
+				probe.what, col, row, ink, ratio, chromekit.ContrastFloor)
 		}
 	}
 }

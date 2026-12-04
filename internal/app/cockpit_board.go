@@ -12,6 +12,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
@@ -550,14 +551,14 @@ func (m *OS) drawCardRow(c *ckCanvas, l ckLook, r ckRow, cursor, hover bool, x, 
 		ground = l.hover
 	}
 	c.fill(x, y, w, r.lines, ground)
-	defer c.mark(pal, x+1, y, w-1, r.lines, overlay.RowState{Cursor: cursor, Focused: cursor, Hover: hover})
+	defer c.mark(pal, x+1, y, w-1, r.lines, chromekit.RowState{Cursor: cursor, Focused: cursor, Hover: hover})
 	if cursor {
 		for i := range r.lines {
 			c.text(x, y+i, 0, ckSeg{t: "▌", fg: pal.Accent})
 		}
 	}
 	ck.hits = append(ck.hits, ckHit{x0: x, y0: top + y, x1: x + w, y1: top + y + r.lines, kind: ckHitRow, key: r.key})
-	ink := func(c color.Color) color.Color { return overlay.Readable(c, ground) }
+	ink := func(c color.Color) color.Color { return chromekit.Readable(c, ground) }
 	var e sidebarAgentEntry
 	if r.agent >= 0 {
 		e = ck.agents[r.agent]

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -60,7 +61,7 @@ func themeEditorLines(rows []themeEditorRow) []themeEditorLine {
 func (m *OS) themeEditorPlace() (x, y, w, h int) {
 	rw, rh := m.GetRenderWidth(), m.GetRenderHeight()
 	inner := m.panelWidth(themeEditorWidth)
-	w = min(inner+2*overlay.DefaultPanelPadding, rw)
+	w = min(inner+2*chromekit.DefaultPanelPadding, rw)
 	r := m.viewReserve()
 	y = min(r.Top, max(rh-1, 0))
 	h = max(rh-r.Top-r.Bottom, 1)
@@ -85,7 +86,7 @@ func (m *OS) renderThemeEditor() *lipgloss.Layer {
 		return lipgloss.NewLayer(chip).X(x).Y(y).Z(z).ID("themeeditor")
 	}
 
-	inner := max(w-2*overlay.DefaultPanelPadding, 10)
+	inner := max(w-2*chromekit.DefaultPanelPadding, 10)
 	hints := themeEditorHints
 	if st.typingOn {
 		hints = themeEditorTypingHints
@@ -159,7 +160,7 @@ func (m *OS) renderThemeEditor() *lipgloss.Layer {
 	return lipgloss.NewLayer(content).X(x).Y(y).Z(z).ID("themeeditor")
 }
 
-func (m *OS) themeEditorNotes(width int, pal overlay.Palette) []string {
+func (m *OS) themeEditorNotes(width int, pal chromekit.Palette) []string {
 	st := &m.themeEditor
 	var out []string
 	note := func(s string, ink color.Color) {
@@ -200,8 +201,8 @@ func (m *OS) themeEditorNotes(width int, pal overlay.Palette) []string {
 	return out
 }
 
-func (m *OS) themeEditorRowLine(row themeEditorRow, cursor bool, width int, pal overlay.Palette) string {
-	st := overlay.RowState{Cursor: cursor, Focused: true}
+func (m *OS) themeEditorRowLine(row themeEditorRow, cursor bool, width int, pal chromekit.Palette) string {
+	st := chromekit.RowState{Cursor: cursor, Focused: true}
 	ground := pal.Ground(st, pal.Surface)
 	marker := "  "
 	labelInk := pal.FgDim
@@ -216,8 +217,8 @@ func (m *OS) themeEditorRowLine(row themeEditorRow, cursor bool, width int, pal 
 		if st := &m.themeEditor; st.resolved != nil && st.resolved.Dark {
 			hex = "yes"
 		}
-	case c != nil && !overlay.IsNoColor(c):
-		swatchBg, hex = c, overlay.Hex(toRGBA(c))
+	case c != nil && !chromekit.IsNoColor(c):
+		swatchBg, hex = c, chromekit.Hex(toRGBA(c))
 	}
 	label := overlay.Truncate(row.label, themeEditorLabelW-1)
 	source := overlay.Truncate(m.themeEditorSource(row), themeEditorSourceW-1)
@@ -228,7 +229,7 @@ func (m *OS) themeEditorRowLine(row themeEditorRow, cursor bool, width int, pal 
 	b.WriteString(themeEditorInk(ground, nil, " ", false))
 	b.WriteString(themeEditorInk(ground, pal.FgMute, fitLine(source, themeEditorSourceW), false))
 	b.WriteString(themeEditorInk(ground, pal.FgDim, fitLine(hex, themeEditorHexW), false))
-	if floor, on := m.themeEditorFloor(row); floor > 0 && on != nil && c != nil && !overlay.IsNoColor(c) {
+	if floor, on := m.themeEditorFloor(row); floor > 0 && on != nil && c != nil && !chromekit.IsNoColor(c) {
 		ratio := themeEditorRatio(c, on)
 		badge := fmt.Sprintf("%.1f:1", ratio)
 		if ratio >= 10 {
@@ -255,7 +256,7 @@ func themeEditorInk(ground, ink color.Color, s string, bold bool) string {
 	return st.Render(s)
 }
 
-func (m *OS) themeEditorSpecimen(row themeEditorRow, width int, pal overlay.Palette) string {
+func (m *OS) themeEditorSpecimen(row themeEditorRow, width int, pal chromekit.Palette) string {
 	if row.fixed || row.dark || row.pane >= 0 {
 		return ""
 	}
@@ -265,7 +266,7 @@ func (m *OS) themeEditorSpecimen(row themeEditorRow, width int, pal overlay.Pale
 		return ""
 	}
 	c := m.themeEditorColour(row)
-	if c == nil || overlay.IsNoColor(c) {
+	if c == nil || chromekit.IsNoColor(c) {
 		return ""
 	}
 	chip := overlay.Chip(" "+strings.ToLower(row.label)+" ", c, theme.ContrastText(c))
@@ -273,7 +274,7 @@ func (m *OS) themeEditorSpecimen(row themeEditorRow, width int, pal overlay.Pale
 }
 
 func (m *OS) themeEditorClash256() string {
-	if theme.Depth() != overlay.Depth256 || m.themeEditor.resolved == nil {
+	if theme.Depth() != chromekit.Depth256 || m.themeEditor.resolved == nil {
 		return ""
 	}
 	type seenAt struct {
@@ -291,7 +292,7 @@ func (m *OS) themeEditorClash256() string {
 		if c == nil {
 			continue
 		}
-		rgb, key := toRGBA(c), toRGBA(overlay.To256(c))
+		rgb, key := toRGBA(c), toRGBA(chromekit.To256(c))
 		if other, ok := seen[key]; ok && other.rgb != rgb {
 			return other.label + " and " + r.label + " look the same at 256 colours."
 		}

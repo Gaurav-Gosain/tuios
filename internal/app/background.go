@@ -10,8 +10,8 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -61,7 +61,7 @@ func (g ground) on() bool { return g.bg != nil }
 type groundMemo struct {
 	setting, themeID string
 	themeGen         uint64
-	depth            overlay.Depth
+	depth            chromekit.Depth
 	valid            bool
 	ground           ground
 }
@@ -109,7 +109,7 @@ func resolveGround(setting, themeID string) ground {
 	case config.BackgroundOff:
 		return g
 	case config.BackgroundTheme:
-		if themeID == "" || theme.Depth() == overlay.Depth16 {
+		if themeID == "" || theme.Depth() == chromekit.Depth16 {
 			return g
 		}
 		bg := theme.TerminalBg()
@@ -122,7 +122,7 @@ func resolveGround(setting, themeID string) ground {
 		}
 	default:
 		bg := theme.ConfigColor(setting)
-		if isNilColor(bg) || overlay.IsNoColor(bg) {
+		if isNilColor(bg) || chromekit.IsNoColor(bg) {
 			return g
 		}
 		g.bg = solidColor(bg)
@@ -132,10 +132,10 @@ func resolveGround(setting, themeID string) ground {
 			}
 		}
 	}
-	if theme.Depth() == overlay.Depth256 {
-		g.bg = overlay.To256(g.bg)
+	if theme.Depth() == chromekit.Depth256 {
+		g.bg = chromekit.To256(g.bg)
 		if g.fg != nil {
-			g.fg = overlay.To256(g.fg)
+			g.fg = chromekit.To256(g.fg)
 		}
 	}
 	g.key = setting + "\x00" + themeID + "\x00" + strconv.FormatUint(theme.Generation(), 10) + "\x00" + theme.Depth().String()

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuitest"
 	"tuios.dev/shot"
 )
@@ -173,7 +173,7 @@ border_focused_color_terminal = "#0088ff"
 			if window.Kind != tuitest.ColorRGB || terminal.Kind != tuitest.ColorRGB {
 				t.Fatalf("the borders are not RGB colours: %+v and %+v", window, terminal)
 			}
-			lw, lt := overlay.Lightness(tuiColor(window)), overlay.Lightness(tuiColor(terminal))
+			lw, lt := chromekit.Lightness(tuiColor(window)), chromekit.Lightness(tuiColor(terminal))
 			t.Logf("OKLab lightness: window %s %.3f, terminal %s %.3f", rgb(window), lw, rgb(terminal), lt)
 			if math.Abs(lw-lt) < 0.08 {
 				t.Errorf("the window mode border %s (L %.3f) and the terminal mode border %s (L %.3f) are under 0.08 apart in lightness",
@@ -239,7 +239,7 @@ func TestFocusedBorderStandsOutOnTheHostGround(t *testing.T) {
 }
 
 func focusedBorderOn(t *testing.T, scheme hostScheme, sessionBorder bool) {
-	ground := overlay.Lightness(scheme.ground())
+	ground := chromekit.Lightness(scheme.ground())
 	out := 1.0
 	if ground > 0.5 {
 		out = -1
@@ -277,9 +277,9 @@ func focusedBorderOn(t *testing.T, scheme hostScheme, sessionBorder bool) {
 	saveArtifact(t, term, dir, "terminal")
 	savePNG(t, term.Screen(), scheme.palette(), dir, "terminal")
 	ct, _ := read("PLAINBX")
-	lw, lt, lu := overlay.Lightness(cw), overlay.Lightness(ct), overlay.Lightness(cu)
+	lw, lt, lu := chromekit.Lightness(cw), chromekit.Lightness(ct), chromekit.Lightness(cu)
 	t.Logf("OKLab L on a ground of %.3f: window %v %.3f, terminal %v %.3f, unfocused %v %.3f; chroma window %.3f, terminal %.3f",
-		ground, cw, lw, ct, lt, cu, lu, overlay.Chroma(cw), overlay.Chroma(ct))
+		ground, cw, lw, ct, lt, cu, lu, chromekit.Chroma(cw), chromekit.Chroma(ct))
 
 	if math.Abs(lw-lt) < 0.08 {
 		t.Errorf("the window mode border (L %.3f) and the terminal mode border (L %.3f) are under 0.08 apart", lw, lt)
@@ -295,12 +295,12 @@ func focusedBorderOn(t *testing.T, scheme hostScheme, sessionBorder bool) {
 	}
 	if !sessionBorder {
 		g := scheme.ground()
-		cru := overlay.ContrastRatio(cu, g)
+		cru := chromekit.ContrastRatio(cu, g)
 		for _, focused := range []struct {
 			mode string
 			c    color.Color
 		}{{"window", cw}, {"terminal", ct}} {
-			if cr := overlay.ContrastRatio(focused.c, g); cr < 2*cru-0.1 {
+			if cr := chromekit.ContrastRatio(focused.c, g); cr < 2*cru-0.1 {
 				t.Errorf("the %s mode border has %.2f:1 on the ground, under twice the unfocused border's %.2f:1", focused.mode, cr, cru)
 			}
 		}
@@ -309,9 +309,9 @@ func focusedBorderOn(t *testing.T, scheme hostScheme, sessionBorder bool) {
 		if dist(lt)-dist(lw) < 0.08 {
 			t.Errorf("with session_border the terminal mode border (L %.3f) does not stand further from the ground than the window mode one (L %.3f)", lt, lw)
 		}
-		if overlay.Chroma(ct) < overlay.Chroma(cw)-0.01 {
+		if chromekit.Chroma(ct) < chromekit.Chroma(cw)-0.01 {
 			t.Errorf("with session_border the terminal mode border (chroma %.3f) is less saturated than the window mode one (chroma %.3f)",
-				overlay.Chroma(ct), overlay.Chroma(cw))
+				chromekit.Chroma(ct), chromekit.Chroma(cw))
 		}
 	}
 }

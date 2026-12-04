@@ -4,7 +4,7 @@ import (
 	"maps"
 	"sync"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/lrstanley/go-nf/glyphs/fa"
 )
@@ -20,7 +20,7 @@ import (
 const BorderStyleGlyphs = "glyphs"
 
 func (s *Settings) glyphOr(role func(*theme.GlyphSet) string, def, asciiDef string) string {
-	if g := role(theme.Glyphs()); g != "" && (!s.UseASCIIOnly || overlay.IsASCII(g)) {
+	if g := role(theme.Glyphs()); g != "" && (!s.UseASCIIOnly || chromekit.IsASCII(g)) {
 		return g
 	}
 	if s.UseASCIIOnly {
@@ -161,7 +161,7 @@ func (s *Settings) GetRailSectionIcon(section string) string {
 	default:
 		return ""
 	}
-	if g := role(theme.Glyphs()); g != "" && (!s.UseASCIIOnly || overlay.IsASCII(g)) {
+	if g := role(theme.Glyphs()); g != "" && (!s.UseASCIIOnly || chromekit.IsASCII(g)) {
 		return g
 	}
 	if s.NerdFontsOff() {
@@ -243,9 +243,9 @@ func (s *Settings) ResolvedGlyphs() map[string]string {
 		"expand":          s.GetRailExpandGlyph(),
 		"scrollbar_thumb": s.GetScrollbarThumbChar(),
 		"scrollbar_track": s.GetScrollbarTrackChar(),
-		"ellipsis":        overlay.Ellipsis(),
-		"sigil":           overlay.SigilMark(),
-		"dash_rule":       overlay.DashRuleGlyph(),
+		"ellipsis":        chromekit.Ellipsis(),
+		"sigil":           chromekit.SigilMark(),
+		"dash_rule":       chromekit.DashRuleGlyph(),
 	}
 	for state := range agentMarkDefaults {
 		out["state_"+state] = AgentStateMark(state, s.UseASCIIOnly)

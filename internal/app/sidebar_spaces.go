@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
 )
@@ -13,7 +14,7 @@ func (m *OS) sidebarNodeIndent(node sessiontree.Node) int {
 	return indent
 }
 
-func (m *OS) sidebarSpaceRow(node sessiontree.Node, cw int, pal overlay.Palette) string {
+func (m *OS) sidebarSpaceRow(node sessiontree.Node, cw int, pal chromekit.Palette) string {
 	indent := m.sidebarNodeIndent(node)
 	name := sidebarStyle(nil, pal.FgDim).
 		Render(overlay.Truncate(printableTitle(node.Title), sidebarNameAvailIn(cw, 0, indent)))

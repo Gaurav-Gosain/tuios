@@ -10,6 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/learn/lessons"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
@@ -63,25 +64,25 @@ func (m *Model) View() tea.View {
 }
 
 type styles struct {
-	pal                               overlay.Palette
+	pal                               chromekit.Palette
 	ground                            color.Color
 	title, text, dim, mute, warn, key lipgloss.Style
 }
 
-func (m *Model) styles() styles { return stylesOn(theme.UI(), overlay.NoColor) }
+func (m *Model) styles() styles { return stylesOn(theme.UI(), chromekit.NoColor) }
 
 func (m *Model) cardStyles() styles {
 	pal := theme.UI()
 	g := pal.Surface
-	if pal.Depth == overlay.Depth16 {
-		g = overlay.NoColor
+	if pal.Depth == chromekit.Depth16 {
+		g = chromekit.NoColor
 	}
 	return stylesOn(pal, g)
 }
 
-func stylesOn(pal overlay.Palette, g color.Color) styles {
+func stylesOn(pal chromekit.Palette, g color.Color) styles {
 	on := func(c color.Color) lipgloss.Style {
-		return overlay.Style(g).Foreground(overlay.Readable(c, g))
+		return overlay.Style(g).Foreground(chromekit.Readable(c, g))
 	}
 	return styles{
 		pal:    pal,
@@ -179,10 +180,10 @@ func (m *Model) card(y int) []string {
 	row4 := m.spread(buttons, m.coachText(s, w-x-4)+s.text.Render(" "), w)
 
 	return []string{
-		overlay.Fill(ansi.Truncate(row1, w, ""), w, s.ground),
-		overlay.Fill(ansi.Truncate(row2, w, ""), w, s.ground),
-		overlay.Fill(ansi.Truncate(row3, w, "…"), w, s.ground),
-		overlay.Fill(ansi.Truncate(row4, w, ""), w, s.ground),
+		chromekit.Fill(ansi.Truncate(row1, w, ""), w, s.ground),
+		chromekit.Fill(ansi.Truncate(row2, w, ""), w, s.ground),
+		chromekit.Fill(ansi.Truncate(row3, w, "…"), w, s.ground),
+		chromekit.Fill(ansi.Truncate(row4, w, ""), w, s.ground),
 	}
 }
 
@@ -209,11 +210,11 @@ func (m *Model) strip(y int) []string {
 	line := m.noteLine(ls)
 	if c := m.coachText(s, w-2); c != "" && ls.level == 0 && ls.nudge == "" {
 		row2 := s.text.Render(" ") + c
-		return []string{overlay.Fill(row1, w, s.ground), overlay.Fill(ansi.Truncate(row2, w, "…"), w, s.ground)}
+		return []string{chromekit.Fill(row1, w, s.ground), chromekit.Fill(ansi.Truncate(row2, w, "…"), w, s.ground)}
 	}
 	return []string{
-		overlay.Fill(ansi.Truncate(row1, w, ""), w, s.ground),
-		overlay.Fill(ansi.Truncate(s.dim.Render(" "+line), w, "…"), w, s.ground),
+		chromekit.Fill(ansi.Truncate(row1, w, ""), w, s.ground),
+		chromekit.Fill(ansi.Truncate(s.dim.Render(" "+line), w, "…"), w, s.ground),
 	}
 }
 
@@ -242,7 +243,7 @@ func (m *Model) bar(ls lessonState, width int) string {
 		st := s.mute
 		switch {
 		case i < len(ls.results) && ls.results[i] != "":
-			seg, st = done, overlay.Style(s.ground).Foreground(overlay.Readable(s.pal.Success, s.ground))
+			seg, st = done, overlay.Style(s.ground).Foreground(chromekit.Readable(s.pal.Success, s.ground))
 		case m.doneBefore[m.track.Steps[i].ID]:
 			seg, st = done, s.dim
 		case i == ls.shown && ls.hasLesson:
@@ -275,16 +276,16 @@ func (m *Model) keycaps(ls lessonState) string {
 
 func (m *Model) keycap(label string, lit bool) string {
 	s := m.cardStyles()
-	if s.pal.Depth == overlay.Depth16 {
+	if s.pal.Depth == chromekit.Depth16 {
 		capText := "[" + label + "]"
 		if lit {
-			return s.pal.Mark(lipgloss.NewStyle().Bold(true).Render(capText), overlay.RowState{Cursor: true, Focused: true})
+			return s.pal.Mark(lipgloss.NewStyle().Bold(true).Render(capText), chromekit.RowState{Cursor: true, Focused: true})
 		}
 		return s.text.Render(capText)
 	}
 	if lit {
 		g := s.pal.Success
-		return lipgloss.NewStyle().Background(g).Foreground(overlay.Readable(s.pal.Canvas, g)).Bold(true).Render(" " + label + " ")
+		return lipgloss.NewStyle().Background(g).Foreground(chromekit.Readable(s.pal.Canvas, g)).Bold(true).Render(" " + label + " ")
 	}
 	return overlay.KeyBadge(label, s.pal)
 }
@@ -343,8 +344,8 @@ func (m *Model) buttons(ls lessonState, y int) (string, int) {
 		}
 		text := s.key.Render(bt.key) + s.dim.Render(" "+bt.label)
 		if bt.strong {
-			text = s.pal.Mark(text, overlay.RowState{Cursor: true, Focused: true})
-			if s.pal.Depth != overlay.Depth16 {
+			text = s.pal.Mark(text, chromekit.RowState{Cursor: true, Focused: true})
+			if s.pal.Depth != chromekit.Depth16 {
 				text = s.key.Render(bt.key) + s.text.Bold(true).Render(" "+bt.label)
 			}
 		}
@@ -443,24 +444,24 @@ func (m *Model) full(text []string, rows []row, keys string) tea.View {
 		out = append(out, "")
 		left := max((m.w-rowW)/2, 0)
 		for i, r := range rows {
-			st := overlay.RowState{Cursor: i == m.sel, Focused: true}
+			st := chromekit.RowState{Cursor: i == m.sel, Focused: true}
 			mark := "  "
 			if st.Cursor {
 				mark = "> "
 			}
-			ground := s.pal.Ground(st, overlay.NoColor)
-			if s.pal.Depth == overlay.Depth16 {
-				ground = overlay.NoColor
+			ground := s.pal.Ground(st, chromekit.NoColor)
+			if s.pal.Depth == chromekit.Depth16 {
+				ground = chromekit.NoColor
 			}
 			ink := func(c color.Color) lipgloss.Style {
-				return overlay.Style(ground).Foreground(overlay.Readable(c, ground))
+				return overlay.Style(ground).Foreground(chromekit.Readable(c, ground))
 			}
 			text := ink(s.pal.AccentBright).Bold(true).Render(mark) + ink(s.pal.Fg).Bold(st.Cursor).Render(r.label)
 			if r.detail != "" {
 				pad := labelW - ansi.StringWidth(r.label) + 3
 				text += overlay.Style(ground).Render(strings.Repeat(" ", pad)) + ink(s.pal.FgDim).Render(r.detail)
 			}
-			text = s.pal.Row(ansi.Truncate(text, rowW, "…"), rowW, st, overlay.NoColor)
+			text = s.pal.Row(ansi.Truncate(text, rowW, "…"), rowW, st, chromekit.NoColor)
 			y := len(out)
 			idx, do := i, r.do
 			m.hits = append(m.hits, hit{y: y, x0: left, x1: left + rowW, do: func() tea.Cmd { m.sel = idx; return do() }})

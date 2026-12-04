@@ -10,6 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
@@ -178,7 +179,7 @@ func (m *OS) placePastePreview(layers []*lipgloss.Layer) []*lipgloss.Layer {
 
 func shortenMiddle(s string, width int) string {
 	full := ansi.StringWidth(s)
-	ellipsis := overlay.Ellipsis()
+	ellipsis := chromekit.Ellipsis()
 	keep := width - ansi.StringWidth(ellipsis)
 	if full <= width || keep < 4 {
 		return s

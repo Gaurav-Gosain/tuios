@@ -4,8 +4,8 @@ import (
 	"image/color"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
@@ -83,7 +83,7 @@ func (s *accentPickerState) settingSelection() string {
 	if s.Named != "" {
 		return s.Named
 	}
-	return overlay.Hex(s.Cur)
+	return chromekit.Hex(s.Cur)
 }
 
 func (m *OS) applySettingColor(path string, sel string) tea.Cmd {

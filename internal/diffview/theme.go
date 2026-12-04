@@ -4,7 +4,7 @@ import (
 	"image/color"
 
 	"charm.land/tone"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -14,7 +14,7 @@ type Palette struct {
 	// Depth is the colour depth the diff is drawn for. It has to be the depth
 	// overlay is set to, because the inks are measured as that depth shows
 	// them.
-	Depth overlay.Depth
+	Depth chromekit.Depth
 	// Ground is the background of everything the view draws.
 	Ground color.Color
 	// Fg is the colour of plain text.
@@ -54,8 +54,8 @@ const (
 )
 
 const (
-	floorCode  = overlay.ContrastFloor
-	floorQuiet = overlay.MarkFloor
+	floorCode  = chromekit.ContrastFloor
+	floorQuiet = chromekit.MarkFloor
 )
 
 type attrs uint8
@@ -92,17 +92,17 @@ type grounds struct {
 // NewTheme works a palette out into a Theme. A nil colour in the palette
 // falls back to a readable default, so a theme missing a slot still draws.
 func NewTheme(p Palette) *Theme {
-	if p.Depth == overlay.Depth16 {
+	if p.Depth == chromekit.Depth16 {
 		return newTheme16(p)
 	}
-	if p.Ground == nil || overlay.IsNoColor(p.Ground) {
+	if p.Ground == nil || chromekit.IsNoColor(p.Ground) {
 		p.Ground = tone.Char
 	}
 	p.Ground = solid(p.Ground)
-	if p.Fg == nil || overlay.IsNoColor(p.Fg) {
-		p.Fg = overlay.ContrastText(p.Ground)
+	if p.Fg == nil || chromekit.IsNoColor(p.Fg) {
+		p.Fg = chromekit.ContrastText(p.Ground)
 	}
-	p.Fg = overlay.Readable(solid(p.Fg), p.Ground)
+	p.Fg = chromekit.Readable(solid(p.Fg), p.Ground)
 	if p.Accent == nil {
 		p.Accent = tone.Charple
 	}
@@ -116,7 +116,7 @@ func NewTheme(p Palette) *Theme {
 
 	t := &Theme{pal: p}
 	var g [numKinds][2]grounds
-	if p.Depth == overlay.Depth256 {
+	if p.Depth == chromekit.Depth256 {
 		g = grounds256(p)
 	} else {
 		g = groundsTrueColor(p)
@@ -130,15 +130,15 @@ func NewTheme(p Palette) *Theme {
 					t.code[k][c][wi][class] = t.classSeq(Class(class), bg)
 				}
 			}
-			numFg := overlay.ReadableAt(overlay.MixColors(p.Fg, gut, 0.45), gut, floorQuiet)
+			numFg := chromekit.ReadableAt(chromekit.MixColors(p.Fg, gut, 0.45), gut, floorQuiet)
 			signFg := p.Fg
 			switch Kind(k) {
 			case Add:
-				numFg = overlay.ReadableAt(p.Add, gut, floorQuiet)
-				signFg = overlay.ReadableAt(p.Add, l, floorQuiet)
+				numFg = chromekit.ReadableAt(p.Add, gut, floorQuiet)
+				signFg = chromekit.ReadableAt(p.Add, l, floorQuiet)
 			case Delete:
-				numFg = overlay.ReadableAt(p.Delete, gut, floorQuiet)
-				signFg = overlay.ReadableAt(p.Delete, l, floorQuiet)
+				numFg = chromekit.ReadableAt(p.Delete, gut, floorQuiet)
+				signFg = chromekit.ReadableAt(p.Delete, l, floorQuiet)
 			}
 			t.gutter[k][c] = seq(numFg, gut, 0)
 			t.sign[k][c] = seq(signFg, l, attrBold)
@@ -149,21 +149,21 @@ func NewTheme(p Palette) *Theme {
 
 func groundsTrueColor(p Palette) [numKinds][2]grounds {
 	var g [numKinds][2]grounds
-	quiet := overlay.MixColors(p.Ground, p.Fg, tintQuiet)
+	quiet := chromekit.MixColors(p.Ground, p.Fg, tintQuiet)
 	for k := range numKinds {
 		var base grounds
 		switch Kind(k) {
 		case Add:
 			base = grounds{
-				overlay.MixColors(p.Ground, p.Add, tintLine),
-				overlay.MixColors(p.Ground, p.Add, tintWord),
-				overlay.MixColors(p.Ground, p.Add, tintGutter),
+				chromekit.MixColors(p.Ground, p.Add, tintLine),
+				chromekit.MixColors(p.Ground, p.Add, tintWord),
+				chromekit.MixColors(p.Ground, p.Add, tintGutter),
 			}
 		case Delete:
 			base = grounds{
-				overlay.MixColors(p.Ground, p.Delete, tintLine),
-				overlay.MixColors(p.Ground, p.Delete, tintWord),
-				overlay.MixColors(p.Ground, p.Delete, tintGutter),
+				chromekit.MixColors(p.Ground, p.Delete, tintLine),
+				chromekit.MixColors(p.Ground, p.Delete, tintWord),
+				chromekit.MixColors(p.Ground, p.Delete, tintGutter),
 			}
 		case Missing:
 			base = grounds{quiet, quiet, quiet}
@@ -172,33 +172,33 @@ func groundsTrueColor(p Palette) [numKinds][2]grounds {
 		}
 		g[k][0] = base
 		g[k][1] = grounds{
-			overlay.MixColors(base.line, p.Accent, tintCursor),
-			overlay.MixColors(base.word, p.Accent, tintCursor),
-			overlay.MixColors(base.gutter, p.Accent, tintCursor+0.1),
+			chromekit.MixColors(base.line, p.Accent, tintCursor),
+			chromekit.MixColors(base.word, p.Accent, tintCursor),
+			chromekit.MixColors(base.gutter, p.Accent, tintCursor+0.1),
 		}
 	}
 	return g
 }
 
 func grounds256(p Palette) [numKinds][2]grounds {
-	ground := overlay.Shown(p.Ground)
-	light := overlay.ContrastRatio(ground, color.Black) > overlay.ContrastRatio(ground, color.White)
+	ground := chromekit.Shown(p.Ground)
+	light := chromekit.ContrastRatio(ground, color.Black) > chromekit.ContrastRatio(ground, color.White)
 	add := grounds{add256Dark, addWord256Dark, add256Dark}
 	del := grounds{del256Dark, delWord256Dark, del256Dark}
 	if light {
 		add = grounds{add256Light, addWord256Light, add256Light}
 		del = grounds{del256Light, delWord256Light, del256Light}
 	}
-	quiet := overlay.Shown(overlay.MixColors(p.Ground, p.Fg, tintQuiet))
+	quiet := chromekit.Shown(chromekit.MixColors(p.Ground, p.Fg, tintQuiet))
 	if quiet == ground {
 		if light {
-			quiet = overlay.Shown(overlay.Darker(p.Ground, 1.12))
+			quiet = chromekit.Shown(chromekit.Darker(p.Ground, 1.12))
 		} else {
-			quiet = overlay.Shown(overlay.Lighter(p.Ground, 1.25))
+			quiet = chromekit.Shown(chromekit.Lighter(p.Ground, 1.25))
 		}
 	}
-	cursorLine := overlay.Shown(overlay.MixColors(p.Ground, p.Accent, tintCursor))
-	cursorGutter := overlay.Shown(overlay.MixColors(quiet, p.Accent, tintCursor+0.1))
+	cursorLine := chromekit.Shown(chromekit.MixColors(p.Ground, p.Accent, tintCursor))
+	cursorGutter := chromekit.Shown(chromekit.MixColors(quiet, p.Accent, tintCursor+0.1))
 
 	var g [numKinds][2]grounds
 	for k := range numKinds {
@@ -219,16 +219,16 @@ func grounds256(p Palette) [numKinds][2]grounds {
 }
 
 func newTheme16(p Palette) *Theme {
-	p.Ground, p.Fg = overlay.NoColor, overlay.NoColor
-	p.Accent, p.Add, p.Delete = overlay.Slot(5), overlay.Slot(slotGreen), overlay.Slot(slotRed)
+	p.Ground, p.Fg = chromekit.NoColor, chromekit.NoColor
+	p.Accent, p.Add, p.Delete = chromekit.Slot(5), chromekit.Slot(slotGreen), chromekit.Slot(slotRed)
 	var slots [16]color.Color
 	for i := range slots {
-		slots[i] = overlay.Slot(i)
+		slots[i] = chromekit.Slot(i)
 	}
 	p.Syntax = SyntaxFromANSI(slots)
 	t := &Theme{pal: p}
 	for k := range numKinds {
-		num, sign := overlay.Slot(slotMuted), color.Color(nil)
+		num, sign := chromekit.Slot(slotMuted), color.Color(nil)
 		switch Kind(k) {
 		case Add:
 			num, sign = p.Add, p.Add
@@ -236,7 +236,7 @@ func newTheme16(p Palette) *Theme {
 			num, sign = p.Delete, p.Delete
 		}
 		for c := range 2 {
-			t.gutterBg[k][c] = overlay.NoColor
+			t.gutterBg[k][c] = chromekit.NoColor
 			t.gutter[k][c] = seq(num, nil, 0)
 			t.sign[k][c] = seq(sign, nil, attrBold)
 			for class := range NumClasses {
@@ -268,7 +268,7 @@ func (t *Theme) classSeq(class Class, bg color.Color) string {
 	if class == Comment || class == Meta {
 		floor = floorQuiet
 	}
-	return seq(overlay.ReadableAt(solid(fg), bg, floor), bg, classAttrs(class))
+	return seq(chromekit.ReadableAt(solid(fg), bg, floor), bg, classAttrs(class))
 }
 
 // GutterBg is the ground of a line's number column.
@@ -332,7 +332,7 @@ func seq(fg, bg color.Color, a attrs) string {
 }
 
 func emit(c color.Color) color.Color {
-	if c == nil || overlay.IsNoColor(c) {
+	if c == nil || chromekit.IsNoColor(c) {
 		return nil
 	}
 	switch c.(type) {

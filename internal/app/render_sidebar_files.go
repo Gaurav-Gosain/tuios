@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -138,7 +139,7 @@ func (m *OS) buildFileRows() []fileRowSpec {
 	return rows
 }
 
-func (m *OS) sidebarFilesHeaderCd(cw int, pal overlay.Palette, hoverX int, cursor bool) (string, sidebarTokenSpan, bool) {
+func (m *OS) sidebarFilesHeaderCd(cw int, pal chromekit.Palette, hoverX int, cursor bool) (string, sidebarTokenSpan, bool) {
 	if m.fileViewOriginWindow() == nil || m.filesView.Elsewhere != "" {
 		return "", sidebarTokenSpan{}, false
 	}
@@ -157,7 +158,7 @@ func (m *OS) sidebarFilesHeaderCd(cw int, pal overlay.Palette, hoverX int, curso
 
 const fileTokenClose = "x"
 
-func (m *OS) sidebarFilesHeaderClose(cw int, pal overlay.Palette, hoverX int, cursor bool) (string, sidebarTokenSpan, bool) {
+func (m *OS) sidebarFilesHeaderClose(cw int, pal chromekit.Palette, hoverX int, cursor bool) (string, sidebarTokenSpan, bool) {
 	if m.filesView.Show <= 0 || sidebarLayoutHas(sidebarSectionFiles, &m.Settings) {
 		return "", sidebarTokenSpan{}, false
 	}
@@ -174,7 +175,7 @@ func (m *OS) sidebarFilesHeaderClose(cw int, pal overlay.Palette, hoverX int, cu
 	return sidebarStyle(nil, ink).Render(fileTokenClose), span, true
 }
 
-func (m *OS) sidebarFilesHeaderRow(cdTok string, hasCd bool, closeTok string, hasClose bool, cw int, pal overlay.Palette) string {
+func (m *OS) sidebarFilesHeaderRow(cdTok string, hasCd bool, closeTok string, hasClose bool, cw int, pal chromekit.Palette) string {
 	room := sidebarHeaderRightRoom(cw, sidebarHeaderLabelW(sidebarFilesLabel, &m.Settings))
 	if hasCd {
 		room -= lipgloss.Width(fileTokenCd) + 1
@@ -203,12 +204,12 @@ func (m *OS) sidebarFilesHeaderRow(cdTok string, hasCd bool, closeTok string, ha
 	return sidebarHeaderRowRuled(sidebarFilesLabel, right, cw, pal, &m.Settings)
 }
 
-func sidebarFilesEmptyRow(cw int, pal overlay.Palette) string {
+func sidebarFilesEmptyRow(cw int, pal chromekit.Palette) string {
 	return sidebarFit(sidebarStyle(nil, pal.FgMute).
 		Render(" "+overlay.Truncate("no directory yet", max(cw-2, 1))), cw, nil)
 }
 
-func (m *OS) sidebarFileRow(row fileRowSpec, cw int, pal overlay.Palette, st sidebarRowState) string {
+func (m *OS) sidebarFileRow(row fileRowSpec, cw int, pal chromekit.Palette, st sidebarRowState) string {
 	if row.Tree {
 		return m.sidebarFileTreeRow(row, cw, pal, st)
 	}
@@ -253,7 +254,7 @@ func (m *OS) sidebarFileRow(row fileRowSpec, cw int, pal overlay.Palette, st sid
 	return sidebarComposeRow(gutter, glyph, body, right, cw, bg)
 }
 
-func (m *OS) sidebarFileTreeRow(row fileRowSpec, cw int, pal overlay.Palette, st sidebarRowState) string {
+func (m *OS) sidebarFileTreeRow(row fileRowSpec, cw int, pal chromekit.Palette, st sidebarRowState) string {
 	bg := sidebarRowBg(st, pal)
 	s := &m.Settings
 	gutter := sidebarGutter(false, "", bg, pal, s)
@@ -357,7 +358,7 @@ func truncPathLeft(path string, w int) string {
 	if lipgloss.Width(path) <= w {
 		return path
 	}
-	ell := overlay.Ellipsis()
+	ell := chromekit.Ellipsis()
 	room := w - lipgloss.Width(ell)
 	if room <= 0 {
 		return lipgloss.NewStyle().MaxWidth(w).Render(ell)

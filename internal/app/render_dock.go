@@ -8,23 +8,23 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
-func workspacePillFg(active bool, pal overlay.Palette, ground color.Color) color.Color {
+func workspacePillFg(active bool, pal chromekit.Palette, ground color.Color) color.Color {
 	if active {
 		return theme.Readable(pal.Accent, ground)
 	}
 	return theme.Readable(pal.FgDim, ground)
 }
 
-func dockStripArrowFg(pal overlay.Palette) color.Color {
+func dockStripArrowFg(pal chromekit.Palette) color.Color {
 	return theme.Readable(pal.FgDim, pal.Canvas)
 }
 
-func workspacePill(label string, active, dragged bool, t *config.DockTabsConfig, pal overlay.Palette, caps dockCaps, ink, stateGround color.Color) string {
+func workspacePill(label string, active, dragged bool, t *config.DockTabsConfig, pal chromekit.Palette, caps dockCaps, ink, stateGround color.Color) string {
 	fg, ground := tabColor(t.InactiveFg, &pal), tabColor(t.InactiveBg, &pal)
 	if active {
 		fg, ground = tabColor(t.ActiveFg, &pal), tabColor(t.ActiveBg, &pal)
@@ -61,18 +61,18 @@ func capTab(tab string, ground color.Color, caps dockCaps) string {
 	if lc == "" && rc == "" {
 		return tab
 	}
-	if ground == nil || overlay.IsNoColor(ground) {
+	if ground == nil || chromekit.IsNoColor(ground) {
 		return strings.Repeat(" ", lipgloss.Width(lc)) + tab + strings.Repeat(" ", lipgloss.Width(rc))
 	}
 	ink := lipgloss.NewStyle().Foreground(ground)
 	return ink.Render(lc) + tab + ink.Render(rc)
 }
 
-func tabColor(s string, pal *overlay.Palette) color.Color {
+func tabColor(s string, pal *chromekit.Palette) color.Color {
 	return theme.ConfigColorOn(s, pal)
 }
 
-func flatWorkspaceTab(label string, active, dragged bool, t *config.DockTabsConfig, pal overlay.Palette, caps dockCaps, ink, stateGround color.Color) string {
+func flatWorkspaceTab(label string, active, dragged bool, t *config.DockTabsConfig, pal chromekit.Palette, caps dockCaps, ink, stateGround color.Color) string {
 	tab, ground := flatTabBody(label, active, dragged, t, pal, ink, stateGround)
 	if !t.Caps {
 		return tab
@@ -80,7 +80,7 @@ func flatWorkspaceTab(label string, active, dragged bool, t *config.DockTabsConf
 	return capTab(tab, ground, caps)
 }
 
-func flatTabBody(label string, active, dragged bool, t *config.DockTabsConfig, pal overlay.Palette, ink, stateGround color.Color) (string, color.Color) {
+func flatTabBody(label string, active, dragged bool, t *config.DockTabsConfig, pal chromekit.Palette, ink, stateGround color.Color) (string, color.Color) {
 	fg, bg, bold := tabColor(t.InactiveFg, &pal), tabColor(t.InactiveBg, &pal), t.InactiveBold
 	if stateGround != nil {
 		fg, bg = nil, stateGround
@@ -99,7 +99,7 @@ func flatTabBody(label string, active, dragged bool, t *config.DockTabsConfig, p
 	case active && bg == nil:
 		onAccent = true
 		bold = true
-		if fg == nil && theme.Depth() == overlay.Depth16 {
+		if fg == nil && theme.Depth() == chromekit.Depth16 {
 			st = st.Bold(true).Foreground(pal.Accent).Reverse(true)
 			if t.Underlined() {
 				st = st.Underline(true)
@@ -137,7 +137,7 @@ func groundOr(c, fallback color.Color) color.Color {
 	return c
 }
 
-func dockTabGapText(t *config.DockTabsConfig, pal overlay.Palette) string {
+func dockTabGapText(t *config.DockTabsConfig, pal chromekit.Palette) string {
 	if !t.Flat() || t.Separator == "" {
 		return strings.Repeat(" ", dockWorkspacePillGap)
 	}
@@ -147,7 +147,7 @@ func dockTabGapText(t *config.DockTabsConfig, pal overlay.Palette) string {
 	return t.Separator
 }
 
-func dockTab(t *config.DockTabsConfig, label string, active, dragged bool, state dockTabState, accent string, pal overlay.Palette, caps dockCaps) string {
+func dockTab(t *config.DockTabsConfig, label string, active, dragged bool, state dockTabState, accent string, pal chromekit.Palette, caps dockCaps) string {
 	var ink, ground color.Color
 	if !active {
 		ink, ground = dockTabStateColors(t, state, &pal)
@@ -163,7 +163,7 @@ func dockTab(t *config.DockTabsConfig, label string, active, dragged bool, state
 	return workspacePill(label, active, dragged, t, pal, caps, ink, ground)
 }
 
-func dockTabStateColors(t *config.DockTabsConfig, state dockTabState, pal *overlay.Palette) (ink, ground color.Color) {
+func dockTabStateColors(t *config.DockTabsConfig, state dockTabState, pal *chromekit.Palette) (ink, ground color.Color) {
 	switch state {
 	case dockTabAttention:
 		return tabColor(t.AttentionFg, pal), tabColor(t.AttentionBg, pal)
@@ -188,8 +188,8 @@ type dockStripKey struct {
 }
 
 type dockStripLook struct {
-	pal       overlay.Palette
-	depth     overlay.Depth
+	pal       chromekit.Palette
+	depth     chromekit.Depth
 	caps      dockCaps
 	moreLeft  string
 	moreRight string

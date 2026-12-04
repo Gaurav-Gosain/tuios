@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	devicons "github.com/epilande/go-devicons"
 )
 
@@ -52,7 +52,7 @@ func fileIconFit(icon fileIcon) fileIcon {
 }
 
 func fileIconsOn(s *config.Settings) bool {
-	return s.SidebarFileIcons && !overlay.UseASCII() && !s.NoNerdFont
+	return s.SidebarFileIcons && !chromekit.UseASCII() && !s.NoNerdFont
 }
 
 func fileIconColorsOn(s *config.Settings) bool {

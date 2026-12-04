@@ -11,13 +11,13 @@ import (
 	"testing"
 )
 
-var renderDirs = []string{"internal/app", "internal/overlay", "internal/composer", "internal/tutor"}
+var renderDirs = []string{"internal/app", "internal/chromekit", "internal/overlay", "internal/composer", "internal/tutor"}
 
 var tokenFiles = map[string]bool{
-	"internal/overlay/palette.go":  true,
-	"internal/overlay/contrast.go": true,
-	"internal/overlay/depth.go":    true,
-	"internal/overlay/oklab.go":    true,
+	"internal/chromekit/palette.go":  true,
+	"internal/chromekit/contrast.go": true,
+	"internal/chromekit/depth.go":    true,
+	"internal/chromekit/oklab.go":    true,
 }
 
 const allowColor = "//tuios:allow-color"
@@ -59,7 +59,7 @@ func TestNoHardCodedColoursInRenderCode(t *testing.T) {
 		}
 	}
 	if len(found) > 0 {
-		t.Errorf("hard-coded colours in render code; take them from overlay.Palette or the theme package, "+
+		t.Errorf("hard-coded colours in render code; take them from chromekit.Palette or the theme package, "+
 			"or mark a deliberate one with %s <reason>:\n  %s", allowColor, strings.Join(found, "\n  "))
 	}
 }

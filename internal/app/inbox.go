@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
@@ -18,7 +19,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/crashexit"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
 	"github.com/Gaurav-Gosain/tuios/internal/sound"
@@ -1982,19 +1982,19 @@ func inboxSeen(seenAt int64, now time.Time) string {
 func inboxKindGlyph(kind string) string {
 	switch kind {
 	case session.AttentionOutbox:
-		if overlay.UseASCII() {
+		if chromekit.UseASCII() {
 			return "^"
 		}
 		return "↑"
 	case session.AttentionHeldMail:
-		if overlay.UseASCII() {
+		if chromekit.UseASCII() {
 			return "v"
 		}
 		return "↓"
 	case session.AttentionMail:
 		return sidebarMailGlyph()
 	case session.AttentionResume:
-		if overlay.UseASCII() {
+		if chromekit.UseASCII() {
 			return ">"
 		}
 		return "↻"

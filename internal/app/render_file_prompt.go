@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
@@ -42,7 +43,7 @@ func (m *OS) renderFileNamePrompt() (string, overlay.Geometry, []overlayRowHit) 
 		body = append(body, dialogBodyLine(m.filePromptTargetPath(width), width, pal.FgMute, bg))
 	}
 
-	body = append(body, overlay.Fill(fieldRow(&m.filePrompt.Input, width, bg, pal), width, bg))
+	body = append(body, chromekit.Fill(fieldRow(&m.filePrompt.Input, width, bg, pal), width, bg))
 
 	note, ink := m.filePromptNote(), pal.FgMute
 	if m.filePrompt.Err != "" {
@@ -101,12 +102,12 @@ func (m *OS) renderFileConfirm() (string, overlay.Geometry, []overlayRowHit) {
 	}
 
 	body := []string{
-		overlay.Fill(overlay.Style(bg).Render(" ")+
+		chromekit.Fill(overlay.Style(bg).Render(" ")+
 			overlay.Style(bg).Foreground(pal.Fg).Bold(true).
 				Render(overlay.Truncate(m.fileConfirmQuestion(), max(width-1, 1))), width, bg),
 		dialogBodyLine(path, width, pal.FgMute, bg),
 		dialogBodyLine(m.fileConfirmOutcome(), width, outcomeInk, bg),
-		overlay.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg),
+		chromekit.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg),
 		m.fileConfirmRow(fileConfirmRowCancel, width, pal),
 		m.fileConfirmRow(fileConfirmRowGo, width, pal),
 	}
@@ -132,7 +133,7 @@ func (m *OS) renderFileConfirm() (string, overlay.Geometry, []overlayRowHit) {
 	return content, geo, hits
 }
 
-func (m *OS) fileConfirmRow(idx, width int, pal overlay.Palette) string {
+func (m *OS) fileConfirmRow(idx, width int, pal chromekit.Palette) string {
 	bg := pal.Canvas
 	cursor := m.filePrompt.List.Cursor == idx
 	if cursor {
@@ -140,7 +141,7 @@ func (m *OS) fileConfirmRow(idx, width int, pal overlay.Palette) string {
 	}
 	marker := " "
 	if cursor {
-		marker = overlay.SigilMark()
+		marker = chromekit.SigilMark()
 	}
 
 	label, ink := "Cancel", pal.FgDim
@@ -160,5 +161,5 @@ func (m *OS) fileConfirmRow(idx, width int, pal overlay.Palette) string {
 		overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(marker) +
 		overlay.Style(bg).Render(" ") +
 		overlay.Style(bg).Foreground(ink).Bold(cursor).Render(label)
-	return overlay.Fill(row, width, bg)
+	return chromekit.Fill(row, width, bg)
 }

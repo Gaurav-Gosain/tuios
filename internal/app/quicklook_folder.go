@@ -7,8 +7,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
@@ -156,7 +156,7 @@ func (ql *quickLookState) quickLookDirPick(r *quickLookResult, rows int) {
 	}
 }
 
-func (m *OS) drawQuickLookDir(c *ckCanvas, pal overlay.Palette, r *quickLookResult, top, rows, w int) {
+func (m *OS) drawQuickLookDir(c *ckCanvas, pal chromekit.Palette, r *quickLookResult, top, rows, w int) {
 	ql := &m.quickLook
 	n := len(r.folder.Entries)
 	ql.dirSel = max(min(ql.dirSel, n-1), 0)

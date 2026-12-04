@@ -6,7 +6,7 @@ import (
 	"image/color"
 	"strings"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
@@ -80,16 +80,16 @@ type paneLabelInks struct {
 
 func paneLabelColors() paneLabelInks {
 	pal := theme.UI()
-	if theme.Depth() == overlay.Depth16 {
+	if theme.Depth() == chromekit.Depth16 {
 		return paneLabelInks{accent: pal.Accent, reverse: true, listKey: pal.Accent}
 	}
 	return paneLabelInks{
 		accent:     pal.Accent,
 		ink:        pal.PillFg,
-		typed:      overlay.MixColors(pal.PillFg, pal.Accent, 0.6),
+		typed:      chromekit.MixColors(pal.PillFg, pal.Accent, 0.6),
 		listGround: pal.Surface,
 		listInk:    pal.Fg,
-		listKey:    overlay.Readable(pal.Accent, pal.Surface),
+		listKey:    chromekit.Readable(pal.Accent, pal.Surface),
 	}
 }
 

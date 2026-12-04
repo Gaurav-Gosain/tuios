@@ -17,6 +17,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/diffview"
@@ -472,7 +473,7 @@ func (m *OS) quickLookFetch(t quickLookTarget) tea.Cmd {
 	if t.host != "" {
 		call = m.verbOnHostCaller()
 	}
-	ascii := overlay.UseASCII()
+	ascii := chromekit.UseASCII()
 	ext := strings.ToLower(filepath.Ext(t.name))
 	if isPDF, isFilm := ext == ".pdf", session.PreviewIsFilm(t.name); isPDF || isFilm || ext == ".gif" || ext == ".json" {
 		noPicture := m.replyPreviewer().Mode() == composer.PreviewText
@@ -887,9 +888,9 @@ func (m *OS) quickLookStripPlacements(want []previewPlacement) []previewPlacemen
 	return want
 }
 
-func (m *OS) quickLookLook(pal overlay.Palette) (ckLook, *diffview.Theme) {
+func (m *OS) quickLookLook(pal chromekit.Palette) (ckLook, *diffview.Theme) {
 	ql := &m.quickLook
-	key := ckLookKey{theme: theme.Generation(), depth: pal.Depth, ascii: overlay.UseASCII(), plain: m.Settings.NoNerdFont,
+	key := ckLookKey{theme: theme.Generation(), depth: pal.Depth, ascii: chromekit.UseASCII(), plain: m.Settings.NoNerdFont,
 		canvas: pal.Canvas, panel: pal.Panel, fg: pal.Fg, accent: pal.Accent, glyphs: theme.Glyphs()}
 	if ql.dv == nil || ql.lookKey != key {
 		ql.look = m.buildCockpitLook(pal)
@@ -1003,7 +1004,7 @@ func (m *OS) drawQuickLook(c *ckCanvas, l ckLook, dv *diffview.Theme, w, h int) 
 	}
 	r := ql.res
 	if r == nil || r.target != t {
-		c.text(1, 0, w-1, ckSeg{t: "Reading" + overlay.Ellipsis(), fg: pal.FgMute})
+		c.text(1, 0, w-1, ckSeg{t: "Reading" + chromekit.Ellipsis(), fg: pal.FgMute})
 		return quickLookPic{}
 	}
 

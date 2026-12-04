@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
@@ -74,7 +74,7 @@ func (a Accent) slotIndex() (color.Color, bool) {
 }
 
 // Hex is the accent's colour as #rrggbb.
-func (a Accent) Hex() string { return overlay.Hex(a.RGB()) }
+func (a Accent) Hex() string { return chromekit.Hex(a.RGB()) }
 
 // Label is what a readout prints beside the accent's swatch. A slot the user's
 // terminal owns is named rather than given a hex, because the hex would be the
@@ -103,7 +103,7 @@ func parseHexColor(s string) (color.RGBA, bool) {
 	if strings.HasPrefix(s, "#") {
 		return color.RGBA{}, false
 	}
-	return overlay.ParseHex(s)
+	return chromekit.ParseHex(s)
 }
 
 func isHexDigit(r rune) bool {

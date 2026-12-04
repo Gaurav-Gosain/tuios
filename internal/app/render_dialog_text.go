@@ -4,16 +4,17 @@ import (
 	"image/color"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
 func dialogTitleLine(text string, limit, width int, ink, bg color.Color) string {
-	return overlay.Fill(overlay.Style(bg).Render(" ")+
+	return chromekit.Fill(overlay.Style(bg).Render(" ")+
 		overlay.Style(bg).Foreground(ink).Bold(true).Render(overlay.Truncate(text, limit)), width, bg)
 }
 
 func dialogBodyLine(text string, width int, ink, bg color.Color) string {
-	return overlay.Fill(overlay.Style(bg).Render(" ")+
+	return chromekit.Fill(overlay.Style(bg).Render(" ")+
 		overlay.Style(bg).Foreground(ink).Render(overlay.Truncate(text, max(width-1, 1))), width, bg)
 }
 

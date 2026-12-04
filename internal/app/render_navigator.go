@@ -11,6 +11,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -88,7 +89,7 @@ func (m *OS) renderNavigator() (string, overlay.Geometry, []overlayRowHit) {
 	list := make([]string, 0, lines)
 	end := min(nav.list.Scroll+visible, len(rows))
 	for i := nav.list.Scroll; i < end; i++ {
-		st := overlay.RowState{Cursor: i == nav.list.Cursor, Focused: !nav.searching}
+		st := chromekit.RowState{Cursor: i == nav.list.Cursor, Focused: !nav.searching}
 		for _, l := range m.navigatorItem(rows[i], st, listW, pal) {
 			list = append(list, pal.Row(l, listW, st, bg))
 		}
@@ -192,10 +193,10 @@ func (m *OS) navigatorCount(rows []navRow) string {
 	return fmt.Sprintf("%d/%d", n, total)
 }
 
-func (m *OS) navigatorSearchLine(width int, bg color.Color, pal overlay.Palette) string {
+func (m *OS) navigatorSearchLine(width int, bg color.Color, pal chromekit.Palette) string {
 	nav := &m.navigator
 	st := overlay.Style(bg)
-	sigil := st.Render(" ") + st.Foreground(overlay.Readable(pal.AccentBright, bg)).Bold(true).Render(overlay.Sigil())
+	sigil := st.Render(" ") + st.Foreground(chromekit.Readable(pal.AccentBright, bg)).Bold(true).Render(chromekit.Sigil())
 	room := max(width-3, 1)
 	query := nav.list.Query.String()
 	switch {
@@ -217,17 +218,17 @@ type navInks struct {
 	hit                      lipgloss.Style
 }
 
-func navRowInks(ground color.Color, pal overlay.Palette) navInks {
+func navRowInks(ground color.Color, pal chromekit.Palette) navInks {
 	return navInks{
 		ground:  ground,
-		fg:      overlay.ReadableAt(pal.Fg, ground, overlay.ContrastFloor),
-		dim:     overlay.ReadableAt(pal.FgDim, ground, overlay.ContrastFloor),
-		mute:    overlay.ReadableAt(pal.FgMute, ground, overlay.MarkFloor),
-		edge:    overlay.ReadableAt(pal.FgMute, ground, overlay.MarkFloor),
+		fg:      chromekit.ReadableAt(pal.Fg, ground, chromekit.ContrastFloor),
+		dim:     chromekit.ReadableAt(pal.FgDim, ground, chromekit.ContrastFloor),
+		mute:    chromekit.ReadableAt(pal.FgMute, ground, chromekit.MarkFloor),
+		edge:    chromekit.ReadableAt(pal.FgMute, ground, chromekit.MarkFloor),
 		command: theme.Readable(pal.Info, ground),
 		current: theme.Readable(pal.Success, ground),
 		accent:  theme.Readable(pal.Accent, ground),
-		hit:     overlay.Style(ground).Foreground(theme.Readable(pal.AccentBright, ground)).Bold(true).Underline(pal.Depth == overlay.Depth16),
+		hit:     overlay.Style(ground).Foreground(theme.Readable(pal.AccentBright, ground)).Bold(true).Underline(pal.Depth == chromekit.Depth16),
 	}
 }
 
@@ -236,18 +237,18 @@ const (
 	navCursorTintQuiet = 0.10
 )
 
-func navGround(st overlay.RowState, pal overlay.Palette) color.Color {
+func navGround(st chromekit.RowState, pal chromekit.Palette) color.Color {
 	g := pal.Ground(st, pal.Surface)
-	if pal.Depth == overlay.Depth16 || !st.Cursor {
+	if pal.Depth == chromekit.Depth16 || !st.Cursor {
 		return g
 	}
 	w := navCursorTint
 	if !st.Focused {
 		w = navCursorTintQuiet
 	}
-	c := overlay.MixColors(g, pal.Accent, w)
-	if pal.Depth == overlay.Depth256 {
-		c = overlay.Apart256(c, pal.Surface)
+	c := chromekit.MixColors(g, pal.Accent, w)
+	if pal.Depth == chromekit.Depth256 {
+		c = chromekit.Apart256(c, pal.Surface)
 	}
 	return c
 }
@@ -329,7 +330,7 @@ func (m *OS) navTreeGlyphs() (branch, last, pipe, blank string) {
 			line = "|"
 		}
 	}
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		line = "|"
 	}
 	pipe = line + strings.Repeat(" ", max(w-1, 0))
@@ -353,7 +354,7 @@ func navTreePlace(s *navSession, r navRow) (wsLast, paneLast bool) {
 	return wsLast, paneLast
 }
 
-func (m *OS) navigatorItem(r navRow, st overlay.RowState, width int, pal overlay.Palette) []string {
+func (m *OS) navigatorItem(r navRow, st chromekit.RowState, width int, pal chromekit.Palette) []string {
 	k := navRowInks(navGround(st, pal), pal)
 	bar := k.ink(k.accent).Render(" ")
 	if st.Cursor {
@@ -570,7 +571,7 @@ func (m *OS) navBreadcrumb(s *navSession, ws int, k navInks) string {
 func navSpans(width int, left, right string, k navInks) string {
 	rw := lipgloss.Width(right)
 	if rw > 0 && rw > width/2 {
-		right = ansi.Truncate(right, width/2, overlay.Ellipsis())
+		right = ansi.Truncate(right, width/2, chromekit.Ellipsis())
 		rw = lipgloss.Width(right)
 	}
 	avail := width - rw - 1
@@ -578,14 +579,14 @@ func navSpans(width int, left, right string, k navInks) string {
 		avail = width
 	}
 	if lipgloss.Width(left) > avail {
-		ell := k.ink(k.mute).Render(overlay.Ellipsis())
+		ell := k.ink(k.mute).Render(chromekit.Ellipsis())
 		left = ansi.Truncate(left, max(avail-lipgloss.Width(ell), 0), "") + ell
 	}
 	gap := max(width-lipgloss.Width(left)-rw, 0)
 	return left + k.ink(k.fg).Render(strings.Repeat(" ", gap)) + right
 }
 
-func (m *OS) navigatorPreview(r navRow, width, height int, bg color.Color, pal overlay.Palette) []string {
+func (m *OS) navigatorPreview(r navRow, width, height int, bg color.Color, pal chromekit.Palette) []string {
 	s := &m.navigator.sessions[r.Session]
 	k := navRowInks(bg, pal)
 	pad := k.ink(k.fg).Render(" ")
@@ -665,7 +666,7 @@ func (m *OS) navigatorPreview(r navRow, width, height int, bg color.Color, pal o
 	return out
 }
 
-func (m *OS) navigatorPreviewPane(r navRow, width int, pal overlay.Palette) string {
+func (m *OS) navigatorPreviewPane(r navRow, width int, pal chromekit.Palette) string {
 	s := &m.navigator.sessions[r.Session]
 	p := &s.Panes[r.Pane]
 	k := navRowInks(pal.Surface, pal)
@@ -735,7 +736,7 @@ func navFolder(p string) string {
 	if len(parts) <= 3 {
 		return p
 	}
-	return overlay.Ellipsis() + "/" + strings.Join(parts[len(parts)-2:], "/")
+	return chromekit.Ellipsis() + "/" + strings.Join(parts[len(parts)-2:], "/")
 }
 
 func navShortPath(p string) string {

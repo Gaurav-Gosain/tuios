@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -703,12 +704,12 @@ func (m *OS) drawKanban(c *ckCanvas, l ckLook, y0, y1, top, width int) {
 		case focused:
 			titleInk = pal.Fg
 		}
-		hx := c.text(x+1, y0, x+w, ckSeg{t: ckStageTitle(h.group), fg: overlay.Readable(titleInk, headGround), attrs: ckBold},
-			ckSeg{t: "  " + strconv.Itoa(h.count), fg: overlay.Readable(pal.FgMute, headGround)})
+		hx := c.text(x+1, y0, x+w, ckSeg{t: ckStageTitle(h.group), fg: chromekit.Readable(titleInk, headGround), attrs: ckBold},
+			ckSeg{t: "  " + strconv.Itoa(h.count), fg: chromekit.Readable(pal.FgMute, headGround)})
 		if h.folded {
-			c.text(hx+1, y0, x+w, ckSeg{t: l.g(ckGlyphFold), fg: overlay.Readable(pal.FgMute, headGround)})
+			c.text(hx+1, y0, x+w, ckSeg{t: l.g(ckGlyphFold), fg: chromekit.Readable(pal.FgMute, headGround)})
 		}
-		c.mark(pal, x, y0, w, 1, overlay.RowState{Cursor: headCursor, Focused: headCursor})
+		c.mark(pal, x, y0, w, 1, chromekit.RowState{Cursor: headCursor, Focused: headCursor})
 		ck.hits = append(ck.hits, ckHit{x0: x, y0: top + y0, x1: x + w, y1: top + y0 + 1, kind: ckHitHead, group: h.group})
 		ruleInk := l.edge
 		if focused || drop {
@@ -718,7 +719,7 @@ func (m *OS) drawKanban(c *ckCanvas, l ckLook, y0, y1, top, width int) {
 		by := y0 + 2
 		if drop {
 			c.fill(x, by, w, y1-by, l.hover)
-			c.mark(pal, x, by, w, y1-by, overlay.RowState{Hover: true})
+			c.mark(pal, x, by, w, y1-by, chromekit.RowState{Hover: true})
 		}
 		if a := kb.add; a != nil && focused {
 			by = m.drawKanbanAdd(c, l, a, x, by, w)
@@ -805,14 +806,14 @@ func (m *OS) drawKanban(c *ckCanvas, l ckLook, y0, y1, top, width int) {
 func (m *OS) drawKanbanAdd(c *ckCanvas, l ckLook, a *kbNewCard, x, y, w int) int {
 	pal := l.pal
 	c.fill(x, y, w, 3, l.cursor)
-	c.text(x+2, y, x+w-1, ckSeg{t: "New card", fg: overlay.Readable(pal.FgDim, l.cursor), attrs: ckBold})
+	c.text(x+2, y, x+w-1, ckSeg{t: "New card", fg: chromekit.Readable(pal.FgDim, l.cursor), attrs: ckBold})
 	if lines := a.ed.Render(max(w-4, 8), composerStyles(pal), l.cursor); len(lines) > 0 {
 		c.draw(x+2, y+1, w-4, lines[0])
 	}
 	for i := range 3 {
 		c.text(x, y+i, 0, ckSeg{t: "▌", fg: pal.Accent})
 	}
-	c.mark(pal, x+1, y, w-1, 3, overlay.RowState{Cursor: true, Focused: true})
+	c.mark(pal, x+1, y, w-1, 3, chromekit.RowState{Cursor: true, Focused: true})
 	return y + 4
 }
 
@@ -854,12 +855,12 @@ func (m *OS) drawKanbanCard(c *ckCanvas, l ckLook, r ckRow, title []string, x, y
 		ground = l.hover
 	}
 	c.fill(x, y, w, h, ground)
-	ink := func(fg color.Color) color.Color { return overlay.Readable(fg, ground) }
+	ink := func(fg color.Color) color.Color { return chromekit.Readable(fg, ground) }
 	bar, barInk := "▏", l.edgePanel
 	if cursor {
 		bar, barInk = "▌", pal.Accent
 	}
-	if cursor || pal.Depth == overlay.Depth16 {
+	if cursor || pal.Depth == chromekit.Depth16 {
 		for i := range h {
 			c.text(x, y+i, 0, ckSeg{t: bar, fg: barInk})
 		}
@@ -911,6 +912,6 @@ func (m *OS) drawKanbanCard(c *ckCanvas, l ckLook, r ckRow, title []string, x, y
 		}
 		c.text(lx, my, rx, ckSeg{t: l.ckStateMark("idle", ckGlyphIdle) + " ", fg: ink(wInk)}, ckSeg{t: ckTrunc(words, max(rx-lx-2, 0)), fg: ink(wInk)})
 	}
-	c.mark(pal, x+1, y, w-1, h, overlay.RowState{Cursor: cursor, Focused: cursor, Hover: hover})
+	c.mark(pal, x+1, y, w-1, h, chromekit.RowState{Cursor: cursor, Focused: cursor, Hover: hover})
 	ck.hits = append(ck.hits, ckHit{x0: x, y0: top + y, x1: x + w, y1: top + y + h, kind: ckHitRow, key: r.key})
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -483,7 +484,7 @@ func reviewCheckAge(row reviewFanRow, now time.Time) string {
 	return units.Waited(at, now)
 }
 
-func reviewCheckColor(row reviewFanRow, pal overlay.Palette) color.Color {
+func reviewCheckColor(row reviewFanRow, pal chromekit.Palette) color.Color {
 	if v := row.Verify; v != nil {
 		switch v.State {
 		case session.VerifyPassed:
@@ -499,7 +500,7 @@ func reviewCheckColor(row reviewFanRow, pal overlay.Palette) color.Color {
 	return pal.FgDim
 }
 
-func (m *OS) renderReviewCompare(w, h int, pal overlay.Palette) string {
+func (m *OS) renderReviewCompare(w, h int, pal chromekit.Palette) string {
 	c := m.review.compare
 	inner := w - 2
 	narrow := inner < 100
@@ -551,11 +552,11 @@ func (m *OS) renderReviewCompare(w, h int, pal overlay.Palette) string {
 	}
 	for i := start; i < len(c.rows) && i-start < listH; i++ {
 		row := c.rows[i]
-		st := overlay.RowState{Cursor: i == c.cursor, Focused: true}
+		st := chromekit.RowState{Cursor: i == c.cursor, Focused: true}
 		bg := pal.Ground(st, pal.Surface)
 		cur, mark := " ", " "
 		if st.Cursor {
-			cur = overlay.SigilMark()
+			cur = chromekit.SigilMark()
 		}
 		if slices.Contains(c.marks, row.Session) {
 			mark = "*"

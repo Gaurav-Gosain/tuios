@@ -13,9 +13,9 @@ import (
 	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/adrg/xdg"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -446,13 +446,13 @@ func (g *GlyphSet) StateMark(state string) string {
 
 func glyphSetIsASCII(set *GlyphSet) bool {
 	for _, role := range glyphRoles {
-		if !overlay.IsASCII(*role.field(set)) {
+		if !chromekit.IsASCII(*role.field(set)) {
 			return false
 		}
 	}
 	if set.Border != nil {
 		for _, p := range borderFields(set.Border) {
-			if !overlay.IsASCII(*p) {
+			if !chromekit.IsASCII(*p) {
 				return false
 			}
 		}
@@ -636,7 +636,7 @@ func refreshActiveGlyphs() {
 	glyphMu.RUnlock()
 	resolved := ResolveGlyphSet(id)
 	activeGlyphs.Store(resolved)
-	overlay.SetChrome(&overlay.Chrome{
+	chromekit.SetChrome(&chromekit.Chrome{
 		Ellipsis:   resolved.Ellipsis,
 		Sigil:      resolved.Sigil,
 		ArrowLeft:  resolved.ArrowLeft,

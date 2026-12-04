@@ -6,6 +6,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
@@ -14,10 +15,10 @@ type settingsRowExtra struct {
 	tag   string
 }
 
-func (m *OS) settingsSearchLine(found, width int, pal overlay.Palette) string {
+func (m *OS) settingsSearchLine(found, width int, pal chromekit.Palette) string {
 	bg := pal.Surface
 	query := m.settingsSearch.query.String()
-	left := overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(overlay.Sigil())
+	left := overlay.Style(bg).Foreground(pal.AccentBright).Bold(true).Render(chromekit.Sigil())
 	if query == "" {
 		left += overlay.Cursor(" ", bg, pal.Fg) +
 			overlay.Style(bg).Foreground(pal.FgMute).Italic(true).Render(" name, key, value or description")
@@ -39,12 +40,12 @@ func (m *OS) settingsSearchLine(found, width int, pal overlay.Palette) string {
 	right := overlay.Style(bg).Foreground(pal.FgMute).Render(count)
 	gap := width - lipgloss.Width(left) - lipgloss.Width(right)
 	if gap < 1 {
-		return overlay.Fill(left, width, bg)
+		return chromekit.Fill(left, width, bg)
 	}
 	return left + overlay.Style(bg).Render(strings.Repeat(" ", gap)) + right
 }
 
-func settingsSearchEmpty(query string, width int, pal overlay.Palette) string {
+func settingsSearchEmpty(query string, width int, pal chromekit.Palette) string {
 	msg := "No settings match"
 	if strings.TrimSpace(query) == "" {
 		msg = "Type to search every tab"
@@ -53,7 +54,7 @@ func settingsSearchEmpty(query string, width int, pal overlay.Palette) string {
 		Render("  " + overlay.Truncate(msg, max(width-2, 1)))
 }
 
-func (m *OS) settingsSearchDescription(items []settingItem, hits []settingsHit, cats []settingsCategory, width, n int, pal overlay.Palette) []string {
+func (m *OS) settingsSearchDescription(items []settingItem, hits []settingsHit, cats []settingsCategory, width, n int, pal chromekit.Palette) []string {
 	if len(items) == 0 || n <= 0 {
 		return settingsDescription("", width, n, pal)
 	}

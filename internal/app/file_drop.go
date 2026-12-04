@@ -8,7 +8,7 @@ import (
 	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -486,7 +486,7 @@ func (m *OS) renderDropLabel(text string, refused bool, id string) *lipgloss.Lay
 	pal := theme.UI()
 	renderW := m.GetRenderWidth()
 	if refused {
-		pal = overlay.Palette{Surface: pal.Surface, Fg: theme.ReadableAt(pal.Warn, pal.Surface, theme.ContrastFloor)}
+		pal = chromekit.Palette{Surface: pal.Surface, Fg: theme.ReadableAt(pal.Warn, pal.Surface, theme.ContrastFloor)}
 	}
 	label := tooltipLabel(sanitizeLinkText(text), max(renderW-2, 1), pal)
 	return m.pointerLabelLayer(label, id)
@@ -513,9 +513,9 @@ func (m *OS) applyDropRing(canvas *frameCanvas, id string) {
 	}
 	pal := theme.UI()
 	look := m.dropZoneLook()
-	ink, st := pal.Accent, overlay.RowState{Cursor: true, Focused: true}
+	ink, st := pal.Accent, chromekit.RowState{Cursor: true, Focused: true}
 	if v.Refusal != "" {
-		ink, st = pal.Warn, overlay.RowState{Cursor: true}
+		ink, st = pal.Warn, chromekit.RowState{Cursor: true}
 	}
 	ring := uv.Cell{Width: 1, Style: uv.Style{Fg: theme.ReadableAt(ink, look.bg, theme.MarkFloor), Bg: look.ringBg, Attrs: uv.AttrBold}}
 	mark := pal.MarkCell(st)

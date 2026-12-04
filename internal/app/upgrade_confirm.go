@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/herdrplugin"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
@@ -118,7 +119,7 @@ func (m *OS) renderUpgradeConfirm() (string, overlay.Geometry, []overlayRowHit) 
 		note = "Sending your answer..."
 	}
 	body = append(body, dialogBodyLine(note, width, pal.FgMute, bg))
-	body = append(body, overlay.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg))
+	body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg))
 	for i, label := range upgradeConfirmRows {
 		body = append(body, dialogAnswerRow(label, st.selected == i, i == 1, width, pal))
 	}
@@ -147,7 +148,7 @@ func (m *OS) renderPluginConfirm() (string, overlay.Geometry, []overlayRowHit) {
 	if name == "" {
 		name = a.ID
 	}
-	body = append(body, overlay.Fill(overlay.Style(bg).Render(" ")+
+	body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+
 		overlay.Style(bg).Foreground(pal.Fg).Bold(true).Render(overlay.Truncate(session.PluginChangeQuestion(a.Change, name), inner)), width, bg))
 	line("", pal.FgDim)
 	who := inboxWho(*it)
@@ -163,7 +164,7 @@ func (m *OS) renderPluginConfirm() (string, overlay.Geometry, []overlayRowHit) {
 		note = "Sending your answer..."
 	}
 	line(note, pal.FgMute)
-	body = append(body, overlay.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg))
+	body = append(body, chromekit.Fill(overlay.Style(bg).Render(" ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg))
 	for i, label := range upgradeConfirmRows {
 		body = append(body, dialogAnswerRow(label, st.selected == i, i == 1, width, pal))
 	}

@@ -10,9 +10,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
@@ -499,7 +499,7 @@ func (m *OS) echoStateLine(l ckLook, e *replyEcho, stateAt int64) ckLine {
 	if l.ascii {
 		mark = map[string]string{"◌": "..", "◷": "..", "✕": "x", "✓": "+"}[mark]
 	}
-	segs := []ckSeg{{t: mark + " " + what, fg: overlay.Readable(ink, l.canvas)}}
+	segs := []ckSeg{{t: mark + " " + what, fg: chromekit.Readable(ink, l.canvas)}}
 	if verb != "" {
 		segs = append(segs, ckSeg{t: "   " + verb, fg: pal.AccentBright, attrs: ckBold})
 	}

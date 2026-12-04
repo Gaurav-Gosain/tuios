@@ -8,6 +8,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
@@ -40,7 +41,7 @@ func ckWorkPane(c session.TaskRow) (sess, win string, ok bool) {
 	return w.Session, w.Window, true
 }
 
-func ckLifeLine(pal overlay.Palette, c session.TaskRow) (string, color.Color) {
+func ckLifeLine(pal chromekit.Palette, c session.TaskRow) (string, color.Color) {
 	v := c.Verify
 	switch {
 	case c.Stage == session.TaskStageVerify && v != nil && v.State == session.VerifyRunning:
@@ -57,7 +58,7 @@ func ckLifeLine(pal overlay.Palette, c session.TaskRow) (string, color.Color) {
 	return "", nil
 }
 
-func (m *OS) ckLifeFocus(pal overlay.Palette, c session.TaskRow) [][]ckSeg {
+func (m *OS) ckLifeFocus(pal chromekit.Palette, c session.TaskRow) [][]ckSeg {
 	var out [][]ckSeg
 	if words, ink := ckLifeLine(pal, c); words != "" {
 		out = append(out, []ckSeg{{t: words, fg: ink, attrs: ckBold}})

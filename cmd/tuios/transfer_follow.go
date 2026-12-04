@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
@@ -177,7 +178,7 @@ type follower struct {
 	said      map[string]bool
 	ratesEMA  map[string]float64
 	paused    atomic.Bool
-	pal       overlay.Palette
+	pal       chromekit.Palette
 	width     int
 }
 

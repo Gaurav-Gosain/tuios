@@ -5,7 +5,7 @@ import (
 	"sync"
 
 	"charm.land/lipgloss/v2"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 )
 
 // RailGround is what the rail's rows are drawn on.
@@ -57,7 +57,7 @@ func FileIconInkOn(hex string, bg color.Color) color.Color {
 	if ink, ok := fileIconMemo.ink[slot][hex]; ok {
 		return ink
 	}
-	ink := overlay.ReadableAt(lipgloss.Color(hex), bg, overlay.MarkFloor)
+	ink := chromekit.ReadableAt(lipgloss.Color(hex), bg, chromekit.MarkFloor)
 	fileIconMemo.ink[slot][hex] = ink
 	return ink
 }

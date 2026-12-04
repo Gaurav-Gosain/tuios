@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/pool"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -281,7 +281,7 @@ func (b copyFlashBand) ground(x, row int, bg color.Color) (color.Color, bool) {
 	if i <= 0.02 {
 		return nil, false
 	}
-	return overlay.MixColors(bg, b.tint, i), true
+	return chromekit.MixColors(bg, b.tint, i), true
 }
 
 func copyFlashEnvelope(progress float64) float64 {
@@ -518,7 +518,7 @@ func (m *OS) copyFlashTint() color.Color {
 	if c := theme.ConfigColor(m.Settings.CopyFlashColor); c != nil {
 		return c
 	}
-	return overlay.Tone(m.terminalBg(), copyFlashLift)
+	return chromekit.Tone(m.terminalBg(), copyFlashLift)
 }
 
 const copyFlashLift = 1.6

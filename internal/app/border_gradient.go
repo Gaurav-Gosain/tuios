@@ -6,8 +6,8 @@ import (
 	"math"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
@@ -16,7 +16,7 @@ const gradientLevels = 8
 type borderGradient struct {
 	setting string
 	gen     uint64
-	depth   overlay.Depth
+	depth   chromekit.Depth
 	ok      bool
 	levels  [gradientLevels]color.Color
 	target  color.Color
@@ -26,7 +26,7 @@ type borderGradient struct {
 }
 
 func (m *OS) gradientOn() bool {
-	if m.Settings.BorderFocusedGradient == "" || theme.Depth() == overlay.Depth16 {
+	if m.Settings.BorderFocusedGradient == "" || theme.Depth() == chromekit.Depth16 {
 		return false
 	}
 	return m.gradientLevels()
@@ -46,7 +46,7 @@ func (m *OS) gradientLevels() bool {
 	stops := make([]color.Color, 0, len(values))
 	for _, v := range values {
 		c := theme.ConfigColor(v)
-		if c == nil || overlay.IsNoColor(c) {
+		if c == nil || chromekit.IsNoColor(c) {
 			return false
 		}
 		stops = append(stops, c)
@@ -55,9 +55,9 @@ func (m *OS) gradientLevels() bool {
 		t := float64(i) / float64(gradientLevels-1)
 		pos := t * float64(len(stops)-1)
 		j := min(int(pos), len(stops)-2)
-		c := overlay.MixColors(stops[j], stops[j+1], pos-float64(j))
-		if depth == overlay.Depth256 {
-			c = overlay.To256(c)
+		c := chromekit.MixColors(stops[j], stops[j+1], pos-float64(j))
+		if depth == chromekit.Depth256 {
+			c = chromekit.To256(c)
 		}
 		g.levels[i] = c
 	}

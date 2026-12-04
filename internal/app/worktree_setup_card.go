@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -77,15 +78,15 @@ func (m *OS) renderSetupCard() *lipgloss.Layer {
 	return m.setupCard.layer
 }
 
-func setupCardRows(s *session.WorktreeSetup, branch string, w int, pal overlay.Palette) []string {
+func setupCardRows(s *session.WorktreeSetup, branch string, w int, pal chromekit.Palette) []string {
 	bg := pal.Surface
 	label := func(stage string) string { return fmt.Sprintf("%-9s", stage) }
 	line := func(mark string, ink color.Color, stage, text string, textInk color.Color) string {
-		head := overlay.Style(bg).Foreground(overlay.Readable(ink, bg)).Render(mark) +
+		head := overlay.Style(bg).Foreground(chromekit.Readable(ink, bg)).Render(mark) +
 			overlay.Style(bg).Render(" ") +
 			overlay.Style(bg).Foreground(pal.Fg).Render(label(stage))
 		room := max(w-2-lipgloss.Width(head), 1)
-		return overlay.Style(bg).Render(" ") + head + overlay.Style(bg).Foreground(textInk).Render(ansi.Truncate(text, room, overlay.Ellipsis()))
+		return overlay.Style(bg).Render(" ") + head + overlay.Style(bg).Foreground(textInk).Render(ansi.Truncate(text, room, chromekit.Ellipsis()))
 	}
 	done, failed, working, waiting := setupMarks()
 
@@ -106,7 +107,7 @@ func setupCardRows(s *session.WorktreeSetup, branch string, w int, pal overlay.P
 	}
 	tailInk := pal.FgDim
 	for _, t := range s.Tail {
-		lines = append(lines, overlay.Style(bg).Render("   ")+overlay.Style(bg).Foreground(tailInk).Render(ansi.Truncate(printableTitle(t), max(w-4, 1), overlay.Ellipsis())))
+		lines = append(lines, overlay.Style(bg).Render("   ")+overlay.Style(bg).Foreground(tailInk).Render(ansi.Truncate(printableTitle(t), max(w-4, 1), chromekit.Ellipsis())))
 	}
 
 	stage := "Agent"
@@ -136,7 +137,7 @@ func setupCardRows(s *session.WorktreeSetup, branch string, w int, pal overlay.P
 }
 
 func setupMarks() (done, failed, working, waiting string) {
-	if overlay.UseASCII() {
+	if chromekit.UseASCII() {
 		return "+", "x", "*", "-"
 	}
 	return "✓", "✗", "●", "○"

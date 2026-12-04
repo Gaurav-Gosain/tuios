@@ -10,9 +10,9 @@ import (
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/diffview"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -286,7 +286,7 @@ func (m *OS) quickLookWindow() tea.Cmd {
 		call = m.verbOnHostCaller()
 		ask = !ql.hostAsked[t.host]
 	}
-	ascii := overlay.UseASCII()
+	ascii := chromekit.UseASCII()
 	return func() tea.Msg {
 		msg := quickLookWindowMsg{target: t, move: move, seek: seek}
 		var raw json.RawMessage
@@ -531,7 +531,7 @@ func (m *OS) quickLookSearchRow() bool {
 	return ql.prompt != quickLookNoPrompt || ql.query != "" || ql.status != ""
 }
 
-func quickLookDrawSearchRow(c *ckCanvas, pal overlay.Palette, ql *quickLookState, y, w int) {
+func quickLookDrawSearchRow(c *ckCanvas, pal chromekit.Palette, ql *quickLookState, y, w int) {
 	key := func(t string) ckSeg { return ckSeg{t: t, fg: pal.AccentBright, attrs: ckBold} }
 	dim := func(t string) ckSeg { return ckSeg{t: t, fg: pal.FgDim} }
 	switch {
@@ -601,7 +601,7 @@ func quickLookMatch(line, q string) bool {
 	return strings.Contains(line, q)
 }
 
-func quickLookLightMatches(c *ckCanvas, pal overlay.Palette, q, line string, x, y, width, xOff int) {
+func quickLookLightMatches(c *ckCanvas, pal chromekit.Palette, q, line string, x, y, width, xOff int) {
 	if q == "" {
 		return
 	}
@@ -812,7 +812,7 @@ func (m *OS) quickLookGoToLine(n int64) {
 	ql.jump = quickLookSeek
 }
 
-func quickLookPromptSegs(ql *quickLookState, pal overlay.Palette) []ckSeg {
+func quickLookPromptSegs(ql *quickLookState, pal chromekit.Palette) []ckSeg {
 	before, at, after := ql.input.Parts()
 	if at == "" {
 		at = " "

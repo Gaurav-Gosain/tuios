@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -43,7 +44,7 @@ func RenderCrashScreen(report *CrashReport, notice string, width, height int) st
 		lipgloss.WithWhitespaceStyle(lipgloss.NewStyle().Background(pal.Canvas)))
 }
 
-func crashPanel(report *CrashReport, notice string, width, height int, pal overlay.Palette) string {
+func crashPanel(report *CrashReport, notice string, width, height int, pal chromekit.Palette) string {
 	inner := max(overlay.FitWidth(crashPanelWidth, width), overlay.MinPanelWidth)
 
 	overhead := 4 + 2 + overlay.HintRowCount(crashHints, inner)
@@ -59,7 +60,7 @@ func crashPanel(report *CrashReport, notice string, width, height int, pal overl
 	return content
 }
 
-func crashBody(report *CrashReport, notice string, width, rows int, pal overlay.Palette) []string {
+func crashBody(report *CrashReport, notice string, width, rows int, pal chromekit.Palette) []string {
 	bg := pal.Surface
 	dim := overlay.Style(bg).Foreground(pal.FgDim)
 	mute := overlay.Style(bg).Foreground(pal.FgMute)

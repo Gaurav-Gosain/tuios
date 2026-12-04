@@ -6,8 +6,8 @@ import (
 
 	uv "github.com/charmbracelet/ultraviolet"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
@@ -44,7 +44,7 @@ func (m *OS) applyShimmer(canvas *frameCanvas, now time.Time) {
 		return
 	}
 	since := now.Sub(shimmerEpoch)
-	truecolor := theme.Depth() == overlay.DepthTrueColor
+	truecolor := theme.Depth() == chromekit.DepthTrueColor
 	s := &m.motion.shimmer
 	if truecolor {
 		s.setToward(theme.ShimmerInk())
