@@ -22,6 +22,7 @@ var tuiModules = []string{
 	"tuios.dev/loom",
 	"github.com/alecthomas/chroma/v2",
 	modulePath + "/internal/diffview/lexers",
+	"github.com/Gaurav-Gosain/tuiffects",
 }
 
 // TestServerLeavesTheTUIOut is the daemon split lint: the daemon side does not

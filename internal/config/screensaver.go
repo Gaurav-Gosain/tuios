@@ -3,8 +3,6 @@ package config
 import (
 	"slices"
 	"strings"
-
-	tfx "github.com/Gaurav-Gosain/tuiffects"
 )
 
 // ScreensaverConfig is the [screensaver] section: whether the screen animates
@@ -33,9 +31,48 @@ const (
 )
 
 // ScreensaverEffects is what the effect option accepts: the random choice plus
-// every effect the engine has registered. Deriving it from the engine is what
-// stops the list here and the list there drifting apart.
-var ScreensaverEffects = append([]string{ScreensaverRandomEffect}, tfx.Names()...)
+// every effect tuiffects has registered, in its order. It is a copy, so the
+// daemon checks the option without the effects in its binary.
+// TestScreensaverEffectsMatchTheEngine holds it to tuiffects.Names.
+var ScreensaverEffects = []string{
+	ScreensaverRandomEffect,
+	"binarypath",
+	"blackhole",
+	"bouncyballs",
+	"bubbles",
+	"burn",
+	"crumble",
+	"decrypt",
+	"errorcorrect",
+	"expand",
+	"fireworks",
+	"highlight",
+	"laseretch",
+	"matrix",
+	"middleout",
+	"orbittingvolley",
+	"overflow",
+	"pour",
+	"print",
+	"rain",
+	"randomsequence",
+	"rings",
+	"scattered",
+	"slice",
+	"slide",
+	"smoke",
+	"spotlights",
+	"spray",
+	"swarm",
+	"sweep",
+	"synthgrid",
+	"thunderstorm",
+	"tuffbaby",
+	"unstable",
+	"vhstape",
+	"waves",
+	"wipe",
+}
 
 var retiredScreensaverEffects = map[string]string{
 	"colorshift": ScreensaverRandomEffect,
