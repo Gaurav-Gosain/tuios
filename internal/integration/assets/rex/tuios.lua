@@ -1955,10 +1955,14 @@ function M.setup(o)
     -- Rex runs pane-view --own again in each backend block after it restarts,
     -- with the command pane-view reports (resumeArgv in cmd/tuios). A rule
     -- trusts one command line exactly, so there is one for each form.
-    for name, command in pairs(M.resume_commands(M.program())) do
-      local ok, err = pcall(rex.set, "resume.trust." .. name, { command = command })
-      if not ok then
-        loaded.backend = "Rex does not resume backend blocks: " .. tostring(err)
+    if type(rex.match) ~= "table" then
+      loaded.backend = "This Rex has no rex.match, so it does not resume backend blocks. Update Rex."
+    else
+      for name, command in pairs(M.resume_commands(M.program())) do
+        local ok, err = pcall(rex.set, "resume.trust." .. name, { command = command })
+        if not ok then
+          loaded.backend = "Rex does not resume backend blocks: " .. tostring(err)
+        end
       end
     end
   end
