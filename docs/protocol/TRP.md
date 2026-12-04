@@ -1,0 +1,590 @@
+# The tuios remote protocol (TRP)
+
+Status: draft. Experimental. Version 1.
+
+This document can change without notice. Do not depend on it for a stable
+product. tuios ships TRP behind `tuios connect` and `tuios server --listen`.
+Both are off by default.
+
+## 1. Introduction
+
+TRP connects a tuios client to a tuios server across a network. The client
+can be the tuios terminal UI, an agent, or a program that uses an SDK. The
+server is the tuios daemon.
+
+TRP carries the same work as the local socket of tuios: the JSON verbs, the
+events, pane output and input. It adds these properties:
+
+- A busy pane or a file transfer does not delay typing in another pane.
+- A session continues after a network change or a lost link.
+- An agent can connect with a short-lived token that has limited scopes.
+  Version 1 does not build this yet.
+
+### 1.1. Terms
+
+The words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be read as in
+RFC 2119 and RFC 8174, when they are in capitals.
+
+- **Client**: the side that opens the connection.
+- **Server**: the side that accepts the connection. It holds the sessions.
+- **Peer**: the client or the server.
+- **Stream**: an ordered and reliable byte stream inside the connection.
+- **Datagram**: an unreliable message inside the connection.
+- **Frame**: the unit of data on a stream or in a datagram. Section 3
+  defines it.
+- **Pane id**: the id of a pane, as the tuios verbs give it.
+
+### 1.2. Sources of truth
+
+- The schema of every message is `trp/proto/tuios.proto`. It uses the
+  protobuf wire format, proto3.
+- The test vectors are in `trp/testdata/vectors`. Section 13 describes them.
+- When this document and the schema differ, the schema is correct for field
+  numbers and types. This document is correct for behaviour.
+
+### 1.3. What version 1 builds
+
+The Go module `tuios.dev/trp` implements sections 2 to 5, 7.1, 7.2, 7.4,
+10 and 11. Sections 6, 7.3, 7.5, 8 and 9 describe messages that the schema
+holds, but no peer sends them yet. They can change before a peer uses them.
+
+## 2. Transport
+
+### 2.1. QUIC
+
+A client SHOULD connect with QUIC version 1 (RFC 9000), TLS 1.3 and the ALPN
+value `tuios/1`. A client MUST close a connection when the server does not
+agree to `tuios/1`. QUIC datagrams (RFC 9221) are on. A client MAY use
+0-RTT data when it holds a session ticket from the server. Section 5.4 limits
+what 0-RTT data can carry.
+
+### 2.2. Server key
+
+The server proves its identity with a key pin. There is no certificate
+authority. The pin is the SHA-256 of the DER SubjectPublicKeyInfo of the
+server key. Its text form is `SHA256:` and the unpadded base64 of the hash.
+
+- The client MUST know the pin before it connects. Section 5.5 tells how it
+  gets the pin.
+- The client MUST check the pin on every handshake, also on a resumed TLS
+  session. It MUST close the connection when the key of the server has
+  another pin.
+- TLS still checks the CertificateVerify signature of the server. Only the
+  holder of the private key can complete the handshake.
+
+### 2.3. Fallback to TCP
+
+When QUIC fails, a client MAY use TLS 1.3 over TCP, with the same ALPN value
+and the same pin check. A client SHOULD start the TCP attempt 250 ms after
+the QUIC attempt, unless QUIC is ready. The client keeps the connection that
+is ready first. A client SHOULD remember a QUIC failure per host for 24
+hours, and use TCP directly in that time.
+
+Over TCP, all streams share one TLS stream with a multiplex layer. Each
+record of the layer is a 9-byte header and a payload:
+
+```
+byte 0     record type
+bytes 1-4  stream id, big endian (0 for the connection)
+bytes 5-8  payload length, big endian, at most 65536
+```
+
+| Type | Name | Payload |
+|---|---|---|
+| 1 | open | none. The sender opens the stream |
+| 2 | data | stream bytes, at most 16384 |
+| 3 | fin | none. The sender sends no more data on the stream |
+| 4 | reset | none. The sender stops both directions of the stream |
+| 5 | window | 8 bytes: the absolute receive limit of the stream, or of the connection on stream 0 |
+| 6 | datagram | one datagram, on stream 0 |
+| 7 | close | 8-byte code and a reason of at most 1024 bytes, on stream 0. The sender closes the connection |
+| 8 | stop | none. The receiver reads no more of the stream |
+| 9 | ping | 8-byte sequence number, on stream 0 |
+| 10 | pong | the sequence number of the ping, on stream 0 |
+
+- The client opens odd stream ids and the server opens even stream ids.
+  Each side uses its ids in rising order.
+- Each side starts with a window of 1 MiB per stream and 16 MiB per
+  connection. A sender MUST NOT send data past the window of the receiver.
+- While data flows, each side sends a ping every 200 ms. The round trip
+  then includes the queue in the send buffer of the kernel and on the path.
+- A receiver MUST close the connection when a record breaks these rules,
+  because it cannot trust the byte stream after that.
+
+### 2.4. URI
+
+A TRP server has the URI `tuios://host[:port]/session`. The session part is
+optional. Without it, the server picks the default session.
+
+## 3. Frames
+
+### 3.1. Format
+
+Every stream carries a sequence of frames. Every datagram holds one or more
+whole frames. A frame is:
+
+```
+frame = type:varint length:varint body:length bytes
+```
+
+- A varint is the protobuf varint: unsigned LEB128, at most 10 bytes, for a
+  64-bit value.
+- A sender MUST write each varint in its shortest form. A receiver MUST
+  refuse a frame header with a longer varint. This rule gives each frame one
+  byte form.
+- `length` is the length of the body in bytes. It MUST NOT be more than
+  1048576 (1 MiB). A receiver MUST refuse a longer frame, and MUST end the
+  stream, because it cannot find the next frame.
+- The body is a protobuf message of the type that `type` names, except for
+  PaneOutput. The body of PaneOutput is raw VT bytes.
+
+A sender splits a payload that is more than 1 MiB into more than one frame.
+
+### 3.2. Frame types
+
+| Type | Name | Body | Section |
+|---|---|---|---|
+| 0x01 | StreamOpen | StreamOpen | 4 |
+| 0x02 | Error | Error | 11 |
+| 0x03 | Ping | Ping | 10 |
+| 0x04 | Pong | Pong | 10 |
+| 0x08 | Hello | Hello | 5 |
+| 0x09 | Welcome | Welcome | 5 |
+| 0x0a | Auth | Auth | 5 |
+| 0x0b | AuthResult | AuthResult | 5 |
+| 0x10 | Verb | Verb | 6 |
+| 0x11 | VerbResult | VerbResult | 6 |
+| 0x12 | Event | Event | 6 |
+| 0x20 | PaneOutputHeader | PaneOutputHeader | 7 |
+| 0x21 | PaneOutput | raw VT bytes | 7 |
+| 0x22 | PaneState | PaneState | 7.3 |
+| 0x23 | PaneStateAck | PaneStateAck | 7.3 |
+| 0x24 | Input | Input | 7.4 |
+| 0x25 | InputAck | InputAck | 7.4 |
+| 0x26 | Presence | Presence | 7.5 |
+| 0x30 | ImageBegin | ImageBegin | 8 |
+| 0x31 | ImageChunk | ImageChunk | 8 |
+| 0x32 | ImageRef | ImageRef | 8 |
+| 0x33 | ImageHave | ImageHave | 8 |
+| 0x38 | TransferOffer | TransferOffer | 9 |
+| 0x39 | TransferAccept | TransferAccept | 9 |
+| 0x3a | TransferChunk | TransferChunk | 9 |
+| 0x3b | TransferEnd | TransferEnd | 9 |
+| 0x40 | Agent | Agent | 6.3 |
+
+The schema repeats these numbers in the enum `FrameType`.
+
+A receiver MUST skip a frame of a type that it does not know. The length
+makes this possible. A new frame type in version 1 MUST be safe to skip.
+
+### 3.3. Messages
+
+- A receiver MUST ignore fields that it does not know.
+- A sender MUST write fields in field number order, with the proto3 rules
+  for default values. Then the bytes of a message are canonical. The test
+  vectors use this form.
+- A sender MUST NOT send groups (wire types 3 and 4). A sender MUST NOT
+  send a known field with a wire type other than the schema gives.
+- A codec decodes all valid protobuf input, as section 13 tests: fields in
+  any order, a field more than one time, groups, and known fields with the
+  wrong wire type. A peer MAY refuse a message with groups or with a known
+  field in the wrong wire type. The Go session layer refuses it.
+- A receiver MUST refuse a string field that is not valid UTF-8.
+- A receiver MUST refuse a field that is longer than its limit. The schema
+  gives the limits in the comments of the fields. A refused message on the
+  control stream closes the connection with the code PROTOCOL.
+
+## 4. Streams
+
+### 4.1. StreamOpen
+
+The first frame of every stream MUST be StreamOpen. It names the family of
+the stream and its target. Its body MUST NOT be longer than 256 bytes, and
+the receiver MUST get it in 10 seconds.
+
+- When the first frame is not a valid StreamOpen, the receiver resets the
+  stream.
+- When the family is not one that the receiver knows, the receiver sends
+  Error with the code PROTOCOL on the stream and closes the stream. The
+  connection stays open.
+
+| Family | Value | Opened by | Direction | Target |
+|---|---|---|---|---|
+| control | 1 | client | both | none |
+| events | 2 | server | server to client | none |
+| pane-output | 3 | server | server to client | `pane` |
+| input | 4 | client | both | `pane` |
+| graphics | 5 | server | server to client | `transfer` holds the image id |
+| transfer | 6 | either | both | `transfer` |
+| forward | 7 | either | both | `transfer` holds the forward id |
+
+Graphics, transfer and forward streams are the bulk lane (section 10).
+
+### 4.2. The control stream
+
+The client opens the control stream first. Hello, Auth, AuthResult, Welcome,
+Ping, Pong, Verb and VerbResult go on it.
+
+### 4.3. Datagrams
+
+QUIC datagrams are on, and the TCP carrier has datagram records. Version 1
+does not send a frame in a datagram yet. The plan is to send PaneState,
+PaneStateAck and Presence in datagrams. Input MUST NOT go in a datagram,
+because keys must arrive, and in order.
+
+## 5. Session setup
+
+### 5.1. Order
+
+1. The client opens the control stream. It sends StreamOpen with the family
+   control, then Hello.
+2. The client MAY send Verb frames right after Hello, before the TLS
+   handshake is complete (section 5.4).
+3. When the TLS handshake is complete, the client sends Auth.
+4. When the server refuses the key, it sends AuthResult with `ok` false.
+   The client MAY then send Auth for another key.
+5. When the server accepts the key, it sends Welcome. The session is open.
+
+The client sends steps 1 and 2 together, with no wait for the server.
+
+- The server MUST get StreamOpen and Hello in 10 seconds. The whole setup
+  MUST be complete in 60 seconds. The time is long enough for an ssh-agent
+  confirm prompt or the touch of a hardware key.
+- The server MUST refuse an Auth that arrives before the TLS handshake is
+  complete.
+- The server accepts at most 8 Auth frames on one connection. After that, it
+  closes the connection with the code NOT_AUTHORIZED.
+- Any other frame type before Welcome closes the connection with the code
+  PROTOCOL.
+- When the setup fails, the server closes the connection with a code from
+  section 11.
+
+### 5.2. Hello and Welcome
+
+- `Hello.version` is 1. The server closes the connection with the code
+  PROTOCOL when it does not speak that version.
+- `caps` in Hello and Welcome is a bit set of optional features. Version 1
+  defines no bits. A peer MUST ignore a bit that it does not know.
+- `Hello.build` names the client, such as its tuios version.
+- `Hello.resume_token` and `Hello.panes` ask for a resume (section 7.2).
+- `Welcome.session_id` is the 16-byte id of the session. A client MUST
+  refuse a Welcome with an id of another length.
+- `Welcome.resume_token` is the token for the next resume.
+- `Welcome.principal` is the SHA256 fingerprint of the accepted key, as
+  `ssh-keygen -l` prints it.
+
+### 5.3. Authentication
+
+The client proves that it holds an SSH key. `Auth.sig` is an sshsig blob
+(PROTOCOL.sshsig in OpenSSH) with these values:
+
+- The namespace is `tuios-trp-auth`.
+- The signed data is the TLS exporter value (RFC 8446, section 7.5) with the
+  label `EXPORTER-tuios-auth`, no context and a length of 32 bytes.
+
+The exporter value is different for each TLS session, so a proof is useless
+on another connection. A signature for another use, such as a git commit,
+has another namespace and does not verify.
+
+The server MUST check the signature. It MUST then check that the key is
+allowed, for example in an OpenSSH `authorized_keys` file. When either
+check fails, it sends AuthResult with `ok` false and a reason in
+`message`.
+
+### 5.4. Verbs before Auth
+
+The frames before Auth can be 0-RTT data, and an attacker can replay 0-RTT
+data. The server answers a Verb before Auth only when both of these are
+true:
+
+- Hello holds a valid resume token (section 7.2). The server checks the
+  token, but not yet the key that it is bound to.
+- The verb is on the early list of the server. The default list is
+  `version`, `list-verbs` and `ping`.
+
+For any other Verb before Auth, the server sends VerbResult with this
+`error`: "this verb is not allowed before authentication". The client then
+sends the verb again after Welcome.
+
+A verb on the early list MUST NOT change state. It MUST NOT show pane
+content, windows or mail.
+
+### 5.5. Bootstrap and key pins
+
+On the first contact, the client gets the pin of the server through SSH. All
+later connections check the pin and go directly to TRP. The commands that do
+this are not built yet.
+
+## 6. Verbs and events
+
+### 6.1. Verbs
+
+`Verb` carries one JSON verb of tuios. `name` is the verb. `params` is
+its params object as JSON. The verbs, their params and their results are
+the same as on the local socket (docs/protocol-verbs.md).
+
+- `id` MUST be unique on the connection, for the life of the request.
+- The server answers with `VerbResult` with the same `id`.
+- When the verb fails, `error` holds the error text. Otherwise `result`
+  holds the result as JSON.
+
+### 6.2. Events
+
+The server sends events on the events stream. The client asks for them with
+the `subscribe` verb, with the same params as on the local socket.
+
+`Event.json` is the event object as `subscribe` sends it. The other fields
+repeat parts of it, so a client can filter without a JSON parse.
+`agent_state` is set for an `agent-state` event.
+
+When the server drops events, it sends an Event with `gap_reason` set. A
+client that needs every event then reads the state again with a verb.
+
+### 6.3. Agents
+
+The Agent frame carries one of: AgentStart, AgentState, Approval or Mail. Each
+of these also exists as a JSON verb or event. Version 1 defines the messages
+so that later versions can move agent traffic off JSON. A version 1 peer MAY
+use the JSON verbs only.
+
+## 7. Panes
+
+### 7.1. Pane output
+
+The server opens one pane-output stream for each pane that the client
+watches. After StreamOpen, the first frame is PaneOutputHeader. Then
+PaneOutput frames follow, with the raw output of the pane. A PaneOutput body
+is at most 32 KiB.
+
+`seq` is the offset of a byte in the output of the pane, from the start of
+the pane. `PaneOutputHeader.seq` is the offset of the first byte of the
+next PaneOutput frame. The client adds the length of each PaneOutput body to
+know the offset of the next one. A client skips other frame types on this
+stream.
+
+The server keeps the newest output of each pane in a ring. When a client
+falls so far behind that the ring drops bytes that the server did not send,
+the server ends the stream.
+
+### 7.2. Resume
+
+To resume, a client opens a new connection. In Hello, it sends the
+`resume_token` of its last Welcome, and in `panes` the offset after the
+last byte that it holds for each pane.
+
+- When the token is valid and bound to the key that the client proves, the
+  server continues the session. `Welcome.session_id` is the earlier id and
+  `Welcome.resumed` is true.
+- Otherwise the server starts a new session. It does not send an error.
+- For each pane, the server sends the bytes after the offset of the client
+  when the ring still holds them. When it does not, it starts at the oldest
+  byte that it holds and sets `PaneOutputHeader.gap`. The client then
+  needs the screen in another way. Version 1 does not define how.
+- The client sends again each Input that the server did not acknowledge
+  (section 7.4).
+
+A resume token is opaque to the client. The server MUST bind it to the key of
+the client and to the session, and MUST protect it from changes, for example
+with an HMAC. A token SHOULD expire after at most 24 hours. Each Welcome
+gives a new token. A token alone does not open a session: the client must
+prove its key on each connection.
+
+### 7.3. Screen state
+
+PaneState is the screen of a pane as a difference from a state that the
+client acknowledged. `base_seq` names that state. A `base_seq` of 0 means
+the whole screen.
+
+- The client MUST apply a PaneState only on the state at `base_seq`. When
+  it does not hold that state, it drops the PaneState.
+- After it applies one, the client sends PaneStateAck with `new_seq`.
+- The server makes each new PaneState from the newest state that the client
+  acknowledged.
+- The client first moves its rows up by `scrolled`. Then it writes each row
+  in `rows`. A run gives text at a column in a style from `styles`.
+
+A server MAY switch a pane from pane output to screen state when the stream
+of the pane falls behind. A client that did not turn on state sync gets
+pane output only.
+
+### 7.4. Input
+
+The client opens one input stream for each pane that it types into, and
+sends Input frames on it. `seq` numbers the Input frames of a pane in one
+session, from 1.
+
+- The server writes `data` to the PTY in `seq` order.
+- The server MUST drop an Input with a `seq` that it wrote before. Then the
+  client can send input again after a resume, with no risk to type it two
+  times.
+- An Input with a `seq` above the next one is a protocol error. The server
+  ends the stream. It never drops input silently.
+- After each Input, the server sends InputAck with the highest `seq` that
+  it wrote.
+- The client keeps each Input until an InputAck covers it. On a new input
+  stream, it first sends all Input frames that it still keeps.
+
+### 7.5. Presence
+
+Presence tells the server what the client shows: the pane with the focus,
+the panes on the screen, the size, and if the client is active. The server
+uses it to size panes and to pick the panes to send. A Presence with a
+higher `seq` replaces one with a lower `seq`.
+
+## 8. Graphics
+
+The server takes kitty graphics out of the pane output. In the output, an
+ImageRef frame takes the place of the image. The image bytes go on their own
+graphics stream: ImageBegin, then ImageChunk frames.
+
+- `ImageBegin.hash` and `ImageRef.hash` are the SHA-256 of the image bytes.
+- A client keeps a cache of images by hash. It sends ImageHave with the hashes
+  that it holds. The server does not send the bytes of an image that the
+  client holds.
+- An image with `preview` set is a small version. The full version follows
+  with another hash.
+
+## 9. Transfers
+
+A file transfer uses one transfer stream.
+
+1. The sender sends TransferOffer.
+2. The receiver sends TransferAccept. `offset` above 0 continues a transfer
+   that stopped. `refuse` refuses it.
+3. The sender sends TransferChunk frames from that offset.
+4. The sender sends TransferEnd with the SHA-256 of the file. The receiver
+   MUST compare it with the hash of the bytes that it wrote.
+
+## 10. Flow control and heartbeat
+
+- QUIC flow control, or the windows of the TCP carrier, limit the memory of
+  the receiver.
+- Graphics, transfer and forward streams are the bulk lane. A sender SHOULD
+  send bulk data at a rate below the measured rate of the link, so that a
+  queue does not delay keys and screen updates. The Go module paces the lane
+  with a delay-based controller in the style of LEDBAT (RFC 6817). On the
+  TCP carrier, the bulk lane also yields to the other streams.
+- Control, events, pane output and input are never paced.
+- Each peer sends Ping on the control stream every 15 seconds. The other peer
+  answers with Pong, with the body of the Ping unchanged. Any frame from the
+  peer shows that the link works. After two intervals with no frame from the
+  peer, a peer counts the link as dead. A client then opens a new connection
+  and resumes (section 7.2).
+
+## 11. Errors
+
+A peer closes the connection with a code. On QUIC, the code is the
+application error code. On TCP, it is the code of the close record. An Error
+frame ends one stream, with the same codes. `message` is one line for a
+log.
+
+| Code | Name | Meaning |
+|---|---|---|
+| 0 | OK | No error. A normal close |
+| 1 | PROTOCOL | A frame is malformed or out of order, or the family is not known |
+| 2 | NOT_AUTHORIZED | The server accepted none of the keys of the client |
+| 3 | TIMEOUT | The peer did not complete the session setup in time |
+| 4 | NOT_ALLOWED | The request is not allowed |
+
+## 12. Versions and changes
+
+- The ALPN value names the version: `tuios/1`. A change that an old peer
+  cannot read gets a new ALPN value, such as `tuios/2`. A server can offer
+  more than one version for a time.
+- Inside version 1:
+  - A new field gets a new number. A field number is never used again.
+  - The type of a field does not change.
+  - A new frame type is safe to skip.
+  - A new feature that changes behaviour needs a bit in `caps` in Hello and
+    Welcome.
+
+## 13. Conformance
+
+### 13.1. Test vectors
+
+`trp/testdata/vectors/index.json` lists the vectors. Each vector is a pair
+of files: `NAME.bin` with the input bytes and `NAME.json` with the
+expected result. The JSON file has these fields:
+
+| Field | Meaning |
+|---|---|
+| `kind` | `message`, `decode`, `reject` or `frames` |
+| `name` | The name of the vector |
+| `message` | The schema name of the message, for all kinds except `frames` |
+| `input`, `input_hex` | The input file, and the same bytes in hex |
+| `canonical_hex` | The canonical bytes of the message |
+| `value` | The message in the proto3 JSON mapping, with schema field names |
+| `frames` | The frames in the input, for `frames` |
+| `error` | Why the input is malformed, for `reject` and some `frames` vectors |
+| `note` | What the vector checks |
+
+The kinds:
+
+- `message`: canonical bytes. An SDK MUST decode them, and encode the
+  result to the same bytes. It MUST decode them to `value`, and encode
+  `value` to the same bytes.
+- `decode`: valid bytes that are not canonical. An SDK MUST decode them and
+  encode `canonical_hex`.
+- `reject`: malformed bytes. An SDK MUST refuse them. The error text is
+  free.
+- `frames`: a byte stream. An SDK MUST split it into `frames`, or refuse
+  it when `error` is set.
+
+### 13.2. The adapter protocol
+
+An SDK takes part in the suite with an adapter: a program that reads
+requests on its standard input and writes answers on its standard output.
+Each request and each answer is one JSON object on one line. The adapter
+answers each request before it reads the next. It stops at the end of its
+input.
+
+Every answer has the `id` of its request. An answer with `error` set
+refuses the request.
+
+| Request | Answer |
+|---|---|
+| `{"id":1,"op":"hello"}` | `{"id":1,"name":"SDK name","ops":["roundtrip","decode","encode","frames"]}` |
+| `{"id":2,"op":"roundtrip","message":"Ping","hex":"0801"}` | `{"id":2,"hex":"0801"}`: decode, then encode |
+| `{"id":3,"op":"decode","message":"Ping","hex":"0801"}` | `{"id":3,"value":{"seq":"1"}}`: the proto3 JSON value |
+| `{"id":4,"op":"encode","message":"Ping","value":{"seq":"1"}}` | `{"id":4,"hex":"0801"}` |
+| `{"id":5,"op":"frames","hex":"0300"}` | `{"id":5,"frames":[{"type":3,"body_hex":""}]}` |
+
+`ops` in the hello answer lists the ops that the adapter serves. The runner
+skips the checks of other ops and counts them. An SDK conforms when it
+serves every op and no check fails.
+
+### 13.3. Run the suite
+
+```sh
+cd trp
+go run ./cmd/trpconform -- ADAPTER-COMMAND [ARGS...]
+go run ./cmd/trpconform -- go run ./cmd/trpconform -adapter   # the Go codec
+```
+
+The runner prints each failed check and a summary line. It exits 0 when every
+check passes, 1 when a check fails, and 2 when it cannot run the adapter.
+
+## 14. Security considerations
+
+- TLS 1.3 protects every connection. The client checks the key of the server
+  against its pin. It does not use a certificate authority.
+- An SSH key proof signs a value from the TLS session. A proof from one
+  connection does not work on another connection.
+- 0-RTT data can be replayed. Section 5.4 limits it to verbs that only read
+  and show no session data.
+- A resume token works only with the key that got it, and only after the
+  client proves that key again.
+- A receiver limits frames to 1 MiB and checks every length before it reads
+  the bytes.
+- This protocol is experimental. It has had no outside security review.
+  Default host links of tuios stay on SSH until that review is done.
+
+## 15. References
+
+- RFC 2119, RFC 8174: key words for requirement levels.
+- RFC 8446: TLS 1.3.
+- RFC 9000: QUIC.
+- RFC 9221: unreliable datagrams in QUIC.
+- The protobuf wire format: protobuf.dev/programming-guides/encoding.
+- The proto3 JSON mapping: protobuf.dev/programming-guides/json.
+- The sshsig format: PROTOCOL.sshsig in OpenSSH.
