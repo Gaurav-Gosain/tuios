@@ -52,36 +52,9 @@ func TestConfigurationTOMLKeysExist(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	header := regexp.MustCompile(`^#?\s*\[\[?([a-z0-9_."*]+)\]\]?\s*(#.*)?$`)
-	key := regexp.MustCompile(`^#?\s*([a-z][a-z0-9_]*)\s*=`)
-	var table []string
-	inTOML, fenced := false, false
-	checked := 0
-	for i, line := range strings.Split(string(data), "\n") {
-		if strings.HasPrefix(line, "```") {
-			fenced = !fenced
-			inTOML = fenced && strings.HasPrefix(line, "```toml")
-			table = nil
-			continue
-		}
-		if !inTOML {
-			continue
-		}
-		text := strings.TrimSpace(line)
-		if m := header.FindStringSubmatch(text); m != nil {
-			table = tomlPath(m[1])
-			if !configPathExists(table) {
-				t.Errorf("CONFIGURATION.md:%d: no table [%s] in the config", i+1, m[1])
-			}
-			continue
-		}
-		if m := key.FindStringSubmatch(text); m != nil {
-			checked++
-			path := append(slices.Clone(table), m[1])
-			if !configPathExists(path) {
-				t.Errorf("CONFIGURATION.md:%d: no key %s in the config: %s", i+1, strings.Join(path, "."), text)
-			}
-		}
+	problems, checked := tomlKeyProblems("CONFIGURATION.md", string(data))
+	for _, p := range problems {
+		t.Error(p)
 	}
 	if checked < 100 {
 		t.Fatalf("found %d keys in the TOML examples, want the whole page", checked)
@@ -180,6 +153,46 @@ func TestConfigurationDefaultsMatch(t *testing.T) {
 	if checked < 10 {
 		t.Fatalf("found %d default claims, want the ones the page makes", checked)
 	}
+}
+
+var otherTOMLFile = regexp.MustCompile(`^# (\S+\.toml)$`)
+
+func tomlKeyProblems(name, data string) (problems []string, checked int) {
+	header := regexp.MustCompile(`^#?\s*\[\[?([a-z0-9_."*]+)\]\]?\s*(#.*)?$`)
+	key := regexp.MustCompile(`^#?\s*([a-z][a-z0-9_]*)\s*=`)
+	var table []string
+	inTOML, fenced := false, false
+	for i, line := range strings.Split(data, "\n") {
+		if strings.HasPrefix(line, "```") {
+			fenced = !fenced
+			inTOML = fenced && strings.HasPrefix(line, "```toml")
+			table = nil
+			continue
+		}
+		if !inTOML {
+			continue
+		}
+		if m := otherTOMLFile.FindStringSubmatch(line); m != nil && table == nil && m[1] != "config.toml" {
+			inTOML = false
+			continue
+		}
+		text := strings.TrimSpace(line)
+		if m := header.FindStringSubmatch(text); m != nil {
+			table = tomlPath(m[1])
+			if !configPathExists(table) {
+				problems = append(problems, fmt.Sprintf("%s:%d: no table [%s] in the config", name, i+1, m[1]))
+			}
+			continue
+		}
+		if m := key.FindStringSubmatch(text); m != nil {
+			checked++
+			path := append(slices.Clone(table), m[1])
+			if !configPathExists(path) {
+				problems = append(problems, fmt.Sprintf("%s:%d: no key %s in the config: %s", name, i+1, strings.Join(path, "."), text))
+			}
+		}
+	}
+	return problems, checked
 }
 
 func tomlPath(name string) []string {

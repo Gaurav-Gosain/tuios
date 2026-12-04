@@ -52,6 +52,7 @@ tuios plugins check weather
 ```
 
 ```toml
+# tuios-plugin.toml
 api = 1
 id = "me.commits"
 name = "Commits"
