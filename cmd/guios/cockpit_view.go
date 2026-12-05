@@ -273,6 +273,7 @@ func (a *App) cockpitFleet(c *ui.Context, pal *palette, width float32, shown boo
 			a.cockpitEmpty(c, pal)
 			return
 		}
+		a.ckBulkBar(c, pal)
 		ui.Scroll(c.Key("rows")).Grow(1).Padding(8, 8, 12, 8).Children(func() {
 			for _, r := range ck.rows {
 				switch r.kind {
@@ -280,6 +281,8 @@ func (a *App) cockpitFleet(c *ui.Context, pal *palette, width float32, shown boo
 					a.ckHead(c, pal, r)
 				case ckRowMore:
 					a.ckMore(c, pal, r)
+				case ckRowBand:
+					a.ckBandHead(c, pal, r)
 				default:
 					a.ckRowView(c, pal, r)
 				}
@@ -435,6 +438,7 @@ func (a *App) ckRowView(c *ui.Context, pal *palette, r ckRow) {
 	if pal.dark {
 		row.Border(1, ui.Transparent)
 	}
+	marked := a.ckMarked(r)
 	bg := ui.Transparent
 	switch {
 	case sel && ck.fleetFocus.FocusWithin(c):
@@ -442,11 +446,15 @@ func (a *App) ckRowView(c *ui.Context, pal *palette, r ckRow) {
 		chosen(row, pal)
 	case sel:
 		bg = pal.rowSelected.Alpha(0.6)
+	case marked:
+		bg = pal.accent.Alpha(0.10)
 	case row.Hovered():
 		bg = pal.rowHover
 	}
 	row.Background(row.AnimateColor("bg", bg, ui.Animation{Duration: dHoverOut}))
-	if row.Pressed() || row.Clicked() {
+	if row.Clicked() && c.Modifiers() == ui.Ctrl {
+		a.ckFlipMark(r)
+	} else if row.Pressed() || row.Clicked() {
 		a.ckSelect(r)
 		a.moveKeys("row")
 	}
@@ -479,7 +487,11 @@ func (a *App) ckRowView(c *ui.Context, pal *palette, r ckRow) {
 	row.Children(func() {
 		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 			ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
-				ckMark(c, pal, st, unread, 14)
+				if marked {
+					ui.Icon(c, checkIcon).Size(14, 14).TextColor(pal.accentText).Shrink(0).Label(locales.BulkMarkedRow())
+				} else {
+					ckMark(c, pal, st, unread, 14)
+				}
 				if letter != "" {
 					attemptChip(c, pal, letter)
 				}
@@ -785,7 +797,13 @@ func (a *App) runChord(id chordID) {
 			a.ckSetView(viewMail)
 		}
 	case chFilter:
-		ck.needsOnly = !ck.needsOnly
+		a.ckCycleFilter()
+	case chGroup:
+		a.ckStepGrouping()
+	case chMark:
+		a.ckToggleMark()
+	case chMarkAll:
+		a.ckMarkAll()
 	case chTabPrev:
 		a.ckStepTab(-1)
 	case chTabNext:
@@ -911,6 +929,7 @@ func (a *App) ckAllHints(hint func(k, what string)) {
 	}
 	hint(chordName(chNewAgent), locales.CockpitHintNewAgent())
 	hint(chordName(chFilter), locales.CockpitHintFilter())
+	hint(chordName(chMark), locales.CockpitHintMark())
 	if a.ckOnAgent() {
 		hint(chordName(chTabPrev)+" "+chordName(chTabNext), locales.CockpitHintTabs())
 	}
