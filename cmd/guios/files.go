@@ -9,6 +9,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/ui"
 	"github.com/Gaurav-Gosain/mygo/ui/editor"
 
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/git"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
@@ -319,7 +320,7 @@ func (a *App) treeKeys(tree ui.Element, ls *ui.ListState, s *proto.Session, item
 		} else if it.parent != "" {
 			fs.cursor = it.parent
 		}
-	case tree.Shortcut(0, ui.KeySpace):
+	case a.viewHit(tree, config.TableSidebarFiles, "file_quick_look", keyChord{0, ui.KeySpace}):
 		v := a.viewOf(s)
 		switch {
 		case it.Dir:
@@ -337,7 +338,7 @@ func (a *App) treeKeys(tree ui.Element, ls *ui.ListState, s *proto.Session, item
 				v.full = true
 			}
 		}
-	case tree.Shortcut(0, ui.KeyEnter):
+	case a.viewHit(tree, config.TableSidebarFiles, "file_open", keyChord{0, ui.KeyEnter}):
 		if it.Dir {
 			if it.open {
 				delete(fs.open, key)
@@ -362,25 +363,25 @@ func (a *App) treeKeys(tree ui.Element, ls *ui.ListState, s *proto.Session, item
 	if l == nil || !l.detected {
 		return
 	}
-	if tree.Shortcut(ui.Shift, ui.KeyJ) || tree.Shortcut(ui.Shift, ui.KeyDown) {
+	if a.viewHit(tree, config.TableQuickLook, "seek_down", keyChord{ui.Shift, ui.KeyJ}, keyChord{ui.Shift, ui.KeyDown}) {
 		a.lookSeek(l, 1)
 	}
-	if tree.Shortcut(ui.Shift, ui.KeyK) || tree.Shortcut(ui.Shift, ui.KeyUp) {
+	if a.viewHit(tree, config.TableQuickLook, "seek_up", keyChord{ui.Shift, ui.KeyK}, keyChord{ui.Shift, ui.KeyUp}) {
 		a.lookSeek(l, -1)
 	}
-	if tree.Shortcut(ui.Ctrl, ui.KeyD) || tree.Shortcut(0, ui.KeyPageDown) {
+	if a.viewHit(tree, config.TableQuickLook, "half_down", keyChord{ui.Ctrl, ui.KeyD}, keyChord{0, ui.KeyPageDown}) {
 		a.lookHalf(l, 1)
 	}
-	if tree.Shortcut(ui.Ctrl, ui.KeyU) || tree.Shortcut(0, ui.KeyPageUp) {
+	if a.viewHit(tree, config.TableQuickLook, "half_up", keyChord{ui.Ctrl, ui.KeyU}, keyChord{0, ui.KeyPageUp}) {
 		a.lookHalf(l, -1)
 	}
-	if tree.Shortcut(0, ui.KeyF) {
+	if a.viewHit(tree, config.TableQuickLook, "full_size", keyChord{0, ui.KeyF}) {
 		v.full = !v.full
 	}
-	if tree.Shortcut(0, ui.KeyV) {
+	if a.viewHit(tree, config.TableQuickLook, "next_view", keyChord{0, ui.KeyV}) {
 		a.setView(l, l.view+1)
 	}
-	if tree.Shortcut(0, ui.KeyT) && l.film != nil {
+	if a.viewHit(tree, config.TableQuickLook, "filmstrip", keyChord{0, ui.KeyT}) && l.film != nil {
 		l.film.strip = !l.film.strip
 		if l.film.strip {
 			a.readStrip(l)
