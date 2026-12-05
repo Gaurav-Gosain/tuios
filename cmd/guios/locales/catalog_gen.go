@@ -14909,3 +14909,123 @@ func RecapLastSaid(text string) string { return In(i18n.Locale()).RecapLastSaid(
 func (msgs Messages) RecapLastSaid(text string) string {
 	return Catalog.Format(msgs.locale, "recapLastSaid", map[string]any{"text": text})
 }
+
+// CockpitNoteOnLineTip says "Leave a note on line {line}"
+// in the language the app shows.
+func CockpitNoteOnLineTip(line string) string { return In(i18n.Locale()).CockpitNoteOnLineTip(line) }
+
+// CockpitNoteOnLineTip says "Leave a note on line {line}"
+// in the language of msgs.
+func (msgs Messages) CockpitNoteOnLineTip(line string) string {
+	return Catalog.Format(msgs.locale, "cockpitNoteOnLineTip", map[string]any{"line": line})
+}
+
+// ActionKeepAwake says "Keep this machine awake: off, while agents work, on"
+// in the language the app shows.
+func ActionKeepAwake() string { return In(i18n.Locale()).ActionKeepAwake() }
+
+// ActionKeepAwake says "Keep this machine awake: off, while agents work, on"
+// in the language of msgs.
+func (msgs Messages) ActionKeepAwake() string {
+	return Catalog.Format(msgs.locale, "actionKeepAwake", nil)
+}
+
+// KeepAwakeTitle says "Keep the machine awake"
+// in the language the app shows.
+func KeepAwakeTitle() string { return In(i18n.Locale()).KeepAwakeTitle() }
+
+// KeepAwakeTitle says "Keep the machine awake"
+// in the language of msgs.
+func (msgs Messages) KeepAwakeTitle() string {
+	return Catalog.Format(msgs.locale, "keepAwakeTitle", nil)
+}
+
+// KeepAwakeDetail says "Stop this machine from going to sleep."
+// in the language the app shows.
+func KeepAwakeDetail() string { return In(i18n.Locale()).KeepAwakeDetail() }
+
+// KeepAwakeDetail says "Stop this machine from going to sleep."
+// in the language of msgs.
+func (msgs Messages) KeepAwakeDetail() string {
+	return Catalog.Format(msgs.locale, "keepAwakeDetail", nil)
+}
+
+// KeepAwakeOff says "Off"
+// in the language the app shows.
+func KeepAwakeOff() string { return In(i18n.Locale()).KeepAwakeOff() }
+
+// KeepAwakeOff says "Off"
+// in the language of msgs.
+func (msgs Messages) KeepAwakeOff() string {
+	return Catalog.Format(msgs.locale, "keepAwakeOff", nil)
+}
+
+// KeepAwakeAgents says "While agents work"
+// in the language the app shows.
+func KeepAwakeAgents() string { return In(i18n.Locale()).KeepAwakeAgents() }
+
+// KeepAwakeAgents says "While agents work"
+// in the language of msgs.
+func (msgs Messages) KeepAwakeAgents() string {
+	return Catalog.Format(msgs.locale, "keepAwakeAgents", nil)
+}
+
+// KeepAwakeOn says "On"
+// in the language the app shows.
+func KeepAwakeOn() string { return In(i18n.Locale()).KeepAwakeOn() }
+
+// KeepAwakeOn says "On"
+// in the language of msgs.
+func (msgs Messages) KeepAwakeOn() string {
+	return Catalog.Format(msgs.locale, "keepAwakeOn", nil)
+}
+
+// KeepAwakeSet says "Keep awake: {mode}"
+// in the language the app shows.
+func KeepAwakeSet(mode string) string { return In(i18n.Locale()).KeepAwakeSet(mode) }
+
+// KeepAwakeSet says "Keep awake: {mode}"
+// in the language of msgs.
+func (msgs Messages) KeepAwakeSet(mode string) string {
+	return Catalog.Format(msgs.locale, "keepAwakeSet", map[string]any{"mode": mode})
+}
+
+// KeepAwakeHeld says "The machine stays awake ({method})."
+// in the language the app shows.
+func KeepAwakeHeld(method string) string { return In(i18n.Locale()).KeepAwakeHeld(method) }
+
+// KeepAwakeHeld says "The machine stays awake ({method})."
+// in the language of msgs.
+func (msgs Messages) KeepAwakeHeld(method string) string {
+	return Catalog.Format(msgs.locale, "keepAwakeHeld", map[string]any{"method": method})
+}
+
+// KeepAwakeCanSleep says "The machine can sleep."
+// in the language the app shows.
+func KeepAwakeCanSleep() string { return In(i18n.Locale()).KeepAwakeCanSleep() }
+
+// KeepAwakeCanSleep says "The machine can sleep."
+// in the language of msgs.
+func (msgs Messages) KeepAwakeCanSleep() string {
+	return Catalog.Format(msgs.locale, "keepAwakeCanSleep", nil)
+}
+
+// KeepAwakeCannot says "The machine cannot be kept awake: {error}"
+// in the language the app shows.
+func KeepAwakeCannot(error string) string { return In(i18n.Locale()).KeepAwakeCannot(error) }
+
+// KeepAwakeCannot says "The machine cannot be kept awake: {error}"
+// in the language of msgs.
+func (msgs Messages) KeepAwakeCannot(error string) string {
+	return Catalog.Format(msgs.locale, "keepAwakeCannot", map[string]any{"error": error})
+}
+
+// KeepAwakeNotSaved says "config.toml was not written: {error}. The mode applies until the daemon stops."
+// in the language the app shows.
+func KeepAwakeNotSaved(error string) string { return In(i18n.Locale()).KeepAwakeNotSaved(error) }
+
+// KeepAwakeNotSaved says "config.toml was not written: {error}. The mode applies until the daemon stops."
+// in the language of msgs.
+func (msgs Messages) KeepAwakeNotSaved(error string) string {
+	return Catalog.Format(msgs.locale, "keepAwakeNotSaved", map[string]any{"error": error})
+}

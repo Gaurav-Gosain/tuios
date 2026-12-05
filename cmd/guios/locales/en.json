@@ -2507,5 +2507,17 @@
   "recapTestsRan": "Tests: {command} ran {ago} ago.",
   "recapTestsPassed": "Tests: {command} passed {ago} ago.",
   "recapTestsFailed": "Tests: {command} failed {ago} ago.",
-  "recapLastSaid": "Last said: {text}"
+  "recapLastSaid": "Last said: {text}",
+  "cockpitNoteOnLineTip": "Leave a note on line {line}",
+  "actionKeepAwake": "Keep this machine awake: off, while agents work, on",
+  "keepAwakeTitle": "Keep the machine awake",
+  "keepAwakeDetail": "Stop this machine from going to sleep.",
+  "keepAwakeOff": "Off",
+  "keepAwakeAgents": "While agents work",
+  "keepAwakeOn": "On",
+  "keepAwakeSet": "Keep awake: {mode}",
+  "keepAwakeHeld": "The machine stays awake ({method}).",
+  "keepAwakeCanSleep": "The machine can sleep.",
+  "keepAwakeCannot": "The machine cannot be kept awake: {error}",
+  "keepAwakeNotSaved": "config.toml was not written: {error}. The mode applies until the daemon stops."
 }
