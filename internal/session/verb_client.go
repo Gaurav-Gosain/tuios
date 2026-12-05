@@ -151,6 +151,22 @@ func sameSocket(a, b string) bool {
 	return a != "" && b != "" && filepath.Clean(a) == filepath.Clean(b)
 }
 
+// NewVerbClientConn speaks the verb protocol on conn, a connection to a
+// daemon that the caller opened another way than through this machine's
+// socket, such as a link stream that a phone opened to a computer. It says
+// hello and returns the client. It presents no pane token: the caller is not
+// in a pane of that daemon.
+func NewVerbClientConn(conn net.Conn, clientVersion string) (*VerbClient, error) {
+	c := &VerbClient{conn: conn, r: bufio.NewReader(conn)}
+	hs, err := c.handshake(clientVersion)
+	if err != nil {
+		_ = c.Close()
+		return nil, err
+	}
+	c.daemon = hs
+	return c, nil
+}
+
 // DialVerbClientThroughHost connects to the daemon on host by way of the daemon
 // on this machine, and performs the hello handshake with the host's daemon.
 //

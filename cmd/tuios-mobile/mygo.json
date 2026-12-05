@@ -1,0 +1,11 @@
+{
+  "name": "tuios",
+  "slug": "tuios-mobile",
+  "identifier": "dev.tuios.mobile",
+  "version": "0.0.1",
+  "android": {
+    "abis": [
+      "arm64"
+    ]
+  }
+}
