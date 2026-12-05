@@ -1,0 +1,243 @@
+package termview
+
+import (
+	"encoding/binary"
+	"image/color"
+	"sync"
+
+	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/vt"
+
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+)
+
+// Term is one pane in a view: its emulator, fed by the pane's stream, and
+// the view's state on top of it. It is safe for use from several
+// goroutines: the stream reader applies frames while the UI reads frames
+// and sends input.
+type Term struct {
+	mu  sync.Mutex
+	emu *vt.Emulator
+	pal Palette
+
+	offset int
+	seen   int64
+
+	sel     Selection
+	selOn   bool
+	latched Mods
+
+	title string
+	ended string
+
+	changed func()
+}
+
+// New returns a Term of cols by rows with the palette pal. changed, when
+// not nil, is called after every change a frame or a scroll makes, on the
+// goroutine that made it.
+func New(cols, rows int, pal Palette, changed func()) *Term {
+	t := &Term{emu: vt.NewEmulator(max(cols, 1), max(rows, 1)), pal: pal, changed: changed}
+	t.emu.SetCallbacks(vt.Callbacks{Title: func(s string) { t.title = s }})
+	return t
+}
+
+func (t *Term) notify() {
+	if t.changed != nil {
+		t.changed()
+	}
+}
+
+// SetPalette replaces the colours the frames resolve.
+func (t *Term) SetPalette(p Palette) {
+	t.mu.Lock()
+	t.pal = p
+	t.mu.Unlock()
+	t.notify()
+}
+
+// Apply feeds one frame of the pane's stream (daemonclient.PaneStream) to
+// the emulator. It returns false when the frame ends the stream.
+func (t *Term) Apply(kind byte, payload []byte) bool {
+	t.mu.Lock()
+	more := t.applyLocked(kind, payload)
+	t.mu.Unlock()
+	t.notify()
+	return more
+}
+
+func (t *Term) applyLocked(kind byte, payload []byte) bool {
+	switch kind {
+	case daemonclient.PaneFrameSnapshot:
+		if len(payload) < 12 {
+			return true
+		}
+		cols, rows := int(binary.BigEndian.Uint16(payload[8:])), int(binary.BigEndian.Uint16(payload[10:]))
+		if cols > 0 && rows > 0 {
+			t.emu.Resize(cols, rows)
+		}
+		_, _ = t.emu.Write([]byte("\x1bc"))
+		_, _ = t.emu.Write(payload[12:])
+		t.offset, t.selOn = 0, false
+		t.seen = t.historyLocked()
+	case daemonclient.PaneFrameOutput:
+		if len(payload) > 8 {
+			_, _ = t.emu.Write(payload[8:])
+			t.keepViewLocked()
+		}
+	case daemonclient.PaneFrameResize:
+		if len(payload) >= 12 {
+			cols, rows := int(binary.BigEndian.Uint16(payload[8:])), int(binary.BigEndian.Uint16(payload[10:]))
+			if cols > 0 && rows > 0 {
+				t.emu.Resize(cols, rows)
+				t.keepViewLocked()
+			}
+		}
+	case daemonclient.PaneFrameEnd:
+		t.ended = string(payload)
+		if t.ended == "" {
+			t.ended = "The pane closed."
+		}
+		return false
+	case daemonclient.PaneFrameError:
+		t.ended = string(payload)
+		return false
+	}
+	return true
+}
+
+// Write feeds raw output to the emulator, for a pane that is not a stream,
+// such as a recording.
+func (t *Term) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	n, err := t.emu.Write(p)
+	t.keepViewLocked()
+	t.mu.Unlock()
+	t.notify()
+	return n, err
+}
+
+// Ended is why the stream ended, or empty while it runs.
+func (t *Term) Ended() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.ended
+}
+
+// Title is the title the pane's program set last.
+func (t *Term) Title() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.title
+}
+
+// Size is the pane's size in cells.
+func (t *Term) Size() (cols, rows int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.emu.Width(), t.emu.Height()
+}
+
+// Resize sets the emulator's size, as when the view takes a lease of its
+// own. The daemon's next R frame says the size the pane has.
+func (t *Term) Resize(cols, rows int) {
+	if cols <= 0 || rows <= 0 {
+		return
+	}
+	t.mu.Lock()
+	t.emu.Resize(cols, rows)
+	t.keepViewLocked()
+	t.mu.Unlock()
+	t.notify()
+}
+
+func (t *Term) historyLocked() int64 {
+	return t.emu.HistoryDropped() + int64(t.emu.ScrollbackLen())
+}
+
+func (t *Term) keepViewLocked() {
+	h := t.historyLocked()
+	grew := int(h - t.seen)
+	t.seen = h
+	if t.offset > 0 && grew > 0 {
+		t.offset += grew
+	}
+	t.offset = min(t.offset, t.emu.ScrollbackLen())
+}
+
+// ScrollBy moves the view n rows into the scrollback, or back towards the
+// live screen for a negative n. The alternate screen has no scrollback.
+func (t *Term) ScrollBy(n int) {
+	t.mu.Lock()
+	if t.emu.IsAltScreen() {
+		t.offset = 0
+	} else {
+		t.offset = max(0, min(t.offset+n, t.emu.ScrollbackLen()))
+	}
+	t.mu.Unlock()
+	t.notify()
+}
+
+// ScrollToBottom shows the live screen.
+func (t *Term) ScrollToBottom() { t.ScrollBy(-1 << 30) }
+
+// Offset is how many rows the view sits above the live screen.
+func (t *Term) Offset() int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.offset
+}
+
+func (t *Term) lineLocked(abs int64) uv.Line {
+	dropped := t.emu.HistoryDropped()
+	n := int64(t.emu.ScrollbackLen())
+	switch {
+	case abs < dropped:
+		return nil
+	case abs < dropped+n:
+		return t.emu.ScrollbackLine(int(abs - dropped))
+	}
+	y := int(abs - dropped - n)
+	if y >= t.emu.Height() {
+		return nil
+	}
+	w := t.emu.Width()
+	line := make(uv.Line, w)
+	for x := range w {
+		if c := t.emu.CellAt(x, y); c != nil {
+			line[x] = *c
+		} else {
+			line[x] = uv.EmptyCell
+		}
+	}
+	return line
+}
+
+func (t *Term) topLocked() int64 {
+	return t.historyLocked() - int64(t.offset)
+}
+
+// Palette is a pane's colours: the sixteen ANSI colours and the defaults.
+type Palette struct {
+	ANSI      [16]color.Color
+	Fg, Bg    color.Color
+	Cursor    color.Color
+	Selection color.Color
+}
+
+func (p *Palette) resolve(c, def color.Color) color.Color {
+	switch v := c.(type) {
+	case nil:
+		return def
+	case ansi.BasicColor:
+		if int(v) < 16 && p.ANSI[v] != nil {
+			return p.ANSI[v]
+		}
+	case ansi.IndexedColor:
+		if int(v) < 16 && p.ANSI[v] != nil {
+			return p.ANSI[v]
+		}
+	}
+	return c
+}

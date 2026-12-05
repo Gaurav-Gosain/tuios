@@ -18,6 +18,9 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"tuios.dev/vt"
+
+	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/dial"
 )
@@ -26,8 +29,9 @@ import (
 // client, as the phone app runs it, against an SSH server in this test that
 // runs the real "tuios stdio-proxy --as phone" on a real daemon, the command
 // tuios pair forces for a phone's key. Above it, daemonclient.Remote lists
-// sessions and windows, follows events, streams a pane, types into it, and
-// attaches the person's presence.
+// sessions and windows, follows events, streams a pane into the apps' pane
+// view (internal/appui/termview), types into it with the view's key
+// encoding, scrolls and selects in it, and attaches the person's presence.
 //
 // The host key checks are a security boundary: a link pinned to another
 // host key, by a pairing code or by the key file the first connect wrote,
@@ -157,23 +161,28 @@ func TestAppTransportOverSSH(t *testing.T) {
 	}
 	defer ps.Close()
 	step("stream-pane: mode %s, %dx%d", reply.Mode, reply.Cols, reply.Rows)
-	var (
-		textMu sync.Mutex
-		text   strings.Builder
-	)
+	term := termview.New(reply.Cols, reply.Rows, termview.Palette{}, nil)
 	go func() {
 		for {
 			typ, payload, err := ps.ReadFrame()
-			if err != nil {
+			if err != nil || !term.Apply(typ, payload) {
 				return
-			}
-			if typ == daemonclient.PaneFrameOutput && len(payload) > 8 {
-				textMu.Lock()
-				text.Write(payload[8:])
-				textMu.Unlock()
 			}
 		}
 	}()
+	screen := func() string {
+		f := term.Frame()
+		var b strings.Builder
+		for _, l := range f.Lines {
+			var row strings.Builder
+			for _, r := range l.Runs {
+				row.WriteString(r.Text)
+			}
+			b.WriteString(strings.TrimRight(row.String(), " "))
+			b.WriteByte('\n')
+		}
+		return b.String()
+	}
 	waitUntil(t, "the shell in the streamed pane printed a prompt", uiTimeout, func() (bool, string) {
 		var out struct {
 			Content string `json:"content"`
@@ -187,12 +196,48 @@ func TestAppTransportOverSSH(t *testing.T) {
 	if err := ps.Input([]byte("echo typed-over-the-$((20+22))-link\n")); err != nil {
 		t.Fatalf("type into the pane: %v", err)
 	}
-	waitUntil(t, "the stream carried the command's output", uiTimeout, func() (bool, string) {
-		textMu.Lock()
-		defer textMu.Unlock()
-		return strings.Contains(text.String(), "typed-over-the-42-link"), text.String()
+	waitUntil(t, "the pane view shows the command's output", uiTimeout, func() (bool, string) {
+		s := screen()
+		return strings.Contains(s, "typed-over-the-42-link"), s
 	})
-	step("the stream carried: typed-over-the-42-link")
+	step("the pane view shows: typed-over-the-42-link")
+
+	if err := ps.Input(term.Key(vt.KeyPressEvent{Code: vt.KeyUp})); err != nil {
+		t.Fatalf("send up: %v", err)
+	}
+	if err := ps.Input(append(term.Text("x"), term.Key(vt.KeyPressEvent{Code: vt.KeyBackspace})...)); err != nil {
+		t.Fatalf("type: %v", err)
+	}
+	if err := ps.Input(term.Key(vt.KeyPressEvent{Code: vt.KeyEnter})); err != nil {
+		t.Fatalf("send enter: %v", err)
+	}
+	waitUntil(t, "the up key recalled the command and ran it again", uiTimeout, func() (bool, string) {
+		s := screen()
+		return strings.Count(s, "typed-over-the-42-link") == 2, s
+	})
+	step("up, x, backspace and enter ran the command again")
+
+	if err := ps.Input([]byte("seq 1 120\n")); err != nil {
+		t.Fatalf("type: %v", err)
+	}
+	waitUntil(t, "the pane view shows the end of seq", uiTimeout, func() (bool, string) {
+		s := screen()
+		return strings.Contains(s, "\n120\n"), s
+	})
+	term.ScrollBy(reply.Rows)
+	scrolled := screen()
+	if !strings.Contains(scrolled, "\n80\n") || strings.Contains(scrolled, "\n120\n") {
+		t.Fatalf("one page up in the scrollback shows the wrong rows:\n%s", scrolled)
+	}
+	f := term.Frame()
+	term.Select(term.PointAt(0, 0))
+	term.Extend(term.PointAt(f.Cols-1, 2))
+	copied := term.SelectedText()
+	step("one page up shows %q at the top; the selection copied %q", strings.SplitN(scrolled, "\n", 2)[0], copied)
+	if len(strings.Split(copied, "\n")) != 3 {
+		t.Fatalf("a selection of three rows copied %q", copied)
+	}
+	term.ScrollToBottom()
 
 	_, err = remote.Respond("apptr", win, "approve", "", "")
 	if errors.Is(err, daemonclient.ErrNotPerson) {
