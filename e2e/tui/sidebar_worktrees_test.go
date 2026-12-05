@@ -395,7 +395,11 @@ switch_session_3 = ["alt+shift+z"]
 		mouseClick(t, term, c, r, tuitest.MouseLeft, 0)
 	}
 	menu("Fold group")
-	if err := term.WaitFor(func(s tuitest.Screen) bool { return railLineWith(s, "f/one") < 0 }, uiTimeout); err != nil {
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		line := railLineWith(s, "mainsess")
+		return !strings.Contains(s.Text(), "Fold group") && railLineWith(s, "f/one") < 0 &&
+			line >= 0 && strings.Contains(s.Line(line), "▸")
+	}, uiTimeout); err != nil {
 		t.Fatalf("the menu's fold did not fold the group: %v\n%s", err, term.Snapshot())
 	}
 	menu("Unfold group")
