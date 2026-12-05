@@ -1945,6 +1945,10 @@
       {
         "name": "boot_id",
         "description": "The daemon start the seq belongs to."
+      },
+      {
+        "name": "human_input_at",
+        "description": "When a person last typed into a pane of this daemon, in Unix nanoseconds. Absent until someone types. Notifiers use it to stay quiet while the person works at a terminal."
       }
     ],
     "examples": [

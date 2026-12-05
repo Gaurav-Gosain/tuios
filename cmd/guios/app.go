@@ -173,6 +173,9 @@ type App struct {
 	xp                        transfersPanel
 	calm                      bool
 	calmHeld                  int
+	notes                     noteState
+	pop                       popState
+	notifyCfg                 config.NotifyConfig
 	fromPane                  bool
 	lastPal                   *palette
 	badge                     int
@@ -465,6 +468,9 @@ func (a *App) notify(first bool) {
 			waiting++
 		}
 		if first || !seen || prev == s.Status || a.watching(s.ID) {
+			continue
+		}
+		if !a.hostOf(s.ID).remote() && a.inboxNotifies() {
 			continue
 		}
 		var title, body string
@@ -983,6 +989,9 @@ func (a *App) apply(s settings.Settings, save bool) {
 	}
 	if old.DockBadge != s.DockBadge {
 		a.notify(true)
+	}
+	if old.TrayCounts != s.TrayCounts {
+		a.trayChanged()
 	}
 	if old.AppIcon != s.AppIcon && a.win != nil {
 		a.changeAppIcon()

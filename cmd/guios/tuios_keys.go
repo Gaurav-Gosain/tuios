@@ -64,6 +64,7 @@ func (a *App) loadKeys() {
 		leader = "ctrl+b"
 	}
 	tk.reg = config.NewKeybindRegistry(cfg)
+	a.notifyCfg = cfg.Notify
 	tk.leader = normKey(leader)
 	tk.literal = keyBytes(tk.leader)
 	tk.whichKey = cfg.Appearance.WhichKeyEnabled == nil || *cfg.Appearance.WhichKeyEnabled
