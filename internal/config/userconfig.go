@@ -69,6 +69,8 @@ type UserConfig struct {
 	// QuickLook is the [quick_look] table: the previewers quick look runs.
 	// See quicklook.go.
 	QuickLook QuickLookConfig `toml:"quick_look"`
+	// Rex is the [rex] table: the daemon's bridge to a Rex server. See rex.go.
+	Rex RexConfig `toml:"rex"`
 
 	// Profile is a set of defaults: "simple" or "keyboard", the default. See
 	// profile.go.

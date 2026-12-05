@@ -5372,6 +5372,21 @@ drag_and_drop_desktop = true
 path = "{{ repo_path }}/.worktrees/{{ branch | slug }}"
 ```
 
+## The `[rex]` table
+
+With `bridge = true`, the daemon keeps each Rex block that shows a tuios pane in step with that pane. Focus and zoom follow in both directions. The block label shows the pane name and the agent state. See [Rex](REX.md#keep-rex-and-tuios-in-step).
+
+These options are in the [option reference](config-options.md): [`rex.bridge`](config-options.md#rex.bridge), [`rex.server`](config-options.md#rex.server).
+
+```toml
+[rex]
+bridge = true
+# Empty or "local" is the Rex server of this machine.
+server = ""
+```
+
+The daemon reads the table when it starts and when the file changes. The bridge is off by default.
+
 ## The `[review]` table
 
 `[review]` sets how a [review](https://tuios.dev/docs/agent-inbox#reviewing-an-agents-changes) opens.

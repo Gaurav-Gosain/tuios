@@ -45,6 +45,7 @@ func DaemonConfigFromUser(uc *config.UserConfig) *DaemonConfig {
 	cfg.SSHAgent = uc.Daemon.SSHAgent
 	cfg.Display = uc.Daemon.Display
 	cfg.KeepAwake = uc.Daemon.KeepAwake
+	cfg.RexBridge, cfg.RexServer = uc.Rex.Bridge, uc.Rex.Server
 	cfg.History = ResolveHistoryPolicy(uc.Daemon.PersistScrollback, uc.Daemon.PersistScrollbackLines, uc.Daemon.PersistScrollbackKB)
 	cfg.Hosts = HostsFromConfig(uc)
 	cfg.LinkPolicies = uc.Hosts
