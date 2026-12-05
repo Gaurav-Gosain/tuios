@@ -33,11 +33,18 @@ type Profile struct {
 	Queue time.Duration
 }
 
-// Stats counts what the shim did.
+// WaitBuckets is the length of a wait histogram in Stats.
+const WaitBuckets = 64
+
+// Stats counts what the shim did. UpWait and DownWait count packets by how
+// many whole milliseconds they waited at the bottleneck before it sent them;
+// the last bucket also holds every longer wait. The bottleneck runs on its
+// own schedule, so a busy CPU does not change these waits.
 type Stats struct {
 	UpPackets, DownPackets atomic.Int64
 	UpDrops, DownDrops     atomic.Int64
 	UpBytes, DownBytes     atomic.Int64
+	UpWait, DownWait       [WaitBuckets]atomic.Int64
 }
 
 // Shim is a running relay.
@@ -148,6 +155,7 @@ func (s *Shim) lose(p float64) bool {
 
 type pipe struct {
 	prof  Profile
+	wait  *[WaitBuckets]atomic.Int64
 	drops *atomic.Int64
 	count *atomic.Int64
 	bytes *atomic.Int64
@@ -164,11 +172,11 @@ type queued struct {
 	b  []byte
 }
 
-func newPipe(p Profile, drops, count, bytes *atomic.Int64, send func([]byte), done <-chan struct{}, wg *sync.WaitGroup) *pipe {
+func newPipe(p Profile, wait *[WaitBuckets]atomic.Int64, drops, count, bytes *atomic.Int64, send func([]byte), done <-chan struct{}, wg *sync.WaitGroup) *pipe {
 	if p.Queue == 0 {
 		p.Queue = 50 * time.Millisecond
 	}
-	pp := &pipe{prof: p, drops: drops, count: count, bytes: bytes, send: send, wake: make(chan struct{}, 1)}
+	pp := &pipe{prof: p, wait: wait, drops: drops, count: count, bytes: bytes, send: send, wake: make(chan struct{}, 1)}
 	wg.Go(func() { pp.run(done) })
 	return pp
 }
@@ -186,6 +194,7 @@ func (p *pipe) push(b []byte) {
 			p.drops.Add(1)
 			return
 		}
+		p.wait[min(int(depart.Sub(now)/time.Millisecond), WaitBuckets-1)].Add(1)
 		depart = depart.Add(time.Duration(float64(len(b)*8) / p.prof.Rate * float64(time.Second)))
 		p.free = depart
 	}
@@ -278,8 +287,8 @@ func (s *Shim) flow(from *net.UDPAddr) (*udpFlow, error) {
 		return nil, err
 	}
 	f := &udpFlow{client: from, up: up}
-	f.upPipe = newPipe(s.up, &s.Stats.UpDrops, &s.Stats.UpPackets, &s.Stats.UpBytes, func(b []byte) { _, _ = up.Write(b) }, s.done, &s.wg)
-	f.dnPipe = newPipe(s.down, &s.Stats.DownDrops, &s.Stats.DownPackets, &s.Stats.DownBytes, func(b []byte) { _, _ = s.udp.WriteToUDP(b, from) }, s.done, &s.wg)
+	f.upPipe = newPipe(s.up, &s.Stats.UpWait, &s.Stats.UpDrops, &s.Stats.UpPackets, &s.Stats.UpBytes, func(b []byte) { _, _ = up.Write(b) }, s.done, &s.wg)
+	f.dnPipe = newPipe(s.down, &s.Stats.DownWait, &s.Stats.DownDrops, &s.Stats.DownPackets, &s.Stats.DownBytes, func(b []byte) { _, _ = s.udp.WriteToUDP(b, from) }, s.done, &s.wg)
 	s.flows[key] = f
 	s.wg.Go(func() {
 		buf := make([]byte, 64<<10)

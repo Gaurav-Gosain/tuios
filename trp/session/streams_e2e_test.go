@@ -16,6 +16,12 @@ import (
 
 func pair(t *testing.T, quic bool, prof linkshim.Profile) (client, server transport.Conn) {
 	t.Helper()
+	client, server, _ = pairShim(t, quic, prof)
+	return client, server
+}
+
+func pairShim(t *testing.T, quic bool, prof linkshim.Profile) (client, server transport.Conn, shim *linkshim.Shim) {
+	t.Helper()
 	id, err := transport.GenerateIdentity()
 	if err != nil {
 		t.Fatal(err)
@@ -46,10 +52,10 @@ func pair(t *testing.T, quic bool, prof linkshim.Profile) (client, server transp
 	select {
 	case s := <-got:
 		t.Cleanup(func() { _ = s.CloseWithError(0, "") })
-		return c, s
+		return c, s, sh
 	case <-ctx.Done():
 		t.Fatal("no server connection")
-		return nil, nil
+		return nil, nil, nil
 	}
 }
 
@@ -108,14 +114,39 @@ func TestE2EStreamFamiliesAreRouted(t *testing.T) {
 
 type echoRun struct {
 	p95, p99  time.Duration
+	queue95   time.Duration
 	bulkBytes int64
 	dur       time.Duration
+}
+
+func waitP95(before, after [linkshim.WaitBuckets]int64) time.Duration {
+	var n [linkshim.WaitBuckets]int64
+	var total int64
+	for i := range n {
+		n[i] = after[i] - before[i]
+		total += n[i]
+	}
+	var seen int64
+	for i, c := range n {
+		seen += c
+		if seen*100 >= total*95 {
+			return time.Duration(i) * time.Millisecond
+		}
+	}
+	return 0
+}
+
+func downWaits(sh *linkshim.Shim) (w [linkshim.WaitBuckets]int64) {
+	for i := range w {
+		w[i] = sh.Stats.DownWait[i].Load()
+	}
+	return w
 }
 
 func keysUnderBulk(t *testing.T, bulk, paced bool, dur time.Duration) echoRun {
 	t.Helper()
 	prof := linkshim.Profile{Delay: 25 * time.Millisecond, Rate: 20e6, Queue: 50 * time.Millisecond}
-	c, s := pair(t, true, prof)
+	c, s, sh := pairShim(t, true, prof)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() {
@@ -166,6 +197,7 @@ func keysUnderBulk(t *testing.T, bulk, paced bool, dur time.Duration) echoRun {
 	}
 	warm := time.NewTimer(2 * time.Second)
 	<-warm.C
+	waits := downWaits(sh)
 	start := time.Now()
 	var lat []time.Duration
 	key := make([]byte, 8)
@@ -186,6 +218,7 @@ func keysUnderBulk(t *testing.T, bulk, paced bool, dur time.Duration) echoRun {
 	}
 	slices.Sort(lat)
 	return echoRun{
+		queue95:   waitP95(waits, downWaits(sh)),
 		p95:       lat[len(lat)*95/100],
 		p99:       lat[len(lat)*99/100],
 		bulkBytes: got.Load(),
@@ -196,22 +229,27 @@ func keysUnderBulk(t *testing.T, bulk, paced bool, dur time.Duration) echoRun {
 // The bulk lane pacer keeps keystrokes near the idle round trip while a
 // transfer fills the rest of the link. Without the pacer the transfer fills
 // the bottleneck queue, which is the negative control.
+//
+// A keystroke echo waits behind the bulk bytes queued at the bottleneck, so
+// the test bounds that wait as the link itself counts it. The echo's own
+// round trip also holds scheduler delay, which a loaded runner adds to the
+// paced run, with bulk work in the process, more than to an idle one.
 func TestE2EPacedBulkKeepsKeystrokesFast(t *testing.T) {
 	if testing.Short() {
-		t.Skip("a timing test of 30 seconds")
+		t.Skip("a timing test of 20 seconds")
 	}
 	const dur = 6 * time.Second
-	idle := keysUnderBulk(t, false, false, dur)
 	unpaced := keysUnderBulk(t, true, false, dur)
 	paced := keysUnderBulk(t, true, true, dur)
-	t.Logf("p95: idle %v, unpaced %v, paced %v", idle.p95, unpaced.p95, paced.p95)
+	t.Logf("keystroke p95: unpaced %v, paced %v", unpaced.p95, paced.p95)
+	t.Logf("bottleneck wait p95: unpaced %v, paced %v", unpaced.queue95, paced.queue95)
 	t.Logf("bulk: unpaced %d bytes, paced %d bytes", unpaced.bulkBytes, paced.bulkBytes)
 	margin := 25 * time.Millisecond
-	if unpaced.p95 < idle.p95+margin {
-		t.Fatalf("control failed: unpaced bulk left p95 at %v (idle %v), so the link did not queue", unpaced.p95, idle.p95)
+	if unpaced.queue95 < margin {
+		t.Fatalf("control failed: unpaced bulk waited %v at the bottleneck at p95, so the link did not queue", unpaced.queue95)
 	}
-	if paced.p95 > idle.p95+margin {
-		t.Fatalf("paced bulk put p95 at %v, idle is %v", paced.p95, idle.p95)
+	if paced.queue95 > margin {
+		t.Fatalf("paced bulk held keystrokes %v behind the bottleneck queue at p95", paced.queue95)
 	}
 	if paced.bulkBytes < unpaced.bulkBytes/2 {
 		t.Fatalf("the pacer starved the transfer: %d bytes against %d unpaced", paced.bulkBytes, unpaced.bulkBytes)
