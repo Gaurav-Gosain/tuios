@@ -218,7 +218,8 @@ leaves needs_input or errored, the mail is read, a client focuses the pane
 that finished, or the conversation is resumed ('tuios resume-agent').
 Dismissing one is for the person at an attached client, from the Inbox
 (prefix i), and so are snoozing, marking unread and undo: they have no command
-here. --snoozed also lists the items the person snoozed, after the rest, with
+here. With [daemon] respond_from_shell, 'tuios call dismiss-attention' from a
+shell outside every pane closes one item. --snoozed also lists the items the person snoozed, after the rest, with
 when each opens again. 'tuios subscribe --types attention' streams every
 change.`,
 		Example: `  # What needs me?

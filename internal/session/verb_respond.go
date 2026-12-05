@@ -299,6 +299,12 @@ func (d *Daemon) mayRespond(cs *connState, nonce, sessionID string) bool {
 	if _, ok := d.humanNonceFor(nonce, sessionID, cs); ok {
 		return true
 	}
+	return d.shellActsAsHuman(cs)
+}
+
+const shellAnswerer = "shell"
+
+func (d *Daemon) shellActsAsHuman(cs *connState) bool {
 	return d.respondFromShell && cs != nil && cs.peerPID > 0 && d.mayActAsHuman(cs)
 }
 

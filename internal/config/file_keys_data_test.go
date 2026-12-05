@@ -79,7 +79,7 @@ var fileKeys = []FileKey{
 	{Path: "daemon.display", Type: OptionString, Section: "daemon", Default: "follow", Accepted: []string{"follow", "off"},
 		Description: "follow gives the new panes of a daemon with no display the display of the local client. off gives them none."},
 	{Path: "daemon.respond_from_shell", Type: OptionBool, Section: "daemon", Default: "false",
-		Description: "Let tuios respond, run from a shell outside every pane, answer the prompt of an agent. tuios refuses a caller inside a pane either way."},
+		Description: "Let a program that runs outside every pane act for you: answer the prompt of an agent, answer an ask-human question and close an Inbox item. Rex actions use it. tuios refuses a caller inside a pane either way."},
 
 	{Path: "hosts.NAME.addr", Type: OptionString, Section: "hosts", Default: "required",
 		Description: "The address of the machine: anything ssh accepts, an ssh_config alias too. tuios ignores and logs a host with no addr, or with one that starts with -."},

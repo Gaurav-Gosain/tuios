@@ -385,10 +385,10 @@ type DaemonConfig struct {
 	// AgentBinaries lists extra binary names to treat as agents, merged with the
 	// built-in defaults (not replacing them).
 	AgentBinaries []string `toml:"agent_binaries"`
-	// RespondFromShell lets `tuios respond`, run from a shell outside every
-	// pane, answer an agent's prompt without an attached client. Off by default:
-	// respond is then for the person at the Inbox of an attached client. A
-	// caller inside a pane is refused either way.
+	// RespondFromShell lets a caller outside every pane act for the person
+	// without an attached client: respond to an agent's prompt, answer-ask and
+	// dismiss-attention. Off by default: those are then for the person at the
+	// Inbox of an attached client. A caller inside a pane is refused either way.
 	RespondFromShell bool `toml:"respond_from_shell"`
 	// ResumeAgents is what a daemon restart does with the agent conversations
 	// the restored panes were running: "ask" (the default) puts one Inbox item

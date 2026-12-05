@@ -451,13 +451,19 @@ func (d *Daemon) verbAnswerAsk(cs *connState, params json.RawMessage) (any, *ver
 	if !secret && p.Answer == "" {
 		return nil, invalidParam("answer", "answer is required: one of the question's options")
 	}
-	if !d.humanNonceHeld(p.HumanNonce, cs) {
+	shell := p.HumanNonce == "" && d.shellActsAsHuman(cs)
+	if !shell && !d.humanNonceHeld(p.HumanNonce, cs) {
 		return nil, hintedVerbError(ErrVerbNotHuman, "answer-ask is for the person at an attached client", &VerbHint{
 			Param:  "human_nonce",
-			Detail: "Nothing was answered. Only a client attached right now can answer a question, by passing the nonce its attach reply carried. An agent never can.",
+			Detail: "Nothing was answered. Only a client attached right now can answer a question, by passing the nonce its attach reply carried, or a shell outside every pane when the daemon runs with [daemon] respond_from_shell. An agent never can.",
 		})
 	}
 	if d.attention.askIsUpgrade(p.RequestID) {
+		if shell {
+			return nil, hintedVerbError(ErrVerbNotHuman, "a live upgrade or a plugin change is confirmed only at an attached client", &VerbHint{
+				Detail: "Nothing was answered. Answer it in the dialog that a tuios client attached to this machine shows.",
+			})
+		}
 		if cs != nil && cs.viaLink {
 			return nil, hintedVerbError(ErrVerbNotHuman, "a live upgrade or a plugin change is confirmed only at a client attached on this machine", &VerbHint{
 				Detail: "Nothing was answered. Answer it in the dialog of a client attached to this machine.",
@@ -470,10 +476,16 @@ func (d *Daemon) verbAnswerAsk(cs *connState, params json.RawMessage) (any, *ver
 			})
 		}
 	}
-	askSession, _ := d.attention.askSession(p.RequestID)
-	by, ok := d.humanNonceFor(p.HumanNonce, d.sessionIDOf(askSession), cs)
-	if !ok {
-		return nil, nonceScopeError("answer-ask")
+	by := shellAnswerer
+	if !shell {
+		askSession, _ := d.attention.askSession(p.RequestID)
+		var ok bool
+		if by, ok = d.humanNonceFor(p.HumanNonce, d.sessionIDOf(askSession), cs); !ok {
+			return nil, nonceScopeError("answer-ask")
+		}
+	}
+	if secret && shell {
+		return nil, hintedVerbError(ErrVerbForbidden, "a secret prompt is answered only at an attached client", nil)
 	}
 	if secret {
 		if cs != nil && cs.viaLink {

@@ -543,7 +543,7 @@ The description of a table names its keys.
 | <a id="daemon.single_client"></a>`daemon.single_client` | bool | `false` | Keep one client for each session. Each attach detaches the other clients of the session, as tuios attach -d does. |
 | <a id="daemon.ssh_agent"></a>`daemon.ssh_agent` | string | `off` | follow gives each session a link to the ssh agent of the client used last. New panes get SSH_AUTH_SOCK set to the link. Values: `off`, `follow`. |
 | <a id="daemon.display"></a>`daemon.display` | string | `follow` | follow gives the new panes of a daemon with no display the display of the local client. off gives them none. Values: `follow`, `off`. |
-| <a id="daemon.respond_from_shell"></a>`daemon.respond_from_shell` | bool | `false` | Let tuios respond, run from a shell outside every pane, answer the prompt of an agent. tuios refuses a caller inside a pane either way. |
+| <a id="daemon.respond_from_shell"></a>`daemon.respond_from_shell` | bool | `false` | Let a program that runs outside every pane act for you: answer the prompt of an agent, answer an ask-human question and close an Inbox item. Rex actions use it. tuios refuses a caller inside a pane either way. |
 
 ### hosts
 

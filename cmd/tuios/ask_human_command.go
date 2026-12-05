@@ -98,7 +98,8 @@ one, and print it.
 The question goes in the Inbox. A client that shows the asking pane opens the
 Inbox on it at once, and the keys 1 to 9 pick an answer. Anywhere else it waits
 there with the usual alert, and with nobody attached it waits for the next
-attach. Only the person at an attached client can answer: an agent cannot.
+attach. Only the person at an attached client can answer, or a program outside
+every pane when [daemon] respond_from_shell is on: an agent cannot.
 
 When --timeout runs out first, this exits 2 and the question stays. The answer
 is then mailed to the asking pane from human, marked verified_human, so

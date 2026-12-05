@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
@@ -112,5 +113,45 @@ func TestRespondOverTheLink(t *testing.T) {
 	}
 	if got := ag.received(); got != "1" {
 		t.Errorf("the far agent read %q, want 1", got)
+	}
+}
+
+// TestAShellAnswersAnAskOnlyWithTheGrant holds answer-ask and
+// dismiss-attention to the rule respond keeps: a caller outside every pane
+// with no attach acts for the person only with [daemon] respond_from_shell,
+// and the plain link socket never does. A Rex action is such a caller.
+func TestAShellAnswersAnAskOnlyWithTheGrant(t *testing.T) {
+	skipWithoutPeerPID(t)
+	d, sp := startTestDaemon(t)
+	_, a, _ := twoWindowSession(t, d, "work")
+	c := dialVerb(t, sp)
+	done := askAsync(t, sp, map[string]any{"session": "work", "window": a, "question": "Deploy?", "options": []string{"yes", "no"}, "timeout": 20000})
+	item := awaitAskItem(t, c)
+	rid, _ := item["request_id"].(string)
+	id, _ := item["id"].(string)
+	dismiss := map[string]any{"id": id}
+
+	if code := errCode(t, answerAskCall(t, c, rid, "yes", "")); code != ErrVerbNotHuman {
+		t.Fatalf("answer-ask without the grant: %s, want %s", code, ErrVerbNotHuman)
+	}
+	if code := errCode(t, callVerb(t, c, "dismiss-attention", dismiss)); code != ErrVerbNotHuman {
+		t.Fatalf("dismiss-attention without the grant: %s, want %s", code, ErrVerbNotHuman)
+	}
+	d.respondFromShell = true
+	link := dialLink(t, sp)
+	if code := errCode(t, answerAskCall(t, link, rid, "yes", "")); code != ErrVerbForbidden && code != ErrVerbNotHuman {
+		t.Fatalf("answer-ask on the plain link socket with the grant: %s", code)
+	}
+	res := result(t, answerAskCall(t, c, rid, "yes", ""))
+	if res["applied"] != true || res["answered_by"] != shellAnswerer {
+		t.Fatalf("answer-ask from a shell with the grant: %v", res)
+	}
+	select {
+	case got := <-done:
+		if r, _ := got["result"].(map[string]any); r["answer"] != "yes" {
+			t.Fatalf("the asking call got %v, want yes", got)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the asking call did not end")
 	}
 }

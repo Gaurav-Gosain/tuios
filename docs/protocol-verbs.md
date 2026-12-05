@@ -517,7 +517,7 @@ Read the conversation of the agent in a pane, for a client that shows it to the 
 
 ### `answer-ask`
 
-Answer an ask-human question for the person. Only a client attached right now can, with the nonce from its attach reply: an agent never can. The answer must be one of the question's options. The first answer wins; a later one is answered with the one that stands and applied false.
+Answer an ask-human question for the person. Only a client attached right now can, with the nonce from its attach reply, or a process outside every pane when the daemon runs with [daemon] respond_from_shell: an agent never can. A secret prompt, a live upgrade and a plugin change take an attached client. The answer must be one of the question's options. The first answer wins; a later one is answered with the one that stands and applied false.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
@@ -1280,7 +1280,7 @@ Take an attachment off a task card. Its file goes when no card names it. A pane 
 
 ### `dismiss-attention`
 
-Close one Inbox item for the person. Only a client attached right now can do it, with the nonce from its attach reply: an agent cannot clear what is waiting for the person. Dismissing a finished item marks the pane's turns seen, and dismissing mail marks the person's mail in the thread read. An item of a linked host is hidden on this daemon only, until that host changes it; nothing on that host is marked. Over a link the call needs write. A dismiss of a held approval or an ask-human question ends it, so over a link that needs respond as well.
+Close one Inbox item for the person. Only a client attached right now can do it, with the nonce from its attach reply, or a process outside every pane when the daemon runs with [daemon] respond_from_shell: an agent cannot clear what is waiting for the person. Dismissing a finished item marks the pane's turns seen, and dismissing mail marks the person's mail in the thread read. An item of a linked host is hidden on this daemon only, until that host changes it; nothing on that host is marked. Over a link the call needs write. A dismiss of a held approval or an ask-human question ends it, so over a link that needs respond as well.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
