@@ -187,3 +187,40 @@ func waitSessionWindows(t *testing.T, base, session string, want int, what strin
 	}
 	t.Fatalf("%s: the daemon lists %d windows, want %d:\n%s", what, got, want, raw)
 }
+
+// TestPaletteRunsAnActionThatNoKeyNames. The action search lists every action
+// of the action table, and not only the actions that a key table names.
+// toggle_logs has no default key. Its row says that it is unbound, and enter
+// runs it: the log viewer opens.
+//
+// Negative control: take the config.VisibleActions loop out of
+// getKeybindPaletteItems. The search finds no toggle_logs row and this fails.
+func TestPaletteRunsAnActionThatNoKeyNames(t *testing.T) {
+	term, _ := attachClientBase(t)
+	dir := artifactDir(t)
+
+	if err := term.SendKeys(legacyCtrlP); err != nil {
+		t.Fatalf("open palette: %v", err)
+	}
+	waitPaletteOpen(t, term, "before the action search")
+	if err := term.Type("#toggle_logs"); err != nil {
+		t.Fatalf("type the token query: %v", err)
+	}
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return strings.Contains(s.Text(), "toggle_logs") && strings.Contains(s.Text(), "unbound")
+	}, uiTimeout); err != nil {
+		t.Fatalf("the action search showed no unbound toggle_logs row: %v\n%s", err, term.Snapshot())
+	}
+	saveArtifact(t, term, dir, "1-unbound-action")
+	welcomeShot(t, term, "1-unbound-action")
+
+	if err := term.SendKeys(tuitest.Enter); err != nil {
+		t.Fatalf("run the action row: %v", err)
+	}
+	waitPaletteClosed(t, term, "after enter on the toggle_logs row")
+	if err := term.WaitForText("copy errors", uiTimeout); err != nil {
+		t.Fatalf("enter on the toggle_logs row did not open the log viewer: %v\n%s", err, term.Snapshot())
+	}
+	saveArtifact(t, term, dir, "2-log-viewer")
+	alive(t, term, "after running an unbound action from the palette")
+}

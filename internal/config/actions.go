@@ -685,6 +685,29 @@ var actionIndex = sync.OnceValue(func() map[string]ActionSpec {
 	return idx
 })
 
+// VisibleActions returns every action a person reads in a list: each entry of
+// the table that is not Hidden, with each numbered family as its members.
+func VisibleActions() []ActionSpec {
+	var out []ActionSpec
+	for _, spec := range actionTable {
+		if spec.Hidden {
+			continue
+		}
+		if spec.Count == 0 {
+			out = append(out, spec)
+			continue
+		}
+		for n := 1; n <= int(spec.Count); n++ {
+			member := spec
+			member.Name = spec.Name + strconv.Itoa(n)
+			member.Desc = strings.Replace(spec.Desc, "%d", strconv.Itoa(n), 1)
+			member.Count = 0
+			out = append(out, member)
+		}
+	}
+	return out
+}
+
 // GUIRunnable reports whether the GUI bridge's action command runs name: an
 // action of the table, or a member of a numbered family, with GUI set.
 func GUIRunnable(name string) bool {
