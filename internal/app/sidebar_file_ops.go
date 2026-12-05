@@ -274,6 +274,9 @@ func (m *OS) SidebarFileEdit() tea.Cmd {
 		m.learnOpenFile(path, true)
 		return nil
 	}
+	if m.railHost != nil && !e.Dir {
+		return m.railHostOpenFile(dir, e.Name)
+	}
 	editor := m.Settings.SidebarEditor
 	if otherHost := m.filesView.Host != ""; otherHost || m.AttachedHost != "" {
 		return m.handleFileEdit(remoteEditTarget(path, editor, e.Dir, otherHost))
