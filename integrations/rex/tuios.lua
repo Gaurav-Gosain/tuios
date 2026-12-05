@@ -249,11 +249,11 @@ local function foreground(ctx)
   return p.foreground.pid
 end
 
--- M.process_tree returns the processes under the process root, root
--- first, each as { pid, command }, read from ps. A block's own process can
--- be a wrapper: Rex for Mac starts the program of a block through
--- /usr/bin/login, so the block's process is login, and tuios runs under it.
-function M.process_tree(root)
+-- M.ps_table reads every process from ps once: the command of each pid and
+-- the children of each pid. A block's own process can be a wrapper: Rex for
+-- Mac starts the program of a block through /usr/bin/login, so the block's
+-- process is login, and tuios runs under it.
+function M.ps_table()
   local ok, r = pcall(rex.exec, { "ps", "-A", "-o", "pid=", "-o", "ppid=", "-o", "command=" }, { timeout = 5 })
   local commands, kids = {}, {}
   for line in ((ok and type(r) == "table" and r.ok and r.stdout) or ""):gmatch("[^\n]+") do
@@ -265,6 +265,15 @@ function M.process_tree(root)
       table.insert(kids[ppid], pid)
     end
   end
+  return { commands = commands, kids = kids }
+end
+
+-- M.process_tree returns the processes under the process root, root
+-- first, each as { pid, command }. ps is the M.ps_table to read, else it
+-- runs ps.
+function M.process_tree(root, ps)
+  ps = ps or M.ps_table()
+  local commands, kids = ps.commands, ps.kids
   local out, queue, seen = {}, { root }, {}
   while #queue > 0 do
     local p = table.remove(queue, 1)
@@ -281,13 +290,13 @@ end
 
 -- block_processes returns the processes of a block: its own process and
 -- every process under it.
-local function block_processes(block_id)
+local function block_processes(block_id, ps)
   local p = rex.block.call(TERMINAL, "process", { block_id = block_id })
   local root = type(p) == "table" and type(p.child) == "table" and p.child.pid or nil
   if root == nil then
     return {}
   end
-  return M.process_tree(root)
+  return M.process_tree(root, ps)
 end
 
 -- M.pane_view_pid returns the pid of the tuios pane-view that runs in a
@@ -1540,9 +1549,11 @@ end
 -- the block that shows it, or shows it in a new split.
 local function rail(ctx, args)
   args = args or {}
+  if filled(args.show) then
+    return M.rail_show(ctx, args)
+  end
   local session, window = args.session, args.window
   local listing = json_call({ "list-windows", "--all", "--json" })
-  local shown = M.rex_blocks(listing)
   if not (filled(session) and filled(window)) then
     local waits = {}
     local ok, waiting = pcall(M.waiting)
@@ -1551,7 +1562,7 @@ local function rail(ctx, args)
         waits[it.window] = tonumber(it.since) or 0
       end
     end
-    local items = M.rail_items(listing, waits, shown)
+    local items = M.rail_items(listing, waits, M.rex_blocks(listing))
     if #items == 0 then
       error("tuios has no pane on this machine. Start tuios, then run this again.", 0)
     end
@@ -1564,7 +1575,7 @@ local function rail(ctx, args)
     end
     session, window = v:match("^(.-)\t(.*)$")
   end
-  local at = shown[window]
+  local at = M.shown_blocks(listing)[session .. "\t" .. window]
   if at ~= nil then
     local r, err = rex.session.focus_block{ session_id = at.session_id, block_id = at.block_id }
     if r == nil then
@@ -1572,15 +1583,7 @@ local function rail(ctx, args)
     end
     return { session = session, window = window, block_id = at.block_id, focused = true }
   end
-  local anchor = filled(ctx.block_id) and ctx.block_id or nil
-  local main = anchor and M.beside_rail(ctx.session_id, anchor)
-  local r, err = M.split_beside(ctx, {
-    anchor_id = main or anchor, direction = "horizontal", side = "after", focus = true,
-    layout = pane_block(session, window),
-  })
-  if r == nil then
-    error("Rex could not open a split: " .. tostring(err), 0)
-  end
+  local r = M.open_beside(ctx, pane_block(session, window))
   return { session = session, window = window, block_ids = r.block_ids }
 end
 
@@ -1735,6 +1738,9 @@ end
 -- left of the window, or focus the rail-view block that is there.
 local function rail_view(ctx, args)
   args = args or {}
+  if tonumber(args.columns) ~= nil and tonumber(args.have) ~= nil then
+    return M.fit_rail(ctx, tonumber(args.columns), tonumber(args.have))
+  end
   local blocks = rex.call("session.list_blocks", { session_id = ctx.session_id })
   for _, b in ipairs(type(blocks) == "table" and type(blocks.blocks) == "table" and blocks.blocks or {}) do
     if type(b) == "table" and b.label == M.rail_label and b.placement == "placed" then
@@ -1747,6 +1753,10 @@ local function rail_view(ctx, args)
   end
   local root = tiled_layout(ctx.session_id, filled(ctx.block_id) and ctx.block_id or nil)
   local ratio = tonumber(args.ratio) or 0.2
+  local command = { M.program(), "rail-view" }
+  if args.ratio == nil then
+    command[#command + 1] = "--fit"
+  end
   if ratio <= 0 or ratio >= 1 then
     error("ratio must be more than 0 and less than 1.", 0)
   end
@@ -1754,7 +1764,7 @@ local function rail_view(ctx, args)
     anchor_id = root and node_id(root) or nil, direction = "horizontal", side = "before", ratio = ratio, focus = false,
     layout = rex.layout.block{
       flavor = "com.superlogical.terminal.shell", label = M.rail_label,
-      options = { command = { M.program(), "rail-view" } },
+      options = { command = command },
     },
   }
   if r == nil then
@@ -1771,6 +1781,243 @@ local function owned_block(session, window)
     flavor = "com.superlogical.terminal.shell",
     options = { command = { M.program(), "pane-view", "--own", "-s", session, "-w", window, "--rex-bin", M.program() }, shell = "none" },
   }
+end
+
+-- M.pane_view_args reads the session and the window of a tuios pane-view
+-- command line, or nil when it names no pane.
+function M.pane_view_args(command)
+  local words = {}
+  for w in tostring(command):gmatch("%S+") do
+    words[#words + 1] = w
+  end
+  local seen, session, window = false, nil, nil
+  for i, w in ipairs(words) do
+    if w == "pane-view" then
+      seen = true
+    elseif seen and (w == "-s" or w == "--session") then
+      session = words[i + 1]
+    elseif seen and (w == "-w" or w == "--window") then
+      window = words[i + 1]
+    elseif seen then
+      session = w:match("^%-%-session=(.+)$") or session
+      window = w:match("^%-%-window=(.+)$") or window
+    end
+  end
+  if seen and filled(session) and filled(window) then
+    return session, window
+  end
+  return nil
+end
+
+-- placed_blocks lists the placed Rex terminal blocks of every Rex session,
+-- the rail-view block left out, each as { session_id, block_id }.
+local function placed_blocks()
+  local out = {}
+  local list = rex.call("session.list")
+  for _, s in ipairs(type(list) == "table" and type(list.sessions) == "table" and list.sessions or {}) do
+    local blocks = rex.call("session.list_blocks", { session_id = s.session_id })
+    for _, b in ipairs(type(blocks) == "table" and type(blocks.blocks) == "table" and blocks.blocks or {}) do
+      if type(b) == "table" and b.creator_name == terminal and b.placement == "placed" and b.label ~= M.rail_label then
+        out[#out + 1] = { session_id = s.session_id, block_id = b.block_id }
+      end
+    end
+  end
+  return out
+end
+
+-- M.shown_blocks maps "SESSION<tab>WINDOW" to the Rex block that shows the
+-- pane: from the blocks tuios knows (listing is tuios list-windows --all
+-- --json), then from the pane-view in each block. A pane on another
+-- machine has the session HOST:SESSION, as pane-view takes it.
+function M.shown_blocks(listing)
+  local out, by_window = {}, M.rex_blocks(listing)
+  for _, p in ipairs(type(listing) == "table" and type(listing.panes) == "table" and listing.panes or {}) do
+    if type(p) == "table" and filled(p.session) and filled(p.window_id) and by_window[p.window_id] ~= nil then
+      local s = filled(p.host) and (p.host .. ":" .. p.session) or p.session
+      out[s .. "\t" .. p.window_id] = by_window[p.window_id]
+    end
+  end
+  local ps
+  for _, b in ipairs(placed_blocks()) do
+    ps = ps or M.ps_table()
+    for _, p in ipairs(block_processes(b.block_id, ps)) do
+      local s, w = M.pane_view_args(p.command)
+      if s ~= nil and out[s .. "\t" .. w] == nil then
+        out[s .. "\t" .. w] = b
+        break
+      end
+    end
+  end
+  return out
+end
+
+-- M.open_beside opens layout in a new split beside the blocks of the
+-- window, so a split that the rail-view opens leaves the rail narrow.
+function M.open_beside(ctx, layout)
+  local anchor = filled(ctx.block_id) and ctx.block_id or nil
+  local main = anchor and M.beside_rail(session_of(ctx), anchor)
+  local r, err = M.split_beside(ctx, {
+    anchor_id = main or anchor, direction = "horizontal", side = "after", focus = true, layout = layout,
+  })
+  if r == nil then
+    error("Rex could not open a split: " .. tostring(err), 0)
+  end
+  return r
+end
+
+-- show_session shows the panes of a tuios session: Rex focuses a block
+-- that shows one, or opens each pane that no block shows in one new tab,
+-- laid out as tuios lays them out. A pane of the backend session belongs to
+-- its block, as tuios_sync makes it.
+local function show_session(ctx, session)
+  local ok, list = pcall(json_call, { "list-windows", "-s", session, "--json" })
+  if not ok then
+    error("tuios could not list the panes of " .. session .. ": " .. tostring(list), 0)
+  end
+  local shown = M.shown_blocks(json_call({ "list-windows", "--all", "--json" }))
+  local first, panes = nil, {}
+  for _, w in ipairs(type(list.windows) == "table" and list.windows or {}) do
+    if type(w) == "table" and filled(w.window_id) and w.scratch ~= true and w.rail == nil then
+      local at = shown[session .. "\t" .. w.window_id]
+      if at ~= nil then
+        first = first or at
+      elseif w.minimized ~= true and w.exited ~= true then
+        panes[#panes + 1] = { id = w.window_id, x = tonumber(w.x) or 0, y = tonumber(w.y) or 0, width = tonumber(w.width) or 1, height = tonumber(w.height) or 1, workspace = tonumber(w.workspace) or 1 }
+      end
+    end
+  end
+  if #panes == 0 then
+    if first == nil then
+      error("The tuios session " .. session .. " has no pane to show.", 0)
+    end
+    local r, err = rex.session.focus_block{ session_id = first.session_id, block_id = first.block_id }
+    if r == nil then
+      error("Rex could not focus the block: " .. tostring(err), 0)
+    end
+    return { session = session, block_id = first.block_id, focused = true }
+  end
+  local ws = panes[1].workspace
+  for _, p in ipairs(panes) do
+    ws = math.min(ws, p.workspace)
+  end
+  local mine = {}
+  for _, p in ipairs(panes) do
+    if p.workspace == ws then
+      mine[#mine + 1] = p
+    end
+  end
+  local own = backend_opts() ~= nil and session == backend_session()
+  local w, err = rex.session.new_window{
+    layout = M.rect_layout(mine, function(id)
+      if own then
+        return owned_block(session, id)
+      end
+      return pane_block(session, id)
+    end),
+  }
+  if w == nil then
+    error("Rex could not open a tab: " .. tostring(err), 0)
+  end
+  return { session = session, opened = #mine, window_id = w.window_id, block_ids = w.block_ids }
+end
+
+-- client_block finds a Rex block that runs a tuios client of session.
+local function client_block(session)
+  local ok, r = pcall(run, { "list-clients", "--json" })
+  local dok, clients = pcall(rex.json.decode, ok and r.stdout or "")
+  local pids = {}
+  for _, c in ipairs(dok and type(clients) == "table" and clients or {}) do
+    if type(c) == "table" and c.session == session and tonumber(c.pid) ~= nil then
+      pids[tonumber(c.pid)] = true
+    end
+  end
+  if next(pids) == nil then
+    return nil
+  end
+  local ps = M.ps_table()
+  for _, b in ipairs(placed_blocks()) do
+    for _, p in ipairs(block_processes(b.block_id, ps)) do
+      if pids[p.pid] then
+        return b
+      end
+    end
+  end
+  return nil
+end
+
+-- show_mail shows the mail of the agents of session in a tuios client:
+-- the one a Rex block shows, else a new one in a new split.
+local function show_mail(ctx, session)
+  local at = client_block(session)
+  if at ~= nil then
+    rex.session.focus_block{ session_id = at.session_id, block_id = at.block_id }
+  else
+    M.open_beside(ctx, rex.layout.block{
+      flavor = "com.superlogical.terminal.shell",
+      options = { command = { M.program(), "attach", "-s", session }, shell = "none" },
+    })
+    for _ = 1, 50 do
+      if shown_by_client(session) then
+        break
+      end
+      pause(0.1)
+    end
+  end
+  run({ "run-command", "-s", session, "Action", "prefix_mail" })
+  return { session = session, mail = true }
+end
+
+-- M.rail_show is tuios_rail with show: what tuios rail-view asks Rex to show
+-- for a row that is not one pane. show=session shows the panes of session,
+-- show=new a new pane of session, show=file the file in the editor, as a new
+-- pane of session, and show=mail the mail of session.
+function M.rail_show(ctx, args)
+  local session = filled(args.session) and args.session or backend_session()
+  if args.show == "session" then
+    return show_session(ctx, session)
+  elseif args.show == "new" then
+    local r = M.open_beside(ctx, M.backend_block(session, M.folder_arg(args.folder)))
+    return { session = session, block_ids = r.block_ids }
+  elseif args.show == "file" then
+    if not filled(args.file) then
+      error("show=file needs file.", 0)
+    end
+    local ok, editor = pcall(rex.json.decode, args.editor or "")
+    if not ok or type(editor) ~= "table" or #editor == 0 then
+      editor = { "vi" }
+    end
+    local cmd = { M.program(), "pane-view", "--new", "-s", session, "--rex-bin", M.program() }
+    local options = { command = cmd, shell = "none" }
+    local folder = M.folder_arg(args.folder)
+    if filled(folder) then
+      cmd[#cmd + 1] = "--cwd"
+      cmd[#cmd + 1] = folder
+      options.cwd = folder
+    end
+    cmd[#cmd + 1] = "--"
+    for _, a in ipairs(editor) do
+      cmd[#cmd + 1] = tostring(a)
+    end
+    cmd[#cmd + 1] = args.file
+    local r = M.open_beside(ctx, rex.layout.block{ flavor = "com.superlogical.terminal.shell", options = options })
+    return { session = session, file = args.file, block_ids = r.block_ids }
+  elseif args.show == "mail" then
+    return show_mail(ctx, session)
+  end
+  error("show is session, new, file or mail, not " .. tostring(args.show) .. ".", 0)
+end
+
+-- M.fit_rail sets the rail of the window that holds the block of ctx to
+-- columns wide, from the width it has: have columns.
+function M.fit_rail(ctx, columns, have)
+  local sid = session_of(ctx)
+  local rail = M.rail_of(rex.call("session.view", { session_id = sid }), filled(ctx.block_id) and ctx.block_id or nil)
+  if rail == nil or rail.beside == nil or rail.ratio == nil or have <= 0 then
+    return { fitted = false }
+  end
+  local ratio = math.max(0.02, math.min(0.8, rail.ratio * columns / have))
+  rex.session.resize_pane{ session_id = sid, direction = "horizontal", before_block_id = rail.rail, after_block_id = rail.beside, ratio = ratio }
+  return { fitted = true, ratio = ratio }
 end
 
 -- reopen is tuios_reopen: pick a pane of the backend session and show it in
@@ -2186,8 +2433,12 @@ function M.actions(list)
     args = {
       type = "object",
       properties = {
-        session = { type = "string", description = "The pane's session. Needs window." },
+        session = { type = "string", description = "The pane's session, or HOST:SESSION for a session on another machine. Needs window, or show." },
         window = { type = "string", description = "The pane's window id. Needs session." },
+        show = { type = "string", description = "session: show the panes of session. new: a new pane of session. file: open file in editor. mail: the mail of session." },
+        file = { type = "string", description = "With show=file: the file to open." },
+        folder = { type = "string", description = "With show=file or show=new: the folder the pane starts in." },
+        editor = { type = "string", description = "With show=file: the editor command as a JSON list. The default is vi." },
       },
     },
     run = rail,
@@ -2200,7 +2451,9 @@ function M.actions(list)
     args = {
       type = "object",
       properties = {
-        ratio = { type = "number", description = "The part of the window width that the rail gets. The default is 0.2." },
+        ratio = { type = "number", description = "The part of the window width that the rail gets. Without it: the rail width of the tuios config." },
+        columns = { type = "number", description = "With have: set the rail that is there to this many columns." },
+        have = { type = "number", description = "With columns: the columns the rail has now." },
       },
     },
     run = rail_view,

@@ -667,6 +667,10 @@ func (m *OS) SidebarSetCollapsed(collapsed bool) {
 // which machine when there is more than one, the same way the dock's control
 // and the palette entry do, so the three agree about what the verb means.
 func (m *OS) SidebarNewSessionHere() {
+	if m.railHost != nil {
+		m.railHostNewSession(false)
+		return
+	}
 	m.OpenNewSessionPicker()
 }
 
@@ -698,6 +702,10 @@ func (m *OS) SidebarNewSession() {
 // picks a machine for, and the picker is opened for them once the switch has
 // landed; see SessionCreatedMsg.
 func (m *OS) SidebarNewGlobalSession() {
+	if m.railHost != nil {
+		m.railHostNewSession(true)
+		return
+	}
 	if !m.SidebarCanCreateSession() {
 		m.ShowNotification("Sessions need the daemon", "info", m.Settings.NotificationDuration)
 		return
@@ -726,6 +734,14 @@ func (m *OS) SidebarNewGlobalSession() {
 // moving to this control does. The guard is here anyway, because a control that
 // silently acts on the wrong session is worse than one that says it cannot.
 func (m *OS) SidebarNewWindow(sessionID string) {
+	if m.railHost != nil {
+		target := sessionID
+		if target == "" {
+			target = m.railViewSession
+		}
+		m.queueSidebarCmd(m.railHostRun(func(h RailHost) error { return h.NewPane(target) }))
+		return
+	}
 	if sessionID != "" && sessionID != m.sidebarCurrentSessionID() {
 		m.ShowNotification("Attach to that session first", "info", m.Settings.NotificationDuration)
 		return

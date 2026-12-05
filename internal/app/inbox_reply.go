@@ -258,6 +258,9 @@ func (m *OS) restoreInboxDraft(sessionID, windowID string, comp *composer.Model)
 // Inbox opens under it on the pane's item, when it has one, and closes again
 // when the reply is sent or cancelled.
 func (m *OS) SidebarAgentReply(sessionID, windowID string) (tea.Cmd, bool) {
+	if m.railHost != nil {
+		return m.railHostRun(func(h RailHost) error { return h.Answer(sessionID, windowID) }), true
+	}
 	state, _, label, ok := m.railPane(sessionID, windowID)
 	if !ok {
 		m.ShowNotification("That pane is on another machine. Attach there to reply", "warning", m.Settings.NotificationDuration)

@@ -1398,6 +1398,10 @@ type OS struct {
 	sidebarDrawingWidth     int
 	railStandalone          *railStandaloneFrame
 	railViewSession         string
+	railHost                RailHost
+	railFilesDir            string
+	railFilesPin            string
+	railNote                string
 	sidebarDrawingEdge      sidebarEdge
 	railCustomSecond        railCustomState
 	sidebarTitles           map[string]railTitleEntry
