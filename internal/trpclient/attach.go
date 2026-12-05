@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"maps"
 	"math/rand/v2"
 	"net"
 	"sync"
@@ -112,10 +113,7 @@ func (b *bridge) connected(conn transport.Conn) {
 		return
 	}
 	b.conn = conn
-	lanes := make(map[string]*inputLane, len(b.inputs))
-	for name, lane := range b.inputs {
-		lanes[name] = lane
-	}
+	lanes := maps.Clone(b.inputs)
 	b.mu.Unlock()
 	go b.runAttach(conn)
 	for name, lane := range lanes {

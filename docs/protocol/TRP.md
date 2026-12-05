@@ -217,8 +217,15 @@ the receiver MUST get it in 10 seconds.
 | graphics | 5 | server | server to client | `transfer` holds the image id |
 | transfer | 6 | either | both | `transfer` |
 | forward | 7 | either | both | `transfer` holds the forward id |
+| attach | 8 | client | both | `transfer` holds the attach id |
+| daemon | 9 | client | both | none |
 
 Graphics, transfer and forward streams are the bulk lane (section 10).
+
+A daemon stream carries the bytes of one connection to the daemon's local
+socket, both ways, after its StreamOpen. An app speaks the verb protocol of
+that socket on it. A daemon stream ends with its connection and does not
+resume.
 
 ### 4.2. The control stream
 

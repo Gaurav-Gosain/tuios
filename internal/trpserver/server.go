@@ -244,6 +244,8 @@ func (s *Server) acceptStreams(lc *linkConn, cs *clientSession) {
 			go cs.serveInput(lc, open.Transfer, open.Pane, st)
 		case frame.FamilyTransfer:
 			go cs.receiveFile(lc, open.Transfer, st)
+		case frame.FamilyDaemon:
+			go cs.serveDaemon(lc, st)
 		default:
 			refuse(st, session.CodeNotAllowed, "the server does not take a stream of family "+frame.Family(open.Family).String()+" from a client")
 		}

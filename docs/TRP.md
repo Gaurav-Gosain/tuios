@@ -117,6 +117,13 @@ only to keys that you would give an SSH login.
 token works only with the key that got it, and only after the client proves
 that key again.
 
+## Apps
+
+An app reaches the daemon over TRP through `internal/trpclient`. Its
+`Client` is a `daemonclient.Transport`. Each `Open` opens a daemon stream: a
+new connection to the daemon's socket on the server. The app lists, follows
+events, streams panes and answers for the person as on the local socket.
+
 ## Limits
 
 - The host links, the rail and the host menus of tuios still use SSH.

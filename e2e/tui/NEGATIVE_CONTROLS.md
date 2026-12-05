@@ -21681,10 +21681,15 @@ Run on 2026-12-05 on Linux:
 | --- | --- | --- | --- |
 | `fixedHostKey` in `internal/dial/sshlink.go` accepts any key | `TestAppTransportOverSSH` | `a link pinned to another host key connected` | caught |
 | `SSHLink.Open` sends `Human: false` in the stream open | `TestAppTransportOverSSH` | `attach the person's presence: ... attach-presence is refused` | caught |
+| `acceptStreams` in `internal/trpserver/server.go` drops the `FamilyDaemon` case | `TestAppTransportOverTRP` | `the transport lists the session` | caught |
 
-The artifact is `app-transport.txt` under `TUIOS_E2E_FRAMES`. Repeat from
-`e2e/tui`:
-`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestAppTransportOverSSH$' -v .`.
+`TestAppTransportOverTRP` (`app_transport_trp_test.go`) drives the same
+`daemonclient.Remote` over `trpclient.Client` against a real `tuios server
+--listen`. It streams a pane and attaches the presence on daemon streams.
+
+The artifacts are `app-transport.txt` and `app-transport-trp.txt` under
+`TUIOS_E2E_FRAMES`. Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestAppTransportOver(SSH|TRP)$' -v .`.
 
 ## TestHeadlessFileActions and TestDaemonFileActionsRunWithATUIAttached
 
