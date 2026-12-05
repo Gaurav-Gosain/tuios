@@ -21686,3 +21686,20 @@ Run on 2026-12-05 on macOS (arm64), real backend, over main at 6e8a72383.
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^(TestHeadlessFileActions|TestDaemonFileActionsRunWithATUIAttached)$' .
 ```
+## The apps' model answers an approval (internal/appui)
+
+`TestAppModelAnswersAnApprovalOverSSH` (`app_model_test.go`) drives
+`appui.Model` over the same SSH link as the phone. An agent's hook holds a
+risky approval. The model's Inbox shows it in the decision card, the model
+allows it as the person, the hook gets allow, and the Inbox empties.
+
+Run on 2026-12-05 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `ReplyApproval` in `internal/daemonclient/agents.go` sends no `risk_ack` | `TestAppModelAnswersAnApprovalOverSSH` | `answer the approval: ... (risk_unacknowledged)` | caught |
+| `Answerable` in `internal/appui/inbox.go` returns false | `TestAppModelAnswersAnApprovalOverSSH` | `the decision card holds the approval` | caught |
+
+The artifact is `app-model.txt` under `TUIOS_E2E_FRAMES`. Repeat from
+`e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestAppModelAnswersAnApprovalOverSSH$' -v .`.

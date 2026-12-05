@@ -294,18 +294,6 @@ type SessionRow struct {
 	LastActive int64  `json:"last_active"`
 }
 
-// AgentRow is one agent pane as list-agents gives it.
-type AgentRow struct {
-	Window   string `json:"window_id"`
-	Session  string `json:"session"`
-	Name     string `json:"name"`
-	Harness  string `json:"harness_id"`
-	State    string `json:"state"`
-	Message  string `json:"message"`
-	NeedsYou bool   `json:"needs_you"`
-	Unread   int    `json:"unread"`
-}
-
 // Sessions lists the daemon's sessions.
 func (r *Remote) Sessions() ([]SessionRow, error) {
 	var out struct {
@@ -322,15 +310,6 @@ func (r *Remote) Windows(sess string) ([]WindowRow, error) {
 	}
 	err := r.Call("list-windows", map[string]any{"session": sess}, &out)
 	return out.Windows, err
-}
-
-// Agents lists the agent panes of every session.
-func (r *Remote) Agents() ([]AgentRow, error) {
-	var out struct {
-		Agents []AgentRow `json:"agents"`
-	}
-	err := r.Call("list-agents", map[string]any{"all": true}, &out)
-	return out.Agents, err
 }
 
 // Attention lists the open Inbox items.
