@@ -59,6 +59,13 @@ func getKeybindPaletteItems(m *OS) []CommandPaletteItem {
 			e.keys = append(e.keys, b.Press)
 		}
 	}
+	for _, spec := range config.VisibleActions() {
+		if byAction[spec.Name] != nil {
+			continue
+		}
+		byAction[spec.Name] = &entry{action: spec.Name, desc: spec.Desc, unbound: true, runs: spec.Run == config.RunDispatch}
+		order = append(order, spec.Name)
+	}
 	sort.Strings(order)
 
 	items := make([]CommandPaletteItem, 0, len(order))
@@ -73,6 +80,7 @@ func getKeybindPaletteItems(m *OS) []CommandPaletteItem {
 			Name:     e.desc + "  " + action,
 			Shortcut: shortcut,
 			Bind:     action,
+			Also:     strings.Join(config.ActionAliases(action), " "),
 			Category: PaletteCategoryKeybind,
 			Keybind:  true,
 			Action: func(m *OS) (*OS, tea.Cmd) {
