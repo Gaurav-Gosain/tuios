@@ -52,6 +52,9 @@ func RunsHeadless(name string) bool {
 func (d *Daemon) runsAction(sess *Session, command string, args []string) bool {
 	switch command {
 	case string(tape.CommandTypeAction):
+		if len(args) > 1 && IsFileAction(args[0]) {
+			return true
+		}
 		if len(args) != 1 {
 			return false
 		}

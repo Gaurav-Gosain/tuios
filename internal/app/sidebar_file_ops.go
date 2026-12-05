@@ -1,18 +1,16 @@
 package app
 
 import (
-	"bytes"
 	"fmt"
-	"io"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"time"
-	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/fileops"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/textedit"
 )
@@ -287,31 +285,15 @@ func (m *OS) SidebarFileEdit() tea.Cmd {
 
 func inspectEditTarget(path, editor string) fileEditMsg {
 	msg := fileEditMsg{Path: path}
-	info, err := os.Stat(path)
-	if err != nil {
-		return msg.refuse("tuios could not read that file.", err)
+	isDir, note, err := fileops.CheckEditable(path)
+	if note != "" {
+		return msg.refuse(note, err)
 	}
-	if info.IsDir() {
+	if isDir {
 		msg.IsDir = true
 		return msg
 	}
-	if !info.Mode().IsRegular() {
-		return msg.refuse("tuios can edit only text files.", nil)
-	}
-	file, err := os.Open(path)
-	if err != nil {
-		return msg.refuse("tuios could not read that file.", err)
-	}
-	defer file.Close()
-	var sample [512]byte
-	n, err := file.Read(sample[:])
-	if err != nil && err != io.EOF {
-		return msg.refuse("tuios could not read that file.", err)
-	}
-	if n > 0 && !looksLikeText(sample[:n]) {
-		return msg.refuse("tuios can not edit that file. It is not a text file.", nil)
-	}
-	msg.Argv, err = editorArgv(editor)
+	msg.Argv, err = fileops.EditorArgv(editor)
 	if err != nil {
 		return msg.refuse(editorCommandNote, err)
 	}
@@ -335,22 +317,10 @@ func remoteEditTarget(path, editor string, isDir, otherHost bool) fileEditMsg {
 		return msg.refuse("tuios can not edit files on another machine.", nil)
 	}
 	var err error
-	if msg.Argv, err = editorArgv(editor); err != nil {
+	if msg.Argv, err = fileops.EditorArgv(editor); err != nil {
 		return msg.refuse(editorCommandNote, err)
 	}
 	return msg
-}
-
-func looksLikeText(sample []byte) bool {
-	if bytes.IndexByte(sample, 0) >= 0 {
-		return false
-	}
-	for cut := 0; cut < utf8.UTFMax && cut < len(sample); cut++ {
-		if utf8.Valid(sample[:len(sample)-cut]) {
-			return true
-		}
-	}
-	return false
 }
 
 func remoteEditIntentNote(host, name string, argv []string) string {
@@ -377,7 +347,7 @@ func (m *OS) handleFileEdit(msg fileEditMsg) tea.Cmd {
 	}
 	remoteHost := m.AttachedHost
 	before := len(m.Windows)
-	m.AddWindowIn(filepath.Dir(msg.Path), filepath.Base(msg.Path), editorFileCommand(msg.Argv, msg.Path, msg.Line)...)
+	m.AddWindowIn(filepath.Dir(msg.Path), filepath.Base(msg.Path), fileops.EditorCommand(msg.Argv, msg.Path, msg.Line)...)
 	if !m.daemonWindowIntent && len(m.Windows) == before {
 		m.ShowNotification("tuios could not start the editor.", "error", m.Settings.NotificationDuration)
 		return nil
@@ -410,7 +380,7 @@ func (m *OS) captureFileClipboard(move bool) {
 		m.ShowNotification("Put the cursor on a file first.", "info", m.Settings.NotificationDuration)
 		return
 	}
-	m.fileClip = fileClipboard{Paths: []string{path}, Move: move}
+	m.fileClip = fileops.Clipboard{Paths: []string{path}, Move: move}
 	verb := "Copied"
 	if move {
 		verb = "Cut"
@@ -421,7 +391,7 @@ func (m *OS) captureFileClipboard(move bool) {
 // SidebarFilePaste puts the clipboard into the listed folder.
 //
 // It raises no confirmation, and that is a decision rather than an omission.
-// pastePaths never overwrites: a name already taken gets the first free
+// fileops.Paste never overwrites: a name already taken gets the first free
 // "name (N).ext" instead, so there is no destructive branch in a paste for a
 // dialog to gate. The notification says how many were renamed, because a file
 // that arrived under a different name is a fact the user has to be told.
@@ -440,10 +410,10 @@ func (m *OS) SidebarFilePaste() tea.Cmd {
 	dir, clip := m.fileActionDir(), m.fileClip
 	m.filePrompt.Busy = true
 	if clip.Move {
-		m.fileClip = fileClipboard{}
+		m.fileClip = fileops.Clipboard{}
 	}
 	return func() tea.Msg {
-		done, renamed, err := pastePaths(dir, clip)
+		done, renamed, err := fileops.Paste(dir, clip)
 		verb := "Copied"
 		if clip.Move {
 			verb = "Moved"
@@ -456,7 +426,7 @@ func (m *OS) SidebarFilePaste() tea.Cmd {
 			}
 		}
 		if err != nil {
-			msg.Err = fileOpError(err)
+			msg.Err = fileops.Explain(err)
 		}
 		return msg
 	}
@@ -519,44 +489,37 @@ func (m *OS) FilePromptSubmit() tea.Cmd {
 	case filePromptConfirm:
 		return m.FileConfirmActivate(p.List.Cursor)
 	case filePromptCreate:
-		if _, err := relativeUnder(trimTrailingSeparators(p.Input.String())); err != nil {
-			m.filePrompt.Err = fileOpError(err)
+		if _, err := fileops.RelativeUnder(fileops.TrimTrailingSeparators(p.Input.String())); err != nil {
+			m.filePrompt.Err = fileops.Explain(err)
 			return nil
 		}
 		dir, raw := p.Dir, p.Input.String()
 		m.closeFilePrompt()
 		m.filePrompt.Busy = true
 		return func() tea.Msg {
-			what, err := createPath(dir, raw)
+			what, err := fileops.Create(dir, raw)
 			if err != nil {
-				return fileOpMsg{Err: fileOpError(err)}
+				return fileOpMsg{Err: fileops.Explain(err)}
 			}
 			return fileOpMsg{OK: what + "."}
 		}
 	case filePromptRename:
-		if _, err := relativeUnder(p.Input.String()); err != nil {
-			m.filePrompt.Err = fileOpError(err)
+		if _, err := fileops.RelativeUnder(p.Input.String()); err != nil {
+			m.filePrompt.Err = fileops.Explain(err)
 			return nil
 		}
 		dir, old, next := p.Dir, p.Target, p.Input.String()
 		m.closeFilePrompt()
 		m.filePrompt.Busy = true
 		return func() tea.Msg {
-			what, err := renameEntry(dir, old, next)
+			what, err := fileops.Rename(dir, old, next)
 			if err != nil {
-				return fileOpMsg{Err: fileOpError(err)}
+				return fileOpMsg{Err: fileops.Explain(err)}
 			}
 			return fileOpMsg{OK: what + "."}
 		}
 	}
 	return nil
-}
-
-func trimTrailingSeparators(s string) string {
-	for len(s) > 0 && (s[len(s)-1] == '/' || s[len(s)-1] == os.PathSeparator) {
-		s = s[:len(s)-1]
-	}
-	return s
 }
 
 // FileConfirmActivate answers the confirmation.
@@ -576,25 +539,25 @@ func (m *OS) FileConfirmActivate(idx int) tea.Cmd {
 	m.filePrompt.Busy = true
 	if trash {
 		return func() tea.Msg {
-			done, err := trashPaths(paths, time.Now())
+			done, err := fileops.Trash(paths, time.Now())
 			msg := fileOpMsg{}
 			if done > 0 {
 				msg.OK = "Moved " + countOf(done, "file") + " to the trash."
 			}
 			if err != nil {
-				msg.Err = trashError(err)
+				msg.Err = fileops.ExplainTrash(err)
 			}
 			return msg
 		}
 	}
 	return func() tea.Msg {
-		done, err := deletePaths(paths)
+		done, err := fileops.Delete(paths)
 		msg := fileOpMsg{}
 		if done > 0 {
 			msg.OK = "Deleted " + countOf(done, "file") + "."
 		}
 		if err != nil {
-			msg.Err = fileOpError(err)
+			msg.Err = fileops.Explain(err)
 		}
 		return msg
 	}

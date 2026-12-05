@@ -7,16 +7,16 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
-	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	uv "github.com/charmbracelet/ultraviolet"
 	"tuios.dev/vt"
+
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/fileops"
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
 const scrollbackCaptureTimeout = 30 * time.Second
@@ -74,7 +74,7 @@ func (m *OS) EditScrollbackInEditor() tea.Cmd {
 		m.ShowNotification("No pane is open. Open a pane to edit its scrollback.", "warning", m.Settings.NotificationDuration)
 		return nil
 	}
-	argv, err := editorArgv(m.Settings.SidebarEditor)
+	argv, err := fileops.EditorArgv(m.Settings.SidebarEditor)
 	if err != nil {
 		m.LogError("Could not read the editor command: %v", err)
 		m.ShowNotification(editorCommandNote, "warning", m.Settings.NotificationDuration)
@@ -141,7 +141,7 @@ func (m *OS) openScrollbackEditor(msg scrollbackFileMsg) tea.Cmd {
 		m.ShowNotification("tuios cannot write the scrollback to a file: "+msg.err.Error(), "error", m.Settings.NotificationDuration)
 		return nil
 	}
-	argv := editorFileCommand(msg.argv, msg.path, msg.line)
+	argv := fileops.EditorCommand(msg.argv, msg.path, msg.line)
 	c := m.editorCommand(exec.Command(argv[0], argv[1:]...)) //nolint:gosec // the person's own editor
 	dir := msg.dir
 	return tea.Sequence(m.releaseHostPixelMouse(), m.execProcess(c, func(err error) tea.Msg {
@@ -169,44 +169,6 @@ func (m *OS) removeScrollbackEditorFile() {
 		_ = os.RemoveAll(m.scrollbackEditorDir)
 		m.scrollbackEditorDir = ""
 	}
-}
-
-func editorFileCommand(argv []string, path string, line int) []string {
-	cmd := make([]string, 1, len(argv)+2)
-	cmd[0] = argv[0]
-	n := strconv.Itoa(max(line, 1))
-	sub := strings.NewReplacer("{file}", path, "{line}", n)
-	named, hasFile := false, false
-	for _, a := range argv[1:] {
-		if strings.Contains(a, "{file}") || strings.Contains(a, "{line}") {
-			named = true
-			hasFile = hasFile || strings.Contains(a, "{file}")
-		}
-	}
-	if !named {
-		return append(append(cmd, argv[1:]...), editorLineArgs(argv[0], path, line)...)
-	}
-	for _, a := range argv[1:] {
-		cmd = append(cmd, sub.Replace(a))
-	}
-	if !hasFile {
-		cmd = append(cmd, path)
-	}
-	return cmd
-}
-
-func editorLineArgs(editor, path string, line int) []string {
-	if line <= 0 {
-		return []string{path}
-	}
-	n := strconv.Itoa(line)
-	switch strings.TrimSuffix(filepath.Base(editor), ".exe") {
-	case "vi", "vim", "nvim", "view", "nano", "emacs", "emacsclient", "kak":
-		return []string{"+" + n, path}
-	case "hx", "helix":
-		return []string{path + ":" + n}
-	}
-	return []string{path}
 }
 
 type scrollbackCaptureRequest struct {

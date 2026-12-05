@@ -10,6 +10,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/Gaurav-Gosain/tuios/internal/fileops"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
@@ -236,7 +238,7 @@ func (m *OS) filesLocalPaste(srcDir string, names []string, dstDir string, move 
 		done := 0
 		for _, name := range names {
 			src := filepath.Join(srcDir, name)
-			dst, err := pasteOne(dstDir, src, move, &renamed)
+			dst, err := fileops.PasteOne(dstDir, src, move, &renamed)
 			if err != nil {
 				if firstErr == nil {
 					firstErr = err
@@ -257,7 +259,7 @@ func (m *OS) filesLocalPaste(srcDir string, names []string, dstDir string, move 
 			msg.note = verb + " " + countOf(done, "item") + "."
 		}
 		if firstErr != nil {
-			msg.warn = "tuios could not paste everything: " + fileOpError(firstErr)
+			msg.warn = "tuios could not paste everything: " + fileops.Explain(firstErr)
 		}
 		return msg
 	}
@@ -362,9 +364,9 @@ func (m *OS) filesSubmitChange(p filesPrompt, text string) tea.Cmd {
 		}
 		if m.filesLocal(s) {
 			return func() tea.Msg {
-				said, err := renameEntry(dir, old, text)
+				said, err := fileops.Rename(dir, old, text)
 				if err != nil {
-					return filesOpMsg{warn: "tuios could not rename " + old + ": " + fileOpError(err)}
+					return filesOpMsg{warn: "tuios could not rename " + old + ": " + fileops.Explain(err)}
 				}
 				from, to := filepath.Join(dir, old), filepath.Join(dir, filepath.Clean(text))
 				return filesOpMsg{note: said + ".", dirs: []string{dir},
@@ -380,9 +382,9 @@ func (m *OS) filesSubmitChange(p filesPrompt, text string) tea.Cmd {
 		folder := strings.HasSuffix(text, "/")
 		if m.filesLocal(s) {
 			return func() tea.Msg {
-				said, err := createPath(dir, text)
+				said, err := fileops.Create(dir, text)
 				if err != nil {
-					return filesOpMsg{warn: "tuios could not make " + text + ": " + fileOpError(err)}
+					return filesOpMsg{warn: "tuios could not make " + text + ": " + fileops.Explain(err)}
 				}
 				msg := filesOpMsg{note: said + ".", dirs: []string{dir}}
 				if folder {
@@ -469,7 +471,7 @@ func (m *OS) FilesTrash() tea.Cmd {
 			msg.note = "Moved " + countOf(len(got), "item") + " to the trash. u brings them back."
 		}
 		if err != nil {
-			msg.warn = "tuios could not trash everything: " + trashError(err)
+			msg.warn = "tuios could not trash everything: " + fileops.ExplainTrash(err)
 		}
 		return msg
 	}
@@ -509,7 +511,7 @@ func undoFilesChange(u filesUndo) filesOpMsg {
 		case "rename", "move":
 			err = os.Rename(p[1], p[0])
 			if errors.Is(err, syscall.EXDEV) {
-				if err = copyTree(p[1], p[0]); err == nil {
+				if err = fileops.CopyTree(p[1], p[0]); err == nil {
 					err = os.RemoveAll(p[1])
 				}
 			}
@@ -525,7 +527,7 @@ func undoFilesChange(u filesUndo) filesOpMsg {
 			}
 		}
 		if err != nil {
-			msg.warn = "tuios could not undo it: " + fileOpError(err)
+			msg.warn = "tuios could not undo it: " + fileops.Explain(err)
 		}
 	}
 	if msg.warn == "" {

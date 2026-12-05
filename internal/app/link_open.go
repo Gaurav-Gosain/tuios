@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/anmitsu/go-shlex"
 
+	"github.com/Gaurav-Gosain/tuios/internal/fileops"
 	"github.com/Gaurav-Gosain/tuios/internal/hints"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
@@ -228,36 +228,15 @@ func (m *OS) openLocalPath(path string, line int, rawURL string) tea.Cmd {
 }
 
 func (m *OS) openInEditor(path string, line int) tea.Cmd {
-	argv, err := editorArgv(m.Settings.SidebarEditor)
+	argv, err := fileops.EditorArgv(m.Settings.SidebarEditor)
 	if err != nil {
 		m.LogError("Could not read the editor command: %v", err)
 		m.ShowNotification(editorCommandNote, "warning", m.Settings.NotificationDuration)
 		return nil
 	}
-	m.AddWindow(filepath.Base(path), editorFileCommand(argv, path, line)...)
+	m.AddWindow(filepath.Base(path), fileops.EditorCommand(argv, path, line)...)
 	m.ShowNotification("Opened the file in a new pane.", "success", m.Settings.NotificationDuration)
 	return nil
 }
 
 const editorCommandNote = "tuios can not read the File editor command. Change it in the sidebar settings."
-
-func editorArgv(setting string) ([]string, error) {
-	editor := strings.TrimSpace(setting)
-	if editor == "" {
-		editor = linkEditor()
-	}
-	argv, err := shlex.Split(editor, true)
-	if err == nil && len(argv) == 0 {
-		err = errors.New("the editor command is empty")
-	}
-	return argv, err
-}
-
-func linkEditor() string {
-	for _, key := range []string{"EDITOR", "VISUAL"} {
-		if v := strings.TrimSpace(os.Getenv(key)); v != "" {
-			return v
-		}
-	}
-	return "vi"
-}

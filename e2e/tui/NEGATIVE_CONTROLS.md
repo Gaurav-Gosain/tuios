@@ -21667,3 +21667,22 @@ Run on 2026-12-05 on Linux:
 The artifact is `app-transport.txt` under `TUIOS_E2E_FRAMES`. Repeat from
 `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestAppTransportOverSSH$' -v .`.
+
+## TestHeadlessFileActions and TestDaemonFileActionsRunWithATUIAttached
+
+run-command runs the files section's actions on the paths given after the
+action name, with no TUI attached and with one attached
+(`internal/session/headless_files.go`, through `internal/fileops`). Every step
+is read back from the disk.
+
+Run on 2026-12-05 on macOS (arm64), real backend, over main at 6e8a72383.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| No daemon handler | the `runFileAction` call cut from the Action case | "file_create still needs a client" | **caught** |
+| The command goes to a TUI | the file branch cut from `runsAction` | "run-command file_create: exit status 1" | **caught** |
+| file_delete deletes for good | `file_delete` calls the permanent delete | "file_delete answered ... deleted:1 ..., want trashed 1" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^(TestHeadlessFileActions|TestDaemonFileActionsRunWithATUIAttached)$' .
+```

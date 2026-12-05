@@ -14,6 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/debuglog"
 	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/fileops"
 
 	"log"
 	"maps"
@@ -1315,6 +1316,8 @@ func (p *PTY) takeAgentProgress() (vt.ProgressState, bool) {
 type Session struct {
 	preselect      atomic.Int32
 	layoutCycle    atomic.Int32
+	fileClipMu     sync.Mutex
+	fileClip       fileops.Clipboard
 	startDirs      sync.Map
 	agentDirsMu    sync.Mutex
 	agentDirs      map[string]map[string]string

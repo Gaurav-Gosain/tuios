@@ -43,7 +43,7 @@ func resolveCommandName(name string, args []string) (string, []string, bool) {
 			return query, args, true
 		}
 	}
-	if tape.IsActionName(name) && (len(args) == 0 || strings.HasPrefix(name, config.UserActionPrefix)) {
+	if tape.IsActionName(name) && (len(args) == 0 || strings.HasPrefix(name, config.UserActionPrefix) || IsFileAction(name)) {
 		return string(tape.CommandTypeAction), append([]string{name}, args...), true
 	}
 	return "", nil, false

@@ -10,6 +10,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/fileops"
 )
 
 // TestTrashOnAnotherDiskNamesTheWayRound is the cross-filesystem gap, and it is
@@ -32,14 +34,14 @@ func TestTrashOnAnotherDiskNamesTheWayRound(t *testing.T) {
 
 	path := filepath.Join(other, "elsewhere.txt")
 	mustWrite(t, path, "body")
-	done, err := trashPaths([]string{path}, time.Now())
+	done, err := fileops.Trash([]string{path}, time.Now())
 	if done != 0 || err == nil {
 		t.Fatalf("trashing across filesystems returned %d, %v; it cannot work", done, err)
 	}
 	if !errors.Is(err, syscall.EXDEV) {
 		t.Fatalf("the error was %v, want EXDEV", err)
 	}
-	got := trashError(err)
+	got := fileops.ExplainTrash(err)
 	if !strings.Contains(got, "another disk") || !strings.Contains(got, "permanent delete") {
 		t.Errorf("the message is %q; it must name the disk and the way round it", got)
 	}

@@ -2175,6 +2175,30 @@ next or the previous layout that `layout-template` lists, and answer its
 `name`. `session.RunsHeadless` names every keymap action the daemon runs for
 a client with no keymap of its own.
 
+The files section's actions take their paths after the action name, as in
+`run-command file_rename ~/notes/a.txt b.txt`, or `args` in the JSON verb. The
+daemon runs them with or without a TUI attached, through the same code the TUI's
+files sidebar uses on the row under its cursor. A path is absolute or starts
+with `~`. A linked machine is refused: it uses the file verbs, which check what
+the link may change.
+
+| Action | Arguments | Answer |
+| --- | --- | --- |
+| `file_create` | a folder and a name; a name that ends in `/` makes a folder | `path` |
+| `file_rename` | a path and its new name | `from`, `to` |
+| `file_delete` | one or more paths; they go to the trash, or are deleted for good when `appearance.sidebar.file_delete` is `permanent` | `trashed` or `deleted` |
+| `file_delete_forever` | one or more paths | `deleted` |
+| `file_copy`, `file_cut` | one or more paths, kept for the session's next `file_paste` | `paths`, `move` |
+| `file_paste` | the folder to paste into; a name in use gets a free `name (N)` | `done`, `renamed` |
+| `file_edit` | a text file, opened in a new pane with `appearance.sidebar.editor` | `window_id` |
+
+The other files actions act on what a client shows, so a client runs them with
+the verbs it already has: `file_open` with `file-list` or `file-stat`,
+`file_copy_path` with `file-stat` and its own clipboard, `file_quick_look`
+with `file-preview`, `file_search` with `file-walk`, `file_send` with
+`transfer-start`, `file_insert_path` with `send-text`, and
+`file_open_system` with the opener of the machine the client runs on.
+
 The scrolling layout's columns (`workspace_scroll_columns`) travel as their own
 op, MsgScrollColumns, one workspace's columns whole, for a client whose hello
 sets `scroll_column_ops` and a daemon whose welcome does. Such a client's

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/fileops"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
@@ -113,7 +114,7 @@ func TestEveryFileActionRefusesASpoofedFolder(t *testing.T) {
 		{"copy", func(m *OS) { m.SidebarFileCopy() }},
 		{"cut", func(m *OS) { m.SidebarFileCut() }},
 		{"paste", func(m *OS) {
-			m.fileClip = fileClipboard{Paths: []string{bait}}
+			m.fileClip = fileops.Clipboard{Paths: []string{bait}}
 			if cmd := m.SidebarFilePaste(); cmd != nil {
 				t.Error("paste answered with a command, so it was going to run")
 			}

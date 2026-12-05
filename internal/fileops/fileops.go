@@ -1,4 +1,8 @@
-package app
+// Package fileops holds the file operations of the files section: make, rename,
+// delete, copy and move a file, and open one in an editor. The TUI's files
+// sidebar and the daemon's headless file actions both call it, so a file action
+// does the same thing whichever client asks for it.
+package fileops
 
 import (
 	"errors"
@@ -13,13 +17,13 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
 
-func createPath(cwd, raw string) (string, error) {
+func Create(cwd, raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return "", errors.New("empty path")
 	}
 	isDir := strings.HasSuffix(raw, "/") || strings.HasSuffix(raw, string(os.PathSeparator))
-	clean, err := relativeUnder(strings.TrimRightFunc(raw, isPathSeparator))
+	clean, err := RelativeUnder(strings.TrimRightFunc(raw, isPathSeparator))
 	if err != nil {
 		return "", err
 	}
@@ -48,7 +52,7 @@ func createPath(cwd, raw string) (string, error) {
 	return "New file " + clean, nil
 }
 
-func renameEntry(cwd, oldName, newName string) (string, error) {
+func Rename(cwd, oldName, newName string) (string, error) {
 	newName = strings.TrimSpace(newName)
 	if newName == "" {
 		return "", errors.New("new name is empty")
@@ -56,7 +60,7 @@ func renameEntry(cwd, oldName, newName string) (string, error) {
 	if newName == oldName {
 		return "", errors.New("name unchanged")
 	}
-	clean, err := relativeUnder(newName)
+	clean, err := RelativeUnder(newName)
 	if err != nil {
 		return "", err
 	}
@@ -81,7 +85,7 @@ func renameEntry(cwd, oldName, newName string) (string, error) {
 	return "Renamed " + oldName + " to " + clean, nil
 }
 
-func relativeUnder(raw string) (string, error) {
+func RelativeUnder(raw string) (string, error) {
 	if raw == "" {
 		return "", errors.New("empty path")
 	}
@@ -98,7 +102,7 @@ func relativeUnder(raw string) (string, error) {
 	return clean, nil
 }
 
-func deletePaths(paths []string) (int, error) {
+func Delete(paths []string) (int, error) {
 	ok := 0
 	var firstErr error
 	for _, p := range paths {
@@ -113,7 +117,7 @@ func deletePaths(paths []string) (int, error) {
 	return ok, firstErr
 }
 
-func copyTree(src, dst string) error {
+func CopyTree(src, dst string) error {
 	info, err := os.Lstat(src)
 	if err != nil {
 		return err
@@ -134,7 +138,7 @@ func copyTree(src, dst string) error {
 			return err
 		}
 		for _, e := range entries {
-			if err := copyTree(filepath.Join(src, e.Name()), filepath.Join(dst, e.Name())); err != nil {
+			if err := CopyTree(filepath.Join(src, e.Name()), filepath.Join(dst, e.Name())); err != nil {
 				return err
 			}
 		}
@@ -157,20 +161,20 @@ func copyTree(src, dst string) error {
 	}
 }
 
-type fileClipboard struct {
+type Clipboard struct {
 	Paths []string
 	Move  bool
 }
 
-func (c fileClipboard) Empty() bool { return len(c.Paths) == 0 }
+func (c Clipboard) Empty() bool { return len(c.Paths) == 0 }
 
-func pastePaths(cwd string, clip fileClipboard) (done, renamed int, err error) {
+func Paste(cwd string, clip Clipboard) (done, renamed int, err error) {
 	if clip.Empty() {
 		return 0, 0, errors.New("clipboard is empty")
 	}
 	var firstErr error
 	for _, src := range clip.Paths {
-		if _, perr := pasteOne(cwd, src, clip.Move, &renamed); perr != nil {
+		if _, perr := PasteOne(cwd, src, clip.Move, &renamed); perr != nil {
 			if firstErr == nil {
 				firstErr = perr
 			}
@@ -181,7 +185,9 @@ func pastePaths(cwd string, clip fileClipboard) (done, renamed int, err error) {
 	return done, renamed, firstErr
 }
 
-func pasteOne(cwd, src string, move bool, renamed *int) (string, error) {
+// PasteOne copies or moves src into the folder cwd under a free name, and
+// counts a renamed copy in renamed. It answers where the copy landed.
+func PasteOne(cwd, src string, move bool, renamed *int) (string, error) {
 	if withinTree(src, cwd) {
 		return "", errfmt.Errorf("%s: cannot paste a folder into itself", filepath.Base(src))
 	}
@@ -195,14 +201,14 @@ func pasteOne(cwd, src string, move bool, renamed *int) (string, error) {
 		dst = unique
 	}
 	if !move {
-		return dst, copyTree(src, dst)
+		return dst, CopyTree(src, dst)
 	}
 	if err := os.Rename(src, dst); err == nil {
 		return dst, nil
 	} else if !errors.Is(err, syscall.EXDEV) {
 		return "", err
 	}
-	if err := copyTree(src, dst); err != nil {
+	if err := CopyTree(src, dst); err != nil {
 		return "", err
 	}
 	return dst, os.RemoveAll(src)
@@ -238,7 +244,7 @@ func uniqueLocalDst(dst string) (string, error) {
 	return "", errfmt.Errorf("%s: 1000 renames exhausted", dst)
 }
 
-func fileOpError(err error) string {
+func Explain(err error) string {
 	if err == nil {
 		return ""
 	}
@@ -297,4 +303,12 @@ func capitalizeFirst(s string) string {
 
 func isPathSeparator(r rune) bool {
 	return r == '/' || r == os.PathSeparator
+}
+
+// TrimTrailingSeparators drops the path separators at the end of s.
+func TrimTrailingSeparators(s string) string {
+	for len(s) > 0 && (s[len(s)-1] == '/' || s[len(s)-1] == os.PathSeparator) {
+		s = s[:len(s)-1]
+	}
+	return s
 }

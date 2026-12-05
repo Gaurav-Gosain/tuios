@@ -154,6 +154,9 @@ func (d *Daemon) executeDaemonCommandEnv(sess *Session, commandType string, args
 		return windowStateToData(state, idx), nil
 
 	case "Action":
+		if len(args) > 0 && IsFileAction(args[0]) {
+			return d.runFileAction(sess, args[0], args[1:], base, onExit)
+		}
 		if len(args) != 1 {
 			return nil, errNeedsClient{verb: commandType}
 		}

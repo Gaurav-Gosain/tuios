@@ -979,3 +979,30 @@ func TestDaemonMarkAndJoinWithATUIAttached(t *testing.T) {
 	alive(t, a, "after the keys")
 	alive(t, b, "after the keys")
 }
+
+// TestDaemonFileActionsRunWithATUIAttached: with TUI clients attached,
+// run-command file_create with a folder and a name runs in the daemon, not in
+// a TUI, which would act on the row under its own cursor.
+//
+// How this could pass wrongly, written down first:
+//   - The command could go to a TUI, which opens its create prompt and makes
+//     nothing. The answer must say routed false, and the file must be on disk.
+func TestDaemonFileActionsRunWithATUIAttached(t *testing.T) {
+	const name = "da-files"
+	base, a, b := daSession(t, name, 1)
+	dir := filepath.Join(base, "work")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	params, _ := json.Marshal(map[string]any{"session": name, "command": "file_create", "args": []string{dir, "x.txt"}})
+	out, err := tuiosCLI(t, base, "call", "run-command", string(params))
+	if err != nil {
+		t.Fatalf("run-command file_create: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, `"routed":false`) {
+		t.Fatalf("run-command file_create went to a TUI: %s", out)
+	}
+	requireFile(t, filepath.Join(dir, "x.txt"), false, "file_create with a TUI attached")
+	alive(t, a, "after file_create")
+	alive(t, b, "after file_create")
+}

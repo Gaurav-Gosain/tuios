@@ -1,4 +1,4 @@
-package app
+package fileops
 
 import (
 	"errors"
@@ -50,8 +50,8 @@ func TestCreatePathRefusesToLeaveTheFolder(t *testing.T) {
 		".",
 		"./",
 	} {
-		if _, err := createPath(dir, raw); err == nil {
-			t.Errorf("createPath(%q) was allowed; it must refuse", raw)
+		if _, err := Create(dir, raw); err == nil {
+			t.Errorf("Create(%q) was allowed; it must refuse", raw)
 		}
 	}
 	if _, err := os.Lstat(outside); err == nil {
@@ -63,8 +63,8 @@ func TestCreatePathRefusesAnExistingName(t *testing.T) {
 	dir := t.TempDir()
 	mustWrite(t, filepath.Join(dir, "keep.txt"), "original")
 
-	if _, err := createPath(dir, "keep.txt"); err == nil {
-		t.Fatal("createPath overwrote an existing file")
+	if _, err := Create(dir, "keep.txt"); err == nil {
+		t.Fatal("Create overwrote an existing file")
 	}
 	body, err := os.ReadFile(filepath.Join(dir, "keep.txt"))
 	if err != nil || string(body) != "original" {
@@ -74,10 +74,10 @@ func TestCreatePathRefusesAnExistingName(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, "build"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if what, err := createPath(dir, "build/"); err == nil {
+	if what, err := Create(dir, "build/"); err == nil {
 		t.Errorf("creating a folder that already exists reported %q", what)
 	}
-	if what, err := createPath(dir, "build"); err == nil {
+	if what, err := Create(dir, "build"); err == nil {
 		t.Errorf("creating a file over an existing folder reported %q", what)
 	}
 }
@@ -94,14 +94,14 @@ func TestAnAwkwardNameIsInert(t *testing.T) {
 		}
 	}
 
-	if _, err := createPath(src, awkwardName); err != nil {
+	if _, err := Create(src, awkwardName); err != nil {
 		t.Fatalf("creating the awkward name: %v", err)
 	}
 	if got := namesIn(t, src); len(got) != 1 || got[0] != awkwardName {
 		t.Fatalf("src holds %q, want exactly [%q]", got, awkwardName)
 	}
 
-	if _, _, err := pastePaths(dst, fileClipboard{Paths: []string{filepath.Join(src, awkwardName)}}); err != nil {
+	if _, _, err := Paste(dst, Clipboard{Paths: []string{filepath.Join(src, awkwardName)}}); err != nil {
 		t.Fatalf("copying the awkward name: %v", err)
 	}
 	if got := namesIn(t, dst); len(got) != 1 || got[0] != awkwardName {
@@ -109,14 +109,14 @@ func TestAnAwkwardNameIsInert(t *testing.T) {
 	}
 
 	second := awkwardName + " (renamed)"
-	if _, err := renameEntry(dst, awkwardName, second); err != nil {
+	if _, err := Rename(dst, awkwardName, second); err != nil {
 		t.Fatalf("renaming the awkward name: %v", err)
 	}
 	if got := namesIn(t, dst); len(got) != 1 || got[0] != second {
 		t.Fatalf("dst holds %q after a rename, want exactly [%q]", got, second)
 	}
 
-	if _, err := deletePaths([]string{filepath.Join(dst, second)}); err != nil {
+	if _, err := Delete([]string{filepath.Join(dst, second)}); err != nil {
 		t.Fatalf("deleting the awkward name: %v", err)
 	}
 	if got := namesIn(t, dst); len(got) != 0 {
@@ -140,7 +140,7 @@ func TestAnAwkwardNameIsInert(t *testing.T) {
 func TestAShellBaitNameIsNotRun(t *testing.T) {
 	dir := t.TempDir()
 
-	if _, err := createPath(dir, shellBaitName); err != nil {
+	if _, err := Create(dir, shellBaitName); err != nil {
 		t.Fatalf("creating the bait name: %v", err)
 	}
 	for _, bait := range []string{"pwned", "pwned2", "pwned3.txt"} {
@@ -152,7 +152,7 @@ func TestAShellBaitNameIsNotRun(t *testing.T) {
 		t.Fatalf("the folder holds %q, want exactly [%q]", got, shellBaitName)
 	}
 
-	if _, err := renameEntry(dir, shellBaitName, shellBaitName+" 2"); err != nil {
+	if _, err := Rename(dir, shellBaitName, shellBaitName+" 2"); err != nil {
 		t.Fatalf("renaming the bait name: %v", err)
 	}
 	if _, err := trashPathsPermanentForTest(filepath.Join(dir, shellBaitName+" 2")); err != nil {
@@ -168,14 +168,14 @@ func TestAShellBaitNameIsNotRun(t *testing.T) {
 	}
 }
 
-func trashPathsPermanentForTest(path string) (int, error) { return deletePaths([]string{path}) }
+func trashPathsPermanentForTest(path string) (int, error) { return Delete([]string{path}) }
 
 func TestRenameEntryRefusesAnExistingDestination(t *testing.T) {
 	dir := t.TempDir()
 	mustWrite(t, filepath.Join(dir, "from.txt"), "from")
 	mustWrite(t, filepath.Join(dir, "to.txt"), "to")
 
-	if _, err := renameEntry(dir, "from.txt", "to.txt"); err == nil {
+	if _, err := Rename(dir, "from.txt", "to.txt"); err == nil {
 		t.Fatal("a rename replaced an existing file")
 	}
 	body, err := os.ReadFile(filepath.Join(dir, "to.txt"))
@@ -192,14 +192,14 @@ func TestRenameEntryRefusesAnExistingDestination(t *testing.T) {
 // answered.
 func TestRenameEntryOnAVanishedTargetSaysSo(t *testing.T) {
 	dir := t.TempDir()
-	_, err := renameEntry(dir, "never-existed.txt", "next.txt")
+	_, err := Rename(dir, "never-existed.txt", "next.txt")
 	if err == nil {
 		t.Fatal("renaming a missing file was allowed")
 	}
 	if !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("the error was %v, want a not-exist error", err)
 	}
-	if got := fileOpError(err); !strings.Contains(got, "gone") || !strings.Contains(got, "out of date") {
+	if got := Explain(err); !strings.Contains(got, "gone") || !strings.Contains(got, "out of date") {
 		t.Errorf("the message is %q; it must say the file is gone and the list is stale", got)
 	}
 	if _, err := os.Lstat(filepath.Join(dir, "next.txt")); err == nil {
@@ -207,7 +207,7 @@ func TestRenameEntryOnAVanishedTargetSaysSo(t *testing.T) {
 	}
 
 	mustWrite(t, filepath.Join(dir, "taken.txt"), "taken")
-	_, err = renameEntry(dir, "never-existed.txt", "taken.txt")
+	_, err = Rename(dir, "never-existed.txt", "taken.txt")
 	if !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("renaming a missing file onto a taken name reported %v, want a not-exist error", err)
 	}
@@ -221,7 +221,7 @@ func TestPasteNeverOverwrites(t *testing.T) {
 	mustWrite(t, filepath.Join(src, "report.txt"), "new")
 	mustWrite(t, filepath.Join(dst, "report.txt"), "already here")
 
-	done, renamed, err := pastePaths(dst, fileClipboard{Paths: []string{filepath.Join(src, "report.txt")}})
+	done, renamed, err := Paste(dst, Clipboard{Paths: []string{filepath.Join(src, "report.txt")}})
 	if err != nil || done != 1 || renamed != 1 {
 		t.Fatalf("paste returned done=%d renamed=%d err=%v; want 1, 1, nil", done, renamed, err)
 	}
@@ -245,7 +245,7 @@ func TestAMoveNeverOverwrites(t *testing.T) {
 	mustWrite(t, filepath.Join(src, "report.txt"), "moved in")
 	mustWrite(t, filepath.Join(dst, "report.txt"), "already here")
 
-	done, renamed, err := pastePaths(dst, fileClipboard{
+	done, renamed, err := Paste(dst, Clipboard{
 		Paths: []string{filepath.Join(src, "report.txt")},
 		Move:  true,
 	})
@@ -267,7 +267,7 @@ func TestPasteMoveRemovesTheSourceOnlyAfterItLands(t *testing.T) {
 	dst := t.TempDir()
 	mustWrite(t, filepath.Join(src, "moved.txt"), "body")
 
-	if _, _, err := pastePaths(dst, fileClipboard{Paths: []string{filepath.Join(src, "moved.txt")}, Move: true}); err != nil {
+	if _, _, err := Paste(dst, Clipboard{Paths: []string{filepath.Join(src, "moved.txt")}, Move: true}); err != nil {
 		t.Fatalf("moving: %v", err)
 	}
 	if _, err := os.Lstat(filepath.Join(src, "moved.txt")); err == nil {
@@ -289,7 +289,7 @@ func TestPasteRefusesAFolderIntoItself(t *testing.T) {
 	mustWrite(t, filepath.Join(tree, "leaf.txt"), "leaf")
 
 	for _, into := range []string{tree, inner} {
-		done, _, err := pastePaths(into, fileClipboard{Paths: []string{tree}})
+		done, _, err := Paste(into, Clipboard{Paths: []string{tree}})
 		if err == nil {
 			t.Errorf("pasting %q into %q was allowed", tree, into)
 		}
@@ -308,7 +308,7 @@ func TestCopyTreeKeepsASymlinkALink(t *testing.T) {
 	if err := os.Symlink("target.txt", filepath.Join(dir, "link")); err != nil {
 		t.Skipf("this filesystem has no symlinks: %v", err)
 	}
-	if err := copyTree(filepath.Join(dir, "link"), filepath.Join(dir, "copy")); err != nil {
+	if err := CopyTree(filepath.Join(dir, "link"), filepath.Join(dir, "copy")); err != nil {
 		t.Fatalf("copying a symlink: %v", err)
 	}
 	info, err := os.Lstat(filepath.Join(dir, "copy"))

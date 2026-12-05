@@ -12,9 +12,13 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/dockengine"
+	"github.com/Gaurav-Gosain/tuios/internal/fileops"
 	"github.com/Gaurav-Gosain/tuios/internal/scrollback"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/google/uuid"
+	"tuios.dev/swatch"
+
 	"github.com/Gaurav-Gosain/tuios/internal/agentseen"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/debuglog"
@@ -32,8 +36,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/textedit"
 	"github.com/Gaurav-Gosain/tuios/internal/ui"
 	"github.com/Gaurav-Gosain/tuios/pkg/applist"
-	"github.com/google/uuid"
-	"tuios.dev/swatch"
 )
 
 // Mode represents the current interaction mode of the application.
@@ -1234,7 +1236,7 @@ type OS struct {
 	pressingTapeKeys    bool
 	runningScriptAction bool
 	hooksWaitTold       bool
-	fileClip            fileClipboard
+	fileClip            fileops.Clipboard
 	sidebarPendingCmd   tea.Cmd
 	integrationAsk      integrationAsk
 	// SidebarPeek is the session the terminals section is previewing while the
