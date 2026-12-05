@@ -4473,18 +4473,22 @@ Show the tuios rail alone in this terminal.
 tuios rail-view
 ```
 
-The rail shows the sessions, panes and agents of the tuios daemon on this
-machine, with their state. It draws as it does in tuios, at the full size of
-this terminal.
+**Flags:**
+- `--fit`: In a Rex block, set the width of the block to the rail width of the tuios config
+
+The rail is the rail of tuios, with the sections, width, keys and theme of
+your config. It shows the sessions with their hosts, the panes, the agents
+and the files. It draws at the full size of this terminal.
 
 `rail-view` does not attach. It is no client of any session, so the size of
 each pane does not change.
 
-In a Rex block, a click on a pane, an agent or a session shows that pane in
-Rex. A click on a session shows its first pane that waits for you, else its
-first pane. Rex focuses the block that shows the pane, or opens the pane in a
-new split. This needs the tuios integration for Rex. Outside Rex, a click
-does nothing. See [REX.md](REX.md), "See every agent and pane".
+In a Rex block, a click or `Enter` on a row acts in Rex. A pane or an agent
+shows in its block, or in a new split. A session shows its panes in a new
+tab. A session of a host shows over the host link. A file opens in your
+editor in a new split. A second click focuses the block that shows the row.
+This needs the tuios integration for Rex. Outside Rex, these rows do
+nothing. See [REX.md](REX.md), "See every agent and pane".
 
 Press q or Ctrl-C to quit.
 

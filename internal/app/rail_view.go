@@ -23,51 +23,70 @@ type railViewListed struct{}
 
 type railViewTick struct{}
 
-type railViewPicked struct {
-	err     error
-	session string
-}
-
-// RailPick is what tuios rail-view does with the pane on a row that was
-// clicked: session is the session name and window the pane id.
-type RailPick func(session, window string) error
-
-// RailActions are what tuios rail-view does outside the rail. Pick shows a
-// pane, NewPane opens a pane in a session and returns its id, and
-// NewSession makes a session with the name given. A nil action leaves its
-// row inert, with a note that says so.
-type RailActions struct {
-	Pick       RailPick
-	NewPane    func(session string) (string, error)
-	NewSession func(name string) error
-}
+type railViewSync struct{}
 
 // RailViewSession is the session rail-view selects first when it exists:
 // the session that Rex backend blocks put their panes in.
 const RailViewSession = "rex"
 
+// RailOptions are what tuios rail-view adds to the rail. Host shows the
+// panes, sessions, files, mail and links of the rows, nil outside a program
+// that can show them. Key runs a key as the tuios rail runs it while it has
+// the keyboard.
+type RailOptions struct {
+	Host RailHost
+	Key  func(tea.KeyPressMsg, *OS) tea.Cmd
+	// Fit is called once, at the first size, with the rail width of the
+	// config and the width rail-view has, so the program it runs in can
+	// make them the same.
+	Fit func(want, have int)
+}
+
 type railView struct {
 	m      *OS
 	client *session.TUIClient
-	act    RailActions
+	opt    RailOptions
 	w, h   int
 	lines  []string
 	hits   []sidebarRowHit
 	shown  sessiontree.Tree
 	note   string
+	focus  RailFocus
+	placed bool
 }
 
 // NewRailView returns the model of tuios rail-view: the tuios rail alone,
-// drawn at the full size of the terminal from the sessions client lists. The
-// client is connected and not attached, so the rail-view is no client of any
-// session. One session is selected, and the terminals section lists its
-// panes. A click on a session row selects it. A click on a pane or agent row
-// calls act.Pick with that pane.
-func NewRailView(m *OS, client *session.TUIClient, act RailActions) tea.Model {
-	return &railView{m: m, client: client, act: act}
+// drawn at the full size of the terminal from the sessions client lists, with
+// the sections, keys and look of the user's config. The client is connected
+// and not attached, so the rail-view is no client of any session. One
+// session is selected, and the terminals section lists its panes. A row the
+// tuios client would act on goes to opt.Host.
+func NewRailView(m *OS, client *session.TUIClient, opt RailOptions) tea.Model {
+	m.Settings.SidebarEnabled = true
+	m.railHost = opt.Host
+	if m.railHost == nil {
+		m.railHost = railNoHost{}
+	}
+	return &railView{m: m, client: client, opt: opt}
 }
 
-func (v *railView) Init() tea.Cmd { return v.list() }
+type railNoHost struct{}
+
+func (railNoHost) err() error { return errRailViewOutsideRex }
+
+func (h railNoHost) ShowPane(string, string, string) error           { return h.err() }
+func (h railNoHost) ShowSession(string, string) error                { return nil }
+func (h railNoHost) NewPane(string) error                            { return h.err() }
+func (h railNoHost) NewRemoteSession(string, string) error           { return h.err() }
+func (h railNoHost) OpenFile(string, string, string, []string) error { return h.err() }
+func (h railNoHost) OpenMail(string, string) error                   { return h.err() }
+func (h railNoHost) Answer(string, string) error                     { return h.err() }
+func (h railNoHost) OpenURL(string) error                            { return h.err() }
+
+func (v *railView) Init() tea.Cmd {
+	v.m.federationPolling = true
+	return tea.Batch(v.list(), refreshFederationCmd())
+}
 
 func (v *railView) list() tea.Cmd {
 	client := v.client
@@ -78,113 +97,116 @@ func (v *railView) list() tea.Cmd {
 }
 
 func (v *railView) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	m := v.m
+	var cmd tea.Cmd
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
+		first := v.w == 0
 		v.w, v.h = msg.Width, msg.Height
-		v.draw()
+		v.frame()
+		cmd = v.sync()
+		if fit := v.opt.Fit; first && fit != nil {
+			want, have := m.sidebarWidthPreference(), v.w
+			if want > 0 && want != have {
+				cmd = tea.Batch(cmd, func() tea.Msg { fit(want, have); return nil })
+			}
+		}
 	case railViewListed:
 		v.draw()
-		return v, tea.Tick(railViewRefresh, func(time.Time) tea.Msg { return railViewTick{} })
+		return v, tea.Batch(v.sync(), tea.Tick(railViewRefresh, func(time.Time) tea.Msg { return railViewTick{} }))
 	case railViewTick:
 		return v, v.list()
-	case railViewPicked:
+	case railHostDone:
 		v.note = ""
 		if msg.err != nil {
 			v.note = msg.err.Error()
 		}
-		if msg.session != "" {
-			v.m.railViewSession = msg.session
+		cmd = v.list()
+	case railSessionMade:
+		if msg.err != nil {
+			v.note = msg.err.Error()
+			break
 		}
-		v.draw()
-		if msg.session != "" {
-			return v, v.list()
-		}
+		m.railHostShowSession("", msg.name)
+		cmd = v.list()
+	case RailFocus:
+		v.focus = msg
+		m.railFilesDir = msg.Dir
+		cmd = v.sync()
 	case tea.MouseClickMsg:
 		if msg.Button == tea.MouseLeft {
-			return v, v.click(msg.X, msg.Y)
+			v.click(msg.X, msg.Y)
 		}
 	case tea.MouseWheelMsg:
 		if msg.Button == tea.MouseWheelUp || msg.Button == tea.MouseWheelDown {
-			v.m.RailWheel(msg.Y, msg.Button == tea.MouseWheelUp)
-			v.draw()
+			m.RailWheel(msg.Y, msg.Button == tea.MouseWheelUp)
 		}
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "q", "ctrl+c":
-			return v, v.m.QuitCmd()
+			return v, m.QuitCmd()
 		}
+		v.note = ""
+		if v.opt.Key != nil {
+			v.draw()
+			cmd = v.opt.Key(msg, m)
+		}
+	case tea.MouseMsg, railViewSync:
+	default:
+		cmd = v.forward(msg)
 	}
-	return v, nil
+	if !m.SidebarFocused {
+		m.EnterSidebarFocus()
+	}
+	if m.railNote != "" {
+		v.note, m.railNote = m.railNote, ""
+	}
+	v.draw()
+	if !v.placed && len(m.SidebarNav) > 0 {
+		v.placed = true
+		m.sidebarSetCursor(m.sidebarCurrentSessionNavIndex())
+		v.draw()
+	}
+	return v, tea.Batch(cmd, m.TakeSidebarCmd())
 }
 
-func (v *railView) click(x, y int) tea.Cmd {
+func (v *railView) forward(msg tea.Msg) tea.Cmd {
+	_, cmd := v.m.Update(msg)
+	return cmd
+}
+
+func (v *railView) sync() tea.Cmd { return v.forward(railViewSync{}) }
+
+func (v *railView) frame() {
+	rows := v.h
+	if v.note != "" {
+		rows--
+	}
+	if v.w <= 1 || rows <= 0 {
+		v.m.railStandalone = nil
+		return
+	}
+	v.m.railStandalone = &railStandaloneFrame{width: v.w, height: rows}
+}
+
+func (v *railView) click(x, y int) {
 	h, ok := v.hitAt(x, y)
 	if !ok {
-		return nil
+		return
 	}
 	v.note = ""
 	m := v.m
+	m.sidebarSetCursorToHit(h)
 	switch h.Kind {
-	case sidebarRowWindow, sidebarRowAgent:
-		if h.WindowID == "" {
-			return nil
-		}
-		return v.run(func() (string, error) { return "", v.pick(h.SessionID, h.WindowID) })
-	case sidebarRowSession:
-		m.railViewSession = h.SessionID
-	case sidebarRowAgentFilter:
-		m.SidebarCycleAgentsFilter()
-	case sidebarRowAgentSort:
-		m.SidebarCycleAgentsSort()
-	case sidebarRowAgentFold:
-		m.SidebarUnfoldAgents()
-	case sidebarRowSubagentToggle:
-		m.SidebarToggleSubagents(h.SessionID, h.WindowID)
-	case sidebarRowAgentKin:
-		m.SidebarToggleKin(h.SessionID, h.WindowID)
-	case sidebarRowNewWindow:
-		target := h.SessionID
-		if target == "" {
-			target = m.railViewSession
-		}
-		if v.act.NewPane == nil || target == "" {
-			v.note = "Open tuios to make a pane."
-			break
-		}
-		return v.run(func() (string, error) {
-			id, err := v.act.NewPane(target)
-			if err != nil {
-				return "", err
-			}
-			return "", v.pick(target, id)
-		})
-	case sidebarRowNewSession, sidebarRowGlobalNew:
-		if v.act.NewSession == nil {
-			v.note = "Open tuios to make a session."
-			break
-		}
-		name := m.nextSessionName()
-		return v.run(func() (string, error) { return name, v.act.NewSession(name) })
-	case sidebarRowAgentMail:
-		v.note = "Open tuios to read mail."
+	case sidebarRowGlobalNew:
+		m.SidebarNewGlobalSession()
+	case sidebarRowCustomLink:
+		m.queueSidebarCmd(m.OpenLink(h.WindowID))
+	case sidebarRowRailPaneStart:
+	case sidebarRowFileEntry:
+		m.fileRowClick(h, false)
 	default:
-		return nil
-	}
-	v.draw()
-	return nil
-}
-
-func (v *railView) pick(sessionName, window string) error {
-	if v.act.Pick == nil {
-		return errRailViewOutsideRex
-	}
-	return v.act.Pick(sessionName, window)
-}
-
-func (v *railView) run(f func() (string, error)) tea.Cmd {
-	return func() tea.Msg {
-		name, err := f()
-		return railViewPicked{err: err, session: name}
+		m.sidebarActivateRow(h)
 	}
 }
 
@@ -199,25 +221,23 @@ func (v *railView) hitAt(x, y int) (sidebarRowHit, bool) {
 	return sidebarRowHit{}, false
 }
 
-func (v *railView) rows() int {
-	if v.note != "" {
-		return v.h - 1
-	}
-	return v.h
-}
-
 func (v *railView) draw() {
+	v.frame()
+	if v.m.railStandalone == nil {
+		v.lines, v.hits = nil, nil
+		return
+	}
 	v.shown = v.tree()
 	if v.selectSession() {
 		v.shown = v.tree()
 	}
-	v.lines, v.hits = v.m.RailFrame(v.shown, v.w, v.rows())
+	v.lines, v.hits = v.m.RailFrame(v.shown)
 }
 
 func (v *railView) selectSession() bool {
 	first, backend := "", false
 	for _, s := range v.shown.Sessions {
-		if isRemoteNode(s) {
+		if isRemoteNode(s) || s.Kind != sessiontree.KindSession {
 			continue
 		}
 		if s.ID == v.m.railViewSession {
@@ -231,19 +251,28 @@ func (v *railView) selectSession() bool {
 	if backend {
 		first = RailViewSession
 	}
+	if first == v.m.railViewSession {
+		return false
+	}
 	v.m.railViewSession = first
 	return true
 }
 
 func (v *railView) tree() sessiontree.Tree {
+	m := v.m
 	names := v.client.AvailableSessionNames()
 	inputs := make([]sessiontree.SessionInput, 0, len(names))
 	for _, name := range names {
-		in := v.m.foreignSessionInput(v.client, name)
-		in.IsCurrent = name == v.m.railViewSession
+		in := m.foreignSessionInput(v.client, name)
+		in.IsCurrent = name == m.railViewSession
+		for i := range in.Windows {
+			in.Windows[i].Focused = name == v.focus.Session && in.Windows[i].ID == v.focus.Window
+		}
 		inputs = append(inputs, in)
 	}
-	return sessiontree.Build(inputs)
+	inputs = orderByKey(inputs, func(s sessiontree.SessionInput) string { return s.Name },
+		m.sidebarSessionOrderFor(m.attachedMachine()))
+	return m.withHostGroups(sessiontree.Build(inputs))
 }
 
 func (v *railView) View() tea.View {
@@ -263,16 +292,11 @@ func (m *OS) RailWheel(y int, up bool) {
 	m.scrollSectionAt(y, up)
 }
 
-// RailFrame draws the tuios rail for tree at width by height cells, with no
-// panes beside it, and returns its rows and the rows a click can hit. The rail
-// draws as it does in the tuios client: the same rows, glyphs and colours.
-func (m *OS) RailFrame(tree sessiontree.Tree, width, height int) ([]string, []sidebarRowHit) {
-	if width <= 1 || height <= 0 {
-		return nil, nil
-	}
-	prev := m.railStandalone
-	m.railStandalone = &railStandaloneFrame{width: width, height: height}
-	defer func() { m.railStandalone = prev }()
+// RailFrame draws the tuios rail for tree in the standalone frame of
+// rail-view, with no panes beside it, and returns its rows and the rows a
+// click can hit. The rail draws as it does in the tuios client: the same
+// rows, glyphs and colours.
+func (m *OS) RailFrame(tree sessiontree.Tree) ([]string, []sidebarRowHit) {
 	m.railNow = railTimeNow()
 	defer func() { m.railNow = time.Time{} }()
 	lines, _ := m.sidebarPanelLinesForTree(tree)

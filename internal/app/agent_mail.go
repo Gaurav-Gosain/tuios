@@ -370,6 +370,10 @@ func (m *OS) OpenAgentMailForWindow(windowID string) tea.Cmd {
 }
 
 func (m *OS) openAgentMailFor(inbox string) tea.Cmd {
+	if m.railHost != nil {
+		session := m.railViewSession
+		return m.railHostRun(func(h RailHost) error { return h.OpenMail(session, inbox) })
+	}
 	if m.refuseAgentsOff() {
 		return nil
 	}

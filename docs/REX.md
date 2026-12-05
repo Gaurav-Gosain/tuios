@@ -218,30 +218,38 @@ rex do tuios_rail session=work window=build
 ```
 
 `tuios_rail_view` keeps the tuios rail open in a narrow split on the left
-of the window. The split runs `tuios rail-view`. It shows the sessions,
-panes and agents as the tuios rail does. The rail selects the session `rex`
+of the window. The split runs `tuios rail-view`. It is the rail of the
+tuios client. It reads the same config: the sections and their order, the
+width, the keys and the theme. It shows the sessions with their hosts, the
+terminals, the agents and the files. The rail selects the session `rex`
 when it exists, and the terminals section lists the panes of the selected
-session.
+session. The files section lists the folder of the focused Rex block.
 
-| Click | What happens |
+| Row | Click or `Enter` |
 | --- | --- |
 | A pane or an agent | When a Rex block shows the pane, Rex focuses that block. Otherwise, the pane shows in a new split beside the other blocks. |
-| A session | Selects the session. The terminals section lists its panes. |
+| A session | When Rex blocks show all its panes, Rex focuses the first one. Otherwise, its panes open in a new tab, in the tuios layout. |
+| A session of a host | Rex focuses the block that shows it, or opens a new split that shows it over the host link. |
+| A file | Opens the file in your editor in a new split. The editor is `editor` under `[appearance.sidebar]`, else `$EDITOR`. |
+| A folder | Lists that folder in the files section. |
 | The `+` of the terminals section | Makes a new pane in the selected session and shows it in a new split. |
-| The `+` of the sessions section | Makes a new tuios session. |
-| A filter, a sort or a fold | Changes the agents section, as in the tuios rail. |
+| The `+` of a host | Makes a new tuios session on that host and shows it. |
+| The `+` of the sessions section | Makes a new tuios session and shows it. |
+| A filter, a sort or a fold | Changes the section, as in the tuios rail. |
 
-Turn the mouse wheel over a section to scroll it. The new split opens beside
-the other blocks, so the rail stays narrow. When the window already has the
-rail, `tuios_rail_view` focuses it.
+The keys of the tuios rail work in the rail-view. Reply to an agent opens
+the tuios answer prompt. The mail key opens the mail of the session in a
+Rex block. `q` closes the rail-view. Turn the mouse wheel over a section to
+scroll it. When the window already has the rail, `tuios_rail_view` focuses
+it.
 
 ```sh
 rex do tuios_rail_view
 rex do tuios_rail_view ratio=0.25
 ```
 
-`ratio` is the part of the window width that the rail gets. The default is
-0.2.
+`ratio` is the part of the window width that the rail gets. With no
+`ratio`, the rail gets the width of the tuios rail in your config.
 
 With Autobalance splits on (Settings > Interface > Splits & Focus), Rex for
 Mac makes the panes of a tab the same width when a pane opens. After each

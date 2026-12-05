@@ -648,6 +648,11 @@ func (m *OS) createRemoteSession(host string) {
 		m.ShowNotification(host+" is unavailable", "warning", m.Settings.NotificationWarningDuration)
 		return
 	}
+	if m.railHost != nil {
+		name := m.nextHostSessionName(host)
+		m.queueSidebarCmd(m.railHostRun(func(h RailHost) error { return h.NewRemoteSession(host, name) }))
+		return
+	}
 	m.clearSidebarReturn()
 	if err := m.SwitchToHostSession(host, "", true); err != nil {
 		m.ShowNotification(hostAttachRefusal(host, err), "error", m.Settings.NotificationDuration*3)

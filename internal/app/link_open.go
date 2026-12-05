@@ -36,6 +36,15 @@ func (m *OS) OpenLink(rawURL string) tea.Cmd {
 		return nil
 	}
 
+	if m.railHost != nil {
+		bare, _ := splitLineFragment(rawURL)
+		if path, ok := linkFilePath(bare); ok {
+			return m.railHostOpenFile(filepath.Dir(path), filepath.Base(path))
+		}
+		if linkOpenableScheme(rawURL) {
+			return m.railHostRun(func(h RailHost) error { return h.OpenURL(rawURL) })
+		}
+	}
 	if host, p, line, ok := m.farFileLink(rawURL); ok {
 		return m.pathAction(host, p, line, pathActPreview)
 	}

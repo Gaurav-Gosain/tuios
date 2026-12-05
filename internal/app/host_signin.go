@@ -89,6 +89,10 @@ func (m *OS) openSignInPage(host, rawURL string) tea.Cmd {
 			"info", m.Settings.NotificationDuration*3)
 		return tea.SetClipboard(rawURL)
 	}
+	if m.railHost != nil {
+		m.ShowNotification(signInOpeningNote(host, rawURL), "info", m.Settings.NotificationDuration)
+		return m.railHostRun(func(h RailHost) error { return h.OpenURL(rawURL) })
+	}
 	if m.IsRemoteClient() {
 		return showURL()
 	}
