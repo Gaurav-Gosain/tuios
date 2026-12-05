@@ -21610,3 +21610,39 @@ pushes the same scheme and widths to the daemon.
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestDaemonPaneSizeActionsRunWithATUIAttached$' .
 ```
+
+## TestHeadlessPaneActions and TestHeadlessSSHActions
+
+With no TUI client, run-command runs mark_pane and join_marked_SIDE (the mark
+lives in the session state, `marked_pane`), preselect_SIDE, next_saved_layout
+and prev_saved_layout, new_window_ssh and split_ssh_vertical
+(`internal/session/headless_panes.go`). Every step goes through the
+run-command JSON verb and reads list-windows back.
+
+Run on 2026-12-05 on macOS (arm64), real backend, over main at 6e8a72383.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| No daemon handler | the `runPaneAction` call cut from `runHeadlessAction` | "join_marked_left still needs a client" | **caught** |
+| The preselection is not used | `takePreselect` cut from the NewWindow path | "preselect_left: c ... is not left of a" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^(TestHeadlessPaneActions|TestHeadlessSSHActions)$' .
+```
+
+## TestDaemonMarkAndJoinWithATUIAttached
+
+Two TUI clients on a tiled session. The first client's mark_pane key marks the
+pane in the daemon's state, the second client draws the mark, and the first
+client's join_marked_down key moves the pane through the daemon.
+
+Run on 2026-12-05 on macOS (arm64), real backend, over main at 6e8a72383.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The TUI marks the pane itself | `SendsDaemonAction` answers false for mark_pane | "mark_pane from the first client: list-windows marks []" | **caught** |
+| The TUI ignores the daemon's mark | `adoptMarkedPane` never adopts | "the second client does not draw the mark" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestDaemonMarkAndJoinWithATUIAttached$' .
+```

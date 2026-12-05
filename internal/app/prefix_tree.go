@@ -29,6 +29,12 @@ func (m *OS) MarkPane() {
 
 const markedPaneBadge = "[marked]"
 
+func (m *OS) adoptMarkedPane(id string) {
+	if m.IsDaemonSession && m.DaemonClient.DaemonActions() && id != m.MarkedPaneID {
+		m.setMarkedPane(id)
+	}
+}
+
 func (m *OS) setMarkedPane(id string) {
 	for _, w := range m.Windows {
 		if w.ID == m.MarkedPaneID || w.ID == id {

@@ -18,6 +18,7 @@ func retainDaemonExclusive(incoming, canonical *SessionState) {
 		incoming.Accent = canonical.Accent
 	}
 	incoming.Note = canonical.Note
+	incoming.MarkedPane = canonical.MarkedPane
 	incoming.IconNames = nil
 	incoming.Restored = canonical.Restored
 	incoming.WorkspaceMasterLayout = canonical.WorkspaceMasterLayout

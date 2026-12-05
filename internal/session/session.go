@@ -624,6 +624,10 @@ type SessionState struct {
 	// it. Only the set-note verb writes it, so canonical state wins over any
 	// client sync, and it is saved with the session. Empty for none.
 	Note string `json:"note,omitempty"`
+	// MarkedPane is the pane mark_pane marked, for join_marked_SIDE, or "" for
+	// none. The daemon owns it, so every client shows the same mark and a
+	// join from any client moves the same pane.
+	MarkedPane string `json:"marked_pane,omitempty"`
 	// Restored marks a session the daemon rebuilt from saved state and that no
 	// client has attached to since. Nothing else at session level says so: the
 	// layout is back but every shell under it is new, and the only evidence was
@@ -1310,6 +1314,8 @@ func (p *PTY) takeAgentProgress() (vt.ProgressState, bool) {
 // Session represents a persistent TUIOS session.
 // The daemon manages PTYs and stores state; the client runs the TUI.
 type Session struct {
+	preselect      atomic.Int32
+	layoutCycle    atomic.Int32
 	startDirs      sync.Map
 	agentDirsMu    sync.Mutex
 	agentDirs      map[string]map[string]string

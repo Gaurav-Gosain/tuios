@@ -2161,6 +2161,20 @@ for them go to the daemon in the split layout. The layout mode actions
 in the daemon through the `arrange` verb's `mode` op; the TUI runs its own
 keys for them, as for `cycle_layout`.
 
+The pane mark is the session's: `marked_pane` in the state, which only the
+daemon writes. `mark_pane` marks the focused pane, or clears the mark when it
+is the marked one, and `list-windows` sets `marked` on that pane.
+`join_marked_SIDE` moves the marked pane to that side of the focused one, as
+`move-window --beside` does, in the BSP layout only, and clears the mark. The
+TUI's keys for both go to the daemon. `preselect_SIDE` makes the next window
+the daemon opens with no client attached split the focused pane on that side,
+once. `new_window_ssh`, `split_ssh_horizontal` and `split_ssh_vertical`
+open a pane that follows the focused pane's ssh, and answer `ssh` false when
+there is none to follow. `next_saved_layout` and `prev_saved_layout` load the
+next or the previous layout that `layout-template` lists, and answer its
+`name`. `session.RunsHeadless` names every keymap action the daemon runs for
+a client with no keymap of its own.
+
 The scrolling layout's columns (`workspace_scroll_columns`) travel as their own
 op, MsgScrollColumns, one workspace's columns whole, for a client whose hello
 sets `scroll_column_ops` and a daemon whose welcome does. Such a client's

@@ -41,6 +41,14 @@ func IsDirectionAction(name string) bool {
 	return ok
 }
 
+// RunsHeadless reports whether the daemon runs the keymap action name with
+// no client attached, so a client with no keymap of its own (guios, the
+// phone, the CLI) can send it through run-command.
+func RunsHeadless(name string) bool {
+	return IsDaemonAction(name) || IsDirectionAction(name) || IsLayoutAction(name) || IsPaneAction(name) ||
+		name == "kill_session" || name == "last_pane"
+}
+
 func (d *Daemon) runsAction(sess *Session, command string, args []string) bool {
 	switch command {
 	case string(tape.CommandTypeAction):
@@ -52,7 +60,7 @@ func (d *Daemon) runsAction(sess *Session, command string, args []string) bool {
 			if !d.daemonArranges(sess, sess.GetState().CurrentWorkspace) {
 				return false
 			}
-		case IsLayoutAction(name), IsDaemonAction(name):
+		case IsLayoutAction(name), IsDaemonAction(name), isMarkAction(name):
 		default:
 			return false
 		}

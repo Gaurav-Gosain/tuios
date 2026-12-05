@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -262,7 +263,7 @@ func TestDaemonActionFromAPaneKeepsItsGrants(t *testing.T) {
 	alive(t, term, "after the refused actions")
 }
 
-const daKeys = "[keybindings.window_management]\nsend_to_workspace_2 = [\"alt+x\"]\nresize_pane_right_5 = [\"alt+r\"]\nadd_master = [\"alt+a\"]\nremove_master = [\"alt+d\"]\nscroll_consume = [\"alt+c\"]\nresize_width_30 = [\"alt+w\"]\nset_tiling_scheme_alternate = [\"alt+t\"]\n"
+const daKeys = "[keybindings.window_management]\nsend_to_workspace_2 = [\"alt+x\"]\nresize_pane_right_5 = [\"alt+r\"]\nadd_master = [\"alt+a\"]\nremove_master = [\"alt+d\"]\nscroll_consume = [\"alt+c\"]\nresize_width_30 = [\"alt+w\"]\nset_tiling_scheme_alternate = [\"alt+t\"]\nmark_pane = [\"alt+o\"]\njoin_marked_down = [\"alt+u\"]\n"
 
 func daSession(t *testing.T, name string, n int) (string, *tuitest.Terminal, *tuitest.Terminal) {
 	t.Helper()
@@ -894,6 +895,83 @@ func TestDaemonPaneSizeActionsRunWithATUIAttached(t *testing.T) {
 	}
 	daemonLog, _ := os.ReadFile(filepath.Join(xdgDir(base, "XDG_STATE_HOME"), "tuios", "daemon.log"))
 	for _, action := range []string{"resize_width_30", "set_tiling_scheme_alternate"} {
+		if !strings.Contains(string(daemonLog), "args=["+action+"]") {
+			t.Errorf("the key for %s did not reach the daemon as an action; the TUI ran it itself\n%s", action, daemonLogTail(base, 20))
+		}
+	}
+	alive(t, a, "after the keys")
+	alive(t, b, "after the keys")
+}
+
+// TestDaemonMarkAndJoinWithATUIAttached: with two TUI clients on a tiled
+// session of two panes side by side, the first client's key for mark_pane
+// marks the pane in the daemon's state, so the second client draws the mark
+// too, and its key for join_marked_down moves the marked pane below the
+// focused one through the daemon.
+//
+// How this could pass wrongly, written down first:
+//   - The first client could mark the pane in its own state only, and draw
+//     the badge: the check is list-windows and the second client's screen.
+//   - The join could happen in the first client and be pushed: the daemon
+//     log must name both keys as actions the daemon received.
+//   - The panes could already be stacked: they start side by side, and the
+//     marked one must end below the other.
+func TestDaemonMarkAndJoinWithATUIAttached(t *testing.T) {
+	const name = "da-mark"
+	base, a, b := daSession(t, name, 2)
+	g := daGeom(t, base, name, 2)
+	var left, right string
+	for id, r := range g {
+		if left == "" || r.X < g[left].X {
+			left = id
+		}
+	}
+	for id := range g {
+		if id != left {
+			right = id
+		}
+	}
+	if g[right].X <= g[left].X {
+		t.Fatalf("the panes do not start side by side: %v", g)
+	}
+	r := &hpRig{t: t, base: base, sess: name}
+	if out, err := tuiosCLI(t, base, "focus-window", "-s", name, left); err != nil {
+		t.Fatalf("focus-window: %v: %s", err, out)
+	}
+	daWait(t, base, name, "the focus on the left pane", func(s daState) bool { return s.Focused == left })
+	if err := a.SendKeys(tuitest.Alt("o")); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(uiTimeout)
+	for !slices.Equal(r.read().marked(), []string{left}) {
+		if time.Now().After(deadline) {
+			t.Fatalf("mark_pane from the first client: list-windows marks %v, want [%s]", r.read().marked(), left)
+		}
+		pause(t, "poll again", 100*time.Millisecond)
+	}
+	if err := b.WaitForText("[marked]", uiTimeout); err != nil {
+		t.Fatalf("the second client does not draw the mark: %v\n%s", err, b.Snapshot())
+	}
+	if out, err := tuiosCLI(t, base, "focus-window", "-s", name, right); err != nil {
+		t.Fatalf("focus-window: %v: %s", err, out)
+	}
+	daWait(t, base, name, "the focus on the right pane", func(s daState) bool { return s.Focused == right })
+	if err := a.SendKeys(tuitest.Alt("u")); err != nil {
+		t.Fatal(err)
+	}
+	deadline = time.Now().Add(uiTimeout)
+	for g = daGeom(t, base, name, 2); g[left].Y <= g[right].Y || g[left].X != g[right].X; g = daGeom(t, base, name, 2) {
+		if time.Now().After(deadline) {
+			t.Fatalf("join_marked_down from the first client: the marked pane %v is not below %v", g[left], g[right])
+		}
+		pause(t, "poll again", 100*time.Millisecond)
+	}
+	if got := r.read().marked(); len(got) != 0 {
+		t.Fatalf("after the join, list-windows still marks %v", got)
+	}
+	requireOneLayout(t, base, name, a, b, 2, "after join_marked_down")
+	daemonLog, _ := os.ReadFile(filepath.Join(xdgDir(base, "XDG_STATE_HOME"), "tuios", "daemon.log"))
+	for _, action := range []string{"mark_pane", "join_marked_down"} {
 		if !strings.Contains(string(daemonLog), "args=["+action+"]") {
 			t.Errorf("the key for %s did not reach the daemon as an action; the TUI ran it itself\n%s", action, daemonLogTail(base, 20))
 		}

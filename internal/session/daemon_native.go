@@ -42,6 +42,9 @@ func (d *Daemon) executeDaemonCommandEnv(sess *Session, commandType string, args
 		}
 		opts := base
 		opts.Focus, opts.Command, opts.Name = true, command, name
+		if opts.Split == nil && opts.Workspace == 0 {
+			opts.Split = d.takePreselect(sess)
+		}
 		win, err := sess.AddDaemonWindowWith(opts, onExit)
 		if err != nil {
 			return nil, err
@@ -154,11 +157,11 @@ func (d *Daemon) executeDaemonCommandEnv(sess *Session, commandType string, args
 		if len(args) != 1 {
 			return nil, errNeedsClient{verb: commandType}
 		}
-		return d.runHeadlessAction(sess, args[0], base)
+		return d.runHeadlessAction(sess, args[0], base, onExit)
 
 	default:
 		if action, ok := layoutTapeActions[commandType]; ok && len(args) == 0 {
-			return d.runHeadlessAction(sess, action, base)
+			return d.runHeadlessAction(sess, action, base, onExit)
 		}
 		return nil, errNeedsClient{verb: commandType}
 	}
@@ -308,6 +311,9 @@ func windowStateToData(state *SessionState, idx int) map[string]any {
 	}
 	if w.Zoomed {
 		info["zoomed"] = true
+	}
+	if w.ID == state.MarkedPane {
+		info["marked"] = true
 	}
 	if w.IsFloating {
 		info["floating"] = true

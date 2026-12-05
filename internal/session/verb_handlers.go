@@ -66,6 +66,9 @@ func (d *Daemon) resolveVerbSession(cs *connState, name string) (*Session, *verb
 }
 
 func mapResolveErr(err error, sess *Session) *verbError {
+	if ve, ok := errors.AsType[*verbError](err); ok {
+		return ve
+	}
 	msg := err.Error()
 
 	if _, ok := errors.AsType[errNeedsClient](err); ok {
@@ -346,6 +349,9 @@ func (d *Daemon) openWindow(cs *connState, p *newWindowParams, split *splitAsk) 
 		if cols == 0 && rows == 0 {
 			cols, rows = splitCols, splitRows
 		}
+	}
+	if placement == nil && p.Workspace == 0 && p.Host == "" {
+		placement = d.takePreselect(sess)
 	}
 	if p.Workspace == 0 {
 		p.Workspace = d.callerWorkspaceIn(cs, sess)

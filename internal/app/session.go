@@ -309,6 +309,7 @@ func (m *OS) RestoreFromState(state *session.SessionState) error {
 	}
 	m.NextBSPWindowID = state.NextBSPWindowID
 	m.TilingScheme = layout.AutoScheme(state.TilingScheme)
+	m.adoptMarkedPane(state.MarkedPane)
 	m.pendingScrollColumns = nil
 	if state.AutoTiling {
 		m.adoptScrollColumns(state.WorkspaceScrollColumns)
@@ -604,6 +605,7 @@ func (m *OS) ApplyStateSyncFrom(state *session.SessionState, sourceID string) er
 	}
 	m.NextBSPWindowID = max(m.NextBSPWindowID, state.NextBSPWindowID)
 	m.TilingScheme = layout.AutoScheme(state.TilingScheme)
+	m.adoptMarkedPane(state.MarkedPane)
 	m.ApplyLayoutModeName(state.LayoutMode)
 	m.adoptSidebarState(state)
 	sidebarRetile := m.adoptSidebarVisibility(state)

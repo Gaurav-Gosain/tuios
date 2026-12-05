@@ -833,5 +833,5 @@ func guiosRunsAction(action string) bool {
 	if nativeActions[action] || daemonActions[action] || layoutKeys[action] != "" || action == "launcher" {
 		return true
 	}
-	return session.IsDaemonAction(action) || session.IsDirectionAction(action) || session.IsLayoutAction(action) || action == "kill_session"
+	return session.RunsHeadless(action)
 }

@@ -10,7 +10,10 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
 )
 
-func (d *Daemon) runHeadlessAction(sess *Session, name string, base NewWindowOptions) (map[string]any, error) {
+func (d *Daemon) runHeadlessAction(sess *Session, name string, base NewWindowOptions, onExit func(ptyID string)) (map[string]any, error) {
+	if out, ok, err := d.runPaneAction(sess, name, base, onExit); ok {
+		return out, err
+	}
 	if n, ok := actionDigit(name, "select_window_"); ok {
 		return nil, headlessSelectWindow(sess, n)
 	}
@@ -407,14 +410,14 @@ func (d *Daemon) editFocusedTile(sess *Session, change func(t *layout.BSPTree, l
 func (d *Daemon) headlessTilingScheme(sess *Session, want tilingSchemeChoice) (map[string]any, error) {
 	state := sess.GetState()
 	if !state.AutoTiling {
-		return nil, errfmt.Errorf("tiling is off, so there is no tiling scheme to set. Turn tiling on first")
+		return nil, actionRefused("tiling is off, so there is no tiling scheme to set. Turn tiling on first")
 	}
 	ws := state.CurrentWorkspace
 	var scheme layout.AutoScheme
 	err := sess.arrangeLayout(!d.hasTUIClient(sess), func(_ *SessionState, e *layoutEdit) (int, error) {
 		t := e.tree(ws)
 		if t.IsEmpty() {
-			return 0, errfmt.Errorf("workspace %d has no tiled pane, so it has no tree to set the scheme of", ws)
+			return 0, actionRefused("workspace %d has no tiled pane, so it has no tree to set the scheme of", ws)
 		}
 		scheme = want.scheme
 		if want.next {

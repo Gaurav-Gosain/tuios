@@ -42,6 +42,12 @@ func (m *OS) SendsDaemonAction(action string) bool {
 		}
 		return action != "toggle_tiling" && action != "cycle_layout"
 	}
+	switch {
+	case action == "mark_pane":
+		return true
+	case strings.HasPrefix(action, "join_marked_"):
+		return m.AutoTiling && m.UseBSPLayout && !m.UseScrollingLayout
+	}
 	if !session.IsDaemonAction(action) {
 		return false
 	}
@@ -66,6 +72,21 @@ func (m *OS) SendDaemonAction(action string) {
 		return
 	}
 	m.announceLayoutAction(action)
+	if action == "mark_pane" {
+		m.announceMark()
+	}
+}
+
+func (m *OS) announceMark() {
+	w := m.GetFocusedWindow()
+	if w == nil {
+		return
+	}
+	if m.MarkedPaneID == w.ID {
+		m.ShowNotification("Mark cleared", "info", m.Settings.NotificationDuration)
+		return
+	}
+	m.ShowNotification("Pane marked: "+w.Title(), "info", m.Settings.NotificationDuration)
 }
 
 func (m *OS) announceLayoutAction(action string) {
