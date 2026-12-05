@@ -149,7 +149,8 @@ func (b *rexBridge) connect() error {
 		return err
 	}
 	defer func() { _ = ctl.Close() }()
-	l := &rexLink{b: b, ctl: ctl, views: map[string]*rexclient.View{}, labels: map[string]*rexLabel{}, zoomed: map[rexPaneKey]bool{}, origs: loadRexLabels()}
+	l := &rexLink{b: b, ctl: ctl, views: map[string]*rexclient.View{}, labels: map[string]*rexLabel{}, zoomed: map[rexPaneKey]bool{}, origs: loadRexLabels(),
+		tabs: map[string]*rexLabel{}, tabEcho: map[string]string{}, rects: map[rexPaneKey]rexRect{}, prevRects: map[rexPaneKey]rexRect{}}
 	if err := l.load(); err != nil {
 		return err
 	}
@@ -168,16 +169,22 @@ type rexLabel struct {
 }
 
 type rexLink struct {
-	origs  map[string]string
-	b      *rexBridge
-	ctl    *rexclient.Control
-	views  map[string]*rexclient.View
-	shown  map[string]rexPaneKey
-	labels map[string]*rexLabel
-	zoomed map[rexPaneKey]bool
-	timer  *time.Timer
-	timerC <-chan time.Time
-	cs     *connState
+	origs     map[string]string
+	tabs      map[string]*rexLabel
+	tabEcho   map[string]string
+	rects     map[rexPaneKey]rexRect
+	prevRects map[rexPaneKey]rexRect
+	rexSwap   rexPair
+	tuiosSwap rexPair
+	b         *rexBridge
+	ctl       *rexclient.Control
+	views     map[string]*rexclient.View
+	shown     map[string]rexPaneKey
+	labels    map[string]*rexLabel
+	zoomed    map[rexPaneKey]bool
+	timer     *time.Timer
+	timerC    <-chan time.Time
+	cs        *connState
 }
 
 func (l *rexLink) load() error {
@@ -201,6 +208,7 @@ func (l *rexLink) serve() error {
 	sub := d.events.subscribe(eventFilter{types: map[string]bool{
 		EventWindowFocused: true, EventLayoutChanged: true, EventAgentState: true, EventAgentSeen: true,
 		EventWindowRetitled: true, EventWindowClosed: true, EventSessionClosed: true, EventSessionCreated: true,
+		EventWorkspaceRenamed: true, EventWindowMoved: true,
 	}}, maxEventQueue)
 	defer d.events.unsubscribe(sub)
 	defer close(l.cs.done)
@@ -277,6 +285,16 @@ func (l *rexLink) refresh() {
 	for block := range l.shown {
 		l.relabel(block)
 	}
+	for key := range l.rects {
+		if !l.paneShown(key) {
+			delete(l.rects, key)
+			delete(l.prevRects, key)
+		}
+	}
+	for _, s := range l.b.d.manager.AllSessions() {
+		l.notePaneRects(s, 0)
+	}
+	l.relabelTabs()
 }
 
 func (l *rexLink) paneShown(key rexPaneKey) bool {
@@ -289,6 +307,7 @@ func (l *rexLink) paneShown(key rexPaneKey) bool {
 }
 
 func (l *rexLink) restoreAll() {
+	l.restoreTabs()
 	for block, lb := range l.labels {
 		if b, cur, ok := l.find(block); ok && cur == lb.wrote {
 			_ = l.ctl.SetBlockLabel(b, lb.orig, rexCallWait)
@@ -374,7 +393,9 @@ func (l *rexLink) rexEvent(ev rexclient.Event) {
 		l.views[ev.SessionID] = v
 		if old != nil {
 			l.applyView(old, v)
+			l.followRexSwap(old, v)
 		}
+		l.relabelTabsIn(ev.SessionID)
 		for _, w := range v.Windows {
 			for _, layer := range w.Layers {
 				for _, b := range layer.Blocks {
@@ -394,6 +415,8 @@ func (l *rexLink) rexEvent(ev rexclient.Event) {
 		if v, err := l.ctl.SessionView(p.Session.SessionID, rexCallWait); err == nil {
 			l.views[v.SessionID] = v
 		}
+	case "window_label_changed":
+		l.tabRenamed(ev.SessionID, ev.Payload)
 	case "block_closed":
 		var p struct {
 			BlockID string `json:"block_id"`
@@ -478,6 +501,9 @@ func (l *rexLink) tuiosEvent(ev streamEvent) {
 		l.followFocus(rexPaneKey{sess, ev.Window})
 	case EventLayoutChanged:
 		l.followZoom(sess, ev.Workspace)
+		l.followSwap(sess, ev.Workspace)
+	case EventWorkspaceRenamed, EventWindowMoved:
+		l.relabelTabs()
 	case EventAgentState, EventAgentSeen, EventWindowRetitled:
 		for _, block := range l.blocksOf(rexPaneKey{sess, ev.Window}) {
 			l.relabel(block)
@@ -661,6 +687,10 @@ func rexBlockLabel(w WindowState, unread bool) string {
 	case w.ShownAgentState() == AgentStateDone && unread:
 		name += ": done"
 	}
+	return rexCleanLabel(name)
+}
+
+func rexCleanLabel(name string) string {
 	name = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {
 			return ' '
