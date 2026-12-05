@@ -34,9 +34,15 @@ type ckDiff struct {
 	files          []ckFile
 	notes          []ckNote
 	note, noteText string
+	noteAt         *diffLinePick
 	scroll         smoothScroll
 }
 
+type diffLinePick struct {
+	side  string
+	line  int
+	quote string
+}
 type ckFile struct {
 	Path      string   `json:"path"`
 	Status    string   `json:"status"`
@@ -214,7 +220,14 @@ func (a *App) diffPage(c *ui.Context, pal *palette, ag client.Agent, d *ckDiff, 
 					if f.Truncated && len(f.Hunks) == 0 {
 						a.diffCut(c, pal, ag, d, f)
 					} else {
+						if notes && ag.Host == "" {
+							path := f.Path
+							a.diffLine = func(l diffLinePick) {
+								d.note, d.noteText, d.noteAt = path, "", &l
+							}
+						}
 						a.diffView(c, pal, f.asDiff(), true, mono)
+						a.diffLine = nil
 					}
 					if notes {
 						a.fileNotes(c, pal, ag, d, f)
@@ -256,23 +269,30 @@ func (a *App) fileNotes(c *ui.Context, pal *palette, ag client.Agent, d *ckDiff,
 			})
 		}
 		if d.note == f.Path {
+			at := d.noteAt
+			if at != nil {
+				ui.Text(c, locales.CockpitNoteOn(at.line)).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.accent)
+			}
 			in := textField(c, "note", &d.noteText, locales.CockpitNotePlaceholder(), 0, pal).AutoFocus()
 			if in.Submitted() && strings.TrimSpace(d.noteText) != "" {
 				p := map[string]any{"action": "add", "path": f.Path, "text": d.noteText}
-				if len(f.Hunks) > 0 {
+				switch {
+				case at != nil:
+					p["side"], p["line"], p["quote"] = at.side, at.line, at.quote
+				case len(f.Hunks) > 0:
 					p["hunk"] = f.Hunks[0].Header
 				}
 				a.reviewNote(ag, p)
-				d.note, d.noteText = "", ""
+				d.note, d.noteText, d.noteAt = "", "", nil
 			} else if in.Shortcut(0, ui.KeyEscape) {
-				d.note = ""
+				d.note, d.noteAt = "", nil
 			}
 			return
 		}
 		r := ui.Row(c.Key("add")).Cursor(ui.CursorPointer)
 		if r.Clicked() {
 			c.Invalidate()
-			d.note, d.noteText = f.Path, ""
+			d.note, d.noteText, d.noteAt = f.Path, "", nil
 		}
 		r.Children(func() {
 			ui.Text(c, locales.CockpitAddNote()).FontSize(fsSmall).TextColor(pal.accent)
