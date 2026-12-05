@@ -472,7 +472,7 @@ func (m *OS) Init() tea.Cmd {
 		cmds = append(cmds, m.foreignSessionRefreshTick(after))
 
 		m.federationPolling = true
-		cmds = append(cmds, refreshFederationCmd())
+		cmds = append(cmds, refreshFederationCmd(), refreshRexCmd())
 	}
 
 	return tea.Batch(cmds...)
@@ -524,6 +524,8 @@ func clientEventMsg(event ClientEvent) tea.Msg {
 		return InboxRewatchMsg{}
 	case "hosts-changed":
 		return HostsChangedMsg{}
+	case "rex-changed":
+		return RexChangedMsg{}
 	case "sessions-changed":
 		return SessionsChangedMsg{}
 	case "pane-mark":
@@ -1750,6 +1752,17 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case HostTestDoneMsg:
 		m.applyHostTest(msg)
 		return m, nil
+
+	case RexChangedMsg:
+		return m, tea.Batch(refreshRexCmd(), listenClientEventsUntil(m.stopSignal(), m.ClientEventChan))
+
+	case RexServersMsg:
+		m.applyRexServers(msg)
+		return m, nil
+
+	case rexActionMsg:
+		m.applyRexAction(msg)
+		return m, refreshRexCmd()
 
 	case FederationRefreshTickMsg:
 		if msg.Gen != m.federationTickGen {

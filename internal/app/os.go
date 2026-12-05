@@ -1037,6 +1037,10 @@ type OS struct {
 	// never writes it; it is refreshed by a Cmd, never inside Update. See
 	// sidebar_hosts.go.
 	FederationHosts []FederationHost
+	// RexServers is the daemon's last list-rex answer: the Rex servers it
+	// watches, with their sessions and blocks.
+	RexServers []session.RexServerRow
+	rexGen     uint64
 	// LocalLoad is the load of the machine the client's daemon runs on, as
 	// the last host listing carried it: Cores is 0 until one did.
 	LocalLoad             federation.Load

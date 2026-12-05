@@ -61,6 +61,34 @@ func (c *Control) Title(b Block, wait time.Duration) (string, error) {
 	return res.Title, err
 }
 
+// StatusRecord is one Program Status (OSC 7501) record of a terminal block.
+// Title and Msg are the decoded texts.
+type StatusRecord struct {
+	ID        string    `json:"id,omitempty"`
+	State     string    `json:"state"`
+	Kind      string    `json:"kind,omitempty"`
+	App       string    `json:"app,omitempty"`
+	Effective string    `json:"effective_app,omitempty"`
+	Title     string    `json:"title,omitempty"`
+	Msg       string    `json:"msg,omitempty"`
+	Progress  *int      `json:"progress,omitempty"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// ProgramStatus returns the status records the programs in a terminal block
+// reported.
+func (c *Control) ProgramStatus(b Block, wait time.Duration) ([]StatusRecord, error) {
+	raw, err := c.CallWithin("com.superlogical.terminal.program_status", blockArgs{b.SessionID, b.BlockID, struct{}{}}, wait)
+	if err != nil {
+		return nil, err
+	}
+	var res struct {
+		Records []StatusRecord `json:"records"`
+	}
+	err = jsonx.Unmarshal(raw, &res)
+	return res.Records, err
+}
+
 // CloseBlock closes a block and ends its program.
 func (c *Control) CloseBlock(b Block, wait time.Duration) error {
 	_, err := c.CallWithin("block.close", b, wait)

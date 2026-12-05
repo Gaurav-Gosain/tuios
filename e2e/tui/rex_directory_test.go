@@ -8,6 +8,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuitest"
+	"tuios.dev/shot"
 )
 
 type rexDirServer struct {
@@ -269,9 +272,185 @@ func TestRexDirectory(t *testing.T) {
 	alive(t, term, "after the Rex directory round trip")
 }
 
+func rexFrame(t *testing.T, term *tuitest.Terminal, name string) {
+	t.Helper()
+	saveFrame(t, term, name)
+	savePNG(t, term.Screen(), shot.XTermPalette(), artifactDir(t), name)
+}
+
 func boolWord(b bool) string {
 	if b {
 		return "yes"
 	}
 	return "no"
+}
+
+// TestRexSidebar: the rail lists this machine's Rex server as a group with
+// its blocks, a click on a block opens it in a pane, a second click focuses
+// that pane, and the group says when the server stops.
+//
+// How it could pass wrongly, written down first:
+//   - The rows could be drawn once at start: the block is made after the
+//     client attaches, so only a live update shows it.
+//   - The click could open a plain shell: list-rex must map the block to the
+//     new pane.
+//   - A second click could open a second pane: the window count must stay.
+//   - A stopped server could keep its rows as if up: the header must change.
+//
+// NEGATIVE CONTROL: with [rex] list = false the rail shows no Rex group, and
+// the first wait fails.
+func TestRexSidebar(t *testing.T) {
+	requireReal(t, "it runs a Rex server and a rex-attach process in a pane")
+	base := t.TempDir()
+	rex := startRexLocal(t, base)
+	if os.Getenv("TUIOS_E2E_REX_LIST_OFF") == "1" {
+		writeConfigIn(t, xdgDir(base, "XDG_CONFIG_HOME"), "[rex]\nlist = false\n")
+	}
+	term := startIn(t, base, startOpts{cols: 140, rows: 36, args: []string{"new", "work"}})
+	waitBoot(t, term)
+	if out, err := tuiosCLI(t, base, "run-command", "-s", "work", "Action", "prefix_toggle_sidebar"); err != nil {
+		t.Fatalf("open the rail: %v\n%s", err, out)
+	}
+
+	var made struct {
+		SessionID string `json:"session_id"`
+		Windows   []struct {
+			BlockIDs []string `json:"block_ids"`
+		} `json:"initial_windows"`
+	}
+	if err := json.Unmarshal([]byte(rex.run("new", "--json")), &made); err != nil || len(made.Windows) == 0 || len(made.Windows[0].BlockIDs) == 0 {
+		t.Fatalf("rex new gave no block: %v", err)
+	}
+	block := made.Windows[0].BlockIDs[0]
+	rex.label(made.SessionID, block, "railblock")
+
+	if err := term.WaitForText("Rex local", uiTimeout*3); err != nil {
+		t.Fatalf("ASSERTION: the rail shows no Rex group: %v\n%s", err, term.Snapshot())
+	}
+	if err := term.WaitForText("railblock", uiTimeout*3); err != nil {
+		t.Fatalf("ASSERTION: the rail does not list the block: %v\n%s", err, term.Snapshot())
+	}
+	rexFrame(t, term, "rex-sidebar")
+
+	before := windowCount(t, base, "work")
+	row, col := findText(t, term, "railblock")
+	mouseClick(t, term, col+1, row, tuitest.MouseLeft, 0)
+	pane := waitTextOf(t, "the pane that shows the block in list-rex", uiTimeout*3, func() string {
+		_, pane, _ := rexDirBlock(rexDirList(t, base), block)
+		return pane
+	}, func(s string) bool { return s != "" })
+	if got := windowCount(t, base, "work"); got != before+1 {
+		t.Fatalf("ASSERTION: the click made %d panes, want 1", got-before)
+	}
+	rexFrame(t, term, "rex-sidebar-open")
+
+	if out, err := tuiosCLI(t, base, "new-window", "-s", "work"); err != nil {
+		t.Fatalf("new-window: %v\n%s", err, out)
+	}
+	waitTextOf(t, "the focus on the plain pane", uiTimeout*3, func() string {
+		out, _ := tuiosCLI(t, base, "get-window", "-s", "work", "--json")
+		return out
+	}, func(s string) bool { return s != "" && !strings.Contains(s, pane) })
+	row, col = findText(t, term, "railblock")
+	mouseClick(t, term, col+1, row, tuitest.MouseLeft, 0)
+	waitTextOf(t, "the focus on the block's pane", uiTimeout*3, func() string {
+		out, _ := tuiosCLI(t, base, "get-window", "-s", "work", "--json")
+		return out
+	}, func(s string) bool { return strings.Contains(s, pane) })
+	if got := windowCount(t, base, "work"); got != before+2 {
+		t.Fatalf("ASSERTION: the second click made a pane: %d panes, want %d", got, before+2)
+	}
+
+	rex.stop()
+	err := term.WaitFor(func(s tuitest.Screen) bool {
+		r := findRow(s, "Rex local")
+		return r >= 0 && (strings.Contains(s.Line(r), "connecting") || strings.Contains(s.Line(r), "offline"))
+	}, uiTimeout*3)
+	if err != nil {
+		t.Fatalf("ASSERTION: the Rex group does not show the stop: %v\n%s", err, term.Snapshot())
+	}
+	rexFrame(t, term, "rex-sidebar-down")
+}
+
+// TestRexAgentState: a program in a Rex block that reports it waits for the
+// person (OSC 7501 blocked) puts the tuios pane that shows the block on
+// needs_input and in the Inbox, and an answer typed in that pane reaches the
+// program in the block.
+//
+// How it could pass wrongly, written down first:
+//   - The state could come from the pane's own screen rules: the block's
+//     program prints nothing a rule matches, and the Inbox must carry the
+//     report's own message.
+//   - The answer could stay in the pane: the block's own capture must show
+//     what the program read.
+//   - The state could stick after the answer: the pane must leave
+//     needs_input when the program reports done.
+//
+// NEGATIVE CONTROL: with [rex] list = false the daemon does not watch the
+// server, the pane never leaves its shell state, and the first wait fails.
+func TestRexAgentState(t *testing.T) {
+	requireReal(t, "it runs a Rex server and a rex-attach process in a pane")
+	base := t.TempDir()
+	rex := startRexLocal(t, base)
+	if os.Getenv("TUIOS_E2E_REX_LIST_OFF") == "1" {
+		writeConfigIn(t, xdgDir(base, "XDG_CONFIG_HOME"), "[rex]\nlist = false\n")
+	}
+	term := startIn(t, base, startOpts{cols: 140, rows: 36, args: []string{"new", "work"}})
+	waitBoot(t, term)
+
+	var made struct {
+		Windows []struct {
+			BlockIDs []string `json:"block_ids"`
+		} `json:"initial_windows"`
+	}
+	if err := json.Unmarshal([]byte(rex.run("new", "--json")), &made); err != nil || len(made.Windows) == 0 || len(made.Windows[0].BlockIDs) == 0 {
+		t.Fatalf("rex new gave no block: %v", err)
+	}
+	block := made.Windows[0].BlockIDs[0]
+	waitTextOf(t, "the Rex block in tuios rex ls", uiTimeout*3, func() string {
+		_, _, ok := rexDirBlock(rexDirList(t, base), block)
+		return boolWord(ok)
+	}, func(s string) bool { return s == boolWord(true) })
+	if out, err := tuiosCLI(t, base, "rex", "open", block, "-s", "work"); err != nil {
+		t.Fatalf("rex open: %v\n%s", err, out)
+	}
+	pane := ""
+	waitTextOf(t, "the pane that shows the block", uiTimeout*3, func() string {
+		_, pane, _ = rexDirBlock(rexDirList(t, base), block)
+		return pane
+	}, func(s string) bool { return s != "" })
+
+	script := filepath.Join(rex.dir, "ask.sh")
+	body := "printf '\\033]7501;state=blocked:kind=question:app=demo:msg=%s\\033\\\\' \"$(printf 'Which branch?' | base64)\"\n" +
+		"read ans\necho \"GOT-$ans\"\nprintf '\\033]7501;state=done:app=demo\\033\\\\'\nsleep 120\n"
+	if err := os.WriteFile(script, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rex.run("send", "-b", block, "sh "+script+"\n")
+
+	waitTextOf(t, "the pane's agent state", uiTimeout*3, func() string {
+		out, _ := tuiosCLI(t, base, "get-agent-state", "-s", "work", "-w", pane)
+		return strings.TrimSpace(out)
+	}, func(s string) bool { return s == "needs_input" })
+	waitTextOf(t, "the Rex block's question in the Inbox", uiTimeout*3, func() string {
+		out, _ := tuiosCLI(t, base, "list-attention")
+		return out
+	}, func(s string) bool { return strings.Contains(s, "Which branch?") })
+	ls, _ := tuiosCLI(t, base, "list-attention")
+	saveText(t, "rex-agent-inbox", ls)
+	rexFrame(t, term, "rex-agent-blocked")
+
+	if out, err := tuiosCLI(t, base, "send-text", "-s", "work", "-w", pane, "main\n"); err != nil {
+		t.Fatalf("send-text: %v\n%s", err, out)
+	}
+	waitTextOf(t, "the answer in the Rex block itself", uiTimeout*3, func() string {
+		cmd := exec.Command(rex.rex, "--autostart=false", "-S", "unix://"+rex.sock, "capture", "-b", block)
+		cmd.Env = rex.env
+		out, _ := cmd.CombinedOutput()
+		return string(out)
+	}, func(s string) bool { return strings.Contains(s, "GOT-main") })
+	waitTextOf(t, "the pane's agent state after the answer", uiTimeout*3, func() string {
+		out, _ := tuiosCLI(t, base, "get-agent-state", "-s", "work", "-w", pane)
+		return strings.TrimSpace(out)
+	}, func(s string) bool { return s == "done" })
 }

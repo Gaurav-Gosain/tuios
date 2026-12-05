@@ -31,6 +31,10 @@ func (m *OS) openRemoteSession(host, sessionName string) {
 }
 
 func (m *OS) openRemoteSessionAt(host, sessionName string, workspace int, paneID string) {
+	if server, ok := rexServerOf(host); ok {
+		m.openRexBlock(server, sessionName)
+		return
+	}
 	m.clearSidebarReturn()
 	if m.sessionSwitchHook != nil {
 		if err := m.sessionSwitchHook(host, sessionName); err != nil {
