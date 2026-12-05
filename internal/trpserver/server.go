@@ -13,7 +13,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"errors"
-	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -26,6 +25,7 @@ import (
 	"tuios.dev/trp/session"
 	"tuios.dev/trp/transport"
 
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"github.com/Gaurav-Gosain/tuios/internal/trpinfo"
 )
@@ -73,7 +73,7 @@ func New(cfg Config) (*Server, error) {
 	}
 	seed, err := trpinfo.Secret(keyFile, ed25519.SeedSize)
 	if err != nil {
-		return nil, fmt.Errorf("cannot read the server key: %w", err)
+		return nil, errfmt.Errorf("cannot read the server key: %w", err)
 	}
 	id, err := transport.NewIdentity(ed25519.NewKeyFromSeed(seed))
 	if err != nil {
@@ -81,7 +81,7 @@ func New(cfg Config) (*Server, error) {
 	}
 	tk, err := trpinfo.Secret(tokenFile, len(session.TokenKey{}))
 	if err != nil {
-		return nil, fmt.Errorf("cannot read the resume token key: %w", err)
+		return nil, errfmt.Errorf("cannot read the resume token key: %w", err)
 	}
 	var tokenKey session.TokenKey
 	copy(tokenKey[:], tk)

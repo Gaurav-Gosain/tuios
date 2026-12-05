@@ -6,13 +6,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"tuios.dev/trp/frame"
 	"tuios.dev/trp/msg"
 	"tuios.dev/trp/transport"
@@ -39,7 +39,7 @@ func SendFile(ctx context.Context, st transport.Stream, id uint64, path, target 
 		return err
 	}
 	if !info.Mode().IsRegular() {
-		return fmt.Errorf("%s is not a regular file. TRP version 1 copies one file at a time", path)
+		return errfmt.Errorf("%s is not a regular file. TRP version 1 copies one file at a time", path)
 	}
 	stop := context.AfterFunc(ctx, func() { st.Abort(0) })
 	defer stop()
@@ -156,7 +156,7 @@ func ReceiveFile(ctx context.Context, st transport.Stream, resolve Resolve, prog
 			return "", err
 		}
 		if c.Offset != at {
-			return "", fmt.Errorf("a chunk starts at byte %d, but %d bytes came before it", c.Offset, at)
+			return "", errfmt.Errorf("a chunk starts at byte %d, but %d bytes came before it", c.Offset, at)
 		}
 		if _, err := tmp.Write(c.Data); err != nil {
 			return "", fail(w, offer.Transfer, err)
@@ -172,7 +172,7 @@ func ReceiveFile(ctx context.Context, st transport.Stream, resolve Resolve, prog
 	case !end.Ok:
 		return "", errors.New("the sender stopped the transfer: " + end.Error)
 	case at != offer.Size:
-		return "", fail(w, offer.Transfer, fmt.Errorf("got %d bytes of %d", at, offer.Size))
+		return "", fail(w, offer.Transfer, errfmt.Errorf("got %d bytes of %d", at, offer.Size))
 	case hex.EncodeToString(sum) != hex.EncodeToString(end.Hash):
 		return "", fail(w, offer.Transfer, errors.New("the SHA-256 of the bytes does not match the hash of the sender"))
 	}
@@ -250,7 +250,7 @@ func TargetPath(path, name, dir string) (string, error) {
 		return filepath.Join(path, name), nil
 	}
 	if info, err := os.Stat(filepath.Dir(path)); err != nil || !info.IsDir() {
-		return "", fmt.Errorf("the folder %s does not exist", filepath.Dir(path))
+		return "", errfmt.Errorf("the folder %s does not exist", filepath.Dir(path))
 	}
 	return path, nil
 }

@@ -3,17 +3,19 @@ package trpclient
 import (
 	"bufio"
 	"errors"
-	"fmt"
+	"maps"
 	"net"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
 	"tuios.dev/trp/transport"
 
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/trpinfo"
 )
 
@@ -42,23 +44,23 @@ func IsURI(s string) bool { return strings.HasPrefix(s, "tuios://") }
 // server user, and tuios://host//PATH the absolute path /PATH.
 func ParseURI(s string) (Target, error) {
 	if !IsURI(s) {
-		return Target{}, fmt.Errorf("%q is not a tuios:// URI", s)
+		return Target{}, errfmt.Errorf("%q is not a tuios:// URI", s)
 	}
 	u, err := url.Parse(s)
 	if err != nil {
-		return Target{}, fmt.Errorf("%q is not a valid tuios:// URI: %w", s, err)
+		return Target{}, errfmt.Errorf("%q is not a valid tuios:// URI: %w", s, err)
 	}
 	if u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return Target{}, fmt.Errorf("a tuios:// URI has only a host, a port and a session: %q", s)
+		return Target{}, errfmt.Errorf("a tuios:// URI has only a host, a port and a session: %q", s)
 	}
 	t := Target{Host: u.Hostname(), Port: DefaultPort}
 	if t.Host == "" {
-		return Target{}, fmt.Errorf("%q names no host", s)
+		return Target{}, errfmt.Errorf("%q names no host", s)
 	}
 	if p := u.Port(); p != "" {
 		n, err := strconv.Atoi(p)
 		if err != nil || n <= 0 || n > 65535 {
-			return Target{}, fmt.Errorf("%q has a port that is not valid", s)
+			return Target{}, errfmt.Errorf("%q has a port that is not valid", s)
 		}
 		t.Port = n
 	}
@@ -102,7 +104,7 @@ func SavePin(addr string, pin transport.Pin) error {
 		if old == pin {
 			return nil
 		}
-		return fmt.Errorf("%w: %s keeps %s, and the server now gives %s. Run 'tuios connect --forget %s' when you trust the new key", ErrPinChanged, addr, old, pin, addr)
+		return errfmt.Errorf("%w: %s keeps %s, and the server now gives %s. Run 'tuios connect --forget %s' when you trust the new key", ErrPinChanged, addr, old, pin, addr)
 	}
 	pins[addr] = pin
 	return writePins(pins)
@@ -149,8 +151,11 @@ func readPins() (map[string]transport.Pin, error) {
 func writePins(pins map[string]transport.Pin) error {
 	var b strings.Builder
 	b.WriteString("# Pins of TRP servers: an address and the SHA-256 of the server key.\n")
-	for addr, p := range pins {
-		b.WriteString(addr + " " + p.String() + "\n")
+	for _, addr := range slices.Sorted(maps.Keys(pins)) {
+		b.WriteString(addr)
+		b.WriteByte(' ')
+		b.WriteString(pins[addr].String())
+		b.WriteByte('\n')
 	}
 	if err := os.MkdirAll(trpinfo.Dir(), 0o700); err != nil {
 		return err

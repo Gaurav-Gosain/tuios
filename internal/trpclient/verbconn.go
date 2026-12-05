@@ -7,6 +7,7 @@ import (
 	"net"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
@@ -44,7 +45,7 @@ func (c *Client) serveVerbConn(conn net.Conn) {
 			return
 		}
 		var req lineRequest
-		if err := json.Unmarshal(line, &req); err != nil || req.Verb == "" {
+		if err := jsonx.Unmarshal(line, &req); err != nil || req.Verb == "" {
 			_ = enc.Encode(map[string]any{"id": req.ID, "error": lineError{Code: tuiosession.ErrVerbInvalidRequest, Message: "a request is one JSON object with a verb"}})
 			continue
 		}
