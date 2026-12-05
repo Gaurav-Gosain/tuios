@@ -10,10 +10,23 @@ import (
 
 // Pacer settings. The pacer starts slow and doubles its rate each round while
 // the path shows no queue. In steady state it grows by PacerGrow per round.
-// Above 85% of the goodput measured at the last cut it grows by 1% per round.
+// Above 85% of the knee it grows by 1% per round.
 // When even the lowest round trip time of a round is more than the target
 // above the path's lowest, a queue stands on the path: the rate drops to
 // PacerShare of the goodput the lane measured in that round.
+//
+// The knee is the goodput where a queue first stands. A cut records it only
+// when the pacer itself held the lane back in that round and the queue had
+// cleared since the cut before. Otherwise the round measured the carrier's
+// own window or the drain of an earlier burst, and a knee that low would hold
+// growth at 1% per round far below the link.
+//
+// One round over the target is often noise: the RTT sample carries the
+// peer's ack delay and scheduler jitter. So the pacer cuts at once only on
+// strong evidence: in startup when the carrier, not the pacer, held the lane
+// back, or near the best goodput the path carried with no queue (the peak).
+// Otherwise the queue must last pacerQueueRun rounds. A lasting queue far
+// below the peak means the path got slower, and the peak drops to it.
 const (
 	PacerShare      = 0.7
 	PacerGrow       = 1.08
@@ -26,6 +39,7 @@ const (
 	pacerHoldRounds = 2
 	pacerNearCap    = 0.85
 	pacerProbeGrow  = 1.01
+	pacerQueueRun   = 2
 )
 
 // Pacer holds the bulk lane of one connection under the measured goodput,
@@ -54,6 +68,9 @@ type Pacer struct {
 	cuts     int
 	hold     int
 	capEst   float64
+	queuedN  int
+	peak     float64
+	draining bool
 }
 
 // NewPacer returns a pacer that reads the connection's round trip times from
@@ -132,6 +149,15 @@ func (p *Pacer) step(now time.Time) {
 	p.round, p.sent, p.blocked, p.roundMin = now, 0, false, 0
 	target := max(pacerMinTarget, p.minRTT/8)
 	queued := rmin > 0 && p.minRTT > 0 && rmin-p.minRTT > target
+	if queued {
+		p.queuedN++
+	} else {
+		p.queuedN = 0
+		p.draining = false
+		if limited {
+			p.peak = max(p.peak, p.goodput)
+		}
+	}
 	if p.hold > 0 {
 		p.hold--
 		if queued {
@@ -140,15 +166,20 @@ func (p *Pacer) step(now time.Time) {
 		p.hold = 0
 	}
 	switch {
+	case queued && p.queuedN < pacerQueueRun && !(p.startup && !limited) && (p.peak == 0 || p.goodput < pacerNearCap*p.peak):
 	case queued:
 		base := p.rate
 		if p.goodput > 0 {
 			base = min(base, p.goodput)
 		}
 		p.rate = PacerShare * base
-		if p.goodput > 0 {
+		if p.goodput > 0 && limited && !p.draining {
 			p.capEst = p.goodput
+			if p.goodput < pacerNearCap*p.peak {
+				p.peak = p.goodput
+			}
 		}
+		p.draining = true
 		p.startup = false
 		p.cuts++
 		p.hold = pacerHoldRounds
