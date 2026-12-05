@@ -63,29 +63,46 @@ func (m *OS) hostItem(name string) settingItem {
 			}
 			return m.UserConfig.Hosts[name].Addr
 		},
-		setStr: func(m *OS, v string) {
-			if strings.TrimSpace(v) == "" {
-				m.removeHost(name)
-				return
-			}
-			m.setHostAddr(name, v)
+		activate: func(m *OS) tea.Cmd {
+			m.pushSettingsPage(name, func(m *OS) []settingItem { return m.fileKeyEntryRows("hosts", name, hostFileKeys()) })
+			return nil
 		},
 	}
+}
+
+func hostFileKeys() []config.FileKey {
+	var keys []config.FileKey
+	for _, k := range config.FileKeys() {
+		if strings.HasPrefix(k.Path, "hosts.NAME.") && k.FileOnly == "" {
+			keys = append(keys, k)
+		}
+	}
+	return keys
+}
+
+func hostFileKeyPaths() []string {
+	var paths []string
+	for _, k := range hostFileKeys() {
+		if fileKeyScalar(k) {
+			paths = append(paths, k.Path)
+		}
+	}
+	return paths
 }
 
 func (m *OS) hostRowStatus(name string) string {
 	if r, ok := m.hostTests[name]; ok {
 		return hostStateSentence(string(r.Status), r.Reason, r.Detail) +
-			" Press enter to change the address. Clear it to remove the host."
+			" Press enter to change the host."
 	}
 	for _, h := range m.FederationHosts {
 		if h.Name != name {
 			continue
 		}
 		return hostStateSentence(h.Status, h.Reason, "") +
-			" Press enter to change the address. Clear it to remove the host."
+			" Press enter to change the host."
 	}
-	return "The daemon has not reported this link yet. Press enter to change the address. Clear it to remove the host."
+	return "The daemon has not reported this link yet. Press enter to change the host."
 }
 
 func hostStateSentence(status, reason, detail string) string {
@@ -130,7 +147,7 @@ func (m *OS) hostAddItem() settingItem {
 		activate: func(m *OS) tea.Cmd {
 			return m.OpenMachineSheet("")
 		},
-		Covers: []string{"hosts.NAME.addr"},
+		Covers: hostFileKeyPaths(),
 	}
 }
 
@@ -209,18 +226,6 @@ func (m *OS) setHostAddr(name, addr string) {
 	delete(m.hostTests, name)
 	m.noteHostToApply(name)
 	m.ShowNotification("Host "+name+" now points at "+addr+".", "success", m.Settings.NotificationDuration)
-}
-
-func (m *OS) removeHost(name string) {
-	if m.UserConfig == nil || m.UserConfig.Hosts == nil {
-		return
-	}
-	delete(m.UserConfig.Hosts, name)
-	delete(m.hostTests, name)
-	if m.settingsList.Cursor > 0 {
-		m.settingsList.Cursor--
-	}
-	m.ShowNotification("Host "+name+" is removed.", "success", m.Settings.NotificationDuration)
 }
 
 const hostTestBudget = 20 * time.Second

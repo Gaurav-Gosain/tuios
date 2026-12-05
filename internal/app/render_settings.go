@@ -30,6 +30,13 @@ var settingsHints = []overlay.Hint{
 	{Key: "esc", Label: "close"},
 }
 
+var settingsPageHints = []overlay.Hint{
+	{Key: hintListMove, Label: "move"},
+	{Key: "←→", Label: "change"},
+	{Key: "enter", Label: "open"},
+	{Key: "esc", Label: "back"},
+}
+
 var settingsSearchHints = []overlay.Hint{
 	{Key: hintListMove, Label: "move"},
 	{Key: "←→", Label: "change"},
@@ -40,6 +47,9 @@ var settingsSearchHints = []overlay.Hint{
 func (m *OS) currentSettingsHints() []overlay.Hint {
 	if m.settingsSearch.open {
 		return settingsSearchHints
+	}
+	if len(m.settingsPages) > 0 {
+		return settingsPageHints
 	}
 	if m.onAgentsTab() {
 		if m.agentsPage.action != "" {
@@ -158,6 +168,9 @@ func (m *OS) renderSettings() (string, overlay.Geometry, []overlayRowHit) {
 	title := "Settings"
 	if m.ConfigReadOnly {
 		title = "Settings (this session only)"
+	}
+	if len(m.settingsPages) > 0 && !searching {
+		title += " › " + m.settingsPagePath()
 	}
 
 	panel := overlay.Panel{
