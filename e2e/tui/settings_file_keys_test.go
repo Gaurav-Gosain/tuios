@@ -236,3 +236,109 @@ func TestSettingsAppliesKeysTheDaemonReads(t *testing.T) {
 	}
 	welcomeShot(t, term, "3-applied")
 }
+
+// TestSettingsEditsListsAndTables drives the list and table editors: a list
+// of free text, a list from a closed set of values, a map of names, and a
+// list of tables. Each change lands in config.toml at once.
+//
+// Negative control: make listRows build no Add an item row. The search finds
+// the Links: rules row, but the plugin folder never reaches config.toml and
+// this fails.
+func TestSettingsEditsListsAndTables(t *testing.T) {
+	base := t.TempDir()
+	writeConfig(t, base, "[appearance]\n")
+	term := startIn(t, base, startOpts{})
+	waitBoot(t, term)
+
+	if err := term.SendKeys(","); err != nil {
+		t.Fatalf("open settings: %v", err)
+	}
+	if err := term.WaitForText("Focused border color", uiTimeout); err != nil {
+		t.Fatalf("the settings page never opened: %v\n%s", err, term.Snapshot())
+	}
+
+	openRow := func(query, label string) {
+		t.Helper()
+		settingsSearchRow(t, term, query, label)
+		if err := term.SendKeys(tuitest.Enter); err != nil {
+			t.Fatalf("open %s: %v", label, err)
+		}
+		if err := term.WaitForText("Settings › "+label, uiTimeout); err != nil {
+			t.Fatalf("the page of %s did not open: %v\n%s", label, err, term.Snapshot())
+		}
+	}
+	typeRow := func(label, text string) {
+		t.Helper()
+		if err := term.WaitFor(func(s tuitest.Screen) bool { return selectedSettingsRow(s, label) != "" }, uiTimeout); err != nil {
+			t.Fatalf("the row %s is not under the cursor: %v\n%s", label, err, term.Snapshot())
+		}
+		if err := term.SendKeys(tuitest.Enter); err != nil {
+			t.Fatalf("edit %s: %v", label, err)
+		}
+		if err := term.Type(text); err != nil {
+			t.Fatalf("type into %s: %v", label, err)
+		}
+		if err := term.SendKeys(tuitest.Enter); err != nil {
+			t.Fatalf("commit %s: %v", label, err)
+		}
+	}
+
+	openRow("plugins dirs", "Plugins: dirs")
+	typeRow("Add an item", "~/plugins")
+	waitConfig(t, term, base, "dirs = [\"~/plugins\"]")
+	welcomeShot(t, term, "1-list-editor")
+	if err := term.SendKeys(tuitest.Esc); err != nil {
+		t.Fatalf("go back: %v", err)
+	}
+
+	openRow("agents permissions grants", "Agents: permissions grants")
+	downs := []any{tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Down}
+	if strings.Contains(term.Screen().Text(), "Apply config.toml") {
+		downs = append(downs, tuitest.Down)
+	}
+	if err := term.SendKeys(downs...); err != nil {
+		t.Fatalf("move to files: %v", err)
+	}
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return selectedSettingsRow(s, "files") != "" }, uiTimeout); err != nil {
+		t.Fatalf("the grants page has no files toggle where the closed set puts it: %v\n%s", err, term.Snapshot())
+	}
+	if err := term.SendKeys(tuitest.Enter); err != nil {
+		t.Fatalf("toggle files: %v", err)
+	}
+	waitConfig(t, term, base, "grants = [\"read\", \"write\", \"fan\", \"files\"]")
+	welcomeShot(t, term, "2-closed-set-list")
+	if err := term.SendKeys(tuitest.Esc); err != nil {
+		t.Fatalf("go back: %v", err)
+	}
+
+	openRow("tailscale users", "Tailscale: users")
+	typeRow("Add an item", "build = ubuntu")
+	waitConfig(t, term, base, "build = \"ubuntu\"")
+	if err := term.SendKeys(tuitest.Esc); err != nil {
+		t.Fatalf("go back: %v", err)
+	}
+
+	openRow("links rules", "Links: rules")
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return selectedSettingsRow(s, "Add an entry") != "" }, uiTimeout); err != nil {
+		t.Fatalf("the rules page has no Add an entry row: %v\n%s", err, term.Snapshot())
+	}
+	if err := term.SendKeys(tuitest.Enter); err != nil {
+		t.Fatalf("add a rule: %v", err)
+	}
+	typeRow("Regex", "JIRA-[0-9]+")
+	if err := term.SendKeys(tuitest.Down); err != nil {
+		t.Fatalf("move to url: %v", err)
+	}
+	typeRow("Url", "https://jira.example/browse/$0")
+	waitConfig(t, term, base, "[[links.rules]]")
+	waitConfig(t, term, base, "url = \"https://jira.example/browse/$0\"")
+	welcomeShot(t, term, "3-table-editor")
+	if err := term.SendKeys(tuitest.Esc); err != nil {
+		t.Fatalf("go back: %v", err)
+	}
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return strings.Contains(s.Text(), "1. JIRA-[0-9]+")
+	}, uiTimeout); err != nil {
+		t.Fatalf("the rules page does not list the new rule by its regex: %v\n%s", err, term.Snapshot())
+	}
+}

@@ -69,19 +69,18 @@ func TestSettingsPanelReachesEveryOption(t *testing.T) {
 // TestSettingsPanelReachesEveryFileKey extends the guard to the keys of
 // config.toml that the option registry does not carry. A file key has a row,
 // a row that covers it, or a FileOnly reason in internal/config/file_keys.go.
-// fileKeysAwaitingUI is the list the settings page does not reach yet. It may
-// only shrink: a key that gets a row must leave it, and a new key may not
-// join it. fileKeysAwaitingUILen pins its size, so a key that joins it has to
-// raise the number in the same diff, where a review sees it.
+// Each row that opens a page opens one whose rows edit something: a row that
+// can only say "in config.toml" fails here too.
 //
 // Negative control: drop "profile" from the Covers of the Simple controls row.
-// The key then has no row and is not in fileKeysAwaitingUI, and this fails.
+// The key then has no row, and this fails.
 func TestSettingsPanelReachesEveryFileKey(t *testing.T) {
 	m := &OS{Settings: config.Global, Width: 120, Height: 40, SidebarAgentsSeen: true, UserConfig: config.DefaultConfig()}
 	open := true
 	m.settingsAgentsOpen = &open
 
 	reached := map[string]string{}
+	var opens []settingItem
 	for _, cat := range m.settingsCategories() {
 		for _, item := range cat.Items {
 			for _, p := range append([]string{item.Path}, item.Covers...) {
@@ -89,20 +88,19 @@ func TestSettingsPanelReachesEveryFileKey(t *testing.T) {
 					reached[p] = cat.Name
 				}
 			}
+			if item.Path != "" && item.activate != nil && config.IsFileKey(item.Path) {
+				opens = append(opens, item)
+			}
 		}
 	}
 
 	var missing []string
 	for _, k := range config.FileKeys() {
 		_, row := reached[k.Path]
-		waits := fileKeysAwaitingUI[k.Path]
 		switch {
-		case k.FileOnly != "" && (row || waits):
-			t.Errorf("file key %q is FileOnly (%s) and also has a row or waits for one", k.Path, k.FileOnly)
-		case k.FileOnly != "":
-		case row && waits:
-			t.Errorf("file key %q has a row under %q; take it out of fileKeysAwaitingUI", k.Path, reached[k.Path])
-		case !row && !waits:
+		case k.FileOnly != "" && row:
+			t.Errorf("file key %q is FileOnly (%s) and also has a row", k.Path, k.FileOnly)
+		case k.FileOnly == "" && !row:
 			missing = append(missing, k.Path)
 		}
 	}
@@ -113,50 +111,18 @@ func TestSettingsPanelReachesEveryFileKey(t *testing.T) {
 			"internal/config/file_keys.go.",
 			len(missing), strings.Join(missing, "\n  "))
 	}
-	if n := len(fileKeysAwaitingUI); n != fileKeysAwaitingUILen {
-		t.Errorf("fileKeysAwaitingUI holds %d keys and fileKeysAwaitingUILen says %d.\n"+
-			"Lower fileKeysAwaitingUILen when a key leaves the list. A new key gets a row\n"+
-			"or a FileOnly reason instead of a place on the list.", n, fileKeysAwaitingUILen)
-	}
-	for path := range fileKeysAwaitingUI {
-		if _, ok := config.LookupFileKey(path); !ok {
-			t.Errorf("fileKeysAwaitingUI names %q, which is not a file key", path)
+
+	for _, item := range opens {
+		m.clearSettingsPages()
+		item.activate(m)
+		if len(m.settingsPages) == 0 {
+			t.Errorf("enter on %q opened no page", item.Label)
+			continue
+		}
+		for _, row := range m.settingsPages[len(m.settingsPages)-1].rows(m) {
+			if row.Control == controlStatus {
+				t.Errorf("the page of %q has the row %q, which cannot be changed on screen", item.Label, row.Label)
+			}
 		}
 	}
-}
-
-const fileKeysAwaitingUILen = 31
-
-var fileKeysAwaitingUI = map[string]bool{
-	"keybindings.repeat":               true,
-	"daemon.agent_binaries":            true,
-	"hosts.NAME.ssh_options":           true,
-	"hosts.NAME.allow":                 true,
-	"hosts.NAME.files_roots":           true,
-	"hosts.NAME.files_read_roots":      true,
-	"tailscale.users":                  true,
-	"tailscale.os":                     true,
-	"tailscale.include":                true,
-	"tailscale.exclude":                true,
-	"agents.approvals.enabled":         true,
-	"agents.approvals.risk.rule":       true,
-	"agents.permissions.grants":        true,
-	"agents.recap.test_patterns":       true,
-	"agents.presets.NAME":              true,
-	"dock.session":                     true,
-	"dock.tabs.number_glyphs":          true,
-	"appearance.sidebar.left":          true,
-	"appearance.sidebar.right":         true,
-	"appearance.scroll_column_presets": true,
-	"hints.patterns":                   true,
-	"links.rules":                      true,
-	"files.open":                       true,
-	"files.remote.allow_hosts":         true,
-	"files.remote.deny_hosts":          true,
-	"files.remote.open_types":          true,
-	"quick_look.previewer":             true,
-	"tasks.stages":                     true,
-	"menus.NAME":                       true,
-	"plugins.enabled":                  true,
-	"plugins.dirs":                     true,
 }

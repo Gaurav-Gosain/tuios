@@ -594,7 +594,7 @@ The description of a table names its keys.
 | <a id="agents.approvals.risk.panes_may_allow"></a>`agents.approvals.risk.panes_may_allow` | bool | `false` | Let a pane that holds the respond grant allow a call that matched a risk rule. Without it, such a pane may only deny the call. |
 | <a id="agents.approvals.risk.rule"></a>`agents.approvals.risk.rule` | tables | none | Your own risk rules, added to the shipped ones. Each has a name, the tools it applies to (empty for every tool) and an RE2 pattern. |
 | <a id="agents.permissions.mode"></a>`agents.permissions.mode` | string | `open` | open gives a pane started with no grants of its own the admin grant. strict gives it grants. Any other value reads as strict. Values: `open`, `strict`. |
-| <a id="agents.permissions.grants"></a>`agents.permissions.grants` | list | `["read", "write", "fan"]` | What such a pane holds under strict. An empty list gives nothing. Add files to let a pane copy files near its work. |
+| <a id="agents.permissions.grants"></a>`agents.permissions.grants` | list | `["read", "write", "fan"]` | What such a pane holds under strict. An empty list gives nothing. Add files to let a pane copy files near its work. Values: `read`, `write`, `mail`, `fan`, `respond`, `files`, `task`, `admin`. |
 | <a id="agents.recap.mode"></a>`agents.recap.mode` | string | `toast` | Where the away recap shows: toast in the dock and the Inbox, inbox only in the Inbox, off only in tuios agent-log --recap. Values: `toast`, `inbox`, `off`. |
 | <a id="agents.recap.away"></a>`agents.recap.away` | string | `1` | How long you must be away from a pane before the dock shows its recap, as a Go duration. |
 | <a id="agents.recap.test_patterns"></a>`agents.recap.test_patterns` | list | built in | The commands that count as a test run in the recap, such as go test and npm test. A list replaces the built-in one. |
@@ -736,7 +736,7 @@ The description of a table names its keys.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| <a id="tasks.stages"></a>`tasks.stages` | list | every stage | The stages that the task board shows. The order stays todo, plan, doing, verify, review, shipped, done. |
+| <a id="tasks.stages"></a>`tasks.stages` | list | `["todo", "plan", "doing", "verify", "review", "shipped", "done"]` | The stages that the task board shows. The order stays todo, plan, doing, verify, review, shipped, done. Values: `todo`, `plan`, `doing`, `verify`, `review`, `shipped`, `done`. |
 
 ### ssh
 

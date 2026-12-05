@@ -52,6 +52,7 @@ func (m *OS) withSettingsPage(cats []settingsCategory) []settingsCategory {
 	i := clampInt(m.SettingsCategory, 0, len(cats)-1)
 	if n := len(m.settingsPages); n > 0 {
 		cats[i].Items = m.settingsPages[n-1].rows(m)
+		return cats
 	}
 	if m.configApplyPending && !m.ConfigReadOnly {
 		cats[i].Items = append([]settingItem{m.applyConfigItem()}, cats[i].Items...)
