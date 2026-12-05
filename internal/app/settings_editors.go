@@ -41,7 +41,7 @@ func editorKindOf(t reflect.Type) editorKind {
 		return editorTable
 	case reflect.Slice:
 		switch derefType(t.Elem()).Kind() {
-		case reflect.String:
+		case reflect.String, reflect.Int, reflect.Int32, reflect.Int64:
 			return editorList
 		case reflect.Struct:
 			return editorTables
@@ -159,8 +159,13 @@ func itemCount(n int, set bool) string {
 	return strconv.Itoa(n) + " items"
 }
 
-func (m *OS) setItems(path string, items []string) {
-	m.writeFileKey(path, func(cfg *config.UserConfig) error { return config.SetFileKeyItems(cfg, path, items) })
+func (m *OS) setItems(k config.FileKey, path string, items []string) {
+	if !m.writeFileKey(path, func(cfg *config.UserConfig) error { return config.SetFileKeyItems(cfg, path, items) }) {
+		return
+	}
+	if items != nil && len(items) == 0 && !config.FileKeyKeepsEmpty(path) && len(defaultItems(k)) > 0 {
+		m.ShowNotification("This list cannot be empty in config.toml. The default applies again: "+k.Default+".", "info", m.Settings.NotificationDuration)
+	}
 }
 
 func defaultItems(k config.FileKey) []string {
@@ -170,8 +175,11 @@ func defaultItems(k config.FileKey) []string {
 	}
 	var out []string
 	for part := range strings.SplitSeq(strings.TrimSuffix(inner, "]"), ",") {
-		if s, err := strconv.Unquote(strings.TrimSpace(part)); err == nil {
+		part = strings.TrimSpace(part)
+		if s, err := strconv.Unquote(part); err == nil {
 			out = append(out, s)
+		} else if part != "" {
+			out = append(out, part)
 		}
 	}
 	return out
@@ -198,10 +206,10 @@ func (m *OS) listRows(k config.FileKey, path string, accepted []string) []settin
 				adjust: func(m *OS, _ int) {
 					now := m.effectiveItems(k, path)
 					if i := slices.Index(now, v); i >= 0 {
-						m.setItems(path, slices.Delete(now, i, i+1))
+						m.setItems(k, path, slices.Delete(now, i, i+1))
 						return
 					}
-					m.setItems(path, append(now, v))
+					m.setItems(k, path, append(now, v))
 				},
 			})
 		}
@@ -213,7 +221,7 @@ func (m *OS) listRows(k config.FileKey, path string, accepted []string) []settin
 				Control: controlString,
 				value:   func(*OS) string { return it },
 				setStr: func(m *OS, v string) {
-					now := config.FileKeyItems(m.UserConfig, path)
+					now := m.effectiveItems(k, path)
 					if i >= len(now) {
 						return
 					}
@@ -222,13 +230,16 @@ func (m *OS) listRows(k config.FileKey, path string, accepted []string) []settin
 					} else {
 						now[i] = v
 					}
-					m.setItems(path, now)
+					m.setItems(k, path, now)
 				},
 			})
 		}
 		placeholder := "text"
-		if t, _ := config.FileKeyType(path); derefType(t).Kind() == reflect.Map {
+		switch t, _ := config.FileKeyType(path); {
+		case derefType(t).Kind() == reflect.Map:
 			placeholder = "name = value"
+		case derefType(t).Kind() == reflect.Slice && derefType(t.Elem()).Kind() != reflect.String:
+			placeholder = "number"
 		}
 		rows = append(rows, settingItem{
 			Label:       "Add an item",
@@ -241,7 +252,7 @@ func (m *OS) listRows(k config.FileKey, path string, accepted []string) []settin
 				if strings.TrimSpace(v) == "" {
 					return
 				}
-				m.setItems(path, append(config.FileKeyItems(m.UserConfig, path), v))
+				m.setItems(k, path, append(m.effectiveItems(k, path), v))
 			},
 		})
 	}
@@ -252,7 +263,7 @@ func (m *OS) listRows(k config.FileKey, path string, accepted []string) []settin
 			Control: controlEnum,
 			value:   func(*OS) string { return "reset" },
 			activate: func(m *OS) tea.Cmd {
-				m.setItems(path, nil)
+				m.setItems(k, path, nil)
 				return m.persistSettings()
 			},
 		})

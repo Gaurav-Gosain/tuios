@@ -69,8 +69,8 @@ func TestSettingsPanelReachesEveryOption(t *testing.T) {
 // TestSettingsPanelReachesEveryFileKey extends the guard to the keys of
 // config.toml that the option registry does not carry. A file key has a row,
 // a row that covers it, or a FileOnly reason in internal/config/file_keys.go.
-// Each row that opens a page opens one whose rows edit something: a row that
-// can only say "in config.toml" fails here too.
+// A row of a file key, on the list or on the page it opens, edits something:
+// a row that can only say "in config.toml" fails here too.
 //
 // Negative control: drop "profile" from the Covers of the Simple controls row.
 // The key then has no row, and this fails.
@@ -87,6 +87,9 @@ func TestSettingsPanelReachesEveryFileKey(t *testing.T) {
 				if p != "" {
 					reached[p] = cat.Name
 				}
+			}
+			if item.Path != "" && item.Control == controlStatus && config.IsFileKey(item.Path) {
+				t.Errorf("the row %q of the file key %q cannot be changed on screen; give its type an editor", item.Label, item.Path)
 			}
 			if item.Path != "" && item.activate != nil && config.IsFileKey(item.Path) {
 				opens = append(opens, item)

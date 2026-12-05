@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuitest"
 )
@@ -238,15 +239,19 @@ func TestSettingsAppliesKeysTheDaemonReads(t *testing.T) {
 }
 
 // TestSettingsEditsListsAndTables drives the list and table editors: a list
-// of free text, a list from a closed set of values, a map of names, and a
-// list of tables. Each change lands in config.toml at once.
+// of free text, a list of numbers, a list from a closed set of values, a map
+// of names, and a list of tables. Each change lands in config.toml at once.
+// A grants list and the allow list of a host that the person empties reach
+// config.toml as [], because for both an empty list gives nothing and a
+// missing key gives the default.
 //
-// Negative control: make listRows build no Add an item row. The search finds
+// Negative controls: make listRows build no Add an item row. The search finds
 // the Links: rules row, but the plugin folder never reaches config.toml and
-// this fails.
+// this fails. Put omitempty back on the grants or allow tag, and config.toml
+// never gets grants = [] or allow = [].
 func TestSettingsEditsListsAndTables(t *testing.T) {
 	base := t.TempDir()
-	writeConfig(t, base, "[appearance]\n")
+	writeConfig(t, base, "[appearance]\n\n[hosts.box]\naddr = \"box.invalid\"\nallow = [\"list\"]\n")
 	term := startIn(t, base, startOpts{})
 	waitBoot(t, term)
 
@@ -291,6 +296,30 @@ func TestSettingsEditsListsAndTables(t *testing.T) {
 		t.Fatalf("go back: %v", err)
 	}
 
+	moveTo := func(label string, key tuitest.Key) {
+		t.Helper()
+		for range 12 {
+			if selectedSettingsRow(term.Screen(), label) != "" {
+				return
+			}
+			if err := term.SendKeys(key); err != nil {
+				t.Fatalf("move to %s: %v", label, err)
+			}
+			_ = term.WaitFor(func(s tuitest.Screen) bool { return selectedSettingsRow(s, label) != "" }, 300*time.Millisecond)
+		}
+		if selectedSettingsRow(term.Screen(), label) == "" {
+			t.Fatalf("the row %s never came under the cursor:\n%s", label, term.Snapshot())
+		}
+	}
+
+	openRow("scroll column presets", "Layout: scroll column presets")
+	moveTo("Add an item", tuitest.Down)
+	typeRow("Add an item", "75")
+	waitConfig(t, term, base, "scroll_column_presets = [33, 50, 55, 67, 90, 100, 75]")
+	if err := term.SendKeys(tuitest.Esc); err != nil {
+		t.Fatalf("go back: %v", err)
+	}
+
 	openRow("agents permissions grants", "Agents: permissions grants")
 	downs := []any{tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Down}
 	if strings.Contains(term.Screen().Text(), "Apply config.toml") {
@@ -307,7 +336,40 @@ func TestSettingsEditsListsAndTables(t *testing.T) {
 	}
 	waitConfig(t, term, base, "grants = [\"read\", \"write\", \"fan\", \"files\"]")
 	welcomeShot(t, term, "2-closed-set-list")
+	for _, grant := range []string{"files", "fan", "write", "read"} {
+		moveTo(grant, tuitest.Up)
+		if err := term.SendKeys(tuitest.Enter); err != nil {
+			t.Fatalf("toggle %s: %v", grant, err)
+		}
+		waitConfigLacks(t, term, base, "\""+grant+"\"")
+	}
+	waitConfig(t, term, base, "grants = []")
+	welcomeShot(t, term, "2b-no-grants")
 	if err := term.SendKeys(tuitest.Esc); err != nil {
+		t.Fatalf("go back: %v", err)
+	}
+
+	settingsSearchRow(t, term, "box", "box")
+	if err := term.SendKeys(tuitest.Enter); err != nil {
+		t.Fatalf("open the host: %v", err)
+	}
+	if err := term.WaitForText("› box", uiTimeout); err != nil {
+		t.Fatalf("the host page did not open: %v\n%s", err, term.Snapshot())
+	}
+	moveTo("Allow", tuitest.Down)
+	if err := term.SendKeys(tuitest.Enter); err != nil {
+		t.Fatalf("open allow: %v", err)
+	}
+	if err := term.WaitForText("› Allow", uiTimeout); err != nil {
+		t.Fatalf("the allow page did not open: %v\n%s", err, term.Snapshot())
+	}
+	moveTo("list", tuitest.Down)
+	if err := term.SendKeys(tuitest.Enter); err != nil {
+		t.Fatalf("toggle list: %v", err)
+	}
+	waitConfig(t, term, base, "allow = []")
+	welcomeShot(t, term, "2c-host-allows-nothing")
+	if err := term.SendKeys(tuitest.Esc, tuitest.Esc); err != nil {
 		t.Fatalf("go back: %v", err)
 	}
 
