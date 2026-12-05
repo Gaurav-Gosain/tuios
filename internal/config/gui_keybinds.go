@@ -26,7 +26,63 @@ var GUIActionDescriptions = map[string]string{
 	"gui_font_bigger":      "Make the text bigger",
 	"gui_font_smaller":     "Make the text smaller",
 	"gui_font_reset":       "Reset the text size",
+
+	"gui_install_cli":          "Install the command line tool",
+	"gui_quit_all":             "Quit the app and end all sessions",
+	"gui_new_session_home":     "Make a session in the home folder",
+	"gui_open_project":         "Open a project folder as a session",
+	"gui_resume_conversation":  "Resume an agent conversation",
+	"gui_restart_pane":         "Restart the pane",
+	"gui_find_next":            "Find the next match",
+	"gui_find_prev":            "Find the previous match",
+	"gui_browser":              "Open a browser pane",
+	"gui_browser_address":      "Go to the address bar of the browser pane",
+	"gui_toggle_changes":       "Show or hide the changes panel",
+	"gui_toggle_files":         "Show or hide the files panel",
+	"gui_toggle_right_sidebar": "Show or hide the right sidebar",
+	"gui_quick_terminal":       "Show or hide the quick terminal, from any app",
 }
+
+// GUIMenuIDs maps each id of a guios menu command to the action it runs. The
+// id is internal to guios. The action is the name config.toml binds in
+// [keybindings.gui], and CanonicalAction reads an id as its action.
+var GUIMenuIDs = func() map[string]string {
+	m := map[string]string{
+		"settings.open": "open_settings", "cli.install": "gui_install_cli", "app.quitAll": "gui_quit_all",
+		"session.new": "new_session", "session.newHome": "gui_new_session_home", "session.newWorktree": "new_worktree",
+		"project.open": "gui_open_project", "host.add": "add_machine", "palette.open": "command_palette",
+		"conversation.resume": "gui_resume_conversation", "session.attention": "prefix_next_attention",
+		"agents.toggle": "gui_inbox", "agents.new": "new_agent", "session.next": "next_session",
+		"session.previous": "prev_session", "session.rename": "rename_session", "pane.restart": "gui_restart_pane",
+		"pane.close": "close_window", "session.close": "prefix_close_session",
+		"find.open": "gui_find", "find.next": "gui_find_next", "find.previous": "gui_find_prev",
+		"pane.new": "new_window", "pane.split.right": "split_vertical", "pane.split.down": "split_horizontal",
+		"pane.browser": "gui_browser", "browser.address": "gui_browser_address", "pane.zoom": "toggle_zoom",
+		"pane.next": "next_window", "pane.previous": "prev_window",
+		"pane.left": "terminal_focus_left", "pane.right": "terminal_focus_right", "pane.up": "focus_up", "pane.down": "focus_down",
+		"layout.bsp": "layout_bsp", "layout.master": "layout_master_stack", "layout.scrolling": "layout_scrolling",
+		"layout.floating": "layout_off", "layout.next": "cycle_layout", "layout.tiling": "toggle_tiling",
+		"layout.rotate": "rotate_split", "layout.equalize": "equalize_splits", "layout.float": "gui_toggle_float",
+		"layout.save": "layout_prefix_save", "layout.load": "layout_prefix_load",
+		"layout.master.position": "cycle_master_position", "layout.master.add": "add_master",
+		"layout.master.remove": "remove_master", "layout.master.swap": "swap_with_master", "layout.master.focus": "focus_master",
+		"layout.scroll.width": "scroll_cycle_width", "layout.scroll.max": "scroll_maximize",
+		"layout.scroll.consume": "scroll_consume", "layout.scroll.expel": "scroll_expel",
+		"layout.scroll.moveLeft": "scroll_move_left", "layout.scroll.moveRight": "scroll_move_right",
+		"layout.snap.left": "snap_left", "layout.snap.right": "snap_right", "layout.snap.full": "snap_fullscreen",
+		"layout.snap.unsnap": "unsnap",
+		"workspace.next":     "next_workspace", "workspace.previous": "prev_workspace", "workspace.new": "new_workspace",
+		"sidebar.toggle": "gui_toggle_sidebar", "changes.toggle": "gui_toggle_changes", "files.toggle": "gui_toggle_files",
+		"rightSidebar.toggle": "gui_toggle_right_sidebar",
+		"text.bigger":         "gui_font_bigger", "text.smaller": "gui_font_smaller", "text.reset": "gui_font_reset",
+		"quickTerminal.toggle": "gui_quick_terminal",
+	}
+	for n := '1'; n <= '9'; n++ {
+		m["workspace."+string(n)] = "switch_workspace_" + string(n)
+		m["pane.workspace."+string(n)] = "move_and_follow_" + string(n)
+	}
+	return m
+}()
 
 func getDefaultGUIKeybinds() map[string][]string {
 	mac := func(onMac, other string) []string {
@@ -37,6 +93,16 @@ func getDefaultGUIKeybinds() map[string][]string {
 	}
 	kb := map[string][]string{
 		"command_palette":          {"mod+shift+p"},
+		"open_settings":            {"mod+,"},
+		"gui_open_project":         mac("cmd+o", "ctrl+shift+o"),
+		"add_machine":              {"mod+shift+l"},
+		"new_agent":                mac("cmd+shift+n", "alt+shift+n"),
+		"gui_restart_pane":         {"mod+shift+r"},
+		"gui_browser":              mac("cmd+shift+b", "alt+shift+b"),
+		"next_workspace":           mac("cmd+alt+]", "alt+pgdown"),
+		"prev_workspace":           mac("cmd+alt+[", "alt+pgup"),
+		"gui_toggle_changes":       mac("cmd+alt+g", "ctrl+shift+g"),
+		"gui_toggle_files":         mac("cmd+alt+e", "ctrl+alt+e"),
 		"gui_inbox":                {"mod+shift+a"},
 		"prefix_next_attention":    mac("cmd+j", "ctrl+shift+j"),
 		"gui_switcher":             {"ctrl+tab"},
@@ -63,7 +129,7 @@ func getDefaultGUIKeybinds() map[string][]string {
 		"swap_up":                  {"ctrl+shift+alt+up"},
 		"swap_down":                {"ctrl+shift+alt+down"},
 		"equalize_splits":          {"mod+shift+="},
-		"rotate_split":             {"mod+shift+r"},
+		"rotate_split":             {"mod+shift+alt+r"},
 		"gui_toggle_float":         {"mod+shift+alt+f"},
 		"toggle_multifocus_active": {"mod+shift+alt+i"},
 		"gui_reopen_closed":        {"mod+shift+u"},
@@ -79,7 +145,17 @@ func getDefaultGUIKeybinds() map[string][]string {
 		"gui_font_bigger":          {"mod+="},
 		"gui_font_smaller":         {"mod+-"},
 		"gui_font_reset":           {"mod+0"},
-		"open_settings":            {"mod+,"},
+	}
+	if macOSHost {
+		kb["command_palette"] = append(kb["command_palette"], "cmd+p")
+		for action, key := range map[string]string{
+			"gui_quit_all": "cmd+alt+q", "gui_new_session_home": "cmd+shift+t", "new_worktree": "cmd+alt+t",
+			"gui_resume_conversation": "cmd+shift+o", "rename_session": "cmd+r", "prefix_close_session": "cmd+shift+w",
+			"gui_find_next": "cmd+g", "gui_find_prev": "cmd+shift+g", "gui_browser_address": "cmd+l",
+			"gui_toggle_right_sidebar": "cmd+alt+b", "next_window": "cmd+]", "prev_window": "cmd+[",
+		} {
+			kb[action] = []string{key}
+		}
 	}
 	for n := '1'; n <= '9'; n++ {
 		kb["switch_workspace_"+string(n)] = mac("cmd+"+string(n), "alt+"+string(n))

@@ -700,11 +700,13 @@ Run `tuios keybinds list` to see the keys that your config sets.
 
 | Keys | Action | Description |
 |---|---|---|
+| `ctrl+shift+l` | `add_machine` | Add a machine |
 | `ctrl+shift+w` | `close_window` | Close window |
 | `ctrl+shift+p` | `command_palette` | Open the command palette |
 | `ctrl+shift+=` | `equalize_splits` | Equalize all split ratios |
 | `alt+down` | `focus_down` | Focus the pane below |
 | `alt+up` | `focus_up` | Focus the pane above |
+| `alt+shift+b` | `gui_browser` | Open a browser pane |
 | `ctrl+shift+c` | `gui_copy` | Copy the selection |
 | `ctrl+shift+x` | `gui_copy_mode` | Start copy mode in the pane |
 | `ctrl+shift+f` | `gui_find` | Find text in the pane's history |
@@ -713,6 +715,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `ctrl+-` | `gui_font_smaller` | Make the text smaller |
 | `ctrl+shift+a` | `gui_inbox` | Open the agents view |
 | `ctrl+shift+/` | `gui_keys` | Show every key |
+| `ctrl+shift+o` | `gui_open_project` | Open a project folder as a session |
 | `ctrl+shift+space` | `gui_pane_picker` | Pick a pane by its letter |
 | `ctrl+shift+v` | `gui_paste` | Paste |
 | `ctrl+shift+q` | `gui_quit` | Quit the app. Sessions keep running |
@@ -721,10 +724,13 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `alt+shift+left` | `gui_resize_left` | Move the pane's edge 2 columns left |
 | `alt+shift+right` | `gui_resize_right` | Move the pane's edge 2 columns right |
 | `alt+shift+up` | `gui_resize_up` | Move the pane's edge 1 row up |
+| `ctrl+shift+r` | `gui_restart_pane` | Restart the pane |
 | `ctrl+shift+alt+e` | `gui_split_root_down` | Add a pane at the bottom of the whole stage |
 | `ctrl+shift+alt+d` | `gui_split_root_right` | Add a pane at the right of the whole stage |
 | `ctrl+tab` | `gui_switcher` | Switch to a recent pane. A quick tap goes to the last pane |
 | `ctrl+shift+tab` | `gui_switcher_back` | Move back in the recent pane list |
+| `ctrl+shift+g` | `gui_toggle_changes` | Show or hide the changes panel |
+| `ctrl+alt+e` | `gui_toggle_files` | Show or hide the files panel |
 | `ctrl+shift+alt+f` | `gui_toggle_float` | Float or tile the pane |
 | `ctrl+shift+b` | `gui_toggle_sidebar` | Show or hide the sidebar |
 | `ctrl+shift+alt+1` | `move_and_follow_1` | Move to workspace 1 and follow |
@@ -736,13 +742,16 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `ctrl+shift+alt+7` | `move_and_follow_7` | Move to workspace 7 and follow |
 | `ctrl+shift+alt+8` | `move_and_follow_8` | Move to workspace 8 and follow |
 | `ctrl+shift+alt+9` | `move_and_follow_9` | Move to workspace 9 and follow |
+| `alt+shift+n` | `new_agent` | Start an agent: open the New agent sheet of the agents view |
 | `ctrl+shift+t` | `new_session` | Make a session, asking which machine |
 | `ctrl+shift+n` | `new_window` | New window |
 | `ctrl+shift+]` | `next_session` | Next session |
+| `alt+pgdown` | `next_workspace` | Switch to the next workspace that has panes |
 | `ctrl+,` | `open_settings` | Open settings |
 | `ctrl+shift+j` | `prefix_next_attention` | Jump to the oldest item needing you |
 | `ctrl+shift+[` | `prev_session` | Previous session |
-| `ctrl+shift+r` | `rotate_split` | Rotate split |
+| `alt+pgup` | `prev_workspace` | Switch to the previous workspace that has panes |
+| `ctrl+shift+alt+r` | `rotate_split` | Rotate split |
 | `ctrl+alt+1` | `send_to_workspace_1` | Send the focused pane to workspace 1 |
 | `ctrl+alt+2` | `send_to_workspace_2` | Send the focused pane to workspace 2 |
 | `ctrl+alt+3` | `send_to_workspace_3` | Send the focused pane to workspace 3 |
@@ -860,7 +869,6 @@ Run `tuios keybinds list` to see the keys that your config sets.
 
 | Keys | Action | Description |
 |---|---|---|
-|  | `add_machine` | Add a machine |
 |  | `all_windows` | Go to a pane of this session |
 |  | `break_pane` | Move the focused pane to the first empty workspace, and follow it |
 |  | `clear_multifocus` | Take every pane out of multifocus |
@@ -896,13 +904,11 @@ Run `tuios keybinds list` to see the keys that your config sets.
 |  | `move_workspace_left` | Swap this workspace with the one before it |
 |  | `move_workspace_right` | Swap this workspace with the one after it |
 |  | `multi_copy_mode` | Copy mode in every pane of the multifocus set |
-|  | `new_agent` | Start an agent: open the New agent sheet of the agents view |
 |  | `new_window_on_host` | Open a new window on another machine |
 |  | `new_window_ssh` | New window that runs the focused pane's ssh |
 |  | `new_workspace` | Go to the first empty workspace |
 |  | `next_host` | Go to the next machine |
 |  | `next_saved_layout` | Load the next saved layout |
-|  | `next_workspace` | Switch to the next workspace that has panes |
 |  | `open_mailbox` | Open the agents' mailbox |
 |  | `paste_clipboard` | Paste from clipboard |
 |  | `path_copy` | Path: copy the path |
@@ -915,7 +921,6 @@ Run `tuios keybinds list` to see the keys that your config sets.
 |  | `prefix_tuios` | Open the tuios menu: the tuios keys a preset moved |
 |  | `prev_host` | Go to the previous machine |
 |  | `prev_saved_layout` | Load the previous saved layout |
-|  | `prev_workspace` | Switch to the previous workspace that has panes |
 |  | `reload_config` | Reload the config file |
 |  | `rename_session` | Rename the session the menu was opened on |
 |  | `rename_workspace` | Rename the workspace the session is showing |

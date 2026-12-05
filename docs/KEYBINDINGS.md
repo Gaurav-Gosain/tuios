@@ -626,6 +626,20 @@ tuios reads the desktop from `XDG_CURRENT_DESKTOP`. On another Linux desktop, th
 
 On Linux and Windows, a `[keybindings.gui]` key on Ctrl and a letter runs in the GUI app, and the program in the pane does not get it. `tuios keybinds doctor` lists such a key under GUI KEYS THE PANE LOSES. `--json` puts them in `gui_steals`. Use Ctrl+Shift, Alt or `mod+` with Shift to keep the key for the program.
 
+### Keys in the GUI app
+
+guios reads its keys from the `[keybindings.gui]` table in `config.toml`. The menus, the command palette and Settings show the keys from that table. When you change a key in Settings, guios writes it to `config.toml`. A key that you save in the file works at once, with no restart.
+
+An action in `[keybindings.gui]` can also have the name of its guios menu command. Each of these lines puts Ctrl+Alt+V on split_vertical:
+
+```toml
+[keybindings.gui]
+split_vertical = ["ctrl+alt+v"]
+"pane.split.right" = ["ctrl+alt+v"]
+```
+
+An older guios kept its shortcuts in its own settings. guios moves them into `config.toml` when it starts.
+
 A `super+` chord needs a terminal that sends the Super key. Most macOS terminals keep Command chords for their own menus. Ghostty and kitty send an unbound Command chord under the Kitty keyboard protocol.
 
 ## Moving focus
