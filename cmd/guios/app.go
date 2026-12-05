@@ -172,6 +172,7 @@ type App struct {
 	shots                     map[string]*paneShot
 	nav                       navigator
 	pip                       pipState
+	subOpen                   map[string]bool
 	sb                        sidebarKeys
 	xp                        transfersPanel
 	calm                      bool
