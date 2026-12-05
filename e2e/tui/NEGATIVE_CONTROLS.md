@@ -21731,6 +21731,31 @@ The frames are `far-path-hover`, `far-path-preview`, `far-path-image`,
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestFarPath' .
+## The Rex rail is the tuios rail
+
+`tuios rail-view` in a Rex block must draw the tuios rail from the same
+config, and each row must act in Rex. `TestRexRailViewParity`
+(`rex_rail_parity_test.go`) runs a real Rex server, a tuios client in one
+block and the rail-view in another. A second scratch daemon is the host
+`build`, reached through a fake ssh. The test checks the sections, the host
+group and the files of the focused block in both rails. It clicks the
+session `rex`, the remote session `build:far`, the local session `side`
+and a file. A second click on a shown session must focus its block and open
+no new block.
+
+Run on 2026-12-05 on Linux, real backend.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| No host groups | `withHostGroups` cut from `railView.tree` | "the rail-view shows the sections, the host build and the folder of the focused block" | **caught** |
+| No files section | `railViewSections` drops `files` | "the rail-view shows the sections, the host build and the folder of the focused block" | **caught** |
+| Remote blocks not found | the pane-view scan cut from `M.shown_blocks` | "the second click on far opens no block" | **caught** |
+
+The frames are `rex-rail-parity` (the rail-view beside the tuios client)
+and `rex-rail-parity-file` under `TUIOS_E2E_FRAMES`.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestRexRailViewParity$' .
 ```
 ## The apps' model answers an approval (internal/appui)
 
