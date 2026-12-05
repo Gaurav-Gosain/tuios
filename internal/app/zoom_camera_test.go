@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"strconv"
 	"testing"
 
@@ -146,6 +147,115 @@ func TestZoomPeekColumnsAreConfigurable(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestZoomPeekHoldsAcrossLayouts is the guarantee over the arrangements where
+// the pane does not scale with the box: nested BSP splits, shared borders and
+// gaps. Every side that has a neighbour shows at least the peek, and above and
+// below at least zoomPeekMinRows.
+func TestZoomPeekHoldsAcrossLayouts(t *testing.T) {
+	for _, mode := range []string{config.LayoutModeBSP, config.LayoutModeMasterStack} {
+		for _, shared := range []bool{false, true} {
+			t.Run(mode+"/shared="+strconv.FormatBool(shared), func(t *testing.T) {
+				var short []string
+				for n := 2; n <= 9; n++ {
+					m, wins := gridZoomOS(t, mode, n, 95)
+					m.SharedBorders = shared
+					for _, width := range []int{120, 137, 160, 201, 240} {
+						for _, pct := range []int{70, 85, 95, 99} {
+							for _, peek := range []int{2, 5, 12} {
+								m.Width, m.Settings.ZoomSize, m.Settings.ZoomPeekColumns = width, pct, peek
+								for i, w := range wins {
+									m.TileAllWindows()
+									m.CompleteAllAnimations()
+									left, right, top, bottom := neighbourSides(m, w)
+									zoomAndSettle(m, i)
+									x := w.X - m.GetLeftMargin()
+									y := w.Y - m.GetTopMargin()
+									for _, side := range []struct {
+										name      string
+										has       bool
+										got, want int
+									}{
+										{"left", left, x, peek},
+										{"right", right, m.GetContentWidth() - x - w.Width, peek},
+										{"top", top, y, zoomPeekMinRows},
+										{"bottom", bottom, m.GetUsableHeight() - y - w.Height, zoomPeekMinRows},
+									} {
+										if side.has && side.got < side.want {
+											short = append(short, fmt.Sprintf("n=%d width=%d zoom=%d peek=%d pane=%d %s=%d want %d",
+												n, width, pct, peek, i, side.name, side.got, side.want))
+										}
+									}
+									m.ToggleZoom()
+									m.CompleteAllAnimations()
+								}
+							}
+						}
+					}
+				}
+				if len(short) > 0 {
+					t.Errorf("%d sides are short, first %v", len(short), short[:min(len(short), 5)])
+				}
+			})
+		}
+	}
+}
+
+func neighbourSides(m *OS, w *terminal.Window) (left, right, top, bottom bool) {
+	x, y := w.X-m.GetLeftMargin(), w.Y-m.GetTopMargin()
+	return x > 0, x+w.Width < m.GetContentWidth(), y > 0, y+w.Height < m.GetUsableHeight()
+}
+
+// TestZoomPeekInTheScrollingLayout checks the strip: the zoomed column leaves
+// the peek and the gap on each side that has a neighbour.
+func TestZoomPeekInTheScrollingLayout(t *testing.T) {
+	for _, gap := range []int{0, 2} {
+		for _, peek := range []int{2, 5, 20} {
+			for _, width := range []int{80, 160, 201} {
+				m, wins := tiledZoomOS(t, config.LayoutModeScrolling)
+				m.PaneGap, m.Width = gap, width
+				m.Settings.ZoomSize, m.Settings.ZoomPeekColumns = 99, peek
+				for _, i := range []int{1, 0, len(wins) - 1, 1} {
+					m.TileAllWindows()
+					m.CompleteAllAnimations()
+					m.FocusWindow(i)
+					m.RevealFocusedColumn()
+					zoomAndSettle(m, i)
+					sl := m.GetOrCreateScrollingLayout()
+					unzoomed := int(float64(m.PaneWidth()) * sl.DefaultWidth)
+					want := min(peek+gap, m.PaneWidth()/4, (m.PaneWidth()-unzoomed)/2)
+					col := sl.ColumnContaining(m.GetWindowIntID(wins[i].ID))
+					left := wins[i].X - m.PaneLeft()
+					right := m.PaneWidth() - left - wins[i].Width
+					if col > 0 && left < want {
+						t.Errorf("gap=%d peek=%d width=%d column %d: left shows %d", gap, peek, width, col, left)
+					}
+					if col < len(sl.Columns)-1 && right < want {
+						t.Errorf("gap=%d peek=%d width=%d column %d: right shows %d", gap, peek, width, col, right)
+					}
+					m.ToggleZoom()
+					m.CompleteAllAnimations()
+				}
+			}
+		}
+	}
+}
+
+// TestAHugeZoomPeekKeepsTheZoom: on a narrow screen the peek is held to a
+// quarter of the region per side, so the zoomed pane still has half of it. A
+// peek of 0 leaves the width to zoom_size.
+func TestAHugeZoomPeekKeepsTheZoom(t *testing.T) {
+	for _, tc := range []struct{ peek, want int }{{50, 30}, {0, 59}} {
+		m, wins := gridZoomOS(t, config.LayoutModeMasterStack, 9, 99)
+		m.Width, m.Settings.ZoomPeekColumns = 60, tc.peek
+		m.TileAllWindows()
+		m.CompleteAllAnimations()
+		zoomAndSettle(m, 4)
+		if got := wins[4].Width; got < tc.want-1 || got > tc.want+1 {
+			t.Errorf("peek %d: the zoomed pane is %d wide, want about %d", tc.peek, got, tc.want)
+		}
 	}
 }
 
