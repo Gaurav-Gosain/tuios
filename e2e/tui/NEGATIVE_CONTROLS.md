@@ -123,6 +123,7 @@ Run on 2026-12-05 on Linux, against a real Rex server:
 | `tuiosEvent` ignores `layout-changed`, so a tuios zoom stays in tuios | `TestRexBridge` | `block A zoomed after a tuios zoom` | caught |
 | A block that shows no tuios pane gets the label of a mapped pane | `TestRexBridge` | `the plain Rex block, which shows no tuios pane, got the label "beta-7q: needs you"` | caught |
 | The original labels are kept in memory only | `TestRexBridge` | `block A label back to Rex's own once the bridge is off` (after the daemon upgrade, the label stayed `alpha-7q`) | caught, fixed in the same change |
+| The bridge says hello as a client of kind `app` | `TestRexBridge` | `bridge on: a rex.ui question with no Rex app took 20.156480627s` (with the fix, 260ms and `(no_client)`) | caught |
 | `[rex] bridge = false` | `TestRexBridge`, first and last step | the focus and the labels do not follow | checked in every run |
 
 The first focus check once passed with the focus mirror removed, because
