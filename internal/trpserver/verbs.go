@@ -15,6 +15,8 @@ import (
 	"tuios.dev/trp/msg"
 	"tuios.dev/trp/session"
 
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
@@ -33,7 +35,7 @@ type daemonConn struct {
 func dialDaemon(socketPath string) (*daemonConn, error) {
 	conn, err := net.DialTimeout("unix", socketPath, 5*time.Second)
 	if err != nil {
-		return nil, fmt.Errorf("cannot reach the tuios daemon: %w", err)
+		return nil, errfmt.Errorf("cannot reach the tuios daemon: %w", err)
 	}
 	return &daemonConn{conn: conn, br: bufio.NewReaderSize(conn, 64<<10)}, nil
 }
@@ -45,7 +47,7 @@ func (d *daemonConn) request(name string, params []byte) error {
 	if !json.Valid(params) {
 		return errors.New("params is not valid JSON")
 	}
-	line, err := json.Marshal(struct {
+	line, err := jsonx.Marshal(struct {
 		ID     int             `json:"id"`
 		Verb   string          `json:"verb"`
 		Params json.RawMessage `json:"params"`
@@ -81,14 +83,14 @@ type verbReply struct {
 
 func verbResult(id uint64, line []byte) *msg.VerbResult {
 	var r verbReply
-	if err := json.Unmarshal(line, &r); err != nil {
+	if err := jsonx.Unmarshal(line, &r); err != nil {
 		return &msg.VerbResult{ID: id, Error: "the daemon sent a reply that is not JSON"}
 	}
 	if len(r.Error) > 0 && string(r.Error) != "null" {
 		var e struct {
 			Message string `json:"message"`
 		}
-		_ = json.Unmarshal(r.Error, &e)
+		_ = jsonx.Unmarshal(r.Error, &e)
 		if e.Message == "" {
 			e.Message = "the verb failed"
 		}
@@ -185,7 +187,7 @@ func (cs *clientSession) verb(lc *linkConn, v *msg.Verb) {
 func holdsConnection(v *msg.Verb) bool {
 	params := map[string]any{}
 	if len(bytes.TrimSpace(v.Params)) > 0 {
-		_ = json.Unmarshal(v.Params, &params)
+		_ = jsonx.Unmarshal(v.Params, &params)
 	}
 	return tuiosession.VerbHoldsConnection(v.Name, params)
 }
@@ -236,7 +238,7 @@ func (cs *clientSession) subscribe(lc *linkConn, v *msg.Verb) *msg.VerbResult {
 				return
 			}
 			var h eventHead
-			_ = json.Unmarshal(line, &h)
+			_ = jsonx.Unmarshal(line, &h)
 			ev := msg.Event{Seq: h.Seq, Type: h.Type, Session: h.Session, Window: h.Window, Host: h.Host, UnixMS: h.Time / int64(time.Millisecond), JSON: line, BootID: h.BootID}
 			if h.Type == tuiosession.EventGap {
 				ev.GapReason = h.Type

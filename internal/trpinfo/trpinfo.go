@@ -6,7 +6,6 @@ package trpinfo
 
 import (
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
@@ -15,6 +14,7 @@ import (
 	"github.com/adrg/xdg"
 
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
 // Info is the record of a TRP server that runs.
@@ -38,7 +38,7 @@ const infoName = "server.json"
 
 // WriteInfo records the server that runs.
 func WriteInfo(in Info) error {
-	data, err := json.Marshal(in)
+	data, err := jsonx.Marshal(in)
 	if err != nil {
 		return err
 	}
@@ -66,7 +66,7 @@ func ReadInfo() (Info, error) {
 	if err != nil {
 		return in, err
 	}
-	if err := json.Unmarshal(data, &in); err != nil {
+	if err := jsonx.Unmarshal(data, &in); err != nil {
 		return in, err
 	}
 	if !processAlive(in.PID) {

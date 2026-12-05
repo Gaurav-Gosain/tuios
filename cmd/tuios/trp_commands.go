@@ -17,6 +17,8 @@ import (
 	"tuios.dev/trp/transport"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/trpclient"
 	"github.com/Gaurav-Gosain/tuios/internal/trpinfo"
@@ -88,7 +90,7 @@ func runTRPServer(listen, authorizedKeys string) error {
 		},
 	})
 	if err != nil {
-		return fmt.Errorf("cannot start the TRP server on %s: %w", listen, err)
+		return errfmt.Errorf("cannot start the TRP server on %s: %w", listen, err)
 	}
 	if err := trpinfo.WriteInfo(srv.Info()); err != nil {
 		return err
@@ -176,7 +178,7 @@ func runConnect(arg string, o connectOptions) error {
 			return err
 		}
 		if !ok {
-			return fmt.Errorf("no pin is kept for %s", addr)
+			return errfmt.Errorf("no pin is kept for %s", addr)
 		}
 		fmt.Printf("Forgot the pin of %s.\n", addr)
 		return nil
@@ -277,7 +279,7 @@ func pinFor(addr string) (transport.Pin, error) {
 		return pin, err
 	}
 	if !ok {
-		return pin, fmt.Errorf("no pin is kept for %s. Get it over the SSH link with 'tuios connect HOST' for a host in the [hosts] table, or give it with --pin (run 'tuios server pin' on the server)", addr)
+		return pin, errfmt.Errorf("no pin is kept for %s. Get it over the SSH link with 'tuios connect HOST' for a host in the [hosts] table, or give it with --pin (run 'tuios server pin' on the server)", addr)
 	}
 	return pin, nil
 }
@@ -294,18 +296,18 @@ func bootstrapPin(host string, o connectOptions) (trpclient.Target, transport.Pi
 	defer func() { _ = vc.Close() }()
 	raw, err := vc.Call("trp-pin", nil)
 	if err != nil {
-		return t, transport.Pin{}, fmt.Errorf("tuios on %s did not give the pin of its TRP server: %w", host, err)
+		return t, transport.Pin{}, errfmt.Errorf("tuios on %s did not give the pin of its TRP server: %w", host, err)
 	}
 	var res struct {
 		Running bool   `json:"running"`
 		Pin     string `json:"pin"`
 		Port    int    `json:"port"`
 	}
-	if err := json.Unmarshal(raw, &res); err != nil {
+	if err := jsonx.Unmarshal(raw, &res); err != nil {
 		return t, transport.Pin{}, err
 	}
 	if !res.Running {
-		return t, transport.Pin{}, fmt.Errorf("no TRP server runs on %s. Start one there with 'tuios server --listen :PORT'", host)
+		return t, transport.Pin{}, errfmt.Errorf("no TRP server runs on %s. Start one there with 'tuios server --listen :PORT'", host)
 	}
 	pin, err := transport.ParsePin(res.Pin)
 	if err != nil {
@@ -325,7 +327,7 @@ func bootstrapPin(host string, o connectOptions) (trpclient.Target, transport.Pi
 	t.Host = h
 	t.Port, _ = strconv.Atoi(p)
 	if o.pin != "" && o.pin != pin.String() {
-		return t, pin, fmt.Errorf("the pin %s does not match the pin %s that %s gave over its SSH link", o.pin, pin, host)
+		return t, pin, errfmt.Errorf("the pin %s does not match the pin %s that %s gave over its SSH link", o.pin, pin, host)
 	}
 	if err := trpclient.SavePin(t.Addr(), pin); err != nil {
 		return t, pin, err
@@ -341,7 +343,7 @@ func hostAddress(host string) (string, error) {
 	}
 	h, ok := cfg.Hosts[host]
 	if !ok || h.Addr == "" {
-		return "", fmt.Errorf("%s is not in the [hosts] table. Give the server with --addr HOST[:PORT]", host)
+		return "", errfmt.Errorf("%s is not in the [hosts] table. Give the server with --addr HOST[:PORT]", host)
 	}
 	addr := h.Addr
 	if i := strings.LastIndex(addr, "@"); i >= 0 {

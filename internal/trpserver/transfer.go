@@ -1,7 +1,6 @@
 package trpserver
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +10,7 @@ import (
 	"tuios.dev/trp/session"
 	"tuios.dev/trp/transport"
 
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/trplink"
 )
 
@@ -44,7 +44,7 @@ func (cs *clientSession) sendFile(lc *linkConn, v *msg.Verb) *msg.VerbResult {
 		Path     string `json:"path"`
 		Transfer uint64 `json:"transfer"`
 	}
-	if err := json.Unmarshal(v.Params, &p); err != nil || p.Path == "" || p.Transfer == 0 {
+	if err := jsonx.Unmarshal(v.Params, &p); err != nil || p.Path == "" || p.Transfer == 0 {
 		return &msg.VerbResult{Error: GetVerb + " needs path and transfer"}
 	}
 	src := p.Path
@@ -67,6 +67,6 @@ func (cs *clientSession) sendFile(lc *linkConn, v *msg.Verb) *msg.VerbResult {
 			cs.s.cfg.Logf("trp: %s was not sent: %v", src, err)
 		}
 	}()
-	res, _ := json.Marshal(map[string]any{"type": "trp_get", "size": info.Size(), "name": info.Name()})
+	res, _ := jsonx.Marshal(map[string]any{"type": "trp_get", "size": info.Size(), "name": info.Name()})
 	return &msg.VerbResult{Result: res}
 }

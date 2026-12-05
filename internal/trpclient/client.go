@@ -11,7 +11,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"math/rand/v2"
 	"os"
 	"sync"
@@ -24,6 +23,8 @@ import (
 	"tuios.dev/trp/session"
 	"tuios.dev/trp/transport"
 
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
@@ -63,14 +64,13 @@ type Client struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 
-	mu      sync.Mutex
-	conn    transport.Conn
-	ctl     *session.Control
-	up      chan struct{}
-	token   []byte
-	sid     session.SessionID
-	err     error
-	resumes int
+	mu    sync.Mutex
+	conn  transport.Conn
+	ctl   *session.Control
+	up    chan struct{}
+	token []byte
+	sid   session.SessionID
+	err   error
 
 	nextID   atomic.Uint64
 	pmu      sync.Mutex
@@ -142,13 +142,6 @@ func (c *Client) Close() error {
 	return nil
 }
 
-// Resumes counts the connections that resumed the session after a lost one.
-func (c *Client) Resumes() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.resumes
-}
-
 // Kind is the carrier of the connection now: quic or tcp.
 func (c *Client) Kind() string {
 	c.mu.Lock()
@@ -175,7 +168,7 @@ func (c *Client) connect(ctx context.Context) error {
 	conn, err := c.dialer.Dial(ctx, c.opts.Addr)
 	if err != nil {
 		if errors.Is(err, transport.ErrPinMismatch) {
-			return fmt.Errorf("the key of the server at %s does not match the pin %s. Someone may be in the path, or the server has a new key. Check the server with 'tuios server pin' and run 'tuios connect --forget %s' if you trust the new key: %w", c.opts.Addr, c.opts.Pin, c.opts.Addr, err)
+			return errfmt.Errorf("the key of the server at %s does not match the pin %s. Someone may be in the path, or the server has a new key. Check the server with 'tuios server pin' and run 'tuios connect --forget %s' if you trust the new key: %w", c.opts.Addr, c.opts.Pin, c.opts.Addr, err)
 		}
 		return err
 	}
@@ -186,16 +179,13 @@ func (c *Client) connect(ctx context.Context) error {
 	if err != nil {
 		_ = conn.CloseWithError(session.CodeOK, "")
 		if errors.Is(err, session.ErrRefused) {
-			return fmt.Errorf("the server at %s did not take any of your SSH keys. Add your public key to ~/.ssh/authorized_keys on the server: %w", c.opts.Addr, err)
+			return errfmt.Errorf("the server at %s did not take any of your SSH keys. Add your public key to ~/.ssh/authorized_keys on the server: %w", c.opts.Addr, err)
 		}
 		return err
 	}
 	ctl := session.ClientControl(cs, c.interval)
 	c.mu.Lock()
 	lostSession := token != nil && !cs.Resumed
-	if token != nil && cs.Resumed {
-		c.resumes++
-	}
 	c.conn, c.ctl, c.token, c.sid = conn, ctl, cs.ResumeToken, cs.ID
 	close(c.up)
 	c.mu.Unlock()
@@ -402,7 +392,7 @@ func (c *Client) waitUp(ctx context.Context) (transport.Conn, *session.Control, 
 		select {
 		case <-up:
 		case <-ctx.Done():
-			return nil, nil, fmt.Errorf("no TRP connection to %s: %w", c.opts.Addr, ctx.Err())
+			return nil, nil, errfmt.Errorf("no TRP connection to %s: %w", c.opts.Addr, ctx.Err())
 		case <-c.ctx.Done():
 		}
 	}
@@ -431,7 +421,7 @@ func (c *Client) call(ctx context.Context, verb string, params any, id uint64) (
 	case []byte:
 		raw = p
 	default:
-		b, err := json.Marshal(p)
+		b, err := jsonx.Marshal(p)
 		if err != nil {
 			return nil, err
 		}
@@ -465,7 +455,7 @@ func (c *Client) call(ctx context.Context, verb string, params any, id uint64) (
 		c.pmu.Lock()
 		delete(c.pending, id)
 		c.pmu.Unlock()
-		return nil, fmt.Errorf("%s did not answer in time over TRP: %w", verb, ctx.Err())
+		return nil, errfmt.Errorf("%s did not answer in time over TRP: %w", verb, ctx.Err())
 	}
 }
 
@@ -480,7 +470,7 @@ func verbAnswer(r *msg.VerbResult) (json.RawMessage, error) {
 			Message string                `json:"message"`
 			Hint    *tuiosession.VerbHint `json:"hint"`
 		}
-		if json.Unmarshal(r.Result, &full) == nil {
+		if jsonx.Unmarshal(r.Result, &full) == nil {
 			e.Code, e.Hint = full.Code, full.Hint
 			if full.Message != "" {
 				e.Message = full.Message
