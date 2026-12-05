@@ -1,0 +1,60 @@
+package app
+
+import (
+	"strings"
+
+	"github.com/Gaurav-Gosain/tuios/internal/listnav"
+)
+
+type settingsPage struct {
+	title string
+	rows  func(m *OS) []settingItem
+	back  listnav.State
+}
+
+func (m *OS) pushSettingsPage(title string, rows func(m *OS) []settingItem) {
+	if m.settingsSearch.open {
+		m.SettingsSearchJump()
+	}
+	m.settingsPages = append(m.settingsPages, settingsPage{title: title, rows: rows, back: m.settingsList})
+	m.settingsList.Cursor, m.settingsList.Scroll = 0, 0
+}
+
+func (m *OS) popSettingsPage() bool {
+	n := len(m.settingsPages)
+	if n == 0 {
+		return false
+	}
+	m.settingsList = m.settingsPages[n-1].back
+	m.settingsPages = m.settingsPages[:n-1]
+	return true
+}
+
+func (m *OS) clearSettingsPages() {
+	if len(m.settingsPages) > 0 {
+		m.settingsList = m.settingsPages[0].back
+	}
+	m.settingsPages = nil
+}
+
+func (m *OS) settingsPagePath() string {
+	titles := make([]string, len(m.settingsPages))
+	for i, p := range m.settingsPages {
+		titles[i] = p.title
+	}
+	return strings.Join(titles, " › ")
+}
+
+func (m *OS) withSettingsPage(cats []settingsCategory) []settingsCategory {
+	if len(cats) == 0 || m.settingsSearch.open {
+		return cats
+	}
+	i := clampInt(m.SettingsCategory, 0, len(cats)-1)
+	if n := len(m.settingsPages); n > 0 {
+		cats[i].Items = m.settingsPages[n-1].rows(m)
+	}
+	if m.configApplyPending && !m.ConfigReadOnly {
+		cats[i].Items = append([]settingItem{m.applyConfigItem()}, cats[i].Items...)
+	}
+	return cats
+}

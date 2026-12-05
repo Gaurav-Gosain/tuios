@@ -1,0 +1,206 @@
+package tuie2e
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/Gaurav-Gosain/tuitest"
+)
+
+func settingsSearchRow(t *testing.T, term *tuitest.Terminal, query string, labels ...string) {
+	t.Helper()
+	if err := term.SendKeys("/"); err != nil {
+		t.Fatalf("open the search: %v", err)
+	}
+	if err := term.Type(query); err != nil {
+		t.Fatalf("type %q: %v", query, err)
+	}
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return selectedSettingsRow(s, labels...) != ""
+	}, uiTimeout); err != nil {
+		t.Fatalf("the search for %q did not select %v: %v\n%s", query, labels, err, term.Snapshot())
+	}
+}
+
+func settingsSearchDone(t *testing.T, term *tuitest.Terminal) {
+	t.Helper()
+	if err := term.SendKeys(tuitest.Esc); err != nil {
+		t.Fatalf("close the search: %v", err)
+	}
+}
+
+// TestSettingsChangesKeysOfTheFile drives the settings page over keys that only
+// config.toml held before: a switch, a choice, a text and a named table. Each
+// change lands in config.toml at once.
+//
+// Negative controls: make writeFileKey return false before it changes the
+// config, and config.toml never gets offline = true. Drop the placement of the
+// file key rows from settingsCategories, and the search finds no Tailscale row.
+func TestSettingsChangesKeysOfTheFile(t *testing.T) {
+	base := t.TempDir()
+	writeConfig(t, base, "[appearance]\n")
+	term := startIn(t, base, startOpts{})
+	waitBoot(t, term)
+
+	if err := term.SendKeys(","); err != nil {
+		t.Fatalf("open settings: %v", err)
+	}
+	if err := term.WaitForText("Focused border color", uiTimeout); err != nil {
+		t.Fatalf("the settings page never opened: %v\n%s", err, term.Snapshot())
+	}
+
+	settingsSearchRow(t, term, "tailscale offline", "Tailscale: offline")
+	welcomeShot(t, term, "1-file-key-switch")
+	if err := term.SendKeys(tuitest.Enter); err != nil {
+		t.Fatalf("toggle: %v", err)
+	}
+	waitConfig(t, term, base, "offline = true")
+	settingsSearchDone(t, term)
+
+	settingsSearchRow(t, term, "leader twice", "Keys: leader twice")
+	if err := term.SendKeys(tuitest.Right); err != nil {
+		t.Fatalf("change the choice: %v", err)
+	}
+	waitConfig(t, term, base, "leader_twice = \"last_workspace\"")
+	settingsSearchDone(t, term)
+
+	settingsSearchRow(t, term, "tailscale user", "Tailscale: user")
+	if err := term.SendKeys(tuitest.Enter); err != nil {
+		t.Fatalf("edit the text: %v", err)
+	}
+	if err := term.Type("ubuntu"); err != nil {
+		t.Fatalf("type the user: %v", err)
+	}
+	if err := term.SendKeys(tuitest.Enter); err != nil {
+		t.Fatalf("commit the text: %v", err)
+	}
+	waitConfig(t, term, base, "user = \"ubuntu\"")
+	settingsSearchDone(t, term)
+
+	settingsSearchRow(t, term, "custom dock cells", "Custom dock cells")
+	if err := term.SendKeys(tuitest.Tab, tuitest.Enter); err != nil {
+		t.Fatalf("open the custom dock cells: %v", err)
+	}
+	if err := term.WaitForText("Custom dock cells", uiTimeout); err != nil {
+		t.Fatalf("the page of custom dock cells did not open: %v\n%s", err, term.Snapshot())
+	}
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return selectedSettingsRow(s, "Add") != "" }, uiTimeout); err != nil {
+		t.Fatalf("the page has no Add row under the cursor: %v\n%s", err, term.Snapshot())
+	}
+	if err := term.SendKeys(tuitest.Enter); err != nil {
+		t.Fatalf("edit the name: %v", err)
+	}
+	if err := term.Type("uptime"); err != nil {
+		t.Fatalf("type the name: %v", err)
+	}
+	if err := term.SendKeys(tuitest.Enter); err != nil {
+		t.Fatalf("add the cell: %v", err)
+	}
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return strings.Contains(s.Text(), "› uptime") && selectedSettingsRow(s, "Command") != ""
+	}, uiTimeout); err != nil {
+		t.Fatalf("the new cell did not open on its command row: %v\n%s", err, term.Snapshot())
+	}
+	if err := term.SendKeys(tuitest.Enter); err != nil {
+		t.Fatalf("edit the command: %v", err)
+	}
+	if err := term.Type("uptime -p"); err != nil {
+		t.Fatalf("type the command: %v", err)
+	}
+	if err := term.SendKeys(tuitest.Enter); err != nil {
+		t.Fatalf("commit the command: %v", err)
+	}
+	waitConfig(t, term, base, "[dock.custom.uptime]")
+	waitConfig(t, term, base, "command = \"uptime -p\"")
+	welcomeShot(t, term, "2-named-table-page")
+
+	if err := term.SendKeys(tuitest.Esc, tuitest.Esc); err != nil {
+		t.Fatalf("go back: %v", err)
+	}
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return selectedSettingsRow(s, "Custom dock cells") != "" && !strings.Contains(s.Text(), "› uptime")
+	}, uiTimeout); err != nil {
+		t.Fatalf("esc did not go back to the Dock tab: %v\n%s", err, term.Snapshot())
+	}
+	text := configText(t, base)
+	if strings.Contains(text, "[scratch]") {
+		t.Errorf("the settings page wrote a key kept in the file:\n%s", text)
+	}
+}
+
+// TestSettingsAppliesKeysTheDaemonReads changes a host and a key of the daemon
+// on the settings page of an attached client. The host page writes the host
+// table. The daemon key waits for an apply, so an Apply config.toml row comes
+// to the top of the list, and enter on it applies the file.
+//
+// Negative control: make writeFileKey skip configApplyPending. No Apply
+// config.toml row comes up and this fails.
+func TestSettingsAppliesKeysTheDaemonReads(t *testing.T) {
+	base := t.TempDir()
+	writeConfig(t, base, "[hosts.box]\naddr = \"box.invalid\"\n")
+	term := attachClientIn(t, base, nil)
+
+	if err := term.SendKeys(","); err != nil {
+		t.Fatalf("open settings: %v", err)
+	}
+	if err := term.WaitForText("Focused border color", uiTimeout); err != nil {
+		t.Fatalf("the settings page never opened: %v\n%s", err, term.Snapshot())
+	}
+
+	settingsSearchRow(t, term, "box", "box")
+	if err := term.SendKeys(tuitest.Enter); err != nil {
+		t.Fatalf("open the host: %v", err)
+	}
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return strings.Contains(s.Text(), "Hosts › box") || strings.Contains(s.Text(), "› box") && selectedSettingsRow(s, "Addr") != ""
+	}, uiTimeout); err != nil {
+		t.Fatalf("the host page did not open on its address: %v\n%s", err, term.Snapshot())
+	}
+	if err := term.SendKeys(tuitest.Down, tuitest.Enter); err != nil {
+		t.Fatalf("edit the connect timeout: %v", err)
+	}
+	if err := term.Type("5"); err != nil {
+		t.Fatalf("type the timeout: %v", err)
+	}
+	if err := term.SendKeys(tuitest.Enter); err != nil {
+		t.Fatalf("commit the timeout: %v", err)
+	}
+	waitConfig(t, term, base, "connect_timeout = 5")
+	welcomeShot(t, term, "1-host-page")
+	if err := term.SendKeys(tuitest.Esc); err != nil {
+		t.Fatalf("go back: %v", err)
+	}
+
+	settingsSearchRow(t, term, "respond from shell", "Daemon: respond from shell")
+	if err := term.SendKeys(tuitest.Enter); err != nil {
+		t.Fatalf("toggle: %v", err)
+	}
+	waitConfig(t, term, base, "respond_from_shell = true")
+	settingsSearchDone(t, term)
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return strings.Contains(s.Text(), "Apply config.toml")
+	}, uiTimeout); err != nil {
+		t.Fatalf("no Apply config.toml row came up: %v\n%s", err, term.Snapshot())
+	}
+	if err := term.SendKeys(tuitest.Home); err != nil {
+		t.Fatalf("go to the top: %v", err)
+	}
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return selectedSettingsRow(s, "Apply config.toml") != ""
+	}, uiTimeout); err != nil {
+		t.Fatalf("the Apply config.toml row is not at the top: %v\n%s", err, term.Snapshot())
+	}
+	welcomeShot(t, term, "2-apply-row")
+	if err := term.SendKeys(tuitest.Enter); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	if err := term.WaitForText("The daemon applied config.toml", uiTimeout); err != nil {
+		t.Fatalf("the apply did not report back: %v\n%s", err, term.Snapshot())
+	}
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return !strings.Contains(s.Text(), "› Apply config.toml")
+	}, uiTimeout); err != nil {
+		t.Fatalf("the Apply config.toml row stayed after the apply: %v\n%s", err, term.Snapshot())
+	}
+	welcomeShot(t, term, "3-applied")
+}
