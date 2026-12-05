@@ -1,7 +1,6 @@
 package app
 
 import (
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -169,9 +168,6 @@ func (m *OS) placeGeneratedRows(cats []settingsCategory, folded []settingsRow) [
 	}
 	for _, g := range groupOrder {
 		keys := groups[g]
-		if !slices.ContainsFunc(keys, fileKeyScalar) {
-			continue
-		}
 		i := tab(fileKeyTabs[keys[0].Section])
 		cats[i].Items = append(cats[i].Items, m.fileKeyGroupItem(g, keys))
 	}
@@ -195,9 +191,7 @@ func (m *OS) fileKeyGroupItem(group string, keys []config.FileKey) settingItem {
 	}
 	covers := make([]string, 0, len(keys))
 	for _, k := range keys {
-		if fileKeyScalar(k) {
-			covers = append(covers, k.Path)
-		}
+		covers = append(covers, k.Path)
 	}
 	return settingItem{
 		Path:    group + ".NAME",
@@ -209,7 +203,9 @@ func (m *OS) fileKeyGroupItem(group string, keys []config.FileKey) settingItem {
 			return countWord(len(config.FileKeyNames(m.UserConfig, group)))
 		},
 		activate: func(m *OS) tea.Cmd {
-			m.pushSettingsPage(label, func(m *OS) []settingItem { return m.fileKeyNamesRows(group, keys) })
+			m.pushSettingsPage(label, func(m *OS) []settingItem {
+				return m.namedRows(group, func(m *OS, name string) []settingItem { return m.fileKeyEntryRows(group, name, keys) })
+			})
 			return nil
 		},
 	}
@@ -225,50 +221,10 @@ func countWord(n int) string {
 	return strconv.Itoa(n) + " set"
 }
 
-func (m *OS) fileKeyNamesRows(group string, keys []config.FileKey) []settingItem {
-	var rows []settingItem
-	for _, name := range config.FileKeyNames(m.UserConfig, group) {
-		if name == config.LinkPolicyDefaultName && group == "hosts" {
-			continue
-		}
-		rows = append(rows, m.fileKeyEntryItem(group, name, keys))
-	}
-	rows = append(rows, settingItem{
-		Label:       "Add",
-		Desc:        "Type a name and press enter. The new entry opens.",
-		Control:     controlString,
-		Placeholder: "name",
-		Unset:       "(type a name)",
-		value:       func(*OS) string { return "" },
-		setStr: func(m *OS, v string) {
-			v = strings.TrimSpace(v)
-			if v == "" {
-				return
-			}
-			if !m.writeFileKey(group, func(cfg *config.UserConfig) error { return config.AddFileKeyEntry(cfg, group, v) }) {
-				return
-			}
-			m.pushSettingsPage(v, func(m *OS) []settingItem { return m.fileKeyEntryRows(group, v, keys) })
-		},
-	})
-	return rows
-}
-
-func (m *OS) fileKeyEntryItem(group, name string, keys []config.FileKey) settingItem {
-	first := group + "." + name + "." + strings.TrimPrefix(keys[0].Path, group+".NAME.")
-	return settingItem{
-		Label:   name,
-		Desc:    "Press enter to change " + name + ".",
-		Control: controlEnum,
-		value:   func(m *OS) string { return config.FileKeyText(m.UserConfig, first) },
-		activate: func(m *OS) tea.Cmd {
-			m.pushSettingsPage(name, func(m *OS) []settingItem { return m.fileKeyEntryRows(group, name, keys) })
-			return nil
-		},
-	}
-}
-
 func (m *OS) fileKeyEntryRows(group, name string, keys []config.FileKey) []settingItem {
+	if len(keys) == 1 && keys[0].Path == group+".NAME" {
+		return m.tableRows(keys[0], group+"."+name, group+"."+name)
+	}
 	var rows []settingItem
 	for _, k := range keys {
 		path := group + "." + name + "." + strings.TrimPrefix(k.Path, group+".NAME.")
@@ -276,22 +232,7 @@ func (m *OS) fileKeyEntryRows(group, name string, keys []config.FileKey) []setti
 			rows = append(rows, item)
 		}
 	}
-	rows = append(rows, settingItem{
-		Label:   "Remove " + name,
-		Desc:    "Remove " + name + " from config.toml. Press enter.",
-		Control: controlEnum,
-		value:   func(*OS) string { return "remove" },
-		activate: func(m *OS) tea.Cmd {
-			if !m.writeFileKey(group+"."+name, func(cfg *config.UserConfig) error {
-				return config.RemoveFileKeyEntry(cfg, group+"."+name)
-			}) {
-				return nil
-			}
-			m.popSettingsPage()
-			return m.persistSettings()
-		},
-	})
-	return rows
+	return append(rows, m.removeEntryItem(group+"."+name))
 }
 
 func (m *OS) fileKeyEffective(k config.FileKey, path string) string {
@@ -311,7 +252,7 @@ func (m *OS) fileKeySet(path string) bool {
 
 func (m *OS) fileKeyItem(k config.FileKey, path string) (settingItem, bool) {
 	if !fileKeyScalar(k) {
-		return settingItem{}, false
+		return m.editorItem(k, path, fileKeyLabel(k, path)), true
 	}
 	item := settingItem{
 		Path:  path,
@@ -393,7 +334,7 @@ func (m *OS) writeFileKey(path string, change func(cfg *config.UserConfig) error
 		m.configApplyPending = true
 		if !m.configApplyTold {
 			m.configApplyTold = true
-			m.ShowNotification("The daemon uses this change after you apply config.toml. Choose Apply config.toml at the top of the list.", "info", m.Settings.NotificationWarningDuration)
+			m.ShowNotification("The daemon uses this change after you apply config.toml. Choose Apply config.toml at the top of the tab.", "info", m.Settings.NotificationWarningDuration)
 		}
 	}
 	return true

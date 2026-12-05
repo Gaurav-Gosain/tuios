@@ -83,9 +83,7 @@ func hostFileKeys() []config.FileKey {
 func hostFileKeyPaths() []string {
 	var paths []string
 	for _, k := range hostFileKeys() {
-		if fileKeyScalar(k) {
-			paths = append(paths, k.Path)
-		}
+		paths = append(paths, k.Path)
 	}
 	return paths
 }
