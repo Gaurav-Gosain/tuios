@@ -21594,3 +21594,18 @@ The second control is not caught because the screenshot cannot see it. With no t
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestServerBinaryRunsSessions$' .
 ```
+
+## The tuios prefix map in Rex's key mode
+
+`TestRexPrefixKeys` loads `setup{ keys = "prefix", backend = true }` in a real scratch Rex server. Every action of the tuios prefix map, as `tuios keybinds list --json` gives it, must be bound in the `tuios` mode, a sub-map key must be a sequence (`tuios/t x`), and `tuios_check` must count the same keys with no `prefix_note`. `split_vertical` in a plain Rex shell must open nothing. The same key in a backend block must open a block with a new tuios pane. `paste_buffer` and `tuios_paste_buffer` must paste a buffer that holds a sum only the shell works out. The keymap and a frame of the pasted command go to `TUIOS_E2E_FRAMES`.
+
+Run on 2026-12-05 on Linux (go1.27.4-X:nodwarf5), real backend, on this branch over feat/rex-bridge at f48d7870b.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| No Rex form of a split key | `M.native.split_vertical` taken out of `tuios.lua` | "This action runs in a tuios client, and no tuios client shows the session rex" | **caught** |
+| Suggested keys only | the subtest loads `keys = "suggested"` | no `tuios_key` binding in `rex keymap` | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestRexPrefixKeys$' .
+```

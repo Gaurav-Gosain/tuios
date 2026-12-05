@@ -75,6 +75,8 @@ These are written in `tuios.lua`:
 | `tuios_answer` | tuios: Answer an Agent | Lists the agents that wait on an approval or a question, shows the answers of the one you pick, and sends the answer you pick. See "Answer an agent" |
 | `tuios_rail` | tuios: Agents and Panes | Lists the agents and the panes of this machine. Rex focuses the block that shows the one you pick, or shows it in a new split. See "See every agent and pane" |
 | `tuios_rail_view` | tuios: Show the Rail | Shows the tuios rail in a narrow split on the left. A click on a row shows that pane in Rex. See "See every agent and pane" |
+| `tuios_paste_buffer` | tuios: Paste a Buffer | Lists the tuios paste buffers, and pastes the one you pick into the focused block. See "Paste buffers" |
+| `tuios_key` | tuios: Run a Key Action | Runs one tuios key action for the focused block. The keys of the tuios mode run it. See "The whole prefix map" |
 | `tuios_check` | tuios: Check the Rex Integration | Says which tuios the actions run, its version, the focused pane's session, whether the default agent is found, and whether Rex has the actions this tuios lists |
 
 ### Start an agent
@@ -316,6 +318,84 @@ require("tuios").setup{
 
 `mode = false` binds the keys in the mode and no key to enter it. Bind
 `client.mode.enter` with `{ name = "tuios", once = true }` yourself then.
+
+### The whole prefix map
+
+`keys = "prefix"` puts every key of the tuios prefix map in the `tuios` mode.
+Press `ctrl+cmd+t`, then the key that you press after `ctrl+b` in tuios.
+
+```lua
+require("tuios").setup{ keys = "prefix" }
+
+-- The prefix map, and the suggested keys where the prefix map does not use the letter.
+require("tuios").setup{ keys = { prefix = true, suggested = true } }
+```
+
+| In tuios | In Rex |
+| --- | --- |
+| `ctrl+b c` | `ctrl+cmd+t`, then `c` |
+| `ctrl+b P` | `ctrl+cmd+t`, then `shift+p` |
+| `ctrl+b #` | `ctrl+cmd+t`, then `shift+3` |
+| `ctrl+b t x` | `ctrl+cmd+t`, then `t`, then `x` |
+
+- The keys come from `tuios keybinds list --json` each time Rex loads its
+  config. A key that you change in tuios's config.toml changes in Rex after
+  `rex config reload`.
+- Rex names a key by the key on a US keyboard and its modifiers. `#` is
+  `shift+3`, and an upper-case letter is `shift` and the letter.
+- A key of a sub-map, such as `t x`, is a Rex key sequence. The first key
+  starts the sequence. `Escape` cancels it.
+- Each key runs `tuios_key` with the tuios action name. The tuios client in
+  the focused block runs the action, as its key does.
+- A suggested key on a letter that the prefix map uses is left out, and
+  `tuios_check` names it in `key_clash`. A key that you name yourself in
+  `keys` replaces the prefix key.
+- `tuios_check` gives the number of prefix keys in `prefix_keys`. When Rex
+  refuses a key, or tuios cannot list its keys, `prefix_note` says why.
+
+#### Keys in a block that shows a tuios pane
+
+A block that runs `tuios pane-view`, such as a backend block, has no tuios
+client. For these keys, Rex does the work itself:
+
+| tuios action | Default key | What Rex does |
+| --- | --- | --- |
+| `split_vertical`, `split_horizontal` | `\|`, `-` | Opens a split to the right or down, with a new tuios pane in the session of the block |
+| `new_window` | `c` | Opens a split along the longer side, with a new tuios pane |
+| `close_window` | `x` | Closes the block (`pane.close`) |
+| `prefix_fullscreen` | `z` | Zooms the block (`pane.zoom`) |
+| `prefix_selection`, `prefix_scrollback` | `[`, `s` | Starts Rex's copy mode on the pane's history (`pane.copy_mode.enter`) |
+| `paste_buffer` | `]` | Pastes the newest tuios paste buffer that tuios named, as `tuios paste-buffer` does |
+| `choose_buffer` | `#` | Asks which tuios paste buffer to paste |
+| `focus_up`, `focus_down`, `terminal_focus_left`, `terminal_focus_right` | arrows | Moves the focus to the next block in that direction |
+| `prefix_next_window`, `prefix_prev_window` | `n`, `p` | Moves the focus to the next or the previous block |
+| `swap_up`, `swap_down`, `swap_left`, `swap_right` | `t` then `K`, `J`, `H`, `L` | Moves the block in that direction |
+| `equalize_splits` | `=` | Makes the splits the same size (`pane.balance`) |
+| `prefix_rename_window`, `window_prefix_rename` | `r` | Renames the block (`pane.rename`) |
+| `window_prefix_float` | `t` then `f` | Makes the block float (`pane.float`) |
+| `prefix_detach` | `d` | Closes the block, and the pane keeps running, as `tuios_detach_block` does |
+
+The palette rows of these actions do the same, such as
+"tuios: Toggle Fullscreen" in a backend block. Any other key action in such
+a block needs a tuios client that shows the session.
+
+### Paste buffers
+
+`tuios_paste_buffer` lists the tuios paste buffers, newest first, with the
+start of the text of each. Pick one, and it goes into the focused block:
+
+- A block that shows a tuios pane gets it through `tuios paste-buffer`.
+  The pane's bracketed paste mode applies.
+- A block with a tuios client gets it in the focused pane of that client.
+- Any other Rex block gets the text as a Rex paste.
+
+```sh
+rex do tuios_paste_buffer
+rex do tuios_paste_buffer buffer=deploy
+```
+
+A copy in tuios, a yank in tuios copy mode and `tuios set-buffer` add a
+buffer. A copy in Rex does not add a tuios buffer.
 
 The names of the earlier `tuios.lua`, `tuios_agents`, `tuios_mail` and
 `tuios_next_waiting`, still bind the same actions. A key for an action Rex
