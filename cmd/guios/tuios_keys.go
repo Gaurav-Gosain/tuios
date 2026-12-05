@@ -69,6 +69,7 @@ func (a *App) loadKeys() {
 	tk.reg = config.NewKeybindRegistry(cfg)
 	tk.copyPipes = cfg.Keybindings.CopyPipes()
 	tk.copyCommand = strings.TrimSpace(cfg.Appearance.Selection.CopyCommand)
+	a.notifyCfg = cfg.Notify
 	tk.leader = normKey(leader)
 	tk.literal = keyBytes(tk.leader)
 	tk.whichKey = cfg.Appearance.WhichKeyEnabled == nil || *cfg.Appearance.WhichKeyEnabled

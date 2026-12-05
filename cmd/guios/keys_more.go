@@ -171,6 +171,7 @@ func (a *App) toggleCalm() {
 		a.toast(locales.KeysCalmOff())
 	}
 	a.calmHeld = 0
+	a.releaseHeld()
 }
 
 type debugCard struct {

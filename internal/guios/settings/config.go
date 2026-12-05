@@ -217,6 +217,7 @@ var keys = []key{
 	boolKey("notify-sound", "", func(s *Settings) *bool { return &s.NotifySound }),
 	boolKey("dock-badge", "the number of sessions that need you", func(s *Settings) *bool { return &s.DockBadge }),
 	boolKey("dock-bounce", "once, when a session comes to need you", func(s *Settings) *bool { return &s.BounceDock }),
+	boolKey("tray-counts", "the number of agents that need you, next to the menu bar or tray icon", func(s *Settings) *bool { return &s.TrayCounts }),
 
 	{name: "host", doc: "another machine whose sessions the app shows, as name=address: [user@]host or ssh://… over SSH, wsl://distro, http(s)://… for the tuios daemon's tailnet listener; add color=red, orange, amber, green, teal, blue, purple or pink to mark its sessions; repeat it", list: true,
 		get: func(s *Settings) []string {

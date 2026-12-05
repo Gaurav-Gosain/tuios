@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"log"
 	"runtime"
+	"slices"
 
 	"github.com/Gaurav-Gosain/mygo"
 	"github.com/Gaurav-Gosain/mygo/plugins/updater"
@@ -45,13 +46,30 @@ func (a *App) applyTray() {
 		if runtime.GOOS == "darwin" {
 			icon, template = trayTemplate, true
 		}
-		t, err := mygo.NewTray(mygo.TrayOptions{ID: "guios", Icon: icon, IconIsTemplate: template, ToolTip: mygo.App.Name(), Menu: a.trayMenu()})
+		opts := mygo.TrayOptions{ID: "guios", Icon: icon, IconIsTemplate: template, ToolTip: mygo.App.Name()}
+		if runtime.GOOS == "linux" {
+			opts.Menu = a.trayMenu()
+		}
+		t, err := mygo.NewTray(opts)
 		if err != nil {
-			log.Println("kero: tray:", err)
+			log.Println("guios: tray:", err)
 			return
 		}
-		t.OnClick(a.showWindow)
 		a.tray = t
+		a.pop.lastTitle, a.pop.lastNeed = "", 0
+		if runtime.GOOS != "linux" {
+			t.OnClick(a.trayClicked)
+			t.OnRightClick(func() {
+				if a.pop.win != nil {
+					a.pop.win.Hide()
+				}
+				t.SetMenu(a.trayMenu())
+				defer t.SetMenu(nil)
+				t.PopUpMenu()
+			})
+		}
+		t.OnAppearanceChange(a.setTrayIcon)
+		a.trayChanged()
 	case !show && a.tray != nil:
 		a.tray.Destroy()
 		a.tray = nil
@@ -65,7 +83,7 @@ func (a *App) trayMenu() *mygo.Menu {
 		mygo.App.Focus()
 		click(it, w)
 	}
-	return mygo.NewMenu([]*mygo.MenuItem{
+	return mygo.NewMenu(append(a.trayInboxItems(), []*mygo.MenuItem{
 		{Label: locales.TrayOpen(mygo.App.Name()), Click: func(*mygo.MenuItem, *mygo.Window) { a.showWindow() }},
 		{Label: actionTitle(quickAction), Click: func(*mygo.MenuItem, *mygo.Window) { a.update(a.showQuick) }},
 		mygo.Separator(),
@@ -76,7 +94,54 @@ func (a *App) trayMenu() *mygo.Menu {
 		check,
 		mygo.Separator(),
 		{Label: locales.MenuQuitApp(mygo.App.Name()), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
-	})
+	}...))
+}
+
+func (a *App) trayInboxItems() []*mygo.MenuItem {
+	if runtime.GOOS != "linux" {
+		return nil
+	}
+	var out []*mygo.MenuItem
+	for _, e := range a.popEntries() {
+		if e.group != popNeeds || e.item == nil {
+			continue
+		}
+		if len(out) == 8 {
+			break
+		}
+		e := e
+		it := *e.item
+		name := it.Name
+		if name == "" {
+			name = it.Session
+		}
+		sub := []*mygo.MenuItem{}
+		if it.RequestID != "" && len(it.Risk) == 0 && slices.Contains(it.Options, "once") {
+			sub = append(sub, &mygo.MenuItem{Label: locales.NoteAllow(), Click: func(*mygo.MenuItem, *mygo.Window) { a.update(func() { a.popAnswer(e, "once") }) }})
+		}
+		if it.RequestID != "" && slices.Contains(it.Options, "deny") {
+			sub = append(sub, &mygo.MenuItem{Label: locales.NoteDeny(), Click: func(*mygo.MenuItem, *mygo.Window) { a.update(func() { a.popAnswer(e, "deny") }) }})
+		}
+		sub = append(sub, &mygo.MenuItem{Label: locales.NoteOpen(), Click: func(*mygo.MenuItem, *mygo.Window) {
+			a.update(func() {
+				a.showWindow()
+				a.goToAgent(e.agent)
+			})
+		}})
+		title, _ := popTitle(it)
+		out = append(out, &mygo.MenuItem{Label: name + ": " + ckClipMiddle(title, 48), Submenu: sub})
+	}
+	if len(out) > 0 {
+		out = append(out, &mygo.MenuItem{Label: locales.PopOpenInbox(), Click: func(*mygo.MenuItem, *mygo.Window) {
+			a.update(func() {
+				a.showWindow()
+				if !a.ck.open {
+					a.toggleCockpit()
+				}
+			})
+		}}, mygo.Separator())
+	}
+	return out
 }
 
 func (a *App) showWindow() {

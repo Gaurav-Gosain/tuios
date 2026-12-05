@@ -94,6 +94,7 @@ type Settings struct {
 	NotifyFailed  bool `json:"notifyFailed"`  // a program reported it failed
 	NotifySound   bool `json:"notifySound"`
 	DockBadge     bool `json:"dockBadge"`
+	TrayCounts    bool `json:"trayCounts"`
 	BounceDock    bool `json:"bounceDock"`
 
 	// Git
@@ -190,6 +191,7 @@ func Default() Settings {
 		NotifyDone:      true,
 		NotifyFailed:    true,
 		DockBadge:       true,
+		TrayCounts:      true,
 		GitStatus:       true,
 		DiffLayout:      "auto",
 		WorktreeBase:    "default",
