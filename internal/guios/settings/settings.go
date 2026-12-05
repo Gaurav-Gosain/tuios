@@ -110,7 +110,10 @@ type Settings struct {
 	BlockAds bool     `json:"blockAds"` // in browser panes, with AdLists
 	AdLists  []string `json:"adLists"`  // the filter lists: adblock.Catalog's IDs, or URLs
 
-	// Keyboard: accelerators by action, over the defaults; "" unbinds.
+	// Shortcuts are the accelerators of an older guios, by menu command id.
+	// guios moves them to [keybindings.gui] in the tuios config.toml once,
+	// then clears them. A key of UnbindShortcut and an accelerator frees that
+	// accelerator.
 	Shortcuts map[string]string `json:"shortcuts,omitempty"`
 	// TuiosKeys: the tuios prefix key (keybindings.leader_key) and its
 	// menus work in the panes, from tuios's config.toml.
@@ -375,6 +378,9 @@ func (s Settings) ScrollbackBytes() int {
 	}
 	return s.Scrollback << 20
 }
+
+// UnbindShortcut starts a Shortcuts key that frees the accelerator after it.
+const UnbindShortcut = "unbind:"
 
 func clone(s Settings) Settings {
 	s.Env = append([]string(nil), s.Env...)

@@ -8,7 +8,8 @@ import (
 	"github.com/Gaurav-Gosain/mygo/plugins/updater"
 	"github.com/Gaurav-Gosain/mygo/ui"
 
-	"github.com/Gaurav-Gosain/tuios/internal/guios/actions"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
+
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
@@ -178,10 +179,11 @@ func (a *App) run(id string, args map[string]string) {
 }
 
 func (a *App) item(id string) *mygo.MenuItem {
-	act, _ := actions.Find(id)
+	act, _ := findMenuAction(id)
 	return &mygo.MenuItem{
 		Label:       actionTitle(id),
 		Accelerator: a.accelerator(act),
+		ID:          guiAction(id),
 		Click: func(*mygo.MenuItem, *mygo.Window) {
 			if (id == "pane.close" || id == "session.close") && a.setWin != nil && mygo.FocusedWindow() == a.setWin {
 				a.setWin.Close()
@@ -289,15 +291,21 @@ func actionTitle(id string) string {
 	if t, ok := actionTitles[id]; ok {
 		return t()
 	}
-	act, _ := actions.Find(id)
-	return act.Title
+	action := guiAction(id)
+	if d := config.GUIActionDescriptions[action]; d != "" {
+		return d
+	}
+	if d := config.ActionDescriptions[action]; d != "" {
+		return d
+	}
+	return action
 }
 
-func (a *App) accelerator(act actions.Action) string {
-	if a.ss.recording != "" || act.Global {
+func (a *App) accelerator(act menuAction) string {
+	if a.ss.recording != "" || act.global {
 		return ""
 	}
-	return actions.Keys(act, a.set.Shortcuts)
+	return a.actionKeys(act.id)
 }
 
 func (a *App) items(menu string, groups ...[]string) []*mygo.MenuItem {
@@ -380,8 +388,7 @@ func (a *App) workspaceMenu() []*mygo.MenuItem {
 }
 
 func (a *App) keys(id string) string {
-	act, _ := actions.Find(id)
-	return actions.Glyphs(actions.Keys(act, a.set.Shortcuts))
+	return glyphs(a.actionKeys(id))
 }
 
 func (a *App) tip(title, id string) string {
@@ -392,8 +399,11 @@ func (a *App) tip(title, id string) string {
 }
 
 func (a *App) menuShortcut(it *ui.MenuItem, id string) *ui.MenuItem {
-	act, _ := actions.Find(id)
-	parts := strings.Split(actions.Keys(act, a.set.Shortcuts), "+")
+	keys := a.actionKeys(id)
+	if keys == "" {
+		return it
+	}
+	parts := strings.Split(keys, "+")
 	var mods ui.Modifiers
 	for _, p := range parts[:len(parts)-1] {
 		switch strings.ToLower(p) {

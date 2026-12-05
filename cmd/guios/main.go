@@ -76,6 +76,7 @@ func runApp() {
 	loadFonts()
 	mygo.Theme.SetSource(mygo.ThemeSource(a.set.Appearance))
 	mygo.App.SetLocale(localeTag(a.set.Language))
+	a.loadKeys()
 	mygo.App.SetMenu(a.menu())
 	mygo.App.OnLocaleChanged(func(string) {
 		a.update(func() {
@@ -121,8 +122,8 @@ func runApp() {
 			onNewApp(a)
 		}
 		a.applyTray()
+		a.migrateShortcuts()
 		a.applyGlobalShortcuts()
-		a.loadKeys()
 		a.connect()
 		a.syncHosts()
 		go a.watchConfig()
