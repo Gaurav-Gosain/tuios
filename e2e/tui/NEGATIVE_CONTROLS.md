@@ -21610,6 +21610,20 @@ Run on 2026-12-05 on Linux (go1.27.4-X:nodwarf5), real backend, on this branch o
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestRexPrefixKeys$' .
 ```
 
+## The Startup command for backend mode
+
+`TestRexStartupCommand` runs `tuios_check fix=true` with `rex do` in a real scratch Rex server. With backend mode off, it must give no command and say that backend mode is off. With backend mode on, `startup_command` must be the full path of the tuios that the actions run, followed by `pane-view --new`. `rex do` is no Rex app, so `startup_set` must be false and the note must name the command. `TestIntegrationInstallRex` checks that `install rex --backend` writes the marked line, lists the clients, and runs the check for the app client with `-C`.
+
+Run on 2026-12-05 on Linux (go1.27.4-X:nodwarf5), real backend, on this branch.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A bare tuios in the command | `startup_command` returns `tuios pane-view --new` | "the Startup command is \"tuios pane-view --new\", want \".../tuios pane-view --new\"" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^(TestRexStartupCommand|TestIntegrationInstallRex)$' .
+```
+
 ## A tuios theme in Rex
 
 `TestRexTheme` runs `tuios_theme` in a real scratch Rex server, from a Rex session other than the one with the tuios block. With no argument it must take the theme of config.toml, write `rex-themes/tuios-dracula` next to config.toml byte for byte as `tuios theme export dracula --format ghostty` prints it, and count the one tuios block as set with no `blocks_note`. Rex validates `set_theme`, so a wrong form shows as a note. With no Rex app, `imported` must be false with a note that names the file. An unknown theme must fail and write no file.
