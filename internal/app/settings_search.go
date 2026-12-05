@@ -136,6 +136,7 @@ func (m *OS) SettingsSearchQuery() string { return m.settingsSearch.query.String
 func (m *OS) SettingsSearchStart(text string) {
 	st := &m.settingsSearch
 	if !st.open {
+		m.clearSettingsPages()
 		st.open = true
 		st.backCat, st.back = m.SettingsCategory, m.settingsList
 		st.query.Set("")

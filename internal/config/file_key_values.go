@@ -1,0 +1,383 @@
+package config
+
+import (
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+)
+
+// FileKeyValue returns the value at path in cfg, and false when the path does
+// not reach one. A segment names a TOML key, a map key or a list index.
+func FileKeyValue(cfg *UserConfig, path string) (reflect.Value, bool) {
+	v, ok := fileKeyRaw(cfg, path)
+	if !ok {
+		return reflect.Value{}, false
+	}
+	v = derefValue(v)
+	return v, v.IsValid()
+}
+
+// FileKeyIsSet reports whether config.toml gives the key at path a value: a
+// pointer that is not nil, or a value that is not the zero value.
+func FileKeyIsSet(cfg *UserConfig, path string) bool {
+	v, ok := fileKeyRaw(cfg, path)
+	if !ok {
+		return false
+	}
+	if v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface {
+		return !v.IsNil()
+	}
+	return !v.IsZero()
+}
+
+func fileKeyRaw(cfg *UserConfig, path string) (reflect.Value, bool) {
+	if cfg == nil {
+		return reflect.Value{}, false
+	}
+	v := reflect.ValueOf(cfg).Elem()
+	for seg := range strings.SplitSeq(path, ".") {
+		v = derefValue(v)
+		if !v.IsValid() {
+			return reflect.Value{}, false
+		}
+		switch v.Kind() {
+		case reflect.Struct:
+			f, ok := fieldByTOMLNameDeep(v, seg)
+			if !ok {
+				return reflect.Value{}, false
+			}
+			v = f
+		case reflect.Map:
+			if v.Type().Key().Kind() != reflect.String {
+				return reflect.Value{}, false
+			}
+			v = v.MapIndex(reflect.ValueOf(seg).Convert(v.Type().Key()))
+		case reflect.Slice:
+			i, err := strconv.Atoi(seg)
+			if err != nil || i < 0 || i >= v.Len() {
+				return reflect.Value{}, false
+			}
+			v = v.Index(i)
+		default:
+			return reflect.Value{}, false
+		}
+	}
+	return v, v.IsValid()
+}
+
+func derefValue(v reflect.Value) reflect.Value {
+	for v.IsValid() && (v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface) {
+		if v.IsNil() {
+			return reflect.Value{}
+		}
+		v = v.Elem()
+	}
+	return v
+}
+
+// FileKeyText returns a scalar value at path as text, and "" when it is not
+// set.
+func FileKeyText(cfg *UserConfig, path string) string {
+	v, ok := FileKeyValue(cfg, path)
+	if !ok {
+		return ""
+	}
+	switch v.Kind() {
+	case reflect.Bool:
+		return strconv.FormatBool(v.Bool())
+	case reflect.Int, reflect.Int64, reflect.Int32:
+		return strconv.FormatInt(v.Int(), 10)
+	case reflect.String:
+		return v.String()
+	}
+	return ""
+}
+
+// FileKeyItems returns the list at path. A map of strings reads as NAME = VALUE
+// items.
+func FileKeyItems(cfg *UserConfig, path string) []string {
+	v, ok := FileKeyValue(cfg, path)
+	if !ok {
+		return nil
+	}
+	switch v.Kind() {
+	case reflect.Slice:
+		out := make([]string, 0, v.Len())
+		for i := range v.Len() {
+			if e := derefValue(v.Index(i)); e.IsValid() && e.Kind() == reflect.String {
+				out = append(out, e.String())
+			}
+		}
+		return out
+	case reflect.Map:
+		keys := make([]string, 0, v.Len())
+		for _, k := range v.MapKeys() {
+			keys = append(keys, k.String())
+		}
+		slices.Sort(keys)
+		out := make([]string, 0, len(keys))
+		for _, k := range keys {
+			e := derefValue(v.MapIndex(reflect.ValueOf(k).Convert(v.Type().Key())))
+			if e.IsValid() && e.Kind() == reflect.String {
+				out = append(out, k+" = "+e.String())
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+// FileKeyNames returns the names of a table of tables at path, in order.
+func FileKeyNames(cfg *UserConfig, path string) []string {
+	v, ok := FileKeyValue(cfg, path)
+	if !ok || v.Kind() != reflect.Map {
+		return nil
+	}
+	names := make([]string, 0, v.Len())
+	for _, k := range v.MapKeys() {
+		names = append(names, k.String())
+	}
+	slices.Sort(names)
+	return names
+}
+
+// FileKeyLen returns the length of the list of tables at path.
+func FileKeyLen(cfg *UserConfig, path string) int {
+	v, ok := FileKeyValue(cfg, path)
+	if !ok || v.Kind() != reflect.Slice {
+		return 0
+	}
+	return v.Len()
+}
+
+func editableEntries(path string) error {
+	if k, ok := LookupFileKey(path); ok && k.IsTable() {
+		_, err := editableFileKey(path)
+		return err
+	}
+	parts := strings.Split(path+".NAME", ".")
+	for _, k := range fileKeys {
+		kp := strings.Split(k.Path, ".")
+		if len(kp) < len(parts) || !slices.EqualFunc(kp[:len(parts)], parts, func(a, b string) bool { return a == "NAME" || a == b }) {
+			continue
+		}
+		if k.FileOnly == "" {
+			return nil
+		}
+	}
+	return errfmt.Errorf("%s holds no entries that the settings page can change", path)
+}
+
+func editableFileKey(path string) (FileKey, error) {
+	k, ok := LookupFileKey(path)
+	if !ok {
+		return FileKey{}, errfmt.Errorf("%s is not a key of the config file", path)
+	}
+	if k.FileOnly != "" {
+		return FileKey{}, errfmt.Errorf("%s is set in config.toml only: it %s", k.Path, k.FileOnly)
+	}
+	return k, nil
+}
+
+// SetFileKeyText sets the scalar at path from text. Empty text removes a value
+// that may be unset. It refuses a path that is not a file key, a key kept in
+// the file only, and a value the key does not accept.
+func SetFileKeyText(cfg *UserConfig, path, value string) error {
+	k, err := editableFileKey(path)
+	if err != nil {
+		return err
+	}
+	value = strings.TrimSpace(value)
+	if k.Path == path && len(k.Accepted) > 0 && value != "" && !slices.Contains(k.Accepted, value) {
+		return errfmt.Errorf("%s takes one of %s, not %q", path, strings.Join(k.Accepted, ", "), value)
+	}
+	return editFileKey(cfg, path, func(v reflect.Value) error { return setScalar(v, path, value) })
+}
+
+// SetFileKeyItems sets the list at path. A map of strings takes NAME = VALUE
+// items.
+func SetFileKeyItems(cfg *UserConfig, path string, items []string) error {
+	k, err := editableFileKey(path)
+	if err != nil {
+		return err
+	}
+	if k.Path == path && len(k.Accepted) > 0 {
+		for _, it := range items {
+			if !slices.Contains(k.Accepted, it) {
+				return errfmt.Errorf("%s takes items from %s, not %q", path, strings.Join(k.Accepted, ", "), it)
+			}
+		}
+	}
+	return editFileKey(cfg, path, func(v reflect.Value) error { return setItems(v, path, items) })
+}
+
+// AddFileKeyEntry adds an empty table at path: a new name in a table of
+// tables, or one more entry at the end of a list of tables.
+func AddFileKeyEntry(cfg *UserConfig, path, name string) error {
+	if err := editableEntries(path); err != nil {
+		return err
+	}
+	return editFileKey(cfg, path, func(v reflect.Value) error {
+		switch v.Kind() {
+		case reflect.Map:
+			name = strings.TrimSpace(name)
+			if name == "" || strings.ContainsAny(name, ".\"\n") {
+				return errfmt.Errorf("type a name with no dot, quote or line break")
+			}
+			if v.IsNil() {
+				v.Set(reflect.MakeMap(v.Type()))
+			}
+			key := reflect.ValueOf(name).Convert(v.Type().Key())
+			if v.MapIndex(key).IsValid() {
+				return errfmt.Errorf("%s already has %s", path, name)
+			}
+			v.SetMapIndex(key, reflect.New(v.Type().Elem()).Elem())
+		case reflect.Slice:
+			v.Set(reflect.Append(v, reflect.New(v.Type().Elem()).Elem()))
+		default:
+			return errfmt.Errorf("%s holds no tables", path)
+		}
+		return nil
+	})
+}
+
+// RemoveFileKeyEntry removes the table at path: a name of a table of tables,
+// or an entry of a list of tables.
+func RemoveFileKeyEntry(cfg *UserConfig, path string) error {
+	parent, last, ok := strings.CutLast(path, ".")
+	if !ok {
+		return errfmt.Errorf("%s names no entry", path)
+	}
+	if err := editableEntries(parent); err != nil {
+		return err
+	}
+	return editFileKey(cfg, parent, func(v reflect.Value) error {
+		switch v.Kind() {
+		case reflect.Map:
+			v.SetMapIndex(reflect.ValueOf(last).Convert(v.Type().Key()), reflect.Value{})
+		case reflect.Slice:
+			i, err := strconv.Atoi(last)
+			if err != nil || i < 0 || i >= v.Len() {
+				return errfmt.Errorf("%s names no entry", path)
+			}
+			v.Set(reflect.AppendSlice(v.Slice(0, i), v.Slice(i+1, v.Len())))
+		default:
+			return errfmt.Errorf("%s names no entry", path)
+		}
+		return nil
+	})
+}
+
+func editFileKey(cfg *UserConfig, path string, fn func(reflect.Value) error) error {
+	if cfg == nil {
+		return errfmt.Errorf("cannot set %s: no configuration is loaded", path)
+	}
+	return editAt(reflect.ValueOf(cfg).Elem(), strings.Split(path, "."), path, fn)
+}
+
+func editAt(v reflect.Value, segs []string, path string, fn func(reflect.Value) error) error {
+	for v.Kind() == reflect.Pointer {
+		if v.IsNil() {
+			v.Set(reflect.New(v.Type().Elem()))
+		}
+		v = v.Elem()
+	}
+	if len(segs) == 0 {
+		return fn(v)
+	}
+	seg := segs[0]
+	switch v.Kind() {
+	case reflect.Struct:
+		f, ok := fieldByTOMLNameDeep(v, seg)
+		if !ok || !f.CanSet() {
+			return errfmt.Errorf("%s: no key %s", path, seg)
+		}
+		return editAt(f, segs[1:], path, fn)
+	case reflect.Map:
+		if v.Type().Key().Kind() != reflect.String {
+			return errfmt.Errorf("%s: no key %s", path, seg)
+		}
+		if v.IsNil() {
+			v.Set(reflect.MakeMap(v.Type()))
+		}
+		key := reflect.ValueOf(seg).Convert(v.Type().Key())
+		elem := reflect.New(v.Type().Elem()).Elem()
+		if cur := v.MapIndex(key); cur.IsValid() {
+			elem.Set(cur)
+		}
+		if err := editAt(elem, segs[1:], path, fn); err != nil {
+			return err
+		}
+		v.SetMapIndex(key, elem)
+		return nil
+	case reflect.Slice:
+		i, err := strconv.Atoi(seg)
+		if err != nil || i < 0 || i >= v.Len() {
+			return errfmt.Errorf("%s: no entry %s", path, seg)
+		}
+		return editAt(v.Index(i), segs[1:], path, fn)
+	}
+	return errfmt.Errorf("%s: no key %s", path, seg)
+}
+
+func setScalar(v reflect.Value, path, value string) error {
+	switch v.Kind() {
+	case reflect.Bool:
+		if value == "" {
+			value = "false"
+		}
+		b, err := strconv.ParseBool(value)
+		if err != nil {
+			return errfmt.Errorf("%s takes true or false, not %q", path, value)
+		}
+		v.SetBool(b)
+	case reflect.Int, reflect.Int64, reflect.Int32:
+		if value == "" {
+			value = "0"
+		}
+		n, err := strconv.ParseInt(value, 10, 64)
+		if err != nil {
+			return errfmt.Errorf("%s takes a whole number, not %q", path, value)
+		}
+		v.SetInt(n)
+	case reflect.String:
+		v.SetString(value)
+	default:
+		return errfmt.Errorf("%s holds a %s, not one value", path, v.Kind())
+	}
+	return nil
+}
+
+func setItems(v reflect.Value, path string, items []string) error {
+	clean := make([]string, 0, len(items))
+	for _, it := range items {
+		if it = strings.TrimSpace(it); it != "" {
+			clean = append(clean, it)
+		}
+	}
+	switch {
+	case v.Kind() == reflect.Slice && v.Type().Elem().Kind() == reflect.String:
+		out := reflect.MakeSlice(v.Type(), len(clean), len(clean))
+		for i, it := range clean {
+			out.Index(i).SetString(it)
+		}
+		v.Set(out)
+	case v.Kind() == reflect.Map && v.Type().Elem().Kind() == reflect.String:
+		out := reflect.MakeMap(v.Type())
+		for _, it := range clean {
+			name, value, ok := strings.Cut(it, "=")
+			name, value = strings.TrimSpace(name), strings.TrimSpace(value)
+			if !ok || name == "" {
+				return errfmt.Errorf("%s takes NAME = VALUE items, not %q", path, it)
+			}
+			out.SetMapIndex(reflect.ValueOf(name).Convert(v.Type().Key()), reflect.ValueOf(value).Convert(v.Type().Elem()))
+		}
+		v.Set(out)
+	default:
+		return errfmt.Errorf("%s holds no list", path)
+	}
+	return nil
+}

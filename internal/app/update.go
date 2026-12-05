@@ -2517,6 +2517,10 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.ShowNotification("Host "+msg.Host+" is saved, but the daemon did not open it: "+msg.Err.Error()+". Run tuios config apply in a terminal outside tuios.", "warning", m.Settings.NotificationWarningDuration)
 		return m, nil
 
+	case ConfigAppliedMsg:
+		m.handleConfigApplied(msg)
+		return m, nil
+
 	case settingsSaveFailedMsg:
 		config.RewindSave(m.UserConfig, msg.err)
 		m.ShowNotification("Could not save settings: "+msg.err.Error(), "error", 0)
