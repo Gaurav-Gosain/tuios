@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,10 +40,14 @@ func (m *OS) hostProgramStatusOn() bool {
 }
 
 func (m *OS) hostProgramStatusMode() string {
-	if m.UserConfig == nil {
-		return config.HostProgramStatusSession
+	set := ""
+	if m.UserConfig != nil {
+		set = m.UserConfig.Agents.HostProgramStatus
 	}
-	return config.NormalizeHostProgramStatus(m.UserConfig.Agents.HostProgramStatus)
+	if strings.TrimSpace(set) == "" && m.Client == ClientLocal && os.Getenv("REX_BLOCK") != "" {
+		return config.HostProgramStatusPanes
+	}
+	return config.NormalizeHostProgramStatus(set)
 }
 
 func (m *OS) hostProgramStatusProbe() tea.Cmd {

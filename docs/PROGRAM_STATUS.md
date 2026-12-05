@@ -254,6 +254,9 @@ To turn this off:
 host_program_status = "off"   # "session" is the default
 ```
 
+A local client in a Rex block, where Rex sets `REX_BLOCK`, uses `"panes"`
+when the value is not set.
+
 A browser client of `tuios-web` does not ask.
 
 ### zellij

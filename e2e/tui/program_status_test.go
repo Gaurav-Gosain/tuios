@@ -342,11 +342,14 @@ func TestProgramStatusReachesTheHostTerminal(t *testing.T) {
 		reports bool
 		queried bool
 		more    string
+		env     []string
 	}{
-		{"supported", true, "[agents]\nhost_program_status = \"panes\"\n", true, true, ""},
-		{"zellij 0.46 answer", true, "[agents]\nhost_program_status = \"panes\"\n", true, true, zellijProgramStatusMore},
-		{"host does not answer", false, "", false, true, ""},
-		{"off in the config", true, "[agents]\nhost_program_status = \"off\"\n", false, false, ""},
+		{"supported", true, "[agents]\nhost_program_status = \"panes\"\n", true, true, "", nil},
+		{"zellij 0.46 answer", true, "[agents]\nhost_program_status = \"panes\"\n", true, true, zellijProgramStatusMore, nil},
+		{"in a Rex block with no setting", true, "", true, true, "", []string{"REX_BLOCK=block:e2e"}},
+		{"host does not answer", false, "", false, true, "", nil},
+		{"off in the config", true, "[agents]\nhost_program_status = \"off\"\n", false, false, "", nil},
+		{"off in the config, in a Rex block", true, "[agents]\nhost_program_status = \"off\"\n", false, false, "", []string{"REX_BLOCK=block:e2e"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			base := t.TempDir()
@@ -369,7 +372,7 @@ func TestProgramStatusReachesTheHostTerminal(t *testing.T) {
 			if tc.more != "" {
 				wrap = append(wrap, "-program-status-more", tc.more)
 			}
-			term := startIn(t, base, startOpts{args: []string{"attach", session}, wrap: append(wrap, "--")})
+			term := startIn(t, base, startOpts{args: []string{"attach", session}, env: tc.env, wrap: append(wrap, "--")})
 			if err := term.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) == 1 }, bootTimeout); err != nil {
 				t.Fatalf("client never attached: %v\n%s", err, term.Snapshot())
 			}

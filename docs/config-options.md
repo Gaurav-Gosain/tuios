@@ -585,7 +585,7 @@ The description of a table names its keys.
 | Key | Type | Default | Description |
 |---|---|---|---|
 | <a id="agents.herdr_protocol"></a>`agents.herdr_protocol` | string | `always` | Which panes learn about the socket for the herdr pane state protocol: always for every pane, agents for a pane that starts such a harness, off for none. Values: `always`, `agents`, `off`. |
-| <a id="agents.host_program_status"></a>`agents.host_program_status` | string | `session` | How tuios reports the agent states of its panes to your terminal, with OSC 7501. session sends one record for the session, panes one for each pane. Values: `session`, `panes`, `off`. |
+| <a id="agents.host_program_status"></a>`agents.host_program_status` | string | `session` | How tuios reports the agent states of its panes to your terminal, with OSC 7501. session sends one record for the session, panes one for each pane. When it is not set, a client in a Rex block uses panes. Values: `session`, `panes`, `off`. |
 | <a id="agents.silent_after"></a>`agents.silent_after` | string | `1` | How long a pane whose hooks reported working may stay silent before it shows as unknown, as a Go duration. 0 or off turns it off. |
 | <a id="agents.approvals.enabled"></a>`agents.approvals.enabled` | list | `[]` | The harnesses whose permission prompts wait for an answer from the Inbox: claude-code (or claude), opencode, kilo and qwen. Empty turns it off. |
 | <a id="agents.approvals.hold_seconds"></a>`agents.approvals.hold_seconds` | int | `120` | How long a prompt waits for your answer before the harness asks in its own pane, from 10 to 300 seconds. 0 uses the default. |

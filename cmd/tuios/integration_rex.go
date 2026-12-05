@@ -122,21 +122,24 @@ func runRexStatus(w io.Writer) error {
 }
 
 func rexStatusRecords() string {
-	mode := config.HostProgramStatusSession
 	cfg, err := config.LoadExistingUserConfig()
-	switch {
-	case err != nil:
-		return "Status in Rex: config.toml could not be read, so it is the default, one record for each tuios session."
-	case cfg != nil:
-		mode = config.NormalizeHostProgramStatus(cfg.Agents.HostProgramStatus)
+	if err != nil {
+		return "Status in Rex: config.toml could not be read, so it is the default, one record for each tuios pane with an agent."
 	}
-	switch mode {
+	set := ""
+	if cfg != nil {
+		set = strings.TrimSpace(cfg.Agents.HostProgramStatus)
+	}
+	if set == "" {
+		return "Status in Rex: one record for each tuios pane with an agent, the default in a Rex block. Set host_program_status under [agents] to change it (docs/REX.md, \"Per-pane status\")."
+	}
+	switch config.NormalizeHostProgramStatus(set) {
 	case config.HostProgramStatusPanes:
 		return "Status in Rex: one record for each tuios pane with an agent (host_program_status = \"panes\")."
 	case config.HostProgramStatusOff:
 		return "Status in Rex: none (host_program_status = \"off\")."
 	}
-	return "Status in Rex: one record for each tuios session. For one per agent, set host_program_status = \"panes\" under [agents] (docs/REX.md, \"Per-pane status\")."
+	return "Status in Rex: one record for each tuios session (host_program_status = \"session\")."
 }
 
 func printRexCheck(w io.Writer, c *integration.RexCheck) {

@@ -70,7 +70,9 @@ type AgentsConfig struct {
 	// the attached session that counts its panes by state, since a terminal
 	// shows one record per pane of its own; "panes" reports one record per
 	// pane; "off" never asks. "auto", the old name of the default, reads as
-	// the default. See docs/PROGRAM_STATUS.md.
+	// the default. Left empty, a local client in a Rex block (REX_BLOCK set)
+	// reports "panes", since Rex lists each record in its Activity view. See
+	// docs/PROGRAM_STATUS.md.
 	HostProgramStatus string `toml:"host_program_status,omitempty"`
 	// SilentAfter is how long a pane whose hooks reported working may go
 	// without another report before it shows as unknown with the reason

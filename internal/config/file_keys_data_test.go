@@ -136,7 +136,7 @@ var fileKeys = []FileKey{
 	{Path: "agents.herdr_protocol", Type: OptionString, Section: "agents", Default: "always", Accepted: []string{"always", "agents", "off"},
 		Description: "Which panes learn about the socket for the herdr pane state protocol: always for every pane, agents for a pane that starts such a harness, off for none."},
 	{Path: "agents.host_program_status", Type: OptionString, Section: "agents", Default: "session", Accepted: []string{"session", "panes", "off"},
-		Description: "How tuios reports the agent states of its panes to your terminal, with OSC 7501. session sends one record for the session, panes one for each pane."},
+		Description: "How tuios reports the agent states of its panes to your terminal, with OSC 7501. session sends one record for the session, panes one for each pane. When it is not set, a client in a Rex block uses panes."},
 	{Path: "agents.silent_after", Type: OptionString, Section: "agents", Default: goDuration(DefaultSilentAfter),
 		Description: "How long a pane whose hooks reported working may stay silent before it shows as unknown, as a Go duration. 0 or off turns it off."},
 	{Path: "agents.approvals.enabled", Type: FileKeyList, Section: "agents", Default: "[]",

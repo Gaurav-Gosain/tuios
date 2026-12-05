@@ -121,12 +121,17 @@ func TestIntegrationInstallRex(t *testing.T) {
 			t.Fatalf("install rex: %v\n%s", err, out)
 		}
 		out, err := run(t, r, "status", "rex")
-		if err != nil || !strings.Contains(out, "Status in Rex: one record for each tuios session.") {
-			t.Errorf("ASSERTION: status does not say the session default: %v\n%s", err, out)
+		if err != nil || !strings.Contains(out, "Status in Rex: one record for each tuios pane with an agent, the default in a Rex block.") {
+			t.Errorf("ASSERTION: status does not say the Rex default: %v\n%s", err, out)
+		}
+		writeConfig(t, r.base, "[agents]\nhost_program_status = \"session\"\n")
+		out, err = run(t, r, "status", "rex")
+		if err != nil || !strings.Contains(out, "Status in Rex: one record for each tuios session") {
+			t.Errorf("ASSERTION: status does not say session when it is set: %v\n%s", err, out)
 		}
 		writeConfig(t, r.base, "[agents]\nhost_program_status = \"panes\"\n")
 		out, err = run(t, r, "status", "rex")
-		if err != nil || !strings.Contains(out, "Status in Rex: one record for each tuios pane") {
+		if err != nil || !strings.Contains(out, "(host_program_status = \"panes\")") {
 			t.Errorf("ASSERTION: status does not say panes: %v\n%s", err, out)
 		}
 	})

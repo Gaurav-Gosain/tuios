@@ -495,23 +495,28 @@ since that server has no app attached.
 
 ## Per-pane status
 
-tuios gives Rex one status record (OSC 7501) for each tuios session by
-default: the most urgent state of its agents, and a message that counts them,
-such as "1 needs input, 2 working". Rex shows one status for each Rex pane,
-so a tuios session with many agents shows as one.
+A tuios client in a Rex block gives Rex one status record (OSC 7501) for each
+tuios pane with an agent. Each record has the pane's name as the title and
+what the agent asked or is doing as the message, under the id
+`SESSION/PANE`. Rex then lists each agent in its Activity view and in Go to
+Anything, and each one can raise its own notification.
 
-For one record per agent, set this in tuios's config.toml:
+The client sees that it runs in Rex from `REX_BLOCK`, which Rex sets in each
+block. Outside Rex the default is one record for each tuios session: the most
+urgent state of its agents, and a message that counts them, such as "1 needs
+input, 2 working".
+
+Set the value in tuios's config.toml to choose it yourself, in Rex too:
 
 ```toml
 [agents]
-host_program_status = "panes"
+host_program_status = "session"   # one record for each tuios session
+# host_program_status = "panes"   # one record for each agent
+# host_program_status = "off"     # no record
 ```
 
-Each tuios pane with an agent then has a record of its own, with the pane's
-name as the title and what the agent asked or is doing as the message, under
-the id `SESSION/PANE`. `"off"` sends none. A client reads the value when it
-starts and when config.toml changes. `tuios integration status rex` says which
-one is set.
+A client reads the value when it starts and when config.toml changes. `tuios
+integration status rex` says which one Rex gets.
 
 Checked in a real Rex server (`rex-real.sh`, "per-pane status"): by default
 the Rex pane's `program_status` holds the one record `demo`; with `"panes"`
