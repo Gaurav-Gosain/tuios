@@ -317,13 +317,13 @@ clients = {
 tuios.setup{ bin = "/opt/bin/tuios", keys = { tuios_prefix_inbox = "cmd+shift+a", tuios_mail = "cmd+shift+m" } }
 argv_is(execs[1], { "/opt/bin/tuios", "actions", "--json" }, "setup asks tuios for its actions")
 argv_is(order, { "tuios_new_window", "tuios_prefix_inbox", "tuios_prefix_mail", "tuios_prefix_next_attention", "tuios_goto_picker",
-  "tuios_prefix_selection", "tuios_start_agent", "tuios_switch_session", "tuios_open_pane", "tuios_mirror_session", "tuios_answer", "tuios_rail", "tuios_rail_view", "tuios_check" }, "one action per entry, in its order, once, without new_agent or a bad name")
+  "tuios_prefix_selection", "tuios_start_agent", "tuios_switch_session", "tuios_open_pane", "tuios_mirror_session", "tuios_answer", "tuios_inbox", "tuios_next", "tuios_mail", "tuios_task", "tuios_checkpoint", "tuios_review", "tuios_rail", "tuios_rail_view", "tuios_check" }, "one action per entry, in its order, once, without new_agent or a bad name")
 check(actions.tuios_prefix_inbox.title == "tuios: Agents: What Needs You", "title in Rex's style: " .. tostring(actions.tuios_prefix_inbox.title))
 check(actions.tuios_goto_picker.title == "tuios: Go To: An Agent, Session, Workspace or Pane", "go-to title: " .. tostring(actions.tuios_goto_picker.title))
 check(actions.tuios_new_window.description == "desc of new_window" and actions.tuios_new_window.category == "tuios", "description and category")
 check(actions.tuios_prefix_selection.keywords:find("clipboard", 1, true) and actions.tuios_prefix_selection.keywords:find("prefix selection", 1, true), "keywords: " .. actions.tuios_prefix_selection.keywords)
 check(binds["cmd+shift+a"] == "tuios_prefix_inbox", "a key by the new name binds")
-check(binds["cmd+shift+m"] == "tuios_prefix_mail", "a key by a version 2 name binds to the same action")
+check(binds["cmd+shift+m"] == "tuios_mail", "tuios_mail, a version 2 name, binds to the mail action that needs no client")
 check(tuios.title_case("Open the tuios menu: the tuios keys") == "Open the tuios Menu: The tuios Keys", "title_case keeps tuios and small words: " .. tuios.title_case("Open the tuios menu: the tuios keys"))
 
 -- A new entry shows with no Lua change.
@@ -371,7 +371,7 @@ start_fail = false
 local c = actions.tuios_check.run(ctx, {})
 check(c.tuios == "/opt/bin/tuios" and c.version == "tuios version 9.9.9" and c.session == "work", "tuios_check reports the program, version and session")
 check(c.agent == "claude" and c.agent_installed == true, "tuios_check says the default agent is found")
-check(c.actions == 15 and c.actions_current == true and c.actions_note == nil, "tuios_check says Rex has the list tuios gives: " .. tostring(c.actions))
+check(c.actions == 21 and c.actions_current == true and c.actions_note == nil, "tuios_check says Rex has the list tuios gives: " .. tostring(c.actions))
 list_tbl.actions[#list_tbl.actions + 1] = row("layout_off", "Layout: off", "Layout")
 c = actions.tuios_check.run(ctx, {})
 check(c.actions_current == false, "tuios_check sees a list that changed since Rex loaded it")
@@ -390,7 +390,7 @@ c = actions.tuios_check.run(ctx, {})
 check(tostring(c.keys_note):find("tuios_nope", 1, true), "tuios_check names the unbound key: " .. tostring(c.keys_note))
 
 -- Each way the list can fail: no error, the fallback, and a note.
-local fallback = { "tuios_goto_picker", "tuios_prefix_inbox", "tuios_prefix_mail", "tuios_prefix_next_attention", "tuios_start_agent", "tuios_switch_session", "tuios_open_pane", "tuios_mirror_session", "tuios_answer", "tuios_rail", "tuios_rail_view", "tuios_check" }
+local fallback = { "tuios_goto_picker", "tuios_prefix_inbox", "tuios_prefix_mail", "tuios_prefix_next_attention", "tuios_start_agent", "tuios_switch_session", "tuios_open_pane", "tuios_mirror_session", "tuios_answer", "tuios_inbox", "tuios_next", "tuios_mail", "tuios_task", "tuios_checkpoint", "tuios_review", "tuios_rail", "tuios_rail_view", "tuios_check" }
 for _, case in ipairs({
   { mode = "old", note = "older than this tuios.lua" },
   { mode = "garbage", note = "gave no list" },
@@ -773,7 +773,7 @@ check(#outside == 1 and binds["ctrl+cmd+t"] == "client.mode.enter", "one key out
 local ea = bind_args["ctrl+cmd+t"] or {}
 check(ea.name == "tuios" and ea.once == true, "the mode is entered once")
 check(modes.tuios ~= nil and modes.tuios.exclusive == true, "the mode is exclusive")
-for key, name in pairs({ a = "tuios_prefix_inbox", j = "tuios_prefix_next_attention", g = "tuios_goto_picker", m = "tuios_prefix_mail",
+for key, name in pairs({ a = "tuios_inbox", j = "tuios_next", g = "tuios_goto_picker", m = "tuios_mail",
   n = "tuios_start_agent", r = "tuios_answer", s = "tuios_switch_session" }) do
   check(binds["tuios/" .. key] == name, "tuios/" .. key .. " is " .. name .. ": " .. tostring(binds["tuios/" .. key]))
 end
@@ -781,14 +781,14 @@ c = actions.tuios_check.run(ctx, {})
 check(c.keys_note == nil, "every suggested key binds: " .. tostring(c.keys_note))
 
 reset_rex()
-tuios.setup{ bin = "/opt/bin/tuios", keys = { suggested = true, mode = "cmd+shift+t", tuios_prefix_mail = false, tuios_new_window = "ctrl+cmd+w" } }
+tuios.setup{ bin = "/opt/bin/tuios", keys = { suggested = true, mode = "cmd+shift+t", tuios_mail = false, tuios_new_window = "ctrl+cmd+w" } }
 check(binds["cmd+shift+t"] == "client.mode.enter" and binds["ctrl+cmd+t"] == nil, "mode = KEY moves the key that enters")
-check(binds["tuios/m"] == nil and binds["tuios/a"] == "tuios_prefix_inbox", "false drops one key from the mode")
+check(binds["tuios/m"] == nil and binds["tuios/a"] == "tuios_inbox", "false drops one key from the mode")
 check(binds["ctrl+cmd+w"] == "tuios_new_window", "a key of your own binds outside the mode")
 
 reset_rex()
 tuios.setup{ bin = "/opt/bin/tuios", keys = { suggested = true, mode = false } }
-check(binds["ctrl+cmd+t"] == nil and binds["tuios/a"] == "tuios_prefix_inbox", "mode = false binds the mode keys and no key to enter")
+check(binds["ctrl+cmd+t"] == nil and binds["tuios/a"] == "tuios_inbox", "mode = false binds the mode keys and no key to enter")
 
 reset_rex()
 tuios.setup{ bin = "/opt/bin/tuios", keys = { tuios_prefix_inbox = "cmd+shift+a" } }
@@ -802,7 +802,7 @@ local rex_mode = rex.mode
 rex.mode = nil
 reset_rex()
 ok = pcall(tuios.setup, { bin = "/opt/bin/tuios", keys = "suggested" })
-check(ok and binds["tuios/a"] == "tuios_prefix_inbox" and binds["ctrl+cmd+t"] == "client.mode.enter", "a Rex without rex.mode still loads and binds")
+check(ok and binds["tuios/a"] == "tuios_inbox" and binds["ctrl+cmd+t"] == "client.mode.enter", "a Rex without rex.mode still loads and binds")
 rex.mode = rex_mode
 
 -- Show a Pane Here: the pick lists this machine's panes, and the split runs

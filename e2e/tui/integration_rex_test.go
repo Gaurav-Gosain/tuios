@@ -321,7 +321,7 @@ func TestRexActionsComeFromTuios(t *testing.T) {
 		}
 		return home
 	}
-	fallback := []string{"tuios_goto_picker", "tuios_prefix_inbox", "tuios_prefix_mail", "tuios_prefix_next_attention", "tuios_start_agent", "tuios_switch_session", "tuios_open_pane", "tuios_mirror_session", "tuios_answer", "tuios_rail", "tuios_rail_view", "tuios_check"}
+	fallback := []string{"tuios_goto_picker", "tuios_prefix_inbox", "tuios_prefix_mail", "tuios_prefix_next_attention", "tuios_start_agent", "tuios_switch_session", "tuios_open_pane", "tuios_mirror_session", "tuios_answer", "tuios_inbox", "tuios_next", "tuios_mail", "tuios_task", "tuios_checkpoint", "tuios_review", "tuios_rail", "tuios_rail_view", "tuios_check"}
 
 	t.Run("from the binary", func(t *testing.T) {
 		home := newHome(t, tuiosBin)
@@ -347,7 +347,7 @@ func TestRexActionsComeFromTuios(t *testing.T) {
 				want = append(want, "tuios_"+a.Name)
 			}
 		}
-		want = append(want, "tuios_start_agent", "tuios_switch_session", "tuios_open_pane", "tuios_mirror_session", "tuios_answer", "tuios_rail", "tuios_rail_view", "tuios_check")
+		want = append(want, "tuios_start_agent", "tuios_switch_session", "tuios_open_pane", "tuios_mirror_session", "tuios_answer", "tuios_inbox", "tuios_next", "tuios_mail", "tuios_task", "tuios_checkpoint", "tuios_review", "tuios_rail", "tuios_rail_view", "tuios_check")
 		for _, h := range list.Harnesses {
 			enum = append(enum, h.Command)
 		}
@@ -466,7 +466,7 @@ func TestRexActionsComeFromTuios(t *testing.T) {
 		if got := field(lines, "MODE", 2); len(got) != 1 || got[0] != "exclusive=true" {
 			t.Errorf("ASSERTION: the tuios mode is not declared exclusive: %v", got)
 		}
-		for _, action := range []string{"tuios_prefix_inbox", "tuios_prefix_next_attention", "tuios_goto_picker", "tuios_prefix_mail", "tuios_start_agent", "tuios_answer", "tuios_switch_session"} {
+		for _, action := range []string{"tuios_inbox", "tuios_next", "tuios_goto_picker", "tuios_mail", "tuios_start_agent", "tuios_answer", "tuios_switch_session"} {
 			if binds[action] == "" {
 				t.Errorf("ASSERTION: the suggested keys do not bind %s", action)
 			}

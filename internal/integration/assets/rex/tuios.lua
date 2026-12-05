@@ -15,7 +15,7 @@ local M = {}
 
 -- M.version is the version of this file. tuios integration status compares it
 -- with the one the installed tuios ships.
-M.version = 11
+M.version = 12
 
 -- The Rex block kind that runs a terminal.
 local TERMINAL = "com.superlogical.terminal"
@@ -46,10 +46,10 @@ M.mode_key = "ctrl+cmd+t"
 -- M.suggested_keys is the key set setup{ keys = "suggested" } binds, each
 -- inside M.mode: one letter after M.mode_key.
 M.suggested_keys = {
-  tuios_prefix_inbox = M.mode .. "/a",
-  tuios_prefix_next_attention = M.mode .. "/j",
+  tuios_inbox = M.mode .. "/a",
+  tuios_next = M.mode .. "/j",
   tuios_goto_picker = M.mode .. "/g",
-  tuios_prefix_mail = M.mode .. "/m",
+  tuios_mail = M.mode .. "/m",
   tuios_start_agent = M.mode .. "/n",
   tuios_answer = M.mode .. "/r",
   tuios_switch_session = M.mode .. "/s",
@@ -403,7 +403,6 @@ local fallback = {
 -- gives the same actions, so a key bound to an old name still binds.
 M.renamed = {
   tuios_agents = "tuios_prefix_inbox",
-  tuios_mail = "tuios_prefix_mail",
   tuios_next_waiting = "tuios_prefix_next_attention",
 }
 
@@ -2020,6 +2019,605 @@ function M.backend_actions()
   }
 end
 
+-- inbox_kind says what an Inbox kind is, for the detail of a row.
+local inbox_kind = {
+  approval = "approval", plan = "plan", question = "question", ask = "question for you",
+  mail = "mail", held_mail = "held mail", outbox = "mail to send", errored = "error",
+  finished = "finished", resume = "to resume",
+}
+
+-- inbox_icon is the rex.ui icon of an Inbox kind.
+local inbox_icon = {
+  approval = "terminal", plan = "document", question = "person", ask = "person",
+  mail = "document", held_mail = "document", outbox = "link", errored = "star",
+  finished = "tag", resume = "clock",
+}
+
+-- M.needs_you are the Inbox kinds tuios_next goes to: an agent that waits
+-- on the person, or that stopped on an error.
+M.needs_you = { approval = true, plan = true, question = true, ask = true, errored = true }
+
+-- shell_grant is what an action says when tuios refuses to take an act of
+-- the person from Rex.
+local shell_grant = "tuios takes answers from Rex only with respond_from_shell = true under [daemon] in tuios's config.toml. Restart the tuios daemon after you add it."
+
+-- call_verb sends one verb to the tuios daemon with tuios call and returns
+-- its reply. A refusal raises the daemon's message, and not_human raises
+-- shell_grant.
+local function call_verb(verb, params)
+  local r, err = rex.exec({ M.program(), "call", verb, rex.json.encode(params) }, { timeout = 20 })
+  if r == nil then
+    error("tuios did not run: " .. tostring(err), 0)
+  end
+  local ok, v = pcall(rex.json.decode, r.stdout or "")
+  if ok and type(v) == "table" and type(v.error) == "table" then
+    if v.error.code == "not_human" then
+      error(shell_grant .. " Nothing was sent.", 0)
+    end
+    error(tostring(v.error.message or v.error.code), 0)
+  end
+  if not r.ok or not ok or type(v) ~= "table" then
+    error("tuios call " .. verb .. " failed: " .. one_line(r.stderr ~= "" and r.stderr or r.stdout, 200), 0)
+  end
+  return v
+end
+
+-- item_session is the session of an Inbox item as pane-view takes it:
+-- HOST:SESSION for an item of a linked machine.
+local function item_session(it)
+  if filled(it.host) then
+    return it.host .. ":" .. tostring(it.session)
+  end
+  return it.session
+end
+
+-- item_who is what to call the pane or the sender of an Inbox item.
+local function item_who(it)
+  if filled(it.name) then
+    return one_line(it.name, 40)
+  end
+  if filled(it.window) then
+    return it.window:sub(1, 8)
+  end
+  return inbox_kind[it.kind] or tostring(it.kind)
+end
+
+-- M.inbox_items turns the items of tuios list-attention --json into
+-- rex.ui.pick rows, in the order tuios gives them. Each id is the item's id.
+function M.inbox_items(items)
+  local out = {}
+  for _, it in ipairs(items) do
+    local where = item_session(it) or ""
+    out[#out + 1] = {
+      id = it.id,
+      title = item_who(it),
+      subtitle = one_line(it.summary, 120),
+      icon = inbox_icon[it.kind],
+      detail = (inbox_kind[it.kind] or tostring(it.kind)) .. ", " .. where .. ", " .. M.waited(it.since),
+    }
+  end
+  return out
+end
+
+-- inbox_list reads the Inbox, and keeps the items whose kind is in kinds,
+-- or every item when kinds is nil.
+local function inbox_list(kinds)
+  local list = json_call({ "list-attention", "--json" })
+  local out = {}
+  for _, it in ipairs(type(list.items) == "table" and list.items or {}) do
+    if type(it) == "table" and filled(it.id) and (kinds == nil or kinds[it.kind]) then
+      out[#out + 1] = it
+    end
+  end
+  return out
+end
+
+-- ask_once puts one rex.ui.pick question. It returns the id picked, or nil
+-- when the person closed it. Any other no-answer reason raises, with how.
+local function ask_once(spec, how)
+  local v, why, detail = rex.ui.pick(spec)
+  if v == nil then
+    if why == "cancelled" then
+      return nil
+    end
+    unanswered(why, detail, how)
+  end
+  return v
+end
+
+-- show_item shows the pane of an Inbox item in Rex: the block that shows it
+-- gets the focus, else a new split shows it.
+local function show_item(ctx, it)
+  if not filled(it.window) then
+    error("This item has no pane to show.", 0)
+  end
+  return rail(ctx, { session = item_session(it), window = it.window })
+end
+
+-- dismiss_item closes an Inbox item, as the Inbox's dismiss does.
+local function dismiss_item(it)
+  if filled(it.host) then
+    error("This item is on " .. it.host .. ". Close it in tuios there.", 0)
+  end
+  call_verb("dismiss-attention", { id = it.id })
+  return { id = it.id, dismissed = true }
+end
+
+-- item_rows are the rows every Inbox item ends with: show its pane, and
+-- close it.
+local function item_rows(items, it)
+  if filled(it.window) then
+    items[#items + 1] = { id = "show", title = "Show the pane", icon = "terminal" }
+  end
+  if not filled(it.host) then
+    items[#items + 1] = { id = "dismiss", title = "Close this item", icon = "tag" }
+  end
+  return items
+end
+
+-- answer_ask answers an ask-human question with one of its options. The
+-- answer goes with the question's request id, so tuios refuses it when the
+-- question was answered or closed in between.
+local function answer_ask(ctx, it, args)
+  local choice = args.answer
+  if not filled(choice) then
+    local items = {}
+    for i, o in ipairs(type(it.options) == "table" and it.options or {}) do
+      items[#items + 1] = { id = "answer:" .. tostring(o), title = one_line(o, 80), detail = tostring(i) }
+    end
+    local v = ask_once({
+      title = item_who(it) .. ": " .. one_line(it.summary, 100),
+      placeholder = "Filter the answers",
+      confirm = "Send",
+      items = item_rows(items, it),
+    }, "Give the answer as args: id and answer.")
+    if v == nil then
+      return { answered = false, reason = "cancelled" }
+    elseif v == "show" then
+      return show_item(ctx, it)
+    elseif v == "dismiss" then
+      return dismiss_item(it)
+    end
+    choice = v:match("^answer:(.*)$")
+  end
+  if filled(it.host) then
+    error(item_who(it) .. " asks on " .. it.host .. ". Answer it in tuios there.", 0)
+  end
+  local res = call_verb("answer-ask", { request_id = it.request_id, answer = choice })
+  if res.applied ~= true then
+    if filled(res.answer) then
+      error(item_who(it) .. " has an answer already: " .. one_line(res.answer, 60) .. ". Nothing was sent.", 0)
+    end
+    error("The question of " .. item_who(it) .. " closed. Nothing was sent.", 0)
+  end
+  return { answered = true, id = it.id, answer = res.answer }
+end
+
+-- open_mail shows the messages of a mail item, newest first. A pick on a
+-- message from a pane replies to it. The mail is marked read after a reply,
+-- or with "Mark as read". Reading it here does not mark it read, so a
+-- question closed with no answer leaves the mail in the Inbox.
+local function open_mail(ctx, it, args)
+  if filled(it.host) then
+    if filled(it.window) then
+      return show_item(ctx, it)
+    end
+    error("This mail is on " .. it.host .. ". Read it in tuios there.", 0)
+  end
+  local read = json_call({ "read-agent-messages", "-s", it.session, "-w", "human", "--thread", tostring(it.thread or 0), "--peek", "--json" })
+  local msgs = type(read.messages) == "table" and read.messages or {}
+  local items, by_id = {}, {}
+  for i = #msgs, 1, -1 do
+    local m = msgs[i]
+    if type(m) == "table" and m.id ~= nil then
+      local from = filled(m.from_label) and m.from_label or filled(m.from) and m.from or nil
+      by_id[tostring(m.id)] = m
+      items[#items + 1] = {
+        id = filled(m.from) and ("reply:" .. tostring(m.id)) or "read",
+        title = one_line(m.text, 100),
+        subtitle = from and ("From " .. one_line(from, 40) .. ". Pick it to reply.") or "From a shell",
+        icon = "document",
+        detail = M.waited(m.sent_at),
+      }
+    end
+  end
+  items[#items + 1] = { id = "read", title = "Mark as read", icon = "tag" }
+  if filled(it.window) then
+    items[#items + 1] = { id = "show", title = "Show the pane", icon = "terminal" }
+  end
+  local v = args.reply_to and ("reply:" .. tostring(args.reply_to)) or ask_once({
+    title = "Mail from " .. item_who(it),
+    placeholder = "Filter the messages",
+    confirm = "Open",
+    items = items,
+  }, "Give the reply as args: id, reply_to and text.")
+  if v == nil then
+    return { cancelled = true }
+  elseif v == "show" then
+    return show_item(ctx, it)
+  elseif v == "read" then
+    return dismiss_item(it)
+  end
+  local id = v:match("^reply:(.*)$")
+  local m = by_id[id]
+  if m == nil or not filled(m.from) then
+    error("Message " .. tostring(id) .. " is not in this mail, or it has no sender to reply to.", 0)
+  end
+  local text = args.text
+  if text == nil then
+    local why, detail
+    text, why, detail = rex.ui.input{ title = "Reply to " .. one_line(m.from_label or m.from, 40), placeholder = "Your reply", confirm = "Send" }
+    if text == nil then
+      if why == "cancelled" then
+        return { cancelled = true }
+      end
+      unanswered(why, detail, "Give the reply as args: id, reply_to and text.")
+    end
+  end
+  if not filled(text) then
+    return { replied = false, reason = "empty" }
+  end
+  run({ "send-agent-message", "-s", it.session, "-w", m.from, "--from", "human", "--reply-to", id, text })
+  pcall(dismiss_item, it)
+  return { replied = true, to = m.from, reply_to = tonumber(id) }
+end
+
+-- M.inbox_open does what an Inbox item asks for: answer the prompt of an
+-- agent, answer a question, read and reply to mail, or show the pane.
+function M.inbox_open(ctx, it, args)
+  args = args or {}
+  if (it.kind == "approval" or it.kind == "plan" or it.kind == "question") and filled(it.window) then
+    if filled(it.host) then
+      return answer(ctx, { window = it.host .. ":" .. it.session .. ":" .. it.window })
+    end
+    return answer(ctx, { window = it.window, session = it.session })
+  elseif it.kind == "ask" and filled(it.request_id) then
+    return answer_ask(ctx, it, args)
+  elseif (it.kind == "mail" or it.kind == "held_mail") and it.thread ~= nil then
+    return open_mail(ctx, it, args)
+  end
+  local v = args["do"] or ask_once({
+    title = item_who(it) .. ": " .. one_line(filled(it.summary) and it.summary or inbox_kind[it.kind], 100),
+    placeholder = "Filter",
+    items = item_rows({}, it),
+  }, "Give what to do as args: id and do (show or dismiss).")
+  if v == nil then
+    return { cancelled = true }
+  elseif v == "show" then
+    return show_item(ctx, it)
+  elseif v == "dismiss" then
+    return dismiss_item(it)
+  end
+  error("do is show or dismiss, not " .. tostring(v) .. ".", 0)
+end
+
+-- inbox is tuios_inbox: the Inbox of every session as a Rex question, with
+-- no tuios client open. Each pick does what its item asks for. args.id
+-- skips the list. tuios_mail is the same with only the mail.
+local function inbox(ctx, args, kinds)
+  args = args or {}
+  local items = inbox_list(kinds)
+  local it
+  if filled(args.id) then
+    for _, x in ipairs(items) do
+      if x.id == args.id then
+        it = x
+      end
+    end
+    if it == nil then
+      error("The Inbox has no item " .. args.id .. ". It closed, or someone answered it.", 0)
+    end
+  else
+    if #items == 0 then
+      error(kinds and "No mail waits for you." or "Nothing in the Inbox waits for you.", 0)
+    end
+    local v = ask_once({
+      title = kinds and "Mail for you" or "Inbox",
+      placeholder = "Filter the items",
+      confirm = "Open",
+      items = M.inbox_items(items),
+    }, "Give the item as an arg: id, from tuios list-attention --json.")
+    if v == nil then
+      return { cancelled = true }
+    end
+    for _, x in ipairs(items) do
+      if x.id == v then
+        it = x
+      end
+    end
+  end
+  return M.inbox_open(ctx, it, args)
+end
+
+-- M.next_item is the Inbox item tuios_next goes to: the one that waited
+-- longest of the kinds in M.needs_you, with a pane, on a machine tuios
+-- hears from now.
+function M.next_item(items)
+  local best
+  for _, it in ipairs(items) do
+    if M.needs_you[it.kind] and filled(it.window) and it.stale ~= true then
+      if best == nil or (tonumber(it.since) or 0) < (tonumber(best.since) or 0) then
+        best = it
+      end
+    end
+  end
+  return best
+end
+
+-- next_waiting is tuios_next: show the agent that waited longest for you.
+-- Rex focuses the block that shows it, or shows it in a new split.
+local function next_waiting(ctx)
+  local it = M.next_item(inbox_list(nil))
+  if it == nil then
+    error("No agent needs you.", 0)
+  end
+  local r = show_item(ctx, it)
+  r.kind = it.kind
+  return r
+end
+
+-- agent_items are the rex.ui.pick rows of the agent panes of this machine.
+local function agent_items(listing)
+  local out = {}
+  for _, row in ipairs(M.pane_items(listing)) do
+    local s, w = row.id:match("^(.-)\t(.*)$")
+    for _, p in ipairs(listing.panes) do
+      if p.session == s and p.window_id == w and filled(p.agent_state) and p.agent_state ~= "none" then
+        out[#out + 1] = row
+      end
+    end
+  end
+  return out
+end
+
+-- pick_agent asks for an agent pane of this machine, unless args name one.
+-- It returns the session and the window, or nil when the person closed it.
+local function pick_agent(title, args, how)
+  if filled(args.session) and filled(args.window) then
+    return args.session, args.window
+  end
+  local items = agent_items(json_call({ "list-windows", "--all", "--json" }))
+  if #items == 0 then
+    error("No agent runs in a tuios pane on this machine.", 0)
+  end
+  local v = ask_once({ title = title, placeholder = "Filter the agents", items = items }, how)
+  if v == nil then
+    return nil
+  end
+  return v:match("^(.-)\t(.*)$")
+end
+
+-- M.task_stages are the stages a task card moves through.
+M.task_stages = { "todo", "plan", "doing", "verify", "review", "shipped", "done" }
+
+-- M.task_items are the rex.ui.pick rows of tuios task ls --json.
+function M.task_items(list)
+  local out = {}
+  for _, t in ipairs(type(list) == "table" and type(list.tasks) == "table" and list.tasks or {}) do
+    if type(t) == "table" and filled(t.id) then
+      local detail = tostring(t.stage)
+      if type(t.holder) == "table" then
+        detail = detail .. ", held by " .. one_line(filled(t.holder.name) and t.holder.name or tostring(t.holder.window):sub(1, 8), 30)
+      end
+      out[#out + 1] = { id = t.id, title = one_line(t.title, 80), subtitle = one_line(t.preview, 120), icon = "tag", detail = t.id .. ", " .. detail }
+    end
+  end
+  return out
+end
+
+local task_how = "Give the card and what to do as args: id and do (done, release, stage or claim), with stage or window."
+
+-- task is tuios_task: pick a task card of the session, then mark it done,
+-- let it go, move it to a stage, give it to a pane, or show the pane that
+-- holds it.
+local function task(ctx, args)
+  args = args or {}
+  local session = args.session
+  if not filled(session) then
+    local ok, s = pcall(M.session_of, ctx)
+    session = ok and s or nil
+  end
+  local argv = { "task", "ls", "--json" }
+  if filled(session) then
+    with(argv, { "-s", session })
+  end
+  local list = json_call(argv)
+  local card
+  local id = args.id
+  if not filled(id) then
+    local items = M.task_items(list)
+    if #items == 0 then
+      error("The session has no task card. Add one with tuios task add.", 0)
+    end
+    id = ask_once({ title = "Task cards", placeholder = "Filter the cards", items = items }, task_how)
+    if id == nil then
+      return { cancelled = true }
+    end
+  end
+  for _, t in ipairs(type(list.tasks) == "table" and list.tasks or {}) do
+    if type(t) == "table" and t.id == id then
+      card = t
+    end
+  end
+  if card == nil then
+    error("The session has no task card " .. tostring(id) .. ".", 0)
+  end
+  local held = type(card.holder) == "table" and filled(card.holder.window)
+  local what = args["do"]
+  if not filled(what) then
+    local items = { { id = "done", title = "Mark it done", icon = "star" } }
+    if held then
+      items[#items + 1] = { id = "show", title = "Show the pane that holds it", icon = "terminal" }
+      items[#items + 1] = { id = "release", title = "Let it go", icon = "tag" }
+    else
+      items[#items + 1] = { id = "claim", title = "Give it to an agent", icon = "person" }
+    end
+    items[#items + 1] = { id = "stage", title = "Move it to a stage", detail = tostring(card.stage), icon = "branch" }
+    what = ask_once({ title = one_line(card.title, 80), placeholder = "Filter", items = items }, task_how)
+    if what == nil then
+      return { cancelled = true }
+    end
+  end
+  local where = { "-s", card.session }
+  if what == "done" or what == "release" then
+    run(with({ "task", what, card.id }, where))
+  elseif what == "show" then
+    if not held then
+      error("No pane holds " .. card.id .. ".", 0)
+    end
+    local s = filled(card.holder.session) and card.holder.session or card.session
+    if filled(card.holder.host) then
+      s = card.holder.host .. ":" .. s
+    end
+    return rail(ctx, { session = s, window = card.holder.window })
+  elseif what == "stage" then
+    local stage = args.stage
+    if not filled(stage) then
+      local items = {}
+      for _, st in ipairs(M.task_stages) do
+        items[#items + 1] = { id = st, title = st, detail = st == card.stage and "now" or nil }
+      end
+      stage = ask_once({ title = "Move " .. card.id .. " to", items = items }, task_how)
+      if stage == nil then
+        return { cancelled = true }
+      end
+    end
+    run(with({ "task", "stage", card.id, stage }, where))
+  elseif what == "claim" then
+    local s, w = pick_agent("Give " .. card.id .. " to", { session = card.session, window = args.window }, task_how)
+    if s == nil then
+      return { cancelled = true }
+    end
+    run({ "task", "claim", card.id, "-w", w, "-s", s })
+  else
+    error("do is done, release, stage, claim or show, not " .. tostring(what) .. ".", 0)
+  end
+  return { id = card.id, ["do"] = what }
+end
+
+local checkpoint_how = "Give the pane and the checkpoint as args: session, window and n."
+
+-- checkpoint is tuios_checkpoint: pick an agent, pick one of its
+-- checkpoints, and restore its files to how they were at the end of that
+-- turn. Rex asks once more before it changes files.
+local function checkpoint(ctx, args)
+  args = args or {}
+  local s, w = pick_agent("Restore the files of", args, checkpoint_how)
+  if s == nil then
+    return { cancelled = true }
+  end
+  local list = json_call({ "checkpoint", "list", "-s", s, "-w", w, "--json" })
+  local cps = type(list.checkpoints) == "table" and list.checkpoints or {}
+  local n = args.n and tostring(args.n) or nil
+  if n == nil then
+    if #cps == 0 then
+      error("This agent has no checkpoint yet. tuios takes one at the end of each turn.", 0)
+    end
+    local items = {}
+    for i = #cps, 1, -1 do
+      local c = cps[i]
+      items[#items + 1] = {
+        id = tostring(c.n),
+        title = one_line(filled(c.label) and c.label or ("Turn " .. tostring(c.turn)), 80),
+        subtitle = c.kind == "safety" and "Before a restore" or ("Turn " .. tostring(c.turn) .. (filled(c.state) and (", " .. c.state) or "")),
+        icon = "clock",
+        detail = M.waited(c.at),
+      }
+    end
+    n = ask_once({ title = "Pick a checkpoint", placeholder = "Filter the turns", items = items }, checkpoint_how)
+    if n == nil then
+      return { cancelled = true }
+    end
+    local sure = ask_once({
+      title = "Restore checkpoint " .. n .. "? The files in " .. home_path(tostring(list.worktree)) .. " change.",
+      items = {
+        { id = "yes", title = "Restore the files", icon = "clock" },
+        { id = "no", title = "Keep the files as they are" },
+      },
+    }, checkpoint_how)
+    if sure ~= "yes" then
+      return { cancelled = true }
+    end
+  end
+  local r = json_call({ "checkpoint", "restore", n, "-s", s, "-w", w, "--json" })
+  return { session = s, window = w, n = tonumber(n), restored = r.restored ~= false }
+end
+
+-- M.review_bounds is where the review layer sits in the window.
+M.review_bounds = { 0.06, 0.06, 0.88, 0.88 }
+
+local review_how = "Give the pane and what to do as args: session, window and do (read, note or send), with note."
+
+-- review is tuios_review: pick an agent, then read what it changed in a
+-- floating layer, leave a note on a line of it, or send the notes to the
+-- agent, which reads them when its turn ends.
+local function review(ctx, args)
+  args = args or {}
+  local s, w = pick_agent("Review the changes of", args, review_how)
+  if s == nil then
+    return { cancelled = true }
+  end
+  local what = args["do"]
+  if not filled(what) then
+    what = ask_once({
+      title = "Review",
+      items = {
+        { id = "read", title = "Read the changes", icon = "code" },
+        { id = "note", title = "Leave a note on a line", icon = "document" },
+        { id = "send", title = "Send the notes to the agent", icon = "person" },
+      },
+    }, review_how)
+    if what == nil then
+      return { cancelled = true }
+    end
+  end
+  if what == "read" then
+    local stat = json_call({ "review", s, "-w", w, "--stat", "--json" })
+    if type(stat.files) ~= "table" or #stat.files == 0 then
+      error("This agent changed no file. Nothing to review.", 0)
+    end
+    local layer, err = rex.session.new_layer{
+      session_id = session_of(ctx),
+      bounds = M.review_bounds,
+      focus = true,
+      layout = rex.layout.block{
+        flavor = "com.superlogical.terminal.shell",
+        label = "tuios review",
+        options = {
+          command = { "/bin/sh", "-c", '"$0" review "$1" -w "$2" --origins | less -Rc', M.program(), s, w },
+          shell = "none",
+        },
+      },
+    }
+    if layer == nil then
+      error("Rex could not open the review: " .. tostring(err), 0)
+    end
+    return { session = s, window = w, block_ids = layer.block_ids }
+  elseif what == "note" then
+    local note = args.note
+    if note == nil then
+      local why, detail
+      note, why, detail = rex.ui.input{ title = "Note", placeholder = "FILE:LINE and the note, such as main.go:12 use a constant", confirm = "Leave the note" }
+      if note == nil then
+        if why == "cancelled" then
+          return { cancelled = true }
+        end
+        unanswered(why, detail, review_how)
+      end
+    end
+    local at, text = tostring(note):match("^%s*(%S+:%d+)%s+(.-)%s*$")
+    if at == nil or text == "" then
+      error("A note is FILE:LINE and the text, such as main.go:12 use a constant.", 0)
+    end
+    run({ "review", "note", at, text, "-s", s, "-w", w })
+    return { session = s, window = w, noted = at }
+  elseif what == "send" then
+    run({ "review", "send", "-s", s, "-w", w })
+    return { session = s, window = w, sent = true }
+  end
+  error("do is read, note or send, not " .. tostring(what) .. ".", 0)
+end
+
 -- check is tuios_check: which tuios the actions run, its version, the
 -- focused pane's session, whether Start an Agent finds its agent, and
 -- whether the actions Rex loaded are the ones that tuios lists now.
@@ -2098,6 +2696,8 @@ function M.actions(list)
   local out, seen, clash = {}, {
     tuios_start_agent = true, tuios_switch_session = true, tuios_open_pane = true,
     tuios_mirror_session = true, tuios_answer = true, tuios_rail = true, tuios_check = true,
+    tuios_inbox = true, tuios_next = true, tuios_mail = true, tuios_task = true,
+    tuios_checkpoint = true, tuios_review = true,
   }, {}
   for _, a in ipairs(rows) do
     local name = type(a) == "table" and type(a.name) == "string" and a.name or ""
@@ -2177,6 +2777,95 @@ function M.actions(list)
     keywords = "tuios agent answer approve allow deny respond question waiting",
     args = answer_args,
     run = answer,
+  }
+  out[#out + 1] = {
+    name = "tuios_inbox",
+    title = "tuios: Inbox",
+    description = "Pick an item of the tuios Inbox: answer an agent or a question, read and reply to mail, or show the pane. No tuios client needs to be open.",
+    keywords = "tuios inbox attention agents waiting answer mail question approval",
+    args = {
+      type = "object",
+      properties = {
+        id = { type = "string", description = "The item, by the id tuios list-attention --json prints. Without it: Rex asks." },
+        answer = { type = "string", description = "For a question: the option to send." },
+        ["do"] = { type = "string", enum = { "show", "dismiss" }, description = "For an item with no answer: show its pane, or close it." },
+      },
+    },
+    run = function(ctx, args)
+      return inbox(ctx, args, nil)
+    end,
+  }
+  out[#out + 1] = {
+    name = "tuios_next",
+    title = "tuios: Go to the Agent That Needs You",
+    description = "Show the agent that waited longest for you. Rex focuses the block that shows it, or shows it in a new split.",
+    keywords = "tuios next agent waiting needs attention go",
+    run = next_waiting,
+  }
+  out[#out + 1] = {
+    name = "tuios_mail",
+    title = "tuios: Mail for You",
+    description = "Pick mail that agents sent you, read it, and reply. No tuios client needs to be open.",
+    keywords = "tuios mail message reply agents inbox",
+    args = {
+      type = "object",
+      properties = {
+        id = { type = "string", description = "The mail item, by the id tuios list-attention --json prints." },
+        reply_to = { type = "number", description = "The message to reply to. Needs id." },
+        text = { type = "string", description = "The reply. Needs reply_to." },
+      },
+    },
+    run = function(ctx, args)
+      return inbox(ctx, args, { mail = true, held_mail = true })
+    end,
+  }
+  out[#out + 1] = {
+    name = "tuios_task",
+    title = "tuios: Task Cards",
+    description = "Pick a task card of the session. Mark it done, let it go, move it to a stage, give it to an agent, or show the agent that holds it.",
+    keywords = "tuios task card claim done stage agents work",
+    args = {
+      type = "object",
+      properties = {
+        session = { type = "string", description = "The session of the cards. Without it: the session of the focused pane." },
+        id = { type = "string", description = "The card, such as t1." },
+        ["do"] = { type = "string", enum = { "done", "release", "stage", "claim", "show" }, description = "What to do with the card." },
+        stage = { type = "string", enum = M.task_stages, description = "With do=stage: the stage." },
+        window = { type = "string", description = "With do=claim: the agent pane." },
+      },
+    },
+    run = task,
+  }
+  out[#out + 1] = {
+    name = "tuios_checkpoint",
+    title = "tuios: Restore a Checkpoint",
+    description = "Pick an agent and one of its turns. tuios puts the files back as they were at the end of that turn.",
+    keywords = "tuios checkpoint restore undo turn agent files",
+    args = {
+      type = "object",
+      properties = {
+        session = { type = "string", description = "The agent's session. Needs window." },
+        window = { type = "string", description = "The agent's pane. Needs session." },
+        n = { type = "number", description = "The checkpoint, by the number tuios checkpoint list prints. Rex then does not ask again." },
+      },
+    },
+    run = checkpoint,
+  }
+  out[#out + 1] = {
+    name = "tuios_review",
+    title = "tuios: Review an Agent's Changes",
+    description = "Pick an agent. Read what it changed in a floating layer, leave a note on a line, or send the notes to the agent.",
+    keywords = "tuios review diff changes notes agent",
+    args = {
+      type = "object",
+      properties = {
+        session = { type = "string", description = "The agent's session. Needs window." },
+        window = { type = "string", description = "The agent's pane. Needs session." },
+        ["do"] = { type = "string", enum = { "read", "note", "send" }, description = "Read the changes, leave a note, or send the notes." },
+        note = { type = "string", description = "With do=note: FILE:LINE and the text." },
+      },
+    },
+    run = review,
   }
   out[#out + 1] = {
     name = "tuios_rail",

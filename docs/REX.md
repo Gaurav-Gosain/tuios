@@ -73,6 +73,12 @@ These are written in `tuios.lua`:
 | `tuios_open_pane` | tuios: Show a Pane Here | Lists the tuios panes on this machine, and shows the one you pick in a new Rex split, with `tuios pane-view`. Pick "All panes of SESSION" to show each pane of a session. See "Show tuios panes in Rex" |
 | `tuios_mirror_session` | tuios: Mirror a Session | Opens a new Rex window with one split for each pane of a tuios session, each shown with `tuios pane-view` |
 | `tuios_answer` | tuios: Answer an Agent | Lists the agents that wait on an approval or a question, shows the answers of the one you pick, and sends the answer you pick. See "Answer an agent" |
+| `tuios_inbox` | tuios: Inbox | Lists the tuios Inbox. Answers an agent or a question, opens mail, or shows the pane. No tuios client needs to be open. See "The Inbox in Rex" |
+| `tuios_next` | tuios: Go to the Agent That Needs You | Shows the agent that has waited longest for you: Rex focuses its block, or opens it in a new split |
+| `tuios_mail` | tuios: Mail for You | Lists the mail that agents sent you. Pick a message to reply to it |
+| `tuios_task` | tuios: Task Cards | Lists the task cards of the session. Marks a card done, lets it go, moves it to a stage, or gives it to an agent |
+| `tuios_checkpoint` | tuios: Restore a Checkpoint | Lists the turns of an agent, and puts the files back as they were at the end of the turn you pick |
+| `tuios_review` | tuios: Review an Agent's Changes | Shows what an agent changed in a floating layer, leaves a note on a line, or sends the notes to the agent |
 | `tuios_rail` | tuios: Agents and Panes | Lists the agents and the panes of this machine. Rex focuses the block that shows the one you pick, or shows it in a new split. See "See every agent and pane" |
 | `tuios_rail_view` | tuios: Show the Rail | Shows the tuios rail in a narrow split on the left. A click on a row shows that pane in Rex. See "See every agent and pane" |
 | `tuios_check` | tuios: Check the Rex Integration | Says which tuios the actions run, its version, the focused pane's session, whether the default agent is found, and whether Rex has the actions this tuios lists |
@@ -147,6 +153,74 @@ rex do tuios_open_pane session=work window=build
 rex do tuios_mirror_session session=work
 ```
 
+### The Inbox in Rex
+
+`tuios_inbox` lists the tuios Inbox of every session on this machine and on
+each linked host, in the order `tuios list-attention` gives. Each row shows
+the pane's name, the question or the first line, the kind, the session and how
+long it has waited. Rex shows the list in every connected Rex app, also the
+iPhone app, and the first answer wins. No tuios client needs to be open.
+
+What a pick does depends on the item:
+
+| Item | What Rex shows next |
+| --- | --- |
+| An approval, a plan or a question of an agent | The answers of the prompt, as `tuios_answer` shows them |
+| A question from `tuios ask-human` | Its answers, then "Show the pane" and "Close this item" |
+| Mail | Each message, newest first. Pick a message to reply to it. "Mark as read" closes the item |
+| A finished turn, an error, a conversation to resume | "Show the pane" and "Close this item" |
+
+"Show the pane" focuses the Rex block that shows the pane. When no block shows
+it, a new split shows it with `tuios pane-view`. Reading mail in Rex does not
+mark it read. The mail stays in the Inbox until you reply or pick "Mark as
+read".
+
+`tuios_mail` is `tuios_inbox` with only the mail. A reply goes to the agent
+that sent the message, from `human`, in the same thread.
+
+`tuios_next` shows the agent that has waited longest for you: an approval, a
+plan, a question or an error. It asks nothing. When nothing waits, it says so
+and opens nothing.
+
+An answer, a reply and "Close this item" act for you, so tuios takes them from
+Rex only with `respond_from_shell = true` under `[daemon]`. See "Answer an
+agent". Without it, the action says what to add and changes nothing. The
+answer to a question goes with the question's request id. When the question
+was answered or closed in between, tuios refuses the answer.
+
+With arguments, the actions ask nothing:
+
+```sh
+rex do tuios_inbox id=12 answer=yes       # answer question 12 with yes
+rex do tuios_inbox id=14 do=dismiss       # close item 14
+rex do tuios_mail id=9 reply_to=31 text='yes, merge it'
+rex do tuios_next
+```
+
+`tuios list-attention --json` prints the item ids.
+
+### Task cards, checkpoints and review
+
+`tuios_task` lists the task cards of the session in the focused pane. Pick a
+card, then what to do: mark it done, let it go, move it to a stage, give it to
+an agent, or show the pane that holds it.
+
+`tuios_checkpoint` lists the agents on this machine, then the checkpoints of
+the one you pick, newest first. Rex asks once more before tuios changes the
+files. A restore keeps a safety checkpoint of the files as they were.
+
+`tuios_review` lists the agents, then offers three things. "Read the changes"
+opens what the agent changed in a floating layer over the window, in `less`.
+Press `q` to close it. "Leave a note on a line" asks for `FILE:LINE` and the
+note. "Send the notes to the agent" sends the unsent notes, which the agent
+reads when its turn ends.
+
+```sh
+rex do tuios_task id=t1 do=stage stage=review
+rex do tuios_checkpoint session=work window=build n=3
+rex do tuios_review session=work window=build do=note note='retry.go:12 make it a setting'
+```
+
 ### Answer an agent
 
 `tuios_answer` answers an agent that waits on an approval or a question:
@@ -175,7 +249,10 @@ respond_from_shell = true
 ```
 
 This lets each program that runs outside a tuios pane answer for you, Rex's
-server too. A program in a tuios pane is refused either way. Without the
+server too. It answers the prompt of an agent, answers a `tuios ask-human`
+question and closes an Inbox item. A password prompt, a live upgrade and a
+plugin change still need a tuios client. A program in a tuios pane is refused
+either way. Without the
 setting, the action says what to add and sends nothing. An approval that
 matches a rule of `[agents.approvals.risk]` is refused too. Answer it in the
 tuios agents view.
@@ -269,12 +346,12 @@ runs a tuios action:
 
 | Key | Action |
 | --- | --- |
-| `ctrl+cmd+t`, then `a` | `tuios_prefix_inbox`: the agents view on what needs you |
-| `ctrl+cmd+t`, then `j` | `tuios_prefix_next_attention`: jump to the agent that has waited longest |
+| `ctrl+cmd+t`, then `a` | `tuios_inbox`: the Inbox, with no tuios client |
+| `ctrl+cmd+t`, then `j` | `tuios_next`: go to the agent that has waited longest |
 | `ctrl+cmd+t`, then `r` | `tuios_answer`: answer an agent |
 | `ctrl+cmd+t`, then `g` | `tuios_goto_picker`: go to an agent, session, workspace or pane |
 | `ctrl+cmd+t`, then `s` | `tuios_switch_session`: switch or attach a session |
-| `ctrl+cmd+t`, then `m` | `tuios_prefix_mail`: your mail |
+| `ctrl+cmd+t`, then `m` | `tuios_mail`: your mail, with no tuios client |
 | `ctrl+cmd+t`, then `n` | `tuios_start_agent`: start an agent |
 
 The mode ends after one of these keys. `Escape` also ends it. In the mode,
@@ -302,7 +379,7 @@ require("tuios").setup{
   keys = {
     suggested = true,
     mode = "cmd+shift+t",
-    tuios_prefix_mail = false,
+    tuios_mail = false,
     tuios_new_window = "tuios/w",
     tuios_prefix_inbox = "cmd+shift+a",
   },
