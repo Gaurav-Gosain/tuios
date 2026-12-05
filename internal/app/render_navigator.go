@@ -45,10 +45,18 @@ func (m *OS) navigatorHints() []overlay.Hint {
 	if !m.navFlat() {
 		hints = append(hints, overlay.Hint{Key: "h/l", Label: "fold"})
 	}
-	return append(hints,
-		overlay.Hint{Key: "v", Label: "layout"},
-		overlay.Hint{Key: "esc", Label: "close"},
-	)
+	hints = append(hints, overlay.Hint{Key: "v", Label: "layout"}, overlay.Hint{Key: "m", Label: "mark"})
+	if m.navigator.mark != nil {
+		hints = append(hints, overlay.Hint{Key: "p", Label: "move here"})
+	}
+	if len(m.navigator.undo) > 0 {
+		hints = append(hints, overlay.Hint{Key: "u", Label: "undo"})
+	}
+	label := "close"
+	if m.navigator.mark != nil {
+		label = "unmark"
+	}
+	return append(hints, overlay.Hint{Key: "esc", Label: label})
 }
 
 func (m *OS) navigatorGeometry() (width, listW, previewW, lines int, hints []overlay.Hint) {
@@ -106,10 +114,7 @@ func (m *OS) renderNavigator() (string, overlay.Geometry, []overlayRowHit) {
 		list = append(list, overlay.Style(bg).Render(strings.Repeat(" ", listW)))
 	}
 	list = list[:lines]
-	footer := ""
-	if nav.loading {
-		footer = "Reading the other sessions…"
-	}
+	footer := m.navigatorFooter()
 	listBox := overlay.Box{
 		Title: "Panes", Note: m.navigatorListNote(), Footer: footer,
 		Width: listW, Lines: list, Active: !nav.searching,
@@ -126,6 +131,7 @@ func (m *OS) renderNavigator() (string, overlay.Geometry, []overlayRowHit) {
 		var preview []string
 		if len(rows) > 0 {
 			preview = m.navigatorPreview(rows[nav.list.Cursor], previewW, lines, bg, pal)
+			preview = m.navigatorLanding(preview, previewW, lines, bg, pal)
 		}
 		for len(preview) < lines {
 			preview = append(preview, "")
@@ -386,7 +392,11 @@ func (m *OS) navigatorItem(r navRow, st chromekit.RowState, width int, pal chrom
 			}
 		}
 		left := k.ink(k.edge).Render(guide) + m.navWorkspaceLabel(s, r.Workspace, k)
-		return []string{navSpans(width, bar+left, k.ink(k.mute).Render(strconv.Itoa(n)), k)}
+		count := k.ink(k.mute).Render(strconv.Itoa(n))
+		if m.navMarkedRow(r) {
+			count = k.ink(k.accent).Bold(true).Render("marked ") + count
+		}
+		return []string{navSpans(width, bar+left, count, k)}
 	}
 
 	p := &s.Panes[r.Pane]
@@ -411,6 +421,9 @@ func (m *OS) navigatorItem(r navRow, st chromekit.RowState, width int, pal chrom
 		right = k.lit(snip, k.ink(k.dim).Italic(true), m.navMatch(snip, true))
 	case p.Focused && s.Current:
 		right = k.ink(k.current).Render("current")
+	}
+	if m.navMarkedRow(r) {
+		right = k.ink(k.accent).Bold(true).Render("marked")
 	}
 	folder := ""
 	if p.Cwd != "" && !byFolder {
