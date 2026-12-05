@@ -875,6 +875,11 @@ check(table.concat(got_keys, " ") == "c=new_window shift+\\=split_vertical \\=sp
   "prefix_keys gives the prefix map under its own leader, sub-maps as sequences: " .. table.concat(got_keys, " "))
 check(#tuios.prefix_keys({}) == 0 and #tuios.prefix_keys(nil) == 0, "prefix_keys of no rows is empty")
 
+-- The Startup command for backend mode: the full path, quoted only when it
+-- needs it, and -s only for a session other than rex.
+check(tuios.startup_command("/opt/bin/tuios", "rex") == "/opt/bin/tuios pane-view --new", "startup_command for the session rex")
+check(tuios.startup_command("/Users/a b/tuios", "work") == "'/Users/a b/tuios' pane-view --new -s work", "startup_command quotes a path with a space and names another session")
+
 -- A tuios theme as Rex's set_theme takes it: a palette entry with no colour,
 -- or a line of another key, must not reach Rex.
 local tc = tuios.ghostty_colours("# tuios theme Day (day), light\npalette = 0=#000000\npalette = 1=red\nbackground = #fafafa\nforeground = #111111\ncursor-color = #222222\nfont-size = 12\n")
