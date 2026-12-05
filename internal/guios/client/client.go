@@ -19,6 +19,7 @@ import (
 	"net"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
@@ -75,6 +76,8 @@ type Client struct {
 	once    sync.Once
 
 	st *stateKeeper
+
+	humanInputAt atomic.Int64
 
 	ck *cockpitConn
 
