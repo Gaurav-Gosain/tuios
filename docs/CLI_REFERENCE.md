@@ -25,6 +25,8 @@ This document provides a complete reference for TUIOS command-line interface.
   - [Tape Commands](#tape-commands)
   - [Commands for Other Machines](#commands-for-other-machines)
     - [tuios hosts test](#tuios-hosts-test)
+    - [tuios server](#tuios-server)
+    - [tuios connect](#tuios-connect)
     - [tuios cp](#tuios-cp)
     - [tuios transfers](#tuios-transfers)
   - [Scripting Examples](#scripting-examples)
@@ -6335,6 +6337,48 @@ in `--json` it has `"error_kind": "tailscale_check"` and `approval_url`. A
 login the tailnet policy refuses has `"error_kind": "tailscale_policy"`. See
 [Tailscale SSH check mode](SESSIONS.md#tailscale-ssh-check-mode).
 
+### `tuios server`
+
+Serve the daemon of this machine over TRP, the tuios remote protocol.
+TRP is experimental and off by default. See [TRP.md](TRP.md).
+
+**Usage:**
+```bash
+tuios server --listen ADDR [--authorized-keys FILE]
+tuios server pin
+```
+
+**Flags:**
+- `--listen <addr>`: Address to listen on, such as `:7878`. Without it, the command does not start
+- `--authorized-keys <file>`: File of the SSH keys that may connect. The default is `~/.ssh/authorized_keys`
+
+`tuios server pin` prints the pin of the server key, for a client that gets
+the pin by hand.
+
+### `tuios connect`
+
+Attach to the daemon of another machine over TRP (experimental). See
+[TRP.md](TRP.md).
+
+**Usage:**
+```bash
+tuios connect tuios://HOST[:PORT]/SESSION
+tuios connect HOST
+```
+
+**Flags:**
+- `--pin <SHA256:...>`: Pin of the server key, for the first contact
+- `--addr <host[:port]>`: Address of the TRP server of a host, when its `[hosts]` address is an ssh_config alias
+- `-s, --session <name>`: Session to attach, in place of the one in the target
+- `--forget`: Forget the pin kept for `HOST:PORT` and stop
+- `--call <verb>`: Send this verb, print its result as JSON and stop
+- `--params <json>`: Params of the `--call` verb
+- `--count <n>`: With `--call subscribe`, stop after this many events
+- `--log <file>`: Append a line to this file for each lost and each new connection
+
+`tuios connect HOST`, with the name of a host in `[hosts]`, gets the pin of
+the TRP server of the host over the SSH host link, keeps it, and connects.
+
 ### `tuios cp`
 
 Copy files and folders between this machine and the hosts in `tuios hosts`.
@@ -6369,6 +6413,7 @@ tuios cp --detach ./big.iso build:~/iso/           # start the copy and return
 | `HOST:rel` | A relative path on a host is under its home folder: `build:logs` is `~/logs` on build |
 | `HOST:` | The receive folder of the host (see below) |
 | `local:PATH` | A path on this machine. Use it for a path with a colon in it, or write the path as `./a:b` |
+| `tuios://HOST[:PORT]/PATH` | A path on a machine that runs `tuios server` (experimental, see [TRP.md](TRP.md)). The copy goes over TRP, not over the daemon. A relative path is under the home folder |
 
 The word before the first colon is a host when it is the name of a host in
 `[hosts]`, or `local`. A path that starts with `/`, `.` or `~` is always on
@@ -8661,4 +8706,5 @@ If you're upgrading from an older version of TUIOS, here's how the commands have
 - [Configuration Guide](CONFIGURATION.md): How to customize TUIOS
 - [Keybindings Reference](KEYBINDINGS.md): Complete keyboard shortcut reference
 - [Architecture Guide](ARCHITECTURE.md): Technical architecture details
+- [TRP](TRP.md): The tuios remote protocol (experimental)
 - [README](../README.md): Project overview and quick start
