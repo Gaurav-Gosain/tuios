@@ -1,6 +1,8 @@
 package tuie2e
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -29,16 +31,29 @@ func settingsSearchDone(t *testing.T, term *tuitest.Terminal) {
 	}
 }
 
+func waitConfigLacks(t *testing.T, term *tuitest.Terminal, base, gone string) {
+	t.Helper()
+	if err := term.WaitFor(func(tuitest.Screen) bool {
+		data, _ := os.ReadFile(filepath.Join(base, "XDG_CONFIG_HOME", "tuios", "config.toml"))
+		return !strings.Contains(string(data), gone)
+	}, uiTimeout); err != nil {
+		t.Fatalf("config.toml kept %q:\n%s", gone, configText(t, base))
+	}
+}
+
 // TestSettingsChangesKeysOfTheFile drives the settings page over keys that only
 // config.toml held before: a switch, a choice, a text and a named table. Each
-// change lands in config.toml at once.
+// change lands in config.toml at once. The reset key puts a switch that is on
+// by default back on.
 //
 // Negative controls: make writeFileKey return false before it changes the
 // config, and config.toml never gets offline = true. Drop the placement of the
 // file key rows from settingsCategories, and the search finds no Tailscale row.
+// Make the reset of a file key write "" through SetFileKeyText again, and
+// config.toml keeps enabled = false under [tailscale].
 func TestSettingsChangesKeysOfTheFile(t *testing.T) {
 	base := t.TempDir()
-	writeConfig(t, base, "[appearance]\n")
+	writeConfig(t, base, "[appearance]\n\n[tailscale]\nenabled = false\n")
 	term := startIn(t, base, startOpts{})
 	waitBoot(t, term)
 
@@ -48,6 +63,19 @@ func TestSettingsChangesKeysOfTheFile(t *testing.T) {
 	if err := term.WaitForText("Focused border color", uiTimeout); err != nil {
 		t.Fatalf("the settings page never opened: %v\n%s", err, term.Snapshot())
 	}
+
+	settingsSearchRow(t, term, "tailscale enabled", "Tailscale: enabled")
+	waitConfig(t, term, base, "[tailscale]\nenabled = false")
+	if err := term.SendKeys(tuitest.Delete); err != nil {
+		t.Fatalf("reset: %v", err)
+	}
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return strings.Contains(selectedSettingsRow(s, "Tailscale: enabled"), "[ on")
+	}, uiTimeout); err != nil {
+		t.Fatalf("the reset did not turn Tailscale back on: %v\n%s", err, term.Snapshot())
+	}
+	waitConfigLacks(t, term, base, "[tailscale]\nenabled = false")
+	settingsSearchDone(t, term)
 
 	settingsSearchRow(t, term, "tailscale offline", "Tailscale: offline")
 	welcomeShot(t, term, "1-file-key-switch")
@@ -130,14 +158,15 @@ func TestSettingsChangesKeysOfTheFile(t *testing.T) {
 
 // TestSettingsAppliesKeysTheDaemonReads changes a host and a key of the daemon
 // on the settings page of an attached client. The host page writes the host
-// table. The daemon key waits for an apply, so an Apply config.toml row comes
+// table, also for a host whose name holds a dot. The daemon key waits for an apply, so an Apply config.toml row comes
 // to the top of the list, and enter on it applies the file.
 //
-// Negative control: make writeFileKey skip configApplyPending. No Apply
-// config.toml row comes up and this fails.
+// Negative controls: make writeFileKey skip configApplyPending. No Apply
+// config.toml row comes up and this fails. Make fileKeyEntryPath join the name
+// with a bare dot again, and the edit of box.lan fails.
 func TestSettingsAppliesKeysTheDaemonReads(t *testing.T) {
 	base := t.TempDir()
-	writeConfig(t, base, "[hosts.box]\naddr = \"box.invalid\"\n")
+	writeConfig(t, base, "[hosts.\"box.lan\"]\naddr = \"box.invalid\"\n")
 	term := attachClientIn(t, base, nil)
 
 	if err := term.SendKeys(","); err != nil {
@@ -147,12 +176,12 @@ func TestSettingsAppliesKeysTheDaemonReads(t *testing.T) {
 		t.Fatalf("the settings page never opened: %v\n%s", err, term.Snapshot())
 	}
 
-	settingsSearchRow(t, term, "box", "box")
+	settingsSearchRow(t, term, "box.lan", "box.lan")
 	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatalf("open the host: %v", err)
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return strings.Contains(s.Text(), "Hosts › box") || strings.Contains(s.Text(), "› box") && selectedSettingsRow(s, "Addr") != ""
+		return strings.Contains(s.Text(), "› box.lan") && selectedSettingsRow(s, "Addr") != "" && strings.Contains(s.Text(), "box.invalid")
 	}, uiTimeout); err != nil {
 		t.Fatalf("the host page did not open on its address: %v\n%s", err, term.Snapshot())
 	}
@@ -166,6 +195,9 @@ func TestSettingsAppliesKeysTheDaemonReads(t *testing.T) {
 		t.Fatalf("commit the timeout: %v", err)
 	}
 	waitConfig(t, term, base, "connect_timeout = 5")
+	if text := configText(t, base); strings.Count(text, "[hosts.") != 1 {
+		t.Errorf("the edit of box.lan wrote another host table:\n%s", text)
+	}
 	welcomeShot(t, term, "1-host-page")
 	if err := term.SendKeys(tuitest.Esc); err != nil {
 		t.Fatalf("go back: %v", err)

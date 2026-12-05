@@ -49,6 +49,7 @@ type settingItem struct {
 	differs        func(m *OS) bool
 	reset          func(m *OS)
 	resetShown     string
+	undo           func(m *OS) func(m *OS)
 	Covers         []string
 }
 

@@ -109,9 +109,8 @@ func TestSettingsPanelReachesEveryFileKey(t *testing.T) {
 	sort.Strings(missing)
 	if len(missing) > 0 {
 		t.Errorf("%d file key(s) cannot be reached from the settings page:\n  %s\n\n"+
-			"Give each a row that names it in Covers (with an empty Path, since\n"+
-			"TestSettingsPageSetsNoFileKey refuses a row whose Path is a file key),\n"+
-			"or a FileOnly reason in internal/config/file_keys.go.",
+			"Give each a row whose Path or Covers names it, or a FileOnly reason in\n"+
+			"internal/config/file_keys.go.",
 			len(missing), strings.Join(missing, "\n  "))
 	}
 	if n := len(fileKeysAwaitingUI); n != fileKeysAwaitingUILen {

@@ -255,7 +255,7 @@ func (m *OS) fileKeyNamesRows(group string, keys []config.FileKey) []settingItem
 }
 
 func (m *OS) fileKeyEntryItem(group, name string, keys []config.FileKey) settingItem {
-	first := group + "." + name + "." + strings.TrimPrefix(keys[0].Path, group+".NAME.")
+	first := fileKeyEntryPath(group, name, keys[0].Path)
 	return settingItem{
 		Label:   name,
 		Desc:    "Press enter to change " + name + ".",
@@ -271,7 +271,7 @@ func (m *OS) fileKeyEntryItem(group, name string, keys []config.FileKey) setting
 func (m *OS) fileKeyEntryRows(group, name string, keys []config.FileKey) []settingItem {
 	var rows []settingItem
 	for _, k := range keys {
-		path := group + "." + name + "." + strings.TrimPrefix(k.Path, group+".NAME.")
+		path := fileKeyEntryPath(group, name, k.Path)
 		if item, ok := m.fileKeyItem(k, path); ok {
 			rows = append(rows, item)
 		}
@@ -282,8 +282,9 @@ func (m *OS) fileKeyEntryRows(group, name string, keys []config.FileKey) []setti
 		Control: controlEnum,
 		value:   func(*OS) string { return "remove" },
 		activate: func(m *OS) tea.Cmd {
-			if !m.writeFileKey(group+"."+name, func(cfg *config.UserConfig) error {
-				return config.RemoveFileKeyEntry(cfg, group+"."+name)
+			entry := config.JoinFileKey(append(strings.Split(group, "."), name)...)
+			if !m.writeFileKey(entry, func(cfg *config.UserConfig) error {
+				return config.RemoveFileKeyEntry(cfg, entry)
 			}) {
 				return nil
 			}
@@ -292,6 +293,11 @@ func (m *OS) fileKeyEntryRows(group, name string, keys []config.FileKey) []setti
 		},
 	})
 	return rows
+}
+
+func fileKeyEntryPath(group, name, schema string) string {
+	segs := append(strings.Split(group, "."), name)
+	return config.JoinFileKey(append(segs, strings.Split(strings.TrimPrefix(schema, group+".NAME."), ".")...)...)
 }
 
 func (m *OS) fileKeyEffective(k config.FileKey, path string) string {
@@ -321,11 +327,27 @@ func (m *OS) fileKeyItem(k config.FileKey, path string) (settingItem, bool) {
 	if k.NeedsApply() {
 		item.Desc += " The daemon uses a change after you apply config.toml."
 	}
+	reset := func(m *OS) {
+		m.writeFileKey(path, func(cfg *config.UserConfig) error { return config.ResetFileKey(cfg, path) })
+	}
 	set := func(m *OS, v string) {
+		if strings.TrimSpace(v) == "" {
+			reset(m)
+			return
+		}
 		m.writeFileKey(path, func(cfg *config.UserConfig) error { return config.SetFileKeyText(cfg, path, v) })
 	}
 	item.differs = func(m *OS) bool { return m.fileKeySet(path) && m.fileKeyEffective(k, path) != k.Default }
-	item.reset = func(m *OS) { set(m, "") }
+	item.reset = reset
+	item.undo = func(m *OS) func(m *OS) {
+		if !m.fileKeySet(path) {
+			return reset
+		}
+		before := config.FileKeyText(m.UserConfig, path)
+		return func(m *OS) {
+			m.writeFileKey(path, func(cfg *config.UserConfig) error { return config.SetFileKeyText(cfg, path, before) })
+		}
+	}
 	item.resetShown = k.Default
 	switch item.resetShown {
 	case "", "required", "none", "empty":
@@ -380,9 +402,8 @@ func (m *OS) writeFileKey(path string, change func(cfg *config.UserConfig) error
 		m.ShowNotification(err.Error(), "error", m.Settings.NotificationErrorDuration)
 		return false
 	}
-	if host, ok := strings.CutPrefix(path, "hosts."); ok {
-		name, _, _ := strings.Cut(host, ".")
-		if name != config.LinkPolicyDefaultName {
+	if segs := config.SplitFileKey(path); len(segs) > 1 && segs[0] == "hosts" {
+		if name := segs[1]; name != config.LinkPolicyDefaultName {
 			m.federationPolling = true
 			delete(m.hostTests, name)
 			m.noteHostToApply(name)

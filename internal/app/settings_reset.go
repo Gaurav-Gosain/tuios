@@ -10,6 +10,7 @@ import (
 
 type settingsUndoEntry struct {
 	path, label, before string
+	restore             func(m *OS)
 }
 
 const settingsUndoLimit = 50
@@ -113,9 +114,12 @@ func (m *OS) SettingsResetSelected() tea.Cmd {
 			m.ShowNotification(item.Label+" is already at its default.", "info", m.Settings.NotificationDuration)
 			return nil
 		}
-		before := m.optionValue(item.Path)
+		entry := settingsUndoEntry{path: item.Path, label: item.Label, before: m.optionValue(item.Path)}
+		if item.undo != nil {
+			entry.restore = item.undo(m)
+		}
 		item.reset(m)
-		m.settingsUndo = append(m.settingsUndo, settingsUndoEntry{path: item.Path, label: item.Label, before: before})
+		m.settingsUndo = append(m.settingsUndo, entry)
 		m.ShowNotification(item.Label+" follows "+item.resetShown+" again. ctrl+z undoes it.", "info", m.Settings.NotificationDuration)
 		return m.persistSettings()
 	}
@@ -148,7 +152,10 @@ func (m *OS) SettingsUndo() tea.Cmd {
 	if m.UserConfig == nil {
 		return nil
 	}
-	if err := m.setConfigFromRegistry(e.path, e.before); err != nil {
+	switch {
+	case e.restore != nil:
+		e.restore(m)
+	case m.setConfigFromRegistry(e.path, e.before) != nil:
 		m.setOption(e.path, m.optionEffectiveOf(e.path, e.before))
 	}
 	m.ShowNotification("Undid the change to "+e.label+".", "info", m.Settings.NotificationDuration)
