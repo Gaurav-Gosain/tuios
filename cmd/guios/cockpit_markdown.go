@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/Gaurav-Gosain/mygo/transfer"
@@ -154,14 +155,19 @@ func (a *App) codeBlock(c *ui.Context, pal *palette, b *markdown.Block, mono str
 			}
 			ui.Text(c, lang).FontSize(fsSmall).TextColor(pal.textFaint)
 			ui.Spacer(c)
-			cp := ui.ButtonBase(c.Key("copy")).Size(24, 22).Radius(rChip).Center().TextColor(pal.textMuted).Label(locales.CockpitCopy()).Tooltip(locales.CockpitCopy())
+			key := fmt.Sprintf("code-%p", b)
+			done := a.copiedNow(c, key)
+			label, glyph, ink := locales.CockpitCopy(), copyIcon, pal.textMuted
+			if done {
+				label, glyph, ink = locales.ToastCopied(), checkIcon, pal.done
+			}
+			cp := ui.ButtonBase(c.Key("copy")).Size(24, 22).Radius(rChip).Center().TextColor(ink).Label(label).Tooltip(label)
 			if cp.Hovered() {
 				cp.Background(pal.rowHover)
 			}
-			cp.Children(func() { ui.Icon(c, copyIcon).Size(14, 14) })
+			cp.Children(func() { ui.Icon(c, glyph).Size(14, 14) })
 			if cp.Clicked() {
-				c.Invalidate()
-				a.copyText = strings.Join(b.Lines, "\n")
+				a.copyFrom(c, key, strings.Join(b.Lines, "\n"))
 			}
 		})
 		ui.ScrollHorizontal(c).Children(func() {
