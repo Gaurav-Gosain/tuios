@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -104,10 +105,44 @@ func TestEverySideWithANeighbourPeeks(t *testing.T) {
 			for _, side := range []struct {
 				name string
 				got  int
-			}{{"left", left}, {"right", right}, {"top", top}, {"bottom", bottom}} {
-				if side.got < zoomPeekMinCells {
+				want int
+			}{{"left", left, config.ZoomPeekColumnsDefault}, {"right", right, config.ZoomPeekColumnsDefault}, {"top", top, zoomPeekMinRows}, {"bottom", bottom, zoomPeekMinRows}} {
+				if side.got < side.want {
 					t.Errorf("the %s side shows %d cells, want at least %d: the neighbour there is a line rather than a pane",
-						side.name, side.got, zoomPeekMinCells)
+						side.name, side.got, side.want)
+				}
+			}
+		})
+	}
+}
+
+// TestZoomPeekColumnsAreConfigurable checks appearance.zoom_peek_columns: a
+// larger peek leaves at least that many columns of a neighbour on the left and
+// right of the zoomed pane (the rows keep the built-in minimum, so a tall peek
+// cannot disable the zoom on a short screen), and an out-of-range value reads
+// as the default.
+func TestZoomPeekColumnsAreConfigurable(t *testing.T) {
+	for _, peek := range []int{0, 2, 5, 10, 20, 40, -5, 100} {
+		t.Run(strconv.Itoa(peek), func(t *testing.T) {
+			m, wins := gridZoomOS(t, config.LayoutModeMasterStack, 9, 95)
+			m.Settings.ZoomPeekColumns = peek
+			t.Cleanup(func() { m.Settings.ZoomPeekColumns = config.ZoomPeekColumnsDefault })
+			middle := 4
+			zoomAndSettle(m, middle)
+			z := wins[middle]
+
+			left := z.X - m.GetLeftMargin()
+			right := m.GetLeftMargin() + m.GetContentWidth() - (z.X + z.Width)
+			top := z.Y - m.GetTopMargin()
+			bottom := m.GetTopMargin() + m.GetUsableHeight() - (z.Y + z.Height)
+
+			for _, side := range []struct {
+				name string
+				got  int
+				want int
+			}{{"left", left, m.Settings.GetZoomPeekColumns()}, {"right", right, m.Settings.GetZoomPeekColumns()}, {"top", top, zoomPeekMinRows}, {"bottom", bottom, zoomPeekMinRows}} {
+				if side.got < side.want {
+					t.Errorf("peek %d: the %s side shows %d cells, want at least %d", peek, side.name, side.got, side.want)
 				}
 			}
 		})
