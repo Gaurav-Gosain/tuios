@@ -21609,3 +21609,19 @@ Run on 2026-12-05 on Linux (go1.27.4-X:nodwarf5), real backend, on this branch o
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestRexPrefixKeys$' .
 ```
+
+## A tuios theme in Rex
+
+`TestRexTheme` runs `tuios_theme` in a real scratch Rex server, from a Rex session other than the one with the tuios block. With no argument it must take the theme of config.toml, write `rex-themes/tuios-dracula` next to config.toml byte for byte as `tuios theme export dracula --format ghostty` prints it, and count the one tuios block as set with no `blocks_note`. Rex validates `set_theme`, so a wrong form shows as a note. With no Rex app, `imported` must be false with a note that names the file. An unknown theme must fail and write no file.
+
+Run on 2026-12-05 on Linux (go1.27.4-X:nodwarf5), real backend, on this branch.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A palette Rex does not take | `ghostty_colours` writes `0:#000000` | "Rex set the colours of 0 blocks ... palette entry \"0:#000000\" must use index=color" | **caught** |
+
+The first run of this control was not caught: `rex.block.call` returns nil and the error, and does not raise, so the action counted a refused call as set. The action now reads the result. It also found that an action reaches only its own Rex session: the action attaches to every session first.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestRexTheme$' .
+```

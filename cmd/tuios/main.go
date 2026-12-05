@@ -806,28 +806,35 @@ matugen with a post_hook.`,
 	var themeExportFormat string
 	var themeExportFull bool
 	themeExportCmd := &cobra.Command{
-		Use:   "export <theme>",
+		Use:   "export [theme]",
 		Short: "Print a theme as a theme file",
-		Long: `Print a theme as a theme file on standard output.
+		Long: `Print a theme as a theme file on standard output. With no theme, it prints
+the theme that config.toml sets.
 
 A theme from your themes directory is written against the built-in theme it
 starts from, with only the colours that are different. A built-in theme is
 written with all its colours. --full writes all the colours of any theme, with
 no base.
 
---format base16 writes a base16 scheme in YAML for other programs.`,
+--format base16 writes a base16 scheme in YAML for other programs.
+--format ghostty writes a Ghostty theme file, which Rex and Ghostty import.`,
 		Example: `  tuios theme export mine > mine.json
-  tuios theme export dracula --format base16`,
-		Args:              cobra.ExactArgs(1),
+  tuios theme export dracula --format base16
+  tuios theme export --format ghostty > tuios-theme`,
+		Args:              cobra.MaximumNArgs(1),
 		ValidArgsFunction: completeThemeID,
 		RunE: func(_ *cobra.Command, args []string) error {
-			return runThemeExport(args[0], themeExportFormat, themeExportFull)
+			id := ""
+			if len(args) == 1 {
+				id = args[0]
+			}
+			return runThemeExport(id, themeExportFormat, themeExportFull)
 		},
 	}
-	themeExportCmd.Flags().StringVar(&themeExportFormat, "format", "tuios", "Output format: tuios or base16")
+	themeExportCmd.Flags().StringVar(&themeExportFormat, "format", "tuios", "Output format: tuios, base16 or ghostty")
 	themeExportCmd.Flags().BoolVar(&themeExportFull, "full", false, "Write every colour, with no base")
 	_ = themeExportCmd.RegisterFlagCompletionFunc("format", func(*cobra.Command, []string, string) ([]string, cobra.ShellCompDirective) {
-		return []string{"tuios", "base16"}, cobra.ShellCompDirectiveNoFileComp
+		return []string{"tuios", "base16", "ghostty"}, cobra.ShellCompDirectiveNoFileComp
 	})
 	themeCmd.AddCommand(themeExportCmd)
 
