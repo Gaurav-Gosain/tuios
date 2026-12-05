@@ -139,6 +139,7 @@ type Daemon struct {
 	pluginConfirm pluginConfirms
 	awake         *awakeKeeper
 	holds         holdTable
+	rex           rexBridgeHolder
 
 	queueDedup queueDedup
 
@@ -613,6 +614,11 @@ type DaemonConfig struct {
 	// the daemon runs, "agents" while an agent pane on this machine works,
 	// and "off", the default, never. See keep_awake.go.
 	KeepAwake string
+	// RexBridge and RexServer are [rex] bridge and [rex] server: the daemon
+	// keeps the Rex blocks that show its panes in step with them. See
+	// rex_bridge.go.
+	RexBridge bool
+	RexServer string
 	// SSHAgent is [daemon] ssh_agent: "follow" keeps a link per session to
 	// the agent socket of the client that attached or used it last, and
 	// gives new panes SSH_AUTH_SOCK naming it. See ssh_agent_follow.go.
@@ -720,6 +726,7 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 	d.attention = newAttentionStore(d.events.publish, d.events.currentSeq)
 	d.awake = newAwakeKeeper(d.workingAgents, d.events.publish)
 	d.awake.setMode(cfg.KeepAwake)
+	d.rex.on, d.rex.target = cfg.RexBridge, cfg.RexServer
 	d.SetApprovalPolicy(cfg.Approvals)
 	d.activity = newActivityStore(d.events.publish)
 	d.SetRecapTestPatterns(cfg.RecapTestPatterns)
@@ -1182,6 +1189,7 @@ func (d *Daemon) serve() {
 	d.notify.start()
 	d.plugins.start()
 	d.awake.start(d.ctx)
+	d.resumeRexBridge()
 
 	go d.handleSignals()
 	d.startAccepting()
@@ -1321,6 +1329,7 @@ func (d *Daemon) shutdown() error {
 		d.stopRecordings("daemon stopped")
 
 		d.awake.stop()
+		d.stopRexBridge()
 
 		d.releaseKeeper()
 
