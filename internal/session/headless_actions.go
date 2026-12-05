@@ -32,6 +32,15 @@ func (d *Daemon) runHeadlessAction(sess *Session, name string, base NewWindowOpt
 	if op, mode, ok := layoutActionOp(name); ok {
 		return nil, d.headlessArrange(sess, base.caller, op, mode)
 	}
+	if horizontal, pct, ok := paneShareOf(name); ok {
+		return nil, d.headlessPaneShare(sess, horizontal, pct)
+	}
+	if horizontal, cells, ok := nearEdgeOf(name); ok {
+		return nil, d.headlessNearEdge(sess, horizontal, cells)
+	}
+	if scheme, ok := tilingSchemeOf(name); ok {
+		return d.headlessTilingScheme(sess, scheme)
+	}
 	switch name {
 	case "resize_master_grow", "resize_master_shrink":
 		side := layout.SideRight
@@ -334,6 +343,41 @@ func (d *Daemon) headlessSwapSide(sess *Session, side layout.Side) error {
 }
 
 func (d *Daemon) headlessResizeStep(sess *Session, side layout.Side, cells int) error {
+	horizontal := side == layout.SideLeft || side == layout.SideRight
+	if side == layout.SideLeft || side == layout.SideUp {
+		cells = -cells
+	}
+	return d.editFocusedTile(sess, func(t *layout.BSPTree, leaf int, box layout.Rect) bool {
+		return t.GrowPane(leaf, horizontal, float64(cells)/float64(max(extentOf(box, horizontal), 1)))
+	})
+}
+
+func (d *Daemon) headlessPaneShare(sess *Session, horizontal bool, pct int) error {
+	return d.editFocusedTile(sess, func(t *layout.BSPTree, leaf int, box layout.Rect) bool {
+		extent := max(extentOf(box, horizontal), 1)
+		cur := t.ApplyLayout(box, 0)[leaf]
+		size := cur.H
+		if horizontal {
+			size = cur.W
+		}
+		return t.GrowPane(leaf, horizontal, float64(extent*pct/100-size)/float64(extent))
+	})
+}
+
+func (d *Daemon) headlessNearEdge(sess *Session, horizontal bool, cells int) error {
+	return d.editFocusedTile(sess, func(t *layout.BSPTree, leaf int, box layout.Rect) bool {
+		return t.MoveNearBorder(leaf, horizontal, float64(cells)/float64(max(extentOf(box, horizontal), 1)))
+	})
+}
+
+func extentOf(box layout.Rect, horizontal bool) int {
+	if horizontal {
+		return box.W
+	}
+	return box.H
+}
+
+func (d *Daemon) editFocusedTile(sess *Session, change func(t *layout.BSPTree, leaf int, box layout.Rect) bool) error {
 	state := sess.GetState()
 	id, err := focusedWindowID(state)
 	if err != nil {
@@ -348,17 +392,8 @@ func (d *Daemon) headlessResizeStep(sess *Session, side layout.Side, cells int) 
 		return errfmt.Errorf("the focused pane is not tiled, so there is no layout to resize it in")
 	}
 	box := sess.layoutBox()
-	horizontal := side == layout.SideLeft || side == layout.SideRight
-	extent := box.H
-	if horizontal {
-		extent = box.W
-	}
-	delta := float64(cells) / float64(max(extent, 1))
-	if side == layout.SideLeft || side == layout.SideUp {
-		delta = -delta
-	}
 	err = sess.arrangeLayout(!d.hasTUIClient(sess), func(_ *SessionState, e *layoutEdit) (int, error) {
-		if !e.tree(w.Workspace).GrowPane(e.leaf(w.ID), horizontal, delta) {
+		if !change(e.tree(w.Workspace), e.leaf(w.ID), box) {
 			return 0, errLayoutUnchanged
 		}
 		return w.Workspace, nil
@@ -367,4 +402,32 @@ func (d *Daemon) headlessResizeStep(sess *Session, side layout.Side, cells int) 
 		return nil
 	}
 	return err
+}
+
+func (d *Daemon) headlessTilingScheme(sess *Session, want tilingSchemeChoice) (map[string]any, error) {
+	state := sess.GetState()
+	if !state.AutoTiling {
+		return nil, errfmt.Errorf("tiling is off, so there is no tiling scheme to set. Turn tiling on first")
+	}
+	ws := state.CurrentWorkspace
+	var scheme layout.AutoScheme
+	err := sess.arrangeLayout(!d.hasTUIClient(sess), func(_ *SessionState, e *layoutEdit) (int, error) {
+		t := e.tree(ws)
+		if t.IsEmpty() {
+			return 0, errfmt.Errorf("workspace %d has no tiled pane, so it has no tree to set the scheme of", ws)
+		}
+		scheme = want.scheme
+		if want.next {
+			scheme = t.AutoScheme.Next()
+		}
+		if t.AutoScheme == scheme {
+			return 0, errLayoutUnchanged
+		}
+		t.AutoScheme = scheme
+		return ws, nil
+	})
+	if err != nil && !errors.Is(err, errLayoutUnchanged) {
+		return nil, err
+	}
+	return map[string]any{"workspace": ws, "tiling_scheme": scheme.String()}, nil
 }

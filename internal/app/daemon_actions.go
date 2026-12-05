@@ -27,6 +27,15 @@ func (m *OS) SendsDaemonAction(action string) bool {
 			return m.LayoutModeName() == LayoutModeBSP
 		case "scroll_focus_left", "scroll_focus_right":
 			return false
+		case "layout_bsp", "layout_master_stack", "layout_scrolling", "layout_off":
+			return false
+		}
+		if session.IsPaneSizeAction(action) {
+			return m.AutoTiling && m.LayoutModeName() == LayoutModeBSP && !m.SidebarFocused &&
+				m.ResizesWithTiling(m.GetFocusedWindow())
+		}
+		if session.IsTilingSchemeAction(action) {
+			return m.AutoTiling && m.LayoutModeName() == LayoutModeBSP
 		}
 		if strings.HasPrefix(action, "scroll_") {
 			return m.AutoTiling && m.UseScrollingLayout && !m.SidebarFocused && m.scrollOpsOn()
@@ -82,7 +91,14 @@ func (m *OS) announceLayoutAction(action string) {
 		m.ShowNotification(MasterCountMessage(m, config.ClampMasterCount(n)), "info", d)
 	case "remove_master":
 		m.ShowNotification(MasterCountMessage(m, config.ClampMasterCount(m.masterLayoutFor(ws).Count-1)), "info", d)
+	case "cycle_tiling_scheme":
+		if t := m.WorkspaceTrees[ws]; t != nil {
+			m.ShowNotification("Tiling scheme: "+TilingSchemeLabel(t.AutoScheme.Next().String()), "info", d)
+		}
 	default:
+		if scheme, ok := strings.CutPrefix(action, "set_tiling_scheme_"); ok {
+			m.ShowNotification("Tiling scheme: "+TilingSchemeLabel(scheme), "info", d)
+		}
 		if pos, ok := strings.CutPrefix(action, "set_master_position_"); ok && config.IsMasterPosition(pos) {
 			m.ShowNotification(MasterPositionMessage(m, pos), "info", d)
 		}

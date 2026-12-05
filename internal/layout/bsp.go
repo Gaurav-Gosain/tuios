@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"slices"
 	"sync/atomic"
 )
 
@@ -59,6 +60,14 @@ func (s AutoScheme) String() string {
 	default:
 		return "unknown"
 	}
+}
+
+// SchemeCycle is the order cycle_tiling_scheme steps through.
+var SchemeCycle = []AutoScheme{SchemeSpiral, SchemeLongestSide, SchemeAlternate, SchemeSmartSplit}
+
+// Next is the scheme after s in SchemeCycle.
+func (s AutoScheme) Next() AutoScheme {
+	return SchemeCycle[(slices.Index(SchemeCycle, s)+1)%len(SchemeCycle)]
 }
 
 // ParseAutoScheme parses a string into an AutoScheme

@@ -2147,6 +2147,20 @@ steps do. The scrolling layout's strip actions (`scroll_consume`,
 verb's engine, while every attached TUI takes the columns as ops (below). The
 TUI's strip keys go to the daemon; its scroll focus keys stay in the client.
 
+The size and scheme actions of the split layout run in the daemon in the same
+way, on a tiled workspace in the split layout: `resize_width_N` and
+`resize_height_N` (N from 10 to 90, the focused pane's share of the layout in
+percent), the left and top edge steps (`resize_master_grow_left`,
+`resize_master_shrink_left`, `resize_height_grow_top`,
+`resize_height_shrink_top`, which do nothing for a pane at that edge),
+`set_tiling_scheme_SCHEME` and `cycle_tiling_scheme`. A scheme action
+answers `tiling_scheme` with the scheme the workspace's tree has now, and
+refuses when tiling is off or the workspace has no tiled pane. The TUI's keys
+for them go to the daemon in the split layout. The layout mode actions
+`layout_bsp`, `layout_master_stack`, `layout_scrolling` and `layout_off` run
+in the daemon through the `arrange` verb's `mode` op; the TUI runs its own
+keys for them, as for `cycle_layout`.
+
 The scrolling layout's columns (`workspace_scroll_columns`) travel as their own
 op, MsgScrollColumns, one workspace's columns whole, for a client whose hello
 sets `scroll_column_ops` and a daemon whose welcome does. Such a client's

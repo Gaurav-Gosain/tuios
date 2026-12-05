@@ -21572,3 +21572,41 @@ The second control is not caught because the screenshot cannot see it. With no t
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestServerBinaryRunsSessions$' .
 ```
+
+## TestHeadlessLayoutActions
+
+With no TUI client on a session, run-command runs the layout actions that were
+TUI only (`internal/session/headless_actions.go`): resize_width_N and
+resize_height_N, the left and top edge steps, set_tiling_scheme_SCHEME,
+cycle_tiling_scheme, and layout_bsp, layout_master_stack, layout_scrolling and
+layout_off. Each step reads the state back with list-windows or layout-tree.
+
+Run on 2026-12-05 on macOS (arm64), real backend, over main at 6e8a72383.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| No daemon handler | the percent, edge and scheme cases cut from `runHeadlessAction` | "resize_width_30 still needs a client" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestHeadlessLayoutActions$' .
+```
+
+## TestDaemonPaneSizeActionsRunWithATUIAttached
+
+With a TUI attached in the split layout, run-command runs resize_width_70 in
+the daemon (routed false), and the TUI's keys for resize_width_30 and
+set_tiling_scheme_alternate go to the daemon as actions. The scheme is read
+from the daemon's tree.
+
+Run on 2026-12-05 on macOS (arm64), real backend, over main at 6e8a72383.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The TUI runs the keys itself | `SendsDaemonAction` answers false for the size and scheme actions | "the key for resize_width_30 did not reach the daemon as an action; the TUI ran it itself" | **caught** |
+
+Without the daemon log check this control was not caught: the TUI's own path
+pushes the same scheme and widths to the daemon.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestDaemonPaneSizeActionsRunWithATUIAttached$' .
+```

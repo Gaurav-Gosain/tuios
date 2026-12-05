@@ -222,16 +222,7 @@ func (t *BSPTree) NudgeBorder(windowID int, side Side, amount float64) bool {
 	if p == nil {
 		return false
 	}
-	span := 1.0
-	for c := p; c.Parent != nil; c = c.Parent {
-		if q := c.Parent; q.SplitType == axis {
-			if q.Left == c {
-				span *= q.SplitRatio
-			} else {
-				span *= 1 - q.SplitRatio
-			}
-		}
-	}
+	span := p.axisSpan(axis)
 	delta := amount / max(span, 0.01)
 	if !far {
 		delta = -delta
@@ -280,16 +271,7 @@ func (t *BSPTree) GrowPane(windowID int, horizontal bool, delta float64) bool {
 	if p == nil {
 		return false
 	}
-	span := 1.0
-	for c := p; c.Parent != nil; c = c.Parent {
-		if q := c.Parent; q.SplitType == axis {
-			if q.Left == c {
-				span *= q.SplitRatio
-			} else {
-				span *= 1 - q.SplitRatio
-			}
-		}
-	}
+	span := p.axisSpan(axis)
 	d := delta / max(span, 0.01)
 	if !near {
 		d = -d
@@ -300,4 +282,47 @@ func (t *BSPTree) GrowPane(windowID int, horizontal bool, delta float64) bool {
 	}
 	p.SplitRatio = r
 	return true
+}
+
+// MoveNearBorder moves the near border of windowID's pane, the left one
+// (horizontal) or the top one, by delta, a share of the whole layout's width
+// or height: out for delta above 0, so the pane grows, and in below 0. That is
+// the rule of the TUI's left and top edge keys. A pane at the near edge has no
+// such border and changes nothing. It reports whether a ratio changed.
+func (t *BSPTree) MoveNearBorder(windowID int, horizontal bool, delta float64) bool {
+	leaf := t.WindowToNode[windowID]
+	if leaf == nil || delta == 0 {
+		return false
+	}
+	axis := SplitHorizontal
+	if horizontal {
+		axis = SplitVertical
+	}
+	for c := leaf; c.Parent != nil; c = c.Parent {
+		p := c.Parent
+		if p.SplitType != axis || p.Right != c {
+			continue
+		}
+		r := clampSplitRatio(p.SplitRatio - delta/max(p.axisSpan(axis), 0.01))
+		if r == p.SplitRatio {
+			return false
+		}
+		p.SplitRatio = r
+		return true
+	}
+	return false
+}
+
+func (p *TileNode) axisSpan(axis SplitType) float64 {
+	span := 1.0
+	for c := p; c.Parent != nil; c = c.Parent {
+		if q := c.Parent; q.SplitType == axis {
+			if q.Left == c {
+				span *= q.SplitRatio
+			} else {
+				span *= 1 - q.SplitRatio
+			}
+		}
+	}
+	return span
 }

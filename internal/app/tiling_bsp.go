@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"slices"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
@@ -639,15 +638,8 @@ func (m *OS) equalizeMasterStack() {
 	m.SyncStateToDaemon()
 }
 
-var tilingSchemeCycle = []layout.AutoScheme{
-	layout.SchemeSpiral,
-	layout.SchemeLongestSide,
-	layout.SchemeAlternate,
-	layout.SchemeSmartSplit,
-}
-
 // CycleTilingScheme moves the current workspace's tree to the next insertion
-// scheme in tilingSchemeCycle and returns its name, or "" when there is no
+// scheme in layout.SchemeCycle and returns its name, or "" when there is no
 // tiled workspace to change.
 //
 // This changes only the scheme, which decides where the next split goes; it
@@ -659,8 +651,7 @@ func (m *OS) CycleTilingScheme() string {
 		return ""
 	}
 	tree := m.GetOrCreateBSPTree()
-	idx := slices.Index(tilingSchemeCycle, tree.AutoScheme)
-	tree.AutoScheme = tilingSchemeCycle[(idx+1)%len(tilingSchemeCycle)]
+	tree.AutoScheme = tree.AutoScheme.Next()
 	return tree.AutoScheme.String()
 }
 

@@ -1,9 +1,12 @@
 package session
 
 import (
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/layout"
 )
 
 var layoutTapeActions = map[string]string{
@@ -50,6 +53,14 @@ func layoutActionOp(name string) (op, mode string, ok bool) {
 		return "scroll.left", "", true
 	case "scroll_focus_right":
 		return "scroll.right", "", true
+	case "layout_bsp":
+		return "mode", ArrangeModeBSP, true
+	case "layout_master_stack":
+		return "mode", ArrangeModeMaster, true
+	case "layout_scrolling":
+		return "mode", ArrangeModeScroll, true
+	case "layout_off":
+		return "mode", ArrangeModeFloating, true
 	}
 	if side, found := strings.CutPrefix(name, "set_master_position_"); found {
 		for _, p := range config.MasterPositions {
@@ -76,7 +87,67 @@ func isStepAction(name string) bool {
 	case "resize_master_grow", "resize_master_shrink", "resize_height_grow", "resize_height_shrink":
 		return true
 	}
-	return false
+	return IsPaneSizeAction(name) || IsTilingSchemeAction(name)
+}
+
+// IsPaneSizeAction reports whether name sets the focused pane's size in the
+// split layout: resize_width_N and resize_height_N, a share of the layout in
+// percent, and the left and top edge steps. The daemon runs one with a TUI
+// attached only where it arranges the layout itself (daemonArranges).
+func IsPaneSizeAction(name string) bool {
+	if _, _, ok := paneShareOf(name); ok {
+		return true
+	}
+	_, _, ok := nearEdgeOf(name)
+	return ok
+}
+
+// IsTilingSchemeAction reports whether name sets the insertion scheme of the
+// workspace's split tree: cycle_tiling_scheme or set_tiling_scheme_SCHEME.
+func IsTilingSchemeAction(name string) bool {
+	_, ok := tilingSchemeOf(name)
+	return ok
+}
+
+func paneShareOf(name string) (horizontal bool, pct int, ok bool) {
+	rest, found := strings.CutPrefix(name, "resize_width_")
+	horizontal = found
+	if !found {
+		if rest, found = strings.CutPrefix(name, "resize_height_"); !found {
+			return false, 0, false
+		}
+	}
+	pct, err := strconv.Atoi(rest)
+	return horizontal, pct, err == nil && pct >= 10 && pct <= 90 && pct%10 == 0
+}
+
+func nearEdgeOf(name string) (horizontal bool, cells int, ok bool) {
+	switch name {
+	case "resize_master_grow_left":
+		return true, 4, true
+	case "resize_master_shrink_left":
+		return true, -4, true
+	case "resize_height_grow_top":
+		return false, 2, true
+	case "resize_height_shrink_top":
+		return false, -2, true
+	}
+	return false, 0, false
+}
+
+type tilingSchemeChoice struct {
+	scheme layout.AutoScheme
+	next   bool
+}
+
+func tilingSchemeOf(name string) (tilingSchemeChoice, bool) {
+	if name == "cycle_tiling_scheme" {
+		return tilingSchemeChoice{next: true}, true
+	}
+	if s, found := strings.CutPrefix(name, "set_tiling_scheme_"); found && slices.Contains(config.TilingSchemes, s) {
+		return tilingSchemeChoice{scheme: layout.ParseAutoScheme(s)}, true
+	}
+	return tilingSchemeChoice{}, false
 }
 
 func (d *Daemon) headlessArrange(sess *Session, caller *connState, op, mode string) error {

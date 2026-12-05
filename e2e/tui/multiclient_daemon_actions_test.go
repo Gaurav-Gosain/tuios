@@ -262,7 +262,7 @@ func TestDaemonActionFromAPaneKeepsItsGrants(t *testing.T) {
 	alive(t, term, "after the refused actions")
 }
 
-const daKeys = "[keybindings.window_management]\nsend_to_workspace_2 = [\"alt+x\"]\nresize_pane_right_5 = [\"alt+r\"]\nadd_master = [\"alt+a\"]\nremove_master = [\"alt+d\"]\nscroll_consume = [\"alt+c\"]\n"
+const daKeys = "[keybindings.window_management]\nsend_to_workspace_2 = [\"alt+x\"]\nresize_pane_right_5 = [\"alt+r\"]\nadd_master = [\"alt+a\"]\nremove_master = [\"alt+d\"]\nscroll_consume = [\"alt+c\"]\nresize_width_30 = [\"alt+w\"]\nset_tiling_scheme_alternate = [\"alt+t\"]\n"
 
 func daSession(t *testing.T, name string, n int) (string, *tuitest.Terminal, *tuitest.Terminal) {
 	t.Helper()
@@ -802,4 +802,102 @@ func TestDaemonKillSessionAction(t *testing.T) {
 	if !strings.Contains(sessions(), "da-d2") {
 		t.Fatalf("the session went after the person cancelled: %s", sessions())
 	}
+}
+
+// TestDaemonPaneSizeActionsRunWithATUIAttached: with a TUI on a tiled BSP
+// session of two panes side by side, run-command runs resize_width_70 in the
+// daemon (routed false), and the TUI's keys for resize_width_30 and
+// set_tiling_scheme_alternate go to the daemon as intents. Both clients draw
+// the same layout after each.
+//
+// How this could pass wrongly, written down first:
+//   - The TUI could run run-command's action and push: routed false is the
+//     daemon's answer.
+//   - A width could hold already: the pane starts at half, goes to 70, then
+//     to 30.
+//   - The scheme key could change the TUI's own tree and nothing else, and
+//     the screen look the same: the check reads the scheme from the daemon's
+//     tree with layout-tree.
+//   - The TUI could run both keys itself and push the result, which looks
+//     the same from outside: the daemon log must name each action as an
+//     execute command the daemon received.
+func TestDaemonPaneSizeActionsRunWithATUIAttached(t *testing.T) {
+	const name = "da-size"
+	base, a, b := daSession(t, name, 2)
+	g := daGeom(t, base, name, 2)
+	var left, right string
+	for id, r := range g {
+		if left == "" || r.X < g[left].X {
+			left = id
+		}
+	}
+	for id := range g {
+		if id != left {
+			right = id
+		}
+	}
+	row := g[right].X + g[right].Width - g[left].X
+	if out, err := tuiosCLI(t, base, "focus-window", "-s", name, left); err != nil {
+		t.Fatalf("focus-window: %v: %s", err, out)
+	}
+	daWait(t, base, name, "the focus on the left pane", func(s daState) bool { return s.Focused == left })
+	waitWidth := func(what string, pct int) {
+		t.Helper()
+		want := row * pct / 100
+		deadline := time.Now().Add(uiTimeout)
+		for g = daGeom(t, base, name, 2); g[left].Width < want-2 || g[left].Width > want+2; g = daGeom(t, base, name, 2) {
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: the left pane is %d wide, want about %d of %d", what, g[left].Width, want, row)
+			}
+			pause(t, "poll again", 100*time.Millisecond)
+		}
+	}
+	if daRun(t, base, name, "resize_width_70") {
+		t.Fatalf("resize_width_70: run-command answered routed true; the TUI ran it, not the daemon")
+	}
+	waitWidth("resize_width_70", 70)
+	requireOneLayout(t, base, name, a, b, 2, "after resize_width_70")
+	if err := a.SendKeys(tuitest.Alt("w")); err != nil {
+		t.Fatal(err)
+	}
+	waitWidth("resize_width_30 from the first client", 30)
+	requireOneLayout(t, base, name, a, b, 2, "after resize_width_30")
+
+	scheme := func() int {
+		t.Helper()
+		out, err := tuiosCLI(t, base, "call", "layout-tree", `{"session":"`+name+`"}`)
+		if err != nil {
+			t.Fatalf("layout-tree: %v\n%s", err, out)
+		}
+		var lt struct {
+			Tree struct {
+				Scheme int `json:"auto_scheme"`
+			} `json:"tree"`
+		}
+		if err := json.Unmarshal([]byte(out), &lt); err != nil {
+			t.Fatalf("read layout-tree: %v\n%s", err, out)
+		}
+		return lt.Tree.Scheme
+	}
+	if s := scheme(); s == 1 {
+		t.Fatalf("the tree's scheme is alternate before the key")
+	}
+	if err := a.SendKeys(tuitest.Alt("t")); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(uiTimeout)
+	for scheme() != 1 {
+		if time.Now().After(deadline) {
+			t.Fatalf("set_tiling_scheme_alternate from the first client: the daemon's tree has scheme %d, want 1", scheme())
+		}
+		pause(t, "poll again", 100*time.Millisecond)
+	}
+	daemonLog, _ := os.ReadFile(filepath.Join(xdgDir(base, "XDG_STATE_HOME"), "tuios", "daemon.log"))
+	for _, action := range []string{"resize_width_30", "set_tiling_scheme_alternate"} {
+		if !strings.Contains(string(daemonLog), "args=["+action+"]") {
+			t.Errorf("the key for %s did not reach the daemon as an action; the TUI ran it itself\n%s", action, daemonLogTail(base, 20))
+		}
+	}
+	alive(t, a, "after the keys")
+	alive(t, b, "after the keys")
 }
