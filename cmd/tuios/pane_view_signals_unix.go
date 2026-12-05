@@ -23,7 +23,11 @@ func signalNumber(sig os.Signal) int {
 	return 1
 }
 
+var paneViewHangup os.Signal = syscall.SIGHUP
+
 func isDetachSignal(sig os.Signal) bool { return sig == syscall.SIGUSR1 }
+
+func isHangupSignal(sig os.Signal) bool { return sig == syscall.SIGHUP || sig == syscall.SIGTERM }
 
 func execOwned(sessionName, window, size string, history int, rexBin string) error {
 	bin, err := os.Executable()
@@ -34,8 +38,8 @@ func execOwned(sessionName, window, size string, history int, rexBin string) err
 	return syscall.Exec(bin, argv, os.Environ())
 }
 
-func (v *paneView) blockClosedOnPurpose(sig os.Signal) bool {
-	if sig != syscall.SIGHUP || !v.own || v.detached.Load() || v.rex.block == "" {
+func (v *paneView) blockClosedOnPurpose() bool {
+	if !v.own || v.detached.Load() || v.rex.block == "" {
 		return false
 	}
 	if rexBlockStatus(v.rex) != "not_found" {

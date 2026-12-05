@@ -381,7 +381,7 @@ rex do tuios_sync close=true
 
 | You do this | The pane |
 | --- | --- |
-| Close the block or the tab | Ends. |
+| Close the block or the tab | Ends at once. Undo Close in Rex does not bring it back. |
 | Run `tuios_detach_block` | Keeps running. `tuios_reopen` shows it again. |
 | Stop Rex, or Rex crashes | Keeps running. Rex shows it again when it starts. |
 | Exit the shell in the pane, such as with Ctrl+D | Ends. The block closes, also a block that Rex brought back after a restart. |
@@ -389,6 +389,12 @@ rex do tuios_sync close=true
 tuios knows a close from a crash. A block that is gone while the Rex server
 still answers is a close. When the server does not answer, tuios keeps the
 pane.
+
+Rex keeps a block that you close for about one minute, so that Undo Close
+can bring it back. tuios ends the pane at once all the same. To keep a
+pane, run `tuios_detach_block` before you close its block. While a block
+shows a pane, tuios runs one `rex events` process for each Rex server, and
+it sees each close from there.
 
 ### History
 
@@ -430,8 +436,16 @@ such as `/opt/homebrew/bin/tuios pane-view --new`.
 9. Run `tuios_detach_block` from the palette. The split closes, and the
    pane is still in `tuios list-windows -s rex`. Run `tuios_reopen` and
    pick it.
-10. Close the split. The pane is gone from
-    `tuios list-windows -s rex`.
+10. Close the split with its close button. Within two seconds, the pane is
+    gone from `tuios list-windows -s rex`.
+11. Press `cmd+d`, then press `cmd+w` in the new split. Within two
+    seconds, the pane is gone from `tuios list-windows -s rex`.
+12. Set the startup command to `tuios pane-view --new` (see "New blocks
+    that Rex opens itself"), then open a new Rex window. Rex starts this
+    block through `/usr/bin/login`. Run `tuios_detach_block` in it. The
+    block closes, and the pane is still in `tuios list-windows -s rex`.
+13. Open one more Rex window, and close it. Within two seconds, its pane is
+    gone from `tuios list-windows -s rex`.
 
 ## Agents that wait
 

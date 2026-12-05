@@ -4428,8 +4428,9 @@ With `--new` or `--own`, the pane belongs to this terminal:
 - In a Rex block, `pane-view` tells Rex to run it again after Rex restarts
   (OSC 7577). The block then shows the same pane again. tuios must be on the
   PATH of your login shell.
-- When you close the Rex block, the pane ends. When Rex stops or crashes, the
-  pane keeps running.
+- When you close the Rex block, the pane ends at once. This is also true
+  while Rex keeps the closed block for Undo Close. When Rex stops or
+  crashes, the pane keeps running.
 - SIGUSR1 makes `pane-view` keep the pane running when its terminal closes.
 
 When `pane-view` shows a pane, it first writes the history of the pane into

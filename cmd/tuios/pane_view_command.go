@@ -39,8 +39,9 @@ const (
 
 func newPaneViewCommand() *cobra.Command {
 	var sessionName, window, size, cwd, rexBin string
-	var newPane, own bool
+	var newPane, own, rexWatch bool
 	var history int
+	var rexDetach string
 	cmd := &cobra.Command{
 		Use:   "pane-view",
 		Short: "Show one pane in this terminal, with no tuios around it",
@@ -76,8 +77,9 @@ pane-view --new and --own make the pane belong to this terminal:
 - In a Rex block, pane-view tells Rex to run it again after Rex restarts, so
   the block shows the same pane again. tuios must be on your login shell's
   PATH for this.
-- When you close the Rex block, the pane ends too. When Rex quits, stops or
-  crashes, the pane keeps running.
+- When you close the Rex block, the pane ends at once, also while Rex keeps
+  the closed block for Undo Close. When Rex quits, stops or crashes, the
+  pane keeps running.
 - When the program in the pane exits, the pane ends and the Rex block closes.
 - SIGUSR1 makes pane-view leave the pane running when its terminal closes.
 
@@ -100,6 +102,12 @@ and 1 for an error.`,
   tuios pane-view --new --cwd ~/src/app`,
 		Args: cobra.ArbitraryArgs,
 		RunE: func(_ *cobra.Command, args []string) error {
+			if rexWatch {
+				return runRexWatch()
+			}
+			if rexDetach != "" {
+				return runRexDetach(rexDetach)
+			}
 			if size != "follow" && size != "pane" {
 				return errfmt.Errorf("--size takes follow or pane, not %q", size)
 			}
@@ -132,6 +140,10 @@ and 1 for an error.`,
 	cmd.Flags().IntVar(&history, "history", 10000, "The most rows of the pane's history to write first")
 	cmd.Flags().StringVar(&rexBin, "rex-bin", "", "The tuios that Rex runs again in this block after Rex restarts")
 	_ = cmd.Flags().MarkHidden("rex-bin")
+	cmd.Flags().BoolVar(&rexWatch, "rex-watch", false, "Watch the Rex server and end the pane of each block that closes")
+	_ = cmd.Flags().MarkHidden("rex-watch")
+	cmd.Flags().StringVar(&rexDetach, "rex-detach", "", "Keep the pane of this Rex block running when the block closes")
+	_ = cmd.Flags().MarkHidden("rex-detach")
 	return cmd
 }
 
@@ -207,6 +219,9 @@ type paneView struct {
 	rex       rexEnv
 	rexBin    string
 	detached  atomic.Bool
+	leaving   atomic.Bool
+	rexView   string
+	sigs      chan os.Signal
 	ending    atomic.Bool
 	histFirst int64
 	histIDs   bool
@@ -244,18 +259,22 @@ func runPaneView(o paneViewOptions) error {
 	if err != nil {
 		return errfmt.Errorf("failed to put the terminal in raw mode: %w", err)
 	}
+	v.rexView = v.rexViewPath()
 	var restoreOnce sync.Once
 	restore := func() {
 		restoreOnce.Do(func() {
+			if v.rexView != "" {
+				_ = os.Remove(v.rexView)
+			}
 			_, _ = io.WriteString(out, v.clearStatus()+paneViewReset)
 			_ = term.Restore(int(in.Fd()), old)
 		})
 	}
 	defer restore()
-	sigs := make(chan os.Signal, 4)
-	signal.Notify(sigs, paneViewSignals...)
+	v.sigs = make(chan os.Signal, 4)
+	signal.Notify(v.sigs, paneViewSignals...)
 	go func() {
-		for sig := range sigs {
+		for sig := range v.sigs {
 			if isDetachSignal(sig) {
 				v.detached.Store(true)
 				continue
@@ -263,11 +282,8 @@ func runPaneView(o paneViewOptions) error {
 			if v.ending.Load() {
 				continue
 			}
-			restore()
-			if v.blockClosedOnPurpose(sig) {
-				v.closePane()
-			}
-			os.Exit(128 + signalNumber(sig))
+			closed := isHangupSignal(sig) && v.blockClosedOnPurpose()
+			v.leave(restore, closed, 128+signalNumber(sig))
 		}
 	}()
 
@@ -286,6 +302,7 @@ func runPaneView(o paneViewOptions) error {
 	}
 	v.reportResume()
 	v.session, v.sessionID, v.window = reply.Session, reply.SessionID, reply.Window
+	v.watchRexClose(func() { v.leave(restore, true, 0) })
 	if reply.Title != "" && reply.Title != "Terminal "+shortWindowID(reply.Window) {
 		_, _ = fmt.Fprintf(out, "\x1b]2;%s\x07", sanitizeTitle(reply.Title))
 	}
@@ -325,6 +342,22 @@ func runPaneView(o paneViewOptions) error {
 			return errfmt.Errorf("lost the pane stream (%v) and could not resume it: %w", err, rerr)
 		}
 	}
+}
+
+func (v *paneView) leave(restore func(), closed bool, code int) {
+	if !v.leaving.CompareAndSwap(false, true) {
+		return
+	}
+	if closed {
+		if c := v.clearResume(); c != "" {
+			v.writeOut([]byte(c))
+		}
+	}
+	restore()
+	if closed {
+		v.closePane()
+	}
+	os.Exit(code)
 }
 
 func paneEnded(end string) bool {
@@ -617,6 +650,7 @@ func (v *paneView) pumpInput() {
 			time.Sleep(50 * time.Millisecond)
 		}
 	}
+	v.sigs <- paneViewHangup
 }
 
 func (v *paneView) watchSize() {
