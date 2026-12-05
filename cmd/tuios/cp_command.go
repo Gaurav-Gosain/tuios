@@ -121,6 +121,9 @@ folder and the hosts' home folders.`,
   tuios cp --detach ./big.iso build:~/iso/`,
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if isTRPCopy(args) {
+				return runTRPCopy(args)
+			}
 			return runCp(cmd, args, o)
 		},
 	}

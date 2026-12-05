@@ -1,0 +1,382 @@
+package trpclient
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"math/rand/v2"
+	"net"
+	"sync"
+	"time"
+
+	"tuios.dev/trp/frame"
+	"tuios.dev/trp/session"
+	"tuios.dev/trp/transport"
+
+	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/trplink"
+)
+
+// AttachBacklog is how many bytes of attach messages the client keeps for a
+// server that has not acknowledged them.
+const AttachBacklog = 16 << 20
+
+const maxPaneBuf = 4 << 20
+
+const outputChunk = 32 << 10
+
+// Attach opens an attach of a full tuios client and returns the connection
+// the client speaks the attach protocol on, as on the local socket. Pane
+// output and input go on streams of their own. The attach goes on after a
+// lost connection, with no lost output.
+func (c *Client) Attach() (net.Conn, error) {
+	local, remote := net.Pipe()
+	b := &bridge{c: c, id: rand.Uint64() | 1, local: local, remote: remote, out: trplink.NewOutbox(AttachBacklog), panes: map[string]*paneState{}, inputs: map[string]*inputLane{}}
+	b.cond = sync.NewCond(&b.mu)
+	c.pmu.Lock()
+	c.bridges[b.id] = b
+	c.pmu.Unlock()
+	go b.readLocal()
+	go b.pump()
+	ctx, cancel := context.WithTimeout(c.ctx, 30*time.Second)
+	defer cancel()
+	conn, _, err := c.waitUp(ctx)
+	if err != nil {
+		b.end(err)
+		return nil, err
+	}
+	b.connected(conn)
+	return local, nil
+}
+
+type jump struct{ at, to uint64 }
+
+type paneState struct {
+	delivered uint64
+	recv      uint64
+	buf       []byte
+	gen       uint64
+	jumps     []jump
+}
+
+type inputLane struct {
+	mu     sync.Mutex
+	log    *session.InputLog
+	sender *session.InputSender
+}
+
+type bridge struct {
+	c      *Client
+	id     uint64
+	local  net.Conn
+	remote net.Conn
+	out    *trplink.Outbox
+	in     trplink.Inbox
+
+	mu       sync.Mutex
+	cond     *sync.Cond
+	queue    []trplink.Message
+	panes    map[string]*paneState
+	inputs   map[string]*inputLane
+	conn     transport.Conn
+	attachSt transport.Stream
+	ended    bool
+	err      error
+	gaps     int
+}
+
+func (b *bridge) paneSeqs() []session.PaneSeq {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := make([]session.PaneSeq, 0, len(b.panes))
+	for name, p := range b.panes {
+		out = append(out, session.PaneSeq{Pane: trplink.PaneKey(b.id, name), Seq: p.recv})
+	}
+	return out
+}
+
+func (b *bridge) pane(name string) *paneState {
+	p := b.panes[name]
+	if p == nil {
+		p = &paneState{}
+		b.panes[name] = p
+	}
+	return p
+}
+
+func (b *bridge) connected(conn transport.Conn) {
+	b.mu.Lock()
+	if b.ended {
+		b.mu.Unlock()
+		return
+	}
+	b.conn = conn
+	lanes := make(map[string]*inputLane, len(b.inputs))
+	for name, lane := range b.inputs {
+		lanes[name] = lane
+	}
+	b.mu.Unlock()
+	go b.runAttach(conn)
+	for name, lane := range lanes {
+		lane.mu.Lock()
+		lane.sender = nil
+		lane.mu.Unlock()
+		go b.openInput(conn, name, lane)
+	}
+}
+
+func (b *bridge) runAttach(conn transport.Conn) {
+	st, err := session.OpenStream(conn.Context(), conn, session.StreamOpen{Family: uint32(frame.FamilyAttach), Transfer: b.id}, nil)
+	if err != nil {
+		return
+	}
+	b.mu.Lock()
+	b.attachSt = st
+	b.mu.Unlock()
+	err = trplink.Run(conn.Context(), st, b.out, &b.in, b.deliver)
+	if pe, ok := errors.AsType[*trplink.PeerError](err); ok {
+		b.end(pe)
+		return
+	}
+	if errors.Is(err, io.EOF) && conn.Context().Err() == nil {
+		b.end(errors.New("the server ended the attach"))
+	}
+}
+
+func (b *bridge) deliver(m trplink.Message) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.ended {
+		return b.err
+	}
+	b.queue = append(b.queue, m)
+	b.cond.Broadcast()
+	return nil
+}
+
+func (b *bridge) readPane(st transport.Stream) {
+	defer st.Abort(session.CodeOK)
+	po, err := session.ReadPaneOutput(st)
+	if err != nil {
+		return
+	}
+	b.mu.Lock()
+	p := b.pane(po.Pane)
+	p.gen++
+	gen := p.gen
+	var skip uint64
+	switch {
+	case po.Seq > p.recv:
+		p.jumps = append(p.jumps, jump{at: p.recv, to: po.Seq})
+		b.gaps++
+		b.c.opts.Logf("trp: the server no longer held %d bytes of the output of pane %s", po.Seq-p.recv, po.Pane)
+		p.recv = po.Seq
+	case po.Seq < p.recv:
+		skip = p.recv - po.Seq
+	}
+	b.mu.Unlock()
+	buf := make([]byte, outputChunk)
+	for {
+		n, err := po.Read(buf)
+		if n > 0 {
+			data := buf[:n]
+			b.mu.Lock()
+			if p.gen != gen || b.ended {
+				b.mu.Unlock()
+				return
+			}
+			if skip > 0 {
+				d := min(skip, uint64(len(data)))
+				data = data[d:]
+				skip -= d
+			}
+			p.buf = append(p.buf, data...)
+			p.recv += uint64(len(data))
+			b.cond.Broadcast()
+			for len(p.buf) > maxPaneBuf && p.gen == gen && !b.ended {
+				b.cond.Wait()
+			}
+			b.mu.Unlock()
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+func (b *bridge) holdFor(name string) (uint64, bool) {
+	for _, m := range b.queue {
+		if m.Pane == name {
+			return m.PaneSeq, true
+		}
+	}
+	return 0, false
+}
+
+func (b *bridge) pump() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for !b.ended {
+		if len(b.queue) > 0 {
+			m := b.queue[0]
+			if m.Pane == "" || b.pane(m.Pane).delivered >= m.PaneSeq {
+				b.queue = b.queue[1:]
+				b.mu.Unlock()
+				_, err := b.remote.Write(m.Data)
+				b.mu.Lock()
+				if err != nil {
+					b.endLocked(err)
+					return
+				}
+				b.cond.Broadcast()
+				continue
+			}
+		}
+		wrote := false
+		for name, p := range b.panes {
+			for len(p.jumps) > 0 && p.delivered >= p.jumps[0].at {
+				p.delivered = p.jumps[0].to
+				p.jumps = p.jumps[1:]
+			}
+			limit := uint64(len(p.buf))
+			if len(p.jumps) > 0 {
+				limit = min(limit, p.jumps[0].at-p.delivered)
+			}
+			if hold, ok := b.holdFor(name); ok {
+				if hold <= p.delivered {
+					limit = 0
+				} else {
+					limit = min(limit, hold-p.delivered)
+				}
+			}
+			if limit == 0 {
+				continue
+			}
+			n := min(limit, outputChunk)
+			data := append([]byte(nil), p.buf[:n]...)
+			p.buf = p.buf[n:]
+			p.delivered += n
+			b.cond.Broadcast()
+			b.mu.Unlock()
+			err := tuiosession.WritePTYOutput(b.remote, name, data)
+			b.mu.Lock()
+			if err != nil {
+				b.endLocked(err)
+				return
+			}
+			wrote = true
+			break
+		}
+		if !wrote {
+			b.cond.Wait()
+		}
+	}
+}
+
+func (b *bridge) readLocal() {
+	for {
+		m, err := tuiosession.ReadMessage(b.remote)
+		if err != nil {
+			b.finish()
+			return
+		}
+		if m.Type == tuiosession.MsgInput {
+			pane, data, err := tuiosession.ParseBinaryPTYMessage(m.Payload)
+			if err == nil {
+				b.input(pane, data)
+				continue
+			}
+		}
+		var buf bytes.Buffer
+		if err := tuiosession.WriteMessage(&buf, m); err != nil {
+			b.end(err)
+			return
+		}
+		if err := b.out.Add(trplink.Message{Data: buf.Bytes()}); err != nil {
+			b.end(err)
+			return
+		}
+	}
+}
+
+func (b *bridge) input(pane string, data []byte) {
+	b.mu.Lock()
+	lane := b.inputs[pane]
+	if lane == nil {
+		lane = &inputLane{log: session.NewInputLog()}
+		b.inputs[pane] = lane
+		if b.conn != nil {
+			go b.openInput(b.conn, pane, lane)
+		}
+	}
+	b.mu.Unlock()
+	lane.mu.Lock()
+	defer lane.mu.Unlock()
+	if lane.sender != nil {
+		if lane.sender.Send(data) != nil {
+			lane.sender = nil
+		}
+		return
+	}
+	lane.log.Add(data)
+}
+
+func (b *bridge) openInput(conn transport.Conn, pane string, lane *inputLane) {
+	st, err := session.OpenStream(conn.Context(), conn, session.StreamOpen{Family: uint32(frame.FamilyInput), Pane: pane, Transfer: b.id}, nil)
+	if err != nil {
+		return
+	}
+	lane.mu.Lock()
+	defer lane.mu.Unlock()
+	s, err := session.NewInputSender(st, lane.log)
+	if err != nil {
+		st.Abort(session.CodeOK)
+		return
+	}
+	lane.sender = s
+}
+
+func (b *bridge) finish() {
+	deadline := time.Now().Add(2 * time.Second)
+	for b.out.Pending() > 0 && time.Now().Before(deadline) {
+		select {
+		case <-b.c.ctx.Done():
+			deadline = time.Now()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	b.mu.Lock()
+	st := b.attachSt
+	b.mu.Unlock()
+	if st != nil {
+		_ = st.CloseWrite()
+	}
+	b.end(io.EOF)
+}
+
+func (b *bridge) end(err error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.endLocked(err)
+}
+
+func (b *bridge) endLocked(err error) {
+	if b.ended {
+		return
+	}
+	b.ended = true
+	b.err = err
+	b.cond.Broadcast()
+	b.out.Close(err)
+	_ = b.local.Close()
+	_ = b.remote.Close()
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, ErrClosed) {
+		b.c.opts.Logf("trp: the attach ended: %v", err)
+	}
+	go func() {
+		b.c.pmu.Lock()
+		delete(b.c.bridges, b.id)
+		b.c.pmu.Unlock()
+	}()
+}

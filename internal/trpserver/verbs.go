@@ -1,0 +1,250 @@
+package trpserver
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"sync"
+	"time"
+
+	"tuios.dev/trp/frame"
+	"tuios.dev/trp/msg"
+	"tuios.dev/trp/session"
+
+	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
+)
+
+// MaxResult is the largest verb result that fits in one VerbResult frame.
+const MaxResult = frame.MaxSize - 64
+
+const maxLine = 16 << 20
+
+const maxIdleVerbConns = 8
+
+type daemonConn struct {
+	conn net.Conn
+	br   *bufio.Reader
+}
+
+func dialDaemon(socketPath string) (*daemonConn, error) {
+	conn, err := net.DialTimeout("unix", socketPath, 5*time.Second)
+	if err != nil {
+		return nil, fmt.Errorf("cannot reach the tuios daemon: %w", err)
+	}
+	return &daemonConn{conn: conn, br: bufio.NewReaderSize(conn, 64<<10)}, nil
+}
+
+func (d *daemonConn) request(name string, params []byte) error {
+	if len(bytes.TrimSpace(params)) == 0 {
+		params = []byte("{}")
+	}
+	if !json.Valid(params) {
+		return errors.New("params is not valid JSON")
+	}
+	line, err := json.Marshal(struct {
+		ID     int             `json:"id"`
+		Verb   string          `json:"verb"`
+		Params json.RawMessage `json:"params"`
+	}{1, name, params})
+	if err != nil {
+		return err
+	}
+	_, err = d.conn.Write(append(line, '\n'))
+	return err
+}
+
+func (d *daemonConn) readLine() ([]byte, error) {
+	var line []byte
+	for {
+		part, err := d.br.ReadSlice('\n')
+		line = append(line, part...)
+		if err == nil {
+			return bytes.TrimRight(line, "\r\n"), nil
+		}
+		if !errors.Is(err, bufio.ErrBufferFull) {
+			return nil, err
+		}
+		if len(line) > maxLine {
+			return nil, errors.New("the daemon sent a line over 16 MiB")
+		}
+	}
+}
+
+type verbReply struct {
+	Result json.RawMessage `json:"result"`
+	Error  json.RawMessage `json:"error"`
+}
+
+func verbResult(id uint64, line []byte) *msg.VerbResult {
+	var r verbReply
+	if err := json.Unmarshal(line, &r); err != nil {
+		return &msg.VerbResult{ID: id, Error: "the daemon sent a reply that is not JSON"}
+	}
+	if len(r.Error) > 0 && string(r.Error) != "null" {
+		var e struct {
+			Message string `json:"message"`
+		}
+		_ = json.Unmarshal(r.Error, &e)
+		if e.Message == "" {
+			e.Message = "the verb failed"
+		}
+		return &msg.VerbResult{ID: id, Result: r.Error, Error: clip(e.Message, 1024)}
+	}
+	if len(r.Result) > MaxResult {
+		return &msg.VerbResult{ID: id, Error: fmt.Sprintf("the result is %d bytes, more than TRP version 1 carries in one frame (%d)", len(r.Result), MaxResult)}
+	}
+	return &msg.VerbResult{ID: id, Result: r.Result}
+}
+
+func clip(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n]
+}
+
+type verbPool struct {
+	socketPath string
+	mu         sync.Mutex
+	idle       []*daemonConn
+	closed     bool
+}
+
+func newVerbPool(socketPath string) *verbPool { return &verbPool{socketPath: socketPath} }
+
+func (p *verbPool) get() (*daemonConn, error) {
+	p.mu.Lock()
+	if n := len(p.idle); n > 0 {
+		d := p.idle[n-1]
+		p.idle = p.idle[:n-1]
+		p.mu.Unlock()
+		return d, nil
+	}
+	p.mu.Unlock()
+	return dialDaemon(p.socketPath)
+}
+
+func (p *verbPool) put(d *daemonConn) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed || len(p.idle) >= maxIdleVerbConns {
+		_ = d.conn.Close()
+		return
+	}
+	p.idle = append(p.idle, d)
+}
+
+func (p *verbPool) close() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.closed = true
+	for _, d := range p.idle {
+		_ = d.conn.Close()
+	}
+	p.idle = nil
+}
+
+func (p *verbPool) call(name string, params []byte) *msg.VerbResult {
+	d, err := p.get()
+	if err != nil {
+		return &msg.VerbResult{Error: err.Error()}
+	}
+	if err := d.request(name, params); err != nil {
+		_ = d.conn.Close()
+		return &msg.VerbResult{Error: err.Error()}
+	}
+	line, err := d.readLine()
+	if err != nil {
+		_ = d.conn.Close()
+		return &msg.VerbResult{Error: "the daemon closed the connection: " + err.Error()}
+	}
+	p.put(d)
+	return verbResult(0, line)
+}
+
+func (cs *clientSession) verb(lc *linkConn, v *msg.Verb) {
+	var res *msg.VerbResult
+	switch {
+	case v.Name == "subscribe":
+		res = cs.subscribe(lc, v)
+	case v.Name == GetVerb:
+		res = cs.sendFile(lc, v)
+	case holdsConnection(v):
+		res = &msg.VerbResult{Error: v.Name + " holds the connection open after its reply, and TRP version 1 does not carry it. Use subscribe for events and tuios connect to attach"}
+	default:
+		res = cs.verbs.call(v.Name, v.Params)
+	}
+	res.ID = v.ID
+	_ = lc.ctl.Send(frame.TypeVerbResult, res.AppendProto(nil))
+}
+
+func holdsConnection(v *msg.Verb) bool {
+	params := map[string]any{}
+	if len(bytes.TrimSpace(v.Params)) > 0 {
+		_ = json.Unmarshal(v.Params, &params)
+	}
+	return tuiosession.VerbHoldsConnection(v.Name, params)
+}
+
+type eventHead struct {
+	Seq     uint64 `json:"seq"`
+	Type    string `json:"type"`
+	Session string `json:"session"`
+	Window  string `json:"window"`
+	Host    string `json:"host"`
+	BootID  string `json:"boot_id"`
+	Time    int64  `json:"time"`
+}
+
+func (cs *clientSession) subscribe(lc *linkConn, v *msg.Verb) *msg.VerbResult {
+	d, err := dialDaemon(cs.s.cfg.SocketPath)
+	if err != nil {
+		return &msg.VerbResult{Error: err.Error()}
+	}
+	if err := d.request(v.Name, v.Params); err != nil {
+		_ = d.conn.Close()
+		return &msg.VerbResult{Error: err.Error()}
+	}
+	line, err := d.readLine()
+	if err != nil {
+		_ = d.conn.Close()
+		return &msg.VerbResult{Error: "the daemon closed the connection: " + err.Error()}
+	}
+	res := verbResult(v.ID, line)
+	if res.Error != "" {
+		_ = d.conn.Close()
+		return res
+	}
+	st, err := session.OpenStream(lc.ctx, lc.c, session.StreamOpen{Family: uint32(frame.FamilyEvents), Transfer: v.ID}, nil)
+	if err != nil {
+		_ = d.conn.Close()
+		return &msg.VerbResult{Error: "cannot open the events stream: " + err.Error()}
+	}
+	go func() {
+		defer func() { _ = d.conn.Close() }()
+		defer func() { _ = st.Close() }()
+		stop := context.AfterFunc(lc.ctx, func() { _ = d.conn.Close() })
+		defer stop()
+		w := frame.NewWriter(st)
+		for {
+			line, err := d.readLine()
+			if err != nil {
+				return
+			}
+			var h eventHead
+			_ = json.Unmarshal(line, &h)
+			ev := msg.Event{Seq: h.Seq, Type: h.Type, Session: h.Session, Window: h.Window, Host: h.Host, UnixMS: h.Time / int64(time.Millisecond), JSON: line, BootID: h.BootID}
+			if h.Type == tuiosession.EventGap {
+				ev.GapReason = h.Type
+			}
+			if err := w.WriteFrame(frame.TypeEvent, ev.AppendProto(nil)); err != nil {
+				return
+			}
+		}
+	}()
+	return res
+}
