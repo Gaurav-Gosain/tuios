@@ -77,6 +77,7 @@ func settingsIndex() []searchEntry {
 		{"advanced", locales.SetLog(), "kerod log debug"},
 		{"advanced", locales.SetFolder(), "data directory finder"},
 		{"advanced", locales.SetReset(), "defaults reset"},
+		{"notifications", locales.SetTrayCounts(), "tray-counts menu bar status item count"},
 	}
 	if runtime.GOOS == "darwin" {
 		entries = append(entries, searchEntry{"general", locales.SetAppIcon(), "macos-show-app-icon dock menu bar menubar tray status item hide"},

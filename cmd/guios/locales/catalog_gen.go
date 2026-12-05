@@ -3484,6 +3484,338 @@ func (msgs Messages) SetDockBounceDetail() string {
 	return Catalog.Format(msgs.locale, "setDockBounceDetail", nil)
 }
 
+// SetTrayCounts says "Show the count in the menu bar"
+// in the language the app shows.
+func SetTrayCounts() string { return In(i18n.Locale()).SetTrayCounts() }
+
+// SetTrayCounts says "Show the count in the menu bar"
+// in the language of msgs.
+func (msgs Messages) SetTrayCounts() string {
+	return Catalog.Format(msgs.locale, "setTrayCounts", nil)
+}
+
+// SetTrayCountsDetail says "The number of agents that need you, next to the icon."
+// in the language the app shows.
+func SetTrayCountsDetail() string { return In(i18n.Locale()).SetTrayCountsDetail() }
+
+// SetTrayCountsDetail says "The number of agents that need you, next to the icon."
+// in the language of msgs.
+func (msgs Messages) SetTrayCountsDetail() string {
+	return Catalog.Format(msgs.locale, "setTrayCountsDetail", nil)
+}
+
+// NoteOpen says "Open"
+// in the language the app shows.
+func NoteOpen() string { return In(i18n.Locale()).NoteOpen() }
+
+// NoteOpen says "Open"
+// in the language of msgs.
+func (msgs Messages) NoteOpen() string {
+	return Catalog.Format(msgs.locale, "noteOpen", nil)
+}
+
+// NoteReply says "Reply"
+// in the language the app shows.
+func NoteReply() string { return In(i18n.Locale()).NoteReply() }
+
+// NoteReply says "Reply"
+// in the language of msgs.
+func (msgs Messages) NoteReply() string {
+	return Catalog.Format(msgs.locale, "noteReply", nil)
+}
+
+// NoteSend says "Send"
+// in the language the app shows.
+func NoteSend() string { return In(i18n.Locale()).NoteSend() }
+
+// NoteSend says "Send"
+// in the language of msgs.
+func (msgs Messages) NoteSend() string {
+	return Catalog.Format(msgs.locale, "noteSend", nil)
+}
+
+// NoteAllow says "Allow"
+// in the language the app shows.
+func NoteAllow() string { return In(i18n.Locale()).NoteAllow() }
+
+// NoteAllow says "Allow"
+// in the language of msgs.
+func (msgs Messages) NoteAllow() string {
+	return Catalog.Format(msgs.locale, "noteAllow", nil)
+}
+
+// NoteApprove says "Approve"
+// in the language the app shows.
+func NoteApprove() string { return In(i18n.Locale()).NoteApprove() }
+
+// NoteApprove says "Approve"
+// in the language of msgs.
+func (msgs Messages) NoteApprove() string {
+	return Catalog.Format(msgs.locale, "noteApprove", nil)
+}
+
+// NoteDeny says "Deny"
+// in the language the app shows.
+func NoteDeny() string { return In(i18n.Locale()).NoteDeny() }
+
+// NoteDeny says "Deny"
+// in the language of msgs.
+func (msgs Messages) NoteDeny() string {
+	return Catalog.Format(msgs.locale, "noteDeny", nil)
+}
+
+// NoteApprovalTitle says "{name} needs approval"
+// in the language the app shows.
+func NoteApprovalTitle(name string) string { return In(i18n.Locale()).NoteApprovalTitle(name) }
+
+// NoteApprovalTitle says "{name} needs approval"
+// in the language of msgs.
+func (msgs Messages) NoteApprovalTitle(name string) string {
+	return Catalog.Format(msgs.locale, "noteApprovalTitle", map[string]any{"name": name})
+}
+
+// NoteRiskyTitle says "{name} asks for a risky action"
+// in the language the app shows.
+func NoteRiskyTitle(name string) string { return In(i18n.Locale()).NoteRiskyTitle(name) }
+
+// NoteRiskyTitle says "{name} asks for a risky action"
+// in the language of msgs.
+func (msgs Messages) NoteRiskyTitle(name string) string {
+	return Catalog.Format(msgs.locale, "noteRiskyTitle", map[string]any{"name": name})
+}
+
+// NoteRiskyRule says "Matched: {rules}. Open the app to allow it."
+// in the language the app shows.
+func NoteRiskyRule(rules string) string { return In(i18n.Locale()).NoteRiskyRule(rules) }
+
+// NoteRiskyRule says "Matched: {rules}. Open the app to allow it."
+// in the language of msgs.
+func (msgs Messages) NoteRiskyRule(rules string) string {
+	return Catalog.Format(msgs.locale, "noteRiskyRule", map[string]any{"rules": rules})
+}
+
+// NotePlanTitle says "{name} has a plan"
+// in the language the app shows.
+func NotePlanTitle(name string) string { return In(i18n.Locale()).NotePlanTitle(name) }
+
+// NotePlanTitle says "{name} has a plan"
+// in the language of msgs.
+func (msgs Messages) NotePlanTitle(name string) string {
+	return Catalog.Format(msgs.locale, "notePlanTitle", map[string]any{"name": name})
+}
+
+// NoteAskTitle says "{name} asks"
+// in the language the app shows.
+func NoteAskTitle(name string) string { return In(i18n.Locale()).NoteAskTitle(name) }
+
+// NoteAskTitle says "{name} asks"
+// in the language of msgs.
+func (msgs Messages) NoteAskTitle(name string) string {
+	return Catalog.Format(msgs.locale, "noteAskTitle", map[string]any{"name": name})
+}
+
+// NoteErroredTitle says "{name} stopped with an error"
+// in the language the app shows.
+func NoteErroredTitle(name string) string { return In(i18n.Locale()).NoteErroredTitle(name) }
+
+// NoteErroredTitle says "{name} stopped with an error"
+// in the language of msgs.
+func (msgs Messages) NoteErroredTitle(name string) string {
+	return Catalog.Format(msgs.locale, "noteErroredTitle", map[string]any{"name": name})
+}
+
+// NoteMailTitle says "Mail from {name}"
+// in the language the app shows.
+func NoteMailTitle(name string) string { return In(i18n.Locale()).NoteMailTitle(name) }
+
+// NoteMailTitle says "Mail from {name}"
+// in the language of msgs.
+func (msgs Messages) NoteMailTitle(name string) string {
+	return Catalog.Format(msgs.locale, "noteMailTitle", map[string]any{"name": name})
+}
+
+// NoteAnswerPlaceholder says "Your answer"
+// in the language the app shows.
+func NoteAnswerPlaceholder() string { return In(i18n.Locale()).NoteAnswerPlaceholder() }
+
+// NoteAnswerPlaceholder says "Your answer"
+// in the language of msgs.
+func (msgs Messages) NoteAnswerPlaceholder() string {
+	return Catalog.Format(msgs.locale, "noteAnswerPlaceholder", nil)
+}
+
+// NoteNextPlaceholder says "Next prompt"
+// in the language the app shows.
+func NoteNextPlaceholder() string { return In(i18n.Locale()).NoteNextPlaceholder() }
+
+// NoteNextPlaceholder says "Next prompt"
+// in the language of msgs.
+func (msgs Messages) NoteNextPlaceholder() string {
+	return Catalog.Format(msgs.locale, "noteNextPlaceholder", nil)
+}
+
+// NoteSummaryTitle says "{count} agents need you in {session}"
+// in the language the app shows.
+func NoteSummaryTitle(count string, session string) string {
+	return In(i18n.Locale()).NoteSummaryTitle(count, session)
+}
+
+// NoteSummaryTitle says "{count} agents need you in {session}"
+// in the language of msgs.
+func (msgs Messages) NoteSummaryTitle(count string, session string) string {
+	return Catalog.Format(msgs.locale, "noteSummaryTitle", map[string]any{"count": count, "session": session})
+}
+
+// NoteSummaryBody says "Open the Inbox to answer them."
+// in the language the app shows.
+func NoteSummaryBody() string { return In(i18n.Locale()).NoteSummaryBody() }
+
+// NoteSummaryBody says "Open the Inbox to answer them."
+// in the language of msgs.
+func (msgs Messages) NoteSummaryBody() string {
+	return Catalog.Format(msgs.locale, "noteSummaryBody", nil)
+}
+
+// NoteGone says "This item is closed."
+// in the language the app shows.
+func NoteGone() string { return In(i18n.Locale()).NoteGone() }
+
+// NoteGone says "This item is closed."
+// in the language of msgs.
+func (msgs Messages) NoteGone() string {
+	return Catalog.Format(msgs.locale, "noteGone", nil)
+}
+
+// NoteNoLink says "Not connected to the daemon."
+// in the language the app shows.
+func NoteNoLink() string { return In(i18n.Locale()).NoteNoLink() }
+
+// NoteNoLink says "Not connected to the daemon."
+// in the language of msgs.
+func (msgs Messages) NoteNoLink() string {
+	return Catalog.Format(msgs.locale, "noteNoLink", nil)
+}
+
+// NoteSent says "Sent to {name}"
+// in the language the app shows.
+func NoteSent(name string) string { return In(i18n.Locale()).NoteSent(name) }
+
+// NoteSent says "Sent to {name}"
+// in the language of msgs.
+func (msgs Messages) NoteSent(name string) string {
+	return Catalog.Format(msgs.locale, "noteSent", map[string]any{"name": name})
+}
+
+// PopNeedYou says "{count} need you"
+// in the language the app shows.
+func PopNeedYou(count string) string { return In(i18n.Locale()).PopNeedYou(count) }
+
+// PopNeedYou says "{count} need you"
+// in the language of msgs.
+func (msgs Messages) PopNeedYou(count string) string {
+	return Catalog.Format(msgs.locale, "popNeedYou", map[string]any{"count": count})
+}
+
+// PopNeedsYou says "Needs you"
+// in the language the app shows.
+func PopNeedsYou() string { return In(i18n.Locale()).PopNeedsYou() }
+
+// PopNeedsYou says "Needs you"
+// in the language of msgs.
+func (msgs Messages) PopNeedsYou() string {
+	return Catalog.Format(msgs.locale, "popNeedsYou", nil)
+}
+
+// PopFailed says "Failed"
+// in the language the app shows.
+func PopFailed() string { return In(i18n.Locale()).PopFailed() }
+
+// PopFailed says "Failed"
+// in the language of msgs.
+func (msgs Messages) PopFailed() string {
+	return Catalog.Format(msgs.locale, "popFailed", nil)
+}
+
+// PopWorking says "Working"
+// in the language the app shows.
+func PopWorking() string { return In(i18n.Locale()).PopWorking() }
+
+// PopWorking says "Working"
+// in the language of msgs.
+func (msgs Messages) PopWorking() string {
+	return Catalog.Format(msgs.locale, "popWorking", nil)
+}
+
+// PopNothing says "Nothing needs you"
+// in the language the app shows.
+func PopNothing() string { return In(i18n.Locale()).PopNothing() }
+
+// PopNothing says "Nothing needs you"
+// in the language of msgs.
+func (msgs Messages) PopNothing() string {
+	return Catalog.Format(msgs.locale, "popNothing", nil)
+}
+
+// PopNothingDetail says "Agents that ask for you show here."
+// in the language the app shows.
+func PopNothingDetail() string { return In(i18n.Locale()).PopNothingDetail() }
+
+// PopNothingDetail says "Agents that ask for you show here."
+// in the language of msgs.
+func (msgs Messages) PopNothingDetail() string {
+	return Catalog.Format(msgs.locale, "popNothingDetail", nil)
+}
+
+// PopKeys says "↑↓ move · esc close"
+// in the language the app shows.
+func PopKeys() string { return In(i18n.Locale()).PopKeys() }
+
+// PopKeys says "↑↓ move · esc close"
+// in the language of msgs.
+func (msgs Messages) PopKeys() string {
+	return Catalog.Format(msgs.locale, "popKeys", nil)
+}
+
+// PopOpenInbox says "Open Inbox"
+// in the language the app shows.
+func PopOpenInbox() string { return In(i18n.Locale()).PopOpenInbox() }
+
+// PopOpenInbox says "Open Inbox"
+// in the language of msgs.
+func (msgs Messages) PopOpenInbox() string {
+	return Catalog.Format(msgs.locale, "popOpenInbox", nil)
+}
+
+// PopAllowTool says "Allow {tool}?"
+// in the language the app shows.
+func PopAllowTool(tool string) string { return In(i18n.Locale()).PopAllowTool(tool) }
+
+// PopAllowTool says "Allow {tool}?"
+// in the language of msgs.
+func (msgs Messages) PopAllowTool(tool string) string {
+	return Catalog.Format(msgs.locale, "popAllowTool", map[string]any{"tool": tool})
+}
+
+// PopApprovePlan says "Approve the plan?"
+// in the language the app shows.
+func PopApprovePlan() string { return In(i18n.Locale()).PopApprovePlan() }
+
+// PopApprovePlan says "Approve the plan?"
+// in the language of msgs.
+func (msgs Messages) PopApprovePlan() string {
+	return Catalog.Format(msgs.locale, "popApprovePlan", nil)
+}
+
+// PopAllowThis says "Allow this?"
+// in the language the app shows.
+func PopAllowThis() string { return In(i18n.Locale()).PopAllowThis() }
+
+// PopAllowThis says "Allow this?"
+// in the language of msgs.
+func (msgs Messages) PopAllowThis() string {
+	return Catalog.Format(msgs.locale, "popAllowThis", nil)
+}
+
 // SetTestNotification says "Send a test notification"
 // in the language the app shows.
 func SetTestNotification() string { return In(i18n.Locale()).SetTestNotification() }
