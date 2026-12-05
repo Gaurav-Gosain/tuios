@@ -30,8 +30,6 @@ type Agent struct {
 }
 
 // Key names the agent across the daemon and its hosts.
-
-// Key names the agent across the daemon and its hosts.
 func (a Agent) Key() string { return a.Host + "\x00" + a.Session + "\x00" + a.Window }
 
 // Agent states, as list-agents says them.
