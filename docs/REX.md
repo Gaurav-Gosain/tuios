@@ -746,10 +746,48 @@ A pane that shows a Rex block takes the block's label as its name. When the
 label changes in Rex, the pane name changes too. A name that you give the
 pane yourself is kept. Rex's default label, `shell`, gives no name.
 
-Checked in a real Rex server (`TestRexDirectory`, `e2e/tui/rex_directory_test.go`):
-the list, open, a second open that focuses the same pane, typed text in the
-Rex block, a new label, a new block, a close, and a server that stops and
-starts again.
+### The sidebar and the palette
+
+The sidebar shows each Rex server as a group, such as `Rex local`, below
+your tuios machines. The group lists the server's blocks by label. Fold and
+move the group as you do a machine group.
+
+- Click a block to open it in a pane. When a pane already shows the block,
+  tuios focuses that pane.
+- Click `+` on the group header to start a new shell on that server.
+- A server that stops shows `connecting`, then `offline`. Its rows stay.
+
+The command palette lists the same blocks as `Rex: LABEL @ SERVER`. It
+also has `Rex: new shell @ SERVER` and `Rex: close LABEL @ SERVER`.
+
+tuios shows Rex groups only while the client is attached to this machine's
+daemon.
+
+### Agents in Rex blocks
+
+A program in a Rex block can report its state with the Program Status
+sequence (OSC 7501), as Claude Code and other agents do. tuios reads these
+reports from Rex:
+
+- The block's row in the sidebar shows the agent state, and the group header
+  counts the blocks that wait for you.
+- A pane that shows the block takes the state, the kind and the message. The
+  pane shows in the Inbox and in the agents view like any other agent.
+- Answer the agent in that pane. The text goes to the program in the block.
+
+A block that no pane shows is not in the Inbox. Click its row to open it,
+and the Inbox lists it.
+
+Checked in a real Rex server (`e2e/tui/rex_directory_test.go`):
+
+- `TestRexDirectory`: the list, open, a second open that focuses the same
+  pane, typed text in the Rex block, a new label, a new block, a close, and
+  a server that stops and starts again.
+- `TestRexSidebar`: the Rex group in the sidebar, a click that opens the
+  block, a second click that focuses the same pane, and a server that stops.
+- `TestRexAgentState`: a blocked program in a Rex block puts its pane on
+  `needs_input` and in the Inbox, and an answer in the pane reaches the
+  program.
 
 ## Rex shells in tuios panes
 
