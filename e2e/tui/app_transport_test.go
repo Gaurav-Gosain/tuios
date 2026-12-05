@@ -142,7 +142,7 @@ func TestAppTransportOverSSH(t *testing.T) {
 		}
 	}
 	waitEvent(daemonclient.WatchUp)
-	if err := remote.Call("new-window", map[string]any{"session": "apptr"}, nil); err != nil {
+	if err := remote.Call("new-window", map[string]any{"session": "apptr", "command": []string{"bash", "--norc", "--noprofile", "-i"}}, nil); err != nil {
 		t.Fatalf("new-window: %v", err)
 	}
 	created := waitEvent(daemonclient.EventWindowCreated)
