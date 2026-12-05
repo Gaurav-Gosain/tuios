@@ -1066,6 +1066,7 @@ The template itself is a JSON file in the directory 'tuios layout dir' prints.`,
 	rootCmd.AddCommand(newHerdrGroupCommand("pane"), newHerdrGroupCommand("notification"))
 	rootCmd.AddCommand(newPluginsCommand(), newPluginCellCommand(), newPluginNotifyCommand())
 	rootCmd.AddCommand(newCpCommand(), newTransfersCommand())
+	rootCmd.AddCommand(newServerCommand(), newConnectCommand())
 	rootCmd.AddCommand(newMermaidCommand())
 	rootCmd.AddCommand(newTMLCommand())
 

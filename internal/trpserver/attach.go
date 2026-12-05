@@ -1,0 +1,207 @@
+package trpserver
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"sync"
+
+	"tuios.dev/trp/frame"
+	"tuios.dev/trp/session"
+	"tuios.dev/trp/transport"
+
+	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/trplink"
+)
+
+// PaneRing is how many bytes of the output of each pane the server keeps
+// for a resume.
+const PaneRing = 1 << 20
+
+// AttachBacklog is how many bytes of attach messages the server keeps for a
+// client that has not acknowledged them.
+const AttachBacklog = 64 << 20
+
+type attachment struct {
+	cs     *clientSession
+	id     uint64
+	daemon *daemonConn
+	wmu    sync.Mutex
+	out    *trplink.Outbox
+	in     trplink.Inbox
+
+	mu    sync.Mutex
+	rings map[string]*session.OutputRing
+	lc    *linkConn
+
+	once sync.Once
+	done chan struct{}
+	err  error
+}
+
+func (cs *clientSession) attachFor(id uint64) (*attachment, error) {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	if a := cs.attaches[id]; a != nil && !a.ended() {
+		return a, nil
+	}
+	if len(cs.attaches) >= MaxAttaches {
+		return nil, errors.New("the session has too many attaches open")
+	}
+	d, err := dialDaemon(cs.s.cfg.SocketPath)
+	if err != nil {
+		return nil, err
+	}
+	a := &attachment{cs: cs, id: id, daemon: d, out: trplink.NewOutbox(AttachBacklog), rings: map[string]*session.OutputRing{}, done: make(chan struct{})}
+	cs.attaches[id] = a
+	go a.readDaemon()
+	return a, nil
+}
+
+// MaxAttaches is how many attaches one session may hold open.
+const MaxAttaches = 16
+
+func (cs *clientSession) serveAttach(lc *linkConn, id uint64, st transport.Stream) {
+	a, err := cs.attachFor(id)
+	if err != nil {
+		refuse(st, session.CodeNotAllowed, err.Error())
+		return
+	}
+	a.connected(lc)
+	err = trplink.Run(lc.ctx, st, a.out, &a.in, a.toDaemon)
+	switch {
+	case errors.Is(err, io.EOF):
+		a.close(errors.New("the client ended the attach"))
+		_ = st.Close()
+	case a.ended():
+		refuse(st, session.CodeOK, a.err.Error())
+	}
+}
+
+func (a *attachment) ended() bool {
+	select {
+	case <-a.done:
+		return true
+	default:
+		return false
+	}
+}
+
+func (a *attachment) close(err error) {
+	a.once.Do(func() {
+		a.err = err
+		close(a.done)
+		a.out.Close(err)
+		_ = a.daemon.conn.Close()
+		a.cs.mu.Lock()
+		if a.cs.attaches[a.id] == a {
+			delete(a.cs.attaches, a.id)
+		}
+		a.cs.mu.Unlock()
+	})
+}
+
+func (a *attachment) connected(lc *linkConn) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.lc == lc {
+		return
+	}
+	a.lc = lc
+	for pane, ring := range a.rings {
+		a.servePane(lc, pane, ring, lc.panes[trplink.PaneKey(a.id, pane)])
+	}
+}
+
+func (a *attachment) servePane(lc *linkConn, pane string, ring *session.OutputRing, from uint64) {
+	go func() {
+		st, err := session.OpenStream(lc.ctx, lc.c, session.StreamOpen{Family: uint32(frame.FamilyPaneOutput), Pane: pane, Transfer: a.id}, nil)
+		if err != nil {
+			return
+		}
+		err = session.ServePaneOutput(lc.ctx, st, pane, ring, from)
+		if errors.Is(err, session.ErrOutputOverrun) {
+			a.cs.s.cfg.Logf("trp: the client fell behind the output of pane %s", pane)
+		}
+		_ = st.Close()
+	}()
+}
+
+func (a *attachment) ring(pane string) *session.OutputRing {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	r := a.rings[pane]
+	if r == nil {
+		r = session.NewOutputRing(PaneRing)
+		a.rings[pane] = r
+		if a.lc != nil && a.lc.ctx.Err() == nil {
+			a.servePane(a.lc, pane, r, 0)
+		}
+	}
+	return r
+}
+
+func (a *attachment) readDaemon() {
+	for {
+		m, err := tuiosession.ReadMessage(a.daemon.br)
+		if err != nil {
+			a.close(errors.New("the daemon ended the attach"))
+			return
+		}
+		if m.Type == tuiosession.MsgPTYOutput {
+			pane, data, err := tuiosession.ParseBinaryPTYMessage(m.Payload)
+			if err == nil {
+				_, _ = a.ring(pane).Write(data)
+			}
+			continue
+		}
+		var at uint64
+		pane := paneOf(m)
+		if pane != "" {
+			at = a.ring(pane).End()
+		}
+		var buf bytes.Buffer
+		if err := tuiosession.WriteMessage(&buf, m); err != nil {
+			a.close(err)
+			return
+		}
+		if err := a.out.Add(trplink.Message{Data: buf.Bytes(), Pane: pane, PaneSeq: at}); err != nil {
+			a.close(err)
+			return
+		}
+	}
+}
+
+func paneOf(m *tuiosession.Message) string {
+	switch m.Type {
+	case tuiosession.MsgPTYResized, tuiosession.MsgTerminalState, tuiosession.MsgPTYClosed, tuiosession.MsgPTYFrame:
+		var p struct{ PTYID string }
+		if m.ParsePayload(&p) == nil {
+			return p.PTYID
+		}
+	}
+	return ""
+}
+
+func (a *attachment) toDaemon(m trplink.Message) error {
+	a.wmu.Lock()
+	defer a.wmu.Unlock()
+	_, err := a.daemon.conn.Write(m.Data)
+	return err
+}
+
+func (a *attachment) writeInput(pane string, data []byte) error {
+	a.wmu.Lock()
+	defer a.wmu.Unlock()
+	return tuiosession.WritePTYInput(a.daemon.conn, pane, data)
+}
+
+func (cs *clientSession) serveInput(lc *linkConn, id uint64, pane string, st transport.Stream) {
+	a, err := cs.attachFor(id)
+	if err != nil {
+		refuse(st, session.CodeNotAllowed, err.Error())
+		return
+	}
+	_ = session.ServeInput(lc.ctx, st, cs.inputState(id, pane), func(b []byte) error { return a.writeInput(pane, b) })
+	_ = st.Close()
+}

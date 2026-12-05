@@ -51,6 +51,9 @@ func DialVerbClient() (*VerbClient, error) {
 // rather than surfacing later as an unexplained connection reset. A daemon that
 // speaks the protocol but predates the handshake verb connects normally.
 func DialVerbClientAs(clientVersion string) (*VerbClient, error) {
+	if r := remoteDaemon.Load(); r != nil {
+		return dialRemoteVerbClient(r, clientVersion)
+	}
 	socketPath, err := GetSocketPath()
 	if err != nil {
 		return nil, errfmt.Errorf("failed to get socket path: %w", err)

@@ -1,0 +1,27 @@
+{
+  "trp-pin": {
+    "description": "Give the pin of the TRP server that runs on this machine, for the first contact of a client. tuios connect HOST calls it over the SSH link of the host, keeps the pin, and then connects over TRP. The pin is the SHA-256 of the public key of the server, so it is not a secret. TRP is experimental, and the server runs only after tuios server --listen.",
+    "params": [],
+    "returns": [
+      {
+        "name": "running",
+        "description": "True when a TRP server runs on this machine."
+      },
+      {
+        "name": "pin",
+        "description": "The pin of the server key: SHA256: and the unpadded base64 of the hash. Absent when no server runs."
+      },
+      {
+        "name": "addr",
+        "description": "The address the server listens on. Absent when no server runs."
+      },
+      {
+        "name": "port",
+        "description": "The port the server listens on, over UDP and TCP. Absent when no server runs."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"trp-pin\"}"
+    ]
+  }
+}

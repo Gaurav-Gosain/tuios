@@ -282,6 +282,9 @@ func (c *TUIClient) Connect(version string, width, height int) error {
 
 // ConnectWithCapabilities connects to the daemon and performs handshake with graphics capabilities.
 func (c *TUIClient) ConnectWithCapabilities(version string, width, height int, caps *ClientCapabilities) error {
+	if r := remoteDaemon.Load(); r != nil {
+		return c.connectRemote(r, version, width, height, caps)
+	}
 	socketPath, err := GetSocketPath()
 	if err != nil {
 		return errfmt.Errorf("failed to get socket path: %w", err)
