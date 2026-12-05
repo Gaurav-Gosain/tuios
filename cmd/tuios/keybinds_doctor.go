@@ -117,6 +117,22 @@ func printKeybindReport(rep config.KeybindReport) {
 		}
 	}
 
+	if len(rep.Reserved) > 0 {
+		fmt.Printf("\nKEYS THE SYSTEM KEEPS (%s)\n", config.EvidenceReference)
+		fmt.Println("  The system takes these keys before tuios gets them. Bind the actions to other keys.")
+		for _, r := range rep.Reserved {
+			fmt.Printf("  %-22s %s [%s]. %s\n", r.Press, r.Action, r.Section, r.Reason)
+		}
+	}
+	if len(rep.GUISteals) > 0 {
+		fmt.Printf("\nGUI KEYS THE PANE LOSES (%s)\n", config.EvidenceCertain)
+		fmt.Println("  In the GUI app these keys run an action. The program in the pane never gets them.")
+		fmt.Println("  Use ctrl+shift, alt or mod keys in [keybindings.gui] to keep them for the program.")
+		for _, s := range rep.GUISteals {
+			fmt.Printf("  %-22s %s [gui]\n", s.Press, s.Action)
+		}
+	}
+
 	fmt.Printf("\nKEYS TUIOS TAKES FROM THE PANE (%s)\n", config.EvidenceCertain)
 	fmt.Println("  These never reach the program running in a pane. Everything else is forwarded.")
 	for _, s := range rep.Swallowed {

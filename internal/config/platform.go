@@ -15,6 +15,19 @@ var macOSHost = platformIsMacOS()
 // the knob platform=darwin. It is for the suite only.
 func E2EPlatformDarwin() bool { return testknob.String("platform") == "darwin" }
 
+// HostPlatform names the platform whose keys tuios follows: "darwin",
+// "windows", "linux" or another GOOS. The end-to-end knob platform overrides
+// it.
+func HostPlatform() string {
+	if p := testknob.String("platform"); p != "" {
+		return p
+	}
+	if macOSHost {
+		return "darwin"
+	}
+	return runtime.GOOS
+}
+
 func platformIsMacOS() bool {
 	if runtime.GOOS == "darwin" || E2EPlatformDarwin() {
 		return true

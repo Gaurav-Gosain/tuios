@@ -374,10 +374,15 @@ type KeybindReport struct {
 	Bindings     []Binding           `json:"bindings"`
 	Collisions   []Collision         `json:"collisions"`
 	// LeaderClashes are the keys that run an action and are the leader too.
-	LeaderClashes []LeaderClash      `json:"leader_clashes"`
-	Swallowed     []Swallow          `json:"terminal_mode_swallowed"`
-	GuestClashes  []GuestClash       `json:"guest_clashes"`
-	Ambiguous     []AmbiguousBinding `json:"ambiguous_bindings"`
+	LeaderClashes []LeaderClash `json:"leader_clashes"`
+	// Reserved are the bindings on keys the system takes before tuios.
+	Reserved []ReservedBinding `json:"os_reserved,omitempty"`
+	// GUISteals are the [keybindings.gui] keys the program in the pane
+	// loses.
+	GUISteals    []GUISteal         `json:"gui_steals,omitempty"`
+	Swallowed    []Swallow          `json:"terminal_mode_swallowed"`
+	GuestClashes []GuestClash       `json:"guest_clashes"`
+	Ambiguous    []AmbiguousBinding `json:"ambiguous_bindings"`
 	// Yielded are new default bindings tuios left off because the key was
 	// already bound to another action in the same table.
 	Yielded []YieldedDefault `json:"yielded_defaults,omitempty"`
@@ -417,6 +422,8 @@ func (r *KeybindRegistry) Report(facts PaneFacts) KeybindReport {
 		Bindings:      r.Bindings(),
 		Collisions:    r.Collisions(),
 		LeaderClashes: r.LeaderClashes(),
+		Reserved:      r.Reserved(),
+		GUISteals:     r.GUISteals(),
 		Swallowed:     r.TerminalModeSwallowed(),
 		GuestClashes:  r.GuestClashes(facts.Command),
 		LeaderReadAs:  readAs(leader),
@@ -480,6 +487,12 @@ func (rep KeybindReport) Summary() string {
 	}
 	if n := len(rep.LeaderClashes); n > 0 {
 		parts = append(parts, plural.CountAs(n, "key that is also the leader", "keys that are also the leader"))
+	}
+	if n := len(rep.Reserved); n > 0 {
+		parts = append(parts, plural.CountAs(n, "key the system keeps", "keys the system keeps"))
+	}
+	if n := len(rep.GUISteals); n > 0 {
+		parts = append(parts, plural.CountAs(n, "GUI key the pane loses", "GUI keys the pane loses"))
 	}
 	if n := len(rep.GuestClashes); n > 0 {
 		parts = append(parts, plural.CountAs(n, "key a guest wants", "keys a guest wants"))
