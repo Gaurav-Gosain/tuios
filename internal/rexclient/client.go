@@ -82,7 +82,7 @@ type envelope struct {
 }
 
 func hello(revision int) string {
-	return `{"type":"hello","api_revision":` + strconv.Itoa(revision) + `,"api_min_revision":19,"client":{"kind":"app","platform":"` +
+	return `{"type":"hello","api_revision":` + strconv.Itoa(revision) + `,"api_min_revision":19,"client":{"kind":"other","platform":"` +
 		runtime.GOOS + `","name":"tuios","label":"tuios"}}`
 }
 
