@@ -16,6 +16,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/fileops"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
@@ -444,13 +445,13 @@ func (m *OS) openEditorOn(host, p string, line int) tea.Cmd {
 	if host == "" {
 		return m.openInEditor(p, line)
 	}
-	argv, err := editorArgv(m.Settings.SidebarEditor)
+	argv, err := fileops.EditorArgv(m.Settings.SidebarEditor)
 	if err != nil {
 		m.LogError("Could not read the editor command: %v", err)
 		m.ShowNotification(editorCommandNote, "warning", m.Settings.NotificationDuration)
 		return nil
 	}
-	command := editorFileCommand(argv, p, line)
+	command := fileops.EditorCommand(argv, p, line)
 	if host == m.AttachedHost {
 		m.AddWindow(path.Base(p), command...)
 		m.ShowNotification("Opened the file in a new pane on "+sanitizeLinkText(host)+".", "success", m.Settings.NotificationDuration)
