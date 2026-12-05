@@ -38,7 +38,7 @@ func fileKeyRaw(cfg *UserConfig, path string) (reflect.Value, bool) {
 		return reflect.Value{}, false
 	}
 	v := reflect.ValueOf(cfg).Elem()
-	for seg := range strings.SplitSeq(path, ".") {
+	for _, seg := range SplitFileKey(path) {
 		v = derefValue(v)
 		if !v.IsValid() {
 			return reflect.Value{}, false
@@ -158,7 +158,7 @@ func editableEntries(path string) error {
 		_, err := editableFileKey(path)
 		return err
 	}
-	parts := strings.Split(path+".NAME", ".")
+	parts := append(SplitFileKey(path), "NAME")
 	for _, k := range fileKeys {
 		kp := strings.Split(k.Path, ".")
 		if len(kp) < len(parts) || !slices.EqualFunc(kp[:len(parts)], parts, func(a, b string) bool { return a == "NAME" || a == b }) {
@@ -224,8 +224,8 @@ func AddFileKeyEntry(cfg *UserConfig, path, name string) error {
 		switch v.Kind() {
 		case reflect.Map:
 			name = strings.TrimSpace(name)
-			if name == "" || strings.ContainsAny(name, ".\"\n") {
-				return errfmt.Errorf("type a name with no dot, quote or line break")
+			if name == "" || strings.ContainsAny(name, "\"\n") {
+				return errfmt.Errorf("type a name with no quote or line break")
 			}
 			if v.IsNil() {
 				v.Set(reflect.MakeMap(v.Type()))
@@ -247,10 +247,11 @@ func AddFileKeyEntry(cfg *UserConfig, path, name string) error {
 // RemoveFileKeyEntry removes the table at path: a name of a table of tables,
 // or an entry of a list of tables.
 func RemoveFileKeyEntry(cfg *UserConfig, path string) error {
-	parent, last, ok := strings.CutLast(path, ".")
-	if !ok {
+	segs := SplitFileKey(path)
+	if len(segs) < 2 {
 		return errfmt.Errorf("%s names no entry", path)
 	}
+	parent, last := JoinFileKey(segs[:len(segs)-1]...), segs[len(segs)-1]
 	if err := editableEntries(parent); err != nil {
 		return err
 	}
@@ -275,7 +276,69 @@ func editFileKey(cfg *UserConfig, path string, fn func(reflect.Value) error) err
 	if cfg == nil {
 		return errfmt.Errorf("cannot set %s: no configuration is loaded", path)
 	}
-	return editAt(reflect.ValueOf(cfg).Elem(), strings.Split(path, "."), path, fn)
+	return editAt(reflect.ValueOf(cfg).Elem(), SplitFileKey(path), path, fn)
+}
+
+// ResetFileKey puts the scalar at path back to its default: the value
+// DefaultConfig gives it, or no value at all, so that the default in the code
+// applies. A pointer goes back to nil, so the key leaves config.toml.
+func ResetFileKey(cfg *UserConfig, path string) error {
+	if _, err := editableFileKey(path); err != nil {
+		return err
+	}
+	if cfg == nil {
+		return errfmt.Errorf("cannot reset %s: no configuration is loaded", path)
+	}
+	segs := SplitFileKey(path)
+	def, hasDef := fileKeyRaw(DefaultConfig(), path)
+	return editAt(reflect.ValueOf(cfg).Elem(), segs[:len(segs)-1], path, func(parent reflect.Value) error {
+		if parent.Kind() != reflect.Struct {
+			return errfmt.Errorf("%s: no key %s", path, segs[len(segs)-1])
+		}
+		f, ok := fieldByTOMLNameDeep(parent, segs[len(segs)-1])
+		if !ok || !f.CanSet() {
+			return errfmt.Errorf("%s: no key %s", path, segs[len(segs)-1])
+		}
+		if hasDef && def.Type() == f.Type() {
+			f.Set(def)
+		} else {
+			f.SetZero()
+		}
+		return nil
+	})
+}
+
+// SplitFileKey splits a key path at its dots. A segment in double quotes
+// keeps its dots, as the name in hosts."box.example.com".addr does.
+func SplitFileKey(path string) []string {
+	var segs []string
+	for path != "" {
+		if path[0] == '"' {
+			if q, err := strconv.QuotedPrefix(path); err == nil {
+				name, _ := strconv.Unquote(q)
+				segs = append(segs, name)
+				path = strings.TrimPrefix(path[len(q):], ".")
+				continue
+			}
+		}
+		seg, rest, _ := strings.Cut(path, ".")
+		segs = append(segs, seg)
+		path = rest
+	}
+	return segs
+}
+
+// JoinFileKey joins segments into a key path, and quotes a segment that holds
+// a dot or a quote, so that SplitFileKey gives the same segments back.
+func JoinFileKey(segs ...string) string {
+	quoted := make([]string, len(segs))
+	for i, s := range segs {
+		if strings.ContainsAny(s, ".\"") {
+			s = strconv.Quote(s)
+		}
+		quoted[i] = s
+	}
+	return strings.Join(quoted, ".")
 }
 
 func editAt(v reflect.Value, segs []string, path string, fn func(reflect.Value) error) error {
