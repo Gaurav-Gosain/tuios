@@ -21786,4 +21786,16 @@ Run on 2026-12-05 on macOS (arm64), real backend, over main at 6e8a72383.
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestHeadlessSessionActions$' .
+## TestGUIMenuIDTakesItsAction
+
+A guios menu id such as `pane.split.right` in `[keybindings.gui]` puts its key on the action the id runs. The window-mode table takes the id too.
+
+Run on 2026-12-05 on Linux (amd64), real backend, over 8ac891f5a.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The id is not an action name | `CanonicalAction` drops the `GUIMenuIDs` case | "split_vertical in the gui table shows [ctrl+shift+d], want [ctrl+alt+v]" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestGUIMenuIDTakesItsAction$' .
 ```

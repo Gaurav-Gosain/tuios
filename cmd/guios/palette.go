@@ -12,7 +12,6 @@ import (
 	"github.com/Gaurav-Gosain/mygo/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/guios/actions"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/pkg/fuzzy"
@@ -191,7 +190,7 @@ func (a *App) paletteItems() []paletteItem {
 			it := paletteItem{session: s, title: a.railName(s), detail: detail + paletteMark(a.railMark(s)),
 				run: func() { delete(a.prefs.Collapsed, s.Project); a.selectSession(id) }}
 			if i := slices.Index(order, id); i >= 0 && i < 9 {
-				it.keys[0] = actions.Glyphs("CmdOrCtrl+" + itoa(i+1))
+				it.keys[0] = glyphs("CmdOrCtrl+" + itoa(i+1))
 			}
 			items = append(items, it)
 		}
@@ -307,8 +306,8 @@ func (a *App) commandItems() []paletteItem {
 		}
 	}
 	first := len(cmds)
-	for _, act := range actions.All {
-		id := act.ID
+	for _, act := range menuActions {
+		id := act.id
 		if id == "palette.open" || id == "pane.restart" {
 			continue
 		}
@@ -318,8 +317,8 @@ func (a *App) commandItems() []paletteItem {
 		}
 		ta := tuiosOf[id]
 		cmds = append(cmds, paletteItem{title: title, danger: paletteDanger[id],
-			keys:  [2]string{actions.Glyphs(actions.Keys(act, a.set.Shortcuts)), a.prefixKeys(ta)},
-			words: act.Title + " " + actionWords[id] + " " + ta + " " + config.ActionDescriptions[ta],
+			keys:  [2]string{glyphs(a.actionKeys(act.id)), a.prefixKeys(ta)},
+			words: guiAction(id) + " " + actionWords[id] + " " + ta + " " + config.ActionDescriptions[ta],
 			run:   func() { a.run(id, nil) }})
 	}
 	s := a.session(a.selected)

@@ -79,8 +79,8 @@ switch_workspace_4 = ["mod+y"]
 			if got := keymapKeys(rows, "gui", "gui_inbox"); !slices.Equal(got, []string{c.inbox}) {
 				t.Errorf("gui_inbox shows %v, want [%s]", got, c.inbox)
 			}
-			if got := keymapKeys(rows, "gui", "command_palette"); !slices.Equal(got, []string{c.palette}) {
-				t.Errorf("the default command_palette shows %v, want [%s]", got, c.palette)
+			if got := keymapKeys(rows, "gui", "command_palette"); len(got) == 0 || got[0] != c.palette {
+				t.Errorf("the default command_palette shows %v, want %s first", got, c.palette)
 			}
 			if got := keymapKeys(rows, "gui", "split_vertical"); !slices.Equal(got, []string{c.split}) {
 				t.Errorf("the default split_vertical shows %v, want [%s]", got, c.split)

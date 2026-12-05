@@ -1,7 +1,6 @@
 package main
 
 import (
-	"runtime"
 	"strings"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
@@ -16,15 +15,12 @@ type keyChord struct {
 	key  ui.Key
 }
 
-func paletteChords(keys []string, gui bool) []keyChord {
+func paletteChords(keys []string) []keyChord {
 	var out []keyChord
 	for _, k := range keys {
-		mods, key, ok := leaderChord(normKey(k))
+		mods, key, ok := leaderChord(normKey(config.ResolveMod(k)))
 		if !ok || mods == 0 {
 			continue
-		}
-		if gui && runtime.GOOS == "darwin" && mods&(ui.Ctrl|ui.Shift) == ui.Ctrl|ui.Shift {
-			mods = mods&^(ui.Ctrl|ui.Shift) | ui.Super
 		}
 		out = append(out, keyChord{mods, key})
 	}
@@ -37,9 +33,6 @@ func (a *App) paletteShortcuts(c *ui.Context) {
 		for _, k := range a.tk.palette {
 			open = c.Shortcut(k.mods, k.key) || open
 		}
-	}
-	if runtime.GOOS == "darwin" {
-		open = c.Shortcut(ui.Super|ui.Shift, ui.KeyP) || open
 	}
 	if open {
 		a.openPalette()

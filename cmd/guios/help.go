@@ -7,7 +7,6 @@ import (
 	"github.com/Gaurav-Gosain/mygo/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/guios/actions"
 	"github.com/Gaurav-Gosain/tuios/pkg/fuzzy"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
@@ -68,16 +67,16 @@ func (a *App) helpRows() []helpRow {
 	for _, ch := range ckChords {
 		rows = append(rows, helpRow{ag, chordName(ch.id), chordWords(ch.id)})
 	}
-	for _, act := range actions.All {
-		k := a.keys(act.ID)
+	for _, act := range menuActions {
+		k := a.keys(act.id)
 		if k == "" {
 			continue
 		}
-		what := strings.TrimSuffix(actionTitle(act.ID), "…")
-		if act.ID == "pane.close" {
+		what := strings.TrimSuffix(actionTitle(act.id), "…")
+		if act.id == "pane.close" {
 			what = locales.PaneClose()
 		}
-		rows = append(rows, helpRow{"guios · " + menuTitle(act.Menu), k, what})
+		rows = append(rows, helpRow{"guios · " + menuTitle(act.menu), k, what})
 	}
 	for i := 0; i+1 < len(rows); i++ {
 		if rows[i].what == locales.ActionSplitDown() && rows[i+1].what == locales.ActionSplitRight() && rows[i].group == rows[i+1].group {
