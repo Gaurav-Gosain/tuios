@@ -1104,7 +1104,11 @@ type OS struct {
 	settingsEdit     textedit.Line
 	settingsSearch   settingsSearchState
 	settingsUndo     []settingsUndoEntry
+	settingsPages    []settingsPage
 	wheelMoving      bool
+
+	configApplyPending bool
+	configApplyTold    bool
 
 	// Keybind manager overlay state. ShowKeybindManager and KeybindTab are
 	// exported because the renderer and the input handler live in other

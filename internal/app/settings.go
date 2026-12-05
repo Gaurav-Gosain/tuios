@@ -375,15 +375,19 @@ func (m *OS) settingsCategories() []settingsCategory {
 	if m.agentsOn() {
 		sidebar.Items = slices.Insert(sidebar.Items, 4, m.resolveRows([]settingsRow{custom("", m.agentRowItem())})...)
 	}
+	var folded []settingsRow
+	agentSidebarRows := []settingsRow{
+		opt("appearance.sidebar.agent_rest_fold"),
+		opt("appearance.sidebar.subagent_rows"),
+		opt("appearance.sidebar.subagent_collapse"),
+		opt("appearance.sidebar.subagent_fields"),
+		opt("appearance.sidebar.subagent_max_rows"),
+		opt("appearance.sidebar.subagent_hide_finished"),
+	}
 	if m.agentsSeen() {
-		sidebar.Items = append(sidebar.Items, m.resolveRows([]settingsRow{
-			opt("appearance.sidebar.agent_rest_fold"),
-			opt("appearance.sidebar.subagent_rows"),
-			opt("appearance.sidebar.subagent_collapse"),
-			opt("appearance.sidebar.subagent_fields"),
-			opt("appearance.sidebar.subagent_max_rows"),
-			opt("appearance.sidebar.subagent_hide_finished"),
-		})...)
+		sidebar.Items = append(sidebar.Items, m.resolveRows(agentSidebarRows)...)
+	} else {
+		folded = append(folded, agentSidebarRows...)
 	}
 	left, right := m.sidebarSessionConfig(sidebarLeft), m.sidebarSessionConfig(sidebarRight)
 	if left != nil && right != nil && left.Session != "" && right.Session != "" {
@@ -544,6 +548,8 @@ func (m *OS) settingsCategories() []settingsCategory {
 	if m.agentsOn() && m.agentAlertsOpen() {
 		alertRows = append(alertRows, agentAlertRows...)
 		alertRows = append(alertRows, m.mailAlertRows()...)
+	} else {
+		folded = append(append(folded, agentAlertRows...), m.mailAlertRows()...)
 	}
 	notifications := settingsCategory{
 		Name:  "Alerts",
@@ -635,21 +641,24 @@ func (m *OS) settingsCategories() []settingsCategory {
 		}),
 	}
 
+	daemonAgentRows := []settingsRow{
+		opt("daemon.agent_autodetect"),
+		opt("daemon.agent_detect_seconds"),
+		opt("daemon.agent_stall_seconds"),
+		opt("daemon.subagent_fade_seconds"),
+		opt("daemon.dispatch_ready_seconds"),
+		opt("daemon.resume_agents"),
+		opt("daemon.resume_programs"),
+		opt("tasks.auto_stage"),
+		opt("tasks.machine_cap"),
+		opt("tasks.attachment_max_mib"),
+		opt("tasks.attachments_per_card"),
+		opt("tasks.attachment_session_mib"),
+	}
 	if m.agentsOn() {
-		daemon.Items = append(daemon.Items[:2:2], append(m.resolveRows([]settingsRow{
-			opt("daemon.agent_autodetect"),
-			opt("daemon.agent_detect_seconds"),
-			opt("daemon.agent_stall_seconds"),
-			opt("daemon.subagent_fade_seconds"),
-			opt("daemon.dispatch_ready_seconds"),
-			opt("daemon.resume_agents"),
-			opt("daemon.resume_programs"),
-			opt("tasks.auto_stage"),
-			opt("tasks.machine_cap"),
-			opt("tasks.attachment_max_mib"),
-			opt("tasks.attachments_per_card"),
-			opt("tasks.attachment_session_mib"),
-		}), daemon.Items[2:]...)...)
+		daemon.Items = append(daemon.Items[:2:2], append(m.resolveRows(daemonAgentRows), daemon.Items[2:]...)...)
+	} else {
+		folded = append(folded, daemonAgentRows...)
 	}
 	if m.DaemonRestartAvailable() {
 		daemon.Items = append([]settingItem{m.restartDaemonItem()}, daemon.Items...)
@@ -705,7 +714,8 @@ func (m *OS) settingsCategories() []settingsCategory {
 		m.agentsPage.tab = len(cats)
 		cats = append(cats, m.agentsCategory())
 	}
-	return append(cats, tape)
+	cats = m.placeGeneratedRows(append(cats, tape), folded)
+	return m.withSettingsPage(cats)
 }
 
 func (m *OS) themeItem() settingItem {
@@ -1008,6 +1018,7 @@ func (m *OS) OpenSettings() {
 // row gives way to it.
 func (m *OS) OpenSettingsAt(category string) {
 	m.OpenSettings()
+	m.clearSettingsPages()
 	for i, c := range m.settingsCategories() {
 		if c.Name == category {
 			m.settingsSearch = settingsSearchState{}
@@ -1023,6 +1034,7 @@ func (m *OS) OpenSettingsAt(category string) {
 // command palette result for a setting goes.
 func (m *OS) OpenSettingsAtRow(category, row int) {
 	m.OpenSettings()
+	m.clearSettingsPages()
 	m.settingsSearch = settingsSearchState{}
 	m.SettingsCategory = category
 	m.settingsList.Cursor = row
@@ -1035,6 +1047,7 @@ func (m *OS) SettingsSetCategory(i int) {
 	if i < 0 || i >= len(m.settingsCategories()) || i == m.SettingsCategory {
 		return
 	}
+	m.clearSettingsPages()
 	m.SettingsCategory = i
 	m.settingsList.Cursor = 0
 	m.settingsList.Scroll = 0
@@ -1042,6 +1055,7 @@ func (m *OS) SettingsSetCategory(i int) {
 
 // CloseSettings hides the settings overlay.
 func (m *OS) CloseSettings() {
+	m.clearSettingsPages()
 	m.ShowSettings = false
 	m.SettingsEditing = false
 	m.settingsEdit.Set("")
@@ -1100,6 +1114,7 @@ func (m *OS) settingsStepCategory(delta int) {
 	if next == m.SettingsCategory {
 		return
 	}
+	m.clearSettingsPages()
 	m.SettingsCategory = next
 	m.settingsList.Cursor = 0
 	m.settingsList.Scroll = 0

@@ -512,7 +512,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 
 ## Keys set in the file only
 
-These keys are read from `config.toml` only. `tuios set-config` and the settings page cannot change them.
+These keys are read from `config.toml`. `tuios set-config` cannot change them. The settings page changes them on a client that owns the file.
 NAME stands for a name that you choose, such as the name of a host.
 The description of a table names its keys.
 
