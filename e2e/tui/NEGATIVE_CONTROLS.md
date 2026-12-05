@@ -22552,3 +22552,8 @@ TestSettingsAgentTokens (e2e/tui/settings_agent_tokens_test.go).
 
 A revoke clears the secret too, for any token. No case holds that alone, because the page is always left before a revoke.
 
+## Mail wake across a live upgrade
+
+| Wiring | Cut | Tests that fail | Verdict |
+| --- | --- | --- | --- |
+| The new image re-arms the wakes | `adopt`: the `restoreMailWakes` call cut | `TestMailWakeSurvivesALiveUpgrade` (the agent is not told about its mail) | **caught** |
