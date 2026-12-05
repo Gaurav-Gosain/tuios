@@ -10,6 +10,8 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo/ui"
 
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/roles"
@@ -75,8 +77,8 @@ func ckSourceShown(src string) bool {
 func (a *App) ckTabFor(r ckRow) string {
 	ck := &a.ck
 	it := r.item
-	if it != nil && needItemKind(it) {
-		if it.Kind == session.AttentionMail {
+	if it != nil && appui.NeedsItem(it) {
+		if it.Kind == daemonclient.AttentionMail {
 			a.ckSendAs(ck.rowAgent(r), true)
 			return tabMail
 		}
@@ -95,7 +97,7 @@ func (a *App) ckTabFor(r ckRow) string {
 	return tabThread
 }
 
-func (a *App) ckStatePill(pal *palette, ag client.Agent, it *session.AttentionItem) (string, ui.Color) {
+func (a *App) ckStatePill(pal *palette, ag client.Agent, it *daemonclient.AttentionItem) (string, ui.Color) {
 	st, unread := a.ckShownStatus(ag, it)
 	switch {
 	case st == proto.Waiting:
@@ -295,19 +297,19 @@ func (a *App) ckTab(c *ui.Context, pal *palette, t string, ag client.Agent) {
 	}
 }
 
-func ckHeld(it session.AttentionItem) bool {
-	return (it.Kind == session.AttentionApproval || it.Kind == session.AttentionPlan) && it.RequestID != ""
+func ckHeld(it daemonclient.AttentionItem) bool {
+	return (it.Kind == daemonclient.AttentionApproval || it.Kind == daemonclient.AttentionPlan) && it.RequestID != ""
 }
 
-func ckAnswerable(it session.AttentionItem) bool {
+func ckAnswerable(it daemonclient.AttentionItem) bool {
 	switch it.Kind {
-	case session.AttentionApproval, session.AttentionPlan, session.AttentionQuestion:
+	case daemonclient.AttentionApproval, daemonclient.AttentionPlan, daemonclient.AttentionQuestion:
 		return it.Host == ""
 	}
 	return false
 }
 
-func ckShownKey(it session.AttentionItem) string {
+func ckShownKey(it daemonclient.AttentionItem) string {
 	return strings.Join([]string{it.ID, it.RequestID, it.Summary, strings.Join(it.Options, ","),
 		strings.Join(it.AlwaysScope, "\n"), it.Kind, strings.Join(it.Risk, ","), it.PlanSHA, strconv.FormatBool(it.HeldEdit)}, "\x00")
 }
@@ -321,7 +323,7 @@ type ckPeek struct {
 	at               time.Time
 }
 
-func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it session.AttentionItem) {
+func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daemonclient.AttentionItem) {
 	ck := &a.ck
 	now := c.Now()
 	key := ckShownKey(it)
@@ -339,7 +341,7 @@ func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it sess
 	if !held {
 		a.ckFetchPeek(ag, it)
 	}
-	question := !held && (it.Kind == session.AttentionQuestion || it.Kind == session.AttentionAsk)
+	question := !held && (it.Kind == daemonclient.AttentionQuestion || it.Kind == daemonclient.AttentionAsk)
 	pk := ck.peek
 	risky := len(it.Risk) > 0 || pk != nil && len(pk.risk) > 0
 	card := ui.Column(c.Key("approval")).Shrink(0).Margin(0, a.ckSide(24), 10, a.ckSide(24)).Padding(14, 16).Gap(10).Radius(rCard).
@@ -369,7 +371,7 @@ func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it sess
 				ui.Text(c, tool).FontSize(fsBody).FontWeight(wSemibold).TextColor(pal.text).SingleLine().Shrink(0)
 				ui.Text(c, "·").FontSize(fsSmall).TextColor(pal.textFaint).Shrink(0)
 				oneLine(c, locales.CockpitWaits(ag.Name, ago(it.Since/int64(time.Millisecond), now)), fsSmall, 0).TextColor(pal.textMuted).Shrink(2)
-			} else if it.Kind == session.AttentionApproval || it.Kind == session.AttentionPlan {
+			} else if it.Kind == daemonclient.AttentionApproval || it.Kind == daemonclient.AttentionPlan {
 				oneLine(c, locales.CockpitWaits(ag.Name, ago(it.Since/int64(time.Millisecond), now)), fsBody, wSemibold).TextColor(pal.text)
 			} else {
 				oneLine(c, verb+"?", fsBody, wSemibold).TextColor(pal.text)
@@ -508,7 +510,7 @@ func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it sess
 	})
 }
 
-func (a *App) ckOptions(it session.AttentionItem, pk *ckPeek) []string {
+func (a *App) ckOptions(it daemonclient.AttentionItem, pk *ckPeek) []string {
 	if ckHeld(it) {
 		var out []string
 		_, editShown := a.ckEditAllowSHA(it)
@@ -569,7 +571,7 @@ func (a *App) ckDecisionKey(d string) string {
 	return ""
 }
 
-func (a *App) ckFetchPeek(ag client.Agent, it session.AttentionItem) {
+func (a *App) ckFetchPeek(ag client.Agent, it daemonclient.AttentionItem) {
 	ck := &a.ck
 	cl := a.cockpitClient()
 	if cl == nil || ck.peek != nil && ck.peek.window == ag.Window && (ck.peek.loading || ck.peek.at.After(time.Unix(0, it.Since))) {
@@ -665,7 +667,7 @@ func (a *App) ckOpenReason() {
 	a.ck.reasonFor, a.ck.reason = r.item.ID, ""
 }
 
-func (a *App) ckSend(it session.AttentionItem, ag client.Agent, decision, message string) {
+func (a *App) ckSend(it daemonclient.AttentionItem, ag client.Agent, decision, message string) {
 	cl := a.cockpitClient()
 	if cl == nil {
 		return
@@ -682,7 +684,7 @@ func (a *App) ckSend(it session.AttentionItem, ag client.Agent, decision, messag
 		if allow && len(it.Risk) > 0 {
 			p["risk_ack"] = it.Risk
 		}
-		if allow && it.Kind == session.AttentionPlan && it.PlanSHA != "" {
+		if allow && it.Kind == daemonclient.AttentionPlan && it.PlanSHA != "" {
 			p["plan_sha"] = it.PlanSHA
 		}
 		if allow && ckIsEdit(it) {
@@ -781,7 +783,7 @@ func (a *App) ckCanReject() bool {
 	if ckHeld(it) {
 		return slices.Contains(it.Options, "deny")
 	}
-	if it.Kind != session.AttentionApproval && it.Kind != session.AttentionPlan {
+	if it.Kind != daemonclient.AttentionApproval && it.Kind != daemonclient.AttentionPlan {
 		return false
 	}
 	pk := a.ck.peek
@@ -888,7 +890,7 @@ func ghostButton(c *ui.Context, key, label string, pal *palette) bool {
 	return b.Clicked()
 }
 
-func (a *App) ckCardOpensPane(it session.AttentionItem) bool {
+func (a *App) ckCardOpensPane(it daemonclient.AttentionItem) bool {
 	if !ckAnswerable(it) || ckIsQuestion(it) {
 		return false
 	}
@@ -896,15 +898,15 @@ func (a *App) ckCardOpensPane(it session.AttentionItem) bool {
 	return len(a.ckOptions(it, pk)) == 0 && (pk == nil || !pk.loading)
 }
 
-func (a *App) ckCardAllows(it session.AttentionItem) bool {
+func (a *App) ckCardAllows(it daemonclient.AttentionItem) bool {
 	return ckAnswerable(it) && !ckIsQuestion(it) && slices.Contains(a.ckOptions(it, a.ck.peek), "once")
 }
 
-func ckPromptKey(it session.AttentionItem) string {
+func ckPromptKey(it daemonclient.AttentionItem) string {
 	return it.Session + "\x00" + it.Window + "\x00" + it.Summary
 }
 
-func (a *App) ckNoteHeld(it session.AttentionItem) {
+func (a *App) ckNoteHeld(it daemonclient.AttentionItem) {
 	if !ckHeld(it) {
 		return
 	}
@@ -914,6 +916,6 @@ func (a *App) ckNoteHeld(it session.AttentionItem) {
 	a.ck.wasHeld[ckPromptKey(it)] = true
 }
 
-func (a *App) ckHoldEnded(it session.AttentionItem) bool {
+func (a *App) ckHoldEnded(it daemonclient.AttentionItem) bool {
 	return !ckHeld(it) && a.ck.wasHeld[ckPromptKey(it)]
 }

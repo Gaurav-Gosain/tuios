@@ -38,8 +38,8 @@ func (a *App) sessionAgents(s *proto.Session, needs []ckNeed) []sbAgent {
 	}
 	byAgent := map[int]*ckNeed{}
 	for k := range needs {
-		if needs[k].agent >= 0 {
-			byAgent[needs[k].agent] = &needs[k]
+		if needs[k].Agent >= 0 {
+			byAgent[needs[k].Agent] = &needs[k]
 		}
 	}
 	var out []sbAgent
@@ -58,7 +58,7 @@ func (a *App) sessionAgents(s *proto.Session, needs []ckNeed) []sbAgent {
 func (a *App) agentRow(c *ui.Context, pal *palette, ag client.Agent, need *ckNeed) {
 	it := a.ckItemOf(ag)
 	if need != nil {
-		it = need.item
+		it = need.Item
 	}
 	row := ui.Row(c.Key("ag-"+ag.Window)).Height(sbAgentH).Padding(0, 10, 0, rowInset+4).Gap(8).AlignItems(ui.Center).Radius(rRow).
 		Cursor(ui.CursorPointer).Label(ag.Name)

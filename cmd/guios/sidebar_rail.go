@@ -58,7 +58,7 @@ func (a *App) needsSection(c *ui.Context, pal *palette) {
 	}
 	shown := 0
 	for k := range a.sbNeeds {
-		if a.sbNeeds[k].agent >= 0 {
+		if a.sbNeeds[k].Agent >= 0 {
 			shown++
 		}
 	}
@@ -73,7 +73,7 @@ func (a *App) needsSection(c *ui.Context, pal *palette) {
 		n := 0
 		for k := range a.sbNeeds {
 			nd := &a.sbNeeds[k]
-			if nd.agent < 0 || nd.agent >= len(a.ck.agents) {
+			if nd.Agent < 0 || nd.Agent >= len(a.ck.agents) {
 				continue
 			}
 			if n == sbNeedsMax {
@@ -81,7 +81,7 @@ func (a *App) needsSection(c *ui.Context, pal *palette) {
 				break
 			}
 			n++
-			a.agentRow(c, pal, a.ck.agents[nd.agent], nd)
+			a.agentRow(c, pal, a.ck.agents[nd.Agent], nd)
 		}
 	})
 }

@@ -3,56 +3,24 @@ package client
 import (
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
-// HostReport is a linked machine as list-hosts reports it. Every field but
-// Host and Status may be empty: a link that never came up knows no version
-// and no load.
-type HostReport struct {
-	Host            string  `json:"host"`
-	Addr            string  `json:"addr"`
-	Status          string  `json:"status"`
-	Reason          string  `json:"reason"`
-	Detail          string  `json:"detail"`
-	ApprovalURL     string  `json:"approval_url"`
-	ApprovalRefused bool    `json:"approval_refused"`
-	DaemonVersion   string  `json:"daemon_version"`
-	Protocol        int     `json:"protocol"`
-	Instance        string  `json:"instance"`
-	Command         string  `json:"command"`
-	Sessions        int     `json:"sessions"`
-	LastOK          int64   `json:"last_ok"`
-	LastTry         int64   `json:"last_try"`
-	Drops           int     `json:"drops"`
-	DropReason      string  `json:"drop_reason"`
-	Cores           int     `json:"cores"`
-	Load1           float64 `json:"load1"`
-	MemPct          float64 `json:"mem_pct"`
-	AgentsWorking   int     `json:"agents_working"`
-	LoadOK          *bool   `json:"load_ok"`
-	LoadAt          int64   `json:"load_at"`
-	RTTMillis       int64   `json:"rtt_ms"`
-	Queued          int     `json:"queued"`
-	Events          string  `json:"events"`
-}
+// HostReport is a linked machine as list-hosts reports it.
+type HostReport = daemonclient.HostReport
 
 // Link states, as list-hosts says them.
 const (
-	HostUp           = "up"
-	HostConnecting   = "connecting"
-	HostReconnecting = "reconnecting"
-	HostUnreachable  = "unreachable"
-	HostNoDaemon     = "no_daemon"
-	HostNoTuios      = "no_tuios"
-	HostIncompatible = "incompatible"
-	HostSignIn       = "tailscale_check"
+	HostUp           = daemonclient.HostUp
+	HostConnecting   = daemonclient.HostConnecting
+	HostReconnecting = daemonclient.HostReconnecting
+	HostUnreachable  = daemonclient.HostUnreachable
+	HostNoDaemon     = daemonclient.HostNoDaemon
+	HostNoTuios      = daemonclient.HostNoTuios
+	HostIncompatible = daemonclient.HostIncompatible
+	HostSignIn       = daemonclient.HostSignIn
 )
-
-// LoadKnown reports whether the report carries the far machine's load.
-func (r HostReport) LoadKnown() bool {
-	return r.Cores > 0 && (r.LoadOK == nil || *r.LoadOK)
-}
 
 // Hosts lists the machines the daemon links, in its order, and this
 // machine's own load.

@@ -6,8 +6,8 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo/ui"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
-	"github.com/Gaurav-Gosain/tuios/internal/session"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
@@ -192,6 +192,6 @@ func (a *App) ckQuestionLine(c *ui.Context, pal *palette) {
 	keyHint(c, pal, "Esc", locales.CommonCancel())
 }
 
-func ckIsQuestion(it session.AttentionItem) bool {
-	return it.Kind == session.AttentionQuestion || it.Kind == session.AttentionAsk
+func ckIsQuestion(it daemonclient.AttentionItem) bool {
+	return it.Kind == daemonclient.AttentionQuestion || it.Kind == daemonclient.AttentionAsk
 }

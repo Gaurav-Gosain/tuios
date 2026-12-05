@@ -9,6 +9,7 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo/ui"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/integration"
@@ -340,20 +341,20 @@ func (a *App) ckMore(c *ui.Context, pal *palette, r ckRow) {
 	})
 }
 
-func ckLine2(ag client.Agent, it *session.AttentionItem) (verb, rest string) {
+func ckLine2(ag client.Agent, it *daemonclient.AttentionItem) (verb, rest string) {
 	if it != nil {
 		s := it.Summary
 		switch it.Kind {
-		case session.AttentionApproval, session.AttentionPlan:
+		case daemonclient.AttentionApproval, daemonclient.AttentionPlan:
 			if tool, target, ok := ckAsk(s); ok {
 				return locales.CockpitAllowTool(tool), ckShortTarget(tool, target, ag.Cwd)
 			}
 			return locales.CockpitKindApproval(), s
-		case session.AttentionQuestion, session.AttentionAsk:
+		case daemonclient.AttentionQuestion, daemonclient.AttentionAsk:
 			return locales.CockpitKindQuestion(), s
-		case session.AttentionMail:
+		case daemonclient.AttentionMail:
 			return locales.CockpitMail(), s
-		case session.AttentionErrored:
+		case daemonclient.AttentionErrored:
 			return locales.CockpitFailed(), s
 		}
 		return "", s
@@ -406,7 +407,7 @@ func ckShortTarget(tool, target, cwd string) string {
 	return proto.ShortDir(target)
 }
 
-func ckStopped(ag client.Agent, it *session.AttentionItem) bool {
+func ckStopped(ag client.Agent, it *daemonclient.AttentionItem) bool {
 	if it != nil || ag.Message == "" || ckSilent(ag) {
 		return false
 	}
