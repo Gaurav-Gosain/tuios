@@ -1,0 +1,343 @@
+package daemonclient
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"maps"
+	"sync"
+	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+)
+
+// Remote is an app's view of one machine's daemon over a Transport: its
+// calls, its events, its panes, and the person's answers. Calls share one
+// connection; each event watch and each pane stream has its own.
+type Remote struct {
+	t       Transport
+	version string
+
+	mu sync.Mutex
+	vc *VerbClient
+
+	hmu   sync.Mutex
+	human *VerbClient
+	nonce string
+}
+
+// NewRemote returns a Remote that opens its connections on t and announces
+// clientVersion in each hello. It opens nothing until the first call.
+func NewRemote(t Transport, clientVersion string) *Remote {
+	return &Remote{t: t, version: clientVersion}
+}
+
+// Transport returns the transport the Remote opens its connections on.
+func (r *Remote) Transport() Transport { return r.t }
+
+const remoteDialTimeout = 20 * time.Second
+
+func (r *Remote) dial(ctx context.Context, human bool) (*VerbClient, error) {
+	conn, err := r.t.Open(ctx, OpenOptions{Human: human})
+	if err != nil {
+		return nil, err
+	}
+	return NewConn(conn, r.version)
+}
+
+// Call runs one verb on the shared connection and decodes its result into
+// out, when out is not nil. A connection that broke is dropped, and the
+// call goes again on a new one only when the daemon never got it.
+func (r *Remote) Call(verb string, params, out any) error {
+	raw, err := r.callRaw(verb, params)
+	if err != nil || out == nil {
+		return err
+	}
+	return jsonx.Unmarshal(raw, out)
+}
+
+func (r *Remote) callRaw(verb string, params any) (json.RawMessage, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for attempt := 0; ; attempt++ {
+		if r.vc == nil {
+			ctx, cancel := context.WithTimeout(context.Background(), remoteDialTimeout)
+			vc, err := r.dial(ctx, false)
+			cancel()
+			if err != nil {
+				return nil, err
+			}
+			r.vc = vc
+		}
+		raw, err := r.vc.Call(verb, params)
+		if err == nil {
+			return raw, nil
+		}
+		if _, ok := errors.AsType[*VerbCallError](err); ok {
+			return nil, err
+		}
+		_ = r.vc.Close()
+		r.vc = nil
+		if attempt > 0 || !VerbNotSent(err) {
+			return nil, err
+		}
+	}
+}
+
+// CallHuman runs one verb as the person: on the Remote's human connection,
+// with the presence's human_nonce added to params. It is for the verbs that
+// answer for the person, such as respond and reply-approval.
+func (r *Remote) CallHuman(verb string, params map[string]any, out any) error {
+	r.hmu.Lock()
+	defer r.hmu.Unlock()
+	for attempt := 0; ; attempt++ {
+		if r.human == nil {
+			if err := r.attachPresenceLocked(); err != nil {
+				return err
+			}
+		}
+		p := make(map[string]any, len(params)+1)
+		maps.Copy(p, params)
+		p["human_nonce"] = r.nonce
+		raw, err := r.human.Call(verb, p)
+		if err == nil {
+			if out == nil {
+				return nil
+			}
+			return jsonx.Unmarshal(raw, out)
+		}
+		if _, ok := errors.AsType[*VerbCallError](err); ok {
+			return err
+		}
+		_ = r.human.Close()
+		r.human = nil
+		if attempt > 0 || !VerbNotSent(err) {
+			return err
+		}
+	}
+}
+
+// ErrNotPerson says the daemon did not take the connection as the person.
+var ErrNotPerson = errors.New("the computer did not take this device as the person")
+
+func (r *Remote) attachPresenceLocked() error {
+	if !r.t.Caps().Has(CapHuman) {
+		return ErrNotPerson
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), remoteDialTimeout)
+	vc, err := r.dial(ctx, true)
+	cancel()
+	if err != nil {
+		return err
+	}
+	raw, err := vc.Call("attach-presence", map[string]any{})
+	if err != nil {
+		_ = vc.Close()
+		return errfmt.Errorf("%w: %w", ErrNotPerson, err)
+	}
+	var pr struct {
+		Nonce string `json:"human_nonce"`
+	}
+	if err := jsonx.Unmarshal(raw, &pr); err != nil || pr.Nonce == "" {
+		_ = vc.Close()
+		return ErrNotPerson
+	}
+	r.human, r.nonce = vc, pr.Nonce
+	return nil
+}
+
+// Respond answers the prompt a pane is blocked on, as the person: action is
+// approve, deny or text (with value). promptID, when set, refuses a prompt
+// that changed since peek-prompt read it. It returns the agent's state after
+// the answer.
+func (r *Remote) Respond(sess, window, action, value, promptID string) (string, error) {
+	params := map[string]any{"session": sess, "window": window, "action": action}
+	if value != "" {
+		params["value"] = value
+	}
+	if promptID != "" {
+		params["prompt_id"] = promptID
+	}
+	var res struct {
+		State string `json:"state"`
+	}
+	err := r.CallHuman("respond", params, &res)
+	return res.State, err
+}
+
+// Event is one event of the daemon's stream, as much of it as an app reads.
+// Raw holds the whole line.
+type Event struct {
+	Seq       uint64         `json:"seq"`
+	Type      string         `json:"type"`
+	Session   string         `json:"session"`
+	Window    string         `json:"window"`
+	Title     string         `json:"title"`
+	Body      string         `json:"body"`
+	State     string         `json:"state"`
+	Action    string         `json:"action"`
+	Reason    string         `json:"reason"`
+	Host      string         `json:"host"`
+	Status    string         `json:"status"`
+	Time      int64          `json:"time"`
+	Attention *AttentionItem `json:"attention"`
+
+	Raw json.RawMessage `json:"-"`
+}
+
+// Watch status events. Watch calls fn with these Types besides the
+// daemon's own events.
+const (
+	// WatchUp: the subscription is open. Events from before it may be
+	// missing, so read the lists again.
+	WatchUp = "watch-up"
+	// WatchDown: the connection broke. State holds the error. Watch dials
+	// again.
+	WatchDown = "watch-down"
+)
+
+// Watch follows the daemon's events of the given types until ctx ends,
+// dialing again after a lost connection, with a wait that grows to 15 s.
+// It calls fn on its own goroutine.
+func (r *Remote) Watch(ctx context.Context, types []string, fn func(Event)) {
+	wait := time.Second
+	for ctx.Err() == nil {
+		up, err := r.watchOnce(ctx, types, fn)
+		if ctx.Err() != nil {
+			return
+		}
+		if up {
+			wait = time.Second
+		}
+		msg := "the connection closed"
+		if err != nil {
+			msg = err.Error()
+		}
+		fn(Event{Type: WatchDown, State: msg})
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		wait = min(wait*2, 15*time.Second)
+	}
+}
+
+func (r *Remote) watchOnce(ctx context.Context, types []string, fn func(Event)) (bool, error) {
+	dctx, cancel := context.WithTimeout(ctx, remoteDialTimeout)
+	vc, err := r.dial(dctx, false)
+	cancel()
+	if err != nil {
+		return false, err
+	}
+	defer vc.Close()
+	stop := context.AfterFunc(ctx, func() { _ = vc.Close() })
+	defer stop()
+	if _, err := vc.Call("subscribe", map[string]any{"types": types}); err != nil {
+		return false, err
+	}
+	fn(Event{Type: WatchUp})
+	for {
+		line, err := vc.ReadEventLine(0)
+		if err != nil {
+			return true, err
+		}
+		var ev Event
+		if jsonx.Unmarshal(line, &ev) != nil || ev.Type == "" || ev.Type == EventSubscribed {
+			continue
+		}
+		ev.Raw = append(json.RawMessage(nil), line...)
+		fn(ev)
+	}
+}
+
+// OpenPane opens a stream of one pane on a connection of the person's: its
+// screen as it is, then its output. params are stream-pane's.
+func (r *Remote) OpenPane(ctx context.Context, params map[string]any) (*PaneStream, PaneStreamReply, error) {
+	human := r.t.Caps().Has(CapHuman)
+	dctx, cancel := context.WithTimeout(ctx, remoteDialTimeout)
+	vc, err := r.dial(dctx, human)
+	cancel()
+	if err != nil {
+		return nil, PaneStreamReply{}, err
+	}
+	ps, reply, err := vc.OpenPaneStream(params)
+	if err != nil {
+		_ = vc.Close()
+	}
+	return ps, reply, err
+}
+
+// Close ends the Remote's connections and its transport.
+func (r *Remote) Close() error {
+	r.mu.Lock()
+	if r.vc != nil {
+		_ = r.vc.Close()
+		r.vc = nil
+	}
+	r.mu.Unlock()
+	r.hmu.Lock()
+	if r.human != nil {
+		_ = r.human.Close()
+		r.human = nil
+	}
+	r.hmu.Unlock()
+	return r.t.Close()
+}
+
+// SessionRow is one session as list-sessions gives it.
+type SessionRow struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Dir        string `json:"dir"`
+	LastActive int64  `json:"last_active"`
+}
+
+// AgentRow is one agent pane as list-agents gives it.
+type AgentRow struct {
+	Window   string `json:"window_id"`
+	Session  string `json:"session"`
+	Name     string `json:"name"`
+	Harness  string `json:"harness_id"`
+	State    string `json:"state"`
+	Message  string `json:"message"`
+	NeedsYou bool   `json:"needs_you"`
+	Unread   int    `json:"unread"`
+}
+
+// Sessions lists the daemon's sessions.
+func (r *Remote) Sessions() ([]SessionRow, error) {
+	var out struct {
+		Sessions []SessionRow `json:"sessions"`
+	}
+	err := r.Call("list-sessions", nil, &out)
+	return out.Sessions, err
+}
+
+// Windows lists the windows of one session.
+func (r *Remote) Windows(sess string) ([]WindowRow, error) {
+	var out struct {
+		Windows []WindowRow `json:"windows"`
+	}
+	err := r.Call("list-windows", map[string]any{"session": sess}, &out)
+	return out.Windows, err
+}
+
+// Agents lists the agent panes of every session.
+func (r *Remote) Agents() ([]AgentRow, error) {
+	var out struct {
+		Agents []AgentRow `json:"agents"`
+	}
+	err := r.Call("list-agents", map[string]any{"all": true}, &out)
+	return out.Agents, err
+}
+
+// Attention lists the open Inbox items.
+func (r *Remote) Attention() ([]AttentionItem, error) {
+	var out struct {
+		Items []AttentionItem `json:"items"`
+	}
+	err := r.Call("list-attention", nil, &out)
+	return out.Items, err
+}

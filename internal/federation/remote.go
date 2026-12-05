@@ -97,6 +97,11 @@ func (h Host) remoteCommand(announce bool, args ...string) string {
 	return ShellCommand(remoteProbeScript(announce), args...)
 }
 
+// LinkCommand is the command a link runs on h over ssh: the tuios proxy that
+// carries the link's frames. A client that dials ssh itself, without the
+// ssh binary, runs it as the command of its session.
+func (h Host) LinkCommand() string { return h.remoteCommand(true, "stdio-proxy") }
+
 // ShellCommand is the command string that runs script under sh on the far
 // side with args as its positional parameters: sh -c '<script>' sh <args>.
 // script must follow remoteProbeScript's rules (no single quote, backslash,

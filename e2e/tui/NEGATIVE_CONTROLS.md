@@ -21646,3 +21646,24 @@ Run on 2026-12-05 on macOS (arm64), real backend, over main at 6e8a72383.
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestDaemonMarkAndJoinWithATUIAttached$' .
 ```
+## The app transport checks the host key and opens the person's streams
+
+An app reaches a computer over SSH with its own key (internal/dial). It must
+refuse a computer whose host key is not the pinned one, from a pairing code
+or from the key file of the first connect. Its streams must reach the daemon
+as the person's, so attach-presence gives a nonce. `TestAppTransportOverSSH`
+(`app_transport_test.go`) runs the real `tuios stdio-proxy --as phone`
+behind an SSH server in the test. It lists, follows events, streams a pane
+and types into it, attaches the presence, and then opens two links pinned
+to another host key.
+
+Run on 2026-12-05 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `fixedHostKey` in `internal/dial/sshlink.go` accepts any key | `TestAppTransportOverSSH` | `a link pinned to another host key connected` | caught |
+| `SSHLink.Open` sends `Human: false` in the stream open | `TestAppTransportOverSSH` | `attach the person's presence: ... attach-presence is refused` | caught |
+
+The artifact is `app-transport.txt` under `TUIOS_E2E_FRAMES`. Repeat from
+`e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestAppTransportOverSSH$' -v .`.
