@@ -216,6 +216,7 @@ func (a *App) followTuiosTheme() {
 				if _, err := w.Next(context.Background()); err != nil {
 					return
 				}
+				a.update(a.loadKeys)
 				th, light := readTuiosFile()
 				tuiosSrc.mu.Lock()
 				moved := false

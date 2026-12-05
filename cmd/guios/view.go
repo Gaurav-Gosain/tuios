@@ -10,7 +10,6 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo/ui"
 
-	"github.com/Gaurav-Gosain/tuios/internal/guios/actions"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
@@ -643,11 +642,11 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 		}
 		whenText := ago(s.Since, c.Now())
 		if index <= 9 && a.cmdHeld(c) {
-			whenText = actions.Glyphs(fmt.Sprintf("CmdOrCtrl+%d", index))
+			whenText = glyphs(fmt.Sprintf("CmdOrCtrl+%d", index))
 		}
 		when := func() {
 			if index <= 9 && a.cmdHeld(c) {
-				ui.Text(c, actions.Glyphs(fmt.Sprintf("CmdOrCtrl+%d", index))).FontSize(fsSmall).TextColor(pal.textMuted).FontFeatures("tnum").SingleLine().Shrink(0)
+				ui.Text(c, glyphs(fmt.Sprintf("CmdOrCtrl+%d", index))).FontSize(fsSmall).TextColor(pal.textMuted).FontFeatures("tnum").SingleLine().Shrink(0)
 			} else {
 				ui.Text(c, ago(s.Since, c.Now())).FontSize(fsSmall).TextColor(pal.textFaint).FontFeatures("tnum").SingleLine().Shrink(0)
 			}

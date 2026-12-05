@@ -6,8 +6,6 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo/ui"
 
-	"github.com/Gaurav-Gosain/tuios/internal/guios/actions"
-
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
@@ -88,12 +86,12 @@ func settingsIndex() []searchEntry {
 	return entries
 }
 
-func searchEntries(shortcuts map[string]string) []searchEntry {
+func searchEntries(keysOf func(string) string) []searchEntry {
 	out := settingsIndex()
-	for _, act := range actions.All {
-		keys := actions.Keys(act, shortcuts)
-		out = append(out, searchEntry{"keyboard", strings.TrimSuffix(actionTitle(act.ID), "…"),
-			act.ID + " shortcut keybind " + act.Menu + " " + strings.ToLower(keys) + " " + actions.Glyphs(keys) + " " + actionWords[act.ID]})
+	for _, act := range menuActions {
+		keys := keysOf(act.id)
+		out = append(out, searchEntry{"keyboard", strings.TrimSuffix(actionTitle(act.id), "…"),
+			act.id + " " + guiAction(act.id) + " shortcut keybind " + act.menu + " " + strings.ToLower(keys) + " " + glyphs(keys) + " " + actionWords[act.id]})
 	}
 	return out
 }
@@ -164,7 +162,7 @@ func matches(text string, terms []string) bool {
 	return len(terms) > 0
 }
 
-func searchResults(query string, shortcuts map[string]string) map[string][]string {
+func searchResults(query string, keysOf func(string) string) map[string][]string {
 	terms := strings.Fields(strings.ToLower(query))
 	if len(terms) == 0 {
 		return nil
@@ -175,7 +173,7 @@ func searchResults(query string, shortcuts map[string]string) map[string][]strin
 			out[p.id] = []string{}
 		}
 	}
-	for _, e := range searchEntries(shortcuts) {
+	for _, e := range searchEntries(keysOf) {
 		if matches(e.label+" "+e.words, terms) {
 			out[e.page] = append(out[e.page], e.label)
 		}

@@ -45,12 +45,48 @@ var modifierSpellings = map[string]string{
 	"hyper": ModHyper,
 }
 
+// ModToken is the platform modifier a key may name: Command on macOS, Ctrl on
+// every other platform. "mod+shift+p" is cmd+shift+p on a Mac and
+// ctrl+shift+p elsewhere.
+const ModToken = "mod"
+
 // ParseModifier reads one spelling of a modifier, in any case, and returns
 // its name: ModCtrl, ModAlt, ModShift, ModSuper or ModHyper. ok is false for a
-// word that is not a modifier.
+// word that is not a modifier. ModToken resolves for the host platform.
 func ParseModifier(word string) (name string, ok bool) {
-	name, ok = modifierSpellings[strings.ToLower(strings.TrimSpace(word))]
+	word = strings.ToLower(strings.TrimSpace(word))
+	if word == ModToken {
+		if macOSHost {
+			return ModSuper, true
+		}
+		return ModCtrl, true
+	}
+	name, ok = modifierSpellings[word]
 	return name, ok
+}
+
+// ResolveMod spells key with ModToken replaced by the modifier it stands for
+// on the host: cmd on macOS, ctrl elsewhere. The rest of the key is kept as
+// written. A key without the token comes back unchanged.
+func ResolveMod(key string) string {
+	parts := strings.Split(key, "+")
+	if len(parts) < 2 {
+		return key
+	}
+	changed := false
+	for i, p := range parts[:len(parts)-1] {
+		if strings.EqualFold(strings.TrimSpace(p), ModToken) {
+			parts[i] = "ctrl"
+			if macOSHost {
+				parts[i] = "cmd"
+			}
+			changed = true
+		}
+	}
+	if !changed {
+		return key
+	}
+	return strings.Join(parts, "+")
 }
 
 // ModifierSpellings lists the spellings of the modifier name, sorted, for

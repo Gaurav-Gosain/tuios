@@ -81,7 +81,7 @@ func TestKeybindsListCoversEveryActionAndDefault(t *testing.T) {
 						if strings.TrimSpace(key) == "" {
 							continue
 						}
-						press := key
+						press := config.ResolveMod(key)
 						if scope.Chord != "" {
 							press = scope.Chord + " " + key
 						}

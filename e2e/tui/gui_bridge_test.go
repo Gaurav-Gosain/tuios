@@ -895,8 +895,12 @@ func TestGUIBridgeKeybinds(t *testing.T) {
 	if !has(kb, "prefix", "prefix_window", "ctrl+a t") {
 		t.Errorf("no prefix binding spelled with the user's leader (ctrl+a t)")
 	}
-	if !has(kb, "gui", "new_window", "ctrl+shift+t") || !has(kb, "gui", "gui_pane_picker", "ctrl+shift+space") {
+	if !has(kb, "gui", "new_session", "ctrl+shift+t") || !has(kb, "gui", "new_window", "ctrl+shift+n") ||
+		!has(kb, "gui", "gui_pane_picker", "ctrl+shift+space") {
 		t.Errorf("the gui scope's default chords are missing")
+	}
+	if !has(kb, "gui", "command_palette", "ctrl+shift+p") {
+		t.Errorf("the gui scope's mod+shift+p default does not reach the bridge as ctrl+shift+p")
 	}
 	if kb.GUIActions["gui_pane_picker"] == "" {
 		t.Errorf("gui_actions does not describe gui_pane_picker")
