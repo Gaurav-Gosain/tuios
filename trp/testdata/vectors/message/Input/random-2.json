@@ -3,11 +3,7 @@
   "name": "random-2",
   "message": "Input",
   "input": "random-2.bin",
-  "input_hex": "08ac0212011b",
-  "canonical_hex": "08ac0212011b",
-  "value": {
-    "data": "Gw==",
-    "seq": "300"
-  },
+  "input_hex": "",
+  "value": {},
   "note": "random field values, fields in number order"
 }

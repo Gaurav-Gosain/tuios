@@ -3,12 +3,12 @@
   "name": "random-2",
   "message": "Approval",
   "input": "random-2.bin",
-  "input_hex": "0a0a6c696e650a627265616b120836646364616664371a0161",
-  "canonical_hex": "0a0a6c696e650a627265616b120836646364616664371a0161",
+  "input_hex": "1201001a083664636461666437220100",
+  "canonical_hex": "1201001a083664636461666437220100",
   "value": {
-    "id": "line\nbreak",
-    "kind": "a",
-    "pane": "6dcdafd7"
+    "kind": "6dcdafd7",
+    "pane": "\u0000",
+    "question": "\u0000"
   },
   "note": "random field values, fields in number order"
 }

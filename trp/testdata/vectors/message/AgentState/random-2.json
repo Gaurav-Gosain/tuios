@@ -3,12 +3,13 @@
   "name": "random-2",
   "message": "AgentState",
   "input": "random-2.bin",
-  "input_hex": "220a6c696e650a627265616b2880013a0161",
-  "canonical_hex": "220a6c696e650a627265616b2880013a0161",
+  "input_hex": "0a016112016128013a083664636461666437",
+  "canonical_hex": "0a016112016128013a083664636461666437",
   "value": {
-    "session": "a",
-    "title": "line\nbreak",
-    "tokens": "128"
+    "pane": "a",
+    "session": "6dcdafd7",
+    "state": "a",
+    "tokens": "1"
   },
   "note": "random field values, fields in number order"
 }

@@ -3,11 +3,11 @@
   "name": "random-3",
   "message": "Style",
   "input": "random-3.bin",
-  "input_hex": "1880012a0e68c3a96c6c6f2c20e4b896e7958c",
-  "canonical_hex": "1880012a0e68c3a96c6c6f2c20e4b896e7958c",
+  "input_hex": "08ffffffff0f208080808008",
+  "canonical_hex": "08ffffffff0f208080808008",
   "value": {
-    "attrs": 128,
-    "link": "héllo, 世界"
+    "fg": 4294967295,
+    "underline_color": 2147483648
   },
   "note": "random field values, fields in number order"
 }

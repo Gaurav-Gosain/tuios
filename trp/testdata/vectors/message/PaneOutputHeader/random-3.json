@@ -3,7 +3,11 @@
   "name": "random-3",
   "message": "PaneOutputHeader",
   "input": "random-3.bin",
-  "input_hex": "",
-  "value": {},
+  "input_hex": "0a04776f726b1801",
+  "canonical_hex": "0a04776f726b1801",
+  "value": {
+    "gap": true,
+    "pane": "work"
+  },
   "note": "random field values, fields in number order"
 }

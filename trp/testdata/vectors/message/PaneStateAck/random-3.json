@@ -3,10 +3,11 @@
   "name": "random-3",
   "message": "PaneStateAck",
   "input": "random-3.bin",
-  "input_hex": "0a0a6c696e650a627265616b",
-  "canonical_hex": "0a0a6c696e650a627265616b",
+  "input_hex": "0a016110ffffffff0f",
+  "canonical_hex": "0a016110ffffffff0f",
   "value": {
-    "pane": "line\nbreak"
+    "pane": "a",
+    "seq": "4294967295"
   },
   "note": "random field values, fields in number order"
 }

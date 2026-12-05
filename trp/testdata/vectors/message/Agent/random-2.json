@@ -3,18 +3,13 @@
   "name": "random-2",
   "message": "Agent",
   "input": "random-2.bin",
-  "input_hex": "12200a04776f726b1a0836646364616664373a0e68c3a96c6c6f2c20e4b896e7958c1a161a0a6c696e650a627265616b320836646364616664372200",
-  "canonical_hex": "12200a04776f726b1a0836646364616664373a0e68c3a96c6c6f2c20e4b896e7958c1a161a0a6c696e650a627265616b320836646364616664372200",
+  "input_hex": "0a1d0a0e68c3a96c6c6f2c20e4b896e7958c220836646364616664372a0100",
+  "canonical_hex": "0a1d0a0e68c3a96c6c6f2c20e4b896e7958c220836646364616664372a0100",
   "value": {
-    "approval": {
-      "answer": "6dcdafd7",
-      "kind": "line\nbreak"
-    },
-    "mail": {},
-    "state": {
-      "harness": "6dcdafd7",
-      "pane": "work",
-      "session": "héllo, 世界"
+    "start": {
+      "harness": "héllo, 世界",
+      "name": "\u0000",
+      "session": "6dcdafd7"
     }
   },
   "note": "random field values, fields in number order"

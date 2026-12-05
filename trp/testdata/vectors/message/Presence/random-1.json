@@ -3,11 +3,15 @@
   "name": "random-1",
   "message": "Presence",
   "input": "random-1.bin",
-  "input_hex": "08808080800828ffffffff0f",
-  "canonical_hex": "08808080800828ffffffff0f",
+  "input_hex": "088080808080201201611a0836646364616664371a0e68c3a96c6c6f2c20e4b896e7958c",
+  "canonical_hex": "088080808080201201611a0836646364616664371a0e68c3a96c6c6f2c20e4b896e7958c",
   "value": {
-    "rows": 4294967295,
-    "seq": "2147483648"
+    "focused": "a",
+    "seq": "1099511627776",
+    "visible": [
+      "6dcdafd7",
+      "héllo, 世界"
+    ]
   },
   "note": "random field values, fields in number order"
 }

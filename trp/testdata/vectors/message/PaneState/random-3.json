@@ -3,26 +3,25 @@
   "name": "random-3",
   "message": "PaneState",
   "input": "random-3.bin",
-  "input_hex": "187f220808ffffffff0f18012a070801107f18ac022a1710800118808080800820012a0a6c696e650a627265616b38ac0252083664636461666437",
-  "canonical_hex": "187f220808ffffffff0f18012a070801107f18ac022a1710800118808080800820012a0a6c696e650a627265616b38ac0252083664636461666437",
+  "input_hex": "2a061080012080012a0210013208120610ffffffff0f52083664636461666437",
+  "canonical_hex": "2a061080012080012a0210013208120610ffffffff0f52083664636461666437",
   "value": {
-    "cols": 300,
-    "cursor": {
-      "hidden": true,
-      "x": 4294967295
-    },
-    "new_seq": "127",
+    "rows": [
+      {
+        "runs": [
+          {
+            "style": 4294967295
+          }
+        ]
+      }
+    ],
     "styles": [
       {
-        "attrs": 300,
-        "bg": 127,
-        "fg": 1
+        "bg": 128,
+        "underline_color": 128
       },
       {
-        "attrs": 2147483648,
-        "bg": 128,
-        "link": "line\nbreak",
-        "underline_color": 1
+        "bg": 1
       }
     ],
     "title": "6dcdafd7"
