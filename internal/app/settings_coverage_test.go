@@ -98,7 +98,8 @@ var settingsUIExcluded = map[string]string{
 // a row that covers it, or a FileOnly reason in internal/config/file_keys.go.
 // fileKeysAwaitingUI is the list the settings page does not reach yet. It may
 // only shrink: a key that gets a row must leave it, and a new key may not
-// join it.
+// join it. fileKeysAwaitingUILen pins its size, so a key that joins it has to
+// raise the number in the same diff, where a review sees it.
 //
 // Negative control: drop "profile" from the Covers of the Simple controls row.
 // The key then has no row and is not in fileKeysAwaitingUI, and this fails.
@@ -135,8 +136,15 @@ func TestSettingsPanelReachesEveryFileKey(t *testing.T) {
 	sort.Strings(missing)
 	if len(missing) > 0 {
 		t.Errorf("%d file key(s) cannot be reached from the settings page:\n  %s\n\n"+
-			"Give each a row, or a FileOnly reason in internal/config/file_keys.go.",
+			"Give each a row that names it in Covers (with an empty Path, since\n"+
+			"TestSettingsPageSetsNoFileKey refuses a row whose Path is a file key),\n"+
+			"or a FileOnly reason in internal/config/file_keys.go.",
 			len(missing), strings.Join(missing, "\n  "))
+	}
+	if n := len(fileKeysAwaitingUI); n != fileKeysAwaitingUILen {
+		t.Errorf("fileKeysAwaitingUI holds %d keys and fileKeysAwaitingUILen says %d.\n"+
+			"Lower fileKeysAwaitingUILen when a key leaves the list. A new key gets a row\n"+
+			"or a FileOnly reason instead of a place on the list.", n, fileKeysAwaitingUILen)
 	}
 	for path := range fileKeysAwaitingUI {
 		if _, ok := config.LookupFileKey(path); !ok {
@@ -144,6 +152,8 @@ func TestSettingsPanelReachesEveryFileKey(t *testing.T) {
 		}
 	}
 }
+
+const fileKeysAwaitingUILen = 135
 
 var fileKeysAwaitingUI = map[string]bool{
 	"workspaces.base_index":                  true,
@@ -268,6 +278,10 @@ var fileKeysAwaitingUI = map[string]bool{
 	"hints.patterns":                         true,
 	"links.rules":                            true,
 	"files.open":                             true,
+	"files.remote.allow_hosts":               true,
+	"files.remote.deny_hosts":                true,
+	"files.remote.open_types":                true,
+	"files.remote.open_programs":             true,
 	"quick_look.previewer":                   true,
 	"tasks.stages":                           true,
 	"ssh.handshake_timeout":                  true,
