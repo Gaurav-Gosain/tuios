@@ -388,7 +388,7 @@ const (
 )
 
 // GetZoomPeekColumns is the least a neighbour shows on each side of a zoomed
-// pane, in cells. Zero is a real value (no guaranteed peek), so only a value
+// pane, in cells. Zero is a real value (no peek), so only a value
 // outside the range reads as the default.
 func (s *Settings) GetZoomPeekColumns() int {
 	if s.ZoomPeekColumns < 0 || s.ZoomPeekColumns > ZoomPeekColumnsMax {

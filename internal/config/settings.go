@@ -909,7 +909,7 @@ type Settings struct {
 
 	// ZoomPeekColumns is the least a neighbour shows on each side of a zoomed
 	// pane, in cells, when the zoom leaves room at the edges. 0 keeps no
-	// guaranteed peek.
+	// peek.
 	//
 	// Read it through GetZoomPeekColumns, never directly.
 	ZoomPeekColumns int `opt:"appearance.zoom_peek_columns"`
