@@ -76,6 +76,7 @@ These are written in `tuios.lua`:
 | `tuios_rail` | tuios: Agents and Panes | Lists the agents and the panes of this machine. Rex focuses the block that shows the one you pick, or shows it in a new split. See "See every agent and pane" |
 | `tuios_rail_view` | tuios: Show the Rail | Shows the tuios rail in a narrow split on the left. A click on a row shows that pane in Rex. See "See every agent and pane" |
 | `tuios_paste_buffer` | tuios: Paste a Buffer | Lists the tuios paste buffers, and pastes the one you pick into the focused block. See "Paste buffers" |
+| `tuios_theme` | tuios: Use a tuios Theme in Rex | Imports a tuios theme into Rex, and gives its colours to each block that shows a tuios pane. See "Theme" |
 | `tuios_key` | tuios: Run a Key Action | Runs one tuios key action for the focused block. The keys of the tuios mode run it. See "The whole prefix map" |
 | `tuios_check` | tuios: Check the Rex Integration | Says which tuios the actions run, its version, the focused pane's session, whether the default agent is found, and whether Rex has the actions this tuios lists |
 
@@ -396,6 +397,41 @@ rex do tuios_paste_buffer buffer=deploy
 
 A copy in tuios, a yank in tuios copy mode and `tuios set-buffer` add a
 buffer. A copy in Rex does not add a tuios buffer.
+
+## Theme
+
+`tuios_theme` gives Rex the colours of a tuios theme:
+
+1. It writes the theme as a Ghostty theme file, `rex-themes/tuios-THEME`,
+   in the folder of tuios's config.toml (`tuios config path`).
+2. It sets the colours of each Rex block that shows a tuios pane.
+3. It asks the Rex app to import the file and use it (`client.theme.import`).
+   Rex then shows the theme in Settings > Themes.
+
+With no argument, it uses the theme that config.toml sets. `theme` names
+another one:
+
+```sh
+rex do tuios_theme
+rex do tuios_theme theme=dracula
+```
+
+The import needs a Rex app on the machine of the Rex server, such as Rex for
+Mac. A `rex do` from a shell needs `-C` with the app's client, and Remote
+Control on in the app. With no app, the action still writes the file and sets
+the colours of the blocks. The result then has `imported` false and
+`import_note` says what to do. Import the file yourself in
+Settings > Themes > Import Theme.
+
+The colours of a block stay until Rex restarts the block. Run `tuios_theme`
+again after a new block opens or after you change the tuios theme.
+
+`tuios theme export --format ghostty` prints the same file, for Rex or for
+Ghostty:
+
+```sh
+tuios theme export --format ghostty > ~/.config/ghostty/themes/tuios
+```
 
 The names of the earlier `tuios.lua`, `tuios_agents`, `tuios_mail` and
 `tuios_next_waiting`, still bind the same actions. A key for an action Rex

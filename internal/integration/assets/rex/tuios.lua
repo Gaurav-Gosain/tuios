@@ -1608,6 +1608,137 @@ local function paste_buffer(ctx, args)
   return paste_into(ctx, name)
 end
 
+-- M.ghostty_colours reads a Ghostty theme file, as tuios theme export
+-- --format ghostty writes it, into the args of Rex's terminal set_theme: the
+-- foreground, the background, the cursor, the 16 palette colours as
+-- "index=#rrggbb", and the scheme from tuios's first line.
+function M.ghostty_colours(text)
+  local out = { palette = {} }
+  for line in tostring(text or ""):gmatch("[^\n]+") do
+    local k, v = line:match("^%s*([%w%-]+)%s*=%s*(.-)%s*$")
+    if k == "palette" then
+      local i, c = v:match("^(%d+)%s*=%s*(#%x%x%x%x%x%x)$")
+      if i ~= nil then
+        out.palette[#out.palette + 1] = i .. "=" .. c
+      end
+    elseif k == "background" then
+      out.background = v
+    elseif k == "foreground" then
+      out.foreground = v
+    elseif k == "cursor-color" then
+      out.cursor = v
+    end
+  end
+  local scheme = tostring(text or ""):match("^# tuios theme .-, (%a+)\n")
+  if scheme == "light" or scheme == "dark" then
+    out.scheme = scheme
+  end
+  return out
+end
+
+-- tuios_blocks lists the Rex blocks, in every Rex session, that show a tuios
+-- pane of this machine, each as { session_id, block_id }. A block is one
+-- that tuios list-windows names, or one with the resume record of an owned
+-- pane-view.
+local function tuios_blocks()
+  -- An action reaches only its own Rex session until it attaches to all.
+  pcall(rex.call, "session.attach_all", { event_scope = "session" })
+  local ok, listing = pcall(json_call, { "list-windows", "--all", "--json" })
+  local named = {}
+  for _, p in ipairs(ok and type(listing.panes) == "table" and listing.panes or {}) do
+    for _, b in ipairs(type(p) == "table" and not filled(p.host) and type(p.rex_blocks) == "table" and p.rex_blocks or {}) do
+      named[b] = true
+    end
+  end
+  local out = {}
+  local list = rex.call("session.list")
+  for _, s in ipairs(type(list) == "table" and type(list.sessions) == "table" and list.sessions or {}) do
+    local blocks = rex.call("session.list_blocks", { session_id = s.session_id })
+    for _, b in ipairs(type(blocks) == "table" and type(blocks.blocks) == "table" and blocks.blocks or {}) do
+      if type(b) == "table" and b.creator_name == TERMINAL and b.placement == "placed"
+        and (named[b.block_id] or block_pane(b.block_id) ~= nil) then
+        out[#out + 1] = { session_id = s.session_id, block_id = b.block_id }
+      end
+    end
+  end
+  return out
+end
+
+-- use_theme is tuios_theme: give Rex the colours of a tuios theme. It writes
+-- the theme as a Ghostty theme file next to tuios's config.toml, asks the
+-- Rex app to import it, and sets the colours of each block that shows a
+-- tuios pane.
+local function use_theme(ctx, args)
+  args = args or {}
+  local argv = { "theme", "export" }
+  if filled(args.theme) then
+    argv[#argv + 1] = args.theme
+  end
+  argv[#argv + 1] = "--format"
+  argv[#argv + 1] = "ghostty"
+  local text = run(argv).stdout or ""
+  local id = text:match("^# tuios theme .- %(([^)]+)%)") or args.theme
+  if not filled(id) or not id:match("^[%w_.%-]+$") then
+    error("tuios gave a theme with no usable name: " .. tostring(id), 0)
+  end
+  local cfg = (run({ "config", "path" }).stdout or ""):gsub("%s+$", "")
+  local dir = cfg:match("^(.*)/[^/]+$")
+  if not filled(dir) then
+    error("tuios config path gave no folder: " .. cfg, 0)
+  end
+  dir = dir .. "/rex-themes"
+  local made = rex.exec({ "mkdir", "-p", dir }, { timeout = 5 })
+  if made == nil or not made.ok then
+    error("tuios could not make the folder " .. dir .. ".", 0)
+  end
+  local path = dir .. "/tuios-" .. id
+  local f, ferr = io.open(path, "w")
+  if f == nil then
+    error("tuios could not write " .. path .. ": " .. tostring(ferr), 0)
+  end
+  f:write(text)
+  f:close()
+  local colours = M.ghostty_colours(text)
+  local set, failed = 0, {}
+  for _, blk in ipairs(tuios_blocks()) do
+    local b = blk.block_id
+    local ok, r, err = pcall(rex.call, TERMINAL .. ".set_theme", {
+      session_id = blk.session_id, block_id = b,
+      args = {
+        foreground = colours.foreground, background = colours.background,
+        cursor = colours.cursor, palette = colours.palette, scheme = colours.scheme,
+      },
+    })
+    if not ok then
+      ok, err = false, r
+    elseif r == nil then
+      ok = false
+    end
+    if ok then
+      set = set + 1
+    else
+      failed[#failed + 1] = b .. " (" .. tostring(err) .. ")"
+    end
+  end
+  local out = { theme = id, file = path, blocks = set }
+  if #failed > 0 then
+    out.blocks_note = "Rex did not set the colours of " .. table.concat(failed, ", ")
+  end
+  local why
+  if not app_asked(ctx) then
+    why = "no Rex app asked for the action"
+  else
+    local ok, err = pcall(rex.client.queue, "client.theme.import", { path = path })
+    why = not ok and tostring(err) or nil
+  end
+  out.imported = why == nil
+  if why ~= nil then
+    out.import_note = "Rex did not import the theme, since " .. why .. ". Import " .. path
+      .. " in Rex's Settings > Themes > Import Theme, or run this from a Rex app."
+  end
+  return out
+end
+
 -- The tuios key actions that Rex runs with an action of this file in a block
 -- that shows a tuios pane (see M.native).
 local function split_in_session(direction)
@@ -2391,7 +2522,7 @@ function M.actions(list)
   local out, seen, clash = {}, {
     tuios_start_agent = true, tuios_switch_session = true, tuios_open_pane = true,
     tuios_mirror_session = true, tuios_answer = true, tuios_rail = true, tuios_check = true,
-    tuios_key = true, tuios_paste_buffer = true,
+    tuios_key = true, tuios_paste_buffer = true, tuios_theme = true,
   }, {}
   for _, a in ipairs(rows) do
     local name = type(a) == "table" and type(a.name) == "string" and a.name or ""
@@ -2511,6 +2642,19 @@ function M.actions(list)
       },
     },
     run = paste_buffer,
+  }
+  out[#out + 1] = {
+    name = "tuios_theme",
+    title = "tuios: Use a tuios Theme in Rex",
+    description = "Import a tuios theme into Rex and give its colours to each block that shows a tuios pane. Without a theme: the theme that config.toml sets.",
+    keywords = "tuios theme colours colors palette ghostty import appearance",
+    args = {
+      type = "object",
+      properties = {
+        theme = { type = "string", description = "The tuios theme, as tuios list-themes gives it. Without it: the theme that config.toml sets." },
+      },
+    },
+    run = use_theme,
   }
   out[#out + 1] = {
     name = "tuios_key",
