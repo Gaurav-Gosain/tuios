@@ -129,6 +129,8 @@ func (d *Daemon) noteFanVerifyEnded(sess *Session) {
 	if info == nil || info.FanID == "" || d.taskAutoOff.Load() {
 		return
 	}
+	d.fanVerifyStageMu.Lock()
+	defer d.fanVerifyStageMu.Unlock()
 	for _, s := range d.fanSiblings(info) {
 		wt := s.Worktree()
 		if wt == nil {

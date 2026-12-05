@@ -364,6 +364,8 @@ func (d *Daemon) verbVerifyFan(cs *connState, params json.RawMessage) (any, *ver
 
 	started := []string{}
 	skipped := []map[string]any{}
+	d.fanVerifyStageMu.Lock()
+	defer d.fanVerifyStageMu.Unlock()
 	for _, s := range d.fanSiblings(info) {
 		if !d.callerReachesSession(cs, s.Name()) {
 			continue

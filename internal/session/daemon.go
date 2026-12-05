@@ -145,6 +145,7 @@ type Daemon struct {
 	responds         respondSlots
 	fanReserved      fanReservations
 	fanVerifies      fanVerifyRuns
+	fanVerifyStageMu sync.Mutex
 	setups           worktreeSetups
 	respondFromShell bool
 

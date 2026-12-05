@@ -143,7 +143,9 @@ func TestTaskFollowsAPlanHoldAndItsAnswer(t *testing.T) {
 //
 // Negative controls: with nextFreeTask not skipping a card a live fan works
 // on, next takes t1. With noteFanVerifyEnded doing nothing, t1 stays in
-// verify after the failed check.
+// verify after the failed check. With noteFanVerifyEnded not taking
+// fanVerifyStageMu and a 300ms pause before its move, the late end of the
+// second check moves t1 out of verify during the third.
 func TestTaskFollowsItsFan(t *testing.T) {
 	base, repo := fanFixture(t)
 	const conductor = "conductor"

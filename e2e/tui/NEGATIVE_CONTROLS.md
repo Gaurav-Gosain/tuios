@@ -27,6 +27,24 @@ Run on 2026-12-03 on Linux:
 The frames are `strip-key-column`, `strip-key-strip` and
 `strip-key-folded` under `TUIOS_E2E_FRAMES`. Repeat from `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestCockpitStripKeyHidesList$' -v .`.
+## A late end of a replaced fan check does not move the card
+
+Every check of a fan that ends looks at the other checks. When none runs
+or passed, it moves the card from verify to doing. Two checks that fail
+together can both decide this. The second move can land after the next
+`fan verify` moved the card to verify again. The card then reads doing while
+the new checks run, and one of them passes. A pause of 300ms between that
+decision and the move makes `TestTaskFollowsItsFan` (`tasks_auto_test.go`)
+fail at its last step, as it did once in CI. `fanVerifyStageMu` makes the
+decision and the move one step against the start of a check.
+
+Run on 2026-12-05 on Linux, two or three runs at once:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| main, with the 300ms pause before the move in `noteFanVerifyEnded` | `TestTaskFollowsItsFan` | `t1 left verify, though one attempt passed` in 7 of 10 runs | caught |
+| the fix, with the same pause | `TestTaskFollowsItsFan` | none in 60 runs | passes |
+
 ## A pane without the respond grant runs a silent action
 
 `tuios actions run` sends `run-command Action user:NAME`. The daemon counted
