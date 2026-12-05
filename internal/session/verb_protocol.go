@@ -2638,7 +2638,7 @@ func buildVerbRegistry() map[string]verbEntry {
 		},
 		"dismiss-attention": {
 			scope: scopeDeny,
-			link:  needRespond,
+			link:  needWrite,
 			params: []verbParam{
 				{Name: "id", Type: "string"},
 				{Name: "human_nonce", Type: "string"},

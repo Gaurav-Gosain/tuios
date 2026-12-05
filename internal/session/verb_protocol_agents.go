@@ -327,7 +327,7 @@ func agentWorkVerbs() map[string]verbEntry {
 
 		"mark-attention": {
 			scope: scopeDeny,
-			link:  needRespond,
+			link:  needWrite,
 			params: []verbParam{
 				{Name: "id", Type: "string"},
 				sessionParam,

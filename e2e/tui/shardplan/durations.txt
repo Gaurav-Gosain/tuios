@@ -921,11 +921,11 @@ TestImageSymbolsKeepAPictureOnScreen 0.7
 TestImageSymbolsOnAHostWithoutGraphics 13.7
 TestImageSymbolsWithChafa 0.0
 TestImageSymbolsWithoutColour 0.3
-TestInboxActOnTheAttachedHostSaysWhichGrant 2.6
 TestInboxActsOnTheAttachedHost 4.2
 TestInboxAnswerOneStepAtATime 6.6
 TestInboxAnswersAHeldApproval 19.8
 TestInboxBringsAnotherSessionsAgentToYou 2.7
+TestInboxDismissOverALinkNeedsNoRespond 2.6
 TestInboxKeepsAPlanPlanningWithAReason 1.2
 TestInboxOnTheShippedLooks 0.5
 TestInboxPeekAnswersAnApproval 1.1

@@ -5892,7 +5892,8 @@ as a new message with the sender and the machine it came from, marked
 agent never sees it.
 
 Only you can pass it on. `release-agent-message` needs the nonce of a client
-attached right now, like dismissing, and over a link it needs `respond` too.
+attached right now, like dismissing. Over a link it also needs `respond`, which a
+dismiss does not.
 The sender is told `held: true` and `held_for`, so an agent on the other machine
 knows the answer will wait on a person. Mail to you from that machine is yours
 already and is not held.

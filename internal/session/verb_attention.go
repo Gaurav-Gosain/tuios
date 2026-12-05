@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
@@ -155,6 +156,9 @@ func (d *Daemon) verbDismissAttention(cs *connState, params json.RawMessage) (an
 	if _, ok := d.humanNonceFor(p.HumanNonce, d.attentionItemSession(p.ID), cs); !ok {
 		return nil, nonceScopeError("dismiss-attention")
 	}
+	if verr := d.checkLinkDismissHeld(cs, p.ID); verr != nil {
+		return nil, verr
+	}
 	it, ok := d.attention.dismiss(p.ID)
 	if !ok {
 		return nil, hintedVerbError(ErrVerbInvalidParams, "no open attention item has id "+echoName(p.ID), &VerbHint{
@@ -203,6 +207,18 @@ func (d *Daemon) verbDismissAttention(cs *connState, params json.RawMessage) (an
 		"session":   it.Session,
 		"dismissed": true,
 	}, nil
+}
+
+func (d *Daemon) checkLinkDismissHeld(cs *connState, id string) *verbError {
+	if cs == nil || !cs.viaLink {
+		return nil
+	}
+	it, ok := d.attentionItemAnywhere(id)
+	if !ok || it.Host != "" || it.RequestID == "" || d.linkPolicy(cs).Allows(config.LinkAllowRespond) {
+		return nil
+	}
+	return linkForbidden(d, cs, "dismiss-attention", []string{config.LinkAllowRespond},
+		"the item holds a question from an agent. A dismiss ends that question for the agent, as an answer does")
 }
 
 func (d *Daemon) markHumanThreadRead(sess *Session, thread uint64) {

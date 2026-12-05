@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuitest"
 )
@@ -109,27 +110,80 @@ func TestInboxActsOnTheAttachedHost(t *testing.T) {
 	alive(t, term, "after acting on alpha's Inbox")
 }
 
-// TestInboxActOnTheAttachedHostSaysWhichGrant is the refusal: alpha's
-// default link policy leaves respond out, so a dismiss from a client
-// attached through alpha is refused there. The client names the grant and
-// the machine that must give it, and the item stays.
+// TestInboxDismissOverALinkNeedsNoRespond is a client attached through alpha
+// with alpha's default link policy, which leaves respond out. A dismiss only
+// hides a card for the person, so d on a Done card goes through. Answering a
+// held approval still needs respond, and so does a dismiss of it, because the
+// dismiss ends the hold. Both are refused, the client names respond and
+// alpha, and the hook on alpha stays held.
 //
-// Negative control: on main the refusal is the local "Dismissing needs a
-// client attached to this machine's daemon", which names no grant.
-func TestInboxActOnTheAttachedHostSaysWhichGrant(t *testing.T) {
-	f := startGlobalFleet(t)
-	farErrored(t, f, "lint failed on alpha")
+// Negative control: with dismiss-attention back on needRespond in the verb
+// registry, the first d is refused with "it needs \"respond\"" and the Done
+// card stays on alpha. With the held check cut from verbDismissAttention, the
+// last d goes through and no refusal shows.
+func TestInboxDismissOverALinkNeedsNoRespond(t *testing.T) {
+	f := startGlobalFleetWith(t, map[string]string{"beta": "someone@betabox"},
+		"[agents.approvals]\nenabled = [\"claude-code\"]\nhold_seconds = 120\n")
+	for _, args := range [][]string{
+		{"new", "agents", "--detach"},
+		{"set-window", "-s", "agents", "-w", "0", "--name", "ship"},
+		{"set-agent-state", "working", "-s", "agents", "-w", "ship", "--harness", "claude-code"},
+		{"set-agent-state", "done", "-s", "agents", "-w", "ship", "--harness", "claude-code", "-m", "tests pass on alpha"},
+	} {
+		if out, err := cliWithin(t, f.alpha, f.env, args...); err != nil {
+			t.Fatalf("%v on alpha: %v\n%s", args, err, out)
+		}
+	}
+	waitUntil(t, "alpha's Inbox holds the Done card", uiTimeout, func() (bool, string) {
+		return alphaInboxHas(t, f, "tests pass on alpha")
+	})
 	term := attachAgentsViewOnAlpha(t, f)
-	waitText(t, term, "alpha's item in the agents view", "Agents on alpha", "lint failed on alpha")
+	waitText(t, term, "alpha's Done card in the agents view", "Agents on alpha", "tests pass on alpha")
 	_ = term.WaitStable(uiTimeout)
+	saveCockpitFrames(t, term, "link-dismiss-done-card")
 
 	if err := term.SendKeys("d"); err != nil {
 		t.Fatalf("press d: %v", err)
 	}
-	waitText(t, term, "the refusal naming the respond grant", "The dismiss did not go through: it needs \"respond\"")
-	saveCockpitFrames(t, term, "attached-inbox-refused")
-	if has, out := alphaInboxHas(t, f, "lint failed on alpha"); !has {
-		t.Fatalf("ASSERTION: a refused dismiss closed the item on alpha:\n%s", out)
+	waitUntil(t, "the Done card is gone from alpha's own Inbox", uiTimeout, func() (bool, string) {
+		has, out := alphaInboxHas(t, f, "tests pass on alpha")
+		return !has, out + "\n" + term.Snapshot()
+	})
+	waitUntil(t, "the Done card leaves the agents view", uiTimeout, func() (bool, string) {
+		text := term.Screen().Text()
+		return !strings.Contains(text, "Last said: tests pass on alpha"), term.Snapshot()
+	})
+	if strings.Contains(term.Screen().Text(), "did not go through") {
+		t.Fatalf("ASSERTION: the client reported a refused dismiss:\n%s", term.Snapshot())
 	}
-	alive(t, term, "after the refused dismiss")
+	saveCockpitFrames(t, term, "link-dismiss-done-dismissed")
+
+	hook := startHeldHookIn(t, f.alpha, "agents", `{"hook_event_name":"PermissionRequest","session_id":"e2e-link-held","tool_name":"Bash","tool_input":{"command":"go test ./..."}}`)
+	waitText(t, term, "alpha's held approval in the agents view", "Allow Bash?", "$ go test")
+	_ = term.WaitStable(uiTimeout)
+	pause(t, "the view takes no answer key in the moment after a card is shown", answerSettle)
+	if err := term.SendKeys("a", tuitest.Enter); err != nil {
+		t.Fatalf("answer the approval: %v", err)
+	}
+	waitText(t, term, "the refused answer naming respond on alpha", "Not answered: it needs \"respond\" on alpha")
+	saveCockpitFrames(t, term, "link-dismiss-answer-refused")
+
+	if err := term.SendKeys("d"); err != nil {
+		t.Fatalf("press d on the approval: %v", err)
+	}
+	waitText(t, term, "the refused dismiss of the held approval naming respond", "The dismiss did not go through: it needs")
+	saveCockpitFrames(t, term, "link-dismiss-held-refused")
+	stayTrue(t, "the hook on alpha stays held", 1500*time.Millisecond, func() (bool, string) {
+		select {
+		case err := <-hook.exited:
+			hook.exited <- err
+			return false, "the hook returned: " + hook.stdout.String() + "\n" + term.Snapshot()
+		default:
+			return true, ""
+		}
+	})
+	if has, out := alphaInboxHas(t, f, "go test"); !has {
+		t.Fatalf("ASSERTION: a refused dismiss closed the held approval on alpha:\n%s", out)
+	}
+	alive(t, term, "after the dismisses over the link")
 }

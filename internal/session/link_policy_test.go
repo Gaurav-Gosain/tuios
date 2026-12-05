@@ -81,7 +81,8 @@ func linkPeer(t *testing.T, c *verbConn, peer string) map[string]any {
 
 // TestTheDefaultLinkPolicyRefusesRespondAndAllowsTheRest is the default: a
 // link may do everything it could before the policy existed except answer
-// for the person.
+// for the person. A dismiss only hides an item for the person, so it passes
+// the policy and stops at the attach nonce instead.
 func TestTheDefaultLinkPolicyRefusesRespondAndAllowsTheRest(t *testing.T) {
 	d, sp := startTestDaemon(t)
 	_, a, _ := twoWindowSession(t, d, "work")
@@ -89,15 +90,16 @@ func TestTheDefaultLinkPolicyRefusesRespondAndAllowsTheRest(t *testing.T) {
 	link := dialLink(t, sp)
 	result(t, link.call(t, `{"id":1,"verb":"list-sessions"}`))
 	result(t, link.call(t, `{"id":2,"verb":"send-text","params":{"session":"work","window":"`+a+`","text":"x"}}`))
-	resp := link.call(t, `{"id":3,"verb":"dismiss-attention","params":{"id":"nothing"}}`)
-	mustRefuse(t, resp, ErrVerbForbidden, "dismiss-attention over a link with the default policy")
+	resp := link.call(t, `{"id":3,"verb":"reply-approval","params":{"request_id":"nothing","decision":"once"}}`)
+	mustRefuse(t, resp, ErrVerbForbidden, "reply-approval over a link with the default policy")
 	hint, _ := resp["error"].(map[string]any)["hint"].(map[string]any)
 	detail, _ := hint["detail"].(string)
 	if !strings.Contains(detail, `"respond"`) || !strings.Contains(detail, `[hosts."*"]`) {
 		t.Errorf("the refusal does not name the capability and the table that grants it: %q", detail)
 	}
+	mustRefuse(t, link.call(t, `{"id":5,"verb":"dismiss-attention","params":{"id":"nothing"}}`), ErrVerbNotHuman, "dismiss-attention over a link with no attach nonce")
 	local := dialVerb(t, sp)
-	if code := errCode(t, local.call(t, `{"id":4,"verb":"dismiss-attention","params":{"id":"nothing"}}`)); code == ErrVerbForbidden {
+	if code := errCode(t, local.call(t, `{"id":4,"verb":"reply-approval","params":{"request_id":"nothing","decision":"once"}}`)); code == ErrVerbForbidden {
 		t.Errorf("a local caller was refused by the link policy")
 	}
 }

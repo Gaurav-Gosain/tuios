@@ -29,7 +29,7 @@ var agentWorkVerbTable = []struct {
 	{"cancel-queued", scopeWrite, []string{config.LinkAllowWrite}, false},
 	{"verify-fan", scopeLaunch, []string{config.LinkAllowOpen, config.LinkAllowWrite}, false},
 	{"keep-fan", scopeDeny, []string{config.LinkAllowWrite}, false},
-	{"mark-attention", scopeDeny, []string{config.LinkAllowRespond}, false},
+	{"mark-attention", scopeDeny, []string{config.LinkAllowWrite}, false},
 	{"set-agent-quiet", scopeDeny, []string{config.LinkAllowWrite, config.LinkAllowRespond}, false},
 	{"add-task", scopeTask, []string{config.LinkAllowWrite}, false},
 	{"list-tasks", scopeRead, []string{config.LinkAllowList}, false},
@@ -222,7 +222,7 @@ func TestAgentWorkVerbsAreHeldToTheLinkPolicy(t *testing.T) {
 	anon := dialLink(t, sp)
 	wantReached(t, "review-diff with the default policy", callP(anon, t, "review-diff", map[string]any{"session": "work", "window": a}))
 	mustRefuse(t, callP(anon, t, "mark-attention", map[string]any{"id": "1", "action": "wake", "human_nonce": "x"}),
-		ErrVerbForbidden, "mark-attention with the default policy")
+		ErrVerbNotHuman, "mark-attention with the default policy passes the policy and stops at the nonce")
 }
 
 // TestNewParamsOfOlderVerbsDoNothingUntilBuilt: an older verb that takes a new

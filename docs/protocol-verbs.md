@@ -1280,7 +1280,7 @@ Take an attachment off a task card. Its file goes when no card names it. A pane 
 
 ### `dismiss-attention`
 
-Close one Inbox item for the person. Only a client attached right now can do it, with the nonce from its attach reply: an agent cannot clear what is waiting for the person. Dismissing a finished item marks the pane's turns seen, and dismissing mail marks the person's mail in the thread read. An item of a linked host is hidden on this daemon only, until that host changes it; nothing on that host is marked.
+Close one Inbox item for the person. Only a client attached right now can do it, with the nonce from its attach reply: an agent cannot clear what is waiting for the person. Dismissing a finished item marks the pane's turns seen, and dismissing mail marks the person's mail in the thread read. An item of a linked host is hidden on this daemon only, until that host changes it; nothing on that host is marked. Over a link the call needs write. A dismiss of a held approval or an ask-human question ends it, so over a link that needs respond as well.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
