@@ -60,6 +60,11 @@ func (m *OS) OpenContextMenu(x, y int) {
 
 	switch target {
 	case CtxTargetPane:
+		if t, ok := m.pathMenuAt(x, y); ok {
+			cm.Path = t
+			cm.Title, cm.Items = m.pathMenu(t)
+			break
+		}
 		cm.Title, cm.Items = m.paneMenu(windowIndex)
 	case CtxTargetDockItem:
 		cm.Title, cm.Items = m.dockItemMenu(windowIndex)

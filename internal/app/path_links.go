@@ -4,7 +4,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -25,6 +24,7 @@ const pathStatMax = 1024
 type pathStat struct {
 	exists, dir bool
 	at          time.Time
+	abs         string
 }
 
 type pathCache struct {
@@ -33,7 +33,10 @@ type pathCache struct {
 	pending []string
 }
 
-type pathStatMsg struct{ stats map[string]pathStat }
+type pathStatMsg struct {
+	stats map[string]pathStat
+	homes map[string]string
+}
 
 func (m *OS) pathKnown(abs string) (pathStat, bool) {
 	c := &m.paths
@@ -65,19 +68,39 @@ func (m *OS) TakePathStatCmd() tea.Cmd {
 	}
 	paths := c.pending
 	c.pending = nil
+	var local []string
+	far := map[string][]string{}
+	for _, k := range paths {
+		if host, p, ok := splitPathKey(k); ok {
+			far[host] = append(far[host], p)
+		} else {
+			local = append(local, k)
+		}
+	}
+	var call farCaller
+	if len(far) > 0 {
+		call = m.verbOnHostCallerFor(nil, farPathStatTimeout)
+	}
 	return func() tea.Msg {
 		out := make(map[string]pathStat, len(paths))
 		now := time.Now()
-		for _, p := range paths {
+		for _, p := range local {
 			info, err := os.Stat(p)
 			out[p] = pathStat{exists: err == nil, dir: err == nil && info.IsDir(), at: now}
 		}
-		return pathStatMsg{stats: out}
+		homes := statFarPaths(call, far, out, now)
+		return pathStatMsg{stats: out, homes: homes}
 	}
 }
 
 func (m *OS) applyPathStats(msg pathStatMsg) {
 	m.applyPathStatsQuiet(msg.stats)
+	for host, home := range msg.homes {
+		if m.farHomes == nil {
+			m.farHomes = map[string]string{}
+		}
+		m.farHomes[host] = home
+	}
 	if m.ShowInbox {
 		ck := &m.Inbox.ck
 		m.cockpitLinkHover(ck.linkPointX, ck.linkPointY)
@@ -156,42 +179,46 @@ func fileLinkLabel(rawURL string) (string, bool) {
 
 func (m *OS) pathsOn() bool { return m.Settings.Links == config.LinksAll }
 
-func (m *OS) panePathBlocked(window *terminal.Window) bool {
-	if window.Host != "" || m.AttachedHost != "" || slices.Contains(hintRemoteShells, hintForeground(window)) {
-		return true
-	}
-	host, ok := hintCwdHost(window.Cwd)
-	return ok && host != "" && !isLocalHost(host)
-}
-
 const (
 	pathAsk = iota
 	pathPeek
 	pathNow
 	pathPeekKnown
+	pathClick
 )
 
-func (m *OS) pathThere(abs string, how int) bool {
+func (m *OS) pathThere(host, p string, how int) bool {
+	key := pathKey(host, p)
 	switch how {
+	case pathClick:
+		return true
 	case pathPeek:
-		return m.pathMaybe(abs)
+		return m.pathMaybe(key)
 	case pathPeekKnown:
-		st, ok := m.paths.known[abs]
+		st, ok := m.paths.known[key]
 		return ok && st.exists
 	case pathNow:
-		if st, ok := m.paths.known[abs]; ok && time.Since(st.at) < pathStatTTL {
+		if st, ok := m.paths.known[key]; ok && time.Since(st.at) < pathStatTTL {
 			return st.exists
 		}
-		info, err := os.Stat(abs)
-		m.applyPathStatsQuiet(map[string]pathStat{abs: {exists: err == nil, dir: err == nil && info.IsDir(), at: time.Now()}})
+		if host != "" {
+			m.pathKnown(key)
+			return true
+		}
+		info, err := os.Stat(p)
+		m.applyPathStatsQuiet(map[string]pathStat{p: {exists: err == nil, dir: err == nil && info.IsDir(), at: time.Now()}})
 		return err == nil
 	}
-	st, known := m.pathKnown(abs)
+	st, known := m.pathKnown(key)
 	return known && st.exists
 }
 
 func (m *OS) panePathAt(window *terminal.Window, x, y int, how int) (PaneLink, bool) {
-	if !m.pathsOn() || window == nil || window.Terminal == nil || m.panePathBlocked(window) {
+	if !m.pathsOn() || window == nil || window.Terminal == nil {
+		return PaneLink{}, false
+	}
+	place := m.paneFilesPlace(window)
+	if place.why != "" || (place.host != "" && !m.farFilesOn(place.host)) {
 		return PaneLink{}, false
 	}
 	if !window.TryRLockIO() {
@@ -212,11 +239,11 @@ func (m *OS) panePathAt(window *terminal.Window, x, y int, how int) (PaneLink, b
 		return PaneLink{}, false
 	}
 	p, line, _ := hints.SplitLineCol(text[s:e])
-	abs, why := hintLocalPath(window, p)
+	abs, why := m.panePathOn(window, place.host, p)
 	if why != "" {
 		return PaneLink{}, false
 	}
-	if !m.pathThere(abs, how) {
+	if !m.pathThere(place.host, abs, how) {
 		return PaneLink{}, false
 	}
 	x0, x1 := -1, -1
@@ -228,7 +255,7 @@ func (m *OS) panePathAt(window *terminal.Window, x, y int, how int) (PaneLink, b
 			x1 = col
 		}
 	}
-	return PaneLink{WindowID: window.ID, URL: pathLinkURL(abs, line), Y0: y, X0: x0, Y1: y, X1: x1, Row: y, Col: x}, true
+	return PaneLink{WindowID: window.ID, URL: m.placedPathURL(place.host, abs, line), Y0: y, X0: x0, Y1: y, X1: x1, Row: y, Col: x}, true
 }
 
 func (m *OS) canvasPathAt(line uv.Line, x int, dir string, how int) (url string, x0, x1 int, ok bool) {
@@ -249,7 +276,7 @@ func (m *OS) canvasPathAt(line uv.Line, x int, dir string, how int) (url string,
 	if !placed {
 		return "", 0, 0, false
 	}
-	if !m.pathThere(abs, how) {
+	if !m.pathThere("", abs, how) {
 		return "", 0, 0, false
 	}
 	x0 = -1

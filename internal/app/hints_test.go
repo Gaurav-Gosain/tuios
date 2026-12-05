@@ -58,20 +58,10 @@ func TestHintsDoNotOpenAnotherMachinesFile(t *testing.T) {
 		setup func(m *OS, w *terminal.Window)
 		why   string
 	}{
-		{"a file:// link on a pane of another machine", "file://" + file,
-			func(m *OS, w *terminal.Window) { w.Host = "otherbox" }, "another machine"},
 		{"a file:// link naming another host", "file://otherbox" + file,
 			func(m *OS, w *terminal.Window) {}, "another machine"},
-		{"a path on a pane of another machine", file,
-			func(m *OS, w *terminal.Window) { w.Host = "otherbox" }, "another machine"},
 		{"a relative path whose folder the shell reported on another host", "notes/todo.md",
 			func(m *OS, w *terminal.Window) { w.Cwd = "file://otherbox/home/u" }, "folder is on another machine"},
-		{"a path in a session attached on another machine", file,
-			func(m *OS, w *terminal.Window) { m.AttachedHost = "otherbox" }, "session runs on another machine"},
-		{"a file:// link in a session attached on another machine", "file://" + file,
-			func(m *OS, w *terminal.Window) { m.AttachedHost = "otherbox" }, "session runs on another machine"},
-		{"a path on a remote client", file,
-			func(m *OS, w *terminal.Window) { m.RemoteClient = true }, "remote client"},
 		{"a path in a pane running ssh", file,
 			func(m *OS, w *terminal.Window) { w.ForegroundCmd = "ssh" }, "another machine"},
 		{"a path in a pane running kitty's ssh kitten", file,
@@ -105,6 +95,56 @@ func TestHintsDoNotOpenAnotherMachinesFile(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A pane of another machine names that machine's file. The hint reads it
+// there: it opens no pane, copies nothing, and does not preview the file of
+// the same name on this machine. A remote client draws on the machine of its
+// daemon, so a path there is previewed here.
+func TestHintsReadAFarFileOnItsMachine(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "notes.txt")
+	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name  string
+		text  string
+		setup func(m *OS, w *terminal.Window)
+	}{
+		{"a file:// link on a pane of another machine", "file://" + file,
+			func(m *OS, w *terminal.Window) { w.Host = "otherbox" }},
+		{"a path on a pane of another machine", file,
+			func(m *OS, w *terminal.Window) { w.Host = "otherbox" }},
+		{"a path in a session attached on another machine", file,
+			func(m *OS, w *terminal.Window) { m.AttachedHost = "otherbox" }},
+		{"a file:// link in a session attached on another machine", "file://" + file,
+			func(m *OS, w *terminal.Window) { m.AttachedHost = "otherbox" }},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			m, win := hintsTestOS(t, "see "+c.text+" here\r\n")
+			c.setup(m, win)
+			ctrlLabel(t, m, c.text)
+			if n := len(m.Windows); n != 1 {
+				t.Fatalf("a pane was opened for another machine's file (%d panes)", n)
+			}
+			if m.quickLook.open {
+				t.Fatalf("quick look opened %q from this machine's disk", m.quickLook.target.path)
+			}
+			if note := hintsLastNote(m); strings.Contains(note, "Copied") {
+				t.Errorf("the hint copied the text instead of reading the far file: %q", note)
+			}
+		})
+	}
+	t.Run("a path on a remote client", func(t *testing.T) {
+		m, win := hintsTestOS(t, "see "+file+" here\r\n")
+		m.RemoteClient = true
+		_ = win
+		ctrlLabel(t, m, file)
+		if !m.quickLook.open || m.quickLook.target.host != "" || m.quickLook.target.path != file {
+			t.Fatalf("a remote client did not preview the file of its daemon's machine: %+v", m.quickLook.target)
+		}
+	})
 }
 
 // The positive half of the rule above: on a local pane the checks pass, and a

@@ -387,6 +387,13 @@ func TestReachabilityTableCoversEveryBindingSection(t *testing.T) {
 }
 
 var actionsWithNoDefaultBinding = map[string]string{
+	"path_preview":            "path menu row, and ctrl+click on a path",
+	"path_edit":               "path menu row",
+	"path_open_system":        "path menu row",
+	"path_copy_here":          "path menu row",
+	"path_reveal":             "path menu row",
+	"path_copy":               "path menu row",
+	"path_copy_far":           "path menu row",
 	"clear_selection":         "context menu row",
 	"leave_mode":              "esc in a key mode, or a key the user binds",
 	"kill_session":            "context menu row",

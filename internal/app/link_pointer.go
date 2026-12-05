@@ -130,7 +130,9 @@ func (m *OS) LinkHoverAt(x, y int) bool {
 	}
 
 	link, ok := resolvePaneLink(window, termX, termY, &m.Settings)
-	if !ok {
+	if ok {
+		link.URL = m.placePaneFileURL(window, link.URL)
+	} else {
 		link, ok = m.panePathAt(window, termX, termY, pathAsk)
 	}
 	if !ok {
@@ -152,6 +154,10 @@ func (m *OS) LinkHoverAt(x, y int) bool {
 // caller reaches this only with the modifier held, and holding it is the user
 // saying this click is the terminal's rather than the program's.
 func (m *OS) LinkAt(x, y int) (PaneLink, bool) {
+	return m.linkAtHow(x, y, pathClick)
+}
+
+func (m *OS) linkAtHow(x, y, how int) (PaneLink, bool) {
 	if !linksEnabled(&m.Settings) {
 		return PaneLink{}, false
 	}
@@ -165,9 +171,10 @@ func (m *OS) LinkAt(x, y int) (PaneLink, bool) {
 		return PaneLink{}, false
 	}
 	if link, ok := resolvePaneLink(window, termX, termY, &m.Settings); ok {
+		link.URL = m.placePaneFileURL(window, link.URL)
 		return link, true
 	}
-	return m.panePathAt(window, termX, termY, pathNow)
+	return m.panePathAt(window, termX, termY, how)
 }
 
 func (m *OS) hoverSuppressedByGuest(window *terminal.Window) bool {

@@ -36,6 +36,9 @@ func (m *OS) OpenLink(rawURL string) tea.Cmd {
 		return nil
 	}
 
+	if host, p, line, ok := m.farFileLink(rawURL); ok {
+		return m.pathAction(host, p, line, pathActPreview)
+	}
 	if bare, line := splitLineFragment(rawURL); line > 0 {
 		if path, ok := linkFilePath(bare); ok {
 			return m.openLocalPath(path, line, rawURL)
@@ -220,7 +223,7 @@ func linkOpenableScheme(rawURL string) bool {
 func (m *OS) openLocalPath(path string, line int, rawURL string) tea.Cmd {
 	info, err := os.Stat(path)
 	if err != nil {
-		m.ShowNotification("That file is gone. The link is on your clipboard.",
+		m.ShowNotification(printableTitle(filepath.Base(path))+" is not on this machine. The path is on your clipboard.",
 			"warning", m.Settings.NotificationDuration)
 		return tea.SetClipboard(rawURL)
 	}

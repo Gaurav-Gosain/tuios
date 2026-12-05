@@ -11,7 +11,7 @@ import (
 )
 
 // MenuTargets are the reserved menu names, the right-click menus tuios ships.
-var MenuTargets = []string{"pane", "selection", "desktop", "dock", "dock_item", "workspace", "session", "repo", "machine", "file"}
+var MenuTargets = []string{"pane", "selection", "desktop", "dock", "dock_item", "workspace", "session", "repo", "machine", "file", "path"}
 
 var shippedMenus = map[string]MenuSpec{
 	"start": {Title: "Menu", Items: []any{

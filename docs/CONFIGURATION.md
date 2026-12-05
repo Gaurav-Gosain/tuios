@@ -5415,6 +5415,43 @@ The dispatch settings (mode, preset, caps, quiet hours, verify) are not in the c
 
 These options are in the [option reference](config-options.md): [`files.open_copy_ask_mb`](config-options.md#files.open_copy_ask_mb), [`files.open_copy_max_mb`](config-options.md#files.open_copy_max_mb), [`files.open_copy_keep_days`](config-options.md#files.open_copy_keep_days).
 
+## Files of other machines: the `[files.remote]` table
+
+A path in a pane names a file on the machine where the pane's program runs.
+A click on the path reads the file on that machine, over the host link.
+`[files.remote]` controls what a click may do with such a file. Each switch
+is on when you do not set it.
+
+```toml
+[files.remote]
+enabled = true          # off: a path of another machine is plain text
+preview = true          # ctrl+click opens the preview
+menu = true             # the rows for another machine on the path menu
+open_system = true      # Open with system app copies the file to the cache here
+copy_here = true        # Copy to this machine
+preview_ask_mb = 10     # above this size, the preview asks first
+cache_mb = 4096         # the most the cache of copies holds, in MiB
+allow_hosts = []        # empty allows every host; a name can be a glob
+deny_hosts = []         # wins over allow_hosts
+open_types = [".pdf"]   # these types open with no question
+open_programs = false   # let the system app open a program or a script
+```
+
+- tuios reads the size of a file before it reads the file. A preview reads
+  only the part it shows, so a large file is safe to preview.
+- `Copy to this machine` shows the size before the copy starts. You can
+  cancel the copy in the transfers panel. A cancelled copy leaves no file.
+- `Open with system app` copies the file into a private cache folder. Only
+  you can read it. The oldest copies go when the cache is full.
+  `tuios transfers clear-opened` deletes all the copies.
+- `Open with system app` asks once in each run for each type of file that
+  `open_types` does not list. It refuses a file with an execute bit, or a
+  program or script extension, unless `open_programs` is on.
+- The host must allow `files` in its host policy. A host that does not
+  allow it refuses the read, and tuios tells you so.
+- `set-option` cannot change `open_programs` or the lists. Change them in
+  the config file.
+
 ## Shell prompt marks: the `[shell]` table
 
 TUIOS turns on OSC 133 prompt marks in the bash and zsh shells it starts in panes, as Ghostty and kitty do. The marks say where a prompt starts, where a command starts, and how it ended. `tuios run`, `wait-for command-finished`, `capture-pane --last-command`, the scrollback browser and copy mode read them. A pane with marks also keeps one copy of its prompt when you make the pane narrower.

@@ -39,6 +39,8 @@ const (
 	mfCanOpen
 	mfClipEmpty
 	mfNoFocus
+	mfFar
+	mfFarMenu
 )
 
 func is(c bool, v menuFact) menuFact {
@@ -142,6 +144,16 @@ var (
 		{action: config.MenuSeparator, show: rowCond{all: mfRestart}},
 		{action: "restart_daemon", icon: glyphRestore, label: "Restart the daemon", show: rowCond{all: mfRestart}},
 	}
+	menuPathRows = []menuRow{
+		{action: "path_preview", icon: glyphPalette, label: "Preview", dim: rowCond{none: mfCanOpen}},
+		{action: "path_edit", icon: glyphFile, label: "Open in editor", dim: rowCond{all: mfFar, none: mfFarMenu}},
+		{action: "path_open_system", icon: glyphFile, label: "Open with system app", dim: rowCond{none: mfOn}},
+		{action: "path_copy_here", icon: glyphCopy, label: "Copy to this machine...", show: rowCond{all: mfFar | mfFarMenu}, dim: rowCond{none: mfTarget}},
+		{action: "path_reveal", icon: glyphFolder, label: "Show in Files", dim: rowCond{all: mfFar, none: mfFarMenu}},
+		sep,
+		{action: "path_copy", icon: glyphCopy, label: "Copy path"},
+		{action: "path_copy_far", icon: glyphCopy, label: "Copy host:path", show: rowCond{all: mfFar | mfFarMenu}},
+	}
 	menuFileRows = []menuRow{
 		{action: "file_open", icon: glyphUp, label: "Go up", show: rowCond{all: mfUp}, dim: rowCond{none: mfCanOpen}},
 		{action: "file_open", icon: glyphFolder, label: "Open folder", show: rowCond{all: mfDir | mfNamed, none: mfUp}, dim: rowCond{none: mfCanOpen}},
@@ -187,6 +199,8 @@ func shippedRows(name string) []menuRow {
 		return menuMachineRows
 	case "file":
 		return menuFileRows
+	case "path":
+		return menuPathRows
 	}
 	return nil
 }

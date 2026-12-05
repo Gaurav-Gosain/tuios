@@ -43,14 +43,10 @@ func (m *OS) QuickLookOpenEditor() tea.Cmd {
 	if !ql.open || t.dir || t.up || t.path == "" {
 		return nil
 	}
-	if t.host != "" {
-		m.ShowNotification("The file is on another machine. Open it in a pane there.", "info", m.Settings.NotificationDuration)
-		return nil
-	}
 	line := 0
 	if r := ql.res; quickLookText(r) && r.firstLine > 0 {
 		line = r.firstLine + ql.scroll
 	}
 	m.CloseQuickLook()
-	return m.openInEditor(t.path, line)
+	return m.openEditorOn(t.host, t.path, line)
 }

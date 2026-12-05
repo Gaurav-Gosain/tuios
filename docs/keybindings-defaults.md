@@ -903,6 +903,13 @@ Run `tuios keybinds list` to see the keys that your config sets.
 |  | `next_workspace` | Switch to the next workspace that has panes |
 |  | `open_mailbox` | Open the agents' mailbox |
 |  | `paste_clipboard` | Paste from clipboard |
+|  | `path_copy` | Path: copy the path |
+|  | `path_copy_far` | Path: copy the host and the path, as host:path |
+|  | `path_copy_here` | Path: copy the file of another machine to a folder here |
+|  | `path_edit` | Path: open the file in the editor, in a new pane on its machine |
+|  | `path_open_system` | Path: open the file with the system app of this machine |
+|  | `path_preview` | Path: show a preview of the path under the pointer |
+|  | `path_reveal` | Path: show the file in the Files view of its machine |
 |  | `prefix_tuios` | Open the tuios menu: the tuios keys a preset moved |
 |  | `prev_host` | Go to the previous machine |
 |  | `prev_saved_layout` | Load the previous saved layout |

@@ -46,18 +46,21 @@ var copyConflictChoices = []string{"Replace", "Keep both", "Skip"}
 var copyConflictWire = []string{"replace", "keep-both", "skip"}
 
 type copyDialog struct {
-	kind  copyDialogKind
-	row   session.TransferRow
-	rows  []string
-	list  listnav.State
-	all   bool
-	input textedit.Line
-	err   string
-	src   session.Endpoint
-	name  string
-	hosts []string
-	host  string
-	drop  *dropAsk
+	kind      copyDialogKind
+	row       session.TransferRow
+	rows      []string
+	list      listnav.State
+	all       bool
+	input     textedit.Line
+	err       string
+	src       session.Endpoint
+	name      string
+	hosts     []string
+	host      string
+	drop      *dropAsk
+	size      int64
+	sizeKnown bool
+	big       bool
 }
 
 type dropAsk struct {
@@ -133,7 +136,7 @@ func (m *OS) CopyDialogKey(key, text string) tea.Cmd {
 		return nil
 	}
 	if key == "esc" {
-		if d.kind == copyDialogSendDir {
+		if d.kind == copyDialogSendDir && len(d.hosts) > 0 {
 			m.openSendHosts(d.src, d.name, d.hosts)
 			return nil
 		}
@@ -625,7 +628,15 @@ func (d *copyDialog) lines() []string {
 	case copyDialogSendHost:
 		return []string{"Send " + printableTitle(d.name) + " to which host?", "Only hosts whose link is up are listed."}
 	case copyDialogSendDir:
-		return []string{"Send " + printableTitle(d.name) + " to " + transferPlace(d.host) + ".", "Type the folder. tuios makes it when it is not there."}
+		what := printableTitle(d.name)
+		if d.sizeKnown {
+			what += " (" + units.Bytes(d.size) + ")"
+		}
+		lines := []string{"Send " + what + " to " + transferPlace(d.host) + ".", "Type the folder. tuios makes it when it is not there."}
+		if d.big {
+			lines = append(lines, "The file is large. The copy can take a long time. Cancel it in the transfers panel.")
+		}
+		return lines
 	case copyDialogDrop:
 		a := d.drop
 		what := printableTitle(dropName(a.paths))

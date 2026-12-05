@@ -27,6 +27,10 @@ type farOpenAsk struct {
 	host, path, name string
 	dir              bool
 	big              bool
+	preview          bool
+	line             int
+	guard            bool
+	typeAsk          bool
 }
 
 type farOpenJob struct {
@@ -93,10 +97,31 @@ func (m *OS) FarOpenOfferAt(x, y int) bool {
 func (m *OS) acceptFarOpen(id uint64) {
 	ask, ok := m.farOpen.asks[id]
 	if !ok {
-		m.ShowNotification("That offer ended. Press o on the file again.", "info", m.Settings.NotificationDuration)
+		m.ShowNotification("That offer ended. Click the file again.", "info", m.Settings.NotificationDuration)
 		return
 	}
 	delete(m.farOpen.asks, id)
+	if ask.typeAsk {
+		if m.openTypesOK == nil {
+			m.openTypesOK = map[string]bool{}
+		}
+		m.openTypesOK[openTypeKey(ask.name)] = true
+		ask.typeAsk = false
+	}
+	m.runFarAsk(ask)
+}
+
+func (m *OS) runFarAsk(ask farOpenAsk) {
+	switch {
+	case ask.preview:
+		m.queueSidebarCmd(m.OpenQuickLookPathOn(ask.host, ask.path, ask.line, false))
+		return
+	case ask.host == "":
+		rules := m.filesRules()
+		p := ask.path
+		m.queueSidebarCmd(func() tea.Msg { return startFileOpener(p, rules) })
+		return
+	}
 	for _, job := range m.farOpen.jobs {
 		if job.ask.host == ask.host && job.ask.path == ask.path {
 			m.ShowNotification("The copy of "+printableTitle(ask.name)+" has not ended yet. It opens when it ends.", "info", m.Settings.NotificationDuration)
@@ -131,6 +156,9 @@ func prepareFarOpen(ask farOpenAsk, files config.FilesConfig, hint string, onHos
 		return note("error", "tuios has no cache folder to copy "+name+" into.")
 	}
 	_, _ = openedcopy.Sweep(root, files.OpenCopyKeep(), time.Now())
+	if ask.guard && ask.host != "" && !files.RemoteAllows(ask.host, config.RemoteOpenSystem) {
+		return note("info", "Open with the system app is off for files on other machines. Turn on files.remote.open_system.")
+	}
 
 	raw, err := onHost(ask.host, "file-stat", map[string]any{"path": ask.path})
 	if err != nil {
@@ -145,6 +173,9 @@ func prepareFarOpen(ask farOpenAsk, files config.FilesConfig, hint string, onHos
 	var far string
 	switch st.Info.Kind {
 	case "file":
+		if ask.guard && !files.Remote.OpenPrograms && (st.Info.Perm&0o111 != 0 || config.IsProgramName(ask.name)) {
+			return note("warning", name+" can run as a program. tuios does not open programs or scripts with the system app. Turn on files.remote.open_programs to allow it.")
+		}
 		size = st.Info.Size
 		far = openedcopy.FileFingerprint(st.Info.Size, st.Info.MTime)
 	case "dir":
@@ -201,6 +232,11 @@ func prepareFarOpen(ask farOpenAsk, files config.FilesConfig, hint string, onHos
 			". Click to copy it here and open it."}
 	}
 
+	if size > files.RemoteCacheBytes() {
+		return note("warning", name+" on "+host+" is "+units.Bytes(size)+". That is over the cache limit of "+
+			units.Bytes(files.RemoteCacheBytes())+". Change files.remote.cache_mb, or copy it to a folder here.")
+	}
+	_, _ = openedcopy.Trim(root, files.RemoteCacheBytes()-size, place.Dir)
 	_ = os.Remove(place.Record)
 	if err := os.RemoveAll(place.Dir); err != nil {
 		return note("error", "tuios could not remove the old copy of "+name+": "+err.Error()+".")

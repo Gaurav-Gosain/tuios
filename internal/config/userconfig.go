@@ -1506,6 +1506,7 @@ func DefaultConfig() *UserConfig {
 			OpenCopyKeepDays: DefaultOpenCopyKeepDays,
 			DropKeepHours:    DefaultDropKeepHours,
 			DropKeepMB:       DefaultDropKeepMB,
+			Remote:           FilesRemoteConfig{PreviewAskMB: DefaultRemotePreviewAskMB, CacheMB: DefaultRemoteCacheMB},
 		},
 		Keybindings: KeybindingsConfig{
 			LeaderKey: "ctrl+b",

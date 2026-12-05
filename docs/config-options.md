@@ -301,6 +301,13 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="files.open_copy_ask_mb"></a>`files.open_copy_ask_mb` | int | `200` | Above this size in MiB, o on a file of another machine shows the size and asks again before it copies the file here. 0 uses 200 Range: 0 to 1048576. |
 | <a id="files.open_copy_keep_days"></a>`files.open_copy_keep_days` | int | `7` | Days a copy of a far file stays when nobody opens it again. 0 uses 7, and -1 keeps every copy Range: -1 to 3650. |
 | <a id="files.open_copy_max_mb"></a>`files.open_copy_max_mb` | int | `4096` | Above this size in MiB, o on a file of another machine does not copy it here. 0 uses 4096 Range: 0 to 1048576. |
+| <a id="files.remote.cache_mb"></a>`files.remote.cache_mb` | int | `4096` | Most MiB the cache of copies of far files holds. The oldest copies go first. 0 uses 4096 Range: 0 to 1048576. |
+| <a id="files.remote.copy_here"></a>`files.remote.copy_here` | bool | `true` | Copy to this machine copies a file of another machine to a folder here |
+| <a id="files.remote.enabled"></a>`files.remote.enabled` | bool | `true` | Let a click on a path read the file from the machine where the pane runs. Off turns every option below off |
+| <a id="files.remote.menu"></a>`files.remote.menu` | bool | `true` | Show the rows for another machine on the path menu |
+| <a id="files.remote.open_system"></a>`files.remote.open_system` | bool | `true` | Open with the system app copies a file of another machine to the cache here, then opens it |
+| <a id="files.remote.preview"></a>`files.remote.preview` | bool | `true` | Ctrl+click on a path of another machine opens the preview |
+| <a id="files.remote.preview_ask_mb"></a>`files.remote.preview_ask_mb` | int | `10` | Above this size in MiB, the preview of a file of another machine asks first. 0 uses 10 Range: 0 to 1048576. |
 
 ## hints
 
@@ -713,6 +720,10 @@ The description of a table names its keys.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
+| <a id="files.remote.allow_hosts"></a>`files.remote.allow_hosts` | list | `[]` | The hosts whose files a click on a path may read. Empty allows every host. A name may be a glob. |
+| <a id="files.remote.deny_hosts"></a>`files.remote.deny_hosts` | list | `[]` | The hosts whose files a click on a path never reads. It wins over allow_hosts. A name may be a glob. |
+| <a id="files.remote.open_types"></a>`files.remote.open_types` | list | `[]` | File types, such as ".pdf", that open with the system app with no question. Any other type asks once in each run. |
+| <a id="files.remote.open_programs"></a>`files.remote.open_programs` | bool | `false` | Let Open with the system app open a program or a script. Off refuses a file with an execute bit or a program extension. |
 | <a id="files.open"></a>`files.open` | tables | none | The program that opens a file from the rail: a match glob and a command (a list). The first rule that matches wins. With no match, the system opener runs. |
 
 ### quick_look

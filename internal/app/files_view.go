@@ -201,6 +201,10 @@ func (m *OS) OpenFilesView() tea.Cmd {
 }
 
 func (m *OS) openFilesViewAt(host, dir, origin string) tea.Cmd {
+	return m.openFilesViewPick(host, dir, "", origin)
+}
+
+func (m *OS) openFilesViewPick(host, dir, pick, origin string) tea.Cmd {
 	e := &m.explorer
 	m.filesGitStop()
 	*e = explorerState{open: true, origin: origin, sort: e.sort, reverse: e.reverse, hidden: e.hidden, gen: e.gen + 1, ids: e.ids, divX: -1, undo: e.undo, clip: e.clip, jobs: e.jobs, jobSeq: e.jobSeq, jobOpen: e.jobOpen}
@@ -212,7 +216,7 @@ func (m *OS) openFilesViewAt(host, dir, origin string) tea.Cmd {
 	}
 	m.reconcileOverlayZOrder()
 	m.raiseOverlay(overlayKindFiles)
-	return m.filesRead(dir, "")
+	return m.filesRead(dir, pick)
 }
 
 // CloseFilesView takes the view down. A read still out lands and is dropped.

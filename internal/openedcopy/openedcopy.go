@@ -293,6 +293,73 @@ func Sweep(root string, keep time.Duration, now time.Time) (int, error) {
 	return removed, nil
 }
 
+// Trim removes the copies under root that were opened longest ago until the
+// copies hold at most maxBytes. A copy whose folder is keep stays. It answers
+// how many copies it removed.
+func Trim(root string, maxBytes int64, keep string) (int, error) {
+	hosts, err := os.ReadDir(root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	type held struct {
+		dir  string
+		size int64
+		at   time.Time
+	}
+	var all []held
+	var total int64
+	for _, h := range hosts {
+		if !h.IsDir() {
+			continue
+		}
+		hostDir := filepath.Join(root, h.Name())
+		items, err := os.ReadDir(hostDir)
+		if err != nil {
+			continue
+		}
+		for _, it := range items {
+			if !it.IsDir() {
+				continue
+			}
+			c := held{dir: filepath.Join(hostDir, it.Name())}
+			if info, err := os.Stat(c.dir + recordExt); err == nil {
+				c.at = info.ModTime()
+			} else if info, err := it.Info(); err == nil {
+				c.at = info.ModTime()
+			}
+			_ = filepath.WalkDir(c.dir, func(_ string, d fs.DirEntry, err error) error {
+				if err == nil && d.Type().IsRegular() {
+					if info, err := d.Info(); err == nil {
+						c.size += info.Size()
+					}
+				}
+				return nil
+			})
+			total += c.size
+			all = append(all, c)
+		}
+	}
+	slices.SortFunc(all, func(a, b held) int { return a.at.Compare(b.at) })
+	removed := 0
+	for _, c := range all {
+		if total <= maxBytes {
+			break
+		}
+		if c.dir == filepath.Clean(keep) {
+			continue
+		}
+		if os.RemoveAll(c.dir) == nil {
+			_ = os.Remove(c.dir + recordExt)
+			total -= c.size
+			removed++
+		}
+	}
+	return removed, nil
+}
+
 // Clear removes every copy under root. It answers how many copies there were
 // and their size.
 func Clear(root string) (copies int, size int64, err error) {

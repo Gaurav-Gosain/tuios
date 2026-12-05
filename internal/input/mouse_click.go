@@ -304,7 +304,7 @@ func handleMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	}
 	if clickedWindowIndex != -1 && o.Mode == app.TerminalMode &&
 		msg.Button == tea.MouseRight && msg.Mod == 0 {
-		if o.TouchClient || o.Settings.RightClickOpensMenu {
+		if o.TouchClient || o.Settings.RightClickOpensMenu || o.PathUnder(X, Y) {
 			o.OpenContextMenu(X, Y)
 		}
 		return o, nil

@@ -1007,6 +1007,8 @@ type OS struct {
 	quickLook           quickLookState
 	explorer            explorerState
 	paths               pathCache
+	farHomes            map[string]string
+	openTypesOK         map[string]bool
 	replyEditorDir      string
 	scrollbackEditorDir string
 	launcherIconCells   []launcherIconPlacement
@@ -1445,6 +1447,7 @@ type OS struct {
 	menuSession   string
 	menuRepo      string
 	menuFile      fileMenuTarget
+	menuPath      pathMenuTarget
 
 	// UserConfig is the loaded user configuration. The settings page mutates
 	// it in place and persists it so live changes survive a restart. May be

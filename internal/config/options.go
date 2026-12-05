@@ -2050,6 +2050,41 @@ var optionSpecs = []Option{
 		Min:         0, Max: 1 << 16, Zero: ZeroIsDefault,
 	},
 	{
+		Path: "files.remote.enabled", Type: OptionBool, Section: "files",
+		Description: "Let a click on a path read the file from the machine where the pane runs. Off turns every option below off",
+		Default:     "true",
+	},
+	{
+		Path: "files.remote.preview", Type: OptionBool, Section: "files",
+		Description: "Ctrl+click on a path of another machine opens the preview",
+		Default:     "true",
+	},
+	{
+		Path: "files.remote.menu", Type: OptionBool, Section: "files",
+		Description: "Show the rows for another machine on the path menu",
+		Default:     "true",
+	},
+	{
+		Path: "files.remote.open_system", Type: OptionBool, Section: "files",
+		Description: "Open with the system app copies a file of another machine to the cache here, then opens it",
+		Default:     "true",
+	},
+	{
+		Path: "files.remote.copy_here", Type: OptionBool, Section: "files",
+		Description: "Copy to this machine copies a file of another machine to a folder here",
+		Default:     "true",
+	},
+	{
+		Path: "files.remote.preview_ask_mb", Type: OptionInt, Section: "files",
+		Description: "Above this size in MiB, the preview of a file of another machine asks first. 0 uses 10",
+		Min:         0, Max: 1 << 20,
+	},
+	{
+		Path: "files.remote.cache_mb", Type: OptionInt, Section: "files",
+		Description: "Most MiB the cache of copies of far files holds. The oldest copies go first. 0 uses 4096",
+		Min:         0, Max: 1 << 20,
+	},
+	{
 		Path: "files.open_copy_keep_days", Type: OptionInt, Section: "files",
 		Description: "Days a copy of a far file stays when nobody opens it again. 0 uses 7, and -1 keeps every copy",
 		Min:         -1, Max: 3650,

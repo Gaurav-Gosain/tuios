@@ -487,6 +487,10 @@ func (m *OS) openHint(window *terminal.Window, match hintMatch) tea.Cmd {
 			m.CancelPendingCopy()
 			return m.OpenLink(target)
 		}
+		if host, p, line, ok := m.farFileLink(m.placePaneFileURL(window, match.text)); ok {
+			m.CancelPendingCopy()
+			return m.pathAction(host, p, line, pathActPreview)
+		}
 		if why := m.hintFileBlocked(window); why != "" {
 			return m.copyHint(window, match, why+" Copied the link")
 		}
@@ -503,15 +507,19 @@ func (m *OS) openHint(window *terminal.Window, match hintMatch) tea.Cmd {
 		}
 		return m.openLocalPath(path, line, match.text)
 	case hints.Path, hints.Diff:
-		if why := m.hintFileBlocked(window); why != "" {
-			return m.copyHint(window, match, why+" Copied the path")
+		place := m.paneFilesPlace(window)
+		if place.why != "" {
+			return m.copyHint(window, match, place.why+" Copied the path")
 		}
-		path, why := hintLocalPath(window, match.text)
+		path, why := m.panePathOn(window, place.host, match.text)
 		if why != "" {
 			return m.copyHint(window, match, why+" Copied the path")
 		}
 		_, line, _ := hints.SplitLineCol(match.text)
 		m.CancelPendingCopy()
+		if place.host != "" {
+			return m.pathAction(place.host, path, line, pathActPreview)
+		}
 		return m.openLocalPath(path, line, path)
 	default:
 		return m.copyHint(window, match, fmt.Sprintf("tuios opens only links and paths. Copied %d chars", hintChars(match.text)))

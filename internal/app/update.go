@@ -1084,7 +1084,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case pathStatMsg:
 		m.applyPathStats(msg)
-		return m, nil
+		return m, m.TakePathStatCmd()
 
 	case quickLookMsg:
 		cmd := m.applyQuickLook(msg)
@@ -1400,6 +1400,11 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case farOpenPreparedMsg:
 		cmd := m.handleFarOpenPrepared(msg)
+		m.renderSkipped = false
+		return m, cmd
+
+	case farPathMsg:
+		cmd := m.handleFarPath(msg)
 		m.renderSkipped = false
 		return m, cmd
 

@@ -240,6 +240,14 @@ func (d *ActionDispatcher) registerHandlers() {
 		d.Register(action, makeSidebarFileHandler(action))
 	}
 
+	for _, action := range []string{
+		"path_preview", "path_edit", "path_open_system", "path_copy_here", "path_reveal", "path_copy", "path_copy_far",
+	} {
+		d.Register(action, func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+			return o, o.PathMenuAction(action)
+		})
+	}
+
 	d.Register(sidebarActReorderUp, makeSidebarReorderHandler(-1))
 	d.Register(sidebarActReorderDown, makeSidebarReorderHandler(1))
 

@@ -31,6 +31,10 @@ type FilesConfig struct {
 	DropKeepHours int `toml:"drop_keep_hours"`
 	// DropKeepMB is the most the drop folder holds, in MiB. Zero uses 256.
 	DropKeepMB int `toml:"drop_keep_mb"`
+
+	// Remote is [files.remote], what a click on a path of another machine
+	// does.
+	Remote FilesRemoteConfig `toml:"remote"`
 }
 
 // The defaults of the open-a-copy limits, and the counts of files a folder

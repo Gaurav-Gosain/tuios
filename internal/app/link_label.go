@@ -51,7 +51,9 @@ func (m *OS) renderLinkLabel() *lipgloss.Layer {
 	renderW := m.GetRenderWidth()
 
 	addr, hint := linkDisplayAddress(link.URL), linkLabelHintFor(link.URL, &m.Settings)
-	if p, ok := fileLinkLabel(link.URL); ok {
+	if p, ok := m.farFileLinkLabel(link.URL); ok {
+		addr, hint = p, strings.Replace(hint, " to open", " to preview", 1)
+	} else if p, ok := fileLinkLabel(link.URL); ok {
 		addr, hint = p, strings.Replace(hint, " to open", " to preview", 1)
 	}
 	text := overlay.Truncate(sanitizeLinkText(addr), linkLabelMax)

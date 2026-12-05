@@ -512,10 +512,39 @@ listing. A `file://` link opens the same way. The keyboard is inside the file
 at once: the keys above work, `e` opens your editor, and `Esc` closes the
 preview.
 
-A pane on another machine, a session reached through another host, or a pane
-that runs `ssh` shows another machine's files, so tuios finds no paths there.
-Under `tuios ssh` and `tuios-web` the files are on the machine the panes run
-on, and quick look reads them there, as the sidebar's preview does.
+A path names a file on the machine where the pane's program runs. tuios reads
+the file on that machine. This is true for a pane on a host, and for a session
+that you attach on a host with `tuios attach --host`. Thus a client on a
+laptop that shows a session on a server previews the server's file. The host
+policy of that machine must allow `files`. Under `tuios ssh` and
+`tuios-web` the files are on the machine the panes run on, and quick look
+reads them there. A pane that runs `ssh` shows a machine that tuios does not
+know, so tuios finds no paths there.
+
+A path on another machine shows as `host:path` when the pointer is on it.
+tuios reads only the part of the file that the preview shows. Above 10 MiB, the
+preview tells you the size and opens when you click the message. A path that
+is not on that machine does not underline. `Ctrl+click` on it tells you that
+the file is not there.
+
+Right click on a path to open the path menu:
+
+| Row | What it does |
+|-----|--------------|
+| Preview | Opens the file in quick look. |
+| Open in editor | Opens your editor in a new pane on the machine of the file. |
+| Open with system app | Opens the file with a program on this machine. A file of another machine is copied to the cache first. |
+| Copy to this machine... | Asks for a folder here, then copies the file. The question shows the size. |
+| Show in Files | Opens the Files view at the file, on its machine. |
+| Copy path | Copies the path. |
+| Copy host:path | Copies the host and the path. |
+
+The rows for another machine show only for a path on another machine.
+`Open with system app` does not open a program or a script. It asks once in
+each run for each type of file. In terminal mode, the right click goes to the
+program in the pane when the program uses the mouse. Use `Shift`+right click
+there. See [`[files.remote]`](CONFIGURATION.md#files-of-other-machines-the-filesremote-table)
+to turn each part off.
 
 For a listing on another machine, that machine reads the file and sends the
 preview. Its host policy must allow `files`. The binding is `file_quick_look`

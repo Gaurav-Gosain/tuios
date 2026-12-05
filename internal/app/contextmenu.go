@@ -122,6 +122,7 @@ type ContextMenu struct {
 	// SidebarFileOpen) live here, so there is no getter for the input layer the
 	// way TakeMenuSession is one.
 	File          fileMenuTarget
+	Path          pathMenuTarget
 	secondaryRail bool
 
 	AnchorX int
@@ -217,6 +218,7 @@ func (m *OS) ContextMenuSelectedAction() string {
 
 func (m *OS) carryMenuTarget(cm *ContextMenu) {
 	m.menuWorkspace, m.menuSession, m.menuRepo, m.menuFile = cm.Workspace, cm.SessionID, cm.Repo, cm.File
+	m.menuPath = cm.Path
 	m.menuFrom = cm
 }
 
@@ -240,6 +242,7 @@ func (m *OS) TakeMenuRepo() string { return m.menuRepo }
 // menu row.
 func (m *OS) ClearMenuTarget() {
 	m.menuWorkspace, m.menuSession, m.menuRepo, m.menuFile = 0, "", "", fileMenuTarget{}
+	m.menuPath = pathMenuTarget{}
 	m.menuFrom = nil
 }
 

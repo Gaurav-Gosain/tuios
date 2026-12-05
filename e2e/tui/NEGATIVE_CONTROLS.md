@@ -21703,6 +21703,34 @@ Run on 2026-12-05 on macOS (arm64), real backend, over main at 6e8a72383.
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^(TestHeadlessFileActions|TestDaemonFileActionsRunWithATUIAttached)$' .
+
+## A path in a far pane resolves on its own machine
+
+A client attached with `tuios attach --host` looked up every printed path on
+its own disk. A path of the far session never underlined, and a click said
+the file was not found. `TestFarPathsOpenWhereThePaneRuns`
+(`far_paths_test.go`) attaches to a far session on a second scratch daemon,
+prints paths under the far `~/proj`, and checks the hover label, the text and
+image previews, the missing path note, the size question of a 20 GiB sparse
+file, the path menu, the system app copy, the refusal of a script, the copy to
+this machine, and a cancelled copy that leaves no file.
+`TestFarPathSwitchesTurnEachUseOff` turns each `[files.remote]` switch off and
+checks that its action does nothing. `TestFarPathOfARefusedHostIsNotRead` runs
+the far daemon with a link policy that does not grant files.
+
+Run on 2026-12-05 on Linux, real backend.
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| main before this change | `TestFarPathsOpenWhereThePaneRuns` | "ASSERTION: the far path never underlined" | **caught** |
+| `paneFilesPlace` ignores the attached host | `TestFarPathsOpenWhereThePaneRuns` | "ASSERTION: the far path never underlined" | **caught** |
+
+The frames are `far-path-hover`, `far-path-preview`, `far-path-image`,
+`far-path-size`, `far-path-menu`, `far-path-copy-ask`, `far-path-refused` and
+`far-path-off-NAME` under `TUIOS_E2E_FRAMES`. Repeat from `e2e/tui`:
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestFarPath' .
 ```
 ## The apps' model answers an approval (internal/appui)
 
