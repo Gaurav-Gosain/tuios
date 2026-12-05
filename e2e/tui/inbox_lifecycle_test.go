@@ -173,6 +173,7 @@ func TestRailMarksAFinishedTurnUnread(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitText(t, term, "the rail takes the keyboard", railPill)
+	waitText(t, term, "the rail lists the pane's folder, a redraw step would take for a key", "empty")
 	step := func(key string) {
 		t.Helper()
 		before := railLook(term.Screen())
