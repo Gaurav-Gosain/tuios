@@ -323,6 +323,9 @@ func (a *App) paneCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 		if multi && focused {
 			ui.Box(c.Key("edge")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Radius(rPane).Border(1, pal.focusLine)
 		}
+		if a.mf[p.ID] && !focused {
+			ui.Box(c.Key("mf-edge")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Radius(rPane).Border(1, pal.accent.Alpha(0.55))
+		}
 		if p.Status == proto.Waiting {
 			ui.Box(c.Key("need-ring")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Radius(rPane).Border(2, pal.attention)
 		}
@@ -504,7 +507,10 @@ func (a *App) paneHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 	}
 	plan := a.planHeader(c, p, title, planDir, showDir, sameGit, pad, multi, top && right)
 	h := ui.Row(c.Key("hdr")).Height(paneHeaderH(top)).Shrink(0).AlignItems(ui.Center).Padding(0, headerEnd, 0, pad).Gap(sp2)
-	if h.Pressed() && !focused {
+	if h.Pressed() && c.Modifiers() == ui.Ctrl|ui.Shift && !p.Browser() {
+		sid, pid := s.ID, p.ID
+		a.defer_(func() { a.toggleMultifocusPane(a.session(sid), pid) })
+	} else if h.Pressed() && !focused {
 		a.setFocus(s, p.ID)
 		a.paneRef(p.ID).Focus()
 	}
@@ -570,6 +576,7 @@ func (a *App) paneHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 			a.gitChip(c, pal, s, p, plan)
 		}
 		a.paneChips(c, pal, p, multi, plan)
+		a.multifocusChip(c, pal, p)
 		if s.Zoomed == p.ID && len(s.Panes) > 1 {
 			a.zoomChip(c, pal, s, p)
 		}

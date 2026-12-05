@@ -14069,3 +14069,233 @@ func RailPaneStartAgain() string { return In(i18n.Locale()).RailPaneStartAgain()
 func (msgs Messages) RailPaneStartAgain() string {
 	return Catalog.Format(msgs.locale, "railPaneStartAgain", nil)
 }
+
+// MultifocusRemoved says "The pane left multifocus."
+// in the language the app shows.
+func MultifocusRemoved() string { return In(i18n.Locale()).MultifocusRemoved() }
+
+// MultifocusRemoved says "The pane left multifocus."
+// in the language of msgs.
+func (msgs Messages) MultifocusRemoved() string {
+	return Catalog.Format(msgs.locale, "multifocusRemoved", nil)
+}
+
+// MultifocusCleared says "Multifocus: cleared"
+// in the language the app shows.
+func MultifocusCleared() string { return In(i18n.Locale()).MultifocusCleared() }
+
+// MultifocusCleared says "Multifocus: cleared"
+// in the language of msgs.
+func (msgs Messages) MultifocusCleared() string {
+	return Catalog.Format(msgs.locale, "multifocusCleared", nil)
+}
+
+// MultifocusCount says "Multifocus: {count, plural, one {# pane} other {# panes}}"
+// in the language the app shows.
+func MultifocusCount(count int) string { return In(i18n.Locale()).MultifocusCount(count) }
+
+// MultifocusCount says "Multifocus: {count, plural, one {# pane} other {# panes}}"
+// in the language of msgs.
+func (msgs Messages) MultifocusCount(count int) string {
+	return Catalog.Format(msgs.locale, "multifocusCount", map[string]any{"count": count})
+}
+
+// MultifocusTerminalsOnly says "Only a terminal pane can join multifocus."
+// in the language the app shows.
+func MultifocusTerminalsOnly() string { return In(i18n.Locale()).MultifocusTerminalsOnly() }
+
+// MultifocusTerminalsOnly says "Only a terminal pane can join multifocus."
+// in the language of msgs.
+func (msgs Messages) MultifocusTerminalsOnly() string {
+	return Catalog.Format(msgs.locale, "multifocusTerminalsOnly", nil)
+}
+
+// MultifocusChip says "Multifocus"
+// in the language the app shows.
+func MultifocusChip() string { return In(i18n.Locale()).MultifocusChip() }
+
+// MultifocusChip says "Multifocus"
+// in the language of msgs.
+func (msgs Messages) MultifocusChip() string {
+	return Catalog.Format(msgs.locale, "multifocusChip", nil)
+}
+
+// MultifocusChipTip says "Keys you type here also go to the other multifocus panes. Ctrl+Shift+click the header to take the pane out."
+// in the language the app shows.
+func MultifocusChipTip() string { return In(i18n.Locale()).MultifocusChipTip() }
+
+// MultifocusChipTip says "Keys you type here also go to the other multifocus panes. Ctrl+Shift+click the header to take the pane out."
+// in the language of msgs.
+func (msgs Messages) MultifocusChipTip() string {
+	return Catalog.Format(msgs.locale, "multifocusChipTip", nil)
+}
+
+// PipPinned says "Pinned {name}. It shows in a corner of the screen when you go to another workspace or session."
+// in the language the app shows.
+func PipPinned(name string) string { return In(i18n.Locale()).PipPinned(name) }
+
+// PipPinned says "Pinned {name}. It shows in a corner of the screen when you go to another workspace or session."
+// in the language of msgs.
+func (msgs Messages) PipPinned(name string) string {
+	return Catalog.Format(msgs.locale, "pipPinned", map[string]any{"name": name})
+}
+
+// PipUnpinned says "Unpinned {name}."
+// in the language the app shows.
+func PipUnpinned(name string) string { return In(i18n.Locale()).PipUnpinned(name) }
+
+// PipUnpinned says "Unpinned {name}."
+// in the language of msgs.
+func (msgs Messages) PipUnpinned(name string) string {
+	return Catalog.Format(msgs.locale, "pipUnpinned", map[string]any{"name": name})
+}
+
+// PipNoFocus says "No terminal pane has the focus. Focus a pane to pin it."
+// in the language the app shows.
+func PipNoFocus() string { return In(i18n.Locale()).PipNoFocus() }
+
+// PipNoFocus says "No terminal pane has the focus. Focus a pane to pin it."
+// in the language of msgs.
+func (msgs Messages) PipNoFocus() string {
+	return Catalog.Format(msgs.locale, "pipNoFocus", nil)
+}
+
+// PipClosed says "The pinned pane closed. The picture-in-picture view is off."
+// in the language the app shows.
+func PipClosed() string { return In(i18n.Locale()).PipClosed() }
+
+// PipClosed says "The pinned pane closed. The picture-in-picture view is off."
+// in the language of msgs.
+func (msgs Messages) PipClosed() string {
+	return Catalog.Format(msgs.locale, "pipClosed", nil)
+}
+
+// PipLabel says "Picture in picture: {name}"
+// in the language the app shows.
+func PipLabel(name string) string { return In(i18n.Locale()).PipLabel(name) }
+
+// PipLabel says "Picture in picture: {name}"
+// in the language of msgs.
+func (msgs Messages) PipLabel(name string) string {
+	return Catalog.Format(msgs.locale, "pipLabel", map[string]any{"name": name})
+}
+
+// PipTip says "Click to go to the pane."
+// in the language the app shows.
+func PipTip() string { return In(i18n.Locale()).PipTip() }
+
+// PipTip says "Click to go to the pane."
+// in the language of msgs.
+func (msgs Messages) PipTip() string {
+	return Catalog.Format(msgs.locale, "pipTip", nil)
+}
+
+// PipUnpin says "Unpin"
+// in the language the app shows.
+func PipUnpin() string { return In(i18n.Locale()).PipUnpin() }
+
+// PipUnpin says "Unpin"
+// in the language of msgs.
+func (msgs Messages) PipUnpin() string {
+	return Catalog.Format(msgs.locale, "pipUnpin", nil)
+}
+
+// NavLabel says "Find a pane in every session"
+// in the language the app shows.
+func NavLabel() string { return In(i18n.Locale()).NavLabel() }
+
+// NavLabel says "Find a pane in every session"
+// in the language of msgs.
+func (msgs Messages) NavLabel() string {
+	return Catalog.Format(msgs.locale, "navLabel", nil)
+}
+
+// NavSessionLabel says "Find a pane in this session"
+// in the language the app shows.
+func NavSessionLabel() string { return In(i18n.Locale()).NavSessionLabel() }
+
+// NavSessionLabel says "Find a pane in this session"
+// in the language of msgs.
+func (msgs Messages) NavSessionLabel() string {
+	return Catalog.Format(msgs.locale, "navSessionLabel", nil)
+}
+
+// NavNoPanes says "No pane matches."
+// in the language the app shows.
+func NavNoPanes() string { return In(i18n.Locale()).NavNoPanes() }
+
+// NavNoPanes says "No pane matches."
+// in the language of msgs.
+func (msgs Messages) NavNoPanes() string {
+	return Catalog.Format(msgs.locale, "navNoPanes", nil)
+}
+
+// NavMinimized says "minimized"
+// in the language the app shows.
+func NavMinimized() string { return In(i18n.Locale()).NavMinimized() }
+
+// NavMinimized says "minimized"
+// in the language of msgs.
+func (msgs Messages) NavMinimized() string {
+	return Catalog.Format(msgs.locale, "navMinimized", nil)
+}
+
+// NavPaneCount says "{count, plural, one {# pane} other {# panes}}"
+// in the language the app shows.
+func NavPaneCount(count int) string { return In(i18n.Locale()).NavPaneCount(count) }
+
+// NavPaneCount says "{count, plural, one {# pane} other {# panes}}"
+// in the language of msgs.
+func (msgs Messages) NavPaneCount(count int) string {
+	return Catalog.Format(msgs.locale, "navPaneCount", map[string]any{"count": count})
+}
+
+// NavLayoutTree says "Tree"
+// in the language the app shows.
+func NavLayoutTree() string { return In(i18n.Locale()).NavLayoutTree() }
+
+// NavLayoutTree says "Tree"
+// in the language of msgs.
+func (msgs Messages) NavLayoutTree() string {
+	return Catalog.Format(msgs.locale, "navLayoutTree", nil)
+}
+
+// NavLayoutFlat says "List"
+// in the language the app shows.
+func NavLayoutFlat() string { return In(i18n.Locale()).NavLayoutFlat() }
+
+// NavLayoutFlat says "List"
+// in the language of msgs.
+func (msgs Messages) NavLayoutFlat() string {
+	return Catalog.Format(msgs.locale, "navLayoutFlat", nil)
+}
+
+// NavLayoutCards says "Cards"
+// in the language the app shows.
+func NavLayoutCards() string { return In(i18n.Locale()).NavLayoutCards() }
+
+// NavLayoutCards says "Cards"
+// in the language of msgs.
+func (msgs Messages) NavLayoutCards() string {
+	return Catalog.Format(msgs.locale, "navLayoutCards", nil)
+}
+
+// NavLayoutTip says "Change the layout. Tab also changes it."
+// in the language the app shows.
+func NavLayoutTip() string { return In(i18n.Locale()).NavLayoutTip() }
+
+// NavLayoutTip says "Change the layout. Tab also changes it."
+// in the language of msgs.
+func (msgs Messages) NavLayoutTip() string {
+	return Catalog.Format(msgs.locale, "navLayoutTip", nil)
+}
+
+// NavMoreCards says "{count, plural, one {# more pane. Type to find it.} other {# more panes. Type to find them.}}"
+// in the language the app shows.
+func NavMoreCards(count int) string { return In(i18n.Locale()).NavMoreCards(count) }
+
+// NavMoreCards says "{count, plural, one {# more pane. Type to find it.} other {# more panes. Type to find them.}}"
+// in the language of msgs.
+func (msgs Messages) NavMoreCards(count int) string {
+	return Catalog.Format(msgs.locale, "navMoreCards", map[string]any{"count": count})
+}
