@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
@@ -17,16 +19,8 @@ const (
 	upgradeAnswerYes = "Yes"
 )
 
-// UpgradeAsk is what the upgrade dialog shows besides the asking pane: the
-// binary that would run as the daemon, by its full path, and the version it
-// says it is.
-type UpgradeAsk struct {
-	Binary  string `json:"binary"`
-	Version string `json:"version"`
-	// CloseExited names the exited panes on other machines the upgrade
-	// closes (session: name (id) on machine), so it does not happen unasked.
-	CloseExited []string `json:"close_exited,omitempty"`
-}
+// UpgradeAsk is what the upgrade dialog shows besides the asking pane: the See daemonclient.UpgradeAsk.
+type UpgradeAsk = daemonclient.UpgradeAsk
 
 func upgradeConfirmTimeout() time.Duration {
 	if handoffTestOn() {

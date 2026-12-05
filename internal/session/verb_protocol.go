@@ -15,6 +15,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+
 	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guestenv"
@@ -26,27 +28,27 @@ import (
 // by the list-verbs introspection verb so a client can gate on it. Bump it only
 // on an incompatible change to the envelope or to an existing verb's contract;
 // adding a new verb is backward compatible and does not require a bump.
-const VerbProtocolVersion = 1
+const VerbProtocolVersion = daemonclient.VerbProtocolVersion
 
 // Stable string error codes returned in the response error envelope. These are
 // part of the public protocol surface; keep the string values stable.
 const (
-	ErrVerbInvalidRequest  = "invalid_request"   // line was not a valid request envelope
-	ErrVerbUnknownVerb     = "unknown_verb"      // no such verb
-	ErrVerbInvalidParams   = "invalid_params"    // params failed to decode or a required field was missing
-	ErrVerbSessionNotFound = "session_not_found" // named session does not exist
-	ErrVerbSessionExists   = "session_exists"    // new-session was given a name the daemon already holds
-	ErrVerbFanExists       = "fan_exists"        // fan was given the name of a fan that exists, with no join
-	ErrVerbBranchExists    = "branch_exists"     // new-worktree with new_branch named a branch, folder or session that exists
-	ErrVerbWindowNotFound  = "window_not_found"  // window target did not resolve
-	ErrVerbNoWindows       = "no_windows"        // session has no windows to act on
-	ErrVerbPTYNotFound     = "pty_not_found"     // the target window has no live PTY
-	ErrVerbLeaseExpired    = "lease_expired"     // a stream-pane client did not renew its lease (an E frame)
-	ErrVerbNeedsClient     = "needs_client"      // verb needs a live renderer that is not attached
-	ErrVerbOptionNotFound  = "option_not_found"  // get-option key was never set
-	ErrVerbCommandFailed   = "command_failed"    // a verb routed to the attached client came back failed
-	ErrVerbTimeout         = "timeout"           // a wait-for condition did not match before its timeout
-	ErrVerbInternal        = "internal"          // unexpected server-side failure
+	ErrVerbInvalidRequest  = "invalid_request"               // line was not a valid request envelope
+	ErrVerbUnknownVerb     = daemonclient.ErrVerbUnknownVerb // no such verb
+	ErrVerbInvalidParams   = "invalid_params"                // params failed to decode or a required field was missing
+	ErrVerbSessionNotFound = "session_not_found"             // named session does not exist
+	ErrVerbSessionExists   = "session_exists"                // new-session was given a name the daemon already holds
+	ErrVerbFanExists       = "fan_exists"                    // fan was given the name of a fan that exists, with no join
+	ErrVerbBranchExists    = "branch_exists"                 // new-worktree with new_branch named a branch, folder or session that exists
+	ErrVerbWindowNotFound  = "window_not_found"              // window target did not resolve
+	ErrVerbNoWindows       = "no_windows"                    // session has no windows to act on
+	ErrVerbPTYNotFound     = "pty_not_found"                 // the target window has no live PTY
+	ErrVerbLeaseExpired    = "lease_expired"                 // a stream-pane client did not renew its lease (an E frame)
+	ErrVerbNeedsClient     = "needs_client"                  // verb needs a live renderer that is not attached
+	ErrVerbOptionNotFound  = "option_not_found"              // get-option key was never set
+	ErrVerbCommandFailed   = "command_failed"                // a verb routed to the attached client came back failed
+	ErrVerbTimeout         = "timeout"                       // a wait-for condition did not match before its timeout
+	ErrVerbInternal        = "internal"                      // unexpected server-side failure
 
 	// ErrVerbUpgradeRefused reports a daemon-upgrade that did not start:
 	// the binary failed the preflight, the daemon holds something that
@@ -137,13 +139,13 @@ const (
 	// outside the range this daemon accepts. It is only ever produced by the
 	// hello verb, which exists so a mismatch is reported in this shape rather
 	// than surfacing later as a framing or decode failure.
-	ErrVerbProtocolMismatch = "protocol_mismatch"
+	ErrVerbProtocolMismatch = daemonclient.ErrVerbProtocolMismatch
 )
 
 // MinVerbProtocolVersion is the oldest protocol version this daemon still
 // serves. A caller announcing anything older is told to upgrade rather than
 // being allowed to proceed into undefined behavior.
-const MinVerbProtocolVersion = 1
+const MinVerbProtocolVersion = daemonclient.MinVerbProtocolVersion
 
 type verbRequest struct {
 	ID     json.RawMessage `json:"id,omitempty"`

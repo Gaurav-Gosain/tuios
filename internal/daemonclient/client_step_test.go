@@ -1,4 +1,4 @@
-package session
+package daemonclient
 
 import (
 	"bufio"
@@ -19,7 +19,7 @@ import (
 // client refusing, which the error says.
 func TestVerbClientRefusesAReplyOutOfStep(t *testing.T) {
 	clientEnd, serverEnd := bufferedPair(t)
-	c := &VerbClient{conn: clientEnd, r: bufio.NewReader(clientEnd)}
+	c := New(clientEnd, nil)
 
 	release := make(chan struct{})
 	go func() {
@@ -30,14 +30,14 @@ func TestVerbClientRefusesAReplyOutOfStep(t *testing.T) {
 			if err != nil {
 				return
 			}
-			var req verbRequest
+			var req request
 			_ = json.Unmarshal(line, &req)
 			ids = append(ids, req.ID)
 			if len(ids) == 1 {
 				<-release
 			}
 			for _, id := range ids {
-				out, _ := json.Marshal(verbResponse{ID: id, Result: map[string]any{"for": string(id)}})
+				out, _ := json.Marshal(response{ID: id, Result: map[string]any{"for": string(id)}})
 				if _, err := serverEnd.Write(append(out, '\n')); err != nil {
 					return
 				}
@@ -63,14 +63,14 @@ func TestVerbClientRefusesAReplyOutOfStep(t *testing.T) {
 // it, and the connection stays refused.
 func TestVerbClientRefusesAReplyForAnotherRequest(t *testing.T) {
 	clientEnd, serverEnd := bufferedPair(t)
-	c := &VerbClient{conn: clientEnd, r: bufio.NewReader(clientEnd)}
+	c := New(clientEnd, nil)
 	go func() {
 		r := bufio.NewReader(serverEnd)
 		for {
 			if _, err := r.ReadBytes('\n'); err != nil {
 				return
 			}
-			out, _ := json.Marshal(verbResponse{ID: json.RawMessage("99"), Result: "stale"})
+			out, _ := json.Marshal(response{ID: json.RawMessage("99"), Result: "stale"})
 			if _, err := serverEnd.Write(append(out, '\n')); err != nil {
 				return
 			}

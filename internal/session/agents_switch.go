@@ -279,12 +279,6 @@ func (s *Session) clearAllAgentState() {
 	}
 }
 
-// HostCallGuard, when set, is asked about every call a client makes to
-// another machine, and a non-nil answer is returned in place of the call.
-// The CLI sets it to RefuseAgentCallHere, so this machine's agent switch
-// governs what this machine's client does on any machine.
-var HostCallGuard func(verb string, params any) error
-
 // AgentsOffHereError is the answer to an agent call to another machine
 // while this machine has the agent features off. Path is this machine's
 // config file.

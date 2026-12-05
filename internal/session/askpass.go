@@ -7,6 +7,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+
 	"github.com/Gaurav-Gosain/tuios/internal/askpass"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/shimlink"
@@ -24,19 +26,8 @@ const (
 // went away before the answer.
 const AskpassCancelled = "cancelled"
 
-// SecretAsk is what the secret dialog shows besides the asking pane. Nothing
-// in it is the answer.
-type SecretAsk struct {
-	// Kind is the prompt's kind: passphrase, password, pin or secret
-	// (internal/askpass).
-	Kind string `json:"kind"`
-	// Prompt is the prompt as the program wrote it.
-	Prompt string `json:"prompt"`
-	// Program is the command line of the program that asks, as the kernel
-	// records it, with the passwords and tokens in it masked
-	// (askpass.MaskCommandLine).
-	Program string `json:"program,omitempty"`
-}
+// SecretAsk is what the secret dialog shows besides the asking pane. Nothing See daemonclient.SecretAsk.
+type SecretAsk = daemonclient.SecretAsk
 
 func askpassPromptShown(s string) bool {
 	if s == "" || len(s) > askpassMaxPrompt || !utf8.ValidString(s) {

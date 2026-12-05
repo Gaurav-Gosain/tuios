@@ -7,6 +7,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+
 	"github.com/Gaurav-Gosain/tuios/internal/shquote"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -156,45 +158,11 @@ var errorCodeCatalog = []struct {
 	{ErrVerbInternal, "Unexpected server-side failure."},
 }
 
-// VerbHint is the structured remedy attached to an error envelope. Every field
-// is optional; a hint is only attached when at least one field is meaningful.
-type VerbHint struct {
-	// Verb names the protocol verb that resolves or explains the failure, e.g.
-	// "list-verbs" for an unknown verb or "new-window" for an empty session.
-	Verb string `json:"verb,omitempty"`
-	// Command is the exact CLI invocation that resolves the failure, written so
-	// it can be copied and run as-is (placeholders are in <angle brackets>).
-	Command string `json:"command,omitempty"`
-	// Param names the offending parameter for invalid_params.
-	Param string `json:"param,omitempty"`
-	// Accepted lists the values Param will take, when that set is closed.
-	Accepted []string `json:"accepted,omitempty"`
-	// DidYouMean is the closest match to what the caller asked for, when one is
-	// close enough to be worth suggesting.
-	DidYouMean string `json:"did_you_mean,omitempty"`
-	// Available lists what does exist (session names, window ids, verb names),
-	// so an agent can pick a valid target without a second round trip.
-	Available []string `json:"available,omitempty"`
-	// Detail is one sentence of extra context that does not fit the fields
-	// above, such as why a wait-for timed out.
-	Detail string `json:"detail,omitempty"`
-	// Confirm is the token a selector write takes to go ahead, on a
-	// confirm_required error. It is the hash of the set Available lists: pass
-	// it back as confirm and the write goes to that set, or is refused again
-	// if the set changed. See selector.go.
-	Confirm string `json:"confirm,omitempty"`
-	// Missing lists the link capabilities a forbidden refusal over a link
-	// lacks, such as "files".
-	Missing []string `json:"missing,omitempty"`
-	// Table is the config table on the refusing machine that grants Missing,
-	// such as [hosts.laptop].
-	Table string `json:"table,omitempty"`
-	// Host is the [hosts] entry, on the caller's side, of the machine that
-	// refused, when a daemon passes on a refusal it got over its link.
-	Host string `json:"host,omitempty"`
-}
+// VerbHint is the structured remedy attached to an error envelope. See
+// daemonclient.VerbHint.
+type VerbHint = daemonclient.VerbHint
 
-func (h *VerbHint) empty() bool {
+func hintEmpty(h *VerbHint) bool {
 	return h == nil || (h.Verb == "" && h.Command == "" && h.Param == "" &&
 		len(h.Accepted) == 0 && h.DidYouMean == "" && len(h.Available) == 0 && h.Detail == "" && h.Confirm == "" &&
 		len(h.Missing) == 0 && h.Table == "" && h.Host == "")
@@ -203,7 +171,7 @@ func (h *VerbHint) empty() bool {
 //go:noinline
 func hintedVerbError(code, message string, hint *VerbHint) *verbError {
 	e := newVerbError(code, message)
-	if !hint.empty() {
+	if !hintEmpty(hint) {
 		e.Hint = hint
 	}
 	return e

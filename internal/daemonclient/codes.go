@@ -1,0 +1,20 @@
+package daemonclient
+
+import "errors"
+
+// Error codes a client tests for. internal/session defines the rest and
+// these under the same names.
+const (
+	// ErrVerbUnknownVerb reports a verb the daemon does not have.
+	ErrVerbUnknownVerb = "unknown_verb"
+	// ErrVerbProtocolMismatch reports that the caller's protocol version is
+	// outside the range the daemon accepts. Only the hello verb produces it.
+	ErrVerbProtocolMismatch = "protocol_mismatch"
+	// ErrVerbTooManyConnections is the verb error a JSON client gets when the
+	// daemon refuses its connection over the cap.
+	ErrVerbTooManyConnections = "too_many_connections"
+)
+
+// ErrTooManyConnections is the error a client gets when the daemon refused
+// its connection over the cap.
+var ErrTooManyConnections = errors.New("the tuios daemon has too many connections")

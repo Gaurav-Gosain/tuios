@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"golang.org/x/sync/semaphore"
 )
@@ -160,7 +162,7 @@ const errTooManyConnections = "The tuios daemon has too many connections. Close 
 
 // ErrTooManyConnections is the error a client gets when the daemon refused
 // its connection over the cap.
-var ErrTooManyConnections = errors.New("the tuios daemon has too many connections")
+var ErrTooManyConnections = daemonclient.ErrTooManyConnections
 
 func (d *Daemon) admitConnection(conn net.Conn, open *atomic.Int64, limit int64) bool {
 	if open.Add(1) <= limit {
@@ -284,7 +286,7 @@ const ErrVerbBusy = "busy"
 
 // ErrVerbTooManyConnections is the verb error a JSON client gets when the
 // daemon refuses its connection over the cap.
-const ErrVerbTooManyConnections = "too_many_connections"
+const ErrVerbTooManyConnections = daemonclient.ErrVerbTooManyConnections
 
 func isJSONStart(b byte) bool {
 	switch b {

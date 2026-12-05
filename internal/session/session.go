@@ -7,6 +7,8 @@ import (
 	"image/color"
 	"io"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+
 	"tuios.dev/vt/dnd"
 
 	"github.com/Gaurav-Gosain/tuios/internal/debuglog"
@@ -531,11 +533,8 @@ type AgentLink struct {
 	Depth int `json:"depth"`
 }
 
-// PaneRef names a pane by its session and window id.
-type PaneRef struct {
-	Session string `json:"session"`
-	Window  string `json:"window"`
-}
+// PaneRef names a pane by its session and window id. See daemonclient.PaneRef.
+type PaneRef = daemonclient.PaneRef
 
 // SerializedBSPNode represents a BSP tree node for serialization
 type SerializedBSPNode struct {

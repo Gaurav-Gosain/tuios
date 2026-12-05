@@ -19,8 +19,9 @@ func DialHostPort(host, clientVersion string, port int) (net.Conn, error) {
 		_ = c.Close()
 		return nil, err
 	}
-	_ = c.conn.SetDeadline(time.Time{})
-	return &bufferedConn{Conn: c.conn, r: c.r}, nil
+	conn, r := c.Detach()
+	_ = conn.SetDeadline(time.Time{})
+	return &bufferedConn{Conn: conn, r: r}, nil
 }
 
 type bufferedConn struct {

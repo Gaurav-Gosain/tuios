@@ -1,22 +1,14 @@
 package session
 
-import "sync"
+import (
+	"sync"
+
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+)
 
 // ViewerReport is what a viewer says about the terminal it shows a pane in.
-type ViewerReport struct {
-	// Bg, Fg and Palette are #rrggbb colours, and sixteen comma-separated
-	// ones, as a client pushes them (SessionState.PaneReportBg and so on).
-	// Empty is unknown.
-	Bg      string `json:"bg,omitempty"`
-	Fg      string `json:"fg,omitempty"`
-	Palette string `json:"palette,omitempty"`
-	// Kitty and Sixel are the graphics the terminal draws.
-	Kitty bool `json:"kitty,omitempty"`
-	Sixel bool `json:"sixel,omitempty"`
-	// RexBlock is the Rex block the terminal is, from REX_BLOCK, so Rex can
-	// find the block that shows a pane. Empty outside Rex.
-	RexBlock string `json:"rex_block,omitempty"`
-}
+// See daemonclient.ViewerReport.
+type ViewerReport = daemonclient.ViewerReport
 
 type sessionViewers struct {
 	mu    sync.Mutex
