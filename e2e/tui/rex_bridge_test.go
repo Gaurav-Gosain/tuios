@@ -189,15 +189,7 @@ func TestRexBridge(t *testing.T) {
 	t.Cleanup(func() {
 		b, _ := json.MarshalIndent(transcript, "", "  ")
 		saveText(t, "rex-bridge-transcript", string(b))
-		if log, err := os.ReadFile(filepath.Join(xdgDir(base, "XDG_STATE_HOME"), "tuios", "daemon.log")); err == nil {
-			var rexLines []string
-			for line := range strings.SplitSeq(string(log), "\n") {
-				if strings.Contains(line, "[REX]") {
-					rexLines = append(rexLines, line)
-				}
-			}
-			saveText(t, "rex-bridge-daemon-log", strings.Join(rexLines, "\n"))
-		}
+		saveRexDaemonLog(t, base, "rex-bridge-daemon-log")
 	})
 
 	view0, _ := rex.bridgeView("work")
@@ -321,4 +313,19 @@ func TestRexBridge(t *testing.T) {
 		return true, "B"
 	})
 	record("bridge off again")
+}
+
+func saveRexDaemonLog(t *testing.T, base, name string) {
+	t.Helper()
+	log, err := os.ReadFile(filepath.Join(xdgDir(base, "XDG_STATE_HOME"), "tuios", "daemon.log"))
+	if err != nil {
+		return
+	}
+	var rexLines []string
+	for line := range strings.SplitSeq(string(log), "\n") {
+		if strings.Contains(line, "[REX]") {
+			rexLines = append(rexLines, line)
+		}
+	}
+	saveText(t, name, strings.Join(rexLines, "\n"))
 }

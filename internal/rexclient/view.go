@@ -52,6 +52,52 @@ type Layer struct {
 	LayerID string      `json:"layer_id"`
 	Kind    string      `json:"kind"`
 	Blocks  []ViewBlock `json:"blocks"`
+	Layout  *LayoutNode `json:"layout"`
+}
+
+// LayoutNode is one node of a layer's split tree: a block, or a split of
+// two nodes. Rect is x, y, width and height as parts of the window.
+type LayoutNode struct {
+	Rect    [4]float64 `json:"rect"`
+	BlockID string     `json:"block_id"`
+	Split   *struct {
+		Before *LayoutNode `json:"before"`
+		After  *LayoutNode `json:"after"`
+	} `json:"split"`
+}
+
+// Rects maps each block of the window's tiled layout to its place.
+func (w *Window) Rects() map[string][4]float64 {
+	out := map[string][4]float64{}
+	var walk func(n *LayoutNode)
+	walk = func(n *LayoutNode) {
+		if n == nil {
+			return
+		}
+		if n.BlockID != "" {
+			out[n.BlockID] = n.Rect
+		}
+		if n.Split != nil {
+			walk(n.Split.Before)
+			walk(n.Split.After)
+		}
+	}
+	for _, l := range w.Layers {
+		if l.Kind == "tiled" {
+			walk(l.Layout)
+		}
+	}
+	return out
+}
+
+// Window returns the window with the id, nil when the view has none.
+func (v *View) Window(id string) *Window {
+	for i := range v.Windows {
+		if v.Windows[i].WindowID == id {
+			return &v.Windows[i]
+		}
+	}
+	return nil
 }
 
 // ViewBlock is a block placed in a window.
@@ -122,6 +168,36 @@ func (c *Control) ZoomBlock(b Block, windowID string, on bool, wait time.Duratio
 		WindowID  string `json:"window_id"`
 		Zoom      bool   `json:"zoom"`
 	}{b.SessionID, windowID, false}, wait)
+	return err
+}
+
+// SetWindowLabel sets a window's label. An empty label gives the window
+// Rex's default label back.
+func (c *Control) SetWindowLabel(sessionID, windowID, label string, wait time.Duration) error {
+	_, err := c.CallWithin("session.set_window_label", struct {
+		SessionID string `json:"session_id"`
+		WindowID  string `json:"window_id"`
+		Label     string `json:"label"`
+	}{sessionID, windowID, label}, wait)
+	return err
+}
+
+// FocusWindow makes a window the active one.
+func (c *Control) FocusWindow(sessionID, windowID string, wait time.Duration) error {
+	_, err := c.CallWithin("session.focus_window", struct {
+		SessionID string `json:"session_id"`
+		WindowID  string `json:"window_id"`
+	}{sessionID, windowID}, wait)
+	return err
+}
+
+// SwapBlocks swaps the places of two blocks of a session.
+func (c *Control) SwapBlocks(sessionID, a, b string, wait time.Duration) error {
+	_, err := c.CallWithin("session.swap_blocks", struct {
+		SessionID string `json:"session_id"`
+		BlockID   string `json:"block_id"`
+		Other     string `json:"other_block_id"`
+	}{sessionID, a, b}, wait)
 	return err
 }
 
