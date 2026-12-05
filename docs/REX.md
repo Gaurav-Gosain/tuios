@@ -524,6 +524,48 @@ such as `/opt/homebrew/bin/tuios pane-view --new`.
 13. Open one more Rex window, and close it. Within two seconds, its pane is
     gone from `tuios list-windows -s rex`.
 
+## Keep Rex and tuios in step
+
+The Rex bridge keeps each Rex block that shows a tuios pane in step with
+that pane. The tuios daemon does the work. It holds one connection to the
+Rex server, and needs no tuios client and no Rex action.
+
+The bridge is off by default. Turn it on in tuios's config.toml:
+
+```toml
+[rex]
+bridge = true
+# The Rex server. Empty or "local" is the server of this machine.
+server = ""
+```
+
+The daemon reads the change at once. A daemon restart keeps the setting.
+
+| In Rex | In tuios |
+| --- | --- |
+| You focus a block that shows a tuios pane. | That pane gets the focus in its session. |
+| You zoom such a block, or end its zoom. | The pane zooms, or its zoom ends. |
+| | You focus a pane. The block that shows it gets the focus. |
+| | You zoom a pane, or end its zoom. The block does the same. |
+| The block label shows the pane name. | You rename the pane. |
+| The label adds "needs you", "error" or "done". | The agent in the pane waits for you, stops on an error, or finishes a turn that you did not see. |
+
+The bridge changes only the blocks that run `tuios pane-view`. It never
+opens, closes or moves a pane or a block. When you turn the bridge off,
+each block gets back the label it had before.
+
+When the Rex server stops, the bridge tries again, first after 1 second and
+then after up to 30 seconds. When the server starts again, the bridge
+connects and reads the blocks again. A live upgrade of the daemon
+(`tuios daemon upgrade`) keeps the bridge too.
+
+Checked in a real Rex server (`e2e/tui/rex_bridge_test.go`): with the
+bridge off, a focus move on one side and an agent question change nothing
+on the other side. With it on, the labels, the focus and the zoom follow in
+both directions, also after `rex server stop` and start and after a live
+daemon upgrade. A plain Rex shell keeps its label. What the Mac app draws
+for the labels was not checked there, since that server has no app.
+
 ## Agents that wait
 
 When an agent needs you (a question, an approval, a login), the tuios client

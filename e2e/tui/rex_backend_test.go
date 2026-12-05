@@ -252,7 +252,16 @@ func historyFaults(text string, n int) []string {
 
 func (r *rexBackend) saveRexFrame(name string, blocks ...string) {
 	r.t.Helper()
+	r.saveLabelledFrame(name, nil, blocks...)
+}
+
+func (r *rexBackend) saveLabelledFrame(name string, labels map[string]string, blocks ...string) {
+	r.t.Helper()
 	p := shot.XTermPalette()
+	top := 0
+	if labels != nil {
+		top = 1
+	}
 	type pane struct {
 		em         *vt.Emulator
 		cols, rows int
@@ -272,9 +281,19 @@ func (r *rexBackend) saveRexFrame(name string, blocks ...string) {
 		width += size.Columns + 1
 		height = max(height, size.Rows)
 	}
-	g := shot.NewGrid(max(width-1, 1), max(height, 1), p.FG, p.BG)
+	g := shot.NewGrid(max(width-1, 1), max(height+top, 1), p.FG, p.BG)
 	x0 := 0
 	for i, pn := range panes {
+		if top > 0 {
+			for x := range pn.cols {
+				g.Cells[0][x0+x] = shot.Cell{Width: 1, FG: p.BG, BG: p.ANSI[4]}
+			}
+			for x, ch := range []rune(" " + labels[blocks[i]]) {
+				if x < pn.cols {
+					g.Cells[0][x0+x] = shot.Cell{Cluster: string(ch), Width: 1, FG: p.ANSI[15], BG: p.ANSI[4]}
+				}
+			}
+		}
 		for y := range pn.rows {
 			for x := range pn.cols {
 				c := pn.em.CellAt(x, y)
@@ -286,12 +305,12 @@ func (r *rexBackend) saveRexFrame(name string, blocks ...string) {
 				if cell.Cluster == " " {
 					cell.Cluster = ""
 				}
-				g.Cells[y][x0+x] = cell
+				g.Cells[y+top][x0+x] = cell
 			}
 		}
 		x0 += pn.cols
 		if i < len(panes)-1 {
-			for y := range height {
+			for y := range height + top {
 				g.Cells[y][x0] = shot.Cell{Cluster: "│", Width: 1, FG: p.ANSI[8], BG: p.BG, BGDefault: true}
 			}
 			x0++

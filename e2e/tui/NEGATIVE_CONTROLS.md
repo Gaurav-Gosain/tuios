@@ -89,6 +89,28 @@ Run on 2026-12-04 on Linux:
 | `userActionTypesNothing` returns false | `TestUserActionsRunFromAKeyAndTheCLI` | `the silent action never ran from the admin pane` | caught |
 | `handleScratchOpened` reports exit status 0 (no `Code == 0` return) | `TestScratchQuickExitIsNotAnError` | `a quick exit 0 shows no error` | caught |
 
+## Rex bridge
+
+With `[rex] bridge = true`, the daemon keeps the Rex blocks that show its
+panes in step with them. `TestRexBridge` (`rex_bridge_test.go`) opens two
+tuios splits in a real Rex server. It checks the labels, focus and zoom in
+both directions, a Rex server restart and a live daemon upgrade. It starts
+with the bridge off and ends with the bridge off again.
+
+Run on 2026-12-05 on Linux, against a real Rex server:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `applyView` does not focus the pane of the focused block | `TestRexBridge` | `the tuios focus on pane B after a Rex focus move` | caught |
+| `tuiosEvent` ignores `layout-changed`, so a tuios zoom stays in tuios | `TestRexBridge` | `block A zoomed after a tuios zoom` | caught |
+| A block that shows no tuios pane gets the label of a mapped pane | `TestRexBridge` | `the plain Rex block, which shows no tuios pane, got the label "beta-7q: needs you"` | caught |
+| The original labels are kept in memory only | `TestRexBridge` | `block A label back to Rex's own once the bridge is off` (after the daemon upgrade, the label stayed `alpha-7q`) | caught, fixed in the same change |
+| `[rex] bridge = false` | `TestRexBridge`, first and last step | the focus and the labels do not follow | checked in every run |
+
+The first focus check once passed with the focus mirror removed, because
+tuios already had the focus on the target pane. The test now moves each
+side away from the pane that has the focus.
+
 ## Rex backend blocks keep their panes
 
 With `setup{ backend = true }`, a Rex split is a tuios pane that Rex shows

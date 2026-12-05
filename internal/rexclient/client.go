@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -32,7 +33,8 @@ const ShellFlavor = "com.superlogical.terminal.shell"
 const DetachSequence = "\x1b_tuios-rex-detach\x1b\\"
 
 // Control is a control connection. Call sends a request and waits for its
-// reply. Events from the server are dropped.
+// reply. Events from the server go to Events when the connection was opened
+// with DialEvents, and are dropped otherwise.
 type Control struct {
 	ws      *conn
 	ep      Endpoint
@@ -41,6 +43,18 @@ type Control struct {
 	waiting map[string]chan reply
 	done    chan struct{}
 	err     error
+	events  chan Event
+	lost    atomic.Bool
+}
+
+// Event is one server event. A session event carries its session's id, and
+// Type and Payload are the inner event's: session_view_changed, say. A
+// server event, such as session_created, has no SessionID.
+type Event struct {
+	Seq       uint64
+	SessionID string
+	Type      string
+	Payload   json.RawMessage
 }
 
 type request struct {
@@ -58,6 +72,7 @@ type reply struct {
 type envelope struct {
 	Type    string          `json:"type"`
 	ID      string          `json:"id,omitempty"`
+	Seq     uint64          `json:"seq,omitempty"`
 	Method  string          `json:"method,omitempty"`
 	Payload json.RawMessage `json:"payload,omitempty"`
 	Error   *struct {
@@ -66,16 +81,32 @@ type envelope struct {
 	} `json:"error,omitempty"`
 }
 
-const hello = `{"type":"hello","api_revision":19,"api_min_revision":19,"client":{"kind":"app","platform":"` +
-	runtime.GOOS + `","name":"tuios","label":"tuios"}}`
+func hello(revision int) string {
+	return `{"type":"hello","api_revision":` + strconv.Itoa(revision) + `,"api_min_revision":19,"client":{"kind":"app","platform":"` +
+		runtime.GOOS + `","name":"tuios","label":"tuios"}}`
+}
+
+const (
+	attachRevision = 19
+	eventsRevision = 27
+)
 
 // Dial opens the control connection and says hello.
-func Dial(ep Endpoint) (*Control, error) {
+func Dial(ep Endpoint) (*Control, error) { return dial(ep, 0, attachRevision) }
+
+// DialEvents is Dial with the server's events kept, up to queue of them
+// waiting at once. An event that finds the queue full is dropped, and Lost
+// then reports true, so the reader reads the state again.
+func DialEvents(ep Endpoint, queue int) (*Control, error) {
+	return dial(ep, max(queue, 1), eventsRevision)
+}
+
+func dial(ep Endpoint, queue, revision int) (*Control, error) {
 	ws, err := dialWS(ep, "/api/control", controlProtocol)
 	if err != nil {
 		return nil, err
 	}
-	if err := ws.write(opText, []byte(hello)); err != nil {
+	if err := ws.write(opText, []byte(hello(revision))); err != nil {
 		_ = ws.close()
 		return nil, err
 	}
@@ -91,6 +122,9 @@ func Dial(ep Endpoint) (*Control, error) {
 	}
 	ws.ready()
 	c := &Control{ws: ws, ep: ep, waiting: map[string]chan reply{}, done: make(chan struct{})}
+	if queue > 0 {
+		c.events = make(chan Event, queue)
+	}
 	go c.readLoop()
 	return c, nil
 }
@@ -113,6 +147,10 @@ func (c *Control) readLoop() {
 		if jsonx.Unmarshal(msg, &env) != nil {
 			continue
 		}
+		if env.Type == "event" {
+			c.deliver(env)
+			continue
+		}
 		if env.ID != "" && (env.Type == "response" || env.Type == "error" || env.Error != nil) {
 			c.mu.Lock()
 			ch := c.waiting[env.ID]
@@ -129,6 +167,45 @@ func (c *Control) readLoop() {
 	}
 }
 
+func (c *Control) deliver(env envelope) {
+	if c.events == nil {
+		return
+	}
+	var outer struct {
+		Type    string          `json:"type"`
+		Payload json.RawMessage `json:"payload"`
+	}
+	if jsonx.Unmarshal(env.Payload, &outer) != nil {
+		return
+	}
+	ev := Event{Seq: env.Seq, Type: outer.Type, Payload: outer.Payload}
+	if outer.Type == "session_event" {
+		var inner struct {
+			SessionID string `json:"session_id"`
+			Event     struct {
+				Type    string          `json:"type"`
+				Payload json.RawMessage `json:"payload"`
+			} `json:"event"`
+		}
+		if jsonx.Unmarshal(outer.Payload, &inner) != nil {
+			return
+		}
+		ev = Event{Seq: env.Seq, SessionID: inner.SessionID, Type: inner.Event.Type, Payload: inner.Event.Payload}
+	}
+	select {
+	case c.events <- ev:
+	default:
+		c.lost.Store(true)
+	}
+}
+
+// Events is the queue of server events, nil for a connection from Dial.
+func (c *Control) Events() <-chan Event { return c.events }
+
+// Lost reports whether an event was dropped since the last call, and clears
+// the mark.
+func (c *Control) Lost() bool { return c.lost.Swap(false) }
+
 // Done is closed when the connection ends.
 func (c *Control) Done() <-chan struct{} { return c.done }
 
@@ -140,9 +217,21 @@ func (c *Control) Send(method string, payload any) error {
 
 // Call sends a request and returns its reply payload.
 func (c *Control) Call(method string, payload any) ([]byte, error) {
+	return c.CallWithin(method, payload, 0)
+}
+
+// CallWithin is Call that gives up after wait, or never when wait is 0. The
+// connection stays open, and a late reply is dropped.
+func (c *Control) CallWithin(method string, payload any, wait time.Duration) ([]byte, error) {
 	ch, err := c.send(method, payload, true)
 	if err != nil {
 		return nil, err
+	}
+	var timeout <-chan time.Time
+	if wait > 0 {
+		t := time.NewTimer(wait)
+		defer t.Stop()
+		timeout = t.C
 	}
 	select {
 	case r := <-ch:
@@ -152,6 +241,15 @@ func (c *Control) Call(method string, payload any) ([]byte, error) {
 		return r.payload, nil
 	case <-c.done:
 		return nil, errfmt.Errorf("%s: %w", method, c.err)
+	case <-timeout:
+		c.mu.Lock()
+		for id, w := range c.waiting {
+			if w == ch {
+				delete(c.waiting, id)
+			}
+		}
+		c.mu.Unlock()
+		return nil, errfmt.Errorf("%s: the Rex server did not answer in %s", method, wait)
 	}
 }
 

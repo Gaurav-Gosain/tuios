@@ -2090,6 +2090,14 @@ var optionSpecs = []Option{
 		Min:         -1, Max: 3650,
 	},
 	{
+		Path: "rex.bridge", Type: OptionBool, Section: "daemon",
+		Description: "Keep the Rex blocks that show tuios panes in step with the panes: focus, zoom, and labels with the agent state",
+	},
+	{
+		Path: "rex.server", Type: OptionString, Section: "daemon",
+		Description: "The Rex server for rex.bridge: local, unix:///path, http://host:port or host:port. Empty uses local",
+	},
+	{
 		Path: "workspaces.new_window_when_empty", Type: OptionBool, Section: "workspaces",
 		Description: "When you switch to a workspace with no panes, open a new pane there. It starts in the folder of the pane you came from",
 	},

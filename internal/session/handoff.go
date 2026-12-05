@@ -204,10 +204,12 @@ func (r *handoffRun) prepare() error {
 		d.federation.Stop()
 	}
 	d.awake.stop()
+	d.stopRexBridge()
 	if d.hooks != nil {
 		d.hooks.WaitTimeout(hookDrainTimeout)
 	}
 	r.undo = append(r.undo, func() {
+		d.resumeRexBridge()
 		if d.federation != nil {
 			d.federation.Resume(d.ctx)
 		}
