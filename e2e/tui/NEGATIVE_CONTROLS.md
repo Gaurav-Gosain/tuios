@@ -80,6 +80,28 @@ The frames are `rex-backend-before`, `rex-backend-after-stop` and
 with `rex` on the PATH:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRexBackendBlocks$' -v .`.
 
+## Rex backend close and detach
+
+`TestRexBackendCloseAndDetach` (`rex_backend_close_test.go`) sets the
+tuios of `setup{}` to a wrapper script, so each block runs the wrapper, and
+tuios pane-view runs under it, as `/usr/bin/login` does in Rex for Mac. It
+closes one block with `undoable = true` from a client that stays
+connected, so Rex keeps the block for Undo Close, and checks that the pane
+ends while the client still holds the block. It runs `tuios_detach_block`
+in a second block and checks that the pane stays. It stops Rex with a third
+block open and checks that the pane stays.
+
+Run on 2026-12-05 on Linux, against a real Rex server:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| pane-view does not start `pane-view --rex-watch` (the behaviour before this change) | `TestRexBackendCloseAndDetach` | `the pane of the closed block ended while Rex holds the block` | **caught** |
+| `tuios.lua` from before this change (`tuios_detach_block` looks for a process named tuios) | `TestRexBackendCloseAndDetach` | `tuios_detach_block in a block that runs the wrapper: exit status 1` | **caught** |
+
+The transcript is `rex-close-detach.txt` under `TUIOS_E2E_FRAMES`. Repeat
+from `e2e/tui` with `rex` on the PATH:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRexBackendCloseAndDetach$' -v .`.
+
 ## Ctrl+D ends a backend pane and its block
 
 `TestRexBackendShellExit` (`rex_backend_test.go`) opens two backend

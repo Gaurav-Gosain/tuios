@@ -15,7 +15,7 @@ local M = {}
 
 -- M.version is the version of this file. tuios integration status compares it
 -- with the one the installed tuios ships.
-M.version = 10
+M.version = 11
 
 -- The Rex block kind that runs a terminal.
 local TERMINAL = "com.superlogical.terminal"
@@ -249,10 +249,66 @@ local function foreground(ctx)
   return p.foreground.pid
 end
 
+-- M.process_tree returns the processes under the process root, root
+-- first, each as { pid, command }, read from ps. A block's own process can
+-- be a wrapper: Rex for Mac starts the program of a block through
+-- /usr/bin/login, so the block's process is login, and tuios runs under it.
+function M.process_tree(root)
+  local ok, r = pcall(rex.exec, { "ps", "-A", "-o", "pid=", "-o", "ppid=", "-o", "command=" }, { timeout = 5 })
+  local commands, kids = {}, {}
+  for line in ((ok and type(r) == "table" and r.ok and r.stdout) or ""):gmatch("[^\n]+") do
+    local pid, ppid, command = line:match("^%s*(%d+)%s+(%d+)%s*(.*)$")
+    if pid ~= nil then
+      pid, ppid = tonumber(pid), tonumber(ppid)
+      commands[pid] = command
+      kids[ppid] = kids[ppid] or {}
+      table.insert(kids[ppid], pid)
+    end
+  end
+  local out, queue, seen = {}, { root }, {}
+  while #queue > 0 do
+    local p = table.remove(queue, 1)
+    if p ~= nil and not seen[p] and (commands[p] ~= nil or p == root) then
+      seen[p] = true
+      out[#out + 1] = { pid = p, command = commands[p] or "" }
+      for _, k in ipairs(kids[p] or {}) do
+        queue[#queue + 1] = k
+      end
+    end
+  end
+  return out
+end
+
+-- block_processes returns the processes of a block: its own process and
+-- every process under it.
+local function block_processes(block_id)
+  local p = rex.block.call(TERMINAL, "process", { block_id = block_id })
+  local root = type(p) == "table" and type(p.child) == "table" and p.child.pid or nil
+  if root == nil then
+    return {}
+  end
+  return M.process_tree(root)
+end
+
+-- M.pane_view_pid returns the pid of the tuios pane-view that runs in a
+-- block, or nil. It looks at the block's own process and every process
+-- under it, so a wrapper such as login between Rex and tuios does not hide
+-- it.
+function M.pane_view_pid(block_id)
+  for _, p in ipairs(block_processes(block_id)) do
+    if (" " .. p.command .. " "):find(" pane%-view ") then
+      return p.pid
+    end
+  end
+  return nil
+end
+
 -- M.client_of returns the tuios client in the focused block, as tuios
 -- list-clients gives it, or nil and why not. The client is the block's
 -- foreground process, so its pid is in tuios list-clients with the session
--- it shows. A block that runs ssh, or a shell, shows no local tuios client.
+-- it shows. When a wrapper such as login is the foreground process, the
+-- client is a process under the block's own process. A block that runs
+-- ssh, or a shell, shows no local tuios client.
 function M.client_of(ctx)
   local pid = foreground(ctx)
   if pid == nil then
@@ -263,9 +319,20 @@ function M.client_of(ctx)
   if type(clients) ~= "table" then
     return nil, "tuios list-clients gave no list"
   end
+  local by_pid = {}
   for _, c in ipairs(clients) do
-    if c.pid == pid and type(c.session) == "string" and c.session ~= "" then
-      return c
+    if type(c.session) == "string" and c.session ~= "" then
+      if c.pid == pid then
+        return c
+      end
+      by_pid[c.pid] = c
+    end
+  end
+  if next(by_pid) ~= nil then
+    for _, p in ipairs(block_processes(ctx.block_id)) do
+      if by_pid[p.pid] ~= nil then
+        return by_pid[p.pid]
+      end
     end
   end
   return nil, "The focused Rex pane does not show a tuios session on this machine. Focus a pane that runs tuios, or run tuios in it."
@@ -1350,34 +1417,31 @@ local function new_tab(ctx, args)
 end
 
 -- detach_block is tuios_detach_block: close the focused block and keep its
--- tuios pane running. A block that pane-view --new or --own runs in gets
--- SIGUSR1 first, so pane-view leaves the pane when the block closes.
+-- tuios pane running. tuios pane-view --rex-detach tells the pane-view
+-- --new or --own of the block, by its REX_BLOCK, to leave the pane when
+-- the block closes. A pane-view of an older tuios gets SIGUSR1 instead,
+-- found among the processes of the block.
 local function detach_block(ctx, args)
   args = args or {}
   local block = filled(args.block) and args.block or ctx.block_id
   if not filled(block) then
     error("No block has the focus. Give the block as an argument: block.", 0)
   end
-  -- Rex runs a restored block's command through the shell, so tuios is
-  -- the foreground process there, and the child of a new block.
-  local proc = rex.block.call(terminal, "process", { block_id = block })
-  proc = type(proc) == "table" and proc or {}
-  local child = nil
-  for _, p in ipairs({ proc.foreground, proc.child }) do
-    if child == nil and type(p) == "table" and p.name == "tuios" then
-      child = p
-    end
-  end
-  if child == nil then
-    error("This block does not show a tuios pane. Nothing was closed.", 0)
-  end
   local session, window = block_pane(block)
   if session ~= nil then
-    local r = rex.exec({ "kill", "-USR1", tostring(child.pid) }, { timeout = 5 })
-    if r == nil or not r.ok then
-      error("tuios pane-view did not get the signal. The block stays open.", 0)
+    if not pcall(run, { "pane-view", "--rex-detach", block }) then
+      local pid = M.pane_view_pid(block)
+      if pid == nil then
+        error("tuios pane-view does not run in this block. Nothing was closed.", 0)
+      end
+      local r = rex.exec({ "kill", "-USR1", tostring(pid) }, { timeout = 5 })
+      if r == nil or not r.ok then
+        error("tuios pane-view did not get the signal. The block stays open.", 0)
+      end
+      rex.exec({ "sleep", "0.2" })
     end
-    rex.exec({ "sleep", "0.2" })
+  elseif M.viewed_session(block) == nil then
+    error("This block does not show a tuios pane. Nothing was closed.", 0)
   end
   local ok, err = rex.call("block.close", { session_id = ctx.session_id, block_id = block })
   if ok == nil then
