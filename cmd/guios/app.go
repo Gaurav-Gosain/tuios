@@ -84,6 +84,7 @@ type App struct {
 	tmlWork     func(work func() func())
 	diffClip    ui.Rect
 	diffScrollY float32
+	diffLine    func(l diffLinePick)
 	diffWide    map[*transcriptview.Diff]float32
 	diffAt      map[*transcriptview.Diff]diffBuilt
 
@@ -173,6 +174,7 @@ type App struct {
 	nav                       navigator
 	pip                       pipState
 	subOpen                   map[string]bool
+	ka                        keepAwake
 	sb                        sidebarKeys
 	xp                        transfersPanel
 	calm                      bool

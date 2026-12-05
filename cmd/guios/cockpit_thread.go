@@ -16,6 +16,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/cli"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/markdown"
+	"github.com/Gaurav-Gosain/tuios/internal/review"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 
@@ -885,7 +886,22 @@ func (a *App) diffView(c *ui.Context, pal *palette, d *transcriptview.Diff, all 
 					}
 					runs := codeSpans(l.Text, sp, syn, pal.text)
 					runs = litWords(runs, l.Text, l.Words, word)
-					ui.Row(c.Key(r)).Background(bg).Height(diffRowH).Shrink(0).AlignItems(ui.Center).Children(func() {
+					line := ui.Row(c.Key(r)).Background(bg).Height(diffRowH).Shrink(0).AlignItems(ui.Center)
+					if pick := a.diffLine; pick != nil {
+						side := review.SideNew
+						if l.Op == "-" {
+							side = review.SideOld
+						}
+						at := diffLinePick{side: side, line: num, quote: l.Text}
+						line.Cursor(ui.CursorPointer).Label(locales.CockpitNoteOnLineTip(itoa(num)))
+						if line.Hovered() {
+							line.Background(pal.rowHover)
+						}
+						if line.Clicked() {
+							a.defer_(func() { pick(at) })
+						}
+					}
+					line.Children(func() {
 						ui.Text(c, strconv.Itoa(num)).Font(mono).FontSize(fsSmall).TextColor(pal.textFaint).Width(40).TextAlign(ui.End).Padding(0, 8, 0, 0).FontFeatures("tnum").Unselectable()
 						ui.Text(c, sign).Font(mono).FontSize(fsSmall).TextColor(pal.textMuted).Width(16).Unselectable()
 						ui.RichText(c, detab(runs)...).Font(mono).FontSize(fsCode).LineHeight(1.5).NoWrap().Padding(0, 12, 0, 0)
