@@ -6,17 +6,17 @@ import (
 	"github.com/Gaurav-Gosain/mygo/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/cli"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
-	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
-func (a *App) ckApprovalsOff(it session.AttentionItem, ag client.Agent) bool {
+func (a *App) ckApprovalsOff(it daemonclient.AttentionItem, ag client.Agent) bool {
 	return !a.set.Approvals && ag.Harness == approvalsHarness &&
-		(it.Kind == session.AttentionApproval || it.Kind == session.AttentionPlan)
+		(it.Kind == daemonclient.AttentionApproval || it.Kind == daemonclient.AttentionPlan)
 }
 
-func (a *App) ckApprovalsOffLine(c *ui.Context, pal *palette, it session.AttentionItem, ag client.Agent) {
+func (a *App) ckApprovalsOffLine(c *ui.Context, pal *palette, it daemonclient.AttentionItem, ag client.Agent) {
 	if !a.ckApprovalsOff(it, ag) {
 		return
 	}

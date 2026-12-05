@@ -5,6 +5,7 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo/ui"
 
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
@@ -38,7 +39,7 @@ func (ck *cockpit) mailNeeds() int {
 	}
 	n := 0
 	for _, x := range ck.needs() {
-		if x.item != nil && x.tier == needMail {
+		if x.Item != nil && x.Tier == appui.TierMail {
 			n++
 		}
 	}

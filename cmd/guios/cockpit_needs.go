@@ -2,91 +2,16 @@ package main
 
 import (
 	"slices"
-	"sort"
 
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
-	"github.com/Gaurav-Gosain/tuios/internal/session"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
-const (
-	needState = iota
-	needMail
-	needItem
-)
+type ckNeed = appui.Need
 
-type ckNeed struct {
-	agent int
-	item  *session.AttentionItem
-	tier  int
-	since int64
-}
-
-func needItemKind(it *session.AttentionItem) bool {
-	return it.SnoozedUntil == 0 && it.Kind != session.AttentionFinished && it.Kind != session.AttentionOutbox
-}
-
-func (ck *cockpit) needs() []ckNeed {
-	byKey := make(map[string]int, len(ck.agents))
-	for i, ag := range ck.agents {
-		if ag.Host == "" {
-			byKey[ag.Session+"\x00"+ag.Window] = i
-		}
-	}
-	at := map[int]int{}
-	var out []ckNeed
-	for i := range ck.agents {
-		ag := ck.agents[i]
-		if ag.State == "needs_input" || ag.State == "errored" {
-			at[i] = len(out)
-			out = append(out, ckNeed{agent: i, tier: needState, since: ag.StateAt})
-		}
-	}
-	for i := range ck.items {
-		it := &ck.items[i]
-		if !needItemKind(it) {
-			continue
-		}
-		tier := needItem
-		switch it.Kind {
-		case session.AttentionMail:
-			tier = needMail
-		case session.AttentionErrored:
-			tier = needState
-		}
-		idx := -1
-		if it.Window != "" && it.Host == "" {
-			if j, ok := byKey[it.Session+"\x00"+it.Window]; ok {
-				idx = j
-			}
-		}
-		if idx < 0 {
-			out = append(out, ckNeed{agent: -1, item: it, tier: tier, since: it.Since})
-			continue
-		}
-		if k, ok := at[idx]; ok {
-			n := &out[k]
-			if n.item == nil {
-				n.item = it
-			}
-			n.tier = min(n.tier, tier)
-			if it.Since > 0 && (n.since == 0 || it.Since < n.since) {
-				n.since = it.Since
-			}
-			continue
-		}
-		at[idx] = len(out)
-		out = append(out, ckNeed{agent: idx, item: it, tier: tier, since: it.Since})
-	}
-	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].tier != out[j].tier {
-			return out[i].tier < out[j].tier
-		}
-		return out[i].since < out[j].since
-	})
-	return out
-}
+func (ck *cockpit) needs() []ckNeed { return appui.Needs(ck.agents, ck.items) }
 
 func (a *App) needsCount() int {
 	if a.ck.loaded {
@@ -114,8 +39,8 @@ func (a *App) needsCount() int {
 func (ck *cockpit) needAgents() map[int]bool {
 	set := map[int]bool{}
 	for _, n := range ck.needs() {
-		if n.agent >= 0 {
-			set[n.agent] = true
+		if n.Agent >= 0 {
+			set[n.Agent] = true
 		}
 	}
 	return set
@@ -143,12 +68,12 @@ func (a *App) jumpToAttention() {
 	if ck.open {
 		if r, ok := a.ckSelected(); ok {
 			cur = slices.IndexFunc(needs, func(n ckNeed) bool {
-				return r.agent >= 0 && n.agent == r.agent || r.agent < 0 && n.item != nil && r.item != nil && n.item.ID == r.item.ID
+				return r.agent >= 0 && n.Agent == r.agent || r.agent < 0 && n.Item != nil && r.item != nil && n.Item.ID == r.item.ID
 			})
 		}
 	} else if s := a.session(a.selected); s != nil {
 		pane := a.focusOf(s)
-		cur = slices.IndexFunc(needs, func(n ckNeed) bool { return n.agent >= 0 && ck.agents[n.agent].Window == pane })
+		cur = slices.IndexFunc(needs, func(n ckNeed) bool { return n.Agent >= 0 && ck.agents[n.Agent].Window == pane })
 	}
 	n := needs[(cur+1)%len(needs)]
 	a.goToNeed(n)
@@ -156,9 +81,9 @@ func (a *App) jumpToAttention() {
 
 func (a *App) goToNeed(n ckNeed) {
 	ck := &a.ck
-	inView := ck.open || n.agent < 0 || n.tier == needMail || n.item != nil && ckHeld(*n.item)
+	inView := ck.open || n.Agent < 0 || n.Tier == appui.TierMail || n.Item != nil && ckHeld(*n.Item)
 	if !inView {
-		a.goToAgent(ck.agents[n.agent])
+		a.goToAgent(ck.agents[n.Agent])
 		return
 	}
 	if !ck.open {
@@ -166,12 +91,12 @@ func (a *App) goToNeed(n ckNeed) {
 	}
 	ck.view = viewAgents
 	key := ""
-	if n.agent >= 0 {
-		key = ck.agents[n.agent].Key()
+	if n.Agent >= 0 {
+		key = ck.agents[n.Agent].Key()
 	}
 	ck.jumpTo = &ckJump{agent: key}
-	if n.agent < 0 && n.item != nil {
-		ck.jumpTo.item = n.item.ID
+	if n.Agent < 0 && n.Item != nil {
+		ck.jumpTo.item = n.Item.ID
 	}
 }
 

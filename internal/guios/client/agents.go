@@ -6,41 +6,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
 // Agent is one row of list-agents.
-type Agent struct {
-	Window         string         `json:"window_id"`
-	Session        string         `json:"session"`
-	Name           string         `json:"name"`
-	Harness        string         `json:"harness_id"`
-	State          string         `json:"state"`
-	StateAt        int64          `json:"agent_state_at"` // unix nanoseconds
-	Message        string         `json:"message"`
-	Reason         string         `json:"reason"`
-	Cwd            string         `json:"cwd"`
-	Source         string         `json:"source"`
-	Confidence     string         `json:"confidence"`
-	NeedsYou       bool           `json:"needs_you"`
-	FinishedUnread bool           `json:"finished_unread"`
-	Settled        bool           `json:"settled"`
-	Unread         int            `json:"unread"`
-	Queued         int            `json:"queued"`
-	Subagents      int            `json:"subagents"`
-	Workspace      int            `json:"workspace"`
-	Group          string         `json:"group"`
-	Host           string         `json:"host"`
-	Meta           map[string]any `json:"meta"`
-	SubagentList   []struct {
-		Type  string `json:"type"`
-		Label string `json:"label"`
-	} `json:"subagent_list"`
-}
-
-// Key names the agent across the daemon and its hosts.
-func (a Agent) Key() string { return a.Host + "\x00" + a.Session + "\x00" + a.Window }
+type Agent = daemonclient.Agent
 
 type cockpitConn struct {
 	mu    sync.Mutex
@@ -146,7 +118,7 @@ func (c *Client) VerbInto(name string, params map[string]any, human bool, out an
 }
 
 // Agents lists every agent of every session, and the Inbox.
-func (c *Client) Agents() ([]Agent, []session.AttentionItem, error) {
+func (c *Client) Agents() ([]Agent, []daemonclient.AttentionItem, error) {
 	var al struct {
 		Agents []Agent `json:"agents"`
 	}
@@ -154,7 +126,7 @@ func (c *Client) Agents() ([]Agent, []session.AttentionItem, error) {
 		return nil, nil, err
 	}
 	var il struct {
-		Items []session.AttentionItem `json:"items"`
+		Items []daemonclient.AttentionItem `json:"items"`
 	}
 	if err := c.VerbInto("list-attention", map[string]any{"include_snoozed": true}, false, &il); err != nil {
 		return al.Agents, nil, err
