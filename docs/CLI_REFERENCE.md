@@ -5513,7 +5513,9 @@ hooks stay as you wrote them. The first rewrite of a file keeps the old file
 beside it with a `.tuios.bak` suffix.
 
 `rex` is not a harness. `tuios integration install rex` adds the tuios actions
-to the command palette of the Rex terminal. See [REX.md](REX.md).
+to the command palette of the Rex terminal. `--backend` also turns on backend
+mode and sets the Rex Startup command, so each new block is a tuios pane. See
+[REX.md](REX.md).
 
 `omarchy` is not a harness either. `tuios integration install omarchy` adds the
 tuios agents widget to the Omarchy bar and a tuios row to the Omarchy menu.
