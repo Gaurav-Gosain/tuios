@@ -3,12 +3,10 @@
   "name": "random-1",
   "message": "TransferEnd",
   "input": "random-1.bin",
-  "input_hex": "08ac0212021b5b1801",
-  "canonical_hex": "08ac0212021b5b1801",
+  "input_hex": "08ffffffffffffffffff01",
+  "canonical_hex": "08ffffffffffffffffff01",
   "value": {
-    "hash": "G1s=",
-    "ok": true,
-    "transfer": "300"
+    "transfer": "18446744073709551615"
   },
   "note": "random field values, fields in number order"
 }

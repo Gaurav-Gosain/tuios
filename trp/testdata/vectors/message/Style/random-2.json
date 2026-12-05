@@ -3,11 +3,10 @@
   "name": "random-2",
   "message": "Style",
   "input": "random-2.bin",
-  "input_hex": "1080012a083664636461666437",
-  "canonical_hex": "1080012a083664636461666437",
+  "input_hex": "2a0a6c696e650a627265616b",
+  "canonical_hex": "2a0a6c696e650a627265616b",
   "value": {
-    "bg": 128,
-    "link": "6dcdafd7"
+    "link": "line\nbreak"
   },
   "note": "random field values, fields in number order"
 }

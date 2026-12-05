@@ -1,0 +1,12 @@
+{
+  "kind": "message",
+  "name": "random-2",
+  "message": "Attach",
+  "input": "random-2.bin",
+  "input_hex": "30ffffffffffffffffff01",
+  "canonical_hex": "30ffffffffffffffffff01",
+  "value": {
+    "pane_seq": "18446744073709551615"
+  },
+  "note": "random field values, fields in number order"
+}

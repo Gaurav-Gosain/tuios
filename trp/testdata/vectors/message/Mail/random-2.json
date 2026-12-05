@@ -3,13 +3,10 @@
   "name": "random-2",
   "message": "Mail",
   "input": "random-2.bin",
-  "input_hex": "08ffffffff0f120e68c3a96c6c6f2c20e4b896e7958c1a0e68c3a96c6c6f2c20e4b896e7958c220836646364616664372801",
-  "canonical_hex": "08ffffffff0f120e68c3a96c6c6f2c20e4b896e7958c1a0e68c3a96c6c6f2c20e4b896e7958c220836646364616664372801",
+  "input_hex": "220836646364616664372801",
+  "canonical_hex": "220836646364616664372801",
   "value": {
-    "from": "héllo, 世界",
-    "id": "4294967295",
     "text": "6dcdafd7",
-    "to": "héllo, 世界",
     "unix_ms": "1"
   },
   "note": "random field values, fields in number order"

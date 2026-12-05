@@ -3,12 +3,11 @@
   "name": "random-3",
   "message": "ImageHave",
   "input": "random-3.bin",
-  "input_hex": "0a041b5b6d000a031b5b6d",
-  "canonical_hex": "0a041b5b6d000a031b5b6d",
+  "input_hex": "0a011b",
+  "canonical_hex": "0a011b",
   "value": {
     "hashes": [
-      "G1ttAA==",
-      "G1tt"
+      "Gw=="
     ]
   },
   "note": "random field values, fields in number order"

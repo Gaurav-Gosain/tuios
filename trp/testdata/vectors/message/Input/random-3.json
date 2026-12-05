@@ -3,11 +3,10 @@
   "name": "random-3",
   "message": "Input",
   "input": "random-3.bin",
-  "input_hex": "08ffffffff0f12031b5b6d",
-  "canonical_hex": "08ffffffff0f12031b5b6d",
+  "input_hex": "08ac02",
+  "canonical_hex": "08ac02",
   "value": {
-    "data": "G1tt",
-    "seq": "4294967295"
+    "seq": "300"
   },
   "note": "random field values, fields in number order"
 }

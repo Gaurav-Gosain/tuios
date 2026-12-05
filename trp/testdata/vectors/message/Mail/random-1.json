@@ -3,12 +3,12 @@
   "name": "random-1",
   "message": "Mail",
   "input": "random-1.bin",
-  "input_hex": "088080808080202204776f726b287f",
-  "canonical_hex": "088080808080202204776f726b287f",
+  "input_hex": "1a0e68c3a96c6c6f2c20e4b896e7958c22016128808080808020",
+  "canonical_hex": "1a0e68c3a96c6c6f2c20e4b896e7958c22016128808080808020",
   "value": {
-    "id": "1099511627776",
-    "text": "work",
-    "unix_ms": "127"
+    "text": "a",
+    "to": "héllo, 世界",
+    "unix_ms": "1099511627776"
   },
   "note": "random field values, fields in number order"
 }

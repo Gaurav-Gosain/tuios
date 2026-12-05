@@ -3,23 +3,33 @@
   "name": "random-1",
   "message": "PaneState",
   "input": "random-1.bin",
-  "input_hex": "32020801320b12091080011a04776f726b40ac02520e68c3a96c6c6f2c20e4b896e7958c",
-  "canonical_hex": "32020801320b12091080011a04776f726b40ac02520e68c3a96c6c6f2c20e4b896e7958c",
+  "input_hex": "220408011801320b08ffffffff0f120308ac02320a08ac021205087f10ac02488001520e68c3a96c6c6f2c20e4b896e7958c",
+  "canonical_hex": "220408011801320b08ffffffff0f120308ac02320a08ac021205087f10ac02488001520e68c3a96c6c6f2c20e4b896e7958c",
   "value": {
+    "cursor": {
+      "hidden": true,
+      "x": 1
+    },
     "rows": [
       {
-        "y": 1
+        "runs": [
+          {
+            "col": 300
+          }
+        ],
+        "y": 4294967295
       },
       {
         "runs": [
           {
-            "style": 128,
-            "text": "work"
+            "col": 127,
+            "style": 300
           }
-        ]
+        ],
+        "y": 300
       }
     ],
-    "rows_total": 300,
+    "scrolled": 128,
     "title": "héllo, 世界"
   },
   "note": "random field values, fields in number order"

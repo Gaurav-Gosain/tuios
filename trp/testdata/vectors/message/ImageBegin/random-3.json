@@ -3,11 +3,13 @@
   "name": "random-3",
   "message": "ImageBegin",
   "input": "random-3.bin",
-  "input_hex": "18ac023801",
-  "canonical_hex": "18ac023801",
+  "input_hex": "08800112051b5b6d00ff1880808080083801",
+  "canonical_hex": "08800112051b5b6d00ff1880808080083801",
   "value": {
+    "hash": "G1ttAP8=",
+    "image": "128",
     "preview": true,
-    "size": "300"
+    "size": "2147483648"
   },
   "note": "random field values, fields in number order"
 }

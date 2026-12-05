@@ -3,12 +3,13 @@
   "name": "random-3",
   "message": "AgentStart",
   "input": "random-3.bin",
-  "input_hex": "120e68c3a96c6c6f2c20e4b896e7958c1a0161220e68c3a96c6c6f2c20e4b896e7958c2a04776f726b",
-  "canonical_hex": "120e68c3a96c6c6f2c20e4b896e7958c1a0161220e68c3a96c6c6f2c20e4b896e7958c2a04776f726b",
+  "input_hex": "0a0e68c3a96c6c6f2c20e4b896e7958c120836646364616664371a0161220e68c3a96c6c6f2c20e4b896e7958c2a0161",
+  "canonical_hex": "0a0e68c3a96c6c6f2c20e4b896e7958c120836646364616664371a0161220e68c3a96c6c6f2c20e4b896e7958c2a0161",
   "value": {
     "cwd": "a",
-    "name": "work",
-    "prompt": "héllo, 世界",
+    "harness": "héllo, 世界",
+    "name": "a",
+    "prompt": "6dcdafd7",
     "session": "héllo, 世界"
   },
   "note": "random field values, fields in number order"

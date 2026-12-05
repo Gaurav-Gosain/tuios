@@ -3,14 +3,17 @@
   "name": "random-3",
   "message": "Agent",
   "input": "random-3.bin",
-  "input_hex": "121a0a04776f726b120836646364616664372880808080802030ac02",
-  "canonical_hex": "121a0a04776f726b120836646364616664372880808080802030ac02",
+  "input_hex": "1209287f30808080808020221c120e68c3a96c6c6f2c20e4b896e7958c2204776f726b288080808008",
+  "canonical_hex": "1209287f30808080808020221c120e68c3a96c6c6f2c20e4b896e7958c2204776f726b288080808008",
   "value": {
+    "mail": {
+      "from": "héllo, 世界",
+      "text": "work",
+      "unix_ms": "2147483648"
+    },
     "state": {
-      "pane": "work",
-      "state": "6dcdafd7",
-      "tokens": "1099511627776",
-      "unix_ms": "300"
+      "tokens": "127",
+      "unix_ms": "1099511627776"
     }
   },
   "note": "random field values, fields in number order"

@@ -3,12 +3,16 @@
   "name": "random-1",
   "message": "Approval",
   "input": "random-1.bin",
-  "input_hex": "0a0e68c3a96c6c6f2c20e4b896e7958c1a0161220161",
-  "canonical_hex": "0a0e68c3a96c6c6f2c20e4b896e7958c1a0161220161",
+  "input_hex": "0a0836646364616664371201001a0a6c696e650a627265616b2a0100320161",
+  "canonical_hex": "0a0836646364616664371201001a0a6c696e650a627265616b2a0100320161",
   "value": {
-    "id": "héllo, 世界",
-    "kind": "a",
-    "question": "a"
+    "answer": "a",
+    "id": "6dcdafd7",
+    "kind": "line\nbreak",
+    "options": [
+      "\u0000"
+    ],
+    "pane": "\u0000"
   },
   "note": "random field values, fields in number order"
 }

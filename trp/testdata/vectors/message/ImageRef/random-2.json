@@ -3,10 +3,14 @@
   "name": "random-2",
   "message": "ImageRef",
   "input": "random-2.bin",
-  "input_hex": "208001",
-  "canonical_hex": "208001",
+  "input_hex": "0a016112021b5b180128ffffffff0f30ac02",
+  "canonical_hex": "0a016112021b5b180128ffffffff0f30ac02",
   "value": {
-    "image_id": 128
+    "cols": 300,
+    "hash": "G1s=",
+    "pane": "a",
+    "placement_id": 4294967295,
+    "seq": "1"
   },
   "note": "random field values, fields in number order"
 }
