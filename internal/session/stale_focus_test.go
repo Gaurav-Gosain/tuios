@@ -177,3 +177,40 @@ func TestAFocusVerbOnTheHeldFocusBeatsAStalePush(t *testing.T) {
 		t.Errorf("FocusedWindowID = %q, want the focus verb's %q", got, second)
 	}
 }
+
+// TestAStalePushKeepsAWorkspaceSwitchAfterItsOwnAction: the client sends
+// send_to_workspace_2 for the focused pane, and the person presses the key for
+// workspace 2 before the daemon's state comes back. The push of that switch is
+// stale, since the action ran after the state it was built on. The focus moves
+// the action made were asked by this same client, so its switch stands. It used
+// to lose to them: the reconcile reply put the client back on workspace 1.
+//
+// Negative control: run the action with no asker (base.focusAskedBy cut from
+// runHeadlessAction), and the session stays on workspace 1.
+func TestAStalePushKeepsAWorkspaceSwitchAfterItsOwnAction(t *testing.T) {
+	sess, first, second := twoPanes(t, "own-action")
+
+	push := clientSnapshot(sess)
+	push.PushOrigin = "client-a"
+	push.CurrentWorkspace = 2
+	push.FocusedWindowID = ""
+
+	d := &Daemon{}
+	if _, err := d.runHeadlessAction(sess, "send_to_workspace_2", NewWindowOptions{focusAskedBy: "client-a"}, nil); err != nil {
+		t.Fatalf("send_to_workspace_2: %v", err)
+	}
+	if w := windowByID(t, sess.GetState(), second); w == nil || w.Workspace != 2 {
+		t.Fatalf("setup: the focused pane is not on workspace 2: %+v", w)
+	}
+	if got := sess.GetState().FocusedWindowID; got != first {
+		t.Fatalf("setup: focus = %q, want the pane left on workspace 1 %q", got, first)
+	}
+
+	sess.UpdateState(push)
+	if got := sess.GetState().CurrentWorkspace; got != 2 {
+		t.Errorf("CurrentWorkspace = %d, want the client's switch to 2", got)
+	}
+	if w := windowByID(t, sess.GetState(), second); w == nil || w.Workspace != 2 {
+		t.Errorf("the stale push undid the move: %+v", w)
+	}
+}

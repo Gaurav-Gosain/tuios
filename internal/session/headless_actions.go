@@ -15,13 +15,13 @@ func (d *Daemon) runHeadlessAction(sess *Session, name string, base NewWindowOpt
 		return out, err
 	}
 	if n, ok := actionDigit(name, "select_window_"); ok {
-		return nil, headlessSelectWindow(sess, n)
+		return nil, headlessSelectWindow(sess, n, base.focusAskedBy)
 	}
 	if n, ok := actionDigit(name, "send_to_workspace_"); ok {
-		return nil, headlessSendToWorkspace(sess, n, false)
+		return nil, headlessSendToWorkspace(sess, n, false, base.focusAskedBy)
 	}
 	if n, ok := actionDigit(name, "move_and_follow_"); ok {
-		return nil, headlessSendToWorkspace(sess, n, true)
+		return nil, headlessSendToWorkspace(sess, n, true, base.focusAskedBy)
 	}
 	if dir, ok := directionOf(name, "focus_", "terminal_focus_"); ok {
 		return nil, d.headlessFocusSide(sess, dir)
@@ -66,9 +66,9 @@ func (d *Daemon) runHeadlessAction(sess *Session, name string, base NewWindowOpt
 		}
 		return nil, nil
 	case "last_pane":
-		return nil, headlessLastPane(sess)
+		return nil, headlessLastPane(sess, base.focusAskedBy)
 	case "break_pane":
-		return headlessBreakPane(sess)
+		return headlessBreakPane(sess, base.focusAskedBy)
 	case "close_workspace":
 		return headlessCloseWorkspace(sess, base.closeAskedBy)
 	case "move_workspace_left":
@@ -92,7 +92,7 @@ func actionDigit(name, prefix string) (int, bool) {
 	return n, err == nil && n >= 1 && n <= 9
 }
 
-func headlessSelectWindow(sess *Session, n int) error {
+func headlessSelectWindow(sess *Session, n int, askedBy string) error {
 	state := sess.GetState()
 	count := 0
 	for _, w := range state.Windows {
@@ -101,13 +101,13 @@ func headlessSelectWindow(sess *Session, n int) error {
 		}
 		count++
 		if count == n {
-			return sess.FocusDaemonWindow(w.ID)
+			return sess.focusDaemonWindowFor(w.ID, askedBy)
 		}
 	}
 	return errfmt.Errorf("workspace %d has %d windows, so there is no window %d", state.CurrentWorkspace, count, n)
 }
 
-func headlessLastPane(sess *Session) error {
+func headlessLastPane(sess *Session, askedBy string) error {
 	state := sess.GetState()
 	cur, _ := focusedWindowID(state)
 	for _, id := range state.FocusHistory[state.CurrentWorkspace] {
@@ -115,20 +115,20 @@ func headlessLastPane(sess *Session) error {
 			continue
 		}
 		if i, err := findWindowStateIndex(state.Windows, id); err == nil && state.Windows[i].Workspace == state.CurrentWorkspace {
-			return sess.FocusDaemonWindow(id)
+			return sess.focusDaemonWindowFor(id, askedBy)
 		}
 	}
 	return errfmt.Errorf("no pane to go back to on workspace %d", state.CurrentWorkspace)
 }
 
-func headlessSendToWorkspace(sess *Session, ws int, follow bool) error {
+func headlessSendToWorkspace(sess *Session, ws int, follow bool, askedBy string) error {
 	state := sess.GetState()
 	id, err := focusedWindowID(state)
 	if err != nil {
 		return err
 	}
 	from := state.CurrentWorkspace
-	if err := sess.MoveDaemonWindowToWorkspace(id, ws); err != nil {
+	if err := sess.moveDaemonWindowToWorkspaceFor(id, ws, askedBy); err != nil {
 		return err
 	}
 	after := sess.GetState()
@@ -136,7 +136,7 @@ func headlessSendToWorkspace(sess *Session, ws int, follow bool) error {
 		return nil
 	}
 	if follow {
-		return sess.FollowDaemonWindow(id)
+		return sess.followDaemonWindowFor(id, askedBy)
 	}
 	if after.FocusedWindowID != id {
 		return nil
@@ -159,10 +159,10 @@ func headlessSendToWorkspace(sess *Session, ws int, follow bool) error {
 	if next == "" {
 		return nil
 	}
-	return sess.FocusDaemonWindow(next)
+	return sess.focusDaemonWindowFor(next, askedBy)
 }
 
-func headlessBreakPane(sess *Session) (map[string]any, error) {
+func headlessBreakPane(sess *Session, askedBy string) (map[string]any, error) {
 	state := sess.GetState()
 	id, err := focusedWindowID(state)
 	if err != nil {
@@ -182,7 +182,7 @@ func headlessBreakPane(sess *Session) (map[string]any, error) {
 	if ws == 0 {
 		return nil, errfmt.Errorf("every workspace has a pane, so there is none to break the pane out to")
 	}
-	if err := headlessSendToWorkspace(sess, ws, true); err != nil {
+	if err := headlessSendToWorkspace(sess, ws, true, askedBy); err != nil {
 		return nil, err
 	}
 	return map[string]any{"window_id": id, "workspace": ws}, nil

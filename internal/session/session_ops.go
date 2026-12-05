@@ -623,6 +623,10 @@ func (s *Session) removeWindowLocked(state *SessionState, idx int) WindowState {
 // FocusDaemonWindow makes the window matching target the focused window,
 // switching the current workspace to that window's workspace.
 func (s *Session) FocusDaemonWindow(target string) error {
+	return s.focusDaemonWindowFor(target, "")
+}
+
+func (s *Session) focusDaemonWindowFor(target, askedBy string) error {
 	return s.mutateState(func(state *SessionState) error {
 		idx, err := findWindowStateIndex(state.Windows, target)
 		if err != nil {
@@ -630,6 +634,7 @@ func (s *Session) FocusDaemonWindow(target string) error {
 		}
 		win := state.Windows[idx]
 		s.markFocusIntentLocked()
+		s.focusAskedBy = askedBy
 		state.FocusedWindowID = win.ID
 		if !IsScratchWorkspace(win.Workspace) {
 			state.CurrentWorkspace = win.Workspace
@@ -738,7 +743,12 @@ func (s *Session) RenameDaemonWindow(target, name string) error {
 
 // MoveDaemonWindowToWorkspace moves the window matching target to workspace ws.
 func (s *Session) MoveDaemonWindowToWorkspace(target string, ws int) error {
+	return s.moveDaemonWindowToWorkspaceFor(target, ws, "")
+}
+
+func (s *Session) moveDaemonWindowToWorkspaceFor(target string, ws int, askedBy string) error {
 	return s.mutateState(func(state *SessionState) error {
+		s.focusAskedBy = askedBy
 		if ws < 1 || ws > state.workspaceBound() {
 			return errfmt.Errorf("workspace %d out of range (1-%d)", ws, state.workspaceBound())
 		}
@@ -805,25 +815,34 @@ func (s *Session) SetDaemonWorkspaceAccent(ws int, accent string) error {
 // an empty workspace lands lower than the number asked for, and the follow
 // goes where the window is, not to that number.
 func (s *Session) FollowDaemonWindow(id string) error {
+	return s.followDaemonWindowFor(id, "")
+}
+
+func (s *Session) followDaemonWindowFor(id, askedBy string) error {
 	state := s.GetState()
 	i, err := findWindowStateIndex(state.Windows, id)
 	if err != nil {
 		return err
 	}
-	if err := s.SwitchDaemonWorkspace(state.Windows[i].Workspace); err != nil {
+	if err := s.switchDaemonWorkspaceFor(state.Windows[i].Workspace, askedBy); err != nil {
 		return err
 	}
-	return s.FocusDaemonWindow(id)
+	return s.focusDaemonWindowFor(id, askedBy)
 }
 
 // SwitchDaemonWorkspace sets the current workspace, restoring that workspace's
 // last-focused window when one is recorded.
 func (s *Session) SwitchDaemonWorkspace(ws int) error {
+	return s.switchDaemonWorkspaceFor(ws, "")
+}
+
+func (s *Session) switchDaemonWorkspaceFor(ws int, askedBy string) error {
 	return s.mutateState(func(state *SessionState) error {
 		if ws < 1 || ws > state.workspaceBound() {
 			return errfmt.Errorf("workspace %d out of range (1-%d)", ws, state.workspaceBound())
 		}
 		s.markFocusIntentLocked()
+		s.focusAskedBy = askedBy
 		state.CurrentWorkspace = ws
 		focus := ""
 		if f, ok := state.WorkspaceFocus[ws]; ok {
