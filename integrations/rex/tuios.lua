@@ -15,7 +15,7 @@ local M = {}
 
 -- M.version is the version of this file. tuios integration status compares it
 -- with the one the installed tuios ships.
-M.version = 11
+M.version = 12
 
 -- The Rex block kind that runs a terminal.
 local TERMINAL = "com.superlogical.terminal"
@@ -66,7 +66,7 @@ function M.keys_of(keys)
   local mode_key
   local function copy(from)
     for name, key in pairs(from) do
-      if name ~= "suggested" and name ~= "mode" then
+      if name ~= "suggested" and name ~= "mode" and name ~= "prefix" then
         out[name] = key
       end
     end
@@ -74,9 +74,14 @@ function M.keys_of(keys)
   if keys == "suggested" then
     copy(M.suggested_keys)
     mode_key = M.mode_key
+  elseif keys == "prefix" then
+    mode_key = M.mode_key
   elseif type(keys) == "table" then
     if keys.suggested == true then
       copy(M.suggested_keys)
+      mode_key = M.mode_key
+    end
+    if keys.prefix == true then
       mode_key = M.mode_key
     end
     if keys.mode ~= nil then
@@ -375,17 +380,86 @@ local function session_or_error(ctx)
   return s
 end
 
--- client_action runs a tuios keybinding action in the client that shows the
--- session, as its key would.
+-- M.native is what Rex does for a tuios key action in a block that shows a
+-- tuios pane with pane-view. No tuios client runs there, and Rex owns the
+-- block's layout, scrollback and copy mode. A string is a Rex app action, run
+-- with rex.client.queue. A function is run as the action. The functions are
+-- added below, next to the actions they call.
+M.native = {
+  prefix_fullscreen = "pane.zoom",
+  toggle_zoom = "pane.zoom",
+  prefix_selection = "pane.copy_mode.enter",
+  prefix_scrollback = "pane.copy_mode.enter",
+  close_window = "pane.close",
+  equalize_splits = "pane.balance",
+  focus_up = "pane.focus.up",
+  focus_down = "pane.focus.down",
+  terminal_focus_left = "pane.focus.left",
+  terminal_focus_right = "pane.focus.right",
+  prefix_next_window = "pane.focus_next",
+  prefix_prev_window = "pane.focus_previous",
+  swap_up = "pane.move.up",
+  swap_down = "pane.move.down",
+  swap_left = "pane.move.left",
+  swap_right = "pane.move.right",
+  prefix_rename_window = "pane.rename",
+  window_prefix_rename = "pane.rename",
+  window_prefix_float = "pane.float",
+}
+
+-- app_asked says whether a Rex app asked for the action, so rex.client.queue
+-- has an app to run an app action such as pane.zoom. rex do is a client of
+-- kind cli, which runs no app action. When Rex cannot list its clients, the
+-- action goes on as if an app asked.
+local function app_asked(ctx)
+  if type(ctx.client_id) ~= "string" or ctx.client_id == "" then
+    return false
+  end
+  local ok, list = pcall(rex.call, "client.list")
+  for _, c in ipairs(ok and type(list) == "table" and type(list.clients) == "table" and list.clients or {}) do
+    if type(c) == "table" and c.client_id == ctx.client_id then
+      return not (type(c.info) == "table" and c.info.kind == "cli")
+    end
+  end
+  return true
+end
+
+-- key_action runs a tuios key action for the focused block. In a block that
+-- shows a tuios pane with pane-view, an action Rex has its own form of
+-- (M.native) runs in Rex. Otherwise the tuios client that shows the session
+-- runs it, as its key would.
+local function key_action(ctx, name)
+  local native = M.native[name]
+  local block = type(ctx.block_id) == "string" and ctx.block_id ~= "" and ctx.block_id or nil
+  if native ~= nil and block ~= nil and M.pane_view_pid(block) ~= nil then
+    if type(native) == "function" then
+      return native(ctx)
+    end
+    local why
+    if not app_asked(ctx) then
+      why = "no Rex app asked for the action. Run it from a Rex app, or give rex do the app with -C."
+    else
+      local ok, err = pcall(rex.client.queue, native)
+      why = not ok and tostring(err) or nil
+    end
+    if why ~= nil then
+      error("This block shows a tuios pane, so Rex runs " .. native .. " for " .. name .. ", but " .. why, 0)
+    end
+    return { rex_action = native }
+  end
+  local s = session_or_error(ctx)
+  if not shown_by_client(s) then
+    error("This action runs in a tuios client, and no tuios client shows the session " .. s
+      .. ". Run tuios attach -s " .. s .. " in a Rex block, then run this action again.", 0)
+  end
+  run({ "run-command", "-s", s, "Action", name })
+  return { session = s }
+end
+
+-- client_action is the run of the Rex action for one tuios action.
 local function client_action(name)
   return function(ctx, args)
-    local s = session_or_error(ctx)
-    if not shown_by_client(s) then
-      error("This action runs in a tuios client, and no tuios client shows the session " .. s
-        .. ". Run tuios attach -s " .. s .. " in a Rex block, then run this action again.", 0)
-    end
-    run({ "run-command", "-s", s, "Action", name })
-    return { session = s }
+    return key_action(ctx, name)
   end
 end
 
@@ -584,10 +658,10 @@ local function json_call(argv)
   return v
 end
 
--- M.viewed_session returns the tuios session of the pane that tuios
--- pane-view shows in a block, or nil. pane-view tells tuios its REX_BLOCK, and
--- an owned pane-view also writes a resume record.
-function M.viewed_session(block_id)
+-- M.viewed_pane returns the session and the window id of the pane that
+-- tuios pane-view shows in a block, or nil. pane-view tells tuios its
+-- REX_BLOCK, and an owned pane-view also writes a resume record.
+function M.viewed_pane(block_id)
   if not filled(block_id) then
     return nil
   end
@@ -595,15 +669,21 @@ function M.viewed_session(block_id)
   for _, p in ipairs(ok and type(listing.panes) == "table" and listing.panes or {}) do
     for _, b in ipairs(type(p) == "table" and type(p.rex_blocks) == "table" and p.rex_blocks or {}) do
       if b == block_id and not filled(p.host) then
-        return p.session
+        return p.session, p.window_id
       end
     end
   end
   local rok, records = pcall(rex.block.call, TERMINAL, "program_resume_records", { block_id = block_id })
   if rok then
-    return (M.owned_pane(records))
+    return M.owned_pane(records)
   end
   return nil
+end
+
+-- M.viewed_session returns the tuios session of the pane that tuios
+-- pane-view shows in a block, or nil.
+function M.viewed_session(block_id)
+  return (M.viewed_pane(block_id))
 end
 
 -- prompt_target is the -w and -s of a waiting item: HOST:SESSION:WINDOW for
@@ -1450,6 +1530,216 @@ local function detach_block(ctx, args)
   return { session = session, window = window, block_id = block }
 end
 
+-- M.buffer_items turns tuios list-buffers --json into rex.ui.pick items,
+-- newest first, as tuios lists them. Each id is the buffer name.
+function M.buffer_items(list)
+  local items = {}
+  for _, b in ipairs(type(list) == "table" and type(list.buffers) == "table" and list.buffers or {}) do
+    if type(b) == "table" and filled(b.name) then
+      local sub = tostring(tonumber(b.bytes) or 0) .. " bytes"
+      if filled(b.pane) then
+        sub = sub .. ", from " .. b.pane
+      end
+      items[#items + 1] = { id = b.name, title = one_line(filled(b.sample) and b.sample or b.name, 80), subtitle = b.name .. ", " .. sub, icon = "document" }
+    end
+  end
+  return items
+end
+
+-- paste_into pastes a tuios paste buffer (nil for the newest) into the
+-- focused block. A block that shows a tuios pane gets it through tuios
+-- paste-buffer, which follows the pane's bracketed paste mode. A block with a
+-- tuios client gets it in the focused pane of the client's session. Any other
+-- Rex block gets the text as a Rex paste event.
+local function paste_into(ctx, name)
+  local block = filled(ctx.block_id) and ctx.block_id or nil
+  local function named(argv)
+    if name ~= nil then
+      argv[#argv + 1] = "-b"
+      argv[#argv + 1] = name
+    end
+    return argv
+  end
+  if block ~= nil and M.pane_view_pid(block) ~= nil then
+    local session, window = M.viewed_pane(block)
+    if session ~= nil and window ~= nil then
+      json_call(named({ "paste-buffer", "--json", "-s", session, "-w", window }))
+      return { session = session, window = window, buffer = name }
+    end
+  end
+  local c = block ~= nil and M.client_of(ctx) or nil
+  if c ~= nil then
+    json_call(named({ "paste-buffer", "--json", "-s", c.session }))
+    return { session = c.session, buffer = name }
+  end
+  if block == nil then
+    error("No block has the focus. Focus a terminal, then run this again.", 0)
+  end
+  local b = json_call(named({ "show-buffer", "--json" }))
+  local ok, err = rex.call("block.event", {
+    session_id = ctx.session_id, block_id = block,
+    event = { type = "paste", payload = { text = tostring(b.data or "") } },
+  })
+  if ok == nil then
+    error("Rex could not paste into the block: " .. tostring(err), 0)
+  end
+  return { block_id = block, buffer = b.name }
+end
+
+-- paste_buffer is tuios_paste_buffer: pick a tuios paste buffer and paste it
+-- into the focused block.
+local function paste_buffer(ctx, args)
+  args = args or {}
+  local name = filled(args.buffer) and args.buffer or nil
+  if name == nil then
+    local items = M.buffer_items(json_call({ "list-buffers", "--json" }))
+    if #items == 0 then
+      error("tuios has no paste buffer. Copy some text in tuios, or run tuios set-buffer, then run this again.", 0)
+    end
+    local v, why, detail = rex.ui.pick{ title = "Paste a tuios buffer", placeholder = "Filter buffers", items = items, confirm = "Paste" }
+    if v == nil then
+      if why == "cancelled" then
+        return { cancelled = true }
+      end
+      unanswered(why, detail, "Give the buffer as an argument: buffer.")
+    end
+    name = v
+  end
+  return paste_into(ctx, name)
+end
+
+-- The tuios key actions that Rex runs with an action of this file in a block
+-- that shows a tuios pane (see M.native).
+local function split_in_session(direction)
+  return function(ctx)
+    return split(ctx, { direction = direction, session = M.viewed_session(ctx.block_id) })
+  end
+end
+M.native.split_vertical = split_in_session("right")
+M.native.split_horizontal = split_in_session("down")
+M.native.new_window = split_in_session("auto")
+M.native.prefix_detach = function(ctx)
+  return detach_block(ctx, {})
+end
+M.native.paste_buffer = function(ctx)
+  return paste_into(ctx, nil)
+end
+M.native.choose_buffer = function(ctx)
+  return paste_buffer(ctx, {})
+end
+
+-- shifted maps a character typed with shift on a US keyboard to the key
+-- under it, since Rex names a key by the key, with its modifiers.
+local shifted = {
+  ["!"] = "1", ["@"] = "2", ["#"] = "3", ["$"] = "4", ["%"] = "5", ["^"] = "6", ["&"] = "7",
+  ["*"] = "8", ["("] = "9", [")"] = "0", ["_"] = "-", ["+"] = "=", ["{"] = "[", ["}"] = "]",
+  ["|"] = "\\", [":"] = ";", ['"'] = "'", ["<"] = ",", [">"] = ".", ["?"] = "/", ["~"] = "`",
+}
+
+-- M.rex_key is one tuios key press as Rex writes it: an upper-case letter or a
+-- shifted character is shift and the key under it, so "P" is shift+p and "#"
+-- is shift+3. Rex joins the keys of a sequence with >, so > itself is
+-- shift+. too.
+function M.rex_key(key)
+  if #key == 1 then
+    if key:match("^%u$") then
+      return "shift+" .. key:lower()
+    end
+    if shifted[key] ~= nil then
+      return "shift+" .. shifted[key]
+    end
+  end
+  return key
+end
+
+-- The prefix key actions the tuios mode leaves out: Escape already leaves a
+-- Rex mode and cancels a sequence.
+local prefix_skip = { prefix_cancel = true, prefix_exit_mode = true }
+
+-- M.prefix_keys turns tuios keybinds list --json into the keys of the tuios
+-- key mode, each { key, action }: every key of tuios's prefix map with the
+-- prefix key left out, so "ctrl+b c" is "c". A key of a sub-map, such as
+-- "ctrl+b t x", is the Rex sequence "t>x", and the key that opens the sub-map
+-- in tuios ("t") is left out, since in Rex it starts the sequence. A key
+-- that two tuios names give, such as "}" and "shift+]", binds once.
+function M.prefix_keys(rows)
+  local leader
+  for _, r in ipairs(type(rows) == "table" and rows or {}) do
+    if type(r) == "table" and r.scope == "prefix" and filled(r.chord) then
+      leader = r.chord
+      break
+    end
+  end
+  if leader == nil then
+    return {}
+  end
+  local function rest(k)
+    if type(k) == "string" and k:sub(1, #leader + 1) == leader .. " " then
+      return k:sub(#leader + 2)
+    end
+    return nil
+  end
+  local opens = {}
+  for _, r in ipairs(rows) do
+    if type(r) == "table" and type(r.scope) == "string" and r.scope:sub(1, 7) == "prefix." then
+      local k = rest(r.chord)
+      if k ~= nil then
+        opens[k] = true
+      end
+    end
+  end
+  local out, seen = {}, {}
+  for _, r in ipairs(rows) do
+    local scope = type(r) == "table" and type(r.scope) == "string" and r.scope or ""
+    local sub = scope:sub(1, 7) == "prefix." and rest(r.chord) ~= nil
+    if (scope == "prefix" or sub) and filled(r.action) and not prefix_skip[r.action] then
+      for _, k in ipairs(type(r.keys) == "table" and r.keys or {}) do
+        local tail = rest(k)
+        if tail ~= nil and not (scope == "prefix" and opens[tail]) then
+          local parts = {}
+          for p in tail:gmatch("%S+") do
+            parts[#parts + 1] = M.rex_key(p)
+          end
+          local key = table.concat(parts, ">")
+          if not seen[key] then
+            seen[key] = true
+            out[#out + 1] = { key = key, action = r.action }
+          end
+        end
+      end
+    end
+  end
+  return out
+end
+
+-- M.keybinds asks tuios for its keys. It returns the decoded answer of tuios
+-- keybinds list --json, or nil and why not. It never raises, as M.list.
+function M.keybinds()
+  local ok, prog = pcall(M.program)
+  if not ok then
+    return nil, tostring(prog)
+  end
+  local rok, r = pcall(rex.exec, { prog, "keybinds", "list", "--json" }, { timeout = 5 })
+  if not rok or r == nil or not r.ok then
+    return nil, prog .. " keybinds list --json failed, so the tuios mode has no prefix keys"
+  end
+  local dok, rows = pcall(rex.json.decode, r.stdout or "")
+  if not dok or type(rows) ~= "table" then
+    return nil, prog .. " keybinds list --json gave no list of keys"
+  end
+  return rows
+end
+
+-- tuios_key runs one tuios key action for the focused block (see key_action).
+-- The keys of the tuios mode run it.
+local function run_key(ctx, args)
+  args = args or {}
+  if not filled(args.action) then
+    error("Give the tuios action as an argument: action.", 0)
+  end
+  return key_action(ctx, args.action)
+end
+
 -- M.rex_blocks lists the Rex blocks that show a tuios pane, by the pane's
 -- window id. listing is tuios list-windows --all --json: each pane-view
 -- tells tuios its REX_BLOCK, and the listing gives them as rex_blocks. A
@@ -2038,6 +2328,9 @@ local function check(ctx, args)
   if loaded.keys ~= nil then
     out.keys_note = loaded.keys
   end
+  out.prefix_keys = loaded.prefix_keys
+  out.prefix_note = loaded.prefix_note
+  out.key_clash = loaded.key_clash
   if loaded.config_note ~= nil then
     out.config_note = loaded.config_note
   end
@@ -2098,6 +2391,7 @@ function M.actions(list)
   local out, seen, clash = {}, {
     tuios_start_agent = true, tuios_switch_session = true, tuios_open_pane = true,
     tuios_mirror_session = true, tuios_answer = true, tuios_rail = true, tuios_check = true,
+    tuios_key = true, tuios_paste_buffer = true,
   }, {}
   for _, a in ipairs(rows) do
     local name = type(a) == "table" and type(a.name) == "string" and a.name or ""
@@ -2206,6 +2500,33 @@ function M.actions(list)
     run = rail_view,
   }
   out[#out + 1] = {
+    name = "tuios_paste_buffer",
+    title = "tuios: Paste a Buffer",
+    description = "Pick a tuios paste buffer and paste it into the focused block.",
+    keywords = "tuios paste buffer clipboard yank copy",
+    args = {
+      type = "object",
+      properties = {
+        buffer = { type = "string", description = "The buffer name. Without it: Rex asks." },
+      },
+    },
+    run = paste_buffer,
+  }
+  out[#out + 1] = {
+    name = "tuios_key",
+    title = "tuios: Run a Key Action",
+    description = "Run one tuios key action for the focused block, as the keys of the tuios mode do.",
+    keywords = "tuios key prefix action run",
+    args = {
+      type = "object",
+      properties = {
+        action = { type = "string", description = "The tuios action name, as tuios keybinds list gives it." },
+      },
+      required = { "action" },
+    },
+    run = run_key,
+  }
+  out[#out + 1] = {
     name = "tuios_check",
     title = "tuios: Check the Rex Integration",
     description = "Say which tuios the actions run, its version, the session of the focused pane, and whether Rex has the actions that tuios lists.",
@@ -2288,7 +2609,34 @@ function M.setup(o)
   loaded.count = #defined
   local unbound = {}
   local keys, mode_key = M.keys_of(opts.keys)
-  local in_mode = false
+  -- keys = "prefix" puts tuios's whole prefix map in the mode. A suggested
+  -- key on a letter the prefix map uses is left out. A key you name yourself
+  -- is bound after the prefix map, so it wins.
+  local prefix_binds = {}
+  if opts.keys == "prefix" or (type(opts.keys) == "table" and opts.keys.prefix == true) then
+    local rows, kwhy = M.keybinds()
+    if rows == nil then
+      loaded.prefix_note = kwhy
+    else
+      prefix_binds = M.prefix_keys(rows)
+    end
+    local taken, dropped = {}, {}
+    for _, pk in ipairs(prefix_binds) do
+      taken[M.mode .. "/" .. pk.key] = pk.action
+    end
+    for name, key in pairs(keys) do
+      local own = type(opts.keys) == "table" and opts.keys[name] ~= nil
+      if taken[key] ~= nil and not own then
+        keys[name] = nil
+        dropped[#dropped + 1] = name .. " (" .. key .. " runs " .. taken[key] .. ")"
+      end
+    end
+    if #dropped > 0 then
+      table.sort(dropped)
+      loaded.key_clash = "suggested keys left out, since the tuios prefix map uses the key: " .. table.concat(dropped, ", ")
+    end
+  end
+  local in_mode = #prefix_binds > 0
   for _, key in pairs(keys) do
     in_mode = in_mode or key:sub(1, #M.mode + 1) == M.mode .. "/"
   end
@@ -2301,6 +2649,22 @@ function M.setup(o)
     if not ok then
       unbound[#unbound + 1] = "mode (" .. tostring(err) .. ")"
     end
+  end
+  local prefix_bound, prefix_failed = 0, {}
+  for _, pk in ipairs(prefix_binds) do
+    local ok, err = pcall(rex.bind, M.mode .. "/" .. pk.key, "tuios_key", { action = pk.action })
+    if ok then
+      prefix_bound = prefix_bound + 1
+    else
+      prefix_failed[#prefix_failed + 1] = pk.action .. " on " .. pk.key .. " (" .. tostring(err) .. ")"
+    end
+  end
+  if #prefix_binds > 0 then
+    loaded.prefix_keys = prefix_bound
+  end
+  if #prefix_failed > 0 then
+    table.sort(prefix_failed)
+    loaded.prefix_note = "Rex did not bind these prefix keys: " .. table.concat(prefix_failed, ", ")
   end
   for name, key in pairs(keys) do
     local target = name
