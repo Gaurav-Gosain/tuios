@@ -6856,14 +6856,24 @@ func (msgs Messages) CockpitHintSnooze() string {
 	return Catalog.Format(msgs.locale, "cockpitHintSnooze", nil)
 }
 
-// CockpitHintFilter says "needs you only"
+// CockpitHintFilter says "filter"
 // in the language the app shows.
 func CockpitHintFilter() string { return In(i18n.Locale()).CockpitHintFilter() }
 
-// CockpitHintFilter says "needs you only"
+// CockpitHintFilter says "filter"
 // in the language of msgs.
 func (msgs Messages) CockpitHintFilter() string {
 	return Catalog.Format(msgs.locale, "cockpitHintFilter", nil)
+}
+
+// CockpitHintMark says "mark"
+// in the language the app shows.
+func CockpitHintMark() string { return In(i18n.Locale()).CockpitHintMark() }
+
+// CockpitHintMark says "mark"
+// in the language of msgs.
+func (msgs Messages) CockpitHintMark() string {
+	return Catalog.Format(msgs.locale, "cockpitHintMark", nil)
 }
 
 // CockpitHintTabs says "tabs"
@@ -13412,16 +13422,6 @@ func (msgs Messages) KeysUndoSettle() string {
 	return Catalog.Format(msgs.locale, "keysUndoSettle", nil)
 }
 
-// KeysNeedsOnly says "Show only the agents that need you"
-// in the language the app shows.
-func KeysNeedsOnly() string { return In(i18n.Locale()).KeysNeedsOnly() }
-
-// KeysNeedsOnly says "Show only the agents that need you"
-// in the language of msgs.
-func (msgs Messages) KeysNeedsOnly() string {
-	return Catalog.Format(msgs.locale, "keysNeedsOnly", nil)
-}
-
 // KeysTabPrev says "Previous tab"
 // in the language the app shows.
 func KeysTabPrev() string { return In(i18n.Locale()).KeysTabPrev() }
@@ -14298,4 +14298,614 @@ func NavMoreCards(count int) string { return In(i18n.Locale()).NavMoreCards(coun
 // in the language of msgs.
 func (msgs Messages) NavMoreCards(count int) string {
 	return Catalog.Format(msgs.locale, "navMoreCards", map[string]any{"count": count})
+}
+
+// SubagentsRunning says "{count, plural, one {# subagent running} other {# subagents running}}"
+// in the language the app shows.
+func SubagentsRunning(count int) string { return In(i18n.Locale()).SubagentsRunning(count) }
+
+// SubagentsRunning says "{count, plural, one {# subagent running} other {# subagents running}}"
+// in the language of msgs.
+func (msgs Messages) SubagentsRunning(count int) string {
+	return Catalog.Format(msgs.locale, "subagentsRunning", map[string]any{"count": count})
+}
+
+// SubagentsAll says "{count, plural, one {# subagent} other {# subagents}}"
+// in the language the app shows.
+func SubagentsAll(count int) string { return In(i18n.Locale()).SubagentsAll(count) }
+
+// SubagentsAll says "{count, plural, one {# subagent} other {# subagents}}"
+// in the language of msgs.
+func (msgs Messages) SubagentsAll(count int) string {
+	return Catalog.Format(msgs.locale, "subagentsAll", map[string]any{"count": count})
+}
+
+// SubagentsMore says "{count, plural, one {# more subagent} other {# more subagents}}"
+// in the language the app shows.
+func SubagentsMore(count int) string { return In(i18n.Locale()).SubagentsMore(count) }
+
+// SubagentsMore says "{count, plural, one {# more subagent} other {# more subagents}}"
+// in the language of msgs.
+func (msgs Messages) SubagentsMore(count int) string {
+	return Catalog.Format(msgs.locale, "subagentsMore", map[string]any{"count": count})
+}
+
+// SubagentsNone says "The agent in this pane has no subagents."
+// in the language the app shows.
+func SubagentsNone() string { return In(i18n.Locale()).SubagentsNone() }
+
+// SubagentsNone says "The agent in this pane has no subagents."
+// in the language of msgs.
+func (msgs Messages) SubagentsNone() string {
+	return Catalog.Format(msgs.locale, "subagentsNone", nil)
+}
+
+// SubagentsNoAgent says "No agent runs in this pane."
+// in the language the app shows.
+func SubagentsNoAgent() string { return In(i18n.Locale()).SubagentsNoAgent() }
+
+// SubagentsNoAgent says "No agent runs in this pane."
+// in the language of msgs.
+func (msgs Messages) SubagentsNoAgent() string {
+	return Catalog.Format(msgs.locale, "subagentsNoAgent", nil)
+}
+
+// KeysFilter says "Show what needs you, then each kind, then every agent"
+// in the language the app shows.
+func KeysFilter() string { return In(i18n.Locale()).KeysFilter() }
+
+// KeysFilter says "Show what needs you, then each kind, then every agent"
+// in the language of msgs.
+func (msgs Messages) KeysFilter() string {
+	return Catalog.Format(msgs.locale, "keysFilter", nil)
+}
+
+// KeysGroup says "Group the agents by state, session, machine or project"
+// in the language the app shows.
+func KeysGroup() string { return In(i18n.Locale()).KeysGroup() }
+
+// KeysGroup says "Group the agents by state, session, machine or project"
+// in the language of msgs.
+func (msgs Messages) KeysGroup() string {
+	return Catalog.Format(msgs.locale, "keysGroup", nil)
+}
+
+// KeysMark says "Mark the agent for a bulk answer"
+// in the language the app shows.
+func KeysMark() string { return In(i18n.Locale()).KeysMark() }
+
+// KeysMark says "Mark the agent for a bulk answer"
+// in the language of msgs.
+func (msgs Messages) KeysMark() string {
+	return Catalog.Format(msgs.locale, "keysMark", nil)
+}
+
+// KeysMarkAll says "Mark every agent shown, or clear the marks"
+// in the language the app shows.
+func KeysMarkAll() string { return In(i18n.Locale()).KeysMarkAll() }
+
+// KeysMarkAll says "Mark every agent shown, or clear the marks"
+// in the language of msgs.
+func (msgs Messages) KeysMarkAll() string {
+	return Catalog.Format(msgs.locale, "keysMarkAll", nil)
+}
+
+// BulkOnlyAgents says "You can mark only an agent."
+// in the language the app shows.
+func BulkOnlyAgents() string { return In(i18n.Locale()).BulkOnlyAgents() }
+
+// BulkOnlyAgents says "You can mark only an agent."
+// in the language of msgs.
+func (msgs Messages) BulkOnlyAgents() string {
+	return Catalog.Format(msgs.locale, "bulkOnlyAgents", nil)
+}
+
+// BulkOnHost says "{name} (on {host})"
+// in the language the app shows.
+func BulkOnHost(name string, host string) string { return In(i18n.Locale()).BulkOnHost(name, host) }
+
+// BulkOnHost says "{name} (on {host})"
+// in the language of msgs.
+func (msgs Messages) BulkOnHost(name string, host string) string {
+	return Catalog.Format(msgs.locale, "bulkOnHost", map[string]any{"name": name, "host": host})
+}
+
+// BulkWaitsOnPrompt says "{name} (waits on a prompt)"
+// in the language the app shows.
+func BulkWaitsOnPrompt(name string) string { return In(i18n.Locale()).BulkWaitsOnPrompt(name) }
+
+// BulkWaitsOnPrompt says "{name} (waits on a prompt)"
+// in the language of msgs.
+func (msgs Messages) BulkWaitsOnPrompt(name string) string {
+	return Catalog.Format(msgs.locale, "bulkWaitsOnPrompt", map[string]any{"name": name})
+}
+
+// BulkLeftOut says "Not in this action: {names}"
+// in the language the app shows.
+func BulkLeftOut(names string) string { return In(i18n.Locale()).BulkLeftOut(names) }
+
+// BulkLeftOut says "Not in this action: {names}"
+// in the language of msgs.
+func (msgs Messages) BulkLeftOut(names string) string {
+	return Catalog.Format(msgs.locale, "bulkLeftOut", map[string]any{"names": names})
+}
+
+// BulkReplyTitle says "{count, plural, one {Reply to # agent} other {Reply to # agents}}"
+// in the language the app shows.
+func BulkReplyTitle(count int) string { return In(i18n.Locale()).BulkReplyTitle(count) }
+
+// BulkReplyTitle says "{count, plural, one {Reply to # agent} other {Reply to # agents}}"
+// in the language of msgs.
+func (msgs Messages) BulkReplyTitle(count int) string {
+	return Catalog.Format(msgs.locale, "bulkReplyTitle", map[string]any{"count": count})
+}
+
+// BulkReplyDetail says "Each agent gets the same text in its queue."
+// in the language the app shows.
+func BulkReplyDetail() string { return In(i18n.Locale()).BulkReplyDetail() }
+
+// BulkReplyDetail says "Each agent gets the same text in its queue."
+// in the language of msgs.
+func (msgs Messages) BulkReplyDetail() string {
+	return Catalog.Format(msgs.locale, "bulkReplyDetail", nil)
+}
+
+// BulkReplyPlaceholder says "Type the reply to send to each agent."
+// in the language the app shows.
+func BulkReplyPlaceholder() string { return In(i18n.Locale()).BulkReplyPlaceholder() }
+
+// BulkReplyPlaceholder says "Type the reply to send to each agent."
+// in the language of msgs.
+func (msgs Messages) BulkReplyPlaceholder() string {
+	return Catalog.Format(msgs.locale, "bulkReplyPlaceholder", nil)
+}
+
+// BulkSettled says "{count, plural, one {Settled # agent.} other {Settled # agents.}}"
+// in the language the app shows.
+func BulkSettled(count int) string { return In(i18n.Locale()).BulkSettled(count) }
+
+// BulkSettled says "{count, plural, one {Settled # agent.} other {Settled # agents.}}"
+// in the language of msgs.
+func (msgs Messages) BulkSettled(count int) string {
+	return Catalog.Format(msgs.locale, "bulkSettled", map[string]any{"count": count})
+}
+
+// BulkNothingToDismiss says "The marked agents have no item to dismiss."
+// in the language the app shows.
+func BulkNothingToDismiss() string { return In(i18n.Locale()).BulkNothingToDismiss() }
+
+// BulkNothingToDismiss says "The marked agents have no item to dismiss."
+// in the language of msgs.
+func (msgs Messages) BulkNothingToDismiss() string {
+	return Catalog.Format(msgs.locale, "bulkNothingToDismiss", nil)
+}
+
+// BulkNoApproval says "No marked agent waits on an approval."
+// in the language the app shows.
+func BulkNoApproval() string { return In(i18n.Locale()).BulkNoApproval() }
+
+// BulkNoApproval says "No marked agent waits on an approval."
+// in the language of msgs.
+func (msgs Messages) BulkNoApproval() string {
+	return Catalog.Format(msgs.locale, "bulkNoApproval", nil)
+}
+
+// BulkSecondLook says "{count, plural, one {# approval needs a second look. Allow it one by one: {names}} other {# approvals need a second l…"
+// in the language the app shows.
+func BulkSecondLook(count int, names string) string {
+	return In(i18n.Locale()).BulkSecondLook(count, names)
+}
+
+// BulkSecondLook says "{count, plural, one {# approval needs a second look. Allow it one by one: {names}} other {# approvals need a second l…"
+// in the language of msgs.
+func (msgs Messages) BulkSecondLook(count int, names string) string {
+	return Catalog.Format(msgs.locale, "bulkSecondLook", map[string]any{"count": count, "names": names})
+}
+
+// BulkAllowTitle says "{count, plural, one {Allow # approval once?} other {Allow # approvals once?}}"
+// in the language the app shows.
+func BulkAllowTitle(count int) string { return In(i18n.Locale()).BulkAllowTitle(count) }
+
+// BulkAllowTitle says "{count, plural, one {Allow # approval once?} other {Allow # approvals once?}}"
+// in the language of msgs.
+func (msgs Messages) BulkAllowTitle(count int) string {
+	return Catalog.Format(msgs.locale, "bulkAllowTitle", map[string]any{"count": count})
+}
+
+// BulkAllow says "Allow"
+// in the language the app shows.
+func BulkAllow() string { return In(i18n.Locale()).BulkAllow() }
+
+// BulkAllow says "Allow"
+// in the language of msgs.
+func (msgs Messages) BulkAllow() string {
+	return Catalog.Format(msgs.locale, "bulkAllow", nil)
+}
+
+// BulkDeny says "Deny"
+// in the language the app shows.
+func BulkDeny() string { return In(i18n.Locale()).BulkDeny() }
+
+// BulkDeny says "Deny"
+// in the language of msgs.
+func (msgs Messages) BulkDeny() string {
+	return Catalog.Format(msgs.locale, "bulkDeny", nil)
+}
+
+// BulkReply says "Reply"
+// in the language the app shows.
+func BulkReply() string { return In(i18n.Locale()).BulkReply() }
+
+// BulkReply says "Reply"
+// in the language of msgs.
+func (msgs Messages) BulkReply() string {
+	return Catalog.Format(msgs.locale, "bulkReply", nil)
+}
+
+// BulkSettle says "Settle"
+// in the language the app shows.
+func BulkSettle() string { return In(i18n.Locale()).BulkSettle() }
+
+// BulkSettle says "Settle"
+// in the language of msgs.
+func (msgs Messages) BulkSettle() string {
+	return Catalog.Format(msgs.locale, "bulkSettle", nil)
+}
+
+// BulkDismiss says "Dismiss"
+// in the language the app shows.
+func BulkDismiss() string { return In(i18n.Locale()).BulkDismiss() }
+
+// BulkDismiss says "Dismiss"
+// in the language of msgs.
+func (msgs Messages) BulkDismiss() string {
+	return Catalog.Format(msgs.locale, "bulkDismiss", nil)
+}
+
+// BulkClear says "Clear the marks"
+// in the language the app shows.
+func BulkClear() string { return In(i18n.Locale()).BulkClear() }
+
+// BulkClear says "Clear the marks"
+// in the language of msgs.
+func (msgs Messages) BulkClear() string {
+	return Catalog.Format(msgs.locale, "bulkClear", nil)
+}
+
+// BulkMarked says "{count, plural, one {# agent marked} other {# agents marked}}"
+// in the language the app shows.
+func BulkMarked(count int) string { return In(i18n.Locale()).BulkMarked(count) }
+
+// BulkMarked says "{count, plural, one {# agent marked} other {# agents marked}}"
+// in the language of msgs.
+func (msgs Messages) BulkMarked(count int) string {
+	return Catalog.Format(msgs.locale, "bulkMarked", map[string]any{"count": count})
+}
+
+// BulkMarkedRow says "Marked"
+// in the language the app shows.
+func BulkMarkedRow() string { return In(i18n.Locale()).BulkMarkedRow() }
+
+// BulkMarkedRow says "Marked"
+// in the language of msgs.
+func (msgs Messages) BulkMarkedRow() string {
+	return Catalog.Format(msgs.locale, "bulkMarkedRow", nil)
+}
+
+// BulkChanged says "{count, plural, one {# approval changed after the list showed it. Look at it again.} other {# approvals changed after…"
+// in the language the app shows.
+func BulkChanged(count int) string { return In(i18n.Locale()).BulkChanged(count) }
+
+// BulkChanged says "{count, plural, one {# approval changed after the list showed it. Look at it again.} other {# approvals changed after…"
+// in the language of msgs.
+func (msgs Messages) BulkChanged(count int) string {
+	return Catalog.Format(msgs.locale, "bulkChanged", map[string]any{"count": count})
+}
+
+// KindApprovals says "Approvals"
+// in the language the app shows.
+func KindApprovals() string { return In(i18n.Locale()).KindApprovals() }
+
+// KindApprovals says "Approvals"
+// in the language of msgs.
+func (msgs Messages) KindApprovals() string {
+	return Catalog.Format(msgs.locale, "kindApprovals", nil)
+}
+
+// KindPlans says "Plans"
+// in the language the app shows.
+func KindPlans() string { return In(i18n.Locale()).KindPlans() }
+
+// KindPlans says "Plans"
+// in the language of msgs.
+func (msgs Messages) KindPlans() string {
+	return Catalog.Format(msgs.locale, "kindPlans", nil)
+}
+
+// KindQuestions says "Questions"
+// in the language the app shows.
+func KindQuestions() string { return In(i18n.Locale()).KindQuestions() }
+
+// KindQuestions says "Questions"
+// in the language of msgs.
+func (msgs Messages) KindQuestions() string {
+	return Catalog.Format(msgs.locale, "kindQuestions", nil)
+}
+
+// KindMail says "Mail"
+// in the language the app shows.
+func KindMail() string { return In(i18n.Locale()).KindMail() }
+
+// KindMail says "Mail"
+// in the language of msgs.
+func (msgs Messages) KindMail() string {
+	return Catalog.Format(msgs.locale, "kindMail", nil)
+}
+
+// KindErrored says "Errored"
+// in the language the app shows.
+func KindErrored() string { return In(i18n.Locale()).KindErrored() }
+
+// KindErrored says "Errored"
+// in the language of msgs.
+func (msgs Messages) KindErrored() string {
+	return Catalog.Format(msgs.locale, "kindErrored", nil)
+}
+
+// KindResume says "Resume"
+// in the language the app shows.
+func KindResume() string { return In(i18n.Locale()).KindResume() }
+
+// KindResume says "Resume"
+// in the language of msgs.
+func (msgs Messages) KindResume() string {
+	return Catalog.Format(msgs.locale, "kindResume", nil)
+}
+
+// KindDone says "Done"
+// in the language the app shows.
+func KindDone() string { return In(i18n.Locale()).KindDone() }
+
+// KindDone says "Done"
+// in the language of msgs.
+func (msgs Messages) KindDone() string {
+	return Catalog.Format(msgs.locale, "kindDone", nil)
+}
+
+// KindHeldMail says "Waiting elsewhere"
+// in the language the app shows.
+func KindHeldMail() string { return In(i18n.Locale()).KindHeldMail() }
+
+// KindHeldMail says "Waiting elsewhere"
+// in the language of msgs.
+func (msgs Messages) KindHeldMail() string {
+	return Catalog.Format(msgs.locale, "kindHeldMail", nil)
+}
+
+// FilterNeeds says "Showing what needs you."
+// in the language the app shows.
+func FilterNeeds() string { return In(i18n.Locale()).FilterNeeds() }
+
+// FilterNeeds says "Showing what needs you."
+// in the language of msgs.
+func (msgs Messages) FilterNeeds() string {
+	return Catalog.Format(msgs.locale, "filterNeeds", nil)
+}
+
+// FilterKind says "Showing: {kind}"
+// in the language the app shows.
+func FilterKind(kind string) string { return In(i18n.Locale()).FilterKind(kind) }
+
+// FilterKind says "Showing: {kind}"
+// in the language of msgs.
+func (msgs Messages) FilterKind(kind string) string {
+	return Catalog.Format(msgs.locale, "filterKind", map[string]any{"kind": kind})
+}
+
+// FilterAll says "Showing every agent."
+// in the language the app shows.
+func FilterAll() string { return In(i18n.Locale()).FilterAll() }
+
+// FilterAll says "Showing every agent."
+// in the language of msgs.
+func (msgs Messages) FilterAll() string {
+	return Catalog.Format(msgs.locale, "filterAll", nil)
+}
+
+// GroupedBy says "Grouped by {name}"
+// in the language the app shows.
+func GroupedBy(name string) string { return In(i18n.Locale()).GroupedBy(name) }
+
+// GroupedBy says "Grouped by {name}"
+// in the language of msgs.
+func (msgs Messages) GroupedBy(name string) string {
+	return Catalog.Format(msgs.locale, "groupedBy", map[string]any{"name": name})
+}
+
+// GroupState says "state"
+// in the language the app shows.
+func GroupState() string { return In(i18n.Locale()).GroupState() }
+
+// GroupState says "state"
+// in the language of msgs.
+func (msgs Messages) GroupState() string {
+	return Catalog.Format(msgs.locale, "groupState", nil)
+}
+
+// GroupSession says "session"
+// in the language the app shows.
+func GroupSession() string { return In(i18n.Locale()).GroupSession() }
+
+// GroupSession says "session"
+// in the language of msgs.
+func (msgs Messages) GroupSession() string {
+	return Catalog.Format(msgs.locale, "groupSession", nil)
+}
+
+// GroupMachine says "machine"
+// in the language the app shows.
+func GroupMachine() string { return In(i18n.Locale()).GroupMachine() }
+
+// GroupMachine says "machine"
+// in the language of msgs.
+func (msgs Messages) GroupMachine() string {
+	return Catalog.Format(msgs.locale, "groupMachine", nil)
+}
+
+// GroupProject says "project"
+// in the language the app shows.
+func GroupProject() string { return In(i18n.Locale()).GroupProject() }
+
+// GroupProject says "project"
+// in the language of msgs.
+func (msgs Messages) GroupProject() string {
+	return Catalog.Format(msgs.locale, "groupProject", nil)
+}
+
+// GroupNoSession says "No session"
+// in the language the app shows.
+func GroupNoSession() string { return In(i18n.Locale()).GroupNoSession() }
+
+// GroupNoSession says "No session"
+// in the language of msgs.
+func (msgs Messages) GroupNoSession() string {
+	return Catalog.Format(msgs.locale, "groupNoSession", nil)
+}
+
+// GroupThisMachine says "This machine"
+// in the language the app shows.
+func GroupThisMachine() string { return In(i18n.Locale()).GroupThisMachine() }
+
+// GroupThisMachine says "This machine"
+// in the language of msgs.
+func (msgs Messages) GroupThisMachine() string {
+	return Catalog.Format(msgs.locale, "groupThisMachine", nil)
+}
+
+// GroupNoRepository says "No repository"
+// in the language the app shows.
+func GroupNoRepository() string { return In(i18n.Locale()).GroupNoRepository() }
+
+// GroupNoRepository says "No repository"
+// in the language of msgs.
+func (msgs Messages) GroupNoRepository() string {
+	return Catalog.Format(msgs.locale, "groupNoRepository", nil)
+}
+
+// CockpitRecap says "Recap"
+// in the language the app shows.
+func CockpitRecap() string { return In(i18n.Locale()).CockpitRecap() }
+
+// CockpitRecap says "Recap"
+// in the language of msgs.
+func (msgs Messages) CockpitRecap() string {
+	return Catalog.Format(msgs.locale, "cockpitRecap", nil)
+}
+
+// RecapReading says "Reading what {name} did..."
+// in the language the app shows.
+func RecapReading(name string) string { return In(i18n.Locale()).RecapReading(name) }
+
+// RecapReading says "Reading what {name} did..."
+// in the language of msgs.
+func (msgs Messages) RecapReading(name string) string {
+	return Catalog.Format(msgs.locale, "recapReading", map[string]any{"name": name})
+}
+
+// RecapSince says "Since {time} ({ago} ago)"
+// in the language the app shows.
+func RecapSince(time_ string, ago string) string { return In(i18n.Locale()).RecapSince(time_, ago) }
+
+// RecapSince says "Since {time} ({ago} ago)"
+// in the language of msgs.
+func (msgs Messages) RecapSince(time_ string, ago string) string {
+	return Catalog.Format(msgs.locale, "recapSince", map[string]any{"time": time_, "ago": ago})
+}
+
+// RecapTurns says "{count, plural, one {# turn.} other {# turns.}}"
+// in the language the app shows.
+func RecapTurns(count int) string { return In(i18n.Locale()).RecapTurns(count) }
+
+// RecapTurns says "{count, plural, one {# turn.} other {# turns.}}"
+// in the language of msgs.
+func (msgs Messages) RecapTurns(count int) string {
+	return Catalog.Format(msgs.locale, "recapTurns", map[string]any{"count": count})
+}
+
+// RecapFiles says "{count, plural, one {# file: {names}} other {# files: {names}}}"
+// in the language the app shows.
+func RecapFiles(count int, names string) string { return In(i18n.Locale()).RecapFiles(count, names) }
+
+// RecapFiles says "{count, plural, one {# file: {names}} other {# files: {names}}}"
+// in the language of msgs.
+func (msgs Messages) RecapFiles(count int, names string) string {
+	return Catalog.Format(msgs.locale, "recapFiles", map[string]any{"count": count, "names": names})
+}
+
+// RecapFilesMore says "{names} and {count} more"
+// in the language the app shows.
+func RecapFilesMore(names string, count string) string {
+	return In(i18n.Locale()).RecapFilesMore(names, count)
+}
+
+// RecapFilesMore says "{names} and {count} more"
+// in the language of msgs.
+func (msgs Messages) RecapFilesMore(names string, count string) string {
+	return Catalog.Format(msgs.locale, "recapFilesMore", map[string]any{"names": names, "count": count})
+}
+
+// RecapCommands says "{count, plural, one {# command.} other {# commands.}}"
+// in the language the app shows.
+func RecapCommands(count int) string { return In(i18n.Locale()).RecapCommands(count) }
+
+// RecapCommands says "{count, plural, one {# command.} other {# commands.}}"
+// in the language of msgs.
+func (msgs Messages) RecapCommands(count int) string {
+	return Catalog.Format(msgs.locale, "recapCommands", map[string]any{"count": count})
+}
+
+// RecapTestsRan says "Tests: {command} ran {ago} ago."
+// in the language the app shows.
+func RecapTestsRan(command string, ago string) string {
+	return In(i18n.Locale()).RecapTestsRan(command, ago)
+}
+
+// RecapTestsRan says "Tests: {command} ran {ago} ago."
+// in the language of msgs.
+func (msgs Messages) RecapTestsRan(command string, ago string) string {
+	return Catalog.Format(msgs.locale, "recapTestsRan", map[string]any{"command": command, "ago": ago})
+}
+
+// RecapTestsPassed says "Tests: {command} passed {ago} ago."
+// in the language the app shows.
+func RecapTestsPassed(command string, ago string) string {
+	return In(i18n.Locale()).RecapTestsPassed(command, ago)
+}
+
+// RecapTestsPassed says "Tests: {command} passed {ago} ago."
+// in the language of msgs.
+func (msgs Messages) RecapTestsPassed(command string, ago string) string {
+	return Catalog.Format(msgs.locale, "recapTestsPassed", map[string]any{"command": command, "ago": ago})
+}
+
+// RecapTestsFailed says "Tests: {command} failed {ago} ago."
+// in the language the app shows.
+func RecapTestsFailed(command string, ago string) string {
+	return In(i18n.Locale()).RecapTestsFailed(command, ago)
+}
+
+// RecapTestsFailed says "Tests: {command} failed {ago} ago."
+// in the language of msgs.
+func (msgs Messages) RecapTestsFailed(command string, ago string) string {
+	return Catalog.Format(msgs.locale, "recapTestsFailed", map[string]any{"command": command, "ago": ago})
+}
+
+// RecapLastSaid says "Last said: {text}"
+// in the language the app shows.
+func RecapLastSaid(text string) string { return In(i18n.Locale()).RecapLastSaid(text) }
+
+// RecapLastSaid says "Last said: {text}"
+// in the language of msgs.
+func (msgs Messages) RecapLastSaid(text string) string {
+	return Catalog.Format(msgs.locale, "recapLastSaid", map[string]any{"text": text})
 }

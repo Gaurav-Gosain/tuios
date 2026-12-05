@@ -12,31 +12,28 @@ import (
 
 // Agent is one row of list-agents.
 type Agent struct {
-	Window         string         `json:"window_id"`
-	Session        string         `json:"session"`
-	Name           string         `json:"name"`
-	Harness        string         `json:"harness_id"`
-	State          string         `json:"state"`
-	StateAt        int64          `json:"agent_state_at"` // unix nanoseconds
-	Message        string         `json:"message"`
-	Reason         string         `json:"reason"`
-	Cwd            string         `json:"cwd"`
-	Source         string         `json:"source"`
-	Confidence     string         `json:"confidence"`
-	NeedsYou       bool           `json:"needs_you"`
-	FinishedUnread bool           `json:"finished_unread"`
-	Settled        bool           `json:"settled"`
-	Unread         int            `json:"unread"`
-	Queued         int            `json:"queued"`
-	Subagents      int            `json:"subagents"`
-	Workspace      int            `json:"workspace"`
-	Group          string         `json:"group"`
-	Host           string         `json:"host"`
-	Meta           map[string]any `json:"meta"`
-	SubagentList   []struct {
-		Type  string `json:"type"`
-		Label string `json:"label"`
-	} `json:"subagent_list"`
+	Window         string                 `json:"window_id"`
+	Session        string                 `json:"session"`
+	Name           string                 `json:"name"`
+	Harness        string                 `json:"harness_id"`
+	State          string                 `json:"state"`
+	StateAt        int64                  `json:"agent_state_at"` // unix nanoseconds
+	Message        string                 `json:"message"`
+	Reason         string                 `json:"reason"`
+	Cwd            string                 `json:"cwd"`
+	Source         string                 `json:"source"`
+	Confidence     string                 `json:"confidence"`
+	NeedsYou       bool                   `json:"needs_you"`
+	FinishedUnread bool                   `json:"finished_unread"`
+	Settled        bool                   `json:"settled"`
+	Unread         int                    `json:"unread"`
+	Queued         int                    `json:"queued"`
+	Subagents      int                    `json:"subagents"`
+	Workspace      int                    `json:"workspace"`
+	Group          string                 `json:"group"`
+	Host           string                 `json:"host"`
+	Meta           map[string]any         `json:"meta"`
+	SubagentList   []session.SubagentInfo `json:"subagent_list"`
 }
 
 // Key names the agent across the daemon and its hosts.

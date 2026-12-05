@@ -59,6 +59,7 @@ func (a *App) cockpitSide(c *ui.Context, pal *palette) {
 		if ag.Queued > 0 {
 			row(locales.CockpitDetailQueued(), fmt.Sprint(ag.Queued))
 		}
+		a.ckRecap(c, pal, ag)
 		if len(ag.SubagentList) > 0 {
 			ui.Text(c, locales.CockpitSubagents()).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.textMuted).SingleLine().Margin(8, 0, 0, 0)
 			for i, s := range ag.SubagentList {
@@ -69,7 +70,7 @@ func (a *App) cockpitSide(c *ui.Context, pal *palette) {
 				ui.Row(c).Gap(6).Children(func() {
 					ui.Text(c, mark).FontSize(fsSmall).TextColor(pal.textFaint)
 					ui.Text(c, s.Type).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.text).SingleLine().Shrink(0)
-					oneLine(c, s.Label, fsSmall, 0).TextColor(pal.textMuted)
+					oneLine(c, s.Description, fsSmall, 0).TextColor(pal.textMuted)
 				})
 			}
 		}

@@ -82,6 +82,7 @@ func (a *App) needsSection(c *ui.Context, pal *palette) {
 			}
 			n++
 			a.agentRow(c, pal, a.ck.agents[nd.agent], nd)
+			a.subagentRows(c, pal, a.ck.agents[nd.agent])
 		}
 	})
 }
@@ -181,6 +182,7 @@ func (a *App) railRows(c *ui.Context, pal *palette, s *proto.Session) {
 			}
 			if j >= len(panes) || i < len(agents) && pos[a.ck.agents[agents[i].i].Window] < pos[panes[j].ID] {
 				a.agentRow(c, pal, a.ck.agents[agents[i].i], agents[i].need)
+				a.subagentRows(c, pal, a.ck.agents[agents[i].i])
 				i++
 				continue
 			}

@@ -428,7 +428,8 @@ var nativeActions = map[string]bool{
 	"prefix_workspace_switcher": true, "paste_image": true, "paste_buffer": true, "choose_buffer": true,
 	"prefix_screenshot": true, "pick_path": true, "edit_scrollback": true, "prefix_rename_window": true, "window_prefix_rename": true, "workspace_prefix_rename": true, "set_note": true, "prefix_review": true, "prefix_inbox": true,
 	"prefix_next_attention": true, "prefix_mail": true,
-	"toggle_multifocus_active": true, "toggle_multifocus_all": true, "clear_multifocus": true, "toggle_pip": true, "all_windows": true,
+	"toggle_multifocus_active": true, "toggle_multifocus_all": true, "clear_multifocus": true, "toggle_pip": true, "all_windows": true, "agent_subagents": true,
+	"inbox_filter": true, "inbox_sort": true, "inbox_mark": true, "inbox_mark_all": true,
 	"workspace_prefix_switch_1": true, "workspace_prefix_move_1": true, "new_workspace": true,
 	"prev_workspace": true, "next_workspace": true,
 	"prefix_workspace": true, "prefix_window": true, "prefix_layout": true, "prefix_minimize": true,
@@ -663,6 +664,16 @@ func (a *App) runKeyAction(action string) {
 		a.clearMultifocus()
 	case "toggle_pip":
 		a.togglePiP()
+	case "agent_subagents":
+		a.toggleFocusedSubagents()
+	case "inbox_filter":
+		a.ckCycleFilter()
+	case "inbox_sort":
+		a.ckStepGrouping()
+	case "inbox_mark":
+		a.ckToggleMark()
+	case "inbox_mark_all":
+		a.ckMarkAll()
 	case "prefix_help":
 		if a.help.open {
 			a.help.open = false
