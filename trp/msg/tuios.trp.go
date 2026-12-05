@@ -38,6 +38,7 @@ const (
 	FrameTypeVerb             FrameType = 16
 	FrameTypeVerbResult       FrameType = 17
 	FrameTypeEvent            FrameType = 18
+	FrameTypeAttach           FrameType = 19
 	FrameTypePaneOutputHeader FrameType = 32
 	FrameTypePaneOutput       FrameType = 33
 	FrameTypePaneState        FrameType = 34
@@ -84,6 +85,8 @@ func (x FrameType) String() string {
 		return "FRAME_TYPE_VERB_RESULT"
 	case 18:
 		return "FRAME_TYPE_EVENT"
+	case 19:
+		return "FRAME_TYPE_ATTACH"
 	case 32:
 		return "FRAME_TYPE_PANE_OUTPUT_HEADER"
 	case 33:
@@ -133,6 +136,8 @@ const (
 	FamilyGraphics    Family = 5
 	FamilyTransfer    Family = 6
 	FamilyForward     Family = 7
+	FamilyAttach      Family = 8
+	FamilyDaemon      Family = 9
 )
 
 // String returns the schema name of x, or its number for a value the
@@ -155,6 +160,10 @@ func (x Family) String() string {
 		return "FAMILY_TRANSFER"
 	case 7:
 		return "FAMILY_FORWARD"
+	case 8:
+		return "FAMILY_ATTACH"
+	case 9:
+		return "FAMILY_DAEMON"
 	}
 	return strconv.Itoa(int(x))
 }
@@ -1742,6 +1751,189 @@ func (m *Event) merge(b []byte, alias bool) error {
 				s = string(v)
 			}
 			m.BootID = s
+		default:
+			n := wire.SkipField(b, num, typ)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			b = b[n:]
+		}
+	}
+	return nil
+}
+
+// Attach carries one message of the tuios attach protocol on an attach
+// stream. The attach protocol is the binary protocol of the local socket of
+// tuios, that a full tuios client uses. Pane output and input do not go on
+// the attach stream: they have their own streams. Frame type 0x13.
+type Attach struct {
+	// seq numbers the frames that one side sends on the attach of a session,
+	// from 1. A frame with seq 0 carries only ack.
+	Seq uint64
+	// ack is the highest seq that the sender got from the peer.
+	Ack uint64
+	// data is a part of one attach protocol message, with its length prefix.
+	// At most 1048000 bytes.
+	Data []byte
+	// more is true when the message continues in the next frame.
+	More bool
+	// pane and pane_seq put the message in order with the output of a pane.
+	// The receiver hands the message on after the output of the pane before
+	// the offset pane_seq, and before the byte at pane_seq. An empty pane
+	// puts no order.
+	Pane    string
+	PaneSeq uint64
+	aliased bool
+}
+
+// MessageName returns the full schema name of the message.
+func (*Attach) MessageName() string { return "tuios.trp.v1.Attach" }
+
+// FrameType returns the frame type that carries the message.
+func (*Attach) FrameType() uint64 { return 19 }
+
+// Reset clears m and keeps its buffers for the next Unmarshal.
+func (m *Attach) Reset() {
+	m.Seq = 0
+	m.Ack = 0
+	if m.aliased {
+		m.Data = nil
+	} else {
+		m.Data = m.Data[:0]
+	}
+	m.More = false
+	m.Pane = ""
+	m.PaneSeq = 0
+	m.aliased = false
+}
+
+// ProtoSize returns the length of the encoded message.
+func (m *Attach) ProtoSize() (n int) {
+	if m.Seq != 0 {
+		n += 1 + wire.SizeVarint(m.Seq)
+	}
+	if m.Ack != 0 {
+		n += 1 + wire.SizeVarint(m.Ack)
+	}
+	if len(m.Data) > 0 {
+		n += 1 + wire.SizeBytes(len(m.Data))
+	}
+	if m.More {
+		n += 1 + wire.SizeVarint(wire.Bool(m.More))
+	}
+	if len(m.Pane) > 0 {
+		n += 1 + wire.SizeBytes(len(m.Pane))
+	}
+	if m.PaneSeq != 0 {
+		n += 1 + wire.SizeVarint(m.PaneSeq)
+	}
+	return n
+}
+
+// AppendProto appends the encoded message to b. Fields go in field
+// number order, so the bytes equal the official Go runtime's output.
+func (m *Attach) AppendProto(b []byte) []byte {
+	if m.Seq != 0 {
+		b = append(b, 0x08)
+		b = wire.AppendVarint(b, m.Seq)
+	}
+	if m.Ack != 0 {
+		b = append(b, 0x10)
+		b = wire.AppendVarint(b, m.Ack)
+	}
+	if len(m.Data) > 0 {
+		b = wire.AppendBytes(append(b, 0x1a), m.Data)
+	}
+	if m.More {
+		b = append(b, 0x20)
+		b = wire.AppendVarint(b, wire.Bool(m.More))
+	}
+	if len(m.Pane) > 0 {
+		b = wire.AppendString(append(b, 0x2a), m.Pane)
+	}
+	if m.PaneSeq != 0 {
+		b = append(b, 0x30)
+		b = wire.AppendVarint(b, m.PaneSeq)
+	}
+	return b
+}
+
+// Marshal returns the encoded message in a new buffer.
+func (m *Attach) Marshal() []byte { return m.AppendProto(make([]byte, 0, m.ProtoSize())) }
+
+// Unmarshal resets m and decodes b into it. Strings and bytes are copied.
+func (m *Attach) Unmarshal(b []byte) error { m.Reset(); return m.merge(b, false) }
+
+// UnmarshalAlias resets m and decodes b into it without copying: strings
+// and bytes point into b. b must not change while m is in use. It
+// allocates nothing when m was used before for a message of the same
+// shape.
+func (m *Attach) UnmarshalAlias(b []byte) error { m.Reset(); return m.merge(b, true) }
+
+func (m *Attach) merge(b []byte, alias bool) error {
+	m.aliased = m.aliased || alias
+	for len(b) > 0 {
+		num, typ, n := wire.ConsumeTag(b)
+		if n < 0 {
+			return wire.Err(n)
+		}
+		b = b[n:]
+		switch {
+		case num == 1 && typ == wire.VarintType:
+			v, n := wire.ConsumeVarint(b)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			m.Seq = v
+			b = b[n:]
+		case num == 2 && typ == wire.VarintType:
+			v, n := wire.ConsumeVarint(b)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			m.Ack = v
+			b = b[n:]
+		case num == 3 && typ == wire.BytesType:
+			v, n := wire.ConsumeBytes(b)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			b = b[n:]
+			if alias {
+				m.Data = v
+			} else {
+				m.Data = append(m.Data[:0], v...)
+			}
+		case num == 4 && typ == wire.VarintType:
+			v, n := wire.ConsumeVarint(b)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			m.More = v != 0
+			b = b[n:]
+		case num == 5 && typ == wire.BytesType:
+			v, n := wire.ConsumeBytes(b)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			b = b[n:]
+			if !utf8.Valid(v) {
+				return wire.ErrUTF8
+			}
+			var s string
+			if alias {
+				s = unsafe.String(unsafe.SliceData(v), len(v))
+			} else {
+				s = string(v)
+			}
+			m.Pane = s
+		case num == 6 && typ == wire.VarintType:
+			v, n := wire.ConsumeVarint(b)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			m.PaneSeq = v
+			b = b[n:]
 		default:
 			n := wire.SkipField(b, num, typ)
 			if n < 0 {
@@ -5173,6 +5365,8 @@ func New(name string) Message {
 		return new(VerbResult)
 	case "Event":
 		return new(Event)
+	case "Attach":
+		return new(Attach)
 	case "PaneOutputHeader":
 		return new(PaneOutputHeader)
 	case "Style":
@@ -5237,6 +5431,7 @@ var Names = []string{
 	"Verb",
 	"VerbResult",
 	"Event",
+	"Attach",
 	"PaneOutputHeader",
 	"Style",
 	"Run",
@@ -5288,6 +5483,8 @@ func ForFrame(t uint64) Message {
 		return new(VerbResult)
 	case 18:
 		return new(Event)
+	case 19:
+		return new(Attach)
 	case 32:
 		return new(PaneOutputHeader)
 	case 34:

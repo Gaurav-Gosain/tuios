@@ -3,13 +3,13 @@
   "name": "random-2",
   "message": "Row",
   "input": "random-2.bin",
-  "input_hex": "12121080808080081a0a6c696e650a627265616b",
-  "canonical_hex": "12121080808080081a0a6c696e650a627265616b",
+  "input_hex": "12061080011a0161",
+  "canonical_hex": "12061080011a0161",
   "value": {
     "runs": [
       {
-        "style": 2147483648,
-        "text": "line\nbreak"
+        "style": 128,
+        "text": "a"
       }
     ]
   },

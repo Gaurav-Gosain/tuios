@@ -3,11 +3,11 @@
   "name": "random-2",
   "message": "TransferAccept",
   "input": "random-2.bin",
-  "input_hex": "1801220e68c3a96c6c6f2c20e4b896e7958c",
-  "canonical_hex": "1801220e68c3a96c6c6f2c20e4b896e7958c",
+  "input_hex": "087f10ffffffffffffffffff01",
+  "canonical_hex": "087f10ffffffffffffffffff01",
   "value": {
-    "reason": "héllo, 世界",
-    "refuse": true
+    "offset": "18446744073709551615",
+    "transfer": "127"
   },
   "note": "random field values, fields in number order"
 }

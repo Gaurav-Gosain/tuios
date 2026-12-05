@@ -3,10 +3,11 @@
   "name": "random-2",
   "message": "TransferChunk",
   "input": "random-2.bin",
-  "input_hex": "108080808008",
-  "canonical_hex": "108080808008",
+  "input_hex": "08ac021a031b5b6d",
+  "canonical_hex": "08ac021a031b5b6d",
   "value": {
-    "offset": "2147483648"
+    "data": "G1tt",
+    "transfer": "300"
   },
   "note": "random field values, fields in number order"
 }

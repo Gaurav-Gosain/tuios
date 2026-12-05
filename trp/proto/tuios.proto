@@ -34,6 +34,7 @@ enum FrameType {
   FRAME_TYPE_VERB = 16;
   FRAME_TYPE_VERB_RESULT = 17;
   FRAME_TYPE_EVENT = 18;
+  FRAME_TYPE_ATTACH = 19;
   FRAME_TYPE_PANE_OUTPUT_HEADER = 32;
   FRAME_TYPE_PANE_OUTPUT = 33;
   FRAME_TYPE_PANE_STATE = 34;
@@ -62,6 +63,8 @@ enum Family {
   FAMILY_GRAPHICS = 5;
   FAMILY_TRANSFER = 6;
   FAMILY_FORWARD = 7;
+  FAMILY_ATTACH = 8;
+  FAMILY_DAEMON = 9;
 }
 
 // ---------------------------------------------------------------------------
@@ -220,6 +223,29 @@ message Event {
   // gap is set when the server dropped events. reason says why.
   string gap_reason = 9;
   string boot_id = 10;
+}
+
+// Attach carries one message of the tuios attach protocol on an attach
+// stream. The attach protocol is the binary protocol of the local socket of
+// tuios, that a full tuios client uses. Pane output and input do not go on
+// the attach stream: they have their own streams. Frame type 0x13.
+message Attach {
+  // seq numbers the frames that one side sends on the attach of a session,
+  // from 1. A frame with seq 0 carries only ack.
+  uint64 seq = 1;
+  // ack is the highest seq that the sender got from the peer.
+  uint64 ack = 2;
+  // data is a part of one attach protocol message, with its length prefix.
+  // At most 1048000 bytes.
+  bytes data = 3;
+  // more is true when the message continues in the next frame.
+  bool more = 4;
+  // pane and pane_seq put the message in order with the output of a pane.
+  // The receiver hands the message on after the output of the pane before
+  // the offset pane_seq, and before the byte at pane_seq. An empty pane
+  // puts no order.
+  string pane = 5;
+  uint64 pane_seq = 6;
 }
 
 // ---------------------------------------------------------------------------

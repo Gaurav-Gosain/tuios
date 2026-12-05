@@ -3,12 +3,17 @@
   "name": "random-1",
   "message": "Row",
   "input": "random-1.bin",
-  "input_hex": "120c1a0a6c696e650a627265616b",
-  "canonical_hex": "120c1a0a6c696e650a627265616b",
+  "input_hex": "1205087f1a0100120808ffffffff0f1001",
+  "canonical_hex": "1205087f1a0100120808ffffffff0f1001",
   "value": {
     "runs": [
       {
-        "text": "line\nbreak"
+        "col": 127,
+        "text": "\u0000"
+      },
+      {
+        "col": 4294967295,
+        "style": 1
       }
     ]
   },

@@ -3016,6 +3016,7 @@ func buildVerbRegistry() map[string]verbEntry {
 	maps.Copy(table, portVerbs())
 	maps.Copy(table, receiptVerbs())
 	maps.Copy(table, holdVerbs())
+	maps.Copy(table, trpVerbs())
 	maps.Copy(table, taskVerifyVerbs())
 	maps.Copy(table, taskDispatchVerbs(verbParam{Name: "human_nonce", Type: "string"}))
 	maps.Copy(table, checkpointVerbs())

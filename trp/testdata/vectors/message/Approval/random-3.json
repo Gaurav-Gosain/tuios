@@ -3,11 +3,14 @@
   "name": "random-3",
   "message": "Approval",
   "input": "random-3.bin",
-  "input_hex": "1204776f726b1a04776f726b",
-  "canonical_hex": "1204776f726b1a04776f726b",
+  "input_hex": "2a04776f726b2a0836646364616664373204776f726b",
+  "canonical_hex": "2a04776f726b2a0836646364616664373204776f726b",
   "value": {
-    "kind": "work",
-    "pane": "work"
+    "answer": "work",
+    "options": [
+      "work",
+      "6dcdafd7"
+    ]
   },
   "note": "random field values, fields in number order"
 }

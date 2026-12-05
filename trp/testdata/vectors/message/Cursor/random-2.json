@@ -3,11 +3,12 @@
   "name": "random-2",
   "message": "Cursor",
   "input": "random-2.bin",
-  "input_hex": "087f2801",
-  "canonical_hex": "087f2801",
+  "input_hex": "08800110ffffffff0f2801",
+  "canonical_hex": "08800110ffffffff0f2801",
   "value": {
     "blink": true,
-    "x": 127
+    "x": 128,
+    "y": 4294967295
   },
   "note": "random field values, fields in number order"
 }

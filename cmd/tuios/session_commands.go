@@ -294,8 +294,9 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 		return err
 	}
 
+	local := host == "" && connectedRemote == ""
 	var probe session.NestProbe
-	if host == "" && session.NestProbeSafe(os.Getenv("TERM")) {
+	if local && session.NestProbeSafe(os.Getenv("TERM")) {
 		probe = session.WriteNestProbe(os.Stdout)
 	}
 
@@ -326,15 +327,17 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 	client.AllowNested = nestedAllowed()
 	client.DetachOthers = attachDetachOthers
 	client.SetNestProbe(probe)
-	client.SSHAuthSock = os.Getenv("SSH_AUTH_SOCK")
+	if connectedRemote == "" {
+		client.SSHAuthSock = os.Getenv("SSH_AUTH_SOCK")
+	}
 	client.Display = session.ClientDisplayFromEnv()
 	client.UseCallerTerm()
 	client.UpgradeDialog = true
 	client.PluginDialog = true
-	if host == "" && createNew {
+	if local && createNew {
 		client.StartDir = newSessionDir
 	}
-	if host == "" && sessionName == "" && client.StartDir == "" {
+	if local && sessionName == "" && client.StartDir == "" {
 		client.StartDir, _ = os.Getwd()
 	}
 	width, height := hostTerminalSize()
@@ -424,9 +427,9 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 		DaemonClient:        client,
 		SessionName:         client.SessionName(),
 		StartInTerminalMode: host == "" && attachTerminalMode,
-		AfterRestart:        host == "" && attachAfterRestart,
+		AfterRestart:        local && attachAfterRestart,
 		AfterUpgrade:        afterUpgradeFor(host),
-		FollowUpgrades:      host == "",
+		FollowUpgrades:      local,
 		AttachedHost:        host,
 		HostResumeToken:     takeOuterResumeToken(),
 	}, state)

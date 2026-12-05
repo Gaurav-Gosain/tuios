@@ -3,11 +3,13 @@
   "name": "random-2",
   "message": "ImageBegin",
   "input": "random-2.bin",
-  "input_hex": "12041b5b6d0028ffffffff0f",
-  "canonical_hex": "12041b5b6d0028ffffffff0f",
+  "input_hex": "12041b5b6d00188080808008307f3801",
+  "canonical_hex": "12041b5b6d00188080808008307f3801",
   "value": {
     "hash": "G1ttAA==",
-    "width": 4294967295
+    "height": 127,
+    "preview": true,
+    "size": "2147483648"
   },
   "note": "random field values, fields in number order"
 }

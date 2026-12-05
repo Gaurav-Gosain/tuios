@@ -40,6 +40,7 @@ func verbDocGroups() []struct {
 		{"holds.verbs.json", holdVerbs()},
 		{"verb_task_dispatch.verbs.json", taskDispatchVerbs(verbParam{})},
 		{"handoff_testhooks.verbs.json", handoffTestVerbs()},
+		{"trp_pin.verbs.json", trpVerbs()},
 	}
 }
 

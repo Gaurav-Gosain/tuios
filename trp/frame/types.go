@@ -28,6 +28,7 @@ const (
 	TypeVerb       Type = 0x10 // Verb: a JSON verb request
 	TypeVerbResult Type = 0x11 // VerbResult: the reply to a Verb
 	TypeEvent      Type = 0x12 // Event: a pushed event
+	TypeAttach     Type = 0x13 // Attach: one message of the tuios attach protocol
 
 	// Panes.
 	TypePaneOutputHeader Type = 0x20 // PaneOutputHeader: pane and start offset of an output stream
@@ -57,7 +58,7 @@ const (
 var typeNames = map[Type]string{
 	TypeStreamOpen: "StreamOpen", TypeError: "Error", TypePing: "Ping", TypePong: "Pong",
 	TypeHello: "Hello", TypeWelcome: "Welcome", TypeAuth: "Auth", TypeAuthResult: "AuthResult",
-	TypeVerb: "Verb", TypeVerbResult: "VerbResult", TypeEvent: "Event",
+	TypeVerb: "Verb", TypeVerbResult: "VerbResult", TypeEvent: "Event", TypeAttach: "Attach",
 	TypePaneOutputHeader: "PaneOutputHeader", TypePaneOutput: "PaneOutput", TypePaneState: "PaneState",
 	TypePaneStateAck: "PaneStateAck", TypeInput: "Input", TypeInputAck: "InputAck", TypePresence: "Presence",
 	TypeImageBegin: "ImageBegin", TypeImageChunk: "ImageChunk", TypeImageRef: "ImageRef", TypeImageHave: "ImageHave",
@@ -93,11 +94,14 @@ const (
 	FamilyGraphics   Family = 5 // one image, server to client
 	FamilyTransfer   Family = 6 // one file transfer, the bulk lane
 	FamilyForward    Family = 7 // one forwarded TCP connection, the bulk lane
+	FamilyAttach     Family = 8 // the attach of a full tuios client, both ways
+	FamilyDaemon     Family = 9 // one connection to the daemon socket, both ways
 )
 
 var familyNames = map[Family]string{
 	FamilyControl: "control", FamilyEvents: "events", FamilyPaneOutput: "pane-output",
-	FamilyInput: "input", FamilyGraphics: "graphics", FamilyTransfer: "transfer", FamilyForward: "forward",
+	FamilyInput: "input", FamilyGraphics: "graphics", FamilyTransfer: "transfer", FamilyForward: "forward", FamilyAttach: "attach",
+	FamilyDaemon: "daemon",
 }
 
 // Known reports whether f is a family of TRP version 1. A receiver refuses a

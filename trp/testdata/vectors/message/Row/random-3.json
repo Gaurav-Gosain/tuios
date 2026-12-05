@@ -3,19 +3,15 @@
   "name": "random-3",
   "message": "Row",
   "input": "random-3.bin",
-  "input_hex": "08808080800812100880808080081a083664636461666437120608ffffffff0f",
-  "canonical_hex": "08808080800812100880808080081a083664636461666437120608ffffffff0f",
+  "input_hex": "120012101a0e68c3a96c6c6f2c20e4b896e7958c",
+  "canonical_hex": "120012101a0e68c3a96c6c6f2c20e4b896e7958c",
   "value": {
     "runs": [
+      {},
       {
-        "col": 2147483648,
-        "text": "6dcdafd7"
-      },
-      {
-        "col": 4294967295
+        "text": "héllo, 世界"
       }
-    ],
-    "y": 2147483648
+    ]
   },
   "note": "random field values, fields in number order"
 }
