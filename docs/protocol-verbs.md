@@ -109,6 +109,7 @@ It also has more about the verbs that need it.
 - [`list-push`](#list-push)
 - [`list-queued`](#list-queued)
 - [`list-recordings`](#list-recordings)
+- [`list-rex`](#list-rex)
 - [`list-routes`](#list-routes)
 - [`list-sessions`](#list-sessions)
 - [`list-tasks`](#list-tasks)
@@ -178,6 +179,8 @@ It also has more about the verbs that need it.
 - [`review-note`](#review-note)
 - [`review-revert`](#review-revert)
 - [`review-stage`](#review-stage)
+- [`rex-close`](#rex-close)
+- [`rex-pane`](#rex-pane)
 - [`run`](#run)
 - [`run-command`](#run-command)
 - [`run-task-verify`](#run-task-verify)
@@ -2786,6 +2789,22 @@ No params.
 {"id":1,"verb":"list-recordings","params":{}}
 ```
 
+### `list-rex`
+
+List the Rex servers tuios knows, with their sessions and blocks: this machine's server, the hosts in its host list, and [rex] servers. Each block names the tuios pane that shows it. [rex] list = false lists none.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `all` | bool |  | `false` | Also list this machine's server when no Rex server runs here. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `servers` | []object | One row per server: name, target, source (local, rex or config), status (up, connecting, down or absent), reason, last_ok (Unix nanoseconds), and sessions. A session has id, label and blocks. A block has id, label (empty for Rex's default label), title, window_id, window_label, detached, focused and pane (session and window of the tuios pane that shows it). |
+
+```json
+{"id":1,"verb":"list-rex"}
+```
+
 ### `list-routes`
 
 List the addresses this machine has now, so a phone paired on one network can reach it from another.
@@ -4615,6 +4634,42 @@ Stage or unstage a change in the worktree of a pane. Name a whole file, one hunk
 
 ```json
 {"id":1,"verb":"review-stage","params":{"action":"undo","session":"work","window":"build","undo":{"entries":[{"path":"api/retry.go","mode":"100644","sha":"<sha>"}],"after":[{"path":"api/retry.go","mode":"100644","sha":"<sha>"}]}}}
+```
+
+### `rex-close`
+
+Close a block of a Rex server and end its program. A tuios pane that shows the block closes with it.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `server` | string | yes |  | The Rex server, by the name list-rex gives. |
+| `block_id` | string | yes |  | The block to close. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `closed` | bool | True when Rex closed the block. |
+
+```json
+{"id":1,"verb":"rex-close","params":{"server":"local","block_id":"block:01a2"}}
+```
+
+### `rex-pane`
+
+Report the Rex block that the calling pane shows. tuios rex-attach calls it. The pane then takes the block's label as its name, and list-rex names the pane on the block.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `target` | string |  |  | The Rex server as the pane was given it, such as local or a tailnet host. |
+| `endpoint` | string | yes |  | The address the pane reached the server at, such as unix:///run/user/1000/rex/server.sock. |
+| `session_id` | string | yes |  | The Rex session of the block. |
+| `block_id` | string | yes |  | The Rex block the pane shows. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `window_id` | string | The calling pane. |
+
+```json
+{"id":1,"verb":"rex-pane","params":{"target":"local","endpoint":"unix:///run/user/1000/rex/server.sock","session_id":"session:01a2","block_id":"block:01a2"}}
 ```
 
 ### `run`
