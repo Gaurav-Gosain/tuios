@@ -215,11 +215,9 @@ func (m *OS) bspZoomCanvas(tree *layout.BSPTree, bounds layout.Rect, layouts map
 	if !ok {
 		return zoomCanvas{}, bounds, false
 	}
-	grown := tree.ApplyLayout(zoomBounds, m.separatorGap())
-	zoomedRect, ok := grown[id]
-	if !ok {
-		return zoomCanvas{}, bounds, false
-	}
+	zoomBounds, zoomedRect := m.fitZoomBounds(zoomBounds, func(b layout.Rect) layout.Rect {
+		return tree.ApplyLayout(b, m.separatorGap())[id]
+	})
 	return m.zoomCanvasAt(zoomBounds, zoomedRect), zoomBounds, true
 }
 

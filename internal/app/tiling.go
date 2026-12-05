@@ -284,12 +284,14 @@ func (m *OS) masterZoomCanvas(wins []*terminal.Window, layouts []layout.TileLayo
 	if !ok {
 		return zoomCanvas{}, layout.Rect{}, false
 	}
-	grown := m.tileLayoutsIn(len(wins), zoomBounds)
-	if slot >= len(grown) {
+	if slot >= len(m.tileLayoutsIn(len(wins), zoomBounds)) {
 		return zoomCanvas{}, layout.Rect{}, false
 	}
-	g := grown[slot]
-	return m.zoomCanvasAt(zoomBounds, layout.Rect{X: g.X, Y: g.Y, W: g.Width, H: g.Height}), zoomBounds, true
+	zoomBounds, zoomedRect := m.fitZoomBounds(zoomBounds, func(b layout.Rect) layout.Rect {
+		g := m.tileLayoutsIn(len(wins), b)[slot]
+		return layout.Rect{X: g.X, Y: g.Y, W: g.Width, H: g.Height}
+	})
+	return m.zoomCanvasAt(zoomBounds, zoomedRect), zoomBounds, true
 }
 
 // SaveCurrentLayout saves the current window layout for the active workspace

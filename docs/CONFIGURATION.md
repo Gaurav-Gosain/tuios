@@ -1974,7 +1974,11 @@ Both options are on the settings page, in the Appearance section. A change appli
 `z` zooms the focused pane. By default the zoomed pane keeps its border, and
 [`appearance.zoom_size`](config-options.md#appearance.zoom_size) sets how much of the screen it takes.
 Below 100, [`appearance.zoom_peek_columns`](config-options.md#appearance.zoom_peek_columns) sets how many cells of a
-neighbouring pane stay visible on each side of the zoomed one (default `5`, `0` for no guaranteed peek).
+neighbouring pane stay visible on each side of the zoomed one (default `5`). It works in the master-stack, BSP and
+scrolling layouts. The peek wins over `zoom_size`: a large peek makes the zoomed pane narrower than `zoom_size`
+asks. One side never takes more than a quarter of the screen, so the zoom stays on a narrow screen. The zoom also
+never makes a pane narrower than it is without the zoom. With `appearance.gap` set, the gap is added to the peek.
+With `0` there is no peek, and `zoom_size` alone sets the width. Above and below, a neighbour keeps 2 rows.
 [`appearance.zoom_borderless`](config-options.md#appearance.zoom_borderless) shows the zoomed pane on the whole pane region
 with no border and no title bar. The program in the pane gets the full size.
 The dock and the rail stay on the screen. The default is `false`.

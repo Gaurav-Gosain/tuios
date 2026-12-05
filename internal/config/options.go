@@ -594,7 +594,7 @@ var optionSpecs = []Option{
 	{
 		Path: "appearance.zoom_peek_columns", Type: OptionInt, Section: "appearance",
 		Unit:        "cells",
-		Description: "Cells of a neighbouring pane kept visible on the left and right of a zoomed pane when zoom_size is below 100. 0 keeps no guaranteed peek.",
+		Description: "Cells of a neighbouring pane kept visible on the left and right of a zoomed pane when zoom_size is below 100. It wins over zoom_size, up to a quarter of the screen on each side. 0 keeps no peek.",
 		Min:         0, Max: ZoomPeekColumnsMax,
 	},
 	{
