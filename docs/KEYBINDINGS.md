@@ -640,6 +640,15 @@ split_vertical = ["ctrl+alt+v"]
 
 An older guios kept its shortcuts in its own settings. guios moves them into `config.toml` when it starts.
 
+Copy mode, quick look and the files tree in guios read the TUI tables `[keybindings.copy_mode]`, `[keybindings.quick_look]` and `[keybindings.sidebar_files]`. A key that you move in one of these tables moves in both apps. For example, this moves the cursor up in copy mode with x, and k no longer moves it:
+
+```toml
+[keybindings.copy_mode]
+copy_mode_up = ["x"]
+```
+
+The agents view in guios keeps its own keys. It has a text box, so it uses keys with Cmd or Ctrl.
+
 A `super+` chord needs a terminal that sends the Super key. Most macOS terminals keep Command chords for their own menus. Ghostty and kitty send an unbound Command chord under the Kitty keyboard protocol.
 
 ## Moving focus
