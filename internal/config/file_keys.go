@@ -9,6 +9,9 @@ import (
 	"time"
 )
 
+// FileKey describes one key of config.toml that only the file and the
+// settings page of a client that owns the file can change. Path uses NAME for
+// a name the person chooses, such as the name of a host.
 type FileKey struct {
 	Path        string
 	Type        string
@@ -16,8 +19,23 @@ type FileKey struct {
 	Description string
 	Default     string
 	Accepted    []string
+	// FileOnly keeps the key off the settings page, and says why. Leave it
+	// empty for every key a person can safely change on screen.
+	FileOnly string
 }
 
+// NeedsApply reports whether the daemon reads the key. The daemon puts a
+// change that gives a pane or another machine more in force only on tuios
+// config apply.
+func (k FileKey) NeedsApply() bool {
+	switch k.Section {
+	case "daemon", "hosts", "agents", "notify", "ssh", "plugins":
+		return true
+	}
+	return false
+}
+
+// File key types beyond the scalar ones of the option registry.
 const (
 	FileKeyList   = "list"
 	FileKeyMap    = "map"
@@ -199,11 +217,11 @@ var fileKeys = []FileKey{
 	{Path: "notify.triggers.mail", Type: OptionBool, Section: "notify", Default: "false", Description: "Notify for agent mail to you."},
 	{Path: "notify.triggers.errored", Type: OptionBool, Section: "notify", Default: "false", Description: "Notify for an agent that stopped on an error."},
 	{Path: "notify.triggers.finished", Type: OptionBool, Section: "notify", Default: "false", Description: "Notify for an agent that finished a turn."},
-	{Path: "notify.ntfy", Type: FileKeyTable, Section: "notify", Default: "none",
+	{Path: "notify.ntfy", Type: FileKeyTable, Section: "notify", FileOnly: "holds a secret token, and the settings page shows the values it edits", Default: "none",
 		Description: "Send with ntfy: url (the topic), priority (1 to 5), and token, token_env or token_file."},
-	{Path: "notify.pushover", Type: FileKeyTable, Section: "notify", Default: "none",
+	{Path: "notify.pushover", Type: FileKeyTable, Section: "notify", FileOnly: "holds a secret user key and token, and the settings page shows the values it edits", Default: "none",
 		Description: "Send with Pushover: user and token, each also as _env or _file, and url for a relay."},
-	{Path: "notify.webhook", Type: FileKeyTable, Section: "notify", Default: "none",
+	{Path: "notify.webhook", Type: FileKeyTable, Section: "notify", FileOnly: "holds a secret token, and the settings page shows the values it edits", Default: "none",
 		Description: "Send a JSON POST to url. token, token_env or token_file adds an Authorization: Bearer header."},
 	{Path: "notify.webpush.subject", Type: OptionString, Section: "notify", Default: DefaultWebPushSubject,
 		Description: "The VAPID subject: an https URL or a mailto: address that a push service can use to contact you."},
@@ -269,7 +287,7 @@ var fileKeys = []FileKey{
 		Description: "A rail on the left edge, apart from the main rail. Its keys: enabled, width, sections, session, session_workspace (1 to 9, or 0 for every workspace), custom, and the subagent keys of [appearance.sidebar]."},
 	{Path: "appearance.sidebar.right", Type: FileKeyTable, Section: "sidebar", Default: "none",
 		Description: "A rail on the right edge, with the same keys as appearance.sidebar.left."},
-	{Path: "appearance.sidebar.agent_row", Type: FileKeyTable, Section: "sidebar", Default: "built in",
+	{Path: "appearance.sidebar.agent_row", Type: FileKeyTable, Section: "sidebar", FileOnly: "a free-form table of tokens and colour rules; the Agent row on the Sidebar tab shows its summary", Default: "built in",
 		Description: "What an agent row of the rail shows, and the rules that colour its parts. See CONFIGURATION.md."},
 	{Path: "appearance.scroll_column_presets", Type: FileKeyList, Section: "appearance", Default: "[33, 50, 55, 67, 90, 100]",
 		Description: "The widths that scroll_cycle_width steps through in the scrolling layout, in percent of the screen."},
@@ -296,11 +314,11 @@ var fileKeys = []FileKey{
 		Description: "The most connections that may log in at the same time. tuios closes a new connection past it. 0 sets no limit."},
 	{Path: "ssh.max_sessions", Type: OptionInt, Section: "ssh",
 		Description: "The most sessions open at the same time, over all connections. tuios refuses a new session past it. 0 sets no limit."},
-	{Path: "actions", Type: FileKeyTables, Section: "actions and menus", Default: "none",
+	{Path: "actions", Type: FileKeyTables, Section: "actions and menus", FileOnly: "when takes free-form facts, and trusted lets an action submit text to an agent without asking", Default: "none",
 		Description: "Actions of your own: a name, and a label, icon, key, targets, when and trusted. See CONFIGURATION.md."},
 	{Path: "menus.NAME", Type: FileKeyTable, Section: "actions and menus", Default: "none",
 		Description: "A menu of your own, or a change to a shipped menu: title, sticky, items, add, after and remove."},
-	{Path: "scratch.session", Type: OptionString, Section: "scratch",
+	{Path: "scratch.session", Type: OptionString, Section: "scratch", FileOnly: "no longer used; tuios names it when it loads a config that has it",
 		Description: "No longer used. The scratch popup runs a plain shell. tuios names the key when it loads a config that has it."},
 	{Path: "plugins.enabled", Type: FileKeyList, Section: "plugins", Default: "[]",
 		Description: "The ids of the plugins that tuios runs. tuios plugins enable and disable change it."},
@@ -313,6 +331,7 @@ var fileKeysSkipped = map[string]string{
 	"hooks":       "a map of event to commands; see HOOKS.md",
 }
 
+// FileKeys returns every file key, with the defaults that DefaultConfig sets.
 func FileKeys() []FileKey {
 	def := DefaultConfig()
 	out := slices.Clone(fileKeys)
@@ -324,19 +343,32 @@ func FileKeys() []FileKey {
 	return out
 }
 
+// IsFileKey reports whether path is a file key, or a key inside a table that
+// is one.
 func IsFileKey(path string) bool {
+	_, ok := LookupFileKey(path)
+	return ok
+}
+
+// LookupFileKey returns the file key that path names. NAME in a key matches
+// any one segment, and a table key matches every path below it.
+func LookupFileKey(path string) (FileKey, bool) {
 	parts := strings.Split(path, ".")
 	for _, k := range fileKeys {
 		kp := strings.Split(k.Path, ".")
-		table := k.Type == FileKeyTable || k.Type == FileKeyTables || k.Type == FileKeyMap
-		if len(parts) < len(kp) || (!table && len(parts) != len(kp)) {
+		if len(parts) < len(kp) || (!k.IsTable() && len(parts) != len(kp)) {
 			continue
 		}
 		if slices.EqualFunc(kp, parts[:len(kp)], func(a, b string) bool { return a == "NAME" || a == b }) {
-			return true
+			return k, true
 		}
 	}
-	return false
+	return FileKey{}, false
+}
+
+// IsTable reports whether the key holds a table, a list of tables or a map.
+func (k FileKey) IsTable() bool {
+	return k.Type == FileKeyTable || k.Type == FileKeyTables || k.Type == FileKeyMap
 }
 
 func fileKeyDefault(cfg *UserConfig, path string) (string, bool) {

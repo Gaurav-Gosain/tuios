@@ -49,6 +49,7 @@ type settingItem struct {
 	differs        func(m *OS) bool
 	reset          func(m *OS)
 	resetShown     string
+	Covers         []string
 }
 
 type settingsCategory struct {
@@ -796,6 +797,7 @@ func (m *OS) dockComponentsItem() settingItem {
 			return strconv.Itoa(n) + " placed"
 		},
 		activate: func(m *OS) tea.Cmd { m.OpenDockEditor(); return nil },
+		Covers:   []string{"dock.left", "dock.center", "dock.right"},
 	}
 }
 

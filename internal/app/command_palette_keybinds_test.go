@@ -103,3 +103,34 @@ func TestABareTokenListsEveryAction(t *testing.T) {
 		t.Errorf("a bare token returned %d rows, want all %d actions", len(hits), len(m.PaletteKeybindItems))
 	}
 }
+
+// TestPaletteListsEveryAction holds the palette to the action table: every
+// action a person can read about has a "#" row, bound or not. The row shows
+// the key, or says that the action is unbound, and an old name of the action
+// finds it.
+//
+// Negative control: take the config.VisibleActions loop out of
+// getKeybindPaletteItems. The actions that no key table names, such as
+// toggle_mouse and stop_recording, lose their rows and this fails.
+func TestPaletteListsEveryAction(t *testing.T) {
+	m := paletteOS(t)
+	rows := map[string]CommandPaletteItem{}
+	for _, it := range getKeybindPaletteItems(m) {
+		rows[it.Bind] = it
+	}
+	for _, spec := range config.VisibleActions() {
+		it, ok := rows[spec.Name]
+		if !ok {
+			t.Errorf("the action %s has no palette row", spec.Name)
+			continue
+		}
+		if it.Shortcut == "" {
+			t.Errorf("the row of %s names no key and does not say it is unbound", spec.Name)
+		}
+		for _, alias := range spec.Aliases {
+			if hits := FilterCommandPalette([]CommandPaletteItem{it}, "#"+alias); len(hits) == 0 {
+				t.Errorf("the old name %s does not find the row of %s", alias, spec.Name)
+			}
+		}
+	}
+}

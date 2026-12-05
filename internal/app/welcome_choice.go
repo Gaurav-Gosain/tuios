@@ -181,6 +181,7 @@ func (m *OS) profileItem() settingItem {
 		func() bool { return m.UserConfig.Simple() },
 		func(m *OS, v bool) {})
 	item.adjust = nil
+	item.Covers = []string{"profile"}
 	item.activate = func(m *OS) tea.Cmd {
 		if m.UserConfig.Simple() {
 			return m.SetProfile(config.ProfileKeyboard)
