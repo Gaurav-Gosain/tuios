@@ -130,6 +130,7 @@ func (m *OS) hostAddItem() settingItem {
 		activate: func(m *OS) tea.Cmd {
 			return m.OpenMachineSheet("")
 		},
+		Covers: []string{"hosts.NAME.addr"},
 	}
 }
 
