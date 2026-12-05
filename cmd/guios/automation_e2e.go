@@ -202,6 +202,19 @@ func startProbe(a *App) {
 						conn.Write([]byte("logged\n"))
 						continue
 					}
+					if sc.Text() == "copystate" {
+						got := make(chan map[string]any, 1)
+						a.update(func() {
+							m := map[string]any{"open": a.cm != nil}
+							if a.cm != nil {
+								m["cy"], m["cx"] = a.cm.cy, a.cm.cx
+							}
+							got <- m
+						})
+						line, _ := json.Marshal(<-got)
+						conn.Write(append(line, '\n'))
+						continue
+					}
 					if sc.Text() == "hints" {
 						got := make(chan map[string]string, 1)
 						a.update(func() {
