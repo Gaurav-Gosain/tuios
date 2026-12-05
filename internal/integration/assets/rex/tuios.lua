@@ -2444,8 +2444,52 @@ end
 -- check is tuios_check: which tuios the actions run, its version, the
 -- focused pane's session, whether Start an Agent finds its agent, and
 -- whether the actions Rex loaded are the ones that tuios lists now.
+-- M.startup_command is the Startup command of the Rex app that makes each
+-- new Rex block a tuios pane of the backend session: pane-view --new, with
+-- the full path of tuios, since the shell Rex starts may not find it.
+function M.startup_command(prog, session)
+  local function word(s)
+    if s:match("^[%w/._%-+:@]+$") then
+      return s
+    end
+    return "'" .. s:gsub("'", "'\\''") .. "'"
+  end
+  local cmd = word(prog) .. " pane-view --new"
+  if filled(session) and session ~= M.backend_session then
+    cmd = cmd .. " -s " .. word(session)
+  end
+  return cmd
+end
+
+-- set_startup is tuios_check fix=true in backend mode: it sets the Startup
+-- command of the Rex app that asked, and says in out what it did.
+local function set_startup(ctx, out)
+  if backend_opts() == nil then
+    out.startup_note = "Backend mode is off, so the Startup command stays as it is."
+    return
+  end
+  if not app_asked(ctx) then
+    out.startup_set = false
+    out.startup_note = "No Rex app asked for the check, so the Startup command stays as it is. Set it to "
+      .. out.startup_command .. " in Settings > Terminal > Shell, or run tuios_check fix=true from the Rex palette."
+    return
+  end
+  local ok, err = pcall(rex.client.queue, "client.setting.terminal.shell.command", { value = out.startup_command })
+  out.startup_set = ok
+  if not ok then
+    out.startup_note = "Rex did not set the Startup command: " .. tostring(err)
+  end
+end
+
 local function check(ctx, args)
+  args = args or {}
   local out = { tuios = M.program(), lua_version = M.version, actions = loaded.count or 0 }
+  if backend_opts() ~= nil then
+    out.startup_command = M.startup_command(M.program(), backend_session())
+  end
+  if args.fix == true or args.fix == "true" then
+    set_startup(ctx, out)
+  end
   local r = run({ "--version" })
   out.version = (r.stdout or ""):match("^%s*([^\n]-)%s*\n") or (r.stdout or ""):match("^%s*(.-)%s*$")
   if loaded.note ~= nil then
@@ -2674,7 +2718,13 @@ function M.actions(list)
     name = "tuios_check",
     title = "tuios: Check the Rex Integration",
     description = "Say which tuios the actions run, its version, the session of the focused pane, and whether Rex has the actions that tuios lists.",
-    keywords = "tuios check doctor integration path",
+    keywords = "tuios check doctor integration path startup",
+    args = {
+      type = "object",
+      properties = {
+        fix = { type = "boolean", description = "In backend mode: set the Startup command of the Rex app, so each new block is a tuios pane." },
+      },
+    },
     run = check,
   }
   return out, clash
