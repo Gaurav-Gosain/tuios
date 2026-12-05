@@ -423,7 +423,7 @@ func (r *KeybindRegistry) Bindings() []Binding {
 						Action:  action,
 						Desc:    describeAction(action),
 						Key:     key,
-						Press:   press(scope.Chord, key),
+						Press:   press(scope.Chord, ResolveMod(key)),
 					})
 
 					lookup := lookupForm(key)
