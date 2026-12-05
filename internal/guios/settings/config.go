@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
-	"github.com/Gaurav-Gosain/tuios/internal/guios/actions"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/adblock"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/remote"
@@ -309,22 +308,17 @@ var keys = []key{
 			}
 			return nil
 		}},
-	{name: "keybind", doc: "<keys>=<action>, over the defaults, as cmd+shift+d=pane.split.down; <keys>=unbind frees keys", list: true,
+	{name: "keybind", doc: "<keys>=<action>, read once and moved to [keybindings.gui] in the tuios config.toml; <keys>=unbind frees keys", list: true,
 		get: func(s *Settings) []string {
 			var out []string
-			for _, a := range actions.All {
-				k, ok := s.Shortcuts[a.ID]
-				if !ok {
+			for id, k := range s.Shortcuts {
+				if keys, ok := strings.CutPrefix(id, UnbindShortcut); ok {
+					out = append(out, configKeys(keys)+"=unbind")
 					continue
 				}
-				if k == "" {
-					if a.Keys != "" {
-						out = append(out, configKeys(a.Keys)+"=unbind")
-					}
-					continue
-				}
-				out = append(out, configKeys(k)+"="+a.ID)
+				out = append(out, configKeys(k)+"="+id)
 			}
+			slices.Sort(out)
 			return out
 		},
 		set: func(s *Settings, v []string) error {
@@ -339,15 +333,7 @@ var keys = []key{
 				}
 				keys, id := accelerator(strings.TrimPrefix(strings.TrimSpace(b[:i]), "global:")), strings.TrimSpace(b[i+1:])
 				if id == "unbind" {
-					for _, a := range actions.All {
-						if strings.EqualFold(actions.Keys(a, sc), keys) {
-							sc[a.ID] = ""
-						}
-					}
-					continue
-				}
-				if _, ok := actions.Find(id); !ok {
-					bad = append(bad, fmt.Sprintf("no action %q", id))
+					sc[UnbindShortcut+keys] = ""
 					continue
 				}
 				sc[id] = keys

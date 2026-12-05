@@ -11,6 +11,8 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo/ui"
 
+	"github.com/Gaurav-Gosain/tuios/internal/config"
+
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
@@ -272,6 +274,12 @@ func wrapRows(text string, cols int) ([][]rune, []bool) {
 	return rows, wraps
 }
 
+var copyNative = map[string]string{
+	config.ActionCopyModeExit:         "q",
+	config.ActionCopyModeWordForward:  "w",
+	config.ActionCopyModeWordBackward: "b",
+}
+
 func (a *App) copyKey(k string) {
 	cm := a.cm
 	if cm == nil {
@@ -316,6 +324,11 @@ func (a *App) copyKey(k string) {
 	if len(k) == 1 && k[0] >= '1' && k[0] <= '9' || k == "0" && cm.count > 0 {
 		cm.count = min(cm.count*10+int(k[0]-'0'), 99999)
 		cm.message = strconv.Itoa(cm.count)
+		return
+	}
+	k, ok := a.viewKey(config.TableCopyMode, k, copyNative)
+	if !ok {
+		cm.count = 0
 		return
 	}
 	n := cm.takeCount(1)

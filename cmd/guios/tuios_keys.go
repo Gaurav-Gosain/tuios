@@ -74,9 +74,20 @@ func (a *App) loadKeys() {
 	if tk.reg == nil && cfg.Appearance.Calm != nil {
 		a.calm = *cfg.Appearance.Calm
 	}
-	tk.palette = append(paletteChords(cfg.Keybindings.Global["command_palette"], false),
-		paletteChords(cfg.Keybindings.GUI["command_palette"], true)...)
+	tk.palette = append(paletteChords(cfg.Keybindings.Global["command_palette"]),
+		paletteChords(cfg.Keybindings.GUI["command_palette"])...)
+	first := tk.path == "" && tk.modTime.IsZero()
 	tk.path, tk.modTime = path, mod
+	if !first && a.win != nil {
+		mygo.App.SetMenu(a.menu())
+		a.applyGlobalShortcuts()
+	}
+}
+
+func (a *App) reloadKeys() {
+	a.tk.modTime = time.Time{}
+	a.tk.path = "-"
+	a.loadKeys()
 }
 
 func normKey(k string) string {

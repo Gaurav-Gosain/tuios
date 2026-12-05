@@ -11,6 +11,7 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo/ui"
 
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/preview"
 	"github.com/Gaurav-Gosain/tuios/internal/memtrim"
 
@@ -551,28 +552,28 @@ func (a *App) lookKeys(card ui.Element, v *sideView, l *fileLook) {
 	if l.current() == viewText && l.size <= editMax {
 		return
 	}
-	if card.Shortcut(0, ui.KeyV) {
+	if a.viewHit(card, config.TableQuickLook, "next_view", keyChord{0, ui.KeyV}) {
 		a.setView(l, l.view+1)
 	}
 	if card.Shortcut(ui.Shift, ui.KeyV) {
 		a.setView(l, l.view-1)
 	}
-	if card.Shortcut(0, ui.KeyF) {
+	if a.viewHit(card, config.TableQuickLook, "full_size", keyChord{0, ui.KeyF}) {
 		v.full = !v.full
 	}
 	seek := func(dir int) {
 		a.lookSeek(l, dir)
 	}
-	if card.Shortcut(ui.Shift, ui.KeyJ) || card.Shortcut(ui.Shift, ui.KeyDown) {
+	if a.viewHit(card, config.TableQuickLook, "seek_down", keyChord{ui.Shift, ui.KeyJ}, keyChord{ui.Shift, ui.KeyDown}) {
 		seek(1)
 	}
-	if card.Shortcut(ui.Shift, ui.KeyK) || card.Shortcut(ui.Shift, ui.KeyUp) {
+	if a.viewHit(card, config.TableQuickLook, "seek_up", keyChord{ui.Shift, ui.KeyK}, keyChord{ui.Shift, ui.KeyUp}) {
 		seek(-1)
 	}
-	if card.Shortcut(ui.Ctrl, ui.KeyD) || card.Shortcut(0, ui.KeyPageDown) || card.Shortcut(0, ui.KeyD) {
+	if a.viewHit(card, config.TableQuickLook, "half_down", keyChord{ui.Ctrl, ui.KeyD}, keyChord{0, ui.KeyPageDown}, keyChord{0, ui.KeyD}) {
 		a.lookHalf(l, 1)
 	}
-	if card.Shortcut(ui.Ctrl, ui.KeyU) || card.Shortcut(0, ui.KeyPageUp) || card.Shortcut(0, ui.KeyU) {
+	if a.viewHit(card, config.TableQuickLook, "half_up", keyChord{ui.Ctrl, ui.KeyU}, keyChord{0, ui.KeyPageUp}, keyChord{0, ui.KeyU}) {
 		a.lookHalf(l, -1)
 	}
 	if card.Shortcut(0, ui.KeyG) || card.Shortcut(0, ui.KeyHome) {
@@ -581,19 +582,19 @@ func (a *App) lookKeys(card ui.Element, v *sideView, l *fileLook) {
 	if card.Shortcut(ui.Shift, ui.KeyG) || card.Shortcut(0, ui.KeyEnd) {
 		a.lookEdge(l, true)
 	}
-	if card.Shortcut(0, ui.KeyEqual) || card.Shortcut(ui.Shift, ui.KeyEqual) || card.Shortcut(ui.Cmd, ui.KeyEqual) {
+	if a.viewHit(card, config.TableQuickLook, "zoom_in", keyChord{0, ui.KeyEqual}, keyChord{ui.Shift, ui.KeyEqual}, keyChord{ui.Cmd, ui.KeyEqual}) {
 		a.lookZoom(l, 1.25)
 	}
-	if card.Shortcut(0, ui.KeyMinus) || card.Shortcut(ui.Cmd, ui.KeyMinus) {
+	if a.viewHit(card, config.TableQuickLook, "zoom_out", keyChord{0, ui.KeyMinus}, keyChord{ui.Cmd, ui.KeyMinus}) {
 		a.lookZoom(l, 0.8)
 	}
-	if card.Shortcut(0, ui.Key0) || card.Shortcut(ui.Cmd, ui.Key0) {
+	if a.viewHit(card, config.TableQuickLook, "zoom_fit", keyChord{0, ui.Key0}, keyChord{ui.Cmd, ui.Key0}) {
 		a.lookZoom(l, 0)
 	}
 	if card.Shortcut(0, ui.KeyZ) && l.pdf != nil && l.pdf.doc != nil && l.current() == viewOwn {
 		a.pdfFit(l)
 	}
-	if card.Shortcut(0, ui.KeyT) && l.film != nil {
+	if a.viewHit(card, config.TableQuickLook, "filmstrip", keyChord{0, ui.KeyT}) && l.film != nil {
 		l.film.strip = !l.film.strip
 		if l.film.strip {
 			a.readStrip(l)

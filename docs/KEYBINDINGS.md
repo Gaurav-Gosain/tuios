@@ -590,6 +590,7 @@ A key in `config.toml` can spell a modifier in more than one way. tuios reads ea
 | `opt+`, `option+`, `meta+` | `alt+` | all platforms |
 | `cmd+`, `command+`, `win+` | `super+` | all platforms |
 | `control+`, `ctl+` | `ctrl+` | all platforms |
+| `mod+` | `super+` (Cmd) on macOS, `ctrl+` on other platforms | all platforms |
 
 `meta` is Alt, as it is to tmux, emacs and readline. A kitty keyboard Meta key is a different key, and no spelling names it.
 
@@ -608,6 +609,45 @@ tuios ignores a key that it cannot read, such as `ctrl+nope`, and loads the rest
 A key that two entries claim in one place is a config problem too. So is a key in global, window or terminal mode that is also the leader: the key runs an action and starts the prefix chord, and only one of the two works. The warning names each binding and the file and line it is set in, such as `config.toml:12` or `config.d/keys.toml:3`. A binding that no file sets is from the defaults. `tuios keybinds doctor` lists the same keys under CONFLICTS WITHIN TUIOS and KEYS THAT ARE ALSO THE LEADER, and `--json` adds `winner_source`, `source` and `leader_clashes`.
 
 A table name that tuios does not have, such as `[keybindings.terminal]`, is reported the same way, with the table you most likely meant.
+
+Use `mod+` for a key that follows the platform. `mod+shift+p` is Cmd+Shift+P on macOS and Ctrl+Shift+P on Linux and Windows. `tuios keybinds list` shows the key for this platform. The `[keybindings.gui]` defaults use `mod+` where the two platforms agree. Where they do not, the default on Linux and Windows adds Shift or uses Alt, so that the program in the pane keeps its Ctrl keys.
+
+### Keys the system keeps
+
+The operating system takes some keys before an app gets them. A binding on such a key loads, but it never runs. `tuios keybinds doctor` lists these bindings under KEYS THE SYSTEM KEEPS, with the reason. `--json` puts them in `os_reserved`.
+
+| Platform | Keys |
+|---|---|
+| macOS | Cmd+Q (except for `gui_quit`), Cmd+H, Cmd+Tab, Cmd+Shift+Tab, Cmd+Space, Cmd+\`, Cmd+Option+Esc, Cmd+Shift+3, 4 and 5, Ctrl+Arrow |
+| Windows | every Windows key chord, Alt+Tab, Alt+F4, Ctrl+Alt+Delete |
+| Linux with GNOME | every Super chord, Alt+Tab, Alt+F4 |
+
+tuios reads the desktop from `XDG_CURRENT_DESKTOP`. On another Linux desktop, the doctor lists no keys here.
+
+On Linux and Windows, a `[keybindings.gui]` key on Ctrl and a letter runs in the GUI app, and the program in the pane does not get it. `tuios keybinds doctor` lists such a key under GUI KEYS THE PANE LOSES. `--json` puts them in `gui_steals`. Use Ctrl+Shift, Alt or `mod+` with Shift to keep the key for the program.
+
+### Keys in the GUI app
+
+guios reads its keys from the `[keybindings.gui]` table in `config.toml`. The menus, the command palette and Settings show the keys from that table. When you change a key in Settings, guios writes it to `config.toml`. A key that you save in the file works at once, with no restart.
+
+An action in `[keybindings.gui]` can also have the name of its guios menu command. Each of these lines puts Ctrl+Alt+V on split_vertical:
+
+```toml
+[keybindings.gui]
+split_vertical = ["ctrl+alt+v"]
+"pane.split.right" = ["ctrl+alt+v"]
+```
+
+An older guios kept its shortcuts in its own settings. guios moves them into `config.toml` when it starts.
+
+Copy mode, quick look and the files tree in guios read the TUI tables `[keybindings.copy_mode]`, `[keybindings.quick_look]` and `[keybindings.sidebar_files]`. A key that you move in one of these tables moves in both apps. For example, this moves the cursor up in copy mode with x, and k no longer moves it:
+
+```toml
+[keybindings.copy_mode]
+copy_mode_up = ["x"]
+```
+
+The agents view in guios keeps its own keys. It has a text box, so it uses keys with Cmd or Ctrl.
 
 A `super+` chord needs a terminal that sends the Super key. Most macOS terminals keep Command chords for their own menus. Ghostty and kitty send an unbound Command chord under the Kitty keyboard protocol.
 

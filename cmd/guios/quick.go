@@ -11,7 +11,6 @@ import (
 	"github.com/Gaurav-Gosain/mygo/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/guios/actions"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 
@@ -45,8 +44,7 @@ func (a *App) applyGlobalShortcuts() {
 	q := &a.quick
 	want := ""
 	if a.ss.recording == "" {
-		act, _ := actions.Find(quickAction)
-		want = actions.Keys(act, a.set.Shortcuts)
+		want = a.actionKeys(quickAction)
 	}
 	if want == q.asked {
 		return
@@ -61,7 +59,7 @@ func (a *App) applyGlobalShortcuts() {
 	}
 	if err := mygo.GlobalShortcut.Register(want, a.toggleQuick); err != nil {
 		log.Println("kero: quick terminal:", err)
-		a.toast(locales.ToastGlobalShortcutFailed(actions.Glyphs(want), err.Error()))
+		a.toast(locales.ToastGlobalShortcutFailed(glyphs(want), err.Error()))
 		return
 	}
 	q.keys = want
