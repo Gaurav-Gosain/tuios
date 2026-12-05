@@ -151,6 +151,28 @@ func (r *Remote) Messages(session string, thread uint64, limit int) ([]Message, 
 	return out.Messages, nil
 }
 
+// Prompt is what peek-prompt reads of the prompt a pane is blocked on.
+type Prompt struct {
+	Window     string   `json:"window"`
+	Name       string   `json:"name"`
+	Harness    string   `json:"harness"`
+	State      string   `json:"state"`
+	Found      bool     `json:"found"`
+	Answerable bool     `json:"answerable"`
+	Kind       string   `json:"kind"`
+	Message    string   `json:"message"`
+	PromptID   string   `json:"prompt_id"`
+	Lines      []string `json:"lines"`
+	Actions    []string `json:"actions"`
+}
+
+// Peek reads the prompt a pane is blocked on, without answering it.
+func (r *Remote) Peek(session, window string) (Prompt, error) {
+	var p Prompt
+	err := r.Call("peek-prompt", map[string]any{"session": session, "window": window}, &p)
+	return p, err
+}
+
 // Approval decisions reply-approval takes.
 const (
 	DecideOnce   = "once"
