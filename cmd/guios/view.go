@@ -226,6 +226,7 @@ func (a *App) view(c *ui.Context) {
 	a.spawnView(c, pal)
 	a.compareView(c, pal)
 	a.paletteView(c, pal)
+	a.navigatorView(c, pal)
 	a.warmPalette(c)
 	a.helpView(c, pal)
 	a.transfersView(c, pal)
@@ -1028,6 +1029,7 @@ func (a *App) card(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32) 
 			over.Children(func() { a.cockpitCard(c, pal, bar, shown) })
 		}
 		a.dropView(c, pal, stack, h)
+		a.pipView(c, pal)
 	})
 }
 
