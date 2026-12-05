@@ -2409,6 +2409,7 @@ List the Inbox: everything in every session waiting for the person, on this mach
 | `total` | int | How many items are listed. |
 | `seq` | int | The event seq the answer is current to. Subscribe with after_seq set to it and the boot_id below, and every attention event after the listing is replayed. |
 | `boot_id` | string | The daemon start the seq belongs to. |
+| `human_input_at` | int | When a person last typed into a pane of this daemon, in Unix nanoseconds. Absent until someone types. Notifiers use it to stay quiet while the person works at a terminal. |
 
 ```json
 {"id":1,"verb":"list-attention"}

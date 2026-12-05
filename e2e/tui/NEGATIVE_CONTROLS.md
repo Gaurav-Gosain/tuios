@@ -21901,6 +21901,20 @@ With the fix, 60 of 60 runs pass under the same load, and each closed window end
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestPaneViewExit$' .
+## TestListAttentionReportsHumanInput
+
+list-attention reports human_input_at, the time a person last typed in an
+attached TUI. Typing moves it, a quiet moment and send-text from the CLI do not.
+
+Run on 2026-12-06 on macOS (arm64), real backend, over main at 6c38e1d59.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The field is the time of the listing | `verbListAttention` reports `time.Now()` | "human_input_at moved ... while nobody typed" | **caught** |
+| Tool input counts as a person typing | `verbSendText` stores `lastInput` on every client | "send-text moved human_input_at" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestListAttentionReportsHumanInput$' .
 ```
 
 ## TestReviewFrameAndStatusLine: a file written before the turn start snapshot
