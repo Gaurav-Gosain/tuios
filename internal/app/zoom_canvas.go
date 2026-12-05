@@ -5,7 +5,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
-const zoomPeekMinCells = 2
+const zoomPeekMinRows = 2
 
 type zoomCanvas struct {
 	on         bool
@@ -51,13 +51,14 @@ func (m *OS) zoomCanvasBounds(zoomed *terminal.Window, tile layout.Rect) (layout
 		return region, false
 	}
 
-	wantW := min(float64(region.W)*float64(pct)/100, float64(region.W-2*zoomPeekMinCells))
-	wantH := min(float64(region.H)*float64(pct)/100, float64(region.H-2*zoomPeekMinCells))
+	peek := m.zoomPeekColumns()
+	wantW := min(float64(region.W)*float64(pct)/100, float64(region.W-2*peek-1))
+	wantH := min(float64(region.H)*float64(pct)/100, float64(region.H-2*zoomPeekMinRows))
 	if wantW < 1 || wantH < 1 {
 		return region, false
 	}
-	boundsW := max(int(float64(region.W)*wantW/float64(tile.W)+0.5), region.W)
-	boundsH := max(int(float64(region.H)*wantH/float64(tile.H)+0.5), region.H)
+	boundsW := max(int(float64(region.W)*wantW/float64(tile.W)), region.W)
+	boundsH := max(int(float64(region.H)*wantH/float64(tile.H)), region.H)
 	if boundsW <= region.W && boundsH <= region.H {
 		return region, false
 	}
