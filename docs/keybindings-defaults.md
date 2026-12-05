@@ -711,7 +711,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `ctrl+=` | `gui_font_bigger` | Make the text bigger |
 | `ctrl+0` | `gui_font_reset` | Reset the text size |
 | `ctrl+-` | `gui_font_smaller` | Make the text smaller |
-| `ctrl+shift+i` | `gui_inbox` | Open the agents view |
+| `ctrl+shift+a` | `gui_inbox` | Open the agents view |
 | `ctrl+shift+/` | `gui_keys` | Show every key |
 | `ctrl+shift+space` | `gui_pane_picker` | Pick a pane by its letter |
 | `ctrl+shift+v` | `gui_paste` | Paste |
@@ -736,8 +736,10 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `ctrl+shift+alt+7` | `move_and_follow_7` | Move to workspace 7 and follow |
 | `ctrl+shift+alt+8` | `move_and_follow_8` | Move to workspace 8 and follow |
 | `ctrl+shift+alt+9` | `move_and_follow_9` | Move to workspace 9 and follow |
-| `ctrl+shift+t` | `new_window` | New window |
+| `ctrl+shift+t` | `new_session` | Make a session, asking which machine |
+| `ctrl+shift+n` | `new_window` | New window |
 | `ctrl+shift+]` | `next_session` | Next session |
+| `ctrl+,` | `open_settings` | Open settings |
 | `ctrl+shift+j` | `prefix_next_attention` | Jump to the oldest item needing you |
 | `ctrl+shift+[` | `prev_session` | Previous session |
 | `ctrl+shift+r` | `rotate_split` | Rotate split |

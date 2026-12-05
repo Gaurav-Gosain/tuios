@@ -29,24 +29,31 @@ var GUIActionDescriptions = map[string]string{
 }
 
 func getDefaultGUIKeybinds() map[string][]string {
+	mac := func(onMac, other string) []string {
+		if macOSHost {
+			return []string{onMac}
+		}
+		return []string{other}
+	}
 	kb := map[string][]string{
-		"command_palette":          {"ctrl+shift+p"},
-		"gui_inbox":                {"ctrl+shift+i"},
-		"prefix_next_attention":    {"ctrl+shift+j"},
+		"command_palette":          {"mod+shift+p"},
+		"gui_inbox":                {"mod+shift+a"},
+		"prefix_next_attention":    mac("cmd+j", "ctrl+shift+j"),
 		"gui_switcher":             {"ctrl+tab"},
 		"gui_switcher_back":        {"ctrl+shift+tab"},
-		"new_window":               {"ctrl+shift+t"},
-		"split_vertical":           {"ctrl+shift+d"},
-		"split_horizontal":         {"ctrl+shift+e"},
-		"close_window":             {"ctrl+shift+w"},
-		"gui_split_root_right":     {"ctrl+shift+alt+d"},
-		"gui_split_root_down":      {"ctrl+shift+alt+e"},
-		"toggle_zoom":              {"ctrl+shift+z"},
+		"new_window":               mac("cmd+n", "ctrl+shift+n"),
+		"new_session":              mac("cmd+t", "ctrl+shift+t"),
+		"split_vertical":           mac("cmd+d", "ctrl+shift+d"),
+		"split_horizontal":         mac("cmd+shift+d", "ctrl+shift+e"),
+		"close_window":             mac("cmd+w", "ctrl+shift+w"),
+		"gui_split_root_right":     {"mod+shift+alt+d"},
+		"gui_split_root_down":      {"mod+shift+alt+e"},
+		"toggle_zoom":              mac("cmd+shift+enter", "ctrl+shift+z"),
 		"gui_pane_picker":          {"ctrl+shift+space"},
-		"terminal_focus_left":      {"alt+left"},
-		"terminal_focus_right":     {"alt+right"},
-		"focus_up":                 {"alt+up"},
-		"focus_down":               {"alt+down"},
+		"terminal_focus_left":      mac("cmd+alt+left", "alt+left"),
+		"terminal_focus_right":     mac("cmd+alt+right", "alt+right"),
+		"focus_up":                 mac("cmd+alt+up", "alt+up"),
+		"focus_down":               mac("cmd+alt+down", "alt+down"),
 		"gui_resize_left":          {"alt+shift+left"},
 		"gui_resize_right":         {"alt+shift+right"},
 		"gui_resize_up":            {"alt+shift+up"},
@@ -55,26 +62,27 @@ func getDefaultGUIKeybinds() map[string][]string {
 		"swap_right":               {"ctrl+shift+alt+right"},
 		"swap_up":                  {"ctrl+shift+alt+up"},
 		"swap_down":                {"ctrl+shift+alt+down"},
-		"equalize_splits":          {"ctrl+shift+="},
-		"rotate_split":             {"ctrl+shift+r"},
-		"gui_toggle_float":         {"ctrl+shift+alt+f"},
-		"toggle_multifocus_active": {"ctrl+shift+alt+i"},
-		"gui_reopen_closed":        {"ctrl+shift+u"},
-		"prev_session":             {"ctrl+shift+["},
-		"next_session":             {"ctrl+shift+]"},
-		"gui_find":                 {"ctrl+shift+f"},
-		"gui_copy_mode":            {"ctrl+shift+x"},
-		"gui_toggle_sidebar":       {"ctrl+shift+b"},
-		"gui_copy":                 {"ctrl+shift+c"},
-		"gui_paste":                {"ctrl+shift+v"},
-		"gui_keys":                 {"ctrl+shift+/"},
-		"gui_quit":                 {"ctrl+shift+q"},
-		"gui_font_bigger":          {"ctrl+="},
-		"gui_font_smaller":         {"ctrl+-"},
-		"gui_font_reset":           {"ctrl+0"},
+		"equalize_splits":          {"mod+shift+="},
+		"rotate_split":             {"mod+shift+r"},
+		"gui_toggle_float":         {"mod+shift+alt+f"},
+		"toggle_multifocus_active": {"mod+shift+alt+i"},
+		"gui_reopen_closed":        {"mod+shift+u"},
+		"prev_session":             {"mod+shift+["},
+		"next_session":             {"mod+shift+]"},
+		"gui_find":                 mac("cmd+f", "ctrl+shift+f"),
+		"gui_copy_mode":            {"mod+shift+x"},
+		"gui_toggle_sidebar":       mac("cmd+b", "ctrl+shift+b"),
+		"gui_copy":                 mac("cmd+c", "ctrl+shift+c"),
+		"gui_paste":                mac("cmd+v", "ctrl+shift+v"),
+		"gui_keys":                 {"mod+shift+/"},
+		"gui_quit":                 mac("cmd+q", "ctrl+shift+q"),
+		"gui_font_bigger":          {"mod+="},
+		"gui_font_smaller":         {"mod+-"},
+		"gui_font_reset":           {"mod+0"},
+		"open_settings":            {"mod+,"},
 	}
 	for n := '1'; n <= '9'; n++ {
-		kb["switch_workspace_"+string(n)] = []string{"alt+" + string(n)}
+		kb["switch_workspace_"+string(n)] = mac("cmd+"+string(n), "alt+"+string(n))
 		kb["move_and_follow_"+string(n)] = []string{"ctrl+shift+alt+" + string(n)}
 		kb["send_to_workspace_"+string(n)] = []string{"ctrl+alt+" + string(n)}
 	}

@@ -7,6 +7,27 @@ below. Two of them are **not** caught here; that is written down rather than
 papered over, because a suite whose real coverage is unknown is worse than no
 suite.
 
+## The mod+ key token and the keys the system keeps
+
+A key may name `mod`: Cmd on macOS, Ctrl elsewhere. `TestModTokenResolvesPerPlatform`
+and `TestModKeyRunsInWindowMode` (`keymap_mod_token_test.go`) read the list
+and the doctor under `platform=darwin` and Linux, and press the key in window
+mode. `TestDoctorNamesKeysTheSystemKeeps` checks the doctor sections for keys
+that macOS and GNOME take first, and for GUI keys that the pane loses.
+
+Run on 2026-12-05 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `ParseModifier` has no `ModToken` case | `TestModTokenResolvesPerPlatform` | `the doctor cannot read 35 keys, want 0` | caught |
+| `ParseModifier` reads `mod` as Ctrl on macOS | `TestModKeyRunsInWindowMode/darwin` | `Ctrl+Y switched to workspace 4 under platform=darwin` | caught |
+| `reservedOrOwned` ignores `Owner` | `TestDoctorNamesKeysTheSystemKeeps/darwin` | `the doctor reports cmd+q on gui_quit` | caught |
+| `GUISteals` returns nil | `TestDoctorNamesKeysTheSystemKeeps/gnome` | `the doctor does not say gui_copy_mode on ctrl+x takes the key from the pane` | caught |
+
+The doctor reports are `doctor-reserved-darwin` and `doctor-reserved-gnome`
+in the artifact folder. Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run 'TestModToken|TestModKey|TestDoctorNamesKeysTheSystemKeeps' -v .`.
+
 ## The `\` key hides the list column of the agents view
 
 `\` in the agents view must hide the list column and show the strip. The
