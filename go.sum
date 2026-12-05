@@ -168,6 +168,8 @@ golang.org/x/term v0.48.0 h1:G6UU1eiSB8nl3DzeUGt7Mg+2SctI8tPS6Z5/mBt6cOk=
 golang.org/x/term v0.48.0/go.mod h1:BRDLHCZr2SUjIeBHHpRyQeC9xzSAVbzY2rvKgafnHf4=
 golang.org/x/text v0.44.0 h1:YItdp/mQNGnsmrgpcdA5yQ3bnRxCfo/Tj/iByGW9GGo=
 golang.org/x/text v0.44.0/go.mod h1:S4FR1waQ9LbjQTls97SyRjDaUUVkaM+cXwwuG/G+MwY=
+google.golang.org/protobuf v1.36.12 h1:pJOKDDOyeXErUroCihFAd5LQuwXBSpVnKGrj5o/fwxc=
+google.golang.org/protobuf v1.36.12/go.mod h1:HTf+CrKn2C3g5S8VImy6tdcUvCska2kB7j23XfzDpco=
 gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405/go.mod h1:Co6ibVJAznAaIkqp8huTwlJQCZ016jof/cbN4VW5Yz0=
 rsc.io/qr v0.2.0 h1:6vBLea5/NRMVTz8V66gipeLycZMl/+UlFmk8DvqQ6WY=
 rsc.io/qr v0.2.0/go.mod h1:IF+uZjkb9fqyeF/4tlBoynqmQxUoPfWEKh921coOuXs=
@@ -191,5 +193,7 @@ tuios.dev/swatch v0.1.2-0.20261130094043-bc993b250bb5 h1:LD3EKHVjTcyB7P+E0WkHnNw
 tuios.dev/swatch v0.1.2-0.20261130094043-bc993b250bb5/go.mod h1:+ugij9/if5+9Gn+LQWgYwkr+KJgEKacdCGVGV+d5gzw=
 tuios.dev/tml v0.1.2-0.20261130094043-7a81a586d69c h1:m+C3s5IrDnVpmIjkR/fMbPRbr9z6ziJRGdPeMYJryuA=
 tuios.dev/tml v0.1.2-0.20261130094043-7a81a586d69c/go.mod h1:8F9rKdZTa4zslNLjGxEMDA+UUw3RODNSU/tbYDcSMdc=
+tuios.dev/trp v0.0.0-20261205194248-d6cac90b6b3f h1:VW/2uFV1ratcBFgE06vMQYNTUknA4RvsVULdPfgNqcE=
+tuios.dev/trp v0.0.0-20261205194248-d6cac90b6b3f/go.mod h1:ICPrVfk3VqGlAbjEbWG5NgUmRSiG5G4qvez4OIUd4HM=
 tuios.dev/vt v0.3.4-0.20261204161025-6bdbb16cdbef h1:yQrOCqic6TR52/fSvnaKQBuOVSuDORM0lG7Fd4X9jHs=
 tuios.dev/vt v0.3.4-0.20261204161025-6bdbb16cdbef/go.mod h1:i1kb3HGY8FqqLHTmbVcHnZalHqkIaTL7bxbaEa/teNA=

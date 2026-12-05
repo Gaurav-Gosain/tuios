@@ -247,6 +247,7 @@ It also has more about the verbs that need it.
 - [`transfer-pause`](#transfer-pause)
 - [`transfer-resume`](#transfer-resume)
 - [`transfer-start`](#transfer-start)
+- [`trp-pin`](#trp-pin)
 - [`unsubscribe`](#unsubscribe)
 - [`verify-fan`](#verify-fan)
 - [`wait-dir`](#wait-dir)
@@ -6467,6 +6468,23 @@ Copy a file or a folder between this machine and a host, or between two hosts. T
 
 ```json
 {"id":1,"verb":"transfer-start","params":{"src":{"host":"build","path":"~/out/image.iso"},"dst":{"path":"~/Downloads/image.iso"}}}
+```
+
+### `trp-pin`
+
+Give the pin of the TRP server that runs on this machine, for the first contact of a client. tuios connect HOST calls it over the SSH link of the host, keeps the pin, and then connects over TRP. The pin is the SHA-256 of the public key of the server, so it is not a secret. TRP is experimental, and the server runs only after tuios server --listen.
+
+No params.
+
+| Result field | Type | Description |
+|---|---|---|
+| `running` | bool | True when a TRP server runs on this machine. |
+| `pin` | string | The pin of the server key: SHA256: and the unpadded base64 of the hash. Absent when no server runs. |
+| `addr` | string | The address the server listens on. Absent when no server runs. |
+| `port` | int | The port the server listens on, over UDP and TCP. Absent when no server runs. |
+
+```json
+{"id":1,"verb":"trp-pin"}
 ```
 
 ### `unsubscribe`
