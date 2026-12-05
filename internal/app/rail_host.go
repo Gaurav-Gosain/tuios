@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/fileops"
 )
 
 // RailHost is what tuios rail-view does with a row that the tuios client
@@ -52,7 +53,7 @@ func (m *OS) railHostShowSession(host, name string) {
 }
 
 func (m *OS) railHostOpenFile(dir, name string) tea.Cmd {
-	argv, err := editorArgv(m.Settings.SidebarEditor)
+	argv, err := fileops.EditorArgv(m.Settings.SidebarEditor)
 	if err != nil {
 		m.ShowNotification(editorCommandNote, "warning", m.Settings.NotificationDuration)
 		return nil
