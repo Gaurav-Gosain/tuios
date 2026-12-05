@@ -107,8 +107,13 @@ func FileKeyItems(cfg *UserConfig, path string) []string {
 	case reflect.Slice:
 		out := make([]string, 0, v.Len())
 		for i := range v.Len() {
-			if e := derefValue(v.Index(i)); e.IsValid() && e.Kind() == reflect.String {
+			e := derefValue(v.Index(i))
+			switch {
+			case !e.IsValid():
+			case e.Kind() == reflect.String:
 				out = append(out, e.String())
+			case e.CanInt():
+				out = append(out, strconv.FormatInt(e.Int(), 10))
 			}
 		}
 		return out
@@ -430,12 +435,20 @@ func setItems(v reflect.Value, path string, items []string) error {
 		}
 	}
 	switch {
-	case v.Kind() == reflect.Slice && v.Type().Elem().Kind() == reflect.String:
+	case v.Kind() == reflect.Slice && (v.Type().Elem().Kind() == reflect.String || isIntKind(v.Type().Elem().Kind())):
 		out := reflect.MakeSlice(v.Type(), len(clean), len(clean))
 		for i, it := range clean {
-			out.Index(i).SetString(it)
+			if v.Type().Elem().Kind() == reflect.String {
+				out.Index(i).SetString(it)
+				continue
+			}
+			n, err := strconv.ParseInt(it, 10, 64)
+			if err != nil {
+				return errfmt.Errorf("%s takes whole numbers, not %q", path, it)
+			}
+			out.Index(i).SetInt(n)
 		}
-		if len(clean) == 0 && len(items) == 0 {
+		if items == nil {
 			out = reflect.Zero(v.Type())
 		}
 		v.Set(out)
@@ -467,6 +480,56 @@ func setItems(v reflect.Value, path string, items []string) error {
 		return errfmt.Errorf("%s holds no list", path)
 	}
 	return nil
+}
+
+func isIntKind(k reflect.Kind) bool {
+	return k == reflect.Int || k == reflect.Int32 || k == reflect.Int64
+}
+
+// FileKeyKeepsEmpty reports whether an empty list at path stays in
+// config.toml as []. A key tagged omitempty drops it, and its default comes
+// back on the next load.
+func FileKeyKeepsEmpty(path string) bool {
+	segs := SplitFileKey(path)
+	if len(segs) == 0 {
+		return false
+	}
+	parent, ok := FileKeyType(JoinFileKey(segs[:len(segs)-1]...))
+	if !ok {
+		return false
+	}
+	f, ok := structFieldByTOMLName(parent, segs[len(segs)-1])
+	if !ok {
+		return false
+	}
+	_, opts, _ := strings.Cut(f.Tag.Get("toml"), ",")
+	return !slices.Contains(strings.Split(opts, ","), "omitempty")
+}
+
+func structFieldByTOMLName(t reflect.Type, name string) (reflect.StructField, bool) {
+	if t.Kind() != reflect.Struct {
+		return reflect.StructField{}, false
+	}
+	for f := range t.Fields() {
+		tag, _, _ := strings.Cut(f.Tag.Get("toml"), ",")
+		switch {
+		case !f.IsExported() || tag == "-":
+		case f.Anonymous && tag == "":
+			if sf, ok := structFieldByTOMLName(derefTypeOf(f.Type), name); ok {
+				return sf, true
+			}
+		case tag == name:
+			return f, true
+		}
+	}
+	return reflect.StructField{}, false
+}
+
+func derefTypeOf(t reflect.Type) reflect.Type {
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	return t
 }
 
 // FileKeyField is one key of a table: its TOML name and its Go type.

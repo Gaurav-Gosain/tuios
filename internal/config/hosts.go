@@ -35,7 +35,7 @@ type HostConfig struct {
 	// Allow is the capabilities the machine gets, from LinkCapabilities. Nil
 	// inherits [hosts."*"] and then DefaultLinkAllow; an empty list allows
 	// nothing.
-	Allow []string `toml:"allow,omitempty"`
+	Allow []string `toml:"allow,omitzero"`
 	// HoldMail, when true, holds mail from the machine in the Inbox until the
 	// person passes it on. Nil inherits.
 	HoldMail *bool `toml:"hold_mail,omitempty"`
