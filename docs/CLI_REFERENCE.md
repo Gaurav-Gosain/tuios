@@ -2033,6 +2033,22 @@ tuios new-window --rex local
 tuios new-window --rex local --rex-block block:01a2...
 ```
 
+### `tuios rex`
+
+List, open, start and close the shells of Rex servers. See [Rex sessions in tuios](REX.md#rex-sessions-in-tuios).
+
+```bash
+tuios rex ls                 # the Rex servers, their sessions and blocks
+tuios rex open build         # show the block labelled build in a pane, or focus its pane
+tuios rex new studio         # a new shell of the Rex server studio, in a new pane
+tuios rex close a1b2c3d4     # close a block and end its shell
+```
+
+- `ls`: Each server shows its state: `up`, `connecting` or `down`, with the reason. Each block shows its short id, its label or title, and the pane that shows it. `--json` prints the list-rex answer. `--all` also shows this machine's server when no Rex server runs here.
+- `open BLOCK`: `BLOCK` is the block id, its short id or its label. When a pane shows the block, tuios focuses that pane. `--server` picks the server when two servers have a match. `-s` sets the session of a new pane.
+- `new [SERVER]`: `SERVER` is a name from `tuios rex ls`, or any target of `new-window --rex`. The default is `local`.
+- `close BLOCK`: Rex closes the block. The pane that shows it closes too.
+
 ### `tuios popup`
 
 Run a command in a floating pane centred over the layout, and print its id.

@@ -804,6 +804,65 @@ message. The prompt is typed once the agent is ready.
   session. When a block shows it again, it takes the size of the block.
 
 
+## Rex sessions in tuios
+
+tuios lists the sessions and blocks of your Rex servers. Open a block from
+tuios, and it shows in a tuios pane. The shell stays on the Rex server.
+
+```sh
+tuios rex ls
+```
+
+```text
+local          up
+  tidal-cedar  1 blocks
+    81439b92   build   pane work:505c1e31
+  tuios        1 blocks
+    ab6646e8   ~/src/app - fish
+studio         down  The Rex server does not answer.
+```
+
+tuios lists these servers:
+
+- This machine's Rex server. When no Rex server runs here, it is not listed.
+- The hosts in that server's own host list (`rex hosts`). A host shows by
+  its label.
+- The servers in `[rex] servers` in tuios's `config.toml`.
+
+```toml
+[rex]
+servers = ["box:7297", "http://build.example:7297"]
+list = true  # false lists no Rex server
+```
+
+The tuios daemon holds one connection to each server, and follows Rex's
+events. A new session, a new block, a closed block or a new label shows
+at once. When a server stops, its rows stay for 10 seconds, marked
+`connecting`. Then it shows `down` with the reason. tuios tries again,
+first after 1 second, then up to every 30 seconds.
+
+### Open, start and close a block
+
+| Command | What it does |
+| --- | --- |
+| `tuios rex open BLOCK` | Shows the block in a new tuios pane, with its screen and scrollback. When a pane already shows the block, tuios focuses that pane. |
+| `tuios rex new [SERVER]` | Starts a new shell on the server, in a new tuios pane. |
+| `tuios rex close BLOCK` | Closes the block and ends its shell. The pane that shows it closes too. |
+
+`BLOCK` is the block id, its short id or its label. The pane closes when
+its block ends, also when no tuios client is attached.
+
+### Labels
+
+A pane that shows a Rex block takes the block's label as its name. When the
+label changes in Rex, the pane name changes too. A name that you give the
+pane yourself is kept. Rex's default label, `shell`, gives no name.
+
+Checked in a real Rex server (`TestRexDirectory`, `e2e/tui/rex_directory_test.go`):
+the list, open, a second open that focuses the same pane, typed text in the
+Rex block, a new label, a new block, a close, and a server that stops and
+starts again.
+
 ## Rex shells in tuios panes
 
 A tuios pane can run a shell of a Rex server. The shell lives on the Rex

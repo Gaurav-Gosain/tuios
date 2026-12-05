@@ -2098,6 +2098,11 @@ var optionSpecs = []Option{
 		Description: "The Rex server for rex.bridge: local, unix:///path, http://host:port or host:port. Empty uses local",
 	},
 	{
+		Path: "rex.list", Type: OptionBool, Section: "daemon",
+		Description: "List the sessions and blocks of the Rex servers that tuios can reach",
+		Default:     "true",
+	},
+	{
 		Path: "workspaces.new_window_when_empty", Type: OptionBool, Section: "workspaces",
 		Description: "When you switch to a workspace with no panes, open a new pane there. It starts in the folder of the pane you came from",
 	},

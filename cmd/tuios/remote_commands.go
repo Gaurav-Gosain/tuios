@@ -157,6 +157,7 @@ type newWindowOptions struct {
 	wait             bool
 	timeout          int
 	shellIntegration string
+	closeOnExit      bool
 }
 
 var errStaleNewWindow = errors.New("the running daemon is older than this tuios and does not know --keep-open or --wait. Run 'tuios restart-server' to update it")

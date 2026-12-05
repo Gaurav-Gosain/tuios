@@ -5376,13 +5376,17 @@ path = "{{ repo_path }}/.worktrees/{{ branch | slug }}"
 
 With `bridge = true`, the daemon keeps each Rex block that shows a tuios pane in step with that pane. Focus and zoom follow in both directions. The block label shows the pane name and the agent state. See [Rex](REX.md#keep-rex-and-tuios-in-step).
 
-These options are in the [option reference](config-options.md): [`rex.bridge`](config-options.md#rex.bridge), [`rex.server`](config-options.md#rex.server).
+With `list = true`, the default, the daemon lists the sessions and blocks of the Rex servers for `tuios rex ls`. It lists this machine's Rex server, the hosts in that server's host list, and the servers in `servers`. See [Rex sessions in tuios](REX.md#rex-sessions-in-tuios).
+
+These options are in the [option reference](config-options.md): [`rex.bridge`](config-options.md#rex.bridge), [`rex.server`](config-options.md#rex.server), [`rex.list`](config-options.md#rex.list), [`rex.servers`](config-options.md#rex.servers).
 
 ```toml
 [rex]
 bridge = true
 # Empty or "local" is the Rex server of this machine.
 server = ""
+# More Rex servers to list, such as a tailnet host.
+servers = ["box:7297"]
 ```
 
 The daemon reads the table when it starts and when the file changes. The bridge is off by default.

@@ -90,6 +90,8 @@ var fileKeys = []FileKey{
 
 	{Path: "daemon.agent_binaries", Type: FileKeyList, Section: "daemon", Default: "[]",
 		Description: "More program names to treat as agents, added to the built-in list."},
+	{Path: "rex.servers", Type: FileKeyList, Section: "daemon", Default: "[]",
+		Description: "More Rex servers to list: a tailnet host, host:port, http://host:port or unix:///path. This machine's Rex server and its hosts are listed without it."},
 	{Path: "daemon.single_client", Type: OptionBool, Section: "daemon", Default: "false",
 		Description: "Keep one client for each session. Each attach detaches the other clients of the session, as tuios attach -d does."},
 	{Path: "daemon.ssh_agent", Type: OptionString, Section: "daemon", Default: "off", Accepted: []string{"off", "follow"},

@@ -735,7 +735,7 @@ window as one line with its uri.`,
 				focus: !newWindowNoFocus, command: command, host: newWindowHost, grants: newWindowGrants,
 				kind: newWindowKind, uri: newWindowURI, jsonOut: newWindowJSON, printID: newWindowPrintID,
 				keepOpen: newWindowKeepOpen, wait: newWindowWait, timeout: newWindowTimeout,
-				shellIntegration: newWindowShellIntegration,
+				shellIntegration: newWindowShellIntegration, closeOnExit: newWindowRex != "",
 			})
 		},
 	}

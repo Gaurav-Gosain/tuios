@@ -272,6 +272,10 @@ type HostsChangedPayload struct {
 	// the fleet (host_fleet.go). Added after the others: gob drops a field the
 	// reader does not have, so an older client reads the push as before.
 	Changed []string
+	// Rex says the sessions or blocks of a Rex server changed, and nothing
+	// else did. A client reads list-rex again. An older client reads the
+	// push as a hosts change and polls the hosts once.
+	Rex bool
 }
 
 // Message is the base protocol message structure.

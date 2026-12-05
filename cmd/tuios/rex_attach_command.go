@@ -19,6 +19,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/Gaurav-Gosain/tuios/internal/childproc"
+	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/rexclient"
@@ -123,6 +124,7 @@ func runRexAttach(target, blockID string) error {
 		return err
 	}
 	_ = ctl.Resize(b, rexclient.Size{Columns: cols, Rows: rows})
+	reportRexPane(target, ep, b)
 	if blockID != "" {
 		if err := rexSeed(ctl, b); err != nil {
 			return err
@@ -176,6 +178,23 @@ func runRexAttach(target, blockID string) error {
 			return errors.New("the Rex server closed the control connection")
 		}
 	}
+}
+
+func reportRexPane(target string, ep rexclient.Endpoint, b rexclient.Block) {
+	if os.Getenv(envvars.PaneID) == "" {
+		return
+	}
+	client, err := dialVerb()
+	if err != nil {
+		return
+	}
+	defer func() { _ = client.Close() }()
+	if target == "" {
+		target = "local"
+	}
+	_, _ = client.Call("rex-pane", map[string]string{
+		"target": target, "endpoint": ep.String(), "session_id": b.SessionID, "block_id": b.BlockID,
+	})
 }
 
 func rexEndpoint(target string) (rexclient.Endpoint, error) {

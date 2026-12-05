@@ -23,6 +23,8 @@ type exampleOutcome struct {
 
 var exampleOutcomes = map[string]exampleOutcome{
 	"swap-window#0":          {errCode: ErrVerbInvalidParams, why: "the fixture's session floats its panes, so there is no layout to swap in"},
+	"rex-close#0":            {errCode: ErrVerbHostUnreachable, why: "no Rex server runs for the fixture"},
+	"rex-pane#0":             {errCode: ErrVerbInvalidParams, why: "the fixture's caller is not in a tuios pane"},
 	"move-window#2":          {errCode: ErrVerbInvalidParams, why: "the fixture's session floats its panes, so there is no layout to move beside"},
 	"plugin-cell#0":          {errCode: ErrVerbForbidden, why: "the fixture's caller is not a plugin's process"},
 	"agent-preset#0":         {errCode: ErrVerbInvalidParams, why: "the fixture's daemon has no [agents.presets]"},

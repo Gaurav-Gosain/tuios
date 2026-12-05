@@ -101,6 +101,9 @@ func runNewWindow(o newWindowOptions) error {
 	if o.uri != "" {
 		params["uri"] = o.uri
 	}
+	if o.closeOnExit {
+		params["close_on_exit"] = true
+	}
 	if o.keepOpen {
 		params["keep_open"] = true
 	}

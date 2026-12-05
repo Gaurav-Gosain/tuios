@@ -74,6 +74,7 @@ func (d *Daemon) applyUserConfig(cfg *config.UserConfig, byPerson bool) {
 	d.SetDisplay(cfg.Daemon.Display)
 	d.SetKeepAwake(cfg.Daemon.KeepAwake)
 	d.SetRexBridge(cfg.Rex.Bridge, cfg.Rex.Server)
+	d.SetRexDirectory(cfg.Rex.ListOn(), cfg.Rex.Servers)
 	d.forgetHostForwards()
 	d.agentPruneHosts(HostsFromConfig(cfg))
 	d.manager.SetPreferredShell(cfg.Appearance.PreferredShell)
