@@ -237,6 +237,9 @@ type App struct {
 	previewShown bool
 	copyText     string
 	copyNote     string
+	copyQuiet    bool
+	copiedKey    string
+	copiedAt     time.Time
 	peek         peek
 
 	picker              folderPicker
