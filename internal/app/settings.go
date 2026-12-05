@@ -623,6 +623,8 @@ func (m *OS) settingsCategories() []settingsCategory {
 			opt("daemon.host_heartbeat_seconds"),
 			opt("daemon.host_heartbeat_timeout_seconds"),
 			opt("daemon.host_call_timeout_seconds"),
+			opt("rex.bridge"),
+			opt("rex.server"),
 			opt("scratch.width"),
 			opt("scratch.height"),
 			opt("launcher.gui_command"),
