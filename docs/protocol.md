@@ -2199,6 +2199,33 @@ with `file-preview`, `file_search` with `file-walk`, `file_send` with
 `transfer-start`, `file_insert_path` with `send-text`, and
 `file_open_system` with the opener of the machine the client runs on.
 
+These session, dispatch and screenshot actions run through the verb that does
+the same work, so the caller's scope and link apply as they do to the verb:
+`reorder_up` and `reorder_down` move the session one place in the list
+(`set-session-order`), `set_session_accent ACCENT` (`set-session-accent`),
+`dispatch_pause` and `dispatch_resume` (`set-task-dispatch`),
+`screenshot_window` of the focused pane (`screenshot`), and
+`kill_session_next` and `kill_session_quit` (`kill-session`). With no TUI
+attached, `kill_session_next` answers `next`, the session after the killed
+one, for the client to show. With a TUI attached, the TUI runs them on what it
+shows, except `set_session_accent` with an accent.
+
+The actions left change only what one client shows, or the client's own
+settings, so each client runs them itself:
+
+| Actions | Why the client runs them | Verbs a client can use |
+| --- | --- | --- |
+| `last_session`, `switch_session_N`, `next_host`, `prev_host` | which session or machine this client shows | `list-sessions`, `list-hosts`, `attach` |
+| `new_window_on_host`, `add_machine` | they ask which machine in a sheet | `new-window` with `host`, `list-hosts` |
+| `selection_copy`, `selection_copy_markdown`, `selection_search`, `copy_selection`, `clear_selection`, `hints_all_panes`, `multi_copy_mode`, `paste_clipboard` | the selection and the clipboard are the client's | `capture-pane`, `search-panes`, `send-text` |
+| `screenshot_screen` | it draws the client's whole screen | `screenshot` for one pane |
+| `tape_prefix_record`, `tape_prefix_stop`, `tape_prefix_review`, `stop_recording`, `toggle_tape_manager` | a tape records the keys of one client | `record-pane`, `stop-recording` for a pane's output |
+| `set_accent` | a pane's own accent is held by the client | `set-session-accent`, `set-workspace-accent` |
+| `theme_picker`, `look_picker`, `edit_theme`, `share_look`, `open_keybind_presets`, `use_simple_controls`, `use_keyboard_controls`, `toggle_shared_borders`, `toggle_focus_follows_mouse` | the client's look, keys and config file | `list-themes`, `get-option`, `set-option` |
+| `open_mailbox`, `new_agent`, `prefix_new_task` | they open a view or a form | `read-agent-messages`, `start-agent`, `add-task` |
+| `toggle_pip`, `toggle_multifocus_active`, `toggle_multifocus_all`, `clear_multifocus` | picture in picture and multifocus are views of one client | none |
+| `debug_prefix_logs`, `debug_prefix_cache`, `debug_prefix_animations`, `debug_prefix_showkeys`, `toggle_logs`, `toggle_cache_stats`, `start_screensaver`, `command_line`, `all_windows`, `focus_rail_pane`, `prefix_cancel`, `rex_detach` | overlays, prompts and key states of one client | none |
+
 The scrolling layout's columns (`workspace_scroll_columns`) travel as their own
 op, MsgScrollColumns, one workspace's columns whole, for a client whose hello
 sets `scroll_column_ops` and a daemon whose welcome does. Such a client's

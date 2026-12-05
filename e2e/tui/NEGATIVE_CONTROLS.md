@@ -21721,3 +21721,20 @@ Run on 2026-12-05 on Linux:
 The artifact is `app-model.txt` under `TUIOS_E2E_FRAMES`. Repeat from
 `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestAppModelAnswersAnApprovalOverSSH$' -v .`.
+
+## TestHeadlessSessionActions
+
+With no TUI client, run-command runs the session, dispatch and screenshot actions
+through the verbs that do the same work (`internal/session/headless_sessions.go`).
+Each step is read back with list-sessions, get-task-dispatch or the file on disk.
+
+Run on 2026-12-05 on macOS (arm64), real backend, over main at 6e8a72383.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| No daemon handler | the `runSessionAction` call cut from the Action case | "reorder_up still needs a client" | **caught** |
+| A reorder that keeps the order | the swap cut from `reorderSession` | "after reorder_down of s1, list-sessions lists [s1 s2 s3]" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestHeadlessSessionActions$' .
+```

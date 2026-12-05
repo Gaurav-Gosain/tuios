@@ -43,7 +43,7 @@ func resolveCommandName(name string, args []string) (string, []string, bool) {
 			return query, args, true
 		}
 	}
-	if tape.IsActionName(name) && (len(args) == 0 || strings.HasPrefix(name, config.UserActionPrefix) || IsFileAction(name)) {
+	if tape.IsActionName(name) && (len(args) == 0 || strings.HasPrefix(name, config.UserActionPrefix) || IsFileAction(name) || name == "set_session_accent") {
 		return string(tape.CommandTypeAction), append([]string{name}, args...), true
 	}
 	return "", nil, false

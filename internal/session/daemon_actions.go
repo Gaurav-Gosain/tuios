@@ -46,13 +46,13 @@ func IsDirectionAction(name string) bool {
 // phone, the CLI) can send it through run-command.
 func RunsHeadless(name string) bool {
 	return IsDaemonAction(name) || IsDirectionAction(name) || IsLayoutAction(name) || IsPaneAction(name) ||
-		name == "kill_session" || name == "last_pane"
+		IsSessionAction(name) && name != "set_session_accent" || name == "kill_session" || name == "last_pane"
 }
 
 func (d *Daemon) runsAction(sess *Session, command string, args []string) bool {
 	switch command {
 	case string(tape.CommandTypeAction):
-		if len(args) > 1 && IsFileAction(args[0]) {
+		if len(args) > 1 && (IsFileAction(args[0]) || args[0] == "set_session_accent") {
 			return true
 		}
 		if len(args) != 1 {
