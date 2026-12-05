@@ -10,10 +10,10 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo/ui"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/markdown"
-	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
@@ -503,20 +503,7 @@ func (a *App) mailReplied(m *ckMail, sess string, id int64) {
 	m.focus.Focus()
 }
 
-type ckMsg struct {
-	ID       int64  `json:"id"`
-	From     string `json:"from"`
-	FromName string `json:"from_label"`
-	To       string `json:"to"`
-	ToName   string `json:"to_label"`
-	Subject  string `json:"subject"`
-	Text     string `json:"text"`
-	Thread   int64  `json:"thread_id"`
-	SentAt   int64  `json:"sent_at"`
-	Unread   bool   `json:"was_unread"`
-	Session  string `json:"session"`
-	Held     bool   `json:"held"`
-}
+type ckMsg = daemonclient.Message
 
 func (a *App) fetchMail() {
 	cl := a.cockpitClient()
@@ -763,7 +750,7 @@ func (a *App) mailAnswered(sess, from, name string) {
 	}()
 }
 
-func (a *App) ckPassHeld(it session.AttentionItem) {
+func (a *App) ckPassHeld(it daemonclient.AttentionItem) {
 	cl := a.cockpitClient()
 	if cl == nil || it.HeldID == 0 {
 		return

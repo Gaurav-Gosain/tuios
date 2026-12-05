@@ -9,10 +9,10 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo/ui"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/integration"
-	"github.com/Gaurav-Gosain/tuios/internal/session"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
@@ -51,7 +51,7 @@ type ckRow struct {
 	group  int
 	count  int
 	agent  int
-	item   *session.AttentionItem
+	item   *daemonclient.AttentionItem
 	key    string
 	folded bool
 }
@@ -97,7 +97,7 @@ type cockpit struct {
 
 	agents          []client.Agent
 	letters         map[string]string
-	items           []session.AttentionItem
+	items           []daemonclient.AttentionItem
 	loaded          bool
 	err             string
 	fetching, again bool
@@ -268,7 +268,7 @@ func (a *App) refreshCockpit() {
 	}()
 }
 
-func ckShownGroup(ag client.Agent, it *session.AttentionItem, now time.Time) int {
+func ckShownGroup(ag client.Agent, it *daemonclient.AttentionItem, now time.Time) int {
 	st, unread := ckStatus(ag, it)
 	g := ckIdle
 	switch {
@@ -287,13 +287,13 @@ func ckShownGroup(ag client.Agent, it *session.AttentionItem, now time.Time) int
 	return g
 }
 
-func (a *App) ckItemOf(ag client.Agent) *session.AttentionItem {
+func (a *App) ckItemOf(ag client.Agent) *daemonclient.AttentionItem {
 	if ag.Host != "" {
 		return nil
 	}
 	for i := range a.ck.items {
 		it := &a.ck.items[i]
-		if it.Kind != session.AttentionOutbox && it.Host == "" && it.Session == ag.Session && it.Window == ag.Window {
+		if it.Kind != daemonclient.AttentionOutbox && it.Host == "" && it.Session == ag.Session && it.Window == ag.Window {
 			return it
 		}
 	}
@@ -351,7 +351,7 @@ func ckSilentFor(ag client.Agent, now time.Time) string {
 	return workedFor(now.Sub(time.Unix(0, ag.StateAt)).Milliseconds())
 }
 
-func (a *App) ckShownStatus(ag client.Agent, it *session.AttentionItem) (proto.Status, bool) {
+func (a *App) ckShownStatus(ag client.Agent, it *daemonclient.AttentionItem) (proto.Status, bool) {
 	p, ok := a.ck.placed[ag.Key()]
 	if !ok || p.st == "" || !a.ck.open {
 		return ckStatus(ag, it)
@@ -383,9 +383,9 @@ func (a *App) buildCockpitRows(c *ui.Context) []ckRow {
 		switch {
 		case it.SnoozedUntil != 0:
 			g = ckSnoozed
-		case it.Kind == session.AttentionFinished:
+		case it.Kind == daemonclient.AttentionFinished:
 			g = ckReview
-		case it.Kind == session.AttentionOutbox:
+		case it.Kind == daemonclient.AttentionOutbox:
 			continue
 		}
 		idx := -1
@@ -433,10 +433,10 @@ func (a *App) buildCockpitRows(c *ui.Context) []ckRow {
 			rank := map[string]int{}
 			for n, nd := range ck.needs() {
 				switch {
-				case nd.agent >= 0:
-					rank["a"+strconv.Itoa(nd.agent)] = n
-				case nd.item != nil:
-					rank["i"+nd.item.ID] = n
+				case nd.Agent >= 0:
+					rank["a"+strconv.Itoa(nd.Agent)] = n
+				case nd.Item != nil:
+					rank["i"+nd.Item.ID] = n
 				}
 			}
 			at := func(r ckRow) int {
@@ -731,16 +731,16 @@ func (a *App) ckOpenMore(g int) {
 	a.ck.opened[g] = true
 }
 
-func ckStatus(ag client.Agent, it *session.AttentionItem) (proto.Status, bool) {
-	if it != nil && it.Kind == session.AttentionFinished && (ag.State == "working" || ag.State == "needs_input") {
+func ckStatus(ag client.Agent, it *daemonclient.AttentionItem) (proto.Status, bool) {
+	if it != nil && it.Kind == daemonclient.AttentionFinished && (ag.State == "working" || ag.State == "needs_input") {
 		it = nil
 	}
 	switch {
-	case it != nil && it.Kind == session.AttentionFinished:
+	case it != nil && it.Kind == daemonclient.AttentionFinished:
 		return proto.Idle, true
-	case it != nil && it.Kind == session.AttentionErrored:
+	case it != nil && it.Kind == daemonclient.AttentionErrored:
 		return proto.Failed, true
-	case it != nil && it.Kind != session.AttentionMail && it.Kind != session.AttentionResume:
+	case it != nil && it.Kind != daemonclient.AttentionMail && it.Kind != daemonclient.AttentionResume:
 		return proto.Waiting, true
 	}
 	switch ag.State {
@@ -795,7 +795,7 @@ func (a *App) ckTakeAdvance(c *ui.Context) {
 	}
 }
 
-func (a *App) ckAnswered(it session.AttentionItem, ag client.Agent) {
+func (a *App) ckAnswered(it daemonclient.AttentionItem, ag client.Agent) {
 	ck := &a.ck
 	key := ag.Key()
 	var after, before *ckRow
@@ -854,14 +854,14 @@ func (a *App) ckKeepAnswered() {
 			delete(ck.answered, id)
 		}
 	}
-	ck.items = slices.DeleteFunc(ck.items, func(x session.AttentionItem) bool {
+	ck.items = slices.DeleteFunc(ck.items, func(x daemonclient.AttentionItem) bool {
 		_, gone := ck.answered[x.ID]
 		return gone
 	})
 	still := map[string]bool{}
 	for _, it := range ck.items {
 		switch it.Kind {
-		case session.AttentionApproval, session.AttentionPlan, session.AttentionQuestion, session.AttentionAsk:
+		case daemonclient.AttentionApproval, daemonclient.AttentionPlan, daemonclient.AttentionQuestion, daemonclient.AttentionAsk:
 			still[client.Agent{Host: it.Host, Session: it.Session, Window: it.Window}.Key()] = true
 		}
 	}

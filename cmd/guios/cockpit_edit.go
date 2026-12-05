@@ -11,6 +11,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/editreview"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/integration"
@@ -38,11 +39,11 @@ type CkEditView struct {
 
 func ckEditTool(tool string) bool { return slices.Contains(integration.EditTools, tool) }
 
-func ckIsEdit(it session.AttentionItem) bool {
-	return ckHeld(it) && it.Kind == session.AttentionApproval && it.HeldEdit
+func ckIsEdit(it daemonclient.AttentionItem) bool {
+	return ckHeld(it) && it.Kind == daemonclient.AttentionApproval && it.HeldEdit
 }
 
-func (a *App) ckEditView(it session.AttentionItem, width int) CkEditView {
+func (a *App) ckEditView(it daemonclient.AttentionItem, width int) CkEditView {
 	if !ckIsEdit(it) {
 		return CkEditView{Err: "This is not a held edit."}
 	}
@@ -67,13 +68,13 @@ func (a *App) ckEditView(it session.AttentionItem, width int) CkEditView {
 	return CkEditView{Lines: e.lines, SHA: e.sha, Complete: e.review.Complete(), Left: e.review.Left()}
 }
 
-func (a *App) ckEditShown(it session.AttentionItem, sha string, width, from, to int) {
+func (a *App) ckEditShown(it daemonclient.AttentionItem, sha string, width, from, to int) {
 	if e := a.ck.edit; e != nil && e.body != nil && e.requestID == it.RequestID && sha == e.sha {
 		e.review.Shown(width, from, to)
 	}
 }
 
-func (a *App) ckEditAllowSHA(it session.AttentionItem) (string, bool) {
+func (a *App) ckEditAllowSHA(it daemonclient.AttentionItem) (string, bool) {
 	e := a.ck.edit
 	if e == nil || e.body == nil || e.requestID != it.RequestID || !e.review.Complete() {
 		return "", false
@@ -81,7 +82,7 @@ func (a *App) ckEditAllowSHA(it session.AttentionItem) (string, bool) {
 	return e.sha, true
 }
 
-func (a *App) ckFetchEdit(it session.AttentionItem) {
+func (a *App) ckFetchEdit(it daemonclient.AttentionItem) {
 	e := &ckEdit{requestID: it.RequestID, loading: true}
 	a.ck.edit = e
 	a.ck.editScroll.Y = 0
@@ -123,7 +124,7 @@ const (
 	ckEditChrome  = 150
 )
 
-func (a *App) ckEditBlock(c *ui.Context, pal *palette, it session.AttentionItem) {
+func (a *App) ckEditBlock(c *ui.Context, pal *palette, it daemonclient.AttentionItem) {
 	ck := &a.ck
 	mono := a.termFamily()
 	rowH := float32(fsCode) * 1.5
@@ -258,7 +259,7 @@ func ckEditRow(c *ui.Context, pal *palette, mono string, rowH float32, l editrev
 	})
 }
 
-func (a *App) ckEditTitle(it session.AttentionItem, tool, path, cwd string) (title, folder, size string) {
+func (a *App) ckEditTitle(it daemonclient.AttentionItem, tool, path, cwd string) (title, folder, size string) {
 	var body *integration.EditBody
 	if e := a.ck.edit; e != nil && e.requestID == it.RequestID && e.body != nil {
 		body = e.body
@@ -316,7 +317,7 @@ func (a *App) ckEditTitle(it session.AttentionItem, tool, path, cwd string) (tit
 	return title, folder, size
 }
 
-func (a *App) ckKeptEdit(it session.AttentionItem) *integration.EditBody {
+func (a *App) ckKeptEdit(it daemonclient.AttentionItem) *integration.EditBody {
 	if !a.ckHoldEnded(it) {
 		return nil
 	}
@@ -325,7 +326,7 @@ func (a *App) ckKeptEdit(it session.AttentionItem) *integration.EditBody {
 
 const ckEndedEditRows = 4
 
-func (a *App) ckEndedEdit(c *ui.Context, pal *palette, it session.AttentionItem) bool {
+func (a *App) ckEndedEdit(c *ui.Context, pal *palette, it daemonclient.AttentionItem) bool {
 	body := a.ckKeptEdit(it)
 	if body == nil {
 		return false

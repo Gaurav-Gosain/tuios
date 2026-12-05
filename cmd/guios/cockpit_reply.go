@@ -15,6 +15,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -166,7 +167,7 @@ func (a *App) replyBoxBody(c *ui.Context, pal *palette, ag client.Agent, d *ckDr
 			ui.Spacer(c)
 			note := locales.CockpitNextTurn()
 			if r, ok := a.ckSelected(); ok && r.item != nil && ckHeld(*r.item) &&
-				(r.item.Kind == session.AttentionApproval || r.item.Kind == session.AttentionPlan) {
+				(r.item.Kind == daemonclient.AttentionApproval || r.item.Kind == daemonclient.AttentionPlan) {
 				note = locales.CockpitWaitsAtPromptShort()
 			}
 			if mail {
@@ -333,7 +334,7 @@ func (a *App) ckCardWaits(ag client.Agent) bool {
 			continue
 		}
 		switch it.Kind {
-		case session.AttentionApproval, session.AttentionPlan, session.AttentionQuestion, session.AttentionAsk:
+		case daemonclient.AttentionApproval, daemonclient.AttentionPlan, daemonclient.AttentionQuestion, daemonclient.AttentionAsk:
 			return true
 		}
 	}
