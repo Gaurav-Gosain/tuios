@@ -51,6 +51,8 @@ type Window struct {
 type Layer struct {
 	LayerID string      `json:"layer_id"`
 	Kind    string      `json:"kind"`
+	Bounds  [4]float64  `json:"bounds"`
+	State   string      `json:"state"`
 	Blocks  []ViewBlock `json:"blocks"`
 	Layout  *LayoutNode `json:"layout"`
 }
@@ -61,8 +63,10 @@ type LayoutNode struct {
 	Rect    [4]float64 `json:"rect"`
 	BlockID string     `json:"block_id"`
 	Split   *struct {
-		Before *LayoutNode `json:"before"`
-		After  *LayoutNode `json:"after"`
+		Direction string      `json:"direction"`
+		Ratio     float64     `json:"ratio"`
+		Before    *LayoutNode `json:"before"`
+		After     *LayoutNode `json:"after"`
 	} `json:"split"`
 }
 

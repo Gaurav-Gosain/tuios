@@ -145,6 +145,24 @@ Run on 2026-12-05 on Linux, against a real Rex server:
 | `tabRenamed` ignores a Rex tab rename | `TestRexBridgeTabs` | `tuios workspace 1 named after a Rex tab rename` | caught |
 | A separate workspace-switch mirror that shows the tab is removed | `TestRexBridgeTabs` | none: the focus mirror shows the tab of the focused pane | survived, so the separate mirror was removed |
 
+## Rex bridge layers
+
+`TestRexBridgeLayers` (`rex_bridge_layers_test.go`) opens two tuios splits
+in a real Rex server. With the bridge off, a tuios minimize leaves the
+block tiled. With it on, it floats, minimizes and restores a pane in tuios
+and a block in Rex, and checks the other side each time. It checks that a
+pane put back into the tiling has its block back in its old place.
+
+Run on 2026-12-06 on Linux, against a real Rex server (revision 27):
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `rexclient.TestedRevision` set to 99, so the gate is closed | `TestRexBridgeLayers` | `block A floating after a tuios float` | caught |
+| The same closed gate | `TestRexBridge` | none: labels, focus and zoom work as before | passes, as it must |
+| `followRexLayers` does not change the pane | `TestRexBridgeLayers` | `pane A floating after a Rex float` | caught |
+| `anchorIn` ignores the saved anchor | `TestRexBridgeLayers` | `after the unfloat the tiled blocks are [plain B A]` | caught |
+| `[rex] bridge = false` | `TestRexBridgeLayers`, first step | a tuios minimize leaves the block tiled | checked in every run |
+
 ## Rex backend blocks keep their panes
 
 With `setup{ backend = true }`, a Rex split is a tuios pane that Rex shows
