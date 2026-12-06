@@ -799,6 +799,12 @@ func (m *OS) sidebarCurrentSessionID() string {
 
 func (m *OS) sidebarSwitchSession(sessionID string) {
 	m.sidebarClearPeek()
+	if m.railHost != nil {
+		if sessionID != "" {
+			m.railHostShowSession("", sessionID)
+		}
+		return
+	}
 	if sessionID == "" || sessionID == m.sidebarCurrentSessionID() {
 		return
 	}
@@ -816,6 +822,12 @@ func (m *OS) sidebarPickWindow(hit sidebarRowHit, restore bool) (idx int, ok boo
 			m.RestoreWindow(i)
 		}
 		m.FocusWindow(i)
+	}
+	if m.railHost != nil {
+		if restore && hit.WindowID != "" {
+			m.railHostShowPane(hit.SessionID, hit.WindowID)
+		}
+		return -1, false
 	}
 	m.clearSidebarReturn()
 	defer func() {
