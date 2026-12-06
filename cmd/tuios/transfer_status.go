@@ -1,0 +1,90 @@
+package main
+
+import (
+	"io"
+	"os"
+	"strconv"
+	"time"
+
+	"tuios.dev/progstatus"
+)
+
+const transferStatusID = "tuios-cp"
+
+type transferStatus struct {
+	w    io.Writer
+	sent string
+	at   time.Time
+}
+
+func newTransferStatus() *transferStatus {
+	if os.Getenv("REX_BLOCK") == "" || !isTerminal(os.Stderr) {
+		return nil
+	}
+	return &transferStatus{w: os.Stderr}
+}
+
+func transferReport(rows []copyRow) progstatus.Report {
+	r := progstatus.Report{ID: transferStatusID, App: "tuios", Title: "tuios cp", Progress: progstatus.NoProgress}
+	var size, done int64
+	ended, failed := 0, 0
+	for _, row := range rows {
+		size += row.Size
+		done += row.Done
+		if row.ended() {
+			ended++
+		}
+		if row.State == "failed" || row.State == "cancelled" {
+			failed++
+		}
+	}
+	what := ""
+	if len(rows) == 1 {
+		what = rows[0].shownName() + " to " + rows[0].shownWhere()
+	} else {
+		what = strconv.Itoa(len(rows)) + " copies"
+	}
+	switch {
+	case len(rows) == 0:
+		return progstatus.Report{ID: transferStatusID, State: progstatus.Clear}
+	case ended == len(rows) && failed > 0:
+		r.State = progstatus.Error
+		r.Msg = "The copy of " + what + " did not finish."
+	case ended == len(rows):
+		r.State = progstatus.Done
+		r.Msg = "Copied " + what + "."
+	default:
+		r.State = progstatus.Working
+		if size > 0 {
+			r.Progress = percent(done, size)
+		}
+		r.Msg = "Copying " + what + "."
+	}
+	r.Msg = paneStatusText(r.Msg, progstatus.MaxMsgDecoded)
+	return r
+}
+
+func (s *transferStatus) report(rows []copyRow, final bool) {
+	if s == nil {
+		return
+	}
+	seq := progstatus.Sequence(transferReport(rows))
+	if seq == s.sent || (!final && time.Since(s.at) < 250*time.Millisecond) {
+		return
+	}
+	s.sent, s.at = seq, time.Now()
+	_, _ = io.WriteString(s.w, seq)
+}
+
+func (f *follower) reportStatus(final bool) {
+	if f.status == nil {
+		return
+	}
+	f.mu.Lock()
+	rows := make([]copyRow, 0, len(f.ids))
+	for _, id := range f.ids {
+		rows = append(rows, f.rows[id])
+	}
+	f.mu.Unlock()
+	f.status.report(rows, final)
+}

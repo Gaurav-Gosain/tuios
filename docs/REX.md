@@ -624,6 +624,24 @@ rex do tuios_pip session=work window=agent corner=top-right
 rex do tuios_pip off=true
 ```
 
+### Copy files
+
+`tuios_cp` copies a file or a folder with `tuios cp`, to or from a host in
+`tuios hosts`. Rex asks for the source and the destination. The copy runs in
+a new split under the focused block, and the split stays open when the copy
+ends. `rate=` limits the copy to that many bytes a second, such as `5M`.
+
+`tuios cp` and `tuios transfers` in a Rex block report the copy as one
+status record with the id `tuios-cp`. The record is working with the share
+of bytes done, then done or error. Rex shows it as a progress pie on the tab,
+in its Activity view and in Go to Anything.
+
+```sh
+rex do tuios_cp src=./dist dst=build: rate=5M
+```
+
+An agent in a Rex block reads `tuios --skill rex` for the actions it can run.
+
 ### Test it on a Mac
 
 1. Run `tuios integration install rex`, then reload the Rex config.
@@ -640,6 +658,9 @@ rex do tuios_pip off=true
 7. Run tuios: Watch a Pane in a Corner and pick a pane. Check that a small
    view opens in the bottom-right corner and the focus stays where it was.
    Run it again with another pane, and check that one view stays.
+8. Run tuios: Copy Files. Copy a large file to a host with rate 1M. Check
+   that the tab shows a progress pie while the copy runs, and a done mark at
+   the end.
 
 ## Agents that wait
 

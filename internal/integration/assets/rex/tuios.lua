@@ -15,7 +15,7 @@ local M = {}
 
 -- M.version is the version of this file. tuios integration status compares it
 -- with the one the installed tuios ships.
-M.version = 14
+M.version = 15
 
 -- The Rex block kind that runs a terminal.
 local TERMINAL = "com.superlogical.terminal"
@@ -2987,8 +2987,65 @@ local function pip(ctx, args)
   return { session = session, window = window, layer_id = r.layer_id, block_ids = r.block_ids, replaced = #old }
 end
 
+-- cp is tuios_cp: tuios cp in a new split under the focused block. The split
+-- stays open when the copy ends, so the person reads the result, and the
+-- copy's status record shows its progress on the tab.
+local function cp(ctx, args)
+  args = args or {}
+  local src, dst = args.src, args.dst
+  local dir = block_cwd(ctx.block_id)
+  if not filled(src) then
+    local v, why, detail = rex.ui.input{ title = "Copy with tuios cp", placeholder = "What to copy: a path, or HOST:PATH", value = dir, confirm = "Next" }
+    if v == nil then
+      if why == "cancelled" then
+        return { cancelled = true }
+      end
+      unanswered(why, detail, "Give the source as an arg: src.")
+    end
+    src = v
+  end
+  if not filled(dst) then
+    local items = {}
+    local ok, hosts = pcall(json_call, { "hosts", "--json" })
+    for _, h in ipairs(ok and host_rows(hosts) or {}) do
+      if type(h) == "table" and filled(h.host) and h.status == "up" then
+        items[#items + 1] = { id = h.host .. ":", title = h.host, subtitle = "The receive folder on " .. h.host, icon = "server" }
+      end
+    end
+    items[#items + 1] = { id = "local:", title = "This machine", subtitle = "The receive folder here", icon = "folder" }
+    local v, why, detail = rex.ui.pick{ title = "Copy " .. src .. " to", placeholder = "Pick a machine, or type HOST:PATH", items = items, allow_other = true, confirm = "Copy" }
+    if v == nil then
+      if why == "cancelled" then
+        return { cancelled = true }
+      end
+      unanswered(why, detail, "Give the destination as an arg: dst.")
+    end
+    dst = type(v) == "table" and v.text or v
+  end
+  local cmd = { M.program(), "cp" }
+  if filled(args.rate) then
+    cmd[#cmd + 1] = "--bwlimit"
+    cmd[#cmd + 1] = tostring(args.rate)
+  end
+  cmd[#cmd + 1] = "--"
+  cmd[#cmd + 1] = src
+  cmd[#cmd + 1] = dst
+  local options = { command = cmd, shell = "none", exit = { on_completion = false } }
+  if filled(dir) then
+    options.cwd = dir
+  end
+  local r, err = M.split_beside(ctx, {
+    anchor_id = filled(ctx.block_id) and ctx.block_id or nil, direction = "vertical", side = "after", focus = false,
+    layout = labelled(rex.layout.block{ flavor = "com.superlogical.terminal.shell", options = options }, "tuios cp"),
+  })
+  if r == nil then
+    error("Rex could not open a split: " .. tostring(err), 0)
+  end
+  return { src = src, dst = dst, block_ids = r.block_ids }
+end
+
 -- M.fleet_actions are the actions that open a host's session, a fan, a
--- layout or a picture-in-picture view in Rex.
+-- layout, a picture-in-picture view or a copy in Rex.
 function M.fleet_actions()
   local pane = {
     session = { type = "string", description = "The pane's session. Needs window." },
@@ -3053,6 +3110,21 @@ function M.fleet_actions()
         },
       },
       run = pip,
+    },
+    {
+      name = "tuios_cp",
+      title = "tuios: Copy Files",
+      description = "Copy a file or a folder with tuios cp, to or from a host of tuios hosts. The copy runs in a new split, and its progress shows on the tab.",
+      keywords = "tuios cp copy files transfer host upload download",
+      args = {
+        type = "object",
+        properties = {
+          src = { type = "string", description = "What to copy: a path, or HOST:PATH. Without it: Rex asks." },
+          dst = { type = "string", description = "Where to copy it: HOST:, HOST:PATH or a path. Without it: Rex asks." },
+          rate = { type = "string", description = "At most this many bytes a second, such as 500K or 5M." },
+        },
+      },
+      run = cp,
     },
   }
 end
