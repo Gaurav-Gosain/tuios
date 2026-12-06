@@ -1,6 +1,29 @@
 package harness
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
+
+func TestOMHResumeKeepsProfile(t *testing.T) {
+	m := testRegistry(t).Lookup("omh")
+	if m == nil {
+		t.Fatal("OMH manifest is missing")
+	}
+	for _, tc := range []struct {
+		argv []string
+		want []string
+	}{
+		{[]string{"omh", "-p", "review-bot", "--resume", "old"}, []string{"-p", "review-bot"}},
+		{[]string{"omh", "--profile", "review-bot"}, []string{"--profile", "review-bot"}},
+		{[]string{"omh", "--profile=review-bot"}, []string{"--profile", "review-bot"}},
+		{[]string{"omh", "--profile", "unsafe;profile"}, nil},
+	} {
+		if got := m.Resume.Keep(tc.argv); !slices.Equal(got, tc.want) {
+			t.Errorf("Keep(%q) = %q, want %q", tc.argv, got, tc.want)
+		}
+	}
+}
 
 func TestOMHIdentityAndResume(t *testing.T) {
 	r := testRegistry(t)
