@@ -200,6 +200,8 @@ func scrollUntil(t *testing.T, term *tuitest.Terminal, key, want string) {
 	}
 }
 
+const cardsFirstMessage = "Show me where the header overlaps."
+
 func cardsTranscript(t *testing.T, now time.Time, withTable bool) []byte {
 	t.Helper()
 	at := func(ago time.Duration) string { return now.Add(-ago).UTC().Format("2006-01-02T15:04:05.000Z") }
@@ -214,7 +216,7 @@ func cardsTranscript(t *testing.T, now time.Time, withTable bool) []byte {
 		"| overlap | fixed | none |"
 	recs := []map[string]any{
 		{"type": "user", "timestamp": at(5 * time.Minute), "message": map[string]any{"role": "user", "content": []any{
-			map[string]any{"type": "text", "text": "Show me where the header overlaps."},
+			map[string]any{"type": "text", "text": cardsFirstMessage},
 			map[string]any{"type": "image", "source": map[string]any{"type": "base64", "media_type": "image/png", "data": png}},
 		}}},
 		{"type": "assistant", "timestamp": at(4*time.Minute + 50*time.Second), "message": map[string]any{"role": "assistant", "content": []any{

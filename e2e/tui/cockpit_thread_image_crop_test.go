@@ -244,7 +244,7 @@ func threadTop(t *testing.T, term *tuitest.Terminal) {
 			t.Fatal(err)
 		}
 		_ = term.WaitStable(uiTimeout)
-		if term.Screen().Text() == before {
+		if now := term.Screen().Text(); now == before && strings.Contains(now, cardsFirstMessage) {
 			return
 		}
 	}
