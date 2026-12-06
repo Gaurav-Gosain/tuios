@@ -46,7 +46,14 @@ func TestListAttentionReportsHumanInput(t *testing.T) {
 
 	before := time.Now().UnixNano()
 	runInShell(t, term, "echo TYP''ED", "TYPED", shellTimeout)
-	typed := inputAt()
+	var typed int64
+	var seen time.Time
+	waitUntil(t, "human_input_at settles after the typing, which the client's activity report may reach after the keys", uiTimeout, func() (bool, string) {
+		if got := inputAt(); got != typed {
+			typed, seen = got, time.Now()
+		}
+		return time.Since(seen) >= 100*time.Millisecond, fmt.Sprintf("human_input_at %d", typed)
+	})
 	after := time.Now().UnixNano()
 	if typed < before || typed > after {
 		t.Fatalf("human_input_at %d is not the typing, between %d and %d", typed, before, after)
