@@ -62,9 +62,10 @@ type paneState struct {
 }
 
 type inputLane struct {
-	mu     sync.Mutex
-	log    *session.InputLog
-	sender *session.InputSender
+	mu      sync.Mutex
+	log     *session.InputLog
+	sender  *session.InputSender
+	opening bool
 }
 
 type bridge struct {
@@ -118,7 +119,7 @@ func (b *bridge) connected(conn transport.Conn) {
 	go b.runAttach(conn)
 	for name, lane := range lanes {
 		lane.mu.Lock()
-		lane.sender = nil
+		lane.sender, lane.opening = nil, true
 		lane.mu.Unlock()
 		go b.openInput(conn, name, lane)
 	}
@@ -304,35 +305,62 @@ func (b *bridge) input(pane string, data []byte) {
 	if lane == nil {
 		lane = &inputLane{log: session.NewInputLog()}
 		b.inputs[pane] = lane
-		if b.conn != nil {
-			go b.openInput(b.conn, pane, lane)
-		}
 	}
+	conn := b.conn
 	b.mu.Unlock()
 	lane.mu.Lock()
-	defer lane.mu.Unlock()
-	if lane.sender != nil {
-		if lane.sender.Send(data) != nil {
-			lane.sender = nil
-		}
-		return
+	switch {
+	case lane.sender == nil:
+		lane.log.Add(data)
+	case lane.sender.Send(data) != nil:
+		lane.sender = nil
 	}
-	lane.log.Add(data)
+	reopen := lane.sender == nil && !lane.opening && conn != nil
+	if reopen {
+		lane.opening = true
+	}
+	lane.mu.Unlock()
+	if reopen {
+		go b.openInput(conn, pane, lane)
+	}
 }
 
 func (b *bridge) openInput(conn transport.Conn, pane string, lane *inputLane) {
 	st, err := session.OpenStream(conn.Context(), conn, session.StreamOpen{Family: uint32(frame.FamilyInput), Pane: pane, Transfer: b.id}, nil)
+	lane.mu.Lock()
+	defer lane.mu.Unlock()
+	lane.opening = false
 	if err != nil {
 		return
 	}
-	lane.mu.Lock()
-	defer lane.mu.Unlock()
 	s, err := session.NewInputSender(st, lane.log)
 	if err != nil {
 		st.Abort(session.CodeOK)
 		return
 	}
 	lane.sender = s
+	go b.watchInput(conn, pane, lane, s)
+}
+
+func (b *bridge) watchInput(conn transport.Conn, pane string, lane *inputLane, s *session.InputSender) {
+	<-s.Done()
+	select {
+	case <-conn.Context().Done():
+		return
+	case <-time.After(100 * time.Millisecond):
+	}
+	b.mu.Lock()
+	ended := b.ended
+	b.mu.Unlock()
+	lane.mu.Lock()
+	again := !ended && lane.sender == s && !lane.opening
+	if again {
+		lane.sender, lane.opening = nil, true
+	}
+	lane.mu.Unlock()
+	if again {
+		b.openInput(conn, pane, lane)
+	}
 }
 
 func (b *bridge) finish() {
