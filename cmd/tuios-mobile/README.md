@@ -1,51 +1,56 @@
-# tuios-mobile (spike)
+# tuios-mobile
 
-The first tuios app for phones and tablets, on [MyGo](https://github.com/egoist/mygo)
-v0.11.1. It is a spike: it proves the path end to end and finds the walls. It is
-not a product yet.
+The tuios app for phones, foldables and tablets, on Android first. It is
+built with [MyGo](https://github.com/Gaurav-Gosain/mygo), from design v2.
 
-What it does:
+It shows what your agents need from you and lets you answer:
 
-- Reaches the tuios daemon on a computer over the tuios host link. The phone has
-  no ssh binary, so the link's transport is an SSH client in Go
-  (golang.org/x/crypto/ssh) that runs `tuios stdio-proxy` on the computer. The
-  link layer itself is the desktop daemon's (`internal/federation`), run in the
-  app through `internal/dial`. Views talk to the `Transport` interface of
-  `internal/daemonclient`, which tuios:// (TRP over QUIC) fills next. The app
-  links the client side of tuios only, not the daemon.
-- Lists the sessions, their windows and the agents.
-- Shows a pane live: the daemon's stream of the pane into the apps' pane view
-  (`internal/appui/termview`, on `tuios.dev/vt`), drawn by MyGo's native UI,
-  with a key bar and a line of text to send. A tap on the pane brings up the keyboard; a hardware keyboard
-  types into the pane and hides the key bar.
-- Lays out by window size class (`internal/appui`): one screen at a time below
-  600 DIPs, the list beside a pane up to 840 DIPs, the list beside two panes
-  from 840 DIPs.
-- Puts an agent that waits for the person in a notification: what it asks, with
-  Approve, Deny and a reply typed in the notification. The answer goes to the
-  agent with the daemon's `respond` verb, as the person (`attach-presence` on a
-  link stream marked human). A reply to a menu goes to the agent as mail.
-  The notification is a MyGo plugin (`agentnotify`): Kotlin on Android, Swift
-  on iOS.
+- **Inbox**: an approval as a card with Allow and Deny, an approve sheet
+  with Always allow, and a reply. Then what else waits, what works and
+  what failed.
+- **Agents** and their thread, **sessions** and their panes, **machines**
+  and **settings**.
+- **Panes**: one pane at a time on a compact screen. On a large screen the
+  session's layout tree is drawn as tiles, the panes that wait first, with
+  chips for the panes that do not fit. A key bar shows only when no
+  hardware keyboard is there. Gestures run action ids
+  (`internal/appui/gestures.go`). A mouse and a trackpad work.
+- **Foldables**: the app reads the fold posture and keeps content off the
+  hinge (`fold`, FF1), and reads hardware keyboards and pointers
+  (`hwinput`, FF2).
+- **Notifications** with Allow, Deny and an inline reply, also from the
+  shade while the app is in the background.
+
+The app links the client side of tuios only. It reaches the daemon with
+tuios:// (TRP) when the computer runs `tuios server --listen`, and
+otherwise over SSH with `tuios stdio-proxy`, through the desktop link
+layer (`internal/federation` by way of `internal/dial`).
+
+## Pair
+
+On the computer, run `tuios pair` and scan the code. The phone sends its
+key and keeps the computer's host key. Or choose **Type an address**, give
+`host:port` for SSH or `tuios://host:port`, and add the key the app shows
+to authorized_keys on the computer with
+`command="tuios stdio-proxy --as phone"`.
 
 ## Build and run
 
-The module is its own: it needs MyGo v0.11.1, which the tuios module does not
-carry. Build it outside the workspace.
+The module is its own. Build it outside the workspace with the MyGo CLI
+of the fork:
 
 ```sh
-go install github.com/egoist/mygo/cmd/mygo@v0.11.1
+go install github.com/Gaurav-Gosain/mygo/cmd/mygo@<the version in go.mod>
 cd cmd/tuios-mobile
 GOWORK=off mygo build -platform android/arm64 .   # dist/android/*.apk
-GOWORK=off mygo dev -platform android .           # on the emulator or device adb reaches
+GOWORK=off mygo dev -platform android .           # on the device adb reaches
 ```
 
 ## Try it against a scratch daemon
 
-`devhost` is an SSH server for a computer whose own sshd you do not want to touch.
-It runs `tuios stdio-proxy --as DEVICE` for each session, the command that
-`tuios pair` forces for a phone's key, and takes the keys in its own
-authorized_keys file.
+`devhost` is an SSH server for a computer whose own sshd you do not want
+to touch. It runs `tuios stdio-proxy --as DEVICE` for each session and
+takes the keys in its own authorized_keys file.
 
 ```sh
 GOWORK=off go build -o devhost ./devhost
@@ -59,8 +64,14 @@ Give the daemon a policy for the device that allows answers:
 allow = ["list", "mail", "open", "write", "respond"]
 ```
 
-Add the key that the app shows on its first screen to STATE/authorized_keys. An
-Android emulator reaches the computer's 127.0.0.1 at 10.0.2.2.
+An Android emulator reaches the computer's 127.0.0.1 at 10.0.2.2.
 
-`TestAppTransportOverSSH` and `TestAppModelAnswersAnApprovalOverSSH` in
-`e2e/tui` drive the same path without a phone.
+## Check it
+
+- `qa/first10.sh` runs the first ten minutes of a new user on an emulator
+  against a scratch daemon, and checks each answer at the agent's hook.
+  `qa/mutants/allow-sends-deny.patch` is a bug it must catch.
+- `framegen` draws every screen at phone, fold and tablet sizes, in dark
+  and light, without a device.
+- `TestAppTransportOverSSH` and `TestAppModelAnswersAnApprovalOverSSH` in
+  `e2e/tui` drive the link without a phone.
