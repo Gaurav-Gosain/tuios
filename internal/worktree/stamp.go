@@ -28,12 +28,34 @@ type Stamp struct {
 // index to keep.
 var ErrNoStamp = errors.New("a jj workspace has no index to stamp")
 
+const stampTries = 3
+
 // SnapshotStamp writes the work tree at path as a tree, as SnapshotTree
 // does, and keeps what it wrote it from as a Stamp, which the caller closes.
+//
+// A file written while git reads it can go into the tree half written: a
+// program that truncates a file and then writes it leaves it empty for a
+// moment. The stamp's index holds the size and time git read, so Changed
+// sees such a file differ once the write ends. A snapshot that differs at
+// once is taken again, up to stampTries times. A file that never stops
+// changing keeps the last tree.
 func SnapshotStamp(ctx context.Context, path string, maxUntracked int64) (*Stamp, []string, error) {
 	if gitstate.Find(path).JJ {
 		return nil, nil, ErrNoStamp
 	}
+	for try := 1; ; try++ {
+		s, skipped, err := snapshotStampOnce(ctx, path, maxUntracked)
+		if err != nil || try == stampTries {
+			return s, skipped, err
+		}
+		if changed, cerr := s.Changed(ctx, path); cerr != nil || !changed {
+			return s, skipped, nil
+		}
+		s.Close()
+	}
+}
+
+func snapshotStampOnce(ctx context.Context, path string, maxUntracked int64) (*Stamp, []string, error) {
 	skipped, err := largeUntracked(ctx, path, maxUntracked)
 	if err != nil {
 		return nil, nil, err

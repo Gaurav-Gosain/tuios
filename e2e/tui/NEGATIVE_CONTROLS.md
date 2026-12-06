@@ -21820,3 +21820,25 @@ Run on 2026-12-05 on Linux (amd64), real backend, over 8ac891f5a.
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestGUIMenuIDTakesItsAction$' .
 ```
+
+## TestReviewAsksTheAgentsOwnEdits: a file written while a turn starts
+
+The test writes main.go right after each turn starts. A turn start snapshot
+that reads main.go during the write can hold it empty. The next step of the
+review then adds every line of main.go again, so every hunk says "turn 2 ?".
+SnapshotStamp now takes the tree again when its own index shows a file that
+changed during the read.
+
+Run on 2026-12-06 on Linux (amd64), real backend, over main at 4f16940ee.
+The test ran 50 times with `taskset -c 0-1`, GOMAXPROCS=2 and a CPU burner of
+three loops on the same two cores.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| No second snapshot | the build of main, which takes the tree once | 9 of 50 runs: "the hunk of BY-AGENT-EDIT does not say turn 1, no ?". Each failed run's turn start tree holds main.go empty | **caught** |
+
+With the fix, 50 of 50 runs pass under the same load.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestReviewAsksTheAgentsOwnEdits$' .
+```
