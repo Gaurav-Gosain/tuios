@@ -259,6 +259,13 @@ and only `set-agent-state` used to join it. What changes for a caller:
 - A session id with `..` in it, or that ends in `.`, names no file, as one
   with `/` or `\` already did.
 
+**A pane whose program ended stops waiting for the person.** When the
+program in a pane exits and the pane stays open to show its last screen, the
+pane's agent state goes to none, and its open `approval`, `plan`,
+`question` and `ask` items close with the reason `window_closed`. These
+items used to stay open after the program that could act on the answer was
+gone. A `finished` or `errored` item stays until the pane closes.
+
 **A pane's OSC 1 name labels an unnamed workspace.** The name a pane's program
 gives with OSC 1 is the label of its workspace while the workspace has no name
 of its own and the pane is its active one. OSC 0 sets the icon name too, but

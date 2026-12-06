@@ -298,3 +298,29 @@ func (e *AgentsOffHereError) Error() string {
 
 // ErrorCode is the code the refusal carries, the one the daemon uses.
 func (e *AgentsOffHereError) ErrorCode() string { return ErrVerbAgentsDisabled }
+
+func (s *Session) endAgentOnExit(windowID string) {
+	_ = s.mutateState(func(st *SessionState) error {
+		for i := range st.Windows {
+			w := &st.Windows[i]
+			if w.ID != windowID {
+				continue
+			}
+			if w.AgentState == AgentStateNone {
+				return errAgentsUnchanged
+			}
+			delete(s.agentClaims, w.ID)
+			delete(s.agentHarnessPIDs, w.ID)
+			delete(s.agentSharedGuards, w.ID)
+			w.AgentState = AgentStateNone
+			clearAgentNote(w)
+			w.AgentHarness = ""
+			w.AgentMeta = nil
+			w.AgentSubagents = 0
+			w.AgentSubagentList = nil
+			w.AgentStateAt = time.Now().UnixNano()
+			return nil
+		}
+		return errAgentsUnchanged
+	})
+}

@@ -136,6 +136,7 @@ type App struct {
 	lay        appui.Layout
 	st         *Style
 	fontScale  float32
+	holds      map[string]hold
 }
 
 // New is the app over b.
@@ -282,6 +283,15 @@ func (a *App) View(c *ui.Context) {
 		}
 	}
 	a.snap = a.B.Snapshot()
+	a.noteHolds()
+	if a.sheet != nil {
+		if r, ok := a.liveRow(*a.sheet); ok {
+			a.sheet = &r
+		} else {
+			a.sheet = nil
+			a.Toast("This question is closed.")
+		}
+	}
 	defer a.closeUnused()
 	scanned := a.scanDrawn
 	a.scanDrawn = false

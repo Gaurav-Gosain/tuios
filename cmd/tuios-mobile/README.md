@@ -101,6 +101,9 @@ An Android emulator reaches the computer's 127.0.0.1 at 10.0.2.2.
 - `qa/search.sh` checks the Inbox search: a search for one agent shows its
   approval on the card, and Allow reaches that agent and not the other.
   `qa/mutants/search-keeps-decision.patch` is a bug it must catch.
+- `qa/stale.sh` checks approvals that can no longer be answered: when the
+  program in a pane ends, its approval leaves the Inbox; when a hold ends,
+  the sheet and the row say why and offer no Allow button.
 - `framegen` draws every screen at phone, fold and tablet sizes, in dark
   and light, without a device.
 - `TestAppTransportOverSSH` and `TestAppModelAnswersAnApprovalOverSSH` in

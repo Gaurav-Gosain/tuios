@@ -2186,6 +2186,9 @@ func (s *Session) installPTY(ctx context.Context, cancel context.CancelFunc, id 
 		ev.PTYID = id
 		owner := pty.owner()
 		owner.emit(ev)
+		if ev.Type == EventWindowExit {
+			go owner.endAgentOnExit(sp.windowID)
+		}
 		if bit := paneMarkBit(ev.Type); bit != 0 && pty.raisePaneMark(bit) {
 			owner.notePaneMark(id, sp.windowID, bit)
 		}

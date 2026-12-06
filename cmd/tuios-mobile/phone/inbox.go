@@ -252,6 +252,9 @@ func (a *App) row(c *ui.Context, s *Style, r Row) {
 			if line := r.Line(); line != "" {
 				s.Txt(c, line, s.Type.RowLine, s.Text2).Wrap().MaxLines(2)
 			}
+			if why := a.Ended(r); why != "" {
+				s.Txt(c, why, s.Type.Meta, s.Text3).Wrap()
+			}
 			ui.Box(c).Height(12)
 			if !sel {
 				s.Hairline(c, 0)
@@ -417,6 +420,12 @@ func (a *App) approveSheet(c *ui.Context, s *Style, r Row) {
 			}
 			if r.Item != nil && appui.Answerable(r.Item) {
 				a.sheetButtons(c, s, r)
+			} else if why := a.Ended(r); why != "" {
+				s.Txt(c, why, s.Type.RowLine, s.Text2).Wrap()
+				if r.Window() != "" && s.Pill(c.Key("open"), "Open the pane", btnSecondary, 48).Clicked() {
+					a.sheet = nil
+					a.openPane(r.Machine, r.Session(), r.Window(), r.Name(), r.Harness())
+				}
 			}
 			a.sheetReply(c, s, r)
 		})

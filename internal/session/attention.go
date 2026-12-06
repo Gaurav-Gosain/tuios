@@ -71,7 +71,9 @@ const (
 	AttentionClosedRead = "read"
 	// AttentionClosedDismissed: a verified human dismissed it.
 	AttentionClosedDismissed = "dismissed"
-	// AttentionClosedWindow: the pane the item was about closed.
+	// AttentionClosedWindow: the pane the item was about closed, or its
+	// program ended. An item that waits for an answer closes when the program
+	// ends, even while the pane stays open to show its last screen.
 	AttentionClosedWindow = "window_closed"
 	// AttentionClosedSession: the session the item was in ended.
 	AttentionClosedSession = "session_closed"
@@ -514,6 +516,8 @@ func (a *attentionStore) noteSessionEvent(sessionName string, ev SessionEvent) {
 		a.noteAgentState(sessionName, ev)
 	case EventWindowClosed:
 		a.closeWindow(sessionName, ev.Window)
+	case EventWindowExit:
+		a.closeExited(sessionName, ev.Window)
 	case EventWindowMoved:
 		a.windowWorkspace(sessionName, ev.Window, ev.Workspace)
 	case eventCompletionSeen:
@@ -633,6 +637,22 @@ func (a *attentionStore) closeWindow(sessionName, window string) {
 		a.closeKeyLocked(attentionKey(kind, sessionName, window, 0), AttentionClosedWindow)
 	}
 	a.releaseChildrenOfLocked(window)
+	for _, id := range a.sortedIDsLocked() {
+		if it := a.items[id]; it.Kind == AttentionAsk && it.Session == sessionName && it.Window == window {
+			a.closeLocked(id, AttentionClosedWindow)
+		}
+	}
+}
+
+func (a *attentionStore) closeExited(sessionName, window string) {
+	if window == "" {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, kind := range []string{AttentionApproval, AttentionPlan, AttentionQuestion} {
+		a.closeKeyLocked(attentionKey(kind, sessionName, window, 0), AttentionClosedWindow)
+	}
 	for _, id := range a.sortedIDsLocked() {
 		if it := a.items[id]; it.Kind == AttentionAsk && it.Session == sessionName && it.Window == window {
 			a.closeLocked(id, AttentionClosedWindow)
