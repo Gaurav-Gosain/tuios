@@ -103,14 +103,15 @@ func runTRPServer(listen, authorizedKeys string) error {
 }
 
 type connectOptions struct {
-	pin     string
-	addr    string
-	session string
-	forget  bool
-	verb    string
-	params  string
-	count   int
-	logPath string
+	pin       string
+	addr      string
+	session   string
+	forget    bool
+	verb      string
+	params    string
+	count     int
+	logPath   string
+	stateSync bool
 }
 
 func newConnectCommand() *cobra.Command {
@@ -148,7 +149,10 @@ Pane output that came while the link was down is sent then.`,
   tuios connect --pin SHA256:... tuios://buildbox:7878/work
 
   # Send one verb and print its result
-  tuios connect tuios://buildbox --call list-sessions`,
+  tuios connect tuios://buildbox --call list-sessions
+
+  # Try screen state on a slow link
+  tuios connect --state-sync tuios://buildbox/work`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return runConnect(args[0], o)
@@ -163,6 +167,7 @@ Pane output that came while the link was down is sent then.`,
 	f.StringVar(&o.params, "params", "", "Params of the --call verb, as a JSON object")
 	f.IntVar(&o.count, "count", 0, "With --call subscribe: stop after this many events (default: run until Ctrl+C)")
 	f.StringVar(&o.logPath, "log", "", "Append a line to this file for each lost and each new connection")
+	f.BoolVar(&o.stateSync, "state-sync", false, "Show the newest screen of a pane that falls behind, in place of every byte of its output (experimental)")
 	registerInterfaceFlags(cmd)
 	return cmd
 }
@@ -203,7 +208,7 @@ func runConnect(arg string, o connectOptions) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	client, err := trpclient.Dial(ctx, trpclient.Options{Addr: target.Addr(), Pin: pin, Build: version, Logf: logf})
+	client, err := trpclient.Dial(ctx, trpclient.Options{Addr: target.Addr(), Pin: pin, Build: version, Logf: logf, StateSync: o.stateSync})
 	if err != nil {
 		return err
 	}

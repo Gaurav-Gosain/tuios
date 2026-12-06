@@ -384,7 +384,8 @@ stream.
 
 The server keeps the newest output of each pane in a ring. When a client
 falls so far behind that the ring drops bytes that the server did not send,
-the server ends the stream.
+the server ends the stream. It then opens a new pane-output stream for the
+pane, from the oldest byte that it holds, with `PaneOutputHeader.gap` set.
 
 `PaneOutputHeader.replay` is empty, or VT bytes that draw the screen of the
 pane at `seq`. The bytes start with RIS and are for a terminal of the size

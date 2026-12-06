@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -226,6 +227,19 @@ func Run(ctx context.Context, st transport.Stream, out *Outbox, in *Inbox, deliv
 // attach id in StreamOpen.transfer.
 func PaneKey(id uint64, pane string) string {
 	return strconv.FormatUint(id, 16) + ":" + pane
+}
+
+// SplitPaneKey splits a key that PaneKey made.
+func SplitPaneKey(key string) (id uint64, pane string, ok bool) {
+	i := strings.IndexByte(key, ':')
+	if i <= 0 {
+		return 0, "", false
+	}
+	id, err := strconv.ParseUint(key[:i], 16, 64)
+	if err != nil {
+		return 0, "", false
+	}
+	return id, key[i+1:], true
 }
 
 // PeerError is the reason the peer gave when it ended the attach.
