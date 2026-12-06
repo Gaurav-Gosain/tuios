@@ -1,0 +1,50 @@
+# Read from Oh My Hermes 5.0.3: src/tui/app.py (_write_title) and
+# src/commands/bare_launch.py. No live-agent screen scrape was performed.
+schema_version = 1
+id             = "omh"
+display_name   = "Oh My Hermes"
+aliases        = ["oh-my-hermes"]
+priority       = 60
+
+[detect]
+comm  = ["omh"]
+argv0 = ["omh"]
+
+# The console script runs on Python; the npm/Bun launcher runs on a JS runtime.
+# Corroborate the short name instead of classifying any program called omh.
+[detect.require]
+exe_base = ["python", "python3", "node", "nodejs", "bun"]
+exe_glob = ["**/python3.[0-9]*"]
+
+# OMH reports a state suffix rather than Hermes' leading status glyph.
+[title]
+enabled = true
+
+[[title.rule]]
+state    = "needs_input"
+priority = 10
+message  = "Oh My Hermes waits for you."
+regex    = [' · waiting on you$']
+
+[[title.rule]]
+state    = "working"
+priority = 5
+message  = "Works on a turn."
+regex    = [' · running$']
+
+[[title.rule]]
+state    = "idle"
+priority = 1
+message  = "Waits at its prompt."
+regex    = [' · idle$']
+
+[input]
+submit          = "cr"
+bracketed_paste = true
+source          = "Oh My Hermes 5.0.3 terminal input handling; not measured live"
+
+[resume]
+argv   = ["omh", "--resume", "{session_id}"]
+keep_options = ["-p", "--profile"]
+keep_source = "Oh My Hermes 5.0.3 src/commands/bare_launch.py profile selection"
+source = "Oh My Hermes 5.0.3 src/commands/bare_launch.py"
