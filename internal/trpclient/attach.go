@@ -34,7 +34,7 @@ const outputChunk = 32 << 10
 // lost connection, with no lost output.
 func (c *Client) Attach() (net.Conn, error) {
 	local, remote := net.Pipe()
-	b := &bridge{c: c, id: rand.Uint64() | 1, local: local, remote: remote, out: trplink.NewOutbox(AttachBacklog), panes: map[string]*paneState{}, inputs: map[string]*inputLane{}}
+	b := &bridge{c: c, id: rand.Uint64() | 1, local: local, remote: remote, out: trplink.NewOutbox(AttachBacklog), panes: map[string]*paneState{}, inputs: map[string]*inputLane{}, predictors: map[string]*predictor{}}
 	b.cond = sync.NewCond(&b.mu)
 	c.pmu.Lock()
 	c.bridges[b.id] = b
@@ -97,6 +97,12 @@ type bridge struct {
 	gaps      int
 	stateSync bool
 	states    int
+
+	wmu            sync.Mutex
+	predMu         sync.Mutex
+	predictors     map[string]*predictor
+	predictTicking bool
+	predictLatch   bool
 }
 
 func (b *bridge) paneSeqs() []session.PaneSeq {
@@ -351,10 +357,12 @@ func (b *bridge) input(pane string, data []byte) {
 	if reopen {
 		lane.opening = true
 	}
+	seq := lane.log.Last()
 	lane.mu.Unlock()
 	if reopen {
 		go b.openInput(conn, pane, lane)
 	}
+	b.typed(pane, data, seq)
 }
 
 func (b *bridge) openInput(conn transport.Conn, pane string, lane *inputLane) {

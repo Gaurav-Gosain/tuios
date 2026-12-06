@@ -6420,6 +6420,7 @@ tuios connect HOST
 - `--count <n>`: With `--call subscribe`, stop after this many events
 - `--log <file>`: Append a line to this file for each lost and each new connection
 - `--state-sync`: Show the newest screen of a pane that falls behind, in place of every byte of its output (experimental)
+- `--predict <off|on|always>`: Show typed text before the server echoes it, underlined until it does (experimental). `on` shows it when the round trip is longer than 30 ms
 
 `tuios connect HOST`, with the name of a host in `[hosts]`, gets the pin of
 the TRP server of the host over the SSH host link, keeps it, and connects.

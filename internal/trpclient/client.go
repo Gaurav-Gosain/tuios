@@ -47,6 +47,8 @@ type Options struct {
 	// shows its newest screen instead of every byte of its output.
 	// Experimental and off by default.
 	StateSync bool
+	// Predict sets predictive echo. Experimental and off by default.
+	Predict Predict
 }
 
 // ErrClosed reports a call on a closed Client.

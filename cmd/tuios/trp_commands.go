@@ -113,6 +113,7 @@ type connectOptions struct {
 	count     int
 	logPath   string
 	stateSync bool
+	predict   string
 }
 
 func newConnectCommand() *cobra.Command {
@@ -152,8 +153,8 @@ Pane output that came while the link was down is sent then.`,
   # Send one verb and print its result
   tuios connect tuios://buildbox --call list-sessions
 
-  # Try screen state on a slow link
-  tuios connect --state-sync tuios://buildbox/work`,
+  # Try screen state and predictive echo on a slow link
+  tuios connect --state-sync --predict on tuios://buildbox/work`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return runConnect(args[0], o)
@@ -169,6 +170,7 @@ Pane output that came while the link was down is sent then.`,
 	f.IntVar(&o.count, "count", 0, "With --call subscribe: stop after this many events (default: run until Ctrl+C)")
 	f.StringVar(&o.logPath, "log", "", "Append a line to this file for each lost and each new connection")
 	f.BoolVar(&o.stateSync, "state-sync", false, "Show the newest screen of a pane that falls behind, in place of every byte of its output (experimental)")
+	f.StringVar(&o.predict, "predict", "off", "Show typed text before the server echoes it, underlined until it does: off, on, or always (experimental)")
 	registerInterfaceFlags(cmd)
 	return cmd
 }
@@ -209,7 +211,11 @@ func runConnect(arg string, o connectOptions) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	client, err := trpclient.Dial(ctx, trpclient.Options{Addr: target.Addr(), Pin: pin, Build: version, Logf: logf, StateSync: o.stateSync})
+	predict, err := trpclient.ParsePredict(o.predict)
+	if err != nil {
+		return err
+	}
+	client, err := trpclient.Dial(ctx, trpclient.Options{Addr: target.Addr(), Pin: pin, Build: version, Logf: logf, StateSync: o.stateSync, Predict: predict})
 	if err != nil {
 		return err
 	}

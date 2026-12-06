@@ -466,6 +466,11 @@ When to switch is the choice of the server. tuios does this:
 A client shows the newest screen on a slow link, and it does not get every
 byte. Scrollback that went past during screen state is not sent.
 
+Predictive echo is a client feature and needs no frame. The tuios client
+can draw a typed key before the echo comes back (`tuios connect
+--predict`). It underlines a key that the server did not echo yet. It
+removes a key that the server did not echo in time.
+
 ### 7.4. Input
 
 The client opens one input stream for each pane that it types into, and
