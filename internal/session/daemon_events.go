@@ -29,6 +29,7 @@ const (
 	EventLayoutChanged        = daemonclient.EventLayoutChanged
 	EventAgentState           = daemonclient.EventAgentState
 	EventAgentSeen            = daemonclient.EventAgentSeen
+	EventAgentMeta            = daemonclient.EventAgentMeta
 	EventAgentMessage         = daemonclient.EventAgentMessage
 	EventOutput               = daemonclient.EventOutput
 	EventBell                 = daemonclient.EventBell
@@ -231,7 +232,7 @@ func (f eventFilter) match(ev streamEvent) bool {
 	return true
 }
 
-var optInEventTypes = map[string]bool{EventLayoutChanged: true, EventWindowForeground: true, EventWindowCwd: true, EventAgentActivity: true, EventTranscript: true, EventTransferProgress: true, EventTransferFile: true, EventTML: true, EventTMLSurface: true, EventOptionSet: true, EventTheme: true}
+var optInEventTypes = map[string]bool{EventLayoutChanged: true, EventWindowForeground: true, EventWindowCwd: true, EventAgentMeta: true, EventAgentActivity: true, EventTranscript: true, EventTransferProgress: true, EventTransferFile: true, EventTML: true, EventTMLSurface: true, EventOptionSet: true, EventTheme: true}
 
 func (f eventFilter) admitsOutput() bool {
 	return len(f.types) == 0 || f.types[EventOutput]

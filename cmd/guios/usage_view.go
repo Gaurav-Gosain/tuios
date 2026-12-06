@@ -101,6 +101,7 @@ func (a *App) agentUsage(c *ui.Context, pal *palette, ag client.Agent) {
 	}
 	ctx, hasCtx := metaPercent(ag.Meta["context"])
 	cost, _ := ag.Meta["cost"].(string)
+	cost = agentCost(strings.TrimSpace(cost))
 	if pu == nil && !hasCtx && cost == "" {
 		return
 	}
@@ -117,7 +118,7 @@ func (a *App) agentUsage(c *ui.Context, pal *palette, ag client.Agent) {
 			ui.Row(c.Key("ctx")).Gap(7).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, locales.UsageContext()).FontSize(fsSmall).TextColor(pal.textFaint)
 				meter(c, pal, ctx/100, col, 44)
-				ui.Text(c, strconv.Itoa(int(ctx))+"%").FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.text).FontFeatures("tnum")
+				ui.Text(c, strconv.Itoa(int(ctx+0.5))+"%").FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.text).FontFeatures("tnum")
 			})
 		}
 		if cost != "" {

@@ -35,6 +35,11 @@ const (
 	// no agent-state event comes with it. list-agents' finished_unread reads
 	// the same fact.
 	EventAgentSeen = "agent-seen"
+	// EventAgentMeta: what a pane reported about its agent changed, through
+	// set-agent-meta, the transcript or a key that ran out. Window names the
+	// pane. It carries no keys: a client reads list-agents again. It is
+	// opt-in.
+	EventAgentMeta = "agent-meta"
 	// EventAgentMessage is one agent leaving a message for another. Window is
 	// the recipient's window id, or empty for a session-wide notice. It carries
 	// nothing else on purpose: a subscriber reads the message back from the ring

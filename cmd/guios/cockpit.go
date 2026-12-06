@@ -201,7 +201,7 @@ func (a *App) cockpitEvent(ev *proto.DaemonEvent) {
 	}
 	if !a.ck.open {
 		switch ev.Type {
-		case "agent-state", "attention", "agent-message", "window-closed", "window-created", "agent-seen":
+		case "agent-state", "attention", "agent-message", "window-closed", "window-created", "agent-seen", "agent-meta":
 			a.refreshCockpit()
 		}
 		return

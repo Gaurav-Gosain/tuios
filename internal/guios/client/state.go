@@ -404,7 +404,7 @@ func (k *stateKeeper) watch() {
 	if err := subscribeKnown(vc, []string{
 		"session-created", "session-closed", "client-session-changed", "window-created", "window-closed",
 		"window-retitled", "window-exit", "window-moved", "window-focused", "window-minimized", "window-restored",
-		"agent-state", "agent-seen", "notification", "bell", "attention", "prompt", "command-finished",
+		"agent-state", "agent-seen", "agent-meta", "notification", "bell", "attention", "prompt", "command-finished",
 		"workspace-switched", "layout-changed",
 		"window-foreground",
 		"window-cwd",
@@ -452,7 +452,7 @@ func (k *stateKeeper) watch() {
 			k.convGen.Add(1)
 		}
 		switch ev.Type {
-		case "agent-state", "agent-seen", "attention", "window-closed", "window-created", "window-retitled",
+		case "agent-state", "agent-seen", "agent-meta", "attention", "window-closed", "window-created", "window-retitled",
 			"transcript", "agent-message", "task-claimed", "task-finished", "task-changed", "agent-activity", "fan-verdict":
 			k.c.emit(proto.Message{Event: "daemon", Daemon: &proto.DaemonEvent{Type: ev.Type, Session: ev.Session, Window: ev.Window}})
 		}

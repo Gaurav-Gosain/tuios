@@ -38,6 +38,10 @@ type ckDiff struct {
 	noteAt         *diffLinePick
 	scroll         smoothScroll
 	stage          ckStage
+	scope          string
+	against        string
+	fetched        string
+	gen            int
 }
 
 type diffLinePick struct {
@@ -130,6 +134,16 @@ func (a *App) fetchAgentChanges(ag client.Agent) {
 		return
 	}
 	d.loading = true
+	d.fetched = d.scope
+	d.gen++
+	gen := d.gen
+	params := map[string]any{"session": ag.Session, "window": ag.Window}
+	if d.scope == scopeUncommitted {
+		params["uncommitted"] = true
+	}
+	if d.against != "" {
+		params["base"] = d.against
+	}
 	go func() {
 		var out struct {
 			Base     string   `json:"base"`
@@ -137,12 +151,15 @@ func (a *App) fetchAgentChanges(ag client.Agent) {
 			Files    []ckFile `json:"files"`
 			Notes    []ckNote `json:"notes"`
 		}
-		err := cl.VerbInto("review-diff", map[string]any{"session": ag.Session, "window": ag.Window}, false, &out)
+		err := cl.VerbInto("review-diff", params, false, &out)
 		var index *review.Index
 		if err == nil && ag.Host == "" {
 			index, _ = review.ReadIndex(reviewDiffFiles(cl), ag.Session, ag.Window)
 		}
 		a.update(func() {
+			if gen != d.gen {
+				return
+			}
 			d.loading = false
 			if err != nil {
 				d.err = err.Error()
@@ -159,6 +176,9 @@ func (a *App) changesView(c *ui.Context, pal *palette, ag client.Agent) {
 	if d == nil {
 		a.fetchAgentChanges(ag)
 		d = a.ck.tabs.changes[ag.Key()]
+	}
+	if ag.Host == "" && d != nil {
+		a.shipBar(c, pal, ag, d)
 	}
 	a.diffPage(c, pal, ag, d, true, func() {
 		if sizedButton(c, "send-review", locales.CockpitSendNotes(), "", true, 26, 7, pal) {
@@ -195,7 +215,7 @@ func (a *App) diffPage(c *ui.Context, pal *palette, ag client.Agent, d *ckDiff, 
 				ui.Text(c, locales.CockpitFilesChanged(len(d.files))).FontSize(fsBody).FontWeight(wSemibold).TextColor(pal.text)
 				ui.Text(c, fmt.Sprint("+", ta)).Font(mono).FontSize(fsSmall).TextColor(added)
 				ui.Text(c, fmt.Sprint("−", tr)).Font(mono).FontSize(fsSmall).TextColor(removed)
-				if d.base != "" {
+				if d.base != "" && (!notes || ag.Host != "") {
 					ui.Text(c, locales.CockpitAgainst(d.base)).FontSize(fsSmall).TextColor(pal.textFaint)
 				}
 				ui.Spacer(c)

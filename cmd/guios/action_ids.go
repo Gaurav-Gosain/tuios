@@ -13,7 +13,7 @@ import (
 var idActions = map[string]bool{
 	"new_session": true, "add_machine": true, "new_agent": true, "open_mailbox": true, "theme_picker": true,
 	"last_session": true, "kill_session_next": true, "next_host": true, "prev_host": true,
-	"agent_reply": true, "agent_review": true, "agent_snooze": true,
+	"agent_reply": true, "agent_review": true, "agent_snooze": true, "inbox_ship": true,
 	"screenshot_window": true, "toggle_logs": true, "debug_prefix_logs": true, "toggle_tape_manager": true, "tape_prefix_review": true,
 	"toggle_focus_follows_mouse": true, "kill_session_quit": true, "toggle_cache_stats": true, "debug_prefix_cache": true,
 }
@@ -80,7 +80,7 @@ func (a *App) runIDAction(action string) bool {
 			step = -1
 		}
 		a.stepHost(step)
-	case "agent_reply", "agent_review", "agent_snooze":
+	case "agent_reply", "agent_review", "agent_snooze", "inbox_ship":
 		a.agentAction(action)
 	case "screenshot_window":
 		a.screenshot()
@@ -152,6 +152,8 @@ func (a *App) agentAction(action string) {
 		j.then = func() { a.ckSetTab(tabChanges) }
 	case "agent_snooze":
 		j.then = a.ckSnooze
+	case "inbox_ship":
+		j.then = a.shipSelected
 	}
 	if !a.ck.open {
 		a.toggleCockpit()

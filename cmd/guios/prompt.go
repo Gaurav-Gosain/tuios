@@ -19,6 +19,7 @@ type promptState struct {
 	placeholder string
 	run         func(string)
 	selected    bool
+	action      string
 }
 
 func (a *App) renamePane() {
@@ -102,7 +103,11 @@ func (a *App) promptView(c *ui.Context, pal *palette) {
 			if button(c, "cancel", locales.CommonCancel(), "Esc", false, pal) {
 				pr.open = false
 			}
-			if button(c, "ok", locales.PromptSave(), "↵", true, pal) {
+			ok := locales.PromptSave()
+			if pr.action != "" {
+				ok = pr.action
+			}
+			if button(c, "ok", ok, "↵", true, pal) {
 				done = true
 			}
 		})

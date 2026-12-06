@@ -15417,3 +15417,217 @@ func CopyPipeNoStart(label string, error string) string {
 func (msgs Messages) CopyPipeNoStart(label string, error string) string {
 	return Catalog.Format(msgs.locale, "copyPipeNoStart", map[string]any{"label": label, "error": error})
 }
+
+// CockpitScopeAll says "All changes"
+// in the language the app shows.
+func CockpitScopeAll() string { return In(i18n.Locale()).CockpitScopeAll() }
+
+// CockpitScopeAll says "All changes"
+// in the language of msgs.
+func (msgs Messages) CockpitScopeAll() string {
+	return Catalog.Format(msgs.locale, "cockpitScopeAll", nil)
+}
+
+// CockpitScopeUncommitted says "Uncommitted"
+// in the language the app shows.
+func CockpitScopeUncommitted() string { return In(i18n.Locale()).CockpitScopeUncommitted() }
+
+// CockpitScopeUncommitted says "Uncommitted"
+// in the language of msgs.
+func (msgs Messages) CockpitScopeUncommitted() string {
+	return Catalog.Format(msgs.locale, "cockpitScopeUncommitted", nil)
+}
+
+// CockpitBaseNone says "Set the base"
+// in the language the app shows.
+func CockpitBaseNone() string { return In(i18n.Locale()).CockpitBaseNone() }
+
+// CockpitBaseNone says "Set the base"
+// in the language of msgs.
+func (msgs Messages) CockpitBaseNone() string {
+	return Catalog.Format(msgs.locale, "cockpitBaseNone", nil)
+}
+
+// CockpitBaseTitle says "Compare against"
+// in the language the app shows.
+func CockpitBaseTitle() string { return In(i18n.Locale()).CockpitBaseTitle() }
+
+// CockpitBaseTitle says "Compare against"
+// in the language of msgs.
+func (msgs Messages) CockpitBaseTitle() string {
+	return Catalog.Format(msgs.locale, "cockpitBaseTitle", nil)
+}
+
+// CockpitBaseDetail says "Type a branch, tag or commit. Leave it empty to use the base of the work tree."
+// in the language the app shows.
+func CockpitBaseDetail() string { return In(i18n.Locale()).CockpitBaseDetail() }
+
+// CockpitBaseDetail says "Type a branch, tag or commit. Leave it empty to use the base of the work tree."
+// in the language of msgs.
+func (msgs Messages) CockpitBaseDetail() string {
+	return Catalog.Format(msgs.locale, "cockpitBaseDetail", nil)
+}
+
+// CockpitShipCommit says "Commit"
+// in the language the app shows.
+func CockpitShipCommit() string { return In(i18n.Locale()).CockpitShipCommit() }
+
+// CockpitShipCommit says "Commit"
+// in the language of msgs.
+func (msgs Messages) CockpitShipCommit() string {
+	return Catalog.Format(msgs.locale, "cockpitShipCommit", nil)
+}
+
+// CockpitShipPush says "Push"
+// in the language the app shows.
+func CockpitShipPush() string { return In(i18n.Locale()).CockpitShipPush() }
+
+// CockpitShipPush says "Push"
+// in the language of msgs.
+func (msgs Messages) CockpitShipPush() string {
+	return Catalog.Format(msgs.locale, "cockpitShipPush", nil)
+}
+
+// CockpitShipCommitTitle says "Commit the changes"
+// in the language the app shows.
+func CockpitShipCommitTitle() string { return In(i18n.Locale()).CockpitShipCommitTitle() }
+
+// CockpitShipCommitTitle says "Commit the changes"
+// in the language of msgs.
+func (msgs Messages) CockpitShipCommitTitle() string {
+	return Catalog.Format(msgs.locale, "cockpitShipCommitTitle", nil)
+}
+
+// CockpitShipCommitDetail says "tuios commits every change in the work tree on its branch, with your git identity and hooks."
+// in the language the app shows.
+func CockpitShipCommitDetail() string { return In(i18n.Locale()).CockpitShipCommitDetail() }
+
+// CockpitShipCommitDetail says "tuios commits every change in the work tree on its branch, with your git identity and hooks."
+// in the language of msgs.
+func (msgs Messages) CockpitShipCommitDetail() string {
+	return Catalog.Format(msgs.locale, "cockpitShipCommitDetail", nil)
+}
+
+// CockpitShipCommitPlaceholder says "Commit message"
+// in the language the app shows.
+func CockpitShipCommitPlaceholder() string { return In(i18n.Locale()).CockpitShipCommitPlaceholder() }
+
+// CockpitShipCommitPlaceholder says "Commit message"
+// in the language of msgs.
+func (msgs Messages) CockpitShipCommitPlaceholder() string {
+	return Catalog.Format(msgs.locale, "cockpitShipCommitPlaceholder", nil)
+}
+
+// CockpitShipNeedsMessage says "Type a commit message."
+// in the language the app shows.
+func CockpitShipNeedsMessage() string { return In(i18n.Locale()).CockpitShipNeedsMessage() }
+
+// CockpitShipNeedsMessage says "Type a commit message."
+// in the language of msgs.
+func (msgs Messages) CockpitShipNeedsMessage() string {
+	return Catalog.Format(msgs.locale, "cockpitShipNeedsMessage", nil)
+}
+
+// CockpitShipCommitted says "Committed {commit} on {branch}."
+// in the language the app shows.
+func CockpitShipCommitted(commit string, branch string) string {
+	return In(i18n.Locale()).CockpitShipCommitted(commit, branch)
+}
+
+// CockpitShipCommitted says "Committed {commit} on {branch}."
+// in the language of msgs.
+func (msgs Messages) CockpitShipCommitted(commit string, branch string) string {
+	return Catalog.Format(msgs.locale, "cockpitShipCommitted", map[string]any{"commit": commit, "branch": branch})
+}
+
+// CockpitShipPushed says "Pushed {branch} to {remote}."
+// in the language the app shows.
+func CockpitShipPushed(branch string, remote string) string {
+	return In(i18n.Locale()).CockpitShipPushed(branch, remote)
+}
+
+// CockpitShipPushed says "Pushed {branch} to {remote}."
+// in the language of msgs.
+func (msgs Messages) CockpitShipPushed(branch string, remote string) string {
+	return Catalog.Format(msgs.locale, "cockpitShipPushed", map[string]any{"branch": branch, "remote": remote})
+}
+
+// CockpitShipPROpened says "The pull request is open. Copied its link: {url}"
+// in the language the app shows.
+func CockpitShipPROpened(url string) string { return In(i18n.Locale()).CockpitShipPROpened(url) }
+
+// CockpitShipPROpened says "The pull request is open. Copied its link: {url}"
+// in the language of msgs.
+func (msgs Messages) CockpitShipPROpened(url string) string {
+	return Catalog.Format(msgs.locale, "cockpitShipPROpened", map[string]any{"url": url})
+}
+
+// CockpitShipPushTitle says "Push the branch?"
+// in the language the app shows.
+func CockpitShipPushTitle() string { return In(i18n.Locale()).CockpitShipPushTitle() }
+
+// CockpitShipPushTitle says "Push the branch?"
+// in the language of msgs.
+func (msgs Messages) CockpitShipPushTitle() string {
+	return Catalog.Format(msgs.locale, "cockpitShipPushTitle", nil)
+}
+
+// CockpitShipPushAction says "Push"
+// in the language the app shows.
+func CockpitShipPushAction() string { return In(i18n.Locale()).CockpitShipPushAction() }
+
+// CockpitShipPushAction says "Push"
+// in the language of msgs.
+func (msgs Messages) CockpitShipPushAction() string {
+	return Catalog.Format(msgs.locale, "cockpitShipPushAction", nil)
+}
+
+// CockpitShipPRTitle says "Open a pull request?"
+// in the language the app shows.
+func CockpitShipPRTitle() string { return In(i18n.Locale()).CockpitShipPRTitle() }
+
+// CockpitShipPRTitle says "Open a pull request?"
+// in the language of msgs.
+func (msgs Messages) CockpitShipPRTitle() string {
+	return Catalog.Format(msgs.locale, "cockpitShipPRTitle", nil)
+}
+
+// CockpitShipPRAction says "Open pull request"
+// in the language the app shows.
+func CockpitShipPRAction() string { return In(i18n.Locale()).CockpitShipPRAction() }
+
+// CockpitShipPRAction says "Open pull request"
+// in the language of msgs.
+func (msgs Messages) CockpitShipPRAction() string {
+	return Catalog.Format(msgs.locale, "cockpitShipPRAction", nil)
+}
+
+// SidebarAgentContext says "Context the agent has used"
+// in the language the app shows.
+func SidebarAgentContext() string { return In(i18n.Locale()).SidebarAgentContext() }
+
+// SidebarAgentContext says "Context the agent has used"
+// in the language of msgs.
+func (msgs Messages) SidebarAgentContext() string {
+	return Catalog.Format(msgs.locale, "sidebarAgentContext", nil)
+}
+
+// SidebarAgentCost says "Cost of this conversation"
+// in the language the app shows.
+func SidebarAgentCost() string { return In(i18n.Locale()).SidebarAgentCost() }
+
+// SidebarAgentCost says "Cost of this conversation"
+// in the language of msgs.
+func (msgs Messages) SidebarAgentCost() string {
+	return Catalog.Format(msgs.locale, "sidebarAgentCost", nil)
+}
+
+// CockpitBaseAction says "Compare"
+// in the language the app shows.
+func CockpitBaseAction() string { return In(i18n.Locale()).CockpitBaseAction() }
+
+// CockpitBaseAction says "Compare"
+// in the language of msgs.
+func (msgs Messages) CockpitBaseAction() string {
+	return Catalog.Format(msgs.locale, "cockpitBaseAction", nil)
+}
