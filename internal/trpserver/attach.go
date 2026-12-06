@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"tuios.dev/trp/frame"
+	"tuios.dev/trp/msg"
 	"tuios.dev/trp/session"
 	"tuios.dev/trp/transport"
 
@@ -30,16 +31,18 @@ type attachment struct {
 	out    *trplink.Outbox
 	in     trplink.Inbox
 
-	mu    sync.Mutex
-	rings map[string]*session.OutputRing
-	lc    *linkConn
+	mu        sync.Mutex
+	rings     map[string]*session.OutputRing
+	views     map[string]*paneView
+	lc        *linkConn
+	stateSync bool
 
 	once sync.Once
 	done chan struct{}
 	err  error
 }
 
-func (cs *clientSession) attachFor(id uint64) (*attachment, error) {
+func (cs *clientSession) attachFor(id uint64, stateSync bool) (*attachment, error) {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
 	if a := cs.attaches[id]; a != nil && !a.ended() {
@@ -52,7 +55,7 @@ func (cs *clientSession) attachFor(id uint64) (*attachment, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &attachment{cs: cs, id: id, daemon: d, out: trplink.NewOutbox(AttachBacklog), rings: map[string]*session.OutputRing{}, done: make(chan struct{})}
+	a := &attachment{cs: cs, id: id, daemon: d, out: trplink.NewOutbox(AttachBacklog), rings: map[string]*session.OutputRing{}, views: map[string]*paneView{}, stateSync: stateSync, done: make(chan struct{})}
 	cs.attaches[id] = a
 	go a.readDaemon()
 	return a, nil
@@ -62,7 +65,7 @@ func (cs *clientSession) attachFor(id uint64) (*attachment, error) {
 const MaxAttaches = 16
 
 func (cs *clientSession) serveAttach(lc *linkConn, id uint64, st transport.Stream) {
-	a, err := cs.attachFor(id)
+	a, err := cs.attachFor(id, lc.stateSync)
 	if err != nil {
 		refuse(st, session.CodeNotAllowed, err.Error())
 		return
@@ -114,6 +117,10 @@ func (a *attachment) connected(lc *linkConn) {
 }
 
 func (a *attachment) servePane(lc *linkConn, pane string, ring *session.OutputRing, from uint64) {
+	if v := a.views[pane]; v != nil && lc.stateSync {
+		go v.serve(lc, a, from)
+		return
+	}
 	go func() {
 		for {
 			st, err := session.OpenStream(lc.ctx, lc.c, session.StreamOpen{Family: uint32(frame.FamilyPaneOutput), Pane: pane, Transfer: a.id}, nil)
@@ -139,6 +146,9 @@ func (a *attachment) ring(pane string) *session.OutputRing {
 	if r == nil {
 		r = session.NewOutputRing(PaneRing)
 		a.rings[pane] = r
+		if a.stateSync {
+			a.views[pane] = newPaneView(a.id, pane, r)
+		}
 		if a.lc != nil && a.lc.ctx.Err() == nil {
 			a.servePane(a.lc, pane, r, 0)
 		}
@@ -156,7 +166,12 @@ func (a *attachment) readDaemon() {
 		if m.Type == tuiosession.MsgPTYOutput {
 			pane, data, err := tuiosession.ParseBinaryPTYMessage(m.Payload)
 			if err == nil {
-				_, _ = a.ring(pane).Write(data)
+				r := a.ring(pane)
+				if v := a.view(pane); v != nil {
+					v.write(data)
+				} else {
+					_, _ = r.Write(data)
+				}
 			}
 			continue
 		}
@@ -164,6 +179,9 @@ func (a *attachment) readDaemon() {
 		pane := paneOf(m)
 		if pane != "" {
 			at = a.ring(pane).End()
+			if v := a.view(pane); v != nil {
+				feedView(v, m)
+			}
 		}
 		var buf bytes.Buffer
 		if err := tuiosession.WriteMessage(&buf, m); err != nil {
@@ -174,6 +192,48 @@ func (a *attachment) readDaemon() {
 			a.close(err)
 			return
 		}
+	}
+}
+
+func (a *attachment) view(pane string) *paneView {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.views[pane]
+}
+
+func feedView(v *paneView, m *tuiosession.Message) {
+	switch m.Type {
+	case tuiosession.MsgPTYResized:
+		var p tuiosession.PTYResizedPayload
+		if m.ParsePayload(&p) == nil {
+			v.resize(p.Width, p.Height)
+		}
+	case tuiosession.MsgTerminalState:
+		var p tuiosession.TerminalStatePayload
+		if m.ParsePayload(&p) == nil {
+			v.prime(p.State)
+		}
+	case tuiosession.MsgPTYFrame:
+		var p tuiosession.PTYFramePayload
+		if m.ParsePayload(&p) == nil {
+			v.prime(p.State)
+		}
+	}
+}
+
+func (cs *clientSession) ackState(ack *msg.PaneStateAck) {
+	id, pane, ok := trplink.SplitPaneKey(ack.Pane)
+	if !ok {
+		return
+	}
+	cs.mu.Lock()
+	a := cs.attaches[id]
+	cs.mu.Unlock()
+	if a == nil {
+		return
+	}
+	if v := a.view(pane); v != nil {
+		v.ack(ack)
 	}
 }
 
@@ -202,7 +262,7 @@ func (a *attachment) writeInput(pane string, data []byte) error {
 }
 
 func (cs *clientSession) serveInput(lc *linkConn, id uint64, pane string, st transport.Stream) {
-	a, err := cs.attachFor(id)
+	a, err := cs.attachFor(id, lc.stateSync)
 	if err != nil {
 		refuse(st, session.CodeNotAllowed, err.Error())
 		return

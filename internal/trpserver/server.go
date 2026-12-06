@@ -104,7 +104,7 @@ func New(cfg Config) (*Server, error) {
 		interval: testknob.Millis("trp_beat"),
 		sessions: map[session.SessionID]*clientSession{},
 	}
-	s.scfg = &session.ServerConfig{Authorizer: auth, TokenKey: &tokenKey, EarlyVerbs: map[string]bool{}}
+	s.scfg = &session.ServerConfig{Authorizer: auth, TokenKey: &tokenKey, EarlyVerbs: map[string]bool{}, Caps: session.CapStateSync}
 	return s, nil
 }
 
@@ -202,10 +202,13 @@ func (s *Server) serveConn(ctx context.Context, c transport.Conn) {
 		cancel()
 		_ = c.CloseWithError(session.CodeOK, "")
 	}()
-	lc := &linkConn{c: c, ctx: cctx, ctl: ctl, pacer: session.NewPacer(c.RTTStats), panes: paneSeqs(ss.Panes)}
+	lc := &linkConn{c: c, ctx: cctx, ctl: ctl, pacer: session.NewPacer(c.RTTStats), panes: paneSeqs(ss.Panes), stateSync: ss.Caps&session.CapStateSync != 0}
 	cs.connected(lc)
 	defer cs.disconnected(lc)
 	go s.acceptStreams(lc, cs)
+	if lc.stateSync {
+		go readDatagrams(lc, cs)
+	}
 	for {
 		f, err := ctl.Recv(cctx)
 		if err != nil {
@@ -252,6 +255,29 @@ func (s *Server) acceptStreams(lc *linkConn, cs *clientSession) {
 	}
 }
 
+func readDatagrams(lc *linkConn, cs *clientSession) {
+	for {
+		b, err := lc.c.ReceiveDatagram(lc.ctx)
+		if err != nil {
+			return
+		}
+		for len(b) > 0 {
+			f, rest, err := frame.Parse(b)
+			if err != nil {
+				break
+			}
+			b = rest
+			if f.Type != frame.TypePaneStateAck {
+				continue
+			}
+			var ack msg.PaneStateAck
+			if ack.Unmarshal(f.Body) == nil {
+				cs.ackState(&ack)
+			}
+		}
+	}
+}
+
 func refuse(st transport.Stream, code uint64, why string) {
 	e := session.ErrorMsg{Code: code, Message: why}
 	_ = frame.NewWriter(st).WriteFrame(frame.TypeError, e.Append(nil))
@@ -259,11 +285,12 @@ func refuse(st transport.Stream, code uint64, why string) {
 }
 
 type linkConn struct {
-	c     transport.Conn
-	ctx   context.Context
-	ctl   *session.Control
-	pacer *session.Pacer
-	panes map[string]uint64
+	c         transport.Conn
+	ctx       context.Context
+	ctl       *session.Control
+	pacer     *session.Pacer
+	panes     map[string]uint64
+	stateSync bool
 }
 
 type clientSession struct {
