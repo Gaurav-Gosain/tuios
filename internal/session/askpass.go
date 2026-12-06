@@ -47,7 +47,7 @@ func askpassPromptShown(s string) bool {
 const AskpassLinkName = "tuios-askpass"
 
 func (d *Daemon) installAskpassLink(socketPath string) {
-	exe, err := d.agentProtoExecutable()
+	exe, err := d.toolBinary()
 	if err != nil {
 		return
 	}

@@ -2,6 +2,7 @@ package session
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -87,6 +88,9 @@ func (d *Daemon) handoffRefusal() error {
 		return ErrHandoffUnsupported
 	}
 	if d.handoffArgs == nil {
+		if d.handoffRefusalWhy != "" {
+			return errors.New(d.handoffRefusalWhy)
+		}
 		return errHandoffEmbedded
 	}
 	d.hostedPanesMu.Lock()
