@@ -907,6 +907,13 @@ type Settings struct {
 	// Read it through GetZoomSize, never directly.
 	ZoomSize int `opt:"appearance.zoom_size"`
 
+	// ZoomPeekColumns is the least a neighbour shows on each side of a zoomed
+	// pane, in cells, when the zoom leaves room at the edges. 0 keeps no
+	// peek.
+	//
+	// Read it through GetZoomPeekColumns, never directly.
+	ZoomPeekColumns int `opt:"appearance.zoom_peek_columns"`
+
 	// WindowButtonZoom draws the third title bar control on a tiled pane, where
 	// it toggles the zoom.
 	//
@@ -1230,6 +1237,7 @@ func DefaultSettings() Settings {
 		ScrollColumnWidth:           ScrollColumnWidthDefault,
 		ScrollColumnMax:             ScrollColumnWidthMax,
 		ZoomSize:                    ZoomSizeDefault,
+		ZoomPeekColumns:             ZoomPeekColumnsDefault,
 		AnimationSpeed:              AnimationSpeedDefault,
 		ThemeTransition:             ThemeTransitionNone,
 		ThemeTransitionMs:           ThemeTransitionMsDefault,
