@@ -180,6 +180,7 @@ type follower struct {
 	paused    atomic.Bool
 	pal       chromekit.Palette
 	width     int
+	status    *transferStatus
 }
 
 type fileNote struct {
@@ -192,7 +193,7 @@ func newFollower(ctl *session.VerbClient, out copyOutput, explicit bool) *follow
 		stdout: os.Stdout, stderr: os.Stderr,
 		files: map[string][]fileNote{}, lastPlain: map[string]time.Time{}, lastState: map[string]string{},
 		lastJSON: map[string]time.Time{}, asked: map[string]bool{}, said: map[string]bool{}, ratesEMA: map[string]float64{},
-		events: make(chan json.RawMessage, 256), width: 80,
+		events: make(chan json.RawMessage, 256), width: 80, status: newTransferStatus(),
 	}
 	if out == outTerminal || out == outPlain {
 		p := colorprofile.Detect(os.Stderr, os.Environ())
@@ -481,6 +482,7 @@ func (f *follower) run(stop <-chan struct{}) {
 			}
 		case <-tick.C:
 			f.draw(false)
+			f.reportStatus(false)
 		case <-stop:
 			return
 		}
@@ -490,6 +492,7 @@ func (f *follower) run(stop <-chan struct{}) {
 		case line, ok := <-f.events:
 			if !ok {
 				f.draw(true)
+				f.reportStatus(true)
 				return
 			}
 			f.event(line)
@@ -499,6 +502,7 @@ func (f *follower) run(stop <-chan struct{}) {
 		break
 	}
 	f.draw(true)
+	f.reportStatus(true)
 }
 
 func (f *follower) refresh() {
