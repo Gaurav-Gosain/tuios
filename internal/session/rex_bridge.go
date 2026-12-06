@@ -154,7 +154,11 @@ func (b *rexBridge) connect() error {
 	if err := l.load(); err != nil {
 		return err
 	}
-	log.Printf("[REX] The bridge is connected to %s.", ep)
+	if rev := ctl.Revision(); rev < rexclient.TestedRevision {
+		log.Printf("[REX] The bridge is connected to %s. Its Rex API revision is %d, older than %d, so float and minimize stay off.", ep, rev, rexclient.TestedRevision)
+	} else {
+		log.Printf("[REX] The bridge is connected to %s, Rex API revision %d.", ep, rev)
+	}
 	return l.serve()
 }
 
