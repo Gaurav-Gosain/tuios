@@ -829,7 +829,7 @@ func guiosRunsAction(action string) bool {
 	if to, ok := keyAliases[action]; ok {
 		action = to
 	}
-	if nativeActions[action] || daemonActions[action] || layoutKeys[action] != "" || action == "launcher" {
+	if nativeActions[action] || daemonActions[action] || layoutKeys[action] != "" || action == "launcher" || digitAction(action) {
 		return true
 	}
 	return session.RunsHeadless(action)
