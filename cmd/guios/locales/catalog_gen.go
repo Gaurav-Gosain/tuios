@@ -15060,6 +15060,56 @@ func (msgs Messages) CockpitStageHereOnly() string {
 	return Catalog.Format(msgs.locale, "cockpitStageHereOnly", nil)
 }
 
+// KeysNoLastSession says "There is no last session to go back to"
+// in the language the app shows.
+func KeysNoLastSession() string { return In(i18n.Locale()).KeysNoLastSession() }
+
+// KeysNoLastSession says "There is no last session to go back to"
+// in the language of msgs.
+func (msgs Messages) KeysNoLastSession() string {
+	return Catalog.Format(msgs.locale, "keysNoLastSession", nil)
+}
+
+// KeysNoOtherHost says "No other machine has a session"
+// in the language the app shows.
+func KeysNoOtherHost() string { return In(i18n.Locale()).KeysNoOtherHost() }
+
+// KeysNoOtherHost says "No other machine has a session"
+// in the language of msgs.
+func (msgs Messages) KeysNoOtherHost() string {
+	return Catalog.Format(msgs.locale, "keysNoOtherHost", nil)
+}
+
+// KeysNoAgentInPane says "This pane has no agent"
+// in the language the app shows.
+func KeysNoAgentInPane() string { return In(i18n.Locale()).KeysNoAgentInPane() }
+
+// KeysNoAgentInPane says "This pane has no agent"
+// in the language of msgs.
+func (msgs Messages) KeysNoAgentInPane() string {
+	return Catalog.Format(msgs.locale, "keysNoAgentInPane", nil)
+}
+
+// KeysFocusFollowsMouseOn says "The focus follows the mouse"
+// in the language the app shows.
+func KeysFocusFollowsMouseOn() string { return In(i18n.Locale()).KeysFocusFollowsMouseOn() }
+
+// KeysFocusFollowsMouseOn says "The focus follows the mouse"
+// in the language of msgs.
+func (msgs Messages) KeysFocusFollowsMouseOn() string {
+	return Catalog.Format(msgs.locale, "keysFocusFollowsMouseOn", nil)
+}
+
+// KeysFocusFollowsMouseOff says "The focus stays where you click"
+// in the language the app shows.
+func KeysFocusFollowsMouseOff() string { return In(i18n.Locale()).KeysFocusFollowsMouseOff() }
+
+// KeysFocusFollowsMouseOff says "The focus stays where you click"
+// in the language of msgs.
+func (msgs Messages) KeysFocusFollowsMouseOff() string {
+	return Catalog.Format(msgs.locale, "keysFocusFollowsMouseOff", nil)
+}
+
 // CockpitNoteOnLineTip says "Leave a note on line {line}"
 // in the language the app shows.
 func CockpitNoteOnLineTip(line string) string { return In(i18n.Locale()).CockpitNoteOnLineTip(line) }

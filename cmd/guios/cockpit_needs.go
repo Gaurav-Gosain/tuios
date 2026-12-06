@@ -101,13 +101,14 @@ func (a *App) goToNeed(n ckNeed) {
 }
 
 type ckJump struct {
-	agent, item string
+	agent, item, pane string
+	then              func()
 }
 
 func (a *App) ckTakeJump() {
 	ck := &a.ck
 	j := ck.jumpTo
-	if j == nil {
+	if j == nil || j.pane != "" && !ck.loaded {
 		return
 	}
 	ck.jumpTo = nil
@@ -115,11 +116,18 @@ func (a *App) ckTakeJump() {
 		if r.kind == ckRowHead || r.kind == ckRowMore {
 			continue
 		}
-		if j.item != "" && r.item != nil && r.item.ID == j.item || j.agent != "" && r.agent >= 0 && ck.agents[r.agent].Key() == j.agent {
+		if j.item != "" && r.item != nil && r.item.ID == j.item || j.agent != "" && r.agent >= 0 && ck.agents[r.agent].Key() == j.agent ||
+			j.pane != "" && r.agent >= 0 && ck.agents[r.agent].Host == "" && ck.agents[r.agent].Window == j.pane {
 			a.ckSelect(r)
 			ck.fleetFocus.Focus()
+			if j.then != nil {
+				j.then()
+			}
 			return
 		}
+	}
+	if j.pane != "" {
+		a.toast(locales.KeysNoAgentInPane())
 	}
 }
 

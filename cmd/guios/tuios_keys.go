@@ -499,6 +499,9 @@ func (a *App) runKeyAction(action string) {
 		a.reviewKeyAction(action)
 		return
 	}
+	if a.runIDAction(action) {
+		return
+	}
 	s := a.session(a.selected)
 	if n, ok := digitOf(action, "prefix_select_"); ok {
 		a.selectPaneN(s, n)

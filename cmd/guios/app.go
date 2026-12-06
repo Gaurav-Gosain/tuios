@@ -130,6 +130,7 @@ type App struct {
 	setWin        *mygo.Window
 	ss            settingsState
 	selected      string
+	lastSession   string
 	terms         map[string]*termEntry
 	railCustom    railCustom
 	railPaneAsked map[string]string
@@ -617,6 +618,9 @@ func (a *App) selectSession(id string) {
 		return
 	}
 	changed := a.selected != id
+	if changed {
+		a.lastSession = a.selected
+	}
 	a.selected = id
 	s := a.session(id)
 	if h := a.hostOf(id); h.remote() && h.conn != connReady {
