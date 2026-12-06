@@ -50,6 +50,7 @@ type Daemon struct {
 	acceptWG           sync.WaitGroup
 	acceptPaused       atomic.Bool
 	handoffArgs        func(manifestFD int) []string
+	handoffRefusalWhy  string
 	handoffMu          sync.Mutex
 	sessionOrderMu     sync.Mutex
 	adopting           atomic.Bool
@@ -161,7 +162,7 @@ type Daemon struct {
 
 	protocolPanes sync.Map
 	acpVersion    atomic.Int32
-	agentProtoExe func() (string, error)
+	toolBin       func() (string, error)
 
 	stash         *stashStore
 	transfers     *transferManager
@@ -429,6 +430,17 @@ type connState struct {
 type DaemonConfig struct {
 	Version    string
 	SocketPath string
+	// ToolBinary finds the tuios CLI that the daemon's helper programs run:
+	// the agent protocol bridge, the herdr link, the askpass link, the
+	// program resume line and a plugin's TUIOS_BIN. nil means the running
+	// executable, which is the tuios CLI when tuios, tuios-web or the SSH
+	// server runs the daemon. tuios-server has no CLI, so it sets this. An
+	// error turns those helpers off.
+	ToolBinary func() (string, error)
+	// HandoffRefusal is why a daemon with no HandoffArgs refuses a live
+	// upgrade. Empty gives the reason for a daemon embedded in another
+	// program.
+	HandoffRefusal string
 	// HandoffArgs is the command line, after the program, that runs this
 	// daemon again adopting the panes a handoff wrote to the descriptor
 	// manifestFD. The tuios binary sets it. A daemon run inside another
@@ -709,6 +721,8 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 		resumeAgents:         resolveResumeMode(cfg.ResumeAgents),
 		windowSize:           windowSizePolicy(cfg.WindowSize),
 		handoffArgs:          cfg.HandoffArgs,
+		handoffRefusalWhy:    cfg.HandoffRefusal,
+		toolBin:              cfg.ToolBinary,
 	}
 	d.singleClient.Store(cfg.SingleClient)
 	d.SetSSHAgent(cfg.SSHAgent)
@@ -1156,7 +1170,7 @@ func (d *Daemon) loadStores(adopted bool) {
 func (d *Daemon) serveHerdrOn(l net.Listener, socketPath string) {
 	d.herdrListener = l
 	d.manager.SetHerdrSocket(HerdrSocketPath(socketPath))
-	if exe, err := d.agentProtoExecutable(); err == nil {
+	if exe, err := d.toolBinary(); err == nil {
 		bin := exe
 		if link, err := herdrcli.InstallLink(HerdrLinkDir(socketPath), exe); err == nil {
 			bin = link

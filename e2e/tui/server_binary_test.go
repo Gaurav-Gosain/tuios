@@ -27,63 +27,40 @@ import (
 // daemon draws the same pane. review-diff on tuios-server sends the changed
 // words with no syntax spans, list-verbs says so, and an attached client still
 // draws the diff highlighted, from its own lexers. The capture, the refusal,
-// the screenshot and the review frame go to TUIOS_E2E_ARTIFACTS.
+// the screenshot and the review frame go to TUIOS_E2E_ARTIFACTS. Started with
+// --tuios, the server gives a pane an SSH_ASKPASS and a HERDR_BIN_PATH that
+// lead to that tuios binary, and daemon-upgrade answers upgrade_refused, since
+// tuios-server cannot hand over its panes. The refusal goes to the artifacts.
 func TestServerBinaryRunsSessions(t *testing.T) {
 	requireReal(t, "runs cmd/tuios-server as a process of its own")
-	bin := filepath.Join(t.TempDir(), "tuios-server")
-	build := goBuild("-tags", "nolipgloss,nochroma", "-o", bin, "./cmd/tuios-server")
-	build.Dir = "../.."
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build cmd/tuios-server: %v\n%s", err, out)
-	}
-
+	bin := buildServer(t)
 	base := t.TempDir()
 	writeConfig(t, base, defaultPaneBackground)
-	server := exec.Command(bin)
-	server.Dir = workDirIn(t, base)
-	server.Env = append(os.Environ(), "SHELL=/bin/sh")
-	for _, key := range xdgKeys {
-		server.Env = append(server.Env, key+"="+xdgDir(base, key))
-	}
-	ownTuiosEnvGuard(t, server.Env)
-	logPath := filepath.Join(base, "server.out")
-	logFile, err := os.Create(logPath)
+	tool, err := filepath.Abs(tuiosBin)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer logFile.Close()
-	server.Stdout, server.Stderr = logFile, logFile
-	if err := server.Start(); err != nil {
-		t.Fatalf("start tuios-server: %v", err)
-	}
-	exited := make(chan error, 1)
-	go func() { exited <- server.Wait() }()
-	t.Cleanup(func() {
-		_ = server.Process.Kill()
-		<-exited
-	})
-	serverLog := func() string {
-		data, _ := os.ReadFile(logPath)
-		return string(data)
-	}
-
-	pid := strconv.Itoa(server.Process.Pid)
+	serverLog, pid := startServer(t, bin, base, os.Getenv("PATH"), "--tuios", tool)
 	runtimeDir := xdgDir(base, "XDG_RUNTIME_DIR")
-	waitUntil(t, "tuios-server writes its pid file", 30*time.Second, func() (bool, string) {
-		select {
-		case err := <-exited:
-			exited <- err
-			t.Fatalf("tuios-server exited before it served: %v\n%s", err, serverLog())
-		default:
-		}
-		found := pidFilesIn(runtimeDir)
-		return strings.Contains(strings.Join(found, " "), "="+pid), strings.Join(found, " ")
-	})
 	killDaemon(t, base)
 
 	pane, served := servePane(t, base, serverLog)
 	if found := pidFilesIn(runtimeDir); !strings.Contains(strings.Join(found, " "), "="+pid) {
 		t.Fatalf("the daemon pid file does not name tuios-server (pid %s): %v", pid, found)
+	}
+
+	helpers := paneHelperEnv(t, base, serverLog)
+	for _, key := range []string{"SSH_ASKPASS", "HERDR_BIN_PATH"} {
+		link := helpers[key]
+		target, err := filepath.EvalSymlinks(link)
+		want, _ := filepath.EvalSymlinks(tool)
+		if link == "" || err != nil || target != want {
+			t.Fatalf("the pane's %s is %q (%v), which must lead to the tuios binary %s\n%s", key, link, err, tool, serverLog())
+		}
+	}
+	upgrade, err := tuiosCLI(t, base, "call", "daemon-upgrade", `{"binary":"`+tool+`"}`)
+	if err == nil || !strings.Contains(upgrade, "upgrade_refused") || !strings.Contains(upgrade, "tuios-server cannot hand over its panes. Restart it.") {
+		t.Fatalf("daemon-upgrade on tuios-server must answer upgrade_refused: %v\n%s", err, upgrade)
 	}
 
 	plain := t.TempDir()
@@ -144,6 +121,9 @@ func TestServerBinaryRunsSessions(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "tuios-server-refusal.txt"), []byte(refusal), 0o644); err != nil {
 			t.Errorf("write the artifact: %v", err)
 		}
+		if err := os.WriteFile(filepath.Join(dir, "tuios-server-upgrade.txt"), []byte(upgrade), 0o644); err != nil {
+			t.Errorf("write the artifact: %v", err)
+		}
 		if err := os.WriteFile(filepath.Join(dir, "tuios-server-pane.txt"), []byte(pane), 0o644); err != nil {
 			t.Errorf("write the artifact: %v", err)
 		}
@@ -151,6 +131,118 @@ func TestServerBinaryRunsSessions(t *testing.T) {
 			t.Errorf("write the artifact: %v", err)
 		}
 	}
+}
+
+// TestServerBinaryWithoutTuios is the negative control of the helper
+// programs: tuios-server started with no --tuios, no tuios beside it and none
+// on PATH warns at start, and its panes get no SSH_ASKPASS and no
+// HERDR_BIN_PATH, since both would name a binary with no tuios CLI. The
+// server log goes to TUIOS_E2E_ARTIFACTS.
+func TestServerBinaryWithoutTuios(t *testing.T) {
+	requireReal(t, "runs cmd/tuios-server as a process of its own")
+	bin := buildServer(t)
+	base := t.TempDir()
+	writeConfig(t, base, defaultPaneBackground)
+	serverLog, _ := startServer(t, bin, base, t.TempDir())
+	killDaemon(t, base)
+	const warning = "tuios-server found no tuios binary beside it or on PATH. The agent bridge, the herdr link, SSH_ASKPASS and program resume are off."
+	waitUntil(t, "tuios-server warns that it has no tuios binary", 10*time.Second, func() (bool, string) {
+		return strings.Contains(serverLog(), warning), serverLog()
+	})
+	if out, err := tuiosCLI(t, base, "new", "-d", "srv"); err != nil {
+		t.Fatalf("new -d srv: %v\n%s\n%s", err, out, serverLog())
+	}
+	helpers := paneHelperEnv(t, base, serverLog)
+	if helpers["SSH_ASKPASS"] != "" || helpers["HERDR_BIN_PATH"] != "" {
+		t.Fatalf("with no tuios binary the pane must get no SSH_ASKPASS and no HERDR_BIN_PATH: %v", helpers)
+	}
+	if dir := os.Getenv("TUIOS_E2E_ARTIFACTS"); dir != "" {
+		if err := os.WriteFile(filepath.Join(dir, "tuios-server-no-tuios.log"), []byte(serverLog()), 0o644); err != nil {
+			t.Errorf("write the artifact: %v", err)
+		}
+	}
+}
+
+func buildServer(t *testing.T) string {
+	t.Helper()
+	bin := filepath.Join(t.TempDir(), "tuios-server")
+	build := goBuild("-tags", "nolipgloss,nochroma", "-o", bin, "./cmd/tuios-server")
+	build.Dir = "../.."
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build cmd/tuios-server: %v\n%s", err, out)
+	}
+	return bin
+}
+
+func startServer(t *testing.T, bin, base, path string, args ...string) (func() string, string) {
+	t.Helper()
+	server := exec.Command(bin, args...)
+	server.Dir = workDirIn(t, base)
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "SSH_ASKPASS") && !strings.HasPrefix(kv, "HERDR_") {
+			server.Env = append(server.Env, kv)
+		}
+	}
+	server.Env = append(server.Env, "SHELL=/bin/sh", "PATH="+path)
+	for _, key := range xdgKeys {
+		server.Env = append(server.Env, key+"="+xdgDir(base, key))
+	}
+	ownTuiosEnvGuard(t, server.Env)
+	logPath := filepath.Join(base, "server.out")
+	logFile, err := os.Create(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = logFile.Close() })
+	server.Stdout, server.Stderr = logFile, logFile
+	if err := server.Start(); err != nil {
+		t.Fatalf("start tuios-server: %v", err)
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- server.Wait() }()
+	t.Cleanup(func() {
+		_ = server.Process.Kill()
+		<-exited
+	})
+	serverLog := func() string {
+		data, _ := os.ReadFile(logPath)
+		return string(data)
+	}
+	pid := strconv.Itoa(server.Process.Pid)
+	runtimeDir := xdgDir(base, "XDG_RUNTIME_DIR")
+	waitUntil(t, "tuios-server writes its pid file", 30*time.Second, func() (bool, string) {
+		select {
+		case err := <-exited:
+			exited <- err
+			t.Fatalf("tuios-server exited before it served: %v\n%s", err, serverLog())
+		default:
+		}
+		found := pidFilesIn(runtimeDir)
+		return strings.Contains(strings.Join(found, " "), "="+pid), strings.Join(found, " ")
+	})
+	return serverLog, pid
+}
+
+func paneHelperEnv(t *testing.T, base string, daemonLog func() string) map[string]string {
+	t.Helper()
+	if out, err := tuiosCLI(t, base, "new-window", "helpers", "-s", "srv", "--no-focus", "--",
+		"/bin/sh", "-c", `echo "ASKPASS=[${SSH_ASKPASS-}]"; echo "HERDRBIN=[${HERDR_BIN_PATH-}]"; echo HELPERS-DONE; while read -r line; do :; done`); err != nil {
+		t.Fatalf("new-window: %v\n%s\n%s", err, out, daemonLog())
+	}
+	var pane string
+	waitUntil(t, "the helper pane prints its environment", 30*time.Second, func() (bool, string) {
+		pane, _ = tuiosCLI(t, base, "capture-pane", "-s", "srv", "-w", "helpers")
+		return strings.Contains(pane, "HELPERS-DONE"), pane
+	})
+	value := func(tag string) string {
+		_, rest, ok := strings.Cut(pane, tag+"=[")
+		if !ok {
+			t.Fatalf("the pane printed no %s line:\n%s", tag, pane)
+		}
+		v, _, _ := strings.Cut(rest, "]")
+		return v
+	}
+	return map[string]string{"SSH_ASKPASS": value("ASKPASS"), "HERDR_BIN_PATH": value("HERDRBIN")}
 }
 
 const defaultPaneBackground = "[appearance]\npane_background = \"bg\"\n"

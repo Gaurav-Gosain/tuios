@@ -25,9 +25,9 @@ func (d *Daemon) paneProtocol(windowID string) string {
 	return ""
 }
 
-func (d *Daemon) agentProtoExecutable() (string, error) {
-	if d.agentProtoExe != nil {
-		return d.agentProtoExe()
+func (d *Daemon) toolBinary() (string, error) {
+	if d.toolBin != nil {
+		return d.toolBin()
 	}
 	return os.Executable()
 }
@@ -51,7 +51,7 @@ func (d *Daemon) protocolArgv(protocol, harness string, agentArgv []string) ([]s
 	if verr := checkProtocol(protocol); verr != nil {
 		return nil, verr
 	}
-	exe, err := d.agentProtoExecutable()
+	exe, err := d.toolBinary()
 	if err != nil {
 		return nil, hintedVerbError(ErrVerbInternal, "could not find the tuios binary to run the protocol pane: "+err.Error(), nil)
 	}

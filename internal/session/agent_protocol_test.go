@@ -16,7 +16,7 @@ func fakeProtoExe(t *testing.T, d *Daemon) string {
 	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	d.agentProtoExe = func() (string, error) { return script, nil }
+	d.toolBin = func() (string, error) { return script, nil }
 	return out
 }
 

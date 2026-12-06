@@ -1589,6 +1589,28 @@ When it names the socket the command uses, or another live daemon (a script in
 a pane that set its own `XDG_RUNTIME_DIR`), the command runs against the daemon
 `XDG_RUNTIME_DIR` names.
 
+### The tuios-server binary
+
+`tuios-server` runs the daemon alone, with no TUI and no command line. It is
+experimental. The `tuios` binary stays the supported way to run a daemon.
+
+The daemon runs some helper programs from the `tuios` binary: the agent
+protocol bridge, the `herdr` link, `SSH_ASKPASS`, program resume and a
+plugin's `TUIOS_BIN`. Give the path of the `tuios` binary with `--tuios`:
+
+```bash
+tuios-server --tuios /usr/local/bin/tuios
+```
+
+Without `--tuios`, the server uses the `tuios` binary in its own folder, then
+the `tuios` binary on `PATH`. When it finds none, it logs a warning and turns
+these helpers off. A pane then gets no `SSH_ASKPASS` and no `herdr` link, and a
+saved program restores as a plain shell.
+
+`tuios-server` cannot hand over its panes in a live upgrade.
+`tuios daemon upgrade` fails with `upgrade_refused`. To change the build, stop
+the server and start it again.
+
 ## Local Network Access on macOS
 
 On macOS 15 and later, a program needs permission to connect to devices on
