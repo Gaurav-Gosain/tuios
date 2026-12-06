@@ -584,6 +584,63 @@ switch and the swap in both directions. It also checks that a swap does not
 swap back. What the Mac app draws
 for the labels was not checked there, since that server has no app.
 
+## Hosts, fans, layouts and a corner view
+
+These actions open tuios work in Rex tabs, splits and floating views. They
+need no tuios client.
+
+`tuios_host_open` opens a session of a host in `tuios hosts`. Rex asks for
+the host and the session. Each workspace of the session gets its own Rex
+tab, with the label `HOST:SESSION`. Each pane of the workspace gets a block
+where the workspace has it. The block runs `tuios pane-view -s HOST:SESSION`
+through the link of this machine's daemon. When the link to the host is not
+up, the action says so and opens nothing.
+
+`tuios_fan` runs `tuios fan` in the folder of the focused block. Rex asks
+for the prompt and the number of agents. Rex then opens one tab, with the
+fan's branch stem as its label, and one block for each agent. Each block has
+the agent's branch as its label. The agent comes from `agent=`, else from
+the `harness` option of `setup`. A Rex action stops after 30 seconds, so a
+fan with a slow worktree setup hook can fail here. Run `tuios fan` in a
+shell for that repository.
+
+`tuios_layout_load` opens a saved tuios layout (`tuios layout save`) in a
+new tab. Each pane of the layout that is not minimized gets a new tuios pane,
+in its folder and with its name, in the place the layout gives it. The new
+panes are in the session `rex`, or the backend session, or `session=`.
+Close a block to end its pane, as with `tuios_split`.
+
+`tuios_pip` shows a tuios pane in a small floating view in a corner of the
+tab. Rex asks for the pane. The view does not take the focus. A second pane
+replaces the view. `off=true` closes the view, and the pane keeps running.
+`corner=` takes `bottom-right` (the default), `bottom-left`, `top-right`
+or `top-left`.
+
+```sh
+rex do tuios_host_open session=build:api
+rex do tuios_fan count=3 prompt="Add a retry with backoff." agent=claude
+rex do tuios_layout_load layout=three-up
+rex do tuios_pip session=work window=agent corner=top-right
+rex do tuios_pip off=true
+```
+
+### Test it on a Mac
+
+1. Run `tuios integration install rex`, then reload the Rex config.
+2. Add a host with `tuios hosts add`, and start a session on it.
+3. In the Rex palette, run tuios: Open a Session on a Host. Pick the host
+   and the session. Check that one tab opens for each workspace, with the
+   label HOST:SESSION, and that each block shows its pane.
+4. Stop the link (for example, turn off the network of the host). Run the
+   action again. Check that it says the link is not up, and opens no tab.
+5. Focus a block in a git repository. Run tuios: Fan Out a Prompt with 3
+   agents. Check that one tab opens with 3 blocks, each with a branch label.
+6. Save a layout in tuios with `tuios layout save two`. Run tuios: Open a
+   Layout in a New Tab. Check the block labels and the folder of each pane.
+7. Run tuios: Watch a Pane in a Corner and pick a pane. Check that a small
+   view opens in the bottom-right corner and the focus stays where it was.
+   Run it again with another pane, and check that one view stays.
+
 ## Agents that wait
 
 When an agent needs you (a question, an approval, a login), the tuios client
