@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -210,4 +211,182 @@ func TestTRPStateSyncShowsTheNewestScreen(t *testing.T) {
 		"seconds_to_final": took.Seconds(),
 		"link":             "25 ms each way, 2 Mbit/s each way, 100 ms queue",
 	}, term.Snapshot())
+}
+
+func cellOnCursorRow(s tuitest.Screen, ch string) (found, underline bool) {
+	_, row, _ := s.Cursor()
+	cols, _ := s.Size()
+	for x := cols - 1; x >= 0; x-- {
+		c := s.Cell(x, row)
+		if c.Content == ch {
+			return true, c.Underline
+		}
+	}
+	return false, false
+}
+
+// TestTRPPredictiveEchoDrawsKeysBeforeTheEcho types over a link with a
+// 300 ms round trip and predictive echo on. Each key must show long before
+// its echo can come back, underlined until it does. A password must never
+// show, and a key the far side does not echo must come off the screen.
+//
+// What it must do, and how each check could pass wrongly:
+//   - A key shows in under 150 ms. The echo cannot come back in under 300 ms,
+//     so only a prediction passes.
+//   - The predicted cell is underlined, and the underline goes once the echo
+//     comes, so a client that drew the key as plain text fails.
+//   - After Enter, predictions wait for one key that came true. read -s
+//     never echoes, so a password that shows at all fails.
+//   - A key the far program reads without an echo shows, then comes off.
+//
+// NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "TRP predictive echo"):
+//   - with --predict off, the test fails at "a typed key did not show before
+//     its echo could".
+//   - with the check of pr.confirmed taken out of draw, the test fails at "a
+//     typed password showed".
+//   - with the wrong-prediction check taken out of settle, the test fails at
+//     "a key the far side did not echo stayed on the screen".
+func TestTRPPredictiveEchoDrawsKeysBeforeTheEcho(t *testing.T) {
+	t.Setenv("SSH_AUTH_SOCK", "")
+	base := t.TempDir()
+	remote := remoteMachine(t)
+	killDaemon(t, base)
+	trpAuthorize(t, remote, trpKey(t, base))
+	if out, err := tuiosCLI(t, remote, "new", "work", "--detach"); err != nil {
+		t.Fatalf("create the far session: %v: %s", err, out)
+	}
+	srv := startTRPServer(t, remote)
+	link := startUDPLink(t, srv.port, 150*time.Millisecond, 0)
+	clientLog := filepath.Join(t.TempDir(), "client.log")
+	term := connectThroughLink(t, base, srv, link, clientLog, "--predict", "always")
+
+	if err := term.SendKeys("clear\r"); err != nil {
+		t.Fatal(err)
+	}
+	pause(t, "the far shell clears the screen over a 300 ms round trip", time.Second)
+	if err := term.SendKeys("e"); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "the far shell never echoed the first key", uiTimeout, func() (bool, string) {
+		found, _ := cellOnCursorRow(term.Screen(), "e")
+		return found, term.Snapshot()
+	})
+	pause(t, "the predictor counts the first key as come true once its echo is drawn", 500*time.Millisecond)
+	col, row, _ := term.Screen().Cursor()
+
+	var lat []time.Duration
+	underlined := 0
+	for i, r := range "cho PREDICTED" {
+		ch := string(r)
+		if ch == " " {
+			if err := term.SendKeys(ch); err != nil {
+				t.Fatal(err)
+			}
+			pause(t, "a space draws a blank cell, so there is nothing to wait on", 200*time.Millisecond)
+			continue
+		}
+		sent := time.Now()
+		if err := term.SendKeys(ch); err != nil {
+			t.Fatal(err)
+		}
+		under := false
+		err := term.WaitFor(func(s tuitest.Screen) bool {
+			c := s.Cell(col+i, row)
+			under = c.Underline
+			return c.Content == ch
+		}, 2*time.Second)
+		if err != nil {
+			t.Fatalf("ASSERTION: the key %q never showed: %v\n%s", ch, err, term.Snapshot())
+		}
+		lat = append(lat, time.Since(sent))
+		if under {
+			underlined++
+		}
+		pause(t, "type at the pace of a person", 60*time.Millisecond)
+	}
+	slices.Sort(lat)
+	p50 := lat[len(lat)/2]
+	if p50 > 150*time.Millisecond {
+		t.Fatalf("ASSERTION: a typed key did not show before its echo could: p50 %v over a 300 ms round trip\n%s", p50, term.Snapshot())
+	}
+	if underlined < len(lat)/2 {
+		t.Fatalf("ASSERTION: predicted keys were not underlined: %d of %d\n%s", underlined, len(lat), term.SnapshotStyled())
+	}
+	waitUntil(t, "the underline stayed after the echo came", uiTimeout, func() (bool, string) {
+		s := term.Screen()
+		_, row, _ := s.Cursor()
+		cols, _ := s.Size()
+		for x := range cols {
+			if c := s.Cell(x, row); c.Underline && strings.TrimSpace(c.Content) != "" {
+				return false, term.SnapshotStyled()
+			}
+		}
+		return true, ""
+	})
+	if err := term.SendKeys("\r"); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "the predicted command did not run", uiTimeout, func() (bool, string) {
+		txt := term.Screen().Text()
+		return strings.Count(txt, "PREDICTED") >= 2, txt
+	})
+
+	if err := term.SendKeys("read -s -p PW: pw; echo; echo GOT-$(expr length \"$pw\")\r"); err != nil {
+		t.Fatal(err)
+	}
+	prompt := regexp.MustCompile(`(?m)^[^A-Za-z0-9]*PW:`)
+	waitUntil(t, "the password prompt never showed", uiTimeout, func() (bool, string) {
+		txt := term.Screen().Text()
+		return prompt.MatchString(txt), txt
+	})
+	for _, r := range "hunter2" {
+		if err := term.SendKeys(string(r)); err != nil {
+			t.Fatal(err)
+		}
+		stayTrue(t, "a typed password showed on the screen", 120*time.Millisecond, func() (bool, string) {
+			txt := term.Screen().Text()
+			return !strings.Contains(txt, "PW:h") && !strings.Contains(txt, "hunt"), txt
+		})
+	}
+	if err := term.SendKeys("\r"); err != nil {
+		t.Fatal(err)
+	}
+	if err := term.WaitForText("GOT-7", uiTimeout); err != nil {
+		t.Fatalf("ASSERTION: the password never reached the far shell: %v\n%s", err, term.Snapshot())
+	}
+
+	if err := term.SendKeys("clear; stty raw -echo; dd bs=1 count=1 2>/dev/null; dd bs=1 count=1 of=/dev/null 2>/dev/null; stty sane; echo; echo ROLLBACK-DONE\r"); err != nil {
+		t.Fatal(err)
+	}
+	pause(t, "dd must read the tty in raw mode before Q is typed", 1500*time.Millisecond)
+	if err := term.SendKeys("Q"); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "the far program never echoed Q", uiTimeout, func() (bool, string) {
+		found, _ := cellOnCursorRow(term.Screen(), "Q")
+		return found, term.Snapshot()
+	})
+	pause(t, "Z must go to the second dd, which reads with no echo", 200*time.Millisecond)
+	if err := term.SendKeys("Z"); err != nil {
+		t.Fatal(err)
+	}
+	shown := term.WaitFor(func(s tuitest.Screen) bool { return strings.Contains(s.Text(), "QZ") }, 2*time.Second) == nil
+	if err := term.WaitForText("ROLLBACK-DONE", uiTimeout); err != nil {
+		t.Fatalf("the far program never ended: %v\n%s", err, term.Snapshot())
+	}
+	waitUntil(t, "a key the far side did not echo stayed on the screen", uiTimeout, func() (bool, string) {
+		return !strings.Contains(term.Screen().Text(), "QZ"), term.SnapshotStyled()
+	})
+	alive(t, term, "after predictive echo over TRP")
+	ms := make([]float64, len(lat))
+	for i, d := range lat {
+		ms[i] = float64(d.Microseconds()) / 1000
+	}
+	trpStateArtifact(t, "trp-predict", map[string]any{
+		"link":                   "150 ms each way",
+		"key_to_screen_ms":       ms,
+		"p50_ms":                 float64(p50.Microseconds()) / 1000,
+		"underlined":             underlined,
+		"unechoed_key_was_shown": shown,
+	}, term.SnapshotStyled())
 }

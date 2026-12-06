@@ -21839,3 +21839,21 @@ The fourth control is not caught because it is not the only way in. A client tha
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPStateSync' .
 ```
+
+## TRP predictive echo
+
+`TestTRPPredictiveEchoDrawsKeysBeforeTheEcho` (`trp_state_test.go`) connects `tuios connect --predict always` through a link of 150 ms each way. Typed keys must show before half the round trip, underlined, and the underline must clear when the echo comes. A password typed at `read -s` must never show. A key that the far program reads with no echo must come off the screen.
+
+Run on 2026-12-06 on Linux (amd64), real backend, on this branch with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| No prediction | `ParsePredict(o.predict)` in `cmd/tuios/trp_commands.go` given "off" | "a typed key did not show before its echo could: p50 304.8ms" | **caught** |
+| Predictions drawn before one came true | the `pr.confirmed` check cut from `draw` in `internal/trpclient/predict.go` | "a typed password showed on the screen" | **caught** |
+| A wrong prediction stays | `wrong = true` in `settle` made a no-op | "a key the far side did not echo stayed on the screen" | **caught** |
+
+The second control first passed. The test waited for "PW:", and the unconfirmed prediction of the typed command line held "PW:" too. The test now waits for a line that starts with "PW:".
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPPredictiveEcho' .
+```
