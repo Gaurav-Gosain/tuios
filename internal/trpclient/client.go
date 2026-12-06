@@ -43,6 +43,10 @@ type Options struct {
 	Build string
 	// Logf, when set, gets one line for each lost and each new connection.
 	Logf func(format string, args ...any)
+	// StateSync asks the server for screen state: a pane that falls behind
+	// shows its newest screen instead of every byte of its output.
+	// Experimental and off by default.
+	StateSync bool
 }
 
 // ErrClosed reports a call on a closed Client.
@@ -66,6 +70,7 @@ type Client struct {
 
 	mu    sync.Mutex
 	conn  transport.Conn
+	caps  uint64
 	ctl   *session.Control
 	up    chan struct{}
 	token []byte
@@ -175,7 +180,11 @@ func (c *Client) connect(ctx context.Context) error {
 	c.mu.Lock()
 	token := c.token
 	c.mu.Unlock()
-	cs, err := session.Handshake(ctx, conn, &session.ClientConfig{Signers: c.signers, ResumeToken: token, Panes: c.panes(), Build: c.opts.Build})
+	var caps uint64
+	if c.opts.StateSync {
+		caps |= session.CapStateSync
+	}
+	cs, err := session.Handshake(ctx, conn, &session.ClientConfig{Signers: c.signers, ResumeToken: token, Panes: c.panes(), Build: c.opts.Build, Caps: caps})
 	if err != nil {
 		_ = conn.CloseWithError(session.CodeOK, "")
 		if errors.Is(err, session.ErrRefused) {
@@ -186,7 +195,7 @@ func (c *Client) connect(ctx context.Context) error {
 	ctl := session.ClientControl(cs, c.interval)
 	c.mu.Lock()
 	lostSession := token != nil && !cs.Resumed
-	c.conn, c.ctl, c.token, c.sid = conn, ctl, cs.ResumeToken, cs.ID
+	c.conn, c.ctl, c.token, c.sid, c.caps = conn, ctl, cs.ResumeToken, cs.ID, cs.Caps
 	close(c.up)
 	c.mu.Unlock()
 	how := "new session"
@@ -196,6 +205,9 @@ func (c *Client) connect(ctx context.Context) error {
 	c.opts.Logf("trp: connected to %s over %s, %s", c.opts.Addr, conn.Kind(), how)
 	go c.readControl(ctl)
 	go c.acceptStreams(conn)
+	if cs.Caps&session.CapStateSync != 0 {
+		go c.readDatagrams(conn)
+	}
 	c.pmu.Lock()
 	bridges := make([]*bridge, 0, len(c.bridges))
 	for _, b := range c.bridges {
@@ -210,6 +222,12 @@ func (c *Client) connect(ctx context.Context) error {
 		b.connected(conn)
 	}
 	return nil
+}
+
+func (c *Client) stateSyncOn() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.caps&session.CapStateSync != 0
 }
 
 func (c *Client) supervise() {
@@ -360,6 +378,8 @@ func (c *Client) acceptStreams(conn transport.Conn) {
 				continue
 			}
 			go owner.readPane(st)
+		case frame.FamilyPaneState:
+			go c.readStates(st)
 		case frame.FamilyEvents, frame.FamilyTransfer:
 			c.pmu.Lock()
 			ch := c.incoming[open.Transfer]

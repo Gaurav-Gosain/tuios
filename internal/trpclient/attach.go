@@ -13,6 +13,7 @@ import (
 
 	"tuios.dev/trp/frame"
 	"tuios.dev/trp/session"
+	"tuios.dev/trp/state"
 	"tuios.dev/trp/transport"
 
 	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
@@ -59,6 +60,14 @@ type paneState struct {
 	buf       []byte
 	gen       uint64
 	jumps     []jump
+	paint     []byte
+
+	states   map[uint64]*state.Screen
+	shown    *state.Screen
+	shownSeq uint64
+	ackSeq   uint64
+	ackAt    time.Time
+	ackTimer *time.Timer
 }
 
 type inputLane struct {
@@ -76,16 +85,18 @@ type bridge struct {
 	out    *trplink.Outbox
 	in     trplink.Inbox
 
-	mu       sync.Mutex
-	cond     *sync.Cond
-	queue    []trplink.Message
-	panes    map[string]*paneState
-	inputs   map[string]*inputLane
-	conn     transport.Conn
-	attachSt transport.Stream
-	ended    bool
-	err      error
-	gaps     int
+	mu        sync.Mutex
+	cond      *sync.Cond
+	queue     []trplink.Message
+	panes     map[string]*paneState
+	inputs    map[string]*inputLane
+	conn      transport.Conn
+	attachSt  transport.Stream
+	ended     bool
+	err       error
+	gaps      int
+	stateSync bool
+	states    int
 }
 
 func (b *bridge) paneSeqs() []session.PaneSeq {
@@ -114,6 +125,7 @@ func (b *bridge) connected(conn transport.Conn) {
 		return
 	}
 	b.conn = conn
+	b.stateSync = b.c.stateSyncOn()
 	lanes := maps.Clone(b.inputs)
 	b.mu.Unlock()
 	go b.runAttach(conn)
@@ -166,6 +178,12 @@ func (b *bridge) readPane(st transport.Stream) {
 	gen := p.gen
 	var skip uint64
 	switch {
+	case po.Replay != nil:
+		p.buf, p.jumps = nil, nil
+		p.paint = append(p.paint, po.Replay...)
+		p.recv, p.delivered = po.Seq, po.Seq
+		p.shown, p.shownSeq, p.states = nil, 0, nil
+		b.cond.Broadcast()
 	case po.Seq > p.recv:
 		p.jumps = append(p.jumps, jump{at: p.recv, to: po.Seq})
 		b.gaps++
@@ -192,6 +210,7 @@ func (b *bridge) readPane(st transport.Stream) {
 			}
 			p.buf = append(p.buf, data...)
 			p.recv += uint64(len(data))
+			b.noteOutputLocked(po.Pane, p)
 			b.cond.Broadcast()
 			for len(p.buf) > maxPaneBuf && p.gen == gen && !b.ended {
 				b.cond.Wait()
@@ -222,7 +241,7 @@ func (b *bridge) pump() {
 			if m.Pane == "" || b.pane(m.Pane).delivered >= m.PaneSeq {
 				b.queue = b.queue[1:]
 				b.mu.Unlock()
-				_, err := b.remote.Write(m.Data)
+				err := b.writeMessage(m.Pane, m.Data)
 				b.mu.Lock()
 				if err != nil {
 					b.endLocked(err)
@@ -234,6 +253,19 @@ func (b *bridge) pump() {
 		}
 		wrote := false
 		for name, p := range b.panes {
+			if len(p.paint) > 0 {
+				data := p.paint
+				p.paint = nil
+				b.mu.Unlock()
+				err := b.writePane(name, data)
+				b.mu.Lock()
+				if err != nil {
+					b.endLocked(err)
+					return
+				}
+				wrote = true
+				break
+			}
 			for len(p.jumps) > 0 && p.delivered >= p.jumps[0].at {
 				p.delivered = p.jumps[0].to
 				p.jumps = p.jumps[1:]
@@ -258,7 +290,7 @@ func (b *bridge) pump() {
 			p.delivered += n
 			b.cond.Broadcast()
 			b.mu.Unlock()
-			err := tuiosession.WritePTYOutput(b.remote, name, data)
+			err := b.writePane(name, data)
 			b.mu.Lock()
 			if err != nil {
 				b.endLocked(err)
