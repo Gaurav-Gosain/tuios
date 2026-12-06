@@ -10,8 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"sync"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/agent"
@@ -24,6 +24,14 @@ type Principal struct {
 	Fingerprint string
 	// Comment is the comment of the matching authorized_keys line.
 	Comment string
+	// Command is the command= option of the matching line, or "" when the
+	// line has none. A server gives such a key no more than that command
+	// gives it over SSH. AuthorizedKeys.Command decides which commands a
+	// server can serve.
+	Command string
+	// NoPTY is true when the line has no-pty, or restrict with no pty after
+	// it. The server then gives the key no terminal.
+	NoPTY bool
 }
 
 // Authorizer decides whether a proven key may use the server.
@@ -34,16 +42,23 @@ type Authorizer interface {
 // ErrNotAuthorized reports a key the server does not accept.
 var ErrNotAuthorized = errors.New("trp: this key is not in authorized_keys")
 
-var allowedKeyOptions = map[string]bool{
-	"no-agent-forwarding": true,
-	"no-x11-forwarding":   true,
-	"no-user-rc":          true,
-}
-
 // AuthorizedKeys is an Authorizer backed by an OpenSSH authorized_keys file.
 // It reads the file again when its size or time changes.
+//
+// It applies the options of a line as sshd does, or refuses the line. from=
+// and expiry-time= are checked on each Authorize. restrict and no-pty set
+// Principal.NoPTY. The options that only turn off forwarding are accepted,
+// because TRP forwards nothing. A line with command= authorizes its key only
+// when Command accepts the command. Any other option refuses the line, with a
+// KeyOptionError that names it.
 type AuthorizedKeys struct {
 	Path string
+	// Command, when set, decides whether the server can serve a line with
+	// command=. It returns nil to accept the command, else a reason for the
+	// person. When Command is nil, every line with command= is refused.
+	Command func(command string) error
+
+	now func() time.Time
 
 	mu    sync.Mutex
 	stamp string
@@ -53,6 +68,7 @@ type AuthorizedKeys struct {
 type authorizedKey struct {
 	blob    []byte
 	comment string
+	limits  keyLimits
 }
 
 const maxAuthorizedKeys = 1 << 20
@@ -73,16 +89,7 @@ func parseAuthorizedKeys(data []byte) []authorizedKey {
 		if _, isCert := pub.(*ssh.Certificate); isCert {
 			continue
 		}
-		ok := true
-		for _, o := range opts {
-			if !allowedKeyOptions[strings.ToLower(o)] {
-				ok = false
-				break
-			}
-		}
-		if ok {
-			out = append(out, authorizedKey{blob: pub.Marshal(), comment: comment})
-		}
+		out = append(out, authorizedKey{blob: pub.Marshal(), comment: comment, limits: parseKeyOptions(opts)})
 	}
 	return out
 }
@@ -109,17 +116,43 @@ func (a *AuthorizedKeys) load() ([]authorizedKey, error) {
 	return a.keys, nil
 }
 
-// Authorize accepts key when a usable line of the file holds it.
-func (a *AuthorizedKeys) Authorize(key ssh.PublicKey, _ net.Addr) (Principal, error) {
+// Authorize accepts key when a line of the file holds it and the options of
+// that line let it in from remote. Like sshd, it takes the first such line.
+// When lines hold the key but none lets it in, the error is a
+// KeyOptionError for the first of them.
+func (a *AuthorizedKeys) Authorize(key ssh.PublicKey, remote net.Addr) (Principal, error) {
 	keys, err := a.load()
 	if err != nil {
 		return Principal{}, ErrNotAuthorized
 	}
+	now := time.Now()
+	if a.now != nil {
+		now = a.now()
+	}
 	blob := key.Marshal()
+	var first *KeyOptionError
 	for _, k := range keys {
-		if subtle.ConstantTimeCompare(k.blob, blob) == 1 {
-			return Principal{Key: key, Fingerprint: ssh.FingerprintSHA256(key), Comment: k.comment}, nil
+		if subtle.ConstantTimeCompare(k.blob, blob) != 1 {
+			continue
 		}
+		why := k.limits.check(remote, now)
+		if why == nil && k.limits.command != "" {
+			if a.Command == nil {
+				why = &KeyOptionError{Option: "command", Reason: noCommandHook}
+			} else if err := a.Command(k.limits.command); err != nil {
+				why = &KeyOptionError{Option: "command", Reason: err.Error()}
+			}
+		}
+		if why != nil {
+			if first == nil {
+				first = why
+			}
+			continue
+		}
+		return Principal{Key: key, Fingerprint: ssh.FingerprintSHA256(key), Comment: k.comment, Command: k.limits.command, NoPTY: k.limits.noPTY}, nil
+	}
+	if first != nil {
+		return Principal{}, first
 	}
 	return Principal{}, ErrNotAuthorized
 }

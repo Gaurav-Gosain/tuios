@@ -50,6 +50,21 @@ var (
 	ErrRefused = errors.New("trp: the server accepted none of the keys")
 )
 
+// RefusedError is ErrRefused with the reason the server gave for a key it
+// knows but refused, such as an authorized_keys option it cannot apply. It
+// matches ErrRefused with errors.Is.
+type RefusedError struct {
+	// Message is the AuthResult message of the server, as it sent it.
+	Message string
+}
+
+func (e *RefusedError) Error() string {
+	return ErrRefused.Error() + ": " + e.Message
+}
+
+// Is makes errors.Is(err, ErrRefused) true.
+func (e *RefusedError) Is(target error) bool { return target == ErrRefused }
+
 const errNotEarly = "this verb is not allowed before authentication"
 
 // EarlyFunc answers a verb that came before the client proved its key. The
@@ -333,8 +348,12 @@ func Handshake(ctx context.Context, c transport.Conn, cfg *ClientConfig) (*Clien
 	}
 	sess := &ClientSession{Conn: c, Control: st, Reader: r, Writer: w}
 	next := 0
+	var refusal string
 	sendNext := func() error {
 		if next >= len(cfg.Signers) || next >= maxAuthTries {
+			if refusal != "" {
+				return &RefusedError{Message: refusal}
+			}
 			return ErrRefused
 		}
 		sig, err := signWatched(ctx, c, cfg.Signers[next], msg)
@@ -361,6 +380,10 @@ func Handshake(ctx context.Context, c transport.Conn, cfg *ClientConfig) (*Clien
 			}
 			sess.EarlyResults = append(sess.EarlyResults, v)
 		case frame.TypeAuthResult:
+			var res AuthResult
+			if res.Decode(f.Body) == nil && res.Message != "" && res.Message != ErrNotAuthorized.Error() {
+				refusal = res.Message
+			}
 			if err := sendNext(); err != nil {
 				return nil, err
 			}
