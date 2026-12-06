@@ -111,6 +111,24 @@ The first focus check once passed with the focus mirror removed, because
 tuios already had the focus on the target pane. The test now moves each
 side away from the pane that has the focus.
 
+## Rex bridge theme
+
+`TestRexBridgeTheme` (`rex_bridge_theme_test.go`) runs a real Rex server and
+a fake Rex app that answers `client.perform`. With the bridge off, the block
+keeps Rex's colours and the app gets no import. With it on, it checks palette
+colour 1 of the block and the imports the app gets: dracula, no second import
+after the bridge connects again, nord after a theme change, and a refused
+gruvbox_dark that is imported on the next connection.
+
+Run on 2026-12-06 on Linux, against a real Rex server (revision 27):
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `paint` does not call `set_theme` | `TestRexBridgeTheme` | `the block has dracula's red once the bridge is on` | caught |
+| `importTheme` does not read the last imported theme | `TestRexBridgeTheme` | `no second import of the same theme after the bridge connects again` | caught |
+| A refused import is kept as imported | `TestRexBridgeTheme` | `the app imports tuios-gruvbox_dark on the next connection` | caught |
+| `[rex] bridge = false` | `TestRexBridgeTheme`, first step | the block keeps Rex's colours | checked in every run |
+
 ## Rex backend blocks keep their panes
 
 With `setup{ backend = true }`, a Rex split is a tuios pane that Rex shows

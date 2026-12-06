@@ -504,6 +504,24 @@ Settings > Themes > Import Theme.
 The colours of a block stay until Rex restarts the block. Run `tuios_theme`
 again after a new block opens or after you change the tuios theme.
 
+With the bridge on (`[rex] bridge = true`), you do not need to run it. The
+bridge reads the theme from config.toml:
+
+- It sets the colours of each block that shows a tuios pane, also of a
+  block that opens later.
+- It asks each Rex app to import the theme, once for each theme. A bridge
+  that connects again does not import the same theme again.
+- An app with Remote Control off refuses the import. The daemon log then
+  says so, and the bridge asks again when it connects the next time.
+- When you change the theme in config.toml, the bridge does all of this
+  again for the new theme.
+
+Rex applies block colours at once only to a block that no app owns. A block
+that an app shows follows the colours of that app, so the import is what
+changes it.
+
+The bridge shows in Rex's client list as `tuios bridge`.
+
 `tuios theme export --format ghostty` prints the same file, for Rex or for
 Ghostty:
 
@@ -692,6 +710,10 @@ When the Rex server stops, the bridge tries again, first after 1 second and
 then after up to 30 seconds. When the server starts again, the bridge
 connects and reads the blocks again. A live upgrade of the daemon
 (`tuios daemon upgrade`) keeps the bridge too.
+
+The bridge reads the Rex API revision when it connects, and the daemon log
+shows it. Some parts of the bridge need revision 26 or newer. With an older
+Rex server, they stay off and the rest of the bridge works as before.
 
 Checked in a real Rex server (`e2e/tui/rex_bridge_test.go`): with the
 bridge off, a focus move on one side and an agent question change nothing

@@ -45,6 +45,9 @@ type Control struct {
 	err     error
 	events  chan Event
 	lost    atomic.Bool
+	revOnce sync.Once
+	rev     int
+	missing sync.Map
 }
 
 // Event is one server event. A session event carries its session's id, and
@@ -81,9 +84,9 @@ type envelope struct {
 	} `json:"error,omitempty"`
 }
 
-func hello(revision int) string {
+func hello(revision int, name string) string {
 	return `{"type":"hello","api_revision":` + strconv.Itoa(revision) + `,"api_min_revision":19,"client":{"kind":"app","platform":"` +
-		runtime.GOOS + `","name":"tuios","label":"tuios"}}`
+		runtime.GOOS + `","name":` + strconv.Quote(name) + `,"label":` + strconv.Quote(name) + `}}`
 }
 
 const (
@@ -92,21 +95,27 @@ const (
 )
 
 // Dial opens the control connection and says hello.
-func Dial(ep Endpoint) (*Control, error) { return dial(ep, 0, attachRevision) }
+func Dial(ep Endpoint) (*Control, error) { return dial(ep, 0, attachRevision, "tuios") }
 
 // DialEvents is Dial with the server's events kept, up to queue of them
 // waiting at once. An event that finds the queue full is dropped, and Lost
 // then reports true, so the reader reads the state again.
 func DialEvents(ep Endpoint, queue int) (*Control, error) {
-	return dial(ep, max(queue, 1), eventsRevision)
+	return dial(ep, max(queue, 1), eventsRevision, "tuios")
 }
 
-func dial(ep Endpoint, queue, revision int) (*Control, error) {
+// DialEventsNamed is DialEvents with the client name and label that Rex
+// shows for the connection, such as "tuios bridge".
+func DialEventsNamed(ep Endpoint, name string, queue int) (*Control, error) {
+	return dial(ep, max(queue, 1), eventsRevision, name)
+}
+
+func dial(ep Endpoint, queue, revision int, name string) (*Control, error) {
 	ws, err := dialWS(ep, "/api/control", controlProtocol)
 	if err != nil {
 		return nil, err
 	}
-	if err := ws.write(opText, []byte(hello(revision))); err != nil {
+	if err := ws.write(opText, []byte(hello(revision, name))); err != nil {
 		_ = ws.close()
 		return nil, err
 	}
@@ -159,7 +168,7 @@ func (c *Control) readLoop() {
 			if ch != nil {
 				r := reply{payload: env.Payload}
 				if env.Error != nil {
-					r.err = errfmt.Errorf("%s: %s", env.Error.Code, env.Error.Message)
+					r.err = &CallError{Code: env.Error.Code, Message: env.Error.Message}
 				}
 				ch <- r
 			}
@@ -236,6 +245,9 @@ func (c *Control) CallWithin(method string, payload any, wait time.Duration) ([]
 	select {
 	case r := <-ch:
 		if r.err != nil {
+			if ErrorCode(r.err) == "method_not_found" {
+				c.missing.Store(method, true)
+			}
 			return nil, errfmt.Errorf("%s: %w", method, r.err)
 		}
 		return r.payload, nil

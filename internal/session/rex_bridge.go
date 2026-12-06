@@ -12,6 +12,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/rexclient"
+	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
 const (
@@ -29,6 +30,7 @@ type rexBridgeHolder struct {
 	cur    atomic.Pointer[rexBridge]
 	on     bool
 	target string
+	theme  string
 }
 
 type rexBridge struct {
@@ -144,16 +146,20 @@ func (b *rexBridge) connect() error {
 	if err != nil {
 		return err
 	}
-	ctl, err := rexclient.DialEvents(ep, rexEventsCap)
+	ctl, err := rexclient.DialEventsNamed(ep, "tuios bridge", rexEventsCap)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = ctl.Close() }()
-	l := &rexLink{b: b, ctl: ctl, views: map[string]*rexclient.View{}, labels: map[string]*rexLabel{}, zoomed: map[rexPaneKey]bool{}, origs: loadRexLabels()}
+	l := &rexLink{b: b, ctl: ctl, views: map[string]*rexclient.View{}, labels: map[string]*rexLabel{}, zoomed: map[rexPaneKey]bool{}, origs: loadRexLabels(), painted: map[string]string{}}
 	if err := l.load(); err != nil {
 		return err
 	}
-	log.Printf("[REX] The bridge is connected to %s.", ep)
+	if rev := ctl.Revision(); rev < rexclient.TestedRevision {
+		log.Printf("[REX] The bridge is connected to %s. Its Rex API revision is %d, older than %d, so float and minimize stay off.", ep, rev, rexclient.TestedRevision)
+	} else {
+		log.Printf("[REX] The bridge is connected to %s, Rex API revision %d.", ep, rev)
+	}
 	return l.serve()
 }
 
@@ -168,16 +174,20 @@ type rexLabel struct {
 }
 
 type rexLink struct {
-	origs  map[string]string
-	b      *rexBridge
-	ctl    *rexclient.Control
-	views  map[string]*rexclient.View
-	shown  map[string]rexPaneKey
-	labels map[string]*rexLabel
-	zoomed map[rexPaneKey]bool
-	timer  *time.Timer
-	timerC <-chan time.Time
-	cs     *connState
+	origs    map[string]string
+	b        *rexBridge
+	ctl      *rexclient.Control
+	views    map[string]*rexclient.View
+	shown    map[string]rexPaneKey
+	labels   map[string]*rexLabel
+	zoomed   map[rexPaneKey]bool
+	painted  map[string]string
+	colors   theme.TerminalColors
+	colorsID string
+	tried    string
+	timer    *time.Timer
+	timerC   <-chan time.Time
+	cs       *connState
 }
 
 func (l *rexLink) load() error {
@@ -277,6 +287,7 @@ func (l *rexLink) refresh() {
 	for block := range l.shown {
 		l.relabel(block)
 	}
+	l.paint()
 }
 
 func (l *rexLink) paneShown(key rexPaneKey) bool {
@@ -384,6 +395,7 @@ func (l *rexLink) rexEvent(ev rexclient.Event) {
 				}
 			}
 		}
+		l.paint()
 	case "session_created":
 		var p struct {
 			Session rexclient.SessionRef `json:"session"`
@@ -400,6 +412,7 @@ func (l *rexLink) rexEvent(ev rexclient.Event) {
 		}
 		if jsonx.Unmarshal(ev.Payload, &p) == nil {
 			delete(l.labels, p.BlockID)
+			delete(l.painted, p.BlockID)
 			l.forgetOrig(p.BlockID)
 		}
 	case "session_destroyed":
