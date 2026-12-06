@@ -538,6 +538,7 @@ func (a *App) generalPage(c *ui.Context, pal *palette) {
 			segmented(c, "resume", &s.ResumeAgents, []string{"ask", "auto", "off"},
 				[]string{locales.SetResumeAsk(), locales.SetResumeAuto(), locales.SetResumeOff()})
 		})
+		a.keepAwakeRow(c, pal)
 		settingRow(c, pal, locales.SetSessionHistory(), locales.SetSessionHistoryDetail(), func() {
 			toggle(c.Key("session-history"), &s.SessionHistory, pal)
 		})

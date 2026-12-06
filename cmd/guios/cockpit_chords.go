@@ -30,6 +30,9 @@ const (
 	chAddCard
 	chJudge
 	chKeep
+	chGroup
+	chMark
+	chMarkAll
 )
 
 type chord struct {
@@ -58,6 +61,9 @@ var ckChords = []chord{
 	{chAddCard, ui.Cmd, ui.KeyEnter, false},
 	{chJudge, ui.Cmd | ui.Alt, ui.KeyJ, false},
 	{chKeep, ui.Cmd | ui.Alt, ui.KeyK, false},
+	{chGroup, ui.Cmd | ui.Alt, ui.KeyG, true},
+	{chMark, ui.Cmd | ui.Alt, ui.KeyM, true},
+	{chMarkAll, ui.Cmd | ui.Alt, ui.KeyA, true},
 }
 
 func chordOf(id chordID) chord {
@@ -142,7 +148,13 @@ func chordWords(id chordID) string {
 	case chMail:
 		return locales.CockpitMailForYou()
 	case chFilter:
-		return locales.KeysNeedsOnly()
+		return locales.KeysFilter()
+	case chGroup:
+		return locales.KeysGroup()
+	case chMark:
+		return locales.KeysMark()
+	case chMarkAll:
+		return locales.KeysMarkAll()
 	case chTabPrev:
 		return locales.KeysTabPrev()
 	case chTabNext:
