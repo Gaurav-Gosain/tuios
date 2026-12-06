@@ -269,7 +269,9 @@ func TestRunAnythingExecsLocalPane(t *testing.T) {
 // and exits with status 3. With the option the pane stays, with the output
 // and the daemon's exit line under it. Without it the pane closes: that is
 // the positive half, which proves the probe did exit, so a pane that stays
-// is the option's doing and not a program still running.
+// is the option's doing and not a program still running. The probe exits at
+// once, so the frame with its pane can come and go between two polls: the
+// close notice "Window closed (1 remaining)" also proves the pane opened.
 func TestRunAnythingExecsDaemonPane(t *testing.T) {
 	runs := []struct {
 		name     string
@@ -322,7 +324,9 @@ func TestRunAnythingExecsDaemonPane(t *testing.T) {
 				t.Fatalf("run the probe: %v", err)
 			}
 			if !r.keepOpen {
-				if err := term.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) == 2 }, shellTimeout); err != nil {
+				if err := term.WaitFor(func(s tuitest.Screen) bool {
+					return countWindows(s) == 2 || strings.Contains(s.Text(), "Window closed (1 remaining)")
+				}, shellTimeout); err != nil {
 					t.Fatalf("the probe's pane never opened: %v\n%s", err, term.Snapshot())
 				}
 				if err := term.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) == 1 }, shellTimeout); err != nil {
