@@ -140,4 +140,4 @@ tuios sets these for the process of a plugin.
 | `TUIOS_PLUGIN_STATE_DIR` | The folder of a plugin's state. |
 | `TUIOS_PLUGIN_TOKEN` | The token that proves to the daemon which plugin a request comes from. |
 
-tuios also reads 12 variables that only its test suites set, and 22 that one tuios process passes to the next. They are in the table and not on this page.
+tuios also reads 12 variables that only its test suites set, and 17 that one tuios process passes to the next. They are in the table and not on this page.
