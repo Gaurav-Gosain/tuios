@@ -15631,3 +15631,43 @@ func CockpitBaseAction() string { return In(i18n.Locale()).CockpitBaseAction() }
 func (msgs Messages) CockpitBaseAction() string {
 	return Catalog.Format(msgs.locale, "cockpitBaseAction", nil)
 }
+
+// KeysPresetsLabel says "Keys"
+// in the language the app shows.
+func KeysPresetsLabel() string { return In(i18n.Locale()).KeysPresetsLabel() }
+
+// KeysPresetsLabel says "Keys"
+// in the language of msgs.
+func (msgs Messages) KeysPresetsLabel() string {
+	return Catalog.Format(msgs.locale, "keysPresetsLabel", nil)
+}
+
+// KeysPresetInUse says "In use · {summary}"
+// in the language the app shows.
+func KeysPresetInUse(summary string) string { return In(i18n.Locale()).KeysPresetInUse(summary) }
+
+// KeysPresetInUse says "In use · {summary}"
+// in the language of msgs.
+func (msgs Messages) KeysPresetInUse(summary string) string {
+	return Catalog.Format(msgs.locale, "keysPresetInUse", map[string]any{"summary": summary})
+}
+
+// KeysPresetFailed says "The keys did not change: {error}"
+// in the language the app shows.
+func KeysPresetFailed(error string) string { return In(i18n.Locale()).KeysPresetFailed(error) }
+
+// KeysPresetFailed says "The keys did not change: {error}"
+// in the language of msgs.
+func (msgs Messages) KeysPresetFailed(error string) string {
+	return Catalog.Format(msgs.locale, "keysPresetFailed", map[string]any{"error": error})
+}
+
+// KeysPresetApplied says "The {name} keys are in use."
+// in the language the app shows.
+func KeysPresetApplied(name string) string { return In(i18n.Locale()).KeysPresetApplied(name) }
+
+// KeysPresetApplied says "The {name} keys are in use."
+// in the language of msgs.
+func (msgs Messages) KeysPresetApplied(name string) string {
+	return Catalog.Format(msgs.locale, "keysPresetApplied", map[string]any{"name": name})
+}

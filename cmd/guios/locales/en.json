@@ -2578,5 +2578,9 @@
   "cockpitShipPRAction": "Open pull request",
   "sidebarAgentContext": "Context the agent has used",
   "sidebarAgentCost": "Cost of this conversation",
-  "cockpitBaseAction": "Compare"
+  "cockpitBaseAction": "Compare",
+  "keysPresetsLabel": "Keys",
+  "keysPresetInUse": "In use · {summary}",
+  "keysPresetFailed": "The keys did not change: {error}",
+  "keysPresetApplied": "The {name} keys are in use."
 }

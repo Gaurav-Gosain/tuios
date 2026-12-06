@@ -86,6 +86,10 @@ func (a *App) runIDAction(action string) bool {
 		a.screenshot()
 	case "kill_session_quit":
 		a.endAndQuit()
+	case "open_keybind_presets":
+		a.choosePreset()
+	case "look_picker":
+		a.openLookPicker()
 	case "toggle_logs", "debug_prefix_logs", "toggle_cache_stats", "debug_prefix_cache":
 		a.dbg = debugCard{on: !a.dbg.on}
 	case "toggle_tape_manager", "tape_prefix_review":
