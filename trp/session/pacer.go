@@ -27,19 +27,39 @@ import (
 // back, or near the best goodput the path carried with no queue (the peak).
 // Otherwise the queue must last pacerQueueRun rounds. A lasting queue far
 // below the peak means the path got slower, and the peak drops to it.
+//
+// A busy CPU looks like a slow path. A round in which the scheduler held the
+// sender back measures low goodput, and the late reading of acks inflates its
+// RTT. A knee from such a round holds the lane far below the link. So the
+// pacer checks each round against its own timing:
+//   - The pacer limited a round only when the sender used at least pacerUsed
+//     of the bytes the rate allowed. A round the sender could not fill never
+//     raises the peak. A cut after startup from such a round starts from the
+//     rate, not from that round's goodput. A cut in startup never starts
+//     below half the peak, as in slow start.
+//   - A round gives a queue verdict only on RTT samples that changed since the
+//     last read, so a stale sample from before a stall does not count again.
+//     A queue needs pacerQueueSamples fresh samples. Wait wakes at least every
+//     pacerSampleEvery to read them, so a slow lane still gets enough.
+//   - A cut sets the knee and lowers the peak only from a round the pacer
+//     limited and whose timers all fired within the queue target. A late
+//     timer shows scheduler delay, and the acks of that round saw it too.
 const (
-	PacerShare      = 0.7
-	PacerGrow       = 1.08
-	pacerStartRate  = 256 << 10
-	pacerMinRate    = 64 << 10
-	pacerMaxRate    = 1 << 30
-	pacerMinRound   = 25 * time.Millisecond
-	pacerMinTarget  = 5 * time.Millisecond
-	pacerBurst      = 5 * time.Millisecond
-	pacerHoldRounds = 2
-	pacerNearCap    = 0.85
-	pacerProbeGrow  = 1.01
-	pacerQueueRun   = 2
+	PacerShare        = 0.7
+	PacerGrow         = 1.08
+	pacerStartRate    = 256 << 10
+	pacerMinRate      = 64 << 10
+	pacerMaxRate      = 1 << 30
+	pacerMinRound     = 25 * time.Millisecond
+	pacerMinTarget    = 5 * time.Millisecond
+	pacerBurst        = 5 * time.Millisecond
+	pacerHoldRounds   = 2
+	pacerNearCap      = 0.85
+	pacerProbeGrow    = 1.01
+	pacerQueueRun     = 2
+	pacerSampleEvery  = 10 * time.Millisecond
+	pacerQueueSamples = 3
+	pacerUsed         = 0.8
 )
 
 // Pacer holds the bulk lane of one connection under the measured goodput,
@@ -71,6 +91,10 @@ type Pacer struct {
 	queuedN  int
 	peak     float64
 	draining bool
+
+	lastRTT transport.RTTStats
+	samples int
+	late    time.Duration
 }
 
 // NewPacer returns a pacer that reads the connection's round trip times from
@@ -117,7 +141,7 @@ func (p *Pacer) Wait(ctx context.Context, n int) error {
 			return nil
 		}
 		p.blocked = true
-		wait := time.Duration((float64(n) - p.tokens) / p.rate * float64(time.Second))
+		wait := min(time.Duration((float64(n)-p.tokens)/p.rate*float64(time.Second)), pacerSampleEvery)
 		p.mu.Unlock()
 		t := time.NewTimer(wait)
 		select {
@@ -125,13 +149,23 @@ func (p *Pacer) Wait(ctx context.Context, n int) error {
 			t.Stop()
 			return ctx.Err()
 		case <-t.C:
+			p.mu.Lock()
+			p.late = max(p.late, p.now().Sub(now.Add(wait)))
+			p.mu.Unlock()
 		}
 	}
 }
 
 func (p *Pacer) sample(st transport.RTTStats) {
-	if st.Latest > 0 && (p.roundMin == 0 || st.Latest < p.roundMin) {
-		p.roundMin = st.Latest
+	if st == p.lastRTT {
+		return
+	}
+	p.lastRTT = st
+	if st.Latest > 0 {
+		p.samples++
+		if p.roundMin == 0 || st.Latest < p.roundMin {
+			p.roundMin = st.Latest
+		}
 	}
 	if st.Min > 0 && (p.minRTT == 0 || st.Min < p.minRTT) {
 		p.minRTT = st.Min
@@ -144,11 +178,21 @@ func (p *Pacer) step(now time.Time) {
 		return
 	}
 	p.goodput = p.sent / elapsed.Seconds()
-	limited := p.blocked
+	used := p.sent / (p.rate * elapsed.Seconds())
+	limited := p.blocked && used >= pacerUsed
 	rmin := p.roundMin
-	p.round, p.sent, p.blocked, p.roundMin = now, 0, false, 0
+	samples := p.samples
+	late := p.late
+	p.round, p.sent, p.blocked, p.roundMin, p.samples, p.late = now, 0, false, 0, 0, 0
+	if rmin == 0 || p.minRTT == 0 {
+		return
+	}
 	target := max(pacerMinTarget, p.minRTT/8)
-	queued := rmin > 0 && p.minRTT > 0 && rmin-p.minRTT > target
+	queued := rmin-p.minRTT > target
+	trusted := limited && late <= target
+	if queued && samples < pacerQueueSamples {
+		return
+	}
 	if queued {
 		p.queuedN++
 	} else {
@@ -169,11 +213,14 @@ func (p *Pacer) step(now time.Time) {
 	case queued && p.queuedN < pacerQueueRun && !(p.startup && !limited) && (p.peak == 0 || p.goodput < pacerNearCap*p.peak):
 	case queued:
 		base := p.rate
-		if p.goodput > 0 {
+		switch {
+		case p.startup:
+			base = min(base, max(p.goodput, p.peak/2))
+		case limited:
 			base = min(base, p.goodput)
 		}
 		p.rate = PacerShare * base
-		if p.goodput > 0 && limited && !p.draining {
+		if p.goodput > 0 && trusted && !p.draining {
 			p.capEst = p.goodput
 			if p.goodput < pacerNearCap*p.peak {
 				p.peak = p.goodput
