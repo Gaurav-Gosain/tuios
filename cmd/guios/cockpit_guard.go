@@ -155,6 +155,7 @@ func (a *App) keysOwned() bool {
 	case ck.spawn != nil && ck.spawn.open,
 		ck.cmp != nil,
 		a.pal.open,
+		a.nav.open,
 		a.help.open,
 		a.prompt != nil && a.prompt.open,
 		a.confirm != nil && a.confirm.open,
