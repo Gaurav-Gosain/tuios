@@ -460,14 +460,14 @@ border_style = "rounded"
 	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatal(err)
 	}
-	if err := term.WaitForText("Remove alpha", uiTimeout); err != nil {
+	if err := term.WaitForText("Remove this entry", uiTimeout); err != nil {
 		t.Fatalf("enter on the host row did not open the host's page: %v\n%s", err, term.Snapshot())
 	}
 	if err := term.SendKeys(tuitest.End); err != nil {
 		t.Fatal(err)
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return selectedSettingsRow(s, "Remove alpha") != ""
+		return selectedSettingsRow(s, "Remove this entry") != ""
 	}, uiTimeout); err != nil {
 		t.Fatalf("the host's page did not open on its Remove row: %v\n%s", err, term.Snapshot())
 	}

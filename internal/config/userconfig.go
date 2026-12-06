@@ -152,7 +152,8 @@ type UserConfig struct {
 	// Agents is the [agents] table: how tuios treats the coding agents in its
 	// panes. Outside the option registry for the same reason as the tables
 	// above. See agents.go.
-	Agents AgentsConfig `toml:"agents,omitempty"`
+	// omitzero keeps [agents.permissions] with grants = [] in the file.
+	Agents AgentsConfig `toml:"agents,omitzero"`
 	// Tasks is the [tasks] table: which stages the task board shows, and
 	// whether the daemon moves cards on its own. See tasks.go.
 	Tasks TasksConfig `toml:"tasks,omitempty"`

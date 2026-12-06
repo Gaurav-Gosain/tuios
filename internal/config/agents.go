@@ -17,7 +17,9 @@ type AgentsConfig struct {
 	Approvals ApprovalsConfig `toml:"approvals,omitempty"`
 	// Permissions is the [agents.permissions] table: what a process in a
 	// pane may do through tuios. See pane_grants.go.
-	Permissions PermissionsConfig `toml:"permissions,omitempty"`
+	// omitzero, not omitempty: omitempty drops a table whose only key is an
+	// empty grants list, and grants = [] means no grants.
+	Permissions PermissionsConfig `toml:"permissions,omitzero"`
 	// Recap is the [agents.recap] table: the summary of what an agent did
 	// while the person was away. See agents_work.go.
 	Recap RecapConfig `toml:"recap,omitempty"`

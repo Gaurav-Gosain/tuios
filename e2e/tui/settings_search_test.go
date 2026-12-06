@@ -37,9 +37,9 @@ func TestSettingsSearchChangesARowAndListsWrap(t *testing.T) {
 		t.Fatalf("up: %v", err)
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return selectedSettingsRow(s, "Session border") != ""
+		return selectedSettingsRow(s, "Layout: scroll column presets") != ""
 	}, uiTimeout); err != nil {
-		t.Fatalf("up on the first row did not go to the last row, Session border: %v\n%s", err, term.Snapshot())
+		t.Fatalf("up on the first row did not go to the last row, Layout: scroll column presets: %v\n%s", err, term.Snapshot())
 	}
 	if err := term.SendKeys(tuitest.Down); err != nil {
 		t.Fatalf("down: %v", err)
