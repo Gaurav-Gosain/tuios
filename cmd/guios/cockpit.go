@@ -252,6 +252,11 @@ func (a *App) refreshCockpit() {
 				a.ck.err = ""
 				a.ck.agents, a.ck.items, a.ck.loaded = agents, items, true
 				a.ck.agentsAt = time.Now()
+				if at := cl.HumanInputAt(); !at.IsZero() {
+					a.notes.quietUntil = at.Add(time.Duration(a.notifyCfg.QuietActive()) * time.Second)
+				}
+				a.syncNotes()
+				a.runPendingActions()
 				a.ck.ckRefetched(began)
 				a.shareAgentStates()
 				a.ckKeepAnswered()

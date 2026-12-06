@@ -29,7 +29,7 @@ require (
 	charm.land/lipgloss/v2 v2.1.1 // indirect
 	charm.land/ssh v0.4.3 // indirect
 	charm.land/tone v0.2.0 // indirect
-	github.com/Gaurav-Gosain/mygo v0.11.1-tuios.1 // indirect
+	github.com/Gaurav-Gosain/mygo v0.11.1-tuios.2 // indirect
 	github.com/Gaurav-Gosain/tuiffects v0.7.1 // indirect
 	github.com/alecthomas/chroma/v2 v2.27.0 // indirect
 	github.com/anmitsu/go-shlex v0.0.0-20200514113438-38f4b401e2be // indirect

@@ -126,11 +126,13 @@ func (c *Client) Agents() ([]Agent, []daemonclient.AttentionItem, error) {
 		return nil, nil, err
 	}
 	var il struct {
-		Items []daemonclient.AttentionItem `json:"items"`
+		Items        []daemonclient.AttentionItem `json:"items"`
+		HumanInputAt int64                        `json:"human_input_at"`
 	}
 	if err := c.VerbInto("list-attention", map[string]any{"include_snoozed": true}, false, &il); err != nil {
 		return al.Agents, nil, err
 	}
+	c.humanInputAt.Store(il.HumanInputAt)
 	return al.Agents, il.Items, nil
 }
 
@@ -167,6 +169,13 @@ func (c *Client) LongVerb(name string, params map[string]any, timeout time.Durat
 // HumanNonce is the person's nonce of the cockpit's presence, for a verb
 // that LongVerb calls on a connection of its own: the daemon takes it from
 // any connection of this app.
+func (c *Client) HumanInputAt() time.Time {
+	if at := c.humanInputAt.Load(); at > 0 {
+		return time.Unix(0, at)
+	}
+	return time.Time{}
+}
+
 func (c *Client) HumanNonce() (string, error) {
 	ck, err := c.cockpit()
 	if err != nil {
