@@ -933,7 +933,7 @@ Save and load a layout in a running session with these commands, the layout
 prefix keys or the command palette. With no layout saved, 'tuios layout list'
 says which keys save one.`,
 	}
-	var layoutListJSON bool
+	var layoutListJSON, layoutExportJSON bool
 	layoutListCmd := &cobra.Command{
 		Use:   "list",
 		Short: "List saved layout templates",
@@ -1003,7 +1003,8 @@ directory that holds them.`,
 		Long: `Print a saved layout template as a tape script on stdout. Run the script
 with 'tuios tape play', or with 'tuios tape exec' against a running session.
 
-The template itself is a JSON file in the directory 'tuios layout dir' prints.`,
+The template itself is a JSON file in the directory 'tuios layout dir' prints.
+With --json, the command prints the template as JSON.`,
 		Example: `  tuios layout export dev-layout > dev-layout.tape
   tuios tape play dev-layout.tape`,
 		Args: cobra.ExactArgs(1),
@@ -1012,11 +1013,15 @@ The template itself is a JSON file in the directory 'tuios layout dir' prints.`,
 			if err != nil {
 				return err
 			}
+			if layoutExportJSON {
+				return printJSON(t)
+			}
 			fmt.Print(app.GenerateTapeScript(t))
 			return nil
 		},
 	}
 	addJSONFlag(layoutListCmd, &layoutListJSON)
+	addJSONFlag(layoutExportCmd, &layoutExportJSON)
 	layoutCmd.AddCommand(layoutListCmd, newLayoutSaveCommand(), newLayoutLoadCommand(), layoutDeleteCmd, layoutDirCmd, layoutExportCmd)
 
 	registerInterfaceFlags(rootCmd, attachCmd, newCmd, sshCmd, tapePlayCmd)

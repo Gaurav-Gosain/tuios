@@ -38,7 +38,7 @@ const (
 )
 
 func newPaneViewCommand() *cobra.Command {
-	var sessionName, window, size, cwd, rexBin string
+	var sessionName, window, size, cwd, name, rexBin string
 	var newPane, own, rexWatch bool
 	var history int
 	var rexDetach string
@@ -114,12 +114,15 @@ and 1 for an error.`,
 			if history < 0 {
 				return errfmt.Errorf("--history takes 0 or more rows, not %d", history)
 			}
+			if name != "" && !newPane {
+				return errfmt.Errorf("only pane-view --new takes --name. Name a pane that runs with tuios set-window --name")
+			}
 			if len(args) > 0 && !newPane {
 				return errfmt.Errorf("only pane-view --new takes a command. Put it after --")
 			}
 			rex := takeRexEnv()
 			if newPane {
-				return runNewPaneView(sessionName, window, cwd, args, size, history, rex, rexBin)
+				return runNewPaneView(sessionName, window, cwd, name, args, size, history, rex, rexBin)
 			}
 			if window == "" {
 				return errfmt.Errorf("pane-view needs a pane: pass -w with its id or name, or --new for a new pane")
@@ -136,6 +139,7 @@ and 1 for an error.`,
 	cmd.Flags().StringVar(&size, "size", "follow", "follow: the pane takes this terminal's size when it can. pane: the pane keeps its size")
 	cmd.Flags().BoolVar(&newPane, "new", false, "Open a new pane and show it. The pane belongs to this terminal")
 	cmd.Flags().BoolVar(&own, "own", false, "The pane belongs to this terminal: it ends when you close the terminal on purpose")
+	cmd.Flags().StringVar(&name, "name", "", "With --new: the name of the new pane")
 	cmd.Flags().StringVar(&cwd, "cwd", "", "With --new: the folder the new pane starts in, or its file:// URL (default: this folder)")
 	cmd.Flags().IntVar(&history, "history", 10000, "The most rows of the pane's history to write first")
 	cmd.Flags().StringVar(&rexBin, "rex-bin", "", "The tuios that Rex runs again in this block after Rex restarts")
@@ -169,7 +173,7 @@ func paneViewCwd(cwd string) (string, error) {
 	return dir, nil
 }
 
-func runNewPaneView(sessionName, window, cwd string, command []string, size string, history int, rex rexEnv, rexBin string) error {
+func runNewPaneView(sessionName, window, cwd, name string, command []string, size string, history int, rex rexEnv, rexBin string) error {
 	if window != "" {
 		return errfmt.Errorf("pane-view --new opens its own pane. Leave out -w")
 	}
@@ -190,7 +194,7 @@ func runNewPaneView(sessionName, window, cwd string, command []string, size stri
 	if c, r, err := term.GetSize(int(os.Stdout.Fd())); err == nil && c > 0 && r > 0 {
 		cols, rows = c, r
 	}
-	id, err := createBackendPane(sessionName, cwd, command, cols, rows)
+	id, err := createBackendPane(sessionName, cwd, name, command, cols, rows)
 	if err != nil {
 		return err
 	}

@@ -15,7 +15,7 @@ local M = {}
 
 -- M.version is the version of this file. tuios integration status compares it
 -- with the one the installed tuios ships.
-M.version = 12
+M.version = 14
 
 -- The Rex block kind that runs a terminal.
 local TERMINAL = "com.superlogical.terminal"
@@ -560,12 +560,12 @@ end
 -- json_call runs a tuios command that takes --json and returns its decoded
 -- answer. A failure raises tuios's own error line: with --json tuios prints
 -- it as the error field on stdout.
-local function json_call(argv)
+local function json_call(argv, o)
   local full = { M.program() }
   for _, a in ipairs(argv) do
     full[#full + 1] = a
   end
-  local r, err = rex.exec(full, { timeout = 20 })
+  local r, err = rex.exec(full, { timeout = o and o.timeout or 20, cwd = o and o.cwd or nil })
   if r == nil then
     error("tuios did not run: " .. tostring(err), 0)
   end
@@ -1348,9 +1348,14 @@ function M.folder_arg(folder)
 end
 
 -- M.backend_block is a Rex terminal block that opens a new tuios pane with
--- tuios pane-view --new. The pane belongs to the block.
-function M.backend_block(session, cwd)
+-- tuios pane-view --new. The pane belongs to the block. name, when given,
+-- names the pane.
+function M.backend_block(session, cwd, name)
   local cmd = { M.program(), "pane-view", "--new", "-s", session, "--rex-bin", M.program() }
+  if filled(name) then
+    cmd[#cmd + 1] = "--name"
+    cmd[#cmd + 1] = name
+  end
   local options = { command = cmd, shell = "none" }
   if filled(cwd) then
     cmd[#cmd + 1] = "--cwd"
@@ -2019,6 +2024,96 @@ function M.backend_actions()
   }
 end
 
+-- Fleet: a host's session, a fan, a layout and a picture-in-picture view,
+-- each opened in Rex as a tab, splits or a floating layer.
+
+-- labelled is a layout block with a Rex block label.
+local function labelled(node, label)
+  if filled(label) and type(node) == "table" and type(node.block) == "table" then
+    node.block.label = one_line(label, 120)
+  end
+  return node
+end
+
+-- M.tile lays out the layout nodes side by side in halves, then one above
+-- the other, as tuios_mirror_session does.
+function M.tile(nodes, side_by_side)
+  if #nodes == 1 then
+    return nodes[1]
+  end
+  local a, b = {}, {}
+  for i, n in ipairs(nodes) do
+    if i <= math.ceil(#nodes / 2) then
+      a[#a + 1] = n
+    else
+      b[#b + 1] = n
+    end
+  end
+  local split = side_by_side and rex.layout.horizontal or rex.layout.vertical
+  return split(#a / #nodes, M.tile(a, not side_by_side), M.tile(b, not side_by_side))
+end
+
+-- M.workspace_panes groups the panes of a tuios list-windows -s answer by
+-- workspace, as rectangles for M.rect_layout. Minimized, scratch, ended and
+-- rail panes are left out. The second result is the workspaces in order.
+function M.workspace_panes(listing)
+  local spaces, order = {}, {}
+  for _, w in ipairs(type(listing) == "table" and type(listing.windows) == "table" and listing.windows or {}) do
+    if type(w) == "table" and filled(w.window_id) and w.minimized ~= true and w.scratch ~= true and w.exited ~= true and w.rail == nil then
+      local ws = tonumber(w.workspace) or 1
+      if spaces[ws] == nil then
+        spaces[ws] = {}
+        order[#order + 1] = ws
+      end
+      local name = filled(w.display_name) and w.display_name or w.name
+      local p = spaces[ws]
+      p[#p + 1] = { id = w.window_id, name = name, x = tonumber(w.x) or 0, y = tonumber(w.y) or 0, width = tonumber(w.width) or 1, height = tonumber(w.height) or 1 }
+    end
+  end
+  table.sort(order)
+  return spaces, order
+end
+
+-- host_rows is the host list of tuios hosts --json.
+local function host_rows(list)
+  if type(list) == "table" and type(list.hosts) == "table" then
+    return list.hosts
+  end
+  return type(list) == "table" and list or {}
+end
+
+-- M.host_items are the rex.ui.pick rows of the hosts in tuios hosts --json.
+function M.host_items(list)
+  local items = {}
+  for _, h in ipairs(host_rows(list)) do
+    if type(h) == "table" and filled(h.host) then
+      local sub
+      if h.status == "up" then
+        local n = tonumber(h.sessions) or 0
+        sub = n .. (n == 1 and " session" or " sessions")
+      else
+        sub = "not up: " .. tostring(h.status):gsub("_", " ")
+      end
+      items[#items + 1] = { id = h.host, title = h.host, subtitle = sub, icon = "server" }
+    end
+  end
+  return items
+end
+
+-- host_sessions lists the sessions of a host, from tuios ls --host --json.
+local function host_sessions(host)
+  local list = json_call({ "ls", "--host", host, "--json" })
+  local rows = type(list.hosts) == "table" and list.hosts or list
+  for _, e in ipairs(rows) do
+    if type(e) == "table" and e.host == host then
+      if filled(e.error) then
+        error("tuios could not list the sessions on " .. host .. ": " .. e.error, 0)
+      end
+      return type(e.sessions) == "table" and e.sessions or {}
+    end
+  end
+  return {}
+end
 -- inbox_kind says what an Inbox kind is, for the detail of a row.
 local inbox_kind = {
   approval = "approval", plan = "plan", question = "question", ask = "question for you",
@@ -2618,6 +2713,350 @@ local function review(ctx, args)
   error("do is read, note or send, not " .. tostring(what) .. ".", 0)
 end
 
+-- host_open is tuios_host_open: a session on a host of tuios's [hosts]
+-- table, opened as one Rex tab for each of its workspaces. Each block shows
+-- one pane through the link, with tuios pane-view -s HOST:SESSION.
+local function host_open(ctx, args)
+  args = args or {}
+  local host, session = args.host, args.session
+  if not filled(host) and filled(session) and session:find(":", 1, true) then
+    host, session = session:match("^([^:]*):(.*)$")
+  end
+  local hosts = json_call({ "hosts", "--json" })
+  if not filled(host) then
+    local items = M.host_items(hosts)
+    if #items == 0 then
+      error("tuios has no host. Add one with tuios hosts add, then run this again.", 0)
+    end
+    host = ask_once({ title = "Open a session on a host", placeholder = "Filter hosts", items = items, confirm = "Pick a session" }, "Give the host as an arg: host.")
+    if host == nil then
+      return { cancelled = true }
+    end
+  end
+  local row
+  for _, h in ipairs(host_rows(hosts)) do
+    if type(h) == "table" and h.host == host then
+      row = h
+    end
+  end
+  if row == nil then
+    error("tuios has no host named " .. host .. ". Run tuios hosts to see the hosts.", 0)
+  end
+  if row.status ~= "up" then
+    error("The link to " .. host .. " is not up: " .. tostring(row.status):gsub("_", " ") .. ". Nothing was opened. Run tuios hosts to see why.", 0)
+  end
+  if not filled(session) then
+    local items = {}
+    for _, s in ipairs(host_sessions(host)) do
+      if type(s) == "table" and filled(s.name) then
+        local n = tonumber(s.window_count) or 0
+        items[#items + 1] = { id = s.name, title = filled(s.display_name) and s.display_name or s.name, subtitle = n .. (n == 1 and " pane" or " panes"), icon = "terminal" }
+      end
+    end
+    if #items == 0 then
+      error(host .. " has no tuios session. Start one with tuios new --host " .. host .. " -d, then run this again.", 0)
+    end
+    session = ask_once({ title = "Open a session on " .. host, placeholder = "Filter sessions", items = items, confirm = "Open it in Rex" }, "Give the session as an arg: session.")
+    if session == nil then
+      return { cancelled = true }
+    end
+  end
+  local target = host .. ":" .. session
+  local spaces, order = M.workspace_panes(json_call({ "list-windows", "-s", target, "--json" }))
+  if #order == 0 then
+    error("The session " .. target .. " has no pane to show.", 0)
+  end
+  local out = { host = host, session = session, window_ids = {}, block_ids = {} }
+  for _, ws in ipairs(order) do
+    local label = target
+    if #order > 1 then
+      label = target .. " " .. ws
+    end
+    local w, err = rex.session.new_window{
+      window_label = label,
+      layout = M.rect_layout(spaces[ws], function(id)
+        for _, p in ipairs(spaces[ws]) do
+          if p.id == id then
+            return labelled(pane_block(target, id), p.name)
+          end
+        end
+        return pane_block(target, id)
+      end),
+    }
+    if w == nil then
+      error("Rex could not open a tab: " .. tostring(err), 0)
+    end
+    out.window_ids[#out.window_ids + 1] = w.window_id
+    for _, b in ipairs(type(w.block_ids) == "table" and w.block_ids or {}) do
+      out.block_ids[#out.block_ids + 1] = b
+    end
+  end
+  return out
+end
+
+-- M.fan_max is the most agents tuios_fan starts in one tab.
+M.fan_max = 8
+
+-- agent_window is the pane of a fan session to show: the first pane with an
+-- agent, else the first pane.
+local function agent_window(session)
+  local first
+  for _, w in ipairs(json_call({ "list-windows", "-s", session, "--json" }).windows or {}) do
+    if type(w) == "table" and filled(w.window_id) and w.exited ~= true then
+      if filled(w.agent_state) and w.agent_state ~= "none" then
+        return w.window_id
+      end
+      first = first or w.window_id
+    end
+  end
+  return first
+end
+
+-- fan is tuios_fan: tuios fan in the folder of the focused block, then one
+-- new Rex tab with a split for each agent. Each block shows the agent's
+-- pane and has the branch as its label.
+local function fan(ctx, args)
+  args = args or {}
+  local prompt = args.prompt
+  if not filled(prompt) then
+    local v, why, detail = rex.ui.input{ title = "Fan out a prompt", placeholder = "The prompt that each agent gets", confirm = "Next" }
+    if v == nil then
+      if why == "cancelled" then
+        return { cancelled = true }
+      end
+      unanswered(why, detail, "Give the prompt as an arg: prompt.")
+    end
+    prompt = v
+  end
+  local count = tonumber(args.count)
+  if count == nil then
+    local items = {}
+    for n = 2, 4 do
+      items[#items + 1] = { id = tostring(n), title = n .. " agents", icon = "branch" }
+    end
+    local v = ask_once({ title = "How many agents", items = items, confirm = "Start them" }, "Give the count as an arg: count.")
+    if v == nil then
+      return { cancelled = true }
+    end
+    count = tonumber(v)
+  end
+  if count == nil or count < 1 or count > M.fan_max or count ~= math.floor(count) then
+    error("count is a whole number from 1 to " .. M.fan_max .. ", not " .. tostring(args.count) .. ".", 0)
+  end
+  local dir = M.folder_arg(args.folder) or block_cwd(ctx.block_id)
+  if dir == nil then
+    error("Rex does not know the folder of the focused block. Give the folder of the repository as an arg: folder.", 0)
+  end
+  local agent = filled(args.agent) and args.agent or opts.harness
+  local res = json_call({ "fan", "--agent", agent, "--json", "--", tostring(count), prompt }, { cwd = dir, timeout = 25 })
+  local nodes = {}
+  local out = { group = res.group, sessions = {}, block_ids = {} }
+  for _, s in ipairs(type(res.sessions) == "table" and res.sessions or {}) do
+    if type(s) == "table" and filled(s.session) then
+      out.sessions[#out.sessions + 1] = s.session
+      local win = agent_window(s.session)
+      if win ~= nil then
+        nodes[#nodes + 1] = labelled(pane_block(s.session, win), filled(s.branch) and s.branch or s.session)
+      end
+    end
+  end
+  if #nodes == 0 then
+    error("tuios fan started no agent that Rex can show.", 0)
+  end
+  local w, err = rex.session.new_window{ window_label = filled(res.group) and res.group or "fan", layout = M.tile(nodes, true) }
+  if w == nil then
+    error("Rex could not open a tab: " .. tostring(err), 0)
+  end
+  out.window_id, out.block_ids = w.window_id, w.block_ids
+  return out
+end
+
+-- layout_load is tuios_layout_load: a saved tuios layout as a new Rex tab.
+-- Each pane of the layout that is not minimized is a new tuios pane of the
+-- backend session, in its folder and with its name, in a block where the
+-- layout puts it.
+local function layout_load(ctx, args)
+  args = args or {}
+  local name = args.layout
+  if not filled(name) then
+    local items = {}
+    for _, t in ipairs(json_call({ "layout", "list", "--json" })) do
+      if type(t) == "table" and filled(t.name) then
+        local n = tonumber(t.windows) or 0
+        items[#items + 1] = { id = t.name, title = t.name, subtitle = n .. (n == 1 and " pane" or " panes"), icon = "document" }
+      end
+    end
+    if #items == 0 then
+      error("tuios has no saved layout. Save one with tuios layout save NAME, then run this again.", 0)
+    end
+    name = ask_once({ title = "Open a tuios layout", placeholder = "Filter layouts", items = items, confirm = "Open it in a new tab" }, "Give the layout as an arg: layout.")
+    if name == nil then
+      return { cancelled = true }
+    end
+  end
+  local t = json_call({ "layout", "export", name, "--json" })
+  local session = filled(args.session) and args.session or backend_session()
+  local panes, byid = {}, {}
+  for i, w in ipairs(type(t.windows) == "table" and t.windows or {}) do
+    if type(w) == "table" and w.minimized ~= true then
+      local p = { id = i, x = tonumber(w.x) or 0, y = tonumber(w.y) or 0, width = tonumber(w.width) or 1, height = tonumber(w.height) or 1 }
+      p.name = filled(w.custom_name) and w.custom_name or w.title
+      p.cwd = M.local_dir(expand_home(w.working_dir or ""))
+      panes[#panes + 1] = p
+      byid[i] = p
+    end
+  end
+  if #panes == 0 then
+    error("The layout " .. name .. " has no pane that shows.", 0)
+  end
+  local w, err = rex.session.new_window{
+    window_label = name,
+    layout = M.rect_layout(panes, function(id)
+      local p = byid[id]
+      return labelled(M.backend_block(session, p.cwd, p.name), p.name)
+    end),
+  }
+  if w == nil then
+    error("Rex could not open a tab: " .. tostring(err), 0)
+  end
+  return { layout = name, session = session, panes = #panes, window_id = w.window_id, block_ids = w.block_ids }
+end
+
+M.pip_label = "tuios pip"
+
+-- M.pip_bounds are the bounds of the picture-in-picture layer, as fractions
+-- of the window, for each corner that [pip] corner takes.
+M.pip_bounds = {
+  ["bottom-right"] = { 0.6, 0.6, 0.38, 0.36 },
+  ["bottom-left"] = { 0.02, 0.6, 0.38, 0.36 },
+  ["top-right"] = { 0.6, 0.04, 0.38, 0.36 },
+  ["top-left"] = { 0.02, 0.04, 0.38, 0.36 },
+}
+
+-- pip_blocks are the blocks of the session that show a picture-in-picture
+-- view.
+local function pip_blocks(session_id)
+  local out = {}
+  local blocks = rex.call("session.list_blocks", { session_id = session_id })
+  for _, b in ipairs(type(blocks) == "table" and type(blocks.blocks) == "table" and blocks.blocks or {}) do
+    if type(b) == "table" and b.label == M.pip_label and b.placement == "placed" then
+      out[#out + 1] = b.block_id
+    end
+  end
+  return out
+end
+
+-- pip is tuios_pip: show a tuios pane in a small floating layer in a corner
+-- of the Rex tab, over the other blocks. A second view replaces the first.
+-- off = true closes it.
+local function pip(ctx, args)
+  args = args or {}
+  local sid = session_of(ctx)
+  local old = filled(sid) and pip_blocks(sid) or {}
+  local function close_old()
+    for _, b in ipairs(old) do
+      rex.call("block.close", { session_id = sid, block_id = b })
+    end
+  end
+  if args.off == true or args.off == "true" then
+    close_old()
+    return { closed = #old }
+  end
+  local corner = filled(args.corner) and args.corner or "bottom-right"
+  local bounds = M.pip_bounds[corner]
+  if bounds == nil then
+    error("corner is bottom-right, bottom-left, top-right or top-left, not " .. tostring(corner) .. ".", 0)
+  end
+  local session, window = args.session, args.window
+  if not (filled(session) and filled(window)) then
+    local items = M.pane_items(json_call({ "list-windows", "--all", "--json" }))
+    if #items == 0 then
+      error("tuios has no pane on this machine. Start tuios, then run this again.", 0)
+    end
+    local v = ask_once({ title = "Watch a tuios pane", placeholder = "Filter panes", items = items, confirm = "Watch it in a corner" }, "Give the pane as args: session and window.")
+    if v == nil then
+      return { cancelled = true }
+    end
+    session, window = v:match("^(.-)\t(.*)$")
+  end
+  close_old()
+  local r, err = rex.session.new_layer{ bounds = bounds, focus = false, layout = labelled(pane_block(session, window), M.pip_label) }
+  if r == nil then
+    error("Rex could not open the view: " .. tostring(err), 0)
+  end
+  return { session = session, window = window, layer_id = r.layer_id, block_ids = r.block_ids, replaced = #old }
+end
+
+-- M.fleet_actions are the actions that open a host's session, a fan, a
+-- layout or a picture-in-picture view in Rex.
+function M.fleet_actions()
+  local pane = {
+    session = { type = "string", description = "The pane's session. Needs window." },
+    window = { type = "string", description = "The pane's window id. Needs session." },
+  }
+  return {
+    {
+      name = "tuios_host_open",
+      title = "tuios: Open a Session on a Host",
+      description = "Pick a host of tuios hosts and one of its sessions. Rex opens one tab for each workspace, with a split for each pane.",
+      keywords = "tuios host remote machine session open tabs ssh",
+      args = {
+        type = "object",
+        properties = {
+          host = { type = "string", description = "The host, as tuios hosts names it. Without it: Rex asks." },
+          session = { type = "string", description = "The session on the host, or HOST:SESSION. Without it: Rex asks." },
+        },
+      },
+      run = host_open,
+    },
+    {
+      name = "tuios_fan",
+      title = "tuios: Fan Out a Prompt",
+      description = "Start several agents on one prompt, each in its own worktree of the focused block's repository. Rex opens one tab with a split for each agent.",
+      keywords = "tuios fan agents worktree parallel attempts prompt",
+      args = {
+        type = "object",
+        properties = {
+          prompt = { type = "string", description = "The prompt that each agent gets. Without it: Rex asks." },
+          count = { type = "number", description = "How many agents, 1 to " .. M.fan_max .. ". Without it: Rex asks." },
+          agent = { type = "string", description = "The agent, as you type it at a shell. Without it: " .. tostring(opts.harness) .. "." },
+          folder = { type = "string", description = "A folder in the repository. Without it: the folder of the focused block." },
+        },
+      },
+      run = fan,
+    },
+    {
+      name = "tuios_layout_load",
+      title = "tuios: Open a Layout in a New Tab",
+      description = "Pick a saved tuios layout. Rex opens a new tab with a new tuios pane for each of its panes, in its folder and with its name.",
+      keywords = "tuios layout template load open tab panes",
+      args = {
+        type = "object",
+        properties = {
+          layout = { type = "string", description = "The layout, as tuios layout list names it. Without it: Rex asks." },
+          session = { type = "string", description = "The tuios session for the new panes. Without it: rex, or the backend session." },
+        },
+      },
+      run = layout_load,
+    },
+    {
+      name = "tuios_pip",
+      title = "tuios: Watch a Pane in a Corner",
+      description = "Show a tuios pane in a small floating view in a corner of the tab. A second pane replaces the first. Run it with off to close the view.",
+      keywords = "tuios pip picture watch float corner pane",
+      args = {
+        type = "object",
+        properties = {
+          session = pane.session, window = pane.window,
+          corner = { type = "string", enum = { "bottom-right", "bottom-left", "top-right", "top-left" }, description = "The corner. Without it: bottom-right." },
+          off = { type = "boolean", description = "Close the view." },
+        },
+      },
+      run = pip,
+    },
+  }
+end
+
 -- check is tuios_check: which tuios the actions run, its version, the
 -- focused pane's session, whether Start an Agent finds its agent, and
 -- whether the actions Rex loaded are the ones that tuios lists now.
@@ -2950,6 +3389,14 @@ function M.setup(o)
       run = a.run,
     }
     known[a.name] = true
+  end
+  for _, a in ipairs(M.fleet_actions()) do
+    rex.action{
+      name = a.name, title = a.title, description = a.description, category = "tuios",
+      keywords = a.keywords, args = a.args, run = a.run,
+    }
+    known[a.name] = true
+    defined[#defined + 1] = a
   end
   if backend_opts() ~= nil then
     for _, a in ipairs(M.backend_actions()) do
