@@ -123,6 +123,9 @@ func tuiosFocused(t *testing.T, base string) string {
 //   - A restart could seem to work because the label was written before it:
 //     each restart is followed by a new agent state that only a working bridge
 //     can carry to the label.
+//   - The bridge connection could hold rex.ui questions that no Rex app can
+//     show: with the bridge on, a question still fails with no_client at once,
+//     as it does with the bridge off.
 //
 // NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "Rex bridge"). The test
 // starts with the bridge off: a Rex focus move and a tuios focus move change
@@ -226,6 +229,19 @@ func TestRexBridge(t *testing.T) {
 		t.Fatalf("NEGATIVE CONTROL: with no bridge, the tuios focus is on %q, want %q", got, paneB)
 	}
 	record("bridge off, after moves")
+	var prompts []string
+	promptFails := func(step string) {
+		t.Helper()
+		start := time.Now()
+		out, _ := rex.try("--timeout", "20s", "do", "-b", plain, "tuios_switch_session")
+		took := time.Since(start)
+		prompts = append(prompts, step+": "+took.Round(10*time.Millisecond).String()+"\n"+out)
+		if !strings.Contains(out, "(no_client)") || took > 8*time.Second {
+			t.Fatalf("ASSERTION: %s: a rex.ui question with no Rex app took %s and gave %q, want (no_client) at once", step, took, out)
+		}
+	}
+	t.Cleanup(func() { saveText(t, "rex-bridge-prompts", strings.Join(prompts, "\n")) })
+	promptFails("bridge off")
 
 	bridgeConfig(true)
 	wantLabel := func(what, block, want string) {
@@ -239,6 +255,7 @@ func TestRexBridge(t *testing.T) {
 	wantLabel("block B labelled with its pane", blockB, "beta-7q")
 	record("bridge on, labels")
 	rex.saveLabelledFrame("rex-bridge-labels", rex.bridgeLabels("work", blockA, blockB), blockA, blockB)
+	promptFails("bridge on")
 
 	mustCLI(t, base, "set-agent-state", "working", "-s", "rex", "-w", paneA)
 	wantLabel("block A label without the question once the agent works", blockA, "alpha-7q")
