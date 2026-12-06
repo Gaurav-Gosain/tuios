@@ -159,8 +159,8 @@ type reviewState struct {
 	listBack      int
 	look          *reviewLook
 	hunks         map[*review.File][]*reviewHunkLook
-	index         *reviewIndex
-	stageMarks    map[*review.File][]reviewHunkStage
+	index         *review.Index
+	stageMarks    map[*review.File][]review.HunkStage
 	staging       bool
 	queued        []func() tea.Cmd
 	queuedGen     uint64

@@ -14,6 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/markdown"
+	"github.com/Gaurav-Gosain/tuios/internal/review"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
@@ -36,6 +37,7 @@ type ckDiff struct {
 	note, noteText string
 	noteAt         *diffLinePick
 	scroll         smoothScroll
+	stage          ckStage
 }
 
 type diffLinePick struct {
@@ -44,25 +46,13 @@ type diffLinePick struct {
 	quote string
 }
 type ckFile struct {
-	Path      string   `json:"path"`
-	Status    string   `json:"status"`
-	Added     int      `json:"added"`
-	Removed   int      `json:"removed"`
-	Hunks     []ckHunk `json:"hunks"`
-	Truncated bool     `json:"truncated"`
+	Path      string        `json:"path"`
+	Status    string        `json:"status"`
+	Added     int           `json:"added"`
+	Removed   int           `json:"removed"`
+	Hunks     []review.Hunk `json:"hunks"`
+	Truncated bool          `json:"truncated"`
 	diff      *transcriptview.Diff
-}
-
-type ckHunk struct {
-	Header   string `json:"header"`
-	OldStart int    `json:"old_start"`
-	NewStart int    `json:"new_start"`
-	Lines    []struct {
-		Op   string `json:"op"`
-		Old  int    `json:"old"`
-		New  int    `json:"new"`
-		Text string `json:"text"`
-	} `json:"lines"`
 }
 
 type ckNote struct {
@@ -148,6 +138,10 @@ func (a *App) fetchAgentChanges(ag client.Agent) {
 			Notes    []ckNote `json:"notes"`
 		}
 		err := cl.VerbInto("review-diff", map[string]any{"session": ag.Session, "window": ag.Window}, false, &out)
+		var index *review.Index
+		if err == nil && ag.Host == "" {
+			index, _ = review.ReadIndex(reviewDiffFiles(cl), ag.Session, ag.Window)
+		}
 		a.update(func() {
 			d.loading = false
 			if err != nil {
@@ -155,6 +149,7 @@ func (a *App) fetchAgentChanges(ag client.Agent) {
 				return
 			}
 			d.err, d.base, d.root, d.files, d.notes = "", out.Base, out.Worktree, out.Files, out.Notes
+			d.stage.setIndex(index)
 		})
 	}()
 }
@@ -226,8 +221,12 @@ func (a *App) diffPage(c *ui.Context, pal *palette, ag client.Agent, d *ckDiff, 
 								d.note, d.noteText, d.noteAt = path, "", &l
 							}
 						}
+						if notes && ag.Host == "" && d.stage.index != nil {
+							fi := i
+							a.diffHunk = func(c *ui.Context, hi int) { a.hunkBar(c, pal, ag, d, fi, hi) }
+						}
 						a.diffView(c, pal, f.asDiff(), true, mono)
-						a.diffLine = nil
+						a.diffLine, a.diffHunk = nil, nil
 					}
 					if notes {
 						a.fileNotes(c, pal, ag, d, f)

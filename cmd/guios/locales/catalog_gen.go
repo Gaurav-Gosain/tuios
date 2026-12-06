@@ -14910,6 +14910,156 @@ func (msgs Messages) RecapLastSaid(text string) string {
 	return Catalog.Format(msgs.locale, "recapLastSaid", map[string]any{"text": text})
 }
 
+// CockpitStage says "Stage"
+// in the language the app shows.
+func CockpitStage() string { return In(i18n.Locale()).CockpitStage() }
+
+// CockpitStage says "Stage"
+// in the language of msgs.
+func (msgs Messages) CockpitStage() string {
+	return Catalog.Format(msgs.locale, "cockpitStage", nil)
+}
+
+// CockpitUnstage says "Unstage"
+// in the language the app shows.
+func CockpitUnstage() string { return In(i18n.Locale()).CockpitUnstage() }
+
+// CockpitUnstage says "Unstage"
+// in the language of msgs.
+func (msgs Messages) CockpitUnstage() string {
+	return Catalog.Format(msgs.locale, "cockpitUnstage", nil)
+}
+
+// CockpitStageTip says "Stage the changed lines of this hunk"
+// in the language the app shows.
+func CockpitStageTip() string { return In(i18n.Locale()).CockpitStageTip() }
+
+// CockpitStageTip says "Stage the changed lines of this hunk"
+// in the language of msgs.
+func (msgs Messages) CockpitStageTip() string {
+	return Catalog.Format(msgs.locale, "cockpitStageTip", nil)
+}
+
+// CockpitUnstageTip says "Unstage the changed lines of this hunk"
+// in the language the app shows.
+func CockpitUnstageTip() string { return In(i18n.Locale()).CockpitUnstageTip() }
+
+// CockpitUnstageTip says "Unstage the changed lines of this hunk"
+// in the language of msgs.
+func (msgs Messages) CockpitUnstageTip() string {
+	return Catalog.Format(msgs.locale, "cockpitUnstageTip", nil)
+}
+
+// CockpitStaged says "Staged"
+// in the language the app shows.
+func CockpitStaged() string { return In(i18n.Locale()).CockpitStaged() }
+
+// CockpitStaged says "Staged"
+// in the language of msgs.
+func (msgs Messages) CockpitStaged() string {
+	return Catalog.Format(msgs.locale, "cockpitStaged", nil)
+}
+
+// CockpitPartlyStaged says "Partly staged"
+// in the language the app shows.
+func CockpitPartlyStaged() string { return In(i18n.Locale()).CockpitPartlyStaged() }
+
+// CockpitPartlyStaged says "Partly staged"
+// in the language of msgs.
+func (msgs Messages) CockpitPartlyStaged() string {
+	return Catalog.Format(msgs.locale, "cockpitPartlyStaged", nil)
+}
+
+// CockpitHunkStaged says "Hunk staged"
+// in the language the app shows.
+func CockpitHunkStaged() string { return In(i18n.Locale()).CockpitHunkStaged() }
+
+// CockpitHunkStaged says "Hunk staged"
+// in the language of msgs.
+func (msgs Messages) CockpitHunkStaged() string {
+	return Catalog.Format(msgs.locale, "cockpitHunkStaged", nil)
+}
+
+// CockpitHunkUnstaged says "Hunk unstaged"
+// in the language the app shows.
+func CockpitHunkUnstaged() string { return In(i18n.Locale()).CockpitHunkUnstaged() }
+
+// CockpitHunkUnstaged says "Hunk unstaged"
+// in the language of msgs.
+func (msgs Messages) CockpitHunkUnstaged() string {
+	return Catalog.Format(msgs.locale, "cockpitHunkUnstaged", nil)
+}
+
+// CockpitFileStaged says "File staged"
+// in the language the app shows.
+func CockpitFileStaged() string { return In(i18n.Locale()).CockpitFileStaged() }
+
+// CockpitFileStaged says "File staged"
+// in the language of msgs.
+func (msgs Messages) CockpitFileStaged() string {
+	return Catalog.Format(msgs.locale, "cockpitFileStaged", nil)
+}
+
+// CockpitFileUnstaged says "File unstaged"
+// in the language the app shows.
+func CockpitFileUnstaged() string { return In(i18n.Locale()).CockpitFileUnstaged() }
+
+// CockpitFileUnstaged says "File unstaged"
+// in the language of msgs.
+func (msgs Messages) CockpitFileUnstaged() string {
+	return Catalog.Format(msgs.locale, "cockpitFileUnstaged", nil)
+}
+
+// CockpitStageUndone says "Undone"
+// in the language the app shows.
+func CockpitStageUndone() string { return In(i18n.Locale()).CockpitStageUndone() }
+
+// CockpitStageUndone says "Undone"
+// in the language of msgs.
+func (msgs Messages) CockpitStageUndone() string {
+	return Catalog.Format(msgs.locale, "cockpitStageUndone", nil)
+}
+
+// CockpitNothingToStage says "Nothing in this hunk is on that side of the index"
+// in the language the app shows.
+func CockpitNothingToStage() string { return In(i18n.Locale()).CockpitNothingToStage() }
+
+// CockpitNothingToStage says "Nothing in this hunk is on that side of the index"
+// in the language of msgs.
+func (msgs Messages) CockpitNothingToStage() string {
+	return Catalog.Format(msgs.locale, "cockpitNothingToStage", nil)
+}
+
+// CockpitStageFailed says "Nothing changed: {err}"
+// in the language the app shows.
+func CockpitStageFailed(err string) string { return In(i18n.Locale()).CockpitStageFailed(err) }
+
+// CockpitStageFailed says "Nothing changed: {err}"
+// in the language of msgs.
+func (msgs Messages) CockpitStageFailed(err string) string {
+	return Catalog.Format(msgs.locale, "cockpitStageFailed", map[string]any{"err": err})
+}
+
+// CockpitOpenChangesFirst says "Open the Changes tab of an agent first"
+// in the language the app shows.
+func CockpitOpenChangesFirst() string { return In(i18n.Locale()).CockpitOpenChangesFirst() }
+
+// CockpitOpenChangesFirst says "Open the Changes tab of an agent first"
+// in the language of msgs.
+func (msgs Messages) CockpitOpenChangesFirst() string {
+	return Catalog.Format(msgs.locale, "cockpitOpenChangesFirst", nil)
+}
+
+// CockpitStageHereOnly says "You can stage only the changes of an agent on this machine"
+// in the language the app shows.
+func CockpitStageHereOnly() string { return In(i18n.Locale()).CockpitStageHereOnly() }
+
+// CockpitStageHereOnly says "You can stage only the changes of an agent on this machine"
+// in the language of msgs.
+func (msgs Messages) CockpitStageHereOnly() string {
+	return Catalog.Format(msgs.locale, "cockpitStageHereOnly", nil)
+}
+
 // CockpitNoteOnLineTip says "Leave a note on line {line}"
 // in the language the app shows.
 func CockpitNoteOnLineTip(line string) string { return In(i18n.Locale()).CockpitNoteOnLineTip(line) }
