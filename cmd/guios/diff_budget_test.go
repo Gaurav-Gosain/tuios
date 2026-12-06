@@ -7,6 +7,7 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo/ui"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
+	"github.com/Gaurav-Gosain/tuios/internal/review"
 )
 
 // TestBigDiffScrollsWithinBudget is a perf budget: a checkpoint of one file
@@ -22,14 +23,14 @@ import (
 func TestBigDiffScrollsWithinBudget(t *testing.T) {
 	const lines = 2450
 	f := ckFile{Path: "mid.go", Status: "M", Added: lines, Removed: lines}
-	h := ckHunk{OldStart: 1, NewStart: 1}
+	h := review.Hunk{OldStart: 1, NewStart: 1}
 	for i := 1; i <= lines; i++ {
-		h.Lines = append(h.Lines, hunkLine{Op: "-", Text: fmt.Sprintf("func g%d(x int) int { return x*%d + len(\"line %d\") } // original %d", i, i, i, i)})
+		h.Lines = append(h.Lines, review.Line{Op: "-", Text: fmt.Sprintf("func g%d(x int) int { return x*%d + len(\"line %d\") } // original %d", i, i, i, i)})
 	}
 	for i := 1; i <= lines; i++ {
-		h.Lines = append(h.Lines, hunkLine{Op: "+", Text: fmt.Sprintf("func g%d(x int) int { return (x+3)*%d + len(\"line %d\") } // edited %d", i, i, i, i)})
+		h.Lines = append(h.Lines, review.Line{Op: "+", Text: fmt.Sprintf("func g%d(x int) int { return (x+3)*%d + len(\"line %d\") } // edited %d", i, i, i, i)})
 	}
-	f.Hunks = []ckHunk{h}
+	f.Hunks = []review.Hunk{h}
 	d := &ckDiff{files: []ckFile{f}}
 	a := &App{}
 	tester := ui.NewTester(func(c *ui.Context) {
@@ -56,11 +57,4 @@ func TestBigDiffScrollsWithinBudget(t *testing.T) {
 	if per > 128<<20 {
 		t.Fatalf("ASSERTION: a scrolled frame of a 4,900-line diff allocates %.1f MB, over the 128 MB budget", per/(1<<20))
 	}
-}
-
-type hunkLine = struct {
-	Op   string `json:"op"`
-	Old  int    `json:"old"`
-	New  int    `json:"new"`
-	Text string `json:"text"`
 }

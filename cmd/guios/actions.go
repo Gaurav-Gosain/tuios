@@ -51,6 +51,8 @@ func (a *App) run(id string, args map[string]string) {
 		a.jumpToAttention()
 	case "agents.toggle":
 		a.toggleCockpit()
+	case "machine.keepAwake":
+		a.cycleKeepAwake()
 	case "agents.new":
 		if b := a.ck.tabs.board; a.ck.open && a.ck.view == viewBoard && b != nil {
 			if t, ok := b.card(b.sel); ok {
@@ -220,6 +222,7 @@ var actionTitles = map[string]func() string{
 	"conversation.resume":     locales.ActionResumeConversation,
 	"session.attention":       locales.ActionJumpToAttention,
 	"agents.toggle":           locales.ActionAgents,
+	"machine.keepAwake":       locales.ActionKeepAwake,
 	"agents.new":              locales.ActionNewAgent,
 	"session.next":            locales.ActionNextSession,
 	"session.previous":        locales.ActionPreviousSession,

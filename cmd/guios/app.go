@@ -84,6 +84,8 @@ type App struct {
 	tmlWork     func(work func() func())
 	diffClip    ui.Rect
 	diffScrollY float32
+	diffLine    func(l diffLinePick)
+	diffHunk    func(c *ui.Context, hi int)
 	diffWide    map[*transcriptview.Diff]float32
 	diffAt      map[*transcriptview.Diff]diffBuilt
 
@@ -168,6 +170,12 @@ type App struct {
 	narrowed                  map[string]bool
 	early                     map[string][]byte
 	nest, spotlight           bool
+	mf                        multifocus
+	shots                     map[string]*paneShot
+	nav                       navigator
+	pip                       pipState
+	subOpen                   map[string]bool
+	ka                        keepAwake
 	sb                        sidebarKeys
 	xp                        transfersPanel
 	calm                      bool
@@ -851,6 +859,7 @@ func (a *App) termOptions(id string, conn *gated) terminal.Options {
 			if a.ownKey(id, ev) || a.keyDown(id, mods, key) {
 				return true
 			}
+			a.mirrorKey(id, mods, key)
 			if runtime.GOOS != "darwin" || mods != ui.Super {
 				return false
 			}
@@ -866,7 +875,11 @@ func (a *App) termOptions(id string, conn *gated) terminal.Options {
 			return true
 		},
 		OnText: func(ev ui.InputEvent) bool {
-			return a.ownText(id, ev) || a.takeTyped([]byte(ev.Text))
+			if a.ownText(id, ev) || a.takeTyped([]byte(ev.Text)) {
+				return true
+			}
+			a.mirrorText(id, ev.Text)
+			return false
 		},
 		OnNearTop: func() {
 			if t := a.termFor(id); t != nil {
@@ -874,7 +887,13 @@ func (a *App) termOptions(id string, conn *gated) terminal.Options {
 			}
 		},
 		OpenLink: func(link string) bool { return a.openLink(id, link) },
-		OnPaste:  func(d transfer.Data) bool { return a.pasteImage(id, d) },
+		OnPaste: func(d transfer.Data) bool {
+			if a.pasteImage(id, d) {
+				return true
+			}
+			a.mirrorPaste(id, d)
+			return false
+		},
 		OnCopy: func(_ string, by terminal.CopySource) {
 			if by == terminal.CopySelect {
 				a.toast(locales.ToastCopiedToClipboard())

@@ -16,6 +16,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/cli"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/markdown"
+	"github.com/Gaurav-Gosain/tuios/internal/review"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 
@@ -797,7 +798,8 @@ func (a *App) diffView(c *ui.Context, pal *palette, d *transcriptview.Diff, all 
 	sc := ui.ScrollHorizontal(c)
 	view := sc.Bounds().W
 	a.diffWidthSeen(c, sc.ID(), view)
-	n := diffRows(d)
+	bar := a.diffHunk
+	n := diffRows(d, bar != nil)
 	if !all {
 		n = min(n, ckEditLines+len(d.Hunks))
 	}
@@ -835,7 +837,16 @@ func (a *App) diffView(c *ui.Context, pal *palette, d *transcriptview.Diff, all 
 				if row >= last {
 					break
 				}
-				if hi > 0 {
+				switch {
+				case bar != nil:
+					switch {
+					case row >= first:
+						ui.Row(c.Key(row)).Height(hunkBarRows * diffRowH).Shrink(0).AlignItems(ui.Center).Children(func() { bar(c, hi) })
+					case row+hunkBarRows > first:
+						ui.Box(c).Height(float32(row+hunkBarRows-first) * diffRowH).Shrink(0)
+					}
+					row += hunkBarRows
+				case hi > 0:
 					if row >= first {
 						ui.Text(c.Key(row), "⋯").FontSize(fsCaption).TextColor(pal.textFaint).Padding(0, 12).Height(diffRowH).Shrink(0)
 					}
@@ -885,7 +896,22 @@ func (a *App) diffView(c *ui.Context, pal *palette, d *transcriptview.Diff, all 
 					}
 					runs := codeSpans(l.Text, sp, syn, pal.text)
 					runs = litWords(runs, l.Text, l.Words, word)
-					ui.Row(c.Key(r)).Background(bg).Height(diffRowH).Shrink(0).AlignItems(ui.Center).Children(func() {
+					line := ui.Row(c.Key(r)).Background(bg).Height(diffRowH).Shrink(0).AlignItems(ui.Center)
+					if pick := a.diffLine; pick != nil {
+						side := review.SideNew
+						if l.Op == "-" {
+							side = review.SideOld
+						}
+						at := diffLinePick{side: side, line: num, quote: l.Text}
+						line.Cursor(ui.CursorPointer).Label(locales.CockpitNoteOnLineTip(itoa(num)))
+						if line.Hovered() {
+							line.Background(pal.rowHover)
+						}
+						if line.Clicked() {
+							a.defer_(func() { pick(at) })
+						}
+					}
+					line.Children(func() {
 						ui.Text(c, strconv.Itoa(num)).Font(mono).FontSize(fsSmall).TextColor(pal.textFaint).Width(40).TextAlign(ui.End).Padding(0, 8, 0, 0).FontFeatures("tnum").Unselectable()
 						ui.Text(c, sign).Font(mono).FontSize(fsSmall).TextColor(pal.textMuted).Width(16).Unselectable()
 						ui.RichText(c, detab(runs)...).Font(mono).FontSize(fsCode).LineHeight(1.5).NoWrap().Padding(0, 12, 0, 0)
@@ -909,8 +935,11 @@ type diffBuilt struct {
 	scrollY     float32
 }
 
-func diffRows(d *transcriptview.Diff) int {
+func diffRows(d *transcriptview.Diff, bars bool) int {
 	n := max(0, len(d.Hunks)-1)
+	if bars {
+		n = hunkBarRows * len(d.Hunks)
+	}
 	for _, h := range d.Hunks {
 		n += len(h.Lines)
 	}
