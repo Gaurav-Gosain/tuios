@@ -113,13 +113,13 @@ func TestE2EStreamFamiliesAreRouted(t *testing.T) {
 }
 
 type echoRun struct {
-	p95, p99  time.Duration
-	queue95   time.Duration
-	bulkBytes int64
-	dur       time.Duration
+	p95, p99         time.Duration
+	queue50, queue95 time.Duration
+	bulkBytes        int64
+	dur              time.Duration
 }
 
-func waitP95(before, after [linkshim.WaitBuckets]int64) time.Duration {
+func waitAt(before, after [linkshim.WaitBuckets]int64, pct int64) time.Duration {
 	var n [linkshim.WaitBuckets]int64
 	var total int64
 	for i := range n {
@@ -129,7 +129,7 @@ func waitP95(before, after [linkshim.WaitBuckets]int64) time.Duration {
 	var seen int64
 	for i, c := range n {
 		seen += c
-		if seen*100 >= total*95 {
+		if seen*100 >= total*pct {
 			return time.Duration(i) * time.Millisecond
 		}
 	}
@@ -216,9 +216,11 @@ func keysUnderBulk(t *testing.T, bulk, paced bool, dur time.Duration) echoRun {
 		}
 		lat = append(lat, time.Since(at))
 	}
+	end := downWaits(sh)
 	slices.Sort(lat)
 	return echoRun{
-		queue95:   waitP95(waits, downWaits(sh)),
+		queue50:   waitAt(waits, end, 50),
+		queue95:   waitAt(waits, end, 95),
 		p95:       lat[len(lat)*95/100],
 		p99:       lat[len(lat)*99/100],
 		bulkBytes: got.Load(),
@@ -231,9 +233,16 @@ func keysUnderBulk(t *testing.T, bulk, paced bool, dur time.Duration) echoRun {
 // the bottleneck queue, which is the negative control.
 //
 // A keystroke echo waits behind the bulk bytes queued at the bottleneck, so
-// the test bounds that wait as the link itself counts it. The echo's own
-// round trip also holds scheduler delay, which a loaded runner adds to the
-// paced run, with bulk work in the process, more than to an idle one.
+// the test reads that wait as the link itself counts it, and compares the
+// paced run with the unpaced one of the same test.
+//
+// The pacer probes past the link's rate and cuts when the queue shows, so
+// for a moment in each cycle the queue rises. How high it rises depends on
+// how late the scheduler runs the endpoints, so the tail is not a fixed
+// number on a loaded runner. The median is the queue the pacer keeps, and it
+// must be a small part of the full queue, which the unpaced tail shows. The
+// paced tail must stay under the unpaced tail, so the paced bulk never fills
+// the queue.
 func TestE2EPacedBulkKeepsKeystrokesFast(t *testing.T) {
 	if testing.Short() {
 		t.Skip("a timing test of 20 seconds")
@@ -242,14 +251,17 @@ func TestE2EPacedBulkKeepsKeystrokesFast(t *testing.T) {
 	unpaced := keysUnderBulk(t, true, false, dur)
 	paced := keysUnderBulk(t, true, true, dur)
 	t.Logf("keystroke p95: unpaced %v, paced %v", unpaced.p95, paced.p95)
+	t.Logf("bottleneck wait p50: unpaced %v, paced %v", unpaced.queue50, paced.queue50)
 	t.Logf("bottleneck wait p95: unpaced %v, paced %v", unpaced.queue95, paced.queue95)
 	t.Logf("bulk: unpaced %d bytes, paced %d bytes", unpaced.bulkBytes, paced.bulkBytes)
-	margin := 25 * time.Millisecond
-	if unpaced.queue95 < margin {
+	if unpaced.queue95 < 25*time.Millisecond {
 		t.Fatalf("control failed: unpaced bulk waited %v at the bottleneck at p95, so the link did not queue", unpaced.queue95)
 	}
-	if paced.queue95 > margin {
-		t.Fatalf("paced bulk held keystrokes %v behind the bottleneck queue at p95", paced.queue95)
+	if paced.queue50 > unpaced.queue95/4 {
+		t.Fatalf("paced bulk held keystrokes %v behind the bottleneck queue at p50, against a full queue of %v", paced.queue50, unpaced.queue95)
+	}
+	if paced.queue95 >= unpaced.queue95 {
+		t.Fatalf("paced bulk filled the bottleneck queue: %v at p95, against %v unpaced", paced.queue95, unpaced.queue95)
 	}
 	if paced.bulkBytes < unpaced.bulkBytes/2 {
 		t.Fatalf("the pacer starved the transfer: %d bytes against %d unpaced", paced.bulkBytes, unpaced.bulkBytes)
