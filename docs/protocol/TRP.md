@@ -45,8 +45,10 @@ RFC 2119 and RFC 8174, when they are in capitals.
 ### 1.3. What version 1 builds
 
 The Go module `tuios.dev/trp` implements sections 2 to 5, 7.1, 7.2, 7.4,
-10 and 11. Sections 6, 7.3, 7.5, 8 and 9 describe messages that the schema
-holds, but no peer sends them yet. They can change before a peer uses them.
+10 and 11. Its package `state` holds the screen model of section 7.3. tuios
+implements section 7.3 behind the `--state-sync` flag of `tuios connect`.
+Sections 6, 7.5, 8 and 9 describe messages that the schema holds, but no
+peer sends them yet. They can change before a peer uses them.
 
 ## 2. Transport
 
@@ -219,8 +221,13 @@ the receiver MUST get it in 10 seconds.
 | forward | 7 | either | both | `transfer` holds the forward id |
 | attach | 8 | client | both | `transfer` holds the attach id |
 | daemon | 9 | client | both | none |
+| pane-state | 10 | server | server to client | `pane` |
 
 Graphics, transfer and forward streams are the bulk lane (section 10).
+
+A pane-state stream carries PaneState frames that are too large for a
+datagram (section 7.3). The server opens a new one for each large state
+and closes it after the frame.
 
 A daemon stream carries the bytes of one connection to the daemon's local
 socket, both ways, after its StreamOpen. An app speaks the verb protocol of
@@ -234,10 +241,11 @@ Ping, Pong, Verb and VerbResult go on it.
 
 ### 4.3. Datagrams
 
-QUIC datagrams are on, and the TCP carrier has datagram records. Version 1
-does not send a frame in a datagram yet. The plan is to send PaneState,
-PaneStateAck and Presence in datagrams. Input MUST NOT go in a datagram,
-because keys must arrive, and in order.
+QUIC datagrams are on, and the TCP carrier has datagram records. A datagram
+holds one frame. PaneState and PaneStateAck go in datagrams (section 7.3).
+The plan is to send Presence in datagrams too. Input MUST NOT go in a
+datagram, because keys must arrive, and in order. A peer drops a datagram
+that it cannot decode, or whose frame type it does not expect.
 
 ## 5. Session setup
 
@@ -270,8 +278,13 @@ The client sends steps 1 and 2 together, with no wait for the server.
 
 - `Hello.version` is 1. The server closes the connection with the code
   PROTOCOL when it does not speak that version.
-- `caps` in Hello and Welcome is a bit set of optional features. Version 1
-  defines no bits. A peer MUST ignore a bit that it does not know.
+- `caps` in Hello and Welcome is a bit set of optional features. A peer
+  MUST ignore a bit that it does not know. The server sets in Welcome only
+  the bits that it also sets in Hello.
+
+  | Bit | Value | Feature |
+  |---|---|---|
+  | 0 | 1 | Screen state (section 7.3) |
 - `Hello.build` names the client, such as its tuios version.
 - `Hello.resume_token` and `Hello.panes` ask for a resume (section 7.2).
 - `Welcome.session_id` is the 16-byte id of the session. A client MUST
@@ -373,6 +386,12 @@ The server keeps the newest output of each pane in a ring. When a client
 falls so far behind that the ring drops bytes that the server did not send,
 the server ends the stream.
 
+`PaneOutputHeader.replay` is empty, or VT bytes that draw the screen of the
+pane at `seq`. The bytes start with RIS and are for a terminal of the size
+of the pane. A client that gets a replay resets its copy of the pane, hands
+on the replay, and then the output from `seq`. A replay is at most the
+frame limit. The server sends one only to a client that set caps bit 0.
+
 ### 7.2. Resume
 
 To resume, a client opens a new connection. In Hello, it sends the
@@ -386,7 +405,8 @@ last byte that it holds for each pane.
 - For each pane, the server sends the bytes after the offset of the client
   when the ring still holds them. When it does not, it starts at the oldest
   byte that it holds and sets `PaneOutputHeader.gap`. The client then
-  needs the screen in another way. Version 1 does not define how.
+  needs the screen in another way. With caps bit 0, the server sends screen
+  state or a replay (sections 7.1 and 7.3) instead.
 - The client sends again each Input that the server did not acknowledge
   (section 7.4).
 
@@ -398,21 +418,50 @@ prove its key on each connection.
 
 ### 7.3. Screen state
 
+Screen state needs caps bit 0 in Hello and in Welcome. Without it, the
+server sends pane output only.
+
 PaneState is the screen of a pane as a difference from a state that the
-client acknowledged. `base_seq` names that state. A `base_seq` of 0 means
-the whole screen.
+client acknowledged. `new_seq` is the output offset (section 7.1) that the
+screen shows. `base_seq` names the base state. A `base_seq` of 0 means the
+whole screen.
 
+- A PaneState goes in a datagram when its frame is at most 1000 bytes.
+  Otherwise it goes on a pane-state stream (section 4.1).
 - The client MUST apply a PaneState only on the state at `base_seq`. When
-  it does not hold that state, it drops the PaneState.
-- After it applies one, the client sends PaneStateAck with `new_seq`.
+  it does not hold that state, it drops the PaneState. It keeps but does
+  not draw a PaneState whose `new_seq` is lower than the output it holds.
+- The client first moves its rows up by `scrolled`. Then it replaces each
+  row in `rows`. A run gives text at a column in a style from `styles`.
+  The cells of a row that no run covers are blank, in the default style.
+- After it applies one, the client sends PaneStateAck in a datagram, with
+  `new_seq` in `seq`.
+- The client also sends PaneStateAck with `output` set to the offset after
+  the last pane output byte that it holds. It sends it at most every 20 ms
+  while output arrives.
 - The server makes each new PaneState from the newest state that the client
-  acknowledged.
-- The client first moves its rows up by `scrolled`. Then it writes each row
-  in `rows`. A run gives text at a column in a style from `styles`.
+  acknowledged. Datagrams can be lost, so the server sends the newest
+  difference again when no ack arrives. It sends a whole screen when no ack
+  comes for a long time.
 
-A server MAY switch a pane from pane output to screen state when the stream
-of the pane falls behind. A client that did not turn on state sync gets
-pane output only.
+The client refuses a PaneState with `cols` or `rows_total` of 0, above the
+limits of the `state` package, a row past `rows_total`, runs out of order,
+or a style index past `styles`.
+
+When to switch is the choice of the server. tuios does this:
+
+1. It sends pane output while the client keeps up.
+2. A pane falls behind when 16 KiB or more of its output is not
+   acknowledged, and the oldest of it is older than the smallest RTT plus
+   150 ms. The server then aborts the pane-output stream and sends screen
+   state, at most every half RTT.
+3. When the client acknowledged the newest state and the pane was quiet for
+   the RTT, and at least 200 ms, the server opens a pane-output stream again.
+   Its header holds a replay of the whole terminal state, so modes and
+   scrollback that a PaneState does not carry come back.
+
+A client shows the newest screen on a slow link, and it does not get every
+byte. Scrollback that went past during screen state is not sent.
 
 ### 7.4. Input
 

@@ -3,7 +3,10 @@
   "name": "random-1",
   "message": "InputAck",
   "input": "random-1.bin",
-  "input_hex": "",
-  "value": {},
+  "input_hex": "088080808008",
+  "canonical_hex": "088080808008",
+  "value": {
+    "seq": "2147483648"
+  },
   "note": "random field values, fields in number order"
 }

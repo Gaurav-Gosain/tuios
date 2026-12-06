@@ -3,11 +3,10 @@
   "name": "random-1",
   "message": "StreamOpen",
   "input": "random-1.bin",
-  "input_hex": "080618ffffffff0f",
-  "canonical_hex": "080618ffffffff0f",
+  "input_hex": "188080808008",
+  "canonical_hex": "188080808008",
   "value": {
-    "family": "FAMILY_TRANSFER",
-    "transfer": "4294967295"
+    "transfer": "2147483648"
   },
   "note": "random field values, fields in number order"
 }

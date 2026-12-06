@@ -3,10 +3,13 @@
   "name": "random-3",
   "message": "Attach",
   "input": "random-3.bin",
-  "input_hex": "2001",
-  "canonical_hex": "2001",
+  "input_hex": "08ffffffffffffffffff01108080808080201a051b5b6d00ff2a0e68c3a96c6c6f2c20e4b896e7958c",
+  "canonical_hex": "08ffffffffffffffffff01108080808080201a051b5b6d00ff2a0e68c3a96c6c6f2c20e4b896e7958c",
   "value": {
-    "more": true
+    "ack": "1099511627776",
+    "data": "G1ttAP8=",
+    "pane": "héllo, 世界",
+    "seq": "18446744073709551615"
   },
   "note": "random field values, fields in number order"
 }

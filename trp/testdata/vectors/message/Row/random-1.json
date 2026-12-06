@@ -3,19 +3,16 @@
   "name": "random-1",
   "message": "Row",
   "input": "random-1.bin",
-  "input_hex": "1205087f1a0100120808ffffffff0f1001",
-  "canonical_hex": "1205087f1a0100120808ffffffff0f1001",
+  "input_hex": "080112101080808080081a083664636461666437",
+  "canonical_hex": "080112101080808080081a083664636461666437",
   "value": {
     "runs": [
       {
-        "col": 127,
-        "text": "\u0000"
-      },
-      {
-        "col": 4294967295,
-        "style": 1
+        "style": 2147483648,
+        "text": "6dcdafd7"
       }
-    ]
+    ],
+    "y": 1
   },
   "note": "random field values, fields in number order"
 }

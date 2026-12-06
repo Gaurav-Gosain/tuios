@@ -3,10 +3,11 @@
   "name": "random-2",
   "message": "Error",
   "input": "random-2.bin",
-  "input_hex": "0801",
-  "canonical_hex": "0801",
+  "input_hex": "08041204776f726b",
+  "canonical_hex": "08041204776f726b",
   "value": {
-    "code": "ERROR_CODE_PROTOCOL"
+    "code": "ERROR_CODE_NOT_ALLOWED",
+    "message": "work"
   },
   "note": "random field values, fields in number order"
 }

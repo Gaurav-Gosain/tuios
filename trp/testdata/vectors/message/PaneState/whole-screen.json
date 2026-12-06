@@ -1,0 +1,47 @@
+{
+  "kind": "message",
+  "name": "whole-screen",
+  "message": "PaneState",
+  "input": "whole-screen.bin",
+  "input_hex": "0a0531663a2537188020220808021001200328012a002a07088080fc071801320812061a0424206c73320a0801120610011a026f6b3850401852027368",
+  "canonical_hex": "0a0531663a2537188020220808021001200328012a002a07088080fc071801320812061a0424206c73320a0801120610011a026f6b3850401852027368",
+  "value": {
+    "cols": 80,
+    "cursor": {
+      "blink": true,
+      "shape": 3,
+      "x": 2,
+      "y": 1
+    },
+    "new_seq": "4096",
+    "pane": "1f:%7",
+    "rows": [
+      {
+        "runs": [
+          {
+            "text": "$ ls"
+          }
+        ]
+      },
+      {
+        "runs": [
+          {
+            "style": 1,
+            "text": "ok"
+          }
+        ],
+        "y": 1
+      }
+    ],
+    "rows_total": 24,
+    "styles": [
+      {},
+      {
+        "attrs": 1,
+        "fg": 16711680
+      }
+    ],
+    "title": "sh"
+  },
+  "note": "a whole screen: base_seq 0, two rows, two styles, the cursor and the title"
+}

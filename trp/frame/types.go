@@ -87,21 +87,22 @@ type Family uint32
 
 // Stream families of TRP version 1.
 const (
-	FamilyControl    Family = 1 // verbs and replies, both ways
-	FamilyEvents     Family = 2 // events, server to client
-	FamilyPaneOutput Family = 3 // one pane's output, server to client
-	FamilyInput      Family = 4 // one pane's input, client to server, acks back
-	FamilyGraphics   Family = 5 // one image, server to client
-	FamilyTransfer   Family = 6 // one file transfer, the bulk lane
-	FamilyForward    Family = 7 // one forwarded TCP connection, the bulk lane
-	FamilyAttach     Family = 8 // the attach of a full tuios client, both ways
-	FamilyDaemon     Family = 9 // one connection to the daemon socket, both ways
+	FamilyControl    Family = 1  // verbs and replies, both ways
+	FamilyEvents     Family = 2  // events, server to client
+	FamilyPaneOutput Family = 3  // one pane's output, server to client
+	FamilyInput      Family = 4  // one pane's input, client to server, acks back
+	FamilyGraphics   Family = 5  // one image, server to client
+	FamilyTransfer   Family = 6  // one file transfer, the bulk lane
+	FamilyForward    Family = 7  // one forwarded TCP connection, the bulk lane
+	FamilyAttach     Family = 8  // the attach of a full tuios client, both ways
+	FamilyDaemon     Family = 9  // one connection to the daemon socket, both ways
+	FamilyPaneState  Family = 10 // one pane's screen state, server to client
 )
 
 var familyNames = map[Family]string{
 	FamilyControl: "control", FamilyEvents: "events", FamilyPaneOutput: "pane-output",
 	FamilyInput: "input", FamilyGraphics: "graphics", FamilyTransfer: "transfer", FamilyForward: "forward", FamilyAttach: "attach",
-	FamilyDaemon: "daemon",
+	FamilyDaemon: "daemon", FamilyPaneState: "pane-state",
 }
 
 // Known reports whether f is a family of TRP version 1. A receiver refuses a

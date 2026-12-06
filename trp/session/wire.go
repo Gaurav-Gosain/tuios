@@ -4,6 +4,8 @@ import (
 	"encoding/binary"
 	"errors"
 	"unicode/utf8"
+
+	"tuios.dev/trp/frame"
 )
 
 // ErrMalformed reports a message body that is not valid protobuf wire format
@@ -434,18 +436,21 @@ func (m *Ping) Decode(b []byte) error {
 // PaneOutputHeader is the first frame after StreamOpen on a pane output
 // stream. Seq is the pane offset of the first byte that follows. Gap is true
 // when the server no longer holds the bytes the client asked for, so the
-// stream starts later than asked.
+// stream starts later than asked. Replay, when set, draws the screen at Seq
+// on a reset terminal, and the client hands it on before the output.
 type PaneOutputHeader struct {
-	Pane string
-	Seq  uint64
-	Gap  bool
+	Pane   string
+	Seq    uint64
+	Gap    bool
+	Replay []byte
 }
 
 // Append encodes m.
 func (m *PaneOutputHeader) Append(b []byte) []byte {
 	b = appendStringField(b, 1, m.Pane)
 	b = appendVarintField(b, 2, m.Seq)
-	return appendBoolField(b, 3, m.Gap)
+	b = appendBoolField(b, 3, m.Gap)
+	return appendBytesField(b, 4, m.Replay)
 }
 
 // Decode reads m from a frame body.
@@ -461,6 +466,8 @@ func (m *PaneOutputHeader) Decode(b []byte) error {
 			var v uint64
 			v, err = f.varint()
 			m.Gap = v != 0
+		case 4:
+			m.Replay, err = f.bytes(frame.MaxSize)
 		}
 		return err
 	})

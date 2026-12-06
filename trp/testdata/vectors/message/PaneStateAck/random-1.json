@@ -3,10 +3,10 @@
   "name": "random-1",
   "message": "PaneStateAck",
   "input": "random-1.bin",
-  "input_hex": "0a0e68c3a96c6c6f2c20e4b896e7958c10ffffffff0f",
-  "canonical_hex": "0a0e68c3a96c6c6f2c20e4b896e7958c10ffffffff0f",
+  "input_hex": "10ffffffff0f187f",
+  "canonical_hex": "10ffffffff0f187f",
   "value": {
-    "pane": "héllo, 世界",
+    "output": "127",
     "seq": "4294967295"
   },
   "note": "random field values, fields in number order"

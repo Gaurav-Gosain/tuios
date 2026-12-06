@@ -3,11 +3,12 @@
   "name": "random-1",
   "message": "Welcome",
   "input": "random-1.bin",
-  "input_hex": "12021b5b2a0e68c3a96c6c6f2c20e4b896e7958c",
-  "canonical_hex": "12021b5b2a0e68c3a96c6c6f2c20e4b896e7958c",
+  "input_hex": "0a051b5b6d00ff12041b5b6d002001",
+  "canonical_hex": "0a051b5b6d00ff12041b5b6d002001",
   "value": {
-    "principal": "héllo, 世界",
-    "resume_token": "G1s="
+    "resume_token": "G1ttAA==",
+    "resumed": true,
+    "session_id": "G1ttAP8="
   },
   "note": "random field values, fields in number order"
 }

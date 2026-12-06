@@ -3,14 +3,11 @@
   "name": "random-1",
   "message": "AgentState",
   "input": "random-1.bin",
-  "input_hex": "0a0e68c3a96c6c6f2c20e4b896e7958c1201611a0e68c3a96c6c6f2c20e4b896e7958c2204776f726b288080808008",
-  "canonical_hex": "0a0e68c3a96c6c6f2c20e4b896e7958c1201611a0e68c3a96c6c6f2c20e4b896e7958c2204776f726b288080808008",
+  "input_hex": "28ac0230ac02",
+  "canonical_hex": "28ac0230ac02",
   "value": {
-    "harness": "héllo, 世界",
-    "pane": "héllo, 世界",
-    "state": "a",
-    "title": "work",
-    "tokens": "2147483648"
+    "tokens": "300",
+    "unix_ms": "300"
   },
   "note": "random field values, fields in number order"
 }

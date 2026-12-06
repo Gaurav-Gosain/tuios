@@ -3,11 +3,11 @@
   "name": "random-2",
   "message": "TransferAccept",
   "input": "random-2.bin",
-  "input_hex": "087f10ffffffffffffffffff01",
-  "canonical_hex": "087f10ffffffffffffffffff01",
+  "input_hex": "088001107f",
+  "canonical_hex": "088001107f",
   "value": {
-    "offset": "18446744073709551615",
-    "transfer": "127"
+    "offset": "127",
+    "transfer": "128"
   },
   "note": "random field values, fields in number order"
 }

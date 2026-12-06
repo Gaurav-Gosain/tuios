@@ -3,7 +3,10 @@
   "name": "random-2",
   "message": "TransferEnd",
   "input": "random-2.bin",
-  "input_hex": "",
-  "value": {},
+  "input_hex": "12051b5b6d00ff",
+  "canonical_hex": "12051b5b6d00ff",
+  "value": {
+    "hash": "G1ttAP8="
+  },
   "note": "random field values, fields in number order"
 }

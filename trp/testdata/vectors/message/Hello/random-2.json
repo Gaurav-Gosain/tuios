@@ -3,12 +3,10 @@
   "name": "random-2",
   "message": "Hello",
   "input": "random-2.bin",
-  "input_hex": "0880808080081a021b5b2a0e68c3a96c6c6f2c20e4b896e7958c",
-  "canonical_hex": "0880808080081a021b5b2a0e68c3a96c6c6f2c20e4b896e7958c",
+  "input_hex": "1a051b5b6d00ff",
+  "canonical_hex": "1a051b5b6d00ff",
   "value": {
-    "build": "héllo, 世界",
-    "resume_token": "G1s=",
-    "version": "2147483648"
+    "resume_token": "G1ttAP8="
   },
   "note": "random field values, fields in number order"
 }

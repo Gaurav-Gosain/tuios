@@ -3,7 +3,10 @@
   "name": "random-3",
   "message": "Error",
   "input": "random-3.bin",
-  "input_hex": "",
-  "value": {},
+  "input_hex": "0805",
+  "canonical_hex": "0805",
+  "value": {
+    "code": 5
+  },
   "note": "random field values, fields in number order"
 }

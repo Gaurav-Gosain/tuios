@@ -3,10 +3,7 @@
   "name": "random-3",
   "message": "Auth",
   "input": "random-3.bin",
-  "input_hex": "0a051b5b6d00ff",
-  "canonical_hex": "0a051b5b6d00ff",
-  "value": {
-    "sig": "G1ttAP8="
-  },
+  "input_hex": "",
+  "value": {},
   "note": "random field values, fields in number order"
 }

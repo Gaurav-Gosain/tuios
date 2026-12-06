@@ -3,10 +3,10 @@
   "name": "random-1",
   "message": "Verb",
   "input": "random-1.bin",
-  "input_hex": "08ac0212083664636461666437",
-  "canonical_hex": "08ac0212083664636461666437",
+  "input_hex": "08ffffffff0f12083664636461666437",
+  "canonical_hex": "08ffffffff0f12083664636461666437",
   "value": {
-    "id": "300",
+    "id": "4294967295",
     "name": "6dcdafd7"
   },
   "note": "random field values, fields in number order"

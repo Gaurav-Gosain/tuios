@@ -65,6 +65,7 @@ enum Family {
   FAMILY_FORWARD = 7;
   FAMILY_ATTACH = 8;
   FAMILY_DAEMON = 9;
+  FAMILY_PANE_STATE = 10;
 }
 
 // ---------------------------------------------------------------------------
@@ -133,8 +134,8 @@ message Hello {
   // version is the protocol version of the client. It is 1. The server
   // closes the connection when it does not speak that version.
   uint64 version = 1;
-  // caps is a bit set of optional features. Version 1 defines no bits. A
-  // peer ignores bits it does not know.
+  // caps is a bit set of optional features. Bit 0 (value 1) asks for
+  // screen state (PaneState). A peer ignores bits it does not know.
   uint64 caps = 2;
   // resume_token is the token from an earlier Welcome. Empty for a new
   // session. At most 256 bytes.
@@ -260,6 +261,11 @@ message PaneOutputHeader {
   // gap is true when the server no longer holds the bytes the client asked
   // for, so the stream starts later than Hello.panes asked.
   bool gap = 3;
+  // replay is VT bytes that draw the screen of the pane at seq on a terminal
+  // of the size of the pane, after a reset (RIS). The client hands them on
+  // before the output. The server sends it when the client got screen state
+  // or missed output. Empty for none.
+  bytes replay = 4;
 }
 
 // Style is one cell style of a PaneState.
@@ -303,7 +309,7 @@ message Cursor {
 
 // PaneState is a screen diff from the state the client acknowledged at
 // base_seq to the state at new_seq. A base_seq of 0 means a whole screen.
-// It goes in a datagram when it fits, else on the pane-output stream.
+// It goes in a datagram when it fits, else on a pane-state stream.
 // Frame type 0x22.
 message PaneState {
   string pane = 1;
@@ -320,11 +326,14 @@ message PaneState {
   string title = 10;
 }
 
-// PaneStateAck says the client holds the state at seq. The server diffs
-// from the newest acknowledged state. Frame type 0x23.
+// PaneStateAck says what the client holds of a pane. seq is the new_seq of
+// the newest PaneState it applied: the server diffs from the newest
+// acknowledged state. output is the offset after the last pane output byte
+// it holds. It goes in a datagram. Frame type 0x23.
 message PaneStateAck {
   string pane = 1;
   uint64 seq = 2;
+  uint64 output = 3;
 }
 
 // Input carries bytes for a pane, on its input stream. Frame type 0x24.

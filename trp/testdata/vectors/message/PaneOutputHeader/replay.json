@@ -1,0 +1,14 @@
+{
+  "kind": "message",
+  "name": "replay",
+  "message": "PaneOutputHeader",
+  "input": "replay.bin",
+  "input_hex": "0a02253710e82022061b631b5b316d",
+  "canonical_hex": "0a02253710e82022061b631b5b316d",
+  "value": {
+    "pane": "%7",
+    "replay": "G2MbWzFt",
+    "seq": "4200"
+  },
+  "note": "a header with a replay of the screen at seq"
+}

@@ -3,7 +3,11 @@
   "name": "random-1",
   "message": "VerbResult",
   "input": "random-1.bin",
-  "input_hex": "",
-  "value": {},
+  "input_hex": "08800112031b5b6d",
+  "canonical_hex": "08800112031b5b6d",
+  "value": {
+    "id": "128",
+    "result": "G1tt"
+  },
   "note": "random field values, fields in number order"
 }

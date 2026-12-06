@@ -3,11 +3,10 @@
   "name": "random-1",
   "message": "Ping",
   "input": "random-1.bin",
-  "input_hex": "088001108001",
-  "canonical_hex": "088001108001",
+  "input_hex": "0801",
+  "canonical_hex": "0801",
   "value": {
-    "seq": "128",
-    "time": "128"
+    "seq": "1"
   },
   "note": "random field values, fields in number order"
 }

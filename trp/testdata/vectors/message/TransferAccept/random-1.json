@@ -3,7 +3,11 @@
   "name": "random-1",
   "message": "TransferAccept",
   "input": "random-1.bin",
-  "input_hex": "",
-  "value": {},
+  "input_hex": "108080808008220100",
+  "canonical_hex": "108080808008220100",
+  "value": {
+    "offset": "2147483648",
+    "reason": "\u0000"
+  },
   "note": "random field values, fields in number order"
 }

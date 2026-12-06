@@ -3,11 +3,11 @@
   "name": "random-1",
   "message": "ImageChunk",
   "input": "random-1.bin",
-  "input_hex": "0880808080802010ffffffffffffffffff01",
-  "canonical_hex": "0880808080802010ffffffffffffffffff01",
+  "input_hex": "1080011a051b5b6d00ff",
+  "canonical_hex": "1080011a051b5b6d00ff",
   "value": {
-    "image": "1099511627776",
-    "offset": "18446744073709551615"
+    "data": "G1ttAP8=",
+    "offset": "128"
   },
   "note": "random field values, fields in number order"
 }

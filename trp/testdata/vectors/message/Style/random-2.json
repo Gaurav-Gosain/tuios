@@ -3,10 +3,7 @@
   "name": "random-2",
   "message": "Style",
   "input": "random-2.bin",
-  "input_hex": "2a0a6c696e650a627265616b",
-  "canonical_hex": "2a0a6c696e650a627265616b",
-  "value": {
-    "link": "line\nbreak"
-  },
+  "input_hex": "",
+  "value": {},
   "note": "random field values, fields in number order"
 }

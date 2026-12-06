@@ -138,6 +138,7 @@ const (
 	FamilyForward     Family = 7
 	FamilyAttach      Family = 8
 	FamilyDaemon      Family = 9
+	FamilyPaneState   Family = 10
 )
 
 // String returns the schema name of x, or its number for a value the
@@ -164,6 +165,8 @@ func (x Family) String() string {
 		return "FAMILY_ATTACH"
 	case 9:
 		return "FAMILY_DAEMON"
+	case 10:
+		return "FAMILY_PANE_STATE"
 	}
 	return strconv.Itoa(int(x))
 }
@@ -695,8 +698,8 @@ type Hello struct {
 	// version is the protocol version of the client. It is 1. The server
 	// closes the connection when it does not speak that version.
 	Version uint64
-	// caps is a bit set of optional features. Version 1 defines no bits. A
-	// peer ignores bits it does not know.
+	// caps is a bit set of optional features. Bit 0 (value 1) asks for
+	// screen state (PaneState). A peer ignores bits it does not know.
 	Caps uint64
 	// resume_token is the token from an earlier Welcome. Empty for a new
 	// session. At most 256 bytes.
@@ -1954,6 +1957,12 @@ type PaneOutputHeader struct {
 	// gap is true when the server no longer holds the bytes the client asked
 	// for, so the stream starts later than Hello.panes asked.
 	Gap bool
+	// replay is VT bytes that draw the screen of the pane at seq on a terminal
+	// of the size of the pane, after a reset (RIS). The client hands them on
+	// before the output. The server sends it when the client got screen state
+	// or missed output. Empty for none.
+	Replay  []byte
+	aliased bool
 }
 
 // MessageName returns the full schema name of the message.
@@ -1967,6 +1976,12 @@ func (m *PaneOutputHeader) Reset() {
 	m.Pane = ""
 	m.Seq = 0
 	m.Gap = false
+	if m.aliased {
+		m.Replay = nil
+	} else {
+		m.Replay = m.Replay[:0]
+	}
+	m.aliased = false
 }
 
 // ProtoSize returns the length of the encoded message.
@@ -1979,6 +1994,9 @@ func (m *PaneOutputHeader) ProtoSize() (n int) {
 	}
 	if m.Gap {
 		n += 1 + wire.SizeVarint(wire.Bool(m.Gap))
+	}
+	if len(m.Replay) > 0 {
+		n += 1 + wire.SizeBytes(len(m.Replay))
 	}
 	return n
 }
@@ -1997,6 +2015,9 @@ func (m *PaneOutputHeader) AppendProto(b []byte) []byte {
 		b = append(b, 0x18)
 		b = wire.AppendVarint(b, wire.Bool(m.Gap))
 	}
+	if len(m.Replay) > 0 {
+		b = wire.AppendBytes(append(b, 0x22), m.Replay)
+	}
 	return b
 }
 
@@ -2013,6 +2034,7 @@ func (m *PaneOutputHeader) Unmarshal(b []byte) error { m.Reset(); return m.merge
 func (m *PaneOutputHeader) UnmarshalAlias(b []byte) error { m.Reset(); return m.merge(b, true) }
 
 func (m *PaneOutputHeader) merge(b []byte, alias bool) error {
+	m.aliased = m.aliased || alias
 	for len(b) > 0 {
 		num, typ, n := wire.ConsumeTag(b)
 		if n < 0 {
@@ -2050,6 +2072,17 @@ func (m *PaneOutputHeader) merge(b []byte, alias bool) error {
 			}
 			m.Gap = v != 0
 			b = b[n:]
+		case num == 4 && typ == wire.BytesType:
+			v, n := wire.ConsumeBytes(b)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			b = b[n:]
+			if alias {
+				m.Replay = v
+			} else {
+				m.Replay = append(m.Replay[:0], v...)
+			}
 		default:
 			n := wire.SkipField(b, num, typ)
 			if n < 0 {
@@ -2547,7 +2580,7 @@ func (m *Cursor) merge(b []byte, alias bool) error {
 
 // PaneState is a screen diff from the state the client acknowledged at
 // base_seq to the state at new_seq. A base_seq of 0 means a whole screen.
-// It goes in a datagram when it fits, else on the pane-output stream.
+// It goes in a datagram when it fits, else on a pane-state stream.
 // Frame type 0x22.
 type PaneState struct {
 	Pane      string
@@ -2814,11 +2847,14 @@ func (m *PaneState) merge(b []byte, alias bool) error {
 	return nil
 }
 
-// PaneStateAck says the client holds the state at seq. The server diffs
-// from the newest acknowledged state. Frame type 0x23.
+// PaneStateAck says what the client holds of a pane. seq is the new_seq of
+// the newest PaneState it applied: the server diffs from the newest
+// acknowledged state. output is the offset after the last pane output byte
+// it holds. It goes in a datagram. Frame type 0x23.
 type PaneStateAck struct {
-	Pane string
-	Seq  uint64
+	Pane   string
+	Seq    uint64
+	Output uint64
 }
 
 // MessageName returns the full schema name of the message.
@@ -2831,6 +2867,7 @@ func (*PaneStateAck) FrameType() uint64 { return 35 }
 func (m *PaneStateAck) Reset() {
 	m.Pane = ""
 	m.Seq = 0
+	m.Output = 0
 }
 
 // ProtoSize returns the length of the encoded message.
@@ -2840,6 +2877,9 @@ func (m *PaneStateAck) ProtoSize() (n int) {
 	}
 	if m.Seq != 0 {
 		n += 1 + wire.SizeVarint(m.Seq)
+	}
+	if m.Output != 0 {
+		n += 1 + wire.SizeVarint(m.Output)
 	}
 	return n
 }
@@ -2853,6 +2893,10 @@ func (m *PaneStateAck) AppendProto(b []byte) []byte {
 	if m.Seq != 0 {
 		b = append(b, 0x10)
 		b = wire.AppendVarint(b, m.Seq)
+	}
+	if m.Output != 0 {
+		b = append(b, 0x18)
+		b = wire.AppendVarint(b, m.Output)
 	}
 	return b
 }
@@ -2899,6 +2943,13 @@ func (m *PaneStateAck) merge(b []byte, alias bool) error {
 				return wire.Err(n)
 			}
 			m.Seq = v
+			b = b[n:]
+		case num == 3 && typ == wire.VarintType:
+			v, n := wire.ConsumeVarint(b)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			m.Output = v
 			b = b[n:]
 		default:
 			n := wire.SkipField(b, num, typ)

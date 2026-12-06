@@ -3,28 +3,33 @@
   "name": "random-3",
   "message": "PaneState",
   "input": "random-3.bin",
-  "input_hex": "2a061080012080012a0210013208120610ffffffff0f52083664636461666437",
-  "canonical_hex": "2a061080012080012a0210013208120610ffffffff0f52083664636461666437",
+  "input_hex": "108080808008220810ffffffff0f28012a0f08ffffffff0f10ffffffff0f2a01612a0d087f107f20ac022a04776f726b32003801400148ffffffff0f",
+  "canonical_hex": "108080808008220810ffffffff0f28012a0f08ffffffff0f10ffffffff0f2a01612a0d087f107f20ac022a04776f726b32003801400148ffffffff0f",
   "value": {
+    "base_seq": "2147483648",
+    "cols": 1,
+    "cursor": {
+      "blink": true,
+      "y": 4294967295
+    },
     "rows": [
-      {
-        "runs": [
-          {
-            "style": 4294967295
-          }
-        ]
-      }
+      {}
     ],
+    "rows_total": 1,
+    "scrolled": 4294967295,
     "styles": [
       {
-        "bg": 128,
-        "underline_color": 128
+        "bg": 4294967295,
+        "fg": 4294967295,
+        "link": "a"
       },
       {
-        "bg": 1
+        "bg": 127,
+        "fg": 127,
+        "link": "work",
+        "underline_color": 300
       }
-    ],
-    "title": "6dcdafd7"
+    ]
   },
   "note": "random field values, fields in number order"
 }

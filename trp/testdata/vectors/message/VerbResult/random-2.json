@@ -3,10 +3,12 @@
   "name": "random-2",
   "message": "VerbResult",
   "input": "random-2.bin",
-  "input_hex": "08ac02",
-  "canonical_hex": "08ac02",
+  "input_hex": "08ac0212041b5b6d001a083664636461666437",
+  "canonical_hex": "08ac0212041b5b6d001a083664636461666437",
   "value": {
-    "id": "300"
+    "error": "6dcdafd7",
+    "id": "300",
+    "result": "G1ttAA=="
   },
   "note": "random field values, fields in number order"
 }

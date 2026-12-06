@@ -3,12 +3,12 @@
   "name": "random-2",
   "message": "TransferOffer",
   "input": "random-2.bin",
-  "input_hex": "1208366463646166643720ffffffff0f32011b",
-  "canonical_hex": "1208366463646166643720ffffffff0f32011b",
+  "input_hex": "0880808080081880012001",
+  "canonical_hex": "0880808080081880012001",
   "value": {
-    "hash": "Gw==",
-    "mode": 4294967295,
-    "name": "6dcdafd7"
+    "mode": 1,
+    "size": "128",
+    "transfer": "2147483648"
   },
   "note": "random field values, fields in number order"
 }

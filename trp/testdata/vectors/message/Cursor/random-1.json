@@ -3,10 +3,10 @@
   "name": "random-1",
   "message": "Cursor",
   "input": "random-1.bin",
-  "input_hex": "208001",
-  "canonical_hex": "208001",
+  "input_hex": "10ffffffff0f",
+  "canonical_hex": "10ffffffff0f",
   "value": {
-    "shape": 128
+    "y": 4294967295
   },
   "note": "random field values, fields in number order"
 }

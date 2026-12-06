@@ -57,6 +57,11 @@ const errNotEarly = "this verb is not allowed before authentication"
 // the verb must not change anything.
 type EarlyFunc func(ctx context.Context, tok Token, v *Verb) ([]byte, error)
 
+// CapStateSync is the caps bit of screen state: the client takes PaneState
+// for a pane that falls behind (section 7.3 of the spec). A server turns it
+// on in Welcome only when the client asked for it in Hello.
+const CapStateSync = 1
+
 // ServerConfig sets how a server accepts sessions.
 type ServerConfig struct {
 	Authorizer Authorizer
@@ -97,6 +102,9 @@ type ServerSession struct {
 	Resumed bool
 	// Panes are the output offsets the client holds, from its Hello.
 	Panes []PaneSeq
+	// Caps are the optional features the client asked for in its Hello and
+	// the server turned on. Welcome carries them.
+	Caps uint64
 	// EarlyVerbs counts the verbs answered before the key proof.
 	EarlyVerbs int
 }
@@ -168,7 +176,7 @@ func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSe
 		tok, err = cfg.TokenKey.Check(hello.ResumeToken, cfg.clock())
 		tokOK = err == nil
 	}
-	sess := &ServerSession{Conn: c, Control: st, Reader: r, Writer: w, Panes: hello.Panes}
+	sess := &ServerSession{Conn: c, Control: st, Reader: r, Writer: w, Panes: hello.Panes, Caps: hello.Caps & cfg.Caps}
 	tries := 0
 	for {
 		f, err := r.Next()
@@ -226,7 +234,7 @@ func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSe
 			if ttl == 0 {
 				ttl = TokenTTL
 			}
-			wel := Welcome{SessionID: sess.ID[:], Caps: cfg.Caps, Resumed: sess.Resumed, Principal: p.Fingerprint}
+			wel := Welcome{SessionID: sess.ID[:], Caps: sess.Caps, Resumed: sess.Resumed, Principal: p.Fingerprint}
 			if cfg.TokenKey != nil {
 				wel.ResumeToken = cfg.TokenKey.Mint(sess.ID, p.Key, cfg.clock().Add(ttl))
 			}

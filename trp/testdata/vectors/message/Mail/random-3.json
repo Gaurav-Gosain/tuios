@@ -3,7 +3,11 @@
   "name": "random-3",
   "message": "Mail",
   "input": "random-3.bin",
-  "input_hex": "",
-  "value": {},
+  "input_hex": "08ac0212083664636461666437",
+  "canonical_hex": "08ac0212083664636461666437",
+  "value": {
+    "from": "6dcdafd7",
+    "id": "300"
+  },
   "note": "random field values, fields in number order"
 }

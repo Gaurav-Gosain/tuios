@@ -1,0 +1,34 @@
+{
+  "kind": "message",
+  "name": "scroll-diff",
+  "message": "PaneState",
+  "input": "scroll-diff.bin",
+  "input_hex": "0a0531663a253710802018e8202204080210172a003208081712041a022420385040184802",
+  "canonical_hex": "0a0531663a253710802018e8202204080210172a003208081712041a022420385040184802",
+  "value": {
+    "base_seq": "4096",
+    "cols": 80,
+    "cursor": {
+      "x": 2,
+      "y": 23
+    },
+    "new_seq": "4200",
+    "pane": "1f:%7",
+    "rows": [
+      {
+        "runs": [
+          {
+            "text": "$ "
+          }
+        ],
+        "y": 23
+      }
+    ],
+    "rows_total": 24,
+    "scrolled": 2,
+    "styles": [
+      {}
+    ]
+  },
+  "note": "a diff that scrolls two rows and writes the bottom row"
+}

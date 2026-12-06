@@ -51,6 +51,20 @@ func (l *InputLog) Ack(seq uint64) {
 	l.held = l.held[i:]
 }
 
+// Acked is the highest seq the server acknowledged.
+func (l *InputLog) Acked() uint64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.acked
+}
+
+// Last is the seq of the newest input, or 0 before the first.
+func (l *InputLog) Last() uint64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.next - 1
+}
+
 // Unacked returns the inputs the server has not acknowledged, oldest first.
 func (l *InputLog) Unacked() []Input {
 	l.mu.Lock()

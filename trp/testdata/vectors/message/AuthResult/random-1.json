@@ -3,10 +3,9 @@
   "name": "random-1",
   "message": "AuthResult",
   "input": "random-1.bin",
-  "input_hex": "0801120e68c3a96c6c6f2c20e4b896e7958c",
-  "canonical_hex": "0801120e68c3a96c6c6f2c20e4b896e7958c",
+  "input_hex": "0801",
+  "canonical_hex": "0801",
   "value": {
-    "message": "héllo, 世界",
     "ok": true
   },
   "note": "random field values, fields in number order"

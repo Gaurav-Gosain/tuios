@@ -3,7 +3,12 @@
   "name": "random-3",
   "message": "Verb",
   "input": "random-3.bin",
-  "input_hex": "",
-  "value": {},
+  "input_hex": "08ffffffff0f120a6c696e650a627265616b1a021b5b",
+  "canonical_hex": "08ffffffff0f120a6c696e650a627265616b1a021b5b",
+  "value": {
+    "id": "4294967295",
+    "name": "line\nbreak",
+    "params": "G1s="
+  },
   "note": "random field values, fields in number order"
 }

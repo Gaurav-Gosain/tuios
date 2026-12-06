@@ -3,7 +3,11 @@
   "name": "random-1",
   "message": "Error",
   "input": "random-1.bin",
-  "input_hex": "",
-  "value": {},
+  "input_hex": "08021204776f726b",
+  "canonical_hex": "08021204776f726b",
+  "value": {
+    "code": "ERROR_CODE_NOT_AUTHORIZED",
+    "message": "work"
+  },
   "note": "random field values, fields in number order"
 }

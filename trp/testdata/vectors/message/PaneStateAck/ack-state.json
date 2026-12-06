@@ -1,0 +1,13 @@
+{
+  "kind": "message",
+  "name": "ack-state",
+  "message": "PaneStateAck",
+  "input": "ack-state.bin",
+  "input_hex": "0a0531663a253710e820",
+  "canonical_hex": "0a0531663a253710e820",
+  "value": {
+    "pane": "1f:%7",
+    "seq": "4200"
+  },
+  "note": "the client holds the state at seq"
+}

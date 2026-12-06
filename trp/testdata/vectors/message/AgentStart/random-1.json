@@ -3,10 +3,12 @@
   "name": "random-1",
   "message": "AgentStart",
   "input": "random-1.bin",
-  "input_hex": "2a0a6c696e650a627265616b",
-  "canonical_hex": "2a0a6c696e650a627265616b",
+  "input_hex": "0a0e68c3a96c6c6f2c20e4b896e7958c120100220100",
+  "canonical_hex": "0a0e68c3a96c6c6f2c20e4b896e7958c120100220100",
   "value": {
-    "name": "line\nbreak"
+    "harness": "héllo, 世界",
+    "prompt": "\u0000",
+    "session": "\u0000"
   },
   "note": "random field values, fields in number order"
 }

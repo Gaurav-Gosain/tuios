@@ -3,14 +3,10 @@
   "name": "random-2",
   "message": "Presence",
   "input": "random-2.bin",
-  "input_hex": "0801120e68c3a96c6c6f2c20e4b896e7958c1a0100",
-  "canonical_hex": "0801120e68c3a96c6c6f2c20e4b896e7958c1a0100",
+  "input_hex": "207f",
+  "canonical_hex": "207f",
   "value": {
-    "focused": "héllo, 世界",
-    "seq": "1",
-    "visible": [
-      "\u0000"
-    ]
+    "cols": 127
   },
   "note": "random field values, fields in number order"
 }

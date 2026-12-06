@@ -95,10 +95,20 @@ const outputChunk = 32 << 10
 // StreamOpen is a PaneOutputHeader, with Gap set when the ring no longer
 // holds seq.
 func ServePaneOutput(ctx context.Context, st transport.Stream, pane string, ring *OutputRing, seq uint64) error {
+	return ServePaneOutputReplay(ctx, st, pane, ring, seq, nil)
+}
+
+// ServePaneOutputReplay is ServePaneOutput with a replay in the header: the
+// bytes that draw the screen of the pane at seq. The client hands them on
+// before the output, so it needs none of the output before seq.
+func ServePaneOutputReplay(ctx context.Context, st transport.Stream, pane string, ring *OutputRing, seq uint64, replay []byte) error {
 	w := frame.NewWriter(st)
 	buf := make([]byte, 0, outputChunk)
 	data, at, ready := ring.ReadAt(buf, seq)
 	hdr := PaneOutputHeader{Pane: pane, Seq: at, Gap: at != seq}
+	if at == seq && len(replay) <= frame.MaxSize-len(pane)-32 {
+		hdr.Replay = replay
+	}
 	if err := w.WriteFrame(frame.TypePaneOutputHeader, hdr.Append(nil)); err != nil {
 		return err
 	}
@@ -139,7 +149,9 @@ type PaneOutput struct {
 	// Seq is the offset after the last byte Read returned.
 	Seq uint64
 	Gap bool
-	buf []byte
+	// Replay draws the screen at the header offset, from the header.
+	Replay []byte
+	buf    []byte
 }
 
 // ReadPaneOutput reads the header of a pane output stream.
@@ -153,7 +165,7 @@ func ReadPaneOutput(st transport.Stream) (*PaneOutput, error) {
 	if f.Type != frame.TypePaneOutputHeader || h.Decode(f.Body) != nil {
 		return nil, ErrProtocol
 	}
-	return &PaneOutput{r: r, Pane: h.Pane, Seq: h.Seq, Gap: h.Gap}, nil
+	return &PaneOutput{r: r, Pane: h.Pane, Seq: h.Seq, Gap: h.Gap, Replay: h.Replay}, nil
 }
 
 // Read returns pane output bytes.

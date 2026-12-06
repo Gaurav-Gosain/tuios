@@ -1,0 +1,13 @@
+{
+  "kind": "message",
+  "name": "ack-output",
+  "message": "PaneStateAck",
+  "input": "ack-output.bin",
+  "input_hex": "0a0531663a253718f0a204",
+  "canonical_hex": "0a0531663a253718f0a204",
+  "value": {
+    "output": "70000",
+    "pane": "1f:%7"
+  },
+  "note": "the client holds the pane output up to output"
+}

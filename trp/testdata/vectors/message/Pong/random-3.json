@@ -3,10 +3,11 @@
   "name": "random-3",
   "message": "Pong",
   "input": "random-3.bin",
-  "input_hex": "087f",
-  "canonical_hex": "087f",
+  "input_hex": "080110ffffffffffffffffff01",
+  "canonical_hex": "080110ffffffffffffffffff01",
   "value": {
-    "seq": "127"
+    "seq": "1",
+    "time": "18446744073709551615"
   },
   "note": "random field values, fields in number order"
 }

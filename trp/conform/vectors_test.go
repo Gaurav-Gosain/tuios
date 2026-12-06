@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"math"
 	"math/rand/v2"
@@ -76,8 +77,10 @@ func build(t *testing.T) []vectorFile {
 		return m, out
 	}
 
-	r := rand.New(rand.NewPCG(2026, 12))
 	for _, name := range msg.Names {
+		h := fnv.New64a()
+		_, _ = h.Write([]byte(name))
+		r := rand.New(rand.NewPCG(2026, h.Sum64()))
 		empty, _ := NewMessage(name)
 		add(Vector{Kind: KindMessage, Name: "empty", Message: name, CanonicalHex: "", Value: value(empty), Note: "every field at its zero value encodes to no bytes"}, nil)
 		for i := range 3 {
@@ -89,6 +92,25 @@ func build(t *testing.T) []vectorFile {
 			}
 			add(Vector{Kind: KindMessage, Name: fmt.Sprintf("random-%d", i+1), Message: name, CanonicalHex: hex.EncodeToString(b), Value: value(m), Note: "random field values, fields in number order"}, b)
 		}
+	}
+
+	stateSync := []struct{ name, message, note, json string }{
+		{"whole-screen", "PaneState", "a whole screen: base_seq 0, two rows, two styles, the cursor and the title", `{"pane":"1f:%7","new_seq":"4096","cursor":{"x":2,"y":1,"shape":3,"blink":true},"styles":[{},{"fg":16711680,"attrs":1}],"rows":[{"runs":[{"text":"$ ls"}]},{"y":1,"runs":[{"col":0,"style":1,"text":"ok"}]}],"cols":80,"rows_total":24,"title":"sh"}`},
+		{"scroll-diff", "PaneState", "a diff that scrolls two rows and writes the bottom row", `{"pane":"1f:%7","base_seq":"4096","new_seq":"4200","cursor":{"x":2,"y":23},"styles":[{}],"rows":[{"y":23,"runs":[{"text":"$ "}]}],"cols":80,"rows_total":24,"scrolled":2}`},
+		{"ack-state", "PaneStateAck", "the client holds the state at seq", `{"pane":"1f:%7","seq":"4200"}`},
+		{"ack-output", "PaneStateAck", "the client holds the pane output up to output", `{"pane":"1f:%7","output":"70000"}`},
+		{"replay", "PaneOutputHeader", "a header with a replay of the screen at seq", `{"pane":"%7","seq":"4200","replay":"G2MbWzFt"}`},
+	}
+	for _, s := range stateSync {
+		m, _ := NewMessage(s.message)
+		if err := protojson.Unmarshal([]byte(s.json), m); err != nil {
+			t.Fatalf("%s: %v", s.name, err)
+		}
+		b, err := proto.MarshalOptions{Deterministic: true}.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		add(Vector{Kind: KindMessage, Name: s.name, Message: s.message, CanonicalHex: hex.EncodeToString(b), Value: value(m), Note: s.note}, b)
 	}
 
 	decodes := []struct {

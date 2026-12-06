@@ -3,11 +3,14 @@
   "name": "random-1",
   "message": "TransferOffer",
   "input": "random-1.bin",
-  "input_hex": "08ffffffffffffffffff0120ffffffff0f",
-  "canonical_hex": "08ffffffffffffffffff0120ffffffff0f",
+  "input_hex": "120a6c696e650a627265616b187f207f287f3a0a6c696e650a627265616b",
+  "canonical_hex": "120a6c696e650a627265616b187f207f287f3a0a6c696e650a627265616b",
   "value": {
-    "mode": 4294967295,
-    "transfer": "18446744073709551615"
+    "mode": 127,
+    "mtime_unix_ms": "127",
+    "name": "line\nbreak",
+    "path": "line\nbreak",
+    "size": "127"
   },
   "note": "random field values, fields in number order"
 }

@@ -3,10 +3,11 @@
   "name": "random-1",
   "message": "Attach",
   "input": "random-1.bin",
-  "input_hex": "10808080808020",
-  "canonical_hex": "10808080808020",
+  "input_hex": "2a0e68c3a96c6c6f2c20e4b896e7958c30ffffffff0f",
+  "canonical_hex": "2a0e68c3a96c6c6f2c20e4b896e7958c30ffffffff0f",
   "value": {
-    "ack": "1099511627776"
+    "pane": "héllo, 世界",
+    "pane_seq": "4294967295"
   },
   "note": "random field values, fields in number order"
 }

@@ -3,10 +3,12 @@
   "name": "random-2",
   "message": "Attach",
   "input": "random-2.bin",
-  "input_hex": "30ffffffffffffffffff01",
-  "canonical_hex": "30ffffffffffffffffff01",
+  "input_hex": "088001200130808080808020",
+  "canonical_hex": "088001200130808080808020",
   "value": {
-    "pane_seq": "18446744073709551615"
+    "more": true,
+    "pane_seq": "1099511627776",
+    "seq": "128"
   },
   "note": "random field values, fields in number order"
 }

@@ -3,21 +3,25 @@
   "name": "random-1",
   "message": "Agent",
   "input": "random-1.bin",
-  "input_hex": "0a130a04776f726b120836646364616664372a016112062880013a0100220c2204776f726b28ffffffff0f",
-  "canonical_hex": "0a130a04776f726b120836646364616664372a016112062880013a0100220c2204776f726b28ffffffff0f",
+  "input_hex": "0a120a04776f726b1a0a6c696e650a627265616b121b12083664636461666437220a6c696e650a627265616b280130ac021a1f1201002a0e68c3a96c6c6f2c20e4b896e7958c2a0a6c696e650a627265616b",
+  "canonical_hex": "0a120a04776f726b1a0a6c696e650a627265616b121b12083664636461666437220a6c696e650a627265616b280130ac021a1f1201002a0e68c3a96c6c6f2c20e4b896e7958c2a0a6c696e650a627265616b",
   "value": {
-    "mail": {
-      "text": "work",
-      "unix_ms": "4294967295"
+    "approval": {
+      "options": [
+        "héllo, 世界",
+        "line\nbreak"
+      ],
+      "pane": "\u0000"
     },
     "start": {
-      "harness": "work",
-      "name": "a",
-      "prompt": "6dcdafd7"
+      "cwd": "line\nbreak",
+      "harness": "work"
     },
     "state": {
-      "session": "\u0000",
-      "tokens": "128"
+      "state": "6dcdafd7",
+      "title": "line\nbreak",
+      "tokens": "1",
+      "unix_ms": "300"
     }
   },
   "note": "random field values, fields in number order"

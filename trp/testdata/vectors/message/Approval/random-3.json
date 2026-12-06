@@ -3,14 +3,16 @@
   "name": "random-3",
   "message": "Approval",
   "input": "random-3.bin",
-  "input_hex": "2a04776f726b2a0836646364616664373204776f726b",
-  "canonical_hex": "2a04776f726b2a0836646364616664373204776f726b",
+  "input_hex": "0a0a6c696e650a627265616b120161220a6c696e650a627265616b2a0a6c696e650a627265616b320161",
+  "canonical_hex": "0a0a6c696e650a627265616b120161220a6c696e650a627265616b2a0a6c696e650a627265616b320161",
   "value": {
-    "answer": "work",
+    "answer": "a",
+    "id": "line\nbreak",
     "options": [
-      "work",
-      "6dcdafd7"
-    ]
+      "line\nbreak"
+    ],
+    "pane": "a",
+    "question": "line\nbreak"
   },
   "note": "random field values, fields in number order"
 }

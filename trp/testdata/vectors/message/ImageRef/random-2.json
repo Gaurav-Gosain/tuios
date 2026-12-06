@@ -3,14 +3,11 @@
   "name": "random-2",
   "message": "ImageRef",
   "input": "random-2.bin",
-  "input_hex": "0a016112021b5b180128ffffffff0f30ac02",
-  "canonical_hex": "0a016112021b5b180128ffffffff0f30ac02",
+  "input_hex": "12051b5b6d00ff207f",
+  "canonical_hex": "12051b5b6d00ff207f",
   "value": {
-    "cols": 300,
-    "hash": "G1s=",
-    "pane": "a",
-    "placement_id": 4294967295,
-    "seq": "1"
+    "hash": "G1ttAP8=",
+    "image_id": 127
   },
   "note": "random field values, fields in number order"
 }

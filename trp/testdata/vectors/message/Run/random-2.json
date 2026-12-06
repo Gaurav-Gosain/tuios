@@ -3,11 +3,10 @@
   "name": "random-2",
   "message": "Run",
   "input": "random-2.bin",
-  "input_hex": "087f108080808008",
-  "canonical_hex": "087f108080808008",
+  "input_hex": "10ac02",
+  "canonical_hex": "10ac02",
   "value": {
-    "col": 127,
-    "style": 2147483648
+    "style": 300
   },
   "note": "random field values, fields in number order"
 }

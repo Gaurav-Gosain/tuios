@@ -3,11 +3,13 @@
   "name": "random-3",
   "message": "PaneOutputHeader",
   "input": "random-3.bin",
-  "input_hex": "0a04776f726b1801",
-  "canonical_hex": "0a04776f726b1801",
+  "input_hex": "0a0161108080808008180122031b5b6d",
+  "canonical_hex": "0a0161108080808008180122031b5b6d",
   "value": {
     "gap": true,
-    "pane": "work"
+    "pane": "a",
+    "replay": "G1tt",
+    "seq": "2147483648"
   },
   "note": "random field values, fields in number order"
 }

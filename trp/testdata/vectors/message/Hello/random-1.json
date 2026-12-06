@@ -3,16 +3,17 @@
   "name": "random-1",
   "message": "Hello",
   "input": "random-1.bin",
-  "input_hex": "08ac0210ffffffff0f220610ffffffff0f",
-  "canonical_hex": "08ac0210ffffffff0f220610ffffffff0f",
+  "input_hex": "22100a08366463646166643710ffffffff0f22002a0100",
+  "canonical_hex": "22100a08366463646166643710ffffffff0f22002a0100",
   "value": {
-    "caps": "4294967295",
+    "build": "\u0000",
     "panes": [
       {
+        "pane": "6dcdafd7",
         "seq": "4294967295"
-      }
-    ],
-    "version": "300"
+      },
+      {}
+    ]
   },
   "note": "random field values, fields in number order"
 }

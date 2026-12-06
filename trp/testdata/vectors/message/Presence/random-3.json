@@ -3,13 +3,11 @@
   "name": "random-3",
   "message": "Presence",
   "input": "random-3.bin",
-  "input_hex": "1a01003001",
-  "canonical_hex": "1a01003001",
+  "input_hex": "20ffffffff0f287f",
+  "canonical_hex": "20ffffffff0f287f",
   "value": {
-    "active": true,
-    "visible": [
-      "\u0000"
-    ]
+    "cols": 4294967295,
+    "rows": 127
   },
   "note": "random field values, fields in number order"
 }

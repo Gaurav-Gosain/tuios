@@ -3,12 +3,11 @@
   "name": "random-2",
   "message": "AgentStart",
   "input": "random-2.bin",
-  "input_hex": "1204776f726b1a04776f726b220a6c696e650a627265616b",
-  "canonical_hex": "1204776f726b1a04776f726b220a6c696e650a627265616b",
+  "input_hex": "1a04776f726b2204776f726b",
+  "canonical_hex": "1a04776f726b2204776f726b",
   "value": {
     "cwd": "work",
-    "prompt": "work",
-    "session": "line\nbreak"
+    "session": "work"
   },
   "note": "random field values, fields in number order"
 }

@@ -3,12 +3,13 @@
   "name": "random-3",
   "message": "AgentState",
   "input": "random-3.bin",
-  "input_hex": "0a0161308080808080203a083664636461666437",
-  "canonical_hex": "0a0161308080808080203a083664636461666437",
+  "input_hex": "0a04776f726b1a0100220e68c3a96c6c6f2c20e4b896e7958c28ac02",
+  "canonical_hex": "0a04776f726b1a0100220e68c3a96c6c6f2c20e4b896e7958c28ac02",
   "value": {
-    "pane": "a",
-    "session": "6dcdafd7",
-    "unix_ms": "1099511627776"
+    "harness": "\u0000",
+    "pane": "work",
+    "title": "héllo, 世界",
+    "tokens": "300"
   },
   "note": "random field values, fields in number order"
 }

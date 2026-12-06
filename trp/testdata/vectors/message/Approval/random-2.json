@@ -3,12 +3,14 @@
   "name": "random-2",
   "message": "Approval",
   "input": "random-2.bin",
-  "input_hex": "1201001a083664636461666437220100",
-  "canonical_hex": "1201001a083664636461666437220100",
+  "input_hex": "1a0e68c3a96c6c6f2c20e4b896e7958c220a6c696e650a627265616b2a0e68c3a96c6c6f2c20e4b896e7958c",
+  "canonical_hex": "1a0e68c3a96c6c6f2c20e4b896e7958c220a6c696e650a627265616b2a0e68c3a96c6c6f2c20e4b896e7958c",
   "value": {
-    "kind": "6dcdafd7",
-    "pane": "\u0000",
-    "question": "\u0000"
+    "kind": "héllo, 世界",
+    "options": [
+      "héllo, 世界"
+    ],
+    "question": "line\nbreak"
   },
   "note": "random field values, fields in number order"
 }

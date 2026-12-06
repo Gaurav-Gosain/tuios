@@ -3,7 +3,10 @@
   "name": "random-3",
   "message": "VerbResult",
   "input": "random-3.bin",
-  "input_hex": "",
-  "value": {},
+  "input_hex": "12041b5b6d00",
+  "canonical_hex": "12041b5b6d00",
+  "value": {
+    "result": "G1ttAA=="
+  },
   "note": "random field values, fields in number order"
 }
