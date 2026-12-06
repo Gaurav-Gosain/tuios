@@ -932,7 +932,7 @@ func (d *Daemon) onSessionCreated(s *Session) {
 		}
 		if ev.Type == eventConversationEnded {
 			if !d.agentsOff.Load() {
-				go d.conversations.add(*ev.conversation)
+				d.conversations.addLater(*ev.conversation)
 			}
 			return
 		}
@@ -1401,6 +1401,7 @@ func (d *Daemon) shutdown() error {
 
 		d.manager.Shutdown()
 		waitPaneGraces()
+		d.conversations.close()
 
 		d.stash.sweep()
 		d.pastes.removeWritten()
