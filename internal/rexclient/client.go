@@ -45,6 +45,9 @@ type Control struct {
 	err     error
 	events  chan Event
 	lost    atomic.Bool
+	revOnce sync.Once
+	rev     int
+	missing sync.Map
 }
 
 // Event is one server event. A session event carries its session's id, and
@@ -159,7 +162,7 @@ func (c *Control) readLoop() {
 			if ch != nil {
 				r := reply{payload: env.Payload}
 				if env.Error != nil {
-					r.err = errfmt.Errorf("%s: %s", env.Error.Code, env.Error.Message)
+					r.err = &CallError{Code: env.Error.Code, Message: env.Error.Message}
 				}
 				ch <- r
 			}
@@ -236,6 +239,9 @@ func (c *Control) CallWithin(method string, payload any, wait time.Duration) ([]
 	select {
 	case r := <-ch:
 		if r.err != nil {
+			if ErrorCode(r.err) == "method_not_found" {
+				c.missing.Store(method, true)
+			}
 			return nil, errfmt.Errorf("%s: %w", method, r.err)
 		}
 		return r.payload, nil
