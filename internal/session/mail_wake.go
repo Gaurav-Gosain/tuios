@@ -22,11 +22,13 @@ type mailWakeSender struct {
 }
 
 type mailWakePane struct {
-	session string
-	senders []mailWakeSender
-	timer   *time.Timer
-	entry   *queueEntry
-	answers []mailWakeSender
+	session      string
+	senders      []mailWakeSender
+	timer        *time.Timer
+	entry        *queueEntry
+	answers      []mailWakeSender
+	covered      []mailWakeSender
+	was, claimed uint64
 }
 
 const mailWakeMaxSenders = 16
@@ -204,7 +206,13 @@ func (d *Daemon) mailWakeLook(window string) {
 			}
 		}
 		w.mu.Unlock()
-		d.agents.claimNotice(sess.Name(), window, sum.newest, mark)
+		if d.agents.claimNotice(sess.Name(), window, sum.newest, mark) {
+			w.mu.Lock()
+			if w.panes[window] == p && p.entry == queued {
+				p.claimed = max(p.claimed, sum.newest)
+			}
+			w.mu.Unlock()
+		}
 		return
 	}
 	target, ok := findWindowState(sess.GetState(), window)
@@ -264,6 +272,8 @@ func (d *Daemon) mailWakeLook(window string) {
 	if w.panes[window] == p {
 		p.entry = e
 		p.answers = answers
+		p.covered = slices.Clone(senders)
+		p.was, p.claimed = mark, sum.newest
 		p.senders = p.senders[:0]
 	}
 	w.mu.Unlock()
@@ -281,7 +291,7 @@ func (d *Daemon) mailWakeTyped(window string, e *queueEntry) {
 	if p == nil || p.entry != e {
 		return
 	}
-	p.entry, p.answers = nil, nil
+	p.entry, p.answers, p.covered = nil, nil, nil
 	if len(p.senders) == 0 && p.timer == nil {
 		w.dropLocked(window)
 	}

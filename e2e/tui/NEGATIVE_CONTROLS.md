@@ -21820,3 +21820,9 @@ Run on 2026-12-05 on Linux (amd64), real backend, over 8ac891f5a.
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestGUIMenuIDTakesItsAction$' .
 ```
+
+## Mail wake across a live upgrade
+
+| Wiring | Cut | Tests that fail | Verdict |
+| --- | --- | --- | --- |
+| The new image re-arms the wakes | `adopt`: the `restoreMailWakes` call cut | `TestMailWakeSurvivesALiveUpgrade` (the agent is not told about its mail) | **caught** |
