@@ -1164,6 +1164,7 @@ type PTY struct {
 	exitedCh    chan struct{}
 	exitCode    int
 	exitSignal  atomic.Int32
+	closedLive  atomic.Bool
 	keepOpen    *exitNote
 	closeOnExit bool
 
@@ -4230,6 +4231,7 @@ func (p *PTY) capturePlainAt(scrollback bool) (content string, state captureStat
 
 // Close terminates the PTY.
 func (p *PTY) Close() error {
+	p.closedLive.Store(!p.IsExited())
 	p.cancel()
 
 	p.stopScreenSettle()

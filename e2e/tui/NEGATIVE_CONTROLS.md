@@ -21841,4 +21841,24 @@ With the fix, 50 of 50 runs pass under the same load.
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestReviewAsksTheAgentsOwnEdits$' .
+## TestPaneViewExit: a window closed while its program runs
+
+close-window hangs up the pane's program. The pane stream read the program's
+exit status when it ended, so a stream that ran late saw the program ended by
+SIGHUP and sent "killed 1". pane-view then exited 129, where its help says 3.
+The stream now sends "closed" when the window closed while its program ran.
+
+Run on 2026-12-06 on Linux (amd64), real backend, over main at 4f16940ee.
+The test ran 60 times with `taskset -c 0-1`, GOMAXPROCS=2 and a CPU burner of
+three loops on the same two cores. A trace in pane-view recorded the end
+reason that each run got.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The exit status first | the build of main, where `exitReason` reads the exit status before the close | 3 of 60 runs: "pane-view of a closed window exited 129 (done true), want 3". Each failed run got the end reason "killed 1" | **caught** |
+
+With the fix, 60 of 60 runs pass under the same load, and each closed window ends with "closed".
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestPaneViewExit$' .
 ```
