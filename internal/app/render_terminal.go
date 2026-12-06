@@ -114,6 +114,7 @@ func cacheRender(window *terminal.Window, content string, cols, rows, dim int) {
 	window.SetCachedContentDim(dim)
 	if window.Terminal == nil || !window.Terminal.IsSyncActive() {
 		window.SyncHoldContent = content
+		window.ResetSyncHold()
 	}
 	window.ContentDirty = false
 }
@@ -178,7 +179,7 @@ func (m *OS) renderTerminal(window *terminal.Window, isFocused bool, inTerminalM
 		return m.renderTMLHostTooOld(window, dim)
 	}
 
-	if window.SyncHoldContent != "" && window.Terminal != nil && window.Terminal.IsSyncActive() {
+	if window.SyncHoldContent != "" && window.Terminal != nil && window.Terminal.IsSyncActive() && window.SyncHoldFresh() {
 		if renderTraceEnabled {
 			traceRender(window, isFocused, inTerminalMode, entryDirty, "sync-hold", window.SyncHoldContent)
 		}
@@ -225,7 +226,7 @@ func (m *OS) renderTerminal(window *terminal.Window, isFocused bool, inTerminalM
 		window.RLockIO()
 	}
 	defer window.RUnlockIO()
-	if window.SyncHoldContent != "" && screen.IsSyncActive() {
+	if window.SyncHoldContent != "" && screen.IsSyncActive() && window.SyncHoldFresh() {
 		if renderTraceEnabled {
 			traceRender(window, isFocused, inTerminalMode, entryDirty, "sync-hold-locked", window.SyncHoldContent)
 		}
