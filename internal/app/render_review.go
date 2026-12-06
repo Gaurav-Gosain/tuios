@@ -924,9 +924,9 @@ func (d reviewDraw) rowBody(row reviewRow, st chromekit.RowState) string {
 		}
 		var stage reviewSeg
 		switch d.m.review.reviewHunkMark(d.file, row.hunk) {
-		case reviewInIndex:
+		case review.InIndex:
 			stage = reviewSeg{chromekit.Readable(pal.Success, bg), "staged ", true}
-		case reviewInIndex | reviewInWork:
+		case review.InIndex | review.InWork:
 			stage = reviewSeg{chromekit.Readable(pal.Warning, bg), "partly staged ", true}
 		}
 		var right []reviewSeg

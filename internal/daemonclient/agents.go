@@ -23,10 +23,22 @@ type Agent struct {
 	Group          string         `json:"group"`
 	Host           string         `json:"host"`
 	Meta           map[string]any `json:"meta"`
-	SubagentList   []struct {
-		Type  string `json:"type"`
-		Label string `json:"label"`
-	} `json:"subagent_list"`
+	SubagentList   []SubagentInfo `json:"subagent_list"`
+}
+
+// SubagentInfo is one subagent of an agent's pane, as list-agents reports it
+// in subagent_list. It mirrors session.SubagentInfo.
+type SubagentInfo struct {
+	ID          string `json:"id"`
+	Type        string `json:"type,omitempty"`
+	Description string `json:"description,omitempty"`
+	State       string `json:"state"`
+	StartedAt   int64  `json:"started_at"`
+	EndedAt     int64  `json:"ended_at,omitempty"`
+	Now         string `json:"now,omitempty"`
+	Last        string `json:"last,omitempty"`
+	Tools       int    `json:"tools,omitempty"`
+	Result      string `json:"result,omitempty"`
 }
 
 // Key names the agent across the daemon and its hosts.

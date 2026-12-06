@@ -813,7 +813,7 @@ func TestReviewFileKeysFollowTheirBindings(t *testing.T) {
 // The frames, as text and PNG, are saved under artifactDir, and the cached
 // diff after each step is in cached.txt there.
 //
-// Negative control (NEGATIVE_CONTROLS.md): with reviewIndexToWork returning
+// Negative control (NEGATIVE_CONTROLS.md): with review.IndexToWork returning
 // the index line as it is, the wait for the staged mark times out.
 func TestReviewOverlayStagesAHunk(t *testing.T) {
 	base := t.TempDir()

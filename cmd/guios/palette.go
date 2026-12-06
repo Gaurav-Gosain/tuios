@@ -728,7 +728,7 @@ func (a *App) shortcuts(c *ui.Context) {
 		showToast(c, locales.ToastCopied())
 		a.copyText = ""
 	}
-	if a.pal.open || a.help.open || a.xp.open || a.sbr.open || a.sb.on || a.prompt != nil || a.picker.open || a.confirm != nil || a.wtAsk != nil {
+	if a.pal.open || a.nav.open || a.help.open || a.xp.open || a.sbr.open || a.sb.on || a.prompt != nil || a.picker.open || a.confirm != nil || a.wtAsk != nil {
 		return
 	}
 	a.paletteShortcuts(c)
@@ -829,7 +829,7 @@ func guiosRunsAction(action string) bool {
 	if to, ok := keyAliases[action]; ok {
 		action = to
 	}
-	if nativeActions[action] || daemonActions[action] || layoutKeys[action] != "" || action == "launcher" {
+	if nativeActions[action] || daemonActions[action] || layoutKeys[action] != "" || action == "launcher" || digitAction(action) {
 		return true
 	}
 	return session.RunsHeadless(action)
