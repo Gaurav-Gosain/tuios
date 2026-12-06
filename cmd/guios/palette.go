@@ -725,8 +725,10 @@ func dropTyped(el ui.Element, why string) {
 func (a *App) shortcuts(c *ui.Context) {
 	if a.copyText != "" {
 		c.WriteClipboard(a.copyText)
-		showToast(c, locales.ToastCopied())
-		a.copyText = ""
+		if !a.copyQuiet {
+			showToast(c, locales.ToastCopied())
+		}
+		a.copyText, a.copyQuiet = "", false
 	}
 	if a.pal.open || a.help.open || a.xp.open || a.sbr.open || a.sb.on || a.prompt != nil || a.picker.open || a.confirm != nil || a.wtAsk != nil {
 		return

@@ -74,6 +74,7 @@ func (a *App) loadKeys() {
 	if tk.reg == nil && cfg.Appearance.Calm != nil {
 		a.calm = *cfg.Appearance.Calm
 	}
+	a.copyFlash, a.copyFlashColor = copySweep(cfg.Appearance.Selection)
 	tk.palette = append(paletteChords(cfg.Keybindings.Global["command_palette"]),
 		paletteChords(cfg.Keybindings.GUI["command_palette"])...)
 	first := tk.path == "" && tk.modTime.IsZero()
@@ -88,6 +89,22 @@ func (a *App) reloadKeys() {
 	a.tk.modTime = time.Time{}
 	a.tk.path = "-"
 	a.loadKeys()
+}
+
+func copySweep(s config.SelectionConfig) (time.Duration, ui.Color) {
+	if s.Flash != nil && !*s.Flash {
+		return 0, ui.Color{}
+	}
+	ms := s.FlashMs
+	if ms <= 0 {
+		ms = config.CopyFlashMsDefault
+	}
+	ms = min(max(ms, config.CopyFlashMsMin), config.CopyFlashMsMax)
+	var light ui.Color
+	if s.FlashColor != "" {
+		light = ui.Hex(s.FlashColor).Alpha(0.5)
+	}
+	return time.Duration(ms) * time.Millisecond, light
 }
 
 func normKey(k string) string {
