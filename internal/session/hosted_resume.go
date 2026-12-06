@@ -14,6 +14,9 @@ func (hp *hostedPane) start() {
 			if hp.cmd != nil {
 				_ = hp.cmd.Wait()
 			}
+			if hp.exited != nil {
+				close(hp.exited)
+			}
 			select {
 			case <-pumped:
 			case <-time.After(hostedDrainWait):

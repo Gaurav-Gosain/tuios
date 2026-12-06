@@ -7,6 +7,24 @@ below. Two of them are **not** caught here; that is written down rather than
 papered over, because a suite whose real coverage is unknown is worse than no
 suite.
 
+## Closing a window on another machine
+
+Closing a window that runs on build must end its program there.
+`TestClosingAWindowOnAHostEndsItsProcessThere` runs a job in its own process
+group on build, closes the window and checks that the job ends.
+`TestAWindowClosedDuringALinkDropEndsWhenTheLinkIsBack` closes the window
+while the link is down and checks that the job ends after the link is back.
+
+Run on 2026-12-06 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `hostedPane.close` kills only `hp.cmd.Process` (main before the fix) | `TestClosingAWindowOnAHostEndsItsProcessThere` | "the closed window's process on build ends ... still runs on build" | caught |
+| `remotePane.closeFar` stops after its first call | `TestAWindowClosedDuringALinkDropEndsWhenTheLinkIsBack` | "the closed window's process on build ends after the link is back ... still runs on build" | caught |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run 'TestClosingAWindowOnAHost|TestAWindowClosedDuringALinkDrop' .`.
+
 ## The mod+ key token and the keys the system keeps
 
 A key may name `mod`: Cmd on macOS, Ctrl elsewhere. `TestModTokenResolvesPerPlatform`
