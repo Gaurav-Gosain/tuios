@@ -350,6 +350,7 @@ func (m *OS) sidebarSignature() uint64 {
 	}
 
 	mixU(m.federationGen)
+	mixU(m.rexGen)
 	if len(m.FederationHosts) > 0 {
 		now := m.railClock()
 		for _, h := range m.FederationHosts {

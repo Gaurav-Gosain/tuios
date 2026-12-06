@@ -80,8 +80,12 @@ func (m *OS) WireDaemonClient(client *session.TUIClient) {
 			clientLog("ClientEventChan full, displaced an event for agent mail")
 		}
 	})
-	client.OnHostsChanged(func(session.HostsChangedPayload) {
-		if m.QueueClientEvent(ClientEvent{Type: "hosts-changed"}) {
+	client.OnHostsChanged(func(p session.HostsChangedPayload) {
+		kind := "hosts-changed"
+		if p.Rex {
+			kind = "rex-changed"
+		}
+		if m.QueueClientEvent(ClientEvent{Type: kind}) {
 			clientLog("ClientEventChan full, displaced an event for a hosts change")
 		}
 	})

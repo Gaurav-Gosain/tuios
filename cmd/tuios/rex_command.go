@@ -105,6 +105,9 @@ func paneShort(id string) string {
 
 func rexBlockNote(b session.RexBlockRow) string {
 	var notes []string
+	if b.AgentState != "" {
+		notes = append(notes, b.AgentState)
+	}
 	if b.Pane != nil {
 		notes = append(notes, "pane "+b.Pane.Session+":"+paneShort(b.Pane.Window))
 	}

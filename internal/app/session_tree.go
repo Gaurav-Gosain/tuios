@@ -329,6 +329,9 @@ func getSessionPaletteItems(m *OS) []CommandPaletteItem {
 		if s.Kind == sessiontree.KindHost {
 			continue
 		}
+		if _, rex := rexServerOf(s.Host); rex {
+			continue
+		}
 		if isRemoteNode(s) {
 			host, name := s.Host, remoteSessionName(s)
 			items = append(items, CommandPaletteItem{
@@ -391,7 +394,7 @@ func getSessionPaletteItems(m *OS) []CommandPaletteItem {
 			})
 		}
 	}
-	return items
+	return append(items, rexPaletteItems(m)...)
 }
 
 func (m *OS) focusWindowByID(id string) {

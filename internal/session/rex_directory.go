@@ -58,6 +58,10 @@ type RexBlockRow struct {
 	Detached    bool     `json:"detached,omitempty"`
 	Focused     bool     `json:"focused,omitempty"`
 	Pane        *PaneRef `json:"pane,omitempty"`
+	// AgentState is the tuios agent state the block's program status
+	// reads as, empty when no program in it reported one.
+	AgentState string                `json:"agent_state,omitempty"`
+	Status     []ProgramStatusRecord `json:"status,omitempty"`
 }
 
 // Name is what a row calls the block: its label, else its title, else its
@@ -96,6 +100,7 @@ type rexDirectory struct {
 	hosts   []rexclient.Host
 	watches map[string]*rexWatch
 	panes   map[string]*rexPaneLink
+	shown   map[string]string
 	loaded  bool
 	push    *time.Timer
 }
@@ -331,7 +336,7 @@ func (w *rexWatch) connect() error {
 	if err != nil {
 		return err
 	}
-	l := &rexDirLink{w: w, ctl: ctl, titles: map[string]string{}, dirty: map[string]bool{}}
+	l := &rexDirLink{w: w, ctl: ctl, titles: map[string]string{}, status: map[string][]ProgramStatusRecord{}, dirty: map[string]bool{}}
 	for _, r := range refs {
 		l.dirty[r.SessionID] = true
 	}
@@ -362,6 +367,7 @@ type rexDirLink struct {
 	order  []string
 	rows   map[string]RexSessionRow
 	titles map[string]string
+	status map[string][]ProgramStatusRecord
 	dirty  map[string]bool
 	timer  *time.Timer
 	timerC <-chan time.Time
@@ -446,7 +452,16 @@ func (l *rexDirLink) event(ev rexclient.Event) {
 			Name    string          `json:"name"`
 			Payload json.RawMessage `json:"payload"`
 		}
-		if jsonx.Unmarshal(ev.Payload, &p) != nil || p.Name != "title_changed" {
+		if jsonx.Unmarshal(ev.Payload, &p) != nil {
+			return
+		}
+		if p.Name == "program_status_changed" || p.Name == "program_status_removed" {
+			if l.readStatus(ev.SessionID, p.BlockID) {
+				l.publish()
+			}
+			return
+		}
+		if p.Name != "title_changed" {
 			return
 		}
 		var t struct {
@@ -561,7 +576,70 @@ func (l *rexDirLink) blockRow(session, block, label, window, windowLabel string,
 		title, _ = l.ctl.Title(rexclient.Block{SessionID: session, BlockID: block}, rexCallWait)
 		l.titles[block] = title
 	}
-	return RexBlockRow{ID: block, Label: label, Title: title, WindowID: window, WindowLabel: windowLabel, Detached: detached, Focused: focused}
+	recs, ok := l.status[block]
+	if !ok {
+		recs = l.fetchStatus(session, block)
+		l.status[block] = recs
+	}
+	row := RexBlockRow{ID: block, Label: label, Title: title, WindowID: window, WindowLabel: windowLabel, Detached: detached, Focused: focused}
+	row.setStatus(recs)
+	return row
+}
+
+func (b *RexBlockRow) setStatus(recs []ProgramStatusRecord) {
+	b.Status, b.AgentState = recs, ""
+	if best, ok := ProgramStatusSummary(recs); ok {
+		if st, ok := programStatusAgentState(best.State); ok {
+			b.AgentState = st.Name()
+		}
+	}
+}
+
+func (l *rexDirLink) fetchStatus(session, block string) []ProgramStatusRecord {
+	recs, err := l.ctl.ProgramStatus(rexclient.Block{SessionID: session, BlockID: block}, rexCallWait)
+	if err != nil {
+		return nil
+	}
+	return rexStatusWire(recs)
+}
+
+func (l *rexDirLink) readStatus(session, block string) bool {
+	recs := l.fetchStatus(session, block)
+	l.status[block] = recs
+	row, ok := l.rows[session]
+	if !ok {
+		return false
+	}
+	for i := range row.Blocks {
+		if row.Blocks[i].ID == block {
+			row.Blocks = slices.Clone(row.Blocks)
+			row.Blocks[i].setStatus(recs)
+			l.rows[session] = row
+			return true
+		}
+	}
+	return false
+}
+
+func rexStatusWire(recs []rexclient.StatusRecord) []ProgramStatusRecord {
+	if len(recs) == 0 {
+		return nil
+	}
+	recs = slices.Clone(recs)
+	slices.SortStableFunc(recs, func(a, b rexclient.StatusRecord) int { return a.UpdatedAt.Compare(b.UpdatedAt) })
+	out := make([]ProgramStatusRecord, 0, len(recs))
+	for _, r := range recs {
+		w := ProgramStatusRecord{ID: r.ID, State: r.State, Kind: r.Kind, Progress: -1, App: r.Effective,
+			Title: programStatusText(r.Title), Msg: programStatusText(r.Msg), At: r.UpdatedAt.UnixNano()}
+		if w.App == "" {
+			w.App = r.App
+		}
+		if r.Progress != nil {
+			w.Progress = *r.Progress
+		}
+		out = append(out, w)
+	}
+	return out
 }
 
 func (l *rexDirLink) publish() {
@@ -584,7 +662,10 @@ func (dir *rexDirectory) changed() {
 	if d == nil {
 		return
 	}
-	d.goTracked(func() { d.syncRexPaneNames() })
+	d.goTracked(func() {
+		d.syncRexPaneNames()
+		d.syncRexPaneStatus()
+	})
 	dir.mu.Lock()
 	defer dir.mu.Unlock()
 	if dir.push != nil {

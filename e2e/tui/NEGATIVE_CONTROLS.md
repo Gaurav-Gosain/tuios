@@ -21885,3 +21885,27 @@ With the fix, 60 of 60 runs pass under the same load, and each closed window end
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestPaneViewExit$' .
 ```
+## Rex sessions, the rail and agents in Rex blocks
+
+`TestRexDirectory`, `TestRexSidebar` and `TestRexAgentState`
+(`rex_directory_test.go`) run a real scratch Rex server on the socket tuios
+reads as this machine's server. They list its blocks, open one in a pane from
+the CLI and from the rail, and copy a blocked program's status into the pane
+and the Inbox.
+
+Run on 2026-12-06 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `[rex] list = false` (`TUIOS_E2E_REX_LIST_OFF=1`) | `TestRexDirectory` | `ASSERTION: the Rex block in tuios rex ls` | caught |
+| `[rex] list = false` | `TestRexSidebar` | `ASSERTION: the rail shows no Rex group` | caught |
+| `[rex] list = false` | `TestRexAgentState` | `ASSERTION: the Rex block in tuios rex ls` | caught |
+| The `RexChangedMsg` case does not listen for the next client event | `TestRexSidebar` | `ASSERTION: the rail does not list the block` | caught |
+
+The last row was a real bug in an early build. The rail took the first Rex
+update and then stopped listening.
+
+The frames are `rex-sidebar`, `rex-sidebar-open`, `rex-sidebar-down` and
+`rex-agent-blocked` under `TUIOS_E2E_FRAMES`. Repeat from `e2e/tui` with
+`rex` on `PATH`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRex(Directory|Sidebar|AgentState)$' -v .`.
