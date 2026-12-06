@@ -21894,6 +21894,14 @@ tree with a new mtime, so the review marked its hunk "turn 1 ?". The rule
 above the footer then showed the unsure hint, and the test found one joined
 rule where it wants two. The fixture now waits for the daemon log line of
 that work tree's turn start before it writes.
+## TestKittyFilesFromAPaneOnAHost: the host stream read before the mirror caught up
+
+tuitest wakes a screen wait before it copies the same chunk to the output
+mirror. The media step read the host stream as soon as "ALL 8 PASS" was on
+screen. On CI the end of the t=s upload came in the same chunk as that text,
+so the stream lacked it, and the test said the 8192 bytes never arrived. The
+test now waits until the host holds every byte the client wrote before it
+reads the stream.
 
 Run on 2026-12-06 on Linux (amd64), real backend, over main at b994daace.
 
@@ -21907,4 +21915,12 @@ the same two cores.
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestReviewFrameAndStatusLine$' .
+| A late mirror | the host stand-in keeps each chunk, and each phase mark, 300 ms before it adds them to its stream; test as on main | 3 of 3 runs: "t=s: the host never received the file's 8192 bytes as a direct upload" and the same for t=f | **caught** |
+
+With the fix, 3 of 3 runs pass with the late mirror, and 20 of 20 runs pass
+with `taskset -c 0-3`, GOMAXPROCS=4 and a CPU burner of three loops on the
+same cores.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestKittyFilesFromAPaneOnAHost$' .
 ```
