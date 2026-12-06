@@ -45,4 +45,6 @@ source          = "Oh My Hermes 5.0.3 terminal input handling; not measured live
 
 [resume]
 argv   = ["omh", "--resume", "{session_id}"]
+keep_options = ["-p", "--profile"]
+keep_source = "Oh My Hermes 5.0.3 src/commands/bare_launch.py profile selection"
 source = "Oh My Hermes 5.0.3 src/commands/bare_launch.py"
