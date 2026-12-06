@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"sync"
 
 	"tuios.dev/trp/frame"
@@ -74,21 +75,27 @@ func (l *InputLog) Unacked() []Input {
 
 // InputSender sends a pane's input on one stream and reads the acks.
 type InputSender struct {
-	log *InputLog
-	mu  sync.Mutex
-	w   *frame.Writer
+	log  *InputLog
+	mu   sync.Mutex
+	w    *frame.Writer
+	done chan struct{}
 }
+
+// ErrInputEnded reports a Send on a stream that the server ended. The
+// input is in the log: send it again on a new stream.
+var ErrInputEnded = errors.New("trp: the input stream ended")
 
 // NewInputSender sends the log's unacked inputs on st at once, then reads
 // acks into the log until the stream ends.
 func NewInputSender(st transport.Stream, log *InputLog) (*InputSender, error) {
-	s := &InputSender{log: log, w: frame.NewWriter(st)}
+	s := &InputSender{log: log, w: frame.NewWriter(st), done: make(chan struct{})}
 	for _, in := range log.Unacked() {
 		if err := s.w.WriteFrame(frame.TypeInput, in.Append(nil)); err != nil {
 			return nil, err
 		}
 	}
 	go func() {
+		defer close(s.done)
 		r := frame.NewReader(st)
 		for {
 			f, err := r.Next()
@@ -104,11 +111,19 @@ func NewInputSender(st transport.Stream, log *InputLog) (*InputSender, error) {
 	return s, nil
 }
 
+// Done is closed when the stream stops giving acks.
+func (s *InputSender) Done() <-chan struct{} { return s.done }
+
 // Send numbers data, keeps it in the log and sends it.
 func (s *InputSender) Send(data []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	in := s.log.Add(data)
+	select {
+	case <-s.done:
+		return ErrInputEnded
+	default:
+	}
 	return s.w.WriteFrame(frame.TypeInput, in.Append(nil))
 }
 
