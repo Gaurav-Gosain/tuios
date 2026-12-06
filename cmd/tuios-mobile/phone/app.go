@@ -108,17 +108,20 @@ type App struct {
 	// Now is the clock, for ages; nil is time.Now.
 	Now func() time.Time
 
-	tab      Tab
-	stack    []Route
-	sheet    *Row
-	filter   string
-	drafts   map[string]*string
-	panes    map[string]Pane
-	bar      []termview.BarKey
-	barShown bool
-	toast    string
-	toastAt  time.Time
-	riskyArm string
+	tab         Tab
+	stack       []Route
+	sheet       *Row
+	filter      string
+	query       string
+	searching   bool
+	focusSearch bool
+	drafts      map[string]*string
+	panes       map[string]Pane
+	bar         []termview.BarKey
+	barShown    bool
+	toast       string
+	toastAt     time.Time
+	riskyArm    string
 
 	pair pairState
 	add  addState
@@ -182,6 +185,10 @@ func (a *App) Back() bool {
 		a.sheet = nil
 		return true
 	}
+	if a.searching && len(a.stack) == 0 && a.tab == TabInbox {
+		a.endSearch()
+		return true
+	}
 	if len(a.stack) == 0 {
 		if a.tab != TabInbox {
 			a.tab = TabInbox
@@ -196,6 +203,12 @@ func (a *App) Back() bool {
 // SetTab shows a tab, with its stack emptied.
 func (a *App) SetTab(t Tab) {
 	a.tab, a.stack, a.sheet = t, nil, nil
+}
+
+// Search shows the Inbox with its search open and q in it.
+func (a *App) Search(q string) {
+	a.tab, a.stack, a.sheet = TabInbox, nil, nil
+	a.searching, a.query = true, q
 }
 
 // OpenItem opens the approve sheet of an Inbox row.

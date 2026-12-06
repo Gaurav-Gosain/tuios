@@ -200,6 +200,63 @@ func (r Row) Key() string {
 	return k
 }
 
+// Match reports whether every word of q is in the row's name, session,
+// machine, harness or line, without regard to case. An empty q matches.
+func (r Row) Match(q string) bool {
+	words := strings.Fields(strings.ToLower(q))
+	if len(words) == 0 {
+		return true
+	}
+	hay := strings.ToLower(strings.Join([]string{r.Name(), r.Session(), r.Machine, r.Harness(), r.Line()}, "\n"))
+	for _, w := range words {
+		if !strings.Contains(hay, w) {
+			return false
+		}
+	}
+	return true
+}
+
+// Search keeps the rows of b that match q (Row.Match). The decision is
+// the oldest approval that matches.
+func (b Inbox) Search(q string) Inbox {
+	if strings.TrimSpace(q) == "" {
+		return b
+	}
+	keep := func(rows []Row) []Row {
+		var out []Row
+		for _, r := range rows {
+			if r.Match(q) {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
+	var out Inbox
+	need := b.Waiting
+	if b.Decision != nil {
+		need = append([]Row{*b.Decision}, b.Waiting...)
+	}
+	need = keep(need)
+	first := -1
+	for i, r := range need {
+		if appui.Answerable(r.Item) {
+			out.Approvals++
+			if first < 0 {
+				first = i
+			}
+		}
+	}
+	if first >= 0 {
+		d := need[first]
+		out.Decision = &d
+		need = slices.Delete(need, first, first+1)
+	}
+	out.Waiting = need
+	out.Working = keep(b.Working)
+	out.Failed = keep(b.Failed)
+	return out
+}
+
 // Inbox is the Inbox of every machine, merged.
 type Inbox struct {
 	Decision *Row

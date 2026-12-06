@@ -5,7 +5,8 @@ built with [MyGo](https://github.com/Gaurav-Gosain/mygo), from design v2.
 
 It shows what your agents need from you and lets you answer:
 
-- **Inbox**: an approval as a card with Allow and Deny, an approve sheet
+- **Inbox**: a search by agent, session, machine, harness and question,
+  and a machine pill. An approval as a card with Allow and Deny, an approve sheet
   with Always allow, and a reply. Then what else waits, what works and
   what failed.
 - **Agents** and their thread, **sessions** and their panes, **machines**
@@ -97,6 +98,9 @@ An Android emulator reaches the computer's 127.0.0.1 at 10.0.2.2.
   its size on an open foldable and a tablet.
   `qa/mutants/fit-without-yield.patch` is a bug it must catch. The QA
   scripts share `qa/lib.sh`.
+- `qa/search.sh` checks the Inbox search: a search for one agent shows its
+  approval on the card, and Allow reaches that agent and not the other.
+  `qa/mutants/search-keeps-decision.patch` is a bug it must catch.
 - `framegen` draws every screen at phone, fold and tablet sizes, in dark
   and light, without a device.
 - `TestAppTransportOverSSH` and `TestAppModelAnswersAnApprovalOverSSH` in

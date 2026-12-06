@@ -176,6 +176,9 @@ func main() {
 	}
 	shots := []shot{
 		{name: "phone-inbox", w: 393, h: 852},
+		{name: "phone-inbox-search", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.Search("api") }},
+		{name: "phone-inbox-nomatch", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.Search("deploy") }},
+		{name: "phone-inbox-one-machine", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { f.machines = f.machines[:1] }},
 		{name: "phone-approve", w: 393, h: 852, prep: func(a *phone.App, f *fixture) {
 			in := phone.BuildInbox(f.machines, "")
 			a.OpenItem(*in.Decision)

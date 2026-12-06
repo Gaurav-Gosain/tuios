@@ -11,10 +11,17 @@ import (
 )
 
 func (a *App) inbox(c *ui.Context, s *Style, compact bool) {
-	b := BuildInbox(a.snap.Machines, a.filter)
-	a.screenTitle(c, s, "Inbox", func() {
-		a.machineFilter(c, s)
-	})
+	b := BuildInbox(a.snap.Machines, a.filter).Search(a.query)
+	if a.searching {
+		a.searchBar(c, s)
+	} else {
+		a.screenTitle(c, s, "Inbox", func() {
+			a.machineFilter(c, s)
+			if len(a.snap.Machines) > 0 && s.IconButton(c.Key("search"), "search", "Search", 44, true).Clicked() {
+				a.searching, a.focusSearch = true, true
+			}
+		})
+	}
 	refresh := ui.Local(ui.Box(c), "refresh", func() ui.RefreshState { return ui.RefreshState{} })
 	sc := ui.Scroll(c.Key("inbox")).Grow(1).Basis(0)
 	if sc.PullToRefresh(refresh) {
@@ -28,7 +35,11 @@ func (a *App) inbox(c *ui.Context, s *Style, compact bool) {
 				return
 			}
 			if b.Count() == 0 && len(b.Working) == 0 {
-				a.allClear(c, s)
+				if strings.TrimSpace(a.query) != "" {
+					a.noResults(c, s)
+				} else {
+					a.allClear(c, s)
+				}
 			}
 			if compact {
 				if d := b.Decision; d != nil {
@@ -49,25 +60,86 @@ func (a *App) inbox(c *ui.Context, s *Style, compact bool) {
 }
 
 func (a *App) machineFilter(c *ui.Context, s *Style) {
-	if len(a.snap.Machines) < 2 {
+	ms := a.snap.Machines
+	if len(ms) == 0 {
 		return
+	}
+	if a.filter != "" && !slices.ContainsFunc(ms, func(m Machine) bool { return m.Name == a.filter }) {
+		a.filter = ""
 	}
 	label := "All machines"
 	if a.filter != "" {
 		label = a.filter
 	}
-	ui.ButtonBase(c.Key("filter")).Row().Gap(6).AlignItems(ui.Center).Padding(8, 4).Label("Machine").Children(func() {
-		s.Txt(c, label, fontNav, s.Text2)
+	one := len(ms) == 1
+	if one {
+		label = ms[0].Name
+	}
+	ui.ButtonBase(c.Key("filter")).Row().Gap(6).AlignItems(ui.Center).Padding(8, 4).Label("Machine: " + label).Shrink(1).Children(func() {
+		if one && !ms[0].Up() {
+			ui.Box(c).Size(8, 8).Radius(4).Background(s.Err)
+		}
+		s.Txt(c, label, fontNav, s.Text2).SingleLine().Ellipsis("...").Shrink(1)
 		Icon(c, "chevron-down", 16, s.Text2)
 	}).PopoverMenu(func(m *ui.Menu) {
+		if one {
+			if m.Item("Open " + ms[0].Name).Chosen() {
+				a.tab = TabMachines
+				a.Open(Route{Kind: routeMachine, Machine: ms[0].Name, Title: ms[0].Name}, true)
+			}
+			if m.Item("Pair another computer").Chosen() {
+				a.tab = TabMachines
+				a.Open(Route{Kind: routePair}, true)
+			}
+			return
+		}
 		if m.Item("All machines").Chosen() {
 			a.filter = ""
 		}
-		for _, mc := range a.snap.Machines {
+		for _, mc := range ms {
 			if m.Item(mc.Name).Chosen() {
 				a.filter = mc.Name
 			}
 		}
+	})
+}
+
+func (a *App) searchBar(c *ui.Context, s *Style) {
+	ui.Row(c.Key("searchbar")).Padding(16, appui.PhoneMargin, 8, appui.PhoneMargin).Gap(12).AlignItems(ui.Center).Shrink(0).Children(func() {
+		ui.Row(c).Height(44).Radius(22).Background(s.Well).Padding(0, 6, 0, 14).Gap(8).AlignItems(ui.Center).Grow(1).Basis(0).Children(func() {
+			Icon(c, "search", 18, s.Text3)
+			in := ui.TextInput(c.Key("query"), &a.query).Placeholder("Search the Inbox").PlaceholderColor(s.Text3).Padding(0).
+				Font(UIFont).FontSize(16).TextColor(s.Text).Background(ui.Color{}).Border(0, ui.Color{}).
+				ReturnKey(ui.ReturnSearch).Grow(1).Basis(0)
+			if a.focusSearch {
+				a.focusSearch = false
+				in.Focus()
+			}
+			if a.query != "" {
+				clr := ui.ButtonBase(c.Key("clear")).Size(32, 32).Radius(16).Center().Label("Clear the search").Children(func() {
+					Icon(c, "x", 16, s.Text2)
+				})
+				if clr.Clicked() {
+					a.query, a.focusSearch = "", true
+				}
+			}
+		})
+		if ui.ButtonBase(c.Key("cancel")).Padding(8, 4).Label("Cancel").Children(func() {
+			s.Txt(c, "Cancel", fontNav, s.Text)
+		}).Clicked() {
+			a.endSearch()
+		}
+	})
+}
+
+func (a *App) endSearch() {
+	a.searching, a.query = false, ""
+}
+
+func (a *App) noResults(c *ui.Context, s *Style) {
+	ui.Column(c).Padding(48, 0, 8, 0).Gap(8).Children(func() {
+		s.Txt(c, "No match for "+strings.TrimSpace(a.query)+".", fontEmpty, s.Text).LetterSpacing(-0.75).Wrap()
+		s.Txt(c, "Search finds agents by name, session, machine, harness and question.", s.Type.RowLine, s.Text2).Wrap()
 	})
 }
 

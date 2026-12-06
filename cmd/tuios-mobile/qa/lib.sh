@@ -143,6 +143,39 @@ build() {
 	(cd "$here" && GOWORK=off nice -n 10 go build -o "$dir/bin/devhost" ./devhost) || fail "build devhost"
 }
 
+# approvals: the config lines that hold approvals for the phone.
+approvals='[agents.approvals]
+enabled = ["claude-code"]
+hold_seconds = 600'
+
+# approval NAME: a pane NAME whose Claude Code hook asks to run a command.
+# Its answer goes to $dir/work/NAME.json.
+approval() {
+	if [ ! -x "$dir/approve.sh" ]; then
+		cat >"$dir/approve.sh" <<EOF
+#!/usr/bin/env bash
+printf 'Running the auth tests now.\r\n'
+printf '%s' '{"hook_event_name":"PermissionRequest","session_id":"qa-'"\$1"'","cwd":"$dir/work","tool_name":"Bash","tool_input":{"command":"go test ./internal/auth/... -count=1"}}' \
+	| TUIOS_AGENT=claude-code "$dir/bin/tuios" agent-hook claude-code >"$dir/work/\$1.tmp" 2>&1
+mv "$dir/work/\$1.tmp" "$dir/work/\$1.json"
+sleep 600
+EOF
+		chmod +x "$dir/approve.sh"
+	fi
+	tuios new-window -s qa --no-focus "$1" -- "$dir/approve.sh" "$1" >/dev/null
+}
+
+# answer NAME [SECONDS]: wait for the hook of NAME to get its answer, and
+# print it.
+answer() {
+	local end=$(($(date +%s) + ${2:-20}))
+	while [ "$(date +%s)" -le "$end" ]; do
+		if [ -f "$dir/work/$1.json" ]; then cat "$dir/work/$1.json"; return 0; fi
+		sleep 1
+	done
+	return 1
+}
+
 # daemon [CONFIG]: a scratch daemon with the session qa, the phone's policy
 # and the extra config lines given.
 daemon() {
