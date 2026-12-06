@@ -24,6 +24,7 @@ type hostedPane struct {
 	pty       xpty.Pty
 	cmd       *exec.Cmd
 	procStart uint64
+	exited    chan struct{}
 
 	closeOnce sync.Once
 
@@ -103,7 +104,7 @@ func (d *Daemon) registerHostedPane(spec hostedPaneSpec, grace time.Duration) (*
 	if shell == "" {
 		shell = (&Session{config: &SessionConfig{PreferredShell: d.manager.PreferredShell}}).getShell()
 	}
-	hp := &hostedPane{id: uuid.New().String(), stop: make(chan struct{})}
+	hp := &hostedPane{id: uuid.New().String(), stop: make(chan struct{}), exited: make(chan struct{})}
 	if grace > 0 {
 		hp.grace = grace
 		hp.resumeToken = newHostedCallsToken()
@@ -288,8 +289,8 @@ func (hp *hostedPane) close() {
 			close(hp.stop)
 		}
 		hp.calls.close()
-		if hp.cmd != nil && hp.cmd.Process != nil {
-			_ = hp.cmd.Process.Kill()
+		if hp.cmd != nil && hp.cmd.Process != nil && !hp.hasExited() {
+			killPaneTree(hp.cmd.Process, hp.exited)
 		}
 		_ = hp.pty.Close()
 		hp.connMu.Lock()
@@ -308,6 +309,15 @@ func (hp *hostedPane) close() {
 			hp.onEnd()
 		}
 	})
+}
+
+func (hp *hostedPane) hasExited() bool {
+	select {
+	case <-hp.exited:
+		return true
+	default:
+		return false
+	}
 }
 
 func (d *Daemon) relayHostedPane(cs *connState, br *bufio.Reader, hp *hostedPane, from int64) {
