@@ -229,6 +229,16 @@ func runThemeReload(jsonOutput bool) error {
 }
 
 func runThemeExport(id, format string, full bool) error {
+	if id == "" {
+		cfg, err := config.LoadUserConfig()
+		if err != nil {
+			return errfmt.Errorf("read config.toml for the theme: %w", err)
+		}
+		if cfg == nil || cfg.Appearance.Theme == "" || cfg.Appearance.Theme == "none" {
+			return errfmt.Errorf("config.toml sets no theme. Give a theme name, such as tuios theme export dracula")
+		}
+		id = cfg.Appearance.Theme
+	}
 	var out []byte
 	var err error
 	switch format {
@@ -239,8 +249,13 @@ func runThemeExport(id, format string, full bool) error {
 			return errfmt.Errorf("--full is for the tuios format. A base16 scheme always has all its colours")
 		}
 		out, err = theme.ExportBase16(id)
+	case "ghostty":
+		if full {
+			return errfmt.Errorf("--full is for the tuios format. A Ghostty theme always has all its colours")
+		}
+		out, err = theme.ExportGhostty(id)
 	default:
-		return errfmt.Errorf("unknown format %q. Use tuios or base16", format)
+		return errfmt.Errorf("unknown format %q. Use tuios, base16 or ghostty", format)
 	}
 	if err != nil {
 		return err
