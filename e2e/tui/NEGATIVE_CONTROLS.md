@@ -153,6 +153,16 @@ in a real Rex server. With the bridge off, a tuios minimize leaves the
 block tiled. With it on, it floats, minimizes and restores a pane in tuios
 and a block in Rex, and checks the other side each time. It checks that a
 pane put back into the tiling has its block back in its old place.
+## Rex bridge theme
+
+`TestRexBridgeTheme` (`rex_bridge_theme_test.go`) runs a real Rex server and
+a fake Rex app that answers `client.perform`. With the bridge off, the block
+keeps Rex's colours and the app gets no import. With it on, it checks palette
+colour 1 of the block and the imports the app gets: dracula, no second import
+after the bridge connects again, nord after a theme change, and a refused
+gruvbox_dark that is imported on the next connection. Last, it closes the
+app, changes the theme to catppuccin_mocha, and opens a new app that attaches
+to a session: that app must import the theme.
 
 Run on 2026-12-06 on Linux, against a real Rex server (revision 27):
 
@@ -163,6 +173,12 @@ Run on 2026-12-06 on Linux, against a real Rex server (revision 27):
 | `followRexLayers` does not change the pane | `TestRexBridgeLayers` | `pane A floating after a Rex float` | caught |
 | `anchorIn` ignores the saved anchor | `TestRexBridgeLayers` | `after the unfloat the tiled blocks are [plain B A]` | caught |
 | `[rex] bridge = false` | `TestRexBridgeLayers`, first step | a tuios minimize leaves the block tiled | checked in every run |
+| `paint` does not call `set_theme` | `TestRexBridgeTheme` | `the block has dracula's red once the bridge is on` | caught |
+| `importTheme` does not read the last imported theme | `TestRexBridgeTheme` | `no second import of the same theme after the bridge connects again` | caught |
+| A refused import is kept as imported | `TestRexBridgeTheme` | `the app imports tuios-gruvbox_dark on the next connection` | caught |
+| `importTheme` keeps the theme as done with no Rex app open | `TestRexBridgeTheme` | `a Rex app that opens later imports tuios-catppuccin_mocha` (run on 2026-12-07) | caught |
+| The bridge does not paint on `client_connected` | `TestRexBridgeTheme` | `a Rex app that opens later imports tuios-catppuccin_mocha` (run on 2026-12-07) | caught |
+| `[rex] bridge = false` | `TestRexBridgeTheme`, first step | the block keeps Rex's colours | checked in every run |
 
 ## Rex backend blocks keep their panes
 
