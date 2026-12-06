@@ -37,6 +37,9 @@ type tuiosKeys struct {
 	nestExit string
 	palette  []keyChord
 
+	copyPipes   []config.CopyPipeBinding
+	copyCommand string
+
 	armed  atomic.Bool
 	repeat atomic.Int64
 	menu   string
@@ -64,6 +67,8 @@ func (a *App) loadKeys() {
 		leader = "ctrl+b"
 	}
 	tk.reg = config.NewKeybindRegistry(cfg)
+	tk.copyPipes = cfg.Keybindings.CopyPipes()
+	tk.copyCommand = strings.TrimSpace(cfg.Appearance.Selection.CopyCommand)
 	tk.leader = normKey(leader)
 	tk.literal = keyBytes(tk.leader)
 	tk.whichKey = cfg.Appearance.WhichKeyEnabled == nil || *cfg.Appearance.WhichKeyEnabled

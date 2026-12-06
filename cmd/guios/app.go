@@ -230,6 +230,7 @@ type App struct {
 	previewSince time.Time
 	previewShown bool
 	copyText     string
+	copyNote     string
 	peek         peek
 
 	picker              folderPicker

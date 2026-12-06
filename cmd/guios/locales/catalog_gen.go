@@ -15229,3 +15229,191 @@ func KeepAwakeNotSaved(error string) string { return In(i18n.Locale()).KeepAwake
 func (msgs Messages) KeepAwakeNotSaved(error string) string {
 	return Catalog.Format(msgs.locale, "keepAwakeNotSaved", map[string]any{"error": error})
 }
+
+// CopyPipeRunning says "Running {label}"
+// in the language the app shows.
+func CopyPipeRunning(label string) string { return In(i18n.Locale()).CopyPipeRunning(label) }
+
+// CopyPipeRunning says "Running {label}"
+// in the language of msgs.
+func (msgs Messages) CopyPipeRunning(label string) string {
+	return Catalog.Format(msgs.locale, "copyPipeRunning", map[string]any{"label": label})
+}
+
+// CopyPipeFailed says "{reason} The selection is on the clipboard."
+// in the language the app shows.
+func CopyPipeFailed(reason string) string { return In(i18n.Locale()).CopyPipeFailed(reason) }
+
+// CopyPipeFailed says "{reason} The selection is on the clipboard."
+// in the language of msgs.
+func (msgs Messages) CopyPipeFailed(reason string) string {
+	return Catalog.Format(msgs.locale, "copyPipeFailed", map[string]any{"reason": reason})
+}
+
+// CopyPipeNoOutput says "{label} wrote no output. The clipboard did not change."
+// in the language the app shows.
+func CopyPipeNoOutput(label string) string { return In(i18n.Locale()).CopyPipeNoOutput(label) }
+
+// CopyPipeNoOutput says "{label} wrote no output. The clipboard did not change."
+// in the language of msgs.
+func (msgs Messages) CopyPipeNoOutput(label string) string {
+	return Catalog.Format(msgs.locale, "copyPipeNoOutput", map[string]any{"label": label})
+}
+
+// CopyPipeCopied says "Copied {n} characters from {label}."
+// in the language the app shows.
+func CopyPipeCopied(n string, label string) string { return In(i18n.Locale()).CopyPipeCopied(n, label) }
+
+// CopyPipeCopied says "Copied {n} characters from {label}."
+// in the language of msgs.
+func (msgs Messages) CopyPipeCopied(n string, label string) string {
+	return Catalog.Format(msgs.locale, "copyPipeCopied", map[string]any{"n": n, "label": label})
+}
+
+// FilesPickRowFirst says "Select a file in the files section first."
+// in the language the app shows.
+func FilesPickRowFirst() string { return In(i18n.Locale()).FilesPickRowFirst() }
+
+// FilesPickRowFirst says "Select a file in the files section first."
+// in the language of msgs.
+func (msgs Messages) FilesPickRowFirst() string {
+	return Catalog.Format(msgs.locale, "filesPickRowFirst", nil)
+}
+
+// FilesEditNeedsFile says "Select a file to edit. A folder cannot open in the editor."
+// in the language the app shows.
+func FilesEditNeedsFile() string { return In(i18n.Locale()).FilesEditNeedsFile() }
+
+// FilesEditNeedsFile says "Select a file to edit. A folder cannot open in the editor."
+// in the language of msgs.
+func (msgs Messages) FilesEditNeedsFile() string {
+	return Catalog.Format(msgs.locale, "filesEditNeedsFile", nil)
+}
+
+// FilesPathCopied says "Copied the path of {name}."
+// in the language the app shows.
+func FilesPathCopied(name string) string { return In(i18n.Locale()).FilesPathCopied(name) }
+
+// FilesPathCopied says "Copied the path of {name}."
+// in the language of msgs.
+func (msgs Messages) FilesPathCopied(name string) string {
+	return Catalog.Format(msgs.locale, "filesPathCopied", map[string]any{"name": name})
+}
+
+// FilesOpenNeedsLocal says "This file is on another machine. Open it on that machine."
+// in the language the app shows.
+func FilesOpenNeedsLocal() string { return In(i18n.Locale()).FilesOpenNeedsLocal() }
+
+// FilesOpenNeedsLocal says "This file is on another machine. Open it on that machine."
+// in the language of msgs.
+func (msgs Messages) FilesOpenNeedsLocal() string {
+	return Catalog.Format(msgs.locale, "filesOpenNeedsLocal", nil)
+}
+
+// FilesSendNoMachine says "No other machine is ready. Add a machine in Settings."
+// in the language the app shows.
+func FilesSendNoMachine() string { return In(i18n.Locale()).FilesSendNoMachine() }
+
+// FilesSendNoMachine says "No other machine is ready. Add a machine in Settings."
+// in the language of msgs.
+func (msgs Messages) FilesSendNoMachine() string {
+	return Catalog.Format(msgs.locale, "filesSendNoMachine", nil)
+}
+
+// FilesSendPickMachine says "Right-click the file and select a machine."
+// in the language the app shows.
+func FilesSendPickMachine() string { return In(i18n.Locale()).FilesSendPickMachine() }
+
+// FilesSendPickMachine says "Right-click the file and select a machine."
+// in the language of msgs.
+func (msgs Messages) FilesSendPickMachine() string {
+	return Catalog.Format(msgs.locale, "filesSendPickMachine", nil)
+}
+
+// KeysEndAndQuitTitle says "End {name} and quit?"
+// in the language the app shows.
+func KeysEndAndQuitTitle(name string) string { return In(i18n.Locale()).KeysEndAndQuitTitle(name) }
+
+// KeysEndAndQuitTitle says "End {name} and quit?"
+// in the language of msgs.
+func (msgs Messages) KeysEndAndQuitTitle(name string) string {
+	return Catalog.Format(msgs.locale, "keysEndAndQuitTitle", map[string]any{"name": name})
+}
+
+// KeysEndAndQuitDetail says "The panes of this session stop. The other sessions keep running."
+// in the language the app shows.
+func KeysEndAndQuitDetail() string { return In(i18n.Locale()).KeysEndAndQuitDetail() }
+
+// KeysEndAndQuitDetail says "The panes of this session stop. The other sessions keep running."
+// in the language of msgs.
+func (msgs Messages) KeysEndAndQuitDetail() string {
+	return Catalog.Format(msgs.locale, "keysEndAndQuitDetail", nil)
+}
+
+// KeysEndAndQuitAction says "End and quit"
+// in the language the app shows.
+func KeysEndAndQuitAction() string { return In(i18n.Locale()).KeysEndAndQuitAction() }
+
+// KeysEndAndQuitAction says "End and quit"
+// in the language of msgs.
+func (msgs Messages) KeysEndAndQuitAction() string {
+	return Catalog.Format(msgs.locale, "keysEndAndQuitAction", nil)
+}
+
+// CopyPipeTimedOut says "{label} did not stop in {seconds} seconds. guios stopped it."
+// in the language the app shows.
+func CopyPipeTimedOut(label string, seconds string) string {
+	return In(i18n.Locale()).CopyPipeTimedOut(label, seconds)
+}
+
+// CopyPipeTimedOut says "{label} did not stop in {seconds} seconds. guios stopped it."
+// in the language of msgs.
+func (msgs Messages) CopyPipeTimedOut(label string, seconds string) string {
+	return Catalog.Format(msgs.locale, "copyPipeTimedOut", map[string]any{"label": label, "seconds": seconds})
+}
+
+// CopyPipeTooLarge says "{label} wrote more than 16 MB."
+// in the language the app shows.
+func CopyPipeTooLarge(label string) string { return In(i18n.Locale()).CopyPipeTooLarge(label) }
+
+// CopyPipeTooLarge says "{label} wrote more than 16 MB."
+// in the language of msgs.
+func (msgs Messages) CopyPipeTooLarge(label string) string {
+	return Catalog.Format(msgs.locale, "copyPipeTooLarge", map[string]any{"label": label})
+}
+
+// CopyPipeExit says "{label} failed with exit code {code}."
+// in the language the app shows.
+func CopyPipeExit(label string, code string) string {
+	return In(i18n.Locale()).CopyPipeExit(label, code)
+}
+
+// CopyPipeExit says "{label} failed with exit code {code}."
+// in the language of msgs.
+func (msgs Messages) CopyPipeExit(label string, code string) string {
+	return Catalog.Format(msgs.locale, "copyPipeExit", map[string]any{"label": label, "code": code})
+}
+
+// CopyPipeExitDetail says "{label} failed with exit code {code}: {detail}."
+// in the language the app shows.
+func CopyPipeExitDetail(label string, code string, detail string) string {
+	return In(i18n.Locale()).CopyPipeExitDetail(label, code, detail)
+}
+
+// CopyPipeExitDetail says "{label} failed with exit code {code}: {detail}."
+// in the language of msgs.
+func (msgs Messages) CopyPipeExitDetail(label string, code string, detail string) string {
+	return Catalog.Format(msgs.locale, "copyPipeExitDetail", map[string]any{"label": label, "code": code, "detail": detail})
+}
+
+// CopyPipeNoStart says "{label} did not start: {error}."
+// in the language the app shows.
+func CopyPipeNoStart(label string, error string) string {
+	return In(i18n.Locale()).CopyPipeNoStart(label, error)
+}
+
+// CopyPipeNoStart says "{label} did not start: {error}."
+// in the language of msgs.
+func (msgs Messages) CopyPipeNoStart(label string, error string) string {
+	return Catalog.Format(msgs.locale, "copyPipeNoStart", map[string]any{"label": label, "error": error})
+}

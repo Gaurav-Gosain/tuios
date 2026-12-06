@@ -3,6 +3,10 @@ package main
 import (
 	"slices"
 
+	"github.com/Gaurav-Gosain/mygo"
+
+	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
+
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
@@ -11,7 +15,7 @@ var idActions = map[string]bool{
 	"last_session": true, "kill_session_next": true, "next_host": true, "prev_host": true,
 	"agent_reply": true, "agent_review": true, "agent_snooze": true,
 	"screenshot_window": true, "toggle_logs": true, "debug_prefix_logs": true, "toggle_tape_manager": true, "tape_prefix_review": true,
-	"toggle_focus_follows_mouse": true,
+	"toggle_focus_follows_mouse": true, "kill_session_quit": true, "toggle_cache_stats": true, "debug_prefix_cache": true,
 }
 
 var switchActions = []string{
@@ -47,6 +51,10 @@ func (a *App) runIDAction(action string) bool {
 	if !idActions[action] {
 		return false
 	}
+	if slices.Contains(fileRowActions, action) {
+		a.fileRowFromPalette(action)
+		return true
+	}
 	switch action {
 	case "new_session":
 		a.newSession("")
@@ -76,7 +84,9 @@ func (a *App) runIDAction(action string) bool {
 		a.agentAction(action)
 	case "screenshot_window":
 		a.screenshot()
-	case "toggle_logs", "debug_prefix_logs":
+	case "kill_session_quit":
+		a.endAndQuit()
+	case "toggle_logs", "debug_prefix_logs", "toggle_cache_stats", "debug_prefix_cache":
 		a.dbg = debugCard{on: !a.dbg.on}
 	case "toggle_tape_manager", "tape_prefix_review":
 		a.openTapes()
@@ -91,6 +101,30 @@ func (a *App) runIDAction(action string) bool {
 		}
 	}
 	return true
+}
+
+func (a *App) endAndQuit() {
+	s := a.session(a.selected)
+	if s == nil {
+		return
+	}
+	id, h := s.ID, a.hostOf(s.ID)
+	a.confirm = &confirmation{
+		open:    true,
+		title:   locales.KeysEndAndQuitTitle(s.DisplayName(a.set.SessionName)),
+		detail:  locales.KeysEndAndQuitDetail(),
+		action:  locales.KeysEndAndQuitAction(),
+		destroy: true,
+		run: func() {
+			a.callOn(h, "close", proto.CloseParams{ID: id}, func(err error) {
+				if err != nil {
+					a.toast(err.Error())
+					return
+				}
+				go mygo.App.Quit()
+			})
+		},
+	}
 }
 
 func (a *App) stepHost(step int) {
