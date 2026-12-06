@@ -85,6 +85,7 @@ type App struct {
 	diffClip    ui.Rect
 	diffScrollY float32
 	diffLine    func(l diffLinePick)
+	diffHunk    func(c *ui.Context, hi int)
 	diffWide    map[*transcriptview.Diff]float32
 	diffAt      map[*transcriptview.Diff]diffBuilt
 

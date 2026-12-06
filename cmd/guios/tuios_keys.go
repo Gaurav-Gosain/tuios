@@ -430,6 +430,8 @@ var nativeActions = map[string]bool{
 	"prefix_next_attention": true, "prefix_mail": true,
 	"toggle_multifocus_active": true, "toggle_multifocus_all": true, "clear_multifocus": true, "toggle_pip": true, "all_windows": true, "agent_subagents": true,
 	"inbox_filter": true, "inbox_sort": true, "inbox_mark": true, "inbox_mark_all": true,
+	"review_next_hunk": true, "review_prev_hunk": true, "review_next_file": true, "review_prev_file": true,
+	"review_stage_hunk": true, "review_unstage_hunk": true, "review_stage_file": true, "review_unstage_file": true, "review_undo_stage": true,
 	"workspace_prefix_switch_1": true, "workspace_prefix_move_1": true, "new_workspace": true,
 	"prev_workspace": true, "next_workspace": true,
 	"prefix_workspace": true, "prefix_window": true, "prefix_layout": true, "prefix_minimize": true,
@@ -491,6 +493,10 @@ func (a *App) runKeyAction(action string) {
 	}
 	if notInGuios[action] {
 		a.toast(locales.KeysNotInGuios())
+		return
+	}
+	if reviewKeyActions[action] {
+		a.reviewKeyAction(action)
 		return
 	}
 	s := a.session(a.selected)

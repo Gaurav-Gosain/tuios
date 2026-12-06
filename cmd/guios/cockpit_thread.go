@@ -798,7 +798,8 @@ func (a *App) diffView(c *ui.Context, pal *palette, d *transcriptview.Diff, all 
 	sc := ui.ScrollHorizontal(c)
 	view := sc.Bounds().W
 	a.diffWidthSeen(c, sc.ID(), view)
-	n := diffRows(d)
+	bar := a.diffHunk
+	n := diffRows(d, bar != nil)
 	if !all {
 		n = min(n, ckEditLines+len(d.Hunks))
 	}
@@ -836,7 +837,16 @@ func (a *App) diffView(c *ui.Context, pal *palette, d *transcriptview.Diff, all 
 				if row >= last {
 					break
 				}
-				if hi > 0 {
+				switch {
+				case bar != nil:
+					switch {
+					case row >= first:
+						ui.Row(c.Key(row)).Height(hunkBarRows * diffRowH).Shrink(0).AlignItems(ui.Center).Children(func() { bar(c, hi) })
+					case row+hunkBarRows > first:
+						ui.Box(c).Height(float32(row+hunkBarRows-first) * diffRowH).Shrink(0)
+					}
+					row += hunkBarRows
+				case hi > 0:
 					if row >= first {
 						ui.Text(c.Key(row), "⋯").FontSize(fsCaption).TextColor(pal.textFaint).Padding(0, 12).Height(diffRowH).Shrink(0)
 					}
@@ -925,8 +935,11 @@ type diffBuilt struct {
 	scrollY     float32
 }
 
-func diffRows(d *transcriptview.Diff) int {
+func diffRows(d *transcriptview.Diff, bars bool) int {
 	n := max(0, len(d.Hunks)-1)
+	if bars {
+		n = hunkBarRows * len(d.Hunks)
+	}
 	for _, h := range d.Hunks {
 		n += len(h.Lines)
 	}
