@@ -211,7 +211,10 @@ type App struct {
 	pendingToast string
 	lastToast    string
 	tk           tuiosKeys
-	later        []func()
+
+	copyFlash      time.Duration
+	copyFlashColor ui.Color
+	later          []func()
 
 	hoverPane string
 	hoverAt   [2]float32
@@ -873,10 +876,12 @@ func (a *App) termOptions(id string, conn *gated) terminal.Options {
 				go conn.FetchHistory(t)
 			}
 		},
-		OpenLink: func(link string) bool { return a.openLink(id, link) },
-		OnPaste:  func(d transfer.Data) bool { return a.pasteImage(id, d) },
+		OpenLink:       func(link string) bool { return a.openLink(id, link) },
+		OnPaste:        func(d transfer.Data) bool { return a.pasteImage(id, d) },
+		CopyFlash:      a.copyFlash,
+		CopyFlashColor: a.copyFlashColor,
 		OnCopy: func(_ string, by terminal.CopySource) {
-			if by == terminal.CopySelect {
+			if by == terminal.CopySelect && (a.copyFlash <= 0 || mygo.Theme.Preferences().ReduceMotion) {
 				a.toast(locales.ToastCopiedToClipboard())
 				if a.win != nil {
 					a.win.Invalidate()
