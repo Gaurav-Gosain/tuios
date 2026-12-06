@@ -85,7 +85,7 @@ func New(cfg Config) (*Server, error) {
 	}
 	var tokenKey session.TokenKey
 	copy(tokenKey[:], tk)
-	auth := &session.AuthorizedKeys{Path: cfg.AuthorizedKeys}
+	auth := &session.AuthorizedKeys{Path: cfg.AuthorizedKeys, Command: checkForcedCommand}
 	if auth.Path == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
@@ -171,6 +171,10 @@ func (s *Server) session(ss *session.ServerSession) *clientSession {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	cs := s.sessions[ss.ID]
+	if cs != nil && !sameLimits(cs.principal, ss.Principal) {
+		cs.end()
+		cs = nil
+	}
 	if cs == nil {
 		cs = newClientSession(s, ss.Principal)
 		s.sessions[ss.ID] = cs
@@ -237,6 +241,10 @@ func (s *Server) acceptStreams(lc *linkConn, cs *clientSession) {
 		if err != nil {
 			return
 		}
+		if why := cs.refuseStream(frame.Family(open.Family)); why != "" {
+			refuse(st, session.CodeNotAllowed, why)
+			continue
+		}
 		switch frame.Family(open.Family) {
 		case frame.FamilyAttach:
 			go cs.serveAttach(lc, open.Transfer, st)
@@ -269,6 +277,7 @@ type linkConn struct {
 type clientSession struct {
 	s         *Server
 	principal session.Principal
+	peer      string
 	verbs     *verbPool
 
 	mu       sync.Mutex
@@ -285,7 +294,38 @@ type inputKey struct {
 }
 
 func newClientSession(s *Server, p session.Principal) *clientSession {
-	return &clientSession{s: s, principal: p, verbs: newVerbPool(s.cfg.SocketPath), attaches: map[uint64]*attachment{}, inputs: map[inputKey]*session.InputState{}}
+	cs := &clientSession{s: s, principal: p, attaches: map[uint64]*attachment{}, inputs: map[inputKey]*session.InputState{}}
+	if p.Command != "" {
+		peer, err := forcedCommandPeer(p.Command)
+		if err != nil {
+			peer = "\x00"
+		}
+		cs.peer = peer
+	}
+	cs.verbs = newVerbPool(cs.dial)
+	return cs
+}
+
+func (cs *clientSession) dial() (*daemonConn, error) {
+	if cs.peer != "" {
+		return dialPinned(cs.s.cfg.SocketPath, cs.peer)
+	}
+	return dialDaemon(cs.s.cfg.SocketPath)
+}
+
+const errPinnedFiles = "this key may not copy files over TRP: its authorized_keys line limits it to tuios stdio-proxy"
+
+const errNoPTY = "this key may not attach over TRP: its authorized_keys line has no-pty or restrict"
+
+func (cs *clientSession) refuseStream(f frame.Family) string {
+	if (f == frame.FamilyAttach || f == frame.FamilyInput) && cs.principal.NoPTY && cs.peer == "" {
+		return errNoPTY
+	}
+	return ""
+}
+
+func sameLimits(a, b session.Principal) bool {
+	return a.Command == b.Command && a.NoPTY == b.NoPTY
 }
 
 func (cs *clientSession) connected(lc *linkConn) {

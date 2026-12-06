@@ -1,6 +1,7 @@
 package trpserver
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -30,6 +31,9 @@ func homeDir() string {
 
 func (cs *clientSession) receiveFile(lc *linkConn, _ uint64, st transport.Stream) {
 	target, err := trplink.ReceiveFile(lc.ctx, st, func(o *msg.TransferOffer) (string, error) {
+		if cs.peer != "" {
+			return "", errors.New(errPinnedFiles)
+		}
 		return trplink.TargetPath(o.Path, o.Name, homeDir())
 	}, nil)
 	if err != nil {

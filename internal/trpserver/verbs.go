@@ -37,7 +37,19 @@ func dialDaemon(socketPath string) (*daemonConn, error) {
 	if err != nil {
 		return nil, errfmt.Errorf("cannot reach the tuios daemon: %w", err)
 	}
-	return &daemonConn{conn: conn, br: bufio.NewReaderSize(conn, 64<<10)}, nil
+	return newDaemonConn(conn), nil
+}
+
+func newDaemonConn(conn net.Conn) *daemonConn {
+	return &daemonConn{conn: conn, br: bufio.NewReaderSize(conn, 64<<10)}
+}
+
+func dialPinned(socketPath, peer string) (*daemonConn, error) {
+	conn, err := tuiosession.DialPinnedLink(socketPath, peer)
+	if err != nil {
+		return nil, errfmt.Errorf("cannot reach the tuios daemon as %s: %w", peer, err)
+	}
+	return newDaemonConn(conn), nil
 }
 
 func (d *daemonConn) request(name string, params []byte) error {
@@ -110,13 +122,13 @@ func clip(s string, n int) string {
 }
 
 type verbPool struct {
-	socketPath string
-	mu         sync.Mutex
-	idle       []*daemonConn
-	closed     bool
+	dial   func() (*daemonConn, error)
+	mu     sync.Mutex
+	idle   []*daemonConn
+	closed bool
 }
 
-func newVerbPool(socketPath string) *verbPool { return &verbPool{socketPath: socketPath} }
+func newVerbPool(dial func() (*daemonConn, error)) *verbPool { return &verbPool{dial: dial} }
 
 func (p *verbPool) get() (*daemonConn, error) {
 	p.mu.Lock()
@@ -127,7 +139,7 @@ func (p *verbPool) get() (*daemonConn, error) {
 		return d, nil
 	}
 	p.mu.Unlock()
-	return dialDaemon(p.socketPath)
+	return p.dial()
 }
 
 func (p *verbPool) put(d *daemonConn) {
@@ -173,6 +185,8 @@ func (cs *clientSession) verb(lc *linkConn, v *msg.Verb) {
 	switch {
 	case v.Name == "subscribe":
 		res = cs.subscribe(lc, v)
+	case v.Name == GetVerb && cs.peer != "":
+		res = &msg.VerbResult{Error: errPinnedFiles}
 	case v.Name == GetVerb:
 		res = cs.sendFile(lc, v)
 	case holdsConnection(v):
@@ -203,7 +217,7 @@ type eventHead struct {
 }
 
 func (cs *clientSession) subscribe(lc *linkConn, v *msg.Verb) *msg.VerbResult {
-	d, err := dialDaemon(cs.s.cfg.SocketPath)
+	d, err := cs.dial()
 	if err != nil {
 		return &msg.VerbResult{Error: err.Error()}
 	}

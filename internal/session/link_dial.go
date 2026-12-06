@@ -65,6 +65,29 @@ func DialForLink(socketPath string, open federation.StreamOpen, pinnedPeer strin
 	return net.DialTimeout("unix", socketPath, linkDialTimeout)
 }
 
+// DialPinnedLink connects to this machine's daemon as the machine peer, for
+// a TRP key whose authorized_keys line is pinned to "tuios stdio-proxy --as
+// peer". It dials the link-human socket, else the link socket, and names the
+// peer as pinned, as stdio-proxy does. Unlike DialForLink it never falls back
+// to the main socket: that socket has no link policy, so a key limited to
+// the policy of peer would get everything.
+func DialPinnedLink(socketPath, peer string) (net.Conn, error) {
+	if err := ValidLinkPeerName(peer); err != nil {
+		return nil, err
+	}
+	if conn, err := dialLinkSocket(LinkHumanSocketPath(socketPath), peer, true, ""); err == nil {
+		return conn, nil
+	}
+	conn, err := dialLinkSocket(LinkSocketPath(socketPath), peer, true, "")
+	if err != nil {
+		if _, ok := errors.AsType[*linkHandshakeError](err); ok {
+			return nil, err
+		}
+		return nil, ErrLinkSocketMissing
+	}
+	return conn, nil
+}
+
 type linkHandshakeError struct{ verr *verbError }
 
 func (e *linkHandshakeError) Error() string { return "link-peer refused: " + e.verr.Error() }

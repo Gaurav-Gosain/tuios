@@ -134,6 +134,9 @@ func (b *bridge) runAttach(conn transport.Conn) {
 	b.mu.Unlock()
 	err = trplink.Run(conn.Context(), st, b.out, &b.in, b.deliver)
 	if pe, ok := errors.AsType[*trplink.PeerError](err); ok {
+		b.c.pmu.Lock()
+		b.c.refused = pe
+		b.c.pmu.Unlock()
 		b.end(pe)
 		return
 	}

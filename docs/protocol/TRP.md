@@ -311,7 +311,30 @@ has another namespace and does not verify.
 The server MUST check the signature. It MUST then check that the key is
 allowed, for example in an OpenSSH `authorized_keys` file. When either
 check fails, it sends AuthResult with `ok` false and a reason in
-`message`.
+`message`. When the client has no more keys to try, it shows the last
+reason that names an option (section 5.3.1).
+
+#### 5.3.1. Key options
+
+A line in `authorized_keys` can have options before the key type. A server
+MUST NOT give a key more over TRP than sshd gives it over SSH. For each
+option, it applies the option, or it refuses the line. The reference server
+does this:
+
+| Option | What the server does |
+|---|---|
+| `from="LIST"` | Checks the client address on each Auth, as sshd does: a match of a `!` entry refuses, a match of another entry allows. An entry is an address pattern with `*` and `?`, or a CIDR range. The server does not look up host names, so a host name never matches. An entry that is not valid refuses the line. |
+| `expiry-time="TIME"` | Refuses the key from that time. TIME is `YYYYMMDD[HHMM[SS]]`, in local time, or in UTC with `Z` at the end. |
+| `restrict`, `no-pty` | The key gets no terminal: the server refuses attach and input streams. A later `pty` turns this off, as in sshd. With `command=`, the command decides. |
+| `command="CMD"` | The server accepts only the command that `tuios pair` writes: `TUIOS stdio-proxy --as NAME`, where TUIOS is a tuios binary. The key then reaches the daemon only on its link sockets, as the machine NAME, so the `[hosts.NAME]` policy holds each call. The server refuses `trp.get` and transfer streams for the key. Any other command refuses the line. |
+| `no-agent-forwarding`, `no-port-forwarding`, `no-X11-forwarding`, `no-user-rc`, `permitopen`, `permitlisten`, `tunnel`, and the options that turn these back on | No effect. TRP forwards no agent, port, X11 display or tun device, and runs no rc file. |
+| `no-touch-required` | No effect. The server checks the user presence flag of a security key always. |
+| Any other option, such as `environment`, `principals`, `cert-authority` or `verify-required` | Refuses the line. |
+
+Like sshd, the server takes the first line for the key whose options let it
+in. When no line does, the AuthResult `message` names the option of the
+first line that refused the key. A resume (section 7.2) with a key whose
+limits changed gets a new session.
 
 ### 5.4. Verbs before Auth
 
@@ -636,6 +659,8 @@ check passes, 1 when a check fails, and 2 when it cannot run the adapter.
   and show no session data.
 - A resume token works only with the key that got it, and only after the
   client proves that key again.
+- A key with options in `authorized_keys` gets no more over TRP than over
+  SSH. Section 5.3.1 lists what the server does for each option.
 - A receiver limits frames to 1 MiB and checks every length before it reads
   the bytes.
 - This protocol is experimental. It has had no outside security review.
