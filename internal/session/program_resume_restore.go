@@ -52,6 +52,9 @@ func (d *Daemon) programOfferFor(sessionName string, w WindowState) (resumeOffer
 	if sp == nil || len(sp.Argv) == 0 || !d.manager.ProgramResume() {
 		return resumeOffer{}, false
 	}
+	if _, err := d.toolBinary(); err != nil {
+		return resumeOffer{}, false
+	}
 	if sp.UID != os.Getuid() {
 		log.Printf("Not resuming the program of window %s: it was reported by another user", shortID(w.ID))
 		return resumeOffer{}, false
@@ -115,7 +118,7 @@ type programResumeFile struct {
 }
 
 func (d *Daemon) programResumeLine(sess *Session, sp *SavedProgram) (string, func(), error) {
-	bin, err := os.Executable()
+	bin, err := d.toolBinary()
 	if err != nil {
 		return "", nil, err
 	}

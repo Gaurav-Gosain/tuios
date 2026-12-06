@@ -309,7 +309,7 @@ func (h *pluginHost) baseEnv(p *herdrplugin.Plugin, dirs herdrplugin.Dirs) []str
 		env = append(env, "TUIOS_PLUGIN_ROOT="+p.PluginRoot,
 			"TUIOS_PLUGIN_CONFIG_DIR="+dirs.ConfigDir(p.PluginID),
 			"TUIOS_PLUGIN_STATE_DIR="+dirs.StateDir(p.PluginID))
-		if exe, err := os.Executable(); err == nil {
+		if exe, err := h.d.toolBinary(); err == nil {
 			env = append(env, "TUIOS_BIN="+exe)
 		}
 	}
