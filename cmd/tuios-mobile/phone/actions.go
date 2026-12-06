@@ -1,0 +1,128 @@
+package phone
+
+import (
+	"slices"
+
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
+)
+
+const (
+	actionNextWindow   = "next_window"
+	actionPrevWindow   = "prev_window"
+	actionNextSession  = "next_session"
+	actionPrevSession  = "prev_session"
+	actionInbox        = "gui_inbox"
+	actionCopyMode     = "copy_mode"
+	actionFontBigger   = "gui_font_bigger"
+	actionFontSmaller  = "gui_font_smaller"
+	actionInboxAllow   = "inbox_allow"
+	actionInboxDismiss = "inbox_dismiss"
+	actionRefresh      = "refresh"
+)
+
+// Gesture names, as appui names them.
+const (
+	GestureSwipeLeft  = appui.GestureSwipeLeft
+	GestureSwipeRight = appui.GestureSwipeRight
+)
+
+func (a *App) gesture(g string) string {
+	return appui.GestureAction(appui.DefaultGestures, appui.ScopeInbox, g)
+}
+
+func (a *App) paneGesture(r Route, g string) {
+	a.runAction(r, appui.GestureAction(appui.DefaultGestures, appui.ScopePane, g))
+}
+
+func (a *App) runAction(r Route, id string) {
+	switch id {
+	case "":
+	case actionInbox:
+		a.SetTab(TabInbox)
+	case actionRefresh:
+		go a.B.Refresh()
+	case actionFontBigger:
+		a.fontScale = min(a.fontScale*1.12, 2.5)
+	case actionFontSmaller:
+		a.fontScale = max(a.fontScale/1.12, 0.5)
+	case actionCopyMode:
+		if p := a.panes[r.key()]; p != nil {
+			a.copySelection(p)
+		}
+	case actionNextWindow, actionPrevWindow:
+		a.stepWindow(r, id == actionNextWindow)
+	case actionNextSession, actionPrevSession:
+		a.stepSession(r, id == actionNextSession)
+	}
+	a.redraw()
+}
+
+func (a *App) copySelection(p Pane) {
+	t := p.Term()
+	if !t.HasSelection() {
+		a.Toast("Long press a word, then drag to choose text.")
+		return
+	}
+	if a.Hooks.Copy != nil {
+		a.Hooks.Copy(t.SelectedText())
+	}
+	t.ClearSelection()
+	a.Toast("Copied.")
+}
+
+func (a *App) stepWindow(r Route, next bool) {
+	go func() {
+		ws, err := a.B.Windows(r.Machine, r.Session)
+		if err != nil || len(ws) < 2 {
+			return
+		}
+		i := slices.IndexFunc(ws, func(w windowRow) bool { return w.ID == r.Window })
+		if next {
+			i = (i + 1) % len(ws)
+		} else {
+			i = (i - 1 + len(ws)) % len(ws)
+		}
+		w := ws[i]
+		a.replaceRoute(r, Route{Kind: routePane, Machine: r.Machine, Session: r.Session, Window: w.ID, Title: windowTitle(w), Harness: w.Agent})
+	}()
+}
+
+func (a *App) stepSession(r Route, next bool) {
+	var names []string
+	for _, m := range a.snap.Machines {
+		if m.Name != r.Machine {
+			continue
+		}
+		for _, s := range m.State.Sessions {
+			names = append(names, s.Name)
+		}
+	}
+	if len(names) < 2 {
+		return
+	}
+	i := slices.Index(names, r.Session)
+	if next {
+		i = (i + 1) % len(names)
+	} else {
+		i = (i - 1 + len(names)) % len(names)
+	}
+	sess := names[i]
+	go func() {
+		ws, err := a.B.Windows(r.Machine, sess)
+		if err != nil || len(ws) == 0 {
+			return
+		}
+		a.replaceRoute(r, Route{Kind: routePane, Machine: r.Machine, Session: sess, Window: ws[0].ID, Title: windowTitle(ws[0]), Harness: ws[0].Agent})
+	}()
+}
+
+func (a *App) replaceRoute(r, n Route) {
+	a.pending <- func() {
+		for i := range a.stack {
+			if a.stack[i].key() == r.key() && a.stack[i].Kind == r.Kind {
+				a.stack[i] = n
+			}
+		}
+	}
+	a.redraw()
+}
