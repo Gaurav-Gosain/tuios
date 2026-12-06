@@ -693,6 +693,10 @@ then after up to 30 seconds. When the server starts again, the bridge
 connects and reads the blocks again. A live upgrade of the daemon
 (`tuios daemon upgrade`) keeps the bridge too.
 
+The bridge reads the Rex API revision when it connects, and the daemon log
+shows it. Some parts of the bridge need revision 26 or newer. With an older
+Rex server, they stay off and the rest of the bridge works as before.
+
 Checked in a real Rex server (`e2e/tui/rex_bridge_test.go`): with the
 bridge off, a focus move on one side and an agent question change nothing
 on the other side. With it on, the labels, the focus and the zoom follow in
