@@ -1,0 +1,15 @@
+{
+  "mobile": {
+    "id": "tuiosfold",
+    "android": {
+      "sources": [
+        "android/*.kt"
+      ],
+      "class": "FoldPlugin",
+      "dependencies": [
+        "androidx.window:window:1.4.0",
+        "androidx.window:window-java:1.4.0"
+      ]
+    }
+  }
+}
