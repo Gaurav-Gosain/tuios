@@ -115,15 +115,20 @@ func (a *attachment) connected(lc *linkConn) {
 
 func (a *attachment) servePane(lc *linkConn, pane string, ring *session.OutputRing, from uint64) {
 	go func() {
-		st, err := session.OpenStream(lc.ctx, lc.c, session.StreamOpen{Family: uint32(frame.FamilyPaneOutput), Pane: pane, Transfer: a.id}, nil)
-		if err != nil {
-			return
-		}
-		err = session.ServePaneOutput(lc.ctx, st, pane, ring, from)
-		if errors.Is(err, session.ErrOutputOverrun) {
+		for {
+			st, err := session.OpenStream(lc.ctx, lc.c, session.StreamOpen{Family: uint32(frame.FamilyPaneOutput), Pane: pane, Transfer: a.id}, nil)
+			if err != nil {
+				return
+			}
+			err = session.ServePaneOutput(lc.ctx, st, pane, ring, from)
+			if !errors.Is(err, session.ErrOutputOverrun) || lc.ctx.Err() != nil {
+				_ = st.Close()
+				return
+			}
 			a.cs.s.cfg.Logf("trp: the client fell behind the output of pane %s", pane)
+			st.Abort(session.CodeOK)
+			from = 0
 		}
-		_ = st.Close()
 	}()
 }
 
@@ -202,6 +207,11 @@ func (cs *clientSession) serveInput(lc *linkConn, id uint64, pane string, st tra
 		refuse(st, session.CodeNotAllowed, err.Error())
 		return
 	}
-	_ = session.ServeInput(lc.ctx, st, cs.inputState(id, pane), func(b []byte) error { return a.writeInput(pane, b) })
+	err = session.ServeInput(lc.ctx, st, cs.inputState(id, pane), func(b []byte) error { return a.writeInput(pane, b) })
+	if err != nil && !errors.Is(err, io.EOF) && lc.ctx.Err() == nil {
+		cs.s.cfg.Logf("trp: the input of pane %s ended: %v", pane, err)
+		st.Abort(session.CodeOK)
+		return
+	}
 	_ = st.Close()
 }
