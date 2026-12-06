@@ -428,8 +428,9 @@ include = ["lost.toml"]
 	saveSyncArtifact(t, "files.txt", out+"\n"+dirOut)
 }
 
-// TestRemovingAHostKeepsTheNextTablesComment: a host removed on the settings
-// page takes its own lines out of config.toml and nothing else. The comment
+// TestRemovingAHostKeepsTheNextTablesComment: a host removed with the Remove
+// row of its settings page takes its own lines out of config.toml and nothing
+// else. The comment
 // above the next table is about that table, and it stays, one blank line
 // below what comes before it.
 func TestRemovingAHostKeepsTheNextTablesComment(t *testing.T) {
@@ -459,16 +460,22 @@ border_style = "rounded"
 	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatal(err)
 	}
-	for range len("me@alpha") + 4 {
-		if err := term.SendKeys(tuitest.Backspace); err != nil {
-			t.Fatal(err)
-		}
+	if err := term.WaitForText("Remove alpha", uiTimeout); err != nil {
+		t.Fatalf("enter on the host row did not open the host's page: %v\n%s", err, term.Snapshot())
+	}
+	if err := term.SendKeys(tuitest.End); err != nil {
+		t.Fatal(err)
+	}
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return selectedSettingsRow(s, "Remove alpha") != ""
+	}, uiTimeout); err != nil {
+		t.Fatalf("the host's page did not open on its Remove row: %v\n%s", err, term.Snapshot())
 	}
 	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatal(err)
 	}
 	got := waitForFileText(t, configPathIn(base), func(s string) bool { return !strings.Contains(s, "hosts.alpha") },
-		"clearing the host's address on the settings page did not remove it from config.toml")
+		"the Remove row on the host's page did not remove the host from config.toml")
 	if !strings.Contains(got, "font_family = \"Mono\"\n\n# notes about my appearance, keep me\n[appearance]\n") {
 		t.Fatalf("ASSERTION: the comment above [appearance] did not survive the host's removal in place:\n%s", got)
 	}

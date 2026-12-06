@@ -361,7 +361,7 @@ func IsFileKey(path string) bool {
 // LookupFileKey returns the file key that path names. NAME in a key matches
 // any one segment, and a table key matches every path below it.
 func LookupFileKey(path string) (FileKey, bool) {
-	parts := strings.Split(path, ".")
+	parts := SplitFileKey(path)
 	for _, k := range fileKeys {
 		kp := strings.Split(k.Path, ".")
 		if len(parts) < len(kp) || (!k.IsTable() && len(parts) != len(kp)) {
@@ -384,7 +384,7 @@ func fileKeyDefault(cfg *UserConfig, path string) (string, bool) {
 		return "", false
 	}
 	v := reflect.ValueOf(cfg).Elem()
-	for seg := range strings.SplitSeq(path, ".") {
+	for _, seg := range SplitFileKey(path) {
 		for v.Kind() == reflect.Pointer {
 			if v.IsNil() {
 				return "", false
