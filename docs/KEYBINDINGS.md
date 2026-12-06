@@ -720,11 +720,30 @@ sessions on the machines in `[hosts]` are in the tree too. The action is
 | `enter` | Go to the row: the session, the workspace and the pane |
 | `/` | Search |
 | `v` | Change the layout: tree, flat, cards |
-| `esc`, `q` | Close the navigator |
+| `m` | Mark the pane or workspace under the cursor to move, or take the mark off |
+| `p` | Move the marked pane or workspace to the row under the cursor |
+| `u` | Undo the last move, for the last 20 moves while the navigator is open |
+| `esc` | Take the mark off, then close the navigator |
+| `q` | Close the navigator |
 
 The navigator has three boxes. Search is at the top and shows how many panes
 match, as `3/7`. Panes is the list. Preview shows the screen of the pane under
 the cursor, in the colors of that pane.
+
+A marked pane or workspace can be moved to a pane, a workspace or a session in
+the tree, in another session on the same machine too. The move uses the verbs
+of `tuios move-window`, `tuios set-workspace-name` and `tuios set-workspace-order`, so the keys and the CLI
+do the same. Before you press `p`, Preview says where it lands. A pane lands
+beside the pane it is moved to, or on the workspace it is moved to, or on the
+workspace a session shows. A workspace moved to a session always lands as a new
+workspace in the first free slot of that session, with its name and all its
+panes together, and the preview says `new workspace` and the room left, as
+`3/9 ws`. A session with all its workspaces in use (nine by default) refuses it. A workspace
+moved to a workspace of another session merges into it, and the preview says
+`merges`. In the same session it is a reorder. A pane that runs on another
+machine, or that shows a TML surface, cannot leave its session, and a
+workspace that holds one does not move at all. A workspace that a move empties closes up in the daemon and its name goes with it, and `u` gives the workspace its place and name back. Flat, cards and search list
+panes only, so they move panes only.
 
 The list has three layouts. Tree shows the sessions, their workspaces and their
 panes. Flat shows one row for each pane, with its session and workspace. Cards
