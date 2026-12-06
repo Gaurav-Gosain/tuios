@@ -40,10 +40,7 @@ func TestCockpitImageViewZooms(t *testing.T) {
 		id := atoiString(fit.img)
 
 		mark := len(host.String())
-		wheelAt(t, term, cx, cy, tuitest.MouseWheelUp, 3)
-		if err := term.WaitFor(func(s tuitest.Screen) bool { return quickLookZoomLabel.MatchString(s.Text()) }, uiTimeout); err != nil {
-			t.Fatalf("ASSERTION: the wheel over the picture did not zoom it: %v\n%s", err, term.Snapshot())
-		}
+		wheelZoom(t, term, cx, cy, 3)
 		var crop quickLookCrop
 		if err := term.WaitFor(func(tuitest.Screen) bool {
 			crop = lastQuickLookCrop(host.String()[mark:])
@@ -129,10 +126,7 @@ func TestCockpitImageViewZooms(t *testing.T) {
 		cx, cy := first.x+first.cols/2, first.y+r0/2
 
 		mark := len(host.String())
-		wheelAt(t, term, cx, cy, tuitest.MouseWheelUp, 3)
-		if err := term.WaitFor(func(s tuitest.Screen) bool { return quickLookZoomLabel.MatchString(s.Text()) }, uiTimeout); err != nil {
-			t.Fatalf("ASSERTION: the wheel over the picture did not zoom it: %v\n%s", err, term.Snapshot())
-		}
+		wheelZoom(t, term, cx, cy, 3)
 		var c1, r1 int
 		if err := term.WaitFor(func(tuitest.Screen) bool {
 			for _, m := range virtualAPC.FindAllStringSubmatch(host.String()[mark:], -1) {
@@ -190,6 +184,20 @@ func TestCockpitImageViewZooms(t *testing.T) {
 			t.Fatalf("ASSERTION: the fit box is %dx%d cells, more than the 297 placeholder cells can name", c, r)
 		}
 	})
+}
+
+func wheelZoom(t *testing.T, term *tuitest.Terminal, col, row, n int) {
+	t.Helper()
+	for range n {
+		was := quickLookZoomLabel.FindString(term.Screen().Text())
+		wheelAt(t, term, col, row, tuitest.MouseWheelUp, 1)
+		if err := term.WaitFor(func(s tuitest.Screen) bool {
+			now := quickLookZoomLabel.FindString(s.Text())
+			return now != "" && now != was
+		}, uiTimeout); err != nil {
+			t.Fatalf("ASSERTION: the wheel over the picture did not zoom it: %v\n%s", err, term.Snapshot())
+		}
+	}
 }
 
 func openThreadImageView(t *testing.T, cfg string) (*tuitest.Terminal, *lockedBuffer) {
