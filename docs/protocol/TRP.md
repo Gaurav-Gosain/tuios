@@ -520,6 +520,10 @@ A file transfer uses one transfer stream.
   queue does not delay keys and screen updates. The Go module paces the lane
   with a delay-based controller in the style of LEDBAT (RFC 6817). On the
   TCP carrier, the bulk lane also yields to the other streams.
+- A busy CPU makes the link look slow. A sender SHOULD NOT lower its
+  measure of the link rate from a round in which it did not send what its
+  pacer allowed. It SHOULD NOT count a queue from a round trip sample that
+  did not change since its last read.
 - Control, events, pane output and input are never paced.
 - Each peer sends Ping on the control stream every 15 seconds. The other peer
   answers with Pong, with the body of the Ping unchanged. Any frame from the
