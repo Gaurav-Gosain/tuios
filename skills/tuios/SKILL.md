@@ -268,6 +268,7 @@ Other tools:
 - `mcp`: tuios as MCP tools
 - `tmux`: the tmux shim, for tools that open tmux panes
 - `herdr`: herdr's command line and socket
+- `rex`: Rex tabs, splits and actions, from a Rex block or a pane that Rex shows
 - `plugins`: plugins and their trust rules
 - `notify`: push notifications to the person's phone
 - `pair`: pair a phone

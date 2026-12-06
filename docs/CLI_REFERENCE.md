@@ -6393,6 +6393,10 @@ The daemon runs the copy. A closed terminal does not stop it, and it goes on
 after a dropped link or a daemon restart. `tuios cp` starts the daemon when
 none runs. Every file is checked with sha256 before it is put in place.
 
+In a Rex block, `tuios cp` and `tuios transfers` report the copy as one
+status record with the id `tuios-cp` (OSC 7501). The record is working with
+the share of bytes done, then done or error. See [REX.md](REX.md).
+
 **Examples:**
 ```bash
 tuios cp ./build.tar build:                        # to the receive folder on build

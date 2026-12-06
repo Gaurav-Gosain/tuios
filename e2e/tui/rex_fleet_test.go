@@ -466,3 +466,133 @@ func TestRexFleetLayoutAndPiP(t *testing.T) {
 		t.Fatalf("ASSERTION: closing the view ended a pane of work")
 	}
 }
+
+func (r *rexBackend) statusRecords(block string) string {
+	out, _ := r.try("block", "call", "-b", block, "program_status")
+	return out
+}
+
+type rexStatusRecord struct {
+	ID       string `json:"id"`
+	State    string `json:"state"`
+	Progress *int   `json:"progress"`
+	Msg      string `json:"msg"`
+}
+
+func (r *rexBackend) copyRecord(block string) (rexStatusRecord, bool) {
+	var got struct {
+		Records []rexStatusRecord `json:"records"`
+	}
+	out := r.statusRecords(block)
+	if i := strings.Index(out, "{"); i < 0 || json.Unmarshal([]byte(out[i:]), &got) != nil {
+		return rexStatusRecord{}, false
+	}
+	for _, rec := range got.Records {
+		if rec.ID == "tuios-cp" {
+			return rec, true
+		}
+	}
+	return rexStatusRecord{}, false
+}
+
+// TestRexFleetCopyShowsProgress: tuios_cp runs tuios cp in a new Rex split,
+// and the copy reports one status record in that block: working with a share
+// of the bytes, then done.
+//
+// How it could pass wrongly, written down first:
+//   - The record could come from something other than tuios cp: the block
+//     runs only tuios cp, and the same copy in a block with REX_BLOCK unset
+//     must leave no record.
+//   - Done could be written before the copy ended: the copied file must have
+//     every byte when the record says done.
+//   - Progress could be a fixed number: at least one working record must
+//     carry a share between 1 and 99, with the copy held to 1 MB a second.
+//
+// NEGATIVE CONTROL: with newTransferStatus returning nil, the block has no
+// tuios-cp record and the test fails at the first working record.
+func TestRexFleetCopyShowsProgress(t *testing.T) {
+	requireReal(t, "it runs tuios cp in the blocks of a real Rex server")
+	if _, err := exec.LookPath("rex"); err != nil {
+		t.Skip("rex is not on PATH")
+	}
+	base := t.TempDir()
+	killDaemon(t, base)
+	if out, err := tuiosCLI(t, base, "start-server"); err != nil {
+		t.Fatalf("start the daemon: %v\n%s", err, out)
+	}
+	src := filepath.Join(base, "big.bin")
+	data := make([]byte, 4<<20)
+	for i := range data {
+		data[i] = byte(i * 7)
+	}
+	if err := os.WriteFile(src, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	plain, viaRex := filepath.Join(base, "plain"), filepath.Join(base, "rex")
+	for _, d := range []string{plain, viaRex} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rex := newRexBackend(t, base, "")
+	rex.run("new", "fleet")
+	copied := func(dir string) string {
+		st, err := os.Stat(filepath.Join(dir, "big.bin"))
+		if err != nil {
+			return ""
+		}
+		return strconv.FormatInt(st.Size(), 10)
+	}
+	want := strconv.Itoa(len(data))
+
+	var split struct {
+		Blocks []string `json:"block_ids"`
+	}
+	rex.jsonOf(&split, "split", "-s", "fleet", "--shell", "none", "--keep-open", "--json", "--", "env", "-u", "REX_BLOCK", tuiosBin, "cp", "--", src, plain+"/")
+	if len(split.Blocks) != 1 {
+		t.Fatalf("rex split made %d blocks, want 1", len(split.Blocks))
+	}
+	waitTextOf(t, "the copy outside Rex's sight", uiTimeout*6, func() string { return copied(plain) }, func(s string) bool { return s == want })
+	waitTextOf(t, "the plain copy's block to say it is done", uiTimeout*3, func() string {
+		out, _ := rex.try("capture", "-b", split.Blocks[0])
+		return out
+	}, func(s string) bool { return strings.Contains(s, "Copied") || strings.Contains(s, "copied") })
+	if rec, ok := rex.copyRecord(split.Blocks[0]); ok {
+		t.Fatalf("ASSERTION: tuios cp with no REX_BLOCK reported a record: %+v", rec)
+	}
+
+	var done struct {
+		Blocks []string `json:"block_ids"`
+	}
+	rex.fleetDo(&done, "fleet", "tuios_cp", "src="+src, "dst="+viaRex+"/", "rate=1M")
+	if len(done.Blocks) != 1 {
+		t.Fatalf("ASSERTION: tuios_cp made %d blocks, want 1", len(done.Blocks))
+	}
+	block := done.Blocks[0]
+	var shares []int
+	waitTextOf(t, "a working record with a share between 1 and 99", uiTimeout*6, func() string {
+		rec, ok := rex.copyRecord(block)
+		if ok && rec.State == "working" && rec.Progress != nil {
+			shares = append(shares, *rec.Progress)
+			if *rec.Progress > 0 && *rec.Progress < 100 {
+				return "mid"
+			}
+		}
+		return rec.State
+	}, func(s string) bool { return s == "mid" })
+	var last rexStatusRecord
+	waitTextOf(t, "a done record", uiTimeout*6, func() string {
+		last, _ = rex.copyRecord(block)
+		return last.State
+	}, func(s string) bool { return s == "done" })
+	if got := copied(viaRex); got != want {
+		t.Fatalf("ASSERTION: the record says done with %s of %s bytes copied", got, want)
+	}
+	records := rex.statusRecords(block)
+	saveText(t, "rex-fleet-cp-records", records)
+	if !strings.Contains(records, "Copied big.bin") {
+		t.Errorf("ASSERTION: the done record does not say what was copied: %s", records)
+	}
+	t.Logf("working shares seen: %v", shares)
+	rex.saveRexFrame("rex-fleet-cp", block)
+}
