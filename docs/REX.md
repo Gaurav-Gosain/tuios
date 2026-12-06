@@ -31,6 +31,7 @@ The first time it rewrites `init.lua`, the file as it was is kept as
 `tuios.lua` that tuios wrote is replaced.
 
 ```sh
+tuios integration install rex --backend   # also turn on backend mode and set the Startup command
 tuios integration status rex      # the files, whether Rex loaded them, what tuios_check says
 tuios integration uninstall rex   # removes the marked line and tuios.lua, then reloads
 ```
@@ -84,7 +85,7 @@ These are written in `tuios.lua`:
 | `tuios_paste_buffer` | tuios: Paste a Buffer | Lists the tuios paste buffers, and pastes the one you pick into the focused block. See "Paste buffers" |
 | `tuios_theme` | tuios: Use a tuios Theme in Rex | Imports a tuios theme into Rex, and gives its colours to each block that shows a tuios pane. See "Theme" |
 | `tuios_key` | tuios: Run a Key Action | Runs one tuios key action for the focused block. The keys of the tuios mode run it. See "The whole prefix map" |
-| `tuios_check` | tuios: Check the Rex Integration | Says which tuios the actions run, its version, the focused pane's session, whether the default agent is found, and whether Rex has the actions this tuios lists |
+| `tuios_check` | tuios: Check the Rex Integration | Says which tuios the actions run, its version, the focused pane's session, whether the default agent is found, and whether Rex has the actions this tuios lists. With `fix=true` in backend mode, it also sets the Startup command of the Rex app |
 
 ### Start an agent
 
@@ -599,15 +600,31 @@ an empty screen, and tuios writes the history into it.
 ### New blocks that Rex opens itself
 
 The keys and actions cover the splits and tabs that you open. Rex opens a
-block of its own too, such as the first block of a new window. To make
-each of these a tuios pane, set the startup command in Rex for Mac:
+block of its own too, such as the first block of a new window. The Startup
+command of Rex for Mac makes each of these a tuios pane.
+
+`tuios integration install rex --backend` sets it for you:
+
+1. It writes `backend = true` into the marked `setup{}` line of
+   `init.lua`. A `require` line of your own is left alone, and the
+   command tells you to add `backend = true` yourself.
+2. It runs `tuios_check fix=true` in the Rex app. The check sets Startup
+   command to the full path of tuios, such as
+   `/opt/homebrew/bin/tuios pane-view --new`. A backend session other than
+   `rex` adds `-s NAME`.
+
+The Rex app must be open for step 2. When it is not open, the command
+prints the Startup command to set. Run `tuios_check fix=true` from the Rex
+palette later, or set it by hand:
 
 1. Open Settings, then Terminal, then Shell.
-2. Set Startup command to `tuios pane-view --new`.
+2. Set Startup command to the command that `tuios_check` gives in
+   `startup_command`.
 3. Open a new Rex window. `tuios list-windows -s rex` shows a new pane.
 
-When the shell that Rex starts does not find `tuios`, give the full path,
-such as `/opt/homebrew/bin/tuios pane-view --new`.
+`tuios_check` always gives `startup_command` in backend mode.
+`startup_set` says whether the check set it, and `startup_note` says why
+not.
 
 ### Test it on a Mac
 
@@ -633,8 +650,9 @@ such as `/opt/homebrew/bin/tuios pane-view --new`.
     gone from `tuios list-windows -s rex`.
 11. Press `cmd+d`, then press `cmd+w` in the new split. Within two
     seconds, the pane is gone from `tuios list-windows -s rex`.
-12. Set the startup command to `tuios pane-view --new` (see "New blocks
-    that Rex opens itself"), then open a new Rex window. Rex starts this
+12. Run `tuios integration install rex --backend` with the Rex app open.
+    It prints the Startup command it set. Settings, Terminal, Shell shows
+    the same command. Open a new Rex window. Rex starts this
     block through `/usr/bin/login`. Run `tuios_detach_block` in it. The
     block closes, and the pane is still in `tuios list-windows -s rex`.
 13. Open one more Rex window, and close it. Within two seconds, its pane is

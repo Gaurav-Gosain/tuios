@@ -70,9 +70,13 @@ func TestIntegrationInstallRex(t *testing.T) {
 			"'config check') " + check + " ;;\n" +
 			"'config reload') exit 0 ;;\n" +
 			"esac\n" +
+			"case \"$1 $2 $3\" in\n" +
+			"'api call client.list') [ -n \"$FAKE_REX_APP\" ] && echo '{\"clients\":[{\"client_id\":\"client:cli1\",\"info\":{\"kind\":\"cli\"}},{\"client_id\":\"'$FAKE_REX_APP'\",\"info\":{\"kind\":\"mac\"}}]}'; exit 0 ;;\n" +
+			"esac\n" +
 			"case \"$1\" in\n" +
 			"actions) grep -q 'require(\"tuios\")' \"$REX_CONFIG\" && echo 'tuios_check  tuios: Check the Rex Integration'; exit 0 ;;\n" +
-			"do) echo '{\"tuios\":\"/opt/test/tuios\",\"version\":\"tuios version test\",\"lua_version\":3,\"agent\":\"claude\",\"agent_installed\":" + found + "}'; exit 0 ;;\n" +
+			"do) case \"$*\" in *fix=true*) [ -n \"$FAKE_REX_APP\" ] && set=true || set=false; echo '{\"tuios\":\"/opt/test/tuios\",\"version\":\"tuios version test\",\"lua_version\":3,\"startup_command\":\"/opt/test/tuios pane-view --new\",\"startup_set\":'$set',\"startup_note\":\"No Rex app asked\"}'; exit 0 ;; esac\n" +
+			"  echo '{\"tuios\":\"/opt/test/tuios\",\"version\":\"tuios version test\",\"lua_version\":3,\"agent\":\"claude\",\"agent_installed\":" + found + "}'; exit 0 ;;\n" +
 			"esac\nexit 0\n"
 		if err := os.WriteFile(filepath.Join(bin, "rex"), []byte(script), 0o755); err != nil { //nolint:gosec // the fake rex runs
 			t.Fatal(err)
@@ -113,6 +117,47 @@ func TestIntegrationInstallRex(t *testing.T) {
 			t.Errorf("ASSERTION: install does not report what tuios_check found:\n%s", out)
 		}
 		saveText(t, "init-after", read(r.cfg))
+	})
+
+	t.Run("backend", func(t *testing.T) {
+		r := newRig(t, false, true)
+		r.env = append(r.env, "FAKE_REX_APP=client:app1")
+		out, err := run(t, r, "install", "rex", "--backend")
+		if err != nil {
+			t.Fatalf("ASSERTION: install rex --backend failed: %v\n%s", err, out)
+		}
+		if got := read(r.cfg); got != "require(\"tuios\").setup{ backend = true } -- added by tuios integration\n" {
+			t.Errorf("ASSERTION: init.lua is %q, want the marked line with backend mode", got)
+		}
+		if got := read(r.log); got != "config check\nconfig reload\napi call client.list\ndo -C client:app1 tuios_check fix=true\n" {
+			t.Errorf("ASSERTION: rex was called as %q, want check, reload, the client list, then tuios_check fix=true for the app", got)
+		}
+		if !strings.Contains(out, "Rex starts each new block with /opt/test/tuios pane-view --new") {
+			t.Errorf("ASSERTION: install --backend does not say the Startup command is set:\n%s", out)
+		}
+	})
+
+	t.Run("backend on a marked line, with no app", func(t *testing.T) {
+		r := newRig(t, false, true)
+		if out, err := run(t, r, "install", "rex"); err != nil {
+			t.Fatalf("install rex: %v\n%s", err, out)
+		}
+		if err := os.WriteFile(r.log, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		out, err := run(t, r, "install", "rex", "--backend")
+		if err != nil {
+			t.Fatalf("ASSERTION: install rex --backend failed: %v\n%s", err, out)
+		}
+		if got := read(r.cfg); got != "require(\"tuios\").setup{ backend = true } -- added by tuios integration\n" {
+			t.Errorf("ASSERTION: the marked line did not get backend mode: %q", got)
+		}
+		if got := read(r.log); got != "config check\nconfig reload\napi call client.list\ndo tuios_check fix=true\n" {
+			t.Errorf("ASSERTION: with no app, rex was called as %q", got)
+		}
+		if !strings.Contains(out, "Startup command: No Rex app asked") || !strings.Contains(out, "Turned on backend mode") {
+			t.Errorf("ASSERTION: install --backend with no app does not say what to do:\n%s", out)
+		}
 	})
 
 	t.Run("status names the records Rex gets", func(t *testing.T) {

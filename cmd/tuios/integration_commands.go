@@ -98,7 +98,7 @@ docs/OMARCHY.md.`,
 }
 
 func newIntegrationInstallCommand() *cobra.Command {
-	var all, mcp, mcpWrite, statusLine, noSkill, force bool
+	var all, mcp, mcpWrite, statusLine, noSkill, force, backend bool
 	var command, then string
 	cmd := &cobra.Command{
 		Use:   "install [harness...]",
@@ -140,7 +140,7 @@ stays as it was. Uninstall puts your command back.`,
 			args, withRex := takeRex(args)
 			args, withOmarchy := takeOmarchy(args)
 			if withRex {
-				if err := runRexInstall(force); err != nil {
+				if err := runRexInstall(force, backend); err != nil {
 					return err
 				}
 			}
@@ -234,6 +234,7 @@ stays as it was. Uninstall puts your command back.`,
 	cmd.Flags().BoolVar(&all, "all", false, "Install for every supported harness whose configuration directory exists")
 	cmd.Flags().StringVar(&command, "command", "tuios", "Program the hooks run, when tuios is not on the harness's PATH")
 	cmd.Flags().BoolVar(&noSkill, "no-skill", false, "Do not write the tuios skill for the harness")
+	cmd.Flags().BoolVar(&backend, "backend", false, "For rex: turn on backend mode, and set Rex's Startup command so each new block is a tuios pane")
 	cmd.Flags().BoolVar(&force, "force", false, "For rex: replace a tuios.lua with changes of your own (it is kept as tuios.lua"+integration.BackupSuffix+"). For omarchy: replace a tuios.agents plugin that tuios did not write")
 	cmd.Flags().BoolVar(&mcp, "mcp", false, "Also register tuios mcp, without the tools that type into panes, as an MCP server named tuios")
 	cmd.Flags().BoolVar(&mcpWrite, "mcp-write", false, "Register tuios mcp with --write, which adds the tools that type into panes. Implies --mcp")
