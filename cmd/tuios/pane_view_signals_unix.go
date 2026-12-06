@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"strconv"
@@ -54,11 +55,24 @@ func rexCall(e rexEnv, method, args string) ([]byte, bool) {
 	if rex == "" {
 		return nil, false
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, rex, "--autostart=false", "api", "call", method, args)
-	out, err := cmd.Output()
-	return out, err == nil
+	for range 3 {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		cmd := exec.CommandContext(ctx, rex, "--autostart=false", "api", "call", method, args)
+		out, err := cmd.Output()
+		timedOut := ctx.Err() != nil
+		cancel()
+		if err == nil {
+			return out, true
+		}
+		var exit *exec.ExitError
+		if timedOut || !errors.As(err, &exit) {
+			return nil, false
+		}
+		if ws, ok := exit.Sys().(syscall.WaitStatus); !ok || !ws.Signaled() {
+			return nil, false
+		}
+	}
+	return nil, false
 }
 
 func rexBlockStatus(e rexEnv) string {

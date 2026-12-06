@@ -159,6 +159,7 @@ Run on 2026-12-05 on Linux, against a real Rex server:
 | --- | --- | --- | --- |
 | pane-view does not start `pane-view --rex-watch` (the behaviour before this change) | `TestRexBackendCloseAndDetach` | `the pane of the closed block ended while Rex holds the block` | **caught** |
 | `tuios.lua` from before this change (`tuios_detach_block` looks for a process named tuios) | `TestRexBackendCloseAndDetach` | `tuios_detach_block in a block that runs the wrapper: exit status 1` | **caught** |
+| pane-view does not run `rex api call` again after a signal ends it (the behaviour before 2026-12-06): the signal that Rex sends to the block also ends the call, and pane-view leaves the pane running | `TestRexBackendCloseAndDetach`, 10 runs | `the pane of the closed block ended while Rex holds the block`, in 5 of 10 runs | **caught** |
 
 The transcript is `rex-close-detach.txt` under `TUIOS_E2E_FRAMES`. Repeat
 from `e2e/tui` with `rex` on the PATH:
