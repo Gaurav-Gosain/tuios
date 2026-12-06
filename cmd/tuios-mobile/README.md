@@ -10,7 +10,8 @@ It shows what your agents need from you and lets you answer:
   what failed.
 - **Agents** and their thread, **sessions** and their panes, **machines**
   and **settings**.
-- **Panes**: one pane at a time on a compact screen. On a large screen the
+- **Panes**: one pane at a time on a compact screen, sized to fit the
+  screen while no TUI client shows its session (see below). On a large screen the
   session's layout tree is drawn as tiles, the panes that wait first, with
   chips for the panes that do not fit. A key bar shows only when no
   hardware keyboard is there. Gestures run action ids
@@ -25,6 +26,26 @@ The app links the client side of tuios only. It reaches the daemon with
 tuios:// (TRP) when the computer runs `tuios server --listen`, and
 otherwise over SSH with `tuios stdio-proxy`, through the desktop link
 layer (`internal/federation` by way of `internal/dial`).
+
+## Pane size
+
+On a compact screen the phone asks for the grid that fits it at the text
+size in use: about 45 columns on a phone. It holds a `yield` lease on the
+pane (docs/protocol.md, The size lease), renewed every 10 seconds:
+
+- While no TUI client shows the session, the daemon sizes the pane to the
+  phone.
+- While a TUI client shows the session, the pane keeps that client's size
+  and the phone draws it smaller, then pans it sideways (FORMFACTORS.md:
+  the pane is not made narrower for a phone that shares it).
+- Under `window_size latest`, the phone counts as a client: input from the
+  phone makes it the latest client, and input at the TUI client takes the
+  size back. This is the daemon's rule for every viewer.
+- On medium and larger screens the phone asks for no size.
+
+When the phone leaves the pane, the lease ends and the pane goes back to
+the size its clients asked for. Over a host link that is 15 seconds after
+the stream closes.
 
 ## Pair
 
@@ -71,6 +92,11 @@ An Android emulator reaches the computer's 127.0.0.1 at 10.0.2.2.
 - `qa/first10.sh` runs the first ten minutes of a new user on an emulator
   against a scratch daemon, and checks each answer at the agent's hook.
   `qa/mutants/allow-sends-deny.patch` is a bug it must catch.
+- `qa/fit.sh` checks that a pane fits the phone when the phone holds it
+  alone, keeps a TUI client's size while one shows the session, and keeps
+  its size on an open foldable and a tablet.
+  `qa/mutants/fit-without-yield.patch` is a bug it must catch. The QA
+  scripts share `qa/lib.sh`.
 - `framegen` draws every screen at phone, fold and tablet sizes, in dark
   and light, without a device.
 - `TestAppTransportOverSSH` and `TestAppModelAnswersAnApprovalOverSSH` in

@@ -87,6 +87,12 @@ type Pane interface {
 	Send(b []byte)
 	// Err is why the pane stopped, or empty.
 	Err() string
+	// Fit asks the computer to show the pane at cols by rows, the grid
+	// that fits the phone's screen. The computer does this only while no
+	// TUI client shows the pane's session: with one, the pane keeps that
+	// client's size and the phone pans it sideways. Zero gives the size
+	// back.
+	Fit(cols, rows int)
 	Close()
 }
 

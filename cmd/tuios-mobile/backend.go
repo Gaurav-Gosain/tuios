@@ -616,9 +616,42 @@ type livePane struct {
 	changed func()
 	cancel  context.CancelFunc
 
-	mu  sync.Mutex
-	ps  *dc.PaneStream
-	err string
+	mu        sync.Mutex
+	ps        *dc.PaneStream
+	err       string
+	fit, sent [2]int
+	fitTimer  *time.Timer
+}
+
+const fitSettle = 250 * time.Millisecond
+
+const leaseRenew = 10 * time.Second
+
+func (p *livePane) Fit(cols, rows int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.fit == [2]int{cols, rows} {
+		return
+	}
+	p.fit = [2]int{cols, rows}
+	if p.fitTimer != nil {
+		p.fitTimer.Stop()
+	}
+	p.fitTimer = time.AfterFunc(fitSettle, func() { p.sendFit(false) })
+}
+
+func (p *livePane) sendFit(renew bool) {
+	p.mu.Lock()
+	ps, fit := p.ps, p.fit
+	if ps == nil || (!renew && fit == p.sent) || (renew && fit == [2]int{}) {
+		p.mu.Unlock()
+		return
+	}
+	p.sent = fit
+	p.mu.Unlock()
+	if err := ps.Lease(fit[0], fit[1]); err != nil {
+		log.Printf("pane lease: %v", err)
+	}
 }
 
 func (p *livePane) Term() *termview.Term { return p.term }
@@ -645,6 +678,9 @@ func (p *livePane) Close() {
 	p.mu.Lock()
 	ps := p.ps
 	p.ps = nil
+	if p.fitTimer != nil {
+		p.fitTimer.Stop()
+	}
 	p.mu.Unlock()
 	if ps != nil {
 		_ = ps.Close()
@@ -679,13 +715,35 @@ func (p *livePane) run(ctx context.Context, r *dc.Remote, session, window string
 }
 
 func (p *livePane) stream(ctx context.Context, r *dc.Remote, session, window string) (closed bool, err error) {
-	ps, reply, err := r.OpenPane(ctx, map[string]any{"session": session, "window": window})
+	params := map[string]any{"session": session, "window": window, "yield": true}
+	p.mu.Lock()
+	fit := p.fit
+	p.mu.Unlock()
+	if fit[0] > 0 && fit[1] > 0 {
+		params["lease_cols"], params["lease_rows"] = fit[0], fit[1]
+	}
+	ps, reply, err := r.OpenPane(ctx, params)
 	if err != nil {
 		return false, err
 	}
 	p.mu.Lock()
-	p.ps, p.err = ps, ""
+	p.ps, p.err, p.sent = ps, "", fit
 	p.mu.Unlock()
+	p.sendFit(false)
+	done := make(chan struct{})
+	defer close(done)
+	go func() {
+		renew := time.NewTicker(leaseRenew)
+		defer renew.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-renew.C:
+				p.sendFit(true)
+			}
+		}
+	}()
 	defer func() {
 		p.mu.Lock()
 		if p.ps == ps {

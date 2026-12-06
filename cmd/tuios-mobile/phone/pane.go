@@ -189,21 +189,22 @@ func (a *App) floatingCard(c *ui.Context, s *Style, r Row, narrow bool) {
 }
 
 type paneState struct {
-	flush      bool
-	keyText    string
-	hwKeys     bool
-	panX       float32
-	dragX      float32
-	dragY      float32
-	scrollRest float32
-	fingers    map[uint64][2]float32
-	starts     map[uint64][2]float32
-	pinchFrom  float32
-	gestured   bool
-	cellW      float32
-	cellH      float32
-	cols, rows int
-	offX, offY float32
+	flush            bool
+	keyText          string
+	hwKeys           bool
+	panX             float32
+	dragX            float32
+	dragY            float32
+	scrollRest       float32
+	fingers          map[uint64][2]float32
+	starts           map[uint64][2]float32
+	pinchFrom        float32
+	gestured         bool
+	cellW            float32
+	cellH            float32
+	cols, rows       int
+	offX, offY       float32
+	fitCols, fitRows int
 }
 
 func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane) {
@@ -212,7 +213,11 @@ func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane) {
 	ps := ui.Local(box, "pane", func() paneState { return paneState{fingers: map[uint64][2]float32{}, starts: map[uint64][2]float32{}} })
 	ps.flush = a.flush
 	box.TextCaret(ui.Rect{W: 1, H: 16})
-	box.Draw(func(pt *ui.Painter, rect ui.Rect) { a.drawTerm(pt, rect, s, t, ps) })
+	fit := a.lay.Width == appui.Compact
+	box.Draw(func(pt *ui.Painter, rect ui.Rect) {
+		a.drawTerm(pt, rect, s, t, ps)
+		fitPane(p, ps, fit)
+	})
 	box.ObserveInput(func(ev ui.InputEvent) { a.termInput(r, p, ps, ev) })
 	if box.Clicked() || a.focusTerm {
 		a.focusTerm = false
@@ -254,6 +259,8 @@ func (a *App) drawTerm(pt *ui.Painter, rect ui.Rect, s *Style, t *termview.Term,
 	size := float32(13) * a.fontScale
 	pad := float32(10)
 	avail := rect.W - 2*pad
+	ps.fitCols = int(avail / (w10 / 100 * size))
+	ps.fitRows = int((rect.H - 2*pad) / (18.0 / 13.0 * size))
 	if fit := avail / (float32(f.Cols) * w10 / 100); fit < size {
 		size = max(fit, termMinSize*a.fontScale)
 	}
@@ -279,6 +286,18 @@ func (a *App) drawTerm(pt *ui.Painter, rect ui.Rect, s *Style, t *termview.Term,
 			pt.FillGradient(top, ui.LinearGradient{Stops: []ui.GradientStop{{At: 0, Color: bg}, {At: 1, Color: ui.Color{R: bg.R, G: bg.G, B: bg.B, A: 0}}}, Angle: 180}, 0)
 		}
 	})
+}
+
+const minFitCols, minFitRows = 20, 6
+
+func fitPane(p Pane, ps *paneState, fit bool) {
+	if fit && ps.fitCols >= minFitCols && ps.fitRows >= minFitRows {
+		p.Fit(ps.fitCols, ps.fitRows)
+		return
+	}
+	if !fit {
+		p.Fit(0, 0)
+	}
 }
 
 func drawFrame(pt *ui.Painter, x, y float32, f termview.Frame, size, cellW, cellH float32, s *Style) {

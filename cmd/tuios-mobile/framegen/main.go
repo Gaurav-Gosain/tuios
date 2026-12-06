@@ -34,6 +34,7 @@ type fixture struct {
 	machines []phone.Machine
 	fold     phone.Fold
 	keyboard bool
+	shared   bool
 }
 
 func (f *fixture) Snapshot() phone.Snapshot {
@@ -51,13 +52,13 @@ func (f *fixture) Layout(string, string) (*phone.Tree, error) {
 }
 func (f *fixture) SetLayout(string, string, *phone.Tree) error { return nil }
 func (f *fixture) OpenPane(m, s, w string, changed func()) phone.Pane {
-	t := termview.New(56, 20, termview.Palette{}, nil)
+	screen := claudeScreen
 	if w == "w2" {
-		_, _ = t.Write([]byte(shellScreen))
-	} else {
-		_, _ = t.Write([]byte(claudeScreen))
+		screen = shellScreen
 	}
-	return &fakePane{t: t}
+	p := &fakePane{screen: screen, shared: f.shared}
+	p.size(80, 24)
+	return p
 }
 func (f *fixture) Pair(context.Context, string, func(string)) error { return errors.New("no") }
 func (f *fixture) Add(context.Context, string, string) error        { return nil }
@@ -67,12 +68,32 @@ func (f *fixture) PublicKey() string {
 	return "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyForFramesOnlyNotARealKey0000 tuios-mobile"
 }
 
-type fakePane struct{ t *termview.Term }
+type fakePane struct {
+	t      *termview.Term
+	screen string
+	shared bool
+}
+
+func (p *fakePane) size(cols, rows int) {
+	if p.t == nil {
+		p.t = termview.New(cols, rows, termview.Palette{}, nil)
+	} else {
+		p.t.Resize(cols, rows)
+	}
+	_, _ = p.t.Write([]byte(esc + "[H" + esc + "[2J" + p.screen))
+}
 
 func (p *fakePane) Term() *termview.Term { return p.t }
 func (p *fakePane) Send([]byte)          {}
 func (p *fakePane) Err() string          { return "" }
 func (p *fakePane) Close()               {}
+func (p *fakePane) Fit(cols, rows int) {
+	f := p.t.Frame()
+	if p.shared || cols <= 0 || (f.Cols == cols && f.Rows == rows) {
+		return
+	}
+	p.size(cols, rows)
+}
 
 const esc = "\x1b"
 
@@ -81,8 +102,8 @@ var claudeScreen = strings.Join([]string{
 	"  " + esc + "[2m⎿  Read 96 lines" + esc + "[0m",
 	esc + "[32m●" + esc + "[0m " + esc + "[1mUpdate" + esc + "[0m(internal/auth/token.go)",
 	"  " + esc + "[2m⎿  Updated token.go: 6 additions, 1 removal" + esc + "[0m",
-	esc + "[48;2;48;24;32m      42 " + esc + "[31m-    return time.Now().Before(t.ExpiresAt)  " + esc + "[0m",
-	esc + "[48;2;24;40;24m      42 " + esc + "[32m+    return !t.ExpiresWithin(refreshSkew)   " + esc + "[0m",
+	esc + "[48;2;48;24;32m  42 " + esc + "[31m-  return time.Now().Before(t.ExpiresAt)" + esc + "[0m",
+	esc + "[48;2;24;40;24m  42 " + esc + "[32m+  return !t.ExpiresWithin(refreshSkew) " + esc + "[0m",
 	"",
 	"● The check used < and not <=, so a token at",
 	"  exactly 29 s never refreshed. Running the",
@@ -160,6 +181,10 @@ func main() {
 			a.OpenItem(*in.Decision)
 		}},
 		{name: "phone-pane", w: 393, h: 852, prep: pane},
+		{name: "phone-pane-shared", w: 393, h: 852, prep: func(a *phone.App, f *fixture) {
+			f.shared = true
+			pane(a, f)
+		}},
 		{name: "phone-sessions", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.SetTab(phone.TabSessions) }},
 		{name: "phone-machines", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.SetTab(phone.TabMachines) }},
 		{name: "phone-settings", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.SetTab(phone.TabSettings) }},
