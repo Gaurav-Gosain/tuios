@@ -285,6 +285,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="daemon.transfer_keep_seconds"></a>`daemon.transfer_keep_seconds` | int | `1800` | Seconds a finished file transfer stays in the list. 0 uses 1800. The `TUIOS_TRANSFER_KEEP_SECONDS` environment variable sets it too, and wins over the file. |
 | <a id="daemon.window_size"></a>`daemon.window_size` | string | `latest` | The size of a session with more than one client: the client that last had input, the smallest client, or the largest client Values: `smallest`, `largest`, `latest`. |
 | <a id="rex.bridge"></a>`rex.bridge` | bool | `false` | Keep the Rex blocks that show tuios panes in step with the panes: focus, zoom, and labels with the agent state |
+| <a id="rex.list"></a>`rex.list` | bool | `true` | List the sessions and blocks of the Rex servers that tuios can reach |
 | <a id="rex.server"></a>`rex.server` | string | empty | The Rex server for rex.bridge: local, unix:///path, http://host:port or host:port. Empty uses local |
 
 ## debug
@@ -542,6 +543,7 @@ The description of a table names its keys.
 | Key | Type | Default | Description |
 |---|---|---|---|
 | <a id="daemon.agent_binaries"></a>`daemon.agent_binaries` | list | `[]` | More program names to treat as agents, added to the built-in list. |
+| <a id="rex.servers"></a>`rex.servers` | list | `[]` | More Rex servers to list: a tailnet host, host:port, http://host:port or unix:///path. This machine's Rex server and its hosts are listed without it. |
 | <a id="daemon.single_client"></a>`daemon.single_client` | bool | `false` | Keep one client for each session. Each attach detaches the other clients of the session, as tuios attach -d does. |
 | <a id="daemon.ssh_agent"></a>`daemon.ssh_agent` | string | `off` | follow gives each session a link to the ssh agent of the client used last. New panes get SSH_AUTH_SOCK set to the link. Values: `off`, `follow`. |
 | <a id="daemon.display"></a>`daemon.display` | string | `follow` | follow gives the new panes of a daemon with no display the display of the local client. off gives them none. Values: `follow`, `off`. |

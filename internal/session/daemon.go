@@ -140,6 +140,7 @@ type Daemon struct {
 	awake         *awakeKeeper
 	holds         holdTable
 	rex           rexBridgeHolder
+	rexDir        rexDirectory
 
 	queueDedup queueDedup
 
@@ -619,6 +620,10 @@ type DaemonConfig struct {
 	// rex_bridge.go.
 	RexBridge bool
 	RexServer string
+	// RexListOff and RexServers are [rex] list = false and [rex] servers:
+	// the Rex servers whose sessions the daemon lists. See rex_directory.go.
+	RexListOff bool
+	RexServers []string
 	// SSHAgent is [daemon] ssh_agent: "follow" keeps a link per session to
 	// the agent socket of the client that attached or used it last, and
 	// gives new panes SSH_AUTH_SOCK naming it. See ssh_agent_follow.go.
@@ -727,6 +732,7 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 	d.awake = newAwakeKeeper(d.workingAgents, d.events.publish)
 	d.awake.setMode(cfg.KeepAwake)
 	d.rex.on, d.rex.target = cfg.RexBridge, cfg.RexServer
+	d.rexDir.d, d.rexDir.on, d.rexDir.extra = d, !cfg.RexListOff, cfg.RexServers
 	d.SetApprovalPolicy(cfg.Approvals)
 	d.activity = newActivityStore(d.events.publish)
 	d.SetRecapTestPatterns(cfg.RecapTestPatterns)
@@ -1190,6 +1196,7 @@ func (d *Daemon) serve() {
 	d.plugins.start()
 	d.awake.start(d.ctx)
 	d.resumeRexBridge()
+	d.resumeRexDirectory()
 
 	go d.handleSignals()
 	d.startAccepting()
@@ -1330,6 +1337,7 @@ func (d *Daemon) shutdown() error {
 
 		d.awake.stop()
 		d.stopRexBridge()
+		d.stopRexDirectory()
 
 		d.releaseKeeper()
 

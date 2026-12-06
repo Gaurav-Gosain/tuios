@@ -432,7 +432,7 @@ func (c *Control) NewShell(label, cwd string, s Size) (Block, error) {
 }
 
 // FindBlock returns the block from the first session of labels that holds
-// it, and attaches to that session.
+// it, else from any session of the server, and attaches to that session.
 func (c *Control) FindBlock(blockID string, labels ...string) (Block, error) {
 	for _, label := range labels {
 		id, err := c.SessionNamed(label)
@@ -458,7 +458,41 @@ func (c *Control) FindBlock(blockID string, labels ...string) (Block, error) {
 			}
 		}
 	}
-	return Block{}, errfmt.Errorf("no running shell %s in the Rex sessions %v", blockID, labels)
+	if b, ok, err := c.findBlockAnywhere(blockID); err != nil || ok {
+		return b, err
+	}
+	return Block{}, errfmt.Errorf("no running shell %s on this Rex server", blockID)
+}
+
+func (c *Control) findBlockAnywhere(blockID string) (Block, bool, error) {
+	raw, err := c.Call("session.list", nil)
+	if err != nil {
+		return Block{}, false, err
+	}
+	var res struct {
+		Sessions []SessionRef `json:"sessions"`
+	}
+	if err := jsonx.Unmarshal(raw, &res); err != nil {
+		return Block{}, false, err
+	}
+	for _, s := range res.Sessions {
+		if _, err := c.Call("session.attach", sessionRef{s.SessionID}); err != nil {
+			continue
+		}
+		raw, err := c.Call("session.list_blocks", sessionRef{s.SessionID})
+		var blocks struct {
+			Blocks []Block `json:"blocks"`
+		}
+		if err == nil && jsonx.Unmarshal(raw, &blocks) == nil {
+			for _, b := range blocks.Blocks {
+				if b.BlockID == blockID {
+					return Block{SessionID: s.SessionID, BlockID: blockID}, true, nil
+				}
+			}
+		}
+		_, _ = c.Call("session.detach", sessionRef{s.SessionID})
+	}
+	return Block{}, false, nil
 }
 
 // Data is a block's terminal data stream, its Ghostty snapshot left out.
