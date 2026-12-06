@@ -382,14 +382,8 @@ func (h *hostTape) len() int {
 	return h.b.Len()
 }
 
-func (h *hostTape) mark(t failer, term *tuitest.Terminal) int {
-	t.Helper()
+func (h *hostTape) mark(term *tuitest.Terminal) int {
 	read, _ := term.Progress()
-	waitUntil(t, "the host tape holds what the screen shows", uiTimeout, func() (bool, string) {
-		h.mu.Lock()
-		defer h.mu.Unlock()
-		return h.full || int64(h.b.Len()) >= read, fmt.Sprintf("%d of %d bytes on the tape", h.b.Len(), read)
-	})
 	return int(read)
 }
 
@@ -621,7 +615,7 @@ func TestTiledPanesMoveOneWay(t *testing.T) {
 	width := func(r drawnRect) int { return r.W }
 	left := func(r drawnRect) int { return r.X }
 
-	tapeMark := tape.mark(t, term)
+	tapeMark := tape.mark(term)
 	opened := step("open", func() { newWindow(t, term) })
 	half := opened[len(opened)-1].panes[first]
 	widths := firstPane(opened, width)
@@ -850,7 +844,7 @@ func runSlide(t *testing.T, term *tuitest.Terminal, tape *hostTape, key rune, ne
 
 func runSlideBy(t *testing.T, term *tuitest.Terminal, tape *hostTape, switchFn func(), newMark rune, during func()) slideResult {
 	t.Helper()
-	mark := tape.mark(t, term)
+	mark := tape.mark(term)
 	switchFn()
 	probe := slideRows / 2
 	oldMark := slideOldMark
@@ -991,7 +985,7 @@ func switchOnce(t *testing.T, extra string) switchResult {
 	inkA := term.Screen().Cell(mid.X, mid.Y).Fg
 	r := switchResult{pane: pane}
 	inkB := tuitest.Color{Kind: tuitest.ColorRGB, R: 40, G: 80, B: 230}
-	from := tape.mark(t, term)
+	from := tape.mark(term)
 	if err := term.SendKeys(tuitest.Alt('2')); err != nil {
 		t.Fatalf("press alt+2: %v", err)
 	}
@@ -1234,7 +1228,7 @@ func zoomFrames(t *testing.T, extra string) (zoomMid, slideMid int) {
 		return b.String()
 	}
 	split := body(term.Screen())
-	from := tape.mark(t, term)
+	from := tape.mark(term)
 	if err := term.SendKeys(tuitest.Ctrl('b'), "z"); err != nil {
 		t.Fatalf("zoom: %v", err)
 	}

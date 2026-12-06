@@ -21907,3 +21907,26 @@ same cores.
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestKittyFilesFromAPaneOnAHost$' .
 ```
+
+## tuitest writes the output mirror before the screen
+
+tuitest used to wake a screen wait before it wrote the chunk to the output
+mirror. TestKittyFilesFromAPaneOnAHost and the host tape in motion_test.go
+waited for the mirror to catch up after each screen wait. tuitest now writes
+the mirror first, so both waits are gone.
+
+Run on 2026-12-06 on Linux (amd64), real backend.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A slow host | kittyHost.Write sleeps 30 ms per chunk; tuitest v0.3.3, no wait for the mirror | 2 of 2 runs: "t=s: the host never received the file's 8192 bytes as a direct upload" | **caught** |
+
+With the tuitest fix and the same slow host, 2 of 2 runs pass. Without the
+slow host, TestKittyFilesFromAPaneOnAHost, TestScrollingGuestPresentsWholeFrames,
+TestHeldPaneIsNotTheOverlayAboveIt, TestTiledPanesMoveOneWay,
+TestWorkspaceSwitchSlides and TestMotionZoomOffKeepsWorkspaceSlide pass 20 of
+20 runs each.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=20 -v -run '^TestKittyFilesFromAPaneOnAHost$' .
+```

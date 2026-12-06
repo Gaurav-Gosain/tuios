@@ -23,7 +23,6 @@ type kittyHost struct {
 	probe       chan struct{}
 	headersOnly bool
 	apc         apcState
-	seen        int64
 }
 
 func newKittyHost() *kittyHost {
@@ -32,7 +31,6 @@ func newKittyHost() *kittyHost {
 
 func (h *kittyHost) Write(p []byte) (int, error) {
 	h.mu.Lock()
-	h.seen += int64(len(p))
 	if h.headersOnly {
 		h.apc = kittyHeaders(&h.buf, p, h.apc)
 	} else {
@@ -107,18 +105,6 @@ func (h *kittyHost) bytes() []byte {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return append([]byte(nil), h.buf.Bytes()...)
-}
-
-func (h *kittyHost) after(t *testing.T, term *tuitest.Terminal) []byte {
-	t.Helper()
-	waitUntil(t, "the host to hold every byte the client wrote", uiTimeout, func() (bool, string) {
-		read, _ := term.Progress()
-		h.mu.Lock()
-		seen := h.seen
-		h.mu.Unlock()
-		return seen >= read, fmt.Sprintf("the host has %d of %d bytes", seen, read)
-	})
-	return h.bytes()
 }
 
 const (
