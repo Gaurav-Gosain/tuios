@@ -554,13 +554,23 @@ The daemon reads the change at once. A daemon restart keeps the setting.
 | | You switch the workspace. Rex shows the tab of the pane that gets the focus. |
 | You swap two blocks. | The two panes swap. |
 | | You swap two panes. The two blocks swap. |
+| You float a block. | The pane floats at the same place. |
+| You minimize the floating layer of a block, or show it again. | The pane is minimized, or comes back. |
+| You move a floating block back into the tab. | The pane goes back into the tiling. |
+| | You float a pane. Its block moves to a floating layer at the same place. |
+| | You minimize a pane. Its block moves to a minimized floating layer. |
+| | You restore the pane, or put a floating pane back into the tiling. The block goes back beside the block it was beside. |
 
 The bridge changes only the blocks that run `tuios pane-view`. It never
-opens or closes a pane or a block. It moves two of them only to copy a swap
-from the other side.
+opens or closes a pane or a block. It moves a block only to copy a swap, a
+float or a minimize from the other side.
 
 A tab follows a workspace only when each of its tuios blocks shows a pane
-of the same tuios session and workspace. A tab with a plain Rex shell and
+of the same tuios session and workspace.
+
+Rex minimizes only floating layers. So a minimized pane is a block in a
+minimized floating layer. The bridge does not minimize the last block that a
+tab shows, because Rex refuses that. A tab with a plain Rex shell and
 no tuios block keeps its label. The swap follows only when two blocks of
 one session change places, and each block shows a different pane of one
 tuios session.
@@ -585,7 +595,9 @@ both directions, also after `rex server stop` and start and after a live
 daemon upgrade. A plain Rex shell keeps its label.
 `e2e/tui/rex_bridge_tabs_test.go` checks the tab names, the workspace
 switch and the swap in both directions. It also checks that a swap does not
-swap back. What the Mac app draws
+swap back. `e2e/tui/rex_bridge_layers_test.go` checks the float, the
+minimize and the return to the tiling in both directions, and that a block
+goes back to its old place. What the Mac app draws
 for the labels was not checked there, since that server has no app.
 
 ## Agents that wait
