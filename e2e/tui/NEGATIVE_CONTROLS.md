@@ -21884,3 +21884,27 @@ With the fix, 60 of 60 runs pass under the same load, and each closed window end
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestPaneViewExit$' .
 ```
+
+## TestReviewFrameAndStatusLine: a file written before the turn start snapshot
+
+The fixture writes README right after the second attempt's agent turns
+working. The daemon takes the turn start snapshot in the background after
+that. When the snapshot ran after the write, README was in the turn start's
+tree with a new mtime, so the review marked its hunk "turn 1 ?". The rule
+above the footer then showed the unsure hint, and the test found one joined
+rule where it wants two. The fixture now waits for the daemon log line of
+that work tree's turn start before it writes.
+
+Run on 2026-12-06 on Linux (amd64), real backend, over main at b994daace.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A slow turn start snapshot | a `git` stand-in first on PATH that waits 1 s before `ls-files` on a temporary index, so the snapshot ends after the write; fixture as on main | 3 of 3 runs: "the header's and the footer's rules to meet the frame", the hunk says "turn 1 ?" and the rule shows "Not in the agent edits" | **caught** |
+
+With the fix, 3 of 3 runs pass with the slow snapshot, and 20 of 20 runs
+pass with `taskset -c 0-1`, GOMAXPROCS=2 and a CPU burner of three loops on
+the same two cores.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestReviewFrameAndStatusLine$' .
+```
