@@ -111,6 +111,22 @@ The first focus check once passed with the focus mirror removed, because
 tuios already had the focus on the target pane. The test now moves each
 side away from the pane that has the focus.
 
+## Rex bridge tabs
+
+`TestRexBridgeTabs` (`rex_bridge_tabs_test.go`) syncs two tuios workspaces
+to two Rex tabs in a real Rex server. It checks the tab names in both
+directions, the workspace switch, and the swap in both directions with a
+check that the swap does not swap back.
+
+Run on 2026-12-05 on Linux, against a real Rex server:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `followRexSwap` does not call `swap-window` | `TestRexBridgeTabs` | `tuios panes one and two swapped after a Rex swap` | caught |
+| `followSwap` does not mark its own Rex swap, so the echo swaps tuios back | `TestRexBridgeTabs` | `the tuios swap does not bounce back` | caught |
+| `tabRenamed` ignores a Rex tab rename | `TestRexBridgeTabs` | `tuios workspace 1 named after a Rex tab rename` | caught |
+| A separate workspace-switch mirror that shows the tab is removed | `TestRexBridgeTabs` | none: the focus mirror shows the tab of the focused pane | survived, so the separate mirror was removed |
+
 ## Rex backend blocks keep their panes
 
 With `setup{ backend = true }`, a Rex split is a tuios pane that Rex shows

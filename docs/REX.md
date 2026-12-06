@@ -549,9 +549,24 @@ The daemon reads the change at once. A daemon restart keeps the setting.
 | | You zoom a pane, or end its zoom. The block does the same. |
 | The block label shows the pane name. | You rename the pane. |
 | The label adds "needs you", "error" or "done". | The agent in the pane waits for you, stops on an error, or finishes a turn that you did not see. |
+| The tab label shows the workspace name. | You rename the workspace. |
+| You rename the tab. | The workspace gets the new name. |
+| | You switch the workspace. Rex shows the tab of the pane that gets the focus. |
+| You swap two blocks. | The two panes swap. |
+| | You swap two panes. The two blocks swap. |
 
 The bridge changes only the blocks that run `tuios pane-view`. It never
-opens, closes or moves a pane or a block. When you turn the bridge off,
+opens or closes a pane or a block. It moves two of them only to copy a swap
+from the other side.
+
+A tab follows a workspace only when each of its tuios blocks shows a pane
+of the same tuios session and workspace. A tab with a plain Rex shell and
+no tuios block keeps its label. The swap follows only when two blocks of
+one session change places, and each block shows a different pane of one
+tuios session.
+
+The bridge does not copy the tuios session name to the Rex session. One Rex
+session can show panes of more than one tuios session. When you turn the bridge off,
 each block gets back the label it had before.
 
 When the Rex server stops, the bridge tries again, first after 1 second and
@@ -563,7 +578,10 @@ Checked in a real Rex server (`e2e/tui/rex_bridge_test.go`): with the
 bridge off, a focus move on one side and an agent question change nothing
 on the other side. With it on, the labels, the focus and the zoom follow in
 both directions, also after `rex server stop` and start and after a live
-daemon upgrade. A plain Rex shell keeps its label. What the Mac app draws
+daemon upgrade. A plain Rex shell keeps its label.
+`e2e/tui/rex_bridge_tabs_test.go` checks the tab names, the workspace
+switch and the swap in both directions. It also checks that a swap does not
+swap back. What the Mac app draws
 for the labels was not checked there, since that server has no app.
 
 ## Agents that wait
