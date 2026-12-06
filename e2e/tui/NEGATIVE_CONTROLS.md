@@ -22015,3 +22015,26 @@ With the fix, 20 of 20 runs pass.
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestReviewAsksTheAgentsOwnEdits$' .
 ```
+## The fleet actions in Rex: a host's session, a fan, a layout and a corner view
+
+`TestRexFleetOpensAHostSession`, `TestRexFleetFansIntoATab` and
+`TestRexFleetLayoutAndPiP` (`rex_fleet_test.go`) run the actions of
+`integrations/rex/tuios.lua` in a scratch Rex server. The host test uses a
+second scratch daemon behind a stand-in ssh. tuios.lua is read from the
+source tree, so each change below is an edit of tuios.lua with the same
+binary.
+
+Run on 2026-12-06 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `host_open` gives every block the first pane id | `TestRexFleetOpensAHostSession` | `the blocks show [HOST-PANE-42 HOST-PANE-42], want each host pane once` | caught |
+| `host_open` does not check the link status | `TestRexFleetOpensAHostSession` | `a host that is down is not named in the refusal` | caught |
+| `fan` labels every block with the first branch | `TestRexFleetFansIntoATab` | `has the label "fan/add-retry" ... and shows "fan-add-retry-2"` | caught |
+| `pip` leaves the old view open | `TestRexFleetLayoutAndPiP` | `one view in Rex after the second` | caught |
+| `backend_block` leaves out `--name` | `TestRexFleetLayoutAndPiP` | `the layout's panes in the session fleet` | caught |
+
+The frames are `rex-fleet-host-tab`, `rex-fleet-fan-tab`,
+`rex-fleet-layout-tab` and `rex-fleet-pip` under `TUIOS_E2E_FRAMES`. Repeat
+from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRexFleet' -v .`.

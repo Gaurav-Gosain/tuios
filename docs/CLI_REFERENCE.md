@@ -4452,6 +4452,7 @@ Exit status:
 - `--new`: Open a new pane and show it. The pane belongs to this terminal
 - `--own`: The pane belongs to this terminal. It ends when you close the terminal on purpose
 - `--cwd <folder>`: With `--new`, the folder the new pane starts in (default: this folder). A `file://` URL of this machine works too, as a shell reports its folder with OSC 7
+- `--name <name>`: With `--new`, the name of the new pane
 - `--history <rows>`: The most rows of the pane's history to write first (default: 10000)
 
 **Examples:**
@@ -7969,7 +7970,7 @@ Manage saved layout templates.
 - `tuios layout load <name>`: Load a layout template into the workspace a session shows
 - `tuios layout delete <name>`: Delete a saved layout template
 - `tuios layout dir`: Print the layout templates directory path
-- `tuios layout export <name>`: Print a layout template as a tape script
+- `tuios layout export <name>`: Print a layout template as a tape script (`--json` for the template)
 
 #### `tuios layout list`
 
@@ -8048,11 +8049,12 @@ each window was saved with. Run it with `tuios tape play` or, against a
 running session, `tuios tape exec`.
 
 The template itself is a JSON file in the directory `tuios layout dir` prints;
-copy that file to share the layout as it is stored.
+copy that file to share the layout as it is stored. With `--json`, the command
+prints the template as JSON. The Rex action `tuios_layout_load` reads it.
 
 **Usage:**
 ```bash
-tuios layout export <name>
+tuios layout export <name> [--json]
 ```
 
 **Example:**
