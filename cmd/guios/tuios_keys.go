@@ -428,6 +428,7 @@ var nativeActions = map[string]bool{
 	"prefix_workspace_switcher": true, "paste_image": true, "paste_buffer": true, "choose_buffer": true,
 	"prefix_screenshot": true, "pick_path": true, "edit_scrollback": true, "prefix_rename_window": true, "window_prefix_rename": true, "workspace_prefix_rename": true, "set_note": true, "prefix_review": true, "prefix_inbox": true,
 	"prefix_next_attention": true, "prefix_mail": true,
+	"toggle_multifocus_active": true, "toggle_multifocus_all": true, "clear_multifocus": true, "toggle_pip": true, "all_windows": true,
 	"workspace_prefix_switch_1": true, "workspace_prefix_move_1": true, "new_workspace": true,
 	"prev_workspace": true, "next_workspace": true,
 	"prefix_workspace": true, "prefix_window": true, "prefix_layout": true, "prefix_minimize": true,
@@ -533,8 +534,16 @@ func (a *App) runKeyAction(action string) {
 		a.selectOffset(-1)
 	case "next_session":
 		a.selectOffset(1)
-	case "prefix_session_switcher", "goto_picker", "choose_tree", "prefix_command_palette":
+	case "prefix_session_switcher", "goto_picker", "prefix_command_palette":
 		a.openPalette()
+	case "choose_tree":
+		a.openNavigator("")
+		return
+	case "all_windows":
+		if s != nil {
+			a.openNavigator(s.ID)
+		}
+		return
 	case "new_worktree":
 		a.newWorktreeSession()
 	case "prefix_close_session":
@@ -646,6 +655,14 @@ func (a *App) runKeyAction(action string) {
 	case "reload_config":
 	case "prefix_toggle_spotlight":
 		a.spotlight = !a.spotlight
+	case "toggle_multifocus_active":
+		a.toggleMultifocus()
+	case "toggle_multifocus_all":
+		a.toggleMultifocusAll()
+	case "clear_multifocus":
+		a.clearMultifocus()
+	case "toggle_pip":
+		a.togglePiP()
 	case "prefix_help":
 		if a.help.open {
 			a.help.open = false
