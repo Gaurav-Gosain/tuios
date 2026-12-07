@@ -3356,9 +3356,11 @@ These options are in the [option reference](config-options.md): [`notify.webpush
 
 When `content_free` is `true`, a push carries no name and no text: only the
 item id, open or close, and how many items of the phone's kinds wait. The
-phone shows that count, and you answer in the app. The push service sees the
-same ciphertext, size and time either way. Use it when the phone's lock screen
-should show nothing about your work.
+phone shows that count, and you answer in the app. The push service never
+sees the content, in either mode. But it can tell the mode from the size: a
+content-free push always pads to the smallest size, 256 bytes, and a normal
+push is often larger. Use it when the phone's lock screen should show nothing
+about your work.
 
 When `allow_insecure` is `false`, tuios does not send to a loopback or
 private address. This applies also to a host name that resolves to one. tuios
