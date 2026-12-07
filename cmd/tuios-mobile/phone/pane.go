@@ -103,14 +103,12 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 			if m.Item("Messages").Chosen() {
 				a.Open(Route{Kind: routeThread, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: harness}, false)
 			}
-			if a.snap.Keyboard {
-				label := "Show the key bar"
-				if a.barShown {
-					label = "Hide the key bar"
-				}
-				if m.Item(label).Chosen() {
-					a.barShown = !a.barShown
-				}
+			label := "Show the key bar"
+			if a.keyBarShown() {
+				label = "Hide the key bar"
+			}
+			if m.Item(label).Chosen() {
+				a.runAction(r, actionKeyBar)
 			}
 			if m.Item("Copy the selection").Chosen() {
 				a.copySelection(p)
@@ -140,7 +138,7 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 		}
 		a.floatingCard(c, s, row, false)
 	}
-	if a.lay.KeyBar || a.barShown || a.Set.KeyBar == KeyBarAlways {
+	if a.keyBarShown() {
 		if !(a.snap.Fold.Posture == appui.Tabletop && !a.lay.First.Empty()) {
 			a.keyBar(c, s, p, r)
 		}
@@ -479,7 +477,7 @@ func (a *App) termInput(r Route, p Pane, ps *paneState, ev ui.InputEvent) {
 			p.Send(t.Text(ev.Text))
 		}
 	case ui.InputKeyDown:
-		if ev.Mods&ui.Super != 0 {
+		if ev.Mods&ui.Super != 0 || chordAction(ev) != "" {
 			return
 		}
 		if k, ok := keyEvent(ev); ok {

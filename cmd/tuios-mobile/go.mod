@@ -5,7 +5,7 @@ go 1.27.3
 toolchain go1.27.4
 
 require (
-	github.com/Gaurav-Gosain/mygo v0.11.1-tuios.3.0.20261206071656-bcb54169ad59
+	github.com/Gaurav-Gosain/mygo v0.11.1-tuios.3.0.20261207192317-8e4b89bfb79b
 	github.com/Gaurav-Gosain/tuios v0.0.0
 	golang.org/x/crypto v0.59.0
 	tuios.dev/trp v0.0.0-20261208010249-30967b71bb09

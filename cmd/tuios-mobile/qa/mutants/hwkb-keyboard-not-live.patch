@@ -1,0 +1,10 @@
+--- a/cmd/tuios-mobile/hwinput/android/HwInputPlugin.kt
++++ b/cmd/tuios-mobile/hwinput/android/HwInputPlugin.kt
+@@ -72,6 +72,7 @@
+         f.put("keyboard", keyboard)
+         f.put("pointer", pointer)
+         f.put("multi_window", multi)
++        last = f.toString()
+         return f
+     }
+ }

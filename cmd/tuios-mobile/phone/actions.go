@@ -18,6 +18,12 @@ const (
 	actionInboxAllow   = "inbox_allow"
 	actionInboxDismiss = "inbox_dismiss"
 	actionRefresh      = "refresh"
+	actionAttention    = "prefix_next_attention"
+	actionCopy         = "gui_copy"
+	actionPaste        = "gui_paste"
+	actionFontReset    = "gui_font_reset"
+	actionSettings     = "open_settings"
+	actionKeyBar       = "gui_toggle_keybar"
 )
 
 // Gesture names, as appui names them.
@@ -45,9 +51,28 @@ func (a *App) runAction(r Route, id string) {
 		a.fontScale = min(a.fontScale*1.12, 2.5)
 	case actionFontSmaller:
 		a.fontScale = max(a.fontScale/1.12, 0.5)
-	case actionCopyMode:
+	case actionFontReset:
+		a.fontScale = 1
+	case actionCopyMode, actionCopy:
 		if p := a.panes[r.key()]; p != nil {
 			a.copySelection(p)
+		}
+	case actionPaste:
+		if p := a.panes[r.key()]; p != nil && a.clip != nil {
+			if txt := a.clip(); txt != "" {
+				p.Send(p.Term().Paste(txt))
+			}
+		}
+	case actionSettings:
+		a.SetTab(TabSettings)
+	case actionKeyBar:
+		a.barFlip = !a.barFlip
+	case actionAttention:
+		inbox := BuildInbox(a.snap.Machines, "")
+		if inbox.Decision != nil {
+			a.OpenItem(*inbox.Decision)
+		} else {
+			a.Toast("No agent needs you.")
 		}
 	case actionNextWindow, actionPrevWindow:
 		a.stepWindow(r, id == actionNextWindow)
@@ -83,7 +108,7 @@ func (a *App) stepWindow(r Route, next bool) {
 			i = (i - 1 + len(ws)) % len(ws)
 		}
 		w := ws[i]
-		a.replaceRoute(r, Route{Kind: routePane, Machine: r.Machine, Session: r.Session, Window: w.ID, Title: windowTitle(w), Harness: w.Agent})
+		a.replaceRoute(r, Route{Kind: r.Kind, Machine: r.Machine, Session: r.Session, Window: w.ID, Title: windowTitle(w), Harness: w.Agent})
 	}()
 }
 
@@ -112,7 +137,7 @@ func (a *App) stepSession(r Route, next bool) {
 		if err != nil || len(ws) == 0 {
 			return
 		}
-		a.replaceRoute(r, Route{Kind: routePane, Machine: r.Machine, Session: sess, Window: ws[0].ID, Title: windowTitle(ws[0]), Harness: ws[0].Agent})
+		a.replaceRoute(r, Route{Kind: r.Kind, Machine: r.Machine, Session: sess, Window: ws[0].ID, Title: windowTitle(ws[0]), Harness: ws[0].Agent})
 	}()
 }
 

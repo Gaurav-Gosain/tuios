@@ -1,0 +1,9 @@
+--- a/cmd/tuios-mobile/phone/chords.go
++++ b/cmd/tuios-mobile/phone/chords.go
+@@ -85,5 +85,5 @@
+ 
+ func (a *App) keyBarShown() bool {
+ 	on := a.lay.KeyBar || a.Set.KeyBar == KeyBarAlways
+-	return on != a.barFlip
++	return on
+ }

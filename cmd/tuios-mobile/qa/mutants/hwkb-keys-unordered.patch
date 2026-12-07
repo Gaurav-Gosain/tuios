@@ -1,0 +1,16 @@
+--- a/cmd/tuios-mobile/backend.go
++++ b/cmd/tuios-mobile/backend.go
+@@ -670,11 +670,8 @@
+ 	if p.ps == nil || len(b) == 0 {
+ 		return
+ 	}
+-	p.input = append(p.input, b)
+-	if !p.sending {
+-		p.sending = true
+-		go p.sendInput(p.ps)
+-	}
++	ps := p.ps
++	go func() { _ = ps.Input(b) }()
+ }
+ 
+ func (p *livePane) sendInput(ps *dc.PaneStream) {

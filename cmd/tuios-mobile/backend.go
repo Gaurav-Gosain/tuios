@@ -668,6 +668,8 @@ type livePane struct {
 	fitTimer  *time.Timer
 	held      []byte
 	heldAt    time.Time
+	input     [][]byte
+	sending   bool
 }
 
 const (
@@ -719,18 +721,35 @@ func (p *livePane) Send(b []byte) {
 		return
 	}
 	p.mu.Lock()
-	ps := p.ps
-	if ps == nil {
+	defer p.mu.Unlock()
+	if p.ps == nil {
 		if len(p.held) == 0 {
 			p.heldAt = time.Now()
 		}
 		if len(p.held)+len(b) <= holdInputMax {
 			p.held = append(p.held, b...)
 		}
+		return
 	}
-	p.mu.Unlock()
-	if ps != nil {
-		go func() { _ = ps.Input(b) }()
+	p.input = append(p.input, b)
+	if !p.sending {
+		p.sending = true
+		go p.sendInput(p.ps)
+	}
+}
+
+func (p *livePane) sendInput(ps *dc.PaneStream) {
+	for {
+		p.mu.Lock()
+		if len(p.input) == 0 || p.ps != ps {
+			p.input, p.sending = nil, false
+			p.mu.Unlock()
+			return
+		}
+		b := p.input[0]
+		p.input = p.input[1:]
+		p.mu.Unlock()
+		_ = ps.Input(b)
 	}
 }
 

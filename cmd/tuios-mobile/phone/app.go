@@ -136,7 +136,9 @@ type App struct {
 	drafts      map[string]*string
 	panes       map[string]Pane
 	bar         []termview.BarKey
-	barShown    bool
+	barFlip     bool
+	barNeed     bool
+	clip        func() string
 	toast       string
 	toastAt     time.Time
 	riskyArm    string
@@ -292,6 +294,7 @@ func (a *App) window(w, h float32) appui.Window {
 func (a *App) View(c *ui.Context) {
 	a.SystemDark = c.Theme().Dark
 	a.invalidate = c.Invalidate
+	a.clip = c.ReadClipboard
 	for drained := false; !drained; {
 		select {
 		case fn := <-a.pending:
@@ -322,6 +325,10 @@ func (a *App) View(c *ui.Context) {
 	c.SetTheme(s.Theme())
 	w, h := c.Size()
 	a.lay = appui.LayoutFor(a.window(w, h))
+	if a.lay.KeyBar != a.barNeed {
+		a.barNeed, a.barFlip = a.lay.KeyBar, false
+	}
+	a.chords(c)
 	ui.Column(c).Fill().Background(s.Ground).Children(func() {
 		switch {
 		case a.lay.Regions == 1 && a.lay.Nav == appui.NavTabs:

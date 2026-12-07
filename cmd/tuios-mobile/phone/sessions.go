@@ -2,6 +2,7 @@ package phone
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
@@ -233,7 +234,7 @@ func (a *App) stage(c *ui.Context, s *Style, r Route) {
 			a.drawTree(c, s, r, tree, focus, st, nil)
 		})
 		pr := Route{Kind: routePane, Machine: r.Machine, Session: r.Session, Window: focus}
-		if p := a.panes[pr.key()]; p != nil && (a.lay.KeyBar || a.barShown) {
+		if p := a.panes[pr.key()]; p != nil && a.keyBarShown() {
 			a.keyBar(c, s, p, pr)
 		}
 	})
@@ -391,11 +392,12 @@ func (a *App) drawTree(c *ui.Context, s *Style, r Route, t *Tree, focus string, 
 	if ratio <= 0.05 || ratio >= 0.95 {
 		ratio = 0.5
 	}
+	key := strings.Join(t.Leaves(), ",")
 	var box ui.Element
 	if t.Row {
-		box = ui.Row(c.Key(t)).Grow(1).Basis(0).AlignItems(ui.Stretch)
+		box = ui.Row(c.Key("row-" + key)).Grow(1).Basis(0).AlignItems(ui.Stretch)
 	} else {
-		box = ui.Column(c.Key(t)).Grow(1).Basis(0)
+		box = ui.Column(c.Key("col-" + key)).Grow(1).Basis(0)
 	}
 	box.Children(func() {
 		ui.Column(c.Key("a")).Grow(ratio).Basis(0).Children(func() { a.drawTree(c, s, r, t.A, focus, st, root) })

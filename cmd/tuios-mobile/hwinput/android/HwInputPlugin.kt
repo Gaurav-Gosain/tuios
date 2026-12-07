@@ -20,7 +20,9 @@ class HwInputPlugin : MyGoPlugin {
                     started = true
                     listen()
                 }
-                reply.success(facts())
+                val f = facts()
+                last = f.toString()
+                reply.success(f)
             }
             else -> reply.failure(PluginFailure("NoMethod", method))
         }
@@ -70,7 +72,6 @@ class HwInputPlugin : MyGoPlugin {
         f.put("keyboard", keyboard)
         f.put("pointer", pointer)
         f.put("multi_window", multi)
-        last = f.toString()
         return f
     }
 }
