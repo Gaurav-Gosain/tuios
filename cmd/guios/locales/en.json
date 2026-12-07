@@ -2,6 +2,39 @@
   "@@locale": "en",
   "actionAgentArtifacts": "Show the agent's artifacts",
   "actionClosePopup": "Close the popup",
+  "actionLearnTour": "Start the guios tour",
+  "actionLearnTutor": "Open the terminal tutor",
+  "tutorTitle": "tuios tutor",
+  "tourHeader": "Learn guios",
+  "tourLabel": "Tour step: {title}",
+  "tourStep": "Step {n} of {total}",
+  "@tourStep": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "tourClose": "Close the tour",
+  "tourSkip": "Skip",
+  "tourNoKey": "Find it in the palette.",
+  "tourPaletteTitle": "Open the command palette",
+  "tourPaletteBody": "The palette finds every action and every pane. Press the keys below to open it.",
+  "tourSplitTitle": "Split the pane",
+  "tourSplitBody": "Put a new pane next to this one. Each pane runs its own shell.",
+  "tourMoveTitle": "Go to the next pane",
+  "tourMoveBody": "The keys move the focus from one pane to the next.",
+  "tourZoomTitle": "Zoom the pane",
+  "tourZoomBody": "Zoom shows one pane on the whole card. Press the keys again to show all the panes.",
+  "tourFindTitle": "Find text in the pane",
+  "tourFindBody": "Type a word to find it in the pane and in its history.",
+  "tourAgentsTitle": "Open the agents view",
+  "tourAgentsBody": "The agents view shows each agent, its work and its questions.",
+  "tourDoneTitle": "You know the basics",
+  "tourDoneBody": "The terminal tutor teaches the tuios keys in a practice shell. Nothing on your computer changes.",
   "cockpitTabArtifacts": "Artifacts",
   "artifactsNone": "Nothing shown yet",
   "artifactsNoneDetail": "A form, a table or a dashboard that the agent shows with tuios tml show appears here.",

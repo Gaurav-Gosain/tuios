@@ -1051,6 +1051,7 @@ func (a *App) card(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32) 
 		a.dropView(c, pal, stack, h)
 		a.popupView(c, pal, stack)
 		a.pipView(c, pal)
+		a.tourView(c, pal)
 	})
 }
 

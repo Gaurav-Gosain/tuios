@@ -119,6 +119,8 @@ var actionWords = map[string]string{
 	"reply.preview":       "preview image picture attachment reply composer full size",
 	"agents.artifacts":    "artifacts tml form surface dashboard table screenshot shown agent",
 	"popup.close":         "popup float floating overlay dismiss close tml dialog",
+	"learn.tour":          "learn tour tutorial help start basics keys guide onboarding",
+	"learn.tutor":         "learn tutor tutorial lessons practice keys help",
 	"session.next":        "switch tab forward",
 	"session.previous":    "switch tab back backward",
 	"session.rename":      "name title label",

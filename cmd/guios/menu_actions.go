@@ -37,6 +37,8 @@ var menuActions = []menuAction{
 	{id: "reply.preview", menu: "Session"},
 	{id: "agents.artifacts", menu: "Session"},
 	{id: "popup.close", menu: "Session"},
+	{id: "learn.tour", menu: "View"},
+	{id: "learn.tutor", menu: "View"},
 	{id: "session.next", menu: "Session"},
 	{id: "session.previous", menu: "Session"},
 	{id: "session.rename", menu: "Session"},

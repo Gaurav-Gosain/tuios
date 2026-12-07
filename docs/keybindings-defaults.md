@@ -742,6 +742,8 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `ctrl+-` | `gui_font_smaller` | Make the text smaller |
 | `ctrl+shift+a` | `gui_inbox` | Open the agents view |
 | `ctrl+shift+/` | `gui_keys` | Show every key |
+| `ctrl+alt+l` | `gui_learn_tour` | Start a short tour of the guios keys |
+| `ctrl+alt+u` | `gui_learn_tutor` | Open the tuios tutor in a popup |
 | `ctrl+shift+o` | `gui_open_project` | Open a project folder as a session |
 | `ctrl+shift+space` | `gui_pane_picker` | Pick a pane by its letter |
 | `ctrl+shift+v` | `gui_paste` | Paste |

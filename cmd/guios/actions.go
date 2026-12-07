@@ -16,6 +16,7 @@ import (
 )
 
 func (a *App) run(id string, args map[string]string) {
+	a.tourSaw(id)
 	s := a.session(a.selected)
 	switch id {
 	case "settings.open":
@@ -75,6 +76,10 @@ func (a *App) run(id string, args map[string]string) {
 		a.openArtifacts()
 	case "popup.close":
 		a.closePopup()
+	case "learn.tour":
+		a.startTour()
+	case "learn.tutor":
+		a.openTutor()
 	case "agents.new":
 		if b := a.ck.tabs.board; a.ck.open && a.ck.view == viewBoard && b != nil {
 			if t, ok := b.card(b.sel); ok {
@@ -258,6 +263,8 @@ var actionTitles = map[string]func() string{
 	"reply.preview":           locales.ActionReplyPreview,
 	"agents.artifacts":        locales.ActionAgentArtifacts,
 	"popup.close":             locales.ActionClosePopup,
+	"learn.tour":              locales.ActionLearnTour,
+	"learn.tutor":             locales.ActionLearnTutor,
 	"agents.new":              locales.ActionNewAgent,
 	"session.next":            locales.ActionNextSession,
 	"session.previous":        locales.ActionPreviousSession,
@@ -380,7 +387,7 @@ func (a *App) menu() *mygo.Menu {
 			{Label: locales.MenuQuit(), Accelerator: quitKeys, ToolTip: locales.MenuQuitTip(), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
 			a.item("app.quitAll")}}
 	}
-	view := append(a.items("View", []string{"sidebar.toggle", "rightSidebar.toggle", "changes.toggle", "files.toggle"}, []string{"text.bigger", "text.smaller", "text.reset"}, []string{"theme.pick", "theme.edit"}, []string{quickAction}),
+	view := append(a.items("View", []string{"sidebar.toggle", "rightSidebar.toggle", "changes.toggle", "files.toggle"}, []string{"text.bigger", "text.smaller", "text.reset"}, []string{"theme.pick", "theme.edit"}, []string{quickAction}, []string{"learn.tour", "learn.tutor"}),
 		mygo.Separator(), &mygo.MenuItem{Role: mygo.RoleToggleFullScreen})
 	if inspectorWanted {
 		view = append(view, &mygo.MenuItem{Role: mygo.RoleToggleDevTools})

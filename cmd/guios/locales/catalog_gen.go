@@ -56,6 +56,236 @@ func (msgs Messages) ActionClosePopup() string {
 	return Catalog.Format(msgs.locale, "actionClosePopup", nil)
 }
 
+// ActionLearnTour says "Start the guios tour"
+// in the language the app shows.
+func ActionLearnTour() string { return In(i18n.Locale()).ActionLearnTour() }
+
+// ActionLearnTour says "Start the guios tour"
+// in the language of msgs.
+func (msgs Messages) ActionLearnTour() string {
+	return Catalog.Format(msgs.locale, "actionLearnTour", nil)
+}
+
+// ActionLearnTutor says "Open the terminal tutor"
+// in the language the app shows.
+func ActionLearnTutor() string { return In(i18n.Locale()).ActionLearnTutor() }
+
+// ActionLearnTutor says "Open the terminal tutor"
+// in the language of msgs.
+func (msgs Messages) ActionLearnTutor() string {
+	return Catalog.Format(msgs.locale, "actionLearnTutor", nil)
+}
+
+// TutorTitle says "tuios tutor"
+// in the language the app shows.
+func TutorTitle() string { return In(i18n.Locale()).TutorTitle() }
+
+// TutorTitle says "tuios tutor"
+// in the language of msgs.
+func (msgs Messages) TutorTitle() string {
+	return Catalog.Format(msgs.locale, "tutorTitle", nil)
+}
+
+// TourHeader says "Learn guios"
+// in the language the app shows.
+func TourHeader() string { return In(i18n.Locale()).TourHeader() }
+
+// TourHeader says "Learn guios"
+// in the language of msgs.
+func (msgs Messages) TourHeader() string {
+	return Catalog.Format(msgs.locale, "tourHeader", nil)
+}
+
+// TourLabel says "Tour step: {title}"
+// in the language the app shows.
+func TourLabel(title string) string { return In(i18n.Locale()).TourLabel(title) }
+
+// TourLabel says "Tour step: {title}"
+// in the language of msgs.
+func (msgs Messages) TourLabel(title string) string {
+	return Catalog.Format(msgs.locale, "tourLabel", map[string]any{"title": title})
+}
+
+// TourStep says "Step {n} of {total}"
+// in the language the app shows.
+func TourStep(n int, total int) string { return In(i18n.Locale()).TourStep(n, total) }
+
+// TourStep says "Step {n} of {total}"
+// in the language of msgs.
+func (msgs Messages) TourStep(n int, total int) string {
+	return Catalog.Format(msgs.locale, "tourStep", map[string]any{"n": n, "total": total})
+}
+
+// TourClose says "Close the tour"
+// in the language the app shows.
+func TourClose() string { return In(i18n.Locale()).TourClose() }
+
+// TourClose says "Close the tour"
+// in the language of msgs.
+func (msgs Messages) TourClose() string {
+	return Catalog.Format(msgs.locale, "tourClose", nil)
+}
+
+// TourSkip says "Skip"
+// in the language the app shows.
+func TourSkip() string { return In(i18n.Locale()).TourSkip() }
+
+// TourSkip says "Skip"
+// in the language of msgs.
+func (msgs Messages) TourSkip() string {
+	return Catalog.Format(msgs.locale, "tourSkip", nil)
+}
+
+// TourNoKey says "Find it in the palette."
+// in the language the app shows.
+func TourNoKey() string { return In(i18n.Locale()).TourNoKey() }
+
+// TourNoKey says "Find it in the palette."
+// in the language of msgs.
+func (msgs Messages) TourNoKey() string {
+	return Catalog.Format(msgs.locale, "tourNoKey", nil)
+}
+
+// TourPaletteTitle says "Open the command palette"
+// in the language the app shows.
+func TourPaletteTitle() string { return In(i18n.Locale()).TourPaletteTitle() }
+
+// TourPaletteTitle says "Open the command palette"
+// in the language of msgs.
+func (msgs Messages) TourPaletteTitle() string {
+	return Catalog.Format(msgs.locale, "tourPaletteTitle", nil)
+}
+
+// TourPaletteBody says "The palette finds every action and every pane. Press the keys below to open it."
+// in the language the app shows.
+func TourPaletteBody() string { return In(i18n.Locale()).TourPaletteBody() }
+
+// TourPaletteBody says "The palette finds every action and every pane. Press the keys below to open it."
+// in the language of msgs.
+func (msgs Messages) TourPaletteBody() string {
+	return Catalog.Format(msgs.locale, "tourPaletteBody", nil)
+}
+
+// TourSplitTitle says "Split the pane"
+// in the language the app shows.
+func TourSplitTitle() string { return In(i18n.Locale()).TourSplitTitle() }
+
+// TourSplitTitle says "Split the pane"
+// in the language of msgs.
+func (msgs Messages) TourSplitTitle() string {
+	return Catalog.Format(msgs.locale, "tourSplitTitle", nil)
+}
+
+// TourSplitBody says "Put a new pane next to this one. Each pane runs its own shell."
+// in the language the app shows.
+func TourSplitBody() string { return In(i18n.Locale()).TourSplitBody() }
+
+// TourSplitBody says "Put a new pane next to this one. Each pane runs its own shell."
+// in the language of msgs.
+func (msgs Messages) TourSplitBody() string {
+	return Catalog.Format(msgs.locale, "tourSplitBody", nil)
+}
+
+// TourMoveTitle says "Go to the next pane"
+// in the language the app shows.
+func TourMoveTitle() string { return In(i18n.Locale()).TourMoveTitle() }
+
+// TourMoveTitle says "Go to the next pane"
+// in the language of msgs.
+func (msgs Messages) TourMoveTitle() string {
+	return Catalog.Format(msgs.locale, "tourMoveTitle", nil)
+}
+
+// TourMoveBody says "The keys move the focus from one pane to the next."
+// in the language the app shows.
+func TourMoveBody() string { return In(i18n.Locale()).TourMoveBody() }
+
+// TourMoveBody says "The keys move the focus from one pane to the next."
+// in the language of msgs.
+func (msgs Messages) TourMoveBody() string {
+	return Catalog.Format(msgs.locale, "tourMoveBody", nil)
+}
+
+// TourZoomTitle says "Zoom the pane"
+// in the language the app shows.
+func TourZoomTitle() string { return In(i18n.Locale()).TourZoomTitle() }
+
+// TourZoomTitle says "Zoom the pane"
+// in the language of msgs.
+func (msgs Messages) TourZoomTitle() string {
+	return Catalog.Format(msgs.locale, "tourZoomTitle", nil)
+}
+
+// TourZoomBody says "Zoom shows one pane on the whole card. Press the keys again to show all the panes."
+// in the language the app shows.
+func TourZoomBody() string { return In(i18n.Locale()).TourZoomBody() }
+
+// TourZoomBody says "Zoom shows one pane on the whole card. Press the keys again to show all the panes."
+// in the language of msgs.
+func (msgs Messages) TourZoomBody() string {
+	return Catalog.Format(msgs.locale, "tourZoomBody", nil)
+}
+
+// TourFindTitle says "Find text in the pane"
+// in the language the app shows.
+func TourFindTitle() string { return In(i18n.Locale()).TourFindTitle() }
+
+// TourFindTitle says "Find text in the pane"
+// in the language of msgs.
+func (msgs Messages) TourFindTitle() string {
+	return Catalog.Format(msgs.locale, "tourFindTitle", nil)
+}
+
+// TourFindBody says "Type a word to find it in the pane and in its history."
+// in the language the app shows.
+func TourFindBody() string { return In(i18n.Locale()).TourFindBody() }
+
+// TourFindBody says "Type a word to find it in the pane and in its history."
+// in the language of msgs.
+func (msgs Messages) TourFindBody() string {
+	return Catalog.Format(msgs.locale, "tourFindBody", nil)
+}
+
+// TourAgentsTitle says "Open the agents view"
+// in the language the app shows.
+func TourAgentsTitle() string { return In(i18n.Locale()).TourAgentsTitle() }
+
+// TourAgentsTitle says "Open the agents view"
+// in the language of msgs.
+func (msgs Messages) TourAgentsTitle() string {
+	return Catalog.Format(msgs.locale, "tourAgentsTitle", nil)
+}
+
+// TourAgentsBody says "The agents view shows each agent, its work and its questions."
+// in the language the app shows.
+func TourAgentsBody() string { return In(i18n.Locale()).TourAgentsBody() }
+
+// TourAgentsBody says "The agents view shows each agent, its work and its questions."
+// in the language of msgs.
+func (msgs Messages) TourAgentsBody() string {
+	return Catalog.Format(msgs.locale, "tourAgentsBody", nil)
+}
+
+// TourDoneTitle says "You know the basics"
+// in the language the app shows.
+func TourDoneTitle() string { return In(i18n.Locale()).TourDoneTitle() }
+
+// TourDoneTitle says "You know the basics"
+// in the language of msgs.
+func (msgs Messages) TourDoneTitle() string {
+	return Catalog.Format(msgs.locale, "tourDoneTitle", nil)
+}
+
+// TourDoneBody says "The terminal tutor teaches the tuios keys in a practice shell. Nothing on your computer changes."
+// in the language the app shows.
+func TourDoneBody() string { return In(i18n.Locale()).TourDoneBody() }
+
+// TourDoneBody says "The terminal tutor teaches the tuios keys in a practice shell. Nothing on your computer changes."
+// in the language of msgs.
+func (msgs Messages) TourDoneBody() string {
+	return Catalog.Format(msgs.locale, "tourDoneBody", nil)
+}
+
 // CockpitTabArtifacts says "Artifacts"
 // in the language the app shows.
 func CockpitTabArtifacts() string { return In(i18n.Locale()).CockpitTabArtifacts() }
