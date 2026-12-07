@@ -1582,8 +1582,6 @@ func buildVerbRegistry() map[string]verbEntry {
 				{Name: "name", Type: "string"},
 				{Name: "minimized", Type: "bool"},
 				{Name: "uri", Type: "string"},
-				{Name: "stack", Type: "string"},
-				{Name: "stack_index", Type: "int"},
 			},
 			returns: []verbParam{
 				{Name: "window_id", Type: "string"},

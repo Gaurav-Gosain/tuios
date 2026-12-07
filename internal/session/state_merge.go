@@ -204,6 +204,15 @@ func keepDaemonZoom(incoming, canonical *SessionState) {
 	}
 }
 
+func keepDaemonStacks(incoming, canonical *SessionState) {
+	for i := range incoming.Windows {
+		w := &incoming.Windows[i]
+		if cw, ok := findWindowState(canonical, w.ID); ok && (cw.Stack != "" || w.Stack != "") {
+			w.Stack, w.StackIndex, w.Minimized = cw.Stack, cw.StackIndex, cw.Minimized
+		}
+	}
+}
+
 func reconcileStale(incoming, canonical *SessionState, hasLivePTY func(ptyID string) bool) {
 	canonicalByID := make(map[string]*WindowState, len(canonical.Windows))
 	for i := range canonical.Windows {

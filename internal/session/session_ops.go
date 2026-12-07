@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 
@@ -927,9 +928,74 @@ func (s *Session) SetDaemonWindowMinimized(target string, minimized bool) error 
 		if err != nil {
 			return err
 		}
+		if w := &state.Windows[idx]; w.Stack != "" && w.Minimized != minimized {
+			if minimized {
+				handOverStackLocked(state, idx)
+			}
+			leaveStackLocked(state, idx)
+			s.stackOpAt = state.Version + 1
+		}
 		minimizeWindowLocked(state, idx, minimized)
 		return nil
 	})
+}
+
+func stackMembersLocked(state *SessionState, key string, ws int) []int {
+	var out []int
+	for i := range state.Windows {
+		if w := &state.Windows[i]; w.Stack == key && w.Workspace == ws {
+			out = append(out, i)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b int) int { return state.Windows[a].StackIndex - state.Windows[b].StackIndex })
+	return out
+}
+
+func handOverStackLocked(state *SessionState, idx int) {
+	w := &state.Windows[idx]
+	members := stackMembersLocked(state, w.Stack, w.Workspace)
+	at := slices.Index(members, idx)
+	next := -1
+	for i := 1; i < len(members) && next < 0; i++ {
+		for _, j := range []int{at + i, at - i} {
+			if j >= 0 && j < len(members) && state.Windows[members[j]].Minimized && next < 0 {
+				next = members[j]
+			}
+		}
+	}
+	if next < 0 {
+		return
+	}
+	nw := &state.Windows[next]
+	nw.Minimized = false
+	from, okFrom := state.WindowToBSPID[w.ID]
+	to, okTo := state.WindowToBSPID[nw.ID]
+	tree := state.WorkspaceTrees[w.Workspace]
+	if !okFrom || !okTo || tree == nil {
+		return
+	}
+	swapped := RemapTree(tree, func(n int) (int, bool) {
+		switch n {
+		case from:
+			return to, true
+		case to:
+			return 0, false
+		}
+		return n, true
+	})
+	trees := maps.Clone(state.WorkspaceTrees)
+	trees[w.Workspace] = swapped
+	state.WorkspaceTrees = trees
+}
+
+func leaveStackLocked(state *SessionState, idx int) {
+	w := &state.Windows[idx]
+	key, ws := w.Stack, w.Workspace
+	w.Stack, w.StackIndex = "", 0
+	if rest := stackMembersLocked(state, key, ws); len(rest) == 1 {
+		r := &state.Windows[rest[0]]
+		r.Stack, r.StackIndex, r.Minimized = "", 0, false
+	}
 }
 
 // SetDaemonWindowStack puts a window in the stack key at index, or takes it
@@ -942,6 +1008,7 @@ func (s *Session) SetDaemonWindowStack(target, key string, index int, minimized 
 		if err != nil {
 			return err
 		}
+		s.stackOpAt = state.Version + 1
 		w := &state.Windows[idx]
 		w.Stack, w.StackIndex = key, index
 		if key == "" {

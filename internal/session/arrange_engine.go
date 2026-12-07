@@ -386,6 +386,7 @@ func arrangeMasterLine(m, b layout.Rect, stack bool) *MasterLine {
 type engine struct {
 	call    VerbCaller
 	floated func(pane string)
+	stack   func(id, key string, index int, minimized *bool) error
 	name    string
 	ti      ArrangeTree
 	wins    []WindowRow

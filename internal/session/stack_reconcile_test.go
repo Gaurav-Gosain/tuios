@@ -66,3 +66,44 @@ func TestReconcileStaleKeepsAStackEditsMinimized(t *testing.T) {
 		})
 	}
 }
+
+// TestAStalePushKeepsTheDaemonsStack: an arrange stack op writes the stack
+// fields in the daemon. A push built before it names the old fields; it must
+// not undo the stack and open the member the op hid. A push built after the
+// op is the client's own stack edit (the TUI stacks by push) and stands.
+//
+// NEGATIVE CONTROL: drop the keepDaemonStacks call from updateStateFrom and
+// the stale push opens b and takes it out of the stack.
+func TestAStalePushKeepsTheDaemonsStack(t *testing.T) {
+	sess, err := NewSession("stale", &SessionConfig{}, 80, 24)
+	if err != nil {
+		t.Fatalf("NewSession: %v", err)
+	}
+	t.Cleanup(sess.Stop)
+	plain := []WindowState{{ID: "a", Workspace: 1}, {ID: "b", Workspace: 1}}
+	sess.UpdateState(&SessionState{Name: "stale", CurrentWorkspace: 1, Windows: plain, BaseVersion: 1})
+	before := sess.GetState().Version
+
+	hide := true
+	if err := sess.SetDaemonWindowStack("a", "a", 0, nil); err != nil {
+		t.Fatalf("stack a: %v", err)
+	}
+	if err := sess.SetDaemonWindowStack("b", "a", 1, &hide); err != nil {
+		t.Fatalf("stack b: %v", err)
+	}
+
+	sess.UpdateState(&SessionState{Name: "stale", CurrentWorkspace: 1, Windows: []WindowState{{ID: "a", Workspace: 1}, {ID: "b", Workspace: 1}}, BaseVersion: before})
+	for _, w := range sess.GetState().Windows {
+		if w.ID == "b" && (w.Stack != "a" || w.StackIndex != 1 || !w.Minimized) {
+			t.Fatalf("after a stale push b has stack %q index %d minimized %v, want a 1 true", w.Stack, w.StackIndex, w.Minimized)
+		}
+	}
+
+	now := sess.GetState().Version
+	sess.UpdateState(&SessionState{Name: "stale", CurrentWorkspace: 1, Windows: []WindowState{{ID: "a", Workspace: 1}, {ID: "b", Workspace: 1}}, BaseVersion: now})
+	for _, w := range sess.GetState().Windows {
+		if w.Stack != "" || w.Minimized {
+			t.Fatalf("a push built after the op did not stand: %s has stack %q minimized %v", w.ID, w.Stack, w.Minimized)
+		}
+	}
+}

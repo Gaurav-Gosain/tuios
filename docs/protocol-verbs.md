@@ -601,7 +601,7 @@ Apply config.toml now, including the changes that give panes or linked machines 
 
 ### `arrange`
 
-Change a workspace's layout by one step, worked out and written by the daemon: the layout mode, tiling, the master-stack shape, the scrolling strip, a pane's rectangle, float, snap, swap, minimize, restore and stacks. One op runs at a time per session, so two clients that change a layout at once both land. It runs the verbs it needs (layout-tree, set-layout-tree, set-layout-state, focus-window, set-window) for the caller. Fires layout-changed.
+Change a workspace's layout by one step, worked out and written by the daemon: the layout mode, tiling, the master-stack shape, the scrolling strip, a pane's rectangle, float, snap, swap, minimize, restore and stacks. One op runs at a time per session, so two clients that change a layout at once both land. It runs the verbs it needs (layout-tree, set-layout-tree, set-layout-state, focus-window, set-window) for the caller. The stack ops are the only way to change a stack: set-window has no stack field. Fires layout-changed.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
@@ -610,7 +610,7 @@ Change a workspace's layout by one step, worked out and written by the daemon: t
 | `op` | string |  |  | mode, next, tiling, rotate, equalize, master.position, master.add, master.remove, master.swap, master.ratio, scroll.left, scroll.right, scroll.width, scroll.max, scroll.consume, scroll.expel, scroll.moveLeft, scroll.moveRight, scroll.view, scroll.reveal, rect, snap, float, swap, move, split.ratio, place, minimize, restore, stack, stack.open or unstack. |
 | `mode` | string |  |  | For mode: bsp, master-stack, scrolling or floating. For snap: left, right, top-left, top-right, bottom-left, bottom-right, full or unsnap. For master.position: the position. For move and place: the side, left, right, up or down. |
 | `pane` | string |  |  | The pane it acts on. Omit it for the focused one. |
-| `target` | string |  |  | For swap, move and split.ratio: the other pane. For stack: the pane whose stack pane joins. For place: the pane asked to split, or the one focused before the new panes. |
+| `target` | string |  |  | For swap, move and split.ratio: the other pane. For stack: the pane whose stack the pane joins. For place: the pane asked to split, or the one focused before the new panes. |
 | `rect` | object |  |  | For rect: the pane's rectangle in cells, {x, y, w, h}. |
 | `at` | object |  |  | For rect: where it was dropped, which snaps it at an edge. |
 | `ratio` | float |  |  | For master.ratio: the masters' share. |
@@ -2927,7 +2927,7 @@ List every supported verb with its parameter schema and examples, plus the proto
 
 ### `list-windows`
 
-List the windows in a session. The list carries shell, the base name of the shell a new pane in the session runs. Each window carries a host when its process runs on another machine, and omits it when the process is on this one. A window whose shell marks its commands with OSC 133 also carries at_prompt, command_seq, marks_commands (the shell has sent a command-start mark), prompt_marks_only when it ran a command without one, running_cmdline while a command runs, and last_cmdline, last_exit_code and last_duration_ms once one has finished. A pane given grants of its own carries them as grants; a pane on the default of [agents.permissions] omits it. A pane whose process runs on this machine carries pid, the process it started, and tty, its terminal device. A zoomed window carries zoomed, and a floating window carries floating. An exited window carries exited, exit_code and signal; one kept open after exit carries keep_open. With foreground set, each window also carries foreground_state, which says what holds the pane's terminal: shell when the pane's own shell does and runs nothing in its group, which is a pane at its prompt; program when something else does; and unknown when the kernel did not say, which is not an idle pane. It is read from the kernel for the call, so it needs no attached client and no shell integration. foreground_process_group_id and foreground_processes come with it: the processes of that group, each with pid and name, and with argv, argv0, cmdline and cwd for a caller that may type into the pane.
+List the windows in a session. The list carries shell, the base name of the shell a new pane in the session runs. Each window carries a host when its process runs on another machine, and omits it when the process is on this one. A window whose shell marks its commands with OSC 133 also carries at_prompt, command_seq, marks_commands (the shell has sent a command-start mark), prompt_marks_only when it ran a command without one, running_cmdline while a command runs, and last_cmdline, last_exit_code and last_duration_ms once one has finished. A pane given grants of its own carries them as grants; a pane on the default of [agents.permissions] omits it. A pane whose process runs on this machine carries pid, the process it started, and tty, its terminal device. A zoomed window carries zoomed, and a floating window carries floating. A window in a stack carries stack, the key its members share, and stack_index, its zero-based place in the stack. Of the members, only the open one is not minimized; the others show as title rows. Minimizing the open member opens the nearest hidden member and takes the minimized one out of the stack, and restoring a hidden member takes it out of the stack too. An exited window carries exited, exit_code and signal; one kept open after exit carries keep_open. With foreground set, each window also carries foreground_state, which says what holds the pane's terminal: shell when the pane's own shell does and runs nothing in its group, which is a pane at its prompt; program when something else does; and unknown when the kernel did not say, which is not an idle pane. It is read from the kernel for the call, so it needs no attached client and no shell integration. foreground_process_group_id and foreground_processes come with it: the processes of that group, each with pid and name, and with argv, argv0, cmdline and cwd for a caller that may type into the pane.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
@@ -5584,7 +5584,7 @@ Move a task card to a stage by hand. The daemon also moves cards on its own ([ta
 
 ### `set-window`
 
-Change a window's name, minimized state, stack, or the uri of a web, view or app window, as its renderer moves to another page. Pass only the fields to change.
+Change a window's name, minimized state, or the uri of a web, view or app window, as its renderer moves to another page. Pass only the fields to change.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
@@ -5593,8 +5593,6 @@ Change a window's name, minimized state, stack, or the uri of a web, view or app
 | `name` | string |  |  | New name. Pass an empty string to clear it and fall back to the shell's title. |
 | `minimized` | bool |  |  | Minimize the window, or restore it. |
 | `uri` | string |  |  | What a web, view or app window shows now, such as the page a browser pane moved to. At most 8 KiB, with no control character. A terminal or a TML window refuses it. |
-| `stack` | string |  |  | The stack the window is in: the key its members share, which is the id of the pane that started it. Pass an empty string to take it out. The arrange ops stack, stack.open and unstack set it for you. |
-| `stack_index` | int |  |  | The window's place in its stack. Pass it with stack. |
 
 | Result field | Type | Description |
 |---|---|---|

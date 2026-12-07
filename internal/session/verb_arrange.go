@@ -14,7 +14,10 @@ var arrangeLocks sync.Map
 // the panes wins with focus the focused one. floated, when set, hears of a
 // pane about to float out of the split tree.
 func RunArrange(call VerbCaller, name string, ti ArrangeTree, wins []WindowRow, focus string, p ArrangeParams, floated func(string)) (ArrangeResult, error) {
-	e := &engine{call: call, name: name, ti: ti, wins: wins, focus: focus, floated: floated}
+	return runArrange(&engine{call: call, name: name, ti: ti, wins: wins, focus: focus, floated: floated}, p)
+}
+
+func runArrange(e *engine, p ArrangeParams) (ArrangeResult, error) {
 	err := e.run(p)
 	return e.result, err
 }
@@ -85,7 +88,12 @@ func (d *Daemon) verbArrange(cs *connState, params json.RawMessage) (any, *verbE
 		}
 	}
 	p.Session = sess.Name()
-	res, err := RunArrange(call, sess.Name(), ti, wins, focus, p.ArrangeParams, nil)
+	res, err := runArrange(&engine{call: call, name: sess.Name(), ti: ti, wins: wins, focus: focus, stack: func(id, key string, index int, minimized *bool) error {
+		if err := sess.SetDaemonWindowStack(id, key, index, minimized); err != nil {
+			return mapResolveErr(err, sess)
+		}
+		return nil
+	}}, p.ArrangeParams)
 	if err != nil {
 		if ve, ok := err.(*verbError); ok {
 			return nil, ve

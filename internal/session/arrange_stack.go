@@ -9,6 +9,9 @@ import (
 )
 
 func (e *engine) stackOp(p ArrangeParams) error {
+	if e.stack == nil {
+		return errors.New("this daemon does not stack panes: update it")
+	}
 	if e.ti.Mode() != ArrangeModeBSP {
 		return errors.New("panes stack in the split layout only")
 	}
@@ -82,12 +85,7 @@ func stackOpenMember(members []WindowRow) *WindowRow {
 }
 
 func (e *engine) setStack(id, key string, index int, minimized *bool) error {
-	args := map[string]any{"session": e.name, "window": id, "stack": key, "stack_index": index}
-	if minimized != nil {
-		args["minimized"] = *minimized
-	}
-	_, err := e.call("set-window", args)
-	return err
+	return e.stack(id, key, index, minimized)
 }
 
 func (e *engine) shownTree() (*layout.BSPTree, map[int]string, map[string]int) {
@@ -145,7 +143,7 @@ func (e *engine) stackJoin(rows []WindowRow, b, a *WindowRow) error {
 	if err := e.setStack(b.ID, key, next, &hide); err != nil {
 		return err
 	}
-	if e.focus == b.ID {
+	if b.Focused {
 		e.focusPane(open.ID)
 	}
 	if n, ok := nums[b.ID]; ok && t.HasWindow(n) {
