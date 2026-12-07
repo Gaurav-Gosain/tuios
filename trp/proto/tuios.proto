@@ -66,6 +66,7 @@ enum Family {
   FAMILY_ATTACH = 8;
   FAMILY_DAEMON = 9;
   FAMILY_PANE_STATE = 10;
+  FAMILY_LINK = 11;
 }
 
 // ---------------------------------------------------------------------------
