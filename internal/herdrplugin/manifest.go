@@ -272,6 +272,10 @@ type Plugin struct {
 	MinTuios string `json:"min_tuios,omitempty"`
 	// Grants are the pane grants a native manifest asks for.
 	Grants []string `json:"grants,omitempty"`
+	// Network is what [permissions] network of a native manifest says: true
+	// when its programs use the network, false when they do not, nil when
+	// the manifest does not say. tuios shows it and does not enforce it.
+	Network *bool `json:"network,omitempty"`
 	// Held are the grants a native plugin's processes hold now: the
 	// approved ones, or none. nil for a herdr plugin,
 	// which holds the default grants.

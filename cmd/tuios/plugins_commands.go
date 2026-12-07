@@ -263,6 +263,9 @@ func printPluginInfo(w io.Writer, e herdrplugin.Entry) {
 	if p.Format == herdrplugin.FormatTuios {
 		fmt.Fprintf(w, "  grants    asks %s, holds %s\n", cmp.Or(strings.Join(p.Grants, ","), "none"), cmp.Or(strings.Join(p.Held, ","), "none"))
 	}
+	for _, line := range herdrplugin.Report(p, e.Lock != nil && e.Lock.Release()) {
+		fmt.Fprintf(w, "  %-9s %s\n", line.Label, line.Text)
+	}
 	for _, warn := range p.Warnings {
 		fmt.Fprintf(w, "  warning   %s\n", warn)
 	}

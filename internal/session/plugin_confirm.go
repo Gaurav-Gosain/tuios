@@ -227,7 +227,8 @@ func (d *Daemon) pluginTrustAsk(change, id, path, source string) (PluginTrustAsk
 			src = source
 		}
 		ask.PluginApprovalAsk = PluginApprovalAsk{ID: p.PluginID, Name: p.Name, Version: p.Version, Source: src,
-			Trust: p.Trust, Grants: slices.Clone(p.Grants), Runs: herdrplugin.RunsLines(p)}
+			Trust: p.Trust, Grants: slices.Clone(p.Grants), Runs: herdrplugin.RunsLines(p),
+			Report: herdrplugin.Report(p, strings.HasPrefix(src, "the tuios release"))}
 		return ask, ""
 	}
 	e := herdrplugin.Find(d.plugins.entries(true), id)

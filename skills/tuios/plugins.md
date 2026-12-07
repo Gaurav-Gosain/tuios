@@ -75,6 +75,11 @@ when you can.
 you need. A plugin that only opens a pane needs no grant. A plugin never holds
 `respond`.
 
+`[permissions] network = false` says that the programs use no network, and `true`
+says that they do. The install shows it to the person, with the commit, whether
+the plugin works with this tuios, its kind and its licence file. Add a `LICENSE`
+file. Set `min_tuios` to the next release when you set `network`.
+
 A key that tuios does not know is refused, so a typo fails at once. A manifest
 for a newer tuios is refused with the command to run.
 

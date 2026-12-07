@@ -24,6 +24,9 @@ type PluginApprovalAsk struct {
 	// Runs is what runs on its own once it is allowed
 	// (herdrplugin.RunsLines).
 	Runs []string `json:"runs"`
+	// Report is the trust report (herdrplugin.Report): whether it works
+	// with this tuios, its kind, the network and its licence.
+	Report []herdrplugin.ReportLine `json:"report,omitempty"`
 }
 
 // PluginApprovalsPayload is the body of MsgPluginApprovals: every native
@@ -62,6 +65,7 @@ func pluginAskOf(e herdrplugin.Entry) PluginApprovalAsk {
 	return PluginApprovalAsk{
 		ID: p.PluginID, Name: p.Name, Version: p.Version, Source: source, Trust: p.Trust,
 		Grants: slices.Clone(p.Grants), Runs: herdrplugin.RunsLines(p),
+		Report: herdrplugin.Report(p, e.Lock != nil && e.Lock.Release()),
 	}
 }
 

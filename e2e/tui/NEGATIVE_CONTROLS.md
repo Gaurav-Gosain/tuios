@@ -22389,3 +22389,32 @@ Run on 2026-12-07 on Linux:
 
 Repeat from `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestBlurredHostPausesTheShimmer$' .`.
+
+## The trust report of a plugin install
+
+`TestPluginsInstallTrustReport` installs a native plugin from a bare
+repository over `file://`, with the plugin in the folder `plug` and an MIT
+`LICENSE` at the top of the repository. It runs the install first with no
+terminal and no `--yes`, which prints the report and stops, then with
+`--yes`, then `tuios plugins info`. Three folder plugins follow: one of
+files only with no licence file, one that runs a program, says nothing about
+the network and has an SPDX line in `COPYING`, and one for windows only with a
+licence text that tuios does not know. The test wants the full commit, the
+`works`, `kind`, `network` and `licence` lines in their words, and no
+`plugins.lock` entry after the stop. `TestPanePluginInstallConfirmedAtTheClient`
+also wants the four lines in the dialog at the client. The artifacts are the
+`install-*.txt` files and `info.txt`.
+
+All four cuts were in one build, and the two tests ran once. Run on
+2026-12-07 on macOS (arm64).
+
+| Wiring | Cut | Tests that fail | Verdict |
+| --- | --- | --- | --- |
+| The install prints the `works` line | `installPlan` skips the line that starts with `works` | `TestPluginsInstallTrustReport` ("lacks \"  works    \"", for each install and for the other platform) | **caught** |
+| The dialog shows the report | `pluginAskLines` ranges over `a.Report[:0]` | `TestPanePluginInstallConfirmedAtTheClient` ("the dialog does not show the works", "kind", "network", "licence") | **caught** |
+| The licence is looked for up to the top of the repository | `FindLicences` looks in the plugin folder only | `TestPluginsInstallTrustReport` ("lacks \"  licence  MIT, in ../LICENSE.\"") | **caught** |
+| `[permissions] network` is read | `parseNative` sets `Network` to nil | `TestPluginsInstallTrustReport` ("lacks \"  network  Not used. The manifest says so.") | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^(TestPluginsInstallTrustReport|TestPanePluginInstallConfirmedAtTheClient)$' .
+```
