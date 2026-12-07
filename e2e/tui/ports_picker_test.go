@@ -233,10 +233,9 @@ func TestPortsListShowsOpensStopsAndAddsForwards(t *testing.T) {
 	waitPortsLine(t, term, "the reason under the list", "localhost is this machine. Write another machine.")
 	savePNG(t, term.Screen(), shot.XTermPalette(), artifactDir(t), "ports-add-refused")
 	sendKeys(t, term, tuitest.Enter)
-	time.Sleep(500 * time.Millisecond)
-	if line := portsLine(term.Screen(), "localhost:"+strconv.Itoa(addPort), "added in this list"); line != "" {
-		t.Fatalf("ASSERTION: enter on an add row for this machine added a forward: %q", line)
-	}
+	stayTrue(t, "enter on an add row for this machine adds no forward", 500*time.Millisecond, func() (bool, string) {
+		return portsLine(term.Screen(), "localhost:"+strconv.Itoa(addPort), "added in this list") == "", term.Snapshot()
+	})
 	closePorts(t, term)
 
 	openPorts(t, term)

@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/url"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -432,11 +433,12 @@ func (s *linkForwardSet) rows() []linkForwardRow {
 		panes := slices.Sorted(maps.Keys(f.panes))
 		out = append(out, linkForwardRow{key: k, local: f.local, v6: f.v6, pinned: f.pinned, panes: panes})
 	}
-	slices.SortFunc(out, func(a, b linkForwardRow) int {
-		if c := strings.Compare(a.key.host, b.key.host); c != 0 {
-			return c
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i].key, out[j].key
+		if a.host != b.host {
+			return a.host < b.host
 		}
-		return a.key.port - b.key.port
+		return a.port < b.port
 	})
 	return out
 }

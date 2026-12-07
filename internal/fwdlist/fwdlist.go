@@ -16,7 +16,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,10 +36,9 @@ type Record struct {
 	V6 bool `json:"v6,omitempty"`
 	// Pane and Session name the pane that ran the forward, when it ran in a
 	// tuios pane.
-	Pane    string    `json:"pane,omitempty"`
-	Session string    `json:"session,omitempty"`
-	PID     int       `json:"pid"`
-	Started time.Time `json:"started"`
+	Pane    string `json:"pane,omitempty"`
+	Session string `json:"session,omitempty"`
+	PID     int    `json:"pid"`
 	// Sock is the control socket. It is not sent: List fills it in.
 	Sock string `json:"-"`
 }
@@ -133,14 +132,15 @@ func List(dir string) []Record {
 		})
 	}
 	wg.Wait()
-	slices.SortFunc(out, func(a, b Record) int {
-		if c := strings.Compare(a.Host, b.Host); c != 0 {
-			return c
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.Host != b.Host {
+			return a.Host < b.Host
 		}
 		if a.Port != b.Port {
-			return a.Port - b.Port
+			return a.Port < b.Port
 		}
-		return a.Local - b.Local
+		return a.Local < b.Local
 	})
 	return out
 }

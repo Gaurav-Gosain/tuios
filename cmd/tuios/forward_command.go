@@ -127,7 +127,7 @@ func runForward(out io.Writer, host string, port, local int, addrFile string) er
 	unlist, err := fwdlist.Serve(ctx, fwdlist.Dir(), fwdlist.Record{
 		Host: host, Port: port, Local: addr.Port, V6: len(lns) > 1,
 		Pane: os.Getenv(envvars.PaneID), Session: os.Getenv(envvars.Session),
-		PID: os.Getpid(), Started: time.Now(),
+		PID: os.Getpid(),
 	}, stop)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "tuios forward: the ports list of tuios does not show this forward: %v\n", err)
