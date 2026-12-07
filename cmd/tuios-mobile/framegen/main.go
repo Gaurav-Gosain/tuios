@@ -190,6 +190,10 @@ func main() {
 		}},
 		{name: "phone-sessions", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.SetTab(phone.TabSessions) }},
 		{name: "phone-machines", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.SetTab(phone.TabMachines) }},
+		{name: "phone-add", w: 393, h: 852, prep: func(a *phone.App, f *fixture) {
+			a.SetTab(phone.TabMachines)
+			a.Open(phone.Route{Kind: 4}, false)
+		}},
 		{name: "phone-settings", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.SetTab(phone.TabSettings) }},
 		{name: "phone-landscape", w: 852, h: 393, prep: pane},
 		{name: "fold-open", w: 841, h: 701, prep: pane},
