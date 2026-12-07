@@ -1,0 +1,13 @@
+diff --git a/cmd/tuios-mobile/phone/inbox.go b/cmd/tuios-mobile/phone/inbox.go
+index d4a32b448..36bb8b4da 100644
+--- a/cmd/tuios-mobile/phone/inbox.go
++++ b/cmd/tuios-mobile/phone/inbox.go
+@@ -42,7 +42,7 @@ func (a *App) inbox(c *ui.Context, s *Style, compact bool) {
+ 				}
+ 			}
+ 			if compact {
+-				label := "Needs you"
++				label := "Also waiting"
+ 				if d := b.Decision; d != nil {
+ 					a.decisionCard(c, s, *d, b.Count())
+ 					label = "Also waiting"

@@ -13,7 +13,7 @@ import (
 func (a *App) sessions(c *ui.Context, s *Style, compact bool) {
 	a.screenTitle(c, s, "Sessions", nil)
 	ui.Scroll(c.Key("sessions")).Grow(1).Basis(0).Children(func() {
-		ui.Column(c).Padding(0, appui.PhoneMargin, 120, appui.PhoneMargin).Children(func() {
+		ui.Column(c).Padding(0, appui.PhoneMargin, 24, appui.PhoneMargin).Children(func() {
 			if len(a.snap.Machines) == 0 {
 				a.noMachines(c, s)
 				return

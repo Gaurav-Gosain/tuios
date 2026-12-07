@@ -219,6 +219,20 @@ phone_connects() {
 	local end=$(($(date +%s) + 30))
 	while dump; ! tr '>' '\n' <"$out/ui.xml" | grep -q 'text="Connected'; do
 		[ "$(date +%s)" -gt "$end" ] && fail "the machine shows Connected"
+		notify_answer
 		sleep 1
 	done
+	sleep 2
+	dump
+	notify_answer
+}
+
+# notify_answer: when the system asks for notifications, answer with
+# QA_NOTIFY (default Allow; Android writes "Don’t allow"), and set
+# notify_asked.
+notify_answer() {
+	grep -q 'package="com.android.permissioncontroller"\|package="com.google.android.permissioncontroller"' "$out/ui.xml" || return 0
+	notify_asked=1
+	tap "${QA_NOTIFY:-Allow}" || true
+	dump
 }

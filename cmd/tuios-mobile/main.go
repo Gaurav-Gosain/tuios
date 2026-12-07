@@ -10,16 +10,20 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"log"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo"
 	"github.com/Gaurav-Gosain/mygo/plugins/camera"
+	"github.com/Gaurav-Gosain/mygo/plugins/permissionflow"
 	"github.com/Gaurav-Gosain/mygo/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/fold"
@@ -71,8 +75,44 @@ func start() {
 	}
 	log.Printf("public key: %s", b.PublicKey())
 
+	var allowed atomic.Bool
+	checkNotify := func() {
+		st, err := permissionflow.Check(permissionflow.Notifications)
+		allowed.Store(st == permissionflow.Granted || errors.Is(err, errors.ErrUnsupported))
+		if app != nil {
+			app.Redraw()
+		}
+	}
+	go checkNotify()
+	mygo.App.OnDidBecomeActive(func() { go checkNotify() })
+
 	var cam *camera.Camera
 	hooks := phone.Hooks{
+		AskNotify: func() {
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+				defer cancel()
+				if _, err := permissionflow.Request(ctx, permissionflow.Notifications); err != nil {
+					log.Printf("notify: ask: %v", err)
+				}
+				checkNotify()
+			}()
+		},
+		NotifyBlocked: func() bool { return !allowed.Load() },
+		NotifySettings: func() {
+			if err := permissionflow.OpenSettings(permissionflow.Notifications); err != nil {
+				log.Printf("notify: settings: %v", err)
+			}
+		},
+		LoadHolds: func() []byte {
+			data, _ := os.ReadFile(filepath.Join(dir, "holds.json"))
+			return data
+		},
+		SaveHolds: func(data []byte) {
+			if err := os.WriteFile(filepath.Join(dir, "holds.json"), data, 0o600); err != nil {
+				log.Printf("save holds: %v", err)
+			}
+		},
 		Version: appVersion,
 		Copy:    func(s string) { mygo.Clipboard.WriteText(s) },
 		SaveSettings: func(s phone.Settings) {
@@ -109,7 +149,7 @@ func start() {
 			app.OpenLink(url)
 		}
 	})
-	note = newNotifier(b, func() bool { return app.Settings().Notifications })
+	note = newNotifier(b, func() bool { return app.Settings().Notifications && allowed.Load() })
 	mygo.App.OnDidResignActive(func() { b.SetAway(true) })
 	mygo.App.OnDidBecomeActive(func() { b.SetAway(false) })
 

@@ -29,7 +29,7 @@ func (a *App) inbox(c *ui.Context, s *Style, compact bool) {
 		refresh.Refreshing = false
 	}
 	sc.Children(func() {
-		ui.Column(c).Padding(8, appui.PhoneMargin, 120, appui.PhoneMargin).Children(func() {
+		ui.Column(c).Padding(8, appui.PhoneMargin, 24, appui.PhoneMargin).Children(func() {
 			if len(a.snap.Machines) == 0 {
 				a.noMachines(c, s)
 				return
@@ -42,10 +42,12 @@ func (a *App) inbox(c *ui.Context, s *Style, compact bool) {
 				}
 			}
 			if compact {
+				label := "Needs you"
 				if d := b.Decision; d != nil {
 					a.decisionCard(c, s, *d, b.Count())
+					label = "Also waiting"
 				}
-				a.rows(c, s, "Also waiting", b.Waiting)
+				a.rows(c, s, label, b.Waiting)
 			} else {
 				var need []Row
 				if b.Decision != nil {

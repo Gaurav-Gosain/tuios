@@ -9,7 +9,7 @@ import (
 func (a *App) settings(c *ui.Context, s *Style, compact bool) {
 	a.screenTitle(c, s, "Settings", nil)
 	ui.Scroll(c.Key("settings")).Grow(1).Basis(0).Children(func() {
-		ui.Column(c).Padding(0, appui.PhoneMargin, 120, appui.PhoneMargin).Children(func() {
+		ui.Column(c).Padding(0, appui.PhoneMargin, 24, appui.PhoneMargin).Children(func() {
 			s.Section(c, "Look", 0)
 			a.group(c, s, func() {
 				a.choice(c, s, "Appearance", []string{"System", "Dark", "Light"}, int(a.Set.Appearance), func(i int) {
@@ -25,7 +25,17 @@ func (a *App) settings(c *ui.Context, s *Style, compact bool) {
 			})
 			s.Section(c, "Notifications", 0)
 			a.group(c, s, func() {
+				was := a.Set.Notifications
 				a.toggle(c, s, "Agents that need you", "A notification with Allow, Deny and Reply while the app runs.", &a.Set.Notifications)
+				if a.Set.Notifications && !was {
+					a.askNotify()
+				}
+				if a.Set.Notifications && a.Set.NotifyAsked && a.Hooks.NotifyBlocked != nil && a.Hooks.NotifyBlocked() {
+					a.note(c, s, "The phone blocks notifications from tuios.")
+					if a.Hooks.NotifySettings != nil && s.Pill(c.Key("notify-settings"), "Open the phone settings", btnSecondary, 40).AlignSelf(ui.Start).Margin(0, 16, 14, 16).Clicked() {
+						a.Hooks.NotifySettings()
+					}
+				}
 			})
 			s.Section(c, "This phone", 0)
 			a.group(c, s, func() {
@@ -44,6 +54,15 @@ func (a *App) settings(c *ui.Context, s *Style, compact bool) {
 			})
 		})
 	})
+}
+
+func (a *App) askNotify() {
+	if a.Set.NotifyAsked || !a.Set.Notifications || a.Hooks.AskNotify == nil {
+		return
+	}
+	a.Set.NotifyAsked = true
+	a.save()
+	a.Hooks.AskNotify()
 }
 
 func (a *App) save() {

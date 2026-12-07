@@ -81,6 +81,9 @@ type Settings struct {
 	Appearance    Appearance
 	KeyBar        KeyBarMode
 	Notifications bool
+	// NotifyAsked is set once the app asked the system to let it show
+	// notifications. It asks only once.
+	NotifyAsked bool
 }
 
 // Hooks are what the screens need from the device.
@@ -96,6 +99,21 @@ type Hooks struct {
 	Copy func(text string)
 	// Version is the app's version.
 	Version string
+	// AskNotify asks the system to let the app show notifications. The app
+	// calls it once, when the person first turns notifications on or adds a
+	// computer, so that the system's dialog never shows as the app goes to
+	// the background or comes back.
+	AskNotify func()
+	// NotifyBlocked reports whether the system does not let the app show
+	// notifications.
+	NotifyBlocked func() bool
+	// NotifySettings opens the system's settings of the app's notifications.
+	NotifySettings func()
+	// LoadHolds and SaveHolds keep the holds of approvals while the app is
+	// not running, so that an ended hold still says why (see Ended) after
+	// the app starts again.
+	LoadHolds func() []byte
+	SaveHolds func([]byte)
 }
 
 // App is the phone app's screens.
@@ -325,11 +343,27 @@ func (a *App) compact(c *ui.Context, s *Style) {
 		a.route(c, s, *r, true)
 		return
 	}
+	_, _, bottom, _ := c.SafeArea()
+	tabs := bottom < keyboardAtLeast
+	room := float32(0)
+	if tabs {
+		room = capsuleBottom + capsuleHeight + capsuleGap
+	}
 	ui.Box(c).Grow(1).Basis(0).Children(func() {
-		ui.Column(c).Fill().Children(func() { a.tabScreen(c, s, true) })
-		a.capsule(c, s)
+		ui.Column(c).Fill().Padding(0, 0, room, 0).Children(func() { a.tabScreen(c, s, true) })
+		if tabs {
+			a.capsule(c, s)
+		}
 	})
 }
+
+const (
+	capsuleHeight = 60
+	capsuleBottom = 16
+	capsuleGap    = 8
+)
+
+const keyboardAtLeast = 120
 
 func (a *App) regions(c *ui.Context, s *Style) {
 	l := a.lay
@@ -434,10 +468,8 @@ func (a *App) emptyDetail(c *ui.Context, s *Style) {
 
 func (a *App) capsule(c *ui.Context, s *Style) {
 	inbox := BuildInbox(a.snap.Machines, "")
-	_, _, bottom, _ := c.SafeArea()
-	_ = bottom
-	ui.Row(c.Key("capsule")).Absolute().Bottom(16).LeftPercent(50).TranslatePercent(-50, 0).
-		Height(60).Radius(30).Padding(6).Gap(4).Background(s.Raised).
+	ui.Row(c.Key("capsule")).Absolute().Bottom(capsuleBottom).LeftPercent(50).TranslatePercent(-50, 0).
+		Height(capsuleHeight).Radius(capsuleHeight/2).Padding(6).Gap(4).Background(s.Raised).
 		Shadow(0, 12, 32, -8, ui.RGBA(0, 0, 0, shadowAlpha(s))).Border(1, s.Line).Children(func() {
 		for _, t := range tabs {
 			sel := a.tab == t.tab

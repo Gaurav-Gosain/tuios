@@ -574,12 +574,19 @@ var barIcons = map[string]string{
 func (a *App) keyBar(c *ui.Context, s *Style, p Pane, r Route) {
 	t := p.Term()
 	h := float32(appui.KeyBarHeight)
-	ui.Row(c.Key("keybar")).Height(h).Shrink(0).AlignItems(ui.Center).Padding(0, 8).Gap(8).Border(0, ui.Color{}).Children(func() {
-		ui.Scroll(c.Key("keys")).Grow(1).Basis(0).ScrollbarAxes(true, false).Scrollbars(false).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("keybar")).Height(h).Shrink(0).AlignItems(ui.Center).Padding(0, 8).Gap(keyGap).Border(0, ui.Color{}).Children(func() {
+		keys := ui.Scroll(c.Key("keys")).Grow(1).Basis(0).ScrollbarAxes(true, false).Scrollbars(false)
+		w := keyWidth(keys.LayoutBounds().W, len(a.bar))
+		keys.Children(func() {
+			ui.Row(c).Gap(keyGap).AlignItems(ui.Center).Children(func() {
 				for i, k := range a.bar {
 					latched := k.Kind == termview.LatchMod && t.Latched()&k.Mod != 0
-					b := ui.ButtonBase(c.Key(i)).Height(appui.KeyHeight).MinWidth(44).PaddingX(12).Radius(appui.KeyRadius).Center().Label(barLabel(k))
+					b := ui.ButtonBase(c.Key(i)).Height(appui.KeyHeight).Radius(appui.KeyRadius).Center().Label(barLabel(k))
+					if w > 0 {
+						b.Width(w).Shrink(0)
+					} else {
+						b.MinWidth(minKey).PaddingX(12)
+					}
 					if latched {
 						b.Border(1.5, s.Accent)
 					} else {
@@ -614,6 +621,25 @@ func (a *App) keyBar(c *ui.Context, s *Style, p Pane, r Route) {
 			a.focusTerm = true
 		}
 	})
+}
+
+const (
+	minKey = 48
+	keyGap = 8
+)
+
+func keyWidth(avail float32, keys int) float32 {
+	if avail <= 0 || keys == 0 {
+		return 0
+	}
+	fit := int((avail + keyGap) / (minKey + keyGap))
+	if fit < 1 {
+		return avail
+	}
+	if fit >= keys {
+		return minKey
+	}
+	return (avail - keyGap*float32(fit-1)) / float32(fit)
 }
 
 func barLabel(k termview.BarKey) string {

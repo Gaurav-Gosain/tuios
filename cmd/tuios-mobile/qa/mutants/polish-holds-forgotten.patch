@@ -1,0 +1,14 @@
+diff --git a/cmd/tuios-mobile/main.go b/cmd/tuios-mobile/main.go
+index f4119466c..e7a4a0f3b 100644
+--- a/cmd/tuios-mobile/main.go
++++ b/cmd/tuios-mobile/main.go
+@@ -105,8 +105,7 @@ func start() {
+ 			}
+ 		},
+ 		LoadHolds: func() []byte {
+-			data, _ := os.ReadFile(filepath.Join(dir, "holds.json"))
+-			return data
++			return nil
+ 		},
+ 		SaveHolds: func(data []byte) {
+ 			if err := os.WriteFile(filepath.Join(dir, "holds.json"), data, 0o600); err != nil {

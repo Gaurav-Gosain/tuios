@@ -21,7 +21,9 @@ It shows what your agents need from you and lets you answer:
   hinge (`fold`, FF1), and reads hardware keyboards and pointers
   (`hwinput`, FF2).
 - **Notifications** with Allow, Deny and an inline reply, also from the
-  shade while the app is in the background.
+  shade while the app is in the background. The app asks for the
+  permission once: after the first computer is added, or when the person
+  turns notifications on.
 
 The app links the client side of tuios only. It reaches the daemon with
 tuios:// (TRP) when the computer runs `tuios server --listen`, and
@@ -104,6 +106,12 @@ An Android emulator reaches the computer's 127.0.0.1 at 10.0.2.2.
 - `qa/stale.sh` checks approvals that can no longer be answered: when the
   program in a pane ends, its approval leaves the Inbox; when a hold ends,
   the sheet and the row say why and offer no Allow button.
+- `qa/polish.sh` checks at phone width, with the on-screen keyboard: the
+  tab bar covers no part of a screen and hides with the keyboard, the key
+  bar shows only whole keys, the app asks for notifications once, after a
+  computer is added, and not when an approval comes while it is in the
+  background, and an ended hold keeps its reason after the app starts
+  again. Each `qa/mutants/polish-*.patch` is a bug it must catch.
 - `framegen` draws every screen at phone, fold and tablet sizes, in dark
   and light, without a device.
 - `TestAppTransportOverSSH` and `TestAppModelAnswersAnApprovalOverSSH` in

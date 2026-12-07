@@ -18,7 +18,7 @@ func (a *App) machines(c *ui.Context, s *Style, compact bool) {
 		}
 	})
 	ui.Scroll(c.Key("machines")).Grow(1).Basis(0).Children(func() {
-		ui.Column(c).Padding(8, appui.PhoneMargin, 120, appui.PhoneMargin).Children(func() {
+		ui.Column(c).Padding(8, appui.PhoneMargin, 24, appui.PhoneMargin).Children(func() {
 			if len(a.snap.Machines) == 0 {
 				a.noMachines(c, s)
 				return
@@ -221,6 +221,7 @@ func (a *App) startPair(link string) {
 			}
 			ps.done = "The computer is paired."
 			ps.step = ""
+			a.askNotify()
 		}
 		a.redraw()
 	}()
@@ -268,6 +269,7 @@ func (a *App) addScreen(c *ui.Context, s *Style, alone bool) {
 							}
 							*st = addState{}
 							a.SetTab(TabMachines)
+							a.askNotify()
 						}
 						a.redraw()
 					}()
