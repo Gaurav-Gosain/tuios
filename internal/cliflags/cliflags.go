@@ -30,6 +30,8 @@ type Interface struct {
 	// rather than an appearance override, so Overrides leaves it out.
 	ShowKeys     bool
 	NoAnimations bool
+	// ConfigPath overrides the resolved config path for this run.
+	ConfigPath string
 
 	sets []config.OptionSet
 }
@@ -40,6 +42,7 @@ func (i *Interface) Register(fs *pflag.FlagSet) {
 	fs.StringVar(&i.ThemeName, "theme", "", "Color theme to use (e.g., dracula, nord, tokyonight). Leave empty to use standard terminal colors without theming")
 	fs.BoolVar(&i.ShowKeys, "show-keys", false, "Enable showkeys overlay to display pressed keys")
 	fs.BoolVar(&i.NoAnimations, "no-animations", false, "Disable UI animations for instant transitions")
+	fs.StringVar(&i.ConfigPath, "config", "", "Use this config file. Overrides the default location and the XDG_CONFIG_HOME setting")
 	for _, opt := range optionFlags() {
 		f := fs.VarPF(&optionFlag{opt: opt, sets: &i.sets}, opt.Flag, "", "")
 		if opt.Type == config.OptionBool {
@@ -55,6 +58,7 @@ func (i *Interface) Overrides() config.Overrides {
 		ASCIIOnly:    i.ASCIIOnly,
 		NoAnimations: i.NoAnimations,
 		ThemeName:    i.ThemeName,
+		ConfigPath:   i.ConfigPath,
 	}
 }
 

@@ -192,6 +192,7 @@ it if it is gone. `startup.window` also focuses one pane in it. See
 `tuios --help` is the authoritative list. These are the flags it shows today:
 
 - `--standalone`: Run a standalone session without the daemon, overriding `startup.daemon`. `TUIOS_NO_DAEMON=1` does the same for a whole shell
+- `--config <file>`: Use this config file instead of the default. It overrides the standard location and the `XDG_CONFIG_HOME` setting; an empty value (the default) uses that location
 - `--theme <name>`: Color theme to use, such as dracula, nord or tokyonight. Leave it empty (the default) to use the terminal's own colors without theming
 - `--list-themes`: List all available themes and exit
 - `--preview-theme <name>`: Preview a theme's 16 ANSI colors and exit
