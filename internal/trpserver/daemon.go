@@ -9,7 +9,7 @@ import (
 )
 
 func (cs *clientSession) serveDaemon(lc *linkConn, st transport.Stream) {
-	d, err := dialDaemon(cs.s.cfg.SocketPath)
+	d, err := cs.dial()
 	if err != nil {
 		refuse(st, session.CodeNotAllowed, err.Error())
 		return

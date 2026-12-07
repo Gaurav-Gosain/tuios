@@ -13,6 +13,7 @@ import (
 	"errors"
 	"math/rand/v2"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -77,6 +78,15 @@ type Client struct {
 	pending  map[uint64]chan *msg.VerbResult
 	incoming map[uint64]chan transport.Stream
 	bridges  map[uint64]*bridge
+	refused  error
+}
+
+// AttachRefused returns the reason the server gave the last time it refused
+// an attach, such as for a key with no-pty, or nil.
+func (c *Client) AttachRefused() error {
+	c.pmu.Lock()
+	defer c.pmu.Unlock()
+	return c.refused
 }
 
 // Dial connects to the server and opens a session. It fails when the first
@@ -178,6 +188,13 @@ func (c *Client) connect(ctx context.Context) error {
 	cs, err := session.Handshake(ctx, conn, &session.ClientConfig{Signers: c.signers, ResumeToken: token, Panes: c.panes(), Build: c.opts.Build})
 	if err != nil {
 		_ = conn.CloseWithError(session.CodeOK, "")
+		if re, ok := errors.AsType[*session.RefusedError](err); ok {
+			why := strings.TrimPrefix(re.Message, "trp: ")
+			if why != "" {
+				why = strings.ToUpper(why[:1]) + why[1:]
+			}
+			return errfmt.Errorf("the server at %s refused your SSH key. %s", c.opts.Addr, why)
+		}
 		if errors.Is(err, session.ErrRefused) {
 			return errfmt.Errorf("the server at %s did not take any of your SSH keys. Add your public key to ~/.ssh/authorized_keys on the server: %w", c.opts.Addr, err)
 		}

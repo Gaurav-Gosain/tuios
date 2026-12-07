@@ -41,6 +41,11 @@ key. A client proves an SSH key of the user: the server accepts the keys in
 ~/.ssh/authorized_keys, or in the file --authorized-keys names. The server
 key is made on the first run and kept in the state folder of tuios.
 
+The server applies the options of a key line, such as from=, expiry-time=
+and restrict. A key that tuios pair added gets the policy of its device.
+The server refuses a key with an option that it cannot apply, and the
+client shows the option.
+
 Run it outside a tuios pane, for example as a service. The daemon treats the
 calls of a process in a pane as calls from that pane.`,
 		Example: `  # Serve on port 7878
@@ -236,7 +241,11 @@ func runConnect(arg string, o connectOptions) error {
 	})
 	defer session.SetRemoteDaemon(nil)
 	connectedRemote = name
-	return runDaemonSessionOn("", target.Session, target.Session != "")
+	err = runDaemonSessionOn("", target.Session, target.Session != "")
+	if refused := client.AttachRefused(); err != nil && refused != nil {
+		return errfmt.Errorf("the server at %s refused the attach: %w", target.Addr(), refused)
+	}
+	return err
 }
 
 func streamTRPEvents(client *trpclient.Client, params json.RawMessage, count int) error {

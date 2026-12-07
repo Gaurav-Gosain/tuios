@@ -21849,6 +21849,28 @@ The third control is not caught because it is not a loss. With no offset, the se
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRP' .
 ```
+
+## TRP key options
+
+`TestTRPKeyOptions` adds ten keys to the far `authorized_keys`, each with other options, and connects each over TRP. The paired key (`command="TUIOS stdio-proxy --as phone",restrict`) lists sessions, but `new-window` and `tuios cp` are refused, and the far machine shows no new window and no file. The plain key does both. A key with another command, with `from=` that leaves out 127.0.0.1 or negates it, with `expiry-time=` in the past, or with `environment=` is refused, and the client output names the option. The no-pty key calls verbs but its attach is refused. The plain key attaches.
+
+Run on 2026-12-06 on Linux (go1.27.4-X:nodwarf5), real backend, on `fix/trp-key-options` over main at b994daace.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A paired key reaches the main socket | `clientSession.dial` in `internal/trpserver/server.go` dials the main socket for every key | "new-window with the paired key went past the [hosts.phone] policy" | **caught** |
+| from= is ignored | the from= check taken out of `keyLimits.check` in `trp/session/keyopts.go` | "from= without this address: the key got in" | **caught** |
+| expiry-time= is ignored | the expiry-time= check taken out of `keyLimits.check` | "expiry-time= in the past: the key got in" | **caught** |
+| no-pty is ignored | the no-pty check taken out of `refuseStream` in `internal/trpserver/server.go` | "attach with the no-pty key was not refused with its reason" | **caught** |
+| A paired key copies files | the peer check taken out of `receiveFile` in `internal/trpserver/transfer.go` | "cp with the paired key wrote a file" | **caught** |
+| An unknown option is dropped | `environment` added to `keyOptionsNoEffect` | "environment=: the key got in" | **caught** |
+
+The parser has a security-boundary unit test, `TestKeyOptionsBoundary` in `trp/session/keyopts_test.go`.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPKeyOptions$' .
+```
+
 ## The apps' model answers an approval (internal/appui)
 
 `TestAppModelAnswersAnApprovalOverSSH` (`app_model_test.go`) drives

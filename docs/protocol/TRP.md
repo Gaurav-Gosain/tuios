@@ -108,8 +108,10 @@ bytes 5-8  payload length, big endian, at most 65536
   Each side uses its ids in rising order.
 - Each side starts with a window of 1 MiB per stream and 16 MiB per
   connection. A sender MUST NOT send data past the window of the receiver.
-- While data flows, each side sends a ping every 200 ms. The round trip
-  then includes the queue in the send buffer of the kernel and on the path.
+- While data flows, each side sends a ping every 200 ms. While bulk data
+  flows, it sends the next ping when the pong comes back, if the round trip
+  was at least 5 ms. The round trip then includes the queue in the send
+  buffer of the kernel and on the path.
 - A receiver MUST close the connection when a record breaks these rules,
   because it cannot trust the byte stream after that.
 
@@ -309,7 +311,31 @@ has another namespace and does not verify.
 The server MUST check the signature. It MUST then check that the key is
 allowed, for example in an OpenSSH `authorized_keys` file. When either
 check fails, it sends AuthResult with `ok` false and a reason in
-`message`.
+`message`. When the client has no more keys to try, it shows the last
+reason that names an option (section 5.3.1).
+
+#### 5.3.1. Key options
+
+A line in `authorized_keys` can have options before the key type. A server
+MUST NOT give a key more over TRP than sshd gives it over SSH. For each
+option, it applies the option, or it refuses the line. The reference server
+does this:
+
+| Option | What the server does |
+|---|---|
+| `from="LIST"` | Checks the client address on each Auth, as sshd does: a match of a `!` entry refuses, a match of another entry allows. An entry is an address, a CIDR range, or an address pattern with `*` and `?`. The server does not look up host names, so a host name never matches. A `!` entry must be an address or a CIDR range. With `UseDNS yes`, sshd also matches a `!` entry against the host name of the client, and the server cannot do this. So a `!` entry with a host name or a wildcard refuses the line. These also refuse the line: an entry that is not valid, an entry with a space, and a second `from=`. |
+| `expiry-time="TIME"` | Refuses the key from that time. TIME is `YYYYMMDD[HHMM[SS]]`, in local time, or in UTC with `Z` at the end. |
+| `restrict`, `no-pty` | The key gets no terminal: the server refuses attach and input streams. A later `pty` turns this off, as in sshd. With `command=`, the command decides. |
+| `command="CMD"` | The server accepts only the command that `tuios pair` writes: `TUIOS stdio-proxy --as NAME`, where TUIOS is a tuios binary. The key then reaches the daemon only on its link sockets, as the machine NAME, so the `[hosts.NAME]` policy holds each call. The server refuses `trp.get` and transfer streams for the key. Any other command refuses the line. |
+| `no-agent-forwarding`, `no-port-forwarding`, `no-X11-forwarding`, `no-user-rc`, and the options that turn these back on | No effect. TRP forwards no agent, port or X11 display, and runs no rc file. A value after one of these options refuses the line, as in sshd. |
+| `no-touch-required` | No effect. The server checks the user presence flag of a security key always. |
+| `permitopen`, `permitlisten`, `tunnel` | Refuses the line. TRP forwards no port or tun device. |
+| Any other option, such as `environment`, `principals`, `cert-authority` or `verify-required` | Refuses the line. |
+
+Like sshd, the server takes the first line for the key whose options let it
+in. When no line does, the AuthResult `message` names the option of the
+first line that refused the key. A resume (section 7.2) with a key whose
+limits changed gets a new session.
 
 ### 5.4. Verbs before Auth
 
@@ -520,6 +546,10 @@ A file transfer uses one transfer stream.
   queue does not delay keys and screen updates. The Go module paces the lane
   with a delay-based controller in the style of LEDBAT (RFC 6817). On the
   TCP carrier, the bulk lane also yields to the other streams.
+- A busy CPU makes the link look slow. A sender SHOULD NOT lower its
+  measure of the link rate from a round in which it did not send what its
+  pacer allowed. It SHOULD NOT count a queue from a round trip sample that
+  did not change since its last read.
 - Control, events, pane output and input are never paced.
 - Each peer sends Ping on the control stream every 15 seconds. The other peer
   answers with Pong, with the body of the Ping unchanged. Any frame from the
@@ -630,6 +660,8 @@ check passes, 1 when a check fails, and 2 when it cannot run the adapter.
   and show no session data.
 - A resume token works only with the key that got it, and only after the
   client proves that key again.
+- A key with options in `authorized_keys` gets no more over TRP than over
+  SSH. Section 5.3.1 lists what the server does for each option.
 - A receiver limits frames to 1 MiB and checks every length before it reads
   the bytes.
 - This protocol is experimental. It has had no outside security review.
