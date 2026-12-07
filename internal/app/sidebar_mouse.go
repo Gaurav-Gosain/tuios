@@ -373,6 +373,8 @@ func (m *OS) sidebarClick(x, y int, right bool) bool {
 		m.RestartRailPane()
 	case sidebarRowCustomLink:
 		m.queueSidebarCmd(m.OpenLink(hit.WindowID))
+	case sidebarRowCustomAction:
+		m.runRailRowAction(hit.WindowID)
 	case sidebarRowCollapse:
 		m.SidebarToggleCollapsed()
 	case sidebarRowRepo:
@@ -858,7 +860,7 @@ func (m *OS) openSidebarContextMenu(hit sidebarRowHit, x, y int) {
 	}
 
 	switch hit.Kind {
-	case sidebarRowCustomLink:
+	case sidebarRowCustomLink, sidebarRowCustomAction:
 		m.openRailSettingsMenu(x, y)
 		return
 	case sidebarRowHost:
