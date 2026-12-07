@@ -585,7 +585,11 @@ func (a *App) paletteView(c *ui.Context, pal *palette) {
 		rowW := width - 2*6 - 2*10
 		titleW := float32(0)
 		for i := range min(len(items), 60) {
-			titleW = max(titleW, natural(c, items[i].title, fsBody, 0)+1)
+			w := 0
+			if len(items[i].hits) > 0 {
+				w = 650
+			}
+			titleW = max(titleW, natural(c, items[i].title, fsBody, w)+1)
 		}
 		titleW = min(titleW, rowW*0.4)
 		a.pal.reveal = false
