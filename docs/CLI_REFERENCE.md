@@ -6993,7 +6993,7 @@ tuios tml replace SURFACE FILE [--keep-state]
 tuios tml get SURFACE
 tuios tml list [-s SESSION]
 tuios tml close SURFACE [VALUE]
-tuios tml validate FILE
+tuios tml validate FILE [--layout WIDTHxHEIGHT]
 tuios tml render FILE [--width N] [--height N] [--state JSON] [--tab ID] [--ansi]
 ```
 
@@ -7026,6 +7026,9 @@ From a pane, these commands need the `write` grant, and `tml patch`,
 button's `pane('send-text', ...)` runs with the opening pane's grants, and tuios
 asks the person before a surface first types into a pane. `tml validate` prints each problem with its line, the node and the fix,
 and exits with status 1 when the document has errors. It needs no daemon.
+With `--layout 80x24` it also lays the document out at that size and prints
+one line for each box: its kind, its id, its place and its size. A box that
+its row drops for `collapse` ends in `collapsed`.
 
 `tml render` prints the document drawn as text, as tuios draws it in a pane,
 and opens nothing. The width is the terminal's width, or 100 when standard

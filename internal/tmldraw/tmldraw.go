@@ -174,23 +174,9 @@ func Render(s *loom.Surface, w, h int, hooks Hooks) *loom.Buffer {
 
 // Draw draws doc as text, o.Width by o.Height cells.
 func Draw(doc *tml.Node, o Options) (string, error) {
-	doc = doc.Clone()
-	if len(o.State) > 0 {
-		doc.SetAttr("state", tml.Value{Kind: tml.KindObject, Raw: o.State})
-	}
-	lim := tml.PersonLimits()
-	s, err := loom.New(doc, &loom.Options{Palette: o.Palette, Ground: loom.GroundNone, Limits: &lim, Placement: o.Placement})
+	s, err := surface(doc, o)
 	if err != nil {
 		return "", err
-	}
-	view := o.View
-	if o.Tab != "" {
-		if view, err = openTab(s, doc, view, o.Tab); err != nil {
-			return "", err
-		}
-	}
-	if view != nil {
-		s.SetView(view)
 	}
 	w, h := max(o.Width, 1), max(o.Height, 1)
 	dx, dy, iw, ih := 0, 0, w, h
@@ -214,6 +200,41 @@ func Draw(doc *tml.Node, o Options) (string, error) {
 		out = strings.Join(lines, "\n")
 	}
 	return out, nil
+}
+
+// Layout lays doc out o.Width by o.Height cells and returns loom's dump of
+// the layout: one line per box with its kind, id, place and size. It keeps
+// no margin, whatever o.Inset says, so the places are in the document's own
+// cells.
+func Layout(doc *tml.Node, o Options) (string, error) {
+	s, err := surface(doc, o)
+	if err != nil {
+		return "", err
+	}
+	Render(s, max(o.Width, 1), max(o.Height, 1), Hooks{})
+	return s.Debug(), nil
+}
+
+func surface(doc *tml.Node, o Options) (*loom.Surface, error) {
+	doc = doc.Clone()
+	if len(o.State) > 0 {
+		doc.SetAttr("state", tml.Value{Kind: tml.KindObject, Raw: o.State})
+	}
+	lim := tml.PersonLimits()
+	s, err := loom.New(doc, &loom.Options{Palette: o.Palette, Ground: loom.GroundNone, Limits: &lim, Placement: o.Placement})
+	if err != nil {
+		return nil, err
+	}
+	view := o.View
+	if o.Tab != "" {
+		if view, err = openTab(s, doc, view, o.Tab); err != nil {
+			return nil, err
+		}
+	}
+	if view != nil {
+		s.SetView(view)
+	}
+	return s, nil
 }
 
 func openTab(s *loom.Surface, doc *tml.Node, view *loom.View, id string) (*loom.View, error) {

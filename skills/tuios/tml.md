@@ -59,7 +59,7 @@ Make it look good:
 Each line gives a component, its attributes and what it holds.
 `*` marks a required attribute. `a|b` lists the accepted values.
 `=path` marks a data attribute. It takes a state path such as `state.rows`, with no braces.
-Every component also takes as each enter exit grow h id if key max-h max-w min-h min-w pad show skeleton stagger w.
+Every component also takes as collapse each enter exit grow h id if key max-h max-w min-h min-w pad show skeleton stagger w.
 A field is a component with `name*`. Every field also takes bind=path disabled label on-change required value.
 
 Root:
@@ -198,6 +198,7 @@ wraps when it does not fit.
 ```sh
 tuios tml validate deploy.tml              # check it first: each problem names the fix
 tuios tml render deploy.tml                # read how it looks
+tuios tml validate deploy.tml --layout 60x20 # print the place and size of each box
 answer=$(tuios tml show deploy.tml --wait) # "yes", "no", or null when dismissed
 ```
 

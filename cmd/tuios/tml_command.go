@@ -5,11 +5,14 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/tmldraw"
 	"github.com/spf13/cobra"
 	"tuios.dev/tml"
 )
@@ -257,17 +260,33 @@ it from the person's answer. Without VALUE it prints null.`,
 }
 
 func newTMLValidateCommand() *cobra.Command {
-	return &cobra.Command{
+	var layout string
+	cmd := &cobra.Command{
 		Use:   "validate FILE",
 		Short: "Check a TML document",
 		Long: `Check a TML document, and print each problem with its place and the fix.
 
 FILE is a TML text or TML JSON file, or - for standard input. The command
 exits with status 1 when the document has errors. Warnings alone pass. It
-needs no daemon.`,
-		Example: `  tuios tml validate report.tml`,
-		Args:    cobra.ExactArgs(1),
+needs no daemon.
+
+With --layout, the command also lays the document out at that size. It prints
+one line for each box: its kind, its id after #, its place as x,y and its size.
+A box that show hides ends in "hidden". A box that its row drops for collapse
+ends in "collapsed".`,
+		Example: `  tuios tml validate report.tml
+
+  # Print the place and size of each box in an 80 by 24 pane
+  tuios tml validate report.tml --layout 80x24`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
+			var w, h int
+			if layout != "" {
+				var ok bool
+				if w, h, ok = parseCellSize(layout); !ok {
+					return errfmt.Errorf("--layout %q is not a size. Give the width and the height in cells, such as 80x24", layout)
+				}
+			}
 			src, err := readTMLSource(args[0], os.Stdin)
 			if err != nil {
 				return err
@@ -275,9 +294,37 @@ needs no daemon.`,
 			if err := checkTMLSource(args[0], src, os.Stdout); err != nil {
 				return &statusError{code: 1}
 			}
+			if layout == "" {
+				return nil
+			}
+			lim := tml.PersonLimits()
+			doc, err := tml.Parse(src, &tml.ParseOptions{Limits: &lim})
+			if err != nil {
+				return errfmt.Errorf("%s: %w", args[0], err)
+			}
+			out, err := tmldraw.Layout(doc, tmldraw.Options{Width: w, Height: h, Placement: "pane"})
+			if err != nil {
+				return errfmt.Errorf("%s: %w", args[0], err)
+			}
+			fmt.Print(out)
 			return nil
 		},
 	}
+	cmd.Flags().StringVar(&layout, "layout", "", "Print the place and size of each box at this size, such as 80x24")
+	return cmd
+}
+
+func parseCellSize(s string) (w, h int, ok bool) {
+	ws, hs, found := strings.Cut(strings.ToLower(strings.TrimSpace(s)), "x")
+	if !found {
+		return 0, 0, false
+	}
+	w, errW := strconv.Atoi(ws)
+	h, errH := strconv.Atoi(hs)
+	if errW != nil || errH != nil || w < 1 || h < 1 || w > 4096 || h > 4096 {
+		return 0, 0, false
+	}
+	return w, h, true
 }
 
 func streamTMLEvents(client *session.VerbClient, raw json.RawMessage, stdout io.Writer) error {
