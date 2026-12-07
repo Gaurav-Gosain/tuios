@@ -88,6 +88,16 @@ func printLink(t *testing.T, term *tuitest.Terminal, port int, marker string) {
 	}
 }
 
+func forwardedAddr(link string) (string, bool) {
+	for _, prefix := range []string{"http://localhost:", "http://127.0.0.1:"} {
+		if rest, ok := strings.CutPrefix(link, prefix); ok {
+			addr, _, _ := strings.Cut(rest, "/")
+			return addr, true
+		}
+	}
+	return "", false
+}
+
 func clickLink(t *testing.T, term *tuitest.Terminal, port int) {
 	t.Helper()
 	col, row := mustFind(t, term, "L: http://localhost:"+strconv.Itoa(port))
@@ -173,10 +183,9 @@ func TestLinkFromAFarPaneOpensThroughAForward(t *testing.T) {
 		local = got[1]
 		return true, ""
 	})
-	rest, ok := strings.CutPrefix(local, "http://localhost:")
-	addr, _, _ := strings.Cut(rest, "/")
+	addr, ok := forwardedAddr(local)
 	if !ok || !strings.HasSuffix(local, "/hello") || addr == strconv.Itoa(port) {
-		t.Fatalf("ASSERTION: the far link opened as %q; want http://localhost:PORT/hello on another port than %d, which a program here holds", local, port)
+		t.Fatalf("ASSERTION: the far link opened as %q; want http://localhost:PORT/hello or http://127.0.0.1:PORT/hello on another port than %d, which a program here holds", local, port)
 	}
 	addr = "127.0.0.1:" + addr
 	toast := "Forwarded port " + strconv.Itoa(port) + " on build to localhost:" + strings.TrimPrefix(addr, "127.0.0.1:")
@@ -219,8 +228,7 @@ func TestLinkFromAFarPaneOpensThroughAForward(t *testing.T) {
 		return len(got) == 4, fmt.Sprintf("opened %q", got)
 	})
 	again := openedLinks(record)[3]
-	rest, _ = strings.CutPrefix(again, "http://localhost:")
-	addr2, _, _ := strings.Cut(rest, "/")
+	addr2, _ := forwardedAddr(again)
 	addr2 = "127.0.0.1:" + addr2
 	if !forwardAnswers(addr2) {
 		t.Fatalf("ASSERTION: the new forward %s does not answer", addr2)
@@ -277,7 +285,7 @@ func TestLinkFromAFarPaneOpensThroughAForward(t *testing.T) {
 	mouseClick(t, term, col+2, row2, tuitest.MouseLeft, 0)
 	waitUntil(t, "a click on the ask opens the link through a forward", uiTimeout, func() (bool, string) {
 		got := openedLinks(record)
-		return len(got) == opened+1 && got[opened] != want && strings.HasPrefix(got[opened], "http://localhost:"), fmt.Sprintf("opened %q", got)
+		return len(got) == opened+1 && got[opened] != want && func() bool { _, ok := forwardedAddr(got[opened]); return ok }(), fmt.Sprintf("opened %q", got)
 	})
 	alive(t, term, "after the forwards")
 }

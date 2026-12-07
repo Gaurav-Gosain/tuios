@@ -157,7 +157,7 @@ func (m *OS) linkForwardDone(msg linkForwardDoneMsg) tea.Cmd {
 	}
 	u := *t.u
 	host := u.Hostname()
-	if host == "::1" && !msg.v6 {
+	if !msg.v6 && (host == "::1" || strings.EqualFold(host, "localhost")) {
 		host = "127.0.0.1"
 	}
 	if msg.local != t.key.port || host != u.Hostname() {
