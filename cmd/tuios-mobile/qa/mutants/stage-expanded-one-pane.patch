@@ -1,0 +1,11 @@
+--- a/cmd/tuios-mobile/phone/sessions.go
++++ b/cmd/tuios-mobile/phone/sessions.go
+@@ -94,7 +94,7 @@
+ }
+ 
+ func (a *App) sessionScreen(c *ui.Context, s *Style, r Route, alone bool) {
+-	if !alone && a.lay.Panes != 1 {
++	if !alone && a.lay.Panes == 0 {
+ 		a.stage(c, s, r)
+ 		return
+ 	}

@@ -1,0 +1,11 @@
+--- a/cmd/tuios-mobile/phone/sessions.go
++++ b/cmd/tuios-mobile/phone/sessions.go
+@@ -201,7 +201,7 @@
+ 			focus = leaves[i]
+ 		}
+ 	}
+-	if a.lay.Panes == 2 && tree != nil {
++	if false && tree != nil {
+ 		tree = neighbours(tree, focus)
+ 	}
+ 	var hidden []string
