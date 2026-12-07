@@ -83,6 +83,9 @@ func New(opts Options) (*Setup, error) {
 	if strings.HasPrefix(opts.Dest, "-") {
 		return nil, errfmt.Errorf("the address %q starts with a dash, which ssh reads as an option", opts.Dest)
 	}
+	if federation.AddrScheme(opts.Dest) != "" {
+		return nil, errfmt.Errorf("setup runs over ssh, and %s is not an ssh address. To reach a machine over TRP, run 'tuios hosts add NAME %s'", opts.Dest, opts.Dest)
+	}
 	if err := federation.CheckSSHOptions(opts.SSHOptions); err != nil {
 		return nil, err
 	}

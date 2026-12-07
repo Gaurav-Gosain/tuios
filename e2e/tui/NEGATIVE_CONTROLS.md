@@ -21849,6 +21849,22 @@ The third control is not caught because it is not a loss. With no offset, the se
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRP' .
 ```
+## A host over TRP
+
+`TestAHostOverTRP` (`trp_host_test.go`) gives the hub one host, build, whose `[hosts]` address is the `tuios://` URI of a `tuios server --listen` on another isolated base. The hub has no ssh stand-in. With no pin kept, `tuios hosts` must name `tuios connect --pin`. With the pin kept and a `retry-host`, the host must come up, the server must log a host link, and the listing must mark the address as TRP and experimental. A folder of 200 files copied to build and back with `tuios cp` must keep every SHA-256. `tuios new --host build --ssh` must refuse the host. The artifact is `trp-host.txt` under `TUIOS_E2E_FRAMES`: each listing, the start and end events of each copy, the refusal and the server log.
+
+Run on 2026-12-08 on macOS (go1.27.4), real backend, over main at 00898b0b0 with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The server does not serve the link family | `acceptStreams` in `internal/trpserver/server.go` drops the `FamilyLink` case | "with the pin kept, the hub never reported build up over TRP" | **caught** |
+| The link dials ssh for a `tuios://` address | `SSHDialerEnv` in `internal/federation/dial.go` skips `schemeDial` | "with no pin kept, the listing never named 'tuios connect --pin'" | **caught** |
+| A terminal on the host runs ssh for a TRP host | `OpenArgs` in `internal/federation/open.go` skips `RequireSSH` | "a command that runs ssh did not refuse the TRP host" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestAHostOverTRP$' .
+```
+
 ## The apps' model answers an approval (internal/appui)
 
 `TestAppModelAnswersAnApprovalOverSSH` (`app_model_test.go`) drives

@@ -98,9 +98,13 @@ func printHostList(w io.Writer, raw json.RawMessage) error {
 				load += ", " + strconv.FormatInt(h.RTTMillis, 10) + " ms"
 			}
 		}
+		addr := h.Addr
+		if federation.AddrScheme(addr) != "" {
+			addr += " (TRP, experimental)"
+		}
 		rows = append(rows, []string{
 			h.Host,
-			h.Addr,
+			addr,
 			hostStatusWord(h.Status),
 			version,
 			protocol,

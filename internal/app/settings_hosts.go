@@ -89,6 +89,17 @@ func hostFileKeyPaths() []string {
 }
 
 func (m *OS) hostRowStatus(name string) string {
+	return m.hostLinkKind(name) + m.hostLinkState(name)
+}
+
+func (m *OS) hostLinkKind(name string) string {
+	if m.UserConfig == nil || federation.AddrScheme(m.UserConfig.Hosts[name].Addr) == "" {
+		return ""
+	}
+	return "The link runs over TRP. This is experimental. "
+}
+
+func (m *OS) hostLinkState(name string) string {
 	if r, ok := m.hostTests[name]; ok {
 		return hostStateSentence(string(r.Status), r.Reason, r.Detail) +
 			" Press enter to change the host."

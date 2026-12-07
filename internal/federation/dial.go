@@ -64,6 +64,9 @@ func SSHDialerEnv(sshBinary string, env func(Host) []string) Dialer {
 		sshBinary = "ssh"
 	}
 	return func(ctx context.Context, h Host) (Transport, error) {
+		if t, ok, err := schemeDial(ctx, h); ok {
+			return t, err
+		}
 		var e []string
 		if env != nil {
 			e = env(h)
