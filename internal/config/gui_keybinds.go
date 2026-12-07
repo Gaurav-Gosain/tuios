@@ -41,6 +41,7 @@ var GUIActionDescriptions = map[string]string{
 	"gui_toggle_files":         "Show or hide the files panel",
 	"gui_toggle_right_sidebar": "Show or hide the right sidebar",
 	"gui_quick_terminal":       "Show or hide the quick terminal, from any app",
+	"gui_port_forwards":        "Reach a port on a linked machine from this machine",
 }
 
 // GUIMenuIDs maps each id of a guios menu command to the action it runs. The
@@ -77,6 +78,7 @@ var GUIMenuIDs = func() map[string]string {
 		"text.bigger":         "gui_font_bigger", "text.smaller": "gui_font_smaller", "text.reset": "gui_font_reset",
 		"quickTerminal.toggle": "gui_quick_terminal",
 		"theme.pick":           "theme_picker", "theme.edit": "edit_theme",
+		"machine.forwards": "gui_port_forwards",
 	}
 	for n := '1'; n <= '9'; n++ {
 		m["workspace."+string(n)] = "switch_workspace_" + string(n)
@@ -97,6 +99,7 @@ func getDefaultGUIKeybinds() map[string][]string {
 		"open_settings":            {"mod+,"},
 		"gui_open_project":         mac("cmd+o", "ctrl+shift+o"),
 		"add_machine":              {"mod+shift+l"},
+		"gui_port_forwards":        mac("cmd+alt+f", "ctrl+alt+f"),
 		"new_agent":                mac("cmd+shift+n", "alt+shift+n"),
 		"gui_restart_pane":         {"mod+shift+r"},
 		"gui_browser":              mac("cmd+shift+b", "alt+shift+b"),

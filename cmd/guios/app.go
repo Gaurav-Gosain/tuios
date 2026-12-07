@@ -176,6 +176,7 @@ type App struct {
 	shots                     map[string]*paneShot
 	nav                       navigator
 	go2                       gotoState
+	fw                        fwdState
 	pip                       pipState
 	subOpen                   map[string]bool
 	ka                        keepAwake

@@ -16643,3 +16643,205 @@ func GotoHintClose() string { return In(i18n.Locale()).GotoHintClose() }
 func (msgs Messages) GotoHintClose() string {
 	return Catalog.Format(msgs.locale, "gotoHintClose", nil)
 }
+
+// ActionPortForwards says "Port forwards"
+// in the language the app shows.
+func ActionPortForwards() string { return In(i18n.Locale()).ActionPortForwards() }
+
+// ActionPortForwards says "Port forwards"
+// in the language of msgs.
+func (msgs Messages) ActionPortForwards() string {
+	return Catalog.Format(msgs.locale, "actionPortForwards", nil)
+}
+
+// FwdLabel says "Port forwards"
+// in the language the app shows.
+func FwdLabel() string { return In(i18n.Locale()).FwdLabel() }
+
+// FwdLabel says "Port forwards"
+// in the language of msgs.
+func (msgs Messages) FwdLabel() string {
+	return Catalog.Format(msgs.locale, "fwdLabel", nil)
+}
+
+// FwdPlaceholder says "Machine and port, for example build:8080"
+// in the language the app shows.
+func FwdPlaceholder() string { return In(i18n.Locale()).FwdPlaceholder() }
+
+// FwdPlaceholder says "Machine and port, for example build:8080"
+// in the language of msgs.
+func (msgs Messages) FwdPlaceholder() string {
+	return Catalog.Format(msgs.locale, "fwdPlaceholder", nil)
+}
+
+// FwdHow says "Type a machine and a port, then push Enter. To set the local port, add it after a space, for example build:8080 3000."
+// in the language the app shows.
+func FwdHow() string { return In(i18n.Locale()).FwdHow() }
+
+// FwdHow says "Type a machine and a port, then push Enter. To set the local port, add it after a space, for example build:8080 3000."
+// in the language of msgs.
+func (msgs Messages) FwdHow() string {
+	return Catalog.Format(msgs.locale, "fwdHow", nil)
+}
+
+// FwdMachines says "Machines: {names}"
+// in the language the app shows.
+func FwdMachines(names string) string { return In(i18n.Locale()).FwdMachines(names) }
+
+// FwdMachines says "Machines: {names}"
+// in the language of msgs.
+func (msgs Messages) FwdMachines(names string) string {
+	return Catalog.Format(msgs.locale, "fwdMachines", map[string]any{"names": names})
+}
+
+// FwdNoMachine says "No machine is linked to this computer. Add a machine first."
+// in the language the app shows.
+func FwdNoMachine() string { return In(i18n.Locale()).FwdNoMachine() }
+
+// FwdNoMachine says "No machine is linked to this computer. Add a machine first."
+// in the language of msgs.
+func (msgs Messages) FwdNoMachine() string {
+	return Catalog.Format(msgs.locale, "fwdNoMachine", nil)
+}
+
+// FwdUnknownHost says "No linked machine has the name {name}."
+// in the language the app shows.
+func FwdUnknownHost(name string) string { return In(i18n.Locale()).FwdUnknownHost(name) }
+
+// FwdUnknownHost says "No linked machine has the name {name}."
+// in the language of msgs.
+func (msgs Messages) FwdUnknownHost(name string) string {
+	return Catalog.Format(msgs.locale, "fwdUnknownHost", map[string]any{"name": name})
+}
+
+// FwdWillStart says "Enter starts a forward to port {port} on {host}."
+// in the language the app shows.
+func FwdWillStart(port string, host string) string { return In(i18n.Locale()).FwdWillStart(port, host) }
+
+// FwdWillStart says "Enter starts a forward to port {port} on {host}."
+// in the language of msgs.
+func (msgs Messages) FwdWillStart(port string, host string) string {
+	return Catalog.Format(msgs.locale, "fwdWillStart", map[string]any{"port": port, "host": host})
+}
+
+// FwdWillStartLocal says "Enter starts a forward to port {port} on {host}, on local port {local}."
+// in the language the app shows.
+func FwdWillStartLocal(port string, host string, local string) string {
+	return In(i18n.Locale()).FwdWillStartLocal(port, host, local)
+}
+
+// FwdWillStartLocal says "Enter starts a forward to port {port} on {host}, on local port {local}."
+// in the language of msgs.
+func (msgs Messages) FwdWillStartLocal(port string, host string, local string) string {
+	return Catalog.Format(msgs.locale, "fwdWillStartLocal", map[string]any{"port": port, "host": host, "local": local})
+}
+
+// FwdLocalPort says "Local port {port}"
+// in the language the app shows.
+func FwdLocalPort(port string) string { return In(i18n.Locale()).FwdLocalPort(port) }
+
+// FwdLocalPort says "Local port {port}"
+// in the language of msgs.
+func (msgs Messages) FwdLocalPort(port string) string {
+	return Catalog.Format(msgs.locale, "fwdLocalPort", map[string]any{"port": port})
+}
+
+// FwdStarting says "Starting"
+// in the language the app shows.
+func FwdStarting() string { return In(i18n.Locale()).FwdStarting() }
+
+// FwdStarting says "Starting"
+// in the language of msgs.
+func (msgs Messages) FwdStarting() string {
+	return Catalog.Format(msgs.locale, "fwdStarting", nil)
+}
+
+// FwdOpen says "Open"
+// in the language the app shows.
+func FwdOpen() string { return In(i18n.Locale()).FwdOpen() }
+
+// FwdOpen says "Open"
+// in the language of msgs.
+func (msgs Messages) FwdOpen() string {
+	return Catalog.Format(msgs.locale, "fwdOpen", nil)
+}
+
+// FwdStopping says "Stopping"
+// in the language the app shows.
+func FwdStopping() string { return In(i18n.Locale()).FwdStopping() }
+
+// FwdStopping says "Stopping"
+// in the language of msgs.
+func (msgs Messages) FwdStopping() string {
+	return Catalog.Format(msgs.locale, "fwdStopping", nil)
+}
+
+// FwdFailed says "Failed"
+// in the language the app shows.
+func FwdFailed() string { return In(i18n.Locale()).FwdFailed() }
+
+// FwdFailed says "Failed"
+// in the language of msgs.
+func (msgs Messages) FwdFailed() string {
+	return Catalog.Format(msgs.locale, "fwdFailed", nil)
+}
+
+// FwdCopied says "Copied {addr}"
+// in the language the app shows.
+func FwdCopied(addr string) string { return In(i18n.Locale()).FwdCopied(addr) }
+
+// FwdCopied says "Copied {addr}"
+// in the language of msgs.
+func (msgs Messages) FwdCopied(addr string) string {
+	return Catalog.Format(msgs.locale, "fwdCopied", map[string]any{"addr": addr})
+}
+
+// FwdHintStart says "Start"
+// in the language the app shows.
+func FwdHintStart() string { return In(i18n.Locale()).FwdHintStart() }
+
+// FwdHintStart says "Start"
+// in the language of msgs.
+func (msgs Messages) FwdHintStart() string {
+	return Catalog.Format(msgs.locale, "fwdHintStart", nil)
+}
+
+// FwdHintOpen says "Open"
+// in the language the app shows.
+func FwdHintOpen() string { return In(i18n.Locale()).FwdHintOpen() }
+
+// FwdHintOpen says "Open"
+// in the language of msgs.
+func (msgs Messages) FwdHintOpen() string {
+	return Catalog.Format(msgs.locale, "fwdHintOpen", nil)
+}
+
+// FwdHintCopy says "Copy"
+// in the language the app shows.
+func FwdHintCopy() string { return In(i18n.Locale()).FwdHintCopy() }
+
+// FwdHintCopy says "Copy"
+// in the language of msgs.
+func (msgs Messages) FwdHintCopy() string {
+	return Catalog.Format(msgs.locale, "fwdHintCopy", nil)
+}
+
+// FwdHintStop says "Stop"
+// in the language the app shows.
+func FwdHintStop() string { return In(i18n.Locale()).FwdHintStop() }
+
+// FwdHintStop says "Stop"
+// in the language of msgs.
+func (msgs Messages) FwdHintStop() string {
+	return Catalog.Format(msgs.locale, "fwdHintStop", nil)
+}
+
+// FwdHintRemove says "Remove"
+// in the language the app shows.
+func FwdHintRemove() string { return In(i18n.Locale()).FwdHintRemove() }
+
+// FwdHintRemove says "Remove"
+// in the language of msgs.
+func (msgs Messages) FwdHintRemove() string {
+	return Catalog.Format(msgs.locale, "fwdHintRemove", nil)
+}

@@ -57,6 +57,8 @@ func (a *App) run(id string, args map[string]string) {
 		a.toggleCockpit()
 	case "machine.keepAwake":
 		a.cycleKeepAwake()
+	case "machine.forwards":
+		a.openForwards()
 	case "agents.new":
 		if b := a.ck.tabs.board; a.ck.open && a.ck.view == viewBoard && b != nil {
 			if t, ok := b.card(b.sel); ok {
@@ -227,6 +229,7 @@ var actionTitles = map[string]func() string{
 	"session.attention":       locales.ActionJumpToAttention,
 	"agents.toggle":           locales.ActionAgents,
 	"machine.keepAwake":       locales.ActionKeepAwake,
+	"machine.forwards":        locales.ActionPortForwards,
 	"agents.new":              locales.ActionNewAgent,
 	"session.next":            locales.ActionNextSession,
 	"session.previous":        locales.ActionPreviousSession,

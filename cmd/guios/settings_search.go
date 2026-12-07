@@ -112,6 +112,7 @@ var actionWords = map[string]string{
 	"agents.toggle":       "agents cockpit inbox approvals thread mail board",
 	"agents.new":          "new agent start spawn launch claude codex fan attempts worktree task",
 	"machine.keepAwake":   "keep awake sleep suspend caffeinate power inhibit",
+	"machine.forwards":    "port forward tunnel localhost link machine remote web server",
 	"session.next":        "switch tab forward",
 	"session.previous":    "switch tab back backward",
 	"session.rename":      "name title label",
