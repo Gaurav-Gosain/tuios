@@ -1,8 +1,12 @@
 package app
 
 import (
+	"image/color"
+	"os/exec"
 	"strings"
 	"time"
+
+	"charm.land/lipgloss/v2"
 
 	"github.com/charmbracelet/x/ansi"
 
@@ -25,6 +29,7 @@ type railCustomState struct {
 	runnable bool
 	gen      uint64
 	ctx      dockengine.RailContext
+	cfg      config.SidebarCustomConfig
 }
 
 func (m *OS) railCustomEnabled() bool {
@@ -67,6 +72,18 @@ func (m *OS) secondaryRailCustomConfig() config.SidebarCustomConfig {
 		return *cfg.Custom
 	}
 	return config.SidebarCustomConfig{}
+}
+
+func (m *OS) railCustomRowSet() (rows []dockengine.Row, failure string, rowSet bool) {
+	component, cfg := railCustomComponent, m.railCustomConfig()
+	if m.sidebarDrawing {
+		component, cfg = railSecondaryComponent, m.secondaryRailCustomConfig()
+	}
+	if cfg.ResolvedSource() == config.SidebarCustomSourceText {
+		return nil, "", false
+	}
+	rows, failure = m.dockEngine.Rows(component)
+	return rows, failure, true
 }
 
 func (m *OS) railCustomRows() []string {
@@ -132,7 +149,7 @@ func (m *OS) railCustomRunnable() bool {
 	if !custom.HasCommand() {
 		return false
 	}
-	_, err := config.ParseSidebarCustomRefresh(custom.Refresh)
+	_, err := custom.ResolvedRefresh()
 	return err == nil
 }
 
@@ -163,26 +180,22 @@ func (m *OS) secondaryRailCustomComponent() *dockengine.Component {
 	if !config.SidebarCustomPlaced(sections) {
 		return nil
 	}
-	refresh, err := config.ParseSidebarCustomRefresh(custom.Refresh)
+	c, err := dockengine.RailComponentFor(railSecondaryComponent, custom)
 	if err != nil {
 		return nil
 	}
-	return &dockengine.Component{Name: railSecondaryComponent, Command: custom.Command, Refresh: refresh, MultiLine: true, Coalesce: true}
+	return c
 }
 
 func (m *OS) railCustomComponent() *dockengine.Component {
 	if !m.railCustomWanted() {
 		return nil
 	}
-	custom := m.railCustomConfig()
-	refresh, _ := config.ParseSidebarCustomRefresh(custom.Refresh)
-	return &dockengine.Component{
-		Name:      railCustomComponent,
-		Command:   custom.Command,
-		Refresh:   refresh,
-		MultiLine: true,
-		Coalesce:  true,
+	c, err := dockengine.RailComponentFor(railCustomComponent, m.railCustomConfig())
+	if err != nil {
+		return nil
 	}
+	return c
 }
 
 func (m *OS) railContextNow() dockengine.RailContext {
@@ -261,7 +274,8 @@ func (m *OS) RailCustomSyncCmd() tea.Cmd {
 		return nil
 	}
 	var cmd tea.Cmd
-	if want := m.railCustomWanted(); want != m.railCustom.on || (m.secondaryRailCustomComponent() != nil) != m.railCustomSecond.on {
+	if want := m.railCustomWanted(); want != m.railCustom.on || (m.secondaryRailCustomComponent() != nil) != m.railCustomSecond.on ||
+		m.railCustomConfig() != m.railCustom.cfg || m.secondaryRailCustomConfig() != m.railCustomSecond.cfg {
 		cmd = m.ReloadDockComponents(nil)
 	}
 	m.syncRailContext()
@@ -302,6 +316,9 @@ func (m *OS) railCustomInfo() DockComponentInfo {
 	}
 	if c, ok := m.dockEngine.Component(railCustomComponent); ok {
 		info.Refresh = c.Refresh.Kind.String()
+		if custom.ResolvedSource() == config.SidebarCustomSourceStream {
+			info.Refresh = config.SidebarCustomSourceStream
+		}
 		info.Text = c.Output()
 		info.LastExit = c.LastExit()
 		info.LastErr = c.LastErr()
@@ -319,7 +336,7 @@ func (m *OS) railCustomInfo() DockComponentInfo {
 		return info
 	}
 	info.Stopped = true
-	_, refreshErr := config.ParseSidebarCustomRefresh(custom.Refresh)
+	_, refreshErr := custom.ResolvedRefresh()
 	switch {
 	case !custom.HasCommand():
 		info.LastErr = "no command is set in [appearance.sidebar.custom], so the section draws its title over nothing"
@@ -330,4 +347,118 @@ func (m *OS) railCustomInfo() DockComponentInfo {
 		info.LastErr = "the layout in [appearance.sidebar] sections does not place custom, so the command does not run"
 	}
 	return info
+}
+
+func railRowColor(token string, pal chromekit.Palette) color.Color {
+	switch token {
+	case "accent":
+		return pal.Accent
+	case "info":
+		return pal.Info
+	case "success":
+		return pal.Success
+	case "warning":
+		return pal.Warning
+	case "error":
+		return pal.Warn
+	case "muted":
+		return pal.FgDim
+	case "dim":
+		return pal.FgMute
+	}
+	return nil
+}
+
+func (m *OS) sidebarRowSetRow(r dockengine.Row, cw int, pal chromekit.Palette, st sidebarRowState) string {
+	rowBg := sidebarRowBg(st, pal)
+	ink := railRowColor(r.Color, pal)
+	room := max(cw-1, 0)
+	var b strings.Builder
+	b.WriteString(sidebarStyle(rowBg, nil).Render(" "))
+	if r.Glyph != "" && room > 2 {
+		glyph := overlay.Truncate(r.Glyph, 2)
+		g := glyph + strings.Repeat(" ", max(2-lipgloss.Width(glyph), 0)) + " "
+		fg := ink
+		if fg == nil {
+			fg = pal.FgDim
+		}
+		b.WriteString(sidebarStyle(rowBg, fg).Render(g))
+		room -= lipgloss.Width(g)
+	}
+	title := r.Title
+	detail := r.Detail
+	if title == "" {
+		title, detail = detail, ""
+	}
+	tw := lipgloss.Width(title)
+	if detail != "" && tw+2 < room {
+		tw = min(tw, room)
+	} else {
+		tw, detail = min(tw, room), ""
+	}
+	titleFg := pal.Fg
+	if ink != nil && r.Glyph == "" {
+		titleFg = ink
+	}
+	b.WriteString(sidebarStyle(rowBg, titleFg).Render(overlay.Truncate(title, tw)))
+	if detail != "" {
+		left := room - tw - 2
+		b.WriteString(sidebarStyle(rowBg, pal.FgDim).Render("  " + overlay.Truncate(detail, left)))
+	}
+	return sidebarFit(b.String(), cw, rowBg)
+}
+
+func (m *OS) sidebarRowSetError(failure string, cw int, pal chromekit.Palette) string {
+	return m.sidebarRowSetRow(dockengine.Row{Glyph: "!", Title: railShortError(failure), Color: "error"}, cw, pal, sidebarRowState{})
+}
+
+func railShortError(failure string) string {
+	failure = strings.TrimSpace(failure)
+	if failure == "" {
+		return "the source failed"
+	}
+	if line, _, ok := strings.Cut(failure, "\n"); ok {
+		failure = line
+	}
+	return overlay.Truncate(failure, 120)
+}
+
+func railRowActionKey(a dockengine.Action) string {
+	return a.Kind + ":" + a.Target
+}
+
+func railRowAction(key string) dockengine.Action {
+	kind, target, _ := strings.Cut(key, ":")
+	return dockengine.Action{Kind: kind, Target: target}
+}
+
+func (m *OS) runRailRowAction(key string) {
+	a := railRowAction(key)
+	switch a.Kind {
+	case dockengine.ActionFocus:
+		if m.windowIndexByID(a.Target) < 0 {
+			m.ShowNotification("Rail section "+m.railCustomTitle()+": no pane has the ID "+overlay.Truncate(a.Target, 40), "warning", m.Settings.NotificationDuration)
+			return
+		}
+		m.sidebarFocusWindow(sidebarRowHit{WindowID: a.Target, WindowIndex: -1})
+	case dockengine.ActionURL:
+		m.queueSidebarCmd(m.OpenLink(a.Target))
+	case dockengine.ActionRun:
+		m.queueSidebarCmd(m.runRailRowCommand(a.Target))
+	}
+}
+
+func (m *OS) runRailRowCommand(command string) tea.Cmd {
+	eng, title := m.dockEngine, m.railCustomTitle()
+	return func() tea.Msg {
+		// #nosec G204 - the command comes from the output of the user's own
+		cmd := exec.Command("sh", "-c", command)
+		cmd.Env = eng.RailCommandEnv(railCustomComponent)
+		var stderr tailBuffer
+		cmd.Stdout, cmd.Stderr = nil, &stderr
+		if err := cmd.Run(); err != nil {
+			return dockClickFailedMsg{Name: title, Detail: clickFailureDetail(err, stderr.String()), Rail: true}
+		}
+		return nil
+	}
 }

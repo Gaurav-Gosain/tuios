@@ -1,6 +1,7 @@
 package dockengine
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -36,6 +37,8 @@ type Update struct {
 	Builtin bool
 
 	Text string
+	// Rows is the parsed row set of a component whose Rows is set.
+	Rows []Row
 	Exit int
 	Err  string
 
@@ -65,6 +68,12 @@ type Component struct {
 	// an event keeps its re-run without this (see fire).
 	Coalesce bool
 
+	// Rows reads stdout as a JSON row set (ParseRows), one per run, or one
+	// per line for a push component, rather than as text. MaxRows caps it.
+	Rows    bool
+	MaxRows int
+
+	rows     []Row
 	text     string
 	lastRun  time.Time
 	lastExit int
@@ -75,6 +84,7 @@ type Component struct {
 	stopped  bool
 	reported bool
 	pending  bool
+	shownErr string
 
 	revive chan struct{}
 }
@@ -225,6 +235,20 @@ func (e *Engine) Wakes() int64 {
 		return 0
 	}
 	return e.wakes.Load()
+}
+
+// Rows is a row-set component's current rows and the error that replaces
+// them, as RowSet. The slice is shared: do not change it.
+func (e *Engine) Rows(name string) ([]Row, string) {
+	if e == nil {
+		return nil, ""
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if c, ok := e.comps[name]; ok {
+		return c.rows, c.shownErr
+	}
+	return nil, ""
 }
 
 // Text is a component's current cell text.
@@ -567,7 +591,7 @@ func (e *Engine) runOnce(c *Component) {
 		return
 	}
 	var rail RailContext
-	if c.Name == RailComponent || c.Name == RailSecondaryComponent {
+	if isRail(c.Name) {
 		rail = e.rail
 		if c.Name == RailSecondaryComponent {
 			rail = e.secondaryRail
@@ -586,7 +610,7 @@ func (e *Engine) runOnce(c *Component) {
 
 	// #nosec G204 - the command is the user's own config, run as the user, on
 	cmd := exec.CommandContext(ctx, "sh", "-c", command)
-	if c.Name == RailComponent || c.Name == RailSecondaryComponent {
+	if isRail(c.Name) {
 		cmd.Env = e.railCommandEnv(rail)
 	} else {
 		cmd.Env = e.CommandEnv(c.Name)
@@ -605,6 +629,9 @@ func (e *Engine) runOnce(c *Component) {
 	}
 	update := Update{Name: c.Name}
 	switch {
+	case out.overflowed && c.Rows:
+		update.Exit = -1
+		update.Err = fmt.Sprintf("the output is more than %d KiB", config.DockCustomMaxOutput>>10)
 	case out.overflowed:
 		update.Text = text(out.buf[:min(len(out.buf), config.DockCustomMaxOutput)])
 	case ctx.Err() == context.DeadlineExceeded:
@@ -616,6 +643,14 @@ func (e *Engine) runOnce(c *Component) {
 			update.Exit = exit.ExitCode()
 		}
 		update.Err = err.Error()
+	case c.Rows:
+		rows, perr := ParseRows(out.buf, c.MaxRows)
+		if perr != nil {
+			update.Exit = -1
+			update.Err = perr.Error()
+			break
+		}
+		update.Rows, update.Text = rows, RowsText(rows)
 	default:
 		update.Text = text(out.buf)
 	}
@@ -679,13 +714,27 @@ func (e *Engine) readPushed(c *Component) {
 
 		// #nosec G204 - the user's own config, as above.
 		cmd := exec.CommandContext(e.ctx, "sh", "-c", command)
-		cmd.Env = e.CommandEnv(c.Name)
+		if isRail(c.Name) {
+			e.mu.Lock()
+			rail := e.rail
+			if c.Name == RailSecondaryComponent {
+				rail = e.secondaryRail
+			}
+			e.mu.Unlock()
+			cmd.Env = e.railCommandEnv(rail)
+		} else {
+			cmd.Env = e.CommandEnv(c.Name)
+		}
 		cmd.Stderr = nil
 		dockSupervise(cmd)
 		pipe, err := cmd.StdoutPipe()
 		lines := 0
 		if err == nil && cmd.Start() == nil {
-			lines = e.drainPushed(c, pipe)
+			if c.Rows {
+				lines = e.drainRows(c, pipe)
+			} else {
+				lines = e.drainPushed(c, pipe)
+			}
 			_ = cmd.Wait()
 		} else if err != nil {
 			e.emit(Update{Name: c.Name, Exit: -1, Err: err.Error()})
@@ -747,6 +796,143 @@ func (e *Engine) drainPushed(c *Component, pipe io.Reader) int {
 	}
 }
 
+func (e *Engine) drainRows(c *Component, pipe io.Reader) int {
+	var (
+		mu      sync.Mutex
+		latest  Update
+		waiting bool
+	)
+	signal := make(chan struct{}, 1)
+	done := make(chan struct{})
+	finished := make(chan struct{})
+	flush := func() {
+		mu.Lock()
+		u, ok := latest, waiting
+		waiting = false
+		mu.Unlock()
+		if ok {
+			e.emit(u)
+		}
+	}
+	go func() {
+		defer close(finished)
+		defer crashexit.Recover()
+		for {
+			select {
+			case <-signal:
+			case <-done:
+				flush()
+				return
+			case <-e.ctx.Done():
+				return
+			}
+			flush()
+			gap := time.NewTimer(config.SidebarCustomStreamGap)
+			select {
+			case <-gap.C:
+			case <-done:
+				gap.Stop()
+				flush()
+				return
+			case <-e.ctx.Done():
+				gap.Stop()
+				return
+			}
+		}
+	}()
+	post := func(u Update) {
+		mu.Lock()
+		latest, waiting = u, true
+		mu.Unlock()
+		select {
+		case signal <- struct{}{}:
+		default:
+		}
+	}
+
+	buf := make([]byte, 4096)
+	acc := make([]byte, 0, 4096)
+	sets, skipping := 0, false
+	for {
+		n, err := pipe.Read(buf)
+		if n > 0 {
+			acc = append(acc, buf[:n]...)
+			for {
+				idx := indexByte(acc, '\n')
+				if idx < 0 {
+					break
+				}
+				line := acc[:idx]
+				acc = acc[idx+1:]
+				if skipping {
+					skipping = false
+					continue
+				}
+				if len(bytes.TrimSpace(line)) == 0 {
+					continue
+				}
+				sets++
+				rows, perr := ParseRows(line, c.MaxRows)
+				if perr != nil {
+					post(Update{Name: c.Name, Exit: -1, Err: perr.Error()})
+					continue
+				}
+				post(Update{Name: c.Name, Rows: rows, Text: RowsText(rows)})
+			}
+			if len(acc) > config.DockCustomMaxOutput {
+				acc, skipping = acc[:0], true
+				sets++
+				post(Update{Name: c.Name, Exit: -1, Err: fmt.Sprintf("a line is more than %d KiB", config.DockCustomMaxOutput>>10)})
+			}
+		}
+		if err != nil || e.ctx.Err() != nil {
+			close(done)
+			<-finished
+			return sets
+		}
+	}
+}
+
+func isRail(name string) bool {
+	return name == RailComponent || name == RailSecondaryComponent
+}
+
+// RailCommandEnv is the environment of a command started for a rail
+// section, such as the run action of one of its rows: what its own command
+// is told. It resolves the pane's folder, so call it off the update
+// goroutine.
+func (e *Engine) RailCommandEnv(name string) []string {
+	if e == nil {
+		return os.Environ()
+	}
+	e.mu.Lock()
+	rail := e.rail
+	if name == RailSecondaryComponent {
+		rail = e.secondaryRail
+	}
+	e.mu.Unlock()
+	return e.railCommandEnv(rail)
+}
+
+// RailComponentFor builds the engine component of a rail section from its
+// table. It fails when the refresh is refused; the caller draws nothing then.
+func RailComponentFor(name string, cfg config.SidebarCustomConfig) (*Component, error) {
+	refresh, err := cfg.ResolvedRefresh()
+	if err != nil {
+		return nil, err
+	}
+	source := cfg.ResolvedSource()
+	return &Component{
+		Name:      name,
+		Command:   cfg.Command,
+		Refresh:   refresh,
+		MultiLine: true,
+		Coalesce:  true,
+		Rows:      source != config.SidebarCustomSourceText,
+		MaxRows:   cfg.ResolvedMaxRows(),
+	}, nil
+}
+
 func indexByte(b []byte, c byte) int {
 	for i, x := range b {
 		if x == c {
@@ -778,9 +964,9 @@ func (e *Engine) ApplyUpdate(u Update) (changed, newFailure bool) {
 	c.lastExit = u.Exit
 	c.lastErr = u.Err
 
-	text := u.Text
+	text, rows := u.Text, u.Rows
 	if u.Err != "" {
-		text = ""
+		text, rows = "", nil
 		c.failures++
 		if c.failures == 1 && !c.reported {
 			c.reported, newFailure = true, true
@@ -797,6 +983,14 @@ func (e *Engine) ApplyUpdate(u Update) (changed, newFailure bool) {
 	}
 	if trimmed != c.text {
 		c.text, changed = trimmed, true
+	}
+	if c.Rows {
+		if !slices.Equal(rows, c.rows) {
+			c.rows, changed = rows, true
+		}
+		if u.Err != c.shownErr {
+			c.shownErr, changed = u.Err, true
+		}
 	}
 	return changed, newFailure
 }
@@ -1004,6 +1198,10 @@ func (c Component) Output() string  { return c.text }
 func (c Component) LastExit() int   { return c.lastExit }
 func (c Component) LastErr() string { return c.lastErr }
 func (c Component) Stopped() bool   { return c.stopped }
+
+// RowSet is the last row set of a component whose Rows is set, and the
+// error of its last run, which the section draws as a row in its place.
+func (c Component) RowSet() ([]Row, string) { return c.rows, c.shownErr }
 
 // LastRun is when the component last ran.
 func (c Component) LastRun() time.Time { return c.lastRun }

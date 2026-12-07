@@ -3048,6 +3048,57 @@ the command runs outside every pane on every refresh, as dock commands and
 hooks do, and in the default open mode any pane can call `set-option`, so
 the command stays out of its reach, as `daemon.respond_from_shell` does.
 
+### Rows from JSON
+
+Set `source` to read the output as rows with a glyph, a colour and an
+action, rather than as lines of text:
+
+```toml
+[appearance.sidebar.custom]
+title    = "Builds"
+command  = "ci-status --json"
+source   = "json"     # text (the default), json or stream
+refresh  = "30s"
+max_rows = 20         # 1 to 200; 0 uses 50
+```
+
+With `source = "json"` each run prints one row set: a JSON list of rows, or
+an object with a `rows` list. With `source = "stream"` the command stays
+running and prints one row set on each line; the section shows the last set
+it printed, so it updates live. A stream ignores `refresh`, and
+`tuios refresh-dock rail/custom` starts a stopped stream again.
+
+```json
+{"rows": [
+  {"glyph": "●", "title": "build", "detail": "passed", "color": "success",
+   "action": {"url": "https://ci.example.com/runs/41"}},
+  {"glyph": "●", "title": "agent", "detail": "waiting", "color": "warning",
+   "action": {"focus": "PANE-ID"}},
+  {"title": "restart the dev server", "action": {"run": "make restart"}}
+]}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `title` | The text of the row. |
+| `detail` | Secondary text after the title. A row with no room for it drops it and keeps the title. |
+| `glyph` | A mark of one or two cells before the title. |
+| `color` | A theme role: `accent`, `info`, `success`, `warning`, `error`, `muted` or `dim`. It colours the glyph, or the title of a row with no glyph. |
+| `action` | What a click or <kbd>Enter</kbd> on the row does: `{"focus": PANE}` focuses a pane, `{"run": COMMAND}` runs a command with `sh -c` in the environment of the section's command, `{"url": URL}` opens an address through `appearance.link_opener`. A row with no action does nothing. |
+
+Every field is plain text: tuios strips escape sequences and control
+characters from it. The limits are the dock's: a run has three seconds and
+64 KiB of output, a stream line 64 KiB, and a row set `max_rows` rows. A
+stream redraws the section at most four times a second; a set that arrives
+sooner waits, and a newer one replaces it. A run that fails, or output that
+is not a row set, draws one error row in place of the rows, and the next good
+run clears it. A stream that writes nothing costs nothing: tuios waits on its
+output and keeps no timer.
+
+The Sidebar tab of the settings page has a row for each key of
+`[appearance.sidebar.custom]`, the source and the row cap included, and
+writes the change to the file.
+
 ## The rail's pane section
 
 The rail can show a live terminal pane under its own heading. Place `pane` in

@@ -196,7 +196,9 @@ question about the screen. Do not change them unless the person asks.
   it in `[appearance.sidebar.custom]` in the file, and places it with
   `appearance.sidebar.sections`. `set-config` cannot set its command.
   `tuios refresh-dock rail/custom` runs it again, and `list-dock-components`
-  lists it as `rail/custom`.
+  lists it as `rail/custom`. With `source = "json"` the command prints a JSON
+  row set (title, detail, glyph, color, action); with `source = "stream"` it
+  stays running and prints one row set per line.
 - The rail's pane section runs a program in a live pane in the rail. The
   person sets it in `[appearance.sidebar.pane]` in the file (`command`,
   `height`, `title`) and places `pane` in `appearance.sidebar.sections`.

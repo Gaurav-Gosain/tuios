@@ -27,6 +27,8 @@ func (m *OS) InitDockComponents() tea.Cmd {
 	m.railCustom.runnable = m.railCustomRunnable()
 	rail := m.railCustomComponent()
 	m.railCustom.on = rail != nil
+	m.railCustom.cfg = m.railCustomConfig()
+	m.railCustomSecond.cfg = m.secondaryRailCustomConfig()
 	if rail != nil {
 		comps = append(comps, rail)
 	}
@@ -289,9 +291,17 @@ func (m *OS) RunDockComponentClick(name string, button int) (bool, tea.Cmd) {
 	}
 }
 
-type dockClickFailedMsg struct{ Name, Detail string }
+type dockClickFailedMsg struct {
+	Name, Detail string
+	Rail         bool
+}
 
 func (m *OS) handleDockClickFailed(msg dockClickFailedMsg) {
+	if msg.Rail {
+		m.LogWarn("The action of a row in rail section %s failed: %s", msg.Name, msg.Detail)
+		m.ShowNotification("Rail section "+msg.Name+": the action failed: "+msg.Detail, "warning", 2*m.Settings.NotificationDuration)
+		return
+	}
 	m.LogWarn("The click on dock component %s failed: %s", msg.Name, msg.Detail)
 	m.ShowNotification("Dock component "+msg.Name+": the click failed: "+msg.Detail, "warning", 2*m.Settings.NotificationDuration)
 }

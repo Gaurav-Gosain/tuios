@@ -377,6 +377,8 @@ func (m *OS) SidebarActivateCursor() bool {
 		m.RestartRailPane()
 	case sidebarRowCustomLink:
 		m.queueSidebarCmd(m.OpenLink(row.WindowID))
+	case sidebarRowCustomAction:
+		m.runRailRowAction(row.WindowID)
 	case sidebarRowGlobalNew:
 		m.SidebarNewGlobalSession()
 		return true
