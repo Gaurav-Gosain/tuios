@@ -108,8 +108,10 @@ bytes 5-8  payload length, big endian, at most 65536
   Each side uses its ids in rising order.
 - Each side starts with a window of 1 MiB per stream and 16 MiB per
   connection. A sender MUST NOT send data past the window of the receiver.
-- While data flows, each side sends a ping every 200 ms. The round trip
-  then includes the queue in the send buffer of the kernel and on the path.
+- While data flows, each side sends a ping every 200 ms. While bulk data
+  flows, it sends the next ping when the pong comes back, if the round trip
+  was at least 5 ms. The round trip then includes the queue in the send
+  buffer of the kernel and on the path.
 - A receiver MUST close the connection when a record breaks these rules,
   because it cannot trust the byte stream after that.
 

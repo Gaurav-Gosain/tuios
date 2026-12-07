@@ -5,8 +5,9 @@
 // A Shim listens on one port for UDP and for TCP, like a TRP server, and
 // relays both to a target. UDP packets see random loss, a rate limit with a
 // drop-tail queue, and a fixed one-way delay, per direction, so QUIC sees
-// real loss. TCP bytes see the delay only: the kernel's TCP would hide any
-// loss from user space.
+// real loss. TCP bytes see the delay and the rate limit. A full queue holds
+// the TCP sender back instead of a drop: the kernel's TCP would hide any loss
+// from user space.
 package linkshim
 
 import (
@@ -322,12 +323,12 @@ func (s *Shim) serveTCP() {
 		s.tcpConns[c] = struct{}{}
 		s.tcpConns[u] = struct{}{}
 		s.mu.Unlock()
-		s.wg.Go(func() { s.relayTCP(c, u, s.up.Delay, &s.Stats.UpBytes) })
-		s.wg.Go(func() { s.relayTCP(u, c, s.down.Delay, &s.Stats.DownBytes) })
+		s.wg.Go(func() { s.relayTCP(c, u, s.up, &s.Stats.UpWait, &s.Stats.UpBytes) })
+		s.wg.Go(func() { s.relayTCP(u, c, s.down, &s.Stats.DownWait, &s.Stats.DownBytes) })
 	}
 }
 
-func (s *Shim) relayTCP(src, dst net.Conn, delay time.Duration, bytes *atomic.Int64) {
+func (s *Shim) relayTCP(src, dst net.Conn, prof Profile, wait *[WaitBuckets]atomic.Int64, bytes *atomic.Int64) {
 	type chunk struct {
 		at time.Time
 		b  []byte
@@ -356,11 +357,32 @@ func (s *Shim) relayTCP(src, dst net.Conn, delay time.Duration, bytes *atomic.In
 			bytes.Add(int64(len(c.b)))
 		}
 	})
+	if prof.Queue == 0 {
+		prof.Queue = 50 * time.Millisecond
+	}
 	buf := make([]byte, 32<<10)
+	if prof.Rate > 0 {
+		buf = buf[:4<<10]
+	}
+	var free time.Time
 	for {
 		n, err := src.Read(buf)
 		if n > 0 {
-			ch <- chunk{at: time.Now().Add(delay), b: append([]byte(nil), buf[:n]...)}
+			depart := time.Now()
+			if prof.Rate > 0 {
+				if backlog := free.Sub(depart); backlog > prof.Queue {
+					time.Sleep(backlog - prof.Queue)
+					depart = time.Now()
+				}
+				now := depart
+				if free.After(depart) {
+					depart = free
+				}
+				wait[min(int(depart.Sub(now)/time.Millisecond), WaitBuckets-1)].Add(1)
+				depart = depart.Add(time.Duration(float64(n*8) / prof.Rate * float64(time.Second)))
+				free = depart
+			}
+			ch <- chunk{at: depart.Add(prof.Delay), b: append([]byte(nil), buf[:n]...)}
 		}
 		if err != nil {
 			if !errors.Is(err, io.EOF) {
