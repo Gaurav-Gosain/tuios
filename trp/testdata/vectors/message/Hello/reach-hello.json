@@ -11,5 +11,5 @@
     "relay_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
     "version": "1"
   },
-  "note": "a Hello with caps bit 1 and the client relay key"
+  "note": "a Hello with caps bit 1 and a client relay key (the RFC 8032 test 2 public key)"
 }
