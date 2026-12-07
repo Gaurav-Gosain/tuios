@@ -256,6 +256,46 @@ func (msgs Messages) ActionZoomPane() string {
 	return Catalog.Format(msgs.locale, "actionZoomPane", nil)
 }
 
+// ActionStackWith says "Stack with a pane…"
+// in the language the app shows.
+func ActionStackWith() string { return In(i18n.Locale()).ActionStackWith() }
+
+// ActionStackWith says "Stack with a pane…"
+// in the language of msgs.
+func (msgs Messages) ActionStackWith() string {
+	return Catalog.Format(msgs.locale, "actionStackWith", nil)
+}
+
+// ActionStackNext says "Next pane in the stack"
+// in the language the app shows.
+func ActionStackNext() string { return In(i18n.Locale()).ActionStackNext() }
+
+// ActionStackNext says "Next pane in the stack"
+// in the language of msgs.
+func (msgs Messages) ActionStackNext() string {
+	return Catalog.Format(msgs.locale, "actionStackNext", nil)
+}
+
+// ActionStackPrevious says "Previous pane in the stack"
+// in the language the app shows.
+func ActionStackPrevious() string { return In(i18n.Locale()).ActionStackPrevious() }
+
+// ActionStackPrevious says "Previous pane in the stack"
+// in the language of msgs.
+func (msgs Messages) ActionStackPrevious() string {
+	return Catalog.Format(msgs.locale, "actionStackPrevious", nil)
+}
+
+// ActionUnstack says "Take the pane out of its stack"
+// in the language the app shows.
+func ActionUnstack() string { return In(i18n.Locale()).ActionUnstack() }
+
+// ActionUnstack says "Take the pane out of its stack"
+// in the language of msgs.
+func (msgs Messages) ActionUnstack() string {
+	return Catalog.Format(msgs.locale, "actionUnstack", nil)
+}
+
 // ActionFind says "Find…"
 // in the language the app shows.
 func ActionFind() string { return In(i18n.Locale()).ActionFind() }
@@ -14792,6 +14832,76 @@ func SidebarRestorePane(name string) string { return In(i18n.Locale()).SidebarRe
 // in the language of msgs.
 func (msgs Messages) SidebarRestorePane(name string) string {
 	return Catalog.Format(msgs.locale, "sidebarRestorePane", map[string]any{"name": name})
+}
+
+// StackWithLabel says "Stack the pane with"
+// in the language the app shows.
+func StackWithLabel() string { return In(i18n.Locale()).StackWithLabel() }
+
+// StackWithLabel says "Stack the pane with"
+// in the language of msgs.
+func (msgs Messages) StackWithLabel() string {
+	return Catalog.Format(msgs.locale, "stackWithLabel", nil)
+}
+
+// StackOpenRow says "Open {name} in the stack"
+// in the language the app shows.
+func StackOpenRow(name string) string { return In(i18n.Locale()).StackOpenRow(name) }
+
+// StackOpenRow says "Open {name} in the stack"
+// in the language of msgs.
+func (msgs Messages) StackOpenRow(name string) string {
+	return Catalog.Format(msgs.locale, "stackOpenRow", map[string]any{"name": name})
+}
+
+// StackTakeOut says "Take {name} out of the stack"
+// in the language the app shows.
+func StackTakeOut(name string) string { return In(i18n.Locale()).StackTakeOut(name) }
+
+// StackTakeOut says "Take {name} out of the stack"
+// in the language of msgs.
+func (msgs Messages) StackTakeOut(name string) string {
+	return Catalog.Format(msgs.locale, "stackTakeOut", map[string]any{"name": name})
+}
+
+// StackNoOther says "No other tiled pane on this workspace to stack with."
+// in the language the app shows.
+func StackNoOther() string { return In(i18n.Locale()).StackNoOther() }
+
+// StackNoOther says "No other tiled pane on this workspace to stack with."
+// in the language of msgs.
+func (msgs Messages) StackNoOther() string {
+	return Catalog.Format(msgs.locale, "stackNoOther", nil)
+}
+
+// StackNotIn says "The pane is not in a stack."
+// in the language the app shows.
+func StackNotIn() string { return In(i18n.Locale()).StackNotIn() }
+
+// StackNotIn says "The pane is not in a stack."
+// in the language of msgs.
+func (msgs Messages) StackNotIn() string {
+	return Catalog.Format(msgs.locale, "stackNotIn", nil)
+}
+
+// StackSplitOnly says "Panes stack in the split layout only."
+// in the language the app shows.
+func StackSplitOnly() string { return In(i18n.Locale()).StackSplitOnly() }
+
+// StackSplitOnly says "Panes stack in the split layout only."
+// in the language of msgs.
+func (msgs Messages) StackSplitOnly() string {
+	return Catalog.Format(msgs.locale, "stackSplitOnly", nil)
+}
+
+// StackPaletteDetail says "In a stack · {session}"
+// in the language the app shows.
+func StackPaletteDetail(session string) string { return In(i18n.Locale()).StackPaletteDetail(session) }
+
+// StackPaletteDetail says "In a stack · {session}"
+// in the language of msgs.
+func (msgs Messages) StackPaletteDetail(session string) string {
+	return Catalog.Format(msgs.locale, "stackPaletteDetail", map[string]any{"session": session})
 }
 
 // SidebarMinimizedTip says "Panes minimized on this workspace. Click one to restore it."

@@ -239,7 +239,7 @@ func (a *App) paneItems() []paletteItem {
 			}
 		}
 	}
-	return append(items, a.minimizedItems()...)
+	return append(append(items, a.minimizedItems()...), a.stackedItems()...)
 }
 
 func (a *App) minimizedItems() []paletteItem {

@@ -214,6 +214,10 @@ type Pane struct {
 	Runtime string `json:"runtime,omitempty"`
 	// Shell is the name of the pane's shell, as "fish".
 	Shell string `json:"shell,omitempty"`
+	// Stack names the stack the pane is in, and StackIndex its place there:
+	// panes that share one tile, one open and the others title rows.
+	Stack      string `json:"stack,omitempty"`
+	StackIndex int    `json:"stackIndex,omitempty"`
 	// Workspace is the tuios workspace the pane is on, set for the panes
 	// of Session.Others.
 	Workspace int `json:"workspace,omitempty"`
@@ -385,6 +389,9 @@ type Session struct {
 	// were minimized, oldest first: the TUI dock's order, which its restore
 	// digits count in.
 	Minimized []Pane `json:"minimized,omitempty"`
+	// Stacked are the shown workspace's panes that are title rows of a
+	// stack: hidden in the tile of the stack's open member (Pane.Stack).
+	Stacked []Pane `json:"stacked,omitempty"`
 	// Scratch are the panes of the session's scratch terminals: the TUI's
 	// toggle_scratch group and the groups command entries open, each on a
 	// scratch workspace, in no list, shown over the panes as the scratch

@@ -308,10 +308,14 @@ func (a *App) paneCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 			dragging = a.paneBrowser(c, pal, bar, shown, s, p, top, left, right, multi, focused, hovered)
 		} else if p.Surface != "" {
 			dragging = a.paneHeader(c, pal, bar, shown, s, p, top, left, right, multi, focused, hovered)
+			a.stackRows(c, pal, s, p, true)
 			a.paneTML(c, pal, p)
+			a.stackRows(c, pal, s, p, false)
 		} else {
 			dragging = a.paneHeader(c, pal, bar, shown, s, p, top, left, right, multi, focused, hovered)
+			a.stackRows(c, pal, s, p, true)
 			a.paneTerminal(c, pal, s, p)
+			a.stackRows(c, pal, s, p, false)
 		}
 		if multi && !p.Browser() && a.set.DimUnfocused {
 			v := ui.Box(c.Key("veil")).Absolute().Top(paneHeaderH(top)).Left(0).Right(0).Bottom(0).PassThrough().Background(pal.veil)

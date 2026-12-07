@@ -125,6 +125,14 @@ func (a *App) run(id string, args map[string]string) {
 		a.focusAddress()
 	case "pane.zoom":
 		a.zoomPane(s, "")
+	case "pane.stack.with":
+		a.stackWith()
+	case "pane.stack.next":
+		a.stackStep(1)
+	case "pane.stack.previous":
+		a.stackStep(-1)
+	case "pane.unstack":
+		a.unstackFocused()
 	case "pane.next":
 		a.cyclePane(1)
 	case "pane.previous":
@@ -257,6 +265,10 @@ var actionTitles = map[string]func() string{
 	"pane.browser":            locales.ActionNewBrowser,
 	"browser.address":         locales.ActionOpenLocation,
 	"pane.zoom":               locales.ActionZoomPane,
+	"pane.stack.with":         locales.ActionStackWith,
+	"pane.stack.next":         locales.ActionStackNext,
+	"pane.stack.previous":     locales.ActionStackPrevious,
+	"pane.unstack":            locales.ActionUnstack,
 	"pane.next":               locales.ActionNextPane,
 	"pane.previous":           locales.ActionPreviousPane,
 	"pane.left":               locales.ActionPaneLeft,
@@ -375,6 +387,7 @@ func (a *App) menu() *mygo.Menu {
 			[]string{"pane.new", "pane.split.right", "pane.split.down"},
 			[]string{"pane.browser", "browser.address"},
 			[]string{"pane.zoom", "pane.color"},
+			[]string{"pane.stack.with", "pane.stack.next", "pane.stack.previous", "pane.unstack"},
 			[]string{"pane.next", "pane.previous", "pane.left", "pane.right", "pane.up", "pane.down"})},
 		{Label: locales.MenuLayout(), Submenu: a.layoutMenu()},
 		{Label: locales.MenuWorkspace(), Submenu: a.workspaceMenu()},

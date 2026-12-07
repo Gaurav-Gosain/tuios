@@ -192,7 +192,7 @@ func (k *stateKeeper) build() (*proto.State, error) {
 				counts[w.Workspace] = cw
 			}
 			cw.Panes++
-			if w.Minimized {
+			if w.Minimized && w.Stack == "" {
 				cw.Minimized++
 			}
 			cw.Unread = cw.Unread || p.Unread
@@ -200,7 +200,9 @@ func (k *stateKeeper) build() (*proto.State, error) {
 				cw.Status = p.Status
 			}
 			if w.Minimized || w.Workspace != ws {
-				if w.Minimized && w.Workspace == ws {
+				if w.Minimized && w.Workspace == ws && w.Stack != "" {
+					ks.Stacked = append(ks.Stacked, p)
+				} else if w.Minimized && w.Workspace == ws {
 					minimized = append(minimized, minimizedPane{p: p, at: w.MinimizedAt})
 				}
 				if !w.Minimized {
@@ -279,7 +281,7 @@ func (k *stateKeeper) pane(w windowRow) proto.Pane {
 		ID: w.ID, Title: title, Dir: w.Cwd, Cols: w.Width, Rows: w.Height, PID: w.PID,
 		Process: w.Foreground, Agent: w.Harness, Message: w.AgentMsg, Kind: w.AgentKind, Progress: -1,
 		Status: proto.Idle, Since: w.AgentAt / int64(time.Millisecond), Host: w.Host,
-		Named: w.CustomName != "", Running: w.Foreground != "",
+		Named: w.CustomName != "", Running: w.Foreground != "", Stack: w.Stack, StackIndex: w.StackIndex,
 		AgentState: w.Agent, AgentReason: w.AgentReason, AgentAt: w.AgentAt,
 	}
 	if w.Agent == "working" && w.AgentReason == "silent" {
