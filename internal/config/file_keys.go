@@ -229,6 +229,8 @@ var fileKeys = []FileKey{
 		Description: "The VAPID subject: an https URL or a mailto: address that a push service can use to contact you."},
 	{Path: "notify.webpush.allow_insecure", Type: OptionBool, Section: "notify", Default: "false",
 		Description: "Let tuios send to a push service on a loopback or private address, by https or http."},
+	{Path: "notify.webpush.content_free", Type: OptionBool, Section: "notify", Default: "false",
+		Description: "Send pushes with no names and no text: the phone shows how many items wait, and you answer in the app."},
 
 	dockLookKey("dock.left"),
 	dockLookKey("dock.center"),

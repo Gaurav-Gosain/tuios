@@ -635,6 +635,7 @@ The description of a table names its keys.
 | <a id="notify.webhook"></a>`notify.webhook` | table | none | Send a JSON POST to url. token, token_env or token_file adds an Authorization: Bearer header. |
 | <a id="notify.webpush.subject"></a>`notify.webpush.subject` | string | `https://tuios.dev/push` | The VAPID subject: an https URL or a mailto: address that a push service can use to contact you. |
 | <a id="notify.webpush.allow_insecure"></a>`notify.webpush.allow_insecure` | bool | `false` | Let tuios send to a push service on a loopback or private address, by https or http. |
+| <a id="notify.webpush.content_free"></a>`notify.webpush.content_free` | bool | `false` | Send pushes with no names and no text: the phone shows how many items wait, and you answer in the app. |
 
 ### dock
 

@@ -4423,16 +4423,19 @@ The plain text is JSON, at most 3 KiB, with no HTML escapes:
 | `request_id`, `options` | A held prompt's request and its answers, for `reply-approval`. |
 | `machine` | The name of the machine that sent the push. |
 | `truncated` | `true` when text was cut to fit 3 KiB. |
+| `prompt_id`, `question`, `choices`, `actions` | Set when a rule reads an answerable prompt on the pane, on an `approval` with no held request or a `question`: the `prompt_id` that [respond](#respond) takes, the prompt line (at most 200 bytes), the numbered options as `{"n": 1, "label": "Yes"}` (respond `choose` with value `n`), and the answers respond takes. A phone answers without a fetch. |
+| `question` | On an `ask`, also the question, at most 200 bytes. |
+| `plan_head` | On a held `plan`, the first line of the plan that has text, without heading marks, at most 200 bytes. The whole plan is served by [get-approval](#get-approval). |
 
 An empty field is left out. A payload that does not fit 3 KiB is cut, not
 dropped: first the `summary`, then the `risk`, then each text field. The
-`id`, `request_id` and `options` are never cut, because an answer gives them
-back. A `close` carries only `v`, `type`, `id`, `kind`,
+`id`, `request_id`, `options` and `prompt_id` are never cut, because an
+answer gives them back. `question` and `plan_head` are cut with the summary. A `close` carries only `v`, `type`, `id`, `kind`,
 `session`, `window`, `host` and `machine`.
 
 The daemon sends an `open` when an item opens. It sends the `open` again,
 with the same `id`, when the item gets a held prompt, or loses one: then
-`request_id`, `options` or `risk` change. A phone replaces the notification
+`request_id`, `options`, `risk`, `prompt_id` or `plan_head` change. A phone replaces the notification
 with the same `id`. It sends a `close` when the item closes, also when you
 answer it at the desk. A phone that does not know the `id` ignores the close.
 
@@ -4440,6 +4443,11 @@ Delivery never blocks the daemon. Each phone has its own queue. A push that
 gets no answer, `429` or a `5xx` is tried again after 1, 4 and 15 seconds.
 When the push service answers `404` or `410`, the daemon removes the phone,
 logs it, and opens the Inbox item `phone NAME` to say so.
+With `[notify.webpush] content_free = true`, the plain text is only
+`{"v":1,"type":"open","id":"7","content_free":true,"count":2}`: `count`
+is how many open items of the phone's kinds were pushed, left out at zero. No
+kind, name, machine or text. The headers do not change.
+
 `[notify] enabled = false` stops the opens. A close still goes, so a phone
 can remove what it shows. `max_per_hour` limits the opens to each phone. An
 item from another machine is not pushed: that machine pushes to its own

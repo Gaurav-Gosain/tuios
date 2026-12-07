@@ -4969,6 +4969,22 @@ its push on the retry.
 | The retry in `webPusher.deliver` | **caught**: the payload the 503 refused never arrives |
 | The pane check in `matchHumanNonceClient` | **not run**: it is the check `reply-approval` uses, and `TestAPaneCannotAnswerAsThePerson` and the stream-pane test cover it |
 
+### Payload v1 fields and content-free pushes
+
+`TestWebPushCarriesTheAnswerFields` shows Claude Code's permission menu in a
+pane and sets it needs_input. The open must carry `prompt_id`, `question`,
+`choices` and `actions`, and `respond` must take that `prompt_id` and send
+the key to the pane. A held plan's open must carry `plan_head`, and an ask's
+open its `question`. `TestWebPushContentFree` runs with `content_free = true`:
+the open and the close carry only `v`, `type`, `id`, `content_free` and
+`count`. The positive half of each control is the same test on the branch.
+Run on 2026-12-07.
+
+| Control: what was cut | Test | Result |
+| --- | --- | --- |
+| The `extras` call in `webPusher.note` | `TestWebPushCarriesTheAnswerFields` | **caught**: "the open of a prompt on the pane has no prompt_id" |
+| The content-free arm in `enqueueLocked` | `TestWebPushContentFree` | **caught**: "a content-free open has the fields [harness id kind machine name session summary type v window]" |
+
 ### Review: local addresses, redirects, a corrupt phones file
 
 The security review of the branch found that `register-push` took an `https`

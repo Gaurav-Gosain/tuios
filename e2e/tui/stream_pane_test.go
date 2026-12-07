@@ -831,13 +831,18 @@ type approvalHook struct {
 
 func startApprovalHook(t *testing.T, base, window string) *approvalHook {
 	t.Helper()
+	return startHookWith(t, base, window, `{"hook_event_name":"PermissionRequest","session_id":"e2e-phone","tool_name":"Bash","tool_input":{"command":"npm test"}}`)
+}
+
+func startHookWith(t *testing.T, base, window, stdin string) *approvalHook {
+	t.Helper()
 	cmd := exec.Command(tuiosBin, "agent-hook", "claude-code", "--session", streamSession, "--window", window)
 	cmd.Dir = workDirIn(t, base)
 	cmd.Env = append(os.Environ(), "SHELL=/bin/sh")
 	for _, key := range xdgKeys {
 		cmd.Env = append(cmd.Env, key+"="+xdgDir(base, key))
 	}
-	cmd.Stdin = strings.NewReader(`{"hook_event_name":"PermissionRequest","session_id":"e2e-phone","tool_name":"Bash","tool_input":{"command":"npm test"}}`)
+	cmd.Stdin = strings.NewReader(stdin)
 	h := &approvalHook{done: make(chan error, 1)}
 	cmd.Stdout = &h.out
 	if err := cmd.Start(); err != nil {

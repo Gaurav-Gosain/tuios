@@ -3349,9 +3349,16 @@ register a phone. A program in a pane cannot. See
 [notify.webpush]
 subject = "https://example.com/tuios-contact"   # optional
 allow_insecure = false
+content_free = false
 ```
 
-These options are in the [option reference](config-options.md): [`notify.webpush.subject`](config-options.md#notify.webpush.subject), [`notify.webpush.allow_insecure`](config-options.md#notify.webpush.allow_insecure).
+These options are in the [option reference](config-options.md): [`notify.webpush.subject`](config-options.md#notify.webpush.subject), [`notify.webpush.allow_insecure`](config-options.md#notify.webpush.allow_insecure), [`notify.webpush.content_free`](config-options.md#notify.webpush.content_free).
+
+When `content_free` is `true`, a push carries no name and no text: only the
+item id, open or close, and how many items of the phone's kinds wait. The
+phone shows that count, and you answer in the app. The push service sees the
+same ciphertext, size and time either way. Use it when the phone's lock screen
+should show nothing about your work.
 
 When `allow_insecure` is `false`, tuios does not send to a loopback or
 private address. This applies also to a host name that resolves to one. tuios
@@ -5859,9 +5866,10 @@ These options are in the [option reference](config-options.md): [`notify.enabled
 [notify.webpush]
 subject = "https://example.com/tuios-contact"   # optional
 allow_insecure = false
+content_free = false
 ```
 
-These options are in the [option reference](config-options.md): [`notify.webpush.subject`](config-options.md#notify.webpush.subject), [`notify.webpush.allow_insecure`](config-options.md#notify.webpush.allow_insecure).
+These options are in the [option reference](config-options.md): [`notify.webpush.subject`](config-options.md#notify.webpush.subject), [`notify.webpush.allow_insecure`](config-options.md#notify.webpush.allow_insecure), [`notify.webpush.content_free`](config-options.md#notify.webpush.content_free).
 
 See [Push Notifications](https://tuios.dev/docs/push-notifications#web-push-to-a-phone).
 
