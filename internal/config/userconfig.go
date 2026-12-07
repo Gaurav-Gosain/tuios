@@ -41,6 +41,9 @@ type UserConfig struct {
 	// Screenshot is the [screenshot] table: how a capture renders and where
 	// the file lands. See screenshot.go.
 	Screenshot ScreenshotConfig `toml:"screenshot"`
+	// Recording is the [recording] table: the frame cap and the folder of a
+	// screen recording. See recording.go.
+	Recording RecordingConfig `toml:"recording"`
 	// Screensaver is the [screensaver] table: whether the screen animates
 	// itself after a spell of quiet, and with what. See screensaver.go.
 	Screensaver ScreensaverConfig `toml:"screensaver"`
@@ -1501,6 +1504,7 @@ func DefaultConfig() *UserConfig {
 			AutoReview:   false,
 		},
 		Screenshot:   defaultScreenshotConfig(),
+		Recording:    RecordingConfig{Directory: RecordingDefaultDirectory},
 		Screensaver:  defaultScreensaverConfig(),
 		Spotlight:    defaultSpotlightConfig(),
 		Hints:        defaultHintsConfig(),
@@ -1638,6 +1642,8 @@ func DefaultConfig() *UserConfig {
 				"equalize_splits":           {"="},
 				"prefix_scrollback":         {"s"},
 				"prefix_screenshot":         {"C"},
+				"record_screen":             {"ctrl+r"},
+				"record_mark":               {"ctrl+y"},
 				"command_palette":           {"P"},
 				"prefix_file_search":        {"f"},
 				"prefix_toggle_sidebar":     {"b"},

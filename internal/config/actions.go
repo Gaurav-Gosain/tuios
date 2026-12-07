@@ -307,6 +307,8 @@ var actionTable = [...]ActionSpec{
 	{Name: "screenshot", Desc: "Pick what to screenshot"},
 	{Name: "screenshot_window", Desc: "Screenshot this window"},
 	{Name: "screenshot_screen", Desc: "Screenshot the whole screen"},
+	{Name: "record_screen", Desc: "Start or stop a recording of the screen"},
+	{Name: "record_mark", Desc: "Name the current frame of the screen recording"},
 	{Name: "next_window", Desc: "Next window", GUI: true, Repeat: true},
 	{Name: "prev_window", Desc: "Previous window", GUI: true, Repeat: true},
 	{Name: "last_pane", Desc: "Back to the previous pane", GUI: true},

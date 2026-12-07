@@ -297,6 +297,7 @@ type OS struct {
 	// ShotPreview is the panel that opens after a capture. Zero when closed,
 	// and never read by tickNeedsWork: it is a static panel.
 	ShotPreview screenshotPreview
+	screenRec   *screenRecorder
 
 	captureHits []captureHit
 

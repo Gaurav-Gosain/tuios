@@ -26,6 +26,12 @@ func (m *OS) CloseScreen() {
 
 func (m *OS) screenFrame() viewContent {
 	canvas, frame := m.composeFrameParts()
+	m.recordPaint(func() string {
+		if canvas != nil {
+			return canvas.Render()
+		}
+		return frame
+	})
 	changed := false
 	if canvas != nil {
 		rows := m.frameRows

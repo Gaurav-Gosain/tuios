@@ -1859,6 +1859,27 @@ var optionSpecs = []Option{
 	},
 
 	{
+		Path: "recording.fps", Type: OptionInt, Section: "recording",
+		Description: "The most frames a second a screen recording writes. Paints that come closer together merge",
+		Default:     "30", Min: RecordingMinFPS, Max: RecordingMaxFPS,
+		Zero: ZeroIsDefault,
+	},
+	{
+		Path: "recording.directory", Type: OptionString, Section: "recording",
+		Description: "Folder where each screen recording gets a new folder of its own",
+	},
+	{
+		Path: "recording.frames", Type: OptionBool, Section: "recording",
+		Description: "After the stop, write a PNG of each frame beside the cast",
+		Default:     "true",
+	},
+	{
+		Path: "recording.badge", Type: OptionBool, Section: "recording",
+		Description: "Show the [REC] badge while the screen is recorded. The frames show it too",
+		Default:     "true",
+	},
+
+	{
 		Path: "screensaver.enabled", Type: OptionBool, Section: "screensaver",
 		Description: "Animate the screen after a spell with no input",
 		Default:     "false",

@@ -2228,6 +2228,7 @@ settings, so each client runs them itself:
 | `new_window_on_host`, `add_machine` | they ask which machine in a sheet | `new-window` with `host`, `list-hosts` |
 | `selection_copy`, `selection_copy_markdown`, `selection_search`, `copy_selection`, `clear_selection`, `hints_all_panes`, `multi_copy_mode`, `paste_clipboard` | the selection and the clipboard are the client's | `capture-pane`, `search-panes`, `send-text` |
 | `screenshot_screen` | it draws the client's whole screen | `screenshot` for one pane |
+| `record_screen`, `record_mark` | a screen recording takes the frames of one client | `record-pane`, `mark-recording` for a pane's output |
 | `tape_prefix_record`, `tape_prefix_stop`, `tape_prefix_review`, `stop_recording`, `toggle_tape_manager` | a tape records the keys of one client | `record-pane`, `stop-recording` for a pane's output |
 | `set_accent` | a pane's own accent is held by the client | `set-session-accent`, `set-workspace-accent` |
 | `theme_picker`, `look_picker`, `edit_theme`, `share_look`, `open_keybind_presets`, `use_simple_controls`, `use_keyboard_controls`, `toggle_shared_borders`, `toggle_focus_follows_mouse` | the client's look, keys and config file | `list-themes`, `get-option`, `set-option` |

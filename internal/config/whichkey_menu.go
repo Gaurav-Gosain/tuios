@@ -177,6 +177,7 @@ var leaderToolRows = []menuRow{
 	{parts: []menuPart{{"open_settings", "Settings"}}, desc: "Settings"},
 	{parts: []menuPart{{"prefix_keybinds", "Keybindings"}}, desc: "Keybindings"},
 	{parts: []menuPart{{"prefix_screenshot", "Screenshot"}}, desc: "Screenshot"},
+	{parts: []menuPart{{"record_screen", "Record"}, {"record_mark", "Mark"}}, desc: "Record/mark"},
 	{parts: []menuPart{{"prefix_transfers", "Copies"}}, desc: "Copies"},
 	{parts: []menuPart{{"prefix_jump_notif", "Newest message"}}, desc: "Newest message"},
 	{parts: []menuPart{{"prefix_last_message", "Show last message"}}, desc: "Show last message"},

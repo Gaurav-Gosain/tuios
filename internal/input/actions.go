@@ -137,6 +137,8 @@ func (d *ActionDispatcher) registerHandlers() {
 	d.Register("screenshot", handleScreenshotPick)
 	d.Register("screenshot_window", handleScreenshotWindow)
 	d.Register("screenshot_screen", handleScreenshotScreen)
+	d.Register("record_screen", handleRecordScreen)
+	d.Register("record_mark", handleRecordMark)
 
 	d.Register("scroll_focus_left", handleScrollFocusLeft)
 	d.Register("scroll_focus_right", handleScrollFocusRight)
@@ -687,6 +689,15 @@ func handleScreenshotWindow(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 
 func handleScreenshotScreen(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	return o, o.ScreenshotScreen()
+}
+
+func handleRecordScreen(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+	return o, o.ToggleScreenRecording()
+}
+
+func handleRecordMark(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+	o.MarkScreenRecording()
+	return o, nil
 }
 
 func handleToggleZoom(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {

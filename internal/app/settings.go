@@ -708,6 +708,16 @@ func (m *OS) settingsCategories() []settingsCategory {
 		}),
 	}
 
+	recording := settingsCategory{
+		Name: "Record",
+		Items: m.resolveRows([]settingsRow{
+			opt("recording.fps"),
+			opt("recording.directory"),
+			opt("recording.frames"),
+			opt("recording.badge"),
+		}),
+	}
+
 	screensaver := settingsCategory{
 		Name: "Saver",
 		Items: m.resolveRows([]settingsRow{
@@ -720,7 +730,7 @@ func (m *OS) settingsCategories() []settingsCategory {
 
 	cats := []settingsCategory{
 		appearance, backgrounds, sidebar, selection, dock, behavior, motion,
-		notifications, startup, screenshot, screensaver, spotlight, advanced, daemon,
+		notifications, startup, screenshot, recording, screensaver, spotlight, advanced, daemon,
 		m.hostsCategory(),
 	}
 	m.agentsPage.tab = -1

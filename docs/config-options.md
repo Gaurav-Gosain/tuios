@@ -428,6 +428,15 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="pip.height"></a>`pip.height` | string | `12` | Height of the picture-in-picture view, border included: cells (3 to 100) or percent of the pane area (30%) |
 | <a id="pip.width"></a>`pip.width` | string | `40` | Width of the picture-in-picture view, border included: cells (12 to 200) or percent of the pane area (30%) |
 
+## recording
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| <a id="recording.badge"></a>`recording.badge` | bool | `true` | Show the [REC] badge while the screen is recorded. The frames show it too |
+| <a id="recording.directory"></a>`recording.directory` | string | `~/Pictures/tuios/recordings` | Folder where each screen recording gets a new folder of its own |
+| <a id="recording.fps"></a>`recording.fps` | int | `30` | The most frames a second a screen recording writes. Paints that come closer together merge Range: 1 to 60. |
+| <a id="recording.frames"></a>`recording.frames` | bool | `true` | After the stop, write a PNG of each frame beside the cast |
+
 ## review
 
 | Option | Type | Default | Description |

@@ -516,6 +516,7 @@ func (m *OS) composeView() viewContent {
 		return m.screenFrame()
 	}
 	frame := m.composedFrame().Text()
+	m.recordPaint(func() string { return frame })
 	m.themeFx.lastText, m.themeFx.drawn = frame, true
 	return viewContent(frame)
 }
@@ -589,7 +590,7 @@ func (m *OS) loneWindow(direct bool) (*terminal.Window, bool) {
 		m.quickLook.open {
 		return nil, false
 	}
-	if m.TapeRecorder != nil && m.TapeRecorder.IsRecording() {
+	if m.TapeRecorder != nil && m.TapeRecorder.IsRecording() || m.screenRecordingBadge() {
 		return nil, false
 	}
 	if m.ShowKeys && len(m.RecentKeys) > 0 {

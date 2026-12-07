@@ -641,7 +641,7 @@ func (m *OS) statusBadge() (string, badgeKind) {
 func (m *OS) statusBadgeKind() (badgeKind, bool) {
 	unlockBadge := m.lockPillShown() && m.prefixArmed() && !m.prefixPillShown()
 	switch {
-	case m.TapeRecorder != nil && m.TapeRecorder.IsRecording():
+	case m.TapeRecorder != nil && m.TapeRecorder.IsRecording(), m.screenRecordingBadge():
 		return badgeRecording, false
 	case (m.PrefixActive || unlockBadge) && !m.prefixPillShown():
 		return badgeLeader, unlockBadge

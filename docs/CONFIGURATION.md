@@ -5346,6 +5346,26 @@ padding = 24
 
 `png` and `svg` carry the frame. `ansi` and `txt` are plain output, so the frame keys do not apply.
 
+## The `[recording]` table
+
+`[recording]` sets how a screen recording takes its frames. <kbd>Ctrl</kbd>+<kbd>B</kbd> <kbd>Ctrl</kbd>+<kbd>R</kbd> starts and stops a recording of the whole screen, and <kbd>Ctrl</kbd>+<kbd>B</kbd> <kbd>Ctrl</kbd>+<kbd>Y</kbd> names the frame on the screen with a mark. The palette has both as "Start or stop a screen recording" and "Mark this frame of the screen recording".
+
+These options are in the [option reference](config-options.md): [`recording.fps`](config-options.md#recording.fps), [`recording.directory`](config-options.md#recording.directory), [`recording.frames`](config-options.md#recording.frames), [`recording.badge`](config-options.md#recording.badge).
+
+```toml
+[recording]
+fps = 15
+directory = "~/Movies/tuios"
+```
+
+A frame is written only when the screen changes, and at most `fps` frames a second. Changes that come closer together merge into one frame. Each recording gets a new folder under `directory`:
+
+- `screen.cast`: an asciicast v2 file with one event for each frame and one marker for each mark. `asciinema play` and `agg` open it.
+- `frames/000001.png` and on: one PNG for each frame, drawn after the stop with the `[screenshot]` frame and font.
+- `marks.json`: the label, frame number, PNG and time of each mark.
+
+tuios has no video encoder. To make a video, give the frames to ffmpeg, for example `ffmpeg -framerate 15 -i frames/%06d.png out.mp4`, or the cast to agg. Images that panes show with the kitty protocol are not in the frames.
+
 ## The `[screensaver]` table
 
 `[screensaver]` animates the screen after a period with no input. It is off by default.

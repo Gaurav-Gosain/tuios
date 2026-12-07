@@ -2558,6 +2558,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.handleLookShareDone(msg)
 		return m, nil
 
+	case recordingSavedMsg:
+		m.handleRecordingSaved(msg)
+		return m, nil
 	case screenshotCopiedMsg:
 		m.HandleScreenshotCopied(msg)
 		m.MarkAllDirty()

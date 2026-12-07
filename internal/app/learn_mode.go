@@ -49,6 +49,8 @@ var learnUnavailable = map[string]string{
 	"screenshot_window":       learnNoteShot,
 	"screenshot_screen":       learnNoteShot,
 	"prefix_screenshot":       learnNoteShot,
+	"record_screen":           learnNoteRecord,
+	"record_mark":             learnNoteRecord,
 	"toggle_tape_manager":     learnNoteTapes,
 	"tape_prefix_review":      learnNoteTapes,
 	"tape_prefix_record":      learnNoteRecord,

@@ -22276,6 +22276,14 @@ The frames are `rex-sidebar`, `rex-sidebar-open`, `rex-sidebar-down` and
 (`far_path_read_only_test.go`) open far paths from the `open_path_here`
 palette action and from the path menu, and read the mode of each copy on disk.
 
+## The screen recording: frames on a paint, merged at the cap, and marks
+
+`TestScreenRecordingWritesFramesACastAndMarks` (`screen_recording_test.go`)
+records the screen at 5 frames a second while the shell prints a line, waits,
+gets a mark, takes six fast keys and prints a last line. It then reads the
+cast, the PNG frames and marks.json. Each change below is in
+`internal/app/screen_recording.go`.
+
 Run on 2026-12-07 on macOS:
 
 | Change | Test | Failure | Verdict |
@@ -22673,3 +22681,9 @@ TestCopyModeAppendsToTheLastBuffer (e2e/tui/copy_mode_append_test.go). Run 2026-
 | --- | --- |
 | the binary of the parent commit, with no append action | "keybinds list does not have copy_mode_append" |
 | AppendToNewestBuffer makes a new buffer and does not read the newest one | "V a on the second line copied \"second part\", want \"first part\nsecond part\"" |
+| `screenRecorder.paint` queues each paint and never merges it into the frame that waits | `TestScreenRecordingWritesFramesACastAndMarks` | `the cast runs 3.11s, longer than the 2.03s recording: paints queue up instead of merging` | caught |
+| `screenRecorder.mark` names the frame after the last one written | `TestScreenRecordingWritesFramesACastAndMarks` | `marks.json names {Label:Mark 1 Frame:4 ...}, want Mark 1 on frame 3 of 6` | caught |
+
+The recording folder and the screens are under `TUIOS_E2E_FRAMES`. Repeat
+from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestScreenRecording' -v .`.

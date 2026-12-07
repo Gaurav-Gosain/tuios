@@ -174,6 +174,17 @@ func GetCommandPaletteItems() []CommandPaletteItem {
 			Bind:     "screenshot_screen",
 		},
 		{
+			Name:     "Start or stop a screen recording",
+			Also:     "Record the screen",
+			Bind:     "record_screen",
+			Category: "View",
+		},
+		{
+			Name:     "Mark this frame of the screen recording",
+			Bind:     "record_mark",
+			Category: "View",
+		},
+		{
 			Name:     "Paste the clipboard image as a file path",
 			Bind:     "paste_image",
 			Category: "Clipboard",

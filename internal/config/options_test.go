@@ -197,7 +197,7 @@ func TestOptionSpecsAreWellFormed(t *testing.T) {
 	sections := []string{
 		"appearance", "motion", "sidebar", "dock", "scrollbar", "selection",
 		"startup", "daemon", "notifications", "tape", "debug",
-		"screenshot", "screensaver", "spotlight", "hints", "panes", "scratch", "pip", "mermaid", "launcher",
+		"screenshot", "recording", "screensaver", "spotlight", "hints", "panes", "scratch", "pip", "mermaid", "launcher",
 		"agents", "workspaces", "worktree", "review", "files", "mouse", "keybindings",
 	}
 	for _, opt := range Options() {
