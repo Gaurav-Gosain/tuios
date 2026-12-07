@@ -1079,7 +1079,7 @@ type SidebarConfig struct {
 	// config file loads unchanged; validation warns once and nothing reads it.
 	Workspaces string `toml:"workspaces"`
 	Marquee    *bool  `toml:"marquee"`  // Scroll a hovered row's overflowing title (default: true)
-	Tooltips   *bool  `toml:"tooltips"` // Label the collapsed strip on hover (default: true)
+	Tooltips   *bool  `toml:"tooltips"` // Show hover labels: the collapsed strip, rail controls, and the whole name of a rail row or dock entry that is cut short (default: true)
 	// Peek shows a session's panes in the terminals section while the pointer
 	// or the rail cursor rests on that session's row (default: true).
 	Peek *bool `toml:"peek"`

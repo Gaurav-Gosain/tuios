@@ -1377,6 +1377,7 @@ type OS struct {
 	// keeps the key alive only while its row still renders as hovered.
 	SidebarMarqueeKey   string
 	SidebarMarqueeStart time.Time
+	railNameCut         string
 	sidebarMarqueeSeen  bool
 	// Sidebar keyboard focus scope (the rail). While SidebarFocused the rail owns
 	// the keyboard: pane and window bindings do not fire, and the cursor row is

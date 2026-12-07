@@ -220,7 +220,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="appearance.sidebar.subagent_hide_finished"></a>`appearance.sidebar.subagent_hide_finished` | string | `off` | How long a finished subagent's row stays after it ends: a duration such as 30s, or off to keep it until the daemon drops it |
 | <a id="appearance.sidebar.subagent_max_rows"></a>`appearance.sidebar.subagent_max_rows` | int | `0` | The most lines one agent's subagents take, the +N more line included. 0 is no limit. Range: 0 to 16. |
 | <a id="appearance.sidebar.subagent_rows"></a>`appearance.sidebar.subagent_rows` | string | `rows` | How an agent row shows its subagents: a row for each under it, the rows on tree lines, or the count alone Values: `rows`, `tree`, `count`. |
-| <a id="appearance.sidebar.tooltips"></a>`appearance.sidebar.tooltips` | bool | `true` | Label the collapsed strip on hover |
+| <a id="appearance.sidebar.tooltips"></a>`appearance.sidebar.tooltips` | bool | `true` | Show hover labels: the collapsed strip, rail controls, and the whole name of a rail row or dock entry that is cut short |
 | <a id="appearance.sidebar.width"></a>`appearance.sidebar.width` | int | `24` | Preferred rail width in columns on a wide screen |
 | <a id="appearance.sidebar.workspaces"></a>`appearance.sidebar.workspaces` | string | empty | Workspace chip band the rail used to draw Deprecated: no longer used: panes name their own workspace, and switching lives on the dock and alt+1..9 |
 

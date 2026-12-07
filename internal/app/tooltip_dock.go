@@ -24,6 +24,7 @@ func (m *OS) DockHoverActive() bool {
 	return m.dockSessionHover != DockSessionNone || m.dockButtonHover != 0 ||
 		m.Tooltip.Source == tooltipDockButton ||
 		m.Tooltip.Source == tooltipDockSession || m.Tooltip.Source == tooltipDockWorkspace ||
+		m.Tooltip.Source == tooltipDockItem ||
 		m.notifPaused() || m.Tooltip.Source == tooltipDockNotif
 }
 
@@ -85,6 +86,46 @@ func (m *OS) DockWorkspaceHoverAt(x, y int) bool {
 	return ws > 0
 }
 
+// DockItemHoverAt arms the name label for the minimized entry under (x, y)
+// when that entry draws its name cut short, and drops it when the pointer
+// leaves. It reports whether the pointer is on such an entry.
+func (m *OS) DockItemHoverAt(x, y int) bool {
+	x, y = m.ScreenPoint(x, y)
+	h, ok := m.dockItemCutAt(x, y)
+	if !ok {
+		if m.Tooltip.Source == tooltipDockItem {
+			m.tooltipClear()
+		}
+		return false
+	}
+	m.tooltipTrack(tooltipDockItem, h.WindowIndex)
+	return true
+}
+
+func (m *OS) dockItemCutAt(x, y int) (dockItemHit, bool) {
+	for _, h := range m.dockItemHits {
+		if y == h.Y && x >= h.X0 && x < h.X1 {
+			return h, h.Cut != ""
+		}
+	}
+	return dockItemHit{}, false
+}
+
+func (m *OS) renderDockItemTooltip() *lipgloss.Layer {
+	if !m.tooltipVisible(tooltipDockItem) {
+		return nil
+	}
+	m.Tooltip.Shown = true
+	for _, h := range m.dockItemHits {
+		if h.WindowIndex != m.Tooltip.Key || h.Cut == "" {
+			continue
+		}
+		label := tooltipLabel(h.Cut, m.GetRenderWidth(), theme.UI())
+		return tooltipLayer(label, overlay.Rect{X0: h.X0, Y0: h.Y, X1: h.X1, Y1: h.Y + 1}, m.dockTooltipSide(), m.screenRect(), "dock-item-tooltip")
+	}
+	return nil
+}
+
 func (m *OS) dockHoverChangesAt(x, y int) bool {
 	if m.notifHoverChangesAt(x, y) {
 		return true
@@ -103,13 +144,15 @@ func (m *OS) dockHoverChangesAt(x, y int) bool {
 		src, key = tooltipDockSession, int(a)
 	} else if ws := m.DockWorkspacePillAt(x, y); ws > 0 && m.workspacePillHidesName(ws) {
 		src, key = tooltipDockWorkspace, ws
+	} else if h, ok := m.dockItemCutAt(x, y); ok {
+		src, key = tooltipDockItem, h.WindowIndex
 	}
 	switch {
 	case src == tooltipNone && m.notifBlockAt(x, y):
 		return false
 	case src == tooltipNone:
 		return m.Tooltip.Source == tooltipDockSession || m.Tooltip.Source == tooltipDockWorkspace ||
-			m.Tooltip.Source == tooltipDockButton
+			m.Tooltip.Source == tooltipDockButton || m.Tooltip.Source == tooltipDockItem
 	case !m.tooltipsEnabled(src):
 		return m.Tooltip.Source != tooltipNone
 	default:

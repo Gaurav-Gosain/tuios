@@ -10,7 +10,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
 )
@@ -607,6 +606,7 @@ func (m *OS) drawHostRow(
 		}
 		recordHit(sidebarRowHost, GlobalSessionName, "", -1, 1)
 		*lines = append(*lines, compose(st.mark(pal, m.sidebarHostRow(node, cw, pal, add, st, collapsed))))
+		m.noteRailCut()
 		return
 	}
 
@@ -640,12 +640,14 @@ func (m *OS) drawHostRow(
 		}
 		recordHit(sidebarRowHost, node.Host, "", -1, 1)
 		*lines = append(*lines, compose(st.mark(pal, m.sidebarHostRowLit(node, cw, pal, add, st, collapsed, lit))))
+		m.noteRailCut()
 		return
 	}
 
 	st.Cursor = st.Cursor || isCursor(sidebarRowHostSession, node.Host, remoteSessionName(node))
 	recordHit(sidebarRowHostSession, node.Host, remoteSessionName(node), -1, 1)
 	*lines = append(*lines, compose(st.mark(pal, m.sidebarRemoteSessionRow(node, cw, variant, pal, st, showCounts))))
+	m.noteRailCut()
 }
 
 func (m *OS) createRemoteSession(host string) {
@@ -809,7 +811,7 @@ func (m *OS) sidebarHostRowLit(node sessiontree.Node, cw int, pal chromekit.Pale
 		}
 		nameRoom = sidebarNameAvail(cw, rightW)
 	}
-	name := sidebarStyle(rowBg, ink).Render(overlay.Truncate(title, nameRoom))
+	name := sidebarStyle(rowBg, ink).Render(m.railCutName(title, nameRoom))
 	gutter := sidebarGutter(here && collapsed, "", rowBg, pal, &m.Settings)
 	return sidebarComposeRuledRow(0, gutter, glyph, name, right, cw, rowBg, pal, &m.Settings)
 }
@@ -832,7 +834,7 @@ func (m *OS) sidebarRemoteSessionRow(node sessiontree.Node, cw, variant int, pal
 	if !keepCount {
 		right = ""
 	}
-	name := sidebarStyle(rowBg, ink).Render(overlay.Truncate(title, nameRoom))
+	name := sidebarStyle(rowBg, ink).Render(m.railCutName(title, nameRoom))
 	gutter := sidebarStyle(rowBg, nil).Render(" ")
 	glyph := sidebarStyle(rowBg, pal.FgMute).Render(m.Settings.GetRailBullet())
 	if m.hostIsUp(node.Host) && agentStateIndicator(node.AgentState) != "" {

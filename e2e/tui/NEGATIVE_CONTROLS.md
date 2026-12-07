@@ -7,6 +7,24 @@ below. Two of them are **not** caught here; that is written down rather than
 papered over, because a suite whose real coverage is unknown is worse than no
 suite.
 
+## Whole names of cut rail rows and dock entries
+
+A rail row or a dock entry whose name does not fit ends it with an ellipsis.
+`TestRailCutNameShowsInATooltip` hovers a cut session row and a cut terminal row
+and checks the whole name beside the rail. `TestDockCutNameShowsInATooltip`
+hovers a cut minimized entry and checks the whole name on the row above the
+dock, and not in the dock row itself.
+
+Run on 2026-12-07 on macOS:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `noteRailCut` never sets `Cut` on the row hit | `TestRailCutNameShowsInATooltip` | "hovering a cut session row never showed the whole name beside the rail" (and the terminal row) | caught |
+| the dock never sets `Cut` on an entry hit | `TestDockCutNameShowsInATooltip` | "hovering a cut dock entry never showed the whole name above the dock" | caught |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run 'TestRailCutName|TestRailNameThatFits|TestDockCutName' .`.
+
 ## Closing a window on another machine
 
 Closing a window that runs on build must end its program there.

@@ -111,6 +111,8 @@ func handleMouseMotion(msg tea.MouseMotionMsg, o *app.OS) (*app.OS, tea.Cmd) {
 
 	o.DockWorkspaceHoverAt(mouse.X, mouse.Y)
 
+	o.DockItemHoverAt(mouse.X, mouse.Y)
+
 	o.DockNotifHoverAt(mouse.X, mouse.Y)
 
 	o.WindowButtonHoverAt(mouse.X, mouse.Y)

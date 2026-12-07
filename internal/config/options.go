@@ -1085,7 +1085,7 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "appearance.sidebar.tooltips", Type: OptionBool, Section: "sidebar",
-		Description: "Label the collapsed strip on hover",
+		Description: "Show hover labels: the collapsed strip, rail controls, and the whole name of a rail row or dock entry that is cut short",
 		Default:     "true",
 	},
 	{

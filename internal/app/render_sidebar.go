@@ -146,6 +146,7 @@ type sidebarRowHit struct {
 	WindowID       string
 	WindowIndex    int
 	Control        bool
+	Cut            string
 }
 
 func (r sidebarRowHit) Contains(x, y int) bool {
@@ -1326,6 +1327,7 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 
 	nav := make([]sidebarNavRow, 0, nS+nT+nA+len(files)+2)
 	recordHit := func(kind sidebarRowKind, sessionID, windowID string, windowIndex, h int) {
+		m.railNameCut = ""
 		y := topMargin + len(lines)
 		m.SidebarHits = append(m.SidebarHits, sidebarRowHit{
 			X0: sidebarX, X1: sidebarX + w,
@@ -1415,6 +1417,7 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 			}
 			recordHit(sidebarRowSession, s.ID, "", -1, 1)
 			lines = append(lines, compose(st.mark(pal, m.sidebarSessionRow(s, sessionIdx[s.ID], variant, cw, pal, st, dragged, showCounts, numberedHead))))
+			m.noteRailCut()
 		}
 		if h := hidden[sidebarSectionSessions]; h > 0 {
 			lines = append(lines, overflowRow(h, m.sidebarRowIndent()))
@@ -1471,6 +1474,7 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 			st := m.railRowState(idx == hoverRow[sidebarSectionTerminals], isCursor(sidebarRowWindow, e.SessionID, e.WindowID))
 			recordHit(sidebarRowWindow, e.SessionID, e.WindowID, e.WindowIndex, 1)
 			lines = append(lines, compose(st.mark(pal, m.sidebarTerminalRow(e, cw, pal, st, peeking))))
+			m.noteRailCut()
 		}
 		if h := hidden[sidebarSectionTerminals]; h > 0 {
 			lines = append(lines, overflowRow(h, 0))
@@ -1662,6 +1666,7 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 			tall := rowH[sidebarSectionAgents] > 1
 			recordHit(sidebarRowAgent, e.SessionID, e.WindowID, e.WindowIndex, rowH[sidebarSectionAgents])
 			row, bodyW := m.sidebarAgentRow(e, variant, cw, pal, st, tall, e.Focused && !focusDrawn)
+			m.noteRailCut()
 			if e.State == "working" && bodyW > 0 {
 				x0 := contentX0 + sidebarNameCol() + e.nestIndent()
 				m.motion.rail = append(m.motion.rail, shimmerSpan{

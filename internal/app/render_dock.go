@@ -359,6 +359,7 @@ func (m *OS) renderDockString() (string, int) {
 
 	type itemSpan struct {
 		windowIndex, x0, x1 int
+		cut                 string
 	}
 	var itemSpans []itemSpan
 	var centerCustom []dockCustomHit
@@ -415,7 +416,11 @@ func (m *OS) renderDockString() (string, int) {
 			dockItemsStr.WriteString(chunk)
 
 			w := lipgloss.Width(chunk)
-			itemSpans = append(itemSpans, itemSpan{windowIndex, relX, relX + w})
+			span := itemSpan{windowIndex: windowIndex, x0: relX, x1: relX + w}
+			if dockItem.Label != dockItemLabel(dockItem.Number, dockItem.Name) {
+				span.cut = dockItem.Name
+			}
+			itemSpans = append(itemSpans, span)
 			relX += w
 
 			itemNumber++
@@ -573,7 +578,7 @@ func (m *OS) renderDockString() (string, int) {
 	itemsX, itemY := actualLeftWidth+leftSpacer, m.GetDockbarContentYPosition()
 	for _, s := range itemSpans {
 		m.dockItemHits = append(m.dockItemHits, dockItemHit{
-			X0: itemsX + s.x0, X1: itemsX + s.x1, Y: itemY, WindowIndex: s.windowIndex,
+			X0: itemsX + s.x0, X1: itemsX + s.x1, Y: itemY, WindowIndex: s.windowIndex, Cut: s.cut,
 		})
 	}
 	for _, h := range centerCustom {

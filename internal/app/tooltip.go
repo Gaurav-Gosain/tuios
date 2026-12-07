@@ -25,6 +25,8 @@ const (
 	tooltipDockWorkspace
 	tooltipDockNotif
 	tooltipDockButton
+	tooltipRailName
+	tooltipDockItem
 )
 
 type tooltipState struct {
@@ -46,7 +48,7 @@ func (m *OS) tooltipsEnabled(src tooltipSource) bool {
 	if src == tooltipRailStrip {
 		return sidebarVariant(w) == sidebarVariantGlyph
 	}
-	if src == tooltipRailAdd || src == tooltipRailHost {
+	if src == tooltipRailAdd || src == tooltipRailHost || src == tooltipRailName {
 		return sidebarVariant(w) != sidebarVariantGlyph
 	}
 	if src == tooltipDockWorkspace {
@@ -149,6 +151,10 @@ func (m *OS) renderTooltipOnRail() *lipgloss.Layer {
 		return m.renderDockNotifTooltip()
 	case tooltipDockButton:
 		return m.renderDockButtonTooltip()
+	case tooltipRailName:
+		return m.renderRailNameTooltip()
+	case tooltipDockItem:
+		return m.renderDockItemTooltip()
 	}
 	return nil
 }
