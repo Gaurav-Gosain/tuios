@@ -127,6 +127,10 @@ const (
 // opens it in the editor. It is bound after the leader and in copy mode.
 const ActionEditScrollback = "edit_scrollback"
 
+// ActionCopyLastOutput copies what the focused pane's last finished command
+// printed, read between its OSC 133 C and D marks, to the clipboard.
+const ActionCopyLastOutput = "copy_last_output"
+
 // ActionHints labels the text on the pane for copying, as the leader and F
 // do. It is bound in copy mode too, where the labels go on the scrolled-back
 // view the person is reading.

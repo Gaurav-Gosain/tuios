@@ -52,6 +52,9 @@ func (d *ActionDispatcher) registerPrefixHandlers() {
 	d.Register("toggle_calm", handleToggleCalm)
 	d.Register(config.ActionEditScrollback, handleEditScrollback)
 	d.Register(config.ActionClearScrollback, handleClearScrollback)
+	d.Register(config.ActionCopyLastOutput, func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+		return o, o.CopyLastCommandOutput()
+	})
 	d.Register("hints_all_panes", handleOpenHintsAllPanes)
 	d.Register("open_path_here", handleOpenPathHints)
 	d.Register("display_panes", handleDisplayPanes)

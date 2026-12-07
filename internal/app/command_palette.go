@@ -531,6 +531,12 @@ func GetCommandPaletteItems() []CommandPaletteItem {
 			Category: "Window",
 		},
 		{
+			Name:     "Copy the last command output",
+			Also:     "Copy output",
+			Bind:     config.ActionCopyLastOutput,
+			Category: "Clipboard",
+		},
+		{
 			Name:     "Toggle floating",
 			Category: "Window",
 			Bind:     "window_prefix_float",

@@ -505,6 +505,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `ctrl+b x` | `close_window` | Close window |
 | `ctrl+b :` | `command_line` | Run a tuios command in this session |
 | `ctrl+b P` | `command_palette` | Open the command palette |
+| `ctrl+b y` | `copy_last_output` | Copy the output of the last command |
 | `ctrl+b Q` | `display_panes` | Label the panes and focus one by its label |
 | `ctrl+b E` | `edit_scrollback` | Open the scrollback in the editor |
 | `ctrl+b =` | `equalize_splits` | Equalize all split ratios |

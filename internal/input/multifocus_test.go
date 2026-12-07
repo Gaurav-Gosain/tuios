@@ -260,6 +260,7 @@ func TestMultifocusToggleAllScopedToWorkspace(t *testing.T) {
 func TestMultifocusToggleActiveSkipsPopup(t *testing.T) {
 	o := osWithBindings(t, func(k *config.KeybindingsConfig) {
 		k.PrefixMode["toggle_multifocus_active"] = []string{"y"}
+		delete(k.PrefixMode, config.ActionCopyLastOutput)
 	})
 	o.Windows = []*terminal.Window{{ID: "pop", Workspace: o.CurrentWorkspace, IsPopup: true}}
 	o.FocusedWindow = 0
@@ -277,6 +278,7 @@ func TestMultifocusToggleActionsByKey(t *testing.T) {
 	o := osWithBindings(t, func(k *config.KeybindingsConfig) {
 		k.PrefixMode["toggle_multifocus_active"] = []string{"y"}
 		k.PrefixMode["toggle_multifocus_all"] = []string{"Y"}
+		delete(k.PrefixMode, config.ActionCopyLastOutput)
 	})
 	ws := o.CurrentWorkspace
 	o.Windows = []*terminal.Window{

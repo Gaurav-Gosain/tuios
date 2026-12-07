@@ -274,10 +274,17 @@ const shellCommandOutputMax = 256 * 1024
 func (p *PTY) LastCommandOutput(unwrap bool) (output string, truncated, ok bool) {
 	p.terminalMu.RLock()
 	defer p.terminalMu.RUnlock()
-	if p.terminal == nil {
+	return LastCommandText(p.terminal, unwrap)
+}
+
+// LastCommandText is LastCommandOutput for an emulator the caller holds,
+// such as a standalone client's pane. The caller keeps term from changing
+// while it reads.
+func LastCommandText(term vt.Terminal, unwrap bool) (output string, truncated, ok bool) {
+	if term == nil {
 		return "", false, false
 	}
-	marks := p.terminal.SemanticMarkers()
+	marks := term.SemanticMarkers()
 	if marks == nil {
 		return "", false, false
 	}
@@ -285,9 +292,9 @@ func (p *PTY) LastCommandOutput(unwrap bool) (output string, truncated, ok bool)
 	if !found {
 		return "", false, false
 	}
-	lines, cut := readTerminalLines(p.terminal, c, d)
+	lines, cut := readTerminalLines(term, c, d)
 	if unwrap {
-		lines = unwrapRows(p.terminal, lines, max(c.AbsLine, 0), true)
+		lines = unwrapRows(term, lines, max(c.AbsLine, 0), true)
 	}
 	out := strings.Join(lines, "\n")
 	if len(out) > shellCommandOutputMax {

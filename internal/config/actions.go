@@ -425,6 +425,7 @@ var actionTable = [...]ActionSpec{
 	{Name: "open_path_here", Desc: "Label the paths on the pane and open one with the system app here, as a read-only copy when it is on another machine"},
 
 	{Name: ActionEditScrollback, Desc: "Open the scrollback in the editor"},
+	{Name: ActionCopyLastOutput, Desc: "Copy the output of the last command"},
 	{Name: ActionClearScrollback, Desc: "Clear the scrollback and the screen above the prompt"},
 
 	{Name: ActionCopyModeSearchForward, Desc: "Enter copy mode and search forward"},

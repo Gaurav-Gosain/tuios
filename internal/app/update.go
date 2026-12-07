@@ -2095,6 +2095,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.handleCommandRan(msg)
 		return m, nil
 
+	case lastOutputMsg:
+		return m, m.applyLastOutput(msg)
+
 	case CopyPipeDoneMsg:
 		return m, m.handleCopyPipeDone(msg)
 

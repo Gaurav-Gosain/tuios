@@ -245,6 +245,7 @@ func menuSections(prefixType string, st MenuState) []menuSection {
 	modes.rows = append(modes.rows,
 		copyRow,
 		pair("Scrollback/editor/buffers", part("prefix_scrollback", "Scrollback browser"), part(ActionEditScrollback, "Scrollback in editor"), part("choose_buffer", "Paste buffers")),
+		row(ActionCopyLastOutput, "Copy last output"),
 		sidebarRow,
 		row("prefix_explore", "Focus sidebar"),
 		row("prefix_file_search", "Files"),

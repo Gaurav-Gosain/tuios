@@ -2350,6 +2350,30 @@ edit_scrollback = ["ctrl+o"]
 The tmux preset uses `Ctrl+B E` to make the splits equal. With that preset,
 the editor key is `Ctrl+B Ctrl+T E`.
 
+### Copy the last command output
+
+`Ctrl+B y` copies the output of the last command in the focused pane. The
+copy has only the lines that the command printed. It does not have the prompt
+or the command line. A message shows how many lines tuios copied.
+
+| Key | Where | Action |
+| --- | --- | --- |
+| `Ctrl+B y` | Any mode | `copy_last_output` |
+
+The command palette entry is "Copy the last command output".
+
+- The action needs shell integration (OSC 133 marks). These marks show where
+  a command starts and stops. Run `tuios doctor shell` to examine the shell.
+- If the pane has no marks, tuios copies nothing and shows a message.
+- The text goes to the clipboard and to the paste buffers, as a copy from a
+  selection does.
+- In a session with a daemon, the text comes from the daemon. It has the full
+  scrollback.
+- `tuios capture-pane --last-command` reads the same text from a script.
+- If your config already uses `Ctrl+B y` for a different action, your key
+  stays. Bind `copy_last_output` to a different key in the settings or in
+  `[keybindings.prefix_mode]`.
+
 ### Other end of a selection
 
 In a `v` or `V` selection, `o` moves the copy cursor to the other end of the
