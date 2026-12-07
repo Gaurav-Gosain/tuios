@@ -180,7 +180,7 @@ func TestGridFillAreaMatchesUVBuffer(t *testing.T) {
 func TestGridRowsStayUnwrittenUntilWritten(t *testing.T) {
 	g := newGrid(207, 55)
 	for y := range 55 {
-		if g.Row(y) != nil {
+		if g.hasRow(y) {
 			t.Fatalf("row %d of a new grid is allocated", y)
 		}
 	}
@@ -193,7 +193,7 @@ func TestGridRowsStayUnwrittenUntilWritten(t *testing.T) {
 	g.InsertLineArea(0, 3, nil, g.Bounds())
 	g.Clear()
 	for y := range 55 {
-		if g.Row(y) != nil {
+		if g.hasRow(y) {
 			t.Fatalf("row %d was allocated by writes of blanks", y)
 		}
 	}
@@ -204,7 +204,7 @@ func TestGridRowsStayUnwrittenUntilWritten(t *testing.T) {
 	g.SetCell(5, 7, &uv.Cell{Content: "x", Width: 1})
 	written := 0
 	for y := range 55 {
-		if g.Row(y) != nil {
+		if g.hasRow(y) {
 			written++
 		}
 	}
@@ -214,7 +214,7 @@ func TestGridRowsStayUnwrittenUntilWritten(t *testing.T) {
 	bg := uv.EmptyCell
 	bg.Style.Bg = ansi.BasicColor(4)
 	g.SetCell(0, 9, &bg)
-	if g.Row(9) == nil {
+	if !g.hasRow(9) {
 		t.Fatal("a painted blank did not allocate its row: the colour would be lost")
 	}
 }

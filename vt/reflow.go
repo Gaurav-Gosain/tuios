@@ -325,23 +325,14 @@ func (s *screen) fitsWithoutReflow(width, height int) bool {
 		}
 	}
 	for y := range h0 {
-		if s.buf.wrap[y]&rowWrapped != 0 {
+		if s.buf.SoftWrapped(y) {
 			return false
 		}
-		if width < s.buf.width && s.rowExtent(y) > width {
+		if width < s.buf.Width() && s.buf.textExtent(y) > width {
 			return false
 		}
 	}
 	return true
-}
-
-func (s *screen) rowExtent(y int) int {
-	row := s.buf.rows[y]
-	n := min(s.buf.ext[y], len(row))
-	for n > 0 && isBlankCell(&row[n-1]) {
-		n--
-	}
-	return n
 }
 
 func historyRows(sb *Scrollback, from, end, extra int, sc *reflowScratch) []reflowRow {
@@ -367,25 +358,11 @@ func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt in
 	sb := s.scrollback
 	n0 := sb.Len()
 	h0 := s.buf.Height()
-	w0 := s.buf.Width()
 	limit := reflowHistoryCap * max(height, h0)
 	sc := &s.rf
 
 	take := func(from int) ([]reflowRow, reflowSource) {
-		rows := historyRows(sb, from, n0, h0, sc)
-		for y := range h0 {
-			cells := s.buf.rows[y]
-			if cells == nil {
-				if len(sc.blank) != w0 {
-					sc.blank = newBlankLine(w0)
-				}
-				cells = sc.blank
-			}
-			if t := s.buf.rowTail(y); len(t) > 0 {
-				cells = append(cells[:len(cells):len(cells)], t...)
-			}
-			rows = append(rows, reflowRow{cells: cells, flags: s.buf.wrap[y]})
-		}
+		rows := s.buf.appendReflowRows(historyRows(sb, from, n0, h0, sc), &sc.blank)
 		sc.rows = rows
 		curRow := n0 - from + s.cur.Y
 		if prompt >= 0 {
@@ -503,35 +480,7 @@ func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt in
 		sb.markNewest(p.flags[r])
 	}
 
-	g := grid{
-		rows:  grow(s.buf.rows, height),
-		ext:   grow(s.buf.ext, height),
-		wrap:  grow(s.buf.wrap, height),
-		width: width,
-	}
-	if s.buf.tail != nil {
-		g.tail = grow(s.buf.tail, height)
-	}
-	for y := range height {
-		if top+y >= total {
-			break
-		}
-		cells := p.row(top + y)
-		ext := len(cells)
-		for ext > 0 && isBlankCell(&cells[ext-1]) {
-			ext--
-		}
-		if ext > 0 || len(p.tails[top+y]) > 0 {
-			g.rows[y] = cells[:len(cells):len(cells)]
-			g.ext[y] = ext
-		}
-		g.wrap[y] = p.flags[top+y]
-		if t := p.tails[top+y]; len(t) > 0 {
-			g.setTail(y, t)
-		}
-	}
-	g.wrap[height-1] = 0
-	*s.buf = g
+	s.buf.loadPlan(&p, top, total, width, height)
 	sc.spare, sc.block = sc.block, p.cells
 
 	s.cur.X, s.cur.Y = cc, clamp(cr-top, 0, height-1)

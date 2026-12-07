@@ -759,11 +759,7 @@ func (e *Emulator) ReleaseAltScreen() {
 	if e.scr == &e.scrs[1] {
 		return
 	}
-	g := e.scrs[1].buf
-	clear(g.rows)
-	clear(g.ext)
-	clear(g.wrap)
-	g.tail = nil
+	e.scrs[1].buf.release()
 }
 
 // ReleaseScrollbackCache drops the decoded history lines the main screen's

@@ -226,13 +226,6 @@ func (g *grid) CellAt(x, y int) *uv.Cell {
 	return &row[x]
 }
 
-func (g *grid) Row(y int) uv.Line {
-	if y < 0 || y >= len(g.rows) {
-		return nil
-	}
-	return g.rows[y]
-}
-
 func (g *grid) row(y int) uv.Line {
 	g.dropTail(y)
 	g.ext[y] = g.width
@@ -669,3 +662,208 @@ func (g *grid) Render() string {
 	}
 	return b.String()
 }
+
+func (g *grid) hasRow(y int) bool {
+	return y >= 0 && y < len(g.rows) && g.rows[y] != nil
+}
+
+func (g *grid) truncateRows(h int) {
+	g.rows = g.rows[:h]
+	g.ext = g.ext[:h]
+	g.wrap = g.wrap[:h]
+	if g.tail != nil {
+		g.tail = g.tail[:h]
+	}
+	if g.prot != nil {
+		clear(g.prot[h:])
+		g.prot = g.prot[:h]
+	}
+}
+
+func (g *grid) holdsText(y int) bool {
+	if len(g.rowTail(y)) > 0 {
+		return true
+	}
+	row := g.rows[y]
+	for x := range row[:min(g.ext[y], len(row))] {
+		if !isBlankCell(&row[x]) {
+			return true
+		}
+	}
+	return false
+}
+
+func (g *grid) textExtent(y int) int {
+	row := g.rows[y]
+	n := min(g.ext[y], len(row))
+	for n > 0 && isBlankCell(&row[n-1]) {
+		n--
+	}
+	return n
+}
+
+func (g *grid) insertCells(x, y, n, right int, blank *uv.Cell) {
+	line := g.row(y)
+	for i := right - 1; i >= x+n; i-- {
+		line[i] = line[i-n]
+	}
+	for i := x; i < x+n; i++ {
+		putBlank(line, i, blank)
+	}
+	repairWide(line)
+	g.shiftProtected(y, x+n, x, right-x-n)
+	g.clearProtected(y, x, x+n)
+}
+
+func (g *grid) deleteCells(x, y, n, right int, blank *uv.Cell) {
+	line := g.row(y)
+	for i := x; i < right-n; i++ {
+		line[i] = line[i+n]
+	}
+	for i := right - n; i < right; i++ {
+		putBlank(line, i, blank)
+	}
+	repairWide(line)
+	g.shiftProtected(y, x, x+n, right-x-n)
+	g.clearProtected(y, right-n, right)
+	g.setSoftWrapped(y, false)
+}
+
+func putBlank(line uv.Line, x int, blank *uv.Cell) {
+	if blank == nil {
+		line[x] = uv.EmptyCell
+		return
+	}
+	line[x] = *blank
+}
+
+func repairWide(line uv.Line) {
+	for i := 0; i < len(line); i++ {
+		w := line[i].Width
+		switch {
+		case w > 1:
+			whole := true
+			for j := 1; j < w; j++ {
+				if i+j >= len(line) || line[i+j].Width != 0 {
+					whole = false
+					break
+				}
+			}
+			if !whole {
+				line[i].Empty()
+				continue
+			}
+			i += w - 1
+		case w == 0:
+			line[i].Empty()
+		}
+	}
+}
+
+func (g *grid) printASCII(x, y int, run []byte, cell *uv.Cell) bool {
+	row := g.rows[y]
+	n := len(run)
+	text := min(max(g.ext[y]-x, 0), n)
+	if row == nil || !narrowRun(row[x:x+text]) {
+		return false
+	}
+	for k := range text {
+		cell.Content = asciiStr[run[k]]
+		row[x+k] = *cell
+	}
+	if plainPen(cell) {
+		for k := text; k < n; k++ {
+			row[x+k].Content = asciiStr[run[k]]
+		}
+	} else {
+		for k := text; k < n; k++ {
+			cell.Content = asciiStr[run[k]]
+			row[x+k] = *cell
+		}
+	}
+	g.raiseExt(y, x+n)
+	g.dropTail(y)
+	if g.prot != nil {
+		g.clearProtected(y, x, x+n)
+	}
+	return true
+}
+
+func (g *grid) pushRows(sb *Scrollback, y, n int) {
+	for i := y; i < y+n; i++ {
+		row := g.rows[i]
+		switch {
+		case row == nil:
+			sb.PushBlankLine(g.width)
+		case len(g.rowTail(i)) > 0:
+			sb.PushLine(g.withTail(i, row))
+		default:
+			sb.pushTrimmed(row, g.ext[i], g.wrap[i])
+			continue
+		}
+		sb.markNewest(g.wrap[i])
+	}
+}
+
+func (g *grid) appendReflowRows(rows []reflowRow, blank *uv.Line) []reflowRow {
+	for y, cells := range g.rows {
+		if cells == nil {
+			if len(*blank) != g.width {
+				*blank = newBlankLine(g.width)
+			}
+			cells = *blank
+		}
+		if t := g.rowTail(y); len(t) > 0 {
+			cells = append(cells[:len(cells):len(cells)], t...)
+		}
+		rows = append(rows, reflowRow{cells: cells, flags: g.wrap[y]})
+	}
+	return rows
+}
+
+func (g *grid) loadPlan(p *reflowPlan, top, total, width, height int) {
+	next := grid{
+		rows:  grow(g.rows, height),
+		ext:   grow(g.ext, height),
+		wrap:  grow(g.wrap, height),
+		width: width,
+	}
+	if g.tail != nil {
+		next.tail = grow(g.tail, height)
+	}
+	for y := range height {
+		if top+y >= total {
+			break
+		}
+		cells := p.row(top + y)
+		ext := len(cells)
+		for ext > 0 && isBlankCell(&cells[ext-1]) {
+			ext--
+		}
+		if ext > 0 || len(p.tails[top+y]) > 0 {
+			next.rows[y] = cells[:len(cells):len(cells)]
+			next.ext[y] = ext
+		}
+		next.wrap[y] = p.flags[top+y]
+		if t := p.tails[top+y]; len(t) > 0 {
+			next.setTail(y, t)
+		}
+	}
+	next.wrap[height-1] = 0
+	*g = next
+}
+
+func (g *grid) release() {
+	clear(g.rows)
+	clear(g.ext)
+	clear(g.wrap)
+	g.tail = nil
+}
+
+func (g *grid) hasProtected() bool { return g.prot != nil }
+
+func (g *grid) padded(y int) bool {
+	return y >= 0 && y < len(g.wrap) && g.wrap[y]&rowPadded != 0
+}
+
+func (g *grid) clearWrapFlags() { clear(g.wrap) }

@@ -65,8 +65,7 @@ func (e *Emulator) MainRowTail(y int) uv.Line {
 // RowPadded reports whether row y of the active screen wrapped a column
 // early before a wide character. See Terminal.RowPadded.
 func (e *Emulator) RowPadded(y int) bool {
-	buf := e.scr.buf
-	return y >= 0 && y < len(buf.wrap) && buf.wrap[y]&rowPadded != 0
+	return e.scr.buf.padded(y)
 }
 
 // ScrollbackPadded is RowPadded for a history line, oldest first.
@@ -80,8 +79,8 @@ func (e *Emulator) ScrollbackPadded(index int) bool {
 func (e *Emulator) RestorePads(screen, history []bool) {
 	buf := e.scr.buf
 	for y := range min(buf.Height(), len(screen)) {
-		if screen[y] && buf.wrap[y]&rowWrapped != 0 {
-			buf.wrap[y] |= rowPadded
+		if screen[y] && buf.SoftWrapped(y) {
+			buf.setPadded(y)
 		}
 	}
 	sb := e.scrs[0].Scrollback()
@@ -104,7 +103,7 @@ func (e *Emulator) RestoreSoftWraps(screen, history []bool) {
 		buf.setSoftWrapped(y, y < len(screen) && screen[y])
 	}
 	if main := &e.scrs[0]; main != e.scr {
-		clear(main.buf.wrap)
+		main.buf.clearWrapFlags()
 	}
 	sb := e.scrs[0].Scrollback()
 	if sb == nil || sb.Len() == 0 {

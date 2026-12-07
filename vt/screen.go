@@ -103,18 +103,9 @@ func (s *screen) shrinkRows(height int) {
 	if excess <= 0 {
 		return
 	}
-	for y := s.buf.Height() - 1; excess > 0 && y > s.cur.Y && !s.rowHoldsText(y); y-- {
+	for y := s.buf.Height() - 1; excess > 0 && y > s.cur.Y && !s.buf.holdsText(y); y-- {
 		excess--
-		s.buf.rows = s.buf.rows[:y]
-		s.buf.ext = s.buf.ext[:y]
-		s.buf.wrap = s.buf.wrap[:y]
-		if s.buf.tail != nil {
-			s.buf.tail = s.buf.tail[:y]
-		}
-		if s.buf.prot != nil {
-			s.buf.prot[y] = nil
-			s.buf.prot = s.buf.prot[:y]
-		}
+		s.buf.truncateRows(y)
 	}
 	if excess <= 0 {
 		return
@@ -126,19 +117,6 @@ func (s *screen) shrinkRows(height int) {
 	}
 	s.cur.Y = max(s.cur.Y-excess, 0)
 	s.saved.Y = max(s.saved.Y-excess, 0)
-}
-
-func (s *screen) rowHoldsText(y int) bool {
-	if len(s.buf.rowTail(y)) > 0 {
-		return true
-	}
-	row := s.buf.rows[y]
-	for x := range row[:min(s.buf.ext[y], len(row))] {
-		if !isBlankCell(&row[x]) {
-			return true
-		}
-	}
-	return false
 }
 
 func (s *screen) blankWideRunesCutByTheEdge() {
@@ -307,22 +285,11 @@ func (s *screen) insertCellAt(x, y, n int) {
 		return
 	}
 
-	line, n, ok := s.shiftBounds(x, y, n)
+	n, ok := s.shiftBounds(x, y, n)
 	if !ok {
 		return
 	}
-	right := s.scroll.Max.X
-
-	for i := right - 1; i >= x+n; i-- {
-		line[i] = line[i-n]
-	}
-	blank := s.blankCell()
-	for i := x; i < x+n; i++ {
-		putBlank(line, i, blank)
-	}
-	repairWide(line)
-	s.buf.shiftProtected(y, x+n, x, right-x-n)
-	s.buf.clearProtected(y, x, x+n)
+	s.buf.insertCells(x, y, n, s.scroll.Max.X, s.blankCell())
 }
 
 func (s *screen) DeleteCell(n int) {
@@ -331,69 +298,26 @@ func (s *screen) DeleteCell(n int) {
 	}
 
 	x, y := s.cur.X, s.cur.Y
-	line, n, ok := s.shiftBounds(x, y, n)
+	n, ok := s.shiftBounds(x, y, n)
 	if !ok {
 		return
 	}
-	right := s.scroll.Max.X
-
-	for i := x; i < right-n; i++ {
-		line[i] = line[i+n]
-	}
-	blank := s.blankCell()
-	for i := right - n; i < right; i++ {
-		putBlank(line, i, blank)
-	}
-	repairWide(line)
-	s.buf.shiftProtected(y, x, x+n, right-x-n)
-	s.buf.clearProtected(y, right-n, right)
-	s.buf.setSoftWrapped(y, false)
+	s.buf.deleteCells(x, y, n, s.scroll.Max.X, s.blankCell())
 }
 
-func (s *screen) shiftBounds(x, y, n int) (uv.Line, int, bool) {
+func (s *screen) shiftBounds(x, y, n int) (int, bool) {
 	area := s.scroll
 	if n <= 0 || y < 0 || y >= s.buf.Height() ||
 		x < area.Min.X || x >= area.Max.X || x >= s.buf.Width() {
-		return nil, 0, false
+		return 0, false
 	}
 	if x+n > area.Max.X {
 		n = area.Max.X - x
 	}
-	if s.buf.Row(y) == nil && s.blankCell() == nil {
-		return nil, 0, false
+	if !s.buf.hasRow(y) && s.blankCell() == nil {
+		return 0, false
 	}
-	return s.buf.row(y), n, true
-}
-
-func putBlank(line uv.Line, x int, blank *uv.Cell) {
-	if blank == nil {
-		line[x] = uv.EmptyCell
-		return
-	}
-	line[x] = *blank
-}
-
-func repairWide(line uv.Line) {
-	for i := 0; i < len(line); i++ {
-		w := line[i].Width
-		switch {
-		case w > 1:
-			whole := true
-			for j := 1; j < w; j++ {
-				if i+j >= len(line) || line[i+j].Width != 0 {
-					whole = false
-					break
-				}
-			}
-			if !whole {
-				line[i].Empty()
-				continue
-			}
-			i += w - 1
-		case w == 0:
-			line[i].Empty()
-		}
-	}
+	return n, true
 }
 
 func (s *screen) ScrollUp(n int) {
@@ -413,32 +337,15 @@ func (s *screen) ScrollUp(n int) {
 	s.setCursor(s.cur.X, 0, true)
 	if !s.rotateWholeScreenUp(n, save) {
 		if save {
-			s.pushRows(scroll.Min.Y, min(n, scroll.Dy()))
+			s.buf.pushRows(s.scrollback, scroll.Min.Y, min(n, scroll.Dy()))
 		}
 		s.deleteLine(n, !save)
 	}
 	s.setCursor(x, y, false)
 }
 
-func (s *screen) pushRows(y, n int) {
-	for i := y; i < y+n; i++ {
-		row := s.buf.rows[i]
-		switch {
-		case row == nil:
-			s.scrollback.PushBlankLine(s.buf.Width())
-		case len(s.buf.rowTail(i)) > 0:
-			s.scrollback.PushLine(s.buf.withTail(i, row))
-		default:
-			s.scrollback.pushTrimmed(row, s.buf.ext[i], s.buf.wrap[i])
-			continue
-		}
-		s.scrollback.markNewest(s.buf.wrap[i])
-	}
-}
-
 func (s *screen) rotateWholeScreenUp(n int, save bool) bool {
-	lines := s.buf.rows
-	height := len(lines)
+	height := s.buf.Height()
 	area := s.scroll
 	if height == 0 || area.Min.X != 0 || area.Min.Y != 0 ||
 		area.Max.Y != height || area.Dx() != s.buf.Width() {
@@ -450,7 +357,7 @@ func (s *screen) rotateWholeScreenUp(n int, save bool) bool {
 	}
 
 	if save {
-		s.pushRows(0, n)
+		s.buf.pushRows(s.scrollback, 0, n)
 	}
 	s.buf.scrollWindow(n)
 

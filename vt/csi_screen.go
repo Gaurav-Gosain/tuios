@@ -38,7 +38,7 @@ func (e *Emulator) eraseFill(selective bool) func(c *uv.Cell, area uv.Rectangle)
 
 func (e *Emulator) fillUnprotected(c *uv.Cell, area uv.Rectangle) {
 	buf := e.scr.buf
-	if buf.prot == nil {
+	if !buf.hasProtected() {
 		e.scr.FillArea(c, area)
 		return
 	}
