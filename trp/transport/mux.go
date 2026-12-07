@@ -617,7 +617,12 @@ func (s *muxStream) handle(f muxFrame) error {
 		s.recvFin = true
 	case muxReset:
 		s.reset = true
+		n := uint64(len(s.buf))
+		s.consumed += n
 		s.buf = nil
+		if n > 0 {
+			defer s.m.consumed(n)
+		}
 	case muxStop:
 		s.stopped = true
 	case muxWindow:
