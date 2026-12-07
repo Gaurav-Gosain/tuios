@@ -1,0 +1,19 @@
+{
+  "kind": "message",
+  "name": "reach-welcome",
+  "message": "Welcome",
+  "input": "reach-welcome.bin",
+  "input_hex": "0a1000112233445566778899aabbccddeeff18032a0a5348413235363a6162633a20d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a422568747470733a2f2f72656c61792e6578616d706c652e6e65742f7475696f732f72656c61794a890101d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c0000000067a1b2c0abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab",
+  "canonical_hex": "0a1000112233445566778899aabbccddeeff18032a0a5348413235363a6162633a20d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a422568747470733a2f2f72656c61792e6578616d706c652e6e65742f7475696f732f72656c61794a890101d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c0000000067a1b2c0abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab",
+  "value": {
+    "caps": "3",
+    "node": "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+    "principal": "SHA256:abc",
+    "relay_ticket": "AddamAGCsQq31Uv+08lkBzoO4XLz2qYjJa8CGmj3B1EaPUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0ZgwAAAAAZ6GywKurq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s=",
+    "relays": [
+      "https://relay.example.net/tuios/relay"
+    ],
+    "session_id": "ABEiM0RVZneImaq7zN3u/w=="
+  },
+  "note": "a Welcome with the node id, one relay and a ticket for the client relay key"
+}

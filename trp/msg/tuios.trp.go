@@ -31,6 +31,7 @@ const (
 	FrameTypeError            FrameType = 2
 	FrameTypePing             FrameType = 3
 	FrameTypePong             FrameType = 4
+	FrameTypePaths            FrameType = 5
 	FrameTypeHello            FrameType = 8
 	FrameTypeWelcome          FrameType = 9
 	FrameTypeAuth             FrameType = 10
@@ -71,6 +72,8 @@ func (x FrameType) String() string {
 		return "FRAME_TYPE_PING"
 	case 4:
 		return "FRAME_TYPE_PONG"
+	case 5:
+		return "FRAME_TYPE_PATHS"
 	case 8:
 		return "FRAME_TYPE_HELLO"
 	case 9:
@@ -198,6 +201,36 @@ func (x ErrorCode) String() string {
 		return "ERROR_CODE_TIMEOUT"
 	case 4:
 		return "ERROR_CODE_NOT_ALLOWED"
+	}
+	return strconv.Itoa(int(x))
+}
+
+// CandidateKind says where a peer found a direct candidate.
+type CandidateKind int32
+
+// Values of CandidateKind.
+const (
+	CandidateKindUnspecified CandidateKind = 0
+	CandidateKindLocal       CandidateKind = 1 // an interface address with the socket's port
+	CandidateKindReflexive   CandidateKind = 2 // the public address a STUN answer gave
+	CandidateKindObserved    CandidateKind = 3 // the address a peer saw in a punch pong
+	CandidateKindMapped      CandidateKind = 4 // a NAT-PMP or PCP mapping
+)
+
+// String returns the schema name of x, or its number for a value the
+// schema does not have.
+func (x CandidateKind) String() string {
+	switch x {
+	case 0:
+		return "CANDIDATE_KIND_UNSPECIFIED"
+	case 1:
+		return "CANDIDATE_KIND_LOCAL"
+	case 2:
+		return "CANDIDATE_KIND_REFLEXIVE"
+	case 3:
+		return "CANDIDATE_KIND_OBSERVED"
+	case 4:
+		return "CANDIDATE_KIND_MAPPED"
 	}
 	return strconv.Itoa(int(x))
 }
@@ -709,8 +742,12 @@ type Hello struct {
 	Panes []PaneSeq
 	// build is the client's tuios version or SDK name and version. At most
 	// 1024 bytes.
-	Build   string
-	aliased bool
+	Build string
+	// relay_key is the client's 32-byte node id on a relay (caps bit 1). The
+	// server issues Welcome.relay_ticket only for this key. Empty, or exactly
+	// 32 bytes.
+	RelayKey []byte
+	aliased  bool
 }
 
 // MessageName returns the full schema name of the message.
@@ -730,6 +767,11 @@ func (m *Hello) Reset() {
 	}
 	m.Panes = m.Panes[:0]
 	m.Build = ""
+	if m.aliased {
+		m.RelayKey = nil
+	} else {
+		m.RelayKey = m.RelayKey[:0]
+	}
 	m.aliased = false
 }
 
@@ -749,6 +791,9 @@ func (m *Hello) ProtoSize() (n int) {
 	}
 	if len(m.Build) > 0 {
 		n += 1 + wire.SizeBytes(len(m.Build))
+	}
+	if len(m.RelayKey) > 0 {
+		n += 1 + wire.SizeBytes(len(m.RelayKey))
 	}
 	return n
 }
@@ -776,6 +821,9 @@ func (m *Hello) AppendProto(b []byte) []byte {
 	}
 	if len(m.Build) > 0 {
 		b = wire.AppendString(append(b, 0x2a), m.Build)
+	}
+	if len(m.RelayKey) > 0 {
+		b = wire.AppendBytes(append(b, 0x32), m.RelayKey)
 	}
 	return b
 }
@@ -854,6 +902,17 @@ func (m *Hello) merge(b []byte, alias bool) error {
 				s = string(v)
 			}
 			m.Build = s
+		case num == 6 && typ == wire.BytesType:
+			v, n := wire.ConsumeBytes(b)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			b = b[n:]
+			if alias {
+				m.RelayKey = v
+			} else {
+				m.RelayKey = append(m.RelayKey[:0], v...)
+			}
 		default:
 			n := wire.SkipField(b, num, typ)
 			if n < 0 {
@@ -883,8 +942,18 @@ type Welcome struct {
 	Principal string
 	// scopes are the scopes of the accepted agent token. Empty for an SSH
 	// key. At most 64 entries of at most 64 bytes.
-	Scopes  []string
-	aliased bool
+	Scopes []string
+	// node is the server's node id: the 32-byte Ed25519 public key behind its
+	// pin. A client refuses a Welcome whose node does not give the pin it
+	// checked. Empty, or exactly 32 bytes.
+	Node []byte
+	// relays are the relay URLs the server homes on. At most 3, each at most
+	// 512 bytes.
+	Relays []string
+	// relay_ticket lets the key in Hello.relay_key send to this server through
+	// its relays. Empty, or exactly 137 bytes (TRP-RELAY.md section 5).
+	RelayTicket []byte
+	aliased     bool
 }
 
 // MessageName returns the full schema name of the message.
@@ -909,6 +978,17 @@ func (m *Welcome) Reset() {
 	m.Resumed = false
 	m.Principal = ""
 	m.Scopes = m.Scopes[:0]
+	if m.aliased {
+		m.Node = nil
+	} else {
+		m.Node = m.Node[:0]
+	}
+	m.Relays = m.Relays[:0]
+	if m.aliased {
+		m.RelayTicket = nil
+	} else {
+		m.RelayTicket = m.RelayTicket[:0]
+	}
 	m.aliased = false
 }
 
@@ -931,6 +1011,15 @@ func (m *Welcome) ProtoSize() (n int) {
 	}
 	for _, x := range m.Scopes {
 		n += 1 + wire.SizeBytes(len(x))
+	}
+	if len(m.Node) > 0 {
+		n += 1 + wire.SizeBytes(len(m.Node))
+	}
+	for _, x := range m.Relays {
+		n += 1 + wire.SizeBytes(len(x))
+	}
+	if len(m.RelayTicket) > 0 {
+		n += 1 + wire.SizeBytes(len(m.RelayTicket))
 	}
 	return n
 }
@@ -958,6 +1047,16 @@ func (m *Welcome) AppendProto(b []byte) []byte {
 	for _, x := range m.Scopes {
 		b = append(b, 0x32)
 		b = wire.AppendString(b, x)
+	}
+	if len(m.Node) > 0 {
+		b = wire.AppendBytes(append(b, 0x3a), m.Node)
+	}
+	for _, x := range m.Relays {
+		b = append(b, 0x42)
+		b = wire.AppendString(b, x)
+	}
+	if len(m.RelayTicket) > 0 {
+		b = wire.AppendBytes(append(b, 0x4a), m.RelayTicket)
 	}
 	return b
 }
@@ -1051,6 +1150,44 @@ func (m *Welcome) merge(b []byte, alias bool) error {
 				s = string(v)
 			}
 			m.Scopes = append(m.Scopes, s)
+		case num == 7 && typ == wire.BytesType:
+			v, n := wire.ConsumeBytes(b)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			b = b[n:]
+			if alias {
+				m.Node = v
+			} else {
+				m.Node = append(m.Node[:0], v...)
+			}
+		case num == 8 && typ == wire.BytesType:
+			v, n := wire.ConsumeBytes(b)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			b = b[n:]
+			if !utf8.Valid(v) {
+				return wire.ErrUTF8
+			}
+			var s string
+			if alias {
+				s = unsafe.String(unsafe.SliceData(v), len(v))
+			} else {
+				s = string(v)
+			}
+			m.Relays = append(m.Relays, s)
+		case num == 9 && typ == wire.BytesType:
+			v, n := wire.ConsumeBytes(b)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			b = b[n:]
+			if alias {
+				m.RelayTicket = v
+			} else {
+				m.RelayTicket = append(m.RelayTicket[:0], v...)
+			}
 		default:
 			n := wire.SkipField(b, num, typ)
 			if n < 0 {
@@ -1260,6 +1397,220 @@ func (m *AuthResult) merge(b []byte, alias bool) error {
 				s = string(v)
 			}
 			m.Message = s
+		default:
+			n := wire.SkipField(b, num, typ)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			b = b[n:]
+		}
+	}
+	return nil
+}
+
+// Candidate is one UDP address on which the sender can take punch packets
+// and QUIC packets.
+type Candidate struct {
+	// ip is the address: 16 bytes, IPv6 or IPv4-mapped IPv6.
+	Ip []byte
+	// port is the UDP port, from 1 to 65535.
+	Port    uint32
+	Kind    CandidateKind
+	aliased bool
+}
+
+// MessageName returns the full schema name of the message.
+func (*Candidate) MessageName() string { return "tuios.trp.v1.Candidate" }
+
+// Reset clears m and keeps its buffers for the next Unmarshal.
+func (m *Candidate) Reset() {
+	if m.aliased {
+		m.Ip = nil
+	} else {
+		m.Ip = m.Ip[:0]
+	}
+	m.Port = 0
+	m.Kind = 0
+	m.aliased = false
+}
+
+// ProtoSize returns the length of the encoded message.
+func (m *Candidate) ProtoSize() (n int) {
+	if len(m.Ip) > 0 {
+		n += 1 + wire.SizeBytes(len(m.Ip))
+	}
+	if m.Port != 0 {
+		n += 1 + wire.SizeVarint(uint64(m.Port))
+	}
+	if m.Kind != 0 {
+		n += 1 + wire.SizeVarint(uint64(int64(m.Kind)))
+	}
+	return n
+}
+
+// AppendProto appends the encoded message to b. Fields go in field
+// number order, so the bytes equal the official Go runtime's output.
+func (m *Candidate) AppendProto(b []byte) []byte {
+	if len(m.Ip) > 0 {
+		b = wire.AppendBytes(append(b, 0x0a), m.Ip)
+	}
+	if m.Port != 0 {
+		b = append(b, 0x10)
+		b = wire.AppendVarint(b, uint64(m.Port))
+	}
+	if m.Kind != 0 {
+		b = append(b, 0x18)
+		b = wire.AppendVarint(b, uint64(int64(m.Kind)))
+	}
+	return b
+}
+
+// Marshal returns the encoded message in a new buffer.
+func (m *Candidate) Marshal() []byte { return m.AppendProto(make([]byte, 0, m.ProtoSize())) }
+
+// Unmarshal resets m and decodes b into it. Strings and bytes are copied.
+func (m *Candidate) Unmarshal(b []byte) error { m.Reset(); return m.merge(b, false) }
+
+// UnmarshalAlias resets m and decodes b into it without copying: strings
+// and bytes point into b. b must not change while m is in use. It
+// allocates nothing when m was used before for a message of the same
+// shape.
+func (m *Candidate) UnmarshalAlias(b []byte) error { m.Reset(); return m.merge(b, true) }
+
+func (m *Candidate) merge(b []byte, alias bool) error {
+	m.aliased = m.aliased || alias
+	for len(b) > 0 {
+		num, typ, n := wire.ConsumeTag(b)
+		if n < 0 {
+			return wire.Err(n)
+		}
+		b = b[n:]
+		switch {
+		case num == 1 && typ == wire.BytesType:
+			v, n := wire.ConsumeBytes(b)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			b = b[n:]
+			if alias {
+				m.Ip = v
+			} else {
+				m.Ip = append(m.Ip[:0], v...)
+			}
+		case num == 2 && typ == wire.VarintType:
+			v, n := wire.ConsumeVarint(b)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			m.Port = uint32(v)
+			b = b[n:]
+		case num == 3 && typ == wire.VarintType:
+			v, n := wire.ConsumeVarint(b)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			m.Kind = CandidateKind(int32(v))
+			b = b[n:]
+		default:
+			n := wire.SkipField(b, num, typ)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			b = b[n:]
+		}
+	}
+	return nil
+}
+
+// Paths lists the direct candidates of the sender (caps bit 1). It goes on
+// the control stream, never before Welcome. Frame type 0x05.
+type Paths struct {
+	// generation rises with each Paths the sender sends. The receiver keeps
+	// only the candidates of the highest generation.
+	Generation uint64
+	// candidates are the sender's addresses. At most 16.
+	Candidates []Candidate
+}
+
+// MessageName returns the full schema name of the message.
+func (*Paths) MessageName() string { return "tuios.trp.v1.Paths" }
+
+// FrameType returns the frame type that carries the message.
+func (*Paths) FrameType() uint64 { return 5 }
+
+// Reset clears m and keeps its buffers for the next Unmarshal.
+func (m *Paths) Reset() {
+	m.Generation = 0
+	m.Candidates = m.Candidates[:0]
+}
+
+// ProtoSize returns the length of the encoded message.
+func (m *Paths) ProtoSize() (n int) {
+	if m.Generation != 0 {
+		n += 1 + wire.SizeVarint(m.Generation)
+	}
+	for i := range m.Candidates {
+		n += 1 + wire.SizeBytes(m.Candidates[i].ProtoSize())
+	}
+	return n
+}
+
+// AppendProto appends the encoded message to b. Fields go in field
+// number order, so the bytes equal the official Go runtime's output.
+func (m *Paths) AppendProto(b []byte) []byte {
+	if m.Generation != 0 {
+		b = append(b, 0x08)
+		b = wire.AppendVarint(b, m.Generation)
+	}
+	for i := range m.Candidates {
+		b = append(b, 0x12)
+		at := len(b)
+		b = append(b, 0)
+		b = m.Candidates[i].AppendProto(b)
+		b = wire.FinishLen(b, at)
+	}
+	return b
+}
+
+// Marshal returns the encoded message in a new buffer.
+func (m *Paths) Marshal() []byte { return m.AppendProto(make([]byte, 0, m.ProtoSize())) }
+
+// Unmarshal resets m and decodes b into it. Strings and bytes are copied.
+func (m *Paths) Unmarshal(b []byte) error { m.Reset(); return m.merge(b, false) }
+
+// UnmarshalAlias resets m and decodes b into it without copying: strings
+// and bytes point into b. b must not change while m is in use. It
+// allocates nothing when m was used before for a message of the same
+// shape.
+func (m *Paths) UnmarshalAlias(b []byte) error { m.Reset(); return m.merge(b, true) }
+
+func (m *Paths) merge(b []byte, alias bool) error {
+	for len(b) > 0 {
+		num, typ, n := wire.ConsumeTag(b)
+		if n < 0 {
+			return wire.Err(n)
+		}
+		b = b[n:]
+		switch {
+		case num == 1 && typ == wire.VarintType:
+			v, n := wire.ConsumeVarint(b)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			m.Generation = v
+			b = b[n:]
+		case num == 2 && typ == wire.BytesType:
+			v, n := wire.ConsumeBytes(b)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			b = b[n:]
+			var e *Candidate
+			m.Candidates, e = wire.Next(m.Candidates)
+			e.Reset()
+			if err := e.merge(v, alias); err != nil {
+				return err
+			}
 		default:
 			n := wire.SkipField(b, num, typ)
 			if n < 0 {
@@ -5463,6 +5814,10 @@ func New(name string) Message {
 		return new(Auth)
 	case "AuthResult":
 		return new(AuthResult)
+	case "Candidate":
+		return new(Candidate)
+	case "Paths":
+		return new(Paths)
 	case "Verb":
 		return new(Verb)
 	case "VerbResult":
@@ -5532,6 +5887,8 @@ var Names = []string{
 	"Welcome",
 	"Auth",
 	"AuthResult",
+	"Candidate",
+	"Paths",
 	"Verb",
 	"VerbResult",
 	"Event",
@@ -5581,6 +5938,8 @@ func ForFrame(t uint64) Message {
 		return new(Auth)
 	case 11:
 		return new(AuthResult)
+	case 5:
+		return new(Paths)
 	case 16:
 		return new(Verb)
 	case 17:

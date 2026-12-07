@@ -1,0 +1,12 @@
+{
+  "kind": "message",
+  "name": "random-1",
+  "message": "Candidate",
+  "input": "random-1.bin",
+  "input_hex": "108001",
+  "canonical_hex": "108001",
+  "value": {
+    "port": 128
+  },
+  "note": "random field values, fields in number order"
+}

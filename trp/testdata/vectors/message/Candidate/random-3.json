@@ -1,0 +1,14 @@
+{
+  "kind": "message",
+  "name": "random-3",
+  "message": "Candidate",
+  "input": "random-3.bin",
+  "input_hex": "0a011b10ac021807",
+  "canonical_hex": "0a011b10ac021807",
+  "value": {
+    "ip": "Gw==",
+    "kind": 7,
+    "port": 300
+  },
+  "note": "random field values, fields in number order"
+}

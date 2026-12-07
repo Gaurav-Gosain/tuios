@@ -27,6 +27,7 @@ enum FrameType {
   FRAME_TYPE_ERROR = 2;
   FRAME_TYPE_PING = 3;
   FRAME_TYPE_PONG = 4;
+  FRAME_TYPE_PATHS = 5;
   FRAME_TYPE_HELLO = 8;
   FRAME_TYPE_WELCOME = 9;
   FRAME_TYPE_AUTH = 10;
@@ -146,6 +147,10 @@ message Hello {
   // build is the client's tuios version or SDK name and version. At most
   // 1024 bytes.
   string build = 5;
+  // relay_key is the client's 32-byte node id on a relay (caps bit 1). The
+  // server issues Welcome.relay_ticket only for this key. Empty, or exactly
+  // 32 bytes.
+  bytes relay_key = 6;
 }
 
 // Welcome accepts the client after a successful Auth. Frame type 0x09.
@@ -167,6 +172,16 @@ message Welcome {
   // scopes are the scopes of the accepted agent token. Empty for an SSH
   // key. At most 64 entries of at most 64 bytes.
   repeated string scopes = 6;
+  // node is the server's node id: the 32-byte Ed25519 public key behind its
+  // pin. A client refuses a Welcome whose node does not give the pin it
+  // checked. Empty, or exactly 32 bytes.
+  bytes node = 7;
+  // relays are the relay URLs the server homes on. At most 3, each at most
+  // 512 bytes.
+  repeated string relays = 8;
+  // relay_ticket lets the key in Hello.relay_key send to this server through
+  // its relays. Empty, or exactly 137 bytes (TRP-RELAY.md section 5).
+  bytes relay_ticket = 9;
 }
 
 // Auth proves that the client holds an SSH private key, or gives an agent
@@ -187,6 +202,35 @@ message AuthResult {
   bool ok = 1;
   // message says why the server refused the key. At most 1024 bytes.
   string message = 2;
+}
+
+// CandidateKind says where a peer found a direct candidate.
+enum CandidateKind {
+  CANDIDATE_KIND_UNSPECIFIED = 0;
+  CANDIDATE_KIND_LOCAL = 1;      // an interface address with the socket's port
+  CANDIDATE_KIND_REFLEXIVE = 2;  // the public address a STUN answer gave
+  CANDIDATE_KIND_OBSERVED = 3;   // the address a peer saw in a punch pong
+  CANDIDATE_KIND_MAPPED = 4;     // a NAT-PMP or PCP mapping
+}
+
+// Candidate is one UDP address on which the sender can take punch packets
+// and QUIC packets.
+message Candidate {
+  // ip is the address: 16 bytes, IPv6 or IPv4-mapped IPv6.
+  bytes ip = 1;
+  // port is the UDP port, from 1 to 65535.
+  uint32 port = 2;
+  CandidateKind kind = 3;
+}
+
+// Paths lists the direct candidates of the sender (caps bit 1). It goes on
+// the control stream, never before Welcome. Frame type 0x05.
+message Paths {
+  // generation rises with each Paths the sender sends. The receiver keeps
+  // only the candidates of the highest generation.
+  uint64 generation = 1;
+  // candidates are the sender's addresses. At most 16.
+  repeated Candidate candidates = 2;
 }
 
 // ---------------------------------------------------------------------------

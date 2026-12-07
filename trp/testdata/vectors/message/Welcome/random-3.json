@@ -3,14 +3,10 @@
   "name": "random-3",
   "message": "Welcome",
   "input": "random-3.bin",
-  "input_hex": "2001320a6c696e650a627265616b320161",
-  "canonical_hex": "2001320a6c696e650a627265616b320161",
+  "input_hex": "18ffffffff0f",
+  "canonical_hex": "18ffffffff0f",
   "value": {
-    "resumed": true,
-    "scopes": [
-      "line\nbreak",
-      "a"
-    ]
+    "caps": "4294967295"
   },
   "note": "random field values, fields in number order"
 }

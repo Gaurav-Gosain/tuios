@@ -48,7 +48,10 @@ The Go module `tuios.dev/trp` implements sections 2 to 5, 7.1, 7.2, 7.4,
 10 and 11. Its package `state` holds the screen model of section 7.3. tuios
 implements section 7.3 behind the `--state-sync` flag of `tuios connect`.
 Sections 6, 7.5, 8 and 9 describe messages that the schema holds, but no
-peer sends them yet. They can change before a peer uses them.
+peer sends them yet. They can change before a peer uses them. The same is
+true of reach (caps bit 1): sections 2.5 and 4.4, the node id of section
+2.2, the node id URI of section 2.4 and the relay protocol in
+[TRP-RELAY.md](TRP-RELAY.md).
 
 ## 2. Transport
 
@@ -65,6 +68,13 @@ what 0-RTT data can carry.
 The server proves its identity with a key pin. There is no certificate
 authority. The pin is the SHA-256 of the DER SubjectPublicKeyInfo of the
 server key. Its text form is `SHA256:` and the unpadded base64 of the hash.
+
+The server key is an Ed25519 key. Its 32-byte public key is the node id of
+the server. The text form of a node id is lowercase base32 (RFC 4648) with
+no padding: 52 characters. A client that knows the node id derives the pin
+from it, and checks the pin as this section says. The DER
+SubjectPublicKeyInfo of an Ed25519 key is the 12 bytes
+`302a300506032b6570032100` and the 32-byte key.
 
 - The client MUST know the pin before it connects. Section 5.5 tells how it
   gets the pin.
@@ -120,6 +130,26 @@ bytes 5-8  payload length, big endian, at most 65536
 A TRP server has the URI `tuios://host[:port]/session`. The session part is
 optional. Without it, the server picks the default session.
 
+When the host part is 52 characters of the base32 alphabet, it is a node
+id. The client then reaches the server by the paths of section 2.5, from
+the relays and addresses that it keeps for the node. A URI with a node id
+has no port. A URI never names a relay. The client takes the relays of a
+node from its own state.
+
+### 2.5. Reach through a relay
+
+A peer that sets caps bit 1 can carry QUIC packets through a relay and
+over direct UDP paths. The relay protocol is in
+[TRP-RELAY.md](TRP-RELAY.md). QUIC sees one address for the peer: its node
+id. Each QUIC packet goes on the best path that works. The rules of
+sections 2.1 to 2.3 do not change. The pin check and the key proof are the
+same on every path.
+
+On the UDP socket of a peer, a packet whose first two bits are 0 is not a
+QUIC packet. It is a STUN message (RFC 8489) or a punch packet
+(section 4.4). A peer MUST NOT pass these packets to QUIC. A peer MUST pass
+every other packet to QUIC.
+
 ## 3. Frames
 
 ### 3.1. Format
@@ -152,6 +182,7 @@ A sender splits a payload that is more than 1 MiB into more than one frame.
 | 0x02 | Error | Error | 11 |
 | 0x03 | Ping | Ping | 10 |
 | 0x04 | Pong | Pong | 10 |
+| 0x05 | Paths | Paths | 4.4 |
 | 0x08 | Hello | Hello | 5 |
 | 0x09 | Welcome | Welcome | 5 |
 | 0x0a | Auth | Auth | 5 |
@@ -239,7 +270,7 @@ resume.
 ### 4.2. The control stream
 
 The client opens the control stream first. Hello, Auth, AuthResult, Welcome,
-Ping, Pong, Verb and VerbResult go on it.
+Ping, Pong, Paths, Verb and VerbResult go on it.
 
 ### 4.3. Datagrams
 
@@ -248,6 +279,49 @@ holds one frame. PaneState and PaneStateAck go in datagrams (section 7.3).
 The plan is to send Presence in datagrams too. Input MUST NOT go in a
 datagram, because keys must arrive, and in order. A peer drops a datagram
 that it cannot decode, or whose frame type it does not expect.
+
+### 4.4. Direct paths
+
+With caps bit 1 in Hello and in Welcome, each peer MAY send Paths on the
+control stream after Welcome. A peer MUST NOT send Paths before Welcome.
+Then a peer gives its addresses only to a peer that passed the pin check
+and the key proof. A peer that gets Paths before Welcome closes the
+connection with the code PROTOCOL.
+
+- `generation` rises with each Paths that a peer sends. A receiver keeps
+  only the candidates of the highest generation, and drops a Paths with a
+  generation that is not higher.
+- `candidates` holds at most 16 addresses. Each `ip` is 16 bytes, an
+  IPv6 or IPv4-mapped address. Each `port` is from 1 to 65535. `kind`
+  says where the peer found the address: local, reflexive (a STUN answer),
+  observed (a pong) or mapped (NAT-PMP or PCP).
+- On a new generation, a peer sends pings to each candidate, at most 5 per
+  candidate. A peer MUST NOT send more than 5 pings to one candidate for
+  one generation, and MUST NOT send pings to more than 16 candidates.
+- A peer sends a pong only to the source address of the ping, never to an
+  address in a packet.
+
+A punch packet goes on the UDP socket of the peer, outside QUIC:
+
+```
+ping     = magic(4) type(1)=1 role(1) txid(12) pad(n) mac(16)
+pong     = magic(4) type(1)=2 role(1) txid(12) observed(18) mac(16)
+magic    = 3d 54 52 50 ("=TRP")
+role     = 0 from the client, 1 from the server
+txid     = 12 random bytes of the ping. A pong repeats them
+observed = the source address of the ping: 16-byte IPv6 or IPv4-mapped
+           address, then a 2-byte big-endian port
+pad      = zero bytes. A ping is at least as long as a pong (52 bytes)
+mac      = the first 16 bytes of HMAC-SHA256(K, all bytes before mac)
+K        = the TLS exporter value with the label EXPORTER-tuios-path,
+           no context, 32 bytes
+```
+
+- K is different for each connection, and only the two peers know it.
+- A peer MUST drop a punch packet with a MAC that is not valid, with the
+  role of the peer itself, or a pong for a txid that it did not send in
+  the last 5 seconds.
+- A valid pong confirms a direct path. A ping alone does not.
 
 ## 5. Session setup
 
@@ -305,7 +379,11 @@ The client sends steps 1 and 2 together, with no wait for the server.
   | Bit | Value | Feature |
   |---|---|---|
   | 0 | 1 | Screen state (section 7.3) |
+  | 1 | 2 | Reach: relay and direct paths (sections 2.5 and 4.4) |
 - `Hello.build` names the client, such as its tuios version.
+- `Hello.relay_key` is the 32-byte node id of the client on a relay. It
+  is empty when the client uses no relay. It is not the SSH key of the
+  person. A server sends a relay ticket only for this key.
 - `Hello.resume_token` and `Hello.panes` ask for a resume (section 7.2).
 - `Welcome.session_id` is the 16-byte id of the session. A client MUST
   refuse a Welcome with an id of another length.
@@ -315,6 +393,17 @@ The client sends steps 1 and 2 together, with no wait for the server.
   of the token.
 - `Welcome.scopes` are the scopes of the accepted agent token. A client can
   use them to hide what it cannot do. They are empty for an SSH key.
+- `Welcome.node` is the 32-byte node id of the server. A client MUST
+  refuse a Welcome whose `node` does not give the pin that the client
+  checked, and close the connection with the code PROTOCOL. A client that
+  knew only the pin MAY keep the node id after this check.
+- `Welcome.relays` lists the relay URLs that the server homes on, at most 3.
+- `Welcome.relay_ticket` is a ticket for `Hello.relay_key`
+  (TRP-RELAY.md section 5), when the client sent a key and the server has a
+  relay. Each Welcome gives a new ticket.
+- A peer refuses a `relay_key` or a `node` that is not empty and not
+  32 bytes, more than 3 relays, a relay URL longer than 512 bytes, and a
+  `relay_ticket` that is not empty and not 137 bytes.
 
 ### 5.3. Authentication
 
@@ -714,13 +803,23 @@ check passes, 1 when a check fails, and 2 when it cannot run the adapter.
 - A server limits what one key can hold: sessions, verbs at the same time,
   connections to the daemon, attaches and the memory of the attaches. In
   tuios, the `daemon.trp_*` options set these limits.
+- A relay sees node ids, IP addresses, packet sizes and timing. It cannot
+  read or change QUIC packets. It can drop them, delay them, and replay
+  0-RTT data, which section 5.4 limits. The early list of section 5.4
+  MUST stay read-only for this reason.
+- A peer sends its direct addresses only inside the connection, after
+  Welcome.
+- Punch packets carry a MAC from a key that only the two peers know, so a
+  relay or another host cannot steer a peer to an address.
 - This protocol is experimental. It has had no outside security review.
   Default host links of tuios stay on SSH until that review is done.
 
 ## 15. References
 
 - RFC 2119, RFC 8174: key words for requirement levels.
+- RFC 4648: base32.
 - RFC 8446: TLS 1.3.
+- RFC 8489: STUN.
 - RFC 9000: QUIC.
 - RFC 9221: unreliable datagrams in QUIC.
 - The protobuf wire format: protobuf.dev/programming-guides/encoding.

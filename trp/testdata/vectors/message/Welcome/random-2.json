@@ -3,14 +3,19 @@
   "name": "random-2",
   "message": "Welcome",
   "input": "random-2.bin",
-  "input_hex": "0a031b5b6d12051b5b6d00ff20012a01613204776f726b",
-  "canonical_hex": "0a031b5b6d12051b5b6d00ff20012a01613204776f726b",
+  "input_hex": "0a031b5b6d12011b2001320a6c696e650a627265616b3201613a031b5b6d4204776f726b4a041b5b6d00",
+  "canonical_hex": "0a031b5b6d12011b2001320a6c696e650a627265616b3201613a031b5b6d4204776f726b4a041b5b6d00",
   "value": {
-    "principal": "a",
-    "resume_token": "G1ttAP8=",
+    "node": "G1tt",
+    "relay_ticket": "G1ttAA==",
+    "relays": [
+      "work"
+    ],
+    "resume_token": "Gw==",
     "resumed": true,
     "scopes": [
-      "work"
+      "line\nbreak",
+      "a"
     ],
     "session_id": "G1tt"
   },

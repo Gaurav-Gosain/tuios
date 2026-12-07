@@ -3,10 +3,10 @@
   "name": "random-2",
   "message": "Hello",
   "input": "random-2.bin",
-  "input_hex": "1a051b5b6d00ff",
-  "canonical_hex": "1a051b5b6d00ff",
+  "input_hex": "10ac02",
+  "canonical_hex": "10ac02",
   "value": {
-    "resume_token": "G1ttAP8="
+    "caps": "300"
   },
   "note": "random field values, fields in number order"
 }

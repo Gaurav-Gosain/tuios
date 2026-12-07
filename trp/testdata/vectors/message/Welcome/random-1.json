@@ -3,9 +3,15 @@
   "name": "random-1",
   "message": "Welcome",
   "input": "random-1.bin",
-  "input_hex": "0a051b5b6d00ff12041b5b6d002001",
-  "canonical_hex": "0a051b5b6d00ff12041b5b6d002001",
+  "input_hex": "0a051b5b6d00ff12041b5b6d0020013a031b5b6d420161420e68c3a96c6c6f2c20e4b896e7958c4a031b5b6d",
+  "canonical_hex": "0a051b5b6d00ff12041b5b6d0020013a031b5b6d420161420e68c3a96c6c6f2c20e4b896e7958c4a031b5b6d",
   "value": {
+    "node": "G1tt",
+    "relay_ticket": "G1tt",
+    "relays": [
+      "a",
+      "héllo, 世界"
+    ],
     "resume_token": "G1ttAA==",
     "resumed": true,
     "session_id": "G1ttAP8="
