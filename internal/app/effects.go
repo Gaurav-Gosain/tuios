@@ -26,10 +26,11 @@ var effects = [...]effect{
 		every: (*OS).saverFrameEvery, step: (*OS).stepScreensaver,
 	},
 	{
-		name: "overlay fade", live: func(m *OS) bool { return m.motion.fading > 0 }, paintOnly: true,
+		name: "overlay fade", live: func(m *OS) bool { return m.motion.fading > 0 || m.motion.exiting > 0 }, paintOnly: true,
 		every: (*OS).fadeStep,
 		step: func(m *OS, now time.Time) (bool, tea.Cmd) {
 			m.retireFades(now)
+			m.retireExits(now)
 			return true, nil
 		},
 	},
