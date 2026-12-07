@@ -467,6 +467,25 @@ func paletteSpan(text string, hit bool, pal *palette) ui.Span {
 	return ui.Span{Text: text}
 }
 
+func paletteTitleWidth(c *ui.Context, it *paletteItem, column, rowW float32) float32 {
+	need := natural(c, it.title, fsBody, 0) + 1
+	if need <= column {
+		return column
+	}
+	const gap = 10
+	used := float32(14 + gap)
+	if it.detail != "" {
+		used += gap + min(natural(c, flat(it.detail), fsSmall, 0), rowW*0.45)
+	}
+	used += gap
+	for _, k := range it.keys {
+		if k != "" {
+			used += gap + max(natural(c, k, fsCaption, wMedium)+2*5+2, hKbd)
+		}
+	}
+	return max(column, min(need, rowW-used))
+}
+
 func (a *App) paletteRanked() []paletteItem {
 	var items []paletteItem
 	var m fuzzy.Matcher
@@ -630,7 +649,7 @@ func (a *App) paletteView(c *ui.Context, pal *palette) {
 					col = pal.dangerText
 				}
 				ui.RichText(c, paletteSpans(it.title, it.hits, pal)...).FontSize(fsBody).TextColor(col).
-					SingleLine().Ellipsis("…").Width(titleW).Shrink(1).MinWidth(48)
+					SingleLine().Ellipsis("…").Width(paletteTitleWidth(c, &it, titleW, rowW)).Shrink(1).MinWidth(48)
 				oneLine(c, it.detail, fsSmall, 0).TextColor(pal.textFaint).Shrink(4).MaxWidthPercent(45)
 				ui.Spacer(c)
 				for _, k := range it.keys {
