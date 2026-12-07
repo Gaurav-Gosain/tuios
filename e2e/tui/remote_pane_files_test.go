@@ -331,13 +331,13 @@ func TestQuickLookOnAFarFile(t *testing.T) {
 
 	sendKeys(t, term, "o")
 	railLists(t, term, "o on a far file did not offer a copy",
-		[]string{"far.go is on build. Click to open a copy here."}, nil)
+		[]string{"far.go is on build. Click to open a read-only copy here."}, nil)
 	copiesFrame(t, term, "open-system-far-offer")
 	time.Sleep(500 * time.Millisecond)
 	if got := openRecord(record); len(got) > 0 && got[0] != "" {
 		t.Fatalf("o on a far file started the opener before the offer was taken: %q", got)
 	}
-	railLists(t, term, "the offer stayed", nil, []string{"far.go is on build. Click to open a copy here."})
+	railLists(t, term, "the offer stayed", nil, []string{"far.go is on build. Click to open a read-only copy here."})
 
 	sendKeys(t, term, " ")
 	railLists(t, term, "space did not show the far file",

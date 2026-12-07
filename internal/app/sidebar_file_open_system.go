@@ -10,12 +10,14 @@ import (
 )
 
 type fileOpenSystemMsg struct {
-	Watch tea.Cmd
-	Prog  string
-	Name  string
-	Note  string
-	Level string
-	Copy  bool
+	Watch    tea.Cmd
+	Prog     string
+	Name     string
+	Note     string
+	Level    string
+	Copy     bool
+	Host     string
+	ReadOnly bool
 }
 
 type fileOpenFailedMsg struct {
@@ -42,7 +44,7 @@ func (m *OS) SidebarFileOpenSystem() tea.Cmd {
 	path := filepath.Join(dir, e.Name)
 	if host, _ := m.farOpenHost(); host != "" {
 		ask := farOpenAsk{host: host, path: path, name: e.Name, dir: e.Dir}
-		m.offerFarOpen(ask, farOpenOfferText(ask))
+		m.offerFarOpen(ask, m.farOpenOfferText(ask))
 		return nil
 	}
 	var rules config.FilesConfig
@@ -125,7 +127,12 @@ func (m *OS) handleFileOpenSystem(msg fileOpenSystemMsg) tea.Cmd {
 		m.ShowNotification(msg.Note, msg.Level, m.Settings.NotificationDuration)
 		return nil
 	}
-	if msg.Copy {
+	switch {
+	case msg.Copy && msg.ReadOnly:
+		m.ShowNotification("Opened a read-only copy of "+msg.Name+" from "+sanitizeLinkText(msg.Host)+".",
+			"success", m.Settings.NotificationDuration)
+		return msg.Watch
+	case msg.Copy:
 		m.ShowNotification("Opened a copy of "+msg.Name+" with "+msg.Prog+". Changes stay here.",
 			"success", m.Settings.NotificationDuration)
 		return msg.Watch

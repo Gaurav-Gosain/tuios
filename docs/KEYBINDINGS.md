@@ -533,7 +533,7 @@ Right click on a path to open the path menu:
 |-----|--------------|
 | Preview | Opens the file in quick look. |
 | Open in editor | Opens your editor in a new pane on the machine of the file. |
-| Open with system app | Opens the file with a program on this machine. A file of another machine is copied to the cache first. |
+| Open with system app | Opens the file with a program on this machine. For a file of another machine, the row is Open a read-only copy here: tuios copies the file to the cache first, and the copy is read-only. |
 | Copy to this machine... | Asks for a folder here, then copies the file. The question shows the size. |
 | Show in Files | Opens the Files view at the file, on its machine. |
 | Copy path | Copies the path. |
@@ -1047,6 +1047,13 @@ shows. The focused pane gets the shortest labels. `Shift` and a label types
 the text into the focused pane. This action has no default key. Bind it, or
 run it from the command palette. Set `hints.all_panes = true` to make
 `Ctrl+B F` do the same.
+
+The `open_path_here` action puts labels on the paths and file links of the
+focused pane only. A label opens its path with the system app of this
+machine. When the pane runs on another machine, tuios copies the file to the
+cache here first and opens a read-only copy. A change to the copy does not
+go back to the other machine. This action has no default key. Bind it, or
+run it from the command palette.
 
 ## Links
 

@@ -910,6 +910,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 |  | `next_host` | Go to the next machine |
 |  | `next_saved_layout` | Load the next saved layout |
 |  | `open_mailbox` | Open the agents' mailbox |
+|  | `open_path_here` | Label the paths on the pane and open one with the system app here, as a read-only copy when it is on another machine |
 |  | `paste_clipboard` | Paste from clipboard |
 |  | `path_copy` | Path: copy the path |
 |  | `path_copy_far` | Path: copy the host and the path, as host:path |

@@ -22162,3 +22162,21 @@ The frames are `rex-sidebar`, `rex-sidebar-open`, `rex-sidebar-down` and
 `rex-agent-blocked` under `TUIOS_E2E_FRAMES`. Repeat from `e2e/tui` with
 `rex` on `PATH`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRex(Directory|Sidebar|AgentState)$' -v .`.
+## A read-only copy of a far file
+
+`TestFarPathOpensAReadOnlyCopy` and `TestFarPathCopyWritableWithTheSwitchOff`
+(`far_path_read_only_test.go`) open far paths from the `open_path_here`
+palette action and from the path menu, and read the mode of each copy on disk.
+
+Run on 2026-12-07 on macOS:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `farOpenCopyEnded` does not take the write bits off the copy | `TestFarPathOpensAReadOnlyCopy` | "the copy from the palette action is read-only: ... is writable" | caught |
+| `HintsPress` ignores `openHere`, so the label copies the path | `TestFarPathOpensAReadOnlyCopy` | "waiting for the type question" | caught |
+| `askOpenType` answers nil in place of `TakeSidebarCmd` | `TestFarPathCopyWritableWithTheSwitchOff` | "no copy of ... in the cache" | caught |
+
+The frames are `far-path-open-here-labels`, `far-path-open-here-ask`,
+`far-path-open-here-done`, `far-path-read-only-menu` and
+`far-path-writable-copy` under `TUIOS_E2E_FRAMES`. Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestFarPath' -v .`.

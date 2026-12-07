@@ -45,12 +45,14 @@ type farOpenPreparedMsg struct {
 	Note  string
 	Level string
 	Open  string
+	Host  string
 	Row   *session.TransferRow
 	Job   farOpenJob
 }
 
 type farOpenEndedMsg struct {
 	Open string
+	Host string
 	Note string
 }
 
@@ -76,9 +78,16 @@ func (m *OS) offerFarOpen(ask farOpenAsk, text string) {
 	m.ShowNotificationFrom(text, "info", m.Settings.NotificationWarningDuration, NotifTarget{FarOpen: id})
 }
 
-func farOpenOfferText(ask farOpenAsk) string {
+func (m *OS) farOpenOfferText(ask farOpenAsk) string {
 	return printableTitle(ask.name) + " is on " + sanitizeLinkText(ask.host) +
-		". Click to open a copy here."
+		". Click to open a " + m.farCopyWord() + " here."
+}
+
+func (m *OS) farCopyWord() string {
+	if m.filesRules().RemoteReadOnly() {
+		return "read-only copy"
+	}
+	return "copy"
 }
 
 func isFarOpenAsk(t *NotifTarget) bool { return t != nil && t.FarOpen != 0 }
@@ -214,10 +223,12 @@ func prepareFarOpen(ask farOpenAsk, files config.FilesConfig, hint string, onHos
 			switch {
 			case rec.Far == far:
 				openedcopy.Touch(place.Record)
-				return farOpenPreparedMsg{Open: place.Path}
+				_ = openedcopy.SetReadOnly(place.Path, files.RemoteReadOnly())
+				return farOpenPreparedMsg{Open: place.Path, Host: ask.host}
 			case local != rec.Local:
 				openedcopy.Touch(place.Record)
-				return farOpenPreparedMsg{Open: place.Path, Note: name + " changed on " + host +
+				_ = openedcopy.SetReadOnly(place.Path, files.RemoteReadOnly())
+				return farOpenPreparedMsg{Open: place.Path, Host: ask.host, Note: name + " changed on " + host +
 					", and the copy here has changes too. tuios kept the copy here. Run tuios transfers clear-opened to get a new copy."}
 			}
 		}
@@ -238,7 +249,7 @@ func prepareFarOpen(ask farOpenAsk, files config.FilesConfig, hint string, onHos
 	}
 	_, _ = openedcopy.Trim(root, files.RemoteCacheBytes()-size, place.Dir)
 	_ = os.Remove(place.Record)
-	if err := os.RemoveAll(place.Dir); err != nil {
+	if err := openedcopy.Remove(place.Dir); err != nil {
 		return note("error", "tuios could not remove the old copy of "+name+": "+err.Error()+".")
 	}
 	if err := os.MkdirAll(place.Dir, 0o700); err != nil {
@@ -296,7 +307,7 @@ func (m *OS) handleFarOpenPrepared(msg farOpenPreparedMsg) tea.Cmd {
 		if msg.Note != "" {
 			m.ShowNotification(msg.Note, "warning", m.Settings.NotificationWarningDuration)
 		}
-		return m.openFarCopy(msg.Open)
+		return m.openFarCopy(msg.Open, msg.Host)
 	case msg.Row != nil:
 		st := &m.farOpen
 		if st.jobs == nil {
@@ -304,7 +315,7 @@ func (m *OS) handleFarOpenPrepared(msg farOpenPreparedMsg) tea.Cmd {
 		}
 		st.jobs[msg.Row.ID] = msg.Job
 		m.ShowNotification("Copying "+printableTitle(msg.Job.ask.name)+" from "+sanitizeLinkText(msg.Job.ask.host)+
-			". It opens when the copy ends.", "info", m.Settings.NotificationDuration)
+			". It opens as a "+m.farCopyWord()+" when the copy ends.", "info", m.Settings.NotificationDuration)
 		if i := m.transferRowIndex(msg.Row.ID); i >= 0 && transferEnded(m.transfers.rows[i].State) {
 			cmd, _ := m.farOpenCopyEnded(m.transfers.rows[i])
 			return cmd
@@ -332,7 +343,11 @@ func (m *OS) farOpenCopyEnded(row session.TransferRow) (tea.Cmd, bool) {
 	default:
 		return nil, true
 	}
+	readOnly := m.filesRules().RemoteReadOnly()
 	return func() tea.Msg {
+		if err := openedcopy.SetReadOnly(job.place.Path, readOnly); err != nil {
+			return farOpenEndedMsg{Note: "tuios could not make the copy of " + printableTitle(job.ask.name) + " read-only. Nothing was opened."}
+		}
 		local, err := openedcopy.LocalFingerprint(job.place.Path, job.ask.dir)
 		if err != nil {
 			return farOpenEndedMsg{Note: "The copy of " + printableTitle(job.ask.name) + " is gone. Nothing was opened."}
@@ -340,7 +355,7 @@ func (m *OS) farOpenCopyEnded(row session.TransferRow) (tea.Cmd, bool) {
 		_ = openedcopy.WriteRecord(job.place.Record, openedcopy.Record{
 			Host: job.ask.host, Path: job.ask.path, Dir: job.ask.dir, Far: job.far, Local: local,
 		})
-		return farOpenEndedMsg{Open: job.place.Path}
+		return farOpenEndedMsg{Open: job.place.Path, Host: job.ask.host}
 	}, true
 }
 
@@ -349,17 +364,14 @@ func (m *OS) handleFarOpenEnded(msg farOpenEndedMsg) tea.Cmd {
 		m.ShowNotification(msg.Note, "warning", m.Settings.NotificationDuration)
 		return nil
 	}
-	return m.openFarCopy(msg.Open)
+	return m.openFarCopy(msg.Open, msg.Host)
 }
 
-func (m *OS) openFarCopy(p string) tea.Cmd {
-	var rules config.FilesConfig
-	if m.UserConfig != nil {
-		rules = m.UserConfig.Files
-	}
+func (m *OS) openFarCopy(p, host string) tea.Cmd {
+	rules := m.filesRules()
 	return func() tea.Msg {
 		msg := startFileOpener(p, rules)
-		msg.Copy = true
+		msg.Copy, msg.Host, msg.ReadOnly = true, host, rules.RemoteReadOnly()
 		return msg
 	}
 }

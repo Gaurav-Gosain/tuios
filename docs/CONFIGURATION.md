@@ -5447,6 +5447,7 @@ enabled = true          # off: a path of another machine is plain text
 preview = true          # ctrl+click opens the preview
 menu = true             # the rows for another machine on the path menu
 open_system = true      # Open with system app copies the file to the cache here
+read_only = true        # that copy is read-only
 copy_here = true        # Copy to this machine
 preview_ask_mb = 10     # above this size, the preview asks first
 cache_mb = 4096         # the most the cache of copies holds, in MiB
@@ -5463,6 +5464,9 @@ open_programs = false   # let the system app open a program or a script
 - `Open with system app` copies the file into a private cache folder. Only
   you can read it. The oldest copies go when the cache is full.
   `tuios transfers clear-opened` deletes all the copies.
+- The copy is read-only, so an app here cannot save a change that never
+  goes back to the file on the other machine. Set `read_only = false` to
+  make the copies writable. A change to a copy stays here in both cases.
 - `Open with system app` asks once in each run for each type of file that
   `open_types` does not list. It refuses a file with an execute bit, or a
   program or script extension, unless `open_programs` is on.

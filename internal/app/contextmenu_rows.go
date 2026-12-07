@@ -42,6 +42,7 @@ const (
 	mfFar
 	mfFarMenu
 	mfLocked
+	mfReadOnly
 )
 
 func is(c bool, v menuFact) menuFact {
@@ -149,7 +150,8 @@ var (
 	menuPathRows = []menuRow{
 		{action: "path_preview", icon: glyphPalette, label: "Preview", dim: rowCond{none: mfCanOpen}},
 		{action: "path_edit", icon: glyphFile, label: "Open in editor", dim: rowCond{all: mfFar, none: mfFarMenu}},
-		{action: "path_open_system", icon: glyphFile, label: "Open with system app", dim: rowCond{none: mfOn}},
+		{action: "path_open_system", icon: glyphFile, label: "Open with system app", show: rowCond{none: mfReadOnly}, dim: rowCond{none: mfOn}},
+		{action: "path_open_system", icon: glyphFile, label: "Open a read-only copy here", show: rowCond{all: mfReadOnly}, dim: rowCond{none: mfOn}},
 		{action: "path_copy_here", icon: glyphCopy, label: "Copy to this machine...", show: rowCond{all: mfFar | mfFarMenu}, dim: rowCond{none: mfTarget}},
 		{action: "path_reveal", icon: glyphFolder, label: "Show in Files", dim: rowCond{all: mfFar, none: mfFarMenu}},
 		sep,

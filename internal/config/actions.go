@@ -418,6 +418,7 @@ var actionTable = [...]ActionSpec{
 	{Name: "toggle_calm", Desc: "Calm mode"},
 	{Name: ActionLeaveMode, Desc: "Turn off the key mode on top"},
 	{Name: "hints_all_panes", Desc: "Label the text on all panes to copy it"},
+	{Name: "open_path_here", Desc: "Label the paths on the pane and open one with the system app here, as a read-only copy when it is on another machine"},
 
 	{Name: ActionEditScrollback, Desc: "Open the scrollback in the editor"},
 	{Name: ActionClearScrollback, Desc: "Clear the scrollback and the screen above the prompt"},

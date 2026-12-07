@@ -468,6 +468,7 @@ var actionsWithNoDefaultBinding = map[string]string{
 	"copy_mode_search_backward": "user binding and palette row",
 	"clear_scrollback":          "user binding and palette row",
 	"hints_all_panes":           "user binding and palette row",
+	"open_path_here":            "user binding and palette row",
 	"resize_master_shrink_left": "user binding",
 
 	"scroll_focus_left":  "user binding",

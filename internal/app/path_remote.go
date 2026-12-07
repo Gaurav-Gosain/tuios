@@ -354,8 +354,7 @@ func (m *OS) handleFarPath(msg farPathMsg) tea.Cmd {
 			m.ShowNotification(note, "warning", m.Settings.NotificationWarningDuration)
 			return nil
 		}
-		m.askOpenType(ask)
-		return nil
+		return m.askOpenType(ask)
 	case pathActCopyHere:
 		m.openCopyHere(msg.host, msg.path, dir, msg.info.Size)
 		return nil
@@ -392,7 +391,7 @@ func (m *OS) pathAction(host, p string, line int, act pathAct) tea.Cmd {
 			m.ShowNotification(note, "warning", m.Settings.NotificationWarningDuration)
 			return nil
 		}
-		m.askOpenType(ask)
+		return m.askOpenType(ask)
 	}
 	return nil
 }
@@ -409,18 +408,23 @@ func (m *OS) systemOpenGuard(name string, dir bool, perm uint32) string {
 
 func openTypeKey(name string) string { return strings.ToLower(path.Ext(name)) }
 
-func (m *OS) askOpenType(ask farOpenAsk) {
+func (m *OS) askOpenType(ask farOpenAsk) tea.Cmd {
 	key := openTypeKey(ask.name)
 	if ask.dir || m.openTypesOK[key] || m.filesRules().Remote.OpenTypeAllowed(ask.name) {
 		m.runFarAsk(ask)
-		return
+		return m.TakeSidebarCmd()
 	}
 	ask.typeAsk = true
 	what := "this type of file"
 	if key != "" {
 		what = key + " files"
 	}
-	m.offerFarOpen(ask, "Open "+printableTitle(ask.name)+" with the system app? Click to open it. tuios asks once for "+what+".")
+	open := "Open " + printableTitle(ask.name)
+	if ask.host != "" {
+		open = "Open a " + m.farCopyWord() + " of " + printableTitle(ask.name)
+	}
+	m.offerFarOpen(ask, open+" with the system app? Click to open it. tuios asks once for "+what+".")
+	return nil
 }
 
 // OpenQuickLookPathOn opens quick look on path p of host, at line when it is
@@ -566,7 +570,8 @@ func (m *OS) pathMenu(t pathMenuTarget) (string, []ContextMenuItem) {
 			is(far && rules.RemoteAllows(t.host, config.RemoteMenu), mfFarMenu)|
 			is(!far || rules.RemoteAllows(t.host, config.RemotePreview), mfCanOpen)|
 			is((!far || rules.RemoteAllows(t.host, config.RemoteOpenSystem)) && !m.IsRemoteClient(), mfOn)|
-			is(far && rules.RemoteAllows(t.host, config.RemoteCopyHere) && !m.IsRemoteClient(), mfTarget))
+			is(far && rules.RemoteAllows(t.host, config.RemoteCopyHere) && !m.IsRemoteClient(), mfTarget)|
+			is(far && rules.RemoteReadOnly(), mfReadOnly))
 }
 
 // PathMenuAction runs a row of the path menu on the path the menu was opened

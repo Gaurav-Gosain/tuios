@@ -311,6 +311,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="files.remote.open_system"></a>`files.remote.open_system` | bool | `true` | Open with the system app copies a file of another machine to the cache here, then opens it |
 | <a id="files.remote.preview"></a>`files.remote.preview` | bool | `true` | Ctrl+click on a path of another machine opens the preview |
 | <a id="files.remote.preview_ask_mb"></a>`files.remote.preview_ask_mb` | int | `10` | Above this size in MiB, the preview of a file of another machine asks first. 0 uses 10 Range: 0 to 1048576. |
+| <a id="files.remote.read_only"></a>`files.remote.read_only` | bool | `true` | A copy of a far file that tuios opens here is read-only. A change to the copy never goes back to the far file |
 
 ## hints
 

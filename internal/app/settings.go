@@ -357,6 +357,7 @@ func (m *OS) settingsCategories() []settingsCategory {
 			opt("files.remote.preview"),
 			opt("files.remote.menu"),
 			opt("files.remote.open_system"),
+			opt("files.remote.read_only"),
 			opt("files.remote.copy_here"),
 			opt("files.remote.preview_ask_mb"),
 			opt("files.remote.cache_mb"),

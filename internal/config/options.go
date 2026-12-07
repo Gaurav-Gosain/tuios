@@ -2070,6 +2070,11 @@ var optionSpecs = []Option{
 		Default:     "true",
 	},
 	{
+		Path: "files.remote.read_only", Type: OptionBool, Section: "files",
+		Description: "A copy of a far file that tuios opens here is read-only. A change to the copy never goes back to the far file",
+		Default:     "true",
+	},
+	{
 		Path: "files.remote.copy_here", Type: OptionBool, Section: "files",
 		Description: "Copy to this machine copies a file of another machine to a folder here",
 		Default:     "true",

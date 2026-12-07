@@ -763,6 +763,11 @@ func GetCommandPaletteItems() []CommandPaletteItem {
 			Bind:     "hints_all_panes",
 		},
 		{
+			Name:     "Path: open a path here, a far one as a read-only copy",
+			Category: "Session",
+			Bind:     "open_path_here",
+		},
+		{
 			Name:     "Toggle show keys",
 			Bind:     "debug_prefix_showkeys",
 			Category: "Session",

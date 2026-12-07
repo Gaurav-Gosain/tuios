@@ -18,6 +18,11 @@ func handleOpenHintsAllPanes(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	return o, nil
 }
 
+func handleOpenPathHints(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+	o.OpenPathHints()
+	return o, nil
+}
+
 func handleHintsKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if isLeaderKey(msg, &o.Settings, o.HostBaseCode(msg)) {
 		o.CloseHints()

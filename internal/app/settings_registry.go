@@ -176,6 +176,7 @@ var settingLabels = map[string]string{
 	"files.remote.preview":                      "Preview a far path",
 	"files.remote.menu":                         "Far rows on the path menu",
 	"files.remote.open_system":                  "Open a far file here",
+	"files.remote.read_only":                    "Far copies are read-only",
 	"files.remote.copy_here":                    "Copy a far file here",
 	"files.remote.preview_ask_mb":               "Ask before a far preview above (MiB)",
 	"files.remote.cache_mb":                     "Far copy cache size (MiB)",

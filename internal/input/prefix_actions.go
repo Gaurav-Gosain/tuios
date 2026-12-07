@@ -53,6 +53,7 @@ func (d *ActionDispatcher) registerPrefixHandlers() {
 	d.Register(config.ActionEditScrollback, handleEditScrollback)
 	d.Register(config.ActionClearScrollback, handleClearScrollback)
 	d.Register("hints_all_panes", handleOpenHintsAllPanes)
+	d.Register("open_path_here", handleOpenPathHints)
 	d.Register("display_panes", handleDisplayPanes)
 	d.Register("pick_path", handleOpenPathPicker)
 	d.Register(config.ActionCopyModeSearchForward, handleCopyModeSearchForward)

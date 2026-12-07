@@ -235,10 +235,10 @@ func TestFarPathsOpenWhereThePaneRuns(t *testing.T) {
 		}
 	}
 
-	farPathMenu(t, term, "notes.md", "Open with system app")
-	takeOffer(t, term, "Open notes.md with the system app?")
+	farPathMenu(t, term, "notes.md", "Open a read-only copy here")
+	takeOffer(t, term, "Open a read-only copy of notes.md with the system app?")
 	notes := filepath.Join(r.farHome, "proj", "notes.md")
-	notesCopy := farCopyPath(r.base, notes, "notes.md")
+	notesCopy := waitFarCopy(t, r.base, notes, "notes.md")
 	want := []string{systemOpener + " " + notesCopy}
 	waitOpenRecord(t, term, r.record, want, "the system app on a far file")
 	sameCopyBytes(t, notesCopy, notes, "the copy the system app opened")
@@ -246,7 +246,7 @@ func TestFarPathsOpenWhereThePaneRuns(t *testing.T) {
 		t.Fatalf("ASSERTION: the cache of far copies is not private: %v %v", info.Mode(), err)
 	}
 
-	farPathMenu(t, term, "tool.sh", "Open with system app")
+	farPathMenu(t, term, "tool.sh", "Open a read-only copy here")
 	waitText(t, term, "the refusal of a far script", "tool.sh can run as a program.")
 	waitOpenRecord(t, term, r.record, want, "the system app on a far script")
 
@@ -327,8 +327,8 @@ func TestFarPathSwitchesTurnEachUseOff(t *testing.T) {
 		{"open_system", "[files.remote]\nopen_system = false\n", func(t *testing.T, r *farPathRig, term *tuitest.Terminal) {
 			col, row := farPathAt(t, term, "notes.md")
 			mouseClick(t, term, col, row, tuitest.MouseRight, 0)
-			waitText(t, term, "the path menu", "Copy path", "Open with system app")
-			c, rr := mustFind(t, term, "Open with system app")
+			waitText(t, term, "the path menu", "Copy path", "Open a read-only copy here")
+			c, rr := mustFind(t, term, "Open a read-only copy here")
 			mouseClick(t, term, c+1, rr, tuitest.MouseLeft, 0)
 			stayTrue(t, "ASSERTION: the system app opened a far file with the switch off", time.Second, func() (bool, string) {
 				_, err := os.Stat(farCopyRoot(r.base))
@@ -386,8 +386,8 @@ func TestFarPathOfARefusedHostIsNotRead(t *testing.T) {
 	waitText(t, term, "the refusal in the preview", "refused")
 	farPathNoPreview(t, term)
 	closeQuickLook(t, term, "refused")
-	farPathMenu(t, term, "notes.md", "Open with system app")
-	takeOffer(t, term, "Open notes.md with the system app?")
+	farPathMenu(t, term, "notes.md", "Open a read-only copy here")
+	takeOffer(t, term, "Open a read-only copy of notes.md with the system app?")
 	stayTrue(t, "ASSERTION: a host that refuses files gave a copy to open", 2*time.Second, func() (bool, string) {
 		return len(openRecord(r.record)) == 0, term.Snapshot()
 	})

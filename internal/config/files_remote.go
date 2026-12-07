@@ -45,6 +45,9 @@ type FilesRemoteConfig struct {
 	// OpenPrograms lets the system app open a program or a script. Off, tuios
 	// refuses a file with an execute bit or a program extension.
 	OpenPrograms bool `toml:"open_programs"`
+	// ReadOnly makes the copies that tuios opens here read-only, so that an
+	// app does not save a change that never goes back to the far file.
+	ReadOnly *bool `toml:"read_only"`
 }
 
 // The defaults of the [files.remote] limits.
@@ -84,6 +87,10 @@ func (c FilesConfig) RemoteAllows(host string, use RemoteUse) bool {
 	}
 	return false
 }
+
+// RemoteReadOnly reports whether a copy of a far file that tuios opens here
+// is read-only.
+func (c FilesConfig) RemoteReadOnly() bool { return onUnlessOff(c.Remote.ReadOnly) }
 
 // HostAllowed reports whether the allow and deny lists let a click read the
 // files of host.
