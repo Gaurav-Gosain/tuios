@@ -89,8 +89,6 @@ func ParseURI(s string) (Target, error) {
 	return t, nil
 }
 
-// looksLikeNode reports a host part of the shape of a node id: 52
-// characters of the base32 alphabet, in either case.
 func looksLikeNode(host string) bool {
 	if len(host) != transport.NodeIDLen {
 		return false
@@ -196,7 +194,9 @@ func nodesPath() string { return filepath.Join(trpinfo.Dir(), nodesName) }
 
 // KnownNode is what the client keeps for a node id: the relays the server
 // homes on and the last address that reached it. The pin of the node is
-// its node id, so known_nodes does not store it again.
+// its node id, so known_nodes does not store it again. A line of
+// known_nodes is "NODE RELAYS [ADDR]", where RELAYS is a comma-separated
+// list of relay URLs, or "-" for none.
 type KnownNode struct {
 	Node   transport.NodeID
 	Relays []string
@@ -288,8 +288,6 @@ func ResolveNode(t *Target) (transport.Pin, error) {
 	return t.Node.Pin(), nil
 }
 
-// readNodes reads known_nodes. A line is "NODE RELAYS [ADDR]": RELAYS is a
-// comma-separated list of relay URLs, or "-" for none.
 func readNodes() (map[transport.NodeID]KnownNode, error) {
 	nodes := map[transport.NodeID]KnownNode{}
 	f, err := os.Open(nodesPath())

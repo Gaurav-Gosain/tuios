@@ -80,9 +80,9 @@ type ServerConfig struct {
 	AuthTimeout time.Duration
 	// Node is the server's node id, sent in Welcome. Set it to the node id
 	// of the Identity the listener serves, or leave it zero to send none.
-	Node transport.NodeID
-	EarlyVerb   EarlyFunc
-	now         func() time.Time
+	Node      transport.NodeID
+	EarlyVerb EarlyFunc
+	now       func() time.Time
 }
 
 func (c *ServerConfig) clock() time.Time {
