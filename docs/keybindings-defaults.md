@@ -747,6 +747,8 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `ctrl+alt+f` | `gui_port_forwards` | Reach a port on a linked machine from this machine |
 | `ctrl+shift+q` | `gui_quit` | Quit the app. Sessions keep running |
 | `ctrl+shift+u` | `gui_reopen_closed` | Open the last closed pane again |
+| `ctrl+shift+m` | `gui_reply_mention` | Name a pane, an agent or a file in the reply |
+| `ctrl+shift+i` | `gui_reply_preview` | Show the newest image of the reply at full size |
 | `alt+shift+down` | `gui_resize_down` | Move the pane's edge 1 row down |
 | `alt+shift+left` | `gui_resize_left` | Move the pane's edge 2 columns left |
 | `alt+shift+right` | `gui_resize_right` | Move the pane's edge 2 columns right |

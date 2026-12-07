@@ -36,6 +36,186 @@ type Messages struct{ locale string }
 // source language.
 func In(locale string) Messages { return Messages{locale} }
 
+// ActionReplyMention says "Mention in the reply…"
+// in the language the app shows.
+func ActionReplyMention() string { return In(i18n.Locale()).ActionReplyMention() }
+
+// ActionReplyMention says "Mention in the reply…"
+// in the language of msgs.
+func (msgs Messages) ActionReplyMention() string {
+	return Catalog.Format(msgs.locale, "actionReplyMention", nil)
+}
+
+// ActionReplyPreview says "Show the reply's image"
+// in the language the app shows.
+func ActionReplyPreview() string { return In(i18n.Locale()).ActionReplyPreview() }
+
+// ActionReplyPreview says "Show the reply's image"
+// in the language of msgs.
+func (msgs Messages) ActionReplyPreview() string {
+	return Catalog.Format(msgs.locale, "actionReplyPreview", nil)
+}
+
+// MentionAgent says "agent"
+// in the language the app shows.
+func MentionAgent() string { return In(i18n.Locale()).MentionAgent() }
+
+// MentionAgent says "agent"
+// in the language of msgs.
+func (msgs Messages) MentionAgent() string {
+	return Catalog.Format(msgs.locale, "mentionAgent", nil)
+}
+
+// MentionPane says "pane"
+// in the language the app shows.
+func MentionPane() string { return In(i18n.Locale()).MentionPane() }
+
+// MentionPane says "pane"
+// in the language of msgs.
+func (msgs Messages) MentionPane() string {
+	return Catalog.Format(msgs.locale, "mentionPane", nil)
+}
+
+// MentionFile says "file"
+// in the language the app shows.
+func MentionFile() string { return In(i18n.Locale()).MentionFile() }
+
+// MentionFile says "file"
+// in the language of msgs.
+func (msgs Messages) MentionFile() string {
+	return Catalog.Format(msgs.locale, "mentionFile", nil)
+}
+
+// MentionFolder says "folder"
+// in the language the app shows.
+func MentionFolder() string { return In(i18n.Locale()).MentionFolder() }
+
+// MentionFolder says "folder"
+// in the language of msgs.
+func (msgs Messages) MentionFolder() string {
+	return Catalog.Format(msgs.locale, "mentionFolder", nil)
+}
+
+// MentionNeedsYou says "needs you"
+// in the language the app shows.
+func MentionNeedsYou() string { return In(i18n.Locale()).MentionNeedsYou() }
+
+// MentionNeedsYou says "needs you"
+// in the language of msgs.
+func (msgs Messages) MentionNeedsYou() string {
+	return Catalog.Format(msgs.locale, "mentionNeedsYou", nil)
+}
+
+// MentionWorking says "working"
+// in the language the app shows.
+func MentionWorking() string { return In(i18n.Locale()).MentionWorking() }
+
+// MentionWorking says "working"
+// in the language of msgs.
+func (msgs Messages) MentionWorking() string {
+	return Catalog.Format(msgs.locale, "mentionWorking", nil)
+}
+
+// MentionNone says "No pane, agent or file has this name."
+// in the language the app shows.
+func MentionNone() string { return In(i18n.Locale()).MentionNone() }
+
+// MentionNone says "No pane, agent or file has this name."
+// in the language of msgs.
+func (msgs Messages) MentionNone() string {
+	return Catalog.Format(msgs.locale, "mentionNone", nil)
+}
+
+// MentionListLabel says "Panes, agents and files"
+// in the language the app shows.
+func MentionListLabel() string { return In(i18n.Locale()).MentionListLabel() }
+
+// MentionListLabel says "Panes, agents and files"
+// in the language of msgs.
+func (msgs Messages) MentionListLabel() string {
+	return Catalog.Format(msgs.locale, "mentionListLabel", nil)
+}
+
+// MentionHintInsert says "insert"
+// in the language the app shows.
+func MentionHintInsert() string { return In(i18n.Locale()).MentionHintInsert() }
+
+// MentionHintInsert says "insert"
+// in the language of msgs.
+func (msgs Messages) MentionHintInsert() string {
+	return Catalog.Format(msgs.locale, "mentionHintInsert", nil)
+}
+
+// MentionHintChoose says "choose"
+// in the language the app shows.
+func MentionHintChoose() string { return In(i18n.Locale()).MentionHintChoose() }
+
+// MentionHintChoose says "choose"
+// in the language of msgs.
+func (msgs Messages) MentionHintChoose() string {
+	return Catalog.Format(msgs.locale, "mentionHintChoose", nil)
+}
+
+// MentionHintClose says "close"
+// in the language the app shows.
+func MentionHintClose() string { return In(i18n.Locale()).MentionHintClose() }
+
+// MentionHintClose says "close"
+// in the language of msgs.
+func (msgs Messages) MentionHintClose() string {
+	return Catalog.Format(msgs.locale, "mentionHintClose", nil)
+}
+
+// MentionHintMention says "mention"
+// in the language the app shows.
+func MentionHintMention() string { return In(i18n.Locale()).MentionHintMention() }
+
+// MentionHintMention says "mention"
+// in the language of msgs.
+func (msgs Messages) MentionHintMention() string {
+	return Catalog.Format(msgs.locale, "mentionHintMention", nil)
+}
+
+// MentionNoAgent says "Select an agent in the agents view first."
+// in the language the app shows.
+func MentionNoAgent() string { return In(i18n.Locale()).MentionNoAgent() }
+
+// MentionNoAgent says "Select an agent in the agents view first."
+// in the language of msgs.
+func (msgs Messages) MentionNoAgent() string {
+	return Catalog.Format(msgs.locale, "mentionNoAgent", nil)
+}
+
+// CockpitHintPreview says "preview"
+// in the language the app shows.
+func CockpitHintPreview() string { return In(i18n.Locale()).CockpitHintPreview() }
+
+// CockpitHintPreview says "preview"
+// in the language of msgs.
+func (msgs Messages) CockpitHintPreview() string {
+	return Catalog.Format(msgs.locale, "cockpitHintPreview", nil)
+}
+
+// CockpitNoDraftImages says "The reply has no images."
+// in the language the app shows.
+func CockpitNoDraftImages() string { return In(i18n.Locale()).CockpitNoDraftImages() }
+
+// CockpitNoDraftImages says "The reply has no images."
+// in the language of msgs.
+func (msgs Messages) CockpitNoDraftImages() string {
+	return Catalog.Format(msgs.locale, "cockpitNoDraftImages", nil)
+}
+
+// CockpitPreviewImage says "Show {name} at full size"
+// in the language the app shows.
+func CockpitPreviewImage(name string) string { return In(i18n.Locale()).CockpitPreviewImage(name) }
+
+// CockpitPreviewImage says "Show {name} at full size"
+// in the language of msgs.
+func (msgs Messages) CockpitPreviewImage(name string) string {
+	return Catalog.Format(msgs.locale, "cockpitPreviewImage", map[string]any{"name": name})
+}
+
 // ActionSettings says "Settings…"
 // in the language the app shows.
 func ActionSettings() string { return In(i18n.Locale()).ActionSettings() }

@@ -40,6 +40,8 @@ type ckReply struct {
 	full      bool
 	asMail    map[string]bool
 	texts     map[string]string
+	mention   *ckMentions
+	caretTo   *int
 }
 
 type ckDraft struct {
@@ -204,6 +206,17 @@ func (a *App) replyBoxBody(c *ui.Context, pal *palette, ag client.Agent, d *ckDr
 			n := utf8.RuneCountInString(d.text)
 			in.SetTextSelection(n, n)
 		}
+		if p := r.caretTo; p != nil {
+			r.caretTo = nil
+			in.SetTextSelection(*p, *p)
+		}
+		men := a.mentionsFor(ag)
+		if mail {
+			men.sync("", 0, false)
+		} else {
+			start, end := in.TextSelection()
+			men.sync(d.text, end, start == end && r.box.FocusWithin(c))
+		}
 		in.OnPaste(func(text string) bool {
 			if text != "" {
 				return false
@@ -217,15 +230,36 @@ func (a *App) replyBoxBody(c *ui.Context, pal *palette, ag client.Agent, d *ckDr
 				return true
 			}
 			text := k.Text()
+			if took, set := a.mentionKey(ag, men, k.Mods, k.Key, &text); took {
+				if set {
+					k.SetText(text)
+				}
+				return true
+			}
 			took, set := a.replyKey(ag, d, mail, k.Mods, k.Key, &text)
 			if set {
 				k.SetText(text)
 			}
 			return took
 		})
+		if men.open() {
+			a.mentionList(c, pal, ag, d, men)
+		}
 		ui.Row(c).Gap(sp3).AlignItems(ui.Center).Children(func() {
 			ui.Row(c).Gap(sp3).AlignItems(ui.Center).Grow(1).MinWidth(0).Clip().Children(func() {
+				if men.open() {
+					keyHint(c, pal, "⇥", locales.MentionHintInsert())
+					keyHint(c, pal, "↑↓", locales.MentionHintChoose())
+					keyHint(c, pal, "Esc", locales.MentionHintClose())
+					return
+				}
+				if d.text == "" {
+					keyHint(c, pal, "@", locales.MentionHintMention())
+				}
 				keyHint(c, pal, keyName("CmdOrCtrl+V"), locales.CockpitHintImage())
+				if len(d.images) > 0 {
+					keyHint(c, pal, "Ctrl+O", locales.CockpitHintPreview())
+				}
 				keyHint(c, pal, "⇧↵", locales.CockpitHintNewLine())
 				switch {
 				case strings.TrimSpace(d.text) == "" && len(d.images) == 0:
@@ -356,7 +390,13 @@ func (a *App) imageChip(c *ui.Context, pal *palette, d *ckDraft, i int) {
 	img := d.images[i]
 	ui.Row(c.Key(fmt.Sprint("img", img.n))).Gap(8).AlignItems(ui.Center).Padding(4, 6, 4, 4).Radius(rControl).Background(pal.chip).Children(func() {
 		if img.bm != nil {
-			ui.Image(c, img.bm).Size(36, 28).Fit(ui.Cover).Radius(rChip)
+			th := ui.ButtonBase(c.Key("thumb")).Size(36, 28).Radius(rChip).Clip().Cursor(ui.CursorPointer).Label(locales.CockpitPreviewImage(img.name))
+			pointerTooltip(c, th, "thumb-tip", locales.CockpitImageOpen())
+			th.Children(func() { ui.Image(c, img.bm).Size(36, 28).Fit(ui.Cover).Radius(rChip) })
+			if th.Clicked() {
+				c.Invalidate()
+				a.previewDraftImage(d, i)
+			}
 		}
 		ui.Column(c).Gap(1).Children(func() {
 			oneLine(c, img.name, fsSmall, 0).TextColor(pal.text).MaxWidth(160)
@@ -608,6 +648,9 @@ func (a *App) replyKey(ag client.Agent, d *ckDraft, mail bool, mods ui.Modifiers
 		d.text = *text
 		a.sendBox(ag, d, mail)
 		return true, false
+	case key == ui.KeyO && mods == ui.Ctrl && len(d.images) > 0:
+		a.previewDraftImage(d, len(d.images)-1)
+		return true, false
 	case key == ui.KeyUp && mods == 0 && *text == "" && d.last != "":
 		*text = d.last
 		return true, true
@@ -630,4 +673,39 @@ func fullHeightKey(mods ui.Modifiers, key ui.Key) bool {
 		return false
 	}
 	return mods == ui.Alt || (runtime.GOOS == "darwin" && mods == ui.Ctrl)
+}
+
+func (a *App) previewDraftImage(d *ckDraft, i int) {
+	if i < 0 || i >= len(d.images) || d.images[i].bm == nil {
+		return
+	}
+	bm := d.images[i].bm
+	w, h := bm.Size()
+	a.ck.lightbox = &ckThreadImage{bm: bm, w: w, h: h}
+	a.ck.fleetFocus.Focus()
+}
+
+func (a *App) replyAgent() (client.Agent, bool) {
+	if !a.ck.open {
+		a.toggleCockpit()
+	}
+	ag, ok := a.ckSelectedAgent()
+	if !ok || ag.Window == "" || ag.Host != "" {
+		return client.Agent{}, false
+	}
+	return ag, true
+}
+
+func (a *App) previewReply() {
+	ag, ok := a.replyAgent()
+	if !ok {
+		a.toast(locales.MentionNoAgent())
+		return
+	}
+	d := a.draftFor(ag)
+	if len(d.images) == 0 {
+		a.toast(locales.CockpitNoDraftImages())
+		return
+	}
+	a.previewDraftImage(d, len(d.images)-1)
 }

@@ -115,6 +115,8 @@ var actionWords = map[string]string{
 	"agents.new":          "new agent start spawn launch claude codex fan attempts worktree task",
 	"machine.keepAwake":   "keep awake sleep suspend caffeinate power inhibit",
 	"machine.forwards":    "port forward tunnel localhost link machine remote web server",
+	"reply.mention":       "mention at @ name pane agent file folder reply composer",
+	"reply.preview":       "preview image picture attachment reply composer full size",
 	"session.next":        "switch tab forward",
 	"session.previous":    "switch tab back backward",
 	"session.rename":      "name title label",
