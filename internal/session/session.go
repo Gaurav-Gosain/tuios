@@ -1233,11 +1233,13 @@ type PTY struct {
 	lastProgress  atomic.Int64
 	agentNotify   atomic.Pointer[paneNotification]
 
-	progStatus        progstatus.Store
-	progStatusDirty   atomic.Bool
-	resume            *paneResume
-	chunkGroup        atomic.Int64
-	progStatusApplyMu sync.Mutex
+	progStatus         progstatus.Store
+	progStatusDirty    atomic.Bool
+	progStatusOriginMu sync.Mutex
+	progStatusOutside  bool
+	resume             *paneResume
+	chunkGroup         atomic.Int64
+	progStatusApplyMu  sync.Mutex
 
 	title    atomic.Pointer[string]
 	iconName atomic.Pointer[string]
@@ -4714,10 +4716,7 @@ func (p *PTY) noteExit(code int) {
 
 	debugLog("[DEBUG] PTY %s: process exited with code %d", p.ID[:8], p.exitCode)
 
-	if p.progStatus.DropTransient() {
-		p.progStatusDirty.Store(true)
-		p.flushProgramStatus()
-	}
+	p.dropProgramStatusTransient()
 
 	if p.exitedAlone != nil && p.ctx.Err() == nil && p.keepOpen == nil {
 		p.exitedAlone(p.ID, p.ownShell, p.ExitSignal())

@@ -99,7 +99,7 @@ func (s *Session) settleAgentHolds(now time.Time) int {
 		if _, exists, agentPane := s.progressTarget(d.window); !exists || !agentPane {
 			continue
 		}
-		if _, applied, err := s.ApplyAgentReport(d.window, AgentReport{State: d.hold.state, Source: d.hold.source}); err == nil && applied {
+		if _, applied, err := s.ApplyAgentReport(d.window, AgentReport{State: d.hold.state, Source: d.hold.source, fromPane: d.hold.source == AgentSourceOSC}); err == nil && applied {
 			settled++
 		}
 	}

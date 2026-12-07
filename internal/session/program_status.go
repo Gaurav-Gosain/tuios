@@ -35,12 +35,22 @@ type ProgramStatusRecord struct {
 }
 
 func (p *PTY) noteProgramStatus(ev progstatus.Event) {
+	p.noteProgramStatusFrom(ev, true)
+}
+
+func (p *PTY) noteProgramStatusFrom(ev progstatus.Event, fromPane bool) {
 	group := 0
 	switch ev.Report.State {
 	case progstatus.Working, progstatus.Blocked, progstatus.Idle:
 		group = p.reportGroup(ev.Report.ID)
 	}
-	if p.progStatus.HandleFrom(ev, time.Now().UnixNano(), group) {
+	p.progStatusOriginMu.Lock()
+	changed := p.progStatus.HandleFrom(ev, time.Now().UnixNano(), group)
+	if changed {
+		p.progStatusOutside = !fromPane
+	}
+	p.progStatusOriginMu.Unlock()
+	if changed {
 		p.progStatusDirty.Store(true)
 	}
 }
@@ -84,8 +94,30 @@ func (p *PTY) readerReportGroup(data []byte) int64 {
 }
 
 func (p *PTY) noteProgramStatusMark(m vt.SemanticMarker) {
-	if m.Type == vt.MarkerPromptStart && p.progStatus.DropTransient() {
+	if m.Type != vt.MarkerPromptStart {
+		return
+	}
+	p.progStatusOriginMu.Lock()
+	changed := p.progStatus.DropTransient()
+	if changed {
+		p.progStatusOutside = false
+	}
+	p.progStatusOriginMu.Unlock()
+	if changed {
 		p.progStatusDirty.Store(true)
+	}
+}
+
+func (p *PTY) dropProgramStatusTransient() {
+	p.progStatusOriginMu.Lock()
+	changed := p.progStatus.DropTransient()
+	if changed {
+		p.progStatusOutside = false
+	}
+	p.progStatusOriginMu.Unlock()
+	if changed {
+		p.progStatusDirty.Store(true)
+		p.flushProgramStatus()
 	}
 }
 
@@ -93,7 +125,13 @@ func (p *PTY) noteProgramStatusInput(data []byte) {
 	if len(data) == 0 || isFocusReport(data) || !p.progStatus.HasFinished() {
 		return
 	}
-	if p.progStatus.DropFinished() {
+	p.progStatusOriginMu.Lock()
+	changed := p.progStatus.DropFinished()
+	if changed {
+		p.progStatusOutside = false
+	}
+	p.progStatusOriginMu.Unlock()
+	if changed {
 		p.progStatusDirty.Store(true)
 		p.flushProgramStatus()
 	}
@@ -126,6 +164,14 @@ func (p *PTY) ProgramStatusSeen() bool {
 // ProgramStatusRecords returns the pane's records.
 func (p *PTY) ProgramStatusRecords() []progstatus.Record {
 	return p.progStatus.Records()
+}
+
+func (p *PTY) programStatusSnapshot() ([]progstatus.Record, bool) {
+	p.progStatusOriginMu.Lock()
+	recs := p.progStatus.Records()
+	fromPane := !p.progStatusOutside
+	p.progStatusOriginMu.Unlock()
+	return recs, fromPane
 }
 
 func programStatusText(s string) string {
@@ -242,7 +288,8 @@ func (s *Session) applyProgramStatus(windowID, ptyID string, agents bool, isHarn
 	}
 	pty.progStatusApplyMu.Lock()
 	defer pty.progStatusApplyMu.Unlock()
-	wire := programStatusWire(pty.ProgramStatusRecords())
+	recs, fromPane := pty.programStatusSnapshot()
+	wire := programStatusWire(recs)
 	_ = s.mutateState(func(st *SessionState) error {
 		idx, err := findWindowStateIndex(st.Windows, windowID)
 		if err != nil {
@@ -261,13 +308,14 @@ func (s *Session) applyProgramStatus(windowID, ptyID string, agents bool, isHarn
 	sum, ok := ProgramStatusSummary(wire)
 	if !ok || (progstatus.State(sum.State) == progstatus.Idle && !s.paneRunsAgent(windowID) &&
 		(isHarness == nil || !isHarness(sum.App))) {
-		return s.releaseProgramStatusClaim(windowID)
+		return s.releaseProgramStatusClaim(windowID, fromPane)
 	}
 	state, _ := programStatusAgentState(sum.State)
 	r := AgentReport{
-		State:   state,
-		Message: ProgramStatusMessage(sum),
-		Source:  AgentSourceProgram,
+		State:    state,
+		Message:  ProgramStatusMessage(sum),
+		Source:   AgentSourceProgram,
+		fromPane: fromPane,
 	}
 	if state == AgentStateNeedsInput {
 		r.Kind = programStatusBlockedBy(sum.Kind)
@@ -333,20 +381,26 @@ func (p *PTY) endProgramStatusOfEndedGroups(info foregroundInfo, running bool) {
 		}
 		return !ProcessGroupAlive(group)
 	}
-	if p.progStatus.DropEnded(ended) {
+	p.progStatusOriginMu.Lock()
+	changed := p.progStatus.DropEnded(ended)
+	if changed {
+		p.progStatusOutside = false
+	}
+	p.progStatusOriginMu.Unlock()
+	if changed {
 		p.progStatusDirty.Store(true)
 		p.flushProgramStatus()
 	}
 }
 
-func (s *Session) releaseProgramStatusClaim(windowID string) bool {
+func (s *Session) releaseProgramStatusClaim(windowID string, fromPane bool) bool {
 	s.stateMu.RLock()
 	claim, held := s.agentClaims[windowID]
 	s.stateMu.RUnlock()
 	if !held || claim.source != AgentSourceProgram {
 		return false
 	}
-	_, _, _ = s.ApplyAgentReport(windowID, AgentReport{State: AgentStateNone, Source: AgentSourceProgram})
+	_, _, _ = s.ApplyAgentReport(windowID, AgentReport{State: AgentStateNone, Source: AgentSourceProgram, fromPane: fromPane})
 	s.yieldAgentClaim(windowID, AgentSourceProgram)
 	return true
 }
