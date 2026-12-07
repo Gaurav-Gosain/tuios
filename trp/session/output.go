@@ -20,9 +20,23 @@ type OutputRing struct {
 	ready chan struct{}
 }
 
-// NewOutputRing keeps up to size bytes.
+// NewOutputRing keeps up to size bytes. It allocates them as output
+// arrives, so a quiet pane costs almost nothing.
 func NewOutputRing(size int) *OutputRing {
-	return &OutputRing{buf: make([]byte, size), size: size, ready: make(chan struct{})}
+	return &OutputRing{size: size, ready: make(chan struct{})}
+}
+
+const ringMinGrow = 4 << 10
+
+func (r *OutputRing) growLocked(n int) {
+	need := uint64(len(r.buf))
+	if need >= uint64(r.size) || r.end+uint64(n) <= need {
+		return
+	}
+	c := min(uint64(r.size), max(2*need, r.end+uint64(n), ringMinGrow))
+	buf := make([]byte, c)
+	copy(buf, r.buf)
+	r.buf = buf
 }
 
 // Write appends pane output.
@@ -33,6 +47,7 @@ func (r *OutputRing) Write(p []byte) (int, error) {
 		r.end += uint64(len(p) - r.size)
 		p = p[len(p)-r.size:]
 	}
+	r.growLocked(len(p))
 	for len(p) > 0 {
 		at := int(r.end % uint64(r.size))
 		c := copy(r.buf[at:], p)
