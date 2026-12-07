@@ -49,13 +49,9 @@ func closePaletteFrames(t *testing.T, term *tuitest.Terminal, tape *hostTape, du
 		t.Fatalf("send esc: %v", err)
 	}
 	if during != nil {
-		deadline := time.Now().Add(2 * time.Second)
-		for term.SnapshotStyled() == styled {
-			if time.Now().After(deadline) {
-				t.Fatalf("the screen never changed after esc\n%s", term.Snapshot())
-			}
-			time.Sleep(time.Millisecond)
-		}
+		waitUntil(t, "the screen to change after esc", 2*time.Second, func() (bool, string) {
+			return term.SnapshotStyled() != styled, term.Snapshot()
+		})
 		during()
 	}
 	waitPaletteClosed(t, term, "after esc")
