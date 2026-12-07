@@ -21924,3 +21924,28 @@ same cores.
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestKittyFilesFromAPaneOnAHost$' .
 ```
+
+## TestReviewAsksTheAgentsOwnEdits: a snapshot that reads a half-written file
+
+The fixture wrote main.go with `os.WriteFile`, which truncates the file and
+then writes it. The turn start of turn 2 runs in the background while the
+fixture writes line 50. When the snapshot read main.go between the truncate
+and the write, the turn start's tree held an empty main.go. The checkpoint
+of turn 2 then added every line of the file, so each hunk said "turn 2 ?" and
+the hunk of line 50 said "turn 2". CI showed this on three unrelated
+branches. The fixture now writes main.go to a file outside the repository
+and renames it over main.go, as an editor's save does. A snapshot then sees
+the file before the edit or after it.
+
+Run on 2026-12-07 on Linux (amd64), real backend, over main at bc761d07e.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A snapshot during the write | the fixture truncates main.go, waits for the daemon log line of turn start 2, then writes the file; fixture as on main | 1 of 1 run: every hunk but line 50 says "turn 2 ?", the same screen as the CI failures | **caught** |
+| A snapshot before the rename | the fixed fixture writes the new main.go outside the repository, waits for the daemon log line of turn start 2, then renames it | none: the turn start holds the file before the edit | passes |
+
+With the fix, 20 of 20 runs pass.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestReviewAsksTheAgentsOwnEdits$' .
+```

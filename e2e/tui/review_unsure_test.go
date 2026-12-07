@@ -37,12 +37,17 @@ import (
 //   - Each turn's Edit follows its start at once, so the turn start's
 //     snapshot may already hold the edit. The edit must still say its turn,
 //     and not "you".
+//   - A snapshot that reads main.go between a truncate and its write holds
+//     an empty file, and the next step then adds every line. Each write
+//     replaces main.go with a rename, as an editor's save does, so a
+//     snapshot sees the file before the edit or after it.
 func TestReviewAsksTheAgentsOwnEdits(t *testing.T) {
 	base := t.TempDir()
 	killDaemon(t, base)
 	repo := testutil.GitRepo(t)
 	file := filepath.Join(repo, "main.go")
 	lines := map[int]string{}
+	stage := t.TempDir()
 	write := func() {
 		t.Helper()
 		var b strings.Builder
@@ -54,7 +59,11 @@ func TestReviewAsksTheAgentsOwnEdits(t *testing.T) {
 			}
 			b.WriteByte('\n')
 		}
-		if err := os.WriteFile(file, []byte(b.String()), 0o644); err != nil {
+		tmp := filepath.Join(stage, "main.go")
+		if err := os.WriteFile(tmp, []byte(b.String()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(tmp, file); err != nil {
 			t.Fatal(err)
 		}
 	}
