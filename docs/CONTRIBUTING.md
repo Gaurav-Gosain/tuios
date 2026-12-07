@@ -37,8 +37,22 @@ The `justfile` at the root holds the dev commands. Install [just](https://just.s
 | `just lint` | Runs golangci-lint, `go vet` for each OS, and `internal/lint`. |
 | `just check --changed` | Runs the check gate on what your branch changed. Run it before you mark a pull request ready. |
 | `just size` | Builds the release binary and fails above the 60 MB ceiling. |
+| `just wire-fixtures VERSION` | Records the daemon wire of this build as the fixtures of release VERSION. |
 | `just ci` | Runs the local part of CI: format, tidy, lint, unit tests and binary size. |
 | `just clean` | Stops the throwaway daemons and removes what the recipes built. |
+
+## Release steps
+
+Do these steps on the commit that adds `docs/release-notes/vX.Y.Z.md`, before the tag.
+
+1. Write the release notes in `docs/release-notes/vX.Y.Z.md`.
+2. Run `just wire-fixtures vX.Y.Z`. It records the messages of the daemon protocol into `internal/session/testdata/wire/vX.Y.Z.json`.
+3. Commit the fixture file with the release notes.
+4. Tag that commit.
+
+`TestWireFixturesOfEveryRelease` replays the fixtures of every release against the current code. It fails when a change breaks a client or a daemon of that release. It also fails when the newest release notes have no fixture file.
+
+Do not change a fixture file after its release. If a change breaks a fixture on purpose, bump `ProtocolVersion` or record the retired field in `wireRetiredFields`, with the reason.
 
 Only `install`, `install-ghostty`, `deploy`, `deploy-hosts` and `restart` touch the daemon you work in.
 

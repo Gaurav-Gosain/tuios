@@ -9,6 +9,7 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
@@ -1419,11 +1420,16 @@ func NewMessage(msgType MessageType, payload any) (*Message, error) {
 		}
 	}
 
+	if tap := wireTap.Load(); tap != nil {
+		(*tap)(msgType, payload)
+	}
 	return &Message{
 		Type:    msgType,
 		Payload: data,
 	}, nil
 }
+
+var wireTap atomic.Pointer[func(MessageType, any)]
 
 // ParsePayload decodes the message's gob payload into v. An empty payload
 // leaves v untouched.
