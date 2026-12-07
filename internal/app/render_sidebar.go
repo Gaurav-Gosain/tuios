@@ -54,6 +54,7 @@ const (
 	sidebarRowRailPaneStart
 	sidebarRowAgentKin
 	sidebarRowCustomLink
+	sidebarRowCustomAction
 )
 
 func sidebarAddGlyph(s *config.Settings) string { return s.GetRailAddGlyph() }
@@ -1025,7 +1026,14 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 		filesRows = 1
 	}
 	customRows := m.railCustomRows()
+	rowSet, rowSetErr, isRowSet := m.railCustomRowSet()
 	nC := len(customRows)
+	if isRowSet {
+		nC = len(rowSet)
+		if rowSetErr != "" {
+			nC = 1
+		}
+	}
 	if nC == 0 && m.railCustomEnabled() {
 		nC = 1
 	}
@@ -1534,6 +1542,39 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 
 	drawCustom := func() {
 		lines = append(lines, compose(sidebarHeaderRowRuled(m.railCustomTitle(), "", cw, pal, &m.Settings)))
+		if isRowSet {
+			if rowSetErr != "" {
+				if count[sidebarSectionCustom] > 0 {
+					lines = append(lines, compose(m.sidebarRowSetError(rowSetErr, cw, pal)))
+				}
+				return
+			}
+			if len(rowSet) == 0 {
+				if count[sidebarSectionCustom] > 0 {
+					lines = append(lines, blank)
+				}
+				return
+			}
+			for i := range count[sidebarSectionCustom] {
+				idx := start[sidebarSectionCustom] + i
+				if idx >= len(rowSet) {
+					break
+				}
+				r := rowSet[idx]
+				cursor := false
+				if r.Action.Kind != "" {
+					key := railRowActionKey(r.Action)
+					recordHit(sidebarRowCustomAction, strconv.Itoa(idx), key, -1, 1)
+					cursor = isCursor(sidebarRowCustomAction, strconv.Itoa(idx), key)
+				}
+				st := m.railRowState(idx == hoverRow[sidebarSectionCustom] && r.Action.Kind != "", cursor)
+				lines = append(lines, compose(st.mark(pal, m.sidebarRowSetRow(r, cw, pal, st))))
+			}
+			if h := hidden[sidebarSectionCustom]; h > 0 {
+				lines = append(lines, overflowRow(h, 0))
+			}
+			return
+		}
 		if len(customRows) == 0 {
 			if count[sidebarSectionCustom] > 0 {
 				lines = append(lines, blank)

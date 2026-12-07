@@ -685,7 +685,9 @@ The description of a table names its keys.
 |---|---|---|---|
 | <a id="appearance.sidebar.custom.title"></a>`appearance.sidebar.custom.title` | string | `Custom` | The heading of the custom section of the rail. |
 | <a id="appearance.sidebar.custom.command"></a>`appearance.sidebar.custom.command` | string | empty | The command of the custom section, run with sh -c. Each line of its output is a row. |
-| <a id="appearance.sidebar.custom.refresh"></a>`appearance.sidebar.custom.refresh` | string | `once` | When the command runs: once, a duration such as 30s (one second at least), or event:TYPE[,TYPE]. tuios refuses push. |
+| <a id="appearance.sidebar.custom.refresh"></a>`appearance.sidebar.custom.refresh` | string | `once` | When the command runs: once, a duration such as 30s (one second at least), or event:TYPE[,TYPE]. tuios refuses push. A stream source ignores it. |
+| <a id="appearance.sidebar.custom.source"></a>`appearance.sidebar.custom.source` | string | `text` | How the section reads the output of the command. text: each line is a row. json: the output is one JSON row set. stream: the command stays running and writes one JSON row set on each line. A row set is a list of rows, or an object with a rows list. A row has title, detail, glyph, color (accent, info, success, warning, error, muted or dim) and action ({"focus": PANE}, {"run": COMMAND} or {"url": URL}). Values: `text`, `json`, `stream`. |
+| <a id="appearance.sidebar.custom.max_rows"></a>`appearance.sidebar.custom.max_rows` | int | `50` | The most rows a JSON row set shows, 1 to 200. 0 uses 50. |
 | <a id="appearance.sidebar.pane.title"></a>`appearance.sidebar.pane.title` | string | `pane` | The heading of the pane section of the rail. |
 | <a id="appearance.sidebar.pane.command"></a>`appearance.sidebar.pane.command` | string | empty | The program that the pane section runs, with sh -c (cmd /C on Windows). |
 | <a id="appearance.sidebar.pane.height"></a>`appearance.sidebar.pane.height` | int | `0` | The most rows the pane takes. 0 takes the share of the section in appearance.sidebar.sections, such as pane:30. |

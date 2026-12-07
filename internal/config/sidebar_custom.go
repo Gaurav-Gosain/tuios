@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
@@ -21,8 +22,71 @@ type SidebarCustomConfig struct {
 	// Command is run through sh -c. Each line of its stdout is a row.
 	Command string `toml:"command,omitempty"`
 	// Refresh is when to run it: "once" (the default), a duration such as
-	// "30s", or "event:TYPE[,TYPE]". "push" is refused.
+	// "30s", or "event:TYPE[,TYPE]". "push" is refused. A stream source
+	// ignores it: the stream says when its rows change.
 	Refresh string `toml:"refresh,omitempty"`
+	// Source is how stdout is read: "text" (the default), one row per line;
+	// "json", one JSON row set per run; or "stream", a command that stays
+	// running and writes one JSON row set per line.
+	Source string `toml:"source,omitempty"`
+	// MaxRows caps the rows of a JSON row set. 0 means
+	// SidebarCustomDefaultRows, and SidebarCustomMaxRows is the ceiling.
+	MaxRows int `toml:"max_rows,omitempty"`
+}
+
+// The sources of the custom section.
+const (
+	SidebarCustomSourceText   = "text"
+	SidebarCustomSourceJSON   = "json"
+	SidebarCustomSourceStream = "stream"
+)
+
+// SidebarCustomSources lists the sources, the default first.
+func SidebarCustomSources() []string {
+	return []string{SidebarCustomSourceText, SidebarCustomSourceJSON, SidebarCustomSourceStream}
+}
+
+const (
+	// SidebarCustomDefaultRows is the row cap of a JSON row set when
+	// max_rows is not set.
+	SidebarCustomDefaultRows = 50
+	// SidebarCustomMaxRows is the highest max_rows. A larger value is cut
+	// to it.
+	SidebarCustomMaxRows = 200
+	// SidebarCustomStreamGap is the shortest time between two redraws of a
+	// stream. A row set that arrives sooner waits, and a newer one replaces
+	// it, so a stream that writes in a tight loop costs at most this rate.
+	SidebarCustomStreamGap = 250 * time.Millisecond
+)
+
+// ResolvedSource is the source the section reads, with an unknown value
+// read as text.
+func (c SidebarCustomConfig) ResolvedSource() string {
+	switch s := strings.ToLower(strings.TrimSpace(c.Source)); s {
+	case SidebarCustomSourceJSON, SidebarCustomSourceStream:
+		return s
+	}
+	return SidebarCustomSourceText
+}
+
+// ResolvedMaxRows is the row cap of a JSON row set.
+func (c SidebarCustomConfig) ResolvedMaxRows() int {
+	switch {
+	case c.MaxRows <= 0:
+		return SidebarCustomDefaultRows
+	case c.MaxRows > SidebarCustomMaxRows:
+		return SidebarCustomMaxRows
+	}
+	return c.MaxRows
+}
+
+// ResolvedRefresh is the refresh the section runs on. A stream gets push,
+// which only the stream source can ask for.
+func (c SidebarCustomConfig) ResolvedRefresh() (DockRefresh, error) {
+	if c.ResolvedSource() == SidebarCustomSourceStream {
+		return DockRefresh{Kind: DockRefreshPush}, nil
+	}
+	return ParseSidebarCustomRefresh(c.Refresh)
 }
 
 // SidebarCustomDefaultTitle is the heading the section draws when the table
@@ -52,7 +116,7 @@ func ParseSidebarCustomRefresh(s string) (DockRefresh, error) {
 	if refresh.Kind == DockRefreshPush {
 		return DockRefresh{}, errfmt.Errorf("refresh %q is refused for the rail section: "+
 			"a command that stays running cannot see the focus or the section's size change; "+
-			"use once, a duration or event:TYPE", strings.TrimSpace(s))
+			"use once, a duration or event:TYPE, or set source = \"stream\"", strings.TrimSpace(s))
 	}
 	return refresh, nil
 }
@@ -94,6 +158,19 @@ func validateSidebarCustom(cfg *UserConfig, result *ValidationResult) {
 	}
 	if !placed && custom.HasCommand() {
 		warn("command", `a command is set but "custom" is not in appearance.sidebar.sections, so it never runs`)
+	}
+	if s := strings.TrimSpace(custom.Source); s != "" && !strings.EqualFold(s, custom.ResolvedSource()) {
+		warn("source", fmt.Sprintf("source %q is not one of %s; the section reads text", s, strings.Join(SidebarCustomSources(), ", ")))
+	}
+	if custom.MaxRows < 0 || custom.MaxRows > SidebarCustomMaxRows {
+		warn("max_rows", fmt.Sprintf("max_rows %d is out of range; the section uses %d (the range is 1 to %d)",
+			custom.MaxRows, custom.ResolvedMaxRows(), SidebarCustomMaxRows))
+	}
+	if custom.ResolvedSource() == SidebarCustomSourceStream {
+		if r := strings.TrimSpace(custom.Refresh); r != "" && r != "once" {
+			warn("refresh", fmt.Sprintf("refresh %q has no effect on a stream source: the stream writes a row set when its rows change", r))
+		}
+		return
 	}
 	refresh, err := ParseSidebarCustomRefresh(custom.Refresh)
 	switch {

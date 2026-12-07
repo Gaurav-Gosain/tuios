@@ -122,11 +122,16 @@ func BenchmarkIdleTickFoldConfigured(b *testing.B) {
 
 func railCustomIdleOS(tb testing.TB) *OS {
 	tb.Helper()
+	return railCustomIdleOSWith(tb, config.SidebarCustomConfig{Command: "true", Refresh: "event:window-focused"})
+}
+
+func railCustomIdleOSWith(tb testing.TB, custom config.SidebarCustomConfig) *OS {
+	tb.Helper()
 	m := idleOS(tb, 3)
 	m.Settings.SidebarEnabled = true
 	m.Settings.SidebarSections = "sessions,terminals,custom:40"
 	cfg := config.DefaultConfig()
-	cfg.Appearance.Sidebar.Custom = config.SidebarCustomConfig{Command: "true", Refresh: "event:window-focused"}
+	cfg.Appearance.Sidebar.Custom = custom
 	m.UserConfig = cfg
 	m.Windows[0].Cwd = "file://" + tb.TempDir()
 	m.InitDockComponents()
@@ -181,6 +186,42 @@ func TestIdleTickRailCustomAllocatesNoMore(t *testing.T) {
 	onAllocs := testing.AllocsPerRun(500, func() { on.Update(TickerMsg(time.Now())) })
 	if onAllocs > offAllocs {
 		t.Fatalf("an idle tick allocates %v times with the rail's custom section running and %v without it", onAllocs, offAllocs)
+	}
+}
+
+// TestIdleRailCustomRowSetsCostNothing guards the idle budget of the json
+// and stream sources. A json section on an event refresh and a stream that
+// wrote its set and went quiet must add no allocation to an idle tick and
+// no wake of the engine: the stream's reader waits on the pipe and its
+// redraw gap is a timer only while sets arrive.
+//
+// Negative control: in the emitter of drainRows (internal/dockengine), wait
+// on a timer of SidebarCustomStreamGap in place of the signal channel and
+// keep the last set waiting after a flush. The emitter then redraws the last
+// set on a clock, and the wake check fails on the stream subtest ("the engine
+// woke 1 times in a quiet second with a stream section").
+func TestIdleRailCustomRowSetsCostNothing(t *testing.T) {
+	for _, custom := range []config.SidebarCustomConfig{
+		{Command: "echo '[{\"title\":\"a\"}]'", Refresh: "event:window-focused", Source: config.SidebarCustomSourceJSON},
+		{Command: "echo '[{\"title\":\"a\"}]'; exec sleep 60", Source: config.SidebarCustomSourceStream},
+	} {
+		t.Run(custom.Source, func(t *testing.T) {
+			off, on := idleOS(t, 3), railCustomIdleOSWith(t, custom)
+			for range 5 {
+				off.Update(TickerMsg(time.Now()))
+				on.Update(TickerMsg(time.Now()))
+			}
+			wakes := on.dockEngine.Wakes()
+			offAllocs := testing.AllocsPerRun(500, func() { off.Update(TickerMsg(time.Now())) })
+			onAllocs := testing.AllocsPerRun(500, func() { on.Update(TickerMsg(time.Now())) })
+			if onAllocs > offAllocs {
+				t.Fatalf("an idle tick allocates %v times with a %s section and %v without it", onAllocs, custom.Source, offAllocs)
+			}
+			time.Sleep(time.Second)
+			if w := on.dockEngine.Wakes(); w != wakes {
+				t.Fatalf("the engine woke %d times in a quiet second with a %s section", w-wakes, custom.Source)
+			}
+		})
 	}
 }
 

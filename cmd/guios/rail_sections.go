@@ -77,18 +77,17 @@ func railSectionHead(c *ui.Context, pal *palette, key, title string) {
 }
 
 type railCustom struct {
-	eng     *dockengine.Engine
-	stop    chan struct{}
-	command string
-	refresh string
-	ctx     dockengine.RailContext
+	eng  *dockengine.Engine
+	stop chan struct{}
+	cfg  config.SidebarCustomConfig
+	ctx  dockengine.RailContext
 }
 
 func (a *App) syncRailCustom(shown bool) {
 	rc := &a.railCustom
 	cfg := a.set.RailCustom
 	want := shown && cfg.HasCommand()
-	if rc.eng != nil && (!want || rc.command != cfg.Command || rc.refresh != cfg.Refresh) {
+	if rc.eng != nil && (!want || rc.cfg != cfg) {
 		rc.eng.Stop()
 		close(rc.stop)
 		*rc = railCustom{}
@@ -97,15 +96,13 @@ func (a *App) syncRailCustom(shown bool) {
 		return
 	}
 	if rc.eng == nil {
-		refresh, err := config.ParseSidebarCustomRefresh(cfg.Refresh)
+		comp, err := dockengine.RailComponentFor(dockengine.RailComponent, cfg)
 		if err != nil {
 			return
 		}
-		eng := dockengine.New([]*dockengine.Component{{
-			Name: dockengine.RailComponent, Command: cfg.Command, Refresh: refresh, MultiLine: true, Coalesce: true,
-		}}, railFolder)
+		eng := dockengine.New([]*dockengine.Component{comp}, railFolder)
 		stop := make(chan struct{})
-		*rc = railCustom{eng: eng, stop: stop, command: cfg.Command, refresh: cfg.Refresh}
+		*rc = railCustom{eng: eng, stop: stop, cfg: cfg}
 		go func() {
 			for {
 				select {

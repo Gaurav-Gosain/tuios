@@ -172,8 +172,10 @@ func (m *OS) sidebarSignature() uint64 {
 	}
 	if m.sidebarDrawing {
 		mixU(m.railCustomSecond.gen)
+		mixS(m.secondaryRailCustomConfig().ResolvedSource())
 	} else {
 		mixU(m.railCustom.gen)
+		mixS(m.railCustomConfig().ResolvedSource())
 	}
 	mixI(m.SidebarScroll[sidebarSectionCustom])
 	mixU(m.railPaneView.gen)
