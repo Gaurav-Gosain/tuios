@@ -96,6 +96,7 @@ type cockpit struct {
 	advanceAt           time.Time
 	fleetRect, cardRect ui.Rect
 	lightbox            *ckThreadImage
+	artSeen             map[string]bool
 
 	agents          []client.Agent
 	letters         map[string]string

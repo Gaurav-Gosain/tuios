@@ -452,7 +452,7 @@ var nativeActions = map[string]bool{
 	"prefix_screenshot": true, "pick_path": true, "edit_scrollback": true, "prefix_rename_window": true, "window_prefix_rename": true, "workspace_prefix_rename": true, "set_note": true, "prefix_review": true, "prefix_inbox": true,
 	"prefix_next_attention": true, "prefix_mail": true,
 	"toggle_multifocus_active": true, "toggle_multifocus_all": true, "clear_multifocus": true, "toggle_pip": true, "all_windows": true, "agent_subagents": true,
-	"inbox_filter": true, "inbox_sort": true, "inbox_mark": true, "inbox_mark_all": true,
+	"inbox_filter": true, "inbox_sort": true, "inbox_mark": true, "inbox_mark_all": true, "inbox_artifact": true,
 	"review_next_hunk": true, "review_prev_hunk": true, "review_next_file": true, "review_prev_file": true,
 	"review_stage_hunk": true, "review_unstage_hunk": true, "review_stage_file": true, "review_unstage_file": true, "review_undo_stage": true,
 	"workspace_prefix_switch_1": true, "workspace_prefix_move_1": true, "new_workspace": true,
@@ -714,6 +714,8 @@ func (a *App) runKeyAction(action string) {
 		a.ckToggleMark()
 	case "inbox_mark_all":
 		a.ckMarkAll()
+	case "inbox_artifact":
+		a.openArtifacts()
 	case "prefix_help":
 		if a.help.open {
 			a.help.open = false

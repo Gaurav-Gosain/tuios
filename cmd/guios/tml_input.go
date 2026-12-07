@@ -292,6 +292,9 @@ func spanText(spans []ui.Span) string {
 }
 
 func (a *App) tmlResult(v *tmlView, res loom.Result) {
+	if v.readOnly {
+		return
+	}
 	ops := tmlStateOps(v.store.State(), res.Changed)
 	var events []map[string]any
 	var actions []map[string]any

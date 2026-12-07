@@ -36,6 +36,206 @@ type Messages struct{ locale string }
 // source language.
 func In(locale string) Messages { return Messages{locale} }
 
+// ActionAgentArtifacts says "Show the agent's artifacts"
+// in the language the app shows.
+func ActionAgentArtifacts() string { return In(i18n.Locale()).ActionAgentArtifacts() }
+
+// ActionAgentArtifacts says "Show the agent's artifacts"
+// in the language of msgs.
+func (msgs Messages) ActionAgentArtifacts() string {
+	return Catalog.Format(msgs.locale, "actionAgentArtifacts", nil)
+}
+
+// CockpitTabArtifacts says "Artifacts"
+// in the language the app shows.
+func CockpitTabArtifacts() string { return In(i18n.Locale()).CockpitTabArtifacts() }
+
+// CockpitTabArtifacts says "Artifacts"
+// in the language of msgs.
+func (msgs Messages) CockpitTabArtifacts() string {
+	return Catalog.Format(msgs.locale, "cockpitTabArtifacts", nil)
+}
+
+// ArtifactsNone says "Nothing shown yet"
+// in the language the app shows.
+func ArtifactsNone() string { return In(i18n.Locale()).ArtifactsNone() }
+
+// ArtifactsNone says "Nothing shown yet"
+// in the language of msgs.
+func (msgs Messages) ArtifactsNone() string {
+	return Catalog.Format(msgs.locale, "artifactsNone", nil)
+}
+
+// ArtifactsNoneDetail says "A form, a table or a dashboard that the agent shows with tuios tml show appears here."
+// in the language the app shows.
+func ArtifactsNoneDetail() string { return In(i18n.Locale()).ArtifactsNoneDetail() }
+
+// ArtifactsNoneDetail says "A form, a table or a dashboard that the agent shows with tuios tml show appears here."
+// in the language of msgs.
+func (msgs Messages) ArtifactsNoneDetail() string {
+	return Catalog.Format(msgs.locale, "artifactsNoneDetail", nil)
+}
+
+// ArtifactsRemote says "Artifacts of an agent on another machine do not show here yet."
+// in the language the app shows.
+func ArtifactsRemote() string { return In(i18n.Locale()).ArtifactsRemote() }
+
+// ArtifactsRemote says "Artifacts of an agent on another machine do not show here yet."
+// in the language of msgs.
+func (msgs Messages) ArtifactsRemote() string {
+	return Catalog.Format(msgs.locale, "artifactsRemote", nil)
+}
+
+// ArtifactsOldDaemon says "This daemon keeps no artifacts. Restart the tuios service to update it."
+// in the language the app shows.
+func ArtifactsOldDaemon() string { return In(i18n.Locale()).ArtifactsOldDaemon() }
+
+// ArtifactsOldDaemon says "This daemon keeps no artifacts. Restart the tuios service to update it."
+// in the language of msgs.
+func (msgs Messages) ArtifactsOldDaemon() string {
+	return Catalog.Format(msgs.locale, "artifactsOldDaemon", nil)
+}
+
+// ArtifactScreenshot says "Screenshot"
+// in the language the app shows.
+func ArtifactScreenshot() string { return In(i18n.Locale()).ArtifactScreenshot() }
+
+// ArtifactScreenshot says "Screenshot"
+// in the language of msgs.
+func (msgs Messages) ArtifactScreenshot() string {
+	return Catalog.Format(msgs.locale, "artifactScreenshot", nil)
+}
+
+// ArtifactForm says "Form"
+// in the language the app shows.
+func ArtifactForm() string { return In(i18n.Locale()).ArtifactForm() }
+
+// ArtifactForm says "Form"
+// in the language of msgs.
+func (msgs Messages) ArtifactForm() string {
+	return Catalog.Format(msgs.locale, "artifactForm", nil)
+}
+
+// ArtifactNew says "new"
+// in the language the app shows.
+func ArtifactNew() string { return In(i18n.Locale()).ArtifactNew() }
+
+// ArtifactNew says "new"
+// in the language of msgs.
+func (msgs Messages) ArtifactNew() string {
+	return Catalog.Format(msgs.locale, "artifactNew", nil)
+}
+
+// ArtifactOpen says "open"
+// in the language the app shows.
+func ArtifactOpen() string { return In(i18n.Locale()).ArtifactOpen() }
+
+// ArtifactOpen says "open"
+// in the language of msgs.
+func (msgs Messages) ArtifactOpen() string {
+	return Catalog.Format(msgs.locale, "artifactOpen", nil)
+}
+
+// ArtifactAnswered says "answered"
+// in the language the app shows.
+func ArtifactAnswered() string { return In(i18n.Locale()).ArtifactAnswered() }
+
+// ArtifactAnswered says "answered"
+// in the language of msgs.
+func (msgs Messages) ArtifactAnswered() string {
+	return Catalog.Format(msgs.locale, "artifactAnswered", nil)
+}
+
+// ArtifactClosedByAgent says "closed by the agent"
+// in the language the app shows.
+func ArtifactClosedByAgent() string { return In(i18n.Locale()).ArtifactClosedByAgent() }
+
+// ArtifactClosedByAgent says "closed by the agent"
+// in the language of msgs.
+func (msgs Messages) ArtifactClosedByAgent() string {
+	return Catalog.Format(msgs.locale, "artifactClosedByAgent", nil)
+}
+
+// ArtifactDismissed says "dismissed"
+// in the language the app shows.
+func ArtifactDismissed() string { return In(i18n.Locale()).ArtifactDismissed() }
+
+// ArtifactDismissed says "dismissed"
+// in the language of msgs.
+func (msgs Messages) ArtifactDismissed() string {
+	return Catalog.Format(msgs.locale, "artifactDismissed", nil)
+}
+
+// ArtifactClosed says "closed"
+// in the language the app shows.
+func ArtifactClosed() string { return In(i18n.Locale()).ArtifactClosed() }
+
+// ArtifactClosed says "closed"
+// in the language of msgs.
+func (msgs Messages) ArtifactClosed() string {
+	return Catalog.Format(msgs.locale, "artifactClosed", nil)
+}
+
+// ArtifactLiveHead says "Open."
+// in the language the app shows.
+func ArtifactLiveHead() string { return In(i18n.Locale()).ArtifactLiveHead() }
+
+// ArtifactLiveHead says "Open."
+// in the language of msgs.
+func (msgs Messages) ArtifactLiveHead() string {
+	return Catalog.Format(msgs.locale, "artifactLiveHead", nil)
+}
+
+// ArtifactLiveDetail says "Use it here or in its pane."
+// in the language the app shows.
+func ArtifactLiveDetail() string { return In(i18n.Locale()).ArtifactLiveDetail() }
+
+// ArtifactLiveDetail says "Use it here or in its pane."
+// in the language of msgs.
+func (msgs Messages) ArtifactLiveDetail() string {
+	return Catalog.Format(msgs.locale, "artifactLiveDetail", nil)
+}
+
+// ArtifactAnsweredHead says "You answered"
+// in the language the app shows.
+func ArtifactAnsweredHead() string { return In(i18n.Locale()).ArtifactAnsweredHead() }
+
+// ArtifactAnsweredHead says "You answered"
+// in the language of msgs.
+func (msgs Messages) ArtifactAnsweredHead() string {
+	return Catalog.Format(msgs.locale, "artifactAnsweredHead", nil)
+}
+
+// ArtifactClosedHead says "Closed."
+// in the language the app shows.
+func ArtifactClosedHead() string { return In(i18n.Locale()).ArtifactClosedHead() }
+
+// ArtifactClosedHead says "Closed."
+// in the language of msgs.
+func (msgs Messages) ArtifactClosedHead() string {
+	return Catalog.Format(msgs.locale, "artifactClosedHead", nil)
+}
+
+// ArtifactClosedDetail says "This is what it showed last."
+// in the language the app shows.
+func ArtifactClosedDetail() string { return In(i18n.Locale()).ArtifactClosedDetail() }
+
+// ArtifactClosedDetail says "This is what it showed last."
+// in the language of msgs.
+func (msgs Messages) ArtifactClosedDetail() string {
+	return Catalog.Format(msgs.locale, "artifactClosedDetail", nil)
+}
+
+// ArtifactCannotDraw says "guios cannot draw this document."
+// in the language the app shows.
+func ArtifactCannotDraw() string { return In(i18n.Locale()).ArtifactCannotDraw() }
+
+// ArtifactCannotDraw says "guios cannot draw this document."
+// in the language of msgs.
+func (msgs Messages) ArtifactCannotDraw() string {
+	return Catalog.Format(msgs.locale, "artifactCannotDraw", nil)
+}
+
 // ActionReplyMention says "Mention in the reply…"
 // in the language the app shows.
 func ActionReplyMention() string { return In(i18n.Locale()).ActionReplyMention() }

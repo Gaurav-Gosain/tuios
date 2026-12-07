@@ -29,7 +29,7 @@ const (
 	tabBoard       = "board"
 )
 
-var ckTabOrder = []string{tabThread, tabChanges, tabCheckpoints, tabMail}
+var ckTabOrder = []string{tabThread, tabChanges, tabCheckpoints, tabMail, tabArtifacts}
 
 func ckTabTitle(t string) string {
 	switch t {
@@ -41,6 +41,8 @@ func ckTabTitle(t string) string {
 		return locales.CockpitTabMail()
 	case tabBoard:
 		return locales.CockpitTabBoard()
+	case tabArtifacts:
+		return locales.CockpitTabArtifacts()
 	}
 	return locales.CockpitTabThread()
 }
@@ -233,6 +235,8 @@ func (a *App) cockpitFocus(c *ui.Context, pal *palette) {
 			a.checkpointsView(c, pal, ag)
 		case tabMail:
 			a.mailView(c, pal, ag)
+		case tabArtifacts:
+			a.artifactsView(c, pal, ag)
 		default:
 			a.threadView(c, pal, ag)
 		}
@@ -289,6 +293,15 @@ func (a *App) ckTab(c *ui.Context, pal *palette, t string, ag client.Agent) {
 	}
 	b.Children(func() {
 		ui.Text(c, ckTabTitle(t)).FontSize(fsBody).FontWeight(wMedium).TextColor(col).SingleLine()
+		if t != tabArtifacts {
+			return
+		}
+		if n, fresh := a.artifactCount(ag); n > 0 {
+			ui.Text(c, itoa(n)).FontSize(fsSmall).FontFeatures("tnum").TextColor(pal.textFaint).SingleLine()
+			if fresh {
+				ui.Box(c).Size(6, 6).Radius(3).Background(pal.attention).Shrink(0)
+			}
+		}
 	})
 	if b.Clicked() {
 		c.Invalidate()

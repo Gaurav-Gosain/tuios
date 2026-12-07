@@ -50,6 +50,7 @@ var GUIActionDescriptions = map[string]string{
 	"gui_rename_project":       "Rename the project of the session",
 	"gui_reply_mention":        "Name a pane, an agent or a file in the reply",
 	"gui_reply_preview":        "Show the newest image of the reply at full size",
+	"gui_agent_artifacts":      "Show what the selected agent has shown, such as a TML form",
 }
 
 // GUIMenuIDs maps each id of a guios menu command to the action it runs. The
@@ -91,6 +92,7 @@ var GUIMenuIDs = func() map[string]string {
 		"session.color":    "set_session_accent", "pane.color": "set_accent",
 		"session.space": "gui_move_session", "space.rename": "gui_rename_project",
 		"reply.mention": "gui_reply_mention", "reply.preview": "gui_reply_preview",
+		"agents.artifacts": "gui_agent_artifacts",
 	}
 	for n := '1'; n <= '9'; n++ {
 		m["workspace."+string(n)] = "switch_workspace_" + string(n)
@@ -167,6 +169,7 @@ func getDefaultGUIKeybinds() map[string][]string {
 		"gui_font_reset":           {"mod+0"},
 		"gui_reply_mention":        {"mod+shift+m"},
 		"gui_reply_preview":        {"mod+shift+i"},
+		"gui_agent_artifacts":      {"mod+alt+a"},
 	}
 	if macOSHost {
 		kb["command_palette"] = append(kb["command_palette"], "cmd+p")

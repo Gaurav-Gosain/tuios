@@ -25,6 +25,7 @@ type ckTabs struct {
 	cps     map[string]*ckCheckpoints
 	mail    *ckMail
 	board   *ckBoard
+	arts    map[string]*ckArtifacts
 }
 
 type ckDiff struct {
@@ -104,6 +105,10 @@ func (a *App) ckTabOpened() {
 		}
 	case tabMail:
 		a.fetchMail()
+	case tabArtifacts:
+		if ok {
+			a.fetchArtifacts(ag)
+		}
 	}
 }
 

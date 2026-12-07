@@ -33,6 +33,7 @@ type tmlView struct {
 	maps      map[string]tmlMap
 	medias    map[string]*tmlMedia
 	scale     float32
+	readOnly  bool
 }
 
 const (
@@ -115,7 +116,10 @@ func (a *App) tmlEvent(ev *proto.DaemonEvent) {
 }
 
 func (a *App) paneTML(c *ui.Context, pal *palette, p *proto.Pane) {
-	v := a.tmlFor(p.Surface)
+	a.drawTML(c, pal, a.tmlFor(p.Surface), "pane")
+}
+
+func (a *App) drawTML(c *ui.Context, pal *palette, v *tmlView, placement string) {
 	body := ui.Scroll(c.Key("tml")).Grow(1).MinHeight(0).Padding(10, 14, 14, 14)
 	switch {
 	case v.doc == nil && v.err != "":
@@ -131,7 +135,7 @@ func (a *App) paneTML(c *ui.Context, pal *palette, p *proto.Pane) {
 	r := &tmlDraw{a: a, c: c, pal: pal, v: v, mono: a.termFamily()}
 	r.vars = map[string]any{
 		"state": v.store.State(),
-		"view":  map[string]any{"width": cols, "height": float64(body.Bounds().H / tmlCellH), "band": tmlBand(cols), "placement": "pane"},
+		"view":  map[string]any{"width": cols, "height": float64(body.Bounds().H / tmlCellH), "band": tmlBand(cols), "placement": placement},
 	}
 	body.Children(func() {
 		ui.Column(c).Gap(tmlCellH / 2).AlignItems(ui.Stretch).Children(func() {
