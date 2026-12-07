@@ -15,6 +15,12 @@
           },
           "type": "array"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "each": {
           "anyOf": [
             {
@@ -218,6 +224,12 @@
           "description": "The name of the element inside each. Default item.",
           "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
           "type": "string"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
         },
         "data": {
           "anyOf": [
@@ -475,6 +487,12 @@
           },
           "type": "array"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "each": {
           "anyOf": [
             {
@@ -678,6 +696,12 @@
             "$ref": "#/$defs/inline"
           },
           "type": "array"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
         },
         "each": {
           "anyOf": [
@@ -891,6 +915,12 @@
           "description": "The name of the element inside each. Default item.",
           "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
           "type": "string"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
         },
         "data": {
           "anyOf": [
@@ -1296,6 +1326,12 @@
           },
           "type": "array"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "disabled": {
           "anyOf": [
             {
@@ -1520,6 +1556,12 @@
           },
           "type": "array"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "each": {
           "anyOf": [
             {
@@ -1735,6 +1777,12 @@
             "$ref": "#/$defs/block"
           },
           "type": "array"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
         },
         "each": {
           "anyOf": [
@@ -1986,6 +2034,12 @@
           "description": "A state path the field reads and writes.",
           "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
           "type": "string"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
         },
         "disabled": {
           "anyOf": [
@@ -2247,6 +2301,12 @@
           "maxItems": 1,
           "type": "array"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "each": {
           "anyOf": [
             {
@@ -2473,6 +2533,12 @@
             "$ref": "#/$defs/block"
           },
           "type": "array"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
         },
         "each": {
           "anyOf": [
@@ -2707,6 +2773,12 @@
           "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
           "type": "string"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "each": {
           "anyOf": [
             {
@@ -2937,6 +3009,12 @@
           "maxItems": 1,
           "type": "array"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "each": {
           "anyOf": [
             {
@@ -3152,6 +3230,12 @@
           },
           "type": "array"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "each": {
           "anyOf": [
             {
@@ -3357,6 +3441,12 @@
           "description": "The name of the element inside each. Default item.",
           "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
           "type": "string"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
         },
         "each": {
           "anyOf": [
@@ -3627,6 +3717,12 @@
           },
           "type": "array"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "cols": {
           "description": "The number of columns.",
           "maximum": 24,
@@ -3851,6 +3947,12 @@
           },
           "type": "array"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "each": {
           "anyOf": [
             {
@@ -4072,6 +4174,12 @@
           "description": "The name of the element inside each. Default item.",
           "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
           "type": "string"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
         },
         "data": {
           "anyOf": [
@@ -4340,6 +4448,12 @@
           ],
           "description": "The number of bins."
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "each": {
           "anyOf": [
             {
@@ -4588,6 +4702,12 @@
           },
           "type": "array"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "each": {
           "anyOf": [
             {
@@ -4796,6 +4916,12 @@
           "description": "The name of the element inside each. Default item.",
           "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
           "type": "string"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
         },
         "each": {
           "anyOf": [
@@ -5051,6 +5177,12 @@
           "description": "A state path the field reads and writes.",
           "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
           "type": "string"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
         },
         "disabled": {
           "anyOf": [
@@ -5352,6 +5484,12 @@
           "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
           "type": "string"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "each": {
           "anyOf": [
             {
@@ -5592,6 +5730,12 @@
           "maxItems": 1,
           "type": "array"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "each": {
           "anyOf": [
             {
@@ -5801,6 +5945,12 @@
           "minItems": 1,
           "type": "array"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "each": {
           "anyOf": [
             {
@@ -6009,6 +6159,12 @@
             }
           ],
           "description": "Draws the axes."
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
         },
         "data": {
           "anyOf": [
@@ -6266,6 +6422,12 @@
           },
           "type": "array"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "each": {
           "anyOf": [
             {
@@ -6492,6 +6654,12 @@
           "description": "The name of the element inside each. Default item.",
           "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
           "type": "string"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
         },
         "data": {
           "anyOf": [
@@ -6763,6 +6931,12 @@
           "maxItems": 1,
           "type": "array"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "each": {
           "anyOf": [
             {
@@ -6969,6 +7143,12 @@
           "maxItems": 1,
           "type": "array"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "each": {
           "anyOf": [
             {
@@ -7172,6 +7352,12 @@
             "$ref": "#/$defs/block"
           },
           "type": "array"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
         },
         "each": {
           "anyOf": [
@@ -7393,6 +7579,12 @@
           "description": "The name of the element inside each. Default item.",
           "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
           "type": "string"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
         },
         "data": {
           "anyOf": [
@@ -7650,6 +7842,12 @@
           "description": "The name of the element inside each. Default item.",
           "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
           "type": "string"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
         },
         "each": {
           "anyOf": [
@@ -7929,6 +8127,12 @@
           },
           "type": "array"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "each": {
           "anyOf": [
             {
@@ -8160,6 +8364,12 @@
           },
           "type": "array"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "each": {
           "anyOf": [
             {
@@ -8363,6 +8573,12 @@
             "$ref": "#/$defs/block"
           },
           "type": "array"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
         },
         "each": {
           "anyOf": [
@@ -8573,6 +8789,12 @@
           "description": "A state path the field reads and writes.",
           "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
           "type": "string"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
         },
         "disabled": {
           "anyOf": [
@@ -8843,6 +9065,12 @@
           "description": "A state path the field reads and writes.",
           "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
           "type": "string"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
         },
         "disabled": {
           "anyOf": [
@@ -9129,6 +9357,12 @@
           "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
           "type": "string"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "each": {
           "anyOf": [
             {
@@ -9326,6 +9560,12 @@
           "description": "The name of the element inside each. Default item.",
           "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
           "type": "string"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
         },
         "each": {
           "anyOf": [
@@ -9569,6 +9809,12 @@
           "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
           "type": "string"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "each": {
           "anyOf": [
             {
@@ -9785,6 +10031,12 @@
           "maxItems": 2,
           "minItems": 2,
           "type": "array"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
         },
         "dir": {
           "description": "h puts the children side by side, v stacks them.",
@@ -10003,6 +10255,12 @@
           },
           "type": "array"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "each": {
           "anyOf": [
             {
@@ -10200,6 +10458,12 @@
           "description": "The name of the element inside each. Default item.",
           "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
           "type": "string"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
         },
         "delta": {
           "anyOf": [
@@ -10449,6 +10713,12 @@
           "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
           "type": "string"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "each": {
           "anyOf": [
             {
@@ -10684,6 +10954,12 @@
           },
           "type": "array"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "each": {
           "anyOf": [
             {
@@ -10905,6 +11181,12 @@
           },
           "minItems": 1,
           "type": "array"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
         },
         "each": {
           "anyOf": [
@@ -11146,6 +11428,12 @@
           "minItems": 1,
           "type": "array"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "each": {
           "anyOf": [
             {
@@ -11366,6 +11654,12 @@
             "$ref": "#/$defs/inline"
           },
           "type": "array"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
         },
         "each": {
           "anyOf": [
@@ -11592,6 +11886,12 @@
           "description": "A state path the field reads and writes.",
           "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
           "type": "string"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
         },
         "disabled": {
           "anyOf": [
@@ -11887,6 +12187,12 @@
           },
           "type": "array"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "each": {
           "anyOf": [
             {
@@ -12110,6 +12416,12 @@
           },
           "type": "array"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "each": {
           "anyOf": [
             {
@@ -12328,6 +12640,12 @@
           "description": "A state path the field reads and writes.",
           "pattern": "^state(\\.[A-Za-z_][A-Za-z0-9_]*|\\[[0-9]+\\])+$",
           "type": "string"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
         },
         "disabled": {
           "anyOf": [
@@ -12585,6 +12903,12 @@
           "description": "The field that holds the child array. Default children.",
           "type": "string"
         },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
         "each": {
           "anyOf": [
             {
@@ -12830,6 +13154,12 @@
             "$ref": "#/$defs/inline"
           },
           "type": "array"
+        },
+        "collapse": {
+          "description": "Lets a row drop the node when the row is too narrow. The lowest number drops first.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
         },
         "each": {
           "anyOf": [

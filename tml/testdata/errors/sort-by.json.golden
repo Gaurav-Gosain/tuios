@@ -28,6 +28,7 @@
       "select",
       "sort",
       "as",
+      "collapse",
       "each",
       "enter",
       "exit",

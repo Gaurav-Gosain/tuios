@@ -307,6 +307,7 @@ Every component also takes these attributes:
 | `min-w`, `max-w`, `min-h`, `max-h` | Size bounds. |
 | `pad` | Padding: one, two or four cell counts. |
 | `grow` | Share of free space. |
+| `collapse` | Lets a row drop the node when the row is too narrow. The lowest number drops first. |
 
 ### Theme roles
 

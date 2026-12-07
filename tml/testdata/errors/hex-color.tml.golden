@@ -87,6 +87,7 @@
       "role",
       "title",
       "as",
+      "collapse",
       "each",
       "enter",
       "exit",

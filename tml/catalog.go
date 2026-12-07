@@ -345,6 +345,7 @@ func MotionEffects() []string { return slices.Clone(motionEffects) }
 
 var globals = [...]AttrSpec{
 	{Name: "as", Type: TIdent, Doc: "The name of the element inside each. Default item."},
+	{Name: "collapse", Type: TInt, HasRange: true, Min: 1, Max: 100, Doc: "Lets a row drop the node when the row is too narrow. The lowest number drops first."},
 	{Name: "each", Type: TData, Doc: "Repeats the node once per array element."},
 	{Name: "enter", Type: TEnum, Enum: motionEffects, Doc: "The effect when the node shows: fade, slide-up, iris or decode, for example."},
 	{Name: "exit", Type: TEnum, Enum: motionEffects, Doc: "The effect when the node goes away."},
