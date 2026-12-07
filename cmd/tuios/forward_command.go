@@ -22,6 +22,8 @@ import (
 
 const forwardMaxConns = 64
 
+var forwardUntilStdinCloses bool
+
 func newForwardCmd() *cobra.Command {
 	var local int
 	var addrFile string
@@ -60,6 +62,8 @@ must allow open, as for run --host.`,
 	}
 	cmd.Flags().IntVar(&local, "local", -1, "the port to listen on here: 0 for any free port (default: the same port when it is free)")
 	cmd.Flags().StringVar(&addrFile, "addr-file", "", "also write the local address to this file once the forward listens")
+	cmd.Flags().BoolVar(&forwardUntilStdinCloses, "until-stdin-closes", false, "stop when stdin closes, for a program that starts the forward and holds its stdin")
+	_ = cmd.Flags().MarkHidden("until-stdin-closes")
 	return cmd
 }
 
@@ -108,6 +112,12 @@ func runForward(out io.Writer, host string, port, local int, addrFile string) er
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
+	if forwardUntilStdinCloses {
+		go func() {
+			_, _ = io.Copy(io.Discard, os.Stdin)
+			stop()
+		}()
+	}
 	slots := make(chan struct{}, forwardMaxConns)
 	var wg sync.WaitGroup
 	for _, l := range lns {
