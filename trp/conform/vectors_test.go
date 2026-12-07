@@ -100,10 +100,8 @@ func build(t *testing.T) []vectorFile {
 		{"ack-state", "PaneStateAck", "the client holds the state at seq", `{"pane":"1f:%7","seq":"4200"}`},
 		{"ack-output", "PaneStateAck", "the client holds the pane output up to output", `{"pane":"1f:%7","output":"70000"}`},
 		{"replay", "PaneOutputHeader", "a header with a replay of the screen at seq", `{"pane":"%7","seq":"4200","replay":"G2MbWzFt"}`},
-		// Reach (caps bit 1): the node id is the RFC 8032 test 1 public key, the
-		// client relay key the test 2 key. The ticket is opaque to this codec.
-		{"reach-hello", "Hello", "a Hello with caps bit 1 and the client relay key", `{"version":"1","caps":"3","build":"tuios v0.14.0","relay_key":"PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw="}`},
-		{"reach-welcome", "Welcome", "a Welcome with the node id, one relay and a ticket for the client relay key", `{"session_id":"ABEiM0RVZneImaq7zN3u/w==","caps":"3","principal":"SHA256:abc","node":"11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=","relays":["https://relay.example.net/tuios/relay"],"relay_ticket":"AddamAGCsQq31Uv+08lkBzoO4XLz2qYjJa8CGmj3B1EaPUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0ZgwAAAAAZ6GywKurq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s="}`},
+		{"reach-hello", "Hello", "a Hello with caps bit 1 and a client relay key (the RFC 8032 test 2 public key)", `{"version":"1","caps":"3","build":"tuios v0.14.0","relay_key":"PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw="}`},
+		{"reach-welcome", "Welcome", "a Welcome with a node id (the RFC 8032 test 1 public key), one relay and a ticket, which this codec does not read", `{"session_id":"ABEiM0RVZneImaq7zN3u/w==","caps":"3","principal":"SHA256:abc","node":"11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=","relays":["https://relay.example.net/tuios/relay"],"relay_ticket":"AddamAGCsQq31Uv+08lkBzoO4XLz2qYjJa8CGmj3B1EaPUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0ZgwAAAAAZ6GywKurq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s="}`},
 		{"two-candidates", "Paths", "an IPv4-mapped local candidate and an IPv6 reflexive candidate", `{"generation":"1","candidates":[{"ip":"AAAAAAAAAAAAAP//wAACCg==","port":41641,"kind":"CANDIDATE_KIND_LOCAL"},{"ip":"IAENuAAAAAAAAAAAAAAAAQ==","port":41641,"kind":"CANDIDATE_KIND_REFLEXIVE"}]}`},
 	}
 	for _, s := range stateSync {

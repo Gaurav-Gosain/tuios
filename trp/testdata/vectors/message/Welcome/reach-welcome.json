@@ -15,5 +15,5 @@
     ],
     "session_id": "ABEiM0RVZneImaq7zN3u/w=="
   },
-  "note": "a Welcome with the node id, one relay and a ticket for the client relay key"
+  "note": "a Welcome with a node id (the RFC 8032 test 1 public key), one relay and a ticket, which this codec does not read"
 }
