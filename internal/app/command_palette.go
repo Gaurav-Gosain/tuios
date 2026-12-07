@@ -655,6 +655,12 @@ func GetCommandPaletteItems() []CommandPaletteItem {
 			Category: "Session",
 		},
 		{
+			Name:     "Ports",
+			Also:     "Port forwards",
+			Bind:     "ports_picker",
+			Category: "Session",
+		},
+		{
 			Name:     "Next machine",
 			Bind:     "next_host",
 			Category: "Session",

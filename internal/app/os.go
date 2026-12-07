@@ -1042,6 +1042,7 @@ type OS struct {
 	farOpen           farOpenState
 	linkFwd           *linkForwardSet
 	linkFwdAsks       linkForwardAsks
+	ports             portsState
 	agentsSwitchedOff bool
 
 	// FederationHosts is what the daemon last said about the machines in the

@@ -16,7 +16,9 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/fwdlist"
 	"github.com/Gaurav-Gosain/tuios/internal/netutil"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
@@ -48,7 +50,10 @@ closes it at once. A program on that port sees one short connection.
 
 The forward listens only on this machine's loopback. On Linux, it closes a
 connection from another user at once. The policy of build for this machine
-must allow open, as for run --host.`,
+must allow open, as for run --host.
+
+The Ports list of tuios shows the forward, with the pane that ran it, and can
+stop it.`,
 		Example: `  tuios forward build:8080
   tuios forward build:5173 --local 3000
   tuios forward build:8081 --local 0 --addr-file /tmp/fwd.addr &`,
@@ -119,6 +124,15 @@ func runForward(out io.Writer, host string, port, local int, addrFile string) er
 			stop()
 		}()
 	}
+	unlist, err := fwdlist.Serve(ctx, fwdlist.Dir(), fwdlist.Record{
+		Host: host, Port: port, Local: addr.Port, V6: len(lns) > 1,
+		Pane: os.Getenv(envvars.PaneID), Session: os.Getenv(envvars.Session),
+		PID: os.Getpid(), Started: time.Now(),
+	}, stop)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "tuios forward: the ports list of tuios does not show this forward: %v\n", err)
+	}
+	defer unlist()
 	slots := make(chan struct{}, forwardMaxConns)
 	var wg sync.WaitGroup
 	for _, l := range lns {

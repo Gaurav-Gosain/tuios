@@ -1704,6 +1704,7 @@ func DefaultConfig() *UserConfig {
 				"toggle_tiling":        {"t"},
 				"window_prefix_float":  {"f"},
 				ActionTogglePaneLog:    {"o"},
+				"ports_picker":         {"P"},
 				"prefix_cancel":        {"esc"},
 				"swap_left":            {"H"},
 				"swap_down":            {"J"},

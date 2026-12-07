@@ -457,7 +457,8 @@ opens the link through it. A message names the host and the ports:
   that is open.
 - The forward closes when the last pane that opened it closes, after 30
   minutes with no connection, or when you close it. The command palette lists
-  each open forward as "Stop forwarding HOST:PORT".
+  each open forward as "Stop forwarding HOST:PORT", and the Ports list shows
+  it.
 - Only links to `localhost`, a `.localhost` name, `127.0.0.1` or `[::1]`
   start a forward. The forward listens only on the loopback of this machine,
   and reaches only the loopback of the host. A link from a pane of this
@@ -468,6 +469,25 @@ opens the link through it. A message names the host and the ports:
   message first, and the forward starts when you click it.
 - A plain `ssh` in a local pane is not a host that tuios knows, so its links
   open as they are.
+
+### The Ports list
+
+Press the leader, then <kbd>t</kbd>, then <kbd>P</kbd>, or run "Ports" in the
+command palette (`ports_picker`). The list shows the port forwards of this
+machine: the forwards for localhost links, the forwards you add in the list,
+and the forwards that `tuios forward` runs. Each row shows the host and the
+port, the port here, and the pane that the forward belongs to.
+
+- <kbd>Enter</kbd> opens the forward in the browser, on the port here.
+- <kbd>Ctrl</kbd>+<kbd>D</kbd> stops the forward. For `tuios forward`, the
+  command ends.
+- Type `HOST:PORT` and press <kbd>Enter</kbd> to add a forward. Add the port
+  here after a space, as in `build:5173 3000`. Without it, the forward uses
+  the same port when it is free, and a free port when it is not. A port alone,
+  as in `5173`, uses the host of the focused pane.
+- A forward that you add stays until you stop it or the client ends. It does
+  not close when it is idle.
+- On Windows, the list does not show the forwards of `tuios forward`.
 
 ### Safety
 

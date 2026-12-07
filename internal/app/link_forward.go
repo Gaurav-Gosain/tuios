@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"maps"
 	"net"
 	"net/url"
 	"slices"
@@ -28,16 +29,17 @@ type linkForwardKey struct {
 }
 
 type linkForward struct {
-	key   linkForwardKey
-	local int
-	v6    bool
-	lns   []net.Listener
-	panes map[string]bool
-	conns map[net.Conn]bool
-	idle  *time.Timer
-	slots chan struct{}
-	ctx   context.Context
-	stop  context.CancelFunc
+	key    linkForwardKey
+	local  int
+	v6     bool
+	pinned bool
+	lns    []net.Listener
+	panes  map[string]bool
+	conns  map[net.Conn]bool
+	idle   *time.Timer
+	slots  chan struct{}
+	ctx    context.Context
+	stop   context.CancelFunc
 }
 
 type linkForwardSet struct {
@@ -178,7 +180,11 @@ func linkForwardReason(err error) string {
 }
 
 func (s *linkForwardSet) open(key linkForwardKey, pane string) (int, bool, error) {
-	if local, v6, ok := s.reuse(key, pane); ok {
+	return s.openAt(key, -1, pane, false)
+}
+
+func (s *linkForwardSet) openAt(key linkForwardKey, local int, pane string, pinned bool) (int, bool, error) {
+	if local, v6, ok := s.reuse(key, pane, pinned); ok {
 		return local, v6, nil
 	}
 	probe, err := s.dial(key.host, key.port)
@@ -186,14 +192,19 @@ func (s *linkForwardSet) open(key linkForwardKey, pane string) (int, bool, error
 		return 0, false, err
 	}
 	_ = probe.Close()
-	lns, err := listenLinkForward(key.port)
+	var lns []net.Listener
+	if local >= 0 {
+		lns, err = listenLinkForwardAt(local)
+	} else {
+		lns, err = listenLinkForward(key.port)
+	}
 	if err != nil {
 		return 0, false, err
 	}
-	local := lns[0].Addr().(*net.TCPAddr).Port
+	local = lns[0].Addr().(*net.TCPAddr).Port
 	s.mu.Lock()
 	if f := s.byKey[key]; f != nil {
-		f.panes[pane] = true
+		f.addLocked(pane, pinned)
 		local, v6 := f.local, f.v6
 		s.mu.Unlock()
 		for _, ln := range lns {
@@ -204,9 +215,10 @@ func (s *linkForwardSet) open(key linkForwardKey, pane string) (int, bool, error
 	ctx, stop := context.WithCancel(context.Background())
 	f := &linkForward{
 		key: key, local: local, v6: len(lns) > 1, lns: lns,
-		panes: map[string]bool{pane: true}, conns: map[net.Conn]bool{},
+		panes: map[string]bool{}, conns: map[net.Conn]bool{},
 		slots: make(chan struct{}, linkForwardMaxConns), ctx: ctx, stop: stop,
 	}
+	f.addLocked(pane, pinned)
 	s.byKey[key] = f
 	s.armIdleLocked(f)
 	s.mu.Unlock()
@@ -216,15 +228,26 @@ func (s *linkForwardSet) open(key linkForwardKey, pane string) (int, bool, error
 	return f.local, f.v6, nil
 }
 
-func (s *linkForwardSet) reuse(key linkForwardKey, pane string) (int, bool, bool) {
+func (s *linkForwardSet) reuse(key linkForwardKey, pane string, pinned bool) (int, bool, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	f := s.byKey[key]
 	if f == nil {
 		return 0, false, false
 	}
-	f.panes[pane] = true
+	f.addLocked(pane, pinned)
+	if pinned && f.idle != nil {
+		f.idle.Stop()
+		f.idle = nil
+	}
 	return f.local, f.v6, true
+}
+
+func (f *linkForward) addLocked(pane string, pinned bool) {
+	if pane != "" {
+		f.panes[pane] = true
+	}
+	f.pinned = f.pinned || pinned
 }
 
 func listenLinkForward(port int) ([]net.Listener, error) {
@@ -233,6 +256,18 @@ func listenLinkForward(port int) ([]net.Listener, error) {
 		if ln, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
 			return nil, err
 		}
+	}
+	lns := []net.Listener{ln}
+	if ln6, err := net.Listen("tcp", net.JoinHostPort("::1", strconv.Itoa(ln.Addr().(*net.TCPAddr).Port))); err == nil {
+		lns = append(lns, ln6)
+	}
+	return lns, nil
+}
+
+func listenLinkForwardAt(local int) ([]net.Listener, error) {
+	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(local)))
+	if err != nil {
+		return nil, err
 	}
 	lns := []net.Listener{ln}
 	if ln6, err := net.Listen("tcp", net.JoinHostPort("::1", strconv.Itoa(ln.Addr().(*net.TCPAddr).Port))); err == nil {
@@ -325,6 +360,10 @@ func (s *linkForwardSet) end(f *linkForward, c net.Conn) {
 func (s *linkForwardSet) armIdleLocked(f *linkForward) {
 	if f.idle != nil {
 		f.idle.Stop()
+		f.idle = nil
+	}
+	if f.pinned {
+		return
 	}
 	f.idle = time.AfterFunc(s.idle, func() {
 		s.mu.Lock()
@@ -371,15 +410,18 @@ func (s *linkForwardSet) paneClosed(id string) {
 			continue
 		}
 		delete(f.panes, id)
-		if len(f.panes) == 0 {
+		if len(f.panes) == 0 && !f.pinned {
 			s.closeLocked(f)
 		}
 	}
 }
 
 type linkForwardRow struct {
-	key   linkForwardKey
-	local int
+	key    linkForwardKey
+	local  int
+	v6     bool
+	pinned bool
+	panes  []string
 }
 
 func (s *linkForwardSet) rows() []linkForwardRow {
@@ -387,7 +429,8 @@ func (s *linkForwardSet) rows() []linkForwardRow {
 	defer s.mu.Unlock()
 	out := make([]linkForwardRow, 0, len(s.byKey))
 	for k, f := range s.byKey {
-		out = append(out, linkForwardRow{key: k, local: f.local})
+		panes := slices.Sorted(maps.Keys(f.panes))
+		out = append(out, linkForwardRow{key: k, local: f.local, v6: f.v6, pinned: f.pinned, panes: panes})
 	}
 	slices.SortFunc(out, func(a, b linkForwardRow) int {
 		if c := strings.Compare(a.key.host, b.key.host); c != 0 {

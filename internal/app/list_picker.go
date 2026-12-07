@@ -156,6 +156,8 @@ func (m *OS) openListPicker() *listPicker {
 		return layoutPicker()
 	case m.ShowHostPicker:
 		return hostPicker()
+	case m.ports.open:
+		return portsPicker()
 	}
 	return nil
 }
@@ -178,6 +180,8 @@ func listPickerOfKind(kind string) *listPicker {
 		return layoutPicker()
 	case "hostpicker":
 		return hostPicker()
+	case overlayKindPorts:
+		return portsPicker()
 	}
 	return nil
 }

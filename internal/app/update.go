@@ -1667,6 +1667,17 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case linkForwardDoneMsg:
 		return m, m.linkForwardDone(msg)
 
+	case portsListedMsg:
+		m.portsListed(msg)
+		return m, nil
+
+	case portAddedMsg:
+		m.portAdded(msg)
+		return m, nil
+
+	case portStoppedMsg:
+		return m, m.portStopped(msg)
+
 	case windowLinkListedMsg:
 		cmd := m.followWindowLink(msg.target, msg.rawURL, msg.sessions)
 		if m.IsDaemonSession {

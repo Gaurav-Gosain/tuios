@@ -30,6 +30,7 @@ var modalOverlays = [...]modalOverlay{
 	{id: "navigator", open: func(m *OS) bool { return m.navigator.open }, scrim: true},
 	{id: "layout", open: func(m *OS) bool { return m.ShowLayoutPicker }, scrim: true},
 	{id: "hostpicker", open: func(m *OS) bool { return m.ShowHostPicker }, scrim: true},
+	{id: overlayKindPorts, open: func(m *OS) bool { return m.ports.open }, scrim: true},
 	{id: "settings", open: func(m *OS) bool { return m.ShowSettings }, scrim: true},
 	{id: "keybinds", open: func(m *OS) bool { return m.ShowKeybindManager }, scrim: true},
 	{id: "themepicker", open: func(m *OS) bool { return m.ShowThemePicker }},

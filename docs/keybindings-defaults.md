@@ -588,6 +588,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 |---|---|---|
 | `ctrl+b t x` | `close_window` | Close window |
 | `ctrl+b t n` | `new_window` | New window |
+| `ctrl+b t P` | `ports_picker` | Show the port forwards |
 | `ctrl+b t esc` | `prefix_cancel` | Cancel the window prefix |
 | `ctrl+b t tab` | `prefix_next_window` | Next window |
 | `ctrl+b t shift+tab` | `prefix_prev_window` | Previous window |

@@ -633,6 +633,7 @@ var actionTable = [...]ActionSpec{
 	{Name: "edit_theme", Desc: "Edit the current theme"},
 	{Name: "toggle_focus_follows_mouse", Desc: "Toggle focus follows mouse"},
 	{Name: "add_machine", Desc: "Add a machine"},
+	{Name: "ports_picker", Desc: "Show the port forwards: open, stop or add one"},
 	{Name: "open_mailbox", Desc: "Open the agents' mailbox"},
 	{Name: "dispatch_pause", Desc: "Pause all task dispatch"},
 	{Name: "dispatch_resume", Desc: "Start task dispatch again"},
