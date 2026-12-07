@@ -308,6 +308,8 @@ func (m *OS) settingsCategories() []settingsCategory {
 			opt("appearance.link_hover"),
 			opt("appearance.link_label"),
 			opt("appearance.link_opener"),
+			opt("appearance.link_forward"),
+			opt("appearance.link_forward_ask"),
 			opt("appearance.session_colors"),
 			opt("appearance.session_border"),
 		}),

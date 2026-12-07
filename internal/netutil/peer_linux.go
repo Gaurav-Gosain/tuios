@@ -1,4 +1,4 @@
-package main
+package netutil
 
 import (
 	"encoding/binary"
@@ -9,7 +9,10 @@ import (
 	"strings"
 )
 
-func forwardPeerIsUs(c net.Conn) bool {
+// PeerIsUs reports whether the program at the other end of a loopback TCP
+// connection runs as this user. A forward closes a connection from another
+// user at once, so another account on this machine cannot reach the far port.
+func PeerIsUs(c net.Conn) bool {
 	peer, ok1 := c.RemoteAddr().(*net.TCPAddr)
 	us, ok2 := c.LocalAddr().(*net.TCPAddr)
 	if !ok1 || !ok2 {

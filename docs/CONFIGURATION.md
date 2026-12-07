@@ -374,9 +374,11 @@ link_click = "both"    # both, ctrl, shift, off
 link_hover = "safe"    # safe, always
 link_label = "on"      # on, off
 link_opener = ""       # for example "firefox --new-tab" or "open -a Safari %s"
+link_forward = true    # open a localhost link of a far pane through a forward
+link_forward_ask = false
 ```
 
-These options are in the [option reference](config-options.md): [`appearance.links`](config-options.md#appearance.links), [`appearance.link_click`](config-options.md#appearance.link_click), [`appearance.link_hover`](config-options.md#appearance.link_hover), [`appearance.link_label`](config-options.md#appearance.link_label), [`appearance.link_opener`](config-options.md#appearance.link_opener).
+These options are in the [option reference](config-options.md): [`appearance.links`](config-options.md#appearance.links), [`appearance.link_click`](config-options.md#appearance.link_click), [`appearance.link_hover`](config-options.md#appearance.link_hover), [`appearance.link_label`](config-options.md#appearance.link_label), [`appearance.link_opener`](config-options.md#appearance.link_opener), [`appearance.link_forward`](config-options.md#appearance.link_forward), [`appearance.link_forward_ask`](config-options.md#appearance.link_forward_ask).
 
 A hover over a link underlines it and shows a label under the pointer. The label shows the address and the click that opens it. Set `link_label = "off"` to hide the label. The underline and the click still work.
 
@@ -438,6 +440,34 @@ url = "https://jira.example.com/browse/$1"
 
 In all these cases, tuios also sends each link to your terminal as OSC 8. Use
 the link click of your terminal to open it on your machine.
+
+### Localhost links from a pane on another machine
+
+A dev server or an OAuth sign-in on another machine prints a link such as
+`http://localhost:5173`. That port is on the other machine, not on yours.
+When you open such a link from a pane that runs on a host (a window made with
+`--host`, or a session you attach with `tuios attach --host`), tuios starts
+a forward to that port on that host, as `tuios forward HOST:PORT` does, and
+opens the link through it. A message names the host and the ports:
+"Forwarded port 5173 on build to localhost:5173."
+
+- The forward uses the same port here when it is free. When it is not, it
+  uses a free port and changes the port in the link.
+- A second click on a link to the same port of the same host uses the forward
+  that is open.
+- The forward closes when the last pane that opened it closes, after 30
+  minutes with no connection, or when you close it. The command palette lists
+  each open forward as "Stop forwarding HOST:PORT".
+- Only links to `localhost`, a `.localhost` name, `127.0.0.1` or `[::1]`
+  start a forward. The forward listens only on the loopback of this machine,
+  and reaches only the loopback of the host. A link from a pane of this
+  machine opens as it is.
+- The policy of the host for this machine must allow `open`, as for
+  `tuios forward`.
+- `link_forward = false` turns this off. `link_forward_ask = true` shows a
+  message first, and the forward starts when you click it.
+- A plain `ssh` in a local pane is not a host that tuios knows, so its links
+  open as they are.
 
 ### Safety
 

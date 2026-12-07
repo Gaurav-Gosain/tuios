@@ -22305,6 +22305,22 @@ Run on 2026-12-07 on Linux (amd64), real backend.
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestCopyLastCommandOutput$' .
+## TestLinkFromAFarPaneOpensThroughAForward: a localhost link from a pane on a host
+
+A dev server on build prints http://localhost:PORT. The test's fake build
+shares the network of this machine, and the test's own server holds PORT
+here too, so a link that opens as it is reaches this machine, and a forward
+must take another port and change the link.
+
+Run on 2026-12-07 on macOS (arm64), real backend, over main at 0f310e53f.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| No forward | the test against a binary built from main | the far pane step: the far link opened as http://localhost:PORT/hello, the port of this machine | **caught** |
+| A forward for a local pane | the first step clicks the same link in a pane of this machine | none: the opener gets the link as it is and build logs no connection to PORT | passes |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestLinkFromAFarPaneOpensThroughAForward$' .
 ```
 | `[rex] list = false` (`TUIOS_E2E_REX_LIST_OFF=1`) | `TestRexDirectory` | `ASSERTION: the Rex block in tuios rex ls` | caught |
 | `[rex] list = false` | `TestRexSidebar` | `ASSERTION: the rail shows no Rex group` | caught |

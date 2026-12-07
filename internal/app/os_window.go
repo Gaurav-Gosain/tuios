@@ -765,6 +765,7 @@ func (m *OS) DeleteWindow(i int) *OS {
 	deletedWasPopup := deletedWindow.IsPopup
 	m.clearNvimNavigation(deletedWindow.ID)
 	m.dndWindowClosed(deletedWindow.ID)
+	m.linkForwardPaneClosed(deletedWindow.ID)
 	m.pipSourceClosed(deletedWindow)
 	m.LogInfo("Deleting window: %s (index: %d, ID: %s)", deletedWindow.Title(), i, shortID(deletedWindow.ID))
 

@@ -1664,6 +1664,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		}
 		return m, listen
 
+	case linkForwardDoneMsg:
+		return m, m.linkForwardDone(msg)
+
 	case windowLinkListedMsg:
 		cmd := m.followWindowLink(msg.target, msg.rawURL, msg.sessions)
 		if m.IsDaemonSession {

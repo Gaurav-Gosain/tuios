@@ -1040,6 +1040,8 @@ type OS struct {
 	stopInbox         func()
 	transfers         transfersState
 	farOpen           farOpenState
+	linkFwd           *linkForwardSet
+	linkFwdAsks       linkForwardAsks
 	agentsSwitchedOff bool
 
 	// FederationHosts is what the daemon last said about the machines in the
@@ -1582,6 +1584,9 @@ type NotifTarget struct {
 	// open it: activating the message takes it. See
 	// sidebar_file_open_far.go.
 	FarOpen uint64
+	// LinkForward names an ask to forward a port of another machine for a
+	// link: activating the message starts the forward. See link_forward.go.
+	LinkForward uint64
 	// ClipboardVersion counts the changes to that ask's text. It is part of
 	// the target, so a message drawn with one text is not the same message as
 	// one holding another. See clickVisibleNotification.

@@ -51,6 +51,7 @@ func (m *OS) rebuildPaletteItems() {
 	items = append(items, static...)
 	items = append(items, m.commandPaletteItems()...)
 	items = append(items, m.pluginPaletteItems()...)
+	items = append(items, m.linkForwardPaletteItems()...)
 	items = append(items, m.PaletteSessionItems...)
 	items = append(items, m.PaletteKeybindItems...)
 	items = append(items, m.PaletteSettingItems...)

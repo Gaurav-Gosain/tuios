@@ -519,7 +519,7 @@ func (m *OS) openHint(window *terminal.Window, match hintMatch) tea.Cmd {
 		target := match.openURL()
 		if !strings.HasPrefix(strings.ToLower(target), "file:") {
 			m.CancelPendingCopy()
-			return m.OpenLink(target)
+			return m.openLinkFrom(window, target)
 		}
 		if host, p, line, ok := m.farFileLink(m.placePaneFileURL(window, match.text)); ok {
 			m.CancelPendingCopy()

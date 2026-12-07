@@ -1,4 +1,4 @@
-package main
+package netutil
 
 import (
 	"net"
@@ -86,7 +86,7 @@ func TestForwardPeerIsUsWithASharedLocalPort(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !forwardPeerIsUs(c) {
+		if !PeerIsUs(c) {
 			t.Errorf("listener %d: the peer on the shared port %d is not seen as this user", i, local.Port)
 		}
 		_ = c.Close()

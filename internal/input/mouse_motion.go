@@ -122,7 +122,7 @@ func handleMouseMotion(msg tea.MouseMotionMsg, o *app.OS) (*app.OS, tea.Cmd) {
 			o.CtrlDragPending = false
 			if url := o.CtrlClickLink; url != "" {
 				o.CtrlClickLink = ""
-				return o, o.OpenLink(url)
+				return o, o.OpenPaneLink(o.CtrlDragIndex, url)
 			}
 			if o.CtrlDragIndex >= 0 && o.CtrlDragIndex < len(o.Windows) {
 				o.ToggleMultifocus(o.CtrlDragIndex)

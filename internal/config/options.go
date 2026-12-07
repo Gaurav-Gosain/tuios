@@ -241,6 +241,15 @@ var optionSpecs = []Option{
 		Description: "The command that opens a web link. tuios puts the URL where %s is, or at the end. If this is empty, tuios uses $BROWSER, then the system opener.",
 	},
 	{
+		Path: "appearance.link_forward", Type: OptionBool, Section: "appearance",
+		Description: "Open a localhost link from a pane on another machine through a forward to that machine. tuios forwards only loopback addresses and listens only on the loopback of this machine. Off opens the link on this machine",
+		Default:     "true",
+	},
+	{
+		Path: "appearance.link_forward_ask", Type: OptionBool, Section: "appearance",
+		Description: "Ask before tuios starts a forward for a localhost link. The message names the machine and the port. Click it to start the forward",
+	},
+	{
 		Path: "appearance.hide_window_buttons", Type: OptionBool, Section: "appearance",
 		Description: "Hide the minimize, maximize and close buttons",
 		Flag:        "hide-window-buttons",

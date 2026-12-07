@@ -12,6 +12,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/fileops"
 	"github.com/Gaurav-Gosain/tuios/internal/hints"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
 func linkFilePath(rawURL string) (string, bool) {
@@ -27,6 +28,28 @@ func linkFilePath(rawURL string) (string, bool) {
 // what it did instead, because a click that appears to do nothing is worse than
 // one that says it copied an address.
 func (m *OS) OpenLink(rawURL string) tea.Cmd {
+	return m.openLinkFrom(nil, rawURL)
+}
+
+// OpenPaneLink opens a link that the pane at index i printed. Every link
+// opens as OpenLink opens it, except one case.
+//
+// A link to localhost, a .localhost name, 127.0.0.1 or ::1 from a pane that
+// runs on a host opens through a forward to that port on that host, the one
+// tuios forward makes, run by this client (link_forward.go). The near end
+// listens only on the loopback of this machine, on the same port when it is
+// free. The far end is always the loopback of the host. A pane of this
+// machine never starts one. The forward closes when its last pane closes,
+// after 30 minutes with no connection, or from its palette row.
+func (m *OS) OpenPaneLink(i int, rawURL string) tea.Cmd {
+	var w *terminal.Window
+	if i >= 0 && i < len(m.Windows) {
+		w = m.Windows[i]
+	}
+	return m.openLinkFrom(w, rawURL)
+}
+
+func (m *OS) openLinkFrom(src *terminal.Window, rawURL string) tea.Cmd {
 	if rawURL == "" {
 		return nil
 	}
@@ -74,6 +97,13 @@ func (m *OS) OpenLink(rawURL string) tea.Cmd {
 			"info", m.Settings.NotificationDuration)
 		return tea.SetClipboard(rawURL)
 	}
+	if t, ok := m.linkForwardFor(src, rawURL); ok {
+		return m.openLinkForward(t)
+	}
+	return m.openWebLink(rawURL, "Opening "+linkHostLabel(rawURL)+".")
+}
+
+func (m *OS) openWebLink(rawURL, note string) tea.Cmd {
 	argv, err := linkOpenerArgv(m.Settings.LinkOpener, rawURL)
 	if errors.Is(err, errNoDesktop) {
 		m.ShowNotification("Copied the link. This machine has no desktop to open it. Use the link click of your terminal.",
@@ -93,7 +123,7 @@ func (m *OS) OpenLink(rawURL string) tea.Cmd {
 			"error", m.Settings.NotificationDuration)
 		return tea.SetClipboard(rawURL)
 	}
-	m.ShowNotification("Opening "+linkHostLabel(rawURL)+".", "success", m.Settings.NotificationDuration)
+	m.ShowNotification(note, "success", m.Settings.NotificationDuration)
 	return watch
 }
 

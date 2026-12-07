@@ -109,6 +109,8 @@ var settingLabels = map[string]string{
 	"appearance.links":                    "Links",
 	"appearance.link_click":               "Link click",
 	"appearance.link_opener":              "Link opener",
+	"appearance.link_forward":             "Forward far localhost links",
+	"appearance.link_forward_ask":         "Ask before a link forward",
 	"appearance.right_click_opens_menu":   "Right-click menu",
 	"appearance.new_window_inherit_cwd":   "Inherit directory",
 	"appearance.new_window_follow_ssh":    "Follow ssh",

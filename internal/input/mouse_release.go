@@ -119,7 +119,7 @@ func handleMouseRelease(msg tea.MouseReleaseMsg, o *app.OS) (*app.OS, tea.Cmd) {
 			if o.CtrlDragIndex >= 0 && o.CtrlDragIndex < len(o.Windows) {
 				o.FocusWindowFromClick(o.CtrlDragIndex, o.DragStartX, o.DragStartY)
 			}
-			return o, o.OpenLink(url)
+			return o, o.OpenPaneLink(o.CtrlDragIndex, url)
 		}
 		return o, nil
 	}

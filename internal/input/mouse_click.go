@@ -272,7 +272,7 @@ func handleMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 			if clickedWindowIndex != -1 {
 				o.FocusWindowFromClick(clickedWindowIndex, X, Y)
 			}
-			return o, o.OpenLink(link.URL)
+			return o, o.OpenPaneLink(clickedWindowIndex, link.URL)
 		}
 	}
 

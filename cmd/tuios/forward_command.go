@@ -17,6 +17,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/netutil"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
@@ -171,7 +172,7 @@ func acceptForward(ctx context.Context, ln net.Listener, host string, port int, 
 			continue
 		}
 		delay = 0
-		if !forwardPeerIsUs(c) {
+		if !netutil.PeerIsUs(c) {
 			_ = c.Close()
 			continue
 		}

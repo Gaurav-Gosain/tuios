@@ -1014,6 +1014,7 @@ func (m *OS) createWindowFromSync(ws *session.WindowState) *terminal.Window {
 func (m *OS) closeWindowFromSync(w *terminal.Window) {
 	m.clearNvimNavigation(w.ID)
 	m.dndWindowClosed(w.ID)
+	m.linkForwardPaneClosed(w.ID)
 	m.pipSourceClosed(w)
 	if m.DaemonClient != nil && w.PTYID != "" {
 		m.unsubscribeFromPTY(w)

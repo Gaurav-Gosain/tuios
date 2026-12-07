@@ -570,6 +570,12 @@ func (a AppearanceConfig) KeepsScrollbackOnClear() bool {
 	return a.ScrollbackKeepOnClear == nil || *a.ScrollbackKeepOnClear
 }
 
+// LinkForwardOn reports whether a localhost link of a pane on another machine
+// opens through a forward to that machine. Unset is on.
+func (a AppearanceConfig) LinkForwardOn() bool {
+	return a.LinkForward == nil || *a.LinkForward
+}
+
 // AppearanceConfig holds appearance-related settings
 type AppearanceConfig struct {
 	BorderStyle              string                  `toml:"border_style"`                 // Border style: rounded, normal, thick, double, hidden, block, ascii, outer-half-block, inner-half-block, glyphs
@@ -582,6 +588,8 @@ type AppearanceConfig struct {
 	LinkHover                string                  `toml:"link_hover"`                   // The hover highlight: safe (skips a pane whose guest tracks the mouse) or always (default: safe)
 	LinkLabel                string                  `toml:"link_label"`                   // The label under a hovered link: on or off (default: on)
 	LinkOpener               string                  `toml:"link_opener"`                  // Command that opens a web link; empty uses $BROWSER, then the system opener
+	LinkForward              *bool                   `toml:"link_forward"`                 // Open a localhost link of a pane on another machine through a forward to that machine (default: true)
+	LinkForwardAsk           bool                    `toml:"link_forward_ask"`             // Ask before such a forward starts (default: false)
 	HideWindowButtons        bool                    `toml:"hide_window_buttons"`          // Hide window control buttons (minimize, maximize, close)
 	WindowButtonStyle        string                  `toml:"window_button_style"`          // Window control style: pill, dots (default: dots)
 	WindowButtonPosition     string                  `toml:"window_button_position"`       // Which end of the title bar the window controls sit on: right, left (default: left)
