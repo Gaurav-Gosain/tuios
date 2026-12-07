@@ -1,0 +1,39 @@
+=== truecolor 12x2
+|mai    rea ┃|
+|n      dy  │|
+--- styles
+|aaabbbbcccbd|
+|abbbbbbccbbe|
+a: fg=fg bg=panel
+b: bg=panel
+c: fg=success bg=panel
+d: fg=dim bg=panel
+e: fg=mute bg=panel
+=== 256 12x2
+|mai    rea ┃|
+|n      dy  │|
+--- styles
+|aaabbbbcccbd|
+|abbbbbbccbbe|
+a: fg=fg bg=panel
+b: bg=panel
+c: fg=success bg=panel
+d: fg=dim bg=panel
+e: fg=mute bg=panel
+=== 16 12x2
+|mai    rea ┃|
+|n      dy  │|
+--- styles
+|aaa    bbb c|
+|a      bb  d|
+a: fg=fg
+b: fg=success
+c: fg=dim
+d: fg=mute
+=== ascii 12x2
+|mai    rea #|
+|n      dy  ||
+--- styles
+|            |
+|            |
+

@@ -1,0 +1,38 @@
+=== truecolor 40x2
+|main  3 files changed              ready|
+| one   two  keep                        |
+--- styles
+|aaaabbabaaaaabaaaaaaabbbbbbbbbbbbbbccccc|
+|deeedbdeeedbaaaabbbbbbbbbbbbbbbbbbbbbbbb|
+a: fg=fg bg=panel
+b: bg=panel
+c: fg=success bg=panel
+d: bg=surface bold
+e: fg=info bg=surface bold
+=== 256 40x2
+|main  3 files changed              ready|
+| one   two  keep                        |
+--- styles
+|aaaabbabaaaaabaaaaaaabbbbbbbbbbbbbbccccc|
+|deeedbdeeedbaaaabbbbbbbbbbbbbbbbbbbbbbbb|
+a: fg=fg bg=panel
+b: bg=panel
+c: fg=success bg=panel
+d: bg=surface bold
+e: fg=info bg=surface bold
+=== 16 40x2
+|main  3 files changed              ready|
+|one two keep                            |
+--- styles
+|aaaa  a aaaaa aaaaaaa              bbbbb|
+|ccc ccc aaaa                            |
+a: fg=fg
+b: fg=success
+c: fg=info bold
+=== ascii 40x2
+|main  3 files changed              ready|
+|[one] [two] keep                        |
+--- styles
+|                                        |
+|aaaaa aaaaa                             |
+a: bold

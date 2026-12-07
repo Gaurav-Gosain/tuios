@@ -1,0 +1,18 @@
+<!-- 60x2, 40x2, 24x2, 12x2 -->
+<tml version="1">
+  <col>
+    <row gap="2">
+      <text id="branch">main</text>
+      <text id="files" collapse="3">3 files changed</text>
+      <text id="age" collapse="1">updated 2m ago</text>
+      <text id="build" collapse="2">build 412</text>
+      <spacer/>
+      <text id="state" role="success">ready</text>
+    </row>
+    <row gap="1">
+      <badge role="info" collapse="1">one</badge>
+      <badge role="info" collapse="1">two</badge>
+      <text>keep</text>
+    </row>
+  </col>
+</tml>

@@ -84,6 +84,7 @@ func (s *Surface) buildOne(n *tml.Node, ptr string, sc *scope, parent *box) *box
 		b.gap = 1
 	}
 	b.grow = s.count(n, "grow", vars, 0, 0, 100)
+	b.collapse = s.count(n, "collapse", vars, 0, 0, 100)
 	b.align = n.AttrString("align")
 	b.justify = n.AttrString("justify")
 

@@ -485,7 +485,7 @@ func (s *Surface) paint(b *box, c *canvas, force bool) {
 
 func (s *Surface) paintBox(b *box, c *canvas) {
 	b.prev, b.dirty = b.rect, false
-	if b.hidden {
+	if b.hidden || b.collapsed {
 		markPainted(b)
 		return
 	}

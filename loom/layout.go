@@ -231,16 +231,17 @@ func (s *Surface) measureCol(kids []*box, inner, gap int) (int, int) {
 }
 
 func (s *Surface) measureRow(b *box, inner int) (int, int) {
-	if lines := s.rowLines(b, inner); lines != nil {
+	kids := s.keptKids(b.kids, b.gap, inner)
+	if lines := s.rowLines(kids, b.gap, inner); lines != nil {
 		ch := 0
 		for _, line := range lines {
 			ch += s.lineHeight(line, s.rowWidths(line, b.gap, inner))
 		}
 		return inner, ch
 	}
-	widths := s.rowWidths(b.kids, b.gap, inner)
+	widths := s.rowWidths(kids, b.gap, inner)
 	cw, ch, fill := 0, 0, false
-	for i, k := range b.kids {
+	for i, k := range kids {
 		cw += widths[i]
 		if i > 0 {
 			cw += b.gap
@@ -266,8 +267,8 @@ func (s *Surface) lineHeight(kids []*box, widths []int) int {
 	return h
 }
 
-func (s *Surface) rowLines(b *box, inner int) [][]*box {
-	if len(b.kids) < 2 || !slices.ContainsFunc(b.kids, func(k *box) bool { return k.kind == "button" || k.kind == "stat" }) {
+func (s *Surface) rowLines(kids []*box, gap, inner int) [][]*box {
+	if len(kids) < 2 || !slices.ContainsFunc(kids, func(k *box) bool { return k.kind == "button" || k.kind == "stat" }) {
 		return nil
 	}
 	natural := func(k *box) int {
@@ -281,10 +282,10 @@ func (s *Surface) rowLines(b *box, inner int) [][]*box {
 		return w
 	}
 	total := 0
-	for i, k := range b.kids {
+	for i, k := range kids {
 		total += natural(k)
 		if i > 0 {
-			total += b.gap
+			total += gap
 		}
 	}
 	if total <= inner {
@@ -293,25 +294,25 @@ func (s *Surface) rowLines(b *box, inner int) [][]*box {
 	var lines [][]*box
 	var cur, pending []*box
 	curW := 0
-	for _, k := range b.kids {
+	for _, k := range kids {
 		if k.kind == "spacer" {
 			pending = append(pending, k)
 			continue
 		}
 		w := natural(k)
-		if len(cur) > 0 && curW+b.gap*(len(pending)+1)+w > inner {
+		if len(cur) > 0 && curW+gap*(len(pending)+1)+w > inner {
 			lines = append(lines, cur)
 			cur, curW = nil, 0
 		}
 		for _, p := range pending {
 			if len(cur) > 0 {
-				curW += b.gap
+				curW += gap
 			}
 			cur = append(cur, p)
 		}
 		pending = nil
 		if len(cur) > 0 {
-			curW += b.gap
+			curW += gap
 		}
 		cur = append(cur, k)
 		curW += w
@@ -322,6 +323,55 @@ func (s *Surface) rowLines(b *box, inner int) [][]*box {
 		return nil
 	}
 	return lines
+}
+
+func (s *Surface) keptKids(kids []*box, gap, inner int) []*box {
+	if !slices.ContainsFunc(kids, func(k *box) bool { return k.collapse > 0 }) {
+		return kids
+	}
+	natural := func(k *box) int {
+		if fixed := k.width.resolve(inner); fixed >= 0 {
+			return fixed
+		}
+		if k.kind == "spacer" || k.width.kind == sizeFill {
+			return max(k.minW.resolve(inner), 0)
+		}
+		w, _ := s.measure(k, inner)
+		return w
+	}
+	total := gap * max(len(kids)-1, 0)
+	for _, k := range kids {
+		total += natural(k)
+	}
+	if total <= inner {
+		return kids
+	}
+	drop := make([]bool, len(kids))
+	left := len(kids)
+	for total > inner {
+		pick := -1
+		for i, k := range kids {
+			if !drop[i] && k.collapse > 0 && (pick < 0 || k.collapse <= kids[pick].collapse) {
+				pick = i
+			}
+		}
+		if pick < 0 {
+			break
+		}
+		drop[pick] = true
+		left--
+		total -= natural(kids[pick])
+		if left > 0 {
+			total -= gap
+		}
+	}
+	out := make([]*box, 0, left)
+	for i, k := range kids {
+		if !drop[i] {
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 func (s *Surface) rowWidths(kids []*box, gap, inner int) []int {
@@ -386,7 +436,7 @@ func (s *Surface) gridCols(b *box) int {
 
 func (s *Surface) layoutRoot() {
 	s.gen++
-	s.root.rect = rect(0, 0, s.w, s.h)
+	s.root.rect, s.root.pgen = rect(0, 0, s.w, s.h), s.gen
 	s.root.ground = s.ground()
 	s.placeRoot(0, s.w, s.h)
 	s.layoutPage()
@@ -411,7 +461,7 @@ func (s *Surface) place(b *box, r Rect) {
 	if b.ground == "" && b.parent != nil {
 		b.ground = b.parent.ground
 	}
-	if b.hidden {
+	if b.hidden || b.collapsed {
 		return
 	}
 	if focusable(s, b) {
@@ -443,9 +493,20 @@ type placer interface {
 }
 
 func (s *Surface) placeRow(b *box, in Rect) {
-	lines := s.rowLines(b, in.Dx())
+	kids := s.keptKids(b.kids, b.gap, in.Dx())
+	j := 0
+	for _, k := range b.kids {
+		if j < len(kids) && kids[j] == k {
+			k.collapsed = false
+			j++
+			continue
+		}
+		k.collapsed = true
+		s.place(k, rect(in.Min.X, in.Min.Y, 0, 0))
+	}
+	lines := s.rowLines(kids, b.gap, in.Dx())
 	if lines == nil {
-		s.placeLine(b, b.kids, s.rowWidths(b.kids, b.gap, in.Dx()), in)
+		s.placeLine(b, kids, s.rowWidths(kids, b.gap, in.Dx()), in)
 		return
 	}
 	y := in.Min.Y

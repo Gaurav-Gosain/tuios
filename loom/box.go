@@ -71,13 +71,15 @@ type box struct {
 	kids   []*box
 	w      widget
 
-	hidden bool
-	mo     *motion
+	hidden    bool
+	collapsed bool
+	mo        *motion
 
 	width, height          size
 	minW, maxW, minH, maxH size
 	pad                    [4]int
 	gap, grow              int
+	collapse               int
 	align, justify         string
 
 	rect   Rect

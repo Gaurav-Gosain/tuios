@@ -1,0 +1,38 @@
+=== truecolor 60x2
+|main  3 files changed  updated 2m ago  build 412       ready|
+| one   two  keep                                            |
+--- styles
+|aaaabbabaaaaabaaaaaaabbaaaaaaabaabaaabbaaaaabaaabbbbbbbccccc|
+|deeedbdeeedbaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+a: fg=fg bg=panel
+b: bg=panel
+c: fg=success bg=panel
+d: bg=surface bold
+e: fg=info bg=surface bold
+=== 256 60x2
+|main  3 files changed  updated 2m ago  build 412       ready|
+| one   two  keep                                            |
+--- styles
+|aaaabbabaaaaabaaaaaaabbaaaaaaabaabaaabbaaaaabaaabbbbbbbccccc|
+|deeedbdeeedbaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+a: fg=fg bg=panel
+b: bg=panel
+c: fg=success bg=panel
+d: bg=surface bold
+e: fg=info bg=surface bold
+=== 16 60x2
+|main  3 files changed  updated 2m ago  build 412       ready|
+|one two keep                                                |
+--- styles
+|aaaa  a aaaaa aaaaaaa  aaaaaaa aa aaa  aaaaa aaa       bbbbb|
+|ccc ccc aaaa                                                |
+a: fg=fg
+b: fg=success
+c: fg=info bold
+=== ascii 60x2
+|main  3 files changed  updated 2m ago  build 412       ready|
+|[one] [two] keep                                            |
+--- styles
+|                                                            |
+|aaaaa aaaaa                                                 |
+a: bold
