@@ -1,0 +1,15 @@
+{
+  "kind": "message",
+  "name": "reach-hello",
+  "message": "Hello",
+  "input": "reach-hello.bin",
+  "input_hex": "080110032a0d7475696f732076302e31342e3032203d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+  "canonical_hex": "080110032a0d7475696f732076302e31342e3032203d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+  "value": {
+    "build": "tuios v0.14.0",
+    "caps": "3",
+    "relay_key": "PUAXw+hDiVqStwqnTRt+vJyYLM8uxJaMwM1V8Sr0Zgw=",
+    "version": "1"
+  },
+  "note": "a Hello with caps bit 1 and the client relay key"
+}

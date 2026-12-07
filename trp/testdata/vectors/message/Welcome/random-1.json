@@ -3,9 +3,13 @@
   "name": "random-1",
   "message": "Welcome",
   "input": "random-1.bin",
-  "input_hex": "0a051b5b6d00ff12041b5b6d002001",
-  "canonical_hex": "0a051b5b6d00ff12041b5b6d002001",
+  "input_hex": "0a051b5b6d00ff12041b5b6d0020013a01613a0100",
+  "canonical_hex": "0a051b5b6d00ff12041b5b6d0020013a01613a0100",
   "value": {
+    "relays": [
+      "a",
+      "\u0000"
+    ],
     "resume_token": "G1ttAA==",
     "resumed": true,
     "session_id": "G1ttAP8="

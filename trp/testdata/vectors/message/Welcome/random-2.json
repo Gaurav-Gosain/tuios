@@ -3,11 +3,16 @@
   "name": "random-2",
   "message": "Welcome",
   "input": "random-2.bin",
-  "input_hex": "12031b5b6d18ffffffffffffffffff01",
-  "canonical_hex": "12031b5b6d18ffffffffffffffffff01",
+  "input_hex": "0a021b5b12041b5b6d002a0836646364616664373a0e68c3a96c6c6f2c20e4b896e7958c42041b5b6d00",
+  "canonical_hex": "0a021b5b12041b5b6d002a0836646364616664373a0e68c3a96c6c6f2c20e4b896e7958c42041b5b6d00",
   "value": {
-    "caps": "18446744073709551615",
-    "resume_token": "G1tt"
+    "principal": "6dcdafd7",
+    "relay_ticket": "G1ttAA==",
+    "relays": [
+      "héllo, 世界"
+    ],
+    "resume_token": "G1ttAA==",
+    "session_id": "G1s="
   },
   "note": "random field values, fields in number order"
 }

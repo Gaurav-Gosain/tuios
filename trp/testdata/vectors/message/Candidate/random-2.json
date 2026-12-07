@@ -1,0 +1,12 @@
+{
+  "kind": "message",
+  "name": "random-2",
+  "message": "Candidate",
+  "input": "random-2.bin",
+  "input_hex": "0a031b5b6d",
+  "canonical_hex": "0a031b5b6d",
+  "value": {
+    "ip": "G1tt"
+  },
+  "note": "random field values, fields in number order"
+}

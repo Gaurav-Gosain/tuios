@@ -1,0 +1,9 @@
+{
+  "kind": "message",
+  "name": "empty",
+  "message": "Paths",
+  "input": "empty.bin",
+  "input_hex": "",
+  "value": {},
+  "note": "every field at its zero value encodes to no bytes"
+}

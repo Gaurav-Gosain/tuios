@@ -1,0 +1,15 @@
+{
+  "kind": "message",
+  "name": "random-3",
+  "message": "Paths",
+  "input": "random-3.bin",
+  "input_hex": "12001200",
+  "canonical_hex": "12001200",
+  "value": {
+    "candidates": [
+      {},
+      {}
+    ]
+  },
+  "note": "random field values, fields in number order"
+}

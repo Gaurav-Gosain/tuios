@@ -1,0 +1,24 @@
+{
+  "kind": "message",
+  "name": "two-candidates",
+  "message": "Paths",
+  "input": "two-candidates.bin",
+  "input_hex": "080112180a1000000000000000000000ffffc000020a10a9c502180112180a1020010db800000000000000000000000110a9c5021802",
+  "canonical_hex": "080112180a1000000000000000000000ffffc000020a10a9c502180112180a1020010db800000000000000000000000110a9c5021802",
+  "value": {
+    "candidates": [
+      {
+        "ip": "AAAAAAAAAAAAAP//wAACCg==",
+        "kind": "CANDIDATE_KIND_LOCAL",
+        "port": 41641
+      },
+      {
+        "ip": "IAENuAAAAAAAAAAAAAAAAQ==",
+        "kind": "CANDIDATE_KIND_REFLEXIVE",
+        "port": 41641
+      }
+    ],
+    "generation": "1"
+  },
+  "note": "an IPv4-mapped local candidate and an IPv6 reflexive candidate"
+}

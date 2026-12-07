@@ -17,6 +17,7 @@ const (
 	TypeError      Type = 0x02 // Error: the sender ends the stream or the connection
 	TypePing       Type = 0x03 // Ping: heartbeat with load figures
 	TypePong       Type = 0x04 // Pong: answer to a Ping
+	TypePaths      Type = 0x05 // Paths: direct candidates of the sender
 
 	// Session setup.
 	TypeHello      Type = 0x08 // Hello: first frame from the client
@@ -56,7 +57,7 @@ const (
 )
 
 var typeNames = map[Type]string{
-	TypeStreamOpen: "StreamOpen", TypeError: "Error", TypePing: "Ping", TypePong: "Pong",
+	TypeStreamOpen: "StreamOpen", TypeError: "Error", TypePing: "Ping", TypePong: "Pong", TypePaths: "Paths",
 	TypeHello: "Hello", TypeWelcome: "Welcome", TypeAuth: "Auth", TypeAuthResult: "AuthResult",
 	TypeVerb: "Verb", TypeVerbResult: "VerbResult", TypeEvent: "Event", TypeAttach: "Attach",
 	TypePaneOutputHeader: "PaneOutputHeader", TypePaneOutput: "PaneOutput", TypePaneState: "PaneState",

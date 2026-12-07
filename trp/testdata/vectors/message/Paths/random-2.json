@@ -1,0 +1,12 @@
+{
+  "kind": "message",
+  "name": "random-2",
+  "message": "Paths",
+  "input": "random-2.bin",
+  "input_hex": "087f",
+  "canonical_hex": "087f",
+  "value": {
+    "generation": "127"
+  },
+  "note": "random field values, fields in number order"
+}
