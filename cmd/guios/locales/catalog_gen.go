@@ -4358,11 +4358,11 @@ func (msgs Messages) ThemeEditTitle() string {
 	return Catalog.Format(msgs.locale, "themeEditTitle", nil)
 }
 
-// ThemeEditNone says "The windows use the colours of the terminal, so there is no theme to edit. Choose a theme first."
+// ThemeEditNone says "The windows use the colors of the terminal, so there is no theme to edit. Choose a theme first."
 // in the language the app shows.
 func ThemeEditNone() string { return In(i18n.Locale()).ThemeEditNone() }
 
-// ThemeEditNone says "The windows use the colours of the terminal, so there is no theme to edit. Choose a theme first."
+// ThemeEditNone says "The windows use the colors of the terminal, so there is no theme to edit. Choose a theme first."
 // in the language of msgs.
 func (msgs Messages) ThemeEditNone() string {
 	return Catalog.Format(msgs.locale, "themeEditNone", nil)
@@ -4448,11 +4448,11 @@ func (msgs Messages) ThemeEditCursor() string {
 	return Catalog.Format(msgs.locale, "themeEditCursor", nil)
 }
 
-// ThemeEditColours says "Colours"
+// ThemeEditColours says "Colors"
 // in the language the app shows.
 func ThemeEditColours() string { return In(i18n.Locale()).ThemeEditColours() }
 
-// ThemeEditColours says "Colours"
+// ThemeEditColours says "Colors"
 // in the language of msgs.
 func (msgs Messages) ThemeEditColours() string {
 	return Catalog.Format(msgs.locale, "themeEditColours", nil)
@@ -4528,11 +4528,11 @@ func (msgs Messages) ThemeEditSaved(name string) string {
 	return Catalog.Format(msgs.locale, "themeEditSaved", map[string]any{"name": name})
 }
 
-// ThemeEditBadHex says "{value} is not a colour. Type it as #rrggbb."
+// ThemeEditBadHex says "{value} is not a color. Type it as #rrggbb."
 // in the language the app shows.
 func ThemeEditBadHex(value string) string { return In(i18n.Locale()).ThemeEditBadHex(value) }
 
-// ThemeEditBadHex says "{value} is not a colour. Type it as #rrggbb."
+// ThemeEditBadHex says "{value} is not a color. Type it as #rrggbb."
 // in the language of msgs.
 func (msgs Messages) ThemeEditBadHex(value string) string {
 	return Catalog.Format(msgs.locale, "themeEditBadHex", map[string]any{"value": value})
