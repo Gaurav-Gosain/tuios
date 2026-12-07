@@ -44,7 +44,7 @@ func (a *App) inbox(c *ui.Context, s *Style, compact bool) {
 			if compact {
 				label := "Needs you"
 				if d := b.Decision; d != nil {
-					a.decisionCard(c, s, *d, b.Count())
+					a.decisionCard(c, s, *d, b.Approvals)
 					label = "Also waiting"
 				}
 				a.rows(c, s, label, b.Waiting)
