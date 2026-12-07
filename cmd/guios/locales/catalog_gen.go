@@ -4136,14 +4136,186 @@ func (msgs Messages) SetKeyboardSearch() string {
 	return Catalog.Format(msgs.locale, "setKeyboardSearch", nil)
 }
 
-// SetRestoreDefaults says "Restore defaults"
+// KbTabAll says "All keys"
 // in the language the app shows.
-func SetRestoreDefaults() string { return In(i18n.Locale()).SetRestoreDefaults() }
+func KbTabAll() string { return In(i18n.Locale()).KbTabAll() }
 
-// SetRestoreDefaults says "Restore defaults"
+// KbTabAll says "All keys"
 // in the language of msgs.
-func (msgs Messages) SetRestoreDefaults() string {
-	return Catalog.Format(msgs.locale, "setRestoreDefaults", nil)
+func (msgs Messages) KbTabAll() string {
+	return Catalog.Format(msgs.locale, "kbTabAll", nil)
+}
+
+// KbTabConflicts says "Conflicts {count}"
+// in the language the app shows.
+func KbTabConflicts(count string) string { return In(i18n.Locale()).KbTabConflicts(count) }
+
+// KbTabConflicts says "Conflicts {count}"
+// in the language of msgs.
+func (msgs Messages) KbTabConflicts(count string) string {
+	return Catalog.Format(msgs.locale, "kbTabConflicts", map[string]any{"count": count})
+}
+
+// KbNoConfig says "guios cannot read config.toml, so you cannot change the keys here."
+// in the language the app shows.
+func KbNoConfig() string { return In(i18n.Locale()).KbNoConfig() }
+
+// KbNoConfig says "guios cannot read config.toml, so you cannot change the keys here."
+// in the language of msgs.
+func (msgs Messages) KbNoConfig() string {
+	return Catalog.Format(msgs.locale, "kbNoConfig", nil)
+}
+
+// KbScope says "Keys for"
+// in the language the app shows.
+func KbScope() string { return In(i18n.Locale()).KbScope() }
+
+// KbScope says "Keys for"
+// in the language of msgs.
+func (msgs Messages) KbScope() string {
+	return Catalog.Format(msgs.locale, "kbScope", nil)
+}
+
+// KbScopeDetail says "Each place has its own keys. One key can do a different thing in each place."
+// in the language the app shows.
+func KbScopeDetail() string { return In(i18n.Locale()).KbScopeDetail() }
+
+// KbScopeDetail says "Each place has its own keys. One key can do a different thing in each place."
+// in the language of msgs.
+func (msgs Messages) KbScopeDetail() string {
+	return Catalog.Format(msgs.locale, "kbScopeDetail", nil)
+}
+
+// KbLeader says "Leader key"
+// in the language the app shows.
+func KbLeader() string { return In(i18n.Locale()).KbLeader() }
+
+// KbLeader says "Leader key"
+// in the language of msgs.
+func (msgs Messages) KbLeader() string {
+	return Catalog.Format(msgs.locale, "kbLeader", nil)
+}
+
+// KbFromConfig says "Set in config.toml"
+// in the language the app shows.
+func KbFromConfig() string { return In(i18n.Locale()).KbFromConfig() }
+
+// KbFromConfig says "Set in config.toml"
+// in the language of msgs.
+func (msgs Messages) KbFromConfig() string {
+	return Catalog.Format(msgs.locale, "kbFromConfig", nil)
+}
+
+// KbAddKey says "Add a key to {action}"
+// in the language the app shows.
+func KbAddKey(action string) string { return In(i18n.Locale()).KbAddKey(action) }
+
+// KbAddKey says "Add a key to {action}"
+// in the language of msgs.
+func (msgs Messages) KbAddKey(action string) string {
+	return Catalog.Format(msgs.locale, "kbAddKey", map[string]any{"action": action})
+}
+
+// KbKeyFor says "Key {key} of {action}"
+// in the language the app shows.
+func KbKeyFor(key string, action string) string { return In(i18n.Locale()).KbKeyFor(key, action) }
+
+// KbKeyFor says "Key {key} of {action}"
+// in the language of msgs.
+func (msgs Messages) KbKeyFor(key string, action string) string {
+	return Catalog.Format(msgs.locale, "kbKeyFor", map[string]any{"key": key, "action": action})
+}
+
+// KbShadowed says "This key runs {action}."
+// in the language the app shows.
+func KbShadowed(action string) string { return In(i18n.Locale()).KbShadowed(action) }
+
+// KbShadowed says "This key runs {action}."
+// in the language of msgs.
+func (msgs Messages) KbShadowed(action string) string {
+	return Catalog.Format(msgs.locale, "kbShadowed", map[string]any{"action": action})
+}
+
+// KbAlreadyBound says "{key} is already a key of this action."
+// in the language the app shows.
+func KbAlreadyBound(key string) string { return In(i18n.Locale()).KbAlreadyBound(key) }
+
+// KbAlreadyBound says "{key} is already a key of this action."
+// in the language of msgs.
+func (msgs Messages) KbAlreadyBound(key string) string {
+	return Catalog.Format(msgs.locale, "kbAlreadyBound", map[string]any{"key": key})
+}
+
+// KbReserved says "The system uses this key first. {reason}"
+// in the language the app shows.
+func KbReserved(reason string) string { return In(i18n.Locale()).KbReserved(reason) }
+
+// KbReserved says "The system uses this key first. {reason}"
+// in the language of msgs.
+func (msgs Messages) KbReserved(reason string) string {
+	return Catalog.Format(msgs.locale, "kbReserved", map[string]any{"reason": reason})
+}
+
+// KbTaken says "{action} does not use {key} now."
+// in the language the app shows.
+func KbTaken(action string, key string) string { return In(i18n.Locale()).KbTaken(action, key) }
+
+// KbTaken says "{action} does not use {key} now."
+// in the language of msgs.
+func (msgs Messages) KbTaken(action string, key string) string {
+	return Catalog.Format(msgs.locale, "kbTaken", map[string]any{"action": action, "key": key})
+}
+
+// KbNoConflicts says "No two actions use the same key."
+// in the language the app shows.
+func KbNoConflicts() string { return In(i18n.Locale()).KbNoConflicts() }
+
+// KbNoConflicts says "No two actions use the same key."
+// in the language of msgs.
+func (msgs Messages) KbNoConflicts() string {
+	return Catalog.Format(msgs.locale, "kbNoConflicts", nil)
+}
+
+// KbConflictTitle says "{key} in {scope}"
+// in the language the app shows.
+func KbConflictTitle(key string, scope string) string {
+	return In(i18n.Locale()).KbConflictTitle(key, scope)
+}
+
+// KbConflictTitle says "{key} in {scope}"
+// in the language of msgs.
+func (msgs Messages) KbConflictTitle(key string, scope string) string {
+	return Catalog.Format(msgs.locale, "kbConflictTitle", map[string]any{"key": key, "scope": scope})
+}
+
+// KbRuns says "Runs when you press the key."
+// in the language the app shows.
+func KbRuns() string { return In(i18n.Locale()).KbRuns() }
+
+// KbRuns says "Runs when you press the key."
+// in the language of msgs.
+func (msgs Messages) KbRuns() string {
+	return Catalog.Format(msgs.locale, "kbRuns", nil)
+}
+
+// KbNeverRuns says "Never runs. {action} uses the key first."
+// in the language the app shows.
+func KbNeverRuns(action string) string { return In(i18n.Locale()).KbNeverRuns(action) }
+
+// KbNeverRuns says "Never runs. {action} uses the key first."
+// in the language of msgs.
+func (msgs Messages) KbNeverRuns(action string) string {
+	return Catalog.Format(msgs.locale, "kbNeverRuns", map[string]any{"action": action})
+}
+
+// KbRemoveKey says "Remove the key"
+// in the language the app shows.
+func KbRemoveKey() string { return In(i18n.Locale()).KbRemoveKey() }
+
+// KbRemoveKey says "Remove the key"
+// in the language of msgs.
+func (msgs Messages) KbRemoveKey() string {
+	return Catalog.Format(msgs.locale, "kbRemoveKey", nil)
 }
 
 // SetKeyboardHelp says "Click a shortcut, then type the new one. Press Delete to remove it. Press Escape to keep it."
@@ -4176,16 +4348,6 @@ func (msgs Messages) SetDefaultKeys(keys string) string {
 	return Catalog.Format(msgs.locale, "setDefaultKeys", map[string]any{"keys": keys})
 }
 
-// SetShortcutFor says "Shortcut for {action}"
-// in the language the app shows.
-func SetShortcutFor(action string) string { return In(i18n.Locale()).SetShortcutFor(action) }
-
-// SetShortcutFor says "Shortcut for {action}"
-// in the language of msgs.
-func (msgs Messages) SetShortcutFor(action string) string {
-	return Catalog.Format(msgs.locale, "setShortcutFor", map[string]any{"action": action})
-}
-
 // SetTypeShortcut says "Type a shortcut"
 // in the language the app shows.
 func SetTypeShortcut() string { return In(i18n.Locale()).SetTypeShortcut() }
@@ -4214,18 +4376,6 @@ func SetShortcutNeedsPc() string { return In(i18n.Locale()).SetShortcutNeedsPc()
 // in the language of msgs.
 func (msgs Messages) SetShortcutNeedsPc() string {
 	return Catalog.Format(msgs.locale, "setShortcutNeedsPc", nil)
-}
-
-// SetShortcutTaken says "{keys} was {action}’s: it has none now."
-// in the language the app shows.
-func SetShortcutTaken(keys string, action string) string {
-	return In(i18n.Locale()).SetShortcutTaken(keys, action)
-}
-
-// SetShortcutTaken says "{keys} was {action}’s: it has none now."
-// in the language of msgs.
-func (msgs Messages) SetShortcutTaken(keys string, action string) string {
-	return Catalog.Format(msgs.locale, "setShortcutTaken", map[string]any{"keys": keys, "action": action})
 }
 
 // FindLabel says "Find in pane"

@@ -4,7 +4,6 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
@@ -139,19 +138,6 @@ func (a *App) guiKeys(id string) []string {
 
 func (a *App) actionKeys(id string) string {
 	for _, k := range a.guiKeys(id) {
-		if acc := acceleratorOf(k); acc != "" {
-			return acc
-		}
-	}
-	return ""
-}
-
-var defaultGUIKeys = sync.OnceValue(func() map[string][]string {
-	return config.DefaultConfig().Keybindings.GUI
-})
-
-func defaultActionKeys(id string) string {
-	for _, k := range defaultGUIKeys()[guiAction(id)] {
 		if acc := acceleratorOf(k); acc != "" {
 			return acc
 		}
