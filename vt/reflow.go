@@ -16,6 +16,7 @@ type reflowScratch struct {
 	histRows     []uv.Line
 	block, spare []uv.Cell
 	blank        uv.Line
+	grid         []uv.Cell
 	rowOff       []int
 	tails        []uv.Line
 	cnt          *reflowScratch
@@ -362,7 +363,7 @@ func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt in
 	sc := &s.rf
 
 	take := func(from int) ([]reflowRow, reflowSource) {
-		rows := s.buf.appendReflowRows(historyRows(sb, from, n0, h0, sc), &sc.blank)
+		rows := s.buf.appendReflowRows(historyRows(sb, from, n0, h0, sc), sc)
 		sc.rows = rows
 		curRow := n0 - from + s.cur.Y
 		if prompt >= 0 {

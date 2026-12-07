@@ -389,21 +389,6 @@ func (e *Emulator) printASCIIRun(run []byte) {
 	}
 }
 
-func plainPen(c *uv.Cell) bool {
-	return c.Width == 1 && c.Style.Fg == nil && c.Style.Bg == nil && c.Style.UnderlineColor == nil &&
-		c.Style.Attrs == 0 && c.Style.Underline == 0 &&
-		c.Link.URL == "" && c.Link.Params == ""
-}
-
-func narrowRun(cells uv.Line) bool {
-	for i := range cells {
-		if cells[i].Width != 1 {
-			return false
-		}
-	}
-	return true
-}
-
 func (e *Emulator) handleGrapheme(content string, width int) printOutcome {
 	if width == 0 {
 		return e.attachZeroWidth(content)

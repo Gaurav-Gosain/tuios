@@ -33,6 +33,12 @@ func (c cell) blank() bool { return c == cell{} }
 
 func (c cell) width() int { return int(c.w ^ 1) }
 
+func (c cell) plainASCII() bool {
+	return c.r < utf8.RuneSelf && c.style == 0 && c.w == 0 && c.flags == 0
+}
+
+func (c cell) spacer() bool { return c.w == 1 && c.flags&cellNoText != 0 }
+
 type cellTables struct {
 	styles   []cellStyle
 	styleIdx map[styleKey]uint16
@@ -226,6 +232,15 @@ func (t *cellTables) internColor(c color.Color) uint32 {
 	i := uint32(len(t.colors))
 	t.colors[c] = i
 	return colorInterned | i<<colorTagBits
+}
+
+func (t *cellTables) reset() {
+	t.styles = t.styles[:0]
+	clear(t.styleIdx)
+	clear(t.colors)
+	clear(t.clusters)
+	t.clusters = t.clusters[:0]
+	clear(t.clusterIdx)
 }
 
 func (t *cellTables) compact(rows [][]cell) {

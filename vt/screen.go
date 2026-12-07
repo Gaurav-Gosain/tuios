@@ -58,8 +58,8 @@ func (s *screen) CellAt(x int, y int) *uv.Cell {
 
 func (s *screen) SetCell(x, y int, c *uv.Cell) {
 	s.wideCol = false
-	pre := s.buf.CellAt(x, y)
-	wasPaired := pre != nil && (pre.Width > 1 || (pre.Width == 0 && pre.Content == ""))
+	pre, ok := s.buf.at(x, y)
+	wasPaired := ok && (pre.width() > 1 || pre.spacer())
 	s.buf.SetCell(x, y, c)
 	if !wasPaired && (c == nil || c.Width <= 1) {
 		return
@@ -72,11 +72,10 @@ func (s *screen) SetCell(x, y int, c *uv.Cell) {
 		if nx < 0 {
 			continue
 		}
-		nc := s.buf.CellAt(nx, y)
-		if nc == nil || nc.Width != 0 || nc.Content != "" {
+		if nc, ok := s.buf.at(nx, y); !ok || !nc.spacer() {
 			continue
 		}
-		if lead := s.buf.CellAt(nx-1, y); nx > 0 && lead != nil && lead.Width == 2 {
+		if lead, ok := s.buf.at(nx-1, y); nx > 0 && ok && lead.width() == 2 {
 			continue
 		}
 		s.buf.SetCell(nx, y, nil)

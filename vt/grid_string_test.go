@@ -53,7 +53,7 @@ func TestGridStringMatchesTheLines(t *testing.T) {
 		if bad := extentHolds(g); bad != "" {
 			t.Fatalf("%s: the fixture breaks the extent: %s", what, bad)
 		}
-		if got, want := g.String(), linesText(g.rows); got != want {
+		if got, want := g.String(), linesText(gridLines(g)); got != want {
 			t.Fatalf("%s: grid.String() = %q, the lines give %q", what, got, want)
 		}
 	}
@@ -109,12 +109,7 @@ func TestGridStringMatchesTheLines(t *testing.T) {
 						cells = append(cells, uv.EmptyCell)
 					}
 				}
-				g.rows[y] = line(w, blanks, cells[:w]...)
-				for x := range w {
-					if !isBlankCell(&g.rows[y][x]) {
-						g.ext[y] = x + 1
-					}
-				}
+				setTestLine(g, y, line(w, blanks, cells[:w]...))
 			}
 			check(t, fmt.Sprintf("seed %d, %dx%d", seed, w, h), g)
 		}

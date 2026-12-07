@@ -140,17 +140,6 @@ func (sb *Scrollback) PushLine(line uv.Line) {
 	sb.push(line[:n], len(line))
 }
 
-func (sb *Scrollback) pushTrimmed(line uv.Line, ext int, f rowFlag) {
-	if len(line) == 0 {
-		return
-	}
-	n := min(ext, len(line))
-	for n > 0 && isBlankCell(&line[n-1]) {
-		n--
-	}
-	sb.pushFlagged(line[:n], len(line), f)
-}
-
 // PushBlankLine stores a blank line of the given width as the newest
 // scrollback line: what a row of the screen that nothing has written holds.
 func (sb *Scrollback) PushBlankLine(width int) {
