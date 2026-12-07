@@ -110,7 +110,7 @@ func runTRPServer(listen, authorizedKeys string) error {
 	defer trpinfo.RemoveInfo()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	fmt.Printf("TRP server on %s (experimental). Pin: %s\n", srv.Addr(), srv.Pin())
+	fmt.Printf("TRP server on %s (experimental). Pin: %s. Node: %s\n", srv.Addr(), srv.Pin(), srv.Node())
 	return srv.Serve(ctx)
 }
 
@@ -141,6 +141,11 @@ table. The port is 7878 when the URI names none. Without a session, the most
 recent session of the host is attached. A session that does not exist is
 made.
 
+TARGET can also be tuios://NODE/SESSION. NODE is the node id of the server:
+52 characters that name its key. The client keeps the node id of each
+server that it connects to, in known_nodes, with the last address that
+worked. A node id URI then goes to that address. It has no port.
+
 The client checks the key of the server against a pin that it keeps. To get
 the pin the first time, give the name of a host in the [hosts] table:
 'tuios connect build' asks the daemon of build for the pin over the SSH link
@@ -166,7 +171,10 @@ Pane output that came while the link was down is sent then.`,
   tuios connect tuios://buildbox --call list-sessions
 
   # Try screen state and predictive echo on a slow link
-  tuios connect --state-sync --predict on tuios://buildbox/work`,
+  tuios connect --state-sync --predict on tuios://buildbox/work
+
+  # Connect by the node id of a server that you reached before
+  tuios connect tuios://NODE/work`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return runConnect(args[0], o)
@@ -176,7 +184,7 @@ Pane output that came while the link was down is sent then.`,
 	f.StringVar(&o.pin, "pin", "", "Pin of the server key, SHA256:..., for the first contact")
 	f.StringVar(&o.addr, "addr", "", "HOST[:PORT] of the TRP server of a host, when its [hosts] address is an ssh_config alias")
 	f.StringVarP(&o.session, "session", "s", "", "Session to attach, in place of the one in TARGET")
-	f.BoolVar(&o.forget, "forget", false, "Forget the pin kept for TARGET (HOST:PORT) and stop")
+	f.BoolVar(&o.forget, "forget", false, "Forget the pin and the node kept for TARGET (HOST:PORT or tuios://NODE) and stop")
 	f.StringVar(&o.verb, "call", "", "Send this verb, print its result as JSON and stop, in place of an attach")
 	f.StringVar(&o.params, "params", "", "Params of the --call verb, as a JSON object")
 	f.IntVar(&o.count, "count", 0, "With --call subscribe: stop after this many events (default: run until Ctrl+C)")
@@ -190,19 +198,7 @@ Pane output that came while the link was down is sent then.`,
 
 func runConnect(arg string, o connectOptions) error {
 	if o.forget {
-		addr := strings.TrimPrefix(strings.TrimSuffix(arg, "/"), "tuios://")
-		if !strings.Contains(addr, ":") {
-			addr = net.JoinHostPort(addr, strconv.Itoa(trpclient.DefaultPort))
-		}
-		ok, err := trpclient.ForgetPin(addr)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			return errfmt.Errorf("no pin is kept for %s", addr)
-		}
-		fmt.Printf("Forgot the pin of %s.\n", addr)
-		return nil
+		return forgetTarget(arg)
 	}
 	target, pin, save, err := connectTarget(arg, o)
 	if err != nil {
@@ -242,6 +238,9 @@ func runConnect(arg string, o connectOptions) error {
 			return err
 		}
 	}
+	if err := keepNode(client, target.Addr()); err != nil {
+		return err
+	}
 	if o.verb != "" {
 		var params json.RawMessage
 		if o.params != "" {
@@ -266,6 +265,74 @@ func runConnect(arg string, o connectOptions) error {
 	defer session.SetRemoteDaemon(nil)
 	connectedRemote = name
 	return runDaemonSessionOn("", target.Session, target.Session != "")
+}
+
+// keepNode keeps the node id that the server gave in Welcome, with the
+// address that reached it. The session checked the node id against the pin,
+// so this adds no trust.
+func keepNode(client *trpclient.Client, addr string) error {
+	n := client.Node()
+	if n.IsZero() {
+		return nil
+	}
+	return trpclient.SaveNode(trpclient.KnownNode{Node: n, Addr: addr})
+}
+
+// forgetTarget drops the pin and the node kept for a HOST[:PORT] or a
+// tuios://NODE.
+func forgetTarget(arg string) error {
+	var addr string
+	if trpclient.IsURI(arg) {
+		t, err := trpclient.ParseURI(arg)
+		if err != nil {
+			return err
+		}
+		if !t.Node.IsZero() {
+			k, ok, err := trpclient.LookupNode(t.Node)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return errfmt.Errorf("no node %s is kept", t.Node)
+			}
+			if _, err := trpclient.ForgetNode(t.Node); err != nil {
+				return err
+			}
+			fmt.Printf("Forgot the node %s.\n", t.Node)
+			if k.Addr == "" {
+				return nil
+			}
+			if _, err := trpclient.ForgetPin(k.Addr); err != nil {
+				return err
+			}
+			fmt.Printf("Forgot the pin of %s.\n", k.Addr)
+			return nil
+		}
+		addr = t.Addr()
+	} else {
+		addr = arg
+		if !strings.Contains(addr, ":") {
+			addr = net.JoinHostPort(addr, strconv.Itoa(trpclient.DefaultPort))
+		}
+	}
+	ok, err := trpclient.ForgetPin(addr)
+	if err != nil {
+		return err
+	}
+	gone, err := trpclient.ForgetNodesAt(addr)
+	if err != nil {
+		return err
+	}
+	if !ok && len(gone) == 0 {
+		return errfmt.Errorf("no pin is kept for %s", addr)
+	}
+	if ok {
+		fmt.Printf("Forgot the pin of %s.\n", addr)
+	}
+	for _, n := range gone {
+		fmt.Printf("Forgot the node %s.\n", n)
+	}
+	return nil
 }
 
 func streamTRPEvents(client *trpclient.Client, params json.RawMessage, count int) error {
@@ -305,6 +372,13 @@ func connectTarget(arg string, o connectOptions) (trpclient.Target, transport.Pi
 		t, err := trpclient.ParseURI(arg)
 		if err != nil {
 			return t, transport.Pin{}, false, err
+		}
+		if !t.Node.IsZero() {
+			if o.pin != "" {
+				return t, transport.Pin{}, false, errors.New("a node id names the key of the server. Do not give --pin with it")
+			}
+			pin, err := trpclient.ResolveNode(&t)
+			return t, pin, false, err
 		}
 		if o.pin != "" {
 			pin, err := transport.ParsePin(o.pin)
@@ -424,7 +498,12 @@ func runTRPCopy(args []string) error {
 	if err != nil {
 		return err
 	}
-	pin, err := pinFor(t.Addr())
+	var pin transport.Pin
+	if t.Node.IsZero() {
+		pin, err = pinFor(t.Addr())
+	} else {
+		pin, err = trpclient.ResolveNode(&t)
+	}
 	if err != nil {
 		return err
 	}

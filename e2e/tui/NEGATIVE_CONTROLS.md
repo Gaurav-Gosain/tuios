@@ -21988,6 +21988,15 @@ Run on 2026-12-05 on macOS (go1.27.4), real backend, on this branch at 3a803d637
 
 The third control is not caught because it is not a loss. With no offset, the server serves the pane from the start of its ring, and the client drops the bytes it already has. The offsets save the resend, they do not hold the order.
 
+`TestTRPKeepsTheNodeAndConnectsByIt` connects once by address and pin, reads `known_nodes`, then connects by `tuios://NODE/`. It checks that an unknown node id and a node id with a port are refused, and that `--forget` on the node drops the node and the pin. The artifact is `trp-node.txt` under `TUIOS_E2E_FRAMES`.
+
+Run on 2026-12-08 on Linux (go1.27.4), real backend, on the node id branch with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The client does not keep the node | the `keepNode` call in `runConnect` in `cmd/tuios/trp_commands.go` never runs | "known_nodes does not hold the node of the server" | **caught** |
+| The client keeps a node id of another key | `Handshake` in `trp/session/handshake.go` skips the `node.Pin()` check | `TestE2EWelcomeNodeMustGiveThePin` (`trp/session`): "want ErrNodeMismatch" on QUIC and TCP | **caught** |
+
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRP' .
 ```

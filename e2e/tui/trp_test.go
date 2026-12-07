@@ -20,6 +20,7 @@ import (
 
 type trpServer struct {
 	pin  string
+	node string
 	port int
 	log  string
 }
@@ -126,12 +127,13 @@ func startTRPServer(t *testing.T, base string) trpServer {
 func (s *trpServer) UnmarshalJSON(b []byte) error {
 	var v struct {
 		Pin  string `json:"pin"`
+		Node string `json:"node"`
 		Port int    `json:"port"`
 	}
 	if err := json.Unmarshal(b, &v); err != nil {
 		return err
 	}
-	s.pin, s.port = v.Pin, v.Port
+	s.pin, s.node, s.port = v.Pin, v.Node, v.Port
 	return nil
 }
 

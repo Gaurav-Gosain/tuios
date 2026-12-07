@@ -31,6 +31,9 @@ type Target struct {
 	Session string
 	// Path is the rest of the URI after the session, for tuios cp.
 	Path string
+	// Node is set when the host part is a node id. Host and Port then name
+	// no server until ResolveNode fills them from known_nodes.
+	Node transport.NodeID
 }
 
 // Addr is the host:port of the server.
@@ -57,6 +60,16 @@ func ParseURI(s string) (Target, error) {
 	if t.Host == "" {
 		return Target{}, errfmt.Errorf("%q names no host", s)
 	}
+	if looksLikeNode(t.Host) {
+		n, err := transport.ParseNodeID(strings.ToLower(t.Host))
+		if err != nil || n.IsZero() {
+			return Target{}, errfmt.Errorf("%q has a host part of 52 base32 characters, but it is not a valid node id", s)
+		}
+		if u.Port() != "" {
+			return Target{}, errfmt.Errorf("%q has a node id and a port. A tuios:// URI with a node id has no port", s)
+		}
+		t.Node, t.Host, t.Port = n, n.String(), 0
+	}
 	if p := u.Port(); p != "" {
 		n, err := strconv.Atoi(p)
 		if err != nil || n <= 0 || n > 65535 {
@@ -74,6 +87,20 @@ func ParseURI(s string) (Target, error) {
 		t.Session = ""
 	}
 	return t, nil
+}
+
+// looksLikeNode reports a host part of the shape of a node id: 52
+// characters of the base32 alphabet, in either case.
+func looksLikeNode(host string) bool {
+	if len(host) != transport.NodeIDLen {
+		return false
+	}
+	for _, c := range strings.ToLower(host) {
+		if (c < 'a' || c > 'z') && (c < '2' || c > '7') {
+			return false
+		}
+	}
+	return true
 }
 
 const pinsName = "known_pins"
@@ -161,4 +188,160 @@ func writePins(pins map[string]transport.Pin) error {
 		return err
 	}
 	return atomicfile.WritePrivate(pinsPath(), []byte(b.String()), true)
+}
+
+const nodesName = "known_nodes"
+
+func nodesPath() string { return filepath.Join(trpinfo.Dir(), nodesName) }
+
+// KnownNode is what the client keeps for a node id: the relays the server
+// homes on and the last address that reached it. The pin of the node is
+// its node id, so known_nodes does not store it again.
+type KnownNode struct {
+	Node   transport.NodeID
+	Relays []string
+	Addr   string
+}
+
+// LookupNode returns what is kept for node.
+func LookupNode(node transport.NodeID) (KnownNode, bool, error) {
+	nodes, err := readNodes()
+	if err != nil {
+		return KnownNode{}, false, err
+	}
+	k, ok := nodes[node]
+	return k, ok, nil
+}
+
+// SaveNode keeps k. Call it only with a node id that a Welcome gave and the
+// session checked against the pin: the node id is then the key that the
+// pin already proved, so this needs no new trust. A k with no relays keeps
+// the relays already kept for the node.
+func SaveNode(k KnownNode) error {
+	nodes, err := readNodes()
+	if err != nil {
+		return err
+	}
+	old, ok := nodes[k.Node]
+	if k.Relays == nil && ok {
+		k.Relays = old.Relays
+	}
+	if ok && old.Addr == k.Addr && slices.Equal(old.Relays, k.Relays) {
+		return nil
+	}
+	nodes[k.Node] = k
+	return writeNodes(nodes)
+}
+
+// ForgetNode drops the line of node.
+func ForgetNode(node transport.NodeID) (bool, error) {
+	nodes, err := readNodes()
+	if err != nil {
+		return false, err
+	}
+	if _, ok := nodes[node]; !ok {
+		return false, nil
+	}
+	delete(nodes, node)
+	return true, writeNodes(nodes)
+}
+
+// ForgetNodesAt drops each node whose last address is addr, and returns
+// their node ids.
+func ForgetNodesAt(addr string) ([]transport.NodeID, error) {
+	nodes, err := readNodes()
+	if err != nil {
+		return nil, err
+	}
+	var gone []transport.NodeID
+	for n, k := range nodes {
+		if k.Addr == addr {
+			gone = append(gone, n)
+			delete(nodes, n)
+		}
+	}
+	if len(gone) == 0 {
+		return nil, nil
+	}
+	return gone, writeNodes(nodes)
+}
+
+// ResolveNode fills the host and the port of a node target from
+// known_nodes, and returns the pin of the node.
+func ResolveNode(t *Target) (transport.Pin, error) {
+	k, ok, err := LookupNode(t.Node)
+	if err != nil {
+		return transport.Pin{}, err
+	}
+	if !ok || k.Addr == "" {
+		return transport.Pin{}, errfmt.Errorf("no address is kept for the node %s. Connect to the server once by its address, then tuios keeps the node", t.Node)
+	}
+	h, p, err := net.SplitHostPort(k.Addr)
+	if err != nil {
+		return transport.Pin{}, errfmt.Errorf("the address %q kept for the node %s is not valid: %w", k.Addr, t.Node, err)
+	}
+	port, err := strconv.Atoi(p)
+	if err != nil || port <= 0 || port > 65535 {
+		return transport.Pin{}, errfmt.Errorf("the address %q kept for the node %s has a port that is not valid", k.Addr, t.Node)
+	}
+	t.Host, t.Port = h, port
+	return t.Node.Pin(), nil
+}
+
+// readNodes reads known_nodes. A line is "NODE RELAYS [ADDR]": RELAYS is a
+// comma-separated list of relay URLs, or "-" for none.
+func readNodes() (map[transport.NodeID]KnownNode, error) {
+	nodes := map[transport.NodeID]KnownNode{}
+	f, err := os.Open(nodesPath())
+	if errors.Is(err, os.ErrNotExist) {
+		return nodes, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		fields := strings.Fields(sc.Text())
+		if len(fields) < 2 || len(fields) > 3 || strings.HasPrefix(fields[0], "#") {
+			continue
+		}
+		n, err := transport.ParseNodeID(fields[0])
+		if err != nil {
+			continue
+		}
+		k := KnownNode{Node: n}
+		if fields[1] != "-" {
+			k.Relays = strings.Split(fields[1], ",")
+		}
+		if len(fields) == 3 {
+			k.Addr = fields[2]
+		}
+		nodes[n] = k
+	}
+	return nodes, sc.Err()
+}
+
+func writeNodes(nodes map[transport.NodeID]KnownNode) error {
+	var b strings.Builder
+	b.WriteString("# Node ids of TRP servers: the node id, its relays (- for none) and the last address.\n")
+	for _, n := range slices.SortedFunc(maps.Keys(nodes), func(a, b transport.NodeID) int { return strings.Compare(a.String(), b.String()) }) {
+		k := nodes[n]
+		b.WriteString(n.String())
+		b.WriteByte(' ')
+		if len(k.Relays) == 0 {
+			b.WriteByte('-')
+		} else {
+			b.WriteString(strings.Join(k.Relays, ","))
+		}
+		if k.Addr != "" {
+			b.WriteByte(' ')
+			b.WriteString(k.Addr)
+		}
+		b.WriteByte('\n')
+	}
+	if err := os.MkdirAll(trpinfo.Dir(), 0o700); err != nil {
+		return err
+	}
+	return atomicfile.WritePrivate(nodesPath(), []byte(b.String()), true)
 }

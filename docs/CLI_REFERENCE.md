@@ -6459,6 +6459,7 @@ Attach to the daemon of another machine over TRP (experimental). See
 **Usage:**
 ```bash
 tuios connect tuios://HOST[:PORT]/SESSION
+tuios connect tuios://NODE/SESSION
 tuios connect HOST
 ```
 
@@ -6466,7 +6467,7 @@ tuios connect HOST
 - `--pin <SHA256:...>`: Pin of the server key, for the first contact
 - `--addr <host[:port]>`: Address of the TRP server of a host, when its `[hosts]` address is an ssh_config alias
 - `-s, --session <name>`: Session to attach, in place of the one in the target
-- `--forget`: Forget the pin kept for `HOST:PORT` and stop
+- `--forget`: Forget the pin and the node kept for `HOST:PORT` or `tuios://NODE`, and stop
 - `--call <verb>`: Send this verb, print its result as JSON and stop
 - `--params <json>`: Params of the `--call` verb
 - `--count <n>`: With `--call subscribe`, stop after this many events
@@ -6477,6 +6478,9 @@ tuios connect HOST
 
 `tuios connect HOST`, with the name of a host in `[hosts]`, gets the pin of
 the TRP server of the host over the SSH host link, keeps it, and connects.
+
+`tuios connect tuios://NODE/SESSION` connects by the node id of a server
+that the client reached before. See [TRP.md](TRP.md).
 
 ### `tuios cp`
 

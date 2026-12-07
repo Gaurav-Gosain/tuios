@@ -21,6 +21,9 @@ import (
 type Info struct {
 	// Pin is the pin of the server key, as transport.Pin.String gives it.
 	Pin string `json:"pin"`
+	// Node is the node id of the server key, as transport.NodeID.String
+	// gives it.
+	Node string `json:"node,omitempty"`
 	// Addr is the address the server listens on, as the listener gives it.
 	Addr string `json:"addr"`
 	// Port is the port of Addr.
