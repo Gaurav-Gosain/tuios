@@ -119,6 +119,9 @@ type muxConn struct {
 	done     chan struct{}
 	once     sync.Once
 
+	ticket   *ticket
+	admitted atomic.Bool
+
 	wrote     atomic.Bool
 	bulkWrote atomic.Bool
 	pingMu    sync.Mutex
@@ -206,6 +209,13 @@ func (m *muxConn) pong(payload []byte) {
 		m.queueControl(muxPing, 0, binary.BigEndian.AppendUint64(nil, m.pingSeq))
 	}
 }
+
+func (m *muxConn) admit() {
+	m.admitted.Store(true)
+	m.ticket.end(true)
+}
+
+func (m *muxConn) fail() { m.ticket.fail() }
 
 func (m *muxConn) Kind() Kind                         { return KindTCP }
 func (m *muxConn) NativeDatagrams() bool              { return false }
@@ -461,8 +471,9 @@ func (m *muxConn) handle(f muxFrame) error {
 			m.mu.Unlock()
 			return ErrMuxProtocol
 		}
+		first := m.peerHighest == 0
 		m.peerHighest = f.stream
-		if m.peerOpen >= MaxStreams {
+		if m.peerOpen >= MaxStreams || !m.client && !first && !m.admitted.Load() {
 			m.mu.Unlock()
 			m.queueControl(muxReset, f.stream, binary.BigEndian.AppendUint64(nil, 0))
 			return nil

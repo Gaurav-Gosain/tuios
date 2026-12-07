@@ -264,9 +264,21 @@ that it cannot decode, or whose frame type it does not expect.
 
 The client sends steps 1 and 2 together, with no wait for the server.
 
-- The server MUST get StreamOpen and Hello in 10 seconds. The whole setup
-  MUST be complete in 60 seconds. The time is long enough for an ssh-agent
-  confirm prompt or the touch of a hardware key.
+- The server MUST get StreamOpen and Hello in 10 seconds. It MUST get the
+  first Auth in 30 seconds after Hello. The whole setup MUST be complete in
+  60 seconds. The time is long enough for an ssh-agent confirm prompt or
+  the touch of a hardware key.
+- Before Welcome, the server takes only the control stream. It resets any
+  other stream that the client opens.
+- The server reads at most 16 Verb frames before Auth. One more closes the
+  connection with the code PROTOCOL.
+- The server limits the connections that have no Welcome yet: 64 in all and
+  8 for each IP address (each /64 for IPv6). It closes a connection over a
+  limit at once.
+- After 8 failed setups from one address in a minute, the server refuses new
+  connections from that address for a time that starts at 1 second and grows
+  up to 30 seconds. A refused key and a broken rule are failed setups.
+- The server looks up the key of an Auth before it checks the signature.
 - The server MUST refuse an Auth that arrives before the TLS handshake is
   complete.
 - The server accepts at most 8 Auth frames on one connection. After that, it

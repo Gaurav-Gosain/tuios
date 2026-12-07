@@ -88,30 +88,9 @@ func SignProof(signer ssh.Signer, msg []byte) ([]byte, error) {
 // key that made it. It refuses certificates, SHA-1 RSA signatures, other
 // namespaces and trailing bytes.
 func VerifyProof(blob, msg []byte) (ssh.PublicKey, error) {
-	if !bytes.HasPrefix(blob, sshsigMagic) || len(blob) < len(sshsigMagic)+4 {
-		return nil, ErrBadSignature
-	}
-	b := blob[len(sshsigMagic):]
-	if binary.BigEndian.Uint32(b) != 1 {
-		return nil, ErrBadSignature
-	}
-	b = b[4:]
-	var pubBytes, ns, reserved, hashAlg, sigBytes []byte
-	var ok bool
-	for _, dst := range []*[]byte{&pubBytes, &ns, &reserved, &hashAlg, &sigBytes} {
-		if *dst, b, ok = readSSHString(b); !ok {
-			return nil, ErrBadSignature
-		}
-	}
-	if len(b) != 0 || string(ns) != Namespace || len(reserved) != 0 {
-		return nil, ErrBadSignature
-	}
-	pub, err := ssh.ParsePublicKey(pubBytes)
+	pub, hashAlg, sigBytes, err := parseProof(blob)
 	if err != nil {
-		return nil, ErrBadSignature
-	}
-	if _, isCert := pub.(*ssh.Certificate); isCert {
-		return nil, ErrBadSignature
+		return nil, err
 	}
 	var digest []byte
 	switch string(hashAlg) {
@@ -135,4 +114,38 @@ func VerifyProof(blob, msg []byte) (ssh.PublicKey, error) {
 		return nil, ErrBadSignature
 	}
 	return pub, nil
+}
+
+func proofKey(blob []byte) (ssh.PublicKey, error) {
+	pub, _, _, err := parseProof(blob)
+	return pub, err
+}
+
+func parseProof(blob []byte) (pub ssh.PublicKey, hashAlg, sigBytes []byte, err error) {
+	if !bytes.HasPrefix(blob, sshsigMagic) || len(blob) < len(sshsigMagic)+4 {
+		return nil, nil, nil, ErrBadSignature
+	}
+	b := blob[len(sshsigMagic):]
+	if binary.BigEndian.Uint32(b) != 1 {
+		return nil, nil, nil, ErrBadSignature
+	}
+	b = b[4:]
+	var pubBytes, ns, reserved []byte
+	var ok bool
+	for _, dst := range []*[]byte{&pubBytes, &ns, &reserved, &hashAlg, &sigBytes} {
+		if *dst, b, ok = readSSHString(b); !ok {
+			return nil, nil, nil, ErrBadSignature
+		}
+	}
+	if len(b) != 0 || string(ns) != Namespace || len(reserved) != 0 {
+		return nil, nil, nil, ErrBadSignature
+	}
+	pub, err = ssh.ParsePublicKey(pubBytes)
+	if err != nil {
+		return nil, nil, nil, ErrBadSignature
+	}
+	if _, isCert := pub.(*ssh.Certificate); isCert {
+		return nil, nil, nil, ErrBadSignature
+	}
+	return pub, hashAlg, sigBytes, nil
 }

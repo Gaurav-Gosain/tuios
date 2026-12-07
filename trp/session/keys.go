@@ -38,7 +38,10 @@ type Principal struct {
 	Scopes []string
 }
 
-// Authorizer decides whether a proven key may use the server.
+// Authorizer decides whether a key may use the server. The server asks it
+// before it checks the signature, so a key that is not allowed costs no
+// signature check. Authorize must not act on the key: the principal is used
+// only when the proof also verifies.
 type Authorizer interface {
 	Authorize(key ssh.PublicKey, remote net.Addr) (Principal, error)
 }

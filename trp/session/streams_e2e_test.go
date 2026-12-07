@@ -41,6 +41,7 @@ func pairShim(t *testing.T, quic bool, prof linkshim.Profile) (client, server tr
 	go func() {
 		c, err := l.Accept(ctx)
 		if err == nil {
+			transport.Admit(c)
 			got <- c
 		}
 	}()

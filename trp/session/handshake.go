@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"errors"
+	"os"
 	"slices"
 	"time"
 
@@ -23,6 +24,15 @@ const HandshakeTimeout = 10 * time.Second
 // a hardware key. A client that does not answer in time gets a closed
 // connection with CodeTimeout, never a silent hang.
 const AuthTimeout = 60 * time.Second
+
+// PreAuthTimeout bounds a server's wait from Hello to the first Auth. It
+// leaves time for an ssh-agent confirm prompt on the first key, and frees
+// the slot of a peer that never tries a key sooner than AuthTimeout would.
+const PreAuthTimeout = 30 * time.Second
+
+// MaxEarlyVerbs is the most Verb frames a server reads before Auth. One more
+// closes the connection with the code PROTOCOL.
+const MaxEarlyVerbs = 16
 
 // DefaultEarlyVerbs are the verbs a server answers before the key proof when
 // ServerConfig.EarlyVerbs is nil. None of them reveals session data: no pane
@@ -83,8 +93,10 @@ type ServerConfig struct {
 	EarlyVerbs map[string]bool
 	// AuthTimeout overrides AuthTimeout when not zero.
 	AuthTimeout time.Duration
-	EarlyVerb   EarlyFunc
-	now         func() time.Time
+	// PreAuthTimeout overrides PreAuthTimeout when not zero.
+	PreAuthTimeout time.Duration
+	EarlyVerb      EarlyFunc
+	now            func() time.Time
 }
 
 func (c *ServerConfig) clock() time.Time {
@@ -124,7 +136,8 @@ func handshakeDone(c transport.Conn) bool {
 }
 
 // Accept runs the server side of the handshake on a new connection. On
-// failure it closes the connection.
+// failure it closes the connection. A refused key or a broken setup counts
+// as a failure for the address of the peer (see transport.Fail).
 func Accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSession, error) {
 	limit := cfg.AuthTimeout
 	if limit == 0 {
@@ -132,10 +145,14 @@ func Accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSe
 	}
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	s, code, err := accept(ctx, c, cfg)
+	refused := false
+	s, code, err := accept(ctx, c, cfg, &refused)
 	if err != nil {
 		if code == CodeOK {
 			code = CodeProtocol
+		}
+		if refused || errors.Is(err, ErrProtocol) || errors.Is(err, errTooManyEarlyVerbs) {
+			transport.Fail(c)
 		}
 		_ = c.CloseWithError(uint64(code), err.Error())
 		return nil, err
@@ -143,7 +160,11 @@ func Accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSe
 	return s, nil
 }
 
-func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSession, int, error) {
+var errPreAuthTimeout = errors.New("trp: no key proof came in time")
+
+var errTooManyEarlyVerbs = errors.New("trp: too many verbs before authentication")
+
+func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig, refused *bool) (*ServerSession, int, error) {
 	hctx, hcancel := context.WithTimeout(ctx, HandshakeTimeout)
 	defer hcancel()
 	st, err := c.AcceptStream(hctx)
@@ -170,7 +191,12 @@ func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSe
 	if f.Type != frame.TypeHello || hello.Decode(f.Body) != nil || hello.Version != Version {
 		return nil, CodeProtocol, ErrProtocol
 	}
-	_ = st.SetReadDeadline(time.Time{})
+	pre := cfg.PreAuthTimeout
+	if pre == 0 {
+		pre = PreAuthTimeout
+	}
+	preDeadline := time.Now().Add(pre)
+	_ = st.SetReadDeadline(preDeadline)
 	early := cfg.EarlyVerbs
 	if early == nil {
 		early = DefaultEarlyVerbs
@@ -182,14 +208,21 @@ func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSe
 		tokOK = err == nil
 	}
 	sess := &ServerSession{Conn: c, Control: st, Reader: r, Writer: w, Panes: hello.Panes, Caps: hello.Caps & cfg.Caps}
-	tries := 0
+	tries, verbs := 0, 0
 	for {
 		f, err := r.Next()
 		if err != nil {
+			if tries == 0 && errors.Is(err, os.ErrDeadlineExceeded) && ctx.Err() == nil && !time.Now().Before(preDeadline) {
+				return nil, CodeTimeout, errPreAuthTimeout
+			}
 			return nil, CodeProtocol, err
 		}
 		switch f.Type {
 		case frame.TypeVerb:
+			verbs++
+			if verbs > MaxEarlyVerbs {
+				return nil, CodeProtocol, errTooManyEarlyVerbs
+			}
 			var v Verb
 			if v.Decode(f.Body) != nil {
 				return nil, CodeProtocol, ErrProtocol
@@ -214,6 +247,11 @@ func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSe
 				return nil, CodeProtocol, ErrProtocol
 			}
 			tries++
+			if tries == 1 {
+				if dl, ok := ctx.Deadline(); ok && ctx.Err() == nil {
+					_ = st.SetReadDeadline(dl)
+				}
+			}
 			if tries > maxAuthTries {
 				return nil, CodeNotAuthorized, ErrRefused
 			}
@@ -223,12 +261,14 @@ func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSe
 			}
 			p, err := checkAuth(c, cfg, &a)
 			if err != nil {
+				*refused = true
 				res := AuthResult{Message: err.Error()}
 				if err := w.WriteFrame(frame.TypeAuthResult, res.Append(nil)); err != nil {
 					return nil, CodeProtocol, err
 				}
 				continue
 			}
+			transport.Admit(c)
 			sess.Principal = p
 			if tokOK && tok.BoundToPrincipal(p) {
 				sess.ID, sess.Resumed = tok.Session, true
@@ -257,19 +297,22 @@ func checkAuth(c transport.Conn, cfg *ServerConfig, a *Auth) (Principal, error) 
 	if len(a.Token) > 0 {
 		return checkToken(c, cfg, a.Token)
 	}
-	msg, err := c.ExportKeyingMaterial(ExporterLabel, nil, ExporterLen)
-	if err != nil {
-		return Principal{}, err
-	}
-	key, err := VerifyProof(a.Sig, msg)
+	claimed, err := proofKey(a.Sig)
 	if err != nil {
 		return Principal{}, err
 	}
 	if cfg.Authorizer == nil {
 		return Principal{}, ErrNotAuthorized
 	}
-	p, err := cfg.Authorizer.Authorize(key, c.RemoteAddr())
+	p, err := cfg.Authorizer.Authorize(claimed, c.RemoteAddr())
 	if err != nil {
+		return Principal{}, err
+	}
+	msg, err := c.ExportKeyingMaterial(ExporterLabel, nil, ExporterLen)
+	if err != nil {
+		return Principal{}, err
+	}
+	if _, err := VerifyProof(a.Sig, msg); err != nil {
 		return Principal{}, err
 	}
 	p.Token, p.Scopes = "", nil

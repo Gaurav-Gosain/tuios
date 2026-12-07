@@ -24,7 +24,8 @@ func quicConfig() *quic.Config {
 }
 
 type quicConn struct {
-	c *quic.Conn
+	c      *quic.Conn
+	ticket *ticket
 
 	mu   sync.Mutex
 	tr   *quic.Transport
@@ -47,6 +48,9 @@ func (q *quicConn) AcceptStream(ctx context.Context) (Stream, error) {
 	}
 	return quicStream{s}, nil
 }
+
+func (q *quicConn) admit() { q.ticket.end(true) }
+func (q *quicConn) fail()  { q.ticket.fail() }
 
 func (q *quicConn) SendDatagram(b []byte) error { return mapQUICErr(q.c.SendDatagram(b)) }
 
