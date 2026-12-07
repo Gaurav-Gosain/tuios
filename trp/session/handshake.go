@@ -95,8 +95,11 @@ type ServerConfig struct {
 	AuthTimeout time.Duration
 	// PreAuthTimeout overrides PreAuthTimeout when not zero.
 	PreAuthTimeout time.Duration
-	EarlyVerb      EarlyFunc
-	now            func() time.Time
+	// Node is the server's node id, sent in Welcome. Set it to the node id
+	// of the Identity the listener serves, or leave it zero to send none.
+	Node      transport.NodeID
+	EarlyVerb EarlyFunc
+	now       func() time.Time
 }
 
 func (c *ServerConfig) clock() time.Time {
@@ -280,6 +283,9 @@ func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig, refused *b
 				ttl = TokenTTL
 			}
 			wel := Welcome{SessionID: sess.ID[:], Caps: sess.Caps, Resumed: sess.Resumed, Principal: p.Fingerprint, Scopes: p.Scopes}
+			if !cfg.Node.IsZero() {
+				wel.Node = cfg.Node[:]
+			}
 			if cfg.TokenKey != nil {
 				wel.ResumeToken = cfg.TokenKey.MintFor(sess.ID, p, cfg.clock().Add(ttl))
 			}
@@ -362,6 +368,10 @@ type ClientConfig struct {
 	// EarlyVerbs go right after the Hello, in 0-RTT data when the connection
 	// has a ticket. Send only read-only verbs here.
 	EarlyVerbs []Verb
+	// Pin is the pin the transport checked. A Welcome whose node id gives
+	// another pin closes the connection. Zero means the client takes no
+	// node id from Welcome.
+	Pin transport.Pin
 }
 
 // ClientSession is an open session on the client side.
@@ -380,7 +390,15 @@ type ClientSession struct {
 	Scopes []string
 	// EarlyResults answer EarlyVerbs, in order.
 	EarlyResults []VerbResult
+	// Node is the server's node id from Welcome, once checked against
+	// ClientConfig.Pin. Zero when the server sent none or the client has no
+	// pin.
+	Node transport.NodeID
 }
+
+// ErrNodeMismatch reports a Welcome whose node id does not give the pin the
+// transport checked.
+var ErrNodeMismatch = errors.New("trp: the node id in Welcome does not match the server key")
 
 // Handshake runs the client side of the handshake. It sends the Hello and the
 // early verbs at once, waits for the TLS handshake, then proves each key in
@@ -481,6 +499,14 @@ func Handshake(ctx context.Context, c transport.Conn, cfg *ClientConfig) (*Clien
 			sess.Scopes = wel.Scopes
 			if len(cfg.Token) == 0 {
 				sess.Key = cfg.Signers[next-1].PublicKey()
+			}
+			if len(wel.Node) != 0 && !cfg.Pin.IsZero() {
+				node, _ := transport.NodeIDFromBytes(wel.Node)
+				if node.Pin() != cfg.Pin {
+					_ = c.CloseWithError(CodeProtocol, ErrNodeMismatch.Error())
+					return nil, ErrNodeMismatch
+				}
+				sess.Node = node
 			}
 			return sess, nil
 		default:

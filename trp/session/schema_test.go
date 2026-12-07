@@ -35,6 +35,17 @@ func randText(r *rand.Rand, max int) string {
 	return string(s)
 }
 
+func randExact(r *rand.Rand, n int) []byte {
+	if r.IntN(2) == 0 {
+		return nil
+	}
+	b := make([]byte, n)
+	for i := range b {
+		b[i] = byte(r.Uint32())
+	}
+	return b
+}
+
 func randUint(r *rand.Rand) uint64 {
 	switch r.IntN(3) {
 	case 0:
@@ -57,8 +68,8 @@ func schemaCases(r *rand.Rand) []schemaCase {
 		return eq(m.Decode(b), &m, &so)
 	})
 
-	h := Hello{Version: randUint(r), Caps: randUint(r), ResumeToken: randBytes(r, 40), Build: randText(r, 12)}
-	gh := msg.Hello{Version: h.Version, Caps: h.Caps, ResumeToken: h.ResumeToken, Build: h.Build}
+	h := Hello{Version: randUint(r), Caps: randUint(r), ResumeToken: randBytes(r, 40), Build: randText(r, 12), RelayKey: randExact(r, nodeLen)}
+	gh := msg.Hello{Version: h.Version, Caps: h.Caps, ResumeToken: h.ResumeToken, Build: h.Build, RelayKey: h.RelayKey}
 	for range r.IntN(4) {
 		p := PaneSeq{Pane: randText(r, 8), Seq: randUint(r)}
 		h.Panes = append(h.Panes, p)
@@ -81,11 +92,14 @@ func schemaCases(r *rand.Rand) []schemaCase {
 		return eq(m.Decode(b), &m, &ar)
 	})
 
-	w := Welcome{SessionID: randBytes(r, 16), ResumeToken: randBytes(r, 40), Caps: randUint(r), Resumed: r.IntN(2) == 0, Principal: randText(r, 20)}
+	w := Welcome{SessionID: randBytes(r, 16), ResumeToken: randBytes(r, 40), Caps: randUint(r), Resumed: r.IntN(2) == 0, Principal: randText(r, 20), Node: randExact(r, nodeLen), RelayTicket: randExact(r, ticketLen)}
 	for range r.IntN(4) {
 		w.Scopes = append(w.Scopes, randText(r, 12))
 	}
-	add("Welcome", w.Append(nil), (&msg.Welcome{SessionID: w.SessionID, ResumeToken: w.ResumeToken, Caps: w.Caps, Resumed: w.Resumed, Principal: w.Principal, Scopes: w.Scopes}).AppendProto(nil), func(b []byte) error {
+	for range r.IntN(maxRelays + 1) {
+		w.Relays = append(w.Relays, randText(r, 40))
+	}
+	add("Welcome", w.Append(nil), (&msg.Welcome{SessionID: w.SessionID, ResumeToken: w.ResumeToken, Caps: w.Caps, Resumed: w.Resumed, Principal: w.Principal, Scopes: w.Scopes, Node: w.Node, Relays: w.Relays, RelayTicket: w.RelayTicket}).AppendProto(nil), func(b []byte) error {
 		var m Welcome
 		return eq(m.Decode(b), &m, &w)
 	})

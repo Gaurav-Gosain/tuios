@@ -76,6 +76,12 @@ from it, and checks the pin as this section says. The DER
 SubjectPublicKeyInfo of an Ed25519 key is the 12 bytes
 `302a300506032b6570032100` and the 32-byte key.
 
+A node id has one text form. A peer MUST refuse text whose last character
+holds bits that are not 0, and text in upper case. For example, the public
+key of RFC 8032 section 7.1, test 1
+(`d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a`) has
+the node id `25njqamcweflpvkl73j4szahhihoc4xt3ktcgjnpaingr5yhkena`.
+
 - The client MUST know the pin before it connects. Section 5.5 tells how it
   gets the pin.
 - The client MUST check the pin on every handshake, also on a resumed TLS
