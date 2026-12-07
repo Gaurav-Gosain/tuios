@@ -49,9 +49,6 @@ var keyOptionsNoEffect = map[string]bool{
 	"x11-forwarding":      true,
 	"port-forwarding":     true,
 	"user-rc":             true,
-	"permitopen":          true,
-	"permitlisten":        true,
-	"tunnel":              true,
 	"no-touch-required":   true,
 }
 
@@ -71,8 +68,8 @@ func parseKeyOptions(opts []string) keyLimits {
 			value = v
 		}
 		switch {
-		case keyOptionsNoEffect[name]:
-		case name == "restrict":
+		case keyOptionsNoEffect[name] && !hasValue:
+		case name == "restrict" && !hasValue:
 			l.noPTY = true
 		case name == "no-pty" && !hasValue:
 			l.noPTY = true
@@ -87,11 +84,14 @@ func parseKeyOptions(opts []string) keyLimits {
 			}
 			l.command = value
 		case name == "from" && hasValue:
+			if l.hasFrom {
+				return refuse("from", "The line gives from more than one time. TRP refuses the key.")
+			}
 			entries, ok := parseFrom(value)
 			if !ok {
-				return refuse("from", "An entry in it is not a valid address range. TRP refuses the key.")
+				return refuse("from", "An entry in it is not a valid address range, or it negates a host name or a wildcard. TRP refuses the key.")
 			}
-			l.from = append(l.from, entries...)
+			l.from = entries
 			l.hasFrom = true
 		case name == "expiry-time" && hasValue:
 			t, ok := parseExpiry(value)
@@ -144,12 +144,9 @@ func unquoteOption(v string) (string, bool) {
 func parseFrom(list string) ([]fromEntry, bool) {
 	var out []fromEntry
 	for item := range strings.SplitSeq(list, ",") {
-		item = strings.TrimSpace(item)
 		var e fromEntry
-		if strings.HasPrefix(item, "!") {
-			e.negate, item = true, item[1:]
-		}
-		if item == "" {
+		item, e.negate = strings.CutPrefix(item, "!")
+		if item == "" || strings.TrimSpace(item) != item {
 			return nil, false
 		}
 		if strings.Contains(item, "/") {
@@ -158,6 +155,10 @@ func parseFrom(list string) ([]fromEntry, bool) {
 				return nil, false
 			}
 			e.prefix, e.cidr = p, true
+		} else if a, err := netip.ParseAddr(item); err == nil && a.Zone() == "" {
+			e.prefix, e.cidr = netip.PrefixFrom(a, a.BitLen()), true
+		} else if e.negate {
+			return nil, false
 		} else {
 			e.glob = strings.ToLower(item)
 		}

@@ -47,8 +47,8 @@ var ErrNotAuthorized = errors.New("trp: this key is not in authorized_keys")
 //
 // It applies the options of a line as sshd does, or refuses the line. from=
 // and expiry-time= are checked on each Authorize. restrict and no-pty set
-// Principal.NoPTY. The options that only turn off forwarding are accepted,
-// because TRP forwards nothing. A line with command= authorizes its key only
+// Principal.NoPTY. The flags that only turn forwarding off or on have no
+// effect, because TRP forwards nothing. A line with command= authorizes its key only
 // when Command accepts the command. Any other option refuses the line, with a
 // KeyOptionError that names it.
 type AuthorizedKeys struct {
