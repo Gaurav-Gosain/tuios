@@ -21,6 +21,7 @@ var sidebarSectionByName = map[string]sidebarSection{
 	"git":                       sidebarSectionGit,
 	config.SidebarSectionCustom: sidebarSectionCustom,
 	config.SidebarSectionPane:   sidebarSectionPane,
+	"projects":                  sidebarSectionProjects,
 }
 
 var sidebarSectionFloors = [sidebarSectionCount]int{
@@ -31,6 +32,7 @@ var sidebarSectionFloors = [sidebarSectionCount]int{
 	sidebarSectionGit:       2,
 	sidebarSectionCustom:    2,
 	sidebarSectionPane:      3,
+	sidebarSectionProjects:  2,
 }
 
 var (

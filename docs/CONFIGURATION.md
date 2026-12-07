@@ -2847,6 +2847,33 @@ A layout with no `terminals` has it after `sessions`, and a layout with neither
 has it above `agents`. The section stays open for this client until you close it
 or the client exits. The value of [`appearance.sidebar.sections`](config-options.md#appearance.sidebar.sections) does not change.
 
+## The projects section
+
+The projects section groups the panes of every session by the git or jj
+repository they are in. Each project shows its name, and under it the panes
+whose shell is in that repository or in a folder inside it. A pane in a
+linked worktree goes under the main checkout of its repository. A pane in a
+session on another machine goes under the repository of its worktree session.
+A pane in no repository is not in the section. The terminals section still
+shows it.
+
+The section is not in the default layout. Add `projects` to
+[`appearance.sidebar.sections`](config-options.md#appearance.sidebar.sections),
+or open Settings, go to Sidebar, select Sections, and press enter on
+`projects`:
+
+```toml
+[appearance.sidebar]
+sections = "sessions:25,projects,terminals,agents:34"
+```
+
+Click a project, or press enter on it in the rail, to fold its panes away. A
+folded project shows how many panes it has, and the state of the agent that
+most needs you. Click it again to open it. The rail keeps the folded projects
+after a restart. Click a pane, or press enter on it, to focus it. A pane in
+another session shows the name of that session on the right, and a click
+switches to that session.
+
 ## Git marks in the files section
 
 In a git repository, the files section marks each file that git sees as

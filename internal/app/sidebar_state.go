@@ -37,6 +37,7 @@ type sidebarStateFile struct {
 	Collapsed              bool                `json:"collapsed,omitempty"`
 	SectionSplit           int                 `json:"section_split,omitempty"`
 	ReposCollapsed         []string            `json:"repos_collapsed,omitempty"`
+	ProjectsCollapsed      []string            `json:"projects_collapsed,omitempty"`
 	AgentsFolds            map[string]bool     `json:"agents_folds,omitempty"`
 	AgentsPins             []string            `json:"agents_pins,omitempty"`
 	BoardList              bool                `json:"board_list,omitempty"`
@@ -117,6 +118,12 @@ func (m *OS) loadSidebarState() {
 			m.SidebarCollapsedRepos[repo] = true
 		}
 	}
+	if len(st.ProjectsCollapsed) > 0 {
+		m.SidebarCollapsedProjects = make(map[string]bool, len(st.ProjectsCollapsed))
+		for _, key := range st.ProjectsCollapsed {
+			m.SidebarCollapsedProjects[key] = true
+		}
+	}
 	if len(st.HostsOrder) > 0 {
 		m.SidebarHostOrder = st.HostsOrder
 	}
@@ -195,6 +202,7 @@ func (m *OS) saveSidebarState() {
 		Collapsed:              m.SidebarCollapsed,
 		SectionSplit:           m.SidebarSectionSplit,
 		ReposCollapsed:         collapsedRepoList(m.SidebarCollapsedRepos),
+		ProjectsCollapsed:      collapsedRepoList(m.SidebarCollapsedProjects),
 		HostsOrder:             m.SidebarHostOrder,
 		HostsCollapsed:         collapsedRepoList(m.SidebarCollapsedHosts),
 		HostSessionOrder:       m.SidebarHostSessionOrder,

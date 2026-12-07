@@ -189,6 +189,13 @@ func (m *OS) sidebarSignature() uint64 {
 	}
 	mixI(m.SidebarScroll[sidebarSectionGit])
 	mixU(m.gitView.gen)
+	mixI(m.SidebarScroll[sidebarSectionProjects])
+	mixU(m.projects.gen)
+	if sidebarLayoutHas(sidebarSectionProjects, &m.Settings) {
+		for _, w := range m.Windows {
+			mixS(firstNonEmptyStr(w.Cwd, w.DaemonCwd))
+		}
+	}
 
 	mixB(m.agentsOn())
 	mixS(m.sidebarAgentsFilter())

@@ -1287,6 +1287,11 @@ type OS struct {
 	// on the rail, keyed by host name. Persisted in the sidebar state file.
 	// See sidebar_hosts.go.
 	SidebarCollapsedHosts map[string]bool
+	// SidebarCollapsedProjects is the set of projects folded shut in the
+	// rail's projects section, keyed by host and repository root. Persisted in
+	// the sidebar state file. See sidebar_projects.go.
+	SidebarCollapsedProjects map[string]bool
+	projects                 projectsView
 	// SidebarHostOrder is the user's drag-defined order of the machine groups,
 	// applied over the daemon's sorted table (machines not named here keep
 	// their sorted order after the named ones). This machine is always first

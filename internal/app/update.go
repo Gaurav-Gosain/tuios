@@ -889,6 +889,9 @@ func (m *OS) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.noteGitStale(msg)
 	m.gitShown = false
 	gitSync := m.GitSyncCmd()
+	if projects := m.ProjectsSyncCmd(); projects != nil {
+		gitSync = tea.Batch(gitSync, projects)
+	}
 	filesShown := m.filesSectionEnabled()
 	var secondFiles, secondGit tea.Cmd
 	if m.secondarySidebarWidth() > 0 {
@@ -1017,6 +1020,10 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case GitStateMsg:
 		m.ApplyGitState(msg)
+		return m, nil
+
+	case ProjectReposMsg:
+		m.ApplyProjectRepos(msg)
 		return m, nil
 
 	case PendingCopyMsg:

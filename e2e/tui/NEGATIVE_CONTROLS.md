@@ -22180,3 +22180,15 @@ The frames are `far-path-open-here-labels`, `far-path-open-here-ask`,
 `far-path-open-here-done`, `far-path-read-only-menu` and
 `far-path-writable-copy` under `TUIOS_E2E_FRAMES`. Repeat from `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestFarPath' -v .`.
+### Rail projects section
+
+Run on 2026-12-07 on macOS. The tests are in `rail_projects_test.go`. The fixture starts the session in a checkout of its own, so the daemon records the session as one in a main checkout, and then moves three panes into two other repositories: PANEA to `alpha`, PANEB to `beta`, PANEC to a folder inside `alpha`. Each control cuts one wire from the fixed build, builds it, restores the source, and runs every `TestRailProjects` test against the cut binary; the fixed build passes them all.
+
+| Control: what was cut | Test that fails | Verdict |
+| --- | --- | --- |
+| The session's worktree root before the pane's own folder (`if root == "" && ...` in `sidebarProjectRows`), as the change first did | `TestRailProjectsGroupsPanesByRepository` ("the projects section is [alpha PANEA PANEB PANEC]") | **caught** |
+| `SidebarToggleProjectCollapsed` returns at once | `TestRailProjectsFoldsAProject` ("a click on alpha did not fold it") | **caught** |
+| `sidebarRowProjectPane` taken out of the click cases in `sidebar_mouse.go` | `TestRailProjectsClickFocusesThePane` ("PANEA is not restored, focused and sized") | **caught** |
+| `projects` taken out of `config.SidebarSectionNames` | all four, and `TestRailProjectsSettingsAddsTheSection` says "the Sections editor has no projects row under Not on the rail" | **caught** |
+
+The first control was found by a failure, not planned. On a slow run the daemon labelled the session with its checkout before the assertion, and the section put every pane under that repository. The fixture now starts the session in a checkout, so the record is there on every run.
