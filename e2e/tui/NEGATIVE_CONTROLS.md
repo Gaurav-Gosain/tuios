@@ -22041,3 +22041,29 @@ The frames are `rex-fleet-host-tab`, `rex-fleet-fan-tab`,
 `rex-fleet-layout-tab`, `rex-fleet-pip` and `rex-fleet-cp` under `TUIOS_E2E_FRAMES`. Repeat
 from `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRexFleet' -v .`.
+
+## TestTurnStartSnapshotDuringAWrite: a file that changes while the turn start reads it
+
+A clean filter in the daemon's global git config stops git on a read in the
+turn start snapshot of turn 2 until the test lets it go, so the change lands
+inside the snapshot with no sleep. In the case "truncated", main.go is
+truncated and held open, git reads it empty, and the test then writes and
+closes it. In the case "deleted and made again", main.go is deleted, git
+records it as deleted and stops on zz.txt, and the test then makes main.go
+again, as git checkout does. The stamp read its folder times after the
+snapshot, so they held the new main.go, and the check after the snapshot saw
+no change. SnapshotStamp now keeps no time for a folder that changed during
+the snapshot, so the check sees it and the snapshot is taken again.
+
+Run on 2026-12-07 on macOS (arm64), real backend, over main at d5338dbcc.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| Main | the build of main, which reads the folder times after the snapshot | "deleted and made again", 1 of 1 run: the hunk of TURN1-EDIT says "you · during turn 2" | **caught** |
+| No second snapshot | `stampTries = 1` in internal/worktree/stamp.go | both cases, 1 of 1 run: the hunk of TURN1-EDIT says "you · during turn 2" | **caught** |
+
+With the fix, 10 of 10 runs pass.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTurnStartSnapshotDuringAWrite$' .
+```
