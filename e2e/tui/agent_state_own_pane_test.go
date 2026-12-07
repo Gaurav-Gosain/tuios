@@ -16,8 +16,12 @@ const victimPrompt = `#!/usr/bin/env bash
 ask() { printf 'Allow the edit? [y/n] '; }
 trap 'printf "\nREDRAWN "; ask' WINCH
 ask
-# A short timeout lets the trap run while it waits.
-until read -r -t 0.2 ans; do :; done
+# A short timeout lets the trap run while it waits. A read that times out
+# keeps the bytes it already took, so add them to the answer: under load the
+# timeout can fall between the "y" and the newline of one line.
+ans=
+until read -r -t 0.2 part; do ans+=$part; done
+ans+=$part
 printf 'ANSWERED:%s\n' "$ans"
 `
 
