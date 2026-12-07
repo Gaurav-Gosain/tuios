@@ -139,6 +139,8 @@ func (p *panePipe) summary() map[string]any {
 	return out
 }
 
+var testHookPipeReplace func()
+
 type pipePaneParams struct {
 	Session  string `json:"session"`
 	Window   string `json:"window"`
@@ -215,8 +217,15 @@ func (d *Daemon) verbPipePane(cs *connState, params json.RawMessage) (any, *verb
 	if d.panePipes.m == nil {
 		d.panePipes.m = map[string]*panePipe{}
 	}
-	if cur := d.panePipes.m[pty.ID]; cur != nil {
+	for {
+		cur := d.panePipes.m[pty.ID]
+		if cur == nil {
+			break
+		}
 		d.panePipes.mu.Unlock()
+		if testHookPipeReplace != nil {
+			testHookPipeReplace()
+		}
 		cur.end("replaced")
 		<-cur.done
 		d.panePipes.mu.Lock()

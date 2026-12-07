@@ -14,8 +14,8 @@ colour codes, cursor moves, the carriage returns the terminal adds. `cat` or
 
 ## Turn a log on and off
 
-- Press <kbd>leader</kbd> <kbd>y</kbd> (action `toggle_pane_log`) in the
-  pane. The first press starts a log of the focused pane in the pane log
+- Press <kbd>leader</kbd> <kbd>t</kbd> <kbd>o</kbd> (action `toggle_pane_log`)
+  in the pane. The first press starts a log of the focused pane in the pane log
   folder. The next press stops it. The command palette has the same action:
   "Pane log: write this pane to a file, or stop the log".
 - While a pane logs, its title shows `[log]`, on every client attached to the

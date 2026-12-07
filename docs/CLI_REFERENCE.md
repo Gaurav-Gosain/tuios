@@ -2390,7 +2390,7 @@ tuios pipe-pane --list [--json]
 
 While a pane has a pipe, its title shows `[log]`, and `list-windows --json`
 gives the pane `"logging": true`. The `toggle_pane_log` key (<kbd>leader</kbd>
-<kbd>y</kbd>) does `pipe-pane -o --log` on the focused pane.
+<kbd>t</kbd> <kbd>o</kbd>) does `pipe-pane -o --log` on the focused pane.
 
 **Examples:**
 ```bash

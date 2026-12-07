@@ -239,10 +239,10 @@ func TestPipePaneLogsRawBytesWithACapAndRotation(t *testing.T) {
 	before := readFileOr(logPath)
 	send("after-stop")
 	waitHandoffPane(t, base, paneLogSession, pane, regexp.MustCompile(`^got-after-stop`), shellTimeout)
-	time.Sleep(300 * time.Millisecond)
-	if s := readFileOr(logPath); s != before || strings.Contains(s, "after-stop") {
-		t.Fatalf("output after stop reached the file")
-	}
+	stayTrue(t, "output after stop stays out of the file", 300*time.Millisecond, func() (bool, string) {
+		s := readFileOr(logPath)
+		return s == before && !strings.Contains(s, "after-stop"), s
+	})
 }
 
 // TestPaneLogKeyMarksTheTitle logs the focused pane with the leader key and
@@ -260,16 +260,16 @@ func TestPaneLogKeyMarksTheTitle(t *testing.T) {
 	}
 	saveFrame(t, term, "pane-log-before")
 
-	if err := term.SendKeys(tuitest.Ctrl('b'), "y"); err != nil {
-		t.Fatalf("send leader y: %v", err)
+	if err := term.SendKeys(tuitest.Ctrl('b'), "t", "o"); err != nil {
+		t.Fatalf("send leader t o: %v", err)
 	}
 	if err := term.WaitFor(badge, uiTimeout); err != nil {
-		t.Fatalf("the title shows no log badge after leader y: %v\n%s", err, term.Snapshot())
+		t.Fatalf("the title shows no log badge after leader t o: %v\n%s", err, term.Snapshot())
 	}
 	saveFrame(t, term, "pane-log-on")
 	l := paneLogList(t, base)
 	if len(l.Pipes) != 1 || filepath.Dir(l.Pipes[0].Path) != logs || l.Pipes[0].Kind != "file" {
-		t.Fatalf("leader y: want one file log in %s, got %+v", logs, l.Pipes)
+		t.Fatalf("leader t o: want one file log in %s, got %+v", logs, l.Pipes)
 	}
 	logPath := l.Pipes[0].Path
 	if _, err := tuiosCLI(t, base, "send-text", "-s", sess, "echo key-$((40+2))\n"); err != nil {
@@ -280,14 +280,14 @@ func TestPaneLogKeyMarksTheTitle(t *testing.T) {
 		return strings.Contains(s, "key-42"), s
 	})
 
-	if err := term.SendKeys(tuitest.Ctrl('b'), "y"); err != nil {
-		t.Fatalf("send leader y again: %v", err)
+	if err := term.SendKeys(tuitest.Ctrl('b'), "t", "o"); err != nil {
+		t.Fatalf("send leader t o again: %v", err)
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return !badge(s) }, uiTimeout); err != nil {
 		t.Fatalf("the log badge stays after the key stopped the log: %v\n%s", err, term.Snapshot())
 	}
 	if l := paneLogList(t, base); len(l.Pipes) != 0 {
-		t.Fatalf("the second leader y must stop the log, the list says %+v", l.Pipes)
+		t.Fatalf("the second leader t o must stop the log, the list says %+v", l.Pipes)
 	}
 	saveFrame(t, term, "pane-log-off")
 

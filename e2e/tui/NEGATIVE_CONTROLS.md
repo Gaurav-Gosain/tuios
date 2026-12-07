@@ -35,7 +35,7 @@ Repeat from `e2e/tui`:
 | `panePipe.write` never rotates (`if false && pp.size >= pp.maxBytes`) | `TestPipePaneLogsRawBytesWithACapAndRotation` | "the log rotates and holds the last line" | caught |
 | `panePipe.rotate` deletes the full file instead of moving it to `NAME.1` | `TestPipePaneLogsRawBytesWithACapAndRotation` | "the full file pane.log.2: want exactly 4096 bytes ... no such file or directory" | caught |
 | `panePipe.write` drops the ESC bytes | `TestPipePaneLogsRawBytesWithACapAndRotation` | "the log must hold the raw bytes" | caught |
-| `windowTitleText` adds no badge for `Logging` | `TestPaneLogKeyMarksTheTitle` | "the title shows no log badge after leader y" | caught |
+| `windowTitleText` adds no badge for `Logging` | `TestPaneLogKeyMarksTheTitle` | "the title shows no log badge after leader t o" | caught |
 | the shim does not register `pipe-pane` | `TestTmuxShimPipePaneRunsTheCommand` | "the script under the shim failed; the pipe wrote \"\"" | caught |
 | `panePipe.closeSink` returns before it ends the command | `TestTmuxShimPipePaneRunsTheCommand` | "the stopped pipe's command ends" | caught |
 

@@ -273,6 +273,9 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="daemon.host_heartbeat_timeout_seconds"></a>`daemon.host_heartbeat_timeout_seconds` | int | `5` | Seconds one ping to another machine waits for its reply. Two misses end the link. 0 uses 5 Range: 0 to 60. |
 | <a id="daemon.keep_awake"></a>`daemon.keep_awake` | string | `off` | Keep the machine from sleeping: while an agent works on this machine, while the daemon runs, or never. The display can still lock. Values: `off`, `agents`, `on`. |
 | <a id="daemon.log_level"></a>`daemon.log_level` | string | `off` | How much the daemon logs Values: `off`, `errors`, `basic`, `messages`, `verbose`, `trace`. |
+| <a id="daemon.pane_log_dir"></a>`daemon.pane_log_dir` | string | empty | The folder for pane logs that the pane log key and tuios pipe-pane --log start. An absolute path, or one that starts with ~. Empty uses pane-logs beside the daemon log |
+| <a id="daemon.pane_log_keep"></a>`daemon.pane_log_keep` | int | `0` | How many full files a pane log keeps beside the file it writes. The oldest goes first. 0 uses 3 Range: 0 to 20. |
+| <a id="daemon.pane_log_max_mb"></a>`daemon.pane_log_max_mb` | int | `0` | Most MiB one pane log file holds. A full file moves to NAME.1. 0 uses 16 Range: 0 to 1024. |
 | <a id="daemon.persist_scrollback"></a>`daemon.persist_scrollback` | bool | `true` | Save each pane's history and show it again after a daemon restart. A change applies when the daemon next starts. |
 | <a id="daemon.persist_scrollback_kb"></a>`daemon.persist_scrollback_kb` | int | `0` | Most KiB one pane's saved history takes on disk. 0 uses 2048. A change applies when the daemon next starts. Range: 0 to 1048576. |
 | <a id="daemon.persist_scrollback_lines"></a>`daemon.persist_scrollback_lines` | int | `0` | Most history lines one pane saves. 0 uses 1000. A change applies when the daemon next starts. Range: 0 to 1000000. |

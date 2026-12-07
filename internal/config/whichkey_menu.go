@@ -76,6 +76,7 @@ var windowMenuRows = []menuRow{
 	{parts: []menuPart{{"split_vertical", "Split right"}}, desc: "Split right"},
 	{parts: []menuPart{{"split_horizontal", "Split down"}}, desc: "Split down"},
 	{parts: []menuPart{{"prefix_fullscreen", "Toggle zoom"}}, desc: "Toggle zoom"},
+	{parts: []menuPart{{ActionTogglePaneLog, "Pane log"}}, desc: "Pane log"},
 	{parts: []menuPart{{"terminal_focus_left", "Focus pane left"}, {"focus_down", "Focus pane down"}, {"focus_up", "Focus pane up"}, {"terminal_focus_right", "Focus pane right"}}, desc: "Focus pane"},
 	{parts: []menuPart{{"swap_left", "Swap pane left"}, {"swap_down", "Swap pane down"}, {"swap_up", "Swap pane up"}, {"swap_right", "Swap pane right"}}, desc: "Swap pane"},
 	{parts: []menuPart{{"resize_master_shrink", "Narrower"}, {"resize_master_grow", "Wider"}}, desc: "Pane width"},
@@ -250,7 +251,6 @@ func menuSections(prefixType string, st MenuState) []menuSection {
 		row("prefix_explore", "Focus sidebar"),
 		row("prefix_file_search", "Files"),
 		row("toggle_calm", "Calm mode"),
-		row(ActionTogglePaneLog, "Pane log"),
 	)
 	return []menuSection{
 		{title: "Workspaces", rows: leaderWorkspaceRows},
