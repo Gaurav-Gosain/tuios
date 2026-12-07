@@ -41,6 +41,9 @@ func (c *Client) cockpit() (*cockpitConn, error) {
 		return nil, err
 	}
 	raw, err := vc.Call("attach-presence", map[string]any{"dialogs": true, "draws_popups": true})
+	if refusedParam(err) == "draws_popups" {
+		raw, err = vc.Call("attach-presence", map[string]any{"dialogs": true})
+	}
 	if err != nil {
 		vc.Close()
 		return nil, err

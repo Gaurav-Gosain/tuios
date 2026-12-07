@@ -429,6 +429,9 @@ func (a *App) setState(h *host, st proto.State) {
 		for _, p := range s.Panes {
 			live[p.ID] = true
 		}
+		for _, p := range s.Popups {
+			live[p.ID] = true
+		}
 	}
 	a.heldPanes(live)
 	for id := range a.terms {

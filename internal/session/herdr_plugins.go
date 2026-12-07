@@ -596,7 +596,7 @@ func (d *Daemon) herdrPluginPaneOpen(cs *connState, params json.RawMessage) (any
 	popup := placement == herdrplugin.PlacementPopup || placement == herdrplugin.PlacementOverlay
 	if popup {
 		verb = "popup"
-		if !d.hasTUIClient(sess) {
+		if !d.hasPopupViewer(sess) {
 			return nil, herdrErr("no_client", "a popup is drawn on a screen, so it needs an attached client. Attach one with tuios attach "+sess.Name()+", then try again")
 		}
 	}
