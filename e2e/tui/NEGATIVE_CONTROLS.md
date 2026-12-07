@@ -22372,3 +22372,20 @@ The token checks of holdMailListing and holdMailSend and the allowlist each hold
 
 The session_id check of holdToPane and the session id role of tokenVerbParams each hold the token alone, so a control must turn off both to see the token stream another session.
 
+## The shimmer while the terminal is out of focus
+
+A working agent row shimmers at eight frames a second. The shimmer pauses
+while the host terminal reports a blur (mode 1004) and comes back on the focus
+event. `TestBlurredHostPausesTheShimmer` (`motion_blur_test.go`) measures the
+motion frames, the context switches and the bytes written over 5 s with the
+terminal in focus and 5 s out of focus. It saves `blur-cost.json` and a frame
+of each state.
+
+Run on 2026-12-07 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `shimmerActive` does not ask `HostLooking` (main before the change) | `TestBlurredHostPausesTheShimmer` | "the shimmer ran 8.0 frames a second with the terminal out of focus, want 0" and "406 context switches a second out of focus and 428 in focus" | caught |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestBlurredHostPausesTheShimmer$' .`.
