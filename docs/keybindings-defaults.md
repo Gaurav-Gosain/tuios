@@ -814,7 +814,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `alt+left` | `terminal_focus_left` | Focus the pane to the left |
 | `alt+right` | `terminal_focus_right` | Focus the pane to the right |
 | `ctrl+shift+alt+i` | `toggle_multifocus_active` | Add or remove the focused pane from multifocus |
-| `ctrl+shift+z` | `toggle_zoom` | Toggle zoom (fullscreen) |
+| `ctrl+shift+enter` | `toggle_zoom` | Toggle zoom (fullscreen) |
 
 ## Copy mode (fixed keys)
 

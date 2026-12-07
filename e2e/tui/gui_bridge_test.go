@@ -957,7 +957,7 @@ func TestGUIBridgeKeybinds(t *testing.T) {
 	rebound := edited + "\n[keybindings.gui]\ntoggle_zoom = [\"ctrl+shift+m\"]\n"
 	writeConfigAtomically(t, cfg, []byte(rebound))
 	kb = b.waitKeybinds(2)
-	if !has(kb, "gui", "toggle_zoom", "ctrl+shift+m") || has(kb, "gui", "toggle_zoom", "ctrl+shift+z") {
+	if !has(kb, "gui", "toggle_zoom", "ctrl+shift+m") || has(kb, "gui", "toggle_zoom", "ctrl+shift+enter") {
 		t.Errorf("after the reload, toggle_zoom is not on ctrl+shift+m alone")
 	}
 }

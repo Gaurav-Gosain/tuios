@@ -134,7 +134,7 @@ func getDefaultGUIKeybinds() map[string][]string {
 		"close_window":             mac("cmd+w", "ctrl+shift+w"),
 		"gui_split_root_right":     {"mod+shift+alt+d"},
 		"gui_split_root_down":      {"mod+shift+alt+e"},
-		"toggle_zoom":              mac("cmd+shift+enter", "ctrl+shift+z"),
+		"toggle_zoom":              mac("cmd+shift+enter", "ctrl+shift+enter"),
 		"gui_pane_picker":          {"ctrl+shift+space"},
 		"terminal_focus_left":      mac("cmd+alt+left", "alt+left"),
 		"terminal_focus_right":     mac("cmd+alt+right", "alt+right"),
