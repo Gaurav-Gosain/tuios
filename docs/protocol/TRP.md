@@ -323,12 +323,13 @@ does this:
 
 | Option | What the server does |
 |---|---|
-| `from="LIST"` | Checks the client address on each Auth, as sshd does: a match of a `!` entry refuses, a match of another entry allows. An entry is an address pattern with `*` and `?`, or a CIDR range. The server does not look up host names, so a host name never matches. An entry that is not valid refuses the line. |
+| `from="LIST"` | Checks the client address on each Auth, as sshd does: a match of a `!` entry refuses, a match of another entry allows. An entry is an address, a CIDR range, or an address pattern with `*` and `?`. The server does not look up host names, so a host name never matches. A `!` entry must be an address or a CIDR range. With `UseDNS yes`, sshd also matches a `!` entry against the host name of the client, and the server cannot do this. So a `!` entry with a host name or a wildcard refuses the line. These also refuse the line: an entry that is not valid, an entry with a space, and a second `from=`. |
 | `expiry-time="TIME"` | Refuses the key from that time. TIME is `YYYYMMDD[HHMM[SS]]`, in local time, or in UTC with `Z` at the end. |
 | `restrict`, `no-pty` | The key gets no terminal: the server refuses attach and input streams. A later `pty` turns this off, as in sshd. With `command=`, the command decides. |
 | `command="CMD"` | The server accepts only the command that `tuios pair` writes: `TUIOS stdio-proxy --as NAME`, where TUIOS is a tuios binary. The key then reaches the daemon only on its link sockets, as the machine NAME, so the `[hosts.NAME]` policy holds each call. The server refuses `trp.get` and transfer streams for the key. Any other command refuses the line. |
-| `no-agent-forwarding`, `no-port-forwarding`, `no-X11-forwarding`, `no-user-rc`, `permitopen`, `permitlisten`, `tunnel`, and the options that turn these back on | No effect. TRP forwards no agent, port, X11 display or tun device, and runs no rc file. |
+| `no-agent-forwarding`, `no-port-forwarding`, `no-X11-forwarding`, `no-user-rc`, and the options that turn these back on | No effect. TRP forwards no agent, port or X11 display, and runs no rc file. A value after one of these options refuses the line, as in sshd. |
 | `no-touch-required` | No effect. The server checks the user presence flag of a security key always. |
+| `permitopen`, `permitlisten`, `tunnel` | Refuses the line. TRP forwards no port or tun device. |
 | Any other option, such as `environment`, `principals`, `cert-authority` or `verify-required` | Refuses the line. |
 
 Like sshd, the server takes the first line for the key whose options let it
