@@ -1065,7 +1065,7 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 	reply, truncated := diffScreenLines(before, after, lines)
 	replySource := "screen"
 	if settledBy != askSettledStalled {
-		if text, ok := d.askTranscriptReply(sess, target.ID, mark); ok {
+		if text, ok := d.askTranscriptReply(sess, target.ID, mark, submittedAt, p.Text); ok {
 			reply, truncated = tailLines(text, 0, lines)
 			replySource = "transcript"
 		}

@@ -12,6 +12,8 @@ const askTranscriptEntries = 200
 
 const askTranscriptWait = 2 * time.Second
 
+const askLateJoinTimeSlack = 2 * time.Second
+
 func (d *Daemon) transcriptOptions(sess *Session, window string) (string, transcriptview.Options, bool) {
 	reg := d.agentMatcher.registry
 	path, harnessID, format, session, leaf, joined := sess.transcriptViewOf(window)
@@ -48,13 +50,15 @@ func (d *Daemon) askTranscriptMark(sess *Session, window string) askMark {
 	return askMark{joined: true, cursor: page.Cursor}
 }
 
-func (d *Daemon) askTranscriptReply(sess *Session, window string, mark askMark) (string, bool) {
+func (d *Daemon) askTranscriptReply(sess *Session, window string, mark askMark, submittedAt time.Time, question string) (string, bool) {
 	if !mark.joined {
-		return "", false
+		if _, _, ok := d.transcriptOptions(sess, window); !ok {
+			return "", false
+		}
 	}
 	deadline := time.Now().Add(askTranscriptWait)
 	for {
-		if text, ok := d.readAskReply(sess, window, mark.cursor); ok {
+		if text, ok := d.readAskReply(sess, window, mark, submittedAt, question); ok {
 			return text, true
 		}
 		if time.Now().After(deadline) || d.ctx.Err() != nil {
@@ -64,12 +68,12 @@ func (d *Daemon) askTranscriptReply(sess *Session, window string, mark askMark) 
 	}
 }
 
-func (d *Daemon) readAskReply(sess *Session, window, cursor string) (string, bool) {
+func (d *Daemon) readAskReply(sess *Session, window string, mark askMark, submittedAt time.Time, question string) (string, bool) {
 	path, opts, ok := d.transcriptOptions(sess, window)
 	if !ok {
 		return "", false
 	}
-	opts.After, opts.Limit = cursor, askTranscriptEntries
+	opts.After, opts.Limit = mark.cursor, askTranscriptEntries
 	page, err := transcriptview.Read(path, opts)
 	if err != nil {
 		return "", false
@@ -78,7 +82,15 @@ func (d *Daemon) readAskReply(sess *Session, window, cursor string) (string, boo
 	isPrompt := func(e transcriptview.Entry) bool {
 		return e.Role == transcriptview.RoleUser && e.Kind == transcriptview.KindText
 	}
-	if page.Reset || cursor == "" {
+	if !mark.joined {
+		i := lastIndexFunc(entries, isPrompt)
+		if i < 0 || !askPromptMatchesTurn(entries[i], submittedAt, question) {
+			return "", false
+		}
+		entries = entries[i+1:]
+		return assistantText(entries)
+	}
+	if page.Reset || mark.cursor == "" {
 		if i := lastIndexFunc(entries, isPrompt); i >= 0 {
 			entries = entries[i+1:]
 		}
@@ -86,6 +98,24 @@ func (d *Daemon) readAskReply(sess *Session, window, cursor string) (string, boo
 		entries = entries[i+1:]
 	}
 	return assistantText(entries)
+}
+
+func askPromptMatchesTurn(prompt transcriptview.Entry, submittedAt time.Time, question string) bool {
+	if prompt.At > 0 && !submittedAt.IsZero() {
+		floor := submittedAt.Truncate(time.Second).Add(-askLateJoinTimeSlack).UnixMilli()
+		if prompt.At < floor {
+			return false
+		}
+	}
+	want := strings.TrimSpace(transcriptText(promptBody(question)))
+	got := strings.TrimSpace(prompt.Text)
+	if want == "" || got == "" {
+		return false
+	}
+	if prompt.Truncated {
+		return strings.HasPrefix(want, got)
+	}
+	return got == want
 }
 
 func assistantText(entries []transcriptview.Entry) (string, bool) {
