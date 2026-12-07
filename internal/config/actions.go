@@ -420,6 +420,7 @@ var actionTable = [...]ActionSpec{
 	{Name: "hints_all_panes", Desc: "Label the text on all panes to copy it"},
 
 	{Name: ActionEditScrollback, Desc: "Open the scrollback in the editor"},
+	{Name: ActionCopyLastOutput, Desc: "Copy the output of the last command"},
 	{Name: ActionClearScrollback, Desc: "Clear the scrollback and the screen above the prompt"},
 
 	{Name: ActionCopyModeSearchForward, Desc: "Enter copy mode and search forward"},

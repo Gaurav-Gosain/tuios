@@ -22066,4 +22066,18 @@ With the fix, 10 of 10 runs pass.
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTurnStartSnapshotDuringAWrite$' .
+## Copy the last command output
+
+Each control changed one line, built the binary, and ran
+`TestCopyLastCommandOutput`.
+
+Run on 2026-12-07 on Linux (amd64), real backend.
+
+| Wiring | Change | Failure | Verdict |
+| --- | --- | --- | --- |
+| The key | `PrefixMode` default: `copy_last_output = ["y"]` cut | `/standalone` and `/daemon`: prefix y writes nothing to the clipboard | **caught** |
+| The last command | `lastFinishedCommand` returns the oldest C and D pair | `/standalone` and `/daemon`: the clipboard holds FIRSTX, not LAST1 to LAST3 | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestCopyLastCommandOutput$' .
 ```

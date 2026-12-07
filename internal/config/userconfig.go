@@ -1648,6 +1648,7 @@ func DefaultConfig() *UserConfig {
 				"choose_buffer":             {"#"},
 				"prefix_transfers":          {"u"},
 				ActionEditScrollback:        {"E"},
+				ActionCopyLastOutput:        {"y"},
 				"set_note":                  {"I"},
 			},
 			WindowPrefix: map[string][]string{
@@ -3499,6 +3500,7 @@ var yieldingDefaults = map[string]bool{
 	"prefix_transfers":     true,
 	"file_send":            true,
 	ActionEditScrollback:   true,
+	ActionCopyLastOutput:   true,
 	"focus_down":           true,
 	"focus_up":             true,
 	"next_agent":           true,
