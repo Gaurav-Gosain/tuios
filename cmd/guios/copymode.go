@@ -326,6 +326,10 @@ func (a *App) copyKey(k string) {
 		cm.message = strconv.Itoa(cm.count)
 		return
 	}
+	if a.copyPipeKey(k) {
+		cm.count = 0
+		return
+	}
 	k, ok := a.viewKey(config.TableCopyMode, k, copyNative)
 	if !ok {
 		cm.count = 0
@@ -447,9 +451,13 @@ func (a *App) copyKey(k string) {
 			return
 		}
 		text := cm.selected()
+		cm.visual = visualNone
+		if cmd := a.tk.copyCommand; cmd != "" {
+			a.pipeSelection(text, cmd, config.CopyCommandLabel(cmd))
+			return
+		}
 		a.copyText = text
 		a.addBuffer(text)
-		cm.visual = visualNone
 		cm.message = locales.CopyModeYanked(strconv.Itoa(utf8.RuneCountInString(text)))
 	}
 	cm.clamp()

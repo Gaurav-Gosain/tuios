@@ -36,12 +36,15 @@ func takeRexEnv() rexEnv {
 	return e
 }
 
-func createBackendPane(sessionName, cwd string, command []string, cols, rows int) (string, error) {
+func createBackendPane(sessionName, cwd, name string, command []string, cols, rows int) (string, error) {
 	if err := ensureDaemon(); err != nil {
 		return "", err
 	}
 	win := map[string]any{"session": sessionName, "cwd": cwd, "focus": false, "cols": cols, "rows": rows, "close_on_exit": true}
 	sess := map[string]any{"name": sessionName, "cwd": cwd, "width": cols, "height": rows, "window": false}
+	if name != "" {
+		win["name"] = name
+	}
 	if len(command) > 0 {
 		win["command"] = command
 	}
@@ -177,7 +180,7 @@ func historyPush(rows []byte, screenRows int) []byte {
 
 func (v *paneView) replacePane() (session.PaneStreamReply, error) {
 	cwd, _ := os.Getwd()
-	id, err := createBackendPane(v.session, cwd, nil, v.cols, v.rows)
+	id, err := createBackendPane(v.session, cwd, "", nil, v.cols, v.rows)
 	if err != nil {
 		return session.PaneStreamReply{}, err
 	}

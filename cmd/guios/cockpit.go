@@ -44,6 +44,7 @@ const (
 	ckRowAgent
 	ckRowItem
 	ckRowMore
+	ckRowBand
 )
 
 type ckRow struct {
@@ -54,6 +55,7 @@ type ckRow struct {
 	item   *daemonclient.AttentionItem
 	key    string
 	folded bool
+	title  string
 }
 
 type ckPlaced struct {
@@ -112,6 +114,10 @@ type cockpit struct {
 	folded              map[int]bool
 	opened              map[int]bool
 	needsOnly           bool
+	kind                string
+	groupBy             string
+	marks               map[string]bool
+	recap               ckRecapView
 	tab                 string
 	picked              string
 	chosen              map[string]string
@@ -195,7 +201,7 @@ func (a *App) cockpitEvent(ev *proto.DaemonEvent) {
 	}
 	if !a.ck.open {
 		switch ev.Type {
-		case "agent-state", "attention", "agent-message", "window-closed", "window-created", "agent-seen":
+		case "agent-state", "attention", "agent-message", "window-closed", "window-created", "agent-seen", "agent-meta":
 			a.refreshCockpit()
 		}
 		return
@@ -252,6 +258,11 @@ func (a *App) refreshCockpit() {
 				a.ck.err = ""
 				a.ck.agents, a.ck.items, a.ck.loaded = agents, items, true
 				a.ck.agentsAt = time.Now()
+				if at := cl.HumanInputAt(); !at.IsZero() {
+					a.notes.quietUntil = at.Add(time.Duration(a.notifyCfg.QuietActive()) * time.Second)
+				}
+				a.syncNotes()
+				a.runPendingActions()
 				a.ck.ckRefetched(began)
 				a.shareAgentStates()
 				a.ckKeepAnswered()
@@ -424,8 +435,14 @@ func (a *App) buildCockpitRows(c *ui.Context) []ckRow {
 		groups[g] = append(groups[g], ckRow{kind: ckRowAgent, group: g, agent: i, key: "a:" + ag.Key()})
 	}
 	var rows []ckRow
+	var bands []ckBand
 	for g := range ckGroups {
-		items := groups[g]
+		var items []ckRow
+		for _, r := range groups[g] {
+			if ck.kindAdmits(r) {
+				items = append(items, r)
+			}
+		}
 		if len(items) == 0 || ck.needsOnly && g != ckNeeds {
 			continue
 		}
@@ -460,6 +477,10 @@ func (a *App) buildCockpitRows(c *ui.Context) []ckRow {
 				return ai.Name < aj.Name
 			})
 		}
+		if ck.groupBy != ckGroupState && g != ckNeeds {
+			bands = a.ckBandAdd(bands, ck.groupBy, items)
+			continue
+		}
 		head := ckRow{kind: ckRowHead, group: g, agent: -1, count: len(items), key: "h:" + strconv.Itoa(g)}
 		if ck.folded[g] {
 			head.folded = true
@@ -474,6 +495,10 @@ func (a *App) buildCockpitRows(c *ui.Context) []ckRow {
 			}
 			rows = append(rows, r)
 		}
+	}
+	for _, b := range bands {
+		rows = append(rows, ckRow{kind: ckRowBand, agent: -1, count: len(b.rows), title: b.title, key: "b:" + b.key})
+		rows = append(rows, b.rows...)
 	}
 	return rows
 }

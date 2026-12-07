@@ -22,6 +22,7 @@ func settingsIndex() []searchEntry {
 		{"general", locales.SetAskBeforeClosing(), "confirm-close quit kill"},
 		{"general", locales.SetKeepHistory(), "persist_scrollback history scrollback reboot restore persist"},
 		{"general", locales.SetResumeAgents(), "resume_agents claude codex pi opencode conversation restore reboot"},
+		{"general", locales.KeepAwakeTitle(), "keep_awake sleep suspend caffeinate power inhibit agents"},
 		{"general", locales.SetSessionHistory(), "session-history ended sessions archived resume claude codex conversation"},
 		{"general", locales.SetGitStatus(), "git-status branch changes diff repository worktree"},
 		{"general", locales.SetDiffLayout(), "diff-layout diff unified split side by side changes"},
@@ -77,6 +78,7 @@ func settingsIndex() []searchEntry {
 		{"advanced", locales.SetLog(), "kerod log debug"},
 		{"advanced", locales.SetFolder(), "data directory finder"},
 		{"advanced", locales.SetReset(), "defaults reset"},
+		{"notifications", locales.SetTrayCounts(), "tray-counts menu bar status item count"},
 	}
 	if runtime.GOOS == "darwin" {
 		entries = append(entries, searchEntry{"general", locales.SetAppIcon(), "macos-show-app-icon dock menu bar menubar tray status item hide"},
@@ -109,6 +111,7 @@ var actionWords = map[string]string{
 	"session.attention":   "waiting blocked attention notification needs input agent",
 	"agents.toggle":       "agents cockpit inbox approvals thread mail board",
 	"agents.new":          "new agent start spawn launch claude codex fan attempts worktree task",
+	"machine.keepAwake":   "keep awake sleep suspend caffeinate power inhibit",
 	"session.next":        "switch tab forward",
 	"session.previous":    "switch tab back backward",
 	"session.rename":      "name title label",

@@ -85,6 +85,9 @@ func (d *Daemon) verbListAttention(_ *connState, params json.RawMessage) (any, *
 		"seq":         seq,
 		"boot_id":     d.events.bootIdentity(),
 	}
+	if last := d.lastHumanInput(); !last.IsZero() {
+		out["human_input_at"] = last.UnixNano()
+	}
 	if sel != nil {
 		out["select"] = sel.String()
 	}

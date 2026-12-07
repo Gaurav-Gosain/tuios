@@ -33,7 +33,13 @@ type conversationLog struct {
 	mu     sync.Mutex
 	loaded bool
 	list   []Conversation
+
+	writesMu sync.Mutex
+	writes   sync.WaitGroup
+	closed   bool
 }
+
+var conversationAddHook func()
 
 func conversationsPath() string {
 	return filepath.Join(getResurrectionDir(), "conversations", "ended.json")
@@ -82,6 +88,9 @@ func (l *conversationLog) add(c Conversation) {
 	if c.Harness == "" || c.ID == "" {
 		return
 	}
+	if conversationAddHook != nil {
+		conversationAddHook()
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.loadLocked()
@@ -91,6 +100,22 @@ func (l *conversationLog) add(c Conversation) {
 	l.list[0] = c
 	l.list = l.list[:min(len(l.list), maxConversations)]
 	l.saveLocked()
+}
+
+func (l *conversationLog) addLater(c Conversation) {
+	l.writesMu.Lock()
+	defer l.writesMu.Unlock()
+	if l.closed {
+		return
+	}
+	l.writes.Go(func() { l.add(c) })
+}
+
+func (l *conversationLog) close() {
+	l.writesMu.Lock()
+	l.closed = true
+	l.writesMu.Unlock()
+	l.writes.Wait()
 }
 
 //go:noinline

@@ -121,6 +121,7 @@ func (a *App) agentRow(c *ui.Context, pal *palette, ag client.Agent, need *ckNee
 					}
 					ui.Text(c, flat(rest)).FontSize(fsSmall).TextColor(col).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
 				}
+				a.agentFigures(c, pal, ag)
 			})
 		})
 	})

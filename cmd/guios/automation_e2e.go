@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -189,6 +190,69 @@ func startProbe(a *App) {
 						a.update(func() { got <- a.lastToast })
 						line, _ := json.Marshal(map[string]string{"action": name, "toast": <-got})
 						conn.Write(append(line, '\n'))
+						continue
+					}
+					if rest, ok := strings.CutPrefix(sc.Text(), "noteaction "); ok {
+						f := strings.SplitN(rest, " ", 3)
+						for len(f) < 3 {
+							f = append(f, "")
+						}
+						a.update(func() { a.lastToast = ""; a.noteAction(f[0], f[1], f[2]) })
+						time.Sleep(1500 * time.Millisecond)
+						got := make(chan string, 1)
+						a.update(func() { got <- a.lastToast })
+						line, _ := json.Marshal(map[string]string{"note": f[0], "action": f[1], "toast": <-got})
+						conn.Write(append(line, '\n'))
+						continue
+					}
+					if sc.Text() == "notes" {
+						got := make(chan map[string]any, 1)
+						a.update(func() {
+							ids := []string{}
+							for id := range a.notes.shown {
+								ids = append(ids, id)
+							}
+							slices.Sort(ids)
+							needs, working := a.trayCounts()
+							got <- map[string]any{"shown": ids, "tray_title": a.pop.lastTitle, "needs": needs, "working": working}
+						})
+						line, _ := json.Marshal(<-got)
+						conn.Write(append(line, '\n'))
+						continue
+					}
+					if sc.Text() == "traypop" {
+						done := make(chan bool, 1)
+						a.update(func() { a.trayClicked(); done <- a.pop.win != nil && a.pop.win.IsVisible() })
+						line, _ := json.Marshal(map[string]bool{"visible": <-done})
+						conn.Write(append(line, '\n'))
+						continue
+					}
+					if sc.Text() == "traypopq" {
+						done := make(chan bool, 1)
+						a.update(func() {
+							if a.pop.win == nil {
+								a.newPopover()
+							}
+							a.pop.shownAt = time.Now()
+							a.fitPopover()
+							a.pop.win.SetPosition(1511, 76)
+							a.pop.win.Show()
+							done <- a.pop.win.IsVisible()
+						})
+						line, _ := json.Marshal(map[string]bool{"visible": <-done})
+						conn.Write(append(line, '\n'))
+						continue
+					}
+					if look, ok := strings.CutPrefix(sc.Text(), "appearance "); ok {
+						done := make(chan struct{})
+						a.update(func() {
+							s := a.set.Clone()
+							s.Appearance = look
+							a.apply(s, false)
+							close(done)
+						})
+						<-done
+						conn.Write([]byte("ok\n"))
 						continue
 					}
 					if sc.Text() == "opencheck" {

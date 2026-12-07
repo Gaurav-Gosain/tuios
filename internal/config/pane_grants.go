@@ -71,8 +71,9 @@ type PermissionsConfig struct {
 	Mode string `toml:"mode,omitempty"`
 	// Grants is what a pane holds under strict when it was started with no
 	// grants of its own. Nil is DefaultStrictGrants; an empty list is no
-	// grants at all. Names outside PaneGrantNames are dropped.
-	Grants []string `toml:"grants,omitempty"`
+	// grants at all. Names outside PaneGrantNames are dropped. omitzero keeps
+	// an empty list in the file, so a save does not turn it back into nil.
+	Grants []string `toml:"grants,omitzero"`
 }
 
 // ResolvedPermissions is the table as the daemon uses it.

@@ -2409,6 +2409,7 @@ List the Inbox: everything in every session waiting for the person, on this mach
 | `total` | int | How many items are listed. |
 | `seq` | int | The event seq the answer is current to. Subscribe with after_seq set to it and the boot_id below, and every attention event after the listing is replayed. |
 | `boot_id` | string | The daemon start the seq belongs to. |
+| `human_input_at` | int | When a person last typed into a pane of this daemon, in Unix nanoseconds. Absent until someone types. Notifiers use it to stay quiet while the person works at a terminal. |
 
 ```json
 {"id":1,"verb":"list-attention"}
@@ -5996,7 +5997,7 @@ The connection stays open after the reply.
 |---|---|---|---|---|
 | `session` | string |  |  | Only deliver events from this session. Omit for events from every session. Unlike most verbs, an omitted session does not mean the most recently active one. |
 | `window` | string |  |  | Only deliver events about this window id. Omit for every window. |
-| `types` | []string |  |  | Only deliver these event types. Omit for all of them. One of `window-created`, `window-closed`, `window-exit`, `window-retitled`, `window-focused`, `window-foreground`, `window-cwd`, `window-moved`, `window-minimized`, `window-restored`, `workspace-switched`, `workspace-renamed`, `layout-changed`, `agent-state`, `agent-seen`, `agent-message`, `output`, `bell`, `notification`, `mode-changed`, `session-created`, `session-closed`, `session-labelled`, `client-session-changed`, `gap`, `attention`, `host-changed`, `prompt`, `command-started`, `command-finished`, `agent-activity`, `transcript`, `transfer`, `transfer-progress`, `transfer-file`, `daemon-upgraded`, `tml-event`, `tml-surface`, `task-claimed`, `task-finished`, `task-changed`, `task-dispatch`, `fan-verdict`, `option-set`, `keep-awake`, `worktree-removed`, `theme` or `hold-changed`. |
+| `types` | []string |  |  | Only deliver these event types. Omit for all of them. One of `window-created`, `window-closed`, `window-exit`, `window-retitled`, `window-focused`, `window-foreground`, `window-cwd`, `window-moved`, `window-minimized`, `window-restored`, `workspace-switched`, `workspace-renamed`, `layout-changed`, `agent-state`, `agent-seen`, `agent-meta`, `agent-message`, `output`, `bell`, `notification`, `mode-changed`, `session-created`, `session-closed`, `session-labelled`, `client-session-changed`, `gap`, `attention`, `host-changed`, `prompt`, `command-started`, `command-finished`, `agent-activity`, `transcript`, `transfer`, `transfer-progress`, `transfer-file`, `daemon-upgraded`, `tml-event`, `tml-surface`, `task-claimed`, `task-finished`, `task-changed`, `task-dispatch`, `fan-verdict`, `option-set`, `keep-awake`, `worktree-removed`, `theme` or `hold-changed`. |
 | `queue` | int |  | `256` | Buffered events before the stream marks a gap. A size above 4096 is lowered to 4096. |
 | `after_seq` | int |  |  | Resume: replay the retained events with a seq above this one before streaming live. Pass the seq of the last event received. 0 replays everything the daemon still holds. Output events are not retained. |
 | `boot_id` | string |  |  | The boot_id the after_seq came with. If the daemon has restarted since, the stream starts with a gap marker with reason boot_changed instead of a replay. Needs after_seq. |

@@ -1324,7 +1324,6 @@
   "keysTypeToReply": "選んだエージェントに書く",
   "keysListMove": "一覧の中を移動",
   "keysUndoSettle": "最後の片付けを取り消す",
-  "keysNeedsOnly": "対応が必要なエージェントだけを表示",
   "keysTabPrev": "前のタブ",
   "keysTabNext": "次のタブ",
   "keysGiveCard": "カードを選んだエージェントに渡す",

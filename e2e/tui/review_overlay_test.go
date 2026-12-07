@@ -26,10 +26,31 @@ func reviewFan(t *testing.T, base, repo, name string) string {
 	if out, err := tuiosCLI(t, base, "wait-for", "agent-state", "-s", second, "--until", "working", "--timeout", "30000"); err != nil {
 		t.Fatalf("the second attempt's agent never started its turn: %v: %s", err, out)
 	}
+	waitTurnStartSnapshot(t, base, path)
 	if err := os.WriteFile(filepath.Join(path, "README"), []byte("hello\nretry three times\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return second
+}
+
+func waitTurnStartSnapshot(t *testing.T, base, path string) {
+	t.Helper()
+	roots := []string{path}
+	if real, err := filepath.EvalSymlinks(path); err == nil && real != path {
+		roots = append(roots, real)
+	}
+	daemonLog := filepath.Join(xdgDir(base, "XDG_STATE_HOME"), "tuios", "daemon.log")
+	waitUntil(t, "the turn start of "+path+" is looked at", uiTimeout, func() (bool, string) {
+		b, _ := os.ReadFile(daemonLog)
+		for l := range strings.SplitSeq(string(b), "\n") {
+			for _, root := range roots {
+				if strings.Contains(l, "Turn start of window") && strings.Contains(l, " in "+root+":") {
+					return true, ""
+				}
+			}
+		}
+		return false, string(b)
+	})
 }
 
 func reviewFanAt(t *testing.T, base, repo, name string) (string, string) {
@@ -813,7 +834,7 @@ func TestReviewFileKeysFollowTheirBindings(t *testing.T) {
 // The frames, as text and PNG, are saved under artifactDir, and the cached
 // diff after each step is in cached.txt there.
 //
-// Negative control (NEGATIVE_CONTROLS.md): with reviewIndexToWork returning
+// Negative control (NEGATIVE_CONTROLS.md): with review.IndexToWork returning
 // the index line as it is, the wait for the staged mark times out.
 func TestReviewOverlayStagesAHunk(t *testing.T) {
 	base := t.TempDir()

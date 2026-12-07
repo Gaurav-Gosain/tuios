@@ -277,7 +277,7 @@ func renderConfigOptionsDoc() string {
 		}
 	}
 	w("\n## Keys set in the file only\n\n",
-		"These keys are read from `config.toml` only. `tuios set-config` and the settings page cannot change them.\n",
+		"These keys are read from `config.toml`. `tuios set-config` cannot change them. The settings page changes them on a client that owns the file.\n",
 		"NAME stands for a name that you choose, such as the name of a host.\n",
 		"The description of a table names its keys.\n")
 	sections = nil

@@ -84,6 +84,8 @@ type App struct {
 	tmlWork     func(work func() func())
 	diffClip    ui.Rect
 	diffScrollY float32
+	diffLine    func(l diffLinePick)
+	diffHunk    func(c *ui.Context, hi int)
 	diffWide    map[*transcriptview.Diff]float32
 	diffAt      map[*transcriptview.Diff]diffBuilt
 
@@ -128,6 +130,7 @@ type App struct {
 	setWin        *mygo.Window
 	ss            settingsState
 	selected      string
+	lastSession   string
 	terms         map[string]*termEntry
 	railCustom    railCustom
 	railPaneAsked map[string]string
@@ -168,10 +171,19 @@ type App struct {
 	narrowed                  map[string]bool
 	early                     map[string][]byte
 	nest, spotlight           bool
+	mf                        multifocus
+	shots                     map[string]*paneShot
+	nav                       navigator
+	pip                       pipState
+	subOpen                   map[string]bool
+	ka                        keepAwake
 	sb                        sidebarKeys
 	xp                        transfersPanel
 	calm                      bool
 	calmHeld                  int
+	notes                     noteState
+	pop                       popState
+	notifyCfg                 config.NotifyConfig
 	fromPane                  bool
 	lastPal                   *palette
 	badge                     int
@@ -211,7 +223,10 @@ type App struct {
 	pendingToast string
 	lastToast    string
 	tk           tuiosKeys
-	later        []func()
+
+	copyFlash      time.Duration
+	copyFlashColor ui.Color
+	later          []func()
 
 	hoverPane string
 	hoverAt   [2]float32
@@ -221,6 +236,10 @@ type App struct {
 	previewSince time.Time
 	previewShown bool
 	copyText     string
+	copyNote     string
+	copyQuiet    bool
+	copiedKey    string
+	copiedAt     time.Time
 	peek         peek
 
 	picker              folderPicker
@@ -466,6 +485,9 @@ func (a *App) notify(first bool) {
 		if first || !seen || prev == s.Status || a.watching(s.ID) {
 			continue
 		}
+		if !a.hostOf(s.ID).remote() && a.inboxNotifies() {
+			continue
+		}
 		var title, body string
 		switch {
 		case s.Status == proto.Waiting && a.set.NotifyWaiting:
@@ -609,6 +631,9 @@ func (a *App) selectSession(id string) {
 		return
 	}
 	changed := a.selected != id
+	if changed {
+		a.lastSession = a.selected
+	}
 	a.selected = id
 	s := a.session(id)
 	if h := a.hostOf(id); h.remote() && h.conn != connReady {
@@ -851,6 +876,7 @@ func (a *App) termOptions(id string, conn *gated) terminal.Options {
 			if a.ownKey(id, ev) || a.keyDown(id, mods, key) {
 				return true
 			}
+			a.mirrorKey(id, mods, key)
 			if runtime.GOOS != "darwin" || mods != ui.Super {
 				return false
 			}
@@ -866,7 +892,11 @@ func (a *App) termOptions(id string, conn *gated) terminal.Options {
 			return true
 		},
 		OnText: func(ev ui.InputEvent) bool {
-			return a.ownText(id, ev) || a.takeTyped([]byte(ev.Text))
+			if a.ownText(id, ev) || a.takeTyped([]byte(ev.Text)) {
+				return true
+			}
+			a.mirrorText(id, ev.Text)
+			return false
 		},
 		OnNearTop: func() {
 			if t := a.termFor(id); t != nil {
@@ -874,9 +904,17 @@ func (a *App) termOptions(id string, conn *gated) terminal.Options {
 			}
 		},
 		OpenLink: func(link string) bool { return a.openLink(id, link) },
-		OnPaste:  func(d transfer.Data) bool { return a.pasteImage(id, d) },
+		OnPaste: func(d transfer.Data) bool {
+			if a.pasteImage(id, d) {
+				return true
+			}
+			a.mirrorPaste(id, d)
+			return false
+		},
+		CopyFlash:      a.copyFlash,
+		CopyFlashColor: a.copyFlashColor,
 		OnCopy: func(_ string, by terminal.CopySource) {
-			if by == terminal.CopySelect {
+			if by == terminal.CopySelect && (a.copyFlash <= 0 || mygo.Theme.Preferences().ReduceMotion) {
 				a.toast(locales.ToastCopiedToClipboard())
 				if a.win != nil {
 					a.win.Invalidate()
@@ -978,6 +1016,9 @@ func (a *App) apply(s settings.Settings, save bool) {
 	}
 	if old.DockBadge != s.DockBadge {
 		a.notify(true)
+	}
+	if old.TrayCounts != s.TrayCounts {
+		a.trayChanged()
 	}
 	if old.AppIcon != s.AppIcon && a.win != nil {
 		a.changeAppIcon()

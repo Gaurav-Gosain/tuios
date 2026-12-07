@@ -2633,6 +2633,7 @@ func buildVerbRegistry() map[string]verbEntry {
 				{Name: "total", Type: "int"},
 				{Name: "seq", Type: "int"},
 				{Name: "boot_id", Type: "string"},
+				{Name: "human_input_at", Type: "int"},
 			},
 			handler: (*Daemon).verbListAttention,
 		},

@@ -25,6 +25,8 @@ type filesState struct {
 	shown, showed bool
 	edit          *nameEdit
 	cursor        string
+	at            *fileItem
+	atSession     string
 }
 
 type dirList struct {
@@ -308,7 +310,9 @@ func (a *App) treeKeys(tree ui.Element, ls *ui.ListState, s *proto.Session, item
 		return
 	}
 	it := items[cur]
+	fs.at, fs.atSession = &it, s.ID
 	key := filesKey(h, it.path)
+	a.fileRowTreeKeys(tree, s, it)
 	switch {
 	case tree.Shortcut(0, ui.KeyL) || tree.Shortcut(0, ui.KeyRight):
 		if it.Dir {

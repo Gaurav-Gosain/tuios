@@ -115,6 +115,7 @@ Every type, and what it reports:
 | `session-labelled` | A session's display name is set, changed or cleared (`title`); a rename raises `session-closed` and `session-created` instead |
 | `client-session-changed` | A client enters or leaves a session |
 | `agent-state`, `agent-message`, `agent-activity` | An agent changes state, gets mail, or logs activity |
+| `agent-meta` | The meta of a pane's agent changes. Read `list-agents` again. Opt-in |
 | `agent-seen` | A finished pane is looked at (`action` `seen`) or marked unread again (`action` `unread`) |
 | `transcript` | The transcript a pane is joined to grows, or Pi's selected entry changes |
 | `attention` | The Inbox changes |

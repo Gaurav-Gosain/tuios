@@ -37,6 +37,9 @@ func (d *Daemon) verbDaemonUpgrade(cs *connState, params json.RawMessage) (any, 
 	if p.Binary == "" || !filepath.IsAbs(p.Binary) {
 		return nil, invalidParam("binary", "binary must be the absolute path of a tuios binary")
 	}
+	if d.handoffArgs == nil {
+		return nil, upgradeRefusal(d.handoffRefusal())
+	}
 	req := handoffRequest{binary: p.Binary}
 	if confirm {
 		pin, err := statFileID(p.Binary)

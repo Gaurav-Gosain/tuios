@@ -538,6 +538,7 @@ func (a *App) generalPage(c *ui.Context, pal *palette) {
 			segmented(c, "resume", &s.ResumeAgents, []string{"ask", "auto", "off"},
 				[]string{locales.SetResumeAsk(), locales.SetResumeAuto(), locales.SetResumeOff()})
 		})
+		a.keepAwakeRow(c, pal)
 		settingRow(c, pal, locales.SetSessionHistory(), locales.SetSessionHistoryDetail(), func() {
 			toggle(c.Key("session-history"), &s.SessionHistory, pal)
 		})
@@ -985,6 +986,7 @@ func (a *App) notificationsPage(c *ui.Context, pal *palette) {
 			settingRow(c, pal, locales.SetDockBadge(), locales.SetDockBadgeDetail(), func() { toggle(c.Key("nb"), &s.DockBadge, pal) })
 			settingRow(c, pal, locales.SetDockBounce(), locales.SetDockBounceDetail(), func() { toggle(c.Key("nbo"), &s.BounceDock, pal) })
 		}
+		settingRow(c, pal, locales.SetTrayCounts(), locales.SetTrayCountsDetail(), func() { toggle(c.Key("ntc"), &s.TrayCounts, pal) })
 	})
 	if button(c, "test-notif", locales.SetTestNotification(), "", false, pal) {
 		n := mygo.NewNotification(mygo.NotificationOptions{Title: "guios", Body: locales.SetTestNotificationBody(), Silent: !s.NotifySound})

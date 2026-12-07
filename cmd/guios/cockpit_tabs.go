@@ -14,6 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/markdown"
+	"github.com/Gaurav-Gosain/tuios/internal/review"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
@@ -34,29 +35,28 @@ type ckDiff struct {
 	files          []ckFile
 	notes          []ckNote
 	note, noteText string
+	noteAt         *diffLinePick
 	scroll         smoothScroll
+	stage          ckStage
+	scope          string
+	against        string
+	fetched        string
+	gen            int
 }
 
+type diffLinePick struct {
+	side  string
+	line  int
+	quote string
+}
 type ckFile struct {
-	Path      string   `json:"path"`
-	Status    string   `json:"status"`
-	Added     int      `json:"added"`
-	Removed   int      `json:"removed"`
-	Hunks     []ckHunk `json:"hunks"`
-	Truncated bool     `json:"truncated"`
+	Path      string        `json:"path"`
+	Status    string        `json:"status"`
+	Added     int           `json:"added"`
+	Removed   int           `json:"removed"`
+	Hunks     []review.Hunk `json:"hunks"`
+	Truncated bool          `json:"truncated"`
 	diff      *transcriptview.Diff
-}
-
-type ckHunk struct {
-	Header   string `json:"header"`
-	OldStart int    `json:"old_start"`
-	NewStart int    `json:"new_start"`
-	Lines    []struct {
-		Op   string `json:"op"`
-		Old  int    `json:"old"`
-		New  int    `json:"new"`
-		Text string `json:"text"`
-	} `json:"lines"`
 }
 
 type ckNote struct {
@@ -134,6 +134,16 @@ func (a *App) fetchAgentChanges(ag client.Agent) {
 		return
 	}
 	d.loading = true
+	d.fetched = d.scope
+	d.gen++
+	gen := d.gen
+	params := map[string]any{"session": ag.Session, "window": ag.Window}
+	if d.scope == scopeUncommitted {
+		params["uncommitted"] = true
+	}
+	if d.against != "" {
+		params["base"] = d.against
+	}
 	go func() {
 		var out struct {
 			Base     string   `json:"base"`
@@ -141,14 +151,22 @@ func (a *App) fetchAgentChanges(ag client.Agent) {
 			Files    []ckFile `json:"files"`
 			Notes    []ckNote `json:"notes"`
 		}
-		err := cl.VerbInto("review-diff", map[string]any{"session": ag.Session, "window": ag.Window}, false, &out)
+		err := cl.VerbInto("review-diff", params, false, &out)
+		var index *review.Index
+		if err == nil && ag.Host == "" {
+			index, _ = review.ReadIndex(reviewDiffFiles(cl), ag.Session, ag.Window)
+		}
 		a.update(func() {
+			if gen != d.gen {
+				return
+			}
 			d.loading = false
 			if err != nil {
 				d.err = err.Error()
 				return
 			}
 			d.err, d.base, d.root, d.files, d.notes = "", out.Base, out.Worktree, out.Files, out.Notes
+			d.stage.setIndex(index)
 		})
 	}()
 }
@@ -158,6 +176,9 @@ func (a *App) changesView(c *ui.Context, pal *palette, ag client.Agent) {
 	if d == nil {
 		a.fetchAgentChanges(ag)
 		d = a.ck.tabs.changes[ag.Key()]
+	}
+	if ag.Host == "" && d != nil {
+		a.shipBar(c, pal, ag, d)
 	}
 	a.diffPage(c, pal, ag, d, true, func() {
 		if sizedButton(c, "send-review", locales.CockpitSendNotes(), "", true, 26, 7, pal) {
@@ -194,7 +215,7 @@ func (a *App) diffPage(c *ui.Context, pal *palette, ag client.Agent, d *ckDiff, 
 				ui.Text(c, locales.CockpitFilesChanged(len(d.files))).FontSize(fsBody).FontWeight(wSemibold).TextColor(pal.text)
 				ui.Text(c, fmt.Sprint("+", ta)).Font(mono).FontSize(fsSmall).TextColor(added)
 				ui.Text(c, fmt.Sprint("−", tr)).Font(mono).FontSize(fsSmall).TextColor(removed)
-				if d.base != "" {
+				if d.base != "" && (!notes || ag.Host != "") {
 					ui.Text(c, locales.CockpitAgainst(d.base)).FontSize(fsSmall).TextColor(pal.textFaint)
 				}
 				ui.Spacer(c)
@@ -214,7 +235,18 @@ func (a *App) diffPage(c *ui.Context, pal *palette, ag client.Agent, d *ckDiff, 
 					if f.Truncated && len(f.Hunks) == 0 {
 						a.diffCut(c, pal, ag, d, f)
 					} else {
+						if notes && ag.Host == "" {
+							path := f.Path
+							a.diffLine = func(l diffLinePick) {
+								d.note, d.noteText, d.noteAt = path, "", &l
+							}
+						}
+						if notes && ag.Host == "" && d.stage.index != nil {
+							fi := i
+							a.diffHunk = func(c *ui.Context, hi int) { a.hunkBar(c, pal, ag, d, fi, hi) }
+						}
 						a.diffView(c, pal, f.asDiff(), true, mono)
+						a.diffLine, a.diffHunk = nil, nil
 					}
 					if notes {
 						a.fileNotes(c, pal, ag, d, f)
@@ -256,23 +288,30 @@ func (a *App) fileNotes(c *ui.Context, pal *palette, ag client.Agent, d *ckDiff,
 			})
 		}
 		if d.note == f.Path {
+			at := d.noteAt
+			if at != nil {
+				ui.Text(c, locales.CockpitNoteOn(at.line)).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.accent)
+			}
 			in := textField(c, "note", &d.noteText, locales.CockpitNotePlaceholder(), 0, pal).AutoFocus()
 			if in.Submitted() && strings.TrimSpace(d.noteText) != "" {
 				p := map[string]any{"action": "add", "path": f.Path, "text": d.noteText}
-				if len(f.Hunks) > 0 {
+				switch {
+				case at != nil:
+					p["side"], p["line"], p["quote"] = at.side, at.line, at.quote
+				case len(f.Hunks) > 0:
 					p["hunk"] = f.Hunks[0].Header
 				}
 				a.reviewNote(ag, p)
-				d.note, d.noteText = "", ""
+				d.note, d.noteText, d.noteAt = "", "", nil
 			} else if in.Shortcut(0, ui.KeyEscape) {
-				d.note = ""
+				d.note, d.noteAt = "", nil
 			}
 			return
 		}
 		r := ui.Row(c.Key("add")).Cursor(ui.CursorPointer)
 		if r.Clicked() {
 			c.Invalidate()
-			d.note, d.noteText = f.Path, ""
+			d.note, d.noteText, d.noteAt = f.Path, "", nil
 		}
 		r.Children(func() {
 			ui.Text(c, locales.CockpitAddNote()).FontSize(fsSmall).TextColor(pal.accent)

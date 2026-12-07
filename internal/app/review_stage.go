@@ -3,7 +3,6 @@ package app
 import (
 	"encoding/json"
 	"errors"
-	"slices"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -22,21 +21,10 @@ type reviewUndoStep struct {
 	revert          *reviewRevertStep
 }
 
-type reviewIndex struct {
-	unstaged, staged map[string]*review.File
-}
-
-type reviewHunkStage uint8
-
-const (
-	reviewInWork reviewHunkStage = 1 << iota
-	reviewInIndex
-)
-
 // ReviewIndexMsg is the two index diffs, read for the hunk marks.
 type ReviewIndexMsg struct {
 	Gen   uint64
-	Index *reviewIndex
+	Index *review.Index
 }
 
 // ReviewStagedMsg is the answer to a stage, an unstage or an undo.
@@ -60,32 +48,22 @@ func (m *OS) reviewIndexCmd() tea.Cmd {
 	call := m.reviewCaller()
 	gen, sess, win := r.gen, r.diff.Session, r.diff.Window
 	return func() tea.Msg {
-		u, err := reviewIndexFiles(call, sess, win, review.IndexUnstaged, "")
+		x, err := review.ReadIndex(reviewDiffFiles(call), sess, win)
 		if err != nil {
 			return ReviewIndexMsg{Gen: gen}
 		}
-		s, err := reviewIndexFiles(call, sess, win, review.IndexStaged, "")
-		if err != nil {
-			return ReviewIndexMsg{Gen: gen}
-		}
-		return ReviewIndexMsg{Gen: gen, Index: &reviewIndex{unstaged: u, staged: s}}
+		return ReviewIndexMsg{Gen: gen, Index: x}
 	}
 }
 
-func reviewIndexFiles(call inboxVerbCall, sess, win, mode, path string) (map[string]*review.File, error) {
-	params := map[string]any{"session": sess, "window": win, "index": mode}
-	if path != "" {
-		params["paths"] = []string{path}
+func reviewDiffFiles(call inboxVerbCall) review.DiffCall {
+	return func(params map[string]any) ([]review.File, error) {
+		res, err := reviewDiffCall(call, params)
+		if err != nil {
+			return nil, err
+		}
+		return res.Files, nil
 	}
-	res, err := reviewDiffCall(call, params)
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[string]*review.File, len(res.Files))
-	for i := range res.Files {
-		out[res.Files[i].Path] = &res.Files[i]
-	}
-	return out, nil
 }
 
 func (m *OS) applyReviewIndex(msg ReviewIndexMsg) {
@@ -95,102 +73,15 @@ func (m *OS) applyReviewIndex(msg ReviewIndexMsg) {
 	}
 }
 
-func reviewKeys(h *review.Hunk, carry bool, u *review.File) map[int]int {
-	keys := map[int]int{}
-	next := h.NewStart
-	if h.NewLines == 0 {
-		next++
-	}
-	for i, ln := range h.Lines {
-		pos, add := next, 0
-		switch ln.Op {
-		case review.OpAdd:
-			pos, add = ln.New, 1
-			next = ln.New + 1
-		case review.OpDelete:
-		default:
-			next = ln.New + 1
-			continue
-		}
-		if carry {
-			pos = reviewIndexToWork(u, pos)
-		}
-		keys[2*pos+add] = i
-	}
-	return keys
-}
-
-func reviewIndexToWork(u *review.File, pos int) int {
-	if u == nil {
-		return pos
-	}
-	off := 0
-	for hi := range u.Hunks {
-		h := &u.Hunks[hi]
-		if h.OldLines == 0 && pos <= h.OldStart || pos < h.OldStart {
-			break
-		}
-		if pos < h.OldStart+h.OldLines {
-			next := h.NewStart
-			if h.NewLines == 0 {
-				next++
-			}
-			for _, ln := range h.Lines {
-				if ln.Old == pos {
-					if ln.Op == review.OpContext {
-						return ln.New
-					}
-					return next
-				}
-				if ln.Op != review.OpDelete {
-					next = ln.New + 1
-				}
-			}
-			return pos + off
-		}
-		off += h.NewLines - h.OldLines
-	}
-	return pos + off
-}
-
-func reviewMatch(x, u *review.File, want map[int]int, carry bool) (*review.Hunk, []int) {
-	if x == nil {
-		return nil, nil
-	}
-	for i := range x.Hunks {
-		var lines []int
-		for key, line := range reviewKeys(&x.Hunks[i], carry, u) {
-			if _, ok := want[key]; ok {
-				lines = append(lines, line)
-			}
-		}
-		if len(lines) > 0 {
-			slices.Sort(lines)
-			return &x.Hunks[i], lines
-		}
-	}
-	return nil, nil
-}
-
-func (r *reviewState) reviewHunkMark(f *review.File, h int) reviewHunkStage {
+func (r *reviewState) reviewHunkMark(f *review.File, h int) review.HunkStage {
 	if r.index == nil || f == nil || h < 0 || h >= len(f.Hunks) {
 		return 0
 	}
 	marks, ok := r.stageMarks[f]
 	if !ok {
-		u, s := r.index.unstaged[f.Path], r.index.staged[f.Path]
-		marks = make([]reviewHunkStage, len(f.Hunks))
-		for i := range f.Hunks {
-			want := reviewKeys(&f.Hunks[i], false, nil)
-			if x, _ := reviewMatch(u, nil, want, false); x != nil {
-				marks[i] |= reviewInWork
-			}
-			if x, _ := reviewMatch(s, u, want, true); x != nil {
-				marks[i] |= reviewInIndex
-			}
-		}
+		marks = r.index.Marks(f)
 		if r.stageMarks == nil {
-			r.stageMarks = map[*review.File][]reviewHunkStage{}
+			r.stageMarks = map[*review.File][]review.HunkStage{}
 		}
 		r.stageMarks[f] = marks
 	}
@@ -270,26 +161,9 @@ func (m *OS) reviewStageCmd(params map[string]any, hunk *review.Hunk, done strin
 		win, _ := params["window"].(string)
 		if hunk != nil {
 			path, _ := params["path"].(string)
-			unstage := params["action"] == "unstage"
-			u, err := reviewIndexFiles(call, sess, win, review.IndexUnstaged, path)
-			x := u[path]
-			if err == nil && unstage {
-				var s map[string]*review.File
-				s, err = reviewIndexFiles(call, sess, win, review.IndexStaged, path)
-				x = s[path]
-			}
-			if err != nil {
+			if err := review.StageParams(reviewDiffFiles(call), sess, win, path, hunk, params["action"] == "unstage", params); err != nil {
 				msg.Err = err
 				return msg
-			}
-			h, lines := reviewMatch(x, u[path], reviewKeys(hunk, false, nil), unstage)
-			if h == nil {
-				msg.Err = errReviewNothingToStage
-				return msg
-			}
-			params["hunk"] = h.Header
-			if len(lines) < len(h.Changes()) {
-				params["lines"] = lines
 			}
 		}
 		raw, err := call("review-stage", params, reviewVerbTimeout)
@@ -306,8 +180,6 @@ func (m *OS) reviewStageCmd(params map[string]any, hunk *review.Hunk, done strin
 		return msg
 	}
 }
-
-var errReviewNothingToStage = errors.New("nothing to change")
 
 func (m *OS) reviewStageAllowed() bool {
 	r := &m.review
@@ -339,7 +211,7 @@ func (m *OS) applyReviewStaged(msg ReviewStagedMsg) tea.Cmd {
 	}
 	text := msg.Done
 	switch {
-	case msg.Err == errReviewNothingToStage:
+	case errors.Is(msg.Err, review.ErrNothingToStage):
 		text = "Nothing in this hunk is on that side of the index"
 	case msg.Err != nil:
 		text = "Nothing changed: " + reviewErrorText(msg.Err)
@@ -391,14 +263,14 @@ func (m *OS) reviewStageHints(add func(key, label string)) {
 		}
 	}
 	if row, ok := m.reviewRowUnderCursor(); ok && row.hunk >= 0 {
-		var mark reviewHunkStage
+		var mark review.HunkStage
 		if e := r.currentFile(); e != nil {
 			mark = r.reviewHunkMark(e.file, row.hunk)
 		}
-		if mark != reviewInIndex {
+		if mark != review.InIndex {
 			hint(config.ActionReviewStageHunk, "stage")
 		}
-		if mark&reviewInIndex != 0 {
+		if mark&review.InIndex != 0 {
 			hint(config.ActionReviewUnstageHunk, "unstage")
 		}
 	}

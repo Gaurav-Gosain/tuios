@@ -266,6 +266,9 @@ func (m *OS) showAgentsTab(row int) {
 // SettingsBack leaves the action rows for the list, and reports whether there
 // were action rows to leave. Esc comes here before it closes the page.
 func (m *OS) SettingsBack() bool {
+	if m.popSettingsPage() {
+		return true
+	}
 	if m.agentsPage.action == "" {
 		return false
 	}

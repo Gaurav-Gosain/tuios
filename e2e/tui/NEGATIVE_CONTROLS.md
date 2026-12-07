@@ -7,6 +7,24 @@ below. Two of them are **not** caught here; that is written down rather than
 papered over, because a suite whose real coverage is unknown is worse than no
 suite.
 
+## Closing a window on another machine
+
+Closing a window that runs on build must end its program there.
+`TestClosingAWindowOnAHostEndsItsProcessThere` runs a job in its own process
+group on build, closes the window and checks that the job ends.
+`TestAWindowClosedDuringALinkDropEndsWhenTheLinkIsBack` closes the window
+while the link is down and checks that the job ends after the link is back.
+
+Run on 2026-12-06 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `hostedPane.close` kills only `hp.cmd.Process` (main before the fix) | `TestClosingAWindowOnAHostEndsItsProcessThere` | "the closed window's process on build ends ... still runs on build" | caught |
+| `remotePane.closeFar` stops after its first call | `TestAWindowClosedDuringALinkDropEndsWhenTheLinkIsBack` | "the closed window's process on build ends after the link is back ... still runs on build" | caught |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run 'TestClosingAWindowOnAHost|TestAWindowClosedDuringALinkDrop' .`.
+
 ## The mod+ key token and the keys the system keeps
 
 A key may name `mod`: Cmd on macOS, Ctrl elsewhere. `TestModTokenResolvesPerPlatform`
@@ -105,11 +123,46 @@ Run on 2026-12-05 on Linux, against a real Rex server:
 | `tuiosEvent` ignores `layout-changed`, so a tuios zoom stays in tuios | `TestRexBridge` | `block A zoomed after a tuios zoom` | caught |
 | A block that shows no tuios pane gets the label of a mapped pane | `TestRexBridge` | `the plain Rex block, which shows no tuios pane, got the label "beta-7q: needs you"` | caught |
 | The original labels are kept in memory only | `TestRexBridge` | `block A label back to Rex's own once the bridge is off` (after the daemon upgrade, the label stayed `alpha-7q`) | caught, fixed in the same change |
+| The bridge says hello as a client of kind `app` | `TestRexBridge` | `bridge on: a rex.ui question with no Rex app took 20.156480627s` (with the fix, 260ms and `(no_client)`) | caught |
 | `[rex] bridge = false` | `TestRexBridge`, first and last step | the focus and the labels do not follow | checked in every run |
 
 The first focus check once passed with the focus mirror removed, because
 tuios already had the focus on the target pane. The test now moves each
 side away from the pane that has the focus.
+
+## Rex bridge tabs
+
+`TestRexBridgeTabs` (`rex_bridge_tabs_test.go`) syncs two tuios workspaces
+to two Rex tabs in a real Rex server. It checks the tab names in both
+directions, the workspace switch, and the swap in both directions with a
+check that the swap does not swap back.
+
+Run on 2026-12-05 on Linux, against a real Rex server:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `followRexSwap` does not call `swap-window` | `TestRexBridgeTabs` | `tuios panes one and two swapped after a Rex swap` | caught |
+| `followSwap` does not mark its own Rex swap, so the echo swaps tuios back | `TestRexBridgeTabs` | `the tuios swap does not bounce back` | caught |
+| `tabRenamed` ignores a Rex tab rename | `TestRexBridgeTabs` | `tuios workspace 1 named after a Rex tab rename` | caught |
+| A separate workspace-switch mirror that shows the tab is removed | `TestRexBridgeTabs` | none: the focus mirror shows the tab of the focused pane | survived, so the separate mirror was removed |
+
+## Rex bridge layers
+
+`TestRexBridgeLayers` (`rex_bridge_layers_test.go`) opens two tuios splits
+in a real Rex server. With the bridge off, a tuios minimize leaves the
+block tiled. With it on, it floats, minimizes and restores a pane in tuios
+and a block in Rex, and checks the other side each time. It checks that a
+pane put back into the tiling has its block back in its old place.
+
+Run on 2026-12-06 on Linux, against a real Rex server (revision 27):
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `rexclient.TestedRevision` set to 99, so the gate is closed | `TestRexBridgeLayers` | `block A floating after a tuios float` | caught |
+| The same closed gate | `TestRexBridge` | none: labels, focus and zoom work as before | passes, as it must |
+| `followRexLayers` does not change the pane | `TestRexBridgeLayers` | `pane A floating after a Rex float` | caught |
+| `anchorIn` ignores the saved anchor | `TestRexBridgeLayers` | `after the unfloat the tiled blocks are [plain B A]` | caught |
+| `[rex] bridge = false` | `TestRexBridgeLayers`, first step | a tuios minimize leaves the block tiled | checked in every run |
 
 ## Rex backend blocks keep their panes
 
@@ -21883,4 +21936,134 @@ With the fix, 60 of 60 runs pass under the same load, and each closed window end
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestPaneViewExit$' .
+## TestListAttentionReportsHumanInput
+
+list-attention reports human_input_at, the time a person last typed in an
+attached TUI. Typing moves it, a quiet moment and send-text from the CLI do not.
+
+Run on 2026-12-06 on macOS (arm64), real backend, over main at 6c38e1d59.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The field is the time of the listing | `verbListAttention` reports `time.Now()` | "human_input_at moved ... while nobody typed" | **caught** |
+| Tool input counts as a person typing | `verbSendText` stores `lastInput` on every client | "send-text moved human_input_at" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestListAttentionReportsHumanInput$' .
+```
+
+## TestReviewFrameAndStatusLine: a file written before the turn start snapshot
+
+The fixture writes README right after the second attempt's agent turns
+working. The daemon takes the turn start snapshot in the background after
+that. When the snapshot ran after the write, README was in the turn start's
+tree with a new mtime, so the review marked its hunk "turn 1 ?". The rule
+above the footer then showed the unsure hint, and the test found one joined
+rule where it wants two. The fixture now waits for the daemon log line of
+that work tree's turn start before it writes.
+## TestKittyFilesFromAPaneOnAHost: the host stream read before the mirror caught up
+
+tuitest wakes a screen wait before it copies the same chunk to the output
+mirror. The media step read the host stream as soon as "ALL 8 PASS" was on
+screen. On CI the end of the t=s upload came in the same chunk as that text,
+so the stream lacked it, and the test said the 8192 bytes never arrived. The
+test now waits until the host holds every byte the client wrote before it
+reads the stream.
+
+Run on 2026-12-06 on Linux (amd64), real backend, over main at b994daace.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A slow turn start snapshot | a `git` stand-in first on PATH that waits 1 s before `ls-files` on a temporary index, so the snapshot ends after the write; fixture as on main | 3 of 3 runs: "the header's and the footer's rules to meet the frame", the hunk says "turn 1 ?" and the rule shows "Not in the agent edits" | **caught** |
+
+With the fix, 3 of 3 runs pass with the slow snapshot, and 20 of 20 runs
+pass with `taskset -c 0-1`, GOMAXPROCS=2 and a CPU burner of three loops on
+the same two cores.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestReviewFrameAndStatusLine$' .
+| A late mirror | the host stand-in keeps each chunk, and each phase mark, 300 ms before it adds them to its stream; test as on main | 3 of 3 runs: "t=s: the host never received the file's 8192 bytes as a direct upload" and the same for t=f | **caught** |
+
+With the fix, 3 of 3 runs pass with the late mirror, and 20 of 20 runs pass
+with `taskset -c 0-3`, GOMAXPROCS=4 and a CPU burner of three loops on the
+same cores.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestKittyFilesFromAPaneOnAHost$' .
+```
+
+## TestReviewAsksTheAgentsOwnEdits: a snapshot that reads a half-written file
+
+The fixture wrote main.go with `os.WriteFile`, which truncates the file and
+then writes it. The turn start of turn 2 runs in the background while the
+fixture writes line 50. When the snapshot read main.go between the truncate
+and the write, the turn start's tree held an empty main.go. The checkpoint
+of turn 2 then added every line of the file, so each hunk said "turn 2 ?" and
+the hunk of line 50 said "turn 2". CI showed this on three unrelated
+branches. The fixture now writes main.go to a file outside the repository
+and renames it over main.go, as an editor's save does. A snapshot then sees
+the file before the edit or after it.
+
+Run on 2026-12-07 on Linux (amd64), real backend, over main at bc761d07e.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A snapshot during the write | the fixture truncates main.go, waits for the daemon log line of turn start 2, then writes the file; fixture as on main | 1 of 1 run: every hunk but line 50 says "turn 2 ?", the same screen as the CI failures | **caught** |
+| A snapshot before the rename | the fixed fixture writes the new main.go outside the repository, waits for the daemon log line of turn start 2, then renames it | none: the turn start holds the file before the edit | passes |
+
+With the fix, 20 of 20 runs pass.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestReviewAsksTheAgentsOwnEdits$' .
+```
+## The fleet actions in Rex: a host's session, a fan, a layout and a corner view
+
+`TestRexFleetOpensAHostSession`, `TestRexFleetFansIntoATab`,
+`TestRexFleetLayoutAndPiP` and `TestRexFleetCopyShowsProgress`
+(`rex_fleet_test.go`) run the actions of
+`integrations/rex/tuios.lua` in a scratch Rex server. The host test uses a
+second scratch daemon behind a stand-in ssh. tuios.lua is read from the
+source tree, so each change below is an edit of tuios.lua with the same
+binary. The cp change is an edit of `cmd/tuios/transfer_status.go`.
+
+Run on 2026-12-06 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `host_open` gives every block the first pane id | `TestRexFleetOpensAHostSession` | `the blocks show [HOST-PANE-42 HOST-PANE-42], want each host pane once` | caught |
+| `host_open` does not check the link status | `TestRexFleetOpensAHostSession` | `a host that is down is not named in the refusal` | caught |
+| `fan` labels every block with the first branch | `TestRexFleetFansIntoATab` | `has the label "fan/add-retry" ... and shows "fan-add-retry-2"` | caught |
+| `pip` leaves the old view open | `TestRexFleetLayoutAndPiP` | `one view in Rex after the second` | caught |
+| `backend_block` leaves out `--name` | `TestRexFleetLayoutAndPiP` | `the layout's panes in the session fleet` | caught |
+| `newTransferStatus` always returns nil | `TestRexFleetCopyShowsProgress` | `a working record with a share between 1 and 99` | caught |
+
+The frames are `rex-fleet-host-tab`, `rex-fleet-fan-tab`,
+`rex-fleet-layout-tab`, `rex-fleet-pip` and `rex-fleet-cp` under `TUIOS_E2E_FRAMES`. Repeat
+from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRexFleet' -v .`.
+
+## TestTurnStartSnapshotDuringAWrite: a file that changes while the turn start reads it
+
+A clean filter in the daemon's global git config stops git on a read in the
+turn start snapshot of turn 2 until the test lets it go, so the change lands
+inside the snapshot with no sleep. In the case "truncated", main.go is
+truncated and held open, git reads it empty, and the test then writes and
+closes it. In the case "deleted and made again", main.go is deleted, git
+records it as deleted and stops on zz.txt, and the test then makes main.go
+again, as git checkout does. The stamp read its folder times after the
+snapshot, so they held the new main.go, and the check after the snapshot saw
+no change. SnapshotStamp now keeps no time for a folder that changed during
+the snapshot, so the check sees it and the snapshot is taken again.
+
+Run on 2026-12-07 on macOS (arm64), real backend, over main at d5338dbcc.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| Main | the build of main, which reads the folder times after the snapshot | "deleted and made again", 1 of 1 run: the hunk of TURN1-EDIT says "you · during turn 2" | **caught** |
+| No second snapshot | `stampTries = 1` in internal/worktree/stamp.go | both cases, 1 of 1 run: the hunk of TURN1-EDIT says "you · during turn 2" | **caught** |
+
+With the fix, 10 of 10 runs pass.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTurnStartSnapshotDuringAWrite$' .
 ```

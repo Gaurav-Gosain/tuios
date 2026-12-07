@@ -251,6 +251,7 @@ func (s *Session) SetAgentMeta(target string, u AgentMetaUpdate) ([]AgentMetaTok
 		return nil, err
 	}
 	s.armAgentMetaPrune(next)
+	s.emit(SessionEvent{Type: EventAgentMeta, Window: target})
 	return out, nil
 }
 
@@ -258,23 +259,27 @@ func (s *Session) armAgentMetaPrune(at int64) { s.agentMetaPrune.arm(at, s.prune
 
 func (s *Session) pruneAgentMeta() {
 	var next int64
+	var pruned []string
 	_ = s.mutateState(func(st *SessionState) error {
 		now := time.Now().UnixNano()
-		changed := false
+		pruned = pruned[:0]
 		for i := range st.Windows {
 			w := &st.Windows[i]
 			if live := liveAgentMeta(w.AgentMeta, now); len(live) != len(w.AgentMeta) {
 				w.AgentMeta = live
-				changed = true
+				pruned = append(pruned, w.ID)
 			}
 		}
 		next = earliestAgentMetaExpiry(st.Windows)
-		if !changed {
+		if len(pruned) == 0 {
 			return errNoAgentMetaChange
 		}
 		return nil
 	})
 	s.armAgentMetaPrune(next)
+	for _, id := range pruned {
+		s.emit(SessionEvent{Type: EventAgentMeta, Window: id})
+	}
 }
 
 func decodeAgentMetaTokens(raw json.RawMessage) ([]string, []*string, error) {

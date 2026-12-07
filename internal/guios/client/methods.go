@@ -258,6 +258,12 @@ func (c *Client) dispatch(method string, params any) (any, error) {
 		if errors.As(err, &ve) && ve.Code == session.ErrVerbNeedsClient {
 			return nil, ErrNeedsTUI
 		}
+		if err == nil {
+			select {
+			case c.st.kick <- struct{}{}:
+			default:
+			}
+		}
 		return true, err
 
 	case "move", "project.rename", "project.close", "project.move":

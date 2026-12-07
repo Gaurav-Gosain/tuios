@@ -36,9 +36,15 @@ const stampTries = 3
 // A file written while git reads it can go into the tree half written: a
 // program that truncates a file and then writes it leaves it empty for a
 // moment. The stamp's index holds the size and time git read, so Changed
-// sees such a file differ once the write ends. A snapshot that differs at
-// once is taken again, up to stampTries times. A file that never stops
-// changing keeps the last tree.
+// sees such a file differ once the write ends. A file removed and made again
+// while git reads the folder, as git checkout does, can go into the tree as
+// removed. The index then has no entry for it, so the stamp keeps no time
+// for a folder whose time is at or after the start of the snapshot, and
+// Changed sees that folder differ. The start is the time of the snapshot's
+// new temporary folder: the clock of the file system, which also gives the
+// folders of the work tree their times. A snapshot that differs at once is
+// taken again, up to stampTries times. A file that never stops changing
+// keeps the last tree.
 func SnapshotStamp(ctx context.Context, path string, maxUntracked int64) (*Stamp, []string, error) {
 	if gitstate.Find(path).JJ {
 		return nil, nil, ErrNoStamp
@@ -56,12 +62,17 @@ func SnapshotStamp(ctx context.Context, path string, maxUntracked int64) (*Stamp
 }
 
 func snapshotStampOnce(ctx context.Context, path string, maxUntracked int64) (*Stamp, []string, error) {
-	skipped, err := largeUntracked(ctx, path, maxUntracked)
+	tmp, tctx, err := newTemp(ctx, "index")
 	if err != nil {
 		return nil, nil, err
 	}
-	tmp, tctx, err := newTemp(ctx, "index")
+	since := time.Now()
+	if info, err := os.Stat(tmp.path); err == nil {
+		since = info.ModTime()
+	}
+	skipped, err := largeUntracked(tctx, path, maxUntracked)
 	if err != nil {
+		tmp.remove()
 		return nil, nil, err
 	}
 	tree, late, err := snapshotInto(tctx, path, skipped, maxUntracked, filepath.Join(tmp.path, "index"))
@@ -96,6 +107,9 @@ func snapshotStampOnce(ctx context.Context, path string, maxUntracked int64) (*S
 		info, err := os.Stat(filepath.Join(path, d))
 		if err != nil {
 			delete(s.dirs, d)
+			continue
+		}
+		if !info.ModTime().Before(since) {
 			continue
 		}
 		s.dirs[d] = info.ModTime()

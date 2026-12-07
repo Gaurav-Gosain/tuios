@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
@@ -457,13 +458,31 @@ func (p *remotePane) Close() error {
 	stream := p.stream
 	p.mu.Unlock()
 	if p.resumeToken != "" && p.fed != nil {
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), remotePaneResizeBudget)
-			defer cancel()
-			_, _ = p.fed.Call(ctx, p.host, "close-pane", map[string]any{"pane": p.id})
-		}()
+		go p.closeFar()
 	}
 	return stream.Close()
+}
+
+const remotePaneCloseRetryMax = 15 * time.Second
+
+func (p *remotePane) closeFar() {
+	deadline := time.Now().Add(p.grace)
+	wait := remotePaneRetryMin
+	for {
+		ctx, cancel := context.WithTimeout(context.Background(), remotePaneResizeBudget)
+		_, err := p.fed.Call(ctx, p.host, "close-pane", map[string]any{"pane": p.id})
+		cancel()
+		var answered *federation.RemoteError
+		if err == nil || errors.As(err, &answered) || errors.Is(err, federation.ErrUnknownHost) {
+			return
+		}
+		if time.Now().Add(wait).After(deadline) {
+			LogBasic("Pane %s on %s: tuios could not tell %s that the pane was closed. It ends there when its grace is over.", shortID(p.id), p.host, p.host)
+			return
+		}
+		time.Sleep(wait)
+		wait = min(wait*2, remotePaneCloseRetryMax)
+	}
 }
 
 const (

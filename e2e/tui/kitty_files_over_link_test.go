@@ -100,7 +100,7 @@ func TestKittyFilesFromAPaneOnAHost(t *testing.T) {
 		waitLive(t, term, "ALL 8 PASS")
 		saveArtifact(t, term, artifactDir(t), "media")
 
-		stream := host.bytes()
+		stream := host.after(t, term)
 		if i := bytes.Index(stream, []byte(phaseMark+"media")); i >= 0 {
 			stream = stream[i:]
 		}
@@ -161,7 +161,7 @@ func TestKittyFilesFromAPaneOnAHost(t *testing.T) {
 			runTagged(t, term, mode, "TMPDIR="+tmp+" "+kitten+" icat --stdin=no --transfer-mode="+mode+" "+path)
 		}
 		saveArtifact(t, term, artifactDir(t), "icat")
-		stream := host.bytes()
+		stream := host.after(t, term)
 		if i := bytes.Index(stream, []byte(phaseMark+"icat")); i >= 0 {
 			stream = stream[i:]
 		}
@@ -198,7 +198,7 @@ func TestKittyFilesFromAPaneOnAHost(t *testing.T) {
 		if took := time.Since(started); took > 10*time.Second {
 			t.Errorf("the pane went on %v after the image, want at once (the far side waits 30 s for a fetch that never comes)", took)
 		}
-		stream := host.bytes()
+		stream := host.after(t, term)
 		if i := bytes.Index(stream, []byte(phaseMark+"split")); i >= 0 {
 			stream = stream[i:]
 		}
@@ -219,7 +219,7 @@ func TestKittyFilesFromAPaneOnAHost(t *testing.T) {
 		if snap := term.Snapshot(); !strings.Contains(snap, "DONE-LONE-ESC") {
 			t.Errorf("the text after a dropped command lost its first letter:\n%s", snap)
 		}
-		stream := host.bytes()
+		stream := host.after(t, term)
 		if i := bytes.Index(stream, []byte(phaseMark+"lone")); i >= 0 {
 			stream = stream[i:]
 		}
@@ -238,7 +238,7 @@ func TestKittyFilesFromAPaneOnAHost(t *testing.T) {
 		}
 		expectLive(t, term, want)
 		saveArtifact(t, term, artifactDir(t), "refused")
-		stream := host.bytes()
+		stream := host.after(t, term)
 		if i := bytes.Index(stream, []byte(phaseMark+"refused")); i >= 0 {
 			stream = stream[i:]
 		}

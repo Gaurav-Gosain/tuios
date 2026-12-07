@@ -549,9 +549,34 @@ The daemon reads the change at once. A daemon restart keeps the setting.
 | | You zoom a pane, or end its zoom. The block does the same. |
 | The block label shows the pane name. | You rename the pane. |
 | The label adds "needs you", "error" or "done". | The agent in the pane waits for you, stops on an error, or finishes a turn that you did not see. |
+| The tab label shows the workspace name. | You rename the workspace. |
+| You rename the tab. | The workspace gets the new name. |
+| | You switch the workspace. Rex shows the tab of the pane that gets the focus. |
+| You swap two blocks. | The two panes swap. |
+| | You swap two panes. The two blocks swap. |
+| You float a block. | The pane floats at the same place. |
+| You minimize the floating layer of a block, or show it again. | The pane is minimized, or comes back. |
+| You move a floating block back into the tab. | The pane goes back into the tiling. |
+| | You float a pane. Its block moves to a floating layer at the same place. |
+| | You minimize a pane. Its block moves to a minimized floating layer. |
+| | You restore the pane, or put a floating pane back into the tiling. The block goes back beside the block it was beside. |
 
 The bridge changes only the blocks that run `tuios pane-view`. It never
-opens, closes or moves a pane or a block. When you turn the bridge off,
+opens or closes a pane or a block. It moves a block only to copy a swap, a
+float or a minimize from the other side.
+
+A tab follows a workspace only when each of its tuios blocks shows a pane
+of the same tuios session and workspace.
+
+Rex minimizes only floating layers. So a minimized pane is a block in a
+minimized floating layer. The bridge does not minimize the last block that a
+tab shows, because Rex refuses that. A tab with a plain Rex shell and
+no tuios block keeps its label. The swap follows only when two blocks of
+one session change places, and each block shows a different pane of one
+tuios session.
+
+The bridge does not copy the tuios session name to the Rex session. One Rex
+session can show panes of more than one tuios session. When you turn the bridge off,
 each block gets back the label it had before.
 
 When the Rex server stops, the bridge tries again, first after 1 second and
@@ -559,12 +584,99 @@ then after up to 30 seconds. When the server starts again, the bridge
 connects and reads the blocks again. A live upgrade of the daemon
 (`tuios daemon upgrade`) keeps the bridge too.
 
+The bridge reads the Rex API revision when it connects, and the daemon log
+shows it. Some parts of the bridge need revision 26 or newer. With an older
+Rex server, they stay off and the rest of the bridge works as before.
+
 Checked in a real Rex server (`e2e/tui/rex_bridge_test.go`): with the
 bridge off, a focus move on one side and an agent question change nothing
 on the other side. With it on, the labels, the focus and the zoom follow in
 both directions, also after `rex server stop` and start and after a live
-daemon upgrade. A plain Rex shell keeps its label. What the Mac app draws
+daemon upgrade. A plain Rex shell keeps its label.
+`e2e/tui/rex_bridge_tabs_test.go` checks the tab names, the workspace
+switch and the swap in both directions. It also checks that a swap does not
+swap back. `e2e/tui/rex_bridge_layers_test.go` checks the float, the
+minimize and the return to the tiling in both directions, and that a block
+goes back to its old place. What the Mac app draws
 for the labels was not checked there, since that server has no app.
+
+## Hosts, fans, layouts and a corner view
+
+These actions open tuios work in Rex tabs, splits and floating views. They
+need no tuios client.
+
+`tuios_host_open` opens a session of a host in `tuios hosts`. Rex asks for
+the host and the session. Each workspace of the session gets its own Rex
+tab, with the label `HOST:SESSION`. Each pane of the workspace gets a block
+where the workspace has it. The block runs `tuios pane-view -s HOST:SESSION`
+through the link of this machine's daemon. When the link to the host is not
+up, the action says so and opens nothing.
+
+`tuios_fan` runs `tuios fan` in the folder of the focused block. Rex asks
+for the prompt and the number of agents. Rex then opens one tab, with the
+fan's branch stem as its label, and one block for each agent. Each block has
+the agent's branch as its label. The agent comes from `agent=`, else from
+the `harness` option of `setup`. A Rex action stops after 30 seconds, so a
+fan with a slow worktree setup hook can fail here. Run `tuios fan` in a
+shell for that repository.
+
+`tuios_layout_load` opens a saved tuios layout (`tuios layout save`) in a
+new tab. Each pane of the layout that is not minimized gets a new tuios pane,
+in its folder and with its name, in the place the layout gives it. The new
+panes are in the session `rex`, or the backend session, or `session=`.
+Close a block to end its pane, as with `tuios_split`.
+
+`tuios_pip` shows a tuios pane in a small floating view in a corner of the
+tab. Rex asks for the pane. The view does not take the focus. A second pane
+replaces the view. `off=true` closes the view, and the pane keeps running.
+`corner=` takes `bottom-right` (the default), `bottom-left`, `top-right`
+or `top-left`.
+
+```sh
+rex do tuios_host_open session=build:api
+rex do tuios_fan count=3 prompt="Add a retry with backoff." agent=claude
+rex do tuios_layout_load layout=three-up
+rex do tuios_pip session=work window=agent corner=top-right
+rex do tuios_pip off=true
+```
+
+### Copy files
+
+`tuios_cp` copies a file or a folder with `tuios cp`, to or from a host in
+`tuios hosts`. Rex asks for the source and the destination. The copy runs in
+a new split under the focused block, and the split stays open when the copy
+ends. `rate=` limits the copy to that many bytes a second, such as `5M`.
+
+`tuios cp` and `tuios transfers` in a Rex block report the copy as one
+status record with the id `tuios-cp`. The record is working with the share
+of bytes done, then done or error. Rex shows it as a progress pie on the tab,
+in its Activity view and in Go to Anything.
+
+```sh
+rex do tuios_cp src=./dist dst=build: rate=5M
+```
+
+An agent in a Rex block reads `tuios --skill rex` for the actions it can run.
+
+### Test it on a Mac
+
+1. Run `tuios integration install rex`, then reload the Rex config.
+2. Add a host with `tuios hosts add`, and start a session on it.
+3. In the Rex palette, run tuios: Open a Session on a Host. Pick the host
+   and the session. Check that one tab opens for each workspace, with the
+   label HOST:SESSION, and that each block shows its pane.
+4. Stop the link (for example, turn off the network of the host). Run the
+   action again. Check that it says the link is not up, and opens no tab.
+5. Focus a block in a git repository. Run tuios: Fan Out a Prompt with 3
+   agents. Check that one tab opens with 3 blocks, each with a branch label.
+6. Save a layout in tuios with `tuios layout save two`. Run tuios: Open a
+   Layout in a New Tab. Check the block labels and the folder of each pane.
+7. Run tuios: Watch a Pane in a Corner and pick a pane. Check that a small
+   view opens in the bottom-right corner and the focus stays where it was.
+   Run it again with another pane, and check that one view stays.
+8. Run tuios: Copy Files. Copy a large file to a host with rate 1M. Check
+   that the tab shows a progress pie while the copy runs, and a done mark at
+   the end.
 
 ## Agents that wait
 
