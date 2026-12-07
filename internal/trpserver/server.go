@@ -104,7 +104,7 @@ func New(cfg Config) (*Server, error) {
 		interval: testknob.Millis("trp_beat"),
 		sessions: map[session.SessionID]*clientSession{},
 	}
-	s.scfg = &session.ServerConfig{Authorizer: auth, TokenKey: &tokenKey, EarlyVerbs: map[string]bool{}}
+	s.scfg = &session.ServerConfig{Authorizer: auth, TokenKey: &tokenKey, EarlyVerbs: map[string]bool{}, Node: id.Node()}
 	return s, nil
 }
 
@@ -114,13 +114,16 @@ func (s *Server) Addr() net.Addr { return s.ln.Addr() }
 // Pin is the pin of the server key. A client checks it on every connection.
 func (s *Server) Pin() transport.Pin { return s.id.Pin() }
 
+// Node is the node id of the server key. Welcome carries it.
+func (s *Server) Node() transport.NodeID { return s.id.Node() }
+
 // Info is the record of the server for trpinfo.
 func (s *Server) Info() trpinfo.Info {
 	port := 0
 	if _, p, err := net.SplitHostPort(s.Addr().String()); err == nil {
 		port, _ = strconv.Atoi(p)
 	}
-	return trpinfo.Info{Pin: s.Pin().String(), Addr: s.Addr().String(), Port: port, PID: os.Getpid()}
+	return trpinfo.Info{Pin: s.Pin().String(), Node: s.Node().String(), Addr: s.Addr().String(), Port: port, PID: os.Getpid()}
 }
 
 // Serve accepts connections until ctx ends. It then closes the listener and

@@ -91,6 +91,22 @@ the key of a server changes, the client refuses to connect. Check the new key
 with `tuios server pin` on the server, then run
 `tuios connect --forget HOST[:PORT]` and connect again.
 
+**The node id.** The node id of a server is its public key, in 52
+characters of base32. `tuios server --listen` prints it. When the client
+connects, the server sends its node id. The client checks that the node id
+gives the pin that it checked. Then it keeps the node id and the address in
+`known_nodes` in the state folder of tuios. Later, `tuios://NODE/SESSION`
+connects to the last address of the node, with the pin of the node:
+
+```bash
+tuios connect tuios://NODE/work
+```
+
+A node id URI has no port. The client refuses a node id that it does not
+keep, so a link with a node id reaches only a server that you reached
+before. `tuios connect --forget tuios://NODE` drops the node and the pin of
+its address.
+
 **The client key.** The client proves an SSH key of the user. It uses the
 keys in ssh-agent, then `~/.ssh/id_ed25519`, `~/.ssh/id_ecdsa` and
 `~/.ssh/id_rsa`. A key with a passphrase works only through ssh-agent. The

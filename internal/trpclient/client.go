@@ -70,6 +70,7 @@ type Client struct {
 	up    chan struct{}
 	token []byte
 	sid   session.SessionID
+	node  transport.NodeID
 	err   error
 
 	nextID   atomic.Uint64
@@ -152,6 +153,14 @@ func (c *Client) Kind() string {
 	return c.conn.Kind().String()
 }
 
+// Node is the node id the server gave in its last Welcome, checked against
+// the pin. It is zero when the server gave none.
+func (c *Client) Node() transport.NodeID {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.node
+}
+
 func (c *Client) panes() []session.PaneSeq {
 	c.pmu.Lock()
 	defer c.pmu.Unlock()
@@ -175,7 +184,7 @@ func (c *Client) connect(ctx context.Context) error {
 	c.mu.Lock()
 	token := c.token
 	c.mu.Unlock()
-	cs, err := session.Handshake(ctx, conn, &session.ClientConfig{Signers: c.signers, ResumeToken: token, Panes: c.panes(), Build: c.opts.Build})
+	cs, err := session.Handshake(ctx, conn, &session.ClientConfig{Signers: c.signers, ResumeToken: token, Panes: c.panes(), Build: c.opts.Build, Pin: c.opts.Pin})
 	if err != nil {
 		_ = conn.CloseWithError(session.CodeOK, "")
 		if errors.Is(err, session.ErrRefused) {
@@ -186,7 +195,7 @@ func (c *Client) connect(ctx context.Context) error {
 	ctl := session.ClientControl(cs, c.interval)
 	c.mu.Lock()
 	lostSession := token != nil && !cs.Resumed
-	c.conn, c.ctl, c.token, c.sid = conn, ctl, cs.ResumeToken, cs.ID
+	c.conn, c.ctl, c.token, c.sid, c.node = conn, ctl, cs.ResumeToken, cs.ID, cs.Node
 	close(c.up)
 	c.mu.Unlock()
 	how := "new session"
