@@ -46,6 +46,16 @@ func (msgs Messages) ActionAgentArtifacts() string {
 	return Catalog.Format(msgs.locale, "actionAgentArtifacts", nil)
 }
 
+// ActionClosePopup says "Close the popup"
+// in the language the app shows.
+func ActionClosePopup() string { return In(i18n.Locale()).ActionClosePopup() }
+
+// ActionClosePopup says "Close the popup"
+// in the language of msgs.
+func (msgs Messages) ActionClosePopup() string {
+	return Catalog.Format(msgs.locale, "actionClosePopup", nil)
+}
+
 // CockpitTabArtifacts says "Artifacts"
 // in the language the app shows.
 func CockpitTabArtifacts() string { return In(i18n.Locale()).CockpitTabArtifacts() }
@@ -924,6 +934,36 @@ func CommonClose() string { return In(i18n.Locale()).CommonClose() }
 // in the language of msgs.
 func (msgs Messages) CommonClose() string {
 	return Catalog.Format(msgs.locale, "commonClose", nil)
+}
+
+// PopupTitle says "Popup"
+// in the language the app shows.
+func PopupTitle() string { return In(i18n.Locale()).PopupTitle() }
+
+// PopupTitle says "Popup"
+// in the language of msgs.
+func (msgs Messages) PopupTitle() string {
+	return Catalog.Format(msgs.locale, "popupTitle", nil)
+}
+
+// PopupCloseHint says "close"
+// in the language the app shows.
+func PopupCloseHint() string { return In(i18n.Locale()).PopupCloseHint() }
+
+// PopupCloseHint says "close"
+// in the language of msgs.
+func (msgs Messages) PopupCloseHint() string {
+	return Catalog.Format(msgs.locale, "popupCloseHint", nil)
+}
+
+// PopupNone says "No popup is open."
+// in the language the app shows.
+func PopupNone() string { return In(i18n.Locale()).PopupNone() }
+
+// PopupNone says "No popup is open."
+// in the language of msgs.
+func (msgs Messages) PopupNone() string {
+	return Catalog.Format(msgs.locale, "popupNone", nil)
 }
 
 // CommonRestart says "Restart"

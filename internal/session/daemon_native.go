@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"fmt"
 	"strconv"
 	"strings"
@@ -325,6 +326,11 @@ func windowStateToData(state *SessionState, idx int) map[string]any {
 	}
 	if w.IsFloating {
 		info["floating"] = true
+	}
+	if w.Popup {
+		info["popup"] = true
+		info["popup_width"] = cmp.Or(w.PopupWidth, PopupDefaultWidth)
+		info["popup_height"] = cmp.Or(w.PopupHeight, PopupDefaultHeight)
 	}
 	if w.Scratch {
 		info["scratch"] = true

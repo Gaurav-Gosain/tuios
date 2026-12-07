@@ -73,6 +73,8 @@ func (a *App) run(id string, args map[string]string) {
 		a.previewReply()
 	case "agents.artifacts":
 		a.openArtifacts()
+	case "popup.close":
+		a.closePopup()
 	case "agents.new":
 		if b := a.ck.tabs.board; a.ck.open && a.ck.view == viewBoard && b != nil {
 			if t, ok := b.card(b.sel); ok {
@@ -255,6 +257,7 @@ var actionTitles = map[string]func() string{
 	"reply.mention":           locales.ActionReplyMention,
 	"reply.preview":           locales.ActionReplyPreview,
 	"agents.artifacts":        locales.ActionAgentArtifacts,
+	"popup.close":             locales.ActionClosePopup,
 	"agents.new":              locales.ActionNewAgent,
 	"session.next":            locales.ActionNextSession,
 	"session.previous":        locales.ActionPreviousSession,
@@ -389,7 +392,7 @@ func (a *App) menu() *mygo.Menu {
 			[]string{"palette.open", "conversation.resume", "session.attention", "agents.toggle", "agents.new", "session.next", "session.previous"},
 			[]string{"reply.mention", "reply.preview", "agents.artifacts"},
 			[]string{"session.rename", "session.color", "session.space", "space.rename", "pane.restart"},
-			[]string{"pane.close", "session.close"})},
+			[]string{"popup.close", "pane.close", "session.close"})},
 		{Role: mygo.RoleEditMenu, Submenu: append([]*mygo.MenuItem{{Role: mygo.RoleUndo}, {Role: mygo.RoleRedo}, mygo.Separator(),
 			{Role: mygo.RoleCut}, {Role: mygo.RoleCopy}, {Role: mygo.RolePaste}, {Role: mygo.RoleSelectAll}, mygo.Separator()},
 			a.items("Edit", []string{"find.open", "find.next", "find.previous"})...)},

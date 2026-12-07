@@ -1049,6 +1049,7 @@ func (a *App) card(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32) 
 			over.Children(func() { a.cockpitCard(c, pal, bar, shown) })
 		}
 		a.dropView(c, pal, stack, h)
+		a.popupView(c, pal, stack)
 		a.pipView(c, pal)
 	})
 }

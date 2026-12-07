@@ -446,7 +446,7 @@ func (d *Daemon) verbTMLOpen(cs *connState, params json.RawMessage) (any, *verbE
 	if verr != nil {
 		return nil, verr
 	}
-	if target == TMLTargetPopup && !d.hasTUIClient(sess) {
+	if target == TMLTargetPopup && !d.hasPopupViewer(sess) {
 		return nil, hintedVerbError(ErrVerbNeedsClient,
 			"a popup is drawn on a screen, so it needs an attached client",
 			&VerbHint{

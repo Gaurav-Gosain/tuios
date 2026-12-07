@@ -178,6 +178,14 @@ func (k *stateKeeper) build() (*proto.State, error) {
 				p.ScratchName = w.ScratchName
 				ks.Scratch = append(ks.Scratch, p)
 			}
+			if w.Popup && !w.Scratch {
+				if w.Workspace == ws && !(hide && slices.Contains(goneID, w.ID)) {
+					p := k.pane(w)
+					p.PopupWidth, p.PopupHeight = w.PopupWidth, w.PopupHeight
+					ks.Popups = append(ks.Popups, p)
+				}
+				continue
+			}
 			if w.Rail != "" && !(hide && slices.Contains(goneID, w.ID)) {
 				p := k.pane(w)
 				ks.RailPane, ks.RailKey = &p, w.Rail

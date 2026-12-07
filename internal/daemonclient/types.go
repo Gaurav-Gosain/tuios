@@ -73,6 +73,9 @@ type WindowRow struct {
 	MinimizedAt int64            `json:"minimized_at"`
 	Zoomed      bool             `json:"zoomed"`
 	Floating    bool             `json:"floating"`
+	Popup       bool             `json:"popup"`
+	PopupWidth  string           `json:"popup_width"`
+	PopupHeight string           `json:"popup_height"`
 	Scratch     bool             `json:"scratch"`
 	ScratchName string           `json:"scratch_name"`
 	Rail        string           `json:"rail"`

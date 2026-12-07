@@ -487,6 +487,12 @@ func (a *App) paneTarget() keyTarget {
 		}
 		return keyTarget{}
 	}
+	if p := shownPopup(a.workSession()); p != nil && !a.ck.open {
+		if p.Surface != "" {
+			return keyTarget{pane: "popup-panel"}
+		}
+		return keyTarget{pane: p.ID}
+	}
 	if a.ck.open {
 		if a.ko.reply && a.ck.reply.boxDraft != nil {
 			return keyTarget{reply: true}

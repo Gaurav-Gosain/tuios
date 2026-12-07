@@ -750,6 +750,7 @@ Hold the person's nonce on this connection without a screen. The reply carries h
 |---|---|---|---|---|
 | `session` | string |  |  | The session the nonce is for. The nonce then acts only in that session. Omit it for every session. |
 | `dialogs` | bool |  |  | True when the client shows the person the dialog of a live upgrade or a plugin change that a pane asks for, and answers it only with a key the person pressed in it. The presence then counts as a client that shows them, as an attached TUI does. |
+| `draws_popups` | bool |  |  | Set it to true when this app draws popups. The popup verb and tml-open with target popup then work while no TUI client is attached, as long as the presence lasts. |
 
 | Result field | Type | Description |
 |---|---|---|

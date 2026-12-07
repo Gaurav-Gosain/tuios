@@ -587,7 +587,7 @@ func (d *Daemon) verbPopup(cs *connState, params json.RawMessage) (any, *verbErr
 			return nil, invalidParam("cwd", echoName(p.Cwd)+" is not a directory")
 		}
 	}
-	if !d.hasTUIClient(sess) && !p.Scratch {
+	if !d.hasPopupViewer(sess) && !p.Scratch {
 		return nil, hintedVerbError(ErrVerbNeedsClient,
 			"a popup is drawn on a screen, so it needs an attached client",
 			&VerbHint{

@@ -91,7 +91,7 @@ func (d *Daemon) verbRestrictConnection(cs *connState, params json.RawMessage) (
 	}
 	cs.scope.Store(next)
 	cs.mu.Lock()
-	cs.presenceNonce, cs.presenceSession = "", ""
+	cs.presenceNonce, cs.presenceSession, cs.drawsPopups = "", "", false
 	cs.mu.Unlock()
 	LogBasic("Client %s restricted: scope=%s read_only=%v pane=%q via=%q", cs.clientID, scopeName(next), next.readOnly, shortWindowID(next.window), next.via)
 

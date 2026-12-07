@@ -51,6 +51,7 @@ var GUIActionDescriptions = map[string]string{
 	"gui_reply_mention":        "Name a pane, an agent or a file in the reply",
 	"gui_reply_preview":        "Show the newest image of the reply at full size",
 	"gui_agent_artifacts":      "Show what the selected agent has shown, such as a TML form",
+	"gui_popup_close":          "Close the popup that is open over the panes",
 }
 
 // GUIMenuIDs maps each id of a guios menu command to the action it runs. The
@@ -93,6 +94,7 @@ var GUIMenuIDs = func() map[string]string {
 		"session.space": "gui_move_session", "space.rename": "gui_rename_project",
 		"reply.mention": "gui_reply_mention", "reply.preview": "gui_reply_preview",
 		"agents.artifacts": "gui_agent_artifacts",
+		"popup.close":      "gui_popup_close",
 	}
 	for n := '1'; n <= '9'; n++ {
 		m["workspace."+string(n)] = "switch_workspace_" + string(n)
@@ -170,6 +172,7 @@ func getDefaultGUIKeybinds() map[string][]string {
 		"gui_reply_mention":        {"mod+shift+m"},
 		"gui_reply_preview":        {"mod+shift+i"},
 		"gui_agent_artifacts":      {"mod+alt+a"},
+		"gui_popup_close":          {"mod+alt+w"},
 	}
 	if macOSHost {
 		kb["command_palette"] = append(kb["command_palette"], "cmd+p")

@@ -165,6 +165,7 @@ type App struct {
 	sidebarSlide              sideSlide
 	cmdAt                     time.Time
 	wantFocus                 string
+	popShown                  string
 	grid, gridSeen            [2]int
 	cell                      cellSize
 	paintScale                float32

@@ -413,6 +413,7 @@ type connState struct {
 
 	presenceNonce   string
 	presenceSession string
+	drawsPopups     bool
 
 	hostFocus hostFocus
 

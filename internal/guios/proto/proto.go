@@ -192,6 +192,10 @@ type Pane struct {
 	// in: config.DefaultScratchName for the built-in one, or a command
 	// entry's name. Empty for any other pane.
 	ScratchName string `json:"scratch_name,omitempty"`
+	// PopupWidth and PopupHeight are a popup's size, as cells or a share
+	// such as "80%". Empty for any pane not in Session.Popups.
+	PopupWidth  string `json:"popup_width,omitempty"`
+	PopupHeight string `json:"popup_height,omitempty"`
 	Dir         string `json:"dir,omitempty"` // the shell's working directory
 	// Host is the linked machine a pane of this machine's session runs its
 	// program on (tuios new-window --host), "" for this machine.
@@ -400,6 +404,9 @@ type Session struct {
 	// scratch workspace, in no list, shown over the panes as the scratch
 	// dropdown while the focus is on one.
 	Scratch []Pane `json:"scratch,omitempty"`
+	// Popups are the shown workspace's popups (tuios popup, tml show
+	// --popup), oldest first, drawn over the panes at their size.
+	Popups []Pane `json:"popups,omitempty"`
 	// RailPane is the session's rail pane, the program the TUI's rail shows
 	// as its pane section (appearance.sidebar.pane), and RailKey the command
 	// line that keys it: a client that wants another line gets another pane.

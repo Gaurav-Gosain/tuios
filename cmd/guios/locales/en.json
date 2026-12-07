@@ -1,6 +1,7 @@
 {
   "@@locale": "en",
   "actionAgentArtifacts": "Show the agent's artifacts",
+  "actionClosePopup": "Close the popup",
   "cockpitTabArtifacts": "Artifacts",
   "artifactsNone": "Nothing shown yet",
   "artifactsNoneDetail": "A form, a table or a dashboard that the agent shows with tuios tml show appears here.",
@@ -89,6 +90,9 @@
   "commonNoResults": "No results",
   "commonCancel": "Cancel",
   "commonClose": "Close",
+  "popupTitle": "Popup",
+  "popupCloseHint": "close",
+  "popupNone": "No popup is open.",
   "commonRestart": "Restart",
   "commonRestartService": "Restart daemon",
   "commonTryAgain": "Try again",
