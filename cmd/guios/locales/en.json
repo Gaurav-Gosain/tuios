@@ -2463,7 +2463,7 @@
   "multifocusCount": "Multifocus: {count, plural, one {# pane} other {# panes}}",
   "multifocusTerminalsOnly": "Only a terminal pane can join multifocus.",
   "multifocusChip": "Multifocus",
-  "multifocusChipTip": "Keys you type here also go to the other multifocus panes. Ctrl+Shift+click the header to take the pane out.",
+  "multifocusChipTip": "Keys you type here also go to the other multifocus panes. {click} the header to take the pane out.",
   "pipPinned": "Pinned {name}. It shows in a corner of the screen when you go to another workspace or session.",
   "pipUnpinned": "Unpinned {name}.",
   "pipNoFocus": "No terminal pane has the focus. Focus a pane to pin it.",

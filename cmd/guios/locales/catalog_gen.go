@@ -14452,14 +14452,14 @@ func (msgs Messages) MultifocusChip() string {
 	return Catalog.Format(msgs.locale, "multifocusChip", nil)
 }
 
-// MultifocusChipTip says "Keys you type here also go to the other multifocus panes. Ctrl+Shift+click the header to take the pane out."
+// MultifocusChipTip says "Keys you type here also go to the other multifocus panes. {click} the header to take the pane out."
 // in the language the app shows.
-func MultifocusChipTip() string { return In(i18n.Locale()).MultifocusChipTip() }
+func MultifocusChipTip(click string) string { return In(i18n.Locale()).MultifocusChipTip(click) }
 
-// MultifocusChipTip says "Keys you type here also go to the other multifocus panes. Ctrl+Shift+click the header to take the pane out."
+// MultifocusChipTip says "Keys you type here also go to the other multifocus panes. {click} the header to take the pane out."
 // in the language of msgs.
-func (msgs Messages) MultifocusChipTip() string {
-	return Catalog.Format(msgs.locale, "multifocusChipTip", nil)
+func (msgs Messages) MultifocusChipTip(click string) string {
+	return Catalog.Format(msgs.locale, "multifocusChipTip", map[string]any{"click": click})
 }
 
 // PipPinned says "Pinned {name}. It shows in a corner of the screen when you go to another workspace or session."

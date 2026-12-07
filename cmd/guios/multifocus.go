@@ -1,6 +1,8 @@
 package main
 
 import (
+	"runtime"
+
 	"github.com/Gaurav-Gosain/mygo/transfer"
 	"github.com/Gaurav-Gosain/mygo/ui"
 
@@ -155,7 +157,14 @@ func (a *App) multifocusChip(c *ui.Context, pal *palette, p *proto.Pane) {
 	}
 	chip(c, pal, pal.accent.Alpha(0.14), pal.accentText, func() {
 		oneLine(c, locales.MultifocusChip(), fsSmall, wMedium)
-	}).Shrink(0).Tooltip(locales.MultifocusChipTip())
+	}).Shrink(0).Tooltip(locales.MultifocusChipTip(multifocusClick()))
+}
+
+func multifocusClick() string {
+	if runtime.GOOS == "darwin" {
+		return "⇧⌘-click"
+	}
+	return "Ctrl+Shift+click"
 }
 
 func paneByID(s *proto.Session, id string) *proto.Pane {

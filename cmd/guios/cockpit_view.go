@@ -452,7 +452,7 @@ func (a *App) ckRowView(c *ui.Context, pal *palette, r ckRow) {
 		bg = pal.rowHover
 	}
 	row.Background(row.AnimateColor("bg", bg, ui.Animation{Duration: dHoverOut}))
-	if row.Clicked() && c.Modifiers() == ui.Ctrl {
+	if row.Clicked() && c.Modifiers() == ui.Cmd {
 		a.ckFlipMark(r)
 	} else if row.Pressed() || row.Clicked() {
 		a.ckSelect(r)
