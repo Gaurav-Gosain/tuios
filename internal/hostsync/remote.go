@@ -41,6 +41,9 @@ func (r SSHRunner) Run(ctx context.Context, script string, args []string, stdin 
 			return "", "", errfmt.Errorf("the argument %q is not safe to send to the remote shell", a)
 		}
 	}
+	if err := r.Host.RequireSSH("This step"); err != nil {
+		return "", "", err
+	}
 	cmd := exec.Command(federation.SSHBinary(), federation.SSHArgs(r.Host, federation.ShellCommand(script, args...))...)
 	return RunGatedSSH(ctx, cmd, stdin, r.Host.Name, r.Desk)
 }
