@@ -224,6 +224,7 @@ the receiver MUST get it in 10 seconds.
 | attach | 8 | client | both | `transfer` holds the attach id |
 | daemon | 9 | client | both | none |
 | pane-state | 10 | server | server to client | `pane` |
+| link | 11 | client | both | none |
 
 Graphics, transfer and forward streams are the bulk lane (section 10).
 
@@ -235,6 +236,15 @@ A daemon stream carries the bytes of one connection to the daemon's local
 socket, both ways, after its StreamOpen. An app speaks the verb protocol of
 that socket on it. A daemon stream ends with its connection and does not
 resume.
+
+A link stream carries one host link of tuios: the bytes that `tuios
+stdio-proxy` reads and writes on the far machine when the link runs over
+SSH. The server serves the link on the link sockets of its daemon, so the
+link policy of that daemon applies to it, as for a link over SSH. A link
+stream ends with its connection and does not resume: the daemon on the
+client side dials the link again. A server that does not know the family
+answers with Error PROTOCOL, as for any unknown family, and the client
+reports that the server cannot serve host links.
 
 ### 4.2. The control stream
 

@@ -139,6 +139,7 @@ const (
 	FamilyAttach      Family = 8
 	FamilyDaemon      Family = 9
 	FamilyPaneState   Family = 10
+	FamilyLink        Family = 11
 )
 
 // String returns the schema name of x, or its number for a value the
@@ -167,6 +168,8 @@ func (x Family) String() string {
 		return "FAMILY_DAEMON"
 	case 10:
 		return "FAMILY_PANE_STATE"
+	case 11:
+		return "FAMILY_LINK"
 	}
 	return strconv.Itoa(int(x))
 }

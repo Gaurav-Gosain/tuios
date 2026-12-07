@@ -97,12 +97,13 @@ const (
 	FamilyAttach     Family = 8  // the attach of a full tuios client, both ways
 	FamilyDaemon     Family = 9  // one connection to the daemon socket, both ways
 	FamilyPaneState  Family = 10 // one pane's screen state, server to client
+	FamilyLink       Family = 11 // one host link of tuios, both ways
 )
 
 var familyNames = map[Family]string{
 	FamilyControl: "control", FamilyEvents: "events", FamilyPaneOutput: "pane-output",
 	FamilyInput: "input", FamilyGraphics: "graphics", FamilyTransfer: "transfer", FamilyForward: "forward", FamilyAttach: "attach",
-	FamilyDaemon: "daemon", FamilyPaneState: "pane-state",
+	FamilyDaemon: "daemon", FamilyPaneState: "pane-state", FamilyLink: "link",
 }
 
 // Known reports whether f is a family of TRP version 1. A receiver refuses a
