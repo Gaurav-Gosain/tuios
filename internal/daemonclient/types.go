@@ -76,6 +76,8 @@ type WindowRow struct {
 	Scratch     bool             `json:"scratch"`
 	ScratchName string           `json:"scratch_name"`
 	Rail        string           `json:"rail"`
+	Stack       string           `json:"stack"`
+	StackIndex  int              `json:"stack_index"`
 	Workspace   int              `json:"workspace"`
 	X           int              `json:"x"`
 	Y           int              `json:"y"`

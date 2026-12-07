@@ -5728,7 +5728,7 @@
     ]
   },
   "set-window": {
-    "description": "Change a window's name, minimized state, or the uri of a web, view or app window, as its renderer moves to another page. Pass only the fields to change.",
+    "description": "Change a window's name, minimized state, stack, or the uri of a web, view or app window, as its renderer moves to another page. Pass only the fields to change.",
     "params": [
       {
         "name": "session",
@@ -5749,6 +5749,14 @@
       {
         "name": "uri",
         "description": "What a web, view or app window shows now, such as the page a browser pane moved to. At most 8 KiB, with no control character. A terminal or a TML window refuses it."
+      },
+      {
+        "name": "stack",
+        "description": "The stack the window is in: the key its members share, which is the id of the pane that started it. Pass an empty string to take it out. The arrange ops stack, stack.open and unstack set it for you."
+      },
+      {
+        "name": "stack_index",
+        "description": "The window's place in its stack. Pass it with stack."
       }
     ],
     "returns": [
@@ -7194,7 +7202,7 @@
     ]
   },
   "arrange": {
-    "description": "Change a workspace's layout by one step, worked out and written by the daemon: the layout mode, tiling, the master-stack shape, the scrolling strip, a pane's rectangle, float, snap, swap, minimize and restore. One op runs at a time per session, so two clients that change a layout at once both land. It runs the verbs it needs (layout-tree, set-layout-tree, set-layout-state, focus-window, set-window) for the caller. Fires layout-changed.",
+    "description": "Change a workspace's layout by one step, worked out and written by the daemon: the layout mode, tiling, the master-stack shape, the scrolling strip, a pane's rectangle, float, snap, swap, minimize, restore and stacks. One op runs at a time per session, so two clients that change a layout at once both land. It runs the verbs it needs (layout-tree, set-layout-tree, set-layout-state, focus-window, set-window) for the caller. Fires layout-changed.",
     "params": [
       {
         "name": "session",
@@ -7206,7 +7214,7 @@
       },
       {
         "name": "op",
-        "description": "mode, next, tiling, rotate, equalize, master.position, master.add, master.remove, master.swap, master.ratio, scroll.left, scroll.right, scroll.width, scroll.max, scroll.consume, scroll.expel, scroll.moveLeft, scroll.moveRight, scroll.view, scroll.reveal, rect, snap, float, swap, move, split.ratio, place, minimize or restore."
+        "description": "mode, next, tiling, rotate, equalize, master.position, master.add, master.remove, master.swap, master.ratio, scroll.left, scroll.right, scroll.width, scroll.max, scroll.consume, scroll.expel, scroll.moveLeft, scroll.moveRight, scroll.view, scroll.reveal, rect, snap, float, swap, move, split.ratio, place, minimize, restore, stack, stack.open or unstack."
       },
       {
         "name": "mode",
@@ -7218,7 +7226,7 @@
       },
       {
         "name": "target",
-        "description": "For swap, move and split.ratio: the other pane. For place: the pane asked to split, or the one focused before the new panes."
+        "description": "For swap, move and split.ratio: the other pane. For stack: the pane whose stack pane joins. For place: the pane asked to split, or the one focused before the new panes."
       },
       {
         "name": "rect",

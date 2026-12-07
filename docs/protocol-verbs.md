@@ -601,16 +601,16 @@ Apply config.toml now, including the changes that give panes or linked machines 
 
 ### `arrange`
 
-Change a workspace's layout by one step, worked out and written by the daemon: the layout mode, tiling, the master-stack shape, the scrolling strip, a pane's rectangle, float, snap, swap, minimize and restore. One op runs at a time per session, so two clients that change a layout at once both land. It runs the verbs it needs (layout-tree, set-layout-tree, set-layout-state, focus-window, set-window) for the caller. Fires layout-changed.
+Change a workspace's layout by one step, worked out and written by the daemon: the layout mode, tiling, the master-stack shape, the scrolling strip, a pane's rectangle, float, snap, swap, minimize, restore and stacks. One op runs at a time per session, so two clients that change a layout at once both land. It runs the verbs it needs (layout-tree, set-layout-tree, set-layout-state, focus-window, set-window) for the caller. Fires layout-changed.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `session` | string |  |  | Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one. |
 | `workspace` | int |  |  | The workspace. Omit it for the current one. |
-| `op` | string |  |  | mode, next, tiling, rotate, equalize, master.position, master.add, master.remove, master.swap, master.ratio, scroll.left, scroll.right, scroll.width, scroll.max, scroll.consume, scroll.expel, scroll.moveLeft, scroll.moveRight, scroll.view, scroll.reveal, rect, snap, float, swap, move, split.ratio, place, minimize or restore. |
+| `op` | string |  |  | mode, next, tiling, rotate, equalize, master.position, master.add, master.remove, master.swap, master.ratio, scroll.left, scroll.right, scroll.width, scroll.max, scroll.consume, scroll.expel, scroll.moveLeft, scroll.moveRight, scroll.view, scroll.reveal, rect, snap, float, swap, move, split.ratio, place, minimize, restore, stack, stack.open or unstack. |
 | `mode` | string |  |  | For mode: bsp, master-stack, scrolling or floating. For snap: left, right, top-left, top-right, bottom-left, bottom-right, full or unsnap. For master.position: the position. For move and place: the side, left, right, up or down. |
 | `pane` | string |  |  | The pane it acts on. Omit it for the focused one. |
-| `target` | string |  |  | For swap, move and split.ratio: the other pane. For place: the pane asked to split, or the one focused before the new panes. |
+| `target` | string |  |  | For swap, move and split.ratio: the other pane. For stack: the pane whose stack pane joins. For place: the pane asked to split, or the one focused before the new panes. |
 | `rect` | object |  |  | For rect: the pane's rectangle in cells, {x, y, w, h}. |
 | `at` | object |  |  | For rect: where it was dropped, which snaps it at an edge. |
 | `ratio` | float |  |  | For master.ratio: the masters' share. |
@@ -5584,7 +5584,7 @@ Move a task card to a stage by hand. The daemon also moves cards on its own ([ta
 
 ### `set-window`
 
-Change a window's name, minimized state, or the uri of a web, view or app window, as its renderer moves to another page. Pass only the fields to change.
+Change a window's name, minimized state, stack, or the uri of a web, view or app window, as its renderer moves to another page. Pass only the fields to change.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
@@ -5593,6 +5593,8 @@ Change a window's name, minimized state, or the uri of a web, view or app window
 | `name` | string |  |  | New name. Pass an empty string to clear it and fall back to the shell's title. |
 | `minimized` | bool |  |  | Minimize the window, or restore it. |
 | `uri` | string |  |  | What a web, view or app window shows now, such as the page a browser pane moved to. At most 8 KiB, with no control character. A terminal or a TML window refuses it. |
+| `stack` | string |  |  | The stack the window is in: the key its members share, which is the id of the pane that started it. Pass an empty string to take it out. The arrange ops stack, stack.open and unstack set it for you. |
+| `stack_index` | int |  |  | The window's place in its stack. Pass it with stack. |
 
 | Result field | Type | Description |
 |---|---|---|

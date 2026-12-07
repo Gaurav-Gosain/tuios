@@ -301,17 +301,25 @@ func (d *Daemon) verbSelectWorkspace(cs *connState, params json.RawMessage) (any
 
 func (d *Daemon) verbSetWindow(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
-		Session   string  `json:"session"`
-		Window    string  `json:"window"`
-		Name      *string `json:"name"`
-		Minimized *bool   `json:"minimized"`
-		URI       *string `json:"uri"`
+		Session    string  `json:"session"`
+		Window     string  `json:"window"`
+		Name       *string `json:"name"`
+		Minimized  *bool   `json:"minimized"`
+		URI        *string `json:"uri"`
+		Stack      *string `json:"stack"`
+		StackIndex *int    `json:"stack_index"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
 	}
-	if p.Name == nil && p.Minimized == nil && p.URI == nil {
-		return nil, invalidParam("name", "nothing to set: pass name, minimized or uri")
+	if p.Name == nil && p.Minimized == nil && p.URI == nil && p.Stack == nil {
+		return nil, invalidParam("name", "nothing to set: pass name, minimized, uri or stack")
+	}
+	if p.StackIndex != nil && p.Stack == nil {
+		return nil, invalidParam("stack_index", "stack_index is the place in a stack: pass stack with it")
+	}
+	if p.Stack != nil && len(*p.Stack) > 64 {
+		return nil, invalidParam("stack", "a stack key is at most 64 bytes")
 	}
 	if p.URI != nil {
 		if *p.URI == "" {
@@ -346,7 +354,15 @@ func (d *Daemon) verbSetWindow(cs *connState, params json.RawMessage) (any, *ver
 			return nil, mapResolveErr(err, sess)
 		}
 	}
-	if p.Minimized != nil {
+	if p.Stack != nil {
+		index := 0
+		if p.StackIndex != nil {
+			index = *p.StackIndex
+		}
+		if err := sess.SetDaemonWindowStack(windowID, *p.Stack, index, p.Minimized); err != nil {
+			return nil, mapResolveErr(err, sess)
+		}
+	} else if p.Minimized != nil {
 		if err := sess.SetDaemonWindowMinimized(windowID, *p.Minimized); err != nil {
 			return nil, mapResolveErr(err, sess)
 		}

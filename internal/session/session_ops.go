@@ -927,26 +927,53 @@ func (s *Session) SetDaemonWindowMinimized(target string, minimized bool) error 
 		if err != nil {
 			return err
 		}
-		state.Windows[idx].Minimized = minimized
-		if minimized && state.FocusedWindowID == state.Windows[idx].ID {
-			ws := state.Windows[idx].Workspace
-			state.FocusedWindowID = ""
-			for _, w := range state.Windows {
-				if w.Workspace == ws && !w.Minimized {
-					state.FocusedWindowID = w.ID
-					break
-				}
-			}
-			if state.WorkspaceFocus != nil {
-				if state.FocusedWindowID == "" {
-					delete(state.WorkspaceFocus, ws)
-				} else {
-					state.WorkspaceFocus[ws] = state.FocusedWindowID
-				}
-			}
+		minimizeWindowLocked(state, idx, minimized)
+		return nil
+	})
+}
+
+// SetDaemonWindowStack puts a window in the stack key at index, or takes it
+// out of its stack when key is empty. With minimized set it also minimizes
+// or restores the window, in the same change, so a client never sees a
+// stack member that is both hidden and laid out.
+func (s *Session) SetDaemonWindowStack(target, key string, index int, minimized *bool) error {
+	return s.mutateState(func(state *SessionState) error {
+		idx, err := findWindowStateIndex(state.Windows, target)
+		if err != nil {
+			return err
+		}
+		w := &state.Windows[idx]
+		w.Stack, w.StackIndex = key, index
+		if key == "" {
+			w.StackIndex = 0
+		}
+		if minimized != nil {
+			minimizeWindowLocked(state, idx, *minimized)
 		}
 		return nil
 	})
+}
+
+func minimizeWindowLocked(state *SessionState, idx int, minimized bool) {
+	state.Windows[idx].Minimized = minimized
+	if !minimized || state.FocusedWindowID != state.Windows[idx].ID {
+		return
+	}
+	ws := state.Windows[idx].Workspace
+	state.FocusedWindowID = ""
+	for _, w := range state.Windows {
+		if w.Workspace == ws && !w.Minimized {
+			state.FocusedWindowID = w.ID
+			break
+		}
+	}
+	if state.WorkspaceFocus != nil {
+		if state.FocusedWindowID == "" {
+			delete(state.WorkspaceFocus, ws)
+		} else {
+			state.WorkspaceFocus[ws] = state.FocusedWindowID
+		}
+	}
 }
 
 // SetDaemonWindowURI changes what a window of a native kind (web, view, app)

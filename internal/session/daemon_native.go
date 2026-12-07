@@ -333,6 +333,10 @@ func windowStateToData(state *SessionState, idx int) map[string]any {
 	if w.Rail != "" {
 		info["rail"] = w.Rail
 	}
+	if w.Stack != "" {
+		info["stack"] = w.Stack
+		info["stack_index"] = w.StackIndex
+	}
 	if w.Kind != "" {
 		info["kind"] = w.Kind
 		info["uri"] = w.URI
