@@ -734,7 +734,7 @@ func (a *App) shortcuts(c *ui.Context) {
 		}
 		a.copyText, a.copyNote, a.copyQuiet = "", "", false
 	}
-	if a.pal.open || a.nav.open || a.help.open || a.xp.open || a.sbr.open || a.sb.on || a.prompt != nil || a.picker.open || a.confirm != nil || a.wtAsk != nil {
+	if a.pal.open || a.nav.open || a.go2.open || a.help.open || a.xp.open || a.sbr.open || a.sb.on || a.prompt != nil || a.picker.open || a.confirm != nil || a.wtAsk != nil {
 		return
 	}
 	a.paletteShortcuts(c)

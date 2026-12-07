@@ -1102,7 +1102,6 @@
   "keysBuffersLabel": "バッファを貼り付け",
   "keysScreenshotSaved": "スクリーンショットを {path} に保存しました。",
   "keysPickPathTitle": "ファイルのパスを入力",
-  "keysWorkspaceQuery": "ワークスペース",
   "keysNest": "すべてのキーがペインに送られます ({leader} も)。{key} で終了します。",
   "copyModeHints": "ヒント",
   "copyModeHintsHint": "ラベルを入力するとテキストをコピーします。Shift を押しながらだとペインに入力し、Ctrl か Cmd を押しながらだと開きます。Esc で終了します。",

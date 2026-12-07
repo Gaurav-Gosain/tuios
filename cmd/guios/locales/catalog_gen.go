@@ -11498,16 +11498,6 @@ func (msgs Messages) KeysPickPathTitle() string {
 	return Catalog.Format(msgs.locale, "keysPickPathTitle", nil)
 }
 
-// KeysWorkspaceQuery says "workspace"
-// in the language the app shows.
-func KeysWorkspaceQuery() string { return In(i18n.Locale()).KeysWorkspaceQuery() }
-
-// KeysWorkspaceQuery says "workspace"
-// in the language of msgs.
-func (msgs Messages) KeysWorkspaceQuery() string {
-	return Catalog.Format(msgs.locale, "keysWorkspaceQuery", nil)
-}
-
 // KeysNest says "Every key goes to the pane now, {leader} too. Press {key} to leave."
 // in the language the app shows.
 func KeysNest(leader string, key string) string { return In(i18n.Locale()).KeysNest(leader, key) }
@@ -16022,4 +16012,164 @@ func KeysPresetApplied(name string) string { return In(i18n.Locale()).KeysPreset
 // in the language of msgs.
 func (msgs Messages) KeysPresetApplied(name string) string {
 	return Catalog.Format(msgs.locale, "keysPresetApplied", map[string]any{"name": name})
+}
+
+// GotoLabel says "Go to"
+// in the language the app shows.
+func GotoLabel() string { return In(i18n.Locale()).GotoLabel() }
+
+// GotoLabel says "Go to"
+// in the language of msgs.
+func (msgs Messages) GotoLabel() string {
+	return Catalog.Format(msgs.locale, "gotoLabel", nil)
+}
+
+// GotoPlaceholder says "Go to an agent, session, workspace or pane"
+// in the language the app shows.
+func GotoPlaceholder() string { return In(i18n.Locale()).GotoPlaceholder() }
+
+// GotoPlaceholder says "Go to an agent, session, workspace or pane"
+// in the language of msgs.
+func (msgs Messages) GotoPlaceholder() string {
+	return Catalog.Format(msgs.locale, "gotoPlaceholder", nil)
+}
+
+// GotoAgents says "Agents"
+// in the language the app shows.
+func GotoAgents() string { return In(i18n.Locale()).GotoAgents() }
+
+// GotoAgents says "Agents"
+// in the language of msgs.
+func (msgs Messages) GotoAgents() string {
+	return Catalog.Format(msgs.locale, "gotoAgents", nil)
+}
+
+// GotoSessions says "Sessions"
+// in the language the app shows.
+func GotoSessions() string { return In(i18n.Locale()).GotoSessions() }
+
+// GotoSessions says "Sessions"
+// in the language of msgs.
+func (msgs Messages) GotoSessions() string {
+	return Catalog.Format(msgs.locale, "gotoSessions", nil)
+}
+
+// GotoWorkspaces says "Workspaces"
+// in the language the app shows.
+func GotoWorkspaces() string { return In(i18n.Locale()).GotoWorkspaces() }
+
+// GotoWorkspaces says "Workspaces"
+// in the language of msgs.
+func (msgs Messages) GotoWorkspaces() string {
+	return Catalog.Format(msgs.locale, "gotoWorkspaces", nil)
+}
+
+// GotoPanes says "Panes"
+// in the language the app shows.
+func GotoPanes() string { return In(i18n.Locale()).GotoPanes() }
+
+// GotoPanes says "Panes"
+// in the language of msgs.
+func (msgs Messages) GotoPanes() string {
+	return Catalog.Format(msgs.locale, "gotoPanes", nil)
+}
+
+// GotoPaneCount says "{count, plural, one {# pane} other {# panes}}"
+// in the language the app shows.
+func GotoPaneCount(count int) string { return In(i18n.Locale()).GotoPaneCount(count) }
+
+// GotoPaneCount says "{count, plural, one {# pane} other {# panes}}"
+// in the language of msgs.
+func (msgs Messages) GotoPaneCount(count int) string {
+	return Catalog.Format(msgs.locale, "gotoPaneCount", map[string]any{"count": count})
+}
+
+// GotoNone says "No place matches."
+// in the language the app shows.
+func GotoNone() string { return In(i18n.Locale()).GotoNone() }
+
+// GotoNone says "No place matches."
+// in the language of msgs.
+func (msgs Messages) GotoNone() string {
+	return Catalog.Format(msgs.locale, "gotoNone", nil)
+}
+
+// GotoMakeSession says "No session has the name {name}. Enter makes it."
+// in the language the app shows.
+func GotoMakeSession(name string) string { return In(i18n.Locale()).GotoMakeSession(name) }
+
+// GotoMakeSession says "No session has the name {name}. Enter makes it."
+// in the language of msgs.
+func (msgs Messages) GotoMakeSession(name string) string {
+	return Catalog.Format(msgs.locale, "gotoMakeSession", map[string]any{"name": name})
+}
+
+// GotoCurrent says "Current"
+// in the language the app shows.
+func GotoCurrent() string { return In(i18n.Locale()).GotoCurrent() }
+
+// GotoCurrent says "Current"
+// in the language of msgs.
+func (msgs Messages) GotoCurrent() string {
+	return Catalog.Format(msgs.locale, "gotoCurrent", nil)
+}
+
+// GotoCloseAgain says "Push {keys} again to close"
+// in the language the app shows.
+func GotoCloseAgain(keys string) string { return In(i18n.Locale()).GotoCloseAgain(keys) }
+
+// GotoCloseAgain says "Push {keys} again to close"
+// in the language of msgs.
+func (msgs Messages) GotoCloseAgain(keys string) string {
+	return Catalog.Format(msgs.locale, "gotoCloseAgain", map[string]any{"keys": keys})
+}
+
+// GotoRenameSession says "Rename session"
+// in the language the app shows.
+func GotoRenameSession() string { return In(i18n.Locale()).GotoRenameSession() }
+
+// GotoRenameSession says "Rename session"
+// in the language of msgs.
+func (msgs Messages) GotoRenameSession() string {
+	return Catalog.Format(msgs.locale, "gotoRenameSession", nil)
+}
+
+// GotoHintGo says "Go"
+// in the language the app shows.
+func GotoHintGo() string { return In(i18n.Locale()).GotoHintGo() }
+
+// GotoHintGo says "Go"
+// in the language of msgs.
+func (msgs Messages) GotoHintGo() string {
+	return Catalog.Format(msgs.locale, "gotoHintGo", nil)
+}
+
+// GotoHintFilter says "Kind"
+// in the language the app shows.
+func GotoHintFilter() string { return In(i18n.Locale()).GotoHintFilter() }
+
+// GotoHintFilter says "Kind"
+// in the language of msgs.
+func (msgs Messages) GotoHintFilter() string {
+	return Catalog.Format(msgs.locale, "gotoHintFilter", nil)
+}
+
+// GotoHintRename says "Rename"
+// in the language the app shows.
+func GotoHintRename() string { return In(i18n.Locale()).GotoHintRename() }
+
+// GotoHintRename says "Rename"
+// in the language of msgs.
+func (msgs Messages) GotoHintRename() string {
+	return Catalog.Format(msgs.locale, "gotoHintRename", nil)
+}
+
+// GotoHintClose says "Close"
+// in the language the app shows.
+func GotoHintClose() string { return In(i18n.Locale()).GotoHintClose() }
+
+// GotoHintClose says "Close"
+// in the language of msgs.
+func (msgs Messages) GotoHintClose() string {
+	return Catalog.Format(msgs.locale, "gotoHintClose", nil)
 }
