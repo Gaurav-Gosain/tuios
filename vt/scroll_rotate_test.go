@@ -282,26 +282,25 @@ func TestScrollWindowKeepsEveryRowInOrder(t *testing.T) {
 	}
 }
 
-// TestScrollUpAllocatesOnlyTheRetainedLine pins the allocation cost of a
-// whole-screen scroll at exactly the line being retained.
+// TestScrollUpAllocatesPerBlockNotPerLine pins the allocation cost of a
+// whole-screen scroll while the ring still has room.
 //
-// While the ring still has room a scroll allocates once, for the row that has
-// to exist because the one leaving the top is now owned by the scrollback. It
-// used to allocate twice, because the ring then made a defensive copy of a line
-// that had no other referent; at 112 bytes per cell and one line per terminal
-// width that second copy was half of everything the write path allocated. The
-// rotation itself must add nothing: it moves line headers rather than cells.
-// Once the ring is full even that one allocation goes away, which
+// The rotation itself must add nothing: it moves line headers rather than
+// cells. The line that goes into the ring is encoded into a buffer cut from a
+// shared block (Scrollback.carve), so a run of scrolls allocates once per block
+// and once per growth of the ring's line headers, not once per line. It was
+// one allocation per line: 10,000 objects for a pane that filled the default
+// ring. Once the ring is full no scroll allocates at all, which
 // TestScrollUpRecyclesEvictedScrollbackStorage pins.
-func TestScrollUpAllocatesOnlyTheRetainedLine(t *testing.T) {
+func TestScrollUpAllocatesPerBlockNotPerLine(t *testing.T) {
 	e := NewEmulator(80, 24)
 	fillScreen(e, 80, 24)
 
 	got := testing.AllocsPerRun(200, func() {
 		e.WriteString("\x1b[S")
 	})
-	if got > 1 {
-		t.Errorf("a whole-screen scroll allocates %.1f times per call, want 1 (the retained scrollback line)", got)
+	if got > 0.1 {
+		t.Errorf("a whole-screen scroll allocates %.2f times per call, want at most 0.1 (one block for many lines)", got)
 	}
 }
 

@@ -111,6 +111,28 @@ func BenchmarkSemanticMarkerTrim(b *testing.B) {
 	}
 }
 
+// BenchmarkEmulatorScrollFill is a new pane that scrolls a coloured log of
+// 20,000 lines: it fills the default 10,000 line ring and then evicts from it.
+// It is the perf budget for the scroll path. Each line used to allocate its own
+// scrollback buffer while the ring filled, 10,421 allocations per run; the
+// budget is a few hundred, for the emulator, the grid, the blocks the lines
+// are cut from and the ring's line headers. The steady state, with the ring
+// full, is BenchmarkEmulatorScrollThroughput.
+func BenchmarkEmulatorScrollFill(b *testing.B) {
+	var log strings.Builder
+	for i := range 20000 {
+		fmt.Fprintf(&log, "\x1b[32m%6d\x1b[0m INFO request handled path=/api/v1/items/%d status=200 dur=%dms\r\n", i, i*7, i%97)
+	}
+	data := []byte(log.String())
+	b.ReportAllocs()
+	b.SetBytes(int64(len(data)))
+	for b.Loop() {
+		emu := vt.NewEmulator(158, 40)
+		_, _ = emu.Write(data)
+		_ = emu.Close()
+	}
+}
+
 // BenchmarkEmulatorScrollThroughput measures sustained scrolling, where every
 // line written pushes one into scrollback. Scrollback retention is what makes
 // this different from a plain write: the cost per line includes moving a line
