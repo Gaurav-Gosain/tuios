@@ -325,6 +325,19 @@ func (b *backend) add(m saved) *conn {
 	return c
 }
 
+var errPinChanged = errors.New("This computer is in the list with a different pin. Remove the computer first if you trust the new pin.")
+
+func (b *backend) keptPin(addr string) string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, c := range b.conns {
+		if m := c.saved(); m.TRPAddr == addr && m.TRPPin != "" {
+			return m.TRPPin
+		}
+	}
+	return ""
+}
+
 var errNoPin = errors.New("Add the pin of the server to the address: tuios://host:port?pin=SHA256:... Run tuios server pin on the computer to see the pin.")
 
 func (b *backend) Add(ctx context.Context, addr, user string) error {
@@ -338,6 +351,9 @@ func (b *backend) Add(ctx context.Context, addr, user string) error {
 			return errNoPin
 		}
 		m.Name, m.Addr, m.TRPAddr, m.TRPPin = t.Host, "tuios://"+t.Addr(), t.Addr(), t.Pin.String()
+		if old := b.keptPin(m.TRPAddr); old != "" && old != m.TRPPin {
+			return errPinChanged
+		}
 	} else {
 		host, _, err := net.SplitHostPort(addr)
 		if err != nil {

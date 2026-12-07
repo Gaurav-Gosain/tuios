@@ -271,9 +271,15 @@ func connectTarget(arg string, o connectOptions) (trpclient.Target, transport.Pi
 			if err == nil && !t.Pin.IsZero() && pin != t.Pin {
 				err = errfmt.Errorf("the pin %s of --pin does not match the pin %s of the URI", pin, t.Pin)
 			}
+			if err == nil {
+				err = trpclient.CheckPin(t.Addr(), pin)
+			}
 			return t, pin, err == nil, err
 		}
 		if !t.Pin.IsZero() {
+			if err := trpclient.CheckPin(t.Addr(), t.Pin); err != nil {
+				return t, t.Pin, false, err
+			}
 			return t, t.Pin, true, nil
 		}
 		pin, err := pinFor(t.Addr())
@@ -395,6 +401,8 @@ func runTRPCopy(args []string) error {
 		if pin, err = pinFor(t.Addr()); err != nil {
 			return err
 		}
+	} else if err := trpclient.CheckPin(t.Addr(), pin); err != nil {
+		return err
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

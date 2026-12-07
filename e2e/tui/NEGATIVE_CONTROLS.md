@@ -21834,7 +21834,7 @@ The frames are `far-path-hover`, `far-path-preview`, `far-path-image`,
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestFarPath' .
 ## TRP
 
-`TestTRPCarriesAFullClient` runs `tuios server --listen` on one isolated base and a client on another, over TRP on localhost. It sends verbs, attaches a full client, types into the far shell and resizes the client. It copies 100 MB each way with `tuios cp` and compares the SHA-256 of each copy. Then it cuts the connection with the `trp_cut` knob and holds the client off with the `trp_hold` knob while the far shell writes in eight parts. The client must show all eight parts in order after the resume, and both sides must log a resumed session. `TestTRPRefusals` checks that `tuios server` with no `--listen` refuses, that a machine with no TRP server refuses, that an unknown key is refused, and that a server key that does not match the pin is refused and not kept. `TestTRPBootstrapsThePinOverTheHostLink` gets the pin over the SSH host link with a stand-in ssh.
+`TestTRPCarriesAFullClient` runs `tuios server --listen` on one isolated base and a client on another, over TRP on localhost. It sends verbs, attaches a full client, types into the far shell and resizes the client. It copies 100 MB each way with `tuios cp` and compares the SHA-256 of each copy. Then it cuts the connection with the `trp_cut` knob and holds the client off with the `trp_hold` knob while the far shell writes in eight parts. The client must show all eight parts in order after the resume, and both sides must log a resumed session. `TestTRPRefusals` checks that `tuios server` with no `--listen` refuses, that a machine with no TRP server refuses, that an unknown key is refused, and that a server key that does not match the pin is refused and not kept. `TestTRPBootstrapsThePinOverTheHostLink` gets the pin over the SSH host link with a stand-in ssh. `TestTRPKeptPinWinsOverAGivenPin` keeps the right pin, then gives another pin in the URI and in `--pin`. `tuios connect` and `tuios cp` must refuse it before they dial, and the file must not arrive.
 
 Run on 2026-12-05 on macOS (go1.27.4), real backend, on this branch at 3a803d637 with the changes not yet committed.
 
@@ -21843,6 +21843,7 @@ Run on 2026-12-05 on macOS (go1.27.4), real backend, on this branch at 3a803d637
 | The server drops the output of the cut | `internal/trpserver/attach.go` serves a pane on resume from `ring.End()` in place of the client's offset | "the output written during the cut never showed in order after the resume" | **caught** |
 | The pin by hand is not checked | `bootstrapPin` in `cmd/tuios/trp_commands.go` skips the check against the host link's pin | "a pin by hand that differs from the host link's was not refused" | **caught** |
 | Hello carries no pane offsets | `internal/trpclient/client.go` sends `Panes: nil` | none: the test passes | **not caught** |
+| A URI pin replaces the kept pin in `tuios cp` | `runTRPCopy` in `cmd/tuios/trp_commands.go` skips `trpclient.CheckPin` (run on 2026-12-08 on Linux) | "tuios cp took the pin of the URI over the kept pin" | **caught** |
 
 The third control is not caught because it is not a loss. With no offset, the server serves the pane from the start of its ring, and the client drops the bytes it already has. The offsets save the resend, they do not hold the order.
 

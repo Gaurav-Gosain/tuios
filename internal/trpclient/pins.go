@@ -106,6 +106,20 @@ func LookupPin(addr string) (transport.Pin, bool, error) {
 // ErrPinChanged reports a pin for an address that already has another pin.
 var ErrPinChanged = errors.New("the server has another key than the one kept for it")
 
+// CheckPin refuses a pin for addr that is not the pin kept for it. A client
+// calls it before it dials, so a pin in a link or on the command line never
+// replaces a kept pin and never sends the client to another server.
+func CheckPin(addr string, pin transport.Pin) error {
+	old, ok, err := LookupPin(addr)
+	if err != nil {
+		return err
+	}
+	if ok && old != pin {
+		return errfmt.Errorf("%w: %s keeps %s, and the address gives %s. Run 'tuios connect --forget %s' when you trust the new key", ErrPinChanged, addr, old, pin, addr)
+	}
+	return nil
+}
+
 // SavePin keeps pin for addr. It refuses to replace another pin: forget the
 // old one first, after you check the new key.
 func SavePin(addr string, pin transport.Pin) error {
