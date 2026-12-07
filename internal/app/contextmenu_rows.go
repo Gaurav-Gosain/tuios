@@ -41,6 +41,7 @@ const (
 	mfNoFocus
 	mfFar
 	mfFarMenu
+	mfLocked
 )
 
 func is(c bool, v menuFact) menuFact {
@@ -128,6 +129,7 @@ var (
 		{action: "prefix_session_switcher", icon: glyphSwitch, label: "Switch session..."},
 		{action: "prefix_workspace_switcher", icon: glyphSwitch, label: "Switch workspace...", dim: rowCond{none: mfAttached}},
 		{action: "session_new_worktree", icon: glyphNew, label: "New worktree...", dim: rowCond{all: mfNoWorktree}},
+		{action: "session_unlock_worktree", icon: glyphRestore, label: "Unlock worktree...", show: rowCond{all: mfLocked}},
 	}, menuFoldRows, []menuRow{
 		sep,
 		{action: "kill_session", icon: glyphClose, label: "Kill session", show: rowCond{none: mfAttached}, warn: true},

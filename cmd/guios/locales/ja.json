@@ -598,6 +598,8 @@
   "worktreeRemove": "ワークツリーを削除",
   "worktreeKeep": "ワークツリーを残す",
   "worktreeRemoveAnyway": "それでも削除",
+  "railLocked": "ロック中",
+  "railStaleLock": "古いロック",
   "setSessionHistory": "セッション履歴",
   "setSessionHistoryDetail": "終了したエージェントの会話をサイドバーに一覧し、あとで再開したりアーカイブしたりできます。",
   "endedTitle": "終了済み",

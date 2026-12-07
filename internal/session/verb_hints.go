@@ -103,6 +103,8 @@ var errorCodeCatalog = []struct {
 	{ErrVerbNotWorktree, "The session is not in a git worktree, so there is nothing to remove or diff."},
 	{ErrVerbWorktreeDirty, "remove-worktree refused: the worktree holds uncommitted changes and neither stash nor force was passed. Nothing was removed."},
 	{ErrVerbWorktreeDetached, "remove-worktree refused: the worktree sits on a detached HEAD holding commits no branch has. Nothing was removed."},
+	{ErrVerbWorktreeNotLocked, "unlock-worktree refused: git does not hold the worktree locked. Nothing was changed."},
+	{ErrVerbWorktreeLockLive, "unlock-worktree refused: a live process holds the lock and force was not passed. Nothing was changed."},
 	{ErrVerbWorktreeNested, "remove-worktree refused: an ignored or untracked path in the worktree holds a nested git repository, whose history no stash can save. Nothing was removed."},
 	{ErrVerbGitFailed, "A git command failed. The message is git's own. The repository is as it was."},
 	{ErrVerbBranchExists, "new-worktree with new_branch: the branch, its worktree folder or its session exists already. Nothing was made. Choose another branch."},

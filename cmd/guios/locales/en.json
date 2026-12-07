@@ -1178,6 +1178,8 @@
   "worktreeRemove": "Remove worktree",
   "worktreeKeep": "Keep worktree",
   "worktreeRemoveAnyway": "Remove anyway",
+  "railLocked": "Locked",
+  "railStaleLock": "Stale lock",
   "setSessionHistory": "Session history",
   "setSessionHistoryDetail": "List the coding agents' ended conversations in the sidebar, to resume them later or archive them.",
   "endedTitle": "Ended",

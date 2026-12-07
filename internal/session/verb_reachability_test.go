@@ -157,6 +157,8 @@ var exampleOutcomes = map[string]exampleOutcome{
 	"new-worktree#3":    {errCode: ErrVerbGitFailed, why: "/src/api is not a git repository here"},
 	"remove-worktree#0": {errCode: ErrVerbSessionNotFound, why: "api-feat-retry does not exist here"},
 	"remove-worktree#1": {errCode: ErrVerbSessionNotFound, why: "api-feat-retry does not exist here"},
+	"unlock-worktree#0": {errCode: ErrVerbSessionNotFound, why: "api-feat-retry does not exist here"},
+	"unlock-worktree#1": {errCode: ErrVerbSessionNotFound, why: "api-feat-retry does not exist here"},
 	"fan#0":             {errCode: ErrVerbGitFailed, why: "/src/api is not a git repository here"},
 	"fan#1":             {errCode: ErrVerbGitFailed, why: "/src/api is not a git repository here"},
 	"place-agent#0":     {errCode: ErrVerbNoMachine, why: "the fixture has no linked machine and claude is not signed in here"},

@@ -409,6 +409,7 @@ var actionsWithNoDefaultBinding = map[string]string{
 	"repo_new_worktree":       "rail repo header menu row",
 	"repo_toggle_fold":        "rail repo header menu row",
 	"session_new_worktree":    "rail session row menu row",
+	"session_unlock_worktree": "rail session row menu row",
 	"rename_session":          "context menu row",
 	"screenshot_window":       "context menu row",
 	"set_accent":              "context menu row",

@@ -2175,6 +2175,8 @@ func (m *OS) sidebarSessionRow(node sessiontree.Node, sessionIdx, variant, cw in
 	}
 	if node.Worktree != nil && node.Worktree.Gone && variant == sidebarVariantFull {
 		figures[1] = sidebarWorktreeGoneTag
+	} else if tag := sidebarLockTag(node.Worktree); tag != "" && variant == sidebarVariantFull {
+		figures[1] = tag
 	} else if tag := sidebarSetupTag(node.Worktree); tag != "" && variant == sidebarVariantFull {
 		figures[1] = tag
 	}

@@ -668,6 +668,22 @@ func buildVerbRegistry() map[string]verbEntry {
 			},
 			handler: (*Daemon).verbRemoveWorktree,
 		},
+		"unlock-worktree": {
+			scope: scopeDeny,
+			link:  needWrite,
+			params: []verbParam{
+				{Name: "session", Type: "string"},
+				{Name: "force", Type: "bool", Default: "false"},
+			},
+			returns: []verbParam{
+				{Name: "session", Type: "string"},
+				{Name: "branch", Type: "string"},
+				{Name: "path", Type: "string"},
+				{Name: "reason", Type: "string"},
+				{Name: "stale", Type: "bool"},
+			},
+			handler: (*Daemon).verbUnlockWorktree,
+		},
 		"fan": {
 			scope: scopeLaunch,
 			link:  needOpen,

@@ -33,6 +33,9 @@ type worktreeRow struct {
 	Main         bool                   `json:"main"`
 	Managed      bool                   `json:"managed"`
 	Gone         bool                   `json:"gone"`
+	Locked       bool                   `json:"locked,omitempty"`
+	LockReason   string                 `json:"lock_reason,omitempty"`
+	LockStale    bool                   `json:"lock_stale,omitempty"`
 	State        string                 `json:"state"`
 	Harness      string                 `json:"harness"`
 	Windows      int                    `json:"windows"`
@@ -298,7 +301,7 @@ drawn inside the pane.`,
 	pullCmd.Flags().BoolVarP(&pullDetach, "detach", "d", false, "Create the session headless without attaching a client")
 	addJSONFlag(pullCmd, &pullJSON)
 
-	worktreeCmd.AddCommand(newCmd, lsCmd, rmCmd, diffCmd, pullCmd)
+	worktreeCmd.AddCommand(newCmd, lsCmd, rmCmd, newWorktreeUnlockCommand(), diffCmd, pullCmd)
 	return worktreeCmd
 }
 
@@ -706,9 +709,26 @@ func renderWorktreeTable(rows []worktreeRow) string {
 		if r.Merged {
 			merged = "into " + r.MergedInto
 		}
-		cells = append(cells, []string{r.Session, r.Repo, r.Branch, orNone(r.State), changes, merged, prompt, setupCell(r.Setup), pr, status})
+		cells = append(cells, []string{r.Session, r.Repo, r.Branch, orNone(r.State), changes, merged, prompt, setupCell(r.Setup), pr, lockCell(r), status})
 	}
-	return renderTable([]string{"SESSION", "REPO", "BRANCH", "AGENT", "CHANGES", "MERGED", "PROMPT", "SETUP", "PR", "STATUS"}, cells)
+	var b strings.Builder
+	b.WriteString(renderTable([]string{"SESSION", "REPO", "BRANCH", "AGENT", "CHANGES", "MERGED", "PROMPT", "SETUP", "PR", "LOCK", "STATUS"}, cells))
+	for _, r := range rows {
+		if r.Locked && r.LockReason != "" {
+			fmt.Fprintf(&b, "\n%s is locked: %s.", r.Session, plainLine(r.LockReason))
+		}
+	}
+	return b.String()
+}
+
+func lockCell(r worktreeRow) string {
+	switch {
+	case !r.Locked:
+		return "-"
+	case r.LockStale:
+		return "stale lock"
+	}
+	return "locked"
 }
 
 func setupCell(s *session.WorktreeSetup) string {

@@ -335,6 +335,8 @@ func (m *OS) sidebarSignature() uint64 {
 		mixS(m.SessionWorktree.Repo)
 		mixS(m.SessionWorktree.Branch)
 		mixB(m.SessionWorktree.Gone)
+		mixB(m.SessionWorktree.Locked)
+		mixB(m.SessionWorktree.LockStale)
 		mixS(m.SessionWorktree.PR.Badge())
 		if s := m.SessionWorktree.Setup; s != nil {
 			mixS(s.State)

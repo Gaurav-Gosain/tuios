@@ -497,6 +497,10 @@ type Checkout struct {
 	Branch   string `json:"branch"`
 	Path     string `json:"path"`
 	Linked   bool   `json:"linked,omitempty"`
+	// Locked says git worktree lock holds the checkout, and LockStale that no
+	// live process holds the lock.
+	Locked    bool `json:"locked,omitempty"`
+	LockStale bool `json:"lockStale,omitempty"`
 }
 
 // Losses writes what removing the worktree would lose, in English, as

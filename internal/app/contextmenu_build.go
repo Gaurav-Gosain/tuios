@@ -242,6 +242,7 @@ func (m *OS) sessionMenu(sessionID string) (string, []ContextMenuItem) {
 			is(len(m.otherSessionNames()) > 0, mfOthers)|
 			is(attached && m.sessionDeletableWorktree(m.SessionName) != nil, mfDeletable)|
 			is(m.sessionWorktreeInfo(sessionID) == nil, mfNoWorktree)|
+			is(m.sessionLockedWorktree(sessionID), mfLocked)|
 			is(repo != "", mfHeadRepo)|
 			is(repo != "" && m.SidebarRepoCollapsed(repo), mfCollapsed))
 }

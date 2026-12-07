@@ -4015,6 +4015,45 @@
       "{\"id\":1,\"verb\":\"remove-worktree\",\"params\":{\"session\":\"api-feat-retry\",\"stash\":true}}"
     ]
   },
+  "unlock-worktree": {
+    "description": "Unlock a worktree session's worktree with git worktree unlock. An agent locks a worktree so git worktree prune keeps it, and an agent that ends can leave the lock. A stale lock, whose process is gone, is unlocked at once. A lock that a live process holds needs force.",
+    "params": [
+      {
+        "name": "session",
+        "description": "The worktree session to unlock. Never guessed."
+      },
+      {
+        "name": "force",
+        "description": "Unlock a lock that a live process holds. Without it the verb refuses with worktree_lock_live."
+      }
+    ],
+    "returns": [
+      {
+        "name": "session",
+        "description": "The session the worktree belongs to."
+      },
+      {
+        "name": "branch",
+        "description": "The branch of the worktree."
+      },
+      {
+        "name": "path",
+        "description": "The worktree's directory."
+      },
+      {
+        "name": "reason",
+        "description": "The lock reason that was removed."
+      },
+      {
+        "name": "stale",
+        "description": "True when no live process held the lock."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"unlock-worktree\",\"params\":{\"session\":\"api-feat-retry\"}}",
+      "{\"id\":1,\"verb\":\"unlock-worktree\",\"params\":{\"session\":\"api-feat-retry\",\"force\":true}}"
+    ]
+  },
   "rename-session": {
     "description": "Rename a session. The new name is what ls lists, what attach and every verb take, and what new panes get as TUIOS_SESSION. The old name still reaches the session for panes that already run. The session's display label is cleared.",
     "params": [

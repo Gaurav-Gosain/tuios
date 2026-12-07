@@ -16,6 +16,16 @@ import (
 
 const sidebarWorktreeGoneTag = "gone"
 
+func sidebarLockTag(ref *sessiontree.WorktreeRef) string {
+	switch {
+	case ref == nil || !ref.Locked:
+		return ""
+	case ref.LockStale:
+		return "stale lock"
+	}
+	return "locked"
+}
+
 func sidebarSetupTag(ref *sessiontree.WorktreeRef) string {
 	if ref == nil {
 		return ""
@@ -34,15 +44,17 @@ func (m *OS) worktreeRef(info *session.WorktreeInfo) *sessiontree.WorktreeRef {
 		return nil
 	}
 	ref := &sessiontree.WorktreeRef{
-		Repo:     info.Repo,
-		Branch:   info.Branch,
-		Group:    info.Group,
-		FanID:    info.FanID,
-		Gone:     info.Gone,
-		Main:     info.Main,
-		PR:       info.PR.Badge(),
-		Path:     info.Path,
-		RepoRoot: info.RepoRoot,
+		Repo:      info.Repo,
+		Branch:    info.Branch,
+		Group:     info.Group,
+		FanID:     info.FanID,
+		Gone:      info.Gone,
+		Locked:    info.Locked,
+		LockStale: info.LockStale,
+		Main:      info.Main,
+		PR:        info.PR.Badge(),
+		Path:      info.Path,
+		RepoRoot:  info.RepoRoot,
 	}
 	if info.PR != nil {
 		ref.PRFailed = info.PR.Failed

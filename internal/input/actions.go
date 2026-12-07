@@ -226,6 +226,7 @@ func (d *ActionDispatcher) registerHandlers() {
 	})
 
 	d.Register("session_new_worktree", handleSessionNewWorktree)
+	d.Register("session_unlock_worktree", handleSessionUnlockWorktree)
 	d.Register("repo_new_worktree", handleRepoNewWorktree)
 	d.Register("new_worktree", handleNewWorktree)
 	d.Register("repo_toggle_fold", handleRepoToggleFold)
@@ -1069,6 +1070,11 @@ func handleKillSessionNext(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 
 func handleSessionNewWorktree(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	o.BeginWorktreePromptForSession(o.TakeMenuSession())
+	return o, nil
+}
+
+func handleSessionUnlockWorktree(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+	o.OpenWorktreeUnlock(o.TakeMenuSession())
 	return o, nil
 }
 

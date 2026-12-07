@@ -74,6 +74,13 @@ func (a *App) sessionLines(s *proto.Session, g *proto.GitInfo, nested bool) (ver
 	} else {
 		line3 = a.hostOf(s.ID).shortDir(s.WorkDir())
 	}
+	if k := s.Checkout; k != nil && k.Locked {
+		lock := locales.RailLocked()
+		if k.LockStale {
+			lock = locales.RailStaleLock()
+		}
+		line3 = lock + " · " + line3
+	}
 	if s.Message != "" && !nested {
 		m := strings.Join(strings.Fields(s.Message), " ")
 		if v, _, _ := strings.Cut(m, " "); strings.EqualFold(v, "approve") || strings.EqualFold(v, "allow") {

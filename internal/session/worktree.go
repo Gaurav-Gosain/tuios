@@ -67,6 +67,14 @@ type WorktreeInfo struct {
 	// exists. The session is kept, because a shell whose directory was removed
 	// under it still runs and an agent in it may still have something to say.
 	Gone bool `json:"gone,omitempty"`
+	// Locked, LockReason and LockStale are set on the listing copy only:
+	// git worktree lock holds the worktree, with this reason. LockStale says
+	// no live process holds the lock: the pid the reason names is gone, or
+	// the reason names none and no pane of the session works in the
+	// worktree. unlock-worktree takes a stale lock away after one confirm.
+	Locked     bool   `json:"locked,omitempty"`
+	LockReason string `json:"lock_reason,omitempty"`
+	LockStale  bool   `json:"lock_stale,omitempty"`
 	// Verify is the last check verify-fan ran in this session, nil when none
 	// has run. It is saved with the session, so a compare after a restart
 	// still says what the last check found. Additive: an older client drops
@@ -217,8 +225,36 @@ func (s *Session) worktreeListing() *WorktreeInfo {
 			return nil
 		}
 		info.Gone = true
+		return info
+	}
+	if !info.Main {
+		s.fillLock(info)
 	}
 	return info
+}
+
+func (s *Session) fillLock(info *WorktreeInfo) {
+	lock := worktree.LockOf(info.Path)
+	if !lock.Locked {
+		return
+	}
+	info.Locked, info.LockReason = true, lock.Reason
+	if lock.PID > 0 {
+		info.LockStale = !worktree.ProcessAlive(lock.PID)
+		return
+	}
+	info.LockStale = !s.paneWorksIn(canonRoot(info.Path))
+}
+
+func (s *Session) paneWorksIn(root string) bool {
+	s.ptysMu.RLock()
+	defer s.ptysMu.RUnlock()
+	for _, pty := range s.ptys {
+		if cwd, ok := pty.ProcessCwd(); ok && cwd != "" && within(root, canonRoot(cwd)) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Session) refreshWorktree(cwd string) {

@@ -598,6 +598,8 @@
   "worktreeRemove": "删除工作树",
   "worktreeKeep": "保留工作树",
   "worktreeRemoveAnyway": "仍然删除",
+  "railLocked": "已锁定",
+  "railStaleLock": "过期的锁",
   "setSessionHistory": "会话历史",
   "setSessionHistoryDetail": "在侧边栏中列出智能体已结束的对话，以便之后恢复或归档。",
   "endedTitle": "已结束",

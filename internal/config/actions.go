@@ -626,6 +626,7 @@ var actionTable = [...]ActionSpec{
 	{Name: "scroll_move_left", Hidden: true, Repeat: true},
 	{Name: "scroll_move_right", Hidden: true, Repeat: true},
 	{Name: "session_new_worktree", Hidden: true},
+	{Name: "session_unlock_worktree", Hidden: true},
 	{Name: "smart_split", Hidden: true},
 	{Name: "workspace_prefix_move_", Count: 9, Hidden: true, GUI: true},
 	{Name: "workspace_prefix_switch_", Count: 9, Hidden: true, GUI: true},

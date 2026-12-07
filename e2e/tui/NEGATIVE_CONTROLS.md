@@ -22131,6 +22131,24 @@ With the fix, 10 of 10 runs pass.
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTurnStartSnapshotDuringAWrite$' .
+
+## Worktree locks
+
+An agent locks its worktree with git worktree lock and names its pid in the
+reason. `TestWorktreeLockShowsAndUnlocks` locks one worktree by a running
+process, one by a process that is gone and one with no pid. It reads worktree
+ls and the rail, unlocks the stale lock from the rail with one Yes, and checks
+that a live lock asks a second time and stays locked after an Esc.
+
+Run on 2026-12-07 on Linux, real backend.
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| The dialog drops the second page for a live lock | `TestWorktreeLockShowsAndUnlocks` | "one Yes on a live lock did not ask a second time" | caught |
+| The listing never marks a lock stale | `TestWorktreeLockShowsAndUnlocks` | "repo-beta: locked=true stale=false ..., want ... stale=true" | caught |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestWorktreeLockShowsAndUnlocks$' .
 ```
 | `[rex] list = false` (`TUIOS_E2E_REX_LIST_OFF=1`) | `TestRexDirectory` | `ASSERTION: the Rex block in tuios rex ls` | caught |
 | `[rex] list = false` | `TestRexSidebar` | `ASSERTION: the rail shows no Rex group` | caught |

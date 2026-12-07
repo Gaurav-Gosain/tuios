@@ -975,6 +975,7 @@ with a warning.
 tuios worktree new <branch> [--repo <dir>] [--base <ref>] [--name <session>] [--agent <cli> [--prompt <text>]] [--setup <command> [--setup-async]] [--host <host> [--clone]] [--detach]
 tuios worktree ls [--repo <name>] [--group <stem>] [--host <host>] [--fast] [--json]
 tuios worktree rm [<host>:]<session> [--stash | --force] [--keep-session]
+tuios worktree unlock [<host>:]<session> [--force] [--yes] [--json]
 tuios worktree diff <session> [--stat]
 tuios worktree pull <host>:<session> [--repo <dir>] [--branch <name>] [--name <session>] [--detach] [--json]
 ```
@@ -987,6 +988,7 @@ tuios worktree new feat/retry --agent claude --detach --prompt 'Add a retry.'  #
 tuios worktree new feat/retry --agent claude --setup 'pnpm i'  # Install, then start Claude Code
 tuios worktree ls                                      # Repo, branch, agent state, changes, merged
 tuios worktree rm api-feat-retry --stash               # Keep the changes in git stash
+tuios worktree unlock api-feat-retry                   # Unlock a worktree a lock holds
 ```
 
 The session is named `<repo>-<branch>`, with every slash turned into a hyphen.
@@ -1023,6 +1025,16 @@ slow part of the listing, and leaves those columns empty.
 discards them, and is the only option that does. The branch is never deleted.
 A session whose worktree directory was removed under it shows `gone` in the
 listing and is kept.
+
+Agents lock their worktrees with `git worktree lock`, and an agent that ends
+can leave the lock. The LOCK column of `worktree ls` shows `locked` or
+`stale lock`, and a line under the table gives each lock reason. A lock is
+stale when the pid in its reason is gone, or when the reason names no pid and
+no pane of the session works in the worktree. The rail shows the same tag on
+the worktree row, and its menu has **Unlock worktree...**.
+`worktree unlock` asks before it unlocks, and `--yes` skips the question. It
+refuses a lock that a live process holds unless you add `--force`. The rail
+asks twice for a live lock.
 
 The MERGED column of `worktree ls` shows `into <ref>` when the branch is
 merged. A branch is merged when it has commits of its own, and merging it into

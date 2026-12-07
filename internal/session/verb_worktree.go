@@ -505,6 +505,11 @@ func (d *Daemon) verbListWorktrees(_ *connState, params json.RawMessage) (any, *
 		if wt.LaunchedFrom != "" {
 			row["launched_from"] = wt.LaunchedFrom
 		}
+		if wt.Locked {
+			row["locked"] = true
+			row["lock_reason"] = wt.LockReason
+			row["lock_stale"] = wt.LockStale
+		}
 		if wt.PR != nil {
 			row["pr"] = wt.PR
 		}

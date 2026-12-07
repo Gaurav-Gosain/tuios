@@ -1241,6 +1241,7 @@ type OS struct {
 	worktreePrompt      worktreePromptState
 	pluginApproval      pluginApprovalState
 	upgradeConfirm      upgradeConfirmState
+	worktreeUnlock      worktreeUnlockState
 	askpass             askpassState
 	prompt              promptState
 	pressingTapeKeys    bool

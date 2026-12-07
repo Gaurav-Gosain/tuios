@@ -6422,6 +6422,26 @@ func (msgs Messages) WorktreeRemoveAnyway() string {
 	return Catalog.Format(msgs.locale, "worktreeRemoveAnyway", nil)
 }
 
+// RailLocked says "Locked"
+// in the language the app shows.
+func RailLocked() string { return In(i18n.Locale()).RailLocked() }
+
+// RailLocked says "Locked"
+// in the language of msgs.
+func (msgs Messages) RailLocked() string {
+	return Catalog.Format(msgs.locale, "railLocked", nil)
+}
+
+// RailStaleLock says "Stale lock"
+// in the language the app shows.
+func RailStaleLock() string { return In(i18n.Locale()).RailStaleLock() }
+
+// RailStaleLock says "Stale lock"
+// in the language of msgs.
+func (msgs Messages) RailStaleLock() string {
+	return Catalog.Format(msgs.locale, "railStaleLock", nil)
+}
+
 // SetSessionHistory says "Session history"
 // in the language the app shows.
 func SetSessionHistory() string { return In(i18n.Locale()).SetSessionHistory() }

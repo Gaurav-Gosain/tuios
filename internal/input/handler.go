@@ -363,6 +363,9 @@ func routeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if o.UpgradeConfirmOpen() {
 		return o, o.UpgradeConfirmKey(msg.String())
 	}
+	if o.WorktreeUnlockOpen() {
+		return o, o.WorktreeUnlockKey(msg.String())
+	}
 	if o.AskpassOpen() {
 		return o, o.AskpassKey(msg)
 	}

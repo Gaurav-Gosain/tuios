@@ -374,6 +374,11 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 		layers = m.placeOverlayPanel(layers, overlayKindUpgradeConfirm, content, geo, rows)
 	}
 
+	if m.WorktreeUnlockOpen() {
+		content, geo, rows := m.renderWorktreeUnlock()
+		layers = m.placeOverlayPanel(layers, overlayKindWorktreeUnlock, content, geo, rows)
+	}
+
 	if m.AskpassOpen() {
 		content, geo := m.renderAskpass()
 		layers = m.placeOverlayPanel(layers, overlayKindAskpass, content, geo, nil)

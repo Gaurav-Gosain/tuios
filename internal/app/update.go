@@ -1558,6 +1558,10 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case worktreeRemovedMsg:
 		return m, m.handleWorktreeRemoved(msg)
 
+	case worktreeUnlockedMsg:
+		m.handleWorktreeUnlocked(msg)
+		return m, nil
+
 	case worktreeTollMsg:
 		if m.ShowSessionClose && m.SessionCloseWindow == "" && m.SessionCloseWorkspace == 0 &&
 			m.sessionCloseTarget() == msg.Name {

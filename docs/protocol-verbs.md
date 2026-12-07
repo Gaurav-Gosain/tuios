@@ -251,6 +251,7 @@ It also has more about the verbs that need it.
 - [`transfer-resume`](#transfer-resume)
 - [`transfer-start`](#transfer-start)
 - [`trp-pin`](#trp-pin)
+- [`unlock-worktree`](#unlock-worktree)
 - [`unsubscribe`](#unsubscribe)
 - [`verify-fan`](#verify-fan)
 - [`wait-dir`](#wait-dir)
@@ -6541,6 +6542,31 @@ No params.
 
 ```json
 {"id":1,"verb":"trp-pin"}
+```
+
+### `unlock-worktree`
+
+Unlock a worktree session's worktree with git worktree unlock. An agent locks a worktree so git worktree prune keeps it, and an agent that ends can leave the lock. A stale lock, whose process is gone, is unlocked at once. A lock that a live process holds needs force.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | The worktree session to unlock. Never guessed. |
+| `force` | bool |  | `false` | Unlock a lock that a live process holds. Without it the verb refuses with worktree_lock_live. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `session` | string | The session the worktree belongs to. |
+| `branch` | string | The branch of the worktree. |
+| `path` | string | The worktree's directory. |
+| `reason` | string | The lock reason that was removed. |
+| `stale` | bool | True when no live process held the lock. |
+
+```json
+{"id":1,"verb":"unlock-worktree","params":{"session":"api-feat-retry"}}
+```
+
+```json
+{"id":1,"verb":"unlock-worktree","params":{"session":"api-feat-retry","force":true}}
 ```
 
 ### `unsubscribe`
