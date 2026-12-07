@@ -34,6 +34,10 @@ type Overrides struct {
 
 	// ThemeName is the theme to load.
 	ThemeName string
+
+	// ConfigPath overrides the config file path resolved for this run. An
+	// empty value means the standard XDG location.
+	ConfigPath string
 }
 
 // Config is cfg with the Sets applied, as a copy, so the caller's config
