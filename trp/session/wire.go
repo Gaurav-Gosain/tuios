@@ -137,6 +137,8 @@ const (
 	maxRelays     = 3
 	maxRelayURL   = 512
 	ticketLen     = 137
+	maxHash       = 64
+	maxHashes     = 4096
 )
 
 func (f field) exact(n int) ([]byte, error) {
@@ -582,6 +584,174 @@ func (m *InputAck) Decode(b []byte) error {
 		if f.num == 1 {
 			m.Seq, err = f.varint()
 		}
+		return err
+	})
+}
+
+// ImageBegin starts an image on a graphics stream. ImageChunk frames with the
+// bytes follow. Hash is the SHA-256 of the whole image bytes.
+type ImageBegin struct {
+	Image   uint64
+	Hash    []byte
+	Size    uint64
+	Format  string
+	Width   uint32
+	Height  uint32
+	Preview bool
+}
+
+// Append encodes m.
+func (m *ImageBegin) Append(b []byte) []byte {
+	b = appendVarintField(b, 1, m.Image)
+	b = appendBytesField(b, 2, m.Hash)
+	b = appendVarintField(b, 3, m.Size)
+	b = appendStringField(b, 4, m.Format)
+	b = appendVarintField(b, 5, uint64(m.Width))
+	b = appendVarintField(b, 6, uint64(m.Height))
+	return appendBoolField(b, 7, m.Preview)
+}
+
+// Decode reads m from a frame body.
+func (m *ImageBegin) Decode(b []byte) error {
+	*m = ImageBegin{}
+	return walk(b, func(f field) (err error) {
+		var v uint64
+		switch f.num {
+		case 1:
+			m.Image, err = f.varint()
+		case 2:
+			m.Hash, err = f.bytes(maxHash)
+		case 3:
+			m.Size, err = f.varint()
+		case 4:
+			m.Format, err = f.str(maxText)
+		case 5:
+			v, err = f.varint()
+			m.Width = uint32(v)
+		case 6:
+			v, err = f.varint()
+			m.Height = uint32(v)
+		case 7:
+			v, err = f.varint()
+			m.Preview = v != 0
+		}
+		return err
+	})
+}
+
+// ImageChunk carries image bytes at an offset.
+type ImageChunk struct {
+	Image  uint64
+	Offset uint64
+	Data   []byte
+}
+
+// Append encodes m.
+func (m *ImageChunk) Append(b []byte) []byte {
+	b = appendVarintField(b, 1, m.Image)
+	b = appendVarintField(b, 2, m.Offset)
+	return appendBytesField(b, 3, m.Data)
+}
+
+// Decode reads m from a frame body.
+func (m *ImageChunk) Decode(b []byte) error {
+	*m = ImageChunk{}
+	return walk(b, func(f field) (err error) {
+		switch f.num {
+		case 1:
+			m.Image, err = f.varint()
+		case 2:
+			m.Offset, err = f.varint()
+		case 3:
+			m.Data, err = f.bytes(frame.MaxSize)
+		}
+		return err
+	})
+}
+
+// ImageRef places an image by hash in pane output. Seq is the output offset
+// where it goes. Keys is the control data of the kitty graphics transmission
+// it replaces, without the payload and the m key.
+type ImageRef struct {
+	Pane        string
+	Hash        []byte
+	Seq         uint64
+	ImageID     uint32
+	PlacementID uint32
+	Cols        uint32
+	Rows        uint32
+	Keys        string
+}
+
+// Append encodes m.
+func (m *ImageRef) Append(b []byte) []byte {
+	b = appendStringField(b, 1, m.Pane)
+	b = appendBytesField(b, 2, m.Hash)
+	b = appendVarintField(b, 3, m.Seq)
+	b = appendVarintField(b, 4, uint64(m.ImageID))
+	b = appendVarintField(b, 5, uint64(m.PlacementID))
+	b = appendVarintField(b, 6, uint64(m.Cols))
+	b = appendVarintField(b, 7, uint64(m.Rows))
+	return appendStringField(b, 8, m.Keys)
+}
+
+// Decode reads m from a frame body.
+func (m *ImageRef) Decode(b []byte) error {
+	*m = ImageRef{}
+	return walk(b, func(f field) (err error) {
+		var v uint64
+		switch f.num {
+		case 1:
+			m.Pane, err = f.str(maxPaneID)
+		case 2:
+			m.Hash, err = f.bytes(maxHash)
+		case 3:
+			m.Seq, err = f.varint()
+		case 4:
+			v, err = f.varint()
+			m.ImageID = uint32(v)
+		case 5:
+			v, err = f.varint()
+			m.PlacementID = uint32(v)
+		case 6:
+			v, err = f.varint()
+			m.Cols = uint32(v)
+		case 7:
+			v, err = f.varint()
+			m.Rows = uint32(v)
+		case 8:
+			m.Keys, err = f.str(maxText)
+		}
+		return err
+	})
+}
+
+// ImageHave lists image hashes the client holds.
+type ImageHave struct {
+	Hashes [][]byte
+}
+
+// Append encodes m.
+func (m *ImageHave) Append(b []byte) []byte {
+	for _, h := range m.Hashes {
+		b = binary.AppendUvarint(appendTag(b, 1, wireBytes), uint64(len(h)))
+		b = append(b, h...)
+	}
+	return b
+}
+
+// Decode reads m from a frame body.
+func (m *ImageHave) Decode(b []byte) error {
+	*m = ImageHave{}
+	return walk(b, func(f field) error {
+		if f.num != 1 {
+			return nil
+		}
+		if len(m.Hashes) >= maxHashes {
+			return ErrMalformed
+		}
+		h, err := f.bytes(maxHash)
+		m.Hashes = append(m.Hashes, h)
 		return err
 	})
 }

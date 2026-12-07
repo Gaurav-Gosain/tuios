@@ -453,6 +453,10 @@ message ImageRef {
   uint32 placement_id = 5;
   uint32 cols = 6;
   uint32 rows = 7;
+  // keys is the control data of a kitty graphics transmission, without the
+  // payload and the m key. The client puts the image back in the output as
+  // that transmission, so the terminal gets the same command.
+  string keys = 8;
 }
 
 // ImageHave lists image hashes the client holds, so the server sends only

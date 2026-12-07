@@ -2349,11 +2349,15 @@ type ImageRef struct {
 	Pane  string                 `protobuf:"bytes,1,opt,name=pane,proto3" json:"pane,omitempty"`
 	Hash  []byte                 `protobuf:"bytes,2,opt,name=hash,proto3" json:"hash,omitempty"`
 	// seq is the output offset where the image goes.
-	Seq           uint64 `protobuf:"varint,3,opt,name=seq,proto3" json:"seq,omitempty"`
-	ImageId       uint32 `protobuf:"varint,4,opt,name=image_id,json=imageId,proto3" json:"image_id,omitempty"`
-	PlacementId   uint32 `protobuf:"varint,5,opt,name=placement_id,json=placementId,proto3" json:"placement_id,omitempty"`
-	Cols          uint32 `protobuf:"varint,6,opt,name=cols,proto3" json:"cols,omitempty"`
-	Rows          uint32 `protobuf:"varint,7,opt,name=rows,proto3" json:"rows,omitempty"`
+	Seq         uint64 `protobuf:"varint,3,opt,name=seq,proto3" json:"seq,omitempty"`
+	ImageId     uint32 `protobuf:"varint,4,opt,name=image_id,json=imageId,proto3" json:"image_id,omitempty"`
+	PlacementId uint32 `protobuf:"varint,5,opt,name=placement_id,json=placementId,proto3" json:"placement_id,omitempty"`
+	Cols        uint32 `protobuf:"varint,6,opt,name=cols,proto3" json:"cols,omitempty"`
+	Rows        uint32 `protobuf:"varint,7,opt,name=rows,proto3" json:"rows,omitempty"`
+	// keys is the control data of a kitty graphics transmission, without the
+	// payload and the m key. The client puts the image back in the output as
+	// that transmission, so the terminal gets the same command.
+	Keys          string `protobuf:"bytes,8,opt,name=keys,proto3" json:"keys,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2435,6 +2439,13 @@ func (x *ImageRef) GetRows() uint32 {
 		return x.Rows
 	}
 	return 0
+}
+
+func (x *ImageRef) GetKeys() string {
+	if x != nil {
+		return x.Keys
+	}
+	return ""
 }
 
 // ImageHave lists image hashes the client holds, so the server sends only
@@ -3340,7 +3351,7 @@ const file_tuios_proto_rawDesc = "" +
 	"ImageChunk\x12\x14\n" +
 	"\x05image\x18\x01 \x01(\x04R\x05image\x12\x16\n" +
 	"\x06offset\x18\x02 \x01(\x04R\x06offset\x12\x12\n" +
-	"\x04data\x18\x03 \x01(\fR\x04data\"\xaa\x01\n" +
+	"\x04data\x18\x03 \x01(\fR\x04data\"\xbe\x01\n" +
 	"\bImageRef\x12\x12\n" +
 	"\x04pane\x18\x01 \x01(\tR\x04pane\x12\x12\n" +
 	"\x04hash\x18\x02 \x01(\fR\x04hash\x12\x10\n" +
@@ -3348,7 +3359,8 @@ const file_tuios_proto_rawDesc = "" +
 	"\bimage_id\x18\x04 \x01(\rR\aimageId\x12!\n" +
 	"\fplacement_id\x18\x05 \x01(\rR\vplacementId\x12\x12\n" +
 	"\x04cols\x18\x06 \x01(\rR\x04cols\x12\x12\n" +
-	"\x04rows\x18\a \x01(\rR\x04rows\"#\n" +
+	"\x04rows\x18\a \x01(\rR\x04rows\x12\x12\n" +
+	"\x04keys\x18\b \x01(\tR\x04keys\"#\n" +
 	"\tImageHave\x12\x16\n" +
 	"\x06hashes\x18\x01 \x03(\fR\x06hashes\"\xb3\x01\n" +
 	"\rTransferOffer\x12\x1a\n" +

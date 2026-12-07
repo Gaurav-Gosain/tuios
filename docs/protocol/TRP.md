@@ -661,9 +661,32 @@ ImageRef frame takes the place of the image. The image bytes go on their own
 graphics stream: ImageBegin, then ImageChunk frames.
 
 - `ImageBegin.hash` and `ImageRef.hash` are the SHA-256 of the image bytes.
-- A client keeps a cache of images by hash. It sends ImageHave with the hashes
-  that it holds. The server does not send the bytes of an image that the
-  client holds.
+- An ImageRef frame goes on the pane output stream, between PaneOutput
+  frames. `ImageRef.seq` is the output offset where the image goes: the
+  offset after the bytes of the frames before it. An ImageRef takes no bytes
+  of the output, so the bytes after it continue at the same offset. Several
+  ImageRef frames can have the same offset; they keep their order.
+- `ImageRef.keys` is the control data of the kitty graphics transmission
+  that the image replaces, without the payload and the `m` key. The client
+  puts the image back at its offset as that transmission, so the terminal of
+  the client gets the same command. Unicode placeholders (`U=1`) are
+  text in the output and need nothing more.
+- A server takes out only a direct transmission (`t=d`, the default) with
+  action `t` or `T`. A server MAY leave any image in the output, for
+  example a small one, or one that it has no room to hold.
+- The server keeps an image while its ImageRef is in the output that it
+  holds for a resume. A resumed stream sends the ImageRef frames from the
+  resume offset again. A client MUST NOT place an image again that it has
+  placed.
+- For each ImageRef, the server sends the image bytes on a graphics stream
+  if the client does not hold them. The client sends ImageHave on that
+  graphics stream when it keeps the image, and the server then sends only
+  the ImageRef for that hash. A client MUST keep an image that it named in
+  ImageHave for the rest of the session.
+- A client holds the output after an ImageRef until it has the image bytes.
+  After a lost connection, a client resumes the output from the offset of
+  the first image that it still waits for, so the server sends that image
+  again.
 - An image with `preview` set is a small version. The full version follows
   with another hash.
 

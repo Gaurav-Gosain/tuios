@@ -12,12 +12,20 @@ import (
 // OutputRing keeps the last bytes a pane wrote, by their offset in the pane's
 // output since it started. A client that comes back after a lost link names
 // the offset it holds, and the ring sends what it missed.
+//
+// The ring also keeps image references by offset (AddRef). A reference takes
+// no bytes in the ring, and it is dropped once the ring drops the bytes before
+// it.
 type OutputRing struct {
 	mu    sync.Mutex
 	buf   []byte
 	size  int
 	end   uint64
 	ready chan struct{}
+	refs  []ImageRef
+	// Dropped, when set, is called with each reference the ring drops, with
+	// the ring locked.
+	Dropped func(ImageRef)
 }
 
 // NewOutputRing keeps up to size bytes. It allocates them as output
@@ -54,10 +62,67 @@ func (r *OutputRing) Write(p []byte) (int, error) {
 		r.end += uint64(c)
 		p = p[c:]
 	}
+	r.dropRefsLocked()
 	close(r.ready)
 	r.ready = make(chan struct{})
 	r.mu.Unlock()
 	return n, nil
+}
+
+// AddRef puts an image reference at the end of the ring. Its Seq is set to
+// that offset.
+func (r *OutputRing) AddRef(ref ImageRef) {
+	r.mu.Lock()
+	ref.Seq = r.end
+	r.refs = append(r.refs, ref)
+	close(r.ready)
+	r.ready = make(chan struct{})
+	r.mu.Unlock()
+}
+
+func (r *OutputRing) dropRefsLocked() {
+	start := r.startLocked()
+	n := 0
+	for n < len(r.refs) && r.refs[n].Seq < start {
+		if r.Dropped != nil {
+			r.Dropped(r.refs[n])
+		}
+		n++
+	}
+	if n > 0 {
+		r.refs = append(r.refs[:0], r.refs[n:]...)
+	}
+}
+
+func (r *OutputRing) readRefs(dst []byte, seq uint64, done int) ([]byte, uint64, []ImageRef, <-chan struct{}) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if start := r.startLocked(); seq < start {
+		seq, done = start, 0
+	}
+	seq = min(seq, r.end)
+	var refs []ImageRef
+	stop := r.end
+	at := 0
+	for _, ref := range r.refs {
+		if ref.Seq == seq {
+			if at >= done {
+				refs = append(refs, ref)
+			}
+			at++
+		} else if ref.Seq > seq {
+			stop = ref.Seq
+			break
+		}
+	}
+	n := int(min(uint64(cap(dst)), stop-seq))
+	dst = dst[:0]
+	for len(dst) < n {
+		o := int((seq + uint64(len(dst))) % uint64(r.size))
+		take := min(n-len(dst), r.size-o)
+		dst = append(dst, r.buf[o:o+take]...)
+	}
+	return dst, seq, refs, r.ready
 }
 
 // End is the offset after the last byte written.
@@ -117,23 +182,53 @@ func ServePaneOutput(ctx context.Context, st transport.Stream, pane string, ring
 // bytes that draw the screen of the pane at seq. The client hands them on
 // before the output, so it needs none of the output before seq.
 func ServePaneOutputReplay(ctx context.Context, st transport.Stream, pane string, ring *OutputRing, seq uint64, replay []byte) error {
+	return ServePaneOutputRefs(ctx, st, PaneOutputServe{Pane: pane, Ring: ring, Seq: seq, Replay: replay})
+}
+
+// PaneOutputServe holds what ServePaneOutputRefs serves.
+type PaneOutputServe struct {
+	Pane   string
+	Ring   *OutputRing
+	Seq    uint64
+	Replay []byte
+	// Ref, when set, is called with each image reference of the ring before
+	// it goes on the stream, so the server can send the image bytes the
+	// client does not hold.
+	Ref func(ImageRef)
+}
+
+// ServePaneOutputRefs is ServePaneOutputReplay that also sends the image
+// references of the ring, each as an ImageRef frame between the PaneOutput
+// frames at its offset.
+func ServePaneOutputRefs(ctx context.Context, st transport.Stream, s PaneOutputServe) error {
 	w := frame.NewWriter(st)
 	buf := make([]byte, 0, outputChunk)
-	data, at, ready := ring.ReadAt(buf, seq)
-	hdr := PaneOutputHeader{Pane: pane, Seq: at, Gap: at != seq}
-	if at == seq && len(replay) <= frame.MaxSize-len(pane)-32 {
-		hdr.Replay = replay
+	data, at, refs, ready := s.Ring.readRefs(buf, s.Seq, 0)
+	hdr := PaneOutputHeader{Pane: s.Pane, Seq: at, Gap: at != s.Seq}
+	if at == s.Seq && len(s.Replay) <= frame.MaxSize-len(s.Pane)-32 {
+		hdr.Replay = s.Replay
 	}
 	if err := w.WriteFrame(frame.TypePaneOutputHeader, hdr.Append(nil)); err != nil {
 		return err
 	}
+	done := 0
 	for {
+		for _, ref := range refs {
+			if s.Ref != nil {
+				s.Ref(ref)
+			}
+			if err := w.WriteFrame(frame.TypeImageRef, ref.Append(nil)); err != nil {
+				return err
+			}
+			done++
+		}
 		if len(data) > 0 {
 			if err := w.WriteFrame(frame.TypePaneOutput, data); err != nil {
 				return err
 			}
 			at += uint64(len(data))
-		} else {
+			done = 0
+		} else if len(refs) == 0 {
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
@@ -141,7 +236,7 @@ func ServePaneOutputReplay(ctx context.Context, st transport.Stream, pane string
 			}
 		}
 		var next uint64
-		data, next, ready = ring.ReadAt(buf, at)
+		data, next, refs, ready = s.Ring.readRefs(buf, at, done)
 		if next != at {
 			return ErrOutputOverrun
 		}
@@ -166,7 +261,11 @@ type PaneOutput struct {
 	Gap bool
 	// Replay draws the screen at the header offset, from the header.
 	Replay []byte
-	buf    []byte
+	// Ref, when set, is called with each image reference, when Seq is the
+	// offset of the reference. Read returns no bytes past a reference before
+	// it calls Ref.
+	Ref func(ImageRef)
+	buf []byte
 }
 
 // ReadPaneOutput reads the header of a pane output stream.
@@ -189,6 +288,14 @@ func (p *PaneOutput) Read(b []byte) (int, error) {
 		f, err := p.r.Next()
 		if err != nil {
 			return 0, err
+		}
+		if f.Type == frame.TypeImageRef && p.Ref != nil {
+			var ref ImageRef
+			if ref.Decode(f.Body) != nil {
+				return 0, ErrProtocol
+			}
+			p.Ref(ref)
+			continue
 		}
 		if f.Type != frame.TypePaneOutput {
 			continue

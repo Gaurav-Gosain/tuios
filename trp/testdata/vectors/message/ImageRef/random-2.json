@@ -3,11 +3,12 @@
   "name": "random-2",
   "message": "ImageRef",
   "input": "random-2.bin",
-  "input_hex": "12051b5b6d00ff207f",
-  "canonical_hex": "12051b5b6d00ff207f",
+  "input_hex": "0a0100187f420161",
+  "canonical_hex": "0a0100187f420161",
   "value": {
-    "hash": "G1ttAP8=",
-    "image_id": 127
+    "keys": "a",
+    "pane": "\u0000",
+    "seq": "127"
   },
   "note": "random field values, fields in number order"
 }

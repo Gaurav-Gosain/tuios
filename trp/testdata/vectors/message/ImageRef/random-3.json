@@ -3,14 +3,13 @@
   "name": "random-3",
   "message": "ImageRef",
   "input": "random-3.bin",
-  "input_hex": "12041b5b6d0018ac0228ffffffff0f300138ffffffff0f",
-  "canonical_hex": "12041b5b6d0018ac0228ffffffff0f300138ffffffff0f",
+  "input_hex": "0a010012041b5b6d0020ffffffff0f42083664636461666437",
+  "canonical_hex": "0a010012041b5b6d0020ffffffff0f42083664636461666437",
   "value": {
-    "cols": 1,
     "hash": "G1ttAA==",
-    "placement_id": 4294967295,
-    "rows": 4294967295,
-    "seq": "300"
+    "image_id": 4294967295,
+    "keys": "6dcdafd7",
+    "pane": "\u0000"
   },
   "note": "random field values, fields in number order"
 }

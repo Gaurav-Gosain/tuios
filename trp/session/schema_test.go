@@ -138,6 +138,30 @@ func schemaCases(r *rand.Rand) []schemaCase {
 		return eq(m.Decode(b), &m, &oh)
 	})
 
+	ib := ImageBegin{Image: randUint(r), Hash: randBytes(r, 32), Size: randUint(r), Format: randText(r, 5), Width: uint32(r.IntN(5000)), Height: uint32(r.IntN(5000)), Preview: r.IntN(2) == 0}
+	add("ImageBegin", ib.Append(nil), (&msg.ImageBegin{Image: ib.Image, Hash: ib.Hash, Size: ib.Size, Format: ib.Format, Width: ib.Width, Height: ib.Height, Preview: ib.Preview}).AppendProto(nil), func(b []byte) error {
+		var m ImageBegin
+		return eq(m.Decode(b), &m, &ib)
+	})
+
+	ic := ImageChunk{Image: randUint(r), Offset: randUint(r), Data: randBytes(r, 40)}
+	add("ImageChunk", ic.Append(nil), (&msg.ImageChunk{Image: ic.Image, Offset: ic.Offset, Data: ic.Data}).AppendProto(nil), func(b []byte) error {
+		var m ImageChunk
+		return eq(m.Decode(b), &m, &ic)
+	})
+
+	ir := ImageRef{Pane: randText(r, 8), Hash: randBytes(r, 32), Seq: randUint(r), ImageID: uint32(r.IntN(1 << 20)), PlacementID: uint32(r.IntN(300)), Cols: uint32(r.IntN(300)), Rows: uint32(r.IntN(300)), Keys: randText(r, 30)}
+	add("ImageRef", ir.Append(nil), (&msg.ImageRef{Pane: ir.Pane, Hash: ir.Hash, Seq: ir.Seq, ImageID: ir.ImageID, PlacementID: ir.PlacementID, Cols: ir.Cols, Rows: ir.Rows, Keys: ir.Keys}).AppendProto(nil), func(b []byte) error {
+		var m ImageRef
+		return eq(m.Decode(b), &m, &ir)
+	})
+
+	ih := ImageHave{Hashes: [][]byte{randBytes(r, 32), randBytes(r, 32)}}
+	add("ImageHave", ih.Append(nil), (&msg.ImageHave{Hashes: ih.Hashes}).AppendProto(nil), func(b []byte) error {
+		var m ImageHave
+		return eq(m.Decode(b), &m, &ih)
+	})
+
 	in := Input{Seq: randUint(r), Data: randBytes(r, 40)}
 	add("Input", in.Append(nil), (&msg.Input{Seq: in.Seq, Data: in.Data}).AppendProto(nil), func(b []byte) error {
 		var m Input
@@ -182,7 +206,7 @@ func TestSchemaMatchesWire(t *testing.T) {
 			}
 		}
 	}
-	if len(seen) != 13 {
-		t.Fatalf("covered %d messages, want 13", len(seen))
+	if len(seen) != 17 {
+		t.Fatalf("covered %d messages, want 17", len(seen))
 	}
 }
