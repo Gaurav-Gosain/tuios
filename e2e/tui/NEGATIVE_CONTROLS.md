@@ -22820,3 +22820,19 @@ Run on 2026-12-08 on macOS (arm64), real backend, over the link forward branch a
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestPortsListShowsOpensStopsAndAddsForwards$' .
 ```
+
+## TRP images
+
+`TestTRPImagesByHash` (`trp_images_test.go`) attaches a client over TRP to a far session, with a kitty-capable host terminal. A far pane shows a 1.4 MB noise PNG (1.9 MB of escape sequence, more than the 1 MiB output ring of the server) three times. First while the link is down and the client holds off: when the link is back, the host must get a picture with the same pixels. Then again: the server must send it by reference. Then as a `U=1` transmission with two placeholder cells three rows below the cursor: the picture must be drawn on the row of the cells, and the server must have sent the image bytes only once in all. The artifact is `trp-images.txt` under `TUIOS_E2E_FRAMES`, with the client log, the server log and the host commands, and `trp-image-*.png` for each phase.
+
+Run on 2026-12-08 on macOS (go1.27.4), real backend, over main at bfb470483 with the changes not yet committed. Before the change, the test failed at the first phase: the client log said "the server no longer held 877491 bytes of the output of pane ...".
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The server keeps images in the output | `readDaemon` in `internal/trpserver/attach.go` writes the output to the ring, not through `cutImages` | "with the link down while the far pane showed the image, the host never got it after the link came back" | **caught** |
+| The server ignores what the client holds | `sendImage` in `internal/trpserver/images.go` never reads the held set | "the server sent the second image by reference 0 times, want 1" | **caught** |
+| The server drops the U key | `transmitKeys` in `internal/trpserver/images.go` leaves `U` out of the keys | "the U=1 image was not placed on the row of its placeholder cells" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPImagesByHash$' .
+```

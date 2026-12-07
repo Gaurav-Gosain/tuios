@@ -385,6 +385,7 @@ type clientSession struct {
 	attaches map[uint64]*attachment
 	inputs   map[inputKey]*session.InputState
 	inputsMu sync.Mutex
+	sends    imageSends
 }
 
 type inputKey struct {

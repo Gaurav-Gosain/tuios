@@ -1,0 +1,344 @@
+package trpserver
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"tuios.dev/trp/frame"
+	"tuios.dev/trp/session"
+)
+
+// MinImage is the smallest image, in bytes, that the server takes out of
+// pane output and sends by hash. A smaller one stays in the output.
+const MinImage = 16 << 10
+
+// ImageBudget is how many bytes of images the server holds for one session,
+// for the references in its output rings. An image past it stays in the
+// output.
+const ImageBudget = 64 << 20
+
+const maxAPC = 16 << 20
+
+var (
+	apcStart = []byte("\x1b_G")
+	apcEnd   = []byte("\x1b\\")
+)
+
+type imageCut struct {
+	hold   []byte
+	keys   string
+	raw    []byte
+	data   []byte
+	active bool
+}
+
+func (c *imageCut) feed(p []byte, text func([]byte), image func(keys string, data []byte) bool) {
+	buf := p
+	if len(c.hold) > 0 {
+		buf = append(c.hold, p...)
+		c.hold = nil
+	}
+	for len(buf) > 0 {
+		i := bytes.Index(buf, apcStart)
+		if i < 0 {
+			keep := partialPrefix(buf)
+			if c.active && len(buf) > keep {
+				c.abort(text)
+			}
+			text(buf[:len(buf)-keep])
+			c.hold = append([]byte(nil), buf[len(buf)-keep:]...)
+			return
+		}
+		if i > 0 {
+			if c.active {
+				c.abort(text)
+			}
+			text(buf[:i])
+			buf = buf[i:]
+		}
+		end := bytes.Index(buf[len(apcStart):], apcEnd)
+		if end < 0 {
+			if len(buf)+len(c.raw) > maxAPC {
+				c.abort(text)
+				text(buf)
+				return
+			}
+			c.hold = append([]byte(nil), buf...)
+			return
+		}
+		n := len(apcStart) + end + len(apcEnd)
+		c.command(buf[:n], buf[len(apcStart):len(apcStart)+end], text, image)
+		buf = buf[n:]
+	}
+}
+
+func partialPrefix(b []byte) int {
+	for k := min(len(apcStart)-1, len(b)); k > 0; k-- {
+		if bytes.HasPrefix(apcStart, b[len(b)-k:]) {
+			return k
+		}
+	}
+	return 0
+}
+
+func (c *imageCut) command(apc, body []byte, text func([]byte), image func(string, []byte) bool) {
+	ctrl, payload, _ := bytes.Cut(body, []byte(";"))
+	keys, more, transmit := transmitKeys(string(ctrl))
+	if c.active && !continuation(string(ctrl)) {
+		c.abort(text)
+	}
+	if !c.active {
+		if !transmit {
+			text(apc)
+			return
+		}
+		c.active, c.keys, c.raw, c.data = true, keys, nil, nil
+	}
+	data, err := base64.StdEncoding.DecodeString(string(payload))
+	if err != nil || len(c.raw)+len(apc) > maxAPC {
+		c.raw = append(c.raw, apc...)
+		c.abort(text)
+		return
+	}
+	c.raw = append(c.raw, apc...)
+	c.data = append(c.data, data...)
+	if more {
+		return
+	}
+	if len(c.data) < MinImage || !image(c.keys, c.data) {
+		text(c.raw)
+	}
+	c.active, c.raw, c.data, c.keys = false, nil, nil, ""
+}
+
+func (c *imageCut) abort(text func([]byte)) {
+	if len(c.raw) > 0 {
+		text(c.raw)
+	}
+	c.active, c.raw, c.data, c.keys = false, nil, nil, ""
+}
+
+func transmitKeys(ctrl string) (keys string, more, ok bool) {
+	action, medium := "t", "d"
+	var kept []string
+	for kv := range strings.SplitSeq(ctrl, ",") {
+		k, v, _ := strings.Cut(kv, "=")
+		switch k {
+		case "a":
+			action = v
+		case "t":
+			medium = v
+		case "m":
+			more = v == "1"
+			continue
+		}
+		if kv != "" {
+			kept = append(kept, kv)
+		}
+	}
+	if (action != "t" && action != "T") || medium != "d" {
+		return "", false, false
+	}
+	return strings.Join(kept, ","), more, true
+}
+
+func continuation(ctrl string) bool {
+	for kv := range strings.SplitSeq(ctrl, ",") {
+		k, _, _ := strings.Cut(kv, "=")
+		if k != "m" && k != "q" && k != "" {
+			return false
+		}
+	}
+	return true
+}
+
+func imageRef(pane, keys string, hash []byte) session.ImageRef {
+	ref := session.ImageRef{Pane: pane, Hash: hash, Keys: keys}
+	for kv := range strings.SplitSeq(keys, ",") {
+		k, v, _ := strings.Cut(kv, "=")
+		n, _ := strconv.ParseUint(v, 10, 32)
+		switch k {
+		case "i":
+			ref.ImageID = uint32(n)
+		case "p":
+			ref.PlacementID = uint32(n)
+		case "c":
+			ref.Cols = uint32(n)
+		case "r":
+			ref.Rows = uint32(n)
+		}
+	}
+	return ref
+}
+
+type heldImage struct {
+	data []byte
+	refs int
+}
+
+type imageStore struct {
+	mu     sync.Mutex
+	images map[string]*heldImage
+	size   int
+}
+
+func (s *imageStore) get(hash []byte) []byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if h := s.images[string(hash)]; h != nil {
+		return h.data
+	}
+	return nil
+}
+
+type imageSends struct {
+	mu      sync.Mutex
+	held    map[string]bool
+	nextID  uint64
+	sending map[*linkConn]map[string]bool
+}
+
+func (s *imageStore) add(data []byte) ([]byte, bool) {
+	sum := sha256.Sum256(data)
+	key := string(sum[:])
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.images == nil {
+		s.images = map[string]*heldImage{}
+	}
+	h := s.images[key]
+	if h == nil {
+		if s.size+len(data) > ImageBudget {
+			return nil, false
+		}
+		h = &heldImage{data: append([]byte(nil), data...)}
+		s.images[key] = h
+		s.size += len(data)
+	}
+	h.refs++
+	return sum[:], true
+}
+
+func (s *imageStore) drop(ref session.ImageRef) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := string(ref.Hash)
+	h := s.images[key]
+	if h == nil {
+		return
+	}
+	if h.refs--; h.refs <= 0 {
+		delete(s.images, key)
+		s.size -= len(h.data)
+	}
+}
+
+func (a *attachment) cutImages(pane string, data []byte) {
+	ring := a.ring(pane)
+	a.mu.Lock()
+	cut := a.cuts[pane]
+	if cut == nil {
+		cut = &imageCut{}
+		a.cuts[pane] = cut
+	}
+	a.mu.Unlock()
+	cut.feed(data, func(b []byte) {
+		if len(b) > 0 {
+			_, _ = ring.Write(b)
+		}
+	}, func(keys string, img []byte) bool {
+		hash, ok := a.images.add(img)
+		if !ok {
+			a.cs.s.cfg.Logf("trp: no room to hold an image of %d bytes, so it stays in the output", len(img))
+			return false
+		}
+		ring.AddRef(imageRef(pane, keys, hash))
+		return true
+	})
+}
+
+func (a *attachment) sendImage(lc *linkConn, ref session.ImageRef) {
+	cs := a.cs
+	s := &cs.sends
+	key := string(ref.Hash)
+	short := hex.EncodeToString(ref.Hash[:4])
+	s.mu.Lock()
+	if s.held[key] {
+		s.mu.Unlock()
+		cs.s.cfg.Logf("trp: image %s is held by the client, sent by reference", short)
+		return
+	}
+	if s.sending == nil {
+		s.sending = map[*linkConn]map[string]bool{}
+	}
+	if s.sending[lc] == nil {
+		s.sending[lc] = map[string]bool{}
+		go func() {
+			<-lc.ctx.Done()
+			s.mu.Lock()
+			delete(s.sending, lc)
+			s.mu.Unlock()
+		}()
+	}
+	data := a.images.get(ref.Hash)
+	if data == nil || s.sending[lc][key] {
+		s.mu.Unlock()
+		return
+	}
+	s.sending[lc][key] = true
+	s.nextID++
+	id := s.nextID
+	s.mu.Unlock()
+	go func() {
+		ok := cs.pushImage(lc, ref, id, data)
+		s.mu.Lock()
+		if ok {
+			if s.held == nil {
+				s.held = map[string]bool{}
+			}
+			s.held[key] = true
+		}
+		if m := s.sending[lc]; m != nil {
+			delete(m, key)
+		}
+		s.mu.Unlock()
+		if ok {
+			cs.s.cfg.Logf("trp: sent image %s (%d bytes) to the client", short, len(data))
+		}
+	}()
+}
+
+func (cs *clientSession) pushImage(lc *linkConn, ref session.ImageRef, id uint64, data []byte) bool {
+	st, err := session.OpenStream(lc.ctx, lc.c, session.StreamOpen{Family: uint32(frame.FamilyGraphics), Pane: ref.Pane, Transfer: id}, lc.pacer)
+	if err != nil {
+		return false
+	}
+	if err := session.SendImage(st, session.ImageBegin{Image: id, Format: imageFormat(ref.Keys)}, data); err != nil {
+		st.Abort(session.CodeOK)
+		return false
+	}
+	_ = st.SetReadDeadline(time.Now().Add(time.Minute))
+	have, err := session.ReadImageHave(st)
+	_ = st.Close()
+	return err == nil && len(have.Hashes) > 0 && bytes.Equal(have.Hashes[0], ref.Hash)
+}
+
+func imageFormat(keys string) string {
+	for kv := range strings.SplitSeq(keys, ",") {
+		if k, v, _ := strings.Cut(kv, "="); k == "f" {
+			switch v {
+			case "100":
+				return "png"
+			case "24":
+				return "rgb"
+			}
+		}
+	}
+	return "rgba"
+}

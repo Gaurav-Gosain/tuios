@@ -88,6 +88,7 @@ type Client struct {
 	pending  map[uint64]chan *msg.VerbResult
 	incoming map[uint64]chan transport.Stream
 	bridges  map[uint64]*bridge
+	images   imageCache
 }
 
 // Dial connects to the server and opens a session. It fails when the first
@@ -398,6 +399,8 @@ func (c *Client) acceptStreams(conn transport.Conn) {
 			go owner.readPane(st)
 		case frame.FamilyPaneState:
 			go c.readStates(st)
+		case frame.FamilyGraphics:
+			go c.readImage(st)
 		case frame.FamilyEvents, frame.FamilyTransfer:
 			c.pmu.Lock()
 			ch := c.incoming[open.Transfer]

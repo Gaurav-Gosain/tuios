@@ -183,6 +183,19 @@ An app reaches the daemon over TRP through `internal/trpclient`. Its
 new connection to the daemon's socket on the server. The app lists, follows
 events, streams panes and answers for the person as on the local socket.
 
+## Images
+
+A kitty graphics image in a pane goes to the client by hash. The server
+takes the image out of the pane output and keeps it aside, so a large image
+does not push older output out of what the server keeps for a resume. An
+image that a pane shows while the connection is down arrives when the client
+comes back. The client keeps up to 256 MiB of images for the session, and the
+server sends an image that the client holds as a reference only.
+
+The server takes out images of 16 KiB or more that a program sends in the
+output (`t=d`). It keeps up to 64 MiB of images for each attach. An image
+past that stays in the output.
+
 ## Limits
 
 - The host links, the rail and the host menus of tuios still use SSH.

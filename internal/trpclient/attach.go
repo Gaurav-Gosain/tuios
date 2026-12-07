@@ -55,12 +55,14 @@ func (c *Client) Attach() (net.Conn, error) {
 type jump struct{ at, to uint64 }
 
 type paneState struct {
-	delivered uint64
-	recv      uint64
-	buf       []byte
-	gen       uint64
-	jumps     []jump
-	paint     []byte
+	delivered  uint64
+	recv       uint64
+	buf        []byte
+	gen        uint64
+	jumps      []jump
+	paint      []byte
+	inserts    []imageInsert
+	refsAtRecv int
 
 	states   map[uint64]*state.Screen
 	shown    *state.Screen
@@ -110,7 +112,11 @@ func (b *bridge) paneSeqs() []session.PaneSeq {
 	defer b.mu.Unlock()
 	out := make([]session.PaneSeq, 0, len(b.panes))
 	for name, p := range b.panes {
-		out = append(out, session.PaneSeq{Pane: trplink.PaneKey(b.id, name), Seq: p.recv})
+		seq := p.recv
+		if len(p.inserts) > 0 {
+			seq = min(seq, p.inserts[0].at)
+		}
+		out = append(out, session.PaneSeq{Pane: trplink.PaneKey(b.id, name), Seq: seq})
 	}
 	return out
 }
@@ -195,10 +201,30 @@ func (b *bridge) readPane(st transport.Stream) {
 		b.gaps++
 		b.c.opts.Logf("trp: the server no longer held %d bytes of the output of pane %s", po.Seq-p.recv, po.Pane)
 		p.recv = po.Seq
+		p.refsAtRecv = 0
 	case po.Seq < p.recv:
 		skip = p.recv - po.Seq
 	}
 	b.mu.Unlock()
+	var refSeq uint64
+	refN := 0
+	po.Ref = func(ref session.ImageRef) {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		if p.gen != gen || ref.Seq < p.recv {
+			return
+		}
+		if ref.Seq != refSeq {
+			refSeq, refN = ref.Seq, 0
+		}
+		refN++
+		if refN <= p.refsAtRecv {
+			return
+		}
+		p.refsAtRecv++
+		p.inserts = append(p.inserts, imageInsert{at: ref.Seq, hash: string(ref.Hash), keys: ref.Keys})
+		b.cond.Broadcast()
+	}
 	buf := make([]byte, outputChunk)
 	for {
 		n, err := po.Read(buf)
@@ -217,6 +243,9 @@ func (b *bridge) readPane(st transport.Stream) {
 			p.buf = append(p.buf, data...)
 			p.recv += uint64(len(data))
 			b.noteOutputLocked(po.Pane, p)
+			if len(data) > 0 {
+				p.refsAtRecv = 0
+			}
 			b.cond.Broadcast()
 			for len(p.buf) > maxPaneBuf && p.gen == gen && !b.ended {
 				b.cond.Wait()
@@ -276,9 +305,29 @@ func (b *bridge) pump() {
 				p.delivered = p.jumps[0].to
 				p.jumps = p.jumps[1:]
 			}
+			if len(p.inserts) > 0 && p.inserts[0].at <= p.delivered {
+				ins := p.inserts[0]
+				img, ok := b.c.images.get(ins.hash)
+				if !ok {
+					continue
+				}
+				p.inserts = p.inserts[1:]
+				b.mu.Unlock()
+				err := writeImage(b.remote, name, ins.keys, img)
+				b.mu.Lock()
+				if err != nil {
+					b.endLocked(err)
+					return
+				}
+				wrote = true
+				break
+			}
 			limit := uint64(len(p.buf))
 			if len(p.jumps) > 0 {
 				limit = min(limit, p.jumps[0].at-p.delivered)
+			}
+			if len(p.inserts) > 0 {
+				limit = min(limit, p.inserts[0].at-p.delivered)
 			}
 			if hold, ok := b.holdFor(name); ok {
 				if hold <= p.delivered {

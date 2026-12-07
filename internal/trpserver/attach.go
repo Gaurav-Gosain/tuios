@@ -35,8 +35,11 @@ type attachment struct {
 	mu        sync.Mutex
 	rings     map[string]*session.OutputRing
 	views     map[string]*paneView
+	cuts      map[string]*imageCut
 	lc        *linkConn
 	stateSync bool
+
+	images imageStore
 
 	once sync.Once
 	done chan struct{}
@@ -57,7 +60,7 @@ func (cs *clientSession) attachFor(id uint64, stateSync bool) (*attachment, erro
 		cs.q.giveAttach()
 		return nil, err
 	}
-	a := &attachment{cs: cs, id: id, daemon: d, out: trplink.NewSharedOutbox(AttachBacklog, cs.q.memory), rings: map[string]*session.OutputRing{}, views: map[string]*paneView{}, stateSync: stateSync, done: make(chan struct{})}
+	a := &attachment{cs: cs, id: id, daemon: d, out: trplink.NewSharedOutbox(AttachBacklog, cs.q.memory), rings: map[string]*session.OutputRing{}, views: map[string]*paneView{}, cuts: map[string]*imageCut{}, stateSync: stateSync, done: make(chan struct{})}
 	cs.attaches[id] = a
 	go a.readDaemon()
 	return a, nil
@@ -135,7 +138,7 @@ func (a *attachment) servePane(lc *linkConn, pane string, ring *session.OutputRi
 			if err != nil {
 				return
 			}
-			err = session.ServePaneOutput(lc.ctx, st, pane, ring, from)
+			err = session.ServePaneOutputRefs(lc.ctx, st, session.PaneOutputServe{Pane: pane, Ring: ring, Seq: from, Ref: func(ref session.ImageRef) { a.sendImage(lc, ref) }})
 			if !errors.Is(err, session.ErrOutputOverrun) || lc.ctx.Err() != nil {
 				_ = st.Close()
 				return
@@ -161,6 +164,7 @@ func (a *attachment) ring(pane string) *session.OutputRing {
 		}
 		a.ringBytes += size
 		r = session.NewOutputRing(size)
+		r.Dropped = a.images.drop
 		a.rings[pane] = r
 		if a.stateSync {
 			a.views[pane] = newPaneView(a.id, pane, r)
@@ -190,7 +194,7 @@ func (a *attachment) readDaemon() {
 				if v := a.view(pane); v != nil {
 					v.write(data)
 				} else {
-					_, _ = r.Write(data)
+					a.cutImages(pane, data)
 				}
 			}
 			continue
