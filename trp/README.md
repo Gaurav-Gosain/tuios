@@ -17,6 +17,8 @@ TRP is a draft. It is experimental. The wire format can change without notice.
 - `cmd/trpgen` generates the code in `msg` from the schema.
 - `conform` and `cmd/trpconform` run the conformance suite in
   `testdata/vectors` against the adapter of any SDK.
+- `sdk/python` is the Python SDK. It is not a Go package. See its
+  [README](sdk/python/README.md).
 
 The schema is `proto/tuios.proto`. Any protobuf library can read and write
 the messages. The generated Go code makes the same bytes as the official Go
