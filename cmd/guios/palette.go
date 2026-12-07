@@ -54,6 +54,7 @@ type paletteItem struct {
 	top     bool
 	danger  bool
 	menu    func(*ui.Menu)
+	swatch  *ui.Color
 }
 
 var paletteDanger = map[string]bool{"app.quitAll": true, "session.close": true}
@@ -631,7 +632,10 @@ func (a *App) paletteView(c *ui.Context, pal *palette) {
 				case paletteConversation:
 					ui.Icon(c, programIcon(&proto.Pane{Agent: it.conv.Agent})).Size(14, 14).TextColor(pal.textFaint)
 				default:
-					ui.Box(c).Size(14, 14).Shrink(0)
+					sw := ui.Box(c).Size(14, 14).Shrink(0)
+					if it.swatch != nil {
+						sw.Radius(7).Background(*it.swatch)
+					}
 				}
 				col := pal.text
 				if it.danger {

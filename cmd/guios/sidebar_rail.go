@@ -251,7 +251,13 @@ func (a *App) paneRow(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pa
 		a.enterPane(sid, pid)
 	}
 	rowTooltip(c, row, "pn-tip-"+p.ID, h.shortDir(p.WorkDir()))
+	row.ContextMenu(func(m *ui.Menu) {
+		a.accentMenu(m, pal.dark, a.prefs.PaneAccents[pid], func(v string) { a.setPaneAccent(pid, v) })
+	})
 	row.Children(func() {
+		if col, ok := a.accentColor(pal.dark, a.paneAccent(s, pid)); ok {
+			accentBar(c, "accent", col, 5)
+		}
 		ui.Row(c).Width(12).Shrink(0).Justify(ui.Center).Children(func() {
 			if p.Status == proto.Idle && !p.Unread {
 				icon := terminalIcon

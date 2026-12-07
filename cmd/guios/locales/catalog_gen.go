@@ -4638,6 +4638,96 @@ func (msgs Messages) ColourBright(colour string) string {
 	return Catalog.Format(msgs.locale, "colourBright", map[string]any{"colour": colour})
 }
 
+// AccentMenu says "Color"
+// in the language the app shows.
+func AccentMenu() string { return In(i18n.Locale()).AccentMenu() }
+
+// AccentMenu says "Color"
+// in the language of msgs.
+func (msgs Messages) AccentMenu() string {
+	return Catalog.Format(msgs.locale, "accentMenu", nil)
+}
+
+// AccentSessionMenu says "Session color"
+// in the language the app shows.
+func AccentSessionMenu() string { return In(i18n.Locale()).AccentSessionMenu() }
+
+// AccentSessionMenu says "Session color"
+// in the language of msgs.
+func (msgs Messages) AccentSessionMenu() string {
+	return Catalog.Format(msgs.locale, "accentSessionMenu", nil)
+}
+
+// AccentNone says "No color"
+// in the language the app shows.
+func AccentNone() string { return In(i18n.Locale()).AccentNone() }
+
+// AccentNone says "No color"
+// in the language of msgs.
+func (msgs Messages) AccentNone() string {
+	return Catalog.Format(msgs.locale, "accentNone", nil)
+}
+
+// AccentInUse says "In use"
+// in the language the app shows.
+func AccentInUse() string { return In(i18n.Locale()).AccentInUse() }
+
+// AccentInUse says "In use"
+// in the language of msgs.
+func (msgs Messages) AccentInUse() string {
+	return Catalog.Format(msgs.locale, "accentInUse", nil)
+}
+
+// AccentSessionLabel says "Choose a color for the session"
+// in the language the app shows.
+func AccentSessionLabel() string { return In(i18n.Locale()).AccentSessionLabel() }
+
+// AccentSessionLabel says "Choose a color for the session"
+// in the language of msgs.
+func (msgs Messages) AccentSessionLabel() string {
+	return Catalog.Format(msgs.locale, "accentSessionLabel", nil)
+}
+
+// AccentPaneLabel says "Choose a color for the pane"
+// in the language the app shows.
+func AccentPaneLabel() string { return In(i18n.Locale()).AccentPaneLabel() }
+
+// AccentPaneLabel says "Choose a color for the pane"
+// in the language of msgs.
+func (msgs Messages) AccentPaneLabel() string {
+	return Catalog.Format(msgs.locale, "accentPaneLabel", nil)
+}
+
+// AccentFailed says "Could not set the color: {error}"
+// in the language the app shows.
+func AccentFailed(error string) string { return In(i18n.Locale()).AccentFailed(error) }
+
+// AccentFailed says "Could not set the color: {error}"
+// in the language of msgs.
+func (msgs Messages) AccentFailed(error string) string {
+	return Catalog.Format(msgs.locale, "accentFailed", map[string]any{"error": error})
+}
+
+// ActionSessionColor says "Session color"
+// in the language the app shows.
+func ActionSessionColor() string { return In(i18n.Locale()).ActionSessionColor() }
+
+// ActionSessionColor says "Session color"
+// in the language of msgs.
+func (msgs Messages) ActionSessionColor() string {
+	return Catalog.Format(msgs.locale, "actionSessionColor", nil)
+}
+
+// ActionPaneColor says "Pane color"
+// in the language the app shows.
+func ActionPaneColor() string { return In(i18n.Locale()).ActionPaneColor() }
+
+// ActionPaneColor says "Pane color"
+// in the language of msgs.
+func (msgs Messages) ActionPaneColor() string {
+	return Catalog.Format(msgs.locale, "actionPaneColor", nil)
+}
+
 // SetKeyboardHelp says "Click a shortcut, then type the new one. Press Delete to remove it. Press Escape to keep it."
 // in the language the app shows.
 func SetKeyboardHelp() string { return In(i18n.Locale()).SetKeyboardHelp() }

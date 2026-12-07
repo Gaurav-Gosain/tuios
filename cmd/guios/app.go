@@ -57,6 +57,7 @@ type prefs struct {
 	EndedOpen     bool                   `json:"endedOpen,omitempty"`
 	ArchivedOpen  bool                   `json:"archivedOpen,omitempty"`
 	Spawn         map[string]spawnPreset `json:"spawn,omitempty"`
+	PaneAccents   map[string]string      `json:"paneAccents,omitempty"`
 }
 
 const (

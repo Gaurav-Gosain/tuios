@@ -24,6 +24,10 @@ func (a *App) run(id string, args map[string]string) {
 		a.openSettings("appearance")
 	case "theme.edit":
 		a.editTheme(a.seenDark)
+	case "session.color":
+		a.chooseSessionAccent()
+	case "pane.color":
+		a.choosePaneAccent()
 	case "cli.install":
 		a.installCLI()
 	case "app.quitAll":
@@ -234,6 +238,8 @@ var actionTitles = map[string]func() string{
 	"session.next":            locales.ActionNextSession,
 	"session.previous":        locales.ActionPreviousSession,
 	"session.rename":          locales.ActionRenameSession,
+	"session.color":           locales.ActionSessionColor,
+	"pane.color":              locales.ActionPaneColor,
 	"pane.restart":            locales.ActionRestartPane,
 	"pane.close":              locales.ActionClose,
 	"session.close":           locales.ActionCloseSession,
@@ -354,7 +360,7 @@ func (a *App) menu() *mygo.Menu {
 		{Label: locales.MenuSession(), Submenu: a.items("Session",
 			[]string{"session.new", "session.newHome", "session.newWorktree", "project.open", "host.add"},
 			[]string{"palette.open", "conversation.resume", "session.attention", "agents.toggle", "agents.new", "session.next", "session.previous"},
-			[]string{"session.rename", "pane.restart"},
+			[]string{"session.rename", "session.color", "pane.restart"},
 			[]string{"pane.close", "session.close"})},
 		{Role: mygo.RoleEditMenu, Submenu: append([]*mygo.MenuItem{{Role: mygo.RoleUndo}, {Role: mygo.RoleRedo}, mygo.Separator(),
 			{Role: mygo.RoleCut}, {Role: mygo.RoleCopy}, {Role: mygo.RolePaste}, {Role: mygo.RoleSelectAll}, mygo.Separator()},
@@ -362,7 +368,7 @@ func (a *App) menu() *mygo.Menu {
 		{Label: locales.MenuPane(), Submenu: a.items("Pane",
 			[]string{"pane.new", "pane.split.right", "pane.split.down"},
 			[]string{"pane.browser", "browser.address"},
-			[]string{"pane.zoom"},
+			[]string{"pane.zoom", "pane.color"},
 			[]string{"pane.next", "pane.previous", "pane.left", "pane.right", "pane.up", "pane.down"})},
 		{Label: locales.MenuLayout(), Submenu: a.layoutMenu()},
 		{Label: locales.MenuWorkspace(), Submenu: a.workspaceMenu()},

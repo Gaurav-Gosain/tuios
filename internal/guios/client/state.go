@@ -28,6 +28,7 @@ type sessionRow struct {
 	Dir         string `json:"dir"`
 	Space       string `json:"space"`
 	DisplayName string `json:"display_name"`
+	Accent      string `json:"accent"`
 	Created     int64  `json:"created"`
 	LastActive  int64  `json:"last_active"`
 	Width       int    `json:"width"`
@@ -154,7 +155,7 @@ func (k *stateKeeper) build() (*proto.State, error) {
 		if ws <= 0 {
 			ws = 1
 		}
-		ks := proto.Session{ID: s.ID, Project: project, Name: userName(s.Name), Focus: wl.Focus, Workspace: ws}
+		ks := proto.Session{ID: s.ID, Project: project, Name: userName(s.Name), Accent: s.Accent, Focus: wl.Focus, Workspace: ws}
 		if w := s.Worktree; w != nil && w.Repo != "" {
 			ks.Checkout = &proto.Checkout{Repo: w.Repo, RepoRoot: w.RepoRoot, Branch: w.Branch, Path: w.Path, Linked: !w.Main,
 				Locked: w.Locked, LockStale: w.LockStale}
@@ -405,7 +406,7 @@ func (k *stateKeeper) watch() {
 		}
 	}
 	if err := subscribeKnown(vc, []string{
-		"session-created", "session-closed", "client-session-changed", "window-created", "window-closed",
+		"session-created", "session-closed", "session-labelled", "client-session-changed", "window-created", "window-closed",
 		"window-retitled", "window-exit", "window-moved", "window-focused", "window-minimized", "window-restored",
 		"agent-state", "agent-seen", "agent-meta", "notification", "bell", "attention", "prompt", "command-finished",
 		"workspace-switched", "layout-changed",

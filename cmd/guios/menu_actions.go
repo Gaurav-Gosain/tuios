@@ -36,6 +36,7 @@ var menuActions = []menuAction{
 	{id: "session.next", menu: "Session"},
 	{id: "session.previous", menu: "Session"},
 	{id: "session.rename", menu: "Session"},
+	{id: "session.color", menu: "Session"},
 	{id: "pane.restart", menu: "Session"},
 	{id: "pane.close", menu: "Session"},
 	{id: "session.close", menu: "Session"},
@@ -111,6 +112,7 @@ var menuActions = []menuAction{
 	{id: "quickTerminal.toggle", menu: "View", global: true},
 	{id: "theme.pick", menu: "View"},
 	{id: "theme.edit", menu: "View"},
+	{id: "pane.color", menu: "Pane"},
 }
 
 func findMenuAction(id string) (menuAction, bool) {

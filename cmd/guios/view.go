@@ -591,6 +591,9 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 	}
 	row.ContextMenu(func(m *ui.Menu) { a.sessionMenu(m, s) })
 	row.Children(func() {
+		if col, ok := a.accentColor(pal.dark, s.Accent); ok {
+			accentBar(c, "accent", col, 8)
+		}
 		if a.renaming == s.ID {
 			in := renameInput(ui.TextInputBase(c.Key("rename"), &a.renameBuf).Grow(1).MinWidth(0).FontSize(fsBody).AutoFocus().
 				Placeholder(s.DisplayName(a.set.SessionName)), pal)
@@ -728,6 +731,7 @@ func (a *App) sessionMenu(m *ui.Menu, s *proto.Session) {
 	if a.menuShortcut(m.Item(locales.SessionRename()), "session.rename").Chosen() {
 		a.startRename(id)
 	}
+	a.accentMenu(m, a.seenDark, s.Accent, func(v string) { a.setSessionAccent(id, v) })
 	if s.Status == proto.Exited {
 		if m.Item(locales.CommonRestart()).Chosen() {
 			a.restartSession(id)

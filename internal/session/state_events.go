@@ -38,6 +38,7 @@ type lifecycleSnapshot struct {
 	workspace     int
 	wsNames       map[int]string
 	displayName   string
+	accent        string
 	width, height int
 }
 
@@ -61,6 +62,7 @@ func snapshotLifecycle(state *SessionState) lifecycleSnapshot {
 	}
 	snap.focused = state.FocusedWindowID
 	snap.displayName = state.DisplayName
+	snap.accent = state.Accent
 	snap.workspace = state.CurrentWorkspace
 	snap.width, snap.height = state.Width, state.Height
 	if len(state.WorkspaceNames) > 0 {
@@ -240,7 +242,7 @@ func diffLifecycle(before, after lifecycleSnapshot) []SessionEvent {
 		events = append(events, SessionEvent{Type: EventWorkspaceRenamed, Workspace: ws, Title: after.wsNames[ws]})
 	}
 
-	if after.displayName != before.displayName {
+	if after.displayName != before.displayName || after.accent != before.accent {
 		events = append(events, SessionEvent{Type: EventSessionLabelled, Title: after.displayName})
 	}
 

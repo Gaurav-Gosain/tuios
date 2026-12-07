@@ -516,6 +516,13 @@ func (a *App) paneHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 		a.setFocus(s, p.ID)
 		a.paneRef(p.ID).Focus()
 	}
+	hsid, hpid := s.ID, p.ID
+	h.ContextMenu(func(m *ui.Menu) {
+		a.accentMenu(m, pal.dark, a.prefs.PaneAccents[hpid], func(v string) { a.setPaneAccent(hpid, v) })
+		if ss := a.session(hsid); ss != nil {
+			a.accentMenuAs(m, locales.AccentSessionMenu(), pal.dark, ss.Accent, func(v string) { a.setSessionAccent(hsid, v) })
+		}
+	})
 	h.Children(func() {
 		if top && left {
 			a.sidebarButtons(c, pal, bar, shown, s, strip > 0, compact)
@@ -540,6 +547,9 @@ func (a *App) paneHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 			}
 		}
 		grip.Children(func() {
+			if col, ok := a.accentColor(pal.dark, a.paneAccent(s, p.ID)); ok {
+				ui.Box(c.Key("accent")).Size(3, 14).Radius(1.5).Shrink(0).Background(col)
+			}
 			a.paneIcon(c, pal, p, 14)
 			if plan.noTitle {
 				grip.Tooltip(title)

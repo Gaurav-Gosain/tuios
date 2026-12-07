@@ -122,7 +122,7 @@ func themeSlotName(i int) string {
 	if i < 8 {
 		return names[i]()
 	}
-	return locales.ColourBright(names[i-8]())
+	return locales.ColourBright(strings.ToLower(names[i-8]()))
 }
 
 func (a *App) themeEditor(c *ui.Context, pal *palette) {

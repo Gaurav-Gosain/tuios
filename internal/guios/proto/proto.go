@@ -351,6 +351,9 @@ type Session struct {
 	ID      string `json:"id"` // the session's, not the lead pane's
 	Project string `json:"project"`
 	Name    string `json:"name,omitempty"` // set by the user, or an agent
+	// Accent is the session's color as the daemon records it: a terminal
+	// color name or a #rrggbb literal, "" for none.
+	Accent string `json:"accent,omitempty"`
 	// AgentNamed tells a Name an agent gave, for its conversation: the
 	// next conversation in the session's first pane names it anew.
 	AgentNamed bool `json:"agentNamed,omitempty"`
