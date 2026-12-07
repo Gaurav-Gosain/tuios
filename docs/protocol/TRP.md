@@ -693,6 +693,9 @@ check passes, 1 when a check fails, and 2 when it cannot run the adapter.
   refuses a token with no scope (section 5.3.1).
 - A receiver limits frames to 1 MiB and checks every length before it reads
   the bytes.
+- A server limits what one key can hold: sessions, verbs at the same time,
+  connections to the daemon, attaches and the memory of the attaches. In
+  tuios, the `daemon.trp_*` options set these limits.
 - This protocol is experimental. It has had no outside security review.
   Default host links of tuios stay on SSH until that review is done.
 

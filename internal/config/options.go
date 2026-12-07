@@ -1435,6 +1435,31 @@ var optionSpecs = []Option{
 		Min:         0, Max: 120, Zero: ZeroIsDefault,
 	},
 	{
+		Path: "daemon.trp_max_sessions", Type: OptionInt, Section: "daemon",
+		Description: "Most TRP sessions one SSH key can hold. A new session ends the oldest session that waits for a resume. The TRP server reads this value when it starts",
+		Min:         1, Max: 256, Zero: ZeroIsDefault,
+	},
+	{
+		Path: "daemon.trp_max_verbs", Type: OptionInt, Section: "daemon",
+		Description: "Most verbs one SSH key can run at the same time over TRP. The server refuses more. The TRP server reads this value when it starts",
+		Min:         1, Max: 4096, Zero: ZeroIsDefault,
+	},
+	{
+		Path: "daemon.trp_max_daemon_conns", Type: OptionInt, Section: "daemon",
+		Description: "Most daemon connections one SSH key can hold over TRP, for verbs, events and attaches. The TRP server reads this value when it starts",
+		Min:         4, Max: 4096, Zero: ZeroIsDefault,
+	},
+	{
+		Path: "daemon.trp_max_attaches", Type: OptionInt, Section: "daemon",
+		Description: "Most attaches one SSH key can hold over TRP. The TRP server reads this value when it starts",
+		Min:         1, Max: 256, Zero: ZeroIsDefault,
+	},
+	{
+		Path: "daemon.trp_attach_memory_mb", Type: OptionInt, Section: "daemon",
+		Description: "Most MiB of pane output that the TRP attaches of one SSH key can keep for the client. The TRP server reads this value when it starts",
+		Min:         16, Max: 65536, Zero: ZeroIsDefault,
+	},
+	{
 		Path: "daemon.reconnect_seconds", Type: OptionInt, Section: "daemon",
 		Description: "Seconds a client waits for a restarted daemon before it gives up. 0 uses 15",
 		Min:         0, Max: 300, Zero: ZeroIsDefault,

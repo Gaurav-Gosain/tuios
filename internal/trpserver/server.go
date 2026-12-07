@@ -49,6 +49,8 @@ type Config struct {
 	// Tokens is the store of the agent tokens the server takes. Nil means
 	// the store of this user, which tuios server token manages.
 	Tokens *trptoken.Store
+	// Limits caps what one SSH key may hold. A zero field takes its default.
+	Limits Limits
 }
 
 // Server serves one daemon over TRP.
@@ -64,6 +66,7 @@ type Server struct {
 
 	mu       sync.Mutex
 	sessions map[session.SessionID]*clientSession
+	quotas   map[string]*quota
 }
 
 const (
@@ -79,6 +82,7 @@ func New(cfg Config) (*Server, error) {
 	if cfg.Logf == nil {
 		cfg.Logf = func(string, ...any) {}
 	}
+	cfg.Limits = cfg.Limits.withDefaults()
 	seed, err := trpinfo.Secret(keyFile, ed25519.SeedSize)
 	if err != nil {
 		return nil, errfmt.Errorf("cannot read the server key: %w", err)
@@ -112,6 +116,7 @@ func New(cfg Config) (*Server, error) {
 		interval: testknob.Millis("trp_beat"),
 		sessions: map[session.SessionID]*clientSession{},
 		tokens:   cfg.Tokens,
+		quotas:   map[string]*quota{},
 	}
 	if s.tokens == nil {
 		s.tokens = trptoken.Open()
@@ -183,18 +188,46 @@ func (s *Server) reap(ctx context.Context) {
 	}
 }
 
-func (s *Server) session(ss *session.ServerSession) *clientSession {
+func (s *Server) session(ss *session.ServerSession) (*clientSession, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	cs := s.sessions[ss.ID]
-	if cs == nil || (cs.token == nil) != (ss.Principal.Token == "") {
-		if cs != nil {
-			go cs.end()
+	if cs := s.sessions[ss.ID]; cs != nil {
+		if (cs.token == nil) == (ss.Principal.Token == "") {
+			return cs, nil
 		}
-		cs = newClientSession(s, ss.Principal)
-		s.sessions[ss.ID] = cs
+		go cs.end()
+		delete(s.sessions, ss.ID)
 	}
-	return cs
+	fp := ss.Principal.Fingerprint
+	n := 0
+	var oldest session.SessionID
+	var oldestIdle time.Duration
+	now := time.Now()
+	for id, cs := range s.sessions {
+		if cs.principal.Fingerprint != fp {
+			continue
+		}
+		n++
+		if idle, ok := cs.detachedFor(now); ok && idle >= oldestIdle {
+			oldest, oldestIdle = id, idle
+		}
+	}
+	if n >= s.cfg.Limits.MaxSessions {
+		cs := s.sessions[oldest]
+		if cs == nil || cs.principal.Fingerprint != fp {
+			return nil, errTooManySessions
+		}
+		cs.end()
+		delete(s.sessions, oldest)
+	}
+	q := s.quotas[fp]
+	if q == nil {
+		q = newQuota(s.cfg.Limits)
+		s.quotas[fp] = q
+	}
+	cs := newClientSession(s, ss.Principal, q)
+	s.sessions[ss.ID] = cs
+	return cs, nil
 }
 
 func (s *Server) serveConn(ctx context.Context, c transport.Conn) {
@@ -203,7 +236,12 @@ func (s *Server) serveConn(ctx context.Context, c transport.Conn) {
 		s.cfg.Logf("trp: refused %s: %v", c.RemoteAddr(), err)
 		return
 	}
-	cs := s.session(ss)
+	cs, err := s.session(ss)
+	if err != nil {
+		s.cfg.Logf("trp: refused a session for key %s from %s: %v", ss.Principal.Fingerprint, c.RemoteAddr(), err)
+		_ = c.CloseWithError(session.CodeNotAllowed, err.Error())
+		return
+	}
 	how := "new"
 	if ss.Resumed {
 		how = "resumed"
@@ -247,7 +285,15 @@ func (s *Server) serveConn(ctx context.Context, c transport.Conn) {
 			_ = c.CloseWithError(session.CodeProtocol, "malformed verb")
 			return
 		}
-		go cs.verb(lc, &v)
+		if !cs.q.takeVerb() {
+			res := msg.VerbResult{ID: v.ID, Error: errTooManyVerbs.Error()}
+			_ = ctl.Send(frame.TypeVerbResult, res.AppendProto(nil))
+			continue
+		}
+		go func() {
+			defer cs.q.giveVerb()
+			cs.verb(lc, &v)
+		}()
 	}
 }
 
@@ -327,6 +373,7 @@ type clientSession struct {
 	s         *Server
 	principal session.Principal
 	token     *tokenScope
+	q         *quota
 	verbs     *verbPool
 
 	mu       sync.Mutex
@@ -342,9 +389,10 @@ type inputKey struct {
 	pane   string
 }
 
-func newClientSession(s *Server, p session.Principal) *clientSession {
-	cs := &clientSession{s: s, principal: p, token: scopeOf(p), attaches: map[uint64]*attachment{}, inputs: map[inputKey]*session.InputState{}}
-	cs.verbs = &verbPool{dial: cs.dial}
+func newClientSession(s *Server, p session.Principal, q *quota) *clientSession {
+	cs := &clientSession{s: s, principal: p, token: scopeOf(p), q: q, attaches: map[uint64]*attachment{}, inputs: map[inputKey]*session.InputState{}}
+	cs.verbs = newVerbPool(cs.dial)
+	q.addPool(cs.verbs)
 	return cs
 }
 
@@ -374,6 +422,15 @@ func (cs *clientSession) disconnected(lc *linkConn) {
 	}
 }
 
+func (cs *clientSession) detachedFor(now time.Time) (time.Duration, bool) {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	if cs.current != nil {
+		return 0, false
+	}
+	return now.Sub(cs.lost), true
+}
+
 func (cs *clientSession) idleSince(now time.Time) time.Duration {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
@@ -394,6 +451,7 @@ func (cs *clientSession) end() {
 		a.close(errors.New("the server ended the session"))
 	}
 	cs.verbs.close()
+	cs.q.removePool(cs.verbs)
 }
 
 func (cs *clientSession) inputState(attach uint64, pane string) *session.InputState {

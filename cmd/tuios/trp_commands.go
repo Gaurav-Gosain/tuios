@@ -82,10 +82,21 @@ func runTRPServer(listen, authorizedKeys string) error {
 	if err != nil {
 		return err
 	}
+	uc, err := config.LoadUserConfig()
+	if err != nil {
+		uc = config.DefaultConfig()
+	}
 	srv, err := trpserver.New(trpserver.Config{
 		Listen:         listen,
 		AuthorizedKeys: authorizedKeys,
 		SocketPath:     socketPath,
+		Limits: trpserver.Limits{
+			MaxSessions:    config.IntValue(uc, "daemon.trp_max_sessions"),
+			MaxVerbs:       config.IntValue(uc, "daemon.trp_max_verbs"),
+			MaxDaemonConns: config.IntValue(uc, "daemon.trp_max_daemon_conns"),
+			MaxAttaches:    config.IntValue(uc, "daemon.trp_max_attaches"),
+			AttachMemory:   config.IntValue(uc, "daemon.trp_attach_memory_mb") << 20,
+		},
 		Logf: func(format string, args ...any) {
 			fmt.Fprintf(os.Stderr, time.Now().Format("15:04:05 ")+format+"\n", args...)
 		},

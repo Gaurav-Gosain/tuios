@@ -106,12 +106,12 @@ func (ts *tokenScope) restrict(d *daemonConn) error {
 }
 
 func (cs *clientSession) dial() (*daemonConn, error) {
-	d, err := dialDaemon(cs.s.cfg.SocketPath)
+	d, err := cs.q.dial(cs.s.cfg.SocketPath)
 	if err != nil {
 		return nil, err
 	}
 	if err := cs.token.restrict(d); err != nil {
-		_ = d.conn.Close()
+		d.close()
 		cs.s.cfg.Logf("trp: agent token %s: %v", cs.token.id, err)
 		return nil, errRestrict
 	}

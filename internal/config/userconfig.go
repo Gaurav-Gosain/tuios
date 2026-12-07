@@ -385,6 +385,20 @@ type DaemonConfig struct {
 	// HostCallTimeoutSeconds is how long one listing over a live link may
 	// take before the link is torn down and dialed again. Zero uses 8.
 	HostCallTimeoutSeconds int `toml:"host_call_timeout_seconds"`
+	// TRPMaxSessions is the most TRP sessions one SSH key may hold, live or
+	// waiting for a resume. The TRP server reads it when it starts.
+	TRPMaxSessions int `toml:"trp_max_sessions"`
+	// TRPMaxVerbs is the most verbs one SSH key may run at the same time
+	// over TRP.
+	TRPMaxVerbs int `toml:"trp_max_verbs"`
+	// TRPMaxDaemonConns is the most daemon connections one SSH key may hold
+	// over TRP: verbs, events, attaches and daemon streams.
+	TRPMaxDaemonConns int `toml:"trp_max_daemon_conns"`
+	// TRPMaxAttaches is the most attaches one SSH key may hold over TRP.
+	TRPMaxAttaches int `toml:"trp_max_attaches"`
+	// TRPAttachMemoryMB is the most memory, in MiB, that the TRP attaches of
+	// one SSH key may use for output the client did not take yet.
+	TRPAttachMemoryMB int `toml:"trp_attach_memory_mb"`
 	// ReconnectSeconds is how long a client waits for a restarted daemon
 	// before it gives up. Zero uses 15.
 	ReconnectSeconds int `toml:"reconnect_seconds"`
@@ -1463,6 +1477,11 @@ func DefaultConfig() *UserConfig {
 			HostHeartbeatTimeoutSeconds: DefaultHostHeartbeatTimeoutSeconds,
 			HostCallTimeoutSeconds:      DefaultHostCallTimeoutSeconds,
 			ReconnectSeconds:            DefaultReconnectSeconds,
+			TRPMaxSessions:              8,
+			TRPMaxVerbs:                 64,
+			TRPMaxDaemonConns:           64,
+			TRPMaxAttaches:              16,
+			TRPAttachMemoryMB:           256,
 		},
 		Startup: StartupConfig{
 			OpenDefaultWindow:   false,

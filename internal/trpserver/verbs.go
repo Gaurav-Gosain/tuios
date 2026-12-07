@@ -28,8 +28,32 @@ const maxLine = 16 << 20
 const maxIdleVerbConns = 8
 
 type daemonConn struct {
-	conn net.Conn
-	br   *bufio.Reader
+	conn    net.Conn
+	br      *bufio.Reader
+	once    sync.Once
+	release func()
+}
+
+func (d *daemonConn) close() {
+	_ = d.conn.Close()
+	d.once.Do(func() {
+		if d.release != nil {
+			d.release()
+		}
+	})
+}
+
+func (q *quota) dial(socketPath string) (*daemonConn, error) {
+	if !q.takeConn() {
+		return nil, errTooManyConns
+	}
+	d, err := dialDaemon(socketPath)
+	if err != nil {
+		q.giveConn()
+		return nil, err
+	}
+	d.release = q.giveConn
+	return d, nil
 }
 
 func dialDaemon(socketPath string) (*daemonConn, error) {
@@ -116,6 +140,8 @@ type verbPool struct {
 	closed bool
 }
 
+func newVerbPool(dial func() (*daemonConn, error)) *verbPool { return &verbPool{dial: dial} }
+
 func (p *verbPool) get() (*daemonConn, error) {
 	p.mu.Lock()
 	if n := len(p.idle); n > 0 {
@@ -132,7 +158,7 @@ func (p *verbPool) put(d *daemonConn) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.closed || len(p.idle) >= maxIdleVerbConns {
-		_ = d.conn.Close()
+		d.close()
 		return
 	}
 	p.idle = append(p.idle, d)
@@ -140,12 +166,19 @@ func (p *verbPool) put(d *daemonConn) {
 
 func (p *verbPool) close() {
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	p.closed = true
-	for _, d := range p.idle {
-		_ = d.conn.Close()
-	}
+	p.mu.Unlock()
+	p.dropIdle()
+}
+
+func (p *verbPool) dropIdle() {
+	p.mu.Lock()
+	idle := p.idle
 	p.idle = nil
+	p.mu.Unlock()
+	for _, d := range idle {
+		d.close()
+	}
 }
 
 func (p *verbPool) call(name string, params []byte) *msg.VerbResult {
@@ -154,12 +187,12 @@ func (p *verbPool) call(name string, params []byte) *msg.VerbResult {
 		return &msg.VerbResult{Error: err.Error()}
 	}
 	if err := d.request(name, params); err != nil {
-		_ = d.conn.Close()
+		d.close()
 		return &msg.VerbResult{Error: err.Error()}
 	}
 	line, err := d.readLine()
 	if err != nil {
-		_ = d.conn.Close()
+		d.close()
 		return &msg.VerbResult{Error: "the daemon closed the connection: " + err.Error()}
 	}
 	p.put(d)
@@ -208,26 +241,26 @@ func (cs *clientSession) subscribe(lc *linkConn, v *msg.Verb) *msg.VerbResult {
 		return &msg.VerbResult{Error: err.Error()}
 	}
 	if err := d.request(v.Name, v.Params); err != nil {
-		_ = d.conn.Close()
+		d.close()
 		return &msg.VerbResult{Error: err.Error()}
 	}
 	line, err := d.readLine()
 	if err != nil {
-		_ = d.conn.Close()
+		d.close()
 		return &msg.VerbResult{Error: "the daemon closed the connection: " + err.Error()}
 	}
 	res := verbResult(v.ID, line)
 	if res.Error != "" {
-		_ = d.conn.Close()
+		d.close()
 		return res
 	}
 	st, err := session.OpenStream(lc.ctx, lc.c, session.StreamOpen{Family: uint32(frame.FamilyEvents), Transfer: v.ID}, nil)
 	if err != nil {
-		_ = d.conn.Close()
+		d.close()
 		return &msg.VerbResult{Error: "cannot open the events stream: " + err.Error()}
 	}
 	go func() {
-		defer func() { _ = d.conn.Close() }()
+		defer d.close()
 		defer func() { _ = st.Close() }()
 		stop := context.AfterFunc(lc.ctx, func() { _ = d.conn.Close() })
 		defer stop()

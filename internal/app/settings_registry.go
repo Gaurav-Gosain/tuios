@@ -20,6 +20,11 @@ func custom(covers string, item settingItem) settingsRow {
 }
 
 var settingLabels = map[string]string{
+	"daemon.trp_max_sessions":             "TRP sessions per key",
+	"daemon.trp_max_verbs":                "TRP verbs per key",
+	"daemon.trp_max_daemon_conns":         "TRP daemon connections per key",
+	"daemon.trp_max_attaches":             "TRP attaches per key",
+	"daemon.trp_attach_memory_mb":         "TRP attach memory per key",
 	"agents.enabled":                      "Agent features",
 	"agents.fold_working":                 "Fold Working",
 	"agents.answer_advance":               "Next after an answer",

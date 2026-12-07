@@ -24,12 +24,13 @@ const PaneRing = 1 << 20
 const AttachBacklog = 64 << 20
 
 type attachment struct {
-	cs     *clientSession
-	id     uint64
-	daemon *daemonConn
-	wmu    sync.Mutex
-	out    *trplink.Outbox
-	in     trplink.Inbox
+	cs        *clientSession
+	id        uint64
+	daemon    *daemonConn
+	ringBytes int
+	wmu       sync.Mutex
+	out       *trplink.Outbox
+	in        trplink.Inbox
 
 	mu        sync.Mutex
 	rings     map[string]*session.OutputRing
@@ -48,21 +49,23 @@ func (cs *clientSession) attachFor(id uint64, stateSync bool) (*attachment, erro
 	if a := cs.attaches[id]; a != nil && !a.ended() {
 		return a, nil
 	}
-	if len(cs.attaches) >= MaxAttaches {
-		return nil, errors.New("the session has too many attaches open")
+	if !cs.q.takeAttach() {
+		return nil, errTooManyAttaches
 	}
 	d, err := cs.dial()
 	if err != nil {
+		cs.q.giveAttach()
 		return nil, err
 	}
-	a := &attachment{cs: cs, id: id, daemon: d, out: trplink.NewOutbox(AttachBacklog), rings: map[string]*session.OutputRing{}, views: map[string]*paneView{}, stateSync: stateSync, done: make(chan struct{})}
+	a := &attachment{cs: cs, id: id, daemon: d, out: trplink.NewSharedOutbox(AttachBacklog, cs.q.memory), rings: map[string]*session.OutputRing{}, views: map[string]*paneView{}, stateSync: stateSync, done: make(chan struct{})}
 	cs.attaches[id] = a
 	go a.readDaemon()
 	return a, nil
 }
 
-// MaxAttaches is how many attaches one session may hold open.
-const MaxAttaches = 16
+const minPaneRing = 64 << 10
+
+var errAttachMemory = errors.New("the attaches of this key use all the memory the server allows. Close an attach, then attach again")
 
 func (cs *clientSession) serveAttach(lc *linkConn, id uint64, st transport.Stream) {
 	a, err := cs.attachFor(id, lc.stateSync)
@@ -95,12 +98,17 @@ func (a *attachment) close(err error) {
 		a.err = err
 		close(a.done)
 		a.out.Close(err)
-		_ = a.daemon.conn.Close()
+		a.daemon.close()
 		a.cs.mu.Lock()
 		if a.cs.attaches[a.id] == a {
 			delete(a.cs.attaches, a.id)
 		}
 		a.cs.mu.Unlock()
+		a.mu.Lock()
+		a.cs.q.memory.Release(a.ringBytes)
+		a.ringBytes = 0
+		a.mu.Unlock()
+		a.cs.q.giveAttach()
 	})
 }
 
@@ -144,7 +152,15 @@ func (a *attachment) ring(pane string) *session.OutputRing {
 	defer a.mu.Unlock()
 	r := a.rings[pane]
 	if r == nil {
-		r = session.NewOutputRing(PaneRing)
+		size := PaneRing
+		if !a.cs.q.memory.Take(size) {
+			size = minPaneRing
+			if !a.cs.q.memory.Take(size) {
+				return nil
+			}
+		}
+		a.ringBytes += size
+		r = session.NewOutputRing(size)
 		a.rings[pane] = r
 		if a.stateSync {
 			a.views[pane] = newPaneView(a.id, pane, r)
@@ -167,6 +183,10 @@ func (a *attachment) readDaemon() {
 			pane, data, err := tuiosession.ParseBinaryPTYMessage(m.Payload)
 			if err == nil {
 				r := a.ring(pane)
+				if r == nil {
+					a.close(errAttachMemory)
+					return
+				}
 				if v := a.view(pane); v != nil {
 					v.write(data)
 				} else {
@@ -178,7 +198,12 @@ func (a *attachment) readDaemon() {
 		var at uint64
 		pane := paneOf(m)
 		if pane != "" {
-			at = a.ring(pane).End()
+			r := a.ring(pane)
+			if r == nil {
+				a.close(errAttachMemory)
+				return
+			}
+			at = r.End()
 			if v := a.view(pane); v != nil {
 				feedView(v, m)
 			}
