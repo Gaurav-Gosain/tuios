@@ -413,14 +413,27 @@ func (s *screen) ScrollUp(n int) {
 	s.setCursor(s.cur.X, 0, true)
 	if !s.rotateWholeScreenUp(n, save) {
 		if save {
-			for i := 0; i < n && i < scroll.Dy(); i++ {
-				s.scrollback.PushLine(s.buf.withTail(scroll.Min.Y+i, extractLine(s.buf, scroll.Min.Y+i, width)))
-				s.scrollback.markNewest(s.buf.wrap[scroll.Min.Y+i])
-			}
+			s.pushRows(scroll.Min.Y, min(n, scroll.Dy()))
 		}
 		s.deleteLine(n, !save)
 	}
 	s.setCursor(x, y, false)
+}
+
+func (s *screen) pushRows(y, n int) {
+	for i := y; i < y+n; i++ {
+		row := s.buf.rows[i]
+		switch {
+		case row == nil:
+			s.scrollback.PushBlankLine(s.buf.Width())
+		case len(s.buf.rowTail(i)) > 0:
+			s.scrollback.PushLine(s.buf.withTail(i, row))
+		default:
+			s.scrollback.pushTrimmed(row, s.buf.ext[i], s.buf.wrap[i])
+			continue
+		}
+		s.scrollback.markNewest(s.buf.wrap[i])
+	}
 }
 
 func (s *screen) rotateWholeScreenUp(n int, save bool) bool {
@@ -437,19 +450,7 @@ func (s *screen) rotateWholeScreenUp(n int, save bool) bool {
 	}
 
 	if save {
-		for i, row := range lines[:n] {
-			if row == nil {
-				s.scrollback.PushBlankLine(s.buf.Width())
-			} else {
-				if t := s.buf.rowTail(i); len(t) > 0 {
-					s.scrollback.PushLine(s.buf.withTail(i, row))
-				} else {
-					s.scrollback.pushTrimmed(row, s.buf.ext[i], s.buf.wrap[i])
-					continue
-				}
-			}
-			s.scrollback.markNewest(s.buf.wrap[i])
-		}
+		s.pushRows(0, n)
 	}
 	s.buf.scrollWindow(n)
 

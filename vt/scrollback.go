@@ -862,15 +862,3 @@ func (sb *Scrollback) SetMaxLines(maxLines int) {
 		sb.onTrim(oldLen - newLen)
 	}
 }
-
-func extractLine(buf *grid, y, width int) uv.Line {
-	line := make(uv.Line, width)
-	for x := range width {
-		if cell := buf.CellAt(x, y); cell != nil {
-			line[x] = *cell
-		} else {
-			line[x] = uv.EmptyCell
-		}
-	}
-	return line
-}
