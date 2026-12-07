@@ -176,7 +176,7 @@ tuios.dev/swatch v0.1.2-0.20261130094043-bc993b250bb5 h1:LD3EKHVjTcyB7P+E0WkHnNw
 tuios.dev/swatch v0.1.2-0.20261130094043-bc993b250bb5/go.mod h1:+ugij9/if5+9Gn+LQWgYwkr+KJgEKacdCGVGV+d5gzw=
 tuios.dev/tml v0.1.2-0.20261130094043-7a81a586d69c h1:m+C3s5IrDnVpmIjkR/fMbPRbr9z6ziJRGdPeMYJryuA=
 tuios.dev/tml v0.1.2-0.20261130094043-7a81a586d69c/go.mod h1:8F9rKdZTa4zslNLjGxEMDA+UUw3RODNSU/tbYDcSMdc=
-tuios.dev/trp v0.0.0-20261207210024-b6fbfd2ffa5f h1:rwSQf8JkTlZ6OuEoSKhGuCHu0gzLxut7MV6a66Qok9c=
-tuios.dev/trp v0.0.0-20261207210024-b6fbfd2ffa5f/go.mod h1:ICPrVfk3VqGlAbjEbWG5NgUmRSiG5G4qvez4OIUd4HM=
+tuios.dev/trp v0.0.0-20261207210211-b939930184b4 h1:CBBzfsld633KOKN6XFRrtty1PgC6Iv/bsc+7WyepOoE=
+tuios.dev/trp v0.0.0-20261207210211-b939930184b4/go.mod h1:ICPrVfk3VqGlAbjEbWG5NgUmRSiG5G4qvez4OIUd4HM=
 tuios.dev/vt v0.3.4-0.20261204161025-6bdbb16cdbef h1:yQrOCqic6TR52/fSvnaKQBuOVSuDORM0lG7Fd4X9jHs=
 tuios.dev/vt v0.3.4-0.20261204161025-6bdbb16cdbef/go.mod h1:i1kb3HGY8FqqLHTmbVcHnZalHqkIaTL7bxbaEa/teNA=
