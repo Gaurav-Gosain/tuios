@@ -700,6 +700,28 @@ A file transfer uses one transfer stream.
 3. The sender sends TransferChunk frames from that offset.
 4. The sender sends TransferEnd with the SHA-256 of the file. The receiver
    MUST compare it with the hash of the bytes that it wrote.
+5. The receiver answers with TransferEnd. `ok` is true when it wrote the
+   file. Then each side closes its side of the stream. The receiver waits
+   for the sender to close its side before it closes the connection, so the
+   last TransferEnd arrives.
+
+A sender SHOULD put the SHA-256 of the file in `TransferOffer.hash`. With
+the hash, a receiver can continue a transfer after a lost link:
+
+- The receiver keeps the bytes of a transfer that stopped at a lost link,
+  named by the hash. The Go module keeps them in
+  `.NAME.tuios-trp-HASH.part` beside the target, where HASH is the first 8
+  bytes of the hash in hex.
+- When a later offer has the same hash, the receiver accepts at `offset`, the
+  count of bytes that it kept. The sender sends from that offset.
+- When the target already holds a file with the size and the hash of the
+  offer, the receiver accepts at `offset` equal to `size`. The sender then
+  sends no TransferChunk, only TransferEnd.
+- The receiver compares the hash of the whole file at the end, the kept
+  bytes too. When it does not match, the receiver removes the kept bytes and
+  ends with `ok` false. A sender that started above 0 then starts again at
+  0.
+- `offset` MUST NOT be more than `size`.
 
 ## 10. Flow control and heartbeat
 

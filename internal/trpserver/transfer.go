@@ -29,14 +29,21 @@ func homeDir() string {
 }
 
 func (cs *clientSession) receiveFile(lc *linkConn, _ uint64, st transport.Stream) {
-	target, err := trplink.ReceiveFile(lc.ctx, st, func(o *msg.TransferOffer) (string, error) {
+	res, err := trplink.ReceiveFile(lc.ctx, st, func(o *msg.TransferOffer) (string, error) {
 		return trplink.TargetPath(o.Path, o.Name, homeDir())
 	}, nil)
-	if err != nil {
+	switch {
+	case err != nil && trplink.Retry(err):
+		cs.s.cfg.Logf("trp: a file from the client stopped at a lost link, kept for a resume: %v", err)
+	case err != nil:
 		cs.s.cfg.Logf("trp: a file from the client was not written: %v", err)
-		return
+	case res.Held():
+		cs.s.cfg.Logf("trp: %s holds the same bytes, nothing to write", res.Path)
+	case res.Offset > 0:
+		cs.s.cfg.Logf("trp: wrote %s from the client, resumed at byte %d", res.Path, res.Offset)
+	default:
+		cs.s.cfg.Logf("trp: wrote %s from the client", res.Path)
 	}
-	cs.s.cfg.Logf("trp: wrote %s from the client", target)
 }
 
 func (cs *clientSession) sendFile(lc *linkConn, v *msg.Verb) *msg.VerbResult {
@@ -63,8 +70,16 @@ func (cs *clientSession) sendFile(lc *linkConn, v *msg.Verb) *msg.VerbResult {
 		if err != nil {
 			return
 		}
-		if err := trplink.SendFile(lc.ctx, st, p.Transfer, src, "", nil); err != nil {
+		res, err := trplink.SendFile(lc.ctx, st, p.Transfer, src, "", nil)
+		switch {
+		case err != nil:
 			cs.s.cfg.Logf("trp: %s was not sent: %v", src, err)
+		case res.Held():
+			cs.s.cfg.Logf("trp: the client holds the same bytes of %s, nothing to send", src)
+		case res.Offset > 0:
+			cs.s.cfg.Logf("trp: sent %s to the client, resumed at byte %d", src, res.Offset)
+		default:
+			cs.s.cfg.Logf("trp: sent %s to the client", src)
 		}
 	}()
 	res, _ := jsonx.Marshal(map[string]any{"type": "trp_get", "size": info.Size(), "name": info.Name()})

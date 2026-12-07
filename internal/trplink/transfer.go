@@ -1,15 +1,19 @@
 package trplink
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"hash"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
@@ -24,178 +28,438 @@ const ChunkSize = 256 << 10
 // Progress gets the bytes done so far and the size of the file.
 type Progress func(done, size int64)
 
+// Result says what one transfer did.
+type Result struct {
+	// Path is the file the receiver wrote. SendFile leaves it empty.
+	Path string
+	// Offset is the byte the bytes on the link started at. It is above 0 when
+	// the receiver held the start of the file from a cut transfer, and it is
+	// Size when the receiver held the whole file.
+	Offset int64
+	// Size is the size of the file.
+	Size int64
+}
+
+// Held reports that the receiver had the same bytes, so none were sent.
+func (r Result) Held() bool { return r.Size > 0 && r.Offset == r.Size }
+
+// LinkError is a read or write on the stream that failed: the link went
+// down or the peer reset the stream. A transfer that fails with it can start
+// again on a new stream, and goes on from the bytes the receiver kept.
+type LinkError struct{ Err error }
+
+func (e *LinkError) Error() string { return "the link failed during the transfer: " + e.Err.Error() }
+func (e *LinkError) Unwrap() error { return e.Err }
+
+// TransferError is a transfer that the peer refused or failed. Restarted means
+// the receiver removed the bytes that it resumed from, because the whole file
+// did not match the hash: a new transfer then starts at byte 0.
+type TransferError struct {
+	Msg       string
+	Restarted bool
+}
+
+func (e *TransferError) Error() string { return e.Msg }
+
+// Retry reports whether a transfer that failed with err can start again on
+// a new stream.
+func Retry(err error) bool {
+	if _, ok := errors.AsType[*LinkError](err); ok {
+		return true
+	}
+	pe, ok := errors.AsType[*TransferError](err)
+	return ok && pe.Restarted
+}
+
+const restartedMark = " The bytes kept from the cut transfer were removed, so a new transfer starts at byte 0."
+
 // SendFile sends the file at path on st, a transfer stream, as transfer id.
 // target is the path the receiver writes, or empty for the receiver to pick.
-// It returns when the receiver says it wrote the whole file and the hash
+// The offer carries the SHA-256 of the file, so the receiver can go on from
+// the bytes it kept from a cut transfer, or say that it holds the file. It
+// returns when the receiver says it wrote the whole file and the hash
 // matches.
-func SendFile(ctx context.Context, st transport.Stream, id uint64, path, target string, progress Progress) error {
+func SendFile(ctx context.Context, st transport.Stream, id uint64, path, target string, progress Progress) (Result, error) {
+	stop := context.AfterFunc(ctx, func() { st.Abort(0) })
+	defer stop()
 	f, err := os.Open(path)
 	if err != nil {
-		return err
+		return Result{}, err
 	}
 	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil {
-		return err
+		return Result{}, err
 	}
 	if !info.Mode().IsRegular() {
-		return errfmt.Errorf("%s is not a regular file. TRP version 1 copies one file at a time", path)
+		return Result{}, errfmt.Errorf("%s is not a regular file. TRP version 1 copies one file at a time", path)
 	}
-	stop := context.AfterFunc(ctx, func() { st.Abort(0) })
-	defer stop()
+	res := Result{Size: info.Size()}
+	h := sha256.New()
+	if _, err := io.Copy(h, io.NewSectionReader(f, 0, res.Size)); err != nil {
+		return res, err
+	}
+	sum := h.Sum(nil)
 	w := frame.NewWriter(st)
 	r := frame.NewReader(st)
-	offer := msg.TransferOffer{Transfer: id, Name: filepath.Base(path), Size: uint64(info.Size()), Mode: uint32(info.Mode().Perm()), MtimeUnixMS: info.ModTime().UnixMilli(), Path: target}
+	offer := msg.TransferOffer{Transfer: id, Name: filepath.Base(path), Size: uint64(res.Size), Mode: uint32(info.Mode().Perm()), MtimeUnixMS: info.ModTime().UnixMilli(), Hash: sum, Path: target}
 	if err := w.WriteFrame(frame.TypeTransferOffer, offer.AppendProto(nil)); err != nil {
-		return err
+		return res, &LinkError{err}
 	}
 	var accept msg.TransferAccept
 	if err := next(r, frame.TypeTransferAccept, &accept); err != nil {
-		return err
+		return res, err
 	}
 	if accept.Refuse {
-		return errors.New(accept.Reason)
+		return res, &TransferError{Msg: accept.Reason}
 	}
-	h := sha256.New()
+	if accept.Offset > uint64(res.Size) {
+		return res, &TransferError{Msg: errfmt.Errorf("the receiver asked for byte %d of a file of %d bytes", accept.Offset, res.Size).Error()}
+	}
+	res.Offset = int64(accept.Offset)
+	if progress != nil {
+		progress(res.Offset, res.Size)
+	}
 	buf := make([]byte, ChunkSize)
-	var at int64
-	for {
-		n, err := io.ReadFull(f, buf)
+	at := res.Offset
+	for at < res.Size {
+		n, err := f.ReadAt(buf[:min(int64(len(buf)), res.Size-at)], at)
 		if n > 0 {
-			h.Write(buf[:n])
 			c := msg.TransferChunk{Transfer: id, Offset: uint64(at), Data: buf[:n]}
 			if werr := w.WriteFrame(frame.TypeTransferChunk, c.AppendProto(nil)); werr != nil {
-				return werr
+				return res, &LinkError{werr}
 			}
 			at += int64(n)
 			if progress != nil {
-				progress(at, info.Size())
+				progress(at, res.Size)
 			}
 		}
-		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-			break
-		}
 		if err != nil {
-			return err
+			if errors.Is(err, io.EOF) {
+				return res, errfmt.Errorf("%s got shorter while it was sent", path)
+			}
+			return res, err
 		}
 	}
-	end := msg.TransferEnd{Transfer: id, Hash: h.Sum(nil), Ok: true}
+	end := msg.TransferEnd{Transfer: id, Hash: sum, Ok: true}
 	if err := w.WriteFrame(frame.TypeTransferEnd, end.AppendProto(nil)); err != nil {
-		return err
+		return res, &LinkError{err}
 	}
 	var done msg.TransferEnd
 	if err := next(r, frame.TypeTransferEnd, &done); err != nil {
-		return err
+		return res, err
 	}
 	if !done.Ok {
-		return errors.New(done.Error)
+		e := &TransferError{Msg: done.Error}
+		if res.Offset > 0 && strings.HasSuffix(done.Error, restartedMark) {
+			e.Restarted = true
+		}
+		return res, e
 	}
 	_ = st.CloseWrite()
-	return nil
+	return res, nil
 }
 
 // Resolve picks the path a receiver writes for an offer, or refuses it.
 type Resolve func(offer *msg.TransferOffer) (string, error)
 
 // ReceiveFile takes one file from st, a transfer stream, and writes it where
-// resolve says. It writes a temporary file beside the target and renames it
-// only when the hash of the bytes matches the hash of the sender.
-func ReceiveFile(ctx context.Context, st transport.Stream, resolve Resolve, progress Progress) (string, error) {
+// resolve says. It writes a file beside the target and renames it only when
+// the hash of the bytes matches the hash of the sender.
+//
+// When the offer carries the hash of the file, the file beside the target is
+// named by that hash and stays when the link fails. A later offer of the
+// same file goes on from the bytes in it. A target that holds the same bytes
+// is not written again.
+//
+// A transfer that starts again after a lost link can come on a new stream
+// while the receive on the old stream has not seen the loss yet. The new
+// receive ends the old one, and waits up to 10 seconds for it to let go of
+// the file. After its last TransferEnd, a receiver waits for the sender to
+// close its side, so a process that ends right after it does not cut that
+// frame off.
+func ReceiveFile(ctx context.Context, st transport.Stream, resolve Resolve, progress Progress) (Result, error) {
 	stop := context.AfterFunc(ctx, func() { st.Abort(0) })
 	defer stop()
 	w := frame.NewWriter(st)
 	r := frame.NewReader(st)
 	var offer msg.TransferOffer
 	if err := next(r, frame.TypeTransferOffer, &offer); err != nil {
-		return "", err
+		return Result{}, err
+	}
+	res := Result{Size: int64(offer.Size)}
+	refuse := func(err error) (Result, error) {
+		a := msg.TransferAccept{Transfer: offer.Transfer, Refuse: true, Reason: err.Error()}
+		_ = w.WriteFrame(frame.TypeTransferAccept, a.AppendProto(nil))
+		_ = st.Close()
+		return res, err
 	}
 	target, err := resolve(&offer)
 	if err != nil {
-		a := msg.TransferAccept{Transfer: offer.Transfer, Refuse: true, Reason: err.Error()}
-		_ = w.WriteFrame(frame.TypeTransferAccept, a.AppendProto(nil))
-		_ = st.Close()
-		return "", err
+		return refuse(err)
 	}
-	tmp, err := tempBeside(target)
+	res.Path = target
+	if len(offer.Hash) != 0 && len(offer.Hash) != sha256.Size {
+		return refuse(errors.New("the hash of the offer is not a SHA-256"))
+	}
+	if len(offer.Hash) == sha256.Size && sameFile(target, &offer) {
+		return receiveHeld(w, r, st, &offer, res)
+	}
+	part, release, err := openPart(ctx, target, &offer, func() { st.Abort(0) })
 	if err != nil {
-		a := msg.TransferAccept{Transfer: offer.Transfer, Refuse: true, Reason: err.Error()}
-		_ = w.WriteFrame(frame.TypeTransferAccept, a.AppendProto(nil))
-		_ = st.Close()
-		return "", err
+		return refuse(err)
 	}
-	ok := false
+	defer release()
+	keep := false
+	finished := false
 	defer func() {
-		if !ok {
-			_ = tmp.Close()
-			_ = os.Remove(tmp.Name())
+		_ = part.f.Close()
+		if !finished && !keep {
+			_ = os.Remove(part.f.Name())
 		}
 	}()
-	a := msg.TransferAccept{Transfer: offer.Transfer}
+	res.Offset = part.size
+	a := msg.TransferAccept{Transfer: offer.Transfer, Offset: uint64(part.size)}
 	if err := w.WriteFrame(frame.TypeTransferAccept, a.AppendProto(nil)); err != nil {
-		return "", err
+		keep = part.kept
+		return res, &LinkError{err}
 	}
-	h := sha256.New()
-	var at uint64
+	h := part.hash
+	at := uint64(part.size)
+	if progress != nil {
+		progress(int64(at), res.Size)
+	}
 	var end msg.TransferEnd
 	for {
 		f, err := r.Next()
 		if err != nil {
-			return "", err
+			keep = part.kept
+			return res, &LinkError{err}
 		}
 		if f.Type == frame.TypeTransferEnd {
 			if err := end.Unmarshal(f.Body); err != nil {
-				return "", err
+				return res, err
 			}
 			break
+		}
+		if f.Type == frame.TypeError {
+			keep = part.kept
+			var e msg.Error
+			if e.Unmarshal(f.Body) == nil {
+				return res, &TransferError{Msg: e.Message}
+			}
+			return res, &LinkError{errors.New("the peer ended the stream")}
 		}
 		if f.Type != frame.TypeTransferChunk {
 			continue
 		}
 		var c msg.TransferChunk
 		if err := c.UnmarshalAlias(f.Body); err != nil {
-			return "", err
+			return res, err
 		}
 		if c.Offset != at {
-			return "", errfmt.Errorf("a chunk starts at byte %d, but %d bytes came before it", c.Offset, at)
+			return res, fail(w, offer.Transfer, errfmt.Errorf("a chunk starts at byte %d, but %d bytes came before it", c.Offset, at))
 		}
-		if _, err := tmp.Write(c.Data); err != nil {
-			return "", fail(w, offer.Transfer, err)
+		if at+uint64(len(c.Data)) > offer.Size {
+			return res, fail(w, offer.Transfer, errfmt.Errorf("the sender sent more than the %d bytes of its offer", offer.Size))
+		}
+		if _, err := part.f.Write(c.Data); err != nil {
+			return res, fail(w, offer.Transfer, err)
 		}
 		h.Write(c.Data)
 		at += uint64(len(c.Data))
 		if progress != nil {
-			progress(int64(at), int64(offer.Size))
+			progress(int64(at), res.Size)
 		}
 	}
 	sum := h.Sum(nil)
 	switch {
 	case !end.Ok:
-		return "", errors.New("the sender stopped the transfer: " + end.Error)
+		return res, &TransferError{Msg: "the sender stopped the transfer: " + end.Error}
 	case at != offer.Size:
-		return "", fail(w, offer.Transfer, errfmt.Errorf("got %d bytes of %d", at, offer.Size))
-	case hex.EncodeToString(sum) != hex.EncodeToString(end.Hash):
-		return "", fail(w, offer.Transfer, errors.New("the SHA-256 of the bytes does not match the hash of the sender"))
+		return res, fail(w, offer.Transfer, errfmt.Errorf("got %d bytes of %d", at, offer.Size))
+	case !bytes.Equal(sum, end.Hash) || (len(offer.Hash) != 0 && !bytes.Equal(sum, offer.Hash)):
+		why := "the SHA-256 of the bytes does not match the hash of the sender."
+		if part.size > 0 {
+			why += restartedMark
+		}
+		return res, fail(w, offer.Transfer, errors.New(why))
 	}
-	if err := tmp.Close(); err != nil {
-		return "", fail(w, offer.Transfer, err)
+	if err := part.f.Close(); err != nil {
+		return res, fail(w, offer.Transfer, err)
 	}
 	if offer.Mode != 0 {
-		_ = os.Chmod(tmp.Name(), fs.FileMode(offer.Mode).Perm())
+		_ = os.Chmod(part.f.Name(), fs.FileMode(offer.Mode).Perm())
 	}
 	if offer.MtimeUnixMS != 0 {
 		mt := time.UnixMilli(offer.MtimeUnixMS)
-		_ = os.Chtimes(tmp.Name(), mt, mt)
+		_ = os.Chtimes(part.f.Name(), mt, mt)
 	}
-	if err := os.Rename(tmp.Name(), target); err != nil {
-		return "", fail(w, offer.Transfer, err)
+	if err := os.Rename(part.f.Name(), target); err != nil {
+		return res, fail(w, offer.Transfer, err)
 	}
-	ok = true
+	finished = true
 	done := msg.TransferEnd{Transfer: offer.Transfer, Hash: sum, Ok: true}
 	if err := w.WriteFrame(frame.TypeTransferEnd, done.AppendProto(nil)); err != nil {
-		return target, err
+		return res, &LinkError{err}
 	}
 	_ = st.CloseWrite()
-	return target, nil
+	waitPeerClose(r, st)
+	return res, nil
+}
+
+const endWait = 5 * time.Second
+
+func waitPeerClose(r *frame.Reader, st transport.Stream) {
+	t := time.AfterFunc(endWait, func() { st.Abort(0) })
+	defer t.Stop()
+	for {
+		if _, err := r.Next(); err != nil {
+			return
+		}
+	}
+}
+
+func receiveHeld(w *frame.Writer, r *frame.Reader, st transport.Stream, offer *msg.TransferOffer, res Result) (Result, error) {
+	res.Offset = res.Size
+	a := msg.TransferAccept{Transfer: offer.Transfer, Offset: offer.Size}
+	if err := w.WriteFrame(frame.TypeTransferAccept, a.AppendProto(nil)); err != nil {
+		return res, &LinkError{err}
+	}
+	var end msg.TransferEnd
+	if err := next(r, frame.TypeTransferEnd, &end); err != nil {
+		return res, err
+	}
+	if !end.Ok {
+		return res, &TransferError{Msg: "the sender stopped the transfer: " + end.Error}
+	}
+	if !bytes.Equal(end.Hash, offer.Hash) {
+		return res, fail(w, offer.Transfer, errors.New("the hash at the end of the transfer differs from the hash of the offer"))
+	}
+	done := msg.TransferEnd{Transfer: offer.Transfer, Hash: offer.Hash, Ok: true}
+	if err := w.WriteFrame(frame.TypeTransferEnd, done.AppendProto(nil)); err != nil {
+		return res, &LinkError{err}
+	}
+	_ = st.CloseWrite()
+	waitPeerClose(r, st)
+	return res, nil
+}
+
+func sameFile(target string, offer *msg.TransferOffer) bool {
+	f, err := os.Open(target)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() != int64(offer.Size) {
+		return false
+	}
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return false
+	}
+	return bytes.Equal(h.Sum(nil), offer.Hash)
+}
+
+type part struct {
+	f    *os.File
+	size int64
+	hash hash.Hash
+	kept bool
+}
+
+// PartName is the name of the file that keeps the bytes of a cut transfer of
+// the file with SHA-256 hash, beside target.
+func PartName(target string, hash []byte) string {
+	return filepath.Join(filepath.Dir(target), "."+filepath.Base(target)+".tuios-trp-"+hex.EncodeToString(hash[:8])+".part")
+}
+
+func openPart(ctx context.Context, target string, offer *msg.TransferOffer, abort func()) (*part, func(), error) {
+	if len(offer.Hash) != sha256.Size {
+		f, err := tempBeside(target)
+		if err != nil {
+			return nil, nil, err
+		}
+		return &part{f: f, hash: sha256.New()}, func() {}, nil
+	}
+	name := PartName(target, offer.Hash)
+	release, err := claim(ctx, name, abort)
+	if err != nil {
+		return nil, nil, err
+	}
+	p := &part{hash: sha256.New(), kept: true}
+	f, err := os.OpenFile(name, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		release()
+		return nil, nil, err
+	}
+	p.f = f
+	info, err := f.Stat()
+	if err == nil && info.Mode().IsRegular() && info.Size() <= int64(offer.Size) {
+		n, cerr := io.Copy(p.hash, f)
+		if cerr == nil {
+			p.size = n
+		}
+	}
+	if p.size == 0 {
+		p.hash = sha256.New()
+		if err := f.Truncate(0); err != nil {
+			_ = f.Close()
+			release()
+			return nil, nil, err
+		}
+	}
+	if _, err := f.Seek(p.size, io.SeekStart); err != nil {
+		_ = f.Close()
+		release()
+		return nil, nil, err
+	}
+	return p, release, nil
+}
+
+var claims struct {
+	sync.Mutex
+	held map[string]*claimed
+}
+
+type claimed struct {
+	abort func()
+	done  chan struct{}
+}
+
+const abortGrace = 10 * time.Second
+
+func claim(ctx context.Context, name string, abort func()) (func(), error) {
+	for {
+		claims.Lock()
+		if claims.held == nil {
+			claims.held = map[string]*claimed{}
+		}
+		old := claims.held[name]
+		if old == nil {
+			c := &claimed{abort: abort, done: make(chan struct{})}
+			claims.held[name] = c
+			claims.Unlock()
+			return func() {
+				claims.Lock()
+				if claims.held[name] == c {
+					delete(claims.held, name)
+				}
+				claims.Unlock()
+				close(c.done)
+			}, nil
+		}
+		claims.Unlock()
+		old.abort()
+		select {
+		case <-old.done:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(abortGrace):
+			return nil, errors.New("another transfer of the same file did not stop")
+		}
+	}
 }
 
 func fail(w *frame.Writer, id uint64, err error) error {
@@ -219,7 +483,7 @@ func next(r *frame.Reader, t frame.Type, m unmarshaler) error {
 	for {
 		f, err := r.Next()
 		if err != nil {
-			return err
+			return &LinkError{err}
 		}
 		switch f.Type {
 		case t:
@@ -227,9 +491,9 @@ func next(r *frame.Reader, t frame.Type, m unmarshaler) error {
 		case frame.TypeError:
 			var e msg.Error
 			if e.Unmarshal(f.Body) == nil {
-				return errors.New(e.Message)
+				return &TransferError{Msg: e.Message}
 			}
-			return errors.New("the peer ended the stream")
+			return &LinkError{errors.New("the peer ended the stream")}
 		}
 	}
 }

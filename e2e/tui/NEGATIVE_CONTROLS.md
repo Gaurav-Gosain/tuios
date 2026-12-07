@@ -22025,6 +22025,25 @@ Run on 2026-12-08 on Linux (go1.27.4), real backend, on the node id branch with 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRP' .
 ```
+## TRP transfers
+
+`TestTRPResumesACutCopy` (`trp_transfer_test.go`) cuts `tuios cp` over TRP at 16 MiB of a 64 MiB file with the `trp_cut_at` knob, once up and once down. Each copy must print the byte it resumed at, inside the file, count one lost link, and end with the SHA-256 of the source. No kept-bytes file may stay beside the target. A second copy of the same file must send nothing. A kept-bytes file with wrong bytes for the hash must be removed, and the copy must start again at byte 0 and end with the right hash. The artifact is `trp-transfer.txt` under `TUIOS_E2E_FRAMES`: the output of each copy and the server log.
+
+Run on 2026-12-08 on macOS (go1.27.4), real backend, over main at 00898b0b0 with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The receiver ignores the kept bytes | `openPart` in `internal/trplink/transfer.go` sets the kept size to 0 | "the upload did not resume after the cut" | **caught** |
+| No new start after the kept bytes were wrong | `Retry` returns false for a `TransferError` with `Restarted` | "a copy over wrong kept bytes failed" | **caught** |
+| No check for a target with the same bytes | `ReceiveFile` skips `sameFile` | "a second copy of the same file sent the bytes again" | **caught** |
+| The receiver does not wait for the sender to close | `ReceiveFile` drops `waitPeerClose` | "the server never logged the end of the resumed download" | **caught in 1 of 4 runs** |
+
+The fourth control depends on timing: the client process ends before QUIC sends its last TransferEnd only in some runs. The server then logs a lost link after a copy that the client reports as done.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPResumesACutCopy$' .
+```
+
 ## The apps' model answers an approval (internal/appui)
 
 `TestAppModelAnswersAnApprovalOverSSH` (`app_model_test.go`) drives

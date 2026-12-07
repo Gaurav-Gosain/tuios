@@ -1,0 +1,172 @@
+package tuie2e
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
+)
+
+var trpResumedAt = regexp.MustCompile(`Resumed at byte (\d+) of (\d+)\.`)
+
+func trpPartFiles(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("read %s: %v", dir, err)
+	}
+	var out []string
+	for _, e := range entries {
+		if strings.Contains(e.Name(), ".tuios-trp-") {
+			out = append(out, e.Name())
+		}
+	}
+	return out
+}
+
+func resumedAt(t *testing.T, what, out string, size int64) int64 {
+	t.Helper()
+	m := trpResumedAt.FindStringSubmatch(out)
+	if m == nil {
+		t.Fatalf("ASSERTION: %s did not resume after the cut, it sent the file again from byte 0:\n%s", what, out)
+	}
+	at, _ := strconv.ParseInt(m[1], 10, 64)
+	if total, _ := strconv.ParseInt(m[2], 10, 64); total != size || at <= 0 || at >= size {
+		t.Fatalf("ASSERTION: %s resumed at byte %s of %s, want a byte inside the %d bytes:\n%s", what, m[1], m[2], size, out)
+	}
+	if !strings.Contains(out, "went down 1 time.") {
+		t.Fatalf("ASSERTION: %s did not count the cut as one lost link:\n%s", what, out)
+	}
+	return at
+}
+
+// TestTRPResumesACutCopy cuts tuios cp over TRP part way, in both directions,
+// and checks that the copy goes on from the bytes the receiver kept.
+//
+// What it must do, and how each check could pass wrongly:
+//   - A cut upload and a cut download each end with the same SHA-256 as the
+//     source, after a second start that resumed inside the file. A copy that
+//     sent the whole file again prints no "Resumed at byte", and the check
+//     reads that byte, so the line cannot come from the first start.
+//   - The cut is real: the trp_cut_at knob closes the connection of the
+//     client at 16 MiB, so the copy needs a second start. It counts one lost
+//     link, and the planted case below counts none.
+//   - The receiver leaves no file of a cut transfer beside the target after
+//     the copy ends.
+//   - A second copy of the same file sends nothing: the server logs that the
+//     target holds the same bytes.
+//   - A kept file with wrong bytes for the hash cannot make a wrong copy: the
+//     receiver finds the mismatch at the end, removes the kept bytes, and the
+//     copy starts again at byte 0 and ends with the right hash.
+//
+// NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "TRP transfers").
+func TestTRPResumesACutCopy(t *testing.T) {
+	t.Setenv("SSH_AUTH_SOCK", "")
+	base := t.TempDir()
+	remote := remoteMachine(t)
+	killDaemon(t, base)
+	trpAuthorize(t, remote, trpKey(t, base))
+	srv := startTRPServer(t, remote)
+	if out, err := trpCLI(t, base, nil, "connect", "--pin", srv.pin, srv.uri(""), "--call", "list-sessions"); err != nil {
+		t.Fatalf("keep the pin of the server: %v: %s", err, out)
+	}
+	art := artifactDir(t)
+	var report strings.Builder
+	record := func(step, out string) {
+		fmt.Fprintf(&report, "$ %s\n%s\n", step, out)
+	}
+	defer func() {
+		fmt.Fprintf(&report, "--- the TRP server log\n%s", trpReadLog(srv.log))
+		_ = os.WriteFile(filepath.Join(art, "trp-transfer.txt"), []byte(report.String()), 0o644)
+	}()
+
+	const size = 64 << 20
+	cut := []string{testknob.Env + "=trp_cut_at=" + strconv.Itoa(16<<20)}
+	src := filepath.Join(t.TempDir(), "big.bin")
+	writeRandomFile(t, src, size)
+	want := fileHash(t, src)
+	farHome := xdgDir(remote, "HOME")
+
+	out, err := trpCLI(t, base, cut, "cp", src, srv.uri("/up.bin"))
+	record("cp big.bin far:/up.bin, cut at 16 MiB", out)
+	if err != nil {
+		t.Fatalf("ASSERTION: a cut cp to the far machine failed: %v: %s", err, out)
+	}
+	resumedAt(t, "the upload", out, size)
+	if got := fileHash(t, filepath.Join(farHome, "up.bin")); got != want {
+		t.Fatalf("ASSERTION: the resumed upload differs: %s, want %s", got, want)
+	}
+	if parts := trpPartFiles(t, farHome); len(parts) != 0 {
+		t.Fatalf("ASSERTION: the far machine kept the bytes of a finished transfer: %v", parts)
+	}
+	if log := trpReadLog(srv.log); !strings.Contains(log, "kept for a resume") || !strings.Contains(log, "resumed at byte") {
+		t.Fatalf("ASSERTION: the server did not keep the cut bytes and resume from them:\n%s", log)
+	}
+
+	out, err = trpCLI(t, base, nil, "cp", src, srv.uri("/up.bin"))
+	record("cp big.bin far:/up.bin again", out)
+	if err != nil || !strings.Contains(out, "Nothing to copy") {
+		t.Fatalf("ASSERTION: a second copy of the same file sent the bytes again: %v: %s", err, out)
+	}
+	if log := trpReadLog(srv.log); !strings.Contains(log, "holds the same bytes") {
+		t.Fatalf("ASSERTION: the server did not see that it holds the file:\n%s", log)
+	}
+
+	downDir := t.TempDir()
+	down := filepath.Join(downDir, "down.bin")
+	out, err = trpCLI(t, base, cut, "cp", srv.uri("/up.bin"), down)
+	record("cp far:/up.bin down.bin, cut at 16 MiB", out)
+	if err != nil {
+		t.Fatalf("ASSERTION: a cut cp from the far machine failed: %v: %s", err, out)
+	}
+	resumedAt(t, "the download", out, size)
+	if got := fileHash(t, down); got != want {
+		t.Fatalf("ASSERTION: the resumed download differs: %s, want %s", got, want)
+	}
+	if parts := trpPartFiles(t, downDir); len(parts) != 0 {
+		t.Fatalf("ASSERTION: this machine kept the bytes of a finished transfer: %v", parts)
+	}
+	waitUntil(t, "the server never logged the end of the resumed download", uiTimeout, func() (bool, string) {
+		log := trpReadLog(srv.log)
+		return strings.Contains(log, "up.bin to the client, resumed at byte"), log
+	})
+	if log := trpReadLog(srv.log); strings.Count(log, "was not sent") != 1 {
+		t.Fatalf("ASSERTION: the server saw a lost link after the download ended, so the last TransferEnd did not reach it:\n%s", log)
+	}
+
+	sum := sha256.Sum256(mustRead(t, src))
+	planted := filepath.Join(farHome, ".planted.bin.tuios-trp-"+hex.EncodeToString(sum[:8])+".part")
+	if err := os.WriteFile(planted, make([]byte, 8<<20), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err = trpCLI(t, base, nil, "cp", src, srv.uri("/planted.bin"))
+	record("cp big.bin far:/planted.bin over 8 MiB of wrong kept bytes", out)
+	if err != nil {
+		t.Fatalf("ASSERTION: a copy over wrong kept bytes failed: %v: %s", err, out)
+	}
+	if !strings.Contains(out, "started again at byte 0") || strings.Contains(out, "went down") {
+		t.Fatalf("ASSERTION: the copy did not report that it threw the wrong kept bytes away, with no lost link:\n%s", out)
+	}
+	if got := fileHash(t, filepath.Join(farHome, "planted.bin")); got != want {
+		t.Fatalf("ASSERTION: wrong kept bytes made a wrong copy: %s, want %s", got, want)
+	}
+	if parts := trpPartFiles(t, farHome); len(parts) != 0 {
+		t.Fatalf("ASSERTION: the wrong kept bytes stayed on the far machine: %v", parts)
+	}
+}
+
+func mustRead(t *testing.T, path string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	return b
+}

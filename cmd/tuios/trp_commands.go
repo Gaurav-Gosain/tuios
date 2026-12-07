@@ -514,17 +514,39 @@ func runTRPCopy(args []string) error {
 	}
 	defer func() { _ = client.Close() }()
 	start := time.Now()
-	var size int64
-	progress := func(done, total int64) { size = total }
+	var tr trpclient.Transfer
 	if up {
-		err = client.Put(ctx, src, t.Path, progress)
+		tr, err = client.Put(ctx, src, t.Path, nil)
 	} else {
-		_, err = client.Get(ctx, t.Path, dst, progress)
+		tr, err = client.Get(ctx, t.Path, dst, nil)
 	}
 	if err != nil {
 		return err
 	}
-	took := time.Since(start)
-	fmt.Printf("Copied %d bytes in %s (%.1f MB/s) over %s.\n", size, took.Round(time.Millisecond), float64(size)/took.Seconds()/1e6, client.Kind())
+	fmt.Print(copyReport(tr, time.Since(start), client.Kind()))
 	return nil
+}
+
+func copyReport(tr trpclient.Transfer, took time.Duration, kind string) string {
+	var b strings.Builder
+	if tr.Restarted {
+		b.WriteString("The kept bytes of a cut copy did not match the file, so the copy started again at byte 0.\n")
+	}
+	if tr.Held() {
+		fmt.Fprintf(&b, "The target has the same %d bytes (sha256). Nothing to copy.\n", tr.Size)
+		return b.String()
+	}
+	sent := tr.Size - tr.Offset
+	switch tr.Lost {
+	case 0:
+	case 1:
+		b.WriteString("The link went down 1 time. The copy continued on a new connection.\n")
+	default:
+		fmt.Fprintf(&b, "The link went down %d times. The copy continued on a new connection.\n", tr.Lost)
+	}
+	if tr.Offset > 0 {
+		fmt.Fprintf(&b, "Resumed at byte %d of %d.\n", tr.Offset, tr.Size)
+	}
+	fmt.Fprintf(&b, "Copied %d bytes in %s (%.1f MB/s) over %s.\n", sent, took.Round(time.Millisecond), float64(sent)/took.Seconds()/1e6, kind)
+	return b.String()
 }
