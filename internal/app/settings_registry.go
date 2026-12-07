@@ -214,6 +214,7 @@ var settingLabels = map[string]string{
 	"appearance.focus_follows_mouse_pause":      "Key that pauses focus follows mouse",
 	"startup.tiled":                             "Start tiled",
 	"startup.daemon":                            "Daemon by default",
+	"startup.release_notes":                     "Release notes after an update",
 	"startup.session":                           "Start session",
 	"startup.window":                            "Start pane",
 

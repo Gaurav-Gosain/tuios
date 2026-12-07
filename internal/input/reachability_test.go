@@ -526,6 +526,7 @@ var actionsWithNoDefaultBinding = map[string]string{
 	"open_mailbox":               "palette row, user binding",
 	"new_agent":                  "palette row, Rex's Start an Agent, user binding",
 	"dispatch_pause":             "palette row, user binding",
+	"release_notes":              "palette row, user binding",
 	"dispatch_resume":            "palette row, user binding",
 	"multi_copy_mode":            "palette row, user binding",
 

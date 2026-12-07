@@ -703,6 +703,11 @@ func GetCommandPaletteItems() []CommandPaletteItem {
 			Category: "Session",
 		},
 		{
+			Name:     "Show the release notes",
+			Bind:     "release_notes",
+			Category: "Session",
+		},
+		{
 			Name:     "Show logs",
 			Bind:     "debug_prefix_logs",
 			Category: "Session",

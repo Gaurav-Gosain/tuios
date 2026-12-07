@@ -306,6 +306,8 @@ func (m *OS) OverlayMouseWheel(x, y int, up bool) bool {
 		m.LogViewerMove(wheelDelta(up))
 	case overlayKindMessage:
 		m.MessageViewScroll(wheelDelta(up))
+	case overlayKindReleaseNotes:
+		m.ReleaseNotesScroll(wheelDelta(up))
 	default:
 		return false
 	}
@@ -521,6 +523,8 @@ func (m *OS) closeOverlay(kind string) {
 		m.CloseLogViewer()
 	case overlayKindMessage:
 		m.CloseMessageView()
+	case overlayKindReleaseNotes:
+		m.CloseReleaseNotes()
 	}
 	if m.OverlayDrag.Kind == kind {
 		m.OverlayDrag.Active = false

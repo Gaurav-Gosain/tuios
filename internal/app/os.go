@@ -354,6 +354,9 @@ type OS struct {
 	LogMessages            []LogMessage // Store log messages
 	logList                listnav.State
 	msgView                messageViewState
+	relNotes               releaseNotesState
+	releaseNotesSeen       string
+	sidebarStateFound      bool
 	recentMessages         []messageEntry
 	notifHoverAt           time.Time
 	notifHoldSpent         bool

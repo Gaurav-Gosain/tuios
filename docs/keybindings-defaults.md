@@ -922,6 +922,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 |  | `prefix_tuios` | Open the tuios menu: the tuios keys a preset moved |
 |  | `prev_host` | Go to the previous machine |
 |  | `prev_saved_layout` | Load the previous saved layout |
+|  | `release_notes` | Show the release notes |
 |  | `reload_config` | Reload the config file |
 |  | `rename_session` | Rename the session the menu was opened on |
 |  | `rename_workspace` | Rename the workspace the session is showing |

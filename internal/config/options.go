@@ -1228,6 +1228,11 @@ var optionSpecs = []Option{
 		Accepted:    LayoutModes,
 	},
 	{
+		Path: "startup.release_notes", Type: OptionBool, Section: "startup",
+		Description: "Show the release notes once after tuios updates to a new version",
+		Default:     "true",
+	},
+	{
 		Path: "startup.daemon", Type: OptionBool, Section: "startup",
 		Description: "Make a bare \"tuios\" attach to a daemon-backed session instead of running standalone. TUIOS_NO_DAEMON=1 or --standalone overrides it. False when the config file has no [startup] table.",
 	},

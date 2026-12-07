@@ -5237,9 +5237,11 @@ To change `window_size` for one session while it runs, use `tuios set-config dae
 
 `[startup]` decides how a new session starts. It never changes a running session.
 
-These options are in the [option reference](config-options.md): [`startup.daemon`](config-options.md#startup.daemon), [`startup.tiled`](config-options.md#startup.tiled), [`startup.layout`](config-options.md#startup.layout), [`startup.open_default_window`](config-options.md#startup.open_default_window), [`startup.start_in_terminal_mode`](config-options.md#startup.start_in_terminal_mode), [`startup.session`](config-options.md#startup.session), [`startup.window`](config-options.md#startup.window).
+These options are in the [option reference](config-options.md): [`startup.daemon`](config-options.md#startup.daemon), [`startup.tiled`](config-options.md#startup.tiled), [`startup.layout`](config-options.md#startup.layout), [`startup.open_default_window`](config-options.md#startup.open_default_window), [`startup.start_in_terminal_mode`](config-options.md#startup.start_in_terminal_mode), [`startup.release_notes`](config-options.md#startup.release_notes), [`startup.session`](config-options.md#startup.session), [`startup.window`](config-options.md#startup.window).
 
 When the file sets `layout` but not `tiled = true`, new sessions float and do not use the layout. TUIOS says so in the log viewer (<kbd>Ctrl</kbd>+<kbd>B</kbd> <kbd>D</kbd> <kbd>l</kbd>) and in `tuios config apply`: `[startup] layout is set, but [startup] tiled is off, so new sessions float and do not use the layout. Set tiled = true to use the layout.`
+
+After an update, the first client of the new version shows the release notes of that version once. Press <kbd>Esc</kbd> to close them. Set `release_notes = false` to keep them closed. The palette entry "Show the release notes" opens them at any time.
 
 `session` and `window` change a plain `tuios` only. Other commands use the session you give them. `session` uses the daemon even when `daemon` is `false`.
 

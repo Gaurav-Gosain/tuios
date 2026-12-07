@@ -574,6 +574,7 @@ func (m *OS) settingsCategories() []settingsCategory {
 			opt("startup.tiled"),
 			opt("startup.layout"),
 			opt("startup.start_in_terminal_mode"),
+			opt("startup.release_notes"),
 			opt("startup.daemon"),
 			opt("startup.session"),
 			opt("startup.window"),

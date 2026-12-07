@@ -450,6 +450,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 	}
 
 	layers = m.renderMessageView(layers)
+	layers = m.renderReleaseNotes(layers)
 
 	showScriptIndicator := m.tapeStatusShown()
 	if m.ScriptMode && !m.ScriptFinishedTime.IsZero() {

@@ -255,6 +255,9 @@ type StartupConfig struct {
 	OpenDefaultWindow   bool `toml:"open_default_window"`    // Open one terminal window automatically when a session starts with none (default: false)
 	Tiled               bool `toml:"tiled"`                  // Start a new session with tiling enabled instead of floating (default: true)
 	StartInTerminalMode bool `toml:"start_in_terminal_mode"` // Start focused in terminal mode so typing goes straight to the shell, when a window is present (default: false)
+	// ReleaseNotes shows the release notes of a new version once, the first
+	// time a client of that version starts (default: true).
+	ReleaseNotes *bool `toml:"release_notes"`
 	// Layout is the tiling scheme a new session arranges its panes with: bsp,
 	// master-stack or scrolling. It only ever decides where a session starts.
 	// Once one is running the scheme is the session's own and travels in its

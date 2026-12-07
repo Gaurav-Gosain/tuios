@@ -610,6 +610,7 @@ var actionTable = [...]ActionSpec{
 	{Name: "open_mailbox", Desc: "Open the agents' mailbox"},
 	{Name: "dispatch_pause", Desc: "Pause all task dispatch"},
 	{Name: "dispatch_resume", Desc: "Start task dispatch again"},
+	{Name: "release_notes", Desc: "Show the release notes"},
 	{Name: "multi_copy_mode", Desc: "Copy mode in every pane of the multifocus set"},
 
 	{Name: "minimize_prefix_focus_only", Hidden: true, GUI: true},

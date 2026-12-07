@@ -50,6 +50,7 @@ type sidebarStateFile struct {
 	HostsCollapsed         []string            `json:"hosts_collapsed,omitempty"`
 	HostSessionOrder       map[string][]string `json:"host_session_order,omitempty"`
 	Socket                 string              `json:"socket,omitempty"`
+	ReleaseNotes           string              `json:"release_notes,omitempty"`
 }
 
 func (m *OS) loadSidebarState() {
@@ -61,6 +62,8 @@ func (m *OS) loadSidebarState() {
 	if jsonx.Unmarshal(data, &st) != nil {
 		return
 	}
+	m.sidebarStateFound = true
+	m.releaseNotesSeen = st.ReleaseNotes
 	if len(st.Order) > 0 {
 		m.SidebarOrder = st.Order
 	}
@@ -156,6 +159,9 @@ func (m *OS) saveSidebarState() {
 	if data, err := os.ReadFile(filepath.Join(dir, sidebarStateFileName)); err == nil {
 		var disk sidebarStateFile
 		if jsonx.Unmarshal(data, &disk) == nil {
+			if m.releaseNotesSeen == "" {
+				m.releaseNotesSeen = disk.ReleaseNotes
+			}
 			for _, k := range disk.AgentNoticesDismissed {
 				if m.agentNoticesDismissed == nil {
 					m.agentNoticesDismissed = map[string]bool{}
@@ -207,6 +213,7 @@ func (m *OS) saveSidebarState() {
 		HostsCollapsed:         collapsedRepoList(m.SidebarCollapsedHosts),
 		HostSessionOrder:       m.SidebarHostSessionOrder,
 		Socket:                 m.sidebarStateSocket,
+		ReleaseNotes:           m.releaseNotesSeen,
 	})
 	if err != nil {
 		return

@@ -484,6 +484,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="startup.daemon"></a>`startup.daemon` | bool | `true` | Make a bare "tuios" attach to a daemon-backed session instead of running standalone. TUIOS_NO_DAEMON=1 or --standalone overrides it. False when the config file has no [startup] table. |
 | <a id="startup.layout"></a>`startup.layout` | string | `bsp` | Tiling scheme a new session starts in. An existing session keeps its own. Values: `bsp`, `master-stack`, `scrolling`. |
 | <a id="startup.open_default_window"></a>`startup.open_default_window` | bool | `false` | Open one terminal automatically when a session starts empty |
+| <a id="startup.release_notes"></a>`startup.release_notes` | bool | `true` | Show the release notes once after tuios updates to a new version |
 | <a id="startup.session"></a>`startup.session` | string | empty | Session a bare "tuios" attaches to. tuios makes it when it is gone, as tuios attach NAME -c does. Empty attaches to the most recent session. |
 | <a id="startup.start_in_terminal_mode"></a>`startup.start_in_terminal_mode` | bool | `false` | Start focused in terminal mode, when a window is present |
 | <a id="startup.tiled"></a>`startup.tiled` | bool | `true` | Start a new session tiled instead of floating. False when the config file has no [startup] table. |
