@@ -876,7 +876,7 @@ func TestGUIBridgeKeybinds(t *testing.T) {
 		t.Fatalf("the first-run config already has a keybindings table; this edit assumes it has none")
 	}
 	edited := string(data) + "\n[keybindings]\nleader_key = \"ctrl+a\"\n\n" +
-		"[[keybindings.command]]\nkey = \"prefix+y\"\ncommand = \"echo hi\"\ndescription = \"Say hi\"\n"
+		"[[keybindings.command]]\nkey = \"prefix+h\"\ncommand = \"echo hi\"\ndescription = \"Say hi\"\n"
 	writeConfigAtomically(t, cfg, []byte(edited))
 
 	b := startBridge(t, base, "gb", 120, 40)
@@ -910,12 +910,12 @@ func TestGUIBridgeKeybinds(t *testing.T) {
 	}
 	command := ""
 	for _, x := range kb.Bindings {
-		if x.Scope == "prefix" && x.Press == "ctrl+a y" {
+		if x.Scope == "prefix" && x.Press == "ctrl+a h" {
 			command = x.Action
 		}
 	}
 	if command == "" {
-		t.Fatalf("the user's command key ctrl+a y is not in the bindings")
+		t.Fatalf("the user's command key ctrl+a h is not in the bindings")
 	}
 	b.mustCall(map[string]any{"cmd": "action", "name": command})
 	b.waitState(func(s *wireState) bool {
