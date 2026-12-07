@@ -1,0 +1,61 @@
+# Tests the Python SDK of TRP in trp/sdk/python. The messages must match
+# trp/proto/tuios.proto, the codec must pass the conformance suite
+# (trp/cmd/trpconform), and the e2e tests drive the SDK against the Go session
+# layer and against tuios server --listen with a real daemon.
+name: trp-python
+
+# ci.yml calls this workflow for a change to trp/ or to the TRP server of
+# tuios (scripts/ci-changes.sh).
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# No concurrency group here: ci.yml holds the one for pull requests, and a
+# called workflow's github.workflow is the caller's name.
+
+jobs:
+  trp-python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-go
+        with:
+          go-version-file: go.mod
+          cache-id: trp-python
+
+      # The Python of the runner image, and the dependencies the hashes in
+      # requirements.txt name.
+      - name: Install the SDK dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --require-hashes --no-deps -r trp/sdk/python/requirements.txt
+          echo "TUIOS_TRP_PYTHON=$RUNNER_TEMP/venv/bin/python" >> "$GITHUB_ENV"
+
+      - name: The generated messages match the schema
+        working-directory: trp/sdk/python
+        run: '"$TUIOS_TRP_PYTHON" tools/gen_messages.py --check ../../proto/tuios.proto tuios_trp/messages.py'
+
+      - name: The codec passes the conformance suite
+        working-directory: trp
+        run: PYTHONPATH=sdk/python go run ./cmd/trpconform -- "$TUIOS_TRP_PYTHON" -m tuios_trp.conform
+
+      # The suite builds tuios itself, with the flags of every other build.
+      - name: Drive the SDK against the Go session layer and tuios
+        working-directory: e2e/tui
+        env:
+          TUIOS_E2E: "1"
+          TUIOS_E2E_FRAMES: ${{ runner.temp }}/frames
+        run: go test -count=1 -timeout 15m -v -run '^TestTRPPythonSDK' .
+
+      - name: Keep the transcripts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: trp-python-transcripts
+          path: ${{ runner.temp }}/frames
+          if-no-files-found: ignore

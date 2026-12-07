@@ -65,6 +65,7 @@ jobs:
       binary_size: ${{ steps.changes.outputs.binary_size }}
       mixed_versions: ${{ steps.changes.outputs.mixed_versions }}
       spec: ${{ steps.changes.outputs.spec }}
+      trp_python: ${{ steps.changes.outputs.trp_python }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -185,6 +186,12 @@ jobs:
     if: needs.changes.outputs.spec == 'true'
     uses: ./.github/workflows/spec.yml
 
+  trp-python:
+    name: trp-python
+    needs: changes
+    if: needs.changes.outputs.trp_python == 'true'
+    uses: ./.github/workflows/trp-python.yml
+
   # The one check of this workflow that the main ruleset and the merge queue
   # require. A job the change did not need is skipped and counts as passed. A
   # job that failed, or was cancelled, fails this one. Requiring each job by
@@ -193,7 +200,7 @@ jobs:
   ci-result:
     name: CI result
     if: ${{ !cancelled() && (github.event.action != 'labeled' || github.event.label.name == 'full-suite') }}
-    needs: [changes, go-test, lint, libraries, binary-size, ghostty-vt, learn-web, clienttests, docker-build, mixed-versions, nix-vendor-hash, spec]
+    needs: [changes, go-test, lint, libraries, binary-size, ghostty-vt, learn-web, clienttests, docker-build, mixed-versions, nix-vendor-hash, spec, trp-python]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

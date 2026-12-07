@@ -11,7 +11,8 @@
 #     the head into the base;
 #   - on a push, $CHANGES_BEFORE (github.event.before), but only for the six
 #     jobs that a push to main filters by path: ghostty, learn_web,
-#     clienttests, docker, nix and spec. Every other job runs in full on main;
+#     clienttests, docker, nix, spec and trp_python. Every other job runs in
+#     full on main;
 #   - every other event runs everything, and so does CHANGES_FULL=true (a
 #     pull request with the full-suite label, or a push to a land/* branch).
 #
@@ -32,9 +33,10 @@
 #   lint_libs     library folders to lint, "all", or "none"
 #   unit app_session windows macos sketch_fma pins ghostty
 #   learn_web clienttests docker nix binary_size mixed_versions spec
-#                 "true" or "false", one per job. spec is the Lean models of
+#   trp_python    "true" or "false", one per job. spec is the Lean models of
 #                 the task cards (spec/tasks) and of the pane grants
-#                 (spec/grants), and their differential tests
+#                 (spec/grants), and their differential tests. trp_python is
+#                 the Python SDK of TRP (trp/sdk/python)
 #   lib_alone     JSON list of the "alone" library jobs: vt, sketch, small
 set -uo pipefail
 
@@ -46,7 +48,7 @@ WASM=(./cmd/tuios-wasm/... ./internal/webshell/ ./internal/learn/)
 SELF=$(dirname "$0")
 
 declare -A out=()
-order=(pkgs ghostty_pkgs go vet lint_libs unit app_session windows macos sketch_fma pins lib_alone ghostty learn_web clienttests docker nix binary_size mixed_versions spec)
+order=(pkgs ghostty_pkgs go vet lint_libs unit app_session windows macos sketch_fma pins lib_alone ghostty learn_web clienttests docker nix binary_size mixed_versions spec trp_python)
 emit() {
 	local k
 	for k in "${order[@]}"; do
@@ -66,7 +68,7 @@ everything() {
 [ "${CHANGES_FULL:-}" != true ] || everything "the full-suite label or a land/* branch"
 
 # The jobs a push to main runs only on a path match. spec also runs nightly.
-pathgated=(ghostty learn_web clienttests docker nix spec)
+pathgated=(ghostty learn_web clienttests docker nix spec trp_python)
 push=false
 base=${CHANGES_BASE:-}
 if [ -z "$base" ]; then
@@ -124,6 +126,9 @@ while IFS= read -r p; do
 	# describes. spec/grants/go-files.sh derives the list from what the
 	# differential test reaches, and the spec job checks it is current.
 	[ -n "${grantfiles[$p]:-}" ] && f[spec]=1
+	# The Python SDK of TRP speaks the protocol of trp/ and of the TRP server
+	# of tuios, and its e2e tests live in the e2e module.
+	case $p in trp/* | internal/trpserver/* | e2e/tui/trp_python_test.go) f[trp_python]=1 ;; esac
 	case $p in
 	# Files no job reads.
 	.github/ISSUE_TEMPLATE/* | .github/PULL_REQUEST_TEMPLATE/* | .github/contributors-exclude | .github/dependabot.yml) pkg=no ;;
@@ -149,6 +154,8 @@ while IFS= read -r p; do
 	.golangci.yml) f[go]=1 f[vet]=1 f[lint_all]=1 pkg=no ;;
 	clienttests/*) f[clienttests]=1 pkg=no ;;
 	spec/*) f[spec]=1 pkg=no ;;
+	# No Go build reads the Python SDK.
+	trp/sdk/python/*) pkg=no ;;
 	go.mod | */go.mod | go.sum | */go.sum | go.work | go.work.sum)
 		# A change beyond the pins runs everything (go-test-affected.sh
 		# prints "all"). Every module file is part of the Nix vendor hash and
@@ -272,6 +279,7 @@ if [ -n "$dirs" ]; then
 fi
 out[mixed_versions]=$(tf "${f[mixed]:-}$wire")
 out[spec]=$(tf "${f[spec]:-}")
+out[trp_python]=$(tf "${f[trp_python]:-}")
 out[binary_size]=$(tf "${f[binary_size]:-}${f[bin_src]:+$bin$bindarwin}$($modfiles && echo y)")
 
 # A library is linted, and tested alone, when one of its packages changed or

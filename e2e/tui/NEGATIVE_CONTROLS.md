@@ -22054,6 +22054,24 @@ The fourth control depends on timing: the client process ends before QUIC sends 
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPResumesACutCopy$' .
+
+## The Python SDK of TRP
+
+`TestTRPPythonSDKAgainstTheGoSession` (`trp_python_test.go`) runs a TRP server made of the Go session layer in the test, and drives `trp/sdk/python/tests/e2e.py` against it: verbs and a verb error, events, a pane-output stream and an input stream with acks, 1.5 s of server pings every 200 ms, a resume with the token and the pane offset, a wrong pin and an unknown key. `TestTRPPythonSDKAgainstTuios` runs the example and the same script against `tuios server --listen` and a daemon: list-sessions, list-windows, stream-pane with input, a daemon error code, a window-created event, a wrong pin and an unknown key. Each run writes a JSON transcript to the artifact folder. `TUIOS_TRP_SDK` points the tests at a broken copy of the SDK.
+
+Run on 2026-12-08 on Linux (Python 3.14, aioquic 1.9.3).
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The pin is not checked | `check_peer` in `transport.py` skips the compare | "a server key that does not match the pin was trusted" | caught |
+| No Pong for a server Ping | `_read_control` in `client.py` drops the Pong | "the server closed the connection (code 0)" | caught |
+| Hello carries no pane offsets | `_handshake` sends `panes=[]` | the resumed pane-output stream never opens: TimeoutError | caught |
+| The proof signs another exporter value | `EXPORTER_LABEL` is changed | "the key proof does not verify" | caught |
+| stream-pane input has the wrong frame type | `PaneStream.write` sends `Z` frames | "the example did not list the panes and read the pane it typed into" | caught |
+| The codec lets invalid UTF-8 through | `codec.py` decodes strings with `replace` | the conformance suite: "reject/invalid-utf8 roundtrip: accepted malformed bytes" | caught |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios TUIOS_TRP_PYTHON=/path/to/venv/bin/python go test -count=1 -v -run '^TestTRPPythonSDK' .
 ```
 
 ## The apps' model answers an approval (internal/appui)
