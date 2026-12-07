@@ -267,9 +267,6 @@ func runConnect(arg string, o connectOptions) error {
 	return runDaemonSessionOn("", target.Session, target.Session != "")
 }
 
-// keepNode keeps the node id that the server gave in Welcome, with the
-// address that reached it. The session checked the node id against the pin,
-// so this adds no trust.
 func keepNode(client *trpclient.Client, addr string) error {
 	n := client.Node()
 	if n.IsZero() {
@@ -278,8 +275,6 @@ func keepNode(client *trpclient.Client, addr string) error {
 	return trpclient.SaveNode(trpclient.KnownNode{Node: n, Addr: addr})
 }
 
-// forgetTarget drops the pin and the node kept for a HOST[:PORT] or a
-// tuios://NODE.
 func forgetTarget(arg string) error {
 	var addr string
 	if trpclient.IsURI(arg) {

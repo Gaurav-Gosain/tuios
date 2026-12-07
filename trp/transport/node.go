@@ -20,8 +20,6 @@ const NodeIDLen = 52
 
 var nodeEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
 
-// ed25519SPKIPrefix is the DER SubjectPublicKeyInfo of an Ed25519 key, less
-// the 32 key bytes that follow it (RFC 8410).
 var ed25519SPKIPrefix = [...]byte{0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00}
 
 // ErrBadNodeID reports text that is not a node id.

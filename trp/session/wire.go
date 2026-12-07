@@ -139,7 +139,6 @@ const (
 	ticketLen     = 137
 )
 
-// exact reads a bytes field that is either empty or exactly n bytes long.
 func (f field) exact(n int) ([]byte, error) {
 	if f.wt != wireBytes || (len(f.b) != 0 && len(f.b) != n) {
 		return nil, ErrMalformed
