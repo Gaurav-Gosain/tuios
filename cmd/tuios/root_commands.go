@@ -2302,7 +2302,11 @@ asks about a host key. Run ssh to the host once by hand to accept its key.
 
 The link finds tuios on the host by itself. It looks on the PATH, then at the
 known install paths, then in a login shell. 'tuios hosts test' prints the path
-it found. Add --command to 'tuios hosts add' to run a given binary instead.`,
+it found. Add --command to 'tuios hosts add' to run a given binary instead.
+
+An address tuios://HOST[:PORT] links the host over TRP in place of ssh. This
+is experimental. Keep the pin of its server first with 'tuios connect --pin'.
+See docs/TRP.md.`,
 		Example: `  tuios hosts
   tuios hosts --json
   tuios hosts add build gaurav@buildbox`,
