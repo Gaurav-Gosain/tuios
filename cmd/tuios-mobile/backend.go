@@ -325,6 +325,8 @@ func (b *backend) add(m saved) *conn {
 	return c
 }
 
+var errNoPin = errors.New("Add the pin of the server to the address: tuios://host:port?pin=SHA256:... Run tuios server pin on the computer to see the pin.")
+
 func (b *backend) Add(ctx context.Context, addr, user string) error {
 	m := saved{Addr: addr, User: user, Device: deviceName()}
 	if trpclient.IsURI(addr) {
@@ -332,7 +334,10 @@ func (b *backend) Add(ctx context.Context, addr, user string) error {
 		if err != nil {
 			return err
 		}
-		m.Name, m.TRPAddr = t.Host, t.Addr()
+		if t.Pin.IsZero() {
+			return errNoPin
+		}
+		m.Name, m.Addr, m.TRPAddr, m.TRPPin = t.Host, "tuios://"+t.Addr(), t.Addr(), t.Pin.String()
 	} else {
 		host, _, err := net.SplitHostPort(addr)
 		if err != nil {
@@ -571,7 +576,7 @@ func (c *conn) dial(ctx context.Context) (dc.Transport, string, error) {
 	}
 	if m.Addr == "" || trpclient.IsURI(m.Addr) {
 		if trpErr == nil {
-			trpErr = errors.New("the TRP server's pin is not known")
+			trpErr = errors.New("the pin of the TRP server is not known. Remove this computer and add it again with ?pin= in the address")
 		}
 		return nil, "", trpErr
 	}

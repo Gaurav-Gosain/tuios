@@ -54,8 +54,9 @@ the stream closes.
 
 On the computer, run `tuios pair` and scan the code. The phone sends its
 key and keeps the computer's host key. Or choose **Type an address**, give
-`host:port` for SSH or `tuios://host:port`, and add the key the app shows
-to authorized_keys on the computer with
+`host:port` for SSH or `tuios://host:port?pin=PIN` for TRP. Run
+`tuios server pin` on the computer to see the pin. Add the key the app
+shows to authorized_keys on the computer with
 `command="tuios stdio-proxy --as phone"`.
 
 ## Build and run

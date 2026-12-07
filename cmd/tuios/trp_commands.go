@@ -129,9 +129,10 @@ made.
 The client checks the key of the server against a pin that it keeps. To get
 the pin the first time, give the name of a host in the [hosts] table:
 'tuios connect build' asks the daemon of build for the pin over the SSH link
-of the host, keeps it, and connects. Or give the pin with --pin. When the key
-of the server changes, the client refuses to connect: check the new key with
-'tuios server pin' on the server, then run 'tuios connect --forget ADDR'.
+of the host, keeps it, and connects. Or give the pin with --pin, or in the
+URI as ?pin=SHA256:.... When the key of the server changes, the client
+refuses to connect: check the new key with 'tuios server pin' on the server,
+then run 'tuios connect --forget ADDR'.
 
 The client proves an SSH key from ssh-agent or ~/.ssh. Its public key must be
 in ~/.ssh/authorized_keys on the server.
@@ -146,6 +147,9 @@ Pane output that came while the link was down is sent then.`,
 
   # Give the pin by hand
   tuios connect --pin SHA256:... tuios://buildbox:7878/work
+
+  # Or give the pin in the URI
+  tuios connect 'tuios://buildbox:7878/work?pin=SHA256:...'
 
   # Send one verb and print its result
   tuios connect tuios://buildbox --call list-sessions`,
@@ -264,7 +268,13 @@ func connectTarget(arg string, o connectOptions) (trpclient.Target, transport.Pi
 		}
 		if o.pin != "" {
 			pin, err := transport.ParsePin(o.pin)
+			if err == nil && !t.Pin.IsZero() && pin != t.Pin {
+				err = errfmt.Errorf("the pin %s of --pin does not match the pin %s of the URI", pin, t.Pin)
+			}
 			return t, pin, err == nil, err
+		}
+		if !t.Pin.IsZero() {
+			return t, t.Pin, true, nil
 		}
 		pin, err := pinFor(t.Addr())
 		return t, pin, false, err
@@ -380,9 +390,11 @@ func runTRPCopy(args []string) error {
 	if err != nil {
 		return err
 	}
-	pin, err := pinFor(t.Addr())
-	if err != nil {
-		return err
+	pin := t.Pin
+	if pin.IsZero() {
+		if pin, err = pinFor(t.Addr()); err != nil {
+			return err
+		}
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

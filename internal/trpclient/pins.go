@@ -31,6 +31,8 @@ type Target struct {
 	Session string
 	// Path is the rest of the URI after the session, for tuios cp.
 	Path string
+	// Pin is the pin the URI gives with ?pin=, or zero when it gives none.
+	Pin transport.Pin
 }
 
 // Addr is the host:port of the server.
@@ -39,7 +41,7 @@ func (t Target) Addr() string { return net.JoinHostPort(t.Host, strconv.Itoa(t.P
 // IsURI reports whether s is a tuios:// URI.
 func IsURI(s string) bool { return strings.HasPrefix(s, "tuios://") }
 
-// ParseURI reads tuios://host[:port]/session. For tuios cp, the part after
+// ParseURI reads tuios://host[:port]/session[?pin=SHA256:...]. For tuios cp, the part after
 // the host is a path: tuios://host/PATH names PATH in the home folder of the
 // server user, and tuios://host//PATH the absolute path /PATH.
 func ParseURI(s string) (Target, error) {
@@ -50,10 +52,21 @@ func ParseURI(s string) (Target, error) {
 	if err != nil {
 		return Target{}, errfmt.Errorf("%q is not a valid tuios:// URI: %w", s, err)
 	}
-	if u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return Target{}, errfmt.Errorf("a tuios:// URI has only a host, a port and a session: %q", s)
+	if u.User != nil || u.Fragment != "" {
+		return Target{}, errfmt.Errorf("a tuios:// URI has only a host, a port, a session and a pin: %q", s)
 	}
 	t := Target{Host: u.Hostname(), Port: DefaultPort}
+	if u.RawQuery != "" {
+		q, err := url.ParseQuery(strings.ReplaceAll(u.RawQuery, "+", "%2B"))
+		if err != nil || len(q) != 1 || len(q["pin"]) != 1 {
+			return Target{}, errfmt.Errorf("a tuios:// URI takes only ?pin=SHA256:... after the session: %q", s)
+		}
+		pin, err := transport.ParsePin(q.Get("pin"))
+		if err != nil {
+			return Target{}, errfmt.Errorf("the pin in %q is not valid. A pin is SHA256: and 43 base64 characters, as 'tuios server pin' prints it", s)
+		}
+		t.Pin = pin
+	}
 	if t.Host == "" {
 		return Target{}, errfmt.Errorf("%q names no host", s)
 	}

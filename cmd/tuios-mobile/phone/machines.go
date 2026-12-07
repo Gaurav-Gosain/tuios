@@ -238,7 +238,7 @@ func (a *App) addScreen(c *ui.Context, s *Style, alone bool) {
 	st := &a.add
 	ui.Scroll(c.Key("add")).Grow(1).Basis(0).Children(func() {
 		ui.Column(c).Padding(8, appui.PhoneMargin, 24, appui.PhoneMargin).Gap(12).Children(func() {
-			s.Txt(c, "Give the address of the computer: host:port for ssh, or tuios://host:port when it runs tuios server --listen.", s.Type.RowLine, s.Text2).Wrap()
+			s.Txt(c, "Give the address of the computer: host:port for ssh, or tuios://host:port?pin=PIN when it runs tuios server --listen. Run tuios server pin on the computer to see the pin.", s.Type.RowLine, s.Text2).Wrap()
 			a.input(c, s, "Address", &st.addr, "computer.example:22", ui.KeyboardURL)
 			a.input(c, s, "User", &st.user, "me", ui.KeyboardDefault)
 			s.Txt(c, "Add this phone's key to authorized_keys on the computer, with command=\"tuios stdio-proxy --as phone\".", s.Type.Meta, s.Text3).Wrap()
