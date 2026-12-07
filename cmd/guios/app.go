@@ -76,7 +76,8 @@ type termEntry struct {
 }
 
 type App struct {
-	tillyS tillyState
+	seenDark bool
+	tillyS   tillyState
 
 	diffW       map[uint64]float32
 	tmls        map[string]*tmlView

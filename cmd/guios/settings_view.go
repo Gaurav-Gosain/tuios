@@ -80,6 +80,7 @@ type settingsState struct {
 	hostEdit                  hostDraft
 	confirm                   *confirmation
 	kb                        kbState
+	te                        themeEdit
 }
 
 func (a *App) openSettings(page string) {

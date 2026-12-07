@@ -4318,6 +4318,326 @@ func (msgs Messages) KbRemoveKey() string {
 	return Catalog.Format(msgs.locale, "kbRemoveKey", nil)
 }
 
+// ActionThemePick says "Choose a theme…"
+// in the language the app shows.
+func ActionThemePick() string { return In(i18n.Locale()).ActionThemePick() }
+
+// ActionThemePick says "Choose a theme…"
+// in the language of msgs.
+func (msgs Messages) ActionThemePick() string {
+	return Catalog.Format(msgs.locale, "actionThemePick", nil)
+}
+
+// ActionThemeEdit says "Edit the theme…"
+// in the language the app shows.
+func ActionThemeEdit() string { return In(i18n.Locale()).ActionThemeEdit() }
+
+// ActionThemeEdit says "Edit the theme…"
+// in the language of msgs.
+func (msgs Messages) ActionThemeEdit() string {
+	return Catalog.Format(msgs.locale, "actionThemeEdit", nil)
+}
+
+// ThemeEdit says "Edit"
+// in the language the app shows.
+func ThemeEdit() string { return In(i18n.Locale()).ThemeEdit() }
+
+// ThemeEdit says "Edit"
+// in the language of msgs.
+func (msgs Messages) ThemeEdit() string {
+	return Catalog.Format(msgs.locale, "themeEdit", nil)
+}
+
+// ThemeEditTitle says "Edit theme"
+// in the language the app shows.
+func ThemeEditTitle() string { return In(i18n.Locale()).ThemeEditTitle() }
+
+// ThemeEditTitle says "Edit theme"
+// in the language of msgs.
+func (msgs Messages) ThemeEditTitle() string {
+	return Catalog.Format(msgs.locale, "themeEditTitle", nil)
+}
+
+// ThemeEditNone says "The windows use the colours of the terminal, so there is no theme to edit. Choose a theme first."
+// in the language the app shows.
+func ThemeEditNone() string { return In(i18n.Locale()).ThemeEditNone() }
+
+// ThemeEditNone says "The windows use the colours of the terminal, so there is no theme to edit. Choose a theme first."
+// in the language of msgs.
+func (msgs Messages) ThemeEditNone() string {
+	return Catalog.Format(msgs.locale, "themeEditNone", nil)
+}
+
+// ThemeEditName says "Name"
+// in the language the app shows.
+func ThemeEditName() string { return In(i18n.Locale()).ThemeEditName() }
+
+// ThemeEditName says "Name"
+// in the language of msgs.
+func (msgs Messages) ThemeEditName() string {
+	return Catalog.Format(msgs.locale, "themeEditName", nil)
+}
+
+// ThemeEditBase says "Based on {theme}."
+// in the language the app shows.
+func ThemeEditBase(theme string) string { return In(i18n.Locale()).ThemeEditBase(theme) }
+
+// ThemeEditBase says "Based on {theme}."
+// in the language of msgs.
+func (msgs Messages) ThemeEditBase(theme string) string {
+	return Catalog.Format(msgs.locale, "themeEditBase", map[string]any{"theme": theme})
+}
+
+// ThemeEditNameDetail says "Use lower-case letters, digits, dots, dashes and underscores."
+// in the language the app shows.
+func ThemeEditNameDetail() string { return In(i18n.Locale()).ThemeEditNameDetail() }
+
+// ThemeEditNameDetail says "Use lower-case letters, digits, dots, dashes and underscores."
+// in the language of msgs.
+func (msgs Messages) ThemeEditNameDetail() string {
+	return Catalog.Format(msgs.locale, "themeEditNameDetail", nil)
+}
+
+// ThemeEditTerminal says "Terminal"
+// in the language the app shows.
+func ThemeEditTerminal() string { return In(i18n.Locale()).ThemeEditTerminal() }
+
+// ThemeEditTerminal says "Terminal"
+// in the language of msgs.
+func (msgs Messages) ThemeEditTerminal() string {
+	return Catalog.Format(msgs.locale, "themeEditTerminal", nil)
+}
+
+// ThemeEditText says "Text"
+// in the language the app shows.
+func ThemeEditText() string { return In(i18n.Locale()).ThemeEditText() }
+
+// ThemeEditText says "Text"
+// in the language of msgs.
+func (msgs Messages) ThemeEditText() string {
+	return Catalog.Format(msgs.locale, "themeEditText", nil)
+}
+
+// ThemeEditBackground says "Background"
+// in the language the app shows.
+func ThemeEditBackground() string { return In(i18n.Locale()).ThemeEditBackground() }
+
+// ThemeEditBackground says "Background"
+// in the language of msgs.
+func (msgs Messages) ThemeEditBackground() string {
+	return Catalog.Format(msgs.locale, "themeEditBackground", nil)
+}
+
+// ThemeEditSelection says "Selection"
+// in the language the app shows.
+func ThemeEditSelection() string { return In(i18n.Locale()).ThemeEditSelection() }
+
+// ThemeEditSelection says "Selection"
+// in the language of msgs.
+func (msgs Messages) ThemeEditSelection() string {
+	return Catalog.Format(msgs.locale, "themeEditSelection", nil)
+}
+
+// ThemeEditCursor says "Cursor"
+// in the language the app shows.
+func ThemeEditCursor() string { return In(i18n.Locale()).ThemeEditCursor() }
+
+// ThemeEditCursor says "Cursor"
+// in the language of msgs.
+func (msgs Messages) ThemeEditCursor() string {
+	return Catalog.Format(msgs.locale, "themeEditCursor", nil)
+}
+
+// ThemeEditColours says "Colours"
+// in the language the app shows.
+func ThemeEditColours() string { return In(i18n.Locale()).ThemeEditColours() }
+
+// ThemeEditColours says "Colours"
+// in the language of msgs.
+func (msgs Messages) ThemeEditColours() string {
+	return Catalog.Format(msgs.locale, "themeEditColours", nil)
+}
+
+// ThemeEditNormal says "Normal"
+// in the language the app shows.
+func ThemeEditNormal() string { return In(i18n.Locale()).ThemeEditNormal() }
+
+// ThemeEditNormal says "Normal"
+// in the language of msgs.
+func (msgs Messages) ThemeEditNormal() string {
+	return Catalog.Format(msgs.locale, "themeEditNormal", nil)
+}
+
+// ThemeEditBright says "Bright"
+// in the language the app shows.
+func ThemeEditBright() string { return In(i18n.Locale()).ThemeEditBright() }
+
+// ThemeEditBright says "Bright"
+// in the language of msgs.
+func (msgs Messages) ThemeEditBright() string {
+	return Catalog.Format(msgs.locale, "themeEditBright", nil)
+}
+
+// ThemeEditSave says "Save"
+// in the language the app shows.
+func ThemeEditSave() string { return In(i18n.Locale()).ThemeEditSave() }
+
+// ThemeEditSave says "Save"
+// in the language of msgs.
+func (msgs Messages) ThemeEditSave() string {
+	return Catalog.Format(msgs.locale, "themeEditSave", nil)
+}
+
+// ThemeEditSaveAnyway says "Save anyway"
+// in the language the app shows.
+func ThemeEditSaveAnyway() string { return In(i18n.Locale()).ThemeEditSaveAnyway() }
+
+// ThemeEditSaveAnyway says "Save anyway"
+// in the language of msgs.
+func (msgs Messages) ThemeEditSaveAnyway() string {
+	return Catalog.Format(msgs.locale, "themeEditSaveAnyway", nil)
+}
+
+// ThemeEditCancel says "Cancel"
+// in the language the app shows.
+func ThemeEditCancel() string { return In(i18n.Locale()).ThemeEditCancel() }
+
+// ThemeEditCancel says "Cancel"
+// in the language of msgs.
+func (msgs Messages) ThemeEditCancel() string {
+	return Catalog.Format(msgs.locale, "themeEditCancel", nil)
+}
+
+// ThemeEditChangedOnDisk says "The theme file changed on disk. Click Save anyway to replace it, or Cancel to keep it."
+// in the language the app shows.
+func ThemeEditChangedOnDisk() string { return In(i18n.Locale()).ThemeEditChangedOnDisk() }
+
+// ThemeEditChangedOnDisk says "The theme file changed on disk. Click Save anyway to replace it, or Cancel to keep it."
+// in the language of msgs.
+func (msgs Messages) ThemeEditChangedOnDisk() string {
+	return Catalog.Format(msgs.locale, "themeEditChangedOnDisk", nil)
+}
+
+// ThemeEditSaved says "Saved {name}. The windows use it now."
+// in the language the app shows.
+func ThemeEditSaved(name string) string { return In(i18n.Locale()).ThemeEditSaved(name) }
+
+// ThemeEditSaved says "Saved {name}. The windows use it now."
+// in the language of msgs.
+func (msgs Messages) ThemeEditSaved(name string) string {
+	return Catalog.Format(msgs.locale, "themeEditSaved", map[string]any{"name": name})
+}
+
+// ThemeEditBadHex says "{value} is not a colour. Type it as #rrggbb."
+// in the language the app shows.
+func ThemeEditBadHex(value string) string { return In(i18n.Locale()).ThemeEditBadHex(value) }
+
+// ThemeEditBadHex says "{value} is not a colour. Type it as #rrggbb."
+// in the language of msgs.
+func (msgs Messages) ThemeEditBadHex(value string) string {
+	return Catalog.Format(msgs.locale, "themeEditBadHex", map[string]any{"value": value})
+}
+
+// ThemeEditFailed says "The theme is not saved. {error}"
+// in the language the app shows.
+func ThemeEditFailed(error string) string { return In(i18n.Locale()).ThemeEditFailed(error) }
+
+// ThemeEditFailed says "The theme is not saved. {error}"
+// in the language of msgs.
+func (msgs Messages) ThemeEditFailed(error string) string {
+	return Catalog.Format(msgs.locale, "themeEditFailed", map[string]any{"error": error})
+}
+
+// ColourBlack says "Black"
+// in the language the app shows.
+func ColourBlack() string { return In(i18n.Locale()).ColourBlack() }
+
+// ColourBlack says "Black"
+// in the language of msgs.
+func (msgs Messages) ColourBlack() string {
+	return Catalog.Format(msgs.locale, "colourBlack", nil)
+}
+
+// ColourRed says "Red"
+// in the language the app shows.
+func ColourRed() string { return In(i18n.Locale()).ColourRed() }
+
+// ColourRed says "Red"
+// in the language of msgs.
+func (msgs Messages) ColourRed() string {
+	return Catalog.Format(msgs.locale, "colourRed", nil)
+}
+
+// ColourGreen says "Green"
+// in the language the app shows.
+func ColourGreen() string { return In(i18n.Locale()).ColourGreen() }
+
+// ColourGreen says "Green"
+// in the language of msgs.
+func (msgs Messages) ColourGreen() string {
+	return Catalog.Format(msgs.locale, "colourGreen", nil)
+}
+
+// ColourYellow says "Yellow"
+// in the language the app shows.
+func ColourYellow() string { return In(i18n.Locale()).ColourYellow() }
+
+// ColourYellow says "Yellow"
+// in the language of msgs.
+func (msgs Messages) ColourYellow() string {
+	return Catalog.Format(msgs.locale, "colourYellow", nil)
+}
+
+// ColourBlue says "Blue"
+// in the language the app shows.
+func ColourBlue() string { return In(i18n.Locale()).ColourBlue() }
+
+// ColourBlue says "Blue"
+// in the language of msgs.
+func (msgs Messages) ColourBlue() string {
+	return Catalog.Format(msgs.locale, "colourBlue", nil)
+}
+
+// ColourMagenta says "Magenta"
+// in the language the app shows.
+func ColourMagenta() string { return In(i18n.Locale()).ColourMagenta() }
+
+// ColourMagenta says "Magenta"
+// in the language of msgs.
+func (msgs Messages) ColourMagenta() string {
+	return Catalog.Format(msgs.locale, "colourMagenta", nil)
+}
+
+// ColourCyan says "Cyan"
+// in the language the app shows.
+func ColourCyan() string { return In(i18n.Locale()).ColourCyan() }
+
+// ColourCyan says "Cyan"
+// in the language of msgs.
+func (msgs Messages) ColourCyan() string {
+	return Catalog.Format(msgs.locale, "colourCyan", nil)
+}
+
+// ColourWhite says "White"
+// in the language the app shows.
+func ColourWhite() string { return In(i18n.Locale()).ColourWhite() }
+
+// ColourWhite says "White"
+// in the language of msgs.
+func (msgs Messages) ColourWhite() string {
+	return Catalog.Format(msgs.locale, "colourWhite", nil)
+}
+
+// ColourBright says "Bright {colour}"
+// in the language the app shows.
+func ColourBright(colour string) string { return In(i18n.Locale()).ColourBright(colour) }
+
+// ColourBright says "Bright {colour}"
+// in the language of msgs.
+func (msgs Messages) ColourBright(colour string) string {
+	return Catalog.Format(msgs.locale, "colourBright", map[string]any{"colour": colour})
+}
+
 // SetKeyboardHelp says "Click a shortcut, then type the new one. Press Delete to remove it. Press Escape to keep it."
 // in the language the app shows.
 func SetKeyboardHelp() string { return In(i18n.Locale()).SetKeyboardHelp() }

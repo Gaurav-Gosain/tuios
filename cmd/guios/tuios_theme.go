@@ -96,6 +96,9 @@ func (a *App) themeKey() string {
 	if ids[0] == theme.OmarchyID || ids[1] == theme.OmarchyID {
 		key += "\x00" + itoa(int(omarchyGen.Load()))
 	}
+	if n := themeEditGen.Load(); n > 0 {
+		key += "\x00e" + itoa(int(n))
+	}
 	return key
 }
 
@@ -124,7 +127,7 @@ var previewLooks struct {
 }
 
 func swatchTheme(id string) *terminal.Theme {
-	gen := omarchyGen.Load()
+	gen := omarchyGen.Load() + themeEditGen.Load()
 	previewLooks.Lock()
 	defer previewLooks.Unlock()
 	if previewLooks.terms == nil || previewLooks.termGen != gen {
@@ -139,7 +142,7 @@ func swatchTheme(id string) *terminal.Theme {
 }
 
 func previewLook(id string, dark bool) *look {
-	gen := omarchyGen.Load()
+	gen := omarchyGen.Load() + themeEditGen.Load()
 	previewLooks.Lock()
 	defer previewLooks.Unlock()
 	if previewLooks.looks == nil || previewLooks.gen != gen {

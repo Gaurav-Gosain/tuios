@@ -11,6 +11,10 @@ import (
 )
 
 func (a *App) themeGroup(c *ui.Context, pal *palette) {
+	if a.ss.te.open {
+		a.themeEditor(c, pal)
+		return
+	}
 	themes := theme.AvailableThemes()
 	detail := locales.SetColorsDetail()
 	if runtime.GOOS == "linux" {
@@ -77,6 +81,9 @@ func (a *App) themeRow(c *ui.Context, pal *palette, themes []string, dark bool) 
 				a.shareTheme(v, dark)
 			}
 		})
+		if smallButton(c, key+"-edit", locales.ThemeEdit(), false, pal) {
+			a.editTheme(dark)
+		}
 	})
 }
 

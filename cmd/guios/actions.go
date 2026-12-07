@@ -20,6 +20,10 @@ func (a *App) run(id string, args map[string]string) {
 	switch id {
 	case "settings.open":
 		a.openSettings("")
+	case "theme.pick":
+		a.openSettings("appearance")
+	case "theme.edit":
+		a.editTheme(a.seenDark)
 	case "cli.install":
 		a.installCLI()
 	case "app.quitAll":
@@ -281,6 +285,8 @@ var actionTitles = map[string]func() string{
 	"layout.snap.unsnap":      locales.ActionLayoutSnapUnsnap,
 	"workspace.previous":      locales.ActionPreviousWorkspace,
 	"workspace.new":           locales.WorkspaceNew,
+	"theme.pick":              locales.ActionThemePick,
+	"theme.edit":              locales.ActionThemeEdit,
 }
 
 func init() {
@@ -335,7 +341,7 @@ func (a *App) menu() *mygo.Menu {
 			{Label: locales.MenuQuit(), Accelerator: quitKeys, ToolTip: locales.MenuQuitTip(), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
 			a.item("app.quitAll")}}
 	}
-	view := append(a.items("View", []string{"sidebar.toggle", "rightSidebar.toggle", "changes.toggle", "files.toggle"}, []string{"text.bigger", "text.smaller", "text.reset"}, []string{quickAction}),
+	view := append(a.items("View", []string{"sidebar.toggle", "rightSidebar.toggle", "changes.toggle", "files.toggle"}, []string{"text.bigger", "text.smaller", "text.reset"}, []string{"theme.pick", "theme.edit"}, []string{quickAction}),
 		mygo.Separator(), &mygo.MenuItem{Role: mygo.RoleToggleFullScreen})
 	if inspectorWanted {
 		view = append(view, &mygo.MenuItem{Role: mygo.RoleToggleDevTools})
