@@ -123,6 +123,7 @@ var errorCodeCatalog = []struct {
 	{ErrVerbAgentWriting, "review-revert refused: an agent that made a line of the hunk works now, and a revert would race its next edit. Nothing was changed. Revert it once the agent is at rest, or send it a note."},
 	{ErrVerbRevertChanged, "review-revert did not undo the revert: the file changed since, or the daemon no longer keeps that revert. Nothing was changed. Read the diff again with review-diff."},
 	{ErrVerbNoNotes, "send-review found no unsent review notes for the pane, so nothing was sent. Add one with review-note first."},
+	{ErrVerbNoPipe, "stop-pipe-pane named a pane that has no pipe, or whose pipe ended. Nothing changed. list-pipe-panes shows the pipes that run."},
 	{ErrVerbNoRecording, "stop-recording or mark-recording named a pane that is not being recorded, or whose recording ended. Nothing changed. list-recordings shows the recordings that run."},
 	{ErrVerbNoBuffer, "No paste buffer has the name given, or there are no paste buffers when none was named. Nothing was read, pasted or deleted. list-buffers shows the names."},
 	{ErrVerbTaskHeld, "claim-task named a card another pane holds. Nothing changed. Claim another with next, or wait for task-changed released."},

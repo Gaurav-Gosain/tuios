@@ -1507,6 +1507,21 @@ var optionSpecs = []Option{
 		Description: "Most KiB one pane's saved history takes on disk. 0 uses 2048. A change applies when the daemon next starts.",
 		Min:         0, Max: 1048576,
 	},
+	{
+		Path: "daemon.pane_log_dir", Type: OptionString, Section: "daemon",
+		Description: "The folder for pane logs that the pane log key and tuios pipe-pane --log start. An absolute path, or one that starts with ~. Empty uses pane-logs beside the daemon log",
+		Check:       CheckPaneLogDir,
+	},
+	{
+		Path: "daemon.pane_log_max_mb", Type: OptionInt, Section: "daemon",
+		Description: "Most MiB one pane log file holds. A full file moves to NAME.1. 0 uses 16",
+		Min:         0, Max: 1024, Zero: ZeroIsDefault, Unit: "MiB",
+	},
+	{
+		Path: "daemon.pane_log_keep", Type: OptionInt, Section: "daemon",
+		Description: "How many full files a pane log keeps beside the file it writes. The oldest goes first. 0 uses 3",
+		Min:         0, Max: 20, Zero: ZeroIsDefault,
+	},
 
 	{
 		Path: "notifications.rate_limit_ms", Type: OptionInt, Section: "notifications",

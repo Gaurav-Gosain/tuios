@@ -38,6 +38,7 @@ func DaemonConfigFromUser(uc *config.UserConfig) *DaemonConfig {
 	cfg.MachineOfferOff = !uc.Notifications.MachineOfferOn()
 	cfg.AgentBinaries = uc.Daemon.AgentBinaries
 	cfg.RespondFromShell = uc.Daemon.RespondFromShell
+	cfg.PaneLogDir, cfg.PaneLogMaxMB, cfg.PaneLogKeep = uc.Daemon.PaneLogDir, uc.Daemon.PaneLogMaxMB, uc.Daemon.PaneLogKeep
 	cfg.ResumeAgents = uc.Daemon.ResumeAgents
 	cfg.ResumePrograms = uc.Daemon.ProgramResumeOn()
 	cfg.WindowSize = uc.Daemon.WindowSize

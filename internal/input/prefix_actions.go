@@ -55,6 +55,7 @@ func (d *ActionDispatcher) registerPrefixHandlers() {
 	d.Register(config.ActionCopyLastOutput, func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		return o, o.CopyLastCommandOutput()
 	})
+	d.Register(config.ActionTogglePaneLog, handleTogglePaneLog)
 	d.Register("hints_all_panes", handleOpenHintsAllPanes)
 	d.Register("open_path_here", handleOpenPathHints)
 	d.Register("display_panes", handleDisplayPanes)
@@ -284,6 +285,10 @@ func handlePrefixScrollback(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 
 func handleClearScrollback(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	return o, o.ClearScrollback()
+}
+
+func handleTogglePaneLog(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+	return o, o.TogglePaneLog()
 }
 
 func handleEditScrollback(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {

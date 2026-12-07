@@ -2353,6 +2353,58 @@ tuios record-pane stop -w build
 asciinema play build.cast
 ```
 
+### `tuios pipe-pane`
+
+Send the raw bytes a pane prints to a log file or to a shell command, as tmux
+`pipe-pane` does. The daemon does the work, so the pipe goes on after the
+command returns and after every client detaches. A log file has a size cap: a
+full file moves to `FILE.1`, the older files move up by one, and the oldest past
+`--keep` is deleted. With no file, `--log` or command, `pipe-pane` stops the
+pane's pipe. A pane has one pipe, and a new one replaces it.
+
+A log holds everything the pane prints while it runs. Nothing is logged unless
+you ask, and the files are made readable by you only. See
+[PANE_LOGGING.md](PANE_LOGGING.md).
+
+**Usage:**
+```bash
+tuios pipe-pane -f FILE [flags]
+tuios pipe-pane --log [flags]
+tuios pipe-pane [flags] COMMAND
+tuios pipe-pane [-s SESSION] [-w WINDOW]
+tuios pipe-pane --list [--json]
+```
+
+**Flags:**
+- `-s, --session <name>`: Target session (default: the session of this pane, else the most recently active)
+- `-w, --window <window>`: Target window by name or ID (default: the focused pane)
+- `-f, --file <file>`: Log to this file. A relative path is taken from the current folder. An existing file is appended to
+- `--log`: Log to a new file in the folder `daemon.pane_log_dir` names
+- `-I, --input`: Type what the command prints into the pane
+- `-O, --output`: Send the pane's output to the command (the default)
+- `-o, --toggle`: Stop the pipe the pane has and start none, as tmux `pipe-pane -o` does
+- `--max-size <size>`: The size of one log file, such as `8MiB` (default `daemon.pane_log_max_mb`)
+- `--keep <n>`: How many full log files to keep, 1 to 20 (default `daemon.pane_log_keep`)
+- `--list`: List the pipes that run
+- `--json`: Output the result as JSON
+
+While a pane has a pipe, its title shows `[log]`, and `list-windows --json`
+gives the pane `"logging": true`. The `toggle_pane_log` key (<kbd>leader</kbd>
+<kbd>y</kbd>) does `pipe-pane -o --log` on the focused pane.
+
+**Examples:**
+```bash
+# Log the focused pane, then stop
+tuios pipe-pane -f build.log
+tuios pipe-pane
+
+# Log the pane named build to the default folder, 4 MiB files, two kept
+tuios pipe-pane -w build --log --max-size 4MiB --keep 2
+
+# Keep only the lines with ERROR
+tuios pipe-pane -w build 'grep --line-buffered ERROR >> ~/errors.txt'
+```
+
 ### `tuios close-workspace`
 
 Close every pane on a workspace, like tmux `kill-window`. Without a number,

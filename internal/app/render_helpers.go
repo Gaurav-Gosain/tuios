@@ -200,6 +200,9 @@ func windowTitleText(window *terminal.Window, markState string, position int, ma
 	}
 
 	indicator := agentStateIndicator(markState)
+	if window.Logging {
+		indicator = joinTitleParts(indicator, paneLogBadge)
+	}
 
 	host := window.Host
 	if host != "" && window.HostLink != "" {

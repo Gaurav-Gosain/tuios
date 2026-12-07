@@ -132,6 +132,7 @@ var exampleOutcomes = map[string]exampleOutcome{
 	"file-preview#0":       {errCode: ErrVerbNoFile, why: "~/Pictures/cat.jpg does not exist here"},
 	"file-preview-run#0":   {errCode: ErrVerbNoFile, why: "~/notes.md does not exist here"},
 	"file-walk#0":          {errCode: ErrVerbNoFile, why: "~/photos does not exist here"},
+	"stop-pipe-pane#0":     {errCode: ErrVerbNoPipe, why: "the fixture's fresh session has no pane pipe"},
 	"stop-recording#0":     {errCode: ErrVerbNoRecording, why: "the fixture's fresh session records no pane"},
 	"mark-recording#0":     {errCode: ErrVerbNoRecording, why: "the fixture's fresh session records no pane"},
 	"file-commit#0":        {errCode: ErrVerbNoFile, why: "no copy to ~/big.iso is in flight here"},

@@ -537,6 +537,11 @@ func GetCommandPaletteItems() []CommandPaletteItem {
 			Category: "Clipboard",
 		},
 		{
+			Name:     "Pane log: write this pane to a file, or stop the log",
+			Bind:     config.ActionTogglePaneLog,
+			Category: "Window",
+		},
+		{
 			Name:     "Toggle floating",
 			Category: "Window",
 			Bind:     "window_prefix_float",

@@ -813,7 +813,7 @@ func generatePrefixBindings(registry *config.KeybindRegistry, s *config.Settings
 		"prefix_toggle_sidebar", "toggle_spotlight", "prefix_explore",
 		"prefix_jump_notif", "prefix_last_message", "prefix_mail", "prefix_inbox", "prefix_next_attention",
 		"toggle_scratch", "toggle_calm", "paste_image", "paste_buffer", "choose_buffer", "prefix_transfers",
-		config.ActionEditScrollback, config.ActionClearScrollback, config.ActionCopyLastOutput,
+		config.ActionEditScrollback, config.ActionClearScrollback, config.ActionCopyLastOutput, config.ActionTogglePaneLog,
 		"hints", "hints_all_panes", "display_panes", "pick_path", config.ActionCopyModeSearchForward, config.ActionCopyModeSearchBackward,
 	}
 

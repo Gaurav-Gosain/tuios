@@ -254,6 +254,7 @@ func (r *handoffRun) prepare() error {
 	r.undo = append(r.undo, d.openHostedPanes)
 
 	d.stopRecordings("daemon upgrade")
+	d.stopPipes("daemon upgrade")
 
 	closed, err := closeExitedRemotes(d.manager.AllSessions(), r.req.shownExited)
 	if err != nil {

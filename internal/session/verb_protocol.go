@@ -3051,6 +3051,7 @@ func buildVerbRegistry() map[string]verbEntry {
 	maps.Copy(table, speedVerbs())
 	maps.Copy(table, findVerbs())
 	maps.Copy(table, recordVerbs())
+	maps.Copy(table, pipeVerbs())
 	return table
 }
 

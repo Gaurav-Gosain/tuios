@@ -174,7 +174,7 @@ var specs = map[string]spec{
 }
 
 var textCommands = []string{"send-keys", "split-window", "new-window", "respawn-pane", "set-buffer", "new-session",
-	"run-shell", "if-shell", "display-popup", "set-environment"}
+	"run-shell", "if-shell", "display-popup", "set-environment", "pipe-pane"}
 
 func redact(argv []string) []string {
 	if len(argv) == 0 {

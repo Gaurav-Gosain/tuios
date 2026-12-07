@@ -165,6 +165,10 @@ type WindowState struct {
 	// file. The rail marks the pane, so a person sees that what it prints
 	// goes to a file. A live fact, like ScreenStopped. See pane_record.go.
 	Recording bool `json:"recording,omitempty"`
+	// Logging is set while pipe-pane sends the pane's output to a file or a
+	// command. The pane title carries a badge, so a person sees that what
+	// the pane prints leaves it. A live fact, like Recording. See pane_log.go.
+	Logging bool `json:"logging,omitempty"`
 	// Cwd is the working directory of the window's shell process, captured on the
 	// daemon side when saving resurrection state. On cold-start restore a fresh
 	// shell is respawned here. Empty for live state syncs (clients do not set it).
@@ -1173,6 +1177,7 @@ type PTY struct {
 	vtWriteChan    chan vtChunk
 	screenStopped  atomic.Bool
 	recording      atomic.Bool
+	logging        atomic.Bool
 	faultNotices   faultNoticeQueue
 	focusReporting bool
 	hasFocus       func() bool
@@ -2425,9 +2430,11 @@ func (s *Session) fillLiveFacts(state *SessionState) {
 	}
 	stopped := s.stoppedScreens()
 	recorded := s.recordedPanes()
+	logged := s.loggedPanes()
 	for i := range state.Windows {
 		state.Windows[i].ScreenStopped = stopped[state.Windows[i].PTYID]
 		state.Windows[i].Recording = recorded[state.Windows[i].PTYID]
+		state.Windows[i].Logging = logged[state.Windows[i].PTYID]
 	}
 }
 

@@ -239,6 +239,22 @@ when the person asked for it, and tell them where the file is. While it runs,
 the pane's rail row says `rec` and `list-windows --json` gives it
 `"recording": true`.
 
+## Logging a pane
+
+`pipe-pane` sends the raw bytes a pane prints to a file, with a size cap and
+rotation, or to a command, as tmux `pipe-pane` does. It runs in the daemon
+until you stop it or the pane ends:
+
+```sh
+tuios pipe-pane -w build -f /tmp/build.log    # a log file, NAME.1 and up when full
+tuios pipe-pane -w build 'grep --line-buffered FAIL >> /tmp/fails.txt'
+tuios pipe-pane -w build                      # stop
+```
+
+A log holds everything the pane prints, secrets included. Log only when the
+person asked for it, and tell them where the file is. While it runs, the pane
+title shows `[log]` and `list-windows --json` gives it `"logging": true`.
+
 ## Typing into a pane
 
 ```sh

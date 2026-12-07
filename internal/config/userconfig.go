@@ -405,6 +405,16 @@ type DaemonConfig struct {
 	// ReconnectSeconds is how long a client waits for a restarted daemon
 	// before it gives up. Zero uses 15.
 	ReconnectSeconds int `toml:"reconnect_seconds"`
+	// PaneLogDir is the folder a pane log goes to when its caller names no
+	// file: the toggle_pane_log key and tuios pipe-pane --log. Empty uses
+	// the pane-logs folder beside the daemon log.
+	PaneLogDir string `toml:"pane_log_dir"`
+	// PaneLogMaxMB is the size of one pane log file in MiB. A full file moves
+	// to NAME.1. Zero uses 16.
+	PaneLogMaxMB int `toml:"pane_log_max_mb"`
+	// PaneLogKeep is how many full files a pane log keeps beside the one it
+	// writes. Zero uses 3.
+	PaneLogKeep int `toml:"pane_log_keep"`
 	// AgentBinaries lists extra binary names to treat as agents, merged with the
 	// built-in defaults (not replacing them).
 	AgentBinaries []string `toml:"agent_binaries"`
@@ -1676,6 +1686,7 @@ func DefaultConfig() *UserConfig {
 				ActionEditScrollback:        {"E"},
 				ActionCopyLastOutput:        {"y"},
 				"set_note":                  {"I"},
+				ActionTogglePaneLog:         {"y"},
 			},
 			WindowPrefix: map[string][]string{
 				"new_window":           {"n"},
@@ -3507,6 +3518,7 @@ func fillMissingKeybinds(cfg, defaultCfg *UserConfig) {
 }
 
 var yieldingDefaults = map[string]bool{
+	ActionTogglePaneLog:    true,
 	"hints":                true,
 	"toggle_scratch":       true,
 	"pick_path":            true,

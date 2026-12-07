@@ -355,6 +355,9 @@ func windowStateToData(state *SessionState, idx int) map[string]any {
 	if w.Recording {
 		info["recording"] = true
 	}
+	if w.Logging {
+		info["logging"] = true
+	}
 	if w.HostLink != "" {
 		info["host_link"] = w.HostLink
 		if w.HostLinkUntil > 0 {

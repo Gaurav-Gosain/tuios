@@ -24,7 +24,7 @@ Over the socket every failure carries a stable code in the error envelope:
 `whole_file_only`, `agent_writing`, `revert_changed`, `no_checkpoint`, `nothing_to_commit`, `no_trash`,
 `merge_conflict`, `checkout_dirty`, `no_remote`, `gh_unavailable`, `queue_full`,
 `task_held`, `task_done`, `no_task`, `attachment_too_large`, `attachment_limit`, `no_attachment`, `held`,
-`no_buffer`, `no_recording`, `risk_unacknowledged`, `edit_unreviewed`, `agents_disabled`, `busy`, `too_many_connections`,
+`no_buffer`, `no_recording`, `no_pipe`, `risk_unacknowledged`, `edit_unreviewed`, `agents_disabled`, `busy`, `too_many_connections`,
 `no_file`, `file_exists`, `no_permission`, `hash_mismatch`, `source_changed`,
 `cross_device`, `disk_full`, `no_transfer`, `same_session`, `pane_not_movable`,
 `upgrade_refused`, `upgrade_not_answered`, `daemon_upgrading`, `invalid_tml`, `no_surface`, `too_many_surfaces`,
@@ -72,6 +72,7 @@ A retry without a change fails the same way, except for `busy`, `too_many_connec
 | `attachment_too_large` | The file is over `[tasks] attachment_max_mib`, or the session's card files would be over `attachment_session_mib`. Nothing was attached. Attach a smaller file, or ask the person to raise the limit. |
 | `attachment_limit` | The card holds `[tasks] attachments_per_card` attachments. Nothing was attached. Detach one with `tuios task detach ID NAME` first. |
 | `no_attachment` | The card has no attachment by that name. Nothing changed. `tuios task attachments ID` lists the names. |
+| `no_pipe` | From `pipe-pane` with no target, or `stop-pipe-pane`: the pane has no pipe, or its pipe ended. Nothing changed. `tuios pipe-pane --list` shows the pipes that run. |
 | `no_recording` | From `record-pane stop` and `record-pane mark`: the pane is not being recorded, or its recording ended. Nothing changed. `tuios record-pane list` shows the recordings that run. |
 | `no_buffer` | From the paste buffer verbs: no buffer has that name, or there are no buffers. Nothing was read, pasted or deleted. `tuios list-buffers` shows the names. |
 | `busy` | The daemon had no room for the request now: other large requests held its memory, or the pane has not read the last large input. From `transfer-start`: another copy writes that path now. Nothing was done. Try again after a short wait, or when that copy ends. |

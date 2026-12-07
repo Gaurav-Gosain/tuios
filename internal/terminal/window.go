@@ -458,6 +458,9 @@ type Window struct {
 	// Recording is set while the daemon writes this pane to an asciicast
 	// file (record-pane). The rail marks the pane.
 	Recording bool
+	// Logging is set while the daemon sends this pane's output to a file or
+	// a command (pipe-pane). The title carries a badge.
+	Logging bool
 
 	KittyPassthroughFunc func(cmd *vt.KittyCommand, rawData []byte)
 	SixelPassthroughFunc func(cmd *vt.SixelCommand, cursorX, cursorY, absLine int)

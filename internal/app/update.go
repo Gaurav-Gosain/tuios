@@ -2301,6 +2301,10 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.applyClearScrollbackDone(msg)
 		return m, nil
 
+	case paneLogDoneMsg:
+		m.applyPaneLogDone(msg)
+		return m, nil
+
 	case ReviewDiffMsg:
 		if msg.Live && msg.Gen == m.review.gen && m.review.editor != nil {
 			m.review.live.reading = false

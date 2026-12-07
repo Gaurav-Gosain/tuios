@@ -22,6 +22,7 @@ func verbDocGroups() []struct {
 	}{
 		{"drop_files.verbs.json", dropVerbs()},
 		{"pane_record.verbs.json", recordVerbs()},
+		{"pane_log.verbs.json", pipeVerbs()},
 		{"task_verify.verbs.json", taskVerifyVerbs()},
 		{"transfer.verbs.json", transferVerbs()},
 		{"transfer_speed.verbs.json", speedVerbs()},

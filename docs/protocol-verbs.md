@@ -104,6 +104,7 @@ It also has more about the verbs that need it.
 - [`list-hosts`](#list-hosts)
 - [`list-keys`](#list-keys)
 - [`list-options`](#list-options)
+- [`list-pipe-panes`](#list-pipe-panes)
 - [`list-ports`](#list-ports)
 - [`list-programs`](#list-programs)
 - [`list-push`](#list-push)
@@ -140,6 +141,7 @@ It also has more about the verbs that need it.
 - [`paste-pane-image`](#paste-pane-image)
 - [`peek-prompt`](#peek-prompt)
 - [`pip`](#pip)
+- [`pipe-pane`](#pipe-pane)
 - [`place-agent`](#place-agent)
 - [`plugin-cell`](#plugin-cell)
 - [`plugin-confirm`](#plugin-confirm)
@@ -229,6 +231,7 @@ It also has more about the verbs that need it.
 - [`stash-get`](#stash-get)
 - [`stash-list`](#stash-list)
 - [`stash-put`](#stash-put)
+- [`stop-pipe-pane`](#stop-pipe-pane)
 - [`stop-recording`](#stop-recording)
 - [`stream-pane`](#stream-pane)
 - [`subscribe`](#subscribe)
@@ -2706,6 +2709,20 @@ List every settable configuration path with its type, default, accepted values a
 {"id":1,"verb":"list-options","params":{"section":"sidebar"}}
 ```
 
+### `list-pipe-panes`
+
+List the pane pipes that run now, across every session.
+
+No params.
+
+| Result field | Type | Description |
+|---|---|---|
+| `pipes` | []object | One entry per pipe: window, kind, started_at, and path or command. |
+
+```json
+{"id":1,"verb":"list-pipe-panes","params":{}}
+```
+
 ### `list-ports`
 
 List the TCP ports that processes in panes on this machine listen on. A pane's processes are its program and every process under it. A process that left the pane's process tree is not listed. Linux and macOS only. The answer can be up to 1 second old.
@@ -3595,6 +3612,45 @@ Pin a pane as the attached client's picture-in-picture view: a small live copy o
 
 ```json
 {"id":1,"verb":"pip","params":{"off":true}}
+```
+
+### `pipe-pane`
+
+Send the raw bytes a pane prints to a file or to a command, as tmux pipe-pane does. A file pipe has a size cap: a full file moves to NAME.1, the older files move up by one, and the oldest past keep is deleted. A command runs in the pane's folder, in a process group of its own. A pane has one pipe: a new one replaces it. The pane title carries a log badge while the pipe runs. The files hold everything the pane prints while it runs.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one. |
+| `window` | string |  |  | Window id or name. Omit to target the focused window. |
+| `out` | string |  |  | The log file, absolute or starting with ~, made with mode 0600. An existing file is appended to. Over a link, held to the file verbs' write rules. |
+| `log` | bool |  | `false` | Log to a new file in the folder [daemon] pane_log_dir names. |
+| `command` | string |  |  | The shell command to pipe to, at most 4096 bytes. |
+| `input` | bool |  | `false` | Type what the command prints into the pane (tmux -I). |
+| `output` | bool |  | `false` | Send the pane's output to the command (tmux -O). The default when input is not set. |
+| `toggle` | bool |  | `false` | When the pane has a pipe, stop it and start none (tmux -o). |
+| `max_bytes` | int |  | `0` | The size of one log file, between 4096 and 1073741824. 0 uses [daemon] pane_log_max_mb. |
+| `keep` | int |  | `0` | How many full files to keep, 1 to 20. 0 uses [daemon] pane_log_keep. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `window` | string | The id of the pane. |
+| `kind` | string | file or command. |
+| `path` | string | The file written, for a file pipe. |
+| `max_bytes` | int | The size of one file, for a file pipe. |
+| `keep` | int | How many full files are kept, for a file pipe. |
+| `command` | string | The command, for a command pipe. |
+| `input` | bool | The command's output goes to the pane as input. |
+| `output` | bool | The pane's output goes to the command. |
+| `started_at` | string | When the pipe started, RFC 3339 in UTC. |
+| `bytes` | int | The bytes sent, once the pipe has ended. |
+| `reason` | string | Why the pipe ended: stopped, replaced, the end of the pane or of the command, or a write error. |
+
+```json
+{"id":1,"verb":"pipe-pane","params":{"session":"work","window":"build","out":"~/build.log"}}
+```
+
+```json
+{"id":2,"verb":"pipe-pane","params":{"session":"work","window":"build","command":"grep --line-buffered ERROR >> ~/errors.txt"}}
 ```
 
 ### `place-agent`
@@ -6000,6 +6056,33 @@ Copy a file into the session's own file store and answer with the stored path. T
 
 ```json
 {"id":1,"verb":"stash-put","params":{"session":"work","path":"/tmp/flame.png"}}
+```
+
+### `stop-pipe-pane`
+
+Stop a pane's pipe. Answers once the file is closed or the command has ended.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one. |
+| `window` | string |  |  | Window id or name. Omit to target the focused window. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `window` | string | The id of the pane. |
+| `kind` | string | file or command. |
+| `path` | string | The file written, for a file pipe. |
+| `max_bytes` | int | The size of one file, for a file pipe. |
+| `keep` | int | How many full files are kept, for a file pipe. |
+| `command` | string | The command, for a command pipe. |
+| `input` | bool | The command's output goes to the pane as input. |
+| `output` | bool | The pane's output goes to the command. |
+| `started_at` | string | When the pipe started, RFC 3339 in UTC. |
+| `bytes` | int | The bytes sent, once the pipe has ended. |
+| `reason` | string | Why the pipe ended: stopped, replaced, the end of the pane or of the command, or a write error. |
+
+```json
+{"id":1,"verb":"stop-pipe-pane","params":{"session":"work","window":"build"}}
 ```
 
 ### `stop-recording`

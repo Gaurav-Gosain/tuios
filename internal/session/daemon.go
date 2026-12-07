@@ -42,6 +42,7 @@ type Daemon struct {
 	tml                tmlHost
 	artifacts          artifactLog
 	recordings         recordings
+	panePipes          panePipeTable
 	instance           string
 	listener           net.Listener
 	linkListener       net.Listener
@@ -595,6 +596,12 @@ type DaemonConfig struct {
 	// test sets it to reach a second daemon in the same process without an ssh
 	// server.
 	HostDial federation.Dialer
+	// PaneLogDir, PaneLogMaxMB and PaneLogKeep are [daemon] pane_log_dir,
+	// pane_log_max_mb and pane_log_keep: the folder, the file size and the
+	// number of full files of a pane log whose caller names none.
+	PaneLogDir   string
+	PaneLogMaxMB int
+	PaneLogKeep  int
 	// RespondFromShell is [daemon] respond_from_shell: let a caller whose
 	// process the kernel names, and which runs outside every pane, answer a
 	// prompt with respond without an attach nonce. False, the default, leaves
@@ -808,6 +815,7 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 	d.manager.SetRenameHook(d.onSessionRenamed)
 
 	d.configPath = cfg.ConfigPath
+	d.SetPaneLogDefaults(cfg.PaneLogDir, cfg.PaneLogMaxMB, cfg.PaneLogKeep)
 	d.plugins = newPluginHost(d, cfg.Plugins)
 	d.hostDial = cfg.HostDial
 	d.fleet = newHostFleet(d)
@@ -1356,6 +1364,7 @@ func (d *Daemon) shutdown() error {
 		d.sayGoodbye()
 
 		d.stopRecordings("daemon stopped")
+		d.stopPipes("daemon stopped")
 
 		d.awake.stop()
 		d.stopRexBridge()

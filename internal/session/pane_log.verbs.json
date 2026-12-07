@@ -1,0 +1,171 @@
+{
+  "list-pipe-panes": {
+    "description": "List the pane pipes that run now, across every session.",
+    "returns": [
+      {
+        "name": "pipes",
+        "description": "One entry per pipe: window, kind, started_at, and path or command."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"list-pipe-panes\",\"params\":{}}"
+    ]
+  },
+  "pipe-pane": {
+    "description": "Send the raw bytes a pane prints to a file or to a command, as tmux pipe-pane does. A file pipe has a size cap: a full file moves to NAME.1, the older files move up by one, and the oldest past keep is deleted. A command runs in the pane's folder, in a process group of its own. A pane has one pipe: a new one replaces it. The pane title carries a log badge while the pipe runs. The files hold everything the pane prints while it runs.",
+    "params": [
+      {
+        "name": "session",
+        "description": "Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one."
+      },
+      {
+        "name": "window",
+        "description": "Window id or name. Omit to target the focused window."
+      },
+      {
+        "name": "out",
+        "description": "The log file, absolute or starting with ~, made with mode 0600. An existing file is appended to. Over a link, held to the file verbs' write rules."
+      },
+      {
+        "name": "log",
+        "description": "Log to a new file in the folder [daemon] pane_log_dir names."
+      },
+      {
+        "name": "command",
+        "description": "The shell command to pipe to, at most 4096 bytes."
+      },
+      {
+        "name": "input",
+        "description": "Type what the command prints into the pane (tmux -I)."
+      },
+      {
+        "name": "output",
+        "description": "Send the pane's output to the command (tmux -O). The default when input is not set."
+      },
+      {
+        "name": "toggle",
+        "description": "When the pane has a pipe, stop it and start none (tmux -o)."
+      },
+      {
+        "name": "max_bytes",
+        "description": "The size of one log file, between 4096 and 1073741824. 0 uses [daemon] pane_log_max_mb."
+      },
+      {
+        "name": "keep",
+        "description": "How many full files to keep, 1 to 20. 0 uses [daemon] pane_log_keep."
+      }
+    ],
+    "returns": [
+      {
+        "name": "window",
+        "description": "The id of the pane."
+      },
+      {
+        "name": "kind",
+        "description": "file or command."
+      },
+      {
+        "name": "path",
+        "description": "The file written, for a file pipe."
+      },
+      {
+        "name": "max_bytes",
+        "description": "The size of one file, for a file pipe."
+      },
+      {
+        "name": "keep",
+        "description": "How many full files are kept, for a file pipe."
+      },
+      {
+        "name": "command",
+        "description": "The command, for a command pipe."
+      },
+      {
+        "name": "input",
+        "description": "The command's output goes to the pane as input."
+      },
+      {
+        "name": "output",
+        "description": "The pane's output goes to the command."
+      },
+      {
+        "name": "started_at",
+        "description": "When the pipe started, RFC 3339 in UTC."
+      },
+      {
+        "name": "bytes",
+        "description": "The bytes sent, once the pipe has ended."
+      },
+      {
+        "name": "reason",
+        "description": "Why the pipe ended: stopped, replaced, the end of the pane or of the command, or a write error."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"pipe-pane\",\"params\":{\"session\":\"work\",\"window\":\"build\",\"out\":\"~/build.log\"}}",
+      "{\"id\":2,\"verb\":\"pipe-pane\",\"params\":{\"session\":\"work\",\"window\":\"build\",\"command\":\"grep --line-buffered ERROR >> ~/errors.txt\"}}"
+    ]
+  },
+  "stop-pipe-pane": {
+    "description": "Stop a pane's pipe. Answers once the file is closed or the command has ended.",
+    "params": [
+      {
+        "name": "session",
+        "description": "Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one."
+      },
+      {
+        "name": "window",
+        "description": "Window id or name. Omit to target the focused window."
+      }
+    ],
+    "returns": [
+      {
+        "name": "window",
+        "description": "The id of the pane."
+      },
+      {
+        "name": "kind",
+        "description": "file or command."
+      },
+      {
+        "name": "path",
+        "description": "The file written, for a file pipe."
+      },
+      {
+        "name": "max_bytes",
+        "description": "The size of one file, for a file pipe."
+      },
+      {
+        "name": "keep",
+        "description": "How many full files are kept, for a file pipe."
+      },
+      {
+        "name": "command",
+        "description": "The command, for a command pipe."
+      },
+      {
+        "name": "input",
+        "description": "The command's output goes to the pane as input."
+      },
+      {
+        "name": "output",
+        "description": "The pane's output goes to the command."
+      },
+      {
+        "name": "started_at",
+        "description": "When the pipe started, RFC 3339 in UTC."
+      },
+      {
+        "name": "bytes",
+        "description": "The bytes sent, once the pipe has ended."
+      },
+      {
+        "name": "reason",
+        "description": "Why the pipe ended: stopped, replaced, the end of the pane or of the command, or a write error."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"stop-pipe-pane\",\"params\":{\"session\":\"work\",\"window\":\"build\"}}"
+    ]
+  }
+}
