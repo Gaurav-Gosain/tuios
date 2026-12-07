@@ -204,10 +204,18 @@ func (a *App) stage(c *ui.Context, s *Style, r Route) {
 		tree = neighbours(tree, focus)
 	}
 	var hidden []string
-	if b := body.Bounds(); tree != nil && b.W > 0 {
+	b := body.Bounds()
+	if tree != nil && b.W == 0 {
+		c.Invalidate()
+	}
+	if tree != nil && b.W > 0 {
+		h := b.H - appui.KeyBarHeight
 		cols := max(1, int(b.W/minTileW))
-		rows := max(1, int((b.H-appui.KeyBarHeight)/minTileH))
+		rows := max(1, int(h/minTileH))
 		tree, hidden = fit(tree, focus, cols, rows, waits)
+		if hidden == nil && !roomy(tree, float64(b.W), float64(h)) {
+			tree = grid(tree.Leaves(), cols)
+		}
 	}
 	a.stageKeys = a.stageKeys[:0]
 	body.Children(func() {
@@ -264,6 +272,27 @@ func fit(t *Tree, focus string, cols, rows int, waits func(string) bool) (*Tree,
 		}
 	}
 	return grid(shown, cols), hidden
+}
+
+func roomy(t *Tree, w, h float64) bool {
+	if t == nil || t.A == nil || t.B == nil {
+		return true
+	}
+	var tile func(t *Tree, w, h float64) bool
+	tile = func(t *Tree, w, h float64) bool {
+		if t.A == nil && t.B == nil {
+			return w >= minTileW && h >= minTileH
+		}
+		r := t.Ratio
+		if r <= 0.05 || r >= 0.95 {
+			r = 0.5
+		}
+		if t.Row {
+			return tile(t.A, w*r, h) && tile(t.B, w*(1-r), h)
+		}
+		return tile(t.A, w, h*r) && tile(t.B, w, h*(1-r))
+	}
+	return tile(t, w, h)
 }
 
 func grid(ids []string, cols int) *Tree {
@@ -429,7 +458,11 @@ func (a *App) stagePane(c *ui.Context, s *Style, r Route, window, focus string, 
 		a.terminal(c.Key("t-"+window), s, pr, p)
 		if it != nil && appui.Answerable(it) {
 			row := Row{Machine: r.Machine, Agent: ag, Item: it, Since: it.Since, State: stateOf(ag)}
-			a.floatingCard(c, s, row, card.Bounds().W > 0 && card.Bounds().W < narrowTile)
+			w := card.Bounds().W
+			if w == 0 {
+				c.Invalidate()
+			}
+			a.floatingCard(c, s, row, w < narrowTile)
 		}
 	})
 	if card.Clicked() && window != focus {

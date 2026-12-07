@@ -54,8 +54,7 @@ shot "$out/search.png"
 pass "the search for beta shows beta-docs alone"
 
 step=5
-adb shell input keyevent KEYCODE_BACK
-sleep 1
+hide_keyboard
 tap "Allow" || fail "tap Allow on the card"
 got=$(answer beta-docs) || fail "the hook of beta-docs got no answer"
 echo "$got" | grep -q '"behavior":"allow"' || fail "Allow reached beta-docs as: $got"

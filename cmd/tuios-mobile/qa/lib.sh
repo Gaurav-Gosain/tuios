@@ -5,7 +5,8 @@
 # accessibility tree.
 #
 # Functions: build, daemon, phone_connects (clears the app data and adds
-# this computer by address), dump, node, see, tap, field, pass, fail.
+# this computer by address), dump, node, see, tap, field, hide_keyboard,
+# pass, fail.
 
 pkg=dev.tuios.mobile
 act=dev.mygo.MyGoActivity
@@ -129,6 +130,15 @@ typein() {
 	done
 	return 1
 }
+# hide_keyboard: close the on-screen keyboard when it shows. With a
+# hardware keyboard, as on a foldable emulator, no on-screen keyboard
+# shows, and BACK would leave the screen.
+hide_keyboard() {
+	if adb shell dumpsys input_method | grep -q 'mInputShown=true'; then
+		adb shell input keyevent KEYCODE_BACK
+		sleep 1
+	fi
+}
 # field N: tap the Nth text field on the screen.
 field() {
 	dump
@@ -204,7 +214,7 @@ phone_connects() {
 	devhost_pid=$!
 	typein 1 "10.0.2.2:$port" || fail "type the address"
 	typein 2 qa || fail "type the user"
-	adb shell input keyevent KEYCODE_BACK
+	hide_keyboard
 	tap "Connect" || fail "tap Connect"
 	local end=$(($(date +%s) + 30))
 	while dump; ! tr '>' '\n' <"$out/ui.xml" | grep -q 'text="Connected'; do

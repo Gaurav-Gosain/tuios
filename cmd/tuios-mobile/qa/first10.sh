@@ -81,6 +81,15 @@ tap() {
 	adb shell input tap $(node "$1" | center)
 	sleep 1
 }
+# hide_keyboard: close the on-screen keyboard when it shows. With a
+# hardware keyboard, as on a foldable emulator, no on-screen keyboard
+# shows, and BACK would leave the screen.
+hide_keyboard() {
+	if adb shell dumpsys input_method | grep -q 'mInputShown=true'; then
+		adb shell input keyevent KEYCODE_BACK
+		sleep 1
+	fi
+}
 # field N: tap the Nth text field on the screen.
 field() {
 	dump
@@ -146,7 +155,7 @@ field 1
 adb shell input text "10.0.2.2:$port"
 field 2
 adb shell input text qa
-adb shell input keyevent KEYCODE_BACK
+hide_keyboard
 tap "Connect" || fail "tap Connect"
 end=$(($(date +%s) + 30))
 while dump; ! tr '>' '\n' <"$out/ui.xml" | grep -q 'text="Connected'; do

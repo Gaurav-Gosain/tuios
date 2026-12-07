@@ -17,6 +17,7 @@ type notifier struct {
 	b  *backend
 	on func() bool
 
+	syncMu sync.Mutex
 	mu     sync.Mutex
 	front  bool
 	shown  map[string]*mygo.Notification
@@ -36,12 +37,14 @@ func (n *notifier) setFront(front bool) {
 	n.mu.Lock()
 	n.front = front
 	n.mu.Unlock()
-	n.sync()
+	go n.sync()
 }
 
 func noteID(machine, item string) string { return "tuios:" + machine + ":" + item }
 
 func (n *notifier) sync() {
+	n.syncMu.Lock()
+	defer n.syncMu.Unlock()
 	snap := n.b.Snapshot()
 	want := map[string]phone.Row{}
 	n.mu.Lock()
@@ -64,26 +67,35 @@ func (n *notifier) sync() {
 			}
 		}
 	}
+	var gone []*mygo.Notification
+	var add []mygo.NotificationOptions
 	n.mu.Lock()
-	defer n.mu.Unlock()
 	for id, note := range n.shown {
 		if _, ok := want[id]; !ok {
-			note.Close()
+			gone = append(gone, note)
 			delete(n.shown, id)
 			delete(n.items, id)
 		}
 	}
 	for id, r := range want {
 		n.items[id] = r
-		if n.shown[id] != nil {
-			continue
+		if n.shown[id] == nil {
+			add = append(add, n.options(id, r))
 		}
-		note := mygo.NewNotification(n.options(id, r))
+	}
+	n.mu.Unlock()
+	for _, note := range gone {
+		note.Close()
+	}
+	for _, o := range add {
+		note := mygo.NewNotification(o)
 		if err := note.Show(); err != nil {
 			log.Printf("notify: %v", err)
 			continue
 		}
-		n.shown[id] = note
+		n.mu.Lock()
+		n.shown[o.ID] = note
+		n.mu.Unlock()
 	}
 }
 
@@ -148,11 +160,12 @@ func (n *notifier) action(id, action, text string) {
 		}
 		log.Printf("notify: %s on %s sent", action, id)
 		n.mu.Lock()
-		if note := n.shown[id]; note != nil {
-			note.Close()
-			delete(n.shown, id)
-		}
+		note := n.shown[id]
+		delete(n.shown, id)
 		n.mu.Unlock()
+		if note != nil {
+			note.Close()
+		}
 	}()
 }
 
