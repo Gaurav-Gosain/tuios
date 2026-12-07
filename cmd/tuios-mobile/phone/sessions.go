@@ -94,7 +94,7 @@ type windowsState struct {
 }
 
 func (a *App) sessionScreen(c *ui.Context, s *Style, r Route, alone bool) {
-	if !alone && a.lay.Panes == 0 {
+	if !alone && a.lay.Panes != 1 {
 		a.stage(c, s, r)
 		return
 	}
