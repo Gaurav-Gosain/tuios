@@ -60,6 +60,7 @@ func start() {
 	var win *mygo.Window
 	var once sync.Once
 	var note *notifier
+	var push *pusher
 	var app *phone.App
 	redraw := func() {
 		if app != nil {
@@ -67,6 +68,9 @@ func start() {
 		}
 		if note != nil {
 			go note.sync()
+		}
+		if push != nil {
+			push.kick()
 		}
 	}
 	b, err := newBackend(dir, redraw)
@@ -119,6 +123,15 @@ func start() {
 			saveSettings(dir, s)
 			themeSource(s)
 			go note.sync()
+			if push != nil {
+				go push.sync()
+			}
+		},
+		PushStatus: func() string {
+			if push == nil {
+				return ""
+			}
+			return push.Status()
 		},
 		Scan: func(c *ui.Context, found func(string)) ui.Element {
 			if cam == nil {
@@ -149,7 +162,9 @@ func start() {
 			app.OpenLink(url)
 		}
 	})
-	note = newNotifier(b, func() bool { return app.Settings().Notifications && allowed.Load() })
+	note = newNotifier(b, dir, func() bool { return app.Settings().Notifications && allowed.Load() })
+	push = newPusher(b, note, dir, func() bool { return app.Settings().PushClosed })
+	go push.sync()
 	mygo.App.OnDidResignActive(func() { b.SetAway(true) })
 	mygo.App.OnDidBecomeActive(func() { b.SetAway(false) })
 

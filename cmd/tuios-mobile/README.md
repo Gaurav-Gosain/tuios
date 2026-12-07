@@ -107,11 +107,33 @@ allow = ["list", "mail", "open", "write", "respond"]
 
 An Android emulator reaches the machine's 127.0.0.1 at 10.0.2.2.
 
+## Push while the app is closed
+
+Settings, Notifications, **Also while the app is closed** registers the
+phone with each computer for Web Push (docs/protocol.md, register-push),
+through a UnifiedPush app on the phone, such as ntfy. The app makes a P-256
+key and an authentication secret for each computer and keeps them in the
+Android Keystore. The computer encrypts each push for that key, and the
+app decrypts it in Go (internal/pushnotify, Decrypt). The UnifiedPush app
+and its server see only ciphertext.
+
+A push that comes while the app does not run starts it without a window
+(`upush`, a MyGo plugin). The app shows the notification with Allow, Deny
+and Reply, as when it runs, and a close push removes it. A risky approval
+has only Deny. With `[notify.webpush] content_free = true` on the
+computer, the notification says only how many items wait.
+
+This needs the MyGo fork with plugin queries (mygo pull request 5), so
+that the app can see the UnifiedPush apps on Android 11 and later.
+
 ## Check it
 
 - `qa/first10.sh` runs the first ten minutes of a new user on an emulator
   against a scratch daemon, and checks each answer at the agent's hook.
   `qa/mutants/allow-sends-deny.patch` is a bug it must catch.
+- `qa/push.sh` checks the notifications that come by push while the app
+  is closed, through the test distributor `qa/updist`.
+  `qa/mutants/push-close-ignored.patch` is a bug it must catch.
 - `qa/fit.sh` checks that a pane fits the phone when the phone holds it
   alone, on a phone, a medium window, an open foldable and a tablet, and
   keeps a TUI client's size while one shows the session.

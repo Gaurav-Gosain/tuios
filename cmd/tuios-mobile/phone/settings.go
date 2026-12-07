@@ -36,6 +36,16 @@ func (a *App) settings(c *ui.Context, s *Style, compact bool) {
 						a.Hooks.NotifySettings()
 					}
 				}
+				if a.Hooks.PushStatus != nil {
+					wasPush := a.Set.PushClosed
+					a.toggle(c, s, "Also while the app is closed", "Each computer sends the notification encrypted for this phone, through a UnifiedPush app such as ntfy.", &a.Set.PushClosed)
+					if a.Set.PushClosed && !wasPush {
+						a.askNotify()
+					}
+					if st := a.Hooks.PushStatus(); st != "" {
+						a.note(c, s, st)
+					}
+				}
 			})
 			s.Section(c, "This phone", 0)
 			a.group(c, s, func() {

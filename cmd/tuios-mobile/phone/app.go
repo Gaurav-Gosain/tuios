@@ -106,6 +106,10 @@ type Settings struct {
 	// NotifyAsked is set once the app asked the system to let it show
 	// notifications. It asks only once.
 	NotifyAsked bool
+	// PushClosed registers the phone for pushes with each computer, through
+	// a UnifiedPush app, so that notifications come also while the app is
+	// closed.
+	PushClosed bool
 }
 
 // Hooks are what the screens need from the device.
@@ -136,6 +140,9 @@ type Hooks struct {
 	// the app starts again.
 	LoadHolds func() []byte
 	SaveHolds func([]byte)
+	// PushStatus says how the pushes of PushClosed come, or why they do
+	// not. Nil on a device without push.
+	PushStatus func() string
 }
 
 // App is the phone app's screens.

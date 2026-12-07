@@ -1,0 +1,12 @@
+--- a/cmd/tuios-mobile/notify.go
++++ b/cmd/tuios-mobile/notify.go
+@@ -180,6 +180,9 @@
+ 	}
+ 	id := noteID(machine, p.ID)
+ 	if p.Type == "close" {
++		return
++	}
++	if p.Type == "close" {
+ 		n.mu.Lock()
+ 		old := n.shown[id]
+ 		delete(n.shown, id)

@@ -1,0 +1,17 @@
+{
+  "mobile": {
+    "id": "tuiosupush",
+    "android": {
+      "sources": [
+        "android/*.kt"
+      ],
+      "class": "UnifiedPushPlugin",
+      "application": [
+        "        <receiver android:name=\"dev.mygo.UnifiedPushReceiver\" android:exported=\"true\"><intent-filter><action android:name=\"org.unifiedpush.android.connector.NEW_ENDPOINT\" /><action android:name=\"org.unifiedpush.android.connector.MESSAGE\" /><action android:name=\"org.unifiedpush.android.connector.REGISTRATION_FAILED\" /><action android:name=\"org.unifiedpush.android.connector.UNREGISTERED\" /></intent-filter></receiver>"
+      ],
+      "queries": [
+        "<intent><action android:name=\"org.unifiedpush.android.distributor.REGISTER\" /></intent>"
+      ]
+    }
+  }
+}
