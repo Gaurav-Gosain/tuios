@@ -37,6 +37,8 @@ var menuActions = []menuAction{
 	{id: "session.previous", menu: "Session"},
 	{id: "session.rename", menu: "Session"},
 	{id: "session.color", menu: "Session"},
+	{id: "session.space", menu: "Session"},
+	{id: "space.rename", menu: "Session"},
 	{id: "pane.restart", menu: "Session"},
 	{id: "pane.close", menu: "Session"},
 	{id: "session.close", menu: "Session"},

@@ -61,8 +61,8 @@ const (
 	// took the panes over.
 	EventDaemonUpgraded = "daemon-upgraded"
 	EventSessionClosed  = "session-closed" // a session was terminated
-	// EventSessionLabelled: a session's display name or accent was set,
-	// changed or cleared. Title is the display name, absent when there is
+	// EventSessionLabelled: a session's display name, accent or space was
+	// set, changed or cleared. Title is the display name, absent when there is
 	// none. A rename raises session-closed and session-created instead.
 	EventSessionLabelled = "session-labelled"
 	EventGap             = "gap" // slow-subscriber marker: N events were dropped

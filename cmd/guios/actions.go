@@ -26,6 +26,10 @@ func (a *App) run(id string, args map[string]string) {
 		a.editTheme(a.seenDark)
 	case "session.color":
 		a.chooseSessionAccent()
+	case "session.space":
+		a.chooseProject()
+	case "space.rename":
+		a.renameProjectOf()
 	case "pane.color":
 		a.choosePaneAccent()
 	case "cli.install":
@@ -239,6 +243,8 @@ var actionTitles = map[string]func() string{
 	"session.previous":        locales.ActionPreviousSession,
 	"session.rename":          locales.ActionRenameSession,
 	"session.color":           locales.ActionSessionColor,
+	"session.space":           locales.ActionMoveToProject,
+	"space.rename":            locales.ActionRenameProject,
 	"pane.color":              locales.ActionPaneColor,
 	"pane.restart":            locales.ActionRestartPane,
 	"pane.close":              locales.ActionClose,
@@ -360,7 +366,7 @@ func (a *App) menu() *mygo.Menu {
 		{Label: locales.MenuSession(), Submenu: a.items("Session",
 			[]string{"session.new", "session.newHome", "session.newWorktree", "project.open", "host.add"},
 			[]string{"palette.open", "conversation.resume", "session.attention", "agents.toggle", "agents.new", "session.next", "session.previous"},
-			[]string{"session.rename", "session.color", "pane.restart"},
+			[]string{"session.rename", "session.color", "session.space", "space.rename", "pane.restart"},
 			[]string{"pane.close", "session.close"})},
 		{Role: mygo.RoleEditMenu, Submenu: append([]*mygo.MenuItem{{Role: mygo.RoleUndo}, {Role: mygo.RoleRedo}, mygo.Separator(),
 			{Role: mygo.RoleCut}, {Role: mygo.RoleCopy}, {Role: mygo.RolePaste}, {Role: mygo.RoleSelectAll}, mygo.Separator()},

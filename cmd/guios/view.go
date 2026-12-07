@@ -752,11 +752,20 @@ func (a *App) sessionMenu(m *ui.Menu, s *proto.Session) {
 		}
 	}
 	m.Submenu(locales.SessionMoveToProject(), func(m *ui.Menu) {
+		grouped := false
 		for _, p := range a.projectsOf(h) {
+			grouped = grouped || a.defaultProject(&p)
 			if m.Item(p.Name).Checked(p.ID == s.Project).Disabled(p.ID == s.Project).Chosen() {
 				pid := p.ID
 				a.defer_(func() { a.moveSession(id, pid) })
 			}
+		}
+		if !grouped && m.Item(locales.SpaceNone()).Chosen() {
+			a.defer_(func() { a.moveSession(id, "sessions") })
+		}
+		m.Separator()
+		if m.Item(locales.SpaceNew()).Chosen() {
+			a.defer_(func() { a.newProjectFor(id) })
 		}
 	})
 	m.Separator()

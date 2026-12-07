@@ -266,7 +266,52 @@ func (c *Client) dispatch(method string, params any) (any, error) {
 		}
 		return true, err
 
-	case "move", "project.rename", "project.close", "project.move":
+	case "move":
+		p, err := decode[proto.MoveParams](params)
+		if err != nil {
+			return nil, err
+		}
+		err = c.setSpace(c.st.nameOf(p.ID), c.spaceOf(p.Project))
+		return true, err
+
+	case "project.rename":
+		p, err := decode[proto.ProjectParams](params)
+		if err != nil {
+			return nil, err
+		}
+		name := strings.TrimSpace(p.Name)
+		if c.spaceOf(p.ID) == defaultProject || name == "" {
+			return true, nil
+		}
+		names, err := c.sessionsInSpace(c.spaceOf(p.ID))
+		if err != nil {
+			return true, err
+		}
+		for _, s := range names {
+			if err := c.setSpace(s, name); err != nil {
+				return true, err
+			}
+		}
+		return true, nil
+
+	case "project.close":
+		p, err := decode[proto.IDParams](params)
+		if err != nil {
+			return nil, err
+		}
+		names, err := c.sessionsInSpace(c.spaceOf(p.ID))
+		if err != nil {
+			return true, err
+		}
+		for _, s := range names {
+			if _, err := c.verb("kill-session", map[string]any{"session": s}); err != nil {
+				return true, err
+			}
+		}
+		c.kickState()
+		return true, nil
+
+	case "project.move":
 		return true, nil
 
 	case "project.create":

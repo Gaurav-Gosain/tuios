@@ -503,6 +503,38 @@ func (k *stateKeeper) sessionOf(name string) string {
 	return name
 }
 
+func (c *Client) sessionsInSpace(space string) ([]string, error) {
+	if space == defaultProject {
+		space = ""
+	}
+	raw, err := c.verb("list-sessions", nil)
+	if err != nil {
+		return nil, err
+	}
+	var sl struct {
+		Sessions []sessionRow `json:"sessions"`
+	}
+	if err := jsonx.Unmarshal(raw, &sl); err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, s := range sl.Sessions {
+		if s.Space == space {
+			out = append(out, s.Name)
+		}
+	}
+	return out, nil
+}
+
+func (c *Client) setSpace(session, space string) error {
+	if space == defaultProject {
+		space = ""
+	}
+	_, err := c.verb("set-session-space", map[string]any{"session": session, "space": space})
+	c.kickState()
+	return err
+}
+
 func (c *Client) projectID(space string) string {
 	if c.host == "" {
 		return space

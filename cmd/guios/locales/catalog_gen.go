@@ -4728,6 +4728,126 @@ func (msgs Messages) ActionPaneColor() string {
 	return Catalog.Format(msgs.locale, "actionPaneColor", nil)
 }
 
+// ActionMoveToProject says "Move to project…"
+// in the language the app shows.
+func ActionMoveToProject() string { return In(i18n.Locale()).ActionMoveToProject() }
+
+// ActionMoveToProject says "Move to project…"
+// in the language of msgs.
+func (msgs Messages) ActionMoveToProject() string {
+	return Catalog.Format(msgs.locale, "actionMoveToProject", nil)
+}
+
+// ActionRenameProject says "Rename project"
+// in the language the app shows.
+func ActionRenameProject() string { return In(i18n.Locale()).ActionRenameProject() }
+
+// ActionRenameProject says "Rename project"
+// in the language of msgs.
+func (msgs Messages) ActionRenameProject() string {
+	return Catalog.Format(msgs.locale, "actionRenameProject", nil)
+}
+
+// SpacePickLabel says "Choose a project for the session"
+// in the language the app shows.
+func SpacePickLabel() string { return In(i18n.Locale()).SpacePickLabel() }
+
+// SpacePickLabel says "Choose a project for the session"
+// in the language of msgs.
+func (msgs Messages) SpacePickLabel() string {
+	return Catalog.Format(msgs.locale, "spacePickLabel", nil)
+}
+
+// SpaceInUse says "In use"
+// in the language the app shows.
+func SpaceInUse() string { return In(i18n.Locale()).SpaceInUse() }
+
+// SpaceInUse says "In use"
+// in the language of msgs.
+func (msgs Messages) SpaceInUse() string {
+	return Catalog.Format(msgs.locale, "spaceInUse", nil)
+}
+
+// SpaceNew says "New project…"
+// in the language the app shows.
+func SpaceNew() string { return In(i18n.Locale()).SpaceNew() }
+
+// SpaceNew says "New project…"
+// in the language of msgs.
+func (msgs Messages) SpaceNew() string {
+	return Catalog.Format(msgs.locale, "spaceNew", nil)
+}
+
+// SpaceNone says "No project"
+// in the language the app shows.
+func SpaceNone() string { return In(i18n.Locale()).SpaceNone() }
+
+// SpaceNone says "No project"
+// in the language of msgs.
+func (msgs Messages) SpaceNone() string {
+	return Catalog.Format(msgs.locale, "spaceNone", nil)
+}
+
+// SpaceNewTitle says "Move to a new project"
+// in the language the app shows.
+func SpaceNewTitle() string { return In(i18n.Locale()).SpaceNewTitle() }
+
+// SpaceNewTitle says "Move to a new project"
+// in the language of msgs.
+func (msgs Messages) SpaceNewTitle() string {
+	return Catalog.Format(msgs.locale, "spaceNewTitle", nil)
+}
+
+// SpaceNewDetail says "The session goes into a new project with this name. Every client shows it there."
+// in the language the app shows.
+func SpaceNewDetail() string { return In(i18n.Locale()).SpaceNewDetail() }
+
+// SpaceNewDetail says "The session goes into a new project with this name. Every client shows it there."
+// in the language of msgs.
+func (msgs Messages) SpaceNewDetail() string {
+	return Catalog.Format(msgs.locale, "spaceNewDetail", nil)
+}
+
+// SpaceNewPlaceholder says "Project name"
+// in the language the app shows.
+func SpaceNewPlaceholder() string { return In(i18n.Locale()).SpaceNewPlaceholder() }
+
+// SpaceNewPlaceholder says "Project name"
+// in the language of msgs.
+func (msgs Messages) SpaceNewPlaceholder() string {
+	return Catalog.Format(msgs.locale, "spaceNewPlaceholder", nil)
+}
+
+// SpaceNewAction says "Move"
+// in the language the app shows.
+func SpaceNewAction() string { return In(i18n.Locale()).SpaceNewAction() }
+
+// SpaceNewAction says "Move"
+// in the language of msgs.
+func (msgs Messages) SpaceNewAction() string {
+	return Catalog.Format(msgs.locale, "spaceNewAction", nil)
+}
+
+// SpaceFailed says "Could not move the session: {error}"
+// in the language the app shows.
+func SpaceFailed(error string) string { return In(i18n.Locale()).SpaceFailed(error) }
+
+// SpaceFailed says "Could not move the session: {error}"
+// in the language of msgs.
+func (msgs Messages) SpaceFailed(error string) string {
+	return Catalog.Format(msgs.locale, "spaceFailed", map[string]any{"error": error})
+}
+
+// SpaceRenameNone says "The session is in no project. Move it to a project first."
+// in the language the app shows.
+func SpaceRenameNone() string { return In(i18n.Locale()).SpaceRenameNone() }
+
+// SpaceRenameNone says "The session is in no project. Move it to a project first."
+// in the language of msgs.
+func (msgs Messages) SpaceRenameNone() string {
+	return Catalog.Format(msgs.locale, "spaceRenameNone", nil)
+}
+
 // SetKeyboardHelp says "Click a shortcut, then type the new one. Press Delete to remove it. Press Escape to keep it."
 // in the language the app shows.
 func SetKeyboardHelp() string { return In(i18n.Locale()).SetKeyboardHelp() }
