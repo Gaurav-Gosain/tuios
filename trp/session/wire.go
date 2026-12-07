@@ -131,7 +131,19 @@ const (
 	maxVerbName   = 64
 	maxVerbParams = 1 << 20
 	maxInput      = 64 << 10
+	nodeLen       = 32
+	maxRelays     = 3
+	maxRelayURL   = 512
+	ticketLen     = 137
 )
+
+// exact reads a bytes field that is either empty or exactly n bytes long.
+func (f field) exact(n int) ([]byte, error) {
+	if f.wt != wireBytes || (len(f.b) != 0 && len(f.b) != n) {
+		return nil, ErrMalformed
+	}
+	return f.bytes(n)
+}
 
 // StreamOpen is the first frame of every stream. It names the stream's family
 // and, for a pane or a transfer, its target.
@@ -182,6 +194,9 @@ type Hello struct {
 	ResumeToken []byte
 	Panes       []PaneSeq
 	Build       string
+	// RelayKey is the client's node id on a relay (caps bit 1): empty, or
+	// 32 bytes.
+	RelayKey []byte
 }
 
 // Append encodes m.
@@ -196,7 +211,8 @@ func (m *Hello) Append(b []byte) []byte {
 		b = binary.AppendUvarint(appendTag(b, 4, wireBytes), uint64(len(sub)))
 		b = append(b, sub...)
 	}
-	return appendStringField(b, 5, m.Build)
+	b = appendStringField(b, 5, m.Build)
+	return appendBytesField(b, 6, m.RelayKey)
 }
 
 // Decode reads m from a frame body.
@@ -227,6 +243,8 @@ func (m *Hello) Decode(b []byte) error {
 			m.Panes = append(m.Panes, p)
 		case 5:
 			m.Build, err = f.str(maxText)
+		case 6:
+			m.RelayKey, err = f.exact(nodeLen)
 		}
 		return err
 	})
@@ -288,6 +306,14 @@ type Welcome struct {
 	Caps        uint64
 	Resumed     bool
 	Principal   string
+	// Node is the server's node id: empty, or the 32-byte public key behind
+	// its pin.
+	Node []byte
+	// Relays are the relay URLs the server homes on, at most 3.
+	Relays []string
+	// RelayTicket lets Hello.RelayKey send to the server through its relays:
+	// empty, or 137 bytes.
+	RelayTicket []byte
 }
 
 // Append encodes m.
@@ -296,7 +322,13 @@ func (m *Welcome) Append(b []byte) []byte {
 	b = appendBytesField(b, 2, m.ResumeToken)
 	b = appendVarintField(b, 3, m.Caps)
 	b = appendBoolField(b, 4, m.Resumed)
-	return appendStringField(b, 5, m.Principal)
+	b = appendStringField(b, 5, m.Principal)
+	b = appendBytesField(b, 6, m.Node)
+	for _, r := range m.Relays {
+		b = binary.AppendUvarint(appendTag(b, 7, wireBytes), uint64(len(r)))
+		b = append(b, r...)
+	}
+	return appendBytesField(b, 8, m.RelayTicket)
 }
 
 // Decode reads m from a frame body.
@@ -316,6 +348,17 @@ func (m *Welcome) Decode(b []byte) error {
 			m.Resumed = v != 0
 		case 5:
 			m.Principal, err = f.str(maxText)
+		case 6:
+			m.Node, err = f.exact(nodeLen)
+		case 7:
+			if len(m.Relays) >= maxRelays {
+				return ErrMalformed
+			}
+			var r string
+			r, err = f.str(maxRelayURL)
+			m.Relays = append(m.Relays, r)
+		case 8:
+			m.RelayTicket, err = f.exact(ticketLen)
 		}
 		return err
 	})
