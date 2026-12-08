@@ -7241,3 +7241,28 @@ side, and `tuios attach` draws it on the far side for the others.
 - An earlier main (`38e088cbf`) stopped the output of a pane on the 150 ms
   link: the screen stayed at one line for 4 minutes. `589f4c8fc` on main
   fixed this.
+
+## 2026-12 the TRP image cutter is linear in the size of an APC
+
+The TRP server takes kitty images out of pane output (`imageCut` in
+`internal/trpserver/images.go`). An APC that has not ended stays in a hold
+until the next PTY read. Each read copied the whole hold into a new slice and
+searched it again from the start for the end of the APC. One APC of n bytes
+in 4 KiB reads cost O(n^2): 61 ms for 1 MiB, 829 ms for 4 MiB, 2.9 s for
+8 MiB with no end. A program in a pane kept the daemon reader of each attach
+busy on one core for that time.
+
+The hold now keeps its array and grows in place, and the cutter remembers
+how far it searched. A read searches only its new bytes, with one byte of
+overlap for an end split between ESC and the backslash.
+
+| 8 MiB APC with no end, 4 KiB reads | before | after |
+|---|---|---|
+| time | 2.9 s | 15 ms |
+| cost per byte at 1 MiB / 8 MiB | 89 ns / 332 ns | 1.5 ns / 1.8 ns |
+
+`TestImageCutCostIsLinear` is the budget: the cost per byte at 8 MiB may be
+at most 3 times the cost per byte at 1 MiB, best of 3 runs each. The old
+cutter fails it at 3.7 times. `TestImageCutReadSizes` holds the output
+to the same text and images for reads of 1 to 4096 bytes.
+`BenchmarkImageCutUnterminated8MiB` measures the 8 MiB case.

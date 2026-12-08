@@ -31,18 +31,24 @@ var (
 )
 
 type imageCut struct {
-	hold   []byte
-	keys   string
-	raw    []byte
-	data   []byte
-	active bool
+	hold    []byte
+	scanned int
+	keys    string
+	raw     []byte
+	data    []byte
+	active  bool
 }
 
 func (c *imageCut) feed(p []byte, text func([]byte), image func(keys string, data []byte) bool) {
 	buf := p
+	from := 0
+	owned := false
 	if len(c.hold) > 0 {
+		if bytes.HasPrefix(c.hold, apcStart) {
+			from = c.scanned
+		}
 		buf = append(c.hold, p...)
-		c.hold = nil
+		c.hold, c.scanned, owned = nil, 0, true
 	}
 	for len(buf) > 0 {
 		i := bytes.Index(buf, apcStart)
@@ -62,14 +68,23 @@ func (c *imageCut) feed(p []byte, text func([]byte), image func(keys string, dat
 			text(buf[:i])
 			buf = buf[i:]
 		}
-		end := bytes.Index(buf[len(apcStart):], apcEnd)
+		end := bytes.Index(buf[len(apcStart)+from:], apcEnd)
+		if end >= 0 {
+			end += from
+		}
+		from = 0
 		if end < 0 {
 			if len(buf)+len(c.raw) > maxAPC {
 				c.abort(text)
 				text(buf)
 				return
 			}
-			c.hold = append([]byte(nil), buf...)
+			if owned {
+				c.hold = buf
+			} else {
+				c.hold = append([]byte(nil), buf...)
+			}
+			c.scanned = max(0, len(buf)-len(apcStart)-(len(apcEnd)-1))
 			return
 		}
 		n := len(apcStart) + end + len(apcEnd)
