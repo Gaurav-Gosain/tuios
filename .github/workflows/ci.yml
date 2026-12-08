@@ -21,7 +21,7 @@ on:
   pull_request:
     # labeled: the full-suite label runs every job on the head. Any other
     # label starts a run whose jobs all skip.
-    types: [opened, synchronize, reopened, labeled]
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
   merge_group:
     types: [checks_requested]
   workflow_dispatch:
@@ -41,7 +41,12 @@ concurrency:
 jobs:
   changes:
     name: changes
-    if: github.event.action != 'labeled' || github.event.label.name == 'full-suite'
+    # A draft pull request runs no job until it is ready for review or gets the
+    # full-suite label: many drafts at once queued 30 runs and stalled landing.
+    if: >-
+      (github.event.action != 'labeled' || github.event.label.name == 'full-suite')
+      && (github.event_name != 'pull_request' || !github.event.pull_request.draft
+          || github.event.label.name == 'full-suite')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -192,7 +197,7 @@ jobs:
   # of a reusable workflow reports no job of that name.
   ci-result:
     name: CI result
-    if: ${{ !cancelled() && (github.event.action != 'labeled' || github.event.label.name == 'full-suite') }}
+    if: ${{ !cancelled() && (github.event.action != 'labeled' || github.event.label.name == 'full-suite') && (github.event_name != 'pull_request' || !github.event.pull_request.draft || github.event.label.name == 'full-suite') }}
     needs: [changes, go-test, lint, libraries, binary-size, ghostty-vt, learn-web, clienttests, docker-build, mixed-versions, nix-vendor-hash, spec]
     runs-on: ubuntu-latest
     timeout-minutes: 5
