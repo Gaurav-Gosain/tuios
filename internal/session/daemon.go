@@ -979,10 +979,10 @@ func (d *Daemon) onSessionCreated(s *Session) {
 		}
 		switch {
 		case ev.Type == EventWindowClosed:
-			d.releaseRemoteHolds(ev.Window, taskReleasePaneClosed)
+			s.afterStateUnlockLocked(func() { d.releaseRemoteHolds(ev.Window, taskReleasePaneClosed) })
 			d.noteHoldPaneClosed(ev.Window)
 		case ev.Type == EventAgentState && ev.State == AgentStateNone.Name():
-			d.releaseRemoteHolds(ev.Window, taskReleaseAgentLeft)
+			s.afterStateUnlockLocked(func() { d.releaseRemoteHolds(ev.Window, taskReleaseAgentLeft) })
 		}
 		d.activity.noteSessionEvent(s, ev)
 		if ev.Type == EventAgentState {

@@ -1358,6 +1358,7 @@ type Session struct {
 	discardHistory   atomic.Bool
 
 	stateMu           sync.RWMutex
+	afterUnlock       []func()
 	snapSeq           atomic.Uint64
 	pushSeen          map[string]uint64
 	refusedOrigin     string
@@ -2909,7 +2910,7 @@ func (s *Session) UpdateStateFrom(state *SessionState, seen bool) bool {
 
 func (s *Session) updateStateFrom(state *SessionState, seen bool) (accepted, behind bool, seq uint64) {
 	s.stateMu.Lock()
-	defer s.stateMu.Unlock()
+	defer s.unlockState()
 
 	origin := state.PushOrigin
 	s.notePushLocked(origin, state.PushSeq)
@@ -3113,7 +3114,7 @@ func (s *Session) mutateState(fn func(state *SessionState) error) error {
 
 func (s *Session) mutateStateLocked(fn func(state *SessionState) error) (*SessionState, error) {
 	s.stateMu.Lock()
-	defer s.stateMu.Unlock()
+	defer s.unlockState()
 
 	before := snapshotLifecycle(s.state)
 	focusBefore := focusViewOf(s.state)
@@ -3153,6 +3154,19 @@ func (s *Session) mutateStateLocked(fn func(state *SessionState) error) (*Sessio
 	s.noteStateChangeLocked()
 	s.emitLifecycleLocked(before)
 	return s.snapshotStateLocked(), nil
+}
+
+func (s *Session) afterStateUnlockLocked(fn func()) {
+	s.afterUnlock = append(s.afterUnlock, fn)
+}
+
+func (s *Session) unlockState() {
+	after := s.afterUnlock
+	s.afterUnlock = nil
+	s.stateMu.Unlock()
+	for _, fn := range after {
+		fn()
+	}
 }
 
 func (s *Session) emitLifecycleLocked(before lifecycleSnapshot) {
