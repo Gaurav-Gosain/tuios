@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/quic-go/quic-go"
@@ -24,7 +25,8 @@ func quicConfig() *quic.Config {
 }
 
 type quicConn struct {
-	c *quic.Conn
+	c     *quic.Conn
+	nudge *nudger
 
 	mu   sync.Mutex
 	tr   *quic.Transport
@@ -37,7 +39,7 @@ func (q *quicConn) OpenStream(ctx context.Context) (Stream, error) {
 	if err != nil {
 		return nil, mapQUICErr(err)
 	}
-	return quicStream{s}, nil
+	return quicStream{s, q.nudge}, nil
 }
 
 func (q *quicConn) AcceptStream(ctx context.Context) (Stream, error) {
@@ -45,7 +47,7 @@ func (q *quicConn) AcceptStream(ctx context.Context) (Stream, error) {
 	if err != nil {
 		return nil, mapQUICErr(err)
 	}
-	return quicStream{s}, nil
+	return quicStream{s, q.nudge}, nil
 }
 
 func (q *quicConn) SendDatagram(b []byte) error { return mapQUICErr(q.c.SendDatagram(b)) }
@@ -139,7 +141,10 @@ func mapQUICErr(err error) error {
 	return err
 }
 
-type quicStream struct{ s *quic.Stream }
+type quicStream struct {
+	s *quic.Stream
+	n *nudger
+}
 
 func (s quicStream) Read(p []byte) (int, error) {
 	n, err := s.s.Read(p)
@@ -148,6 +153,9 @@ func (s quicStream) Read(p []byte) (int, error) {
 
 func (s quicStream) Write(p []byte) (int, error) {
 	n, err := s.s.Write(p)
+	if n > 0 {
+		s.n.wrote()
+	}
 	return n, mapQUICErr(err)
 }
 
@@ -182,5 +190,95 @@ func dialQUIC(ctx context.Context, addr string, tlsConf *tls.Config) (*quicConn,
 		_ = tr.Close()
 		return nil, err
 	}
-	return &quicConn{c: c, tr: tr, udp: udp}, nil
+	return &quicConn{c: c, nudge: newNudger(c), tr: tr, udp: udp}, nil
+}
+
+// nudgeOff turns the nudge off, for a test that measures without it.
+var nudgeOff atomic.Bool
+
+// A nudger gets data through soon after a link outage ends. While packets go
+// unanswered, QUIC doubles its probe timeout after each probe, so after a
+// 10 s outage the next probe can be seconds away, and nothing moves until it
+// goes. A nudger watches a connection that has written stream data. When no
+// packet came back for a probe timeout, it sends an empty datagram every
+// nudgeEvery until one does. The first nudge through gets an ack, the ack
+// shows the lost packets, and QUIC sends them again at once. A connection that
+// writes nothing starts no nudger, so an idle link sends no more than before.
+type nudger struct {
+	c      *quic.Conn
+	writes atomic.Uint64
+	armed  atomic.Bool
+}
+
+func newNudger(c *quic.Conn) *nudger { return &nudger{c: c} }
+
+func (n *nudger) wrote() {
+	if n == nil {
+		return
+	}
+	n.writes.Add(1)
+	if n.armed.Load() || !n.armed.CompareAndSwap(false, true) {
+		return
+	}
+	go n.watch()
+}
+
+func (n *nudger) watch() {
+	t := time.NewTimer(time.Hour)
+	defer t.Stop()
+	for {
+		n.run(t)
+		n.armed.Store(false)
+		if n.c.Context().Err() != nil {
+			return
+		}
+		// A write between the last look and the disarm found the nudger
+		// armed and started none. Take it over here.
+		if !n.armed.CompareAndSwap(false, true) {
+			return
+		}
+	}
+}
+
+// run watches until the peer answers and nothing new was written since.
+func (n *nudger) run(t *time.Timer) {
+	st := n.c.ConnectionStats()
+	recv, writes := st.PacketsReceived, n.writes.Load()
+	t.Reset(nudgeAfter(st))
+	for {
+		select {
+		case <-n.c.Context().Done():
+			return
+		case <-t.C:
+		}
+		st = n.c.ConnectionStats()
+		if st.PacketsReceived != recv {
+			w := n.writes.Load()
+			if w == writes {
+				return
+			}
+			recv, writes = st.PacketsReceived, w
+			t.Reset(nudgeAfter(st))
+			continue
+		}
+		if !nudgeOff.Load() {
+			_ = n.c.SendDatagram(nil)
+		}
+		t.Reset(nudgeEvery(st))
+	}
+}
+
+// nudgeAfter is how long a write waits for any packet before the first
+// nudge: about one probe timeout of QUIC, so a live link never sees one.
+func nudgeAfter(st quic.ConnectionStats) time.Duration {
+	if st.SmoothedRTT == 0 {
+		return 500 * time.Millisecond
+	}
+	return max(st.SmoothedRTT+4*st.MeanDeviation+50*time.Millisecond, 100*time.Millisecond)
+}
+
+// nudgeEvery is the gap between nudges. A link that comes back gets the
+// lost data within about this gap and one round trip.
+func nudgeEvery(st quic.ConnectionStats) time.Duration {
+	return min(max(st.SmoothedRTT, 150*time.Millisecond), time.Second)
 }

@@ -146,7 +146,7 @@ func (l *Listener) acceptQUIC() {
 		if err != nil {
 			return
 		}
-		l.deliver(&quicConn{c: c})
+		l.deliver(&quicConn{c: c, nudge: newNudger(c)})
 	}
 }
 

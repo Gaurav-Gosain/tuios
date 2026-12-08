@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -460,5 +461,61 @@ func TestE2EMigrationKeepsTheConnection(t *testing.T) {
 	}
 	if c.LocalAddr().String() == local {
 		t.Fatal("the client's local address did not change")
+	}
+}
+
+// TestE2EWriteInAnOutageArrivesSoonAfter cuts the link for 8 s and writes
+// 2 s into the cut. QUIC backs off its probe timeout, so on its own the next
+// probe after the cut can come seconds late. The nudge must get the write
+// through soon after the link comes back.
+func TestE2EWriteInAnOutageArrivesSoonAfter(t *testing.T) {
+	if os.Getenv("TRP_NUDGE_OFF") == "1" {
+		nudgeOff.Store(true)
+		defer nudgeOff.Store(false)
+	}
+	s := startEcho(t, ListenOptions{NoTCP: true})
+	prof := linkshim.Profile{Delay: 25 * time.Millisecond}
+	shim, err := linkshim.New(s.l.Addr().String(), prof, prof, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer shim.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	c, err := dialer(s, true, false).Dial(ctx, shim.Addr())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.CloseWithError(0, "")
+	echo(t, c, 32<<10)
+	st, err := c.OpenStream(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 1)
+	for _, b := range []byte("ab") {
+		if _, err := st.Write([]byte{b}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.ReadFull(st, buf); err != nil || buf[0] != b {
+			t.Fatalf("echo before the cut: %q, %v", buf, err)
+		}
+	}
+	shim.Outage(true)
+	time.Sleep(2 * time.Second)
+	if _, err := st.Write([]byte("c")); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(6 * time.Second)
+	shim.Outage(false)
+	back := time.Now()
+	_ = st.SetReadDeadline(back.Add(20 * time.Second))
+	if _, err := io.ReadFull(st, buf); err != nil || buf[0] != 'c' {
+		t.Fatalf("echo after the cut: %q, %v", buf, err)
+	}
+	took := time.Since(back)
+	t.Logf("the echo came %v after the link came back", took)
+	if took > time.Second {
+		t.Fatalf("the echo came %v after the link came back, want under 1 s", took)
 	}
 }
