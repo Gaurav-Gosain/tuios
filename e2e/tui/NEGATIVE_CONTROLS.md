@@ -22453,3 +22453,13 @@ All four cuts were in one build, and the two tests ran once. Run on
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^(TestPluginsInstallTrustReport|TestPanePluginInstallConfirmedAtTheClient)$' .
 ```
+## Agent tokens: no fallback to another session
+
+TestTRPAgentTokens (e2e/tui/trp_agent_token_test.go).
+
+| Control | Caught by |
+| --- | --- |
+| callerSession skips tokenBound and findTargetSession falls back to MostRecentSession for a token | "mover asks session-info with no session" (it answered the most recent session) |
+
+The reader case, session-info with no session after a window opens in the other session, passes under this control too: the grant check fills in the session of a token that has one. It stays as a guard on that path.
+
