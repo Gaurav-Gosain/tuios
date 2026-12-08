@@ -99,6 +99,7 @@ func b2f(b bool) float32 {
 func (a *App) view(c *ui.Context) {
 	a.seenDark = c.Theme().Dark
 	a.sbLabels = a.sessionLabels()
+	dialogInput = a.seeInput
 	if a.dbg.on {
 		t0 := time.Now()
 		defer func() { a.debugFrame(time.Since(t0)) }()
@@ -219,6 +220,7 @@ func (a *App) view(c *ui.Context) {
 			a.rightHandle(c, right)
 		}
 	})
+	row.ObserveInput(a.seeInput)
 	a.keepKeyboard(row)
 	a.mainControls(c, pal, rightPad)
 	keepOverlay(c)
@@ -242,6 +244,9 @@ func (a *App) view(c *ui.Context) {
 	a.pluginDialogView(c, pal)
 	a.worktreeView(c, pal)
 	a.keysCard(c, pal)
+	a.keycastView(c, pal)
+	a.celebrationView(c, pal)
+	a.saverView(c, pal)
 	a.keySink(c)
 	if !a.previewShown {
 		a.previewKey = ""

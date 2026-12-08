@@ -54,6 +54,7 @@ var GUIActionDescriptions = map[string]string{
 	"gui_popup_close":          "Close the popup that is open over the panes",
 	"gui_learn_tour":           "Start a short tour of the guios keys",
 	"gui_learn_tutor":          "Open the tuios tutor in a popup",
+	"gui_celebrate":            "Celebrate: a burst of confetti over the pane",
 }
 
 // GUIMenuIDs maps each id of a guios menu command to the action it runs. The
@@ -99,6 +100,7 @@ var GUIMenuIDs = func() map[string]string {
 		"popup.close":      "gui_popup_close",
 		"learn.tour":       "gui_learn_tour",
 		"learn.tutor":      "gui_learn_tutor",
+		"view.celebrate":   "gui_celebrate",
 	}
 	for n := '1'; n <= '9'; n++ {
 		m["workspace."+string(n)] = "switch_workspace_" + string(n)

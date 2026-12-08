@@ -17,7 +17,12 @@ var (
 
 var enterKeys = []ui.Keyframe{{At: 0, Value: 0}, {At: motionQuick.Duration, Value: 1, Ease: easeOut}}
 
+var dialogInput func(ui.InputEvent)
+
 func dialogMotion(backdrop, panel ui.Element, scrim ui.Color) {
+	if dialogInput != nil {
+		backdrop.ObserveInput(dialogInput)
+	}
 	backdrop.Transition(ui.ElementTransition{Animation: &motionQuick, Exit: &ui.Motion{Opacity: 0}})
 	k := panel.Keyframes("in", enterKeys)
 	backdrop.Background(scrim.Alpha(k))

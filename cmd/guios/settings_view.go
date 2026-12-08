@@ -682,6 +682,75 @@ func (a *App) appearancePage(c *ui.Context, pal *palette) {
 		})
 	})
 	a.themeGroup(c, pal)
+	a.saverGroup(c, pal)
+	a.keycastGroup(c, pal)
+}
+
+var saverIdleChoices = []int{1, 2, 5, 10, 15, 30, 60, 120, 240}
+
+func (a *App) saverGroup(c *ui.Context, pal *palette) {
+	s := &a.set
+	settingsGroup(c, pal, locales.SetSaverGroup(), locales.SetSaverGroupDetail(), func() {
+		settingRow(c, pal, locales.SetSaverOn(), "", func() {
+			if button(c, "saver-try", locales.SetSaverTry(), "", false, pal) {
+				a.startScreensaver()
+			}
+			toggle(c.Key("saver-on"), &s.SaverOn, pal)
+		})
+		if !s.SaverOn {
+			return
+		}
+		idle := s.SaverIdle
+		if !slices.Contains(saverIdleChoices, idle) {
+			idle = config.ScreensaverDefaultIdleMinutes
+		}
+		settingRow(c, pal, locales.SetSaverIdle(), "", func() {
+			popup(c, "saver-idle", &idle, saverIdleChoices, locales.SetSaverIdleMinutes, 160, pal)
+		})
+		s.SaverIdle = idle
+		effect := s.SaverEffect
+		if !slices.Contains(config.ScreensaverEffects, effect) {
+			effect = config.ScreensaverRandomEffect
+		}
+		settingRow(c, pal, locales.SetSaverEffect(), "", func() {
+			popup(c, "saver-effect", &effect, config.ScreensaverEffects, saverEffectName, 180, pal)
+		})
+		s.SaverEffect = effect
+		settingRow(c, pal, locales.SetSaverBusy(), locales.SetSaverBusyDetail(), func() {
+			toggle(c.Key("saver-busy"), &s.SaverBusy, pal)
+		})
+	})
+}
+
+func saverEffectName(name string) string {
+	if name == config.ScreensaverRandomEffect {
+		return locales.SetSaverEffectRandom()
+	}
+	return name
+}
+
+var keycastCounts = func() []int {
+	var out []int
+	for n := config.ShowKeyCountMin; n <= config.ShowKeyCountMax; n++ {
+		out = append(out, n)
+	}
+	return out
+}()
+
+func (a *App) keycastGroup(c *ui.Context, pal *palette) {
+	s := &a.set
+	settingsGroup(c, pal, locales.SetShowKeysGroup(), locales.SetShowKeysGroupDetail(), func() {
+		settingRow(c, pal, locales.SetShowKeys(), "", func() {
+			toggle(c.Key("show-keys"), &s.ShowKeys, pal)
+		})
+		n := a.keycastCount()
+		settingRow(c, pal, locales.SetShowKeyCount(), "", func() {
+			popup(c, "show-key-count", &n, keycastCounts, strconv.Itoa, 100, pal)
+		})
+		if n != a.keycastCount() {
+			s.ShowKeyCount = n
+		}
+	})
 }
 
 func languageName(tag string) string {

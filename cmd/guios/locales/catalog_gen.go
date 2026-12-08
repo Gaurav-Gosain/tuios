@@ -18333,3 +18333,193 @@ func FwdHintRemove() string { return In(i18n.Locale()).FwdHintRemove() }
 func (msgs Messages) FwdHintRemove() string {
 	return Catalog.Format(msgs.locale, "fwdHintRemove", nil)
 }
+
+// ShowKeysOff says "Show keys is off."
+// in the language the app shows.
+func ShowKeysOff() string { return In(i18n.Locale()).ShowKeysOff() }
+
+// ShowKeysOff says "Show keys is off."
+// in the language of msgs.
+func (msgs Messages) ShowKeysOff() string {
+	return Catalog.Format(msgs.locale, "showKeysOff", nil)
+}
+
+// ShowKeysLabel says "Keys pressed"
+// in the language the app shows.
+func ShowKeysLabel() string { return In(i18n.Locale()).ShowKeysLabel() }
+
+// ShowKeysLabel says "Keys pressed"
+// in the language of msgs.
+func (msgs Messages) ShowKeysLabel() string {
+	return Catalog.Format(msgs.locale, "showKeysLabel", nil)
+}
+
+// SaverLabel says "Screen saver: {name}. Press a key to stop it."
+// in the language the app shows.
+func SaverLabel(name string) string { return In(i18n.Locale()).SaverLabel(name) }
+
+// SaverLabel says "Screen saver: {name}. Press a key to stop it."
+// in the language of msgs.
+func (msgs Messages) SaverLabel(name string) string {
+	return Catalog.Format(msgs.locale, "saverLabel", map[string]any{"name": name})
+}
+
+// SaverCannotStart says "The screen saver cannot start in a window this small."
+// in the language the app shows.
+func SaverCannotStart() string { return In(i18n.Locale()).SaverCannotStart() }
+
+// SaverCannotStart says "The screen saver cannot start in a window this small."
+// in the language of msgs.
+func (msgs Messages) SaverCannotStart() string {
+	return Catalog.Format(msgs.locale, "saverCannotStart", nil)
+}
+
+// SetSaverGroup says "Screen saver"
+// in the language the app shows.
+func SetSaverGroup() string { return In(i18n.Locale()).SetSaverGroup() }
+
+// SetSaverGroup says "Screen saver"
+// in the language of msgs.
+func (msgs Messages) SetSaverGroup() string {
+	return Catalog.Format(msgs.locale, "setSaverGroup", nil)
+}
+
+// SetSaverGroupDetail says "An effect plays on the screen after a time with no input. Press a key to stop it."
+// in the language the app shows.
+func SetSaverGroupDetail() string { return In(i18n.Locale()).SetSaverGroupDetail() }
+
+// SetSaverGroupDetail says "An effect plays on the screen after a time with no input. Press a key to stop it."
+// in the language of msgs.
+func (msgs Messages) SetSaverGroupDetail() string {
+	return Catalog.Format(msgs.locale, "setSaverGroupDetail", nil)
+}
+
+// SetSaverOn says "Screen saver"
+// in the language the app shows.
+func SetSaverOn() string { return In(i18n.Locale()).SetSaverOn() }
+
+// SetSaverOn says "Screen saver"
+// in the language of msgs.
+func (msgs Messages) SetSaverOn() string {
+	return Catalog.Format(msgs.locale, "setSaverOn", nil)
+}
+
+// SetSaverIdle says "Start after"
+// in the language the app shows.
+func SetSaverIdle() string { return In(i18n.Locale()).SetSaverIdle() }
+
+// SetSaverIdle says "Start after"
+// in the language of msgs.
+func (msgs Messages) SetSaverIdle() string {
+	return Catalog.Format(msgs.locale, "setSaverIdle", nil)
+}
+
+// SetSaverIdleMinutes says "{n, plural, one {# minute} other {# minutes}}"
+// in the language the app shows.
+func SetSaverIdleMinutes(n int) string { return In(i18n.Locale()).SetSaverIdleMinutes(n) }
+
+// SetSaverIdleMinutes says "{n, plural, one {# minute} other {# minutes}}"
+// in the language of msgs.
+func (msgs Messages) SetSaverIdleMinutes(n int) string {
+	return Catalog.Format(msgs.locale, "setSaverIdleMinutes", map[string]any{"n": n})
+}
+
+// SetSaverEffect says "Effect"
+// in the language the app shows.
+func SetSaverEffect() string { return In(i18n.Locale()).SetSaverEffect() }
+
+// SetSaverEffect says "Effect"
+// in the language of msgs.
+func (msgs Messages) SetSaverEffect() string {
+	return Catalog.Format(msgs.locale, "setSaverEffect", nil)
+}
+
+// SetSaverEffectRandom says "Random"
+// in the language the app shows.
+func SetSaverEffectRandom() string { return In(i18n.Locale()).SetSaverEffectRandom() }
+
+// SetSaverEffectRandom says "Random"
+// in the language of msgs.
+func (msgs Messages) SetSaverEffectRandom() string {
+	return Catalog.Format(msgs.locale, "setSaverEffectRandom", nil)
+}
+
+// SetSaverBusy says "Start when panes are busy"
+// in the language the app shows.
+func SetSaverBusy() string { return In(i18n.Locale()).SetSaverBusy() }
+
+// SetSaverBusy says "Start when panes are busy"
+// in the language of msgs.
+func (msgs Messages) SetSaverBusy() string {
+	return Catalog.Format(msgs.locale, "setSaverBusy", nil)
+}
+
+// SetSaverBusyDetail says "Off: the screen saver waits while a program or an agent runs."
+// in the language the app shows.
+func SetSaverBusyDetail() string { return In(i18n.Locale()).SetSaverBusyDetail() }
+
+// SetSaverBusyDetail says "Off: the screen saver waits while a program or an agent runs."
+// in the language of msgs.
+func (msgs Messages) SetSaverBusyDetail() string {
+	return Catalog.Format(msgs.locale, "setSaverBusyDetail", nil)
+}
+
+// SetSaverTry says "Try"
+// in the language the app shows.
+func SetSaverTry() string { return In(i18n.Locale()).SetSaverTry() }
+
+// SetSaverTry says "Try"
+// in the language of msgs.
+func (msgs Messages) SetSaverTry() string {
+	return Catalog.Format(msgs.locale, "setSaverTry", nil)
+}
+
+// SetShowKeysGroup says "Show keys"
+// in the language the app shows.
+func SetShowKeysGroup() string { return In(i18n.Locale()).SetShowKeysGroup() }
+
+// SetShowKeysGroup says "Show keys"
+// in the language of msgs.
+func (msgs Messages) SetShowKeysGroup() string {
+	return Catalog.Format(msgs.locale, "setShowKeysGroup", nil)
+}
+
+// SetShowKeysGroupDetail says "The keys you press show at the bottom of the window, for a screen recording."
+// in the language the app shows.
+func SetShowKeysGroupDetail() string { return In(i18n.Locale()).SetShowKeysGroupDetail() }
+
+// SetShowKeysGroupDetail says "The keys you press show at the bottom of the window, for a screen recording."
+// in the language of msgs.
+func (msgs Messages) SetShowKeysGroupDetail() string {
+	return Catalog.Format(msgs.locale, "setShowKeysGroupDetail", nil)
+}
+
+// SetShowKeys says "Show keys"
+// in the language the app shows.
+func SetShowKeys() string { return In(i18n.Locale()).SetShowKeys() }
+
+// SetShowKeys says "Show keys"
+// in the language of msgs.
+func (msgs Messages) SetShowKeys() string {
+	return Catalog.Format(msgs.locale, "setShowKeys", nil)
+}
+
+// SetShowKeyCount says "Keys shown"
+// in the language the app shows.
+func SetShowKeyCount() string { return In(i18n.Locale()).SetShowKeyCount() }
+
+// SetShowKeyCount says "Keys shown"
+// in the language of msgs.
+func (msgs Messages) SetShowKeyCount() string {
+	return Catalog.Format(msgs.locale, "setShowKeyCount", nil)
+}
+
+// ActionCelebrate says "Celebrate"
+// in the language the app shows.
+func ActionCelebrate() string { return In(i18n.Locale()).ActionCelebrate() }
+
+// ActionCelebrate says "Celebrate"
+// in the language of msgs.
+func (msgs Messages) ActionCelebrate() string {
+	return Catalog.Format(msgs.locale, "actionCelebrate", nil)
+}

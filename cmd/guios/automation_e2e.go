@@ -207,6 +207,30 @@ func startProbe(a *App) {
 						conn.Write(append(line, '\n'))
 						continue
 					}
+					if id, ok := strings.CutPrefix(sc.Text(), "menukeys "); ok {
+						got := make(chan string, 1)
+						a.update(func() { got <- a.actionKeys(id) })
+						conn.Write([]byte(strconv.Quote(<-got) + "\n"))
+						continue
+					}
+					if sc.Text() == "fx" {
+						got := make(chan map[string]any, 1)
+						a.update(func() {
+							var keys []string
+							for _, k := range a.cast.keys {
+								l := k.label()
+								if k.count > 1 {
+									l += " x" + strconv.Itoa(k.count)
+								}
+								keys = append(keys, l)
+							}
+							got <- map[string]any{"keycast": a.keycastOn(), "keys": keys, "saver": a.saver.active, "saver_loading": a.saver.loading,
+								"saver_runs": a.saver.started, "effect": a.saver.name, "confetti": len(a.party.parts), "party_at": a.party.at.UnixMilli()}
+						})
+						line, _ := json.Marshal(<-got)
+						conn.Write(append(line, '\n'))
+						continue
+					}
 					if sc.Text() == "notes" {
 						got := make(chan map[string]any, 1)
 						a.update(func() {

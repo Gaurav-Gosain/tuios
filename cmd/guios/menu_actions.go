@@ -125,6 +125,7 @@ var menuActions = []menuAction{
 	{id: "theme.pick", menu: "View"},
 	{id: "theme.edit", menu: "View"},
 	{id: "pane.color", menu: "Pane"},
+	{id: "view.celebrate", menu: "View"},
 }
 
 func findMenuAction(id string) (menuAction, bool) {

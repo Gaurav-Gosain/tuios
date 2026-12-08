@@ -54,7 +54,19 @@ type Settings struct {
 	ReplyRows int `json:"-"`
 	// HintsOpen is the tuios config's hints.open: whether a hint label
 	// typed with Ctrl or Cmd opens its link or path.
-	HintsOpen      bool   `json:"-"`
+	HintsOpen bool `json:"-"`
+	// ShowKeys and ShowKeyCount are debug.show_key_events and
+	// debug.show_key_count in the same file: the keycast of recent keys
+	// and how many keys it keeps (zero keeps the default).
+	ShowKeys     bool `json:"-"`
+	ShowKeyCount int  `json:"-"`
+	// SaverOn, SaverIdle, SaverEffect and SaverBusy are the [screensaver]
+	// section of the same file: enabled, idle_minutes, effect and
+	// while_busy.
+	SaverOn        bool   `json:"-"`
+	SaverIdle      int    `json:"-"`
+	SaverEffect    string `json:"-"`
+	SaverBusy      bool   `json:"-"`
 	SessionHistory bool   `json:"sessionHistory"` // the sidebar lists the agents' ended conversations
 	QuitConfirm    bool   `json:"quitConfirm"`    // tell, the first time, that quitting keeps sessions
 	AppIcon        string `json:"appIcon"`        // macOS: AppIcons; elsewhere the icon is always in the notification area

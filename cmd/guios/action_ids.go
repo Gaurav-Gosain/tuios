@@ -17,6 +17,7 @@ var idActions = map[string]bool{
 	"agent_reply": true, "agent_review": true, "agent_snooze": true, "inbox_ship": true,
 	"screenshot_window": true, "toggle_logs": true, "debug_prefix_logs": true, "toggle_tape_manager": true, "tape_prefix_review": true,
 	"toggle_focus_follows_mouse": true, "kill_session_quit": true, "toggle_cache_stats": true, "debug_prefix_cache": true,
+	"start_screensaver": true, "debug_prefix_showkeys": true, "gui_celebrate": true,
 }
 
 var switchActions = []string{
@@ -101,6 +102,12 @@ func (a *App) runIDAction(action string) bool {
 		a.dbg = debugCard{on: !a.dbg.on}
 	case "toggle_tape_manager", "tape_prefix_review":
 		a.openTapes()
+	case "start_screensaver":
+		a.startScreensaver()
+	case "debug_prefix_showkeys":
+		a.toggleKeycast()
+	case "gui_celebrate":
+		a.celebrate(true)
 	case "toggle_focus_follows_mouse":
 		s := a.set.Clone()
 		s.FocusFollowsMouse = !s.FocusFollowsMouse

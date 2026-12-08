@@ -35,6 +35,10 @@ func settingsIndex() []searchEntry {
 		{"appearance", locales.SetAppearance(), "window-theme dark light mode system"},
 		{"appearance", locales.SetLanguage(), "language locale translation chinese english 语言 中文"},
 		{"appearance", locales.SetTranslucent(), "window-translucent vibrancy blur material transparency"},
+		{"appearance", locales.SetSaverOn(), "screensaver screen saver idle effect animation tuiffects"},
+		{"appearance", locales.SetSaverEffect(), "screensaver effect random matrix rain"},
+		{"appearance", locales.SetShowKeys(), "show_key_events showkeys keycast screencast recording keys pressed"},
+		{"appearance", locales.SetShowKeyCount(), "show_key_count showkeys keycast count"},
 		{"appearance", locales.SetBackground(), "theme background wash colors terminal petal mist meadow dusk tide apricot aurora dune paper plain gradient color"},
 
 		{"terminal", locales.SetFont(), "font-family typeface jetbrains mono nerd"},
@@ -121,6 +125,7 @@ var actionWords = map[string]string{
 	"popup.close":         "popup float floating overlay dismiss close tml dialog",
 	"learn.tour":          "learn tour tutorial help start basics keys guide onboarding",
 	"learn.tutor":         "learn tutor tutorial lessons practice keys help",
+	"view.celebrate":      "celebrate confetti party sparkle",
 	"session.next":        "switch tab forward",
 	"session.previous":    "switch tab back backward",
 	"session.rename":      "name title label",
