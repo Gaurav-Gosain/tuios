@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 )
 
 // Web Push payload v1 fields, end to end: a real daemon, the stub push
@@ -151,16 +150,10 @@ func TestWebPushCarriesTheAnswerFields(t *testing.T) {
 	if _, verr := ctl.call(t, "respond", map[string]any{"session": streamSession, "window": w0, "action": "approve", "prompt_id": pid, "human_nonce": nonce}); verr != nil {
 		t.Fatalf("ASSERTION: respond refused the prompt_id of the push: %v", verr)
 	}
-	deadline := time.Now().Add(uiTimeout)
-	for time.Now().Before(deadline) {
-		if b, _ := os.ReadFile(got); string(b) == "1" {
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if b, _ := os.ReadFile(got); string(b) != "1" {
-		t.Fatalf("ASSERTION: the pane got %q from respond, want 1", b)
-	}
+	waitUntil(t, "the pane gets 1 from respond", uiTimeout, func() (bool, string) {
+		b, _ := os.ReadFile(got)
+		return string(b) == "1", fmt.Sprintf("the pane got %q", b)
+	})
 	if out, err := tuiosCLI(t, base, "set-agent-state", "-s", streamSession, "-w", w0, "working"); err != nil {
 		t.Fatalf("set-agent-state working: %v\n%s", err, out)
 	}
