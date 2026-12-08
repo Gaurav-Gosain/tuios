@@ -22,7 +22,7 @@ its client.
 
 The specification is at
 [superlogical.com/rex/docs/build/program-resume](https://www.superlogical.com/rex/docs/build/program-resume).
-This package follows revision 0.5 (2026-11-25).
+This package follows revision 0.6 (2026-12-01).
 
 ## Install
 

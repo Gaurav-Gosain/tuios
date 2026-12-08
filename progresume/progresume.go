@@ -1,5 +1,5 @@
 // Package progresume reads and writes the Program Resume Protocol (OSC 7577),
-// revision 0.5.
+// revision 0.6.
 //
 // A program tells its terminal how to bring it back after the terminal
 // restarts: an argument list, an owning pid, the time, and a hash that proves
@@ -22,6 +22,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -220,7 +221,7 @@ func Parse(payload []byte, token string, now time.Time) Result {
 				res.Reason = "the cwd cannot be decoded"
 				return res
 			}
-			if !strings.HasPrefix(cwd, "/") {
+			if !isAbsPath(pathOS, cwd) {
 				res.Reason = "the cwd is not an absolute path"
 				return res
 			}
@@ -305,14 +306,41 @@ func decodeArgv(v string) ([]string, string) {
 	switch {
 	case first == "":
 		return nil, "argv has no program"
-	case strings.HasPrefix(first, "/"):
-	case strings.Contains(first, "/"):
+	case isAbsPath(pathOS, first):
+	case !isBareName(first):
 		return nil, "the program is a relative path"
 	case strings.HasPrefix(first, "-"):
 		return nil, "the program starts with -"
 	}
 	return argv, ""
 }
+
+var pathOS = runtime.GOOS
+
+func isAbsPath(goos, p string) bool {
+	if goos != "windows" {
+		return strings.HasPrefix(p, "/")
+	}
+	if hasDriveLetter(p) {
+		return len(p) > 2 && isPathSep(p[2])
+	}
+	if len(p) < 2 || !isPathSep(p[0]) || !isPathSep(p[1]) {
+		return false
+	}
+	rest := p[2:]
+	i := strings.IndexAny(rest, "/\\")
+	return i > 0 && i+1 < len(rest) && !isPathSep(rest[i+1])
+}
+
+func isBareName(p string) bool {
+	return !strings.ContainsAny(p, "/\\") && !hasDriveLetter(p)
+}
+
+func hasDriveLetter(p string) bool {
+	return len(p) >= 2 && p[1] == ':' && (p[0] >= 'a' && p[0] <= 'z' || p[0] >= 'A' && p[0] <= 'Z')
+}
+
+func isPathSep(c byte) bool { return c == '/' || c == '\\' }
 
 func decodeText(p string) (string, bool) {
 	enc := base64.RawStdEncoding

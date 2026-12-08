@@ -1,6 +1,7 @@
 package progresume
 
 import (
+	"encoding/base64"
 	"slices"
 	"strconv"
 	"strings"
@@ -201,4 +202,52 @@ func carriable(s string) bool {
 		}
 	}
 	return true
+}
+
+// Revision 0.6 (2026-12-01) says which paths are absolute on Windows and what
+// a bare command name is. The paths are the specification's own examples.
+func TestPathRulesRevision06(t *testing.T) {
+	T := strconv.FormatInt(specNow.Unix(), 10)
+	report := func(argv0, cwd string) string {
+		body := "pid=74877:time=" + T + ":argv=" + base64.StdEncoding.EncodeToString([]byte(argv0))
+		if cwd != "" {
+			body += ":cwd=" + base64.StdEncoding.EncodeToString([]byte(cwd))
+		}
+		return "7577;" + body + ":mac=" + Mac(body, specToken)
+	}
+	cases := []struct {
+		goos, argv0, cwd string
+		want             Outcome
+	}{
+		{"linux", "nvim", "", Accepted},
+		{"linux", "/usr/bin/nvim", "/home/me/code", Accepted},
+		{"linux", "foo\\bar", "", Rejected},
+		{"linux", "C:code", "", Rejected},
+		{"linux", "C:\\Users\\me\\nvim.exe", "", Rejected},
+		{"linux", "nvim", "C:\\Users\\me\\code", Rejected},
+		{"windows", "nvim", "", Accepted},
+		{"windows", "C:\\Users\\me\\nvim.exe", "", Accepted},
+		{"windows", "C:/Users/me/nvim.exe", "", Accepted},
+		{"windows", "\\\\server\\share\\nvim.exe", "", Accepted},
+		{"windows", "nvim", "C:\\Users\\me\\code", Accepted},
+		{"windows", "nvim", "C:/Users/me/code", Accepted},
+		{"windows", "nvim", "\\\\server\\share\\code", Accepted},
+		{"windows", "nvim", "\\code", Rejected},
+		{"windows", "nvim", "/code", Rejected},
+		{"windows", "nvim", "C:code", Rejected},
+		{"windows", "nvim", "/C:/Users/me/code", Rejected},
+		{"windows", "nvim", "\\\\server", Rejected},
+		{"windows", "/usr/bin/nvim", "", Rejected},
+		{"windows", "\\nvim.exe", "", Rejected},
+		{"windows", "C:nvim.exe", "", Rejected},
+		{"windows", "bin\\nvim.exe", "", Rejected},
+	}
+	defer func(os string) { pathOS = os }(pathOS)
+	for _, c := range cases {
+		pathOS = c.goos
+		res := Parse([]byte(report(c.argv0, c.cwd)), specToken, specNow)
+		if res.Outcome != c.want {
+			t.Errorf("%s: argv0 %q cwd %q: outcome %d (%s), want %d", c.goos, c.argv0, c.cwd, res.Outcome, res.Reason, c.want)
+		}
+	}
 }
