@@ -275,23 +275,39 @@ class PaneOutput:
         self._w.transport.abort()
 
 
+class InputFull(Exception):
+    """The log did not take an input: too much input waits for the server.
+
+    The input has no seq and was not sent. Drop it, or try again after an ack.
+    """
+
+
 class InputLog:
-    """The input of one pane: each Input is kept until the server acknowledges it (section 7.4)."""
+    """The input of one pane: each Input is kept until the server acknowledges it (section 7.4).
+
+    A full log refuses new input and keeps the old: the seqs of the held
+    inputs have no hole, and a server ends a stream whose seq skips ahead.
+    """
 
     MAX_HELD = 4096
+    MAX_HELD_BYTES = 4 << 20
 
     def __init__(self) -> None:
         self.next_seq = 1
         self.acked = 0
         self.held: list[Input] = []
+        self._bytes = 0
         self._changed = asyncio.Event()
 
     def add(self, data: bytes) -> Input:
+        """Number data and keep it. Raises InputFull, and takes nothing, when the log is full."""
+        n = len(self.held)
+        if n >= self.MAX_HELD or (n > 0 and self._bytes + len(data) > self.MAX_HELD_BYTES):
+            raise InputFull("too much input waits for the server")
         inp = Input(seq=self.next_seq, data=bytes(data))
         self.next_seq += 1
         self.held.append(inp)
-        if len(self.held) > self.MAX_HELD:
-            self.held = self.held[-self.MAX_HELD :]
+        self._bytes += len(inp.data)
         return inp
 
     def ack(self, seq: int) -> None:
@@ -299,6 +315,7 @@ class InputLog:
             return
         self.acked = seq
         self.held = [i for i in self.held if i.seq > seq]
+        self._bytes = sum(len(i.data) for i in self.held)
         self._changed.set()
         self._changed = asyncio.Event()
 
@@ -326,7 +343,10 @@ class InputStream:
             return
 
     def send(self, data: bytes | str) -> int:
-        """Send data to the pane. Returns the seq of the Input."""
+        """Send data to the pane. Returns the seq of the Input.
+
+        Raises InputFull when the log is full. The stream stays good.
+        """
         if isinstance(data, str):
             data = data.encode()
         if len(data) > MAX_INPUT:

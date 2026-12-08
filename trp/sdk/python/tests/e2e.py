@@ -23,6 +23,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from tuios_trp import (  # noqa: E402
     Client,
+    InputFull,
+    InputLog,
     NotAuthorized,
     PinMismatch,
     VerbError,
@@ -173,6 +175,30 @@ async def reference(run: Run, a) -> None:
     want(seq == 2, f"the input seq after the resume is {seq}, want 2")
     await inp.wait_acked(seq)
     run.ok("resume", session=sid.hex(), from_seq=held, output=buf.decode())
+
+    # More input than the log holds, typed with no stream. The server must
+    # write what the log kept, and take a key typed after that. A log that
+    # drops its oldest input makes a hole in the seqs: the server then ends
+    # each input stream with a protocol error.
+    full = InputLog()
+    typed, refused = InputLog.MAX_HELD + 900, 0
+    for i in range(typed):
+        try:
+            full.add(b"k%05d" % (i + 1))
+        except InputFull:
+            refused += 1
+    kept = len(full.held)
+    want(0 < kept < typed, f"the log holds {kept} of {typed} inputs, so it has no limit to check")
+    inp = await c.open_input("p2", log=full)
+    try:
+        await inp.wait_acked(kept, 20)
+    except ConnectionError as e:
+        want(False, f"the server ended the input stream of a full log: {e} (acked {full.acked} of {kept})")
+    want(refused == typed - kept, f"the log refused {refused} inputs, want {typed - kept}")
+    seq = inp.send("after the full log")
+    want(seq == kept + 1, f"the input seq after the full log is {seq}, want {kept + 1}")
+    await inp.wait_acked(seq)
+    run.ok("input log full", typed=typed, kept=kept, refused=refused, acked=full.acked)
     await c.close()
 
     await refusals(run, a)
