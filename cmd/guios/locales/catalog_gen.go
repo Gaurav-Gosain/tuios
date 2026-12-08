@@ -3984,11 +3984,11 @@ func (msgs Messages) SetShell() string {
 	return Catalog.Format(msgs.locale, "setShell", nil)
 }
 
-// SetShellDetail says "Empty: your login shell, {shell}."
+// SetShellDetail says "If empty, guios uses your login shell, {shell}."
 // in the language the app shows.
 func SetShellDetail(shell string) string { return In(i18n.Locale()).SetShellDetail(shell) }
 
-// SetShellDetail says "Empty: your login shell, {shell}."
+// SetShellDetail says "If empty, guios uses your login shell, {shell}."
 // in the language of msgs.
 func (msgs Messages) SetShellDetail(shell string) string {
 	return Catalog.Format(msgs.locale, "setShellDetail", map[string]any{"shell": shell})
@@ -4024,11 +4024,11 @@ func (msgs Messages) SetEnvironment() string {
 	return Catalog.Format(msgs.locale, "setEnvironment", nil)
 }
 
-// SetEnvironmentDetail says "Added to every pane’s, over what guios sets (TERM, TUIOS_SESSION…)."
+// SetEnvironmentDetail says "Added to the environment of every pane. These values replace what guios sets (TERM, TUIOS_SESSION…)."
 // in the language the app shows.
 func SetEnvironmentDetail() string { return In(i18n.Locale()).SetEnvironmentDetail() }
 
-// SetEnvironmentDetail says "Added to every pane’s, over what guios sets (TERM, TUIOS_SESSION…)."
+// SetEnvironmentDetail says "Added to the environment of every pane. These values replace what guios sets (TERM, TUIOS_SESSION…)."
 // in the language of msgs.
 func (msgs Messages) SetEnvironmentDetail() string {
 	return Catalog.Format(msgs.locale, "setEnvironmentDetail", nil)
@@ -7576,21 +7576,21 @@ func (msgs Messages) SetHostSettingsSplit() string {
 	return Catalog.Format(msgs.locale, "setHostSettingsSplit", nil)
 }
 
-// SetHostSettingsSplitDetail says "The shell, environment, scrollback and session restore of a host's sessions come from its own configuration: run tuio…"
+// SetHostSettingsSplitDetail says "The shell, environment, scrollback and session restore of the sessions on a host come from the configuration of that …"
 // in the language the app shows.
 func SetHostSettingsSplitDetail() string { return In(i18n.Locale()).SetHostSettingsSplitDetail() }
 
-// SetHostSettingsSplitDetail says "The shell, environment, scrollback and session restore of a host's sessions come from its own configuration: run tuio…"
+// SetHostSettingsSplitDetail says "The shell, environment, scrollback and session restore of the sessions on a host come from the configuration of that …"
 // in the language of msgs.
 func (msgs Messages) SetHostSettingsSplitDetail() string {
 	return Catalog.Format(msgs.locale, "setHostSettingsSplitDetail", nil)
 }
 
-// SetShellThisComputer says "These apply to this computer's sessions. Each host's come from its own configuration (Settings › Hosts)."
+// SetShellThisComputer says "These settings apply to the sessions on this computer. The sessions on a host use the configuration of that host (Set…"
 // in the language the app shows.
 func SetShellThisComputer() string { return In(i18n.Locale()).SetShellThisComputer() }
 
-// SetShellThisComputer says "These apply to this computer's sessions. Each host's come from its own configuration (Settings › Hosts)."
+// SetShellThisComputer says "These settings apply to the sessions on this computer. The sessions on a host use the configuration of that host (Set…"
 // in the language of msgs.
 func (msgs Messages) SetShellThisComputer() string {
 	return Catalog.Format(msgs.locale, "setShellThisComputer", nil)
@@ -7662,11 +7662,11 @@ func (msgs Messages) HostNewerDetail(host string, version string, app string) st
 	return Catalog.Format(msgs.locale, "hostNewerDetail", map[string]any{"host": host, "version": version, "app": app})
 }
 
-// HostSameAs says "This host's the tuios daemon is {other}'s, which the app shows already"
+// HostSameAs says "This host uses the same tuios daemon as {other}, which the app shows already"
 // in the language the app shows.
 func HostSameAs(other string) string { return In(i18n.Locale()).HostSameAs(other) }
 
-// HostSameAs says "This host's the tuios daemon is {other}'s, which the app shows already"
+// HostSameAs says "This host uses the same tuios daemon as {other}, which the app shows already"
 // in the language of msgs.
 func (msgs Messages) HostSameAs(other string) string {
 	return Catalog.Format(msgs.locale, "hostSameAs", map[string]any{"other": other})

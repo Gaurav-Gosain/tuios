@@ -557,11 +557,11 @@
   "setShellGroup": "Shell",
   "setShellGroupDetail": "Changes apply to new panes. The shell is in tuios’s config.toml, so the TUI uses it too.",
   "setShell": "Shell",
-  "setShellDetail": "Empty: your login shell, {shell}.",
+  "setShellDetail": "If empty, guios uses your login shell, {shell}.",
   "setScrollback": "Scrollback",
   "setScrollbackDetail": "How much history guios keeps for each pane it shows. The tuios daemon keeps the full history.",
   "setEnvironment": "Environment",
-  "setEnvironmentDetail": "Added to every pane’s, over what guios sets (TERM, TUIOS_SESSION…).",
+  "setEnvironmentDetail": "Added to the environment of every pane. These values replace what guios sets (TERM, TUIOS_SESSION…).",
   "setNotifyUnpackaged": "This build can’t post notifications: macOS shows those of packaged apps only.",
   "setNotifyWhen": "Notify me when",
   "setNotifyWaiting": "A session needs me",
@@ -1240,8 +1240,8 @@
   "setRemoteUpdates": "Let them update guios here",
   "setRemoteUpdatesDetail": "guios on your other machines can update this app to its version. The app relaunches, and the programs running in its sessions end.",
   "setHostSettingsSplit": "A host's own settings",
-  "setHostSettingsSplitDetail": "The shell, environment, scrollback and session restore of a host's sessions come from its own configuration: run tuios config edit on the host. Appearance, keyboard and notifications are this app's.",
-  "setShellThisComputer": "These apply to this computer's sessions. Each host's come from its own configuration (Settings › Hosts).",
+  "setHostSettingsSplitDetail": "The shell, environment, scrollback and session restore of the sessions on a host come from the configuration of that host: run tuios config edit on the host. Appearance, keyboard and notifications are settings of this app.",
+  "setShellThisComputer": "These settings apply to the sessions on this computer. The sessions on a host use the configuration of that host (Settings › Hosts).",
   "confirmQuitAllHosts": "Sessions on other machines keep running.",
   "hostInstallTitle": "Install tuios on {host}?",
   "@hostInstallTitle": {
@@ -1298,7 +1298,7 @@
       }
     }
   },
-  "hostSameAs": "This host's the tuios daemon is {other}'s, which the app shows already",
+  "hostSameAs": "This host uses the same tuios daemon as {other}, which the app shows already",
   "@hostSameAs": {
     "placeholders": {
       "other": {
