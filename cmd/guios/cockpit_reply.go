@@ -83,6 +83,7 @@ func (a *App) ckFocusReply() { a.ck.reply.box.Focus() }
 
 func (a *App) replyBox(c *ui.Context, pal *palette, ag client.Agent) {
 	if ag.Window == "" || ag.Host != "" {
+		a.ck.replyBox = ui.Rect{}
 		return
 	}
 	r := &a.ck.reply
@@ -95,10 +96,11 @@ func (a *App) replyBox(c *ui.Context, pal *palette, ag client.Agent) {
 		a.fetchQueued(ag)
 	}
 	col := ui.Column(c.Key("reply")).Shrink(0)
+	a.ck.replyBox = col.Bounds()
 	if r.full {
 		col.Grow(1).MinHeight(0)
 	}
-	col.Margin(0, a.ckSide(24), 12, a.ckSide(24)).Gap(8).Children(func() {
+	col.Margin(0, a.ckSide(24), ckReplyMarginB, a.ckSide(24)).Gap(8).Children(func() {
 		cardWaits := a.ckCardWaits(ag)
 		queued := r.queued[ag.Key()]
 		if len(queued) == 0 {

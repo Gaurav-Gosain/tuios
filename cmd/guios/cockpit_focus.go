@@ -222,11 +222,11 @@ func (a *App) cockpitFocus(c *ui.Context, pal *palette) {
 	case replyFull:
 		tabCol.Shrink(0).Height(ck.tabMin)
 	case cardUnder:
-		tabCol.Shrink(0)
+		tabCol.Shrink(1).MinHeight(sp3)
 	default:
 		tabCol.Grow(1).MinHeight(ck.tabMin)
 	}
-	ck.tabH = tabCol.Bounds().H
+	ck.tabH, ck.tabY = tabCol.Bounds().H, tabCol.Bounds().Y
 	tabCol.ClipY().AlignItems(ui.Stretch).Children(func() {
 		switch ck.tab {
 		case tabChanges:
@@ -246,7 +246,18 @@ func (a *App) cockpitFocus(c *ui.Context, pal *palette) {
 		return
 	}
 	if card {
-		outer := ui.Scroll(c.Key("ck-card")).Shrink(1).MinHeight(64)
+		keep, cut := min(ck.cardH, ckCardKeepH), float32(0)
+		if f := ck.focusRect; f.H > 0 && ck.replyBox.H > 0 {
+			if room := f.Y + f.H - ck.tabY - sp3 - ck.replyBox.H - ckReplyMarginB; room < keep {
+				cut = min(ckCardCutGap, max(0, room-64))
+				keep = room - cut
+			}
+		}
+		if keep = max(64, keep); keep != ck.cardKeep {
+			ck.cardKeep = keep
+			c.AnimationFrame()
+		}
+		outer := ui.Scroll(c.Key("ck-card")).Shrink(1).MinHeight(keep).Margin(0, 0, cut, 0)
 		ck.cardView = outer.Bounds()
 		outer.Children(func() {
 			inner := ui.Column(c.Key("ck-card-in")).AlignItems(ui.Stretch)
@@ -272,8 +283,11 @@ func (a *App) ckThreadEmpty(ag client.Agent) bool {
 }
 
 const (
-	ckTabMinH    = 120
-	ckTabMinEdit = 32
+	ckTabMinH      = 120
+	ckCardKeepH    = 220
+	ckReplyMarginB = 12
+	ckCardCutGap   = 10
+	ckTabMinEdit   = 32
 )
 
 func (a *App) ckTab(c *ui.Context, pal *palette, t string, ag client.Agent) {

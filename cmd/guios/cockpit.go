@@ -81,7 +81,9 @@ type cockpit struct {
 	edit                *ckEdit
 	editScroll          ui.ScrollState
 	cardView            ui.Rect
-	tabH                float32
+	focusRect, replyBox ui.Rect
+	tabH, tabY          float32
+	cardKeep            float32
 	tabMin, cardH       float32
 	gapH                float32
 	editBoxW            float32

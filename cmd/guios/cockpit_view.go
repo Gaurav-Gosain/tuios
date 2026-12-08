@@ -127,7 +127,8 @@ func (a *App) cockpitCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown fl
 				a.cockpitFleet(c, pal, 0, !focus)
 				if focus {
 					fc := ui.Column(c.Key("focus")).Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Stretch)
-					ck.focusW = fc.Bounds().W
+					ck.focusRect = fc.Bounds()
+					ck.focusW = ck.focusRect.W
 					fc.Children(func() {
 						a.cockpitFocus(c, pal)
 					})
@@ -137,7 +138,8 @@ func (a *App) cockpitCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown fl
 			a.cockpitFleet(c, pal, ckFleetWidth(cw), true)
 			ui.Box(c).Width(1).Shrink(0).Background(pal.divider)
 			fc := ui.Column(c.Key("focus")).Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Stretch)
-			ck.focusW = fc.Bounds().W
+			ck.focusRect = fc.Bounds()
+			ck.focusW = ck.focusRect.W
 			fc.Children(func() {
 				a.cockpitFocus(c, pal)
 			})
