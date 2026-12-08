@@ -162,15 +162,12 @@ func main() {
 	}
 	inputPipe := newInputPipe()
 	var model *learn.Model
-	tutor, err := learn.NewLessons(lessons.SurfaceWeb, learn.LessonHooks{
+	tutor := learn.NewLessons(lessons.SurfaceWeb, learn.LessonHooks{
 		Emit:  func(e learn.Event) { bridge.emit(e.ToMap()) },
 		Send:  func(msg tea.Msg) { prog.Send(msg) },
 		Input: func(s string) { inputPipe.write([]byte(s)) },
 		State: func() map[string]any { return model.State().ToMap() },
 	})
-	if err != nil {
-		panic(err)
-	}
 	model = learn.New(osModel, func(e learn.Event) {
 		bridge.emit(e.ToMap())
 		tutor.Observe(e)
@@ -257,9 +254,9 @@ func main() {
 	api.Set("unavailable", js.FuncOf(func(_ js.Value, _ []js.Value) any {
 		return js.ValueOf(stringMap(app.LearnUnavailableActions()))
 	}))
-	lessonsJSON, _ := lessons.JSON()
 	api.Set("lessons", js.FuncOf(func(_ js.Value, _ []js.Value) any {
-		return string(lessonsJSON)
+		b, _ := lessons.JSON()
+		return string(b)
 	}))
 	api.Set("lesson", js.FuncOf(func(_ js.Value, args []js.Value) any {
 		if len(args) == 0 {

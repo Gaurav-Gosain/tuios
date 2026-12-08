@@ -158,15 +158,12 @@ func Run(opts Options) error {
 	var prog *tea.Program
 	queue := &eventQueue{}
 	m := &Model{file: file, tracks: tracks, store: store, queue: queue, ascii: opts.ASCII || seed.UseASCIIOnly, w: w, h: h}
-	m.lessons, err = learn.NewLessons(lessons.SurfaceTerminal, learn.LessonHooks{
+	m.lessons = learn.NewLessons(lessons.SurfaceTerminal, learn.LessonHooks{
 		Emit:  queue.push,
 		Send:  func(msg tea.Msg) { prog.Send(msg) },
 		Input: func(s string) { in.inject([]byte(s)) },
 		State: func() map[string]any { return m.tour.State().ToMap() },
 	})
-	if err != nil {
-		return err
-	}
 	m.tour = learn.New(o, func(e learn.Event) {
 		m.lessons.Observe(e)
 		if e.Type == learn.EventAction {
