@@ -345,6 +345,7 @@ type connState struct {
 	daemonActions  bool
 	intents        chan func()
 	intentOnce     sync.Once
+	intentsQueued  atomic.Int32
 	scrollOps      bool
 	holdOptions    bool
 	machine        string
@@ -1785,15 +1786,15 @@ func (d *Daemon) handleMessage(cs *connState, msg *Message) error {
 	case MsgClosePTY:
 		return d.handleClosePTY(cs, msg)
 	case MsgUpdateState:
-		return d.handleUpdateState(cs, msg)
+		return d.afterIntents(cs, msg, d.handleUpdateState)
 	case MsgLayoutTree:
-		return d.handleLayoutTree(cs, msg)
+		return d.afterIntents(cs, msg, d.handleLayoutTree)
 	case MsgMasterLayout:
-		return d.handleMasterLayout(cs, msg)
+		return d.afterIntents(cs, msg, d.handleMasterLayout)
 	case MsgScrollColumns:
-		return d.handleScrollColumns(cs, msg)
+		return d.afterIntents(cs, msg, d.handleScrollColumns)
 	case MsgSidebarVisibility:
-		return d.handleSidebarVisibility(cs, msg)
+		return d.afterIntents(cs, msg, d.handleSidebarVisibility)
 	case MsgSessionUsed:
 		return d.handleSessionUsed(cs)
 	case MsgSubscribePTY:

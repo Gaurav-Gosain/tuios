@@ -22318,3 +22318,16 @@ branch fix/flake-sixel-string-frames.
 | The image cells were recorded at the wrong place, so the picture was never sent | `lost` in `hostDamage` | main | `TestSixelImageComesBackAfterASessionSwitch` ("the host was sent no sixel image"), 12 of 46 runs | **caught** |
 
 The fixed build passed 20 of 20 runs under the same load.
+## A state push waits for the action before it
+
+`TestJoinMarkedPaneFromAnotherWorkspace` holds alt+i's send in the daemon for
+0.5 s between the move and the refocus of the pane left behind (`knob
+hold_send_away`). alt+2 then reaches the daemon inside that gap, as on a slow
+CI runner. The control was run on 2026-12-08 on Linux on the branch
+fix/flake-join-marked.
+
+| Bug | Fix removed | How | Tests that fail | Verdict |
+|---|---|---|---|---|
+| A workspace switch right after send_to_workspace went back to the old workspace | `afterIntents` | main with the hold added, pushes handled at once | `TestJoinMarkedPaneFromAnotherWorkspace` ("b joins right of a on workspace 1"), 5 of 5 runs | **caught** |
+
+The fixed build passed 20 of 20 runs with the hold.

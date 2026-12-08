@@ -128,8 +128,23 @@ func (cs *connState) runIntent(f func()) {
 			}
 		}()
 	})
+	cs.intentsQueued.Add(1)
 	select {
-	case cs.intents <- f:
+	case cs.intents <- func() { defer cs.intentsQueued.Add(-1); f() }:
 	case <-cs.done:
+		cs.intentsQueued.Add(-1)
 	}
+}
+
+func (d *Daemon) afterIntents(cs *connState, msg *Message, handle func(*connState, *Message) error) error {
+	if cs.intentsQueued.Load() == 0 {
+		return handle(cs, msg)
+	}
+	cs.runIntent(func() {
+		if err := handle(cs, msg); err != nil {
+			LogError("Error handling message from %s: %v", cs.clientID, err)
+			_ = d.replyError(cs, msg, ErrCodeInternal, err.Error())
+		}
+	})
+	return nil
 }
