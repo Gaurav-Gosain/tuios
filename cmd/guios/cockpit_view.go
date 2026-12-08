@@ -168,18 +168,26 @@ func (a *App) cockpitHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown 
 	if ck.loaded {
 		n[ckNeeds] = len(ck.needs())
 	}
-	ui.Row(c).Height(headerH).Shrink(0).AlignItems(ui.Center).Gap(sp3).Padding(0, 10, 0, a.chrome.headerPad).DragWindow().Children(func() {
+	level := ck.head.level
+	labels := !ck.stacked && level < ckHeadNoLabels
+	iconNew := ck.narrow || level >= ckHeadIconNew
+	counts := !ck.narrow && level < ckHeadNoCounts
+	hr := ui.Row(c.Key("ck-head")).Height(headerH).Shrink(0).AlignItems(ui.Center).Gap(sp3).Padding(0, ckHeadPadR, 0, a.chrome.headerPad).DragWindow()
+	var title, mid, end ui.Rect
+	hr.Children(func() {
 		if shown < 0.5 {
 			ui.Row(c).Absolute().Left(a.chrome.buttonsLeft(bar)).Top(0).Bottom(0).AlignItems(ui.Center).Gap(2).Opacity(1 - 2*shown).Children(func() {
 				iconButton(c, "show-sidebar", sidebarIcon, a.tip(locales.SidebarShow(), "sidebar.toggle"), pal, a.toggleSidebar)
 			})
 		}
-		ui.Row(c).Gap(sp2).AlignItems(ui.Center).Shrink(0).Children(func() {
+		tr := ui.Row(c.Key("ck-head-title")).Gap(sp2).AlignItems(ui.Center).Shrink(0)
+		title = tr.Bounds()
+		tr.Children(func() {
 			a.tilly(c, pal, "tilly", 24, a.session(a.selected))
 			ui.Text(c, locales.CockpitTitle()).FontSize(fsTitle).FontWeight(wSemibold).TextColor(pal.text).SingleLine().Shrink(0)
 		})
 		count := func(key string, g int, st proto.Status, unread bool, label string) {
-			if n[g] == 0 || ck.narrow {
+			if n[g] == 0 || !counts {
 				return
 			}
 			if g == ckNeeds && head[g] && listShown && !ck.needsOnly {
@@ -196,11 +204,11 @@ func (a *App) cockpitHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown 
 			b.Children(func() {
 				ckMark(c, pal, st, unread, 12)
 				ui.Text(c, itoa(n[g])).FontSize(fsBody).FontWeight(wSemibold).TextColor(pal.text).FontFeatures("tnum")
-				if !ck.stacked {
+				if labels {
 					ui.Text(c, label).FontSize(fsSmall).TextColor(pal.textMuted)
 				}
 			})
-			if ck.stacked {
+			if !labels {
 				pointerTooltip(c, b, key+"-tip", label)
 			}
 			if b.Clicked() {
@@ -214,29 +222,74 @@ func (a *App) cockpitHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown 
 				}
 			}
 		}
-		count("c-needs", ckNeeds, proto.Waiting, true, locales.CockpitCountNeeds())
-		count("c-review", ckReview, proto.Idle, true, locales.CockpitCountReview())
-		count("c-working", ckWorking, proto.Working, false, locales.CockpitCountWorking())
-		if a.ckIdleAllDone() {
-			count("c-idle", ckIdle, statusDone, false, locales.CockpitCountDone())
-		} else {
-			count("c-idle", ckIdle, proto.Idle, false, locales.CockpitCountIdle())
-		}
-		ui.Box(c).Size(1, 16).Shrink(0).Background(pal.divider)
-		a.ckViewButton(c, pal, viewBoard, locales.CockpitTabBoard(), 0, locales.CockpitShowBoard())
-		a.ckViewButton(c, pal, viewMail, locales.CockpitTabMail(), a.ck.mailNeeds(), locales.CockpitShowMail())
+		mr := ui.Row(c.Key("ck-head-mid")).Gap(sp3).AlignItems(ui.Center).Shrink(0)
+		mid = mr.Bounds()
+		mr.Children(func() {
+			count("c-needs", ckNeeds, proto.Waiting, true, locales.CockpitCountNeeds())
+			count("c-review", ckReview, proto.Idle, true, locales.CockpitCountReview())
+			count("c-working", ckWorking, proto.Working, false, locales.CockpitCountWorking())
+			if a.ckIdleAllDone() {
+				count("c-idle", ckIdle, statusDone, false, locales.CockpitCountDone())
+			} else {
+				count("c-idle", ckIdle, proto.Idle, false, locales.CockpitCountIdle())
+			}
+			ui.Box(c).Size(1, 16).Shrink(0).Background(pal.divider)
+			a.ckViewButton(c, pal, viewBoard, locales.CockpitTabBoard(), 0, locales.CockpitShowBoard())
+			a.ckViewButton(c, pal, viewMail, locales.CockpitTabMail(), a.ck.mailNeeds(), locales.CockpitShowMail())
+		})
 		ui.Spacer(c)
-		if ck.err != "" {
-			oneLine(c, ck.err, fsSmall, 0).TextColor(pal.dangerText).MaxWidth(320)
-		}
-		if ck.narrow {
-			iconButton(c, "ck-new", plusIcon, a.tip(locales.CockpitNewAgent(), "agents.new"), pal, a.newAgent)
-		} else if newAgentButton(c, pal, a.tip(locales.CockpitNewAgent(), "agents.new")) {
-			a.newAgent()
-		}
-		iconButton(c, "ck-close", closeIcon, a.tip(locales.CockpitClose(), "agents.toggle"), pal, a.closeCockpit)
-		a.controlsRoom(c, 0)
+		er := ui.Row(c.Key("ck-head-end")).Gap(sp3).AlignItems(ui.Center).Shrink(0)
+		end = er.Bounds()
+		er.Children(func() {
+			if ck.err != "" {
+				oneLine(c, ck.err, fsSmall, 0).TextColor(pal.dangerText).MaxWidth(320)
+			}
+			if iconNew {
+				iconButton(c, "ck-new", plusIcon, a.tip(locales.CockpitNewAgent(), "agents.new"), pal, a.newAgent)
+			} else if newAgentButton(c, pal, a.tip(locales.CockpitNewAgent(), "agents.new")) {
+				a.newAgent()
+			}
+			iconButton(c, "ck-close", closeIcon, a.tip(locales.CockpitClose(), "agents.toggle"), pal, a.closeCockpit)
+			a.controlsRoom(c, 0)
+		})
 	})
+	room := a.side.rowW
+	if room <= 0 {
+		room = hr.Bounds().W
+	}
+	if room > 0 && title.W > 0 {
+		need := a.chrome.headerPad + ckHeadPadR + title.W + mid.W + end.W + 3*sp3
+		if ck.head.fit(level, need, room) {
+			c.AnimationFrame()
+		}
+	}
+}
+
+const (
+	ckHeadNoLabels = 1 + iota
+	ckHeadIconNew
+	ckHeadNoCounts
+	ckHeadPadR = 10
+)
+
+type ckHeadFit struct {
+	level int
+	need  [ckHeadNoCounts + 1]float32
+}
+
+func (h *ckHeadFit) fit(level int, need, room float32) bool {
+	h.need[level] = need
+	next := level
+	switch {
+	case need > room && level < ckHeadNoCounts:
+		next = level + 1
+	default:
+		for next > 0 && h.need[next-1] > 0 && h.need[next-1] <= room {
+			next--
+		}
+	}
+	h.level = next
+	return next != level
 }
 
 func ckFleetWidth(w float32) float32 {

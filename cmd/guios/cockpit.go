@@ -124,6 +124,7 @@ type cockpit struct {
 	chosen              map[string]string
 	stacked, stackFocus bool
 	narrow              bool
+	head                ckHeadFit
 	fleetW, focusW      float32
 
 	shown             ckShown
