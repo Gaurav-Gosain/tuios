@@ -31,14 +31,14 @@ type releaseNotesState struct {
 func (m *OS) releaseNotesOnStart(cfg *config.UserConfig, local bool) {
 	version, _ := buildIdentity()
 	text, ok := releasenotes.For(version)
-	if !ok || !local || m.welcomeAsk {
+	if !ok || !local {
 		return
 	}
 	notes, _ := releasenotes.Current()
 	if m.releaseNotesSeen == notes {
 		return
 	}
-	show := m.sidebarStateFound
+	show := !cfg.FirstRun
 	if cfg.Startup.ReleaseNotes != nil && !*cfg.Startup.ReleaseNotes {
 		show = false
 	}

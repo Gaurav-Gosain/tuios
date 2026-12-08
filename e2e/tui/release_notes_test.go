@@ -117,9 +117,9 @@ func assertNoReleaseNotes(t *testing.T, term *tuitest.Terminal, version, why str
 // TestReleaseNotesShowOnceAfterAnUpdate holds the release notes dialog after an update.
 //
 // A client stamped with the version of the newest docs/release-notes file
-// shows those notes once, on its first start with sidebar state left by an
+// shows those notes once, on its first start over a config.toml left by an
 // older version. It records the version in sidebar.json, so the next start
-// shows nothing. A first install (no sidebar state) and startup.release_notes
+// shows nothing. A first install (no config.toml) and startup.release_notes
 // = false record the version and show nothing. The palette entry "Show the
 // release notes" opens the dialog on any build.
 //
@@ -168,13 +168,67 @@ func TestReleaseNotesShowOnceAfterAnUpdate(t *testing.T) {
 	term.Close()
 }
 
+// TestReleaseNotesShowAfterAnUpdateWithoutSidebarState holds the update from
+// a v0.13.3 state dir. v0.13.3 writes config.toml on its first start, and it
+// writes sidebar.json only after the person changes the rail or the agent
+// views. An update over a config.toml alone still shows the notes once.
+//
+// Failure modes this holds:
+//   - the notes wait for a sidebar.json that v0.13.3 never wrote;
+//   - they show again on the next start.
+//
+// Negative control: make releaseNotesOnStart show only when sidebar.json was
+// found, and this test fails at its first wait.
+func TestReleaseNotesShowAfterAnUpdateWithoutSidebarState(t *testing.T) {
+	requireReal(t, "runs a binary stamped with a release version")
+	bin, version := releaseStampedTuios(t)
+	base := t.TempDir()
+	if _, err := os.Stat(sidebarStatePath(base)); err == nil {
+		t.Fatal("the state dir has a sidebar.json before the first start")
+	}
+
+	term := startStamped(t, base, bin)
+	if _, err := os.Stat(filepath.Join(xdgDir(base, "XDG_CONFIG_HOME"), "tuios", "config.toml")); err != nil {
+		t.Fatalf("the state dir has no config.toml from an earlier version: %v", err)
+	}
+	if err := term.WaitForText(releaseNotesTitle(version), bootTimeout); err != nil {
+		t.Fatalf("ASSERTION: the release notes did not open after an update with no sidebar.json: %v\n%s", err, term.Snapshot())
+	}
+	_ = term.WaitStable(uiTimeout)
+	dir := artifactDir(t)
+	savePNG(t, term.Screen(), shot.XTermPalette(), dir, "release-notes-no-sidebar-state")
+	waitSeenVersion(t, base, version)
+	term.Close()
+
+	term = startStamped(t, base, bin)
+	assertNoReleaseNotes(t, term, version, "a second time after an update with no sidebar.json")
+	term.Close()
+}
+
+// TestReleaseNotesStayClosedOnAFirstInstall starts with no config.toml, as a
+// new install does. The welcome question shows and the notes do not. The
+// first start records the version, so the second start, which now has a
+// config.toml, does not show them either.
+//
+// Negative control: return from releaseNotesOnStart on a first start before
+// it saves sidebar.json, and the second start shows the notes.
 func TestReleaseNotesStayClosedOnAFirstInstall(t *testing.T) {
 	requireReal(t, "runs a binary stamped with a release version")
 	bin, version := releaseStampedTuios(t)
 	base := t.TempDir()
+	useShippedLooks(base)
 	term := startStamped(t, base, bin)
+	waitBoot(t, term)
+	if err := term.WaitForText(welcomeQuestion, uiTimeout); err != nil {
+		t.Fatalf("the first install did not ask the welcome question: %v\n%s", err, term.Snapshot())
+	}
 	assertNoReleaseNotes(t, term, version, "on a first install")
 	waitSeenVersion(t, base, version)
+	term.Close()
+
+	term = startStamped(t, base, bin)
+	assertNoReleaseNotes(t, term, version, "on the second start of a new install")
+	savePNG(t, term.Screen(), shot.XTermPalette(), artifactDir(t), "new-install-second-start")
 	term.Close()
 }
 

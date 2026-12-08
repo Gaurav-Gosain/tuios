@@ -356,7 +356,6 @@ type OS struct {
 	msgView                messageViewState
 	relNotes               releaseNotesState
 	releaseNotesSeen       string
-	sidebarStateFound      bool
 	recentMessages         []messageEntry
 	notifHoverAt           time.Time
 	notifHoldSpent         bool

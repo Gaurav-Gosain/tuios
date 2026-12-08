@@ -62,7 +62,6 @@ func (m *OS) loadSidebarState() {
 	if jsonx.Unmarshal(data, &st) != nil {
 		return
 	}
-	m.sidebarStateFound = true
 	m.releaseNotesSeen = st.ReleaseNotes
 	if len(st.Order) > 0 {
 		m.SidebarOrder = st.Order
