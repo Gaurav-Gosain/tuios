@@ -14662,11 +14662,11 @@ func (msgs Messages) CockpitNameAsks(name string) string {
 	return Catalog.Format(msgs.locale, "cockpitNameAsks", map[string]any{"name": name})
 }
 
-// CockpitAnswerByReply says "Write the answer in the reply box. Enter sends it."
+// CockpitAnswerByReply says "Write the answer in the reply box. guios types it when the agent is idle or done. To answer now, open the pane."
 // in the language the app shows.
 func CockpitAnswerByReply() string { return In(i18n.Locale()).CockpitAnswerByReply() }
 
-// CockpitAnswerByReply says "Write the answer in the reply box. Enter sends it."
+// CockpitAnswerByReply says "Write the answer in the reply box. guios types it when the agent is idle or done. To answer now, open the pane."
 // in the language of msgs.
 func (msgs Messages) CockpitAnswerByReply() string {
 	return Catalog.Format(msgs.locale, "cockpitAnswerByReply", nil)
@@ -15414,6 +15414,16 @@ func CockpitWaitsForAnswer() string { return In(i18n.Locale()).CockpitWaitsForAn
 // in the language of msgs.
 func (msgs Messages) CockpitWaitsForAnswer() string {
 	return Catalog.Format(msgs.locale, "cockpitWaitsForAnswer", nil)
+}
+
+// CockpitWaitsForIdle says "Waits until the agent is idle or done."
+// in the language the app shows.
+func CockpitWaitsForIdle() string { return In(i18n.Locale()).CockpitWaitsForIdle() }
+
+// CockpitWaitsForIdle says "Waits until the agent is idle or done."
+// in the language of msgs.
+func (msgs Messages) CockpitWaitsForIdle() string {
+	return Catalog.Format(msgs.locale, "cockpitWaitsForIdle", nil)
 }
 
 // CockpitHintQueue says "queue"

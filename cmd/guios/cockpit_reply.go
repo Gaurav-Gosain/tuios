@@ -126,7 +126,7 @@ func (a *App) queuedRows(c *ui.Context, pal *palette, ag client.Agent, queued []
 				oneLine(c, q.Text, fsBody, 0).TextColor(pal.text)
 				why := ckQueuedWhy(q.State)
 				if cardWaits {
-					why = locales.CockpitWaitsForAnswer()
+					why = a.ckCardWaitWhy(ag)
 				}
 				oneLine(c, why, fsSmall, 0).TextColor(pal.textMuted)
 			})
@@ -364,17 +364,21 @@ func (a *App) sendBox(ag client.Agent, d *ckDraft, mail bool) {
 	}()
 }
 
-func (a *App) ckCardWaits(ag client.Agent) bool {
+func (a *App) ckCardWaits(ag client.Agent) bool { return a.ckCardWaitWhy(ag) != "" }
+
+func (a *App) ckCardWaitWhy(ag client.Agent) string {
 	for _, it := range a.ck.items {
 		if it.Session != ag.Session || it.Window != ag.Window || it.Host != ag.Host {
 			continue
 		}
 		switch it.Kind {
-		case daemonclient.AttentionApproval, daemonclient.AttentionPlan, daemonclient.AttentionQuestion, daemonclient.AttentionAsk:
-			return true
+		case daemonclient.AttentionApproval, daemonclient.AttentionPlan, daemonclient.AttentionAsk:
+			return locales.CockpitWaitsForAnswer()
+		case daemonclient.AttentionQuestion:
+			return locales.CockpitWaitsForIdle()
 		}
 	}
-	return false
+	return ""
 }
 
 func keyName(keys string) string {
@@ -594,8 +598,8 @@ func (a *App) sendQueuedNow(ag client.Agent, id, text string) {
 	if cl == nil {
 		return
 	}
-	if a.ckCardWaits(ag) {
-		a.toast(locales.CockpitWaitsForAnswer())
+	if why := a.ckCardWaitWhy(ag); why != "" {
+		a.toast(why)
 		return
 	}
 	go func() {

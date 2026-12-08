@@ -482,7 +482,7 @@ func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daem
 				if sizedButton(c, "ans-reply", locales.CockpitReply(), "", false, hControl, rControl, pal) {
 					a.ckFocusReply()
 				}
-				oneLine(c, locales.CockpitAnswerByReply(), fsSmall, 0).TextColor(pal.textMuted).Shrink(2)
+				ui.Text(c, locales.CockpitAnswerByReply()).FontSize(fsSmall).TextColor(pal.textMuted).MaxLines(3).MinWidth(0).FillWidth()
 			} else if len(opts) == 0 && pk != nil && pk.loading && !held {
 				ui.Text(c, locales.CockpitReadingPrompt()).FontSize(fsSmall).TextColor(pal.textMuted).MaxLines(2).MinWidth(0).FillWidth()
 				ui.Box(c).Size(0, hControl).Shrink(0)
