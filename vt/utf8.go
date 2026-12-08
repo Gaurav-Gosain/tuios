@@ -402,12 +402,8 @@ func (e *Emulator) printASCIIRun(run []byte) {
 		nx := x + n
 		if nx >= right {
 			e.parkedX, e.parkedY = x+n-1, y
-			if e.autoWrapMode() {
-				e.atPhantom = true
-				nx = right - 1
-			} else {
-				e.atPhantom = false
-			}
+			e.atPhantom = e.autoWrapMode()
+			nx = right - 1
 		} else {
 			e.parkedX = -1
 			e.atPhantom = false
@@ -440,8 +436,11 @@ func (e *Emulator) handleGrapheme(content string, width int) printOutcome {
 
 	x, _ := e.scr.CursorPosition()
 	left, right := 0, e.scr.Width()
-	if r := e.scr.ScrollRegion(); (r.Min.X != 0 || r.Max.X != right) && x >= r.Min.X && x < r.Max.X {
-		left, right = r.Min.X, r.Max.X
+	if r := e.scr.ScrollRegion(); r.Min.X != 0 || r.Max.X != right {
+		left = r.Min.X
+		if x < r.Max.X {
+			right = r.Max.X
+		}
 	}
 	return e.handleGraphemeWithin(content, width, left, right)
 }
@@ -484,6 +483,7 @@ func (e *Emulator) handleGraphemeWithin(content string, width, left, right int) 
 		e.index()
 		_, y = e.scr.CursorPosition()
 		x = left
+		right = min(right, e.scr.ScrollRegion().Max.X)
 	}
 	if droppedPlaceholder {
 		e.placeDroppedPlaceholder(content, &cell.Style, x, y)
@@ -533,6 +533,7 @@ func (e *Emulator) handleGraphemeWithin(content string, width, left, right int) 
 		e.index()
 		_, y = e.scr.CursorPosition()
 		x = left
+		right = min(right, e.scr.ScrollRegion().Max.X)
 	}
 
 	e.lastCluster, e.lastClusterWidth = content, width
@@ -552,8 +553,8 @@ func (e *Emulator) handleGraphemeWithin(content string, width, left, right int) 
 	} else {
 		e.parkedX = -1
 	}
-	if awm && parked {
-		e.atPhantom = true
+	if parked {
+		e.atPhantom = awm
 		x = right - 1
 	} else {
 		e.atPhantom = false

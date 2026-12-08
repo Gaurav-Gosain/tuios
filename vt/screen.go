@@ -220,16 +220,15 @@ func (s *screen) moveCursor(dx, dy int) {
 		scroll.Max.X = s.buf.Width()
 	}
 
-	pt := uv.Pos(s.cur.X+dx, s.cur.Y+dy)
-
-	var x, y int
-	if old.In(scroll) {
-		y = clamp(pt.Y, scroll.Min.Y, scroll.Max.Y-1)
-		x = clamp(pt.X, scroll.Min.X, scroll.Max.X-1)
-	} else {
-		y = clamp(pt.Y, 0, s.buf.Height()-1)
-		x = clamp(pt.X, 0, s.buf.Width()-1)
+	if old.Y < scroll.Min.Y {
+		scroll.Min.Y = 0
 	}
+	if old.Y >= scroll.Max.Y {
+		scroll.Max.Y = s.buf.Height()
+	}
+
+	y := clamp(s.cur.Y+dy, scroll.Min.Y, scroll.Max.Y-1)
+	x := clamp(s.cur.X+dx, scroll.Min.X, scroll.Max.X-1)
 
 	s.cur.X, s.cur.Y = x, y
 
@@ -351,7 +350,7 @@ func (s *screen) DeleteCell(n int) {
 
 func (s *screen) shiftBounds(x, y, n int) (uv.Line, int, bool) {
 	area := s.scroll
-	if n <= 0 || y < area.Min.Y || y >= area.Max.Y || y >= s.buf.Height() ||
+	if n <= 0 || y < 0 || y >= s.buf.Height() ||
 		x < area.Min.X || x >= area.Max.X || x >= s.buf.Width() {
 		return nil, 0, false
 	}

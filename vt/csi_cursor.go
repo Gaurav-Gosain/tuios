@@ -1,9 +1,5 @@
 package vt
 
-import (
-	uv "github.com/charmbracelet/ultraviolet"
-)
-
 func (e *Emulator) reportedCursorPosition() (line, col int) {
 	x, y := e.scr.CursorPosition()
 	if e.originMode() {
@@ -73,13 +69,9 @@ func (e *Emulator) setCursorPosition(x, y int) {
 }
 
 func (e *Emulator) carriageReturn() {
-	margins := e.originMode()
 	x, y := e.scr.CursorPosition()
-	if margins {
-		region := e.scr.ScrollRegion()
-		e.scr.setCursor(region.Min.X, y, false)
-	} else if region := e.scr.ScrollRegion(); uv.Pos(x, y).In(region) {
-		e.scr.setCursor(region.Min.X, y, false)
+	if left := e.scr.ScrollRegion().Min.X; e.originMode() || x >= left {
+		e.scr.setCursor(left, y, false)
 	} else {
 		e.scr.setCursor(0, y, false)
 	}
