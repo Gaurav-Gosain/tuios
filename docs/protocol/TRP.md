@@ -540,6 +540,10 @@ session, from 1.
   it wrote.
 - The client keeps each Input until an InputAck covers it. On a new input
   stream, it first sends all Input frames that it still keeps.
+- A client MUST NOT drop an Input that it gave a `seq` and that no InputAck
+  covers: the next Input would be above the next `seq` of the server. A
+  client that can keep no more input gives new input no `seq` and does not
+  send it.
 
 ### 7.5. Presence
 

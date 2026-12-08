@@ -205,7 +205,7 @@ func (c *resumeClient) send(data string) {
 	s := c.sender
 	c.mu.Unlock()
 	if s == nil {
-		c.log.Add([]byte(data))
+		_, _ = c.log.Add([]byte(data))
 		return
 	}
 	go func() { _ = s.Send([]byte(data)) }()
