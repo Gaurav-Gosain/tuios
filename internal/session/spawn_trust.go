@@ -41,6 +41,18 @@ func (d *Daemon) procLink() procLinkFunc {
 	return readProcLink
 }
 
+func (d *Daemon) startedByDaemon(cs *connState) bool {
+	if cs == nil || cs.peerPID <= 0 {
+		return false
+	}
+	start := uint64(0)
+	if cs.peerStartOK {
+		start = cs.peerStart
+	}
+	w := d.spawnRootOf(cs.peerPID, start, true)
+	return w.found && (w.root.kind == spawnDaemon || w.root.kind == spawnHook)
+}
+
 func (d *Daemon) spawnRootOf(pid int, start uint64, nearest bool) spawnWalk {
 	ppid, tty, st, ok := d.procLink()(pid)
 	if !ok {

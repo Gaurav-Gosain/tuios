@@ -458,7 +458,7 @@ func (d *Daemon) placePaneWindow(cs *connState) (window, via string) {
 	}
 	fromPane, win := d.peerPane(cs)
 	via = "pid"
-	if win == "" && fromPane && d.approvalPeer.Load() == nil && cs.peerPID > 0 {
+	if win == "" && fromPane && d.approvalPeer.Load() == nil && cs.peerPID > 0 && !d.startedByDaemon(cs) {
 		if id, ok := procinfo.EnvVar(cs.peerPID, envvars.PaneID); ok && id != "" {
 			if _, known := d.manager.grants.lookup(id); known {
 				return id, "env"

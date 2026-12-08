@@ -800,6 +800,9 @@ func (d *Daemon) peerPaneWindow(cs *connState) (bool, string) {
 			}
 		}
 	}
+	if d.startedByDaemon(cs) {
+		return true, ""
+	}
 	if id, ok := procinfo.EnvVar(pid, envvars.PaneID); ok && id != "" && d.holdsWindow(id) {
 		return true, id
 	}
