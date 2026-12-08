@@ -299,7 +299,7 @@ func (b *backend) Pair(ctx context.Context, link string, progress func(string)) 
 	if err != nil {
 		return errors.New("This is not a code from tuios pair.")
 	}
-	progress("Check that the computer shows the code " + l.Check(b.pub) + ", then wait.")
+	progress("Check that the machine shows the code " + l.Check(b.pub) + ", then wait.")
 	res, err := l.Pair(ctx, deviceName(), b.pub)
 	if err != nil {
 		return err
@@ -358,7 +358,7 @@ func (b *backend) Add(ctx context.Context, addr, user string) error {
 		}
 		m.Name = host
 		if user == "" {
-			return errors.New("Give the user on the computer.")
+			return errors.New("Give the user on the machine.")
 		}
 	}
 	c := b.add(m)
@@ -371,7 +371,7 @@ func (b *backend) Add(ctx context.Context, addr, user string) error {
 		}
 		select {
 		case <-ctx.Done():
-			return errors.New("The computer did not answer.")
+			return errors.New("The machine did not answer.")
 		case <-time.After(250 * time.Millisecond):
 		}
 	}

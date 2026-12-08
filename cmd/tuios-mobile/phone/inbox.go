@@ -89,7 +89,7 @@ func (a *App) machineFilter(c *ui.Context, s *Style) {
 				a.tab = TabMachines
 				a.Open(Route{Kind: routeMachine, Machine: ms[0].Name, Title: ms[0].Name}, true)
 			}
-			if m.Item("Pair another computer").Chosen() {
+			if m.Item("Pair another machine").Chosen() {
 				a.tab = TabMachines
 				a.Open(Route{Kind: routePair}, true)
 			}
@@ -147,10 +147,10 @@ func (a *App) noResults(c *ui.Context, s *Style) {
 
 func (a *App) noMachines(c *ui.Context, s *Style) {
 	ui.Column(c).Padding(48, 0, 0, 0).Gap(12).Children(func() {
-		s.Txt(c, "Pair a computer to see its agents.", fontEmpty, s.Text).LetterSpacing(-0.75).Wrap()
-		s.Txt(c, "Run tuios pair on the computer, then scan the code.", s.Type.RowLine, s.Text2).Wrap()
+		s.Txt(c, "Pair a machine to see its agents.", fontEmpty, s.Text).LetterSpacing(-0.75).Wrap()
+		s.Txt(c, "Run tuios pair on the machine, then scan the code.", s.Type.RowLine, s.Text2).Wrap()
 		ui.Row(c).Padding(12, 0, 0, 0).Gap(12).Wrap().Children(func() {
-			if s.Pill(c.Key("pair"), "Pair a computer", btnPrimary, 48).Clicked() {
+			if s.Pill(c.Key("pair"), "Pair a machine", btnPrimary, 48).Clicked() {
 				a.tab = TabMachines
 				a.Open(Route{Kind: routePair}, true)
 			}

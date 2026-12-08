@@ -139,8 +139,8 @@ step=2
 if [ -n "$apk" ]; then adb install -r "$apk" >/dev/null || fail "install $apk"; fi
 adb shell pm clear "$pkg" >/dev/null || fail "clear the app data (is the app installed?)"
 cold=$(adb shell am start -W -n "$pkg/$act" | tr -d '\r' | awk '/TotalTime/ {print $2}')
-see "Pair a computer" 20 || fail "a new app shows Pair a computer"
-pass "a new app opens on Pair a computer (cold start $cold ms)"
+see "Pair a machine" 20 || fail "a new app shows Pair a machine"
+pass "a new app opens on Pair a machine (cold start $cold ms)"
 
 step=3
 tap "Type an address" || fail "open Type an address"

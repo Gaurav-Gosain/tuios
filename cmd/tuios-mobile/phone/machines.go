@@ -13,7 +13,7 @@ import (
 
 func (a *App) machines(c *ui.Context, s *Style, compact bool) {
 	a.screenTitle(c, s, "Machines", func() {
-		if s.IconButton(c.Key("add"), "plus", "Pair a computer", 44, true).Clicked() {
+		if s.IconButton(c.Key("add"), "plus", "Pair a machine", 44, true).Clicked() {
 			a.Open(Route{Kind: routePair}, a.lay.Regions > 1)
 		}
 	})
@@ -27,7 +27,7 @@ func (a *App) machines(c *ui.Context, s *Style, compact bool) {
 				a.machineRow(c, s, m)
 			}
 			ui.Row(c).Padding(24, 0, 0, 0).Gap(12).Wrap().Children(func() {
-				if s.Pill(c.Key("pair"), "Pair a computer", btnPrimary, 48).Clicked() {
+				if s.Pill(c.Key("pair"), "Pair a machine", btnPrimary, 48).Clicked() {
 					a.Open(Route{Kind: routePair}, a.lay.Regions > 1)
 				}
 				if s.Pill(c.Key("addr"), "Type an address", btnSecondary, 48).Clicked() {
@@ -109,7 +109,7 @@ func (a *App) machineScreen(c *ui.Context, s *Style, r Route, alone bool) {
 				s.Txt(c, m.Status.Detail, s.Type.Meta, s.Text3).Wrap().Padding(8, 4)
 			}
 			ui.Row(c).Padding(24, 0, 0, 0).Children(func() {
-				if s.Pill(c.Key("forget"), "Forget this computer", btnDanger, 44).Clicked() {
+				if s.Pill(c.Key("forget"), "Forget this machine", btnDanger, 44).Clicked() {
 					name := m.Name
 					go func() {
 						if err := a.B.Forget(name); err != nil {
@@ -148,11 +148,11 @@ type pairState struct {
 }
 
 func (a *App) pairScreen(c *ui.Context, s *Style, alone bool) {
-	a.header(c, s, "Pair a computer", "", alone, nil)
+	a.header(c, s, "Pair a machine", "", alone, nil)
 	ps := &a.pair
 	ui.Scroll(c.Key("pair")).Grow(1).Basis(0).Children(func() {
 		ui.Column(c).Padding(8, appui.PhoneMargin, 24, appui.PhoneMargin).Gap(16).Children(func() {
-			s.Txt(c, "On the computer, run tuios pair. Then point the camera at the code.", appui.Font{Size: 17, Line: 24, Weight: 400}, s.Text).Wrap()
+			s.Txt(c, "On the machine, run tuios pair. Then point the camera at the code.", appui.Font{Size: 17, Line: 24, Weight: 400}, s.Text).Wrap()
 			if ps.done != "" {
 				ui.Column(c).Padding(16).Radius(16).Background(s.Raised).Gap(8).Children(func() {
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -204,7 +204,7 @@ func (a *App) pairScreen(c *ui.Context, s *Style, alone bool) {
 
 func (a *App) startPair(link string) {
 	ps := &a.pair
-	ps.busy, ps.err, ps.step = true, "", "Sending this phone's key to the computer."
+	ps.busy, ps.err, ps.step = true, "", "Sending this phone's key to the machine."
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
 		defer cancel()
@@ -219,7 +219,7 @@ func (a *App) startPair(link string) {
 				ps.last = ""
 				return
 			}
-			ps.done = "The computer is paired."
+			ps.done = "The machine is paired."
 			ps.step = ""
 			a.askNotify()
 		}
@@ -238,10 +238,10 @@ func (a *App) addScreen(c *ui.Context, s *Style, alone bool) {
 	st := &a.add
 	ui.Scroll(c.Key("add")).Grow(1).Basis(0).Children(func() {
 		ui.Column(c).Padding(8, appui.PhoneMargin, 24, appui.PhoneMargin).Gap(12).Children(func() {
-			s.Txt(c, "Give the address of the computer: host:port for ssh, or tuios://host:port when it runs tuios server --listen.", s.Type.RowLine, s.Text2).Wrap()
-			a.input(c, s, "Address", &st.addr, "computer.example:22", ui.KeyboardURL)
+			s.Txt(c, "Give the address of the machine: host:port for ssh, or tuios://host:port when it runs tuios server --listen.", s.Type.RowLine, s.Text2).Wrap()
+			a.input(c, s, "Address", &st.addr, "machine.example:22", ui.KeyboardURL)
 			a.input(c, s, "User", &st.user, "me", ui.KeyboardDefault)
-			s.Txt(c, "Add this phone's key to authorized_keys on the computer, with command=\"tuios stdio-proxy --as phone\".", s.Type.Meta, s.Text3).Wrap()
+			s.Txt(c, "Add this phone's key to authorized_keys on the machine, with command=\"tuios stdio-proxy --as phone\".", s.Type.Meta, s.Text3).Wrap()
 			ui.Box(c).Padding(14, 16).Radius(16).Background(s.Well).Children(func() {
 				s.Mono(c, a.B.PublicKey(), appui.Font{Size: 12, Line: 18, Weight: 400}, s.Text).Wrap().Selectable()
 			})

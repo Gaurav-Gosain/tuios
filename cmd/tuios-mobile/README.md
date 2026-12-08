@@ -25,11 +25,11 @@ It shows what your agents need from you and lets you answer:
   (`hwinput`, FF2).
 - **Notifications** with Allow, Deny and an inline reply, also from the
   shade while the app is in the background. The app asks for the
-  permission once: after the first computer is added, or when the person
+  permission once: after the first machine is added, or when the person
   turns notifications on.
 
 The app links the client side of tuios only. It reaches the daemon with
-tuios:// (TRP) when the computer runs `tuios server --listen`, and
+tuios:// (TRP) when the machine runs `tuios server --listen`, and
 otherwise over SSH with `tuios stdio-proxy`, through the desktop link
 layer (`internal/federation` by way of `internal/dial`).
 
@@ -55,10 +55,10 @@ the stream closes.
 
 ## Pair
 
-On the computer, run `tuios pair` and scan the code. The phone sends its
-key and keeps the computer's host key. Or choose **Type an address**, give
+On the machine, run `tuios pair` and scan the code. The phone sends its
+key and keeps the machine's host key. Or choose **Type an address**, give
 `host:port` for SSH or `tuios://host:port`, and add the key the app shows
-to authorized_keys on the computer with
+to authorized_keys on the machine with
 `command="tuios stdio-proxy --as phone"`.
 
 ## Build and run
@@ -75,7 +75,7 @@ GOWORK=off mygo dev -platform android .           # on the device adb reaches
 
 ## Try it against a scratch daemon
 
-`devhost` is an SSH server for a computer whose own sshd you do not want
+`devhost` is an SSH server for a machine whose own sshd you do not want
 to touch. It runs `tuios stdio-proxy --as DEVICE` for each session and
 takes the keys in its own authorized_keys file.
 
@@ -91,7 +91,7 @@ Give the daemon a policy for the device that allows answers:
 allow = ["list", "mail", "open", "write", "respond"]
 ```
 
-An Android emulator reaches the computer's 127.0.0.1 at 10.0.2.2.
+An Android emulator reaches the machine's 127.0.0.1 at 10.0.2.2.
 
 ## Check it
 
@@ -112,7 +112,7 @@ An Android emulator reaches the computer's 127.0.0.1 at 10.0.2.2.
 - `qa/polish.sh` checks at phone width, with the on-screen keyboard: the
   tab bar covers no part of a screen and hides with the keyboard, the key
   bar shows only whole keys, the app asks for notifications once, after a
-  computer is added, and not when an approval comes while it is in the
+  machine is added, and not when an approval comes while it is in the
   background, and an ended hold keeps its reason after the app starts
   again. Each `qa/mutants/polish-*.patch` is a bug it must catch.
 - `qa/background.sh` covers the app with the Settings app for 10 s, 30 s
