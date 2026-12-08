@@ -7101,3 +7101,143 @@ Headless Chromium without a GPU, 1400x900, three runs each:
 
 With a GPU (`--gpu`) the page keeps WebGL: key to screen p95 16 ms, 5 ms of
 main thread per typed frame.
+
+## 2026-12 TRP on an impaired link
+
+`tuios connect` (TRP, experimental) against ssh, mosh and Eternal Terminal
+(ET). Each client attaches to a tuios session on the far side. The harness
+and the full method are in `e2e/tui/wanbench`.
+
+### Measurement conditions
+
+i7-10700, Linux 7.3.4, Go 1.27.4. tuios at `35183de95`, the head of the pull
+request that landed as `f5a8179f8`. Its TRP code is the same as main. OpenSSH 10.6p2, mosh 1.4.0, ET at
+`1a24ec0fc` built from source. mosh and ET run with their default
+settings. The run went through the shared build queue of the machine at
+nice 19, on cores 0-7. Other jobs ran on the machine at the same time, so
+connect times in particular have a wide range.
+
+The link is a user-space emulator between two network namespaces, because
+`sch_netem` is not available on this machine. Rate 10 Mbit/s each way with
+a 100 ms drop-tail queue, except on the LAN profile. Packets stay in order.
+
+```sh
+ET=path/to/et/build e2e/tui/wanbench/run.sh OUT .dev/tuios
+```
+
+One run for each client and profile. The row of trp-both on the 50 ms link
+comes from a second run (`ONLY=trp-both ... rtt50`). In the first run the
+link counters read zero bytes for its flood: the link wrote them to a file
+on a busy disk, and the writes stopped for some seconds. The harness now
+keeps that file on a tmpfs, and a read of old counters stops the run.
+
+### Key to screen at a prompt
+
+p50 / p95 in ms, 100 keys.
+
+| Client | LAN | 50 ms | 150 ms, 1 % | 300 ms, 3 %, jitter |
+|---|---|---|---|---|
+| ssh | 3.0 / 23.3 | 53.6 / 56.2 | 153.2 / 162.0 | 303.8 / 840.1 |
+| mosh | 10.8 / 19.2 | 63.0 / 85.3 | 190.4 / 216.3 | 1.4 / 398.5 |
+| et | 2.7 / 7.3 | 53.1 / 54.7 | 153.0 / 157.0 | 318.8 / 782.8 |
+| trp | 3.6 / 10.9 | 53.3 / 58.0 | 153.4 / 165.3 | 327.0 / 354.7 |
+| trp-state | 2.8 / 10.9 | 53.4 / 55.5 | 153.5 / 160.3 | 325.0 / 679.2 |
+| trp-predict | 2.3 / 5.0 | 1.4 / 4.3 | 1.7 / 2.5 | 2.5 / 328.2 |
+| trp-both | 2.4 / 4.4 | 2.6 / 6.1 | 1.5 / 4.3 | 1.7 / 3.3 |
+
+### Keys during output
+
+The far pane writes 500 KB/s for 8 s. The bench types a key every 150 to
+250 ms and waits up to 10 s for each key, so a slow client gets fewer keys.
+"Flood to screen" is the start of the output on the screen to its end on
+the screen.
+
+| Client | Link | Key p50 / p95, ms | Keys not shown in 10 s | Flood to screen, s | MB down |
+|---|---|---|---|---|---|
+| ssh | 150 ms, 1 % | 170 / 357 | 0 | 8.1 | 0.51 |
+| mosh | 150 ms, 1 % | 221 / 533 | 0 | 8.5 | 0.04 |
+| et | 150 ms, 1 % | 163 / 353 | 0 | 8.1 | 0.54 |
+| trp | 150 ms, 1 % | 959 / 959 | 1 | 14.2 | 2.18 |
+| trp-state | 150 ms, 1 % | 285 / 359 | 0 | 8.4 | 0.15 |
+| trp-predict | 150 ms, 1 % | 915 / 915 | 1 | 17.0 | 2.04 |
+| trp-both | 150 ms, 1 % | 285 / 449 | 0 | 8.1 | 0.14 |
+| ssh | 300 ms, 3 % | 2154 / 5236 | 0 | 12.3 | 0.49 |
+| mosh | 300 ms, 3 % | 421 / 522 | 0 | 8.3 | 0.02 |
+| et | 300 ms, 3 % | 1896 / 3803 | 0 | 11.8 | 0.29 |
+| trp | 300 ms, 3 % | - | 1 | 29.9 | 1.11 |
+| trp-state | 300 ms, 3 % | 414 / 578 | 0 | 8.2 | 0.08 |
+| trp-predict | 300 ms, 3 % | - | 1 | 32.0 | 1.46 |
+| trp-both | 300 ms, 3 % | 426 / 931 | 0 | 8.3 | 0.08 |
+
+### Time to the first screen
+
+Median of 4 connects in ms, with the range. TRP gets the pin on the command
+line, so it has no SSH step.
+
+| Client | LAN | 50 ms | 150 ms, 1 % | 300 ms, 3 %, jitter |
+|---|---|---|---|---|
+| ssh | 524 (172 to 582) | 851 (803 to 1002) | 1988 (1977 to 2227) | 5557 (4303 to 6021) |
+| mosh | 1545 (331 to 2045) | 1257 (995 to 3238) | 2708 (2249 to 2803) | 9348 (5837 to 10776) |
+| et | 406 (390 to 1208) | 7932 (2567 to 10456) | 4048 (3479 to 8464) | 10264 (9690 to 12461) |
+| trp | 232 (54 to 967) | 407 (361 to 517) | 1384 (960 to 1540) | 2595 (2030 to 3245) |
+| trp-state | 64 (41 to 65) | 363 (354 to 409) | 1158 (955 to 1178) | 2763 (2164 to 3004) |
+| trp-predict | 73 (40 to 93) | 409 (354 to 478) | 1007 (958 to 1106) | 2589 (2300 to 2611) |
+| trp-both | 51 (41 to 56) | 446 (400 to 505) | 1021 (980 to 1051) | 1934 (1905 to 2352) |
+
+### Recovery after a 10 s outage
+
+50 ms link. Time from the end of the outage to the output of a command
+that was typed during the outage.
+
+| Client | Recovery, s (3 outages) |
+|---|---|
+| ssh | 0.9, 0.8, 0.8 |
+| mosh | 0.2, 0.2, 0.2 |
+| et | 1.0, 0.3, 0.3 |
+| trp | 0.8, 2.0, 2.0 |
+| trp-state | 0.9, 2.0, 2.0 |
+| trp-predict | 0.9, 2.1, 2.0 |
+| trp-both | 0.9, 2.0, 2.0 |
+
+### CPU and bytes
+
+50 ms link, the whole run of one client: 4 connects, 100 keys and the
+flood. Near is the client process and its children. Far is every process
+in the far namespace: the tuios daemon, `tuios server`, sshd or
+mosh-server or etserver, `tuios attach` for ssh, mosh and ET, the shell
+and the flood program. The TRP client draws the tuios UI on the near
+side, and `tuios attach` draws it on the far side for the others.
+
+| Client | Near CPU, s | Far CPU, s | Total, s | Bytes down while typing |
+|---|---|---|---|---|
+| ssh | 0.02 | 2.94 | 2.96 | 8,760 |
+| mosh | 0.11 | 2.65 | 2.76 | 23,350 |
+| et | 0.11 | 3.29 | 3.40 | 14,488 |
+| trp | 2.30 | 1.82 | 4.12 | 53,465 |
+| trp-state | 2.28 | 4.29 | 6.57 | 59,314 |
+| trp-predict | 3.32 | 1.81 | 5.13 | 47,521 |
+| trp-both | 4.69 | 6.93 | 11.62 | 56,355 |
+
+### Reading
+
+- Without prediction, a key takes one round trip plus about 3 ms on every
+  transport. mosh adds 9 to 37 ms on the 50 and 150 ms links. With
+  predictive echo, TRP shows a key in 1.4 to 2.6 ms p50 on every link. mosh
+  predicted only on the 300 ms link.
+- On a lossy link, plain TRP sends every byte of output in order. A key
+  echo waits behind the output. On the 150 ms link the first key took
+  959 ms and the second did not come back in 10 s. On the 300 ms link no key
+  came back in 10 s. Screen state (`--state-sync`) fixes this:
+  285 ms and 414 ms p50, with 0.08 to 0.15 MB in place of 1.1 to 2.2 MB.
+  ssh and ET keys during output reach 3.8 to 5.2 s p95 on the 300 ms link.
+- TRP connects in 51 to 232 ms on the LAN, against 406 to 1545 ms for the
+  others. On the 50 ms link it takes about 8 round trips.
+- After an outage, TRP shows the output 2.0 s after the link comes back,
+  in two of three outages. mosh takes 0.2 s, ET 0.3 to 1.0 s, ssh 0.8 to
+  0.9 s.
+- TRP sends 2 to 7 times the bytes of ssh, mosh or ET while a person types.
+- Screen state adds 2.5 to 3.1 s of far CPU on the LAN, 50 ms and 150 ms
+  links.
+- An earlier main (`38e088cbf`) stopped the output of a pane on the 150 ms
+  link: the screen stayed at one line for 4 minutes. `589f4c8fc` on main
+  fixed this.
