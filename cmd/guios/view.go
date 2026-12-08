@@ -910,12 +910,13 @@ func statusIcon(c *ui.Context, pal *palette, st proto.Status, unread bool, size 
 }
 
 func statusIconP(c *ui.Context, pal *palette, st proto.Status, unread bool, progress int, size float32) ui.Element {
+	if st == proto.Waiting {
+		return needMark(c, pal, size)
+	}
 	box := ui.Box(c).Size(size, size).Shrink(0)
 	switch {
 	case st == proto.Working:
 		box.Label(locales.StatusWorking())
-	case st == proto.Waiting:
-		box.Label(locales.StatusNeedsYou())
 	case st == proto.Exited:
 		box.Label(locales.StatusExited())
 	case st == proto.Failed:
@@ -945,13 +946,6 @@ func statusIconP(c *ui.Context, pal *palette, st proto.Status, unread bool, prog
 				arc.Circle(cx, cy, rad)
 				p.StrokePath(arc.Trim(0, 0.35), 1.7, pal.work)
 			})
-		case st == proto.Waiting:
-			var ring ui.Path
-			ring.Circle(cx, cy, rad)
-			p.StrokePath(&ring, 1.7, pal.attention)
-			var dot ui.Path
-			dot.Circle(cx, cy, rad*0.42)
-			p.FillPath(&dot, pal.attention)
 		case st == proto.Failed:
 			var disc ui.Path
 			disc.Circle(cx, cy, rad+0.5)

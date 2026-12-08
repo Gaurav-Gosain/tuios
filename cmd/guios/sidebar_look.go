@@ -116,3 +116,14 @@ func (a *App) sessionState(s *proto.Session) proto.Status {
 	}
 	return st
 }
+
+func needMark(c *ui.Context, pal *palette, size float32) ui.Element {
+	box := ui.Box(c).Size(size, size).Shrink(0).Label(locales.StatusNeedsYou())
+	rad := min(float32(railDotSize), size) / 2
+	box.Draw(func(p *ui.Painter, r ui.Rect) {
+		var dot ui.Path
+		dot.Circle(r.X+r.W/2, r.Y+r.H/2, rad)
+		p.FillPath(&dot, pal.attention)
+	})
+	return box
+}
