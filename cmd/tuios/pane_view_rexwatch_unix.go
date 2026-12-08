@@ -18,6 +18,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
 	"github.com/Gaurav-Gosain/tuios/internal/sockpath"
 )
 
@@ -25,7 +26,69 @@ const (
 	rexWatchSettle = 100 * time.Millisecond
 	rexDetachWait  = 2 * time.Second
 	rexViewSuffix  = ".fifo"
+	rexPaneSuffix  = ".pane"
+	rexPaneSettle  = 300 * time.Millisecond
+	rexRecheck     = time.Second
+	rexRechecks    = 3
 )
+
+type rexPaneRef struct {
+	Session  string `json:"session"`
+	Window   string `json:"window"`
+	Server   string `json:"server,omitempty"`
+	Instance string `json:"instance"`
+}
+
+func rexPanePath(view string) string {
+	return strings.TrimSuffix(view, rexViewSuffix) + rexPaneSuffix
+}
+
+func rexInstance(e rexEnv) string {
+	out, ok := rexCall(e, "server.status", "{}")
+	if !ok {
+		return ""
+	}
+	var st struct {
+		Instance string `json:"instance_id"`
+	}
+	if jsonx.Unmarshal(out, &st) != nil {
+		return ""
+	}
+	return st.Instance
+}
+
+func (v *paneView) writeRexPane() {
+	inst := rexInstance(v.rex)
+	if inst == "" {
+		return
+	}
+	raw, err := jsonx.Marshal(rexPaneRef{Session: v.session, Window: v.window, Server: serverscope.Name(), Instance: inst})
+	if err != nil {
+		return
+	}
+	v.paneMu.Lock()
+	defer v.paneMu.Unlock()
+	if !v.paneDone {
+		_ = os.WriteFile(rexPanePath(v.rexView), raw, 0o600)
+	}
+}
+
+func (v *paneView) forgetRexPane(keep bool) {
+	v.paneMu.Lock()
+	defer v.paneMu.Unlock()
+	v.paneDone = true
+	if !keep {
+		_ = os.Remove(rexPanePath(v.rexView))
+	}
+}
+
+func (v *paneView) dropRexView() {
+	if v.rexView == "" {
+		return
+	}
+	_ = os.Remove(v.rexView)
+	v.forgetRexPane(v.keepPane.Load())
+}
 
 func rexViewsRoot() string {
 	return filepath.Join(sockpath.BaseDir(), "rex-views")
@@ -73,6 +136,7 @@ func (v *paneView) watchRexClose(leave func()) {
 		return
 	}
 	go v.readRexNudges(f, leave)
+	go v.writeRexPane()
 	startRexWatch(filepath.Dir(v.rexView))
 }
 
@@ -88,6 +152,7 @@ func (v *paneView) readRexNudges(f *os.File, leave func()) {
 			case 'd':
 				v.detached.Store(true)
 				_ = os.Remove(v.rexView)
+				v.forgetRexPane(false)
 				_ = f.Close()
 				return
 			case 'c':
@@ -151,16 +216,30 @@ func runRexWatch() error {
 		_ = cmd.Wait()
 	}()
 	nudge := make(chan struct{}, 1)
+	poke := func() {
+		select {
+		case nudge <- struct{}{}:
+		default:
+		}
+	}
 	go func() {
+		tries := 0
 		for range nudge {
 			time.Sleep(rexWatchSettle)
 			select {
 			case <-nudge:
 			default:
 			}
-			if !sweepRexViews(dir, e) {
+			keep, again := sweepRexViews(dir, e)
+			if !keep {
 				_ = cmd.Process.Kill()
 				return
+			}
+			if !again {
+				tries = 0
+			} else if tries < rexRechecks {
+				tries++
+				time.AfterFunc(rexRecheck, poke)
 			}
 		}
 	}()
@@ -168,10 +247,7 @@ func runRexWatch() error {
 	sc.Buffer(make([]byte, 64<<10), 8<<20)
 	for sc.Scan() {
 		if rexViewEvent(sc.Bytes()) {
-			select {
-			case nudge <- struct{}{}:
-			default:
-			}
+			poke()
 		}
 	}
 	return sc.Err()
@@ -201,11 +277,14 @@ func rexViewEvent(line []byte) bool {
 
 type rexView struct {
 	path, block string
+	dead        bool
+	pane        rexPaneRef
 }
 
 func listRexViews(dir string) []rexView {
 	entries, _ := os.ReadDir(dir)
 	var views []rexView
+	live := map[string]bool{}
 	for _, en := range entries {
 		base, ok := strings.CutSuffix(en.Name(), rexViewSuffix)
 		if !ok {
@@ -220,14 +299,44 @@ func listRexViews(dir string) []rexView {
 			continue
 		}
 		views = append(views, rexView{path: path, block: base[:i]})
+		live[base] = true
+	}
+	for _, en := range entries {
+		base, ok := strings.CutSuffix(en.Name(), rexPaneSuffix)
+		if !ok || live[base] {
+			continue
+		}
+		i := strings.LastIndexByte(base, '.')
+		path := filepath.Join(dir, en.Name())
+		raw, err := os.ReadFile(path)
+		var pane rexPaneRef
+		if i <= 0 || !validRexBlock(base[:i]) || err != nil || jsonx.Unmarshal(raw, &pane) != nil {
+			_ = os.Remove(path)
+			continue
+		}
+		views = append(views, rexView{path: path, block: base[:i], dead: true, pane: pane})
 	}
 	return views
 }
 
-func sweepRexViews(dir string, e rexEnv) bool {
+func closeRexPanes(dead []rexView, e rexEnv) {
+	time.Sleep(rexPaneSettle)
+	inst := rexInstance(e)
+	if inst == "" {
+		return
+	}
+	for _, d := range dead {
+		if d.pane.Instance == inst && d.pane.Window != "" && serverscope.Apply(d.pane.Server) == nil {
+			_, _ = localVerb("close-window", map[string]any{"session": d.pane.Session, "window": d.pane.Window}, 3*time.Second, false)
+		}
+		_ = os.Remove(d.path)
+	}
+}
+
+func sweepRexViews(dir string, e rexEnv) (keep, again bool) {
 	views := listRexViews(dir)
 	if len(views) == 0 {
-		return false
+		return false, false
 	}
 	var queries []string
 	seen := map[string]bool{}
@@ -240,7 +349,7 @@ func sweepRexViews(dir string, e rexEnv) bool {
 	args, _ := jsonx.Marshal(map[string]any{"kinds": []string{"session"}, "queries": queries})
 	out, ok := rexCall(e, "target.resolve", string(args))
 	if !ok {
-		return true
+		return true, false
 	}
 	var res struct {
 		Results []struct {
@@ -249,7 +358,7 @@ func sweepRexViews(dir string, e rexEnv) bool {
 		} `json:"results"`
 	}
 	if jsonx.Unmarshal(out, &res) != nil {
-		return true
+		return true, false
 	}
 	gone := map[string]bool{}
 	for _, r := range res.Results {
@@ -257,12 +366,21 @@ func sweepRexViews(dir string, e rexEnv) bool {
 			gone[r.Query] = true
 		}
 	}
+	var dead []rexView
 	for _, v := range views {
-		if gone[v.block] {
+		switch {
+		case !gone[v.block]:
+		case v.dead:
+			dead = append(dead, v)
+		default:
 			_ = nudgeRexView(v.path, 'c')
+			again = true
 		}
 	}
-	return true
+	if len(dead) > 0 {
+		closeRexPanes(dead, e)
+	}
+	return true, again
 }
 
 func nudgeRexView(path string, b byte) error {

@@ -251,6 +251,27 @@ The transcript is `rex-close-detach.txt` under `TUIOS_E2E_FRAMES`. Repeat
 from `e2e/tui` with `rex` on the PATH:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRexBackendCloseAndDetach$' -v .`.
 
+## Rex backend CLI close
+
+`TestRexBackendCLIClose` (`rex_backend_cli_close_test.go`) opens two
+backend blocks and closes one with `rex block close`. It checks that the
+block and its pane go away, and that the other block and its pane stay. The
+variant `wrapped` runs tuios under a plain wrapper. The variant `killed`
+runs it under a wrapper that ends tuios pane-view with SIGKILL 100 ms after
+the hangup, while pane-view still checks whether Rex closed the block. Then
+only the watcher (`pane-view --rex-watch`) can end the pane.
+
+Run on 2026-12-08 on Linux, against a real Rex server (1.0.2-snapshot.3035):
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| The build before this change (pane-view removes its view files on every exit, and the watcher looks only at live views) | `TestRexBackendCLIClose/killed`, 2 runs | `the pane of the block that rex block close closed`, in 2 of 2 runs | **caught** |
+| The watcher sweeps one time per Rex event, with no second sweep after it nudges a live view | `TestRexBackendCLIClose/killed` | `the pane of the block that rex block close closed` | **caught** |
+
+The transcript is `rex-cli-close-killed.txt` under `TUIOS_E2E_FRAMES`.
+Repeat from `e2e/tui` with `rex` on the PATH:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRexBackendCLIClose$' -v .`.
+
 ## Ctrl+D ends a backend pane and its block
 
 `TestRexBackendShellExit` (`rex_backend_test.go`) opens two backend
