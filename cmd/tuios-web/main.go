@@ -73,36 +73,32 @@ var webServerConfig struct {
 func newRootCmd() *cobra.Command {
 	rootCmd := &cobra.Command{
 		Use:   "tuios-web",
-		Short: "Web-based terminal server for TUIOS",
-		Long: `tuios-web: Web Terminal Server for TUIOS
+		Short: "Serve tuios in a web browser",
+		Long: `tuios-web serves tuios in a web browser. It uses sip
+(github.com/Gaurav-Gosain/sip) for the terminal in the page.
 
-Serves TUIOS through the browser with full terminal emulation capabilities.
-Powered by sip (github.com/Gaurav-Gosain/sip).
+Server:
+  - The browser connects over WebTransport (HTTP/3 over QUIC). When that
+    fails, it uses a WebSocket
+  - HTTPS uses a self-signed certificate that tuios-web makes and keeps
+    (--auto-tls), or your own (--cert/--key). A bind to a LAN address
+    needs one of them. --insecure turns off TLS
+  - Every browser that connects gives a password. Every bind needs one
+    (--random-password, --password-file or TUIOS_WEB_PASSWORD), or --no-auth.
+    On localhost, --no-auth lets every user on this machine connect. Use
+    --password-file for a fixed password. tuios-web does not pass
+    TUIOS_WEB_PASSWORD to panes, but your own processes can read it from /proc
+  - You can set the host, the port, read-only mode and the connection limits
+  - tuios-web passes the tuios flags (theme, show-keys and others) to each
+    tuios it starts
+  - Sessions persist in the daemon (the default), and many clients can attach
 
-Server features:
-  - Dual protocol support: WebTransport (HTTP/3 over QUIC) for low latency
-    with automatic WebSocket fallback for broader compatibility
-  - HTTPS from a self-signed certificate tuios-web generates and keeps
-    (--auto-tls), or from your own (--cert/--key). A bind to a LAN address
-    requires one of them unless you opt into clear text with --insecure
-  - A password for every browser that connects. Every bind requires one
-    (--random-password, --password-file or TUIOS_WEB_PASSWORD) unless you
-    pass --no-auth. On localhost, --no-auth lets every user on this machine
-    connect. Use --password-file for a fixed password:
-    tuios-web does not pass TUIOS_WEB_PASSWORD to panes, but your own
-    processes can read it from /proc
-  - Configurable host, port, read-only mode, and connection limits
-  - All TUIOS flags forwarded to spawned instances (theme, show-keys, etc.)
-  - Structured logging with charmbracelet/log
-  - Persistent sessions via daemon mode (default) with multi-client support
-
-Client features:
-  - WebGL-accelerated rendering via xterm.js for smooth 60fps output
-  - Bundled JetBrains Mono Nerd Font for proper icon display
-  - Settings panel for transport, renderer, and font size preferences
-  - Cell-based mouse event deduplication reducing network traffic by 80-95%
-  - requestAnimationFrame batching for efficient screen updates
-  - Automatic reconnection with exponential backoff`,
+Browser:
+  - xterm.js draws the terminal with WebGL
+  - The page carries JetBrains Mono Nerd Font, so icons show
+  - A settings panel sets the transport, the renderer and the font size
+  - The page sends fewer mouse events: one for each cell
+  - The page reconnects by itself when the connection drops`,
 		Example: `  # Start web server on default port (7681), with a password that
   # tuios-web makes and prints
   tuios-web --random-password

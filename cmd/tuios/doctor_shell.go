@@ -204,7 +204,7 @@ func printDoctorShell(w io.Writer, r doctorShellReport, asJSON bool) error {
 			verdict = "prompt marks only, it ran a command without marking it: run refuses it with no_shell_integration"
 			missing++
 		case p.CommandMarkSeen != nil && !*p.CommandMarkSeen:
-			verdict = "marks its prompts; no command has run yet to show it marks commands"
+			verdict = "marks its prompts. No command ran yet, so it is not known if it marks commands"
 		case !p.AtPrompt:
 			verdict = "marks its commands, running one now"
 		}

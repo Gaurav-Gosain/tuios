@@ -5904,12 +5904,12 @@ Run and manage tape scripts. See [TAPE_SCRIPTING.md](TAPE_SCRIPTING.md).
 | Command | What it does |
 |---------|--------------|
 | `tuios tape play <file.tape>` | Run a tape file in interactive mode |
-| `tuios tape exec <file.tape>` | Execute a tape file in a running session |
+| `tuios tape exec <file.tape>` | Run a tape file in a running session |
 | `tuios tape validate <file.tape>` | Validate a tape file without running it |
 | `tuios tape list` | List all saved tape recordings (`--json` for a script: `dir`, and `tapes` with `name`, `path`, `size` and `modified`) |
-| `tuios tape show <name>` | Display the contents of a tape file |
+| `tuios tape show <name>` | Print the contents of a tape file |
 | `tuios tape delete <name>` | Delete a tape recording |
-| `tuios tape dir` | Show the tape recordings directory path |
+| `tuios tape dir` | Print the folder of the tape recordings |
 
 `tape play` takes the interface flags of the root command.
 
@@ -7500,9 +7500,9 @@ For complete documentation, see [Web Terminal Mode](WEB.md).
 Manage TUIOS configuration file.
 
 **Subcommands:**
-- `tuios config path`: Print configuration file path
-- `tuios config edit`: Edit configuration in $EDITOR
-- `tuios config reset`: Reset configuration to defaults
+- `tuios config path`: Print the path of the config file
+- `tuios config edit`: Edit the config file in $EDITOR
+- `tuios config reset`: Reset the config file to the defaults
 - `tuios config apply`: Apply `config.toml` to the running daemon and clients now
 - `tuios config browse`: Search the settable options and set one, in an explorer
 - `tuios config files`: List the files the config is read from

@@ -177,7 +177,7 @@ func printHostList(w io.Writer, raw json.RawMessage) error {
 	}
 	for _, h := range res.Hosts {
 		if h.Queued > 0 {
-			fmt.Fprintf(w, "%s: %s here for the link. The Inbox shows %s; dismissing the item there discards %s.\n", h.Host, plural.Count(h.Queued, "message")+" "+plural.Word(h.Queued, "waits", "wait"), plural.Word(h.Queued, "it", "them"), plural.Word(h.Queued, "it", "them"))
+			fmt.Fprintf(w, "%s: %s here for the link. The Inbox shows %s. Dismiss the item there to discard %s.\n", h.Host, plural.Count(h.Queued, "message")+" "+plural.Word(h.Queued, "waits", "wait"), plural.Word(h.Queued, "it", "them"), plural.Word(h.Queued, "it", "them"))
 		}
 	}
 	printConfigProblems(w, res.ConfigProblems)

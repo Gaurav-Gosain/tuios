@@ -139,7 +139,7 @@ func runRespond(sessionName, windowTarget, action, value, promptID string, timeo
 	if err := jsonx.Unmarshal(raw, &res); err != nil {
 		return errfmt.Errorf("failed to parse response: %w", err)
 	}
-	fmt.Printf("sent %s; the pane now reports %s", plainLine(res.Sent), res.State)
+	fmt.Printf("sent %s. The pane now reports %s", plainLine(res.Sent), res.State)
 	switch res.SettledBy {
 	case "prompt":
 		fmt.Print(" and the prompt is gone")

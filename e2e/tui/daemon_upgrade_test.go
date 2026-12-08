@@ -252,7 +252,7 @@ func TestAttachedClientIsToldToReattach(t *testing.T) {
 	var said string
 	for line := range strings.SplitSeq(string(logBytes), "\n") {
 		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "The daemon is being upgraded") || strings.Contains(line, "connection to the TUIOS daemon was lost") {
+		if strings.HasPrefix(line, "The daemon is being upgraded") || strings.Contains(line, "connection to the tuios daemon was lost") {
 			said = line
 		}
 	}

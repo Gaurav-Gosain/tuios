@@ -123,8 +123,8 @@ func printGlyphSet(w *os.File, set glyphSetDetail) {
 	fmt.Fprintln(w, "named and did not get. A role whose glyph was the wrong width for its")
 	fmt.Fprintln(w, "slot was dropped on load and is listed under problems below.")
 	if !set.BorderInEffect {
-		fmt.Fprintf(w, "the border rows are what this set would draw; border_style is %q, so\n"+
-			"nothing draws them. set appearance.border_style to %q to use them.\n",
+		fmt.Fprintf(w, "these border rows are what this set draws. border_style is %q, so\n"+
+			"nothing draws them. Set appearance.border_style to %q to use them.\n",
 			set.BorderStyle, "glyphs")
 	}
 }

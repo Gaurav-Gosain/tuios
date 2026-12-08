@@ -47,8 +47,8 @@ nothing there. A stashed file is the daemon's instead. It is there until the
 session is killed or the daemon stops, and then it is gone. Nothing survives a
 restart.
 
-Use it when you hand a file to another agent and will not keep it yourself. Use
-a plain path when you will.`,
+Use it when you hand a file to another agent and do not keep the file yourself.
+Use a plain path when you keep it.`,
 	}
 
 	var putSession string

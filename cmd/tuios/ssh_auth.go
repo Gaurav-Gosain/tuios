@@ -30,11 +30,11 @@ func checkSSHAuth(w io.Writer, f sshServerFlags) error {
 		noAuthNote = "Every user on this machine can then open a shell as you."
 	}
 	fmt.Fprintf(w, `
-  TUIOS found no authorized keys file, so it does not know who may connect.
+  tuios found no authorized keys file, so it does not know who may connect.
   Every connection gets a shell on this machine. With no authentication
   that shell goes to %s. Pick one:
 
-  1. Add your public key to the TUIOS keys file. This is the normal answer.
+  1. Add your public key to the tuios keys file. This is the normal answer.
 
        mkdir -p %s
        cat %s >> %s
@@ -44,8 +44,8 @@ func checkSSHAuth(w io.Writer, f sshServerFlags) error {
 
        tuios ssh --host %s --port %s --authorized-keys ~/.ssh/authorized_keys
 
-     TUIOS does not accept a key with options such as command=, from= or
-     restrict. TUIOS does not apply the rules in sshd_config.
+     tuios does not accept a key with options such as command=, from= or
+     restrict. tuios does not apply the rules in sshd_config.
 
   3. Let every connection in. %s
 

@@ -77,9 +77,9 @@ finished while that card waits in verify or review.`,
 			case len(files) == 0 && sources > 1, len(files) > 0 && sources > len(files):
 				return errors.New("pass files, --link, --screenshot or --capture, one of them")
 			case name != "" && len(files) > 1:
-				return errors.New("--name names one file; attach the files one at a time to name each")
+				return errors.New("--name names one file. Attach the files one at a time to name each")
 			case note != "" && len(files) > 1:
-				return errors.New("--note says one thing about one file; attach the files one at a time to note each")
+				return errors.New("--note says one thing about one file. Attach the files one at a time to note each")
 			case (screenshot || capture) && window == "":
 				return errors.New("name the pane to take with -w PANE")
 			case window != "" && !screenshot && !capture:

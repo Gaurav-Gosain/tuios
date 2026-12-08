@@ -26,9 +26,9 @@ func newSetAgentQuietCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "set-agent-quiet",
 		Short: "Keep a pane's finished turns and questions out of the Inbox",
-		Long: `Mark a window quiet, for an agent that works in the background.
+		Long: `Mark a pane quiet, for an agent that works in the background.
 
-A quiet window opens no finished, question or errored item in the Inbox, and it
+A quiet pane opens no finished, question or errored item in the Inbox, and it
 raises no alert. Its open items of those kinds close. The agent state, the rail
 glyph, the agent-state events and list-agents do not change. An approval or a
 login still reaches you. The rail row says quiet, and list-agents reports

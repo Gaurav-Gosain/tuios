@@ -127,7 +127,7 @@ func attachWindowSize(client *session.VerbClient, name string) string {
 }
 
 func sharedSessionNotice(name, policy string) string {
-	head := fmt.Sprintf("Session %q already has a client attached. TUIOS shares the session.", name)
+	head := fmt.Sprintf("Session %q already has a client attached. tuios shares the session.", name)
 	switch policy {
 	case config.WindowSizeLargest:
 		return head + " The session uses the size of the largest client (window_size largest). A smaller client shows part of it."
@@ -530,7 +530,7 @@ func reportSessionExit(sessionName, host string, reason app.ExitReason, killed b
 
 	case app.ExitDaemonLost:
 		return &diagnosticError{
-			What:  "The connection to the TUIOS daemon was lost.",
+			What:  "The connection to the tuios daemon was lost.",
 			Cause: "the daemon exited, crashed, or was stopped while this client was attached.",
 			Fix:   "run 'tuios ls' to check the daemon, then 'tuios attach " + sessionName + "' to reconnect if the session survived.",
 		}
@@ -881,8 +881,8 @@ func explainResurrectFailure(sessionName string, err error) error {
 	switch {
 	case strings.Contains(msg, "was written by a newer TUIOS"):
 		return &diagnosticError{
-			What:  fmt.Sprintf("Session %q has saved state that this build of TUIOS cannot read.", sessionName),
-			Cause: "the state was written by a newer TUIOS, so its format is not understood here.",
+			What:  fmt.Sprintf("Session %q has saved state that this build of tuios cannot read.", sessionName),
+			Cause: "the state was written by a newer tuios, so its format is not understood here.",
 			Extra: []string{
 				"The state file was moved out of the way so it is not retried: " + session.ResurrectionArchiveDir(),
 				"Detail: " + msg,
@@ -1076,7 +1076,7 @@ func runKillDaemon(restart bool) error {
 	diag := session.DiagnoseDaemon()
 	if restart && diag.State == session.DaemonRunning {
 		if err := session.MarkRestart(); err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: the clients will not wait for the new daemon: %v\n", err)
+			fmt.Fprintf(os.Stderr, "Warning: the clients do not wait for the new daemon: %v\n", err)
 		}
 	}
 	printServerLine(diag.SocketPath)

@@ -706,7 +706,7 @@ func printAskReply(w io.Writer, raw json.RawMessage, host string) error {
 		fmt.Fprintf(w, "waited %s for %s of this agent.\n", (time.Duration(res.WaitedTurnMS) * time.Millisecond).Round(100*time.Millisecond), asks)
 	}
 	if res.Truncated {
-		fmt.Fprintln(w, "older reply lines were cut to fit --lines; capture the pane for the rest.")
+		fmt.Fprintln(w, "The older reply lines are cut to fit --lines. Capture the pane for the rest.")
 	}
 	if res.SettledBy == "timeout" {
 		fmt.Fprintln(w, "the timeout elapsed rather than the agent finishing, so the reply may be partial.")

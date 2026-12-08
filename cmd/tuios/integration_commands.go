@@ -503,7 +503,7 @@ func mcpVerdict(s integration.Status) string {
 	case m.Installed:
 		return "registered, out of date: run tuios integration install " + s.Harness + " --mcp"
 	case m.Foreign:
-		return "a server named tuios is registered that tuios did not write; left alone"
+		return "a server named tuios is registered, and tuios did not write it. tuios left it alone"
 	}
 	return ""
 }
@@ -520,7 +520,7 @@ func skillVerdict(s integration.Status) string {
 	case sk.Installed:
 		return "installed, out of date: run tuios integration install " + s.Harness
 	case sk.Edited:
-		return "the tuios skill in " + sk.Path + " has changes; left alone"
+		return "the tuios skill in " + sk.Path + " has changes. tuios left it alone"
 	case sk.Foreign:
 		return "a tuios skill that tuios did not write is in " + sk.Path + "; left alone"
 	case s.Installed:

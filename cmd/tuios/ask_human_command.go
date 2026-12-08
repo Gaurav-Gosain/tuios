@@ -79,7 +79,7 @@ func printAskHuman(out, errs io.Writer, raw json.RawMessage) error {
 		fmt.Fprintln(out, res.Answer)
 		return nil
 	case "pending":
-		fmt.Fprintf(errs, "No answer yet; the question stays in the Inbox. Come back with: tuios ask-human --request-id %s\n", res.RequestID)
+		fmt.Fprintf(errs, "No answer yet. The question stays in the Inbox. Come back with: tuios ask-human --request-id %s\n", res.RequestID)
 		return &statusError{code: askPendingStatus}
 	default:
 		fmt.Fprintf(errs, "The question ended without an answer: %s\n", strings.ReplaceAll(res.Status, "_", " "))

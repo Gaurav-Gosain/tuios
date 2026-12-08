@@ -93,7 +93,7 @@ TUIOS_PANE_GRANTS its process started with is not rewritten.`,
 			case reset && len(grants) > 0:
 				return errors.New("pass --grants or --reset, not both")
 			case !reset && len(grants) == 0:
-				return errors.New("--grants is required: the grants to give, comma separated, or none; or --reset for the default")
+				return errors.New("give --grants, comma separated, or none. Or give --reset for the default")
 			}
 			return runSetPaneGrants(sessionName, window, grants, reset, jsonOutput)
 		},

@@ -105,7 +105,7 @@ func newRootCommand() *cobra.Command {
 
 	tapeCmd := &cobra.Command{
 		Use:   "tape",
-		Short: "Manage and run .tape automation scripts",
+		Short: "Run and manage tape scripts",
 		Long: `Manage and execute .tape automation scripts for TUIOS
 
 Tape files allow you to automate interactions with TUIOS by specifying
@@ -160,7 +160,7 @@ time each one last changed. 'tuios tape dir' prints the directory.`,
 
 	tapeDirCmd := &cobra.Command{
 		Use:   "dir",
-		Short: "Show the tape recordings directory path",
+		Short: "Print the folder of the tape recordings",
 		Long:  `Print the path where tape recordings are stored`,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return showTapeDirectory()
@@ -179,7 +179,7 @@ time each one last changed. 'tuios tape dir' prints the directory.`,
 
 	tapeShowCmd := &cobra.Command{
 		Use:   "show <name>",
-		Short: "Display the contents of a tape file",
+		Short: "Print the contents of a tape file",
 		Long:  `Print the contents of a tape recording to stdout`,
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
@@ -197,7 +197,7 @@ time each one last changed. 'tuios tape dir' prints the directory.`,
 	attachCmd := &cobra.Command{
 		Use:   "attach [session-name]",
 		Args:  cobra.MaximumNArgs(1),
-		Short: "Attach to a TUIOS session",
+		Short: "Attach to a tuios session",
 		Long: `Attach to an existing TUIOS session.
 
 If no session name is provided, attaches to the most recent session.
@@ -266,7 +266,7 @@ the remote client. See 'tuios hosts --help'.`,
 	newCmd := &cobra.Command{
 		Use:   "new [session-name]",
 		Args:  cobra.MaximumNArgs(1),
-		Short: "Create a new TUIOS session",
+		Short: "Create a new tuios session",
 		Long: `Create a new persistent TUIOS session and attach to it.
 
 This starts a new session in the daemon (starting the daemon if needed)
@@ -370,7 +370,7 @@ sessions that 'tuios ls' and the sidebar list together.`,
 	var daemonService bool
 	daemonCmd := &cobra.Command{
 		Use:   "daemon",
-		Short: "Run the TUIOS daemon in the foreground",
+		Short: "Run the tuios daemon in the foreground",
 		Long: `Run the TUIOS daemon in the foreground.
 
 This is useful for debugging. Normally the daemon runs in the background.
@@ -423,7 +423,7 @@ Debug log levels:
 	var sendKeysAllowBlocked bool
 	sendKeysCmd := &cobra.Command{
 		Use:   "send-keys <keys>",
-		Short: "Send keys (arrows, page keys, ctrl+c) to a window",
+		Short: "Send keys (arrows, page keys, ctrl+c) to a pane",
 		Long: `Send keys to the program in a window: arrows, page keys, Enter, ctrl+c.
 
 With -w the keys go to that window's terminal, whether or not a client is
@@ -509,7 +509,7 @@ it matched.`,
 	var runCommandJSON bool
 	runCommandCmd := &cobra.Command{
 		Use:   "run-command <command> [args...]",
-		Short: "Execute a tape command in a running TUIOS session",
+		Short: "Run a tape command in a running session",
 		Long: `Execute a tape command in a running TUIOS session.
 
 This allows you to control TUIOS remotely by executing tape commands.
@@ -564,7 +564,7 @@ exists: get-window and list-windows read windows with the read grant.`,
 	var setConfigNoSave bool
 	setConfigCmd := &cobra.Command{
 		Use:   "set-config <path> <value>",
-		Short: "Set a configuration option in a running TUIOS session",
+		Short: "Set a config option in a running session",
 		Long: `Set a configuration option in a running TUIOS session at runtime.
 
 Run 'tuios list-options' for every path, with its type, default and accepted
@@ -615,7 +615,7 @@ agents.enabled is the person's switch. A process in a pane cannot set it.
 	var getConfigJSON bool
 	getConfigCmd := &cobra.Command{
 		Use:   "get-config <path>",
-		Short: "Read a configuration option from a running TUIOS session",
+		Short: "Read a config option from a running session",
 		Long: `Read a configuration option from a running TUIOS session. Options are
 recorded in daemon-owned state, so this works whether or not a TUI client is
 attached.
@@ -896,7 +896,7 @@ directory holds only the colours that are different from its base.`,
 	var tapeExecTimeout time.Duration
 	tapeExecCmd := &cobra.Command{
 		Use:   "exec <file.tape>",
-		Short: "Execute a tape file in a running session",
+		Short: "Run a tape file in a running session",
 		Long: `Execute a tape file in a running TUIOS session.
 
 The session needs an attached client, which plays the tape. The command
@@ -998,7 +998,7 @@ directory that holds them.`,
 	}
 	layoutDirCmd := &cobra.Command{
 		Use:   "dir",
-		Short: "Print layout templates directory path",
+		Short: "Print the folder of the layout templates",
 		Long:  `Print the path of the directory that holds the layout templates. Each template is a JSON file there.`,
 		Run: func(_ *cobra.Command, _ []string) {
 			fmt.Println(app.GetTemplatesDir())

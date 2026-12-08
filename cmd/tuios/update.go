@@ -293,7 +293,7 @@ func fetchChecksums(ctx context.Context, src release.Source, rel release.Release
 	if !ok {
 		return nil, &diagnosticError{
 			What:  fmt.Sprintf("%s publishes no %s.", rel.Tag, release.ChecksumFile),
-			Cause: "Without it there is nothing to check a download against, and this will not install an unverified binary.",
+			Cause: "Without it, tuios cannot check the download, and tuios does not install a binary it cannot check.",
 			Fix:   "download and verify the archive by hand from " + releasePage(rel),
 		}
 	}
@@ -330,7 +330,7 @@ func readAsset(ctx context.Context, src release.Source, asset release.Asset) ([]
 	}
 	if int64(len(data)) > maxAssetSize {
 		return nil, &diagnosticError{
-			What:  asset.Name + " is larger than this command will read.",
+			What:  asset.Name + " is larger than this command reads.",
 			Cause: "A release archive is tens of megabytes. Something answered with far more than that.",
 			Fix:   "download it by hand and check what you are being served.",
 		}

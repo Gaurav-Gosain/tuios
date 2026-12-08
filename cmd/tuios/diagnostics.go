@@ -224,7 +224,7 @@ func explainDialError(err error) error {
 		return &diagnosticError{What: d.Explain(), Err: err, Status: noDaemonStatus}
 	}
 	return &diagnosticError{
-		What:  fmt.Sprintf("Could not open a control connection to the TUIOS daemon: %v.", err),
+		What:  fmt.Sprintf("Could not open a control connection to the tuios daemon: %v.", err),
 		Cause: "the daemon is running but rejected or dropped the connection, which usually means it is shutting down or is a different build.",
 		Fix:   "run 'tuios kill-server', then run this command again.",
 		Err:   err,
@@ -383,7 +383,7 @@ func checkTerminal() error {
 
 	if !term.IsTerminal(fd) {
 		return &diagnosticError{
-			What:  "Standard output is not a terminal, so the TUIOS interface cannot be displayed.",
+			What:  "Standard output is not a terminal, so the tuios interface cannot be displayed.",
 			Cause: "the command was run in a pipe, a redirect, or a non-interactive environment such as CI.",
 			Fix:   "run 'tuios attach' from an interactive terminal. For scripted use, drive the session with 'tuios send-keys' and 'tuios capture-pane' instead.",
 		}
@@ -407,7 +407,7 @@ func checkTerminalSize(fd int) error {
 		return nil
 	}
 	return &diagnosticError{
-		What: fmt.Sprintf("The terminal is %dx%d, which is too small to render a TUIOS session (minimum %dx%d).",
+		What: fmt.Sprintf("The terminal is %dx%d, which is too small to render a tuios session (minimum %dx%d).",
 			width, height, minTerminalWidth, minTerminalHeight),
 		Cause: "the window, font size, or split pane leaves too few rows and columns for the dockbar and a usable window.",
 		Fix:   "resize the terminal or reduce the font size, then run this command again.",
@@ -421,13 +421,13 @@ func checkTerminalCapabilities(termEnv string) error {
 			return nil
 		}
 		return &diagnosticError{
-			What:  "TERM is not set, so TUIOS cannot tell what the terminal can render.",
+			What:  "TERM is not set, so tuios cannot tell what the terminal can render.",
 			Cause: "the shell was started without a terminal type, which happens over bare ssh commands, in some CI runners, and inside minimal containers.",
 			Fix:   "set a terminal type, for example 'TERM=xterm-256color tuios attach'.",
 		}
 	case "dumb":
 		return &diagnosticError{
-			What:  `TERM is "dumb", which has no cursor movement or styling, so TUIOS cannot draw its interface.`,
+			What:  `TERM is "dumb", which has no cursor movement or styling, so tuios cannot draw its interface.`,
 			Cause: "the terminal reports no capabilities. Emacs shell buffers, some CI runners, and minimal containers do this.",
 			Fix:   "set a capable terminal type, for example 'TERM=xterm-256color tuios attach'.",
 		}

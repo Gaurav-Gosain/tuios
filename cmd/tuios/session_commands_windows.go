@@ -32,7 +32,7 @@ func stopDaemon(pid int, socketPath string) error {
 	}
 	if !errors.Is(err, stopevent.ErrNotWaiting) {
 		return &diagnosticError{
-			What:  fmt.Sprintf("Could not ask the TUIOS daemon (PID %d) to stop: %v.", pid, err),
+			What:  fmt.Sprintf("Could not ask the tuios daemon (PID %d) to stop: %v.", pid, err),
 			Cause: "the daemon runs as another user, or Windows refused access to its stop event.",
 			Fix:   fmt.Sprintf("stop it with '%s'. This loses any session state that was not yet written.", forceKillCommand(pid)),
 			Err:   err,
@@ -46,7 +46,7 @@ func stopDaemon(pid int, socketPath string) error {
 			fmt.Fprintf(os.Stderr, "Warning: could not remove %s: %v\n", f, err)
 		}
 	}
-	fmt.Printf("TUIOS daemon (PID %d) stopped. It did not answer the stop request, so tuios terminated it. Sessions that were not saved are lost.\n", pid)
+	fmt.Printf("tuios daemon (PID %d) stopped. It did not answer the stop request, so tuios terminated it. Sessions that were not saved are lost.\n", pid)
 	return nil
 }
 
