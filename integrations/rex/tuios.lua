@@ -27,6 +27,9 @@ local defaults = {
   bin = "tuios",
   -- The agent start_agent starts when the action gets no harness.
   harness = "claude",
+  -- The tuios program on another host, for an action on a session there.
+  -- It is looked up in the PATH of that host's shell.
+  remote_bin = "tuios",
   -- Keys to bind, by action name. Empty by default: Rex's own keys stay
   -- as they are until you choose some. "suggested" binds M.suggested_keys,
   -- and a table with suggested = true binds them with your own on top.
@@ -223,14 +226,85 @@ function M.program()
     .. " Run 'command -v tuios' in a shell to find it.", 0)
 end
 
--- run runs the tuios CLI with args and returns its result, or raises an
--- error with what it printed.
-local function run(args)
-  local argv = { M.program() }
+-- M.session_exec_revision is the first Rex API revision whose
+-- rex.exec.session runs its command in a minimized block of the session,
+-- where a person can see the block and show it. Rex announced it on
+-- 2026-12-08 and has not released it. Set the number when Rex ships it.
+-- While it is nil, every tuios command runs with rex.exec, on this machine.
+M.session_exec_revision = nil
+
+-- acting is the ctx of the action that runs now. bound sets it.
+local acting
+
+-- bound wraps the run of an action so that the tuios commands it makes know
+-- its session. It uses no pcall, so a question the action asks with rex.ui
+-- can still yield.
+local function bound(fn)
+  return function(ctx, args)
+    acting = ctx
+    return (function(...)
+      acting = nil
+      return ...
+    end)(fn(ctx, args))
+  end
+end
+
+local server_status
+
+-- remote_session returns the ctx of the action that runs now and
+-- rex.exec.session when the action's block is on another host than this
+-- Rex server, and this Rex runs session commands in a block a person can
+-- see. Otherwise it returns nil, and the command runs here.
+local function remote_session()
+  local ctx = acting
+  local es = type(rex.exec) == "table" and rex.exec.session or nil
+  if M.session_exec_revision == nil or es == nil or type(rex.call) ~= "function" or type(ctx) ~= "table"
+    or type(ctx.session_id) ~= "string" or ctx.session_id == "" or type(ctx.block_id) ~= "string" or ctx.block_id == "" then
+    return nil
+  end
+  if server_status == nil then
+    local ok, st = pcall(rex.call, "server.status")
+    server_status = ok and type(st) == "table" and st or false
+  end
+  if not server_status or (tonumber(server_status.api_revision) or 0) < M.session_exec_revision then
+    return nil
+  end
+  local ok, d = pcall(rex.call, "session.describe_block", { session_id = ctx.session_id, block_id = ctx.block_id })
+  local host = ok and type(d) == "table" and type(d.block) == "table" and d.block.host_id or nil
+  if type(host) ~= "string" or host == "" or host == server_status.host_id then
+    return nil
+  end
+  return ctx, es
+end
+
+-- tuios_exec runs the tuios CLI with args and returns what rex.exec
+-- returns. For an action on a session of another host, the command runs on
+-- that host with rex.exec.session, and its terminal output is stdout.
+local function tuios_exec(args, o)
+  o = o or {}
+  local ctx, es = remote_session()
+  local argv = { ctx and (opts.remote_bin or "tuios") or M.program() }
   for _, a in ipairs(args) do
     argv[#argv + 1] = a
   end
-  local r, err = rex.exec(argv, { timeout = 20 })
+  if ctx == nil then
+    return rex.exec(argv, { timeout = o.timeout or 20, cwd = o.cwd })
+  end
+  local r, err = es(argv, { block = ctx.block_id, cwd = o.cwd, timeout = o.timeout or 20 })
+  if r == nil then
+    return nil, err
+  end
+  local why = ""
+  if r.timed_out then
+    why = "tuios did not finish in time on the session's host."
+  end
+  return { ok = r.ok == true, code = r.code, stdout = r.output or "", stderr = why }
+end
+
+-- run runs the tuios CLI with args and returns its result, or raises an
+-- error with what it printed.
+local function run(args)
+  local r, err = tuios_exec(args)
   if r == nil then
     error("tuios did not run: " .. tostring(err), 0)
   end
@@ -635,11 +709,7 @@ end
 -- answer. A failure raises tuios's own error line: with --json tuios prints
 -- it as the error field on stdout.
 local function json_call(argv, o)
-  local full = { M.program() }
-  for _, a in ipairs(argv) do
-    full[#full + 1] = a
-  end
-  local r, err = rex.exec(full, { timeout = o and o.timeout or 20, cwd = o and o.cwd or nil })
+  local r, err = tuios_exec(argv, o)
   if r == nil then
     error("tuios did not run: " .. tostring(err), 0)
   end
@@ -3973,14 +4043,14 @@ function M.setup(o)
       category = "tuios",
       keywords = a.keywords,
       args = a.args,
-      run = a.run,
+      run = bound(a.run),
     }
     known[a.name] = true
   end
   for _, a in ipairs(M.fleet_actions()) do
     rex.action{
       name = a.name, title = a.title, description = a.description, category = "tuios",
-      keywords = a.keywords, args = a.args, run = a.run,
+      keywords = a.keywords, args = a.args, run = bound(a.run),
     }
     known[a.name] = true
     defined[#defined + 1] = a
@@ -3989,7 +4059,7 @@ function M.setup(o)
     for _, a in ipairs(M.backend_actions()) do
       rex.action{
         name = a.name, title = a.title, description = a.description, category = "tuios",
-        keywords = a.keywords, args = a.args, run = a.run,
+        keywords = a.keywords, args = a.args, run = bound(a.run),
       }
       known[a.name] = true
       defined[#defined + 1] = a
