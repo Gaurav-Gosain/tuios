@@ -16,6 +16,7 @@ func (m *OS) pushSettingsPage(title string, rows func(m *OS) []settingItem) {
 	if m.settingsSearch.open {
 		m.SettingsSearchJump()
 	}
+	m.leaveSettingsPage()
 	m.settingsPages = append(m.settingsPages, settingsPage{title: title, rows: rows, back: m.settingsList})
 	m.settingsList.Cursor, m.settingsList.Scroll = 0, 0
 }
@@ -25,16 +26,24 @@ func (m *OS) popSettingsPage() bool {
 	if n == 0 {
 		return false
 	}
+	m.leaveSettingsPage()
 	m.settingsList = m.settingsPages[n-1].back
 	m.settingsPages = m.settingsPages[:n-1]
 	return true
 }
 
 func (m *OS) clearSettingsPages() {
+	m.forgetAgentTokenSecret()
 	if len(m.settingsPages) > 0 {
 		m.settingsList = m.settingsPages[0].back
 	}
 	m.settingsPages = nil
+}
+
+func (m *OS) leaveSettingsPage() {
+	if n := len(m.settingsPages); n > 0 && m.settingsPages[n-1].title == agentTokensPageTitle {
+		m.forgetAgentTokenSecret()
+	}
 }
 
 func (m *OS) settingsPagePath() string {

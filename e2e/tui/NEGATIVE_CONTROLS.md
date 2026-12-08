@@ -22353,3 +22353,15 @@ TestSettingsAgentTokens (e2e/tui/settings_agent_tokens_test.go). Each control is
 | A changed field does not clear the old refusal | "the cursor is not on Make" (the Make row still says the token was not made) |
 | Enter on Revoke revokes at once, with no question | "enter on Revoke did not ask first" |
 | The question stays when the token page opens again | "the old question still shows when the page opens again" |
+
+## Agent tokens in the settings: the secret is forgotten
+
+TestSettingsAgentTokens (e2e/tui/settings_agent_tokens_test.go).
+
+| Control | Caught by |
+| --- | --- |
+| leaveSettingsPage keeps the secret when the Agent tokens page is left | "the secret shows again after the page was left" |
+| clearSettingsPages keeps the secret when the settings close | "the secret shows again after the settings closed" |
+
+A revoke clears the secret too, for any token. No case holds that alone, because the page is always left before a revoke.
+
