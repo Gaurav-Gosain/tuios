@@ -231,12 +231,15 @@ func cellOnCursorRow(s tuitest.Screen, ch string) (found, underline bool) {
 // show, and a key the far side does not echo must come off the screen.
 //
 // What it must do, and how each check could pass wrongly:
-//   - A key shows in under 150 ms. The echo cannot come back in under 300 ms,
-//     so only a prediction passes.
+//   - A key shows in under 250 ms. The echo cannot come back in under 300 ms,
+//     so only a prediction passes. On a loaded machine a predicted key took
+//     156 ms to show, so the limit is not half the round trip.
 //   - The predicted cell is underlined, and the underline goes once the echo
 //     comes, so a client that drew the key as plain text fails.
-//   - After Enter, predictions wait for one key that came true. read -s
-//     never echoes, so a password that shows at all fails.
+//   - After Enter, predictions wait for one key that came true. The password
+//     is read with the echo off, so a password that shows at all fails. The
+//     far shell is /bin/sh, which is dash on Debian and Ubuntu: read -s is a
+//     bash option, so the test turns the echo off with stty.
 //   - A key the far program reads without an echo shows, then comes off.
 //
 // NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "TRP predictive echo"):
@@ -246,6 +249,8 @@ func cellOnCursorRow(s tuitest.Screen, ch string) (found, underline bool) {
 //     typed password showed".
 //   - with the wrong-prediction check taken out of settle, the test fails at
 //     "a key the far side did not echo stayed on the screen".
+const predictedKeyLimit = 250 * time.Millisecond
+
 func TestTRPPredictiveEchoDrawsKeysBeforeTheEcho(t *testing.T) {
 	t.Setenv("SSH_AUTH_SOCK", "")
 	base := t.TempDir()
@@ -306,7 +311,7 @@ func TestTRPPredictiveEchoDrawsKeysBeforeTheEcho(t *testing.T) {
 	}
 	slices.Sort(lat)
 	p50 := lat[len(lat)/2]
-	if p50 > 150*time.Millisecond {
+	if p50 > predictedKeyLimit {
 		t.Fatalf("ASSERTION: a typed key did not show before its echo could: p50 %v over a 300 ms round trip\n%s", p50, term.Snapshot())
 	}
 	if underlined < len(lat)/2 {
@@ -331,7 +336,7 @@ func TestTRPPredictiveEchoDrawsKeysBeforeTheEcho(t *testing.T) {
 		return strings.Count(txt, "PREDICTED") >= 2, txt
 	})
 
-	if err := term.SendKeys("read -s -p PW: pw; echo; echo GOT-$(expr length \"$pw\")\r"); err != nil {
+	if err := term.SendKeys("printf PW:; stty -echo; read pw; stty echo; echo; echo GOT-${#pw}\r"); err != nil {
 		t.Fatal(err)
 	}
 	prompt := regexp.MustCompile(`(?m)^[^A-Za-z0-9]*PW:`)

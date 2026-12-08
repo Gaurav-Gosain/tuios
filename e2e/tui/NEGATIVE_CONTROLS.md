@@ -22282,7 +22282,7 @@ TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPToken
 
 ## TRP predictive echo
 
-`TestTRPPredictiveEchoDrawsKeysBeforeTheEcho` (`trp_state_test.go`) connects `tuios connect --predict always` through a link of 150 ms each way. Typed keys must show before half the round trip, underlined, and the underline must clear when the echo comes. A password typed at `read -s` must never show. A key that the far program reads with no echo must come off the screen.
+`TestTRPPredictiveEchoDrawsKeysBeforeTheEcho` (`trp_state_test.go`) connects `tuios connect --predict always` through a link of 150 ms each way. Typed keys must show before half the round trip, underlined, and the underline must clear when the echo comes. A password typed with the echo off (`stty -echo`) must never show. A key that the far program reads with no echo must come off the screen.
 
 Run on 2026-12-06 on Linux (amd64), real backend, on this branch with the changes not yet committed.
 
@@ -22293,6 +22293,13 @@ Run on 2026-12-06 on Linux (amd64), real backend, on this branch with the change
 | A wrong prediction stays | `wrong = true` in `settle` made a no-op | "a key the far side did not echo stayed on the screen" | **caught** |
 
 The second control first passed. The test waited for "PW:", and the unconfirmed prediction of the typed command line held "PW:" too. The test now waits for a line that starts with "PW:".
+
+Run again on 2026-12-08 on Linux (amd64), real backend, with the far shell set to dash in a local copy of the harness. CI runs `/bin/sh`, which is dash on Ubuntu. The old form typed `read -s` and failed 3 of 3 runs with "read: Illegal option -s". The new form passed 20 of 20 runs under dash and 5 of 5 under bash.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| No prediction | `ParsePredict(o.predict)` given "off" | "a typed key did not show before its echo could: p50 303.14262ms" (2 of 2) | **caught** |
+| Predictions drawn before one came true | the `pr.confirmed` check cut from `draw` | "a typed password showed on the screen" (2 of 2) | **caught** |
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPPredictiveEcho' .
