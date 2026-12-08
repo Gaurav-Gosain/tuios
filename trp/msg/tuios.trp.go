@@ -55,6 +55,8 @@ const (
 	FrameTypeTransferChunk    FrameType = 58
 	FrameTypeTransferEnd      FrameType = 59
 	FrameTypeAgent            FrameType = 64
+	FrameTypeForwardOpen      FrameType = 72
+	FrameTypeForwardData      FrameType = 73
 )
 
 // String returns the schema name of x, or its number for a value the
@@ -119,6 +121,10 @@ func (x FrameType) String() string {
 		return "FRAME_TYPE_TRANSFER_END"
 	case 64:
 		return "FRAME_TYPE_AGENT"
+	case 72:
+		return "FRAME_TYPE_FORWARD_OPEN"
+	case 73:
+		return "FRAME_TYPE_FORWARD_DATA"
 	}
 	return strconv.Itoa(int(x))
 }
@@ -4465,6 +4471,162 @@ func (m *TransferEnd) merge(b []byte, alias bool) error {
 	return nil
 }
 
+// ForwardOpen is the first frame of a forward stream after StreamOpen. It
+// names a TCP port on the loopback of the server. Frame type 0x48.
+type ForwardOpen struct {
+	Port uint32
+}
+
+// MessageName returns the full schema name of the message.
+func (*ForwardOpen) MessageName() string { return "tuios.trp.v1.ForwardOpen" }
+
+// FrameType returns the frame type that carries the message.
+func (*ForwardOpen) FrameType() uint64 { return 72 }
+
+// Reset clears m and keeps its buffers for the next Unmarshal.
+func (m *ForwardOpen) Reset() {
+	m.Port = 0
+}
+
+// ProtoSize returns the length of the encoded message.
+func (m *ForwardOpen) ProtoSize() (n int) {
+	if m.Port != 0 {
+		n += 1 + wire.SizeVarint(uint64(m.Port))
+	}
+	return n
+}
+
+// AppendProto appends the encoded message to b. Fields go in field
+// number order, so the bytes equal the official Go runtime's output.
+func (m *ForwardOpen) AppendProto(b []byte) []byte {
+	if m.Port != 0 {
+		b = append(b, 0x08)
+		b = wire.AppendVarint(b, uint64(m.Port))
+	}
+	return b
+}
+
+// Marshal returns the encoded message in a new buffer.
+func (m *ForwardOpen) Marshal() []byte { return m.AppendProto(make([]byte, 0, m.ProtoSize())) }
+
+// Unmarshal resets m and decodes b into it. Strings and bytes are copied.
+func (m *ForwardOpen) Unmarshal(b []byte) error { m.Reset(); return m.merge(b, false) }
+
+// UnmarshalAlias resets m and decodes b into it without copying: strings
+// and bytes point into b. b must not change while m is in use. It
+// allocates nothing when m was used before for a message of the same
+// shape.
+func (m *ForwardOpen) UnmarshalAlias(b []byte) error { m.Reset(); return m.merge(b, true) }
+
+func (m *ForwardOpen) merge(b []byte, alias bool) error {
+	for len(b) > 0 {
+		num, typ, n := wire.ConsumeTag(b)
+		if n < 0 {
+			return wire.Err(n)
+		}
+		b = b[n:]
+		switch {
+		case num == 1 && typ == wire.VarintType:
+			v, n := wire.ConsumeVarint(b)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			m.Port = uint32(v)
+			b = b[n:]
+		default:
+			n := wire.SkipField(b, num, typ)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			b = b[n:]
+		}
+	}
+	return nil
+}
+
+// ForwardData carries bytes of a forwarded connection, either way. The server
+// sends an empty one when it has reached the port. Frame type 0x49.
+type ForwardData struct {
+	Data    []byte
+	aliased bool
+}
+
+// MessageName returns the full schema name of the message.
+func (*ForwardData) MessageName() string { return "tuios.trp.v1.ForwardData" }
+
+// FrameType returns the frame type that carries the message.
+func (*ForwardData) FrameType() uint64 { return 73 }
+
+// Reset clears m and keeps its buffers for the next Unmarshal.
+func (m *ForwardData) Reset() {
+	if m.aliased {
+		m.Data = nil
+	} else {
+		m.Data = m.Data[:0]
+	}
+	m.aliased = false
+}
+
+// ProtoSize returns the length of the encoded message.
+func (m *ForwardData) ProtoSize() (n int) {
+	if len(m.Data) > 0 {
+		n += 1 + wire.SizeBytes(len(m.Data))
+	}
+	return n
+}
+
+// AppendProto appends the encoded message to b. Fields go in field
+// number order, so the bytes equal the official Go runtime's output.
+func (m *ForwardData) AppendProto(b []byte) []byte {
+	if len(m.Data) > 0 {
+		b = wire.AppendBytes(append(b, 0x0a), m.Data)
+	}
+	return b
+}
+
+// Marshal returns the encoded message in a new buffer.
+func (m *ForwardData) Marshal() []byte { return m.AppendProto(make([]byte, 0, m.ProtoSize())) }
+
+// Unmarshal resets m and decodes b into it. Strings and bytes are copied.
+func (m *ForwardData) Unmarshal(b []byte) error { m.Reset(); return m.merge(b, false) }
+
+// UnmarshalAlias resets m and decodes b into it without copying: strings
+// and bytes point into b. b must not change while m is in use. It
+// allocates nothing when m was used before for a message of the same
+// shape.
+func (m *ForwardData) UnmarshalAlias(b []byte) error { m.Reset(); return m.merge(b, true) }
+
+func (m *ForwardData) merge(b []byte, alias bool) error {
+	m.aliased = m.aliased || alias
+	for len(b) > 0 {
+		num, typ, n := wire.ConsumeTag(b)
+		if n < 0 {
+			return wire.Err(n)
+		}
+		b = b[n:]
+		switch {
+		case num == 1 && typ == wire.BytesType:
+			v, n := wire.ConsumeBytes(b)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			b = b[n:]
+			if alias {
+				m.Data = v
+			} else {
+				m.Data = append(m.Data[:0], v...)
+			}
+		default:
+			n := wire.SkipField(b, num, typ)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			b = b[n:]
+		}
+	}
+	return nil
+}
+
 // AgentState is the state of the agent in a pane.
 type AgentState struct {
 	Pane string
@@ -5454,6 +5616,10 @@ func New(name string) Message {
 		return new(TransferChunk)
 	case "TransferEnd":
 		return new(TransferEnd)
+	case "ForwardOpen":
+		return new(ForwardOpen)
+	case "ForwardData":
+		return new(ForwardData)
 	case "AgentState":
 		return new(AgentState)
 	case "AgentStart":
@@ -5501,6 +5667,8 @@ var Names = []string{
 	"TransferAccept",
 	"TransferChunk",
 	"TransferEnd",
+	"ForwardOpen",
+	"ForwardData",
 	"AgentState",
 	"AgentStart",
 	"Approval",
@@ -5564,6 +5732,10 @@ func ForFrame(t uint64) Message {
 		return new(TransferChunk)
 	case 59:
 		return new(TransferEnd)
+	case 72:
+		return new(ForwardOpen)
+	case 73:
+		return new(ForwardData)
 	case 64:
 		return new(Agent)
 	}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/signal"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	trpsession "tuios.dev/trp/session"
 	"tuios.dev/trp/transport"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -103,14 +105,17 @@ func runTRPServer(listen, authorizedKeys string) error {
 }
 
 type connectOptions struct {
-	pin     string
-	addr    string
-	session string
-	forget  bool
-	verb    string
-	params  string
-	count   int
-	logPath string
+	pin      string
+	addr     string
+	session  string
+	forget   bool
+	verb     string
+	params   string
+	count    int
+	logPath  string
+	forward  int
+	local    int
+	addrFile string
 }
 
 func newConnectCommand() *cobra.Command {
@@ -137,7 +142,12 @@ The client proves an SSH key from ssh-agent or ~/.ssh. Its public key must be
 in ~/.ssh/authorized_keys on the server.
 
 After a lost connection, the client connects again and the session goes on.
-Pane output that came while the link was down is sent then.`,
+Pane output that came while the link was down is sent then.
+
+With --forward PORT, the client attaches to nothing. It listens on 127.0.0.1
+here, as 'tuios forward' does, and each connection to it reaches PORT on the
+loopback of the server over TRP. The first line on stdout is the local
+address. The forward runs until you stop it with Ctrl+C.`,
 		Example: `  # The first time: get the pin over the SSH link of build
   tuios connect build
 
@@ -148,7 +158,10 @@ Pane output that came while the link was down is sent then.`,
   tuios connect --pin SHA256:... tuios://buildbox:7878/work
 
   # Send one verb and print its result
-  tuios connect tuios://buildbox --call list-sessions`,
+  tuios connect tuios://buildbox --call list-sessions
+
+  # Reach port 8080 on the loopback of the server
+  tuios connect tuios://buildbox --forward 8080`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return runConnect(args[0], o)
@@ -163,6 +176,9 @@ Pane output that came while the link was down is sent then.`,
 	f.StringVar(&o.params, "params", "", "Params of the --call verb, as a JSON object")
 	f.IntVar(&o.count, "count", 0, "With --call subscribe: stop after this many events (default: run until Ctrl+C)")
 	f.StringVar(&o.logPath, "log", "", "Append a line to this file for each lost and each new connection")
+	f.IntVar(&o.forward, "forward", 0, "Reach this TCP port on the loopback of the server from this machine, in place of an attach")
+	f.IntVar(&o.local, "local", -1, "With --forward: the port to listen on here, 0 for any free port (default: the same port when it is free)")
+	f.StringVar(&o.addrFile, "addr-file", "", "With --forward: also write the local address to this file once the forward listens")
 	registerInterfaceFlags(cmd)
 	return cmd
 }
@@ -212,6 +228,9 @@ func runConnect(arg string, o connectOptions) error {
 		if err := trpclient.SavePin(target.Addr(), pin); err != nil {
 			return err
 		}
+	}
+	if o.forward != 0 {
+		return connectForward(client, "tuios://"+target.Addr(), o)
 	}
 	if o.verb != "" {
 		var params json.RawMessage
@@ -405,4 +424,32 @@ func runTRPCopy(args []string) error {
 	took := time.Since(start)
 	fmt.Printf("Copied %d bytes in %s (%.1f MB/s) over %s.\n", size, took.Round(time.Millisecond), float64(size)/took.Seconds()/1e6, client.Kind())
 	return nil
+}
+
+func connectForward(client *trpclient.Client, label string, o connectOptions) error {
+	if o.forward < 1 || o.forward > 65535 {
+		return errfmt.Errorf("the port of --forward must be a number from 1 to 65535, not %d", o.forward)
+	}
+	port := uint16(o.forward)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	probe, err := client.Forward(ctx, port)
+	cancel()
+	if err != nil {
+		return explainTRPForward(label, err)
+	}
+	_ = probe.Close()
+	return serveForward(os.Stdout, forwardSpec{
+		label: label, port: o.forward, local: o.local, addrFile: o.addrFile,
+		dial: func(ctx context.Context) (io.ReadWriteCloser, error) {
+			return client.Forward(ctx, port)
+		},
+		explain: func(err error) error { return explainTRPForward(label, err) },
+	})
+}
+
+func explainTRPForward(label string, err error) error {
+	if fe, ok := errors.AsType[*trpsession.ForwardError](err); ok {
+		return errfmt.Errorf("%s refused the forward: %s", label, fe.Message)
+	}
+	return err
 }

@@ -75,6 +75,15 @@ func parseForwardTarget(arg string) (string, int, error) {
 	return host, port, nil
 }
 
+type forwardSpec struct {
+	label    string
+	port     int
+	local    int
+	addrFile string
+	dial     func(ctx context.Context) (io.ReadWriteCloser, error)
+	explain  func(error) error
+}
+
 func runForward(out io.Writer, host string, port, local int, addrFile string) error {
 	if err := ensureDaemon(); err != nil {
 		return err
@@ -84,7 +93,17 @@ func runForward(out io.Writer, host string, port, local int, addrFile string) er
 		return forwardDialError(host, err)
 	}
 	_ = probe.Close()
+	return serveForward(out, forwardSpec{
+		label: host, port: port, local: local, addrFile: addrFile,
+		dial: func(context.Context) (io.ReadWriteCloser, error) {
+			return session.DialHostPort(host, version, port)
+		},
+		explain: func(err error) error { return forwardDialError(host, err) },
+	})
+}
 
+func serveForward(out io.Writer, fs forwardSpec) error {
+	port, local, addrFile := fs.port, fs.local, fs.addrFile
 	ln, err := listenForward(port, local)
 	if err != nil {
 		return err
@@ -104,14 +123,14 @@ func runForward(out io.Writer, host string, port, local int, addrFile string) er
 		}
 	}
 	fmt.Fprintln(out, addr.String())
-	fmt.Fprintf(os.Stderr, "Forwarding %s to port %d on %s. Press Ctrl+C to stop.\n", addr, port, host)
+	fmt.Fprintf(os.Stderr, "Forwarding %s to port %d on %s. Press Ctrl+C to stop.\n", addr, port, fs.label)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	slots := make(chan struct{}, forwardMaxConns)
 	var wg sync.WaitGroup
 	for _, l := range lns {
-		wg.Go(func() { acceptForward(ctx, l, host, port, slots) })
+		wg.Go(func() { acceptForward(ctx, l, fs, slots) })
 	}
 	<-ctx.Done()
 	for _, l := range lns {
@@ -139,7 +158,7 @@ func listenForward(port, local int) (net.Listener, error) {
 	return ln, nil
 }
 
-func acceptForward(ctx context.Context, ln net.Listener, host string, port int, slots chan struct{}) {
+func acceptForward(ctx context.Context, ln net.Listener, fs forwardSpec, slots chan struct{}) {
 	var delay time.Duration
 	for {
 		c, err := ln.Accept()
@@ -173,16 +192,16 @@ func acceptForward(ctx context.Context, ln net.Listener, host string, port int, 
 		}
 		go func() {
 			defer func() { <-slots }()
-			spliceForward(ctx, c, host, port)
+			spliceForward(ctx, c, fs)
 		}()
 	}
 }
 
-func spliceForward(ctx context.Context, c net.Conn, host string, port int) {
+func spliceForward(ctx context.Context, c net.Conn, fs forwardSpec) {
 	defer c.Close()
-	remote, err := session.DialHostPort(host, version, port)
+	remote, err := fs.dial(ctx)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "A connection to port %d on %s failed: %v\n", port, host, forwardDialError(host, err))
+		fmt.Fprintf(os.Stderr, "A connection to port %d on %s failed: %v\n", fs.port, fs.label, fs.explain(err))
 		return
 	}
 	defer remote.Close()

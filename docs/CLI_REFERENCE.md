@@ -6376,6 +6376,9 @@ tuios connect HOST
 - `--params <json>`: Params of the `--call` verb
 - `--count <n>`: With `--call subscribe`, stop after this many events
 - `--log <file>`: Append a line to this file for each lost and each new connection
+- `--forward <port>`: Reach this TCP port on the loopback of the server from this machine, in place of an attach
+- `--local <port>`: With `--forward`, the port to listen on here, 0 for any free port (default: the same port when it is free)
+- `--addr-file <file>`: With `--forward`, also write the local address to this file once the forward listens
 
 `tuios connect HOST`, with the name of a host in `[hosts]`, gets the pin of
 the TRP server of the host over the SSH host link, keeps it, and connects.
