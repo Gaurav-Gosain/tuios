@@ -284,9 +284,9 @@ func openRexBlockCmd(server, blockID, sessionName string) tea.Cmd {
 
 func rexMinimizedGlyph() string {
 	if chromekit.UseASCII() {
-		return "_"
+		return "-"
 	}
-	return "▁"
+	return "–"
 }
 
 var errRexBlockGone = errors.New("the Rex block is closed")

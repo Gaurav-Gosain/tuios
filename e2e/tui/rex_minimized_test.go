@@ -76,7 +76,8 @@ func (r *rexLocalServer) layerSeen(session, layer string) (state, focused string
 //     block that is not minimized sit beside it and must have neither the
 //     marker nor an Inbox item.
 //   - The command could be the label: the block's label is agentjob and its
-//     program is sleep, and the row must say sleep.
+//     program is ticker, a loop that prints a counter, and the row must
+//     say ticker.
 //   - The item could be drawn from a stale list: the layer is minimized after
 //     the client attached, so only a live update opens it.
 //   - Enter could only open a pane: Rex's own view must say the layer is
@@ -112,13 +113,13 @@ func TestRexMinimized(t *testing.T) {
 	sess := made.SessionID
 	rex.label(sess, made.Windows[0].BlockIDs[0], "plainblock")
 	_, _ = rex.rexLayer(sess, "floatjob", "sleep", "601")
-	layer, block := rex.rexLayer(sess, "agentjob", "sleep", "600")
+	layer, block := rex.rexLayer(sess, "agentjob", "bash", "-c", "exec -a ticker bash -c 'i=0; while :; do i=$((i+1)); echo tick-$i; sleep 1; done'")
 	if err := term.WaitForText("floatjob", uiTimeout*3); err != nil {
 		t.Fatalf("the rail does not list the floating block: %v\n%s", err, term.Snapshot())
 	}
 	rex.layerState(sess, layer, "minimized")
 
-	marker := "▁"
+	marker := "–"
 	rowOf := func(s tuitest.Screen, label string) string {
 		if r := findRow(s, label); r >= 0 {
 			return s.Line(r)
@@ -127,7 +128,7 @@ func TestRexMinimized(t *testing.T) {
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		line := rowOf(s, "agentjob")
-		return strings.Contains(line, marker) && strings.Contains(line, "sleep")
+		return strings.Contains(line, marker) && strings.Contains(line, "ticker")
 	}, uiTimeout*3); err != nil {
 		pa, _ := json.Marshal(map[string]string{"session_id": sess, "block_id": block})
 		proc := rex.run("api", "call", "com.superlogical.terminal.process", string(pa))
@@ -183,9 +184,9 @@ func TestRexMinimized(t *testing.T) {
 		func(s string) bool { return !strings.Contains(s, "agentjob") })
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		line := rowOf(s, "agentjob")
-		return line != "" && !strings.Contains(line, marker)
+		return line != "" && !strings.Contains(line, marker) && findRow(s, "tick-") >= 0
 	}, uiTimeout*3); err != nil {
-		t.Fatalf("ASSERTION: the rail row of the shown block keeps the minimized marker: %q: %v\n%s",
+		t.Fatalf("ASSERTION: the rail row of the shown block keeps the minimized marker, or the pane shows no output: %q: %v\n%s",
 			rowOf(term.Screen(), "agentjob"), err, term.Snapshot())
 	}
 	rexFrame(t, term, "rex-minimized-shown")
