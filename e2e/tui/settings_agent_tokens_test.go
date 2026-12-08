@@ -103,11 +103,29 @@ func TestSettingsAgentTokens(t *testing.T) {
 	wait("the copy row did not copy", "The token is on the clipboard.")
 
 	keys(tuitest.Down, tuitest.Down)
-	wait("the cursor is not on the token", "Id ", "revoke it.")
+	wait("the cursor is not on the token", "Id ", "open it.")
 	railShot(t, term, "settings-agent-tokens-list")
 	keys(tuitest.Enter)
 	wait("the token page never opened", "Revoke", "Scope", "Grants: read.")
 	keys(tuitest.Down, tuitest.Down, tuitest.Enter)
+	wait("enter on Revoke did not ask first", "Revoke ui reader?", "esc keep")
+	if list := storeList(); !strings.Contains(list, "ui reader") {
+		t.Fatalf("ASSERTION: one enter on Revoke revoked the token before it asked:\n%s", list)
+	}
+	railShot(t, term, "settings-agent-tokens-confirm")
+	keys(tuitest.Esc)
+	wait("esc did not go back to the list", "Make a token", "ui reader")
+	if list := storeList(); !strings.Contains(list, "ui reader") {
+		t.Fatalf("ASSERTION: esc on the question revoked the token:\n%s", list)
+	}
+	keys(tuitest.Enter)
+	wait("the token page did not open again", "Revoke", "Grants: read.")
+	if strings.Contains(term.Snapshot(), "Revoke ui reader?") {
+		t.Fatalf("ASSERTION: the old question still shows when the page opens again:\n%s", term.Snapshot())
+	}
+	keys(tuitest.Down, tuitest.Down, tuitest.Enter)
+	wait("enter on Revoke did not ask first", "Revoke ui reader?")
+	keys(tuitest.Enter)
 	wait("the revoke never finished", "Revoked the token.")
 	if list := storeList(); strings.Contains(list, "ui reader") {
 		t.Fatalf("ASSERTION: the store still lists the revoked token:\n%s", list)
