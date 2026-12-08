@@ -285,11 +285,14 @@ func ReceiveFile(ctx context.Context, st transport.Stream, resolve Resolve, prog
 		}
 		return res, fail(w, offer.Transfer, errors.New(why))
 	}
+	if offer.Mode != 0 {
+		_ = part.f.Chmod(fs.FileMode(offer.Mode).Perm())
+	}
 	if err := part.f.Close(); err != nil {
 		return res, fail(w, offer.Transfer, err)
 	}
-	if offer.Mode != 0 {
-		_ = os.Chmod(part.f.Name(), fs.FileMode(offer.Mode).Perm())
+	if err := part.stillOurs(); err != nil {
+		return res, fail(w, offer.Transfer, err)
 	}
 	if offer.MtimeUnixMS != 0 {
 		mt := time.UnixMilli(offer.MtimeUnixMS)
@@ -364,15 +367,73 @@ func sameFile(target string, offer *msg.TransferOffer) bool {
 
 type part struct {
 	f    *os.File
+	info fs.FileInfo
 	size int64
 	hash hash.Hash
 	kept bool
 }
 
-// PartName is the name of the file that keeps the bytes of a cut transfer of
-// the file with SHA-256 hash, beside target.
-func PartName(target string, hash []byte) string {
-	return filepath.Join(filepath.Dir(target), "."+filepath.Base(target)+".tuios-trp-"+hex.EncodeToString(hash[:8])+".part")
+var errNotPart = errors.New("the part file is not a regular file of this user")
+
+func findKept(prefix string) (*os.File, fs.FileInfo) {
+	dir, base := filepath.Dir(prefix), filepath.Base(prefix)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, nil
+	}
+	for _, e := range entries {
+		n := e.Name()
+		if !strings.HasPrefix(n, base) || !strings.HasSuffix(n, ".part") {
+			continue
+		}
+		if f, info, err := openKept(filepath.Join(dir, n)); err == nil {
+			return f, info
+		}
+	}
+	return nil, nil
+}
+
+func openKept(path string) (*os.File, fs.FileInfo, error) {
+	before, err := os.Lstat(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !before.Mode().IsRegular() || !ownedAlone(before) {
+		return nil, nil, errNotPart
+	}
+	f, err := os.OpenFile(path, os.O_RDWR|noFollow, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	after, err := f.Stat()
+	if err != nil || !after.Mode().IsRegular() || !os.SameFile(before, after) || !ownedAlone(after) {
+		_ = f.Close()
+		return nil, nil, errNotPart
+	}
+	return f, after, nil
+}
+
+func newPart(prefix string) (*os.File, error) {
+	var b [6]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return nil, err
+	}
+	return os.OpenFile(prefix+"."+hex.EncodeToString(b[:])+".part", os.O_CREATE|os.O_EXCL|os.O_RDWR|noFollow, 0o600)
+}
+
+func (p *part) stillOurs() error {
+	now, err := os.Lstat(p.f.Name())
+	if err != nil {
+		return err
+	}
+	if !now.Mode().IsRegular() || !os.SameFile(now, p.info) {
+		return errNotPart
+	}
+	return nil
+}
+
+func partPrefix(target string, hash []byte) string {
+	return filepath.Join(filepath.Dir(target), "."+filepath.Base(target)+".tuios-trp-"+hex.EncodeToString(hash[:8]))
 }
 
 func openPart(ctx context.Context, target string, offer *msg.TransferOffer, abort func()) (*part, func(), error) {
@@ -381,22 +442,34 @@ func openPart(ctx context.Context, target string, offer *msg.TransferOffer, abor
 		if err != nil {
 			return nil, nil, err
 		}
-		return &part{f: f, hash: sha256.New()}, func() {}, nil
+		info, err := f.Stat()
+		if err != nil {
+			_ = f.Close()
+			return nil, nil, err
+		}
+		return &part{f: f, info: info, hash: sha256.New()}, func() {}, nil
 	}
-	name := PartName(target, offer.Hash)
-	release, err := claim(ctx, name, abort)
+	prefix := partPrefix(target, offer.Hash)
+	release, err := claim(ctx, prefix, abort)
 	if err != nil {
 		return nil, nil, err
 	}
 	p := &part{hash: sha256.New(), kept: true}
-	f, err := os.OpenFile(name, os.O_CREATE|os.O_RDWR, 0o600)
-	if err != nil {
-		release()
-		return nil, nil, err
+	f, info := findKept(prefix)
+	if f == nil {
+		if f, err = newPart(prefix); err == nil {
+			info, err = f.Stat()
+		}
+		if err != nil {
+			if f != nil {
+				_ = f.Close()
+			}
+			release()
+			return nil, nil, err
+		}
 	}
-	p.f = f
-	info, err := f.Stat()
-	if err == nil && info.Mode().IsRegular() && info.Size() <= int64(offer.Size) {
+	p.f, p.info = f, info
+	if info.Size() <= int64(offer.Size) {
 		n, cerr := io.Copy(p.hash, f)
 		if cerr == nil {
 			p.size = n

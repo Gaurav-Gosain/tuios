@@ -710,8 +710,12 @@ the hash, a receiver can continue a transfer after a lost link:
 
 - The receiver keeps the bytes of a transfer that stopped at a lost link,
   named by the hash. The Go module keeps them in
-  `.NAME.tuios-trp-HASH.part` beside the target, where HASH is the first 8
-  bytes of the hash in hex.
+  `.NAME.tuios-trp-HASH.RAND.part` beside the target. HASH is the first 8
+  bytes of the hash in hex. RAND is a random suffix.
+- Other users can write in some target folders. A receiver MUST NOT write
+  through a link at a kept-bytes name. The Go module uses a kept file only
+  when it is a regular file of the user with one link. It opens the file
+  without following a symbolic link. It makes a new file with `O_EXCL`.
 - When a later offer has the same hash, the receiver accepts at `offset`, the
   count of bytes that it kept. The sender sends from that offset.
 - When the target already holds a file with the size and the hash of the

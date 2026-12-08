@@ -65,6 +65,11 @@ func resumedAt(t *testing.T, what, out string, size int64) int64 {
 //   - A kept file with wrong bytes for the hash cannot make a wrong copy: the
 //     receiver finds the mismatch at the end, removes the kept bytes, and the
 //     copy starts again at byte 0 and ends with the right hash.
+//   - A symbolic link planted at the kept-bytes name cannot make the receiver
+//     write into, or chmod, the file it names. The victim is outside the
+//     target folder and keeps its bytes and its mode, and the target is a
+//     regular file with the hash of the source, so a receiver that refused
+//     the copy also fails.
 //
 // NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "TRP transfers").
 func TestTRPResumesACutCopy(t *testing.T) {
@@ -159,6 +164,36 @@ func TestTRPResumesACutCopy(t *testing.T) {
 	}
 	if parts := trpPartFiles(t, farHome); len(parts) != 0 {
 		t.Fatalf("ASSERTION: the wrong kept bytes stayed on the far machine: %v", parts)
+	}
+
+	victim := filepath.Join(t.TempDir(), "victim")
+	if err := os.WriteFile(victim, []byte("do not touch\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	victimHash := fileHash(t, victim)
+	link := filepath.Join(farHome, ".linked.bin.tuios-trp-"+hex.EncodeToString(sum[:8])+".part")
+	if err := os.Symlink(victim, link); err != nil {
+		t.Fatal(err)
+	}
+	out, err = trpCLI(t, base, nil, "cp", src, srv.uri("/linked.bin"))
+	record("cp big.bin far:/linked.bin over a symbolic link at the kept-bytes name", out)
+	if err != nil {
+		t.Fatalf("ASSERTION: a copy beside a planted link failed: %v: %s", err, out)
+	}
+	if got := fileHash(t, victim); got != victimHash {
+		t.Fatalf("ASSERTION: the receiver wrote through the planted link into the file it names")
+	}
+	if fi, err := os.Stat(victim); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("ASSERTION: the receiver changed the mode of the file the planted link names: %v %v", fi, err)
+	}
+	if fi, err := os.Lstat(filepath.Join(farHome, "linked.bin")); err != nil || !fi.Mode().IsRegular() {
+		t.Fatalf("ASSERTION: the target is not a regular file after a copy beside a planted link: %v %v", fi, err)
+	}
+	if got := fileHash(t, filepath.Join(farHome, "linked.bin")); got != want {
+		t.Fatalf("ASSERTION: the copy beside a planted link differs: %s, want %s", got, want)
+	}
+	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("ASSERTION: the planted link is gone or changed, so the receiver used it: %v %v", fi, err)
 	}
 }
 
