@@ -117,7 +117,7 @@ func New(cfg Config) (*Server, error) {
 		s.tokens = trptoken.Open()
 	}
 	s.tokenEvery = time.Second
-	s.scfg = &session.ServerConfig{Authorizer: auth, Tokens: tokenAuth{store: s.tokens, logf: cfg.Logf}, TokenKey: &tokenKey, EarlyVerbs: map[string]bool{}, Caps: session.CapStateSync}
+	s.scfg = &session.ServerConfig{Authorizer: auth, Tokens: tokenAuth{store: s.tokens, logf: cfg.Logf}, TokenKey: &tokenKey, EarlyVerbs: map[string]bool{}, Caps: session.CapStateSync, Holds: s.holds}
 	return s, nil
 }
 
@@ -144,6 +144,19 @@ func (s *Server) Serve(ctx context.Context) error {
 		go s.reapTokens(ctx)
 	}
 	defer func() {
+		s.mu.Lock()
+		var conns []transport.Conn
+		for _, cs := range s.sessions {
+			cs.mu.Lock()
+			if cs.current != nil {
+				conns = append(conns, cs.current.c)
+			}
+			cs.mu.Unlock()
+		}
+		s.mu.Unlock()
+		for _, c := range conns {
+			_ = c.CloseWithError(session.CodeOK, "the server stopped")
+		}
 		_ = s.ln.Shutdown()
 		s.mu.Lock()
 		for _, cs := range s.sessions {
@@ -181,6 +194,21 @@ func (s *Server) reap(ctx context.Context) {
 		}
 		s.mu.Unlock()
 	}
+}
+
+func (s *Server) holds(id session.SessionID, p session.Principal) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cs := s.sessions[id]
+	if cs == nil || (cs.token == nil) != (p.Token == "") {
+		return false
+	}
+	cs.mu.Lock()
+	if !cs.lost.IsZero() {
+		cs.lost = time.Now()
+	}
+	cs.mu.Unlock()
+	return true
 }
 
 func (s *Server) session(ss *session.ServerSession) *clientSession {

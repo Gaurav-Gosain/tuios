@@ -21883,6 +21883,23 @@ The third control is not caught because it is not a loss. With no offset, the se
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRP' .
 ```
+## TRP resume of a lost session
+
+`TestTRPClientLearnsThatTheServerLostItsSession` (`trp_resume_lost_test.go`) attaches `tuios connect` to a far session, ends `tuios server --listen` and starts it again on the same port. The new server has the key and the resume token key of the old one, and no session. The client must get a connection to it, the new server must log a new session and not a resumed one, the client must log that the server no longer holds the session, and keys typed after that must reach the far shell.
+
+Run on 2026-12-08 on macOS (go1.27.4), real backend, on this branch with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A valid token always resumes | `accept` in `trp/session/handshake.go` does not ask `Holds` | "the new server said it resumed a session that it does not hold" | **caught** |
+| The same, with the two log checks off | as above, and the test does not read the logs | "keys never reached the far shell after the server started again": the server ends the input stream of the pane with a protocol error one time each second | **caught** |
+| The Hello is not sent again | `Handshake` in `trp/session/handshake.go` returns `ErrEarlyRejected` | "the client never connected to the new server" | **caught** |
+| The server stops and does not close its connections | `Serve` in `internal/trpserver/server.go` returns with no `CloseWithError` | "the server stopped and did not tell the client", in 1 run of 9 on a loaded machine: the process can end before QUIC sends the close | **caught, not in each run** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPClientLearnsThatTheServerLostItsSession$' .
+```
+
 ## The apps' model answers an approval (internal/appui)
 
 `TestAppModelAnswersAnApprovalOverSSH` (`app_model_test.go`) drives
