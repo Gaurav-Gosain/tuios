@@ -30,7 +30,7 @@ func (m *OS) multiCopyPill() (string, bool) {
 func (m *OS) copyModeHelp(focused *terminal.Window) []overlay.Hint {
 	mc := m.MultiCopy
 	if !mc.Has(focused.ID) {
-		legend := copyModeLegend(focused.CopyMode.State, m.copyModeExitKey())
+		legend := m.copyModeLegend(focused.CopyMode.State)
 		if focused.CopyMode.State == terminal.CopyModeNormal && m.KeybindRegistry != nil {
 			if keys := m.KeybindRegistry.Keys(config.TableCopyMode, config.ActionEditScrollback); len(keys) > 0 {
 				edit := overlay.Hint{Key: keys[0], Label: "edit", Priority: overlay.HintOptional}
@@ -57,7 +57,7 @@ func (m *OS) copyModeHelp(focused *terminal.Window) []overlay.Hint {
 		state = lead.CopyMode.State
 	}
 	if state == terminal.CopyModeSearch {
-		return copyModeLegend(state, m.copyModeExitKey())
+		return m.copyModeLegend(state)
 	}
 	yank := overlay.Hint{Key: "y", Label: "yank all", Priority: overlay.HintEssential}
 	save := overlay.Hint{Key: "Y", Label: "save to file", Priority: overlay.HintOptional}

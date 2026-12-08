@@ -188,7 +188,7 @@ func handleBrowserOutputModeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cm
 		return runOverCopyKey(msg, o, oc)
 	}
 	fx := &copyModeEffects{}
-	if cm.State == terminal.CopyModeNormal && cm.Pending == terminal.CopyPendingNone && commandKey(msg) == "y" {
+	if cm.State == terminal.CopyModeNormal && cm.Pending == terminal.CopyPendingNone && copyKey(msg, o) == "y" {
 		cm.PendingCount = 0
 		d := o.Settings.NotificationDuration
 		if text := o.ScrollbackCopyLine(); text != "" {

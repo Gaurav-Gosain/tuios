@@ -22613,3 +22613,11 @@ TestCopyPipeInQuickLook and TestCopyPipeInAgentsThread (e2e/tui/copy_pipe_overla
 | Control | Caught by |
 | --- | --- |
 | the binary of the parent commit, where quick look and the thread have no copy pipe | "a copy pipe in quick look: nothing reached the clipboard" and "a copy pipe in the thread: nothing reached the clipboard" |
+
+## Copy mode keys as bindings
+
+TestCopyModeCommandKeysRebind (e2e/tui/copy_mode_rebind_test.go). Run 2026-12-09 on Linux (amd64).
+
+| Control | Caught by |
+| --- | --- |
+| the binary of the parent commit, where copy mode reads v, V, y, q, esc and the search keys itself | "keybinds list does not have copy_mode_select_block" |

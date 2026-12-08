@@ -464,8 +464,6 @@ var actionsWithNoDefaultBinding = map[string]string{
 	"toggle_multifocus_active":  "palette row, user binding",
 	"toggle_multifocus_all":     "palette row, user binding",
 	"close_workspace":           "palette row, workspace tab menu, user binding",
-	"copy_mode_search_forward":  "user binding and palette row",
-	"copy_mode_search_backward": "user binding and palette row",
 	"clear_scrollback":          "user binding and palette row",
 	"hints_all_panes":           "user binding and palette row",
 	"open_path_here":            "user binding and palette row",
@@ -743,7 +741,7 @@ func TestTheDispatcherHandlesEveryAction(t *testing.T) {
 // sections count as handled through the reachability table, whose test
 // presses every key of them and sees its action run.
 func TestEveryDescribedActionIsHandled(t *testing.T) {
-	handled := map[string]bool{app.HoldModeAction: true, config.ActionCopyModeFirstNonBlank: true}
+	handled := map[string]bool{app.HoldModeAction: true, config.ActionCopyModeFirstNonBlank: true, config.ActionCopyModeTop: true}
 	k := config.DefaultConfig().Keybindings
 	for _, section := range []map[string][]string{k.Inbox, k.InboxPeek, k.Mail, k.SidebarAgents, k.CopyMode, k.Transfers, k.Files, k.Lists, k.Review} {
 		for action := range section {

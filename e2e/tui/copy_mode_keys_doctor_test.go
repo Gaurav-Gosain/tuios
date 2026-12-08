@@ -38,16 +38,13 @@ func TestKeybindsDoctorNamesACopyModeKeyUsedTwice(t *testing.T) {
 		writeConfig(t, base, "[[keybindings.copy_pipe]]\nkey = \"p\"\ncommand = \"cat\"\n\n"+
 			"[keybindings.copy_mode]\ncopy_mode_line_start = [\"home\", \"v\"]\ncopy_mode_line_end = [\"end\", \"p\"]\n")
 		probs, text := doctor(t, base)
-		if len(probs) != 2 {
-			t.Fatalf("the doctor reports %d copy mode keys, want 2 (p and v)\n%+v\n%s", len(probs), probs, text)
+		if len(probs) != 1 {
+			t.Fatalf("the doctor reports %d copy mode keys, want 1 (p)\n%+v\n%s", len(probs), probs, text)
 		}
 		if p := probs[0]; p.Action != "copy_mode_line_end" || p.Key != "p" || !strings.Contains(p.Problem, "copy_pipe") {
 			t.Errorf("the first problem is %+v, want copy_mode_line_end on p, named as a copy pipe key", p)
 		}
-		if p := probs[1]; p.Action != "copy_mode_line_start" || p.Key != "v" || !strings.Contains(p.Problem, "Copy mode uses the key v") {
-			t.Errorf("the second problem is %+v, want copy_mode_line_start on v, named as a copy mode key", p)
-		}
-		for _, want := range []string{"2 copy mode keys used twice", "COPY MODE KEYS", "[copy_mode.copy_mode_line_start]"} {
+		for _, want := range []string{"1 copy mode key used twice", "COPY MODE KEYS", "[copy_mode.copy_mode_line_end]", "v runs copy_mode_line_start"} {
 			if !strings.Contains(text, want) {
 				t.Errorf("the text report does not show %q:\n%s", want, text)
 			}

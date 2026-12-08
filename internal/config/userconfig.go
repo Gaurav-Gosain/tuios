@@ -3478,7 +3478,7 @@ func fillMissingKeybinds(cfg, defaultCfg *UserConfig) {
 	fillMapDefaults(cfg.Keybindings.Mail, defaultCfg.Keybindings.Mail)
 	fillMapDefaults(cfg.Keybindings.Transfers, defaultCfg.Keybindings.Transfers)
 	fillMapDefaults(cfg.Keybindings.Files, defaultCfg.Keybindings.Files)
-	fillMapDefaults(cfg.Keybindings.CopyMode, defaultCfg.Keybindings.CopyMode)
+	cfg.YieldedDefaults = append(cfg.YieldedDefaults, fillCopyModeDefaults(cfg.Keybindings.CopyMode, defaultCfg.Keybindings.CopyMode)...)
 	fillMapDefaults(cfg.Keybindings.Review, defaultCfg.Keybindings.Review)
 	fillMapDefaults(cfg.Keybindings.GUI, defaultCfg.Keybindings.GUI)
 

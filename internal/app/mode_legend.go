@@ -1,6 +1,9 @@
 package app
 
 import (
+	"slices"
+	"strings"
+
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
@@ -56,41 +59,79 @@ func (m *OS) copyModeExitKey() string {
 	return keys[0]
 }
 
-func copyModeLegend(state terminal.CopyModeState, exit string) []overlay.Hint {
-	quit := "q/esc"
-	if exit != "" {
-		quit = "q/" + exit + "/esc"
+func (m *OS) copyModeKeys(action string) []string {
+	if m.KeybindRegistry == nil {
+		return config.DefaultConfig().Keybindings.CopyMode[action]
+	}
+	return m.KeybindRegistry.Keys(config.TableCopyMode, action)
+}
+
+func (m *OS) copyModeLegend(state terminal.CopyModeState) []overlay.Hint {
+	return copyModeLegend(state, m.copyModeExitKey(), m.copyModeKeys)
+}
+
+func copyModeLegend(state terminal.CopyModeState, exit string, keys func(string) []string) []overlay.Hint {
+	if keys == nil {
+		def := config.DefaultConfig().Keybindings.CopyMode
+		keys = func(action string) []string { return def[action] }
+	}
+	key := func(actions ...string) string {
+		var out []string
+		for _, action := range actions {
+			if k := keys(action); len(k) > 0 {
+				out = append(out, k[0])
+			}
+		}
+		return strings.Join(out, "/")
+	}
+	cancel := keys(config.ActionCopyModeCancel)
+	esc := ""
+	if len(cancel) > 0 {
+		esc = cancel[len(cancel)-1]
+	}
+	quitKeys := cancel
+	if exit != "" && len(cancel) > 0 {
+		quitKeys = append(append(slices.Clone(cancel[:1]), exit), cancel[1:]...)
+	} else if exit != "" {
+		quitKeys = []string{exit}
+	}
+	quit := strings.Join(quitKeys, "/")
+	search := key(config.ActionCopyModeSearchForward)
+	next := key(config.ActionCopyModeSearchNext, config.ActionCopyModeSearchPrevious)
+	yank := key(config.ActionCopyModeYank)
+	set := func(h []overlay.Hint) []overlay.Hint {
+		return slices.DeleteFunc(h, func(x overlay.Hint) bool { return x.Key == "" })
 	}
 	exitYank := overlay.Hint{Key: exit, Label: "yank and quit", Priority: overlay.HintOptional}
 	visual := func(h []overlay.Hint) []overlay.Hint {
 		if exit == "" {
-			return h
+			return set(h)
 		}
 		for i := range h {
-			if h[i].Key == "esc" {
-				return append(h[:i:i], append([]overlay.Hint{exitYank}, h[i:]...)...)
+			if h[i].Label == "cancel" {
+				return set(append(h[:i:i], append([]overlay.Hint{exitYank}, h[i:]...)...))
 			}
 		}
-		return append(h, exitYank)
+		return set(append(h, exitYank))
 	}
 	switch state {
 	case terminal.CopyModeNormal:
-		return []overlay.Hint{
+		return set([]overlay.Hint{
 			{Key: "hjkl", Label: "move"},
 			{Key: "w/b/e", Label: "word", Priority: overlay.HintOptional},
-			{Key: "f/t", Label: "char", Priority: overlay.HintOptional},
-			{Key: "/", Label: "search"},
-			{Key: "n/N", Label: "next", Priority: overlay.HintOptional},
-			{Key: "v", Label: "visual"},
-			{Key: "ctrl+v", Label: "block", Priority: overlay.HintOptional},
-			{Key: "y", Label: "yank", Priority: overlay.HintEssential},
+			{Key: key(config.ActionCopyModeFindChar, config.ActionCopyModeTillChar), Label: "char", Priority: overlay.HintOptional},
+			{Key: search, Label: "search"},
+			{Key: next, Label: "next", Priority: overlay.HintOptional},
+			{Key: key(config.ActionCopyModeSelect), Label: "visual"},
+			{Key: key(config.ActionCopyModeSelectBlock), Label: "block", Priority: overlay.HintOptional},
+			{Key: yank, Label: "yank", Priority: overlay.HintEssential},
 			{Key: quit, Label: "quit", Priority: overlay.HintEssential},
 			{Key: "ctrl+c", Label: "quit", Priority: overlay.HintOptional},
-		}
+		})
 	case terminal.CopyModeSearch:
 		return []overlay.Hint{
 			{Key: "type", Label: "search", Priority: overlay.HintOptional},
-			{Key: "n/N", Label: "next"},
+			{Key: next, Label: "next"},
 			{Key: overlay.EnterKey(), Label: "done", Priority: overlay.HintEssential},
 			{Key: "esc", Label: "cancel"},
 			{Key: "ctrl+c", Label: "quit", Priority: overlay.HintOptional},
@@ -100,23 +141,23 @@ func copyModeLegend(state terminal.CopyModeState, exit string) []overlay.Hint {
 			{Key: "hjkl", Label: "extend"},
 			{Key: "w/b/e", Label: "word", Priority: overlay.HintOptional},
 			{Key: "%", Label: "bracket", Priority: overlay.HintOptional},
-			{Key: "y", Label: "yank", Priority: overlay.HintEssential},
-			{Key: "esc", Label: "cancel"},
+			{Key: yank, Label: "yank", Priority: overlay.HintEssential},
+			{Key: esc, Label: "cancel"},
 			{Key: "ctrl+c", Label: "quit", Priority: overlay.HintOptional},
 		})
 	case terminal.CopyModeVisualBlock:
 		return visual([]overlay.Hint{
 			{Key: "hjkl", Label: "extend"},
-			{Key: "o", Label: "corner", Priority: overlay.HintOptional},
-			{Key: "y", Label: "yank", Priority: overlay.HintEssential},
-			{Key: "esc", Label: "cancel"},
+			{Key: key(config.ActionCopyModeSwapEnds), Label: "corner", Priority: overlay.HintOptional},
+			{Key: yank, Label: "yank", Priority: overlay.HintEssential},
+			{Key: esc, Label: "cancel"},
 			{Key: "ctrl+c", Label: "quit", Priority: overlay.HintOptional},
 		})
 	case terminal.CopyModeVisualLine:
 		return visual([]overlay.Hint{
 			{Key: "jk", Label: "extend"},
-			{Key: "y", Label: "yank", Priority: overlay.HintEssential},
-			{Key: "esc", Label: "cancel"},
+			{Key: yank, Label: "yank", Priority: overlay.HintEssential},
+			{Key: esc, Label: "cancel"},
 			{Key: "ctrl+c", Label: "quit", Priority: overlay.HintOptional},
 		})
 	}

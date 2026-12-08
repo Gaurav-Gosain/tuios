@@ -142,7 +142,7 @@ func (m *OS) renderScrollbackBrowser() string {
 	nav := m.listMoveKeys(true)
 	var hints []browserHint
 	if q != nil {
-		hints = browserCopyHints(copyModeLegend(q.cm.State, m.copyModeExitKey()))
+		hints = browserCopyHints(m.copyModeLegend(q.cm.State))
 	} else {
 		switch browser.Mode {
 		case scrollback.ModeCommands:

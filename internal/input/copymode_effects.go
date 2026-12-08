@@ -22,6 +22,14 @@ type copyModeEffects struct {
 	action               string
 	editScrollback       bool
 	openHints            bool
+	key                  string
+}
+
+func (fx *copyModeEffects) keyOf(msg tea.KeyPressMsg) string {
+	if fx != nil && fx.key != "" {
+		return fx.key
+	}
+	return commandKey(msg)
 }
 
 type copyModeNotification struct {

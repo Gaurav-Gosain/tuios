@@ -554,7 +554,7 @@ func generateCopyModeBindings(registry *config.KeybindRegistry, s *config.Settin
 	for _, key := range registry.GetConfig().Keybindings.PrefixMode["prefix_selection"] {
 		enter = append(enter, s.LeaderKey+", "+key)
 	}
-	out := copyModeKeys(enter...)
+	out := copyModeKeys(registry, enter...)
 	at := min(len(enter), 1)
 	out = slices.Insert(out, at, copyModeMotionBindings(registry)...)
 	for _, row := range []struct{ action, desc string }{
@@ -620,23 +620,46 @@ func copyModeMotionBindings(registry *config.KeybindRegistry) []HelpBinding {
 	return out
 }
 
-func copyModeKeys(enter ...string) []HelpBinding {
+func copyModeKeys(registry *config.KeybindRegistry, enter ...string) []HelpBinding {
 	var out []HelpBinding
 	if len(enter) > 0 {
 		out = append(out, HelpBinding{Keys: enter, Description: "Enter copy mode", Category: "Copy Mode"})
 	}
-	return append(out, []HelpBinding{
-		{Keys: []string{"f, F, t, T"}, Description: "Jump to a character on the line", Category: "Copy Mode"},
-		{Keys: []string{"/, ?"}, Description: "Search forward/backward. In a selection, the match moves its end", Category: "Copy Mode"},
-		{Keys: []string{"n, N"}, Description: "Repeat search/reverse", Category: "Copy Mode"},
-		{Keys: []string{"ctrl+l"}, Description: "Clear the search highlights", Category: "Copy Mode"},
-		{Keys: []string{"v, V"}, Description: "Visual char/line", Category: "Copy Mode"},
-		{Keys: []string{"ctrl+v"}, Description: "Visual block", Category: "Copy Mode"},
-		{Keys: []string{"o"}, Description: "Other end of selection, the opposite corner of a block", Category: "Copy Mode"},
-		{Keys: []string{"y, c"}, Description: "Yank to clipboard", Category: "Copy Mode"},
-		{Keys: []string{"i, q, Esc"}, Description: "Exit copy mode", Category: "Copy Mode"},
-		{Keys: []string{"ctrl+c"}, Description: "Exit copy mode from any state. Nothing is copied", Category: "Copy Mode"},
-	}...)
+	for _, row := range []struct {
+		actions []string
+		fixed   string
+		desc    string
+	}{
+		{[]string{config.ActionCopyModeFindChar, config.ActionCopyModeFindCharBack, config.ActionCopyModeTillChar, config.ActionCopyModeTillCharBack}, "", "Jump to a character on the line"},
+		{[]string{config.ActionCopyModeSearchForward, config.ActionCopyModeSearchBackward}, "", "Search forward/backward. In a selection, the match moves its end"},
+		{[]string{config.ActionCopyModeSearchNext, config.ActionCopyModeSearchPrevious}, "", "Repeat search/reverse"},
+		{[]string{config.ActionCopyModeClearSearch}, "", "Clear the search highlights"},
+		{[]string{config.ActionCopyModeSelect, config.ActionCopyModeSelectLine}, "", "Visual char/line"},
+		{[]string{config.ActionCopyModeSelectBlock}, "", "Visual block"},
+		{[]string{config.ActionCopyModeSwapEnds}, "", "Other end of selection, the opposite corner of a block"},
+		{[]string{config.ActionCopyModeYank}, "c", "Yank to clipboard"},
+		{[]string{config.ActionCopyModeTerminal, config.ActionCopyModeCancel}, "", "Exit copy mode"},
+		{nil, "ctrl+c", "Exit copy mode from any state. Nothing is copied"},
+	} {
+		var keys []string
+		for _, action := range row.actions {
+			if registry != nil {
+				keys = append(keys, registry.Keys(config.TableCopyMode, action)...)
+			}
+		}
+		if row.fixed != "" {
+			keys = append(keys, row.fixed)
+		}
+		if len(keys) == 0 {
+			continue
+		}
+		b := HelpBinding{Keys: []string{strings.Join(keys, ", ")}, Description: row.desc, Category: "Copy Mode"}
+		if len(row.actions) > 0 {
+			b.Action = row.actions[0]
+		}
+		out = append(out, b)
+	}
+	return out
 }
 
 // HelpCategoryCopyMode is the section listing copy mode's keys and hints
@@ -758,7 +781,7 @@ func FixedKeyGroups(leader string) []FixedKeyGroup {
 		leader = config.DefaultLeaderKey
 	}
 	return []FixedKeyGroup{
-		{ID: "copy_mode", Name: "Copy mode", Bindings: copyModeKeys(leader + ", [")},
+		{ID: "copy_mode", Name: "Copy mode", Bindings: copyModeKeys(nil, leader+", [")},
 		{ID: "hints_mode", Name: "Hints mode", Bindings: hintsModeKeys(leader)},
 		{ID: "message_view", Name: "Message view", Bindings: messageViewKeys()},
 		{ID: "spotlight", Name: "Spotlight", Bindings: spotlightOffKeys()},

@@ -2,6 +2,7 @@ package input
 
 import (
 	"fmt"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/app"
@@ -82,7 +83,55 @@ func copyModeFocusKey(msg tea.KeyPressMsg, o *app.OS, window *terminal.Window) (
 }
 
 func copyModeAction(msg tea.KeyPressMsg, o *app.OS) string {
-	return tableAction(o, msg, overlayKeys(o), config.TableCopyMode)
+	reg := overlayKeys(o)
+	action := tableAction(o, msg, reg, config.TableCopyMode)
+	key := commandKey(msg)
+	if _, command := copyCommands[action]; command && len(key) == 1 && key[0] >= 'A' && key[0] <= 'Z' {
+		if !slices.ContainsFunc(reg.Keys(config.TableCopyMode, action), func(k string) bool { return config.CanonicalKey(k) == key }) {
+			action = ""
+		}
+	}
+	if action == "" && copyCommandKey[key] {
+		return copyModeUnbound
+	}
+	return action
+}
+
+const copyModeUnbound = "copy_mode_unbound"
+
+var copyCommands = map[string]string{
+	config.ActionCopyModeSelect:         "v",
+	config.ActionCopyModeSelectLine:     "V",
+	config.ActionCopyModeSelectBlock:    "ctrl+v",
+	config.ActionCopyModeSwapEnds:       "o",
+	config.ActionCopyModeYank:           "y",
+	config.ActionCopyModeCancel:         "esc",
+	config.ActionCopyModeTerminal:       "i",
+	config.ActionCopyModeSearchForward:  "/",
+	config.ActionCopyModeSearchBackward: "?",
+	config.ActionCopyModeSearchNext:     "n",
+	config.ActionCopyModeSearchPrevious: "N",
+	config.ActionCopyModeClearSearch:    "ctrl+l",
+	config.ActionCopyModeFindChar:       "f",
+	config.ActionCopyModeFindCharBack:   "F",
+	config.ActionCopyModeTillChar:       "t",
+	config.ActionCopyModeTillCharBack:   "T",
+}
+
+var copyCommandKey = map[string]bool{
+	"v": true, "V": true, "ctrl+v": true, "o": true, "y": true, "esc": true, "q": true, "i": true,
+	"/": true, "?": true, "n": true, "N": true, "ctrl+l": true, "f": true, "F": true, "t": true, "T": true,
+}
+
+func copyKey(msg tea.KeyPressMsg, o *app.OS) string {
+	action := copyModeAction(msg, o)
+	if k, ok := copyCommands[action]; ok {
+		return k
+	}
+	if action == copyModeUnbound {
+		return ""
+	}
+	return commandKey(msg)
 }
 
 func dispatchCopyModeKey(msg tea.KeyPressMsg, action string, window *terminal.Window, fx *copyModeEffects, s *config.Settings) {
@@ -105,6 +154,15 @@ func runCopyModeKey(msg tea.KeyPressMsg, action string, cm *terminal.CopyMode, g
 		fx.ShowNotification(msg, "info", s.NotificationDuration)
 		fx.action = action
 		return
+	}
+	if cm.State != terminal.CopyModeSearch && !waitingForChar(cm) {
+		if action == copyModeUnbound {
+			cm.PendingCount = 0
+			return
+		}
+		if key, ok := copyCommands[action]; ok {
+			fx.key, fx.action = key, action
+		}
 	}
 	if action != "" && runCopyModeAction(action, cm, grid, fx) {
 		return
@@ -155,7 +213,7 @@ func handleNormalInput(msg tea.KeyPressMsg, cm *terminal.CopyMode, grid terminal
 		takeSearchChar(keyStr, cm, grid, fx)
 		return
 	}
-	keyStr = commandKey(msg)
+	keyStr = fx.keyOf(msg)
 
 	finishesGG := takePendingG(cm, s)
 	dropStaleCount(cm, fx)
@@ -320,7 +378,7 @@ func handleVisualInput(msg tea.KeyPressMsg, cm *terminal.CopyMode, grid terminal
 		takeSearchChar(keyStr, cm, grid, fx)
 		return
 	}
-	keyStr = commandKey(msg)
+	keyStr = fx.keyOf(msg)
 
 	finishesGG := takePendingG(cm, s)
 	dropStaleCount(cm, fx)

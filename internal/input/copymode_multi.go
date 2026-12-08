@@ -24,7 +24,7 @@ func handleMultiCopyKey(msg tea.KeyPressMsg, o *app.OS, focused *terminal.Window
 	lead := o.MultiCopyLead(focused)
 	lcm := lead.CopyMode
 	leadState := lcm.State
-	k := commandKey(msg)
+	k := copyKey(msg, o)
 	allParked := o.MultiCopyAllParked()
 
 	if leadState != terminal.CopyModeSearch && !waitingForChar(lcm) {

@@ -52,6 +52,9 @@ var copyMotions = map[string]copyMotion{
 		moveToMatchingBracket(cm, grid)
 	},
 	config.ActionCopyModeBottom: moveToLineOrBottom,
+	config.ActionCopyModeTop: func(cm *terminal.CopyMode, grid terminal.CopyGrid, _ int) {
+		moveToTop(cm, grid)
+	},
 }
 
 var fixedCopyMotions = map[string]string{

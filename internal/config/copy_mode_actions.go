@@ -56,6 +56,34 @@ const (
 	ActionCopyModeRepeatCharSearchBack = "copy_mode_repeat_char_search_back"
 )
 
+// The copy-mode commands, in [keybindings.copy_mode]: the keys that select,
+// copy, search and leave. Each has the vim key as its default. A config that
+// gives an action other keys takes the vim key away from it, and the key then
+// does nothing in copy mode. ActionCopyModeSearchForward and
+// ActionCopyModeSearchBackward are in the table too: inside copy mode they
+// open the search prompt.
+//
+// ActionCopyModeCancel leaves copy mode, and from a selection it ends the
+// selection. ActionCopyModeTop goes to the first line. It has no default
+// key: g typed two times does the same.
+const (
+	ActionCopyModeSelect         = "copy_mode_select"
+	ActionCopyModeSelectLine     = "copy_mode_select_line"
+	ActionCopyModeSelectBlock    = "copy_mode_select_block"
+	ActionCopyModeSwapEnds       = "copy_mode_swap_ends"
+	ActionCopyModeYank           = "copy_mode_yank"
+	ActionCopyModeCancel         = "copy_mode_cancel"
+	ActionCopyModeTerminal       = "copy_mode_terminal"
+	ActionCopyModeSearchNext     = "copy_mode_search_next"
+	ActionCopyModeSearchPrevious = "copy_mode_search_previous"
+	ActionCopyModeClearSearch    = "copy_mode_clear_search"
+	ActionCopyModeFindChar       = "copy_mode_find_char"
+	ActionCopyModeFindCharBack   = "copy_mode_find_char_back"
+	ActionCopyModeTillChar       = "copy_mode_till_char"
+	ActionCopyModeTillCharBack   = "copy_mode_till_char_back"
+	ActionCopyModeTop            = "copy_mode_top"
+)
+
 // ActionCopyModeExit leaves copy mode and gives the pane the keyboard back,
 // as q and esc do. From a selection it copies the selection first, as y
 // does. It is on enter by default, as tmux's copy-mode-vi has it (issue
@@ -96,11 +124,8 @@ const ActionClearScrollback = "clear_scrollback"
 var copyModeFixedKeys = map[string]bool{
 	"0": true, "^": true, "$": true, "w": true, "b": true,
 	"g": true, "ctrl+b": true,
-	"f": true, "F": true, "t": true, "T": true,
-	"ctrl+l": true,
-	"/":      true, "?": true, "n": true, "N": true,
-	"v": true, "V": true, "ctrl+v": true, "o": true, "y": true, "Y": true, "c": true,
-	"i": true, "q": true, "esc": true, "ctrl+c": true, "tab": true,
+	"Y": true, "c": true,
+	"ctrl+c": true, "tab": true,
 }
 
 // CopyModeFixedKey reports whether copy mode reads key itself. A focus key
@@ -132,7 +157,7 @@ func (k *KeybindingsConfig) CopyModeProblems() []CopyModeProblem {
 			canon := CanonicalKey(key)
 			_, piped := k.CopyPipeFor(canon)
 			switch {
-			case canon == "":
+			case canon == "", piped && copyModeCommandDefault(action, canon):
 				continue
 			case piped:
 				out = append(out, CopyModeProblem{Action: action, Key: key, Problem: fmt.Sprintf(
@@ -144,6 +169,45 @@ func (k *KeybindingsConfig) CopyModeProblems() []CopyModeProblem {
 		}
 	}
 	return out
+}
+
+func fillCopyModeDefaults(user, defaults map[string][]string) []YieldedDefault {
+	taken := map[string]string{}
+	set := map[string]bool{}
+	for action, keys := range user {
+		set[action] = true
+		for _, key := range keys {
+			taken[CanonicalKey(key)] = action
+		}
+	}
+	fillMapDefaults(user, defaults)
+	var out []YieldedDefault
+	for _, action := range slices.Sorted(maps.Keys(user)) {
+		keys := user[action]
+		if set[action] || len(keys) == 0 || !copyModeCommandDefault(action, CanonicalKey(keys[0])) {
+			continue
+		}
+		user[action] = slices.DeleteFunc(slices.Clone(keys), func(key string) bool {
+			by, ok := taken[CanonicalKey(key)]
+			if ok {
+				out = append(out, YieldedDefault{Section: SectionCopyMode, Action: action, Key: key, TakenBy: by})
+			}
+			return ok
+		})
+	}
+	return out
+}
+
+func copyModeCommandDefault(action, key string) bool {
+	switch action {
+	case ActionCopyModeSelect, ActionCopyModeSelectLine, ActionCopyModeSelectBlock, ActionCopyModeSwapEnds,
+		ActionCopyModeYank, ActionCopyModeCancel, ActionCopyModeTerminal,
+		ActionCopyModeSearchForward, ActionCopyModeSearchBackward, ActionCopyModeSearchNext,
+		ActionCopyModeSearchPrevious, ActionCopyModeClearSearch,
+		ActionCopyModeFindChar, ActionCopyModeFindCharBack, ActionCopyModeTillChar, ActionCopyModeTillCharBack:
+		return slices.Contains(getDefaultCopyModeKeybinds()[action], key)
+	}
+	return false
 }
 
 func validateCopyModeKeys(cfg *UserConfig, result *ValidationResult) {
@@ -187,5 +251,21 @@ func getDefaultCopyModeKeybinds() map[string][]string {
 		ActionCopyModeAllPanes:             {"A"},
 		ActionEditScrollback:               {"ctrl+g"},
 		ActionHints:                        {"s"},
+		ActionCopyModeSelect:               {"v"},
+		ActionCopyModeSelectLine:           {"V"},
+		ActionCopyModeSelectBlock:          {"ctrl+v"},
+		ActionCopyModeSwapEnds:             {"o"},
+		ActionCopyModeYank:                 {"y"},
+		ActionCopyModeCancel:               {"q", "esc"},
+		ActionCopyModeTerminal:             {"i"},
+		ActionCopyModeSearchForward:        {"/"},
+		ActionCopyModeSearchBackward:       {"?"},
+		ActionCopyModeSearchNext:           {"n"},
+		ActionCopyModeSearchPrevious:       {"N"},
+		ActionCopyModeClearSearch:          {"ctrl+l"},
+		ActionCopyModeFindChar:             {"f"},
+		ActionCopyModeFindCharBack:         {"F"},
+		ActionCopyModeTillChar:             {"t"},
+		ActionCopyModeTillCharBack:         {"T"},
 	}
 }

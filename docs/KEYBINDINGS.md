@@ -2190,6 +2190,43 @@ goes to line 10.
 `copy_mode_word_forward`, `copy_mode_word_backward`, `copy_mode_page_up` and
 the top of the scrollback do, and you cannot rebind them.
 
+### Selection, copy, search and leave
+
+The keys that select, copy, search and leave copy mode are bindings in the
+`copy_mode` section too. They work in each copy mode: in a pane, in quick
+look, in the thread of the agents view and in the scrollback browser.
+
+| Action | Default key |
+| --- | --- |
+| `copy_mode_select`, `copy_mode_select_line`, `copy_mode_select_block` | `v`, `V`, `Ctrl+V` |
+| `copy_mode_swap_ends` | `o` |
+| `copy_mode_yank` | `y` |
+| `copy_mode_cancel` | `q` `Esc` |
+| `copy_mode_terminal` | `i` |
+| `copy_mode_search_forward`, `copy_mode_search_backward` | `/`, `?` |
+| `copy_mode_search_next`, `copy_mode_search_previous` | `n`, `N` |
+| `copy_mode_clear_search` | `Ctrl+L` |
+| `copy_mode_find_char`, `copy_mode_find_char_back` | `f`, `F` |
+| `copy_mode_till_char`, `copy_mode_till_char_back` | `t`, `T` |
+| `copy_mode_top` | none |
+
+When you give an action other keys, its default key does nothing in copy
+mode. This example selects a line with `x` and copies with `Ctrl+Y`. Then
+`V` and `y` do nothing:
+
+```toml
+[keybindings.copy_mode]
+copy_mode_select_line = ["x"]
+copy_mode_yank = ["ctrl+y"]
+```
+
+When you bind another action to a default key of this table, the default
+action loses that key. `tuios keybinds doctor` lists each such key.
+
+`c` also copies a selection, and `Ctrl+C` leaves copy mode from each
+state. They are fixed keys. `copy_mode_top` goes to the first line, as `gg`
+does.
+
 ### Line start and line end
 
 `Home` moves the copy cursor to column zero of the line, as `0` does. `End`
@@ -2210,10 +2247,10 @@ The keys are in the `copy_mode` section. They work only in copy mode. In the
 search prompt, they do not move the cursor. `0`, `^` and `$` are fixed keys,
 and you cannot rebind them.
 
-Do not bind a key here that copy mode already uses, such as `y` or `v`, or a
-key of a `[[keybindings.copy_pipe]]` entry. `tuios keybinds doctor` and the
-config check warn about such a key. A copy pipe key runs the pipe, and the
-binding does not run. A key that copy mode uses loses its copy mode action.
+Do not bind a key here that is a fixed key of copy mode, such as `0` or `w`,
+or a key of a `[[keybindings.copy_pipe]]` entry. `tuios keybinds doctor` and
+the config check warn about such a key. A copy pipe key runs the pipe, and the
+binding does not run. A fixed key loses its copy mode action.
 
 `copy_mode_exit` leaves copy mode, as `q` does, and gives the pane the
 keyboard back. From a `v`, `V` or `Ctrl+V` selection it copies the selection
