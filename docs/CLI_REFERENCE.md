@@ -6377,6 +6377,9 @@ TRP is experimental and off by default. See [TRP.md](TRP.md).
 ```bash
 tuios server --listen ADDR [--authorized-keys FILE]
 tuios server pin
+tuios server token create [--grants LIST] [--stream LIST] [-s SESSION] [--pane LIST] [--expires 1h] [--label TEXT]
+tuios server token list
+tuios server token revoke ID
 ```
 
 **Flags:**
@@ -6385,6 +6388,15 @@ tuios server pin
 
 `tuios server pin` prints the pin of the server key, for a client that gets
 the pin by hand.
+
+`tuios server token create` makes an agent token: an agent or a script on
+another machine uses it in place of an SSH key, and gets only what it names.
+`--grants` takes pane grants (see `tuios pane-grants`), `--stream` takes
+`attach`, `transfer` and `forward`, `-s` binds the grants to one session
+and `--pane` limits typing to some panes of it. `--expires` is 1 hour by
+default, at most 30 days. A token that names nothing is refused. The token is
+shown once. `tuios server token list` shows the tokens that have not expired,
+and `tuios server token revoke ID` ends one. See [TRP.md](TRP.md).
 
 ### `tuios connect`
 
