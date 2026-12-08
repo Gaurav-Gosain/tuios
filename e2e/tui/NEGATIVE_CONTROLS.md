@@ -22265,3 +22265,18 @@ A second `restrict-to-grants` is refused by two checks: the check for a restrict
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPTokenGrantsOnTheDaemon$' .
 ```
+
+## Agent tokens: targets other than session
+
+TestTRPTokenGrantsOnTheDaemon (e2e/tui/trp_token_grants_test.go) and TestTokenVerbParamsCoverTheRegistry (internal/session/trp_token_verbs_test.go).
+
+| Control | Caught by |
+| --- | --- |
+| holdToPane skips session_id | "a read pane streams another session by its id" (the pane streams session elsewhere) |
+| holdToPane skips session_id and tokenVerbParams makes it inert | "a read token streams another session by its id" (the token streams session elsewhere) |
+| holdTokenParams allows every verb | "a second restriction widens" and "a read token calls a verb that is not on its list" |
+| path of wait-for is inert and fileWaitRefusal skips tokens | "a files token reads a file of this machine" (the wait matched) |
+| stream-pane session_id is inert in tokenVerbParams | TestTokenVerbParamsCoverTheRegistry: "looks like a target and is inert" |
+
+The session_id check of holdToPane and the session id role of tokenVerbParams each hold the token alone, so a control must turn off both to see the token stream another session.
+

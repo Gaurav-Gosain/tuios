@@ -4434,7 +4434,7 @@ Give up authority on this connection for as long as it is open. scope own reache
 
 ### `restrict-to-grants`
 
-Hold this connection to pane grants for the rest of its life, as the daemon holds a pane. The TRP server calls it on each daemon connection of an agent token, before the first verb. A connection held to grants reaches only what they allow, its events come only from its session unless it holds admin, and it cannot make, list or revoke agent tokens. The restriction cannot be changed or removed. A pane, a plugin, a link or a connection that is already restricted is refused, because it holds grants or a scope of its own.
+Hold this connection to pane grants for the rest of its life, as the daemon holds a pane. The TRP server calls it on each daemon connection of an agent token, before the first verb. A connection held to grants reaches only what they allow, its events come only from its session unless it holds admin, and it cannot make, list or revoke agent tokens. Without admin it may call only a fixed list of verbs, and each parameter that names a session, a session id or a pane must name its session or a pane in it. A parameter that names a local path, a process, another machine or more than one session is refused. The restriction cannot be changed or removed. A pane, a plugin, a link or a connection that is already restricted is refused, because it holds grants or a scope of its own.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|

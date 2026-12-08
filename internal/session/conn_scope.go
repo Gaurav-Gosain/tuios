@@ -394,6 +394,16 @@ func (d *Daemon) holdToPane(verb string, kind scopeKind, params json.RawMessage,
 		}
 	}
 
+	if id := str("session_id"); id != "" {
+		byID := d.manager.GetSessionByID(id)
+		if byID == nil {
+			return nil, deny("session_id " + echoName(id) + " names no session, and " + bound)
+		}
+		if why := reach(byID.Name()); why != "" {
+			return nil, deny(why)
+		}
+	}
+
 	for _, wide := range []string{"all_sessions", "any_session", "hosts"} {
 		if flag(wide) {
 			return nil, deny(wide + " reaches every session, and " + bound)
