@@ -39,7 +39,7 @@ func (c *Client) Status() daemonclient.TransportStatus {
 	c.mu.Lock()
 	conn, up, err := c.conn, c.up, c.err
 	c.mu.Unlock()
-	st := daemonclient.TransportStatus{Name: "tuios://" + c.opts.Addr, State: daemonclient.TransportConnecting, Text: "Connecting"}
+	st := daemonclient.TransportStatus{Name: "tuios://" + c.name, State: daemonclient.TransportConnecting, Text: "Connecting"}
 	switch {
 	case errors.Is(err, ErrClosed):
 		st.State, st.Text = daemonclient.TransportClosed, "Closed"
@@ -50,7 +50,7 @@ func (c *Client) Status() daemonclient.TransportStatus {
 		case <-up:
 			rtt := int(conn.RTTStats().Smoothed / time.Millisecond)
 			st.State, st.RTTMillis = daemonclient.TransportUp, rtt
-			st.Text = fmt.Sprintf("Connected over %s, %d ms", conn.Kind(), rtt)
+			st.Text = fmt.Sprintf("Connected over %s%s, %d ms", conn.Kind(), c.pathText(conn), rtt)
 		default:
 		}
 	}

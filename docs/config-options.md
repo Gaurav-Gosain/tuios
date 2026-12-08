@@ -547,6 +547,12 @@ The description of a table names its keys.
 | <a id="daemon.display"></a>`daemon.display` | string | `follow` | follow gives the new panes of a daemon with no display the display of the local client. off gives them none. Values: `follow`, `off`. |
 | <a id="daemon.respond_from_shell"></a>`daemon.respond_from_shell` | bool | `false` | Let a program that runs outside every pane act for you: answer the prompt of an agent, answer an ask-human question and close an Inbox item. Rex actions use it. tuios refuses a caller inside a pane either way. |
 
+### trp
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| <a id="trp.reach.relays"></a>`trp.reach.relays` | tables | `[]` | Experimental. The TRP relays, each with a url and the pin of a self-signed key. tuios server homes on them, at most 3. tuios connect takes the pin of a relay from here. |
+
 ### hosts
 
 | Key | Type | Default | Description |

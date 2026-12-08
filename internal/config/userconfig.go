@@ -151,6 +151,9 @@ type UserConfig struct {
 	// offered as addresses when adding a host. It changes suggestions only;
 	// nothing is added on its own. See tailscale.go.
 	Tailscale TailscaleConfig `toml:"tailscale,omitempty"`
+	// TRP is the [trp] table: the relays of TRP, the tuios remote protocol.
+	// Experimental. See trp.go.
+	TRP TRPConfig `toml:"trp,omitzero"`
 	// Agents is the [agents] table: how tuios treats the coding agents in its
 	// panes. Outside the option registry for the same reason as the tables
 	// above. See agents.go.

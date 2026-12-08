@@ -80,9 +80,16 @@ type ServerConfig struct {
 	AuthTimeout time.Duration
 	// Node is the server's node id, sent in Welcome. Set it to the node id
 	// of the Identity the listener serves, or leave it zero to send none.
-	Node      transport.NodeID
-	EarlyVerb EarlyFunc
-	now       func() time.Time
+	Node transport.NodeID
+	// Relays are the relay URLs the server homes on, at most 3. Welcome
+	// carries them.
+	Relays []string
+	// RelayTicket, when set, signs a relay ticket for the relay key of a
+	// client that sent one in Hello. Welcome carries it. The server calls it
+	// only after the client proved its SSH key.
+	RelayTicket func(client transport.NodeID) []byte
+	EarlyVerb   EarlyFunc
+	now         func() time.Time
 }
 
 func (c *ServerConfig) clock() time.Time {
@@ -180,6 +187,7 @@ func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSe
 		tokOK = err == nil
 	}
 	sess := &ServerSession{Conn: c, Control: st, Reader: r, Writer: w, Panes: hello.Panes, Caps: hello.Caps & cfg.Caps}
+	relayKey, _ := transport.NodeIDFromBytes(hello.RelayKey)
 	tries := 0
 	for {
 		f, err := r.Next()
@@ -241,6 +249,10 @@ func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSe
 			if !cfg.Node.IsZero() {
 				wel.Node = cfg.Node[:]
 			}
+			wel.Relays = cfg.Relays
+			if !relayKey.IsZero() && cfg.RelayTicket != nil && len(cfg.Relays) > 0 {
+				wel.RelayTicket = cfg.RelayTicket(relayKey)
+			}
 			if cfg.TokenKey != nil {
 				wel.ResumeToken = cfg.TokenKey.Mint(sess.ID, p.Key, cfg.clock().Add(ttl))
 			}
@@ -284,6 +296,9 @@ type ClientConfig struct {
 	// another pin closes the connection. Zero means the client takes no
 	// node id from Welcome.
 	Pin transport.Pin
+	// RelayKey is the node id of the client on a relay. The server gives a
+	// relay ticket for it in Welcome. Zero sends none.
+	RelayKey transport.NodeID
 }
 
 // ClientSession is an open session on the client side.
@@ -304,6 +319,10 @@ type ClientSession struct {
 	// ClientConfig.Pin. Zero when the server sent none or the client has no
 	// pin.
 	Node transport.NodeID
+	// Relays and RelayTicket are the relays of the server and a ticket for
+	// ClientConfig.RelayKey, from Welcome. They are set only with Node.
+	Relays      []string
+	RelayTicket []byte
 }
 
 // ErrNodeMismatch reports a Welcome whose node id does not give the pin the
@@ -327,6 +346,9 @@ func Handshake(ctx context.Context, c transport.Conn, cfg *ClientConfig) (*Clien
 	w := frame.NewWriter(st)
 	open := StreamOpen{Family: uint32(frame.FamilyControl)}
 	hello := Hello{Version: Version, Caps: cfg.Caps, ResumeToken: cfg.ResumeToken, Panes: cfg.Panes, Build: cfg.Build}
+	if !cfg.RelayKey.IsZero() {
+		hello.RelayKey = cfg.RelayKey[:]
+	}
 	buf, _ := frame.Append(nil, frame.TypeStreamOpen, open.Append(nil))
 	buf, _ = frame.Append(buf, frame.TypeHello, hello.Append(nil))
 	for i := range cfg.EarlyVerbs {
@@ -399,6 +421,7 @@ func Handshake(ctx context.Context, c transport.Conn, cfg *ClientConfig) (*Clien
 					return nil, ErrNodeMismatch
 				}
 				sess.Node = node
+				sess.Relays, sess.RelayTicket = wel.Relays, wel.RelayTicket
 			}
 			return sess, nil
 		default:

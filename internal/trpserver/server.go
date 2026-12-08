@@ -22,6 +22,8 @@ import (
 
 	"tuios.dev/trp/frame"
 	"tuios.dev/trp/msg"
+	"tuios.dev/trp/reach"
+	"tuios.dev/trp/relay"
 	"tuios.dev/trp/session"
 	"tuios.dev/trp/transport"
 
@@ -44,6 +46,11 @@ type Config struct {
 	// DetachGrace is how long the server keeps the state of a session after
 	// its connection is lost, for a resume. Zero means 10 minutes.
 	DetachGrace time.Duration
+	// Relays are the relays to home on, at most 3. A client that holds a
+	// ticket of this server reaches it through them by its node id.
+	Relays []reach.Relay
+	// Build names the server for the relays' logs.
+	Build string
 }
 
 // Server serves one daemon over TRP.
@@ -51,6 +58,7 @@ type Server struct {
 	cfg      Config
 	id       *transport.Identity
 	ln       *transport.Listener
+	paths    *reach.PathConn
 	scfg     *session.ServerConfig
 	interval time.Duration
 
@@ -75,7 +83,8 @@ func New(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, errfmt.Errorf("cannot read the server key: %w", err)
 	}
-	id, err := transport.NewIdentity(ed25519.NewKeyFromSeed(seed))
+	key := ed25519.NewKeyFromSeed(seed)
+	id, err := transport.NewIdentity(key)
 	if err != nil {
 		return nil, err
 	}
@@ -105,8 +114,46 @@ func New(cfg Config) (*Server, error) {
 		sessions: map[session.SessionID]*clientSession{},
 	}
 	s.scfg = &session.ServerConfig{Authorizer: auth, TokenKey: &tokenKey, EarlyVerbs: map[string]bool{}, Node: id.Node()}
+	if len(cfg.Relays) > 0 {
+		if err := s.home(key); err != nil {
+			_ = ln.Shutdown()
+			return nil, err
+		}
+	}
 	return s, nil
 }
+
+func (s *Server) home(key ed25519.PrivateKey) error {
+	relays := s.cfg.Relays
+	if len(relays) > reach.MaxRelays {
+		return errfmt.Errorf("a server homes on at most %d relays, and %d are given", reach.MaxRelays, len(relays))
+	}
+	urls := make([]string, 0, len(relays))
+	for _, r := range relays {
+		u, err := relay.NormalizeURL(r.URL)
+		if err != nil {
+			return errfmt.Errorf("the relay URL %q is not valid: %w", r.URL, err)
+		}
+		urls = append(urls, u)
+	}
+	pc, err := reach.New(reach.Config{Key: key, Home: true, Relays: relays, Build: s.cfg.Build, Logf: s.cfg.Logf})
+	if err != nil {
+		return err
+	}
+	if err := s.ln.ServePacket(pc); err != nil {
+		_ = pc.Close()
+		return err
+	}
+	s.paths = pc
+	s.scfg.Relays = urls
+	s.scfg.RelayTicket = func(client transport.NodeID) []byte {
+		return relay.IssueTicket(key, client, time.Now().Add(relay.TicketLifetime))
+	}
+	return nil
+}
+
+// Relays are the relay URLs the server homes on, in their normal form.
+func (s *Server) Relays() []string { return s.scfg.Relays }
 
 // Addr is the address the server listens on, over UDP and TCP.
 func (s *Server) Addr() net.Addr { return s.ln.Addr() }
@@ -132,6 +179,9 @@ func (s *Server) Serve(ctx context.Context) error {
 	go s.reap(ctx)
 	defer func() {
 		_ = s.ln.Shutdown()
+		if s.paths != nil {
+			_ = s.paths.Close()
+		}
 		s.mu.Lock()
 		for _, cs := range s.sessions {
 			cs.end()

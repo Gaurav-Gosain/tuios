@@ -137,8 +137,9 @@ that key again.
 
 A relay passes TRP packets between a client and a server that the client
 cannot reach directly, for example a server behind a NAT. Relays are
-experimental. The relay itself runs now. Servers and `tuios connect` do not
-use relays yet.
+experimental. QUIC runs through the relay, so the pin check, the SSH key
+proof and the resume are the same as on a direct connection. Direct paths
+through a NAT (hole punching) come later.
 
 The tuios project runs no relay. Run your own relay on a machine with a
 public address:
@@ -167,6 +168,36 @@ tuios relay --listen :443 --url https://relay.example.net/tuios/relay --allow-no
 When the relay stops, it tells each peer to connect again, and writes its
 counters to the log. The protocol is in
 [protocol/TRP-RELAY.md](protocol/TRP-RELAY.md).
+
+**Home a server on a relay.** Put the relay in `[trp.reach]` of the
+config of the server, with the pin that `tuios relay` prints:
+
+```toml
+[trp.reach]
+relays = [{ url = "https://relay.example.net/tuios/relay", pin = "SHA256:..." }]
+```
+
+`tuios server --listen` then keeps a connection to each relay, at most 3,
+and connects again after a loss. Add the node id of the server to the
+`--allow-nodes` file of the relay.
+
+**Connect through a relay.** Put the same relay in `[trp.reach]` of the
+config of the client. Connect to the server once by its address, for
+example on the same network. The Welcome of the server gives the relays and
+a ticket for the relay key of the client. The client keeps the relays in
+`known_nodes` and the ticket in `relay_tickets`, in the state folder of
+tuios. After that, `tuios connect tuios://NODE/SESSION` reaches the server
+from any network:
+
+```bash
+tuios connect tuios://NODE/work
+```
+
+The client tries the last address of the node and the relays at the same
+time. The first path that connects wins. The screen shows the path, such as
+"Connected over quic through the relay relay.example.net:443, 40 ms". The
+relay key of the client is `reach_key` in the state folder. It is not your
+SSH key, and it gives access to nothing but the relay.
 
 ## Apps
 
