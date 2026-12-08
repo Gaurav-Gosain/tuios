@@ -333,6 +333,7 @@ type paneAuth struct {
 	hosted    bool
 	linkTable string
 	plugin    string
+	panes     []string
 }
 
 func (d *Daemon) addressesHostedPane(verb string, params json.RawMessage) bool {
@@ -404,7 +405,13 @@ func (d *Daemon) paneWriteReach(pa *paneAuth, target string) string {
 }
 
 func (d *Daemon) paneAuthority(cs *connState) *paneAuth {
-	if cs == nil || cs.viaLink || cs.paneOnly {
+	if cs == nil {
+		return nil
+	}
+	if ta := cs.tokenBound.Load(); ta != nil {
+		return d.tokenPaneAuth(ta)
+	}
+	if cs.viaLink || cs.paneOnly {
 		return nil
 	}
 	if pa := d.pluginAuthority(cs); pa != nil {
@@ -479,6 +486,11 @@ func grantKind(verb string) scopeKind {
 }
 
 func grantForbidden(verb string, pa *paneAuth, why string) *verbError {
+	if pa.via == viaToken {
+		return hintedVerbError(ErrVerbForbidden, verb+" is refused for agent token "+strings.TrimPrefix(pa.window, "token:")+": "+why, &VerbHint{
+			Detail: "The token holds " + pa.grants.String() + ". Nothing was done. The person sets what a token may do when they make it, with tuios server token create. Ask them for a new token if you need more.",
+		})
+	}
 	if pa.plugin != "" {
 		return hintedVerbError(ErrVerbForbidden, verb+" is refused for plugin "+pa.plugin+": "+why, &VerbHint{
 			Detail: "The plugin holds " + pa.grants.String() + ". Nothing was done. A plugin asks for grants in [permissions] of tuios-plugin.toml. " +
@@ -525,7 +537,7 @@ func (d *Daemon) checkGrants(cs *connState, verb string, params json.RawMessage)
 	if cs == nil || cs.viaLink || cs.paneOnly {
 		return params, nil
 	}
-	if cs.paneBound.Load() == nil && cs.pluginBound.Load() == nil && !d.manager.grants.mayMatter() && !d.nativePluginsRun() && !typingVerbs[verb] && grantKind(verb) != scopeSelf {
+	if cs.paneBound.Load() == nil && cs.pluginBound.Load() == nil && cs.tokenBound.Load() == nil && !d.manager.grants.mayMatter() && !d.nativePluginsRun() && !typingVerbs[verb] && grantKind(verb) != scopeSelf {
 		return params, nil
 	}
 	pa := d.paneAuthority(cs)
@@ -534,6 +546,11 @@ func (d *Daemon) checkGrants(cs *connState, verb string, params json.RawMessage)
 		return params, nil
 	}
 	cs.paneView.Store(pa)
+	if pa.via == viaToken {
+		if verr := d.holdTokenTarget(verb, pa, params); verr != nil {
+			return nil, verr
+		}
+	}
 	deny := func(why string) *verbError {
 		LogBasic("Pane %s%s (%s) refused %s: %s", shortWindowID(pa.window), pa.plugin, pa.grants.String(), verb, why)
 		return grantForbidden(verb, pa, why)

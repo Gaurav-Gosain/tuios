@@ -3,6 +3,7 @@ package session
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -52,6 +53,22 @@ func trpTokenVerbs() map[string]verbEntry {
 			},
 			handler: (*Daemon).verbTRPTokenList,
 		},
+		"restrict-to-grants": {
+			scope: scopeOpen,
+			link:  needNothing,
+			params: []verbParam{
+				{Name: "grants", Type: "[]string", Required: true, Accepted: grantAccepted},
+				sessionParam,
+				{Name: "panes", Type: "[]string"},
+				{Name: "label", Type: "string"},
+			},
+			returns: []verbParam{
+				{Name: "grants", Type: "[]string"},
+				{Name: "session", Type: "string"},
+				{Name: "panes", Type: "[]string"},
+			},
+			handler: (*Daemon).verbRestrictToGrants,
+		},
 		"trp-token-revoke": {
 			scope: scopeDeny,
 			link:  needRelay,
@@ -82,6 +99,11 @@ func (d *Daemon) tokenCallerAllowed(cs *connState, verb string, want Grants) *ve
 	}
 	if pa == nil {
 		return nil
+	}
+	if pa.via == viaToken {
+		return hintedVerbError(ErrVerbForbidden, verb+" is refused for an agent token", &VerbHint{
+			Detail: "An agent token cannot make, list or revoke tokens, so it cannot outlive its own expiry or its revoke. Nothing was changed.",
+		})
 	}
 	if pa.plugin != "" || !pa.grants.Has(GrantAdmin) || !pa.grants.Covers(want) {
 		return hintedVerbError(ErrVerbForbidden, verb+" is refused: an agent token cannot give more than its maker holds", &VerbHint{
@@ -226,4 +248,132 @@ func (d *Daemon) verbTRPTokenRevoke(cs *connState, params json.RawMessage) (any,
 	}
 	LogBasic("TRP agent token %s revoked", p.ID)
 	return map[string]any{"type": "trp_token_revoked", "id": p.ID, "revoked": true}, nil
+}
+
+const viaToken = "agent-token"
+
+type tokenAuthority struct {
+	label     string
+	grants    Grants
+	sessionID string
+	panes     []string
+}
+
+func (d *Daemon) tokenPaneAuth(ta *tokenAuthority) *paneAuth {
+	return &paneAuth{
+		window:    "token:" + ta.label,
+		session:   d.sessionNameByID(ta.sessionID),
+		sessionID: ta.sessionID,
+		via:       viaToken,
+		grants:    ta.grants,
+		explicit:  true,
+		panes:     ta.panes,
+	}
+}
+
+func (d *Daemon) verbRestrictToGrants(cs *connState, params json.RawMessage) (any, *verbError) {
+	var p struct {
+		Grants  *[]string `json:"grants"`
+		Session string    `json:"session"`
+		Panes   []string  `json:"panes"`
+		Label   string    `json:"label"`
+	}
+	if verr := decodeParams(params, &p); verr != nil {
+		return nil, verr
+	}
+	if p.Grants == nil {
+		return nil, invalidParam("grants", "grants is required: the grants to hold the connection to, or none", grantAccepted...)
+	}
+	g, verr := parseGrantsParam(*p.Grants)
+	if verr != nil {
+		return nil, verr
+	}
+	if cs == nil || cs.viaLink || cs.paneOnly {
+		return nil, scopeWidenError("grants", "a connection over a link is held to its link policy")
+	}
+	if cs.tokenBound.Load() != nil || cs.scope.Load() != nil {
+		return nil, scopeWidenError("grants", "this connection is already restricted, and a restriction cannot be changed")
+	}
+	if pa := d.paneAuthority(cs); pa != nil {
+		return nil, scopeWidenError("grants", "the caller runs in a pane or a plugin, which holds grants of its own")
+	}
+	ta := &tokenAuthority{label: p.Label, grants: g}
+	if ta.label == "" {
+		ta.label = cs.clientID
+	}
+	if p.Session != "" {
+		sess, verr := d.resolveVerbSession(cs, p.Session)
+		if verr != nil {
+			return nil, verr
+		}
+		ta.sessionID = sess.ID
+		st := sess.GetState()
+		for _, ref := range p.Panes {
+			i, err := findWindowStateIndex(st.Windows, ref)
+			if err != nil {
+				return nil, invalidParam("panes", "pane "+echoName(ref)+" is not in session "+echoName(sess.Name()))
+			}
+			ta.panes = append(ta.panes, st.Windows[i].ID)
+		}
+	} else if len(p.Panes) > 0 {
+		return nil, invalidParam("panes", "panes must be in the session: give the session too")
+	}
+	if len(*p.Grants) > 0 && g == 0 && !strings.EqualFold(strings.TrimSpace((*p.Grants)[0]), grantNone) {
+		return nil, invalidParam("grants", "no valid grant", grantAccepted...)
+	}
+	cs.tokenBound.Store(ta)
+	cs.paneView.Store(d.tokenPaneAuth(ta))
+	LogBasic("Client %s held to grants %s, session %q, panes %v, for %s", cs.clientID, g.String(), d.sessionNameByID(ta.sessionID), ta.panes, ta.label)
+	return map[string]any{
+		"type":    "connection_restricted",
+		"grants":  g.Names(),
+		"session": d.sessionNameByID(ta.sessionID),
+		"panes":   ta.panes,
+	}, nil
+}
+
+func (d *Daemon) holdTokenTarget(verb string, pa *paneAuth, params json.RawMessage) *verbError {
+	deny := func(why string) *verbError { return grantForbidden(verb, pa, why) }
+	kind := grantKind(verb)
+	if kind == scopeSelf {
+		return deny("it writes the record of a pane, and a token is no pane")
+	}
+	if len(pa.panes) == 0 {
+		return nil
+	}
+	switch kind {
+	case scopeWrite, scopeMail, scopeLaunch, scopeTask, scopeBufferWrite:
+	default:
+		return nil
+	}
+	if !typingVerbs[verb] && verb != "respond" {
+		return deny("the token types only into its panes, and " + verb + " does more than type into a pane")
+	}
+	var m map[string]json.RawMessage
+	_ = jsonx.Unmarshal(params, &m)
+	str := func(name string) string {
+		var s string
+		if raw, ok := m[name]; ok {
+			_ = jsonx.Unmarshal(raw, &s)
+		}
+		return s
+	}
+	window := str("window")
+	if window == "" {
+		return deny("name the pane with window: the token types only into its panes")
+	}
+	name := str("session")
+	if name == "" {
+		name = pa.session
+	}
+	sess, _ := d.manager.ResolveSession(name)
+	if sess == nil || sess.ID != pa.sessionID {
+		return deny("the token types only into its panes, in session " + echoName(pa.session))
+	}
+	st := sess.GetState()
+	i, err := findWindowStateIndex(st.Windows, window)
+	if err != nil || !slices.Contains(pa.panes, st.Windows[i].ID) {
+		return deny("pane " + echoName(window) + " is not one of the panes of the token")
+	}
+	return nil
 }
