@@ -299,7 +299,7 @@ func TestTRPPythonSDKAgainstTheGoSession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ASSERTION: the Python SDK failed against the Go session layer: %v\nserver log:\n%s", err, peer.logText())
 	}
-	for _, want := range []string{"PASS verbs", "PASS events", "PASS pane output and input", "PASS heartbeat", "PASS resume", "PASS wrong pin", "PASS unknown key", "PASS node id", "PASS node id that gives another pin"} {
+	for _, want := range []string{"PASS verbs", "PASS events", "PASS pane output and input", "PASS heartbeat", "PASS resume", "PASS input log full", "PASS wrong pin", "PASS unknown key", "PASS node id", "PASS node id that gives another pin"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("ASSERTION: the SDK run has no %q line\nserver log:\n%s", want, peer.logText())
 		}

@@ -22069,6 +22069,7 @@ Run on 2026-12-08 on Linux (Python 3.14, aioquic 1.9.3).
 | The proof signs another exporter value | `EXPORTER_LABEL` is changed | "the key proof does not verify" | caught |
 | stream-pane input has the wrong frame type | `PaneStream.write` sends `Z` frames | "the example did not list the panes and read the pane it typed into" | caught |
 | The codec lets invalid UTF-8 through | `codec.py` decodes strings with `replace` | the conformance suite: "reject/invalid-utf8 roundtrip: accepted malformed bytes" | caught |
+| A full input log drops its oldest input | `InputLog.add` in `panes.py` trims the list in place of `InputFull` (run on 2026-12-08 on macOS) | "the server ended the input stream of a full log: the input stream ended before the ack (acked 0 of 4096)", and the server logs a protocol error for the pane | caught |
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios TUIOS_TRP_PYTHON=/path/to/venv/bin/python go test -count=1 -v -run '^TestTRPPythonSDK' .
