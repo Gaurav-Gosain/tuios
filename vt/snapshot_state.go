@@ -148,7 +148,7 @@ func withoutExecutedControls(p []byte) []byte {
 			}
 		}
 		var action parser.Action
-		st, action = parser.Table.Transition(st, b)
+		st, action = seqTransition(st, b)
 		if st == parser.Utf8State {
 			need = utf8ByteLen(b) - 1
 		}
@@ -288,7 +288,7 @@ func sequenceStart(p []byte, st parser.State, need int) int {
 			}
 		}
 		prev := st
-		st, _ = parser.Table.Transition(st, b)
+		st, _ = seqTransition(st, b)
 		switch {
 		case st == parser.Utf8State:
 			need = utf8ByteLen(b) - 1

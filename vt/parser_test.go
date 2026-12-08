@@ -63,6 +63,12 @@ func TestSeqParserGrowsToTheCap(t *testing.T) {
 // transition table, and this is what holds it to the table's result: digits,
 // ':' and ';' in any mix, sub-parameters, missing parameters, and more
 // parameters than the buffer holds.
+//
+// One difference is on purpose. After a parameter byte that follows an
+// intermediate byte, this parser ignores the sequence to its final byte and
+// upstream goes to the ground state at once. Neither dispatches, so the
+// dispatches still match, and the two are in step again at the final byte or at
+// the next ESC. The states and actions are not compared between those points.
 func TestSeqParserCsiParamsMatchUpstream(t *testing.T) {
 	type dispatch struct {
 		cmd    ansi.Cmd
@@ -104,7 +110,12 @@ func TestSeqParserCsiParamsMatchUpstream(t *testing.T) {
 		theirs.SetParamsSize(parser.MaxParamsSize)
 		theirs.SetHandler(record(&want))
 		for i, b := range in {
-			if a, w := ours.Advance(b), theirs.Advance(b); a != w {
+			ignoring := ours.State() == csiIgnoreState
+			a, w := ours.Advance(b), theirs.Advance(b)
+			if ignoring || ours.State() == csiIgnoreState {
+				continue
+			}
+			if a != w {
 				t.Fatalf("round %d byte %d (%q) of %q: action %d, upstream %d", round, i, b, in, a, w)
 			}
 			if ours.State() != theirs.State() {

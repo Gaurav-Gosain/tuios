@@ -10,6 +10,26 @@ import (
 
 const seqParserInitialData = 4 * 1024
 
+const csiIgnoreState parser.State = parser.Utf8State + 1
+
+func seqTransition(st parser.State, b byte) (parser.State, parser.Action) {
+	switch {
+	case st == parser.CsiIntermediateState && b >= 0x30 && b <= 0x3f:
+		return csiIgnoreState, parser.IgnoreAction
+	case st != csiIgnoreState:
+		return parser.Table.Transition(st, b)
+	case b >= 0x20 && b <= 0x3f, b >= 0x80:
+		return csiIgnoreState, parser.IgnoreAction
+	case b >= 0x40 && b <= 0x7e:
+		return parser.GroundState, parser.IgnoreAction
+	}
+	next, action := parser.Table.Transition(parser.CsiIntermediateState, b)
+	if next == parser.CsiIntermediateState {
+		next = csiIgnoreState
+	}
+	return next, action
+}
+
 type seqParser struct {
 	handler ansi.Handler
 
@@ -28,6 +48,8 @@ type seqParser struct {
 	state byte
 
 	oscBEL bool
+
+	dcsLeadEsc bool
 }
 
 func newSeqParser(dataCap int) *seqParser {
@@ -184,7 +206,17 @@ func (p *seqParser) advance(b byte) parser.Action {
 		return parser.ParamAction
 	}
 
-	state, action := parser.Table.Transition(p.state, b)
+	if p.dcsLeadEsc {
+		p.dcsLeadEsc = false
+		if b == '\\' && p.state == parser.DcsStringState {
+			p.dataLen = 0
+			p.state = parser.GroundState
+			return parser.IgnoreAction
+		}
+	}
+
+	state, action := seqTransition(p.state, b)
+	p.dcsLeadEsc = b == ansi.ESC && p.state == parser.DcsEntryState && state == parser.DcsStringState
 
 	if p.state != state {
 		if p.state == parser.EscapeState {

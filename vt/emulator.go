@@ -1312,7 +1312,7 @@ func (e *Emulator) Write(p []byte) (n int, err error) {
 			continue
 		}
 		if st := e.parser.State(); (st == parser.ApcStringState || st == parser.DcsStringState) &&
-			isStringPayload(p[i]) && len(e.grapheme) == 0 {
+			isStringPayload(p[i]) && len(e.grapheme) == 0 && !e.parser.dcsLeadEsc {
 			j := i + 1 + stringPayloadRun(p[i+1:])
 			e.parser.putRun(p[i:j])
 			e.lastState = st
