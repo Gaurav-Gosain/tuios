@@ -27,6 +27,7 @@ func (e *KeyOptionError) Is(target error) bool { return target == ErrNotAuthoriz
 type keyLimits struct {
 	command string
 	noPTY   bool
+	noFwd   bool
 	from    []fromEntry
 	hasFrom bool
 	expiry  time.Time
@@ -43,11 +44,9 @@ type fromEntry struct {
 var keyOptionsNoEffect = map[string]bool{
 	"no-agent-forwarding": true,
 	"no-x11-forwarding":   true,
-	"no-port-forwarding":  true,
 	"no-user-rc":          true,
 	"agent-forwarding":    true,
 	"x11-forwarding":      true,
-	"port-forwarding":     true,
 	"user-rc":             true,
 	"no-touch-required":   true,
 }
@@ -70,7 +69,11 @@ func parseKeyOptions(opts []string) keyLimits {
 		switch {
 		case keyOptionsNoEffect[name] && !hasValue:
 		case name == "restrict" && !hasValue:
-			l.noPTY = true
+			l.noPTY, l.noFwd = true, true
+		case name == "no-port-forwarding" && !hasValue:
+			l.noFwd = true
+		case name == "port-forwarding" && !hasValue:
+			l.noFwd = false
 		case name == "no-pty" && !hasValue:
 			l.noPTY = true
 		case name == "pty" && !hasValue:

@@ -22089,3 +22089,26 @@ With the fix, 10 of 10 runs pass.
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTurnStartSnapshotDuringAWrite$' .
 ```
+
+## TestTRPForwardHonoursKeyLimits: forwards for keys that turn them off
+
+Three keys connect to one TRP server and ask for a forward to a program on
+its loopback. The plain key gets the answer of the program. The key that
+tuios pair writes (command="tuios stdio-proxy --as phone",restrict) and a key
+with no-port-forwarding are refused, and the server log shows no forward for
+them. The test skips on a tuios without tuios connect --forward, so it runs
+once the forward feature is in the build.
+
+Run on 2026-12-08 on Linux (amd64), over the key options branch merged with
+the forward branch.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| No fix | the two branches merged, without this change | both limited keys: "the forward was not refused", and "the server opened 2 forwards for keys that may not forward" | **caught** |
+
+With the fix, the test passes, and so do TestTRPForwardReachesAPortOnTheServer
+and TestTRPKeyOptions.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPForwardHonoursKeyLimits$' .
+```
