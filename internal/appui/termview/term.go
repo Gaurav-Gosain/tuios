@@ -58,7 +58,9 @@ func (t *Term) SetPalette(p Palette) {
 }
 
 // Apply feeds one frame of the pane's stream (daemonclient.PaneStream) to
-// the emulator. It returns false when the frame ends the stream.
+// the emulator. It returns false when the frame ends the stream. A
+// snapshot, as after the link comes back, replaces the history, and a view
+// scrolled into the history stays on the line it showed.
 func (t *Term) Apply(kind byte, payload []byte) bool {
 	t.mu.Lock()
 	more := t.applyLocked(kind, payload)
@@ -77,9 +79,14 @@ func (t *Term) applyLocked(kind byte, payload []byte) bool {
 		if cols > 0 && rows > 0 {
 			t.emu.Resize(cols, rows)
 		}
+		was, kept := t.offset, t.emu.ScrollbackLen()
+		t.emu.ClearScrollback()
 		_, _ = t.emu.Write([]byte("\x1bc"))
 		_, _ = t.emu.Write(payload[12:])
 		t.offset, t.selOn = 0, false
+		if was > 0 && !t.emu.IsAltScreen() {
+			t.offset = min(was+max(0, t.emu.ScrollbackLen()-kept), t.emu.ScrollbackLen())
+		}
 		t.seen = t.historyLocked()
 	case daemonclient.PaneFrameOutput:
 		if len(payload) > 8 {
