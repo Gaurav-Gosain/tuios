@@ -96,7 +96,7 @@ func (a *App) gotoAll() []gotoRow {
 	var agents, sessions, workspaces, panes []gotoRow
 	for _, g := range a.groups() {
 		for _, s := range g.sessions {
-			name, h := a.railName(s), a.hostOf(s.ID)
+			name, label, h := a.railName(s), a.railLabel(s), a.hostOf(s.ID)
 			here := s.ID == a.selected
 			focus := a.focusOf(s)
 			var where []string
@@ -107,7 +107,7 @@ func (a *App) gotoAll() []gotoRow {
 				where = append(where, p)
 			}
 			n := len(s.Panes) + len(s.Others)
-			sessions = append(sessions, gotoRow{kind: gotoSession, sid: s.ID, title: name,
+			sessions = append(sessions, gotoRow{kind: gotoSession, sid: s.ID, title: label,
 				detail: strings.Join(where, " · "), trail: locales.GotoPaneCount(n), current: here,
 				status: s.Status})
 			multi := len(s.Workspaces) > 1
@@ -117,13 +117,13 @@ func (a *App) gotoAll() []gotoRow {
 					title = w.Name
 				}
 				workspaces = append(workspaces, gotoRow{kind: gotoWorkspace, sid: s.ID, ws: w.N, title: title,
-					detail: name, trail: locales.GotoPaneCount(w.Panes), current: here && w.N == s.Workspace, status: w.Status})
+					detail: label, trail: locales.GotoPaneCount(w.Panes), current: here && w.N == s.Workspace, status: w.Status})
 			}
 			add := func(p *proto.Pane, ws int) {
 				if p.Surface != "" {
 					return
 				}
-				detail := []string{name}
+				detail := []string{label}
 				if multi {
 					detail = append(detail, locales.PaletteWorkspace(itoa(ws)))
 				}

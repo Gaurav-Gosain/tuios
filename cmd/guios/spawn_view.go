@@ -117,24 +117,30 @@ func (a *App) spawnView(c *ui.Context, pal *palette) {
 	}
 }
 
+func (a *App) spawnFrom(s *spawnSheet) string {
+	var parts []string
+	dir := ""
+	if s.folder != "" {
+		dir = a.local().shortDir(s.folder)
+		parts = append(parts, locales.SpawnIn(dir))
+	}
+	if l := a.spawnSessionLabel(s.session); l != "" && l != dir {
+		parts = append(parts, l)
+	}
+	if s.repo != "" && s.head != "" {
+		parts = append(parts, locales.SpawnFromBranch(s.repo, s.head))
+	}
+	from := strings.Join(parts, " · ")
+	if s.card != nil {
+		from += " · " + locales.SpawnForCard(s.card.id)
+	}
+	return from
+}
+
 func (a *App) spawnHeader(c *ui.Context, pal *palette, s *spawnSheet) {
 	ui.Row(c).Gap(sp3).AlignItems(ui.Center).Shrink(0).Children(func() {
 		ui.Text(c, locales.SpawnTitle()).FontSize(fsTitle).FontWeight(wSemibold).TextColor(pal.text).SingleLine().Shrink(0)
-		var parts []string
-		if s.folder != "" {
-			parts = append(parts, locales.SpawnIn(a.local().shortDir(s.folder)))
-		}
-		if l := a.spawnSessionLabel(s.session); l != "" {
-			parts = append(parts, l)
-		}
-		if s.repo != "" && s.head != "" {
-			parts = append(parts, locales.SpawnFromBranch(s.repo, s.head))
-		}
-		from := strings.Join(parts, " · ")
-		if s.card != nil {
-			from += " · " + locales.SpawnForCard(s.card.id)
-		}
-		oneLine(c, from, fsSmall, 0).TextColor(pal.textFaint)
+		oneLine(c, a.spawnFrom(s), fsSmall, 0).TextColor(pal.textFaint)
 		ui.Spacer(c)
 		iconButton(c, "spawn-close", closeIcon, locales.SpawnClose()+" (Esc)", pal, func() { s.open = false })
 	})

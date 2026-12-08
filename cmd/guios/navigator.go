@@ -83,7 +83,7 @@ func (a *App) navRows() []navRow {
 	heads := a.nav.layout == config.NavigatorLayoutTree && q == ""
 	var rows []navRow
 	for _, s := range a.navSessions() {
-		name := a.railName(s)
+		name, label := a.railName(s), a.railLabel(s)
 		h := a.hostOf(s.ID)
 		multiWS := len(s.Workspaces) > 1 || len(s.Others) > 0
 		var panes []navRow
@@ -93,7 +93,7 @@ func (a *App) navRows() []navRow {
 			}
 			var detail []string
 			if !heads && a.nav.scope == "" {
-				detail = append(detail, name)
+				detail = append(detail, label)
 			}
 			if multiWS {
 				detail = append(detail, locales.PaletteWorkspace(itoa(ws)))
@@ -124,7 +124,7 @@ func (a *App) navRows() []navRow {
 			continue
 		}
 		if heads {
-			rows = append(rows, navRow{head: true, sid: s.ID, title: name, detail: locales.NavPaneCount(len(panes))})
+			rows = append(rows, navRow{head: true, sid: s.ID, title: label, detail: locales.NavPaneCount(len(panes))})
 		}
 		rows = append(rows, panes...)
 	}

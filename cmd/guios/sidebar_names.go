@@ -38,6 +38,13 @@ func (a *App) railName(s *proto.Session) string {
 	return s.DisplayName(a.set.SessionName)
 }
 
+func (a *App) railLabel(s *proto.Session) string {
+	if m := a.railMark(s); m != "" {
+		return a.railName(s) + " · " + m
+	}
+	return a.railName(s)
+}
+
 func (a *App) railTitle(s *proto.Session, nested bool) string {
 	if k := s.Checkout; nested && k != nil && k.Branch != "" {
 		return k.Branch
@@ -71,15 +78,15 @@ func (a *App) sessionMarked(s *proto.Session) bool {
 func (a *App) sessionLines(s *proto.Session, g *proto.GitInfo, nested bool) (verb, line2 string, msg bool, line3 string) {
 	if g != nil {
 		line3 = gitShort(g)
-	} else {
-		line3 = a.hostOf(s.ID).shortDir(s.WorkDir())
+	} else if d := a.hostOf(s.ID).shortDir(s.WorkDir()); d != a.railName(s) {
+		line3 = d
 	}
 	if k := s.Checkout; k != nil && k.Locked {
 		lock := locales.RailLocked()
 		if k.LockStale {
 			lock = locales.RailStaleLock()
 		}
-		line3 = lock + " · " + line3
+		line3 = strings.TrimSuffix(lock+" · "+line3, " · ")
 	}
 	if s.Message != "" && !nested {
 		m := strings.Join(strings.Fields(s.Message), " ")

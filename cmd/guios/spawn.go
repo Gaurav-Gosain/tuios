@@ -988,7 +988,7 @@ func (a *App) spawnSessionLabel(name string) string {
 	}
 	for i := range a.st.Sessions {
 		if s := &a.st.Sessions[i]; a.sessionName(s.ID) == name || s.Name == name {
-			return s.DisplayName(a.set.SessionName)
+			return a.railLabel(s)
 		}
 	}
 	return name
