@@ -114,7 +114,7 @@ func TestScrollingGuestPresentsWholeFrames(t *testing.T) {
 			if err := term.WaitStable(uiTimeout); err != nil {
 				t.Fatal(err)
 			}
-			from := tape.mark(t, term)
+			from := tape.mark(term)
 			k := 0
 			for range scrollRounds {
 				var burst strings.Builder
@@ -209,7 +209,7 @@ func TestHeldPaneIsNotTheOverlayAboveIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	openGotoPicker(t, term)
-	from := tape.mark(t, term)
+	from := tape.mark(term)
 	sendKeys(t, term, tuitest.Esc)
 	waitUntil(t, "a frame after the picker closed", uiTimeout, func() (bool, string) {
 		b, _ := tape.bytes()

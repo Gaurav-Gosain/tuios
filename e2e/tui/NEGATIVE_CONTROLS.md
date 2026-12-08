@@ -22418,3 +22418,49 @@ All four cuts were in one build, and the two tests ran once. Run on
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^(TestPluginsInstallTrustReport|TestPanePluginInstallConfirmedAtTheClient)$' .
 ```
+
+## TestKittyFilesFromAPaneOnAHost: the host stream read before the mirror caught up
+
+tuitest wakes a screen wait before it copies the same chunk to the output
+mirror. The media step read the host stream as soon as "ALL 8 PASS" was on
+screen. On CI the end of the t=s upload came in the same chunk as that text,
+so the stream lacked it, and the test said the 8192 bytes never arrived. The
+test now waits until the host holds every byte the client wrote before it
+reads the stream.
+
+Run on 2026-12-06 on Linux (amd64), real backend, over main at b994daace.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A late mirror | the host stand-in keeps each chunk, and each phase mark, 300 ms before it adds them to its stream; test as on main | 3 of 3 runs: "t=s: the host never received the file's 8192 bytes as a direct upload" and the same for t=f | **caught** |
+
+With the fix, 3 of 3 runs pass with the late mirror, and 20 of 20 runs pass
+with `taskset -c 0-3`, GOMAXPROCS=4 and a CPU burner of three loops on the
+same cores.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestKittyFilesFromAPaneOnAHost$' .
+```
+
+## tuitest writes the output mirror before the screen
+
+tuitest used to wake a screen wait before it wrote the chunk to the output
+mirror. TestKittyFilesFromAPaneOnAHost and the host tape in motion_test.go
+waited for the mirror to catch up after each screen wait. tuitest now writes
+the mirror first, so both waits are gone.
+
+Run on 2026-12-06 on Linux (amd64), real backend.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A slow host | kittyHost.Write sleeps 30 ms per chunk; tuitest v0.3.3, no wait for the mirror | 2 of 2 runs: "t=s: the host never received the file's 8192 bytes as a direct upload" | **caught** |
+
+With the tuitest fix and the same slow host, 2 of 2 runs pass. Without the
+slow host, TestKittyFilesFromAPaneOnAHost, TestScrollingGuestPresentsWholeFrames,
+TestHeldPaneIsNotTheOverlayAboveIt, TestTiledPanesMoveOneWay,
+TestWorkspaceSwitchSlides and TestMotionZoomOffKeepsWorkspaceSlide pass 20 of
+20 runs each.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=20 -v -run '^TestKittyFilesFromAPaneOnAHost$' .
+```

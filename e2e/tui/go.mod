@@ -7,7 +7,7 @@ toolchain go1.27.4
 require (
 	charm.land/bubbletea/v2 v2.1.1
 	github.com/Gaurav-Gosain/tuios v0.0.0
-	github.com/Gaurav-Gosain/tuitest v0.3.3
+	github.com/Gaurav-Gosain/tuitest v0.3.4-0.20261206190934-0c54b75c1400
 	github.com/adrg/xdg v0.5.3
 	github.com/charmbracelet/ultraviolet v0.0.0-20261119151026-8ecbcf0e188c
 	github.com/charmbracelet/x/ansi v0.11.10
