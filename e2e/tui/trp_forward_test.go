@@ -95,9 +95,14 @@ func TestTRPForwardReachesAPortOnTheServer(t *testing.T) {
 
 func startTRPForward(t *testing.T, base string, args ...string) (*exec.Cmd, string) {
 	t.Helper()
+	return startTRPForwardWith(t, base, nil, args...)
+}
+
+func startTRPForwardWith(t *testing.T, base string, extra []string, args ...string) (*exec.Cmd, string) {
+	t.Helper()
 	cmd := exec.Command(tuiosBin, append([]string{"connect"}, args...)...)
 	cmd.Dir = workDirIn(t, base)
-	cmd.Env = trpEnv(base)
+	cmd.Env = trpEnv(base, extra...)
 	ownTuiosEnvGuard(t, cmd.Env)
 	out, err := cmd.StdoutPipe()
 	if err != nil {

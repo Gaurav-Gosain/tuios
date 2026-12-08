@@ -21,6 +21,11 @@ func (cs *clientSession) serveForward(st transport.Stream) {
 		st.Abort(session.CodeProtocol)
 		return
 	}
+	if why := cs.token.portRefusal(port); why != "" {
+		cs.s.cfg.Logf("trp: agent token %s refused a forward to port %d: %s", cs.token.id, port, why)
+		fc.Refuse(session.CodeNotAuthorized, why)
+		return
+	}
 	cs.mu.Lock()
 	full := cs.forwards >= MaxForwards
 	if !full {
