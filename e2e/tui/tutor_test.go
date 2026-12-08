@@ -168,6 +168,7 @@ func TestTutorBasics(t *testing.T) {
 	step(term, 3, "Say hi to the shell")
 	press(term, "fastfetch", tuitest.Enter)
 	step(term, 4, "Split with the leader key")
+	waitScreen(t, term, "the tour's window above the card", "╰─")
 	press(term, tuitest.Ctrl('b'))
 	waitFor(t, term, "ctrl+b lit at 16 colours", func(s tuitest.Screen) bool { return capReversed(s, "[ctrl+b]") })
 	frame(term, "16-step4-leader")
