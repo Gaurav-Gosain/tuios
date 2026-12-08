@@ -336,6 +336,8 @@ The server MUST:
 - Refuse a token that is unknown, expired or revoked.
 - Refuse a token with no scope. A token grants only what its scopes name,
   so a token with no scope would grant nothing.
+- Refuse a token whose scopes a client cannot read in Welcome: an empty
+  scope, a scope over 64 bytes, or more than 64 scopes.
 - Refuse each request that the scopes do not allow: a verb, a stream family
   or an event. A family that the server does not know how to scope is
   refused.
@@ -357,9 +359,13 @@ data. The server answers a Verb before Auth only when both of these are
 true:
 
 - Hello holds a valid resume token (section 7.2). The server checks the
-  token, but not yet the key that it is bound to.
+  token, but not yet the key or the agent token that it is bound to.
 - The verb is on the early list of the server. The default list is
   `version`, `list-verbs` and `ping`.
+
+The server does not know the principal or the scopes before Auth, so an
+early verb MUST NOT depend on them: it answers only what any client of the
+server may know.
 
 For any other Verb before Auth, the server sends VerbResult with this
 `error`: "this verb is not allowed before authentication". The client then
@@ -438,8 +444,8 @@ To resume, a client opens a new connection. In Hello, it sends the
 `resume_token` of its last Welcome, and in `panes` the offset after the
 last byte that it holds for each pane.
 
-- When the token is valid and bound to the key that the client proves, the
-  server continues the session. `Welcome.session_id` is the earlier id and
+- When the token is valid and bound to the key or the agent token that the
+  client proves, the server continues the session. `Welcome.session_id` is the earlier id and
   `Welcome.resumed` is true.
 - Otherwise the server starts a new session. It does not send an error.
 - For each pane, the server sends the bytes after the offset of the client
@@ -450,11 +456,14 @@ last byte that it holds for each pane.
 - The client sends again each Input that the server did not acknowledge
   (section 7.4).
 
-A resume token is opaque to the client. The server MUST bind it to the key of
-the client and to the session, and MUST protect it from changes, for example
-with an HMAC. A token SHOULD expire after at most 24 hours. Each Welcome
-gives a new token. A token alone does not open a session: the client must
-prove its key on each connection.
+A resume token is opaque to the client. The server MUST bind it to the key
+or the agent token of the client and to the session, and MUST protect it
+from changes, for example with an HMAC. An agent token is bound by its id,
+so the server MUST NOT use an id again. A token SHOULD expire after at most
+24 hours. Each Welcome gives a new token. A token alone does not open a
+session: the client must prove its key or give its agent token again on each
+connection, and the server takes the scopes of the agent token from that
+check, not from the session.
 
 ### 7.3. Screen state
 
@@ -677,8 +686,8 @@ check passes, 1 when a check fails, and 2 when it cannot run the adapter.
   connection does not work on another connection.
 - 0-RTT data can be replayed. Section 5.4 limits it to verbs that only read
   and show no session data.
-- A resume token works only with the key that got it, and only after the
-  client proves that key again.
+- A resume token works only with the key or the agent token that got it,
+  and only after the client proves that key or gives that agent token again.
 - An agent token is a bearer secret. It is safe only on a connection with a
   checked pin. The server keeps a hash, compares it in constant time, and
   refuses a token with no scope (section 5.3.1).
