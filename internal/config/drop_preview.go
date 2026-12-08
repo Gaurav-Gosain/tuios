@@ -22,9 +22,9 @@ const (
 var DropPreviewModes = []string{DropPreviewFill, DropPreviewOutline, DropPreviewOff}
 
 // DefaultDropPreviewDelay is how long the pointer stays over one drop zone
-// before the preview shows, so a pane carried across the screen does not
-// flash a zone over every pane it passes.
-const DefaultDropPreviewDelay = 120 * time.Millisecond
+// before the preview shows. Zero draws it on the next frame, so the highlight
+// keeps up with the pointer.
+const DefaultDropPreviewDelay time.Duration = 0
 
 // ParseDropPreviewDelay reads appearance.drop_preview_delay: a Go duration, or
 // 0 to show the preview at once. Empty is the default. ok is false for
