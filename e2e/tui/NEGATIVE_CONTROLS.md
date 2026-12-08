@@ -21911,6 +21911,24 @@ Run on 2026-12-08 on macOS (Chrome for Testing 148, Node 26.13).
 TUIOS_E2E=1 TUIOS_CHROMIUM=/path/to/chrome go test -count=1 -v -run '^TestTRPWebTransportInTheBrowser$' .
 ```
 
+## The terminal page of sip over TRP
+
+`TestTRPSipInTheBrowser` (`trp_sip_test.go`) opens the page at `/` of tuios-web with `?trp` in headless Chrome, with a real daemon, through `clienttests/trp-sip.mjs`. sip loads the client transport module `cmd/tuios-web/trpweb/sip-transport.js` and tries it before WebTransport and WebSocket. With an unknown key, TRP refuses and the page falls back to its own transport. With the key in `authorized_keys`, the page connects over TRP (`Connected (TRP)`), types into the pane and sees the output, shrinks the window and reads the new size from `stty size` in the pane, then drops the connection and must get the TRP session and the pane stream back (`resumed`, mode `resume`). Last, the same address without `?trp`, with the key authorized, must not use TRP. The screenshots and a JSON result go to the artifact folder.
+
+Run on 2026-12-08 on macOS (Chrome for Testing 148).
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A resize does not lease the pane | `send` in `sip-transport.js` skips `lease` on a resize message | "timed out waiting for the pane at the size of the grid" | caught |
+| The module asks for no pane offset | `start` sends no `from_seq` and `boot_id` | "the pane stream started with snapshot, not resume" | caught |
+| The module ignores `?trp` | `state.asked` is always true | "the TRP module connected 1 times without ?trp" | caught |
+
+The sip side has its own suite: `clienttests/transport.spec.mjs` in sip, with the controls in its pull request.
+
+```sh
+TUIOS_E2E=1 TUIOS_CHROMIUM=/path/to/chrome go test -count=1 -v -run '^TestTRPSipInTheBrowser$' .
+```
+
 ## The apps' model answers an approval (internal/appui)
 
 `TestAppModelAnswersAnApprovalOverSSH` (`app_model_test.go`) drives

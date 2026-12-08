@@ -78,7 +78,7 @@ jobs:
         env:
           TUIOS_E2E: "1"
           TUIOS_E2E_FRAMES: ${{ runner.temp }}/frames
-        run: go test -count=1 -timeout 15m -v -run '^TestTRP(TypeScriptSDK|WebTransport)' .
+        run: go test -count=1 -timeout 15m -v -run '^TestTRP(TypeScriptSDK|WebTransport|Sip)' .
 
       - name: Keep the transcripts
         if: always()
