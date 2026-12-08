@@ -156,11 +156,7 @@ func (a *App) refreshService() {
 			if err := c.Call("state", nil, &st); err != nil {
 				log.Printf("guios: daemon state: %v", err)
 			}
-			panes := 0
-			for _, s := range st.Sessions {
-				panes += len(s.Panes)
-			}
-			line = locales.SvcRunning(strconv.Itoa(c.Welcome.PID), c.Welcome.App, len(st.Sessions), panes)
+			line = locales.SvcRunning(strconv.Itoa(c.Welcome.PID), c.Welcome.App, len(st.Sessions), paneTotal(&st))
 			if kerodStale(c.Welcome.App, c.Welcome.Build) {
 				line += locales.SvcStale()
 			}
@@ -173,6 +169,18 @@ func (a *App) refreshService() {
 			}
 		})
 	}()
+}
+
+func paneTotal(st *proto.State) int {
+	n := 0
+	for _, s := range st.Sessions {
+		ws := 0
+		for _, w := range s.Workspaces {
+			ws += w.Panes
+		}
+		n += max(ws, len(s.Panes)+len(s.Others)+len(s.Minimized))
+	}
+	return n
 }
 
 func durationWords(d time.Duration) string {
