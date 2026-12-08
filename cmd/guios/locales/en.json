@@ -370,7 +370,7 @@
   "setNameLead": "Pane that needs you",
   "setNameFolder": "First pane",
   "setSidebarRows": "Sidebar rows",
-  "setSidebarRowsDetail": "Detailed rows add two lines under each session’s name: what its agent said last, else what runs; and its branch and changes.",
+  "setSidebarRowsDetail": "Detailed rows add two lines under the name of each session. One line shows what its agent said last, or what runs. The other shows its branch and changes.",
   "setRowsDetailed": "Detailed",
   "setRowsCompact": "Compact",
   "setFocusFollowsMouse": "Focus follows mouse",
@@ -701,7 +701,7 @@
       }
     }
   },
-  "viewerSaveDetail": "Your changes will be lost if you don't save them.",
+  "viewerSaveDetail": "If you do not save, you lose your changes.",
   "viewerSave": "Save",
   "viewerDontSave": "Don't save",
   "viewerConflictTitle": "“{name}” changed on disk",
@@ -1214,7 +1214,7 @@
   "worktreeRemoveTitle": "Remove the worktree of “{name}” too?",
   "worktreeRemoveMerged": "Its folder {path} goes, and its branch {branch}, which is merged.",
   "worktreeRemoveUnmerged": "Its folder {path} goes. Its branch {branch} stays, with its commits.",
-  "worktreeRemoveDirty": "{count, plural, one {# changed file} other {# changed files}} in {path} will be lost. Its branch {branch} stays, with its commits.",
+  "worktreeRemoveDirty": "You lose {count, plural, one {# changed file} other {# changed files}} in {path}. Its branch {branch} stays, with its commits.",
   "@worktreeRemoveDirty": {
     "placeholders": {
       "count": {
