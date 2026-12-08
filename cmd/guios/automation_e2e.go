@@ -111,6 +111,8 @@ func startProbe(a *App) {
 	if path == "" {
 		return
 	}
+	var copied string
+	clipSink = func(text string) { copied = text }
 	_ = os.Remove(path)
 	ln, err := net.Listen("unix", path)
 	if err != nil {
@@ -269,7 +271,7 @@ func startProbe(a *App) {
 					if sc.Text() == "copystate" {
 						got := make(chan map[string]any, 1)
 						a.update(func() {
-							m := map[string]any{"open": a.cm != nil}
+							m := map[string]any{"open": a.cm != nil, "clip": copied}
 							if a.cm != nil {
 								m["cy"], m["cx"] = a.cm.cy, a.cm.cx
 							}

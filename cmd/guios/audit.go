@@ -8,4 +8,5 @@ import (
 var (
 	auditPane  func(id, mode string, t *terminal.Terminal)
 	auditFrame func(a *App, c *ui.Context)
+	clipSink   func(text string)
 )
