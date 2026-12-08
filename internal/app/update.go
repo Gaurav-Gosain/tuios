@@ -1764,6 +1764,16 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.applyHostTest(msg)
 		return m, nil
 
+	case AgentTokensMsg:
+		m.applyAgentTokens(msg)
+		return m, nil
+
+	case AgentTokenMadeMsg:
+		return m, m.applyAgentTokenMade(msg)
+
+	case AgentTokenRevokedMsg:
+		return m, m.applyAgentTokenRevoked(msg)
+
 	case RexChangedMsg:
 		return m, tea.Batch(refreshRexCmd(), listenClientEventsUntil(m.stopSignal(), m.ClientEventChan))
 

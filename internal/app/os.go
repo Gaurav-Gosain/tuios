@@ -1059,6 +1059,7 @@ type OS struct {
 	hostTests             map[string]federation.HostReport
 	hostTestRunning       bool
 	hostsToApply          []string
+	agentTokens           agentTokensState
 	navigator             navigatorState
 	gotoPicker            gotoPickerState
 	navLayoutPick         string

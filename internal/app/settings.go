@@ -674,6 +674,9 @@ func (m *OS) settingsCategories() []settingsCategory {
 	if m.DaemonRestartAvailable() {
 		daemon.Items = append([]settingItem{m.restartDaemonItem()}, daemon.Items...)
 	}
+	if m.agentTokensAvailable() {
+		daemon.Items = append(daemon.Items, m.agentTokensItem())
+	}
 
 	tape := settingsCategory{
 		Name: "Tape",
