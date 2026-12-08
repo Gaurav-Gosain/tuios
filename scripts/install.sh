@@ -187,7 +187,7 @@ say "==> tuios ($backend backend)"
 # Inlining off in the packages scripts/noinline-packages.txt lists, as the
 # release builds it.
 (cd "$ROOT" && GOFLAGS="$(scripts/goflags.sh)" go build ${buildtags:+"$buildtags"} -trimpath \
-    -ldflags "$ldflags" -o "$tmp" ./cmd/tuios)
+    -ldflags "$ldflags $(scripts/ldflags.sh)" -o "$tmp" ./cmd/tuios)
 chmod 755 "$tmp"
 
 # The binary says which libghostty-vt it linked. Anything but the pinned one

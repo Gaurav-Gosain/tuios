@@ -86,7 +86,7 @@ build:
     fi
     ldflags="$ldflags -X main.version=$version"
     mkdir -p {{ quote(bin) }}
-    GOFLAGS="$(scripts/goflags.sh)" {{ NICE }} {{ TASKSET }} go build -trimpath -ldflags "$ldflags" -o {{ quote(bin / "tuios") }} ./cmd/tuios
+    GOFLAGS="$(scripts/goflags.sh)" {{ NICE }} {{ TASKSET }} go build -trimpath -ldflags "$ldflags $(scripts/ldflags.sh)" -o {{ quote(bin / "tuios") }} ./cmd/tuios
     {{ NICE }} {{ TASKSET }} go build -trimpath -ldflags "$ldflags" -o {{ quote(bin / "tuios-web") }} ./cmd/tuios-web
     {{ quote(bin / "tuios") }} --version | head -1
 

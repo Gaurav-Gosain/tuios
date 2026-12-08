@@ -2441,6 +2441,43 @@ tuios's own packages alone gives 46,411,936, 3.0 MB less. Most of that is on
 hot paths: internal/app alone is 1,052,672 bytes, and it holds the render path
 and Update.
 
+#### Function alignment
+
+On amd64 the Go linker starts each function on a 32-byte boundary. tuios
+links about 44,000 functions, so the padding was about 0.7 MB of the file.
+Since 2026-12-08 every shipped amd64 build links with `-funcalign=16`, which
+`scripts/ldflags.sh` prints. A `-ldflags` on the go command line replaces
+one in GOFLAGS, so each build path that passes its own `-ldflags` adds
+`$(scripts/ldflags.sh)` to them: `scripts/binary-size.sh`, `just build`,
+`scripts/install.sh`, `scripts/guios-app.sh`, the Dockerfile, the darwin
+ghostty builds in `release.yml`, and `tuios hosts sync --dev`
+(`hostsync.LinkFlags`). `.goreleaser.yml` adds the flag with a template
+on amd64 only. The other targets already align to 16 bytes or less.
+`internal/lint` `TestEveryTuiosBuildReadsTheNoinlineList` fails a build
+path that passes its own `-ldflags` without the script.
+
+Release flags, Go 1.27.4, main at 2986a7618:
+
+| target | main | with -funcalign=16 | delta |
+|---|---:|---:|---:|
+| linux/amd64 | 54,317,216 | 53,944,480 | -372,736 |
+| windows/amd64 | 54,671,872 | 54,302,720 | -369,152 |
+| darwin/arm64 | 50,606,242 | 50,606,242 | 0 |
+
+The hot paths are the same speed. Base and `-funcalign=16` test binaries
+were run alternately at nice 19 on a shared i7-10700 (cores 0-7), 8 rounds,
+0.3 s each: internal/app (KeystrokeFrame, KeystrokeFrameCells,
+KeystrokeFrameTiled, LonePaneKeystroke, IdleTick, ClientFrame,
+RenderTerminalReal, SidebarAgentsCached, DockCrowded, PointerSweep,
+CockpitThreadScroll, InboxRender), internal/session (PTYOutputChunk,
+PTYBroadcast, PTYOutputScan, WireKeystroke, WireAttach, E2EKeystroke,
+ScreenSettleArm, AttentionOutputEvent, PaneMarkRaised, HistoryCaptureLocked)
+and `tuios.dev/vt` (Emulator, PrintASCII). The geomeans moved -3.0% (app),
++3.1% (session) and -0.6% (vt), inside a spread of up to 50%. One row,
+KeystrokeFrameCells/tiled/panes-1/cells, read +27% (p=0.028). A second run of
+the KeystrokeFrame benchmarks with 16 rounds put it at 2.996 ms and 3.043 ms
+(p=0.70), and no row changed.
+
 #### The verb docs
 
 The text of the JSON verb docs was about 320 KB of strings, and the code that

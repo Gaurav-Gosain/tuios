@@ -260,7 +260,7 @@ jobs:
             ./scripts/ghostty-lib.sh "$target"
             CGO_ENABLED=1 GOARCH="$arch" CC=clang GOFLAGS="$(scripts/goflags.sh)" \
               PKG_CONFIG_PATH="$PWD/.ghostty-vt/$target/pkgconfig" \
-              go build -tags ghostty -trimpath -ldflags "$ldflags" -o tuios ./cmd/tuios
+              go build -tags ghostty -trimpath -ldflags "$ldflags $(GOARCH="$arch" scripts/ldflags.sh)" -o tuios ./cmd/tuios
             # The runner is arm64. Rosetta runs the x86_64 binary.
             arch -"$label" ./tuios --version
             tar czf "tuios-ghostty_${version}_Darwin_${label}.tar.gz" tuios README.md LICENSE*

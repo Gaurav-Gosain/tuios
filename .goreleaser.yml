@@ -64,6 +64,9 @@ builds:
         goarch: arm
     ldflags:
       - -s -w
+      # scripts/ldflags.sh: -funcalign=16 on amd64. A template here, as the
+      # flag depends on the target.
+      - '{{ if eq .Arch "amd64" }}-funcalign=16{{ end }}'
       - -X main.version={{.Version}}
       - -X main.commit={{.Commit}}
       - -X main.date={{.Date}}
@@ -87,6 +90,9 @@ builds:
       - arm64
     ldflags:
       - -s -w
+      # scripts/ldflags.sh: -funcalign=16 on amd64. A template here, as the
+      # flag depends on the target.
+      - '{{ if eq .Arch "amd64" }}-funcalign=16{{ end }}'
       - -X main.version={{.Version}}
       - -X main.commit={{.Commit}}
       - -X main.date={{.Date}}
@@ -154,6 +160,9 @@ builds:
       - amd64
     ldflags:
       - -s -w
+      # scripts/ldflags.sh: -funcalign=16 on amd64. A template here, as the
+      # flag depends on the target.
+      - '{{ if eq .Arch "amd64" }}-funcalign=16{{ end }}'
       - -X main.version={{.Version}}
       - -X main.commit={{.Commit}}
       - -X main.date={{.Date}}
@@ -177,6 +186,9 @@ builds:
       - arm64
     ldflags:
       - -s -w
+      # scripts/ldflags.sh: -funcalign=16 on amd64. A template here, as the
+      # flag depends on the target.
+      - '{{ if eq .Arch "amd64" }}-funcalign=16{{ end }}'
       - -X main.version={{.Version}}
       - -X main.commit={{.Commit}}
       - -X main.date={{.Date}}
@@ -200,6 +212,9 @@ builds:
       - amd64
     ldflags:
       - -s -w
+      # scripts/ldflags.sh: -funcalign=16 on amd64. A template here, as the
+      # flag depends on the target.
+      - '{{ if eq .Arch "amd64" }}-funcalign=16{{ end }}'
       - -X main.version={{.Version}}
       - -X main.commit={{.Commit}}
       - -X main.date={{.Date}}
@@ -228,6 +243,9 @@ builds:
       - arm64
     ldflags:
       - -s -w
+      # scripts/ldflags.sh: -funcalign=16 on amd64. A template here, as the
+      # flag depends on the target.
+      - '{{ if eq .Arch "amd64" }}-funcalign=16{{ end }}'
       - -X main.version={{.Version}}
       - -X main.commit={{.Commit}}
       - -X main.date={{.Date}}

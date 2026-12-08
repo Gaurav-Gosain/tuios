@@ -138,6 +138,13 @@ func (s *Source) BuildDev(platform string) (*Binary, error) {
 	if err != nil {
 		return nil, errfmt.Errorf("read the noinline list: %w", err)
 	}
+	link, err := LinkFlags(ctx, s.SrcDir, goos, goarch)
+	if err != nil {
+		return nil, errfmt.Errorf("read the link flags: %w", err)
+	}
+	if link != "" {
+		ldflags += " " + link
+	}
 	cmd := exec.CommandContext(ctx, "go", "build", "-trimpath", "-ldflags", ldflags, "-o", out, "./cmd/tuios")
 	cmd.Dir = s.SrcDir
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS="+goos, "GOARCH="+goarch, "GOFLAGS="+goflags)

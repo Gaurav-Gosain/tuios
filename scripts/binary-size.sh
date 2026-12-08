@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the tuios binary the way the release does (CGO_ENABLED=0, -trimpath,
-# -ldflags "-s -w", and inlining off in the packages scripts/goflags.sh names)
+# -ldflags "-s -w" plus scripts/ldflags.sh, and inlining off in the packages
+# scripts/goflags.sh names)
 # for each target given, prints its size, and fails when one is larger than
 # the ceiling.
 #
@@ -32,7 +33,7 @@ fail=0
 for target in "${targets[@]}"; do
 	bin="$out/tuios-${target%/*}-${target#*/}"
 	CGO_ENABLED=0 GOOS="${target%/*}" GOARCH="${target#*/}" GOFLAGS="$(scripts/goflags.sh)" \
-		go build -trimpath -ldflags "-s -w" -o "$bin" ./cmd/tuios
+		go build -trimpath -ldflags "-s -w $(GOOS="${target%/*}" GOARCH="${target#*/}" scripts/ldflags.sh)" -o "$bin" ./cmd/tuios
 	size=$(wc -c <"$bin" | tr -d ' ')
 	room=$((ceiling - size))
 	awk -v t="$target" -v s="$size" -v l="$ceiling" -v r="$room" \

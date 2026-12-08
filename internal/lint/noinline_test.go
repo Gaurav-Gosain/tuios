@@ -12,7 +12,7 @@ import (
 )
 
 var (
-	buildsTuios   = regexp.MustCompile(`\bgo (build|install)\b.*\./cmd/tuios(\s|$|["')])`)
+	buildsTuios   = regexp.MustCompile(`(?s)\bgo (build|install)\b.*\./cmd/tuios(\s|$|["')])`)
 	goBuildsTuios = regexp.MustCompile(`"build".*"\./cmd/tuios"`)
 )
 
@@ -69,15 +69,38 @@ func TestEveryTuiosBuildReadsTheNoinlineList(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	linkFlags := func(goarch string) string {
+		cmd := exec.Command("sh", "scripts/ldflags.sh")
+		cmd.Dir = root
+		cmd.Env = append(os.Environ(), "GOARCH="+goarch)
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("scripts/ldflags.sh for %s: %v", goarch, err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	amd64Link := linkFlags("amd64")
+	if amd64Link == "" {
+		t.Fatal("scripts/ldflags.sh prints nothing for amd64; the .goreleaser.yml check below assumes one flag")
+	}
+	for _, goarch := range []string{"arm64", "arm", "386"} {
+		if got := linkFlags(goarch); got != "" {
+			t.Errorf("scripts/ldflags.sh prints %q for %s, and .goreleaser.yml adds the flags only on amd64", got, goarch)
+		}
+	}
+
 	builds := 0
 	for block := range strings.SplitSeq(read(".goreleaser.yml"), "\n  - id: ") {
 		if !strings.Contains(block, "main: ./cmd/tuios\n") {
 			continue
 		}
 		builds++
+		id, _, _ := strings.Cut(block, "\n")
 		if !strings.Contains(block, "- GOFLAGS={{ .Env.TUIOS_GOFLAGS }}") {
-			id, _, _ := strings.Cut(block, "\n")
 			t.Errorf(".goreleaser.yml: build %s has no GOFLAGS={{ .Env.TUIOS_GOFLAGS }} in its env", id)
+		}
+		if want := "- '{{ if eq .Arch \"amd64\" }}" + amd64Link + "{{ end }}'"; !strings.Contains(block, want) {
+			t.Errorf(".goreleaser.yml: build %s has no %s in its ldflags, the flags scripts/ldflags.sh prints for amd64", id, want)
 		}
 	}
 	if builds == 0 {
@@ -137,6 +160,9 @@ func checkShellBuilds(t *testing.T, rel, text string) {
 		if !strings.Contains(cmd, "scripts/goflags.sh") {
 			t.Errorf(`%s:%d: builds ./cmd/tuios without GOFLAGS="$(scripts/goflags.sh)"`, rel, start+1)
 		}
+		if strings.Contains(cmd, "-ldflags") && !strings.Contains(cmd, "scripts/ldflags.sh") {
+			t.Errorf(`%s:%d: builds ./cmd/tuios with its own -ldflags and without $(scripts/ldflags.sh) in them`, rel, start+1)
+		}
 	}
 }
 
@@ -154,8 +180,12 @@ func checkGoBuilds(t *testing.T, rel, text string) {
 		for end < len(lines)-1 && lines[end] != "}" {
 			end++
 		}
-		if !strings.Contains(strings.Join(lines[start:end+1], "\n"), "NoinlineGoFlags(") {
+		block := strings.Join(lines[start:end+1], "\n")
+		if !strings.Contains(block, "NoinlineGoFlags(") {
 			t.Errorf("%s:%d: builds ./cmd/tuios without the noinline list: use hostsync.NoinlineGoFlags, or goBuild in e2e/tui", rel, i+1)
+		}
+		if strings.Contains(block, "-ldflags") && !strings.Contains(block, "LinkFlags(") {
+			t.Errorf("%s:%d: builds ./cmd/tuios with its own -ldflags and without hostsync.LinkFlags", rel, i+1)
 		}
 	}
 }
