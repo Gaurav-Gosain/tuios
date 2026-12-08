@@ -118,6 +118,11 @@ An Android emulator reaches the computer's 127.0.0.1 at 10.0.2.2.
   the sockets of an app in the background a few seconds after it leaves
   the screen, so the pane must follow the link that the app makes again.
   `qa/mutants/background-pane-keeps-client.patch` is a bug it must catch.
+  With `-t` the link is tuios:// (TRP over QUIC): a TRP server runs
+  beside the scratch daemon, the phone learns its pin over SSH, and the
+  script stops the SSH host, so only TRP carries the link. Both mutants
+  `background-pane-keeps-client.patch` and
+  `background-trp-never-dialled.patch` are bugs it must catch.
 - `framegen` draws every screen at phone, fold and tablet sizes, in dark
   and light, without a device.
 - `TestAppTransportOverSSH` and `TestAppModelAnswersAnApprovalOverSSH` in
