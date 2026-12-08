@@ -22,12 +22,12 @@ var motionStill bool
 var enterKeys = []ui.Keyframe{{At: 0, Value: 0}, {At: motionOpen.Duration, Value: 1, Ease: easeOut}}
 
 func dialogMotion(backdrop, panel ui.Element, scrim ui.Color) {
-	backdrop.Transition(ui.ElementTransition{Animation: &motionOpen, Exit: &ui.Motion{Opacity: 0}})
+	backdrop.Transition(ui.ElementTransition{Animation: &motionOpen, Exit: &ui.Motion{Opacity: 0, Y: riseBy}})
 	k := float32(1)
 	if !motionStill {
 		k = panel.Keyframes("in", enterKeys)
 	}
-	backdrop.Background(scrim.Alpha(k))
+	backdrop.Background(scrim.Alpha(k)).Shadow(0, 0, 0, riseBy, scrim.Alpha(k))
 	if k < 1 {
 		panel.Cache().Opacity(k).Translate(0, riseBy*(1-k))
 	}
