@@ -150,6 +150,14 @@ An Android emulator reaches the machine's 127.0.0.1 at 10.0.2.2.
   above the keyboard, and a fold, an unfold or a turn keeps the focused
   pane, its line of history and the draft. Each `qa/mutants/fold-*.patch`
   is a bug it must catch.
+- `qa/multiwindow.sh` checks split screen and freeform windows on a
+  foldable or tablet emulator: at a half, two thirds and a third of the
+  screen, and in a window resized live through each width class, the app
+  keeps its process, the layout of the class, the line of history at the
+  top of the pane and the text in the message box, and draws its whole
+  window. A link that drops and comes back keeps the line too, with each
+  line of the history once. Each `qa/mutants/multiwindow-*.patch` is a bug
+  it must catch.
 - `framegen` draws every screen at phone, fold and tablet sizes, in dark
   and light, without a device.
 - `TestAppTransportOverSSH` and `TestAppModelAnswersAnApprovalOverSSH` in

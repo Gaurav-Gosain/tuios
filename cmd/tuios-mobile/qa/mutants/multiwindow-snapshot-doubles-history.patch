@@ -1,0 +1,10 @@
+--- a/internal/appui/termview/term.go
++++ b/internal/appui/termview/term.go
+@@ -80,7 +80,6 @@
+ 			t.emu.Resize(cols, rows)
+ 		}
+ 		was, kept := t.offset, t.emu.ScrollbackLen()
+-		t.emu.ClearScrollback()
+ 		_, _ = t.emu.Write([]byte("\x1bc"))
+ 		_, _ = t.emu.Write(payload[12:])
+ 		t.offset, t.selOn = 0, false
