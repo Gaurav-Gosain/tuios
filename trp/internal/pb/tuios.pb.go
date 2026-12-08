@@ -71,6 +71,8 @@ const (
 	FrameType_FRAME_TYPE_TRANSFER_CHUNK     FrameType = 58
 	FrameType_FRAME_TYPE_TRANSFER_END       FrameType = 59
 	FrameType_FRAME_TYPE_AGENT              FrameType = 64
+	FrameType_FRAME_TYPE_FORWARD_OPEN       FrameType = 72
+	FrameType_FRAME_TYPE_FORWARD_DATA       FrameType = 73
 )
 
 // Enum value maps for FrameType.
@@ -105,6 +107,8 @@ var (
 		58: "FRAME_TYPE_TRANSFER_CHUNK",
 		59: "FRAME_TYPE_TRANSFER_END",
 		64: "FRAME_TYPE_AGENT",
+		72: "FRAME_TYPE_FORWARD_OPEN",
+		73: "FRAME_TYPE_FORWARD_DATA",
 	}
 	FrameType_value = map[string]int32{
 		"FRAME_TYPE_UNSPECIFIED":        0,
@@ -136,6 +140,8 @@ var (
 		"FRAME_TYPE_TRANSFER_CHUNK":     58,
 		"FRAME_TYPE_TRANSFER_END":       59,
 		"FRAME_TYPE_AGENT":              64,
+		"FRAME_TYPE_FORWARD_OPEN":       72,
+		"FRAME_TYPE_FORWARD_DATA":       73,
 	}
 )
 
@@ -2557,6 +2563,98 @@ func (x *TransferEnd) GetError() string {
 	return ""
 }
 
+// ForwardOpen is the first frame of a forward stream after StreamOpen. It
+// names a TCP port on the loopback of the server. Frame type 0x48.
+type ForwardOpen struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Port          uint32                 `protobuf:"varint,1,opt,name=port,proto3" json:"port,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ForwardOpen) Reset() {
+	*x = ForwardOpen{}
+	mi := &file_tuios_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ForwardOpen) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ForwardOpen) ProtoMessage() {}
+
+func (x *ForwardOpen) ProtoReflect() protoreflect.Message {
+	mi := &file_tuios_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ForwardOpen.ProtoReflect.Descriptor instead.
+func (*ForwardOpen) Descriptor() ([]byte, []int) {
+	return file_tuios_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *ForwardOpen) GetPort() uint32 {
+	if x != nil {
+		return x.Port
+	}
+	return 0
+}
+
+// ForwardData carries bytes of a forwarded connection, either way. The server
+// sends an empty one when it has reached the port. Frame type 0x49.
+type ForwardData struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Data          []byte                 `protobuf:"bytes,1,opt,name=data,proto3" json:"data,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ForwardData) Reset() {
+	*x = ForwardData{}
+	mi := &file_tuios_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ForwardData) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ForwardData) ProtoMessage() {}
+
+func (x *ForwardData) ProtoReflect() protoreflect.Message {
+	mi := &file_tuios_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ForwardData.ProtoReflect.Descriptor instead.
+func (*ForwardData) Descriptor() ([]byte, []int) {
+	return file_tuios_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *ForwardData) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
 // AgentState is the state of the agent in a pane.
 type AgentState struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -2575,7 +2673,7 @@ type AgentState struct {
 
 func (x *AgentState) Reset() {
 	*x = AgentState{}
-	mi := &file_tuios_proto_msgTypes[31]
+	mi := &file_tuios_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2587,7 +2685,7 @@ func (x *AgentState) String() string {
 func (*AgentState) ProtoMessage() {}
 
 func (x *AgentState) ProtoReflect() protoreflect.Message {
-	mi := &file_tuios_proto_msgTypes[31]
+	mi := &file_tuios_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2600,7 +2698,7 @@ func (x *AgentState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentState.ProtoReflect.Descriptor instead.
 func (*AgentState) Descriptor() ([]byte, []int) {
-	return file_tuios_proto_rawDescGZIP(), []int{31}
+	return file_tuios_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *AgentState) GetPane() string {
@@ -2666,7 +2764,7 @@ type AgentStart struct {
 
 func (x *AgentStart) Reset() {
 	*x = AgentStart{}
-	mi := &file_tuios_proto_msgTypes[32]
+	mi := &file_tuios_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2678,7 +2776,7 @@ func (x *AgentStart) String() string {
 func (*AgentStart) ProtoMessage() {}
 
 func (x *AgentStart) ProtoReflect() protoreflect.Message {
-	mi := &file_tuios_proto_msgTypes[32]
+	mi := &file_tuios_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2691,7 +2789,7 @@ func (x *AgentStart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentStart.ProtoReflect.Descriptor instead.
 func (*AgentStart) Descriptor() ([]byte, []int) {
-	return file_tuios_proto_rawDescGZIP(), []int{32}
+	return file_tuios_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *AgentStart) GetHarness() string {
@@ -2747,7 +2845,7 @@ type Approval struct {
 
 func (x *Approval) Reset() {
 	*x = Approval{}
-	mi := &file_tuios_proto_msgTypes[33]
+	mi := &file_tuios_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2759,7 +2857,7 @@ func (x *Approval) String() string {
 func (*Approval) ProtoMessage() {}
 
 func (x *Approval) ProtoReflect() protoreflect.Message {
-	mi := &file_tuios_proto_msgTypes[33]
+	mi := &file_tuios_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2772,7 +2870,7 @@ func (x *Approval) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Approval.ProtoReflect.Descriptor instead.
 func (*Approval) Descriptor() ([]byte, []int) {
-	return file_tuios_proto_rawDescGZIP(), []int{33}
+	return file_tuios_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *Approval) GetId() string {
@@ -2831,7 +2929,7 @@ type Mail struct {
 
 func (x *Mail) Reset() {
 	*x = Mail{}
-	mi := &file_tuios_proto_msgTypes[34]
+	mi := &file_tuios_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2843,7 +2941,7 @@ func (x *Mail) String() string {
 func (*Mail) ProtoMessage() {}
 
 func (x *Mail) ProtoReflect() protoreflect.Message {
-	mi := &file_tuios_proto_msgTypes[34]
+	mi := &file_tuios_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2856,7 +2954,7 @@ func (x *Mail) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Mail.ProtoReflect.Descriptor instead.
 func (*Mail) Descriptor() ([]byte, []int) {
-	return file_tuios_proto_rawDescGZIP(), []int{34}
+	return file_tuios_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *Mail) GetId() uint64 {
@@ -2908,7 +3006,7 @@ type Agent struct {
 
 func (x *Agent) Reset() {
 	*x = Agent{}
-	mi := &file_tuios_proto_msgTypes[35]
+	mi := &file_tuios_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2920,7 +3018,7 @@ func (x *Agent) String() string {
 func (*Agent) ProtoMessage() {}
 
 func (x *Agent) ProtoReflect() protoreflect.Message {
-	mi := &file_tuios_proto_msgTypes[35]
+	mi := &file_tuios_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2933,7 +3031,7 @@ func (x *Agent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Agent.ProtoReflect.Descriptor instead.
 func (*Agent) Descriptor() ([]byte, []int) {
-	return file_tuios_proto_rawDescGZIP(), []int{35}
+	return file_tuios_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *Agent) GetStart() *AgentStart {
@@ -3135,7 +3233,11 @@ const file_tuios_proto_rawDesc = "" +
 	"\btransfer\x18\x01 \x01(\x04R\btransfer\x12\x12\n" +
 	"\x04hash\x18\x02 \x01(\fR\x04hash\x12\x0e\n" +
 	"\x02ok\x18\x03 \x01(\bR\x02ok\x12\x14\n" +
-	"\x05error\x18\x04 \x01(\tR\x05error\"\xb1\x01\n" +
+	"\x05error\x18\x04 \x01(\tR\x05error\"!\n" +
+	"\vForwardOpen\x12\x12\n" +
+	"\x04port\x18\x01 \x01(\rR\x04port\"!\n" +
+	"\vForwardData\x12\x12\n" +
+	"\x04data\x18\x01 \x01(\fR\x04data\"\xb1\x01\n" +
 	"\n" +
 	"AgentState\x12\x12\n" +
 	"\x04pane\x18\x01 \x01(\tR\x04pane\x12\x14\n" +
@@ -3169,7 +3271,7 @@ const file_tuios_proto_rawDesc = "" +
 	"\x05start\x18\x01 \x01(\v2\x18.tuios.trp.v1.AgentStartR\x05start\x12.\n" +
 	"\x05state\x18\x02 \x01(\v2\x18.tuios.trp.v1.AgentStateR\x05state\x122\n" +
 	"\bapproval\x18\x03 \x01(\v2\x16.tuios.trp.v1.ApprovalR\bapproval\x12&\n" +
-	"\x04mail\x18\x04 \x01(\v2\x12.tuios.trp.v1.MailR\x04mail*\x80\x06\n" +
+	"\x04mail\x18\x04 \x01(\v2\x12.tuios.trp.v1.MailR\x04mail*\xba\x06\n" +
 	"\tFrameType\x12\x1a\n" +
 	"\x16FRAME_TYPE_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16FRAME_TYPE_STREAM_OPEN\x10\x01\x12\x14\n" +
@@ -3200,7 +3302,9 @@ const file_tuios_proto_rawDesc = "" +
 	"\x1aFRAME_TYPE_TRANSFER_ACCEPT\x109\x12\x1d\n" +
 	"\x19FRAME_TYPE_TRANSFER_CHUNK\x10:\x12\x1b\n" +
 	"\x17FRAME_TYPE_TRANSFER_END\x10;\x12\x14\n" +
-	"\x10FRAME_TYPE_AGENT\x10@*\xec\x01\n" +
+	"\x10FRAME_TYPE_AGENT\x10@\x12\x1b\n" +
+	"\x17FRAME_TYPE_FORWARD_OPEN\x10H\x12\x1b\n" +
+	"\x17FRAME_TYPE_FORWARD_DATA\x10I*\xec\x01\n" +
 	"\x06Family\x12\x16\n" +
 	"\x12FAMILY_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eFAMILY_CONTROL\x10\x01\x12\x11\n" +
@@ -3234,7 +3338,7 @@ func file_tuios_proto_rawDescGZIP() []byte {
 }
 
 var file_tuios_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_tuios_proto_msgTypes = make([]protoimpl.MessageInfo, 36)
+var file_tuios_proto_msgTypes = make([]protoimpl.MessageInfo, 38)
 var file_tuios_proto_goTypes = []any{
 	(FrameType)(0),           // 0: tuios.trp.v1.FrameType
 	(Family)(0),              // 1: tuios.trp.v1.Family
@@ -3270,25 +3374,27 @@ var file_tuios_proto_goTypes = []any{
 	(*TransferAccept)(nil),   // 31: tuios.trp.v1.TransferAccept
 	(*TransferChunk)(nil),    // 32: tuios.trp.v1.TransferChunk
 	(*TransferEnd)(nil),      // 33: tuios.trp.v1.TransferEnd
-	(*AgentState)(nil),       // 34: tuios.trp.v1.AgentState
-	(*AgentStart)(nil),       // 35: tuios.trp.v1.AgentStart
-	(*Approval)(nil),         // 36: tuios.trp.v1.Approval
-	(*Mail)(nil),             // 37: tuios.trp.v1.Mail
-	(*Agent)(nil),            // 38: tuios.trp.v1.Agent
+	(*ForwardOpen)(nil),      // 34: tuios.trp.v1.ForwardOpen
+	(*ForwardData)(nil),      // 35: tuios.trp.v1.ForwardData
+	(*AgentState)(nil),       // 36: tuios.trp.v1.AgentState
+	(*AgentStart)(nil),       // 37: tuios.trp.v1.AgentStart
+	(*Approval)(nil),         // 38: tuios.trp.v1.Approval
+	(*Mail)(nil),             // 39: tuios.trp.v1.Mail
+	(*Agent)(nil),            // 40: tuios.trp.v1.Agent
 }
 var file_tuios_proto_depIdxs = []int32{
 	1,  // 0: tuios.trp.v1.StreamOpen.family:type_name -> tuios.trp.v1.Family
 	2,  // 1: tuios.trp.v1.Error.code:type_name -> tuios.trp.v1.ErrorCode
 	7,  // 2: tuios.trp.v1.Hello.panes:type_name -> tuios.trp.v1.PaneSeq
-	34, // 3: tuios.trp.v1.Event.agent_state:type_name -> tuios.trp.v1.AgentState
+	36, // 3: tuios.trp.v1.Event.agent_state:type_name -> tuios.trp.v1.AgentState
 	18, // 4: tuios.trp.v1.Row.runs:type_name -> tuios.trp.v1.Run
 	20, // 5: tuios.trp.v1.PaneState.cursor:type_name -> tuios.trp.v1.Cursor
 	17, // 6: tuios.trp.v1.PaneState.styles:type_name -> tuios.trp.v1.Style
 	19, // 7: tuios.trp.v1.PaneState.rows:type_name -> tuios.trp.v1.Row
-	35, // 8: tuios.trp.v1.Agent.start:type_name -> tuios.trp.v1.AgentStart
-	34, // 9: tuios.trp.v1.Agent.state:type_name -> tuios.trp.v1.AgentState
-	36, // 10: tuios.trp.v1.Agent.approval:type_name -> tuios.trp.v1.Approval
-	37, // 11: tuios.trp.v1.Agent.mail:type_name -> tuios.trp.v1.Mail
+	37, // 8: tuios.trp.v1.Agent.start:type_name -> tuios.trp.v1.AgentStart
+	36, // 9: tuios.trp.v1.Agent.state:type_name -> tuios.trp.v1.AgentState
+	38, // 10: tuios.trp.v1.Agent.approval:type_name -> tuios.trp.v1.Approval
+	39, // 11: tuios.trp.v1.Agent.mail:type_name -> tuios.trp.v1.Mail
 	12, // [12:12] is the sub-list for method output_type
 	12, // [12:12] is the sub-list for method input_type
 	12, // [12:12] is the sub-list for extension type_name
@@ -3307,7 +3413,7 @@ func file_tuios_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_tuios_proto_rawDesc), len(file_tuios_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   36,
+			NumMessages:   38,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

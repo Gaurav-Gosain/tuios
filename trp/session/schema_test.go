@@ -124,6 +124,18 @@ func schemaCases(r *rand.Rand) []schemaCase {
 		return eq(m.Decode(b), &m, &oh)
 	})
 
+	fo := ForwardOpen{Port: uint32(r.IntN(65536))}
+	add("ForwardOpen", fo.Append(nil), (&msg.ForwardOpen{Port: fo.Port}).AppendProto(nil), func(b []byte) error {
+		var m ForwardOpen
+		return eq(m.Decode(b), &m, &fo)
+	})
+
+	fd := ForwardData{Data: randBytes(r, 40)}
+	add("ForwardData", fd.Append(nil), (&msg.ForwardData{Data: fd.Data}).AppendProto(nil), func(b []byte) error {
+		var m ForwardData
+		return eq(m.Decode(b), &m, &fd)
+	})
+
 	in := Input{Seq: randUint(r), Data: randBytes(r, 40)}
 	add("Input", in.Append(nil), (&msg.Input{Seq: in.Seq, Data: in.Data}).AppendProto(nil), func(b []byte) error {
 		var m Input
@@ -168,7 +180,7 @@ func TestSchemaMatchesWire(t *testing.T) {
 			}
 		}
 	}
-	if len(seen) != 13 {
-		t.Fatalf("covered %d messages, want 13", len(seen))
+	if len(seen) != 15 {
+		t.Fatalf("covered %d messages, want 15", len(seen))
 	}
 }

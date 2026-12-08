@@ -22365,3 +22365,19 @@ TestSettingsAgentTokens (e2e/tui/settings_agent_tokens_test.go).
 
 A revoke clears the secret too, for any token. No case holds that alone, because the page is always left before a revoke.
 
+
+## TRP forwards
+
+`TestTRPForwardReachesAPortOnTheServer` (`trp_forward_test.go`) runs `tuios connect URI --forward PORT --local 0` against a `tuios server --listen` on another isolated base. The client machine has no `[hosts]` entry and no ssh stand-in. A line sent to the local address must come back from an echo program on the loopback of the server, and the server must log the forward. 5 MB and a half-close sent to a second program must get its answer, which it gives only after it reads EOF. A forward to a port where nothing listens must fail within 20 s with "nothing answers on port N". The artifact is `trp-forward.txt` under `TUIOS_E2E_FRAMES`: each command, what came back, and the server log.
+
+Run on 2026-12-08 on macOS (go1.27.4), real backend, over main at bfb470483 with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The server does not serve forward streams | `acceptStreams` in `internal/trpserver/server.go` drops the `FamilyForward` case | "tuios connect --forward printed no address; stderr ... the server does not take a stream of family forward from a client" | **caught** |
+| A forward drops the half-close | `ForwardConn.CloseWrite` in `trp/session/forward.go` returns nil and closes nothing | "after 5 MB and a half-close the far program said \"\" (... i/o timeout), want \"got 5242880\"" | **caught** |
+| The server opens a forward to a closed port | `serveForward` in `internal/trpserver/forward.go` sends Ready before it refuses | "a forward to a closed port was not refused with the reason: signal: killed" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPForwardReachesAPortOnTheServer$' .
+```

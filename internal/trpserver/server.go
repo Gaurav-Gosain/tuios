@@ -272,6 +272,8 @@ func (s *Server) acceptStreams(lc *linkConn, cs *clientSession) {
 			go cs.serveAttach(lc, open.Transfer, st)
 		case frame.FamilyInput:
 			go cs.serveInput(lc, open.Transfer, open.Pane, st)
+		case frame.FamilyForward:
+			go cs.serveForward(st)
 		case frame.FamilyTransfer:
 			go cs.receiveFile(lc, open.Transfer, st)
 		case frame.FamilyDaemon:
@@ -308,6 +310,7 @@ type clientSession struct {
 	attaches map[uint64]*attachment
 	inputs   map[inputKey]*session.InputState
 	inputsMu sync.Mutex
+	forwards int
 }
 
 type inputKey struct {

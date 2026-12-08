@@ -53,6 +53,10 @@ const (
 
 	// Agents.
 	TypeAgent Type = 0x40 // Agent: an agent message
+
+	// Forwards.
+	TypeForwardOpen Type = 0x48 // ForwardOpen: the loopback port of a forward
+	TypeForwardData Type = 0x49 // ForwardData: bytes of a forwarded connection
 )
 
 var typeNames = map[Type]string{
@@ -64,6 +68,7 @@ var typeNames = map[Type]string{
 	TypeImageBegin: "ImageBegin", TypeImageChunk: "ImageChunk", TypeImageRef: "ImageRef", TypeImageHave: "ImageHave",
 	TypeTransferOffer: "TransferOffer", TypeTransferAccept: "TransferAccept", TypeTransferChunk: "TransferChunk",
 	TypeTransferEnd: "TransferEnd", TypeAgent: "Agent",
+	TypeForwardOpen: "ForwardOpen", TypeForwardData: "ForwardData",
 }
 
 // Known reports whether t is a type of TRP version 1.
