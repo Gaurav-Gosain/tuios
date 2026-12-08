@@ -2,6 +2,8 @@ package app
 
 import (
 	"image/color"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,7 +31,7 @@ type agentTokensState struct {
 }
 
 type agentTokenForm struct {
-	label, grants, streams, session, panes, expires string
+	label, grants, streams, ports, session, panes, expires string
 }
 
 type agentTokenView struct {
@@ -39,6 +41,7 @@ type agentTokenView struct {
 	Streams []string `json:"streams"`
 	Session string   `json:"session"`
 	Panes   []string `json:"panes"`
+	Ports   []int    `json:"ports"`
 	Expires string   `json:"expires"`
 }
 
@@ -138,6 +141,9 @@ func agentTokenStatusRow(label, desc string) settingItem {
 
 func agentTokenSummary(v agentTokenView) string {
 	parts := []string{"Grants: " + listOrNone(v.Grants, ", ") + ".", "Streams: " + listOrNone(v.Streams, ", ") + "."}
+	if slices.Contains(v.Streams, "forward") {
+		parts = append(parts, "Ports: "+agentTokenPorts(v.Ports)+".")
+	}
 	if v.Session != "" {
 		parts = append(parts, "Session: "+v.Session+".")
 	}
@@ -149,6 +155,29 @@ func agentTokenSummary(v agentTokenView) string {
 		parts = append(parts, "Panes: "+strings.Join(short, ", ")+".")
 	}
 	return strings.Join(parts, " ")
+}
+
+func agentTokenPorts(ports []int) string {
+	if len(ports) == 0 {
+		return "all"
+	}
+	out := make([]string, len(ports))
+	for i, p := range ports {
+		out[i] = strconv.Itoa(p)
+	}
+	return strings.Join(out, ", ")
+}
+
+func parsePorts(s string) ([]int, string) {
+	var out []int
+	for _, p := range splitList(s) {
+		n, err := strconv.Atoi(p)
+		if err != nil {
+			return nil, "Port " + p + " is not a number."
+		}
+		out = append(out, n)
+	}
+	return out, ""
 }
 
 func listOrNone(xs []string, sep string) string {
@@ -248,6 +277,7 @@ func (m *OS) agentTokenFormRows() []settingItem {
 		field("Label", "A name for the token, for you. At most 64 bytes.", "ci reader", func() string { return f.label }, func(v string) { f.label = v }),
 		field("Grants", "Pane grants, with commas: read, write, mail, fan, respond, files, task or admin. Every grant but admin needs a session.", "read,write", func() string { return f.grants }, func(v string) { f.grants = v }),
 		field("Streams", "TRP streams, with commas: attach, transfer or forward. attach and transfer need admin.", "none", func() string { return f.streams }, func(v string) { f.streams = v }),
+		field("Ports", "The only ports a forward may reach, with commas. Needs the stream forward. Empty for all ports, which needs admin.", "8080", func() string { return f.ports }, func(v string) { f.ports = v }),
 		field("Session", "The session the grants reach, by name. tuios keeps its id, so a rename changes nothing.", "work", func() string { return f.session }, func(v string) { f.session = v }),
 		field("Panes", "The only panes of the session the token may type into, with commas. Needs write.", "build", func() string { return f.panes }, func(v string) { f.panes = v }),
 		field("Expires", "How long the token works: 30m, 8h or 7d, from 1 minute to 30 days.", "1h", func() string { return f.expires }, func(v string) { f.expires = v }),
@@ -310,9 +340,17 @@ func (m *OS) makeAgentTokenCmd() tea.Cmd {
 	if st.busy {
 		return nil
 	}
-	st.busy = true
 	f := st.form
+	ports, bad := parsePorts(f.ports)
+	if bad != "" {
+		st.formErr = bad
+		return nil
+	}
+	st.busy = true
 	params := map[string]any{"label": f.label, "grants": splitList(f.grants), "streams": splitList(f.streams), "expires": f.expires}
+	if len(ports) > 0 {
+		params["ports"] = ports
+	}
 	if f.session != "" {
 		params["session"] = f.session
 	}

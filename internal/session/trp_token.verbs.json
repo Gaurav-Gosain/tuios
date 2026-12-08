@@ -12,7 +12,7 @@
       },
       {
         "name": "streams",
-        "description": "TRP streams the token may open: attach (a full client, needs admin), transfer (tuios cp over TRP, needs admin), forward (a port forward). Default: none."
+        "description": "TRP streams the token may open: attach (a full client, needs admin), transfer (tuios cp over TRP, needs admin), forward (a port forward to the loopback of the server). Default: none."
       },
       {
         "name": "session",
@@ -21,6 +21,10 @@
       {
         "name": "panes",
         "description": "The only panes of the session the token may type into, by name, index or id. Needs session, and write, fan or respond."
+      },
+      {
+        "name": "ports",
+        "description": "The only TCP ports a forward of the token may reach, at most 16. Needs the stream forward. Without ports, forward reaches every port of the loopback, so it needs admin."
       },
       {
         "name": "expires",
@@ -34,7 +38,7 @@
       },
       {
         "name": "scopes",
-        "description": "The scopes a TRP Welcome gives a client of the token: each grant, stream:NAME, session:ID and pane:ID."
+        "description": "The scopes a TRP Welcome gives a client of the token: each grant, stream:NAME, session:ID, pane:ID and port:N."
       },
       {
         "name": "running",
@@ -77,6 +81,10 @@
         "description": "The only panes the token may type into, by window id. Absent for no such limit."
       },
       {
+        "name": "ports",
+        "description": "The only ports a forward of the token may reach. Absent for every port, which only a token with admin may have."
+      },
+      {
         "name": "created",
         "description": "When the token was made, RFC 3339 in UTC."
       },
@@ -95,7 +103,7 @@
     "returns": [
       {
         "name": "tokens",
-        "description": "One object per token: id, label, grants, streams, session, session_id, panes, created, expires."
+        "description": "One object per token: id, label, grants, streams, session, session_id, panes, ports, created, expires."
       }
     ],
     "examples": [

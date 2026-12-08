@@ -44,8 +44,10 @@ const (
 	// StreamTransfer copies files with tuios cp over TRP, to and from any
 	// path the user can reach. It needs the admin grant.
 	StreamTransfer = "transfer"
-	// StreamForward reaches a port on the server with tuios connect
-	// --forward.
+	// StreamForward reaches a TCP port on the loopback of the server with
+	// tuios connect --forward. Ports limits it to some ports. With no
+	// ports it reaches every port, as an SSH key does, so it needs the
+	// admin grant.
 	StreamForward = "forward"
 )
 
@@ -60,6 +62,7 @@ const (
 	MaxTokens  = 256
 	MaxLabel   = 64
 	MaxPanes   = 16
+	MaxPorts   = 16
 )
 
 // Record is one token, as the file keeps it.
@@ -81,7 +84,10 @@ type Record struct {
 	Session string `json:"session,omitempty"`
 	// Panes are the only panes the token may type into, by id. Empty for
 	// the panes the grants reach.
-	Panes   []string  `json:"panes,omitempty"`
+	Panes []string `json:"panes,omitempty"`
+	// Ports are the only ports a forward of the token may reach. Empty for
+	// every port, which only a token with admin may have.
+	Ports   []int     `json:"ports,omitempty"`
 	Created time.Time `json:"created"`
 	Expires time.Time `json:"expires"`
 }
@@ -90,7 +96,8 @@ type Record struct {
 func (r Record) Expired(now time.Time) bool { return !now.Before(r.Expires) }
 
 // Scopes are the scopes Welcome carries for r: each grant, each stream as
-// "stream:NAME", the session as "session:ID" and each pane as "pane:ID".
+// "stream:NAME", the session as "session:ID", each pane as "pane:ID" and
+// each port as "port:N".
 func (r Record) Scopes() []string {
 	out := slices.Clone(r.Grants)
 	for _, s := range r.Streams {
@@ -101,6 +108,9 @@ func (r Record) Scopes() []string {
 	}
 	for _, p := range r.Panes {
 		out = append(out, "pane:"+p)
+	}
+	for _, p := range r.Ports {
+		out = append(out, "port:"+strconv.Itoa(p))
 	}
 	return out
 }
@@ -116,6 +126,8 @@ type Spec struct {
 	SessionID string
 	Session   string
 	Panes     []string
+	// Ports limit the forward stream to these ports.
+	Ports []int
 	// TTL is how long the token lives. Zero is DefaultTTL.
 	TTL time.Duration
 }
@@ -159,6 +171,11 @@ func Validate(spec Spec) (Spec, error) {
 			return spec, errfmt.Errorf("the stream %s reaches past the grants, so it needs the admin grant", s)
 		}
 	}
+	ports, err := validPorts(spec.Ports, slices.Contains(streams, StreamForward), admin)
+	if err != nil {
+		return spec, err
+	}
+	spec.Ports = ports
 	if admin && (spec.SessionID != "" || len(spec.Panes) > 0) {
 		return spec, errors.New("admin reaches every session, so a token with admin cannot be bound to a session or to panes")
 	}
@@ -189,6 +206,32 @@ func Validate(spec Spec) (Spec, error) {
 		return spec, errfmt.Errorf("the label must be printable text of at most %d bytes", MaxLabel)
 	}
 	return spec, nil
+}
+
+func validPorts(ports []int, forward, admin bool) ([]int, error) {
+	if len(ports) > 0 && !forward {
+		return nil, errors.New("ports need the stream forward: they limit the ports a forward reaches")
+	}
+	if forward && len(ports) == 0 && !admin {
+		return nil, errors.New("the stream forward with no ports reaches every port of the server, so it needs the admin grant: give the ports it may reach")
+	}
+	out := make([]int, 0, len(ports))
+	for _, p := range ports {
+		if p < 1 || p > 65535 {
+			return nil, errfmt.Errorf("port %d is not a number from 1 to 65535", p)
+		}
+		if !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	if len(out) > MaxPorts {
+		return nil, errfmt.Errorf("a token names at most %d ports", MaxPorts)
+	}
+	slices.Sort(out)
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return out, nil
 }
 
 // ParseTTL reads an expiry such as "30m", "8h" or "7d".
@@ -333,6 +376,7 @@ func (s *Store) Create(spec Spec, now time.Time) (string, Record, error) {
 		ID: id, Hash: hashOf(secret), Label: label,
 		Grants: spec.Grants, Streams: spec.Streams,
 		SessionID: spec.SessionID, Session: spec.Session, Panes: slices.Clone(spec.Panes),
+		Ports:   slices.Clone(spec.Ports),
 		Created: now.UTC().Truncate(time.Second), Expires: now.Add(spec.TTL).UTC().Truncate(time.Second),
 	}
 	if err := s.save(append(recs, rec)); err != nil {

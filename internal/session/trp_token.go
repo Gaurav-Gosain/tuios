@@ -21,6 +21,7 @@ func trpTokenVerbs() map[string]verbEntry {
 		{Name: "session", Type: "string"},
 		{Name: "session_id", Type: "string"},
 		{Name: "panes", Type: "[]string"},
+		{Name: "ports", Type: "[]int"},
 		{Name: "created", Type: "string"},
 		{Name: "expires", Type: "string"},
 	}
@@ -34,6 +35,7 @@ func trpTokenVerbs() map[string]verbEntry {
 				{Name: "streams", Type: "[]string", Accepted: trptoken.StreamNames},
 				sessionParam,
 				{Name: "panes", Type: "[]string"},
+				{Name: "ports", Type: "[]int"},
 				{Name: "expires", Type: "string", Default: "1h"},
 			},
 			returns: append([]verbParam{
@@ -122,6 +124,7 @@ type tokenView struct {
 	Session   string   `json:"session,omitempty"`
 	SessionID string   `json:"session_id,omitempty"`
 	Panes     []string `json:"panes,omitempty"`
+	Ports     []int    `json:"ports,omitempty"`
 	Created   string   `json:"created"`
 	Expires   string   `json:"expires"`
 }
@@ -129,7 +132,7 @@ type tokenView struct {
 func (d *Daemon) viewToken(r trptoken.Record) tokenView {
 	v := tokenView{
 		ID: r.ID, Label: r.Label, Grants: r.Grants, Streams: r.Streams,
-		Session: r.Session, SessionID: r.SessionID, Panes: r.Panes,
+		Session: r.Session, SessionID: r.SessionID, Panes: r.Panes, Ports: r.Ports,
 		Created: r.Created.UTC().Format(time.RFC3339), Expires: r.Expires.UTC().Format(time.RFC3339),
 	}
 	if v.Grants == nil {
@@ -151,6 +154,7 @@ func (d *Daemon) verbTRPTokenCreate(cs *connState, params json.RawMessage) (any,
 		Streams []string `json:"streams"`
 		Session string   `json:"session"`
 		Panes   []string `json:"panes"`
+		Ports   []int    `json:"ports"`
 		Expires string   `json:"expires"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
@@ -160,7 +164,7 @@ func (d *Daemon) verbTRPTokenCreate(cs *connState, params json.RawMessage) (any,
 	if err != nil {
 		return nil, invalidParam("expires", err.Error())
 	}
-	spec := trptoken.Spec{Label: p.Label, Grants: p.Grants, Streams: p.Streams, TTL: ttl}
+	spec := trptoken.Spec{Label: p.Label, Grants: p.Grants, Streams: p.Streams, Ports: p.Ports, TTL: ttl}
 	want, _ := config.CanonicalPaneGrants(p.Grants)
 	if verr := d.tokenCallerAllowed(cs, "trp-token-create", grantsFromNames(want)); verr != nil {
 		return nil, verr

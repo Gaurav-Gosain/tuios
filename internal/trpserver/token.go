@@ -5,12 +5,14 @@ import (
 	"errors"
 	"net"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"tuios.dev/trp/frame"
 	"tuios.dev/trp/session"
 
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/trptoken"
 )
@@ -35,6 +37,8 @@ type tokenScope struct {
 	streams   []string
 	sessionID string
 	panes     []string
+	ports     []uint16
+	limited   bool
 }
 
 func scopeOf(p session.Principal) *tokenScope {
@@ -53,6 +57,11 @@ func scopeOf(p session.Principal) *tokenScope {
 			ts.sessionID = val
 		case kind == "pane":
 			ts.panes = append(ts.panes, val)
+		case kind == "port":
+			ts.limited = true
+			if n, err := strconv.ParseUint(val, 10, 16); err == nil && n > 0 {
+				ts.ports = append(ts.ports, uint16(n))
+			}
 		}
 	}
 	return ts
@@ -68,6 +77,8 @@ func (ts *tokenScope) streamRefusal(fam frame.Family) string {
 		need = trptoken.StreamAttach
 	case frame.FamilyTransfer:
 		need = trptoken.StreamTransfer
+	case frame.FamilyForward:
+		need = trptoken.StreamForward
 	default:
 		return "an agent token cannot open a stream of family " + fam.String()
 	}
@@ -75,6 +86,20 @@ func (ts *tokenScope) streamRefusal(fam frame.Family) string {
 		return "the agent token does not allow the stream " + need
 	}
 	return ""
+}
+
+func (ts *tokenScope) portRefusal(port uint16) string {
+	switch {
+	case ts == nil:
+		return ""
+	case ts.limited:
+		if slices.Contains(ts.ports, port) {
+			return ""
+		}
+	case slices.Contains(ts.grants, config.PaneGrantAdmin):
+		return ""
+	}
+	return "the agent token does not allow a forward to port " + strconv.Itoa(int(port))
 }
 
 var errRestrict = errors.New("the daemon did not take the grants of the agent token, so the server refused the request")
