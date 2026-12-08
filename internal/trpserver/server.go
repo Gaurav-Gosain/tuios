@@ -317,7 +317,12 @@ const errPinnedFiles = "this key may not copy files over TRP: its authorized_key
 
 const errNoPTY = "this key may not attach over TRP: its authorized_keys line has no-pty or restrict"
 
+const errNoForward = "this key may not open a forward over TRP: its authorized_keys line has no-port-forwarding, restrict or command"
+
 func (cs *clientSession) refuseStream(f frame.Family) string {
+	if f == frame.FamilyForward && (cs.principal.NoPortForwarding || cs.peer != "") {
+		return errNoForward
+	}
 	if (f == frame.FamilyAttach || f == frame.FamilyInput) && cs.principal.NoPTY && cs.peer == "" {
 		return errNoPTY
 	}
@@ -325,7 +330,7 @@ func (cs *clientSession) refuseStream(f frame.Family) string {
 }
 
 func sameLimits(a, b session.Principal) bool {
-	return a.Command == b.Command && a.NoPTY == b.NoPTY
+	return a.Command == b.Command && a.NoPTY == b.NoPTY && a.NoPortForwarding == b.NoPortForwarding
 }
 
 func (cs *clientSession) connected(lc *linkConn) {

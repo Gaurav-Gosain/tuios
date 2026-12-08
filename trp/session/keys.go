@@ -32,6 +32,10 @@ type Principal struct {
 	// NoPTY is true when the line has no-pty, or restrict with no pty after
 	// it. The server then gives the key no terminal.
 	NoPTY bool
+	// NoPortForwarding is true when the line has no-port-forwarding, or
+	// restrict with no port-forwarding after it. The server then opens no
+	// forward for the key.
+	NoPortForwarding bool
 }
 
 // Authorizer decides whether a proven key may use the server.
@@ -47,8 +51,9 @@ var ErrNotAuthorized = errors.New("trp: this key is not in authorized_keys")
 //
 // It applies the options of a line as sshd does, or refuses the line. from=
 // and expiry-time= are checked on each Authorize. restrict and no-pty set
-// Principal.NoPTY. The flags that only turn forwarding off or on have no
-// effect, because TRP forwards nothing. A line with command= authorizes its key only
+// Principal.NoPTY. restrict and no-port-forwarding set
+// Principal.NoPortForwarding. The flags for agent and X11 forwarding have no
+// effect, because TRP forwards neither. A line with command= authorizes its key only
 // when Command accepts the command. Any other option refuses the line, with a
 // KeyOptionError that names it.
 type AuthorizedKeys struct {
@@ -149,7 +154,7 @@ func (a *AuthorizedKeys) Authorize(key ssh.PublicKey, remote net.Addr) (Principa
 			}
 			continue
 		}
-		return Principal{Key: key, Fingerprint: ssh.FingerprintSHA256(key), Comment: k.comment, Command: k.limits.command, NoPTY: k.limits.noPTY}, nil
+		return Principal{Key: key, Fingerprint: ssh.FingerprintSHA256(key), Comment: k.comment, Command: k.limits.command, NoPTY: k.limits.noPTY, NoPortForwarding: k.limits.noFwd}, nil
 	}
 	if first != nil {
 		return Principal{}, first

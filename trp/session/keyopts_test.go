@@ -33,11 +33,12 @@ func TestKeyOptionsBoundary(t *testing.T) {
 		command func(string) error
 		option  string
 		noPTY   bool
+		noFwd   bool
 		cmd     string
 	}
 	rows := []row{
 		{name: "no options", line: pub, remote: v4},
-		{name: "forwarding options have no effect", line: "no-agent-forwarding,no-port-forwarding,no-X11-forwarding,no-user-rc,no-touch-required " + pub, remote: v4},
+		{name: "forwarding options have no effect but no-port-forwarding", line: "no-agent-forwarding,no-port-forwarding,no-X11-forwarding,no-user-rc,no-touch-required " + pub, remote: v4, noFwd: true},
 		{name: "forwarding options turned back on have no effect", line: "restrict,agent-forwarding,port-forwarding,x11-forwarding,user-rc " + pub, remote: v4, noPTY: true},
 		{name: "a flag with a value", line: "port-forwarding=\"yes\" " + pub, remote: v4, option: "port-forwarding"},
 		{name: "a negated flag with a value", line: "no-agent-forwarding=\"yes\" " + pub, remote: v4, option: "no-agent-forwarding"},
@@ -48,9 +49,11 @@ func TestKeyOptionsBoundary(t *testing.T) {
 		{name: "permitlisten", line: "permitlisten=\"2\" " + pub, remote: v4, option: "permitlisten"},
 		{name: "tunnel", line: "tunnel=\"0\" " + pub, remote: v4, option: "tunnel"},
 		{name: "tunnel with no value", line: "tunnel " + pub, remote: v4, option: "tunnel"},
-		{name: "restrict gives no pty", line: "restrict " + pub, remote: v4, noPTY: true},
+		{name: "restrict gives no pty and no forward", line: "restrict " + pub, remote: v4, noPTY: true, noFwd: true},
+		{name: "no-port-forwarding", line: "no-port-forwarding " + pub, remote: v4, noFwd: true},
+		{name: "port-forwarding after restrict", line: "restrict,port-forwarding " + pub, remote: v4, noPTY: true},
 		{name: "no-pty", line: "no-pty " + pub, remote: v4, noPTY: true},
-		{name: "pty after restrict", line: "restrict,pty " + pub, remote: v4},
+		{name: "pty after restrict", line: "restrict,pty " + pub, remote: v4, noFwd: true},
 		{name: "no-pty after pty", line: "pty,no-pty " + pub, remote: v4, noPTY: true},
 		{name: "option names in any case", line: "NO-PTY " + pub, remote: v4, noPTY: true},
 		{name: "unknown option", line: "frobnicate " + pub, remote: v4, option: "frobnicate"},
@@ -60,7 +63,7 @@ func TestKeyOptionsBoundary(t *testing.T) {
 		{name: "verify-required", line: "verify-required " + pub, remote: v4, option: "verify-required"},
 		{name: "no-pty with a value", line: "no-pty=\"x\" " + pub, remote: v4, option: "no-pty"},
 		{name: "command without a hook", line: "command=\"tuios stdio-proxy --as phone\" " + pub, remote: v4, option: "command"},
-		{name: "command the hook accepts", line: "command=\"tuios stdio-proxy --as phone\",restrict " + pub, remote: v4, command: accept, noPTY: true, cmd: "tuios stdio-proxy --as phone"},
+		{name: "command the hook accepts", line: "command=\"tuios stdio-proxy --as phone\",restrict " + pub, remote: v4, command: accept, noPTY: true, noFwd: true, cmd: "tuios stdio-proxy --as phone"},
 		{name: "command in upper case", line: "COMMAND=\"tuios stdio-proxy --as phone\" " + pub, remote: v4, command: accept, cmd: "tuios stdio-proxy --as phone"},
 		{name: "command the hook refuses", line: "command=\"/bin/sh\" " + pub, remote: v4, command: accept, option: "command"},
 		{name: "escaped quote reaches the hook", line: "command=\"tuios stdio-proxy --as phone\\\";sh\" " + pub, remote: v4, command: accept, option: "command"},
@@ -104,8 +107,8 @@ func TestKeyOptionsBoundary(t *testing.T) {
 				if err != nil {
 					t.Fatalf("refused: %v", err)
 				}
-				if p.NoPTY != r.noPTY || p.Command != r.cmd {
-					t.Fatalf("principal = %+v, want noPTY %v and command %q", p, r.noPTY, r.cmd)
+				if p.NoPTY != r.noPTY || p.NoPortForwarding != r.noFwd || p.Command != r.cmd {
+					t.Fatalf("principal = %+v, want noPTY %v, no forward %v and command %q", p, r.noPTY, r.noFwd, r.cmd)
 				}
 				return
 			}
