@@ -19,6 +19,8 @@ TRP is a draft. It is experimental. The wire format can change without notice.
   `testdata/vectors` against the adapter of any SDK.
 - `sdk/python` is the Python SDK. It is not a Go package. See its
   [README](sdk/python/README.md).
+- `sdk/rust` is the Rust SDK. It is not a Go package. See its
+  [README](sdk/rust/README.md).
 
 The schema is `proto/tuios.proto`. Any protobuf library can read and write
 the messages. The generated Go code makes the same bytes as the official Go

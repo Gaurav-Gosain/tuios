@@ -294,6 +294,24 @@ e2e pattern="" *args:
     TUIOS_E2E=1 TUIOS_E2E_BIN={{ quote(out / "e2e/tuios") }} \
         {{ NICE }} {{ TASKSET }} go test -count=1 -timeout 40m ${pattern:+-run "$pattern"} "$@" .
 
+# The SDK's cargo build goes to CARGO_TARGET_DIR, else trp/sdk/rust/target.
+# Test the Rust SDK of TRP: its unit tests, the conformance suite and the e2e tests
+[group('test')]
+trp-rust:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    sdk={{ quote(root / "trp/sdk/rust") }}
+    export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$sdk/target}
+    n=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)
+    jobs=$(( n > 1 ? n / 2 : 1 ))
+    cd "$sdk"
+    {{ NICE }} cargo test --locked -j "$jobs"
+    {{ NICE }} cargo build --locked -j "$jobs" --bin trp-conform --examples
+    cd {{ quote(root / "trp") }}
+    {{ NICE }} go run ./cmd/trpconform -- "$CARGO_TARGET_DIR/debug/trp-conform"
+    TUIOS_TRP_RUST=1 TUIOS_TRP_CARGO_TARGET="$CARGO_TARGET_DIR" \
+        {{ just_executable() }} --justfile {{ quote(justfile()) }} e2e '^TestTRPRustSDK' -v
+
 # Run the e2e tests that need a real Rex server, which skip in CI
 [group('test')]
 e2e-rex:

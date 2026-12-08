@@ -156,6 +156,8 @@ while IFS= read -r p; do
 	spec/*) f[spec]=1 pkg=no ;;
 	# No Go build reads the Python SDK.
 	trp/sdk/python/*) pkg=no ;;
+	# No Go build reads the Rust SDK. just trp-rust tests it.
+	trp/sdk/rust/*) pkg=no ;;
 	go.mod | */go.mod | go.sum | */go.sum | go.work | go.work.sum)
 		# A change beyond the pins runs everything (go-test-affected.sh
 		# prints "all"). Every module file is part of the Nix vendor hash and
