@@ -13,6 +13,7 @@ func init() {
 	if os.Getenv("GUIOS_QA_OFFSCREEN") != "1" {
 		return
 	}
+	qaHidden = true
 	qaPlace = func(o mygo.WindowOptions) mygo.WindowOptions {
 		o.Position = &mygo.Point{X: 4000, Y: 60}
 		o.Hidden = true

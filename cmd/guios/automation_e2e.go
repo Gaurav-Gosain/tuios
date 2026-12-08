@@ -238,7 +238,7 @@ func startProbe(a *App) {
 							a.pop.shownAt = time.Now()
 							a.fitPopover()
 							a.pop.win.SetPosition(1511, 76)
-							a.pop.win.Show()
+							present(a.pop.win)
 							done <- a.pop.win.IsVisible()
 						})
 						line, _ := json.Marshal(map[string]bool{"visible": <-done})

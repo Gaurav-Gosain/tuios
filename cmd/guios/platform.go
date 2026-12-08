@@ -176,3 +176,20 @@ func inspectable(o mygo.WindowOptions) mygo.WindowOptions {
 }
 
 var qaPlace = func(o mygo.WindowOptions) mygo.WindowOptions { return o }
+
+var qaHidden bool
+
+func present(w *mygo.Window) {
+	if qaHidden {
+		return
+	}
+	w.Show()
+	w.Focus()
+}
+
+func focusWindow(w *mygo.Window) {
+	if qaHidden {
+		return
+	}
+	w.Focus()
+}
