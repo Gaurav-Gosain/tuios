@@ -33,6 +33,7 @@ type GhosttyTerminal struct {
 
 	scanner *ghosttyScanner
 	dec     ghosttyCellDecoder
+	notes99 kittyNotes
 
 	curX, curY int
 	curHidden  bool

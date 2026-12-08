@@ -523,36 +523,12 @@ func (e *Emulator) handleNotify777(data []byte) bool {
 }
 
 func (e *Emulator) handleNotify99(data []byte) bool {
-	if title, body, ok := parseNotify99(data); ok && e.cb.Notify != nil {
+	reply, title, body, show := e.notes99.handle(data)
+	if reply != "" {
+		_, _ = io.WriteString(e.pipe, "\x1b]"+reply+oscReplyEnd(e.parser.oscBEL))
+	}
+	if show && e.cb.Notify != nil {
 		e.cb.Notify(title, body)
 	}
 	return true
-}
-
-func parseNotify99(data []byte) (title, body string, ok bool) {
-	parts := strings.SplitN(string(data), ";", 3)
-	meta := map[string]string{}
-	if len(parts) >= 2 {
-		for kv := range strings.SplitSeq(parts[1], ":") {
-			if k, v, ok := strings.Cut(kv, "="); ok {
-				meta[k] = v
-			}
-		}
-	}
-	if meta["d"] == "0" {
-		return "", "", false
-	}
-	payload := ""
-	if len(parts) >= 3 {
-		payload = parts[2]
-	}
-	if meta["e"] == "1" {
-		if decoded, err := base64.StdEncoding.DecodeString(payload); err == nil {
-			payload = string(decoded)
-		}
-	}
-	if meta["p"] == "title" {
-		return payload, "", true
-	}
-	return "", payload, true
 }

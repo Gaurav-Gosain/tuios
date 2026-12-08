@@ -94,6 +94,7 @@ func (e *Emulator) fullReset() {
 	e.refreshPaletteClaims()
 
 	e.titleStack = nil
+	e.notes99.reset()
 
 	e.gl, e.gr = 0, 1
 	e.gsingle = 0

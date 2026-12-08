@@ -41,6 +41,8 @@ type Emulator struct {
 	charsets   [4]CharSet
 	charsetIDs [4]byte
 
+	notes99 kittyNotes
+
 	logger Logger
 
 	defaultFg, defaultBg, defaultCur color.Color

@@ -110,6 +110,7 @@ func (t *GhosttyTerminal) resetShadowState() {
 	t.tabstops = uv.DefaultTabStops(t.width)
 	t.iconName = ""
 	t.titleStack = nil
+	t.notes99.reset()
 }
 
 func (t *GhosttyTerminal) softResetShadowLocked() {
@@ -453,7 +454,11 @@ func (t *GhosttyTerminal) handleOSC(number int, payload []byte) bool {
 		t.handleTextSizingOSC(payload)
 		return false
 	case 99:
-		if title, body, ok := parseNotify99(payload); ok {
+		reply, title, body, show := t.notes99.handle(payload)
+		if reply != "" {
+			_, _ = t.pipe.Write([]byte("\x1b]" + reply + oscReplyEnd(t.scanner.oscBEL)))
+		}
+		if show {
 			t.queue(func(cb Callbacks) {
 				if cb.Notify != nil {
 					cb.Notify(title, body)
