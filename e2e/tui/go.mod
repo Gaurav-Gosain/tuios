@@ -21,7 +21,7 @@ require (
 	golang.org/x/sys v0.50.0
 	golang.org/x/term v0.48.0
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3
-	tuios.dev/trp v0.0.0-20261208084659-45828368d5f5
+	tuios.dev/trp v0.0.0-20261208124804-e11142301ad3
 	tuios.dev/vt v0.3.4-0.20261208023801-8626d272568c
 )
 
