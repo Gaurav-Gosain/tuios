@@ -30,7 +30,10 @@ type Line struct {
 }
 
 // Run is cells of one style. Col is its first column and Cells how many
-// columns it covers: a wide character covers two with one rune.
+// columns it covers: a wide character covers two with one rune. A cell that
+// holds anything but one ASCII character is a run of its own, so a painter
+// can put it on its cell when the font's advance for it is not one cell, or
+// draw a box or block character as a shape.
 type Run struct {
 	Col, Cells int
 	Text       string
@@ -116,7 +119,8 @@ func (t *Term) runsLocked(line uv.Line, cols int) []Run {
 				width = c.Width
 			}
 		}
-		if cells > 0 && !cur.Equal(&style) {
+		alone := len(content) != 1 || content[0] >= 0x80
+		if cells > 0 && (alone || !cur.Equal(&style)) {
 			flush()
 		}
 		if cells == 0 {
@@ -125,6 +129,9 @@ func (t *Term) runsLocked(line uv.Line, cols int) []Run {
 		text.WriteString(content)
 		cells += width
 		x += width - 1
+		if alone {
+			flush()
+		}
 	}
 	flush()
 	return runs

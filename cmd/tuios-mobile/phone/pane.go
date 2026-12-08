@@ -1,7 +1,9 @@
 package phone
 
 import (
+	"math"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
 	"tuios.dev/vt"
@@ -301,21 +303,34 @@ func fitPane(p Pane, ps *paneState, fit bool) {
 }
 
 func drawFrame(pt *ui.Painter, x, y float32, f termview.Frame, size, cellW, cellH float32, s *Style) {
-	spans := make([]ui.Span, 0, 16)
+	scale := pt.Scale()
+	if scale <= 0 {
+		scale = 1
+	}
+	snap := func(v float32) float32 { return float32(math.Round(float64(v*scale))) / scale }
+	colX := func(c int) float32 { return snap(x + float32(c)*cellW) }
 	for row, line := range f.Lines {
 		ly := y + float32(row)*cellH
-		spans = spans[:0]
+		y0, y1 := snap(ly), snap(ly+cellH)
 		for _, run := range line.Runs {
-			sp := ui.Span{Text: run.Text, Font: MonoFont, Size: size, Color: col(run.Fg), Italic: run.Italic}
+			x0, x1 := colX(run.Col), colX(run.Col+run.Cells)
+			cell := ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
 			if run.Bg != nil {
-				sp.Background = col(run.Bg)
+				pt.Fill(cell, col(run.Bg), 0)
 			}
+			if r, n := utf8.DecodeRuneInString(run.Text); n == len(run.Text) && drawn(r) {
+				drawBox(pt, r, cell, col(run.Fg))
+				continue
+			}
+			if strings.TrimLeft(run.Text, " ") == "" {
+				continue
+			}
+			sp := ui.Span{Text: run.Text, Font: MonoFont, Size: size, Color: col(run.Fg), Italic: run.Italic}
 			if run.Bold {
 				sp.Weight = 700
 			}
-			spans = append(spans, sp)
+			pt.RichText(x0, ly+(cellH-size*1.2)/2, 0, sp)
 		}
-		pt.RichText(x, ly+(cellH-size*1.2)/2, 0, spans...)
 		if line.SelTo > line.SelFrom {
 			pt.Fill(ui.Rect{X: x + float32(line.SelFrom)*cellW, Y: ly, W: float32(line.SelTo-line.SelFrom) * cellW, H: cellH}, ui.Color{R: s.Accent.R, G: s.Accent.G, B: s.Accent.B, A: 80}, 2)
 		}
