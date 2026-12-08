@@ -177,3 +177,19 @@ makes and keeps. The protocol is in [docs/protocol/TRP.md](protocol/TRP.md).
   stop a browser, remove its line from `authorized_keys`.
 - A browser with no WebTransport cannot use the page. Use the page at `/`.
 - `/trp/` needs the same password as the page at `/`.
+
+### The full terminal page over TRP
+
+Add `?trp` to the address of the page at `/`, for example
+`/?trp&session=NAME&window=ID`, to show one pane over TRP in the full
+terminal page: its settings, its key bar on a phone and its status line.
+The browser key is the same key as on `/trp/`.
+
+- The pane takes the size of the browser window when no tuios client shows
+  the session. When a tuios client shows it, the pane keeps its size in the
+  layout, and the terminal in the browser takes the size of the pane.
+- When TRP cannot connect (no WebTransport, no daemon, a key that is not in
+  `authorized_keys`), the page uses WebTransport or WebSocket and shows the
+  full tuios screen. The status line names the transport: `Connected (TRP)`
+  for TRP.
+- Without `?trp`, the page does not use TRP.

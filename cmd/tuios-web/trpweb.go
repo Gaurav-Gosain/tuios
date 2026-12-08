@@ -41,9 +41,13 @@ type trpWebServer struct {
 	err error
 }
 
+const trpClientTransport = "trp/sip-transport.js"
+
 func installTRPWeb(ctx context.Context, cfg *sip.Config) {
 	t := &trpWebServer{ctx: ctx, host: cfg.Host}
 	cfg.Routes = append(cfg.Routes, sip.Route{Pattern: trpWebPrefix, Handler: t.handler()})
+	cfg.ClientTransport = trpClientTransport
+	cfg.PageAPI.Grant = append(cfg.PageAPI.Grant, sip.CapTransport)
 }
 
 func (t *trpWebServer) listener() (*wt.Listener, error) {

@@ -11,7 +11,7 @@ require (
 	charm.land/tone v0.2.0
 	charm.land/wish/v2 v2.0.5
 	github.com/Gaurav-Gosain/mygo v0.11.1-tuios.3
-	github.com/Gaurav-Gosain/sip v0.10.0
+	github.com/Gaurav-Gosain/sip v0.10.1-0.20261208075536-e4b8bf1a0d9a
 	github.com/Gaurav-Gosain/tuiffects v0.7.1
 	github.com/adrg/xdg v0.5.3
 	github.com/alecthomas/chroma/v2 v2.27.0
