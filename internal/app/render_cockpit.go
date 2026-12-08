@@ -1393,6 +1393,9 @@ func (m *OS) ckRowLine2(l ckLook, r ckRow, e sidebarAgentEntry) (verb, rest stri
 		if r.item.Kind == session.AttentionResume && len(r.item.RiskyFlags) > 0 {
 			ink = pal.Warn
 		}
+		if r.item.Kind == session.AttentionRexRun {
+			ink = pal.FgDim
+		}
 		if r.item.Kind == session.AttentionResume && m.Inbox.agents.resuming[r.item.ID] {
 			verb, ink = "Resuming", pal.FgDim
 		}

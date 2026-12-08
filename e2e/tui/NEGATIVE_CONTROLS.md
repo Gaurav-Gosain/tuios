@@ -251,6 +251,31 @@ The transcript is `rex-close-detach.txt` under `TUIOS_E2E_FRAMES`. Repeat
 from `e2e/tui` with `rex` on the PATH:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRexBackendCloseAndDetach$' -v .`.
 
+## Minimized Rex blocks in the rail and the Inbox
+
+`TestRexMinimized` (`rex_minimized_test.go`) makes three blocks on a real
+Rex server: a tiled one, a floating one, and a floating one that runs
+`sleep 600` and is minimized. It checks that only the minimized block's
+rail row has the minimized marker and its command, `sleep`, and that only
+it has an Inbox item. It opens the agents view, moves to the item and
+presses Enter. Then it checks that Rex shows the layer and focuses the
+block, that a tuios pane shows the block, that the item closes and that the
+rail row loses its marker. Last, it minimizes the layer again and checks that
+the item opens again.
+
+Run on 2026-12-08 on Linux, against a real Rex server (1.0.2-snapshot.3035):
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| A build from main, without this change | `TestRexMinimized` | `the rail row of the minimized block has no marker and command: "   · agentjob   │"` | **caught** |
+| `[rex] list = false` (`TUIOS_E2E_REX_LIST_OFF=1`) | `TestRexMinimized` | `the rail does not list the floating block` | **caught** |
+| The command read one time only, when the block first shows as minimized | `TestRexMinimized`, 3 runs | `... has no marker and command: "   ▁ agentjob   fish │"`, in 3 of 3 runs on a loaded machine | **caught** |
+
+The frames are `rex-minimized-rail.png`, `rex-minimized-inbox.png` and
+`rex-minimized-shown.png` under `TUIOS_E2E_FRAMES`. Repeat from `e2e/tui`
+with `rex` on the PATH:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRexMinimized$' -v .`.
+
 ## Ctrl+D ends a backend pane and its block
 
 `TestRexBackendShellExit` (`rex_backend_test.go`) opens two backend

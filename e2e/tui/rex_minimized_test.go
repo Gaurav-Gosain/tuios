@@ -129,8 +129,11 @@ func TestRexMinimized(t *testing.T) {
 		line := rowOf(s, "agentjob")
 		return strings.Contains(line, marker) && strings.Contains(line, "sleep")
 	}, uiTimeout*3); err != nil {
-		t.Fatalf("ASSERTION: the rail row of the minimized block has no marker and command: %q: %v\n%s",
-			rowOf(term.Screen(), "agentjob"), err, term.Snapshot())
+		pa, _ := json.Marshal(map[string]string{"session_id": sess, "block_id": block})
+		proc := rex.run("api", "call", "com.superlogical.terminal.process", string(pa))
+		lr, _ := tuiosCLI(t, base, "rex", "ls", "--json")
+		t.Fatalf("ASSERTION: the rail row of the minimized block has no marker and command: %q: %v\nprocess: %s\nlist-rex: %s\n%s",
+			rowOf(term.Screen(), "agentjob"), err, proc, lr, term.Snapshot())
 	}
 	for _, label := range []string{"plainblock", "floatjob"} {
 		if line := rowOf(term.Screen(), label); line == "" || strings.Contains(line, marker) {
@@ -178,6 +181,13 @@ func TestRexMinimized(t *testing.T) {
 	}, func(s string) bool { return s != "" })
 	waitTextOf(t, "the Inbox item closed once the block is shown", uiTimeout*3, attention,
 		func(s string) bool { return !strings.Contains(s, "agentjob") })
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		line := rowOf(s, "agentjob")
+		return line != "" && !strings.Contains(line, marker)
+	}, uiTimeout*3); err != nil {
+		t.Fatalf("ASSERTION: the rail row of the shown block keeps the minimized marker: %q: %v\n%s",
+			rowOf(term.Screen(), "agentjob"), err, term.Snapshot())
+	}
 	rexFrame(t, term, "rex-minimized-shown")
 
 	rex.layerState(sess, layer, "minimized")
