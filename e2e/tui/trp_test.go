@@ -395,6 +395,63 @@ func TestTRPRefusals(t *testing.T) {
 	}
 }
 
+// TestTRPKeptPinWinsOverAGivenPin checks that a pin in a tuios:// URI or in
+// --pin never replaces the pin kept for the address. tuios connect and
+// tuios cp refuse a pin that differs from the kept one before they dial, so
+// a link with an attacker's pin cannot send a file or a key proof to
+// another server.
+//
+// NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "TRP"):
+//   - with the trpclient.CheckPin call in runTRPCopy taken out, the test fails
+//     at "tuios cp took the pin of the URI over the kept pin".
+func TestTRPKeptPinWinsOverAGivenPin(t *testing.T) {
+	t.Setenv("SSH_AUTH_SOCK", "")
+	base := t.TempDir()
+	remote := remoteMachine(t)
+	killDaemon(t, base)
+	trpAuthorize(t, remote, trpKey(t, base))
+	if out, err := tuiosCLI(t, remote, "new", "work", "--detach"); err != nil {
+		t.Fatalf("create the far session: %v: %s", err, out)
+	}
+	srv := startTRPServer(t, remote)
+	if out, err := trpCLI(t, base, nil, "connect", "--pin", srv.pin, srv.uri(""), "--call", "list-sessions"); err != nil || !strings.Contains(out, "work") {
+		t.Fatalf("the first connect with the right pin failed: %v: %s", err, out)
+	}
+	other := "SHA256:" + strings.Repeat("B", 42) + "A"
+	refusedBeforeDial := func(out string, err error) bool {
+		return err != nil && strings.Contains(out, "another key than the one kept") && !strings.Contains(out, "does not match the pin")
+	}
+
+	out, err := trpCLI(t, base, nil, "connect", srv.uri("/work?pin="+other), "--call", "list-sessions")
+	if !refusedBeforeDial(out, err) {
+		t.Fatalf("ASSERTION: tuios connect took the pin of the URI over the kept pin: %v: %s", err, out)
+	}
+	out, err = trpCLI(t, base, nil, "connect", "--pin", other, srv.uri(""), "--call", "list-sessions")
+	if !refusedBeforeDial(out, err) {
+		t.Fatalf("ASSERTION: tuios connect took --pin over the kept pin: %v: %s", err, out)
+	}
+	src := filepath.Join(t.TempDir(), "report.txt")
+	if err := os.WriteFile(src, []byte("report\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err = trpCLI(t, base, nil, "cp", src, srv.uri("/report.txt?pin="+other))
+	if !refusedBeforeDial(out, err) {
+		t.Fatalf("ASSERTION: tuios cp took the pin of the URI over the kept pin: %v: %s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(xdgDir(remote, "HOME"), "report.txt")); err == nil {
+		t.Fatal("ASSERTION: the file arrived although the pin was refused")
+	}
+
+	out, err = trpCLI(t, base, nil, "cp", src, srv.uri("/report.txt?pin="+srv.pin))
+	if err != nil {
+		t.Fatalf("tuios cp with the kept pin in the URI failed: %v: %s", err, out)
+	}
+	out, err = trpCLI(t, base, nil, "connect", srv.uri("/work"), "--call", "list-sessions")
+	if err != nil || !strings.Contains(out, "work") {
+		t.Fatalf("ASSERTION: the kept pin no longer works after the refusals: %v: %s", err, out)
+	}
+}
+
 // TestTRPBootstrapsThePinOverTheHostLink checks first contact: 'tuios connect
 // HOST' asks the far daemon for its pin over the SSH host link, keeps it, and
 // then a tuios:// URI connects with no --pin. A pin given by hand that differs

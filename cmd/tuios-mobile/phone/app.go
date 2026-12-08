@@ -236,9 +236,10 @@ func (a *App) OpenItem(r Row) {
 	a.sheet = &r
 }
 
-// Toast shows a short line at the bottom for a few seconds.
+// Toast shows a short line at the bottom for a few seconds. It is safe on
+// any goroutine: the line goes through a.pending, so only View writes it.
 func (a *App) Toast(s string) {
-	a.toast, a.toastAt = s, a.now()
+	a.pending <- func() { a.toast, a.toastAt = s, a.now() }
 	a.redraw()
 }
 

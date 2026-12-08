@@ -1,0 +1,15 @@
+diff --git a/cmd/tuios-mobile/backend.go b/cmd/tuios-mobile/backend.go
+--- a/cmd/tuios-mobile/backend.go
++++ b/cmd/tuios-mobile/backend.go
+@@ -336,10 +336,7 @@
+ 		if err != nil {
+ 			return err
+ 		}
+-		if t.Pin.IsZero() {
+-			return errNoPin
+-		}
+-		m.Name, m.Addr, m.TRPAddr, m.TRPPin = t.Host, "tuios://"+t.Addr(), t.Addr(), t.Pin.String()
++		m.Name, m.TRPAddr = t.Host, t.Addr()
+ 	} else {
+ 		host, _, err := net.SplitHostPort(addr)
+ 		if err != nil {
