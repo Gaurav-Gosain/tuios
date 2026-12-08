@@ -42,6 +42,8 @@ jobs:
       - name: Tools for compressing the wasm and the fonts
         run: |
           command -v brotli >/dev/null || .github/scripts/apt-install.sh brotli
+          # pyftsubset cuts the fonts down to the characters tuios draws.
+          pipx install fonttools && pipx inject fonttools brotli
 
       # The build is the long step. The Go tests and the browser setup run
       # beside it, because neither needs its output. The browser setup comes
