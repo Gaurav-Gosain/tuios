@@ -42,13 +42,17 @@ func (tt *tokenTable) revoke(id string) {
 // the handshake. Each refusal has a control that the same server accepts.
 // The authorizer stub takes a token as the bytes of its id. A token whose
 // record has no scope must be refused even though the authorizer knows it:
-// default deny. A stub that puts a key on a token principal must be refused
+// default deny. A record with an empty scope, a scope over 64 bytes or over
+// 64 scopes is refused too, since a client would fail to read its Welcome. A stub that puts a key on a token principal must be refused
 // too.
 func TestE2EAgentToken(t *testing.T) {
 	alice := newSigner(t)
 	tokens := &tokenTable{scopes: map[string][]string{
 		"reader":  {"read"},
 		"noscope": {},
+		"empty":   {""},
+		"long":    {strings.Repeat("s", 65)},
+		"many":    slices.Repeat([]string{"read"}, 65),
 	}}
 	cfg := &ServerConfig{Authorizer: authorizedFile(t, keyLine(alice, "alice")), Tokens: tokens, TokenKey: NewTokenKey()}
 	r := newRig(t, cfg, false)
@@ -98,6 +102,11 @@ func TestE2EAgentToken(t *testing.T) {
 	})
 	t.Run("token without a scope", func(t *testing.T) {
 		refused(t, &ClientConfig{Token: []byte("noscope")}, "no scope")
+	})
+	t.Run("scopes a client cannot read", func(t *testing.T) {
+		for _, tok := range []string{"empty", "long", "many"} {
+			refused(t, &ClientConfig{Token: []byte(tok)}, "a client cannot read")
+		}
 	})
 	t.Run("token and keys given", func(t *testing.T) {
 		cs, err := Handshake(ctx10(t), r.dial(t, true), &ClientConfig{Token: []byte("reader"), Signers: []ssh.Signer{alice}})
