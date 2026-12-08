@@ -518,3 +518,50 @@ func (m *InputAck) Decode(b []byte) error {
 		return err
 	})
 }
+
+// ForwardOpen names the loopback port of a forward stream.
+type ForwardOpen struct {
+	Port uint32
+}
+
+// Append encodes m.
+func (m *ForwardOpen) Append(b []byte) []byte {
+	return appendVarintField(b, 1, uint64(m.Port))
+}
+
+// Decode reads m from a frame body.
+func (m *ForwardOpen) Decode(b []byte) error {
+	*m = ForwardOpen{}
+	return walk(b, func(f field) error {
+		if f.num != 1 {
+			return nil
+		}
+		v, err := f.varint()
+		if v > 65535 {
+			return ErrMalformed
+		}
+		m.Port = uint32(v)
+		return err
+	})
+}
+
+// ForwardData carries bytes of a forwarded connection.
+type ForwardData struct {
+	Data []byte
+}
+
+// Append encodes m.
+func (m *ForwardData) Append(b []byte) []byte {
+	return appendBytesField(b, 1, m.Data)
+}
+
+// Decode reads m from a frame body.
+func (m *ForwardData) Decode(b []byte) error {
+	*m = ForwardData{}
+	return walk(b, func(f field) (err error) {
+		if f.num == 1 {
+			m.Data, err = f.bytes(frame.MaxSize)
+		}
+		return err
+	})
+}

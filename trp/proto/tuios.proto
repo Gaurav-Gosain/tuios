@@ -51,6 +51,8 @@ enum FrameType {
   FRAME_TYPE_TRANSFER_CHUNK = 58;
   FRAME_TYPE_TRANSFER_END = 59;
   FRAME_TYPE_AGENT = 64;
+  FRAME_TYPE_FORWARD_OPEN = 72;
+  FRAME_TYPE_FORWARD_DATA = 73;
 }
 
 // Family is the kind of a stream. It mirrors trp/frame.
@@ -449,6 +451,21 @@ message TransferEnd {
   bytes hash = 2;
   bool ok = 3;
   string error = 4;
+}
+
+// ---------------------------------------------------------------------------
+// Forwards.
+
+// ForwardOpen is the first frame of a forward stream after StreamOpen. It
+// names a TCP port on the loopback of the server. Frame type 0x48.
+message ForwardOpen {
+  uint32 port = 1;
+}
+
+// ForwardData carries bytes of a forwarded connection, either way. The server
+// sends an empty one when it has reached the port. Frame type 0x49.
+message ForwardData {
+  bytes data = 1;
 }
 
 // ---------------------------------------------------------------------------
