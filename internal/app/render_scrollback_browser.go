@@ -118,10 +118,17 @@ func (m *OS) renderScrollbackBrowser() string {
 		leftLines[sel] = pal.Mark(leftLines[sel], cursorRow)
 	}
 	var drawn []string
+	view, top := q, 0
 	if q != nil {
-		drawn = m.drawScrollbackCopy(q, pal.FgDim)
+		top = q.top()
+	} else if view = m.scrollbackPreviewOf(browser); view != nil {
+		browser.PreviewScroll = max(min(browser.PreviewScroll, view.ScrollbackLen()), 0)
+		top = browser.PreviewScroll
 	}
-	rightLines := buildRightPane(browser, rightW, paneH, dimFg, accent, okClr, failClr, q, drawn)
+	if view != nil {
+		drawn = m.drawScrollbackCopy(view, pal.FgDim, top, q != nil)
+	}
+	rightLines := buildRightPane(browser, rightW, paneH, dimFg, accent, okClr, failClr, view, top, q != nil, drawn)
 
 	sep := styled(dimFg, false, "│")
 	for i := range paneH {
@@ -302,7 +309,7 @@ func browserCopyHints(legend []overlay.Hint) []browserHint {
 
 func buildRightPane(
 	browser *scrollback.Browser, width, height int,
-	dimFg, accent, okClr, failClr color.Color, q *scrollbackCopy, drawn []string,
+	dimFg, accent, okClr, failClr color.Color, q *scrollbackCopy, top int, copying bool, drawn []string,
 ) []string {
 	out := make([]string, height)
 	empty := strings.Repeat(" ", width)
@@ -359,50 +366,29 @@ func buildRightPane(
 
 	out[0] = fitLine(styled(accent, true, ansi.Truncate(headerText, width, "…")), width)
 
-	preview := styledPreview
-	if preview == "" {
-		preview = plainPreview
-	}
-
-	previewLines := strings.Split(preview, "\n")
-
 	availH := height - 1
 	browser.LastPaneHeight = height
-
-	if q != nil {
-		for i := range availH {
-			if i < len(drawn) {
-				out[i+1] = fitLine(drawn[i], width)
-			} else {
-				out[i+1] = empty
-			}
-		}
-		if len(q.rows) > q.h {
-			line, total := q.lineOf()
-			ind := styled(dimFg, false, fmt.Sprintf("ln %d/%d", line, total))
-			if indW := ansi.StringWidth(ind); indW < width {
-				out[height-1] = strings.Repeat(" ", width-indW) + ind
-			}
-		}
+	for i := range availH {
+		out[i+1] = empty
+	}
+	if q == nil {
 		return out
 	}
-
-	scroll := max(min(browser.PreviewScroll, len(previewLines)-availH), 0)
-	for i := range availH {
-		pIdx := scroll + i
-		if pIdx >= len(previewLines) {
-			out[i+1] = empty
-			continue
-		}
-		out[i+1] = padANSI(ansi.Truncate(previewLines[pIdx], width, ""), width)
+	for i := 0; i < availH && i < len(drawn); i++ {
+		out[i+1] = fitLine(drawn[i], width)
 	}
-	if len(previewLines) > availH {
-		ind := styled(dimFg, false, fmt.Sprintf("(%d/%d)", scroll+1, len(previewLines)))
+	if len(q.rows) > q.h {
+		line, total := q.lineOf(top)
+		text := fmt.Sprintf("(%d/%d)", line, total)
+		if copying {
+			line, total = q.lineOf(top + q.cm.CursorY)
+			text = fmt.Sprintf("ln %d/%d", line, total)
+		}
+		ind := styled(dimFg, false, text)
 		if indW := ansi.StringWidth(ind); indW < width {
 			out[height-1] = strings.Repeat(" ", width-indW) + ind
 		}
 	}
-
 	return out
 }
 
@@ -546,14 +532,6 @@ func fitLine(s string, width int) string {
 		return s + strings.Repeat(" ", width-w)
 	}
 	return s
-}
-
-func padANSI(s string, width int) string {
-	w := ansi.StringWidth(s)
-	if w < width {
-		return s + "\x1b[0m" + strings.Repeat(" ", width-w)
-	}
-	return s + "\x1b[0m"
 }
 
 func safeIdx(lines []string, i, width int) string {

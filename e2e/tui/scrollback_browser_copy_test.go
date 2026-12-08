@@ -20,16 +20,18 @@ import (
 //     before its keys and takes exactly one new write.
 //   - V y could copy a row for a reason the old view also had. It is the
 //     first step only, to prove the view is open on the output.
-//   - The wide line could fit the view, so that no row of the view wraps.
-//     The pane is tiled to the width of the screen, and the copy must hold
-//     a row of the pane that is wider than the row the view shows. The
-//     browser reads the output as the rows of the pane, so the copy has a
-//     newline where the pane wrapped, and none where the view wrapped.
+//   - The wide line could fit the pane or the view, so that nothing wraps.
+//     It is 305 cells, wider than the screen. The copy must be the line
+//     with no newline in it: none where the pane wrapped it, and none
+//     where the view wrapped it again.
+//   - The row with wide characters could pass with the characters cut out
+//     of the copy. The copy is compared whole, and it holds three of them.
 //   - A triple click could copy the word of its second click and pass on a
 //     substring. The copy is compared whole.
 //
 // NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md): on main the test fails
-// at "a block selection".
+// at "a block selection". With the rows of a wrapped line not joined in
+// extractLines, it fails at "a line wider than the pane and the view".
 func TestScrollbackBrowserIsCopyMode(t *testing.T) {
 	const session = "sbcopy"
 	base := t.TempDir()
@@ -48,7 +50,7 @@ func TestScrollbackBrowserIsCopyMode(t *testing.T) {
 	enableTiling(t, term)
 	enterTerminalMode(t, term)
 	long := "LONG" + strings.Repeat("0", 300) + "Z"
-	runInShell(t, term, `printf '\033]133;A\007$ \033]133;B\007rows\n\033]133;C\007'; printf 'alpha one two\nbeta (three) four\ngamma five six\n'; printf 'LONG%0300dZ\n' 0; seq -f 'row-%g' 1 60; printf '\033]133;D;0\007'`, "row-60", shellTimeout)
+	runInShell(t, term, `printf '\033]133;A\007$ \033]133;B\007rows\n\033]133;C\007'; printf 'alpha one two\nbeta (three) four\ngamma five six\nwide \346\227\245\346\234\254\350\252\236 end\n'; printf 'LONG%0300dZ\n' 0; seq -f 'row-%g' 1 60; printf '\033]133;D;0\007'`, "row-60", shellTimeout)
 	sendKeys(t, term, tuitest.Ctrl('b'), "s")
 	if err := term.WaitForText(browserTitle, uiTimeout); err != nil {
 		t.Fatalf("the scrollback browser did not open: %v\n%s", err, term.Snapshot())
@@ -105,20 +107,10 @@ func TestScrollbackBrowserIsCopyMode(t *testing.T) {
 	}
 
 	copies("a character past the width of the view", "Z", "/", "Z", tuitest.Enter, "v", "y")
-	sendEach(t, term, "g", "g", "/", "LONG", tuitest.Enter)
-	shown := 0
-	for _, ln := range strings.Split(term.Screen().Text(), "\n") {
-		if i := strings.Index(ln, "LONG0"); i >= 0 {
-			rest := ln[i+len("LONG"):]
-			shown = len("LONG") + len(rest) - len(strings.TrimLeft(rest, "0"))
-		}
-	}
-	from = len(clipboardWrites(out))
-	sendEach(t, term, "v", "/", "Z", tuitest.Enter, "y")
-	wide := strings.Split(rawWrite(t, term, out, from, "ASSERTION: a line wider than the view"), "\n")
-	if strings.Join(wide, "") != long || shown == 0 || len(wide[0]) <= shown {
-		t.Fatalf("ASSERTION: a line wider than the view copied rows of %d cells where the view shows %d, want the rows of the pane, each wider than the view: %q\n%s", len(wide[0]), shown, wide, term.Snapshot())
-	}
+	sendEach(t, term, "g", "g", "/", "LONG", tuitest.Enter, "v", "/", "Z", tuitest.Enter)
+	saveCockpitFrames(t, term, "scrollback-copy-wrapped")
+	copies("a line wider than the pane and the view", long, "y")
+	copies("a row with wide characters", "wide 日本語 end", "/", "wide", tuitest.Enter, "V", "y")
 
 	sendEach(t, term, "g", "g")
 	col, row := mustFind(t, term, "gamma five six")
