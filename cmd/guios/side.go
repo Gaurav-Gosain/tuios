@@ -380,7 +380,7 @@ func (a *App) viewerHeader(c *ui.Context, pal *palette, s *proto.Session, svg *u
 			roomy = false
 		}
 		ui.Icon(c, svg).Size(14, 14).TextColor(pal.textFaint).Shrink(0)
-		oneLine(c, title, fsBody, wSemibold).TextColor(pal.text)
+		oneLine(c, title, fsBody, wMedium).TextColor(pal.text)
 		if after != nil && roomy {
 			after()
 		}
@@ -871,7 +871,7 @@ func (a *App) fileHeader(c *ui.Context, pal *palette, scope, root string, f prot
 		if f.Status == "deleted" {
 			fg = pal.textMuted
 		}
-		ui.Text(c, name).FontSize(fsBody).FontWeight(wSemibold).TextColor(fg).SingleLine().Ellipsis("…").Shrink(0).MaxWidth(260)
+		ui.Text(c, name).FontSize(fsBody).FontWeight(wMedium).TextColor(fg).SingleLine().Ellipsis("…").Shrink(0).MaxWidth(260)
 		if sf := ch.files[key]; sf != nil && a.diffTarget(sf).dirty() {
 			ui.Box(c).Size(7, 7).Radius(3.5).Shrink(0).Background(pal.textMuted).Description(locales.ViewerUnsaved())
 		}
@@ -926,7 +926,7 @@ func (a *App) fetchChanges(scope, stamp, pane, base string) {
 func (a *App) statusBadge(c *ui.Context, pal *palette, status string) {
 	letter, col := a.statusLetter(pal, status)
 	ui.Box(c).Size(18, 18).Radius(rChip).Shrink(0).Center().Background(col.Alpha(0.14)).Children(func() {
-		ui.Text(c, letter).FontSize(fsCaption).FontWeight(wSemibold).TextColor(col).SingleLine()
+		ui.Text(c, letter).FontSize(fsCaption).FontWeight(wMedium).TextColor(col).SingleLine()
 	})
 }
 

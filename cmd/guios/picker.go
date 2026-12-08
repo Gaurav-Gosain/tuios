@@ -127,7 +127,7 @@ func (a *App) pickerView(c *ui.Context, pal *palette) {
 			if len(a.hosts) > 1 {
 				a.pickerHosts(c, pal, h)
 			} else {
-				ui.Text(c, locales.PickerTitle(h.label())).FontSize(fsBody).FontWeight(wSemibold).TextColor(pal.text).SingleLine().Shrink(0)
+				ui.Text(c, locales.PickerTitle(h.label())).FontSize(fsBody).FontWeight(wMedium).TextColor(pal.text).SingleLine().Shrink(0)
 			}
 			if p.list != nil {
 				ui.Text(c, h.shortDir(p.list.Dir)).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
@@ -264,7 +264,7 @@ func (a *App) pickerHosts(c *ui.Context, pal *palette, shown *host) {
 				b.Opacity(0.5)
 			}
 			b.Children(func() {
-				ui.Text(c, label).FontSize(fsBody).FontWeight(wSemibold).TextColor(fg).SingleLine()
+				ui.Text(c, label).FontSize(fsBody).FontWeight(wMedium).TextColor(fg).SingleLine()
 			})
 			if b.Clicked() && h != shown {
 				a.openProjectOn(h)

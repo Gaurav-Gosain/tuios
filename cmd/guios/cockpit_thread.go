@@ -511,7 +511,7 @@ func (a *App) itemView(c *ui.Context, pal *palette, th *ckThread, it *ckItem, mo
 	case ckItemUser:
 		ui.Column(c).AlignItems(ui.End).Gap(4).Children(func() {
 			ui.Row(c).Gap(6).Children(func() {
-				ui.Text(c, locales.CockpitYou()).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.textMuted)
+				ui.Text(c, locales.CockpitYou()).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.textMuted)
 				ui.Text(c, clock(it.at)).FontSize(fsSmall).TextColor(pal.textFaint)
 			})
 			ui.Text(c, it.e.Text).FontSize(fsProse).LineHeight(1.55).TextColor(pal.text).MaxWidthPercent(82).
@@ -524,7 +524,7 @@ func (a *App) itemView(c *ui.Context, pal *palette, th *ckThread, it *ckItem, mo
 			if it.label {
 				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 					ui.Icon(c, harnessIcon(th.agent.Harness)).Size(14, 14).TextColor(pal.textMuted)
-					ui.Text(c, harnessName(th.agent.Harness)).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.textMuted)
+					ui.Text(c, harnessName(th.agent.Harness)).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.textMuted)
 					ui.Text(c, clock(it.at)).FontSize(fsSmall).TextColor(pal.textFaint)
 				})
 			}
@@ -542,7 +542,7 @@ func (a *App) itemView(c *ui.Context, pal *palette, th *ckThread, it *ckItem, mo
 			th.open[it.key] = true
 		}
 		a.foldItem(c, pal, th, it, func() {
-			ui.Text(c, summary).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.textMuted).SingleLine().Ellipsis("…").MinWidth(0)
+			ui.Text(c, summary).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.textMuted).SingleLine().Ellipsis("…").MinWidth(0)
 			switch {
 			case failed:
 				statusMark(c, pal, transcriptview.StatusError)
@@ -568,7 +568,7 @@ func (a *App) itemView(c *ui.Context, pal *palette, th *ckThread, it *ckItem, mo
 		a.todosItem(c, pal, it)
 	case ckItemPlan:
 		ui.Column(c).Gap(8).Padding(12, 14).Radius(rCard).Background(ckGround(pal)).Children(func() {
-			ui.Text(c, locales.CockpitPlan()).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.textMuted)
+			ui.Text(c, locales.CockpitPlan()).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.textMuted)
 			a.markdownView(c, pal, it.md, mono)
 		})
 	case ckItemError:
@@ -640,13 +640,13 @@ func (a *App) toolsItem(c *ui.Context, pal *palette, th *ckThread, it *ckItem, m
 		}
 	}
 	a.foldItem(c, pal, th, it, func() {
-		ui.Text(c, strings.Join(head, " · ")).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.textMuted).Shrink(0)
+		ui.Text(c, strings.Join(head, " · ")).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.textMuted).Shrink(0)
 		ui.Text(c, strings.Join(targets, ", ")).Font(mono).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
 		statusMark(c, pal, transcriptview.StatusOK)
 	}, func() {
 		for _, e := range it.calls {
 			ui.Row(c).Gap(8).Children(func() {
-				ui.Text(c, e.Tool).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.textMuted).Shrink(0)
+				ui.Text(c, e.Tool).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.textMuted).Shrink(0)
 				ckPathText(c, e.Target, th.agent.Cwd).Font(mono).FontSize(fsSmall).TextColor(pal.text).MinWidth(0)
 			})
 		}
@@ -664,10 +664,10 @@ func (a *App) toolItem(c *ui.Context, pal *palette, th *ckThread, it *ckItem, mo
 		tool = locales.CockpitResult()
 	}
 	a.foldItem(c, pal, th, it, func() {
-		ui.Text(c, tool).FontSize(fsBody).FontWeight(wSemibold).TextColor(pal.text).Shrink(0)
+		ui.Text(c, tool).FontSize(fsBody).FontWeight(wMedium).TextColor(pal.text).Shrink(0)
 		ckPathText(c, it.e.Target, th.agent.Cwd).Font(mono).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
 		if failed {
-			ui.Text(c, locales.CockpitFailedPill()).FontSize(fsCaption).FontWeight(wSemibold).TextColor(pal.danger).Padding(1, 7).Radius(rChip).Background(pal.danger.Alpha(0.14))
+			ui.Text(c, locales.CockpitFailedPill()).FontSize(fsCaption).FontWeight(wMedium).TextColor(pal.danger).Padding(1, 7).Radius(rChip).Background(pal.danger.Alpha(0.14))
 		} else {
 			statusMark(c, pal, status)
 		}
@@ -695,7 +695,7 @@ func (a *App) todosItem(c *ui.Context, pal *palette, it *ckItem) {
 	}
 	ui.Column(c).Gap(6).Padding(12, 14).Radius(rCard).Background(ckGround(pal)).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.CockpitTodos()).FontSize(fsBody).FontWeight(wSemibold).TextColor(pal.text)
+			ui.Text(c, locales.CockpitTodos()).FontSize(fsBody).FontWeight(wMedium).TextColor(pal.text)
 			ui.Text(c, locales.CockpitTodosDone(done, len(it.e.Todos))).FontSize(fsSmall).TextColor(pal.textMuted)
 			ui.Spacer(c)
 			frac := float32(0)
@@ -714,7 +714,7 @@ func (a *App) todosItem(c *ui.Context, pal *palette, it *ckItem) {
 					ui.Text(c, t.Text).FontSize(fsBody).TextColor(pal.textFaint).Strikethrough()
 				case "in_progress":
 					ui.Text(c, "●").FontSize(fsCaption).TextColor(pal.accent).Width(14)
-					ui.Text(c, t.Text).FontSize(fsBody).FontWeight(wSemibold).TextColor(pal.text)
+					ui.Text(c, t.Text).FontSize(fsBody).FontWeight(wMedium).TextColor(pal.text)
 				default:
 					ui.Text(c, "○").FontSize(fsSmall).TextColor(pal.textFaint).Width(14)
 					ui.Text(c, t.Text).FontSize(fsBody).TextColor(pal.text)
@@ -741,7 +741,7 @@ func (a *App) editItem(c *ui.Context, pal *palette, th *ckThread, it *ckItem, mo
 				ic = chevronDownIcon
 			}
 			ui.Icon(c, ic).Size(12, 12).TextColor(pal.textFaint)
-			ui.Text(c, it.e.Tool).FontSize(fsBody).FontWeight(wSemibold).TextColor(pal.text)
+			ui.Text(c, it.e.Tool).FontSize(fsBody).FontWeight(wMedium).TextColor(pal.text)
 			ckPathText(c, d.File, th.agent.Cwd).Font(mono).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
 			added, removed := a.diffColorsFor(pal)
 			if d.Added > 0 {

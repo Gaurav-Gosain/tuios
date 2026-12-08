@@ -80,7 +80,7 @@ func (a *App) imageItem(c *ui.Context, pal *palette, th *ckThread, it *ckItem) {
 	ui.Column(c).AlignItems(align).Gap(4).Children(func() {
 		if user {
 			ui.Row(c).Gap(6).Children(func() {
-				ui.Text(c, locales.CockpitYou()).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.textMuted)
+				ui.Text(c, locales.CockpitYou()).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.textMuted)
 				ui.Text(c, clock(it.at)).FontSize(fsSmall).TextColor(pal.textFaint)
 			})
 		}

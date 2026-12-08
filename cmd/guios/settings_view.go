@@ -298,11 +298,11 @@ func (a *App) settingsView(c *ui.Context) {
 						Material(glass.ScrollEdge{Hard: true, Background: pal.card})
 					edge.Opacity(edge.Animate("on", b2f(edgeOn), dFade))
 					ui.Row(c).Absolute().Top(0).Left(0).Right(0).Height(headerH).AlignItems(ui.Center).Padding(0, 10, 0, 24).DragWindow().Children(func() {
-						ui.Text(c, page.title()).FontSize(fsTitle).FontWeight(wSemibold).TextColor(pal.text).SingleLine()
+						ui.Text(c, page.title()).FontSize(fsTitle).FontWeight(wMedium).TextColor(pal.text).SingleLine()
 						if page.experimental {
 							ui.Row(c.Key("experimental")).Height(18).Margin(0, 0, 0, 8).Padding(0, 6).Radius(rChip).AlignItems(ui.Center).Shrink(0).
 								Background(pal.attention.Alpha(0.14)).Children(func() {
-								ui.Text(c, locales.PageExperimental()).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.attnText).SingleLine()
+								ui.Text(c, locales.PageExperimental()).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.attnText).SingleLine()
 							})
 						}
 						ui.Spacer(c)
@@ -940,7 +940,7 @@ func (a *App) shellPage(c *ui.Context, pal *palette) {
 		for i, kv := range s.Env {
 			k, v, _ := strings.Cut(kv, "=")
 			ui.Row(c.Key("env"+strconv.Itoa(i))).Padding(8, 0).Gap(10).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, k).Font("monospace").FontSize(fsBody).FontWeight(wSemibold).TextColor(pal.text)
+				ui.Text(c, k).Font("monospace").FontSize(fsBody).FontWeight(wMedium).TextColor(pal.text)
 				ui.Text(c, v).Font("monospace").FontSize(fsSmall).TextColor(pal.textMuted).Grow(1).SingleLine().Ellipsis("…").MinWidth(0)
 				idx := i
 				iconButton(c, "rm", closeIcon, locales.CommonRemove(), pal, func() {

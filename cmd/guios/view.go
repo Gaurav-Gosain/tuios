@@ -613,7 +613,7 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 			}
 			weight := wMedium
 			if s.Unread || lit {
-				weight = wSemibold
+				weight = wMedium
 			}
 			if nested && room > 0 && natural(c, full, fsBody, weight) > room {
 				if i := strings.LastIndexByte(full, '/'); i >= 0 && i+1 < len(full) {
@@ -1092,7 +1092,7 @@ func (a *App) workCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 					iconButton(c, "new-session-2", plusIcon, a.tip(locales.ActionNewSession(), "session.new"), pal, func() { a.newSession("") })
 				})
 			}
-			ui.Text(c, "guios").FontSize(fsBody).FontWeight(wSemibold).TextColor(pal.text).SingleLine()
+			ui.Text(c, "guios").FontSize(fsBody).FontWeight(wMedium).TextColor(pal.text).SingleLine()
 			ui.Spacer(c)
 			a.controlsRoom(c, 0)
 		})
@@ -1130,7 +1130,7 @@ func (a *App) message(c *ui.Context, pal *palette, title, detail, action string,
 func (a *App) emptyState(c *ui.Context, pal *palette) {
 	ui.Column(c).Fill().Center().Padding(sp6).Children(func() {
 		a.tilly(c, pal, "empty-tilly", 96, nil)
-		ui.Text(c, locales.EmptyTitle()).FontSize(fsDisplay).FontWeight(wSemibold).TextColor(pal.text).
+		ui.Text(c, locales.EmptyTitle()).FontSize(fsDisplay).FontWeight(wMedium).TextColor(pal.text).
 			TextAlign(ui.Center).MaxWidth(measure).MaxLines(2).Margin(sp4, 0, 0, 0)
 		ui.Text(c, locales.EmptyDetail()).FontSize(fsBody).TextColor(pal.textMuted).TextAlign(ui.Center).
 			MaxWidth(measure).LineHeight(1.45).MaxLines(2).Margin(sp2, 0, 0, 0)

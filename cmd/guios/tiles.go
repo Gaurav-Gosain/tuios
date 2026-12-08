@@ -546,7 +546,7 @@ func (a *App) dragGhost(c *ui.Context, pal *palette, s *proto.Session, area ui.E
 		paned(card, pal).Children(func() {
 			ui.Row(c).Height(headerH).Shrink(0).AlignItems(ui.Center).Padding(0, 10, 0, 16).Gap(sp2).Children(func() {
 				a.paneIcon(c, pal, p, 14)
-				oneLine(c, p.PaneName(), fsBody, wSemibold).TextColor(pal.text)
+				oneLine(c, p.PaneName(), fsBody, wMedium).TextColor(pal.text)
 			})
 			if e := a.terms[id]; e != nil && e.term != nil {
 				ui.Box(c).Grow(1).MinHeight(0).Children(func() {

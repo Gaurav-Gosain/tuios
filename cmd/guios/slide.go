@@ -223,7 +223,7 @@ func (a *App) frozenPanes(c *ui.Context, pal *palette, s *proto.Session, key str
 			paned(card, pal).Children(func() {
 				ui.Row(c).Height(headerH).Shrink(0).AlignItems(ui.Center).Padding(0, 10, 0, 16).Gap(sp2).Children(func() {
 					a.paneIcon(c, pal, p, 14)
-					oneLine(c, p.PaneName(), fsBody, wSemibold).TextColor(pal.text)
+					oneLine(c, p.PaneName(), fsBody, wMedium).TextColor(pal.text)
 				})
 				if e := a.terms[p.ID]; e != nil && e.term != nil {
 					if auditPane != nil {

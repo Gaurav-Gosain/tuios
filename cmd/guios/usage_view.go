@@ -97,7 +97,7 @@ func usageFigure(c *ui.Context, pal *palette, key, label string, s series, top f
 		if shows(s, top) {
 			trendline(c, pal, "spark", s, top, 32, 14)
 		}
-		ui.Text(c, figure).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.text).FontFeatures("tnum").SingleLine()
+		ui.Text(c, figure).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.text).FontFeatures("tnum").SingleLine()
 	})
 }
 
@@ -125,13 +125,13 @@ func (a *App) agentUsage(c *ui.Context, pal *palette, ag client.Agent) {
 			ui.Row(c.Key("ctx")).Gap(7).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, locales.UsageContext()).FontSize(fsSmall).TextColor(pal.textFaint)
 				meter(c, pal, ctx/100, col, 44)
-				ui.Text(c, strconv.Itoa(int(ctx+0.5))+"%").FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.text).FontFeatures("tnum")
+				ui.Text(c, strconv.Itoa(int(ctx+0.5))+"%").FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.text).FontFeatures("tnum")
 			})
 		}
 		if cost != "" {
 			ui.Row(c.Key("cost")).Gap(7).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, locales.UsageCost()).FontSize(fsSmall).TextColor(pal.textFaint)
-				ui.Text(c, cost).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.text).FontFeatures("tnum")
+				ui.Text(c, cost).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.text).FontFeatures("tnum")
 			})
 		}
 	})
@@ -159,7 +159,7 @@ func (a *App) usagePanel(c *ui.Context, pal *palette) {
 	ui.Column(c.Key("usage-panel")).Shrink(0).Margin(0, 10, 6, 10).Padding(10, 12, 12, 12).Gap(8).Radius(rCard).
 		Background(ckGround(pal)).Border(1, pal.divider).Label(locales.UsageTitle()).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.UsageTitle()).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.textMuted)
+			ui.Text(c, locales.UsageTitle()).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.textMuted)
 			ui.Spacer(c)
 			cl := ui.ButtonBase(c.Key("close")).Size(20, 20).Radius(rChip).Center().Label(locales.UsageHide()).Tooltip(locales.UsageHide())
 			if cl.Hovered() {
@@ -235,7 +235,7 @@ func (a *App) usagePanel(c *ui.Context, pal *palette) {
 				})
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					sparkline(c, "cpu", r.pu.cpu, 100, pal.accent, 0, 16).Grow(1).MinWidth(40)
-					ui.Text(c, cpuText(r.pu.cpuNow)).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.text).FontFeatures("tnum").Width(44).TextAlign(ui.End)
+					ui.Text(c, cpuText(r.pu.cpuNow)).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.text).FontFeatures("tnum").Width(44).TextAlign(ui.End)
 				})
 			})
 		}
@@ -247,7 +247,7 @@ func usageRow(c *ui.Context, pal *palette, key, label string, s series, top floa
 		ui.Text(c, label).FontSize(fsBody).TextColor(pal.text).Width(58).SingleLine()
 		sparkline(c, "spark", s, top, col, 0, 18).Grow(1).MinWidth(40)
 		ui.Column(c).AlignItems(ui.End).Children(func() {
-			ui.Text(c, figure).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.text).FontFeatures("tnum")
+			ui.Text(c, figure).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.text).FontFeatures("tnum")
 			if note != "" {
 				ui.Text(c, note).FontSize(fsCaption).TextColor(pal.textFaint)
 			}

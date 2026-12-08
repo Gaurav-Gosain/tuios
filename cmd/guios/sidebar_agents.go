@@ -91,7 +91,7 @@ func (a *App) agentRow(c *ui.Context, pal *palette, ag client.Agent, need *ckNee
 				}
 				name := oneLine(c, sbAgentName(a.ckAgentName(ag), ag.Harness), fsSmall, wMedium).TextColor(pal.text)
 				if need != nil {
-					name.FontWeight(wSemibold)
+					name.FontWeight(wMedium)
 				}
 				ui.Spacer(c)
 				if ag.StateAt > 0 && need != nil {

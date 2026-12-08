@@ -195,7 +195,7 @@ func (a *App) cockpitHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown 
 			}
 			b.Children(func() {
 				ckMark(c, pal, st, unread, 12)
-				ui.Text(c, itoa(n[g])).FontSize(fsBody).FontWeight(wSemibold).TextColor(pal.text).FontFeatures("tnum")
+				ui.Text(c, itoa(n[g])).FontSize(fsBody).FontWeight(wMedium).TextColor(pal.text).FontFeatures("tnum")
 				if !ck.stacked {
 					ui.Text(c, label).FontSize(fsSmall).TextColor(pal.textMuted)
 				}
@@ -478,7 +478,7 @@ func (a *App) ckRowView(c *ui.Context, pal *palette, r ckRow) {
 	age := ago(since, c.Now())
 	weight := wMedium
 	if unread || r.group == ckNeeds {
-		weight = wSemibold
+		weight = wMedium
 	}
 	letter := a.ckAttemptLetter(ag)
 	room := ck.fleetW - 16 - 18 - 2 - 14 - 4*7 - natural(c, age, fsSmall, 0) - natural(c, name, fsBody, weight)
@@ -531,7 +531,7 @@ const attemptChipW = 16
 func attemptChip(c *ui.Context, pal *palette, letter string) {
 	ui.Row(c).Size(attemptChipW, attemptChipW).Shrink(0).Radius(rChip).Background(pal.accent.Alpha(0.16)).Center().
 		Label(locales.CockpitAttempt(letter)).Children(func() {
-		ui.Text(c, letter).FontSize(fsCaption).FontWeight(wSemibold).TextColor(pal.accentText).SingleLine()
+		ui.Text(c, letter).FontSize(fsCaption).FontWeight(wMedium).TextColor(pal.accentText).SingleLine()
 	})
 }
 
@@ -542,7 +542,7 @@ func ckLine2Spans(pal *palette, verb, rest string, stopped, needs bool) []ui.Spa
 		if needs {
 			col = pal.attnText
 		}
-		out = append(out, ui.Span{Text: verb + " ", Color: col, Weight: wSemibold})
+		out = append(out, ui.Span{Text: verb + " ", Color: col, Weight: wMedium})
 	}
 	col := pal.textMuted
 	if stopped {
@@ -839,7 +839,7 @@ func (a *App) cockpitHints(c *ui.Context, pal *palette) {
 			case a.ck.nothingOff:
 				msg = locales.CockpitApprovalsFirst()
 			}
-			ui.Text(c, msg).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.text).SingleLine()
+			ui.Text(c, msg).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.text).SingleLine()
 			return
 		}
 		if a.ck.question != nil && a.ck.view == viewAgents {
@@ -849,7 +849,7 @@ func (a *App) cockpitHints(c *ui.Context, pal *palette) {
 		if b := a.ck.tabs.board; a.ck.view == viewBoard && b != nil && b.ask != "" {
 			t, _ := b.card(b.ask)
 			ag, _ := a.ckSelectedAgent()
-			ui.Text(c, locales.CockpitAskGive(t.Title, ag.Name)).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.text).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
+			ui.Text(c, locales.CockpitAskGive(t.Title, ag.Name)).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.text).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
 			keyHint(c, pal, "↵", locales.CockpitGiveWord())
 			keyHint(c, pal, "Esc", locales.CommonCancel())
 			return

@@ -37,7 +37,7 @@ const (
 	hControl   = 28
 	hControlSm = 24
 	hRow       = 32
-	hRow2      = 48
+	hRow2      = 44
 	hChip      = 20
 	hKbd       = 18
 	dialogW    = 420
@@ -219,7 +219,7 @@ func emptyBlock(c *ui.Context, pal *palette, icon *ui.SVG, title, detail string,
 		if display {
 			size = fsDisplay
 		}
-		ui.Text(c, title).FontSize(size).FontWeight(wSemibold).TextColor(pal.text).TextAlign(ui.Center).MaxWidth(measure).MaxLines(2)
+		ui.Text(c, title).FontSize(size).FontWeight(wMedium).TextColor(pal.text).TextAlign(ui.Center).MaxWidth(measure).MaxLines(2)
 		if detail != "" {
 			ui.Text(c, detail).FontSize(fsBody).TextColor(pal.textMuted).MaxWidth(measure).TextAlign(ui.Center).LineHeight(1.45).MaxLines(3).Margin(sp2, 0, 0, 0)
 		}

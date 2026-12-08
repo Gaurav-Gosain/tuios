@@ -674,7 +674,7 @@ func confirmDialog(c *ui.Context, pal *palette, pending **confirmation, keys fun
 		if cf.destroy {
 			dropTyped(panel, "sheet confirm")
 		}
-		ui.Text(c, cf.title).FontSize(fsTitle).FontWeight(wSemibold).TextColor(pal.text).MaxLines(2)
+		ui.Text(c, cf.title).FontSize(fsTitle).FontWeight(wMedium).TextColor(pal.text).MaxLines(2)
 		ui.Text(c, cf.detail).FontSize(fsBody).TextColor(pal.textMuted).LineHeight(1.45).MaxLines(5)
 		ui.Row(c).Gap(sp2).Justify(ui.End).Margin(sp3, 0, 0, 0).Wrap().Children(func() {
 			var answer ui.Key
