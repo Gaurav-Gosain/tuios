@@ -340,7 +340,11 @@ func (a *App) commandItems() []paletteItem {
 	}
 	cmds = append(cmds, a.commandEntryItems()...)
 	cmds = append(cmds, a.pluginItems(s)...)
-	cmds = append(cmds, a.allKeymapItems(s, tuiosOf)...)
+	shown := map[string]bool{}
+	for _, it := range cmds {
+		shown[strings.ToLower(it.title)] = true
+	}
+	cmds = append(cmds, a.allKeymapItems(s, tuiosOf, shown)...)
 	for _, page := range settingsPages {
 		id := page.id
 		it := paletteItem{title: locales.PaletteSettingsPage(page.title()), words: "settings preferences " + id + " " + pageWords[id], run: func() { a.openSettings(id) }}
@@ -806,13 +810,20 @@ func paletteMark(m string) string {
 	return " · " + m
 }
 
-func (a *App) allKeymapItems(s *proto.Session, tuiosOf map[string]string) []paletteItem {
-	listed := map[string]bool{}
+func paletteAction(action string) string {
+	if to, ok := keyAliases[action]; ok {
+		return to
+	}
+	return config.CanonicalAction(action)
+}
+
+func (a *App) allKeymapItems(s *proto.Session, tuiosOf map[string]string, shown map[string]bool) []paletteItem {
+	listed := map[string]bool{"add_machine": true}
 	for _, r := range keyRows {
-		listed[r.action] = true
+		listed[r.action], listed[paletteAction(r.action)] = true, true
 	}
 	for _, ta := range tuiosOf {
-		listed[ta] = true
+		listed[ta], listed[paletteAction(ta)] = true, true
 	}
 	tui := s != nil && s.TUI
 	var out []paletteItem
@@ -820,19 +831,26 @@ func (a *App) allKeymapItems(s *proto.Session, tuiosOf map[string]string) []pale
 		if listed[action] || notInGuios[action] || strings.HasPrefix(action, config.OpenMenuPrefix) {
 			continue
 		}
-		if to, ok := keyAliases[action]; ok && listed[to] {
+		if to := paletteAction(action); listed[to] {
 			continue
+		} else {
+			listed[to] = true
 		}
 		desc := config.ActionDescriptions[action]
 		runs := guiosRunsAction(action)
 		if desc == "" || !runs && !tui {
 			continue
 		}
+		title := desc
+		if shown[strings.ToLower(title)] {
+			continue
+		}
+		shown[strings.ToLower(title)] = true
 		detail := ""
 		if !runs {
 			detail = locales.PaletteViaTui()
 		}
-		out = append(out, paletteItem{title: desc, detail: detail, keys: [2]string{"", a.prefixKeys(action)},
+		out = append(out, paletteItem{title: title, detail: detail, keys: [2]string{"", a.prefixKeys(action)},
 			words: action + " " + strings.ReplaceAll(action, "_", " ") + " " + desc,
 			run:   func() { a.runKeyAction(action) }})
 	}
