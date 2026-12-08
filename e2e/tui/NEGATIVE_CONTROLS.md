@@ -22363,5 +22363,9 @@ TestTRPTokenGrantsOnTheDaemon (e2e/tui/trp_token_grants_test.go) and TestTokenVe
 | path of wait-for is inert and fileWaitRefusal skips tokens | "a files token reads a file of this machine" (the wait matched) |
 | stream-pane session_id is inert in tokenVerbParams | TestTokenVerbParamsCoverTheRegistry: "looks like a target and is inert" |
 
+| holdMailListing and holdMailSend skip tokens, and tokenVerbParams skips list-agents and send-agent-message | "a mail token lists agents of every session" (it listed the agent of session elsewhere) |
+
+The token checks of holdMailListing and holdMailSend and the allowlist each hold a mail token in its session alone: with one of them off the test passes.
+
 The session_id check of holdToPane and the session id role of tokenVerbParams each hold the token alone, so a control must turn off both to see the token stream another session.
 
