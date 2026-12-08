@@ -1,5 +1,5 @@
 // Package progstatus implements the terminal side of the Program Status
-// Protocol, OSC 7501, revision 0.2 (2026-10-06):
+// Protocol, OSC 7501, revision 0.4 (2026-10-10):
 // https://www.superlogical.com/rex/docs/build/program-status
 //
 // A program writes OSC 7501 ; key=value:key=value ST to say what it is doing
@@ -79,7 +79,8 @@ const (
 	Auth       Kind = "auth"
 )
 
-// NoProgress is the Progress of a report or record that carries none.
+// NoProgress is the Progress of a report or record that carries none. Since
+// revision 0.3 that means the work is in progress with no known amount.
 const NoProgress = -1
 
 // Report is one OSC 7501 report that passed every check.

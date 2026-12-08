@@ -20,7 +20,7 @@ emulator, its daemon, its client and the `tuios status` command.
 
 The specification is at
 [superlogical.com/rex/docs/build/program-status](https://www.superlogical.com/rex/docs/build/program-status).
-This package follows revision 0.2 (2026-10-06).
+This package follows revision 0.4 (2026-10-10).
 
 ## Install
 
