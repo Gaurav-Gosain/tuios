@@ -805,7 +805,9 @@ func TestRecordWireFixtures(t *testing.T) {
 //   - each JSON verb request is sent to a live daemon of this build, and the
 //     answer must hold every key the release answered with, of the same JSON
 //     type, or the same error code. A verb the release did not have may
-//     answer now.
+//     answer now. The daemon's machine load is pinned to known numbers, so
+//     an answer holds the keys a machine leaves out when it reads nothing,
+//     such as mem_pct on macOS, on every machine.
 //
 // A payload type renamed after a release keeps its old name in
 // wireFixturePayloads. A field removed on purpose goes in wireRetiredFields,
@@ -977,6 +979,7 @@ var wireVerbCalls = []string{
 
 func runWireVerbs(t *testing.T, sp string, old []wireFixtureVerb) []wireFixtureVerb {
 	t.Helper()
+	pinWireMachineLoad(t)
 	calls := wireVerbCalls
 	if old != nil {
 		calls = make([]string, len(old))
@@ -1011,6 +1014,19 @@ func runWireVerbs(t *testing.T, sp string, old []wireFixtureVerb) []wireFixtureV
 		}
 	}
 	return out
+}
+
+func pinWireMachineLoad(t *testing.T) {
+	c := &machineLoadCache
+	c.Lock()
+	at, load1, memPct, loadOK := c.at, c.load1, c.memPct, c.loadOK
+	c.at, c.load1, c.memPct, c.loadOK = time.Now().Add(time.Hour), 1.5, 42, true
+	c.Unlock()
+	t.Cleanup(func() {
+		c.Lock()
+		c.at, c.load1, c.memPct, c.loadOK = at, load1, memPct, loadOK
+		c.Unlock()
+	})
 }
 
 func runWireScenario(t *testing.T, d *Daemon, sp string) {
