@@ -10,7 +10,8 @@ import (
 // tokens tuios-mobile uses too (appui.Tokens), the dark or the light set as
 // the card is dark or light, with the card's hue at a chroma of at most
 // appui.MaxChromeChroma. The accent and the state colours are the tokens',
-// whatever the theme.
+// whatever the theme. Amber marks an agent that waits only as a dot or an
+// icon tint: the text, chip and soft fill roles of attention are neutral.
 func V2(card Color, termFg Color) *Palette {
 	return fromTokens(appui.ForGround(color.NRGBA{card.R, card.G, card.B, 0xff}), card, termFg)
 }
@@ -51,6 +52,7 @@ func fromTokens(t appui.Tokens, card, termFg Color) *Palette {
 	p.Danger = c(t.Err)
 	p.Done, p.OnDone = c(t.Ok), c(t.Ground)
 	p.finish(termFg, card)
+	p.AttnText, p.AttnChip, p.AttnSoft = p.Text, p.Text, c(t.Fill)
 	return &p
 }
 

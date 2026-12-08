@@ -185,8 +185,8 @@ func keysRing(el ui.Element, on bool, pal *palette, radius float32) {
 	if !on {
 		return
 	}
-	col := pal.accent
+	col := pal.edgeHigh
 	el.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		p.Stroke(ui.Rect{X: r.X + 1, Y: r.Y + 1, W: r.W - 2, H: r.H - 2}, col, radius, 2)
+		p.Stroke(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}, col, radius, 1)
 	})
 }

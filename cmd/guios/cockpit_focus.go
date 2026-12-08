@@ -156,9 +156,9 @@ func (a *App) cockpitFocus(c *ui.Context, pal *palette) {
 			}
 			ui.Spacer(c)
 			word, col := a.ckStatePill(pal, ag, r.item)
-			ground, ink := col.Alpha(0.15), col
+			ground, ink := ui.Transparent, col
 			if st, _ := ckStatus(ag, r.item); st == proto.Waiting {
-				ground, ink = pal.attnFill, pal.attnInk
+				ink = pal.attnText
 			}
 			chip(c, pal, ground, ink, func() {
 				ui.Box(c).Size(6, 6).Radius(3).Background(ink).Shrink(0)
@@ -345,10 +345,8 @@ func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daem
 	pk := ck.peek
 	risky := len(it.Risk) > 0 || pk != nil && len(pk.risk) > 0
 	card := ui.Column(c.Key("approval")).Shrink(0).Margin(0, a.ckSide(24), 10, a.ckSide(24)).Padding(14, 16).Gap(10).Radius(rCard).
-		Background(pal.card).Border(1, pal.attention.Alpha(0.7))
-	if fresh {
-		card.Border(2, pal.attention)
-	}
+		Background(pal.popover)
+	raised(card, pal)
 	card.Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Size(8, 8).Radius(4).Background(pal.attention).Shrink(0)

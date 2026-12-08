@@ -191,10 +191,8 @@ func keyHint(c *ui.Context, pal *palette, key, what string) {
 	})
 }
 
-func countBadge(c *ui.Context, n int, bg, fg ui.Color) {
-	ui.Row(c).Height(hKbd).MinWidth(hKbd).Padding(0, 6).Radius(hKbd / 2).Background(bg).AlignItems(ui.Center).Justify(ui.Center).Shrink(0).Children(func() {
-		ui.Text(c, itoa(n)).FontSize(fsCaption).FontWeight(wSemibold).FontFeatures("tnum").TextColor(fg).SingleLine()
-	})
+func quietCount(c *ui.Context, n int, pal *palette) {
+	ui.Text(c, itoa(n)).FontSize(fsBody).FontFeatures("tnum").TextColor(pal.textFaint).SingleLine().Shrink(0)
 }
 
 func pathLine(c *ui.Context, key, path string, size float32, col ui.Color) ui.Element {
