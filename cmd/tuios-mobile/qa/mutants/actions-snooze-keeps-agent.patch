@@ -1,0 +1,14 @@
+diff --git a/cmd/tuios-mobile/phone/model.go b/cmd/tuios-mobile/phone/model.go
+index 03f74a1fb..af4a326cf 100644
+--- a/cmd/tuios-mobile/phone/model.go
++++ b/cmd/tuios-mobile/phone/model.go
+@@ -345,9 +345,6 @@ func BuildInbox(ms []Machine, filter string) Inbox {
+ 			decisions = append(decisions, row(*in.Decision))
+ 		}
+ 		for _, n := range in.Waiting {
+-			if !awake(n) {
+-				continue
+-			}
+ 			r := row(n)
+ 			if appui.Answerable(n.Item) {
+ 				decisions = append(decisions, r)

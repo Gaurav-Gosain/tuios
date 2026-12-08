@@ -98,6 +98,23 @@ func Needs(agents []dc.Agent, items []dc.AttentionItem) []Need {
 	return out
 }
 
+// Snoozable reports whether the person can snooze the item: not an
+// approval, plan or question a hook holds for an answer, not mail that
+// waits for its machine, and not an item of a machine that cannot be
+// reached. The computer refuses the rest with the same reasons.
+func Snoozable(it *dc.AttentionItem) bool {
+	if it == nil || it.SnoozedUntil != 0 || it.Stale {
+		return false
+	}
+	switch it.Kind {
+	case dc.AttentionPlan, dc.AttentionAsk, dc.AttentionOutbox:
+		return false
+	case dc.AttentionApproval:
+		return it.RequestID == ""
+	}
+	return true
+}
+
 // Answerable reports whether the person can answer the item from a
 // decision card: an approval a hook holds, which names no edit or plan the
 // card does not show.

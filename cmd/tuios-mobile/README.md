@@ -11,7 +11,8 @@ It shows what your agents need from you and lets you answer:
 - **Inbox**: a search by agent, session, machine, harness and question,
   and a machine pill. An approval as a card with Allow and Deny, an approve sheet
   with Always allow, and a reply. Then what else waits, what works and
-  what failed.
+  what failed. A long press on a row snoozes or dismisses it, with Undo,
+  and a snoozed row waits in its own section until it wakes.
 - **Agents** and their thread, **sessions** and their panes, **machines**
   and **settings**. The Sessions tab starts a session; a session's menu
   opens a new pane, renames the session and ends it; a pane's menu
@@ -155,6 +156,13 @@ An Android emulator reaches the machine's 127.0.0.1 at 10.0.2.2.
   script stops the SSH host, so only TRP carries the link. Both mutants
   `background-pane-keeps-client.patch` and
   `background-trp-never-dialled.patch` are bugs it must catch.
+- `qa/actions.sh` checks the Inbox actions besides an answer: a long
+  press on a row opens its sheet, which snoozes a question for an hour or
+  until it changes, dismisses a failed agent's error or mail, and wakes a
+  row from the Snoozed section, each with Undo for 10 seconds. After each
+  step it reads the daemon's own lists.
+  `qa/mutants/actions-snooze-keeps-agent.patch` and
+  `qa/mutants/actions-dismiss-keeps-agent.patch` are bugs it must catch.
 - `qa/glyphs.sh` checks that block and box drawing characters show no
   seam between cells at three text sizes, pixel by pixel on the frames.
   `qa/mutants/glyphs-from-font.patch` is a bug it must catch.

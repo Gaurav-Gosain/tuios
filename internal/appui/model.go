@@ -59,7 +59,7 @@ func (m *Model) Refresh() error {
 	agents, err := m.r.Agents()
 	var items []dc.AttentionItem
 	if err == nil {
-		items, err = m.r.Attention()
+		items, err = m.attention()
 	}
 	var sessions []dc.SessionRow
 	if err == nil {
@@ -130,6 +130,17 @@ func (m *Model) setUp(up bool) {
 func applyAttention(items []dc.AttentionItem, action string, it dc.AttentionItem) []dc.AttentionItem {
 	i := slices.IndexFunc(items, func(x dc.AttentionItem) bool { return x.ID == it.ID })
 	switch {
+	case action == dc.AttentionClosed && it.Closed == dc.AttentionClosedSnoozed:
+		it.Closed = ""
+		if it.SnoozedUntil == 0 {
+			it.SnoozedUntil = -1
+		}
+		items = slices.Clone(items)
+		if i >= 0 {
+			items[i] = it
+		} else {
+			items = append(items, it)
+		}
 	case action == dc.AttentionClosed:
 		if i >= 0 {
 			items = slices.Delete(slices.Clone(items), i, i+1)
@@ -141,6 +152,31 @@ func applyAttention(items []dc.AttentionItem, action string, it dc.AttentionItem
 		items = append(slices.Clone(items), it)
 	}
 	return items
+}
+
+func (m *Model) attention() ([]dc.AttentionItem, error) {
+	var out struct {
+		Items []dc.AttentionItem `json:"items"`
+	}
+	err := m.r.Call("list-attention", map[string]any{"include_snoozed": true}, &out)
+	return out.Items, err
+}
+
+// Mark runs mark-attention as the person, with params such as
+// {"id": ID, "action": "snooze", "for_ms": N}: snooze, wake, restore, settle
+// or unsettle. It returns the id the computer gives back: with settle, the
+// finished turn it closed, which unsettle takes to put it back.
+func (m *Model) Mark(params map[string]any) (string, error) {
+	var out struct {
+		ID string `json:"id"`
+	}
+	err := m.r.CallHuman("mark-attention", params, &out)
+	return out.ID, err
+}
+
+// Dismiss closes an Inbox item for the person.
+func (m *Model) Dismiss(id string) error {
+	return m.r.CallHuman("dismiss-attention", map[string]any{"id": id}, nil)
 }
 
 // Approve allows a held approval once, or always when always is set.

@@ -38,6 +38,8 @@ func (b *artBackend) OpenPane(string, string, string, func()) Pane     { return 
 func (b *artBackend) Pair(context.Context, string, func(string)) error { return nil }
 func (b *artBackend) Add(context.Context, string, string) error        { return nil }
 func (b *artBackend) Forget(string) error                              { return nil }
+func (b *artBackend) Mark(string, map[string]any) (string, error)      { return "", nil }
+func (b *artBackend) Dismiss(string, string) error                     { return nil }
 func (b *artBackend) Refresh()                                         {}
 func (b *artBackend) PublicKey() string                                { return "" }
 func (b *artBackend) Do(string, string, map[string]any) (map[string]any, error) {

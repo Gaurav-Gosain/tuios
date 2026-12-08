@@ -1,0 +1,13 @@
+diff --git a/cmd/tuios-mobile/phone/lifecycle.go b/cmd/tuios-mobile/phone/lifecycle.go
+index 0f12f4563..abd10491e 100644
+--- a/cmd/tuios-mobile/phone/lifecycle.go
++++ b/cmd/tuios-mobile/phone/lifecycle.go
+@@ -154,7 +154,7 @@ func (a *App) hidden(r Row) bool {
+ }
+ 
+ func (a *App) inboxNow(filter string) Inbox {
+-	return BuildInbox(a.snap.Machines, filter).Without(a.hidden)
++	return BuildInbox(a.snap.Machines, filter)
+ }
+ 
+ func (a *App) sheetActions(c *ui.Context, s *Style, r Row) {

@@ -72,6 +72,14 @@ type Backend interface {
 	Pair(ctx context.Context, link string, progress func(string)) error
 	// Add adds a computer by address and user, for a key added by hand.
 	Add(ctx context.Context, addr, user string) error
+	// Mark changes an Inbox item or an agent for the person, as the
+	// mark-attention verb does: params name the item by id, or the agent by
+	// session and window, and the action: snooze, wake, restore, settle or
+	// unsettle. It returns the id the computer gives back: with settle, the
+	// finished turn it closed, which unsettle takes to put it back.
+	Mark(machine string, params map[string]any) (string, error)
+	// Dismiss closes an Inbox item for the person.
+	Dismiss(machine, id string) error
 	// Forget removes a computer.
 	Forget(machine string) error
 	// Refresh reads every list again.
@@ -154,6 +162,8 @@ func (r Row) Name() string {
 		return r.Item.Name
 	case r.Agent != nil:
 		return r.Agent.Window
+	case r.Item != nil && r.Item.Kind == dc.AttentionMail:
+		return "Mail"
 	}
 	return "Agent"
 }
@@ -273,6 +283,26 @@ func (b Inbox) Search(q string) Inbox {
 	out.Waiting = need
 	out.Working = keep(b.Working)
 	out.Failed = keep(b.Failed)
+	out.Snoozed = keep(b.Snoozed)
+	return out
+}
+
+// Without drops the rows hide reports, from every section but Snoozed.
+func (b Inbox) Without(hide func(Row) bool) Inbox {
+	drop := func(rows []Row) []Row {
+		return slices.DeleteFunc(slices.Clone(rows), hide)
+	}
+	out := b
+	out.Waiting, out.Working, out.Failed = drop(b.Waiting), drop(b.Working), drop(b.Failed)
+	if b.Decision != nil && hide(*b.Decision) {
+		out.Decision = nil
+		out.Approvals--
+		if i := slices.IndexFunc(out.Waiting, func(r Row) bool { return appui.Answerable(r.Item) }); i >= 0 {
+			d := out.Waiting[i]
+			out.Decision = &d
+			out.Waiting = slices.Delete(out.Waiting, i, i+1)
+		}
+	}
 	return out
 }
 
@@ -284,6 +314,9 @@ type Inbox struct {
 	Waiting   []Row
 	Working   []Row
 	Failed    []Row
+	// Snoozed are the items the person snoozed, the soonest to wake first.
+	// They are not in Count.
+	Snoozed []Row
 }
 
 // Count is how many things wait for the person.
@@ -306,6 +339,19 @@ func BuildInbox(ms []Machine, filter string) Inbox {
 		}
 		st := m.State
 		in := st.Inbox
+		asleep := map[string]bool{}
+		for i := range st.Items {
+			if it := st.Items[i]; it.SnoozedUntil != 0 && it.Window != "" && it.Host == "" {
+				asleep[it.Session+"\x00"+it.Window] = true
+			}
+		}
+		awake := func(n appui.Need) bool {
+			if n.Item != nil || n.Agent < 0 || n.Agent >= len(st.Agents) {
+				return true
+			}
+			ag := st.Agents[n.Agent]
+			return ag.Host != "" || !asleep[ag.Session+"\x00"+ag.Window]
+		}
 		row := func(n appui.Need) Row {
 			r := Row{Machine: m.Name, Item: n.Item, Since: n.Since}
 			if n.Agent >= 0 && n.Agent < len(st.Agents) {
@@ -318,6 +364,9 @@ func BuildInbox(ms []Machine, filter string) Inbox {
 			decisions = append(decisions, row(*in.Decision))
 		}
 		for _, n := range in.Waiting {
+			if !awake(n) {
+				continue
+			}
 			r := row(n)
 			if appui.Answerable(n.Item) {
 				decisions = append(decisions, r)
@@ -326,13 +375,29 @@ func BuildInbox(ms []Machine, filter string) Inbox {
 			b.Waiting = append(b.Waiting, r)
 		}
 		for _, n := range in.Failed {
-			b.Failed = append(b.Failed, row(n))
+			if awake(n) {
+				b.Failed = append(b.Failed, row(n))
+			}
 		}
 		for _, i := range in.Working {
 			ag := st.Agents[i]
 			b.Working = append(b.Working, Row{Machine: m.Name, Agent: &ag, State: ag.State, Since: ag.StateAt})
 		}
+		for i := range st.Items {
+			it := st.Items[i]
+			if it.SnoozedUntil == 0 || it.Kind == dc.AttentionFinished || it.Kind == dc.AttentionOutbox {
+				continue
+			}
+			r := Row{Machine: m.Name, Item: &it, Since: it.Since}
+			for j := range st.Agents {
+				if ag := st.Agents[j]; ag.Session == it.Session && ag.Window == it.Window && it.Window != "" && ag.Host == it.Host {
+					r.Agent, r.State = &ag, ag.State
+				}
+			}
+			b.Snoozed = append(b.Snoozed, r)
+		}
 	}
+	slices.SortStableFunc(b.Snoozed, func(x, y Row) int { return cmp64(wakeAt(x.Item), wakeAt(y.Item)) })
 	slices.SortStableFunc(decisions, func(x, y Row) int { return cmp64(x.Item.Since, y.Item.Since) })
 	b.Approvals = len(decisions)
 	if len(decisions) > 0 {
@@ -342,6 +407,13 @@ func BuildInbox(ms []Machine, filter string) Inbox {
 	}
 	slices.SortStableFunc(b.Working, func(x, y Row) int { return cmp64(x.Since, y.Since) })
 	return b
+}
+
+func wakeAt(it *dc.AttentionItem) int64 {
+	if it.SnoozedUntil < 0 {
+		return 1<<63 - 1
+	}
+	return it.SnoozedUntil
 }
 
 func cmp64(a, b int64) int {

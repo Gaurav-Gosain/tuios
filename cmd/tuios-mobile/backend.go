@@ -160,6 +160,22 @@ func (b *backend) Deny(machine string, it dc.AttentionItem, message string) erro
 	return m.Deny(it, message)
 }
 
+func (b *backend) Mark(machine string, params map[string]any) (string, error) {
+	_, m, err := b.remoteSoon(machine)
+	if err != nil {
+		return "", err
+	}
+	return m.Mark(params)
+}
+
+func (b *backend) Dismiss(machine, id string) error {
+	_, m, err := b.remoteSoon(machine)
+	if err != nil {
+		return err
+	}
+	return m.Dismiss(id)
+}
+
 func (b *backend) Reply(machine string, ag dc.Agent, text string) error {
 	r, _, err := b.remoteSoon(machine)
 	if err != nil {

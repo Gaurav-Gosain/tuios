@@ -11,7 +11,7 @@ import (
 )
 
 func (a *App) inbox(c *ui.Context, s *Style, compact bool) {
-	b := BuildInbox(a.snap.Machines, a.filter).Search(a.query)
+	b := a.inboxNow(a.filter).Search(a.query)
 	if a.searching {
 		a.searchBar(c, s)
 	} else {
@@ -57,6 +57,7 @@ func (a *App) inbox(c *ui.Context, s *Style, compact bool) {
 			}
 			a.rows(c, s, "Working", b.Working)
 			a.rows(c, s, "Failed", b.Failed)
+			a.rows(c, s, "Snoozed", b.Snoozed)
 		})
 	})
 }
@@ -241,8 +242,12 @@ func (a *App) row(c *ui.Context, s *Style, r Row) {
 	if t := a.top(); t != nil && a.lay.Regions > 1 && t.Machine == r.Machine && t.Window != "" && t.Window == r.Window() && t.Session == r.Session() {
 		sel = true
 	}
+	dot := s.StateColor(r.State, r.Item)
+	if r.Item != nil && r.Item.SnoozedUntil != 0 {
+		dot = nil
+	}
 	el := ui.Row(c.Key("row-"+r.Key())).Gap(12).Padding(12, 0, 0, 0).AlignItems(ui.Start).Children(func() {
-		s.Tile(c, r.Harness(), appui.PhoneTile, s.StateColor(r.State, r.Item), s.Ground)
+		s.Tile(c, r.Harness(), appui.PhoneTile, dot, s.Ground)
 		ui.Column(c).Grow(1).Basis(0).Gap(2).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				s.Txt(c, r.Name(), s.Type.RowName, s.Text).SingleLine().Ellipsis("...").Shrink(1)
@@ -256,6 +261,9 @@ func (a *App) row(c *ui.Context, s *Style, r Row) {
 			}
 			if why := a.Ended(r); why != "" {
 				s.Txt(c, why, s.Type.Meta, s.Text3).Wrap()
+			}
+			if r.Item != nil && r.Item.SnoozedUntil != 0 {
+				s.Txt(c, snoozedWords(a.now(), r.Item.SnoozedUntil), s.Type.Meta, s.Text3).Wrap()
 			}
 			ui.Box(c).Height(12)
 			if !sel {
@@ -300,6 +308,10 @@ func (a *App) rowMenu(r Row) {
 }
 
 func (a *App) openRow(r Row) {
+	if r.Item != nil && r.Item.SnoozedUntil != 0 {
+		a.OpenItem(r)
+		return
+	}
 	if a.lay.Regions > 1 && r.Window() != "" {
 		a.openPane(r.Machine, r.Session(), r.Window(), r.Name(), r.Harness())
 		return
@@ -415,7 +427,10 @@ func (a *App) approveSheet(c *ui.Context, s *Style, r Row) {
 			if line := sheetLine(r); line != "" {
 				s.Txt(c, line, appui.Font{Size: 16, Line: 22, Weight: 400}, s.Text2).Wrap()
 			}
-			if cmd != "" {
+			if r.Item != nil && r.Item.SnoozedUntil != 0 {
+				s.Txt(c, snoozedWords(a.now(), r.Item.SnoozedUntil)+".", appui.Font{Size: 16, Line: 22, Weight: 400}, s.Text2).Wrap()
+			}
+			if cmd != "" && strings.TrimSpace(cmd) != strings.TrimSpace(title) {
 				ui.Box(c).Padding(14, 16).Radius(16).Background(s.Well).Children(func() {
 					s.Mono(c, cmd, s.Type.Command, s.Text).Wrap()
 				})
@@ -429,6 +444,7 @@ func (a *App) approveSheet(c *ui.Context, s *Style, r Row) {
 					a.openPane(r.Machine, r.Session(), r.Window(), r.Name(), r.Harness())
 				}
 			}
+			a.sheetActions(c, s, r)
 			a.sheetReply(c, s, r)
 		})
 	})
@@ -550,7 +566,7 @@ func harnessName(h string) string {
 }
 
 func (a *App) inboxActions(c *ui.Context, s *Style, quiet bool) {
-	b := BuildInbox(a.snap.Machines, a.filter)
+	b := a.inboxNow(a.filter)
 	if b.Decision == nil && quiet {
 		return
 	}

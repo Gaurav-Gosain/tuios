@@ -163,6 +163,9 @@ type App struct {
 	ask         *askState
 	listGen     int
 	queuedText  map[string]string
+	snoozePick  string
+	undo        *undoOffer
+	dismissed   map[string]int64
 
 	pair pairState
 	add  addState
@@ -568,7 +571,7 @@ func (a *App) emptyDetail(c *ui.Context, s *Style) {
 }
 
 func (a *App) capsule(c *ui.Context, s *Style) {
-	inbox := BuildInbox(a.snap.Machines, "")
+	inbox := a.inboxNow("")
 	ui.Row(c.Key("capsule")).Absolute().Bottom(capsuleBottom).LeftPercent(50).TranslatePercent(-50, 0).
 		Height(capsuleHeight).Radius(capsuleHeight/2).Padding(6).Gap(4).Background(s.Raised).
 		Shadow(0, 12, 32, -8, ui.RGBA(0, 0, 0, shadowAlpha(s))).Border(1, s.Line).Children(func() {
@@ -603,7 +606,7 @@ func shadowAlpha(s *Style) float32 {
 
 func (a *App) rail(c *ui.Context, s *Style) {
 	labels := a.lay.Nav == appui.NavRailLabels
-	inbox := BuildInbox(a.snap.Machines, "")
+	inbox := a.inboxNow("")
 	ui.Column(c.Key("rail")).Width(appui.RailWidth).Shrink(0).Padding(16, 0).Gap(8).AlignItems(ui.Center).Children(func() {
 		for _, t := range tabs {
 			sel := a.tab == t.tab
@@ -634,6 +637,9 @@ func (a *App) rail(c *ui.Context, s *Style) {
 
 func (a *App) toastView(c *ui.Context, s *Style) {
 	if a.toast == "" {
+		if a.sheet == nil {
+			a.undoView(c, s)
+		}
 		return
 	}
 	if a.now().Sub(a.toastAt) > 4*time.Second {
