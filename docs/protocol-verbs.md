@@ -251,6 +251,9 @@ It also has more about the verbs that need it.
 - [`transfer-resume`](#transfer-resume)
 - [`transfer-start`](#transfer-start)
 - [`trp-pin`](#trp-pin)
+- [`trp-token-create`](#trp-token-create)
+- [`trp-token-list`](#trp-token-list)
+- [`trp-token-revoke`](#trp-token-revoke)
 - [`unlock-worktree`](#unlock-worktree)
 - [`unsubscribe`](#unsubscribe)
 - [`verify-fan`](#verify-fan)
@@ -6542,6 +6545,71 @@ No params.
 
 ```json
 {"id":1,"verb":"trp-pin"}
+```
+
+### `trp-token-create`
+
+Make an agent token for the TRP server of this machine. An agent or a script on another machine gives the token in place of an SSH key, and gets only what the token names: pane grants, held by the daemon as for a pane, and TRP streams. A token that names no grant and no stream is refused, because it would grant nothing. The token is in the result once and is never shown again: the daemon keeps only its SHA-256. Only the person, or a pane that holds admin and every grant of the token, can make one, and never over a link. TRP is experimental.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `label` | string |  |  | A name for the token, for the person, at most 64 bytes. Default: token and the start of its id. |
+| `grants` | []string |  |  | Pane grants: read, write, mail, fan, respond, files, task or admin. See tuios pane-grants for what each allows. admin cannot be bound to a session or to panes. One of `read`, `write`, `mail`, `fan`, `respond`, `files`, `task`, `admin` or `none`. |
+| `streams` | []string |  |  | TRP streams the token may open: attach (a full client, needs admin), transfer (tuios cp over TRP, needs admin), forward (a port forward). Default: none. One of `attach`, `transfer` or `forward`. |
+| `session` | string |  |  | Bind the grants to this session, by name or id. Read grants also reach its fan group, as for a pane in it. |
+| `panes` | []string |  |  | The only panes of the session the token may type into, by name, index or id. Needs session, and write, fan or respond. |
+| `expires` | string |  | `1h` | How long the token works: 30m, 8h or 7d, from 1 minute to 30 days. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `token` | string | The token: tt1_, the id, _ and the secret. Keep it secret. It is shown only here. |
+| `scopes` | []string | The scopes a TRP Welcome gives a client of the token: each grant, stream:NAME, session:ID and pane:ID. |
+| `running` | bool | True when a TRP server runs on this machine. |
+| `pin` | string | The pin of the TRP server key, for the client. Absent when no server runs. |
+| `port` | int | The port of the TRP server. Absent when no server runs. |
+| `id` | string | The id of the token. It names the token in trp-token-list and trp-token-revoke. It is not a secret. |
+| `label` | string | The label of the token, for the person. |
+| `grants` | []string | The pane grants of the token. The daemon holds every verb and event of the token to them, as for a pane. |
+| `streams` | []string | The TRP streams the token may open: attach, transfer or forward. |
+| `session` | string | The name of the session the token is bound to now. Absent for a token not bound to a session. |
+| `session_id` | string | The id of that session. The token follows the session by id, so a rename changes nothing. |
+| `panes` | []string | The only panes the token may type into, by window id. Absent for no such limit. |
+| `created` | string | When the token was made, RFC 3339 in UTC. |
+| `expires` | string | When the token stops working, RFC 3339 in UTC. |
+
+```json
+{"id":1,"verb":"trp-token-create","params":{"label":"ci reader","grants":["read"],"session":"work","expires":"8h"}}
+```
+
+### `trp-token-list`
+
+List the agent tokens of the TRP server of this machine that have not expired, oldest first. It never shows a secret. Only the person, or a pane that holds admin, can list them, and never over a link.
+
+No params.
+
+| Result field | Type | Description |
+|---|---|---|
+| `tokens` | []object | One object per token: id, label, grants, streams, session, session_id, panes, created, expires. |
+
+```json
+{"id":1,"verb":"trp-token-list"}
+```
+
+### `trp-token-revoke`
+
+Revoke an agent token. A TRP server refuses it from then on, closes the connections that use it and ends their sessions, so a resume cannot bring them back. Only the person, or a pane that holds admin and every grant of the token, can revoke one, and never over a link.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  | The id of the token, as trp-token-list gives it. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `id` | string | The id of the revoked token. |
+| `revoked` | bool | True when the token was revoked. |
+
+```json
+{"id":1,"verb":"trp-token-revoke","params":{"id":"mfrggzdfmztwq2lk"}}
 ```
 
 ### `unlock-worktree`

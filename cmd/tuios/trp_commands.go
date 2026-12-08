@@ -58,6 +58,7 @@ calls of a process in a pane as calls from that pane.`,
 	}
 	cmd.Flags().StringVar(&listen, "listen", "", "Address to listen on, such as :7878")
 	cmd.Flags().StringVar(&authorizedKeys, "authorized-keys", "", "File of the SSH keys that may connect (default ~/.ssh/authorized_keys)")
+	cmd.AddCommand(newServerTokenCommand())
 	cmd.AddCommand(&cobra.Command{
 		Use:   "pin",
 		Short: "Print the pin of the TRP server key",

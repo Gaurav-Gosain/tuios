@@ -22192,3 +22192,21 @@ Run on 2026-12-07 on macOS. The tests are in `rail_projects_test.go`. The fixtur
 | `projects` taken out of `config.SidebarSectionNames` | all four, and `TestRailProjectsSettingsAddsTheSection` says "the Sections editor has no projects row under Not on the rail" | **caught** |
 
 The first control was found by a failure, not planned. On a slow run the daemon labelled the session with its checkout before the assertion, and the section put every pane under that repository. The fixture now starts the session in a checkout, so the record is there on every run.
+
+## TRP agent tokens
+
+`TestTRPTokenStore` (`trp_token_test.go`) makes, lists and revokes agent tokens with `tuios server token`. It checks every refusal: a token with no grant and no stream, attach or transfer without admin, admin bound to a session, panes without a session or with only read, a pane of another session, an expiry over 30 days and an unknown grant. A pane with read and write is refused, and an admin pane is refused respond, which admin does not imply; the same admin pane then makes a read token, as a control. The token file must hold the id and not the secret, with mode 0600. After the session is renamed, the token lists the new name. A revoked token is not listed, and a second revoke says no token has the id.
+
+Run on 2026-12-08 on macOS (go1.27.4), real backend, on this branch with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A token with no scope is made | `Validate` in `internal/trptoken/trptoken.go` drops the check for no grant and no stream | "no grant and no stream was not refused" | **caught** |
+| A pane gives more than it holds | `tokenCallerAllowed` in `internal/session/trp_token.go` drops the `Covers` check | "an admin pane made a token with respond, which admin does not hold" | **caught** |
+| The file keeps the secret | `Create` stores the secret in place of its hash | "the token file keeps the secret, or not the id" | **caught** |
+| The session follows its name | `viewToken` shows the stored name, not the name of the session id | "the token did not follow its session by id" | **caught** |
+| attach without admin | `Validate` drops the admin check for attach and transfer | "attach without admin was not refused" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPTokenStore$' .
+```

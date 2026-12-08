@@ -1963,7 +1963,7 @@ A pane attaches to the card it holds, and to the card it finished while that car
 
 ### Other machines
 
-[`list-hosts`](protocol-verbs.md#list-hosts), [`list-host-sessions`](protocol-verbs.md#list-host-sessions), [`list-host-agents`](protocol-verbs.md#list-host-agents), [`open-host-connection`](protocol-verbs.md#open-host-connection), [`stream-pane`](protocol-verbs.md#stream-pane), [`attach-presence`](protocol-verbs.md#attach-presence), [`register-push`](protocol-verbs.md#register-push), [`trp-pin`](protocol-verbs.md#trp-pin).
+[`list-hosts`](protocol-verbs.md#list-hosts), [`list-host-sessions`](protocol-verbs.md#list-host-sessions), [`list-host-agents`](protocol-verbs.md#list-host-agents), [`open-host-connection`](protocol-verbs.md#open-host-connection), [`stream-pane`](protocol-verbs.md#stream-pane), [`attach-presence`](protocol-verbs.md#attach-presence), [`register-push`](protocol-verbs.md#register-push), [`trp-pin`](protocol-verbs.md#trp-pin), [`trp-token-create`](protocol-verbs.md#trp-token-create), [`trp-token-list`](protocol-verbs.md#trp-token-list), [`trp-token-revoke`](protocol-verbs.md#trp-token-revoke).
 
 Rex servers: [`list-rex`](protocol-verbs.md#list-rex), [`rex-pane`](protocol-verbs.md#rex-pane), [`rex-close`](protocol-verbs.md#rex-close). See [REX.md](REX.md).
 
