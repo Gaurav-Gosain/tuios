@@ -22502,3 +22502,5 @@ TestSettingsAgentTokens (e2e/tui/settings_agent_tokens_test.go). Each control is
 | The form does not send the session | "the made token never showed on the page" (the daemon refuses read with no session) |
 | A refused make is not shown on the form | "a read token with no session was not refused on the page" |
 | A changed field does not clear the old refusal | "the cursor is not on Make" (the Make row still says the token was not made) |
+| Enter on Revoke revokes at once, with no question | "enter on Revoke did not ask first" |
+| The question stays when the token page opens again | "the old question still shows when the page opens again" |

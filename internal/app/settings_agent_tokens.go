@@ -1,11 +1,13 @@
 package app
 
 import (
+	"image/color"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 )
@@ -24,6 +26,7 @@ type agentTokensState struct {
 	madeID  string
 	form    agentTokenForm
 	formErr string
+	confirm string
 }
 
 type agentTokenForm struct {
@@ -174,11 +177,11 @@ func agentTokenExpiry(rfc string) string {
 func (m *OS) agentTokenItem(v agentTokenView) settingItem {
 	return settingItem{
 		Label:   v.Label,
-		Desc:    agentTokenSummary(v) + " Id " + v.ID + ". Press enter to revoke it.",
-		Control: controlEnum,
-		Options: []string{"open"},
+		Desc:    agentTokenSummary(v) + " Id " + v.ID + ". Press enter to open it.",
+		Control: controlStatus,
 		value:   func(*OS) string { return agentTokenExpiry(v.Expires) },
 		activate: func(m *OS) tea.Cmd {
+			m.agentTokens.confirm = ""
 			m.pushSettingsPage(v.Label, func(m *OS) []settingItem { return m.agentTokenDetailRows(v) })
 			return nil
 		},
@@ -189,19 +192,36 @@ func (m *OS) agentTokenDetailRows(v agentTokenView) []settingItem {
 	return []settingItem{
 		agentTokenStatusRow("Scope", agentTokenSummary(v)),
 		{Label: "Expires", Desc: "The token stops working at this time.", Control: controlStatus, value: func(*OS) string { return agentTokenExpiry(v.Expires) }},
-		{
+		m.agentTokenRevokeRow(v),
+	}
+}
+
+func (m *OS) agentTokenRevokeRow(v agentTokenView) settingItem {
+	if m.agentTokens.confirm != v.ID {
+		return settingItem{
 			Label:   "Revoke",
-			Desc:    "Stop the token now. The TRP server ends the sessions that use it within a second. You cannot undo this. Press enter.",
+			Desc:    "Stop the token now. The TRP server ends the sessions that use it within a second. You cannot undo this. Press enter, then tuios asks you to make sure.",
 			Control: controlEnum,
 			Options: []string{"revoke"},
-			value: func(m *OS) string {
-				if m.agentTokens.busy {
-					return "working"
-				}
-				return "revoke"
+			value:   func(*OS) string { return "revoke" },
+			activate: func(m *OS) tea.Cmd {
+				m.agentTokens.confirm = v.ID
+				return nil
 			},
-			activate: func(m *OS) tea.Cmd { return m.revokeAgentTokenCmd(v.ID) },
+		}
+	}
+	return settingItem{
+		Label:   "Revoke " + v.Label + "?",
+		Desc:    "Press enter to revoke the token. Press esc to keep it.",
+		Control: controlStatus,
+		value: func(m *OS) string {
+			if m.agentTokens.busy {
+				return "working"
+			}
+			return "enter revoke, esc keep"
 		},
+		ink:      func(pal chromekit.Palette) color.Color { return pal.Warning },
+		activate: func(m *OS) tea.Cmd { return m.revokeAgentTokenCmd(v.ID) },
 	}
 }
 
@@ -353,6 +373,7 @@ func (m *OS) applyAgentTokenRevoked(msg AgentTokenRevokedMsg) tea.Cmd {
 		m.ShowNotification("The token was not revoked. "+verbErrorSentence(msg.Err), "error", m.Settings.NotificationErrorDuration)
 		return nil
 	}
+	st.confirm = ""
 	if st.madeID == msg.ID {
 		st.made, st.madeID = "", ""
 	}
