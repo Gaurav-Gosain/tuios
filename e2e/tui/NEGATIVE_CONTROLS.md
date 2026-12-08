@@ -22723,3 +22723,23 @@ The control holds a draw after its pause check until a Ctrl+C sets the pause, th
 | --- | --- |
 | the parent commit, with the forced order | 1 of 3 runs: "the pane never showed [\"Cancel the copy, or keep it running? [c/k]\"]", the block drawn over the prompt |
 | the fix, with the same forced order | not caught, 3 of 3 runs pass: the pause waits for the draw |
+## stream-pane output batching
+
+`TestStreamPaneBatchesABurst` (`e2e/tui/stream_pane_batch_test.go`) streams a
+pane over the local socket while awk writes 20,000 lines with a flush after
+each, and then types 20 keys 150 ms apart. It holds the frames of the burst to
+at least 2 KiB on average and the median echo of a key to under 15 ms. Run on
+2026-12-08 on macOS, real backend. The artifact is `stream-batch.txt` under
+`TUIOS_E2E_FRAMES`.
+
+| Control | Test | Result |
+| --- | --- | --- |
+| The batch wait left out of `paneStream.stream` (the build before the change) | `TestStreamPaneBatchesABurst` | **caught**: "the 3759 frames of the burst averaged 303 bytes" |
+| The batch wait made unconditional and 30 ms long | `TestStreamPaneBatchesABurst` | **caught**: "the median echo of a key typed after a quiet spell took 30.9ms" |
+
+The fixed build sent the same burst in 8 frames (138 KB each on average), and
+the median echo was 0.15 ms.
+
+```sh
+just e2e '^TestStreamPaneBatchesABurst$' -v
+```

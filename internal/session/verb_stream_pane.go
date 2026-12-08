@@ -34,6 +34,7 @@ const (
 	paneFrameHeader      = 5
 	maxPaneInputFrame    = largeFrame
 	maxPaneOutputFrame   = 256 << 10
+	outputBatch          = 4 * time.Millisecond
 	maxLeaseDim          = 4096
 	paneInputBytes       = 4 * maxPaneInputFrame
 	paneInputFrames      = 4096
@@ -346,12 +347,22 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 	defer tick.Stop()
 	quiet := 0
 	var out []byte
+	var sent time.Time
+	held := false
+	batch := time.NewTimer(outputBatch)
+	batch.Stop()
+	defer batch.Stop()
 	flush := func() error {
+		if held {
+			held = false
+			batch.Stop()
+		}
 		if len(out) == 0 {
 			return nil
 		}
 		err := ps.writeSeqFrame(paneFrameOutput, ps.pos, out)
 		out = out[:0]
+		sent = time.Now()
 		return err
 	}
 	take := func(c ptyChunk) error {
@@ -430,11 +441,26 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 					return err
 				}
 			}
+			if wait := outputBatch - time.Since(sent); len(out) > 0 && wait > 0 {
+				if !held {
+					held = true
+					batch.Reset(wait)
+				}
+				continue
+			}
+			if err := flush(); err != nil {
+				return err
+			}
+		case <-batch.C:
+			held = false
 			if err := flush(); err != nil {
 				return err
 			}
 		}
 		if ps.sub.gapped.Load() && ps.sub.out.len() == 0 {
+			if err := flush(); err != nil {
+				return err
+			}
 			if err := ps.recoverGap(); err != nil {
 				return err
 			}
