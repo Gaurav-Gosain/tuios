@@ -46,6 +46,7 @@ func (e *Emulator) setAltScreenMode(on bool) {
 		e.scrs[1].cur = e.scrs[0].cur
 		e.scr.Clear()
 	} else {
+		e.scrs[0].cur.Hidden = e.scrs[1].cur.Hidden
 		e.scr = &e.scrs[0]
 	}
 	e.cachedSyncOutput.Store(false)
