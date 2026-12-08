@@ -21,22 +21,21 @@ type palette struct {
 	rowSelBorder ui.Color
 	rowShadow    ui.Color
 
-	card          ui.Color
-	cardBorder    ui.Color
-	cardShadow    ui.Color
-	cardShadow2   ui.Color
-	floatShadow   ui.Color
-	cardDim       ui.Color
-	edge          ui.Color
-	edgeHigh      ui.Color
-	veil          ui.Color
-	buttonBg      ui.Color
-	control       ui.Color
-	controlHover  ui.Color
-	controlShadow bool
-	controlLight  ui.Color
-	divider       ui.Color
-	chip          ui.Color
+	card         ui.Color
+	cardBorder   ui.Color
+	cardShadow   ui.Color
+	cardShadow2  ui.Color
+	floatShadow  ui.Color
+	cardDim      ui.Color
+	edge         ui.Color
+	edgeHigh     ui.Color
+	veil         ui.Color
+	buttonBg     ui.Color
+	control      ui.Color
+	controlHover ui.Color
+	controlLight ui.Color
+	divider      ui.Color
+	chip         ui.Color
 
 	attention             ui.Color
 	attnSoft              ui.Color
@@ -64,55 +63,54 @@ type palette struct {
 
 func fromRoles(r *roles.Palette) *palette {
 	return &palette{
-		dark:          r.Dark,
-		sidebar:       toUI(r.Sidebar),
-		text:          toUI(r.Text),
-		textMuted:     toUI(r.TextMuted),
-		textFaint:     toUI(r.TextFaint),
-		rowHover:      toUI(r.RowHover),
-		rowSelected:   toUI(r.RowSelected),
-		rowSelBorder:  toUI(r.RowSelBorder),
-		rowShadow:     toUI(r.RowShadow),
-		card:          toUI(r.Card),
-		cardBorder:    toUI(r.CardBorder),
-		cardShadow:    toUI(r.CardShadow),
-		cardShadow2:   toUI(r.CardShadow2),
-		floatShadow:   toUI(r.FloatShadow),
-		cardDim:       toUI(r.CardDim),
-		edge:          toUI(r.Edge),
-		edgeHigh:      toUI(r.EdgeHigh),
-		veil:          toUI(r.Veil),
-		buttonBg:      toUI(r.ButtonBg),
-		control:       toUI(r.Control),
-		controlHover:  toUI(r.ControlHover),
-		controlShadow: r.ControlShadow,
-		controlLight:  toUI(r.ControlLight),
-		divider:       toUI(r.Divider),
-		chip:          toUI(r.Chip),
-		attention:     toUI(r.Attention),
-		attnSoft:      toUI(r.AttnSoft),
-		focusLine:     toUI(r.FocusLine),
-		attnText:      toUI(r.AttnText),
-		attnChip:      toUI(r.AttnChip),
-		done:          toUI(r.Done),
-		onDone:        toUI(r.OnDone),
-		danger:        toUI(r.Danger),
-		dangerText:    toUI(r.DangerText),
-		dangerFill:    toUI(r.DangerFill),
-		dangerTag:     toUI(r.DangerTag),
-		accent:        toUI(r.Accent),
-		accentText:    toUI(r.AccentText),
-		accentFill:    toUI(r.AccentFill),
-		accentInk:     toUI(r.AccentInk),
-		attnFill:      toUI(r.AttnFill),
-		attnInk:       toUI(r.AttnInk),
-		primBg:        toUI(r.PrimBg),
-		primFg:        toUI(r.PrimFg),
-		work:          toUI(r.Work),
-		overlay:       toUI(r.Overlay),
-		popover:       toUI(r.Popover),
-		kbd:           toUI(r.Kbd),
-		kbdBorder:     toUI(r.KbdBorder),
+		dark:         r.Dark,
+		sidebar:      toUI(r.Sidebar),
+		text:         toUI(r.Text),
+		textMuted:    toUI(r.TextMuted),
+		textFaint:    toUI(r.TextFaint),
+		rowHover:     toUI(r.RowHover),
+		rowSelected:  toUI(r.RowSelected),
+		rowSelBorder: toUI(r.RowSelBorder),
+		rowShadow:    toUI(r.RowShadow),
+		card:         toUI(r.Card),
+		cardBorder:   toUI(r.CardBorder),
+		cardShadow:   toUI(r.CardShadow),
+		cardShadow2:  toUI(r.CardShadow2),
+		floatShadow:  toUI(r.FloatShadow),
+		cardDim:      toUI(r.CardDim),
+		edge:         toUI(r.Edge),
+		edgeHigh:     toUI(r.EdgeHigh),
+		veil:         toUI(r.Veil),
+		buttonBg:     toUI(r.ButtonBg),
+		control:      toUI(r.Control),
+		controlHover: toUI(r.ControlHover),
+		controlLight: toUI(r.ControlLight),
+		divider:      toUI(r.Divider),
+		chip:         toUI(r.Chip),
+		attention:    toUI(r.Attention),
+		attnSoft:     toUI(r.AttnSoft),
+		focusLine:    toUI(r.FocusLine),
+		attnText:     toUI(r.AttnText),
+		attnChip:     toUI(r.AttnChip),
+		done:         toUI(r.Done),
+		onDone:       toUI(r.OnDone),
+		danger:       toUI(r.Danger),
+		dangerText:   toUI(r.DangerText),
+		dangerFill:   toUI(r.DangerFill),
+		dangerTag:    toUI(r.DangerTag),
+		accent:       toUI(r.Accent),
+		accentText:   toUI(r.AccentText),
+		accentFill:   toUI(r.AccentFill),
+		accentInk:    toUI(r.AccentInk),
+		attnFill:     toUI(r.AttnFill),
+		attnInk:      toUI(r.AttnInk),
+		primBg:       toUI(r.PrimBg),
+		primFg:       toUI(r.PrimFg),
+		work:         toUI(r.Work),
+		overlay:      toUI(r.Overlay),
+		popover:      toUI(r.Popover),
+		kbd:          toUI(r.Kbd),
+		kbdBorder:    toUI(r.KbdBorder),
 	}
 }
 

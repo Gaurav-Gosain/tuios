@@ -268,7 +268,7 @@ func fieldFace(frame ui.Element, focused bool, pal *palette) ui.Element {
 	frame.Background(bg).InsetShadow(0, 0, 0, 1, stroke)
 	glow := frame.Animate("glow", b2f(focused), dFade)
 	if glow > 0 {
-		frame.Shadow(0, 0, 0, 3.5*glow, pal.accent.Alpha(0.32*glow)).InsetShadow(0, 0, 0, 1, pal.accent.Alpha(0.75*glow))
+		frame.InsetShadow(0, 0, 0, 1.5, pal.accent.Alpha(glow))
 	}
 	return frame
 }
