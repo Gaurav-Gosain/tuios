@@ -22365,6 +22365,9 @@ TestTRPTokenGrantsOnTheDaemon (e2e/tui/trp_token_grants_test.go) and TestTokenVe
 
 | holdMailListing and holdMailSend skip tokens, and tokenVerbParams skips list-agents and send-agent-message | "a mail token lists agents of every session" (it listed the agent of session elsewhere) |
 
+| holdTokenParams checks the from that the daemon wrote in for a token | "a mail token mails a pane of its session" (refused: pane token:mailer is not in the session of the token) |
+| sendAgentMessage resolves the from of a token as a window | "a mail token mails a pane of its session" (window_not_found for token:mailer) |
+
 The token checks of holdMailListing and holdMailSend and the allowlist each hold a mail token in its session alone: with one of them off the test passes.
 
 The session_id check of holdToPane and the session id role of tokenVerbParams each hold the token alone, so a control must turn off both to see the token stream another session.

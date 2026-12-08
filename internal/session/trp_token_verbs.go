@@ -115,6 +115,9 @@ func (d *Daemon) holdTokenParams(verb string, pa *paneAuth, params json.RawMessa
 				return deny(name + " names a session other than the session of the token")
 			}
 		case tokPane:
+			if s == pa.window {
+				continue
+			}
 			if _, err := findWindowStateIndex(sess.GetState().Windows, s); err != nil {
 				return deny("pane " + echoName(s) + " is not in the session of the token")
 			}
@@ -129,4 +132,15 @@ func tokenParamEmpty(raw json.RawMessage) bool {
 		return true
 	}
 	return false
+}
+
+func tokenSender(cs *connState) string {
+	if cs == nil {
+		return ""
+	}
+	ta := cs.tokenBound.Load()
+	if ta == nil {
+		return ""
+	}
+	return "token:" + ta.label
 }
