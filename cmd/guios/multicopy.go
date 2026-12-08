@@ -189,6 +189,7 @@ func (a *App) multiCopyText(all []*copyMode) (string, int) {
 	if len(panes) == 0 {
 		return "", 0
 	}
+	slices.SortStableFunc(panes, func(x, y multicopy.Pane) int { return x.Index - y.Index })
 	return multicopy.Format(a.mc.format, panes), len(panes)
 }
 
