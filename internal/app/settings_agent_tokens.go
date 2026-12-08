@@ -23,7 +23,6 @@ type agentTokensState struct {
 	loaded  bool
 	busy    bool
 	made    string
-	madeID  string
 	form    agentTokenForm
 	formErr string
 	confirm string
@@ -344,7 +343,7 @@ func (m *OS) applyAgentTokenMade(msg AgentTokenMadeMsg) tea.Cmd {
 		st.formErr = verbErrorSentence(msg.Err)
 		return nil
 	}
-	st.made, st.madeID, st.form, st.formErr = msg.Token, msg.View.ID, agentTokenForm{}, ""
+	st.made, st.form, st.formErr = msg.Token, agentTokenForm{}, ""
 	if n := len(m.settingsPages); n > 0 && m.settingsPages[n-1].title == agentTokenFormTitle {
 		m.popSettingsPage()
 		m.settingsList.Cursor = 0
@@ -374,14 +373,16 @@ func (m *OS) applyAgentTokenRevoked(msg AgentTokenRevokedMsg) tea.Cmd {
 		return nil
 	}
 	st.confirm = ""
-	if st.madeID == msg.ID {
-		st.made, st.madeID = "", ""
-	}
+	m.forgetAgentTokenSecret()
 	if n := len(m.settingsPages); n > 1 && m.settingsPages[n-2].title == agentTokensPageTitle {
 		m.popSettingsPage()
 	}
 	m.ShowNotification("Revoked the token. Its sessions end.", "info", m.Settings.NotificationDuration)
 	return m.loadAgentTokensCmd()
+}
+
+func (m *OS) forgetAgentTokenSecret() {
+	m.agentTokens.made = ""
 }
 
 func verbErrorSentence(err error) string {

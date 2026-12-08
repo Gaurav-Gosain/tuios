@@ -17,6 +17,9 @@ import (
 //   - A refusal could pass for a success: a token with read and no session is
 //     refused, the page says why, and the store holds no token after it.
 //   - Revoke could only change the page: the CLI must no longer list the id.
+//   - The secret could stay in memory and show again: after the page is left
+//     and opened again, and after the settings close and open again, the
+//     secret of the token must not be on the screen.
 //
 // NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "Agent tokens in the
 // settings").
@@ -42,6 +45,12 @@ func TestSettingsAgentTokens(t *testing.T) {
 			}
 			return true
 		}, uiTimeout); err != nil {
+			t.Fatalf("ASSERTION: %s: %v\n%s", why, err, term.Snapshot())
+		}
+	}
+	gone := func(why, text string) {
+		t.Helper()
+		if err := term.WaitFor(func(s tuitest.Screen) bool { return !strings.Contains(s.Text(), text) }, uiTimeout); err != nil {
 			t.Fatalf("ASSERTION: %s: %v\n%s", why, err, term.Snapshot())
 		}
 	}
@@ -101,8 +110,16 @@ func TestSettingsAgentTokens(t *testing.T) {
 
 	keys(tuitest.Enter)
 	wait("the copy row did not copy", "The token is on the clipboard.")
+	secret := madeSecret(t, term.Snapshot())
+	keys(tuitest.Esc)
+	gone("esc did not leave the Agent tokens page", "Make a token")
+	keys(tuitest.Enter)
+	wait("the Agent tokens page never opened again", "Make a token", "ui reader")
+	if s := term.Snapshot(); strings.Contains(s, secret) || strings.Contains(s, "New token") {
+		t.Fatalf("ASSERTION: the secret shows again after the page was left:\n%s", s)
+	}
 
-	keys(tuitest.Down, tuitest.Down)
+	keys(tuitest.Down)
 	wait("the cursor is not on the token", "Id ", "open it.")
 	railShot(t, term, "settings-agent-tokens-list")
 	keys(tuitest.Enter)
@@ -132,4 +149,44 @@ func TestSettingsAgentTokens(t *testing.T) {
 	}
 	wait("the page still shows the revoked token", "No tokens")
 	railShot(t, term, "settings-agent-tokens-revoked")
+
+	keys(tuitest.Ctrl('c'))
+	gone("ctrl+c did not close the settings", "Make a token")
+	openTokens := func() {
+		t.Helper()
+		keys(tuitest.Ctrl('b'), ",")
+		wait("the settings never opened", "Settings")
+		keys("/")
+		if err := term.Type("agent tokens"); err != nil {
+			t.Fatal(err)
+		}
+		wait("the search found no Agent tokens row", "Agent tokens  Daemon")
+		keys(tuitest.Enter)
+		wait("the Agent tokens page never opened", "Make a token")
+	}
+	openTokens()
+	keys(tuitest.Enter)
+	wait("the form never opened", "Grants", "Expires")
+	keys(tuitest.Down)
+	field("read")
+	keys(tuitest.Down, tuitest.Down)
+	field("work")
+	keys(tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Enter)
+	wait("the second token never showed on the page", "New token", "--token-file.")
+	second := madeSecret(t, term.Snapshot())
+	keys(tuitest.Ctrl('c'))
+	gone("ctrl+c did not close the settings", "Make a token")
+	openTokens()
+	if s := term.Snapshot(); strings.Contains(s, second) || strings.Contains(s, "New token") {
+		t.Fatalf("ASSERTION: the secret shows again after the settings closed:\n%s", s)
+	}
+}
+
+func madeSecret(t *testing.T, screen string) string {
+	t.Helper()
+	m := trpTokenText.FindStringSubmatch(strings.Join(strings.Fields(screen), ""))
+	if m == nil {
+		t.Fatalf("no token on the screen:\n%s", screen)
+	}
+	return m[2][:24]
 }
