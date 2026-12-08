@@ -17,6 +17,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/testutil"
 )
 
 const wireFixtureDir = "testdata/wire"
@@ -938,7 +940,19 @@ const wireSession = "wire"
 
 func runWireScenarioBase(t *testing.T, d *Daemon) *Session {
 	t.Helper()
-	return makeSessionWithWindow(t, d, wireSession)
+	repo := testutil.GitRepo(t)
+	sess, err := d.manager.CreateSession(wireSession, &SessionConfig{}, 80, 24)
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+	if _, err := sess.AddDaemonWindowWith(NewWindowOptions{Title: "Window", Cwd: repo, Focus: true}, nil); err != nil {
+		t.Fatalf("AddDaemonWindow: %v", err)
+	}
+	waitFor(t, "the session to report the branch and worktree of its folder", func() bool {
+		info := sess.Info()
+		return info.Branch == "main" && info.Worktree != nil
+	})
+	return sess
 }
 
 var wireVerbCalls = []string{
