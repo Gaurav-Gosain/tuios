@@ -27,6 +27,13 @@ func extentHolds(g *grid) string {
 			}
 			continue
 		}
+		if r.plain {
+			for x, c := range r.cells {
+				if !c.plainASCII() {
+					return fmt.Sprintf("row %d is marked plain, but cell %d is %#v", y, x, g.tab.decode(c))
+				}
+			}
+		}
 		if g.ext[y] < 0 || g.ext[y] > g.width {
 			return fmt.Sprintf("row %d has extent %d on a grid %d wide", y, g.ext[y], g.width)
 		}

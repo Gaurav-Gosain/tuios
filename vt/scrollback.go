@@ -164,24 +164,52 @@ func (sb *Scrollback) push(cells uv.Line, width int) {
 }
 
 func (sb *Scrollback) pushFlagged(cells uv.Line, width int, f rowFlag) {
-	if sb.discard {
-		sb.base++
-		if sb.holdTrims {
-			sb.heldTrims++
-		} else if sb.onTrim != nil {
-			sb.onTrim(1)
-		}
+	if sb.discarded() {
 		return
 	}
-	inPlace := len(sb.lines) == sb.maxLines
+	sb.store(sb.encodeLine(sb.lineBuf(len(cells)), cells, width), f)
+}
+
+func (sb *Scrollback) pushCells(cells []cell, plain bool, tab *cellTables, width int, f rowFlag) {
+	if sb.discarded() {
+		return
+	}
+	buf := sb.lineBuf(len(cells))
+	if plain {
+		buf = binary.AppendUvarint(buf, uint64(width))
+		n := len(buf)
+		buf = slices.Grow(buf, len(cells))[:n+len(cells)]
+		for k, c := range cells {
+			buf[n+k] = byte(c.r ^ runeBias)
+		}
+	} else {
+		buf = sb.encodeCells(buf, cells, tab, width)
+	}
+	sb.store(buf, f)
+}
+
+func (sb *Scrollback) discarded() bool {
+	if !sb.discard {
+		return false
+	}
+	sb.base++
+	if sb.holdTrims {
+		sb.heldTrims++
+	} else if sb.onTrim != nil {
+		sb.onTrim(1)
+	}
+	return true
+}
+
+func (sb *Scrollback) lineBuf(n int) []byte {
 	var buf []byte
-	if inPlace {
+	if len(sb.lines) == sb.maxLines {
 		buf = sb.lines[sb.tail][:0]
 	} else if len(sb.lines) < cap(sb.lines) {
 		buf = sb.lines[:len(sb.lines)+1][len(sb.lines)][:0]
 	}
-	if cap(buf) < len(cells)+sbLineSlack && (cap(buf) == 0 || cap(buf) < len(cells)) {
-		size := len(cells) + sbLineSlack
+	if cap(buf) < n+sbLineSlack && (cap(buf) == 0 || cap(buf) < n) {
+		size := n + sbLineSlack
 		if cap(buf) > 0 && sb.holdTrims {
 			size = max(size, 2*cap(buf))
 			buf = make([]byte, 0, size)
@@ -189,8 +217,11 @@ func (sb *Scrollback) pushFlagged(cells uv.Line, width int, f rowFlag) {
 			buf = sb.carve(size)
 		}
 	}
-	buf = sb.encodeLine(buf, cells, width)
+	return buf
+}
 
+func (sb *Scrollback) store(buf []byte, f rowFlag) {
+	inPlace := len(sb.lines) == sb.maxLines
 	if inPlace {
 		sb.lines[sb.tail] = buf
 		sb.wraps[sb.tail] = f
@@ -295,6 +326,71 @@ func (sb *Scrollback) encodeLine(buf []byte, cells uv.Line, width int) []byte {
 			buf = append(buf, sbCell, uint8(max(0, min(c.Width, 255))))
 		}
 		buf = sb.appendContent(buf, c.Content)
+	}
+	return buf
+}
+
+func (sb *Scrollback) encodeCells(buf []byte, cells []cell, tab *cellTables, width int) []byte {
+	buf = binary.AppendUvarint(buf, uint64(width))
+	var style packedStyle
+	var link uv.Link
+	var id uint16
+	clear(sb.lineLinks)
+	sb.lineLinks = sb.lineLinks[:0]
+	for i := 0; i < len(cells); i++ {
+		if id == 0 {
+			j := i
+			for j < len(cells) && cells[j].plainASCII() {
+				j++
+			}
+			if j > i {
+				n := len(buf)
+				buf = slices.Grow(buf, j-i)[:n+j-i]
+				for k, c := range cells[i:j] {
+					buf[n+k] = byte(c.r ^ runeBias)
+				}
+				i = j
+			}
+			if i == len(cells) {
+				break
+			}
+		}
+		c := cells[i]
+		if c.style != id {
+			id = c.style
+			var s cellStyle
+			st := packedStyle{}
+			if id != 0 {
+				s = tab.styles[id]
+				st = s.packed
+				if !s.fixed {
+					st = sb.packStyle(&s.style)
+				}
+			}
+			if st != style {
+				style = st
+				buf = append(buf, sbStyle)
+				buf = binary.AppendUvarint(buf, uint64(st.fg))
+				buf = binary.AppendUvarint(buf, uint64(st.bg))
+				buf = binary.AppendUvarint(buf, uint64(st.ul))
+				buf = append(buf, st.attrs, st.underline)
+			}
+			if s.link != link {
+				link = s.link
+				buf = sb.appendLink(buf, link)
+			}
+		}
+		if w := c.width(); w != 1 {
+			buf = append(buf, sbCell, uint8(min(w, 255)))
+		}
+		switch {
+		case c.flags&cellNoText != 0:
+			buf = append(buf, sbEmpty)
+		case c.flags&cellGrapheme != 0:
+			buf = sb.appendContent(buf, tab.clusters[c.r])
+		default:
+			buf = utf8.AppendRune(buf, rune(c.r^runeBias))
+		}
 	}
 	return buf
 }

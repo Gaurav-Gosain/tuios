@@ -33,9 +33,7 @@ func (c cell) blank() bool { return c == cell{} }
 
 func (c cell) width() int { return int(c.w ^ 1) }
 
-func (c cell) plainASCII() bool {
-	return c.r < utf8.RuneSelf && c.style == 0 && c.w == 0 && c.flags == 0
-}
+func (c cell) plainASCII() bool { return c.r < utf8.RuneSelf && c == cell{r: c.r} }
 
 func (c cell) spacer() bool { return c.w == 1 && c.flags&cellNoText != 0 }
 
@@ -51,8 +49,20 @@ type cellTables struct {
 }
 
 type cellStyle struct {
-	style uv.Style
-	link  uv.Link
+	style  uv.Style
+	link   uv.Link
+	packed packedStyle
+	fixed  bool
+}
+
+func newCellStyle(st *uv.Style, l *uv.Link) cellStyle {
+	s := cellStyle{style: *st, link: *l}
+	fg, ok1 := packFixedColor(st.Fg)
+	bg, ok2 := packFixedColor(st.Bg)
+	ul, ok3 := packFixedColor(st.UnderlineColor)
+	s.packed = packedStyle{fg: fg, bg: bg, ul: ul, attrs: st.Attrs, underline: uint8(st.Underline)}
+	s.fixed = ok1 && ok2 && ok3
+	return s
 }
 
 type styleKey struct {
@@ -178,7 +188,7 @@ func (t *cellTables) styleID(st *uv.Style, l *uv.Link) (uint16, bool) {
 		}
 		t.styleIdx[k] = uint16(len(t.styles))
 	}
-	t.styles = append(t.styles, cellStyle{style: *st, link: *l})
+	t.styles = append(t.styles, newCellStyle(st, l))
 	return uint16(len(t.styles) - 1), true
 }
 

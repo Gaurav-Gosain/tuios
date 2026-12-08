@@ -39,11 +39,16 @@ type gridRow struct {
 	mirror uv.Line
 	lo, hi int32
 	live   bool
+	plain  bool
 	ready  uint32
 }
 
 func (r *gridRow) touch(lo, hi int) {
-	if r.mirror == nil || lo >= hi {
+	if lo >= hi {
+		return
+	}
+	r.plain = false
+	if r.mirror == nil {
 		return
 	}
 	r.ready = 0
@@ -521,6 +526,7 @@ func (g *grid) SetCell(x, y int, c *uv.Cell) {
 	lo, hi := lineSet(r.cells, x, cc)
 	if r.mirror != nil && exact && c != nil && c.Width <= 1 && lo == x && hi == x+1 {
 		r.mirror[x] = *c
+		r.plain = false
 	} else {
 		r.touch(lo, hi)
 	}
@@ -595,7 +601,7 @@ func (g *grid) Resize(width, height int) {
 			continue
 		}
 		r := &g.rows[y]
-		r.live = true
+		r.live, r.plain = true, o.plain
 		n := copy(r.cells, o.cells)
 		if g.ext[y] > n {
 			g.ext[y] = n
@@ -612,6 +618,7 @@ func (g *grid) Clear() {
 		r := &g.rows[y]
 		clear(r.cells[:g.ext[y]])
 		r.touch(0, g.ext[y])
+		r.plain = true
 		g.ext[y] = 0
 	}
 	clear(g.wrap)
@@ -716,6 +723,7 @@ func (g *grid) blankRows(y, end int, c *uv.Cell) {
 			r := &g.rows[i]
 			clear(r.cells[:g.ext[i]])
 			r.touch(0, g.ext[i])
+			r.plain = true
 			g.ext[i] = 0
 		}
 		return
@@ -1044,10 +1052,13 @@ func (g *grid) printASCII(x, y int, run []byte, pen *uv.Cell) bool {
 	if !plainStyle(&pen.Style, &pen.Link) {
 		id = g.enc(pen).style
 	}
+	dst := row[x : x+n]
 	for k, b := range run {
-		row[x+k] = cell{r: uint32(b) ^ runeBias, style: id}
+		dst[k] = cell{r: uint32(b) ^ runeBias, style: id}
 	}
+	plain := r.plain && id == 0
 	r.touch(x, x+n)
+	r.plain = plain
 	g.raiseExt(y, x+n)
 	g.dropTail(y)
 	if g.prot != nil {
@@ -1068,7 +1079,7 @@ func (g *grid) pushRows(sb *Scrollback, y, n int) {
 		case len(g.rowTail(i)) > 0:
 			sb.PushLine(g.withTail(i, g.readLine(i, g.width)))
 		default:
-			sb.pushFlagged(g.readLine(i, g.textExtent(i)), g.width, g.wrap[i])
+			sb.pushCells(r.cells[:g.textExtent(i)], r.plain, &g.tab, g.width, g.wrap[i])
 			continue
 		}
 		sb.markNewest(g.wrap[i])
@@ -1148,7 +1159,7 @@ func (g *grid) loadPlan(p *reflowPlan, top, total, width, height int) {
 		cells := p.row(top + y)
 		r := &next.rows[y]
 		next.ext[y] = width
-		ext := 0
+		ext, plain := 0, true
 		for x := range cells {
 			c := &cells[x]
 			if len(c.Content) == 1 && c.Content[0] < utf8.RuneSelf && c.Width == 1 && plainStyle(&c.Style, &c.Link) {
@@ -1159,13 +1170,14 @@ func (g *grid) loadPlan(p *reflowPlan, top, total, width, height int) {
 				continue
 			}
 			r.cells[x] = next.enc(c)
+			plain = plain && r.cells[x].plainASCII()
 			if !isBlankCell(c) {
 				ext = x + 1
 			}
 		}
 		next.ext[y] = ext
 		if ext > 0 || len(p.tails[top+y]) > 0 {
-			r.live = true
+			r.live, r.plain = true, plain
 			r.mirror = cells[:len(cells):len(cells)]
 		}
 		next.wrap[y] = p.flags[top+y]
