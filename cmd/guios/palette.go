@@ -460,9 +460,16 @@ func paletteSpans(title string, hits []int, pal *palette) []ui.Span {
 	return append(spans, paletteSpan(title[start:], on, pal))
 }
 
+func paletteSel(pal *palette) ui.Color {
+	if pal.dark {
+		return pal.rowSelected
+	}
+	return pal.text.Alpha(0.07)
+}
+
 func paletteSpan(text string, hit bool, pal *palette) ui.Span {
 	if hit {
-		return ui.Span{Text: text, Color: pal.accent, Weight: 650}
+		return ui.Span{Text: text, Color: pal.text, Weight: wMedium}
 	}
 	return ui.Span{Text: text}
 }
@@ -604,7 +611,7 @@ func (a *App) paletteView(c *ui.Context, pal *palette) {
 			kind := it.kind()
 			row := ui.Row(c.Key(i)).Height(hRow+2).Padding(0, 10).Gap(10).AlignItems(ui.Center).Radius(rRow)
 			if i == a.pal.index {
-				row.Background(pal.accent.Alpha(0.15))
+				row.Background(paletteSel(pal))
 			} else if row.Hovered() {
 				row.Background(pal.rowHover)
 			}
@@ -617,20 +624,40 @@ func (a *App) paletteView(c *ui.Context, pal *palette) {
 			row.Children(func() {
 				switch kind {
 				case paletteSession:
-					statusIcon(c, pal, it.session.Status, it.session.Unread, 14)
+					if dotted(it.session.Status) {
+						statusIcon(c, pal, proto.Idle, false, 14)
+					} else {
+						statusIcon(c, pal, it.session.Status, it.session.Unread, 14)
+					}
 				case palettePane:
-					a.paneIcon(c, pal, it.pane, 14)
+					if st, _, _ := a.paneMark(it.pane); dotted(st) {
+						ui.Icon(c, programIcon(it.pane)).Size(14, 14).TextColor(pal.textFaint)
+					} else {
+						a.paneIcon(c, pal, it.pane, 14)
+					}
 				case paletteConversation:
 					ui.Icon(c, programIcon(&proto.Pane{Agent: it.conv.Agent})).Size(14, 14).TextColor(pal.textFaint)
 				default:
 					ui.Box(c).Size(14, 14).Shrink(0)
 				}
 				col := pal.text
+				if len(it.hits) > 0 {
+					col = pal.textMuted
+				}
 				if it.danger {
 					col = pal.dangerText
 				}
-				ui.RichText(c, paletteSpans(it.title, it.hits, pal)...).FontSize(fsBody).TextColor(col).
-					SingleLine().Ellipsis("…").Width(titleW).Shrink(1).MinWidth(48)
+				ui.Row(c).Width(titleW).Shrink(1).MinWidth(48).Gap(sp2).AlignItems(ui.Center).Children(func() {
+					ui.RichText(c, paletteSpans(it.title, it.hits, pal)...).FontSize(fsBody).TextColor(col).
+						SingleLine().Ellipsis("…").Shrink(1).MinWidth(0)
+					switch {
+					case kind == paletteSession:
+						railDot(c, pal, it.session.Status)
+					case kind == palettePane:
+						st, _, _ := a.paneMark(it.pane)
+						railDot(c, pal, st)
+					}
+				})
 				oneLine(c, it.detail, fsSmall, 0).TextColor(pal.textFaint).Shrink(4).MaxWidthPercent(45)
 				ui.Spacer(c)
 				for _, k := range it.keys {

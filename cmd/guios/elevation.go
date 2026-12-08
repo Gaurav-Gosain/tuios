@@ -164,13 +164,17 @@ func toggle(c *ui.Context, on *bool, pal *palette) ui.Element {
 	if pal.dark {
 		track = ui.RGBA(255, 255, 255, 0.2)
 	}
+	knob := ui.Hex("#ffffff")
 	if *on {
-		track = pal.accent
+		track = pal.text
+		if pal.dark {
+			knob = pal.card
+		}
 	}
 	sw.Background(sw.AnimateColor("track", track, ui.Animation{Duration: dToggle}))
 	x := sw.AnimateTo("knob", b2f(*on)*16, ui.Animation{Spring: ui.SpringOptions{Duration: 260 * time.Millisecond, Bounce: 0.15}})
 	sw.Children(func() {
-		ui.Box(c).Size(18, 18).Radius(9).Background(ui.Hex("#ffffff")).Translate(x, 0).
+		ui.Box(c).Size(18, 18).Radius(9).Background(sw.AnimateColor("knob-bg", knob, ui.Animation{Duration: dToggle})).Translate(x, 0).
 			Shadow(0, 1, 2, 0, ui.RGBA(0, 0, 0, 0.22)).Shadow(0, 0, 0, 0.5, ui.RGBA(0, 0, 0, 0.06))
 	})
 	return sw

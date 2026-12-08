@@ -401,7 +401,7 @@ func (a *App) settingsNav(c *ui.Context, pal *palette, p settingsPage) {
 	item.Children(func() {
 		ic := ui.Icon(c, p.icon).Size(16, 16).TextColor(pal.textMuted).Shrink(0)
 		if sel {
-			ic.TextColor(pal.accent)
+			ic.TextColor(pal.text)
 		}
 		oneLine(c, p.title(), fsBody, 0).TextColor(pal.text)
 	})
@@ -1224,7 +1224,7 @@ func (a *App) shortcutRow(c *ui.Context, pal *palette, act menuAction) {
 		bg := pal.control
 		switch {
 		case recording:
-			bg = pal.accent.Alpha(0.18)
+			bg = pal.rowSelected
 		case chip.Hovered():
 			bg = pal.controlHover
 		}
@@ -1247,7 +1247,7 @@ func (a *App) shortcutRow(c *ui.Context, pal *palette, act menuAction) {
 		chip.Children(func() {
 			switch {
 			case recording:
-				ui.Text(c, locales.SetTypeShortcut()).FontSize(fsBody).TextColor(pal.accent).SingleLine()
+				ui.Text(c, locales.SetTypeShortcut()).FontSize(fsBody).TextColor(pal.text).SingleLine()
 			case keys == "":
 				ui.Text(c, locales.CommonNone()).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine()
 			default:
