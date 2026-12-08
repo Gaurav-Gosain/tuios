@@ -140,15 +140,12 @@ func (a *App) queuedRows(c *ui.Context, pal *palette, ag client.Agent, queued []
 
 func (a *App) replyBoxBody(c *ui.Context, pal *palette, ag client.Agent, d *ckDraft) {
 	r := &a.ck.reply
-	box := ui.Column(c.Key("reply-box")).Radius(rCard).Padding(10, 12, 8, 12).Gap(8).Background(pal.control)
+	box := ui.Column(c.Key("reply-box")).Radius(rCard).Padding(10, 12, 8, 12).Gap(8).Background(pal.rowHover)
 	if r.full {
 		box.Grow(1).MinHeight(0)
 	}
-	focused := r.box.FocusWithin(c)
-	if focused {
-		box.Border(1, pal.accent.Alpha(0.6))
-	} else {
-		box.Border(1, pal.divider)
+	if r.box.FocusWithin(c) {
+		ring(box.Background(pal.chip), pal.edgeHigh)
 	}
 	if files := box.DroppedFiles(); len(files) > 0 {
 		a.addImageFiles(d, files)

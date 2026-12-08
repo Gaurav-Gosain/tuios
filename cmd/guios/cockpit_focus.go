@@ -207,7 +207,6 @@ func (a *App) cockpitFocus(c *ui.Context, pal *palette) {
 			}
 		})
 	})
-	ui.Box(c).Height(1).Shrink(0).Background(pal.divider)
 	ck.cardShown = r.item != nil && ckAnswerable(*r.item)
 	ck.tabMin = ckTabMinH
 	if r.item != nil && ckIsEdit(*r.item) {
@@ -241,6 +240,11 @@ func (a *App) cockpitFocus(c *ui.Context, pal *palette) {
 	if !card && ck.tab != tabThread && ck.tab != tabMail {
 		return
 	}
+	ck.gapH = 0
+	if cardUnder && !replyFull {
+		gap := ui.Box(c.Key("ck-card-gap")).Grow(1).MinHeight(0)
+		ck.gapH = gap.Bounds().H
+	}
 	if card {
 		outer := ui.Scroll(c.Key("ck-card")).Shrink(1).MinHeight(64)
 		ck.cardView = outer.Bounds()
@@ -251,11 +255,6 @@ func (a *App) cockpitFocus(c *ui.Context, pal *palette) {
 				a.approvalCard(c, pal, ag, *r.item)
 			})
 		})
-	}
-	ck.gapH = 0
-	if cardUnder && !replyFull {
-		gap := ui.Box(c.Key("ck-card-gap")).Grow(1).MinHeight(0)
-		ck.gapH = gap.Bounds().H
 	}
 	if ck.tab == tabThread || ck.tab == tabMail {
 		a.replyBox(c, pal, ag)
@@ -274,21 +273,21 @@ const (
 
 func (a *App) ckTab(c *ui.Context, pal *palette, t string, ag client.Agent) {
 	on := a.ck.tab == t
-	b := ui.ButtonBase(c.Key("tab-"+t)).Height(hControl+2).Padding(0, 10).Gap(6).AlignItems(ui.Center).Shrink(0).Radius(rRow).Label(ckTabTitle(t))
-	if b.Pressed() {
+	b := ui.ButtonBase(c.Key("tab-"+t)).Height(hControl).Padding(0, 11).Gap(6).AlignItems(ui.Center).Shrink(0).Radius(rControl).Label(ckTabTitle(t))
+	switch {
+	case b.Pressed():
 		b.Background(pressedQuiet(pal))
+	case on:
+		b.Background(pal.chip)
+	case b.Hovered():
+		b.Background(pal.rowHover)
 	}
-	b.Draw(func(p *ui.Painter, r ui.Rect) {
-		if on {
-			p.Fill(ui.Rect{X: r.X + 6, Y: r.Y + r.H - 2, W: r.W - 12, H: 2}, pal.accent, 1)
-		}
-	})
-	col := pal.textMuted
+	col := pal.textFaint
 	if on || b.Hovered() {
 		col = pal.text
 	}
 	b.Children(func() {
-		ui.Text(c, ckTabTitle(t)).FontSize(fsBody).FontWeight(wMedium).TextColor(col).SingleLine()
+		ui.Text(c, ckTabTitle(t)).FontSize(fsBody).TextColor(col).SingleLine()
 	})
 	if b.Clicked() {
 		c.Invalidate()
