@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -52,9 +53,11 @@ var (
 
 const errNotEarly = "this verb is not allowed before authentication"
 
-// EarlyFunc answers a verb that came before the client proved its key. The
-// token is valid for a key, but the frames may be a replay of 0-RTT data, so
-// the verb must not change anything.
+// EarlyFunc answers a verb that came before the client proved its key or its
+// agent token. The resume token is valid, but the frames may be a replay of
+// 0-RTT data, so the verb must not change anything. It gets no principal and
+// no scopes, so an early verb must not depend on them: answer only what any
+// client of the server may know.
 type EarlyFunc func(ctx context.Context, tok Token, v *Verb) ([]byte, error)
 
 // CapStateSync is the caps bit of screen state: the client takes PaneState
@@ -287,13 +290,19 @@ func checkToken(c transport.Conn, cfg *ServerConfig, tok []byte) (Principal, err
 	if len(p.Scopes) == 0 {
 		return Principal{}, errNoScope
 	}
+	if len(p.Token) > maxTokenID || len(p.Scopes) > maxScopes || slices.ContainsFunc(p.Scopes, func(s string) bool { return s == "" || len(s) > maxScope }) {
+		return Principal{}, errBadScopes
+	}
 	p.Fingerprint = "token:" + p.Token
 	return p, nil
 }
 
+const maxTokenID = 128
+
 var (
-	errNoTokens = errors.New("trp: this server does not accept agent tokens")
-	errNoScope  = errors.New("trp: the agent token has no scope, so it grants nothing")
+	errNoTokens  = errors.New("trp: this server does not accept agent tokens")
+	errNoScope   = errors.New("trp: the agent token has no scope, so it grants nothing")
+	errBadScopes = errors.New("trp: the agent token has an id or scopes a client cannot read")
 )
 
 // ClientConfig sets how a client opens a session.

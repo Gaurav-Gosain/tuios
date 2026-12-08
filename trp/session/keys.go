@@ -28,11 +28,13 @@ type Principal struct {
 	// label of an agent token.
 	Comment string
 	// Token is the id of the agent token. Empty for an SSH key. It never
-	// holds the secret part of the token.
+	// holds the secret part of the token. It must be unique and never reused:
+	// a resume token is bound to it, so a reused id would let an old resume
+	// token resume the session of the new token. At most 128 bytes.
 	Token string
 	// Scopes are what an agent token allows. The server application gives
 	// them meaning. An agent token with no scope is refused: it would grant
-	// nothing. Empty for an SSH key.
+	// nothing. At most 64 scopes of 1 to 64 bytes. Empty for an SSH key.
 	Scopes []string
 }
 
@@ -44,7 +46,10 @@ type Authorizer interface {
 // TokenAuthorizer decides whether an agent token may use the server. It
 // returns a Principal with Token set to the id of the token and Scopes set
 // to what the token allows. It must compare the secret in constant time and
-// refuse an expired or revoked token.
+// refuse an expired or revoked token. The id must be unique and never reused.
+// It is called again on a resume, so the application must take the scopes of
+// the resumed session from ServerSession.Principal, not from the session it
+// kept.
 type TokenAuthorizer interface {
 	AuthorizeToken(token []byte, remote net.Addr) (Principal, error)
 }
