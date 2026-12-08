@@ -40,7 +40,7 @@ type ListenOptions struct {
 	// MaxPending caps the connections not admitted yet. Zero means
 	// DefaultMaxPending. A connection over the cap is closed at once.
 	MaxPending int
-	// MaxPendingPerHost caps them per IP address, or per /64 for IPv6.
+	// MaxPendingPerHost caps them per IP address, or per /56 for IPv6.
 	// Zero means DefaultMaxPendingPerHost.
 	MaxPendingPerHost int
 }

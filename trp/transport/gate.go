@@ -14,9 +14,13 @@ const (
 	// Admit, from all addresses.
 	DefaultMaxPending = 64
 	// DefaultMaxPendingPerHost is the most connections a listener holds
-	// before Admit from one IP address, or from one /64 for IPv6.
+	// before Admit from one IP address, or from one /56 for IPv6.
 	DefaultMaxPendingPerHost = 8
 )
+
+// The last quarter of the pending connections is kept for addresses that
+// hold none, so a few busy addresses cannot lock out a new client.
+const newHostShare = 4
 
 const (
 	failBurst    = 8
@@ -89,7 +93,7 @@ func hostKey(a net.Addr) string {
 	if v4 := ip.To4(); v4 != nil {
 		return v4.String()
 	}
-	return ip.Mask(net.CIDRMask(64, 128)).String()
+	return ip.Mask(net.CIDRMask(56, 128)).String()
 }
 
 func backoff(fails int) time.Duration {
@@ -113,6 +117,9 @@ func (g *gate) enter(a net.Addr) *ticket {
 		return nil
 	}
 	if g.total >= g.max || h != nil && h.pending >= g.perHost {
+		return nil
+	}
+	if h != nil && h.pending > 0 && g.total >= g.max-g.max/newHostShare {
 		return nil
 	}
 	if h == nil {

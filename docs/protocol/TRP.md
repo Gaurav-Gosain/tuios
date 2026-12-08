@@ -273,12 +273,18 @@ The client sends steps 1 and 2 together, with no wait for the server.
 - The server reads at most 16 Verb frames before Auth. One more closes the
   connection with the code PROTOCOL.
 - The server limits the connections that have no Welcome yet: 64 in all and
-  8 for each IP address (each /64 for IPv6). It closes a connection over a
-  limit at once.
+  8 for each IP address (each /56 for IPv6). It closes a connection over a
+  limit at once. The last 16 of the 64 are only for an address that has no
+  such connection, so a few busy addresses cannot lock out a new client.
 - After 8 failed setups from one address in a minute, the server refuses new
   connections from that address for a time that starts at 1 second and grows
   up to 30 seconds. A refused key and a broken rule are failed setups.
 - The server looks up the key of an Auth before it checks the signature.
+  It checks the signature for every key, also for a key it does not take.
+  A refusal before the signature verifies MUST NOT tell the peer whether
+  the server takes the key. The Go module sends "the key proof does not
+  verify" for each. It sends the reason for a refused key only after the
+  signature verifies.
 - The server MUST refuse an Auth that arrives before the TLS handshake is
   complete.
 - The server accepts at most 8 Auth frames on one connection. After that, it

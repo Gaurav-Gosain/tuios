@@ -301,19 +301,19 @@ func checkAuth(c transport.Conn, cfg *ServerConfig, a *Auth) (Principal, error) 
 	if err != nil {
 		return Principal{}, err
 	}
-	if cfg.Authorizer == nil {
-		return Principal{}, ErrNotAuthorized
-	}
-	p, err := cfg.Authorizer.Authorize(claimed, c.RemoteAddr())
-	if err != nil {
-		return Principal{}, err
+	p, authErr := Principal{}, ErrNotAuthorized
+	if cfg.Authorizer != nil {
+		p, authErr = cfg.Authorizer.Authorize(claimed, c.RemoteAddr())
 	}
 	msg, err := c.ExportKeyingMaterial(ExporterLabel, nil, ExporterLen)
 	if err != nil {
 		return Principal{}, err
 	}
 	if _, err := VerifyProof(a.Sig, msg); err != nil {
-		return Principal{}, err
+		return Principal{}, ErrBadSignature
+	}
+	if authErr != nil {
+		return Principal{}, authErr
 	}
 	p.Token, p.Scopes = "", nil
 	return p, nil
