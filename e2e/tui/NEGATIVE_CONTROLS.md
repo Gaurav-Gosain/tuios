@@ -22621,3 +22621,10 @@ TestCopyModeCommandKeysRebind (e2e/tui/copy_mode_rebind_test.go). Run 2026-12-09
 | Control | Caught by |
 | --- | --- |
 | the binary of the parent commit, where copy mode reads v, V, y, q, esc and the search keys itself | "keybinds list does not have copy_mode_select_block" |
+## A wheel burst draws once a frame period
+
+TestWheelBurstDrawsOncePerFrame (e2e/tui/wheel_burst_test.go). Run on 2026-12-09 on Linux against upstream main at a6d7465b1.
+
+| Control | Caught by |
+| --- | --- |
+| upstream main: a wheel event does not take the pointer frame budget (`budgetPointerMotion`) | "a burst of 20 wheel notches drew 17 frames", "drew 18 frames" and "drew 19 frames" in three runs. The fix draws 3 or 4 frames, and both settle at the same line as 20 single notches |

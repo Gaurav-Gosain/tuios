@@ -1873,7 +1873,8 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			cmd = tea.Batch(cmd, saverCmd)
 		}
 
-		if _, isMotion := msg.(tea.MouseMotionMsg); isMotion {
+		switch msg.(type) {
+		case tea.MouseMotionMsg, tea.MouseWheelMsg:
 			m.budgetPointerMotion(time.Now())
 		}
 		return newModel, cmd
