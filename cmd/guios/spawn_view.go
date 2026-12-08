@@ -144,7 +144,7 @@ func spawnLabel(c *ui.Context, pal *palette, s *spawnSheet, f spawnField, text s
 	col := pal.textMuted
 	switch {
 	case s.notice != "" && s.noticeAt == f:
-		col = pal.attention
+		col = pal.text
 	case focused:
 		col = pal.text
 	}
@@ -161,7 +161,7 @@ func (a *App) spawnTask(c *ui.Context, pal *palette, s *spawnSheet, h *spawnHand
 			a.addImageFiles(&s.task, files)
 		}
 		if box.FileDragOver() {
-			box.Background(pal.accent.Alpha(0.08))
+			box.Background(pal.rowSelected)
 		}
 		box.Children(func() {
 			if len(s.task.images) > 0 {
@@ -359,7 +359,7 @@ func (a *App) spawnAgents(c *ui.Context, pal *palette, s *spawnSheet, h *spawnHa
 			return
 		}
 		if n == 0 {
-			ui.Text(c, locales.SpawnNoAgentFound()).FontSize(fsSmall).TextColor(pal.attention).SingleLine()
+			ui.Text(c, locales.SpawnNoAgentFound()).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.text).SingleLine()
 			return
 		}
 		shown := min(n, 4)
@@ -376,7 +376,11 @@ func (a *App) spawnAgents(c *ui.Context, pal *palette, s *spawnSheet, h *spawnHa
 			fg, bg := pal.text, pal.chip
 			switch {
 			case i == s.agent:
-				fg, bg = pal.accentInk, pal.accentFill
+				bg = ui.Hex("#ffffff")
+				if pal.dark {
+					bg = ui.RGBA(255, 255, 255, 0.2)
+				}
+				raised(b, pal)
 			case !x.installed && x.seen == 0:
 				fg = pal.textFaint
 			case b.Hovered():
@@ -424,8 +428,7 @@ func (a *App) spawnAgents(c *ui.Context, pal *palette, s *spawnSheet, h *spawnHa
 				hi := item.Hovered() || item.Focused()
 				fg := pal.text
 				if hi {
-					item.Background(pal.accentFill)
-					fg = pal.accentInk
+					item.Background(pal.rowHover)
 				}
 				if item.Clicked() {
 					s.agent, s.listOpen = i, false
@@ -495,8 +498,7 @@ func (a *App) spawnMachines(c *ui.Context, pal *palette, s *spawnSheet, h *spawn
 			}
 			switch {
 			case picked:
-				chosen(row.Background(pal.rowSelected), pal)
-				row.InsetShadow(0, 0, 0, 1, pal.accent.Alpha(0.55))
+				raised(row.Background(pal.rowSelected), pal)
 			case row.Hovered() && m.up:
 				row.Background(pal.rowHover)
 			}
@@ -548,8 +550,8 @@ func (a *App) spawnMachines(c *ui.Context, pal *palette, s *spawnSheet, h *spawn
 func spawnRadio(c *ui.Context, pal *palette, on bool) {
 	b := ui.Box(c).Size(12, 12).Radius(6).Shrink(0).Center()
 	if on {
-		b.Background(pal.accentFill).Children(func() {
-			ui.Box(c).Size(4, 4).Radius(2).Background(pal.accentInk)
+		b.Background(pal.text).Children(func() {
+			ui.Box(c).Size(4, 4).Radius(2).Background(pal.card)
 		})
 		return
 	}
@@ -559,7 +561,7 @@ func spawnRadio(c *ui.Context, pal *palette, on bool) {
 func spawnBar(c *ui.Context, pal *palette, frac float32) {
 	col := pal.work
 	if frac > 0.8 {
-		col = pal.attention
+		col = pal.text
 	}
 	ui.Box(c).Width(56).Height(4).Radius(2).Background(pal.chip).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
 		p.Fill(ui.Rect{X: r.X, Y: r.Y, W: max(r.W*frac, 2), H: r.H}, col, 2)
@@ -638,8 +640,8 @@ func (a *App) spawnAttempts(c *ui.Context, pal *palette, s *spawnSheet, h *spawn
 				}
 			}
 			b.Children(func() {
-				ui.Box(c).Size(16, 16).Radius(rChip).Background(pal.accent.Alpha(0.18)).Center().Shrink(0).Children(func() {
-					ui.Text(c, ckLetter(i)).FontSize(fsCaption).FontWeight(wMedium).TextColor(pal.accent)
+				ui.Box(c).Size(16, 16).Radius(rChip).Background(pal.chip).Center().Shrink(0).Children(func() {
+					ui.Text(c, ckLetter(i)).FontSize(fsCaption).FontWeight(wMedium).TextColor(pal.textMuted)
 				})
 				oneLine(c, name, fsSmall, wMedium).TextColor(pal.text).MaxWidth(160)
 				oneLine(c, host, fsSmall, 0).TextColor(pal.textFaint).MaxWidth(90)
@@ -662,7 +664,7 @@ func (a *App) spawnAttempts(c *ui.Context, pal *palette, s *spawnSheet, h *spawn
 func (a *App) spawnFoot(c *ui.Context, pal *palette, s *spawnSheet, h *spawnHandles, start *bool) {
 	switch {
 	case s.notice != "":
-		ui.Text(c, s.notice).FontSize(fsSmall).TextColor(pal.attention).MaxLines(2).Shrink(0)
+		ui.Text(c, s.notice).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.text).MaxLines(2).Shrink(0)
 	case !s.read:
 		ui.Text(c, locales.SpawnReadingAll()).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine().Shrink(0)
 	}
