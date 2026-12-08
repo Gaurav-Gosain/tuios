@@ -26,15 +26,21 @@ func flashOS(t *testing.T) *OS {
 
 // TestTheSweepEndsAndIsForgotten, so an idle client holds nothing and asks for
 // no frames on its account.
+//
+// The test sets the time the sweep started instead of waiting for it to end.
+// The sweep is given an hour and started half an hour ago, so it runs. Then it
+// is moved to an hour ago, so its time is up. A sweep of 1 ms that the test
+// waited 5 ms for failed under load: the first check came more than 1 ms
+// after the start, and the sweep had already ended.
 func TestTheSweepEndsAndIsForgotten(t *testing.T) {
 	m := flashOS(t)
-	m.Settings.CopyFlashMs = 1
-	m.copyFlash = &copyFlash{WindowID: "w1", At: time.Now()}
+	m.Settings.CopyFlashMs = int(time.Hour / time.Millisecond)
+	m.copyFlash = &copyFlash{WindowID: "w1", At: time.Now().Add(-30 * time.Minute)}
 
 	if !m.CopyFlashActive() {
 		t.Fatal("ASSERTION: the sweep is not running, so there is nothing to end")
 	}
-	time.Sleep(5 * time.Millisecond)
+	m.copyFlash.At = time.Now().Add(-time.Hour)
 
 	if m.CopyFlashActive() {
 		t.Error("the sweep outlived the time it was given")
