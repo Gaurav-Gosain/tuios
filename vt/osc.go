@@ -505,10 +505,24 @@ func (e *Emulator) handleNotify9(data []byte) bool {
 		}
 		return true
 	}
+	if conEmuCommand(msg) {
+		return true
+	}
 	if e.cb.Notify != nil {
 		e.cb.Notify("", msg)
 	}
 	return true
+}
+
+// conEmuCommand reports whether the text of an OSC 9 is a ConEmu sub-command,
+// 1 to 12, alone or followed by ";". tuios reads 9;4 (progress) and 9;9 (the
+// working folder) and ignores the others. They are not notifications: kitty
+// shows none for them either, as of its notifications document of
+// 2026-11-13.
+func conEmuCommand(msg string) bool {
+	num, _, _ := strings.Cut(msg, ";")
+	n, err := strconv.Atoi(num)
+	return err == nil && n >= 1 && n <= 12 && num[0] != '0' && num[0] != '+'
 }
 
 func (e *Emulator) handleNotify777(data []byte) bool {
