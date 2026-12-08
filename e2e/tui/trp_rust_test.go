@@ -308,7 +308,7 @@ func TestTRPRustSDKAgainstTheGoSession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ASSERTION: the Rust SDK failed against the Go session layer: %v\nserver log:\n%s", err, peer.logText())
 	}
-	wantPassLines(t, out, []string{"verbs", "events", "pane output and input", "heartbeat", "resume after a cut", "wrong pin", "unknown key", "node id", "node id that gives another pin"}, peer.logText)
+	wantPassLines(t, out, []string{"verbs", "events", "pane output and input", "heartbeat", "resume after a cut", "input log full", "wrong pin", "unknown key", "node id", "node id that gives another pin"}, peer.logText)
 	log := peer.logText()
 	if !strings.Contains(log, "resumed=true") || !strings.Contains(log, `input p1 "hello from rust"`) {
 		t.Fatalf("ASSERTION: the server did not see the resume or the input:\n%s", log)

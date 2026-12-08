@@ -22963,5 +22963,6 @@ Run on 2026-12-08 on macOS:
 | `stream_pane` drops `from_seq` | `TestTRPRustSDKAgainstTuios` | "the stream after the cut is snapshot at 144, want resume at 132" | caught |
 | The codec decodes strings with `from_utf8_lossy` | conformance suite | "reject/invalid-utf8 roundtrip: accepted malformed bytes" | caught |
 | The frame reader takes a varint that is not in its shortest form | conformance suite | "frames/long-type-varint frames: accepted a malformed stream" | caught |
+| A full input log drops its oldest input | `InputLog::add` in `panes.rs` pops the front in place of `Error::InputFull` (run on 2026-12-08 on macOS) | `Io("sending stopped by peer: error 0")`, and the server logs a protocol error for the pane | caught |
 
 Repeat with `just trp-rust`, with the change in place.
