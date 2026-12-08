@@ -152,6 +152,7 @@ var All = []Var{
 	{"TUIOS_TMUX_SHIM_LOG", Debug, "The file the tmux shim logs to. Empty means the default path.", "internal/tmuxcompat/log.go"},
 	{"TUIOS_TMUX_SHIM_LOG_ALL", Debug, "Set to 1 to log every call of the tmux shim, not only the ones it could not fully answer.", "internal/tmuxcompat/log.go"},
 	{"TUIOS_TRANSFER_KEEP_SECONDS", Timing, "Seconds a finished copy stays in the list of transfers.", "internal/session/transfer_expiry.go"},
+	{"TUIOS_TRP_TOKEN", Setting, "An agent token for tuios connect and tuios cp to give a TRP server in place of an SSH key. --token-file reads it from a file instead.", "cmd/tuios/trp_commands.go"},
 	{"TUIOS_VIEW_ONLY", Test, "Set to 1 to attach as a viewer that sends no input.", "internal/session/tuiclient_window_size.go"},
 	{"TUIOS_WEB_PASSWORD", Setting, "The password for tuios-web, in place of a flag, so it does not show in the process list.", "cmd/tuios-web/access.go"},
 	{"TUIOS_WINDOW_ID", Pane, "The id of the pane. The same value as TUIOS_PANE_ID, under the older name.", "internal/guestenv sets it; cmd/tuios and internal/session read it"},

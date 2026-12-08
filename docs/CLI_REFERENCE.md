@@ -6419,6 +6419,7 @@ tuios connect HOST
 - `--params <json>`: Params of the `--call` verb
 - `--count <n>`: With `--call subscribe`, stop after this many events
 - `--log <file>`: Append a line to this file for each lost and each new connection
+- `--token-file <file>`: Read an agent token from this file and give it in place of an SSH key. `TUIOS_TRP_TOKEN` does the same. See `tuios server token`
 
 `tuios connect HOST`, with the name of a host in `[hosts]`, gets the pin of
 the TRP server of the host over the SSH host link, keeps it, and connects.

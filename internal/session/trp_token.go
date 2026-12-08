@@ -302,9 +302,12 @@ func (d *Daemon) verbRestrictToGrants(cs *connState, params json.RawMessage) (an
 		ta.label = cs.clientID
 	}
 	if p.Session != "" {
-		sess, verr := d.resolveVerbSession(cs, p.Session)
-		if verr != nil {
-			return nil, verr
+		sess := d.manager.GetSessionByID(p.Session)
+		if sess == nil {
+			var verr *verbError
+			if sess, verr = d.resolveVerbSession(cs, p.Session); verr != nil {
+				return nil, verr
+			}
 		}
 		ta.sessionID = sess.ID
 		st := sess.GetState()
