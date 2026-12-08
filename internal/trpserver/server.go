@@ -104,7 +104,7 @@ func New(cfg Config) (*Server, error) {
 		}
 		auth.Path = filepath.Join(home, ".ssh", "authorized_keys")
 	}
-	var ln Acceptor = cfg.Listener
+	ln := cfg.Listener
 	if ln == nil {
 		tl, err := transport.Listen(cfg.Listen, id, transport.ListenOptions{})
 		if err != nil {
