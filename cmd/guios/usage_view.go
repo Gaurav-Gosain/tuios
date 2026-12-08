@@ -84,10 +84,17 @@ func meter(c *ui.Context, pal *palette, frac float64, col ui.Color, w float32) {
 	})
 }
 
+func shows(s series, top float32) bool {
+	if !moves(s) {
+		return false
+	}
+	return top <= 0 || (slices.Max(s)-slices.Min(s))/top >= 0.08
+}
+
 func usageFigure(c *ui.Context, pal *palette, key, label string, s series, top float32, figure string) {
 	ui.Row(c.Key(key)).Gap(7).AlignItems(ui.Center).Shrink(0).Children(func() {
 		ui.Text(c, label).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine()
-		if moves(s) {
+		if shows(s, top) {
 			trendline(c, pal, "spark", s, top, 32, 14)
 		}
 		ui.Text(c, figure).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.text).FontFeatures("tnum").SingleLine()

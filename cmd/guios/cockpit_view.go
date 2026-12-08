@@ -100,22 +100,25 @@ func (a *App) cockpitCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown fl
 	if ck.stacked {
 		ck.fleetW = cw - 2*cardGap
 	}
-	card := paned(ui.Column(c.Key("cockpit")).Grow(1).MinHeight(0).Radius(rPane).Background(pal.card), pal).Clip()
+	card := ui.Column(c.Key("cockpit")).Grow(1).MinHeight(0).Clip()
 	ck.cardRect = card.Bounds()
 	card.Children(func() {
 		a.cockpitHeader(c, pal, bar, shown)
-		ui.Box(c).Height(1).Shrink(0).Background(pal.divider)
 		empty := ck.loaded && len(ck.rows) == 0
-		body := ui.Row(c.Key("ck-body")).Grow(1).MinHeight(0).AlignItems(ui.Stretch)
+		body := ui.Row(c.Key("ck-body")).Grow(1).MinHeight(0).Gap(cardGap).AlignItems(ui.Stretch)
 		body.Children(func() {
 			switch ck.view {
 			case viewBoard:
 				a.cockpitFleet(c, pal, 0, false)
-				a.boardView(c, pal, "")
+				ckPane(ui.Column(c.Key("ck-board")).Grow(1).MinWidth(0).AlignItems(ui.Stretch), pal).Children(func() {
+					a.boardView(c, pal, "")
+				})
 				return
 			case viewMail:
 				a.cockpitFleet(c, pal, 0, false)
-				a.humanMailView(c, pal)
+				ckPane(ui.Column(c.Key("ck-mail")).Grow(1).MinWidth(0).AlignItems(ui.Stretch), pal).Children(func() {
+					a.humanMailView(c, pal)
+				})
 				return
 			}
 			if empty {
@@ -126,7 +129,7 @@ func (a *App) cockpitCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown fl
 				focus := ck.stackFocus
 				a.cockpitFleet(c, pal, 0, !focus)
 				if focus {
-					fc := ui.Column(c.Key("focus")).Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Stretch)
+					fc := ckPane(ui.Column(c.Key("focus")).Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Stretch), pal)
 					ck.focusW = fc.Bounds().W
 					fc.Children(func() {
 						a.cockpitFocus(c, pal)
@@ -135,19 +138,16 @@ func (a *App) cockpitCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown fl
 				return
 			}
 			a.cockpitFleet(c, pal, ckFleetWidth(cw), true)
-			ui.Box(c).Width(1).Shrink(0).Background(pal.divider)
-			fc := ui.Column(c.Key("focus")).Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Stretch)
+			fc := ckPane(ui.Column(c.Key("focus")).Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Stretch), pal)
 			ck.focusW = fc.Bounds().W
 			fc.Children(func() {
 				a.cockpitFocus(c, pal)
 			})
 			if cw > 1080 {
-				ui.Box(c).Width(1).Shrink(0).Background(pal.divider)
 				a.cockpitSide(c, pal)
 			}
 		})
 		if !empty || ck.view != viewAgents {
-			ui.Box(c).Height(1).Shrink(0).Background(pal.divider)
 			a.cockpitHints(c, pal)
 		}
 		a.lightbox(c, pal)
@@ -176,7 +176,7 @@ func (a *App) cockpitHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown 
 		}
 		ui.Row(c).Gap(sp2).AlignItems(ui.Center).Shrink(0).Children(func() {
 			a.tilly(c, pal, "tilly", 24, a.session(a.selected))
-			ui.Text(c, locales.CockpitTitle()).FontSize(fsTitle).FontWeight(wSemibold).TextColor(pal.text).SingleLine().Shrink(0)
+			ui.Text(c, locales.CockpitTitle()).FontSize(fsTitle).FontWeight(wMedium).TextColor(pal.text).SingleLine().Shrink(0)
 		})
 		count := func(key string, g int, st proto.Status, unread bool, label string) {
 			if n[g] == 0 || ck.narrow {
@@ -222,7 +222,6 @@ func (a *App) cockpitHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown 
 		} else {
 			count("c-idle", ckIdle, proto.Idle, false, locales.CockpitCountIdle())
 		}
-		ui.Box(c).Size(1, 16).Shrink(0).Background(pal.divider)
 		a.ckViewButton(c, pal, viewBoard, locales.CockpitTabBoard(), 0, locales.CockpitShowBoard())
 		a.ckViewButton(c, pal, viewMail, locales.CockpitTabMail(), a.ck.mailNeeds(), locales.CockpitShowMail())
 		ui.Spacer(c)
@@ -239,13 +238,17 @@ func (a *App) cockpitHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown 
 	})
 }
 
+func ckPane(el ui.Element, pal *palette) ui.Element {
+	return paned(el.Radius(rPane).Background(pal.card), pal).Clip()
+}
+
 func ckFleetWidth(w float32) float32 {
 	return min(max(w-560, ckFleetMinW), ckFleetW)
 }
 
 func (a *App) cockpitFleet(c *ui.Context, pal *palette, width float32, shown bool) {
 	ck := &a.ck
-	col := ui.Column(c.Key("fleet")).AlignItems(ui.Stretch).Background(ckGround(pal)).
+	col := ui.Column(c.Key("fleet")).AlignItems(ui.Stretch).
 		Focusable().FocusRing(false).Bind(&ck.fleetFocus).Label(locales.CockpitTitle())
 	if shown && width > 0 {
 		ck.fleetRect = col.Bounds()
@@ -264,6 +267,7 @@ func (a *App) cockpitFleet(c *ui.Context, pal *palette, width float32, shown boo
 	if !shown {
 		return
 	}
+	ckPane(col, pal)
 	col.Children(func() {
 		if !ck.loaded {
 			ui.Column(c).Grow(1).Center().Children(func() { ui.Spinner(c) })
@@ -326,7 +330,6 @@ func (a *App) ckHead(c *ui.Context, pal *palette, r ckRow) {
 			t.TextColor(pal.attnText)
 		}
 		ui.Text(c, itoa(r.count)).FontSize(fsSmall).TextColor(pal.textFaint).FontFeatures("tnum").Shrink(0)
-		ui.Box(c).Grow(1).Height(1).Background(pal.divider).Margin(0, 0, 0, 6)
 	})
 }
 
