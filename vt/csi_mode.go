@@ -44,9 +44,13 @@ func (e *Emulator) setAltScreenMode(on bool) {
 	if on {
 		e.scr = e.altScreen()
 		e.scrs[1].cur = e.scrs[0].cur
+		e.scrs[1].scroll = e.scrs[0].scroll
 		e.scr.Clear()
 	} else {
-		e.scrs[0].cur.Hidden = e.scrs[1].cur.Hidden
+		pos := e.scrs[0].cur.Position
+		e.scrs[0].cur = e.scrs[1].cur
+		e.scrs[0].cur.Position = pos
+		e.scrs[0].scroll = e.scrs[1].scroll
 		e.scr = &e.scrs[0]
 	}
 	e.cachedSyncOutput.Store(false)
@@ -111,6 +115,9 @@ func (e *Emulator) setMode(mode ansi.Mode, setting ansi.ModeSetting) {
 	case ansi.ModeAltScreenSaveCursor:
 		if setting.IsSet() {
 			e.saveCursor()
+			if e.scr == &e.scrs[1] {
+				e.scr.Fill(e.scr.blankCell())
+			}
 		}
 		e.setAltScreenMode(setting.IsSet())
 		if setting.IsReset() {

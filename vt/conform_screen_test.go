@@ -59,19 +59,14 @@ func TestConform_AlternateScreen(t *testing.T) {
 			want: "main",
 		},
 		{
-			name: "entering the alternate screen twice does not clear it again",
+			name: "mode 1049 set again clears the alternate screen and keeps the cursor",
 			in:   "\x1b[?1049hX\x1b[?1049hY",
-			want: "XY",
+			want: " Y",
 		},
 		{
-			name:   "the alternate screen has its own scroll region",
-			in:     "\x1b[2;3r\x1b[?1049h",
-			region: "0,0-6,4",
-		},
-		{
-			name:   "leaving the alternate screen restores the main region",
+			name:   "a scroll region changed on the alternate screen is the region after the return",
 			in:     "\x1b[2;3r\x1b[?1049h\x1b[1;2r\x1b[?1049l",
-			region: "0,1-6,3",
+			region: "0,0-6,2",
 		},
 		{
 			name: "1047 switches without saving the cursor",
