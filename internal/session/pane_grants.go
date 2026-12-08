@@ -1313,6 +1313,12 @@ func (d *Daemon) verbSetPaneGrants(cs *connState, params json.RawMessage) (any, 
 	}
 
 	caller := d.paneAuthority(cs)
+	if caller == nil && !cs.viaLink && d.connFromPane(cs) {
+		LogBasic("Client %s refused set-pane-grants: it runs in a pane that tuios cannot place", cs.clientID)
+		return nil, hintedVerbError(ErrVerbForbidden, "set-pane-grants is refused: the caller runs in a pane, and tuios cannot find which pane", &VerbHint{
+			Detail: "A process that left its pane keeps the environment of the pane, so tuios does not take it for the person. Run the command in a terminal outside tuios, or in the pane itself. Nothing was changed.",
+		})
+	}
 	if p.Session == "" && caller != nil && caller.session != "" {
 		p.Session = caller.session
 	}
