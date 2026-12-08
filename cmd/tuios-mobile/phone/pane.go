@@ -99,7 +99,7 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 			s.Txt(c, r.Title, fontHeader, s.Text).SingleLine().Ellipsis("...")
 			s.Txt(c, strings.Join(sub, " · "), fontSubhead, s.Text2).SingleLine().Ellipsis("...")
 		})
-		s.IconButton(c.Key("menu"), "ellipsis", "Pane menu", 44, true).PopoverMenu(func(m *ui.Menu) {
+		s.IconButton(c.Key("menu"), "ellipsis", "Pane menu", 44, true).PopoverMenuButton(func(m *ui.Menu) {
 			if m.Item("Messages").Chosen() {
 				a.Open(Route{Kind: routeThread, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: harness}, false)
 			}
@@ -124,7 +124,7 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 			if !alone && m.Item("Close").Chosen() {
 				a.Back()
 			}
-		})
+		}, ui.PopoverMenuButtonOptions{At: ui.AnchorBottomEnd, Self: ui.AnchorTopEnd})
 	})
 	if e := p.Err(); e != "" {
 		s.Txt(c, e, s.Type.Meta, s.Need).PaddingX(20).Wrap()

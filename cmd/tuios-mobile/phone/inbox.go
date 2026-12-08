@@ -83,7 +83,7 @@ func (a *App) machineFilter(c *ui.Context, s *Style) {
 		}
 		s.Txt(c, label, fontNav, s.Text2).SingleLine().Ellipsis("...").Shrink(1)
 		Icon(c, "chevron-down", 16, s.Text2)
-	}).PopoverMenu(func(m *ui.Menu) {
+	}).PopoverMenuButton(func(m *ui.Menu) {
 		if one {
 			if m.Item("Open " + ms[0].Name).Chosen() {
 				a.tab = TabMachines
