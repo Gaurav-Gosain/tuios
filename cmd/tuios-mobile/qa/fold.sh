@@ -13,7 +13,7 @@
 #
 #  1. Open flat, then shut before any tap: the outer screen shows the
 #     pane the stage has in focus. Open again: a tap moves the focus to
-#     the history pane, and the stage shows it.
+#     the history pane, the stage shows it, and the tap marks no cell.
 #  2. Book (half open, hinge down the middle): the list is left of the
 #     hinge, the pane right of it, and no text, button or pane edge crosses
 #     the hinge.
@@ -140,6 +140,12 @@ term_node() { tr '>' '\n' <"$out/ui.xml" | grep -F 'text="history line' | head -
 top_line() { term_node | sed -E 's/.*text="history line ([0-9]+).*/\1/'; }
 # edge 1|2|3|4: one edge of the history pane: left, top, right, bottom.
 edge() { term_node | bounds | cut -d' ' -f"$1"; }
+# crop PNG: the history pane's box in a frame, as a magick crop.
+crop() { echo "$(($(edge 3) - $(edge 1)))x$(($(edge 4) - $(edge 2)))+$(edge 1)+$(edge 2)"; }
+# no_mark PNG: no cell of the history pane has the selection's color.
+no_mark() {
+	[ "$(magick "$1" -crop "$(crop)" +repage -fx '(b-r)>0.15' -format '%[fx:round(mean*w*h)]' info:)" = 0 ]
+}
 # tap_term: tap the history pane's terminal.
 tap_term() {
 	dump
@@ -190,6 +196,7 @@ step=1
 dump
 check "flat: the stage shows the history pane" eval '[ -n "$(term_node)" ]'
 shot "$out/1-flat.png"
+check "flat: a tap on the pane leaves no cell marked" no_mark "$out/1-flat.png"
 
 step=2
 hinge 90

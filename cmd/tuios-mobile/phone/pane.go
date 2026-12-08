@@ -202,6 +202,8 @@ type paneState struct {
 	cols, rows         int
 	shownFrom, shownTo int
 	offX, offY         float32
+	pressCell          [2]int
+	pressOnly          bool
 	fitCols, fitRows   int
 }
 
@@ -565,15 +567,24 @@ func (a *App) termInput(r Route, p Pane, ps *paneState, ev ui.InputEvent) {
 				t.SelectWord(t.PointAt(cx, cy))
 			} else {
 				t.Select(t.PointAt(cx, cy))
+				ps.pressCell, ps.pressOnly = [2]int{cx, cy}, true
 			}
 		}
 	case ui.InputPointerMove:
 		if ev.Button == 0 && !isTouch(ev) && t.HasSelection() {
 			cx, cy := ps.cellAt(ev.X, ev.Y)
+			if ps.pressCell == [2]int{cx, cy} {
+				return
+			}
+			ps.pressOnly = false
 			t.Extend(t.PointAt(cx, cy))
 			a.redraw()
 		}
 	case ui.InputPointerUp:
+		if ps.pressOnly {
+			ps.pressOnly = false
+			t.ClearSelection()
+		}
 		if !isTouch(ev) && t.WantsMouse() {
 			cx, cy := ps.cellAt(ev.X, ev.Y)
 			p.Send(t.Mouse(vt.MouseRelease{X: cx, Y: cy, Button: vt.MouseLeft}))
