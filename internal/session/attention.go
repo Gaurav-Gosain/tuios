@@ -50,6 +50,11 @@ const (
 	// why, and nothing of the mail. That machine says so in the hello this
 	// machine's link to it sends. See held_mail.go.
 	AttentionHeldMail = "held_mail"
+	// AttentionRexRun is a block of a Rex server that runs in a minimized
+	// layer, where Rex puts a command it runs for an agent. Rex names the
+	// block. It closes when the layer is shown again or the block ends. See
+	// rex_runs.go.
+	AttentionRexRun = "rex_run"
 )
 
 // AttentionKindNames lists the kinds in the order the Inbox groups them: what
@@ -58,7 +63,7 @@ const (
 // waiting to leave. list-attention sorts by it. A plan follows the approvals
 // it is a larger kind of, and an ask sits with them: something is waiting on
 // the answer.
-var AttentionKindNames = []string{AttentionApproval, AttentionPlan, AttentionAsk, AttentionQuestion, AttentionMail, AttentionErrored, AttentionResume, AttentionFinished, AttentionOutbox, AttentionHeldMail}
+var AttentionKindNames = []string{AttentionApproval, AttentionPlan, AttentionAsk, AttentionQuestion, AttentionMail, AttentionErrored, AttentionResume, AttentionFinished, AttentionRexRun, AttentionOutbox, AttentionHeldMail}
 
 // Close reasons an attention event carries on its closing action.
 const (
@@ -249,6 +254,8 @@ type AttentionItem struct {
 	// counted and raises no alert until then. Zero for every other item.
 	// See attention_children.go.
 	WithParentUntil int64 `json:"with_parent_until,omitempty"`
+	// Rex names the Rex block of a rex_run item.
+	Rex *RexRunRef `json:"rex,omitempty"`
 
 	remoteSeq uint64
 }
@@ -332,6 +339,10 @@ func attentionItemKey(it *AttentionItem) string {
 		return "outbox\x00" + it.ForHost
 	case AttentionHeldMail:
 		return "held\x00" + it.ForHost
+	case AttentionRexRun:
+		if it.Rex != nil {
+			return rexRunKey(it.Rex.Server, it.Rex.Block)
+		}
 	case AttentionAsk:
 		return "ask\x00" + it.Session + "\x00" + it.RequestID
 	case AttentionErrored:
@@ -443,7 +454,8 @@ func attentionSame(a, b AttentionItem) bool {
 		a.PlanLines == b.PlanLines && a.PlanSHA == b.PlanSHA &&
 		a.HeldEdit == b.HeldEdit && a.EditLines == b.EditLines &&
 		samePaneRef(a.Parent, b.Parent) && samePaneRef(a.Root, b.Root) &&
-		a.WithParentUntil == b.WithParentUntil && a.AgentSessionID == b.AgentSessionID
+		a.WithParentUntil == b.WithParentUntil && a.AgentSessionID == b.AgentSessionID &&
+		(a.Rex == nil) == (b.Rex == nil) && (a.Rex == nil || *a.Rex == *b.Rex)
 }
 
 func (a *attentionStore) closeLocked(id, reason string) bool {

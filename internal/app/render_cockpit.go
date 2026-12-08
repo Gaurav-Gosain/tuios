@@ -219,6 +219,8 @@ func (l ckLook) ckItemMark(it session.AttentionItem) (string, color.Color) {
 		return l.g(ckGlyphResume), l.pal.AccentBright
 	case session.AttentionOutbox, session.AttentionHeldMail:
 		return inboxKindGlyph(it.Kind), l.pal.AccentBright
+	case session.AttentionRexRun:
+		return inboxKindGlyph(it.Kind), l.pal.FgMute
 	}
 	return l.ckStateMark("needs_input", ckGlyphNeeds), l.pal.Attention
 }
@@ -1516,6 +1518,8 @@ func ckItemVerb(it session.AttentionItem) (verb, rest string) {
 		return "To send", sum
 	case session.AttentionHeldMail:
 		return "Held there", sum
+	case session.AttentionRexRun:
+		return "Minimized", sum
 	}
 	return capitalize(inboxKindWords(it)), sum
 }

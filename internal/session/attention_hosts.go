@@ -26,7 +26,7 @@ func sanitizeHostItem(host string, in AttentionItem, now time.Time) (AttentionIt
 	if in.Host != "" || AttentionKindRank(in.Kind) == len(AttentionKindNames) || !hostItemIDPattern().MatchString(in.ID) {
 		return AttentionItem{}, false
 	}
-	if in.Kind == AttentionOutbox || in.Kind == AttentionHeldMail {
+	if in.Kind == AttentionOutbox || in.Kind == AttentionHeldMail || in.Kind == AttentionRexRun {
 		return AttentionItem{}, false
 	}
 	out := AttentionItem{

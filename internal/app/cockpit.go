@@ -370,7 +370,7 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 			g = ckSnoozed
 		case it.Kind == session.AttentionFinished:
 			g = ckReview
-		case inboxWithParent(it):
+		case it.Kind == session.AttentionRexRun, inboxWithParent(it):
 			g = ckWorking
 		}
 		idx := -1

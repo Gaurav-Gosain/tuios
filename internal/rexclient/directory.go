@@ -61,6 +61,33 @@ func (c *Control) Title(b Block, wait time.Duration) (string, error) {
 	return res.Title, err
 }
 
+// Foreground names the program in the foreground of a terminal block, as
+// Rex advises: its script, else its argv0, else its name. Rex never gives
+// the other arguments, because they can hold secrets.
+func (c *Control) Foreground(b Block, wait time.Duration) (string, error) {
+	raw, err := c.CallWithin("com.superlogical.terminal.process", blockArgs{b.SessionID, b.BlockID, struct{}{}}, wait)
+	if err != nil {
+		return "", err
+	}
+	var res struct {
+		Foreground *struct {
+			Script string `json:"script"`
+			Argv0  string `json:"argv0"`
+			Name   string `json:"name"`
+		} `json:"foreground"`
+	}
+	if err := jsonx.Unmarshal(raw, &res); err != nil || res.Foreground == nil {
+		return "", err
+	}
+	f := res.Foreground
+	for _, s := range []string{f.Script, f.Argv0, f.Name} {
+		if s != "" {
+			return s, nil
+		}
+	}
+	return "", nil
+}
+
 // StatusRecord is one Program Status (OSC 7501) record of a terminal block.
 // Title and Msg are the decoded texts.
 type StatusRecord struct {

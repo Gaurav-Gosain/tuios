@@ -997,7 +997,7 @@ first after 1 second, then up to every 30 seconds.
 
 | Command | What it does |
 | --- | --- |
-| `tuios rex open BLOCK` | Shows the block in a new tuios pane, with its screen and scrollback. When a pane already shows the block, tuios focuses that pane. |
+| `tuios rex open BLOCK` | Shows the block in a new tuios pane, with its screen and scrollback. When a pane already shows the block, tuios focuses that pane. A minimized block is shown in Rex again first. |
 | `tuios rex new [SERVER]` | Starts a new shell on the server, in a new tuios pane. |
 | `tuios rex close BLOCK` | Closes the block and ends its shell. The pane that shows it closes too. |
 
@@ -1042,6 +1042,27 @@ reports from Rex:
 A block that no pane shows is not in the Inbox. Click its row to open it,
 and the Inbox lists it.
 
+### Minimized blocks
+
+Rex can run a command in a block of a minimized layer, so that the work of
+an agent stays out of the way and a person can still see it. tuios shows
+these blocks:
+
+- The sidebar row of a minimized block has a low bar mark, `▁`, in a muted
+  colour. The right side of the row names the program that runs in it, such
+  as `make`.
+- The Inbox lists each minimized block under `Minimized in Rex`. The
+  agents view puts it under Working.
+- Press enter on the item, or click the row, to show the block. Rex
+  returns its layer to normal and focuses the block. tuios opens the block
+  in a pane.
+
+The item closes when the layer is shown again or the block ends. When you
+dismiss the item, it stays closed while the block stays minimized.
+
+`tuios rex ls` says `minimized, runs PROGRAM` for these blocks. Rex gives
+only the name of the program, not its arguments.
+
 Checked in a real Rex server (`e2e/tui/rex_directory_test.go`):
 
 - `TestRexDirectory`: the list, open, a second open that focuses the same
@@ -1052,6 +1073,10 @@ Checked in a real Rex server (`e2e/tui/rex_directory_test.go`):
 - `TestRexAgentState`: a blocked program in a Rex block puts its pane on
   `needs_input` and in the Inbox, and an answer in the pane reaches the
   program.
+- `TestRexMinimized` (`e2e/tui/rex_minimized_test.go`): a minimized
+  block has the mark and its program in the sidebar and is in the Inbox,
+  enter shows it in Rex with the focus and opens it in a pane, and a block
+  that is not minimized gets neither.
 
 ## Rex shells in tuios panes
 

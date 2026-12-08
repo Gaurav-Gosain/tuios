@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -58,6 +59,13 @@ type RexBlockRow struct {
 	Detached    bool     `json:"detached,omitempty"`
 	Focused     bool     `json:"focused,omitempty"`
 	Pane        *PaneRef `json:"pane,omitempty"`
+	// Minimized is set on a block in a minimized floating layer, LayerID.
+	// Rex runs a command for an agent in such a block, so a person can find
+	// it and show it. Command names the program in the block's foreground,
+	// read only for a minimized block.
+	Minimized bool   `json:"minimized,omitempty"`
+	LayerID   string `json:"layer_id,omitempty"`
+	Command   string `json:"command,omitempty"`
 	// AgentState is the tuios agent state the block's program status
 	// reads as, empty when no program in it reported one.
 	AgentState string                `json:"agent_state,omitempty"`
@@ -101,6 +109,7 @@ type rexDirectory struct {
 	watches map[string]*rexWatch
 	panes   map[string]*rexPaneLink
 	shown   map[string]string
+	runs    map[string]bool
 	loaded  bool
 	push    *time.Timer
 }
@@ -547,9 +556,15 @@ func (l *rexDirLink) readSession(id string) (RexSessionRow, error) {
 			winLabel = ""
 		}
 		for _, layer := range win.Layers {
+			minimized := layer.Kind == "floating" && layer.State == "minimized"
 			for _, b := range layer.Blocks {
 				placed[b.BlockID] = true
-				row.Blocks = append(row.Blocks, l.blockRow(id, b.BlockID, b.Label, win.WindowID, winLabel, false, b.BlockID == focused))
+				br := l.blockRow(id, b.BlockID, b.Label, win.WindowID, winLabel, false, b.BlockID == focused)
+				if minimized {
+					br.Minimized, br.LayerID = true, layer.LayerID
+					br.Command = l.command(id, b.BlockID)
+				}
+				row.Blocks = append(row.Blocks, br)
 			}
 		}
 	}
@@ -560,6 +575,17 @@ func (l *rexDirLink) readSession(id string) (RexSessionRow, error) {
 		row.Blocks = append(row.Blocks, l.blockRow(id, b.BlockID, b.Label, "", "", true, false))
 	}
 	return row, nil
+}
+
+func (l *rexDirLink) command(session, block string) string {
+	cmd, err := l.ctl.Foreground(rexclient.Block{SessionID: session, BlockID: block}, rexCallWait)
+	if err != nil {
+		return ""
+	}
+	if strings.Contains(cmd, "/") {
+		cmd = path.Base(cmd)
+	}
+	return cmd
 }
 
 func rexDefaultWindowLabel(w rexclient.Window) bool {
@@ -665,6 +691,7 @@ func (dir *rexDirectory) changed() {
 	d.goTracked(func() {
 		d.syncRexPaneNames()
 		d.syncRexPaneStatus()
+		d.syncRexRuns()
 	})
 	dir.mu.Lock()
 	defer dir.mu.Unlock()

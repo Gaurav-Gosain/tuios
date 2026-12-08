@@ -329,6 +329,19 @@ type AttentionItem struct {
 	// counted and raises no alert until then. Zero for every other item.
 	// See attention_children.go.
 	WithParentUntil int64 `json:"with_parent_until,omitempty"`
+	// Rex names the Rex block of a rex_run item.
+	Rex *RexRunRef `json:"rex,omitempty"`
+}
+
+// RexRunRef names the Rex block of a rex_run item: the server by the name
+// list-rex gives, the Rex session and its label, the block, and the program
+// in its foreground.
+type RexRunRef struct {
+	Server       string `json:"server"`
+	Session      string `json:"session_id"`
+	SessionLabel string `json:"session_label,omitempty"`
+	Block        string `json:"block_id"`
+	Command      string `json:"command,omitempty"`
 }
 
 // UpgradeAsk is what the upgrade dialog shows besides the asking pane: the
