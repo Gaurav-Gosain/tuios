@@ -38,6 +38,7 @@ Repeat from `e2e/tui`:
 | `windowTitleText` adds no badge for `Logging` | `TestPaneLogKeyMarksTheTitle` | "the title shows no log badge after leader t o" | caught |
 | the shim does not register `pipe-pane` | `TestTmuxShimPipePaneRunsTheCommand` | "the script under the shim failed; the pipe wrote \"\"" | caught |
 | `panePipe.closeSink` returns before it ends the command | `TestTmuxShimPipePaneRunsTheCommand` | "the stopped pipe's command ends" | caught |
+| `verbPipePane` skips `pipeCommandLinkRefusal` (the 2836 head before the fix) | `TestPipePaneCommandOverALinkNeedsOpen` | "pipe-pane with a command over a list and files link: want a refusal, got <nil>" | caught |
 
 Repeat from the repository root:
 `just e2e 'TestPipePaneLogs|TestPaneLogKey|TestTmuxShimPipePane' -v`.

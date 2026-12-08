@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/childproc"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guestenv"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
@@ -173,6 +174,9 @@ func (d *Daemon) verbPipePane(cs *connState, params json.RawMessage) (any, *verb
 	}
 	if p.Command == "" && (p.Input || p.Output) {
 		return nil, invalidParam("input", "input and output apply to a command only.")
+	}
+	if verr := d.pipeCommandLinkRefusal(cs, p.Command, p.Input); verr != nil {
+		return nil, verr
 	}
 	maxBytes, keep := p.MaxBytes, p.Keep
 	if maxBytes == 0 {
@@ -746,4 +750,33 @@ func pipeVerbs() map[string]verbEntry {
 			handler: (*Daemon).verbListPipePanes,
 		},
 	}
+}
+
+// pipeCommandLinkRefusal refuses the command form of pipe-pane over a link
+// that may not start processes here. The verb's static link need is files,
+// which covers the file forms; the command form runs /bin/sh -c on this
+// machine, so it needs open, and write too when its output is typed into
+// the pane.
+func (d *Daemon) pipeCommandLinkRefusal(cs *connState, command string, input bool) *verbError {
+	if command == "" || cs == nil || !cs.viaLink {
+		return nil
+	}
+	var hosts linkPolicyTable
+	if t := d.linkPolicies.Load(); t != nil {
+		hosts = *t
+	}
+	policy := config.LinkPolicyFor(hosts, cs.linkPeer)
+	need := []string{config.LinkAllowOpen}
+	if input {
+		need = append(need, config.LinkAllowWrite)
+	}
+	for _, n := range need {
+		if !policy.Allows(n) {
+			from := firstNonEmpty(cs.linkPeer, "the machine at the other end of this link")
+			return hintedVerbError(ErrVerbForbidden, "pipe-pane with a command from "+from+" is refused: it starts a program here, and the link does not allow "+n, &VerbHint{
+				Detail: "Nothing was started. Add " + n + " to allow in [hosts." + firstNonEmpty(cs.linkPeer, "<peer>") + "] on this machine, or use the out or log form.",
+			})
+		}
+	}
+	return nil
 }
