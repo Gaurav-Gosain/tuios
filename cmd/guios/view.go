@@ -102,9 +102,11 @@ func (a *App) view(c *ui.Context) {
 		t0 := time.Now()
 		defer func() { a.debugFrame(time.Since(t0)) }()
 	}
-	if a.calm {
+	still := a.calm || a.set.ReduceMotion
+	if still {
 		c.DisableAnimations()
 	}
+	motionStill = still || c.Preferences().ReduceMotion
 	agoDue = time.Time{}
 	if auditFrame != nil {
 		defer auditFrame(a, c)
@@ -1011,7 +1013,7 @@ func (a *App) card(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32) 
 	}
 	move := motionQuick
 	if on {
-		move = motionBase
+		move = motionOpen
 	}
 	k := stack.AnimateTo("agents", b2f(on), move)
 	h := stack.Bounds().H
@@ -1024,7 +1026,7 @@ func (a *App) card(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32) 
 		if k > 0 {
 			over := ui.Column(c.Key("agents")).Absolute().Left(0).Top(0).Right(0).Bottom(0).AlignItems(ui.Stretch)
 			if k < 1 {
-				over.Cache().Opacity(k).Translate(0, 8*(1-k))
+				over.Cache().Opacity(k).Translate(0, riseBy*(1-k))
 				if !on {
 					over.PassThrough()
 				}

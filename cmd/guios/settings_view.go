@@ -676,6 +676,9 @@ func (a *App) appearancePage(c *ui.Context, pal *palette) {
 		settingRow(c, pal, locales.SetTranslucent(), locales.SetTranslucentDetail(), func() {
 			toggle(c.Key("vibrancy"), &s.Vibrancy, pal)
 		})
+		settingRow(c, pal, locales.SetReduceMotion(), locales.SetReduceMotionDetail(), func() {
+			toggle(c.Key("reduce-motion"), &s.ReduceMotion, pal)
+		})
 	})
 	a.themeGroup(c, pal)
 }

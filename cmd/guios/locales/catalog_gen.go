@@ -2692,6 +2692,26 @@ func (msgs Messages) SetTranslucentDetail() string {
 	return Catalog.Format(msgs.locale, "setTranslucentDetail", nil)
 }
 
+// SetReduceMotion says "Reduce motion"
+// in the language the app shows.
+func SetReduceMotion() string { return In(i18n.Locale()).SetReduceMotion() }
+
+// SetReduceMotion says "Reduce motion"
+// in the language of msgs.
+func (msgs Messages) SetReduceMotion() string {
+	return Catalog.Format(msgs.locale, "setReduceMotion", nil)
+}
+
+// SetReduceMotionDetail says "Show changes at once, without animation. The macOS Reduce Motion setting does the same."
+// in the language the app shows.
+func SetReduceMotionDetail() string { return In(i18n.Locale()).SetReduceMotionDetail() }
+
+// SetReduceMotionDetail says "Show changes at once, without animation. The macOS Reduce Motion setting does the same."
+// in the language of msgs.
+func (msgs Messages) SetReduceMotionDetail() string {
+	return Catalog.Format(msgs.locale, "setReduceMotionDetail", nil)
+}
+
 // SetDimUnfocused says "Dim unfocused terminals"
 // in the language the app shows.
 func SetDimUnfocused() string { return In(i18n.Locale()).SetDimUnfocused() }
