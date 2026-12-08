@@ -167,7 +167,7 @@ func TestConform_SpecialGraphicsTable(t *testing.T) {
 		{"lmno", "┌└┼⎺"},
 		{"pqrs", "⎻─⎼⎽"},
 		{"tuvw", "├┤┴┬"},
-		{"xyz{", "│⩽⩾π"},
+		{"xyz{", "│≤≥π"},
 		{"|}~", "≠£·"},
 	} {
 		runConform(t, []conformCase{{
