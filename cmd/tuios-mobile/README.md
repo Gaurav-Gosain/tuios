@@ -16,7 +16,9 @@ It shows what your agents need from you and lets you answer:
   and **settings**. The Sessions tab starts a session; a session's menu
   opens a new pane, renames the session and ends it; a pane's menu
   renames and closes the pane. A sheet asks before a pane closes or a
-  session ends.
+  session ends. In an agent's Messages, Send queues the message as
+  the agent's next prompt, or answers its open text prompt. The messages
+  that wait show above the composer with Send now and Cancel.
 - **Panes**: one pane at a time on a compact screen, sized to fit the
   screen while no TUI client shows its session (see below). On a large screen the
   session's layout tree is drawn as tiles, the panes that wait first, with
@@ -128,6 +130,11 @@ An Android emulator reaches the machine's 127.0.0.1 at 10.0.2.2.
   the daemon's lists after each step. Cancel on each sheet must change
   nothing. `qa/mutants/manage-close-wrong-pane.patch` and
   `qa/mutants/manage-cancel-runs.patch` are bugs it must catch.
+- `qa/queue.sh` queues two messages for a fake agent at work, cancels
+  the second, sends the first now, and queues a third that the daemon
+  types when the agent stops work. It reads the daemon's queue and what
+  the pane got after each step. `qa/mutants/queue-cancel-first.patch`
+  and `qa/mutants/queue-now-keeps-entry.patch` are bugs it must catch.
 - `qa/stale.sh` checks approvals that can no longer be answered: when the
   program in a pane ends, its approval leaves the Inbox; when a hold ends,
   the sheet and the row say why and offer no Allow button.

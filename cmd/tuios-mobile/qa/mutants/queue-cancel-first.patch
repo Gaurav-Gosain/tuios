@@ -1,0 +1,13 @@
+diff --git a/cmd/tuios-mobile/phone/queue.go b/cmd/tuios-mobile/phone/queue.go
+index 67f83b9ca..b2f3404ac 100644
+--- a/cmd/tuios-mobile/phone/queue.go
++++ b/cmd/tuios-mobile/phone/queue.go
+@@ -56,7 +56,7 @@ func (a *App) queue(r Route, ag dc.Agent, text string, qs *queueState) {
+ func (a *App) unqueue(r Route, q Queued, now bool, qs *queueState) {
+ 	text := a.queuedText[q.ID]
+ 	go func() {
+-		err := a.B.Unqueue(r.Machine, r.Session, r.Window, q.ID, text, now)
++		err := a.B.Unqueue(r.Machine, r.Session, r.Window, qs.list[0].ID, text, now)
+ 		a.pending <- func() {
+ 			qs.loaded = false
+ 			if err == nil {

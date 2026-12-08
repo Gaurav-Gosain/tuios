@@ -1,0 +1,17 @@
+diff --git a/cmd/tuios-mobile/backend.go b/cmd/tuios-mobile/backend.go
+index 2c9a41694..e71d532e0 100644
+--- a/cmd/tuios-mobile/backend.go
++++ b/cmd/tuios-mobile/backend.go
+@@ -206,11 +206,8 @@ func (b *backend) Unqueue(machine, session, window, id, text string, now bool) e
+ 	if err != nil {
+ 		return err
+ 	}
+-	if err := r.CallHuman("cancel-queued", map[string]any{"session": session, "window": window, "id": id}, nil); err != nil {
+-		return err
+-	}
+ 	if !now {
+-		return nil
++		return r.CallHuman("cancel-queued", map[string]any{"session": session, "window": window, "id": id}, nil)
+ 	}
+ 	return r.Call("send-text", map[string]any{"session": session, "window": window, "text": text, "submit": true}, nil)
+ }

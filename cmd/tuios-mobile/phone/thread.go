@@ -49,7 +49,13 @@ func (a *App) threadScreen(c *ui.Context, s *Style, r Route, alone bool) {
 				}
 			})
 		})
-		ag, _ := a.agentOf(r.Machine, r.Session, r.Window)
+		ag, it := a.agentOf(r.Machine, r.Session, r.Window)
+		agent := ag != nil && ag.Harness != ""
+		qs := ui.Local(body, "queue", func() queueState { return queueState{} })
+		if agent {
+			a.loadQueue(r, qs)
+			a.queuedRows(c, s, r, qs, it != nil && appui.Answerable(it))
+		}
 		d := a.draft("thread-" + r.key())
 		ui.Row(c).Margin(8, 12, 12, 12).Height(52).Radius(26).Background(s.Well).Padding(0, 6, 0, 20).AlignItems(ui.Center).Gap(8).Shrink(0).Children(func() {
 			in := ui.TextInput(c.Key("msg"), d).Placeholder("Message "+r.Title).PlaceholderColor(s.Text3).Padding(0).Font(UIFont).FontSize(16).
@@ -64,7 +70,11 @@ func (a *App) threadScreen(c *ui.Context, s *Style, r Route, alone bool) {
 				if ag != nil {
 					target = *ag
 				}
-				a.reply(Row{Machine: r.Machine, Agent: &target}, text)
+				if agent {
+					a.queue(r, target, strings.TrimSpace(text), qs)
+				} else {
+					a.reply(Row{Machine: r.Machine, Agent: &target}, text)
+				}
 				ts.loaded = false
 			}
 		})

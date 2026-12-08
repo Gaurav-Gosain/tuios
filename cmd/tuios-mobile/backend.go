@@ -172,6 +172,49 @@ func (b *backend) Reply(machine string, ag dc.Agent, text string) error {
 	return r.Call("send-agent-message", map[string]any{"session": ag.Session, "to": ag.Window, "text": text}, nil)
 }
 
+func (b *backend) Queue(machine string, ag dc.Agent, text string) (string, error) {
+	r, _, err := b.remoteSoon(machine)
+	if err != nil {
+		return "", err
+	}
+	if p, err := r.Peek(ag.Session, ag.Window); err == nil && p.Found && slices.Contains(p.Actions, "text") {
+		_, err = r.Respond(ag.Session, ag.Window, "text", text, p.PromptID)
+		return "", err
+	}
+	var out struct {
+		ID string `json:"id"`
+	}
+	err = r.CallHuman("queue-prompt", map[string]any{"session": ag.Session, "window": ag.Window, "text": text,
+		"client_id": fmt.Sprintf("phone-%d", time.Now().UnixNano())}, &out)
+	return out.ID, err
+}
+
+func (b *backend) Queued(machine, session, window string) ([]phone.Queued, error) {
+	r, _, err := b.remote(machine)
+	if err != nil {
+		return nil, err
+	}
+	var out struct {
+		Entries []phone.Queued `json:"entries"`
+	}
+	err = r.Call("list-queued", map[string]any{"session": session, "window": window}, &out)
+	return out.Entries, err
+}
+
+func (b *backend) Unqueue(machine, session, window, id, text string, now bool) error {
+	r, _, err := b.remoteSoon(machine)
+	if err != nil {
+		return err
+	}
+	if err := r.CallHuman("cancel-queued", map[string]any{"session": session, "window": window, "id": id}, nil); err != nil {
+		return err
+	}
+	if !now {
+		return nil
+	}
+	return r.Call("send-text", map[string]any{"session": session, "window": window, "text": text, "submit": true}, nil)
+}
+
 func (b *backend) Thread(machine, session string) ([]dc.Message, error) {
 	_, m, err := b.remote(machine)
 	if err != nil {

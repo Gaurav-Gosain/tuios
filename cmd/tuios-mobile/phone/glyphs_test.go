@@ -43,6 +43,9 @@ func (b *artBackend) PublicKey() string                                { return 
 func (b *artBackend) Do(string, string, map[string]any) (map[string]any, error) {
 	return nil, nil
 }
+func (b *artBackend) Queue(string, dc.Agent, string) (string, error)             { return "", nil }
+func (b *artBackend) Queued(string, string, string) ([]Queued, error)            { return nil, nil }
+func (b *artBackend) Unqueue(string, string, string, string, string, bool) error { return nil }
 
 type artPane struct{ t *termview.Term }
 
