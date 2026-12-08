@@ -79,8 +79,8 @@ func toastsAt(c *ui.Context, in *ui.Rect) {
 				}
 			}
 			box := p.Root.Row().AlignItems(ui.Center).Gap(sp3).Padding(10, sp4).Radius(rCard).
-				MaxWidth(maxW).Background(fill).TextColor(pal.text).Border(1, pal.kbdBorder).
-				Shadow(0, 2, 4, 0, ui.RGBA(0, 0, 0, 0.12)).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.22))
+				MaxWidth(maxW).Background(fill).TextColor(pal.text)
+			floating(box, pal)
 			box.Transition(move)
 			box.Children(func() {
 				ui.Column(c).Shrink(1).MinWidth(0).Gap(2).Children(func() {

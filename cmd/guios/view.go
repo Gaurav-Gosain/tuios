@@ -322,7 +322,8 @@ func pointerTooltip(c *ui.Context, el ui.Element, key, s string) {
 			text = th.Background
 		}
 		tip.MaxWidth(th.Space(80)).Padding(th.Space(1.25), th.Space(2)).Radius(th.Space(1.25)).
-			Background(fill).TextColor(text).FontSize(th.FontSize-1).Shadow(0, 2, 8, 0, ui.RGBA(0, 0, 0, 0.2))
+			Background(fill).TextColor(text).FontSize(th.FontSize - 1)
+		raised(tip, paletteFor(c))
 		tip.Children(func() { ui.Text(c, s) })
 		if over {
 			tip.AttachTo(spot, ui.AnchorTopLeft, ui.AnchorTopLeft)
@@ -352,8 +353,9 @@ func rowTooltip(c *ui.Context, el ui.Element, key, s string) {
 		}
 		size := th.FontSize - 1
 		tip.Padding(th.Space(1.25), th.Space(2)).Radius(th.Space(1.25)).Margin(0, 0, 0, sp2).
-			Background(fill).TextColor(text).FontSize(size).Shadow(0, 2, 8, 0, ui.RGBA(0, 0, 0, 0.2)).
+			Background(fill).TextColor(text).FontSize(size).
 			AttachTo(el, ui.AnchorRight, ui.AnchorLeft)
+		raised(tip, paletteFor(c))
 		tip.Children(func() {
 			ui.Column(c).Gap(2).Children(func() {
 				for _, l := range strings.Split(s, "\n") {

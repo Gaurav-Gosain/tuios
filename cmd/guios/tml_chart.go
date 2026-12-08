@@ -423,7 +423,9 @@ func (r *tmlDraw) chartTip(p *ui.Painter, b ui.Rect, x, y float32, spans []ui.Sp
 	if box.X+box.W > b.X+b.W {
 		box.X = x - 10 - box.W
 	}
-	p.Shadow(box, 6, 0, 2, 8, 0, pal.floatShadow)
+	if !pal.dark {
+		p.Shadow(box, 6, 0, 2, 8, 0, pal.floatShadow)
+	}
 	p.Fill(box, pal.popover, 6)
 	p.Stroke(box, pal.edgeHigh, 6, 1)
 	p.RichText(box.X+8, box.Y+5, 0, spans...)

@@ -10,14 +10,14 @@ import (
 
 func raised(e ui.Element, pal *palette) ui.Element {
 	if pal.dark {
-		return darkShadow(litEdge(e, pal))
+		return ring(e, pal.edgeHigh)
 	}
-	return e.Shadow(0, 1, 2, 0, pal.cardShadow).Shadow(0, 1, 6, 0, pal.cardShadow2)
+	return shadowSm(e)
 }
 
 func paned(e ui.Element, pal *palette) ui.Element {
 	if pal.dark {
-		return raised(e, pal)
+		return ring(e, pal.edge)
 	}
 	return e.Border(0.5, hairline(pal)).InsetShadow(0, 0, 0, 0.5, ui.RGBA(0, 0, 0, 0.063))
 }
@@ -31,46 +31,30 @@ func hairline(pal *palette) ui.Color {
 
 func chosen(e ui.Element, pal *palette) ui.Element {
 	if pal.dark {
-		return raised(e, pal)
+		return e
 	}
-	return e.Shadow(0, 0, 0, 0.5, ui.RGBA(0, 0, 0, 0.06)).Shadow(0, 0.5, 2, 0, ui.RGBA(0, 0, 0, 0.05))
+	return shadowSm(e)
 }
 
 func menu(e ui.Element, pal *palette) ui.Element {
-	if pal.dark {
-		return e.Background(pal.popover).InsetShadow(0, 0, 0, 1, ui.RGBA(255, 255, 255, 0.12)).
-			Shadow(0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.25)).Shadow(0, 4, 16, 0, ui.RGBA(0, 0, 0, 0.4))
-	}
-	return e.LinearGradient(ui.LinearGradient{Angle: 180, From: ui.Hex("#fbfbfb"), To: ui.Hex("#f4f4f5")}).
-		InsetShadow(0, 1, 0, 0, ui.RGBA(255, 255, 255, 0.9)).InsetShadow(0, -1, 0, 0, ui.RGBA(255, 255, 255, 0.9)).
-		InsetShadow(0, 0, 0, 0.5, ui.RGBA(0, 0, 0, 0.3)).
-		Shadow(0, 5, 10, 0, ui.RGBA(0, 0, 0, 0.22))
+	return floating(e.Background(pal.popover), pal)
 }
 
 func floating(e ui.Element, pal *palette) ui.Element {
 	if pal.dark {
-		return darkShadow(litEdge(e, pal)).Shadow(0, 16, 40, 0, pal.floatShadow)
+		return ring(e, pal.edgeHigh)
 	}
-	return e.Shadow(0, 1, 3, 0, pal.cardShadow).Shadow(0, 16, 40, 0, pal.floatShadow)
+	return e.Shadow(0, 24, 60, -16, ui.RGBA(20, 20, 30, 0.22)).Shadow(0, 0, 0, 1, ui.RGBA(0, 0, 0, 0.06))
 }
 
-func litEdge(e ui.Element, pal *palette) ui.Element {
-	return e.Border(1, pal.text.Alpha(0.12)).BorderLinearGradient(ui.LinearGradient{
-		Angle: 180, From: pal.text.Alpha(0.18), To: pal.text.Alpha(0.06),
-	})
+func ring(e ui.Element, c ui.Color) ui.Element { return e.InsetShadow(0, 0, 0, 1, c) }
+
+func shadowSm(e ui.Element) ui.Element {
+	return e.Shadow(0, 1, 2, 0, ui.RGBA(20, 20, 30, 0.06)).Shadow(0, 4, 14, -4, ui.RGBA(20, 20, 30, 0.10)).
+		Shadow(0, 0, 0, 1, ui.RGBA(0, 0, 0, 0.05))
 }
 
-func darkShadow(e ui.Element) ui.Element {
-	return e.Shadow(0, 1, 1, 0, ui.RGBA(0, 0, 0, 0.2)).Shadow(0, 2, 2, -1, ui.RGBA(0, 0, 0, 0.2)).Shadow(0, 4, 6, -3, ui.RGBA(0, 0, 0, 0.24))
-}
-
-func face(e ui.Element, pal *palette, bg ui.Color) ui.Element {
-	e.Background(bg)
-	if pal.controlShadow {
-		return e.Shadow(0, 0.5, 1.5, 0, ui.RGBA(0, 0, 0, 0.13)).Shadow(0, 0, 0, 0.5, ui.RGBA(0, 0, 0, 0.05))
-	}
-	return darkShadow(litEdge(e, pal))
-}
+func face(e ui.Element, _ *palette, bg ui.Color) ui.Element { return e.Background(bg) }
 
 func button(c *ui.Context, key, label, keys string, primary bool, pal *palette) bool {
 	return sizedButton(c, key, label, keys, primary, hControl, rControl, pal)

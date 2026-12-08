@@ -37,9 +37,9 @@ func fromTokens(t appui.Tokens, card, termFg Color) *Palette {
 	p.Overlay = c(t.Scrim)
 	if t.Dark {
 		p.ButtonBg = c(t.Raised).Mix(c(t.Text), 0.1)
-		p.Control = c(t.Fill2)
-		p.ControlHover = c(t.Fill2).Mix(c(t.Text).Alpha(0.16), 0.5)
 	}
+	p.Control = c(t.Fill2)
+	p.ControlHover = c(t.Fill2).Mix(c(t.Text).Alpha(0.16), 0.5)
 	p.PrimBg, p.PrimFg = c(t.PrimBg), c(t.PrimFg)
 	p.Accent = c(t.Accent)
 	p.Attention, p.AttnChip = c(t.Need), c(t.Need)

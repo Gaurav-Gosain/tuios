@@ -430,7 +430,7 @@ func (a *App) dropPreview(c *ui.Context, pal *palette, target string, zone dropZ
 		WidthPercent(o.AnimateTo("w", r[2], spring)).HeightPercent(o.AnimateTo("h", r[3], spring))
 	o.Children(func() {
 		room := ui.Column(c).Grow(1).Radius(rPane).AlignItems(ui.Center).
-			Background(pal.accent.Alpha(0.10)).InsetShadow(0, 0, 28, 0, pal.accent.Alpha(0.22))
+			Background(pal.accent.Alpha(0.08)).InsetShadow(0, 0, 0, 1.5, pal.accent.Alpha(0.7))
 		room.Children(func() {
 			ui.Box(c).HeightPercent(22).Shrink(0)
 			pill := ui.Row(c).Height(30).Padding(0, 12).Gap(7).Radius(15).AlignItems(ui.Center).

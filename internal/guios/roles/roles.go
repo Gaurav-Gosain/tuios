@@ -40,12 +40,11 @@ type Palette struct {
 	// choice. Light ones stand on a soft shadow; dark ones on their
 	// lighter fill alone, with a hint of light along their top, as macOS
 	// draws them.
-	Control       Color
-	ControlHover  Color
-	ControlShadow bool
-	ControlLight  Color
-	Divider       Color
-	Chip          Color
+	Control      Color
+	ControlHover Color
+	ControlLight Color
+	Divider      Color
+	Chip         Color
 
 	Attention Color // needs you: marks, edges, counts' pills
 	AttnSoft  Color
@@ -105,19 +104,18 @@ var lightPalette = Palette{
 	RowSelBorder: RGBA(0, 0, 0, 0.05),
 	RowShadow:    RGBA(20, 20, 50, 0.08),
 
-	Card:          Hex("#ffffff"),
-	CardBorder:    RGBA(0, 0, 0, 0.07),
-	CardShadow:    RGBA(0, 0, 0, 0.07),
-	CardShadow2:   RGBA(0, 0, 0, 0.035),
-	FloatShadow:   RGBA(20, 20, 40, 0.14),
-	CardDim:       RGBA(255, 255, 255, 0.58),
-	Veil:          RGBA(250, 248, 252, 0.28),
-	ButtonBg:      Hex("#ffffff"),
-	Control:       Hex("#ffffff"),
-	ControlHover:  Hex("#f7f7f9"),
-	ControlShadow: true,
-	Divider:       RGBA(0, 0, 0, 0.06),
-	Chip:          RGBA(0, 0, 0, 0.045),
+	Card:         Hex("#ffffff"),
+	CardBorder:   RGBA(0, 0, 0, 0.07),
+	CardShadow:   RGBA(0, 0, 0, 0.07),
+	CardShadow2:  RGBA(0, 0, 0, 0.035),
+	FloatShadow:  RGBA(20, 20, 40, 0.14),
+	CardDim:      RGBA(255, 255, 255, 0.58),
+	Veil:         RGBA(250, 248, 252, 0.28),
+	ButtonBg:     Hex("#ffffff"),
+	Control:      Hex("#ffffff"),
+	ControlHover: Hex("#f7f7f9"),
+	Divider:      RGBA(0, 0, 0, 0.06),
+	Chip:         RGBA(0, 0, 0, 0.045),
 
 	Attention: Hex("#c27b0f"),
 	AttnSoft:  RGBA(232, 154, 40, 0.13),
