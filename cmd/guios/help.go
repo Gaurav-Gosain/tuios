@@ -124,7 +124,7 @@ func paneWords(b config.Keybinding) string {
 	case "resize_height_50":
 		return locales.KeysPaneHeight()
 	}
-	return b.Description
+	return tuiDesc(b.Action, b.Description)
 }
 
 func groupWords(title string) string {
