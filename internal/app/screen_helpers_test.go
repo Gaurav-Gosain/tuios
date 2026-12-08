@@ -19,6 +19,7 @@ func programsOnPath(t *testing.T) {
 		}
 	}
 	t.Setenv("PATH", dir)
+	t.Setenv("XDG_DATA_DIRS", t.TempDir())
 }
 
 func tapeDir(t *testing.T) string {
