@@ -165,14 +165,14 @@ func (d *Daemon) resolveSelection(cs *connState, text, confirm string, max int) 
 	case token:
 		return panes, nil
 	case "":
-		return nil, hintedVerbError(ErrVerbConfirmRequired, "the selector matches "+itoa(len(panes))+" "+plural.Word(len(panes), "pane", "panes")+"; nothing was sent", &VerbHint{
+		return nil, hintedVerbError(ErrVerbConfirmRequired, "the selector matches "+itoa(len(panes))+" "+plural.Word(len(panes), "pane", "panes")+". Nothing was sent", &VerbHint{
 			Param:     "confirm",
 			Available: labels,
 			Confirm:   token,
 			Detail:    "A selector never sends on its own. Check the panes listed in available, then call again with confirm set to the token in confirm.",
 		})
 	default:
-		return nil, hintedVerbError(ErrVerbConfirmRequired, "the panes the selector matches changed since the token was issued; nothing was sent", &VerbHint{
+		return nil, hintedVerbError(ErrVerbConfirmRequired, "the panes the selector matches changed after the daemon gave the token. Nothing was sent", &VerbHint{
 			Param:     "confirm",
 			Available: labels,
 			Confirm:   token,

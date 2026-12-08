@@ -86,7 +86,7 @@ func commandDifference(have, want string, run Runner, harnessID string) string {
 	case haveFwd && !wantFwd:
 		return "the hooks send events to the daemon, but this tuios finds no nc or socat it can use, so it writes hooks that start tuios for each event"
 	case !haveFwd && wantFwd:
-		return "the hooks start tuios for each event; this tuios writes hooks that send events to the daemon through " + run.Socket
+		return "the hooks start tuios for each event. This tuios writes hooks that send events to the daemon through " + run.Socket
 	}
 	if prog := unshellWord(hookProgram(have, harnessID)); prog != "" && prog != run.Program {
 		return "the hooks run " + prog + ", not " + run.Program

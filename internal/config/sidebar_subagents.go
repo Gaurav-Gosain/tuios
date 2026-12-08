@@ -208,22 +208,22 @@ func ResolveSidebarSubagentView(sb SidebarConfig, edge *SidebarEdgeConfig) Sideb
 func sidebarSubagentProblems(k sidebarSubagentKeys) map[string]string {
 	out := map[string]string{}
 	if k.rows != "" && !slices.Contains(SidebarSubagentRowsValues, k.rows) {
-		out["subagent_rows"] = fmt.Sprintf("'%s' is not one of %s; read as %s",
+		out["subagent_rows"] = fmt.Sprintf("'%s' is not one of %s. tuios reads it as %s",
 			k.rows, strings.Join(SidebarSubagentRowsValues, ", "), SidebarSubagentRowsRows)
 	}
 	if k.collapse != "" && !slices.Contains(SidebarSubagentCollapseValues, k.collapse) {
-		out["subagent_collapse"] = fmt.Sprintf("'%s' is not one of %s; read as %s",
+		out["subagent_collapse"] = fmt.Sprintf("'%s' is not one of %s. tuios reads it as %s",
 			k.collapse, strings.Join(SidebarSubagentCollapseValues, ", "), SidebarSubagentCollapseOff)
 	}
 	if err := CheckSubagentFields(k.fields); err != nil {
 		out["subagent_fields"] = err.Error() + "; read as " + DefaultSubagentFields
 	}
 	if k.maxRows != nil && (*k.maxRows < 0 || *k.maxRows > SidebarSubagentMaxRowsMax) {
-		out["subagent_max_rows"] = fmt.Sprintf("%d is not from 0 to %d; read as the nearest of the two",
+		out["subagent_max_rows"] = fmt.Sprintf("%d is not from 0 to %d. tuios reads it as the nearer of the two",
 			*k.maxRows, SidebarSubagentMaxRowsMax)
 	}
 	if err := CheckSubagentHide(k.hide); err != nil {
-		out["subagent_hide_finished"] = err.Error() + "; read as off"
+		out["subagent_hide_finished"] = err.Error() + ". tuios reads it as off"
 	}
 	return out
 }
@@ -261,9 +261,9 @@ func CheckSubagentFields(v string) error {
 	_, bad, none := ParseSubagentFields(v)
 	switch {
 	case len(bad) > 0:
-		return errfmt.Errorf("unknown field %s; the fields are %s", strings.Join(bad, ", "), strings.Join(SubagentFieldNames, ", "))
+		return errfmt.Errorf("unknown field %s. The fields are %s", strings.Join(bad, ", "), strings.Join(SubagentFieldNames, ", "))
 	case none:
-		return errfmt.Errorf("names no field; the fields are %s", strings.Join(SubagentFieldNames, ", "))
+		return errfmt.Errorf("names no field. The fields are %s", strings.Join(SubagentFieldNames, ", "))
 	}
 	return nil
 }

@@ -340,7 +340,7 @@ func (d *Daemon) herdrCall(cs *connState, req herdrRequest) (any, string, string
 	}
 	if req.Method == "notification.show" || req.Method == "pane.report_metadata" {
 		if !d.herdrEvents.take(window, time.Now(), herdrEventRate, herdrEventBurst) {
-			return nil, "rate_limited", "this pane sends notifications and metadata too fast; wait and send again"
+			return nil, "rate_limited", "this pane sends notifications and metadata too fast. Wait and send again"
 		}
 	}
 	if req.Method == "notification.show" {

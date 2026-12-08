@@ -594,7 +594,7 @@ func (m *OS) renderReviewCompare(w, h int, pal chromekit.Palette) string {
 	if c.confirmKeep != "" {
 		others := c.reviewKeepOthers(c.confirmKeep)
 		question = reviewPaint([]reviewSeg{{pal.Warning, " Keep " + reviewText(c.confirmKeep) + " and remove " + reviewText(strings.Join(others, ", ")) +
-			"? Their worktrees and sessions go; branches stay.", true}}, inner, pal.Surface)
+			"? Their worktrees and sessions go. Their branches stay.", true}}, inner, pal.Surface)
 	} else if len(c.marks) > 0 {
 		question = reviewPaint([]reviewSeg{{pal.FgDim, " Marked: " + reviewText(strings.Join(c.marks, ", ")), false}}, inner, pal.Surface)
 	}

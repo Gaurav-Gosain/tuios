@@ -147,7 +147,7 @@ func sizeOf(v any) (Size, error) {
 		return Size(strconv.FormatInt(int64(x), 10)), nil
 	case string:
 		if !strings.HasSuffix(x, "%") {
-			return "", errors.New("string sizes must be percentages like 80%; use a number for cells")
+			return "", errors.New("a size as text must be a percentage such as 80%. Use a number for cells")
 		}
 		return ParseSize(x)
 	}
@@ -712,7 +712,7 @@ func checkMinVersion(v *string) (string, *Error) {
 	}
 	have, _ := parseVersion(HostVersion)
 	if slices.Compare(want[:], have[:]) > 0 {
-		return "", errf("plugin_requires_newer_herdr", "plugin requires Herdr %d.%d.%d or newer; tuios follows Herdr %s", want[0], want[1], want[2], HostVersion)
+		return "", errf("plugin_requires_newer_herdr", "the plugin needs Herdr %d.%d.%d or newer. tuios follows Herdr %s", want[0], want[1], want[2], HostVersion)
 	}
 	return fmt.Sprintf("%d.%d.%d", want[0], want[1], want[2]), nil
 }
@@ -738,7 +738,7 @@ func platforms(raw *[]string) ([]string, *Error) {
 		return nil, nil
 	}
 	if len(*raw) == 0 {
-		return nil, errf("invalid_plugin_platform", "platforms must not be an empty array; omit the field to leave platforms undeclared")
+		return nil, errf("invalid_plugin_platform", "platforms is an empty array. Give at least one platform, or leave the field out")
 	}
 	for _, p := range *raw {
 		if !slices.Contains(platformNames, p) {

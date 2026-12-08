@@ -183,7 +183,7 @@ func RexInstall(env Env, rex RexRunner, force, backend bool) (RexResult, error) 
 			if state == "edited" {
 				what = "has changes of your own"
 			}
-			return res, errfmt.Errorf("%s %s, so it was left as it is. Run with --force to replace it; the file as it is now is kept as %s%s", lua, what, lua, BackupSuffix)
+			return res, errfmt.Errorf("%s %s, so it was left as it is. Run with --force to replace it. tuios then keeps the current file as %s%s", lua, what, lua, BackupSuffix)
 		}
 	case "older":
 		res.Notes = append(res.Notes, "Replaced tuios.lua version "+strconv.Itoa(version)+" with version "+strconv.Itoa(rexLuaVersion(RexLua()))+".")

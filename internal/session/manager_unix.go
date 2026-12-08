@@ -57,10 +57,10 @@ func ensureSocketDir(dir string) error {
 		return errfmt.Errorf("failed to check socket directory: %w", err)
 	}
 	if !st.Mode().IsDir() {
-		return errfmt.Errorf("socket directory %s is not a directory; remove it or set XDG_RUNTIME_DIR to a directory you own", dir)
+		return errfmt.Errorf("the socket folder %s is not a folder. Remove it, or set XDG_RUNTIME_DIR to a folder you own", dir)
 	}
 	if sys, ok := st.Sys().(*syscall.Stat_t); ok && int(sys.Uid) != os.Getuid() {
-		return errfmt.Errorf("socket directory %s belongs to another user; set XDG_RUNTIME_DIR to a directory you own", dir)
+		return errfmt.Errorf("the socket folder %s belongs to another user. Set XDG_RUNTIME_DIR to a folder you own", dir)
 	}
 	if st.Mode().Perm()&0o077 != 0 {
 		if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // a directory, which needs the execute bit to be entered

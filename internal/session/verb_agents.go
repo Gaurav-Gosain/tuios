@@ -1074,7 +1074,7 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 	d.recordAsk(sess, from, fromLabel, origin, target, p.Text, reply, settledBy)
 
 	if settledBy == askSettledStalled {
-		return nil, hintedVerbError(ErrVerbPromptStalled, gate.stalledMessage(stall)+"; its state is "+endState, &VerbHint{
+		return nil, hintedVerbError(ErrVerbPromptStalled, gate.stalledMessage(stall)+". Its state is "+endState, &VerbHint{
 			Param:   "stall_timeout",
 			Verb:    "capture-pane",
 			Command: "tuios capture-pane " + paneArgs(sess, target.ID),

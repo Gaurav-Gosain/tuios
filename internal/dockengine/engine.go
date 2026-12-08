@@ -698,9 +698,9 @@ func (e *Engine) readPushed(c *Component) {
 			if failures >= config.DockCustomFailureLimit {
 				e.mu.Lock()
 				c.stopped = true
-				c.lastErr = fmt.Sprintf("exited %d times without output; not restarting", failures)
+				c.lastErr = fmt.Sprintf("exited %d times without output. tuios does not start it again", failures)
 				e.mu.Unlock()
-				e.emit(Update{Name: c.Name, Exit: -1, Err: "exited without output; not restarting"})
+				e.emit(Update{Name: c.Name, Exit: -1, Err: "exited without output. tuios does not start it again"})
 				continue
 			}
 		}

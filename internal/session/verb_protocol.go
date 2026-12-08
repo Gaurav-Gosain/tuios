@@ -3089,9 +3089,9 @@ func (d *Daemon) handleJSONConnection(cs *connState, br *bufio.Reader) {
 		if err != nil {
 			switch {
 			case errors.Is(err, errVerbLineBusy):
-				_ = d.writeVerbError(cs, nil, "", newVerbError(ErrVerbBusy, err.Error()+"; nothing was done. Try again."))
+				_ = d.writeVerbError(cs, nil, "", newVerbError(ErrVerbBusy, err.Error()+". Nothing was done. Try again."))
 			case errors.Is(err, errVerbLineTooLong):
-				_ = d.writeVerbError(cs, nil, "", newVerbError(ErrVerbInvalidRequest, err.Error()+"; nothing was done"))
+				_ = d.writeVerbError(cs, nil, "", newVerbError(ErrVerbInvalidRequest, err.Error()+". Nothing was done"))
 			}
 			return
 		}

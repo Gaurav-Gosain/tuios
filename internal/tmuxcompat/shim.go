@@ -274,7 +274,7 @@ func (s *Shim) Run(args []string) int {
 	}
 	cmds := SplitCommands(words)
 	if len(cmds) == 0 {
-		return s.fail(full, OutcomeUnsupported, detail, errors.New("the tuios tmux shim does not start or attach tmux sessions; give it a command"))
+		return s.fail(full, OutcomeUnsupported, detail, errors.New("the tuios tmux shim does not start or attach tmux sessions. Give it a command"))
 	}
 	outcome := OutcomeOK
 	for _, c := range cmds {

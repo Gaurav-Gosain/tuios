@@ -627,7 +627,7 @@ func (d *Daemon) newReviewNote(repo reviewRepo, p reviewNoteParams, text string,
 		return n, nil
 	}
 	if p.Line < 1 {
-		return review.Note{}, invalidParam("line", "line is required, from 1, for a note on a line; pass hunk for a note on a whole hunk")
+		return review.Note{}, invalidParam("line", "give line, from 1, for a note on a line. Pass hunk for a note on a whole hunk")
 	}
 	n.Line = p.Line
 	n.Quote = review.CleanQuote(p.Quote)
@@ -838,7 +838,7 @@ func (d *Daemon) sendReviewTo(cs *connState, sess *Session, state *SessionState,
 		Author:     d.reviewAuthorName,
 	})
 	if len(e.text) > queueMaxText {
-		return nil, invalidParam("ids", "the "+strconv.Itoa(len(notes))+" notes to window "+shortWindowID(recv.ID)+" make a message longer than "+strconv.Itoa(queueMaxText)+" bytes; send fewer at a time with ids")
+		return nil, invalidParam("ids", "the "+strconv.Itoa(len(notes))+" notes to window "+shortWindowID(recv.ID)+" make a message longer than "+strconv.Itoa(queueMaxText)+" bytes. Send fewer at a time with ids")
 	}
 	if p.Now {
 		if recv.AgentState == AgentStateNeedsInput {

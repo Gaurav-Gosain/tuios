@@ -446,10 +446,10 @@ func (m *OS) keybindRecordBody(pal chromekit.Palette, width, visible int, chrome
 	case m.KeybindArmed():
 		add(overlay.Style(bg).Render(" "))
 		add(overlay.Style(bg).Foreground(chromekit.Readable(pal.Accent, bg)).Bold(true).
-			Render("  Press any key. It will be recorded, not run."))
+			Render("  Press any key. tuios records it and does not run it."))
 		armed := "  tuios records 1 key. The next key works as normal."
 		if bindAction != "" {
-			armed = "  tuios will ask to bind it to " + bindAction + "."
+			armed = "  tuios then asks to bind it to " + bindAction + "."
 		}
 		add(head.Render(armed))
 	case key == "":

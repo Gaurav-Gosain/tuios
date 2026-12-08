@@ -50,9 +50,9 @@ func ParseSidebarCustomRefresh(s string) (DockRefresh, error) {
 		return DockRefresh{}, err
 	}
 	if refresh.Kind == DockRefreshPush {
-		return DockRefresh{}, errfmt.Errorf("refresh %q is refused for the rail section: "+
-			"a command that stays running cannot see the focus or the section's size change; "+
-			"use once, a duration or event:TYPE", strings.TrimSpace(s))
+		return DockRefresh{}, errfmt.Errorf("the rail section refuses refresh %q. "+
+			"A command that keeps running cannot see a change of the focus or of the section's size. "+
+			"Use once, a duration or event:TYPE", strings.TrimSpace(s))
 	}
 	return refresh, nil
 }
@@ -98,13 +98,13 @@ func validateSidebarCustom(cfg *UserConfig, result *ValidationResult) {
 	refresh, err := ParseSidebarCustomRefresh(custom.Refresh)
 	switch {
 	case err != nil:
-		warn("refresh", err.Error()+"; the section runs nothing")
+		warn("refresh", err.Error()+". The section runs nothing")
 	case refresh.Kind == DockRefreshEvent:
 		for _, event := range refresh.Events {
 			if IsDockEventType(event) {
 				continue
 			}
-			warn("refresh", fmt.Sprintf("nothing ever fires %q, so the section would never refresh; the events are %s",
+			warn("refresh", fmt.Sprintf("nothing fires %q, so the section never refreshes. The events are %s",
 				event, strings.Join(DockEventTypes(), ", ")))
 		}
 	}

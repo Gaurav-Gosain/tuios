@@ -122,7 +122,7 @@ func validateSSH(cfg *UserConfig, result *ValidationResult) {
 			result.Warnings = append(result.Warnings, ValidationError{
 				Field:   "ssh",
 				Key:     d.key,
-				Message: fmt.Sprintf("'%s' is not a duration such as 120s, or 0 for no limit; read as %s", d.value, d.def),
+				Message: fmt.Sprintf("'%s' is not a duration such as 120s, or 0 for no limit. tuios reads it as %s", d.value, d.def),
 			})
 		}
 	}
@@ -139,7 +139,7 @@ func validateSSH(cfg *UserConfig, result *ValidationResult) {
 			result.Warnings = append(result.Warnings, ValidationError{
 				Field:   "ssh",
 				Key:     c.key,
-				Message: fmt.Sprintf("%d is negative. Use a count, or 0 for no limit; read as %d", c.value, c.def),
+				Message: fmt.Sprintf("%d is negative. Use a count, or 0 for no limit. tuios reads it as %d", c.value, c.def),
 			})
 		}
 	}

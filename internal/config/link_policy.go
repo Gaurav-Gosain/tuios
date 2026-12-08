@@ -364,7 +364,7 @@ func validateLinkPolicies(cfg *UserConfig, result *ValidationResult) {
 				result.Warnings = append(result.Warnings, ValidationError{
 					Field:   "hosts." + name,
 					Key:     "files_roots",
-					Message: fmt.Sprintf("'%s' is not an absolute path or a path that starts with ~; it is ignored", r),
+					Message: fmt.Sprintf("'%s' is not an absolute path or a path that starts with ~. tuios ignores it", r),
 				})
 			}
 		}
@@ -373,7 +373,7 @@ func validateLinkPolicies(cfg *UserConfig, result *ValidationResult) {
 				result.Warnings = append(result.Warnings, ValidationError{
 					Field:   "hosts." + name,
 					Key:     "files_read_roots",
-					Message: fmt.Sprintf("'%s' is not an absolute path or a path that starts with ~; it is ignored", r),
+					Message: fmt.Sprintf("'%s' is not an absolute path or a path that starts with ~. tuios ignores it", r),
 				})
 			}
 		}
@@ -382,7 +382,7 @@ func validateLinkPolicies(cfg *UserConfig, result *ValidationResult) {
 				result.Warnings = append(result.Warnings, ValidationError{
 					Field:   "hosts." + name,
 					Key:     "files_min_free",
-					Message: err.Error() + "; the inherited value is used",
+					Message: err.Error() + ". tuios uses the inherited value",
 				})
 			}
 		}
@@ -390,7 +390,7 @@ func validateLinkPolicies(cfg *UserConfig, result *ValidationResult) {
 			result.Warnings = append(result.Warnings, ValidationError{
 				Field:   "hosts." + name,
 				Key:     "files_max_entries",
-				Message: "files_max_entries is 0 or more; the inherited value is used",
+				Message: "files_max_entries is 0 or more. tuios uses the inherited value",
 			})
 		}
 		if h.HostedGrace != "" {
@@ -398,7 +398,7 @@ func validateLinkPolicies(cfg *UserConfig, result *ValidationResult) {
 				result.Warnings = append(result.Warnings, ValidationError{
 					Field:   "hosts." + name,
 					Key:     "hosted_grace",
-					Message: err.Error() + "; the inherited value is used",
+					Message: err.Error() + ". tuios uses the inherited value",
 				})
 			}
 		}

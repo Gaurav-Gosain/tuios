@@ -790,7 +790,7 @@ func (t *HandlerTable[H]) Bind(a Action, fn H) {
 		panic("config: action " + a + " is bound to a handler but is not in the action table")
 	}
 	if spec.Name != a {
-		panic("config: action " + a + " is an alias of " + spec.Name + "; bind the action by its name")
+		panic("config: action " + a + " is an alias of " + spec.Name + ". Bind the action by its name")
 	}
 	if spec.Run != t.scope {
 		panic("config: action " + a + " is bound in a handler table of another scope")

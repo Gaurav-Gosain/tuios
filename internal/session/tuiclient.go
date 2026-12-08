@@ -588,7 +588,7 @@ type SwitchRollback struct {
 
 func (e *SwitchRollback) Error() string {
 	if e.State != nil {
-		return fmt.Sprintf("switch to %q failed: %v; still on %q", e.Target, e.Err, e.Prev)
+		return fmt.Sprintf("switch to %q failed: %v. The client stays on %q", e.Target, e.Err, e.Prev)
 	}
 	return fmt.Sprintf("switch to %q failed: %v; could not return to %q either (%v). Reattach with 'tuios attach %s'",
 		e.Target, e.Err, e.Prev, e.Recovery, e.Prev)

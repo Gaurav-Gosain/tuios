@@ -75,7 +75,7 @@ var (
 	ErrBadName = errors.New("a buffer name is 1 to 64 printable characters")
 	// ErrReservedName is the error of a new buffer named like an automatic
 	// one.
-	ErrReservedName = errors.New("names of the form bufferN are for the buffers tuios names; choose another name")
+	ErrReservedName = errors.New("tuios keeps names of the form bufferN for its own buffers. Choose another name")
 	// ErrChanged is the error of a call on a buffer that was set again after
 	// the caller read it.
 	ErrChanged = errors.New("the buffer was set again after it was read")

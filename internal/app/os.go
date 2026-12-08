@@ -1658,7 +1658,7 @@ func (m *OS) SwitchToSession(targetSession string) error {
 			}
 			return err
 		}
-		return errfmt.Errorf("switch to %q failed: %w; still on %q", targetSession, err, m.SessionName)
+		return errfmt.Errorf("switch to %q failed: %w. The client stays on %q", targetSession, err, m.SessionName)
 	}
 	from := lastSession{host: m.attachedMachine(), name: m.SessionName}
 	m.SessionName = m.DaemonClient.SessionName()

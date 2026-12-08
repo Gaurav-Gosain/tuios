@@ -13,7 +13,7 @@ import (
 )
 
 var fileActionArgs = map[string]string{
-	"file_create":         "a folder and a name, such as ~/notes todo.md; a name that ends in / makes a folder",
+	"file_create":         "a folder and a name, such as ~/notes todo.md. A name that ends in / makes a folder",
 	"file_rename":         "a path and its new name",
 	"file_delete":         "one or more paths",
 	"file_delete_forever": "one or more paths",

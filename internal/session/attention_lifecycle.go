@@ -40,7 +40,7 @@ func attentionSnoozable(it *AttentionItem) (bool, string) {
 	case AttentionAsk:
 		return false, "a question put with ask-human waits for an answer: answer it or dismiss it"
 	case AttentionOutbox:
-		return false, "mail waiting for another machine goes when the link is back; dismiss it to discard it"
+		return false, "mail for another machine goes when the link is back. Dismiss it to discard it"
 	}
 	return false, "this kind of item cannot be snoozed"
 }
@@ -122,7 +122,7 @@ func (a *attentionStore) snoozeLocked(id string, until int64) (AttentionItem, *v
 		return AttentionItem{}, invalidParam("id", why)
 	}
 	if len(a.snoozed) >= attentionMaxItems {
-		return AttentionItem{}, invalidParam("id", "too many items are snoozed already; wake or dismiss some")
+		return AttentionItem{}, invalidParam("id", "too many items are snoozed. Wake or dismiss some")
 	}
 	delete(a.items, id)
 	delete(a.byKey, attentionItemKey(it))
@@ -584,7 +584,7 @@ func (d *Daemon) markAttentionUnread(cs *connState, p markAttentionParams) (any,
 		return nil, invalidParam("window", "the pane has not finished a turn, so there is nothing to mark unread")
 	}
 	if !agentStateFinishes(w.AgentState) && w.AgentState != AgentStateNone {
-		return nil, invalidParam("window", "the agent in the pane is "+w.AgentState.Name()+" now; a turn it finishes shows up by itself")
+		return nil, invalidParam("window", "the agent in the pane is "+w.AgentState.Name()+" now. A turn it finishes shows up by itself")
 	}
 	sess.MarkCompletionUnseen(w.ID)
 	it := d.attention.openUnread(AttentionItem{

@@ -90,7 +90,7 @@ func validateTasks(cfg *UserConfig, result *ValidationResult) {
 		if !slices.Contains(TaskStages, s) {
 			result.Warnings = append(result.Warnings, ValidationError{
 				Field: "tasks", Key: "stages",
-				Message: fmt.Sprintf("%q is not a task stage; ignored. The stages are %s", s, strings.Join(TaskStages, ", ")),
+				Message: fmt.Sprintf("%q is not a task stage. tuios ignores it. The stages are %s", s, strings.Join(TaskStages, ", ")),
 			})
 		}
 	}

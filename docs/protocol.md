@@ -6808,7 +6808,7 @@ A write is confirmed before anything is sent. Without `confirm` the call fails
 with `confirm_required`:
 
 ```json
-{"id": 1, "error": {"code": "confirm_required", "message": "the selector matches 2 panes; nothing was sent",
+{"id": 1, "error": {"code": "confirm_required", "message": "the selector matches 2 panes. Nothing was sent",
  "hint": {"param": "confirm", "available": ["api-fan-retry/codex (3f2a9c1e)", "web/codex (91bd07aa)"],
   "confirm": "5c1f0e9ad2b37744", "detail": "..."}}}
 ```

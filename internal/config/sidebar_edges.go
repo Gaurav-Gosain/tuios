@@ -107,7 +107,7 @@ func validateSidebarEdges(sidebar SidebarConfig, result *ValidationResult) {
 			})
 		}
 		if edge.cfg.Width < 0 {
-			warn("width", "a negative width is not usable; the default width is used")
+			warn("width", "a negative width is not usable. tuios uses the default width")
 		}
 		if edge.cfg.SessionWorkspace < 0 || edge.cfg.SessionWorkspace > 9 {
 			warn("session_workspace", "must be 0 (all workspaces) or 1-9")
@@ -130,7 +130,7 @@ func validateSidebarEdges(sidebar SidebarConfig, result *ValidationResult) {
 			warn("custom.command", "the command cannot run unless this edge is enabled and its layout names custom")
 		}
 		if _, err := ParseSidebarCustomRefresh(custom.Refresh); err != nil {
-			warn("custom.refresh", fmt.Sprintf("%v; the section runs nothing", err))
+			warn("custom.refresh", fmt.Sprintf("%v. The section runs nothing", err))
 		}
 	}
 }

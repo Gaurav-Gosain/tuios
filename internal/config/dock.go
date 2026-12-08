@@ -477,7 +477,7 @@ func validateDock(cfg *UserConfig, result *ValidationResult) {
 				result.Warnings = append(result.Warnings, ValidationError{
 					Field:   "dock." + side,
 					Key:     name,
-					Message: fmt.Sprintf("component is already on the %s; the second copy is ignored", where),
+					Message: fmt.Sprintf("the component is already on the %s. tuios ignores the second copy", where),
 				})
 				continue
 			}
@@ -509,7 +509,7 @@ func validateDock(cfg *UserConfig, result *ValidationResult) {
 				result.Warnings = append(result.Warnings, ValidationError{
 					Field: "dock." + side,
 					Key:   name,
-					Message: fmt.Sprintf("unknown component; built-ins are %s, and a custom one is written custom/NAME",
+					Message: fmt.Sprintf("unknown component. The built-in components are %s. Write a custom one as custom/NAME",
 						strings.Join(DockBuiltinComponents(), ", ")),
 				})
 				continue
@@ -518,7 +518,7 @@ func validateDock(cfg *UserConfig, result *ValidationResult) {
 				result.Warnings = append(result.Warnings, ValidationError{
 					Field: "dock." + side,
 					Key:   name,
-					Message: fmt.Sprintf("this component is always drawn on the %s; it is still shown, but not here",
+					Message: fmt.Sprintf("tuios always draws this component on the %s. It shows there, not here",
 						fixed),
 				})
 			}
@@ -528,7 +528,7 @@ func validateDock(cfg *UserConfig, result *ValidationResult) {
 	if st := strings.TrimSpace(cfg.Dock.Tabs.Style); st != "" && st != DockTabStylePill && st != DockTabStyleFlat {
 		result.Warnings = append(result.Warnings, ValidationError{
 			Field: "dock.tabs", Key: "style",
-			Message: fmt.Sprintf("style %q is not %s or %s; drawing pills", st, DockTabStylePill, DockTabStyleFlat),
+			Message: fmt.Sprintf("style %q is not %s or %s. tuios draws pills", st, DockTabStylePill, DockTabStyleFlat),
 		})
 	}
 	t := cfg.Dock.Tabs
@@ -567,7 +567,7 @@ func validateDock(cfg *UserConfig, result *ValidationResult) {
 				result.Warnings = append(result.Warnings, ValidationError{
 					Field: "dock.custom." + name,
 					Key:   "refresh",
-					Message: fmt.Sprintf("nothing ever fires %q, so this component would never refresh; the events are %s",
+					Message: fmt.Sprintf("nothing fires %q, so this component never refreshes. The events are %s",
 						event, strings.Join(DockEventTypes(), ", ")),
 				})
 			}
@@ -576,7 +576,7 @@ func validateDock(cfg *UserConfig, result *ValidationResult) {
 			result.Warnings = append(result.Warnings, ValidationError{
 				Field: "dock.custom." + name,
 				Key:   "max-width",
-				Message: fmt.Sprintf("must be between 1 and %d; using the default of %d",
+				Message: fmt.Sprintf("must be from 1 to %d. tuios uses the default of %d",
 					DockCustomMaxWidthLimit, DockCustomDefaultMaxWidth),
 			})
 		}
@@ -584,7 +584,7 @@ func validateDock(cfg *UserConfig, result *ValidationResult) {
 			result.Warnings = append(result.Warnings, ValidationError{
 				Field: "dock.custom." + name,
 				Key:   name,
-				Message: fmt.Sprintf("defined but not on any dock list; add %q to dock.left, dock.center or dock.right",
+				Message: fmt.Sprintf("the component is not on a dock list. Add %q to dock.left, dock.center or dock.right",
 					DockCustomPrefix+name),
 			})
 		}

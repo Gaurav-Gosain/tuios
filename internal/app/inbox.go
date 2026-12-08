@@ -1836,7 +1836,7 @@ func (m *OS) InboxRelease() tea.Cmd {
 		return nil
 	}
 	if it.Host != "" {
-		m.ShowNotification("That mail is held on another machine; attach there to pass it on", "info", m.Settings.NotificationDuration)
+		m.ShowNotification("Another machine holds that mail. Attach there to pass it on", "info", m.Settings.NotificationDuration)
 		return nil
 	}
 	if !m.inboxCanAct("Passing on mail") {

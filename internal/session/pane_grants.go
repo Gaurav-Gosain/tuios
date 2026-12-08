@@ -1334,7 +1334,7 @@ func (d *Daemon) verbSetPaneGrants(cs *connState, params json.RawMessage) (any, 
 	case p.Reset && p.Grants != nil:
 		return nil, invalidParam("reset", "pass grants or reset, not both")
 	case !p.Reset && p.Grants == nil:
-		return nil, invalidParam("grants", "grants is required: the grants to give, or none; or pass reset for the default", grantAccepted...)
+		return nil, invalidParam("grants", "give grants, or none. Or pass reset for the default", grantAccepted...)
 	}
 	var want *Grants
 	if p.Grants != nil {

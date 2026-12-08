@@ -100,7 +100,7 @@ func Initialize(themeName string) error {
 	EnsureRegistry()
 
 	if ok := tint.SetTintID(themeName); !ok {
-		log.Printf("Warning: theme %q not found; using default theme colors", themeName)
+		log.Printf("Warning: theme %q not found. tuios uses the default theme", themeName)
 	}
 
 	return nil
