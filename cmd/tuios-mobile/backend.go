@@ -51,6 +51,7 @@ type backend struct {
 	away   bool
 	paused bool
 	pauseT *time.Timer
+	panes  map[*livePane]struct{}
 
 	layouts sync.Map
 }
@@ -264,17 +265,33 @@ func (b *backend) SetLayout(machine, session string, t *phone.Tree) error {
 }
 
 func (b *backend) OpenPane(machine, session, window string, changed func()) phone.Pane {
-	p := &livePane{changed: changed}
+	p := &livePane{changed: changed, kick: make(chan struct{}, 1), b: b}
 	p.term = termview.New(80, 24, termview.Palette{}, nil)
-	r, _, err := b.remote(machine)
-	if err != nil {
-		p.err = err.Error()
-		return p
+	p.remote = func() (*dc.Remote, error) {
+		r, _, err := b.remote(machine)
+		return r, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel = cancel
-	go p.run(ctx, r, session, window)
+	b.mu.Lock()
+	if b.panes == nil {
+		b.panes = map[*livePane]struct{}{}
+	}
+	b.panes[p] = struct{}{}
+	b.mu.Unlock()
+	go p.run(ctx, session, window)
 	return p
+}
+
+func (b *backend) kickPanes() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for p := range b.panes {
+		select {
+		case p.kick <- struct{}{}:
+		default:
+		}
+	}
 }
 
 func (b *backend) Pair(ctx context.Context, link string, progress func(string)) error {
@@ -401,10 +418,25 @@ func (b *backend) SetAway(away bool) {
 		b.pauseT = time.AfterFunc(pauseAfter, b.pause)
 	}
 	resumed := !away && b.resumeLocked()
-	b.mu.Unlock()
-	if resumed {
-		b.changed()
+	var retry []*conn
+	if !away && !resumed {
+		retry = slices.Clone(b.conns)
 	}
+	b.mu.Unlock()
+	if away {
+		log.Printf("the app is in the background")
+		return
+	}
+	if resumed {
+		log.Printf("links started again: the app is on the screen")
+	} else {
+		log.Printf("the app is on the screen: links checked")
+	}
+	for _, c := range retry {
+		c.retry()
+	}
+	b.kickPanes()
+	b.changed()
 }
 
 func (b *backend) wake() {
@@ -495,6 +527,15 @@ func (c *conn) stop() {
 	}
 }
 
+func (c *conn) retry() {
+	c.mu.Lock()
+	t := c.t
+	c.mu.Unlock()
+	if r, ok := t.(interface{ Retry() }); ok {
+		r.Retry()
+	}
+}
+
 func (c *conn) machine() phone.Machine {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -533,6 +574,7 @@ func (c *conn) run(ctx context.Context) {
 				c.t, c.r, c.model, c.via = t, r, model, via
 				c.mu.Unlock()
 				c.b.changed()
+				c.b.kickPanes()
 				if via == "SSH" {
 					go c.learnTRP(r)
 				}
@@ -615,13 +657,23 @@ type livePane struct {
 	term    *termview.Term
 	changed func()
 	cancel  context.CancelFunc
+	b       *backend
+	remote  func() (*dc.Remote, error)
+	kick    chan struct{}
 
 	mu        sync.Mutex
 	ps        *dc.PaneStream
 	err       string
 	fit, sent [2]int
 	fitTimer  *time.Timer
+	held      []byte
+	heldAt    time.Time
 }
+
+const (
+	holdInput    = 10 * time.Second
+	holdInputMax = 4 << 10
+)
 
 const fitSettle = 250 * time.Millisecond
 
@@ -663,17 +715,48 @@ func (p *livePane) Err() string {
 }
 
 func (p *livePane) Send(b []byte) {
+	if len(b) == 0 {
+		return
+	}
 	p.mu.Lock()
 	ps := p.ps
+	if ps == nil {
+		if len(p.held) == 0 {
+			p.heldAt = time.Now()
+		}
+		if len(p.held)+len(b) <= holdInputMax {
+			p.held = append(p.held, b...)
+		}
+	}
 	p.mu.Unlock()
-	if ps != nil && len(b) > 0 {
+	if ps != nil {
 		go func() { _ = ps.Input(b) }()
 	}
+}
+
+func (p *livePane) sendHeld(ps *dc.PaneStream) {
+	p.mu.Lock()
+	held, at := p.held, p.heldAt
+	p.held = nil
+	p.mu.Unlock()
+	if len(held) == 0 {
+		return
+	}
+	if time.Since(at) > holdInput {
+		log.Printf("pane: %d bytes typed while it connected again are too old to send", len(held))
+		return
+	}
+	_ = ps.Input(held)
 }
 
 func (p *livePane) Close() {
 	if p.cancel != nil {
 		p.cancel()
+	}
+	if p.b != nil {
+		p.b.mu.Lock()
+		delete(p.b.panes, p)
+		p.b.mu.Unlock()
 	}
 	p.mu.Lock()
 	ps := p.ps
@@ -694,23 +777,31 @@ func (p *livePane) fail(msg string) {
 	p.changed()
 }
 
-func (p *livePane) run(ctx context.Context, r *dc.Remote, session, window string) {
+func (p *livePane) run(ctx context.Context, session, window string) {
 	wait := time.Second
+	note := "Connecting."
 	for ctx.Err() == nil {
-		closed, err := p.stream(ctx, r, session, window)
-		if closed || ctx.Err() != nil {
-			return
-		}
+		r, err := p.remote()
 		if err == nil {
-			wait = time.Second
+			var closed bool
+			closed, err = p.stream(ctx, r, session, window)
+			if closed || ctx.Err() != nil {
+				return
+			}
+			if err == nil {
+				wait = time.Second
+				note = "Connecting again."
+			}
 		}
-		p.fail("Connecting again.")
+		p.fail(note)
 		select {
 		case <-ctx.Done():
 			return
+		case <-p.kick:
+			wait = time.Second
 		case <-time.After(wait):
+			wait = min(wait*2, 10*time.Second)
 		}
-		wait = min(wait*2, 10*time.Second)
 	}
 }
 
@@ -730,6 +821,7 @@ func (p *livePane) stream(ctx context.Context, r *dc.Remote, session, window str
 	p.ps, p.err, p.sent = ps, "", fit
 	p.mu.Unlock()
 	p.sendFit(false)
+	p.sendHeld(ps)
 	done := make(chan struct{})
 	defer close(done)
 	go func() {

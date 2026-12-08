@@ -130,6 +130,12 @@ func (t *SSHLink) Caps() daemonclient.Caps {
 	return daemonclient.CapHuman | daemonclient.CapRemote
 }
 
+// Retry makes a link that is down dial again now instead of at the end of
+// its backoff, and makes a link that seems up check itself with a ping. The
+// app calls it when it comes back to the screen, as Android can end the
+// sockets of an app in the background.
+func (t *SSHLink) Retry() { t.mgr.Retry(linkHostName) }
+
 // Close ends the link and its streams.
 func (t *SSHLink) Close() error {
 	t.mgr.Stop()

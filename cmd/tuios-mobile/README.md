@@ -112,6 +112,12 @@ An Android emulator reaches the computer's 127.0.0.1 at 10.0.2.2.
   computer is added, and not when an approval comes while it is in the
   background, and an ended hold keeps its reason after the app starts
   again. Each `qa/mutants/polish-*.patch` is a bug it must catch.
+- `qa/background.sh` covers the app with the Settings app for 10 s, 30 s
+  and 120 s, then types into a pane at once: the text must reach the pane
+  and its output must show on the phone in 15 s. Android 15 and later ends
+  the sockets of an app in the background a few seconds after it leaves
+  the screen, so the pane must follow the link that the app makes again.
+  `qa/mutants/background-pane-keeps-client.patch` is a bug it must catch.
 - `framegen` draws every screen at phone, fold and tablet sizes, in dark
   and light, without a device.
 - `TestAppTransportOverSSH` and `TestAppModelAnswersAnApprovalOverSSH` in
