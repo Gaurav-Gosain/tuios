@@ -62,7 +62,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="appearance.dim_multifocus"></a>`appearance.dim_multifocus` | bool | `false` | Dim the panes in the multifocus set like other panes you are not in |
 | <a id="appearance.dim_unfocused"></a>`appearance.dim_unfocused` | int | `0` | How much tuios fades a pane you are not in, as a percent. 0 is off. Range: 0 to 90. |
 | <a id="appearance.drop_preview"></a>`appearance.drop_preview` | string | `outline` | What a BSP drag shows where the pane would land: a frame with a tint inside, the frame only, or nothing Values: `fill`, `outline`, `off`. |
-| <a id="appearance.drop_preview_delay"></a>`appearance.drop_preview_delay` | string | `120ms` | How long the pointer rests on a drop zone before it shows: a duration such as 120ms, or 0 for at once. A zone you leave before the delay is never drawn |
+| <a id="appearance.drop_preview_delay"></a>`appearance.drop_preview_delay` | string | `0s` | How long the pointer rests on a drop zone before it shows: a duration such as 120ms, or 0 for at once. A zone you leave before the delay is never drawn |
 | <a id="appearance.focus_follows_mouse"></a>`appearance.focus_follows_mouse` | bool | `false` | Focus the pane under the cursor as the mouse moves |
 | <a id="appearance.focus_follows_mouse_pause"></a>`appearance.focus_follows_mouse_pause` | string | `off` | Hold this key to keep the focus on the current pane as the mouse moves: off, ctrl, alt Values: `off`, `ctrl`, `alt`. |
 | <a id="appearance.focus_wrap"></a>`appearance.focus_wrap` | bool | `false` | A focus key at the edge of a tiled layout moves to the pane on the far side |

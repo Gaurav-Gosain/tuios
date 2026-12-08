@@ -22557,3 +22557,21 @@ A revoke clears the secret too, for any token. No case holds that alone, because
 | Wiring | Cut | Tests that fail | Verdict |
 | --- | --- | --- | --- |
 | The new image re-arms the wakes | `adopt`: the `restoreMailWakes` call cut | `TestMailWakeSurvivesALiveUpgrade` (the agent is not told about its mail) | **caught** |
+
+## A rail file drag follows the pointer
+
+A file dragged from the rail draws its label at the pointer on the next frame,
+whether tuios or the terminal carries the drag. A pane held over a tiled pane
+shows its drop zone on the next frame. `TestRailFileDragFollowsPointer` and
+`TestHeldPaneDropZoneFollowsPointer` (`drag_follow_test.go`) send bursts and
+streams of motion and time the frame that shows the newest position.
+
+Run on 2026-12-09 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `appearance.drop_preview_delay` defaults to 120ms (main before the fix) | `TestHeldPaneDropZoneFollowsPointer` | "the drop zone showed 124.109725ms after the move, over 66.666666ms" | caught |
+| `budgetPointerMotion` skips a frame and arms no wake | `TestRailFileDragFollowsPointer` | "after the stream the label reached the last cell after 5s, over 66.666664ms", in both subtests | caught |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^(TestRailFileDragFollowsPointer|TestHeldPaneDropZoneFollowsPointer)$' .`.
