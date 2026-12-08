@@ -16,9 +16,10 @@
 #     the history pane, the stage shows it, and the tap marks no cell.
 #  2. Book (half open, hinge down the middle): the list is left of the
 #     hinge, the pane right of it, and no text, button or pane edge crosses
-#     the hinge.
+#     the hinge. The cursor block is in the cell after the prompt.
 #  3. Tabletop (half open, turned): the focused pane is above the hinge,
-#     its keys and its reply box below, and nothing crosses the hinge.
+#     its keys and its reply box below, and nothing crosses the hinge. The
+#     pane's text has the same size as in book.
 #  4. Open flat again, then tabletop: the text typed in the reply box is
 #     still there.
 #  5. The pane scrolled into its history, then the phone shut: the outer
@@ -142,6 +143,29 @@ top_line() { term_node | sed -E 's/.*text="history line ([0-9]+).*/\1/'; }
 edge() { term_node | bounds | cut -d' ' -f"$1"; }
 # crop PNG: the history pane's box in a frame, as a magick crop.
 crop() { echo "$(($(edge 3) - $(edge 1)))x$(($(edge 4) - $(edge 2)))+$(edge 1)+$(edge 2)"; }
+# cursor_box PNG: left, top, right and bottom of the cursor block in the
+# history pane, in frame pixels.
+cursor_box() {
+	magick "$1" -crop "$(crop)" +repage -fuzz 2% -fill red -opaque 'rgb(198,198,201)' -fuzz 0 \
+		-fill black +opaque red -fill white -opaque red -morphology Open Square:3 -bordercolor black -trim \
+		-format "%[fx:page.x+$(edge 1)] %[fx:page.y+$(edge 2)] %[fx:page.x+w+$(edge 1)] %[fx:page.y+h+$(edge 2)]" info:
+}
+# cursor_at_prompt PNG: the cursor block is in the cell after "sh-3.2$ ",
+# where the shell's cursor is: the "2" three cells left of it sits inside
+# the block's row, clear of its top and bottom, and the "$" has ink.
+cursor_at_prompt() {
+	local x0 y0 x1 y1 cw ch gx gy gw gh dollar
+	read -r x0 y0 x1 y1 < <(cursor_box "$1")
+	cw=$((x1 - x0)) ch=$((y1 - y0))
+	[ "$cw" -gt 4 ] && [ "$ch" -gt 10 ] || return 1
+	read -r gx gy gw gh < <(magick "$1" -crop "${cw}x${ch}+$((x0 - 3 * cw))+$y0" +repage \
+		-colorspace gray -threshold 50% -negate -bordercolor black -trim -format '%[fx:page.x] %[fx:page.y] %w %h' info:)
+	dollar=$(magick "$1" -crop "${cw}x${ch}+$((x0 - 2 * cw))+$y0" +repage -colorspace gray -threshold 50% -negate -format '%[fx:round(mean*w*h)]' info:)
+	echo "cursor $x0,$y0 to $x1,$y1; the 2 before it is $gh high at $gy in the row; the \$ has $dollar ink pixels"
+	[ "$gh" -gt $((ch / 3)) ] && [ "$gh" -lt "$ch" ] && [ "$gy" -ge $((ch / 8)) ] && [ $((gy + gh)) -le $((ch - ch / 8)) ] && [ "$dollar" -gt 20 ]
+}
+# cursor_height PNG: the height of the cursor block, one row of text.
+cursor_height() { cursor_box "$1" | awk '{print $4 - $2}'; }
 # no_mark PNG: no cell of the history pane has the selection's color.
 no_mark() {
 	[ "$(magick "$1" -crop "$(crop)" +repage -fx '(b-r)>0.15' -format '%[fx:round(mean*w*h)]' info:)" = 0 ]
@@ -197,6 +221,7 @@ dump
 check "flat: the stage shows the history pane" eval '[ -n "$(term_node)" ]'
 shot "$out/1-flat.png"
 check "flat: a tap on the pane leaves no cell marked" no_mark "$out/1-flat.png"
+check "flat: the cursor is in the cell after the prompt" cursor_at_prompt "$out/1-flat.png"
 
 step=2
 hinge 90
@@ -207,6 +232,8 @@ check "book: the list is left of the hinge" eval '[ "$(node qa | bounds | cut -d
 check "book: the pane is right of the hinge" eval '[ -n "$(term_node)" ] && [ "$(edge 1)" -ge "$fold_l" ]'
 crossing >"$out/2-crossing.txt"
 shot "$out/2-book.png"
+check "book: the cursor is in the cell after the prompt" cursor_at_prompt "$out/2-book.png"
+book_row=$(cursor_height "$out/2-book.png")
 
 step=3
 turn 1
@@ -221,6 +248,7 @@ check "tabletop: the focused pane is above the hinge" eval '[ -n "$(term_node)" 
 check "tabletop: its keys are below the hinge" eval 'has esc && [ "$(node esc | bounds | cut -d" " -f2)" -ge "$fold_y" ]'
 crossing >"$out/3-crossing.txt"
 shot "$out/3-tabletop.png"
+check "book draws the pane's text at the tabletop size" eval '[ "$(cursor_height "$out/3-tabletop.png")" -ge $((book_row - 2)) ] && [ "$(cursor_height "$out/3-tabletop.png")" -le $((book_row + 2)) ]'
 
 step=4
 settle || fail "the history pane shows again in tabletop"

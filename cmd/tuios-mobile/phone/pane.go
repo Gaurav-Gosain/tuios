@@ -202,6 +202,7 @@ type paneState struct {
 	cols, rows         int
 	shownFrom, shownTo int
 	offX, offY         float32
+	caret              ui.Rect
 	pressCell          [2]int
 	pressOnly          bool
 	fitCols, fitRows   int
@@ -213,11 +214,14 @@ func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane) bool {
 	ps := ui.Local(box, "pane", func() paneState { return paneState{fingers: map[uint64][2]float32{}, starts: map[uint64][2]float32{}} })
 	box.Label(frameText(t.Frame(), ps.shownFrom, ps.shownTo))
 	ps.flush = a.flush
-	box.TextCaret(ui.Rect{W: 1, H: 16})
-	fit := a.lay.Width == appui.Compact
+	box.TextCaret(ps.caret)
+	fit, least := a.lay.Width == appui.Compact, minFitCols
+	if a.bookOn() {
+		fit, least = true, bookMinCols
+	}
 	box.Draw(func(pt *ui.Painter, rect ui.Rect) {
 		a.drawTerm(pt, rect, s, t, ps)
-		fitPane(p, ps, fit)
+		fitPane(p, ps, fit, least)
 	})
 	box.ObserveInput(func(ev ui.InputEvent) { a.termInput(r, p, ps, ev) })
 	clicked := box.Clicked()
@@ -272,6 +276,11 @@ func (a *App) drawTerm(pt *ui.Painter, rect ui.Rect, s *Style, t *termview.Term,
 	}
 	cellW := w10 / 100 * size
 	cellH := 18.0 / 13.0 * size
+	_, lineH := pt.MeasureText(0, ui.Span{Text: probe, Font: MonoFont, Size: size})
+	th := pt.Theme()
+	strut, mono := ui.Font{Family: th.Font, Size: th.FontSize}.Metrics(), ui.Font{Family: MonoFont, Size: size}.Metrics()
+	baseline := lineH - max(strut.Descent+strut.LineGap/2, mono.Descent+mono.LineGap/2)
+	textY := cellH/2 + (mono.Ascent-mono.Descent)/2 - baseline
 	gridW := cellW * float32(f.Cols)
 	ps.cellW, ps.cellH, ps.cols, ps.rows = cellW, cellH, f.Cols, f.Rows
 	maxPan := max(0, gridW-avail)
@@ -292,8 +301,13 @@ func (a *App) drawTerm(pt *ui.Painter, rect ui.Rect, s *Style, t *termview.Term,
 		}
 	}
 	ps.offX, ps.offY = x-rect.X, y-rect.Y
+	ps.caret = ui.Rect{X: ps.offX, Y: ps.offY, W: 1, H: cellH}
+	if cur := f.Cursor; cur != nil {
+		ps.caret.X += float32(cur.X) * cellW
+		ps.caret.Y += float32(cur.Y) * cellH
+	}
 	pt.Clip(rect, 12, func() {
-		drawFrame(pt, x, y, f, size, cellW, cellH, s)
+		drawFrame(pt, x, y, f, size, cellW, cellH, textY, s)
 		if overflow {
 			edge, angle := rect, float32(180)
 			edge.H = 40
@@ -342,8 +356,10 @@ func usedRows(f termview.Frame) int {
 
 const minFitCols, minFitRows = 20, 6
 
-func fitPane(p Pane, ps *paneState, fit bool) {
-	if fit && ps.fitCols >= minFitCols && ps.fitRows >= minFitRows {
+const bookMinCols = 40
+
+func fitPane(p Pane, ps *paneState, fit bool, least int) {
+	if fit && ps.fitCols >= least && ps.fitRows >= minFitRows {
 		p.Fit(ps.fitCols, ps.fitRows)
 		return
 	}
@@ -352,7 +368,7 @@ func fitPane(p Pane, ps *paneState, fit bool) {
 	}
 }
 
-func drawFrame(pt *ui.Painter, x, y float32, f termview.Frame, size, cellW, cellH float32, s *Style) {
+func drawFrame(pt *ui.Painter, x, y float32, f termview.Frame, size, cellW, cellH, textY float32, s *Style) {
 	scale := pt.Scale()
 	if scale <= 0 {
 		scale = 1
@@ -379,7 +395,7 @@ func drawFrame(pt *ui.Painter, x, y float32, f termview.Frame, size, cellW, cell
 			if run.Bold {
 				sp.Weight = 700
 			}
-			pt.RichText(x0, ly+(cellH-size*1.2)/2, 0, sp)
+			pt.RichText(x0, ly+textY, 0, sp)
 		}
 		if line.SelTo > line.SelFrom {
 			pt.Fill(ui.Rect{X: x + float32(line.SelFrom)*cellW, Y: ly, W: float32(line.SelTo-line.SelFrom) * cellW, H: cellH}, ui.Color{R: s.Accent.R, G: s.Accent.G, B: s.Accent.B, A: 80}, 2)

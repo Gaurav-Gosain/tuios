@@ -452,6 +452,10 @@ func (a *App) keepFocus(was appui.Layout, focus *Route) {
 	top.Window = focus.Window
 }
 
+func (a *App) bookOn() bool {
+	return a.snap.Fold.Posture == appui.Book && !a.lay.First.Empty()
+}
+
 func (a *App) tabletopOn() bool {
 	return a.snap.Fold.Posture == appui.Tabletop && !a.lay.First.Empty()
 }

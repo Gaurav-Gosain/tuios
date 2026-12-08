@@ -1,0 +1,11 @@
+--- a/cmd/tuios-mobile/phone/pane.go
++++ b/cmd/tuios-mobile/phone/pane.go
+@@ -381,7 +381,7 @@
+ 			}
+ 			spans = append(spans, sp)
+ 		}
+-		pt.RichText(x, ly+textY, 0, spans...)
++		pt.RichText(x, ly+(cellH-size*1.2)/2, 0, spans...)
+ 		if line.SelTo > line.SelFrom {
+ 			pt.Fill(ui.Rect{X: x + float32(line.SelFrom)*cellW, Y: ly, W: float32(line.SelTo-line.SelFrom) * cellW, H: cellH}, ui.Color{R: s.Accent.R, G: s.Accent.G, B: s.Accent.B, A: 80}, 2)
+ 		}
