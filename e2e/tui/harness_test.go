@@ -161,6 +161,11 @@ func runE2E(m *testing.M) (code int) {
 	}
 	_ = os.Setenv(testknob.Env, testknob.Merge(os.Getenv(testknob.Env), "card_check=1", "pane_scope=off"))
 	_ = os.Setenv(testknob.Env, testknob.Merge(os.Getenv(testknob.Env), "notice_burn=off"))
+	if err := setupSimSettle(); err != nil {
+		fmt.Fprintf(os.Stderr, "e2e: %v\n", err)
+		return 1
+	}
+	defer stopSimSettle()
 	unstub, err := installAgentStubs()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "e2e: %v\n", err)
@@ -389,6 +394,9 @@ func startIn(t *testing.T, base string, o startOpts) *tuitest.Terminal {
 	}
 	if term == nil {
 		term = tuitest.StartT(t, argv, opts...)
+	}
+	if marks == "" && !o.noSettleProbe && len(o.wrap) == 0 {
+		marks = simSettleMarksOf(term)
 	}
 	traceClient(t, term)
 	clientStarts.Store(term, clientStart{at: time.Now(), events: eventsLog, marks: marks})
