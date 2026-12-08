@@ -53,6 +53,7 @@ type palette struct {
 	accentText            ui.Color
 	accentFill, accentInk ui.Color
 	attnFill, attnInk     ui.Color
+	primBg, primFg        ui.Color
 	work                  ui.Color
 
 	overlay   ui.Color
@@ -105,6 +106,8 @@ func fromRoles(r *roles.Palette) *palette {
 		accentInk:     toUI(r.AccentInk),
 		attnFill:      toUI(r.AttnFill),
 		attnInk:       toUI(r.AttnInk),
+		primBg:        toUI(r.PrimBg),
+		primFg:        toUI(r.PrimFg),
 		work:          toUI(r.Work),
 		overlay:       toUI(r.Overlay),
 		popover:       toUI(r.Popover),

@@ -72,6 +72,8 @@ func TestThemesKeepTheirContrast(t *testing.T) {
 		check("ink on the accent fill under the pointer", p.AccentInk, roles.AwayFrom(p.AccentFill, p.AccentInk, roles.HoverStep), floorInk)
 		check("ink on the accent fill held down", p.AccentInk, roles.AwayFrom(p.AccentFill, p.AccentInk, roles.PressStep), floorInk)
 		check("ink on the needs-you badge", p.AttnInk, p.AttnFill, floorInk)
+		check("ink on the primary button", p.PrimFg, p.PrimBg, floorInk)
+		check("ink on the primary button under the pointer", p.PrimFg, roles.AwayFrom(p.PrimBg, p.PrimFg, roles.HoverStep), floorInk)
 		dim := p.CardDim.Over(l.ground)
 		own := roles.Contrast(l.term.Foreground, dim)
 		check("text in an unfocused pane", p.Veil.Over(l.term.Foreground), p.Veil.Over(dim), math.Min(floorText, own))

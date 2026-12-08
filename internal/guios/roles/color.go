@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
@@ -80,13 +81,6 @@ func Oklch(l, c, h float32) Color {
 	return RGB(byteOf(lr), byteOf(lg), byteOf(lb))
 }
 
-func abs(v float32) float32 {
-	if v < 0 {
-		return -v
-	}
-	return v
-}
-
 // Term is a terminal theme: what a pane is painted with, and what the
 // roles derive from. Its fields are named as MyGo's terminal.Theme's.
 type Term struct {
@@ -126,78 +120,41 @@ func fromColor(c color.Color) Color {
 	return RGB(uint8(r>>8), uint8(g>>8), uint8(b>>8))
 }
 
-// Look is the roles of a terminal theme, with its accent and the window's
-// ground a shade under its cards. The accent is the cursor's colour, unless
-// that is a grey, as many themes' cursors are, when it is the theme's blue.
+// Look is the roles of a terminal theme on design v2, with its accent and
+// the window's ground. Only the pane keeps the theme's colours: the chrome
+// takes the theme background's hue at a chroma of at most
+// appui.MaxChromeChroma.
 func Look(th *Term) (p *Palette, accent, ground Color) {
-	bl, bc, bh := ToOklch(th.Background)
-	accent = th.Cursor
-	if accent == (Color{}) {
-		accent = th.Foreground
-	}
-	if _, c, _ := ToOklch(accent); c < 0.05 {
-		accent = th.Palette[4]
-	}
-	p = Tinted(th, accent)
-	shade := float32(0.03)
-	if p.Dark {
-		shade = 0.04
-	}
-	return p, accent, Oklch(max(bl-shade, 0), bc, bh)
+	p = V2(th.Background, th.Foreground)
+	return p, p.Accent, V2Ground(th.Background)
 }
 
-// Tilly is guios's own theme, light or dark, after tuios's mascot: lilac
-// on a deep violet ground in the dark, and on white cards over a pale
-// lilac ground in the light (direction A of the 2026-11-07 research). The
-// roles are set by hand, not derived: the text tiers, the accent, the
-// raised surfaces and the four state colours. It shows where tuios names
-// no theme.
+// Tilly is guios's own look, light or dark, where tuios names no theme:
+// design v2's tokens for the chrome and the pane, and Tilly's own colours
+// for the terminal palette.
 func Tilly(dark bool) (th *Term, p *Palette, ground Color) {
-	t := tillyLight
+	t := appui.Light
+	ansi := tillyLightANSI
 	if dark {
-		t = tillyDark
+		t, ansi = appui.Dark, tillyDarkANSI
 	}
-	th = &Term{Foreground: t.text, Background: t.card, Cursor: t.accent, CursorText: t.card, SelectionText: t.text}
-	for i, h := range t.ansi {
+	pane, text, accent := stdColor(t.Pane), stdColor(t.Text), stdColor(t.Accent)
+	th = &Term{Foreground: text, Background: pane, Cursor: accent, CursorText: pane, SelectionText: text}
+	for i, h := range ansi {
 		th.Palette[i] = Hex(h)
 	}
-	th.Selection = t.accent.Mix(t.card, 0.7)
-	p = Tinted(th, t.accent)
-	p.Sidebar = t.ground
-	p.Popover = t.raised
-	p.Work = t.work
-	p.Attention = t.need
-	p.AttnChip = t.need
-	p.Done = t.done
-	p.Danger = t.err
-	if dark {
-		p.AttnSoft = t.need.Alpha(0.15)
-	} else {
-		p.AttnSoft = t.need.Alpha(0.12)
-	}
-	p.tiers = [2]Color{t.text2, t.text3}
-	p.finish(t.text, t.card)
-	return th, p, t.ground
+	th.Selection = accent.Mix(pane, 0.7)
+	p = fromTokens(t, pane, text)
+	return th, p, stdColor(t.Ground)
 }
 
-type tillyLook struct {
-	ground, card, raised, text, text2, text3 Color
-	accent, work, need, done, err            Color
-	ansi                                     [16]string
+func stdColor(x color.Color) Color {
+	n := color.NRGBAModel.Convert(x).(color.NRGBA)
+	return Color{n.R, n.G, n.B, n.A}
 }
 
-var tillyDark = tillyLook{
-	ground: Hex("#14131c"), card: Hex("#1b1a25"), raised: Hex("#24222f"),
-	text: Hex("#ece9f5"), text2: Hex("#a8a3ba"), text3: Hex("#8a85a0"),
-	accent: Hex("#b99cf5"), work: Hex("#89dceb"), need: Hex("#f9cf7a"), done: Hex("#a6e3a1"), err: Hex("#f38ba8"),
-	ansi: [16]string{"#45475a", "#f38ba8", "#a6e3a1", "#f9e2af", "#89b4fa", "#cba6f7", "#94e2d5", "#bac2de",
-		"#585b70", "#f38ba8", "#a6e3a1", "#f9e2af", "#89b4fa", "#cba6f7", "#94e2d5", "#a6adc8"},
-}
+var tillyDarkANSI = [16]string{"#45475a", "#f38ba8", "#a6e3a1", "#f9e2af", "#89b4fa", "#cba6f7", "#94e2d5", "#bac2de",
+	"#585b70", "#f38ba8", "#a6e3a1", "#f9e2af", "#89b4fa", "#cba6f7", "#94e2d5", "#a6adc8"}
 
-var tillyLight = tillyLook{
-	ground: Hex("#f6f4fb"), card: Hex("#ffffff"), raised: Hex("#ffffff"),
-	text: Hex("#1d1a29"), text2: Hex("#5d5870"), text3: Hex("#6f6a82"),
-	accent: Hex("#7a4fd6"), work: Hex("#17768c"), need: Hex("#93600f"), done: Hex("#25733a"), err: Hex("#c4314b"),
-	ansi: [16]string{"#5c5f77", "#d20f39", "#40a02b", "#c27b0f", "#1e66f5", "#8839ef", "#179299", "#acb0be",
-		"#6c6f85", "#d20f39", "#40a02b", "#c27b0f", "#1e66f5", "#8839ef", "#179299", "#bcc0cc"},
-}
+var tillyLightANSI = [16]string{"#5c5f77", "#d20f39", "#40a02b", "#c27b0f", "#1e66f5", "#8839ef", "#179299", "#acb0be",
+	"#6c6f85", "#d20f39", "#40a02b", "#c27b0f", "#1e66f5", "#8839ef", "#179299", "#bcc0cc"}

@@ -80,6 +80,9 @@ type Palette struct {
 	// needs-you count's badge.
 	AccentFill, AccentInk Color
 	AttnFill, AttnInk     Color
+	// PrimBg and PrimFg are the primary button of design v2: ink, white on
+	// the dark and black on the light, with the ground's colour as text.
+	PrimBg, PrimFg Color
 	// work marks what works: an agent's turn, a program's progress. The
 	// accent means only what is selected or primary (DESIGN.md section 1).
 	Work Color
@@ -171,34 +174,6 @@ var darkPalette = Palette{
 	Popover:   Hex("#232327"),
 	Kbd:       RGBA(255, 255, 255, 0.06),
 	KbdBorder: RGBA(255, 255, 255, 0.1),
-}
-
-// Tinted is kero's Palette for the light or the dark, as a terminal
-// theme's background is, on the theme's colors: the cards its background,
-// the text its foreground, with the accent.
-func Tinted(th *Term, accent Color) *Palette {
-	p := lightPalette
-	if l, _, _ := ToOklch(th.Background); l < 0.5 {
-		p = darkPalette
-	}
-	bg, fg, white := th.Background, th.Foreground, Hex("#ffffff")
-	p.Card = bg
-	p.CardDim = bg.Alpha(float32(p.CardDim.A) / 255)
-	p.Text, p.TextMuted, p.TextFaint = fg, fg.Mix(bg, 0.38), fg.Mix(bg, 0.56)
-	p.TextMuted = legible(p.TextMuted, fg, bg, 4.5)
-	p.TextFaint = legible(p.TextFaint, fg, bg, 3)
-	p.Done, p.OnDone = fg, bg
-	p.Accent = accent
-	p.Work = readable(th.Palette[4], th.Palette[12], bg, p.Dark)
-	p.Danger = readable(th.Palette[1], th.Palette[9], bg, p.Dark)
-	if p.Dark {
-		p.Popover = bg.Mix(white, 0.04)
-	} else {
-		p.RowSelected = bg.Mix(white, 0.5)
-		p.Popover = bg.Mix(white, 0.6)
-	}
-	p.finish(fg, bg)
-	return &p
 }
 
 func (p *Palette) finish(fg, bg Color) {
@@ -340,18 +315,6 @@ func Contrast(a, b Color) float64 {
 		la, lb = lb, la
 	}
 	return (la + 0.05) / (lb + 0.05)
-}
-
-func readable(c, alt, bg Color, dark bool) Color {
-	l, _, _ := ToOklch(c)
-	lb, _, _ := ToOklch(bg)
-	if abs(l-lb) >= 0.3 {
-		return c
-	}
-	if la, _, _ := ToOklch(alt); abs(la-lb) > abs(l-lb) {
-		return alt
-	}
-	return c
 }
 
 // ToOklch returns a color's lightness, chroma and hue, as CSS's ToOklch().

@@ -117,7 +117,7 @@ func kindButtonEl(c *ui.Context, key, label, keys string, kind int, height, radi
 	bg, fg := pal.control, pal.text
 	switch kind {
 	case btnPrimary:
-		bg, fg = pal.accentFill, pal.accentInk
+		bg, fg = pal.primBg, pal.primFg
 	case btnDanger:
 		bg, fg = pal.dangerFill, ui.Hex("#ffffff")
 	}
