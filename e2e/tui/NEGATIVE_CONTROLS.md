@@ -22092,6 +22092,7 @@ Run on 2026-12-08 on macOS (Node 26.13).
 | The codec lets invalid UTF-8 through | `codec.ts` decodes strings with `fatal: false` | the conformance suite: "reject/invalid-utf8 roundtrip: accepted malformed bytes" | caught |
 | Two writes on one stream interleave | `MuxStream.write` skips its write lock | the bulk echo comes back as broken JSON: "Bad control character in string literal" | caught |
 | The client never widens a stream window | `MuxStream.read` sends no window record | the server stops at the window, its pings go unanswered: "the server closed the connection (code 0)" | caught |
+| A full input log drops its oldest input | `InputLog.add` in `panes.ts` drops the first held input in place of `InputFull` | "the server ended the input stream of a full log: the input stream ended before the ack (acked 0 of 4096)", and the server logs a protocol error for the pane | caught |
 
 The write lock control is the bug the bulk check found first: a Pong written during a 512 KiB verb landed between two of its 16 KiB records.
 
