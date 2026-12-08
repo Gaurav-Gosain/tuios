@@ -278,19 +278,39 @@ export class PaneOutput implements AsyncIterable<Uint8Array> {
   }
 }
 
-/** The input of one pane: each Input is kept until the server acknowledges it (section 7.4). */
+/**
+ * The log did not take an input: too much input waits for the server. The
+ * input has no seq and was not sent. Drop it, or try again after an ack.
+ */
+export class InputFull extends Error {
+  constructor() {
+    super("too much input waits for the server");
+    this.name = "InputFull";
+  }
+}
+
+/**
+ * The input of one pane: each Input is kept until the server acknowledges it (section 7.4).
+ * A full log refuses new input and keeps the old: the seqs of the held inputs
+ * have no hole, and a server ends a stream whose seq skips ahead.
+ */
 export class InputLog {
   static MAX_HELD = 4096;
+  static MAX_HELD_BYTES = 4 << 20;
   nextSeq = 1n;
   acked = 0n;
   held: Input[] = [];
+  private bytes = 0;
   private waiters: (() => void)[] = [];
 
+  /** Number data and keep it. Throws InputFull, and takes nothing, when the log is full. */
   add(data: Uint8Array): Input {
+    const n = this.held.length;
+    if (n >= InputLog.MAX_HELD || (n > 0 && this.bytes + data.length > InputLog.MAX_HELD_BYTES)) throw new InputFull();
     const inp = Input.create({ seq: this.nextSeq, data: data.slice() });
     this.nextSeq++;
     this.held.push(inp);
-    if (this.held.length > InputLog.MAX_HELD) this.held = this.held.slice(-InputLog.MAX_HELD);
+    this.bytes += data.length;
     return inp;
   }
 
@@ -298,6 +318,7 @@ export class InputLog {
     if (seq <= this.acked) return;
     this.acked = seq;
     this.held = this.held.filter((i) => i.seq > seq);
+    this.bytes = this.held.reduce((n, i) => n + i.data.length, 0);
     this.changed();
   }
 
@@ -346,7 +367,7 @@ export class InputStream {
     this.log.changed();
   }
 
-  /** Send data to the pane. Returns the seq of the Input. */
+  /** Send data to the pane. Returns the seq of the Input. Throws InputFull when the log is full: the stream stays good. */
   send(data: string | Uint8Array): bigint {
     const b = typeof data === "string" ? utf8(data) : data;
     if (b.length > MAX_INPUT) throw new Error("an Input holds at most 64 KiB");

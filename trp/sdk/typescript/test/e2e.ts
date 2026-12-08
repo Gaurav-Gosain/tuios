@@ -11,7 +11,7 @@
 
 import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { NotAuthorized, PinMismatch, VerbError, connect, fromUTF8, loadKey, parsePin, pinOfNode, toHex } from "../src/node.ts";
+import { InputFull, InputLog, NotAuthorized, PinMismatch, VerbError, connect, fromUTF8, loadKey, parsePin, pinOfNode, toHex } from "../src/node.ts";
 import type { Client, PaneOutput } from "../src/node.ts";
 
 const WRONG_PIN = "SHA256:" + "A".repeat(43);
@@ -179,6 +179,35 @@ async function reference(): Promise<void> {
   want(seq === 2n, "the input seq after the resume is " + seq + ", want 2");
   await inp.waitAcked(seq);
   ok("resume", { session: sid, from_seq: held, output: buf });
+
+  // More input than the log holds, typed with no stream. The server must
+  // write what the log kept, and take a key typed after that. A log that
+  // drops its oldest input makes a hole in the seqs: the server then ends
+  // each input stream with a protocol error.
+  const full = new InputLog();
+  const typed = InputLog.MAX_HELD + 900;
+  let refused = 0;
+  for (let i = 1; i <= typed; i++) {
+    try {
+      full.add(new TextEncoder().encode("k" + String(i).padStart(5, "0")));
+    } catch (e) {
+      if (!(e instanceof InputFull)) throw e;
+      refused++;
+    }
+  }
+  const kept = full.held.length;
+  want(kept > 0 && kept < typed, "the log holds " + kept + " of " + typed + " inputs, so it has no limit to check");
+  inp = await c.openInput("p2", { log: full });
+  try {
+    await inp.waitAcked(BigInt(kept), 20_000);
+  } catch (e) {
+    want(false, "the server ended the input stream of a full log: " + (e as Error).message + " (acked " + full.acked + " of " + kept + ")");
+  }
+  want(refused === typed - kept, "the log refused " + refused + " inputs, want " + (typed - kept));
+  seq = inp.send("after the full log");
+  want(seq === BigInt(kept + 1), "the input seq after the full log is " + seq + ", want " + (kept + 1));
+  await inp.waitAcked(seq);
+  ok("input log full", { typed, kept, refused, acked: Number(full.acked) });
   c.close();
 
   await refusals();
