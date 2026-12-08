@@ -172,5 +172,7 @@ func inspectable(o mygo.WindowOptions) mygo.WindowOptions {
 	if inspectorWanted {
 		o.Page.DevTools = mygo.DevToolsAuto
 	}
-	return o
+	return qaPlace(o)
 }
+
+var qaPlace = func(o mygo.WindowOptions) mygo.WindowOptions { return o }

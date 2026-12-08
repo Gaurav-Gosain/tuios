@@ -265,7 +265,7 @@ func (a *App) trayClicked() {
 }
 
 func (a *App) newPopover() {
-	a.pop.win = mygo.NewWindow(mygo.WindowOptions{
+	a.pop.win = mygo.NewWindow(qaPlace(mygo.WindowOptions{
 		Title:             mygo.App.Name(),
 		Width:             popW,
 		Height:            200,
@@ -279,7 +279,7 @@ func (a *App) newPopover() {
 		AlwaysOnTop:       true,
 		SkipTaskbar:       true,
 		Content:           ui.View(a.popoverView),
-	})
+	}))
 	a.pop.win.OnBlur(func() {
 		if time.Since(a.pop.shownAt) > 300*time.Millisecond {
 			a.pop.win.Hide()
