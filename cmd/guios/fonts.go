@@ -8,13 +8,16 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo"
 	"github.com/Gaurav-Gosain/mygo/ui"
+
+	"github.com/Gaurav-Gosain/tuios/internal/appui/fonts"
 )
 
 const bundledFont = "JetBrainsMono Nerd Font Mono"
 
-var fontsLoaded bool
+var fontsLoaded, uiFontLoaded bool
 
 func loadFonts() {
+	uiFontLoaded = fonts.Register() == nil
 	var dirs []string
 	if res, err := mygo.App.Path(mygo.PathResources); err == nil {
 		dirs = append(dirs, filepath.Join(res, "fonts"))

@@ -91,7 +91,7 @@ func (a *App) endedSection(c *ui.Context, pal *palette, key, title string, list 
 	}
 	hdr.ContextMenu(func(m *ui.Menu) { a.endedSectionMenu(m, key, list) })
 	hdr.Children(func() {
-		ui.Text(c, title).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.textMuted).SingleLine()
+		ui.Text(c, title).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.textMuted).SingleLine()
 		ui.Textf(c, "%d", len(list)).FontSize(fsSmall).TextColor(pal.textFaint).FontFeatures("tnum")
 		chev := ui.Icon(c, chevronIcon).Size(12, 12).TextColor(pal.textFaint)
 		chev.Rotate(chev.AnimateTo("turn", 90*b2f(*open), ui.Snappy))

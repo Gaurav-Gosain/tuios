@@ -212,7 +212,7 @@ func (a *App) diffPage(c *ui.Context, pal *palette, ag client.Agent, d *ckDiff, 
 					ta += f.Added
 					tr += f.Removed
 				}
-				ui.Text(c, locales.CockpitFilesChanged(len(d.files))).FontSize(fsBody).FontWeight(wSemibold).TextColor(pal.text)
+				ui.Text(c, locales.CockpitFilesChanged(len(d.files))).FontSize(fsBody).FontWeight(wMedium).TextColor(pal.text)
 				ui.Text(c, fmt.Sprint("+", ta)).Font(mono).FontSize(fsSmall).TextColor(added)
 				ui.Text(c, fmt.Sprint("−", tr)).Font(mono).FontSize(fsSmall).TextColor(removed)
 				if d.base != "" && (!notes || ag.Host != "") {
@@ -277,7 +277,7 @@ func (a *App) fileNotes(c *ui.Context, pal *palette, ag client.Agent, d *ckDiff,
 				continue
 			}
 			ui.Row(c.Key("n"+n.ID)).Gap(8).AlignItems(ui.Center).Padding(6, 10).Radius(rRow).Background(pal.accent.Alpha(0.1)).Children(func() {
-				ui.Text(c, locales.CockpitNoteOn(n.Line)).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.accent).Shrink(0)
+				ui.Text(c, locales.CockpitNoteOn(n.Line)).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.accent).Shrink(0)
 				t := ui.Text(c, n.Text).FontSize(fsBody).TextColor(pal.text).Grow(1).MinWidth(0)
 				if n.Done {
 					t.Strikethrough().TextColor(pal.textMuted)
@@ -290,7 +290,7 @@ func (a *App) fileNotes(c *ui.Context, pal *palette, ag client.Agent, d *ckDiff,
 		if d.note == f.Path {
 			at := d.noteAt
 			if at != nil {
-				ui.Text(c, locales.CockpitNoteOn(at.line)).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.accent)
+				ui.Text(c, locales.CockpitNoteOn(at.line)).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.accent)
 			}
 			in := textField(c, "note", &d.noteText, locales.CockpitNotePlaceholder(), 0, pal).AutoFocus()
 			if in.Submitted() && strings.TrimSpace(d.noteText) != "" {
@@ -647,7 +647,7 @@ func (a *App) mailCard(c *ui.Context, pal *palette, m *ckMail, msg ckMsg, in boo
 			if to == "" {
 				to = locales.CockpitEveryone()
 			}
-			ui.Text(c, msg.FromName).FontSize(fsBody).FontWeight(wSemibold).TextColor(pal.text)
+			ui.Text(c, msg.FromName).FontSize(fsBody).FontWeight(wMedium).TextColor(pal.text)
 			ui.Text(c, "→ "+to).FontSize(fsSmall).TextColor(pal.textMuted)
 			if msg.Subject != "" {
 				ui.Text(c, "· "+msg.Subject).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine().Ellipsis("…").MinWidth(0)
@@ -670,7 +670,7 @@ func (a *App) mailCard(c *ui.Context, pal *palette, m *ckMail, msg ckMsg, in boo
 				if rep.Session == msg.Session && rep.Thread == msg.Thread && rep.From == "human" && rep.SentAt > msg.SentAt {
 					ui.Column(c.Key("rep-"+itoa(int(rep.ID)))).Gap(4).Margin(4, 0, 0, 0).Padding(8, 12).Radius(rControl).Background(pal.accent.Alpha(0.10)).Children(func() {
 						ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, locales.CockpitYouTo(rep.ToName)).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.text)
+							ui.Text(c, locales.CockpitYouTo(rep.ToName)).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.text)
 							if rep.Unread {
 								chip(c, pal, pal.chip, pal.textMuted, func() {
 									ui.Text(c, locales.CockpitQueued()).FontSize(fsSmall).FontWeight(wMedium).SingleLine()

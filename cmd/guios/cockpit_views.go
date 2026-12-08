@@ -124,7 +124,7 @@ func (a *App) humanMailView(c *ui.Context, pal *palette) {
 		ck.fleetRect = list.Bounds()
 		list.Children(func() {
 			ui.Column(c).Gap(12).Children(func() {
-				ui.Text(c, locales.CockpitMailForYou()).FontSize(fsTitle).FontWeight(wSemibold).TextColor(pal.text)
+				ui.Text(c, locales.CockpitMailForYou()).FontSize(fsTitle).FontWeight(wMedium).TextColor(pal.text)
 				for _, msg := range mine {
 					a.mailCard(c, pal, m, msg, true)
 				}

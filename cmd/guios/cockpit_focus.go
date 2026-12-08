@@ -143,7 +143,7 @@ func (a *App) cockpitFocus(c *ui.Context, pal *palette) {
 			if l := a.ckAttemptLetter(ag); l != "" {
 				attemptChip(c, pal, l)
 			}
-			name := oneLine(c, a.ckAgentName(ag), fsTitle, wSemibold).TextColor(pal.text).Cursor(ui.CursorPointer)
+			name := oneLine(c, a.ckAgentName(ag), fsTitle, wMedium).TextColor(pal.text).Cursor(ui.CursorPointer)
 			pointerTooltip(c, name, "ck-name", locales.CockpitOpenPane())
 			if name.Clicked() && ag.Window != "" {
 				a.goToAgent(ag)
@@ -365,7 +365,7 @@ func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daem
 				ui.Text(c, "·").FontSize(fsSmall).TextColor(pal.textFaint).Shrink(0)
 				oneLine(c, locales.CockpitWaits(ag.Name, ago(it.Since/int64(time.Millisecond), now)), fsSmall, 0).TextColor(pal.textMuted).Shrink(4)
 			} else if tool, _, ok := ckAsk(it.Summary); ok {
-				ui.Text(c, tool).FontSize(fsBody).FontWeight(wSemibold).TextColor(pal.text).SingleLine().Shrink(0)
+				ui.Text(c, tool).FontSize(fsBody).FontWeight(wMedium).TextColor(pal.text).SingleLine().Shrink(0)
 				ui.Text(c, "·").FontSize(fsSmall).TextColor(pal.textFaint).Shrink(0)
 				oneLine(c, locales.CockpitWaits(ag.Name, ago(it.Since/int64(time.Millisecond), now)), fsSmall, 0).TextColor(pal.textMuted).Shrink(2)
 			} else if it.Kind == daemonclient.AttentionApproval || it.Kind == daemonclient.AttentionPlan {
@@ -419,7 +419,7 @@ func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daem
 			ui.Text(c, locales.CockpitRiskLine(name, why)).FontSize(fsSmall).TextColor(pal.dangerText).MaxLines(2)
 		}
 		if ck.armed.decision != "" && ck.armed.item == key && now.Sub(ck.armed.at) <= ckRiskWindow {
-			ui.Text(c, locales.CockpitClickAgain()).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.attnText)
+			ui.Text(c, locales.CockpitClickAgain()).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.attnText)
 			c.After(ck.armed.at.Add(ckRiskWindow).Sub(now))
 		}
 		reason := !question && slices.Contains(a.ckOptions(it, pk), "reason")

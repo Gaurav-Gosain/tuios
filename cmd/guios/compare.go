@@ -552,7 +552,7 @@ func ckKeepable(r ckFanAttempt) bool {
 
 func (a *App) compareHeader(c *ui.Context, pal *palette, cp *ckCompare) {
 	ui.Row(c).Gap(sp3).AlignItems(ui.Center).Shrink(0).Children(func() {
-		ui.Text(c, locales.CompareTitle()).FontSize(fsTitle).FontWeight(wSemibold).TextColor(pal.text).SingleLine().Shrink(0)
+		ui.Text(c, locales.CompareTitle()).FontSize(fsTitle).FontWeight(wMedium).TextColor(pal.text).SingleLine().Shrink(0)
 		if r := cp.res; r != nil {
 			what := r.Group
 			if r.Base != "" {
@@ -584,7 +584,7 @@ func (a *App) compareVerdict(c *ui.Context, pal *palette, cp *ckCompare) {
 	}
 	ui.Column(c).Shrink(0).Gap(4).Padding(sp3).Radius(rCard).Background(pal.accent.Alpha(0.1)).InsetShadow(0, 0, 0, 1, pal.accent.Alpha(0.35)).Children(func() {
 		ui.Row(c).Gap(sp2).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, locales.CompareVerdictPick(pick)).FontSize(fsBody).FontWeight(wSemibold).TextColor(pal.text).SingleLine()
+			ui.Text(c, locales.CompareVerdictPick(pick)).FontSize(fsBody).FontWeight(wMedium).TextColor(pal.text).SingleLine()
 			if by := strings.TrimSpace(v.Judge + " " + v.By); by != "" {
 				oneLine(c, by, fsSmall, 0).TextColor(pal.textFaint)
 			}
@@ -621,9 +621,9 @@ func (a *App) compareAttempt(c *ui.Context, pal *palette, cp *ckCompare, i int, 
 	col.Children(func() {
 		ui.Row(c).Gap(sp2).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Size(20, 20).Radius(rChip).Background(pal.accent.Alpha(0.18)).Center().Shrink(0).Children(func() {
-				ui.Text(c, ckLetter(i)).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.accent)
+				ui.Text(c, ckLetter(i)).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.accent)
 			})
-			oneLine(c, r.Branch, fsBody, wSemibold).TextColor(pal.text)
+			oneLine(c, r.Branch, fsBody, wMedium).TextColor(pal.text)
 			ui.Spacer(c)
 			if picked {
 				chip(c, pal, pal.accent.Alpha(0.15), pal.accent, func() {

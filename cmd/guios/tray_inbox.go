@@ -569,7 +569,7 @@ func (a *App) popRow(c *ui.Context, t popTokens, e popEntry, selected bool) {
 		it := *e.item
 		title, target := popTitle(it)
 		ui.Column(c).Gap(6).Margin(2, 0, 0, 30).Children(func() {
-			ui.Text(c, title).FontSize(fsBody).FontWeight(wSemibold).LineHeight(popTitleLH).TextColor(t.text).MaxLines(3)
+			ui.Text(c, title).FontSize(fsBody).FontWeight(wMedium).LineHeight(popTitleLH).TextColor(t.text).MaxLines(3)
 			if target != "" {
 				ui.Text(c, target).Font(a.termFamily()).FontSize(fsSmall).LineHeight(1.5).TextColor(t.text2).MaxLines(3)
 			}

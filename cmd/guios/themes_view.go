@@ -88,7 +88,7 @@ func (a *App) themePreview(c *ui.Context, l *look) {
 	tile.Children(func() {
 		ui.Column(c).Absolute().Top(10).Left(8).Width(64).Gap(2).Children(func() {
 			ui.Box(c).Radius(rChip).Padding(2, 5).Background(lp.rowSelected).Children(func() {
-				ui.Text(c, "main").FontSize(fsCaption).FontWeight(wSemibold).TextColor(lp.text).SingleLine()
+				ui.Text(c, "main").FontSize(fsCaption).FontWeight(wMedium).TextColor(lp.text).SingleLine()
 			})
 			ui.Text(c, "~/dev").FontSize(fsCaption).TextColor(lp.textMuted).Padding(2, 5).SingleLine()
 			ui.Text(c, "2m").FontSize(fsCaption).TextColor(lp.textFaint).Padding(2, 5).SingleLine()

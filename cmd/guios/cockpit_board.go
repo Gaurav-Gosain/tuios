@@ -192,7 +192,7 @@ const boardHeadPad = 16 + 8 + 18 + 20
 func boardHeads(c *ui.Context, b *ckBoard) []float32 {
 	heads := make([]float32, len(ckStages))
 	for i, st := range ckStages {
-		tw := natural(c, ckStageTitle(st), fsSmall, wSemibold)
+		tw := natural(c, ckStageTitle(st), fsSmall, wMedium)
 		cw := natural(c, itoa(len(b.column(st))), fsSmall, wRegular)
 		heads[i] = float32(math.Ceil(float64(tw+cw))) + boardHeadPad + 1
 	}
@@ -327,7 +327,7 @@ func (a *App) boardEdge(c *ui.Context, pal *palette, b *ckBoard, dir, n int) {
 			if dir < 0 {
 				ic.Rotate(180)
 			}
-			ui.Text(c, "+"+itoa(n)).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.textFaint).FontFeatures("tnum")
+			ui.Text(c, "+"+itoa(n)).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.textFaint).FontFeatures("tnum")
 		})
 	})
 	if btn.Clicked() {
@@ -384,7 +384,7 @@ func (a *App) boardColumn(c *ui.Context, pal *palette, b *ckBoard, ci int, st st
 			if cursorHere {
 				title = pal.accentText
 			}
-			ui.Text(c, ckStageTitle(st)).FontSize(fsSmall).FontWeight(wSemibold).TextColor(title).SingleLine()
+			ui.Text(c, ckStageTitle(st)).FontSize(fsSmall).FontWeight(wMedium).TextColor(title).SingleLine()
 			ui.Text(c, itoa(len(cards))).FontSize(fsSmall).TextColor(pal.textFaint).FontFeatures("tnum")
 			ui.Spacer(c)
 			add := ui.ButtonBase(c.Key("add")).Size(20, 20).Radius(rChip).Center().Label(locales.CockpitAddCard()).Tooltip(locales.CockpitAddCard())
@@ -459,11 +459,11 @@ func (a *App) boardRail(c *ui.Context, pal *palette, b *ckBoard, col ui.Element,
 		b.col = ci
 	}
 	title := ckStageTitle(st)
-	tw := natural(c, title, fsSmall, wSemibold) + 2
+	tw := natural(c, title, fsSmall, wMedium) + 2
 	col.Children(func() {
 		ui.Text(c, itoa(n)).FontSize(fsSmall).TextColor(pal.textMuted).FontFeatures("tnum").Padding(2, 0)
 		ui.Box(c).Size(20, tw).Shrink(0).Children(func() {
-			ui.Text(c, title).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.textMuted).SingleLine().
+			ui.Text(c, title).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.textMuted).SingleLine().
 				Absolute().Left((20 - tw) / 2).Top((tw - 20) / 2).Width(tw).Height(20).Rotate(90)
 		})
 	})
@@ -516,7 +516,7 @@ func (a *App) boardCard(c *ui.Context, pal *palette, b *ckBoard, t session.TaskR
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			switch {
 			case t.Blocked != nil:
-				ui.Text(c, locales.CockpitBlocked()).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.dangerText).SingleLine()
+				ui.Text(c, locales.CockpitBlocked()).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.dangerText).SingleLine()
 			case t.Holder != nil:
 				st, unread := ckStateStatus(t.Holder.State)
 				ckMark(c, pal, st, unread, 11)

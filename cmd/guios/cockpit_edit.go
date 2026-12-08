@@ -254,7 +254,7 @@ func ckEditRow(c *ui.Context, pal *palette, mono string, rowH float32, l editrev
 		})
 		t := ui.Text(c, l.Text).Font(mono).FontSize(fsCode).TextColor(fg).NoWrap()
 		if l.Kind == editreview.KindHead {
-			t.Font("").FontSize(fsSmall).FontWeight(wSemibold)
+			t.Font("").FontSize(fsSmall).FontWeight(wMedium)
 		}
 	})
 }

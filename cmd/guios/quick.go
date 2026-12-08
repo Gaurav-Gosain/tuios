@@ -483,7 +483,7 @@ func (a *App) dropPanel(c *ui.Context, pal *palette, p *proto.Pane, k, dh, shado
 	panel.Children(func() {
 		ui.Row(c.Key("scratch-head")).Height(headerH).Shrink(0).AlignItems(ui.Center).Gap(8).Padding(0, 10, 0, 16).Children(func() {
 			ui.Icon(c, terminalIcon).Size(14, 14).TextColor(pal.textMuted).Shrink(0)
-			ui.Text(c, title).FontSize(fsSmall).FontWeight(wSemibold).TextColor(pal.text).SingleLine()
+			ui.Text(c, title).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.text).SingleLine()
 			if p != nil && p.Dir != "" {
 				ui.Text(c, proto.ShortDir(p.Dir)).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine().Ellipsis("…").MinWidth(0).Shrink(2)
 			}

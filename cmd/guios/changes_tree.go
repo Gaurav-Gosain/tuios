@@ -189,6 +189,6 @@ func (a *App) treeFile(c *ui.Context, pal *palette, it treeItem, f proto.GitFile
 		}
 		ui.Text(c, it.name).FontSize(fsBody).TextColor(fg).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
 		letter, col := a.statusLetter(pal, f.Status)
-		ui.Text(c, letter).FontSize(fsCaption).FontWeight(wSemibold).TextColor(col).SingleLine().Shrink(0)
+		ui.Text(c, letter).FontSize(fsCaption).FontWeight(wMedium).TextColor(col).SingleLine().Shrink(0)
 	})
 }

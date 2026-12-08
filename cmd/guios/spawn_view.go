@@ -119,7 +119,7 @@ func (a *App) spawnView(c *ui.Context, pal *palette) {
 
 func (a *App) spawnHeader(c *ui.Context, pal *palette, s *spawnSheet) {
 	ui.Row(c).Gap(sp3).AlignItems(ui.Center).Shrink(0).Children(func() {
-		ui.Text(c, locales.SpawnTitle()).FontSize(fsTitle).FontWeight(wSemibold).TextColor(pal.text).SingleLine().Shrink(0)
+		ui.Text(c, locales.SpawnTitle()).FontSize(fsTitle).FontWeight(wMedium).TextColor(pal.text).SingleLine().Shrink(0)
 		var parts []string
 		if s.folder != "" {
 			parts = append(parts, locales.SpawnIn(a.local().shortDir(s.folder)))
@@ -599,7 +599,7 @@ func (a *App) spawnAttempts(c *ui.Context, pal *palette, s *spawnSheet, h *spawn
 		}
 		ui.Row(c).Height(hControlSm).Radius(rControl).Background(pal.chip).AlignItems(ui.Center).Shrink(0).Children(func() {
 			step("fewer", locales.SpawnFewer(), -1)
-			ui.Text(c, itoa(s.attempts)).FontSize(fsBody).FontWeight(wSemibold).TextColor(pal.text).FontFeatures("tnum").Width(20).TextAlign(ui.Center)
+			ui.Text(c, itoa(s.attempts)).FontSize(fsBody).FontWeight(wMedium).TextColor(pal.text).FontFeatures("tnum").Width(20).TextAlign(ui.Center)
 			step("more", locales.SpawnMore(), 1)
 		})
 		words := locales.SpawnOneAttempt()
@@ -639,7 +639,7 @@ func (a *App) spawnAttempts(c *ui.Context, pal *palette, s *spawnSheet, h *spawn
 			}
 			b.Children(func() {
 				ui.Box(c).Size(16, 16).Radius(rChip).Background(pal.accent.Alpha(0.18)).Center().Shrink(0).Children(func() {
-					ui.Text(c, ckLetter(i)).FontSize(fsCaption).FontWeight(wSemibold).TextColor(pal.accent)
+					ui.Text(c, ckLetter(i)).FontSize(fsCaption).FontWeight(wMedium).TextColor(pal.accent)
 				})
 				oneLine(c, name, fsSmall, wMedium).TextColor(pal.text).MaxWidth(160)
 				oneLine(c, host, fsSmall, 0).TextColor(pal.textFaint).MaxWidth(90)

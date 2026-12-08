@@ -5,6 +5,7 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo/ui"
 
+	"github.com/Gaurav-Gosain/tuios/internal/appui/fonts"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/roles"
 )
 
@@ -151,6 +152,9 @@ func borderless(c *ui.Context, pal *palette) *ui.Theme {
 		t.Inverse = pal.popover.Mix(pal.text, 0.06)
 	}
 	t.Warning, t.Success, t.Danger = pal.attention, pal.done, pal.danger
+	if uiFontLoaded {
+		t.Font = fonts.UI
+	}
 	return &t
 }
 

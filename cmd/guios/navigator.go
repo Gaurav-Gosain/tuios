@@ -262,7 +262,7 @@ func (a *App) navigatorView(c *ui.Context, pal *palette) {
 			ui.Column(c.Key("preview")).Grow(1).MinWidth(0).Padding(sp3).Gap(sp2).Children(func() {
 				ui.Row(c).Gap(sp2).AlignItems(ui.Center).Shrink(0).Children(func() {
 					a.paneIcon(c, pal, sel.pane, 14)
-					oneLine(c, sel.title, fsBody, wSemibold).TextColor(pal.text)
+					oneLine(c, sel.title, fsBody, wMedium).TextColor(pal.text)
 					oneLine(c, sel.detail, fsSmall, 0).TextColor(pal.textFaint).Shrink(2).MinWidth(0)
 				})
 				sh := a.shot(sel.sid, sel.pane.ID, navShotAge)
@@ -287,7 +287,7 @@ func (a *App) navListRow(c *ui.Context, pal *palette, rows []navRow, i int) *nav
 	r := rows[i]
 	if r.head {
 		ui.Row(c.Key(i)).Height(hRow).Padding(8, 10, 2, 10).Gap(sp2).AlignItems(ui.Center).Children(func() {
-			oneLine(c, r.title, fsSmall, wSemibold).TextColor(pal.textMuted)
+			oneLine(c, r.title, fsSmall, wMedium).TextColor(pal.textMuted)
 			oneLine(c, r.detail, fsSmall, 0).TextColor(pal.textFaint)
 		})
 		return nil
@@ -350,7 +350,7 @@ func (a *App) navCards(c *ui.Context, pal *palette, rows []navRow, perRow int) *
 						card.Children(func() {
 							ui.Row(c).Height(28).Shrink(0).Padding(0, 10).Gap(sp2).AlignItems(ui.Center).Children(func() {
 								statusIcon(c, pal, r.pane.Status, false, 11)
-								oneLine(c, r.title, fsSmall, wSemibold).TextColor(pal.text).Shrink(1).MinWidth(0)
+								oneLine(c, r.title, fsSmall, wMedium).TextColor(pal.text).Shrink(1).MinWidth(0)
 							})
 							a.shotView(c, pal, a.shot(r.sid, r.pane.ID, navShotAge), navCardFont)
 							oneLine(c, r.detail, fsCaption, 0).TextColor(pal.textFaint).Padding(4, 10).Shrink(0)

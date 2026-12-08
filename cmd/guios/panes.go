@@ -427,7 +427,7 @@ func (a *App) dropPreview(c *ui.Context, pal *palette, target string, zone dropZ
 				Background(pal.accentFill).TextColor(pal.accentInk)
 			floating(pill, pal).Children(func() {
 				ui.Icon(c, glyph).Size(14, 14)
-				ui.Text(c, label).FontSize(fsBody).FontWeight(wSemibold).SingleLine()
+				ui.Text(c, label).FontSize(fsBody).FontWeight(wMedium).SingleLine()
 			})
 			pill.AnimatePose(ui.Pose{Scale: 0.9 + 0.1*fadeIn}, ui.Snappy)
 		})
@@ -543,7 +543,7 @@ func (a *App) paneHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 			if multi && focused {
 				titleColor = pal.accentText
 			}
-			name := oneLine(c, title, fsBody, wSemibold).TextColor(titleColor)
+			name := oneLine(c, title, fsBody, wMedium).TextColor(titleColor)
 			if plan.sized {
 				name.Width(plan.titleW).Shrink(0)
 			} else {
@@ -749,7 +749,7 @@ func (a *App) stateChip(c *ui.Context, pal *palette, p *proto.Pane, multi bool, 
 	}
 	ch := chip(c, pal, bg, fg, func() {
 		if verb, rest := paneNeedWords(p); p.Status == proto.Waiting && verb != "" {
-			oneLine(c, verb, fsSmall, wSemibold).Shrink(0)
+			oneLine(c, verb, fsSmall, wMedium).Shrink(0)
 			if rest != "" {
 				oneLine(c, rest, fsSmall, wRegular)
 			}
@@ -908,7 +908,7 @@ func (a *App) gitWidths(c *ui.Context, g *proto.GitInfo) (full, least, compact f
 }
 
 func (a *App) planHeader(c *ui.Context, p *proto.Pane, title, dir string, showDir, sameGit bool, pad float32, multi, corner bool) headerPlan {
-	titleN := natural(c, title, fsBody, wSemibold)
+	titleN := natural(c, title, fsBody, wMedium)
 	folderN := float32(0)
 	if showDir {
 		folderN = natural(c, dir, fsSmall, 0) + 1
@@ -1376,7 +1376,7 @@ func (a *App) emptyWorkspace(c *ui.Context, pal *palette, bar ui.TitleBar, shown
 	card.Children(func() {
 		ui.Row(c).Height(headerH).Shrink(0).AlignItems(ui.Center).Padding(0, 10, 0, a.chrome.headerPad+strip).DragWindow().Children(func() {
 			a.sidebarButtons(c, pal, bar, shown, s, strip > 0, compact)
-			oneLine(c, s.DisplayName(a.set.SessionName), fsBody, wSemibold).TextColor(pal.text)
+			oneLine(c, s.DisplayName(a.set.SessionName), fsBody, wMedium).TextColor(pal.text)
 			ui.Spacer(c)
 			a.controlsRoom(c, 0)
 		})

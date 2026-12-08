@@ -92,7 +92,7 @@ func (a *App) pipView(c *ui.Context, pal *palette) {
 	box.Children(func() {
 		ui.Row(c.Key("pip-head")).Height(pipHeaderTop).Shrink(0).Padding(0, 6, 0, 10).Gap(sp2).AlignItems(ui.Center).Children(func() {
 			statusIcon(c, pal, p.Status, false, 12)
-			oneLine(c, p.PaneName(), fsSmall, wSemibold).TextColor(pal.text).Shrink(1).MinWidth(0)
+			oneLine(c, p.PaneName(), fsSmall, wMedium).TextColor(pal.text).Shrink(1).MinWidth(0)
 			oneLine(c, a.railName(s), fsSmall, 0).TextColor(pal.textFaint).Shrink(2).MinWidth(0)
 			ui.Spacer(c)
 			iconButton(c, "pip-close", closeIcon, locales.PipUnpin(), pal, func() { a.pip = pipState{} })

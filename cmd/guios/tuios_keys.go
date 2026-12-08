@@ -948,7 +948,7 @@ func (a *App) keysCard(c *ui.Context, pal *palette) {
 	card.Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			kbd(c, pal, chordLabel(tk.leader))
-			ui.Text(c, a.keysTitle(menu)).FontSize(fsBody).FontWeight(wSemibold).TextColor(pal.text)
+			ui.Text(c, a.keysTitle(menu)).FontSize(fsBody).FontWeight(wMedium).TextColor(pal.text)
 		})
 		cols := 1
 		if len(groups) > 2 {
@@ -963,7 +963,7 @@ func (a *App) keysCard(c *ui.Context, pal *palette) {
 						}
 						ui.Column(c.Key("g" + strconv.Itoa(i))).Gap(3).Children(func() {
 							if g.Title != "" {
-								ui.Text(c, groupWords(g.Title)).FontSize(fsCaption).FontWeight(wSemibold).TextColor(pal.textFaint).Margin(0, 0, 2, 0)
+								ui.Text(c, groupWords(g.Title)).FontSize(fsCaption).FontWeight(wMedium).TextColor(pal.textFaint).Margin(0, 0, 2, 0)
 							}
 							for j, b := range g.Bindings {
 								ui.Row(c.Key("b" + strconv.Itoa(j))).Gap(8).AlignItems(ui.Center).Children(func() {

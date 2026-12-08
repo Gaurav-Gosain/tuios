@@ -247,7 +247,7 @@ func (a *App) workspacePill(c *ui.Context, pal *palette, s *proto.Session, w pro
 	pill.Children(func() {
 		t := oneLine(c, workspaceName(w), fsSmall, wMedium).TextColor(fg).FontFeatures("tnum").MaxWidth(96)
 		if cur {
-			t.FontWeight(wSemibold)
+			t.FontWeight(wMedium)
 		}
 		if w.Minimized > 0 {
 			ui.Text(c, "−"+strconv.Itoa(w.Minimized)).FontSize(fsSmall).TextColor(pal.textFaint).FontFeatures("tnum").SingleLine()
@@ -301,7 +301,7 @@ func (a *App) wsStripW(c *ui.Context, s *proto.Session, card float32) (w float32
 	for i, ws := range s.Workspaces {
 		weight := wMedium
 		if ws.N == s.Workspace {
-			weight = wSemibold
+			weight = wMedium
 		}
 		pills += max(26, 2*8+min(natural(c, workspaceName(ws), fsSmall, weight), 96)+5+6)
 		if i > 0 {
