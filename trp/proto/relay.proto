@@ -1,0 +1,102 @@
+// TRP relay protocol (trp-relay/1). Draft, experimental.
+//
+// This file is the schema of the frame bodies on a relay connection. The
+// frame type of each message is in the comment above it. A relay connection
+// carries only these frames, so the numbers do not clash with tuios.proto.
+// The specification is docs/protocol/TRP-RELAY.md.
+//
+// The rules for changes are those of tuios.proto. A body is at most 2048
+// bytes. The codec is trp/relay/wire.go, written by hand with these limits.
+
+syntax = "proto3";
+
+package tuios.trp.relay.v1;
+
+option go_package = "tuios.dev/trp/relay";
+
+// RelayHello is the first frame of a peer. Frame type 0x01.
+message RelayHello {
+  // node is the 32-byte node id of the peer.
+  bytes node = 1;
+  // sig is the 64-byte Ed25519 proof of the node key (TRP-RELAY.md
+  // section 4).
+  bytes sig = 2;
+  // home asks the relay to route packets for node to this connection.
+  bool home = 3;
+  // build names the software, for the relay's log. At most 64 bytes.
+  string build = 4;
+}
+
+// RelayWelcome accepts a peer and gives the limits of the connection.
+// Frame type 0x02.
+message RelayWelcome {
+  uint64 max_packet = 1;
+  uint64 bytes_per_second = 2;
+  uint64 burst = 3;
+  uint64 keepalive_ms = 4;
+}
+
+// Ticket carries one ticket of 137 bytes (TRP-RELAY.md section 5). Frame
+// type 0x03.
+message Ticket {
+  bytes ticket = 1;
+}
+
+// Send asks the relay to pass a packet to dst. Recv passes a packet from
+// src. The two have the same fields. Frame types 0x04 and 0x05.
+message Packet {
+  // peer is the 32-byte node id of the destination (Send) or the source
+  // (Recv).
+  bytes peer = 1;
+  // packet is one QUIC packet, at most 1984 bytes.
+  bytes packet = 2;
+}
+
+// PeerGone says that the relay cannot reach node. Frame type 0x06.
+message PeerGone {
+  bytes node = 1;
+  GoneReason reason = 2;
+}
+
+// GoneReason says why the relay cannot reach a node.
+enum GoneReason {
+  GONE_REASON_UNSPECIFIED = 0;
+  GONE_REASON_NOT_HOMED = 1;
+  GONE_REASON_TICKET_REFUSED = 2;
+  GONE_REASON_LEFT = 3;
+}
+
+// Ping is the keepalive, and the challenge of a relay behind a proxy. Pong
+// carries the body of the Ping. Frame types 0x07 and 0x08.
+message Ping {
+  // data is at most 32 bytes.
+  bytes data = 1;
+}
+
+// Health is one line of text about the relay. An empty line clears it.
+// Frame type 0x09.
+message Health {
+  string text = 1;
+}
+
+// Restarting says that the relay stops. Frame type 0x0a.
+message Restarting {
+  uint64 reconnect_in_ms = 1;
+  uint64 try_for_ms = 2;
+}
+
+// Close ends the connection. Frame type 0x0b.
+message Close {
+  CloseCode code = 1;
+  string reason = 2;
+}
+
+// CloseCode says why a side closes.
+enum CloseCode {
+  CLOSE_CODE_NORMAL = 0;
+  CLOSE_CODE_PROTOCOL = 1;
+  CLOSE_CODE_HOME_REFUSED = 2;
+  CLOSE_CODE_REPLACED = 3;
+  CLOSE_CODE_IDLE = 4;
+  CLOSE_CODE_SHUTDOWN = 5;
+}

@@ -16,4 +16,6 @@
 //     with no reflection.
 //   - conform and cmd/trpconform: the conformance suite runner, for the test
 //     vectors in testdata/vectors.
+//   - relay: the relay protocol, a server that passes packets between peers
+//     by node id, and its client.
 package trp

@@ -17,6 +17,9 @@ TRP is a draft. It is experimental. The wire format can change without notice.
 - `cmd/trpgen` generates the code in `msg` from the schema.
 - `conform` and `cmd/trpconform` run the conformance suite in
   `testdata/vectors` against the adapter of any SDK.
+- `relay` is the relay protocol (trp-relay/1): a server that passes QUIC
+  packets between peers by node id, and its client. It is experimental. The
+  schema is `proto/relay.proto`.
 
 The schema is `proto/tuios.proto`. Any protobuf library can read and write
 the messages. The generated Go code makes the same bytes as the official Go

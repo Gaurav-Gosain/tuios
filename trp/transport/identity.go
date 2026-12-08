@@ -100,6 +100,10 @@ func GenerateIdentity() (*Identity, error) {
 	return NewIdentity(key)
 }
 
+// TLSCertificate is the self-signed certificate of the key, for a TLS
+// server that is not a TRP server, such as a relay that clients pin.
+func (id *Identity) TLSCertificate() tls.Certificate { return id.cert }
+
 // Pin is the pin clients use for this identity.
 func (id *Identity) Pin() Pin { return id.pin }
 
