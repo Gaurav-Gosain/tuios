@@ -443,6 +443,8 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 		} else {
 			msg.FromLabel = printableClaim(p.From, agentMsgMaxSubject)
 		}
+	case p.From != "" && tokenSender(cs) == p.From:
+		msg.FromLabel = p.From
 	case p.From != "":
 		id, label, err := d.resolveSender(cs, state, p.From, fromAnySession)
 		if err != nil {

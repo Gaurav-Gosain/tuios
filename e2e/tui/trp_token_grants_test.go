@@ -132,6 +132,9 @@ func TestTRPTokenGrantsOnTheDaemon(t *testing.T) {
 	if strings.Contains(own.reply, other) {
 		t.Fatalf("ASSERTION: list-agents of a mail token shows the other session: %s", own.reply)
 	}
+	if r := ok(mailer, "a mail token mails a pane of its session", "send-agent-message", map[string]any{"to": "0", "text": "hello from the token"}); !strings.Contains(r.reply, "message") {
+		t.Fatalf("ASSERTION: send-agent-message of a mail token did not send: %s", r.reply)
+	}
 	const outside = "the session of the token"
 	refused(mailer, "a mail token lists agents of every session", outside, "list-agents", map[string]any{"all_sessions": true})
 	refused(mailer, "a mail token lists agents by select", outside, "list-agents", map[string]any{"select": "state:working"})
@@ -142,6 +145,9 @@ func TestTRPTokenGrantsOnTheDaemon(t *testing.T) {
 	build := strings.TrimSpace(mustCLI(t, base, "new-window", "-s", sess, "build", "--no-focus", "--print-id", "--grants", "read,write"))
 	side := strings.TrimSpace(mustCLI(t, base, "new-window", "-s", sess, "side", "--no-focus", "--print-id", "--grants", "read,write"))
 	boss := strings.TrimSpace(mustCLI(t, base, "new-window", "-s", sess, "boss", "--no-focus", "--print-id"))
+	mustCLI(t, base, "set-agent-state", "working", "--harness", "claude-code", "-s", sess, "-w", build)
+	queuer := restrict(map[string]any{"grants": []string{"read", "write", "fan"}, "session": sess, "label": "queuer"})
+	ok(queuer, "a write token queues a prompt in its session", "queue-prompt", map[string]any{"session": sess, "window": build, "text": "queued by the token"})
 
 	typist := restrict(map[string]any{"grants": []string{"read", "write"}, "session": sess, "panes": []string{"build", "boss"}, "label": "typist"})
 	ok(typist, "a pane-bound token types into its pane", "send-text", map[string]any{"session": sess, "window": build, "text": "echo TOKEN_TYPED_$((6*7))\n"})
