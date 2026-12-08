@@ -9,7 +9,9 @@
 # script opens that pane on the phone, then attaches a TUI client of
 # 200x50 to the session, then detaches it, and reads the size each time.
 # Then it lays the screen out as an open foldable and a tablet, where the
-# pane keeps its size, and leaves the pane. Frames go to the output folder.
+# pane fits the screen at the normal text size while no TUI client shows
+# the session and keeps the client's size while one does, and leaves the
+# pane. Frames go to the output folder.
 # QA_THEME=dark or light sets the appearance.
 # qa/mutants/fit-without-yield.patch is a bug it must catch.
 set -euo pipefail
@@ -26,6 +28,30 @@ done
 # shellcheck source-path=SCRIPTDIR source=lib.sh
 . "$(dirname "$0")/lib.sh"
 
+# desktop_attach: a TUI client of 200x50 attaches to the session qa.
+desktop_attach() {
+	TERM=xterm-256color python3 -I - "$dir/bin/tuios" >"$out/desktop.log" 2>&1 <<-'EOF' &
+	import fcntl, os, pty, struct, sys, termios, time
+	pid, fd = pty.fork()
+	if pid == 0:
+	    os.execv(sys.argv[1], [sys.argv[1], "attach", "qa"])
+	fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 50, 200, 0, 0))
+	os.kill(pid, 28)
+	end = time.time() + 600
+	while time.time() < end:
+	    try:
+	        os.read(fd, 65536)
+	    except OSError:
+	        break
+	EOF
+	desktop_pid=$!
+}
+# desktop_leave: the TUI client of desktop_attach leaves.
+desktop_leave() {
+	kill "$desktop_pid" 2>/dev/null || true
+	pkill -P "$desktop_pid" 2>/dev/null || true
+	wait "$desktop_pid" 2>/dev/null || true
+}
 # size: the pane's size as "ROWS COLS".
 size() { cat "$dir/work/size" 2>/dev/null || true; }
 # cols_in MIN MAX [SECONDS]: wait until the pane has MIN to MAX columns.
@@ -68,40 +94,33 @@ pass "the pane fits the phone alone: $(size)"
 shot "$out/alone.png"
 
 step=4
-TERM=xterm-256color python3 -I - "$dir/bin/tuios" >"$out/desktop.log" 2>&1 <<'EOF' &
-import fcntl, os, pty, struct, sys, termios, time
-pid, fd = pty.fork()
-if pid == 0:
-    os.execv(sys.argv[1], [sys.argv[1], "attach", "qa"])
-fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 50, 200, 0, 0))
-os.kill(pid, 28)
-end = time.time() + 600
-while time.time() < end:
-    try:
-        os.read(fd, 65536)
-    except OSError:
-        break
-EOF
-desktop_pid=$!
+desktop_attach
 cols_in 80 200 20 || fail "a TUI client attaches: the pane takes its size, got $(size)"
 see "sizer" 5 || fail "the phone still shows the pane"
 pass "a TUI client shows the session: the pane keeps its size, $(size)"
 shot "$out/shared.png"
 
 step=5
-kill "$desktop_pid" 2>/dev/null || true
-pkill -P "$desktop_pid" 2>/dev/null || true
-wait "$desktop_pid" 2>/dev/null || true
+desktop_leave
 cols_in 30 60 20 || fail "the TUI client leaves: the pane fits the phone again, got $(size)"
 pass "the TUI client leaves: the pane fits the phone again, $(size)"
 
 step=6
 screen_size fold
-cols_in 70 200 30 || fail "an open foldable shows the pane at its own size, got $(size)"
+cols_in 40 70 30 || fail "an open foldable fits the pane at the normal text size, got $(size)"
+pass "an open foldable fits the pane at the normal text size: $(size)"
 shot "$out/fold.png"
 screen_size tablet
+cols_in 40 200 30 || fail "a tablet fits the pane, got $(size)"
+tablet=$(size)
+[ "$(echo "$tablet" | awk '{print $2}')" -gt 52 ] || fail "a tablet fits more columns than an open foldable, got $tablet"
+pass "a tablet fits the pane: $tablet"
 shot "$out/tablet.png"
-pass "an open foldable and a tablet keep the pane's size: $(size)"
+desktop_attach
+cols_in 80 200 20 || fail "a TUI client on a tablet: the pane takes its size, got $(size)"
+pass "a TUI client shows the session on a tablet: the pane keeps its size, $(size)"
+shot "$out/tablet-shared.png"
+desktop_leave
 
 step=7
 screen_size phone

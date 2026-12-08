@@ -227,13 +227,13 @@ func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane) bool {
 	box.Label(frameText(t.Frame(), ps.shownFrom, ps.shownTo))
 	ps.flush = a.flush
 	box.TextCaret(ps.caret)
-	fit, least := a.lay.Width == appui.Compact, minFitCols
-	if a.bookOn() {
-		fit, least = true, bookMinCols
+	least := minFitCols
+	if a.lay.Width != appui.Compact {
+		least = wideMinCols
 	}
 	box.Draw(func(pt *ui.Painter, rect ui.Rect) {
 		a.drawTerm(pt, rect, s, t, ps)
-		fitPane(p, ps, fit, least)
+		fitPane(p, ps, least)
 	})
 	box.ObserveInput(func(ev ui.InputEvent) { a.termInput(r, p, ps, ev) })
 	clicked := box.Clicked()
@@ -372,16 +372,14 @@ func usedRows(f termview.Frame) int {
 
 const minFitCols, minFitRows = 20, 6
 
-const bookMinCols = 40
+const wideMinCols = 40
 
-func fitPane(p Pane, ps *paneState, fit bool, least int) {
-	if fit && ps.fitCols >= least && ps.fitRows >= minFitRows {
+func fitPane(p Pane, ps *paneState, least int) {
+	if ps.fitCols >= least && ps.fitRows >= minFitRows {
 		p.Fit(ps.fitCols, ps.fitRows)
 		return
 	}
-	if !fit {
-		p.Fit(0, 0)
-	}
+	p.Fit(0, 0)
 }
 
 func drawFrame(pt *ui.Painter, x, y float32, f termview.Frame, size, cellW, cellH, textY float32, s *Style) {

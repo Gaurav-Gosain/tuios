@@ -40,8 +40,10 @@ layer (`internal/federation` by way of `internal/dial`).
 
 ## Pane size
 
-On a compact screen the phone asks for the grid that fits it at the text
-size in use: about 45 columns on a phone. It holds a `yield` lease on the
+The phone asks for the grid that fits the pane's space at the text size in
+use: about 45 columns on a phone, about 50 on an open foldable. On a
+screen wider than compact it asks only when that gives 40 columns or
+more. It holds a `yield` lease on the
 pane (docs/protocol.md, The size lease), renewed every 10 seconds:
 
 - While no TUI client shows the session, the daemon sizes the pane to the
@@ -52,7 +54,8 @@ pane (docs/protocol.md, The size lease), renewed every 10 seconds:
 - Under `window_size latest`, the phone counts as a client: input from the
   phone makes it the latest client, and input at the TUI client takes the
   size back. This is the daemon's rule for every viewer.
-- On medium and larger screens the phone asks for no size.
+- A pinch changes the text size and asks for the grid again. On a shared
+  pane it zooms the drawing, and the pane keeps the client's size.
 
 When the phone leaves the pane, the lease ends and the pane goes back to
 the size its clients asked for. Over a host link that is 15 seconds after
@@ -104,9 +107,9 @@ An Android emulator reaches the machine's 127.0.0.1 at 10.0.2.2.
   against a scratch daemon, and checks each answer at the agent's hook.
   `qa/mutants/allow-sends-deny.patch` is a bug it must catch.
 - `qa/fit.sh` checks that a pane fits the phone when the phone holds it
-  alone, keeps a TUI client's size while one shows the session, and keeps
-  its size on an open foldable and a tablet.
-  `qa/mutants/fit-without-yield.patch` is a bug it must catch. The QA
+  alone, on a phone, an open foldable and a tablet, and keeps a TUI client's
+  size while one shows the session. `qa/mutants/fit-without-yield.patch`
+  and `fit-only-compact.patch` are bugs it must catch. The QA
   scripts share `qa/lib.sh`.
 - `qa/search.sh` checks the Inbox search: a search for one agent shows its
   approval on the card, and Allow reaches that agent and not the other.

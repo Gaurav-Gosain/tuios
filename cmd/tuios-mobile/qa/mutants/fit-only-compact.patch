@@ -1,0 +1,11 @@
+--- a/cmd/tuios-mobile/phone/pane.go
++++ b/cmd/tuios-mobile/phone/pane.go
+@@ -215,7 +215,7 @@
+ 	box.TextCaret(ps.caret)
+ 	least := minFitCols
+ 	if a.lay.Width != appui.Compact {
+-		least = wideMinCols
++		least = 1 << 20
+ 	}
+ 	box.Draw(func(pt *ui.Painter, rect ui.Rect) {
+ 		a.drawTerm(pt, rect, s, t, ps)
