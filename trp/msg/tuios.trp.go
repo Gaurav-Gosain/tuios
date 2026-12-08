@@ -35,6 +35,7 @@ const (
 	FrameTypeWelcome          FrameType = 9
 	FrameTypeAuth             FrameType = 10
 	FrameTypeAuthResult       FrameType = 11
+	FrameTypeAuthChallenge    FrameType = 12
 	FrameTypeVerb             FrameType = 16
 	FrameTypeVerbResult       FrameType = 17
 	FrameTypeEvent            FrameType = 18
@@ -79,6 +80,8 @@ func (x FrameType) String() string {
 		return "FRAME_TYPE_AUTH"
 	case 11:
 		return "FRAME_TYPE_AUTH_RESULT"
+	case 12:
+		return "FRAME_TYPE_AUTH_CHALLENGE"
 	case 16:
 		return "FRAME_TYPE_VERB"
 	case 17:
@@ -1207,6 +1210,93 @@ func (m *AuthResult) merge(b []byte, alias bool) error {
 				s = string(v)
 			}
 			m.Message = s
+		default:
+			n := wire.SkipField(b, num, typ)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			b = b[n:]
+		}
+	}
+	return nil
+}
+
+// AuthChallenge is the nonce of the key proof on a carrier that has no TLS
+// exporter, such as WebTransport in a browser. The server sends it on the
+// control stream after the Hello, and the client signs the binding value of
+// section 5.6 of the specification in place of the exporter value. Frame
+// type 0x0c.
+type AuthChallenge struct {
+	// nonce is 32 random bytes, new for each connection.
+	Nonce   []byte
+	aliased bool
+}
+
+// MessageName returns the full schema name of the message.
+func (*AuthChallenge) MessageName() string { return "tuios.trp.v1.AuthChallenge" }
+
+// FrameType returns the frame type that carries the message.
+func (*AuthChallenge) FrameType() uint64 { return 12 }
+
+// Reset clears m and keeps its buffers for the next Unmarshal.
+func (m *AuthChallenge) Reset() {
+	if m.aliased {
+		m.Nonce = nil
+	} else {
+		m.Nonce = m.Nonce[:0]
+	}
+	m.aliased = false
+}
+
+// ProtoSize returns the length of the encoded message.
+func (m *AuthChallenge) ProtoSize() (n int) {
+	if len(m.Nonce) > 0 {
+		n += 1 + wire.SizeBytes(len(m.Nonce))
+	}
+	return n
+}
+
+// AppendProto appends the encoded message to b. Fields go in field
+// number order, so the bytes equal the official Go runtime's output.
+func (m *AuthChallenge) AppendProto(b []byte) []byte {
+	if len(m.Nonce) > 0 {
+		b = wire.AppendBytes(append(b, 0x0a), m.Nonce)
+	}
+	return b
+}
+
+// Marshal returns the encoded message in a new buffer.
+func (m *AuthChallenge) Marshal() []byte { return m.AppendProto(make([]byte, 0, m.ProtoSize())) }
+
+// Unmarshal resets m and decodes b into it. Strings and bytes are copied.
+func (m *AuthChallenge) Unmarshal(b []byte) error { m.Reset(); return m.merge(b, false) }
+
+// UnmarshalAlias resets m and decodes b into it without copying: strings
+// and bytes point into b. b must not change while m is in use. It
+// allocates nothing when m was used before for a message of the same
+// shape.
+func (m *AuthChallenge) UnmarshalAlias(b []byte) error { m.Reset(); return m.merge(b, true) }
+
+func (m *AuthChallenge) merge(b []byte, alias bool) error {
+	m.aliased = m.aliased || alias
+	for len(b) > 0 {
+		num, typ, n := wire.ConsumeTag(b)
+		if n < 0 {
+			return wire.Err(n)
+		}
+		b = b[n:]
+		switch {
+		case num == 1 && typ == wire.BytesType:
+			v, n := wire.ConsumeBytes(b)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			b = b[n:]
+			if alias {
+				m.Nonce = v
+			} else {
+				m.Nonce = append(m.Nonce[:0], v...)
+			}
 		default:
 			n := wire.SkipField(b, num, typ)
 			if n < 0 {
@@ -5410,6 +5500,8 @@ func New(name string) Message {
 		return new(Auth)
 	case "AuthResult":
 		return new(AuthResult)
+	case "AuthChallenge":
+		return new(AuthChallenge)
 	case "Verb":
 		return new(Verb)
 	case "VerbResult":
@@ -5479,6 +5571,7 @@ var Names = []string{
 	"Welcome",
 	"Auth",
 	"AuthResult",
+	"AuthChallenge",
 	"Verb",
 	"VerbResult",
 	"Event",
@@ -5528,6 +5621,8 @@ func ForFrame(t uint64) Message {
 		return new(Auth)
 	case 11:
 		return new(AuthResult)
+	case 12:
+		return new(AuthChallenge)
 	case 16:
 		return new(Verb)
 	case 17:

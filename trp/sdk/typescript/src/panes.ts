@@ -19,6 +19,8 @@ import { withTimeout } from "./queue.ts";
 
 const MAX_STREAM_FRAME = 16 << 20;
 export const MAX_INPUT = 64 << 10;
+/** The most bytes of output PaneStream.text keeps, so a long stream does not grow without end. */
+const MAX_TEXT = 1 << 20;
 
 /** The whole pane: bytes that paint it on a fresh terminal of cols by rows. */
 export interface Snapshot { kind: "snapshot"; seq: bigint; cols: number; rows: number; data: Uint8Array }
@@ -150,6 +152,7 @@ export class PaneStream implements AsyncIterable<PaneFrame> {
       case "output":
         this.seq = f.seq;
         this.textBuf = concat(this.textBuf, f.data);
+        if (this.textBuf.length > MAX_TEXT) this.textBuf = this.textBuf.slice(this.textBuf.length - MAX_TEXT);
         break;
       case "resize":
         this.seq = f.seq;
@@ -171,7 +174,7 @@ export class PaneStream implements AsyncIterable<PaneFrame> {
     }
   }
 
-  /** The bytes read since the last Snapshot, the Snapshot included. */
+  /** The bytes read since the last Snapshot, the Snapshot included, at most the last 1 MiB. */
   get text(): Uint8Array {
     return this.textBuf;
   }

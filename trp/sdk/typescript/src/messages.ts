@@ -13,6 +13,7 @@ export const FrameType = {
   FRAME_TYPE_WELCOME: 9,
   FRAME_TYPE_AUTH: 10,
   FRAME_TYPE_AUTH_RESULT: 11,
+  FRAME_TYPE_AUTH_CHALLENGE: 12,
   FRAME_TYPE_VERB: 16,
   FRAME_TYPE_VERB_RESULT: 17,
   FRAME_TYPE_EVENT: 18,
@@ -164,6 +165,14 @@ export interface AuthResult {
 export const AuthResult: MessageType<AuthResult> = defineMessage<AuthResult>("AuthResult", 11, [
   field(1, "ok", "ok", "bool", false, ""),
   field(2, "message", "message", "string", false, ""),
+]);
+
+export interface AuthChallenge {
+  nonce: Uint8Array;
+}
+
+export const AuthChallenge: MessageType<AuthChallenge> = defineMessage<AuthChallenge>("AuthChallenge", 12, [
+  field(1, "nonce", "nonce", "bytes", false, ""),
 ]);
 
 export interface Verb {
@@ -590,6 +599,7 @@ export const BY_FRAME_TYPE: ReadonlyMap<number, MessageType<unknown>> = new Map<
   [9, Welcome as MessageType<unknown>],
   [10, Auth as MessageType<unknown>],
   [11, AuthResult as MessageType<unknown>],
+  [12, AuthChallenge as MessageType<unknown>],
   [16, Verb as MessageType<unknown>],
   [17, VerbResult as MessageType<unknown>],
   [18, Event as MessageType<unknown>],

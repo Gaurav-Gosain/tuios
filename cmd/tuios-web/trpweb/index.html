@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tuios over TRP</title>
+<link rel="stylesheet" href="../static/xterm.css">
+<link rel="stylesheet" href="../static/webterm.css">
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+<header id="bar">
+  <span id="title">tuios</span>
+  <span id="pane"></span>
+  <span id="status" data-state="connecting">Connecting</span>
+  <button id="key-button" type="button">Browser key</button>
+</header>
+<section id="key-panel" hidden>
+  <p id="key-text">This browser signs in with its own SSH key. To let it connect, add this line to the authorized_keys file of the server, then reload the page.</p>
+  <pre id="key-line"></pre>
+  <button id="key-copy" type="button">Copy the key</button>
+</section>
+<section id="message" hidden></section>
+<main id="terminal" class="webterm"></main>
+<script src="../static/webterm.js"></script>
+<script type="module" src="page.js"></script>
+</body>
+</html>

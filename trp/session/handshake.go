@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"time"
 
@@ -177,6 +178,15 @@ func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSe
 		tokOK = err == nil
 	}
 	sess := &ServerSession{Conn: c, Control: st, Reader: r, Writer: w, Panes: hello.Panes, Caps: hello.Caps & cfg.Caps}
+	var nonce []byte
+	if _, ok := c.(transport.CertBound); ok {
+		nonce = make([]byte, NonceLen)
+		_, _ = rand.Read(nonce)
+		ch := AuthChallenge{Nonce: nonce}
+		if err := w.WriteFrame(frame.TypeAuthChallenge, ch.Append(nil)); err != nil {
+			return nil, CodeProtocol, err
+		}
+	}
 	tries := 0
 	for {
 		f, err := r.Next()
@@ -216,7 +226,7 @@ func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSe
 			if a.Decode(f.Body) != nil {
 				return nil, CodeProtocol, ErrProtocol
 			}
-			p, err := checkAuth(c, cfg, &a)
+			p, err := checkAuth(c, cfg, &a, nonce)
 			if err != nil {
 				res := AuthResult{Message: err.Error()}
 				if err := w.WriteFrame(frame.TypeAuthResult, res.Append(nil)); err != nil {
@@ -248,12 +258,8 @@ func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSe
 	}
 }
 
-func checkAuth(c transport.Conn, cfg *ServerConfig, a *Auth) (Principal, error) {
-	msg, err := c.ExportKeyingMaterial(ExporterLabel, nil, ExporterLen)
-	if err != nil {
-		return Principal{}, err
-	}
-	key, err := VerifyProof(a.Sig, msg)
+func checkAuth(c transport.Conn, cfg *ServerConfig, a *Auth, nonce []byte) (Principal, error) {
+	key, err := verifyAuth(c, a, nonce)
 	if err != nil {
 		return Principal{}, err
 	}
@@ -261,6 +267,23 @@ func checkAuth(c transport.Conn, cfg *ServerConfig, a *Auth) (Principal, error) 
 		return Principal{}, ErrNotAuthorized
 	}
 	return cfg.Authorizer.Authorize(key, c.RemoteAddr())
+}
+
+func verifyAuth(c transport.Conn, a *Auth, nonce []byte) (ssh.PublicKey, error) {
+	cb, ok := c.(transport.CertBound)
+	if !ok {
+		msg, err := c.ExportKeyingMaterial(ExporterLabel, nil, ExporterLen)
+		if err != nil {
+			return nil, err
+		}
+		return VerifyProof(a.Sig, msg)
+	}
+	for _, h := range cb.CertHashes() {
+		if key, err := VerifyProof(a.Sig, BindingValue(nonce, h)); err == nil {
+			return key, nil
+		}
+	}
+	return nil, ErrBadSignature
 }
 
 // ClientConfig sets how a client opens a session.
@@ -327,11 +350,11 @@ func Handshake(ctx context.Context, c transport.Conn, cfg *ClientConfig) (*Clien
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-	msg, err := c.ExportKeyingMaterial(ExporterLabel, nil, ExporterLen)
+	sess := &ClientSession{Conn: c, Control: st, Reader: r, Writer: w}
+	msg, err := clientBinding(c, r, sess)
 	if err != nil {
 		return nil, err
 	}
-	sess := &ClientSession{Conn: c, Control: st, Reader: r, Writer: w}
 	next := 0
 	sendNext := func() error {
 		if next >= len(cfg.Signers) || next >= maxAuthTries {
@@ -375,6 +398,39 @@ func Handshake(ctx context.Context, c transport.Conn, cfg *ClientConfig) (*Clien
 			sess.Caps = wel.Caps
 			sess.Key = cfg.Signers[next-1].PublicKey()
 			return sess, nil
+		default:
+			return nil, ErrProtocol
+		}
+	}
+}
+
+func clientBinding(c transport.Conn, r *frame.Reader, sess *ClientSession) ([]byte, error) {
+	cb, ok := c.(transport.CertBound)
+	if !ok {
+		return c.ExportKeyingMaterial(ExporterLabel, nil, ExporterLen)
+	}
+	hashes := cb.CertHashes()
+	if len(hashes) == 0 {
+		return nil, ErrProtocol
+	}
+	for {
+		f, err := r.Next()
+		if err != nil {
+			return nil, closeCause(c, err)
+		}
+		switch f.Type {
+		case frame.TypeVerbResult:
+			var v VerbResult
+			if v.Decode(f.Body) != nil {
+				return nil, ErrProtocol
+			}
+			sess.EarlyResults = append(sess.EarlyResults, v)
+		case frame.TypeAuthChallenge:
+			var ch AuthChallenge
+			if ch.Decode(f.Body) != nil || len(ch.Nonce) != NonceLen {
+				return nil, ErrProtocol
+			}
+			return BindingValue(ch.Nonce, hashes[0]), nil
 		default:
 			return nil, ErrProtocol
 		}

@@ -27,6 +27,9 @@ type Info struct {
 	Port int `json:"port"`
 	// PID is the process of the server.
 	PID int `json:"pid"`
+	// WebTransport are the hex SHA-256 hashes of the certificates of the
+	// WebTransport endpoint, the newest first. A browser pins them.
+	WebTransport []string `json:"webtransport,omitempty"`
 }
 
 // Dir is the directory of the TRP files.

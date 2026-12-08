@@ -85,6 +85,7 @@ func runTRPServer(listen, authorizedKeys string) error {
 		Listen:         listen,
 		AuthorizedKeys: authorizedKeys,
 		SocketPath:     socketPath,
+		InfoChanged:    func(in trpinfo.Info) { _ = trpinfo.WriteInfo(in) },
 		Logf: func(format string, args ...any) {
 			fmt.Fprintf(os.Stderr, time.Now().Format("15:04:05 ")+format+"\n", args...)
 		},

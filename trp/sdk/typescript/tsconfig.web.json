@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rewriteRelativeImportExtensions": true,
+    "outDir": "../../../cmd/tuios-web/trpweb/sdk",
+    "rootDir": "src",
+    "declaration": false,
+    "sourceMap": false,
+    "removeComments": true,
+    "lib": [
+      "es2023",
+      "dom"
+    ],
+    "types": []
+  },
+  "files": [
+    "src/index.ts"
+  ],
+  "include": []
+}

@@ -40,6 +40,12 @@ export interface Conn {
    * has none, as in a browser. The session then uses the binding of section 5.6.
    */
   exportKeyingMaterial(label: string, length: number): Uint8Array | undefined;
+  /**
+   * On a carrier without a TLS exporter: the SHA-256 of the DER certificate
+   * that the client pinned. The key proof signs it with the nonce of the
+   * AuthChallenge (section 5.6).
+   */
+  readonly certHash?: Uint8Array;
   /** Close the connection and tell the peer the code and the reason. */
   close(code: number, reason: string): void;
   /** Resolves when the connection closed, for any reason. */

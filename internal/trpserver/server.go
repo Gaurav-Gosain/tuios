@@ -12,6 +12,7 @@ package trpserver
 import (
 	"context"
 	"crypto/ed25519"
+	"encoding/hex"
 	"errors"
 	"net"
 	"os"
@@ -44,6 +45,9 @@ type Config struct {
 	// DetachGrace is how long the server keeps the state of a session after
 	// its connection is lost, for a resume. Zero means 10 minutes.
 	DetachGrace time.Duration
+	// InfoChanged, when set, gets the new record of the server after the
+	// certificates of the WebTransport endpoint change.
+	InfoChanged func(trpinfo.Info)
 }
 
 // Server serves one daemon over TRP.
@@ -93,11 +97,19 @@ func New(cfg Config) (*Server, error) {
 		}
 		auth.Path = filepath.Join(home, ".ssh", "authorized_keys")
 	}
-	ln, err := transport.Listen(cfg.Listen, id, transport.ListenOptions{})
+	var s *Server
+	ln, err := transport.Listen(cfg.Listen, id, transport.ListenOptions{
+		WebTransport: true,
+		CertChange: func() {
+			if s != nil && cfg.InfoChanged != nil {
+				cfg.InfoChanged(s.Info())
+			}
+		},
+	})
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{
+	s = &Server{
 		cfg:      cfg,
 		id:       id,
 		ln:       ln,
@@ -120,7 +132,11 @@ func (s *Server) Info() trpinfo.Info {
 	if _, p, err := net.SplitHostPort(s.Addr().String()); err == nil {
 		port, _ = strconv.Atoi(p)
 	}
-	return trpinfo.Info{Pin: s.Pin().String(), Addr: s.Addr().String(), Port: port, PID: os.Getpid()}
+	var wt []string
+	for _, h := range s.ln.WebTransportCertHashes() {
+		wt = append(wt, hex.EncodeToString(h[:]))
+	}
+	return trpinfo.Info{Pin: s.Pin().String(), Addr: s.Addr().String(), Port: port, PID: os.Getpid(), WebTransport: wt}
 }
 
 // Serve accepts connections until ctx ends. It then closes the listener and

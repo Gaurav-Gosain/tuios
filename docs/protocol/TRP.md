@@ -120,6 +120,30 @@ bytes 5-8  payload length, big endian, at most 65536
 A TRP server has the URI `tuios://host[:port]/session`. The session part is
 optional. Without it, the server picks the default session.
 
+### 2.5. WebTransport
+
+A browser cannot open a raw QUIC connection, set the ALPN or read the TLS
+exporter. For a browser, a server MAY also serve WebTransport over HTTP/3
+on its UDP port:
+
+- The server selects the carrier by ALPN. A connection that offers
+  `tuios/1` is TRP over QUIC (section 2.1). A connection that offers `h3`
+  and not `tuios/1` is HTTP/3.
+- The WebTransport endpoint is the path `/trp`, so the URL is
+  `https://host:port/trp`.
+- Each bidirectional WebTransport stream is one TRP stream, and each
+  WebTransport datagram is one TRP datagram. Sections 3 to 11 do not change.
+- For HTTP/3, the server shows a self-signed certificate with an ECDSA
+  P-256 key that is valid for 13 days. The browser pins its SHA-256 hash (of
+  the DER certificate) with `serverCertificateHashes`, because a browser
+  accepts a pinned certificate only for at most 14 days. The server makes a
+  new certificate 3 days before the old one ends, and keeps the old one
+  until it ends. The client gets the hashes from a channel that it already
+  trusts, such as the page that the server of the client gave it.
+- There is no 0-RTT data on this carrier.
+- The client has no TLS exporter, so the key proof signs the binding value
+  of section 5.6.
+
 ## 3. Frames
 
 ### 3.1. Format
@@ -156,6 +180,7 @@ A sender splits a payload that is more than 1 MiB into more than one frame.
 | 0x09 | Welcome | Welcome | 5 |
 | 0x0a | Auth | Auth | 5 |
 | 0x0b | AuthResult | AuthResult | 5 |
+| 0x0c | AuthChallenge | AuthChallenge | 5.6 |
 | 0x10 | Verb | Verb | 6 |
 | 0x11 | VerbResult | VerbResult | 6 |
 | 0x12 | Event | Event | 6 |
@@ -257,7 +282,9 @@ that it cannot decode, or whose frame type it does not expect.
    control, then Hello.
 2. The client MAY send Verb frames right after Hello, before the TLS
    handshake is complete (section 5.4).
-3. When the TLS handshake is complete, the client sends Auth.
+3. When the TLS handshake is complete, the client sends Auth. On
+   WebTransport, the server first sends AuthChallenge, and the client signs
+   the binding value of section 5.6.
 4. When the server refuses the key, it sends AuthResult with `ok` false.
    The client MAY then send Auth for another key.
 5. When the server accepts the key, it sends Welcome. The session is open.
@@ -336,6 +363,43 @@ content, windows or mail.
 On the first contact, the client gets the pin of the server through SSH. All
 later connections check the pin and go directly to TRP. The commands that do
 this are not built yet.
+
+### 5.6. Key proof without a TLS exporter
+
+On WebTransport (section 2.5), the client cannot read the TLS exporter. The
+server then sends AuthChallenge on the control stream right after it gets
+Hello. `AuthChallenge.nonce` is 32 random bytes, new for each connection.
+The signed data of the key proof (section 5.3) is then this binding value:
+
+```
+SHA-256( "tuios-trp-wt/1" || 0x00 || nonce || certificate hash )
+```
+
+- `||` joins the bytes. The label is 14 ASCII bytes with no length
+  prefix.
+- The certificate hash is the 32-byte SHA-256 of the DER certificate that
+  the client pinned for this connection.
+- The namespace stays `tuios-trp-auth`.
+- A client MUST refuse an AuthChallenge with a nonce that is not 32 bytes.
+- The server MUST check the proof against the hash of a certificate that it
+  can have shown on the connection, and against the nonce that it sent on
+  this connection. A proof over another nonce or another certificate hash
+  does not verify. It is answered with AuthResult `ok` false.
+
+The nonce makes a proof useless on another connection. The certificate
+hash makes a proof useless through a relay that showed the client another
+certificate: the client signs the hash of the certificate that it saw, and
+the real server checks the hash of its own certificate. The rest of section
+5 does not change.
+
+The file `trp/testdata/binding.json` holds test vectors of the binding
+value. The first one:
+
+| Value | Hex |
+|---|---|
+| nonce | `000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f` |
+| certificate hash (SHA-256 of "tuios") | `809336398b8ee40e3c37ddb6ceb32b79d65cd699256c49aa1352d9f5b97e6a69` |
+| binding value | `f547739f8961bd397f5d97cdefc9b96a1fbf7b0f833985b1a32ca9c2c0499475` |
 
 ## 6. Verbs and events
 
@@ -632,6 +696,10 @@ check passes, 1 when a check fails, and 2 when it cannot run the adapter.
   against its pin. It does not use a certificate authority.
 - An SSH key proof signs a value from the TLS session. A proof from one
   connection does not work on another connection.
+- On WebTransport, the key proof signs a nonce of the server and the hash
+  of the pinned certificate (section 5.6) in place of the exporter value.
+  Any web page can open a session to the endpoint, but the session does
+  nothing until the client proves an authorized key.
 - 0-RTT data can be replayed. Section 5.4 limits it to verbs that only read
   and show no session data.
 - A resume token works only with the key that got it, and only after the
@@ -647,6 +715,8 @@ check passes, 1 when a check fails, and 2 when it cannot run the adapter.
 - RFC 8446: TLS 1.3.
 - RFC 9000: QUIC.
 - RFC 9221: unreliable datagrams in QUIC.
+- RFC 9114: HTTP/3. WebTransport over HTTP/3 (IETF draft
+  draft-ietf-webtrans-http3) and the W3C WebTransport API.
 - The protobuf wire format: protobuf.dev/programming-guides/encoding.
 - The proto3 JSON mapping: protobuf.dev/programming-guides/json.
 - The sshsig format: PROTOCOL.sshsig in OpenSSH.

@@ -1,0 +1,25 @@
+:root {
+  --bg: #1e1e2e;
+  --fg: #cdd6f4;
+  --muted: #7f849c;
+  --bar: #181825;
+  --ok: #a6e3a1;
+  --warn: #f9e2af;
+  --bad: #f38ba8;
+  --accent: #89b4fa;
+}
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); }
+body { display: flex; flex-direction: column; font: 13px/1.4 "JetBrainsMono Nerd Font Mono", ui-monospace, monospace; }
+#bar { display: flex; align-items: center; gap: 12px; padding: 6px 12px; background: var(--bar); border-bottom: 1px solid #313244; }
+#title { color: var(--accent); font-weight: 700; }
+#pane { color: var(--muted); flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#status::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--warn); vertical-align: middle; }
+#status[data-state="connected"]::before { background: var(--ok); }
+#status[data-state="failed"]::before { background: var(--bad); }
+button { font: inherit; color: var(--fg); background: #313244; border: 1px solid #45475a; border-radius: 4px; padding: 2px 10px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+#key-panel, #message { padding: 10px 12px; background: var(--bar); border-bottom: 1px solid #313244; }
+#key-panel p, #message { margin: 0 0 8px; }
+#key-line { margin: 0 0 8px; padding: 6px 8px; background: var(--bg); border-radius: 4px; white-space: pre-wrap; word-break: break-all; user-select: all; }
+#message[data-state="failed"] { color: var(--bad); }
+#terminal { flex: 1; min-height: 0; padding: 4px; }

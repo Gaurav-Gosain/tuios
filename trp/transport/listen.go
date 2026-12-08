@@ -23,6 +23,7 @@ type Listener struct {
 	qtr *quic.Transport
 	ql  *quic.EarlyListener
 	tl  net.Listener
+	wt  *wtEndpoint
 
 	conns chan Conn
 	done  chan struct{}
@@ -35,6 +36,20 @@ type Listener struct {
 type ListenOptions struct {
 	NoQUIC bool
 	NoTCP  bool
+	// WebTransport also serves WebTransport sessions for browsers on the
+	// UDP port, at WebTransportPath, chosen by ALPN h3. It needs QUIC. The
+	// endpoint shows an ECDSA certificate valid for 13 days, because a
+	// browser pins a certificate by its hash only up to 14 days, makes a
+	// new one 3 days before the old one ends, and keeps the old one until
+	// it ends. Any page may open a session: the session does nothing until
+	// the client proves an authorized key over the nonce of the connection.
+	// HTTP/3 needs unidirectional streams for its control and QPACK
+	// streams, so the QUIC connections of the listener then take 16 of
+	// them, which TRP never reads.
+	WebTransport bool
+	// CertChange, when set, is called after the WebTransport certificates
+	// change, so the server can publish the new hashes.
+	CertChange func()
 }
 
 // Listen serves the identity on addr. With port 0 it picks one port that is
@@ -47,7 +62,15 @@ func Listen(addr string, id *Identity, opts ListenOptions) (*Listener, error) {
 	if err != nil {
 		return nil, err
 	}
+	if opts.WebTransport && opts.NoQUIC {
+		return nil, errors.New("trp: WebTransport needs QUIC")
+	}
 	l := &Listener{id: id, conns: make(chan Conn, muxAcceptQueue), done: make(chan struct{})}
+	if opts.WebTransport {
+		if l.wt, err = newWTEndpoint(l, opts.CertChange); err != nil {
+			return nil, err
+		}
+	}
 	tries := 1
 	if port == "0" {
 		tries = 20
@@ -63,6 +86,9 @@ func Listen(addr string, id *Identity, opts ListenOptions) (*Listener, error) {
 	}
 	if l.ql != nil {
 		l.wg.Go(l.acceptQUIC)
+	}
+	if l.wt != nil {
+		l.wg.Go(func() { l.wt.renewLoop(l.done) })
 	}
 	if l.tl != nil {
 		l.wg.Go(l.acceptTCP)
@@ -96,7 +122,13 @@ func (l *Listener) bind(host, port string, opts ListenOptions) error {
 	}
 	if udp != nil {
 		tr := &quic.Transport{Conn: udp}
-		ql, err := tr.ListenEarly(l.id.serverTLS(), quicConfig())
+		tlsConf, qconf := l.id.serverTLS(), quicConfig()
+		if l.wt != nil {
+			tlsConf = l.wt.tlsFor(tlsConf)
+			qconf.EnableStreamResetPartialDelivery = true
+			qconf.MaxIncomingUniStreams = wtUniStreams
+		}
+		ql, err := tr.ListenEarly(tlsConf, qconf)
 		if err != nil {
 			_ = tr.Close()
 			if tl != nil {
@@ -116,6 +148,16 @@ func (l *Listener) Addr() net.Addr {
 		return l.tl.Addr()
 	}
 	return l.udp.LocalAddr()
+}
+
+// WebTransportCertHashes are the SHA-256 hashes of the certificates of the
+// WebTransport endpoint, the newest first. A browser pins them in
+// serverCertificateHashes. Nil when the listener serves no WebTransport.
+func (l *Listener) WebTransportCertHashes() [][32]byte {
+	if l.wt == nil {
+		return nil
+	}
+	return l.wt.hashes()
 }
 
 // Accept waits for the next connection on either carrier. A QUIC connection
@@ -145,6 +187,10 @@ func (l *Listener) acceptQUIC() {
 		c, err := l.ql.Accept(context.Background())
 		if err != nil {
 			return
+		}
+		if l.wt != nil && c.ConnectionState().TLS.NegotiatedProtocol == ALPNH3 {
+			go l.wt.serve(c)
+			continue
 		}
 		l.deliver(&quicConn{c: c})
 	}
@@ -177,6 +223,9 @@ func (l *Listener) Close() error {
 		close(l.done)
 		if l.ql != nil {
 			_ = l.ql.Close()
+		}
+		if l.wt != nil {
+			l.wt.close()
 		}
 		if l.tl != nil {
 			_ = l.tl.Close()

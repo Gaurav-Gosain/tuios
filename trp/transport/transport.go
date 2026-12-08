@@ -19,6 +19,8 @@ const (
 	KindQUIC Kind = 1
 	// KindTCP is TLS 1.3 over TCP with the stream multiplexer.
 	KindTCP Kind = 2
+	// KindWebTransport is a WebTransport session over HTTP/3, from a browser.
+	KindWebTransport Kind = 3
 )
 
 func (k Kind) String() string {
@@ -27,6 +29,8 @@ func (k Kind) String() string {
 		return "quic"
 	case KindTCP:
 		return "tcp"
+	case KindWebTransport:
+		return "webtransport"
 	default:
 		return "unknown"
 	}
@@ -126,6 +130,9 @@ func Cause(c Conn) error {
 	}
 	if q, ok := c.(*quicConn); ok {
 		return mapQUICErr(context.Cause(q.c.Context()))
+	}
+	if w, ok := c.(*wtConn); ok {
+		return wtCause(w.s)
 	}
 	return context.Cause(c.Context())
 }

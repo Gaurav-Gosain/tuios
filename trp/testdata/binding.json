@@ -1,0 +1,23 @@
+{
+  "comment": "Binding values of section 5.6 of docs/protocol/TRP.md: SHA-256 of \"tuios-trp-wt/1\", a zero byte, the nonce and the certificate hash.",
+  "vectors": [
+    {
+      "name": "counting nonce, hash of tuios",
+      "nonce": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "cert_hash": "809336398b8ee40e3c37ddb6ceb32b79d65cd699256c49aa1352d9f5b97e6a69",
+      "value": "f547739f8961bd397f5d97cdefc9b96a1fbf7b0f833985b1a32ca9c2c0499475"
+    },
+    {
+      "name": "first nonce byte changed",
+      "nonce": "010102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "cert_hash": "809336398b8ee40e3c37ddb6ceb32b79d65cd699256c49aa1352d9f5b97e6a69",
+      "value": "e278ea7c7b58b7133fd87470c9b11fb4aa52d60ea2841f3648c8b81b29db4f8b"
+    },
+    {
+      "name": "ff nonce, zero hash",
+      "nonce": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "cert_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "value": "d4db6a2707378274e8675b6e1904e261eeafd2b62a3b2e83a6b3f654b0406fe9"
+    }
+  ]
+}

@@ -11,11 +11,12 @@ import type { Frame } from "./frame.ts";
 import { ConnectionClosed } from "./carrier.ts";
 import type { Conn, Stream } from "./carrier.ts";
 import {
-  Auth, AuthResult, Error as ErrorMsg, Event, Hello, PaneSeq, Ping, Pong, StreamOpen, Verb, VerbResult, Welcome,
+  Auth, AuthChallenge, AuthResult, Error as ErrorMsg, Event, Hello, PaneSeq, Ping, Pong, StreamOpen, Verb, VerbResult, Welcome,
 } from "./messages.ts";
 import { fingerprint, signProof } from "./sshsig.ts";
 import type { Signer } from "./sshsig.ts";
 import { fromUTF8, utf8 } from "./bytes.ts";
+import { NONCE_LEN, bindingValue } from "./binding.ts";
 import { Queue, TimeoutError, withTimeout } from "./queue.ts";
 import { InputLog, InputStream, PaneOutput, PaneStream } from "./panes.ts";
 
@@ -99,6 +100,14 @@ export interface SessionOptions {
 }
 
 /** The events of one subscribe call, in order. */
+/** The binding value of section 5.6 from the AuthChallenge frame of the server. */
+async function challengeBinding(f: Frame, certHash: Uint8Array): Promise<Uint8Array> {
+  if (f.type !== Type.AUTH_CHALLENGE) throw new ProtocolError(`the server sent frame type ${f.type} in place of an AuthChallenge`);
+  const ch = AuthChallenge.decode(f.body);
+  if (ch.nonce.length !== NONCE_LEN) throw new ProtocolError(`the AuthChallenge nonce is ${ch.nonce.length} bytes, not ${NONCE_LEN}`);
+  return bindingValue(ch.nonce, certHash);
+}
+
 export class EventStream implements AsyncIterable<Event> {
   /** The result of the subscribe verb. */
   result: unknown;
@@ -211,8 +220,10 @@ export class Client {
 
     let msg = this.conn.exportKeyingMaterial(EXPORTER_LABEL, EXPORTER_LEN);
     if (msg === undefined) {
-      if (!opts.binding) throw new ProtocolError("the carrier has no TLS exporter and no other binding");
-      msg = await opts.binding(await this.nextControlFrame());
+      const certHash = this.conn.certHash;
+      if (certHash === undefined && !opts.binding) throw new ProtocolError("the carrier has no TLS exporter and no other binding");
+      const first = await this.nextControlFrame();
+      msg = certHash !== undefined ? await challengeBinding(first, certHash) : await opts.binding!(first);
     }
     let tries = 0;
     const refusals: string[] = [];

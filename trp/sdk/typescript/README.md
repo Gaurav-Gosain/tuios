@@ -20,8 +20,11 @@ the same shape as the [Python SDK](../python).
   (ed25519, ECDSA or RSA, without a passphrase).
 - Verbs, events, and pane output and input. The heartbeat, `ping`, and a
   resume with the resume token are included.
+- In a browser: the WebTransport carrier of section 2.5 and an Ed25519 key in
+  WebCrypto that the page cannot export, kept in IndexedDB. The key proof
+  signs the binding value of section 5.6.
 - The session code runs on any carrier that implements `Conn` in
-  `src/carrier.ts`, so the same client runs in a browser.
+  `src/carrier.ts`.
 
 The SDK does not do QUIC, screen state (section 7.3) or 0-RTT data.
 
@@ -52,6 +55,27 @@ c.close();
 `connect` tries the keys of ssh-agent, then `~/.ssh/id_ed25519`, `id_ecdsa`
 and `id_rsa` without a passphrase. Give `signers: [loadKey(path)]` to use one
 key.
+
+## In a browser
+
+The browser entry point is `src/index.ts`. `npm run build:web` writes it as
+JavaScript modules to `cmd/tuios-web/trpweb/sdk`, which tuios-web serves at
+`/trp/` (see [docs/WEB.md](../../../docs/WEB.md)).
+
+```ts
+import { Client, browserKey, dialWebTransport } from "./sdk/index.js";
+
+const key = await browserKey();               // add key.authorizedKey() to authorized_keys
+const conn = await dialWebTransport("https://host:7878/trp", { certHash: "<hex from server.json>" });
+const client = await Client.start(conn, { signers: [key] });
+console.log(await client.call("list-sessions"));
+```
+
+- `certHash` is the newest hash in the `webtransport` list of the
+  `server.json` of the server (in `tuios/trp` under the state directory).
+  Give one hash: the key proof signs it.
+- `dialWebTransport` throws `NoWebTransport` when the browser has no
+  WebTransport.
 
 ## Verbs
 

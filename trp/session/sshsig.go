@@ -24,6 +24,28 @@ const ExporterLabel = "EXPORTER-tuios-auth"
 // ExporterLen is the length of the exported value.
 const ExporterLen = 32
 
+// BindingLabel starts the binding value a client signs on a carrier without
+// a TLS exporter, such as WebTransport in a browser (section 5.6).
+const BindingLabel = "tuios-trp-wt/1"
+
+// NonceLen is the length of the nonce of an AuthChallenge.
+const NonceLen = 32
+
+// BindingValue is the value a client signs in place of the exporter value
+// on a carrier without a TLS exporter: the SHA-256 of BindingLabel, a zero
+// byte, the nonce of the AuthChallenge and the SHA-256 of the server
+// certificate that the client pinned. The nonce makes a proof useless on
+// another connection. The certificate hash makes it useless through a
+// server that showed another certificate, such as a relay in the middle.
+func BindingValue(nonce []byte, certHash [sha256.Size]byte) []byte {
+	h := sha256.New()
+	h.Write([]byte(BindingLabel))
+	h.Write([]byte{0})
+	h.Write(nonce)
+	h.Write(certHash[:])
+	return h.Sum(nil)
+}
+
 var sshsigMagic = []byte("SSHSIG")
 
 var (
