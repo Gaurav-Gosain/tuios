@@ -1,4 +1,4 @@
-package app
+package multicopy
 
 import (
 	"encoding/json"
@@ -8,24 +8,24 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
 
-var multiCopyTestPanes = []MultiCopyPane{
+var testPanes = []Pane{
 	{Index: 0, WindowID: "w-a", Title: "root@node-01", Lines: []string{"headnode\t0002c6a6\t20260522T154557Z"}},
 	{Index: 3, WindowID: "w-b", Title: "", Lines: []string{"ip  0  IP", "icmp  1  ICMP"}},
 }
 
-func TestFormatMultiCopyPlain(t *testing.T) {
-	got := FormatMultiCopy(config.MultiCopyFormatPlain, multiCopyTestPanes)
+func TestFormatPlain(t *testing.T) {
+	got := Format(config.MultiCopyFormatPlain, testPanes)
 	want := "headnode\t0002c6a6\t20260522T154557Z\nip  0  IP\nicmp  1  ICMP\n"
 	if got != want {
 		t.Errorf("plain =\n%q\nwant\n%q", got, want)
 	}
-	if FormatMultiCopy("yaml", multiCopyTestPanes) != want {
+	if Format("yaml", testPanes) != want {
 		t.Error("an unknown format did not fall back to plain")
 	}
 }
 
-func TestFormatMultiCopyMarkdown(t *testing.T) {
-	got := FormatMultiCopy(config.MultiCopyFormatMarkdown, multiCopyTestPanes)
+func TestFormatMarkdown(t *testing.T) {
+	got := Format(config.MultiCopyFormatMarkdown, testPanes)
 	want := "## Pane 0: root@node-01\n\n```\nheadnode\t0002c6a6\t20260522T154557Z\n```\n\n" +
 		"## Pane 3\n\n```\nip  0  IP\nicmp  1  ICMP\n```\n"
 	if got != want {
@@ -34,8 +34,8 @@ func TestFormatMultiCopyMarkdown(t *testing.T) {
 }
 
 // A pane's own output can hold a fence. The block around it has to be longer.
-func TestFormatMultiCopyMarkdownFenceOutlastsTheContent(t *testing.T) {
-	got := FormatMultiCopy(config.MultiCopyFormatMarkdown, []MultiCopyPane{
+func TestFormatMarkdownFenceOutlastsTheContent(t *testing.T) {
+	got := Format(config.MultiCopyFormatMarkdown, []Pane{
 		{Index: 1, Lines: []string{"```", "rm -rf /", "````"}},
 	})
 	if !strings.Contains(got, "\n`````\n```\nrm -rf /\n````\n`````\n") {
@@ -43,8 +43,8 @@ func TestFormatMultiCopyMarkdownFenceOutlastsTheContent(t *testing.T) {
 	}
 }
 
-func TestFormatMultiCopyJSON(t *testing.T) {
-	got := FormatMultiCopy(config.MultiCopyFormatJSON, multiCopyTestPanes)
+func TestFormatJSON(t *testing.T) {
+	got := Format(config.MultiCopyFormatJSON, testPanes)
 	var back []map[string]any
 	if err := json.Unmarshal([]byte(got), &back); err != nil {
 		t.Fatalf("json is not JSON: %v\n%s", err, got)
@@ -64,22 +64,22 @@ func TestFormatMultiCopyJSON(t *testing.T) {
 	if len(lines) != 1 || lines[0] != "headnode\t0002c6a6\t20260522T154557Z" {
 		t.Errorf("json lines = %v", lines)
 	}
-	lt := FormatMultiCopy(config.MultiCopyFormatJSON, []MultiCopyPane{{Lines: []string{"a<b>&c"}}})
+	lt := Format(config.MultiCopyFormatJSON, []Pane{{Lines: []string{"a<b>&c"}}})
 	if !strings.Contains(lt, `"a<b>&c"`) {
 		t.Errorf("json escaped HTML characters: %s", lt)
 	}
-	if strings.TrimSpace(FormatMultiCopy(config.MultiCopyFormatJSON, nil)) != "[]" {
+	if strings.TrimSpace(Format(config.MultiCopyFormatJSON, nil)) != "[]" {
 		t.Error("json with no panes is not []")
 	}
 }
 
 // A remote shell sets the title. Nothing in it may break out of the header or
 // the string it is printed in, or hide what it says.
-func TestFormatMultiCopyUntrustedTitles(t *testing.T) {
+func TestFormatUntrustedTitles(t *testing.T) {
 	evil := "node-07\n\n```\n# injected\x1b]52;c;ZXZpbA==\x07 \u202egnp.exe\u200b\u2066x\u2069\x00\"quoted\"\\"
-	panes := []MultiCopyPane{{Index: 7, WindowID: "w-e", Title: evil, Lines: []string{"ok"}}}
+	panes := []Pane{{Index: 7, WindowID: "w-e", Title: evil, Lines: []string{"ok"}}}
 
-	md := FormatMultiCopy(config.MultiCopyFormatMarkdown, panes)
+	md := Format(config.MultiCopyFormatMarkdown, panes)
 	header, rest, _ := strings.Cut(md, "\n")
 	if !strings.HasPrefix(header, "## Pane 7: node-07") {
 		t.Errorf("header = %q", header)
@@ -93,7 +93,7 @@ func TestFormatMultiCopyUntrustedTitles(t *testing.T) {
 		}
 	}
 
-	js := FormatMultiCopy(config.MultiCopyFormatJSON, panes)
+	js := Format(config.MultiCopyFormatJSON, panes)
 	var back []struct {
 		Title string   `json:"title"`
 		Lines []string `json:"lines"`
@@ -113,16 +113,16 @@ func TestFormatMultiCopyUntrustedTitles(t *testing.T) {
 	}
 
 	long := strings.Repeat("x", 5000)
-	if n := len([]rune(sanitizeMultiCopyTitle(long))); n != multiCopyTitleMax {
-		t.Errorf("a 5000 character title kept %d characters, want %d", n, multiCopyTitleMax)
+	if n := len([]rune(cleanTitle(long))); n != titleMax {
+		t.Errorf("a 5000 character title kept %d characters, want %d", n, titleMax)
 	}
 }
 
-func TestNextMultiCopyFormatCycles(t *testing.T) {
+func TestNextCycles(t *testing.T) {
 	f := config.MultiCopyFormatPlain
 	var seen []string
 	for range 4 {
-		f = nextMultiCopyFormat(f)
+		f = Next(f)
 		seen = append(seen, f)
 	}
 	if strings.Join(seen, ",") != "markdown,json,plain,markdown" {
