@@ -177,6 +177,11 @@ An Android emulator reaches the machine's 127.0.0.1 at 10.0.2.2.
   the pane seen before, a second turn goes back, and Back then shows the
   session. `qa/mutants/lastpane-keeps-first.patch` and
   `qa/mutants/lastpane-pushes.patch` are bugs it must catch.
+- `qa/links.sh` checks web links in a pane: after a long press on an
+  OSC 8 link, on a plain address, or on the wrapped part of one, the pane
+  menu offers Open the link, and the system opens that address.
+  `qa/mutants/links-no-osc8.patch` and `qa/mutants/links-no-wrap.patch`
+  are bugs it must catch.
 - `framegen` draws every screen at phone, fold and tablet sizes, in dark
   and light, without a device.
 - `TestAppTransportOverSSH` and `TestAppModelAnswersAnApprovalOverSSH` in

@@ -1,0 +1,15 @@
+--- a/internal/appui/termview/link.go
++++ b/internal/appui/termview/link.go
+@@ -24,12 +24,6 @@
+ 		return u
+ 	}
+ 	first, last := p.Row, p.Row
+-	for first > 0 && first > p.Row-maxWrapRows && t.wrappedLocked(first-1) {
+-		first--
+-	}
+-	for last < p.Row+maxWrapRows && t.wrappedLocked(last) {
+-		last++
+-	}
+ 	var text strings.Builder
+ 	at := -1
+ 	for row := first; row <= last; row++ {

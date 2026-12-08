@@ -1,0 +1,12 @@
+--- a/internal/appui/termview/link.go
++++ b/internal/appui/termview/link.go
+@@ -20,9 +20,6 @@
+ 	if p.Col < 0 || p.Col >= len(line) {
+ 		return ""
+ 	}
+-	if u := line[p.Col].Link.URL; isWebLink(u) {
+-		return u
+-	}
+ 	first, last := p.Row, p.Row
+ 	for first > 0 && first > p.Row-maxWrapRows && t.wrappedLocked(first-1) {
+ 		first--

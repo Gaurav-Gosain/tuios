@@ -183,6 +183,11 @@ type App struct {
 	titles     map[string]string
 	curPane    *Route
 	lastPane   *Route
+	link       paneLink
+}
+
+type paneLink struct {
+	key, url string
 }
 
 // New is the app over b.
