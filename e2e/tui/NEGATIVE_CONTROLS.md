@@ -22332,3 +22332,11 @@ TestTRPAgentTokens (e2e/tui/trp_agent_token_test.go).
 
 The reader case, session-info with no session after a window opens in the other session, passes under this control too: the grant check fills in the session of a token that has one. It stays as a guard on that path.
 
+## Agent tokens: a revoked token ends its detached session
+
+TestTRPAgentTokens (e2e/tui/trp_agent_token_test.go).
+
+| Control | Caught by |
+| --- | --- |
+| the server does not start reapTokens | "the detached session of a revoked token did not end within a few seconds" (it waits for the detach grace of 10 minutes) |
+

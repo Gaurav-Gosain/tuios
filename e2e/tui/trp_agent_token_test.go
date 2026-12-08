@@ -32,6 +32,9 @@ import (
 //     open, the person revokes it, and the client must lose the session with
 //     the reason within a few seconds. A new call with it is then refused.
 //   - A token with a changed secret must be refused.
+//   - A revoked token could keep a detached session for the whole detach
+//     grace: a client of the lingerer is killed, so its session waits for a
+//     resume, and the revoke must end that session within a few seconds.
 //   - A call that names no session could fall back to the most recent
 //     session: the reader asks session-info with no session after a window
 //     opens in the other session, and must get its own. The mover, which has
@@ -63,6 +66,7 @@ func TestTRPAgentTokens(t *testing.T) {
 	reader := mint("--grants", "read", "--session", "work", "--label", "reader")
 	typist := mint("--grants", "read,write", "--session", "work", "--pane", "build", "--label", "typist")
 	mover := mint("--grants", "admin", "--stream", "transfer", "--label", "mover")
+	lingerer := mint("--grants", "read", "--session", "work", "--label", "lingerer")
 
 	as := func(tok string, args ...string) (string, error) {
 		t.Helper()
@@ -198,6 +202,28 @@ func TestTRPAgentTokens(t *testing.T) {
 		t.Fatalf("ASSERTION: the session of a revoked token stayed open 10 s after the revoke:\n%s", holdOut.String())
 	}
 	refused("typist after the revoke", "refused the agent token: trp: the server does not accept this agent token. It may have expired or been revoked", typist, "capture-pane", `{"session":"work"}`)
+
+	linger := exec.Command(tuiosBin, "connect", "--pin", srv.pin, srv.uri(""), "--call", "subscribe")
+	linger.Dir = workDirIn(t, base)
+	linger.Env = trpEnv(base, "TUIOS_TRP_TOKEN="+lingerer)
+	var lingerOut syncBuffer
+	linger.Stdout, linger.Stderr = &lingerOut, &lingerOut
+	if err := linger.Start(); err != nil {
+		t.Fatalf("start the subscribe of the lingerer: %v", err)
+	}
+	waitUntil(t, "the subscribe of the lingerer never started", uiTimeout, func() (bool, string) {
+		return strings.Contains(lingerOut.String(), `"type":"subscribed"`), lingerOut.String()
+	})
+	_ = linger.Process.Kill()
+	_ = linger.Wait()
+	lingererID := trpTokenText.FindStringSubmatch(lingerer)[1]
+	mustCLI(t, base, "server", "token", "revoke", lingererID)
+	ends := "agent token " + lingererID + " no longer works"
+	waitUntil(t, "the detached session of a revoked token did not end within a few seconds", 5*time.Second, func() (bool, string) {
+		log, _ := os.ReadFile(srv.log)
+		return bytes.Contains(log, []byte(ends)) && bytes.Contains(log, []byte("its detached session ends")), string(log)
+	})
+	report.WriteString("lingerer revoked while detached: its session ended\n")
 
 	mid := len(reader) - 10
 	swap := map[bool]string{true: "a", false: "b"}[reader[mid] != 'a']

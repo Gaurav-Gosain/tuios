@@ -140,6 +140,9 @@ func (s *Server) Info() trpinfo.Info {
 // every connection.
 func (s *Server) Serve(ctx context.Context) error {
 	go s.reap(ctx)
+	if s.tokens != nil {
+		go s.reapTokens(ctx)
+	}
 	defer func() {
 		_ = s.ln.Shutdown()
 		s.mu.Lock()
