@@ -1,0 +1,64 @@
+package trpserver
+
+import (
+	"fmt"
+	"net"
+	"strconv"
+	"time"
+
+	"tuios.dev/trp/session"
+	"tuios.dev/trp/transport"
+
+	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
+)
+
+// MaxForwards is how many forwarded connections one session may hold open.
+const MaxForwards = 64
+
+func (cs *clientSession) serveForward(st transport.Stream) {
+	fc, port, err := session.AcceptForward(st)
+	if err != nil {
+		st.Abort(session.CodeProtocol)
+		return
+	}
+	cs.mu.Lock()
+	full := cs.forwards >= MaxForwards
+	if !full {
+		cs.forwards++
+	}
+	cs.mu.Unlock()
+	if full {
+		fc.Refuse(session.CodeNotAllowed, "the session has too many forwards open")
+		return
+	}
+	defer func() {
+		cs.mu.Lock()
+		cs.forwards--
+		cs.mu.Unlock()
+	}()
+	c, err := dialLoopback(port)
+	if err != nil {
+		fc.Refuse(session.CodeNotAllowed, fmt.Sprintf("nothing answers on port %d of the server", port))
+		return
+	}
+	if err := fc.Ready(); err != nil {
+		_ = c.Close()
+		fc.Abort()
+		return
+	}
+	cs.s.cfg.Logf("trp: a forward to port %d opened", port)
+	tuiosession.SpliceHalfClose(fc, c)
+	cs.s.cfg.Logf("trp: a forward to port %d ended", port)
+}
+
+func dialLoopback(port uint16) (net.Conn, error) {
+	p := strconv.Itoa(int(port))
+	c, err := net.DialTimeout("tcp", net.JoinHostPort("127.0.0.1", p), 5*time.Second)
+	if err == nil {
+		return c, nil
+	}
+	if c6, err6 := net.DialTimeout("tcp", net.JoinHostPort("::1", p), 5*time.Second); err6 == nil {
+		return c6, nil
+	}
+	return nil, err
+}
