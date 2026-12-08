@@ -1,0 +1,30 @@
+[package]
+name = "tuios-trp"
+version = "0.1.0"
+edition = "2021"
+description = "A client of the tuios remote protocol (TRP)"
+license = "MIT"
+repository = "https://github.com/Gaurav-Gosain/tuios"
+publish = false
+
+[lib]
+name = "tuios_trp"
+
+[[bin]]
+name = "trp-conform"
+path = "src/bin/trp_conform.rs"
+
+[dependencies]
+base64 = "0.22"
+hex = "0.4"
+quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+serde_json = "1"
+sha2 = "0.10"
+signature = "2"
+ssh-encoding = { version = "0.2", features = ["alloc"] }
+ssh-key = { version = "0.6", default-features = false, features = ["std", "ed25519", "ecdsa", "p256", "p384", "rsa", "encryption"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "time", "sync", "macros"] }
+
+[profile.dev.package."*"]
+opt-level = 1
