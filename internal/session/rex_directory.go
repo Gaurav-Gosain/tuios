@@ -14,6 +14,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/rexclient"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const (
@@ -626,7 +627,7 @@ func rexStatusWire(recs []rexclient.StatusRecord) []ProgramStatusRecord {
 		return nil
 	}
 	recs = slices.Clone(recs)
-	slices.SortStableFunc(recs, func(a, b rexclient.StatusRecord) int { return a.UpdatedAt.Compare(b.UpdatedAt) })
+	sortx.SortStableFunc(recs, func(a, b rexclient.StatusRecord) int { return a.UpdatedAt.Compare(b.UpdatedAt) })
 	out := make([]ProgramStatusRecord, 0, len(recs))
 	for _, r := range recs {
 		w := ProgramStatusRecord{ID: r.ID, State: r.State, Kind: r.Kind, Progress: -1, App: r.Effective,
@@ -736,7 +737,7 @@ func (d *Daemon) rexServers(all bool) []RexServerRow {
 		}
 		out = append(out, row)
 	}
-	slices.SortFunc(out, func(a, b RexServerRow) int {
+	sortx.SortFunc(out, func(a, b RexServerRow) int {
 		if (a.Source == "local") != (b.Source == "local") {
 			if a.Source == "local" {
 				return -1

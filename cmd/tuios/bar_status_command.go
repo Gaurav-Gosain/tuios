@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -16,6 +15,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/dirwatch"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 type barStatus struct {
@@ -152,7 +152,7 @@ func foldBarStatus(items []attentionRow, agents []agentRow) barStatus {
 			st.Review++
 		}
 	}
-	slices.SortStableFunc(st.Rows, func(a, b barStatusRow) int { return cmp.Compare(a.Since, b.Since) })
+	sortx.SortStableFunc(st.Rows, func(a, b barStatusRow) int { return cmp.Compare(a.Since, b.Since) })
 	st.Rows = st.Rows[:min(len(st.Rows), barStatusMaxRows)]
 	for _, a := range agents {
 		if a.State == "working" {

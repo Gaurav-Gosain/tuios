@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/review"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 )
 
@@ -59,7 +60,7 @@ func (d *Daemon) reviewOrigins(ctx context.Context, repo reviewRepo, diff *revie
 			turns = append(turns, cp)
 		}
 	}
-	slices.SortStableFunc(turns, func(a, b worktree.Checkpoint) int {
+	sortx.SortStableFunc(turns, func(a, b worktree.Checkpoint) int {
 		switch {
 		case a.At < b.At:
 			return -1
@@ -84,7 +85,7 @@ func (d *Daemon) reviewOrigins(ctx context.Context, repo reviewRepo, diff *revie
 	for _, s := range d.turnMarks.startsOf(repo.root) {
 		marks = append(marks, mark{tree: s.tree, at: s.at, start: &s})
 	}
-	slices.SortStableFunc(marks, func(a, b mark) int {
+	sortx.SortStableFunc(marks, func(a, b mark) int {
 		switch {
 		case a.at < b.at:
 			return -1

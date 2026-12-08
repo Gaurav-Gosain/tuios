@@ -35,6 +35,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/adrg/xdg"
 )
 
@@ -342,7 +343,7 @@ func Trim(root string, maxBytes int64, keep string) (int, error) {
 			all = append(all, c)
 		}
 	}
-	slices.SortFunc(all, func(a, b held) int { return a.at.Compare(b.at) })
+	sortx.SortFunc(all, func(a, b held) int { return a.at.Compare(b.at) })
 	removed := 0
 	for _, c := range all {
 		if total <= maxBytes {

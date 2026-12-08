@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // Action is an action name as config.toml, tape and the protocol spell it.
@@ -749,7 +751,7 @@ func MobileCommands() []MobileCommand {
 			spec = append(spec, s)
 		}
 	}
-	slices.SortFunc(spec, func(a, b ActionSpec) int { return int(a.Mobile.Order) - int(b.Mobile.Order) })
+	sortx.SortFunc(spec, func(a, b ActionSpec) int { return int(a.Mobile.Order) - int(b.Mobile.Order) })
 	out := make([]MobileCommand, len(spec))
 	for i, s := range spec {
 		out[i] = MobileCommand{Label: s.Mobile.Label, Action: s.Name}
