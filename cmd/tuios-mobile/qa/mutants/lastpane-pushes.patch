@@ -1,0 +1,11 @@
+--- a/cmd/tuios-mobile/phone/pane.go
++++ b/cmd/tuios-mobile/phone/pane.go
+@@ -733,8 +733,5 @@
+ }
+ 
+ func (a *App) openLastPane(l Route) {
+-	if n := len(a.stack); n > 0 && a.stack[n-1].Kind == routePane && a.lay.Regions <= 1 {
+-		a.stack = a.stack[:n-1]
+-	}
+ 	a.Open(l, a.lay.Regions > 1)
+ }

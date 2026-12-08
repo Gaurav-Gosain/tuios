@@ -106,6 +106,11 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 			if m.Item("Messages").Chosen() {
 				a.Open(Route{Kind: routeThread, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: harness}, false)
 			}
+			if l := a.lastPane; l != nil && l.key() != r.key() {
+				if m.Item("Last pane: " + l.Title).Chosen() {
+					a.openLastPane(*l)
+				}
+			}
 			label := "Show the key bar"
 			if a.keyBarShown() {
 				label = "Hide the key bar"
@@ -820,4 +825,11 @@ func (a *App) floatingBar(c *ui.Context, s *Style, r Row, title, cmd string) {
 	if card.Clicked() {
 		a.OpenItem(r)
 	}
+}
+
+func (a *App) openLastPane(l Route) {
+	if n := len(a.stack); n > 0 && a.stack[n-1].Kind == routePane && a.lay.Regions <= 1 {
+		a.stack = a.stack[:n-1]
+	}
+	a.Open(l, a.lay.Regions > 1)
 }

@@ -173,6 +173,10 @@ An Android emulator reaches the machine's 127.0.0.1 at 10.0.2.2.
   window. A link that drops and comes back keeps the line too, with each
   line of the history once. Each `qa/mutants/multiwindow-*.patch` is a bug
   it must catch.
+- `qa/lastpane.sh` checks the Last pane item of the pane menu: it opens
+  the pane seen before, a second turn goes back, and Back then shows the
+  session. `qa/mutants/lastpane-keeps-first.patch` and
+  `qa/mutants/lastpane-pushes.patch` are bugs it must catch.
 - `framegen` draws every screen at phone, fold and tablet sizes, in dark
   and light, without a device.
 - `TestAppTransportOverSSH` and `TestAppModelAnswersAnApprovalOverSSH` in

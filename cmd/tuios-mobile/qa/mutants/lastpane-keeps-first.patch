@@ -1,0 +1,11 @@
+--- a/cmd/tuios-mobile/phone/app.go
++++ b/cmd/tuios-mobile/phone/app.go
+@@ -192,7 +192,7 @@
+ // screens' stack when replace is set.
+ func (a *App) Open(r Route, replace bool) {
+ 	if r.Kind == routePane {
+-		if a.curPane != nil && a.curPane.key() != r.key() {
++		if a.curPane != nil && a.curPane.key() != r.key() && a.lastPane == nil {
+ 			prev := *a.curPane
+ 			a.lastPane = &prev
+ 		}
