@@ -22340,3 +22340,14 @@ TestTRPAgentTokens (e2e/tui/trp_agent_token_test.go).
 | --- | --- |
 | the server does not start reapTokens | "the detached session of a revoked token did not end within a few seconds" (it waits for the detach grace of 10 minutes) |
 
+
+## Agent tokens in the settings
+
+TestSettingsAgentTokens (e2e/tui/settings_agent_tokens_test.go). Each control is a change in internal/app/settings_agent_tokens.go, run with `just e2e TestSettingsAgentTokens`.
+
+| Control | Caught by |
+| --- | --- |
+| Revoke does not call trp-token-revoke and reports success | "the store still lists the revoked token" |
+| The form does not send the session | "the made token never showed on the page" (the daemon refuses read with no session) |
+| A refused make is not shown on the form | "a read token with no session was not refused on the page" |
+| A changed field does not clear the old refusal | "the cursor is not on Make" (the Make row still says the token was not made) |

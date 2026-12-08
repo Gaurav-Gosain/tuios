@@ -125,6 +125,9 @@ tuios server token list
 tuios server token revoke ID
 ```
 
+The settings do the same in Daemon, Agent tokens: make a token on a form,
+copy it once, and open a token to revoke it.
+
 A token names pane grants (`read`, `write`, `mail`, `fan`, `respond`,
 `files`, `task`, `admin`, as `tuios pane-grants` describes them) and TRP
 streams (`attach`, `transfer`, `forward`). `attach` and `transfer` reach
