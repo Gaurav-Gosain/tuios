@@ -591,13 +591,9 @@ func (m *Manager) DeleteSession(name string) error {
 
 // ListSessions returns information about all sessions.
 func (m *Manager) ListSessions() []SessionInfo {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-
-	ordered := make([]*Session, 0, len(m.sessions))
-	ranks := make(map[*Session]int, len(m.sessions))
-	for _, session := range m.sessions {
-		ordered = append(ordered, session)
+	ordered := m.AllSessions()
+	ranks := make(map[*Session]int, len(ordered))
+	for _, session := range ordered {
 		ranks[session] = session.rank()
 	}
 	sort.Slice(ordered, func(i, j int) bool {
