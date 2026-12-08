@@ -394,6 +394,15 @@ func startProbe(a *App) {
 						conn.Write(append(line, '\n'))
 						continue
 					}
+					if k, ok := strings.CutPrefix(sc.Text(), "key "); ok {
+						on := k == "on"
+						a.update(func() {
+							windowKey = func(*ui.Context) bool { return on }
+							a.win.Invalidate()
+						})
+						conn.Write([]byte("ok\n"))
+						continue
+					}
 					if t, ok := strings.CutPrefix(sc.Text(), "toast "); ok {
 						a.update(func() { a.toast(t); a.win.Invalidate() })
 						conn.Write([]byte("ok\n"))
@@ -430,7 +439,7 @@ func startProbe(a *App) {
 }
 
 func scaleMotion(k float64) {
-	for _, a := range []*ui.Animation{&motionQuick, &motionBase, &motionLayout, &motionOpen, &sidebarMotion} {
+	for _, a := range []*ui.Animation{&motionQuick, &motionBase, &motionLayout, &motionOpen, &motionFocus, &sidebarMotion} {
 		a.Duration = time.Duration(float64(a.Duration) * k)
 	}
 	enterKeys = []ui.Keyframe{{At: 0, Value: 0}, {At: motionOpen.Duration, Value: 1, Ease: easeOut}}

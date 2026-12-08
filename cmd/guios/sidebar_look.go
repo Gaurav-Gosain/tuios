@@ -12,15 +12,12 @@ import (
 const railDotSize = 7
 
 func railDot(c *ui.Context, pal *palette, st proto.Status) {
-	col, label := pal.attention, locales.StatusNeedsYou()
 	switch st {
 	case proto.Waiting:
+		needDot(c, pal, railDotSize).Label(locales.StatusNeedsYou())
 	case proto.Failed:
-		col, label = pal.danger, locales.StatusFailed()
-	default:
-		return
+		ui.Box(c).Size(railDotSize, railDotSize).Radius(railDotSize / 2).Background(pal.danger).Shrink(0).Label(locales.StatusFailed())
 	}
-	ui.Box(c).Size(railDotSize, railDotSize).Radius(railDotSize / 2).Background(col).Shrink(0).Label(label)
 }
 
 func dotted(st proto.Status) bool { return st == proto.Waiting || st == proto.Failed }
@@ -120,10 +117,11 @@ func (a *App) sessionState(s *proto.Session) proto.Status {
 func needMark(c *ui.Context, pal *palette, size float32) ui.Element {
 	box := ui.Box(c).Size(size, size).Shrink(0).Label(locales.StatusNeedsYou())
 	rad := min(float32(railDotSize), size) / 2
+	on := needPulses(c)
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
 		var dot ui.Path
 		dot.Circle(r.X+r.W/2, r.Y+r.H/2, rad)
-		p.FillPath(&dot, pal.attention)
+		p.FillPath(&dot, pal.attention.Alpha(needPulse(p, on)))
 	})
 	return box
 }

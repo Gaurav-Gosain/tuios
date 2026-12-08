@@ -13,6 +13,7 @@ var (
 	motionBase   = ui.Animation{Duration: 160 * time.Millisecond, Ease: easeOut}
 	motionLayout = ui.Animation{Duration: 200 * time.Millisecond, Ease: easeOut}
 	motionOpen   = ui.Animation{Duration: 180 * time.Millisecond, Ease: easeOut}
+	motionFocus  = ui.Animation{Duration: 160 * time.Millisecond, Ease: easeOut}
 )
 
 const riseBy = 6
