@@ -886,6 +886,62 @@ local tc = tuios.ghostty_colours("# tuios theme Day (day), light\npalette = 0=#0
 check(tc.background == "#fafafa" and tc.foreground == "#111111" and tc.cursor == "#222222" and tc.scheme == "light"
   and #tc.palette == 1 and tc.palette[1] == "0=#000000", "ghostty_colours reads the colours and the scheme only")
 
+-- A session on another host. With M.session_exec_revision set and Rex at
+-- it or newer, a tuios command of an action runs on that host through
+-- rex.exec.session, as remote_bin, from the action's block. With the
+-- revision unset, below it, or with the block on this host, it runs here.
+-- How it could pass wrongly: the stub's remote tuios gives another version,
+-- so tuios_check shows which side ran it, and the argv must name remote_bin.
+do
+  local plain_exec = rex.exec
+  local remote = {}
+  local status = { api_revision = 40, host_id = "host:here" }
+  local block_host = "host:there"
+  rex.exec = setmetatable({
+    session = function(argv, o)
+      remote[#remote + 1] = { argv = argv, o = o }
+      local r = plain_exec(argv, o)
+      local out = r.stdout
+      if argv[2] == "--version" then
+        out = "tuios version 8.8.8\n"
+      end
+      return { ok = r.ok, code = r.code, output = out, timed_out = false, truncated = false }
+    end,
+  }, { __call = function(_, argv, o) return plain_exec(argv, o) end })
+  rex.call = function(method, args)
+    if method == "server.status" then
+      return status
+    end
+    assert(method == "session.describe_block" and args.block_id == "b9", "unexpected rex.call " .. tostring(method))
+    return { block = { block_id = args.block_id, host_id = block_host } }
+  end
+  local rctx = { block_id = "b9", session_id = "session:r" }
+  tuios.session_exec_revision = nil
+  c = actions.tuios_check.run(rctx, {})
+  check(#remote == 0 and c.version == "tuios version 9.9.9", "with no revision set, tuios runs here")
+  tuios.session_exec_revision = 41
+  c = actions.tuios_check.run(rctx, {})
+  check(#remote == 0 and c.version == "tuios version 9.9.9", "with Rex below the revision, tuios runs here")
+  tuios.session_exec_revision = 40
+  block_host = "host:here"
+  c = actions.tuios_check.run(rctx, {})
+  check(#remote == 0 and c.version == "tuios version 9.9.9", "with the block on this host, tuios runs here")
+  block_host = "host:there"
+  c = actions.tuios_check.run(rctx, {})
+  check(c.version == "tuios version 8.8.8", "with the block on another host, tuios runs there: " .. tostring(c.version))
+  local v
+  for _, r in ipairs(remote) do
+    if r.argv[2] == "--version" then
+      v = r
+    end
+  end
+  check(v ~= nil and v.argv[1] == "tuios" and v.o.block == "b9", "the remote command is remote_bin, from the action's block")
+  local n = #remote
+  tuios.list()
+  check(#remote == n, "a call outside an action runs here")
+  rex.exec, rex.call, tuios.session_exec_revision = plain_exec, nil, nil
+end
+
 if failed > 0 then
   io.stderr:write(failed .. " checks failed\n")
   os.exit(1)

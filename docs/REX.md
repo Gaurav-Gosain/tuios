@@ -943,6 +943,11 @@ message. The prompt is typed once the agent is ready.
 ## Limits
 
 - Only a tuios client on the same machine as the Rex server is found.
+  tuios.lua can run the tuios command of an action on the host of a remote
+  session, in a minimized block that you can see. This starts with the Rex
+  release that runs a session command in a minimized block. Until then,
+  `M.session_exec_revision` is nil and the command runs on this machine.
+  Set `remote_bin` in `setup` when tuios is not on the PATH of that host.
 - The tuios actions need the tuios client in the focused pane, since that
   client runs them.
 - Rex's palette lists the agent actions before any agent has run, while
