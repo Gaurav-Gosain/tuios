@@ -67,17 +67,22 @@ func TestBlurredHostPausesTheShimmer(t *testing.T) {
 	}, 3*uiTimeout); err != nil {
 		t.Fatalf("the window messages never went: %v\n%s", err, term.Snapshot())
 	}
-	time.Sleep(time.Second)
 	dir := artifactDir(t)
 	pid := term.Pid()
+	shimmerFrom := sampleIdle(t, pid, statsPath).stats["motion"]
+	waitUntil(t, "the working row shimmers with the terminal focused", 3*uiTimeout, func() (bool, string) {
+		now := sampleIdle(t, pid, statsPath).stats["motion"]
+		return now >= shimmerFrom+2, fmt.Sprintf("motion frames %d, started at %d\n%s", now, shimmerFrom, term.Snapshot())
+	})
 
 	measure := func(name string) blurCost {
 		t.Helper()
 		start := sampleIdle(t, pid, statsPath)
 		before := wire.n.Load()
-		time.Sleep(blurWindow)
+		began := time.Now()
+		pause(t, "count the "+name+" costs over a fixed window", blurWindow)
 		end := sampleIdle(t, pid, statsPath)
-		secs := blurWindow.Seconds()
+		secs := time.Since(began).Seconds()
 		c := blurCost{
 			Motion: float64(end.stats["motion"]-start.stats["motion"]) / secs,
 			Ctxsw:  float64(end.ctxsw-start.ctxsw) / secs,
@@ -98,7 +103,19 @@ func TestBlurredHostPausesTheShimmer(t *testing.T) {
 	if err := term.Type("\x1b[O"); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(500 * time.Millisecond)
+	still, stillAt := sampleIdle(t, pid, statsPath).stats["motion"], time.Now()
+	waitUntil(t, "the shimmer stops after the blur", 3*uiTimeout, func() (bool, string) {
+		if time.Since(stillAt) < 400*time.Millisecond {
+			return false, "waiting for a 400ms gap"
+		}
+		now := sampleIdle(t, pid, statsPath).stats["motion"]
+		if now == still {
+			return true, ""
+		}
+		state := fmt.Sprintf("motion frames went from %d to %d in %v", still, now, time.Since(stillAt).Round(time.Millisecond))
+		still, stillAt = now, time.Now()
+		return false, state
+	})
 	blurred := measure("blurred")
 
 	if err := term.Type("\x1b[I"); err != nil {
@@ -107,8 +124,10 @@ func TestBlurredHostPausesTheShimmer(t *testing.T) {
 	refocused := time.Now()
 	first := sampleIdle(t, pid, statsPath)
 	resumed := false
-	for time.Since(refocused) < 2*time.Second {
-		time.Sleep(250 * time.Millisecond)
+	resumeBy := refocused.Add(2 * time.Second)
+	pace := newPollPace(pollMax)
+	for time.Now().Before(resumeBy) {
+		pace.waitUntil(resumeBy)
 		if now := sampleIdle(t, pid, statsPath); now.stats["motion"] >= first.stats["motion"]+2 {
 			resumed = true
 			break
