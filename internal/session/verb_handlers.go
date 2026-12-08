@@ -49,6 +49,9 @@ func (d *Daemon) resolveVerbSession(cs *connState, name string) (*Session, *verb
 	}
 
 	available := d.sessionNames()
+	if name == "" && cs != nil && cs.tokenBound.Load() != nil {
+		return nil, hintedVerbError(ErrVerbSessionNotFound, "name the session: an agent token with no session of its own does not fall back to another session", &VerbHint{Param: "session"})
+	}
 	if name == "" {
 		return nil, hintedVerbError(ErrVerbSessionNotFound, "no sessions exist", &VerbHint{
 			Param:   "session",

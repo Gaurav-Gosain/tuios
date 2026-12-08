@@ -22322,3 +22322,13 @@ The token checks of holdMailListing and holdMailSend and the allowlist each hold
 
 The session_id check of holdToPane and the session id role of tokenVerbParams each hold the token alone, so a control must turn off both to see the token stream another session.
 
+## Agent tokens: no fallback to another session
+
+TestTRPAgentTokens (e2e/tui/trp_agent_token_test.go).
+
+| Control | Caught by |
+| --- | --- |
+| callerSession skips tokenBound and findTargetSession falls back to MostRecentSession for a token | "mover asks session-info with no session" (it answered the most recent session) |
+
+The reader case, session-info with no session after a window opens in the other session, passes under this control too: the grant check fills in the session of a token that has one. It stays as a guard on that path.
+

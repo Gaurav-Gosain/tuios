@@ -32,6 +32,10 @@ import (
 //     open, the person revokes it, and the client must lose the session with
 //     the reason within a few seconds. A new call with it is then refused.
 //   - A token with a changed secret must be refused.
+//   - A call that names no session could fall back to the most recent
+//     session: the reader asks session-info with no session after a window
+//     opens in the other session, and must get its own. The mover, which has
+//     no session, must be told to name one.
 //
 // NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "TRP agent tokens over
 // TRP").
@@ -127,6 +131,13 @@ func TestTRPAgentTokens(t *testing.T) {
 		_ = sub.Process.Kill()
 		t.Fatalf("ASSERTION: the subscribe of the reader never got the event of its own session:\n%s", subOut.String())
 	}
+
+	mustCLI(t, base, "new-window", "-s", "elsewhere", "most-recent", "--no-focus")
+	own := ok("reader asks session-info with no session", reader, "session-info", "")
+	if !strings.Contains(own, `"session_name": "work"`) && !strings.Contains(own, `"session_name":"work"`) {
+		t.Fatalf("ASSERTION: session-info with no session did not answer the session of the token:\n%s", own)
+	}
+	refused("mover asks session-info with no session", "does not fall back to another session", mover, "session-info", "")
 
 	src := filepath.Join(t.TempDir(), "payload.txt")
 	if err := os.WriteFile(src, []byte("agent token payload\n"), 0o600); err != nil {

@@ -294,6 +294,9 @@ func (d *Daemon) findTargetSession(cs *connState, sessionName string) *Session {
 	if sess := d.callerSession(cs); sess != nil {
 		return sess
 	}
+	if cs != nil && cs.tokenBound.Load() != nil {
+		return nil
+	}
 	return d.manager.MostRecentSession()
 }
 

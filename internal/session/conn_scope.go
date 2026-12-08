@@ -186,6 +186,12 @@ func (d *Daemon) callerSession(cs *connState) *Session {
 		}
 		return d.manager.GetSessionByID(sc.sessionID)
 	}
+	if ta := cs.tokenBound.Load(); ta != nil {
+		if ta.sessionID == "" {
+			return nil
+		}
+		return d.manager.GetSessionByID(ta.sessionID)
+	}
 	if w := cs.paneBound.Load(); w != nil {
 		return d.sessionHoldingWindow(*w)
 	}
