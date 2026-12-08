@@ -754,12 +754,16 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `ctrl+shift+r` | `gui_restart_pane` | Restart the pane |
 | `ctrl+shift+alt+e` | `gui_split_root_down` | Add a pane at the bottom of the whole stage |
 | `ctrl+shift+alt+d` | `gui_split_root_right` | Add a pane at the right of the whole stage |
+| `ctrl+alt+.` | `gui_stack_next` | Open the next pane in the stack |
+| `ctrl+alt+,` | `gui_stack_prev` | Open the previous pane in the stack |
+| `ctrl+alt+s` | `gui_stack_with` | Stack the focused pane with another pane |
 | `ctrl+tab` | `gui_switcher` | Switch to a recent pane. A quick tap goes to the last pane |
 | `ctrl+shift+tab` | `gui_switcher_back` | Move back in the recent pane list |
 | `ctrl+shift+g` | `gui_toggle_changes` | Show or hide the changes panel |
 | `ctrl+alt+e` | `gui_toggle_files` | Show or hide the files panel |
 | `ctrl+shift+alt+f` | `gui_toggle_float` | Float or tile the pane |
 | `ctrl+shift+b` | `gui_toggle_sidebar` | Show or hide the sidebar |
+| `ctrl+alt+shift+s` | `gui_unstack` | Take the focused pane out of its stack |
 | `ctrl+shift+alt+1` | `move_and_follow_1` | Move to workspace 1 and follow |
 | `ctrl+shift+alt+2` | `move_and_follow_2` | Move to workspace 2 and follow |
 | `ctrl+shift+alt+3` | `move_and_follow_3` | Move to workspace 3 and follow |
