@@ -51,7 +51,7 @@ func (cs *clientSession) attachFor(id uint64, stateSync bool) (*attachment, erro
 	if len(cs.attaches) >= MaxAttaches {
 		return nil, errors.New("the session has too many attaches open")
 	}
-	d, err := dialDaemon(cs.s.cfg.SocketPath)
+	d, err := cs.dial()
 	if err != nil {
 		return nil, err
 	}

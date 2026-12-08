@@ -39,6 +39,9 @@ type Options struct {
 	// Signers are the SSH keys to prove. Nil means the keys of ssh-agent and
 	// of ~/.ssh.
 	Signers []ssh.Signer
+	// Token is an agent token. When it is set, the client gives it in place
+	// of a key and loads no key.
+	Token []byte
 	// Build names the client in its Hello, such as its tuios version.
 	Build string
 	// Logf, when set, gets one line for each lost and each new connection.
@@ -107,7 +110,7 @@ func Dial(ctx context.Context, opts Options) (*Client, error) {
 		cleanup:  func() {},
 	}
 	c.signers = opts.Signers
-	if c.signers == nil {
+	if c.signers == nil && len(opts.Token) == 0 {
 		s, cleanup, err := session.LoadSigners()
 		if err != nil {
 			return nil, err
@@ -186,9 +189,13 @@ func (c *Client) connect(ctx context.Context) error {
 	if c.opts.StateSync {
 		caps |= session.CapStateSync
 	}
-	cs, err := session.Handshake(ctx, conn, &session.ClientConfig{Signers: c.signers, ResumeToken: token, Panes: c.panes(), Build: c.opts.Build, Caps: caps})
+	cs, err := session.Handshake(ctx, conn, &session.ClientConfig{Signers: c.signers, Token: c.opts.Token, ResumeToken: token, Panes: c.panes(), Build: c.opts.Build, Caps: caps})
 	if err != nil {
 		_ = conn.CloseWithError(session.CodeOK, "")
+		var tre *session.TokenRefusedError
+		if errors.As(err, &tre) {
+			return errfmt.Errorf("the server at %s refused the agent token: %s. It may have expired or been revoked: ask for a new one (tuios server token create on the server)", c.opts.Addr, tre.Reason)
+		}
 		if errors.Is(err, session.ErrRefused) {
 			return errfmt.Errorf("the server at %s did not take any of your SSH keys. Add your public key to ~/.ssh/authorized_keys on the server: %w", c.opts.Addr, err)
 		}

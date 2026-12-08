@@ -136,12 +136,26 @@ refuses to make it. The token is shown once. tuios keeps only its SHA-256, in
 holds `admin` and every grant of the token, can make or revoke one, and
 never over a host link. The expiry is 1 hour by default, at most 30 days.
 
-The TRP server does not take agent tokens yet. This is the first part of the
-work.
+On the other machine, give the token in place of a key, in the environment
+or in a file. The client then loads no SSH key:
+
+```sh
+TUIOS_TRP_TOKEN=tt1_... tuios connect --pin SHA256:... tuios://buildbox --call capture-pane --params '{"session":"work"}'
+tuios connect --token-file ~/.config/ci/tuios-token tuios://buildbox/work
+```
+
+The server holds each daemon connection of the token to its grants, session
+and panes, as it holds a pane, so its verbs, the panes it types into and its
+events are those of a pane with the same grants. It refuses a stream the
+token does not name: `attach` for `tuios connect` without `--call`,
+`transfer` for `tuios cp`. A token reaches no folder of this machine with
+the `files` grant, since it has no pane folder. Revoke a token, or let it
+expire, and the server ends its sessions within a second, so a resume cannot
+bring them back.
 
 **Resume.** After a lost connection, the client sends a resume token. The
-token works only with the key that got it, and only after the client proves
-that key again.
+token works only with the key or the agent token that got it, and only after
+the client proves that key or gives that agent token again.
 
 ## Apps
 

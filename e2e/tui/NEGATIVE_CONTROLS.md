@@ -22332,6 +22332,41 @@ fix/flake-join-marked.
 
 The fixed build passed 20 of 20 runs with the hold.
 
+## TRP agent tokens over TRP
+
+`TestTRPAgentTokens` (`trp_agent_token_test.go`) runs a real TRP server and clients that hold no SSH key the server takes, only agent tokens. A read token of `work` reads it and is refused another session, `list-sessions` and typing. A token bound to the pane `build` types a command whose output only the shell computes, and is refused another pane. The read token subscribes for one `window-created` event: a window opens in the other session and then in its own, and the one event must be its own. The read token is refused an upload and a download with `tuios cp`; an admin token with `transfer` uploads, as a control. A held subscribe of a token ends within a second of its revoke, and a new call with the token is then refused. A token with a changed character, and one whose last character changes only padding bits, are refused. The server log must not hold a secret.
+
+Run on 2026-12-08 on macOS (go1.27.4), real backend, on this branch with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| Daemon connections are not restricted | `tokenScope.restrict` in `internal/trpserver/token.go` returns at once | "reader reads another session: capture-pane was not refused" | **caught** |
+| No stream gate | `streamRefusal` allows every family | "the upload of the reader was not refused for the transfer stream" | **caught** |
+| No live check | `serveConn` does not start `watchToken` | "the session of a revoked token stayed open 10 s after the revoke" | **caught** |
+| The subscribe is not restricted | `subscribe` dials the daemon without `cs.dial` | "the reader got an event of another session" | **caught** |
+| Padding bits are ignored | `trptoken.Parse` drops the check that the secret is in its one encoding | "a token whose last character only sets padding bits: capture-pane was not refused" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPAgentTokens
+`TestTRPTokenGrantsOnTheDaemon` (`trp_token_grants_test.go`) holds daemon connections to the grants of an agent token with `restrict-to-grants`, the verb the TRP server calls before the first verb of a token. A read token of one session reads it and is refused another session, every-session verbs and typing, before any pane holds grants of its own. A read and write token bound to two panes types into one of them, and the shell prints a marker it computes; it is refused a pane that holds admin, a pane that is not its own, typing with no window, another session, and `clear-history`. A read token subscribes and must get the event of its own session with none of the other session before it. A token with no grant reaches only the open verbs, an admin token cannot list tokens, a second restriction is refused, and a pane cannot take the grants of a token. An unrestricted connection on the same daemon reads the other session, as a control.
+
+Run on 2026-12-08 on macOS (go1.27.4), real backend, on this branch with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A token types into any pane | `checkGrants` in `internal/session/pane_grants.go` drops the call to `holdTokenTarget` | "a pane-bound token types into another pane: send-text was not refused" | **caught** |
+| The fast path skips tokens | `checkGrants` drops `tokenBound` from the test for its fast path | "a read token reads another session: capture-pane was not refused" | **caught** |
+| A token mints tokens | `tokenCallerAllowed` in `internal/session/trp_token.go` drops the refusal for an agent token | "an admin token lists tokens: trp-token-list was not refused" | **caught** |
+| A pane takes the grants of a token | `verbRestrictToGrants` drops the refusal for a pane caller | "a pane took the grants of a token" | **caught** |
+
+A second `restrict-to-grants` is refused by two checks: the check for a restricted connection, and the check for a pane, which a token connection passes as. Without the first, the second refuses it with another message, so the test does not count it as a control.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPTokenGrantsOnTheDaemon$' .
+```
+ .
+```
+
 ## TRP agent tokens on the daemon
 
 `TestTRPTokenGrantsOnTheDaemon` (`trp_token_grants_test.go`) holds daemon connections to the grants of an agent token with `restrict-to-grants`, the verb the TRP server calls before the first verb of a token. A read token of one session reads it and is refused another session, every-session verbs and typing, before any pane holds grants of its own. A read and write token bound to two panes types into one of them, and the shell prints a marker it computes; it is refused a pane that holds admin, a pane that is not its own, typing with no window, another session, and `clear-history`. A read token subscribes and must get the event of its own session with none of the other session before it. A token with no grant reaches only the open verbs, an admin token cannot list tokens, a second restriction is refused, and a pane cannot take the grants of a token. An unrestricted connection on the same daemon reads the other session, as a control.

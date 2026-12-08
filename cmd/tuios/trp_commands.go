@@ -114,6 +114,7 @@ type connectOptions struct {
 	logPath   string
 	stateSync bool
 	predict   string
+	tokenFile string
 }
 
 func newConnectCommand() *cobra.Command {
@@ -171,6 +172,7 @@ Pane output that came while the link was down is sent then.`,
 	f.StringVar(&o.logPath, "log", "", "Append a line to this file for each lost and each new connection")
 	f.BoolVar(&o.stateSync, "state-sync", false, "Show the newest screen of a pane that falls behind, in place of every byte of its output (experimental)")
 	f.StringVar(&o.predict, "predict", "off", "Show typed text before the server echoes it, underlined until it does: off, on, or always (experimental)")
+	f.StringVar(&o.tokenFile, "token-file", "", "Read an agent token from this file and give it in place of an SSH key (or set TUIOS_TRP_TOKEN)")
 	registerInterfaceFlags(cmd)
 	return cmd
 }
@@ -215,7 +217,11 @@ func runConnect(arg string, o connectOptions) error {
 	if err != nil {
 		return err
 	}
-	client, err := trpclient.Dial(ctx, trpclient.Options{Addr: target.Addr(), Pin: pin, Build: version, Logf: logf, StateSync: o.stateSync, Predict: predict})
+	tok, err := agentToken(o.tokenFile)
+	if err != nil {
+		return err
+	}
+	client, err := trpclient.Dial(ctx, trpclient.Options{Addr: target.Addr(), Pin: pin, Build: version, Logf: logf, StateSync: o.stateSync, Predict: predict, Token: tok})
 	if err != nil {
 		return err
 	}
@@ -266,6 +272,21 @@ func streamTRPEvents(client *trpclient.Client, params json.RawMessage, count int
 		fmt.Println(string(line))
 	}
 	return nil
+}
+
+func agentToken(path string) ([]byte, error) {
+	if path == "" {
+		return []byte(strings.TrimSpace(os.Getenv("TUIOS_TRP_TOKEN"))), nil
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, errfmt.Errorf("cannot read the agent token: %w", err)
+	}
+	tok := strings.TrimSpace(string(b))
+	if tok == "" {
+		return nil, errfmt.Errorf("%s holds no agent token", path)
+	}
+	return []byte(tok), nil
 }
 
 func connectTarget(arg string, o connectOptions) (trpclient.Target, transport.Pin, bool, error) {
@@ -398,7 +419,11 @@ func runTRPCopy(args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	client, err := trpclient.Dial(ctx, trpclient.Options{Addr: t.Addr(), Pin: pin, Build: version})
+	tok, err := agentToken("")
+	if err != nil {
+		return err
+	}
+	client, err := trpclient.Dial(ctx, trpclient.Options{Addr: t.Addr(), Pin: pin, Build: version, Token: tok})
 	if err != nil {
 		return err
 	}

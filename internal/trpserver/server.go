@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -28,6 +29,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"github.com/Gaurav-Gosain/tuios/internal/trpinfo"
+	"github.com/Gaurav-Gosain/tuios/internal/trptoken"
 )
 
 // Config sets up a Server.
@@ -44,6 +46,9 @@ type Config struct {
 	// DetachGrace is how long the server keeps the state of a session after
 	// its connection is lost, for a resume. Zero means 10 minutes.
 	DetachGrace time.Duration
+	// Tokens is the store of the agent tokens the server takes. Nil means
+	// the store of this user, which tuios server token manages.
+	Tokens *trptoken.Store
 }
 
 // Server serves one daemon over TRP.
@@ -53,6 +58,9 @@ type Server struct {
 	ln       *transport.Listener
 	scfg     *session.ServerConfig
 	interval time.Duration
+
+	tokens     *trptoken.Store
+	tokenEvery time.Duration
 
 	mu       sync.Mutex
 	sessions map[session.SessionID]*clientSession
@@ -103,8 +111,13 @@ func New(cfg Config) (*Server, error) {
 		ln:       ln,
 		interval: testknob.Millis("trp_beat"),
 		sessions: map[session.SessionID]*clientSession{},
+		tokens:   cfg.Tokens,
 	}
-	s.scfg = &session.ServerConfig{Authorizer: auth, TokenKey: &tokenKey, EarlyVerbs: map[string]bool{}, Caps: session.CapStateSync}
+	if s.tokens == nil {
+		s.tokens = trptoken.Open()
+	}
+	s.tokenEvery = time.Second
+	s.scfg = &session.ServerConfig{Authorizer: auth, Tokens: tokenAuth{store: s.tokens, logf: cfg.Logf}, TokenKey: &tokenKey, EarlyVerbs: map[string]bool{}, Caps: session.CapStateSync}
 	return s, nil
 }
 
@@ -171,7 +184,10 @@ func (s *Server) session(ss *session.ServerSession) *clientSession {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	cs := s.sessions[ss.ID]
-	if cs == nil {
+	if cs == nil || (cs.token == nil) != (ss.Principal.Token == "") {
+		if cs != nil {
+			go cs.end()
+		}
 		cs = newClientSession(s, ss.Principal)
 		s.sessions[ss.ID] = cs
 	}
@@ -190,6 +206,9 @@ func (s *Server) serveConn(ctx context.Context, c transport.Conn) {
 		how = "resumed"
 	}
 	s.cfg.Logf("trp: %s session from %s, key %s, over %s", how, c.RemoteAddr(), ss.Principal.Fingerprint, c.Kind())
+	if cs.token != nil {
+		s.cfg.Logf("trp: agent token %s (%s) has scopes %s", cs.token.id, ss.Principal.Comment, strings.Join(ss.Principal.Scopes, " "))
+	}
 	ctl := session.ServerControl(ss, s.interval)
 	cctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -205,6 +224,9 @@ func (s *Server) serveConn(ctx context.Context, c transport.Conn) {
 	lc := &linkConn{c: c, ctx: cctx, ctl: ctl, pacer: session.NewPacer(c.RTTStats), panes: paneSeqs(ss.Panes), stateSync: ss.Caps&session.CapStateSync != 0}
 	cs.connected(lc)
 	defer cs.disconnected(lc)
+	if cs.token != nil {
+		go s.watchToken(lc, ss.ID, cs.token)
+	}
 	go s.acceptStreams(lc, cs)
 	if lc.stateSync {
 		go readDatagrams(lc, cs)
@@ -239,6 +261,11 @@ func (s *Server) acceptStreams(lc *linkConn, cs *clientSession) {
 		open, st, err := session.AcceptStream(lc.ctx, lc.c)
 		if err != nil {
 			return
+		}
+		if why := cs.token.streamRefusal(frame.Family(open.Family)); why != "" {
+			s.cfg.Logf("trp: agent token %s refused a stream: %s", cs.token.id, why)
+			refuse(st, session.CodeNotAuthorized, why)
+			continue
 		}
 		switch frame.Family(open.Family) {
 		case frame.FamilyAttach:
@@ -296,6 +323,7 @@ type linkConn struct {
 type clientSession struct {
 	s         *Server
 	principal session.Principal
+	token     *tokenScope
 	verbs     *verbPool
 
 	mu       sync.Mutex
@@ -312,7 +340,9 @@ type inputKey struct {
 }
 
 func newClientSession(s *Server, p session.Principal) *clientSession {
-	return &clientSession{s: s, principal: p, verbs: newVerbPool(s.cfg.SocketPath), attaches: map[uint64]*attachment{}, inputs: map[inputKey]*session.InputState{}}
+	cs := &clientSession{s: s, principal: p, token: scopeOf(p), attaches: map[uint64]*attachment{}, inputs: map[inputKey]*session.InputState{}}
+	cs.verbs = &verbPool{dial: cs.dial}
+	return cs
 }
 
 func (cs *clientSession) connected(lc *linkConn) {

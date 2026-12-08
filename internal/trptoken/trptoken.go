@@ -11,6 +11,7 @@ package trptoken
 import (
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base32"
 	"encoding/hex"
 	"errors"
@@ -364,4 +365,67 @@ func (s *Store) Revoke(id string) (bool, error) {
 		return false, nil
 	}
 	return true, s.save(slices.Delete(slices.Clone(recs), i, i+1))
+}
+
+// Parse splits a token into its id and its secret.
+func Parse(tok string) (id string, secret []byte, err error) {
+	rest, ok := strings.CutPrefix(strings.TrimSpace(tok), Prefix)
+	if !ok {
+		return "", nil, ErrMalformed
+	}
+	id, sec, ok := strings.Cut(rest, "_")
+	if !ok || len(id) != b32.EncodedLen(idLen) || len(sec) != b32.EncodedLen(secretLen) {
+		return "", nil, ErrMalformed
+	}
+	if _, err := b32.DecodeString(strings.ToUpper(id)); err != nil {
+		return "", nil, ErrMalformed
+	}
+	secret, err = b32.DecodeString(strings.ToUpper(sec))
+	if err != nil || encode(secret) != sec {
+		return "", nil, ErrMalformed
+	}
+	return id, secret, nil
+}
+
+// Check returns the record of tok when the token is known, its secret
+// matches and it has not expired at now. It compares the hash of the secret
+// in constant time.
+func (s *Store) Check(tok string, now time.Time) (Record, error) {
+	id, secret, err := Parse(tok)
+	if err != nil {
+		return Record{}, err
+	}
+	r, err := s.Live(id, now)
+	if err != nil {
+		return Record{}, err
+	}
+	if subtle.ConstantTimeCompare([]byte(r.Hash), []byte(hashOf(secret))) != 1 {
+		return Record{}, ErrUnknown
+	}
+	return r, nil
+}
+
+// Live returns the record with id when it is still there, has not expired
+// at now and names a scope. A server calls it to check a live session of the
+// token again, after Check let the session in.
+func (s *Store) Live(id string, now time.Time) (Record, error) {
+	writeMu.Lock()
+	recs, err := s.load()
+	writeMu.Unlock()
+	if err != nil {
+		return Record{}, err
+	}
+	for _, r := range recs {
+		if r.ID != id {
+			continue
+		}
+		if r.Expired(now) {
+			return Record{}, ErrExpired
+		}
+		if len(r.Grants) == 0 && len(r.Streams) == 0 {
+			return Record{}, ErrNoScope
+		}
+		return r, nil
+	}
+	return Record{}, ErrUnknown
 }

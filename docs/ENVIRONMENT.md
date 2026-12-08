@@ -47,6 +47,7 @@ Set these in the shell that starts tuios, or in the environment of a service.
 | `TUIOS_SIXEL_GRAPHICS` | 1 or 0 forces the host's sixel support on or off, in place of what tuios detects. |
 | `TUIOS_SSH` | The ssh program tuios runs for another machine, in place of ssh. |
 | `TUIOS_TAPE_AUTORUN` | off, ask or auto: what to do with a project tape. It wins over [tape] autorun. For CI and demos. |
+| `TUIOS_TRP_TOKEN` | An agent token for tuios connect and tuios cp to give a TRP server in place of an SSH key. --token-file reads it from a file instead. |
 | `TUIOS_WEB_PASSWORD` | The password for tuios-web, in place of a flag, so it does not show in the process list. |
 | `TUIOS_WORKTREE_DIR` | The folder new worktrees go in, in place of the default. |
 
