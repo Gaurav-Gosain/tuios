@@ -958,6 +958,7 @@ type OS struct {
 	ShowScrollbackBrowser bool
 	ScrollbackBrowser     *scrollback.Browser
 	scrollbackCopy        *scrollbackCopy
+	scrollbackPreview     *scrollbackCopy
 	scrollbackMouse       CopyMouseGesture
 	// Command palette overlay
 	ShowCommandPalette  bool

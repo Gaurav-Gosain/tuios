@@ -22602,5 +22602,6 @@ TestScrollbackBrowserIsCopyMode (e2e/tui/scrollback_browser_copy_test.go). Run 2
 | Control | Caught by |
 | --- | --- |
 | the binary of main, where the output view has its own keys | "a block selection copied \"beta (three) four\", want \"alp\nbet\"" |
+| the rows of a wrapped line not joined in extractLines (run 2026-12-09 with the binary of the parent commit) | "a line wider than the pane and the view copied \"LONG000...\n000...\n000...Z\"" |
 
 The first step, V y on the first row, passes under this control too: the old view also copied a row with V y. It stays to prove that the view is open on the output.
