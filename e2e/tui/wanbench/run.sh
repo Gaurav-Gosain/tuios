@@ -1,0 +1,184 @@
+#!/usr/bin/env bash
+# run.sh OUT TUIOS [PROFILE...]: runs every client of wanbench on each link
+# profile and writes one folder of results per profile to OUT, then a table.
+#
+# Profiles: lan, rtt50, rtt150, rtt300, outage. The default is all five.
+# The far machine is a network namespace with its own tuios daemon, a TRP
+# server, sshd, and etserver when ET is set, on 10.9.0.2. The clients run on
+# 10.9.0.1. Both namespaces live in a user namespace with its own pid and
+# mount namespace, so no root is needed and every process ends with the run.
+#
+# ET, when set, is a folder with the et, etserver and etterminal binaries of
+# Eternal Terminal. mosh runs when mosh and mosh-server are on PATH. ONLY,
+# when set, is a list of the clients to run, such as ONLY="ssh trp".
+set -euo pipefail
+OUT=$(realpath -m "$1")
+TUIOS=$(realpath "$2")
+shift 2
+HERE=$(cd "$(dirname "$0")" && pwd)
+if [ -z "${WANBENCH_PROFILE:-}" ]; then
+	PROFILES=("$@")
+	[ ${#PROFILES[@]} -gt 0 ] || PROFILES=(lan rtt50 rtt150 rtt300 outage)
+	mkdir -p "$OUT"
+	(cd "$HERE" && go build -o "$OUT/wanbench" .)
+	dirs=()
+	for p in "${PROFILES[@]}"; do
+		env WANBENCH_PROFILE="$p" unshare -U --map-current-user -n -m -p -f --mount-proc --keep-caps "$0" "$OUT" "$TUIOS" || echo "$p: failed" >&2
+		dirs+=("$OUT/$p")
+	done
+	"$OUT/wanbench" report "${dirs[@]}" | tee "$OUT/report.md"
+	exit
+fi
+
+P=$WANBENCH_PROFILE
+JITTER=0
+LOSS=0
+RATE=10e6
+PHASES=type,flood
+case $P in
+lan) DELAY=0s RATE=0 ;;
+rtt50) DELAY=25ms ;;
+rtt150) DELAY=75ms LOSS=0.01 ;;
+rtt300) DELAY=150ms JITTER=20ms LOSS=0.03 ;;
+outage) DELAY=25ms PHASES=outage ;;
+*)
+	echo "unknown profile $P" >&2
+	exit 2
+	;;
+esac
+D=$OUT/$P
+rm -rf "$D"
+mkdir -p "$D"
+# The link writes its counters to /tmp, a tmpfs, so a slow disk cannot
+# hold them back.
+mount -t tmpfs tmpfs /tmp
+ip link set lo up
+unshare -n --keep-caps sleep infinity &
+HOLD=$!
+NS=/proc/$HOLD/ns/net
+sleep 0.2
+"$OUT/wanbench" link -ns "$NS" -delay "$DELAY" -jitter "$JITTER" -loss "$LOSS" -rate "$RATE" -outage 10s -stats /tmp/link.json &
+LINK=$!
+sleep 1
+FAR="nsenter --net=$NS"
+
+base_env() {
+	local b=$1
+	for k in HOME XDG_RUNTIME_DIR XDG_CONFIG_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_DATA_HOME; do
+		mkdir -p "$b/$k"
+		chmod 700 "$b/$k"
+		printf '%s=%s\n' "$k" "$b/$k"
+	done
+	printf 'SHELL=/bin/sh\nLANG=C.UTF-8\nLC_ALL=C.UTF-8\n'
+}
+R=$D/far
+C=$D/near
+mapfile -t RENV < <(base_env "$R")
+mapfile -t CENV < <(base_env "$C")
+for v in $(env | grep -o '^TUIOS_[A-Z_]*' || true); do unset "$v"; done
+unset SSH_AUTH_SOCK
+
+mkdir -p "$C/HOME/.ssh" "$R/HOME/.ssh"
+ssh-keygen -q -t ed25519 -N '' -C wanbench -f "$C/HOME/.ssh/id_ed25519"
+cp "$C/HOME/.ssh/id_ed25519.pub" "$R/HOME/.ssh/authorized_keys"
+ssh-keygen -q -t ed25519 -N '' -f "$D/host_key"
+cat >"$D/sshd_config" <<EOF
+Port 2222
+ListenAddress 10.9.0.2
+HostKey $D/host_key
+AuthorizedKeysFile $R/HOME/.ssh/authorized_keys
+StrictModes no
+UsePAM no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PidFile none
+SetEnv XDG_CONFIG_HOME=$R/XDG_CONFIG_HOME
+EOF
+cat >"$D/ssh_config" <<EOF
+Host 10.9.0.2
+  Port 2222
+  User $(id -un)
+  IdentityFile $C/HOME/.ssh/id_ed25519
+  IdentitiesOnly yes
+  StrictHostKeyChecking no
+  UserKnownHostsFile /dev/null
+  ControlMaster no
+  LogLevel ERROR
+EOF
+$FAR /usr/bin/sshd -D -e -f "$D/sshd_config" 2>"$D/sshd.log" &
+
+$FAR env "${RENV[@]}" "$TUIOS" new base --detach --cwd "$R/HOME" >/dev/null
+$FAR env "${RENV[@]}" "$TUIOS" server --listen 10.9.0.2:7878 >"$D/server.log" 2>&1 &
+for _ in $(seq 100); do [ -s "$R/XDG_STATE_HOME/tuios/trp/server.json" ] && break; sleep 0.1; done
+PIN=$(sed -n 's/.*"pin": *"\([^"]*\)".*/\1/p' "$R/XDG_STATE_HOME/tuios/trp/server.json")
+if [ -n "${ET:-}" ]; then
+	$FAR "$ET/etserver" --port 2022 --bindip 10.9.0.2 --serverfifo "$D/et.fifo" --logdir "$D/etlog" >"$D/etserver.log" 2>&1 &
+fi
+
+REMOTE="env TERM=xterm-256color ${RENV[*]} $TUIOS attach"
+SSH="ssh -F $D/ssh_config"
+# sshd runs as a plain user, so it cannot hand out a pty. ssh runs with no
+# pty, the near tty goes raw, and script(1) makes the far pty.
+cat >"$D/ssh-attach.sh" <<EOF
+#!/bin/sh
+stty raw -echo
+exec $SSH -T 10.9.0.2 "script -qfec 'stty rows 30 cols 100; $REMOTE \$1' /dev/null"
+EOF
+chmod +x "$D/ssh-attach.sh"
+# mosh asks ssh for a pty with -tt, which sshd as a plain user refuses. This
+# ssh drops the -t flags. mosh-server makes its own pty.
+cat >"$D/ssh-notty.sh" <<EOF
+#!/bin/sh
+for a; do shift; case \$a in -t|-tt) ;; *) set -- "\$@" "\$a" ;; esac; done
+exec $SSH -T "\$@"
+EOF
+chmod +x "$D/ssh-notty.sh"
+
+echo "profile $P: delay $DELAY each way, jitter $JITTER, loss $LOSS each way, rate $RATE bit/s each way, 100 ms queue" >"$D/summary.txt"
+# run NAME CMD...: runs one client on a far session of its own. @S in CMD
+# is the name of the session.
+run() {
+	local name=$1
+	shift
+	if [ -n "${ONLY:-}" ] && [[ " $ONLY " != *" $name "* ]]; then return; fi
+	local s="w-$name" args=() a
+	env "${RENV[@]}" "$TUIOS" new "$s" --detach --cwd "$R/HOME" >/dev/null
+	sleep 1
+	env "${RENV[@]}" "$TUIOS" send-text -s "$s" 'clear; echo WANBENCH-READY' >/dev/null
+	env "${RENV[@]}" "$TUIOS" send-keys -s "$s" Enter >/dev/null
+	for a in "$@"; do args+=("${a//@S/$s}"); done
+	echo "== $name: ${args[*]}" >>"$D/commands.txt"
+	env "${CENV[@]}" "$OUT/wanbench" run -name "$name" -stats /tmp/link.json -out "$D/$name.json" \
+		-ns "$NS" -link "$LINK" -phases "$PHASES" -flood-bin "$OUT/wanbench" \
+		-cleanup 'pkill -x mosh-server; pkill -x etterminal; pkill -x script; true' \
+		-- "${args[@]}" 2>>"$D/run.log" | tee -a "$D/summary.txt" || echo "$name: failed" | tee -a "$D/summary.txt"
+	env "${RENV[@]}" "$TUIOS" kill-session "$s" >/dev/null 2>&1 || true
+	sleep 2
+}
+# NEGATIVE=1 runs only a client that never shows a key, to show that the
+# bench fails when no key comes back.
+if [ -n "${NEGATIVE:-}" ]; then
+	run noecho sh -c 'echo WANBENCH-READY; stty -echo; exec cat >/dev/null' @S
+	exit 0
+fi
+run ssh "$D/ssh-attach.sh" @S
+if command -v mosh >/dev/null && command -v mosh-server >/dev/null; then
+	run mosh mosh --ssh="$D/ssh-notty.sh" 10.9.0.2 -- $REMOTE @S
+else
+	echo "mosh: not installed, skipped" | tee -a "$D/summary.txt"
+fi
+if [ -n "${ET:-}" ]; then
+	run et "$ET/et" -F "$D/ssh_config" --serverfifo "$D/et.fifo" --terminal-path "$ET/etterminal" \
+		--telemetry=false --silent --port 2022 --command "$REMOTE @S" 10.9.0.2
+else
+	echo "et: ET not set, skipped" | tee -a "$D/summary.txt"
+fi
+run trp "$TUIOS" connect --pin "$PIN" tuios://10.9.0.2:7878/@S
+help=$("$TUIOS" connect --help 2>&1 || true)
+if [[ $help == *--state-sync* ]]; then
+	run trp-state "$TUIOS" connect --state-sync --pin "$PIN" tuios://10.9.0.2:7878/@S
+	run trp-predict "$TUIOS" connect --predict on --pin "$PIN" tuios://10.9.0.2:7878/@S
+	run trp-both "$TUIOS" connect --state-sync --predict on --pin "$PIN" tuios://10.9.0.2:7878/@S
+fi
+env "${RENV[@]}" "$TUIOS" kill-server >/dev/null 2>&1 || true
+cp /tmp/link.json "$D/link.json"
