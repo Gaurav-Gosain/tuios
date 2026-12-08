@@ -115,6 +115,9 @@ func (m *OS) onCwdChange(msg CwdChangedMsg) tea.Cmd {
 	}
 
 	m.tapeDetect.seenWin, m.tapeDetect.seenDir = msg.WindowID, dir
+	if cwdIsSpoofed(focused.ShellPgid, dir) {
+		return nil
+	}
 	return m.scheduleTapeDetect(dir)
 }
 
@@ -140,6 +143,9 @@ func (m *OS) tapeFollowFocus() tea.Cmd {
 	}
 	m.tapeDetect.seenWin, m.tapeDetect.seenDir = id, dir
 	if dir == "" || m.ScriptMode || !m.tapeAutorunEnabled() {
+		return nil
+	}
+	if w := m.GetFocusedWindow(); w != nil && cwdIsSpoofed(w.ShellPgid, dir) {
 		return nil
 	}
 	return m.scheduleTapeDetect(dir)

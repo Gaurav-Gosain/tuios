@@ -22,9 +22,14 @@ const (
 	fsString
 	fsPass
 	fsDrop
+	fsCSIDrop
 )
 
 const stringHeadMax = 256
+
+const oscHoldMax = 64 << 10
+
+const oscNumberMax = 16
 
 const csiMax = 128
 
@@ -57,24 +62,25 @@ func (f *queryFilter) Write(b []byte) []byte {
 				f.state = fsString
 				f.esc = false
 			case esc:
-				out = append(out, esc)
 			default:
 				out = append(out, f.head...)
 				out = append(out, c)
 				f.head = f.head[:0]
 				f.state = fsGround
 			}
-		case fsCSI:
+		case fsCSI, fsCSIDrop:
 			switch {
 			case c == esc:
-				out = append(out, f.head...)
 				f.head = append(f.head[:0], c)
 				f.state = fsEsc
 			case c == can || c == sub:
-				out = append(out, f.head...)
 				out = append(out, c)
 				f.head = f.head[:0]
 				f.state = fsGround
+			case f.state == fsCSIDrop:
+				if c >= 0x40 && c <= 0x7e {
+					f.state = fsGround
+				}
 			case c >= 0x40 && c <= 0x7e:
 				f.head = append(f.head, c)
 				if !isCSIRequest(f.head) {
@@ -85,9 +91,8 @@ func (f *queryFilter) Write(b []byte) []byte {
 			default:
 				f.head = append(f.head, c)
 				if len(f.head) > csiMax {
-					out = append(out, f.head...)
 					f.head = f.head[:0]
-					f.state = fsGround
+					f.state = fsCSIDrop
 				}
 			}
 		case fsString, fsPass, fsDrop:
@@ -114,8 +119,8 @@ func (f *queryFilter) stringByte(out []byte, c byte) []byte {
 			f.state = fsGround
 			return out
 		}
-		if f.state == fsString {
-			out = append(out, f.head...)
+		if f.state == fsPass {
+			out = append(out, esc, '\\')
 		}
 		f.head = append(f.head[:0], esc)
 		f.state = fsEsc
@@ -139,10 +144,7 @@ func (f *queryFilter) stringByte(out []byte, c byte) []byte {
 		f.state = fsGround
 		return out
 	case can, sub:
-		if f.state == fsString {
-			out = append(out, f.head...)
-		}
-		if f.state != fsDrop {
+		if f.state == fsPass {
 			out = append(out, c)
 		}
 		f.head = f.head[:0]
@@ -169,10 +171,9 @@ func (f *queryFilter) stringByte(out []byte, c byte) []byte {
 			f.state = fsDrop
 		}
 		f.head = f.head[:0]
-	} else if len(f.head) > stringHeadMax {
-		out = append(out, f.head...)
+	} else if len(f.head) > stringHeadMax && (f.head[1] != ']' || len(f.head) > oscHoldMax) {
 		f.head = f.head[:0]
-		f.state = fsPass
+		f.state = fsDrop
 	}
 	return out
 }
@@ -196,8 +197,11 @@ func isCSIRequest(seq []byte) bool {
 			break
 		}
 	}
-	p := string(params)
-	nums := strings.Split(p, ";")
+	nums := strings.Split(string(params), ";")
+	for i, n := range nums {
+		nums[i] = trimZeros(n)
+	}
+	p := strings.Join(nums, ";")
 	first := nums[0]
 	switch {
 	case final == 'c' && inter == "":
@@ -252,6 +256,8 @@ func decideEarly(seq []byte) (decided, keep bool, out []byte) {
 	}
 	body := seq[2:]
 	switch seq[1] {
+	case ']':
+		return decideOSCEarly(seq)
 	case 'P':
 		if len(body) < 2 {
 			return false, false, nil
@@ -278,6 +284,45 @@ func decideEarly(seq []byte) (decided, keep bool, out []byte) {
 		return true, keep, out
 	}
 	return false, false, nil
+}
+
+func decideOSCEarly(seq []byte) (decided, keep bool, out []byte) {
+	body := seq[2:]
+	semi := bytes.IndexByte(body, ';')
+	num := body
+	if semi >= 0 {
+		num = body[:semi]
+	}
+	for _, c := range num {
+		if c < '0' || c > '9' {
+			return true, true, seq
+		}
+	}
+	if semi < 0 {
+		if len(num) > oscNumberMax {
+			return true, false, nil
+		}
+		return false, false, nil
+	}
+	switch trimZeros(string(num)) {
+	case "4", "5", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "21":
+		return false, false, nil
+	case "52":
+		_, data, ok := bytes.Cut(body[semi+1:], []byte(";"))
+		if !ok || len(data) == 0 || (data[0] == '?' && len(data) == 1) {
+			return false, false, nil
+		}
+		return true, true, seq
+	}
+	return true, true, seq
+}
+
+func trimZeros(s string) string {
+	t := strings.TrimLeft(s, "0")
+	if t == "" && s != "" {
+		return "0"
+	}
+	return t
 }
 
 func decideString(seq []byte) (bool, []byte) {
@@ -331,7 +376,7 @@ func kittyCommand(keys, rest []byte) (bool, []byte) {
 
 func isOSCQuery(body string) bool {
 	cmd, args, _ := strings.Cut(body, ";")
-	switch cmd {
+	switch trimZeros(cmd) {
 	case "4", "5":
 		parts := strings.Split(args, ";")
 		for i := 1; i < len(parts); i += 2 {

@@ -26,20 +26,27 @@ type textSizingWinState struct {
 	scrollback   int
 	scrollOffset int
 	x, y, w, h   int
-	count        int
+	gen          uint64
 }
+
+const (
+	maxTextSizingPlacements = 256
+	maxTextSizingBytes      = 1 << 20
+)
 
 type TextSizingState struct {
 	mu            sync.Mutex
 	placements    map[string][]*textSizingPlacement
 	pendingOutput []byte
 	lastState     map[string]textSizingWinState
+	gen           map[string]uint64
 }
 
 func NewTextSizingState() *TextSizingState {
 	return &TextSizingState{
 		placements: make(map[string][]*textSizingPlacement),
 		lastState:  make(map[string]textSizingWinState),
+		gen:        make(map[string]uint64),
 	}
 }
 
@@ -88,18 +95,50 @@ func (m *OS) setupTextSizingPassthrough(window *terminal.Window) {
 			win.ID[:min(8, len(win.ID))], cursorX, cursorY, scrollbackLen, absLine)
 
 		m.TextSizingState.mu.Lock()
-		m.TextSizingState.placements[win.ID] = append(
-			m.TextSizingState.placements[win.ID],
-			&textSizingPlacement{
-				RawOSC:  oscCopy,
-				GuestX:  cursorX,
-				AbsLine: absLine,
-				Scale:   scale,
-				TextLen: textLen,
-			},
-		)
+		m.TextSizingState.add(win.ID, &textSizingPlacement{
+			RawOSC:  oscCopy,
+			GuestX:  cursorX,
+			AbsLine: absLine,
+			Scale:   scale,
+			TextLen: textLen,
+		})
 		m.TextSizingState.mu.Unlock()
 	})
+}
+
+func (s *TextSizingState) add(winID string, p *textSizingPlacement) {
+	list := s.placements[winID]
+	kept := list[:0]
+	for _, old := range list {
+		if old.GuestX == p.GuestX && old.AbsLine == p.AbsLine {
+			s.drop(old)
+			continue
+		}
+		kept = append(kept, old)
+	}
+	kept = append(kept, p)
+	total := 0
+	for _, q := range kept {
+		total += len(q.RawOSC)
+	}
+	first := 0
+	for first < len(kept)-1 && (len(kept)-first > maxTextSizingPlacements || total > maxTextSizingBytes) {
+		total -= len(kept[first].RawOSC)
+		s.drop(kept[first])
+		first++
+	}
+	kept = append(kept[:0], kept[first:]...)
+	if len(kept) < len(list) {
+		clear(list[len(kept):])
+	}
+	s.placements[winID] = kept
+	s.gen[winID]++
+}
+
+func (s *TextSizingState) drop(p *textSizingPlacement) {
+	if p.IsPlaced {
+		eraseAt(&s.pendingOutput, p.PlacedAtX, p.PlacedAtY, min(p.TextLen*p.Scale, 120), p.Scale)
+	}
 }
 
 func eraseAt(buf *[]byte, x, y, cols, rows int) {
@@ -167,7 +206,7 @@ func (m *OS) RefreshTextSizing() {
 			scrollback:   scrollbackLen,
 			scrollOffset: w.ScrollbackOffset,
 			x:            w.X + m.sessionView.dx, y: w.Y + m.sessionView.dy, w: w.Width, h: w.Height,
-			count: len(placements),
+			gen: m.TextSizingState.gen[w.ID],
 		}
 		if m.TextSizingState.lastState[w.ID] == curState {
 			continue
@@ -243,6 +282,7 @@ func (m *OS) ClearTextSizingPlacements(windowID string) {
 	}
 	delete(m.TextSizingState.placements, windowID)
 	delete(m.TextSizingState.lastState, windowID)
+	delete(m.TextSizingState.gen, windowID)
 	m.TextSizingState.mu.Unlock()
 
 	if m.PostRenderWriter != nil {
