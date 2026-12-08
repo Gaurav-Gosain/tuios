@@ -12104,6 +12104,130 @@ func (msgs Messages) CopyModeYanked(n string) string {
 	return Catalog.Format(msgs.locale, "copyModeYanked", map[string]any{"n": n})
 }
 
+// MultiCopyNeedsPanes says "Multi copy mode needs two or more panes in multifocus. Add panes with {click}."
+// in the language the app shows.
+func MultiCopyNeedsPanes(click string) string { return In(i18n.Locale()).MultiCopyNeedsPanes(click) }
+
+// MultiCopyNeedsPanes says "Multi copy mode needs two or more panes in multifocus. Add panes with {click}."
+// in the language of msgs.
+func (msgs Messages) MultiCopyNeedsPanes(click string) string {
+	return Catalog.Format(msgs.locale, "multiCopyNeedsPanes", map[string]any{"click": click})
+}
+
+// MultiCopyHint says "Copy mode in {n} panes. Keys go to all of them. Select with v, then press y to copy from all. Press Tab to change the…"
+// in the language the app shows.
+func MultiCopyHint(n string) string { return In(i18n.Locale()).MultiCopyHint(n) }
+
+// MultiCopyHint says "Copy mode in {n} panes. Keys go to all of them. Select with v, then press y to copy from all. Press Tab to change the…"
+// in the language of msgs.
+func (msgs Messages) MultiCopyHint(n string) string {
+	return Catalog.Format(msgs.locale, "multiCopyHint", map[string]any{"n": n})
+}
+
+// MultiCopyChip says "{n} panes, {format}"
+// in the language the app shows.
+func MultiCopyChip(n string, format string) string { return In(i18n.Locale()).MultiCopyChip(n, format) }
+
+// MultiCopyChip says "{n} panes, {format}"
+// in the language of msgs.
+func (msgs Messages) MultiCopyChip(n string, format string) string {
+	return Catalog.Format(msgs.locale, "multiCopyChip", map[string]any{"n": n, "format": format})
+}
+
+// MultiCopyFormatNow says "Multi copy format: {format}"
+// in the language the app shows.
+func MultiCopyFormatNow(format string) string { return In(i18n.Locale()).MultiCopyFormatNow(format) }
+
+// MultiCopyFormatNow says "Multi copy format: {format}"
+// in the language of msgs.
+func (msgs Messages) MultiCopyFormatNow(format string) string {
+	return Catalog.Format(msgs.locale, "multiCopyFormatNow", map[string]any{"format": format})
+}
+
+// MultiCopyNoSelection says "No pane has a selection. Press v or V to select, then press y."
+// in the language the app shows.
+func MultiCopyNoSelection() string { return In(i18n.Locale()).MultiCopyNoSelection() }
+
+// MultiCopyNoSelection says "No pane has a selection. Press v or V to select, then press y."
+// in the language of msgs.
+func (msgs Messages) MultiCopyNoSelection() string {
+	return Catalog.Format(msgs.locale, "multiCopyNoSelection", nil)
+}
+
+// MultiCopyCopied says "Copied {copied} of {total} panes as {format} ({n} characters)."
+// in the language the app shows.
+func MultiCopyCopied(copied string, total string, format string, n string) string {
+	return In(i18n.Locale()).MultiCopyCopied(copied, total, format, n)
+}
+
+// MultiCopyCopied says "Copied {copied} of {total} panes as {format} ({n} characters)."
+// in the language of msgs.
+func (msgs Messages) MultiCopyCopied(copied string, total string, format string, n string) string {
+	return Catalog.Format(msgs.locale, "multiCopyCopied", map[string]any{"copied": copied, "total": total, "format": format, "n": n})
+}
+
+// MultiCopyFound says "\"{query}\" is in {found} of {total} panes."
+// in the language the app shows.
+func MultiCopyFound(query string, found string, total string) string {
+	return In(i18n.Locale()).MultiCopyFound(query, found, total)
+}
+
+// MultiCopyFound says "\"{query}\" is in {found} of {total} panes."
+// in the language of msgs.
+func (msgs Messages) MultiCopyFound(query string, found string, total string) string {
+	return Catalog.Format(msgs.locale, "multiCopyFound", map[string]any{"query": query, "found": found, "total": total})
+}
+
+// MultiCopyPlain says "Plain"
+// in the language the app shows.
+func MultiCopyPlain() string { return In(i18n.Locale()).MultiCopyPlain() }
+
+// MultiCopyPlain says "Plain"
+// in the language of msgs.
+func (msgs Messages) MultiCopyPlain() string {
+	return Catalog.Format(msgs.locale, "multiCopyPlain", nil)
+}
+
+// MultiCopyMarkdown says "Markdown"
+// in the language the app shows.
+func MultiCopyMarkdown() string { return In(i18n.Locale()).MultiCopyMarkdown() }
+
+// MultiCopyMarkdown says "Markdown"
+// in the language of msgs.
+func (msgs Messages) MultiCopyMarkdown() string {
+	return Catalog.Format(msgs.locale, "multiCopyMarkdown", nil)
+}
+
+// MultiCopyJSON says "JSON"
+// in the language the app shows.
+func MultiCopyJSON() string { return In(i18n.Locale()).MultiCopyJSON() }
+
+// MultiCopyJSON says "JSON"
+// in the language of msgs.
+func (msgs Messages) MultiCopyJSON() string {
+	return Catalog.Format(msgs.locale, "multiCopyJSON", nil)
+}
+
+// SetMultiCopyFormat says "Multi copy format"
+// in the language the app shows.
+func SetMultiCopyFormat() string { return In(i18n.Locale()).SetMultiCopyFormat() }
+
+// SetMultiCopyFormat says "Multi copy format"
+// in the language of msgs.
+func (msgs Messages) SetMultiCopyFormat() string {
+	return Catalog.Format(msgs.locale, "setMultiCopyFormat", nil)
+}
+
+// SetMultiCopyFormatDetail says "The format of a copy from many panes at once. Press Tab in multi copy mode to change it."
+// in the language the app shows.
+func SetMultiCopyFormatDetail() string { return In(i18n.Locale()).SetMultiCopyFormatDetail() }
+
+// SetMultiCopyFormatDetail says "The format of a copy from many panes at once. Press Tab in multi copy mode to change it."
+// in the language of msgs.
+func (msgs Messages) SetMultiCopyFormatDetail() string {
+	return Catalog.Format(msgs.locale, "setMultiCopyFormatDetail", nil)
+}
+
 // HelpTitle says "Keys"
 // in the language the app shows.
 func HelpTitle() string { return In(i18n.Locale()).HelpTitle() }

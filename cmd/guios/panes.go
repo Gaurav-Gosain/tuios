@@ -1037,8 +1037,8 @@ func (a *App) paneTerminal(c *ui.Context, pal *palette, s *proto.Session, p *pro
 	}
 	ui.Box(c.Key("body")).Grow(1).MinHeight(0).Children(func() {
 		switch {
-		case e != nil && e.term != nil && a.cm != nil && a.cm.pane == p.ID:
-			a.copyView(c, pal)
+		case e != nil && e.term != nil && a.copyFor(p.ID) != nil:
+			a.copyView(c, pal, a.copyFor(p.ID))
 		case e != nil && e.term != nil:
 			if auditPane != nil {
 				auditPane(p.ID, "live", e.term)

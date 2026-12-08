@@ -808,6 +808,9 @@ func (a *App) terminalPage(c *ui.Context, pal *palette) {
 		settingRow(c, pal, locales.SetCopyOnSelect(), locales.SetCopyOnSelectDetail(), func() {
 			toggle(c.Key("cos"), &s.CopyOnSelect, pal)
 		})
+		settingRow(c, pal, locales.SetMultiCopyFormat(), locales.SetMultiCopyFormatDetail(), func() {
+			popup(c, "multi-format", &s.MultiFormat, config.MultiCopyFormats, multiCopyFormatName, 170, pal)
+		})
 		settingRow(c, pal, locales.SetRightClick(), "", func() {
 			popup(c, "rc", &s.RightClick, []string{"menu", "paste", "copyOrPaste"}, func(id string) string {
 				return map[string]string{"menu": locales.SetRightClickMenu(), "paste": locales.SetRightClickPaste(), "copyOrPaste": locales.SetRightClickCopyOrPaste()}[id]

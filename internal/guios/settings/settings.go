@@ -79,6 +79,7 @@ type Settings struct {
 	DarkTheme    string  `json:"darkTheme"`
 	OptionAsAlt  bool    `json:"optionAsAlt"`
 	CopyOnSelect bool    `json:"copyOnSelect"`
+	MultiFormat  string  `json:"-"`
 	Clipboard    string  `json:"clipboard"`  // programs reading it: "ask", "allow" or "deny"
 	RightClick   string  `json:"rightClick"` // "menu", "paste" or "copyOrPaste"
 	// ScrollPrecision scales a touchpad's scrolling, and ScrollDiscrete is

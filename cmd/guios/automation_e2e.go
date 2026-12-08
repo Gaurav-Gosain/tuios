@@ -319,6 +319,14 @@ func startProbe(a *App) {
 							m := map[string]any{"open": a.cm != nil, "clip": copied}
 							if a.cm != nil {
 								m["cy"], m["cx"] = a.cm.cy, a.cm.cx
+								m["message"] = a.cm.message
+							}
+							if a.mc != nil {
+								var panes []map[string]any
+								for _, cm := range append([]*copyMode{a.cm}, a.mc.peers...) {
+									panes = append(panes, map[string]any{"pane": cm.pane, "visual": int(cm.visual), "cy": cm.cy, "cx": cm.cx, "query": cm.query})
+								}
+								m["multi"], m["format"] = panes, a.mc.format
 							}
 							got <- m
 						})

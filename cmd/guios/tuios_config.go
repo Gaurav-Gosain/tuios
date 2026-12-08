@@ -13,6 +13,7 @@ func tuiosHeld(dst *settings.Settings, src settings.Settings) {
 	dst.Approvals, dst.ReplyRows = src.Approvals, src.ReplyRows
 	dst.RailSections, dst.RailCustom, dst.RailPane = src.RailSections, src.RailCustom, src.RailPane
 	dst.Dock = src.Dock
+	dst.MultiFormat = src.MultiFormat
 }
 
 const approvalsHarness = "claude-code"
@@ -40,6 +41,10 @@ func tuiosFromConfig(s *settings.Settings, cfg *config.UserConfig) {
 	s.ReplyRows = cfg.Agents.ReplyRowsOr(0)
 	s.Dock = cfg.Dock
 	s.HintsOpen = cfg.Hints.OpenEnabled()
+	s.MultiFormat = config.MultiCopyFormatPlain
+	if slices.Contains(config.MultiCopyFormats, cfg.Appearance.Selection.MultiFormat) {
+		s.MultiFormat = cfg.Appearance.Selection.MultiFormat
+	}
 }
 
 func (a *App) followTuiosConfig() {
@@ -69,7 +74,7 @@ func (a *App) followTuiosConfig() {
 }
 
 func saveTuiosSettings(old, s settings.Settings) error {
-	if old.KeepHistory == s.KeepHistory && old.ResumeAgents == s.ResumeAgents && old.Shell == s.Shell && old.Approvals == s.Approvals {
+	if old.KeepHistory == s.KeepHistory && old.ResumeAgents == s.ResumeAgents && old.Shell == s.Shell && old.Approvals == s.Approvals && old.MultiFormat == s.MultiFormat {
 		return nil
 	}
 	cfg, err := config.LoadUserConfig()
@@ -94,6 +99,9 @@ func saveTuiosSettings(old, s settings.Settings) error {
 		} else {
 			cfg.Agents.Approvals.Enabled = nil
 		}
+	}
+	if old.MultiFormat != s.MultiFormat {
+		cfg.Appearance.Selection.MultiFormat = s.MultiFormat
 	}
 	_, err = config.SaveUserConfig(cfg)
 	return err

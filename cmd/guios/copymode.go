@@ -230,10 +230,16 @@ func (a *App) openCopyMode() {
 	if s == nil {
 		return
 	}
-	id := a.focusOf(s)
+	if cm := a.newCopyMode(a.focusOf(s)); cm != nil {
+		cm.message = locales.CopyModeHint()
+		a.cm, a.mc = cm, nil
+	}
+}
+
+func (a *App) newCopyMode(id string) *copyMode {
 	e := a.terms[id]
 	if e == nil || e.term == nil {
-		return
+		return nil
 	}
 	cols, _ := e.term.Size()
 	cm := &copyMode{pane: id, cols: cols}
@@ -251,8 +257,7 @@ func (a *App) openCopyMode() {
 	cm.cx = len(cm.rows[cm.cy])
 	cm.shown = 30
 	cm.top = max(0, cm.cy-cm.shown+1)
-	cm.message = locales.CopyModeHint()
-	a.cm = cm
+	return cm
 }
 
 func wrapRows(text string, cols int) ([][]rune, []bool) {
@@ -280,7 +285,7 @@ var copyNative = map[string]string{
 	config.ActionCopyModeWordBackward: "b",
 }
 
-func (a *App) copyKey(k string) {
+func (a *App) copyKeyOne(k string) {
 	cm := a.cm
 	if cm == nil {
 		return
@@ -503,7 +508,7 @@ func (a *App) copyTyped(text string) {
 }
 
 func (a *App) closeCopyMode() {
-	a.cm = nil
+	a.cm, a.mc = nil, nil
 	a.defer_(a.focusTerminal)
 }
 
@@ -813,8 +818,7 @@ func (cm *copyMode) selected() string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-func (a *App) copyView(c *ui.Context, pal *palette) {
-	cm := a.cm
+func (a *App) copyView(c *ui.Context, pal *palette, cm *copyMode) {
 	size := a.set.FontSize
 	rowH := float32(math.Ceil(float64(size * a.set.LineHeight * 1.32)))
 	cellW := float32(math.Ceil(float64(size * 0.6)))
@@ -827,7 +831,7 @@ func (a *App) copyView(c *ui.Context, pal *palette) {
 			cellW = float32(w) / a.cmScale
 		}
 	}
-	box := ui.Column(c.Key("copymode")).Fill().Padding(copyPadY, copyPadX).Focusable().FocusRing(false).AutoFocus().Bind(&cm.ref).Clip().Label(locales.CopyModeLabel())
+	box := ui.Column(c.Key("copymode")).Fill().Padding(copyPadY, copyPadX).Focusable().FocusRing(false).Bind(&cm.ref).Clip().Label(locales.CopyModeLabel())
 	box.HandleInput(func(ev ui.InputEvent) bool {
 		switch ev.Kind {
 		case ui.InputPointerDown, ui.InputPointerMove:
@@ -867,6 +871,9 @@ func (a *App) copyView(c *ui.Context, pal *palette) {
 		}
 		return false
 	})
+	if cm == a.cm {
+		box.AutoFocus()
+	}
 	box.TextCaret(ui.Rect{})
 	box.Draw(func(p *ui.Painter, _ ui.Rect) {
 		if s := p.Scale(); s > 0 && s != a.cmScale {
@@ -1012,6 +1019,11 @@ func (a *App) copyView(c *ui.Context, pal *palette) {
 			chip(c, pal, pal.accent.Alpha(0.18), pal.accent, func() {
 				ui.Text(c, mode).FontSize(fsSmall).FontWeight(wSemibold).SingleLine()
 			}).Shrink(0)
+			if a.mc != nil {
+				chip(c, pal, pal.accent.Alpha(0.10), pal.accentText, func() {
+					ui.Text(c, locales.MultiCopyChip(strconv.Itoa(len(a.mc.peers)+1), multiCopyFormatName(a.mc.format))).FontSize(fsSmall).FontWeight(wMedium).SingleLine()
+				}).Shrink(0)
+			}
 			switch {
 			case cm.searching:
 				prompt := "/"

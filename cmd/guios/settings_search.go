@@ -50,6 +50,7 @@ func settingsIndex() []searchEntry {
 		{"terminal", locales.SetBlink(), "cursor-style-blink cursor caret"},
 		{"terminal", locales.SetOptionMeta(), "macos-option-as-alt alt meta emacs readline keyboard"},
 		{"terminal", locales.SetCopyOnSelect(), "copy-on-select clipboard selection"},
+		{"terminal", locales.SetMultiCopyFormat(), "multi_format multi copy multifocus markdown json plain selection"},
 		{"terminal", locales.SetRightClick(), "right-click-action context menu paste mouse"},
 		{"terminal", locales.SetClipboardRead(), "clipboard-read osc 52 paste privacy"},
 		{"terminal", locales.SetWheelScroll(), "mouse-scroll-multiplier discrete scroll speed wheel notch rows"},
