@@ -7073,3 +7073,31 @@ A busy neighbour on the same core still slows the thread: with a busy loop on
 each of the test's CPUs and their SMT siblings, the best thread time rose to
 0.59-0.78 ms. The other test processes in CI are busy in bursts, so the
 shorter runs are more likely to see a quiet core.
+
+## 2026-12 browser build (Learn tuios)
+
+`cmd/tuios-wasm/perf.mjs` measures the browser build in headless Chromium.
+It reports the wasm size, the start timings, the key latency, the frame times
+and the main thread time per frame, split into Go, the Go to JS bridge, the
+terminal (xterm.js) and the browser. It runs four scenes: typing, a flood of
+output, mouse wheel scrolling and the rain animation. `--budget` checks the
+result against `cmd/tuios-wasm/perf-budget.json`, and the learn-web job runs
+it.
+
+The terminal draws with xterm.js and its WebGL addon. With a GPU, drawing is
+a small share: 1 to 5 % of the main thread goes to xterm.js. Without a GPU,
+Chromium draws WebGL in software (SwiftShader or llvmpipe) and reads every
+frame back to the CPU. The page now picks the canvas 2D renderer there.
+
+Headless Chromium without a GPU, 1400x900, three runs each:
+
+| Scene | WebGL (before) | Canvas 2D (after) |
+|-------|----------------|-------------------|
+| Typing, key to screen p95 | 143 to 284 ms | 15 to 16 ms |
+| Typing, main thread per frame | 86 to 99 ms | 6 to 14 ms |
+| Typing, dropped frames | 681 to 826 | 14 to 147 |
+| Wheel, main thread per frame | 68 to 146 ms | 8 to 10 ms |
+| Wheel, dropped frames | 564 to 1297 | 13 to 29 |
+
+With a GPU (`--gpu`) the page keeps WebGL: key to screen p95 16 ms, 5 ms of
+main thread per typed frame.

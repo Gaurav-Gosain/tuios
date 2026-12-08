@@ -12,7 +12,13 @@ cmd/tuios-wasm/build.sh out/      # build the files the docs site needs
 node cmd/tuios-wasm/serve.mjs out/ 8765   # then open http://127.0.0.1:8765
 node cmd/tuios-wasm/smoke.mjs out/        # headless Chromium check
 node cmd/tuios-wasm/smoke-lessons.mjs out/ frames/ basics  # a track by show me, a frame per step
+node cmd/tuios-wasm/perf.mjs out/ perf.json --budget=cmd/tuios-wasm/perf-budget.json  # speed and size
 ```
+
+The page picks the canvas 2D renderer when WebGL runs without a GPU, and
+WebGL otherwise. `?renderer=webgl`, `canvas`, `dom` or `vtgl` picks one.
+A page that hosts the build, as tuios.dev/learn does, should pick the same way:
+copy `softwareWebgl` from `web/index.html`.
 
 `build.sh` writes:
 

@@ -1,0 +1,9 @@
+{
+  "// ": "Limits for perf.mjs --budget in headless Chromium without a GPU, as CI runs it. The CI runner is slower than a desk machine, so each limit has room. docs/perf.md has the numbers.",
+  "renderer": { "is": "canvas" },
+  "wasm.brotli": { "max": 11000000 },
+  "start.firstFrame": { "max": 15000 },
+  "type.keyLatencyMs.p95": { "max": 80 },
+  "type.busyPerFrameMs": { "max": 30 },
+  "wheel.dropped": { "max": 250 }
+}

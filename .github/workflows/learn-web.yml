@@ -80,6 +80,17 @@ jobs:
           PLAYWRIGHT_CORE="$RUNNER_TEMP/pw/node_modules/playwright-core/index.mjs" \
             node cmd/tuios-wasm/smoke-lessons.mjs learn-web "$RUNNER_TEMP/lesson-frames" basics
 
+      # Key latency, frame time and size, against perf-budget.json. The
+      # runner has no GPU, so this also checks that the page draws with
+      # canvas 2D where WebGL would run in software.
+      - name: Perf budget in headless Chromium
+        run: |
+          chrome=${CHROME_BIN:-/usr/bin/google-chrome}
+          [ -x "$chrome" ] && export CHROMIUM=$chrome
+          PLAYWRIGHT_CORE="$RUNNER_TEMP/pw/node_modules/playwright-core/index.mjs" \
+            node cmd/tuios-wasm/perf.mjs learn-web "$RUNNER_TEMP/lesson-frames/perf.json" \
+            --budget=cmd/tuios-wasm/perf-budget.json
+
       - uses: actions/upload-artifact@v7
         if: always()
         with:
