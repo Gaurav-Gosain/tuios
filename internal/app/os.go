@@ -473,6 +473,7 @@ type OS struct {
 	arriving              bool
 	lastInteractionRender time.Time
 	frameWritten          frameWrittenClock
+	frameShown            func() bool
 	pointerMotionPending  bool
 	viewportResizing      bool
 	viewportResizeGen     uint64

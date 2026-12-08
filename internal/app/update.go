@@ -1012,6 +1012,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.takeScreenBack()
 		return m.Update(msg.inner)
 
+	case FrameShownMsg:
+		return m, m.handleFrameShown()
+
 	case frameDueMsg:
 		m.frameRate.dueArmed = false
 		_, changed, due := m.takePaneOutput(time.Now())
@@ -1877,6 +1880,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		case tea.MouseMotionMsg, tea.MouseWheelMsg:
 			m.budgetPointerMotion(time.Now())
 		}
+		m.holdInputFrame()
 		return newModel, cmd
 
 	case tea.WindowSizeMsg:

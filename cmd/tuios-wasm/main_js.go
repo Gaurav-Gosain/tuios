@@ -13,6 +13,7 @@ import (
 	"bytes"
 	"os"
 	"sync"
+	"sync/atomic"
 	"syscall/js"
 
 	tea "charm.land/bubbletea/v2"
@@ -35,6 +36,10 @@ type jsBridge struct {
 	event    js.Value
 	pending  [][]byte
 	pendingE []map[string]any
+
+	unshown atomic.Bool
+	shown   js.Func
+	onShown func()
 }
 
 var bridge = &jsBridge{}
@@ -69,6 +74,18 @@ func (b *jsBridge) send(fn js.Value, p []byte) {
 	arr := js.Global().Get("Uint8Array").New(len(p))
 	js.CopyBytesToJS(arr, p)
 	fn.Invoke(arr)
+	if b.onShown != nil && b.unshown.CompareAndSwap(false, true) {
+		js.Global().Call("requestAnimationFrame", b.shown)
+	}
+}
+
+func (b *jsBridge) paceFrames(onShown func()) {
+	b.onShown = onShown
+	b.shown = js.FuncOf(func(js.Value, []js.Value) any {
+		b.unshown.Store(false)
+		onShown()
+		return nil
+	})
 }
 
 func (b *jsBridge) emit(ev map[string]any) {
@@ -152,6 +169,8 @@ func main() {
 	)
 	prog = tea.NewProgram(model, opts...)
 	osModel.BindProgram(prog)
+	bridge.paceFrames(func() { send(app.FrameShownMsg{}) })
+	osModel.SetFrameShown(func() bool { return !bridge.unshown.Load() })
 
 	api := js.Global().Get("Object").New()
 	api.Set("onOutput", js.FuncOf(func(_ js.Value, args []js.Value) any {
