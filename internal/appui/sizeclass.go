@@ -142,7 +142,7 @@ func LayoutFor(w Window) Layout {
 
 func splitAtHinge(w Window) (Rect, Rect) {
 	h := w.Hinge
-	if h.Empty() || (w.Posture == Flat && !w.Separating) {
+	if (h.W <= 0 && h.H <= 0) || (w.Posture == Flat && !w.Separating) {
 		return Rect{}, Rect{}
 	}
 	if h.W < h.H {

@@ -549,8 +549,11 @@ func harnessName(h string) string {
 	return h
 }
 
-func (a *App) inboxActions(c *ui.Context, s *Style) {
+func (a *App) inboxActions(c *ui.Context, s *Style, quiet bool) {
 	b := BuildInbox(a.snap.Machines, a.filter)
+	if b.Decision == nil && quiet {
+		return
+	}
 	ui.Column(c).Padding(8, appui.PhoneMargin).Children(func() {
 		if b.Decision != nil {
 			a.decisionCard(c, s, *b.Decision, b.Approvals)

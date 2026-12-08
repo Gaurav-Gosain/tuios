@@ -1,0 +1,11 @@
+--- a/cmd/tuios-mobile/phone/app.go
++++ b/cmd/tuios-mobile/phone/app.go
+@@ -359,7 +359,7 @@
+ 	w, h := c.Size()
+ 	was := a.lay
+ 	a.lay = appui.LayoutFor(a.window(w, h))
+-	a.keepFocus(was, lastFocus)
++	_, _ = was, lastFocus
+ 	if a.lay.KeyBar != a.barNeed {
+ 		a.barNeed, a.barFlip = a.lay.KeyBar, false
+ 	}

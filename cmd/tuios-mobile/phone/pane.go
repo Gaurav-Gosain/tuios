@@ -130,18 +130,15 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 	a.flush = alone
 	a.terminal(c.Key("term-"+r.key()), s, r, p)
 	a.flush = false
-	tabletop := a.snap.Fold.Posture == appui.Tabletop && !a.lay.First.Empty()
-	if it != nil && appui.Answerable(it) && !tabletop {
+	if it != nil && appui.Answerable(it) && !a.tabletopOn() {
 		row := Row{Machine: r.Machine, Agent: ag, Item: it, Since: it.Since}
 		if ag != nil {
 			row.State = ag.State
 		}
 		a.floatingCard(c, s, row, false)
 	}
-	if a.keyBarShown() {
-		if !(a.snap.Fold.Posture == appui.Tabletop && !a.lay.First.Empty()) {
-			a.keyBar(c, s, p, r)
-		}
+	if a.keyBarShown() && !a.tabletopOn() {
+		a.keyBar(c, s, p, r)
 	}
 }
 
@@ -189,28 +186,30 @@ func (a *App) floatingCard(c *ui.Context, s *Style, r Row, narrow bool) {
 }
 
 type paneState struct {
-	flush            bool
-	keyText          string
-	hwKeys           bool
-	panX             float32
-	dragX            float32
-	dragY            float32
-	scrollRest       float32
-	fingers          map[uint64][2]float32
-	starts           map[uint64][2]float32
-	pinchFrom        float32
-	gestured         bool
-	cellW            float32
-	cellH            float32
-	cols, rows       int
-	offX, offY       float32
-	fitCols, fitRows int
+	flush              bool
+	keyText            string
+	hwKeys             bool
+	panX               float32
+	dragX              float32
+	dragY              float32
+	scrollRest         float32
+	fingers            map[uint64][2]float32
+	starts             map[uint64][2]float32
+	pinchFrom          float32
+	gestured           bool
+	cellW              float32
+	cellH              float32
+	cols, rows         int
+	shownFrom, shownTo int
+	offX, offY         float32
+	fitCols, fitRows   int
 }
 
-func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane) {
+func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane) bool {
 	t := p.Term()
 	box := ui.Box(c).Grow(1).Basis(0).Margin(0, 8).Focusable().FocusRing(false).ClipX().ClipY()
 	ps := ui.Local(box, "pane", func() paneState { return paneState{fingers: map[uint64][2]float32{}, starts: map[uint64][2]float32{}} })
+	box.Label(frameText(t.Frame(), ps.shownFrom, ps.shownTo))
 	ps.flush = a.flush
 	box.TextCaret(ui.Rect{W: 1, H: 16})
 	fit := a.lay.Width == appui.Compact
@@ -219,9 +218,13 @@ func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane) {
 		fitPane(p, ps, fit)
 	})
 	box.ObserveInput(func(ev ui.InputEvent) { a.termInput(r, p, ps, ev) })
-	if box.Clicked() || a.focusTerm {
+	clicked := box.Clicked()
+	if clicked || a.focusTerm {
 		a.focusTerm = false
 		box.Focus()
+	}
+	if box.Focused() {
+		a.termFocus = true
 	}
 	a.termGestures(box, r, p, ps)
 	box.ContextMenu(func(m *ui.Menu) {
@@ -237,6 +240,7 @@ func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane) {
 			a.Open(Route{Kind: routeThread, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: r.Harness}, false)
 		}
 	})
+	return clicked
 }
 
 const termMinSize = 7.5
@@ -267,25 +271,71 @@ func (a *App) drawTerm(pt *ui.Painter, rect ui.Rect, s *Style, t *termview.Term,
 	cellW := w10 / 100 * size
 	cellH := 18.0 / 13.0 * size
 	gridW := cellW * float32(f.Cols)
-	gridH := cellH * float32(f.Rows)
 	ps.cellW, ps.cellH, ps.cols, ps.rows = cellW, cellH, f.Cols, f.Rows
 	maxPan := max(0, gridW-avail)
 	ps.panX = min(max(ps.panX, 0), maxPan)
 	x := rect.X + pad - ps.panX
-	overflow := gridH > rect.H-2*pad
+	used := usedRows(f)
+	usedH := cellH * float32(used)
+	overflow := usedH > rect.H-2*pad
+	back := t.Offset() > 0
+	fit := int((rect.H - 2*pad) / cellH)
 	y := rect.Y + pad
+	ps.shownFrom, ps.shownTo = 0, 0
 	if overflow {
-		y = rect.Y + rect.H - pad - gridH
+		ps.shownTo = fit
+		if !back {
+			y = rect.Y + rect.H - pad - usedH
+			ps.shownFrom, ps.shownTo = used-fit, used
+		}
 	}
 	ps.offX, ps.offY = x-rect.X, y-rect.Y
 	pt.Clip(rect, 12, func() {
 		drawFrame(pt, x, y, f, size, cellW, cellH, s)
 		if overflow {
-			top := rect
-			top.H = 40
-			pt.FillGradient(top, ui.LinearGradient{Stops: []ui.GradientStop{{At: 0, Color: bg}, {At: 1, Color: ui.Color{R: bg.R, G: bg.G, B: bg.B, A: 0}}}, Angle: 180}, 0)
+			edge, angle := rect, float32(180)
+			edge.H = 40
+			if back {
+				edge.Y, angle = rect.Y+rect.H-edge.H, 0
+			}
+			pt.FillGradient(edge, ui.LinearGradient{Stops: []ui.GradientStop{{At: 0, Color: bg}, {At: 1, Color: ui.Color{R: bg.R, G: bg.G, B: bg.B, A: 0}}}, Angle: angle}, 0)
 		}
 	})
+}
+
+func frameText(f termview.Frame, from, to int) string {
+	var b strings.Builder
+	var row strings.Builder
+	lines := f.Lines
+	if to > 0 && to <= len(lines) && from >= 0 && from < to {
+		lines = lines[from:to]
+	}
+	for i, line := range lines {
+		if i > 0 {
+			b.WriteByte('\n')
+		}
+		row.Reset()
+		for _, run := range line.Runs {
+			row.WriteString(run.Text)
+		}
+		b.WriteString(strings.TrimRight(row.String(), " "))
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+func usedRows(f termview.Frame) int {
+	n := 0
+	if f.Cursor != nil {
+		n = f.Cursor.Y + 1
+	}
+	for i := len(f.Lines) - 1; i >= n; i-- {
+		for _, run := range f.Lines[i].Runs {
+			if run.Bg != nil || strings.TrimSpace(run.Text) != "" {
+				return i + 1
+			}
+		}
+	}
+	return n
 }
 
 const minFitCols, minFitRows = 20, 6
@@ -671,7 +721,7 @@ func (a *App) paneReply(c *ui.Context, s *Style, r Route) {
 		return
 	}
 	d := a.draft("reply-" + r.key())
-	ui.Row(c).Margin(8, 12).Height(52).Radius(26).Background(s.Well).Padding(0, 6, 0, 20).AlignItems(ui.Center).Gap(8).Children(func() {
+	ui.Row(c.Key("replyrow")).Margin(8, 12).Height(52).Radius(26).Background(s.Well).Padding(0, 6, 0, 20).AlignItems(ui.Center).Gap(8).Children(func() {
 		in := ui.TextInput(c.Key("reply"), d).Placeholder("Message "+r.Title).PlaceholderColor(s.Text3).Padding(0).Font(UIFont).FontSize(16).
 			TextColor(s.Text).Background(ui.Color{}).Border(0, ui.Color{}).ReturnKey(ui.ReturnSend).Grow(1).Basis(0)
 		send := ui.ButtonBase(c.Key("send")).Size(40, 40).Radius(20).Background(s.Fill2).Center().Label("Send").Children(func() {

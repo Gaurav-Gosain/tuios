@@ -1,0 +1,13 @@
+--- a/internal/appui/termview/term.go
++++ b/internal/appui/termview/term.go
+@@ -163,8 +163,8 @@
+ 	h := t.historyLocked()
+ 	moved := int(h - t.seen)
+ 	t.seen = h
+-	if t.offset > 0 {
+-		t.offset = max(0, t.offset+moved)
++	if t.offset > 0 && moved > 0 {
++		t.offset += moved
+ 	}
+ 	t.offset = min(t.offset, t.emu.ScrollbackLen())
+ }

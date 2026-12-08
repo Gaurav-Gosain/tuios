@@ -94,7 +94,7 @@ type windowsState struct {
 }
 
 func (a *App) sessionScreen(c *ui.Context, s *Style, r Route, alone bool) {
-	if !alone && a.lay.Panes != 1 {
+	if (!alone || a.tabletopOn()) && a.lay.Panes != 1 {
 		a.stage(c, s, r)
 		return
 	}
@@ -150,6 +150,9 @@ func (a *App) loadWindows(r Route, st *windowsState) {
 		ws, err := a.B.Windows(r.Machine, r.Session)
 		a.pending <- func() {
 			st.ws, st.err = ws, ""
+			for _, w := range ws {
+				a.titles[Route{Machine: r.Machine, Session: r.Session, Window: w.ID}.key()] = windowTitle(w)
+			}
 			if err != nil {
 				st.err = err.Error()
 			}
@@ -181,6 +184,7 @@ func (a *App) stage(c *ui.Context, s *Style, r Route) {
 				}
 				for _, w := range ws {
 					st.titles[w.ID] = windowTitle(w)
+					a.titles[Route{Machine: r.Machine, Session: r.Session, Window: w.ID}.key()] = windowTitle(w)
 				}
 				if st.tree == nil && len(ws) > 0 {
 					st.tree = chain(ws)
@@ -210,7 +214,10 @@ func (a *App) stage(c *ui.Context, s *Style, r Route) {
 		c.Invalidate()
 	}
 	if tree != nil && b.W > 0 {
-		h := b.H - appui.KeyBarHeight
+		h := b.H
+		if a.keyBarShown() && !a.tabletopOn() {
+			h -= appui.KeyBarHeight
+		}
 		cols := max(1, int(b.W/minTileW))
 		rows := max(1, int(h/minTileH))
 		tree, hidden = fit(tree, focus, cols, rows, waits)
@@ -233,8 +240,9 @@ func (a *App) stage(c *ui.Context, s *Style, r Route) {
 		ui.Column(c).Grow(1).Basis(0).Children(func() {
 			a.drawTree(c, s, r, tree, focus, st, nil)
 		})
-		pr := Route{Kind: routePane, Machine: r.Machine, Session: r.Session, Window: focus}
-		if p := a.panes[pr.key()]; p != nil && a.keyBarShown() {
+		pr := Route{Kind: routePane, Machine: r.Machine, Session: r.Session, Window: focus, Title: st.titles[focus]}
+		a.stageFocus = &pr
+		if p := a.panes[pr.key()]; p != nil && a.keyBarShown() && !a.tabletopOn() {
 			a.keyBar(c, s, p, pr)
 		}
 	})
@@ -457,8 +465,10 @@ func (a *App) stagePane(c *ui.Context, s *Style, r Route, window, focus string, 
 			s.Tile(c, harness, 20, s.StateColor(stateOf(ag), it), s.Pane)
 			s.Txt(c, name, appui.Font{Size: 14, Line: 18, Weight: 500}, s.Text).SingleLine().Ellipsis("...").Grow(1).Basis(0)
 		})
-		a.terminal(c.Key("t-"+window), s, pr, p)
-		if it != nil && appui.Answerable(it) {
+		if a.terminal(c.Key("t-"+window), s, pr, p) && window != focus {
+			a.focusStage(window)
+		}
+		if it != nil && appui.Answerable(it) && !(a.tabletopOn() && window == focus) {
 			row := Row{Machine: r.Machine, Agent: ag, Item: it, Since: it.Since, State: stateOf(ag)}
 			w := card.Bounds().W
 			if w == 0 {
@@ -468,12 +478,17 @@ func (a *App) stagePane(c *ui.Context, s *Style, r Route, window, focus string, 
 		}
 	})
 	if card.Clicked() && window != focus {
-		a.pending <- func() {
-			if top := a.top(); top != nil {
-				top.Window = window
-			}
+		a.focusStage(window)
+	}
+}
+
+func (a *App) focusStage(window string) {
+	a.pending <- func() {
+		if top := a.top(); top != nil {
+			top.Window = window
 		}
 	}
+	a.redraw()
 }
 
 func stateOf(ag *dc.Agent) string {

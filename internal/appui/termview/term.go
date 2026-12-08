@@ -158,10 +158,10 @@ func (t *Term) historyLocked() int64 {
 
 func (t *Term) keepViewLocked() {
 	h := t.historyLocked()
-	grew := int(h - t.seen)
+	moved := int(h - t.seen)
 	t.seen = h
-	if t.offset > 0 && grew > 0 {
-		t.offset += grew
+	if t.offset > 0 {
+		t.offset = max(0, t.offset+moved)
 	}
 	t.offset = min(t.offset, t.emu.ScrollbackLen())
 }

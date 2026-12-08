@@ -55,6 +55,23 @@ type Route struct {
 
 func (r Route) key() string { return r.Machine + "\x00" + r.Session + "\x00" + r.Window }
 
+func (a *App) focusedPane(r Route) (Route, bool) {
+	if r.Kind != routeSession || r.Window == "" || a.lay.Panes != 1 {
+		return Route{}, false
+	}
+	p := Route{Kind: routePane, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: a.titles[r.key()]}
+	if ag, _ := a.agentOf(r.Machine, r.Session, r.Window); ag != nil {
+		p.Harness = ag.Harness
+		if p.Title == "" {
+			p.Title = ag.Name
+		}
+	}
+	if p.Title == "" {
+		p.Title = r.Window
+	}
+	return p, true
+}
+
 // Appearance is the person's choice of light or dark.
 type Appearance int
 
@@ -149,6 +166,8 @@ type App struct {
 	invalidate func()
 	pending    chan func()
 	stageKeys  []string
+	stageFocus *Route
+	termFocus  bool
 	focusTerm  bool
 	flush      bool
 	scanDrawn  bool
@@ -157,12 +176,13 @@ type App struct {
 	st         *Style
 	fontScale  float32
 	holds      map[string]hold
+	titles     map[string]string
 }
 
 // New is the app over b.
 func New(b Backend, h Hooks, s Settings) *App {
 	RegisterFonts()
-	return &App{B: b, Hooks: h, Set: s, drafts: map[string]*string{}, panes: map[string]Pane{},
+	return &App{B: b, Hooks: h, Set: s, drafts: map[string]*string{}, panes: map[string]Pane{}, titles: map[string]string{},
 		bar: termview.DefaultBar([]termview.BarAction{{Action: "gui_inbox", Label: "Inbox"}}), fontScale: 1, pending: make(chan func(), 64)}
 }
 
@@ -209,6 +229,12 @@ func (a *App) Back() bool {
 	if a.searching && len(a.stack) == 0 && a.tab == TabInbox {
 		a.endSearch()
 		return true
+	}
+	if top := a.top(); top != nil {
+		if _, ok := a.focusedPane(*top); ok {
+			top.Window = ""
+			return true
+		}
 	}
 	if len(a.stack) == 0 {
 		if a.tab != TabInbox {
@@ -304,6 +330,8 @@ func (a *App) View(c *ui.Context) {
 		}
 	}
 	a.snap = a.B.Snapshot()
+	lastFocus := a.stageFocus
+	a.stageFocus, a.termFocus = nil, false
 	a.noteHolds()
 	if a.sheet != nil {
 		if r, ok := a.liveRow(*a.sheet); ok {
@@ -324,7 +352,9 @@ func (a *App) View(c *ui.Context) {
 	s := a.Style()
 	c.SetTheme(s.Theme())
 	w, h := c.Size()
+	was := a.lay
 	a.lay = appui.LayoutFor(a.window(w, h))
+	a.keepFocus(was, lastFocus)
 	if a.lay.KeyBar != a.barNeed {
 		a.barNeed, a.barFlip = a.lay.KeyBar, false
 	}
@@ -372,6 +402,8 @@ const (
 
 const keyboardAtLeast = 120
 
+const tabletopRoom = appui.KeyBarHeight + 68
+
 func (a *App) regions(c *ui.Context, s *Style) {
 	l := a.lay
 	listW := l.List
@@ -409,31 +441,68 @@ func (a *App) regions(c *ui.Context, s *Style) {
 	})
 }
 
+func (a *App) keepFocus(was appui.Layout, focus *Route) {
+	top := a.top()
+	if top == nil || focus == nil || top.Kind != routeSession || top.Window != "" {
+		return
+	}
+	if was.Panes == 1 || a.lay.Panes != 1 || focus.Machine != top.Machine || focus.Session != top.Session {
+		return
+	}
+	top.Window = focus.Window
+}
+
+func (a *App) tabletopOn() bool {
+	return a.snap.Fold.Posture == appui.Tabletop && !a.lay.First.Empty()
+}
+
 func (a *App) tabletop(c *ui.Context, s *Style) {
 	l := a.lay
 	r := a.top()
 	top, _, _, _ := c.SafeArea()
-	ui.Column(c.Key("top")).Height(l.First.H - top).Shrink(0).Children(func() {
-		if r != nil {
-			a.route(c, s, *r, false)
-		} else {
-			a.tabScreen(c, s, false)
-		}
+	ui.Row(c.Key("top")).Height(l.First.H - top).Shrink(0).AlignItems(ui.Stretch).Children(func() {
+		a.rail(c, s)
+		ui.Column(c.Key("one")).Grow(1).Basis(0).Children(func() {
+			if r != nil {
+				a.route(c, s, *r, true)
+			} else {
+				a.tabScreen(c, s, false)
+			}
+		})
 	})
 	ui.Box(c.Key("hinge")).Height(l.Second.Y - l.First.H).Shrink(0)
-	ui.Column(c.Key("bottom")).Grow(1).Basis(0).Children(func() {
+	bottom := ui.Column(c.Key("bottom")).Grow(1).Basis(0)
+	_, _, kb, _ := c.SafeArea()
+	typing := kb >= keyboardAtLeast
+	short := typing && l.Second.H-kb < tabletopRoom
+	if typing {
+		bottom.Padding(0, 0, kb, 0).Justify(ui.End)
+	}
+	bottom.Children(func() {
+		if f := a.stageFocus; r != nil && r.Kind == routeSession && f != nil && f.Machine == r.Machine && f.Session == r.Session {
+			r = f
+		}
 		if r != nil && r.Kind == routePane {
-			ui.Box(c).Height(12)
-			if ag, it := a.agentOf(r.Machine, r.Session, r.Window); it != nil && appui.Answerable(it) {
-				a.floatingBar(c, s, Row{Machine: r.Machine, Agent: ag, Item: it, Since: it.Since, State: stateOf(ag)}, "", "")
+			ag, it := a.agentOf(r.Machine, r.Session, r.Window)
+			waits := it != nil && appui.Answerable(it)
+			if !typing {
+				ui.Box(c.Key("gap")).Height(12)
+				if waits {
+					a.floatingBar(c, s, Row{Machine: r.Machine, Agent: ag, Item: it, Since: it.Since, State: stateOf(ag)}, "", "")
+				}
 			}
-			if p := a.panes[r.key()]; p != nil {
+			if p := a.panes[r.key()]; p != nil && a.keyBarShown() && (!short || a.termFocus) {
 				a.keyBar(c, s, p, *r)
 			}
-			a.paneReply(c, s, *r)
+			if !short || !a.termFocus {
+				a.paneReply(c, s, *r)
+			}
+			if !waits && !typing {
+				a.inboxActions(c, s, true)
+			}
 			return
 		}
-		a.inboxActions(c, s)
+		a.inboxActions(c, s, false)
 	})
 }
 
@@ -455,6 +524,10 @@ func (a *App) route(c *ui.Context, s *Style, r Route, alone bool) {
 	case routePane:
 		a.paneScreen(c, s, r, alone)
 	case routeSession:
+		if p, ok := a.focusedPane(r); ok {
+			a.paneScreen(c, s, p, alone)
+			return
+		}
 		a.sessionScreen(c, s, r, alone)
 	case routeThread:
 		a.threadScreen(c, s, r, alone)

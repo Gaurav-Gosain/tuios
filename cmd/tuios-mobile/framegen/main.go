@@ -193,8 +193,8 @@ func main() {
 		{name: "phone-settings", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.SetTab(phone.TabSettings) }},
 		{name: "phone-landscape", w: 852, h: 393, prep: pane},
 		{name: "fold-open", w: 841, h: 701, prep: pane},
-		{name: "fold-book", w: 841, h: 701, fold: phone.Fold{Posture: appui.Book, Hinge: appui.Rect{X: 418, Y: 0, W: 6, H: 701}, Separating: true}, prep: pane},
-		{name: "fold-tabletop", w: 701, h: 841, fold: phone.Fold{Posture: appui.Tabletop, Hinge: appui.Rect{X: 0, Y: 418, W: 701, H: 6}, Separating: true}, prep: pane},
+		{name: "fold-book", w: 841, h: 701, fold: phone.Fold{Posture: appui.Book, Hinge: appui.Rect{X: 420.5, Y: 0, W: 0, H: 701}, Separating: true}, prep: pane},
+		{name: "fold-tabletop", w: 701, h: 841, fold: phone.Fold{Posture: appui.Tabletop, Hinge: appui.Rect{X: 0, Y: 420.5, W: 701, H: 0}, Separating: true}, prep: pane},
 		{name: "tablet", w: 1280, h: 800, prep: func(a *phone.App, f *fixture) {
 			a.Open(phone.Route{Kind: 1, Machine: "devbox", Session: "web", Title: "web"}, false)
 		}},

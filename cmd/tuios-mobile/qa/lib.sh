@@ -44,11 +44,12 @@ qa_cleanup() {
 }
 trap qa_cleanup EXIT
 
-# shot FILE: a screenshot of the first display. A foldable has two, and
-# screencap then needs the id of one.
+# shot FILE: a screenshot of the display shot_display names (1 is the
+# first, the default), as a foldable has two and screencap then needs the id
+# of one.
 shot() {
 	local id
-	id=$(adb shell dumpsys SurfaceFlinger --display-id 2>/dev/null | awk '/^Display /{print $2; exit}')
+	id=$(adb shell dumpsys SurfaceFlinger --display-id 2>/dev/null | awk -v n="${shot_display:-1}" '/^Display /{if (++i == n) {print $2; exit}}')
 	adb exec-out screencap ${id:+-d "$id"} -p >"$1" 2>/dev/null || true
 }
 

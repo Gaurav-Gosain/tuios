@@ -1,0 +1,11 @@
+--- a/cmd/tuios-mobile/phone/app.go
++++ b/cmd/tuios-mobile/phone/app.go
+@@ -473,7 +473,7 @@
+ 	ui.Box(c.Key("hinge")).Height(l.Second.Y - l.First.H).Shrink(0)
+ 	bottom := ui.Column(c.Key("bottom")).Grow(1).Basis(0)
+ 	_, _, kb, _ := c.SafeArea()
+-	typing := kb >= keyboardAtLeast
++	typing := false
+ 	short := typing && l.Second.H-kb < tabletopRoom
+ 	if typing {
+ 		bottom.Padding(0, 0, kb, 0).Justify(ui.End)

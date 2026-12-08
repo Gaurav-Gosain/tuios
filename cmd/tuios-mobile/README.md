@@ -22,7 +22,11 @@ It shows what your agents need from you and lets you answer:
   (`internal/appui/gestures.go`). A mouse and a trackpad work.
 - **Foldables**: the app reads the fold posture and keeps content off the
   hinge (`fold`, FF1), and reads hardware keyboards and pointers
-  (`hwinput`, FF2).
+  (`hwinput`, FF2). Half open as a book, the list is on one side of the
+  hinge and the pane on the other. Half open on a table, the pane is above
+  the hinge, and its keys and reply box are below it, above the on-screen
+  keyboard. A fold, an unfold or a turn of the screen keeps the focused
+  pane, the line of its history in view, and the draft reply.
 - **Notifications** with Allow, Deny and an inline reply, also from the
   shade while the app is in the background. The app asks for the
   permission once: after the first machine is added, or when the person
@@ -131,6 +135,11 @@ An Android emulator reaches the machine's 127.0.0.1 at 10.0.2.2.
   `qa/mutants/glyphs-from-font.patch` is a bug it must catch.
   `TestBlockArtHasNoSeams` checks the same without a device, at five
   densities.
+- `qa/fold.sh` checks the fold postures and turns on a foldable emulator:
+  nothing crosses the hinge as a book or on a table, the reply box stays
+  above the keyboard, and a fold, an unfold or a turn keeps the focused
+  pane, its line of history and the draft. Each `qa/mutants/fold-*.patch`
+  is a bug it must catch.
 - `framegen` draws every screen at phone, fold and tablet sizes, in dark
   and light, without a device.
 - `TestAppTransportOverSSH` and `TestAppModelAnswersAnApprovalOverSSH` in

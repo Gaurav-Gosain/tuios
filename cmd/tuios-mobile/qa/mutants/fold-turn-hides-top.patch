@@ -1,0 +1,11 @@
+--- a/cmd/tuios-mobile/phone/pane.go
++++ b/cmd/tuios-mobile/phone/pane.go
+@@ -285,7 +285,7 @@
+ 	used := usedRows(f)
+ 	usedH := cellH * float32(used)
+ 	overflow := usedH > rect.H-2*pad
+-	back := t.Offset() > 0
++	back := false
+ 	fit := int((rect.H - 2*pad) / cellH)
+ 	y := rect.Y + pad
+ 	ps.shownFrom, ps.shownTo = 0, 0
