@@ -490,13 +490,13 @@ var settingsUIExcluded = map[string]string{
 	"appearance.workspace_transition_ms": "old name of motion.workspace_ms",
 	"appearance.zoom_animation":          "old name of motion.zoom",
 
-	"appearance.sidebar.show_windows": "folded into appearance.sidebar.sections; the Sections editor is the row",
-	"appearance.sidebar.show_agents":  "folded into appearance.sidebar.sections; the Sections editor is the row",
+	"appearance.sidebar.show_windows": "moved into appearance.sidebar.sections. The Sections editor is the row",
+	"appearance.sidebar.show_agents":  "moved into appearance.sidebar.sections. The Sections editor is the row",
 	"appearance.hide_clock":           "the positive spelling appearance.show_clock has the row",
 
-	"notifications.agent.command":       "a shell command the host runs; not for a panel any client can open",
-	"appearance.selection.copy_command": "a shell command the host runs on each yank; not for a panel any client can open",
+	"notifications.agent.command":       "a shell command the host runs. A panel that any client can open does not show it",
+	"appearance.selection.copy_command": "a shell command the host runs on each yank. A panel that any client can open does not show it",
 
-	"screenshot.directory": "a server-side write path; not for a panel any client can open",
-	"screenshot.font_file": "a server-side read path; not for a panel any client can open",
+	"screenshot.directory": "a write path on the server. A panel that any client can open does not show it",
+	"screenshot.font_file": "a read path on the server. A panel that any client can open does not show it",
 }

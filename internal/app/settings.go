@@ -971,7 +971,7 @@ func (m *OS) agentAlertsOpen() bool {
 func (m *OS) agentAlertsGroupItem() settingItem {
 	return settingItem{
 		Label:   "Agents",
-		Desc:    "Alerts about agents: which states alert, and how. Folded until an agent has run here; change this row to show or hide them.",
+		Desc:    "Alerts about agents: which states alert, and how. The row stays folded until an agent runs here. Change this row to show or hide them.",
 		Control: controlEnum,
 		value: func(m *OS) string {
 			if m.agentAlertsOpen() {

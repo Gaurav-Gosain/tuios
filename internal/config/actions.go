@@ -432,7 +432,7 @@ var actionTable = [...]ActionSpec{
 	{Name: ActionCopyModeLineStart, Desc: "Copy mode: go to the start of the line", Run: RunMotion},
 	{Name: ActionCopyModeFirstNonBlank, Desc: "Copy mode: go to the first nonblank character of the line", Run: RunMotion},
 	{Name: ActionCopyModeLineEnd, Desc: "Copy mode: go to the last nonblank character of the line", Run: RunMotion},
-	{Name: ActionCopyModeExit, Desc: "Copy mode: leave copy mode; from a selection, copy it first", Run: RunView},
+	{Name: ActionCopyModeExit, Desc: "Copy mode: leave copy mode. With a selection, copy it first", Run: RunView},
 	{Name: ActionCopyModeSinglePane, Desc: "Multi copy mode: keep copy mode on the focused pane only", Run: RunView},
 	{Name: ActionCopyModeAllPanes, Desc: "Copy mode: go to multi copy mode on the multifocus set", Run: RunView},
 	{Name: ActionCopyModeWordForward, Desc: "Copy mode: move forward a word", Run: RunMotion},

@@ -266,7 +266,7 @@ var GuestPrograms = []GuestProgram{
 			"ctrl+y": "yank",
 			"ctrl+t": "transpose characters",
 		},
-		Note: "Every readline program shares this set, so a tuios binding on one of these keys is felt in the shell and in every REPL launched from it.",
+		Note: "Every readline program shares this set. A tuios binding on one of these keys affects the shell and every REPL it starts.",
 	},
 	{
 		Name:  "fish",

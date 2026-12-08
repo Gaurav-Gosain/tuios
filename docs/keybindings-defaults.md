@@ -436,7 +436,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `W` | `copy_mode_big_word_forward` | Copy mode: move forward a word, words split only at spaces |
 | `G` | `copy_mode_bottom` | Copy mode: go to the last line, or to line N after a count |
 | `j`, `down` | `copy_mode_down` | Copy mode: move down |
-| `enter` | `copy_mode_exit` | Copy mode: leave copy mode; from a selection, copy it first |
+| `enter` | `copy_mode_exit` | Copy mode: leave copy mode. With a selection, copy it first |
 | `ctrl+d` | `copy_mode_half_page_down` | Copy mode: move down half a page |
 | `ctrl+u` | `copy_mode_half_page_up` | Copy mode: move up half a page |
 | `h`, `left` | `copy_mode_left` | Copy mode: move left |
