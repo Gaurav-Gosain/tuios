@@ -1,0 +1,137 @@
+package tuie2e
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+)
+
+// TestTRPTokenGrantsOnTheDaemon holds daemon connections to the grants of an
+// agent token with restrict-to-grants, the verb the TRP server calls before
+// the first verb of a token. Each refusal has a control on the same daemon: an
+// unrestricted connection, or the same token connection on the verb it may
+// call.
+//
+// How it could pass wrongly, and what holds each case:
+//   - A read token could reach another session: capture-pane of a second
+//     session must be refused while the same capture of its own session works.
+//     This runs before any pane holds grants of its own, when the daemon skips
+//     the grant check for every caller that is no pane, plugin or token.
+//   - A read token could type: send-text must be refused without write.
+//   - What a token types runs with the grants of the pane it types into, so a
+//     token without admin is refused a pane that holds admin, even one of its
+//     own panes, as a pane is.
+//   - A token bound to one pane could type elsewhere: send-text into another
+//     pane, with no window, or into another session is refused, and
+//     clear-history on its own pane is refused because it does more than type. The typing it
+//     may do must reach the shell: the shell computes a marker that only the
+//     typed command prints.
+//   - A read token could see the events of every session: it subscribes, a
+//     pane opens in the other session and then in its own, and the event of
+//     its own session must arrive with none of the other before it.
+//   - A token with no grant must reach nothing but the open verbs.
+//   - A restriction could be widened: a second restrict-to-grants is refused.
+//   - A token could mint tokens and outlive its own expiry: an admin token is
+//     refused trp-token-list.
+//   - A pane could drop its own grants for a token's: a pane caller is refused.
+//
+// NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "TRP agent tokens").
+func TestTRPTokenGrantsOnTheDaemon(t *testing.T) {
+	base := t.TempDir()
+	killDaemon(t, base)
+	const sess, other = "work", "elsewhere"
+	mustCLI(t, base, "new", sess, "--detach")
+	waitForSessionInfo(t, base, sess)
+	mustCLI(t, base, "new", other, "--detach")
+	waitForSessionInfo(t, base, other)
+	art := &atArtifact{t: t, name: "trp-token-grants.txt"}
+	defer art.save()
+	sock := hubSocket(base)
+
+	req := func(verb string, params map[string]any) string {
+		b, _ := json.Marshal(map[string]any{"id": 1, "verb": verb, "params": params})
+		return string(b)
+	}
+	ok := func(c *lineConn, why, verb string, params map[string]any) lineReply {
+		t.Helper()
+		r := c.call(req(verb, params))
+		if r.code != "" {
+			t.Fatalf("ASSERTION: %s: %s was refused: %s", why, verb, r.reply)
+		}
+		return r
+	}
+	refused := func(c *lineConn, why, want, verb string, params map[string]any) {
+		t.Helper()
+		r := c.call(req(verb, params))
+		if r.code != "forbidden" || !strings.Contains(r.reply, want) {
+			t.Fatalf("ASSERTION: %s: %s was not refused with %q: %s", why, verb, want, r.reply)
+		}
+	}
+	restrict := func(params map[string]any) *lineConn {
+		t.Helper()
+		c := dialLines(t, sock, art)
+		ok(c, "restrict", "restrict-to-grants", params)
+		return c
+	}
+
+	control := dialLines(t, sock, art)
+	ok(control, "control", "capture-pane", map[string]any{"session": other})
+	ok(control, "control", "list-sessions", nil)
+
+	reader := restrict(map[string]any{"grants": []string{"read"}, "session": sess, "label": "reader"})
+	ok(reader, "a read token reads its session", "capture-pane", map[string]any{"session": sess})
+	refused(reader, "a read token reads another session", "is not the pane's own session", "capture-pane", map[string]any{"session": other})
+	refused(reader, "a read token lists every session", "needs the admin grant", "list-sessions", nil)
+	refused(reader, "a read token types", "needs the write grant", "send-text", map[string]any{"session": sess, "text": "x"})
+	refused(reader, "a second restriction widens", "cannot be changed", "restrict-to-grants", map[string]any{"grants": []string{"admin"}})
+
+	build := strings.TrimSpace(mustCLI(t, base, "new-window", "-s", sess, "build", "--no-focus", "--print-id", "--grants", "read,write"))
+	side := strings.TrimSpace(mustCLI(t, base, "new-window", "-s", sess, "side", "--no-focus", "--print-id", "--grants", "read,write"))
+	boss := strings.TrimSpace(mustCLI(t, base, "new-window", "-s", sess, "boss", "--no-focus", "--print-id"))
+
+	typist := restrict(map[string]any{"grants": []string{"read", "write"}, "session": sess, "panes": []string{"build", "boss"}, "label": "typist"})
+	ok(typist, "a pane-bound token types into its pane", "send-text", map[string]any{"session": sess, "window": build, "text": "echo TOKEN_TYPED_$((6*7))\n"})
+	waitUntil(t, "the typed command never ran in the pane of the token", uiTimeout, func() (bool, string) {
+		r := control.call(req("capture-pane", map[string]any{"session": sess, "window": build}))
+		return strings.Contains(r.reply, "TOKEN_TYPED_42"), r.reply
+	})
+	refused(typist, "a token without admin types into a pane that holds admin", "holds admin, more than", "send-text", map[string]any{"session": sess, "window": boss, "text": "x"})
+	refused(typist, "a pane-bound token types into another pane", "is not one of the panes of the token", "send-text", map[string]any{"session": sess, "window": side, "text": "x"})
+	refused(typist, "a pane-bound token types with no window", "name the pane with window", "send-text", map[string]any{"session": sess, "text": "x"})
+	refused(typist, "a pane-bound token types into another session", "types only into its panes, in session", "send-text", map[string]any{"session": other, "window": "0", "text": "x"})
+	refused(typist, "a pane-bound token clears the history of its pane", "does more than type into a pane", "clear-history", map[string]any{"session": sess, "window": build})
+
+	watcher := restrict(map[string]any{"grants": []string{"read"}, "session": sess, "label": "watcher"})
+	ok(watcher, "a read token subscribes", "subscribe", nil)
+	mustCLI(t, base, "new-window", "-s", other, "ev-other-pane", "--no-focus")
+	mustCLI(t, base, "new-window", "-s", sess, "ev-own-pane", "--no-focus")
+	var seen strings.Builder
+	_ = watcher.conn.SetReadDeadline(time.Now().Add(uiTimeout))
+	for !strings.Contains(seen.String(), "ev-own-pane") {
+		line, err := watcher.br.ReadString('\n')
+		if err != nil {
+			t.Fatalf("ASSERTION: the read token never got the event of its own session: %v\n%s", err, seen.String())
+		}
+		seen.WriteString(line)
+	}
+	art.add("events a read token of session "+sess+" got", seen.String())
+	if strings.Contains(seen.String(), "ev-other-pane") || strings.Contains(seen.String(), `"session":"`+other+`"`) {
+		t.Fatalf("ASSERTION: a read token got an event of another session:\n%s", seen.String())
+	}
+
+	none := restrict(map[string]any{"grants": []string{"none"}, "label": "none"})
+	ok(none, "a token with no grant calls an open verb", "list-verbs", nil)
+	refused(none, "a token with no grant reads", "needs the read grant", "capture-pane", map[string]any{"session": sess})
+
+	admin := restrict(map[string]any{"grants": []string{"admin"}, "label": "admin"})
+	ok(admin, "an admin token lists every session", "list-sessions", nil)
+	refused(admin, "an admin token lists tokens", "cannot make, list or revoke tokens", "trp-token-list", nil)
+
+	bin := tuiosBin
+	fromPane := paneResult(t, paneRun(t, base, sess, side, "pane-restrict", bin+` call restrict-to-grants '{"grants":["admin"]}'`), "the pane never ran restrict-to-grants")
+	art.add("a pane takes the grants of a token", fromPane)
+	if !strings.Contains(fromPane, "runs in a pane") {
+		t.Fatalf("ASSERTION: a pane took the grants of a token:\n%s", fromPane)
+	}
+}

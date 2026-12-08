@@ -173,6 +173,7 @@ It also has more about the verbs that need it.
 - [`respond`](#respond)
 - [`restore-checkpoint`](#restore-checkpoint)
 - [`restrict-connection`](#restrict-connection)
+- [`restrict-to-grants`](#restrict-to-grants)
 - [`resume-agent`](#resume-agent)
 - [`retry-host`](#retry-host)
 - [`review-diff`](#review-diff)
@@ -4429,6 +4430,27 @@ Give up authority on this connection for as long as it is open. scope own reache
 
 ```json
 {"id":1,"verb":"restrict-connection","params":{"scope":"all","read_only":true}}
+```
+
+### `restrict-to-grants`
+
+Hold this connection to pane grants for the rest of its life, as the daemon holds a pane. The TRP server calls it on each daemon connection of an agent token, before the first verb. A connection held to grants reaches only what they allow, its events come only from its session unless it holds admin, and it cannot make, list or revoke agent tokens. The restriction cannot be changed or removed. A pane, a plugin, a link or a connection that is already restricted is refused, because it holds grants or a scope of its own.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `grants` | []string | yes |  | The grants to hold the connection to: read, write, mail, fan, respond, files, task or admin. none holds it to the open verbs only. One of `read`, `write`, `mail`, `fan`, `respond`, `files`, `task`, `admin` or `none`. |
+| `session` | string |  |  | The session the grants reach, by name or id. Kept by id, so a rename changes nothing. |
+| `panes` | []string |  |  | The only panes of the session the connection may type into, by name, index or id. Each typing verb must then name one of them with window, and other write verbs are refused. Needs session. |
+| `label` | string |  |  | A name for refusals and the daemon log, such as the id of the token. Default: the client id. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `grants` | []string | The grants the connection holds now. |
+| `session` | string | The current name of the session the grants reach. Empty when none. |
+| `panes` | []string | The window ids of the panes the connection may type into. |
+
+```json
+{"id":1,"verb":"restrict-to-grants","params":{"grants":["read"],"session":"work","label":"ci-reader"}}
 ```
 
 ### `resume-agent`

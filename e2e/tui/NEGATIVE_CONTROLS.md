@@ -22331,3 +22331,22 @@ fix/flake-join-marked.
 | A workspace switch right after send_to_workspace went back to the old workspace | `afterIntents` | main with the hold added, pushes handled at once | `TestJoinMarkedPaneFromAnotherWorkspace` ("b joins right of a on workspace 1"), 5 of 5 runs | **caught** |
 
 The fixed build passed 20 of 20 runs with the hold.
+
+## TRP agent tokens on the daemon
+
+`TestTRPTokenGrantsOnTheDaemon` (`trp_token_grants_test.go`) holds daemon connections to the grants of an agent token with `restrict-to-grants`, the verb the TRP server calls before the first verb of a token. A read token of one session reads it and is refused another session, every-session verbs and typing, before any pane holds grants of its own. A read and write token bound to two panes types into one of them, and the shell prints a marker it computes; it is refused a pane that holds admin, a pane that is not its own, typing with no window, another session, and `clear-history`. A read token subscribes and must get the event of its own session with none of the other session before it. A token with no grant reaches only the open verbs, an admin token cannot list tokens, a second restriction is refused, and a pane cannot take the grants of a token. An unrestricted connection on the same daemon reads the other session, as a control.
+
+Run on 2026-12-08 on macOS (go1.27.4), real backend, on this branch with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A token types into any pane | `checkGrants` in `internal/session/pane_grants.go` drops the call to `holdTokenTarget` | "a pane-bound token types into another pane: send-text was not refused" | **caught** |
+| The fast path skips tokens | `checkGrants` drops `tokenBound` from the test for its fast path | "a read token reads another session: capture-pane was not refused" | **caught** |
+| A token mints tokens | `tokenCallerAllowed` in `internal/session/trp_token.go` drops the refusal for an agent token | "an admin token lists tokens: trp-token-list was not refused" | **caught** |
+| A pane takes the grants of a token | `verbRestrictToGrants` drops the refusal for a pane caller | "a pane took the grants of a token" | **caught** |
+
+A second `restrict-to-grants` is refused by two checks: the check for a restricted connection, and the check for a pane, which a token connection passes as. Without the first, the second refuses it with another message, so the test does not count it as a control.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPTokenGrantsOnTheDaemon$' .
+```

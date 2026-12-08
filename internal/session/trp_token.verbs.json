@@ -123,5 +123,43 @@
     "examples": [
       "{\"id\":1,\"verb\":\"trp-token-revoke\",\"params\":{\"id\":\"mfrggzdfmztwq2lk\"}}"
     ]
+  },
+  "restrict-to-grants": {
+    "description": "Hold this connection to pane grants for the rest of its life, as the daemon holds a pane. The TRP server calls it on each daemon connection of an agent token, before the first verb. A connection held to grants reaches only what they allow, its events come only from its session unless it holds admin, and it cannot make, list or revoke agent tokens. The restriction cannot be changed or removed. A pane, a plugin, a link or a connection that is already restricted is refused, because it holds grants or a scope of its own.",
+    "params": [
+      {
+        "name": "grants",
+        "description": "The grants to hold the connection to: read, write, mail, fan, respond, files, task or admin. none holds it to the open verbs only."
+      },
+      {
+        "name": "session",
+        "description": "The session the grants reach, by name or id. Kept by id, so a rename changes nothing."
+      },
+      {
+        "name": "panes",
+        "description": "The only panes of the session the connection may type into, by name, index or id. Each typing verb must then name one of them with window, and other write verbs are refused. Needs session."
+      },
+      {
+        "name": "label",
+        "description": "A name for refusals and the daemon log, such as the id of the token. Default: the client id."
+      }
+    ],
+    "returns": [
+      {
+        "name": "grants",
+        "description": "The grants the connection holds now."
+      },
+      {
+        "name": "session",
+        "description": "The current name of the session the grants reach. Empty when none."
+      },
+      {
+        "name": "panes",
+        "description": "The window ids of the panes the connection may type into."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"restrict-to-grants\",\"params\":{\"grants\":[\"read\"],\"session\":\"work\",\"label\":\"ci-reader\"}}"
+    ]
   }
 }
