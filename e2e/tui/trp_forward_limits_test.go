@@ -1,8 +1,10 @@
 package tuie2e
 
 import (
+	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -58,7 +60,7 @@ func TestTRPForwardHonoursKeyLimits(t *testing.T) {
 	srv := startTRPServer(t, remote)
 	echo := farEcho(t)
 
-	_, addr := startTRPForward(t, plain, "--pin", srv.pin, srv.uri(""), "--forward", strconv.Itoa(echo), "--local", "0")
+	_, addr := startLimitedForward(t, plain, "--pin", srv.pin, srv.uri(""), "--forward", strconv.Itoa(echo), "--local", "0")
 	if got := askThrough(t, addr, "control"); got != "far:control" {
 		t.Fatalf("ASSERTION: the plain key forward answered %q, want far:control", got)
 	}
@@ -86,4 +88,52 @@ func TestTRPForwardHonoursKeyLimits(t *testing.T) {
 	if after != before {
 		t.Fatalf("ASSERTION: the server opened %d forwards for keys that may not forward", after-before)
 	}
+}
+
+// startLimitedForward runs tuios connect with args in base and returns the
+// local address it prints first.
+func startLimitedForward(t *testing.T, base string, args ...string) (*exec.Cmd, string) {
+	t.Helper()
+	cmd := exec.Command(tuiosBin, append([]string{"connect"}, args...)...)
+	cmd.Dir = workDirIn(t, base)
+	cmd.Env = trpEnv(base)
+	ownTuiosEnvGuard(t, cmd.Env)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	errs, err := os.Create(filepath.Join(t.TempDir(), "forward.stderr"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd.Stderr = errs
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	})
+	lines := make(chan string, 1)
+	go func() {
+		br := bufio.NewReader(out)
+		line, _ := br.ReadString('\n')
+		lines <- strings.TrimSpace(line)
+		_, _ = io.Copy(io.Discard, br)
+	}()
+	var addr string
+	waitUntil(t, "tuios connect --forward never printed its address", 20*time.Second, func() (bool, string) {
+		select {
+		case addr = <-lines:
+			return true, ""
+		default:
+			b, _ := os.ReadFile(errs.Name())
+			return false, "stderr so far: " + string(b)
+		}
+	})
+	if addr == "" {
+		b, _ := os.ReadFile(errs.Name())
+		t.Fatalf("ASSERTION: tuios connect --forward printed no address; stderr %q", b)
+	}
+	return cmd, addr
 }
