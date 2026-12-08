@@ -570,8 +570,6 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `ctrl+b W` | `prefix_workspace_switcher` | Go to a workspace of this session |
 | `ctrl+b K` | `prev_agent` | Previous agent pane, in the rail's order |
 | `ctrl+b (` | `prev_session` | Previous session |
-| `ctrl+b ctrl+y` | `record_mark` | Name the current frame of the screen recording |
-| `ctrl+b ctrl+r` | `record_screen` | Start or stop a recording of the screen |
 | `ctrl+b R` | `rotate_split` | Rotate split |
 | `ctrl+b I` | `set_note` | Write a note for the session: what it is for or what comes next |
 | `ctrl+b -` | `split_horizontal` | Split the window horizontally (top/bottom) |
@@ -662,6 +660,8 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | Keys | Action | Description |
 |---|---|---|
 | `ctrl+b T esc` | `prefix_cancel` | Leave the prefix menu |
+| `ctrl+b T n` | `record_mark` | Name the current frame of the screen recording |
+| `ctrl+b T v` | `record_screen` | Start or stop a recording of the screen |
 | `ctrl+b T r` | `tape_prefix_record` | Start recording |
 | `ctrl+b T t` | `tape_prefix_review` | Review project tape |
 | `ctrl+b T s` | `tape_prefix_stop` | Stop recording |

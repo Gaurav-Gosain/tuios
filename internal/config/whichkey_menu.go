@@ -96,6 +96,8 @@ var tapeMenuRows = []menuRow{
 	{parts: []menuPart{{"tape_prefix_review", "Review project tape"}}, desc: "Review project tape"},
 	{parts: []menuPart{{"tape_prefix_record", "Start recording"}}, desc: "Start recording"},
 	{parts: []menuPart{{"tape_prefix_stop", "Stop recording"}}, desc: "Stop recording"},
+	{parts: []menuPart{{"record_screen", "Record the screen"}}, desc: "Record the screen"},
+	{parts: []menuPart{{"record_mark", "Mark the screen recording"}}, desc: "Mark the screen recording"},
 	{parts: []menuPart{{"prefix_cancel", "Cancel"}}, desc: "Cancel"},
 }
 
@@ -177,7 +179,6 @@ var leaderToolRows = []menuRow{
 	{parts: []menuPart{{"open_settings", "Settings"}}, desc: "Settings"},
 	{parts: []menuPart{{"prefix_keybinds", "Keybindings"}}, desc: "Keybindings"},
 	{parts: []menuPart{{"prefix_screenshot", "Screenshot"}}, desc: "Screenshot"},
-	{parts: []menuPart{{"record_screen", "Record"}, {"record_mark", "Mark"}}, desc: "Record/mark"},
 	{parts: []menuPart{{"prefix_transfers", "Copies"}}, desc: "Copies"},
 	{parts: []menuPart{{"prefix_jump_notif", "Newest message"}}, desc: "Newest message"},
 	{parts: []menuPart{{"prefix_last_message", "Show last message"}}, desc: "Show last message"},

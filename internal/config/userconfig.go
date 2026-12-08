@@ -1642,8 +1642,6 @@ func DefaultConfig() *UserConfig {
 				"equalize_splits":           {"="},
 				"prefix_scrollback":         {"s"},
 				"prefix_screenshot":         {"C"},
-				"record_screen":             {"ctrl+r"},
-				"record_mark":               {"ctrl+y"},
 				"command_palette":           {"P"},
 				"prefix_file_search":        {"f"},
 				"prefix_toggle_sidebar":     {"b"},
@@ -1745,6 +1743,8 @@ func DefaultConfig() *UserConfig {
 				"tape_prefix_review":  {"t"},
 				"tape_prefix_record":  {"r"},
 				"tape_prefix_stop":    {"s"},
+				"record_screen":       {"v"},
+				"record_mark":         {"n"},
 				"prefix_cancel":       {"esc"},
 			},
 			LayoutPrefix: map[string][]string{

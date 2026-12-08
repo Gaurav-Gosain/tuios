@@ -63,8 +63,8 @@ func TestScreenRecordingWritesFramesACastAndMarks(t *testing.T) {
 	}
 
 	began := time.Now()
-	if err := term.SendKeys(tuitest.Ctrl('b'), tuitest.Ctrl('r')); err != nil {
-		t.Fatalf("send leader+ctrl+r: %v", err)
+	if err := term.SendKeys(tuitest.Ctrl('b'), "T", "v"); err != nil {
+		t.Fatalf("send leader+T v: %v", err)
 	}
 	if err := term.WaitForText("[REC]", uiTimeout); err != nil {
 		t.Fatalf("the recording badge never showed: %v\n%s", err, term.Snapshot())
@@ -80,8 +80,8 @@ func TestScreenRecordingWritesFramesACastAndMarks(t *testing.T) {
 	const idle = 1500 * time.Millisecond
 	pause(t, "the screen must not change for a while, so the cast shows a gap with no frame", idle)
 
-	if err := term.SendKeys(tuitest.Ctrl('b'), tuitest.Ctrl('y')); err != nil {
-		t.Fatalf("send leader+ctrl+y: %v", err)
+	if err := term.SendKeys(tuitest.Ctrl('b'), "T", "n"); err != nil {
+		t.Fatalf("send leader+T n: %v", err)
 	}
 	if err := term.WaitForText("Mark 1", uiTimeout); err != nil {
 		t.Fatalf("the mark was not confirmed: %v\n%s", err, term.Snapshot())
@@ -102,8 +102,8 @@ func TestScreenRecordingWritesFramesACastAndMarks(t *testing.T) {
 	pause(t, "the last paint must reach the writer before the stop key", 500*time.Millisecond)
 
 	stopped := time.Since(began).Seconds()
-	if err := term.SendKeys(tuitest.Ctrl('b'), tuitest.Ctrl('r')); err != nil {
-		t.Fatalf("send leader+ctrl+r: %v", err)
+	if err := term.SendKeys(tuitest.Ctrl('b'), "T", "v"); err != nil {
+		t.Fatalf("send leader+T v: %v", err)
 	}
 	if err := term.WaitForText("recording is saved", 60*time.Second); err != nil {
 		t.Fatalf("the recording was not saved: %v\n%s", err, term.Snapshot())
