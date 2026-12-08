@@ -18,8 +18,6 @@ const (
 	DefaultMaxPendingPerHost = 8
 )
 
-// The last quarter of the pending connections is kept for addresses that
-// hold none, so a few busy addresses cannot lock out a new client.
 const newHostShare = 4
 
 const (
