@@ -2,11 +2,8 @@ package main
 
 import (
 	"strconv"
-	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
-
-	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
 
 func (a *App) sessionLabels() map[string]string {
@@ -66,46 +63,4 @@ func (a *App) sessionMarked(s *proto.Session) bool {
 		}
 	}
 	return len(a.sessionAgents(s, a.sbNeeds)) > 0
-}
-
-func (a *App) sessionLines(s *proto.Session, g *proto.GitInfo, nested bool) (verb, line2 string, msg bool, line3 string) {
-	if g != nil {
-		line3 = gitShort(g)
-	} else {
-		line3 = a.hostOf(s.ID).shortDir(s.WorkDir())
-	}
-	if k := s.Checkout; k != nil && k.Locked {
-		lock := locales.RailLocked()
-		if k.LockStale {
-			lock = locales.RailStaleLock()
-		}
-		line3 = lock + " · " + line3
-	}
-	if s.Message != "" && !nested {
-		m := strings.Join(strings.Fields(s.Message), " ")
-		if v, _, _ := strings.Cut(m, " "); strings.EqualFold(v, "approve") || strings.EqualFold(v, "allow") {
-			if tool, target, ok := ckAsk(m); ok {
-				return locales.CockpitAllowTool(tool), ckShortTarget(tool, target, s.WorkDir()), true, line3
-			}
-		}
-		return "", m, true, line3
-	}
-	var parts []string
-	if nested {
-		parts = append(parts, a.railName(s))
-	}
-	if f := s.FocusPane(); f != nil && !nested {
-		switch {
-		case f.Agent != "":
-			parts = append(parts, harnessName(f.Agent))
-		case f.Process != "":
-			parts = append(parts, f.Process)
-		case f.Shell != "":
-			parts = append(parts, f.Shell)
-		}
-	}
-	if n := len(s.Panes) + len(s.Others); n > 1 {
-		parts = append(parts, locales.SidebarPanes(n))
-	}
-	return "", strings.Join(parts, " · "), false, line3
 }

@@ -15,7 +15,7 @@ import (
 
 const sbAgentsMax = 5
 
-const sbAgentH = 38
+const sbAgentH = hRow2
 
 const sbMoreH = 24
 
@@ -81,18 +81,20 @@ func (a *App) agentRow(c *ui.Context, pal *palette, ag client.Agent, need *ckNee
 		st, unread = proto.Waiting, true
 	}
 	row.Children(func() {
-		ui.Column(c).Width(12).Shrink(0).AlignSelf(ui.Start).Padding(4, 0, 0, 0).Children(func() {
-			ckMark(c, pal, st, unread, 12)
-		})
+		if dotted(st) {
+			agentIcon(c, pal, ag.Harness)
+		} else {
+			ui.Row(c).Size(20, 20).Shrink(0).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+				ckMark(c, pal, st, unread, 12)
+			})
+		}
 		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				if l := a.ckAttemptLetter(ag); l != "" {
 					attemptChip(c, pal, l)
 				}
-				name := oneLine(c, sbAgentName(a.ckAgentName(ag), ag.Harness), fsSmall, wMedium).TextColor(pal.text)
-				if need != nil {
-					name.FontWeight(wMedium)
-				}
+				oneLine(c, sbAgentName(a.ckAgentName(ag), ag.Harness), fsSmall, wMedium).TextColor(pal.text)
+				railDot(c, pal, st)
 				ui.Spacer(c)
 				if ag.StateAt > 0 && need != nil {
 					ui.Text(c, ago(ag.StateAt/int64(time.Millisecond), c.Now())).FontSize(fsSmall).TextColor(pal.textFaint).FontFeatures("tnum").SingleLine().Shrink(0)
@@ -107,24 +109,27 @@ func (a *App) agentRow(c *ui.Context, pal *palette, ag client.Agent, need *ckNee
 						ui.Text(c, harnessName(ag.Harness)).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine().Shrink(0)
 					}
 				}
-				if verb != "" {
-					col := pal.text
-					if it != nil {
-						col = pal.attnText
-					}
-					ui.Text(c, verb).FontSize(fsSmall).FontWeight(wMedium).TextColor(col).SingleLine().Shrink(0)
-				}
-				if rest != "" {
+				if ask := flat(joinAsk(verb, rest)); ask != "" {
 					col := pal.textMuted
 					if ckStopped(ag, it) {
 						col = pal.textFaint
 					}
-					ui.Text(c, flat(rest)).FontSize(fsSmall).TextColor(col).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
+					ui.Text(c, ask).FontSize(fsSmall).TextColor(col).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
 				}
 				a.agentFigures(c, pal, ag)
 			})
 		})
 	})
+}
+
+func joinAsk(verb, rest string) string {
+	switch {
+	case verb == "":
+		return rest
+	case rest == "":
+		return verb
+	}
+	return verb + ": " + rest
 }
 
 func sbAgentName(name, harness string) string {

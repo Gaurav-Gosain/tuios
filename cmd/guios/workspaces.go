@@ -161,7 +161,7 @@ func workspaceName(w proto.Workspace) string {
 
 func (a *App) workspaceBar(c *ui.Context, pal *palette, s *proto.Session) {
 	selected := s.ID == a.selected
-	if len(s.Workspaces) < 2 && !selected || len(s.Workspaces) == 0 {
+	if len(s.Workspaces) < 2 {
 		return
 	}
 	inset := float32(rowInset - 8)
