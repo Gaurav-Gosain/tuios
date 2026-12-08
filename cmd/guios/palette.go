@@ -809,7 +809,7 @@ func (a *App) allKeymapItems(s *proto.Session, tuiosOf map[string]string) []pale
 	tui := s != nil && s.TUI
 	var out []paletteItem
 	for _, action := range slices.Sorted(maps.Keys(config.ActionDescriptions)) {
-		if listed[action] || notInGuios[action] || strings.HasPrefix(action, config.OpenMenuPrefix) {
+		if listed[action] || notInGuios[action] || subMenus[action] != "" || strings.HasPrefix(action, config.OpenMenuPrefix) {
 			continue
 		}
 		if to, ok := keyAliases[action]; ok && listed[to] {
