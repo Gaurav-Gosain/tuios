@@ -5570,35 +5570,47 @@ func (msgs Messages) DockCellRun(name string) string {
 	return Catalog.Format(msgs.locale, "dockCellRun", map[string]any{"name": name})
 }
 
-// DockCellFailed says "Dock component {name} failed: {detail}"
+// DockCellFailed says "The dock component \"{name}\" failed: {detail}."
 // in the language the app shows.
 func DockCellFailed(name string, detail string) string {
 	return In(i18n.Locale()).DockCellFailed(name, detail)
 }
 
-// DockCellFailed says "Dock component {name} failed: {detail}"
+// DockCellFailed says "The dock component \"{name}\" failed: {detail}."
 // in the language of msgs.
 func (msgs Messages) DockCellFailed(name string, detail string) string {
 	return Catalog.Format(msgs.locale, "dockCellFailed", map[string]any{"name": name, "detail": detail})
 }
 
-// DockCellClickFailed says "Dock component {name}: the click failed: {detail}"
+// DockCellFailedExit says "The dock component \"{name}\" failed with exit code {code}."
+// in the language the app shows.
+func DockCellFailedExit(name string, code string) string {
+	return In(i18n.Locale()).DockCellFailedExit(name, code)
+}
+
+// DockCellFailedExit says "The dock component \"{name}\" failed with exit code {code}."
+// in the language of msgs.
+func (msgs Messages) DockCellFailedExit(name string, code string) string {
+	return Catalog.Format(msgs.locale, "dockCellFailedExit", map[string]any{"name": name, "code": code})
+}
+
+// DockCellClickFailed says "The click on the dock component \"{name}\" failed: {detail}"
 // in the language the app shows.
 func DockCellClickFailed(name string, detail string) string {
 	return In(i18n.Locale()).DockCellClickFailed(name, detail)
 }
 
-// DockCellClickFailed says "Dock component {name}: the click failed: {detail}"
+// DockCellClickFailed says "The click on the dock component \"{name}\" failed: {detail}"
 // in the language of msgs.
 func (msgs Messages) DockCellClickFailed(name string, detail string) string {
 	return Catalog.Format(msgs.locale, "dockCellClickFailed", map[string]any{"name": name, "detail": detail})
 }
 
-// DockCellExit says "exit {code}"
+// DockCellExit says "exit code {code}"
 // in the language the app shows.
 func DockCellExit(code string) string { return In(i18n.Locale()).DockCellExit(code) }
 
-// DockCellExit says "exit {code}"
+// DockCellExit says "exit code {code}"
 // in the language of msgs.
 func (msgs Messages) DockCellExit(code string) string {
 	return Catalog.Format(msgs.locale, "dockCellExit", map[string]any{"code": code})

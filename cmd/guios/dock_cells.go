@@ -95,11 +95,12 @@ func (a *App) syncDockCells() {
 						}
 						changed, failed := eng.ApplyUpdate(u)
 						if failed {
-							detail := u.Err
+							short := strings.TrimPrefix(u.Name, config.DockCustomPrefix)
 							if u.Exit > 0 {
-								detail = locales.DockCellExit(strconv.Itoa(u.Exit))
+								a.toast(locales.DockCellFailedExit(short, strconv.Itoa(u.Exit)))
+							} else {
+								a.toast(locales.DockCellFailed(short, u.Err))
 							}
-							a.toast(locales.DockCellFailed(strings.TrimPrefix(u.Name, config.DockCustomPrefix), detail))
 						}
 						if (changed || failed) && a.win != nil {
 							a.win.Invalidate()
