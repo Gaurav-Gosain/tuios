@@ -256,7 +256,8 @@ func (a *App) refreshCockpit() {
 				a.ck.err = err.Error()
 			} else {
 				a.ck.err = ""
-				a.ck.agents, a.ck.items, a.ck.loaded = agents, items, true
+				a.ck.setAgents(agents)
+				a.ck.items, a.ck.loaded = items, true
 				a.ck.agentsAt = time.Now()
 				if at := cl.HumanInputAt(); !at.IsZero() {
 					a.notes.quietUntil = at.Add(time.Duration(a.notifyCfg.QuietActive()) * time.Second)
@@ -501,6 +502,28 @@ func (a *App) buildCockpitRows(c *ui.Context) []ckRow {
 		rows = append(rows, b.rows...)
 	}
 	return rows
+}
+
+func (ck *cockpit) setAgents(agents []client.Agent) {
+	at := make(map[string]int, len(agents))
+	for i, ag := range agents {
+		at[ag.Key()] = i
+	}
+	for i := range ck.rows {
+		r := &ck.rows[i]
+		if r.agent < 0 {
+			continue
+		}
+		j, ok := -1, false
+		if r.agent < len(ck.agents) {
+			j, ok = at[ck.agents[r.agent].Key()]
+		}
+		if !ok {
+			j = -1
+		}
+		r.agent = j
+	}
+	ck.agents = agents
 }
 
 func (ck *cockpit) rowAgent(r ckRow) client.Agent {
