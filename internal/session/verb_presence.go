@@ -5,6 +5,7 @@ import "encoding/json"
 func (d *Daemon) verbAttachPresence(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
 		Session string `json:"session"`
+		Dialogs bool   `json:"dialogs"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -32,6 +33,9 @@ func (d *Daemon) verbAttachPresence(cs *connState, params json.RawMessage) (any,
 	cs.mu.Lock()
 	cs.presenceNonce = nonce
 	cs.presenceSession = sessionID
+	if p.Dialogs {
+		cs.upgradeDialog, cs.pluginDialog = true, true
+	}
 	cs.mu.Unlock()
 	LogBasic("Client %s holds a presence (session %q)", cs.clientID, sessionName)
 	out := map[string]any{

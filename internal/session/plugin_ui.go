@@ -225,7 +225,37 @@ func (d *Daemon) pushPluginCells() {
 	d.broadcastPluginUI(&PluginUIPayload{Cells: d.plugins.cellList()})
 }
 
+// PluginUIEvent is the body of the plugin-ui event: the plugins that wait
+// for the person's approval and the dock cells, in full, or one notice.
+type PluginUIEvent struct {
+	Asks   []PluginApprovalAsk `json:"asks"`
+	Cells  []PluginCell        `json:"cells"`
+	Notice string              `json:"notice,omitempty"`
+	Level  string              `json:"level,omitempty"`
+}
+
+func (d *Daemon) pluginUIEvent(notice, level string) streamEvent {
+	d.pluginAsksMu.Lock()
+	asks := slices.Clone(d.pluginAsks)
+	d.pluginAsksMu.Unlock()
+	if asks == nil {
+		asks = []PluginApprovalAsk{}
+	}
+	cells := []PluginCell{}
+	if d.plugins != nil {
+		cells = append(cells, d.plugins.cellList()...)
+	}
+	return streamEvent{Type: EventPluginUI, PluginUI: &PluginUIEvent{Asks: asks, Cells: cells, Notice: notice, Level: level}}
+}
+
+func (d *Daemon) publishPluginUI(notice, level string) {
+	if d.events != nil {
+		d.events.publish(d.pluginUIEvent(notice, level))
+	}
+}
+
 func (d *Daemon) broadcastPluginUI(p *PluginUIPayload) {
+	d.publishPluginUI(p.Notice, p.Level)
 	msg, err := NewMessage(MsgPluginUI, p)
 	if err != nil {
 		log.Printf("[PLUGINS] a cell could not be encoded: %v", err)

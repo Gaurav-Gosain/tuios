@@ -1883,6 +1883,7 @@ func buildVerbRegistry() map[string]verbEntry {
 			link:  needList,
 			params: []verbParam{
 				{Name: "session", Type: "string"},
+				{Name: "dialogs", Type: "bool"},
 			},
 			returns: []verbParam{
 				{Name: "human_nonce", Type: "string"},

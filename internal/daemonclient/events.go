@@ -159,6 +159,14 @@ const (
 	// from the theme picker included (theme_event.go). Theme carries the id,
 	// the background, whether it is light and whether it is a preview. It
 	// reaches only a subscriber that names it in types.
-	EventTheme      = "theme"
+	EventTheme = "theme"
+	// EventPluginUI is what the native plugins of this machine ask of the
+	// person and show (plugin_ui.go): PluginUI carries every plugin that
+	// waits for approval and every dock cell, in full on each change, or one
+	// notice from a plugin. A subscription that names it gets the state at
+	// once. It is for the person's client (guios), which gets no attach
+	// pushes: it reaches only a subscriber outside every pane and not over a
+	// link, and only one that names it in types.
+	EventPluginUI   = "plugin-ui"
 	EventSubscribed = "subscribed" // subscribe ack result type
 )

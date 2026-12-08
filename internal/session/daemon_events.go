@@ -61,6 +61,7 @@ const (
 	EventOptionSet            = daemonclient.EventOptionSet
 	EventKeepAwake            = daemonclient.EventKeepAwake
 	EventTheme                = daemonclient.EventTheme
+	EventPluginUI             = daemonclient.EventPluginUI
 	EventSubscribed           = daemonclient.EventSubscribed
 )
 
@@ -127,6 +128,7 @@ type streamEvent struct {
 	Path       string              `json:"path,omitempty"`
 	Theme      *ThemeEvent         `json:"theme,omitempty"`
 	Hold       *HoldRow            `json:"hold,omitempty"`
+	PluginUI   *PluginUIEvent      `json:"plugin_ui,omitempty"`
 
 	relayed bool
 }
@@ -232,7 +234,7 @@ func (f eventFilter) match(ev streamEvent) bool {
 	return true
 }
 
-var optInEventTypes = map[string]bool{EventLayoutChanged: true, EventWindowForeground: true, EventWindowCwd: true, EventAgentMeta: true, EventAgentActivity: true, EventTranscript: true, EventTransferProgress: true, EventTransferFile: true, EventTML: true, EventTMLSurface: true, EventOptionSet: true, EventTheme: true}
+var optInEventTypes = map[string]bool{EventLayoutChanged: true, EventWindowForeground: true, EventWindowCwd: true, EventAgentMeta: true, EventAgentActivity: true, EventTranscript: true, EventTransferProgress: true, EventTransferFile: true, EventTML: true, EventTMLSurface: true, EventOptionSet: true, EventTheme: true, EventPluginUI: true}
 
 func (f eventFilter) admitsOutput() bool {
 	return len(f.types) == 0 || f.types[EventOutput]

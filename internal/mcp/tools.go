@@ -322,6 +322,7 @@ var EventTypes = []string{
 	"transfer", "transfer-progress", "transfer-file",
 	"tml-event",
 	"tml-surface",
+	"plugin-ui",
 	"task-claimed", "task-finished", "task-changed", "task-dispatch",
 	"fan-verdict",
 	"option-set",

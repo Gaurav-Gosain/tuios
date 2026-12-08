@@ -135,6 +135,7 @@ Every type, and what it reports:
 | `fan-verdict` | A judge recorded its verdict on a fan: one event per attempt, `session` is the attempt and `title` the session it picks. `tuios fan compare` shows the verdict |
 | `option-set` | `set-option` (`tuios set-config`) recorded a value for a session: `key` and `value`. Opt-in |
 | `tml-surface` | A TML surface opened, changed or closed: `tml_surface` has `surface`, `version`, `doc_version`, `ops` (the state patch, when small) and `closed`. For a client that draws surfaces from verbs. Opt-in |
+| `plugin-ui` | What the native plugins ask of the person and show: `plugin_ui` has `asks` (each plugin that waits for approval) and `cells` (each dock cell), in full on each change, or one `notice`. A subscription gets the state at once. Only for a subscriber outside every pane. Opt-in |
 | `daemon-upgraded` | A live upgrade (`tuios daemon upgrade`) replaced the daemon: `title` is the build the panes came from, `body` the build that has them, `state` is `upgraded`, `fallback`, or `recovered` when the new image died and the previous binary took the panes back under a new daemon pid |
 | `theme` | The theme a client shows changes, a preview in the theme picker included: `theme` has the id, the background, and whether it is light or a preview. Opt-in |
 | `gap` | Events were lost. See below |

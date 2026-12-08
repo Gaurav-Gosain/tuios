@@ -22836,3 +22836,15 @@ Run on 2026-12-08 on macOS (go1.27.4), real backend, over main at bfb470483 with
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPImagesByHash$' .
 ```
+
+## Plugin UI for a client without an attach
+
+`plugin_ui_event_test.go` links a native plugin that waits for approval and subscribes to `plugin-ui` from outside every pane and from a pane, then has a pane install a plugin with only a presence held. Run on 2026-12-08 on macOS, each control against the branch head with one change:
+
+| Claim | Control | Where it fails | Verdict |
+|---|---|---|---|
+| A pane does not get the plugin-ui state | the `PluginUI` check cut from `eventInScope` | `TestPluginUIEventForThePersonsClient`: "a pane's subscription got the plugin-ui state" | **caught** |
+| A subscription gets the state at once | the preface event cut from `verbSubscribe` | `TestPluginUIEventForThePersonsClient`: "a subscription to plugin-ui got no state at once" | **caught** |
+| A change of the waiting plugins is an event | the `publishPluginUI` call cut from `notePluginAsks` | `TestPluginUIEventForThePersonsClient`: "after the allow the plugin-ui event still lists a plugin, or none came" | **caught** |
+| A presence with dialogs counts as a client that shows them | the presence clause cut from `dialogClients` | `TestPanePluginConfirmShownByAPresence`: "the install did not wait for the presence's dialog" | **caught** |
+| A presence without dialogs does not count, and an answer without upgrade_dialog is refused | in the test | checked on every run | **in the test** |

@@ -44,7 +44,7 @@ func (d *Daemon) dialogClients(shows func(*connState) bool) int {
 	d.clientsMu.RLock()
 	for _, cs := range d.clients {
 		cs.mu.Lock()
-		if cs.attached && cs.isTUIClient && shows(cs) && !cs.viaLink && !cs.viewOnly {
+		if (cs.attached && cs.isTUIClient || cs.presenceNonce != "") && shows(cs) && !cs.viaLink && !cs.viewOnly {
 			attached = append(attached, cs)
 		}
 		cs.mu.Unlock()

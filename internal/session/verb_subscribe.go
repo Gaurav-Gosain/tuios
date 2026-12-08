@@ -137,6 +137,10 @@ func (d *Daemon) verbSubscribe(cs *connState, params json.RawMessage) (any, *ver
 		})
 	}
 
+	if filter.types[EventPluginUI] {
+		sub.preface = append(sub.preface, d.pluginUIEvent("", ""))
+	}
+
 	cs.mu.Lock()
 	cs.eventSub = sub
 	cs.pendingStream = sub

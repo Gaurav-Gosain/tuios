@@ -84,6 +84,7 @@ func (d *Daemon) notePluginAsks(asks []PluginApprovalAsk) {
 	for _, a := range asks {
 		log.Printf("[PLUGINS] %s waits for your approval. It does not run until you allow it", a.ID)
 	}
+	d.publishPluginUI("", "")
 	msg, err := NewMessage(MsgPluginApprovals, &PluginApprovalsPayload{Asks: asks})
 	if err != nil {
 		return

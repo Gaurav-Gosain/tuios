@@ -254,6 +254,9 @@ func (d *Daemon) eventInScope(cs *connState, ev streamEvent) bool {
 	if ev.Type == EventGap {
 		return true
 	}
+	if ev.PluginUI != nil {
+		return !cs.viaLink && d.mayActAsHuman(cs)
+	}
 	if ev.Transfer != nil || ev.File != nil {
 		if cs.scope.Load() != nil {
 			return false
