@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,32 +19,12 @@ const copyParagraph = "The retry loop gave up after the third attempt because th
 
 var copyKnownLines = []string{"Why does the retry loop stop", "Fixed: the backoff stops"}
 
-// TestCockpitThreadCopyMode runs copy mode over the agents view's thread:
-// ctrl+b [ starts it, / searches, V selects rows, y copies and Y copies as
-// Markdown, and each yank is read back with `tuios show-buffer`.
-//
-// The yank of a wrapped paragraph is the paragraph as the agent wrote it, one
-// line, with no card indent. The yank of a code block keeps its own indent and
-// its lines. The yank of a prompt has no card edge (▎). Y on an edit is a
-// ```diff block with its - and + lines. esc leaves copy mode and the view
-// stays open; the next esc closes the view. The artifact is the frame cockpit-copy-visual.
-//
-// NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md):
-//   - with CockpitCopyText not called (the pane's own yank text kept), the
-//     test fails at "the paragraph's yank".
-//   - with the glyph set left empty (ckGlyphSet), the test still passes:
-//     no row it yanks holds a glyph. See NEGATIVE_CONTROLS.md.
-//   - with drawThreadCopy drawing from the top of the room (top += room -
-//     q.visible() removed), the test fails at "is on row".
-//   - with the CockpitCopyOn hook cut from handleInboxInput, the test fails
-//     at "copy mode did not start" or the keys move the view.
-//   - with the wrap flag left off ckMD.text's lines, the test fails at "the
-//     paragraph's yank".
-func TestCockpitThreadCopyMode(t *testing.T) {
+func openCopyThread(t *testing.T, config string, out io.Writer) (string, *tuitest.Terminal) {
+	t.Helper()
 	base := t.TempDir()
 	killDaemon(t, base)
 	useShippedLooks(base)
-	writeConfig(t, base, "[agents]\nview_list = \"strip\"\n")
+	writeConfig(t, base, "[agents]\nview_list = \"strip\"\n"+config)
 	for _, s := range []string{"home", "api"} {
 		if out, err := tuiosCLI(t, base, "new", s, "--detach"); err != nil {
 			t.Fatalf("create session %s: %v\n%s", s, err, out)
@@ -72,7 +53,7 @@ func TestCockpitThreadCopyMode(t *testing.T) {
 	if out, err := tuiosCLI(t, base, "set-agent-state", "done", "-s", "api", "-w", "retry-fix", "--harness", "claude-code"); err != nil {
 		t.Fatalf("set-agent-state: %v\n%s", err, out)
 	}
-	term := startIn(t, base, startOpts{args: []string{"attach", "home"}, cols: 120, rows: 60, shippedLooks: true,
+	term := startIn(t, base, startOpts{args: []string{"attach", "home"}, cols: 120, rows: 60, shippedLooks: true, out: out,
 		env: []string{"TERM=xterm-256color", "COLORTERM=truecolor"}})
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) == 1 }, bootTimeout); err != nil {
 		t.Fatalf("client never attached: %v\n%s", err, term.Snapshot())
@@ -87,6 +68,32 @@ func TestCockpitThreadCopyMode(t *testing.T) {
 	}
 	waitText(t, term, "the open thread", "func retry(", "backoff = min(backoff*2")
 	_ = term.WaitStable(uiTimeout)
+	return base, term
+}
+
+// TestCockpitThreadCopyMode runs copy mode over the agents view's thread:
+// ctrl+b [ starts it, / searches, V selects rows, y copies and Y copies as
+// Markdown, and each yank is read back with `tuios show-buffer`.
+//
+// The yank of a wrapped paragraph is the paragraph as the agent wrote it, one
+// line, with no card indent. The yank of a code block keeps its own indent and
+// its lines. The yank of a prompt has no card edge (▎). Y on an edit is a
+// ```diff block with its - and + lines. esc leaves copy mode and the view
+// stays open; the next esc closes the view. The artifact is the frame cockpit-copy-visual.
+//
+// NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md):
+//   - with CockpitCopyText not called (the pane's own yank text kept), the
+//     test fails at "the paragraph's yank".
+//   - with the glyph set left empty (ckGlyphSet), the test still passes:
+//     no row it yanks holds a glyph. See NEGATIVE_CONTROLS.md.
+//   - with drawThreadCopy drawing from the top of the room (top += room -
+//     q.visible() removed), the test fails at "is on row".
+//   - with the CockpitCopyOn hook cut from handleInboxInput, the test fails
+//     at "copy mode did not start" or the keys move the view.
+//   - with the wrap flag left off ckMD.text's lines, the test fails at "the
+//     paragraph's yank".
+func TestCockpitThreadCopyMode(t *testing.T) {
+	base, term := openCopyThread(t, "", nil)
 
 	start := func() {
 		t.Helper()

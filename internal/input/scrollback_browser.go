@@ -8,7 +8,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/app"
-	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/scrollback"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
@@ -184,8 +183,9 @@ func handleBrowserOutputModeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cm
 		o.ScrollbackCopyEnd()
 		return o, nil
 	}
-	if pipe, ok := copyPipeKey(msg, o, cm); ok {
-		return browserCopyPipe(o, cm, grid, pipe)
+	oc := overCopy{cm: cm, grid: grid, end: o.ScrollbackCopyEnd}
+	if _, ok := copyPipeKey(msg, o, cm); ok {
+		return runOverCopyKey(msg, o, oc)
 	}
 	fx := &copyModeEffects{}
 	if cm.State == terminal.CopyModeNormal && cm.Pending == terminal.CopyPendingNone && commandKey(msg) == "y" {
@@ -199,27 +199,7 @@ func handleBrowserOutputModeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cm
 		}
 		return fx.applyOver(o, o.ScrollbackCopyEnd)
 	}
-	runCopyModeKey(msg, copyModeAction(msg, o), cm, grid, fx, &o.Settings)
-	return fx.applyOver(o, o.ScrollbackCopyEnd)
-}
-
-func browserCopyPipe(o *app.OS, cm *terminal.CopyMode, grid terminal.CopyGrid, pipe config.CopyPipeBinding) (*app.OS, tea.Cmd) {
-	cm.PendingCount = 0
-	d := o.Settings.NotificationDuration
-	if !cm.State.InVisual() {
-		o.ShowNotification(fmt.Sprintf("No text is selected. Press v or V to select, then press %s.", pipe.Key), "warning", d)
-		return o, nil
-	}
-	text := vt.StripSixelMarkers(extractVisualText(cm, grid))
-	cm.State = terminal.CopyModeNormal
-	if text == "" {
-		return o, nil
-	}
-	if pipe.Cancel {
-		o.ScrollbackCopyEnd()
-	}
-	o.ShowNotification(fmt.Sprintf("Running %s.", pipe.Label()), "info", d)
-	return o, o.PipeYank(text, pipe.Command, pipe.Label())
+	return runOverCopyKey(msg, o, oc)
 }
 
 func handleScrollbackBrowserMouseWheel(msg tea.MouseWheelMsg, o *app.OS) (*app.OS, tea.Cmd) {

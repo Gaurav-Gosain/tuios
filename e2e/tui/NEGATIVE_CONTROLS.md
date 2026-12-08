@@ -22605,3 +22605,11 @@ TestScrollbackBrowserIsCopyMode (e2e/tui/scrollback_browser_copy_test.go). Run 2
 | the rows of a wrapped line not joined in extractLines (run 2026-12-09 with the binary of the parent commit) | "a line wider than the pane and the view copied \"LONG000...\n000...\n000...Z\"" |
 
 The first step, V y on the first row, passes under this control too: the old view also copied a row with V y. It stays to prove that the view is open on the output.
+
+## Copy pipes in quick look and the agents thread
+
+TestCopyPipeInQuickLook and TestCopyPipeInAgentsThread (e2e/tui/copy_pipe_overlay_test.go). Run 2026-12-09 on Linux (amd64).
+
+| Control | Caught by |
+| --- | --- |
+| the binary of the parent commit, where quick look and the thread have no copy pipe | "a copy pipe in quick look: nothing reached the clipboard" and "a copy pipe in the thread: nothing reached the clipboard" |

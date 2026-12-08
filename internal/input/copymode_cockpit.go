@@ -2,7 +2,6 @@ package input
 
 import (
 	"strconv"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -38,18 +37,5 @@ func handleCockpitCopyKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		}
 		return o, o.OpenLink(url)
 	}
-	state := cm.State
-	runCopyModeKey(msg, copyModeAction(msg, o), cm, grid, fx, &o.Settings)
-	if fx.setClipboard && state.InVisual() {
-		fx.clipboard = o.CockpitCopyText(cm.VisualStart, cm.VisualEnd, state == terminal.CopyModeVisualLine, state == terminal.CopyModeVisualBlock)
-		for i := range fx.notifications {
-			if strings.HasPrefix(fx.notifications[i].message, "Yanked ") {
-				fx.notifications[i].message = "Yanked " + strconv.Itoa(len(fx.clipboard)) + " chars"
-			}
-		}
-		if fx.flash {
-			o.CockpitCopyFlash(fx.flashStart, fx.flashEnd, state == terminal.CopyModeVisualLine, fx.flashBlock)
-		}
-	}
-	return fx.applyOver(o, o.CockpitCopyEnd)
+	return runOverCopyKey(msg, o, overCopy{cm: cm, grid: grid, end: o.CockpitCopyEnd, text: o.CockpitCopyText, flash: o.CockpitCopyFlash})
 }

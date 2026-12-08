@@ -108,10 +108,6 @@ func (fx *copyModeEffects) clipboardCmd(o *app.OS) tea.Cmd {
 	return cmd
 }
 
-func (fx *copyModeEffects) applyQuickLook(o *app.OS) (*app.OS, tea.Cmd) {
-	return fx.applyOver(o, o.QuickLookCopyEnd)
-}
-
 func (fx *copyModeEffects) applyOver(o *app.OS, end func()) (*app.OS, tea.Cmd) {
 	if fx.exitCopyMode || fx.enterTerminal {
 		end()

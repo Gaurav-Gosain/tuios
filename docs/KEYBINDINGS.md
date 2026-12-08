@@ -2444,6 +2444,10 @@ of each pane, joined in the current format. It runs one time for all panes.
 Use the `json` format to process each pane separately, for example with `jq`.
 With `cancel = true`, multi copy mode stops in every pane.
 
+A copy pipe key works in each copy mode: in a pane, in quick look, in the
+thread of the agents view and in the scrollback browser. In the thread, the
+command gets the text that `y` copies, with a wrapped paragraph as one line.
+
 The command runs on the machine that runs the tuios client. That is the same
 machine as for a `shell` command key. For the SSH and web clients, it is the
 server. The command starts in the folder of the focused pane and gets the

@@ -8,7 +8,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
-	"tuios.dev/vt"
 )
 
 type ckCopyRow struct {
@@ -18,12 +17,10 @@ type ckCopyRow struct {
 }
 
 type ckThreadCopy struct {
-	cm       terminal.CopyMode
+	copyGrid
 	key      string
 	rows     []ckCopyRow
 	out      []string
-	w, h     int
-	offset   int
 	implicit bool
 }
 
@@ -128,7 +125,8 @@ func (m *OS) cockpitCopyBegin(implicit bool) bool {
 	if t == nil || len(t.lines) == 0 || len(t.lines) != len(t.body) || t.viewW <= 0 || t.viewH <= 0 {
 		return false
 	}
-	q := &ckThreadCopy{key: t.key, out: t.body, w: t.viewW, h: t.viewH}
+	q := &ckThreadCopy{key: t.key, out: t.body}
+	q.copyGrid = copyGrid{src: q, w: t.viewW, h: t.viewH, fit: true}
 	q.rows = ckCopyOf(m.cockpitLook(), t.lines, t.lineIDs, q.w)
 	_, end := t.follow.Window()
 	if t.actRow {
@@ -344,80 +342,16 @@ func (m *OS) drawThreadCopy(c *ckCanvas, t *agentThread, x, w, top, room, screen
 	return true
 }
 
-func (q *ckThreadCopy) visible() int { return min(q.h, len(q.rows)) }
+func (q *ckThreadCopy) rowCount() int { return len(q.rows) }
 
-func (q *ckThreadCopy) top() int { return q.ScrollbackLen() - q.offset }
-
-func (q *ckThreadCopy) screenRow(y int) int { return q.ScrollbackLen() + y }
-
-func (q *ckThreadCopy) row(i int) []uv.Cell {
+func (q *ckThreadCopy) rowCells(i int) []uv.Cell {
 	if i < 0 || i >= len(q.rows) {
 		return nil
 	}
 	return q.rows[i].cells
 }
 
-func (q *ckThreadCopy) Text() terminal.CopyText { return q }
-
-func (q *ckThreadCopy) ScrollbackLen() int { return max(len(q.rows)-q.h, 0) }
-
-func (q *ckThreadCopy) ScrollbackLine(i int) uv.Line { return q.row(i) }
-
-func (q *ckThreadCopy) ScrollbackText(from, end int, fn func(index, width int, cells []vt.TextCell) bool) {
-	var buf []vt.TextCell
-	for i := max(from, 0); i < min(end, q.ScrollbackLen()); i++ {
-		buf = buf[:0]
-		for _, c := range q.row(i) {
-			buf = append(buf, vt.TextCell{Content: []byte(c.Content), Width: c.Width})
-		}
-		if !fn(i, q.w, buf) {
-			return
-		}
-	}
-}
-
-func (q *ckThreadCopy) ScrollbackGeneration() uint64 { return 1 }
-
-func (q *ckThreadCopy) CellAt(x, y int) *uv.Cell {
-	cells := q.row(q.screenRow(y))
-	if x < 0 || x >= len(cells) {
-		return nil
-	}
-	return &cells[x]
-}
-
-func (q *ckThreadCopy) Width() int { return q.w }
-
-func (q *ckThreadCopy) Height() int { return q.h }
-
-func (q *ckThreadCopy) wraps(i int) (bool, bool) {
-	if i < 0 || i >= len(q.rows) {
-		return false, true
-	}
-	return q.rows[i].more, true
-}
-
-func (q *ckThreadCopy) RowSoftWrapped(y int) (bool, bool) { return q.wraps(q.screenRow(y)) }
-
-func (q *ckThreadCopy) ScrollbackSoftWrapped(i int) (bool, bool) { return q.wraps(i) }
-
-func (q *ckThreadCopy) RowPadded(int) bool { return false }
-
-func (q *ckThreadCopy) ScrollbackPadded(int) bool { return false }
-
-func (q *ckThreadCopy) ScrollOffset() int { return q.offset }
-
-func (q *ckThreadCopy) SetScrollOffset(offset int) {
-	q.offset = max(min(offset, q.ScrollbackLen()), 0)
-}
-
-func (q *ckThreadCopy) ViewHeight() int { return q.visible() }
-
-func (q *ckThreadCopy) ContentHeight() int { return q.visible() }
-
-func (q *ckThreadCopy) LastContentRow() int { return q.visible() - 1 }
-
-func (q *ckThreadCopy) LastContentCol() int { return q.w - 1 }
+func (q *ckThreadCopy) rowMore(i int) bool { return q.rows[i].more }
 
 func threadWrapMore(text string, width int) ([]string, []bool) {
 	var out []string
