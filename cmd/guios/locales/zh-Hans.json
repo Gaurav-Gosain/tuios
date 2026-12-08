@@ -263,6 +263,8 @@
   "setLanguageSystem": "跟随系统",
   "setTranslucent": "半透明窗口",
   "setTranslucentDetail": "让桌面透过窗口背景显示出来。",
+  "setReduceMotion": "减少动态效果",
+  "setReduceMotionDetail": "不使用动画，立即显示变化。macOS 的“减少动态效果”设置有相同的作用。",
   "setDimUnfocused": "淡化未聚焦的终端",
   "setDimUnfocusedDetail": "会话有多个窗格时，你不在的终端会变淡。",
   "setBackground": "主题",

@@ -119,6 +119,7 @@ var keys = []key{
 	boolKey("font-ligatures", "join characters as the font draws them", func(s *Settings) *bool { return &s.Ligatures }),
 	boolKey("font-thicken", "a heavier stroke, as Ghostty's", func(s *Settings) *bool { return &s.Thicken }),
 	numberKey("minimum-contrast", "the least contrast text keeps with its background, 1 (none) to 21, as Ghostty's", func(s *Settings) float64 { return float64(s.MinContrast) }, func(s *Settings, n float64) { s.MinContrast = float32(min(max(n, 1), 21)) }),
+	boolKey("reduce-motion", "show changes at once, without animation; the desktop's reduce-motion setting does the same", func(s *Settings) *bool { return &s.ReduceMotion }),
 	boolKey("dim-unfocused-terminals", "fade the terminals you're not in, when a session has several panes", func(s *Settings) *bool { return &s.DimUnfocused }),
 	{name: "theme", doc: "the theme of the window, its panes and terminals: tuios for the theme tuios uses (config.toml's appearance.theme, Omarchy's while tuios follows it), a tuios theme by its id (tuios list-themes), or light:<theme>,dark:<theme>",
 		get: func(s *Settings) []string {

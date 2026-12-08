@@ -93,6 +93,7 @@ func menuSpot(c *ui.Context, key string, b ui.Rect, at, n int) (ui.Element, floa
 }
 
 func menuPanel(panel ui.Element, pal *palette) ui.Element {
+	panel.Transition(openMotion())
 	return menu(panel.Padding(menuPad).Radius(rControl+2), pal)
 }
 

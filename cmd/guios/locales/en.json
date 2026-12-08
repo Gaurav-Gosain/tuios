@@ -411,6 +411,8 @@
   "setLanguageSystem": "System",
   "setTranslucent": "Translucent window",
   "setTranslucentDetail": "Let the desktop show through the window’s background.",
+  "setReduceMotion": "Reduce motion",
+  "setReduceMotionDetail": "Show changes at once, without animation. The macOS Reduce Motion setting does the same.",
   "setDimUnfocused": "Dim unfocused terminals",
   "setDimUnfocusedDetail": "When a session has several panes, the terminals you’re not in fade.",
   "setBackground": "Theme",

@@ -44,6 +44,7 @@ func settingsIndex() []searchEntry {
 		{"terminal", locales.SetThicken(), "font-thicken stroke smoothing"},
 		{"appearance", locales.SetLightWindows(), "theme colors color scheme ghostty palette terminal"},
 		{"appearance", locales.SetDarkWindows(), "theme colors color scheme ghostty palette terminal"},
+		{"appearance", locales.SetReduceMotion(), "reduce-motion animation animations motion fade slide accessibility still"},
 		{"terminal", locales.SetDimUnfocused(), "dim-unfocused-terminals panes fade inactive split opacity veil blur"},
 		{"terminal", locales.SetShape(), "cursor-style cursor block bar underline caret"},
 		{"terminal", locales.SetBlink(), "cursor-style-blink cursor caret"},

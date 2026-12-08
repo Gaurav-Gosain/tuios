@@ -903,9 +903,9 @@ func (a *App) keysCard(c *ui.Context, pal *palette) {
 	card := ui.Column(c.Key("tuios-keys")).Absolute().Right(cardGap+12).Bottom(cardGap+12).
 		Padding(14, 16).Gap(10).Radius(rCard).Background(pal.popover).Label(a.keysTitle(menu))
 	floating(card, pal)
-	card.Transition(ui.ElementTransition{Animation: &motionOut, Exit: &ui.Motion{Opacity: 0, Y: 4}})
-	if k := card.AnimateTo("in", b2f(shown), motionQuick); k < 1 {
-		card.Cache().Opacity(k).Translate(0, 4*(1-k))
+	card.Transition(ui.ElementTransition{Animation: &motionOpen, Exit: &ui.Motion{Opacity: 0, Y: riseBy}})
+	if k := card.AnimateTo("in", b2f(shown), motionOpen); k < 1 {
+		card.Cache().Opacity(k).Translate(0, riseBy*(1-k))
 	}
 	if viaCard {
 		card.Focusable().FocusRing(false).Bind(&tk.card)

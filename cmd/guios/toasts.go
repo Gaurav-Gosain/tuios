@@ -48,12 +48,8 @@ func toastsAt(c *ui.Context, in *ui.Rect) {
 	if in != nil {
 		maxW = min(maxW, in.W-2*sp3)
 	}
-	move := ui.ElementTransition{
-		Animation: &motionBase,
-		Position:  true,
-		Enter:     &ui.Motion{Y: 14, Opacity: 0, Scale: 0.98},
-		Exit:      &ui.Motion{Y: 8, Opacity: 0, Scale: 0.98},
-	}
+	move := openMotion()
+	move.Position = true
 	ui.ToastViewportBase(c, func(viewport ui.Element, list []ui.Toast) {
 		if in != nil {
 			viewport.Left(in.X).Right(w - in.X - in.W).Bottom(h - in.Y - in.H + sp3).AlignItems(ui.Center).Gap(sp2)
