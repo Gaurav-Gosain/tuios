@@ -107,6 +107,18 @@ func (c *Control) SetLayerState(sessionID, layerID, state string, wait time.Dura
 	return err
 }
 
+// ShowLayer returns a minimized layer to normal, raises it, focuses the
+// block last focused in it and makes its window active, in one change.
+func (c *Control) ShowLayer(sessionID, layerID string, wait time.Duration) error {
+	_, err := c.CallWithin("session.set_layer_state", struct {
+		SessionID string `json:"session_id"`
+		LayerID   string `json:"layer_id"`
+		State     string `json:"state"`
+		Focus     bool   `json:"focus"`
+	}{sessionID, layerID, "normal", true}, wait)
+	return err
+}
+
 // MoveBlock places a block in a new split beside the anchor block.
 func (c *Control) MoveBlock(b Block, a Anchor, wait time.Duration) error {
 	args := struct {
