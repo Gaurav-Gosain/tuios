@@ -8,12 +8,13 @@
 # session qa writes its size (stty size) to a file on each SIGWINCH. The
 # script opens that pane on the phone, then attaches a TUI client of
 # 200x50 to the session, then detaches it, and reads the size each time.
-# Then it lays the screen out as an open foldable and a tablet, where the
-# pane fits the screen at the normal text size while no TUI client shows
+# Then it lays the screen out as a medium window, an open foldable and a
+# tablet, where the pane fits the screen at the normal text size while no TUI client shows
 # the session and keeps the client's size while one does, and leaves the
 # pane. Frames go to the output folder.
 # QA_THEME=dark or light sets the appearance.
-# qa/mutants/fit-without-yield.patch is a bug it must catch.
+# qa/mutants/fit-without-yield.patch and fit-medium-as-tiles.patch are bugs
+# it must catch.
 set -euo pipefail
 
 serial=${ANDROID_SERIAL:-}
@@ -106,6 +107,10 @@ cols_in 30 60 20 || fail "the TUI client leaves: the pane fits the phone again, 
 pass "the TUI client leaves: the pane fits the phone again, $(size)"
 
 step=6
+screen_size medium
+cols_in 20 39 30 || fail "a medium window fits the pane beside the list at the normal text size, got $(size)"
+pass "a medium window fits the pane beside the list: $(size)"
+shot "$out/medium.png"
 screen_size fold
 cols_in 40 70 30 || fail "an open foldable fits the pane at the normal text size, got $(size)"
 pass "an open foldable fits the pane at the normal text size: $(size)"

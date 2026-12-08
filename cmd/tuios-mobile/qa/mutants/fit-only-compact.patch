@@ -3,7 +3,7 @@
 @@ -215,7 +215,7 @@
  	box.TextCaret(ps.caret)
  	least := minFitCols
- 	if a.lay.Width != appui.Compact {
+ 	if a.lay.Width == appui.Expanded {
 -		least = wideMinCols
 +		least = 1 << 20
  	}

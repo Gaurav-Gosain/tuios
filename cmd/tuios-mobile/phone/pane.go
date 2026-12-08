@@ -228,7 +228,7 @@ func (a *App) terminal(c *ui.Context, s *Style, r Route, p Pane) bool {
 	ps.flush = a.flush
 	box.TextCaret(ps.caret)
 	least := minFitCols
-	if a.lay.Width != appui.Compact {
+	if a.lay.Width == appui.Expanded {
 		least = wideMinCols
 	}
 	box.Draw(func(pt *ui.Painter, rect ui.Rect) {

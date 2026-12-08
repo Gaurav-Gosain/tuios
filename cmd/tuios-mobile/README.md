@@ -107,9 +107,10 @@ An Android emulator reaches the machine's 127.0.0.1 at 10.0.2.2.
   against a scratch daemon, and checks each answer at the agent's hook.
   `qa/mutants/allow-sends-deny.patch` is a bug it must catch.
 - `qa/fit.sh` checks that a pane fits the phone when the phone holds it
-  alone, on a phone, an open foldable and a tablet, and keeps a TUI client's
-  size while one shows the session. `qa/mutants/fit-without-yield.patch`
-  and `fit-only-compact.patch` are bugs it must catch. The QA
+  alone, on a phone, a medium window, an open foldable and a tablet, and
+  keeps a TUI client's size while one shows the session.
+  `qa/mutants/fit-without-yield.patch`, `fit-only-compact.patch` and
+  `fit-medium-as-tiles.patch` are bugs it must catch. The QA
   scripts share `qa/lib.sh`.
 - `qa/search.sh` checks the Inbox search: a search for one agent shows its
   approval on the card, and Allow reaches that agent and not the other.

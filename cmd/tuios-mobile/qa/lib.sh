@@ -60,6 +60,7 @@ shot() {
 screen_size() {
 	case $1 in
 	phone) adb shell wm size 1080x2400 >/dev/null; adb shell wm density 420 >/dev/null ;;
+	medium) adb shell wm size 1400x2400 >/dev/null; adb shell wm density 320 >/dev/null ;;
 	fold) adb shell wm size 2076x2152 >/dev/null; adb shell wm density 390 >/dev/null ;;
 	tablet) adb shell wm size 2560x1600 >/dev/null; adb shell wm density 320 >/dev/null ;;
 	esac
