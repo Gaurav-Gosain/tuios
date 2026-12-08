@@ -41,6 +41,11 @@ key. A client proves an SSH key of the user: the server accepts the keys in
 ~/.ssh/authorized_keys, or in the file --authorized-keys names. The server
 key is made on the first run and kept in the state folder of tuios.
 
+To reach a server behind a NAT, home it on a relay that you run ('tuios
+relay'). Put the relay in [trp.reach] of the config. The server then keeps
+a connection to the relay, and a client reaches it by its node id. The
+relays are experimental.
+
 Run it outside a tuios pane, for example as a service. The daemon treats the
 calls of a process in a pane as calls from that pane.`,
 		Example: `  # Serve on port 7878
@@ -81,10 +86,16 @@ func runTRPServer(listen, authorizedKeys string) error {
 	if err != nil {
 		return err
 	}
+	relays, err := configRelays()
+	if err != nil {
+		return err
+	}
 	srv, err := trpserver.New(trpserver.Config{
 		Listen:         listen,
 		AuthorizedKeys: authorizedKeys,
 		SocketPath:     socketPath,
+		Relays:         relays,
+		Build:          version,
 		Logf: func(format string, args ...any) {
 			fmt.Fprintf(os.Stderr, time.Now().Format("15:04:05 ")+format+"\n", args...)
 		},
@@ -99,6 +110,9 @@ func runTRPServer(listen, authorizedKeys string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	fmt.Printf("TRP server on %s (experimental). Pin: %s. Node: %s\n", srv.Addr(), srv.Pin(), srv.Node())
+	for _, u := range srv.Relays() {
+		fmt.Printf("Homes on the relay %s\n", u)
+	}
 	return srv.Serve(ctx)
 }
 
@@ -130,6 +144,13 @@ TARGET can also be tuios://NODE/SESSION. NODE is the node id of the server:
 52 characters that name its key. The client keeps the node id of each
 server that it connects to, in known_nodes, with the last address that
 worked. A node id URI then goes to that address. It has no port.
+
+A server can home on relays (experimental). Then a node id URI also goes
+through the relays of the server, and the first path that connects wins.
+The client gets the relays and a ticket for them when it connects to the
+server once by its address. To get a ticket, the client must have a relay
+in [trp.reach] of its own config. The client takes the pin of a relay from
+[trp.reach].
 
 The client checks the key of the server against a pin that it keeps. To get
 the pin the first time, give the name of a host in the [hosts] table:
@@ -199,7 +220,11 @@ func runConnect(arg string, o connectOptions) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	client, err := trpclient.Dial(ctx, trpclient.Options{Addr: target.Addr(), Pin: pin, Build: version, Logf: logf})
+	var notices chan string
+	if o.verb == "" {
+		notices = make(chan string, 8)
+	}
+	client, err := dialTRP(ctx, target, pin, logf, notices)
 	if err != nil {
 		return err
 	}
@@ -209,7 +234,7 @@ func runConnect(arg string, o connectOptions) error {
 			return err
 		}
 	}
-	if err := keepNode(client, target.Addr()); err != nil {
+	if err := keepNode(client, targetAddr(target)); err != nil {
 		return err
 	}
 	if o.verb != "" {
@@ -227,7 +252,9 @@ func runConnect(arg string, o connectOptions) error {
 		fmt.Println(string(raw))
 		return nil
 	}
-	name := "tuios://" + target.Addr()
+	name := "tuios://" + targetName(target)
+	connectNotices = notices
+	defer func() { connectNotices = nil }()
 	session.SetRemoteDaemon(&session.RemoteDaemon{
 		Name:   name,
 		Attach: client.Attach,
@@ -243,7 +270,14 @@ func keepNode(client *trpclient.Client, addr string) error {
 	if n.IsZero() {
 		return nil
 	}
-	return trpclient.SaveNode(trpclient.KnownNode{Node: n, Addr: addr})
+	relays, ticket := client.Relays()
+	if err := trpclient.SaveNode(trpclient.KnownNode{Node: n, Relays: relays, Addr: addr}); err != nil {
+		return err
+	}
+	if len(ticket) == 0 {
+		return nil
+	}
+	return trpclient.SaveTicket(n, ticket)
 }
 
 func forgetTarget(arg string) error {
@@ -460,7 +494,7 @@ func runTRPCopy(args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	client, err := trpclient.Dial(ctx, trpclient.Options{Addr: t.Addr(), Pin: pin, Build: version})
+	client, err := dialTRP(ctx, t, pin, nil, nil)
 	if err != nil {
 		return err
 	}

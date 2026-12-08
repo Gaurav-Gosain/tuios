@@ -99,6 +99,9 @@ var fileKeys = []FileKey{
 	{Path: "daemon.respond_from_shell", Type: OptionBool, Section: "daemon", Default: "false",
 		Description: "Let a program that runs outside every pane act for you: answer the prompt of an agent, answer an ask-human question and close an Inbox item. Rex actions use it. tuios refuses a caller inside a pane either way."},
 
+	{Path: "trp.reach.relays", Type: FileKeyTables, Section: "trp", Default: "[]", FileOnly: "experimental; names the relays of TRP",
+		Description: "Experimental. The TRP relays, each with a url and the pin of a self-signed key. tuios server homes on them, at most 3. tuios connect takes the pin of a relay from here."},
+
 	{Path: "hosts.NAME.addr", Type: OptionString, Section: "hosts", Default: "required",
 		Description: "The address of the machine: anything ssh accepts, an ssh_config alias too. tuios ignores and logs a host with no addr, or with one that starts with -."},
 	{Path: "hosts.NAME.connect_timeout", Type: OptionInt, Section: "hosts", Default: "10",

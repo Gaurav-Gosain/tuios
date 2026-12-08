@@ -35,6 +35,7 @@ var optionWalkSkips = map[string]string{
 	"plugins":                          "which plugins run outside every pane with the person's rights, which set-option, a verb any pane can call, must not be able to change",
 	"ssh":                              "the limits of the tuios ssh server, read from the file when it starts; a pane must not change what guards the server over the control protocol",
 	"tailscale":                        "file-plane config for what the hosts table suggests, read from the file by the two callers that use it, like [hosts] above",
+	"trp":                              "the relays and their pins that tuios server and tuios connect read from the file when they start; a pane must not change where TRP connects over the control protocol",
 	"appearance.sidebar.agent_row":     "a table of tokens, each with a look and an ordered rule list, which no single settable path can spell",
 	"appearance.sidebar.pane":          "the rail pane's command, which runs in a pane the person did not open; set-option must not be able to set it, for the reason appearance.sidebar.custom is kept out",
 	"appearance.sidebar.custom":        "the rail section's command, which runs outside every pane on every refresh, as dock commands and hooks do; set-option, a verb any pane can call in the default open mode, must not be able to set it, the way daemon.respond_from_shell is kept out above",

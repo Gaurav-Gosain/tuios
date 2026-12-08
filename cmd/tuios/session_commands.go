@@ -437,7 +437,9 @@ func runDaemonSessionOn(host, sessionName string, createNew bool) error {
 	runReturned, finish := armSignalQuit(c.Program)
 
 	restoreTabs := withoutHardTabs()
+	stopNotices := forwardConnectNotices(c.Program)
 	finalModel, err := c.Run()
+	stopNotices()
 	runReturned()
 	restoreTabs()
 	c.Close()

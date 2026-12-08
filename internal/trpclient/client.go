@@ -9,6 +9,7 @@ package trpclient
 
 import (
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"math/rand/v2"
@@ -20,6 +21,8 @@ import (
 	"golang.org/x/crypto/ssh"
 	"tuios.dev/trp/frame"
 	"tuios.dev/trp/msg"
+	"tuios.dev/trp/reach"
+	"tuios.dev/trp/relay"
 	"tuios.dev/trp/session"
 	"tuios.dev/trp/transport"
 
@@ -43,6 +46,19 @@ type Options struct {
 	Build string
 	// Logf, when set, gets one line for each lost and each new connection.
 	Logf func(format string, args ...any)
+	// Node is the node id of the server. It is needed with Relays, and it
+	// names the server when Addr is empty.
+	Node transport.NodeID
+	// Relays are the relays to reach the server through. With Addr too, the
+	// client tries both, and the first path that connects wins.
+	Relays []reach.Relay
+	// RelayKey is the node key of the client on a relay. The server gives a
+	// ticket for it in Welcome. It is needed with Relays.
+	RelayKey ed25519.PrivateKey
+	// Ticket is a relay ticket that the server signed for RelayKey.
+	Ticket []byte
+	// OnConnect, when set, gets the status line after each new connection.
+	OnConnect func(status string)
 }
 
 // ErrClosed reports a call on a closed Client.
@@ -63,15 +79,20 @@ type Client struct {
 
 	ctx    context.Context
 	cancel context.CancelFunc
+	name   string
+	paths  *reach.PathConn
+	pt     *transport.PacketTransport
 
-	mu    sync.Mutex
-	conn  transport.Conn
-	ctl   *session.Control
-	up    chan struct{}
-	token []byte
-	sid   session.SessionID
-	node  transport.NodeID
-	err   error
+	mu     sync.Mutex
+	conn   transport.Conn
+	ctl    *session.Control
+	up     chan struct{}
+	token  []byte
+	sid    session.SessionID
+	node   transport.NodeID
+	relays []string
+	ticket []byte
+	err    error
 
 	nextID   atomic.Uint64
 	pmu      sync.Mutex
@@ -100,10 +121,20 @@ func Dial(ctx context.Context, opts Options) (*Client, error) {
 		bridges:  map[uint64]*bridge{},
 		cleanup:  func() {},
 	}
+	c.name = opts.Addr
+	if c.name == "" {
+		c.name = opts.Node.String()
+	}
+	if len(opts.Relays) > 0 {
+		if err := c.openPaths(); err != nil {
+			return nil, err
+		}
+	}
 	c.signers = opts.Signers
 	if c.signers == nil {
 		s, cleanup, err := session.LoadSigners()
 		if err != nil {
+			c.closePaths()
 			return nil, err
 		}
 		c.signers, c.cleanup = s, cleanup
@@ -112,6 +143,7 @@ func Dial(ctx context.Context, opts Options) (*Client, error) {
 	if err := c.connect(ctx); err != nil {
 		c.cancel()
 		c.cleanup()
+		c.closePaths()
 		return nil, err
 	}
 	go c.supervise()
@@ -140,6 +172,7 @@ func (c *Client) Close() error {
 		_ = conn.CloseWithError(session.CodeOK, "")
 	}
 	c.cleanup()
+	c.closePaths()
 	return nil
 }
 
@@ -161,6 +194,15 @@ func (c *Client) Node() transport.NodeID {
 	return c.node
 }
 
+// Relays are the relay URLs the server gave in its last Welcome, and the
+// ticket it gave for Options.RelayKey. Both are empty when the server gave
+// no node id.
+func (c *Client) Relays() ([]string, []byte) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.relays, c.ticket
+}
+
 func (c *Client) panes() []session.PaneSeq {
 	c.pmu.Lock()
 	defer c.pmu.Unlock()
@@ -174,21 +216,25 @@ func (c *Client) panes() []session.PaneSeq {
 func (c *Client) connect(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
-	conn, err := c.dialer.Dial(ctx, c.opts.Addr)
+	conn, err := c.dial(ctx)
 	if err != nil {
 		if errors.Is(err, transport.ErrPinMismatch) {
-			return errfmt.Errorf("the key of the server at %s does not match the pin %s. Someone may be in the path, or the server has a new key. Check the server with 'tuios server pin' and run 'tuios connect --forget %s' if you trust the new key: %w", c.opts.Addr, c.opts.Pin, c.opts.Addr, err)
+			return errfmt.Errorf("the key of the server at %s does not match the pin %s. Someone may be in the path, or the server has a new key. Check the server with 'tuios server pin' and run 'tuios connect --forget %s' if you trust the new key: %w", c.name, c.opts.Pin, c.name, err)
 		}
 		return err
 	}
 	c.mu.Lock()
 	token := c.token
 	c.mu.Unlock()
-	cs, err := session.Handshake(ctx, conn, &session.ClientConfig{Signers: c.signers, ResumeToken: token, Panes: c.panes(), Build: c.opts.Build, Pin: c.opts.Pin})
+	hcfg := &session.ClientConfig{Signers: c.signers, ResumeToken: token, Panes: c.panes(), Build: c.opts.Build, Pin: c.opts.Pin}
+	if c.opts.RelayKey != nil {
+		hcfg.RelayKey = relay.NodeOf(c.opts.RelayKey)
+	}
+	cs, err := session.Handshake(ctx, conn, hcfg)
 	if err != nil {
 		_ = conn.CloseWithError(session.CodeOK, "")
 		if errors.Is(err, session.ErrRefused) {
-			return errfmt.Errorf("the server at %s did not take any of your SSH keys. Add your public key to ~/.ssh/authorized_keys on the server: %w", c.opts.Addr, err)
+			return errfmt.Errorf("the server at %s did not take any of your SSH keys. Add your public key to ~/.ssh/authorized_keys on the server: %w", c.name, err)
 		}
 		return err
 	}
@@ -196,13 +242,22 @@ func (c *Client) connect(ctx context.Context) error {
 	c.mu.Lock()
 	lostSession := token != nil && !cs.Resumed
 	c.conn, c.ctl, c.token, c.sid, c.node = conn, ctl, cs.ResumeToken, cs.ID, cs.Node
+	if !cs.Node.IsZero() {
+		c.relays, c.ticket = cs.Relays, cs.RelayTicket
+	}
 	close(c.up)
 	c.mu.Unlock()
+	if c.paths != nil && len(cs.RelayTicket) > 0 {
+		_ = c.paths.AddTicket(cs.RelayTicket)
+	}
 	how := "new session"
 	if cs.Resumed {
 		how = "resumed the session"
 	}
-	c.opts.Logf("trp: connected to %s over %s, %s", c.opts.Addr, conn.Kind(), how)
+	c.opts.Logf("trp: connected to %s over %s%s, %s", c.name, conn.Kind(), c.pathText(conn), how)
+	if c.opts.OnConnect != nil {
+		c.opts.OnConnect(c.Status().Text)
+	}
 	go c.readControl(ctl)
 	go c.acceptStreams(conn)
 	c.pmu.Lock()
@@ -236,7 +291,7 @@ func (c *Client) supervise() {
 		c.mu.Unlock()
 		_ = conn.CloseWithError(session.CodeOK, "")
 		c.failPending()
-		c.opts.Logf("trp: lost the connection to %s: %v", c.opts.Addr, why)
+		c.opts.Logf("trp: lost the connection to %s: %v", c.name, why)
 		c.holdOff()
 		for try := 0; ; try++ {
 			if c.ctx.Err() != nil {
@@ -307,7 +362,7 @@ func (c *Client) fail(err error) {
 	c.mu.Lock()
 	c.err = err
 	c.mu.Unlock()
-	c.opts.Logf("trp: gave up on %s: %v", c.opts.Addr, err)
+	c.opts.Logf("trp: gave up on %s: %v", c.name, err)
 	c.cancel()
 	c.failPending()
 	c.pmu.Lock()
@@ -401,7 +456,7 @@ func (c *Client) waitUp(ctx context.Context) (transport.Conn, *session.Control, 
 		select {
 		case <-up:
 		case <-ctx.Done():
-			return nil, nil, errfmt.Errorf("no TRP connection to %s: %w", c.opts.Addr, ctx.Err())
+			return nil, nil, errfmt.Errorf("no TRP connection to %s: %w", c.name, ctx.Err())
 		case <-c.ctx.Done():
 		}
 	}
