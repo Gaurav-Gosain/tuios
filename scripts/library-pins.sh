@@ -6,7 +6,8 @@
 #   scripts/library-pins.sh check            # the pins match the folders, and
 #                                            # tuios builds without go.work
 #   scripts/library-pins.sh check --network  # the same, with each library
-#                                            # fetched through tuios.dev
+#                                            # fetched through tuios.dev into
+#                                            # an empty module cache
 #   scripts/library-pins.sh sync             # after go get of a new pin: point
 #                                            # go.work at it, tidy both modules
 #   scripts/library-pins.sh proxy DIR        # write a GOPROXY directory that
@@ -140,6 +141,29 @@ with_proxy() {
 	return "$status"
 }
 
+# fetch_pins downloads each pinned library into an empty module cache, as a
+# first go install does. The build in check reads the shared cache, which can
+# hold a version the network does not serve: tuios.dev/trp was pinned before
+# tuios.dev had an entry for it, and the check passed on a warm cache.
+fetch_pins() {
+	local fresh status=0 dir module version
+	fresh=$(mktemp -d)
+	while read -r dir module; do
+		version=$(pinned "$module")
+		[ -n "$version" ] || continue
+		if GOWORK=off GOFLAGS=-modcacherw GOMODCACHE="$fresh/cache" \
+			go mod download "$module@$version" 2>"$fresh/err"; then
+			echo "ok   $module@$version downloads into an empty module cache"
+		else
+			echo "FAIL $module@$version does not download for a user:" >&2
+			sed 's/^/  /' "$fresh/err" >&2
+			status=1
+		fi
+	done < <(libraries)
+	rm -rf "$fresh"
+	return "$status"
+}
+
 sync_pins() {
 	local dir module version old folder
 	while read -r dir module; do
@@ -248,6 +272,10 @@ check() {
 		done < <(libraries)
 	done < <(libraries)
 	[ "$status" -eq 0 ] || return "$status"
+
+	if [ "$network" = "--network" ]; then
+		fetch_pins || return 1
+	fi
 
 	local run=(env)
 	if [ "$network" != "--network" ]; then
