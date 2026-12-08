@@ -3,6 +3,8 @@ package vt
 import (
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"unicode/utf8"
 
 	uv "github.com/charmbracelet/ultraviolet"
@@ -28,6 +30,8 @@ type grid struct {
 	clusterCap int
 	pens       *[penCacheLen]penCache
 	scratch    uv.Line
+
+	readMu *sync.Mutex
 }
 
 type gridRow struct {
@@ -35,12 +39,14 @@ type gridRow struct {
 	mirror uv.Line
 	lo, hi int32
 	live   bool
+	ready  uint32
 }
 
 func (r *gridRow) touch(lo, hi int) {
 	if r.mirror == nil || lo >= hi {
 		return
 	}
+	r.ready = 0
 	if r.lo >= r.hi {
 		r.lo, r.hi = int32(lo), int32(hi)
 		return
@@ -243,7 +249,7 @@ var gridBlank = uv.EmptyCell
 var zeroWidthCell = cell{w: 1, flags: cellNoText}
 
 func newGrid(width, height int) *grid {
-	g := &grid{rows: make([]gridRow, height), ext: make([]int, height), wrap: make([]rowFlag, height), width: width}
+	g := &grid{rows: make([]gridRow, height), ext: make([]int, height), wrap: make([]rowFlag, height), width: width, readMu: new(sync.Mutex)}
 	g.setCaps()
 	return g
 }
@@ -268,8 +274,12 @@ func (g *grid) CellAt(x, y int) *uv.Cell {
 	if !r.live {
 		return &gridBlank
 	}
-	if r.mirror == nil || r.lo < r.hi {
-		g.line(y)
+	if atomic.LoadUint32(&r.ready) == 0 {
+		g.readMu.Lock()
+		if r.ready == 0 {
+			g.line(y)
+		}
+		g.readMu.Unlock()
 	}
 	return &r.mirror[x]
 }
@@ -290,12 +300,14 @@ func (g *grid) line(y int) uv.Line {
 		r.mirror = make(uv.Line, g.width)
 		g.decodeInto(r.mirror, r.cells)
 		r.lo, r.hi = 0, 0
+		atomic.StoreUint32(&r.ready, 1)
 		return r.mirror
 	}
 	if r.lo < r.hi {
 		g.decodeInto(r.mirror[r.lo:r.hi], r.cells[r.lo:r.hi])
 		r.lo, r.hi = 0, 0
 	}
+	atomic.StoreUint32(&r.ready, 1)
 	return r.mirror
 }
 
@@ -589,7 +601,7 @@ func (g *grid) Resize(width, height int) {
 			g.ext[y] = n
 		}
 		if width == oldWidth && o.mirror != nil {
-			r.mirror, r.lo, r.hi = o.mirror, o.lo, o.hi
+			r.mirror, r.lo, r.hi, r.ready = o.mirror, o.lo, o.hi, o.ready
 		}
 	}
 	g.setCaps()
@@ -860,6 +872,8 @@ func (g *grid) anyRow(y, end int) bool {
 }
 
 func (g *grid) String() string {
+	g.readMu.Lock()
+	defer g.readMu.Unlock()
 	var b strings.Builder
 	for y := range g.rows {
 		if y > 0 {
@@ -900,6 +914,8 @@ func (g *grid) writeText(b *strings.Builder, cells []cell) {
 }
 
 func (g *grid) Render() string {
+	g.readMu.Lock()
+	defer g.readMu.Unlock()
 	var b strings.Builder
 	for y := range g.rows {
 		if y > 0 {
@@ -1119,6 +1135,7 @@ func (g *grid) loadPlan(p *reflowPlan, top, total, width, height int) {
 		tabGen:  g.tabGen + 1,
 		pens:    g.pens,
 		scratch: g.scratch,
+		readMu:  g.readMu,
 	}
 	if g.tail != nil {
 		next.tail = grow(g.tail, height)
