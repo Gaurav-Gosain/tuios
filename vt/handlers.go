@@ -464,6 +464,7 @@ func csiCount(params ansi.Params, i int) int {
 func (e *Emulator) registerDefaultCsiHandlers() {
 	e.RegisterCsiHandler('@', func(params ansi.Params) bool {
 		n := csiCount(params, 0)
+		e.atPhantom = false
 		e.scr.InsertCell(n)
 		return true
 	})
@@ -570,6 +571,7 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 			scroll := e.scr.ScrollRegion()
 			_, y := e.scr.CursorPosition()
 			e.scr.setCursor(scroll.Min.X, y, false)
+			e.atPhantom = false
 		}
 		return true
 	})
@@ -580,12 +582,14 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 			scroll := e.scr.ScrollRegion()
 			_, y := e.scr.CursorPosition()
 			e.scr.setCursor(scroll.Min.X, y, false)
+			e.atPhantom = false
 		}
 		return true
 	})
 
 	e.RegisterCsiHandler('P', func(params ansi.Params) bool {
 		n := csiCount(params, 0)
+		e.atPhantom = false
 		e.scr.DeleteCell(n)
 		return true
 	})

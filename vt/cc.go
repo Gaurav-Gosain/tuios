@@ -133,6 +133,7 @@ func (e *Emulator) reverseIndex() {
 	} else {
 		e.scr.moveCursor(0, -1)
 	}
+	e.atPhantom = false
 }
 
 func (e *Emulator) backspace() {

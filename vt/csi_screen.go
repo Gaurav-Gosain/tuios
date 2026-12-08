@@ -71,12 +71,15 @@ func (e *Emulator) eraseDisplay(params ansi.Params, selective bool, fill func(*u
 		if x == 0 && y == 0 && e.cb.ScreenClear != nil {
 			e.cb.ScreenClear()
 		}
+		e.atPhantom = false
 	case 1:
 		if y > 0 {
 			fill(e.scr.blankCell(), uv.Rect(0, 0, width, y))
 		}
 		fill(e.scr.blankCell(), uv.Rect(0, y, min(x+1, width), 1))
+		e.atPhantom = false
 	case 2:
+		e.atPhantom = false
 		if selective {
 			fill(nil, e.scr.Bounds())
 		} else {
@@ -113,8 +116,10 @@ func (e *Emulator) eraseLine(params ansi.Params, selective bool, fill func(*uv.C
 		e.atPhantom = false
 	case 1:
 		fill(e.scr.blankCell(), uv.Rect(0, y, x+1, 1))
+		e.atPhantom = false
 	case 2:
 		fill(e.scr.blankCell(), uv.Rect(0, y, w, 1))
+		e.atPhantom = false
 	default:
 		return false
 	}
