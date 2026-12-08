@@ -6537,6 +6537,9 @@ tuios connect HOST
 - `--state-sync`: Show the newest screen of a pane that falls behind, in place of every byte of its output. On by default. `--state-sync=false` turns it off
 - `--predict <off|on|always>`: Show typed text before the server echoes it, underlined until it does. The default is `on`, which shows it when the round trip is longer than 30 ms. `off` turns it off
 - `--token-file <file>`: Read an agent token from this file and give it in place of an SSH key. `TUIOS_TRP_TOKEN` does the same. See `tuios server token`
+- `--forward <port>`: Reach this TCP port on the loopback of the server from this machine, in place of an attach
+- `--local <port>`: With `--forward`, the port to listen on here, 0 for any free port (default: the same port when it is free)
+- `--addr-file <file>`: With `--forward`, also write the local address to this file once the forward listens
 
 `tuios connect HOST`, with the name of a host in `[hosts]`, gets the pin of
 the TRP server of the host over the SSH host link, keeps it, and connects.

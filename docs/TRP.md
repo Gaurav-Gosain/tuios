@@ -68,6 +68,19 @@ To send one verb and print its result:
 tuios connect tuios://buildbox --call list-sessions
 ```
 
+To reach a TCP port on the loopback of the server, as `ssh -L` does:
+
+```bash
+tuios connect tuios://buildbox --forward 8080
+```
+
+The client listens on 127.0.0.1 here, on the same port when it is free, and
+prints the address. `--local PORT` picks the port here, and `--local 0`
+takes any free port. Each connection to that address goes over TRP to the
+port on the server, until you stop the client with Ctrl+C. The server opens
+only ports on its own loopback, and at most 64 forwarded connections for each
+session.
+
 ## Lost connections
 
 When the connection drops, the server keeps the session. The client connects
@@ -155,8 +168,11 @@ key. The client then connects again with what the new line allows.
 **What a client can do.** The server runs no verb before the client proves
 its key. After that, the client can do what the user can do in a tuios
 client on the server: read and type into every pane, run every verb, and
-read and write every file that the user can read and write. Give TRP access
-only to keys that you would give an SSH login.
+read and write every file that the user can read and write, and reach every
+TCP port on the loopback of the server with `--forward`. Give TRP access only
+to keys that you would give an SSH login. A key on a line with
+`no-port-forwarding` either cannot connect over TRP, or connects as a
+link-only key, which opens no forward.
 
 **Agent tokens.** An agent or a script on another machine can use an
 agent token in place of an SSH key. A token gets only what it names, until it
