@@ -64,6 +64,10 @@ func (f *fixture) Pair(context.Context, string, func(string)) error { return err
 func (f *fixture) Add(context.Context, string, string) error        { return nil }
 func (f *fixture) Forget(string) error                              { return nil }
 func (f *fixture) Refresh()                                         {}
+func (f *fixture) Do(string, string, map[string]any) (map[string]any, error) {
+	return nil, nil
+}
+
 func (f *fixture) PublicKey() string {
 	return "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyForFramesOnlyNotARealKey0000 tuios-mobile"
 }

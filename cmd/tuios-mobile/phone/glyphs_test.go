@@ -40,6 +40,9 @@ func (b *artBackend) Add(context.Context, string, string) error        { return 
 func (b *artBackend) Forget(string) error                              { return nil }
 func (b *artBackend) Refresh()                                         {}
 func (b *artBackend) PublicKey() string                                { return "" }
+func (b *artBackend) Do(string, string, map[string]any) (map[string]any, error) {
+	return nil, nil
+}
 
 type artPane struct{ t *termview.Term }
 

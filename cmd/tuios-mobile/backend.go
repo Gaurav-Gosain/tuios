@@ -405,6 +405,18 @@ func (b *backend) Refresh() {
 
 func (b *backend) PublicKey() string { return b.pub }
 
+func (b *backend) Do(machine, verb string, params map[string]any) (map[string]any, error) {
+	r, _, err := b.remoteSoon(machine)
+	if err != nil {
+		return nil, err
+	}
+	var out map[string]any
+	if err := r.Call(verb, params, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 const pauseAfter = 10 * time.Second
 
 func (b *backend) SetAway(away bool) {

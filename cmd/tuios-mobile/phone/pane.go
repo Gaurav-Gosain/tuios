@@ -128,6 +128,12 @@ func (a *App) paneScreen(c *ui.Context, s *Style, r Route, alone bool) {
 			if m.Item("Smaller text").Chosen() {
 				a.runAction(r, actionFontSmaller)
 			}
+			if m.Item("Rename the pane").Chosen() {
+				a.renamePane(r, r.Title)
+			}
+			if m.Item("Close the pane").Chosen() {
+				a.closePane(r, r.Title)
+			}
 			if !alone && m.Item("Close").Chosen() {
 				a.Back()
 			}

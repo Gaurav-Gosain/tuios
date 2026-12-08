@@ -12,7 +12,7 @@ import (
 )
 
 func (a *App) sessions(c *ui.Context, s *Style, compact bool) {
-	a.screenTitle(c, s, "Sessions", nil)
+	a.screenTitle(c, s, "Sessions", func() { a.newSessionButton(c, s) })
 	ui.Scroll(c.Key("sessions")).Grow(1).Basis(0).Children(func() {
 		ui.Column(c).Padding(0, appui.PhoneMargin, 24, appui.PhoneMargin).Children(func() {
 			if len(a.snap.Machines) == 0 {
@@ -87,6 +87,7 @@ func plural(n int, one, many string) string {
 }
 
 type windowsState struct {
+	gen    int
 	ws     []dc.WindowRow
 	err    string
 	at     time.Time
@@ -98,7 +99,7 @@ func (a *App) sessionScreen(c *ui.Context, s *Style, r Route, alone bool) {
 		a.stage(c, s, r)
 		return
 	}
-	a.header(c, s, r.Session, r.Machine, alone, nil)
+	a.header(c, s, r.Session, r.Machine, alone, func() { a.sessionMenu(c, s, r) })
 	body := ui.Scroll(c.Key("windows-" + r.key())).Grow(1).Basis(0)
 	st := ui.Local(body, "windows", func() windowsState { return windowsState{} })
 	a.loadWindows(r, st)
@@ -142,10 +143,10 @@ func (a *App) sessionScreen(c *ui.Context, s *Style, r Route, alone bool) {
 }
 
 func (a *App) loadWindows(r Route, st *windowsState) {
-	if st.loaded && a.now().Sub(st.at) < 5*time.Second {
+	if st.loaded && st.gen == a.listGen && a.now().Sub(st.at) < 5*time.Second {
 		return
 	}
-	st.loaded, st.at = true, a.now()
+	st.loaded, st.at, st.gen = true, a.now(), a.listGen
 	go func() {
 		ws, err := a.B.Windows(r.Machine, r.Session)
 		a.pending <- func() {

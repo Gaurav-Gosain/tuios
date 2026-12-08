@@ -1,0 +1,13 @@
+diff --git a/cmd/tuios-mobile/phone/manage.go b/cmd/tuios-mobile/phone/manage.go
+index 2d5165212..0f26fa2e2 100644
+--- a/cmd/tuios-mobile/phone/manage.go
++++ b/cmd/tuios-mobile/phone/manage.go
+@@ -67,7 +67,7 @@ func (a *App) askSheet(c *ui.Context, s *Style) {
+ 			}
+ 			ui.Row(c).Gap(12).Children(func() {
+ 				if s.Pill(c.Key("ask-cancel"), "Cancel", btnSecondary, 50).Grow(1).Basis(0).Clicked() {
+-					a.ask = nil
++					done = true
+ 				}
+ 				kind := btnPrimary
+ 				if q.risky {

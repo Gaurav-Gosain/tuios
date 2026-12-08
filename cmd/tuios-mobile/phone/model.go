@@ -78,6 +78,8 @@ type Backend interface {
 	Refresh()
 	// PublicKey is this phone's public key line.
 	PublicKey() string
+	// Do runs a daemon verb on a computer and returns its result.
+	Do(machine, verb string, params map[string]any) (map[string]any, error)
 }
 
 // Pane is a pane the phone shows.

@@ -13,7 +13,10 @@ It shows what your agents need from you and lets you answer:
   with Always allow, and a reply. Then what else waits, what works and
   what failed.
 - **Agents** and their thread, **sessions** and their panes, **machines**
-  and **settings**.
+  and **settings**. The Sessions tab starts a session; a session's menu
+  opens a new pane, renames the session and ends it; a pane's menu
+  renames and closes the pane. A sheet asks before a pane closes or a
+  session ends.
 - **Panes**: one pane at a time on a compact screen, sized to fit the
   screen while no TUI client shows its session (see below). On a large screen the
   session's layout tree is drawn as tiles, the panes that wait first, with
@@ -120,6 +123,11 @@ An Android emulator reaches the machine's 127.0.0.1 at 10.0.2.2.
   each match back into the pane, whose program records what it gets.
   `qa/mutants/find-case.patch` and `qa/mutants/find-steps-newer.patch`
   are bugs it must catch.
+- `qa/manage.sh` starts a session from the phone, renames it, opens and
+  renames a second pane, closes that pane and ends the session, and reads
+  the daemon's lists after each step. Cancel on each sheet must change
+  nothing. `qa/mutants/manage-close-wrong-pane.patch` and
+  `qa/mutants/manage-cancel-runs.patch` are bugs it must catch.
 - `qa/stale.sh` checks approvals that can no longer be answered: when the
   program in a pane ends, its approval leaves the Inbox; when a hold ends,
   the sheet and the row say why and offer no Allow button.

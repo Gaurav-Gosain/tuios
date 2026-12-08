@@ -1,0 +1,13 @@
+diff --git a/cmd/tuios-mobile/phone/manage.go b/cmd/tuios-mobile/phone/manage.go
+index 2d5165212..aa359b8ab 100644
+--- a/cmd/tuios-mobile/phone/manage.go
++++ b/cmd/tuios-mobile/phone/manage.go
+@@ -118,7 +118,7 @@ func (a *App) renamePane(r Route, name string) {
+ 
+ func (a *App) closePane(r Route, name string) {
+ 	a.askSure("Close the pane "+name+"?", "The program in the pane stops.", "Close the pane", func() {
+-		if _, ok := a.do(r.Machine, "close-window", map[string]any{"session": r.Session, "window": r.Window}, "The pane did not close"); ok {
++		if _, ok := a.do(r.Machine, "close-window", map[string]any{"session": r.Session}, "The pane did not close"); ok {
+ 			a.pending <- func() {
+ 				if top := a.top(); top != nil && top.key() == r.key() {
+ 					a.Back()
