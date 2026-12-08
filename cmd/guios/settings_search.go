@@ -197,6 +197,6 @@ func searchHighlight(c *ui.Context, el ui.Element, label string, pal *palette, d
 	}
 	if t > 0 {
 		ui.Box(c.Key("hit")).Absolute().Top(-dy).Bottom(-dy).Left(-dx).Right(-dx).Radius(rControl).PassThrough().
-			Background(pal.accent.Alpha(0.13*t)).InsetShadow(0, 0, 0, 1, pal.accent.Alpha(0.28*t))
+			Background(pal.text.Alpha(0.06*t)).InsetShadow(0, 0, 0, 1, pal.text.Alpha(0.16*t))
 	}
 }
