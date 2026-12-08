@@ -176,7 +176,7 @@ func (a *App) arrangedPane(c *ui.Context, pal *palette, bar ui.TitleBar, shown f
 			wrap.Width(w).Height(h)
 		}
 		a.arrangedWidth(p.ID, b, w)
-		wrap.Radius(rPane).Background(pal.card).Shadow(0, 1, 3, 0, pal.cardShadow).Shadow(0, 14, 36, 0, pal.floatShadow)
+		floating(wrap.Radius(rPane).Background(pal.card), pal)
 	}
 	top := r.Y == box.Y && !float
 	left := r.X == box.X && !float
@@ -323,7 +323,7 @@ func (a *App) snapPreview(c *ui.Context, pal *palette, s *proto.Session, b ui.Re
 	}
 	x, y, w, h := pxRect(box, *r, b)
 	ui.Box(c.Key("snap")).Absolute().PassThrough().Left(x+4).Top(y+4).Width(max(w-8, 0)).Height(max(h-8, 0)).Radius(14).
-		Background(pal.accent.Alpha(0.10)).InsetShadow(0, 0, 28, 0, pal.accent.Alpha(0.25))
+		Background(pal.accent.Alpha(0.08)).InsetShadow(0, 0, 0, 1.5, pal.accent.Alpha(0.7))
 }
 
 func (a *App) masterLine(c *ui.Context, pal *palette, s *proto.Session, b ui.Rect) {

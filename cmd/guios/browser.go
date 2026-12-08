@@ -335,7 +335,7 @@ func (a *App) addressBar(c *ui.Context, pal *palette, s *proto.Session, p *proto
 	e.editing = focused
 	glow := frame.Animate("glow", b2f(focused), dFade)
 	if glow > 0 {
-		frame.Shadow(0, 0, 0, 3*glow, pal.accent.Alpha(0.3*glow))
+		frame.InsetShadow(0, 0, 0, 1.5, pal.accent.Alpha(glow))
 	}
 	if frame.Pressed() && !focused {
 		in.Focus()

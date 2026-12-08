@@ -542,8 +542,7 @@ func (a *App) dragGhost(c *ui.Context, pal *palette, s *proto.Session, area ui.E
 		Scale(sc, sc).Opacity(0.75).Cache().IgnoreInput(true)
 	a.motion.ghost = paneGhost{id, frac{float64(gx) / ew, float64(gy) / eh, (float64(sc*w) + paneGap) / ew, (float64(sc*h) + paneGap) / eh}, c.Now()}
 	ghost.Children(func() {
-		card := ui.Column(c.Key("card")).Grow(1).Radius(rPane).Clip().Background(pal.card).
-			Shadow(0, 14, 36, 0, pal.floatShadow)
+		card := floating(ui.Column(c.Key("card")).Grow(1).Radius(rPane).Clip().Background(pal.card), pal)
 		paned(card, pal).Children(func() {
 			ui.Row(c).Height(headerH).Shrink(0).AlignItems(ui.Center).Padding(0, 10, 0, 16).Gap(sp2).Children(func() {
 				a.paneIcon(c, pal, p, 14)
