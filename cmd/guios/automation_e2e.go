@@ -268,6 +268,51 @@ func startProbe(a *App) {
 						conn.Write([]byte("logged\n"))
 						continue
 					}
+					if sc.Text() == "dockcells" {
+						got := make(chan map[string]any, 1)
+						a.update(func() {
+							a.syncDockCells()
+							var cells []map[string]string
+							for _, name := range a.dockCells.names {
+								comp, _ := a.dockCells.eng.Component(name)
+								cells = append(cells, map[string]string{"name": name, "text": a.dockCells.eng.Text(name), "onclick": comp.OnClick})
+							}
+							got <- map[string]any{"on": a.set.DockCells, "cells": cells, "toast": a.lastToast}
+						})
+						line, _ := json.Marshal(<-got)
+						conn.Write(append(line, '\n'))
+						continue
+					}
+					if name, ok := strings.CutPrefix(sc.Text(), "dockclick "); ok {
+						done := make(chan bool, 1)
+						a.update(func() {
+							comp, found := a.dockCells.eng.Component(name)
+							if found && comp.OnClick != "" {
+								a.runDockCellClick(name, comp.OnClick, 1)
+							}
+							done <- found && comp.OnClick != ""
+						})
+						if <-done {
+							conn.Write([]byte("ran\n"))
+						} else {
+							conn.Write([]byte("none\n"))
+						}
+						continue
+					}
+					if v, ok := strings.CutPrefix(sc.Text(), "dockcellset "); ok {
+						done := make(chan struct{})
+						a.update(func() {
+							a.set.DockCells = v == "on"
+							a.applied.DockCells = a.set.DockCells
+							if a.win != nil {
+								a.win.Invalidate()
+							}
+							close(done)
+						})
+						<-done
+						conn.Write([]byte("ok\n"))
+						continue
+					}
 					if sc.Text() == "copystate" {
 						got := make(chan map[string]any, 1)
 						a.update(func() {

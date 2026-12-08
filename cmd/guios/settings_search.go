@@ -18,6 +18,7 @@ func settingsIndex() []searchEntry {
 		{"general", locales.SetNewSessionsStartIn(), "new-session-directory folder current project home tab"},
 		{"general", locales.SetSessionName(), "session-name title sidebar focused lead folder pane"},
 		{"general", locales.SetSidebarRows(), "sidebar-rows compact detailed status message branch two lines"},
+		{"general", locales.SetDockCells(), "dock-cells dock components custom status bar command cell sidebar"},
 		{"general", locales.SetFocusFollowsMouse(), "focus-follows-mouse hover pointer niri hyprland sloppy"},
 		{"general", locales.SetAskBeforeClosing(), "confirm-close quit kill"},
 		{"general", locales.SetKeepHistory(), "persist_scrollback history scrollback reboot restore persist"},

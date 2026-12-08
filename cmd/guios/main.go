@@ -108,6 +108,7 @@ func runApp() {
 		a.backupOnQuit()
 	})
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
+		a.stopDockCells()
 		if a.tray != nil {
 			a.tray.Destroy()
 		}

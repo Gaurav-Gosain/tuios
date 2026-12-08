@@ -134,6 +134,7 @@ type App struct {
 	lastSession   string
 	terms         map[string]*termEntry
 	railCustom    railCustom
+	dockCells     dockCells
 	railPaneAsked map[string]string
 	railPaneSeen  map[string]string
 	webs          map[string]*webEntry

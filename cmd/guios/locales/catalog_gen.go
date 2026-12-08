@@ -5540,6 +5540,70 @@ func (msgs Messages) SetGitDetail() string {
 	return Catalog.Format(msgs.locale, "setGitDetail", nil)
 }
 
+// SetDockCells says "Show dock components"
+// in the language the app shows.
+func SetDockCells() string { return In(i18n.Locale()).SetDockCells() }
+
+// SetDockCells says "Show dock components"
+// in the language of msgs.
+func (msgs Messages) SetDockCells() string {
+	return Catalog.Format(msgs.locale, "setDockCells", nil)
+}
+
+// SetDockCellsDetail says "Show the custom components of the tuios dock (dock.custom in config.toml) at the bottom of the sidebar. Click a compo…"
+// in the language the app shows.
+func SetDockCellsDetail() string { return In(i18n.Locale()).SetDockCellsDetail() }
+
+// SetDockCellsDetail says "Show the custom components of the tuios dock (dock.custom in config.toml) at the bottom of the sidebar. Click a compo…"
+// in the language of msgs.
+func (msgs Messages) SetDockCellsDetail() string {
+	return Catalog.Format(msgs.locale, "setDockCellsDetail", nil)
+}
+
+// DockCellRun says "{name}: click to run its command"
+// in the language the app shows.
+func DockCellRun(name string) string { return In(i18n.Locale()).DockCellRun(name) }
+
+// DockCellRun says "{name}: click to run its command"
+// in the language of msgs.
+func (msgs Messages) DockCellRun(name string) string {
+	return Catalog.Format(msgs.locale, "dockCellRun", map[string]any{"name": name})
+}
+
+// DockCellFailed says "Dock component {name} failed: {detail}"
+// in the language the app shows.
+func DockCellFailed(name string, detail string) string {
+	return In(i18n.Locale()).DockCellFailed(name, detail)
+}
+
+// DockCellFailed says "Dock component {name} failed: {detail}"
+// in the language of msgs.
+func (msgs Messages) DockCellFailed(name string, detail string) string {
+	return Catalog.Format(msgs.locale, "dockCellFailed", map[string]any{"name": name, "detail": detail})
+}
+
+// DockCellClickFailed says "Dock component {name}: the click failed: {detail}"
+// in the language the app shows.
+func DockCellClickFailed(name string, detail string) string {
+	return In(i18n.Locale()).DockCellClickFailed(name, detail)
+}
+
+// DockCellClickFailed says "Dock component {name}: the click failed: {detail}"
+// in the language of msgs.
+func (msgs Messages) DockCellClickFailed(name string, detail string) string {
+	return Catalog.Format(msgs.locale, "dockCellClickFailed", map[string]any{"name": name, "detail": detail})
+}
+
+// DockCellExit says "exit {code}"
+// in the language the app shows.
+func DockCellExit(code string) string { return In(i18n.Locale()).DockCellExit(code) }
+
+// DockCellExit says "exit {code}"
+// in the language of msgs.
+func (msgs Messages) DockCellExit(code string) string {
+	return Catalog.Format(msgs.locale, "dockCellExit", map[string]any{"code": code})
+}
+
 // SetGitStatus says "Show git status"
 // in the language the app shows.
 func SetGitStatus() string { return In(i18n.Locale()).SetGitStatus() }

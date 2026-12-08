@@ -405,6 +405,7 @@ func (a *App) sidebar(c *ui.Context, pal *palette, bar ui.TitleBar) {
 	a.fromPaneNotice(c, pal)
 	ui.Column(c.Key("xfers")).Padding(0, 10, 0, 10).Shrink(0).Children(func() { a.transfersSection(c, pal) })
 	a.usagePanel(c, pal)
+	a.dockStrip(c, pal)
 	a.sidebarFooter(c, pal)
 }
 

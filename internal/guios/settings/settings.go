@@ -44,6 +44,10 @@ type Settings struct {
 	RailSections string                     `json:"-"`
 	RailCustom   config.SidebarCustomConfig `json:"-"`
 	RailPane     config.SidebarPaneConfig   `json:"-"`
+	// Dock is the dock section of the same file: its custom components
+	// show in the sidebar while DockCells is on.
+	Dock      config.DockConfig `json:"-"`
+	DockCells bool              `json:"dockCells"`
 	// ReplyRows is agents.reply_rows in the same file: the most lines the
 	// reply box and a new agent's task grow to before they scroll. Zero
 	// keeps each box's own.
@@ -193,6 +197,7 @@ func Default() Settings {
 		DockBadge:       true,
 		TrayCounts:      true,
 		GitStatus:       true,
+		DockCells:       true,
 		DiffLayout:      "auto",
 		WorktreeBase:    "default",
 		BlockAds:        true,
