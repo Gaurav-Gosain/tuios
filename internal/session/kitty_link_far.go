@@ -8,14 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -658,21 +656,6 @@ func (hp *hostedPane) kittyReply(cmd *vt.KittyCommand, msg string) {
 	hp.writeInput([]byte(b.String()))
 }
 
-func kittyLinkErrText(err error) string {
-	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
-		err = pathErr.Err
-	}
-	if verr, ok := errors.AsType[*verbError](err); ok {
-		err = errors.New(verr.Message)
-	}
-	return strings.Map(func(r rune) rune {
-		if r < 0x20 || (r >= 0x7f && r <= 0x9f) || r == ';' || r == 0xfffd {
-			return ' '
-		}
-		return r
-	}, err.Error())
-}
-
 type kittyLinkMedium struct {
 	f       *os.File
 	n       int64
@@ -733,7 +716,7 @@ func openKittyLinkMediumTimed(cmd *vt.KittyCommand, check func(*os.File, string)
 		if m != nil {
 			m.release(false)
 		}
-		return nil, "EBADF:Failed to open file for graphics transmission: timed out"
+		return nil, vt.KittyFileReadError
 	}
 	return m, msg
 }
@@ -741,14 +724,14 @@ func openKittyLinkMediumTimed(cmd *vt.KittyCommand, check func(*os.File, string)
 func openKittyLinkMedium(cmd *vt.KittyCommand, check func(*os.File, string) error) (*kittyLinkMedium, string) {
 	name := cmd.FilePath
 	if name == "" || strings.ContainsRune(name, 0) {
-		return nil, "EINVAL:the file path is empty"
+		return nil, kittyLinkRefuse("the file path is empty")
 	}
 	var path string
 	switch cmd.Medium {
 	case vt.KittyMediumSharedMemory:
 		base := strings.TrimPrefix(name, "/")
 		if base == "" || base == "." || base == ".." || strings.ContainsRune(base, '/') {
-			return nil, "EINVAL:a shared memory name is one name"
+			return nil, kittyLinkRefuse("a shared memory name is one name")
 		}
 		if runtime.GOOS != "linux" {
 			return nil, "ENOTSUPPORTED:shared memory is not a file on this machine"
@@ -756,7 +739,7 @@ func openKittyLinkMedium(cmd *vt.KittyCommand, check func(*os.File, string) erro
 		path = "/dev/shm/" + base
 	default:
 		if !filepath.IsAbs(name) {
-			return nil, "EINVAL:the file path is not an absolute path"
+			return nil, kittyLinkRefuse("the file path is not an absolute path")
 		}
 		path = filepath.Clean(name)
 	}
@@ -766,14 +749,17 @@ func openKittyLinkMedium(cmd *vt.KittyCommand, check func(*os.File, string) erro
 	}
 	if cmd.Medium == vt.KittyMediumSharedMemory {
 		if filepath.Dir(resolved) != "/dev/shm" {
-			return nil, "EPERM:a shared memory name must stay in /dev/shm"
+			return nil, kittyLinkRefuse("a shared memory name must stay in /dev/shm")
 		}
 	} else if vt.KittySensitivePath(resolved) {
-		return nil, "EPERM:the file is in a place no image may be read from"
+		return nil, kittyLinkRefuse("the file is in a place no image may be read from")
 	}
 	if cmd.Medium == vt.KittyMediumTempFile &&
 		(!strings.Contains(filepath.Base(resolved), vt.KittyTempMarker) || !vt.KittyInTempDir(resolved)) {
-		return nil, "EPERM:a temporary file must be in a temporary directory and name tty-graphics-protocol"
+		return nil, kittyLinkRefuse("a temporary file must be in a temporary directory and name tty-graphics-protocol")
+	}
+	if info, err := os.Stat(resolved); err != nil || !info.Mode().IsRegular() {
+		return nil, kittyLinkRefuse("the file is not a regular file")
 	}
 	f, err := os.OpenFile(resolved, os.O_RDONLY|oNonBlock|oNoFollow, 0) // #nosec G304 - checked above
 	if err != nil {
@@ -782,13 +768,13 @@ func openKittyLinkMedium(cmd *vt.KittyCommand, check func(*os.File, string) erro
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() || !fileOwnedByDaemonUser(info) {
 		_ = f.Close()
-		return nil, "EINVAL:the file is not a regular file of this user"
+		return nil, kittyLinkRefuse("the file is not a regular file of this user")
 	}
 	if check != nil {
 		if err := check(f, resolved); err != nil {
 			_ = f.Close()
 			debugLog("[DEBUG] kitty file over link: refused by the link's read rules: %v", err)
-			return nil, "EPERM:the file may not be read over this link"
+			return nil, vt.KittyFileReadError
 		}
 	}
 	offset := int64(max(cmd.Offset, 0))
@@ -798,11 +784,11 @@ func openKittyLinkMedium(cmd *vt.KittyCommand, check func(*os.File, string) erro
 	}
 	if n <= 0 {
 		_ = f.Close()
-		return nil, "EINVAL:the offset and size are outside the file"
+		return nil, kittyLinkRefuse("the offset and size are outside the file")
 	}
 	if n > kittyLinkMaxBytes {
 		_ = f.Close()
-		return nil, "EFBIG:the image is larger than 64 MiB"
+		return nil, kittyLinkRefuse("the image is larger than 64 MiB")
 	}
 	if offset > 0 {
 		if _, err := f.Seek(offset, io.SeekStart); err != nil {
@@ -814,13 +800,14 @@ func openKittyLinkMedium(cmd *vt.KittyCommand, check func(*os.File, string) erro
 }
 
 func kittyLinkOpenError(err error) string {
-	if errors.Is(err, fs.ErrNotExist) {
-		return "ENOENT:Failed to open file for graphics transmission: no such file"
-	}
-	if errno, ok := errors.AsType[syscall.Errno](err); ok {
-		return "EBADF:Failed to open file for graphics transmission: " + kittyLinkErrText(errno)
-	}
-	return "EBADF:Failed to open file for graphics transmission"
+	return kittyLinkRefuse(err.Error())
+}
+
+// kittyLinkRefuse logs why a file over a link was not read and returns the one
+// answer the kitty graphics protocol allows for it. See vt.KittyFileReadError.
+func kittyLinkRefuse(why string) string {
+	debugLog("[DEBUG] kitty file over link: not read: %s", why)
+	return vt.KittyFileReadError
 }
 
 func (d *Daemon) verbPaneKittyMedium(cs *connState, params json.RawMessage) (any, *verbError) {

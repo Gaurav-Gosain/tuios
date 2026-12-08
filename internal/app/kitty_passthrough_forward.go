@@ -204,6 +204,10 @@ func (kp *KittyPassthrough) forwardQuery(cmd *vt.KittyCommand, _ []byte, ptyInpu
 	case cmd.Medium == vt.KittyMediumSharedMemory && !kittyShmReadable():
 		ok = false
 		errMsg = "ENOTSUPPORTED:shared memory is not supported here"
+	default:
+		if errMsg = vt.KittyQueryError(cmd); errMsg != "" {
+			ok = false
+		}
 	}
 
 	if cmd.Quiet >= 2 || (cmd.Quiet >= 1 && ok) {
