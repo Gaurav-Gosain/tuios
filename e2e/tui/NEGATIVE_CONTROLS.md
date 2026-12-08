@@ -260,6 +260,15 @@ variant `wrapped` runs tuios under a plain wrapper. The variant `killed`
 runs it under a wrapper that ends tuios pane-view with SIGKILL 100 ms after
 the hangup, while pane-view still checks whether Rex closed the block. Then
 only the watcher (`pane-view --rex-watch`) can end the pane.
+## Rex open close keeps the block
+
+`TestRexOpenCloseKeepsBlock` (`rex_open_close_test.go`) opens a Rex block
+with `tuios rex open`, types into the pane, and closes the pane with
+`tuios close-window`. It waits until the `rex-attach` process of the pane
+ends. Then it checks that Rex still lists the block and that its shell runs
+a new line typed through `rex send`. The variant `client` closes the pane
+after an attached client showed it. The variant `noclient` closes it with
+no client attached.
 
 Run on 2026-12-08 on Linux, against a real Rex server (1.0.2-snapshot.3035):
 
@@ -271,6 +280,12 @@ Run on 2026-12-08 on Linux, against a real Rex server (1.0.2-snapshot.3035):
 The transcript is `rex-cli-close-killed.txt` under `TUIOS_E2E_FRAMES`.
 Repeat from `e2e/tui` with `rex` on the PATH:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRexBackendCLIClose$' -v .`.
+| The build before this change (rex-attach closes the block on a hangup for every block it opened) | `TestRexOpenCloseKeepsBlock/noclient` | `rex send -b BLOCK ... exit status 3`: `block target ... not found` | **caught** |
+
+The transcripts are `rex-open-close-client.txt` and
+`rex-open-close-noclient.txt` under `TUIOS_E2E_FRAMES`. Repeat from
+`e2e/tui` with `rex` on the PATH:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRexOpenCloseKeepsBlock$' -v .`.
 
 ## Ctrl+D ends a backend pane and its block
 

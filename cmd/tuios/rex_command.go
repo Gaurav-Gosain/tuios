@@ -183,7 +183,7 @@ Otherwise a new pane opens the block with its screen and scrollback.`,
 			}
 			return runNewWindow(newWindowOptions{
 				session: sess, name: hit.block.Label, focus: !noFocus,
-				command:     []string{self, "rex-attach", hit.server.Target, "--block", hit.block.ID},
+				command:     []string{self, "rex-attach", hit.server.Target, "--block", hit.block.ID, "--view"},
 				closeOnExit: true,
 			})
 		},

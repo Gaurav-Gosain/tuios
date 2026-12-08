@@ -266,7 +266,7 @@ func openRexBlockCmd(server, blockID, sessionName string) tea.Cmd {
 				"session":       sessionName,
 				"name":          b.Label,
 				"focus":         true,
-				"command":       []string{rexSelf(), "rex-attach", srv.Target, "--block", b.ID},
+				"command":       []string{rexSelf(), "rex-attach", srv.Target, "--block", b.ID, "--view"},
 				"close_on_exit": true,
 			})
 		}

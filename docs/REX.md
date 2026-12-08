@@ -997,7 +997,7 @@ first after 1 second, then up to every 30 seconds.
 
 | Command | What it does |
 | --- | --- |
-| `tuios rex open BLOCK` | Shows the block in a new tuios pane, with its screen and scrollback. When a pane already shows the block, tuios focuses that pane. |
+| `tuios rex open BLOCK` | Shows the block in a new tuios pane, with its screen and scrollback. When a pane already shows the block, tuios focuses that pane. Closing the pane leaves the block running in Rex. |
 | `tuios rex new [SERVER]` | Starts a new shell on the server, in a new tuios pane. |
 | `tuios rex close BLOCK` | Closes the block and ends its shell. The pane that shows it closes too. |
 

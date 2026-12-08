@@ -29,7 +29,7 @@ const rexSession = "tuios"
 
 func newRexAttachCommand() *cobra.Command {
 	var blockID string
-	var bridge bool
+	var bridge, view bool
 	cmd := &cobra.Command{
 		Use:    "rex-attach [TARGET]",
 		Short:  "Run a Rex shell as the program of this pane",
@@ -44,10 +44,11 @@ func newRexAttachCommand() *cobra.Command {
 			if !bridge {
 				return runRexKeeper()
 			}
-			return runRexAttach(target, blockID)
+			return runRexAttach(target, blockID, view)
 		},
 	}
 	cmd.Flags().StringVar(&blockID, "block", "", "Open this running shell instead of a new one")
+	cmd.Flags().BoolVar(&view, "view", false, "With --block: show the shell only. Closing the pane leaves the shell running")
 	cmd.Flags().BoolVar(&bridge, "bridge", false, "Run the bridge itself (rex-attach starts it)")
 	_ = cmd.Flags().MarkHidden("bridge")
 	return cmd
@@ -76,7 +77,7 @@ func runRexKeeper() error {
 	return nil
 }
 
-func runRexAttach(target, blockID string) error {
+func runRexAttach(target, blockID string, view bool) error {
 	sigs := make(chan os.Signal, 4)
 	signal.Notify(sigs, syscall.SIGWINCH, syscall.SIGHUP, syscall.SIGTERM, syscall.SIGINT)
 	signal.Ignore(syscall.SIGTTOU)
@@ -135,7 +136,7 @@ func runRexAttach(target, blockID string) error {
 		return err
 	}
 	defer func() { _ = data.Close() }()
-	closeBlock = true
+	closeBlock = !view || blockID == ""
 
 	detach := make(chan struct{}, 1)
 	go rexForwardInput(ctl, b, detach)
