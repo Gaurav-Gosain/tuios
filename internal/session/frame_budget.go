@@ -191,6 +191,10 @@ func (d *Daemon) refuseConnection(conn net.Conn) {
 }
 
 func (d *Daemon) refuseConnectionWith(conn net.Conn, why string) {
+	d.refuseConnectionAs(conn, ErrVerbTooManyConnections, ErrCodeBusy, why)
+}
+
+func (d *Daemon) refuseConnectionAs(conn net.Conn, verbCode string, frameCode int, why string) {
 	if d.refusalsTold.Add(1) > maxRefusalsTold {
 		d.refusalsTold.Add(-1)
 		_ = conn.Close()
@@ -204,13 +208,13 @@ func (d *Daemon) refuseConnectionWith(conn net.Conn, why string) {
 		n, _ := conn.Read(first[:])
 		_ = conn.SetWriteDeadline(time.Now().Add(time.Second))
 		if n == 1 && isJSONStart(first[0]) {
-			line, err := jsonx.Marshal(verbResponse{Error: newVerbError(ErrVerbTooManyConnections, why)})
+			line, err := jsonx.Marshal(verbResponse{Error: newVerbError(verbCode, why)})
 			if err == nil {
 				_, _ = conn.Write(append(line, '\n'))
 			}
 			return
 		}
-		msg, err := NewMessage(MsgError, &ErrorPayload{Code: ErrCodeBusy, Message: why})
+		msg, err := NewMessage(MsgError, &ErrorPayload{Code: frameCode, Message: why})
 		if err == nil {
 			_ = WriteMessage(conn, msg)
 		}
@@ -218,6 +222,8 @@ func (d *Daemon) refuseConnectionWith(conn net.Conn, why string) {
 }
 
 const errPaneConnections = "This pane already holds the most connections to the tuios daemon that one pane may hold. Close some, then try again."
+
+const errLinkFromPane = "The link socket is for the link proxy, and this caller runs inside a pane of this daemon. Use the daemon's own socket."
 
 const errPanesConnections = "Programs in panes already hold every connection to the tuios daemon that is not kept for the person. Close some, then try again."
 
@@ -228,27 +234,26 @@ type peerConnKey struct {
 }
 
 func (d *Daemon) admitPeer(cs *connState) (release func(), ok bool) {
+	return d.admitPeerWith(cs, func(why string) { d.refuseConnectionWith(cs.conn, why) })
+}
+
+func (d *Daemon) admitPeerWith(cs *connState, refuse func(why string)) (release func(), ok bool) {
 	if d.manager == nil || d.mayActAsHuman(cs) {
 		return func() {}, true
 	}
 	if d.openPeerConns.Add(1) > maxConnections-humanReserve {
 		d.openPeerConns.Add(-1)
 		d.logPeerRefusal("Refused a connection from a pane: panes, hooks and plugins already hold %d connections, every slot not kept for the person.", maxConnections-humanReserve)
-		d.refuseConnectionWith(cs.conn, errPanesConnections)
+		refuse(errPanesConnections)
 		return nil, false
 	}
-	key := peerConnKey{pid: cs.peerPID}
-	if win, via := d.placePaneWindow(cs); win != "" && via != "env" {
-		key = peerConnKey{window: win}
-	} else if _, tty, _, ok := d.procLink()(cs.peerPID); ok && tty != 0 {
-		key = peerConnKey{tty: tty}
-	}
+	key := d.peerConnKeyOf(cs)
 	d.peerConnsMu.Lock()
 	if d.peerConns[key] >= maxConnsPerPane {
 		d.peerConnsMu.Unlock()
 		d.openPeerConns.Add(-1)
 		d.logPeerRefusal("Refused a connection from a pane: that pane already holds %d connections, the most one pane may hold.", maxConnsPerPane)
-		d.refuseConnectionWith(cs.conn, errPaneConnections)
+		refuse(errPaneConnections)
 		return nil, false
 	}
 	if d.peerConns == nil {
@@ -264,6 +269,19 @@ func (d *Daemon) admitPeer(cs *connState) (release func(), ok bool) {
 		d.peerConnsMu.Unlock()
 		d.openPeerConns.Add(-1)
 	}, true
+}
+
+func (d *Daemon) peerConnKeyOf(cs *connState) peerConnKey {
+	if win, via := d.placePaneWindow(cs); win != "" && via != "env" {
+		return peerConnKey{window: win}
+	}
+	if d.peerChanged(cs) {
+		return peerConnKey{window: unplacedWindow}
+	}
+	if _, tty, _, ok := d.procLink()(cs.peerPID); ok && tty != 0 {
+		return peerConnKey{tty: tty}
+	}
+	return peerConnKey{pid: cs.peerPID}
 }
 
 func (d *Daemon) logPeerRefusal(format string, limit int) {

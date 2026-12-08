@@ -119,6 +119,9 @@ func TestHelperSocketCaller(t *testing.T) {
 			time.Sleep(time.Minute)
 		}
 		_ = c.Close()
+	case "hold":
+		holdConnections(sock, out, os.Getenv(helperArgsEnv))
+		return
 	default:
 		conn, err := net.DialTimeout("unix", sock, 3*time.Second)
 		if err != nil {

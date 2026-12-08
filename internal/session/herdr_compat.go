@@ -233,6 +233,13 @@ func (d *Daemon) serveHerdr(conn net.Conn) {
 	}
 	defer d.herdrConns.give(cs.peerPID)
 	d.pinPeer(cs)
+	release, ok := d.admitPeerWith(cs, func(why string) {
+		writeHerdr(conn, herdrRequestID(conn), nil, "rate_limited", why)
+	})
+	if !ok {
+		return
+	}
+	defer release()
 	line, err := bufio.NewReaderSize(io.LimitReader(conn, herdrMaxRequest), 4096).ReadBytes('\n')
 	if err != nil && !errors.Is(err, io.EOF) {
 		return

@@ -1621,6 +1621,11 @@ func (d *Daemon) handleConnectionOn(conn net.Conn, viaLink, linkHuman bool) {
 	}
 	cs.peerUID, cs.peerUIDOK = peerUID(conn)
 	d.pinPeer(cs)
+	if viaLink && d.connFromPane(cs) {
+		d.logPeerRefusal("Refused a connection from a pane on a link socket. The link sockets are for the link proxy, and %d slots are kept for it.", maxLinkConnections)
+		d.refuseConnectionAs(conn, ErrVerbForbidden, ErrCodeForbidden, errLinkFromPane)
+		return
+	}
 	if !viaLink {
 		release, ok := d.admitPeer(cs)
 		if !ok {
