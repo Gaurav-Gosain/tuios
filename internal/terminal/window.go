@@ -117,12 +117,6 @@ func (w *Window) IsAltScreen() bool { return w.isAltScreen.Load() }
 // SetAltScreen records whether the application is using the alternate screen buffer.
 func (w *Window) SetAltScreen(v bool) { w.isAltScreen.Store(v) }
 
-var (
-	localTermType  string
-	localColorTerm string
-	localEnvOnce   sync.Once
-)
-
 // Window represents a terminal window with its own shell process.
 // Each window maintains its own virtual terminal, PTY, and rendering cache.
 // Scrollback buffer support is provided by the vendored vt library.

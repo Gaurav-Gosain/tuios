@@ -3,18 +3,16 @@ package terminal
 import (
 	"os"
 	"strings"
-	"sync"
 	"testing"
 )
 
 func detectTermWithStdout(t *testing.T, stdout *os.File) (termType, colorTerm string) {
 	t.Helper()
 	saved := os.Stdout
-	localEnvOnce = sync.Once{}
+	localGuestTerm.Store(nil)
 	t.Cleanup(func() {
 		os.Stdout = saved
-		localEnvOnce = sync.Once{}
-		localTermType, localColorTerm = "", ""
+		localGuestTerm.Store(nil)
 	})
 	os.Stdout = stdout
 	termType, colorTerm = getTerminalEnv()
