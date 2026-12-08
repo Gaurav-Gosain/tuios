@@ -59,6 +59,8 @@ type Backend interface {
 	Reply(machine string, ag dc.Agent, text string) error
 	// Thread reads an agent's messages, the oldest first.
 	Thread(machine, session string) ([]dc.Message, error)
+	// Call runs a daemon verb on a computer and decodes its reply into out.
+	Call(machine, verb string, params map[string]any, out any) error
 	// Windows lists the panes of a session.
 	Windows(machine, session string) ([]dc.WindowRow, error)
 	// Layout reads the tiled layout of a session's workspace.

@@ -44,6 +44,8 @@ const (
 	routePair
 	routeAdd
 	routeMachine
+	routeCheckpoints
+	routeCheckpoint
 )
 
 // Route is a screen on the stack over a tab.
@@ -51,6 +53,9 @@ type Route struct {
 	Kind                     routeKind
 	Machine, Session, Window string
 	Title, Harness           string
+	// N and Label name a checkpoint, for routeCheckpoint.
+	N     int
+	Label string
 }
 
 func (r Route) key() string { return r.Machine + "\x00" + r.Session + "\x00" + r.Window }
@@ -146,6 +151,7 @@ type App struct {
 	tab         Tab
 	stack       []Route
 	sheet       *Row
+	restore     *restoreAsk
 	filter      string
 	query       string
 	searching   bool
@@ -245,6 +251,10 @@ func (a *App) Open(r Route, replace bool) {
 func (a *App) Back() bool {
 	if a.sheet != nil {
 		a.sheet = nil
+		return true
+	}
+	if a.restore != nil {
+		a.restore = nil
 		return true
 	}
 	if a.searching && len(a.stack) == 0 && a.tab == TabInbox {
@@ -395,6 +405,9 @@ func (a *App) View(c *ui.Context) {
 	}
 	if a.ask != nil {
 		a.askSheet(c, s)
+	}
+	if a.restore != nil {
+		a.restoreSheet(c, s, *a.restore)
 	}
 	a.toastView(c, s)
 }
@@ -561,6 +574,10 @@ func (a *App) route(c *ui.Context, s *Style, r Route, alone bool) {
 		a.addScreen(c, s, alone)
 	case routeMachine:
 		a.machineScreen(c, s, r, alone)
+	case routeCheckpoints:
+		a.checkpointsScreen(c, s, r, alone)
+	case routeCheckpoint:
+		a.checkpointScreen(c, s, r, alone)
 	}
 }
 

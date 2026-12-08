@@ -1,0 +1,11 @@
+--- a/cmd/tuios-mobile/phone/checkpoints.go
++++ b/cmd/tuios-mobile/phone/checkpoints.go
+@@ -178,7 +178,7 @@
+ 		})
+ 		ui.Column(c).Padding(8, appui.PhoneMargin, 12, appui.PhoneMargin).Shrink(0).Children(func() {
+ 			if s.Pill(c.Key("restore"), "Restore this checkpoint", btnSecondary, 48).Clicked() {
+-				a.restore = &restoreAsk{r: r}
++				a.restoreCheckpoint(r)
+ 			}
+ 		})
+ 	})

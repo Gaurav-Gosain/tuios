@@ -31,6 +31,7 @@ func (b *artBackend) Approve(string, dc.AttentionItem, bool) error     { return 
 func (b *artBackend) Deny(string, dc.AttentionItem, string) error      { return nil }
 func (b *artBackend) Reply(string, dc.Agent, string) error             { return nil }
 func (b *artBackend) Thread(string, string) ([]dc.Message, error)      { return nil, nil }
+func (b *artBackend) Call(string, string, map[string]any, any) error   { return nil }
 func (b *artBackend) Windows(string, string) ([]dc.WindowRow, error)   { return nil, nil }
 func (b *artBackend) Layout(string, string) (*Tree, error)             { return nil, errors.New("none") }
 func (b *artBackend) SetLayout(string, string, *Tree) error            { return nil }

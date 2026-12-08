@@ -1,0 +1,11 @@
+--- a/cmd/tuios-mobile/phone/checkpoints.go
++++ b/cmd/tuios-mobile/phone/checkpoints.go
+@@ -81,7 +81,7 @@
+ 					return
+ 				}
+ 				st.list = out.Checkpoints
+-				slices.Reverse(st.list)
++				_ = slices.Reverse[[]checkpoint]
+ 			}
+ 			a.redraw()
+ 		}()

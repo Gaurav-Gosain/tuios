@@ -40,10 +40,11 @@ type fixture struct {
 func (f *fixture) Snapshot() phone.Snapshot {
 	return phone.Snapshot{Machines: f.machines, Fold: f.fold, Keyboard: f.keyboard}
 }
-func (f *fixture) Approve(string, dc.AttentionItem, bool) error { return nil }
-func (f *fixture) Deny(string, dc.AttentionItem, string) error  { return nil }
-func (f *fixture) Reply(string, dc.Agent, string) error         { return nil }
-func (f *fixture) Thread(string, string) ([]dc.Message, error)  { return nil, nil }
+func (f *fixture) Approve(string, dc.AttentionItem, bool) error   { return nil }
+func (f *fixture) Deny(string, dc.AttentionItem, string) error    { return nil }
+func (f *fixture) Reply(string, dc.Agent, string) error           { return nil }
+func (f *fixture) Thread(string, string) ([]dc.Message, error)    { return nil, nil }
+func (f *fixture) Call(string, string, map[string]any, any) error { return nil }
 func (f *fixture) Windows(m, s string) ([]dc.WindowRow, error) {
 	return []dc.WindowRow{{ID: "w1", DisplayName: "auth-refresh"}, {ID: "w2", DisplayName: "shell"}}, nil
 }

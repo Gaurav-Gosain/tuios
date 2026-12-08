@@ -239,6 +239,14 @@ func (b *backend) Thread(machine, session string) ([]dc.Message, error) {
 	return m.Thread(session, 0)
 }
 
+func (b *backend) Call(machine, verb string, params map[string]any, out any) error {
+	r, _, err := b.remoteSoon(machine)
+	if err != nil {
+		return err
+	}
+	return r.Call(verb, params, out)
+}
+
 func (b *backend) Windows(machine, session string) ([]dc.WindowRow, error) {
 	r, _, err := b.remote(machine)
 	if err != nil {
