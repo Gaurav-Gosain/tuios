@@ -547,10 +547,26 @@ func (d *Daemon) checkGrants(cs *connState, verb string, params json.RawMessage)
 	}
 	cs.paneView.Store(pa)
 	if pa.via == viaToken {
-		if verr := d.holdTokenTarget(verb, pa, params); verr != nil {
-			return nil, verr
-		}
+		return d.checkTokenGrants(cs, verb, pa, params)
 	}
+	return d.checkPaneGrants(cs, verb, pa, params)
+}
+
+func (d *Daemon) checkTokenGrants(cs *connState, verb string, pa *paneAuth, params json.RawMessage) (json.RawMessage, *verbError) {
+	if verr := d.holdTokenTarget(verb, pa, params); verr != nil {
+		return nil, verr
+	}
+	out, verr := d.checkPaneGrants(cs, verb, pa, params)
+	if verr != nil || pa.grants.Has(GrantAdmin) {
+		return out, verr
+	}
+	if verr := d.holdTokenParams(verb, pa, out); verr != nil {
+		return nil, verr
+	}
+	return out, nil
+}
+
+func (d *Daemon) checkPaneGrants(cs *connState, verb string, pa *paneAuth, params json.RawMessage) (json.RawMessage, *verbError) {
 	deny := func(why string) *verbError {
 		LogBasic("Pane %s%s (%s) refused %s: %s", shortWindowID(pa.window), pa.plugin, pa.grants.String(), verb, why)
 		return grantForbidden(verb, pa, why)
