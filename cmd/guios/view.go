@@ -22,7 +22,7 @@ const (
 	cardGap  = 8
 	rowH     = hRow
 	rowH2    = hRow2
-	rowH3    = 64
+	rowH3    = hRow2
 	rowInset = 12
 )
 
@@ -553,7 +553,7 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 		row.Border(1.5, pal.accent)
 	}
 	switch {
-	case lit:
+	case lit && !a.treeShown(s):
 		bg = pal.rowSelected
 		chosen(row, pal)
 	case hovered:
@@ -638,7 +638,9 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 			}
 		}
 		mark := func() {
-			if a.sessionMarked(s) {
+			if selected && a.treeShown(s) {
+				ui.Box(c).Size(14, 14).Shrink(0)
+			} else if a.sessionMarked(s) {
 				statusIconP(c.Key("sess-mark-"+s.ID), pal, s.Status, s.Unread, s.Progress, 14)
 			} else {
 				ui.Box(c).Size(14, 14).Shrink(0)
@@ -656,11 +658,15 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 			}
 		}
 		if detailed {
+			count := locales.SidebarPanes(len(s.Panes) + len(s.Others))
+			if index <= 9 && a.cmdHeld(c) {
+				count = whenText
+			}
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 				line1 := ui.Row(c.Key("line1")).Gap(sp2).AlignItems(ui.Center)
 				room := float32(0)
 				if b := line1.Bounds(); b.W > 0 {
-					room = b.W - natural(c, whenText, fsSmall, 0) - 14 - 3*sp2
+					room = b.W - natural(c, count, fsSmall, 0) - railDotSize - 3*sp2
 					if nested {
 						room -= 12 + sp2
 					}
@@ -672,29 +678,21 @@ func (a *App) sessionRow(c *ui.Context, pal *palette, s *proto.Session, n *int, 
 					}
 				}
 				line1.Children(func() {
-					mark()
 					if nested {
 						ui.Icon(c, branchIcon).Size(12, 12).TextColor(pal.textMuted).Shrink(0)
 					}
 					name(room)
-					ui.Spacer(c)
-					when()
-				})
-				verb, line2, msg, line3 := a.sessionLines(s, g, nested)
-				ui.Column(c).Gap(2).Padding(0, 0, 0, 14+sp2).MinWidth(0).Children(func() {
-					if verb != "" {
-						ui.Row(c).Gap(4).MinWidth(0).Children(func() {
-							ui.Text(c, verb).FontSize(fsSmall).FontWeight(wMedium).TextColor(pal.attnText).SingleLine().Shrink(0)
-							ui.Text(c, flat(line2)).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
-						})
-					} else {
-						t := ui.Text(c, flat(line2)).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine().Ellipsis("…").MinWidth(0)
-						if msg {
-							t.FontWeight(wMedium)
-						}
+					if !(selected && a.treeShown(s)) {
+						railDot(c, pal, a.sessionState(s))
 					}
-					ui.Text(c, flat(line3)).FontSize(fsSmall).TextColor(pal.textFaint).FontFeatures("tnum").SingleLine().Ellipsis("…").MinWidth(0)
+					ui.Spacer(c)
+					ui.Text(c, count).FontSize(fsSmall).TextColor(pal.textFaint).FontFeatures("tnum").SingleLine().Shrink(0)
 				})
+				line2 := a.sessionLine2(s, g)
+				if nested {
+					line2 = a.railName(s)
+				}
+				ui.Text(c, flat(line2)).FontSize(fsSmall).TextColor(pal.textFaint).FontFeatures("tnum").SingleLine().Ellipsis("…").MinWidth(0)
 			})
 		} else {
 			if nested {

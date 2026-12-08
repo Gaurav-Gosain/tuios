@@ -15,7 +15,7 @@ import (
 
 const sbPanesMax = 4
 
-const sbPaneH = 26
+const sbPaneH = 30
 
 const sbNeedsMax = 5
 
@@ -160,6 +160,9 @@ func (a *App) shellPanes(s *proto.Session) ([]*proto.Pane, []string) {
 }
 
 func (a *App) railRows(c *ui.Context, pal *palette, s *proto.Session) {
+	if !a.treeShown(s) {
+		return
+	}
 	defer a.minimizedRows(c, pal, s)
 	agents := a.sessionAgents(s, a.sbNeeds)
 	panes, details := a.shellPanes(s)
@@ -181,8 +184,9 @@ func (a *App) railRows(c *ui.Context, pal *palette, s *proto.Session) {
 				return
 			}
 			if j >= len(panes) || i < len(agents) && pos[a.ck.agents[agents[i].i].Window] < pos[panes[j].ID] {
-				a.agentRow(c, pal, a.ck.agents[agents[i].i], agents[i].need)
-				a.subagentRows(c, pal, a.ck.agents[agents[i].i])
+				ag := a.ck.agents[agents[i].i]
+				a.agentPaneRow(c, pal, s, ag, agents[i].need, ag.Window == focus)
+				a.subagentRows(c, pal, ag)
 				i++
 				continue
 			}
@@ -233,7 +237,10 @@ func paneFolder(s *proto.Session, p *proto.Pane, h *host) string {
 func (a *App) paneRow(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pane, detail string, focused bool, h *host) {
 	row := ui.Row(c.Key("pn-"+p.ID)).Height(sbPaneH).Padding(0, 10, 0, rowInset+4).Gap(8).AlignItems(ui.Center).Radius(rRow).
 		Cursor(ui.CursorPointer).Label(p.PaneName()).KeepFocus()
-	if row.Hovered() {
+	switch {
+	case focused:
+		row.Background(pal.rowSelected)
+	case row.Hovered():
 		row.Background(pal.rowHover)
 	}
 	sid, pid := s.ID, p.ID
@@ -253,7 +260,7 @@ func (a *App) paneRow(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pa
 	rowTooltip(c, row, "pn-tip-"+p.ID, h.shortDir(p.WorkDir()))
 	row.Children(func() {
 		ui.Row(c).Width(12).Shrink(0).Justify(ui.Center).Children(func() {
-			if p.Status == proto.Idle && !p.Unread {
+			if p.Status == proto.Idle && !p.Unread || dotted(p.Status) {
 				icon := terminalIcon
 				if p.Browser() {
 					icon = globeIcon
@@ -267,6 +274,7 @@ func (a *App) paneRow(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pa
 		if focused {
 			name.TextColor(pal.text)
 		}
+		railDot(c, pal, p.Status)
 		ui.Spacer(c)
 		if detail != "" {
 			ui.Text(c, detail).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine().Ellipsis("…").MinWidth(0).Shrink(2).MaxWidth(110)
