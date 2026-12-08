@@ -8,6 +8,7 @@ require (
 	github.com/Gaurav-Gosain/mygo v0.11.1-tuios.3.0.20261207192317-8e4b89bfb79b
 	github.com/Gaurav-Gosain/tuios v0.0.0
 	golang.org/x/crypto v0.59.0
+	tuios.dev/progstatus v0.1.2-0.20261130094043-32eb69752abb
 	tuios.dev/trp v0.0.0-20261208010249-30967b71bb09
 	tuios.dev/vt v0.3.4-0.20261208023801-8626d272568c
 )
@@ -65,7 +66,6 @@ require (
 	tuios.dev/acp v0.0.0-20261130094043-6ac74451a826 // indirect
 	tuios.dev/harness v0.0.0-20261202034920-56563e6b865f // indirect
 	tuios.dev/progresume v0.0.0-20261130094044-7fef5c828482 // indirect
-	tuios.dev/progstatus v0.1.2-0.20261130094043-32eb69752abb // indirect
 	tuios.dev/shot v0.2.2-0.20261130094043-ead6633242a3 // indirect
 	tuios.dev/swatch v0.1.2-0.20261130094043-bc993b250bb5 // indirect
 	tuios.dev/tml v0.1.2-0.20261130094043-7a81a586d69c // indirect

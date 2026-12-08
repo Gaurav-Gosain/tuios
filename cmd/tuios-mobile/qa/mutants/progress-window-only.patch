@@ -1,0 +1,12 @@
+--- a/cmd/tuios-mobile/phone/sessions.go
++++ b/cmd/tuios-mobile/phone/sessions.go
+@@ -122,9 +122,6 @@
+ 					ui.Column(c).Grow(1).Basis(0).Gap(2).Children(func() {
+ 						s.Txt(c, row.Name(), s.Type.RowName, s.Text).SingleLine().Ellipsis("...")
+ 						recs := w.Program
+-						if ag != nil && len(ag.Program) > 0 {
+-							recs = ag.Program
+-						}
+ 						pg, hasPg := programOf(recs)
+ 						line := row.Line()
+ 						if line == "" && hasPg {

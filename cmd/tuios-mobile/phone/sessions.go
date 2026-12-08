@@ -112,7 +112,7 @@ func (a *App) sessionScreen(c *ui.Context, s *Style, r Route, alone bool) {
 				ag, it := a.agentOf(r.Machine, r.Session, w.ID)
 				row := Row{Machine: r.Machine, Agent: ag, Item: it}
 				if ag == nil {
-					row.Agent = &dc.Agent{Session: r.Session, Window: w.ID, Name: windowTitle(w), Harness: w.Agent}
+					row.Agent = &dc.Agent{Session: r.Session, Window: w.ID, Name: windowTitle(w), Harness: w.Harness}
 				} else {
 					row.State, row.Since = ag.State, ag.StateAt
 				}
@@ -123,12 +123,23 @@ func (a *App) sessionScreen(c *ui.Context, s *Style, r Route, alone bool) {
 					s.Tile(c, row.Harness(), appui.PhoneTile, s.StateColor(row.State, it), s.Ground)
 					ui.Column(c).Grow(1).Basis(0).Gap(2).Children(func() {
 						s.Txt(c, row.Name(), s.Type.RowName, s.Text).SingleLine().Ellipsis("...")
+						recs := w.Program
+						if ag != nil && len(ag.Program) > 0 {
+							recs = ag.Program
+						}
+						pg, hasPg := programOf(recs)
 						line := row.Line()
+						if line == "" && hasPg {
+							line = pg.text
+						}
 						if line == "" {
 							line = w.Title
 						}
 						if line != "" && line != row.Name() {
 							s.Txt(c, line, s.Type.RowLine, s.Text2).SingleLine().Ellipsis("...")
+						}
+						if hasPg && pg.pct >= 0 {
+							s.progressBar(c, pg.pct)
 						}
 						ui.Box(c).Height(12)
 						s.Hairline(c, 0)

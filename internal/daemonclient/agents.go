@@ -24,6 +24,8 @@ type Agent struct {
 	Host           string         `json:"host"`
 	Meta           map[string]any `json:"meta"`
 	SubagentList   []SubagentInfo `json:"subagent_list"`
+	// Program is the pane's OSC 7501 records, as list-agents sends them.
+	Program []map[string]any `json:"program_status"`
 }
 
 // SubagentInfo is one subagent of an agent's pane, as list-agents reports it

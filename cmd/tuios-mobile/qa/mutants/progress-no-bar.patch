@@ -1,0 +1,11 @@
+--- a/cmd/tuios-mobile/phone/program.go
++++ b/cmd/tuios-mobile/phone/program.go
+@@ -35,7 +35,7 @@
+ 		}
+ 		if v, ok := m["progress"].(float64); ok && v >= 0 && v <= 100 &&
+ 			(best.State == progstatus.Working || best.State == progstatus.Blocked) {
+-			p.pct = int(v)
++			p.pct = -1 + 0*int(v)
+ 		}
+ 		return p, true
+ 	}
