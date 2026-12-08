@@ -21885,6 +21885,21 @@ Run on 2026-12-08 on macOS (go1.27.4), real backend, over main at 00898b0b0 with
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestAHostOverTRP$' .
 ```
 
+## A pinned key links only as its host
+
+`TestAPinnedKeyLinksOnlyAsItsHost` (`trp_host_test.go`) authorizes the hub's key on the far machine with an authorized_keys line that pins it to the name phone, as `tuios pair` writes it. The far config gives phone no file roots and every other machine its home. The hub names itself in the link, and that name is not phone. The TRP server must refuse the link and log "may only link as phone". A `tuios cp` of a file to build:~/ must not end with exit 0, and the file must not be on the far machine. A copy to a host that is not up waits for the host, so the test ends the copy after 15 seconds. The artifact is `trp-pinned-link.txt` under `TUIOS_E2E_FRAMES`: the listing, the copy events and the server log.
+
+Run on 2026-12-09 on Linux (go1.27.4-X:nodwarf5), real backend, over 90d1be397 with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The link takes the name it claims | `serveLink` in `internal/trpserver/link.go` skips `linkPeerAllowed` and dials with no peer | "a key pinned to phone copied a file to the far home as another machine" | **caught** |
+| The refusal is not logged | `serveLink` drops the `Logf` of the refusal | "cp failed, but the TRP server log does not name the pin" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestAPinnedKeyLinksOnlyAsItsHost$' .
+```
+
 ## The apps' model answers an approval (internal/appui)
 
 `TestAppModelAnswersAnApprovalOverSSH` (`app_model_test.go`) drives

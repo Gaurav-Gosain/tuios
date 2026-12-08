@@ -1,12 +1,15 @@
 package tuie2e
 
 import (
+	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestAHostOverTRP links a daemon to a host whose [hosts] address is
@@ -114,5 +117,98 @@ func TestAHostOverTRP(t *testing.T) {
 	fmt.Fprintf(&report, "$ tuios new --host build --ssh -d x\n%s\n", out)
 	if err == nil || !strings.Contains(out, "needs ssh") {
 		t.Fatalf("ASSERTION: a command that runs ssh did not refuse the TRP host: %v\n%s", err, out)
+	}
+}
+
+// TestAPinnedKeyLinksOnlyAsItsHost links a hub over tuios:// with a key that
+// its authorized_keys line pins to the name phone, as tuios pair writes it.
+// The far machine gives phone no file roots and every other machine its home.
+// The hub names itself in the link's open frame, and that name is not phone.
+//
+// What it must do, and how each check could pass wrongly:
+//   - The TRP server refuses the link and logs the pinned name. A refusal for
+//     another reason (no link at all) would not log it.
+//   - tuios cp of a file to the far home does not end with exit 0. A copy to a
+//     host that is not up waits for it, so a deadline ends the copy.
+//   - The file is not on the far machine. A cp that reports a failure after
+//     it wrote the file would pass the exit check alone.
+//
+// NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "A pinned key links only as
+// its host").
+func TestAPinnedKeyLinksOnlyAsItsHost(t *testing.T) {
+	t.Setenv("SSH_AUTH_SOCK", "")
+	base := t.TempDir()
+	remote := remoteMachine(t)
+	pub := strings.TrimSpace(trpKey(t, base))
+	trpAuthorize(t, remote, `command="`+tuiosBin+` stdio-proxy --as phone",restrict `+pub+" phone\n")
+	writeRemoteConfig(t, remote, "[hosts.phone]\nfiles_roots = []\n\n[hosts.\"*\"]\nfiles_roots = [\"~\"]\nfiles_min_free = \"0\"\n")
+	if out, err := tuiosCLI(t, remote, "new", "far", "--detach"); err != nil {
+		t.Fatalf("start the far daemon: %v\n%s", err, out)
+	}
+	srv := startTRPServer(t, remote)
+	addr := "tuios://127.0.0.1:" + strconv.Itoa(srv.port)
+
+	dir := filepath.Join(xdgDir(base, "XDG_CONFIG_HOME"), "tuios")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	cfg := fmt.Sprintf("[hosts.build]\naddr = %q\nconnect_timeout = 5\n", addr)
+	if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(cfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	killDaemon(t, base)
+	if out, err := tuiosCLI(t, base, "new", "home", "--detach"); err != nil {
+		t.Fatalf("start the hub daemon: %v\n%s", err, out)
+	}
+	var report strings.Builder
+	defer func() {
+		fmt.Fprintf(&report, "--- the TRP server log\n%s", trpReadLog(srv.log))
+		_ = os.WriteFile(filepath.Join(artifactDir(t), "trp-pinned-link.txt"), []byte(report.String()), 0o644)
+	}()
+
+	if out, err := trpCLI(t, base, nil, "connect", "--pin", srv.pin, addr, "--call", "list-sessions"); err != nil {
+		t.Fatalf("keep the pin of the server: %v: %s", err, out)
+	}
+	if out, err := tuiosCLI(t, base, "call", "retry-host", `{"host":"build"}`); err != nil {
+		t.Fatalf("retry the host: %v: %s", err, out)
+	}
+
+	src := filepath.Join(base, "work", "secret.txt")
+	if err := os.MkdirAll(filepath.Dir(src), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(src, []byte("not for phone\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// The hub probes the host once the pin is kept. With the fix the TRP server
+	// refuses that link and logs why. Without it the host comes up.
+	var listing string
+	waitUntil(t, "the TRP server refused the link, or build came up", 30*time.Second, func() (bool, string) {
+		if strings.Contains(trpReadLog(srv.log), "may only link as phone") {
+			return true, ""
+		}
+		listing, _ = tuiosCLI(t, base, "hosts")
+		return strings.Contains(listing, "build") && strings.Contains(listing, " up "), listing
+	})
+	listing, _ = tuiosCLI(t, base, "hosts")
+	fmt.Fprintf(&report, "$ tuios hosts\n%s\n", listing)
+
+	// A copy to a host that is not up waits for the host, so a refused link
+	// shows as a copy that does not end. The deadline ends it.
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, tuiosBin, "cp", "--json", src, "build:~/")
+	cmd.Dir = workDirIn(t, base)
+	cmd.Env = cliEnv(base)
+	out, err := cmd.CombinedOutput()
+	fmt.Fprintf(&report, "$ tuios cp --json work/secret.txt build:~/\n%v\n%s\n", err, out)
+	if err == nil {
+		t.Fatalf("ASSERTION: a key pinned to phone copied a file to the far home as another machine\n%s", out)
+	}
+	if _, err := os.Stat(filepath.Join(farHome(remote), "secret.txt")); err == nil {
+		t.Fatalf("ASSERTION: cp failed, but the file is on the far machine")
+	}
+	if log := trpReadLog(srv.log); !strings.Contains(log, "may only link as phone") {
+		t.Fatalf("ASSERTION: cp failed, but the TRP server log does not name the pin:\n%s", log)
 	}
 }
