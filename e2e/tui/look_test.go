@@ -749,3 +749,52 @@ bg = "#101820"
 	}
 	saveSyncArtifact(t, "look-requires.txt", transcript.String()+"--- the list\n"+list+"\n--- after Enter\n"+cli.Snapshot())
 }
+
+// TestLookPickHoldClosesOnEsc covers the look picker that guios opens in a
+// pane: "tuios look pick --hold". Esc closes the list, and the hold then keeps
+// the pane open on the result. One more key, Esc too, must end the command.
+// Before the fix the hold read a whole line, so Esc printed ^[ and the pane
+// stayed until Enter.
+//
+// How this could pass wrongly, written down first:
+//   - The command could end before the hold, so the second Esc never reaches
+//     it. The test waits for the hold line first.
+//   - The command could end on an error. The test wants exit status 0.
+//   - The first Esc could end the command and skip the hold. The test checks
+//     that the command still runs after the first Esc.
+func TestLookPickHoldClosesOnEsc(t *testing.T) {
+	base := t.TempDir()
+	useShippedLooks(base)
+	writeConfig(t, base, "[appearance]\ngap = 0\n")
+	srv, _ := fakeGallery(t, []galleryFeedLook{
+		{id: "101", title: "Alpha", login: "ann", text: "look = 1\nname = \"Alpha\"\n\n[appearance]\ngap = 1\n"},
+	})
+	cli := startIn(t, base, startOpts{cols: 100, rows: 30, shippedLooks: true, animations: true,
+		env: []string{"TUIOS_LOOK_GALLERY=" + srv.URL}, args: []string{"look", "pick", "--hold"}})
+	if err := cli.WaitForText("1 of 1", uiTimeout); err != nil {
+		t.Fatalf("the gallery list did not show: %v\n%s", err, cli.Snapshot())
+	}
+	if err := cli.SendKeys(tuitest.Esc); err != nil {
+		t.Fatalf("esc: %v", err)
+	}
+	if err := cli.WaitForText("to close.", uiTimeout); err != nil {
+		t.Fatalf("ASSERTION: Esc did not close the list onto the hold line: %v\n%s", err, cli.Snapshot())
+	}
+	if _, exited := cli.ExitStatus(); exited {
+		t.Fatalf("ASSERTION: the first Esc ended the command; the hold did not wait:\n%s", cli.Snapshot())
+	}
+	saveArtifact(t, cli, artifactDir(t), "look-pick-hold")
+	if err := cli.SendKeys(tuitest.Esc); err != nil {
+		t.Fatalf("esc: %v", err)
+	}
+	waitUntil(t, "Esc on the hold line ends the command", uiTimeout, func() (bool, string) {
+		_, exited := cli.ExitStatus()
+		return exited, cli.Snapshot()
+	})
+	if st, _ := cli.ExitStatus(); st.Code != 0 || st.Signaled {
+		t.Fatalf("ASSERTION: the hold ended with %s:\n%s", st, cli.Snapshot())
+	}
+	if strings.Contains(cli.Snapshot(), "^[") {
+		t.Fatalf("ASSERTION: the hold line echoed Esc as ^[:\n%s", cli.Snapshot())
+	}
+}
