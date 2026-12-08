@@ -38,6 +38,10 @@ import (
 //     refused.
 //   - A token could call a verb that is not on its list: display-env, which
 //     a read grant reaches for a pane, is refused while the control reads it.
+//   - A mail token could list and mail the agents of every session:
+//     list-agents with all_sessions, select or the other session, and
+//     send-agent-message with select or the other session, are refused, while
+//     the control lists the agent of the other session.
 //   - A files token could read any file of this machine: wait-for file on a
 //     file the control sees is refused, by the list and by wait-for itself.
 //   - A restriction could be widened: a second restrict-to-grants is refused.
@@ -116,6 +120,24 @@ func TestTRPTokenGrantsOnTheDaemon(t *testing.T) {
 	ok(control, "control", "wait-for", map[string]any{"condition": "file", "path": secret, "timeout": 2000})
 	filer := restrict(map[string]any{"grants": []string{"read", "files"}, "session": sess, "label": "filer"})
 	refused(filer, "a files token reads a file of this machine", "path reaches past the session of the token", "wait-for", map[string]any{"condition": "file", "path": secret, "timeout": 2000})
+
+	for _, s := range []string{sess, other} {
+		mustCLI(t, base, "set-agent-state", "working", "--harness", "claude-code", "-s", s, "-w", "0")
+	}
+	if r := ok(control, "control", "list-agents", map[string]any{"all_sessions": true}); !strings.Contains(r.reply, other) {
+		t.Fatalf("the control does not list the agent of the other session: %s", r.reply)
+	}
+	mailer := restrict(map[string]any{"grants": []string{"mail"}, "session": sess, "label": "mailer"})
+	own := ok(mailer, "a mail token lists the agents of its session", "list-agents", nil)
+	if strings.Contains(own.reply, other) {
+		t.Fatalf("ASSERTION: list-agents of a mail token shows the other session: %s", own.reply)
+	}
+	const outside = "the session of the token"
+	refused(mailer, "a mail token lists agents of every session", outside, "list-agents", map[string]any{"all_sessions": true})
+	refused(mailer, "a mail token lists agents by select", outside, "list-agents", map[string]any{"select": "state:working"})
+	refused(mailer, "a mail token lists the agents of another session", outside, "list-agents", map[string]any{"session": other})
+	refused(mailer, "a mail token mails by select", outside, "send-agent-message", map[string]any{"select": "state:working", "text": "x"})
+	refused(mailer, "a mail token mails another session", outside, "send-agent-message", map[string]any{"session": other, "to": "0", "text": "x"})
 
 	build := strings.TrimSpace(mustCLI(t, base, "new-window", "-s", sess, "build", "--no-focus", "--print-id", "--grants", "read,write"))
 	side := strings.TrimSpace(mustCLI(t, base, "new-window", "-s", sess, "side", "--no-focus", "--print-id", "--grants", "read,write"))
