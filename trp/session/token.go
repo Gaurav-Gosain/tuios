@@ -56,11 +56,20 @@ type Token struct {
 // of all of that. It is useless without the key: a client must still prove
 // the key on the new connection.
 func (k *TokenKey) Mint(session SessionID, key ssh.PublicKey, expiry time.Time) []byte {
+	return k.mint(session, keyHash(key), expiry)
+}
+
+// MintFor makes a token for session, bound to the principal p: its SSH key,
+// or its agent token.
+func (k *TokenKey) MintFor(session SessionID, p Principal, expiry time.Time) []byte {
+	return k.mint(session, principalHash(p), expiry)
+}
+
+func (k *TokenKey) mint(session SessionID, h [32]byte, expiry time.Time) []byte {
 	b := make([]byte, 0, tokenLen)
 	b = append(b, tokenVersion)
 	b = binary.BigEndian.AppendUint64(b, uint64(expiry.Unix()))
 	b = append(b, session[:]...)
-	h := keyHash(key)
 	b = append(b, h[:]...)
 	m := hmac.New(sha256.New, k[:])
 	m.Write(b)
@@ -93,4 +102,20 @@ func (k *TokenKey) Check(tok []byte, now time.Time) (Token, error) {
 func (t Token) BoundTo(key ssh.PublicKey) bool {
 	h := keyHash(key)
 	return hmac.Equal(h[:], t.KeyHash[:])
+}
+
+// BoundToPrincipal reports whether t was minted for p. A token minted for an
+// SSH key is never bound to an agent token, and the reverse.
+func (t Token) BoundToPrincipal(p Principal) bool {
+	h := principalHash(p)
+	return hmac.Equal(h[:], t.KeyHash[:])
+}
+
+const agentTokenDomain = "tuios-trp-agent-token\x00"
+
+func principalHash(p Principal) [32]byte {
+	if p.Token != "" {
+		return sha256.Sum256([]byte(agentTokenDomain + p.Token))
+	}
+	return keyHash(p.Key)
 }
