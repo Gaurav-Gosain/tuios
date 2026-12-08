@@ -27,6 +27,7 @@ This document provides a complete reference for TUIOS command-line interface.
     - [tuios hosts test](#tuios-hosts-test)
     - [tuios server](#tuios-server)
     - [tuios connect](#tuios-connect)
+    - [tuios relay](#tuios-relay)
     - [tuios cp](#tuios-cp)
     - [tuios transfers](#tuios-transfers)
   - [Scripting Examples](#scripting-examples)
@@ -6383,6 +6384,27 @@ the TRP server of the host over the SSH host link, keeps it, and connects.
 
 `tuios connect tuios://NODE/SESSION` connects by the node id of a server
 that the client reached before. See [TRP.md](TRP.md).
+
+### `tuios relay`
+
+Run a TRP relay (experimental). A relay passes TRP packets between a client
+and a server that the client cannot reach directly. See
+[TRP.md](TRP.md#relays).
+
+**Usage:**
+```bash
+tuios relay --listen ADDR [--url URL] [--allow-nodes FILE]
+```
+
+**Flags:**
+- `--listen <addr>`: Address to listen on, such as `:443`. Without it, the command does not start
+- `--url <url>`: Public URL of the relay. The default is `https://HOST:PORT/tuios/relay` from `--listen`
+- `--allow-nodes <file>`: File of the node ids that can home on the relay, one on each line. Without it, no server can home
+- `--cert <file>`, `--key <file>`: TLS certificate and key. Without them, the relay makes a key in the state folder and prints its pin
+- `--behind-proxy`: Serve plain HTTP for a reverse proxy that ends TLS. Give `--url` with it
+- `--stats-every <duration>`: Write the counters to the log at this interval when they change. `0` turns it off. The default is `1m`
+
+The relay writes the counters to the log when it stops.
 
 ### `tuios cp`
 

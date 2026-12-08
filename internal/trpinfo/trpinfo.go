@@ -51,6 +51,39 @@ func WriteInfo(in Info) error {
 	return atomicfile.WritePrivate(filepath.Join(Dir(), infoName), data, false)
 }
 
+// RelayInfo is the record of a relay that runs (tuios relay).
+type RelayInfo struct {
+	// URL is the public URL of the relay, in its normal form.
+	URL string `json:"url"`
+	// Pin is the pin of the relay's TLS key, for a self-signed key.
+	Pin string `json:"pin"`
+	// Addr is the address the relay listens on.
+	Addr string `json:"addr"`
+	// Port is the port of Addr.
+	Port int `json:"port"`
+	// PID is the process of the relay.
+	PID int `json:"pid"`
+}
+
+const relayInfoName = "relay.json"
+
+// WriteRelayInfo records the relay that runs.
+func WriteRelayInfo(in RelayInfo) error {
+	data, err := jsonx.Marshal(in)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(Dir(), 0o700); err != nil {
+		return err
+	}
+	return atomicfile.WritePrivate(filepath.Join(Dir(), relayInfoName), data, false)
+}
+
+// RemoveRelayInfo removes the record of the relay, when it stops.
+func RemoveRelayInfo() {
+	_ = os.Remove(filepath.Join(Dir(), relayInfoName))
+}
+
 // RemoveInfo removes the record, when the server stops.
 func RemoveInfo() {
 	_ = os.Remove(filepath.Join(Dir(), infoName))

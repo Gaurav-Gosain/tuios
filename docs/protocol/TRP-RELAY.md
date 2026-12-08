@@ -1,6 +1,7 @@
 # The TRP relay protocol (trp-relay/1)
 
-Status: draft. Experimental. No peer speaks it yet.
+Status: draft. Experimental. `tuios relay` and the relay client in
+`tuios.dev/trp/relay` speak it. No TRP peer uses a relay yet.
 
 This document can change without notice. It extends the tuios remote
 protocol ([TRP.md](TRP.md)). The words MUST, MUST NOT, SHOULD and MAY are
@@ -74,7 +75,16 @@ does not know.
 | 0x0b | Close | both | `code`, `reason`. The sender closes the connection |
 
 The bodies are protobuf messages, with the rules of TRP.md section 3.3. The
-schema comes with the first peer that speaks this protocol.
+schema is `trp/proto/relay.proto`. Send and Recv share the message
+`Packet`, whose `peer` is the destination in a Send and the source in a
+Recv. A packet is at most 1984 bytes. Ping and Pong carry at most 32 bytes.
+
+PeerGone reasons: 1 not homed, 2 ticket refused, 3 left. Close codes: 0
+normal, 1 protocol error, 2 home refused, 3 replaced by a newer home, 4 idle,
+5 shutdown.
+
+A peer that gets a known frame type in the wrong direction closes the
+connection.
 
 The first frame of a peer MUST be RelayHello. The relay sends RelayWelcome
 when the proof of section 4 is valid. It sends no frame before that.
@@ -94,8 +104,12 @@ when the proof of section 4 is valid. It sends no frame before that.
   host in lowercase, port, path. The relay compares it with its own URL.
   Then a relay cannot replay a proof to another relay.
 - Behind a reverse proxy that ends TLS, the relay cannot read the exporter.
-  The relay then sends a Ping with 32 random bytes before RelayHello, and
-  the peer signs those bytes in place of `exporter`.
+  The relay then adds the header `Tuios-Relay-Auth: challenge` to its 101
+  answer and sends a Ping with 32 random bytes before RelayHello. The peer
+  signs those bytes in place of `exporter`. A peer that does not get the
+  header signs the exporter and does not wait for a Ping.
+- A relay behind a proxy takes the source address for its limits from the
+  last `X-Forwarded-For` entry.
 - When the signature is not valid, the relay closes the connection. It does
   not say why.
 
@@ -122,7 +136,8 @@ relay accepts the ticket when all of these are true:
 - The expiry is in the future.
 - The signature is valid.
 
-Otherwise the relay sends PeerGone with the reason "ticket refused".
+Otherwise the relay sends PeerGone with the reason "ticket refused". The
+relay checks the subject, the expiry and the issuer before the signature.
 
 - A ticket is not access to the server. The server still checks its pin and
   the SSH key proof of TRP.md section 5.3. A ticket only stops strangers
@@ -143,6 +158,14 @@ this connection.
   gave a ticket, and get their answers.
 - When the destination of a Send is not homed, the relay sends PeerGone
   with the reason "not homed".
+- A homed server answers a client with Send to the node id of the client.
+  The relay passes it only when that client gave a ticket from the server.
+  Otherwise the server gets PeerGone "not homed", so the relay does not
+  show which clients are connected.
+- The relay sends at most one PeerGone a second for a node to one
+  connection, except the answer to a Ticket frame.
+- When a homed server leaves, each connection with a ticket from it gets
+  PeerGone "left".
 
 ## 7. Limits and keepalive
 
@@ -150,7 +173,9 @@ A relay SHOULD use these limits. It gives them in RelayWelcome.
 
 - Per connection: a token bucket of 2 MB/s with a burst of 4 MB, at most 64
   destinations and at most 16 Ticket frames a minute.
-- Per source IP address: at most 32 connections.
+- Per source IP address: at most 32 connections, counted from the upgrade
+  request. A connection with no valid RelayHello after 10 seconds is
+  closed.
 - When the queue to a receiver is full, the relay drops the packet, as UDP
   does. QUIC sends it again.
 

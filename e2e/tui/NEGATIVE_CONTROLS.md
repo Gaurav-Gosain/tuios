@@ -21855,6 +21855,14 @@ Run on 2026-12-08 on Linux (go1.27.4), real backend, on the node id branch with 
 | The client does not keep the node | the `keepNode` call in `runConnect` in `cmd/tuios/trp_commands.go` never runs | "known_nodes does not hold the node of the server" | **caught** |
 | The client keeps a node id of another key | `Handshake` in `trp/session/handshake.go` skips the `node.Pin()` check | `TestE2EWelcomeNodeMustGiveThePin` (`trp/session`): "want ErrNodeMismatch" on QUIC and TCP | **caught** |
 
+`TestTRPRelayPassesPacketsAndRefusesStrangers` runs a scratch `tuios relay` and drives it with the client of `tuios.dev/trp/relay`. A server homes, a client with a ticket from the server trades 300 packets each way with it, and a stranger is refused: with no ticket, with the stolen ticket of the client, to a node that is not homed, and as a home. On SIGTERM both peers get Restarting. The counters at the end of the relay log must agree with the test. The artifacts are `trp-relay.log` and `trp-relay.txt` under `TUIOS_E2E_FRAMES`.
+
+Run on 2026-12-08 on Linux (go1.27.4), real backend, on the relay branch with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The relay routes to a home with no ticket | `conn.send` in `trp/relay/server.go` sets `ok = true` for every homed destination | "a packet of the stranger reached the server" | **caught** |
+
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRP' .
 ```

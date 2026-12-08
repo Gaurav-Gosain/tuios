@@ -133,6 +133,41 @@ only to keys that you would give an SSH login.
 token works only with the key that got it, and only after the client proves
 that key again.
 
+## Relays
+
+A relay passes TRP packets between a client and a server that the client
+cannot reach directly, for example a server behind a NAT. Relays are
+experimental. The relay itself runs now. Servers and `tuios connect` do not
+use relays yet.
+
+The tuios project runs no relay. Run your own relay on a machine with a
+public address:
+
+```bash
+tuios relay --listen :443 --url https://relay.example.net/tuios/relay --allow-nodes ~/relay-nodes
+```
+
+- **Who can home.** A server homes on the relay with its node id. Only the
+  node ids in the `--allow-nodes` file can home. Put one node id on each
+  line. `tuios server --listen` prints the node id of a server. The relay
+  reads the file again when it changes.
+- **Who can send.** A client sends to a homed server only with a ticket that
+  the server signed for the key of the client. A ticket is not access to the
+  server. The client still checks the pin and proves an SSH key.
+- **The relay key.** Without `--cert` and `--key`, the relay makes a TLS
+  key in the state folder of tuios and prints its pin. A client checks the
+  relay key with that pin.
+- **What the relay sees.** The relay cannot read or change the packets. It
+  sees node ids, addresses, packet sizes and times. Its worst attack is to
+  drop packets.
+- **Limits.** Each connection can send 2 MB/s, with a burst of 4 MB. One
+  address can open 32 connections. A connection that sends no valid proof in
+  10 seconds is closed.
+
+When the relay stops, it tells each peer to connect again, and writes its
+counters to the log. The protocol is in
+[protocol/TRP-RELAY.md](protocol/TRP-RELAY.md).
+
 ## Apps
 
 An app reaches the daemon over TRP through `internal/trpclient`. Its
