@@ -213,10 +213,14 @@ func (a *App) saverCapture(raw []byte) {
 	for y := range capture {
 		capture[y] = make([]tfx.InputCell, a.saver.cols)
 	}
-	top := a.saver.rows - len(lines)
+	wide := 0
+	for _, line := range lines {
+		wide = max(wide, len(strings.TrimRight(string(line), " ")))
+	}
+	top, left := (a.saver.rows-len(lines))/2, max(0, (a.saver.cols-wide)/2)
 	for y, line := range lines {
 		for x, r := range line {
-			if x >= a.saver.cols {
+			if left+x >= a.saver.cols {
 				break
 			}
 			st := styles[y][x]
@@ -227,7 +231,7 @@ func (a *App) saverCapture(raw []byte) {
 			if st.bg.A > 0 && st.bg != th.Background {
 				cell.Bg, cell.HasBg = tfxColor(st.bg), true
 			}
-			capture[top+y][x] = cell
+			capture[top+y][left+x] = cell
 		}
 	}
 	a.saver.capture = capture
