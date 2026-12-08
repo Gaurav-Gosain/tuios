@@ -8,8 +8,8 @@ require (
 	github.com/Gaurav-Gosain/mygo v0.11.1-tuios.3.0.20261206071656-bcb54169ad59
 	github.com/Gaurav-Gosain/tuios v0.0.0
 	golang.org/x/crypto v0.59.0
-	tuios.dev/trp v0.0.0-20261206105340-515d6b72a834
-	tuios.dev/vt v0.3.4-0.20261204161025-6bdbb16cdbef
+	tuios.dev/trp v0.0.0-20261208010249-30967b71bb09
+	tuios.dev/vt v0.3.4-0.20261208023801-8626d272568c
 )
 
 require (
