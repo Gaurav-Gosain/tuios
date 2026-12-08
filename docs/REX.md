@@ -1048,7 +1048,7 @@ Rex can run a command in a block of a minimized layer, so that the work of
 an agent stays out of the way and a person can still see it. tuios shows
 these blocks:
 
-- The sidebar row of a minimized block has a low bar mark, `▁`, in a muted
+- The sidebar row of a minimized block has a dash mark, `–`, in a muted
   colour. The right side of the row names the program that runs in it, such
   as `make`.
 - The Inbox lists each minimized block under `Minimized in Rex`. The

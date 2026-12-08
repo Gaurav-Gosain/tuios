@@ -2478,6 +2478,9 @@ func (m *OS) drawStatePill(c *ckCanvas, l ckLook, r ckRow, e sidebarAgentEntry, 
 		if r.item.Kind == session.AttentionMail {
 			words, bg = "mail", l.panel
 		}
+	case r.hasItem && r.item.Kind == session.AttentionRexRun:
+		g, ink = l.ckMark("working", false)
+		words, bg = sidebarStateWords("working"), l.busyTint
 	case e.State == "needs_input":
 		words, bg = "needs you", l.attnTint
 	case e.State == "working":
