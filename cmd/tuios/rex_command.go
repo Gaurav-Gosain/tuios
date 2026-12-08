@@ -114,6 +114,13 @@ func rexBlockNote(b session.RexBlockRow) string {
 	if b.Detached {
 		notes = append(notes, "detached")
 	}
+	if b.Minimized {
+		note := "minimized"
+		if b.Command != "" {
+			note += ", runs " + b.Command
+		}
+		notes = append(notes, note)
+	}
 	if b.WindowLabel != "" {
 		notes = append(notes, "tab "+b.WindowLabel)
 	}
@@ -156,7 +163,8 @@ func newRexOpenCommand() *cobra.Command {
 		Short: "Show a Rex block in a tuios pane",
 		Long: `Show a Rex block in a tuios pane. BLOCK is the block id, its short id or its
 label. When a tuios pane already shows the block, tuios focuses that pane.
-Otherwise a new pane opens the block with its screen and scrollback.`,
+Otherwise a new pane opens the block with its screen and scrollback. A
+minimized block is shown again in Rex and gets the focus there.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			servers, err := listRex(false)
@@ -166,6 +174,11 @@ Otherwise a new pane opens the block with its screen and scrollback.`,
 			hit, err := findRexBlock(servers, server, args[0])
 			if err != nil {
 				return err
+			}
+			if hit.block.Minimized {
+				if _, err := localVerb("rex-show", map[string]any{"server": hit.server.Name, "block_id": hit.block.ID}, 0, false); err != nil {
+					return err
+				}
 			}
 			if hit.block.Pane != nil {
 				_, err := localVerb("focus-window", map[string]any{"session": hit.block.Pane.Session, "window": hit.block.Pane.Window}, 0, false)

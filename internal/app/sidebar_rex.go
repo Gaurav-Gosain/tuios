@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -169,6 +170,8 @@ func (m *OS) rexGroupNodes() []sessiontree.Node {
 					Host:       host,
 					Attached:   b.Pane != nil,
 					AgentState: b.AgentState,
+					Quiet:      b.Minimized,
+					Message:    b.Command,
 				})
 			}
 		}
@@ -254,6 +257,11 @@ func openRexBlockCmd(server, blockID, sessionName string) tea.Cmd {
 		}
 		m := &OS{RexServers: res.Servers}
 		srv, b, ok := m.rexBlock(server, blockID)
+		if ok && b.Minimized {
+			if _, err := client.Call("rex-show", map[string]any{"server": server, "block_id": blockID}); err != nil {
+				return rexActionMsg{what: "show the Rex block", err: err}
+			}
+		}
 		switch {
 		case !ok:
 			return rexActionMsg{what: what, err: errRexBlockGone}
@@ -272,6 +280,13 @@ func openRexBlockCmd(server, blockID, sessionName string) tea.Cmd {
 		}
 		return rexActionMsg{what: what, err: err}
 	}
+}
+
+func rexMinimizedGlyph() string {
+	if chromekit.UseASCII() {
+		return "-"
+	}
+	return "–"
 }
 
 var errRexBlockGone = errors.New("the Rex block is closed")

@@ -828,6 +828,16 @@ func (m *OS) sidebarRemoteSessionRow(node sessiontree.Node, cw, variant int, pal
 	if m.hostIsUp(node.Host) {
 		ink = pal.Fg
 	}
+	_, rex := rexServerOf(node.Host)
+	minimized := rex && node.Quiet
+	if minimized {
+		ink = pal.FgMute
+		if node.Message != "" && variant == sidebarVariantFull {
+			cmd := printableTitle(node.Message)
+			right = sidebarStyle(rowBg, pal.FgMute).Render(cmd)
+			rightW = lipgloss.Width(cmd)
+		}
+	}
 	indent := m.sidebarRowIndent()
 	title := printableTitle(node.Title)
 	keepCount, nameRoom := railRowFitRight(lipgloss.Width(title), rightW, sidebarNameAvailIn(cw, 0, indent))
@@ -839,6 +849,8 @@ func (m *OS) sidebarRemoteSessionRow(node sessiontree.Node, cw, variant int, pal
 	glyph := sidebarStyle(rowBg, pal.FgMute).Render(m.Settings.GetRailBullet())
 	if m.hostIsUp(node.Host) && agentStateIndicator(node.AgentState) != "" {
 		glyph = sidebarGlyph(node.AgentState, node.DoneSeen, node.Subagents, rowBg, pal, &m.Settings)
+	} else if minimized {
+		glyph = sidebarStyle(rowBg, pal.FgMute).Render(rexMinimizedGlyph())
 	}
 	return sidebarComposeGroupRow(indent, gutter, glyph, name, right, cw, rowBg)
 }

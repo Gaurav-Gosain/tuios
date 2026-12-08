@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -17,11 +18,13 @@ import (
 )
 
 const (
-	rexDirReloadGap = 100 * time.Millisecond
-	rexDirPushGap   = 150 * time.Millisecond
-	rexDirLocal     = "local"
-	rexDefaultLabel = "shell"
-	rexStaleGrace   = 10 * time.Second
+	rexDirReloadGap      = 100 * time.Millisecond
+	rexCommandRecheck    = time.Second
+	rexCommandRecheckMax = 8 * time.Second
+	rexDirPushGap        = 150 * time.Millisecond
+	rexDirLocal          = "local"
+	rexDefaultLabel      = "shell"
+	rexStaleGrace        = 10 * time.Second
 )
 
 // RexServerRow is one Rex server in list-rex: its state and its sessions.
@@ -58,6 +61,13 @@ type RexBlockRow struct {
 	Detached    bool     `json:"detached,omitempty"`
 	Focused     bool     `json:"focused,omitempty"`
 	Pane        *PaneRef `json:"pane,omitempty"`
+	// Minimized is set on a block in a minimized floating layer, LayerID.
+	// Rex runs a command for an agent in such a block, so a person can find
+	// it and show it. Command names the program in the block's foreground,
+	// read only for a minimized block.
+	Minimized bool   `json:"minimized,omitempty"`
+	LayerID   string `json:"layer_id,omitempty"`
+	Command   string `json:"command,omitempty"`
 	// AgentState is the tuios agent state the block's program status
 	// reads as, empty when no program in it reported one.
 	AgentState string                `json:"agent_state,omitempty"`
@@ -101,6 +111,7 @@ type rexDirectory struct {
 	watches map[string]*rexWatch
 	panes   map[string]*rexPaneLink
 	shown   map[string]string
+	runs    map[string]bool
 	loaded  bool
 	push    *time.Timer
 }
@@ -336,7 +347,7 @@ func (w *rexWatch) connect() error {
 	if err != nil {
 		return err
 	}
-	l := &rexDirLink{w: w, ctl: ctl, titles: map[string]string{}, status: map[string][]ProgramStatusRecord{}, dirty: map[string]bool{}}
+	l := &rexDirLink{w: w, ctl: ctl, titles: map[string]string{}, status: map[string][]ProgramStatusRecord{}, dirty: map[string]bool{}, later: make(chan rexReread, 16)}
 	for _, r := range refs {
 		l.dirty[r.SessionID] = true
 	}
@@ -369,6 +380,7 @@ type rexDirLink struct {
 	titles map[string]string
 	status map[string][]ProgramStatusRecord
 	dirty  map[string]bool
+	later  chan rexReread
 	timer  *time.Timer
 	timerC <-chan time.Time
 }
@@ -392,6 +404,12 @@ func (l *rexDirLink) serve() error {
 					l.dirty[id] = true
 				}
 				l.soon()
+			}
+		case r := <-l.later:
+			if l.readCommand(r.session, r.block) {
+				l.publish()
+			} else if r.wait < rexCommandRecheckMax {
+				l.readLater(r.session, r.block, r.wait*2)
 			}
 		case <-l.timerC:
 			l.timerC = nil
@@ -453,6 +471,12 @@ func (l *rexDirLink) event(ev rexclient.Event) {
 			Payload json.RawMessage `json:"payload"`
 		}
 		if jsonx.Unmarshal(ev.Payload, &p) != nil {
+			return
+		}
+		if p.Name == "process_changed" {
+			if l.readCommand(ev.SessionID, p.BlockID) {
+				l.publish()
+			}
 			return
 		}
 		if p.Name == "program_status_changed" || p.Name == "program_status_removed" {
@@ -547,9 +571,18 @@ func (l *rexDirLink) readSession(id string) (RexSessionRow, error) {
 			winLabel = ""
 		}
 		for _, layer := range win.Layers {
+			minimized := layer.Kind == "floating" && layer.State == "minimized"
 			for _, b := range layer.Blocks {
 				placed[b.BlockID] = true
-				row.Blocks = append(row.Blocks, l.blockRow(id, b.BlockID, b.Label, win.WindowID, winLabel, false, b.BlockID == focused))
+				br := l.blockRow(id, b.BlockID, b.Label, win.WindowID, winLabel, false, b.BlockID == focused)
+				if minimized {
+					br.Minimized, br.LayerID = true, layer.LayerID
+					br.Command = l.command(id, b.BlockID)
+					if !l.wasMinimized(id, b.BlockID) {
+						l.readLater(id, b.BlockID, rexCommandRecheck)
+					}
+				}
+				row.Blocks = append(row.Blocks, br)
 			}
 		}
 	}
@@ -560,6 +593,66 @@ func (l *rexDirLink) readSession(id string) (RexSessionRow, error) {
 		row.Blocks = append(row.Blocks, l.blockRow(id, b.BlockID, b.Label, "", "", true, false))
 	}
 	return row, nil
+}
+
+func (l *rexDirLink) wasMinimized(session, block string) bool {
+	for _, b := range l.rows[session].Blocks {
+		if b.ID == block {
+			return b.Minimized
+		}
+	}
+	return false
+}
+
+type rexReread struct {
+	session, block string
+	wait           time.Duration
+}
+
+func (l *rexDirLink) readLater(session, block string, wait time.Duration) {
+	later := l.later
+	time.AfterFunc(wait, func() {
+		select {
+		case later <- rexReread{session, block, wait}:
+		default:
+		}
+	})
+}
+
+func (l *rexDirLink) command(session, block string) string {
+	cmd, err := l.ctl.Foreground(rexclient.Block{SessionID: session, BlockID: block}, rexCallWait)
+	if err != nil {
+		return ""
+	}
+	return commandName(cmd)
+}
+
+func commandName(cmd string) string {
+	if strings.Contains(cmd, "/") {
+		return path.Base(cmd)
+	}
+	return cmd
+}
+
+func (l *rexDirLink) readCommand(session, block string) bool {
+	row, ok := l.rows[session]
+	if !ok {
+		return false
+	}
+	for i := range row.Blocks {
+		if row.Blocks[i].ID != block || !row.Blocks[i].Minimized {
+			continue
+		}
+		cmd := l.command(session, block)
+		if cmd == row.Blocks[i].Command {
+			return false
+		}
+		row.Blocks = slices.Clone(row.Blocks)
+		row.Blocks[i].Command = cmd
+		l.rows[session] = row
+		return true
+	}
+	return false
 }
 
 func rexDefaultWindowLabel(w rexclient.Window) bool {
@@ -665,6 +758,7 @@ func (dir *rexDirectory) changed() {
 	d.goTracked(func() {
 		d.syncRexPaneNames()
 		d.syncRexPaneStatus()
+		d.syncRexRuns()
 	})
 	dir.mu.Lock()
 	defer dir.mu.Unlock()

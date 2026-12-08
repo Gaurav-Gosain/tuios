@@ -10,7 +10,7 @@
     "returns": [
       {
         "name": "servers",
-        "description": "One row per server: name, target, source (local, rex or config), status (up, connecting, down or absent), reason, last_ok (Unix nanoseconds), and sessions. A session has id, label and blocks. A block has id, label (empty for Rex's default label), title, window_id, window_label, detached, focused and pane (session and window of the tuios pane that shows it)."
+        "description": "One row per server: name, target, source (local, rex or config), status (up, connecting, down or absent), reason, last_ok (Unix nanoseconds), and sessions. A session has id, label and blocks. A block has id, label (empty for Rex's default label), title, window_id, window_label, detached, focused, minimized, layer_id, command (the program in the foreground of a minimized block) and pane (session and window of the tuios pane that shows it)."
       }
     ],
     "examples": [
@@ -45,6 +45,28 @@
     ],
     "examples": [
       "{\"id\":1,\"verb\":\"rex-pane\",\"params\":{\"target\":\"local\",\"endpoint\":\"unix:///run/user/1000/rex/server.sock\",\"session_id\":\"session:01a2\",\"block_id\":\"block:01a2\"}}"
+    ]
+  },
+  "rex-show": {
+    "description": "Show a minimized block of a Rex server again. Rex returns its layer to normal, raises it and focuses the block. A block that is not minimized does not change.",
+    "params": [
+      {
+        "name": "server",
+        "description": "The Rex server, by the name list-rex gives."
+      },
+      {
+        "name": "block_id",
+        "description": "The block to show."
+      }
+    ],
+    "returns": [
+      {
+        "name": "shown",
+        "description": "True when the block was minimized and Rex showed it."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"rex-show\",\"params\":{\"server\":\"local\",\"block_id\":\"block:01a2\"}}"
     ]
   },
   "rex-close": {

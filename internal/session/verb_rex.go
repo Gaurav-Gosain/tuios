@@ -34,6 +34,18 @@ func rexVerbs() map[string]verbEntry {
 			},
 			handler: (*Daemon).verbRexPane,
 		},
+		"rex-show": {
+			scope: scopeDeny,
+			link:  needOpen,
+			params: []verbParam{
+				{Name: "server", Type: "string", Required: true},
+				{Name: "block_id", Type: "string", Required: true},
+			},
+			returns: []verbParam{
+				{Name: "shown", Type: "bool"},
+			},
+			handler: (*Daemon).verbRexShow,
+		},
 		"rex-close": {
 			scope: scopeDeny,
 			link:  needOpen,

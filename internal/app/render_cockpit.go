@@ -219,6 +219,8 @@ func (l ckLook) ckItemMark(it session.AttentionItem) (string, color.Color) {
 		return l.g(ckGlyphResume), l.pal.AccentBright
 	case session.AttentionOutbox, session.AttentionHeldMail:
 		return inboxKindGlyph(it.Kind), l.pal.AccentBright
+	case session.AttentionRexRun:
+		return inboxKindGlyph(it.Kind), l.pal.FgMute
 	}
 	return l.ckStateMark("needs_input", ckGlyphNeeds), l.pal.Attention
 }
@@ -1391,6 +1393,9 @@ func (m *OS) ckRowLine2(l ckLook, r ckRow, e sidebarAgentEntry) (verb, rest stri
 		if r.item.Kind == session.AttentionResume && len(r.item.RiskyFlags) > 0 {
 			ink = pal.Warn
 		}
+		if r.item.Kind == session.AttentionRexRun {
+			ink = pal.FgDim
+		}
 		if r.item.Kind == session.AttentionResume && m.Inbox.agents.resuming[r.item.ID] {
 			verb, ink = "Resuming", pal.FgDim
 		}
@@ -1516,6 +1521,8 @@ func ckItemVerb(it session.AttentionItem) (verb, rest string) {
 		return "To send", sum
 	case session.AttentionHeldMail:
 		return "Held there", sum
+	case session.AttentionRexRun:
+		return "Minimized", sum
 	}
 	return capitalize(inboxKindWords(it)), sum
 }
@@ -2471,6 +2478,9 @@ func (m *OS) drawStatePill(c *ckCanvas, l ckLook, r ckRow, e sidebarAgentEntry, 
 		if r.item.Kind == session.AttentionMail {
 			words, bg = "mail", l.panel
 		}
+	case r.hasItem && r.item.Kind == session.AttentionRexRun:
+		g, ink = l.ckMark("working", false)
+		words, bg = sidebarStateWords("working"), l.busyTint
 	case e.State == "needs_input":
 		words, bg = "needs you", l.attnTint
 	case e.State == "working":

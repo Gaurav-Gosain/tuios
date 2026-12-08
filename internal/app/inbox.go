@@ -886,6 +886,8 @@ func inboxKindWords(it session.AttentionItem) string {
 		return "mail waits to be sent"
 	case session.AttentionHeldMail:
 		return "mail for this machine waits there"
+	case session.AttentionRexRun:
+		return "runs minimized in Rex"
 	}
 	return it.Kind
 }
@@ -906,6 +908,9 @@ func (m *OS) inboxWhere(it session.AttentionItem) string {
 	}
 	if it.Kind == session.AttentionHeldMail {
 		return "on " + printableTitle(it.ForHost)
+	}
+	if it.Kind == session.AttentionRexRun && it.Rex != nil {
+		return "Rex " + printableTitle(it.Rex.Server) + ":" + printableTitle(it.Rex.SessionLabel)
 	}
 	if it.Host != "" {
 		return printableTitle(it.Host) + ":" + printableTitle(it.Session)
@@ -1019,6 +1024,8 @@ func inboxGroupTitle(kind string) string {
 		return "Waiting to send"
 	case session.AttentionHeldMail:
 		return "Waiting elsewhere"
+	case session.AttentionRexRun:
+		return "Minimized in Rex"
 	}
 	return kind
 }
@@ -1299,6 +1306,10 @@ func (m *OS) InboxActivate() tea.Cmd {
 	if it.Kind == session.AttentionHeldMail {
 		m.ShowNotification(printableTitle(it.ForHost)+" sends this mail when its link to this machine is back. Nothing here can send it.", "info", m.Settings.NotificationDuration)
 		return nil
+	}
+	if it.Kind == session.AttentionRexRun && it.Rex != nil {
+		m.CloseInbox()
+		return openRexBlockCmd(it.Rex.Server, it.Rex.Block, m.SessionName)
 	}
 	m.CloseInbox()
 	if it.Kind == session.AttentionMail {
@@ -1919,7 +1930,7 @@ func (m *OS) applyInboxDismissed(msg InboxDismissedMsg) {
 }
 
 func inboxNeedsYou(it session.AttentionItem) bool {
-	return it.Kind != session.AttentionFinished && it.Kind != session.AttentionOutbox && it.Kind != session.AttentionHeldMail && !it.Stale
+	return it.Kind != session.AttentionFinished && it.Kind != session.AttentionOutbox && it.Kind != session.AttentionHeldMail && it.Kind != session.AttentionRexRun && !it.Stale
 }
 
 // JumpToNextAttention goes to the oldest item that needs the person, in Inbox
@@ -1998,6 +2009,8 @@ func inboxKindGlyph(kind string) string {
 			return ">"
 		}
 		return "↻"
+	case session.AttentionRexRun:
+		return rexMinimizedGlyph()
 	}
 	return agentStateIndicator(inboxAlertState(kind))
 }

@@ -182,6 +182,7 @@ It also has more about the verbs that need it.
 - [`review-stage`](#review-stage)
 - [`rex-close`](#rex-close)
 - [`rex-pane`](#rex-pane)
+- [`rex-show`](#rex-show)
 - [`run`](#run)
 - [`run-command`](#run-command)
 - [`run-task-verify`](#run-task-verify)
@@ -1299,7 +1300,7 @@ Close one Inbox item for the person. Only a client attached right now can do it,
 | Result field | Type | Description |
 |---|---|---|
 | `id` | string | The item that was closed. |
-| `kind` | string | Its kind. One of `approval`, `plan`, `ask`, `question`, `mail`, `errored`, `resume`, `finished`, `outbox` or `held_mail`. |
+| `kind` | string | Its kind. One of `approval`, `plan`, `ask`, `question`, `mail`, `errored`, `resume`, `finished`, `rex_run`, `outbox` or `held_mail`. |
 | `session` | string | Its session. |
 | `host` | string | The linked host the item came from. Omitted for this machine. |
 | `dismissed` | bool | Always true on success. |
@@ -2405,7 +2406,7 @@ List the Inbox: everything in every session waiting for the person, on this mach
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `session` | string |  |  | Only list items in this session. Omit for every session. Unlike most verbs, an omitted session does not mean the most recently active one. Without host it names a session on this machine. |
-| `kinds` | []string |  |  | Only list these kinds. Omit for all of them. One of `approval`, `plan`, `ask`, `question`, `mail`, `errored`, `resume`, `finished`, `outbox` or `held_mail`. |
+| `kinds` | []string |  |  | Only list these kinds. Omit for all of them. One of `approval`, `plan`, `ask`, `question`, `mail`, `errored`, `resume`, `finished`, `rex_run`, `outbox` or `held_mail`. |
 | `host` | string |  |  | Only list items of this machine: "local" for this one, or a linked host by name. Omit for every machine. |
 | `select` | string |  |  | A selector: space-separated key:value terms, all of which must match, each with comma-separated alternatives. Keys: harness (id or program name), state, needs:you, session (glob), group (fan-out group, glob), host (local or a host name, glob), name (window name, glob), cwd (the directory or under it; ~ is home), task (a task card the pane holds, by id, glob), stage (the stage of a card the pane holds), parent and root (the parent agent pane, or the first of its chain, by window id or a start of it). Keeps the items it matches. An item's state is the one its kind stands for: needs_input for an approval or a question, errored, and done for finished; mail and resume have none. group and cwd are known only for items of this machine. |
 | `include_snoozed` | bool |  | `false` | Also list the items the person snoozed, each with snoozed_until. |
@@ -2805,7 +2806,7 @@ List the Rex servers tuios knows, with their sessions and blocks: this machine's
 
 | Result field | Type | Description |
 |---|---|---|
-| `servers` | []object | One row per server: name, target, source (local, rex or config), status (up, connecting, down or absent), reason, last_ok (Unix nanoseconds), and sessions. A session has id, label and blocks. A block has id, label (empty for Rex's default label), title, window_id, window_label, detached, focused and pane (session and window of the tuios pane that shows it). |
+| `servers` | []object | One row per server: name, target, source (local, rex or config), status (up, connecting, down or absent), reason, last_ok (Unix nanoseconds), and sessions. A session has id, label and blocks. A block has id, label (empty for Rex's default label), title, window_id, window_label, detached, focused, minimized, layer_id, command (the program in the foreground of a minimized block) and pane (session and window of the tuios pane that shows it). |
 
 ```json
 {"id":1,"verb":"list-rex"}
@@ -2973,7 +2974,7 @@ Snooze an Inbox item, wake it, mark a finished pane unread, restore an item clos
 | `id` | string |  |  | The item. Or name it with session, window and kind. With unsettle: the id settle returned, to put that item back in the Inbox. |
 | `session` | string |  |  | Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one. |
 | `window` | string |  |  | Window id or name. Omit to target the focused window. |
-| `kind` | string |  |  | The item's kind, with session and window. One of `approval`, `plan`, `ask`, `question`, `mail`, `errored`, `resume`, `finished`, `outbox` or `held_mail`. |
+| `kind` | string |  |  | The item's kind, with session and window. One of `approval`, `plan`, `ask`, `question`, `mail`, `errored`, `resume`, `finished`, `rex_run`, `outbox` or `held_mail`. |
 | `action` | string | yes |  | snooze hides it until a time or until its fact changes, wake shows it again, unread reopens a finished pane's item, restore reopens an item dismissed or snoozed in the last 10 seconds. settle puts the agent in the pane named by session and window on the Settled shelf until it needs the person again, and closes its finished turn. unsettle takes it off the shelf. One of `snooze`, `wake`, `unread`, `restore`, `settle` or `unsettle`. |
 | `until` | int |  |  | With snooze: when it opens again, in unix milliseconds. |
 | `for_ms` | int |  |  | With snooze: how long, in milliseconds. |
@@ -4697,6 +4698,23 @@ Report the Rex block that the calling pane shows. tuios rex-attach calls it. The
 
 ```json
 {"id":1,"verb":"rex-pane","params":{"target":"local","endpoint":"unix:///run/user/1000/rex/server.sock","session_id":"session:01a2","block_id":"block:01a2"}}
+```
+
+### `rex-show`
+
+Show a minimized block of a Rex server again. Rex returns its layer to normal, raises it and focuses the block. A block that is not minimized does not change.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `server` | string | yes |  | The Rex server, by the name list-rex gives. |
+| `block_id` | string | yes |  | The block to show. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `shown` | bool | True when the block was minimized and Rex showed it. |
+
+```json
+{"id":1,"verb":"rex-show","params":{"server":"local","block_id":"block:01a2"}}
 ```
 
 ### `run`
