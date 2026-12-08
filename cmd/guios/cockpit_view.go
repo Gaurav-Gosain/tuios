@@ -959,7 +959,7 @@ func (a *App) agentsRow(c *ui.Context, pal *palette) {
 		oneLine(c, locales.ActionAgents(), fsBody, wMedium).TextColor(pal.text)
 		ui.Spacer(c)
 		if waiting > 0 {
-			countBadge(c, waiting, pal.attnFill, pal.attnInk)
+			quietCount(c, waiting, pal)
 		}
 		nb := ui.ButtonBase(c.Key("agents-new")).Size(22, 22).Radius(rRow).Center().Shrink(0).
 			Label(locales.CockpitNewAgent()).Tooltip(a.tip(locales.CockpitNewAgent(), "agents.new"))

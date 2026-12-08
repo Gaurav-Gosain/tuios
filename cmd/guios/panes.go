@@ -320,14 +320,8 @@ func (a *App) paneCard(c *ui.Context, pal *palette, bar ui.TitleBar, shown float
 		if zone != zoneNone {
 			a.dropPreview(c, pal, p.ID, zone)
 		}
-		if multi && focused {
-			ui.Box(c.Key("edge")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Radius(rPane).Border(1, pal.focusLine)
-		}
 		if a.mf[p.ID] && !focused {
 			ui.Box(c.Key("mf-edge")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Radius(rPane).Border(1, pal.accent.Alpha(0.55))
-		}
-		if p.Status == proto.Waiting {
-			ui.Box(c.Key("need-ring")).Absolute().Top(0).Left(0).Right(0).Bottom(0).PassThrough().Radius(rPane).Border(2, pal.attention)
 		}
 	})
 	if multi && focused && !pal.dark {
@@ -736,7 +730,7 @@ func (a *App) stateChip(c *ui.Context, pal *palette, p *proto.Pane, multi bool, 
 	bg, fg := pal.chip, pal.textMuted
 	switch p.Status {
 	case proto.Waiting:
-		bg, fg = pal.attnFill, pal.attnInk
+		bg, fg = ui.Transparent, pal.attnText
 	case proto.Failed, proto.Exited:
 		bg, fg = pal.danger.Alpha(0.1), pal.dangerText
 	case proto.Working:
