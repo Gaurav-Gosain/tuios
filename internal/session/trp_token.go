@@ -74,6 +74,12 @@ func (d *Daemon) tokenCallerAllowed(cs *connState, verb string, want Grants) *ve
 		})
 	}
 	pa := d.paneAuthority(cs)
+	if pa == nil && d.connFromPane(cs) {
+		LogBasic("Client %s refused %s: it runs in a pane that tuios cannot place", cs.clientID, verb)
+		return hintedVerbError(ErrVerbForbidden, verb+" is refused: the caller runs in a pane, and tuios cannot find which pane", &VerbHint{
+			Detail: "A process that left its pane keeps the environment of the pane, so tuios does not take it for the person. Run the command in a terminal outside tuios, or in the pane itself. Nothing was changed.",
+		})
+	}
 	if pa == nil {
 		return nil
 	}
