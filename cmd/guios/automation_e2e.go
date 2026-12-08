@@ -430,8 +430,8 @@ func startProbe(a *App) {
 }
 
 func scaleMotion(k float64) {
-	for _, a := range []*ui.Animation{&motionQuick, &motionOut, &motionBase, &motionLayout, &sidebarMotion} {
+	for _, a := range []*ui.Animation{&motionQuick, &motionBase, &motionLayout, &motionOpen, &sidebarMotion} {
 		a.Duration = time.Duration(float64(a.Duration) * k)
 	}
-	enterKeys = []ui.Keyframe{{At: 0, Value: 0}, {At: motionQuick.Duration, Value: 1, Ease: easeOut}}
+	enterKeys = []ui.Keyframe{{At: 0, Value: 0}, {At: motionOpen.Duration, Value: 1, Ease: easeOut}}
 }
