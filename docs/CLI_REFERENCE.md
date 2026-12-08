@@ -6393,7 +6393,8 @@ the pin by hand.
 another machine uses it in place of an SSH key, and gets only what it names.
 `--grants` takes pane grants (see `tuios pane-grants`), `--stream` takes
 `attach`, `transfer` and `forward`, `-s` binds the grants to one session
-and `--pane` limits typing to some panes of it. `--expires` is 1 hour by
+(every grant but `admin` needs it) and `--pane` limits typing to some panes
+of it. `--expires` is 1 hour by
 default, at most 30 days. A token that names nothing is refused. The token is
 shown once. `tuios server token list` shows the tokens that have not expired,
 and `tuios server token revoke ID` ends one. See [TRP.md](TRP.md).

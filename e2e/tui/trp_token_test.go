@@ -20,7 +20,8 @@ var trpTokenText = regexp.MustCompile(`tt1_([a-z2-7]{16})_([a-z2-7]{52})`)
 //   - A token with no grant and no stream could be made and later grant
 //     something by accident: the refusal must name it (default deny).
 //   - attach and transfer reach past the grants: without admin they are
-//     refused, and admin cannot be bound to a session.
+//     refused, and admin cannot be bound to a session. A grant other than
+//     admin reaches the session of its holder, so it needs a session.
 //   - A pane could mint a token with more than it holds: a pane without admin
 //     is refused, and an admin pane is refused respond, which admin does not
 //     imply. The admin pane then makes a read token, so the refusals are not
@@ -59,21 +60,22 @@ func TestTRPTokenStore(t *testing.T) {
 	refused("panes without a session", "give the session too", "--grants", "write", "--pane", build)
 	refused("panes with only read", "write, fan or respond", "--grants", "read", "--session", sess, "--pane", build)
 	refused("a pane of another session", "is not in session", "--grants", "write", "--session", sess, "--pane", "no-such-pane")
-	refused("an expiry over 30 days", "30 days", "--grants", "read", "--expires", "31d")
+	refused("read without a session", "give the token a session", "--grants", "read")
+	refused("an expiry over 30 days", "30 days", "--grants", "read", "--session", sess, "--expires", "31d")
 	refused("an unknown grant", "unknown grant", "--grants", "root")
 
 	bin := tuiosBin
-	fromWriter := paneResult(t, paneRun(t, base, sess, writer, "writer-create", bin+" server token create --grants read"), "the writer pane never ran create")
+	fromWriter := paneResult(t, paneRun(t, base, sess, writer, "writer-create", bin+" server token create --grants read --session "+sess), "the writer pane never ran create")
 	fmt.Fprintf(&report, "a pane with read,write makes a read token:\n%s\n", fromWriter)
 	if !strings.Contains(fromWriter, "needs the admin grant") || trpTokenText.MatchString(fromWriter) {
 		t.Fatalf("ASSERTION: a pane without admin made a token:\n%s", fromWriter)
 	}
-	fromAdmin := paneResult(t, paneRun(t, base, sess, admin, "admin-respond", bin+" server token create --grants respond"), "the admin pane never ran create")
+	fromAdmin := paneResult(t, paneRun(t, base, sess, admin, "admin-respond", bin+" server token create --grants respond --session "+sess), "the admin pane never ran create")
 	fmt.Fprintf(&report, "an admin pane makes a respond token:\n%s\n", fromAdmin)
 	if !strings.Contains(fromAdmin, "cannot give more than its maker holds") || trpTokenText.MatchString(fromAdmin) {
 		t.Fatalf("ASSERTION: an admin pane made a token with respond, which admin does not hold:\n%s", fromAdmin)
 	}
-	adminRead := paneResult(t, paneRun(t, base, sess, admin, "admin-read", bin+" server token create --grants read --label from-admin"), "the admin pane never ran create")
+	adminRead := paneResult(t, paneRun(t, base, sess, admin, "admin-read", bin+" server token create --grants read --session "+sess+" --label from-admin"), "the admin pane never ran create")
 	fmt.Fprintf(&report, "control: an admin pane makes a read token:\n%s\n", adminRead)
 	if !strings.Contains(adminRead, "EXIT=0") || !trpTokenText.MatchString(adminRead) {
 		t.Fatalf("ASSERTION: the admin pane could not make a read token:\n%s", adminRead)

@@ -129,7 +129,8 @@ A token names pane grants (`read`, `write`, `mail`, `fan`, `respond`,
 `files`, `task`, `admin`, as `tuios pane-grants` describes them) and TRP
 streams (`attach`, `transfer`, `forward`). `attach` and `transfer` reach
 past the grants, so they need `admin`, and a token with `admin` cannot be
-bound to a session. A token that names nothing grants nothing, so tuios
+bound to a session. Every other grant reaches the session of its holder, as
+for a pane, so it needs `--session`. A token that names nothing grants nothing, so tuios
 refuses to make it. The token is shown once. tuios keeps only its SHA-256, in
 `tokens.json` in the state folder, with mode 0600. Only you, or a pane that
 holds `admin` and every grant of the token, can make or revoke one, and
