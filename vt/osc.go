@@ -156,43 +156,28 @@ func (e *Emulator) handleWorkingDirectory(cmd int, data []byte) {
 }
 
 func (e *Emulator) handleSemanticZone(data []byte) {
-	parts := bytes.Split(data, []byte{';'})
-	if len(parts) < 2 || len(parts[1]) == 0 {
+	cmd, ok := parseSemanticOSC(data)
+	if !ok {
 		return
 	}
-
-	subCmd := parts[1][0]
-	switch subCmd {
-	case 'A', 'B', 'C', 'D':
-	default:
+	if x, _ := e.scr.CursorPosition(); cmd.freshLine && x != 0 {
+		e.carriageReturn()
+		e.index()
+	}
+	if cmd.mark == 0 {
 		return
 	}
 
 	curX, curY := e.scr.CursorPosition()
-	absLine := e.ScrollbackLen() + curY
-
-	exitCode := -1
-	if subCmd == 'D' && len(parts) >= 3 {
-		code := 0
-		for _, b := range parts[2] {
-			if b >= '0' && b <= '9' {
-				code = code*10 + int(b-'0')
-			}
-		}
-		if len(parts[2]) > 0 {
-			exitCode = code
-		}
-	}
-
 	marker := SemanticMarker{
-		Type:     SemanticMarkerType(subCmd),
-		AbsLine:  absLine,
+		Type:     cmd.mark,
+		AbsLine:  e.ScrollbackLen() + curY,
 		Col:      curX,
-		ExitCode: exitCode,
+		ExitCode: cmd.exitCode,
 	}
 	if e.semanticMarkers != nil {
-		if subCmd == 'C' {
-			marker.CapturedText = captureCommandText(e.semanticMarkers, e, absLine)
+		if cmd.mark == MarkerCommandExecuted {
+			marker.CapturedText = captureCommandText(e.semanticMarkers, e, marker.AbsLine)
 		}
 
 		e.semanticMarkers.Add(marker)

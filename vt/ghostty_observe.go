@@ -598,14 +598,19 @@ func (t *GhosttyTerminal) handleTextSizingOSC(payload []byte) {
 }
 
 func (t *GhosttyTerminal) handleSemanticZoneOSC(payload []byte) {
-	parts := bytes.Split(payload, []byte{';'})
-	if len(parts) < 2 || len(parts[1]) == 0 {
+	cmd, ok := parseSemanticOSC(payload)
+	if !ok {
 		return
 	}
-	subCmd := parts[1][0]
-	switch subCmd {
-	case 'A', 'B', 'C', 'D':
-	default:
+	// The fresh line goes in through the same steps as a CR LF from the
+	// program, so the markers move with a scroll. libghostty then sees the
+	// cursor in the first column and does nothing more for the OSC.
+	if cx, _ := t.term.CursorX(); cmd.freshLine && cx != 0 {
+		t.forward([]byte{'\r'})
+		t.observeCtrl('\n')
+		t.forward([]byte{'\n'})
+	}
+	if cmd.mark == 0 {
 		return
 	}
 	cx, _ := t.term.CursorX()
@@ -613,24 +618,13 @@ func (t *GhosttyTerminal) handleSemanticZoneOSC(payload []byte) {
 	curX, curY := int(cx), int(cy)
 	absLine := t.scrollbackLenLocked() + curY
 
-	exitCode := -1
-	if subCmd == 'D' && len(parts) >= 3 && len(parts[2]) > 0 {
-		code := 0
-		for _, b := range parts[2] {
-			if b >= '0' && b <= '9' {
-				code = code*10 + int(b-'0')
-			}
-		}
-		exitCode = code
-	}
-
 	marker := SemanticMarker{
-		Type:     SemanticMarkerType(subCmd),
+		Type:     cmd.mark,
 		AbsLine:  absLine,
 		Col:      curX,
-		ExitCode: exitCode,
+		ExitCode: cmd.exitCode,
 	}
-	if subCmd == 'C' {
+	if cmd.mark == MarkerCommandExecuted {
 		marker.CapturedText = captureCommandText(t.semanticMarkers, ghosttyMarkReader{t}, absLine)
 	}
 	t.semanticMarkers.Add(marker)
