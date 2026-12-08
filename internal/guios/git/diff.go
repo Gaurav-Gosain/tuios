@@ -7,10 +7,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"strings"
+
+	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 )
 
 const maxText = 1 << 20
@@ -34,7 +35,7 @@ func (r Repo) Snapshot(ctx context.Context) (string, error) {
 		}
 	}
 	env := []string{"GIT_INDEX_FILE=" + index}
-	if _, err := run(ctx, r.Root, env, "add", "--all", "--", "."); err != nil {
+	if err := worktree.StageAll(ctx, r.Root, env, nil, nil); err != nil {
 		return "", err
 	}
 	out, err := run(ctx, r.Root, env, "write-tree")
@@ -79,16 +80,7 @@ func (r Repo) Base(ctx context.Context, base, turn string) (rev, name string, er
 }
 
 func (r Repo) emptyTree(ctx context.Context) (string, error) {
-	cmd := []string{"hash-object", "-t", "tree", "--stdin"}
-	git := command()
-	if git == "" {
-		return "", ErrNoGit
-	}
-	c := exec.CommandContext(ctx, git, cmd...)
-	c.Dir = r.Root
-	c.Stdin = strings.NewReader("")
-	hide(c)
-	out, err := c.Output()
+	out, err := runInput(ctx, r.Root, nil, []byte{}, "hash-object", "-t", "tree", "--stdin")
 	return strings.TrimSpace(string(out)), err
 }
 

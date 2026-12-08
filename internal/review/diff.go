@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -291,8 +292,8 @@ func markUntracked(ctx context.Context, dir string, files []File, spec []string)
 func streamUnified(ctx context.Context, dir string, args []string, files []File, lim Limits) (bool, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	cmd := childproc.Git(ctx, dir, args...)
-	cmd.Env = gitEnv(dir, cmd.Env, nil)
+	cmd := repoGit(ctx, dir, args...)
+	cmd.Env = gitEnv(cmd.Env, nil)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	stdout, err := cmd.StdoutPipe()
@@ -435,8 +436,8 @@ func revParse(ctx context.Context, dir, rev string) (string, error) {
 }
 
 func emptyTree(ctx context.Context, dir string) (string, error) {
-	cmd := childproc.Git(ctx, dir, "hash-object", "-t", "tree", "--stdin")
-	cmd.Env = gitEnv(dir, cmd.Env, nil)
+	cmd := repoGit(ctx, dir, "hash-object", "-t", "tree", "--stdin")
+	cmd.Env = gitEnv(cmd.Env, nil)
 	cmd.Stdin = strings.NewReader("")
 	out, err := cmd.Output()
 	if err != nil {
@@ -445,10 +446,12 @@ func emptyTree(ctx context.Context, dir string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-func gitEnv(dir string, base, extra []string) []string {
-	env := append(base, "GIT_OPTIONAL_LOCKS=0")
-	env = append(env, gitstate.Find(dir).GitEnv()...)
-	return append(env, extra...)
+func repoGit(ctx context.Context, dir string, args ...string) *exec.Cmd {
+	return childproc.GitAt(ctx, dir, gitstate.Find(dir).GitEnv(), args...)
+}
+
+func gitEnv(base, extra []string) []string {
+	return append(append(base, "GIT_OPTIONAL_LOCKS=0"), extra...)
 }
 
 func git(ctx context.Context, dir string, extra []string, args ...string) (string, error) {
@@ -479,8 +482,8 @@ func (w *headWriter) Write(p []byte) (int, error) {
 func gitHead(ctx context.Context, dir string, extra []string, limit int, args ...string) (string, error) {
 	runCtx, stop := context.WithCancel(ctx)
 	defer stop()
-	cmd := childproc.Git(runCtx, dir, args...)
-	cmd.Env = gitEnv(dir, cmd.Env, extra)
+	cmd := repoGit(runCtx, dir, args...)
+	cmd.Env = gitEnv(cmd.Env, extra)
 	var stdout, stderr bytes.Buffer
 	var head *headWriter
 	if limit > 0 {

@@ -20,8 +20,11 @@ var gitExempt = map[string]bool{"internal/childproc": true, "internal/testutil":
 // filters, diff drivers. childproc.Git is the one place that turns them off,
 // so every git in the app's code, daemon and client alike, starts through
 // it. Rejected: a Command or CommandContext call, from any package, whose
-// program is the literal "git". A deliberate exception carries
-// //tuios:allow-exec <reason>.
+// program is the literal "git"; exec.LookPath("git"), whose result can start
+// git as a variable; and an append of GitEnv() (a jj workspace's GIT_DIR) to
+// a command's Env, which points git at a repository whose config the
+// overrides never read (use childproc.GitAt). A deliberate exception
+// carries //tuios:allow-exec <reason>.
 func TestGitGoesThroughChildprocGit(t *testing.T) {
 	root := repoRoot(t)
 	var found []string
@@ -78,11 +81,16 @@ func f(ctx context.Context) {
 	_ = exec.Command("git") //tuios:allow-exec a test of the escape
 	_ = childproc.Git(ctx, ".", "status")
 	_ = exec.Command("gh", "auth")
+	p, _ := exec.LookPath("git")
+	_ = exec.Command(p, "status")
+	cmd := childproc.Git(ctx, ".", "status")
+	cmd.Env = append(cmd.Env, repo.GitEnv()...)
+	_, _ = exec.LookPath("gh")
 }
 `
 	got := gitStarts(t, "x.go", []byte(src))
-	if len(got) != 4 {
-		t.Fatalf("the git lint found %d problems, want 4:\n%s", len(got), strings.Join(got, "\n"))
+	if len(got) != 6 {
+		t.Fatalf("the git lint found %d problems, want 6:\n%s", len(got), strings.Join(got, "\n"))
 	}
 }
 
@@ -112,8 +120,16 @@ func gitStarts(t *testing.T, name string, src []byte) []string {
 		if id, ok := call.Fun.(*ast.Ident); ok {
 			sel = id.Name
 		}
+		line := fset.Position(call.Pos()).Line
+		if sel == "append" && len(call.Args) > 1 && !allowed[line] {
+			if dst, ok := call.Args[0].(*ast.SelectorExpr); ok && dst.Sel.Name == "Env" && callsGitEnv(call.Args[1:]) {
+				out = append(out, fmt.Sprintf("%s:%d: appends GitEnv to a git command's Env; use childproc.GitAt", name, line))
+			}
+		}
 		arg := -1
 		switch sel {
+		case "LookPath":
+			arg = 0
 		case "Command":
 			arg = 0
 		case "CommandContext":
@@ -127,7 +143,6 @@ func gitStarts(t *testing.T, name string, src []byte) []string {
 			return true
 		}
 		if s, _ := strconv.Unquote(lit.Value); s == "git" {
-			line := fset.Position(call.Pos()).Line
 			if !allowed[line] {
 				out = append(out, fmt.Sprintf("%s:%d: %s starts git", name, line, sel))
 			}
@@ -135,4 +150,19 @@ func gitStarts(t *testing.T, name string, src []byte) []string {
 		return true
 	})
 	return out
+}
+
+func callsGitEnv(args []ast.Expr) bool {
+	found := false
+	for _, a := range args {
+		ast.Inspect(a, func(n ast.Node) bool {
+			if c, ok := n.(*ast.CallExpr); ok {
+				if _, sel := selector(c.Fun); sel == "GitEnv" {
+					found = true
+				}
+			}
+			return !found
+		})
+	}
+	return found
 }

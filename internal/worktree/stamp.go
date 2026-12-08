@@ -132,8 +132,7 @@ func (s *Stamp) Changed(ctx context.Context, path string) (bool, error) {
 		}
 	}
 	env := []string{"GIT_INDEX_FILE=" + filepath.Join(s.tmp.path, "index")}
-	cmd := childproc.Git(ctx, path, "update-index", "--refresh")
-	cmd.Env = append(cmd.Env, gitstate.Find(path).GitEnv()...)
+	cmd := childproc.GitAt(ctx, path, gitstate.Find(path).GitEnv(), "update-index", "--refresh")
 	cmd.Env = append(cmd.Env, env...)
 	if err := cmd.Run(); err != nil {
 		if exit, ok := errors.AsType[interface {

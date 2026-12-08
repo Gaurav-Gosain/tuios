@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,9 +35,29 @@ func isPerson(ctx context.Context) bool {
 
 // Git returns git with args, to run in dir, with the settings above. ctx may
 // be nil for a git with no deadline. The caller may add to cmd.Env, but must
-// not replace it. When the repository's config cannot be read, the command
-// fails to start with that error, and git does not run.
+// not replace it, and must not add a variable that points git at another
+// repository: GitAt takes those. When the repository's config cannot be
+// read, the command fails to start with that error, and git does not run.
 func Git(ctx context.Context, dir string, args ...string) *exec.Cmd {
+	return GitAt(ctx, dir, nil, args...)
+}
+
+// GitAt is Git for a repository that repoEnv names, such as the GIT_DIR and
+// GIT_WORK_TREE of a jj workspace with no .git of its own. The overrides are
+// read with repoEnv set, from the repository git will use.
+//
+// The overrides give every program key and every config hook
+// (hook.<name>.command) the repository's config sets a value that runs
+// nothing. They read every file the repository's own config includes,
+// whatever the include's condition, because git worktree add checks the new
+// worktree out with a child git where includeIf "gitdir:" or "onbranch:" can
+// hold. hook.<event>.enabled=false turns off, on Git 2.55 and later, the
+// hooks of configs no override reads: a submodule's or a local remote's.
+// status and diff get --ignore-submodules=dirty, which beats a
+// submodule.<name>.ignore=none in .gitmodules, and fetch and push get
+// --no-recurse-submodules, so git never runs inside a submodule with that
+// submodule's own config.
+func GitAt(ctx context.Context, dir string, repoEnv []string, args ...string) *exec.Cmd {
 	person := isPerson(ctx)
 	if !person {
 		args = diffFlags(args)
@@ -51,7 +72,7 @@ func Git(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	}
 	Hide(cmd)
 	cmd.Dir = dir
-	env, err := GitEnv(ctx, dir, nil)
+	env, err := gitEnv(ctx, dir, nil, repoEnv)
 	cmd.Env = env
 	if err != nil {
 		cmd.Err = err
@@ -65,23 +86,28 @@ func Git(ctx context.Context, dir string, args ...string) *exec.Cmd {
 // index, and sets git to never prompt, open an editor or take an optional
 // lock on the index.
 func GitEnv(ctx context.Context, dir string, env []string) ([]string, error) {
+	return gitEnv(ctx, dir, env, nil)
+}
+
+func gitEnv(ctx context.Context, dir string, env, repoEnv []string) ([]string, error) {
 	if env == nil {
 		env = os.Environ()
 	}
-	out := make([]string, 0, len(env)+16)
+	out := make([]string, 0, len(env)+len(repoEnv)+2*len(hookEvents)+40)
 	n := 0
 	for _, kv := range env {
 		name, value, _ := strings.Cut(kv, "=")
-		switch name {
-		case "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE":
+		if repoVar(name) {
 			continue
-		case "GIT_CONFIG_COUNT":
+		}
+		if name == "GIT_CONFIG_COUNT" {
 			if c, err := strconv.Atoi(value); err == nil && c > 0 {
 				n = c
 			}
 		}
 		out = append(out, kv)
 	}
+	out = append(out, repoEnv...)
 	out = append(out, "GIT_TERMINAL_PROMPT=0", "GIT_EDITOR=true", "GIT_SEQUENCE_EDITOR=true", "GIT_OPTIONAL_LOCKS=0")
 	if isPerson(ctx) {
 		return appendConfig(out, n, [][2]string{{"core.fsmonitor", "false"}}), nil
@@ -93,14 +119,44 @@ func GitEnv(ctx context.Context, dir string, env []string) ([]string, error) {
 	return appendConfig(out, n, append(over, fixedSettings()...)), nil
 }
 
+func repoVar(name string) bool {
+	switch name {
+	case "GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
+		"GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+		"GIT_NAMESPACE", "GIT_PREFIX", "GIT_IMPLICIT_WORK_TREE",
+		"GIT_INTERNAL_SUPER_PREFIX", "GIT_SHALLOW_FILE", "GIT_GRAFT_FILE",
+		"GIT_REPLACE_REF_BASE", "GIT_QUARANTINE_PATH", "GIT_CONFIG":
+		return true
+	}
+	return false
+}
+
+var hookEvents = []string{
+	"applypatch-msg", "pre-applypatch", "post-applypatch", "pre-commit",
+	"pre-merge-commit", "prepare-commit-msg", "commit-msg", "post-commit",
+	"pre-rebase", "post-checkout", "post-merge", "pre-push", "pre-receive",
+	"update", "proc-receive", "post-receive", "post-update",
+	"reference-transaction", "push-to-checkout", "pre-auto-gc",
+	"post-rewrite", "sendemail-validate", "fsmonitor-watchman",
+	"p4-changelist", "p4-prepare-changelist", "p4-post-changelist",
+	"p4-pre-submit", "post-index-change",
+}
+
 func fixedSettings() [][2]string {
-	return [][2]string{
+	out := [][2]string{
 		{"core.fsmonitor", "false"},
 		{"core.hooksPath", os.DevNull},
 		{"diff.external", ""},
 		{"protocol.ext.allow", "never"},
 		{"diff.ignoreSubmodules", "dirty"},
+		{"submodule.recurse", "false"},
+		{"fetch.recurseSubmodules", "false"},
+		{"push.recurseSubmodules", "no"},
 	}
+	for _, e := range hookEvents {
+		out = append(out, [2]string{"hook." + e + ".enabled", "false"})
+	}
+	return out
 }
 
 func appendConfig(env []string, n int, kvs [][2]string) []string {
@@ -112,11 +168,29 @@ func appendConfig(env []string, n int, kvs [][2]string) []string {
 	return append(env, "GIT_CONFIG_COUNT="+strconv.Itoa(n+len(kvs)))
 }
 
+type configEntry struct {
+	key, value string
+	trusted    bool
+	origin     string
+}
+
+const maxIncludeDepth = 10
+
 func repoOverrides(ctx context.Context, dir string, env []string) ([][2]string, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	cmd := exec.CommandContext(ctx, "git", "config", "--show-scope", "-z", "--list") //tuios:allow-exec the config read Git is built from
+	out, err := gitConfig(ctx, dir, env, "--show-scope", "--show-origin", "-z", "--list")
+	if err != nil {
+		return nil, err
+	}
+	entries := parseConfig(out, true)
+	entries = append(entries, includedEntries(ctx, dir, env, entries)...)
+	return overridesFrom(entries), nil
+}
+
+func gitConfig(ctx context.Context, dir string, env []string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"config"}, args...)...) //tuios:allow-exec the config read Git is built from
 	Hide(cmd)
 	ownGroup(cmd)
 	cmd.WaitDelay = time.Second
@@ -131,23 +205,122 @@ func repoOverrides(ctx context.Context, dir string, env []string) ([][2]string, 
 		}
 		return nil, errfmt.Errorf("git config: %s", msg)
 	}
-	return overridesFrom(stdout.Bytes()), nil
+	return stdout.Bytes(), nil
 }
 
-func overridesFrom(out []byte) [][2]string {
-	type entry struct {
-		key, value string
-		trusted    bool
-	}
-	var entries []entry
+func parseConfig(out []byte, scoped bool) []configEntry {
 	fields := strings.Split(string(out), "\x00")
-	for i := 0; i+1 < len(fields); i += 2 {
-		key, value, _ := strings.Cut(fields[i+1], "\n")
-		entries = append(entries, entry{key: key, value: value, trusted: trustedScope(fields[i])})
+	var entries []configEntry
+	if !scoped {
+		for _, f := range fields {
+			if f == "" {
+				continue
+			}
+			key, value, _ := strings.Cut(f, "\n")
+			entries = append(entries, configEntry{key: key, value: value})
+		}
+		return entries
 	}
+	for i := 0; i+2 < len(fields); i += 3 {
+		key, value, _ := strings.Cut(fields[i+2], "\n")
+		origin, _ := strings.CutPrefix(fields[i+1], "file:")
+		if !strings.HasPrefix(fields[i+1], "file:") {
+			origin = ""
+		}
+		entries = append(entries, configEntry{key: key, value: value, trusted: trustedScope(fields[i]), origin: origin})
+	}
+	return entries
+}
+
+func includedEntries(ctx context.Context, dir string, env []string, entries []configEntry) []configEntry {
+	type pending struct {
+		path  string
+		depth int
+	}
+	var queue []pending
+	add := func(from []configEntry, base string, depth int) {
+		for _, e := range from {
+			if e.trusted || !includeKey(e.key) || e.value == "" {
+				continue
+			}
+			p := e.value
+			fileBase := base
+			if e.origin != "" {
+				fileBase = filepath.Dir(e.origin)
+				if !filepath.IsAbs(fileBase) {
+					fileBase = filepath.Join(dir, fileBase)
+				}
+			}
+			switch {
+			case p == "~" || strings.HasPrefix(p, "~/"):
+				home, err := os.UserHomeDir()
+				if err != nil {
+					continue
+				}
+				p = filepath.Join(home, strings.TrimPrefix(p, "~"))
+			case !filepath.IsAbs(p):
+				p = filepath.Join(fileBase, p)
+			}
+			queue = append(queue, pending{filepath.Clean(p), depth})
+		}
+	}
+	add(entries, dir, 1)
+	var out []configEntry
+	seen := map[string]bool{}
+	for len(queue) > 0 {
+		next := queue[0]
+		queue = queue[1:]
+		if seen[next.path] || next.depth > maxIncludeDepth {
+			continue
+		}
+		seen[next.path] = true
+		data, err := gitConfig(ctx, dir, env, "--file", next.path, "--no-includes", "-z", "--list")
+		if err != nil {
+			continue
+		}
+		found := parseConfig(data, false)
+		out = append(out, found...)
+		add(found, filepath.Dir(next.path), next.depth+1)
+	}
+	return out
+}
+
+func includeKey(key string) bool {
+	if key == "include.path" {
+		return true
+	}
+	rest, ok := strings.CutPrefix(key, "includeif.")
+	return ok && strings.HasSuffix(rest, ".path")
+}
+
+func configHookName(key string) (string, bool) {
+	rest, ok := strings.CutPrefix(key, "hook.")
+	if !ok {
+		return "", false
+	}
+	i := strings.LastIndexByte(rest, '.')
+	if i <= 0 {
+		return "", false
+	}
+	switch rest[i+1:] {
+	case "command", "event":
+		return rest[:i], true
+	}
+	return "", false
+}
+
+func overridesFrom(entries []configEntry) [][2]string {
 	var over [][2]string
 	done := map[string]bool{}
 	for _, e := range entries {
+		if name, ok := configHookName(e.key); ok {
+			key := "hook." + name + ".enabled"
+			if !done[key] {
+				done[key] = true
+				over = append(over, [2]string{key, "false"})
+			}
+			continue
+		}
 		if e.trusted || done[e.key] {
 			continue
 		}
@@ -264,14 +437,125 @@ func diffFlags(args []string) []string {
 		case strings.HasPrefix(a, "-"):
 			continue
 		}
+		var extra []string
 		switch a {
-		case "diff", "log", "show":
-			out := make([]string, 0, len(args)+2)
-			out = append(out, args[:i+1]...)
-			out = append(out, "--no-ext-diff", "--no-textconv")
-			return append(out, args[i+1:]...)
+		case "diff":
+			extra = []string{"--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty"}
+		case "log", "show":
+			extra = []string{"--no-ext-diff", "--no-textconv"}
+		case "status", "diff-files", "diff-index":
+			extra = []string{"--ignore-submodules=dirty"}
+		case "fetch", "pull", "push":
+			extra = []string{"--no-recurse-submodules"}
+		default:
+			return args
 		}
-		return args
+		out := make([]string, 0, len(args)+len(extra))
+		out = append(out, args[:i+1]...)
+		out = append(out, extra...)
+		return append(out, args[i+1:]...)
 	}
 	return args
+}
+
+// PushArgs returns what a push from dir to remote needs before and after
+// "push", so that a repository on this machine that the push reaches runs
+// no program of its own. git starts git-receive-pack itself for a remote that
+// is a path or a file:// URL, and clears the GIT_CONFIG_* variables Git sets
+// before it does, so receive-pack would read that repository's hooks and
+// config alone. For such a remote the push gets a --receive-pack that sets
+// the overrides on its command line, read from that repository's config.
+// For any other remote it gets protocol.file.allow=never, so a URL that
+// changes to a local one after the check is refused. The person's own push
+// gets neither.
+func PushArgs(ctx context.Context, dir, remote string) (pre, post []string, err error) {
+	if isPerson(ctx) {
+		return nil, nil, nil
+	}
+	cmd := Git(ctx, dir, "remote", "get-url", "--push", "--all", "--", remote)
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, nil, errfmt.Errorf("git remote get-url %s: %w", remote, err)
+	}
+	var local []string
+	for u := range strings.SplitSeq(strings.TrimSpace(string(out)), "\n") {
+		if p, ok := localURL(strings.TrimSpace(u)); ok {
+			if !filepath.IsAbs(p) {
+				p = filepath.Join(dir, p)
+			}
+			local = append(local, p)
+		}
+	}
+	if len(local) == 0 {
+		return []string{"-c", "protocol.file.allow=never"}, nil, nil
+	}
+	env, err := gitEnv(ctx, dir, nil, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	var settings [][2]string
+	for _, p := range local {
+		gitDir, ok := receiveDir(p)
+		if !ok {
+			return nil, nil, errfmt.Errorf("push to %s: not a git repository", p)
+		}
+		over, err := repoOverrides(ctx, gitDir, append(slices.Clip(env), "GIT_DIR="+gitDir))
+		if err != nil {
+			return nil, nil, err
+		}
+		settings = append(settings, over...)
+	}
+	settings = append(settings, fixedSettings()...)
+	settings = append(settings, [2]string{"receive.denyCurrentBranch", "refuse"}, [2]string{"receive.autogc", "false"})
+	var b strings.Builder
+	b.WriteString("git")
+	for _, kv := range settings {
+		b.WriteString(" -c ")
+		b.WriteString(shellQuote(kv[0] + "=" + kv[1]))
+	}
+	b.WriteString(" receive-pack")
+	return nil, []string{"--receive-pack=" + b.String()}, nil
+}
+
+func localURL(url string) (string, bool) {
+	if url == "" {
+		return "", false
+	}
+	if p, ok := strings.CutPrefix(url, "file://"); ok {
+		return filepath.FromSlash(p), true
+	}
+	if strings.Contains(url, "://") {
+		return "", false
+	}
+	colon := strings.IndexByte(url, ':')
+	slash := strings.IndexByte(url, '/')
+	if colon < 0 || (slash >= 0 && slash < colon) {
+		return url, true
+	}
+	if colon == 1 && len(url) > 2 && (url[2] == '/' || url[2] == '\\') {
+		c := url[0] | 0x20
+		return url, c >= 'a' && c <= 'z'
+	}
+	return "", false
+}
+
+func receiveDir(path string) (string, bool) {
+	for _, suffix := range []string{"/.git", "", ".git/.git", ".git"} {
+		p := path + suffix
+		st, err := os.Stat(p)
+		if err != nil {
+			continue
+		}
+		if !st.IsDir() {
+			return p, true
+		}
+		if _, err := os.Stat(filepath.Join(p, "HEAD")); err == nil {
+			return p, true
+		}
+	}
+	return "", false
+}
+
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

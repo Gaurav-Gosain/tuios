@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/childproc"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/gitstate"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
@@ -325,13 +326,19 @@ func Push(ctx context.Context, dir string, t PushTarget, commit string) error {
 	if r := gitstate.Find(dir); r.JJ {
 		return jjPush(ctx, r.Root, t, commit)
 	}
-	if _, err := runCtx(ctx, dir, nil, "push", "--porcelain", t.Remote, commit+":refs/heads/"+t.Branch); err != nil {
+	pre, post, err := childproc.PushArgs(ctx, dir, t.Remote)
+	if err != nil {
+		return err
+	}
+	args := append(pre, "push", "--porcelain")
+	args = append(args, post...)
+	if _, err := runCtx(ctx, dir, nil, append(args, t.Remote, commit+":refs/heads/"+t.Branch)...); err != nil {
 		return err
 	}
 	if _, err := runCtx(ctx, dir, nil, "config", "branch."+t.Branch+".remote", t.Remote); err != nil {
 		return err
 	}
-	_, err := runCtx(ctx, dir, nil, "config", "branch."+t.Branch+".merge", "refs/heads/"+t.Branch)
+	_, err = runCtx(ctx, dir, nil, "config", "branch."+t.Branch+".merge", "refs/heads/"+t.Branch)
 	return err
 }
 

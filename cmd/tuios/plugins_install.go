@@ -184,7 +184,7 @@ func git(dir string, args ...string) (string, error) {
 		return "", errfmt.Errorf("git %s did not finish in %s. Check the network and the source, then try again", args[0], gitTimeout)
 	}
 	if err != nil {
-		if _, lerr := exec.LookPath("git"); lerr != nil {
+		if _, lerr := exec.LookPath("git"); lerr != nil { //tuios:allow-exec only checks that git is installed //tuios:allow-exec only checks that git is installed
 			return "", errors.New("tuios plugins install needs git, and git is not on your PATH. Install git, then try again")
 		}
 		msg, _, _ := strings.Cut(err.Error(), "\n")

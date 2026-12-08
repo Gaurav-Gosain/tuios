@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/Gaurav-Gosain/tuios/internal/childproc"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/gitstate"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
@@ -409,8 +408,8 @@ func SetIndexEntries(ctx context.Context, dir string, entries []IndexEntry) erro
 }
 
 func gitInput(ctx context.Context, dir, stdin string, args ...string) (string, error) {
-	cmd := childproc.Git(ctx, dir, args...)
-	cmd.Env = gitEnv(dir, cmd.Env, nil)
+	cmd := repoGit(ctx, dir, args...)
+	cmd.Env = gitEnv(cmd.Env, nil)
 	cmd.Stdin = strings.NewReader(stdin)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout

@@ -15,13 +15,16 @@ import (
 
 func programRepo(t *testing.T, repo, marker string) {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(repo, ".gitattributes"), []byte("*.txt filter=probe diff=probe\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(repo, ".gitattributes"), []byte("*.txt filter=probe diff=probe\n*.late filter=late\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(repo, "a.txt"), []byte("a\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	testutil.Git(t, repo, "add", ".gitattributes", "a.txt")
+	if err := os.WriteFile(filepath.Join(repo, "x.late"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Git(t, repo, "add", ".gitattributes", "a.txt", "x.late")
 	testutil.Git(t, repo, "commit", "-q", "-m", "attributes")
 	probe := func(name string) string { return "echo " + name + " >> '" + marker + "'; cat" }
 	for _, kv := range [][2]string{
@@ -33,6 +36,22 @@ func programRepo(t *testing.T, repo, marker string) {
 	} {
 		testutil.Git(t, repo, "config", kv[0], kv[1])
 	}
+	script := func(name string) string {
+		path := filepath.Join(filepath.Dir(marker), "probe-"+name)
+		if err := os.WriteFile(path, []byte("#!/bin/sh\necho "+name+" >> '"+marker+"'\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	testutil.Git(t, repo, "config", "hook.probe.command", script("config-hook"))
+	testutil.Git(t, repo, "config", "--add", "hook.probe.event", "reference-transaction")
+	testutil.Git(t, repo, "config", "--add", "hook.probe.event", "post-index-change")
+	late := "[filter \"late\"]\n\tsmudge = \"" + probe("late-smudge") + "\"\n\trequired = true\n" +
+		"[hook \"late\"]\n\tcommand = " + script("late-hook") + "\n\tevent = post-index-change\n"
+	if err := os.WriteFile(filepath.Join(repo, ".git", "late.cfg"), []byte(late), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Git(t, repo, "config", "includeIf.gitdir:**/.git/worktrees/**.path", "late.cfg")
 	for _, hook := range []string{"post-index-change", "reference-transaction", "post-checkout"} {
 		path := filepath.Join(repo, ".git", "hooks", hook)
 		if err := os.WriteFile(path, []byte("#!/bin/sh\necho hook-"+hook+" >> '"+marker+"'\n"), 0o755); err != nil {
@@ -60,7 +79,9 @@ func programsRan(marker string) []string {
 // real binary. The pane's repository names programs git runs. A checkpoint
 // on the agent's state change, a review, a fan's worktree add, fan compare's
 // counts and tuios worktree diff run git there, in the daemon or in the CLI,
-// and none of those programs may run.
+// and none of those programs may run. The repository also names a config
+// hook, and a filter in a file that an includeIf makes active only in the
+// fan's worktree.
 //
 // Negative control (NEGATIVE_CONTROLS.md): on a build before the fix every
 // step runs the probes.

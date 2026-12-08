@@ -1,6 +1,6 @@
 // Package git reads what kero shows of git: a worktree's branch and
 // changes, trees of its working tree as it was (snapshots), and its files
-// changed since one. It runs the user's git, and writes nothing to a
+// changed since one. It runs the user's git through childproc.Git, and writes nothing to a
 // repository's index or working tree: snapshots go through an index of
 // their own, and every command takes --no-optional-locks, so that an agent
 // committing never finds kero holding index.lock.
@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Gaurav-Gosain/tuios/internal/childproc"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
 
@@ -33,7 +34,7 @@ var (
 
 func command() string {
 	gitOnce.Do(func() {
-		p, err := exec.LookPath("git")
+		p, err := exec.LookPath("git") //tuios:allow-exec finds git for the ErrNoGit check; childproc.Git runs it
 		if err != nil {
 			return
 		}
@@ -54,14 +55,11 @@ func runInput(ctx context.Context, dir string, env []string, stdin []byte, args 
 	if git == "" {
 		return nil, ErrNoGit
 	}
-	cmd := exec.CommandContext(ctx, git, append([]string{"--no-optional-locks", "-c", "core.quotepath=false", "-c", "color.ui=false"}, args...)...)
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0")
+	cmd := childproc.Git(ctx, dir, append([]string{"--no-optional-locks", "-c", "core.quotepath=false", "-c", "color.ui=false"}, args...)...)
 	cmd.Env = append(cmd.Env, env...)
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
 	}
-	hide(cmd)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

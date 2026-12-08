@@ -492,8 +492,7 @@ func runEnv(dir string, env []string, args ...string) (string, error) {
 }
 
 func runGit(ctx context.Context, dir string, env []string, stdin io.Reader, args ...string) (string, error) {
-	cmd := childproc.Git(ctx, dir, args...)
-	cmd.Env = append(cmd.Env, gitstate.Find(dir).GitEnv()...)
+	cmd := childproc.GitAt(ctx, dir, gitstate.Find(dir).GitEnv(), args...)
 	cmd.Env = append(cmd.Env, env...)
 	cmd.Stdin = stdin
 	var stdout, stderr bytes.Buffer
