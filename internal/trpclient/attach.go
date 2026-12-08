@@ -75,6 +75,7 @@ type inputLane struct {
 	log     *session.InputLog
 	sender  *session.InputSender
 	opening bool
+	full    bool
 }
 
 type bridge struct {
@@ -347,12 +348,15 @@ func (b *bridge) input(pane string, data []byte) {
 	conn := b.conn
 	b.mu.Unlock()
 	lane.mu.Lock()
-	switch {
-	case lane.sender == nil:
-		lane.log.Add(data)
-	case lane.sender.Send(data) != nil:
-		lane.sender = nil
+	var err error
+	if lane.sender == nil {
+		_, err = lane.log.Add(data)
+	} else if err = lane.sender.Send(data); err != nil && !errors.Is(err, session.ErrInputFull) {
+		lane.sender, err = nil, nil
 	}
+	full := errors.Is(err, session.ErrInputFull)
+	said := full && !lane.full
+	lane.full = full
 	reopen := lane.sender == nil && !lane.opening && conn != nil
 	if reopen {
 		lane.opening = true
@@ -361,6 +365,12 @@ func (b *bridge) input(pane string, data []byte) {
 	lane.mu.Unlock()
 	if reopen {
 		go b.openInput(conn, pane, lane)
+	}
+	if said {
+		b.c.opts.Logf("trp: too much input of pane %s waits for the server. New input is dropped.", pane)
+	}
+	if full {
+		return
 	}
 	b.typed(pane, data, seq)
 }

@@ -17,24 +17,38 @@ type InputLog struct {
 	next  uint64
 	acked uint64
 	held  []Input
+	bytes int
 }
 
-const maxHeldInputs = 4096
+const (
+	maxHeldInputs = 4096
+	maxHeldBytes  = 4 << 20
+)
+
+// ErrInputFull reports an input that the log did not take, because the
+// server has not acknowledged the inputs before it. The input has no seq and
+// is not sent. The caller drops it, or tries again after an Ack.
+var ErrInputFull = errors.New("trp: too much input waits for the server")
 
 // NewInputLog starts at seq 1.
 func NewInputLog() *InputLog { return &InputLog{next: 1} }
 
-// Add numbers data and keeps it until acknowledged.
-func (l *InputLog) Add(data []byte) Input {
+// Add numbers data and keeps it until acknowledged. It returns ErrInputFull
+// and takes nothing when the log is full. A full log refuses the new input
+// and keeps the old ones: the seqs of the held inputs have no hole, and a
+// server ends a stream whose seq skips ahead. An empty log takes an input of
+// any size.
+func (l *InputLog) Add(data []byte) (Input, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if n := len(l.held); n >= maxHeldInputs || n > 0 && l.bytes+len(data) > maxHeldBytes {
+		return Input{}, ErrInputFull
+	}
 	in := Input{Seq: l.next, Data: append([]byte(nil), data...)}
 	l.next++
 	l.held = append(l.held, in)
-	if len(l.held) > maxHeldInputs {
-		l.held = l.held[len(l.held)-maxHeldInputs:]
-	}
-	return in
+	l.bytes += len(data)
+	return in, nil
 }
 
 // Ack drops the inputs up to seq.
@@ -47,6 +61,7 @@ func (l *InputLog) Ack(seq uint64) {
 	l.acked = seq
 	i := 0
 	for i < len(l.held) && l.held[i].Seq <= seq {
+		l.bytes -= len(l.held[i].Data)
 		i++
 	}
 	l.held = l.held[i:]
@@ -114,11 +129,15 @@ func NewInputSender(st transport.Stream, log *InputLog) (*InputSender, error) {
 // Done is closed when the stream stops giving acks.
 func (s *InputSender) Done() <-chan struct{} { return s.done }
 
-// Send numbers data, keeps it in the log and sends it.
+// Send numbers data, keeps it in the log and sends it. It returns
+// ErrInputFull, and the stream stays good, when the log does not take data.
 func (s *InputSender) Send(data []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	in := s.log.Add(data)
+	in, err := s.log.Add(data)
+	if err != nil {
+		return err
+	}
 	select {
 	case <-s.done:
 		return ErrInputEnded
