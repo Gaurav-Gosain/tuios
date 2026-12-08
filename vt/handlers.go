@@ -508,27 +508,11 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 	})
 
 	e.RegisterCsiHandler('G', func(params ansi.Params) bool {
-		n := csiCount(params, 0)
-		_, y := e.scr.CursorPosition()
-		e.setCursor(n-1, y)
+		e.setCursorColumn(csiCount(params, 0) - 1)
 		return true
 	})
 
-	e.RegisterCsiHandler('H', func(params ansi.Params) bool {
-		width, height := e.Width(), e.Height()
-		row, _, _ := params.Param(0, 1)
-		col, _, _ := params.Param(1, 1)
-		if row < 1 {
-			row = 1
-		}
-		if col < 1 {
-			col = 1
-		}
-		y := min(height-1, row-1)
-		x := min(width-1, col-1)
-		e.setCursorPosition(x, y)
-		return true
-	})
+	e.RegisterCsiHandler('H', e.cursorAddress)
 
 	e.RegisterCsiHandler('I', func(params ansi.Params) bool {
 		n := csiCount(params, 0)
@@ -627,18 +611,13 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 	})
 
 	e.RegisterCsiHandler('`', func(params ansi.Params) bool {
-		n := csiCount(params, 0)
-		width := e.Width()
-		_, y := e.scr.CursorPosition()
-		e.setCursorPosition(min(width-1, n-1), y)
+		e.setCursorColumn(csiCount(params, 0) - 1)
 		return true
 	})
 
 	e.RegisterCsiHandler('a', func(params ansi.Params) bool {
-		n := csiCount(params, 0)
-		width := e.Width()
-		x, y := e.scr.CursorPosition()
-		e.setCursorPosition(min(width-1, x+n), y)
+		_, col := e.reportedCursorPosition()
+		e.setCursorColumn(col - 1 + min(csiCount(params, 0), e.Width()))
 		return true
 	})
 
@@ -693,30 +672,17 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 	})
 
 	e.RegisterCsiHandler('d', func(params ansi.Params) bool {
-		n := csiCount(params, 0)
-		height := e.Height()
-		x, _ := e.scr.CursorPosition()
-		e.setCursorPosition(x, min(height-1, n-1))
+		e.setCursorRow(csiCount(params, 0) - 1)
 		return true
 	})
 
 	e.RegisterCsiHandler('e', func(params ansi.Params) bool {
-		n := csiCount(params, 0)
-		height := e.Height()
-		x, y := e.scr.CursorPosition()
-		e.setCursorPosition(x, min(height-1, y+n))
+		line, _ := e.reportedCursorPosition()
+		e.setCursorRow(line - 1 + min(csiCount(params, 0), e.Height()))
 		return true
 	})
 
-	e.RegisterCsiHandler('f', func(params ansi.Params) bool {
-		width, height := e.Width(), e.Height()
-		row, _, _ := params.Param(0, 1)
-		col, _, _ := params.Param(1, 1)
-		y := min(height-1, row-1)
-		x := min(width-1, col-1)
-		e.setCursor(x, y)
-		return true
-	})
+	e.RegisterCsiHandler('f', e.cursorAddress)
 
 	e.RegisterCsiHandler('g', func(params ansi.Params) bool {
 		value, _, _ := params.Param(0, 0)

@@ -1,5 +1,7 @@
 package vt
 
+import "github.com/charmbracelet/x/ansi"
+
 func (e *Emulator) reportedCursorPosition() (line, col int) {
 	x, y := e.scr.CursorPosition()
 	if e.originMode() {
@@ -66,6 +68,33 @@ func (e *Emulator) setCursorPosition(x, y int) {
 	margins := e.originMode()
 	e.scr.setCursor(x, y, margins)
 	e.atPhantom = false
+}
+
+func (e *Emulator) cursorAddress(params ansi.Params) bool {
+	row, _, _ := params.Param(0, 1)
+	col, _, _ := params.Param(1, 1)
+	y := min(e.Height()-1, max(row, 1)-1)
+	x := min(e.Width()-1, max(col, 1)-1)
+	e.setCursorPosition(x, y)
+	return true
+}
+
+func (e *Emulator) setCursorColumn(col int) {
+	_, y := e.scr.CursorPosition()
+	if e.originMode() {
+		r := e.scr.ScrollRegion()
+		col = r.Min.X + clamp(col, 0, r.Dx()-1)
+	}
+	e.setCursor(col, y)
+}
+
+func (e *Emulator) setCursorRow(row int) {
+	x, _ := e.scr.CursorPosition()
+	if e.originMode() {
+		r := e.scr.ScrollRegion()
+		row = r.Min.Y + clamp(row, 0, r.Dy()-1)
+	}
+	e.setCursor(x, row)
 }
 
 func (e *Emulator) carriageReturn() {
