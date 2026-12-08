@@ -403,6 +403,46 @@ async fn reference(run: &mut Run, a: &Args) -> Result<(), Check> {
         "resume after a cut",
         json!({ "session": hex(&sid), "from_seq": held, "output": text, "acked": log.acked() }),
     );
+
+    // More input than the log holds, typed with no stream. The server must
+    // write what the log kept, and take a key typed after that. A log that
+    // drops its oldest input makes a hole in the seqs: the server then ends
+    // each input stream with a protocol error.
+    let full = InputLog::new();
+    let typed = InputLog::MAX_HELD + 900;
+    let mut refused = 0;
+    for i in 0..typed {
+        match full.add(format!("k{:05}", i + 1).as_bytes()) {
+            Ok(_) => {}
+            Err(Error::InputFull) => refused += 1,
+            Err(e) => return Err(e.into()),
+        }
+    }
+    let kept = full.held().len();
+    want!(
+        kept > 0 && kept < typed,
+        "the log holds {kept} of {typed} inputs, so it has no limit to check"
+    );
+    let mut inp = c2.open_input("p2", 0, full.clone()).await?;
+    if let Err(e) = inp.wait_acked(kept as u64, WAIT * 2).await {
+        want!(
+            false,
+            "the server ended the input stream of a full log: {e} (acked {} of {kept})",
+            full.acked()
+        );
+    }
+    want!(refused == typed - kept, "the log refused {refused} inputs, want {}", typed - kept);
+    let seq = inp.send("after the full log").await?;
+    want!(
+        seq == kept as u64 + 1,
+        "the input seq after the full log is {seq}, want {}",
+        kept + 1
+    );
+    inp.wait_acked(seq, WAIT).await?;
+    run.ok(
+        "input log full",
+        json!({ "typed": typed, "kept": kept, "refused": refused, "acked": full.acked() }),
+    );
     c2.close().await;
 
     refusals(run, a).await

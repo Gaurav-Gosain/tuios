@@ -405,11 +405,15 @@ impl PaneOutput {
 struct LogState {
     next_seq: u64,
     held: VecDeque<Input>,
+    bytes: usize,
 }
 
 /// The input of one pane: each Input is kept until the server acknowledges
 /// it (section 7.4). A log outlives its connection: open the input stream
 /// of a resumed session with the same log, and the held input goes first.
+///
+/// A full log refuses new input and keeps the old: the seqs of the held
+/// inputs have no hole, and a server ends a stream whose seq skips ahead.
 #[derive(Clone)]
 pub struct InputLog {
     state: Arc<Mutex<LogState>>,
@@ -425,29 +429,36 @@ impl Default for InputLog {
 impl InputLog {
     /// The most Input frames a log keeps.
     pub const MAX_HELD: usize = 4096;
+    /// The most bytes of input a log keeps, when it holds more than one Input.
+    pub const MAX_HELD_BYTES: usize = 4 << 20;
 
     pub fn new() -> Self {
         InputLog {
             state: Arc::new(Mutex::new(LogState {
                 next_seq: 1,
                 held: VecDeque::new(),
+                bytes: 0,
             })),
             acked: Arc::new(watch::channel(0).0),
         }
     }
 
-    fn add(&self, data: &[u8]) -> Input {
+    /// Numbers data and keeps it for the next input stream. It returns
+    /// Error::InputFull, and takes nothing, when the log is full.
+    pub fn add(&self, data: &[u8]) -> Result<Input> {
         let mut st = self.state.lock().unwrap();
+        let n = st.held.len();
+        if n >= Self::MAX_HELD || (n > 0 && st.bytes + data.len() > Self::MAX_HELD_BYTES) {
+            return Err(Error::InputFull);
+        }
         let inp = Input {
             seq: st.next_seq,
             data: data.to_vec(),
         };
         st.next_seq += 1;
+        st.bytes += inp.data.len();
         st.held.push_back(inp.clone());
-        while st.held.len() > Self::MAX_HELD {
-            st.held.pop_front();
-        }
-        inp
+        Ok(inp)
     }
 
     fn ack(&self, seq: u64) {
@@ -456,6 +467,7 @@ impl InputLog {
             return;
         }
         st.held.retain(|i| i.seq > seq);
+        st.bytes = st.held.iter().map(|i| i.data.len()).sum();
         self.acked.send_replace(seq);
     }
 
@@ -500,13 +512,14 @@ impl InputStream {
     }
 
     /// Sends data to the pane. It returns the seq of the Input. When the
-    /// stream fails, the log keeps the Input for the next input stream.
+    /// stream fails, the log keeps the Input for the next input stream. It
+    /// returns Error::InputFull when the log is full: the stream stays good.
     pub async fn send(&mut self, data: impl AsRef<[u8]>) -> Result<u64> {
         let data = data.as_ref();
         if data.len() > MAX_INPUT {
             return Err(Error::Invalid("an Input holds at most 64 KiB".into()));
         }
-        let inp = self.log.add(data);
+        let inp = self.log.add(data)?;
         if *self.ended.borrow() {
             return Err(Error::closed("the input stream ended; open a new one to send the held input"));
         }

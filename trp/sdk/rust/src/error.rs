@@ -39,6 +39,10 @@ pub enum Error {
     Invalid(String),
     /// An I/O error.
     Io(String),
+    /// The input log did not take an Input: too much input waits for the
+    /// server. The Input has no seq and was not sent. Drop it, or try again
+    /// after an ack.
+    InputFull,
 }
 
 impl Error {
@@ -70,6 +74,7 @@ impl fmt::Display for Error {
             | Error::Key(m)
             | Error::Invalid(m)
             | Error::Io(m) => f.write_str(m),
+            Error::InputFull => f.write_str("too much input waits for the server"),
             Error::Closed { message, .. } => f.write_str(message),
             Error::Verb { verb, message, .. } => write!(f, "{verb}: {message}"),
             Error::StreamRefused { message, .. } => write!(f, "stream-pane: {message}"),
