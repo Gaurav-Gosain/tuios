@@ -16,6 +16,7 @@ import (
 const dirListingMax = 2000
 
 func (d *Daemon) handleReadDir(cs *connState, msg *Message) error {
+	sessionID := cs.currentSessionID()
 	var payload ReadDirPayload
 	if err := msg.ParsePayload(&payload); err != nil {
 		return d.replyError(cs, msg, ErrCodeInvalidMessage, "invalid read-dir payload")
@@ -26,7 +27,7 @@ func (d *Daemon) handleReadDir(cs *connState, msg *Message) error {
 			Dir: payload.Dir, Err: "There is no folder to show.",
 		})
 	}
-	if host := d.windowHost(cs.sessionID, payload.WindowID); host != "" {
+	if host := d.windowHost(sessionID, payload.WindowID); host != "" {
 		return d.reply(cs, msg, MsgDirListing, d.remoteListing(host, dir, payload.Max))
 	}
 	dir = pathroot.ExpandHome(dir)
@@ -36,7 +37,7 @@ func (d *Daemon) handleReadDir(cs *connState, msg *Message) error {
 	}
 	out := listDir(dir, payload.Max)
 	if spoofCheckWanted(payload) {
-		out.Spoofed = d.paneIsSpoofed(cs.sessionID, payload.WindowID, dir)
+		out.Spoofed = d.paneIsSpoofed(sessionID, payload.WindowID, dir)
 	}
 	return d.reply(cs, msg, MsgDirListing, out)
 }

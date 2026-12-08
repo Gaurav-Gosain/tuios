@@ -1307,6 +1307,12 @@ func (d *Daemon) Stop() {
 	_ = d.shutdown()
 }
 
+func (cs *connState) currentSessionID() string {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	return cs.sessionID
+}
+
 func (cs *connState) closeDone() {
 	cs.doneOnce.Do(func() { close(cs.done) })
 }

@@ -462,11 +462,12 @@ func (d *Daemon) handleResurrect(cs *connState, msg *Message) error {
 }
 
 func (d *Daemon) handleInput(cs *connState, msg *Message) error {
-	if cs.sessionID == "" {
+	sessionID := cs.currentSessionID()
+	if sessionID == "" {
 		return nil
 	}
 
-	session := d.manager.GetSessionByID(cs.sessionID)
+	session := d.manager.GetSessionByID(sessionID)
 	if session == nil {
 		return nil
 	}
@@ -501,16 +502,17 @@ func (d *Daemon) handleInput(cs *connState, msg *Message) error {
 }
 
 func (d *Daemon) handleResize(cs *connState, msg *Message) error {
+	sessionID := cs.currentSessionID()
 	var payload ResizePTYPayload
 	if err := msg.ParsePayload(&payload); err != nil {
 		return errfmt.Errorf("invalid resize payload: %w", err)
 	}
 
-	if cs.sessionID == "" {
+	if sessionID == "" {
 		return nil
 	}
 
-	session := d.manager.GetSessionByID(cs.sessionID)
+	session := d.manager.GetSessionByID(sessionID)
 	if session == nil {
 		return nil
 	}
@@ -521,11 +523,11 @@ func (d *Daemon) handleResize(cs *connState, msg *Message) error {
 		cs.height = payload.Height
 		cs.reserve = payload.Reserve
 		cs.mu.Unlock()
-		d.recalculateAndBroadcastSize(cs.sessionID, "")
+		d.recalculateAndBroadcastSize(sessionID, "")
 	} else {
 		if pty := session.GetPTY(payload.PTYID); pty != nil {
 			_ = pty.Resize(payload.Width, payload.Height)
-			if w, h, ok := d.sessionCellSize(cs.sessionID); ok {
+			if w, h, ok := d.sessionCellSize(sessionID); ok {
 				_ = pty.UpdatePixelDimensions(w, h)
 			}
 		}
@@ -535,14 +537,15 @@ func (d *Daemon) handleResize(cs *connState, msg *Message) error {
 }
 
 func (d *Daemon) handleCreatePTY(cs *connState, msg *Message) error {
+	sessionID := cs.currentSessionID()
 	debugLog("[DEBUG] handleCreatePTY called for client %s", cs.clientID)
 
-	if cs.sessionID == "" {
+	if sessionID == "" {
 		debugLog("[DEBUG] handleCreatePTY: client not attached")
 		return d.replyError(cs, msg, ErrCodeNotAttached, "not attached to any session")
 	}
 
-	session := d.manager.GetSessionByID(cs.sessionID)
+	session := d.manager.GetSessionByID(sessionID)
 	if session == nil {
 		debugLog("[DEBUG] handleCreatePTY: session not found")
 		return d.replyError(cs, msg, ErrCodeSessionNotFound, "session not found")
@@ -563,7 +566,6 @@ func (d *Daemon) handleCreatePTY(cs *connState, msg *Message) error {
 		height = 24
 	}
 
-	sessionID := cs.sessionID
 	onExit := func(ptyID string) {
 		d.notifyPTYClosed(sessionID, ptyID)
 	}
@@ -575,7 +577,7 @@ func (d *Daemon) handleCreatePTY(cs *connState, msg *Message) error {
 		return d.replyError(cs, msg, ErrCodeInternal, fmt.Sprintf("failed to create PTY: %v", err))
 	}
 
-	if w, h, ok := d.sessionCellSize(cs.sessionID); ok {
+	if w, h, ok := d.sessionCellSize(sessionID); ok {
 		if err := pty.UpdatePixelDimensions(w, h); err != nil {
 			debugLog("[DEBUG] handleCreatePTY: failed to set pixel size: %v", err)
 		}
@@ -589,11 +591,12 @@ func (d *Daemon) handleCreatePTY(cs *connState, msg *Message) error {
 }
 
 func (d *Daemon) handleClosePTY(cs *connState, msg *Message) error {
-	if cs.sessionID == "" {
+	sessionID := cs.currentSessionID()
+	if sessionID == "" {
 		return d.replyError(cs, msg, ErrCodeNotAttached, "not attached to any session")
 	}
 
-	session := d.manager.GetSessionByID(cs.sessionID)
+	session := d.manager.GetSessionByID(sessionID)
 	if session == nil {
 		return d.replyError(cs, msg, ErrCodeSessionNotFound, "session not found")
 	}
@@ -679,11 +682,12 @@ func (d *Daemon) notePushOrigin(cs *connState, session *Session, origin string) 
 }
 
 func (d *Daemon) handleUpdateState(cs *connState, msg *Message) error {
-	if cs.sessionID == "" {
+	sessionID := cs.currentSessionID()
+	if sessionID == "" {
 		return d.replyError(cs, msg, ErrCodeNotAttached, "not attached to any session")
 	}
 
-	session := d.manager.GetSessionByID(cs.sessionID)
+	session := d.manager.GetSessionByID(sessionID)
 	if session == nil {
 		return d.replyError(cs, msg, ErrCodeSessionNotFound, "session not found")
 	}
@@ -722,7 +726,7 @@ func (d *Daemon) handleUpdateState(cs *connState, msg *Message) error {
 
 	reconciled := !accepted || behind
 
-	clientCount := d.getSessionClientCount(cs.sessionID)
+	clientCount := d.getSessionClientCount(sessionID)
 	if !reconciled && clientCount <= 1 {
 		return nil
 	}
@@ -747,7 +751,7 @@ func (d *Daemon) handleUpdateState(cs *connState, msg *Message) error {
 				SourceID:    cs.clientID,
 			}); err == nil {
 				sends.fp = StateFingerprint(state)
-				sends.toPeers = func() { d.broadcastEncodedToSession(cs.sessionID, msg, cs.clientID) }
+				sends.toPeers = func() { d.broadcastEncodedToSession(sessionID, msg, cs.clientID) }
 			}
 		}
 		return sends
@@ -757,13 +761,14 @@ func (d *Daemon) handleUpdateState(cs *connState, msg *Message) error {
 }
 
 func (d *Daemon) handleSubscribePTY(cs *connState, msg *Message) error {
+	sessionID := cs.currentSessionID()
 	debugLog("[DEBUG] handleSubscribePTY called for client %s", cs.clientID)
 
-	if cs.sessionID == "" {
+	if sessionID == "" {
 		return d.replyError(cs, msg, ErrCodeNotAttached, "not attached to any session")
 	}
 
-	session := d.manager.GetSessionByID(cs.sessionID)
+	session := d.manager.GetSessionByID(sessionID)
 	if session == nil {
 		return d.replyError(cs, msg, ErrCodeSessionNotFound, "session not found")
 	}
@@ -816,13 +821,14 @@ func (d *Daemon) handleSubscribePTY(cs *connState, msg *Message) error {
 }
 
 func (d *Daemon) handleUnsubscribePTY(cs *connState, msg *Message) error {
+	sessionID := cs.currentSessionID()
 	debugLog("[DEBUG] handleUnsubscribePTY called for client %s", cs.clientID)
 
-	if cs.sessionID == "" {
+	if sessionID == "" {
 		return d.replyError(cs, msg, ErrCodeNotAttached, "not attached to any session")
 	}
 
-	session := d.manager.GetSessionByID(cs.sessionID)
+	session := d.manager.GetSessionByID(sessionID)
 	if session == nil {
 		return d.replyError(cs, msg, ErrCodeSessionNotFound, "session not found")
 	}
@@ -852,11 +858,12 @@ func (d *Daemon) handleUnsubscribePTY(cs *connState, msg *Message) error {
 }
 
 func (d *Daemon) handleGetTerminalState(cs *connState, msg *Message) error {
-	if cs.sessionID == "" {
+	sessionID := cs.currentSessionID()
+	if sessionID == "" {
 		return d.replyError(cs, msg, ErrCodeNotAttached, "not attached to any session")
 	}
 
-	session := d.manager.GetSessionByID(cs.sessionID)
+	session := d.manager.GetSessionByID(sessionID)
 	if session == nil {
 		return d.replyError(cs, msg, ErrCodeSessionNotFound, "session not found")
 	}

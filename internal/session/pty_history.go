@@ -47,14 +47,15 @@ func (p *PTY) HistoryPage(before int64, max int) *snapshot.HistoryPage {
 }
 
 func (d *Daemon) handleReadHistory(cs *connState, msg *Message) error {
+	sessionID := cs.currentSessionID()
 	var payload ReadHistoryPayload
 	if err := msg.ParsePayload(&payload); err != nil {
 		return errfmt.Errorf("invalid read history payload: %w", err)
 	}
-	if cs.sessionID == "" {
+	if sessionID == "" {
 		return d.replyError(cs, msg, ErrCodeNotAttached, "not attached to any session")
 	}
-	session := d.manager.GetSessionByID(cs.sessionID)
+	session := d.manager.GetSessionByID(sessionID)
 	if session == nil {
 		return d.replyError(cs, msg, ErrCodeSessionNotFound, "session not found")
 	}

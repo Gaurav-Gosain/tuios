@@ -102,10 +102,11 @@ func (s *Session) ApplyScrollColumns(p *ScrollColumnsPayload) (bool, error) {
 }
 
 func (d *Daemon) handleScrollColumns(cs *connState, msg *Message) error {
-	if cs.sessionID == "" {
+	sessionID := cs.currentSessionID()
+	if sessionID == "" {
 		return d.replyError(cs, msg, ErrCodeNotAttached, "not attached to any session")
 	}
-	session := d.manager.GetSessionByID(cs.sessionID)
+	session := d.manager.GetSessionByID(sessionID)
 	if session == nil {
 		return d.replyError(cs, msg, ErrCodeSessionNotFound, "session not found")
 	}
