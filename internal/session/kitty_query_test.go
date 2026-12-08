@@ -1,6 +1,11 @@
 package session
 
 import (
+	"encoding/base64"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
 	"testing"
 
 	"tuios.dev/vt"
@@ -15,15 +20,40 @@ import (
 // on. Anything else is refused so the guest streams the bytes instead. Shared
 // memory is refused as well where tuios cannot reach an object, because a client
 // whose host does not read files drops it (#1236).
+//
+// A query with a file medium is answered OK only for a file tuios would read,
+// so the probes name real files, as kitten icat does.
 func TestKittyQueryResponse(t *testing.T) {
+	// TMPDIR can be a folder that is no temporary directory for kitty (one
+	// under the home directory), so the files go in /tmp.
+	dir, err := os.MkdirTemp("/tmp", "tuios-kitty-query-")
+	if err != nil {
+		t.Skipf("no /tmp: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	tempFile := filepath.Join(dir, "icat-tty-graphics-protocol.png")
+	plainFile := filepath.Join(dir, "a.png")
+	for _, p := range []string{tempFile, plainFile} {
+		if err := os.WriteFile(p, []byte("123"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	shmName := "tuios-kitty-query-" + strconv.Itoa(os.Getpid())
+	if runtime.GOOS == "linux" {
+		if err := os.WriteFile("/dev/shm/"+shmName, []byte("123"), 0o600); err != nil {
+			t.Skipf("no /dev/shm: %v", err)
+		}
+		t.Cleanup(func() { _ = os.Remove("/dev/shm/" + shmName) })
+	}
+	b64 := func(s string) string { return base64.RawStdEncoding.EncodeToString([]byte(s)) }
 	probes := []struct {
 		name string
 		apc  string
 	}{
 		{"direct", "a=q,f=24,s=1,v=1,S=3,i=1;MTIz"},
-		{"temp file", "a=q,f=24,t=t,s=1,v=1,S=10,i=2;L3RtcC9hLnBuZw"},
-		{"shared memory", "a=q,f=24,t=s,s=1,v=1,S=18,i=3;aWNhdC1KWkhHTDJDNlhNQVFP"},
-		{"file", "a=q,f=24,t=f,s=1,v=1,i=4;L3RtcC9hLnBuZw"},
+		{"temp file", "a=q,f=24,t=t,s=1,v=1,S=3,i=2;" + b64(tempFile)},
+		{"shared memory", "a=q,f=24,t=s,s=1,v=1,S=3,i=3;" + b64(shmName)},
+		{"file", "a=q,f=24,t=f,s=1,v=1,i=4;" + b64(plainFile)},
 	}
 	refused := func(id string) string {
 		return "\x1b_Gi=" + id + ";" + kittyFileMediumRefusal + "\x1b\\"

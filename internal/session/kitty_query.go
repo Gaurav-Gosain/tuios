@@ -22,6 +22,10 @@ func (s *Session) kittyQueryResponse(cmd *vt.KittyCommand, remotePane bool) []by
 	case cmd.Medium == vt.KittyMediumSharedMemory && !kittySharedMemoryReachable():
 		ok = false
 		msg = kittySharedMemoryRefusal
+	default:
+		if msg = vt.KittyQueryError(cmd); msg != "" {
+			ok = false
+		}
 	}
 	if cmd.Quiet >= 2 || (cmd.Quiet >= 1 && ok) {
 		return nil
