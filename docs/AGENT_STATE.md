@@ -5061,8 +5061,8 @@ running with its input box empty (Claude Code), or, for a harness whose rules
 cannot show working, new output. Taken, the message leaves the queue.
 Not taken within the stall window (5 seconds), it is marked `stalled` and is
 never typed again, so text is never typed twice, and the Inbox gets a
-question on the pane: "your queued message was typed but api did not take
-it: look at the pane". A stalled message holds the ones behind it until the
+question on the pane: "Your queued message was typed, but api did not take
+it. Look at the pane." A stalled message holds the ones behind it until the
 pane next shows `working` (the agent took it late, or you dealt with the
 pane), which drops it, or until you drop it with `tuios queue rm`. The daemon
 watches the pane for ten minutes more, and once it turns `working` or its

@@ -635,7 +635,7 @@ func queueStalledSummary(w WindowState) string {
 	if name == "" {
 		name = "the agent"
 	}
-	return "your queued message was typed but " + name + " did not take it: look at the pane"
+	return "Your queued message was typed, but " + name + " did not take it. Look at the pane."
 }
 
 func (a *attentionStore) openQueueStalled(sessionName string, w WindowState) string {

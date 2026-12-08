@@ -1670,8 +1670,8 @@ has no queue until something is queued. For one that does:
 - `get-agent-state` and `list-agents` report `queued` as the pane's queue
   length, and the synced window state carries a non-zero `agent_queued` while
   something waits. A client that does not know the field drops it.
-- An Inbox question may carry the summary "your queued message was typed but
-  NAME did not take it: look at the pane", on the pane's blocking key, for a
+- An Inbox question may carry the summary "Your queued message was typed,
+  but NAME did not take it. Look at the pane.", on the pane's blocking key, for a
   queued message the agent showed no sign of taking. It is an ordinary
   `question` item and closes like one. It also closes, and the stalled
   message leaves the queue, when the pane shows within ten minutes that it

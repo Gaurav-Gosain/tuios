@@ -1198,7 +1198,10 @@ func (a *App) callOn(h *host, method string, params any, done func(err error)) {
 	})
 }
 
-func (a *App) toast(msg string) { a.pendingToast, a.lastToast = msg, msg }
+func (a *App) toast(msg string) {
+	msg = a.plainText(msg)
+	a.pendingToast, a.lastToast = msg, msg
+}
 
 func (a *App) newSession(projectID string) {
 	h := a.selectedHost()
