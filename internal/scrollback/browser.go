@@ -42,10 +42,10 @@ type Browser struct {
 	FilteredJSON  []int
 	FilteredPaths []int
 
-	// Output pane navigation (vim mode)
-	OutputMode     bool      // focus in output pane
-	Vim            *VimState // vim navigation state (non-nil when OutputMode is true)
-	LastPaneHeight int       // set by renderer, used for page movement
+	// OutputMode says the keyboard is in the output pane, where the client
+	// runs copy mode over the output.
+	OutputMode     bool
+	LastPaneHeight int // set by renderer, used for page movement
 
 	// Help overlay
 	ShowHelp bool // show keybinding help modal
@@ -54,11 +54,6 @@ type Browser struct {
 	LayoutLeftW  int // left pane width
 	LayoutRightW int // right pane width
 	LayoutPaneH  int // pane height (rows)
-
-	// Mouse drag state for visual selection.
-	DragActive  bool // mouse button held in right pane
-	DragOriginY int  // line index at drag start
-	DragOriginX int  // column at drag start
 }
 
 // NewBrowser creates a browser from parsed command blocks.
@@ -334,33 +329,4 @@ func (b *Browser) selectedRealIdx() int {
 
 func containsFold(text, query string) bool {
 	return strings.Contains(strings.ToLower(text), strings.ToLower(query))
-}
-
-// EnterOutputMode enters the output pane with vim-style navigation.
-func (b *Browser) EnterOutputMode() {
-	text := b.SelectedText()
-	if text == "" {
-		return
-	}
-	lines := strings.Split(text, "\n")
-	if len(lines) == 0 {
-		return
-	}
-
-	var styledLines []string
-	if styled := b.SelectedStyledText(); styled != "" && styled != text {
-		styledLines = strings.Split(styled, "\n")
-	}
-
-	b.OutputMode = true
-	b.Vim = NewVimState(lines, styledLines, b.PreviewScroll)
-}
-
-// ExitOutputMode returns focus to the command list.
-func (b *Browser) ExitOutputMode() {
-	if b.Vim != nil {
-		b.PreviewScroll = b.Vim.ScrollY
-	}
-	b.OutputMode = false
-	b.Vim = nil
 }

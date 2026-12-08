@@ -2491,6 +2491,26 @@ many to keep. The commands `tuios list-buffers`, `show-buffer`, `set-buffer`,
 `delete-buffer` and `paste-buffer` read and change the same buffers, and so
 does `tmux` under the tmux shim.
 
+### Copy mode in the scrollback browser
+
+`Ctrl+B s` opens the scrollback browser. `l` or `Right` starts copy mode on
+the output of the selected command. A click on the output starts it too.
+
+All copy mode keys work on the output: the motions, the counts, `/` `?` `n`
+`N`, `v` `V` `Ctrl+V`, `o`, `y`, `Enter` and the copy pipe keys. The keys
+that you rebind in the `copy_mode` section move here too. A drag selects, a
+double click selects a word and a triple click selects a line.
+
+| Key | Action |
+| --- | --- |
+| `y` with no selection | Copy the line under the cursor |
+| `q`, `Esc`, `Enter` | Go back to the list of commands |
+| `?` | Search backward. In the list of commands, `?` shows the keys of the list |
+
+A line wider than the output view wraps. A selection across the rows of a
+wrapped line copies the line whole. A copy goes to the clipboard and to the
+paste buffers, or through `appearance.selection.copy_command`.
+
 ## Copies between machines
 
 `Ctrl+B u` opens the Copies panel. It shows one row for each copy between

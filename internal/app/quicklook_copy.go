@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image/color"
 	"strconv"
 	"strings"
 
@@ -352,9 +353,21 @@ func markCell(st lipgloss.Style) func(*uv.Cell) {
 	bg, fg, bold := st.GetBackground(), st.GetForeground(), st.GetBold()
 	_, noBg := bg.(lipgloss.NoColor)
 	_, noFg := fg.(lipgloss.NoColor)
+	var readable map[color.Color]color.Color
 	return func(cell *uv.Cell) {
 		if !noBg && bg != nil {
 			cell.Style.Bg = bg
+			if (noFg || fg == nil) && cell.Style.Fg != nil {
+				ink, ok := readable[cell.Style.Fg]
+				if !ok {
+					if readable == nil {
+						readable = make(map[color.Color]color.Color)
+					}
+					ink = chromekit.Readable(cell.Style.Fg, bg)
+					readable[cell.Style.Fg] = ink
+				}
+				cell.Style.Fg = ink
+			}
 		}
 		if !noFg && fg != nil {
 			cell.Style.Fg = fg

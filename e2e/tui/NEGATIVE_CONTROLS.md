@@ -22595,3 +22595,12 @@ With the fix the same round took 173 ms, 200 ms and 652 ms.
 
 Repeat from `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestRailFileDragFollowsPointer$/flooding' .`.
+## Copy mode in the scrollback browser
+
+TestScrollbackBrowserIsCopyMode (e2e/tui/scrollback_browser_copy_test.go). Run 2026-12-08 on Linux (amd64).
+
+| Control | Caught by |
+| --- | --- |
+| the binary of main, where the output view has its own keys | "a block selection copied \"beta (three) four\", want \"alp\nbet\"" |
+
+The first step, V y on the first row, passes under this control too: the old view also copied a row with V y. It stays to prove that the view is open on the output.

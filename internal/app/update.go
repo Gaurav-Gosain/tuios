@@ -1186,6 +1186,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		if m.ShowInbox && m.cockpitAutoScroll() {
 			return m, autoScrollTick()
 		}
+		if m.scrollbackAutoScroll() {
+			return m, autoScrollTick()
+		}
 		if !m.AutoScrollActive || m.AutoScrollDir == 0 {
 			return m, nil
 		}
