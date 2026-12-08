@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -81,6 +82,53 @@ func TestTRPTokenStore(t *testing.T) {
 		t.Fatalf("ASSERTION: the admin pane could not make a read token:\n%s", adminRead)
 	}
 
+	sock := hubSocket(base)
+	detached, err := tuiosCLIInDir(t, base, workDirIn(t, base), []string{"TUIOS_SOCKET=" + sock}, "server", "token", "create", "--grants", "admin", "--stream", "attach,transfer")
+	fmt.Fprintf(&report, "a process with the environment of a pane and no pane makes an admin token: %v\n%s\n", err, detached)
+	if err == nil || !strings.Contains(detached, "cannot find which pane") || trpTokenText.MatchString(detached) {
+		t.Fatalf("ASSERTION: a process that left its pane made a token as the person: %v\n%s", err, detached)
+	}
+	detachedList, err := tuiosCLIInDir(t, base, workDirIn(t, base), []string{"TUIOS_SOCKET=" + sock}, "server", "token", "list")
+	if err == nil || !strings.Contains(detachedList, "cannot find which pane") {
+		t.Fatalf("ASSERTION: a process that left its pane listed the tokens: %v\n%s", err, detachedList)
+	}
+
+	const racers = 12
+	var wg sync.WaitGroup
+	raceIDs := make([]string, racers)
+	for i := range racers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			o, err := tuiosCLIRun(t, base, "server", "token", "create", "--grants", "read", "--session", sess, "--label", fmt.Sprintf("racer %d", i))
+			if m := trpTokenText.FindStringSubmatch(o); err == nil && m != nil {
+				raceIDs[i] = m[1]
+			}
+		}()
+	}
+	wg.Wait()
+	raceList := mustCLI(t, base, "server", "token", "list")
+	lost := 0
+	for i, rid := range raceIDs {
+		if rid == "" || !strings.Contains(raceList, rid) {
+			lost++
+			t.Logf("racer %d: id %q not listed", i, rid)
+		}
+	}
+	fmt.Fprintf(&report, "%d creates at once: %d not listed\n", racers, lost)
+	if lost > 0 {
+		t.Fatalf("ASSERTION: %d of %d tokens made at once are lost:\n%s", lost, racers, raceList)
+	}
+	for _, rid := range raceIDs {
+		mustCLI(t, base, "server", "token", "revoke", rid)
+	}
+
+	noneOut := mustCLI(t, base, "server", "token", "create", "--grants", "none", "--stream", "forward", "--label", "forward only")
+	fmt.Fprintf(&report, "control: none and the forward stream:\n%s\n", trpTokenText.ReplaceAllString(noneOut, "tt1_${1}_<secret>"))
+	if !trpTokenText.MatchString(noneOut) || !strings.Contains(noneOut, "Grants:  no grants") {
+		t.Fatalf("ASSERTION: --grants none with a stream made no token:\n%s", noneOut)
+	}
+
 	out := mustCLI(t, base, "server", "token", "create", "--label", "ci reader", "--grants", "read,write", "--session", sess, "--pane", "build", "--expires", "8h")
 	fmt.Fprintf(&report, "create:\n%s\n", trpTokenText.ReplaceAllString(out, "tt1_${1}_<secret>"))
 	m := trpTokenText.FindStringSubmatch(out)
@@ -122,6 +170,12 @@ func TestTRPTokenStore(t *testing.T) {
 	fmt.Fprintf(&report, "list after the session was renamed:\n%s\n", list)
 	if !strings.Contains(list, "renamed") {
 		t.Fatalf("ASSERTION: the token did not follow its session by id:\n%s", list)
+	}
+
+	fromWriterRevoke := paneResult(t, paneRun(t, base, "renamed", writer, "writer-revoke", bin+" server token revoke "+id), "the writer pane never ran revoke")
+	fmt.Fprintf(&report, "a pane with read,write revokes a token:\n%s\n", fromWriterRevoke)
+	if !strings.Contains(fromWriterRevoke, "needs the admin grant") || !strings.Contains(mustCLI(t, base, "server", "token", "list"), id) {
+		t.Fatalf("ASSERTION: a pane without admin revoked a token:\n%s", fromWriterRevoke)
 	}
 
 	out = mustCLI(t, base, "server", "token", "revoke", id)

@@ -132,7 +132,8 @@ var (
 // Validate checks spec and returns it in canonical form: grants and streams
 // in documented order, without repeats.
 func Validate(spec Spec) (Spec, error) {
-	grants, unknown := config.CanonicalPaneGrants(spec.Grants)
+	named := slices.DeleteFunc(slices.Clone(spec.Grants), func(g string) bool { return strings.EqualFold(strings.TrimSpace(g), "none") })
+	grants, unknown := config.CanonicalPaneGrants(named)
 	if len(unknown) > 0 {
 		return spec, errfmt.Errorf("unknown grant %q (allowed: %s)", unknown[0], strings.Join(config.PaneGrantNames, ", "))
 	}
@@ -231,13 +232,16 @@ func DefaultPath() string { return filepath.Join(trpinfo.Dir(), "tokens.json") }
 type Store struct {
 	Path string
 
-	mu    sync.Mutex
 	stamp string
 	recs  []Record
 	err   error
 }
 
-// Open returns the store of this user.
+var writeMu sync.Mutex
+
+// Open returns the store of this user. Every Store of the process takes one
+// lock around a load and a save, so a create and a revoke at once cannot write
+// over each other.
 func Open() *Store { return &Store{Path: DefaultPath()} }
 
 type file struct {
@@ -301,8 +305,8 @@ func (s *Store) Create(spec Spec, now time.Time) (string, Record, error) {
 	if err != nil {
 		return "", Record{}, err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	writeMu.Lock()
+	defer writeMu.Unlock()
 	recs, err := s.load()
 	if err != nil {
 		return "", Record{}, err
@@ -338,8 +342,8 @@ func (s *Store) Create(spec Spec, now time.Time) (string, Record, error) {
 
 // List returns the tokens that have not expired, oldest first.
 func (s *Store) List(now time.Time) ([]Record, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	writeMu.Lock()
+	defer writeMu.Unlock()
 	recs, err := s.load()
 	if err != nil {
 		return nil, err
@@ -349,8 +353,8 @@ func (s *Store) List(now time.Time) ([]Record, error) {
 
 // Revoke removes the token with id. It reports whether one was there.
 func (s *Store) Revoke(id string) (bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	writeMu.Lock()
+	defer writeMu.Unlock()
 	recs, err := s.load()
 	if err != nil {
 		return false, err
