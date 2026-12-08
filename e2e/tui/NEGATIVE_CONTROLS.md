@@ -22304,3 +22304,17 @@ Run again on 2026-12-08 on Linux (amd64), real backend, with the far shell set t
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPPredictiveEcho' .
 ```
+## A sixel image on the first frame the damage tracker reads
+
+`TestSixelImageComesBackAfterASessionSwitch` on the string frame path
+(`TUIOS_CELL_FRAME=0`), with three busy loops on the same cores. The client
+shows one pane full screen, so its frames skip the image scan until the
+picture comes. The first frame the tracker reads then starts with a cursor
+move relative to a position it never saw. Run on 2026-12-08 on Linux on the
+branch fix/flake-sixel-string-frames.
+
+| Bug | Fix removed | How | Tests that fail | Verdict |
+|---|---|---|---|---|
+| The image cells were recorded at the wrong place, so the picture was never sent | `lost` in `hostDamage` | main | `TestSixelImageComesBackAfterASessionSwitch` ("the host was sent no sixel image"), 12 of 46 runs | **caught** |
+
+The fixed build passed 20 of 20 runs under the same load.

@@ -5,24 +5,30 @@ import (
 )
 
 type hostDamage struct {
-	w, h     int
-	x, y     int
-	top, bot int
-	savedX   int
-	savedY   int
-	lastW    int
-	state    byte
-	parser   *ansi.Parser
-	rows     [][]uint64
-	any      bool
-	allDirty bool
-	ground   [][]bool
-	conceal  bool
+	w, h      int
+	x, y      int
+	top, bot  int
+	savedX    int
+	savedY    int
+	lastW     int
+	state     byte
+	parser    *ansi.Parser
+	rows      [][]uint64
+	any       bool
+	allDirty  bool
+	ground    [][]bool
+	conceal   bool
+	lost      bool
+	savedLost bool
+	blind     bool
 }
 
 func (d *hostDamage) resize(w, h int) {
 	if w == d.w && h == d.h && d.rows != nil {
 		return
+	}
+	if d.w == 0 || d.h == 0 {
+		d.lost = true
 	}
 	d.w, d.h = w, h
 	d.top, d.bot = 0, max(0, h-1)
@@ -43,10 +49,14 @@ func (d *hostDamage) reset() {
 			clear(r)
 		}
 	}
-	d.any, d.allDirty = false, false
+	d.any, d.allDirty, d.blind = false, false, false
 }
 
 func (d *hostDamage) mark(y, x0, x1 int) {
+	if d.lost {
+		d.blind = true
+		return
+	}
 	if y < 0 || y >= d.h {
 		return
 	}
@@ -68,7 +78,7 @@ func (d *hostDamage) markRows(y0, y1 int) {
 
 func (d *hostDamage) put(y, x0, x1 int, concealed bool) {
 	d.mark(y, x0, x1)
-	if y < 0 || y >= d.h {
+	if d.lost || y < 0 || y >= d.h {
 		return
 	}
 	for x := max(0, x0); x < min(d.w, x1); x++ {
@@ -124,7 +134,7 @@ func (d *hostDamage) scroll(top, bot, n int) {
 
 func (d *hostDamage) shiftRow(y, x, n int) {
 	d.mark(y, x, d.w)
-	if y < 0 || y >= d.h || x >= d.w {
+	if d.lost || y < 0 || y >= d.h || x >= d.w {
 		return
 	}
 	row := d.ground[y][max(0, x):]
@@ -141,7 +151,7 @@ func (d *hostDamage) shiftRow(y, x, n int) {
 }
 
 func (d *hostDamage) grounded(r sixelRect) bool {
-	if d.h == 0 || d.w == 0 {
+	if d.h == 0 || d.w == 0 || d.lost || d.blind {
 		return true
 	}
 	for y := r.y; y < r.y+r.rows(); y++ {
@@ -194,7 +204,7 @@ func (d *hostDamage) sgr() {
 }
 
 func (d *hostDamage) hit(r sixelRect) bool {
-	if d.allDirty {
+	if d.allDirty || d.blind {
 		return true
 	}
 	if !d.any {
@@ -273,9 +283,9 @@ func (d *hostDamage) feed(p []byte) {
 		case len(seq) == 2:
 			switch seq[1] {
 			case '7':
-				d.savedX, d.savedY = d.x, d.y
+				d.savedX, d.savedY, d.savedLost = d.x, d.y, d.lost
 			case '8':
-				d.x, d.y = d.savedX, d.savedY
+				d.x, d.y, d.lost = d.savedX, d.savedY, d.savedLost
 			case 'D':
 				d.lineFeed()
 			case 'E':
@@ -291,6 +301,7 @@ func (d *hostDamage) feed(p []byte) {
 				d.eraseAll()
 				d.conceal = false
 				d.x, d.y, d.top, d.bot = 0, 0, 0, d.h-1
+				d.lost = false
 			}
 		}
 	}
@@ -327,6 +338,7 @@ func (d *hostDamage) csi() {
 	switch cmd.Final() {
 	case 'H', 'f':
 		d.y, d.x = param(0, 1)-1, param(1, 1)-1
+		d.lost = false
 	case 'A':
 		d.y -= param(0, 1)
 	case 'B':
@@ -375,11 +387,15 @@ func (d *hostDamage) csi() {
 	case 'P':
 		d.shiftRow(d.y, d.x, -param(0, 1))
 	case 'L':
-		if d.y >= d.top && d.y <= d.bot {
+		if d.lost {
+			d.blind = true
+		} else if d.y >= d.top && d.y <= d.bot {
 			d.scroll(d.y, d.bot, -param(0, 1))
 		}
 	case 'M':
-		if d.y >= d.top && d.y <= d.bot {
+		if d.lost {
+			d.blind = true
+		} else if d.y >= d.top && d.y <= d.bot {
 			d.scroll(d.y, d.bot, param(0, 1))
 		}
 	case 'S':
@@ -394,10 +410,11 @@ func (d *hostDamage) csi() {
 			d.top, d.bot = 0, d.h-1
 		}
 		d.x, d.y = 0, 0
+		d.lost = false
 	case 's':
-		d.savedX, d.savedY = d.x, d.y
+		d.savedX, d.savedY, d.savedLost = d.x, d.y, d.lost
 	case 'u':
-		d.x, d.y = d.savedX, d.savedY
+		d.x, d.y, d.lost = d.savedX, d.savedY, d.savedLost
 	}
 	d.clampCursor()
 }
