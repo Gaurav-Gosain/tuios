@@ -1,0 +1,12 @@
+{
+  "kind": "message",
+  "name": "random-2",
+  "message": "ForwardData",
+  "input": "random-2.bin",
+  "input_hex": "0a011b",
+  "canonical_hex": "0a011b",
+  "value": {
+    "data": "Gw=="
+  },
+  "note": "random field values, fields in number order"
+}
