@@ -743,6 +743,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `ctrl+shift+o` | `gui_open_project` | Open a project folder as a session |
 | `ctrl+shift+space` | `gui_pane_picker` | Pick a pane by its letter |
 | `ctrl+shift+v` | `gui_paste` | Paste |
+| `ctrl+alt+f` | `gui_port_forwards` | Reach a port on a linked machine from this machine |
 | `ctrl+shift+q` | `gui_quit` | Quit the app. Sessions keep running |
 | `ctrl+shift+u` | `gui_reopen_closed` | Open the last closed pane again |
 | `alt+shift+down` | `gui_resize_down` | Move the pane's edge 1 row down |
