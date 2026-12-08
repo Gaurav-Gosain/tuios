@@ -85,10 +85,9 @@ func TestRailCutNameShowsInATooltip(t *testing.T) {
 func TestRailCutNameTooltipFollowsTheSetting(t *testing.T) {
 	term, _ := nameTooltipRail(t, false)
 	hoverRail(t, term, cutRailRow(term.Screen(), "integration"))
-	time.Sleep(time.Second)
-	if strings.Contains(term.Screen().Text(), cutSession+" ") {
-		t.Fatalf("the whole name showed on hover with appearance.sidebar.tooltips off:\n%s", term.Snapshot())
-	}
+	stayTrue(t, "the whole name stays hidden on hover with appearance.sidebar.tooltips off", time.Second, func() (bool, string) {
+		return !strings.Contains(term.Screen().Text(), cutSession+" "), term.Snapshot()
+	})
 }
 
 func TestRailNameThatFitsShowsNoTooltip(t *testing.T) {
@@ -100,10 +99,10 @@ func TestRailNameThatFitsShowsNoTooltip(t *testing.T) {
 		t.Fatalf("the rail drew no row for the session:\n%s", term.Snapshot())
 	}
 	hoverRail(t, term, row)
-	time.Sleep(time.Second)
-	if line := []rune(term.Screen().Line(row)); len(line) > 24 && strings.Contains(string(line[24:]), "short") {
-		t.Fatalf("a name that fits showed a tooltip:\n%s", term.Snapshot())
-	}
+	stayTrue(t, "a name that fits shows no tooltip on hover", time.Second, func() (bool, string) {
+		line := []rune(term.Screen().Line(row))
+		return len(line) <= 24 || !strings.Contains(string(line[24:]), "short"), term.Snapshot()
+	})
 }
 
 // TestDockCutNameShowsInATooltip: three long names do not fit the dock at 120
