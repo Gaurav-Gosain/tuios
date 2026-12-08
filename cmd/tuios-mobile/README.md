@@ -190,6 +190,11 @@ An Android emulator reaches the machine's 127.0.0.1 at 10.0.2.2.
   menu offers Open the link, and the system opens that address.
   `qa/mutants/links-no-osc8.patch` and `qa/mutants/links-no-wrap.patch`
   are bugs it must catch.
+- `qa/next.sh` checks the Next agent that needs you item of the pane
+  menu: it goes through the agents that need the person in the Inbox
+  order, round to the first, and Back then shows the session.
+  `qa/mutants/next-always-first.patch` and `qa/mutants/next-pushes.patch`
+  are bugs it must catch.
 - `framegen` draws every screen at phone, fold and tablet sizes, in dark
   and light, without a device.
 - `TestAppTransportOverSSH` and `TestAppModelAnswersAnApprovalOverSSH` in

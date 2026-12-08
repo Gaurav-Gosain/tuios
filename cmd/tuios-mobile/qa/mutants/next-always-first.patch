@@ -1,0 +1,15 @@
+--- a/cmd/tuios-mobile/phone/next.go
++++ b/cmd/tuios-mobile/phone/next.go
+@@ -26,10 +26,8 @@
+ 	if len(panes) == 0 {
+ 		return nil
+ 	}
+-	if at < 0 || at >= len(panes) {
+-		return &panes[0]
+-	}
+-	return &panes[at]
++	_ = at
++	return &panes[0]
+ }
+ 
+ func hasPane(rows []Row, key string) bool {
