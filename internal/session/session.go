@@ -1336,6 +1336,7 @@ type Session struct {
 
 	ptys                     map[string]*PTY
 	ptysMu                   sync.RWMutex
+	stopped                  bool
 	reportBgHex, reportFgHex string
 	reportBg, reportFg       color.Color
 	reportPalHex             string
@@ -2033,6 +2034,9 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 
 	s.ptysMu.Lock()
 	defer s.ptysMu.Unlock()
+	if s.stopped {
+		return nil, errSessionStopped
+	}
 
 	id := uuid.New().String()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -3197,6 +3201,7 @@ func (s *Session) Stop() {
 	defer s.holdPaneLife()()
 	s.ptysMu.Lock()
 	defer s.ptysMu.Unlock()
+	s.stopped = true
 
 	for id, pty := range s.ptys {
 		_ = pty.Close()
@@ -3887,6 +3892,8 @@ func (p *PTY) giveLargeSlot() {
 func (p *PTY) largeWriteWaiting() bool { return p.largeSince.Load() != 0 }
 
 var errPaneInputBusy = errors.New("the pane has not read the last large input yet")
+
+var errSessionStopped = errors.New("the session has ended")
 
 // Size returns the current PTY dimensions.
 func (p *PTY) Size() (width, height int) {
