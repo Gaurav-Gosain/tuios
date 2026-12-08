@@ -123,6 +123,11 @@ An Android emulator reaches the computer's 127.0.0.1 at 10.0.2.2.
   script stops the SSH host, so only TRP carries the link. Both mutants
   `background-pane-keeps-client.patch` and
   `background-trp-never-dialled.patch` are bugs it must catch.
+- `qa/glyphs.sh` checks that block and box drawing characters show no
+  seam between cells at three text sizes, pixel by pixel on the frames.
+  `qa/mutants/glyphs-from-font.patch` is a bug it must catch.
+  `TestBlockArtHasNoSeams` checks the same without a device, at five
+  densities.
 - `framegen` draws every screen at phone, fold and tablet sizes, in dark
   and light, without a device.
 - `TestAppTransportOverSSH` and `TestAppModelAnswersAnApprovalOverSSH` in

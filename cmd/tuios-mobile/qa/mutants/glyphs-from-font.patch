@@ -1,0 +1,13 @@
+diff --git a/cmd/tuios-mobile/phone/pane.go b/cmd/tuios-mobile/phone/pane.go
+index a485c3307..b4e954691 100644
+--- a/cmd/tuios-mobile/phone/pane.go
++++ b/cmd/tuios-mobile/phone/pane.go
+@@ -321,7 +321,7 @@ func drawFrame(pt *ui.Painter, x, y float32, f termview.Frame, size, cellW, cell
+ 			if run.Bg != nil {
+ 				pt.Fill(cell, col(run.Bg), 0)
+ 			}
+-			if r, n := utf8.DecodeRuneInString(run.Text); n == len(run.Text) && drawn(r) {
++			if r, n := utf8.DecodeRuneInString(run.Text); false && n == len(run.Text) && drawn(r) {
+ 				drawBox(pt, r, cell, col(run.Fg))
+ 				continue
+ 			}
