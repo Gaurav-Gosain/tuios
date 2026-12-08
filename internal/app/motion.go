@@ -17,6 +17,9 @@ type motionState struct {
 	open      uint64
 	fadeStart [maxModalOverlays]time.Time
 	fading    int
+	exits     [maxModalOverlays]overlayExit
+	exiting   int
+	cross     map[crossKey]color.Color
 
 	ticking bool
 	gen     uint64
@@ -152,17 +155,32 @@ func (m *OS) trackModalOverlays() {
 	opened, closed := open&^mo.open, mo.open&^open
 	mo.open = open
 	fade := m.fadeAllowed()
+	if opened != 0 {
+		m.endExits()
+	}
 	for i := range modalOverlays {
 		bit := uint64(1) << i
-		switch {
-		case opened&bit != 0 && fade:
-			if mo.fadeStart[i].IsZero() {
-				mo.fading++
+		if opened&bit != 0 {
+			m.endExit(i)
+			if fade {
+				if mo.fadeStart[i].IsZero() {
+					mo.fading++
+				}
+				mo.fadeStart[i] = now
 			}
-			mo.fadeStart[i] = now
-		case closed&bit != 0 && !mo.fadeStart[i].IsZero():
+			continue
+		}
+		if closed&bit == 0 {
+			continue
+		}
+		if !mo.fadeStart[i].IsZero() {
 			mo.fadeStart[i] = time.Time{}
 			mo.fading--
+		}
+		if fade && opened == 0 {
+			m.beginExit(i, now)
+		} else {
+			mo.exits[i].snap = false
 		}
 	}
 }

@@ -16,9 +16,12 @@ import (
 
 const (
 	paletteInnerWidth = 64
+	paletteMaxWidth   = 100
 	paletteMaxVisible = 10
 
 	paletteCategoryWidth = 46
+
+	paletteCategorySessions = "Sessions"
 )
 
 var paletteHints = []overlay.Hint{
@@ -52,7 +55,7 @@ func (m *OS) paletteFooter() []overlay.Hint {
 }
 
 func (m *OS) paletteLayout() (width, rows int, hints []overlay.Hint) {
-	width = m.panelWidth(paletteInnerWidth)
+	width = m.panelWidth(m.paletteWantWidth())
 	preferred := paletteMaxVisible
 	if req := m.prompt.req; req != nil {
 		preferred = min(paletteMaxVisible, max(len(req.Items), 1))
@@ -101,6 +104,37 @@ func paletteScroll(scroll int, lines []paletteLine, selected, visible int) int {
 		scroll = row - visible + 1
 	}
 	return min(max(scroll, 0), n-visible)
+}
+
+func (m *OS) paletteWantWidth() int {
+	if m.fileSearch {
+		return paletteInnerWidth
+	}
+	var items []CommandPaletteItem
+	if req := m.prompt.req; req != nil {
+		items = m.filteredPaletteItems()
+	} else {
+		items = m.allPaletteItems()
+	}
+	catW := 0
+	for _, it := range items {
+		catW = max(catW, lipgloss.Width(it.Category))
+	}
+	want := paletteInnerWidth
+	for _, it := range items {
+		if it.Setting || it.Keybind || it.Category == paletteCategorySessions {
+			continue
+		}
+		w := 2 + lipgloss.Width(printableTitle(it.Name)) + 1 + lipgloss.Width(it.Shortcut)
+		if it.promptMark != promptMarkNone {
+			w += 2
+		}
+		if catW > 0 {
+			w += 2 + catW
+		}
+		want = max(want, w)
+	}
+	return min(want, paletteMaxWidth)
 }
 
 func paletteMetaWidth(filtered []CommandPaletteItem, grouped bool, width int) int {

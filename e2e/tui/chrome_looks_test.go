@@ -426,9 +426,8 @@ func checkScrim(t *testing.T, term *tuitest.Terminal, base string, look chromeLo
 		t.Fatalf("the attached session is not on the rail\n%s", term.Snapshot())
 	}
 	_, rows := s.Size()
-	groundAt := [2]int{2, rows - 3}
+	closed := readCells(s)
 	before := s.Cell(col, row)
-	groundBefore := s.Cell(groundAt[0], groundAt[1])
 
 	sendKeys(t, term, tuitest.Ctrl('p'))
 	waitPaletteOpen(t, term, "for the scrim")
@@ -443,6 +442,8 @@ func checkScrim(t *testing.T, term *tuitest.Terminal, base string, look chromeLo
 	saveArtifact(t, term, dir, "palette-dimmed")
 	savePNG(t, s, host, dir, "palette-dimmed")
 	after := s.Cell(col, row)
+	groundAt := groundOutsidePalette(t, term, s, rows)
+	groundBefore := closed[groundAt[1]][groundAt[0]]
 	groundAfter := s.Cell(groundAt[0], groundAt[1])
 
 	ground := cellColour(tuitest.Color{}, host, host.BG)
@@ -462,6 +463,24 @@ func checkScrim(t *testing.T, term *tuitest.Terminal, base string, look chromeLo
 		t.Errorf("the dim did not turn the rail's text down on the dark look: %v then %v\n%s", fb, fa, term.SnapshotStyled())
 	}
 	closePalette(t, term, "after the scrim")
+}
+
+func groundOutsidePalette(t *testing.T, term *tuitest.Terminal, s tuitest.Screen, rows int) [2]int {
+	t.Helper()
+	top, foot := rowWith(s, paletteTitle), rowWith(s, "esc close")
+	if top < 0 || foot < 0 {
+		t.Fatalf("the palette's title or footer is not on the screen\n%s", term.Snapshot())
+	}
+	switch {
+	case foot+1 < rows-3:
+		return [2]int{2, rows - 3}
+	case foot+2 < rows-1:
+		return [2]int{2, foot + 2}
+	case top >= 3:
+		return [2]int{2, top - 2}
+	}
+	t.Fatalf("the palette covers every row\n%s", term.Snapshot())
+	return [2]int{}
 }
 
 func structureInk(fg, bg color.Color, depth string) bool {

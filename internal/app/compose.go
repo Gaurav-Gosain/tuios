@@ -256,6 +256,7 @@ func (m *OS) composeLayers(canvas *frameCanvas, layers []*lipgloss.Layer, paneLa
 	dialogScrim := popup != "" && m.isTMLPopup(m.GetFocusedWindow())
 	chromeScrim := false
 	fading := m.motion.fading > 0
+	exiting := m.motion.exiting > 0
 	shimmer := len(m.motion.rail) > 0
 
 	var pane *directPane
@@ -265,7 +266,7 @@ func (m *OS) composeLayers(canvas *frameCanvas, layers []*lipgloss.Layer, paneLa
 		pane, paneID, paneRect = keep.pane, keep.pane.w.ID, paneContentRect(keep.pane.w)
 	}
 
-	quiet := keep != nil && keep.keepable && !sliding && !view.on && popup == "" && !fading && !shimmer &&
+	quiet := keep != nil && keep.keepable && !sliding && !view.on && popup == "" && !fading && !exiting && !shimmer &&
 		!m.gradient.on && m.hints == nil && m.paneLabels == nil && !m.dropZoneShown && !m.dropRingOn()
 	if quiet && m.Settings.ModalDim > 0 {
 		for i := range ordered {
@@ -407,6 +408,9 @@ func (m *OS) composeLayers(canvas *frameCanvas, layers []*lipgloss.Layer, paneLa
 		case shimmer && id == sidebarLayerID:
 			m.applyShimmer(canvas, now)
 		}
+		if m.motion.open != 0 {
+			m.snapOverlay(canvas, cl.layer.GetID(), cl.bounds)
+		}
 	}
 
 	if !slideDrawn {
@@ -414,6 +418,9 @@ func (m *OS) composeLayers(canvas *frameCanvas, layers []*lipgloss.Layer, paneLa
 	}
 	if pane != nil && !paneDrawn {
 		m.copyDirectPane(canvas, pane, kept)
+	}
+	if exiting && !kept {
+		m.drawOverlayExits(canvas, now)
 	}
 	if quiet {
 		m.checkFrame(canvas, ordered, painted, &grounds, ground, pane, kept)
