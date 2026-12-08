@@ -97,6 +97,14 @@ type Conn interface {
 	CloseWithError(code uint64, msg string) error
 }
 
+// EarlyRetrier is a client connection that can continue after
+// ErrEarlyRejected. RetryAfterEarlyReject waits for the TLS handshake and
+// makes the connection usable again. The caller must send again all that it
+// sent before.
+type EarlyRetrier interface {
+	RetryAfterEarlyReject(ctx context.Context) error
+}
+
 // RTTStats are round trip times of a connection, queueing included.
 type RTTStats struct {
 	Min, Smoothed, Latest time.Duration
@@ -157,6 +165,10 @@ var (
 	ErrClosed = errors.New("trp: closed")
 	// ErrStreamReset reports a stream the peer aborted.
 	ErrStreamReset = errors.New("trp: the peer reset the stream")
+	// ErrEarlyRejected reports that the server refused the 0-RTT data of the
+	// client, for example because it started again and lost its ticket keys.
+	// Every stream opened so far is gone. See EarlyRetrier.
+	ErrEarlyRejected = errors.New("trp: the server refused the 0-RTT data")
 	// ErrTooManyStreams reports a stream refused because the peer holds the
 	// most it may open.
 	ErrTooManyStreams = errors.New("trp: too many open streams")

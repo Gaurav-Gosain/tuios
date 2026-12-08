@@ -191,7 +191,9 @@ func (l *Listener) Close() error {
 func (l *Listener) Shutdown() error {
 	_ = l.Close()
 	if l.qtr != nil {
-		return l.qtr.Close()
+		err := l.qtr.Close()
+		_ = l.udp.Close()
+		return err
 	}
 	return nil
 }

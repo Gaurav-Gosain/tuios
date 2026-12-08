@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -81,12 +82,18 @@ func trpCLI(t *testing.T, base string, extra []string, args ...string) (string, 
 
 func startTRPServer(t *testing.T, base string) trpServer {
 	t.Helper()
+	srv, _ := startTRPServerOn(t, base, "127.0.0.1:0")
+	return srv
+}
+
+func startTRPServerOn(t *testing.T, base, addr string) (trpServer, func()) {
+	t.Helper()
 	logPath := filepath.Join(t.TempDir(), "trp-server.log")
 	logFile, err := os.Create(logPath)
 	if err != nil {
 		t.Fatalf("create the server log: %v", err)
 	}
-	cmd := exec.Command(tuiosBin, "server", "--listen", "127.0.0.1:0")
+	cmd := exec.Command(tuiosBin, "server", "--listen", addr)
 	cmd.Dir = workDirIn(t, base)
 	cmd.Env = trpEnv(base)
 	cmd.Stdout, cmd.Stderr = logFile, logFile
@@ -95,21 +102,28 @@ func startTRPServer(t *testing.T, base string) trpServer {
 	}
 	done := make(chan struct{})
 	go func() { _ = cmd.Wait(); close(done) }()
+	var once sync.Once
+	stop := func() {
+		once.Do(func() {
+			_ = cmd.Process.Signal(os.Interrupt)
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				_ = cmd.Process.Kill()
+				<-done
+			}
+			_ = logFile.Close()
+		})
+	}
 	t.Cleanup(func() {
-		_ = cmd.Process.Signal(os.Interrupt)
-		select {
-		case <-done:
-		case <-time.After(5 * time.Second):
-			_ = cmd.Process.Kill()
-			<-done
-		}
-		_ = logFile.Close()
+		stop()
 		if t.Failed() {
 			b, _ := os.ReadFile(logPath)
 			t.Logf("the TRP server log:\n%s", b)
 		}
 	})
 	infoPath := filepath.Join(xdgDir(base, "XDG_STATE_HOME"), "tuios", "trp", "server.json")
+	_ = os.Remove(infoPath)
 	var s trpServer
 	waitUntil(t, "tuios server --listen never wrote its pin and port", bootTimeout, func() (bool, string) {
 		b, err := os.ReadFile(infoPath)
@@ -120,7 +134,7 @@ func startTRPServer(t *testing.T, base string) trpServer {
 		return true, ""
 	})
 	s.log = logPath
-	return s
+	return s, stop
 }
 
 func (s *trpServer) UnmarshalJSON(b []byte) error {

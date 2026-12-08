@@ -92,6 +92,11 @@ func (q *quicConn) CloseWithError(code uint64, msg string) error {
 	return err
 }
 
+func (q *quicConn) RetryAfterEarlyReject(ctx context.Context) error {
+	_, err := q.c.NextConnection(ctx)
+	return mapQUICErr(err)
+}
+
 func (q *quicConn) Migrate(ctx context.Context) error {
 	q.mu.Lock()
 	if q.tr == nil {
@@ -132,6 +137,9 @@ func mapQUICErr(err error) error {
 	}
 	if ae := (*quic.ApplicationError)(nil); errors.As(err, &ae) {
 		return &CloseError{Code: uint64(ae.ErrorCode), Reason: ae.ErrorMessage, Remote: ae.Remote}
+	}
+	if errors.Is(err, quic.Err0RTTRejected) {
+		return ErrEarlyRejected
 	}
 	if se := (*quic.StreamError)(nil); errors.As(err, &se) {
 		return ErrStreamReset

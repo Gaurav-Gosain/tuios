@@ -84,7 +84,13 @@ type ServerConfig struct {
 	// AuthTimeout overrides AuthTimeout when not zero.
 	AuthTimeout time.Duration
 	EarlyVerb   EarlyFunc
-	now         func() time.Time
+	// Holds reports whether the server still has the state of the session
+	// that a valid resume token names. When it is false, the client gets a
+	// new session and Welcome.resumed is false, so the client knows that its
+	// streams, its offsets and its input numbers are of no use. Nil means
+	// every valid token resumes.
+	Holds func(id SessionID, p Principal) bool
+	now   func() time.Time
 }
 
 func (c *ServerConfig) clock() time.Time {
@@ -230,7 +236,7 @@ func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSe
 				continue
 			}
 			sess.Principal = p
-			if tokOK && tok.BoundToPrincipal(p) {
+			if tokOK && tok.BoundToPrincipal(p) && (cfg.Holds == nil || cfg.Holds(tok.Session, p)) {
 				sess.ID, sess.Resumed = tok.Session, true
 			} else {
 				sess.ID = NewSessionID()
@@ -342,10 +348,28 @@ type ClientSession struct {
 // Handshake runs the client side of the handshake. It sends the Hello and the
 // early verbs at once, waits for the TLS handshake, then proves each key in
 // turn until the server accepts one.
+//
+// A server that cannot read the session ticket of the client refuses the 0-RTT
+// data. Handshake then sends the Hello again on the same connection.
 func Handshake(ctx context.Context, c transport.Conn, cfg *ClientConfig) (*ClientSession, error) {
 	if len(cfg.Signers) == 0 && len(cfg.Token) == 0 {
 		return nil, errors.New("trp: no key to prove")
 	}
+	sess, err := handshake(ctx, c, cfg)
+	if !errors.Is(err, transport.ErrEarlyRejected) {
+		return sess, err
+	}
+	again, ok := c.(transport.EarlyRetrier)
+	if !ok {
+		return nil, err
+	}
+	if err := again.RetryAfterEarlyReject(ctx); err != nil {
+		return nil, closeCause(c, err)
+	}
+	return handshake(ctx, c, cfg)
+}
+
+func handshake(ctx context.Context, c transport.Conn, cfg *ClientConfig) (*ClientSession, error) {
 	st, err := c.OpenStream(ctx)
 	if err != nil {
 		return nil, err
