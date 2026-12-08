@@ -14,6 +14,8 @@ func paneTransition(id string) ui.ElementTransition {
 	return ui.ElementTransition{Animation: &motionLayout, Colors: true, Match: paneMatch{id}}
 }
 
+var paneLeave = ui.ElementTransition{Animation: &motionQuick, Exit: &ui.Motion{Opacity: 0}}
+
 var leaseHold struct {
 	mu       sync.Mutex
 	until    time.Time
