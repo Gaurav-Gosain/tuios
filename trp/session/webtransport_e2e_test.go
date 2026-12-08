@@ -14,6 +14,7 @@ import (
 	"golang.org/x/crypto/ssh"
 	"tuios.dev/trp/frame"
 	"tuios.dev/trp/transport"
+	"tuios.dev/trp/wt"
 )
 
 func TestBindingValueVectors(t *testing.T) {
@@ -55,19 +56,15 @@ type wtRig struct {
 
 func newWTRig(t *testing.T, cfg *ServerConfig) *wtRig {
 	t.Helper()
-	id, err := transport.GenerateIdentity()
+	l, err := wt.Listen("127.0.0.1:0", wt.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	l, err := transport.Listen("127.0.0.1:0", id, transport.ListenOptions{WebTransport: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := &rig{l: l, id: id, cfg: cfg, results: make(chan acceptResult, 16), addr: l.Addr().String(), conns: make(chan transport.Conn, 16)}
+	r := &rig{cfg: cfg, results: make(chan acceptResult, 16), addr: l.Addr().String(), conns: make(chan transport.Conn, 16)}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(func() {
 		cancel()
-		_ = l.Shutdown()
+		_ = l.Close()
 	})
 	go func() {
 		for {
@@ -82,18 +79,18 @@ func newWTRig(t *testing.T, cfg *ServerConfig) *wtRig {
 			}()
 		}
 	}()
-	hashes := l.WebTransportCertHashes()
+	hashes := l.CertHashes()
 	if len(hashes) != 1 {
-		t.Fatalf("the listener has %d WebTransport certificates, want 1", len(hashes))
+		t.Fatalf("the listener has %d certificates, want 1", len(hashes))
 	}
-	return &wtRig{rig: r, url: "https://" + r.addr + transport.WebTransportPath, hash: hashes[0]}
+	return &wtRig{rig: r, url: "https://" + r.addr + wt.Path, hash: hashes[0]}
 }
 
 func (r *wtRig) dialWT(t *testing.T, hash [sha256.Size]byte) (transport.Conn, error) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	c, err := transport.DialWebTransport(ctx, r.url, hash)
+	c, err := wt.Dial(ctx, r.url, hash)
 	if err == nil {
 		t.Cleanup(func() { _ = c.CloseWithError(0, "") })
 	}
@@ -238,20 +235,5 @@ func TestE2EWebTransportNonceIsNewOnEachConnection(t *testing.T) {
 			t.Fatal("two connections got the same nonce")
 		}
 		seen[string(ch.Nonce)] = true
-	}
-}
-
-func TestE2ETRPOverQUICStillWorksWithWebTransportOn(t *testing.T) {
-	alice := newSigner(t)
-	cfg := &ServerConfig{Authorizer: authorizedFile(t, keyLine(alice, "alice")), TokenKey: NewTokenKey()}
-	r := newWTRig(t, cfg)
-	for _, quic := range []bool{true, false} {
-		c := r.dial(t, quic)
-		if _, err := Handshake(ctx10(t), c, &ClientConfig{Signers: []ssh.Signer{alice}}); err != nil {
-			t.Fatalf("quic=%v: %v", quic, err)
-		}
-		if res := r.next(t); res.err != nil {
-			t.Fatal(res.err)
-		}
 	}
 }

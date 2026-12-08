@@ -66,14 +66,15 @@ JavaScript modules to `cmd/tuios-web/trpweb/sdk`, which tuios-web serves at
 import { Client, browserKey, dialWebTransport } from "./sdk/index.js";
 
 const key = await browserKey();               // add key.authorizedKey() to authorized_keys
-const conn = await dialWebTransport("https://host:7878/trp", { certHash: "<hex from server.json>" });
+const info = await (await fetch("/trp/info")).json(); // on a tuios-web page
+const conn = await dialWebTransport(`https://${location.hostname}:${info.port}/trp`, { certHash: info.cert_hash });
 const client = await Client.start(conn, { signers: [key] });
 console.log(await client.call("list-sessions"));
 ```
 
-- `certHash` is the newest hash in the `webtransport` list of the
-  `server.json` of the server (in `tuios/trp` under the state directory).
-  Give one hash: the key proof signs it.
+- `certHash` is the hash of the newest certificate of the WebTransport
+  listener. tuios-web gives it at `/trp/info`. Give one hash: the key proof
+  signs it.
 - `dialWebTransport` throws `NoWebTransport` when the browser has no
   WebTransport.
 

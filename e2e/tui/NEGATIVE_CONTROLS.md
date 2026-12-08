@@ -21892,7 +21892,7 @@ TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios TUIOS_TRP_TS_SDK=/path/to/broken/copy g
 
 ## TRP over WebTransport in a browser
 
-`TestTRPWebTransportInTheBrowser` (`trp_webtransport_test.go`) opens the `/trp/` page of tuios-web in headless Chrome, with a real daemon and `tuios server --listen`, through `clienttests/trp-webtransport.mjs`. Chrome runs with no flag that changes certificate checks: the page pins the certificate of the server by its hash. The page is first refused with its new WebCrypto key, connects over WebTransport once the key is in `authorized_keys`, types into a pane and sees the output, then drops the connection and must get the TRP session back (`resumed`) and the pane stream from its offset (`mode` resume). The screenshots and a JSON result go to the artifact folder. The Go tests of section 5.6 are in `trp/session/webtransport_e2e_test.go`: a proof over another nonce, another certificate hash, the nonce alone or an exporter-sized value is refused, and only the binding value of the connection gets Welcome.
+`TestTRPWebTransportInTheBrowser` (`trp_webtransport_test.go`) opens the `/trp/` page of tuios-web in headless Chrome, with a real daemon, through `clienttests/trp-webtransport.mjs`. Chrome runs with no flag that changes certificate checks: the page pins the certificate of the WebTransport listener of tuios-web by its hash. The page is first refused with its new WebCrypto key, connects over WebTransport once the key is in `authorized_keys`, types into a pane and sees the output, then drops the connection and must get the TRP session back (`resumed`) and the pane stream from its offset (`mode` resume). The screenshots and a JSON result go to the artifact folder. The Go tests of section 5.6 are in `trp/session/webtransport_e2e_test.go`: a proof over another nonce, another certificate hash, the nonce alone or an exporter-sized value is refused, and only the binding value of the connection gets Welcome.
 
 Run on 2026-12-08 on macOS (Chrome for Testing 148, Node 26.13).
 
@@ -21902,8 +21902,8 @@ Run on 2026-12-08 on macOS (Chrome for Testing 148, Node 26.13).
 | The page brings no resume token | `connectOnce` in `page.js` sends no `resumeToken` | "the server did not resume the TRP session" | caught |
 | The page asks for no pane offset | `showPane` sends no `from_seq` and `boot_id` | "the pane stream started with snapshot, not resume" | caught |
 | The server sends no AuthChallenge | `accept` in `handshake.go` skips the challenge | the page never reaches the refusal of an unknown key | caught |
-| The listener does not route ALPN h3 | `acceptQUIC` hands every connection to TRP | the page cannot open a session | caught |
-| The certificate is valid for 20 days | `wtCertLife` is 20 days | Chrome refuses the pinned certificate, the page cannot open a session | caught |
+| The listener serves another path | `wt.Listen` serves the upgrade at `/other`, not `/trp` | the page cannot open a session | caught |
+| The certificate is valid for 20 days | `wt.CertLife` is 20 days | Chrome refuses the pinned certificate, the page cannot open a session | caught |
 | The binding value leaves out the certificate hash | `BindingValue` in `sshsig.go` | `TestBindingValueVectors` against `trp/testdata/binding.json` | caught |
 | The binding value leaves out the nonce | `BindingValue` in `sshsig.go` | `TestBindingValueVectors` | caught |
 

@@ -123,12 +123,9 @@ optional. Without it, the server picks the default session.
 ### 2.5. WebTransport
 
 A browser cannot open a raw QUIC connection, set the ALPN or read the TLS
-exporter. For a browser, a server MAY also serve WebTransport over HTTP/3
-on its UDP port:
+exporter. For a browser, a server MAY serve WebTransport over HTTP/3 (ALPN
+`h3`) on a UDP port:
 
-- The server selects the carrier by ALPN. A connection that offers
-  `tuios/1` is TRP over QUIC (section 2.1). A connection that offers `h3`
-  and not `tuios/1` is HTTP/3.
 - The WebTransport endpoint is the path `/trp`, so the URL is
   `https://host:port/trp`.
 - Each bidirectional WebTransport stream is one TRP stream, and each

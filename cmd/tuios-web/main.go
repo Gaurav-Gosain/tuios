@@ -324,7 +324,7 @@ func runWebServer() error {
 	sipConfig.CtrlVToProgram = webCtrlVToProgram
 
 	installInboxLink(&sipConfig)
-	installTRPWeb(&sipConfig)
+	installTRPWeb(ctx, &sipConfig)
 
 	installStripTouch(&sipConfig)
 

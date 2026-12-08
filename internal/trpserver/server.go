@@ -12,7 +12,6 @@ package trpserver
 import (
 	"context"
 	"crypto/ed25519"
-	"encoding/hex"
 	"errors"
 	"net"
 	"os"
@@ -45,16 +44,24 @@ type Config struct {
 	// DetachGrace is how long the server keeps the state of a session after
 	// its connection is lost, for a resume. Zero means 10 minutes.
 	DetachGrace time.Duration
-	// InfoChanged, when set, gets the new record of the server after the
-	// certificates of the WebTransport endpoint change.
-	InfoChanged func(trpinfo.Info)
+	// Listener, when set, gives the server its connections in place of a
+	// listener on Listen, such as the WebTransport listener of tuios-web.
+	Listener Acceptor
+}
+
+// Acceptor gives a Server its connections. A transport.Listener is one, and
+// so is the WebTransport listener of tuios.dev/trp/wt.
+type Acceptor interface {
+	Accept(ctx context.Context) (transport.Conn, error)
+	Addr() net.Addr
+	Close() error
 }
 
 // Server serves one daemon over TRP.
 type Server struct {
 	cfg      Config
 	id       *transport.Identity
-	ln       *transport.Listener
+	ln       Acceptor
 	scfg     *session.ServerConfig
 	interval time.Duration
 
@@ -97,19 +104,15 @@ func New(cfg Config) (*Server, error) {
 		}
 		auth.Path = filepath.Join(home, ".ssh", "authorized_keys")
 	}
-	var s *Server
-	ln, err := transport.Listen(cfg.Listen, id, transport.ListenOptions{
-		WebTransport: true,
-		CertChange: func() {
-			if s != nil && cfg.InfoChanged != nil {
-				cfg.InfoChanged(s.Info())
-			}
-		},
-	})
-	if err != nil {
-		return nil, err
+	var ln Acceptor = cfg.Listener
+	if ln == nil {
+		tl, err := transport.Listen(cfg.Listen, id, transport.ListenOptions{})
+		if err != nil {
+			return nil, err
+		}
+		ln = tl
 	}
-	s = &Server{
+	s := &Server{
 		cfg:      cfg,
 		id:       id,
 		ln:       ln,
@@ -132,11 +135,7 @@ func (s *Server) Info() trpinfo.Info {
 	if _, p, err := net.SplitHostPort(s.Addr().String()); err == nil {
 		port, _ = strconv.Atoi(p)
 	}
-	var wt []string
-	for _, h := range s.ln.WebTransportCertHashes() {
-		wt = append(wt, hex.EncodeToString(h[:]))
-	}
-	return trpinfo.Info{Pin: s.Pin().String(), Addr: s.Addr().String(), Port: port, PID: os.Getpid(), WebTransport: wt}
+	return trpinfo.Info{Pin: s.Pin().String(), Addr: s.Addr().String(), Port: port, PID: os.Getpid()}
 }
 
 // Serve accepts connections until ctx ends. It then closes the listener and
@@ -144,7 +143,11 @@ func (s *Server) Info() trpinfo.Info {
 func (s *Server) Serve(ctx context.Context) error {
 	go s.reap(ctx)
 	defer func() {
-		_ = s.ln.Shutdown()
+		if sh, ok := s.ln.(interface{ Shutdown() error }); ok {
+			_ = sh.Shutdown()
+		} else {
+			_ = s.ln.Close()
+		}
 		s.mu.Lock()
 		for _, cs := range s.sessions {
 			cs.end()
