@@ -3,6 +3,7 @@
 // This entry point runs in Node and in a browser. node.ts adds the TCP
 // carrier and SSH keys for Node.
 
+export * from "./binding.ts";
 export * from "./bytes.ts";
 export * from "./carrier.ts";
 export * from "./client.ts";
@@ -13,3 +14,5 @@ export * as messages from "./messages.ts";
 export * from "./panes.ts";
 export * from "./queue.ts";
 export * from "./sshsig.ts";
+export * from "./webcrypto.ts";
+export * from "./webtransport.ts";

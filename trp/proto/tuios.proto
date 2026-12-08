@@ -31,6 +31,7 @@ enum FrameType {
   FRAME_TYPE_WELCOME = 9;
   FRAME_TYPE_AUTH = 10;
   FRAME_TYPE_AUTH_RESULT = 11;
+  FRAME_TYPE_AUTH_CHALLENGE = 12;
   FRAME_TYPE_VERB = 16;
   FRAME_TYPE_VERB_RESULT = 17;
   FRAME_TYPE_EVENT = 18;
@@ -180,6 +181,16 @@ message AuthResult {
   bool ok = 1;
   // message says why the server refused the key. At most 1024 bytes.
   string message = 2;
+}
+
+// AuthChallenge is the nonce of the key proof on a carrier that has no TLS
+// exporter, such as WebTransport in a browser. The server sends it on the
+// control stream after the Hello, and the client signs the binding value of
+// section 5.6 of the specification in place of the exporter value. Frame
+// type 0x0c.
+message AuthChallenge {
+  // nonce is 32 random bytes, new for each connection.
+  bytes nonce = 1;
 }
 
 // ---------------------------------------------------------------------------

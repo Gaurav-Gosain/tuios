@@ -1,0 +1,9 @@
+{
+  "kind": "message",
+  "name": "random-2",
+  "message": "AuthChallenge",
+  "input": "random-2.bin",
+  "input_hex": "",
+  "value": {},
+  "note": "random field values, fields in number order"
+}

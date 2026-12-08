@@ -2,7 +2,9 @@
 # match trp/proto/tuios.proto, the code must pass the type checker, the codec
 # must pass the conformance suite (trp/cmd/trpconform), and the e2e tests
 # drive the SDK against the Go session layer and against tuios server
-# --listen with a real daemon.
+# --listen with a real daemon. The browser build of the SDK that tuios-web
+# serves at /trp/ must match the source, and the page must connect over
+# WebTransport in headless Chrome.
 name: trp-typescript
 
 # ci.yml calls this workflow for a change to trp/ or to the TRP server of
@@ -49,13 +51,34 @@ jobs:
         working-directory: trp/sdk/typescript
         run: npm test
 
+      - name: The browser build in tuios-web matches the source
+        working-directory: trp/sdk/typescript
+        run: npm run build:web:check
+
+      - name: Install the browser test runner
+        working-directory: clienttests
+        run: npm ci --no-audit --no-fund
+
+      # The runner ships Google Chrome, so nothing is downloaded. The fallback
+      # is for a runner image that drops it.
+      - name: Find Chrome
+        run: |
+          chrome="$(command -v google-chrome || command -v google-chrome-stable || true)"
+          if [ -z "$chrome" ]; then
+            .github/scripts/apt-install.sh
+            npx --prefix clienttests playwright install --with-deps chromium
+            chrome="$(find "$HOME/.cache/ms-playwright" -type f -name chrome -path '*chrome-linux*' | head -n 1)"
+          fi
+          "$chrome" --version
+          echo "TUIOS_CHROMIUM=$chrome" >> "$GITHUB_ENV"
+
       # The suite builds tuios itself, with the flags of every other build.
-      - name: Drive the SDK against the Go session layer and tuios
+      - name: Drive the SDK against the Go session layer, tuios and Chrome
         working-directory: e2e/tui
         env:
           TUIOS_E2E: "1"
           TUIOS_E2E_FRAMES: ${{ runner.temp }}/frames
-        run: go test -count=1 -timeout 15m -v -run '^TestTRPTypeScriptSDK' .
+        run: go test -count=1 -timeout 15m -v -run '^TestTRP(TypeScriptSDK|WebTransport)' .
 
       - name: Keep the transcripts
         if: always()

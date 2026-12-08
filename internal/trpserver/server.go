@@ -44,13 +44,24 @@ type Config struct {
 	// DetachGrace is how long the server keeps the state of a session after
 	// its connection is lost, for a resume. Zero means 10 minutes.
 	DetachGrace time.Duration
+	// Listener, when set, gives the server its connections in place of a
+	// listener on Listen, such as the WebTransport listener of tuios-web.
+	Listener Acceptor
+}
+
+// Acceptor gives a Server its connections. A transport.Listener is one, and
+// so is the WebTransport listener of tuios.dev/trp/wt.
+type Acceptor interface {
+	Accept(ctx context.Context) (transport.Conn, error)
+	Addr() net.Addr
+	Close() error
 }
 
 // Server serves one daemon over TRP.
 type Server struct {
 	cfg      Config
 	id       *transport.Identity
-	ln       *transport.Listener
+	ln       Acceptor
 	scfg     *session.ServerConfig
 	interval time.Duration
 
@@ -93,9 +104,13 @@ func New(cfg Config) (*Server, error) {
 		}
 		auth.Path = filepath.Join(home, ".ssh", "authorized_keys")
 	}
-	ln, err := transport.Listen(cfg.Listen, id, transport.ListenOptions{})
-	if err != nil {
-		return nil, err
+	ln := cfg.Listener
+	if ln == nil {
+		tl, err := transport.Listen(cfg.Listen, id, transport.ListenOptions{})
+		if err != nil {
+			return nil, err
+		}
+		ln = tl
 	}
 	s := &Server{
 		cfg:      cfg,
@@ -128,7 +143,11 @@ func (s *Server) Info() trpinfo.Info {
 func (s *Server) Serve(ctx context.Context) error {
 	go s.reap(ctx)
 	defer func() {
-		_ = s.ln.Shutdown()
+		if sh, ok := s.ln.(interface{ Shutdown() error }); ok {
+			_ = sh.Shutdown()
+		} else {
+			_ = s.ln.Close()
+		}
 		s.mu.Lock()
 		for _, cs := range s.sessions {
 			cs.end()

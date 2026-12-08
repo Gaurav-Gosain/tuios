@@ -19,6 +19,8 @@ const (
 	KindQUIC Kind = 1
 	// KindTCP is TLS 1.3 over TCP with the stream multiplexer.
 	KindTCP Kind = 2
+	// KindWebTransport is a WebTransport session over HTTP/3, from a browser.
+	KindWebTransport Kind = 3
 )
 
 func (k Kind) String() string {
@@ -27,6 +29,8 @@ func (k Kind) String() string {
 		return "quic"
 	case KindTCP:
 		return "tcp"
+	case KindWebTransport:
+		return "webtransport"
 	default:
 		return "unknown"
 	}
@@ -127,7 +131,32 @@ func Cause(c Conn) error {
 	if q, ok := c.(*quicConn); ok {
 		return mapQUICErr(context.Cause(q.c.Context()))
 	}
+	if cc, ok := c.(CloseCauser); ok {
+		return cc.CloseCause()
+	}
 	return context.Cause(c.Context())
+}
+
+// CloseCauser is a Conn of a carrier in another package that maps why it
+// closed itself. Cause uses it.
+type CloseCauser interface {
+	// CloseCause returns why the Conn closed, as Cause does.
+	CloseCause() error
+}
+
+// ErrNoExporter reports a carrier without a TLS exporter the client can
+// read, such as WebTransport in a browser. The key proof then signs the
+// binding value of section 5.6 of the specification.
+var ErrNoExporter = errors.New("trp: this carrier has no TLS exporter")
+
+// CertBound is a Conn without a TLS exporter, such as WebTransport from a
+// browser. The client pins the server certificate by its SHA-256 hash, and
+// the key proof signs a nonce and that hash (section 5.6 of the
+// specification).
+type CertBound interface {
+	// CertHashes are the SHA-256 hashes of the DER certificates that the
+	// server can have shown on this connection, the newest first.
+	CertHashes() [][32]byte
 }
 
 // CloseError is the error a Conn returns once the peer closed it with a code.

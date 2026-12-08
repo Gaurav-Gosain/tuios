@@ -19,10 +19,11 @@ const (
 	TypePong       Type = 0x04 // Pong: answer to a Ping
 
 	// Session setup.
-	TypeHello      Type = 0x08 // Hello: first frame from the client
-	TypeWelcome    Type = 0x09 // Welcome: the server accepts the client
-	TypeAuth       Type = 0x0a // Auth: SSH key proof or token
-	TypeAuthResult Type = 0x0b // AuthResult: granted scopes or the refusal
+	TypeHello         Type = 0x08 // Hello: first frame from the client
+	TypeWelcome       Type = 0x09 // Welcome: the server accepts the client
+	TypeAuth          Type = 0x0a // Auth: SSH key proof or token
+	TypeAuthResult    Type = 0x0b // AuthResult: granted scopes or the refusal
+	TypeAuthChallenge Type = 0x0c // AuthChallenge: the nonce of the key proof on WebTransport
 
 	// Control.
 	TypeVerb       Type = 0x10 // Verb: a JSON verb request
@@ -57,7 +58,7 @@ const (
 
 var typeNames = map[Type]string{
 	TypeStreamOpen: "StreamOpen", TypeError: "Error", TypePing: "Ping", TypePong: "Pong",
-	TypeHello: "Hello", TypeWelcome: "Welcome", TypeAuth: "Auth", TypeAuthResult: "AuthResult",
+	TypeHello: "Hello", TypeWelcome: "Welcome", TypeAuth: "Auth", TypeAuthResult: "AuthResult", TypeAuthChallenge: "AuthChallenge",
 	TypeVerb: "Verb", TypeVerbResult: "VerbResult", TypeEvent: "Event", TypeAttach: "Attach",
 	TypePaneOutputHeader: "PaneOutputHeader", TypePaneOutput: "PaneOutput", TypePaneState: "PaneState",
 	TypePaneStateAck: "PaneStateAck", TypeInput: "Input", TypeInputAck: "InputAck", TypePresence: "Presence",

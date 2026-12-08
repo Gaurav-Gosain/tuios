@@ -1,0 +1,12 @@
+{
+  "kind": "message",
+  "name": "random-1",
+  "message": "AuthChallenge",
+  "input": "random-1.bin",
+  "input_hex": "0a041b5b6d00",
+  "canonical_hex": "0a041b5b6d00",
+  "value": {
+    "nonce": "G1ttAA=="
+  },
+  "note": "random field values, fields in number order"
+}

@@ -252,6 +252,26 @@ func (m *Auth) Decode(b []byte) error {
 	})
 }
 
+// AuthChallenge carries the nonce of the key proof on a carrier without a
+// TLS exporter (section 5.6).
+type AuthChallenge struct {
+	Nonce []byte
+}
+
+// Append encodes m.
+func (m *AuthChallenge) Append(b []byte) []byte { return appendBytesField(b, 1, m.Nonce) }
+
+// Decode reads m from a frame body.
+func (m *AuthChallenge) Decode(b []byte) error {
+	*m = AuthChallenge{}
+	return walk(b, func(f field) (err error) {
+		if f.num == 1 {
+			m.Nonce, err = f.bytes(maxText)
+		}
+		return err
+	})
+}
+
 // AuthResult refuses one Auth. A client may then try another key.
 type AuthResult struct {
 	OK      bool

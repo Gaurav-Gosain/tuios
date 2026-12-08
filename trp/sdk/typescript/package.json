@@ -19,7 +19,9 @@
     "check": "tsc -p tsconfig.json",
     "test": "node --test test/",
     "gen": "node tools/gen-messages.ts ../../proto/tuios.proto src/messages.ts",
-    "gen:check": "node tools/gen-messages.ts --check ../../proto/tuios.proto src/messages.ts"
+    "gen:check": "node tools/gen-messages.ts --check ../../proto/tuios.proto src/messages.ts",
+    "build:web": "rm -rf ../../../cmd/tuios-web/trpweb/sdk && tsc -p tsconfig.web.json",
+    "build:web:check": "rm -rf .web-check && tsc -p tsconfig.web.json --outDir .web-check && diff -r .web-check ../../../cmd/tuios-web/trpweb/sdk; rc=$?; rm -rf .web-check; exit $rc"
   },
   "devDependencies": {
     "typescript": "7.0.2",

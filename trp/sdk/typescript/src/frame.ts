@@ -33,6 +33,7 @@ export const Type = {
   WELCOME: 0x09,
   AUTH: 0x0a,
   AUTH_RESULT: 0x0b,
+  AUTH_CHALLENGE: 0x0c,
   VERB: 0x10,
   VERB_RESULT: 0x11,
   EVENT: 0x12,

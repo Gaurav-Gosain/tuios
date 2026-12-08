@@ -37,7 +37,8 @@
 #                 "true" or "false", one per job. spec is the Lean models of
 #                 the task cards (spec/tasks) and of the pane grants
 #                 (spec/grants), and their differential tests. trp_typescript
-#                 is the TypeScript SDK of TRP (trp/sdk/typescript)
+#                 is the TypeScript SDK of TRP (trp/sdk/typescript) and the
+#                 /trp/ page of tuios-web that runs it over WebTransport
 #   lib_alone     JSON list of the "alone" library jobs: vt, sketch, small
 set -uo pipefail
 
@@ -129,7 +130,7 @@ while IFS= read -r p; do
 	[ -n "${grantfiles[$p]:-}" ] && f[spec]=1
 	# The TypeScript SDK of TRP speaks the protocol of trp/ and of the TRP
 	# server of tuios, and its e2e tests live in the e2e module.
-	case $p in trp/* | internal/trpserver/* | e2e/tui/trp_typescript_test.go) f[trp_typescript]=1 ;; esac
+	case $p in trp/* | internal/trpserver/* | cmd/tuios-web/trpweb* | clienttests/trp-webtransport.mjs | e2e/tui/trp_typescript_test.go | e2e/tui/trp_webtransport_test.go) f[trp_typescript]=1 ;; esac
 	case $p in
 	# Files no job reads.
 	.github/ISSUE_TEMPLATE/* | .github/PULL_REQUEST_TEMPLATE/* | .github/contributors-exclude | .github/dependabot.yml) pkg=no ;;

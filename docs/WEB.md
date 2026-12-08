@@ -147,3 +147,33 @@ at any other client.
 - With `--no-auth` and TLS, a browser can connect over WebTransport. Some
   browsers do not send the cookie there. Then the Inbox does not open by
   itself.
+
+## A pane over TRP (experimental)
+
+The page at `/trp/` shows one pane over TRP, the tuios remote protocol, in
+place of the WebSocket of the page at `/`. tuios-web serves TRP over
+WebTransport for it, and the page signs in with an SSH key that the browser
+makes and keeps. The protocol is in [docs/protocol/TRP.md](protocol/TRP.md).
+
+1. Open `/trp/` on tuios-web. The first time, the page shows the key of the
+   browser and says that the server did not accept it.
+2. Add that line to `~/.ssh/authorized_keys` on this machine, then load the
+   page again.
+
+- `/trp/?session=NAME&window=ID` shows that pane. Without them, the page
+  shows the focused pane of the most recent session.
+- When the connection drops, the page connects again and continues the
+  session and the pane from where it stopped.
+- tuios-web opens the WebTransport port when the page first asks for it,
+  on the address of `--host` and a free UDP port. The page gets the port
+  from `/trp/info`. Allow UDP to that port in a firewall between you and
+  tuios-web.
+- The browser pins the certificate of that port by its hash, which
+  `/trp/info` gives. The certificate is valid for 13 days, and tuios-web
+  makes a new one 3 days before it ends.
+- tuios-web in `--ephemeral` mode has no daemon, so the page cannot
+  connect.
+- The private key stays in the browser. The browser cannot export it. To
+  stop a browser, remove its line from `authorized_keys`.
+- A browser with no WebTransport cannot use the page. Use the page at `/`.
+- `/trp/` needs the same password as the page at `/`.
