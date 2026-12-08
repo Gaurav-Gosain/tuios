@@ -1,7 +1,6 @@
 package main
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -23,7 +22,7 @@ func loadFonts() {
 	for _, dir := range dirs {
 		files, _ := filepath.Glob(filepath.Join(dir, "*NerdFontMono-*.ttf"))
 		for _, f := range files {
-			data, err := os.ReadFile(f)
+			data, err := readFont(f)
 			if err != nil {
 				continue
 			}
