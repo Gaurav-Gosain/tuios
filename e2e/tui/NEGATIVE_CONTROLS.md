@@ -22209,6 +22209,39 @@ Run on 2026-12-07 on macOS. The tests are in `rail_projects_test.go`. The fixtur
 
 The first control was found by a failure, not planned. On a slow run the daemon labelled the session with its checkout before the assertion, and the section put every pane under that repository. The fixture now starts the session in a checkout, so the record is there on every run.
 
+## set-pane-grants from a pane tuios cannot place
+
+`TestSetPaneGrantsRefusesAPaneItCannotPlace` (`pane_grants_detached_test.go`) runs `set-pane-grants` from a process with the environment of a pane (`TUIOS_SOCKET`) and no pane, as a process that left its pane. It must be refused and the pane must keep `read`: the person then gives `admin` from outside tuios, and the result must show `read` as the previous grants.
+
+Run on 2026-12-08 on macOS (go1.27.4), real backend.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A process that left its pane is the person | `verbSetPaneGrants` without the refusal for a pane caller tuios cannot place (the code on main) | "a process that left its pane set grants as the person" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestSetPaneGrantsRefusesAPaneItCannotPlace
+`TestTRPTokenStore` (`trp_token_test.go`) makes, lists and revokes agent tokens with `tuios server token`. It checks every refusal: a token with no grant and no stream, attach or transfer without admin, admin bound to a session, panes without a session or with only read, a pane of another session, an expiry over 30 days and an unknown grant. A process with the environment of a pane (`TUIOS_SOCKET`) and no pane is refused create and list, as one that left its pane. Twelve creates at once must all be listed. `--grants none` with a stream makes a token. A pane with read and write is refused create and revoke, and an admin pane is refused respond, which admin does not imply; the same admin pane then makes a read token, as a control. The token file must hold the id and not the secret, with mode 0600. After the session is renamed, the token lists the new name. A revoked token is not listed, and a second revoke says no token has the id.
+
+Run on 2026-12-08 on macOS (go1.27.4), real backend, on this branch with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A token with no scope is made | `Validate` in `internal/trptoken/trptoken.go` drops the check for no grant and no stream | "no grant and no stream was not refused" | **caught** |
+| A pane gives more than it holds | `tokenCallerAllowed` in `internal/session/trp_token.go` drops the `Covers` check | "an admin pane made a token with respond, which admin does not hold" | **caught** |
+| The file keeps the secret | `Create` stores the secret in place of its hash | "the token file keeps the secret, or not the id" | **caught** |
+| The session follows its name | `viewToken` shows the stored name, not the name of the session id | "the token did not follow its session by id" | **caught** |
+| attach without admin | `Validate` drops the admin check for attach and transfer | "attach without admin was not refused" | **caught** |
+| A process that left its pane is the person | `tokenCallerAllowed` drops the refusal for a pane caller tuios cannot place | "a process that left its pane made a token as the person" | **caught** |
+| Each Store locks alone | `Create`, `List` and `Revoke` drop the lock shared by the process | "9 of 12 tokens made at once are lost" | **caught** |
+| none is an unknown grant | `Validate` keeps `none` in the names it checks | create with `--grants none --stream forward` fails | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPTokenStore$' .
+```
+ .
+```
+
 ## TRP agent tokens
 
 `TestTRPTokenStore` (`trp_token_test.go`) makes, lists and revokes agent tokens with `tuios server token`. It checks every refusal: a token with no grant and no stream, attach or transfer without admin, admin bound to a session, panes without a session or with only read, a pane of another session, an expiry over 30 days and an unknown grant. A process with the environment of a pane (`TUIOS_SOCKET`) and no pane is refused create and list, as one that left its pane. Twelve creates at once must all be listed. `--grants none` with a stream makes a token. A pane with read and write is refused create and revoke, and an admin pane is refused respond, which admin does not imply; the same admin pane then makes a read token, as a control. The token file must hold the id and not the secret, with mode 0600. After the session is renamed, the token lists the new name. A revoked token is not listed, and a second revoke says no token has the id.
