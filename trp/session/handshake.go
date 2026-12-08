@@ -65,7 +65,9 @@ const CapStateSync = 1
 // ServerConfig sets how a server accepts sessions.
 type ServerConfig struct {
 	Authorizer Authorizer
-	TokenKey   *TokenKey
+	// Tokens checks agent tokens. Nil refuses every agent token.
+	Tokens   TokenAuthorizer
+	TokenKey *TokenKey
 	// TokenTTL overrides TokenTTL when not zero.
 	TokenTTL time.Duration
 	Caps     uint64
@@ -213,7 +215,7 @@ func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSe
 				return nil, CodeNotAuthorized, ErrRefused
 			}
 			var a Auth
-			if a.Decode(f.Body) != nil {
+			if a.Decode(f.Body) != nil || (len(a.Sig) > 0) == (len(a.Token) > 0) {
 				return nil, CodeProtocol, ErrProtocol
 			}
 			p, err := checkAuth(c, cfg, &a)
@@ -225,7 +227,7 @@ func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSe
 				continue
 			}
 			sess.Principal = p
-			if tokOK && tok.BoundTo(p.Key) {
+			if tokOK && tok.BoundToPrincipal(p) {
 				sess.ID, sess.Resumed = tok.Session, true
 			} else {
 				sess.ID = NewSessionID()
@@ -234,9 +236,9 @@ func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSe
 			if ttl == 0 {
 				ttl = TokenTTL
 			}
-			wel := Welcome{SessionID: sess.ID[:], Caps: sess.Caps, Resumed: sess.Resumed, Principal: p.Fingerprint}
+			wel := Welcome{SessionID: sess.ID[:], Caps: sess.Caps, Resumed: sess.Resumed, Principal: p.Fingerprint, Scopes: p.Scopes}
 			if cfg.TokenKey != nil {
-				wel.ResumeToken = cfg.TokenKey.Mint(sess.ID, p.Key, cfg.clock().Add(ttl))
+				wel.ResumeToken = cfg.TokenKey.MintFor(sess.ID, p, cfg.clock().Add(ttl))
 			}
 			if err := w.WriteFrame(frame.TypeWelcome, wel.Append(nil)); err != nil {
 				return nil, CodeProtocol, err
@@ -249,6 +251,9 @@ func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSe
 }
 
 func checkAuth(c transport.Conn, cfg *ServerConfig, a *Auth) (Principal, error) {
+	if len(a.Token) > 0 {
+		return checkToken(c, cfg, a.Token)
+	}
 	msg, err := c.ExportKeyingMaterial(ExporterLabel, nil, ExporterLen)
 	if err != nil {
 		return Principal{}, err
@@ -260,13 +265,44 @@ func checkAuth(c transport.Conn, cfg *ServerConfig, a *Auth) (Principal, error) 
 	if cfg.Authorizer == nil {
 		return Principal{}, ErrNotAuthorized
 	}
-	return cfg.Authorizer.Authorize(key, c.RemoteAddr())
+	p, err := cfg.Authorizer.Authorize(key, c.RemoteAddr())
+	if err != nil {
+		return Principal{}, err
+	}
+	p.Token, p.Scopes = "", nil
+	return p, nil
 }
+
+func checkToken(c transport.Conn, cfg *ServerConfig, tok []byte) (Principal, error) {
+	if cfg.Tokens == nil {
+		return Principal{}, errNoTokens
+	}
+	p, err := cfg.Tokens.AuthorizeToken(tok, c.RemoteAddr())
+	if err != nil {
+		return Principal{}, err
+	}
+	if p.Token == "" || p.Key != nil {
+		return Principal{}, ErrTokenRefused
+	}
+	if len(p.Scopes) == 0 {
+		return Principal{}, errNoScope
+	}
+	p.Fingerprint = "token:" + p.Token
+	return p, nil
+}
+
+var (
+	errNoTokens = errors.New("trp: this server does not accept agent tokens")
+	errNoScope  = errors.New("trp: the agent token has no scope, so it grants nothing")
+)
 
 // ClientConfig sets how a client opens a session.
 type ClientConfig struct {
 	// Signers are the keys to try, in order.
-	Signers     []ssh.Signer
+	Signers []ssh.Signer
+	// Token is an agent token. When it is set, the client gives it in
+	// place of a key proof, and does not use Signers.
+	Token       []byte
 	ResumeToken []byte
 	Panes       []PaneSeq
 	Caps        uint64
@@ -286,8 +322,10 @@ type ClientSession struct {
 	ResumeToken []byte
 	Resumed     bool
 	Caps        uint64
-	// Key is the key the server accepted.
+	// Key is the key the server accepted. Nil for an agent token.
 	Key ssh.PublicKey
+	// Scopes are the scopes of the accepted agent token, from Welcome.
+	Scopes []string
 	// EarlyResults answer EarlyVerbs, in order.
 	EarlyResults []VerbResult
 }
@@ -296,7 +334,7 @@ type ClientSession struct {
 // early verbs at once, waits for the TLS handshake, then proves each key in
 // turn until the server accepts one.
 func Handshake(ctx context.Context, c transport.Conn, cfg *ClientConfig) (*ClientSession, error) {
-	if len(cfg.Signers) == 0 {
+	if len(cfg.Signers) == 0 && len(cfg.Token) == 0 {
 		return nil, errors.New("trp: no key to prove")
 	}
 	st, err := c.OpenStream(ctx)
@@ -334,6 +372,14 @@ func Handshake(ctx context.Context, c transport.Conn, cfg *ClientConfig) (*Clien
 	sess := &ClientSession{Conn: c, Control: st, Reader: r, Writer: w}
 	next := 0
 	sendNext := func() error {
+		if len(cfg.Token) > 0 {
+			if next > 0 {
+				return ErrRefused
+			}
+			next++
+			a := Auth{Token: cfg.Token}
+			return w.WriteFrame(frame.TypeAuth, a.Append(nil))
+		}
 		if next >= len(cfg.Signers) || next >= maxAuthTries {
 			return ErrRefused
 		}
@@ -361,6 +407,13 @@ func Handshake(ctx context.Context, c transport.Conn, cfg *ClientConfig) (*Clien
 			}
 			sess.EarlyResults = append(sess.EarlyResults, v)
 		case frame.TypeAuthResult:
+			if len(cfg.Token) > 0 {
+				var res AuthResult
+				if res.Decode(f.Body) != nil {
+					return nil, ErrProtocol
+				}
+				return nil, &TokenRefusedError{Reason: res.Message}
+			}
 			if err := sendNext(); err != nil {
 				return nil, err
 			}
@@ -373,13 +426,32 @@ func Handshake(ctx context.Context, c transport.Conn, cfg *ClientConfig) (*Clien
 			sess.ResumeToken = wel.ResumeToken
 			sess.Resumed = wel.Resumed
 			sess.Caps = wel.Caps
-			sess.Key = cfg.Signers[next-1].PublicKey()
+			sess.Scopes = wel.Scopes
+			if len(cfg.Token) == 0 {
+				sess.Key = cfg.Signers[next-1].PublicKey()
+			}
 			return sess, nil
 		default:
 			return nil, ErrProtocol
 		}
 	}
 }
+
+// TokenRefusedError reports an agent token that the server refused, with
+// the reason the server gave. It matches ErrRefused with errors.Is.
+type TokenRefusedError struct {
+	Reason string
+}
+
+func (e *TokenRefusedError) Error() string {
+	if e.Reason == "" {
+		return "trp: the server refused the agent token"
+	}
+	return "trp: the server refused the agent token: " + e.Reason
+}
+
+// Is makes errors.Is(err, ErrRefused) true.
+func (e *TokenRefusedError) Is(target error) bool { return target == ErrRefused }
 
 func closeCause(c transport.Conn, err error) error {
 	select {

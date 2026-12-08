@@ -17,19 +17,40 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 )
 
-// Principal is a client that proved an SSH key.
+// Principal is a client that proved an SSH key, or gave an agent token.
 type Principal struct {
+	// Key is the proven SSH key. Nil for an agent token.
 	Key ssh.PublicKey
-	// Fingerprint is the SHA256 fingerprint ssh-keygen prints for Key.
+	// Fingerprint is the SHA256 fingerprint ssh-keygen prints for Key, or
+	// "token:" and Token for an agent token. Welcome carries it.
 	Fingerprint string
-	// Comment is the comment of the matching authorized_keys line.
+	// Comment is the comment of the matching authorized_keys line, or the
+	// label of an agent token.
 	Comment string
+	// Token is the id of the agent token. Empty for an SSH key. It never
+	// holds the secret part of the token.
+	Token string
+	// Scopes are what an agent token allows. The server application gives
+	// them meaning. An agent token with no scope is refused: it would grant
+	// nothing. Empty for an SSH key.
+	Scopes []string
 }
 
 // Authorizer decides whether a proven key may use the server.
 type Authorizer interface {
 	Authorize(key ssh.PublicKey, remote net.Addr) (Principal, error)
 }
+
+// TokenAuthorizer decides whether an agent token may use the server. It
+// returns a Principal with Token set to the id of the token and Scopes set
+// to what the token allows. It must compare the secret in constant time and
+// refuse an expired or revoked token.
+type TokenAuthorizer interface {
+	AuthorizeToken(token []byte, remote net.Addr) (Principal, error)
+}
+
+// ErrTokenRefused reports an agent token the server does not accept.
+var ErrTokenRefused = errors.New("trp: the server does not accept this agent token")
 
 // ErrNotAuthorized reports a key the server does not accept.
 var ErrNotAuthorized = errors.New("trp: this key is not in authorized_keys")

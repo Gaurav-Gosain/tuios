@@ -878,9 +878,13 @@ type Welcome struct {
 	// resumed is true when the server continued the session of
 	// Hello.resume_token.
 	Resumed bool
-	// principal names the accepted key, as its SHA256 fingerprint.
+	// principal names the accepted key, as its SHA256 fingerprint, or the
+	// accepted agent token, as "token:" and the id of the token.
 	Principal string
-	aliased   bool
+	// scopes are the scopes of the accepted agent token. Empty for an SSH
+	// key. At most 64 entries of at most 64 bytes.
+	Scopes  []string
+	aliased bool
 }
 
 // MessageName returns the full schema name of the message.
@@ -904,6 +908,7 @@ func (m *Welcome) Reset() {
 	m.Caps = 0
 	m.Resumed = false
 	m.Principal = ""
+	m.Scopes = m.Scopes[:0]
 	m.aliased = false
 }
 
@@ -923,6 +928,9 @@ func (m *Welcome) ProtoSize() (n int) {
 	}
 	if len(m.Principal) > 0 {
 		n += 1 + wire.SizeBytes(len(m.Principal))
+	}
+	for _, x := range m.Scopes {
+		n += 1 + wire.SizeBytes(len(x))
 	}
 	return n
 }
@@ -946,6 +954,10 @@ func (m *Welcome) AppendProto(b []byte) []byte {
 	}
 	if len(m.Principal) > 0 {
 		b = wire.AppendString(append(b, 0x2a), m.Principal)
+	}
+	for _, x := range m.Scopes {
+		b = append(b, 0x32)
+		b = wire.AppendString(b, x)
 	}
 	return b
 }
@@ -1023,6 +1035,22 @@ func (m *Welcome) merge(b []byte, alias bool) error {
 				s = string(v)
 			}
 			m.Principal = s
+		case num == 6 && typ == wire.BytesType:
+			v, n := wire.ConsumeBytes(b)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			b = b[n:]
+			if !utf8.Valid(v) {
+				return wire.ErrUTF8
+			}
+			var s string
+			if alias {
+				s = unsafe.String(unsafe.SliceData(v), len(v))
+			} else {
+				s = string(v)
+			}
+			m.Scopes = append(m.Scopes, s)
 		default:
 			n := wire.SkipField(b, num, typ)
 			if n < 0 {
@@ -1034,12 +1062,15 @@ func (m *Welcome) merge(b []byte, alias bool) error {
 	return nil
 }
 
-// Auth proves that the client holds an SSH private key. Frame type 0x0a.
+// Auth proves that the client holds an SSH private key, or gives an agent
+// token. The client sets sig or token, never both. Frame type 0x0a.
 type Auth struct {
 	// sig is an sshsig blob with namespace "tuios-trp-auth" over the TLS
 	// exporter value with label "EXPORTER-tuios-auth" and length 32. The blob
 	// holds the public key. At most 16 KiB.
-	Sig     []byte
+	Sig []byte
+	// token is an agent token that the server issued. At most 256 bytes.
+	Token   []byte
 	aliased bool
 }
 
@@ -1056,6 +1087,11 @@ func (m *Auth) Reset() {
 	} else {
 		m.Sig = m.Sig[:0]
 	}
+	if m.aliased {
+		m.Token = nil
+	} else {
+		m.Token = m.Token[:0]
+	}
 	m.aliased = false
 }
 
@@ -1063,6 +1099,9 @@ func (m *Auth) Reset() {
 func (m *Auth) ProtoSize() (n int) {
 	if len(m.Sig) > 0 {
 		n += 1 + wire.SizeBytes(len(m.Sig))
+	}
+	if len(m.Token) > 0 {
+		n += 1 + wire.SizeBytes(len(m.Token))
 	}
 	return n
 }
@@ -1072,6 +1111,9 @@ func (m *Auth) ProtoSize() (n int) {
 func (m *Auth) AppendProto(b []byte) []byte {
 	if len(m.Sig) > 0 {
 		b = wire.AppendBytes(append(b, 0x0a), m.Sig)
+	}
+	if len(m.Token) > 0 {
+		b = wire.AppendBytes(append(b, 0x12), m.Token)
 	}
 	return b
 }
@@ -1107,6 +1149,17 @@ func (m *Auth) merge(b []byte, alias bool) error {
 				m.Sig = v
 			} else {
 				m.Sig = append(m.Sig[:0], v...)
+			}
+		case num == 2 && typ == wire.BytesType:
+			v, n := wire.ConsumeBytes(b)
+			if n < 0 {
+				return wire.Err(n)
+			}
+			b = b[n:]
+			if alias {
+				m.Token = v
+			} else {
+				m.Token = append(m.Token[:0], v...)
 			}
 		default:
 			n := wire.SkipField(b, num, typ)

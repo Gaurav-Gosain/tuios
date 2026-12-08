@@ -69,8 +69,8 @@ func schemaCases(r *rand.Rand) []schemaCase {
 		return eq(m.Decode(b), &m, &h)
 	})
 
-	a := Auth{Sig: randBytes(r, 64)}
-	add("Auth", a.Append(nil), (&msg.Auth{Sig: a.Sig}).AppendProto(nil), func(b []byte) error {
+	a := Auth{Sig: randBytes(r, 64), Token: randBytes(r, 64)}
+	add("Auth", a.Append(nil), (&msg.Auth{Sig: a.Sig, Token: a.Token}).AppendProto(nil), func(b []byte) error {
 		var m Auth
 		return eq(m.Decode(b), &m, &a)
 	})
@@ -82,7 +82,10 @@ func schemaCases(r *rand.Rand) []schemaCase {
 	})
 
 	w := Welcome{SessionID: randBytes(r, 16), ResumeToken: randBytes(r, 40), Caps: randUint(r), Resumed: r.IntN(2) == 0, Principal: randText(r, 20)}
-	add("Welcome", w.Append(nil), (&msg.Welcome{SessionID: w.SessionID, ResumeToken: w.ResumeToken, Caps: w.Caps, Resumed: w.Resumed, Principal: w.Principal}).AppendProto(nil), func(b []byte) error {
+	for range r.IntN(4) {
+		w.Scopes = append(w.Scopes, randText(r, 12))
+	}
+	add("Welcome", w.Append(nil), (&msg.Welcome{SessionID: w.SessionID, ResumeToken: w.ResumeToken, Caps: w.Caps, Resumed: w.Resumed, Principal: w.Principal, Scopes: w.Scopes}).AppendProto(nil), func(b []byte) error {
 		var m Welcome
 		return eq(m.Decode(b), &m, &w)
 	})

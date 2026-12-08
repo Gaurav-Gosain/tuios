@@ -17,8 +17,8 @@ events, pane output and input. It adds these properties:
 
 - A busy pane or a file transfer does not delay typing in another pane.
 - A session continues after a network change or a lost link.
-- An agent can connect with a short-lived token that has limited scopes.
-  Version 1 does not build this yet.
+- An agent can connect with a short-lived token that has limited scopes
+  (section 5.3.1).
 
 ### 1.1. Terms
 
@@ -293,7 +293,10 @@ The client sends steps 1 and 2 together, with no wait for the server.
   refuse a Welcome with an id of another length.
 - `Welcome.resume_token` is the token for the next resume.
 - `Welcome.principal` is the SHA256 fingerprint of the accepted key, as
-  `ssh-keygen -l` prints it.
+  `ssh-keygen -l` prints it. For an agent token, it is `token:` and the id
+  of the token.
+- `Welcome.scopes` are the scopes of the accepted agent token. A client can
+  use them to hide what it cannot do. They are empty for an SSH key.
 
 ### 5.3. Authentication
 
@@ -312,6 +315,40 @@ The server MUST check the signature. It MUST then check that the key is
 allowed, for example in an OpenSSH `authorized_keys` file. When either
 check fails, it sends AuthResult with `ok` false and a reason in
 `message`.
+
+#### 5.3.1. Agent tokens
+
+An agent or a script that holds no SSH key of the user can give an agent
+token in `Auth.token` in place of `Auth.sig`. The server issued the token
+earlier, with a list of scopes and an expiry. The client sets `sig` or
+`token`, never both. The server closes the connection with the code
+PROTOCOL when an Auth has both or neither.
+
+A token is a bearer secret: anyone who holds it can use it until it expires
+or the server revokes it. TLS with the pinned server key keeps it secret on
+the network. A client MUST NOT send a token on a connection whose server key
+it did not check.
+
+The server MUST:
+
+- Compare the secret part of the token in constant time, and keep only a
+  hash of it.
+- Refuse a token that is unknown, expired or revoked.
+- Refuse a token with no scope. A token grants only what its scopes name,
+  so a token with no scope would grant nothing.
+- Refuse each request that the scopes do not allow: a verb, a stream family
+  or an event. A family that the server does not know how to scope is
+  refused.
+- Close the connection of a token that expires or that the server revokes
+  while the connection is open, and not resume its session.
+
+The meaning of each scope is for the server application. `Welcome.scopes`
+tells the client what it got.
+
+A resume token (section 7.2) is bound to the agent token, as it is bound to
+a key for a key proof. A resume token of an agent token session does not
+resume with a key, and the reverse. A resume needs the agent token again, so
+a revoked token cannot resume its session.
 
 ### 5.4. Verbs before Auth
 
@@ -636,6 +673,9 @@ check passes, 1 when a check fails, and 2 when it cannot run the adapter.
   and show no session data.
 - A resume token works only with the key that got it, and only after the
   client proves that key again.
+- An agent token is a bearer secret. It is safe only on a connection with a
+  checked pin. The server keeps a hash, compares it in constant time, and
+  refuses a token with no scope (section 5.3.1).
 - A receiver limits frames to 1 MiB and checks every length before it reads
   the bytes.
 - This protocol is experimental. It has had no outside security review.
