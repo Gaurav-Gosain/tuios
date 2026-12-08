@@ -1,10 +1,8 @@
-// kero is a terminal for coding agents: sessions grouped by project in a
-// sidebar that shows which work, which need you and which are done. The
-// sessions run in kerod, a daemon of their own, so quitting kero leaves
-// them running, and opening it again shows everything as it was.
+// guios is the desktop app of tuios. It is a client of the tuios daemon:
+// it shows the daemon's sessions, panes and agents in one window, and starts
+// the daemon when none runs, so quitting guios leaves the panes running.
 //
-// The same executable is the kero CLI (kero help), which drives sessions
-// from a shell or an agent, and kerod itself (kero __kerod).
+// It started as a fork of kero; NOTICE says what came from where.
 package main
 
 import (

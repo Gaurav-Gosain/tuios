@@ -216,6 +216,10 @@ The guide is [docs/AGENT_STATE.md](docs/AGENT_STATE.md).
 - **TRP (experimental)**: `tuios server --listen :7878` serves this daemon over QUIC, and `tuios connect HOST` attaches to it. Off by default ([docs](docs/TRP.md))
 - **Rex**: `tuios integration install rex` adds tuios actions to Rex. `tuios rex ls` lists the sessions and blocks of Rex servers, and tuios can run as the backend of Rex ([docs](docs/REX.md))
 
+### Apps
+- **Desktop App (experimental)**: guios shows the sessions, panes and agents of the daemon in one window, on macOS, Linux and Windows ([docs](cmd/guios/README.md))
+- **Phone App (experimental)**: tuios-mobile shows the Inbox on Android. Answer approvals and open panes from the phone ([docs](cmd/tuios-mobile/README.md))
+
 ### Tiling
 - **BSP Tiling**: Binary Space Partitioning with spiral layout
 - **Scrolling Layout**: niri-style columns on an infinite horizontal strip ([docs](docs/LAYOUT_MODES.md))

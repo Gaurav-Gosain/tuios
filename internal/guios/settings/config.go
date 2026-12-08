@@ -14,9 +14,9 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/remote"
 )
 
-// ConfigPath returns the configuration file: $KERO_CONFIG, else
-// $XDG_CONFIG_HOME/kero/config, else ~/.config/kero/config; kero-dev in
-// place of kero for a development build (proto.Name).
+// ConfigPath returns the configuration file: $GUIOS_CONFIG, else
+// $XDG_CONFIG_HOME/guios/config, else ~/.config/guios/config; guios-dev in
+// place of guios for a development build (proto.Name).
 func ConfigPath() string {
 	if p := os.Getenv("GUIOS_CONFIG"); p != "" {
 		return p

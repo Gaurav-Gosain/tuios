@@ -3,6 +3,9 @@
 The tuios app for phones, foldables and tablets, on Android first. It is
 built with [MyGo](https://github.com/Gaurav-Gosain/mygo), from design v2.
 
+> **Experimental.** The app is new and has no release yet. Build it from
+> source as shown below.
+
 It shows what your agents need from you and lets you answer:
 
 - **Inbox**: a search by agent, session, machine, harness and question,
