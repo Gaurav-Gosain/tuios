@@ -1,0 +1,28 @@
+{
+  "name": "tuios-trp",
+  "version": "0.1.0",
+  "description": "The TypeScript SDK of TRP, the tuios remote protocol. Experimental.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "node": "./src/node.ts",
+      "default": "./src/index.ts"
+    },
+    "./browser": "./src/index.ts"
+  },
+  "scripts": {
+    "check": "tsc -p tsconfig.json",
+    "test": "node --test test/",
+    "gen": "node tools/gen-messages.ts ../../proto/tuios.proto src/messages.ts",
+    "gen:check": "node tools/gen-messages.ts --check ../../proto/tuios.proto src/messages.ts"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2",
+    "@types/node": "26.6.11"
+  }
+}

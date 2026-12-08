@@ -66,6 +66,7 @@ jobs:
       mixed_versions: ${{ steps.changes.outputs.mixed_versions }}
       spec: ${{ steps.changes.outputs.spec }}
       trp_python: ${{ steps.changes.outputs.trp_python }}
+      trp_typescript: ${{ steps.changes.outputs.trp_typescript }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -191,6 +192,11 @@ jobs:
     needs: changes
     if: needs.changes.outputs.trp_python == 'true'
     uses: ./.github/workflows/trp-python.yml
+  trp-typescript:
+    name: trp-typescript
+    needs: changes
+    if: needs.changes.outputs.trp_typescript == 'true'
+    uses: ./.github/workflows/trp-typescript.yml
 
   # The one check of this workflow that the main ruleset and the merge queue
   # require. A job the change did not need is skipped and counts as passed. A
@@ -200,7 +206,7 @@ jobs:
   ci-result:
     name: CI result
     if: ${{ !cancelled() && (github.event.action != 'labeled' || github.event.label.name == 'full-suite') }}
-    needs: [changes, go-test, lint, libraries, binary-size, ghostty-vt, learn-web, clienttests, docker-build, mixed-versions, nix-vendor-hash, spec, trp-python]
+    needs: [changes, go-test, lint, libraries, binary-size, ghostty-vt, learn-web, clienttests, docker-build, mixed-versions, nix-vendor-hash, spec, trp-python, trp-typescript]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

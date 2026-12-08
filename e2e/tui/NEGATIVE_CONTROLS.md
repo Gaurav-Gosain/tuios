@@ -22075,6 +22075,29 @@ Run on 2026-12-08 on Linux (Python 3.14, aioquic 1.9.3).
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios TUIOS_TRP_PYTHON=/path/to/venv/bin/python go test -count=1 -v -run '^TestTRPPythonSDK' .
 ```
 
+
+## The TypeScript SDK of TRP
+
+`TestTRPTypeScriptSDKConformance` (`trp_typescript_test.go`) runs the conformance suite against `trp/sdk/typescript/src/conform.ts`. `TestTRPTypeScriptSDKAgainstTheGoSession` runs a TRP server made of the Go session layer on the TCP carrier only, and drives `trp/sdk/typescript/test/e2e.ts` against it: verbs and a verb error, events, a pane-output stream and an input stream with acks, 1.5 s of server pings every 200 ms, 40 echoes of 512 KiB (20 MiB each way, past the 1 MiB stream window and the 16 MiB connection window), a resume with the token and the pane offset, a wrong pin and an unknown key. `TestTRPTypeScriptSDKAgainstTuios` runs the example and the same script against `tuios server --listen` and a daemon: list-sessions, list-windows, stream-pane with input, a daemon error code, a window-created event, a wrong pin and an unknown key. Each run writes a JSON transcript to the artifact folder. `TUIOS_TRP_TS_SDK` points the tests at a broken copy of the SDK.
+
+Run on 2026-12-08 on macOS (Node 26.13).
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The pin is not checked | `dialTCP` in `tcp.ts` skips the compare | "a server key that does not match the pin was trusted" | caught |
+| No Pong for a server Ping | `readControl` in `client.ts` drops the Pong | "the server closed the connection (code 0)" | caught |
+| Hello carries no pane offsets | `handshake` sends no `panes` | the resumed pane-output stream never opens: TimeoutError | caught |
+| The proof signs another exporter value | `EXPORTER_LABEL` is changed | "the key proof does not verify" | caught |
+| stream-pane input has the wrong frame type | `PaneStream.write` sends `Z` frames | "the example did not list the panes and read the pane it typed into" | caught |
+| The codec lets invalid UTF-8 through | `codec.ts` decodes strings with `fatal: false` | the conformance suite: "reject/invalid-utf8 roundtrip: accepted malformed bytes" | caught |
+| Two writes on one stream interleave | `MuxStream.write` skips its write lock | the bulk echo comes back as broken JSON: "Bad control character in string literal" | caught |
+| The client never widens a stream window | `MuxStream.read` sends no window record | the server stops at the window, its pings go unanswered: "the server closed the connection (code 0)" | caught |
+
+The write lock control is the bug the bulk check found first: a Pong written during a 512 KiB verb landed between two of its 16 KiB records.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios TUIOS_TRP_TS_SDK=/path/to/broken/copy go test -count=1 -v -run '^TestTRPTypeScriptSDK' .
+```
 ## The apps' model answers an approval (internal/appui)
 
 `TestAppModelAnswersAnApprovalOverSSH` (`app_model_test.go`) drives
