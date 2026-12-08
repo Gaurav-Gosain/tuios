@@ -236,28 +236,26 @@ func (e *Emulator) handleTextSizing(data []byte) {
 	}
 }
 
+// handlePaletteColor reads OSC 4, which xterm lets carry any number of
+// index;spec pairs. Each pair is set or answered in order, and a pair whose
+// index is not 0 to 255 is skipped.
 func (e *Emulator) handlePaletteColor(data []byte) {
 	parts := bytes.Split(data, []byte{';'})
-	if len(parts) < 3 {
-		return
-	}
-
-	idx, ok := parsePaletteIndex(parts[1])
-	if !ok {
-		return
-	}
-
-	arg := string(parts[2])
-	if arg == "?" {
-		c := e.reportedIndexedColor(idx)
-		if c != nil {
-			var xrgb ansi.XRGBColor
-			xrgb.Color = c
-			response := "\x1b]4;" + string(parts[1]) + ";" + xrgb.String() + oscReplyEnd(e.parser.oscBEL)
-			_, _ = io.WriteString(e.pipe, response)
+	for i := 1; i+1 < len(parts); i += 2 {
+		idx, ok := parsePaletteIndex(parts[i])
+		if !ok {
+			continue
 		}
-	} else if c := parseGuestColor(arg); c != nil {
-		e.SetIndexedColor(idx, c)
+		arg := string(parts[i+1])
+		if arg == "?" {
+			if c := e.reportedIndexedColor(idx); c != nil {
+				var xrgb ansi.XRGBColor
+				xrgb.Color = c
+				_, _ = io.WriteString(e.pipe, "\x1b]4;"+string(parts[i])+";"+xrgb.String()+oscReplyEnd(e.parser.oscBEL))
+			}
+		} else if c := parseGuestColor(arg); c != nil {
+			e.SetIndexedColor(idx, c)
+		}
 	}
 }
 

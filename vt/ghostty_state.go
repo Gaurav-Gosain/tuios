@@ -327,31 +327,30 @@ func (t *GhosttyTerminal) handleColorOSC(number int, payload []byte) {
 	parts := bytes.Split(payload, []byte{';'})
 	switch number {
 	case 4:
-		if len(parts) < 3 {
-			return
-		}
-		idx, ok := parsePaletteIndex(parts[1])
-		if !ok {
-			return
-		}
-		arg := string(parts[2])
-		if arg == "?" {
-			c := t.paletteEntryLocked(idx)
-			if c == nil && idx < 16 {
-				c = t.reportPal[idx]
+		for i := 1; i+1 < len(parts); i += 2 {
+			idx, ok := parsePaletteIndex(parts[i])
+			if !ok {
+				continue
 			}
-			if c == nil {
-				c = ansi.IndexedColor(uint8(idx)) //nolint:gosec // parsePaletteIndex bounds it
+			arg := string(parts[i+1])
+			if arg == "?" {
+				c := t.paletteEntryLocked(idx)
+				if c == nil && idx < 16 {
+					c = t.reportPal[idx]
+				}
+				if c == nil {
+					c = ansi.IndexedColor(uint8(idx)) //nolint:gosec // parsePaletteIndex bounds it
+				}
+				var xrgb ansi.XRGBColor
+				xrgb.Color = c
+				_, _ = t.pipe.Write([]byte("\x1b]4;" + string(parts[i]) + ";" + xrgb.String() + oscReplyEnd(t.scanner.oscBEL)))
+				continue
 			}
-			var xrgb ansi.XRGBColor
-			xrgb.Color = c
-			_, _ = t.pipe.Write([]byte("\x1b]4;" + string(parts[1]) + ";" + xrgb.String() + oscReplyEnd(t.scanner.oscBEL)))
-			return
-		}
-		if c := parseGuestColor(arg); c != nil {
-			t.colors[idx] = c
-			t.refreshPaletteClaimsLocked()
-			t.styleCache = make(map[uint16]uv.Style)
+			if c := parseGuestColor(arg); c != nil {
+				t.colors[idx] = c
+				t.refreshPaletteClaimsLocked()
+				t.styleCache = make(map[uint16]uv.Style)
+			}
 		}
 	case 104:
 		if len(parts) < 2 {
