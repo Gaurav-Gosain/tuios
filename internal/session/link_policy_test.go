@@ -290,7 +290,7 @@ func TestDialForLinkNamesThePeer(t *testing.T) {
 		"desk":   {Allow: []string{}},
 	})
 
-	conn, err := DialForLink(sp, federation.StreamOpen{From: "laptop"}, "")
+	conn, err := DialForLink(sp, federation.StreamOpen{From: "laptop"}, "", "")
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}
@@ -299,7 +299,7 @@ func TestDialForLinkNamesThePeer(t *testing.T) {
 	result(t, vc.call(t, `{"id":1,"verb":"list-sessions"}`))
 	mustRefuse(t, linkPeer(t, vc, "trusted"), ErrVerbForbidden, "the hub renaming a connection the proxy named")
 
-	pinned, err := DialForLink(sp, federation.StreamOpen{From: "laptop"}, "desk")
+	pinned, err := DialForLink(sp, federation.StreamOpen{From: "laptop"}, "desk", "")
 	if err != nil {
 		t.Fatalf("dial: %v", err)
 	}
@@ -316,7 +316,7 @@ func TestDialForLinkDoesNotFallBackToTheMainSocketOfANewDaemon(t *testing.T) {
 	_, sp := startTestDaemon(t)
 	_ = os.Remove(LinkSocketPath(sp))
 	_ = os.Remove(LinkHumanSocketPath(sp))
-	conn, err := DialForLink(sp, federation.StreamOpen{Human: true}, "")
+	conn, err := DialForLink(sp, federation.StreamOpen{Human: true}, "", "")
 	if err == nil {
 		_ = conn.Close()
 		t.Fatal("ASSERTION: the proxy fell back to the main socket of a daemon that holds links to a policy")
@@ -402,7 +402,7 @@ func (f *farSide) proxyDialer(pinned string) federation.Dialer {
 		f.mu.Unlock()
 		go func() {
 			_ = federation.ServeProxyFor(remote, remote, func(open federation.StreamOpen) (net.Conn, error) {
-				return DialForLink(f.socket, open, pinned)
+				return DialForLink(f.socket, open, pinned, "")
 			})
 			_ = remote.Close()
 		}()

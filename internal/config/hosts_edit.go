@@ -343,7 +343,38 @@ func renderHostBlock(name string, h HostConfig) string {
 		b.WriteString(tomlString(h.HostedGrace))
 		b.WriteString("\n")
 	}
+	writeTOMLList(&b, "files_roots", h.FilesRoots)
+	writeTOMLList(&b, "files_read_roots", h.FilesReadRoots)
+	if h.FilesMinFree != "" {
+		b.WriteString("files_min_free = ")
+		b.WriteString(tomlString(h.FilesMinFree))
+		b.WriteString("\n")
+	}
+	if h.FilesMaxEntries != nil {
+		b.WriteString("files_max_entries = ")
+		b.WriteString(strconv.FormatInt(*h.FilesMaxEntries, 10))
+		b.WriteString("\n")
+	}
+	if h.Pair != "" {
+		b.WriteString("pair = ")
+		b.WriteString(tomlString(h.Pair))
+		b.WriteString("\n")
+	}
 	return b.String()
+}
+
+func writeTOMLList(b *strings.Builder, key string, list []string) {
+	if list == nil {
+		return
+	}
+	parts := make([]string, 0, len(list))
+	for _, s := range list {
+		parts = append(parts, tomlString(s))
+	}
+	b.WriteString(key)
+	b.WriteString(" = [")
+	b.WriteString(strings.Join(parts, ", "))
+	b.WriteString("]\n")
 }
 
 func tomlKey(name string) string {
@@ -413,12 +444,13 @@ func trimTrailingBlank(lines []string) []string {
 // [hosts.NAME] table already. The caller leaves it alone and tells the person.
 var ErrHostTableExists = errors.New("the config has this host table already")
 
-// AddLinkPolicyInFile writes a new [hosts.NAME] table that holds only allow:
-// what the machine of that name may do here when it links in. It never edits
+// AddLinkPolicyInFile writes a new [hosts.NAME] table that holds only allow,
+// what the machine of that name may do here when it links in, and the pair
+// id of the key tuios pair adds for it. It never edits
 // a table that is there: it returns ErrHostTableExists, matched without
 // regard to case as the link policy matches names. tuios pair uses it for a
 // device it has just let in.
-func AddLinkPolicyInFile(path, name string, allow []string) (WriteNote, error) {
+func AddLinkPolicyInFile(path, name string, allow []string, pair string) (WriteNote, error) {
 	if err := federation.ValidHostName(name); err != nil {
 		return WriteNote{}, err
 	}
@@ -454,6 +486,11 @@ func AddLinkPolicyInFile(path, name string, allow []string) (WriteNote, error) {
 	b.WriteString("allow = [")
 	b.WriteString(strings.Join(parts, ", "))
 	b.WriteString("]\n")
+	if pair != "" {
+		b.WriteString("pair = ")
+		b.WriteString(tomlString(pair))
+		b.WriteString("\n")
+	}
 	out := trimTrailingBlank(lines)
 	if len(out) > 0 {
 		out = append(out, "")

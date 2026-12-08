@@ -129,28 +129,46 @@ func (d *Daemon) SetLinkPolicies(hosts map[string]config.HostConfig) {
 
 func (d *Daemon) storeLinkPolicies(policies, file map[string]config.HostConfig) {
 	t := maps.Clone(policies)
-	names := make(map[string]bool, len(file))
-	for k := range file {
+	names := make(map[string]string, len(file))
+	for k, h := range file {
 		if k != config.LinkPolicyDefaultName {
-			names[strings.ToLower(k)] = true
+			names[strings.ToLower(k)] = h.Pair
 		}
 	}
 	d.linkTableNames.Store(&names)
 	d.linkPolicies.Store(&t)
 }
 
-func (d *Daemon) pinnedWithoutTable(cs *connState) (string, bool) {
+type pinRefusal int
+
+const (
+	pinOK pinRefusal = iota
+	pinNoTable
+	pinOtherPairing
+)
+
+func (d *Daemon) pinnedRefusal(cs *connState) (string, pinRefusal) {
 	if cs == nil {
-		return "", false
+		return "", pinOK
 	}
 	cs.mu.Lock()
-	peer, pinned := cs.linkPeer, cs.linkPinned
+	peer, pinned, pair := cs.linkPeer, cs.linkPinned, cs.linkPair
 	cs.mu.Unlock()
 	if !pinned || peer == "" {
-		return "", false
+		return "", pinOK
 	}
 	t := d.linkTableNames.Load()
-	return peer, t == nil || !(*t)[strings.ToLower(peer)]
+	if t == nil {
+		return peer, pinNoTable
+	}
+	want, ok := (*t)[strings.ToLower(peer)]
+	if !ok {
+		return peer, pinNoTable
+	}
+	if subtle.ConstantTimeCompare([]byte(want), []byte(pair)) != 1 {
+		return peer, pinOtherPairing
+	}
+	return peer, pinOK
 }
 
 func (d *Daemon) linkPolicy(cs *connState) config.LinkPolicy {
@@ -164,7 +182,7 @@ func (d *Daemon) linkPolicy(cs *connState) config.LinkPolicy {
 		peer = cs.linkPeer
 		cs.mu.Unlock()
 	}
-	if p, orphan := d.pinnedWithoutTable(cs); orphan {
+	if p, refused := d.pinnedRefusal(cs); refused != pinOK {
 		return config.LinkPolicy{Peer: p, Allow: []string{}, FilesRoots: []string{}}
 	}
 	return config.LinkPolicyFor(hosts, peer)
@@ -172,7 +190,7 @@ func (d *Daemon) linkPolicy(cs *connState) config.LinkPolicy {
 
 type linkPolicyPointer = atomic.Pointer[linkPolicyTable]
 
-type linkTableNamesPointer = atomic.Pointer[map[string]bool]
+type linkTableNamesPointer = atomic.Pointer[map[string]string]
 
 func (d *Daemon) checkLinkVerb(cs *connState, verb string) *verbError {
 	if cs == nil || !cs.viaLink {
@@ -266,7 +284,13 @@ func linkForbidden(d *Daemon, cs *connState, what string, missing []string, reas
 	if policy.AllowSource != "" {
 		table = policy.AllowSource
 	}
-	if p, orphan := d.pinnedWithoutTable(cs); orphan {
+	switch p, refused := d.pinnedRefusal(cs); refused {
+	case pinOtherPairing:
+		LogBasic("Link %s (peer %q, pinned) refused %s: the key's pair id is not the one in [hosts.%s]", cs.clientID, p, what, p)
+		return hintedVerbError(ErrVerbForbidden, what+" is refused: the ssh key of "+p+" belongs to another pairing than the [hosts."+p+"] table on "+here, &VerbHint{
+			Detail: "Nothing was done. To let this device in, pair it again with 'tuios pair' on " + here + ". To remove the key, run 'tuios hosts remove " + p + "' there.",
+		})
+	case pinNoTable:
 		LogBasic("Link %s (peer %q, pinned) refused %s: the config has no [hosts.%s] table", cs.clientID, p, what, p)
 		return hintedVerbError(ErrVerbForbidden, what+" is refused: the ssh key of "+p+" is pinned to a name that has no [hosts."+p+"] table on "+here, &VerbHint{
 			Detail: "Nothing was done. To allow it, add a [hosts." + p + "] table to the config on " + here + ". To remove the key, run 'tuios hosts remove " + p + "' there.",
@@ -300,6 +324,7 @@ func (d *Daemon) verbLinkPeer(cs *connState, params json.RawMessage) (any, *verb
 	var p struct {
 		Peer        string `json:"peer"`
 		Pinned      bool   `json:"pinned"`
+		Pair        string `json:"pair"`
 		SSHAuthSock string `json:"ssh_auth_sock"`
 		Closes      string `json:"closes"`
 		X11Display  string `json:"x11_display"`
@@ -326,6 +351,7 @@ func (d *Daemon) verbLinkPeer(cs *connState, params json.RawMessage) (any, *verb
 	cs.linkPeerSet = true
 	cs.linkPeer = peer
 	cs.linkPinned = p.Pinned
+	cs.linkPair = p.Pair
 	cs.linkAgentSock = p.SSHAuthSock
 	cs.linkCloseToken = rand.Text()
 	cs.takeover = func(br *bufio.Reader) { d.serveConnection(cs, br) }

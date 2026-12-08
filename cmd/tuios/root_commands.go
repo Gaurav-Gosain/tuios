@@ -2351,9 +2351,10 @@ command in authorized_keys to make the policy a boundary:
 				return err
 			}
 			defer stopCPUProfile()
-			return runStdioProxy(stdioProxyAs)
+			return runStdioProxy(stdioProxyAs, stdioProxyPair)
 		},
 	}
 	stdioProxyCmd.Flags().StringVar(&stdioProxyAs, "as", "", "Name of the machine the link comes from, for its link policy. Overrides the name that machine gives")
+	stdioProxyCmd.Flags().StringVar(&stdioProxyPair, "pair", "", "Pair id that tuios pair wrote in the [hosts] table of the --as name")
 	return stdioProxyCmd
 }

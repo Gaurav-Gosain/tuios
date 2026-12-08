@@ -361,7 +361,7 @@ func TestPairAddsAPhoneKey(t *testing.T) {
 	if err != nil || status != http.StatusOK || !reply.OK {
 		t.Fatalf("ASSERTION: the good request was refused: %d %+v %v\nstderr:\n%s", status, reply, err, run.stderr)
 	}
-	wantCommand := ownTuios() + " stdio-proxy --as phone"
+	wantCommand := ownTuios() + " stdio-proxy --as phone --pair " + pairIDIn(t, filepath.Join(xdgDir(base, "XDG_CONFIG_HOME"), "tuios", "config.toml"), "phone")
 	if reply.Device != "phone" || reply.User != me.Username || reply.Command != wantCommand {
 		t.Errorf("ASSERTION: reply %+v, want device phone, user %s, command %q", reply, me.Username, wantCommand)
 	}
@@ -768,12 +768,13 @@ func TestPairLeavesWhatIsThereAlone(t *testing.T) {
 	if exitErr != nil || last["config"] != "written" {
 		t.Errorf("ASSERTION: the result %v, exit %v; want config written", last, exitErr)
 	}
-	wantCfg := cfgBefore + "\n[hosts.tablet]\nallow = [\"list\"]\n"
+	tabletPair := pairIDIn(t, filepath.Join(cfgDir, "config.toml"), "tablet")
+	wantCfg := cfgBefore + "\n[hosts.tablet]\nallow = [\"list\"]\npair = \"" + tabletPair + "\"\n"
 	if data, _ := os.ReadFile(filepath.Join(cfgDir, "config.toml")); string(data) != wantCfg {
 		t.Errorf("ASSERTION: config.toml is\n%q\nwant\n%q", data, wantCfg)
 	}
 	data, _ := os.ReadFile(ak)
-	want := before + "\n" + `command="` + ownTuios() + ` stdio-proxy --as tablet",restrict ` + keyBody(newLine) + " tuios-pair:tablet\n"
+	want := before + "\n" + `command="` + ownTuios() + ` stdio-proxy --as tablet --pair ` + tabletPair + `",restrict ` + keyBody(newLine) + " tuios-pair:tablet\n"
 	if string(data) != want {
 		t.Errorf("ASSERTION: authorized_keys is\n%q\nwant\n%q", data, want)
 	}

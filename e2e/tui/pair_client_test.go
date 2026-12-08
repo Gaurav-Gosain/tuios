@@ -55,7 +55,7 @@ func TestPairClientPairsWithTuiosPair(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ASSERTION: the real link did not pair: %v\nstderr:\n%s", err, run.stderr)
 	}
-	if res.Device != "phone" || !strings.HasSuffix(res.Command, " stdio-proxy --as phone") || res.User == "" {
+	if res.Device != "phone" || !pairedCommand.MatchString(res.Command) || res.User == "" {
 		t.Errorf("ASSERTION: result %+v, want device phone, a user and the forced command", res)
 	}
 	if res.HostKey != keyBody(hostLine) {

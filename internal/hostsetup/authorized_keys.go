@@ -11,6 +11,7 @@ import (
 
 	"charm.land/ssh"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 	"github.com/Gaurav-Gosain/tuios/internal/pathroot"
 	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
 )
@@ -88,4 +89,63 @@ func CheckAuthorizedKeysModes(path string, stderr io.Writer) error {
 		}
 	}
 	return nil
+}
+
+// PinnedKey is a key line whose forced command runs tuios stdio-proxy --as
+// Name. Pair is the --pair id that tuios pair added, empty on a line from
+// before pair ids.
+type PinnedKey struct {
+	Name string
+	Pair string
+}
+
+var (
+	pinnedNamePattern = lazyre.New(`stdio-proxy\s+--as[ =]([A-Za-z0-9._-]+)`)
+	pinnedPairPattern = lazyre.New(`\s--pair[ =]([A-Za-z0-9]+)`)
+)
+
+// PinnedKeys lists the key lines of the file at path that pin a link to a
+// name. A file that cannot be read lists none.
+func PinnedKeys(path string) []PinnedKey {
+	data, err := os.ReadFile(path) //nolint:gosec // the file the person names
+	if err != nil {
+		return nil
+	}
+	var keys []PinnedKey
+	for line := range strings.SplitSeq(string(data), "\n") {
+		_, _, opts, _, err := ssh.ParseAuthorizedKey([]byte(line))
+		if err != nil {
+			continue
+		}
+		for _, opt := range opts {
+			if !strings.HasPrefix(strings.ToLower(opt), "command=") {
+				continue
+			}
+			m := pinnedNamePattern().FindStringSubmatch(opt)
+			if m == nil {
+				continue
+			}
+			k := PinnedKey{Name: m[1]}
+			if p := pinnedPairPattern().FindStringSubmatch(opt); p != nil {
+				k.Pair = p[1]
+			}
+			keys = append(keys, k)
+		}
+	}
+	return keys
+}
+
+// UnpairedPin returns the file of a key line that pins name and carries no
+// pair id, from the files sshd reads by default, or "". Such a key opens a
+// [hosts.NAME] table that any command writes, so a new table of that name
+// would let a removed device in again.
+func UnpairedPin(name string) string {
+	for _, path := range AuthorizedKeysFiles() {
+		for _, k := range PinnedKeys(path) {
+			if k.Pair == "" && strings.EqualFold(k.Name, name) {
+				return path
+			}
+		}
+	}
+	return ""
 }

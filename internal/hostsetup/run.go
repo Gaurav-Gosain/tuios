@@ -555,6 +555,11 @@ func (s *Setup) addAndTest(ctx context.Context, c Choices, res *Result) error {
 		return nil
 	}
 	if s.existing == "" {
+		if keys := UnpairedPin(s.name); keys != "" {
+			err := errors.New(s.name + " was not added here: a key in " + keys + " opens links as " + s.name + ", and a new [hosts." + s.name + "] table lets that key in again. Run 'tuios hosts remove " + s.name + "' to remove the key, or give the host another name")
+			s.say(StepAdd, StateFailed, err.Error())
+			return err
+		}
 		s.say(StepAdd, StateRun, "Add "+s.name+" here.", add)
 		if _, err := config.SetHostInFile(path, s.name, config.HostConfig{Addr: s.host.Addr, SSHOptions: s.host.SSHOptions}); err != nil {
 			s.say(StepAdd, StateFailed, err.Error())

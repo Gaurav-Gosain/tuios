@@ -438,9 +438,9 @@ func hostTrouble(status, reason string) string {
 	return status + ". " + reason
 }
 
-var stdioProxyAs string
+var stdioProxyAs, stdioProxyPair string
 
-func runStdioProxy(pinnedPeer string) error {
+func runStdioProxy(pinnedPeer, pairID string) error {
 	if term.IsTerminal(int(os.Stdin.Fd())) {
 		return errfmt.Errorf("stdio-proxy is not meant to be run by hand. " +
 			"The tuios daemon runs it over ssh to read another machine's listings")
@@ -459,14 +459,14 @@ func runStdioProxy(pinnedPeer string) error {
 		Dial: func(open federation.StreamOpen) (net.Conn, error) {
 			if d := x11.Load(); d != nil {
 				display, auth := d.Env()
-				return session.DialForLinkX11(socketPath, open, pinnedPeer, display, auth)
+				return session.DialForLinkX11(socketPath, open, pinnedPeer, pairID, display, auth)
 			}
-			return session.DialForLink(socketPath, open, pinnedPeer)
+			return session.DialForLink(socketPath, open, pinnedPeer, pairID)
 		},
 		X11: func(offer *federation.Stream, from federation.StreamOpen, openBack func() (io.ReadWriteCloser, error)) {
 			x11fwd.ServeOffer(offer, x11fwd.FarConfig{
 				AuthPath: session.LinkX11AuthPath(socketPath, cmp.Or(pinnedPeer, from.From)),
-				Allowed:  func() error { return session.LinkX11Allowed(socketPath, from, pinnedPeer) },
+				Allowed:  func() error { return session.LinkX11Allowed(socketPath, from, pinnedPeer, pairID) },
 				Open:     openBack,
 				Publish:  func(d *x11fwd.Display) { x11.Store(d) },
 			})

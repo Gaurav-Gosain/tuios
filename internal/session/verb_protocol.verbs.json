@@ -1838,6 +1838,10 @@
         "description": "The name came from stdio-proxy --as on this machine, not from the hub."
       },
       {
+        "name": "pair",
+        "description": "The pair id from stdio-proxy --pair, which tuios pair wrote in the forced command of the key. A pinned connection is refused unless it matches the pair id in the [hosts] table of its name."
+      },
+      {
         "name": "ssh_auth_sock",
         "description": "The SSH_AUTH_SOCK stdio-proxy runs with: the agent the link's ssh forwards. A client attached through the link uses it for ssh_agent = \"follow\"."
       },

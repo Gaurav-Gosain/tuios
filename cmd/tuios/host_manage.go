@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -184,25 +185,19 @@ func runHostAdd(name, addr string, flags hostAddFlags) error {
 		return err
 	}
 	prev, replaced := existing[name]
-
-	entry := config.HostConfig{
-		Addr:              addr,
-		Command:           flags.command,
-		ConnectTimeout:    flags.timeout,
-		SSHOptions:        flags.sshOptions,
-		ReposRoot:         flags.reposRoot,
-		TailscaleLogin:    prev.TailscaleLogin,
-		ForwardX11:        prev.ForwardX11,
-		ForwardX11Trusted: prev.ForwardX11Trusted,
-		X11Display:        prev.X11Display,
-		Allow:             prev.Allow,
-		HoldMail:          prev.HoldMail,
-		HostedGrace:       prev.HostedGrace,
-		Transport:         prev.Transport,
-		TRPAddr:           prev.TRPAddr,
+	if !replaced {
+		if keys := hostsetup.UnpairedPin(name); keys != "" {
+			return errfmt.Errorf("host %q was not added: a key in %s opens links as %s, and a new [hosts.%s] table lets that key in again.\nRun 'tuios hosts remove %s' to remove the key, or give the host another name", name, keys, name, name, name)
+		}
 	}
-	if entry.ReposRoot == "" {
-		entry.ReposRoot = prev.ReposRoot
+
+	entry := prev
+	entry.Addr = addr
+	entry.Command = flags.command
+	entry.ConnectTimeout = flags.timeout
+	entry.SSHOptions = flags.sshOptions
+	if flags.reposRoot != "" {
+		entry.ReposRoot = flags.reposRoot
 	}
 	note, err := config.SetHostInFile(path, name, entry)
 	if err != nil {
@@ -247,13 +242,16 @@ func runHostRemove(name string) error {
 	if err != nil {
 		return errfmt.Errorf("cannot find the config file: %w", err)
 	}
-	keys := hostsetup.AuthorizedKeysPath()
-	n, err := hostsetup.RemoveAuthorizedKeys(keys, name)
-	if err != nil {
-		return errfmt.Errorf("cannot remove the ssh key of %s from %s: %w. Nothing was removed. Fix the file, then run 'tuios hosts remove %s' again", name, keys, err, name)
-	}
-	if n > 0 {
-		fmt.Printf("The ssh key of %s that tuios added is removed from ~/.ssh/authorized_keys.\n", name)
+	n := 0
+	for _, keys := range hostsetup.AuthorizedKeysFiles() {
+		got, err := hostsetup.RemoveAuthorizedKeys(keys, name)
+		if err != nil {
+			return errfmt.Errorf("cannot remove the ssh key of %s from %s: %w. Nothing more was removed. Fix the file, then run 'tuios hosts remove %s' again", name, keys, err, name)
+		}
+		if got > 0 {
+			fmt.Printf("The ssh key of %s that tuios added is removed from ~/.ssh/%s.\n", name, filepath.Base(keys))
+		}
+		n += got
 	}
 	removed, err := config.RemoveHostFromFile(path, name)
 	if err != nil {

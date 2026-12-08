@@ -82,6 +82,11 @@ type HostConfig struct {
 	// make here in ten minutes, over the link. Nil inherits [hosts."*"] and
 	// then DefaultFilesMaxEntries; 0 turns the bound off.
 	FilesMaxEntries *int64 `toml:"files_max_entries,omitempty"`
+	// Pair is the id tuios pair wrote for the device of this name. The key it
+	// pinned sends the same id, and the daemon refuses a pinned key whose id
+	// is not this one, so a table written later under the same name does not
+	// open the link for an old key.
+	Pair string `toml:"pair,omitempty"`
 }
 
 // HasLinkPolicy reports whether the entry says anything about what the

@@ -17,18 +17,18 @@ func TestLinkX11AllowedFollowsThePolicy(t *testing.T) {
 		"laptop": {Allow: []string{"list", "open"}},
 		"desk":   {Allow: []string{"list", "x11"}},
 	})
-	if err := LinkX11Allowed(sp, federation.StreamOpen{From: "laptop"}, ""); err == nil {
+	if err := LinkX11Allowed(sp, federation.StreamOpen{From: "laptop"}, "", ""); err == nil {
 		t.Error("ASSERTION: a peer without x11 in allow may forward X11")
 	} else if !strings.Contains(err.Error(), "x11") || !strings.Contains(err.Error(), "laptop") {
 		t.Errorf("the refusal %q does not name x11 and the peer", err)
 	}
-	if err := LinkX11Allowed(sp, federation.StreamOpen{From: "desk"}, ""); err != nil {
+	if err := LinkX11Allowed(sp, federation.StreamOpen{From: "desk"}, "", ""); err != nil {
 		t.Errorf("a peer with x11 was refused: %v", err)
 	}
-	if err := LinkX11Allowed(sp, federation.StreamOpen{From: "desk"}, "laptop"); err == nil {
+	if err := LinkX11Allowed(sp, federation.StreamOpen{From: "desk"}, "laptop", ""); err == nil {
 		t.Error("ASSERTION: the hub's name won over the pinned one")
 	}
-	if err := LinkX11Allowed(sp, federation.StreamOpen{From: "other"}, ""); err != nil {
+	if err := LinkX11Allowed(sp, federation.StreamOpen{From: "other"}, "", ""); err != nil {
 		t.Errorf("a peer with the default policy was refused: %v", err)
 	}
 }
@@ -39,7 +39,7 @@ func TestLinkX11AllowedFollowsThePolicy(t *testing.T) {
 func TestDialForLinkX11IsAccepted(t *testing.T) {
 	d, sp := startTestDaemon(t)
 	makeSessionWithWindow(t, d, "work")
-	conn, err := DialForLinkX11(sp, federation.StreamOpen{From: "laptop"}, "", "localhost:10.0", "/run/user/1/tuios/x11-laptop.auth")
+	conn, err := DialForLinkX11(sp, federation.StreamOpen{From: "laptop"}, "", "", "localhost:10.0", "/run/user/1/tuios/x11-laptop.auth")
 	if err != nil {
 		t.Fatalf("ASSERTION: a link connection that names its X11 display was refused: %v", err)
 	}

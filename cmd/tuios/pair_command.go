@@ -23,7 +23,6 @@ import (
 	"os/signal"
 	"os/user"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -428,9 +427,9 @@ func pairNameInUse(device string, hosts map[string]config.HostConfig, keysPath s
 			return fmt.Sprintf("config.toml has a [hosts.%s] table", key)
 		}
 	}
-	for _, name := range pairPinnedNames(keysPath) {
-		if strings.EqualFold(name, device) {
-			return fmt.Sprintf("a key in %s opens links as %s already", keysPath, name)
+	for _, k := range hostsetup.PinnedKeys(keysPath) {
+		if strings.EqualFold(k.Name, device) {
+			return fmt.Sprintf("a key in %s opens links as %s already", keysPath, k.Name)
 		}
 	}
 	for _, name := range ownNames {
@@ -439,31 +438,6 @@ func pairNameInUse(device string, hosts map[string]config.HostConfig, keysPath s
 		}
 	}
 	return ""
-}
-
-var pairPinnedNamePattern = regexp.MustCompile(`stdio-proxy\s+--as[ =]([A-Za-z0-9._-]+)`)
-
-func pairPinnedNames(keysPath string) []string {
-	data, err := os.ReadFile(keysPath) //nolint:gosec // the file the person names
-	if err != nil {
-		return nil
-	}
-	var names []string
-	for line := range strings.SplitSeq(string(data), "\n") {
-		_, _, opts, _, err := ssh.ParseAuthorizedKey([]byte(line))
-		if err != nil {
-			continue
-		}
-		for _, opt := range opts {
-			if !strings.HasPrefix(strings.ToLower(opt), "command=") {
-				continue
-			}
-			if m := pairPinnedNamePattern.FindStringSubmatch(opt); m != nil {
-				names = append(names, m[1])
-			}
-		}
-	}
-	return names
 }
 
 func pairPeerAddrs(ctx context.Context, hosts map[string]config.HostConfig, tailnet func() []federation.TailnetMachine) map[netip.Addr]string {
@@ -1085,13 +1059,14 @@ func (s *pairServer) handle(r pairHTTP) (int, pairReply, *pairResult) {
 	default:
 	}
 
-	note, err := s.writePolicy(device)
+	pairID := rand.Text()
+	note, err := s.writePolicy(device, pairID)
 	if err != nil {
 		s.finish(nil, err)
 		return http.StatusInternalServerError, pairReply{Error: "The computer cannot save the policy for this device. It did not add the key."}, nil
 	}
 
-	command := s.tuiosPath + " stdio-proxy --as " + device
+	command := s.tuiosPath + " stdio-proxy --as " + device + " --pair " + pairID
 	line := `command="` + command + `",restrict ` + strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub))) + " tuios-pair:" + device
 	if err := hostsetup.AppendAuthorizedKey(s.keysPath, line); err != nil {
 		s.finish(nil, errfmt.Errorf("cannot add the key to %s: %w. config.toml has a new [hosts.%s] table. Remove it before you pair this device again", s.keysPath, err, device))
@@ -1174,8 +1149,8 @@ func (s *pairServer) confirm(device, keyType, fp, check, from string) (bool, str
 	}
 }
 
-func (s *pairServer) writePolicy(device string) (string, error) {
-	note, err := config.AddLinkPolicyInFile(s.config, device, s.allow)
+func (s *pairServer) writePolicy(device, pairID string) (string, error) {
+	note, err := config.AddLinkPolicyInFile(s.config, device, s.allow, pairID)
 	if errors.Is(err, config.ErrHostTableExists) {
 		return "", errfmt.Errorf("config.toml got a [hosts.%s] table while tuios waited. tuios did not change it and did not add the key. Run tuios pair again with another name", device)
 	}
@@ -1186,6 +1161,9 @@ func (s *pairServer) writePolicy(device string) (string, error) {
 	hosts, err := config.HostsInFile(s.config)
 	if err != nil {
 		return "", errfmt.Errorf("config.toml does not read after tuios wrote [hosts.%s]: %w. tuios did not add the key. Correct the file", device, err)
+	}
+	if hosts[device].Pair != pairID {
+		return "", errfmt.Errorf("after the write, [hosts.%s] does not hold the pair id of this pairing. tuios did not add the key. Correct the file", device)
 	}
 	got := config.LinkPolicyFor(hosts, device)
 	if got.Source != "hosts."+device || !sameCapabilities(got.Allow, s.allow) {

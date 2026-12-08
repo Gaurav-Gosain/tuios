@@ -39,35 +39,40 @@ var ErrLinkSocketMissing = errors.New("the daemon here holds links to a policy a
 //
 // A daemon with no link socket at all is either from before link sockets, and
 // then the proxy uses its main socket as it always did, or it is a daemon that
-// failed to open one. hello tells the two apart: a daemon that reports
-// link_policy is refused rather than reached on a socket that would give the
-// hub everything.
-func DialForLink(socketPath string, open federation.StreamOpen, pinnedPeer string) (net.Conn, error) {
-	return DialForLinkX11(socketPath, open, pinnedPeer, "", "")
+// failed to open one or does not accept yet. hello tells them apart: only a
+// daemon whose hello answer lacks link_policy is reached on its main socket,
+// which would give the hub everything. A proxy pinned with --as never falls
+// back.
+func DialForLink(socketPath string, open federation.StreamOpen, pinnedPeer, pairID string) (net.Conn, error) {
+	return DialForLinkX11(socketPath, open, pinnedPeer, pairID, "", "")
 }
 
 // DialForLinkX11 is DialForLink for a link that forwards X11: it tells the
 // daemon the display and Xauthority file that panes opened over this
 // connection get. Empty values give none.
-func DialForLinkX11(socketPath string, open federation.StreamOpen, pinnedPeer, display, xauthority string) (net.Conn, error) {
+func DialForLinkX11(socketPath string, open federation.StreamOpen, pinnedPeer, pairID, display, xauthority string) (net.Conn, error) {
 	agent := os.Getenv("SSH_AUTH_SOCK")
-	peer, pinned := open.From, false
+	id := linkIdentity{peer: open.From}
 	if pinnedPeer != "" {
-		peer, pinned = pinnedPeer, true
+		id = linkIdentity{peer: pinnedPeer, pinned: true, pair: pairID}
 	}
 	if open.Human {
-		if conn, err := dialLinkSocket(LinkHumanSocketPath(socketPath), peer, pinned, agent, display, xauthority); err == nil {
+		if conn, err := dialLinkSocket(LinkHumanSocketPath(socketPath), id, agent, display, xauthority); err == nil {
 			return conn, nil
 		}
 	}
-	conn, err := dialLinkSocket(LinkSocketPath(socketPath), peer, pinned, agent, display, xauthority)
+	conn, err := dialLinkSocket(LinkSocketPath(socketPath), id, agent, display, xauthority)
 	if err == nil {
 		return conn, nil
 	}
 	if _, ok := errors.AsType[*linkHandshakeError](err); ok {
 		return nil, err
 	}
-	if daemonHoldsLinkPolicy(socketPath) {
+	old, err := daemonPredatesLinkSockets(socketPath)
+	if err != nil {
+		return nil, err
+	}
+	if !old || id.pinned {
 		return nil, ErrLinkSocketMissing
 	}
 	return net.DialTimeout("unix", socketPath, linkDialTimeout)
@@ -77,12 +82,18 @@ type linkHandshakeError struct{ verr *verbError }
 
 func (e *linkHandshakeError) Error() string { return "link-peer refused: " + e.verr.Error() }
 
-func dialLinkSocket(path, peer string, pinned bool, agent, display, xauthority string) (net.Conn, error) {
+type linkIdentity struct {
+	peer   string
+	pinned bool
+	pair   string
+}
+
+func dialLinkSocket(path string, id linkIdentity, agent, display, xauthority string) (net.Conn, error) {
 	conn, err := net.DialTimeout("unix", path, linkDialTimeout)
 	if err != nil {
 		return nil, err
 	}
-	params := linkPeerParams(peer, pinned, agent)
+	params := linkPeerParams(id, agent)
 	if display != "" {
 		params["x11_display"] = display
 		params["x11_authority"] = xauthority
@@ -97,7 +108,7 @@ func dialLinkSocket(path, peer string, pinned bool, agent, display, xauthority s
 		if token == "" {
 			return conn, nil
 		}
-		return &linkConn{Conn: conn, path: path, peer: peer, pinned: pinned, token: token}, nil
+		return &linkConn{Conn: conn, path: path, id: id, token: token}, nil
 	case verr.Code == ErrVerbUnknownVerb:
 		_ = conn.Close()
 		return net.DialTimeout("unix", path, linkDialTimeout)
@@ -142,10 +153,9 @@ func linkHandshake(conn net.Conn, params map[string]any) (linkPeerReply, *verbEr
 
 type linkConn struct {
 	net.Conn
-	path   string
-	peer   string
-	pinned bool
-	token  string
+	path  string
+	id    linkIdentity
+	token string
 }
 
 func (c *linkConn) NoteClosedOnPurpose() {
@@ -154,7 +164,7 @@ func (c *linkConn) NoteClosedOnPurpose() {
 		return
 	}
 	defer func() { _ = conn.Close() }()
-	params := linkPeerParams(c.peer, c.pinned, "")
+	params := linkPeerParams(c.id, "")
 	params["closes"] = c.token
 	_, _, _ = linkHandshake(conn, params)
 }
@@ -166,8 +176,11 @@ func (c *linkConn) CloseWrite() error {
 	return nil
 }
 
-func linkPeerParams(peer string, pinned bool, agent string) map[string]any {
-	p := map[string]any{"peer": peer, "pinned": pinned}
+func linkPeerParams(id linkIdentity, agent string) map[string]any {
+	p := map[string]any{"peer": id.peer, "pinned": id.pinned}
+	if id.pair != "" {
+		p["pair"] = id.pair
+	}
 	if agent != "" {
 		p["ssh_auth_sock"] = agent
 	}
@@ -189,27 +202,30 @@ func readLineUnbuffered(conn net.Conn, limit int) ([]byte, error) {
 	return nil, errors.New("the daemon's reply line is too long")
 }
 
-func daemonHoldsLinkPolicy(socketPath string) bool {
+func daemonPredatesLinkSockets(socketPath string) (bool, error) {
 	conn, err := net.DialTimeout("unix", socketPath, linkDialTimeout)
 	if err != nil {
-		return false
+		return false, err
 	}
 	defer func() { _ = conn.Close() }()
 	req, _ := jsonx.Marshal(verbRequest{ID: json.RawMessage(`0`), Verb: "hello"})
 	_ = conn.SetDeadline(time.Now().Add(linkDialTimeout))
 	if _, err := conn.Write(append(req, '\n')); err != nil {
-		return false
+		return false, nil
 	}
 	line, err := readLineUnbuffered(conn, maxLinkHandshakeReply)
 	if err != nil {
-		return false
+		return false, nil
 	}
 	var resp struct {
-		Result struct {
+		Result *struct {
 			LinkPolicy bool `json:"link_policy"`
 		} `json:"result"`
 	}
-	return jsonx.Unmarshal(line, &resp) == nil && resp.Result.LinkPolicy
+	if jsonx.Unmarshal(line, &resp) != nil || resp.Result == nil {
+		return false, nil
+	}
+	return !resp.Result.LinkPolicy, nil
 }
 
 // ValidLinkPeerName reports whether name can be a peer name, for stdio-proxy's
@@ -224,17 +240,18 @@ func ValidLinkPeerName(name string) error {
 // LinkX11Allowed asks the daemon whether the peer that opened offer may
 // forward X11 here: the x11 capability of its link policy. It returns nil
 // when it may, or an error the person on the other machine reads.
-func LinkX11Allowed(socketPath string, offer federation.StreamOpen, pinnedPeer string) error {
-	peer, pinned := offer.From, false
+func LinkX11Allowed(socketPath string, offer federation.StreamOpen, pinnedPeer, pairID string) error {
+	id := linkIdentity{peer: offer.From}
 	if pinnedPeer != "" {
-		peer, pinned = pinnedPeer, true
+		id = linkIdentity{peer: pinnedPeer, pinned: true, pair: pairID}
 	}
+	peer := id.peer
 	conn, err := net.DialTimeout("unix", LinkSocketPath(socketPath), linkDialTimeout)
 	if err != nil {
 		return errors.New("the tuios daemon on this machine is not running")
 	}
 	defer func() { _ = conn.Close() }()
-	reply, verr, err := linkHandshake(conn, linkPeerParams(peer, pinned, ""))
+	reply, verr, err := linkHandshake(conn, linkPeerParams(id, ""))
 	switch {
 	case err != nil:
 		return errors.New("the tuios daemon on this machine did not answer")

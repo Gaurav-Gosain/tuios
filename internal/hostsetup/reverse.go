@@ -269,6 +269,18 @@ func AuthorizedKeysPath() string {
 	return filepath.Join(home, ".ssh", "authorized_keys")
 }
 
+// AuthorizedKeysFiles are the files sshd reads keys from by default:
+// authorized_keys and authorized_keys2 in ~/.ssh. tuios hosts remove cleans
+// both, and a key line in either one counts as able to log in.
+func AuthorizedKeysFiles() []string {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
+	dir := filepath.Join(home, ".ssh")
+	return []string{filepath.Join(dir, "authorized_keys"), filepath.Join(dir, "authorized_keys2")}
+}
+
 // AppendAuthorizedKey adds one line to the file. It makes the folder (0700)
 // and the file (0600) when they are missing, and leaves the modes of ones
 // that exist alone.

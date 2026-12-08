@@ -138,6 +138,8 @@ var fileKeys = []FileKey{
 		Description: "The free space a write must leave on its disk: a whole number with B, KB, MB, GB, TB, KiB, MiB, GiB or TiB. 0 turns the check off."},
 	{Path: "hosts.NAME.files_max_entries", Type: OptionInt, Section: "hosts", Default: strconv.Itoa(DefaultFilesMaxEntries),
 		Description: "The most new files and folders the machine may make here in ten minutes. Past it, a copy waits. 0 turns the bound off."},
+	{Path: "hosts.NAME.pair", Type: OptionString, Section: "hosts", Default: "not set",
+		Description: "The pair id that tuios pair writes for a device. The key of the device opens only the table that holds its id. Do not edit it."},
 
 	{Path: "tailscale.enabled", Type: OptionBool, Section: "tailscale", Default: "true",
 		Description: "Offer the machines of your tailnet as addresses. The list is empty on a machine that is not on a tailnet."},

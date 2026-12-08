@@ -605,6 +605,7 @@ The description of a table names its keys.
 | <a id="hosts.NAME.files_read_roots"></a>`hosts.NAME.files_read_roots` | list | not set | The folders the machine may read. Not set allows every file you can read, apart from the read deny list. A list also allows the folders of files_roots. |
 | <a id="hosts.NAME.files_min_free"></a>`hosts.NAME.files_min_free` | string | `1GiB` | The free space a write must leave on its disk: a whole number with B, KB, MB, GB, TB, KiB, MiB, GiB or TiB. 0 turns the check off. |
 | <a id="hosts.NAME.files_max_entries"></a>`hosts.NAME.files_max_entries` | int | `20000` | The most new files and folders the machine may make here in ten minutes. Past it, a copy waits. 0 turns the bound off. |
+| <a id="hosts.NAME.pair"></a>`hosts.NAME.pair` | string | not set | The pair id that tuios pair writes for a device. The key of the device opens only the table that holds its id. Do not edit it. |
 
 ### tailscale
 
