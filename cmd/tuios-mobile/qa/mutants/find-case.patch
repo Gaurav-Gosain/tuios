@@ -1,0 +1,21 @@
+diff --git a/internal/appui/termview/find.go b/internal/appui/termview/find.go
+index a3cc93770..4f7355f38 100644
+--- a/internal/appui/termview/find.go
++++ b/internal/appui/termview/find.go
+@@ -16,7 +16,6 @@ type Match struct {
+ // screen, the oldest first, without regard to case. A match does not cross
+ // rows. An empty q finds nothing.
+ func (t *Term) Find(q string) []Match {
+-	q = strings.ToLower(q)
+ 	if q == "" {
+ 		return nil
+ 	}
+@@ -33,7 +32,7 @@ func (t *Term) Find(q string) []Match {
+ 			if c == "" {
+ 				continue
+ 			}
+-			lc := strings.ToLower(c)
++			lc := c
+ 			for range len(lc) {
+ 				cols = append(cols, i)
+ 			}

@@ -1,0 +1,13 @@
+diff --git a/cmd/tuios-mobile/phone/find.go b/cmd/tuios-mobile/phone/find.go
+index 9767405cd..d1de58d7b 100644
+--- a/cmd/tuios-mobile/phone/find.go
++++ b/cmd/tuios-mobile/phone/find.go
+@@ -55,7 +55,7 @@ func (a *App) findStep(p Pane, older bool) {
+ 	case i < 0:
+ 		i = 0
+ 	case older:
+-		i = (i - 1 + len(ms)) % len(ms)
++		i = (i + 1) % len(ms)
+ 	default:
+ 		i = (i + 1) % len(ms)
+ 	}

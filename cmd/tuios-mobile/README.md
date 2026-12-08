@@ -18,7 +18,8 @@ It shows what your agents need from you and lets you answer:
   screen while no TUI client shows its session (see below). On a large screen the
   session's layout tree is drawn as tiles, the panes that wait first, with
   chips for the panes that do not fit. A key bar shows only when no
-  hardware keyboard is there. Gestures run action ids
+  hardware keyboard is there. The pane menu finds text in the pane and
+  its scrollback, copies the selection and pastes. Gestures run action ids
   (`internal/appui/gestures.go`). A mouse and a trackpad work.
 - **Foldables**: the app reads the fold posture and keeps content off the
   hinge (`fold`, FF1), and reads hardware keyboards and pointers
@@ -110,6 +111,11 @@ An Android emulator reaches the machine's 127.0.0.1 at 10.0.2.2.
 - `qa/search.sh` checks the Inbox search: a search for one agent shows its
   approval on the card, and Allow reaches that agent and not the other.
   `qa/mutants/search-keeps-decision.patch` is a bug it must catch.
+- `qa/find.sh` checks Find in pane: it counts matches in any case, steps
+  through them both ways deep into the scrollback, and copies and pastes
+  each match back into the pane, whose program records what it gets.
+  `qa/mutants/find-case.patch` and `qa/mutants/find-steps-newer.patch`
+  are bugs it must catch.
 - `qa/stale.sh` checks approvals that can no longer be answered: when the
   program in a pane ends, its approval leaves the Inbox; when a hold ends,
   the sheet and the row say why and offer no Allow button.
