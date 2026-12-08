@@ -332,7 +332,7 @@ func (g *KittyGuestImages) checkFileAsync(medium KittyGraphicsMedium, path strin
 			}
 			g.send(write, r, failed)
 		case <-time.After(timeout):
-			g.send(write, r, "EBADF:Failed to open file for graphics transmission: timed out")
+			g.send(write, r, KittyFileReadError)
 			<-done
 		}
 	}()
