@@ -42,7 +42,6 @@ var exampleOutcomes = map[string]exampleOutcome{
 	"set-task-stage#0":       {errCode: ErrVerbNoTask, why: "the fixture's session holds no task card"},
 	"list-dock-components#0": {errCode: ErrVerbNeedsClient, why: "the dock is drawn by a client"},
 	"daemon-upgrade#0":       {errCode: ErrVerbUpgradeRefused, why: "the fixture daemon has no tuios command line to exec"},
-	"port-connect#0":         {errCode: ErrVerbPortClosed, why: "nothing listens on port 8080 in the fixture"},
 	"apply-config#0":         {errCode: ErrVerbCommandFailed, why: "the fixture daemon reads no config file"},
 	"apply-config#1":         {errCode: ErrVerbCommandFailed, why: "the fixture daemon reads no config file"},
 	"list-dock-components#1": {errCode: ErrVerbNeedsClient, why: "the dock is drawn by a client"},
@@ -257,6 +256,9 @@ func TestEveryVerbExampleReachesItsHandler(t *testing.T) {
 				freshWorkSession(t, d)
 
 				skipIfExampleNeedsAMissingProgram(t, example)
+				if name == "port-connect" {
+					example = servePortOf(t, example)
+				}
 
 				want := exampleOutcomes[key]
 				budget := answerBudget
@@ -420,6 +422,38 @@ func callOnce(t *testing.T, socketPath, line string, budget time.Duration) (map[
 		t.Fatalf("the daemon answered something that is not JSON: %q (%v)", raw, err)
 	}
 	return resp, nil
+}
+
+func servePortOf(t *testing.T, example string) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen on a free port: %v", err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			_ = c.Close()
+		}
+	}()
+	var call map[string]any
+	if err := json.Unmarshal([]byte(example), &call); err != nil {
+		t.Fatalf("the example is not JSON: %v", err)
+	}
+	params, ok := call["params"].(map[string]any)
+	if !ok {
+		t.Fatalf("the example has no params: %s", example)
+	}
+	params["port"] = ln.Addr().(*net.TCPAddr).Port
+	out, err := json.Marshal(call)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
 }
 
 func skipIfExampleNeedsAMissingProgram(t *testing.T, example string) {
