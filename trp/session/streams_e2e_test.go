@@ -144,6 +144,48 @@ func downWaits(sh *linkshim.Shim) (w [linkshim.WaitBuckets]int64) {
 	return w
 }
 
+func queueFull(sh *linkshim.Shim, limit time.Duration) bool {
+	for i := int(limit * 9 / 10 / time.Millisecond); i < linkshim.WaitBuckets; i++ {
+		if sh.Stats.DownWait[i].Load() > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func queueDrained(sh *linkshim.Shim, limit time.Duration, from [linkshim.WaitBuckets]int64) bool {
+	for i := range int(limit / 10 / time.Millisecond) {
+		if sh.Stats.DownWait[i].Load() > from[i] {
+			return true
+		}
+	}
+	return false
+}
+
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	tick := time.NewTicker(10 * time.Millisecond)
+	defer tick.Stop()
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("%s in 20s", what)
+		}
+		<-tick.C
+	}
+}
+
+func waitSteady(t *testing.T, sh *linkshim.Shim, p *Pacer, limit time.Duration) {
+	t.Helper()
+	if p == nil {
+		waitFor(t, "the unpaced bulk lane did not fill the bottleneck queue", func() bool { return queueFull(sh, limit) })
+		return
+	}
+	waitFor(t, "the pacer did not leave startup", func() bool { return !p.Stats().Startup })
+	from := downWaits(sh)
+	waitFor(t, "the bottleneck queue did not drain after the pacer left startup", func() bool { return queueDrained(sh, limit, from) })
+}
+
 func keysUnderBulk(t *testing.T, quic, bulk, paced bool, dur time.Duration) echoRun {
 	t.Helper()
 	prof := linkshim.Profile{Delay: 25 * time.Millisecond, Rate: 20e6, Queue: 50 * time.Millisecond}
@@ -159,8 +201,8 @@ func keysUnderBulk(t *testing.T, quic, bulk, paced bool, dur time.Duration) echo
 			go func() { _, _ = io.Copy(st, st) }()
 		}
 	}()
+	var p *Pacer
 	if bulk {
-		var p *Pacer
 		if paced {
 			p = NewPacer(s.RTTStats)
 		}
@@ -196,8 +238,10 @@ func keysUnderBulk(t *testing.T, quic, bulk, paced bool, dur time.Duration) echo
 	if err != nil {
 		t.Fatal(err)
 	}
-	warm := time.NewTimer(2 * time.Second)
-	<-warm.C
+	if bulk {
+		waitSteady(t, sh, p, prof.Queue)
+	}
+	from := got.Load()
 	waits := downWaits(sh)
 	start := time.Now()
 	var lat []time.Duration
@@ -224,8 +268,8 @@ func keysUnderBulk(t *testing.T, quic, bulk, paced bool, dur time.Duration) echo
 		queue95:   waitAt(waits, end, 95),
 		p95:       lat[len(lat)*95/100],
 		p99:       lat[len(lat)*99/100],
-		bulkBytes: got.Load(),
-		dur:       time.Since(start) + 2*time.Second,
+		bulkBytes: got.Load() - from,
+		dur:       time.Since(start),
 	}
 }
 
@@ -248,6 +292,15 @@ func keysUnderBulk(t *testing.T, quic, bulk, paced bool, dur time.Duration) echo
 // Each carrier runs it, because each gives the pacer a different RTT feed:
 // QUIC a sample per ack, the TCP carrier a ping sample about once per round
 // trip while bulk data flows.
+//
+// Each lane is measured once it has left its start, with the same signals on
+// both carriers. The unpaced lane is steady once a wait at the bottleneck
+// comes within a tenth of the queue cap. A drop count would not do: the shim
+// stalls a TCP sender at the cap and never drops. The paced lane is steady
+// once the pacer leaves startup and then a wait falls under a tenth of the
+// cap. On TCP the startup overshoot sits in the kernel socket buffers and
+// drains through a full queue after the pacer has cut, so the pacer state
+// alone would measure that overshoot.
 func TestE2EPacedBulkKeepsKeystrokesFast(t *testing.T) {
 	if testing.Short() {
 		t.Skip("a timing test of 40 seconds")
