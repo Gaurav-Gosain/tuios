@@ -20,6 +20,9 @@ TRP is a draft. It is experimental. The wire format can change without notice.
 - `relay` is the relay protocol (trp-relay/1): a server that passes QUIC
   packets between peers by node id, and its client. It is experimental. The
   schema is `proto/relay.proto`.
+- `reach` is a `net.PacketConn` over relays. QUIC runs on it to reach a
+  peer by its node id: `transport.Listener.ServePacket` on a server,
+  `transport.Dialer.DialPacket` on a client. It is experimental.
 
 The schema is `proto/tuios.proto`. Any protobuf library can read and write
 the messages. The generated Go code makes the same bytes as the official Go

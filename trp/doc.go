@@ -18,4 +18,6 @@
 //     vectors in testdata/vectors.
 //   - relay: the relay protocol, a server that passes packets between peers
 //     by node id, and its client.
+//   - reach: a net.PacketConn over relays, which QUIC runs on to reach a
+//     peer by its node id.
 package trp
