@@ -15382,6 +15382,324 @@ func (msgs Messages) PluginNeedsLocal(name string) string {
 	return Catalog.Format(msgs.locale, "pluginNeedsLocal", map[string]any{"name": name})
 }
 
+// PluginAllowTitle says "Allow the plugin {name}?"
+// in the language the app shows.
+func PluginAllowTitle(name string) string { return In(i18n.Locale()).PluginAllowTitle(name) }
+
+// PluginAllowTitle says "Allow the plugin {name}?"
+// in the language of msgs.
+func (msgs Messages) PluginAllowTitle(name string) string {
+	return Catalog.Format(msgs.locale, "pluginAllowTitle", map[string]any{"name": name})
+}
+
+// PluginFrom says "from {source}"
+// in the language the app shows.
+func PluginFrom(source string) string { return In(i18n.Locale()).PluginFrom(source) }
+
+// PluginFrom says "from {source}"
+// in the language of msgs.
+func (msgs Messages) PluginFrom(source string) string {
+	return Catalog.Format(msgs.locale, "pluginFrom", map[string]any{"source": source})
+}
+
+// PluginFromFolder says "from the folder {folder}"
+// in the language the app shows.
+func PluginFromFolder(folder string) string { return In(i18n.Locale()).PluginFromFolder(folder) }
+
+// PluginFromFolder says "from the folder {folder}"
+// in the language of msgs.
+func (msgs Messages) PluginFromFolder(folder string) string {
+	return Catalog.Format(msgs.locale, "pluginFromFolder", map[string]any{"folder": folder})
+}
+
+// PluginRunsHead says "It runs on its own, with your rights:"
+// in the language the app shows.
+func PluginRunsHead() string { return In(i18n.Locale()).PluginRunsHead() }
+
+// PluginRunsHead says "It runs on its own, with your rights:"
+// in the language of msgs.
+func (msgs Messages) PluginRunsHead() string {
+	return Catalog.Format(msgs.locale, "pluginRunsHead", nil)
+}
+
+// PluginRunsNothing says "nothing"
+// in the language the app shows.
+func PluginRunsNothing() string { return In(i18n.Locale()).PluginRunsNothing() }
+
+// PluginRunsNothing says "nothing"
+// in the language of msgs.
+func (msgs Messages) PluginRunsNothing() string {
+	return Catalog.Format(msgs.locale, "pluginRunsNothing", nil)
+}
+
+// PluginRunsMore says "And {count} more. Run tuios plugins info {id} to see all."
+// in the language the app shows.
+func PluginRunsMore(count string, id string) string {
+	return In(i18n.Locale()).PluginRunsMore(count, id)
+}
+
+// PluginRunsMore says "And {count} more. Run tuios plugins info {id} to see all."
+// in the language of msgs.
+func (msgs Messages) PluginRunsMore(count string, id string) string {
+	return Catalog.Format(msgs.locale, "pluginRunsMore", map[string]any{"count": count, "id": id})
+}
+
+// PluginGrantsNone says "It can use tuios only for what every pane may do."
+// in the language the app shows.
+func PluginGrantsNone() string { return In(i18n.Locale()).PluginGrantsNone() }
+
+// PluginGrantsNone says "It can use tuios only for what every pane may do."
+// in the language of msgs.
+func (msgs Messages) PluginGrantsNone() string {
+	return Catalog.Format(msgs.locale, "pluginGrantsNone", nil)
+}
+
+// PluginGrantsHead says "It can use tuios with these grants:"
+// in the language the app shows.
+func PluginGrantsHead() string { return In(i18n.Locale()).PluginGrantsHead() }
+
+// PluginGrantsHead says "It can use tuios with these grants:"
+// in the language of msgs.
+func (msgs Messages) PluginGrantsHead() string {
+	return Catalog.Format(msgs.locale, "pluginGrantsHead", nil)
+}
+
+// PluginNoSandbox says "Grants are not a sandbox. It can read your files."
+// in the language the app shows.
+func PluginNoSandbox() string { return In(i18n.Locale()).PluginNoSandbox() }
+
+// PluginNoSandbox says "Grants are not a sandbox. It can read your files."
+// in the language of msgs.
+func (msgs Messages) PluginNoSandbox() string {
+	return Catalog.Format(msgs.locale, "pluginNoSandbox", nil)
+}
+
+// PluginTypeWord says "To allow it, type {word} and press Enter:"
+// in the language the app shows.
+func PluginTypeWord(word string) string { return In(i18n.Locale()).PluginTypeWord(word) }
+
+// PluginTypeWord says "To allow it, type {word} and press Enter:"
+// in the language of msgs.
+func (msgs Messages) PluginTypeWord(word string) string {
+	return Catalog.Format(msgs.locale, "pluginTypeWord", map[string]any{"word": word})
+}
+
+// PluginTypeFirst says "Type {word} in the field, then press Enter."
+// in the language the app shows.
+func PluginTypeFirst(word string) string { return In(i18n.Locale()).PluginTypeFirst(word) }
+
+// PluginTypeFirst says "Type {word} in the field, then press Enter."
+// in the language of msgs.
+func (msgs Messages) PluginTypeFirst(word string) string {
+	return Catalog.Format(msgs.locale, "pluginTypeFirst", map[string]any{"word": word})
+}
+
+// PluginLaterNote says "Not now leaves it off. You can answer later with tuios plugins approve."
+// in the language the app shows.
+func PluginLaterNote() string { return In(i18n.Locale()).PluginLaterNote() }
+
+// PluginLaterNote says "Not now leaves it off. You can answer later with tuios plugins approve."
+// in the language of msgs.
+func (msgs Messages) PluginLaterNote() string {
+	return Catalog.Format(msgs.locale, "pluginLaterNote", nil)
+}
+
+// PluginSending says "Sending your answer…"
+// in the language the app shows.
+func PluginSending() string { return In(i18n.Locale()).PluginSending() }
+
+// PluginSending says "Sending your answer…"
+// in the language of msgs.
+func (msgs Messages) PluginSending() string {
+	return Catalog.Format(msgs.locale, "pluginSending", nil)
+}
+
+// PluginWaitCount says "{count, plural, one {# plugin waits} other {# plugins wait}} for your answer."
+// in the language the app shows.
+func PluginWaitCount(count int) string { return In(i18n.Locale()).PluginWaitCount(count) }
+
+// PluginWaitCount says "{count, plural, one {# plugin waits} other {# plugins wait}} for your answer."
+// in the language of msgs.
+func (msgs Messages) PluginWaitCount(count int) string {
+	return Catalog.Format(msgs.locale, "pluginWaitCount", map[string]any{"count": count})
+}
+
+// PluginDenyAgain says "Click Deny again to deny the plugin."
+// in the language the app shows.
+func PluginDenyAgain() string { return In(i18n.Locale()).PluginDenyAgain() }
+
+// PluginDenyAgain says "Click Deny again to deny the plugin."
+// in the language of msgs.
+func (msgs Messages) PluginDenyAgain() string {
+	return Catalog.Format(msgs.locale, "pluginDenyAgain", nil)
+}
+
+// PluginNotNow says "Not now"
+// in the language the app shows.
+func PluginNotNow() string { return In(i18n.Locale()).PluginNotNow() }
+
+// PluginNotNow says "Not now"
+// in the language of msgs.
+func (msgs Messages) PluginNotNow() string {
+	return Catalog.Format(msgs.locale, "pluginNotNow", nil)
+}
+
+// PluginDeny says "Deny"
+// in the language the app shows.
+func PluginDeny() string { return In(i18n.Locale()).PluginDeny() }
+
+// PluginDeny says "Deny"
+// in the language of msgs.
+func (msgs Messages) PluginDeny() string {
+	return Catalog.Format(msgs.locale, "pluginDeny", nil)
+}
+
+// PluginAllow says "Allow"
+// in the language the app shows.
+func PluginAllow() string { return In(i18n.Locale()).PluginAllow() }
+
+// PluginAllow says "Allow"
+// in the language of msgs.
+func (msgs Messages) PluginAllow() string {
+	return Catalog.Format(msgs.locale, "pluginAllow", nil)
+}
+
+// PluginAllowed says "You allowed the plugin {id}. It runs now."
+// in the language the app shows.
+func PluginAllowed(id string) string { return In(i18n.Locale()).PluginAllowed(id) }
+
+// PluginAllowed says "You allowed the plugin {id}. It runs now."
+// in the language of msgs.
+func (msgs Messages) PluginAllowed(id string) string {
+	return Catalog.Format(msgs.locale, "pluginAllowed", map[string]any{"id": id})
+}
+
+// PluginDenied says "You denied the plugin {id}. It does not run."
+// in the language the app shows.
+func PluginDenied(id string) string { return In(i18n.Locale()).PluginDenied(id) }
+
+// PluginDenied says "You denied the plugin {id}. It does not run."
+// in the language of msgs.
+func (msgs Messages) PluginDenied(id string) string {
+	return Catalog.Format(msgs.locale, "pluginDenied", map[string]any{"id": id})
+}
+
+// PluginAnswerFailed says "The answer was not sent: {why}"
+// in the language the app shows.
+func PluginAnswerFailed(why string) string { return In(i18n.Locale()).PluginAnswerFailed(why) }
+
+// PluginAnswerFailed says "The answer was not sent: {why}"
+// in the language of msgs.
+func (msgs Messages) PluginAnswerFailed(why string) string {
+	return Catalog.Format(msgs.locale, "pluginAnswerFailed", map[string]any{"why": why})
+}
+
+// PluginWhoPane says "A process in a pane"
+// in the language the app shows.
+func PluginWhoPane() string { return In(i18n.Locale()).PluginWhoPane() }
+
+// PluginWhoPane says "A process in a pane"
+// in the language of msgs.
+func (msgs Messages) PluginWhoPane() string {
+	return Catalog.Format(msgs.locale, "pluginWhoPane", nil)
+}
+
+// PluginWhoIn says "{who} (pane {pane} in session {session})"
+// in the language the app shows.
+func PluginWhoIn(who string, pane string, session string) string {
+	return In(i18n.Locale()).PluginWhoIn(who, pane, session)
+}
+
+// PluginWhoIn says "{who} (pane {pane} in session {session})"
+// in the language of msgs.
+func (msgs Messages) PluginWhoIn(who string, pane string, session string) string {
+	return Catalog.Format(msgs.locale, "pluginWhoIn", map[string]any{"who": who, "pane": pane, "session": session})
+}
+
+// PluginChangeAsks says "{who} asks to {change} this plugin:"
+// in the language the app shows.
+func PluginChangeAsks(who string, change string) string {
+	return In(i18n.Locale()).PluginChangeAsks(who, change)
+}
+
+// PluginChangeAsks says "{who} asks to {change} this plugin:"
+// in the language of msgs.
+func (msgs Messages) PluginChangeAsks(who string, change string) string {
+	return Catalog.Format(msgs.locale, "pluginChangeAsks", map[string]any{"who": who, "change": change})
+}
+
+// PluginChangeNote says "Say yes only if you asked for it."
+// in the language the app shows.
+func PluginChangeNote() string { return In(i18n.Locale()).PluginChangeNote() }
+
+// PluginChangeNote says "Say yes only if you asked for it."
+// in the language of msgs.
+func (msgs Messages) PluginChangeNote() string {
+	return Catalog.Format(msgs.locale, "pluginChangeNote", nil)
+}
+
+// UpgradeTitle says "Upgrade the daemon?"
+// in the language the app shows.
+func UpgradeTitle() string { return In(i18n.Locale()).UpgradeTitle() }
+
+// UpgradeTitle says "Upgrade the daemon?"
+// in the language of msgs.
+func (msgs Messages) UpgradeTitle() string {
+	return Catalog.Format(msgs.locale, "upgradeTitle", nil)
+}
+
+// UpgradeAsks says "{who} asks to run the daemon as this binary, version {version}:"
+// in the language the app shows.
+func UpgradeAsks(who string, version string) string {
+	return In(i18n.Locale()).UpgradeAsks(who, version)
+}
+
+// UpgradeAsks says "{who} asks to run the daemon as this binary, version {version}:"
+// in the language of msgs.
+func (msgs Messages) UpgradeAsks(who string, version string) string {
+	return Catalog.Format(msgs.locale, "upgradeAsks", map[string]any{"who": who, "version": version})
+}
+
+// UpgradeCloses says "It closes {count, plural, one {# exited pane} other {# exited panes}} on other machines:"
+// in the language the app shows.
+func UpgradeCloses(count int) string { return In(i18n.Locale()).UpgradeCloses(count) }
+
+// UpgradeCloses says "It closes {count, plural, one {# exited pane} other {# exited panes}} on other machines:"
+// in the language of msgs.
+func (msgs Messages) UpgradeCloses(count int) string {
+	return Catalog.Format(msgs.locale, "upgradeCloses", map[string]any{"count": count})
+}
+
+// UpgradeNote says "Every pane keeps running. The binary gets the terminal of every pane."
+// in the language the app shows.
+func UpgradeNote() string { return In(i18n.Locale()).UpgradeNote() }
+
+// UpgradeNote says "Every pane keeps running. The binary gets the terminal of every pane."
+// in the language of msgs.
+func (msgs Messages) UpgradeNote() string {
+	return Catalog.Format(msgs.locale, "upgradeNote", nil)
+}
+
+// DialogNo says "No"
+// in the language the app shows.
+func DialogNo() string { return In(i18n.Locale()).DialogNo() }
+
+// DialogNo says "No"
+// in the language of msgs.
+func (msgs Messages) DialogNo() string {
+	return Catalog.Format(msgs.locale, "dialogNo", nil)
+}
+
+// DialogYes says "Yes"
+// in the language the app shows.
+func DialogYes() string { return In(i18n.Locale()).DialogYes() }
+
+// DialogYes says "Yes"
+// in the language of msgs.
+func (msgs Messages) DialogYes() string {
+	return Catalog.Format(msgs.locale, "dialogYes", nil)
+}
+
 // RailPaneStopped says "Stopped"
 // in the language the app shows.
 func RailPaneStopped() string { return In(i18n.Locale()).RailPaneStopped() }

@@ -263,6 +263,7 @@ func (a *App) refreshCockpit() {
 					a.notes.quietUntil = at.Add(time.Duration(a.notifyCfg.QuietActive()) * time.Second)
 				}
 				a.syncNotes()
+				a.syncPluginDialogs()
 				a.runPendingActions()
 				a.ck.ckRefetched(began)
 				a.shareAgentStates()

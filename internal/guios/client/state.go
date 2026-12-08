@@ -2,6 +2,7 @@ package client
 
 import (
 	"cmp"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -418,6 +419,7 @@ func (k *stateKeeper) watch() {
 		"fan-verdict",
 		"option-set",
 		"tml-surface",
+		"plugin-ui",
 	}); err != nil {
 		k.c.end()
 		return
@@ -439,8 +441,15 @@ func (k *stateKeeper) watch() {
 			Key     string           `json:"key"`
 			Value   string           `json:"value"`
 			TML     *proto.TMLChange `json:"tml_surface"`
+			Plugin  json.RawMessage  `json:"plugin_ui"`
 		}
 		_ = jsonx.Unmarshal(line, &ev)
+		if ev.Type == "plugin-ui" {
+			if len(ev.Plugin) > 0 {
+				k.c.emit(proto.Message{Event: "daemon", Daemon: &proto.DaemonEvent{Type: ev.Type, PluginUI: ev.Plugin}})
+			}
+			continue
+		}
 		if ev.Type == "tml-surface" {
 			if ev.TML != nil {
 				k.c.emit(proto.Message{Event: "daemon", Daemon: &proto.DaemonEvent{Type: ev.Type, Session: ev.Session, Window: ev.Window, TML: ev.TML}})

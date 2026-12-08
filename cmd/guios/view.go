@@ -239,6 +239,7 @@ func (a *App) view(c *ui.Context) {
 	a.promptView(c, pal)
 	a.pickerView(c, pal)
 	a.confirmView(c, pal)
+	a.pluginDialogView(c, pal)
 	a.worktreeView(c, pal)
 	a.keysCard(c, pal)
 	a.keySink(c)

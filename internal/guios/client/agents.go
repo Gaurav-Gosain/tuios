@@ -40,7 +40,7 @@ func (c *Client) cockpit() (*cockpitConn, error) {
 	if err != nil {
 		return nil, err
 	}
-	raw, err := vc.Call("attach-presence", nil)
+	raw, err := vc.Call("attach-presence", map[string]any{"dialogs": true})
 	if err != nil {
 		vc.Close()
 		return nil, err

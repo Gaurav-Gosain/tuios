@@ -283,6 +283,23 @@ func startProbe(a *App) {
 						conn.Write(append(line, '\n'))
 						continue
 					}
+					if sc.Text() == "plugindialog" {
+						got := make(chan map[string]any, 1)
+						a.update(func() {
+							d := &a.pdlg
+							m := map[string]any{"asks": len(d.asks), "typed": d.typed, "err": d.err, "toast": a.lastToast}
+							if d.open != nil {
+								m["approval"] = d.open.ID
+							}
+							if d.change != nil {
+								m["change"] = d.change.RequestID
+							}
+							got <- m
+						})
+						line, _ := json.Marshal(<-got)
+						conn.Write(append(line, '\n'))
+						continue
+					}
 					if name, ok := strings.CutPrefix(sc.Text(), "dockclick "); ok {
 						done := make(chan bool, 1)
 						a.update(func() {

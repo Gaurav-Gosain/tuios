@@ -216,6 +216,7 @@ type App struct {
 	plugins      []pluginRow
 	find         findState
 	confirm      *confirmation
+	pdlg         pluginDialogs
 	wtAsk        *worktreeAsk
 	endedAll     bool
 	skillMissing bool
@@ -351,6 +352,10 @@ func (a *App) event(h *host, cl *client.Client, m proto.Message) {
 	case "daemon":
 		if !h.remote() && m.Daemon != nil && m.Daemon.Type == "option-set" {
 			a.tuiosOptionSet(m.Daemon.Key, m.Daemon.Value)
+			return
+		}
+		if !h.remote() && m.Daemon != nil && m.Daemon.Type == "plugin-ui" {
+			a.pluginUIEvent(m.Daemon.PluginUI)
 			return
 		}
 		if !h.remote() && m.Daemon != nil && m.Daemon.Type == "tml-surface" {

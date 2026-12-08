@@ -96,6 +96,9 @@ type DaemonEvent struct {
 	// TML is a tml-surface's change: a surface opened, its state or tree
 	// changed, or it closed.
 	TML *TMLChange `json:"tml,omitempty"`
+	// PluginUI is a plugin-ui event's body: the native plugins that wait
+	// for approval and their dock cells, or one notice of a plugin.
+	PluginUI json.RawMessage `json:"plugin_ui,omitempty"`
 }
 
 // TMLChange is one change of a TML surface, as the daemon's tml-surface

@@ -161,6 +161,7 @@ func (a *App) keysOwned() bool {
 		a.help.open,
 		a.prompt != nil && a.prompt.open,
 		a.confirm != nil && a.confirm.open,
+		a.pluginDialogOpen(),
 		a.wtAsk != nil && a.wtAsk.open,
 		a.picker.open,
 		a.renaming != "" || a.renamingProject != "",

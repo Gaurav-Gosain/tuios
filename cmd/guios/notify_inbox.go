@@ -144,7 +144,7 @@ func noteFor(it daemonclient.AttentionItem, p notePolicy) (noteSpec, bool) {
 	case daemonclient.AttentionAsk:
 		n.level = mygo.NotificationTimeSensitive
 		n.title, n.body = locales.NoteAskTitle(name), summary
-		if it.RequestID != "" {
+		if it.RequestID != "" && !dialogAsk(it) {
 			for i, o := range it.Options {
 				if i == 3 {
 					break
@@ -410,7 +410,7 @@ func (a *App) noteAction(noteID, action, text string) {
 		a.ckSend(it, ag, "deny", "")
 	case strings.HasPrefix(action, noteChoice):
 		i, err := strconv.Atoi(strings.TrimPrefix(action, noteChoice))
-		if err != nil || it.RequestID == "" || i < 0 || i >= len(it.Options) {
+		if err != nil || it.RequestID == "" || dialogAsk(it) || i < 0 || i >= len(it.Options) {
 			a.noteClicked(noteID)
 			return
 		}

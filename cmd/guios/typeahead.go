@@ -84,7 +84,7 @@ func keyInput(mods ui.Modifiers, key ui.Key) []byte {
 func (a *App) keepKeyboard(root ui.Element) {
 	findTook := a.find.focused
 	a.find.focused = false
-	if !a.focused || a.pal.open || a.nav.open || a.go2.open || a.fw.open || a.help.open || a.xp.open || a.sbr.open || a.sb.on || a.prompt != nil || a.picker.open || a.confirm != nil || a.wtAsk != nil || a.ck.open || a.tk.live() {
+	if !a.focused || a.pal.open || a.nav.open || a.go2.open || a.fw.open || a.help.open || a.xp.open || a.sbr.open || a.sb.on || a.prompt != nil || a.picker.open || a.confirm != nil || a.pluginDialogOpen() || a.wtAsk != nil || a.ck.open || a.tk.live() {
 		return
 	}
 	if root.FocusWithin() || findTook {
