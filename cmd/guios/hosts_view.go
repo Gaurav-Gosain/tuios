@@ -493,7 +493,7 @@ func (a *App) offerInstall(h *host) {
 		},
 	}
 	if a.win != nil {
-		a.win.Focus()
+		focusWindow(a.win)
 	}
 }
 
@@ -525,7 +525,7 @@ func (a *App) offerHostUpdate(h *host) {
 		},
 	}
 	if a.win != nil {
-		a.win.Focus()
+		focusWindow(a.win)
 	}
 }
 

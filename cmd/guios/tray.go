@@ -151,11 +151,13 @@ func (a *App) showWindow() {
 	if !a.winOpen {
 		a.openWindow()
 	}
+	if qaHidden {
+		return
+	}
 	if a.win.IsMinimized() {
 		a.win.Restore()
 	}
-	a.win.Show()
-	a.win.Focus()
+	present(a.win)
 	mygo.App.Focus()
 }
 

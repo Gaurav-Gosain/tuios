@@ -259,8 +259,7 @@ func (a *App) trayClicked() {
 	a.fitPopover()
 	a.placePopover()
 	a.pop.shownAt = time.Now()
-	a.pop.win.Show()
-	a.pop.win.Focus()
+	present(a.pop.win)
 	mygo.App.Focus()
 }
 

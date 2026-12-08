@@ -90,8 +90,7 @@ func (a *App) openSettings(page string) {
 		a.ss.page = "general"
 	}
 	if a.setWin != nil {
-		a.setWin.Show()
-		a.setWin.Focus()
+		present(a.setWin)
 		return
 	}
 	a.ss.loginOpen = mygo.App.OpenAtLogin()

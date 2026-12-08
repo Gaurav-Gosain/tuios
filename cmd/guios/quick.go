@@ -259,8 +259,7 @@ func (a *App) showQuick() {
 	q.shown = true
 	q.ref.Focus()
 	a.slideQuick(r, wa.Y-r.Height, wa.Y, nil)
-	q.win.Show()
-	q.win.Focus()
+	present(q.win)
 }
 
 func (a *App) hideQuick() {
