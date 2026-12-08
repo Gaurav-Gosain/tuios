@@ -6556,7 +6556,7 @@ Make an agent token for the TRP server of this machine. An agent or a script on 
 | `label` | string |  |  | A name for the token, for the person, at most 64 bytes. Default: token and the start of its id. |
 | `grants` | []string |  |  | Pane grants: read, write, mail, fan, respond, files, task or admin. See tuios pane-grants for what each allows. admin cannot be bound to a session or to panes. One of `read`, `write`, `mail`, `fan`, `respond`, `files`, `task`, `admin` or `none`. |
 | `streams` | []string |  |  | TRP streams the token may open: attach (a full client, needs admin), transfer (tuios cp over TRP, needs admin), forward (a port forward). Default: none. One of `attach`, `transfer` or `forward`. |
-| `session` | string |  |  | Bind the grants to this session, by name or id. Read grants also reach its fan group, as for a pane in it. |
+| `session` | string |  |  | Bind the grants to this session, by name or id. Every grant but admin needs it, as the grants of a pane reach the session of the pane. read also reaches its fan group. |
 | `panes` | []string |  |  | The only panes of the session the token may type into, by name, index or id. Needs session, and write, fan or respond. |
 | `expires` | string |  | `1h` | How long the token works: 30m, 8h or 7d, from 1 minute to 30 days. |
 

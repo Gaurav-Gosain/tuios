@@ -16,7 +16,7 @@
       },
       {
         "name": "session",
-        "description": "Bind the grants to this session, by name or id. Read grants also reach its fan group, as for a pane in it."
+        "description": "Bind the grants to this session, by name or id. Every grant but admin needs it, as the grants of a pane reach the session of the pane. read also reaches its fan group."
       },
       {
         "name": "panes",

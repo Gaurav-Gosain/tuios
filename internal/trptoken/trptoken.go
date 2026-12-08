@@ -160,6 +160,9 @@ func Validate(spec Spec) (Spec, error) {
 	if admin && (spec.SessionID != "" || len(spec.Panes) > 0) {
 		return spec, errors.New("admin reaches every session, so a token with admin cannot be bound to a session or to panes")
 	}
+	if len(grants) > 0 && !admin && spec.SessionID == "" {
+		return spec, errors.New("a grant other than admin reaches the session of its holder, as for a pane: give the token a session")
+	}
 	if len(spec.Panes) > 0 {
 		if spec.SessionID == "" {
 			return spec, errors.New("panes must be in the session of the token: give the session too")

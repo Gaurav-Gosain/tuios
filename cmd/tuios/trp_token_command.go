@@ -43,7 +43,8 @@ A token names pane grants and TRP streams:
   grants   read, write, mail, fan, respond, files, task, admin, as for a
            pane (see 'tuios pane-grants'). The daemon holds every verb and
            event of the token to them. --session binds them to one session,
-           and --pane limits typing to some panes of it.
+           which every grant but admin needs, and --pane limits typing to
+           some panes of it.
   streams  attach (a full client), transfer (tuios cp over TRP) and forward
            (a port forward). attach and transfer reach past the grants, so
            they need admin.
