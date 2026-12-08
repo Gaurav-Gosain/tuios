@@ -14,7 +14,9 @@ type FrameShownMsg struct{}
 // once per animation frame. While shown reports false, the host has not drawn
 // the last frame yet, so pane output and input wait for FrameShownMsg instead
 // of composing a frame the host would never draw. A key that comes after the
-// host drew still composes at once, so only a burst waits.
+// host drew still composes at once, so only a burst waits. A host that cannot
+// draw, such as a hidden browser tab, still sends FrameShownMsg after a short
+// wait, so the screen moves on at a few frames a second.
 func (m *OS) SetFrameShown(shown func() bool) {
 	m.frameShown = shown
 }

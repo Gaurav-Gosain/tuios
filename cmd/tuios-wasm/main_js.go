@@ -15,6 +15,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall/js"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
@@ -38,9 +39,13 @@ type jsBridge struct {
 	pendingE []map[string]any
 
 	unshown atomic.Bool
+	armed   atomic.Int64
 	shown   js.Func
+	late    js.Func
 	onShown func()
 }
+
+const shownWait = 250 * time.Millisecond
 
 var bridge = &jsBridge{}
 
@@ -75,17 +80,30 @@ func (b *jsBridge) send(fn js.Value, p []byte) {
 	js.CopyBytesToJS(arr, p)
 	fn.Invoke(arr)
 	if b.onShown != nil && b.unshown.CompareAndSwap(false, true) {
+		b.armed.Store(time.Now().UnixNano())
 		js.Global().Call("requestAnimationFrame", b.shown)
+		js.Global().Call("setTimeout", b.late, shownWait.Milliseconds())
 	}
 }
 
 func (b *jsBridge) paceFrames(onShown func()) {
 	b.onShown = onShown
 	b.shown = js.FuncOf(func(js.Value, []js.Value) any {
-		b.unshown.Store(false)
-		onShown()
+		b.markShown()
 		return nil
 	})
+	b.late = js.FuncOf(func(js.Value, []js.Value) any {
+		if time.Since(time.Unix(0, b.armed.Load())) >= shownWait {
+			b.markShown()
+		}
+		return nil
+	})
+}
+
+func (b *jsBridge) markShown() {
+	if b.unshown.CompareAndSwap(true, false) {
+		b.onShown()
+	}
 }
 
 func (b *jsBridge) emit(ev map[string]any) {
