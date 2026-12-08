@@ -21863,6 +21863,14 @@ Run on 2026-12-08 on Linux (go1.27.4), real backend, on the relay branch with th
 | --- | --- | --- | --- |
 | The relay routes to a home with no ticket | `conn.send` in `trp/relay/server.go` sets `ok = true` for every homed destination | "a packet of the stranger reached the server" | **caught** |
 
+`TestTRPReachesANodeThroughARelay` runs `tuios server` in a network namespace with its TRP port on the loopback there, homed on a scratch `tuios relay`. A direct connect from this machine must fail. After a first contact inside the namespace, the client connects by `tuios://NODE/`, attaches, types, and reads the relay in the notice. The relay restarts on the same port, both peers get Restarting, and keys typed after the restart reach the far shell. The test needs `unshare`, `nsenter` and `pasta`, and skips when one is missing. The artifacts are `trp-reach-attach.txt`, `trp-reach-attach.png`, `trp-reach-after.txt`, `trp-reach.txt` and the logs of the relay, the server and the client under `TUIOS_E2E_FRAMES`.
+
+Run on 2026-12-09 on Linux (go1.27.4), real backend, on the reach branch at 22610d79b.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The server does not home | `Server.home` in `internal/trpserver/server.go` passes `Home: false` to `reach.New` | "the server never homed on the relay" | **caught** |
+
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRP' .
 ```
