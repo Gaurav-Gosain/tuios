@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
@@ -13,10 +14,13 @@ import (
 // are the ones the palette sweep of that day got.
 //
 // How this could pass wrongly: a toast of guios's own could be changed
-// too. The last cases must come out as they went in.
+// too. The last cases must come out as they went in, and so must a toast
+// that starts with the name of an agent, as "api-server gets the notes."
+// did not.
 func TestDaemonToastsReadAsGuiosSentences(t *testing.T) {
 	a := &App{hosts: []*host{{conn: connConnecting}}}
 	a.st.Sessions = []proto.Session{{ID: "s1", Name: "session-9e984392"}}
+	a.ck.agents = []client.Agent{{Session: "agents", Window: "w1", Name: "api-server"}}
 	cases := []struct{ in, want string }{
 		{"no pane down of the focused one (window_not_found)", "No pane down of the focused one."},
 		{"workspace 1 has 3 windows, so there is no window 4 (window_not_found)", "Workspace 1 has 3 panes, so there is no pane 4."},
@@ -27,6 +31,8 @@ func TestDaemonToastsReadAsGuiosSentences(t *testing.T) {
 		{"Copied", "Copied"},
 		{"guios could not reach the daemon", "guios could not reach the daemon"},
 		{"Open this session in the tuios TUI to use this key.", "Open this session in the tuios TUI to use this key."},
+		{"api-server gets the notes.", "api-server gets the notes."},
+		{"api-server has no unsent review notes (command_failed)", "api-server has no unsent review notes."},
 	}
 	for _, c := range cases {
 		a.toast(c.in)

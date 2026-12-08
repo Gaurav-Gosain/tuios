@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
@@ -36,8 +37,34 @@ func daemonStyle(msg string) bool {
 	return r < utf8.RuneSelf && unicode.IsLower(r) && !strings.HasPrefix(msg, "guios") && !strings.HasPrefix(msg, "tuios")
 }
 
+func (a *App) startsWithName(msg string) bool {
+	var names []string
+	for _, ag := range a.ck.agents {
+		names = append(names, ag.Name, a.ckAgentName(ag))
+	}
+	for i := range a.st.Sessions {
+		s := &a.st.Sessions[i]
+		names = append(names, s.Name, a.railName(s))
+		for _, ps := range [][]proto.Pane{s.Panes, s.Others} {
+			for j := range ps {
+				names = append(names, ps[j].PaneName())
+			}
+		}
+	}
+	for _, n := range names {
+		if n == "" || !strings.HasPrefix(msg, n) {
+			continue
+		}
+		if r, _ := utf8.DecodeRuneInString(msg[len(n):]); !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-' && r != '_' {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *App) plainText(msg string) string {
-	if !daemonStyle(msg) {
+	named := a.startsWithName(msg)
+	if !daemonCode.MatchString(msg) && (named || !daemonStyle(msg)) {
 		return msg
 	}
 	msg = daemonCode.ReplaceAllString(msg, "")
@@ -53,7 +80,7 @@ func (a *App) plainText(msg string) string {
 		return name
 	})
 	msg = tuiDesc("", msg)
-	if r, n := utf8.DecodeRuneInString(msg); unicode.IsLower(r) && !strings.HasPrefix(msg, "guios") && !strings.HasPrefix(msg, "tuios") {
+	if r, n := utf8.DecodeRuneInString(msg); !named && unicode.IsLower(r) && !strings.HasPrefix(msg, "guios") && !strings.HasPrefix(msg, "tuios") {
 		msg = string(unicode.ToUpper(r)) + msg[n:]
 	}
 	if r, _ := utf8.DecodeLastRuneInString(msg); r < utf8.RuneSelf && (unicode.IsLetter(r) || unicode.IsDigit(r)) {
