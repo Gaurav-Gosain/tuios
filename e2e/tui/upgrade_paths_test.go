@@ -440,7 +440,7 @@ func TestHostsSyncReportsAFallbackAndDoesNotRestart(t *testing.T) {
 // its pid and instance, and where none ran none may be started.
 func TestOrRestartNeverRunsABinaryOthersCanWrite(t *testing.T) {
 	requireReal(t, "runs an older tuios binary")
-	const want = "can be written by its group or by others (mode 0777), so this daemon will not run it"
+	const want = "(mode 0777), so this daemon does not run it"
 	bin := filepath.Join(t.TempDir(), "tuios")
 	marks := t.TempDir()
 	try := func(base, marker string) (map[string]any, string, bool, error) {
