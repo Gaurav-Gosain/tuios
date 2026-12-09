@@ -4140,6 +4140,7 @@ not list sixel and a picture shows the box. The positive half is
 | No colour still draws glyphs | `symbolColors`: ASCII and NoTTY reported as coloured | `TestImageSymbolsWithoutColour` (DA1 `62;4;22`, 234 glyph cells) | **caught** |
 | No frame when the budget is back | `wakeWhenBudgetLocked`: the wake cut | `TestImageSymbolsFlood` (0 glyph cells after 10 s) | **caught**; it was not before the test waited out the startup frames |
 | Glyph images not counted as on screen | `SetFrame`: the images drawn as glyphs left out of `visible` | `TestImageSymbolsKeepAPictureOnScreen` (A has 0 glyph cells and no box) | **caught** |
+| Eviction trusts only the last frame | `evictLocked`: the `kept` check cut, so a picture no frame has drawn yet can go | `TestImageSymbolsKeepAPictureOnScreen` under load, three busy loops on the test cores (7 of 20 runs: A has 0 glyph cells and no box; 0 of 20 with the check) | **caught** |
 
 A run with the reader drawing only one cell of each picture, so the frame pass
 draws the rest, passes `TestImageSymbolsOnAHostWithoutGraphics`: the part drawn

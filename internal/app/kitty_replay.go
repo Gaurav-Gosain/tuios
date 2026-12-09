@@ -31,7 +31,7 @@ func (m *OS) replaySixels(w *terminal.Window, state *session.TerminalState, sixe
 			}
 			cmd.CellWidth, cmd.CellHeight = cw, ch
 			rows, cols := vt.SixelCells(cmd, cw, ch)
-			if id := sp.Register(w.ID, cmd, image.Rect(0, 0, cols, rows)); id != 0 {
+			if id := sp.Register(w.ID, cmd, image.Rect(0, 0, cols, rows), nil); id != 0 {
 				ids[s.ID] = id
 			}
 		}
