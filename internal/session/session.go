@@ -1154,6 +1154,8 @@ type PTY struct {
 	heldNanos                              atomic.Int64
 	terminalTook                           atomic.Uint64
 	spentAt                                uint64
+	framesRead                             atomic.Uint64
+	spentFrames                            uint64
 	pacingReportAt                         time.Time
 	pacingReported                         pacingCounts
 
@@ -4680,6 +4682,11 @@ func (p *PTY) broadcast(chunk ptyChunk, seq int64) {
 	p.unbroadcast.Add(-int64(len(chunk.data)))
 	segs, saw := p.gfx.scan(chunk.data, seq)
 	p.gfx.pruneSpans(seq - int64(max(len(p.outputBuffer), outputRingMax)))
+	for _, sg := range segs {
+		if sg.frame && sg.last {
+			p.framesRead.Add(1)
+		}
+	}
 	if saw {
 		p.graphicsAt.Store(time.Now().UnixNano())
 	}

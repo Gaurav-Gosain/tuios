@@ -35,6 +35,10 @@ type modelHost struct {
 	samples     []string
 	transmits   int
 	edits       int
+
+	stallEvery, stallFor time.Duration
+	nextStall            time.Time
+	stalls               int
 }
 
 type modelImage struct {
@@ -62,6 +66,7 @@ func (h *modelHost) Write(p []byte) (int, error) {
 	if h.rate > 0 {
 		modelLinkDelay(time.Duration(float64(len(p)) / h.rate * float64(time.Second)))
 	}
+	h.stall()
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	data := append(h.carry, p...)
@@ -101,6 +106,25 @@ func (h *modelHost) Write(p []byte) (int, error) {
 		h.present()
 	}
 	return len(p), nil
+}
+
+func (h *modelHost) stall() {
+	if h.stallEvery <= 0 {
+		return
+	}
+	now := time.Now()
+	if h.nextStall.IsZero() {
+		h.nextStall = now.Add(h.stallEvery)
+		return
+	}
+	if now.Before(h.nextStall) {
+		return
+	}
+	modelLinkDelay(h.stallFor)
+	h.nextStall = time.Now().Add(h.stallEvery)
+	h.mu.Lock()
+	h.stalls++
+	h.mu.Unlock()
 }
 
 func (h *modelHost) command(body []byte) {
@@ -350,6 +374,40 @@ func TestKittyGameIsPacedToTheHost(t *testing.T) {
 	}
 	if wrote*2 > shown*3+6 {
 		t.Errorf("the game wrote %d frames while the host showed %d: the pane was read faster than the host took frames", wrote, shown)
+	}
+}
+
+// TestKittyGameIsPacedToAHostThatStops: the host of
+// TestKittyGameIsPacedToTheHost stops reading for 400 ms once a second, longer
+// than the daemon holds a pane for one frame. When a hold runs out, the daemon
+// reads one more frame and holds the pane again, so each stop lets the game
+// write at most two frames the host never shows.
+func TestKittyGameIsPacedToAHostThatStops(t *testing.T) {
+	requireReal(t, "runs a daemon and a game in a real pane")
+	host := newModelHost(3e6, kittyStreamW, kittyStreamH*4/5)
+	host.stallEvery, host.stallFor = time.Second, 400*time.Millisecond
+	_, count := startKittyStream(t, host)
+
+	const window = 4 * time.Second
+	host.mu.Lock()
+	s0 := host.stalls
+	host.mu.Unlock()
+	wrote, shown, _ := streamRates(t, host, count, window)
+	host.mu.Lock()
+	stalls := host.stalls - s0
+	host.mu.Unlock()
+	writeStreamArtifact(t,
+		fmt.Sprintf("host reads 3 MB/s and stops for 400 ms once a second; in %s it stopped %d times, the game wrote %d frames and the host showed %d",
+			window, stalls, wrote, shown))
+
+	if stalls == 0 {
+		t.Fatalf("the host never stopped in %s", window)
+	}
+	if shown < 8 {
+		t.Errorf("the host showed only %d frames in %s", shown, window)
+	}
+	if wrote > shown+2*stalls+3 {
+		t.Errorf("the game wrote %d frames while the host showed %d and stopped %d times: the pane was read while the host was stopped", wrote, shown, stalls)
 	}
 }
 

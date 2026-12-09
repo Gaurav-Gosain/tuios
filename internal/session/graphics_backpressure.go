@@ -190,7 +190,7 @@ func (p *PTY) holdForSlowSubscribers() {
 		return
 	}
 	if p.holdSpent {
-		if p.terminalTook.Load() == p.spentAt {
+		if p.terminalTook.Load() == p.spentAt && p.framesRead.Load() == p.spentFrames {
 			return
 		}
 		p.holdSpent = false
@@ -215,7 +215,7 @@ func (p *PTY) holdForSlowSubscribers() {
 		case <-p.ctx.Done():
 			return
 		case <-limit.C:
-			p.holdSpent, p.spentAt = true, p.terminalTook.Load()
+			p.holdSpent, p.spentAt, p.spentFrames = true, p.terminalTook.Load(), p.framesRead.Load()
 			p.holdsRanOut.Add(1)
 			debugLog("[DEBUG] PTY %s: no client caught up in %s, reading on", p.ID[:8], maxGraphicsHold)
 			return
