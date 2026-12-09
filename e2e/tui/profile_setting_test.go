@@ -41,7 +41,7 @@ func TestProfileFromSettingsAndThePalette(t *testing.T) {
 	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatalf("enter: %v", err)
 	}
-	waitConfig(t, term, base, "profile = \"simple\"")
+	waitConfig(t, base, "profile = \"simple\"")
 	if err := term.SendKeys(tuitest.Esc, tuitest.Esc); err != nil {
 		t.Fatalf("close settings: %v", err)
 	}

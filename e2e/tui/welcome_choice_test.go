@@ -3,6 +3,7 @@ package tuie2e
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -29,14 +30,12 @@ func welcomeShot(t *testing.T, term *tuitest.Terminal, name string) {
 	savePNG(t, term.Screen(), shot.XTermPalette(), artifactDir(t), name)
 }
 
-func waitConfig(t *testing.T, term *tuitest.Terminal, base, want string) {
+func waitConfig(t *testing.T, base, want string) {
 	t.Helper()
-	if err := term.WaitFor(func(tuitest.Screen) bool {
-		data, _ := os.ReadFile(filepath.Join(base, "XDG_CONFIG_HOME", "tuios", "config.toml"))
-		return strings.Contains(string(data), want)
-	}, uiTimeout); err != nil {
-		t.Fatalf("config.toml never got %q:\n%s", want, configText(t, base))
-	}
+	waitUntil(t, "config.toml has "+strconv.Quote(want), uiTimeout, func() (bool, string) {
+		data, _ := os.ReadFile(configPathIn(base))
+		return strings.Contains(string(data), want), string(data)
+	})
 }
 
 // TestWelcomeAsksOnTheFirstStart: with no config.toml, the welcome screen asks
@@ -63,7 +62,7 @@ func TestWelcomeAsksOnTheFirstStart(t *testing.T) {
 	if err := term.SendKeys("1"); err != nil {
 		t.Fatalf("send 1: %v", err)
 	}
-	waitConfig(t, term, base, "profile = \"simple\"")
+	waitConfig(t, base, "profile = \"simple\"")
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		_, rows := s.Size()
 		return strings.Contains(s.Line(rows-1), "Settings") && strings.Contains(s.Line(rows-1), "Menu")
@@ -115,7 +114,7 @@ func TestWelcomeClickPicksTmuxKeys(t *testing.T) {
 			break
 		}
 	}
-	waitConfig(t, term, base, "preset = \"tmux\"")
+	waitConfig(t, base, "preset = \"tmux\"")
 	if !strings.Contains(configText(t, base), "window_mode = false") {
 		t.Fatalf("tmux keys did not turn window mode off:\n%s", configText(t, base))
 	}

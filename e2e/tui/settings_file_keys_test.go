@@ -2,7 +2,7 @@ package tuie2e
 
 import (
 	"os"
-	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -31,14 +31,12 @@ func settingsSearchDone(t *testing.T, term *tuitest.Terminal) {
 	}
 }
 
-func waitConfigLacks(t *testing.T, term *tuitest.Terminal, base, gone string) {
+func waitConfigLacks(t *testing.T, base, gone string) {
 	t.Helper()
-	if err := term.WaitFor(func(tuitest.Screen) bool {
-		data, _ := os.ReadFile(filepath.Join(base, "XDG_CONFIG_HOME", "tuios", "config.toml"))
-		return !strings.Contains(string(data), gone)
-	}, uiTimeout); err != nil {
-		t.Fatalf("config.toml kept %q:\n%s", gone, configText(t, base))
-	}
+	waitUntil(t, "config.toml lacks "+strconv.Quote(gone), uiTimeout, func() (bool, string) {
+		data, _ := os.ReadFile(configPathIn(base))
+		return !strings.Contains(string(data), gone), string(data)
+	})
 }
 
 // TestSettingsChangesKeysOfTheFile drives the settings page over keys that only
@@ -65,7 +63,7 @@ func TestSettingsChangesKeysOfTheFile(t *testing.T) {
 	}
 
 	settingsSearchRow(t, term, "tailscale enabled", "Tailscale: enabled")
-	waitConfig(t, term, base, "[tailscale]\nenabled = false")
+	waitConfig(t, base, "[tailscale]\nenabled = false")
 	if err := term.SendKeys(tuitest.Delete); err != nil {
 		t.Fatalf("reset: %v", err)
 	}
@@ -74,7 +72,7 @@ func TestSettingsChangesKeysOfTheFile(t *testing.T) {
 	}, uiTimeout); err != nil {
 		t.Fatalf("the reset did not turn Tailscale back on: %v\n%s", err, term.Snapshot())
 	}
-	waitConfigLacks(t, term, base, "[tailscale]\nenabled = false")
+	waitConfigLacks(t, base, "[tailscale]\nenabled = false")
 	settingsSearchDone(t, term)
 
 	settingsSearchRow(t, term, "tailscale offline", "Tailscale: offline")
@@ -82,14 +80,14 @@ func TestSettingsChangesKeysOfTheFile(t *testing.T) {
 	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatalf("toggle: %v", err)
 	}
-	waitConfig(t, term, base, "offline = true")
+	waitConfig(t, base, "offline = true")
 	settingsSearchDone(t, term)
 
 	settingsSearchRow(t, term, "leader twice", "Keys: leader twice")
 	if err := term.SendKeys(tuitest.Right); err != nil {
 		t.Fatalf("change the choice: %v", err)
 	}
-	waitConfig(t, term, base, "leader_twice = \"last_workspace\"")
+	waitConfig(t, base, "leader_twice = \"last_workspace\"")
 	settingsSearchDone(t, term)
 
 	settingsSearchRow(t, term, "tailscale user", "Tailscale: user")
@@ -102,7 +100,7 @@ func TestSettingsChangesKeysOfTheFile(t *testing.T) {
 	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatalf("commit the text: %v", err)
 	}
-	waitConfig(t, term, base, "user = \"ubuntu\"")
+	waitConfig(t, base, "user = \"ubuntu\"")
 	settingsSearchDone(t, term)
 
 	settingsSearchRow(t, term, "custom dock cells", "Custom dock cells")
@@ -138,8 +136,8 @@ func TestSettingsChangesKeysOfTheFile(t *testing.T) {
 	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatalf("commit the command: %v", err)
 	}
-	waitConfig(t, term, base, "[dock.custom.uptime]")
-	waitConfig(t, term, base, "command = \"uptime -p\"")
+	waitConfig(t, base, "[dock.custom.uptime]")
+	waitConfig(t, base, "command = \"uptime -p\"")
 	welcomeShot(t, term, "2-named-table-page")
 
 	if err := term.SendKeys(tuitest.Esc, tuitest.Esc); err != nil {
@@ -194,7 +192,7 @@ func TestSettingsAppliesKeysTheDaemonReads(t *testing.T) {
 	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatalf("commit the timeout: %v", err)
 	}
-	waitConfig(t, term, base, "connect_timeout = 5")
+	waitConfig(t, base, "connect_timeout = 5")
 	if text := configText(t, base); strings.Count(text, "[hosts.") != 1 {
 		t.Errorf("the edit of box.lan wrote another host table:\n%s", text)
 	}
@@ -207,7 +205,7 @@ func TestSettingsAppliesKeysTheDaemonReads(t *testing.T) {
 	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatalf("toggle: %v", err)
 	}
-	waitConfig(t, term, base, "respond_from_shell = true")
+	waitConfig(t, base, "respond_from_shell = true")
 	settingsSearchDone(t, term)
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		return strings.Contains(s.Text(), "Apply config.toml")
@@ -289,7 +287,7 @@ func TestSettingsEditsListsAndTables(t *testing.T) {
 
 	openRow("plugins dirs", "Plugins: dirs")
 	typeRow("Add an item", "~/plugins")
-	waitConfig(t, term, base, "dirs = [\"~/plugins\"]")
+	waitConfig(t, base, "dirs = [\"~/plugins\"]")
 	welcomeShot(t, term, "1-list-editor")
 	if err := term.SendKeys(tuitest.Esc); err != nil {
 		t.Fatalf("go back: %v", err)
@@ -315,7 +313,7 @@ func TestSettingsEditsListsAndTables(t *testing.T) {
 	openRow("scroll column presets", "Layout: scroll column presets")
 	moveTo("Add an item", tuitest.Down)
 	typeRow("Add an item", "75")
-	waitConfig(t, term, base, "scroll_column_presets = [33, 50, 55, 67, 90, 100, 75]")
+	waitConfig(t, base, "scroll_column_presets = [33, 50, 55, 67, 90, 100, 75]")
 	if err := term.SendKeys(tuitest.Esc); err != nil {
 		t.Fatalf("go back: %v", err)
 	}
@@ -334,16 +332,16 @@ func TestSettingsEditsListsAndTables(t *testing.T) {
 	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatalf("toggle files: %v", err)
 	}
-	waitConfig(t, term, base, "grants = [\"read\", \"write\", \"fan\", \"files\"]")
+	waitConfig(t, base, "grants = [\"read\", \"write\", \"fan\", \"files\"]")
 	welcomeShot(t, term, "2-closed-set-list")
 	for _, grant := range []string{"files", "fan", "write", "read"} {
 		moveTo(grant, tuitest.Up)
 		if err := term.SendKeys(tuitest.Enter); err != nil {
 			t.Fatalf("toggle %s: %v", grant, err)
 		}
-		waitConfigLacks(t, term, base, "\""+grant+"\"")
+		waitConfigLacks(t, base, "\""+grant+"\"")
 	}
-	waitConfig(t, term, base, "grants = []")
+	waitConfig(t, base, "grants = []")
 	welcomeShot(t, term, "2b-no-grants")
 	if err := term.SendKeys(tuitest.Esc); err != nil {
 		t.Fatalf("go back: %v", err)
@@ -367,7 +365,7 @@ func TestSettingsEditsListsAndTables(t *testing.T) {
 	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatalf("toggle list: %v", err)
 	}
-	waitConfig(t, term, base, "allow = []")
+	waitConfig(t, base, "allow = []")
 	welcomeShot(t, term, "2c-host-allows-nothing")
 	if err := term.SendKeys(tuitest.Esc, tuitest.Esc); err != nil {
 		t.Fatalf("go back: %v", err)
@@ -375,7 +373,7 @@ func TestSettingsEditsListsAndTables(t *testing.T) {
 
 	openRow("tailscale users", "Tailscale: users")
 	typeRow("Add an item", "build = ubuntu")
-	waitConfig(t, term, base, "build = \"ubuntu\"")
+	waitConfig(t, base, "build = \"ubuntu\"")
 	if err := term.SendKeys(tuitest.Esc); err != nil {
 		t.Fatalf("go back: %v", err)
 	}
@@ -392,8 +390,8 @@ func TestSettingsEditsListsAndTables(t *testing.T) {
 		t.Fatalf("move to url: %v", err)
 	}
 	typeRow("Url", "https://jira.example/browse/$0")
-	waitConfig(t, term, base, "[[links.rules]]")
-	waitConfig(t, term, base, "url = \"https://jira.example/browse/$0\"")
+	waitConfig(t, base, "[[links.rules]]")
+	waitConfig(t, base, "url = \"https://jira.example/browse/$0\"")
 	welcomeShot(t, term, "3-table-editor")
 	if err := term.SendKeys(tuitest.Esc); err != nil {
 		t.Fatalf("go back: %v", err)
