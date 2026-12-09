@@ -22627,4 +22627,4 @@ TestWheelBurstDrawsOncePerFrame (e2e/tui/wheel_burst_test.go). Run on 2026-12-09
 
 | Control | Caught by |
 | --- | --- |
-| upstream main: a wheel event does not take the pointer frame budget (`budgetPointerMotion`) | "a burst of 20 wheel notches drew 17 frames", "drew 18 frames" and "drew 19 frames" in three runs. The fix draws 3 or 4 frames, and both settle at the same line as 20 single notches |
+| upstream main: a wheel event does not take the pointer frame budget (`budgetPointerMotion`) | "a burst of 20 wheel notches drew 15 to 19 frames in the pane and copy mode cases. The fix draws 2 to 4 frames. In all four cases the burst does what 20 single notches do, on main and with the fix: 59 lines of scroll in a pane and in copy mode, and 60 wheel reports in a pane that asked for the mouse |
