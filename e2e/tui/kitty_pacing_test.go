@@ -168,6 +168,84 @@ func rate(count string, d time.Duration, clients ...*pacingClient) (guest int, g
 	return guestFrames(count) - g0, got
 }
 
+type cpuUse struct{ ran, waited time.Duration }
+
+func (u cpuUse) sub(v cpuUse) cpuUse { return cpuUse{u.ran - v.ran, u.waited - v.waited} }
+
+func (u cpuUse) String() string {
+	return fmt.Sprintf("ran %s and waited %s for a CPU", u.ran.Round(time.Millisecond), u.waited.Round(time.Millisecond))
+}
+
+func schedOf(pid int) cpuUse {
+	var u cpuUse
+	if pid <= 0 {
+		return u
+	}
+	dir := fmt.Sprintf("/proc/%d/task", pid)
+	tasks, _ := os.ReadDir(dir)
+	for _, task := range tasks {
+		b, err := os.ReadFile(filepath.Join(dir, task.Name(), "schedstat"))
+		if err != nil {
+			continue
+		}
+		f := strings.Fields(string(b))
+		if len(f) < 2 {
+			continue
+		}
+		ran, _ := strconv.ParseInt(f[0], 10, 64)
+		waited, _ := strconv.ParseInt(f[1], 10, 64)
+		u.ran += time.Duration(ran)
+		u.waited += time.Duration(waited)
+	}
+	return u
+}
+
+func guestPid(count string) int {
+	ents, _ := os.ReadDir("/proc")
+	for _, e := range ents {
+		pid, err := strconv.Atoi(e.Name())
+		if err != nil {
+			continue
+		}
+		b, err := os.ReadFile("/proc/" + e.Name() + "/cmdline")
+		if err != nil {
+			continue
+		}
+		if args := bytes.Split(bytes.TrimRight(b, "\x00"), []byte{0}); len(args) > 1 && string(args[len(args)-1]) == count {
+			return pid
+		}
+	}
+	return 0
+}
+
+func daemonPid(base string) int {
+	b, err := os.ReadFile(filepath.Join(base, "XDG_RUNTIME_DIR", "tuios", "tuios.sock.pid"))
+	if err != nil {
+		return 0
+	}
+	pid, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+	return pid
+}
+
+type starvedRun struct {
+	guest, daemon int
+	g, d          cpuUse
+}
+
+func watchCPU(guest, daemon int) *starvedRun {
+	return &starvedRun{guest: guest, daemon: daemon, g: schedOf(guest), d: schedOf(daemon)}
+}
+
+const starvedRatio = 5
+
+func (s *starvedRun) window() (starved bool, why string) {
+	g, dm := schedOf(s.guest), schedOf(s.daemon)
+	gw, dw := g.sub(s.g), dm.sub(s.d)
+	s.g, s.d = g, dm
+	why = fmt.Sprintf("the guest %s, the daemon %s", gw, dw)
+	return gw.waited > starvedRatio*gw.ran || dw.waited > starvedRatio*dw.ran, why
+}
+
 type pacingTotals struct {
 	held, skipped, cut int
 	heldFor            time.Duration
@@ -232,6 +310,23 @@ func pacingLog(t *testing.T, base string) []string {
 // measured again, up to stopAttempts times, with the window after one attempt
 // as the window before the next. A stopped client that sets the pace fails
 // every attempt.
+//
+// A runner short of CPU starves the guest the same way. On CI the guest wrote
+// 45 frames alone, 4 with one client stopped and 1 after the resume, and both
+// clients got every frame it wrote. On one core the guest ran for 60 ms of a
+// 3.6 s window and the daemon waited on an empty PTY for most of it. So each
+// window reads from schedstat how long every thread of the guest and of the
+// daemon ran and waited for a CPU. A window in which either waited over
+// starvedRatio times as long as it ran is starved: on a loaded four-core box
+// the ratio stays under 3, and a guest held in write() sleeps instead of
+// waiting. When the last attempt fails in a starved window, the test skips
+// with the numbers instead of a verdict.
+//
+// The window after the resume is also held to the windows before the first
+// stop. As a bracket for the stopped window only, a guest still held after the
+// resume lowered the bracket and hid itself, and a retry that starts from it
+// hid it again. The stopped client must get most of what the guest writes
+// after the resume, not a fixed count.
 func TestKittyStuckClientDoesNotSlowTheOthers(t *testing.T) {
 	requireReal(t, "asserts on OS processes (pids, signals, /proc)")
 	base, fast, count := startPacedGuest(t, "b64")
@@ -261,37 +356,53 @@ func TestKittyStuckClientDoesNotSlowTheOthers(t *testing.T) {
 			gotAlone[0], gotBoth[0], window)
 	}
 	guestBefore, gotBefore := guestBoth, gotBoth[0]
+	gpid, dpid := guestPid(count), daemonPid(base)
+	if gpid == 0 || dpid == 0 {
+		t.Fatalf("no pid for the guest (%d) or the daemon (%d)", gpid, dpid)
+	}
+	cpu := watchCPU(gpid, dpid)
 	var gotAfter []int
-	var paced, held string
+	var failures []string
+	var starved bool
 	for attempt := 1; attempt <= stopAttempts; attempt++ {
+		cpu.window()
 		stuck.stop(t)
 		guestStuck, gotStuck := rate(count, window, fast)
 		stuck.resume()
-		t.Logf("one stopped:  guest wrote %d frames, the reading client got %d in %s", guestStuck, gotStuck[0], window)
+		starvedStuck, whyStuck := cpu.window()
+		t.Logf("one stopped:  guest wrote %d frames, the reading client got %d in %s; %s", guestStuck, gotStuck[0], window, whyStuck)
 		var guestAfter int
 		guestAfter, gotAfter = rate(count, window, stuck, fast)
-		t.Logf("resumed:      guest wrote %d frames, the stopped client got %d and the other %d in %s",
-			guestAfter, gotAfter[0], gotAfter[1], window)
-		paced, held = "", ""
+		starvedAfter, whyAfter := cpu.window()
+		t.Logf("resumed:      guest wrote %d frames, the stopped client got %d and the other %d in %s; %s",
+			guestAfter, gotAfter[0], gotAfter[1], window, whyAfter)
+		starved = starvedStuck || starvedAfter
+		failures = failures[:0]
 		if around := min(gotAlone[0], gotBefore, gotAfter[1]); gotStuck[0]*10 < around*6 {
-			paced = fmt.Sprintf("the reading client got %d frames while the other was stopped, %d in the windows around it (alone %d, before %d, after %d): the stopped client set the pace",
-				gotStuck[0], around, gotAlone[0], gotBefore, gotAfter[1])
+			failures = append(failures, fmt.Sprintf("the reading client got %d frames while the other was stopped, %d in the windows around it (alone %d, before %d, after %d): the stopped client set the pace",
+				gotStuck[0], around, gotAlone[0], gotBefore, gotAfter[1]))
 		}
 		if around := min(guestAlone, guestBefore, guestAfter); guestStuck*10 < around*6 {
-			held = fmt.Sprintf("the guest wrote %d frames while a client was stopped, %d in the windows around it (alone %d, before %d, after %d): the stopped client held the guest",
-				guestStuck, around, guestAlone, guestBefore, guestAfter)
+			failures = append(failures, fmt.Sprintf("the guest wrote %d frames while a client was stopped, %d in the windows around it (alone %d, before %d, after %d): the stopped client held the guest",
+				guestStuck, around, guestAlone, guestBefore, guestAfter))
 		}
-		if paced == "" && held == "" {
+		if before := min(guestAlone, guestBoth); guestAfter*10 < before*6 {
+			failures = append(failures, fmt.Sprintf("the guest wrote %d frames after the stopped client read again, %d before the first stop (alone %d, both %d): the pane was still held",
+				guestAfter, before, guestAlone, guestBoth))
+		}
+		if gotAfter[0]*10 < guestAfter*6 {
+			failures = append(failures, fmt.Sprintf("the stopped client got %d of the %d frames the guest wrote after it read again",
+				gotAfter[0], guestAfter))
+		}
+		if len(failures) == 0 {
 			break
 		}
-		t.Logf("attempt %d of %d: %s %s", attempt, stopAttempts, paced, held)
+		if starved {
+			t.Logf("attempt %d of %d: the runner starved the stream, so the windows prove nothing: %s", attempt, stopAttempts, strings.Join(failures, "; "))
+		} else {
+			t.Logf("attempt %d of %d: %s", attempt, stopAttempts, strings.Join(failures, "; "))
+		}
 		guestBefore, gotBefore = guestAfter, gotAfter[1]
-	}
-	if paced != "" {
-		t.Error(paced)
-	}
-	if held != "" {
-		t.Error(held)
 	}
 
 	_, deletes := stuck.host.counts()
@@ -302,9 +413,6 @@ func TestKittyStuckClientDoesNotSlowTheOthers(t *testing.T) {
 	t.Logf("daemon: %s", strings.Join(log, "\n  "))
 	totals := sumPacing(log)
 
-	if gotAfter[0] < 3 {
-		t.Errorf("the stopped client got only %d frames after it read again", gotAfter[0])
-	}
 	if totals.cut > 0 {
 		t.Errorf("the daemon cut %d client streams: the stopped client fell behind instead of skipping frames", totals.cut)
 	}
@@ -316,6 +424,12 @@ func TestKittyStuckClientDoesNotSlowTheOthers(t *testing.T) {
 	}
 	if len(garbage) > 0 {
 		t.Errorf("image data was printed into the stopped client's pane as text:\n%s", strings.Join(garbage, "\n"))
+	}
+	if len(failures) > 0 && starved && !t.Failed() {
+		t.Skipf("the runner starved the guest or the daemon of CPU in the last attempt, so the rates prove nothing: %s", strings.Join(failures, "; "))
+	}
+	for _, f := range failures {
+		t.Error(f)
 	}
 }
 
