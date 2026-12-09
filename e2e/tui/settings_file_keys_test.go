@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/Gaurav-Gosain/tuitest"
 )
@@ -299,13 +298,14 @@ func TestSettingsEditsListsAndTables(t *testing.T) {
 	moveTo := func(label string, key tuitest.Key) {
 		t.Helper()
 		for range 12 {
+			before := term.Screen().Text()
 			if selectedSettingsRow(term.Screen(), label) != "" {
 				return
 			}
 			if err := term.SendKeys(key); err != nil {
 				t.Fatalf("move to %s: %v", label, err)
 			}
-			_ = term.WaitFor(func(s tuitest.Screen) bool { return selectedSettingsRow(s, label) != "" }, 300*time.Millisecond)
+			_ = term.WaitFor(func(s tuitest.Screen) bool { return s.Text() != before }, uiTimeout)
 		}
 		if selectedSettingsRow(term.Screen(), label) == "" {
 			t.Fatalf("the row %s never came under the cursor:\n%s", label, term.Snapshot())
@@ -353,14 +353,14 @@ func TestSettingsEditsListsAndTables(t *testing.T) {
 	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatalf("open the host: %v", err)
 	}
-	if err := term.WaitForText("› box", uiTimeout); err != nil {
+	if err := term.WaitForText("Settings › box", uiTimeout); err != nil {
 		t.Fatalf("the host page did not open: %v\n%s", err, term.Snapshot())
 	}
 	moveTo("Allow", tuitest.Down)
 	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatalf("open allow: %v", err)
 	}
-	if err := term.WaitForText("› Allow", uiTimeout); err != nil {
+	if err := term.WaitForText("Settings › box › Allow", uiTimeout); err != nil {
 		t.Fatalf("the allow page did not open: %v\n%s", err, term.Snapshot())
 	}
 	moveTo("list", tuitest.Down)
