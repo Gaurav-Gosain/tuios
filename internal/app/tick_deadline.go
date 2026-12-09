@@ -87,7 +87,13 @@ func (m *OS) frameIdleTickCmd() tea.Cmd {
 
 func (m *OS) nextWake(now time.Time) (time.Time, bool) {
 	if m.tickAtFrameRate() {
-		return now.Add(m.framePeriod()), true
+		due := now.Add(m.framePeriod())
+		if m.pointerMotionPending {
+			if held := m.motionBudgetFrom().Add(m.framePeriod()); held.Before(due) {
+				due = held
+			}
+		}
+		return due, true
 	}
 	var due time.Time
 	at := func(t time.Time) {
@@ -105,6 +111,9 @@ func (m *OS) nextWake(now time.Time) (time.Time, bool) {
 	}
 	if m.pointerMotionPending {
 		at(m.motionBudgetFrom().Add(m.framePeriod()))
+	}
+	if m.whichKeyWaits() {
+		at(m.LastPrefixTime.Add(m.Settings.WhichKeyDelay() + time.Millisecond))
 	}
 	if m.tickPolledWork() {
 		at(now.Add(m.tickPollPeriod()))

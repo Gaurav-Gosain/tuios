@@ -1,0 +1,72 @@
+{
+  "list-rex": {
+    "description": "List the Rex servers tuios knows, with their sessions and blocks: this machine's server, the hosts in its host list, and [rex] servers. Each block names the tuios pane that shows it. [rex] list = false lists none.",
+    "params": [
+      {
+        "name": "all",
+        "description": "Also list this machine's server when no Rex server runs here."
+      }
+    ],
+    "returns": [
+      {
+        "name": "servers",
+        "description": "One row per server: name, target, source (local, rex or config), status (up, connecting, down or absent), reason, last_ok (Unix nanoseconds), and sessions. A session has id, label and blocks. A block has id, label (empty for Rex's default label), title, window_id, window_label, detached, focused and pane (session and window of the tuios pane that shows it)."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"list-rex\"}"
+    ]
+  },
+  "rex-pane": {
+    "description": "Report the Rex block that the calling pane shows. tuios rex-attach calls it. The pane then takes the block's label as its name, and list-rex names the pane on the block.",
+    "params": [
+      {
+        "name": "target",
+        "description": "The Rex server as the pane was given it, such as local or a tailnet host."
+      },
+      {
+        "name": "endpoint",
+        "description": "The address the pane reached the server at, such as unix:///run/user/1000/rex/server.sock."
+      },
+      {
+        "name": "session_id",
+        "description": "The Rex session of the block."
+      },
+      {
+        "name": "block_id",
+        "description": "The Rex block the pane shows."
+      }
+    ],
+    "returns": [
+      {
+        "name": "window_id",
+        "description": "The calling pane."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"rex-pane\",\"params\":{\"target\":\"local\",\"endpoint\":\"unix:///run/user/1000/rex/server.sock\",\"session_id\":\"session:01a2\",\"block_id\":\"block:01a2\"}}"
+    ]
+  },
+  "rex-close": {
+    "description": "Close a block of a Rex server and end its program. A tuios pane that shows the block closes with it.",
+    "params": [
+      {
+        "name": "server",
+        "description": "The Rex server, by the name list-rex gives."
+      },
+      {
+        "name": "block_id",
+        "description": "The block to close."
+      }
+    ],
+    "returns": [
+      {
+        "name": "closed",
+        "description": "True when Rex closed the block."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"rex-close\",\"params\":{\"server\":\"local\",\"block_id\":\"block:01a2\"}}"
+    ]
+  }
+}

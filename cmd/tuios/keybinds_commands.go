@@ -320,7 +320,7 @@ func printKeybindingsTable(rows []keybindRow, leader string) {
 		Padding(0, 1)
 
 	fmt.Println()
-	fmt.Println(lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("14")).Render("TUIOS Keybindings"))
+	fmt.Println(lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("14")).Render("tuios keybindings"))
 	fmt.Println()
 
 	for _, g := range groupKeybindRows(rows) {

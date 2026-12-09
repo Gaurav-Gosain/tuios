@@ -252,7 +252,7 @@ func TestAttachedClientIsToldToReattach(t *testing.T) {
 	var said string
 	for line := range strings.SplitSeq(string(logBytes), "\n") {
 		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "The daemon is being upgraded") || strings.Contains(line, "connection to the TUIOS daemon was lost") {
+		if strings.HasPrefix(line, "The daemon is being upgraded") || strings.Contains(line, "connection to the tuios daemon was lost") {
 			said = line
 		}
 	}
@@ -456,7 +456,7 @@ func TestDaemonUpgradeCommandChecksTheBinaryFirst(t *testing.T) {
 		"owner_only": map[string]any{"text": outB, "error": errString(errB), "marker_exists": ranB},
 	})
 
-	const want = "can be written by its group or by others (mode 0777), so this daemon will not run it"
+	const want = "(mode 0777), so this daemon does not run it"
 	if errA == nil || !strings.Contains(outA, want) {
 		t.Errorf("ASSERTION: the upgrade to a script anyone can write was not refused with %q (error %v):\n%s", want, errA, outA)
 	}

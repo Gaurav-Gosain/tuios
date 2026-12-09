@@ -2,6 +2,7 @@ package tuie2e
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -134,9 +135,18 @@ join_marked_left = ["alt+u"]
 // The positive half is the setup: the pane really is on workspace 2 before the
 // join, so its being on workspace 1 afterwards is the join.
 //
+// The daemon holds alt+i's send between the move and the refocus of the pane
+// left behind, so alt+2 reaches it inside that gap, as on a slow CI runner.
+// The session must still end on workspace 2.
+//
 // Negative control: delete the `m.MoveWindowToWorkspace(markedIdx, ...)` call in
 // JoinMarkedPane (internal/app/prefix_tree.go). The pane stays on workspace 2.
+// With the state push handled at once instead of after the action (no
+// afterIntents in handleMessage), the refocus takes the session back to
+// workspace 1 and the join fails.
 func TestJoinMarkedPaneFromAnotherWorkspace(t *testing.T) {
+	hold := filepath.Join(t.TempDir(), "hold-send-away")
+	setKnobs(t, "hold_send_away="+hold)
 	term, base := panesSession(t, "crossjoin", `
 [keybindings.workspaces]
 mark_pane = ["alt+m"]
@@ -150,6 +160,7 @@ send_to_workspace_2 = ["alt+i"]
 	if out, err := tuiosCLI(t, base, "focus-window", "-s", "crossjoin", b); err != nil {
 		t.Fatalf("focus b: %v\n%s", err, out)
 	}
+	setHold(t, hold, "500")
 	if err := term.SendKeys(tuitest.Alt('i')); err != nil {
 		t.Fatalf("press alt+i: %v", err)
 	}

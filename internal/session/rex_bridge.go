@@ -12,6 +12,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/rexclient"
+	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
 const (
@@ -29,6 +30,7 @@ type rexBridgeHolder struct {
 	cur    atomic.Pointer[rexBridge]
 	on     bool
 	target string
+	theme  string
 }
 
 type rexBridge struct {
@@ -144,14 +146,15 @@ func (b *rexBridge) connect() error {
 	if err != nil {
 		return err
 	}
-	ctl, err := rexclient.DialEvents(ep, rexEventsCap)
+	ctl, err := rexclient.DialEventsNamed(ep, "tuios bridge", rexEventsCap)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = ctl.Close() }()
 	l := &rexLink{b: b, ctl: ctl, views: map[string]*rexclient.View{}, labels: map[string]*rexLabel{}, zoomed: map[rexPaneKey]bool{}, origs: loadRexLabels(),
 		modes: map[rexPaneKey]rexMode{}, anchors: map[string]rexclient.Anchor{},
-		tabs: map[string]*rexLabel{}, tabEcho: map[string]string{}, rects: map[rexPaneKey]rexRect{}, prevRects: map[rexPaneKey]rexRect{}}
+		tabs: map[string]*rexLabel{}, tabEcho: map[string]string{}, rects: map[rexPaneKey]rexRect{}, prevRects: map[rexPaneKey]rexRect{},
+		painted: map[string]string{}, tried: map[string]string{}}
 	if err := l.load(); err != nil {
 		return err
 	}
@@ -192,6 +195,11 @@ type rexLink struct {
 	timer     *time.Timer
 	timerC    <-chan time.Time
 	cs        *connState
+	painted   map[string]string
+	colors    theme.TerminalColors
+	colorsID  string
+	tried     map[string]string
+	imported  string
 }
 
 func (l *rexLink) load() error {
@@ -303,6 +311,7 @@ func (l *rexLink) refresh() {
 		l.notePaneRects(s, 0)
 	}
 	l.relabelTabs()
+	l.paint()
 }
 
 func (l *rexLink) paneShown(key rexPaneKey) bool {
@@ -414,6 +423,7 @@ func (l *rexLink) rexEvent(ev rexclient.Event) {
 				}
 			}
 		}
+		l.paint()
 	case "session_created":
 		var p struct {
 			Session rexclient.SessionRef `json:"session"`
@@ -433,8 +443,11 @@ func (l *rexLink) rexEvent(ev rexclient.Event) {
 		if jsonx.Unmarshal(ev.Payload, &p) == nil {
 			delete(l.labels, p.BlockID)
 			delete(l.anchors, p.BlockID)
+			delete(l.painted, p.BlockID)
 			l.forgetOrig(p.BlockID)
 		}
+	case "client_connected":
+		l.paint()
 	case "session_destroyed":
 		var p struct {
 			SessionID string `json:"session_id"`

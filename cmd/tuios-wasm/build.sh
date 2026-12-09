@@ -48,14 +48,32 @@ if [ -f "$sip/static/webterm-vtgl.js" ]; then
 	cp "$sip/static/webterm-vtgl.js" "$out/"
 fi
 
+# The fonts are cut down to the characters tuios and the lessons can draw
+# (cmd/tuios-wasm/glyphs), about a quarter of their size. Without pyftsubset
+# (fonttools, with brotli for WOFF2) they ship whole.
+glyphs=""
+if command -v pyftsubset >/dev/null 2>&1; then
+	glyphs=$(mktemp)
+	GOOS=js GOARCH=wasm go list -modfile "$modfile" -deps \
+		-f '{{if not .Standard}}{{.Dir}}{{range .GoFiles}} {{.}}{{end}}{{range .EmbedFiles}} {{.}}{{end}}{{end}}' \
+		./cmd/tuios-wasm | go run -modfile "$modfile" ./cmd/tuios-wasm/glyphs >"$glyphs"
+else
+	echo "build.sh: pyftsubset not found, so the fonts ship whole. Install fonttools and brotli to cut them." >&2
+fi
 for face in Regular Bold; do
 	woff2="$sip/static/fonts/JetBrainsMonoNerdFontMono-$face.woff2"
 	if [ ! -f "$woff2" ]; then
 		echo "build.sh: sip has no $woff2. Pin sip v0.9.0 or newer." >&2
 		exit 1
 	fi
-	cp "$woff2" "$out/fonts/"
+	if [ -n "$glyphs" ]; then
+		pyftsubset "$woff2" --unicodes-file="$glyphs" --flavor=woff2 \
+			--output-file="$out/fonts/JetBrainsMonoNerdFontMono-$face.woff2" 2>/dev/null
+	else
+		cp "$woff2" "$out/fonts/"
+	fi
 done
+[ -z "$glyphs" ] || rm -f "$glyphs"
 
 # The lessons, the same bytes tuios.lessons() returns. The docs site's hub
 # reads them without loading the wasm, and checks the hash in manifest.json

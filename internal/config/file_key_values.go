@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
@@ -571,6 +572,23 @@ func FileKeyFields(t reflect.Type) []FileKeyField {
 // FileKeyType returns the Go type of the value at path. A segment below a map
 // or a list stands for any of its entries.
 func FileKeyType(path string) (reflect.Type, bool) {
+	if v, ok := fileKeyTypes.Load(path); ok {
+		r := v.(fileKeyTypeResult)
+		return r.t, r.ok
+	}
+	t, ok := walkFileKeyType(path)
+	fileKeyTypes.Store(path, fileKeyTypeResult{t, ok})
+	return t, ok
+}
+
+type fileKeyTypeResult struct {
+	t  reflect.Type
+	ok bool
+}
+
+var fileKeyTypes sync.Map
+
+func walkFileKeyType(path string) (reflect.Type, bool) {
 	t := reflect.TypeFor[UserConfig]()
 	for _, seg := range SplitFileKey(path) {
 		for t.Kind() == reflect.Pointer {

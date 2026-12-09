@@ -1,0 +1,444 @@
+package trpserver
+
+import (
+	"context"
+	"errors"
+	"image/color"
+	"strings"
+	"sync"
+	"time"
+
+	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/trp/frame"
+	"tuios.dev/trp/msg"
+	"tuios.dev/trp/session"
+	"tuios.dev/trp/state"
+	"tuios.dev/trp/transport"
+	"tuios.dev/vt"
+	"tuios.dev/vt/snapshot"
+
+	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/trplink"
+)
+
+const (
+	stateLagBytes    = 16 << 10
+	stateLagSlack    = 150 * time.Millisecond
+	stateMaxDatagram = 1000
+	maxMarks         = 1024
+)
+
+type outMark struct {
+	end uint64
+	at  time.Time
+}
+
+type paneView struct {
+	pane string
+	key  string
+	ring *session.OutputRing
+
+	mu      sync.Mutex
+	term    vt.Terminal
+	marks   []outMark
+	lastOut time.Time
+	ackOut  uint64
+	ackSeq  uint64
+	resized bool
+	inState bool
+	notify  chan struct{}
+}
+
+func newPaneView(id uint64, pane string, ring *session.OutputRing) *paneView {
+	return &paneView{pane: pane, key: trplink.PaneKey(id, pane), ring: ring, notify: make(chan struct{})}
+}
+
+func (v *paneView) wakeLocked() {
+	close(v.notify)
+	v.notify = make(chan struct{})
+}
+
+func (v *paneView) write(data []byte) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	_, _ = v.ring.Write(data)
+	now := time.Now()
+	v.lastOut = now
+	end := v.ring.End()
+	if n := len(v.marks); n > 0 && now.Sub(v.marks[n-1].at) < 5*time.Millisecond {
+		v.marks[n-1].end = end
+	} else {
+		if n >= maxMarks {
+			v.marks = append(v.marks[:0], v.marks[n/2:]...)
+		}
+		v.marks = append(v.marks, outMark{end: end, at: now})
+	}
+	if v.term != nil {
+		_, _ = v.term.Write(data)
+		_ = v.term.TakeResponses()
+	}
+	v.wakeLocked()
+}
+
+func (v *paneView) resize(w, h int) {
+	if w <= 0 || h <= 0 {
+		return
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.term == nil {
+		v.term = vt.NewWithScrollback(w, h, 1)
+	} else if v.term.Width() == w && v.term.Height() == h {
+		return
+	} else {
+		v.term.Resize(w, h)
+	}
+	v.resized = true
+	v.wakeLocked()
+}
+
+func (v *paneView) prime(st *tuiosession.TerminalState) {
+	if st == nil || st.Width <= 0 || st.Height <= 0 {
+		return
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.term == nil || v.term.Width() != st.Width || v.term.Height() != st.Height {
+		v.term = vt.NewWithScrollback(st.Width, st.Height, 1)
+	}
+	if err := snapshot.Apply(v.term, st); err != nil {
+		v.term = nil
+		return
+	}
+	_ = v.term.TakeResponses()
+	v.resized = true
+	v.wakeLocked()
+}
+
+func (v *paneView) ack(a *msg.PaneStateAck) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if a.Output > v.ackOut && a.Output <= v.ring.End() {
+		v.ackOut = a.Output
+	}
+	if a.Seq > v.ackSeq {
+		v.ackSeq = a.Seq
+	}
+	v.wakeLocked()
+}
+
+func (v *paneView) behind(now time.Time, minRTT time.Duration) (bool, time.Duration) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	end := v.ring.End()
+	if v.term == nil || end-v.ackOut < stateLagBytes {
+		return false, 0
+	}
+	limit := minRTT + stateLagSlack
+	for _, m := range v.marks {
+		if m.end > v.ackOut {
+			age := now.Sub(m.at)
+			if age > limit {
+				return true, 0
+			}
+			return false, limit - age
+		}
+	}
+	return false, 0
+}
+
+func (v *paneView) setInState(on bool) {
+	v.mu.Lock()
+	v.inState = on
+	v.mu.Unlock()
+}
+
+func (v *paneView) serve(lc *linkConn, a *attachment, from uint64) {
+	var replay []byte
+	v.mu.Lock()
+	inState := v.inState
+	v.mu.Unlock()
+	for lc.ctx.Err() == nil {
+		if !inState {
+			behind, ok := v.serveOutput(lc, a, from, replay)
+			if !ok {
+				return
+			}
+			inState = behind
+			if !inState {
+				return
+			}
+			v.setInState(true)
+			a.cs.s.cfg.Logf("trp: pane %s fell behind, sending screen state", v.pane)
+			continue
+		}
+		at, rp, ok := v.serveState(lc, a)
+		if !ok {
+			return
+		}
+		from, replay, inState = at, rp, false
+		v.setInState(false)
+		a.cs.s.cfg.Logf("trp: pane %s caught up, sending output from %d", v.pane, at)
+	}
+}
+
+func (v *paneView) serveOutput(lc *linkConn, a *attachment, from uint64, replay []byte) (behind, ok bool) {
+	ctx, cancel := context.WithCancel(lc.ctx)
+	defer cancel()
+	st, err := session.OpenStream(ctx, lc.c, session.StreamOpen{Family: uint32(frame.FamilyPaneOutput), Pane: v.pane, Transfer: a.id}, nil)
+	if err != nil {
+		return false, false
+	}
+	errc := make(chan error, 1)
+	go func() { errc <- session.ServePaneOutputReplay(ctx, st, v.pane, v.ring, from, replay) }()
+	timer := time.NewTimer(time.Hour)
+	defer timer.Stop()
+	for {
+		v.mu.Lock()
+		wake := v.notify
+		v.mu.Unlock()
+		late, wait := v.behind(time.Now(), lc.c.RTTStats().Min)
+		if late {
+			cancel()
+			st.Abort(session.CodeOK)
+			<-errc
+			return true, true
+		}
+		var tick <-chan time.Time
+		if wait > 0 {
+			timer.Reset(wait + time.Millisecond)
+			tick = timer.C
+		}
+		select {
+		case err := <-errc:
+			if errors.Is(err, session.ErrOutputOverrun) {
+				st.Abort(session.CodeOK)
+				return true, true
+			}
+			_ = st.Close()
+			return false, false
+		case <-wake:
+		case <-tick:
+		}
+	}
+}
+
+func (v *paneView) serveState(lc *linkConn, a *attachment) (uint64, []byte, bool) {
+	var st transport.Stream
+	var sw *frame.Writer
+	defer func() {
+		if st != nil {
+			_ = st.Close()
+		}
+	}()
+	v.mu.Lock()
+	v.ackSeq = 0
+	v.mu.Unlock()
+	sent := map[uint64]*state.Screen{}
+	var base, last *state.Screen
+	var baseSeq, lastSeq uint64
+	var lastAt, progressAt time.Time
+	bigInFlight := false
+	timer := time.NewTimer(time.Hour)
+	defer timer.Stop()
+	for {
+		now := time.Now()
+		rtt := lc.c.RTTStats()
+		srtt := rtt.Smoothed
+		if srtt == 0 {
+			srtt = 100 * time.Millisecond
+		}
+		interval := min(max(srtt/2, 20*time.Millisecond), 250*time.Millisecond)
+		rto := max(2*srtt, 100*time.Millisecond)
+		quiet := max(srtt, 200*time.Millisecond)
+
+		v.mu.Lock()
+		wake := v.notify
+		if s := sent[v.ackSeq]; s != nil && v.ackSeq > baseSeq {
+			base, baseSeq, progressAt = s, v.ackSeq, now
+			for seq := range sent {
+				if seq < baseSeq {
+					delete(sent, seq)
+				}
+			}
+			if baseSeq == lastSeq && base == last {
+				bigInFlight = false
+			}
+		}
+		end := v.ring.End()
+		quietFor := now.Sub(v.lastOut)
+		cur := last
+		if v.term == nil {
+			v.mu.Unlock()
+			return end, nil, true
+		}
+		if last == nil || end != lastSeq || v.resized {
+			cur = screenOf(v.term)
+			v.resized = false
+		}
+		v.mu.Unlock()
+
+		if base != nil && baseSeq == end && base == cur && quietFor >= quiet {
+			v.mu.Lock()
+			at := v.ring.End()
+			var replay []byte
+			if at == end {
+				replay = keyframe(v.term)
+			}
+			v.mu.Unlock()
+			if replay != nil {
+				return at, replay, true
+			}
+			continue
+		}
+
+		changed := last == nil || cur != last && !cur.Equal(last)
+		waitAck := last != nil && (baseSeq != lastSeq || base != last)
+		var due time.Duration
+		switch {
+		case changed && !bigInFlight:
+			due = interval - now.Sub(lastAt)
+		case waitAck:
+			due = rto - now.Sub(lastAt)
+		default:
+			due = time.Hour
+		}
+		if due <= 0 {
+			if !progressAt.IsZero() && now.Sub(progressAt) > 4*rto {
+				base, baseSeq = nil, 0
+			}
+			if !changed {
+				cur = last
+			}
+			ps := state.Diff(v.key, base, baseSeq, cur, end)
+			fr, err := frame.Append(nil, frame.TypePaneState, ps.AppendProto(nil))
+			if err != nil {
+				return 0, nil, false
+			}
+			big := len(fr) > stateMaxDatagram
+			if !big {
+				big = lc.c.SendDatagram(fr) != nil
+			}
+			if big {
+				if st == nil {
+					st, err = session.OpenStream(lc.ctx, lc.c, session.StreamOpen{Family: uint32(frame.FamilyPaneState), Pane: v.pane, Transfer: a.id}, nil)
+					if err != nil {
+						return 0, nil, false
+					}
+					sw = frame.NewWriter(st)
+				}
+				if sw.WriteFrame(frame.TypePaneState, ps.AppendProto(nil)) != nil {
+					return 0, nil, false
+				}
+			}
+			bigInFlight = big
+			sent[end] = cur
+			if progressAt.IsZero() {
+				progressAt = now
+			}
+			last, lastSeq, lastAt = cur, end, now
+			continue
+		}
+		if base != nil && baseSeq == end && base == cur {
+			due = min(due, quiet-quietFor)
+		}
+		timer.Reset(max(due, time.Millisecond))
+		select {
+		case <-lc.ctx.Done():
+			return 0, nil, false
+		case <-wake:
+		case <-timer.C:
+		}
+	}
+}
+
+func keyframe(t vt.Terminal) []byte {
+	st := snapshot.Capture(t, t.Width(), t.Height(), -1, 0)
+	return append([]byte("\x1bc"), snapshot.Replay(st)...)
+}
+
+func screenOf(t vt.Terminal) *state.Screen {
+	w, h := t.Width(), t.Height()
+	s := state.NewScreen(w, h)
+	var text strings.Builder
+	for y := range h {
+		var line state.Line
+		open, end := false, -1
+		flush := func() {
+			if open {
+				line[len(line)-1].Text = text.String()
+				text.Reset()
+				open = false
+			}
+		}
+		for x := range w {
+			c := t.CellAt(x, y)
+			if c == nil || c.Width == 0 {
+				continue
+			}
+			st := styleOf(c)
+			content := c.Content
+			if content == "" {
+				content = " "
+			}
+			if content == " " && st == (msg.Style{}) {
+				flush()
+				continue
+			}
+			if !open || line[len(line)-1].Style != st || end != x {
+				flush()
+				line = append(line, state.Run{Col: x, Style: st})
+				open = true
+			}
+			text.WriteString(content)
+			end = x + max(c.Width, 1)
+		}
+		flush()
+		s.Lines[y] = line
+	}
+	pos := t.CursorPosition()
+	s.Cursor = state.Cursor{X: min(max(pos.X, 0), w-1), Y: min(max(pos.Y, 0), h-1), Hidden: t.IsCursorHidden()}
+	if t.CursorStyleSet() {
+		shape, steady := t.CursorStyle()
+		s.Cursor.Shape = int(shape) + 1
+		s.Cursor.Blink = !steady
+	}
+	s.Title = t.Titles().Title
+	return s
+}
+
+func styleOf(c *uv.Cell) msg.Style {
+	st := msg.Style{Fg: colourOf(c.Style.Fg), Bg: colourOf(c.Style.Bg), UnderlineColor: colourOf(c.Style.UnderlineColor), Link: c.Link.URL}
+	a := c.Style.Attrs
+	for _, m := range [...]struct {
+		from uint8
+		to   uint32
+	}{
+		{uv.AttrBold, state.Bold}, {uv.AttrFaint, state.Faint}, {uv.AttrItalic, state.Italic},
+		{uv.AttrBlink, state.Blink}, {uv.AttrRapidBlink, state.Blink}, {uv.AttrReverse, state.Reverse},
+		{uv.AttrConceal, state.Hidden}, {uv.AttrStrikethrough, state.Strike},
+	} {
+		if a&m.from != 0 {
+			st.Attrs |= m.to
+		}
+	}
+	if c.Style.Underline != ansi.UnderlineNone {
+		st.Attrs |= state.Underline
+	}
+	return st
+}
+
+func colourOf(c color.Color) uint32 {
+	switch v := c.(type) {
+	case nil:
+		return 0
+	case ansi.BasicColor:
+		return state.Indexed | uint32(v)
+	case ansi.IndexedColor:
+		return state.Indexed | uint32(v)
+	default:
+		r, g, b, _ := c.RGBA()
+		return state.RGB | (r>>8)<<16 | (g>>8)<<8 | b>>8
+	}
+}

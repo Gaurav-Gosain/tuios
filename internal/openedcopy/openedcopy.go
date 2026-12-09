@@ -35,6 +35,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/adrg/xdg"
 )
 
@@ -283,7 +284,7 @@ func Sweep(root string, keep time.Duration, now time.Time) (int, error) {
 			if now.Sub(info.ModTime()) < keep {
 				continue
 			}
-			if os.RemoveAll(filepath.Join(hostDir, hash)) == nil {
+			if Remove(filepath.Join(hostDir, hash)) == nil {
 				_ = os.Remove(filepath.Join(hostDir, hash+recordExt))
 				removed++
 			}
@@ -342,7 +343,7 @@ func Trim(root string, maxBytes int64, keep string) (int, error) {
 			all = append(all, c)
 		}
 	}
-	slices.SortFunc(all, func(a, b held) int { return a.at.Compare(b.at) })
+	sortx.SortFunc(all, func(a, b held) int { return a.at.Compare(b.at) })
 	removed := 0
 	for _, c := range all {
 		if total <= maxBytes {
@@ -351,7 +352,7 @@ func Trim(root string, maxBytes int64, keep string) (int, error) {
 		if c.dir == filepath.Clean(keep) {
 			continue
 		}
-		if os.RemoveAll(c.dir) == nil {
+		if Remove(c.dir) == nil {
 			_ = os.Remove(c.dir + recordExt)
 			total -= c.size
 			removed++
@@ -382,5 +383,37 @@ func Clear(root string) (copies int, size int64, err error) {
 	if err != nil {
 		return 0, 0, err
 	}
-	return copies, size, os.RemoveAll(root)
+	return copies, size, Remove(root)
+}
+
+// SetReadOnly takes the write bits off every file under p, or gives the owner
+// back the write bit when on is false. p is a file or a folder. Folders keep
+// their bits, so Remove and a new copy can still change what they hold.
+func SetReadOnly(p string, on bool) error {
+	return filepath.WalkDir(p, func(q string, d fs.DirEntry, err error) error {
+		if err != nil || !d.Type().IsRegular() {
+			return err
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		mode := info.Mode().Perm()
+		want := mode &^ 0o222
+		if !on {
+			want = mode | 0o200
+		}
+		if want == mode {
+			return nil
+		}
+		return os.Chmod(q, want)
+	})
+}
+
+// Remove removes p and everything under it. A read-only copy holds files with
+// no write bit, which Windows does not let os.RemoveAll remove, so they get
+// the write bit back first.
+func Remove(p string) error {
+	_ = SetReadOnly(p, false)
+	return os.RemoveAll(p)
 }

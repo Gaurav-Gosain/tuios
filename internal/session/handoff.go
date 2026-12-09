@@ -205,11 +205,13 @@ func (r *handoffRun) prepare() error {
 	}
 	d.awake.stop()
 	d.stopRexBridge()
+	d.stopRexDirectory()
 	if d.hooks != nil {
 		d.hooks.WaitTimeout(hookDrainTimeout)
 	}
 	r.undo = append(r.undo, func() {
 		d.resumeRexBridge()
+		d.resumeRexDirectory()
 		if d.federation != nil {
 			d.federation.Resume(d.ctx)
 		}
@@ -410,6 +412,7 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 		r.fds = append(r.fds, dr.FallbackFD)
 	}
 	d.handoffWindowRecords(&dr)
+	dr.MailWakes = d.handoffMailWakes(&dr.Mail)
 	for name, l := range d.namedListeners() {
 		var fd int
 		if !listenerFD(l, func(n int) { fd = n }) {

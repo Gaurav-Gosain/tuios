@@ -20,6 +20,11 @@ func custom(covers string, item settingItem) settingsRow {
 }
 
 var settingLabels = map[string]string{
+	"daemon.trp_max_sessions":             "TRP sessions per key",
+	"daemon.trp_max_verbs":                "TRP verbs per key",
+	"daemon.trp_max_daemon_conns":         "TRP daemon connections per key",
+	"daemon.trp_max_attaches":             "TRP attaches per key",
+	"daemon.trp_attach_memory_mb":         "TRP attach memory per key",
 	"agents.enabled":                      "Agent features",
 	"agents.fold_working":                 "Fold Working",
 	"agents.answer_advance":               "Next after an answer",
@@ -176,6 +181,7 @@ var settingLabels = map[string]string{
 	"files.remote.preview":                      "Preview a far path",
 	"files.remote.menu":                         "Far rows on the path menu",
 	"files.remote.open_system":                  "Open a far file here",
+	"files.remote.read_only":                    "Far copies are read-only",
 	"files.remote.copy_here":                    "Copy a far file here",
 	"files.remote.preview_ask_mb":               "Ask before a far preview above (MiB)",
 	"files.remote.cache_mb":                     "Far copy cache size (MiB)",
@@ -213,6 +219,7 @@ var settingLabels = map[string]string{
 	"appearance.focus_follows_mouse_pause":      "Key that pauses focus follows mouse",
 	"startup.tiled":                             "Start tiled",
 	"startup.daemon":                            "Daemon by default",
+	"startup.release_notes":                     "Release notes after an update",
 	"startup.session":                           "Start session",
 	"startup.window":                            "Start pane",
 
@@ -483,13 +490,13 @@ var settingsUIExcluded = map[string]string{
 	"appearance.workspace_transition_ms": "old name of motion.workspace_ms",
 	"appearance.zoom_animation":          "old name of motion.zoom",
 
-	"appearance.sidebar.show_windows": "folded into appearance.sidebar.sections; the Sections editor is the row",
-	"appearance.sidebar.show_agents":  "folded into appearance.sidebar.sections; the Sections editor is the row",
+	"appearance.sidebar.show_windows": "moved into appearance.sidebar.sections. The Sections editor is the row",
+	"appearance.sidebar.show_agents":  "moved into appearance.sidebar.sections. The Sections editor is the row",
 	"appearance.hide_clock":           "the positive spelling appearance.show_clock has the row",
 
-	"notifications.agent.command":       "a shell command the host runs; not for a panel any client can open",
-	"appearance.selection.copy_command": "a shell command the host runs on each yank; not for a panel any client can open",
+	"notifications.agent.command":       "a shell command the host runs. A panel that any client can open does not show it",
+	"appearance.selection.copy_command": "a shell command the host runs on each yank. A panel that any client can open does not show it",
 
-	"screenshot.directory": "a server-side write path; not for a panel any client can open",
-	"screenshot.font_file": "a server-side read path; not for a panel any client can open",
+	"screenshot.directory": "a write path on the server. A panel that any client can open does not show it",
+	"screenshot.font_file": "a read path on the server. A panel that any client can open does not show it",
 }

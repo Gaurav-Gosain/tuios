@@ -52,8 +52,9 @@ func (d *Daemon) verbReportProgramStatus(cs *connState, params json.RawMessage) 
 	if pty == nil {
 		return nil, newVerbError(ErrVerbWindowNotFound, "window "+echoName(target)+" has no running pane")
 	}
+	fromPane := d.reportFromOwnPane(cs, sess, win.ID)
 	pty.terminalMu.Lock()
-	pty.noteProgramStatus(progstatus.Event{Report: r})
+	pty.noteProgramStatusFrom(progstatus.Event{Report: r}, fromPane)
 	pty.terminalMu.Unlock()
 	pty.flushProgramStatus()
 

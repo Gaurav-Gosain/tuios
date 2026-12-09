@@ -6,6 +6,8 @@ func (v *paneView) rexViewPath() string { return "" }
 
 func (v *paneView) watchRexClose(func()) {}
 
+func (v *paneView) dropRexView() {}
+
 func runRexWatch() error {
 	return errfmt.Errorf("pane-view --rex-watch runs on Linux, macOS and BSD only")
 }

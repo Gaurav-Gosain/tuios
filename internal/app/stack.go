@@ -50,7 +50,7 @@ func (m *OS) stackTiled(id string) (*terminal.Window, error) {
 		return nil, errfmt.Errorf("pane %s is on workspace %d, not on the workspace on screen", id, w.Workspace)
 	}
 	if w.IsFloating || w.IsPopup || w.IsScratch {
-		return nil, errfmt.Errorf("pane %s floats; only tiled panes stack", id)
+		return nil, errfmt.Errorf("pane %s floats. Only tiled panes stack", id)
 	}
 	return w, nil
 }
@@ -78,7 +78,7 @@ func (m *OS) StackPanes(a, b string) error {
 		return nil
 	}
 	if wb.Stack != "" {
-		return errfmt.Errorf("pane %s is in another stack; take it out first", b)
+		return errfmt.Errorf("pane %s is in another stack. Take it out first", b)
 	}
 	if wb.Minimized {
 		return errfmt.Errorf("pane %s is minimized", b)

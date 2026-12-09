@@ -1,0 +1,13 @@
+diff --git a/cmd/tuios-mobile/phone/app.go b/cmd/tuios-mobile/phone/app.go
+index 740bb7b3a..e3d416441 100644
+--- a/cmd/tuios-mobile/phone/app.go
++++ b/cmd/tuios-mobile/phone/app.go
+@@ -347,7 +347,7 @@ func (a *App) compact(c *ui.Context, s *Style) {
+ 	tabs := bottom < keyboardAtLeast
+ 	room := float32(0)
+ 	if tabs {
+-		room = capsuleBottom + capsuleHeight + capsuleGap
++		room = 0
+ 	}
+ 	ui.Box(c).Grow(1).Basis(0).Children(func() {
+ 		ui.Column(c).Fill().Padding(0, 0, room, 0).Children(func() { a.tabScreen(c, s, true) })

@@ -259,6 +259,13 @@ and only `set-agent-state` used to join it. What changes for a caller:
 - A session id with `..` in it, or that ends in `.`, names no file, as one
   with `/` or `\` already did.
 
+**A pane whose program ended stops waiting for the person.** When the
+program in a pane exits and the pane stays open to show its last screen, the
+pane's agent state goes to none, and its open `approval`, `plan`,
+`question` and `ask` items close with the reason `window_closed`. These
+items used to stay open after the program that could act on the answer was
+gone. A `finished` or `errored` item stays until the pane closes.
+
 **A pane's OSC 1 name labels an unnamed workspace.** The name a pane's program
 gives with OSC 1 is the label of its workspace while the workspace has no name
 of its own and the pane is its active one. OSC 0 sets the icon name too, but
@@ -1950,13 +1957,15 @@ A pane attaches to the card it holds, and to the card it finished while that car
 
 ### Files and worktrees
 
-[`stash-put`](protocol-verbs.md#stash-put), [`stash-get`](protocol-verbs.md#stash-get), [`stash-list`](protocol-verbs.md#stash-list), [`file-preview`](protocol-verbs.md#file-preview), [`file-preview-run`](protocol-verbs.md#file-preview-run), [`new-worktree`](protocol-verbs.md#new-worktree), [`list-worktrees`](protocol-verbs.md#list-worktrees), [`remove-worktree`](protocol-verbs.md#remove-worktree), [`fan`](protocol-verbs.md#fan), [`compare-fan`](protocol-verbs.md#compare-fan), [`verify-fan`](protocol-verbs.md#verify-fan), [`keep-fan`](protocol-verbs.md#keep-fan), [`bundle-worktree`](protocol-verbs.md#bundle-worktree), [`ship-commit`](protocol-verbs.md#ship-commit), [`ship-merge`](protocol-verbs.md#ship-merge), [`ship-push`](protocol-verbs.md#ship-push), [`ship-pr`](protocol-verbs.md#ship-pr), [`ship-status`](protocol-verbs.md#ship-status).
+[`stash-put`](protocol-verbs.md#stash-put), [`stash-get`](protocol-verbs.md#stash-get), [`stash-list`](protocol-verbs.md#stash-list), [`file-preview`](protocol-verbs.md#file-preview), [`file-preview-run`](protocol-verbs.md#file-preview-run), [`new-worktree`](protocol-verbs.md#new-worktree), [`list-worktrees`](protocol-verbs.md#list-worktrees), [`remove-worktree`](protocol-verbs.md#remove-worktree), [`unlock-worktree`](protocol-verbs.md#unlock-worktree), [`fan`](protocol-verbs.md#fan), [`compare-fan`](protocol-verbs.md#compare-fan), [`verify-fan`](protocol-verbs.md#verify-fan), [`keep-fan`](protocol-verbs.md#keep-fan), [`bundle-worktree`](protocol-verbs.md#bundle-worktree), [`ship-commit`](protocol-verbs.md#ship-commit), [`ship-merge`](protocol-verbs.md#ship-merge), [`ship-push`](protocol-verbs.md#ship-push), [`ship-pr`](protocol-verbs.md#ship-pr), [`ship-status`](protocol-verbs.md#ship-status).
 
 `ship-push` and `ship-pr` send nothing on the first call. They answer `confirm_required`: the hint's `available` lists what would be sent, and `confirm` carries a token. Call again with that token. A caller inside a pane or on a restricted connection also needs the person's `allow` in the Inbox, and the call waits for it (`wait`, default 120000 ms). See [Ship](https://tuios.dev/docs/ship) and [Checkpoints](https://tuios.dev/docs/checkpoints).
 
 ### Other machines
 
-[`list-hosts`](protocol-verbs.md#list-hosts), [`list-host-sessions`](protocol-verbs.md#list-host-sessions), [`list-host-agents`](protocol-verbs.md#list-host-agents), [`open-host-connection`](protocol-verbs.md#open-host-connection), [`stream-pane`](protocol-verbs.md#stream-pane), [`attach-presence`](protocol-verbs.md#attach-presence), [`register-push`](protocol-verbs.md#register-push), [`trp-pin`](protocol-verbs.md#trp-pin).
+[`list-hosts`](protocol-verbs.md#list-hosts), [`list-host-sessions`](protocol-verbs.md#list-host-sessions), [`list-host-agents`](protocol-verbs.md#list-host-agents), [`open-host-connection`](protocol-verbs.md#open-host-connection), [`stream-pane`](protocol-verbs.md#stream-pane), [`attach-presence`](protocol-verbs.md#attach-presence), [`register-push`](protocol-verbs.md#register-push), [`trp-pin`](protocol-verbs.md#trp-pin), [`trp-token-create`](protocol-verbs.md#trp-token-create), [`trp-token-list`](protocol-verbs.md#trp-token-list), [`trp-token-revoke`](protocol-verbs.md#trp-token-revoke), [`restrict-to-grants`](protocol-verbs.md#restrict-to-grants).
+
+Rex servers: [`list-rex`](protocol-verbs.md#list-rex), [`rex-pane`](protocol-verbs.md#rex-pane), [`rex-close`](protocol-verbs.md#rex-close). See [REX.md](REX.md).
 
 ### File transfers
 
@@ -2393,8 +2402,8 @@ What a restricted connection may call:
 
 | Class | Verbs | Under `own` | Under `read_only` |
 |---|---|---|---|
-| open | `hello`, `list-verbs`, `unsubscribe`, `restrict-connection`, `artifact-list`, `list-keys`, `pane-grants`, `tml-get`, `tml-validate`, `check-hold`, `list-holds`, `trp-pin` | allowed | allowed |
-| across sessions | `list-sessions`, `list-clients`, `list-attention`, `list-conversations`, `list-worktrees`, `list-hosts`, `list-host-sessions`, `list-host-agents`, `list-themes`, `list-glyphs`, `list-hooks`, `get-keep-awake`, `list-recordings`, `list-routes`, `search-panes` | `forbidden` | allowed |
+| open | `hello`, `list-verbs`, `unsubscribe`, `restrict-connection`, `artifact-list`, `list-keys`, `pane-grants`, `tml-get`, `tml-validate`, `check-hold`, `list-holds`, `trp-pin`, `rex-pane`, `restrict-to-grants` (refused once the connection is restricted) | allowed | allowed |
+| across sessions | `list-sessions`, `list-clients`, `list-attention`, `list-conversations`, `list-worktrees`, `list-hosts`, `list-host-sessions`, `list-host-agents`, `list-rex`, `list-themes`, `list-glyphs`, `list-hooks`, `get-keep-awake`, `list-recordings`, `list-routes`, `search-panes` | `forbidden` | allowed |
 | read one session | `session-info`, `list-windows`, `get-window`, `list-workspaces`, `layout-tree`, `capture-pane`, `get-agent-state`, `list-agents`, `wait-for`, `subscribe`, `peek-prompt`, `read-agent-messages`, `explain-agent-screen`, `list-options`, `get-option`, `stash-list`, `stash-get`, `ssh-agent-path`, `display-env`, `agent-activity`, `agent-message-receipts`, `checkpoint-diff`, `command-history`, `compare-fan`, `get-approval`, `get-note`, `get-task`, `get-task-attachment`, `get-task-dispatch`, `list-checkpoints`, `list-ports`, `list-queued`, `list-tasks`, `review-diff`, `ship-status`, `stream-pane`, `tml-list`, `list-programs`, `pane-history`, `pane-usage` | session in reach | allowed |
 | own pane's record | `set-agent-state`, `set-agent-meta`, `set-agent-session`, `report-agent-activity`, `agent-hook-event`, `agent-statusline-event`, `report-program-status`, `agent-mail-notice`, `ask-human`, `askpass`, `prompt`, `mark-recording` | own pane only | allowed |
 | mail and stash | `send-agent-message`, `stash-put`, `take-hold`, `release-hold` | session in reach, sent as the own pane | allowed |
@@ -4414,16 +4423,19 @@ The plain text is JSON, at most 3 KiB, with no HTML escapes:
 | `request_id`, `options` | A held prompt's request and its answers, for `reply-approval`. |
 | `machine` | The name of the machine that sent the push. |
 | `truncated` | `true` when text was cut to fit 3 KiB. |
+| `prompt_id`, `question`, `choices`, `actions` | Set when a rule reads an answerable prompt on the pane, on an `approval` with no held request or a `question`: the `prompt_id` that [respond](#respond) takes, the prompt line (at most 200 bytes), the numbered options as `{"n": 1, "label": "Yes"}` (respond `choose` with value `n`), and the answers respond takes. A phone answers without a fetch. |
+| `question` | On an `ask`, also the question, at most 200 bytes. |
+| `plan_head` | On a held `plan`, the first line of the plan that has text, without heading marks, at most 200 bytes. The whole plan is served by [get-approval](#get-approval). |
 
 An empty field is left out. A payload that does not fit 3 KiB is cut, not
 dropped: first the `summary`, then the `risk`, then each text field. The
-`id`, `request_id` and `options` are never cut, because an answer gives them
-back. A `close` carries only `v`, `type`, `id`, `kind`,
+`id`, `request_id`, `options` and `prompt_id` are never cut, because an
+answer gives them back. `question` and `plan_head` are cut with the summary. A `close` carries only `v`, `type`, `id`, `kind`,
 `session`, `window`, `host` and `machine`.
 
 The daemon sends an `open` when an item opens. It sends the `open` again,
 with the same `id`, when the item gets a held prompt, or loses one: then
-`request_id`, `options` or `risk` change. A phone replaces the notification
+`request_id`, `options`, `risk`, `prompt_id` or `plan_head` change. A phone replaces the notification
 with the same `id`. It sends a `close` when the item closes, also when you
 answer it at the desk. A phone that does not know the `id` ignores the close.
 
@@ -4431,6 +4443,11 @@ Delivery never blocks the daemon. Each phone has its own queue. A push that
 gets no answer, `429` or a `5xx` is tried again after 1, 4 and 15 seconds.
 When the push service answers `404` or `410`, the daemon removes the phone,
 logs it, and opens the Inbox item `phone NAME` to say so.
+With `[notify.webpush] content_free = true`, the plain text is only
+`{"v":1,"type":"open","id":"7","content_free":true,"count":2}`: `count`
+is how many open items of the phone's kinds were pushed, left out at zero. No
+kind, name, machine or text. The headers do not change.
+
 `[notify] enabled = false` stops the opens. A close still goes, so a phone
 can remove what it shows. `max_per_hour` limits the opens to each phone. An
 item from another machine is not pushed: that machine pushes to its own
@@ -6791,7 +6808,7 @@ A write is confirmed before anything is sent. Without `confirm` the call fails
 with `confirm_required`:
 
 ```json
-{"id": 1, "error": {"code": "confirm_required", "message": "the selector matches 2 panes; nothing was sent",
+{"id": 1, "error": {"code": "confirm_required", "message": "the selector matches 2 panes. Nothing was sent",
  "hint": {"param": "confirm", "available": ["api-fan-retry/codex (3f2a9c1e)", "web/codex (91bd07aa)"],
   "confirm": "5c1f0e9ad2b37744", "detail": "..."}}}
 ```

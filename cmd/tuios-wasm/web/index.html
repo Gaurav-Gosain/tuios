@@ -248,8 +248,31 @@ function loadVtgl() {
   });
 }
 
+// softwareWebgl reports whether WebGL runs without a GPU, as SwiftShader or
+// llvmpipe. There every frame the WebGL renderer draws is read back to the
+// CPU, which cost 60 ms a frame in headless Chromium against 7 ms for canvas
+// 2D, so the page picks canvas there. perf.mjs measures both.
+function softwareWebgl() {
+  const probe = (attrs) => {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl2', attrs) || c.getContext('webgl', attrs);
+    const info = gl && gl.getExtension('WEBGL_debug_renderer_info');
+    const name = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    return { gl: !!gl, name };
+  };
+  try {
+    const any = probe(undefined);
+    if (!any.gl) return false;
+    if (/swiftshader|llvmpipe|softpipe|software|basic render/i.test(any.name)) return true;
+    return !probe({ failIfMajorPerformanceCaveat: true }).gl;
+  } catch {
+    return false;
+  }
+}
+
 (async function main() {
-  const renderer = new URLSearchParams(location.search).get('renderer') || 'webgl';
+  const renderer = new URLSearchParams(location.search).get('renderer') || (softwareWebgl() ? 'canvas' : 'webgl');
   const vtgl = renderer === 'vtgl' ? await loadVtgl() : undefined;
   const term = new WebTerm.WebTerm({
     fontFamily: 'JetBrainsMono Nerd Font Mono',

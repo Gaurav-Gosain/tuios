@@ -7,7 +7,7 @@ func TestAnimationSpeedScalesDurations(t *testing.T) {
 		speed int
 		want  int64
 	}{
-		{0, 300}, {100, 300}, {200, 150}, {50, 600}, {1000, 75}, {10, 1200},
+		{0, 200}, {100, 200}, {200, 100}, {50, 400}, {1000, 50}, {10, 800},
 	}
 	for _, c := range cases {
 		s := DefaultSettings()

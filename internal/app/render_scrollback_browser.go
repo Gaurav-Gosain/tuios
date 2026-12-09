@@ -5,13 +5,13 @@ import (
 	"image/color"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/scrollback"
+	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/textedit"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -24,9 +24,11 @@ func (m *OS) renderScrollbackBrowser() string {
 
 	w := m.GetRenderWidth()
 	h := m.GetRenderHeight()
-	if w < 30 || h < 10 {
+	geom, ok := m.browserGeometry(browser)
+	if !ok {
 		return ""
 	}
+	q := m.scrollbackCopySync()
 
 	pal := m.overlayUI()
 	accent := pal.AccentBright
@@ -42,21 +44,8 @@ func (m *OS) renderScrollbackBrowser() string {
 	matchFg := configInk(m.Settings.MatchFg)
 	matchBgColor := configInk(m.Settings.MatchBg)
 
-	innerW := w - 6
-	innerH := h - 4
-	if innerW < 20 || innerH < 6 {
-		return ""
-	}
-
-	headerLines := 2
-	footerLines := 2
-	paneH := max(innerH-headerLines-footerLines, 1)
-	leftW := browserListWidth(browserItems(browser), innerW)
-	rightW := innerW - leftW - 3
-	if rightW < 8 {
-		rightW = 8
-		leftW = innerW - rightW - 3
-	}
+	innerW, innerH := geom.innerW, geom.innerH
+	paneH, leftW, rightW := geom.paneH, geom.leftW, geom.rightW
 
 	title := styled(accent, true, "Scrollback browser")
 
@@ -87,43 +76,33 @@ func (m *OS) renderScrollbackBrowser() string {
 	}
 
 	modeBadge := ""
-	if browser.OutputMode && browser.Vim != nil {
-		switch browser.Vim.Mode {
-		case scrollback.VimVisualChar:
-			modeBadge = " " + lipgloss.NewStyle().
-				Bold(true).
-				Foreground(matchFg).
-				Background(matchBgColor).
-				Render(" VISUAL ") + " "
-		case scrollback.VimVisualLine:
-			modeBadge = " " + lipgloss.NewStyle().
-				Bold(true).
-				Foreground(matchFg).
-				Background(matchBgColor).
-				Render(" VISUAL LINE ") + " "
-		default:
-			modeBadge = " " + lipgloss.NewStyle().
-				Bold(true).
-				Foreground(matchFg).
-				Background(accent).
-				Render(" OUTPUT ") + " "
+	if q != nil {
+		name, ground := " OUTPUT ", accent
+		switch q.cm.SelectionState() {
+		case terminal.CopyModeVisualChar:
+			name, ground = " VISUAL ", matchBgColor
+		case terminal.CopyModeVisualLine:
+			name, ground = " VISUAL LINE ", matchBgColor
+		case terminal.CopyModeVisualBlock:
+			name, ground = " VISUAL BLOCK ", matchBgColor
 		}
+		modeBadge = " " + lipgloss.NewStyle().Bold(true).Foreground(matchFg).Background(ground).Render(name) + " "
 	}
 
 	headerStr := title + methodStr + modeBadge + "  " + strings.Join(tabs, "")
-	vim := browser.Vim
-	if browser.OutputMode && vim != nil && vim.Mode == scrollback.VimSearch {
-		headerStr += "  " + searchFieldText(searchBgColor, "/", &vim.Search)
-	} else if browser.OutputMode && vim != nil && vim.Search.String() != "" {
+	switch {
+	case q != nil && q.cm.State == terminal.CopyModeSearch:
+		headerStr += "  " + searchFieldText(searchBgColor, browserSearchSign(&q.cm), &q.cm.Search)
+	case q != nil && q.cm.SearchQuery() != "":
 		matchInfo := ""
-		if n := len(vim.SearchMatches); n > 0 {
-			matchInfo = fmt.Sprintf(" [%d/%d]", vim.SearchCurrent+1, n)
+		if n := len(q.cm.SearchMatches); n > 0 {
+			matchInfo = fmt.Sprintf(" [%d/%s]", q.cm.CurrentMatch+1, terminal.SearchMatchCount(n, m.Settings.SearchMaxMatches))
 		}
-		headerStr += "  " + styled(searchBgColor, false, "/"+vim.Search.String()+matchInfo)
-	} else if browser.SearchActive {
+		headerStr += "  " + styled(searchBgColor, false, browserSearchSign(&q.cm)+q.cm.SearchQuery()+matchInfo)
+	case browser.SearchActive:
 		headerStr += "  " + searchFieldText(searchBgColor, "/", &browser.Search)
-	} else if q := browser.Search.String(); q != "" {
-		headerStr += "  " + styled(searchBgColor, false, "["+q+"]")
+	case browser.Search.String() != "":
+		headerStr += "  " + styled(searchBgColor, false, "["+browser.Search.String()+"]")
 	}
 
 	lines := make([]string, 0, innerH)
@@ -138,13 +117,18 @@ func (m *OS) renderScrollbackBrowser() string {
 	if sel := browser.SelectedIdx - browser.ScrollOffset; sel >= 0 && sel < len(leftLines) {
 		leftLines[sel] = pal.Mark(leftLines[sel], cursorRow)
 	}
-	rightLines := buildRightPane(browser, rightW, paneH, dimFg, accent, okClr, failClr, browserMarks{
-		cursorBg: pal.Selected,
-		visualBg: configInk(m.Settings.SelectionBg),
-		searchBg: searchBgColor,
-		searchFg: configInk(m.Settings.SearchFg),
-		normalFg: pal.FgDim,
-	})
+	var drawn []string
+	view, top := q, 0
+	if q != nil {
+		top = q.top()
+	} else if view = m.scrollbackPreviewOf(browser); view != nil {
+		browser.PreviewScroll = max(min(browser.PreviewScroll, view.ScrollbackLen()), 0)
+		top = browser.PreviewScroll
+	}
+	if view != nil {
+		drawn = m.drawScrollbackCopy(view, pal.FgDim, top, q != nil)
+	}
+	rightLines := buildRightPane(browser, rightW, paneH, dimFg, accent, okClr, failClr, view, top, q != nil, drawn)
 
 	sep := styled(dimFg, false, "│")
 	for i := range paneH {
@@ -157,16 +141,8 @@ func (m *OS) renderScrollbackBrowser() string {
 
 	nav := m.listMoveKeys(true)
 	var hints []browserHint
-	if browser.OutputMode {
-		hints = []browserHint{
-			{"hjkl", "move"},
-			{"w/b/e", "word"},
-			{"f/t", "find"},
-			{"/", "search"},
-			{"v/V", "visual"},
-			{"y", "yank"},
-			{"esc", "back"},
-		}
+	if q != nil {
+		hints = browserCopyHints(m.copyModeLegend(q.cm.State))
 	} else {
 		switch browser.Mode {
 		case scrollback.ModeCommands:
@@ -203,7 +179,7 @@ func (m *OS) renderScrollbackBrowser() string {
 		}
 	}
 	hints = slices.DeleteFunc(hints, func(h browserHint) bool { return h.key == "" })
-	lines = append(lines, fitLine(browserFooterHints(hints, innerW, &m.Settings, pal), innerW))
+	lines = append(lines, fitLine(browserFooterHints(hints, innerW, &m.Settings, pal, q == nil), innerW))
 
 	for len(lines) < innerH {
 		lines = append(lines, strings.Repeat(" ", innerW))
@@ -219,7 +195,7 @@ func (m *OS) renderScrollbackBrowser() string {
 	result := lipgloss.Place(w, h, lipgloss.Center, lipgloss.Center, box)
 
 	if browser.ShowHelp {
-		result = overlayBrowserHelp(w, h, browser.OutputMode, accent, dimFg, pal)
+		result = overlayBrowserHelp(w, h, accent, dimFg, pal)
 	}
 
 	return result
@@ -312,17 +288,28 @@ func buildLeftPane(
 	return out
 }
 
-type browserMarks struct {
-	cursorBg color.Color
-	visualBg color.Color
-	searchBg color.Color
-	searchFg color.Color
-	normalFg color.Color
+func browserSearchSign(cm *terminal.CopyMode) string {
+	if cm.SearchBackward {
+		return "?"
+	}
+	return "/"
+}
+
+func browserCopyHints(legend []overlay.Hint) []browserHint {
+	out := make([]browserHint, 0, len(legend))
+	for _, pr := range []overlay.HintPriority{overlay.HintEssential, overlay.HintNormal, overlay.HintOptional} {
+		for _, h := range legend {
+			if h.Priority == pr {
+				out = append(out, browserHint{h.Key, h.Label})
+			}
+		}
+	}
+	return out
 }
 
 func buildRightPane(
 	browser *scrollback.Browser, width, height int,
-	dimFg, accent, okClr, failClr color.Color, marks browserMarks,
+	dimFg, accent, okClr, failClr color.Color, q *scrollbackCopy, top int, copying bool, drawn []string,
 ) []string {
 	out := make([]string, height)
 	empty := strings.Repeat(" ", width)
@@ -379,354 +366,50 @@ func buildRightPane(
 
 	out[0] = fitLine(styled(accent, true, ansi.Truncate(headerText, width, "…")), width)
 
-	preview := styledPreview
-	if preview == "" {
-		preview = plainPreview
-	}
-
-	previewLines := strings.Split(preview, "\n")
-
 	availH := height - 1
 	browser.LastPaneHeight = height
-
-	var scroll int
-	vim := browser.Vim
-
-	if browser.OutputMode && vim != nil {
-		effectiveH := availH
-		if len(vim.Lines) > availH {
-			effectiveH = availH - 1
-		}
-		vim.ViewHeight = effectiveH
-		vim.EnsureVisible()
-		scroll = vim.ScrollY
-
-		maxScroll := max(len(vim.Lines)-effectiveH, 0)
-		if scroll > maxScroll {
-			scroll = maxScroll
-		}
-		scroll = max(scroll, 0)
-		vim.ScrollY = scroll
-	} else {
-		scroll = browser.PreviewScroll
-		maxScroll := max(len(previewLines)-availH, 0)
-		if scroll > maxScroll {
-			scroll = maxScroll
-		}
-		scroll = max(scroll, 0)
-	}
-
-	cursorBg := marks.cursorBg
-	visualBg := marks.visualBg
-	searchBg := marks.searchBg
-	normalTextFg := marks.normalFg
-	visualFg := chromekit.Readable(normalTextFg, visualBg)
-	cursorFg := chromekit.Readable(normalTextFg, cursorBg)
-
 	for i := range availH {
-		pIdx := scroll + i
-		if pIdx >= len(previewLines) {
-			out[i+1] = empty
-			continue
-		}
-
-		if browser.OutputMode && vim != nil {
-			out[i+1] = renderVimLine(vim, pIdx, width,
-				cursorBg, cursorFg, visualBg, visualFg, searchBg, marks.searchFg, normalTextFg)
-		} else {
-			truncated := ansi.Truncate(previewLines[pIdx], width, "")
-			out[i+1] = padANSI(truncated, width)
-		}
+		out[i+1] = empty
 	}
-
-	lineCount := len(previewLines)
-	if browser.OutputMode && vim != nil {
-		lineCount = len(vim.Lines)
+	if q == nil {
+		return out
 	}
-	if lineCount > availH {
-		var indText string
-		if browser.OutputMode && vim != nil {
-			indText = fmt.Sprintf("ln %d/%d", vim.CursorY+1, lineCount)
-		} else {
-			indText = fmt.Sprintf("(%d/%d)", scroll+1, lineCount)
+	for i := 0; i < availH && i < len(drawn); i++ {
+		out[i+1] = fitLine(drawn[i], width)
+	}
+	if len(q.rows) > q.h {
+		line, total := q.lineOf(top)
+		text := fmt.Sprintf("(%d/%d)", line, total)
+		if copying {
+			line, total = q.lineOf(top + q.cm.CursorY)
+			text = fmt.Sprintf("ln %d/%d", line, total)
 		}
-		ind := styled(dimFg, false, indText)
-		indW := ansi.StringWidth(ind)
-		if indW < width {
+		ind := styled(dimFg, false, text)
+		if indW := ansi.StringWidth(ind); indW < width {
 			out[height-1] = strings.Repeat(" ", width-indW) + ind
 		}
 	}
-
 	return out
 }
 
-func renderVimLine(vim *scrollback.VimState, lineIdx, width int,
-	cursorBg, cursorFg, visualBg, visualFg, searchBg, searchFg, normalFg color.Color,
-) string {
-	lineSelected := false
-	text := ""
-	if lineIdx < len(vim.Lines) {
-		text = vim.Lines[lineIdx]
-	}
-	runes := []rune(text)
-	if len(runes) > width {
-		runes = runes[:width]
-	}
-
-	hl := make([]int, len(runes))
-
-	for _, m := range vim.SearchMatchesOnLine(lineIdx) {
-		for x := m.StartX; x < m.EndX && x < len(runes); x++ {
-			if x >= 0 {
-				hl[x] = 1
-			}
-		}
-	}
-
-	switch vim.Mode {
-	case scrollback.VimVisualChar:
-		sx, sy, ex, ey := vim.VisualBounds()
-		if lineIdx >= sy && lineIdx <= ey {
-			startX, endX := 0, len(runes)-1
-			if lineIdx == sy {
-				startX = sx
-			}
-			if lineIdx == ey {
-				endX = ex
-			}
-			for x := startX; x <= endX && x < len(runes); x++ {
-				if x >= 0 {
-					hl[x] = 2
-				}
-			}
-		}
-	case scrollback.VimVisualLine:
-		lo, hi := vim.VisualStartY, vim.CursorY
-		if lo > hi {
-			lo, hi = hi, lo
-		}
-		if lineIdx >= lo && lineIdx <= hi {
-			for x := range runes {
-				hl[x] = 2
-			}
-			lineSelected = true
-		}
-	}
-
-	if lineIdx == vim.CursorY && vim.CursorX >= 0 && vim.CursorX < len(runes) {
-		hl[vim.CursorX] = 3
-	}
-
-	if len(runes) == 0 {
-		if lineIdx == vim.CursorY {
-			return lipgloss.NewStyle().
-				Foreground(normalFg).
-				Bold(true).
-				Background(cursorBg).
-				Render(" ") + strings.Repeat(" ", max(width-1, 0))
-		}
-		return strings.Repeat(" ", width)
-	}
-
-	hasHL := false
-	for _, h := range hl {
-		if h != 0 {
-			hasHL = true
-			break
-		}
-	}
-
-	cursorPastEnd := lineIdx == vim.CursorY && vim.CursorX >= len(runes)
-
-	if !hasHL && !cursorPastEnd {
-		if vim.StyledLines != nil && lineIdx < len(vim.StyledLines) {
-			truncated := ansi.Truncate(vim.StyledLines[lineIdx], width, "")
-			return padANSI(truncated, width)
-		}
-		if lineIdx < len(vim.Lines) {
-			truncated := ansi.Truncate(vim.Lines[lineIdx], width, "")
-			return padANSI(truncated, width)
-		}
-		return strings.Repeat(" ", width)
-	}
-
-	var ansiStates []string
-	if vim.StyledLines != nil && lineIdx < len(vim.StyledLines) {
-		ansiStates = parseANSIRuneStates(vim.StyledLines[lineIdx], len(runes))
-	}
-
-	var result strings.Builder
-	i := 0
-	for i < len(runes) {
-		j := i + 1
-		for j < len(runes) && hl[j] == hl[i] {
-			j++
-		}
-		span := string(runes[i:j])
-		switch hl[i] {
-		case 3:
-			result.WriteString("\x1b[0m")
-			result.WriteString(lipgloss.NewStyle().
-				Foreground(cursorFg).
-				Bold(true).
-				Background(cursorBg).
-				Render(span))
-		case 2:
-			result.WriteString("\x1b[0m")
-			result.WriteString(lipgloss.NewStyle().
-				Foreground(visualFg).
-				Background(visualBg).
-				Render(span))
-		case 1:
-			result.WriteString("\x1b[0m")
-			result.WriteString(lipgloss.NewStyle().
-				Foreground(searchFg).
-				Background(searchBg).
-				Render(span))
-		default:
-			if ansiStates != nil {
-				result.WriteString("\x1b[0m")
-				for k := i; k < j; k++ {
-					if k < len(ansiStates) && ansiStates[k] != "" {
-						result.WriteString(ansiStates[k])
-						result.WriteRune(runes[k])
-						result.WriteString("\x1b[0m")
-					} else {
-						result.WriteRune(runes[k])
-					}
-				}
-			} else {
-				result.WriteString(lipgloss.NewStyle().
-					Foreground(normalFg).
-					Render(span))
-			}
-		}
-		i = j
-	}
-	result.WriteString("\x1b[0m")
-
-	if cursorPastEnd {
-		result.WriteString(lipgloss.NewStyle().
-			Foreground(normalFg).
-			Bold(true).
-			Background(cursorBg).
-			Render(" "))
-	}
-
-	rendered := result.String()
-	w := ansi.StringWidth(rendered)
-	if w < width {
-		pad := strings.Repeat(" ", width-w)
-		if lineSelected {
-			pad = lipgloss.NewStyle().Background(visualBg).Render(pad)
-		}
-		rendered += pad
-	}
-	return rendered
-}
-
-func parseANSIRuneStates(styled string, numRunes int) []string {
-	states := make([]string, numRunes)
-	var current strings.Builder
-	runeIdx := 0
-	i := 0
-
-	for i < len(styled) && runeIdx < numRunes {
-		if styled[i] == '\x1b' && i+1 < len(styled) && styled[i+1] == '[' {
-			j := i + 2
-			for j < len(styled) && !isCSIFinal(styled[j]) {
-				j++
-			}
-			if j < len(styled) {
-				j++
-				seq := styled[i:j]
-				if styled[j-1] == 'm' {
-					if seq == "\x1b[0m" || seq == "\x1b[m" {
-						current.Reset()
-					} else {
-						current.WriteString(seq)
-					}
-				}
-				i = j
-			} else {
-				i = j
-			}
-			continue
-		}
-
-		if styled[i] == '\x1b' {
-			i++
-			for i < len(styled) && styled[i] != '\x1b' && styled[i] >= 0x20 {
-				i++
-			}
-			continue
-		}
-
-		if runeIdx < numRunes {
-			states[runeIdx] = current.String()
-		}
-		_, size := utf8.DecodeRuneInString(styled[i:])
-		i += size
-		runeIdx++
-	}
-
-	return states
-}
-
-func isCSIFinal(b byte) bool {
-	return b >= 0x40 && b <= 0x7E
-}
-
-func overlayBrowserHelp(w, h int, outputMode bool, accent, dimFg color.Color, pal chromekit.Palette) string {
-	var helpLines []string
+func overlayBrowserHelp(w, h int, accent, dimFg color.Color, pal chromekit.Palette) string {
 	titleText := "Keys"
-
-	if outputMode {
-		titleText = "Output mode keys"
-		helpLines = []string{
-			"h j k l      Move cursor",
-			"\u2190 \u2193 \u2191 \u2192      Move cursor",
-			"w b e        Word forward/backward/end",
-			"W B E        WORD forward/backward/end",
-			"f F t T      Find char forward/backward/till",
-			"; ,          Repeat/reverse char search",
-			"0 ^ $        Line start/first-nonblank/end",
-			"",
-			"gg           Go to top",
-			"G            Go to bottom",
-			"H M L        Screen top/middle/bottom",
-			"{ }          Paragraph up/down",
-			"Ctrl+d/u     Half page down/up",
-			"Ctrl+f/b     Full page down/up",
-			"%            Match bracket",
-			"",
-			"v            Visual char mode",
-			"V            Visual line mode",
-			"y            Yank (copy) selection",
-			"/            Search in output",
-			"n N          Next/prev search match",
-			"",
-			"esc q        Exit output mode",
-			"?            Toggle this help",
-		}
-	} else {
-		helpLines = []string{
-			"j k  \u2191\u2193     Navigate commands",
-			"l  \u2192        Enter output mode",
-			"J K          Scroll preview",
-			"g G          Go to top/bottom",
-			"Ctrl+d/u     Page down/up",
-			"",
-			"y            Copy output",
-			"c            Copy command",
-			"Enter        Paste command to terminal",
-			"Space        Multi-select",
-			"/            Search",
-			"",
-			"Tab  1 2 3   Switch mode",
-			"q  esc       Close browser",
-			"?            Toggle this help",
-		}
+	helpLines := []string{
+		"j k  \u2191\u2193     Navigate commands",
+		"l  \u2192        Copy mode on the output",
+		"J K          Scroll preview",
+		"g G          Go to top/bottom",
+		"Ctrl+d/u     Page down/up",
+		"",
+		"y            Copy output",
+		"c            Copy command",
+		"Enter        Paste command to terminal",
+		"Space        Multi-select",
+		"/            Search",
+		"",
+		"Tab  1 2 3   Switch mode",
+		"q  esc       Close browser",
+		"?            Toggle this help",
 	}
 
 	maxLineW := 0
@@ -785,7 +468,7 @@ func browserFrameInk(pal chromekit.Palette) color.Color {
 	return pal.AccentBright
 }
 
-func browserFooterHints(hints []browserHint, maxWidth int, s *config.Settings, pal chromekit.Palette) string {
+func browserFooterHints(hints []browserHint, maxWidth int, s *config.Settings, pal chromekit.Palette, help bool) string {
 	pillBg := pal.Card
 	pillFg := pal.Fg
 	descFg := pal.FgMute
@@ -825,7 +508,7 @@ func browserFooterHints(hints []browserHint, maxWidth int, s *config.Settings, p
 		totalW = needed
 	}
 
-	if truncated || totalW+2+moreW <= maxWidth {
+	if help && (truncated || totalW+2+moreW <= maxWidth) {
 		parts = append(parts, moreIndicator)
 	}
 
@@ -849,14 +532,6 @@ func fitLine(s string, width int) string {
 		return s + strings.Repeat(" ", width-w)
 	}
 	return s
-}
-
-func padANSI(s string, width int) string {
-	w := ansi.StringWidth(s)
-	if w < width {
-		return s + "\x1b[0m" + strings.Repeat(" ", width-w)
-	}
-	return s + "\x1b[0m"
 }
 
 func safeIdx(lines []string, i, width int) string {

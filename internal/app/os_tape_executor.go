@@ -663,7 +663,7 @@ func (m *OS) MoveAndFollowWorkspaceByID(windowID string, workspace int) error {
 	return errfmt.Errorf("window not found: %s", windowID)
 }
 
-var errTilingOff = errors.New("tiling is not enabled; run EnableTiling before this command")
+var errTilingOff = errors.New("tiling is off. Run EnableTiling before this command")
 
 var errNoFocusedWindow = errors.New("no focused window")
 

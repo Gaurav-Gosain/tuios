@@ -1,0 +1,22 @@
+diff --git a/cmd/tuios-mobile/phone/pane.go b/cmd/tuios-mobile/phone/pane.go
+index 2ed9d6def..a9476cc66 100644
+--- a/cmd/tuios-mobile/phone/pane.go
++++ b/cmd/tuios-mobile/phone/pane.go
+@@ -576,7 +576,7 @@ func (a *App) keyBar(c *ui.Context, s *Style, p Pane, r Route) {
+ 	h := float32(appui.KeyBarHeight)
+ 	ui.Row(c.Key("keybar")).Height(h).Shrink(0).AlignItems(ui.Center).Padding(0, 8).Gap(keyGap).Border(0, ui.Color{}).Children(func() {
+ 		keys := ui.Scroll(c.Key("keys")).Grow(1).Basis(0).ScrollbarAxes(true, false).Scrollbars(false)
+-		w := keyWidth(keys.LayoutBounds().W, len(a.bar))
++		w := float32(0)
+ 		keys.Children(func() {
+ 			ui.Row(c).Gap(keyGap).AlignItems(ui.Center).Children(func() {
+ 				for i, k := range a.bar {
+@@ -585,7 +585,7 @@ func (a *App) keyBar(c *ui.Context, s *Style, p Pane, r Route) {
+ 					if w > 0 {
+ 						b.Width(w).Shrink(0)
+ 					} else {
+-						b.MinWidth(minKey).PaddingX(12)
++						b.MinWidth(44).PaddingX(12)
+ 					}
+ 					if latched {
+ 						b.Border(1.5, s.Accent)

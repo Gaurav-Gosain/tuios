@@ -141,6 +141,7 @@ type Daemon struct {
 	awake         *awakeKeeper
 	holds         holdTable
 	rex           rexBridgeHolder
+	rexDir        rexDirectory
 
 	queueDedup queueDedup
 
@@ -344,6 +345,7 @@ type connState struct {
 	daemonActions  bool
 	intents        chan func()
 	intentOnce     sync.Once
+	intentsQueued  atomic.Int32
 	scrollOps      bool
 	holdOptions    bool
 	machine        string
@@ -398,6 +400,7 @@ type connState struct {
 	paneView     atomic.Pointer[paneAuth]
 	outsideKey   atomic.Pointer[string]
 	pluginBound  atomic.Pointer[string]
+	tokenBound   atomic.Pointer[tokenAuthority]
 	hostedEnded  <-chan struct{}
 	hostedWindow string
 
@@ -631,6 +634,10 @@ type DaemonConfig struct {
 	// rex_bridge.go.
 	RexBridge bool
 	RexServer string
+	// RexListOff and RexServers are [rex] list = false and [rex] servers:
+	// the Rex servers whose sessions the daemon lists. See rex_directory.go.
+	RexListOff bool
+	RexServers []string
 	// SSHAgent is [daemon] ssh_agent: "follow" keeps a link per session to
 	// the agent socket of the client that attached or used it last, and
 	// gives new panes SSH_AUTH_SOCK naming it. See ssh_agent_follow.go.
@@ -741,6 +748,7 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 	d.awake = newAwakeKeeper(d.workingAgents, d.events.publish)
 	d.awake.setMode(cfg.KeepAwake)
 	d.rex.on, d.rex.target = cfg.RexBridge, cfg.RexServer
+	d.rexDir.d, d.rexDir.on, d.rexDir.extra = d, !cfg.RexListOff, cfg.RexServers
 	d.SetApprovalPolicy(cfg.Approvals)
 	d.activity = newActivityStore(d.events.publish)
 	d.SetRecapTestPatterns(cfg.RecapTestPatterns)
@@ -971,10 +979,10 @@ func (d *Daemon) onSessionCreated(s *Session) {
 		}
 		switch {
 		case ev.Type == EventWindowClosed:
-			d.releaseRemoteHolds(ev.Window, taskReleasePaneClosed)
+			s.afterStateUnlockLocked(func() { d.releaseRemoteHolds(ev.Window, taskReleasePaneClosed) })
 			d.noteHoldPaneClosed(ev.Window)
 		case ev.Type == EventAgentState && ev.State == AgentStateNone.Name():
-			d.releaseRemoteHolds(ev.Window, taskReleaseAgentLeft)
+			s.afterStateUnlockLocked(func() { d.releaseRemoteHolds(ev.Window, taskReleaseAgentLeft) })
 		}
 		d.activity.noteSessionEvent(s, ev)
 		if ev.Type == EventAgentState {
@@ -1204,6 +1212,7 @@ func (d *Daemon) serve() {
 	d.plugins.start()
 	d.awake.start(d.ctx)
 	d.resumeRexBridge()
+	d.resumeRexDirectory()
 
 	go d.handleSignals()
 	d.startAccepting()
@@ -1298,6 +1307,12 @@ func (d *Daemon) Stop() {
 	_ = d.shutdown()
 }
 
+func (cs *connState) currentSessionID() string {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	return cs.sessionID
+}
+
 func (cs *connState) closeDone() {
 	cs.doneOnce.Do(func() { close(cs.done) })
 }
@@ -1344,6 +1359,7 @@ func (d *Daemon) shutdown() error {
 
 		d.awake.stop()
 		d.stopRexBridge()
+		d.stopRexDirectory()
 
 		d.releaseKeeper()
 
@@ -1777,15 +1793,15 @@ func (d *Daemon) handleMessage(cs *connState, msg *Message) error {
 	case MsgClosePTY:
 		return d.handleClosePTY(cs, msg)
 	case MsgUpdateState:
-		return d.handleUpdateState(cs, msg)
+		return d.afterIntents(cs, msg, d.handleUpdateState)
 	case MsgLayoutTree:
-		return d.handleLayoutTree(cs, msg)
+		return d.afterIntents(cs, msg, d.handleLayoutTree)
 	case MsgMasterLayout:
-		return d.handleMasterLayout(cs, msg)
+		return d.afterIntents(cs, msg, d.handleMasterLayout)
 	case MsgScrollColumns:
-		return d.handleScrollColumns(cs, msg)
+		return d.afterIntents(cs, msg, d.handleScrollColumns)
 	case MsgSidebarVisibility:
-		return d.handleSidebarVisibility(cs, msg)
+		return d.afterIntents(cs, msg, d.handleSidebarVisibility)
 	case MsgSessionUsed:
 		return d.handleSessionUsed(cs)
 	case MsgSubscribePTY:

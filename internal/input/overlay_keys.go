@@ -169,6 +169,11 @@ func overlayKey(kind string, msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd, 
 			return o, nil, false
 		}
 		out, cmd = handleMessageViewKey(msg, o)
+	case "releasenotes":
+		if !viewerTakesKey(msg, o) {
+			return o, nil, false
+		}
+		out, cmd = handleReleaseNotesKey(msg, o)
 	case "logs":
 		if !viewerTakesKey(msg, o) {
 			return o, nil, false

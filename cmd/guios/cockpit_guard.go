@@ -156,6 +156,7 @@ func (a *App) keysOwned() bool {
 		ck.cmp != nil,
 		a.pal.open,
 		a.nav.open,
+		a.go2.open,
 		a.help.open,
 		a.prompt != nil && a.prompt.open,
 		a.confirm != nil && a.confirm.open,

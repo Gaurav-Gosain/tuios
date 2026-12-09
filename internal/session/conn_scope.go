@@ -186,6 +186,12 @@ func (d *Daemon) callerSession(cs *connState) *Session {
 		}
 		return d.manager.GetSessionByID(sc.sessionID)
 	}
+	if ta := cs.tokenBound.Load(); ta != nil {
+		if ta.sessionID == "" {
+			return nil
+		}
+		return d.manager.GetSessionByID(ta.sessionID)
+	}
 	if w := cs.paneBound.Load(); w != nil {
 		return d.sessionHoldingWindow(*w)
 	}
@@ -390,6 +396,16 @@ func (d *Daemon) holdToPane(verb string, kind scopeKind, params json.RawMessage,
 		session = own
 		set("session", session)
 		if why := reach(session); why != "" {
+			return nil, deny(why)
+		}
+	}
+
+	if id := str("session_id"); id != "" {
+		byID := d.manager.GetSessionByID(id)
+		if byID == nil {
+			return nil, deny("session_id " + echoName(id) + " names no session, and " + bound)
+		}
+		if why := reach(byID.Name()); why != "" {
 			return nil, deny(why)
 		}
 	}

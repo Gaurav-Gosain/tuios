@@ -157,7 +157,9 @@ const (
 	AttentionClosedRead = "read"
 	// AttentionClosedDismissed: a verified human dismissed it.
 	AttentionClosedDismissed = "dismissed"
-	// AttentionClosedWindow: the pane the item was about closed.
+	// AttentionClosedWindow: the pane the item was about closed, or its
+	// program ended. An item that waits for an answer closes when the program
+	// ends, even while the pane stays open to show its last screen.
 	AttentionClosedWindow = "window_closed"
 	// AttentionClosedSession: the session the item was in ended.
 	AttentionClosedSession = "session_closed"

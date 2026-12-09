@@ -41,6 +41,7 @@ var learnUnavailable = map[string]string{
 	"rename_session":          learnNoteSessions,
 	"set_note":                learnNoteSessions,
 	"session_new_worktree":    learnNoteSessions,
+	"session_unlock_worktree": learnNoteSessions,
 	"repo_new_worktree":       learnNoteSessions,
 	"repo_toggle_fold":        learnNoteSessions,
 	"prefix_mail":             learnNoteMail,

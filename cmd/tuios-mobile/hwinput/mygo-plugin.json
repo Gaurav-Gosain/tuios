@@ -1,0 +1,11 @@
+{
+  "mobile": {
+    "id": "tuioshwinput",
+    "android": {
+      "sources": [
+        "android/*.kt"
+      ],
+      "class": "HwInputPlugin"
+    }
+  }
+}

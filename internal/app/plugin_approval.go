@@ -292,8 +292,24 @@ func pluginAskLines(a *session.PluginApprovalAsk, inner int, pal chromekit.Palet
 	if p, ok := strings.CutPrefix(src, "folder "); ok {
 		from, src = "from the folder ", p
 	}
+	src, commit, _ := strings.Cut(src, " @ ")
 	line(from+truncPathLeft(src, max(inner-len(from), 1)), pal.FgDim)
+	if commit != "" {
+		line("commit "+overlay.Truncate(commit, max(inner-7, 1)), pal.FgDim)
+	}
 	line("", pal.FgDim)
+	for _, r := range a.Report {
+		for i, w := range wrapPlain(r.Text, max(inner-8, 10)) {
+			label := ""
+			if i == 0 {
+				label = r.Label
+			}
+			line(fmt.Sprintf("%-7s %s", label, w), pal.FgDim)
+		}
+	}
+	if len(a.Report) > 0 {
+		line("", pal.FgDim)
+	}
 	line("It runs on its own, with your rights:", pal.FgDim)
 	runs := a.Runs
 	if len(runs) == 0 {

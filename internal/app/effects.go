@@ -16,6 +16,7 @@ type effect struct {
 	step       func(m *OS, now time.Time) (redraw bool, cmd tea.Cmd)
 	besidePane bool
 	held       bool
+	paintOnly  bool
 }
 
 var effects = [...]effect{
@@ -25,8 +26,8 @@ var effects = [...]effect{
 		every: (*OS).saverFrameEvery, step: (*OS).stepScreensaver,
 	},
 	{
-		name: "overlay fade", live: func(m *OS) bool { return m.motion.fading > 0 },
-		every: func(*OS) time.Duration { return config.OverlayFadeFrame },
+		name: "overlay fade", live: func(m *OS) bool { return m.motion.fading > 0 }, paintOnly: true,
+		every: (*OS).fadeStep,
 		step: func(m *OS, now time.Time) (bool, tea.Cmd) {
 			m.retireFades(now)
 			return true, nil

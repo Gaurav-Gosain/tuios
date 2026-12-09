@@ -10,6 +10,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
@@ -17,6 +18,9 @@ type motionState struct {
 	open      uint64
 	fadeStart [maxModalOverlays]time.Time
 	fading    int
+
+	stateGen uint64
+	memo     fadeMemo
 
 	ticking bool
 	gen     uint64
@@ -114,6 +118,9 @@ func (m *OS) handleMotionFrame(msg motionFrameMsg) tea.Cmd {
 			continue
 		}
 		redraw, cmd := e.step(m, now)
+		if !e.paintOnly {
+			m.motion.stateGen++
+		}
 		need = need || redraw
 		if cmd != nil {
 			cmds = append(cmds, cmd)
@@ -175,10 +182,49 @@ func (m *OS) retireFades(now time.Time) {
 			mo.fading--
 		}
 	}
+	if mo.fading == 0 {
+		mo.memo = fadeMemo{}
+	}
+}
+
+func (m *OS) noteStateChange(msg tea.Msg) {
+	switch msg.(type) {
+	case flushMsg, deadlineTickMsg, motionFrameMsg:
+	default:
+		m.motion.stateGen++
+	}
+}
+
+type fadeMemo struct {
+	kind    string
+	gen     uint64
+	content string
+	geo     overlay.Geometry
+	rows    []overlayRowHit
+}
+
+func (m *OS) fadingPanel(kind string, render func() (string, overlay.Geometry, []overlayRowHit)) (string, overlay.Geometry, []overlayRowHit) {
+	mo := &m.motion
+	if i, ok := modalIndex[kind]; !ok || mo.fadeStart[i].IsZero() {
+		if mo.memo.kind == kind {
+			mo.memo = fadeMemo{}
+		}
+		return render()
+	}
+	if c := &mo.memo; c.kind == kind && c.gen == mo.stateGen {
+		return c.content, c.geo, c.rows
+	}
+	content, geo, rows := render()
+	mo.memo = fadeMemo{kind: kind, gen: mo.stateGen, content: content, geo: geo, rows: rows}
+	return content, geo, rows
 }
 
 func (m *OS) fadeLength() time.Duration {
 	return m.Settings.MotionLength(config.AspectOverlays, config.OverlayFadeDuration)
+}
+
+func (m *OS) fadeStep() time.Duration {
+	return max(m.fadeLength()/config.OverlayFadeSteps, config.OverlayFadeFrame)
 }
 
 func (m *OS) fadeAllowed() bool {

@@ -138,8 +138,10 @@ type TUIClient struct {
 
 	localSessions []string
 	localGen      uint64
+	listingReqID  uint64
 
 	refreshInFlight atomic.Bool
+	refreshAgain    atomic.Bool
 
 	ptyHandlers   map[string]func([]byte)
 	ptyHandlersMu sync.RWMutex
@@ -588,7 +590,7 @@ type SwitchRollback struct {
 
 func (e *SwitchRollback) Error() string {
 	if e.State != nil {
-		return fmt.Sprintf("switch to %q failed: %v; still on %q", e.Target, e.Err, e.Prev)
+		return fmt.Sprintf("switch to %q failed: %v. The client stays on %q", e.Target, e.Err, e.Prev)
 	}
 	return fmt.Sprintf("switch to %q failed: %v; could not return to %q either (%v). Reattach with 'tuios attach %s'",
 		e.Target, e.Err, e.Prev, e.Recovery, e.Prev)
@@ -1555,22 +1557,8 @@ func (c *TUIClient) KillSessionByName(name string) error {
 	if err != nil {
 		return err
 	}
-	stamp := c.listingStamp()
-	resp, err := c.sendAndWaitResponse(msg, MsgSessionList, MsgError)
-	if err != nil {
-		return err
-	}
-	if resp.Type == MsgError {
-		var errPayload ErrorPayload
-		_ = resp.ParsePayload(&errPayload)
-		return errfmt.Errorf("kill session: %s", errPayload.Message)
-	}
-	var payload SessionListPayload
-	if err := resp.ParsePayload(&payload); err != nil {
-		return err
-	}
-	c.applySessionListing(payload.Sessions, stamp)
-	return nil
+	_, err = c.listingRoundTrip(msg, "kill session")
+	return err
 }
 
 // GetTerminalState retrieves the terminal state for a PTY. maxScrollback bounds
@@ -2302,11 +2290,13 @@ func (c *TUIClient) SessionWindows(name string) []WindowSummary {
 // never runs on the UI goroutine. Errors are swallowed: a failed refresh leaves
 // the last good cache in place.
 func (c *TUIClient) TryRefreshSessionList() {
-	if !c.refreshInFlight.CompareAndSwap(false, true) {
-		return
+	c.refreshAgain.Store(true)
+	for c.refreshAgain.Load() && c.refreshInFlight.CompareAndSwap(false, true) {
+		for c.refreshAgain.Swap(false) {
+			_, _ = c.RefreshSessionList()
+		}
+		c.refreshInFlight.Store(false)
 	}
-	defer c.refreshInFlight.Store(false)
-	_, _ = c.RefreshSessionList()
 }
 
 // CreateDetachedSession asks the daemon for a headless session with an initial
@@ -2335,22 +2325,8 @@ func (c *TUIClient) createSession(name string, width, height int, global bool) e
 	if err != nil {
 		return err
 	}
-	stamp := c.listingStamp()
-	resp, err := c.sendAndWaitResponse(msg, MsgSessionList, MsgError)
-	if err != nil {
-		return err
-	}
-	if resp.Type == MsgError {
-		var errPayload ErrorPayload
-		_ = resp.ParsePayload(&errPayload)
-		return errfmt.Errorf("create session: %s", errPayload.Message)
-	}
-	var payload SessionListPayload
-	if err := resp.ParsePayload(&payload); err != nil {
-		return err
-	}
-	c.applySessionListing(payload.Sessions, stamp)
-	return nil
+	_, err = c.listingRoundTrip(msg, "create session")
+	return err
 }
 
 // RefreshSessionList queries the daemon for an up-to-date session list and
@@ -2361,21 +2337,25 @@ func (c *TUIClient) RefreshSessionList() ([]SessionInfo, error) {
 	if err != nil {
 		return nil, err
 	}
+	return c.listingRoundTrip(listMsg, "list sessions")
+}
+
+func (c *TUIClient) listingRoundTrip(msg *Message, what string) ([]SessionInfo, error) {
 	stamp := c.listingStamp()
-	resp, err := c.sendAndWaitResponse(listMsg, MsgSessionList, MsgError)
+	resp, err := c.sendAndWaitResponse(msg, MsgSessionList, MsgError)
 	if err != nil {
 		return nil, err
 	}
 	if resp.Type == MsgError {
 		var errPayload ErrorPayload
 		_ = resp.ParsePayload(&errPayload)
-		return nil, errfmt.Errorf("list sessions: %s", errPayload.Message)
+		return nil, errfmt.Errorf("%s: %s", what, errPayload.Message)
 	}
 	var payload SessionListPayload
 	if err := resp.ParsePayload(&payload); err != nil {
 		return nil, err
 	}
-	c.applySessionListing(payload.Sessions, stamp)
+	c.applySessionListing(payload.Sessions, stamp, msg.ReqID)
 	return payload.Sessions, nil
 }
 
@@ -2383,7 +2363,7 @@ func (c *TUIClient) RefreshSessionList() ([]SessionInfo, error) {
 // session's window summaries. It is the seam that seeds the cache without a live
 // daemon; a listing handed in here is treated as current.
 func (c *TUIClient) UpdateSessionCache(sessions []SessionInfo) {
-	c.applySessionListing(sessions, c.listingStamp())
+	c.applySessionListing(sessions, c.listingStamp(), c.nextReqID.Load())
 }
 
 func (c *TUIClient) listingStamp() uint64 {
@@ -2392,8 +2372,13 @@ func (c *TUIClient) listingStamp() uint64 {
 	return c.localGen
 }
 
-func (c *TUIClient) applySessionListing(sessions []SessionInfo, sinceGen uint64) {
+func (c *TUIClient) applySessionListing(sessions []SessionInfo, sinceGen, reqID uint64) {
 	c.mu.Lock()
+	if reqID < c.listingReqID {
+		c.mu.Unlock()
+		return
+	}
+	c.listingReqID = reqID
 	if sinceGen == c.localGen {
 		c.localSessions = nil
 	} else {

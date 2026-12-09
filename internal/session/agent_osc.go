@@ -83,5 +83,5 @@ func (s *Session) applyAgentProgressAt(windowID string, state vt.ProgressState, 
 	if !s.holdQuieterState(windowID, agent, current, AgentSourceOSC, now) {
 		return
 	}
-	_, _, _ = s.ApplyAgentReport(windowID, AgentReport{State: agent, Source: AgentSourceOSC})
+	_, _, _ = s.ApplyAgentReport(windowID, AgentReport{State: agent, Source: AgentSourceOSC, fromPane: true})
 }

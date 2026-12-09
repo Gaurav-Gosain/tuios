@@ -107,13 +107,16 @@ func isBlankRender(s string) bool {
 
 func cacheRender(window *terminal.Window, content string, cols, rows, dim int) {
 	if isBlankRender(content) {
+		window.KeepLastFrame(content, cols, rows, dim)
 		return
 	}
 	window.CachedContent = content
 	window.CachedContentCols, window.CachedContentRows = cols, rows
 	window.SetCachedContentDim(dim)
+	window.KeepLastFrame(content, cols, rows, dim)
 	if window.Terminal == nil || !window.Terminal.IsSyncActive() {
 		window.SyncHoldContent = content
+		window.ResetSyncHold()
 	}
 	window.ContentDirty = false
 }
@@ -178,7 +181,7 @@ func (m *OS) renderTerminal(window *terminal.Window, isFocused bool, inTerminalM
 		return m.renderTMLHostTooOld(window, dim)
 	}
 
-	if window.SyncHoldContent != "" && window.Terminal != nil && window.Terminal.IsSyncActive() {
+	if window.SyncHoldContent != "" && window.Terminal != nil && window.Terminal.IsSyncActive() && window.SyncHoldFresh() {
 		if renderTraceEnabled {
 			traceRender(window, isFocused, inTerminalMode, entryDirty, "sync-hold", window.SyncHoldContent)
 		}
@@ -222,10 +225,17 @@ func (m *OS) renderTerminal(window *terminal.Window, isFocused bool, inTerminalM
 			}
 			return window.CachedContent
 		}
+		if last, cols, rows, ok := window.LastFrame(dim); ok {
+			window.RenderedCols, window.RenderedRows = cols, rows
+			if renderTraceEnabled {
+				traceRender(window, isFocused, inTerminalMode, entryDirty, "shed-last-frame", last)
+			}
+			return last
+		}
 		window.RLockIO()
 	}
 	defer window.RUnlockIO()
-	if window.SyncHoldContent != "" && screen.IsSyncActive() {
+	if window.SyncHoldContent != "" && screen.IsSyncActive() && window.SyncHoldFresh() {
 		if renderTraceEnabled {
 			traceRender(window, isFocused, inTerminalMode, entryDirty, "sync-hold-locked", window.SyncHoldContent)
 		}

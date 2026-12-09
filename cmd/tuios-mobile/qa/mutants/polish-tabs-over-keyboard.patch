@@ -1,0 +1,13 @@
+diff --git a/cmd/tuios-mobile/phone/app.go b/cmd/tuios-mobile/phone/app.go
+index 740bb7b3a..ade3cf63b 100644
+--- a/cmd/tuios-mobile/phone/app.go
++++ b/cmd/tuios-mobile/phone/app.go
+@@ -344,7 +344,7 @@ func (a *App) compact(c *ui.Context, s *Style) {
+ 		return
+ 	}
+ 	_, _, bottom, _ := c.SafeArea()
+-	tabs := bottom < keyboardAtLeast
++	tabs := bottom >= 0
+ 	room := float32(0)
+ 	if tabs {
+ 		room = capsuleBottom + capsuleHeight + capsuleGap

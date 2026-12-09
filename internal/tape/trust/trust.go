@@ -190,7 +190,7 @@ func LoadFromPath(path string) (*Store, error) {
 	}
 	defer func() { _ = f.Close() }()
 	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
-		s.Warning = fmt.Sprintf("tape trust store %s is not a regular file; ignoring it", path)
+		s.Warning = fmt.Sprintf("the tape trust store %s is not a regular file. tuios ignores it", path)
 		return s, nil
 	}
 	data, err := io.ReadAll(f)

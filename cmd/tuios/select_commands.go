@@ -198,7 +198,7 @@ func printSelectReplies(w io.Writer, raw json.RawMessage) (int, error) {
 			continue
 		}
 		fmt.Fprintln(w, session.UntrustedFence(r.who(), strings.TrimRight(plainText(r.Reply), "\n")))
-		fmt.Fprintf(w, "settled by %s; now reports %s\n\n", plainLine(r.SettledBy), plainLine(r.State))
+		fmt.Fprintf(w, "settled by %s. It now reports %s\n\n", plainLine(r.SettledBy), plainLine(r.State))
 	}
 	fmt.Fprintf(w, "%d answered, %d not asked or failed.\n", res.Answered, res.Failed)
 	return res.Failed, nil

@@ -53,12 +53,14 @@ var modalOverlays = [...]modalOverlay{
 	{id: overlayKindMachineSheet, open: func(m *OS) bool { return m.MachineSheetOpen() }, scrim: true},
 	{id: overlayKindTaskCapture, open: func(m *OS) bool { return m.TaskCaptureOpen() }, scrim: true},
 	{id: overlayKindUpgradeConfirm, open: func(m *OS) bool { return m.UpgradeConfirmOpen() }, scrim: true},
+	{id: overlayKindWorktreeUnlock, open: func(m *OS) bool { return m.WorktreeUnlockOpen() }, scrim: true},
 	{id: overlayKindAskpass, open: func(m *OS) bool { return m.AskpassOpen() }, scrim: true},
 	{id: "help", open: func(m *OS) bool { return m.ShowHelp }, scrim: true},
 	{id: "tape-manager", open: func(m *OS) bool { return m.ShowTapeManager }, scrim: true},
 	{id: "tape-review", open: func(m *OS) bool { return m.ShowTapeReview }, scrim: true},
 	{id: overlayKindLogs, open: func(m *OS) bool { return m.ShowLogs }, scrim: true},
 	{id: overlayKindMessage, open: func(m *OS) bool { return m.msgView.open }, scrim: true},
+	{id: overlayKindReleaseNotes, open: func(m *OS) bool { return m.relNotes.open }, scrim: true},
 	{id: "cache-stats", open: func(m *OS) bool { return m.ShowCacheStats }, scrim: true},
 }
 

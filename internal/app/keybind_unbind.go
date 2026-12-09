@@ -87,7 +87,7 @@ func (m *OS) KeybindFreeKey(key string) tea.Cmd {
 	msg := "Freed " + key + ", taken off " + strings.Join(actions, ", ")
 	cmd := m.keybindApply()
 	if held := m.keybindStillHeld(key); held != "" {
-		m.ShowNotification(msg+". It still will not reach the pane: "+held, "warning", 0)
+		m.ShowNotification(msg+". It still does not reach the pane: "+held, "warning", 0)
 		return cmd
 	}
 	m.ShowNotification(msg+". The pane gets it now.", "success", m.Settings.NotificationDuration)

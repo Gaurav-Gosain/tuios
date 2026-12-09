@@ -1,0 +1,91 @@
+package app
+
+import (
+	"encoding/base64"
+	"fmt"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/pastebuf"
+)
+
+// PasteBufferAppendedMsg is the end of AppendToNewestBuffer: the buffer that
+// got the text, and all of its text after the append.
+type PasteBufferAppendedMsg struct {
+	Name  string
+	Data  string
+	Added int
+	Err   error
+}
+
+// AppendToNewestBuffer adds text to the end of the newest paste buffer, and
+// puts the whole buffer on the clipboard. With no buffer, it makes one. A
+// line selection added to a buffer with no newline at its end starts on a
+// new line.
+func (m *OS) AppendToNewestBuffer(text string, line bool) tea.Cmd {
+	if text == "" {
+		return nil
+	}
+	if !m.buffersInDaemon() {
+		store := m.localBuffers()
+		var b pastebuf.Buffer
+		var err error
+		if newest, gerr := store.Get("", 0, nil); gerr == nil && newest.Name != "" {
+			b, err = store.Set(newest.Name, appendSep(newest.Data, line)+text, true, pastebuf.Owner{}, nil)
+		} else {
+			b, err = store.Add(text, pastebuf.Owner{})
+		}
+		return m.handlePasteBufferAppended(PasteBufferAppendedMsg{Name: b.Name, Data: b.Data, Added: len(text), Err: err})
+	}
+	call := m.bufferCall()
+	return func() tea.Msg {
+		var res struct {
+			Name    string `json:"name"`
+			Data    string `json:"data"`
+			DataB64 string `json:"data_b64"`
+		}
+		if raw, err := call("show-buffer", map[string]any{"encoding": "base64"}); err == nil {
+			_ = jsonx.Unmarshal(raw, &res)
+		}
+		if res.DataB64 != "" {
+			if b, err := base64.StdEncoding.DecodeString(res.DataB64); err == nil {
+				res.Data = string(b)
+			}
+		}
+		params := map[string]any{"data": text}
+		whole := text
+		if res.Name != "" {
+			add := appendSep(res.Data, line) + text
+			params = map[string]any{"name": res.Name, "data": add, "append": true}
+			whole = res.Data + add
+		}
+		raw, err := call("set-buffer", params)
+		if err != nil {
+			return PasteBufferAppendedMsg{Err: err}
+		}
+		var set struct {
+			Name string `json:"name"`
+		}
+		_ = jsonx.Unmarshal(raw, &set)
+		return PasteBufferAppendedMsg{Name: set.Name, Data: whole, Added: len(text)}
+	}
+}
+
+func appendSep(prev string, line bool) string {
+	if line && prev != "" && !strings.HasSuffix(prev, "\n") {
+		return "\n"
+	}
+	return ""
+}
+
+func (m *OS) handlePasteBufferAppended(msg PasteBufferAppendedMsg) tea.Cmd {
+	d := m.Settings.NotificationDuration
+	if msg.Err != nil {
+		m.ShowNotification(fmt.Sprintf("Could not add the text to the paste buffer: %v.", msg.Err), "error", 2*d)
+		return nil
+	}
+	m.ShowNotification(fmt.Sprintf("Added %d chars to buffer %s.", msg.Added, msg.Name), "success", d)
+	return tea.SetClipboard(msg.Data)
+}

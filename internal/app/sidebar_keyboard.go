@@ -302,6 +302,8 @@ func sidebarSectionOfKind(kind sidebarRowKind) sidebarSection {
 		return sidebarSectionSessions
 	case sidebarRowWindow:
 		return sidebarSectionTerminals
+	case sidebarRowProject, sidebarRowProjectPane:
+		return sidebarSectionProjects
 	case sidebarRowAgent, sidebarRowAgentFilter, sidebarRowAgentSort, sidebarRowAgentMail, sidebarRowAgentFold, sidebarRowSubagentToggle, sidebarRowAgentKin:
 		return sidebarSectionAgents
 	case sidebarRowFileUp, sidebarRowFileBack, sidebarRowFileEntry, sidebarRowFileCd, sidebarRowFileClose:
@@ -340,7 +342,7 @@ func (m *OS) SidebarActivateCursor() bool {
 		return false
 	}
 	switch row.Kind {
-	case sidebarRowWindow, sidebarRowAgent:
+	case sidebarRowWindow, sidebarRowAgent, sidebarRowProjectPane:
 		m.sidebarFocusWindow(sidebarRowHit{
 			Kind:        row.Kind,
 			SessionID:   row.SessionID,
@@ -384,6 +386,8 @@ func (m *OS) SidebarActivateCursor() bool {
 		m.SidebarToggleCollapsed()
 	case sidebarRowRepo:
 		m.SidebarToggleRepoCollapsed(row.SessionID)
+	case sidebarRowProject:
+		m.SidebarToggleProjectCollapsed(row.WindowID)
 	case sidebarRowHost:
 		m.SidebarToggleHostCollapsed(row.SessionID)
 	case sidebarRowFiles:
@@ -537,7 +541,7 @@ func sidebarRowHasMenu(row sidebarNavRow) bool {
 	switch row.Kind {
 	case sidebarRowSession, sidebarRowHost:
 		return row.SessionID != ""
-	case sidebarRowWindow, sidebarRowAgent:
+	case sidebarRowWindow, sidebarRowAgent, sidebarRowProjectPane:
 		return row.WindowID != "" || row.WindowIndex >= 0
 	case sidebarRowFileCd, sidebarRowFileClose, sidebarRowFileUp, sidebarRowFileBack, sidebarRowFileEntry:
 		return true

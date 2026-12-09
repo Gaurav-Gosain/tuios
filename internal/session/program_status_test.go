@@ -1,6 +1,9 @@
 package session
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 // TestProgramStatusAfterHookEnd checks that an auto-detected pane accepts idle
 // from its program after a hook reports none, while an active hook keeps priority.
@@ -31,4 +34,98 @@ func TestProgramStatusAfterHookEnd(t *testing.T) {
 			}
 		})
 	}
+}
+
+func feedProgramStatus(t *testing.T, pty *PTY, seq string) {
+	t.Helper()
+	feedVT(t, pty, seq)
+	pty.flushProgramStatus()
+}
+
+// TestProgramStatusFromPaneClearsNeedsInputWithoutPromptHold is a regression
+// test for OSC 7501 reports from a pane's own PTY (such as Antigravity CLI)
+// latching promptHold when transitioning out of blocked/needs_input. Because
+// applyProgramStatus left fromPane false, every subsequent OSC 7501 state
+// carried promptHold forward and caused queue-prompt/send-text from sibling
+// panes without the respond grant to be refused as an outside state change.
+func TestProgramStatusFromPaneClearsNeedsInputWithoutPromptHold(t *testing.T) {
+	d, sp, a1, a2, _ := scopeFixture(t)
+	sess := d.manager.GetSession("a")
+	attributeHarness(t, sess, a2, "antigravity")
+	pty := sess.GetPTY(ptyIDOfWindow(t, sess, a2))
+
+	feedProgramStatus(t, pty, "\x1b]7501;state=blocked:kind=permission:app=antigravity\x1b\\")
+	eventually(t, "blocked OSC 7501 reaches needs_input", 5*time.Second, func() bool {
+		return agentStateOf(t, sess, a2) == AgentStateNeedsInput
+	})
+
+	feedProgramStatus(t, pty, "\x1b]7501;state=working:app=antigravity\x1b\\")
+	eventually(t, "working OSC 7501 clears needs_input", 5*time.Second, func() bool {
+		return agentStateOf(t, sess, a2) == AgentStateWorking
+	})
+	if sess.agentClaimFor(a2).promptHold != 0 {
+		t.Fatal("PTY OSC 7501 working after blocked latched promptHold")
+	}
+
+	feedProgramStatus(t, pty, "\x1b]7501;state=idle:app=antigravity\x1b\\")
+	eventually(t, "idle OSC 7501 settles", 5*time.Second, func() bool {
+		return agentStateOf(t, sess, a2) == AgentStateIdle
+	})
+	if sess.agentClaimFor(a2).promptHold != 0 {
+		t.Fatal("PTY OSC 7501 idle after blocked latched promptHold")
+	}
+
+	d.setApprovalPeer(func(*connState) (bool, string) { return true, a1 })
+	c := dialVerb(t, sp)
+	result(t, callP(c, t, "queue-prompt", map[string]any{"session": "a", "window": a2, "text": "hello"}))
+	result(t, callP(c, t, "send-text", map[string]any{"session": "a", "window": a2, "text": "hi"}))
+}
+
+// TestReportProgramStatusVerbOriginHonorsPromptHold checks that
+// report-program-status from inside the target pane clears needs_input without
+// latching promptHold, while the same verb called from outside the pane still
+// latches promptHold until the pane reports for itself.
+func TestReportProgramStatusVerbOriginHonorsPromptHold(t *testing.T) {
+	d, sp, a1, a2, _ := scopeFixture(t)
+	sess := d.manager.GetSession("a")
+	attributeHarness(t, sess, a2, "antigravity")
+	pty := sess.GetPTY(ptyIDOfWindow(t, sess, a2))
+
+	d.setApprovalPeer(func(*connState) (bool, string) { return true, a2 })
+	own := dialVerb(t, sp)
+	result(t, callP(own, t, "report-program-status", map[string]any{"report": "state=blocked:kind=permission:app=antigravity"}))
+	eventually(t, "own report-program-status blocked", 5*time.Second, func() bool {
+		return agentStateOf(t, sess, a2) == AgentStateNeedsInput
+	})
+	result(t, callP(own, t, "report-program-status", map[string]any{"report": "state=idle:app=antigravity"}))
+	eventually(t, "own report-program-status idle", 5*time.Second, func() bool {
+		return agentStateOf(t, sess, a2) == AgentStateIdle
+	})
+	if sess.agentClaimFor(a2).promptHold != 0 {
+		t.Fatal("own-pane report-program-status latched promptHold")
+	}
+
+	feedProgramStatus(t, pty, "\x1b]7501;state=blocked:kind=permission:app=antigravity\x1b\\")
+	eventually(t, "second blocked OSC 7501", 5*time.Second, func() bool {
+		return agentStateOf(t, sess, a2) == AgentStateNeedsInput
+	})
+	d.setApprovalPeer(func(*connState) (bool, string) { return false, "" })
+	outside := dialVerb(t, sp)
+	result(t, callP(outside, t, "report-program-status", map[string]any{"session": "a", "window": a2, "report": "state=idle:app=antigravity"}))
+	eventually(t, "outside report-program-status idle", 5*time.Second, func() bool {
+		return agentStateOf(t, sess, a2) == AgentStateIdle
+	})
+	if sess.agentClaimFor(a2).promptHold == 0 {
+		t.Fatal("outside report-program-status failed to latch promptHold")
+	}
+
+	d.setApprovalPeer(func(*connState) (bool, string) { return true, a1 })
+	sibling := dialVerb(t, sp)
+	wantForbidden(t, "queue-prompt after outside report-program-status", callP(sibling, t, "queue-prompt", map[string]any{"session": "a", "window": a2, "text": "hello"}))
+
+	feedProgramStatus(t, pty, "\x1b]7501;state=working:app=antigravity\x1b\\")
+	eventually(t, "PTY OSC 7501 clears latched promptHold", 5*time.Second, func() bool {
+		return agentStateOf(t, sess, a2) == AgentStateWorking && sess.agentClaimFor(a2).promptHold == 0
+	})
+	result(t, callP(sibling, t, "queue-prompt", map[string]any{"session": "a", "window": a2, "text": "hello"}))
 }

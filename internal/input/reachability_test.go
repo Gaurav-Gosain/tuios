@@ -409,6 +409,7 @@ var actionsWithNoDefaultBinding = map[string]string{
 	"repo_new_worktree":       "rail repo header menu row",
 	"repo_toggle_fold":        "rail repo header menu row",
 	"session_new_worktree":    "rail session row menu row",
+	"session_unlock_worktree": "rail session row menu row",
 	"rename_session":          "context menu row",
 	"screenshot_window":       "context menu row",
 	"set_accent":              "context menu row",
@@ -463,10 +464,9 @@ var actionsWithNoDefaultBinding = map[string]string{
 	"toggle_multifocus_active":  "palette row, user binding",
 	"toggle_multifocus_all":     "palette row, user binding",
 	"close_workspace":           "palette row, workspace tab menu, user binding",
-	"copy_mode_search_forward":  "user binding and palette row",
-	"copy_mode_search_backward": "user binding and palette row",
 	"clear_scrollback":          "user binding and palette row",
 	"hints_all_panes":           "user binding and palette row",
+	"open_path_here":            "user binding and palette row",
 	"resize_master_shrink_left": "user binding",
 
 	"scroll_focus_left":  "user binding",
@@ -524,6 +524,7 @@ var actionsWithNoDefaultBinding = map[string]string{
 	"open_mailbox":               "palette row, user binding",
 	"new_agent":                  "palette row, Rex's Start an Agent, user binding",
 	"dispatch_pause":             "palette row, user binding",
+	"release_notes":              "palette row, user binding",
 	"dispatch_resume":            "palette row, user binding",
 	"multi_copy_mode":            "palette row, user binding",
 
@@ -740,7 +741,7 @@ func TestTheDispatcherHandlesEveryAction(t *testing.T) {
 // sections count as handled through the reachability table, whose test
 // presses every key of them and sees its action run.
 func TestEveryDescribedActionIsHandled(t *testing.T) {
-	handled := map[string]bool{app.HoldModeAction: true, config.ActionCopyModeFirstNonBlank: true}
+	handled := map[string]bool{app.HoldModeAction: true, config.ActionCopyModeFirstNonBlank: true, config.ActionCopyModeTop: true}
 	k := config.DefaultConfig().Keybindings
 	for _, section := range []map[string][]string{k.Inbox, k.InboxPeek, k.Mail, k.SidebarAgents, k.CopyMode, k.Transfers, k.Files, k.Lists, k.Review} {
 		for action := range section {

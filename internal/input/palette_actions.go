@@ -80,6 +80,12 @@ func (d *ActionDispatcher) registerPaletteHandlers() {
 	d.Register("dispatch_resume", func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		return o, o.DispatchSet("resume")
 	})
+	d.Register("release_notes", func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+		if !o.OpenReleaseNotes() {
+			o.ShowNotification("This build has no release notes", "info", o.Settings.NotificationDuration)
+		}
+		return o, nil
+	})
 	d.Register("multi_copy_mode", func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.EnterMultiCopyMode()
 		return o, nil

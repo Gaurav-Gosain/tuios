@@ -131,6 +131,9 @@ func headlessSendToWorkspace(sess *Session, ws int, follow bool, askedBy string)
 	if err := sess.moveDaemonWindowToWorkspaceFor(id, ws, askedBy); err != nil {
 		return err
 	}
+	if err := holdForTest("hold_send_away"); err != nil {
+		return err
+	}
 	after := sess.GetState()
 	if _, err := findWindowStateIndex(after.Windows, id); err != nil {
 		return nil

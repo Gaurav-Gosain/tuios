@@ -24,6 +24,7 @@ type Listener struct {
 	ql  *quic.EarlyListener
 	tl  net.Listener
 
+	gate  *gate
 	conns chan Conn
 	done  chan struct{}
 	once  sync.Once
@@ -31,10 +32,17 @@ type Listener struct {
 }
 
 // ListenOptions turns off one carrier, for tests and for servers behind a
-// network that drops one of them.
+// network that drops one of them, and sets the limits on connections that
+// have not proved a key yet (see Admit).
 type ListenOptions struct {
 	NoQUIC bool
 	NoTCP  bool
+	// MaxPending caps the connections not admitted yet. Zero means
+	// DefaultMaxPending. A connection over the cap is closed at once.
+	MaxPending int
+	// MaxPendingPerHost caps them per IP address, or per /56 for IPv6.
+	// Zero means DefaultMaxPendingPerHost.
+	MaxPendingPerHost int
 }
 
 // Listen serves the identity on addr. With port 0 it picks one port that is
@@ -47,7 +55,7 @@ func Listen(addr string, id *Identity, opts ListenOptions) (*Listener, error) {
 	if err != nil {
 		return nil, err
 	}
-	l := &Listener{id: id, conns: make(chan Conn, muxAcceptQueue), done: make(chan struct{})}
+	l := &Listener{id: id, gate: newGate(opts.MaxPending, opts.MaxPendingPerHost), conns: make(chan Conn, muxAcceptQueue), done: make(chan struct{})}
 	tries := 1
 	if port == "0" {
 		tries = 20
@@ -146,7 +154,13 @@ func (l *Listener) acceptQUIC() {
 		if err != nil {
 			return
 		}
-		l.deliver(&quicConn{c: c})
+		t := l.gate.enter(c.RemoteAddr())
+		if t == nil {
+			_ = c.CloseWithError(0, "the server is busy")
+			continue
+		}
+		t.releaseOnClose(c.Context())
+		l.deliver(&quicConn{c: c, ticket: t})
 	}
 }
 
@@ -157,6 +171,11 @@ func (l *Listener) acceptTCP() {
 		if err != nil {
 			return
 		}
+		t := l.gate.enter(nc.RemoteAddr())
+		if t == nil {
+			_ = nc.Close()
+			continue
+		}
 		go func() {
 			tc := tls.Server(nc, cfg)
 			ctx, cancel := context.WithTimeout(context.Background(), tlsHandshakeTimeout)
@@ -164,9 +183,13 @@ func (l *Listener) acceptTCP() {
 			cancel()
 			if err != nil || tc.ConnectionState().NegotiatedProtocol != ALPN {
 				_ = nc.Close()
+				t.end(false)
 				return
 			}
-			l.deliver(newMuxConn(tc, tc, false))
+			m := newMuxConn(tc, tc, false)
+			m.ticket = t
+			t.releaseOnClose(m.ctx)
+			l.deliver(m)
 		}()
 	}
 }

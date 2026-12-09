@@ -1,0 +1,22 @@
+--- a/internal/session/attention.go
++++ b/internal/session/attention.go
+@@ -516,8 +516,6 @@
+ 		a.noteAgentState(sessionName, ev)
+ 	case EventWindowClosed:
+ 		a.closeWindow(sessionName, ev.Window)
+-	case EventWindowExit:
+-		a.closeExited(sessionName, ev.Window)
+ 	case EventWindowMoved:
+ 		a.windowWorkspace(sessionName, ev.Window, ev.Workspace)
+ 	case eventCompletionSeen:--- a/internal/session/session.go
++++ b/internal/session/session.go
+@@ -2186,9 +2186,6 @@
+ 		ev.PTYID = id
+ 		owner := pty.owner()
+ 		owner.emit(ev)
+-		if ev.Type == EventWindowExit {
+-			go owner.endAgentOnExit(sp.windowID)
+-		}
+ 		if bit := paneMarkBit(ev.Type); bit != 0 && pty.raisePaneMark(bit) {
+ 			owner.notePaneMark(id, sp.windowID, bit)
+ 		}

@@ -55,6 +55,21 @@ func TestAgentProgressDrivesState(t *testing.T) {
 	if got := agentStateOf(t, sess, id); got != AgentStateIdle {
 		t.Fatalf("state after a cleared progress report = %q, want idle", got)
 	}
+	if sess.agentClaimFor(id).promptHold != 0 {
+		t.Fatal("OSC 9;4 clear after warning latched promptHold")
+	}
+
+	sess.applyAgentProgressAt(id, vt.ProgressWarning, now.Add(2*agentHoldWindow))
+	sess.applyAgentProgressAt(id, vt.ProgressClear, now.Add(2*agentHoldWindow))
+	if n := sess.settleAgentHolds(now.Add(4 * agentHoldWindow)); n != 1 {
+		t.Fatalf("settled %d holds, want 1", n)
+	}
+	if got := agentStateOf(t, sess, id); got != AgentStateIdle {
+		t.Fatalf("state after settled clear = %q, want idle", got)
+	}
+	if sess.agentClaimFor(id).promptHold != 0 {
+		t.Fatal("settled OSC 9;4 clear after warning latched promptHold")
+	}
 
 	sess.applyAgentProgressAt(id, vt.ProgressState(9), now)
 	if got := agentStateOf(t, sess, id); got != AgentStateIdle {

@@ -1,0 +1,40 @@
+package phone
+
+import (
+	"image/color"
+
+	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
+	"github.com/Gaurav-Gosain/tuios/internal/theme"
+)
+
+// TermPalette is the terminal's colours for a style: the theme's ANSI
+// colours (Tokyo Night on dark, a matched light set on light) on the
+// chrome's pane colour, as design v2 has it: the theme lives in the
+// terminal content, the chrome stays neutral.
+func TermPalette(s *Style) termview.Palette {
+	var p termview.Palette
+	if s.Dark {
+		ansi, _, _, _, ok := theme.Colors("tokyonight")
+		if ok {
+			p.ANSI = ansi
+		}
+		p.Fg = hex(0xc9cbd6)
+	} else {
+		p.ANSI = lightANSI()
+		p.Fg = hex(0x2b2d36)
+	}
+	p.Bg = s.T.Pane
+	p.Cursor = p.Fg
+	return p
+}
+
+func hex(v uint32) color.NRGBA {
+	return color.NRGBA{uint8(v >> 16), uint8(v >> 8), uint8(v), 0xff}
+}
+
+func lightANSI() [16]color.Color {
+	return [16]color.Color{
+		hex(0x2b2d36), hex(0xc43d55), hex(0x3d7f2b), hex(0x8f6a00), hex(0x2e5fd8), hex(0x7c4fd6), hex(0x16798f), hex(0x5d5e66),
+		hex(0x868a99), hex(0xc43d55), hex(0x3d7f2b), hex(0x8f6a00), hex(0x2e5fd8), hex(0x7c4fd6), hex(0x16798f), hex(0x111113),
+	}
+}

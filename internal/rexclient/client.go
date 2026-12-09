@@ -84,9 +84,9 @@ type envelope struct {
 	} `json:"error,omitempty"`
 }
 
-func hello(revision int) string {
-	return `{"type":"hello","api_revision":` + strconv.Itoa(revision) + `,"api_min_revision":19,"client":{"kind":"other","platform":"` +
-		runtime.GOOS + `","name":"tuios","label":"tuios"}}`
+func hello(revision int, name, kind string) string {
+	return `{"type":"hello","api_revision":` + strconv.Itoa(revision) + `,"api_min_revision":19,"client":{"kind":` + strconv.Quote(kind) + `,"platform":"` +
+		runtime.GOOS + `","name":` + strconv.Quote(name) + `,"label":` + strconv.Quote(name) + `}}`
 }
 
 const (
@@ -95,21 +95,34 @@ const (
 )
 
 // Dial opens the control connection and says hello.
-func Dial(ep Endpoint) (*Control, error) { return dial(ep, 0, attachRevision) }
+func Dial(ep Endpoint) (*Control, error) { return dial(ep, 0, attachRevision, "tuios", "other") }
 
 // DialEvents is Dial with the server's events kept, up to queue of them
 // waiting at once. An event that finds the queue full is dropped, and Lost
 // then reports true, so the reader reads the state again.
 func DialEvents(ep Endpoint, queue int) (*Control, error) {
-	return dial(ep, max(queue, 1), eventsRevision)
+	return dial(ep, max(queue, 1), eventsRevision, "tuios", "other")
 }
 
-func dial(ep Endpoint, queue, revision int) (*Control, error) {
+// DialEventsNamed is DialEvents with the client name and label that Rex
+// shows for the connection, such as "tuios bridge".
+func DialEventsNamed(ep Endpoint, name string, queue int) (*Control, error) {
+	return dial(ep, max(queue, 1), eventsRevision, name, "other")
+}
+
+// DialAppEvents is DialEventsNamed for a client that says it is a Rex app.
+// Rex sends its prompts and theme imports to app clients, so only a stand-in
+// for a real Rex app, as in a test, dials this way.
+func DialAppEvents(ep Endpoint, name string, queue int) (*Control, error) {
+	return dial(ep, max(queue, 1), eventsRevision, name, "app")
+}
+
+func dial(ep Endpoint, queue, revision int, name, kind string) (*Control, error) {
 	ws, err := dialWS(ep, "/api/control", controlProtocol)
 	if err != nil {
 		return nil, err
 	}
-	if err := ws.write(opText, []byte(hello(revision))); err != nil {
+	if err := ws.write(opText, []byte(hello(revision, name, kind))); err != nil {
 		_ = ws.close()
 		return nil, err
 	}
@@ -438,7 +451,7 @@ func (c *Control) NewShell(label, cwd string, s Size) (Block, error) {
 }
 
 // FindBlock returns the block from the first session of labels that holds
-// it, and attaches to that session.
+// it, else from any session of the server, and attaches to that session.
 func (c *Control) FindBlock(blockID string, labels ...string) (Block, error) {
 	for _, label := range labels {
 		id, err := c.SessionNamed(label)
@@ -464,7 +477,41 @@ func (c *Control) FindBlock(blockID string, labels ...string) (Block, error) {
 			}
 		}
 	}
-	return Block{}, errfmt.Errorf("no running shell %s in the Rex sessions %v", blockID, labels)
+	if b, ok, err := c.findBlockAnywhere(blockID); err != nil || ok {
+		return b, err
+	}
+	return Block{}, errfmt.Errorf("no running shell %s on this Rex server", blockID)
+}
+
+func (c *Control) findBlockAnywhere(blockID string) (Block, bool, error) {
+	raw, err := c.Call("session.list", nil)
+	if err != nil {
+		return Block{}, false, err
+	}
+	var res struct {
+		Sessions []SessionRef `json:"sessions"`
+	}
+	if err := jsonx.Unmarshal(raw, &res); err != nil {
+		return Block{}, false, err
+	}
+	for _, s := range res.Sessions {
+		if _, err := c.Call("session.attach", sessionRef{s.SessionID}); err != nil {
+			continue
+		}
+		raw, err := c.Call("session.list_blocks", sessionRef{s.SessionID})
+		var blocks struct {
+			Blocks []Block `json:"blocks"`
+		}
+		if err == nil && jsonx.Unmarshal(raw, &blocks) == nil {
+			for _, b := range blocks.Blocks {
+				if b.BlockID == blockID {
+					return Block{SessionID: s.SessionID, BlockID: blockID}, true, nil
+				}
+			}
+		}
+		_, _ = c.Call("session.detach", sessionRef{s.SessionID})
+	}
+	return Block{}, false, nil
 }
 
 // Data is a block's terminal data stream, its Ghostty snapshot left out.

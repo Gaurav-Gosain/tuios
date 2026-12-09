@@ -7,7 +7,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/app"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/scrollback"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
@@ -154,14 +153,17 @@ func scrollbackSearchPaste(o *app.OS) func(string) tea.Cmd {
 		return nil
 	case browser.SearchActive:
 		return typed(browser.SearchPaste)
-	case !browser.ShowHelp && browser.OutputMode && browser.Vim != nil && browser.Vim.Mode == scrollback.VimSearch:
-		vim := browser.Vim
-		return typed(func(s string) {
-			vim.Search.Insert(s)
-			vim.EnsureVisible()
-		})
 	}
-	return nil
+	cm, grid := o.ScrollbackCopy()
+	if cm == nil || cm.State != terminal.CopyModeSearch {
+		return nil
+	}
+	return func(s string) tea.Cmd {
+		fx := &copyModeEffects{}
+		runCopyModeKey(tea.KeyPressMsg{Code: tea.KeyExtended, Text: s}, "", cm, grid, fx, &o.Settings)
+		_, cmd := fx.applyOver(o, o.ScrollbackCopyEnd)
+		return cmd
+	}
 }
 
 func copyModeSearchPaste(o *app.OS) func(string) tea.Cmd {

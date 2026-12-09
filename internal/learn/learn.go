@@ -93,7 +93,7 @@ func (e Event) ToMap() map[string]any {
 // Model is the app model with the tour's reporting around it. It is what the
 // Bubble Tea program runs in the browser build.
 type Model struct {
-	*app.OS
+	OS   *app.OS
 	emit func(Event)
 	send func(tea.Msg)
 
@@ -190,6 +190,9 @@ type CommandMsg struct {
 }
 
 type commandDoneMsg struct{}
+
+// View draws the app.
+func (m *Model) View() tea.View { return m.OS.View() }
 
 // Init starts the app and tells the page the tour is ready.
 func (m *Model) Init() tea.Cmd {

@@ -349,7 +349,7 @@ func (d *Daemon) forwardHostedCall(cs *connState, verb string, params json.RawMe
 	return raw, nil, true
 }
 
-var errHostedCallsFinal = errors.New("the far machine will not take a report channel for this pane")
+var errHostedCallsFinal = errors.New("the far machine refuses a report channel for this pane")
 
 func (d *Daemon) serveHostedCalls(s *Session, windowID string, p *remotePane) {
 	if p.callsToken == "" {

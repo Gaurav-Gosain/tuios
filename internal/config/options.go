@@ -344,7 +344,7 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "appearance.auto_enter_terminal_on_focus", Type: OptionString, Section: "appearance",
-		Description: "Type in a pane when a keyboard focus command moves to it: off, targeted (select and arrows), or all (including Tab)",
+		Description: "Type in a pane when a focus key moves to it: off, targeted (select and arrows), or all (with Tab)",
 		Accepted:    AutoEnterTerminalModes,
 	},
 	{
@@ -374,7 +374,7 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "appearance.popup_dim", Type: OptionInt, Section: "appearance",
-		Description: "How much the screen behind a focused plain popup is darkened, as a percent. 0 is off; popup --dim overrides it.",
+		Description: "How much to darken the screen behind a focused plain popup, as a percent. 0 is off. popup --dim overrides it.",
 		Min:         0, Max: PopupDimMax,
 		Percent: true,
 	},
@@ -386,7 +386,7 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "appearance.confirm_close", Type: OptionString, Section: "appearance",
-		Description: "When closing a pane by hand (a key, its menu or its close control) asks first: never, busy (the pane runs something besides its shell) or always",
+		Description: "When tuios asks before you close a pane with a key, its menu or its close control: never, busy (the pane runs more than its shell) or always",
 		Accepted:    ConfirmCloseLevels,
 	},
 	{
@@ -418,7 +418,7 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "appearance.window_title_style", Type: OptionString, Section: "appearance",
-		Description: "Shape of a pane's title: pill is the name on a fill in the border's colour, with rounded caps; tab is the fill with no caps; plain is the name in the border's colour, with no fill",
+		Description: "Shape of a pane's title. pill: the name on a fill in the border's colour, with round caps. tab: the fill with no caps. plain: the name in the border's colour, with no fill",
 		Accepted:    WindowTitleStyles,
 	},
 	{
@@ -464,7 +464,7 @@ var optionSpecs = []Option{
 	{
 		Path: "appearance.border_gradient_angle", Type: OptionInt, Section: "appearance",
 		Unit:        "degrees",
-		Description: "Direction of the focused border's gradient in degrees: 0 runs left to right, 90 top to bottom, 45 from the top left corner to the bottom right one",
+		Description: "Direction of the focused border's gradient, in degrees. 0 runs left to right, 90 top to bottom, 45 top left to bottom right",
 		Default:     "45", Min: 0, Max: 359,
 	},
 	{
@@ -608,7 +608,7 @@ var optionSpecs = []Option{
 	{
 		Path: "appearance.zoom_animation", Type: OptionBool, Section: "appearance",
 		Description: "Old name of motion.zoom",
-		Deprecated:  "folded into motion.zoom on load; set motion.zoom",
+		Deprecated:  "tuios moves it into motion.zoom on load. Set motion.zoom",
 	},
 	{
 		Path: "appearance.animation_speed", Type: OptionInt, Section: "appearance",
@@ -632,13 +632,13 @@ var optionSpecs = []Option{
 	{
 		Path: "appearance.workspace_transition", Type: OptionString, Section: "appearance",
 		Description: "Old name of motion.workspace",
-		Deprecated:  "folded into motion.workspace on load; set motion.workspace",
+		Deprecated:  "tuios moves it into motion.workspace on load. Set motion.workspace",
 	},
 	{
 		Path: "appearance.workspace_transition_ms", Type: OptionInt, Section: "appearance",
 		Description: "Old name of motion.workspace_ms",
 		Min:         0, Max: MotionMsMax,
-		Deprecated: "folded into motion.workspace_ms on load; set motion.workspace_ms",
+		Deprecated: "tuios moves it into motion.workspace_ms on load. Set motion.workspace_ms",
 	},
 	{
 		Path: "motion.workspace", Type: OptionString, Section: "motion",
@@ -747,12 +747,12 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "appearance.background", Type: OptionString, Section: "appearance",
-		Description: "Background painted on every surface not set on its own (panes, desktop, window chrome, dock, rail): off (your terminal shows through), theme, or a colour (#rrggbb, 0-255, a slot name or a role name)",
+		Description: "Background of every surface that has no background of its own: panes, desktop, pane chrome, dock and rail. Use off (your terminal shows through), theme, or a colour (#rrggbb, 0-255, a slot name or a role name)",
 		Accepted:    Backgrounds, Color: true,
 	},
 	{
 		Path: "appearance.pane_background", Type: OptionString, Section: "appearance",
-		Description: "Background behind pane content, the thin scrollbar over it and the scrollback browser: off, theme, or a colour (#rrggbb, 0-255, a slot name or a role name); empty follows appearance.background",
+		Description: "Background of pane content, its thin scrollbar and the scrollback browser. Use off, theme, or a colour (#rrggbb, 0-255, a slot name or a role name). Empty follows appearance.background",
 		Accepted:    Backgrounds, Color: true,
 	},
 	{
@@ -762,7 +762,7 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "appearance.window_chrome_background", Type: OptionString, Section: "appearance",
-		Description: "Background under pane borders and title bars, the lines between shared-border panes and the capture marquee: off, theme, or a colour (#rrggbb, 0-255, a slot name or a role name); empty follows appearance.background",
+		Description: "Background of pane borders, title bars, the lines between panes with shared borders and the capture marquee. Use off, theme, or a colour (#rrggbb, 0-255, a slot name or a role name). Empty follows appearance.background",
 		Accepted:    Backgrounds, Color: true,
 	},
 	{
@@ -779,38 +779,38 @@ var optionSpecs = []Option{
 		Path: "appearance.sidebar_enabled", Type: OptionBool, Section: "appearance",
 		Description: "Show the session rail",
 		Default:     "false",
-		Deprecated:  "folded into [appearance.sidebar] on load; set appearance.sidebar.enabled",
+		Deprecated:  "tuios moves it into [appearance.sidebar] on load. Set appearance.sidebar.enabled",
 	},
 	{
 		Path: "appearance.sidebar_position", Type: OptionString, Section: "appearance",
 		Description: "Edge the session rail sits on",
 		Accepted:    SidebarPositions,
-		Deprecated:  "folded into [appearance.sidebar] on load; set appearance.sidebar.position",
+		Deprecated:  "tuios moves it into [appearance.sidebar] on load. Set appearance.sidebar.position",
 	},
 	{
 		Path: "appearance.sidebar_width", Type: OptionInt, Section: "appearance",
 		Unit:        "columns",
 		Description: "Preferred rail width in columns",
 		Min:         0,
-		Deprecated:  "folded into [appearance.sidebar] on load; set appearance.sidebar.width",
+		Deprecated:  "tuios moves it into [appearance.sidebar] on load. Set appearance.sidebar.width",
 	},
 	{
 		Path: "appearance.sidebar_show_windows", Type: OptionBool, Section: "appearance",
 		Description: "Show the terminals section on the rail",
 		Default:     "true",
-		Deprecated:  "folded into [appearance.sidebar] on load; set appearance.sidebar.show_windows",
+		Deprecated:  "tuios moves it into [appearance.sidebar] on load. Set appearance.sidebar.show_windows",
 	},
 	{
 		Path: "appearance.sidebar_show_glyphs", Type: OptionBool, Section: "appearance",
 		Description: "Show the agent-state glyph on each rail row",
 		Default:     "true",
-		Deprecated:  "folded into [appearance.sidebar] on load; set appearance.sidebar.show_glyphs",
+		Deprecated:  "tuios moves it into [appearance.sidebar] on load. Set appearance.sidebar.show_glyphs",
 	},
 	{
 		Path: "appearance.sidebar_show_counts", Type: OptionBool, Section: "appearance",
 		Description: "Show the window count on each session row",
 		Default:     "true",
-		Deprecated:  "folded into [appearance.sidebar] on load; set appearance.sidebar.show_counts",
+		Deprecated:  "tuios moves it into [appearance.sidebar] on load. Set appearance.sidebar.show_counts",
 	},
 
 	{
@@ -871,7 +871,7 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "appearance.window_mode_indicator", Type: OptionString, Section: "appearance",
-		Description: "What shows window mode as well as the dock's mode pill: bar shows the pill alone, border draws the focused border in the pill's colour, tint dims the text of every pane",
+		Description: "How tuios shows window mode. bar: the dock's mode pill only. border: the pill, and the focused border in the pill's colour. tint: the pill, and dim text in every pane",
 		Accepted:    WindowModeIndicators,
 	},
 	{
@@ -1050,7 +1050,7 @@ var optionSpecs = []Option{
 		Path: "appearance.sidebar.show_windows", Type: OptionBool, Section: "sidebar",
 		Description: "Show the terminals section",
 		Default:     "true",
-		Deprecated:  "folded into appearance.sidebar.sections on load; leave terminals out of the layout",
+		Deprecated:  "tuios moves it into appearance.sidebar.sections on load. Leave terminals out of the layout",
 	},
 	{
 		Path: "appearance.sidebar.show_glyphs", Type: OptionBool, Section: "sidebar",
@@ -1071,7 +1071,7 @@ var optionSpecs = []Option{
 		Path: "appearance.sidebar.show_agents", Type: OptionBool, Section: "sidebar",
 		Description: "Show the agents section at the rail's bottom",
 		Default:     "true",
-		Deprecated:  "folded into appearance.sidebar.sections on load; leave agents out of the layout",
+		Deprecated:  "tuios moves it into appearance.sidebar.sections on load. Leave agents out of the layout",
 	},
 	{
 		Path: "appearance.sidebar.marquee", Type: OptionBool, Section: "sidebar",
@@ -1085,7 +1085,7 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "appearance.sidebar.tooltips", Type: OptionBool, Section: "sidebar",
-		Description: "Label the collapsed strip on hover",
+		Description: "Show hover labels: the collapsed strip, rail controls, and the whole name of a rail row or dock entry that is cut short",
 		Default:     "true",
 	},
 	{
@@ -1095,7 +1095,7 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "appearance.sidebar.cursor_background", Type: OptionString, Section: "sidebar",
-		Description: "Background of the row under the cursor while the rail has the keyboard: a colour (#rrggbb, 0-255, a slot name or a role name); empty keeps the theme's",
+		Description: "Background of the row under the cursor while the rail has the keyboard. Use a colour (#rrggbb, 0-255, a slot name or a role name). Empty keeps the theme's",
 		Color:       true,
 	},
 	{
@@ -1173,7 +1173,7 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "appearance.sidebar.agent_rest_fold", Type: OptionString, Section: "sidebar",
-		Description: "How long an agent row rests (idle, unknown, or done and seen) before the rail folds it into one line: a duration such as 1h, or off",
+		Description: "How long an agent row rests before the rail folds it into one line: a duration such as 1h, or off. A row rests when it is idle, unknown, or done and seen",
 		Check:       checkAgentRestFold,
 	},
 	{
@@ -1228,6 +1228,11 @@ var optionSpecs = []Option{
 		Accepted:    LayoutModes,
 	},
 	{
+		Path: "startup.release_notes", Type: OptionBool, Section: "startup",
+		Description: "Show the release notes once after tuios updates to a new version",
+		Default:     "true",
+	},
+	{
 		Path: "startup.daemon", Type: OptionBool, Section: "startup",
 		Description: "Make a bare \"tuios\" attach to a daemon-backed session instead of running standalone. TUIOS_NO_DAEMON=1 or --standalone overrides it. False when the config file has no [startup] table.",
 	},
@@ -1272,13 +1277,13 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "agents.view_list", Type: OptionString, Section: "agents",
-		Description: "How the agents view shows its list on a wide screen: a column beside the focus, a strip of chips above it, or a strip for two agents or fewer. The \\ key switches it, and the view keeps that choice.",
+		Description: "How the agents view shows its list on a wide screen. Choose a column beside the focus, a strip of chips above it, or a strip for two agents or fewer. The \\ key switches it, and the view keeps that choice.",
 		Accepted:    AgentsViewLists,
 		Fallback:    AgentsViewListColumn, Normalize: trimLower,
 	},
 	{
 		Path: "agents.mermaid", Type: OptionString, Section: "agents",
-		Description: "How the agents view and quick look draw a Mermaid block: picture for kitty graphics, text for box-drawing text, or auto for a picture where the terminal has kitty graphics. The header of a block switches that block.",
+		Description: "How the agents view and quick look draw a Mermaid block. picture: kitty graphics. text: box-drawing text. auto: a picture where the terminal has kitty graphics. The header of a block switches that block.",
 		Accepted:    AgentsMermaids,
 		Fallback:    AgentsMermaidAuto, Normalize: trimLower,
 	},
@@ -1290,13 +1295,13 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "agents.name_hint", Type: OptionString, Section: "agents",
-		Description: "Whether the start hint tells an agent to name its pane after its task. Off leaves that line out and tells the agent not to rename its pane or its session, so the title the program sets and the session's label stay as they are. A running agent keeps the hint it got at its start.",
+		Description: "Whether the start hint tells an agent to name its pane after its task. Off leaves that line out. Then the hint tells the agent not to rename its pane or its session. A running agent keeps the hint it got at its start.",
 		Accepted:    NameHints,
 		Fallback:    NameHintOn, Normalize: trimLower,
 	},
 	{
 		Path: "agents.card_preview", Type: OptionString, Section: "agents",
-		Description: "Where the task board shows the focused card's preview: beside the columns, over them, beside them on a wide screen and over them otherwise, or never. Space on a card opens and closes it.",
+		Description: "Where the task board shows the preview of the focused card. Choose beside the columns, over them, beside them on a wide screen only, or never. Space on a card opens and closes it.",
 		Accepted:    CardPreviews,
 		Fallback:    CardPreviewAuto, Normalize: trimLower,
 	},
@@ -1321,13 +1326,13 @@ var optionSpecs = []Option{
 	{
 		Path: "agents.reply_rows", Type: OptionInt, Section: "agents",
 		Unit:        "rows",
-		Description: "The most rows a multi-line editor grows to before it scrolls: a reply to an agent or to many, a mail draft and a new agent's task. 0 keeps each editor's own: 8 for a reply, 6 for mail, 3 for a task. An editor never takes more rows than its view has, and alt+m in it takes all of them.",
+		Description: "The most rows a multi-line editor grows to before it scrolls. This is for a reply to agents, a mail draft and the task of a new agent. 0 keeps the default of each editor: 8 for a reply, 6 for mail, 3 for a task. An editor never takes more rows than its view has, and alt+m in it takes all of them.",
 		Min:         0, Max: ReplyRowsMax,
 	},
 
 	{
 		Path: "tasks.auto_stage", Type: OptionBool, Section: "agents",
-		Description: "Move task cards on their own when tuios sees their work move: a plan held and then approved, a fan check, a pull request. Off leaves every stage to you.",
+		Description: "Move task cards when tuios sees their work move: a plan held and then approved, a fan check, a pull request. Off leaves every stage to you.",
 		Default:     "true",
 	},
 	{
@@ -1430,6 +1435,31 @@ var optionSpecs = []Option{
 		Min:         0, Max: 120, Zero: ZeroIsDefault,
 	},
 	{
+		Path: "daemon.trp_max_sessions", Type: OptionInt, Section: "daemon",
+		Description: "Most TRP sessions one SSH key can hold. A new session ends the oldest session that waits for a resume. The TRP server reads this value when it starts",
+		Min:         1, Max: 256, Zero: ZeroIsDefault,
+	},
+	{
+		Path: "daemon.trp_max_verbs", Type: OptionInt, Section: "daemon",
+		Description: "Most verbs one SSH key can run at the same time over TRP. The server refuses more. The TRP server reads this value when it starts",
+		Min:         1, Max: 4096, Zero: ZeroIsDefault,
+	},
+	{
+		Path: "daemon.trp_max_daemon_conns", Type: OptionInt, Section: "daemon",
+		Description: "Most daemon connections one SSH key can hold over TRP, for verbs, events and attaches. The TRP server reads this value when it starts",
+		Min:         4, Max: 4096, Zero: ZeroIsDefault,
+	},
+	{
+		Path: "daemon.trp_max_attaches", Type: OptionInt, Section: "daemon",
+		Description: "Most attaches one SSH key can hold over TRP. The TRP server reads this value when it starts",
+		Min:         1, Max: 256, Zero: ZeroIsDefault,
+	},
+	{
+		Path: "daemon.trp_attach_memory_mb", Type: OptionInt, Section: "daemon",
+		Description: "Most MiB of pane output that the TRP attaches of one SSH key can keep for the client. The TRP server reads this value when it starts",
+		Min:         16, Max: 65536, Zero: ZeroIsDefault,
+	},
+	{
 		Path: "daemon.reconnect_seconds", Type: OptionInt, Section: "daemon",
 		Description: "Seconds a client waits for a restarted daemon before it gives up. 0 uses 15",
 		Min:         0, Max: 300, Zero: ZeroIsDefault,
@@ -1464,7 +1494,7 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "daemon.client_follows_upgrade", Type: OptionBool, Section: "daemon",
-		Description: "After a live upgrade of the daemon to a newer build, a client on this machine runs the new build too, on the same terminal and session.",
+		Description: "After a live upgrade of the daemon, a client on this machine also runs the new build. It keeps the same terminal and session.",
 		Default:     "true",
 	},
 	{
@@ -1655,7 +1685,7 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "appearance.idle_fps", Type: OptionInt, Section: "appearance",
-		Description: "Polls per second while nothing is moving. Lower saves power; higher notices background work sooner. appearance.max_fps sets the rate while something moves.",
+		Description: "Polls per second while nothing moves. A lower rate saves power. A higher rate sees background work sooner. appearance.max_fps sets the rate while something moves.",
 		Min:         IdleFPSMin, Max: IdleFPSMax,
 		Zero: ZeroIsDefault,
 	},
@@ -1689,13 +1719,13 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "mouse.double_click_ms", Type: OptionInt, Section: "mouse",
-		Description: "Milliseconds after a click in which a second one counts as a double click: in a pane, on the rail divider, in the Agents list and in the draft editor",
+		Description: "Milliseconds after a click in which a second click is a double click. This applies in a pane, on the rail divider, in the Agents list and in the draft editor",
 		Min:         MouseDoubleClickMin, Max: MouseDoubleClickMax,
 		Zero: ZeroIsDefault,
 	},
 	{
 		Path: "mouse.drag_threshold", Type: OptionInt, Section: "mouse",
-		Description: "Cells the pointer moves before a press is a drag and not a click: the right button, click-to-type, Ctrl drag, a pane's drop and a file drag",
+		Description: "Cells the pointer moves before a press becomes a drag. This applies to the right button, click-to-type, Ctrl drag, a pane's drop and a file drag",
 		Min:         MouseDragThresholdMin, Max: MouseDragThresholdMax,
 		Zero: ZeroIsDefault,
 	},
@@ -1781,7 +1811,7 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "screenshot.background", Type: OptionString, Section: "screenshot",
-		Description: "Wash behind the card: auto derives it from the theme; none, a hex color, or hex..hex work too",
+		Description: "Wash behind the card. auto takes it from the theme. You can also use none, a hex colour, or hex..hex",
 	},
 	{
 		Path: "screenshot.padding", Type: OptionInt, Section: "screenshot",
@@ -1992,7 +2022,7 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "shell.login", Type: OptionBool, Section: "appearance",
-		Description: "Start the shell of each new pane as a login shell, so it reads .zprofile, .bash_profile or .profile, as a terminal on macOS does",
+		Description: "Start the shell of each new pane as a login shell, as a macOS terminal does. Then it reads .zprofile, .bash_profile or .profile",
 	},
 	{
 		Path: "paste_buffers.limit", Type: OptionInt, Section: "selection",
@@ -2070,6 +2100,11 @@ var optionSpecs = []Option{
 		Default:     "true",
 	},
 	{
+		Path: "files.remote.read_only", Type: OptionBool, Section: "files",
+		Description: "A copy of a far file that tuios opens here is read-only. A change to the copy never goes back to the far file",
+		Default:     "true",
+	},
+	{
 		Path: "files.remote.copy_here", Type: OptionBool, Section: "files",
 		Description: "Copy to this machine copies a file of another machine to a folder here",
 		Default:     "true",
@@ -2096,6 +2131,11 @@ var optionSpecs = []Option{
 	{
 		Path: "rex.server", Type: OptionString, Section: "daemon",
 		Description: "The Rex server for rex.bridge: local, unix:///path, http://host:port or host:port. Empty uses local",
+	},
+	{
+		Path: "rex.list", Type: OptionBool, Section: "daemon",
+		Description: "List the sessions and blocks of the Rex servers that tuios can reach",
+		Default:     "true",
 	},
 	{
 		Path: "workspaces.new_window_when_empty", Type: OptionBool, Section: "workspaces",
@@ -2219,15 +2259,15 @@ func (o Option) checkValue(value string) error {
 		return errfmt.Errorf("%s: %s. Use an empty value to unset it", o.Path, ColourProblem(value, o.Accepted...))
 	}
 	if o.Theme && !theme.Exists(value) {
-		return errfmt.Errorf("%s: no theme named %q; call list-themes for the ones there are, "+
-			"or write %s.json in the themes directory first", o.Path, value, value)
+		return errfmt.Errorf("%s: no theme named %q. Call list-themes to see the themes, "+
+			"or write %s.json in the themes folder first", o.Path, value, value)
 	}
 	if o.GlyphSet && !theme.GlyphSetExists(value) {
-		return errfmt.Errorf("%s: no glyph set named %q; call list-glyphs for the ones there are, "+
-			"or write %s.json in the glyphs directory first", o.Path, value, value)
+		return errfmt.Errorf("%s: no glyph set named %q. Call list-glyphs to see the glyph sets, "+
+			"or write %s.json in the glyphs folder first", o.Path, value, value)
 	}
 	if o.Icon && value != o.Default && !DockModeIconUsable(value) {
-		return errfmt.Errorf("%s: %q is not a usable icon; use at most %d cells and no control characters",
+		return errfmt.Errorf("%s: %q is not a usable icon. Use at most %d cells and no control characters",
 			o.Path, value, DockModeIconMaxWidth)
 	}
 	if o.BoxSize && strings.TrimSpace(value) != "" {

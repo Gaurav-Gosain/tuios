@@ -119,9 +119,10 @@ func splitHolds(length, gap int, ratio float64, least int) bool {
 // motion path calls it on every step of a drag, so a pointer that stays over
 // one edge reuses the landing rectangle it already has and arms nothing.
 //
-// The highlight waits appearance.drop_preview_delay on a zone before it shows,
-// so a pane carried across the screen does not flash a zone over every pane it
-// passes. Entering a zone arms one timer for it; leaving the zone, for another
+// The highlight shows on the next frame by default. A nonzero
+// appearance.drop_preview_delay makes it wait on a zone first, so a pane
+// carried across the screen does not flash a zone over every pane it passes.
+// Entering a zone arms one timer for it; leaving the zone, for another
 // or for none, cancels it by moving the generation on, so a zone left before
 // its delay never shows. Nothing ticks while the pointer rests. The returned
 // command is that timer, or nil.

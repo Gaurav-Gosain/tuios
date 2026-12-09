@@ -9,6 +9,7 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
@@ -272,6 +273,10 @@ type HostsChangedPayload struct {
 	// the fleet (host_fleet.go). Added after the others: gob drops a field the
 	// reader does not have, so an older client reads the push as before.
 	Changed []string
+	// Rex says the sessions or blocks of a Rex server changed, and nothing
+	// else did. A client reads list-rex again. An older client reads the
+	// push as a hosts change and polls the hosts once.
+	Rex bool
 }
 
 // Message is the base protocol message structure.
@@ -1415,11 +1420,16 @@ func NewMessage(msgType MessageType, payload any) (*Message, error) {
 		}
 	}
 
+	if tap := wireTap.Load(); tap != nil {
+		(*tap)(msgType, payload)
+	}
 	return &Message{
 		Type:    msgType,
 		Payload: data,
 	}, nil
 }
+
+var wireTap atomic.Pointer[func(MessageType, any)]
 
 // ParsePayload decodes the message's gob payload into v. An empty payload
 // leaves v untouched.

@@ -57,6 +57,7 @@ func shellAtPrompt(pty *PTY) bool {
 var foregroundPGID = readForegroundPGID
 
 func (d *Daemon) handleTypeAtPrompt(cs *connState, msg *Message) error {
+	sessionID := cs.currentSessionID()
 	var p TypeAtPromptPayload
 	if err := msg.ParsePayload(&p); err != nil {
 		return d.reply(cs, msg, MsgPromptTyped, &PromptTypedPayload{Refused: "invalid request"})
@@ -64,8 +65,8 @@ func (d *Daemon) handleTypeAtPrompt(cs *connState, msg *Message) error {
 	out := PromptTypedPayload{}
 	line, ok := CdLine(p.Dir)
 	var sess *Session
-	if cs.sessionID != "" {
-		sess = d.manager.GetSessionByID(cs.sessionID)
+	if sessionID != "" {
+		sess = d.manager.GetSessionByID(sessionID)
 	}
 	var pty *PTY
 	if sess != nil {

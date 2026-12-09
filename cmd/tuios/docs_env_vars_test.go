@@ -34,12 +34,7 @@ var internalEnvVars = map[string]string{
 	"TUIOS_INTEGRATION_ID":       "a marker in the files tuios integration install writes",
 	"TUIOS_INTEGRATION_VERSION":  "a marker in the files tuios integration install writes",
 	"TUIOS_PANE":                 "a prefix that plugin commands match, not a variable",
-	"TUIOS_MOBILE_ADDR":          "a developer sets it to start the phone app on an emulator",
-	"TUIOS_MOBILE_COMMAND":       "a developer sets it to start the phone app on an emulator",
-	"TUIOS_MOBILE_CONNECT":       "a developer sets it to start the phone app on an emulator",
 	"TUIOS_MOBILE_DEVICE":        "a developer sets it to start the phone app on an emulator",
-	"TUIOS_MOBILE_THEME":         "a developer sets it to start the phone app on an emulator",
-	"TUIOS_MOBILE_USER":          "a developer sets it to start the phone app on an emulator",
 }
 
 var exampleEnvVars = map[string]bool{

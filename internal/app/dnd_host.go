@@ -89,7 +89,7 @@ func (m *OS) handleHostDnD(msg tea.Msg) bool {
 	body = strings.TrimSuffix(strings.TrimSuffix(body, "\x1b\\"), "\x07")
 	if cmd, ok := dnd.Parse([]byte(body)); ok {
 		if cmd.Type != 'q' && !m.dndHost.registered {
-			dndLog("host sent %s with the bridge down; ignored", dndFmt(cmd))
+			dndLog("host sent %s with the bridge down. tuios ignores it", dndFmt(cmd))
 			return true
 		}
 		if cmd, ok := m.dndHost.asm.Add(cmd); ok {

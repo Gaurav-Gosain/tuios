@@ -443,6 +443,8 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 		} else {
 			msg.FromLabel = printableClaim(p.From, agentMsgMaxSubject)
 		}
+	case p.From != "" && tokenSender(cs) == p.From:
+		msg.FromLabel = p.From
 	case p.From != "":
 		id, label, err := d.resolveSender(cs, state, p.From, fromAnySession)
 		if err != nil {
@@ -1027,7 +1029,7 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 		waitedFor = reached
 	}
 
-	before := contentLines(pty.CaptureContent(true, false))
+	before := pty.CaptureContent(true, false)
 	mark := d.askTranscriptMark(sess, target.ID)
 
 	if !p.AllowBlocked {
@@ -1060,10 +1062,10 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 	settledBy, endState := d.waitAgentSettled(sess, target.ID, pty, gate, settle, timeout, stall, gone)
 
 	after := pty.CaptureContent(true, false)
-	reply, truncated := tailLines(after, before, lines)
+	reply, truncated := diffScreenLines(before, after, lines)
 	replySource := "screen"
 	if settledBy != askSettledStalled {
-		if text, ok := d.askTranscriptReply(sess, target.ID, mark); ok {
+		if text, ok := d.askTranscriptReply(sess, target.ID, mark, submittedAt, p.Text); ok {
 			reply, truncated = tailLines(text, 0, lines)
 			replySource = "transcript"
 		}
@@ -1072,7 +1074,7 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 	d.recordAsk(sess, from, fromLabel, origin, target, p.Text, reply, settledBy)
 
 	if settledBy == askSettledStalled {
-		return nil, hintedVerbError(ErrVerbPromptStalled, gate.stalledMessage(stall)+"; its state is "+endState, &VerbHint{
+		return nil, hintedVerbError(ErrVerbPromptStalled, gate.stalledMessage(stall)+". Its state is "+endState, &VerbHint{
 			Param:   "stall_timeout",
 			Verb:    "capture-pane",
 			Command: "tuios capture-pane " + paneArgs(sess, target.ID),
@@ -1370,24 +1372,78 @@ func countLines(s string) int {
 	return strings.Count(s, "\n") + 1
 }
 
-func tailLines(content string, before, maxLines int) (string, bool) {
+func contentSlice(content string) []string {
 	all := strings.Split(content, "\n")
 	if n := countContent(all); n < len(all) {
 		all = all[:n]
 	}
-	if before < 0 {
-		before = 0
+	return all
+}
+
+func diffScreenLines(before, after string, maxLines int) (string, bool) {
+	bLines := contentSlice(before)
+	aLines := contentSlice(after)
+	if len(bLines) == 0 {
+		return capLines(aLines, maxLines)
 	}
-	if before > len(all) {
-		before = len(all)
+	if len(aLines) == 0 {
+		return "", false
 	}
-	added := all[before:]
+
+	shift, prefix := matchScreenPrefix(bLines, aLines)
+	bRem := bLines[shift+prefix:]
+	aRem := aLines[prefix:]
+
+	suffix := 0
+	for suffix < len(bRem) && suffix < len(aRem) && bRem[len(bRem)-1-suffix] == aRem[len(aRem)-1-suffix] {
+		suffix++
+	}
+	added := aRem[:len(aRem)-suffix]
+	return capLines(added, maxLines)
+}
+
+func matchScreenPrefix(bLines, aLines []string) (shift, prefix int) {
+	for prefix < len(bLines) && prefix < len(aLines) && bLines[prefix] == aLines[prefix] {
+		prefix++
+	}
+	if prefix > 0 {
+		return 0, prefix
+	}
+	const minAnchor = 3
+	if len(aLines) < minAnchor || len(bLines) <= minAnchor {
+		return 0, 0
+	}
+	for s := 1; s+minAnchor <= len(bLines); s++ {
+		if !slices.Equal(bLines[s:s+minAnchor], aLines[:minAnchor]) {
+			continue
+		}
+		p := minAnchor
+		for s+p < len(bLines) && p < len(aLines) && bLines[s+p] == aLines[p] {
+			p++
+		}
+		return s, p
+	}
+	return 0, 0
+}
+
+func capLines(added []string, maxLines int) (string, bool) {
 	truncated := false
 	if len(added) > maxLines {
 		added = added[len(added)-maxLines:]
 		truncated = true
 	}
 	return strings.TrimRight(strings.Join(added, "\n"), "\n \t"), truncated
+}
+
+func tailLines(content string, before, maxLines int) (string, bool) {
+	all := contentSlice(content)
+	if before < 0 {
+		before = 0
+	}
+	if before > len(all) {
+		before = len(all)
+	}
+	return capLines(all[before:], maxLines)
 }
 
 func askCancel(cs *connState) (<-chan struct{}, func()) {

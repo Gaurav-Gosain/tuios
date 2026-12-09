@@ -1,0 +1,128 @@
+package phone
+
+import (
+	"github.com/Gaurav-Gosain/mygo/ui"
+
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
+)
+
+func (a *App) settings(c *ui.Context, s *Style, compact bool) {
+	a.screenTitle(c, s, "Settings", nil)
+	ui.Scroll(c.Key("settings")).Grow(1).Basis(0).Children(func() {
+		ui.Column(c).Padding(0, appui.PhoneMargin, 24, appui.PhoneMargin).Children(func() {
+			s.Section(c, "Look", 0)
+			a.group(c, s, func() {
+				a.choice(c, s, "Appearance", []string{"System", "Dark", "Light"}, int(a.Set.Appearance), func(i int) {
+					a.Set.Appearance = Appearance(i)
+				})
+			})
+			s.Section(c, "Keys", 0)
+			a.group(c, s, func() {
+				a.choice(c, s, "Key bar", []string{"When needed", "Always"}, int(a.Set.KeyBar), func(i int) {
+					a.Set.KeyBar = KeyBarMode(i)
+				})
+				a.note(c, s, "With a hardware keyboard the key bar hides, and the keys go to the pane as on a computer.")
+			})
+			s.Section(c, "Notifications", 0)
+			a.group(c, s, func() {
+				was := a.Set.Notifications
+				a.toggle(c, s, "Agents that need you", "A notification with Allow, Deny and Reply while the app runs.", &a.Set.Notifications)
+				if a.Set.Notifications && !was {
+					a.askNotify()
+				}
+				if a.Set.Notifications && a.Set.NotifyAsked && a.Hooks.NotifyBlocked != nil && a.Hooks.NotifyBlocked() {
+					a.note(c, s, "The phone blocks notifications from tuios.")
+					if a.Hooks.NotifySettings != nil && s.Pill(c.Key("notify-settings"), "Open the phone settings", btnSecondary, 40).AlignSelf(ui.Start).Margin(0, 16, 14, 16).Clicked() {
+						a.Hooks.NotifySettings()
+					}
+				}
+			})
+			s.Section(c, "This phone", 0)
+			a.group(c, s, func() {
+				ui.Column(c).Padding(14, 16).Gap(8).Children(func() {
+					s.Txt(c, "Public key", s.Type.RowName, s.Text)
+					s.Mono(c, a.B.PublicKey(), appui.Font{Size: 12, Line: 18, Weight: 400}, s.Text2).Wrap().Selectable()
+					if s.Pill(c.Key("copy"), "Copy the key", btnSecondary, 40).AlignSelf(ui.Start).Clicked() && a.Hooks.Copy != nil {
+						a.Hooks.Copy(a.B.PublicKey())
+						a.Toast("Copied the key.")
+					}
+				})
+			})
+			s.Section(c, "About", 0)
+			a.group(c, s, func() {
+				a.field(c, s, "Version", a.Hooks.Version)
+			})
+		})
+	})
+}
+
+func (a *App) askNotify() {
+	if a.Set.NotifyAsked || !a.Set.Notifications || a.Hooks.AskNotify == nil {
+		return
+	}
+	a.Set.NotifyAsked = true
+	a.save()
+	a.Hooks.AskNotify()
+}
+
+func (a *App) save() {
+	if a.Hooks.SaveSettings != nil {
+		a.Hooks.SaveSettings(a.Set)
+	}
+}
+
+func (a *App) choice(c *ui.Context, s *Style, label string, opts []string, cur int, set func(int)) {
+	ui.Column(c.Key("c-"+label)).Padding(14, 16).Gap(10).Children(func() {
+		s.Txt(c, label, s.Type.RowName, s.Text)
+		ui.Row(c).Height(40).Radius(20).Background(s.Fill).Padding(3).Gap(2).Children(func() {
+			for i, o := range opts {
+				b := ui.ButtonBase(c.Key(o)).Grow(1).Basis(0).Radius(17).Center().Label(o).Children(func() {
+					clr := s.Text2
+					if i == cur {
+						clr = s.Text
+					}
+					s.Txt(c, o, appui.Font{Size: 14, Line: 18, Weight: 500}, clr).SingleLine()
+				})
+				if i == cur {
+					b.Background(s.Raised)
+					if !s.Dark {
+						b.Shadow(0, 1, 3, 0, ui.RGBA(20, 20, 30, 0.12))
+					} else {
+						b.Background(s.Fill2)
+					}
+				}
+				if b.Clicked() && i != cur {
+					set(i)
+					a.save()
+				}
+			}
+		})
+	})
+}
+
+func (a *App) toggle(c *ui.Context, s *Style, label, sub string, v *bool) {
+	row := ui.Row(c.Key("t-"+label)).Padding(14, 16).Gap(12).AlignItems(ui.Center).Children(func() {
+		ui.Column(c).Grow(1).Basis(0).Gap(2).Children(func() {
+			s.Txt(c, label, s.Type.RowName, s.Text)
+			if sub != "" {
+				s.Txt(c, sub, s.Type.Meta, s.Text2).Wrap()
+			}
+		})
+		bg := s.Fill2
+		knob := float32(3)
+		if *v {
+			bg, knob = s.Ok, 23
+		}
+		ui.Box(c).Size(48, 28).Radius(14).Background(bg).Children(func() {
+			ui.Box(c).Absolute().Top(3).Left(knob).Size(22, 22).Radius(11).Background(ui.RGB(255, 255, 255))
+		})
+	})
+	if row.Clicked() {
+		*v = !*v
+		a.save()
+	}
+}
+
+func (a *App) note(c *ui.Context, s *Style, text string) {
+	s.Txt(c, text, s.Type.Meta, s.Text3).Wrap().Padding(0, 16, 14, 16)
+}

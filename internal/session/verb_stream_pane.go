@@ -566,7 +566,7 @@ func (ps *paneStream) readClient(br *bufio.Reader) {
 		case paneFrameInput, paneFrameInputAt:
 			at, data, ok := inputFrame(head[0], payload)
 			if !ok {
-				ps.writeError(newVerbError(ErrVerbInvalidRequest, "a J frame starts with its 8-byte stream offset; this one is shorter. It was skipped"))
+				ps.writeError(newVerbError(ErrVerbInvalidRequest, "a J frame starts with its 8-byte stream offset. This one is shorter, so the daemon skipped it"))
 				continue
 			}
 			if verr := ps.queueInput(at, data); verr != nil {
@@ -589,7 +589,7 @@ func (ps *paneStream) readClient(br *bufio.Reader) {
 		case paneFrameActivity:
 			ps.noteActivity()
 		default:
-			ps.writeError(newVerbError(ErrVerbInvalidRequest, fmt.Sprintf("frame type 0x%02x is not one a client sends; it was skipped", head[0])))
+			ps.writeError(newVerbError(ErrVerbInvalidRequest, fmt.Sprintf("frame type 0x%02x is not one a client sends. The daemon skipped it", head[0])))
 		}
 	}
 }

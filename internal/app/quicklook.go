@@ -1391,7 +1391,7 @@ func (m *OS) quickLookHints(closeKey string) []overlay.Hint {
 		return keys[0]
 	}
 	if ql.copy != nil && !ql.copy.cm.Implicit {
-		return copyModeLegend(ql.copy.cm.State, m.copyModeExitKey())
+		return m.copyModeLegend(ql.copy.cm.State)
 	}
 	if ql.free && !ql.inside {
 		h := add(nil, "esc", "close")

@@ -7,6 +7,24 @@ below. Two of them are **not** caught here; that is written down rather than
 papered over, because a suite whose real coverage is unknown is worse than no
 suite.
 
+## Whole names of cut rail rows and dock entries
+
+A rail row or a dock entry whose name does not fit ends it with an ellipsis.
+`TestRailCutNameShowsInATooltip` hovers a cut session row and a cut terminal row
+and checks the whole name beside the rail. `TestDockCutNameShowsInATooltip`
+hovers a cut minimized entry and checks the whole name on the row above the
+dock, and not in the dock row itself.
+
+Run on 2026-12-07 on macOS:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `noteRailCut` never sets `Cut` on the row hit | `TestRailCutNameShowsInATooltip` | "hovering a cut session row never showed the whole name beside the rail" (and the terminal row) | caught |
+| the dock never sets `Cut` on an entry hit | `TestDockCutNameShowsInATooltip` | "hovering a cut dock entry never showed the whole name above the dock" | caught |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run 'TestRailCutName|TestRailNameThatFits|TestDockCutName' .`.
+
 ## Closing a window on another machine
 
 Closing a window that runs on build must end its program there.
@@ -153,6 +171,16 @@ in a real Rex server. With the bridge off, a tuios minimize leaves the
 block tiled. With it on, it floats, minimizes and restores a pane in tuios
 and a block in Rex, and checks the other side each time. It checks that a
 pane put back into the tiling has its block back in its old place.
+## Rex bridge theme
+
+`TestRexBridgeTheme` (`rex_bridge_theme_test.go`) runs a real Rex server and
+a fake Rex app that answers `client.perform`. With the bridge off, the block
+keeps Rex's colours and the app gets no import. With it on, it checks palette
+colour 1 of the block and the imports the app gets: dracula, no second import
+after the bridge connects again, nord after a theme change, and a refused
+gruvbox_dark that is imported on the next connection. Last, it closes the
+app, changes the theme to catppuccin_mocha, and opens a new app that attaches
+to a session: that app must import the theme.
 
 Run on 2026-12-06 on Linux, against a real Rex server (revision 27):
 
@@ -163,6 +191,12 @@ Run on 2026-12-06 on Linux, against a real Rex server (revision 27):
 | `followRexLayers` does not change the pane | `TestRexBridgeLayers` | `pane A floating after a Rex float` | caught |
 | `anchorIn` ignores the saved anchor | `TestRexBridgeLayers` | `after the unfloat the tiled blocks are [plain B A]` | caught |
 | `[rex] bridge = false` | `TestRexBridgeLayers`, first step | a tuios minimize leaves the block tiled | checked in every run |
+| `paint` does not call `set_theme` | `TestRexBridgeTheme` | `the block has dracula's red once the bridge is on` | caught |
+| `importTheme` does not read the last imported theme | `TestRexBridgeTheme` | `no second import of the same theme after the bridge connects again` | caught |
+| A refused import is kept as imported | `TestRexBridgeTheme` | `the app imports tuios-gruvbox_dark on the next connection` | caught |
+| `importTheme` keeps the theme as done with no Rex app open | `TestRexBridgeTheme` | `a Rex app that opens later imports tuios-catppuccin_mocha` (run on 2026-12-07) | caught |
+| The bridge does not paint on `client_connected` | `TestRexBridgeTheme` | `a Rex app that opens later imports tuios-catppuccin_mocha` (run on 2026-12-07) | caught |
+| `[rex] bridge = false` | `TestRexBridgeTheme`, first step | the block keeps Rex's colours | checked in every run |
 
 ## Rex backend blocks keep their panes
 
@@ -211,10 +245,47 @@ Run on 2026-12-05 on Linux, against a real Rex server:
 | --- | --- | --- | --- |
 | pane-view does not start `pane-view --rex-watch` (the behaviour before this change) | `TestRexBackendCloseAndDetach` | `the pane of the closed block ended while Rex holds the block` | **caught** |
 | `tuios.lua` from before this change (`tuios_detach_block` looks for a process named tuios) | `TestRexBackendCloseAndDetach` | `tuios_detach_block in a block that runs the wrapper: exit status 1` | **caught** |
+| pane-view does not run `rex api call` again after a signal ends it (the behaviour before 2026-12-06): the signal that Rex sends to the block also ends the call, and pane-view leaves the pane running | `TestRexBackendCloseAndDetach`, 10 runs | `the pane of the closed block ended while Rex holds the block`, in 5 of 10 runs | **caught** |
 
 The transcript is `rex-close-detach.txt` under `TUIOS_E2E_FRAMES`. Repeat
 from `e2e/tui` with `rex` on the PATH:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRexBackendCloseAndDetach$' -v .`.
+
+## Rex backend CLI close
+
+`TestRexBackendCLIClose` (`rex_backend_cli_close_test.go`) opens two
+backend blocks and closes one with `rex block close`. It checks that the
+block and its pane go away, and that the other block and its pane stay. The
+variant `wrapped` runs tuios under a plain wrapper. The variant `killed`
+runs it under a wrapper that ends tuios pane-view with SIGKILL 100 ms after
+the hangup, while pane-view still checks whether Rex closed the block. Then
+only the watcher (`pane-view --rex-watch`) can end the pane.
+## Rex open close keeps the block
+
+`TestRexOpenCloseKeepsBlock` (`rex_open_close_test.go`) opens a Rex block
+with `tuios rex open`, types into the pane, and closes the pane with
+`tuios close-window`. It waits until the `rex-attach` process of the pane
+ends. Then it checks that Rex still lists the block and that its shell runs
+a new line typed through `rex send`. The variant `client` closes the pane
+after an attached client showed it. The variant `noclient` closes it with
+no client attached.
+
+Run on 2026-12-08 on Linux, against a real Rex server (1.0.2-snapshot.3035):
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| The build before this change (pane-view removes its view files on every exit, and the watcher looks only at live views) | `TestRexBackendCLIClose/killed`, 2 runs | `the pane of the block that rex block close closed`, in 2 of 2 runs | **caught** |
+| The watcher sweeps one time per Rex event, with no second sweep after it nudges a live view | `TestRexBackendCLIClose/killed` | `the pane of the block that rex block close closed` | **caught** |
+
+The transcript is `rex-cli-close-killed.txt` under `TUIOS_E2E_FRAMES`.
+Repeat from `e2e/tui` with `rex` on the PATH:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRexBackendCLIClose$' -v .`.
+| The build before this change (rex-attach closes the block on a hangup for every block it opened) | `TestRexOpenCloseKeepsBlock/noclient` | `rex send -b BLOCK ... exit status 3`: `block target ... not found` | **caught** |
+
+The transcripts are `rex-open-close-client.txt` and
+`rex-open-close-noclient.txt` under `TUIOS_E2E_FRAMES`. Repeat from
+`e2e/tui` with `rex` on the PATH:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRexOpenCloseKeepsBlock$' -v .`.
 
 ## Ctrl+D ends a backend pane and its block
 
@@ -1404,6 +1475,7 @@ a working negative control look like a broken one for half an hour.
 | The same for a PNG: `a=t,f=100` names no `s=` or `v=`, so the `a=p` after it still had no size and was deleted | n/a, injected | `pngSize` in `internal/app/kitty_passthrough_forward.go` returns `0, 0, false` at the top | `TestKittyPlaceAfterTransmitShows/png`, `/pngz`, `/daemon-png` ("the image was placed 1 times, then taken down by `a=d,d=i,i=1,q=2` and never placed again"); `/b64`, `/shm`, `/daemon-b64` pass, which is correct: they state `s=` and `v=` | **caught** (3 of 3) |
 | The same, a PNG sent with `o=z` alone | n/a, injected | skip the `zlibbed` branch of `pngSize` | `TestKittyPlaceAfterTransmitShows/pngz` (same message); `/png` and `/daemon-png` pass | **caught** |
 | The slowest client set the pace of a graphics pane: one stopped client froze the guest and every other client | n/a, injected | `everyClientBehind` in `internal/session/graphics_backpressure.go` returns true when any client is behind, and `maxGraphicsHold` back to 10 s, which is the design this PR started with | `TestKittyStuckClientDoesNotSlowTheOthers` ("the reading client got 8 frames while the other was stopped, 101 before", "the guest wrote 1 frames while a client was stopped, 180 before") | **caught** |
+| The same, with the stop window held to the windows around it and measured up to 3 times (2026-12-08, Linux, real backend) | n/a, injected | the same two hunks | `TestKittyStuckClientDoesNotSlowTheOthers` fails on each of 3 attempts in 2 of 2 runs ("the reading client got 1 frames while the other was stopped, 8 in the windows around it", "the guest wrote 0 frames while a client was stopped, 8 in the windows around it"). Unchanged, the test passed 20 of 20 rounds where the old form failed 4 of 20 on the same binary | **caught** |
 | A client that fell behind on a graphics pane queued every frame until its stream was cut | n/a, injected, cuts the call site | `commitFrame` in `internal/session/kitty_frames.go` never drops the older frame | `TestKittyStuckClientDoesNotSlowTheOthers` ("the daemon cut 1 client streams", "the stopped client skipped no frames"); unit `TestStuckClientQueueStaysBounded`. main fails the same test with 1 delete and image data printed as text | **caught** |
 | A graphics pane whose only client read in bursts was read at full speed, and the client printed image data | n/a, injected | `holdForSlowSubscribers` returns at once; main as well | `TestKittySlowClientHoldsTheGuest` ("the guest wrote 180 frames while its only client read in bursts, 180 while it read", "the daemon never held a pane"); on main also "image data was printed into the pane as text" | **caught** |
 | A text pane was held like a graphics pane | n/a, injected | `streamsGraphics` returns true for every pane | `TestTextFloodPaneIsNeverHeld` ("the daemon held a pane that draws no graphics 3 times") | **caught** |
@@ -4068,6 +4140,7 @@ not list sixel and a picture shows the box. The positive half is
 | No colour still draws glyphs | `symbolColors`: ASCII and NoTTY reported as coloured | `TestImageSymbolsWithoutColour` (DA1 `62;4;22`, 234 glyph cells) | **caught** |
 | No frame when the budget is back | `wakeWhenBudgetLocked`: the wake cut | `TestImageSymbolsFlood` (0 glyph cells after 10 s) | **caught**; it was not before the test waited out the startup frames |
 | Glyph images not counted as on screen | `SetFrame`: the images drawn as glyphs left out of `visible` | `TestImageSymbolsKeepAPictureOnScreen` (A has 0 glyph cells and no box) | **caught** |
+| Eviction trusts only the last frame | `evictLocked`: the `kept` check cut, so a picture no frame has drawn yet can go | `TestImageSymbolsKeepAPictureOnScreen` under load, three busy loops on the test cores (7 of 20 runs: A has 0 glyph cells and no box; 0 of 20 with the check) | **caught** |
 
 A run with the reader drawing only one cell of each picture, so the frame pass
 draws the rest, passes `TestImageSymbolsOnAHostWithoutGraphics`: the part drawn
@@ -4951,6 +5024,22 @@ its push on the retry.
 | The `ErrGone` arm in `webPusher.deliver` | **caught**: the phone whose service answered 410 is still listed |
 | The retry in `webPusher.deliver` | **caught**: the payload the 503 refused never arrives |
 | The pane check in `matchHumanNonceClient` | **not run**: it is the check `reply-approval` uses, and `TestAPaneCannotAnswerAsThePerson` and the stream-pane test cover it |
+
+### Payload v1 fields and content-free pushes
+
+`TestWebPushCarriesTheAnswerFields` shows Claude Code's permission menu in a
+pane and sets it needs_input. The open must carry `prompt_id`, `question`,
+`choices` and `actions`, and `respond` must take that `prompt_id` and send
+the key to the pane. A held plan's open must carry `plan_head`, and an ask's
+open its `question`. `TestWebPushContentFree` runs with `content_free = true`:
+the open and the close carry only `v`, `type`, `id`, `content_free` and
+`count`. The positive half of each control is the same test on the branch.
+Run on 2026-12-07.
+
+| Control: what was cut | Test | Result |
+| --- | --- | --- |
+| The `extras` call in `webPusher.note` | `TestWebPushCarriesTheAnswerFields` | **caught**: "the open of a prompt on the pane has no prompt_id" |
+| The content-free arm in `enqueueLocked` | `TestWebPushContentFree` | **caught**: "a content-free open has the fields [harness id kind machine name session summary type v window]" |
 
 ### Review: local addresses, redirects, a corrupt phones file
 
@@ -16413,6 +16502,23 @@ Run on 2026-11-08 on macOS (arm64). The branch passes both.
 Repeat from `e2e/tui` with
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^(TestStreamPaneTypesABurstOfInputInOrder|TestStreamPaneLeaseBehindBlockedInput)$' -v .`.
 
+## TestStreamPaneTypesABurstOfInputInOrder (the burst waits for raw mode)
+
+The test waited for READING, which the shell's echo of the typed command line
+also shows. The burst could then reach the pane before `stty raw` ran. A
+terminal in line mode holds 1024 bytes on macOS and drops the rest, so the
+test failed on macOS about 4 runs in 10, always from key 204 (byte 1020). On
+Linux the line buffer holds 4096 bytes and the 3000-byte burst fits. The
+marker is now printed with a split format, so only the program prints it.
+
+Run on 2026-12-09 on macOS (arm64). Main fails 11 of 26 runs. The branch
+passes 20 of 20.
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| A frame cap of 4 again (`paneInputFrames = 4`) | "94 of the burst's frames were refused", "the program read 2530 bytes", 3 of 3 | **caught** |
+| The old marker, with `sleep 1` before `stty raw` | "the program read 1024 bytes, want the 3000 bytes", 3 of 3 | **caught** |
+
 ## TestDeclaredStickyMenuStaysOpenUntilAnUnboundKey (the held menu stays shown)
 
 State machine plan M2. A sticky menu that stays open after its key ran keeps
@@ -21834,7 +21940,7 @@ The frames are `far-path-hover`, `far-path-preview`, `far-path-image`,
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestFarPath' .
 ## TRP
 
-`TestTRPCarriesAFullClient` runs `tuios server --listen` on one isolated base and a client on another, over TRP on localhost. It sends verbs, attaches a full client, types into the far shell and resizes the client. It copies 100 MB each way with `tuios cp` and compares the SHA-256 of each copy. Then it cuts the connection with the `trp_cut` knob and holds the client off with the `trp_hold` knob while the far shell writes in eight parts. The client must show all eight parts in order after the resume, and both sides must log a resumed session. `TestTRPRefusals` checks that `tuios server` with no `--listen` refuses, that a machine with no TRP server refuses, that an unknown key is refused, and that a server key that does not match the pin is refused and not kept. `TestTRPBootstrapsThePinOverTheHostLink` gets the pin over the SSH host link with a stand-in ssh.
+`TestTRPCarriesAFullClient` runs `tuios server --listen` on one isolated base and a client on another, over TRP on localhost. It sends verbs, attaches a full client, types into the far shell and resizes the client. It copies 100 MB each way with `tuios cp` and compares the SHA-256 of each copy. Then it cuts the connection with the `trp_cut` knob and holds the client off with the `trp_hold` knob while the far shell writes in eight parts. The client must show all eight parts in order after the resume, and both sides must log a resumed session. `TestTRPRefusals` checks that `tuios server` with no `--listen` refuses, that a machine with no TRP server refuses, that an unknown key is refused, and that a server key that does not match the pin is refused and not kept. `TestTRPBootstrapsThePinOverTheHostLink` gets the pin over the SSH host link with a stand-in ssh. `TestTRPLimitsPerKey` sets the `daemon.trp_*` limits low on the server and goes one over each: sessions, verbs at the same time, daemon connections and attaches. `TestSettingsShowsTRPLimits` searches the settings and finds the limits on the Daemon page.
 
 Run on 2026-12-05 on macOS (go1.27.4), real backend, on this branch at 3a803d637 with the changes not yet committed.
 
@@ -21843,6 +21949,8 @@ Run on 2026-12-05 on macOS (go1.27.4), real backend, on this branch at 3a803d637
 | The server drops the output of the cut | `internal/trpserver/attach.go` serves a pane on resume from `ring.End()` in place of the client's offset | "the output written during the cut never showed in order after the resume" | **caught** |
 | The pin by hand is not checked | `bootstrapPin` in `cmd/tuios/trp_commands.go` skips the check against the host link's pin | "a pin by hand that differs from the host link's was not refused" | **caught** |
 | Hello carries no pane offsets | `internal/trpclient/client.go` sends `Panes: nil` | none: the test passes | **not caught** |
+| No limits for one key | the four checks in `internal/trpserver/quota.go` and `server.go` always pass (run on 2026-12-08 on Linux) | each subtest of `TestTRPLimitsPerKey` fails at its ASSERTION | **caught** |
+| No settings rows | the `daemon.trp_*` rows are dropped from `internal/app/settings.go` (run on 2026-12-08 on Linux) | the search finds the limits on the Advanced page only, "the settings search shows no TRP limits" | **caught** |
 
 The third control is not caught because it is not a loss. With no offset, the server serves the pane from the start of its ring, and the client drops the bytes it already has. The offsets save the resend, they do not hold the order.
 
@@ -21894,6 +22002,19 @@ Run on 2026-12-05 on Linux (amd64), real backend, over 8ac891f5a.
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestGUIMenuIDTakesItsAction$' .
+## The tuios prefix map in Rex's key mode
+
+`TestRexPrefixKeys` loads `setup{ keys = "prefix", backend = true }` in a real scratch Rex server. Every action of the tuios prefix map, as `tuios keybinds list --json` gives it, must be bound in the `tuios` mode, a sub-map key must be a sequence (`tuios/t x`), and `tuios_check` must count the same keys with no `prefix_note`. `split_vertical` in a plain Rex shell must open nothing. The same key in a backend block must open a block with a new tuios pane. `paste_buffer` and `tuios_paste_buffer` must paste a buffer that holds a sum only the shell works out. The keymap and a frame of the pasted command go to `TUIOS_E2E_FRAMES`.
+
+Run on 2026-12-05 on Linux (go1.27.4-X:nodwarf5), real backend, on this branch over feat/rex-bridge at f48d7870b.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| No Rex form of a split key | `M.native.split_vertical` taken out of `tuios.lua` | "This action runs in a tuios client, and no tuios client shows the session rex" | **caught** |
+| Suggested keys only | the subtest loads `keys = "suggested"` | no `tuios_key` binding in `rex keymap` | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestRexPrefixKeys$' .
 ```
 
 ## TestReviewAsksTheAgentsOwnEdits: a file written while a turn starts
@@ -21950,6 +22071,34 @@ Run on 2026-12-06 on macOS (arm64), real backend, over main at 6c38e1d59.
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestListAttentionReportsHumanInput$' .
+## The Startup command for backend mode
+
+`TestRexStartupCommand` runs `tuios_check fix=true` with `rex do` in a real scratch Rex server. With backend mode off, it must give no command and say that backend mode is off. With backend mode on, `startup_command` must be the full path of the tuios that the actions run, followed by `pane-view --new`. `rex do` is no Rex app, so `startup_set` must be false and the note must name the command. `TestIntegrationInstallRex` checks that `install rex --backend` writes the marked line, lists the clients, and runs the check for the app client with `-C`.
+
+Run on 2026-12-05 on Linux (go1.27.4-X:nodwarf5), real backend, on this branch.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A bare tuios in the command | `startup_command` returns `tuios pane-view --new` | "the Startup command is \"tuios pane-view --new\", want \".../tuios pane-view --new\"" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^(TestRexStartupCommand|TestIntegrationInstallRex)$' .
+```
+
+## A tuios theme in Rex
+
+`TestRexTheme` runs `tuios_theme` in a real scratch Rex server, from a Rex session other than the one with the tuios block. With no argument it must take the theme of config.toml, write `rex-themes/tuios-dracula` next to config.toml byte for byte as `tuios theme export dracula --format ghostty` prints it, and count the one tuios block as set with no `blocks_note`. Rex validates `set_theme`, so a wrong form shows as a note. With no Rex app, `imported` must be false with a note that names the file. An unknown theme must fail and write no file.
+
+Run on 2026-12-05 on Linux (go1.27.4-X:nodwarf5), real backend, on this branch.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A palette Rex does not take | `ghostty_colours` writes `0:#000000` | "Rex set the colours of 0 blocks ... palette entry \"0:#000000\" must use index=color" | **caught** |
+
+The first run of this control was not caught: `rex.block.call` returns nil and the error, and does not raise, so the action counted a refused call as set. The action now reads the result. It also found that an action reaches only its own Rex session: the action attaches to every session first.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestRexTheme$' .
 ```
 
 ## TestReviewFrameAndStatusLine: a file written before the turn start snapshot
@@ -22025,6 +22174,13 @@ TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestReviewAs
 second scratch daemon behind a stand-in ssh. tuios.lua is read from the
 source tree, so each change below is an edit of tuios.lua with the same
 binary. The cp change is an edit of `cmd/tuios/transfer_status.go`.
+## Rex sessions, the rail and agents in Rex blocks
+
+`TestRexDirectory`, `TestRexSidebar` and `TestRexAgentState`
+(`rex_directory_test.go`) run a real scratch Rex server on the socket tuios
+reads as this machine's server. They list its blocks, open one in a pane from
+the CLI and from the rail, and copy a blocked program's status into the pane
+and the Inbox.
 
 Run on 2026-12-06 on Linux:
 
@@ -22066,4 +22222,454 @@ With the fix, 10 of 10 runs pass.
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTurnStartSnapshotDuringAWrite$' .
+
+## Worktree locks
+
+An agent locks its worktree with git worktree lock and names its pid in the
+reason. `TestWorktreeLockShowsAndUnlocks` locks one worktree by a running
+process, one by a process that is gone and one with no pid. It reads worktree
+ls and the rail, unlocks the stale lock from the rail with one Yes, and checks
+that a live lock asks a second time and stays locked after an Esc.
+
+Run on 2026-12-07 on Linux, real backend.
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| The dialog drops the second page for a live lock | `TestWorktreeLockShowsAndUnlocks` | "one Yes on a live lock did not ask a second time" | caught |
+| The listing never marks a lock stale | `TestWorktreeLockShowsAndUnlocks` | "repo-beta: locked=true stale=false ..., want ... stale=true" | caught |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestWorktreeLockShowsAndUnlocks$' .
+## TRP screen state
+
+`TestTRPStateSyncShowsTheNewestScreen` (`trp_state_test.go`) connects `tuios connect --state-sync` through an in-test UDP link of 25 ms each way at 2 Mbit/s. The far shell writes a paced flood of 2.8 MB. Fewer than half of those bytes may cross the link. The TRP server must log that the pane fell behind and caught up. Every line of the far screen must be on the client screen, and typed input must work after the flood.
+
+Run on 2026-12-06 on Linux (amd64), real backend, on this branch with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The server never sends screen state | `linkConn.stateSync` forced to false in `internal/trpserver/server.go` | "the client never showed the end of the flood" | **caught** |
+| The replay at the switch back draws nothing | `keyframe(v.term)` in `internal/trpserver/state.go` cut to a bare RIS | "the client screen is not the far screen" | **caught** |
+| The client drops every screen state | `applyState` in `internal/trpclient/state.go` returns at once | "the client never showed the end of the flood" | **caught** |
+| A high lag limit | `stateLagBytes` set to 1 TiB | none: the test passes | **not caught** |
+
+The fourth control is not caught because it is not the only way in. A client that falls behind the ring also switches the pane to screen state, so the flood still ends in screen state. The first control turns off both ways.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPStateSync' .
 ```
+| `[rex] list = false` (`TUIOS_E2E_REX_LIST_OFF=1`) | `TestRexDirectory` | `ASSERTION: the Rex block in tuios rex ls` | caught |
+| `[rex] list = false` | `TestRexSidebar` | `ASSERTION: the rail shows no Rex group` | caught |
+| `[rex] list = false` | `TestRexAgentState` | `ASSERTION: the Rex block in tuios rex ls` | caught |
+| The `RexChangedMsg` case does not listen for the next client event | `TestRexSidebar` | `ASSERTION: the rail does not list the block` | caught |
+
+The last row was a real bug in an early build. The rail took the first Rex
+update and then stopped listening.
+
+The frames are `rex-sidebar`, `rex-sidebar-open`, `rex-sidebar-down` and
+`rex-agent-blocked` under `TUIOS_E2E_FRAMES`. Repeat from `e2e/tui` with
+`rex` on `PATH`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestRex(Directory|Sidebar|AgentState)$' -v .`.
+## A read-only copy of a far file
+
+`TestFarPathOpensAReadOnlyCopy` and `TestFarPathCopyWritableWithTheSwitchOff`
+(`far_path_read_only_test.go`) open far paths from the `open_path_here`
+palette action and from the path menu, and read the mode of each copy on disk.
+
+Run on 2026-12-07 on macOS:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `farOpenCopyEnded` does not take the write bits off the copy | `TestFarPathOpensAReadOnlyCopy` | "the copy from the palette action is read-only: ... is writable" | caught |
+| `HintsPress` ignores `openHere`, so the label copies the path | `TestFarPathOpensAReadOnlyCopy` | "waiting for the type question" | caught |
+| `askOpenType` answers nil in place of `TakeSidebarCmd` | `TestFarPathCopyWritableWithTheSwitchOff` | "no copy of ... in the cache" | caught |
+
+The frames are `far-path-open-here-labels`, `far-path-open-here-ask`,
+`far-path-open-here-done`, `far-path-read-only-menu` and
+`far-path-writable-copy` under `TUIOS_E2E_FRAMES`. Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestFarPath' -v .`.
+### Rail projects section
+
+Run on 2026-12-07 on macOS. The tests are in `rail_projects_test.go`. The fixture starts the session in a checkout of its own, so the daemon records the session as one in a main checkout, and then moves three panes into two other repositories: PANEA to `alpha`, PANEB to `beta`, PANEC to a folder inside `alpha`. Each control cuts one wire from the fixed build, builds it, restores the source, and runs every `TestRailProjects` test against the cut binary; the fixed build passes them all.
+
+| Control: what was cut | Test that fails | Verdict |
+| --- | --- | --- |
+| The session's worktree root before the pane's own folder (`if root == "" && ...` in `sidebarProjectRows`), as the change first did | `TestRailProjectsGroupsPanesByRepository` ("the projects section is [alpha PANEA PANEB PANEC]") | **caught** |
+| `SidebarToggleProjectCollapsed` returns at once | `TestRailProjectsFoldsAProject` ("a click on alpha did not fold it") | **caught** |
+| `sidebarRowProjectPane` taken out of the click cases in `sidebar_mouse.go` | `TestRailProjectsClickFocusesThePane` ("PANEA is not restored, focused and sized") | **caught** |
+| `projects` taken out of `config.SidebarSectionNames` | all four, and `TestRailProjectsSettingsAddsTheSection` says "the Sections editor has no projects row under Not on the rail" | **caught** |
+
+The first control was found by a failure, not planned. On a slow run the daemon labelled the session with its checkout before the assertion, and the section put every pane under that repository. The fixture now starts the session in a checkout, so the record is there on every run.
+
+## set-pane-grants from a pane tuios cannot place
+
+`TestSetPaneGrantsRefusesAPaneItCannotPlace` (`pane_grants_detached_test.go`) runs `set-pane-grants` from a process with the environment of a pane (`TUIOS_SOCKET`) and no pane, as a process that left its pane. It must be refused and the pane must keep `read`: the person then gives `admin` from outside tuios, and the result must show `read` as the previous grants.
+
+Run on 2026-12-08 on macOS (go1.27.4), real backend.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A process that left its pane is the person | `verbSetPaneGrants` without the refusal for a pane caller tuios cannot place (the code on main) | "a process that left its pane set grants as the person" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestSetPaneGrantsRefusesAPaneItCannotPlace
+`TestTRPTokenStore` (`trp_token_test.go`) makes, lists and revokes agent tokens with `tuios server token`. It checks every refusal: a token with no grant and no stream, attach or transfer without admin, admin bound to a session, panes without a session or with only read, a pane of another session, an expiry over 30 days and an unknown grant. A process with the environment of a pane (`TUIOS_SOCKET`) and no pane is refused create and list, as one that left its pane. Twelve creates at once must all be listed. `--grants none` with a stream makes a token. A pane with read and write is refused create and revoke, and an admin pane is refused respond, which admin does not imply; the same admin pane then makes a read token, as a control. The token file must hold the id and not the secret, with mode 0600. After the session is renamed, the token lists the new name. A revoked token is not listed, and a second revoke says no token has the id.
+
+Run on 2026-12-08 on macOS (go1.27.4), real backend, on this branch with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A token with no scope is made | `Validate` in `internal/trptoken/trptoken.go` drops the check for no grant and no stream | "no grant and no stream was not refused" | **caught** |
+| A pane gives more than it holds | `tokenCallerAllowed` in `internal/session/trp_token.go` drops the `Covers` check | "an admin pane made a token with respond, which admin does not hold" | **caught** |
+| The file keeps the secret | `Create` stores the secret in place of its hash | "the token file keeps the secret, or not the id" | **caught** |
+| The session follows its name | `viewToken` shows the stored name, not the name of the session id | "the token did not follow its session by id" | **caught** |
+| attach without admin | `Validate` drops the admin check for attach and transfer | "attach without admin was not refused" | **caught** |
+| A process that left its pane is the person | `tokenCallerAllowed` drops the refusal for a pane caller tuios cannot place | "a process that left its pane made a token as the person" | **caught** |
+| Each Store locks alone | `Create`, `List` and `Revoke` drop the lock shared by the process | "9 of 12 tokens made at once are lost" | **caught** |
+| none is an unknown grant | `Validate` keeps `none` in the names it checks | create with `--grants none --stream forward` fails | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPTokenStore$' .
+```
+ .
+```
+
+## TRP agent tokens
+
+`TestTRPTokenStore` (`trp_token_test.go`) makes, lists and revokes agent tokens with `tuios server token`. It checks every refusal: a token with no grant and no stream, attach or transfer without admin, admin bound to a session, panes without a session or with only read, a pane of another session, an expiry over 30 days and an unknown grant. A process with the environment of a pane (`TUIOS_SOCKET`) and no pane is refused create and list, as one that left its pane. Twelve creates at once must all be listed. `--grants none` with a stream makes a token. A pane with read and write is refused create and revoke, and an admin pane is refused respond, which admin does not imply; the same admin pane then makes a read token, as a control. The token file must hold the id and not the secret, with mode 0600. After the session is renamed, the token lists the new name. A revoked token is not listed, and a second revoke says no token has the id.
+
+Run on 2026-12-08 on macOS (go1.27.4), real backend, on this branch with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A token with no scope is made | `Validate` in `internal/trptoken/trptoken.go` drops the check for no grant and no stream | "no grant and no stream was not refused" | **caught** |
+| A pane gives more than it holds | `tokenCallerAllowed` in `internal/session/trp_token.go` drops the `Covers` check | "an admin pane made a token with respond, which admin does not hold" | **caught** |
+| The file keeps the secret | `Create` stores the secret in place of its hash | "the token file keeps the secret, or not the id" | **caught** |
+| The session follows its name | `viewToken` shows the stored name, not the name of the session id | "the token did not follow its session by id" | **caught** |
+| attach without admin | `Validate` drops the admin check for attach and transfer | "attach without admin was not refused" | **caught** |
+| A process that left its pane is the person | `tokenCallerAllowed` drops the refusal for a pane caller tuios cannot place | "a process that left its pane made a token as the person" | **caught** |
+| Each Store locks alone | `Create`, `List` and `Revoke` drop the lock shared by the process | "9 of 12 tokens made at once are lost" | **caught** |
+| none is an unknown grant | `Validate` keeps `none` in the names it checks | create with `--grants none --stream forward` fails | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPTokenStore$' .
+
+## TRP predictive echo
+
+`TestTRPPredictiveEchoDrawsKeysBeforeTheEcho` (`trp_state_test.go`) connects `tuios connect --predict always` through a link of 150 ms each way. Typed keys must show before half the round trip, underlined, and the underline must clear when the echo comes. A password typed with the echo off (`stty -echo`) must never show. A key that the far program reads with no echo must come off the screen.
+
+Run on 2026-12-06 on Linux (amd64), real backend, on this branch with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| No prediction | `ParsePredict(o.predict)` in `cmd/tuios/trp_commands.go` given "off" | "a typed key did not show before its echo could: p50 304.8ms" | **caught** |
+| Predictions drawn before one came true | the `pr.confirmed` check cut from `draw` in `internal/trpclient/predict.go` | "a typed password showed on the screen" | **caught** |
+| A wrong prediction stays | `wrong = true` in `settle` made a no-op | "a key the far side did not echo stayed on the screen" | **caught** |
+
+The second control first passed. The test waited for "PW:", and the unconfirmed prediction of the typed command line held "PW:" too. The test now waits for a line that starts with "PW:".
+
+Run again on 2026-12-08 on Linux (amd64), real backend, with the far shell set to dash in a local copy of the harness. CI runs `/bin/sh`, which is dash on Ubuntu. The old form typed `read -s` and failed 3 of 3 runs with "read: Illegal option -s". The new form passed 20 of 20 runs under dash and 5 of 5 under bash.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| No prediction | `ParsePredict(o.predict)` given "off" | "a typed key did not show before its echo could: p50 303.14262ms" (2 of 2) | **caught** |
+| Predictions drawn before one came true | the `pr.confirmed` check cut from `draw` | "a typed password showed on the screen" (2 of 2) | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPPredictiveEcho' .
+```
+## A sixel image on the first frame the damage tracker reads
+
+`TestSixelImageComesBackAfterASessionSwitch` on the string frame path
+(`TUIOS_CELL_FRAME=0`), with three busy loops on the same cores. The client
+shows one pane full screen, so its frames skip the image scan until the
+picture comes. The first frame the tracker reads then starts with a cursor
+move relative to a position it never saw. Run on 2026-12-08 on Linux on the
+branch fix/flake-sixel-string-frames.
+
+| Bug | Fix removed | How | Tests that fail | Verdict |
+|---|---|---|---|---|
+| The image cells were recorded at the wrong place, so the picture was never sent | `lost` in `hostDamage` | main | `TestSixelImageComesBackAfterASessionSwitch` ("the host was sent no sixel image"), 12 of 46 runs | **caught** |
+
+The fixed build passed 20 of 20 runs under the same load.
+## A state push waits for the action before it
+
+`TestJoinMarkedPaneFromAnotherWorkspace` holds alt+i's send in the daemon for
+0.5 s between the move and the refocus of the pane left behind (`knob
+hold_send_away`). alt+2 then reaches the daemon inside that gap, as on a slow
+CI runner. The control was run on 2026-12-08 on Linux on the branch
+fix/flake-join-marked.
+
+| Bug | Fix removed | How | Tests that fail | Verdict |
+|---|---|---|---|---|
+| A workspace switch right after send_to_workspace went back to the old workspace | `afterIntents` | main with the hold added, pushes handled at once | `TestJoinMarkedPaneFromAnotherWorkspace` ("b joins right of a on workspace 1"), 5 of 5 runs | **caught** |
+
+The fixed build passed 20 of 20 runs with the hold.
+
+## TRP agent tokens over TRP
+
+`TestTRPAgentTokens` (`trp_agent_token_test.go`) runs a real TRP server and clients that hold no SSH key the server takes, only agent tokens. A read token of `work` reads it and is refused another session, `list-sessions` and typing. A token bound to the pane `build` types a command whose output only the shell computes, and is refused another pane. The read token subscribes for one `window-created` event: a window opens in the other session and then in its own, and the one event must be its own. The read token is refused an upload and a download with `tuios cp`; an admin token with `transfer` uploads, as a control. A held subscribe of a token ends within a second of its revoke, and a new call with the token is then refused. A token with a changed character, and one whose last character changes only padding bits, are refused. The server log must not hold a secret.
+
+Run on 2026-12-08 on macOS (go1.27.4), real backend, on this branch with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| Daemon connections are not restricted | `tokenScope.restrict` in `internal/trpserver/token.go` returns at once | "reader reads another session: capture-pane was not refused" | **caught** |
+| No stream gate | `streamRefusal` allows every family | "the upload of the reader was not refused for the transfer stream" | **caught** |
+| No live check | `serveConn` does not start `watchToken` | "the session of a revoked token stayed open 10 s after the revoke" | **caught** |
+| The subscribe is not restricted | `subscribe` dials the daemon without `cs.dial` | "the reader got an event of another session" | **caught** |
+| Padding bits are ignored | `trptoken.Parse` drops the check that the secret is in its one encoding | "a token whose last character only sets padding bits: capture-pane was not refused" | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPAgentTokens
+`TestTRPTokenGrantsOnTheDaemon` (`trp_token_grants_test.go`) holds daemon connections to the grants of an agent token with `restrict-to-grants`, the verb the TRP server calls before the first verb of a token. A read token of one session reads it and is refused another session, every-session verbs and typing, before any pane holds grants of its own. A read and write token bound to two panes types into one of them, and the shell prints a marker it computes; it is refused a pane that holds admin, a pane that is not its own, typing with no window, another session, and `clear-history`. A read token subscribes and must get the event of its own session with none of the other session before it. A token with no grant reaches only the open verbs, an admin token cannot list tokens, a second restriction is refused, and a pane cannot take the grants of a token. An unrestricted connection on the same daemon reads the other session, as a control.
+
+Run on 2026-12-08 on macOS (go1.27.4), real backend, on this branch with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A token types into any pane | `checkGrants` in `internal/session/pane_grants.go` drops the call to `holdTokenTarget` | "a pane-bound token types into another pane: send-text was not refused" | **caught** |
+| The fast path skips tokens | `checkGrants` drops `tokenBound` from the test for its fast path | "a read token reads another session: capture-pane was not refused" | **caught** |
+| A token mints tokens | `tokenCallerAllowed` in `internal/session/trp_token.go` drops the refusal for an agent token | "an admin token lists tokens: trp-token-list was not refused" | **caught** |
+| A pane takes the grants of a token | `verbRestrictToGrants` drops the refusal for a pane caller | "a pane took the grants of a token" | **caught** |
+
+A second `restrict-to-grants` is refused by two checks: the check for a restricted connection, and the check for a pane, which a token connection passes as. Without the first, the second refuses it with another message, so the test does not count it as a control.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPTokenGrantsOnTheDaemon$' .
+```
+ .
+```
+
+## TRP agent tokens on the daemon
+
+`TestTRPTokenGrantsOnTheDaemon` (`trp_token_grants_test.go`) holds daemon connections to the grants of an agent token with `restrict-to-grants`, the verb the TRP server calls before the first verb of a token. A read token of one session reads it and is refused another session, every-session verbs and typing, before any pane holds grants of its own. A read and write token bound to two panes types into one of them, and the shell prints a marker it computes; it is refused a pane that holds admin, a pane that is not its own, typing with no window, another session, and `clear-history`. A read token subscribes and must get the event of its own session with none of the other session before it. A token with no grant reaches only the open verbs, an admin token cannot list tokens, a second restriction is refused, and a pane cannot take the grants of a token. An unrestricted connection on the same daemon reads the other session, as a control.
+
+Run on 2026-12-08 on macOS (go1.27.4), real backend, on this branch with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A token types into any pane | `checkGrants` in `internal/session/pane_grants.go` drops the call to `holdTokenTarget` | "a pane-bound token types into another pane: send-text was not refused" | **caught** |
+| The fast path skips tokens | `checkGrants` drops `tokenBound` from the test for its fast path | "a read token reads another session: capture-pane was not refused" | **caught** |
+| A token mints tokens | `tokenCallerAllowed` in `internal/session/trp_token.go` drops the refusal for an agent token | "an admin token lists tokens: trp-token-list was not refused" | **caught** |
+| A pane takes the grants of a token | `verbRestrictToGrants` drops the refusal for a pane caller | "a pane took the grants of a token" | **caught** |
+
+A second `restrict-to-grants` is refused by two checks: the check for a restricted connection, and the check for a pane, which a token connection passes as. Without the first, the second refuses it with another message, so the test does not count it as a control.
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRPTokenGrantsOnTheDaemon$' .
+```
+
+## Agent tokens: targets other than session
+
+TestTRPTokenGrantsOnTheDaemon (e2e/tui/trp_token_grants_test.go) and TestTokenVerbParamsCoverTheRegistry (internal/session/trp_token_verbs_test.go).
+
+| Control | Caught by |
+| --- | --- |
+| holdToPane skips session_id | "a read pane streams another session by its id" (the pane streams session elsewhere) |
+| holdToPane skips session_id and tokenVerbParams makes it inert | "a read token streams another session by its id" (the token streams session elsewhere) |
+| holdTokenParams allows every verb | "a second restriction widens" and "a read token calls a verb that is not on its list" |
+| path of wait-for is inert and fileWaitRefusal skips tokens | "a files token reads a file of this machine" (the wait matched) |
+| stream-pane session_id is inert in tokenVerbParams | TestTokenVerbParamsCoverTheRegistry: "looks like a target and is inert" |
+
+| holdMailListing and holdMailSend skip tokens, and tokenVerbParams skips list-agents and send-agent-message | "a mail token lists agents of every session" (it listed the agent of session elsewhere) |
+
+| holdTokenParams checks the from that the daemon wrote in for a token | "a mail token mails a pane of its session" (refused: pane token:mailer is not in the session of the token) |
+| sendAgentMessage resolves the from of a token as a window | "a mail token mails a pane of its session" (window_not_found for token:mailer) |
+
+The token checks of holdMailListing and holdMailSend and the allowlist each hold a mail token in its session alone: with one of them off the test passes.
+
+The session_id check of holdToPane and the session id role of tokenVerbParams each hold the token alone, so a control must turn off both to see the token stream another session.
+
+## The shimmer while the terminal is out of focus
+
+A working agent row shimmers at eight frames a second. The shimmer pauses
+while the host terminal reports a blur (mode 1004) and comes back on the focus
+event. `TestBlurredHostPausesTheShimmer` (`motion_blur_test.go`) measures the
+motion frames, the context switches and the bytes written over 5 s with the
+terminal in focus and 5 s out of focus. It saves `blur-cost.json` and a frame
+of each state.
+
+Run on 2026-12-07 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `shimmerActive` does not ask `HostLooking` (main before the change) | `TestBlurredHostPausesTheShimmer` | "the shimmer ran 8.0 frames a second with the terminal out of focus, want 0" and "406 context switches a second out of focus and 428 in focus" | caught |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestBlurredHostPausesTheShimmer$' .`.
+
+## The trust report of a plugin install
+
+`TestPluginsInstallTrustReport` installs a native plugin from a bare
+repository over `file://`, with the plugin in the folder `plug` and an MIT
+`LICENSE` at the top of the repository. It runs the install first with no
+terminal and no `--yes`, which prints the report and stops, then with
+`--yes`, then `tuios plugins info`. Three folder plugins follow: one of
+files only with no licence file, one that runs a program, says nothing about
+the network and has an SPDX line in `COPYING`, and one for windows only with a
+licence text that tuios does not know. The test wants the full commit, the
+`works`, `kind`, `network` and `licence` lines in their words, and no
+`plugins.lock` entry after the stop. `TestPanePluginInstallConfirmedAtTheClient`
+also wants the four lines in the dialog at the client. The artifacts are the
+`install-*.txt` files and `info.txt`.
+
+All four cuts were in one build, and the two tests ran once. Run on
+2026-12-07 on macOS (arm64).
+
+| Wiring | Cut | Tests that fail | Verdict |
+| --- | --- | --- | --- |
+| The install prints the `works` line | `installPlan` skips the line that starts with `works` | `TestPluginsInstallTrustReport` ("lacks \"  works    \"", for each install and for the other platform) | **caught** |
+| The dialog shows the report | `pluginAskLines` ranges over `a.Report[:0]` | `TestPanePluginInstallConfirmedAtTheClient` ("the dialog does not show the works", "kind", "network", "licence") | **caught** |
+| The licence is looked for up to the top of the repository | `FindLicences` looks in the plugin folder only | `TestPluginsInstallTrustReport` ("lacks \"  licence  MIT, in ../LICENSE.\"") | **caught** |
+| `[permissions] network` is read | `parseNative` sets `Network` to nil | `TestPluginsInstallTrustReport` ("lacks \"  network  Not used. The manifest says so.") | **caught** |
+
+```sh
+TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^(TestPluginsInstallTrustReport|TestPanePluginInstallConfirmedAtTheClient)$' .
+```
+## Agent tokens: no fallback to another session
+
+TestTRPAgentTokens (e2e/tui/trp_agent_token_test.go).
+
+| Control | Caught by |
+| --- | --- |
+| callerSession skips tokenBound and findTargetSession falls back to MostRecentSession for a token | "mover asks session-info with no session" (it answered the most recent session) |
+
+The reader case, session-info with no session after a window opens in the other session, passes under this control too: the grant check fills in the session of a token that has one. It stays as a guard on that path.
+
+## Agent tokens: a revoked token ends its detached session
+
+TestTRPAgentTokens (e2e/tui/trp_agent_token_test.go).
+
+| Control | Caught by |
+| --- | --- |
+| the server does not start reapTokens | "the detached session of a revoked token did not end within a few seconds" (it waits for the detach grace of 10 minutes) |
+
+
+## Agent tokens in the settings
+
+TestSettingsAgentTokens (e2e/tui/settings_agent_tokens_test.go). Each control is a change in internal/app/settings_agent_tokens.go, run with `just e2e TestSettingsAgentTokens`.
+
+| Control | Caught by |
+| --- | --- |
+| Revoke does not call trp-token-revoke and reports success | "the store still lists the revoked token" |
+| The form does not send the session | "the made token never showed on the page" (the daemon refuses read with no session) |
+| A refused make is not shown on the form | "a read token with no session was not refused on the page" |
+| A changed field does not clear the old refusal | "the cursor is not on Make" (the Make row still says the token was not made) |
+| Enter on Revoke revokes at once, with no question | "enter on Revoke did not ask first" |
+| The question stays when the token page opens again | "the old question still shows when the page opens again" |
+
+## Agent tokens in the settings: the secret is forgotten
+
+TestSettingsAgentTokens (e2e/tui/settings_agent_tokens_test.go).
+
+| Control | Caught by |
+| --- | --- |
+| leaveSettingsPage keeps the secret when the Agent tokens page is left | "the secret shows again after the page was left" |
+| clearSettingsPages keeps the secret when the settings close | "the secret shows again after the settings closed" |
+
+A revoke clears the secret too, for any token. No case holds that alone, because the page is always left before a revoke.
+
+## Mail wake across a live upgrade
+
+| Wiring | Cut | Tests that fail | Verdict |
+| --- | --- | --- | --- |
+| The new image re-arms the wakes | `adopt`: the `restoreMailWakes` call cut | `TestMailWakeSurvivesALiveUpgrade` (the agent is not told about its mail) | **caught** |
+
+## A rail file drag follows the pointer
+
+A file dragged from the rail draws its label at the pointer on the next frame,
+whether tuios or the terminal carries the drag. A pane held over a tiled pane
+shows its drop zone on the next frame. `TestRailFileDragFollowsPointer` and
+`TestHeldPaneDropZoneFollowsPointer` (`drag_follow_test.go`) send bursts and
+streams of motion and time the frame that shows the newest position.
+
+Run on 2026-12-09 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `appearance.drop_preview_delay` defaults to 120ms (main before the fix) | `TestHeldPaneDropZoneFollowsPointer` | "the drop zone showed 124.109725ms after the move, over 66.666666ms" | caught |
+| `budgetPointerMotion` skips a frame and arms no wake | `TestRailFileDragFollowsPointer` | "after the stream the label reached the last cell after 5s, over 66.666664ms", in both subtests | caught |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^(TestRailFileDragFollowsPointer|TestHeldPaneDropZoneFollowsPointer)$' .`.
+
+## A pane under an output flood does not hold up the frame
+
+While a pane writes faster than the client parses, its output writer holds
+the pane lock almost all the time. The frame draws the last frame of that
+pane instead of waiting for the lock. `TestRailFileDragFollowsPointer`, round
+"the terminal carries the drag past flooding panes", drags a file across nine
+such panes and one streaming pane, and checks that the label reaches the last
+pointer cell within 1s of the stream.
+
+Run on 2026-12-09 on Linux, on a shared machine with a load average of 11 to 25:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| A pane with new output has no frame to draw while it is locked, so the render waits for the lock (main before the fix) | `TestRailFileDragFollowsPointer`, flooding round | "after the stream the label reached the last cell after 2.961236706s" and "after 4.254568627s", both over the 1s limit (the runs used 500ms) | caught |
+
+With the fix the same round took 173 ms, 200 ms and 652 ms.
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestRailFileDragFollowsPointer$/flooding' .`.
+## Copy mode in the scrollback browser
+
+TestScrollbackBrowserIsCopyMode (e2e/tui/scrollback_browser_copy_test.go). Run 2026-12-08 on Linux (amd64).
+
+| Control | Caught by |
+| --- | --- |
+| the binary of main, where the output view has its own keys | "a block selection copied \"beta (three) four\", want \"alp\nbet\"" |
+| the rows of a wrapped line not joined in extractLines (run 2026-12-09 with the binary of the parent commit) | "a line wider than the pane and the view copied \"LONG000...\n000...\n000...Z\"" |
+
+The first step, V y on the first row, passes under this control too: the old view also copied a row with V y. It stays to prove that the view is open on the output.
+
+## Copy pipes in quick look and the agents thread
+
+TestCopyPipeInQuickLook and TestCopyPipeInAgentsThread (e2e/tui/copy_pipe_overlay_test.go). Run 2026-12-09 on Linux (amd64).
+
+| Control | Caught by |
+| --- | --- |
+| the binary of the parent commit, where quick look and the thread have no copy pipe | "a copy pipe in quick look: nothing reached the clipboard" and "a copy pipe in the thread: nothing reached the clipboard" |
+
+## Copy mode keys as bindings
+
+TestCopyModeCommandKeysRebind (e2e/tui/copy_mode_rebind_test.go). Run 2026-12-09 on Linux (amd64).
+
+| Control | Caught by |
+| --- | --- |
+| the binary of the parent commit, where copy mode reads v, V, y, q, esc and the search keys itself | "keybinds list does not have copy_mode_select_block" |
+## A wheel burst draws once a frame period
+
+TestWheelBurstDrawsOncePerFrame (e2e/tui/wheel_burst_test.go). Run on 2026-12-09 on Linux against upstream main at a6d7465b1.
+
+| Control | Caught by |
+| --- | --- |
+| upstream main: a wheel event does not take the pointer frame budget (`budgetPointerMotion`) | "a burst of 20 wheel notches drew 15 to 19 frames in the pane and copy mode cases. The fix draws 2 to 4 frames. In all four cases the burst does what 20 single notches do, on main and with the fix: 59 lines of scroll in a pane and in copy mode, and 60 wheel reports in a pane that asked for the mouse |
+
+## Jump to a prompt in copy mode
+
+TestCopyModeJumpsToPrompts (e2e/tui/copy_mode_prompt_jump_test.go). Run 2026-12-09 on Linux (amd64).
+
+| Control | Caught by |
+| --- | --- |
+| the binary of the parent commit, with no prompt actions | "keybinds list does not have copy_mode_prompt_previous" |
+| moveToPrompt returns at once | "[ from the third prompt copied \"$ p-three\", want \"$ p-two\"" |
+
+## Marks in copy mode
+
+TestCopyModeMarks (e2e/tui/copy_mode_marks_test.go). Run 2026-12-09 on Linux (amd64).
+
+| Control | Caught by |
+| --- | --- |
+| the binary of the parent commit, with no mark actions | "keybinds list does not have copy_mode_set_mark" |
+| takeMarkChar returns before it moves the cursor | "` a after G copied \"$\", want \"one\"" |
+
+## Append to the newest paste buffer
+
+TestCopyModeAppendsToTheLastBuffer (e2e/tui/copy_mode_append_test.go). Run 2026-12-09 on Linux (amd64).
+
+| Control | Caught by |
+| --- | --- |
+| the binary of the parent commit, with no append action | "keybinds list does not have copy_mode_append" |
+| AppendToNewestBuffer makes a new buffer and does not read the newest one | "V a on the second line copied \"second part\", want \"first part\nsecond part\"" |

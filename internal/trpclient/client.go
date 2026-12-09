@@ -39,10 +39,19 @@ type Options struct {
 	// Signers are the SSH keys to prove. Nil means the keys of ssh-agent and
 	// of ~/.ssh.
 	Signers []ssh.Signer
+	// Token is an agent token. When it is set, the client gives it in place
+	// of a key and loads no key.
+	Token []byte
 	// Build names the client in its Hello, such as its tuios version.
 	Build string
 	// Logf, when set, gets one line for each lost and each new connection.
 	Logf func(format string, args ...any)
+	// StateSync asks the server for screen state: a pane that falls behind
+	// shows its newest screen instead of every byte of its output.
+	// Experimental and off by default.
+	StateSync bool
+	// Predict sets predictive echo. Experimental and off by default.
+	Predict Predict
 }
 
 // ErrClosed reports a call on a closed Client.
@@ -66,6 +75,7 @@ type Client struct {
 
 	mu    sync.Mutex
 	conn  transport.Conn
+	caps  uint64
 	ctl   *session.Control
 	up    chan struct{}
 	token []byte
@@ -100,7 +110,7 @@ func Dial(ctx context.Context, opts Options) (*Client, error) {
 		cleanup:  func() {},
 	}
 	c.signers = opts.Signers
-	if c.signers == nil {
+	if c.signers == nil && len(opts.Token) == 0 {
 		s, cleanup, err := session.LoadSigners()
 		if err != nil {
 			return nil, err
@@ -175,9 +185,17 @@ func (c *Client) connect(ctx context.Context) error {
 	c.mu.Lock()
 	token := c.token
 	c.mu.Unlock()
-	cs, err := session.Handshake(ctx, conn, &session.ClientConfig{Signers: c.signers, ResumeToken: token, Panes: c.panes(), Build: c.opts.Build})
+	var caps uint64
+	if c.opts.StateSync {
+		caps |= session.CapStateSync
+	}
+	cs, err := session.Handshake(ctx, conn, &session.ClientConfig{Signers: c.signers, Token: c.opts.Token, ResumeToken: token, Panes: c.panes(), Build: c.opts.Build, Caps: caps})
 	if err != nil {
 		_ = conn.CloseWithError(session.CodeOK, "")
+		var tre *session.TokenRefusedError
+		if errors.As(err, &tre) {
+			return errfmt.Errorf("the server at %s refused the agent token: %s. It may have expired or been revoked: ask for a new one (tuios server token create on the server)", c.opts.Addr, tre.Reason)
+		}
 		if errors.Is(err, session.ErrRefused) {
 			return errfmt.Errorf("the server at %s did not take any of your SSH keys. Add your public key to ~/.ssh/authorized_keys on the server: %w", c.opts.Addr, err)
 		}
@@ -186,7 +204,7 @@ func (c *Client) connect(ctx context.Context) error {
 	ctl := session.ClientControl(cs, c.interval)
 	c.mu.Lock()
 	lostSession := token != nil && !cs.Resumed
-	c.conn, c.ctl, c.token, c.sid = conn, ctl, cs.ResumeToken, cs.ID
+	c.conn, c.ctl, c.token, c.sid, c.caps = conn, ctl, cs.ResumeToken, cs.ID, cs.Caps
 	close(c.up)
 	c.mu.Unlock()
 	how := "new session"
@@ -196,6 +214,9 @@ func (c *Client) connect(ctx context.Context) error {
 	c.opts.Logf("trp: connected to %s over %s, %s", c.opts.Addr, conn.Kind(), how)
 	go c.readControl(ctl)
 	go c.acceptStreams(conn)
+	if cs.Caps&session.CapStateSync != 0 {
+		go c.readDatagrams(conn)
+	}
 	c.pmu.Lock()
 	bridges := make([]*bridge, 0, len(c.bridges))
 	for _, b := range c.bridges {
@@ -210,6 +231,12 @@ func (c *Client) connect(ctx context.Context) error {
 		b.connected(conn)
 	}
 	return nil
+}
+
+func (c *Client) stateSyncOn() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.caps&session.CapStateSync != 0
 }
 
 func (c *Client) supervise() {
@@ -360,6 +387,8 @@ func (c *Client) acceptStreams(conn transport.Conn) {
 				continue
 			}
 			go owner.readPane(st)
+		case frame.FamilyPaneState:
+			go c.readStates(st)
 		case frame.FamilyEvents, frame.FamilyTransfer:
 			c.pmu.Lock()
 			ch := c.incoming[open.Transfer]

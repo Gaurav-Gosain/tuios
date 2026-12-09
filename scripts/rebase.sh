@@ -26,6 +26,7 @@ generator() {
 	internal/learn/lessons/lessons.tar.gz) echo ./internal/learn/lessons ;;
 	internal/integration/assets.tar.gz) echo ./internal/integration ;;
 	harness/manifests.tar.gz) echo ./harness ;;
+	internal/releasenotes/notes.md.gz) echo ./internal/releasenotes ;;
 	esac
 }
 

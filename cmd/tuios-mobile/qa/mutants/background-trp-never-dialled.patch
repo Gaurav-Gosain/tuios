@@ -1,0 +1,13 @@
+diff --git a/cmd/tuios-mobile/backend.go b/cmd/tuios-mobile/backend.go
+index ede0f8d04..e820f47d2 100644
+--- a/cmd/tuios-mobile/backend.go
++++ b/cmd/tuios-mobile/backend.go
+@@ -598,7 +598,7 @@ func (c *conn) run(ctx context.Context) {
+ func (c *conn) dial(ctx context.Context) (dc.Transport, string, error) {
+ 	m := c.saved()
+ 	var trpErr error
+-	if m.TRPAddr != "" && m.TRPPin != "" {
++	if false && m.TRPAddr != "" && m.TRPPin != "" {
+ 		pin, err := transport.ParsePin(m.TRPPin)
+ 		if err == nil {
+ 			dctx, cancel := context.WithTimeout(ctx, 5*time.Second)

@@ -201,7 +201,7 @@ func (t *Target) installMCP(env Env, tuios string, write bool) (Result, error) {
 	}
 	if t.ID == OpenCode {
 		if _, err := os.Stat(filepath.Join(t.ConfigDir(env), "opencode.jsonc")); err == nil {
-			res.Notes = append(res.Notes, "opencode.jsonc is also there. opencode reads both; check that it does not define a server named tuios too.")
+			res.Notes = append(res.Notes, "opencode.jsonc is also there. opencode reads both. Check that it does not define a server named tuios too.")
 		}
 	}
 	return res, nil

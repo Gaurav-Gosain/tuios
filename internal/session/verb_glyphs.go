@@ -62,7 +62,7 @@ func (d *Daemon) verbListGlyphs(cs *connState, params json.RawMessage) (any, *ve
 			DidYouMean: closestMatch(p.Glyphs, all),
 			Available:  all,
 			Detail: "the id is neither built in nor in " + glyphsDir +
-				"; write <id>.json there to add it.",
+				". Write <id>.json there to add it.",
 		})
 	}
 	out["set"] = describeGlyphSet(p.Glyphs, glyphRenderSettings{

@@ -33,6 +33,16 @@ func (d *Daemon) holdMailSend(pa *paneAuth, params json.RawMessage, deny func(st
 		return nil, deny("from must be the caller's own window " + shortWindowID(pa.window) + ", or omitted: mail is sent as the pane that sends it")
 	}
 	set("from", pa.window)
+	if pa.via == viaToken {
+		if str("select") != "" {
+			return nil, deny("select reaches agents in every session, and an agent token mails the session of the token only")
+		}
+		if s := str("session"); s != "" {
+			if got, _ := d.manager.ResolveSession(s); got == nil || got.ID != pa.sessionID {
+				return nil, deny("session " + echoName(s) + " is not the session of the token")
+			}
+		}
+	}
 	if str("select") == "" && str("session") == "" {
 		set("session", pa.session)
 	}
@@ -56,6 +66,16 @@ func (d *Daemon) holdMailListing(pa *paneAuth, params json.RawMessage, deny func
 	}
 	_ = jsonx.Unmarshal(params, &p)
 	wide := p.AllSessions || (p.Select != "" && p.Session == "")
+	if pa.via == viaToken {
+		if wide {
+			return nil, deny("an agent token lists the agents of the session of the token only"), true
+		}
+		if p.Session != "" {
+			if got, _ := d.manager.ResolveSession(p.Session); got == nil || got.ID != pa.sessionID {
+				return nil, deny("session " + echoName(p.Session) + " is not the session of the token"), true
+			}
+		}
+	}
 	session := p.Session
 	if !wide {
 		if session == "" {

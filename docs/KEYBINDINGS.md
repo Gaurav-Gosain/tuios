@@ -533,7 +533,7 @@ Right click on a path to open the path menu:
 |-----|--------------|
 | Preview | Opens the file in quick look. |
 | Open in editor | Opens your editor in a new pane on the machine of the file. |
-| Open with system app | Opens the file with a program on this machine. A file of another machine is copied to the cache first. |
+| Open with system app | Opens the file with a program on this machine. For a file of another machine, the row is Open a read-only copy here: tuios copies the file to the cache first, and the copy is read-only. |
 | Copy to this machine... | Asks for a folder here, then copies the file. The question shows the size. |
 | Show in Files | Opens the Files view at the file, on its machine. |
 | Copy path | Copies the path. |
@@ -1047,6 +1047,13 @@ shows. The focused pane gets the shortest labels. `Shift` and a label types
 the text into the focused pane. This action has no default key. Bind it, or
 run it from the command palette. Set `hints.all_panes = true` to make
 `Ctrl+B F` do the same.
+
+The `open_path_here` action puts labels on the paths and file links of the
+focused pane only. A label opens its path with the system app of this
+machine. When the pane runs on another machine, tuios copies the file to the
+cache here first and opens a read-only copy. A change to the copy does not
+go back to the other machine. This action has no default key. Bind it, or
+run it from the command palette.
 
 ## Links
 
@@ -2176,12 +2183,52 @@ goes to line 10.
 | `copy_mode_screen_top`, `copy_mode_screen_middle`, `copy_mode_screen_bottom` | `H`, `M`, `L` |
 | `copy_mode_paragraph_up`, `copy_mode_paragraph_down` | `{`, `}` |
 | `copy_mode_matching_bracket` | `%` |
+| `copy_mode_prompt_previous`, `copy_mode_prompt_next` | `[`, `]` |
+| `copy_mode_set_mark`, `copy_mode_jump_mark` | `m`, `'` `` ` `` |
+| `copy_mode_append` | `a` |
 | `copy_mode_repeat_char_search`, `copy_mode_repeat_char_search_back` | `;`, `,` |
 
 `0`, `^`, `$`, `w`, `b`, `Ctrl+B` and `gg` are fixed keys. They do what
 `copy_mode_line_start`, `copy_mode_first_nonblank`, `copy_mode_line_end`,
 `copy_mode_word_forward`, `copy_mode_word_backward`, `copy_mode_page_up` and
 the top of the scrollback do, and you cannot rebind them.
+
+### Selection, copy, search and leave
+
+The keys that select, copy, search and leave copy mode are bindings in the
+`copy_mode` section too. They work in each copy mode: in a pane, in quick
+look, in the thread of the agents view and in the scrollback browser.
+
+| Action | Default key |
+| --- | --- |
+| `copy_mode_select`, `copy_mode_select_line`, `copy_mode_select_block` | `v`, `V`, `Ctrl+V` |
+| `copy_mode_swap_ends` | `o` |
+| `copy_mode_yank` | `y` |
+| `copy_mode_cancel` | `q` `Esc` |
+| `copy_mode_terminal` | `i` |
+| `copy_mode_search_forward`, `copy_mode_search_backward` | `/`, `?` |
+| `copy_mode_search_next`, `copy_mode_search_previous` | `n`, `N` |
+| `copy_mode_clear_search` | `Ctrl+L` |
+| `copy_mode_find_char`, `copy_mode_find_char_back` | `f`, `F` |
+| `copy_mode_till_char`, `copy_mode_till_char_back` | `t`, `T` |
+| `copy_mode_top` | none |
+
+When you give an action other keys, its default key does nothing in copy
+mode. This example selects a line with `x` and copies with `Ctrl+Y`. Then
+`V` and `y` do nothing:
+
+```toml
+[keybindings.copy_mode]
+copy_mode_select_line = ["x"]
+copy_mode_yank = ["ctrl+y"]
+```
+
+When you bind another action to a default key of this table, the default
+action loses that key. `tuios keybinds doctor` lists each such key.
+
+`c` also copies a selection, and `Ctrl+C` leaves copy mode from each
+state. They are fixed keys. `copy_mode_top` goes to the first line, as `gg`
+does.
 
 ### Line start and line end
 
@@ -2203,10 +2250,10 @@ The keys are in the `copy_mode` section. They work only in copy mode. In the
 search prompt, they do not move the cursor. `0`, `^` and `$` are fixed keys,
 and you cannot rebind them.
 
-Do not bind a key here that copy mode already uses, such as `y` or `v`, or a
-key of a `[[keybindings.copy_pipe]]` entry. `tuios keybinds doctor` and the
-config check warn about such a key. A copy pipe key runs the pipe, and the
-binding does not run. A key that copy mode uses loses its copy mode action.
+Do not bind a key here that is a fixed key of copy mode, such as `0` or `w`,
+or a key of a `[[keybindings.copy_pipe]]` entry. `tuios keybinds doctor` and
+the config check warn about such a key. A copy pipe key runs the pipe, and the
+binding does not run. A fixed key loses its copy mode action.
 
 `copy_mode_exit` leaves copy mode, as `q` does, and gives the pane the
 keyboard back. From a `v`, `V` or `Ctrl+V` selection it copies the selection
@@ -2437,6 +2484,10 @@ of each pane, joined in the current format. It runs one time for all panes.
 Use the `json` format to process each pane separately, for example with `jq`.
 With `cancel = true`, multi copy mode stops in every pane.
 
+A copy pipe key works in each copy mode: in a pane, in quick look, in the
+thread of the agents view and in the scrollback browser. In the thread, the
+command gets the text that `y` copies, with a wrapped paragraph as one line.
+
 The command runs on the machine that runs the tuios client. That is the same
 machine as for a `shell` command key. For the SSH and web clients, it is the
 server. The command starts in the folder of the focused pane and gets the
@@ -2483,6 +2534,26 @@ they go when the daemon stops. `[paste_buffers]` in `config.toml` sets how
 many to keep. The commands `tuios list-buffers`, `show-buffer`, `set-buffer`,
 `delete-buffer` and `paste-buffer` read and change the same buffers, and so
 does `tmux` under the tmux shim.
+
+### Copy mode in the scrollback browser
+
+`Ctrl+B s` opens the scrollback browser. `l` or `Right` starts copy mode on
+the output of the selected command. A click on the output starts it too.
+
+All copy mode keys work on the output: the motions, the counts, `/` `?` `n`
+`N`, `v` `V` `Ctrl+V`, `o`, `y`, `Enter` and the copy pipe keys. The keys
+that you rebind in the `copy_mode` section move here too. A drag selects, a
+double click selects a word and a triple click selects a line.
+
+| Key | Action |
+| --- | --- |
+| `y` with no selection | Copy the line under the cursor |
+| `q`, `Esc`, `Enter` | Go back to the list of commands |
+| `?` | Search backward. In the list of commands, `?` shows the keys of the list |
+
+A line wider than the output view wraps. A selection across the rows of a
+wrapped line copies the line whole. A copy goes to the clipboard and to the
+paste buffers, or through `appearance.selection.copy_command`.
 
 ## Copies between machines
 

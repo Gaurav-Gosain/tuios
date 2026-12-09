@@ -15,22 +15,22 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="agents.answer_advance"></a>`agents.answer_advance` | bool | `true` | After an answer in the agents view, move the cursor to the next agent that needs you. Off keeps the cursor on the agent you answered. |
 | <a id="agents.ask_wait_seconds"></a>`agents.ask_wait_seconds` | int | `120` | Seconds ask-human waits for your answer when the agent names no timeout. The question stays after the wait. 0 uses 120 Range: 0 to 3600. |
 | <a id="agents.askpass"></a>`agents.askpass` | string | `on` | Whether ssh and git in a pane ask you for a passphrase in the Inbox when they have no terminal, as in an agent's command. A pane whose environment already names an SSH_ASKPASS program keeps it. The daemon reads it when it starts a pane Values: `on`, `off`. |
-| <a id="agents.card_preview"></a>`agents.card_preview` | string | `auto` | Where the task board shows the focused card's preview: beside the columns, over them, beside them on a wide screen and over them otherwise, or never. Space on a card opens and closes it. Values: `auto`, `side`, `sheet`, `off`. |
+| <a id="agents.card_preview"></a>`agents.card_preview` | string | `auto` | Where the task board shows the preview of the focused card. Choose beside the columns, over them, beside them on a wide screen only, or never. Space on a card opens and closes it. Values: `auto`, `side`, `sheet`, `off`. |
 | <a id="agents.card_preview_width"></a>`agents.card_preview_width` | string | empty | The width of the task board's preview panel: a number of cells, such as 70, or a share of the view, such as 40%. Empty is 40%, at least 44 and at most 96 cells. A drag on the edge of the panel changes it, and the view keeps that choice. |
 | <a id="agents.enabled"></a>`agents.enabled` | bool | `true` | Agents, the Inbox, mail and approvals. Turn off to keep only the multiplexer. |
 | <a id="agents.fold_working"></a>`agents.fold_working` | bool | `false` | Fold the Working group of the agents view. F folds or opens a group, and the view keeps that choice. |
 | <a id="agents.list_width"></a>`agents.list_width` | string | empty | The width of the agents view's list: a number of cells, such as 52, or a share of the view, such as 30%. Empty follows the screen. The < and > keys and a drag on the edge of the list change it, and the view keeps that choice. |
 | <a id="agents.max_depth"></a>`agents.max_depth` | int | `0` | The deepest pane that a chain of agents may start. A pane that you open is at depth 0, and an agent that it starts is at depth 1. The daemon refuses a start past this depth, whatever grants the caller holds. 0 sets no cap. The daemon reads it when it starts and when the file changes. Range: 0 to 8. |
-| <a id="agents.mermaid"></a>`agents.mermaid` | string | `auto` | How the agents view and quick look draw a Mermaid block: picture for kitty graphics, text for box-drawing text, or auto for a picture where the terminal has kitty graphics. The header of a block switches that block. Values: `auto`, `picture`, `text`. |
-| <a id="agents.name_hint"></a>`agents.name_hint` | string | `on` | Whether the start hint tells an agent to name its pane after its task. Off leaves that line out and tells the agent not to rename its pane or its session, so the title the program sets and the session's label stay as they are. A running agent keeps the hint it got at its start. Values: `on`, `off`. |
+| <a id="agents.mermaid"></a>`agents.mermaid` | string | `auto` | How the agents view and quick look draw a Mermaid block. picture: kitty graphics. text: box-drawing text. auto: a picture where the terminal has kitty graphics. The header of a block switches that block. Values: `auto`, `picture`, `text`. |
+| <a id="agents.name_hint"></a>`agents.name_hint` | string | `on` | Whether the start hint tells an agent to name its pane after its task. Off leaves that line out. Then the hint tells the agent not to rename its pane or its session. A running agent keeps the hint it got at its start. Values: `on`, `off`. |
 | <a id="agents.reply_markers"></a>`agents.reply_markers` | bool | `false` | Ask the agents that start-agent starts to write reply markers, such as [[Done]] and [[Failed: 3 tests]]. The agents view shows each marker as a coloured label. It applies to Claude Code, which takes an added system prompt. |
-| <a id="agents.reply_rows"></a>`agents.reply_rows` | int | `0` | The most rows a multi-line editor grows to before it scrolls: a reply to an agent or to many, a mail draft and a new agent's task. 0 keeps each editor's own: 8 for a reply, 6 for mail, 3 for a task. An editor never takes more rows than its view has, and alt+m in it takes all of them. Range: 0 to 200. |
+| <a id="agents.reply_rows"></a>`agents.reply_rows` | int | `0` | The most rows a multi-line editor grows to before it scrolls. This is for a reply to agents, a mail draft and the task of a new agent. 0 keeps the default of each editor: 8 for a reply, 6 for mail, 3 for a task. An editor never takes more rows than its view has, and alt+m in it takes all of them. Range: 0 to 200. |
 | <a id="agents.undo_window_seconds"></a>`agents.undo_window_seconds` | int | `10` | Seconds after a dismiss, a snooze or a queued reply that u takes it back. 0 uses 10 Range: 0 to 300. |
-| <a id="agents.view_list"></a>`agents.view_list` | string | `column` | How the agents view shows its list on a wide screen: a column beside the focus, a strip of chips above it, or a strip for two agents or fewer. The \ key switches it, and the view keeps that choice. Values: `column`, `strip`, `auto`. |
+| <a id="agents.view_list"></a>`agents.view_list` | string | `column` | How the agents view shows its list on a wide screen. Choose a column beside the focus, a strip of chips above it, or a strip for two agents or fewer. The \ key switches it, and the view keeps that choice. Values: `column`, `strip`, `auto`. |
 | <a id="tasks.attachment_max_mib"></a>`tasks.attachment_max_mib` | int | `8` | The largest file that tuios task attach puts on a card. A larger file is refused with an error that names this option. 0 uses 8 Range: 0 to 8. |
 | <a id="tasks.attachment_session_mib"></a>`tasks.attachment_session_mib` | int | `256` | The most that the files on one session's task cards take together. 0 uses 256 Range: 0 to 65536. |
 | <a id="tasks.attachments_per_card"></a>`tasks.attachments_per_card` | int | `20` | The most attachments one task card holds. 0 uses 20 Range: 0 to 200. |
-| <a id="tasks.auto_stage"></a>`tasks.auto_stage` | bool | `true` | Move task cards on their own when tuios sees their work move: a plan held and then approved, a fan check, a pull request. Off leaves every stage to you. |
+| <a id="tasks.auto_stage"></a>`tasks.auto_stage` | bool | `true` | Move task cards when tuios sees their work move: a plan held and then approved, a fan check, a pull request. Off leaves every stage to you. |
 | <a id="tasks.machine_cap"></a>`tasks.machine_cap` | int | `0` | How many agents may work on this machine before Any machine starts a new one on another machine. Agents that work, agents that start, and picks not yet started count. 0 is no cap. Range: 0 to 1024. |
 
 ## appearance
@@ -40,20 +40,20 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="appearance.alt_drag"></a>`appearance.alt_drag` | bool | `true` | Alt plus left-drag moves a pane |
 | <a id="appearance.animation_speed"></a>`appearance.animation_speed` | int | `100` | Percent window animations run at: 100 as shipped, 200 twice as fast, 50 half as fast Range: 25 to 400. |
 | <a id="appearance.animations_enabled"></a>`appearance.animations_enabled` | bool | `true` | Animate UI transitions instead of applying them instantly Deprecated: folded into appearance.motion on load (false is none); set appearance.motion |
-| <a id="appearance.auto_enter_terminal_on_focus"></a>`appearance.auto_enter_terminal_on_focus` | string | `off` | Type in a pane when a keyboard focus command moves to it: off, targeted (select and arrows), or all (including Tab) Values: `off`, `targeted`, `all`. |
-| <a id="appearance.background"></a>`appearance.background` | string | `off` | Background painted on every surface not set on its own (panes, desktop, window chrome, dock, rail): off (your terminal shows through), theme, or a colour (#rrggbb, 0-255, a slot name or a role name) |
+| <a id="appearance.auto_enter_terminal_on_focus"></a>`appearance.auto_enter_terminal_on_focus` | string | `off` | Type in a pane when a focus key moves to it: off, targeted (select and arrows), or all (with Tab) Values: `off`, `targeted`, `all`. |
+| <a id="appearance.background"></a>`appearance.background` | string | `off` | Background of every surface that has no background of its own: panes, desktop, pane chrome, dock and rail. Use off (your terminal shows through), theme, or a colour (#rrggbb, 0-255, a slot name or a role name) |
 | <a id="appearance.border_focused_color"></a>`appearance.border_focused_color` | string | empty | Colour overriding the focused pane's border in both modes: #89b4fa, a slot name such as bright_cyan, or a role such as accent |
 | <a id="appearance.border_focused_color_terminal"></a>`appearance.border_focused_color_terminal` | string | empty | Colour of the focused pane's border in terminal mode. It wins over border_focused_color |
 | <a id="appearance.border_focused_color_window"></a>`appearance.border_focused_color_window` | string | empty | Colour of the focused pane's border in window mode. It wins over border_focused_color |
 | <a id="appearance.border_focused_gradient"></a>`appearance.border_focused_gradient` | string | empty | Two or more colours, separated by spaces or commas, that the focused pane's border steps through. Empty draws one colour |
-| <a id="appearance.border_gradient_angle"></a>`appearance.border_gradient_angle` | int | `45` | Direction of the focused border's gradient in degrees: 0 runs left to right, 90 top to bottom, 45 from the top left corner to the bottom right one Range: 0 to 359. |
+| <a id="appearance.border_gradient_angle"></a>`appearance.border_gradient_angle` | int | `45` | Direction of the focused border's gradient, in degrees. 0 runs left to right, 90 top to bottom, 45 top left to bottom right Range: 0 to 359. |
 | <a id="appearance.border_style"></a>`appearance.border_style` | string | `rounded` | Border style drawn around every pane Values: `rounded`, `normal`, `thick`, `double`, `block`, `outer-half-block`, `inner-half-block`, `ascii`, `hidden`, `glyphs`. `--border-style` sets it for one run. |
 | <a id="appearance.border_unfocused_color"></a>`appearance.border_unfocused_color` | string | empty | Colour overriding an unfocused pane's border: #585b70, a slot name such as bright_black, or a role such as muted |
 | <a id="appearance.calm"></a>`appearance.calm` | bool | `false` | Calm mode: nothing moves or blinks, and only messages that need you show in the dock |
 | <a id="appearance.cell_frames"></a>`appearance.cell_frames` | string | `all` | Which clients write their frames as diffed cells instead of through Bubble Tea's renderer, which turns each frame into text and back. served: clients over SSH and the web. all: this terminal as well. off: none. TUIOS_CELL_FRAME=1 means all and 0 means off Values: `served`, `all`, `off`. |
 | <a id="appearance.chord_timeout_ms"></a>`appearance.chord_timeout_ms` | int | `500` | Milliseconds the first key of a two-key chord (gg in copy mode and the scrollback browser) waits for the second Range: 100 to 3000. |
 | <a id="appearance.click_to_type"></a>`appearance.click_to_type` | string | `double` | What a click on a pane's content does in window-management mode Values: `single`, `double`, `off`. |
-| <a id="appearance.confirm_close"></a>`appearance.confirm_close` | string | `never` | When closing a pane by hand (a key, its menu or its close control) asks first: never, busy (the pane runs something besides its shell) or always Values: `never`, `busy`, `always`. |
+| <a id="appearance.confirm_close"></a>`appearance.confirm_close` | string | `never` | When tuios asks before you close a pane with a key, its menu or its close control: never, busy (the pane runs more than its shell) or always Values: `never`, `busy`, `always`. |
 | <a id="appearance.confirm_quit"></a>`appearance.confirm_quit` | bool | `false` | Always confirm on quit, not only when processes are running `--confirm-quit` sets it for one run. |
 | <a id="appearance.copy_on_select"></a>`appearance.copy_on_select` | bool | `true` | Copy a mouse selection to the clipboard on release |
 | <a id="appearance.copy_search_max_matches"></a>`appearance.copy_search_max_matches` | int | `1000` | Matches one copy mode search keeps. The renderer walks every match on every frame, so a very high value slows a one-letter query over a long scrollback. A search that stops at the limit shows 1000+. Range: 100 to 100000. |
@@ -62,7 +62,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="appearance.dim_multifocus"></a>`appearance.dim_multifocus` | bool | `false` | Dim the panes in the multifocus set like other panes you are not in |
 | <a id="appearance.dim_unfocused"></a>`appearance.dim_unfocused` | int | `0` | How much tuios fades a pane you are not in, as a percent. 0 is off. Range: 0 to 90. |
 | <a id="appearance.drop_preview"></a>`appearance.drop_preview` | string | `outline` | What a BSP drag shows where the pane would land: a frame with a tint inside, the frame only, or nothing Values: `fill`, `outline`, `off`. |
-| <a id="appearance.drop_preview_delay"></a>`appearance.drop_preview_delay` | string | `120ms` | How long the pointer rests on a drop zone before it shows: a duration such as 120ms, or 0 for at once. A zone you leave before the delay is never drawn |
+| <a id="appearance.drop_preview_delay"></a>`appearance.drop_preview_delay` | string | `0s` | How long the pointer rests on a drop zone before it shows: a duration such as 120ms, or 0 for at once. A zone you leave before the delay is never drawn |
 | <a id="appearance.focus_follows_mouse"></a>`appearance.focus_follows_mouse` | bool | `false` | Focus the pane under the cursor as the mouse moves |
 | <a id="appearance.focus_follows_mouse_pause"></a>`appearance.focus_follows_mouse_pause` | string | `off` | Hold this key to keep the focus on the current pane as the mouse moves: off, ctrl, alt Values: `off`, `ctrl`, `alt`. |
 | <a id="appearance.focus_wrap"></a>`appearance.focus_wrap` | bool | `false` | A focus key at the edge of a tiled layout moves to the pane on the far side |
@@ -73,7 +73,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="appearance.hide_scrollbar"></a>`appearance.hide_scrollbar` | bool | `false` | Hide the scrollbar thumb on the pane border `--hide-scrollbar` sets it for one run. |
 | <a id="appearance.hide_window_buttons"></a>`appearance.hide_window_buttons` | bool | `false` | Hide the minimize, maximize and close buttons `--hide-window-buttons` sets it for one run. |
 | <a id="appearance.host_title"></a>`appearance.host_title` | string | empty | Title of the terminal tuios runs in, from the focused pane: accepts {title}, {index}, {cwd}, {session} and {workspace}. Empty sets no title |
-| <a id="appearance.idle_fps"></a>`appearance.idle_fps` | int | `10` | Polls per second while nothing is moving. Lower saves power; higher notices background work sooner. appearance.max_fps sets the rate while something moves. Range: 1 to 60. |
+| <a id="appearance.idle_fps"></a>`appearance.idle_fps` | int | `10` | Polls per second while nothing moves. A lower rate saves power. A higher rate sees background work sooner. appearance.max_fps sets the rate while something moves. Range: 1 to 60. |
 | <a id="appearance.image_symbols"></a>`appearance.image_symbols` | string | `auto` | Draw pane images as block glyphs when the terminal has no graphics: auto, octant, sextant, quadrant, half, off Values: `auto`, `octant`, `sextant`, `quadrant`, `half`, `off`. |
 | <a id="appearance.kitty_placeholders"></a>`appearance.kitty_placeholders` | string | `auto` | Draw images an app positions with kitty Unicode placeholders: auto, on, off Values: `auto`, `on`, `off`. |
 | <a id="appearance.link_click"></a>`appearance.link_click` | string | `both` | The click that opens a link: ctrl or shift, ctrl only, shift only, or none. Ctrl+click also works on macOS in Ghostty, kitty, WezTerm and Terminal.app. Cmd+click does not open a link there Values: `both`, `ctrl`, `shift`, `off`. |
@@ -98,12 +98,12 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="appearance.niri_scroll_snap"></a>`appearance.niri_scroll_snap` | bool | `false` | Snap the strip to the nearest column when a scroll stops |
 | <a id="appearance.nvim_navigation"></a>`appearance.nvim_navigation` | bool | `false` | Let the Neovim navigator plugin hand terminal focus keys back to TUIOS |
 | <a id="appearance.overlay_border_color"></a>`appearance.overlay_border_color` | string | empty | Colour of every overlay's frame: #89b4fa, a slot name such as bright_cyan, or a role such as accent. Empty keeps the overlay's own, or the focused pane's border under pane_overlays |
-| <a id="appearance.pane_background"></a>`appearance.pane_background` | string | empty | Background behind pane content, the thin scrollbar over it and the scrollback browser: off, theme, or a colour (#rrggbb, 0-255, a slot name or a role name); empty follows appearance.background |
+| <a id="appearance.pane_background"></a>`appearance.pane_background` | string | empty | Background of pane content, its thin scrollbar and the scrollback browser. Use off, theme, or a colour (#rrggbb, 0-255, a slot name or a role name). Empty follows appearance.background |
 | <a id="appearance.pane_overlays"></a>`appearance.pane_overlays` | bool | `false` | Draw dialogs and panels like pane windows: framed in the focused pane's border colour, on the pane's background |
 | <a id="appearance.panel_padding"></a>`appearance.panel_padding` | int | `2` | Columns of padding each side of an overlay panel's content Range: 1 to 6. |
 | <a id="appearance.paste_preview"></a>`appearance.paste_preview` | bool | `true` | Show a pasted image in a card at the cursor for a few seconds |
 | <a id="appearance.paste_preview_ms"></a>`appearance.paste_preview_ms` | int | `6000` | Milliseconds the paste card stays up with nothing pressed Range: 500 to 60000. |
-| <a id="appearance.popup_dim"></a>`appearance.popup_dim` | int | `0` | How much the screen behind a focused plain popup is darkened, as a percent. 0 is off; popup --dim overrides it. Range: 0 to 90. |
+| <a id="appearance.popup_dim"></a>`appearance.popup_dim` | int | `0` | How much to darken the screen behind a focused plain popup, as a percent. 0 is off. popup --dim overrides it. Range: 0 to 90. |
 | <a id="appearance.preferred_shell"></a>`appearance.preferred_shell` | string | empty | Shell that new panes run. Empty picks one for your platform. |
 | <a id="appearance.prefix_repeat_time"></a>`appearance.prefix_repeat_time` | int | `500` | Milliseconds the prefix stays armed after a repeatable command. 0 turns it off. Range: 0 to 5000. |
 | <a id="appearance.right_click_opens_menu"></a>`appearance.right_click_opens_menu` | bool | `false` | A plain right-click on a pane in terminal mode opens the pane menu, for pasting without selecting first |
@@ -115,12 +115,12 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="appearance.session_border"></a>`appearance.session_border` | bool | `false` | Carry the session's colour on every pane border, not only on the rail |
 | <a id="appearance.session_colors"></a>`appearance.session_colors` | bool | `true` | Give each session its own colour on the rail and in the switcher |
 | <a id="appearance.shared_borders"></a>`appearance.shared_borders` | bool | `false` | Draw one border between neighbouring tiled panes, in every layout `--shared-borders` sets it for one run. |
-| <a id="appearance.sidebar_enabled"></a>`appearance.sidebar_enabled` | bool | `false` | Show the session rail Deprecated: folded into [appearance.sidebar] on load; set appearance.sidebar.enabled |
-| <a id="appearance.sidebar_position"></a>`appearance.sidebar_position` | string | empty | Edge the session rail sits on Values: `left`, `right`, `hidden`. Deprecated: folded into [appearance.sidebar] on load; set appearance.sidebar.position |
-| <a id="appearance.sidebar_show_counts"></a>`appearance.sidebar_show_counts` | bool | `true` | Show the window count on each session row Deprecated: folded into [appearance.sidebar] on load; set appearance.sidebar.show_counts |
-| <a id="appearance.sidebar_show_glyphs"></a>`appearance.sidebar_show_glyphs` | bool | `true` | Show the agent-state glyph on each rail row Deprecated: folded into [appearance.sidebar] on load; set appearance.sidebar.show_glyphs |
-| <a id="appearance.sidebar_show_windows"></a>`appearance.sidebar_show_windows` | bool | `true` | Show the terminals section on the rail Deprecated: folded into [appearance.sidebar] on load; set appearance.sidebar.show_windows |
-| <a id="appearance.sidebar_width"></a>`appearance.sidebar_width` | int | `0` | Preferred rail width in columns Deprecated: folded into [appearance.sidebar] on load; set appearance.sidebar.width |
+| <a id="appearance.sidebar_enabled"></a>`appearance.sidebar_enabled` | bool | `false` | Show the session rail Deprecated: tuios moves it into [appearance.sidebar] on load. Set appearance.sidebar.enabled |
+| <a id="appearance.sidebar_position"></a>`appearance.sidebar_position` | string | empty | Edge the session rail sits on Values: `left`, `right`, `hidden`. Deprecated: tuios moves it into [appearance.sidebar] on load. Set appearance.sidebar.position |
+| <a id="appearance.sidebar_show_counts"></a>`appearance.sidebar_show_counts` | bool | `true` | Show the window count on each session row Deprecated: tuios moves it into [appearance.sidebar] on load. Set appearance.sidebar.show_counts |
+| <a id="appearance.sidebar_show_glyphs"></a>`appearance.sidebar_show_glyphs` | bool | `true` | Show the agent-state glyph on each rail row Deprecated: tuios moves it into [appearance.sidebar] on load. Set appearance.sidebar.show_glyphs |
+| <a id="appearance.sidebar_show_windows"></a>`appearance.sidebar_show_windows` | bool | `true` | Show the terminals section on the rail Deprecated: tuios moves it into [appearance.sidebar] on load. Set appearance.sidebar.show_windows |
+| <a id="appearance.sidebar_width"></a>`appearance.sidebar_width` | int | `0` | Preferred rail width in columns Deprecated: tuios moves it into [appearance.sidebar] on load. Set appearance.sidebar.width |
 | <a id="appearance.theme"></a>`appearance.theme` | string | empty | Colour theme name. Empty follows Omarchy when it is installed, else keeps your terminal's colours. none always keeps them. |
 | <a id="appearance.theme_light"></a>`appearance.theme_light` | string | empty | Theme to use while the terminal is light. Empty uses theme for both. theme is then the dark theme |
 | <a id="appearance.theme_transition"></a>`appearance.theme_transition` | string | `none` | How tuios shows a theme change: none, circle (the new theme grows from the middle of the screen) or fade Values: `none`, `circle`, `fade`. |
@@ -133,25 +133,25 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="appearance.window_button_position"></a>`appearance.window_button_position` | string | `left` | Which end of the title bar the window controls sit on Values: `right`, `left`. `--window-button-position` sets it for one run. |
 | <a id="appearance.window_button_style"></a>`appearance.window_button_style` | string | `dots` | Window controls as a filled pill or as macOS traffic lights Values: `pill`, `dots`. `--window-button-style` sets it for one run. |
 | <a id="appearance.window_button_zoom"></a>`appearance.window_button_zoom` | bool | `true` | Carry the third title bar control on a tiled pane, where it toggles the zoom |
-| <a id="appearance.window_chrome_background"></a>`appearance.window_chrome_background` | string | empty | Background under pane borders and title bars, the lines between shared-border panes and the capture marquee: off, theme, or a colour (#rrggbb, 0-255, a slot name or a role name); empty follows appearance.background |
-| <a id="appearance.window_mode_indicator"></a>`appearance.window_mode_indicator` | string | `bar` | What shows window mode as well as the dock's mode pill: bar shows the pill alone, border draws the focused border in the pill's colour, tint dims the text of every pane Values: `bar`, `border`, `tint`. |
+| <a id="appearance.window_chrome_background"></a>`appearance.window_chrome_background` | string | empty | Background of pane borders, title bars, the lines between panes with shared borders and the capture marquee. Use off, theme, or a colour (#rrggbb, 0-255, a slot name or a role name). Empty follows appearance.background |
+| <a id="appearance.window_mode_indicator"></a>`appearance.window_mode_indicator` | string | `bar` | How tuios shows window mode. bar: the dock's mode pill only. border: the pill, and the focused border in the pill's colour. tint: the pill, and dim text in every pane Values: `bar`, `border`, `tint`. |
 | <a id="appearance.window_title_align"></a>`appearance.window_title_align` | string | `auto` | Where a pane's title sits on its row. auto is the end away from the window buttons on the top row, and the middle on the bottom row. left, center and right are that place in the room the buttons leave Values: `auto`, `left`, `center`, `right`. |
 | <a id="appearance.window_title_format"></a>`appearance.window_title_format` | string | empty | Title template accepting {title}, {index} and {cwd} |
 | <a id="appearance.window_title_position"></a>`appearance.window_title_position` | string | `top` | Edge of the pane the title is drawn on Values: `bottom`, `top`, `hidden`. `--window-title-position` sets it for one run. |
-| <a id="appearance.window_title_style"></a>`appearance.window_title_style` | string | `pill` | Shape of a pane's title: pill is the name on a fill in the border's colour, with rounded caps; tab is the fill with no caps; plain is the name in the border's colour, with no fill Values: `pill`, `tab`, `plain`. |
+| <a id="appearance.window_title_style"></a>`appearance.window_title_style` | string | `pill` | Shape of a pane's title. pill: the name on a fill in the border's colour, with round caps. tab: the fill with no caps. plain: the name in the border's colour, with no fill Values: `pill`, `tab`, `plain`. |
 | <a id="appearance.word_characters"></a>`appearance.word_characters` | string | `@-./_~?&=%+#` | Punctuation that counts as part of a word for double-click selection |
-| <a id="appearance.workspace_transition"></a>`appearance.workspace_transition` | string | empty | Old name of motion.workspace Deprecated: folded into motion.workspace on load; set motion.workspace |
-| <a id="appearance.workspace_transition_ms"></a>`appearance.workspace_transition_ms` | int | empty | Old name of motion.workspace_ms Range: 0 to 1000. Deprecated: folded into motion.workspace_ms on load; set motion.workspace_ms |
+| <a id="appearance.workspace_transition"></a>`appearance.workspace_transition` | string | empty | Old name of motion.workspace Deprecated: tuios moves it into motion.workspace on load. Set motion.workspace |
+| <a id="appearance.workspace_transition_ms"></a>`appearance.workspace_transition_ms` | int | empty | Old name of motion.workspace_ms Range: 0 to 1000. Deprecated: tuios moves it into motion.workspace_ms on load. Set motion.workspace_ms |
 | <a id="appearance.wrap_lists"></a>`appearance.wrap_lists` | bool | `true` | Up on a list's first row goes to its last, and down on the last goes to the first |
 | <a id="appearance.zen_mode"></a>`appearance.zen_mode` | string | `disabled` | When window borders are hidden: never, always, or while the mouse is idle Values: `disabled`, `always`, `mouse`. |
 | <a id="appearance.zen_reveal_ms"></a>`appearance.zen_reveal_ms` | int | `2000` | Milliseconds the pointer sits still before zen mode (mouse) hides the borders again Range: 200 to 30000. |
-| <a id="appearance.zoom_animation"></a>`appearance.zoom_animation` | bool | empty | Old name of motion.zoom Deprecated: folded into motion.zoom on load; set motion.zoom |
+| <a id="appearance.zoom_animation"></a>`appearance.zoom_animation` | bool | empty | Old name of motion.zoom Deprecated: tuios moves it into motion.zoom on load. Set motion.zoom |
 | <a id="appearance.zoom_borderless"></a>`appearance.zoom_borderless` | bool | `false` | Show a zoomed pane on the whole pane region with no border or title bar. Zoom size and zoom max width do not apply. |
 | <a id="appearance.zoom_follows_focus"></a>`appearance.zoom_follows_focus` | bool | `true` | Hand the zoom to the pane the focus lands on, so moving focus while zoomed shows the pane you moved to |
 | <a id="appearance.zoom_max_width"></a>`appearance.zoom_max_width` | int | `0` | Width in cells of a zoomed pane. 0 fills the screen. `--zoom-max-width` sets it for one run. |
 | <a id="appearance.zoom_size"></a>`appearance.zoom_size` | int | `95` | How much of the screen a zoomed pane takes, as a percent. Below 100 the layout around it stays visible at the edges. Range: 50 to 100. |
 | <a id="shell.integration"></a>`shell.integration` | string | `auto` | Turn on prompt marks in the bash and zsh shells that new panes start. Your files do not change. off starts each shell as it is Values: `auto`, `off`. |
-| <a id="shell.login"></a>`shell.login` | bool | `false` | Start the shell of each new pane as a login shell, so it reads .zprofile, .bash_profile or .profile, as a terminal on macOS does |
+| <a id="shell.login"></a>`shell.login` | bool | `false` | Start the shell of each new pane as a login shell, as a macOS terminal does. Then it reads .zprofile, .bash_profile or .profile |
 
 ## dock
 
@@ -184,9 +184,9 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | Option | Type | Default | Description |
 |---|---|---|---|
 | <a id="appearance.git_dirty"></a>`appearance.git_dirty` | bool | `true` | Count staged, changed and untracked paths in the rail's git section. The only part of it that costs a walk of the working tree. |
-| <a id="appearance.sidebar.agent_rest_fold"></a>`appearance.sidebar.agent_rest_fold` | string | `1h` | How long an agent row rests (idle, unknown, or done and seen) before the rail folds it into one line: a duration such as 1h, or off |
+| <a id="appearance.sidebar.agent_rest_fold"></a>`appearance.sidebar.agent_rest_fold` | string | `1h` | How long an agent row rests before the rail folds it into one line: a duration such as 1h, or off. A row rests when it is idle, unknown, or done and seen |
 | <a id="appearance.sidebar.background"></a>`appearance.sidebar.background` | string | empty | Background under the rail: off, theme, or a colour (#rrggbb, 0-255, a slot name or a role name); empty follows appearance.background |
-| <a id="appearance.sidebar.cursor_background"></a>`appearance.sidebar.cursor_background` | string | empty | Background of the row under the cursor while the rail has the keyboard: a colour (#rrggbb, 0-255, a slot name or a role name); empty keeps the theme's |
+| <a id="appearance.sidebar.cursor_background"></a>`appearance.sidebar.cursor_background` | string | empty | Background of the row under the cursor while the rail has the keyboard. Use a colour (#rrggbb, 0-255, a slot name or a role name). Empty keeps the theme's |
 | <a id="appearance.sidebar.density"></a>`appearance.sidebar.density` | string | `normal` | Space between the rail's sections: normal, or roomy for a blank row in front of each section after the first Values: `normal`, `roomy`. |
 | <a id="appearance.sidebar.editor"></a>`appearance.sidebar.editor` | string | empty | The terminal editor that opens a text file. If this is empty, tuios uses $EDITOR, then $VISUAL, then vi. {file} and {line} in the command take the file and the line, for example code -g {file}:{line}. |
 | <a id="appearance.sidebar.enabled"></a>`appearance.sidebar.enabled` | bool | `true` | Show the session rail |
@@ -210,17 +210,17 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="appearance.sidebar.position"></a>`appearance.sidebar.position` | string | `right` | Edge the rail sits on, or hidden Values: `left`, `right`, `hidden`. |
 | <a id="appearance.sidebar.row_style"></a>`appearance.sidebar.row_style` | string | `bar` | How the rail marks the row you are on: bar in the gutter, marker glyph, underline, or pill Values: `bar`, `marker`, `underline`, `pill`. |
 | <a id="appearance.sidebar.sections"></a>`appearance.sidebar.sections` | string | `sessions:25,terminals,files:25,agents:34` | Section names in the order the rail stacks them, each with an optional percent share. A name left out is a section the rail does not draw, and "spacer" is an empty block you may repeat. The files control at the foot of the rail adds files to this list or takes it out. |
-| <a id="appearance.sidebar.show_agents"></a>`appearance.sidebar.show_agents` | bool | `true` | Show the agents section at the rail's bottom Deprecated: folded into appearance.sidebar.sections on load; leave agents out of the layout |
+| <a id="appearance.sidebar.show_agents"></a>`appearance.sidebar.show_agents` | bool | `true` | Show the agents section at the rail's bottom Deprecated: tuios moves it into appearance.sidebar.sections on load. Leave agents out of the layout |
 | <a id="appearance.sidebar.show_counts"></a>`appearance.sidebar.show_counts` | bool | `true` | Show the window count on each session row |
 | <a id="appearance.sidebar.show_glyphs"></a>`appearance.sidebar.show_glyphs` | bool | `true` | Show the agent-state glyph on each row |
 | <a id="appearance.sidebar.show_numbers"></a>`appearance.sidebar.show_numbers` | bool | `false` | Show the switch number ahead of each session name |
-| <a id="appearance.sidebar.show_windows"></a>`appearance.sidebar.show_windows` | bool | `true` | Show the terminals section Deprecated: folded into appearance.sidebar.sections on load; leave terminals out of the layout |
+| <a id="appearance.sidebar.show_windows"></a>`appearance.sidebar.show_windows` | bool | `true` | Show the terminals section Deprecated: tuios moves it into appearance.sidebar.sections on load. Leave terminals out of the layout |
 | <a id="appearance.sidebar.subagent_collapse"></a>`appearance.sidebar.subagent_collapse` | string | `off` | A heading line over each agent's subagents that opens and shuts their rows: off, or on and expanded or collapsed at the start Values: `off`, `expanded`, `collapsed`. |
 | <a id="appearance.sidebar.subagent_fields"></a>`appearance.sidebar.subagent_fields` | string | `mark,name,time,note` | What each subagent row shows, a comma list of mark, name, type, time and note. type is the agent type, such as Explore. note is the second line |
 | <a id="appearance.sidebar.subagent_hide_finished"></a>`appearance.sidebar.subagent_hide_finished` | string | `off` | How long a finished subagent's row stays after it ends: a duration such as 30s, or off to keep it until the daemon drops it |
 | <a id="appearance.sidebar.subagent_max_rows"></a>`appearance.sidebar.subagent_max_rows` | int | `0` | The most lines one agent's subagents take, the +N more line included. 0 is no limit. Range: 0 to 16. |
 | <a id="appearance.sidebar.subagent_rows"></a>`appearance.sidebar.subagent_rows` | string | `rows` | How an agent row shows its subagents: a row for each under it, the rows on tree lines, or the count alone Values: `rows`, `tree`, `count`. |
-| <a id="appearance.sidebar.tooltips"></a>`appearance.sidebar.tooltips` | bool | `true` | Label the collapsed strip on hover |
+| <a id="appearance.sidebar.tooltips"></a>`appearance.sidebar.tooltips` | bool | `true` | Show hover labels: the collapsed strip, rail controls, and the whole name of a rail row or dock entry that is cut short |
 | <a id="appearance.sidebar.width"></a>`appearance.sidebar.width` | int | `24` | Preferred rail width in columns on a wide screen |
 | <a id="appearance.sidebar.workspaces"></a>`appearance.sidebar.workspaces` | string | empty | Workspace chip band the rail used to draw Deprecated: no longer used: panes name their own workspace, and switching lives on the dock and alt+1..9 |
 
@@ -265,7 +265,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="daemon.agent_detect_seconds"></a>`daemon.agent_detect_seconds` | int | `2` | Seconds between checks. 0 uses 2. A negative number turns checks off. The `TUIOS_AGENT_DETECT_SECONDS` environment variable sets it too, and wins over the file. |
 | <a id="daemon.agent_stall_seconds"></a>`daemon.agent_stall_seconds` | int | `30` | Seconds of silence after which a working agent shows as unknown. 0 uses 30. A negative number turns it off. The `TUIOS_AGENT_STALL_SECONDS` environment variable sets it too, and wins over the file. |
 | <a id="daemon.cleanup_seconds"></a>`daemon.cleanup_seconds` | int | `30` | Seconds between releases of the memory that pane output leaves behind. 0 uses 30. The `TUIOS_CLEANUP_SECONDS` environment variable sets it too, and wins over the file. |
-| <a id="daemon.client_follows_upgrade"></a>`daemon.client_follows_upgrade` | bool | `true` | After a live upgrade of the daemon to a newer build, a client on this machine runs the new build too, on the same terminal and session. |
+| <a id="daemon.client_follows_upgrade"></a>`daemon.client_follows_upgrade` | bool | `true` | After a live upgrade of the daemon, a client on this machine also runs the new build. It keeps the same terminal and session. |
 | <a id="daemon.dispatch_ready_seconds"></a>`daemon.dispatch_ready_seconds` | int | `0` | Seconds a dispatched task waits for its agent to be ready, at most 600. 0 uses the start-agent wait. The `TUIOS_DISPATCH_READY_SECONDS` environment variable sets it too, and wins over the file. |
 | <a id="daemon.exec_timeout_seconds"></a>`daemon.exec_timeout_seconds` | int | `30` | Seconds a command run with tuios exec may take when the caller names no timeout. 0 uses 30 Range: 0 to 3600. |
 | <a id="daemon.host_call_timeout_seconds"></a>`daemon.host_call_timeout_seconds` | int | `8` | Seconds one listing over a live link may take before the link is dialed again. 0 uses 8 Range: 0 to 120. |
@@ -283,8 +283,14 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="daemon.save_seconds"></a>`daemon.save_seconds` | int | `30` | Most seconds a session whose panes printed waits to be saved, which keeps each pane's folder current for a restore Range: 10 to 600. |
 | <a id="daemon.subagent_fade_seconds"></a>`daemon.subagent_fade_seconds` | int | `60` | Seconds a finished subagent stays in the list. A failed one stays five times as long. 0 uses 60. The `TUIOS_SUBAGENT_FADE_SECONDS` environment variable sets it too, and wins over the file. |
 | <a id="daemon.transfer_keep_seconds"></a>`daemon.transfer_keep_seconds` | int | `1800` | Seconds a finished file transfer stays in the list. 0 uses 1800. The `TUIOS_TRANSFER_KEEP_SECONDS` environment variable sets it too, and wins over the file. |
+| <a id="daemon.trp_attach_memory_mb"></a>`daemon.trp_attach_memory_mb` | int | `256` | Most MiB of pane output that the TRP attaches of one SSH key can keep for the client. The TRP server reads this value when it starts Range: 16 to 65536. |
+| <a id="daemon.trp_max_attaches"></a>`daemon.trp_max_attaches` | int | `16` | Most attaches one SSH key can hold over TRP. The TRP server reads this value when it starts Range: 1 to 256. |
+| <a id="daemon.trp_max_daemon_conns"></a>`daemon.trp_max_daemon_conns` | int | `64` | Most daemon connections one SSH key can hold over TRP, for verbs, events and attaches. The TRP server reads this value when it starts Range: 4 to 4096. |
+| <a id="daemon.trp_max_sessions"></a>`daemon.trp_max_sessions` | int | `8` | Most TRP sessions one SSH key can hold. A new session ends the oldest session that waits for a resume. The TRP server reads this value when it starts Range: 1 to 256. |
+| <a id="daemon.trp_max_verbs"></a>`daemon.trp_max_verbs` | int | `64` | Most verbs one SSH key can run at the same time over TRP. The server refuses more. The TRP server reads this value when it starts Range: 1 to 4096. |
 | <a id="daemon.window_size"></a>`daemon.window_size` | string | `latest` | The size of a session with more than one client: the client that last had input, the smallest client, or the largest client Values: `smallest`, `largest`, `latest`. |
 | <a id="rex.bridge"></a>`rex.bridge` | bool | `false` | Keep the Rex blocks that show tuios panes in step with the panes: focus, zoom, and labels with the agent state |
+| <a id="rex.list"></a>`rex.list` | bool | `true` | List the sessions and blocks of the Rex servers that tuios can reach |
 | <a id="rex.server"></a>`rex.server` | string | empty | The Rex server for rex.bridge: local, unix:///path, http://host:port or host:port. Empty uses local |
 
 ## debug
@@ -310,6 +316,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="files.remote.open_system"></a>`files.remote.open_system` | bool | `true` | Open with the system app copies a file of another machine to the cache here, then opens it |
 | <a id="files.remote.preview"></a>`files.remote.preview` | bool | `true` | Ctrl+click on a path of another machine opens the preview |
 | <a id="files.remote.preview_ask_mb"></a>`files.remote.preview_ask_mb` | int | `10` | Above this size in MiB, the preview of a file of another machine asks first. 0 uses 10 Range: 0 to 1048576. |
+| <a id="files.remote.read_only"></a>`files.remote.read_only` | bool | `true` | A copy of a far file that tuios opens here is read-only. A change to the copy never goes back to the far file |
 
 ## hints
 
@@ -348,7 +355,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="motion.confetti"></a>`motion.confetti` | string | `on` | The confetti burst: on or off. It needs appearance.motion = "full" Values: `on`, `off`. |
 | <a id="motion.copy"></a>`motion.copy` | string | `on` | A sweep crosses the cells a copy took: on or off Values: `on`, `off`. |
 | <a id="motion.layout"></a>`motion.layout` | string | `on` | Panes slide when they open, close, split, swap, snap, minimize or restore: on or off Values: `on`, `off`. |
-| <a id="motion.layout_ms"></a>`motion.layout_ms` | int | `300` | Milliseconds the layout motion takes at animation speed 100. 0 is a cut. Range: 0 to 1000. |
+| <a id="motion.layout_ms"></a>`motion.layout_ms` | int | `200` | Milliseconds the layout motion takes at animation speed 100. 0 is a cut. Range: 0 to 1000. |
 | <a id="motion.overlays"></a>`motion.overlays` | string | `on` | A palette or dialog fades in as it opens: on or off. It needs appearance.motion = "full" and truecolor Values: `on`, `off`. |
 | <a id="motion.overlays_ms"></a>`motion.overlays_ms` | int | `120` | Milliseconds the overlays motion takes at animation speed 100. 0 is a cut. Range: 0 to 1000. |
 | <a id="motion.scroll"></a>`motion.scroll` | string | `on` | The scrolling layout slides when the view moves: on or off Values: `on`, `off`. |
@@ -363,8 +370,8 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| <a id="mouse.double_click_ms"></a>`mouse.double_click_ms` | int | `300` | Milliseconds after a click in which a second one counts as a double click: in a pane, on the rail divider, in the Agents list and in the draft editor Range: 100 to 1000. |
-| <a id="mouse.drag_threshold"></a>`mouse.drag_threshold` | int | `5` | Cells the pointer moves before a press is a drag and not a click: the right button, click-to-type, Ctrl drag, a pane's drop and a file drag Range: 1 to 50. |
+| <a id="mouse.double_click_ms"></a>`mouse.double_click_ms` | int | `300` | Milliseconds after a click in which a second click is a double click. This applies in a pane, on the rail divider, in the Agents list and in the draft editor Range: 100 to 1000. |
+| <a id="mouse.drag_threshold"></a>`mouse.drag_threshold` | int | `5` | Cells the pointer moves before a press becomes a drag. This applies to the right button, click-to-type, Ctrl drag, a pane's drop and a file drag Range: 1 to 50. |
 
 ## notifications
 
@@ -448,7 +455,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| <a id="screenshot.background"></a>`screenshot.background` | string | `auto` | Wash behind the card: auto derives it from the theme; none, a hex color, or hex..hex work too |
+| <a id="screenshot.background"></a>`screenshot.background` | string | `auto` | Wash behind the card. auto takes it from the theme. You can also use none, a hex colour, or hex..hex |
 | <a id="screenshot.controls"></a>`screenshot.controls` | string | `auto` | Window control marks: the macOS lights, your glyph set, or none Values: `auto`, `macos`, `glyphs`, `none`. |
 | <a id="screenshot.copy"></a>`screenshot.copy` | bool | `true` | Try to copy the capture to the clipboard |
 | <a id="screenshot.cursor"></a>`screenshot.cursor` | bool | `false` | Draw the cursor cell in the capture |
@@ -482,6 +489,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="startup.daemon"></a>`startup.daemon` | bool | `true` | Make a bare "tuios" attach to a daemon-backed session instead of running standalone. TUIOS_NO_DAEMON=1 or --standalone overrides it. False when the config file has no [startup] table. |
 | <a id="startup.layout"></a>`startup.layout` | string | `bsp` | Tiling scheme a new session starts in. An existing session keeps its own. Values: `bsp`, `master-stack`, `scrolling`. |
 | <a id="startup.open_default_window"></a>`startup.open_default_window` | bool | `false` | Open one terminal automatically when a session starts empty |
+| <a id="startup.release_notes"></a>`startup.release_notes` | bool | `true` | Show the release notes once after tuios updates to a new version |
 | <a id="startup.session"></a>`startup.session` | string | empty | Session a bare "tuios" attaches to. tuios makes it when it is gone, as tuios attach NAME -c does. Empty attaches to the most recent session. |
 | <a id="startup.start_in_terminal_mode"></a>`startup.start_in_terminal_mode` | bool | `false` | Start focused in terminal mode, when a window is present |
 | <a id="startup.tiled"></a>`startup.tiled` | bool | `true` | Start a new session tiled instead of floating. False when the config file has no [startup] table. |
@@ -542,10 +550,11 @@ The description of a table names its keys.
 | Key | Type | Default | Description |
 |---|---|---|---|
 | <a id="daemon.agent_binaries"></a>`daemon.agent_binaries` | list | `[]` | More program names to treat as agents, added to the built-in list. |
+| <a id="rex.servers"></a>`rex.servers` | list | `[]` | More Rex servers to list: a tailnet host, host:port, http://host:port or unix:///path. This machine's Rex server and its hosts are listed without it. |
 | <a id="daemon.single_client"></a>`daemon.single_client` | bool | `false` | Keep one client for each session. Each attach detaches the other clients of the session, as tuios attach -d does. |
 | <a id="daemon.ssh_agent"></a>`daemon.ssh_agent` | string | `off` | follow gives each session a link to the ssh agent of the client used last. New panes get SSH_AUTH_SOCK set to the link. Values: `off`, `follow`. |
 | <a id="daemon.display"></a>`daemon.display` | string | `follow` | follow gives the new panes of a daemon with no display the display of the local client. off gives them none. Values: `follow`, `off`. |
-| <a id="daemon.respond_from_shell"></a>`daemon.respond_from_shell` | bool | `false` | Let a program that runs outside every pane act for you: answer the prompt of an agent, answer an ask-human question and close an Inbox item. Rex actions use it. tuios refuses a caller inside a pane either way. |
+| <a id="daemon.respond_from_shell"></a>`daemon.respond_from_shell` | bool | `false` | Let a program outside every pane act for you. It can answer the prompt of an agent, answer an ask-human question and close an Inbox item. Rex actions use it. tuios refuses a caller inside a pane either way. |
 
 ### hosts
 
@@ -586,7 +595,7 @@ The description of a table names its keys.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| <a id="agents.herdr_protocol"></a>`agents.herdr_protocol` | string | `always` | Which panes learn about the socket for the herdr pane state protocol: always for every pane, agents for a pane that starts such a harness, off for none. Values: `always`, `agents`, `off`. |
+| <a id="agents.herdr_protocol"></a>`agents.herdr_protocol` | string | `always` | Which panes get the socket of the herdr pane state protocol. always: every pane. agents: a pane that starts such a harness. off: no pane. Values: `always`, `agents`, `off`. |
 | <a id="agents.host_program_status"></a>`agents.host_program_status` | string | `session` | How tuios reports the agent states of its panes to your terminal, with OSC 7501. session sends one record for the session, panes one for each pane. When it is not set, a client in a Rex block uses panes. Values: `session`, `panes`, `off`. |
 | <a id="agents.silent_after"></a>`agents.silent_after` | string | `1` | How long a pane whose hooks reported working may stay silent before it shows as unknown, as a Go duration. 0 or off turns it off. |
 | <a id="agents.approvals.enabled"></a>`agents.approvals.enabled` | list | `[]` | The harnesses whose permission prompts wait for an answer from the Inbox: claude-code (or claude), opencode, kilo and qwen. Empty turns it off. |
@@ -604,7 +613,7 @@ The description of a table names its keys.
 | <a id="agents.mail.wake"></a>`agents.mail.wake` | bool | `true` | Type one line into an agent at rest that has unread mail, so that it reads the mail. |
 | <a id="agents.mail.questions_to_parent"></a>`agents.mail.questions_to_parent` | bool | `true` | Send a question from a delegated child agent to its parent by mail first. The Inbox holds it for 10 minutes before it alerts you. |
 | <a id="agents.mail.archive"></a>`agents.mail.archive` | bool | `true` | Keep the mail that a session's ring drops in a file in the state folder, until the session ends. The file holds the mail text. |
-| <a id="agents.checkpoints.enabled"></a>`agents.checkpoints.enabled` | bool | `true` | Save the git work tree of the pane of an agent each time the agent ends a turn that changed a file. |
+| <a id="agents.checkpoints.enabled"></a>`agents.checkpoints.enabled` | bool | `true` | Save the git work tree of an agent pane when the agent ends a turn that changed a file. |
 | <a id="agents.checkpoints.keep"></a>`agents.checkpoints.keep` | int | `50` | How many checkpoints one pane keeps, at most 1000. 0 uses the default. |
 | <a id="agents.checkpoints.max_untracked_mb"></a>`agents.checkpoints.max_untracked_mb` | int | `50` | Leave an untracked file larger than this many megabytes out of a checkpoint. A negative value sets no limit. |
 | <a id="agents.presets.NAME"></a>`agents.presets.NAME` | table | none | A way to start one kind of agent: tuios start-agent --preset NAME. It names the agent and any of cwd, args, add_dirs, grants, model, effort, permission_mode, env, after_ready and ready_timeout. |
@@ -632,6 +641,7 @@ The description of a table names its keys.
 | <a id="notify.webhook"></a>`notify.webhook` | table | none | Send a JSON POST to url. token, token_env or token_file adds an Authorization: Bearer header. |
 | <a id="notify.webpush.subject"></a>`notify.webpush.subject` | string | `https://tuios.dev/push` | The VAPID subject: an https URL or a mailto: address that a push service can use to contact you. |
 | <a id="notify.webpush.allow_insecure"></a>`notify.webpush.allow_insecure` | bool | `false` | Let tuios send to a push service on a loopback or private address, by https or http. |
+| <a id="notify.webpush.content_free"></a>`notify.webpush.content_free` | bool | `false` | Send pushes with no names and no text. The phone shows how many items wait. You answer in the app. |
 
 ### dock
 

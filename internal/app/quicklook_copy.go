@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image/color"
 	"strconv"
 	"strings"
 
@@ -11,7 +12,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/diffview"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
-	"tuios.dev/vt"
 )
 
 type quickLookCopyRow struct {
@@ -20,20 +20,19 @@ type quickLookCopyRow struct {
 }
 
 type quickLookCopy struct {
-	cm     terminal.CopyMode
+	copyGrid
 	res    *quickLookResult
 	lines  []string
 	rows   []quickLookCopyRow
 	cells  [][]uv.Cell
-	w, h   int
-	offset int
 	wrap   bool
 	x0, y0 int
 	md     []ckCopyRow
 }
 
 func newQuickLookCopy(lines []string, w, h int, cut bool) *quickLookCopy {
-	q := &quickLookCopy{lines: lines, w: max(w, 1), h: max(h, 1)}
+	q := &quickLookCopy{lines: lines}
+	q.copyGrid = copyGrid{src: q, w: max(w, 1), h: max(h, 1)}
 	for n, line := range lines {
 		if cut {
 			q.rows = append(q.rows, quickLookCopyRow{line: n, end: quickLookCutEnd(line, q.w)})
@@ -55,7 +54,8 @@ func newQuickLookCopy(lines []string, w, h int, cut bool) *quickLookCopy {
 }
 
 func newQuickLookMDCopy(rows []ckCopyRow, w, h int) *quickLookCopy {
-	q := &quickLookCopy{md: rows, w: max(w, 1), h: max(h, 1)}
+	q := &quickLookCopy{md: rows}
+	q.copyGrid = copyGrid{src: q, w: max(w, 1), h: max(h, 1)}
 	q.rows = make([]quickLookCopyRow, len(rows))
 	for i := range q.rows {
 		q.rows[i] = quickLookCopyRow{line: i, more: rows[i].more}
@@ -95,71 +95,9 @@ func (q *quickLookCopy) rowCells(i int) []uv.Cell {
 	return out
 }
 
-func (q *quickLookCopy) top() int { return q.ScrollbackLen() - q.offset }
+func (q *quickLookCopy) rowCount() int { return len(q.rows) }
 
-func (q *quickLookCopy) screenRow(y int) int { return q.ScrollbackLen() + y }
-
-func (q *quickLookCopy) Text() terminal.CopyText { return q }
-
-func (q *quickLookCopy) ScrollbackLen() int { return max(len(q.rows)-q.h, 0) }
-
-func (q *quickLookCopy) ScrollbackLine(i int) uv.Line { return q.rowCells(i) }
-
-func (q *quickLookCopy) ScrollbackText(from, end int, fn func(index, width int, cells []vt.TextCell) bool) {
-	var buf []vt.TextCell
-	for i := max(from, 0); i < min(end, q.ScrollbackLen()); i++ {
-		buf = buf[:0]
-		for _, c := range q.rowCells(i) {
-			buf = append(buf, vt.TextCell{Content: []byte(c.Content), Width: c.Width})
-		}
-		if !fn(i, q.w, buf) {
-			return
-		}
-	}
-}
-
-func (q *quickLookCopy) ScrollbackGeneration() uint64 { return 1 }
-
-func (q *quickLookCopy) CellAt(x, y int) *uv.Cell {
-	cells := q.rowCells(q.screenRow(y))
-	if x < 0 || x >= len(cells) {
-		return nil
-	}
-	return &cells[x]
-}
-
-func (q *quickLookCopy) Width() int { return q.w }
-
-func (q *quickLookCopy) Height() int { return q.h }
-
-func (q *quickLookCopy) wraps(i int) (bool, bool) {
-	if i < 0 || i >= len(q.rows) {
-		return false, true
-	}
-	return q.rows[i].more, true
-}
-
-func (q *quickLookCopy) RowSoftWrapped(y int) (bool, bool) { return q.wraps(q.screenRow(y)) }
-
-func (q *quickLookCopy) ScrollbackSoftWrapped(i int) (bool, bool) { return q.wraps(i) }
-
-func (q *quickLookCopy) RowPadded(int) bool { return false }
-
-func (q *quickLookCopy) ScrollbackPadded(int) bool { return false }
-
-func (q *quickLookCopy) ScrollOffset() int { return q.offset }
-
-func (q *quickLookCopy) SetScrollOffset(offset int) {
-	q.offset = max(min(offset, q.ScrollbackLen()), 0)
-}
-
-func (q *quickLookCopy) ViewHeight() int { return q.h }
-
-func (q *quickLookCopy) ContentHeight() int { return q.h }
-
-func (q *quickLookCopy) LastContentRow() int { return q.h - 1 }
-
-func (q *quickLookCopy) LastContentCol() int { return q.w - 1 }
+func (q *quickLookCopy) rowMore(i int) bool { return q.rows[i].more }
 
 // QuickLookCopyStart starts copy mode over the text in the preview, with the
 // cursor on the first row in view. It reports false when the keyboard is not
@@ -352,9 +290,21 @@ func markCell(st lipgloss.Style) func(*uv.Cell) {
 	bg, fg, bold := st.GetBackground(), st.GetForeground(), st.GetBold()
 	_, noBg := bg.(lipgloss.NoColor)
 	_, noFg := fg.(lipgloss.NoColor)
+	var readable map[color.Color]color.Color
 	return func(cell *uv.Cell) {
 		if !noBg && bg != nil {
 			cell.Style.Bg = bg
+			if (noFg || fg == nil) && cell.Style.Fg != nil {
+				ink, ok := readable[cell.Style.Fg]
+				if !ok {
+					if readable == nil {
+						readable = make(map[color.Color]color.Color)
+					}
+					ink = chromekit.Readable(cell.Style.Fg, bg)
+					readable[cell.Style.Fg] = ink
+				}
+				cell.Style.Fg = ink
+			}
 		}
 		if !noFg && fg != nil {
 			cell.Style.Fg = fg

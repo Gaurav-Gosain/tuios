@@ -77,6 +77,10 @@ type WebPushConfig struct {
 	// for a push service on your own network.
 	// Default: false.
 	AllowInsecure bool `toml:"allow_insecure,omitempty"`
+	// ContentFree makes each push carry no name and no text: only the item
+	// id, open or close, and how many items wait. The phone then shows
+	// "N items wait" and answers in the app. Default: false.
+	ContentFree bool `toml:"content_free,omitempty"`
 }
 
 // DefaultWebPushSubject is the VAPID subject when [notify.webpush] subject
@@ -98,6 +102,11 @@ func (n *NotifyConfig) WebPushSubject() string {
 // WebPushInsecure reports whether [notify.webpush] allow_insecure is set.
 func (n *NotifyConfig) WebPushInsecure() bool {
 	return n.WebPush != nil && n.WebPush.AllowInsecure
+}
+
+// WebPushContentFree reports whether [notify.webpush] content_free is set.
+func (n *NotifyConfig) WebPushContentFree() bool {
+	return n.WebPush != nil && n.WebPush.ContentFree
 }
 
 // ValidWebPushSubject reports whether s is a subject RFC 8292 takes: an https

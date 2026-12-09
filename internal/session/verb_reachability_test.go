@@ -23,6 +23,8 @@ type exampleOutcome struct {
 
 var exampleOutcomes = map[string]exampleOutcome{
 	"swap-window#0":          {errCode: ErrVerbInvalidParams, why: "the fixture's session floats its panes, so there is no layout to swap in"},
+	"rex-close#0":            {errCode: ErrVerbHostUnreachable, why: "no Rex server runs for the fixture"},
+	"rex-pane#0":             {errCode: ErrVerbInvalidParams, why: "the fixture's caller is not in a tuios pane"},
 	"move-window#2":          {errCode: ErrVerbInvalidParams, why: "the fixture's session floats its panes, so there is no layout to move beside"},
 	"plugin-cell#0":          {errCode: ErrVerbForbidden, why: "the fixture's caller is not a plugin's process"},
 	"agent-preset#0":         {errCode: ErrVerbInvalidParams, why: "the fixture's daemon has no [agents.presets]"},
@@ -42,7 +44,7 @@ var exampleOutcomes = map[string]exampleOutcome{
 	"set-task-stage#0":       {errCode: ErrVerbNoTask, why: "the fixture's session holds no task card"},
 	"list-dock-components#0": {errCode: ErrVerbNeedsClient, why: "the dock is drawn by a client"},
 	"daemon-upgrade#0":       {errCode: ErrVerbUpgradeRefused, why: "the fixture daemon has no tuios command line to exec"},
-	"port-connect#0":         {errCode: ErrVerbPortClosed, why: "nothing listens on port 8080 in the fixture"},
+	"trp-token-revoke#0":     {errCode: ErrVerbInvalidParams, why: "the fixture holds no token with the id of the example"},
 	"apply-config#0":         {errCode: ErrVerbCommandFailed, why: "the fixture daemon reads no config file"},
 	"apply-config#1":         {errCode: ErrVerbCommandFailed, why: "the fixture daemon reads no config file"},
 	"list-dock-components#1": {errCode: ErrVerbNeedsClient, why: "the dock is drawn by a client"},
@@ -156,6 +158,8 @@ var exampleOutcomes = map[string]exampleOutcome{
 	"new-worktree#3":    {errCode: ErrVerbGitFailed, why: "/src/api is not a git repository here"},
 	"remove-worktree#0": {errCode: ErrVerbSessionNotFound, why: "api-feat-retry does not exist here"},
 	"remove-worktree#1": {errCode: ErrVerbSessionNotFound, why: "api-feat-retry does not exist here"},
+	"unlock-worktree#0": {errCode: ErrVerbSessionNotFound, why: "api-feat-retry does not exist here"},
+	"unlock-worktree#1": {errCode: ErrVerbSessionNotFound, why: "api-feat-retry does not exist here"},
 	"fan#0":             {errCode: ErrVerbGitFailed, why: "/src/api is not a git repository here"},
 	"fan#1":             {errCode: ErrVerbGitFailed, why: "/src/api is not a git repository here"},
 	"place-agent#0":     {errCode: ErrVerbNoMachine, why: "the fixture has no linked machine and claude is not signed in here"},
@@ -257,6 +261,9 @@ func TestEveryVerbExampleReachesItsHandler(t *testing.T) {
 				freshWorkSession(t, d)
 
 				skipIfExampleNeedsAMissingProgram(t, example)
+				if name == "port-connect" {
+					example = servePortOf(t, example)
+				}
 
 				want := exampleOutcomes[key]
 				budget := answerBudget
@@ -420,6 +427,38 @@ func callOnce(t *testing.T, socketPath, line string, budget time.Duration) (map[
 		t.Fatalf("the daemon answered something that is not JSON: %q (%v)", raw, err)
 	}
 	return resp, nil
+}
+
+func servePortOf(t *testing.T, example string) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen on a free port: %v", err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			_ = c.Close()
+		}
+	}()
+	var call map[string]any
+	if err := json.Unmarshal([]byte(example), &call); err != nil {
+		t.Fatalf("the example is not JSON: %v", err)
+	}
+	params, ok := call["params"].(map[string]any)
+	if !ok {
+		t.Fatalf("the example has no params: %s", example)
+	}
+	params["port"] = ln.Addr().(*net.TCPAddr).Port
+	out, err := json.Marshal(call)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
 }
 
 func skipIfExampleNeedsAMissingProgram(t *testing.T, example string) {

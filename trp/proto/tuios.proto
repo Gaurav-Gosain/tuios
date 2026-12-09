@@ -161,16 +161,23 @@ message Welcome {
   // resumed is true when the server continued the session of
   // Hello.resume_token.
   bool resumed = 4;
-  // principal names the accepted key, as its SHA256 fingerprint.
+  // principal names the accepted key, as its SHA256 fingerprint, or the
+  // accepted agent token, as "token:" and the id of the token.
   string principal = 5;
+  // scopes are the scopes of the accepted agent token. Empty for an SSH
+  // key. At most 64 entries of at most 64 bytes.
+  repeated string scopes = 6;
 }
 
-// Auth proves that the client holds an SSH private key. Frame type 0x0a.
+// Auth proves that the client holds an SSH private key, or gives an agent
+// token. The client sets sig or token, never both. Frame type 0x0a.
 message Auth {
   // sig is an sshsig blob with namespace "tuios-trp-auth" over the TLS
   // exporter value with label "EXPORTER-tuios-auth" and length 32. The blob
   // holds the public key. At most 16 KiB.
   bytes sig = 1;
+  // token is an agent token that the server issued. At most 256 bytes.
+  bytes token = 2;
 }
 
 // AuthResult refuses one Auth. The client may then send an Auth for

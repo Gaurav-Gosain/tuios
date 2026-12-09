@@ -350,11 +350,11 @@ func (m *OS) applyInboxResponded(msg InboxRespondedMsg) tea.Cmd {
 	text := "Sent " + inboxSentWords(msg.Res.Sent) + " to " + who
 	switch msg.Res.SettledBy {
 	case "timeout":
-		text += "; the prompt is still on the screen"
+		text += ". The prompt is still on the screen"
 	case "gone":
-		text += "; the pane has closed"
+		text += ". The pane closed"
 	case "prompt":
-		text += "; the prompt is gone"
+		text += ". The prompt is gone"
 	default:
 		text += "; it is " + sidebarStateWords(msg.Res.State) + " now"
 	}

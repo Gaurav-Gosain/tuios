@@ -47,6 +47,7 @@ Set these in the shell that starts tuios, or in the environment of a service.
 | `TUIOS_SIXEL_GRAPHICS` | 1 or 0 forces the host's sixel support on or off, in place of what tuios detects. |
 | `TUIOS_SSH` | The ssh program tuios runs for another machine, in place of ssh. |
 | `TUIOS_TAPE_AUTORUN` | off, ask or auto: what to do with a project tape. It wins over [tape] autorun. For CI and demos. |
+| `TUIOS_TRP_TOKEN` | An agent token for tuios connect and tuios cp to give a TRP server in place of an SSH key. --token-file reads it from a file instead. |
 | `TUIOS_WEB_PASSWORD` | The password for tuios-web, in place of a flag, so it does not show in the process list. |
 | `TUIOS_WORKTREE_DIR` | The folder new worktrees go in, in place of the default. |
 
@@ -140,4 +141,4 @@ tuios sets these for the process of a plugin.
 | `TUIOS_PLUGIN_STATE_DIR` | The folder of a plugin's state. |
 | `TUIOS_PLUGIN_TOKEN` | The token that proves to the daemon which plugin a request comes from. |
 
-tuios also reads 12 variables that only its test suites set, and 22 that one tuios process passes to the next. They are in the table and not on this page.
+tuios also reads 12 variables that only its test suites set, and 17 that one tuios process passes to the next. They are in the table and not on this page.

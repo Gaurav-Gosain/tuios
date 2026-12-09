@@ -328,6 +328,7 @@ func (w *Window) ClearDirtyFlags() {
 // InvalidateCache invalidates the cached content.
 func (w *Window) InvalidateCache() {
 	w.CachedLayer = nil
+	w.lastFrame = lastFrame{}
 	w.CachedContent = ""
 	w.CachedContentCols, w.CachedContentRows = 0, 0
 }

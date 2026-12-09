@@ -32,6 +32,12 @@ import (
 // change on its own, the pane reads a second CSI I at "the second host
 // terminal got focus".
 //
+// The test waits for the detached client to exit before the reattach. The
+// client started the daemon, so the daemon is its child until the client
+// exits, and closing the harness terminal first ends the client's whole
+// process tree, the daemon too. The reattach then starts a new daemon that
+// restores the session with new shells, and no pane asks for focus reports.
+//
 // The log is copied to the artifact directory.
 func TestPaneFocusEventsFollowTheFocus(t *testing.T) {
 	base := t.TempDir()
@@ -92,7 +98,9 @@ func TestPaneFocusEventsFollowTheFocus(t *testing.T) {
 	expect("switch back", "^[[I")
 	leaderKey(t, term, "d")
 	expect("detach", "^[[O")
-	term.Close()
+	if _, err := term.WaitExit(uiTimeout); err != nil {
+		t.Fatalf("the client did not exit after the detach: %v", err)
+	}
 	time.Sleep(time.Second)
 	expect("after the client left", "")
 

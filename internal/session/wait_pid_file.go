@@ -80,6 +80,9 @@ func (d *Daemon) fileWaitRefusal(cs *connState, path string) *verbError {
 	if cs.scope.Load() != nil {
 		return newVerbError(ErrVerbForbidden, "wait-for file reads a file, and a restricted connection may not. Nothing was read")
 	}
+	if ta := cs.tokenBound.Load(); ta != nil && !ta.grants.Has(GrantAdmin) {
+		return newVerbError(ErrVerbForbidden, "wait-for file reads a file, and an agent token without the admin grant may not. Nothing was read")
+	}
 	if pa := d.paneAuthority(cs); pa != nil && !pa.grants.Has(GrantFiles) {
 		return grantForbidden("wait-for", pa, "wait-for file reads a file, which needs the files grant")
 	}

@@ -21,7 +21,6 @@ import (
 	"github.com/Gaurav-Gosain/mygo/plugins/updater"
 	"github.com/Gaurav-Gosain/mygo/ui"
 
-	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/adblock"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/cli"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
@@ -80,6 +79,8 @@ type settingsState struct {
 	host                      hostDraft
 	hostEdit                  hostDraft
 	confirm                   *confirmation
+	kb                        kbState
+	te                        themeEdit
 }
 
 func (a *App) openSettings(page string) {
@@ -1155,108 +1156,6 @@ func (a *App) openConfig() {
 
 func (a *App) toastIn(c *ui.Context, msg string) { showToast(c, msg) }
 
-func (a *App) keyboardPage(c *ui.Context, pal *palette) {
-	ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-		textField(c, "kb-search", &a.ss.filter, locales.SetKeyboardSearch(), 0, pal)
-		if a.guiKeysChanged() && button(c, "kb-reset", locales.SetRestoreDefaults(), "", false, pal) {
-			a.resetGUIKeys()
-		}
-	})
-	if a.ss.notice != "" {
-		ui.Text(c, a.ss.notice).FontSize(fsSmall).TextColor(pal.attnText).Padding(0, 4)
-	}
-	q := strings.ToLower(strings.TrimSpace(a.ss.filter))
-	if q == "" {
-		settingsGroup(c, pal, "tuios", "", func() {
-			settingRow(c, pal, locales.SetTuiosKeys(), locales.SetTuiosKeysDetail(), func() {
-				toggle(c.Key("tuios-keys"), &a.set.TuiosKeys, pal)
-			})
-		})
-	}
-	menus := []string{"Kero", "Session", "Edit", "Pane", "Layout", "Workspace", "View"}
-	for _, menu := range menus {
-		var acts []menuAction
-		for _, act := range menuActions {
-			keys := glyphs(a.actionKeys(act.id))
-			found := q == "" || strings.Contains(strings.ToLower(actionTitle(act.id)), q) || strings.Contains(guiAction(act.id), q) || strings.Contains(strings.ToLower(keys), q) || strings.Contains(act.id, q)
-			if searchHits != nil {
-				found = found && searchHits[strings.TrimSuffix(actionTitle(act.id), "…")]
-			}
-			if act.menu == menu && found {
-				acts = append(acts, act)
-			}
-		}
-		if len(acts) == 0 {
-			continue
-		}
-		title := menuTitle(menu)
-		settingsGroup(c, pal, title, "", func() {
-			for _, act := range acts {
-				a.shortcutRow(c, pal, act)
-			}
-		})
-	}
-	ui.Text(c, locales.SetKeyboardHelp()).FontSize(fsSmall).TextColor(pal.textFaint).Padding(0, 4)
-}
-
-func (a *App) shortcutRow(c *ui.Context, pal *palette, act menuAction) {
-	keys := a.actionKeys(act.id)
-	def := defaultActionKeys(act.id)
-	ui.Row(c.Key(act.id)).Padding(7, 0).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Column(c).Grow(1).Gap(2).Children(func() {
-			ui.Text(c, strings.TrimSuffix(actionTitle(act.id), "…")).FontSize(fsBody).TextColor(pal.text).SingleLine()
-			if act.global {
-				ui.Text(c, locales.SetShortcutGlobal()).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine()
-			}
-		})
-		if keys != def {
-			b := ui.ButtonBase(c.Key("undo")).Size(22, 22).Radius(rRow).Center().TextColor(pal.textFaint).Label(locales.SetUseDefault(glyphs(def))).Tooltip(locales.SetDefaultKeys(glyphs(def)))
-			if b.Hovered() {
-				b.Background(pal.rowHover).TextColor(pal.text)
-			}
-			b.Children(func() { ui.Icon(c, returnIcon).Size(12, 12) })
-			if b.Clicked() {
-				a.setShortcut(act.id, def)
-			}
-		}
-		recording := a.ss.recording == act.id
-		chip := ui.ButtonBase(c.Key("keys")).Height(26).MinWidth(84).Padding(0, 10).Radius(rRow).Center().Label(locales.SetShortcutFor(strings.TrimSuffix(actionTitle(act.id), "…")))
-		bg := pal.control
-		switch {
-		case recording:
-			bg = pal.accent.Alpha(0.18)
-		case chip.Hovered():
-			bg = pal.controlHover
-		}
-		face(chip, pal, bg)
-		if chip.Clicked() && !recording {
-			a.setRecording(act.id)
-			a.ss.recordRef.Focus()
-		}
-		if recording {
-			chip.Bind(&a.ss.recordRef).HandleInput(func(ev ui.InputEvent) bool {
-				if ev.Kind != ui.InputKeyDown {
-					return ev.Kind == ui.InputText
-				}
-				return a.recordKey(act, ev.Mods, ev.Key)
-			})
-			if !a.ss.recordRef.Focused(c) && !chip.Pressed() {
-				c.After(200 * time.Millisecond)
-			}
-		}
-		chip.Children(func() {
-			switch {
-			case recording:
-				ui.Text(c, locales.SetTypeShortcut()).FontSize(fsBody).TextColor(pal.accent).SingleLine()
-			case keys == "":
-				ui.Text(c, locales.CommonNone()).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine()
-			default:
-				ui.Text(c, glyphs(keys)).FontSize(fsBody).TextColor(pal.text).SingleLine().FontFeatures("tnum")
-			}
-		})
-	})
-}
-
 func (a *App) setRecording(id string) {
 	if a.ss.recording == id {
 		return
@@ -1276,127 +1175,11 @@ func shortcutNeeds() string {
 	return locales.SetShortcutNeedsPc()
 }
 
-func (a *App) recordKey(act menuAction, mods ui.Modifiers, key ui.Key) bool {
-	switch {
-	case key == ui.KeyEscape && mods == 0:
-		a.setRecording("")
-		return true
-	case (key == ui.KeyBackspace || key == ui.KeyDelete) && mods == 0:
-		a.setShortcut(act.id, "")
-		a.setRecording("")
-		return true
-	}
-	name, ok := keyNames[key]
-	if !ok {
-		return false
-	}
-	if mods&(ui.Super|ui.Ctrl|ui.Alt) == 0 && !strings.HasPrefix(name, "F") {
-		a.ss.notice = shortcutNeeds()
-		return true
-	}
-	var parts []string
-	if mods&ui.Super != 0 && runtime.GOOS == "darwin" {
-		parts = append(parts, "CmdOrCtrl")
-	} else if mods&ui.Super != 0 {
-		parts = append(parts, "Super")
-	}
-	if mods&ui.Ctrl != 0 {
-		parts = append(parts, "Ctrl")
-	}
-	if mods&ui.Alt != 0 {
-		parts = append(parts, "Alt")
-	}
-	if mods&ui.Shift != 0 {
-		parts = append(parts, "Shift")
-	}
-	accel := strings.Join(append(parts, name), "+")
-	a.setShortcut(act.id, accel)
-	a.setRecording("")
-	return true
-}
-
-func (a *App) setShortcut(id, accel string) {
-	a.ss.notice = ""
-	cfg, err := config.LoadUserConfig()
-	if err != nil || cfg == nil {
-		a.ss.notice = locales.ToastSaveSettingsFailed(errText(err))
-		return
-	}
-	gui := cfg.Keybindings.GUI
-	action := guiAction(id)
-	key := ""
-	if accel != "" {
-		key = configKeyOf(accel)
-		for other, keys := range gui {
-			if other == action {
-				continue
-			}
-			kept := slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return config.SameKey(config.ResolveMod(k), key) })
-			if len(kept) != len(keys) {
-				gui[other] = kept
-				a.ss.notice = locales.SetShortcutTaken(glyphs(accel), strings.TrimSuffix(actionLabel(other), "…"))
-			}
-		}
-	}
-	if key == "" {
-		gui[action] = []string{}
-	} else {
-		gui[action] = []string{key}
-	}
-	if _, err := config.SaveUserConfig(cfg); err != nil {
-		a.ss.notice = locales.ToastSaveSettingsFailed(err.Error())
-		return
-	}
-	a.reloadKeys()
-}
-
-func (a *App) guiKeysChanged() bool {
-	for _, m := range menuActions {
-		if a.actionKeys(m.id) != defaultActionKeys(m.id) {
-			return true
-		}
-	}
-	return false
-}
-
-func (a *App) resetGUIKeys() {
-	a.ss.notice = ""
-	cfg, err := config.LoadUserConfig()
-	if err != nil || cfg == nil {
-		a.ss.notice = locales.ToastSaveSettingsFailed(errText(err))
-		return
-	}
-	defaults := defaultGUIKeys()
-	for _, m := range menuActions {
-		action := guiAction(m.id)
-		cfg.Keybindings.GUI[action] = slices.Clone(defaults[action])
-		if cfg.Keybindings.GUI[action] == nil {
-			cfg.Keybindings.GUI[action] = []string{}
-		}
-	}
-	if _, err := config.SaveUserConfig(cfg); err != nil {
-		a.ss.notice = locales.ToastSaveSettingsFailed(err.Error())
-		return
-	}
-	a.reloadKeys()
-}
-
 func errText(err error) string {
 	if err == nil {
 		return ""
 	}
 	return err.Error()
-}
-
-func actionLabel(action string) string {
-	for id, to := range config.GUIMenuIDs {
-		if to == action {
-			if _, ok := findMenuAction(id); ok {
-				return actionTitle(id)
-			}
-		}
-	}
-	return action
 }
 
 var keyNames = func() map[ui.Key]string {

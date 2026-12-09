@@ -24,6 +24,9 @@ func (m *OS) sidebarMarquee(key, s string, avail int, hovered bool) string {
 	if avail < 1 {
 		avail = 1
 	}
+	if lipgloss.Width(s) > avail {
+		m.railNameCut = s
+	}
 	if !hovered || !m.Settings.SidebarMarquee || lipgloss.Width(s) <= avail {
 		return overlay.Truncate(s, avail)
 	}
@@ -40,6 +43,20 @@ func (m *OS) sidebarMarquee(key, s string, avail int, hovered bool) string {
 		shift = int(e/m.marqueeStep()) % cycle
 	}
 	return sidebarMarqueeWindow(s, avail, shift)
+}
+
+func (m *OS) railCutName(s string, avail int) string {
+	if lipgloss.Width(s) > max(avail, 1) {
+		m.railNameCut = s
+	}
+	return overlay.Truncate(s, avail)
+}
+
+func (m *OS) noteRailCut() {
+	if m.railNameCut != "" && len(m.SidebarHits) > 0 {
+		m.SidebarHits[len(m.SidebarHits)-1].Cut = m.railNameCut
+	}
+	m.railNameCut = ""
 }
 
 func sidebarMarqueeWindow(s string, avail, shift int) string {

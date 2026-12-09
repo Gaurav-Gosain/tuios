@@ -123,6 +123,11 @@ func (s *Session) yieldAgentClaim(windowID string, source AgentSource) bool {
 		if claim.auto || claim.sawProcess {
 			s.agentClaims[windowID] = agentClaim{
 				source: AgentSourceDetect, harness: claim.harness, auto: claim.auto, sawProcess: claim.sawProcess,
+				promptHold: claim.promptHold, holdFg: claim.holdFg,
+			}
+		} else if claim.promptHold != 0 {
+			s.agentClaims[windowID] = agentClaim{
+				promptHold: claim.promptHold, holdFg: claim.holdFg,
 			}
 		} else {
 			delete(s.agentClaims, windowID)

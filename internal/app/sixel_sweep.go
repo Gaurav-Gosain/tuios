@@ -61,24 +61,10 @@ func sixelRefs(w *terminal.Window) map[uint32]bool {
 	w.RLockIO()
 	defer w.RUnlockIO()
 	term := w.Terminal
-	refs := map[uint32]bool{}
+	refs := screenImageIDs(term, map[uint32]bool{})
 	note := func(content string) {
 		if id, _, _, ok := vt.ParseSixelMarker(content); ok {
 			refs[id] = true
-		}
-	}
-	width, height := term.Width(), term.Height()
-	alt := term.IsAltScreen()
-	for y := range height {
-		for x := range width {
-			if c := term.CellAt(x, y); c != nil {
-				note(c.Content)
-			}
-			if alt {
-				if c := term.MainCellAt(x, y); c != nil {
-					note(c.Content)
-				}
-			}
 		}
 	}
 	lead := []byte(vt.SixelMarkerLead)
@@ -91,6 +77,28 @@ func sixelRefs(w *terminal.Window) map[uint32]bool {
 		}
 		return true
 	})
+	return refs
+}
+
+func screenImageIDs(term vt.Terminal, refs map[uint32]bool) map[uint32]bool {
+	alt := term.IsAltScreen()
+	for y := range term.Height() {
+		for x := range term.Width() {
+			if c := term.CellAt(x, y); c != nil && vt.IsSixelMarker(c.Content) {
+				if id, _, _, ok := vt.ParseSixelMarker(c.Content); ok {
+					refs[id] = true
+				}
+			}
+			if !alt {
+				continue
+			}
+			if c := term.MainCellAt(x, y); c != nil && vt.IsSixelMarker(c.Content) {
+				if id, _, _, ok := vt.ParseSixelMarker(c.Content); ok {
+					refs[id] = true
+				}
+			}
+		}
+	}
 	return refs
 }
 

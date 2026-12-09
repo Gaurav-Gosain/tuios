@@ -21,8 +21,8 @@ func newLsCommand() *cobra.Command {
 	var lsHost string
 	lsCmd := &cobra.Command{
 		Use:   "ls",
-		Short: "List TUIOS sessions",
-		Long: `List all active TUIOS sessions.
+		Short: "List the tuios sessions",
+		Long: `List the active tuios sessions.
 
 Shows session names, window counts, and whether clients are attached.
 
@@ -57,8 +57,8 @@ func newListClientsCommand() *cobra.Command {
 	var listClientsJSON bool
 	listClientsCmd := &cobra.Command{
 		Use:   "list-clients",
-		Short: "List daemon client connections",
-		Long:  "List every connection to the TUIOS daemon, its kernel peer pid, and its current session.",
+		Short: "List the clients connected to the daemon",
+		Long:  "List every connection to the tuios daemon, its kernel peer pid, and its current session.",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return runListClients(listClientsJSON)
@@ -71,10 +71,10 @@ func newListClientsCommand() *cobra.Command {
 func newKillSessionCommand() *cobra.Command {
 	killSessionCmd := &cobra.Command{
 		Use:   "kill-session <session-name>",
-		Short: "Kill a TUIOS session",
-		Long: `Terminate a TUIOS session and all its windows.
+		Short: "Kill a tuios session",
+		Long: `Kill a tuios session and all its panes.
 
-This will close all windows in the session and disconnect any attached clients.`,
+The command closes every pane in the session and detaches every client.`,
 		Example: `  tuios kill-session mysession`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
@@ -88,7 +88,7 @@ func newResurrectCommand() *cobra.Command {
 	var resurrectJSON bool
 	resurrectCmd := &cobra.Command{
 		Use:   "resurrect [session-name]",
-		Short: "Restore a previously saved session",
+		Short: "Restore a saved session",
 		Long: `Restore a session that was saved before a daemon restart, a crash or a reboot.
 
 With no argument, the command lists the sessions saved on disk. A session that
@@ -120,8 +120,8 @@ the daemon was started with --no-restore, or to bring back one session.`,
 func newStartDaemonCommand() *cobra.Command {
 	startDaemonCmd := &cobra.Command{
 		Use:   "start-server",
-		Short: "Start the TUIOS daemon",
-		Long: `Start the TUIOS daemon in the background.
+		Short: "Start the tuios daemon",
+		Long: `Start the tuios daemon in the background.
 
 The daemon manages persistent sessions. It starts automatically when
 you create or attach to a session, so you typically don't need to
@@ -139,14 +139,13 @@ func newKillDaemonCommand() *cobra.Command {
 	var killRestart bool
 	killDaemonCmd := &cobra.Command{
 		Use:   "kill-server",
-		Short: "Stop the TUIOS daemon",
-		Long: `Stop the TUIOS daemon.
+		Short: "Stop the tuios daemon",
+		Long: `Stop the tuios daemon.
 
-This will stop all sessions and disconnect all clients.
+The command stops every session and detaches every client.
 
-The command is synchronous: it returns only once the daemon has saved every
-session's state and removed its socket, so a new daemon can be started as soon
-as it returns. It fails if the daemon has not finished within 10 seconds.`,
+The command returns only after the daemon saves the state of every session
+and removes its socket. You can start a new daemon as soon as it returns. It fails if the daemon has not finished within 10 seconds.`,
 		Example: `  tuios kill-server`,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return runKillDaemon(killRestart)
@@ -288,7 +287,7 @@ func newScreenshotCommand() *cobra.Command {
 	var shotReq screenshotRequest
 	screenshotCmd := &cobra.Command{
 		Use:   "screenshot",
-		Short: "Render a window to an image file",
+		Short: "Save a pane as an image file",
 		Long: `Render a window to a styled image and save it.
 
 The picture is drawn from the pane's own cells, so colors, styles and links are
@@ -354,7 +353,7 @@ func newSetAgentStateCommand() *cobra.Command {
 	var setAgentStateExtra setAgentStateExtras
 	setAgentStateCmd := &cobra.Command{
 		Use:   "set-agent-state <state>",
-		Short: "Report a pane's agent state to the running TUIOS session",
+		Short: "Report a pane's agent state to the running session",
 		Long: `Report the semantic state of an agent running in a pane so the daemon can
 surface which panes need attention. State is one of: none, working, needs_input,
 idle, done, errored, unknown, limit_reached. limit_reached says the agent
@@ -386,7 +385,7 @@ every pane, it is about the focused pane.`,
 				setAgentStateMessage, setAgentStateSource, setAgentStateHarness, setAgentStateExtra)
 		},
 	}
-	setAgentStateCmd.Flags().StringVar(&setAgentStateExtra.kind, "kind", "", "What a needs_input state waits for: approval, question or auth; or usage_limit with errored, which reports limit_reached")
+	setAgentStateCmd.Flags().StringVar(&setAgentStateExtra.kind, "kind", "", "What a needs_input state waits for: approval, question or auth. With errored, usage_limit reports limit_reached")
 	setAgentStateCmd.Flags().StringVar(&setAgentStateExtra.sessionID, "agent-session-id", "", "The harness's own conversation id, stored on the pane for a later resume")
 	setAgentStateCmd.Flags().StringVar(&setAgentStateExtra.transcriptPath, "transcript-path", "", "The transcript file the harness writes, joined exactly instead of searched for")
 	setAgentStateCmd.Flags().StringVar(&setAgentStateExtra.ifState, "if-state", "", "Apply only when the pane is in one of these comma-separated states")
@@ -625,8 +624,8 @@ func newNewWindowCommand() *cobra.Command {
 	var newWindowRex, newWindowRexBlock string
 	newWindowCmd := &cobra.Command{
 		Use:   "new-window [name] [command...]",
-		Short: "Open a new window in a session",
-		Long: `Open a new window in a running TUIOS session and print its id.
+		Short: "Open a new pane in a session",
+		Long: `Open a new pane in a running tuios session and print its id.
 
 The window is created by the daemon whether or not a client is attached, so this
 works on a detached session. Give it a name to address it later without holding
@@ -735,7 +734,7 @@ window as one line with its uri.`,
 				focus: !newWindowNoFocus, command: command, host: newWindowHost, grants: newWindowGrants,
 				kind: newWindowKind, uri: newWindowURI, jsonOut: newWindowJSON, printID: newWindowPrintID,
 				keepOpen: newWindowKeepOpen, wait: newWindowWait, timeout: newWindowTimeout,
-				shellIntegration: newWindowShellIntegration,
+				shellIntegration: newWindowShellIntegration, closeOnExit: newWindowRex != "",
 			})
 		},
 	}
@@ -819,7 +818,7 @@ func newMoveWindowCommand() *cobra.Command {
 	var moveWindowRatio int
 	moveWindowCmd := &cobra.Command{
 		Use:   "move-window [workspace]",
-		Short: "Move a window to another workspace or session",
+		Short: "Move a pane to another workspace or session",
 		Long: `Move a window to another workspace and report where it came from.
 
 Works on a detached session. Pass --follow to switch to that workspace after
@@ -895,7 +894,7 @@ func newSetWindowCommand() *cobra.Command {
 	var setWindowJSON bool
 	setWindowCmd := &cobra.Command{
 		Use:   "set-window",
-		Short: "Rename a window or minimize it",
+		Short: "Rename a pane or minimize it",
 		Long: `Rename a window, or minimize and restore it. Pass only the flags to
 change. Anything left out is untouched.
 
@@ -1045,7 +1044,7 @@ only mean something while the panes are tiled.`,
 	addSessionFlag(setLayoutCmd, &setLayoutSession)
 	setLayoutCmd.Flags().StringVar(&setLayoutTiling, "tiling", "", "Tile the panes automatically: true or false")
 	setLayoutCmd.Flags().BoolVar(&setLayoutEqualize, "equalize", false, "Reset the splits: every split to half in BSP, the configured master ratio in master-stack")
-	setLayoutCmd.Flags().BoolVar(&setLayoutRotate, "rotate", false, "Flip the axis of the split holding the focused pane; in master-stack, turn the masters between left and top, or right and bottom")
+	setLayoutCmd.Flags().BoolVar(&setLayoutRotate, "rotate", false, "Flip the axis of the split that holds the focused pane. In master-stack, move the masters between left and top, or right and bottom")
 	setLayoutCmd.Flags().StringVar(&setLayoutMasterPosition, "master-position", "", "Side the master panes take: left, right, top, bottom or center")
 	setLayoutCmd.Flags().IntVar(&setLayoutMasters, "masters", 0, "How many panes are master panes, 1 to 9")
 	addJSONFlag(setLayoutCmd, &setLayoutJSON)
@@ -1686,8 +1685,8 @@ func newLogsCommand() *cobra.Command {
 	var logsFollow bool
 	logsCmd := &cobra.Command{
 		Use:   "logs",
-		Short: "View daemon logs",
-		Long: `View recent log entries from the TUIOS daemon.
+		Short: "Show the daemon log",
+		Long: `Show the recent log entries of the tuios daemon.
 
 This is useful for debugging issues with remote commands, sessions, and PTY handling.
 Logs are stored in a ring buffer (1000 entries by default).
@@ -1733,8 +1732,8 @@ func newListWindowsCommand() *cobra.Command {
 	var listWindowsText int
 	listWindowsCmd := &cobra.Command{
 		Use:   "list-windows",
-		Short: "List all windows in the session",
-		Long: `List all windows in the running TUIOS session.
+		Short: "List the panes in a session",
+		Long: `List the panes in the running tuios session.
 
 Shows window ID, title, workspace, focused state, and more.
 Use --json for machine-readable output that can be used for scripting.`,
@@ -1780,7 +1779,7 @@ func newGetWindowCommand() *cobra.Command {
 	var getWindowJSON bool
 	getWindowCmd := &cobra.Command{
 		Use:   "get-window [id-or-name]",
-		Short: "Get detailed info about a window",
+		Short: "Show the details of a pane",
 		Long: `Get detailed information about a specific window.
 
 If no ID or name is provided, returns info about the focused window.
@@ -1814,8 +1813,8 @@ func newSessionInfoCommand() *cobra.Command {
 	var sessionInfoJSON bool
 	sessionInfoCmd := &cobra.Command{
 		Use:   "session-info",
-		Short: "Get current session information",
-		Long: `Get detailed information about the current TUIOS session.
+		Short: "Show the current session",
+		Long: `Show the details of the current tuios session.
 
 Shows mode, workspace, tiling state, size and window count.
 Use --json for machine-readable output.
@@ -1847,7 +1846,7 @@ func newListVerbsCommand() *cobra.Command {
 		Long: `List every verb the daemon's JSON control protocol supports, with its
 parameter schema and example requests.
 
-This is the discovery entry point for scripting and for agents driving TUIOS:
+This is the discovery entry point for scripting and for agents driving tuios:
 it reports the protocol version, every verb and parameter, the stable error
 codes, and the request/response envelope shape, so no documentation is needed
 to drive the control plane.

@@ -210,13 +210,28 @@ func pacingLog(t *testing.T, base string) []string {
 // rate. The stopped client skips the frames it missed, and when it reads again
 // it gets whole frames: no image data printed as text, and no image deleted.
 //
-// The rates while one client is stopped are held to the rates with the other
-// client reading alone. The daemon holds the guest only while every client is
-// behind, so with two clients reading the guest goes at the pace of the faster
-// one. When the faster one is the client that stops, the guest falls to the
-// pace of the slower one, which is the right pace and not a hold by the
-// stopped client. On a busy runner the guest went from 26 frames to 15 that
-// way, with the reading client taking 14 of them.
+// The rates while one client is stopped are held to the lowest rate of the
+// three windows around the stop: the reading client alone, both clients
+// reading before the stop, and both reading after it. The daemon holds the
+// guest only while every client is behind, so with two clients reading the
+// guest goes at the pace of the faster one. When the faster one is the client
+// that stops, the guest falls to the pace of the slower one, which is the
+// right pace and not a hold by the stopped client. On a busy runner the guest
+// went from 26 frames to 15 that way, with the reading client taking 14 of
+// them.
+//
+// The rate is bound by the CPU, and the load of a shared runner moves within
+// seconds. A baseline from the window alone, 6 s before the stop, failed when
+// the load rose in between: the rate fell from 64 frames alone to 32 with both
+// reading, before any stop, and stayed at 30 with one stopped. A stopped client
+// that sets the pace lowers only the stopped window, so the bracket still
+// catches it.
+//
+// A machine short of memory stalls the guest itself for seconds: the daemon
+// waits on the PTY with nothing to read, and no client is held. The stop is
+// measured again, up to stopAttempts times, with the window after one attempt
+// as the window before the next. A stopped client that sets the pace fails
+// every attempt.
 func TestKittyStuckClientDoesNotSlowTheOthers(t *testing.T) {
 	requireReal(t, "asserts on OS processes (pids, signals, /proc)")
 	base, fast, count := startPacedGuest(t, "b64")
@@ -241,32 +256,52 @@ func TestKittyStuckClientDoesNotSlowTheOthers(t *testing.T) {
 	if garbage := base64Rows(stuck.term.Screen().Text()); len(garbage) > 0 {
 		t.Errorf("image data was printed into the second client's pane as text before any stop:\n%s", strings.Join(garbage, "\n"))
 	}
-	stuck.stop(t)
-	guestStuck, gotStuck := rate(count, window, fast)
-	stuck.resume()
-	t.Logf("one stopped:  guest wrote %d frames, the reading client got %d in %s", guestStuck, gotStuck[0], window)
+	if gotAlone[0] < 6 || gotBoth[0] < 6 {
+		t.Fatalf("the reading client got only %d frames alone and %d with the other in %s before the stop; the stream is not running",
+			gotAlone[0], gotBoth[0], window)
+	}
+	guestBefore, gotBefore := guestBoth, gotBoth[0]
+	var gotAfter []int
+	var paced, held string
+	for attempt := 1; attempt <= stopAttempts; attempt++ {
+		stuck.stop(t)
+		guestStuck, gotStuck := rate(count, window, fast)
+		stuck.resume()
+		t.Logf("one stopped:  guest wrote %d frames, the reading client got %d in %s", guestStuck, gotStuck[0], window)
+		var guestAfter int
+		guestAfter, gotAfter = rate(count, window, stuck, fast)
+		t.Logf("resumed:      guest wrote %d frames, the stopped client got %d and the other %d in %s",
+			guestAfter, gotAfter[0], gotAfter[1], window)
+		paced, held = "", ""
+		if around := min(gotAlone[0], gotBefore, gotAfter[1]); gotStuck[0]*10 < around*6 {
+			paced = fmt.Sprintf("the reading client got %d frames while the other was stopped, %d in the windows around it (alone %d, before %d, after %d): the stopped client set the pace",
+				gotStuck[0], around, gotAlone[0], gotBefore, gotAfter[1])
+		}
+		if around := min(guestAlone, guestBefore, guestAfter); guestStuck*10 < around*6 {
+			held = fmt.Sprintf("the guest wrote %d frames while a client was stopped, %d in the windows around it (alone %d, before %d, after %d): the stopped client held the guest",
+				guestStuck, around, guestAlone, guestBefore, guestAfter)
+		}
+		if paced == "" && held == "" {
+			break
+		}
+		t.Logf("attempt %d of %d: %s %s", attempt, stopAttempts, paced, held)
+		guestBefore, gotBefore = guestAfter, gotAfter[1]
+	}
+	if paced != "" {
+		t.Error(paced)
+	}
+	if held != "" {
+		t.Error(held)
+	}
 
-	_, gotAfter := rate(count, window, stuck)
 	_, deletes := stuck.host.counts()
 	garbage := base64Rows(stuck.term.Screen().Text())
-	t.Logf("resumed:      the stopped client got %d frames in %s, %d deletes, %d rows of base64",
+	t.Logf("resumed:      the stopped client got %d frames in its last %s, %d deletes, %d rows of base64",
 		gotAfter[0], window, deletes-deletesBefore, len(garbage))
 	log := pacingLog(t, base)
 	t.Logf("daemon: %s", strings.Join(log, "\n  "))
 	totals := sumPacing(log)
 
-	if gotAlone[0] < 6 || gotBoth[0] < 6 {
-		t.Fatalf("the reading client got only %d frames alone and %d with the other in %s before the stop; the stream is not running",
-			gotAlone[0], gotBoth[0], window)
-	}
-	if gotStuck[0]*10 < gotAlone[0]*6 {
-		t.Errorf("the reading client got %d frames while the other was stopped, %d alone: the stopped client set the pace",
-			gotStuck[0], gotAlone[0])
-	}
-	if guestStuck*10 < guestAlone*6 {
-		t.Errorf("the guest wrote %d frames while a client was stopped, %d with the reading client alone: the stopped client held the guest",
-			guestStuck, guestAlone)
-	}
 	if gotAfter[0] < 3 {
 		t.Errorf("the stopped client got only %d frames after it read again", gotAfter[0])
 	}
@@ -332,6 +367,8 @@ func TestKittySlowClientHoldsTheGuest(t *testing.T) {
 }
 
 const pacingReportWait = 2500 * time.Millisecond
+
+const stopAttempts = 3
 
 // TestTextFloodPaneIsNeverHeld: the same client in bursts, on a pane that
 // floods text and draws no graphics. A text pane is read as before: the guest

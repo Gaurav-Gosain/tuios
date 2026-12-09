@@ -431,14 +431,20 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | Keys | Action | Description |
 |---|---|---|
 | `A` | `copy_mode_all_panes` | Copy mode: go to multi copy mode on the multifocus set |
+| `a` | `copy_mode_append` | Copy mode: add the selection to the newest paste buffer |
 | `B` | `copy_mode_big_word_backward` | Copy mode: move backward a word, words split only at spaces |
 | `E` | `copy_mode_big_word_end` | Copy mode: move to the end of the word, words split only at spaces |
 | `W` | `copy_mode_big_word_forward` | Copy mode: move forward a word, words split only at spaces |
 | `G` | `copy_mode_bottom` | Copy mode: go to the last line, or to line N after a count |
+| `q`, `esc` | `copy_mode_cancel` | Copy mode: end the selection, or leave copy mode |
+| `ctrl+l` | `copy_mode_clear_search` | Copy mode: clear the search |
 | `j`, `down` | `copy_mode_down` | Copy mode: move down |
-| `enter` | `copy_mode_exit` | Copy mode: leave copy mode; from a selection, copy it first |
+| `enter` | `copy_mode_exit` | Copy mode: leave copy mode. With a selection, copy it first |
+| `f` | `copy_mode_find_char` | Copy mode: go to the next character that you type |
+| `F` | `copy_mode_find_char_back` | Copy mode: go to the previous character that you type |
 | `ctrl+d` | `copy_mode_half_page_down` | Copy mode: move down half a page |
 | `ctrl+u` | `copy_mode_half_page_up` | Copy mode: move up half a page |
+| `'`, ``` | `copy_mode_jump_mark` | Copy mode: go to a mark |
 | `h`, `left` | `copy_mode_left` | Copy mode: move left |
 | `end` | `copy_mode_line_end` | Copy mode: go to the last nonblank character of the line |
 | `home` | `copy_mode_line_start` | Copy mode: go to the start of the line |
@@ -447,17 +453,32 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `pgup` | `copy_mode_page_up` | Copy mode: move up a page |
 | `}` | `copy_mode_paragraph_down` | Copy mode: go to the blank line below the paragraph |
 | `{` | `copy_mode_paragraph_up` | Copy mode: go to the blank line above the paragraph |
+| `]` | `copy_mode_prompt_next` | Copy mode: go to the next prompt |
+| `[` | `copy_mode_prompt_previous` | Copy mode: go to the previous prompt |
 | `;` | `copy_mode_repeat_char_search` | Copy mode: repeat the last f, F, t or T |
 | `,` | `copy_mode_repeat_char_search_back` | Copy mode: repeat the last f, F, t or T the other way |
 | `l`, `right` | `copy_mode_right` | Copy mode: move right |
 | `L` | `copy_mode_screen_bottom` | Copy mode: go to the last row of the view |
 | `M` | `copy_mode_screen_middle` | Copy mode: go to the middle row of the view |
 | `H` | `copy_mode_screen_top` | Copy mode: go to the top row of the view |
+| `?` | `copy_mode_search_backward` | Enter copy mode and search backward |
+| `/` | `copy_mode_search_forward` | Enter copy mode and search forward |
+| `n` | `copy_mode_search_next` | Copy mode: go to the next match |
+| `N` | `copy_mode_search_previous` | Copy mode: go to the previous match |
+| `v` | `copy_mode_select` | Copy mode: select by character |
+| `ctrl+v` | `copy_mode_select_block` | Copy mode: select a block |
+| `V` | `copy_mode_select_line` | Copy mode: select by line |
+| `m` | `copy_mode_set_mark` | Copy mode: set a mark at the cursor |
 | `O` | `copy_mode_single_pane` | Multi copy mode: keep copy mode on the focused pane only |
+| `o` | `copy_mode_swap_ends` | Copy mode: go to the other end of the selection |
+| `i` | `copy_mode_terminal` | Copy mode: leave copy mode and go to terminal mode |
+| `t` | `copy_mode_till_char` | Copy mode: go to the cell before the next character that you type |
+| `T` | `copy_mode_till_char_back` | Copy mode: go to the cell after the previous character that you type |
 | `k`, `up` | `copy_mode_up` | Copy mode: move up |
 | `shift+left` | `copy_mode_word_backward` | Copy mode: move backward a word |
 | `e` | `copy_mode_word_end` | Copy mode: move to the end of the word |
 | `shift+right` | `copy_mode_word_forward` | Copy mode: move forward a word |
+| `y` | `copy_mode_yank` | Copy mode: copy the selection |
 | `ctrl+g` | `edit_scrollback` | Open the scrollback in the editor |
 | `s` | `hints` | Label the text on the pane to copy it |
 
@@ -786,15 +807,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | Keys | Action | Description |
 |---|---|---|
 | `ctrl+b [` |  | Enter copy mode |
-| `f, F, t, T` |  | Jump to a character on the line |
-| `/, ?` |  | Search forward/backward. In a selection, the match moves its end |
-| `n, N` |  | Repeat search/reverse |
-| `ctrl+l` |  | Clear the search highlights |
-| `v, V` |  | Visual char/line |
-| `ctrl+v` |  | Visual block |
-| `o` |  | Other end of selection, the opposite corner of a block |
-| `y, c` |  | Yank to clipboard |
-| `i, q, Esc` |  | Exit copy mode |
+| `c` | `copy_mode_yank` | Yank to clipboard |
 | `ctrl+c` |  | Exit copy mode from any state. Nothing is copied |
 
 ## Hints mode (fixed keys)
@@ -876,8 +889,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 |  | `clear_selection` | Clear the text selection |
 |  | `close_workspace` | Close every pane on a workspace, after a confirmation |
 |  | `copy_mode_first_nonblank` | Copy mode: go to the first nonblank character of the line |
-|  | `copy_mode_search_backward` | Enter copy mode and search backward |
-|  | `copy_mode_search_forward` | Enter copy mode and search forward |
+|  | `copy_mode_top` | Copy mode: go to the first line |
 |  | `cycle_layout` | Cycle the layout: BSP, master-stack, scrolling |
 |  | `cycle_tiling_scheme` | Cycle the workspace's tiling scheme: spiral, longest side, alternate, smart split |
 |  | `dispatch_pause` | Pause all task dispatch |
@@ -910,6 +922,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 |  | `next_host` | Go to the next machine |
 |  | `next_saved_layout` | Load the next saved layout |
 |  | `open_mailbox` | Open the agents' mailbox |
+|  | `open_path_here` | Label the paths on the pane and open one with the system app here, as a read-only copy when it is on another machine |
 |  | `paste_clipboard` | Paste from clipboard |
 |  | `path_copy` | Path: copy the path |
 |  | `path_copy_far` | Path: copy the host and the path, as host:path |
@@ -921,6 +934,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 |  | `prefix_tuios` | Open the tuios menu: the tuios keys a preset moved |
 |  | `prev_host` | Go to the previous machine |
 |  | `prev_saved_layout` | Load the previous saved layout |
+|  | `release_notes` | Show the release notes |
 |  | `reload_config` | Reload the config file |
 |  | `rename_session` | Rename the session the menu was opened on |
 |  | `rename_workspace` | Rename the workspace the session is showing |

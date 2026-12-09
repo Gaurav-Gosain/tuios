@@ -2280,11 +2280,11 @@ func (msgs Messages) SetSidebarRows() string {
 	return Catalog.Format(msgs.locale, "setSidebarRows", nil)
 }
 
-// SetSidebarRowsDetail says "Detailed rows add two lines under each session’s name: what its agent said last, else what runs; and its branch and…"
+// SetSidebarRowsDetail says "Detailed rows add two lines under the name of each session. One line shows what its agent said last, or what runs. Th…"
 // in the language the app shows.
 func SetSidebarRowsDetail() string { return In(i18n.Locale()).SetSidebarRowsDetail() }
 
-// SetSidebarRowsDetail says "Detailed rows add two lines under each session’s name: what its agent said last, else what runs; and its branch and…"
+// SetSidebarRowsDetail says "Detailed rows add two lines under the name of each session. One line shows what its agent said last, or what runs. Th…"
 // in the language of msgs.
 func (msgs Messages) SetSidebarRowsDetail() string {
 	return Catalog.Format(msgs.locale, "setSidebarRowsDetail", nil)
@@ -4136,14 +4136,506 @@ func (msgs Messages) SetKeyboardSearch() string {
 	return Catalog.Format(msgs.locale, "setKeyboardSearch", nil)
 }
 
-// SetRestoreDefaults says "Restore defaults"
+// KbTabAll says "All keys"
 // in the language the app shows.
-func SetRestoreDefaults() string { return In(i18n.Locale()).SetRestoreDefaults() }
+func KbTabAll() string { return In(i18n.Locale()).KbTabAll() }
 
-// SetRestoreDefaults says "Restore defaults"
+// KbTabAll says "All keys"
 // in the language of msgs.
-func (msgs Messages) SetRestoreDefaults() string {
-	return Catalog.Format(msgs.locale, "setRestoreDefaults", nil)
+func (msgs Messages) KbTabAll() string {
+	return Catalog.Format(msgs.locale, "kbTabAll", nil)
+}
+
+// KbTabConflicts says "Conflicts {count}"
+// in the language the app shows.
+func KbTabConflicts(count string) string { return In(i18n.Locale()).KbTabConflicts(count) }
+
+// KbTabConflicts says "Conflicts {count}"
+// in the language of msgs.
+func (msgs Messages) KbTabConflicts(count string) string {
+	return Catalog.Format(msgs.locale, "kbTabConflicts", map[string]any{"count": count})
+}
+
+// KbNoConfig says "guios cannot read config.toml, so you cannot change the keys here."
+// in the language the app shows.
+func KbNoConfig() string { return In(i18n.Locale()).KbNoConfig() }
+
+// KbNoConfig says "guios cannot read config.toml, so you cannot change the keys here."
+// in the language of msgs.
+func (msgs Messages) KbNoConfig() string {
+	return Catalog.Format(msgs.locale, "kbNoConfig", nil)
+}
+
+// KbScope says "Keys for"
+// in the language the app shows.
+func KbScope() string { return In(i18n.Locale()).KbScope() }
+
+// KbScope says "Keys for"
+// in the language of msgs.
+func (msgs Messages) KbScope() string {
+	return Catalog.Format(msgs.locale, "kbScope", nil)
+}
+
+// KbScopeDetail says "Each place has its own keys. One key can do a different thing in each place."
+// in the language the app shows.
+func KbScopeDetail() string { return In(i18n.Locale()).KbScopeDetail() }
+
+// KbScopeDetail says "Each place has its own keys. One key can do a different thing in each place."
+// in the language of msgs.
+func (msgs Messages) KbScopeDetail() string {
+	return Catalog.Format(msgs.locale, "kbScopeDetail", nil)
+}
+
+// KbLeader says "Leader key"
+// in the language the app shows.
+func KbLeader() string { return In(i18n.Locale()).KbLeader() }
+
+// KbLeader says "Leader key"
+// in the language of msgs.
+func (msgs Messages) KbLeader() string {
+	return Catalog.Format(msgs.locale, "kbLeader", nil)
+}
+
+// KbFromConfig says "Set in config.toml"
+// in the language the app shows.
+func KbFromConfig() string { return In(i18n.Locale()).KbFromConfig() }
+
+// KbFromConfig says "Set in config.toml"
+// in the language of msgs.
+func (msgs Messages) KbFromConfig() string {
+	return Catalog.Format(msgs.locale, "kbFromConfig", nil)
+}
+
+// KbAddKey says "Add a key to {action}"
+// in the language the app shows.
+func KbAddKey(action string) string { return In(i18n.Locale()).KbAddKey(action) }
+
+// KbAddKey says "Add a key to {action}"
+// in the language of msgs.
+func (msgs Messages) KbAddKey(action string) string {
+	return Catalog.Format(msgs.locale, "kbAddKey", map[string]any{"action": action})
+}
+
+// KbKeyFor says "Key {key} of {action}"
+// in the language the app shows.
+func KbKeyFor(key string, action string) string { return In(i18n.Locale()).KbKeyFor(key, action) }
+
+// KbKeyFor says "Key {key} of {action}"
+// in the language of msgs.
+func (msgs Messages) KbKeyFor(key string, action string) string {
+	return Catalog.Format(msgs.locale, "kbKeyFor", map[string]any{"key": key, "action": action})
+}
+
+// KbShadowed says "This key runs {action}."
+// in the language the app shows.
+func KbShadowed(action string) string { return In(i18n.Locale()).KbShadowed(action) }
+
+// KbShadowed says "This key runs {action}."
+// in the language of msgs.
+func (msgs Messages) KbShadowed(action string) string {
+	return Catalog.Format(msgs.locale, "kbShadowed", map[string]any{"action": action})
+}
+
+// KbAlreadyBound says "{key} is already a key of this action."
+// in the language the app shows.
+func KbAlreadyBound(key string) string { return In(i18n.Locale()).KbAlreadyBound(key) }
+
+// KbAlreadyBound says "{key} is already a key of this action."
+// in the language of msgs.
+func (msgs Messages) KbAlreadyBound(key string) string {
+	return Catalog.Format(msgs.locale, "kbAlreadyBound", map[string]any{"key": key})
+}
+
+// KbReserved says "The system uses this key first. {reason}"
+// in the language the app shows.
+func KbReserved(reason string) string { return In(i18n.Locale()).KbReserved(reason) }
+
+// KbReserved says "The system uses this key first. {reason}"
+// in the language of msgs.
+func (msgs Messages) KbReserved(reason string) string {
+	return Catalog.Format(msgs.locale, "kbReserved", map[string]any{"reason": reason})
+}
+
+// KbTaken says "{action} does not use {key} now."
+// in the language the app shows.
+func KbTaken(action string, key string) string { return In(i18n.Locale()).KbTaken(action, key) }
+
+// KbTaken says "{action} does not use {key} now."
+// in the language of msgs.
+func (msgs Messages) KbTaken(action string, key string) string {
+	return Catalog.Format(msgs.locale, "kbTaken", map[string]any{"action": action, "key": key})
+}
+
+// KbNoConflicts says "No two actions use the same key."
+// in the language the app shows.
+func KbNoConflicts() string { return In(i18n.Locale()).KbNoConflicts() }
+
+// KbNoConflicts says "No two actions use the same key."
+// in the language of msgs.
+func (msgs Messages) KbNoConflicts() string {
+	return Catalog.Format(msgs.locale, "kbNoConflicts", nil)
+}
+
+// KbConflictTitle says "{key} in {scope}"
+// in the language the app shows.
+func KbConflictTitle(key string, scope string) string {
+	return In(i18n.Locale()).KbConflictTitle(key, scope)
+}
+
+// KbConflictTitle says "{key} in {scope}"
+// in the language of msgs.
+func (msgs Messages) KbConflictTitle(key string, scope string) string {
+	return Catalog.Format(msgs.locale, "kbConflictTitle", map[string]any{"key": key, "scope": scope})
+}
+
+// KbRuns says "Runs when you press the key."
+// in the language the app shows.
+func KbRuns() string { return In(i18n.Locale()).KbRuns() }
+
+// KbRuns says "Runs when you press the key."
+// in the language of msgs.
+func (msgs Messages) KbRuns() string {
+	return Catalog.Format(msgs.locale, "kbRuns", nil)
+}
+
+// KbNeverRuns says "Never runs. {action} uses the key first."
+// in the language the app shows.
+func KbNeverRuns(action string) string { return In(i18n.Locale()).KbNeverRuns(action) }
+
+// KbNeverRuns says "Never runs. {action} uses the key first."
+// in the language of msgs.
+func (msgs Messages) KbNeverRuns(action string) string {
+	return Catalog.Format(msgs.locale, "kbNeverRuns", map[string]any{"action": action})
+}
+
+// KbRemoveKey says "Remove the key"
+// in the language the app shows.
+func KbRemoveKey() string { return In(i18n.Locale()).KbRemoveKey() }
+
+// KbRemoveKey says "Remove the key"
+// in the language of msgs.
+func (msgs Messages) KbRemoveKey() string {
+	return Catalog.Format(msgs.locale, "kbRemoveKey", nil)
+}
+
+// ActionThemePick says "Choose a theme…"
+// in the language the app shows.
+func ActionThemePick() string { return In(i18n.Locale()).ActionThemePick() }
+
+// ActionThemePick says "Choose a theme…"
+// in the language of msgs.
+func (msgs Messages) ActionThemePick() string {
+	return Catalog.Format(msgs.locale, "actionThemePick", nil)
+}
+
+// ActionThemeEdit says "Edit the theme…"
+// in the language the app shows.
+func ActionThemeEdit() string { return In(i18n.Locale()).ActionThemeEdit() }
+
+// ActionThemeEdit says "Edit the theme…"
+// in the language of msgs.
+func (msgs Messages) ActionThemeEdit() string {
+	return Catalog.Format(msgs.locale, "actionThemeEdit", nil)
+}
+
+// ThemeEdit says "Edit"
+// in the language the app shows.
+func ThemeEdit() string { return In(i18n.Locale()).ThemeEdit() }
+
+// ThemeEdit says "Edit"
+// in the language of msgs.
+func (msgs Messages) ThemeEdit() string {
+	return Catalog.Format(msgs.locale, "themeEdit", nil)
+}
+
+// ThemeEditTitle says "Edit theme"
+// in the language the app shows.
+func ThemeEditTitle() string { return In(i18n.Locale()).ThemeEditTitle() }
+
+// ThemeEditTitle says "Edit theme"
+// in the language of msgs.
+func (msgs Messages) ThemeEditTitle() string {
+	return Catalog.Format(msgs.locale, "themeEditTitle", nil)
+}
+
+// ThemeEditNone says "The windows use the colors of the terminal, so there is no theme to edit. Choose a theme first."
+// in the language the app shows.
+func ThemeEditNone() string { return In(i18n.Locale()).ThemeEditNone() }
+
+// ThemeEditNone says "The windows use the colors of the terminal, so there is no theme to edit. Choose a theme first."
+// in the language of msgs.
+func (msgs Messages) ThemeEditNone() string {
+	return Catalog.Format(msgs.locale, "themeEditNone", nil)
+}
+
+// ThemeEditName says "Name"
+// in the language the app shows.
+func ThemeEditName() string { return In(i18n.Locale()).ThemeEditName() }
+
+// ThemeEditName says "Name"
+// in the language of msgs.
+func (msgs Messages) ThemeEditName() string {
+	return Catalog.Format(msgs.locale, "themeEditName", nil)
+}
+
+// ThemeEditBase says "Based on {theme}."
+// in the language the app shows.
+func ThemeEditBase(theme string) string { return In(i18n.Locale()).ThemeEditBase(theme) }
+
+// ThemeEditBase says "Based on {theme}."
+// in the language of msgs.
+func (msgs Messages) ThemeEditBase(theme string) string {
+	return Catalog.Format(msgs.locale, "themeEditBase", map[string]any{"theme": theme})
+}
+
+// ThemeEditNameDetail says "Use lower-case letters, digits, dots, dashes and underscores."
+// in the language the app shows.
+func ThemeEditNameDetail() string { return In(i18n.Locale()).ThemeEditNameDetail() }
+
+// ThemeEditNameDetail says "Use lower-case letters, digits, dots, dashes and underscores."
+// in the language of msgs.
+func (msgs Messages) ThemeEditNameDetail() string {
+	return Catalog.Format(msgs.locale, "themeEditNameDetail", nil)
+}
+
+// ThemeEditTerminal says "Terminal"
+// in the language the app shows.
+func ThemeEditTerminal() string { return In(i18n.Locale()).ThemeEditTerminal() }
+
+// ThemeEditTerminal says "Terminal"
+// in the language of msgs.
+func (msgs Messages) ThemeEditTerminal() string {
+	return Catalog.Format(msgs.locale, "themeEditTerminal", nil)
+}
+
+// ThemeEditText says "Text"
+// in the language the app shows.
+func ThemeEditText() string { return In(i18n.Locale()).ThemeEditText() }
+
+// ThemeEditText says "Text"
+// in the language of msgs.
+func (msgs Messages) ThemeEditText() string {
+	return Catalog.Format(msgs.locale, "themeEditText", nil)
+}
+
+// ThemeEditBackground says "Background"
+// in the language the app shows.
+func ThemeEditBackground() string { return In(i18n.Locale()).ThemeEditBackground() }
+
+// ThemeEditBackground says "Background"
+// in the language of msgs.
+func (msgs Messages) ThemeEditBackground() string {
+	return Catalog.Format(msgs.locale, "themeEditBackground", nil)
+}
+
+// ThemeEditSelection says "Selection"
+// in the language the app shows.
+func ThemeEditSelection() string { return In(i18n.Locale()).ThemeEditSelection() }
+
+// ThemeEditSelection says "Selection"
+// in the language of msgs.
+func (msgs Messages) ThemeEditSelection() string {
+	return Catalog.Format(msgs.locale, "themeEditSelection", nil)
+}
+
+// ThemeEditCursor says "Cursor"
+// in the language the app shows.
+func ThemeEditCursor() string { return In(i18n.Locale()).ThemeEditCursor() }
+
+// ThemeEditCursor says "Cursor"
+// in the language of msgs.
+func (msgs Messages) ThemeEditCursor() string {
+	return Catalog.Format(msgs.locale, "themeEditCursor", nil)
+}
+
+// ThemeEditColours says "Colors"
+// in the language the app shows.
+func ThemeEditColours() string { return In(i18n.Locale()).ThemeEditColours() }
+
+// ThemeEditColours says "Colors"
+// in the language of msgs.
+func (msgs Messages) ThemeEditColours() string {
+	return Catalog.Format(msgs.locale, "themeEditColours", nil)
+}
+
+// ThemeEditNormal says "Normal"
+// in the language the app shows.
+func ThemeEditNormal() string { return In(i18n.Locale()).ThemeEditNormal() }
+
+// ThemeEditNormal says "Normal"
+// in the language of msgs.
+func (msgs Messages) ThemeEditNormal() string {
+	return Catalog.Format(msgs.locale, "themeEditNormal", nil)
+}
+
+// ThemeEditBright says "Bright"
+// in the language the app shows.
+func ThemeEditBright() string { return In(i18n.Locale()).ThemeEditBright() }
+
+// ThemeEditBright says "Bright"
+// in the language of msgs.
+func (msgs Messages) ThemeEditBright() string {
+	return Catalog.Format(msgs.locale, "themeEditBright", nil)
+}
+
+// ThemeEditSave says "Save"
+// in the language the app shows.
+func ThemeEditSave() string { return In(i18n.Locale()).ThemeEditSave() }
+
+// ThemeEditSave says "Save"
+// in the language of msgs.
+func (msgs Messages) ThemeEditSave() string {
+	return Catalog.Format(msgs.locale, "themeEditSave", nil)
+}
+
+// ThemeEditSaveAnyway says "Save anyway"
+// in the language the app shows.
+func ThemeEditSaveAnyway() string { return In(i18n.Locale()).ThemeEditSaveAnyway() }
+
+// ThemeEditSaveAnyway says "Save anyway"
+// in the language of msgs.
+func (msgs Messages) ThemeEditSaveAnyway() string {
+	return Catalog.Format(msgs.locale, "themeEditSaveAnyway", nil)
+}
+
+// ThemeEditCancel says "Cancel"
+// in the language the app shows.
+func ThemeEditCancel() string { return In(i18n.Locale()).ThemeEditCancel() }
+
+// ThemeEditCancel says "Cancel"
+// in the language of msgs.
+func (msgs Messages) ThemeEditCancel() string {
+	return Catalog.Format(msgs.locale, "themeEditCancel", nil)
+}
+
+// ThemeEditChangedOnDisk says "The theme file changed on disk. Click Save anyway to replace it, or Cancel to keep it."
+// in the language the app shows.
+func ThemeEditChangedOnDisk() string { return In(i18n.Locale()).ThemeEditChangedOnDisk() }
+
+// ThemeEditChangedOnDisk says "The theme file changed on disk. Click Save anyway to replace it, or Cancel to keep it."
+// in the language of msgs.
+func (msgs Messages) ThemeEditChangedOnDisk() string {
+	return Catalog.Format(msgs.locale, "themeEditChangedOnDisk", nil)
+}
+
+// ThemeEditSaved says "Saved {name}. The windows use it now."
+// in the language the app shows.
+func ThemeEditSaved(name string) string { return In(i18n.Locale()).ThemeEditSaved(name) }
+
+// ThemeEditSaved says "Saved {name}. The windows use it now."
+// in the language of msgs.
+func (msgs Messages) ThemeEditSaved(name string) string {
+	return Catalog.Format(msgs.locale, "themeEditSaved", map[string]any{"name": name})
+}
+
+// ThemeEditBadHex says "{value} is not a color. Type it as #rrggbb."
+// in the language the app shows.
+func ThemeEditBadHex(value string) string { return In(i18n.Locale()).ThemeEditBadHex(value) }
+
+// ThemeEditBadHex says "{value} is not a color. Type it as #rrggbb."
+// in the language of msgs.
+func (msgs Messages) ThemeEditBadHex(value string) string {
+	return Catalog.Format(msgs.locale, "themeEditBadHex", map[string]any{"value": value})
+}
+
+// ThemeEditFailed says "The theme is not saved. {error}"
+// in the language the app shows.
+func ThemeEditFailed(error string) string { return In(i18n.Locale()).ThemeEditFailed(error) }
+
+// ThemeEditFailed says "The theme is not saved. {error}"
+// in the language of msgs.
+func (msgs Messages) ThemeEditFailed(error string) string {
+	return Catalog.Format(msgs.locale, "themeEditFailed", map[string]any{"error": error})
+}
+
+// ColourBlack says "Black"
+// in the language the app shows.
+func ColourBlack() string { return In(i18n.Locale()).ColourBlack() }
+
+// ColourBlack says "Black"
+// in the language of msgs.
+func (msgs Messages) ColourBlack() string {
+	return Catalog.Format(msgs.locale, "colourBlack", nil)
+}
+
+// ColourRed says "Red"
+// in the language the app shows.
+func ColourRed() string { return In(i18n.Locale()).ColourRed() }
+
+// ColourRed says "Red"
+// in the language of msgs.
+func (msgs Messages) ColourRed() string {
+	return Catalog.Format(msgs.locale, "colourRed", nil)
+}
+
+// ColourGreen says "Green"
+// in the language the app shows.
+func ColourGreen() string { return In(i18n.Locale()).ColourGreen() }
+
+// ColourGreen says "Green"
+// in the language of msgs.
+func (msgs Messages) ColourGreen() string {
+	return Catalog.Format(msgs.locale, "colourGreen", nil)
+}
+
+// ColourYellow says "Yellow"
+// in the language the app shows.
+func ColourYellow() string { return In(i18n.Locale()).ColourYellow() }
+
+// ColourYellow says "Yellow"
+// in the language of msgs.
+func (msgs Messages) ColourYellow() string {
+	return Catalog.Format(msgs.locale, "colourYellow", nil)
+}
+
+// ColourBlue says "Blue"
+// in the language the app shows.
+func ColourBlue() string { return In(i18n.Locale()).ColourBlue() }
+
+// ColourBlue says "Blue"
+// in the language of msgs.
+func (msgs Messages) ColourBlue() string {
+	return Catalog.Format(msgs.locale, "colourBlue", nil)
+}
+
+// ColourMagenta says "Magenta"
+// in the language the app shows.
+func ColourMagenta() string { return In(i18n.Locale()).ColourMagenta() }
+
+// ColourMagenta says "Magenta"
+// in the language of msgs.
+func (msgs Messages) ColourMagenta() string {
+	return Catalog.Format(msgs.locale, "colourMagenta", nil)
+}
+
+// ColourCyan says "Cyan"
+// in the language the app shows.
+func ColourCyan() string { return In(i18n.Locale()).ColourCyan() }
+
+// ColourCyan says "Cyan"
+// in the language of msgs.
+func (msgs Messages) ColourCyan() string {
+	return Catalog.Format(msgs.locale, "colourCyan", nil)
+}
+
+// ColourWhite says "White"
+// in the language the app shows.
+func ColourWhite() string { return In(i18n.Locale()).ColourWhite() }
+
+// ColourWhite says "White"
+// in the language of msgs.
+func (msgs Messages) ColourWhite() string {
+	return Catalog.Format(msgs.locale, "colourWhite", nil)
+}
+
+// ColourBright says "Bright {colour}"
+// in the language the app shows.
+func ColourBright(colour string) string { return In(i18n.Locale()).ColourBright(colour) }
+
+// ColourBright says "Bright {colour}"
+// in the language of msgs.
+func (msgs Messages) ColourBright(colour string) string {
+	return Catalog.Format(msgs.locale, "colourBright", map[string]any{"colour": colour})
 }
 
 // SetKeyboardHelp says "Click a shortcut, then type the new one. Press Delete to remove it. Press Escape to keep it."
@@ -4176,16 +4668,6 @@ func (msgs Messages) SetDefaultKeys(keys string) string {
 	return Catalog.Format(msgs.locale, "setDefaultKeys", map[string]any{"keys": keys})
 }
 
-// SetShortcutFor says "Shortcut for {action}"
-// in the language the app shows.
-func SetShortcutFor(action string) string { return In(i18n.Locale()).SetShortcutFor(action) }
-
-// SetShortcutFor says "Shortcut for {action}"
-// in the language of msgs.
-func (msgs Messages) SetShortcutFor(action string) string {
-	return Catalog.Format(msgs.locale, "setShortcutFor", map[string]any{"action": action})
-}
-
 // SetTypeShortcut says "Type a shortcut"
 // in the language the app shows.
 func SetTypeShortcut() string { return In(i18n.Locale()).SetTypeShortcut() }
@@ -4214,18 +4696,6 @@ func SetShortcutNeedsPc() string { return In(i18n.Locale()).SetShortcutNeedsPc()
 // in the language of msgs.
 func (msgs Messages) SetShortcutNeedsPc() string {
 	return Catalog.Format(msgs.locale, "setShortcutNeedsPc", nil)
-}
-
-// SetShortcutTaken says "{keys} was {action}’s: it has none now."
-// in the language the app shows.
-func SetShortcutTaken(keys string, action string) string {
-	return In(i18n.Locale()).SetShortcutTaken(keys, action)
-}
-
-// SetShortcutTaken says "{keys} was {action}’s: it has none now."
-// in the language of msgs.
-func (msgs Messages) SetShortcutTaken(keys string, action string) string {
-	return Catalog.Format(msgs.locale, "setShortcutTaken", map[string]any{"keys": keys, "action": action})
 }
 
 // FindLabel says "Find in pane"
@@ -4930,11 +5400,11 @@ func (msgs Messages) ViewerSaveMany(count int) string {
 	return Catalog.Format(msgs.locale, "viewerSaveMany", map[string]any{"count": count})
 }
 
-// ViewerSaveDetail says "Your changes will be lost if you don't save them."
+// ViewerSaveDetail says "If you do not save, you lose your changes."
 // in the language the app shows.
 func ViewerSaveDetail() string { return In(i18n.Locale()).ViewerSaveDetail() }
 
-// ViewerSaveDetail says "Your changes will be lost if you don't save them."
+// ViewerSaveDetail says "If you do not save, you lose your changes."
 // in the language of msgs.
 func (msgs Messages) ViewerSaveDetail() string {
 	return Catalog.Format(msgs.locale, "viewerSaveDetail", nil)
@@ -6380,13 +6850,13 @@ func (msgs Messages) WorktreeRemoveUnmerged(path string, branch string) string {
 	return Catalog.Format(msgs.locale, "worktreeRemoveUnmerged", map[string]any{"path": path, "branch": branch})
 }
 
-// WorktreeRemoveDirty says "{count, plural, one {# changed file} other {# changed files}} in {path} will be lost. Its branch {branch} stays, with…"
+// WorktreeRemoveDirty says "You lose {count, plural, one {# changed file} other {# changed files}} in {path}. Its branch {branch} stays, with its…"
 // in the language the app shows.
 func WorktreeRemoveDirty(count int, path string, branch string) string {
 	return In(i18n.Locale()).WorktreeRemoveDirty(count, path, branch)
 }
 
-// WorktreeRemoveDirty says "{count, plural, one {# changed file} other {# changed files}} in {path} will be lost. Its branch {branch} stays, with…"
+// WorktreeRemoveDirty says "You lose {count, plural, one {# changed file} other {# changed files}} in {path}. Its branch {branch} stays, with its…"
 // in the language of msgs.
 func (msgs Messages) WorktreeRemoveDirty(count int, path string, branch string) string {
 	return Catalog.Format(msgs.locale, "worktreeRemoveDirty", map[string]any{"count": count, "path": path, "branch": branch})
@@ -6420,6 +6890,26 @@ func WorktreeRemoveAnyway() string { return In(i18n.Locale()).WorktreeRemoveAnyw
 // in the language of msgs.
 func (msgs Messages) WorktreeRemoveAnyway() string {
 	return Catalog.Format(msgs.locale, "worktreeRemoveAnyway", nil)
+}
+
+// RailLocked says "Locked"
+// in the language the app shows.
+func RailLocked() string { return In(i18n.Locale()).RailLocked() }
+
+// RailLocked says "Locked"
+// in the language of msgs.
+func (msgs Messages) RailLocked() string {
+	return Catalog.Format(msgs.locale, "railLocked", nil)
+}
+
+// RailStaleLock says "Stale lock"
+// in the language the app shows.
+func RailStaleLock() string { return In(i18n.Locale()).RailStaleLock() }
+
+// RailStaleLock says "Stale lock"
+// in the language of msgs.
+func (msgs Messages) RailStaleLock() string {
+	return Catalog.Format(msgs.locale, "railStaleLock", nil)
 }
 
 // SetSessionHistory says "Session history"
@@ -11478,16 +11968,6 @@ func (msgs Messages) KeysPickPathTitle() string {
 	return Catalog.Format(msgs.locale, "keysPickPathTitle", nil)
 }
 
-// KeysWorkspaceQuery says "workspace"
-// in the language the app shows.
-func KeysWorkspaceQuery() string { return In(i18n.Locale()).KeysWorkspaceQuery() }
-
-// KeysWorkspaceQuery says "workspace"
-// in the language of msgs.
-func (msgs Messages) KeysWorkspaceQuery() string {
-	return Catalog.Format(msgs.locale, "keysWorkspaceQuery", nil)
-}
-
 // KeysNest says "Every key goes to the pane now, {leader} too. Press {key} to leave."
 // in the language the app shows.
 func KeysNest(leader string, key string) string { return In(i18n.Locale()).KeysNest(leader, key) }
@@ -14452,14 +14932,14 @@ func (msgs Messages) MultifocusChip() string {
 	return Catalog.Format(msgs.locale, "multifocusChip", nil)
 }
 
-// MultifocusChipTip says "Keys you type here also go to the other multifocus panes. Ctrl+Shift+click the header to take the pane out."
+// MultifocusChipTip says "Keys you type here also go to the other multifocus panes. {click} the header to take the pane out."
 // in the language the app shows.
-func MultifocusChipTip() string { return In(i18n.Locale()).MultifocusChipTip() }
+func MultifocusChipTip(click string) string { return In(i18n.Locale()).MultifocusChipTip(click) }
 
-// MultifocusChipTip says "Keys you type here also go to the other multifocus panes. Ctrl+Shift+click the header to take the pane out."
+// MultifocusChipTip says "Keys you type here also go to the other multifocus panes. {click} the header to take the pane out."
 // in the language of msgs.
-func (msgs Messages) MultifocusChipTip() string {
-	return Catalog.Format(msgs.locale, "multifocusChipTip", nil)
+func (msgs Messages) MultifocusChipTip(click string) string {
+	return Catalog.Format(msgs.locale, "multifocusChipTip", map[string]any{"click": click})
 }
 
 // PipPinned says "Pinned {name}. It shows in a corner of the screen when you go to another workspace or session."
@@ -16002,4 +16482,164 @@ func KeysPresetApplied(name string) string { return In(i18n.Locale()).KeysPreset
 // in the language of msgs.
 func (msgs Messages) KeysPresetApplied(name string) string {
 	return Catalog.Format(msgs.locale, "keysPresetApplied", map[string]any{"name": name})
+}
+
+// GotoLabel says "Go to"
+// in the language the app shows.
+func GotoLabel() string { return In(i18n.Locale()).GotoLabel() }
+
+// GotoLabel says "Go to"
+// in the language of msgs.
+func (msgs Messages) GotoLabel() string {
+	return Catalog.Format(msgs.locale, "gotoLabel", nil)
+}
+
+// GotoPlaceholder says "Go to an agent, session, workspace or pane"
+// in the language the app shows.
+func GotoPlaceholder() string { return In(i18n.Locale()).GotoPlaceholder() }
+
+// GotoPlaceholder says "Go to an agent, session, workspace or pane"
+// in the language of msgs.
+func (msgs Messages) GotoPlaceholder() string {
+	return Catalog.Format(msgs.locale, "gotoPlaceholder", nil)
+}
+
+// GotoAgents says "Agents"
+// in the language the app shows.
+func GotoAgents() string { return In(i18n.Locale()).GotoAgents() }
+
+// GotoAgents says "Agents"
+// in the language of msgs.
+func (msgs Messages) GotoAgents() string {
+	return Catalog.Format(msgs.locale, "gotoAgents", nil)
+}
+
+// GotoSessions says "Sessions"
+// in the language the app shows.
+func GotoSessions() string { return In(i18n.Locale()).GotoSessions() }
+
+// GotoSessions says "Sessions"
+// in the language of msgs.
+func (msgs Messages) GotoSessions() string {
+	return Catalog.Format(msgs.locale, "gotoSessions", nil)
+}
+
+// GotoWorkspaces says "Workspaces"
+// in the language the app shows.
+func GotoWorkspaces() string { return In(i18n.Locale()).GotoWorkspaces() }
+
+// GotoWorkspaces says "Workspaces"
+// in the language of msgs.
+func (msgs Messages) GotoWorkspaces() string {
+	return Catalog.Format(msgs.locale, "gotoWorkspaces", nil)
+}
+
+// GotoPanes says "Panes"
+// in the language the app shows.
+func GotoPanes() string { return In(i18n.Locale()).GotoPanes() }
+
+// GotoPanes says "Panes"
+// in the language of msgs.
+func (msgs Messages) GotoPanes() string {
+	return Catalog.Format(msgs.locale, "gotoPanes", nil)
+}
+
+// GotoPaneCount says "{count, plural, one {# pane} other {# panes}}"
+// in the language the app shows.
+func GotoPaneCount(count int) string { return In(i18n.Locale()).GotoPaneCount(count) }
+
+// GotoPaneCount says "{count, plural, one {# pane} other {# panes}}"
+// in the language of msgs.
+func (msgs Messages) GotoPaneCount(count int) string {
+	return Catalog.Format(msgs.locale, "gotoPaneCount", map[string]any{"count": count})
+}
+
+// GotoNone says "No place matches."
+// in the language the app shows.
+func GotoNone() string { return In(i18n.Locale()).GotoNone() }
+
+// GotoNone says "No place matches."
+// in the language of msgs.
+func (msgs Messages) GotoNone() string {
+	return Catalog.Format(msgs.locale, "gotoNone", nil)
+}
+
+// GotoMakeSession says "No session has the name {name}. Enter makes it."
+// in the language the app shows.
+func GotoMakeSession(name string) string { return In(i18n.Locale()).GotoMakeSession(name) }
+
+// GotoMakeSession says "No session has the name {name}. Enter makes it."
+// in the language of msgs.
+func (msgs Messages) GotoMakeSession(name string) string {
+	return Catalog.Format(msgs.locale, "gotoMakeSession", map[string]any{"name": name})
+}
+
+// GotoCurrent says "Current"
+// in the language the app shows.
+func GotoCurrent() string { return In(i18n.Locale()).GotoCurrent() }
+
+// GotoCurrent says "Current"
+// in the language of msgs.
+func (msgs Messages) GotoCurrent() string {
+	return Catalog.Format(msgs.locale, "gotoCurrent", nil)
+}
+
+// GotoCloseAgain says "Push {keys} again to close"
+// in the language the app shows.
+func GotoCloseAgain(keys string) string { return In(i18n.Locale()).GotoCloseAgain(keys) }
+
+// GotoCloseAgain says "Push {keys} again to close"
+// in the language of msgs.
+func (msgs Messages) GotoCloseAgain(keys string) string {
+	return Catalog.Format(msgs.locale, "gotoCloseAgain", map[string]any{"keys": keys})
+}
+
+// GotoRenameSession says "Rename session"
+// in the language the app shows.
+func GotoRenameSession() string { return In(i18n.Locale()).GotoRenameSession() }
+
+// GotoRenameSession says "Rename session"
+// in the language of msgs.
+func (msgs Messages) GotoRenameSession() string {
+	return Catalog.Format(msgs.locale, "gotoRenameSession", nil)
+}
+
+// GotoHintGo says "Go"
+// in the language the app shows.
+func GotoHintGo() string { return In(i18n.Locale()).GotoHintGo() }
+
+// GotoHintGo says "Go"
+// in the language of msgs.
+func (msgs Messages) GotoHintGo() string {
+	return Catalog.Format(msgs.locale, "gotoHintGo", nil)
+}
+
+// GotoHintFilter says "Kind"
+// in the language the app shows.
+func GotoHintFilter() string { return In(i18n.Locale()).GotoHintFilter() }
+
+// GotoHintFilter says "Kind"
+// in the language of msgs.
+func (msgs Messages) GotoHintFilter() string {
+	return Catalog.Format(msgs.locale, "gotoHintFilter", nil)
+}
+
+// GotoHintRename says "Rename"
+// in the language the app shows.
+func GotoHintRename() string { return In(i18n.Locale()).GotoHintRename() }
+
+// GotoHintRename says "Rename"
+// in the language of msgs.
+func (msgs Messages) GotoHintRename() string {
+	return Catalog.Format(msgs.locale, "gotoHintRename", nil)
+}
+
+// GotoHintClose says "Close"
+// in the language the app shows.
+func GotoHintClose() string { return In(i18n.Locale()).GotoHintClose() }
+
+// GotoHintClose says "Close"
+// in the language of msgs.
+func (msgs Messages) GotoHintClose() string {
+	return Catalog.Format(msgs.locale, "gotoHintClose", nil)
 }

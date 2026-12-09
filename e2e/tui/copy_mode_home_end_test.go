@@ -61,7 +61,7 @@ func screenCol(t *testing.T, term *tuitest.Terminal, row int, needle string, off
 func TestCopyModeHomeAndEnd(t *testing.T) {
 	term, out := startWhitespaceClient(t, false)
 	runInShell(t, term, "clear; printf '%s\\n' '"+indentLine+"'; "+strings.TrimPrefix(homeEndCmd, "clear; "), "END-tail", shellTimeout)
-	time.Sleep(300 * time.Millisecond)
+	settled(t, term, "the pane draws the output", 300*time.Millisecond)
 	row := lastRowWith(term.Screen(), homeEndLine)
 	if row < 0 {
 		t.Fatalf("the line is not on the screen\n%s", term.Snapshot())

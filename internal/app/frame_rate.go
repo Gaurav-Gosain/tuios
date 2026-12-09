@@ -27,6 +27,8 @@ type frameRate struct {
 	lastAnswered        time.Time
 	lastCursor          tea.Cursor
 	kickWanted          bool
+	shownWanted         bool
+	inputWanted         bool
 }
 
 func cursorState(c *tea.Cursor) tea.Cursor {
@@ -193,6 +195,9 @@ func (m *OS) paneFrameWait(now time.Time) time.Duration {
 }
 
 func (m *OS) takePaneOutput(now time.Time) (open, changed bool, due tea.Cmd) {
+	if m.frameNotShown() {
+		return false, false, nil
+	}
 	if wait := m.paneFrameWait(now); wait > 0 {
 		if m.anyPaneOutput() {
 			due = m.armFrameDue(wait)

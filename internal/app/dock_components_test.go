@@ -100,7 +100,7 @@ func TestDockFixedSideComponentsDrawWhereTheyBelong(t *testing.T) {
 	warnings := config.ConfigWarnings(cfg)
 	found := 0
 	for _, w := range warnings {
-		if strings.Contains(w, "always drawn on the") {
+		if strings.Contains(w, "always draws this component on the") {
 			found++
 		}
 	}

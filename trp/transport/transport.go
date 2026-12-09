@@ -100,6 +100,12 @@ type Conn interface {
 // RTTStats are round trip times of a connection, queueing included.
 type RTTStats struct {
 	Min, Smoothed, Latest time.Duration
+	// Every is the time between two samples while bulk data flows, or zero
+	// when the carrier takes a sample from each ack. The TCP carrier sends
+	// its next ping when the pong comes back, if the round trip is at least
+	// 5 ms, so there it is about one round trip. On a faster path it pings
+	// every 200 ms.
+	Every time.Duration
 }
 
 // Migrator is implemented by a client QUIC Conn. Migrate moves the

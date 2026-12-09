@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -383,7 +384,61 @@ func parseSimArgs(args []string) (a simArgs, ok bool) {
 	return a, true
 }
 
+var (
+	simSettleMarks string
+	simClients     sync.Map
+)
+
+func setupSimSettle() error {
+	if !simOn {
+		return nil
+	}
+	dir, err := runScratchDir("settle")
+	if err != nil {
+		return fmt.Errorf("make the settle marks folder: %w", err)
+	}
+	simSettleMarks = filepath.Join(dir, "marks")
+	if strings.ContainsAny(simSettleMarks, ",=") {
+		return fmt.Errorf("the settle marks path %q holds a comma or an equals sign, which the knob list cannot carry", simSettleMarks)
+	}
+	return os.Setenv(testknob.Env, testknob.Merge(os.Getenv(testknob.Env), "settle_marks="+simSettleMarks))
+}
+
+func stopSimSettle() {
+	if simSettleMarks != "" {
+		_ = os.RemoveAll(filepath.Dir(simSettleMarks))
+	}
+}
+
+func simSettleMarksOf(term *tuitest.Terminal) string {
+	if _, ok := simClients.Load(term); !ok {
+		return ""
+	}
+	return simSettleMarks
+}
+
+func simSent(term *tuitest.Terminal) (int64, bool) {
+	v, ok := simClients.Load(term)
+	if !ok {
+		return 0, false
+	}
+	return v.(*simClient).sent.Load(), true
+}
+
+type sentCounter struct {
+	w io.Writer
+	n *atomic.Int64
+}
+
+func (c sentCounter) Write(p []byte) (int, error) {
+	n, err := c.w.Write(p)
+	c.n.Add(int64(n))
+	return n, err
+}
+
 type simClient struct {
+	sent atomic.Int64
+
 	args   simArgs
 	env    []string
 	dir    string
@@ -459,7 +514,8 @@ func (c *simClient) connect(out io.Writer, settings *config.Settings, caps *app.
 
 func (c *simClient) Run(in io.Reader, out io.Writer, cols, rows int) int {
 	defer close(c.ended)
-	_, _ = io.WriteString(out, strings.ReplaceAll(c.notice, "\n", "\r\n"))
+	direct := sentCounter{w: out, n: &c.sent}
+	_, _ = io.WriteString(direct, strings.ReplaceAll(c.notice, "\n", "\r\n"))
 	ov := c.args.flags.Overrides()
 	userConfig, settings := localclient.LoadConfig(c.getenv, ov)
 	pin := newProbeInput(in)
@@ -470,17 +526,17 @@ func (c *simClient) Run(in io.Reader, out io.Writer, cols, rows int) int {
 	if stopNow {
 		pin.stop()
 	}
-	caps := simProbe(pin, out, cols, rows)
+	caps := simProbe(pin, direct, cols, rows)
 	ptm, tty, err := pty.Open()
 	if err != nil {
-		_, _ = fmt.Fprintf(out, "sim: open a pty: %v\r\n", err)
+		_, _ = fmt.Fprintf(direct, "sim: open a pty: %v\r\n", err)
 		return 1
 	}
 	defer ptm.Close()
 	_ = pty.Setsize(tty, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
 	if _, err := term.MakeRaw(int(tty.Fd())); err != nil {
 		_ = tty.Close()
-		_, _ = fmt.Fprintf(out, "sim: raw pty: %v\r\n", err)
+		_, _ = fmt.Fprintf(direct, "sim: raw pty: %v\r\n", err)
 		return 1
 	}
 	shown := make(chan struct{})
@@ -497,7 +553,7 @@ func (c *simClient) Run(in io.Reader, out io.Writer, cols, rows int) int {
 	c.mu.Unlock()
 	progIn, inW, err := os.Pipe()
 	if err != nil {
-		_, _ = fmt.Fprintf(out, "sim: input pipe: %v\r\n", err)
+		_, _ = fmt.Fprintf(direct, "sim: input pipe: %v\r\n", err)
 		return 1
 	}
 	defer progIn.Close()
@@ -522,7 +578,7 @@ func (c *simClient) Run(in io.Reader, out io.Writer, cols, rows int) int {
 	var state *session.SessionState
 	if c.args.verb != "" {
 		var ok bool
-		if client, state, ok = c.connect(out, settings, caps, cols, rows); !ok {
+		if client, state, ok = c.connect(direct, settings, caps, cols, rows); !ok {
 			return 1
 		}
 		opts.IsDaemonSession = true
@@ -531,7 +587,7 @@ func (c *simClient) Run(in io.Reader, out io.Writer, cols, rows int) int {
 		opts.FollowUpgrades = true
 	}
 	lc := localclient.New(localclient.Pipe{
-		In: progIn, Out: tty, Env: c.env, Width: cols, Height: rows, Resize: c.resize,
+		In: progIn, Out: sentCounter{w: tty, n: &c.sent}, Env: c.env, Width: cols, Height: rows, Resize: c.resize,
 		Output: termio.Output{Raw: true},
 	}, opts, state)
 	c.mu.Lock()
@@ -605,7 +661,10 @@ func simStart(t *testing.T, base string, o startOpts, argv, env []string, dir st
 			t.Errorf("sim backend: the client did not return from Run within 10s of Stop, and it writes into the test's folders while it runs:\n%s", buf[:n])
 		}
 	})
-	return tuitest.StartProgramT(t, c, opts...)
+	term := tuitest.StartProgramT(t, c, opts...)
+	simClients.Store(term, c)
+	t.Cleanup(func() { simClients.Delete(term) })
+	return term
 }
 
 func lastWins(env []string) []string {

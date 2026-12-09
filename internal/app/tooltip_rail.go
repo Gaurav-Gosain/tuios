@@ -27,6 +27,10 @@ func (m *OS) sidebarTooltipTrack(x, y int) {
 		m.tooltipTrack(tooltipRailHost, h.Y0)
 		return
 	}
+	if h, ok := m.sidebarRowAt(x, y); ok && h.Cut != "" {
+		m.tooltipTrack(tooltipRailName, h.Y0)
+		return
+	}
 	m.tooltipClear()
 }
 
@@ -63,6 +67,21 @@ func (m *OS) renderRailAddTooltip() *lipgloss.Layer {
 	label := tooltipLabel(sidebarAddWords(kind), max(renderW-railW-1, 1), theme.UI())
 
 	return m.railTooltipLayer(label, row)
+}
+
+func (m *OS) renderRailNameTooltip() *lipgloss.Layer {
+	if !m.tooltipVisible(tooltipRailName) {
+		return nil
+	}
+	m.Tooltip.Shown = true
+	for _, h := range m.SidebarHits {
+		if h.Y0 != m.Tooltip.Key || h.Cut == "" {
+			continue
+		}
+		railW, renderW := m.GetSidebarWidth(), m.GetRenderWidth()
+		return m.railTooltipLayer(tooltipLabel(h.Cut, max(renderW-railW-1, 1), theme.UI()), h.Y0)
+	}
+	return nil
 }
 
 const hostSignInTooltip = federation.SignInSentence

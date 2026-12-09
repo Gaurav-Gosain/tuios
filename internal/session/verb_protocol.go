@@ -668,6 +668,22 @@ func buildVerbRegistry() map[string]verbEntry {
 			},
 			handler: (*Daemon).verbRemoveWorktree,
 		},
+		"unlock-worktree": {
+			scope: scopeDeny,
+			link:  needWrite,
+			params: []verbParam{
+				{Name: "session", Type: "string"},
+				{Name: "force", Type: "bool", Default: "false"},
+			},
+			returns: []verbParam{
+				{Name: "session", Type: "string"},
+				{Name: "branch", Type: "string"},
+				{Name: "path", Type: "string"},
+				{Name: "reason", Type: "string"},
+				{Name: "stale", Type: "bool"},
+			},
+			handler: (*Daemon).verbUnlockWorktree,
+		},
 		"fan": {
 			scope: scopeLaunch,
 			link:  needOpen,
@@ -3018,6 +3034,8 @@ func buildVerbRegistry() map[string]verbEntry {
 	maps.Copy(table, receiptVerbs())
 	maps.Copy(table, holdVerbs())
 	maps.Copy(table, trpVerbs())
+	maps.Copy(table, trpTokenVerbs())
+	maps.Copy(table, rexVerbs())
 	maps.Copy(table, taskVerifyVerbs())
 	maps.Copy(table, taskDispatchVerbs(verbParam{Name: "human_nonce", Type: "string"}))
 	maps.Copy(table, checkpointVerbs())
@@ -3071,9 +3089,9 @@ func (d *Daemon) handleJSONConnection(cs *connState, br *bufio.Reader) {
 		if err != nil {
 			switch {
 			case errors.Is(err, errVerbLineBusy):
-				_ = d.writeVerbError(cs, nil, "", newVerbError(ErrVerbBusy, err.Error()+"; nothing was done. Try again."))
+				_ = d.writeVerbError(cs, nil, "", newVerbError(ErrVerbBusy, err.Error()+". Nothing was done. Try again."))
 			case errors.Is(err, errVerbLineTooLong):
-				_ = d.writeVerbError(cs, nil, "", newVerbError(ErrVerbInvalidRequest, err.Error()+"; nothing was done"))
+				_ = d.writeVerbError(cs, nil, "", newVerbError(ErrVerbInvalidRequest, err.Error()+". Nothing was done"))
 			}
 			return
 		}

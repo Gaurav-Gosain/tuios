@@ -113,9 +113,52 @@ client on the server: read and type into every pane, run every verb, and
 read and write every file that the user can read and write. Give TRP access
 only to keys that you would give an SSH login.
 
+**Agent tokens.** An agent or a script on another machine can use an
+agent token in place of an SSH key. A token gets only what it names, until it
+expires or you revoke it:
+
+```sh
+# Read session work and type into its pane build, for 8 hours
+tuios server token create --label ci --grants read,write --session work --pane build --expires 8h
+
+tuios server token list
+tuios server token revoke ID
+```
+
+The settings do the same in Daemon, Agent tokens: make a token on a form,
+copy it once, and open a token to revoke it.
+
+A token names pane grants (`read`, `write`, `mail`, `fan`, `respond`,
+`files`, `task`, `admin`, as `tuios pane-grants` describes them) and TRP
+streams (`attach`, `transfer`, `forward`). `attach` and `transfer` reach
+past the grants, so they need `admin`, and a token with `admin` cannot be
+bound to a session. Every other grant reaches the session of its holder, as
+for a pane, so it needs `--session`. A token that names nothing grants nothing, so tuios
+refuses to make it. The token is shown once. tuios keeps only its SHA-256, in
+`tokens.json` in the state folder, with mode 0600. Only you, or a pane that
+holds `admin` and every grant of the token, can make or revoke one, and
+never over a host link. The expiry is 1 hour by default, at most 30 days.
+
+On the other machine, give the token in place of a key, in the environment
+or in a file. The client then loads no SSH key:
+
+```sh
+TUIOS_TRP_TOKEN=tt1_... tuios connect --pin SHA256:... tuios://buildbox --call capture-pane --params '{"session":"work"}'
+tuios connect --token-file ~/.config/ci/tuios-token tuios://buildbox/work
+```
+
+The server holds each daemon connection of the token to its grants, session
+and panes, as it holds a pane, so its verbs, the panes it types into and its
+events are those of a pane with the same grants. It refuses a stream the
+token does not name: `attach` for `tuios connect` without `--call`,
+`transfer` for `tuios cp`. A token reaches no folder of this machine with
+the `files` grant, since it has no pane folder. Revoke a token, or let it
+expire, and the server ends its sessions within a second, so a resume cannot
+bring them back.
+
 **Resume.** After a lost connection, the client sends a resume token. The
-token works only with the key that got it, and only after the client proves
-that key again.
+token works only with the key or the agent token that got it, and only after
+the client proves that key or gives that agent token again.
 
 ## Apps
 

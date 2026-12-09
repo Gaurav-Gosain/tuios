@@ -161,6 +161,11 @@ func runE2E(m *testing.M) (code int) {
 	}
 	_ = os.Setenv(testknob.Env, testknob.Merge(os.Getenv(testknob.Env), "card_check=1", "pane_scope=off"))
 	_ = os.Setenv(testknob.Env, testknob.Merge(os.Getenv(testknob.Env), "notice_burn=off"))
+	if err := setupSimSettle(); err != nil {
+		fmt.Fprintf(os.Stderr, "e2e: %v\n", err)
+		return 1
+	}
+	defer stopSimSettle()
 	unstub, err := installAgentStubs()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "e2e: %v\n", err)
@@ -235,6 +240,7 @@ type startOpts struct {
 	logPath       *string
 	logLimit      int64
 	wrap          []string
+	noChecks      bool
 }
 
 func start(t *testing.T, o startOpts) (*tuitest.Terminal, string) {
@@ -301,20 +307,22 @@ func startIn(t *testing.T, base string, o startOpts) *tuitest.Terminal {
 	}
 	eventsLog := filepath.Join(t.TempDir(), "events.log")
 	env = append(env, "TUIOS_EVENTS_LOG="+eventsLog)
-	railCheck := filepath.Join(t.TempDir(), "rail-check.log")
-	env = append(env, "TUIOS_RAIL_CHECK="+railCheck)
-	t.Cleanup(func() {
-		if b, err := os.ReadFile(railCheck); err == nil && len(b) > 0 {
-			t.Errorf("the rail cache served a stale rail:\n%s", b)
-		}
-	})
-	frameCheck := filepath.Join(t.TempDir(), "frame-check.log")
-	env = append(env, "TUIOS_FRAME_CHECK="+frameCheck)
-	t.Cleanup(func() {
-		if b, err := os.ReadFile(frameCheck); err == nil && len(b) > 0 {
-			t.Errorf("a frame differs from a fresh compose:\n%s", b)
-		}
-	})
+	if !o.noChecks {
+		railCheck := filepath.Join(t.TempDir(), "rail-check.log")
+		env = append(env, "TUIOS_RAIL_CHECK="+railCheck)
+		t.Cleanup(func() {
+			if b, err := os.ReadFile(railCheck); err == nil && len(b) > 0 {
+				t.Errorf("the rail cache served a stale rail:\n%s", b)
+			}
+		})
+		frameCheck := filepath.Join(t.TempDir(), "frame-check.log")
+		env = append(env, "TUIOS_FRAME_CHECK="+frameCheck)
+		t.Cleanup(func() {
+			if b, err := os.ReadFile(frameCheck); err == nil && len(b) > 0 {
+				t.Errorf("a frame differs from a fresh compose:\n%s", b)
+			}
+		})
+	}
 	env = append(env, o.env...)
 	env = withKnobs(append([]string{testknob.Env + "=notice_burn=off"}, env...))
 	marks := ""
@@ -389,6 +397,9 @@ func startIn(t *testing.T, base string, o startOpts) *tuitest.Terminal {
 	}
 	if term == nil {
 		term = tuitest.StartT(t, argv, opts...)
+	}
+	if marks == "" && !o.noSettleProbe && len(o.wrap) == 0 {
+		marks = simSettleMarksOf(term)
 	}
 	traceClient(t, term)
 	clientStarts.Store(term, clientStart{at: time.Now(), events: eventsLog, marks: marks})

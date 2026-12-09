@@ -37,7 +37,7 @@ func runTapeInteractive(tapeFile string) error {
 	fmt.Printf("Preparing tape script: %s\n", tapeFile)
 	fmt.Printf("Total commands: %d\n", len(commands))
 	fmt.Println("Press Ctrl+C to cancel, Ctrl+P to pause/resume playback")
-	fmt.Println("\nStarting TUIOS with tape playback...")
+	fmt.Println("\nStarting tuios with tape playback...")
 
 	userConfig, err := config.LoadUserConfig()
 	if err != nil {
@@ -185,7 +185,7 @@ func listTapeFiles(asJSON bool) error {
 	if len(files) == 0 {
 		dimStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
 		fmt.Printf("%s\n", dimStyle.Render("No tape recordings found"))
-		fmt.Printf("%s\n", dimStyle.Render("Use Ctrl+B, T, r in TUIOS to start recording"))
+		fmt.Printf("%s\n", dimStyle.Render("Use Ctrl+B, T, r in tuios to start recording"))
 		return nil
 	}
 

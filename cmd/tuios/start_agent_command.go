@@ -174,7 +174,7 @@ the id printed when the agent is not ready, and the command exits non-zero.`,
 	cmd.Flags().IntVar(&readyTimeout, "ready-timeout", 0, "Milliseconds to wait for the agent to be ready (default 120000)")
 	cmd.Flags().StringArrayVar(&env, "env", nil, "Pass a variable to the agent: NAME for your own value, NAME=VALUE to set one. Repeatable. PATH is sent too, except to a session on another machine")
 	cmd.Flags().StringSliceVar(&grants, "grants", nil, "What the agent may do through tuios, comma separated: read, write, mail, fan, files, task, respond, admin, or none (default: [agents.permissions], or the calling pane's own)")
-	cmd.Flags().StringVar(&preset, "preset", "", "Start from [agents.presets.NAME] of your config; the agent may then be left out")
+	cmd.Flags().StringVar(&preset, "preset", "", "Start from [agents.presets.NAME] of your config. Then you can leave out the agent")
 	cmd.Flags().BoolVar(&printID, "print-id", false, "Print only the new pane's full id")
 	cmd.Flags().BoolVar(&noWait, "no-wait", false, "Return once the agent has started, without waiting for it to be ready; --prompt is typed once it is")
 	addJSONFlag(cmd, &jsonOutput)

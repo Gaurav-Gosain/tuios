@@ -1034,3 +1034,57 @@ func TestChildrenThatFinishTogetherWakeTheParentOnce(t *testing.T) {
 		t.Fatalf("ASSERTION: a child's text was typed into the parent:\n%s", got)
 	}
 }
+
+// TestMailWakeSurvivesALiveUpgrade sends mail to a stand-in agent on
+// needs_input, upgrades the daemon live, and then brings the agent to rest. It
+// must get its one wake line from the new image.
+//
+// How this could pass wrongly, written down first:
+//   - The line could be typed before the upgrade. The pane is on needs_input
+//     then, and shows no typed line right after the upgrade.
+//   - The upgrade could be refused or fall back, leaving the old image's
+//     records in place. The result must say neither.
+//   - More mail after the upgrade would arm a wake on its own. None is sent.
+//
+// Negative control (NEGATIVE_CONTROLS.md): with restoreMailWakes cut, the
+// agent is never told.
+func TestMailWakeSurvivesALiveUpgrade(t *testing.T) {
+	requireReal(t, "live upgrade execs a new binary")
+	base := t.TempDir()
+	startHandoffDaemon(t, base)
+	second := copyTuios(t)
+	const session = "e2e-wakeupgrade"
+	if out, err := tuiosCLI(t, base, "new", session, "--detach"); err != nil {
+		t.Fatalf("create the session: %v\n%s", err, out)
+	}
+	agent := startMailAgent(t, base, session, "blocked")
+	if out, err := tuiosCLI(t, base, "set-agent-state", "-s", session, "-w", agent, "needs_input", "--kind", "approval", "-m", "approve Bash: make"); err != nil {
+		t.Fatalf("set-agent-state needs_input: %v\n%s", err, out)
+	}
+	if out, err := tuiosCLI(t, base, "send-agent-message", "-s", session, "-w", agent, "before the upgrade"); err != nil {
+		t.Fatalf("send-agent-message: %v\n%s", err, out)
+	}
+	res, out, err := daemonUpgrade(t, base, second)
+	if err != nil || res["fallback"] != false {
+		t.Fatalf("daemon upgrade: %v\n%s", err, out)
+	}
+	stayTrue(t, "no line is typed into an agent on needs_input", mailWakeWait, func() (bool, string) {
+		n, screen := gotLines(t, base, session, agent)
+		return n == 0, screen
+	})
+	if out, err := tuiosCLI(t, base, "set-agent-state", "-s", session, "-w", agent, "idle"); err != nil {
+		t.Fatalf("set-agent-state idle: %v\n%s", err, out)
+	}
+	deadline := time.Now().Add(mailWakeWait + uiTimeout)
+	pace := newPollPace(250 * time.Millisecond)
+	for {
+		n, screen := gotLines(t, base, session, agent)
+		if n == 1 && strings.Contains(screen, "GOT[You have 1 unread tuios message. Read it with:") {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("after the upgrade the agent was not told about its mail:\n%s", screen)
+		}
+		pace.wait()
+	}
+}

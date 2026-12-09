@@ -429,7 +429,7 @@ func dryRunAction(f taskFlags, window string, cfg *config.UserConfig, r actionRo
 		}
 	}
 	if !found {
-		return errors.New("no pane matches; name one with -w")
+		return errors.New("no pane matches. Name one with -w")
 	}
 	facts["selection"] = "<selection>"
 	for _, n := range a.ArgNames() {

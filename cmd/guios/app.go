@@ -76,7 +76,8 @@ type termEntry struct {
 }
 
 type App struct {
-	tillyS tillyState
+	seenDark bool
+	tillyS   tillyState
 
 	diffW       map[uint64]float32
 	tmls        map[string]*tmlView
@@ -174,6 +175,7 @@ type App struct {
 	mf                        multifocus
 	shots                     map[string]*paneShot
 	nav                       navigator
+	go2                       gotoState
 	pip                       pipState
 	subOpen                   map[string]bool
 	ka                        keepAwake
@@ -1204,11 +1206,13 @@ func (a *App) newSession(projectID string) {
 	a.newSessionOn(h, projectID)
 }
 
-func (a *App) newSessionOn(h *host, projectID string) {
+func (a *App) newSessionOn(h *host, projectID string) { a.newNamedSession(h, projectID, "") }
+
+func (a *App) newNamedSession(h *host, projectID, name string) {
 	if h.cl == nil {
 		return
 	}
-	p := proto.CreateParams{Project: projectID}
+	p := proto.CreateParams{Project: projectID, Name: name}
 	if cur := a.session(a.selected); cur != nil && a.hostOf(cur.ID) == h {
 		if projectID == "" || cur.Project == projectID {
 			p.Project, p.After = cur.Project, cur.ID

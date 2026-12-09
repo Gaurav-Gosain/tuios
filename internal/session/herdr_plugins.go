@@ -439,7 +439,7 @@ func (d *Daemon) findPluginAction(pluginID, actionID string) (*herdrplugin.Entry
 			}
 		}
 	}
-	return nil, herdrplugin.Action{}, herdrErr("ambiguous_plugin_action", "plugin action id matches more than one action; include plugin_id")
+	return nil, herdrplugin.Action{}, herdrErr("ambiguous_plugin_action", "the plugin action id matches more than one action. Give plugin_id too")
 }
 
 func (d *Daemon) herdrPluginEntryAny(id string) (*herdrplugin.Entry, *herdrError) {
@@ -563,7 +563,7 @@ func (d *Daemon) herdrPluginPaneOpen(cs *connState, params json.RawMessage) (any
 		}
 	case herdrplugin.PlacementSplit, herdrplugin.PlacementZoomed:
 		if in.Workspace != "" {
-			return nil, herdrErr("invalid_params", "split and zoomed plugin panes target an existing pane; use target_pane_id")
+			return nil, herdrErr("invalid_params", "a split or zoomed plugin pane needs a pane to target. Give target_pane_id")
 		}
 	case herdrplugin.PlacementTab:
 		if in.Target != "" || in.Direction != "" {

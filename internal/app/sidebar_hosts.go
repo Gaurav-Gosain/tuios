@@ -10,7 +10,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
 )
@@ -274,7 +273,7 @@ func (m *OS) attachedMachine() string {
 
 func (m *OS) hostGroupNodes() []sessiontree.Node {
 	if len(m.FederationHosts) == 0 {
-		return nil
+		return m.rexGroupNodes()
 	}
 	out := make([]sessiontree.Node, 0, len(m.FederationHosts)*2)
 	for _, h := range m.FederationHosts {
@@ -311,10 +310,13 @@ func (m *OS) hostGroupNodes() []sessiontree.Node {
 			})
 		}
 	}
-	return out
+	return append(out, m.rexGroupNodes()...)
 }
 
 func (m *OS) hostAttention(host string) (blocked int, worst string) {
+	if blocked, worst, ok := m.rexAttention(host); ok {
+		return blocked, worst
+	}
 	if !m.hostIsUp(host) {
 		return 0, ""
 	}
@@ -353,6 +355,9 @@ func isRemoteNode(n sessiontree.Node) bool {
 }
 
 func (m *OS) hostStatusByName(name string) string {
+	if status, ok := m.rexStatus(name); ok {
+		return status
+	}
 	for _, h := range m.FederationHosts {
 		if h.Name == name {
 			return h.Status
@@ -601,6 +606,7 @@ func (m *OS) drawHostRow(
 		}
 		recordHit(sidebarRowHost, GlobalSessionName, "", -1, 1)
 		*lines = append(*lines, compose(st.mark(pal, m.sidebarHostRow(node, cw, pal, add, st, collapsed))))
+		m.noteRailCut()
 		return
 	}
 
@@ -634,15 +640,21 @@ func (m *OS) drawHostRow(
 		}
 		recordHit(sidebarRowHost, node.Host, "", -1, 1)
 		*lines = append(*lines, compose(st.mark(pal, m.sidebarHostRowLit(node, cw, pal, add, st, collapsed, lit))))
+		m.noteRailCut()
 		return
 	}
 
 	st.Cursor = st.Cursor || isCursor(sidebarRowHostSession, node.Host, remoteSessionName(node))
 	recordHit(sidebarRowHostSession, node.Host, remoteSessionName(node), -1, 1)
 	*lines = append(*lines, compose(st.mark(pal, m.sidebarRemoteSessionRow(node, cw, variant, pal, st, showCounts))))
+	m.noteRailCut()
 }
 
 func (m *OS) createRemoteSession(host string) {
+	if server, ok := rexServerOf(host); ok {
+		m.createRexBlock(server)
+		return
+	}
 	m.cancelHostOpen()
 	if !m.hostIsUp(host) {
 		m.ShowNotification(host+" is unavailable", "warning", m.Settings.NotificationWarningDuration)
@@ -799,7 +811,7 @@ func (m *OS) sidebarHostRowLit(node sessiontree.Node, cw int, pal chromekit.Pale
 		}
 		nameRoom = sidebarNameAvail(cw, rightW)
 	}
-	name := sidebarStyle(rowBg, ink).Render(overlay.Truncate(title, nameRoom))
+	name := sidebarStyle(rowBg, ink).Render(m.railCutName(title, nameRoom))
 	gutter := sidebarGutter(here && collapsed, "", rowBg, pal, &m.Settings)
 	return sidebarComposeRuledRow(0, gutter, glyph, name, right, cw, rowBg, pal, &m.Settings)
 }
@@ -822,7 +834,7 @@ func (m *OS) sidebarRemoteSessionRow(node sessiontree.Node, cw, variant int, pal
 	if !keepCount {
 		right = ""
 	}
-	name := sidebarStyle(rowBg, ink).Render(overlay.Truncate(title, nameRoom))
+	name := sidebarStyle(rowBg, ink).Render(m.railCutName(title, nameRoom))
 	gutter := sidebarStyle(rowBg, nil).Render(" ")
 	glyph := sidebarStyle(rowBg, pal.FgMute).Render(m.Settings.GetRailBullet())
 	if m.hostIsUp(node.Host) && agentStateIndicator(node.AgentState) != "" {

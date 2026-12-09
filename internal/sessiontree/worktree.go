@@ -20,6 +20,10 @@ type WorktreeRef struct {
 	// Gone says the worktree directory no longer exists. The session is still
 	// listed, because a shell whose directory was removed under it still runs.
 	Gone bool
+	// Locked says git worktree lock holds the worktree, and LockStale that
+	// no live process holds the lock.
+	Locked    bool
+	LockStale bool
 	// Main says the session sits in the repository's main checkout, the
 	// directory holding the shared .git, rather than in a worktree split off
 	// it. Its repo row points here: activating the header opens this session.

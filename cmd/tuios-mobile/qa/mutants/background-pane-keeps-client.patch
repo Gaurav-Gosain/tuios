@@ -1,0 +1,15 @@
+--- a/cmd/tuios-mobile/backend.go
++++ b/cmd/tuios-mobile/backend.go
+@@ -267,10 +267,8 @@
+ func (b *backend) OpenPane(machine, session, window string, changed func()) phone.Pane {
+ 	p := &livePane{changed: changed, kick: make(chan struct{}, 1), b: b}
+ 	p.term = termview.New(80, 24, termview.Palette{}, nil)
+-	p.remote = func() (*dc.Remote, error) {
+-		r, _, err := b.remote(machine)
+-		return r, err
+-	}
++	r0, _, err0 := b.remote(machine)
++	p.remote = func() (*dc.Remote, error) { return r0, err0 }
+ 	ctx, cancel := context.WithCancel(context.Background())
+ 	p.cancel = cancel
+ 	b.mu.Lock()

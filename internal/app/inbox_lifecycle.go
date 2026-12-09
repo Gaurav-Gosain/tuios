@@ -555,7 +555,7 @@ func (m *OS) railPane(sessionID, windowID string) (state string, seq uint64, lab
 func (m *OS) SidebarAgentUnread(sessionID, windowID string) (tea.Cmd, bool) {
 	state, seq, label, ok := m.railPane(sessionID, windowID)
 	if !ok {
-		m.ShowNotification("That pane is on another machine; attach there to mark it unread", "warning", m.Settings.NotificationDuration)
+		m.ShowNotification("That pane is on another machine. Attach there to mark it unread", "warning", m.Settings.NotificationDuration)
 		return nil, true
 	}
 	if seq == 0 && state != "done" {
@@ -563,7 +563,7 @@ func (m *OS) SidebarAgentUnread(sessionID, windowID string) (tea.Cmd, bool) {
 		return nil, true
 	}
 	if state != "done" && state != "idle" && state != "unknown" {
-		m.ShowNotification(printableTitle(label)+" is "+sidebarStateWords(state)+"; a turn it finishes shows up by itself", "info", m.Settings.NotificationDuration)
+		m.ShowNotification(printableTitle(label)+" is "+sidebarStateWords(state)+". A turn it finishes shows up by itself", "info", m.Settings.NotificationDuration)
 		return nil, true
 	}
 	if w := m.GetFocusedWindow(); w != nil && w.ID == windowID && (sessionID == "" || sessionID == m.sidebarCurrentSessionID()) {

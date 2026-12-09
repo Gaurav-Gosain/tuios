@@ -1,0 +1,11 @@
+--- a/cmd/tuios-mobile/phone/inbox.go
++++ b/cmd/tuios-mobile/phone/inbox.go
+@@ -249,7 +249,7 @@
+ 	it := *r.Item
+ 	a.sheet = nil
+ 	go func() {
+-		if err := a.B.Approve(r.Machine, it, always); err != nil {
++		if err := a.B.Deny(r.Machine, it, ""); err != nil {
+ 			a.Toast("Not sent: " + err.Error())
+ 			return
+ 		}

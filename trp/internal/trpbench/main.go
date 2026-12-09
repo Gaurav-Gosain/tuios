@@ -73,6 +73,7 @@ func run(carrier, variant string, prof linkshim.Profile, dur time.Duration) (res
 		if err != nil {
 			return
 		}
+		transport.Admit(c)
 		go func() {
 			for {
 				open, st, err := session.AcceptStream(ctx, c)

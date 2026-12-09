@@ -60,7 +60,7 @@ func runLocal() error {
 		if !errors.Is(err, errDaemonUnreachable) {
 			return err
 		}
-		fmt.Fprintln(os.Stderr, "The TUIOS daemon did not start. This session runs standalone.")
+		fmt.Fprintln(os.Stderr, "The tuios daemon did not start. This session runs standalone.")
 		fmt.Fprintln(os.Stderr, "Sessions in this window are not saved. Run 'tuios daemon' to see why it fails.")
 	}
 
@@ -159,7 +159,7 @@ func runSSHServer(f sshServerFlags) error {
 
 	app.SetInputHandler(input.HandleInput)
 
-	log.Printf("Starting TUIOS SSH server on %s:%s", f.host, f.port)
+	log.Printf("Starting tuios SSH server on %s:%s", f.host, f.port)
 	if f.defaultSession != "" {
 		log.Printf("Default session: %s", f.defaultSession)
 	}

@@ -329,6 +329,7 @@ type OS struct {
 	// or the tuios menu key), SubMenuNone when none is.
 	SubMenu        SubMenu
 	LastPrefixTime time.Time // Time when prefix was activated
+	whichKeyTicked time.Time
 	// LockHeld is true while lock mode keeps a menu open after a repeatable
 	// action, until esc. See lock_mode.go.
 	LockHeld               bool
@@ -354,6 +355,8 @@ type OS struct {
 	LogMessages            []LogMessage // Store log messages
 	logList                listnav.State
 	msgView                messageViewState
+	relNotes               releaseNotesState
+	releaseNotesSeen       string
 	recentMessages         []messageEntry
 	notifHoverAt           time.Time
 	notifHoldSpent         bool
@@ -463,6 +466,7 @@ type OS struct {
 	screensaver            screensaverState
 	spotlight              spotlightState
 	motion                 motionState
+	welcome                welcomeMemo
 
 	shake                 shakeState
 	celebration           celebrationState
@@ -471,6 +475,7 @@ type OS struct {
 	arriving              bool
 	lastInteractionRender time.Time
 	frameWritten          frameWrittenClock
+	frameShown            func() bool
 	pointerMotionPending  bool
 	viewportResizing      bool
 	viewportResizeGen     uint64
@@ -955,6 +960,9 @@ type OS struct {
 	// Scrollback browser overlay
 	ShowScrollbackBrowser bool
 	ScrollbackBrowser     *scrollback.Browser
+	scrollbackCopy        *scrollbackCopy
+	scrollbackPreview     *scrollbackCopy
+	scrollbackMouse       CopyMouseGesture
 	// Command palette overlay
 	ShowCommandPalette  bool
 	fileSearch          bool
@@ -1037,6 +1045,10 @@ type OS struct {
 	// never writes it; it is refreshed by a Cmd, never inside Update. See
 	// sidebar_hosts.go.
 	FederationHosts []FederationHost
+	// RexServers is the daemon's last list-rex answer: the Rex servers it
+	// watches, with their sessions and blocks.
+	RexServers []session.RexServerRow
+	rexGen     uint64
 	// LocalLoad is the load of the machine the client's daemon runs on, as
 	// the last host listing carried it: Cores is 0 until one did.
 	LocalLoad             federation.Load
@@ -1052,6 +1064,7 @@ type OS struct {
 	hostTests             map[string]federation.HostReport
 	hostTestRunning       bool
 	hostsToApply          []string
+	agentTokens           agentTokensState
 	navigator             navigatorState
 	gotoPicker            gotoPickerState
 	navLayoutPick         string
@@ -1237,6 +1250,7 @@ type OS struct {
 	worktreePrompt      worktreePromptState
 	pluginApproval      pluginApprovalState
 	upgradeConfirm      upgradeConfirmState
+	worktreeUnlock      worktreeUnlockState
 	askpass             askpassState
 	prompt              promptState
 	pressingTapeKeys    bool
@@ -1282,6 +1296,11 @@ type OS struct {
 	// on the rail, keyed by host name. Persisted in the sidebar state file.
 	// See sidebar_hosts.go.
 	SidebarCollapsedHosts map[string]bool
+	// SidebarCollapsedProjects is the set of projects folded shut in the
+	// rail's projects section, keyed by host and repository root. Persisted in
+	// the sidebar state file. See sidebar_projects.go.
+	SidebarCollapsedProjects map[string]bool
+	projects                 projectsView
 	// SidebarHostOrder is the user's drag-defined order of the machine groups,
 	// applied over the daemon's sorted table (machines not named here keep
 	// their sorted order after the named ones). This machine is always first
@@ -1364,6 +1383,7 @@ type OS struct {
 	// keeps the key alive only while its row still renders as hovered.
 	SidebarMarqueeKey   string
 	SidebarMarqueeStart time.Time
+	railNameCut         string
 	sidebarMarqueeSeen  bool
 	// Sidebar keyboard focus scope (the rail). While SidebarFocused the rail owns
 	// the keyboard: pane and window bindings do not fire, and the cursor row is
@@ -1643,7 +1663,7 @@ func (m *OS) SwitchToSession(targetSession string) error {
 			}
 			return err
 		}
-		return errfmt.Errorf("switch to %q failed: %w; still on %q", targetSession, err, m.SessionName)
+		return errfmt.Errorf("switch to %q failed: %w. The client stays on %q", targetSession, err, m.SessionName)
 	}
 	from := lastSession{host: m.attachedMachine(), name: m.SessionName}
 	m.SessionName = m.DaemonClient.SessionName()

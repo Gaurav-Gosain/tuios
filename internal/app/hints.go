@@ -64,6 +64,7 @@ type hintsState struct {
 	alphabet string
 	typed    string
 	action   HintAction
+	openHere bool
 	dim      int
 	dimmed   map[[2]uint32]color.Color
 }
@@ -113,20 +114,46 @@ func (m *OS) hintsConfig() config.HintsConfig {
 
 // OpenHints is the hints action. It opens hints mode on the focused pane, or
 // on every pane the workspace shows when hints.all_panes is on.
-func (m *OS) OpenHints() { m.openHints(m.hintsConfig().AllPanes) }
+func (m *OS) OpenHints() { m.openHints(m.hintsConfig().AllPanes, false) }
 
 // OpenHintsAllPanes is the hints_all_panes action: hints mode on every pane
 // the workspace shows, whatever hints.all_panes says.
-func (m *OS) OpenHintsAllPanes() { m.openHints(true) }
+func (m *OS) OpenHintsAllPanes() { m.openHints(true, false) }
+
+// OpenPathHints is the open_path_here action: hints mode on the focused pane
+// with labels on its paths and file links only. A label opens its path with
+// the system app of this machine. A path on another machine opens as a copy
+// in the private cache here, read-only unless files.remote.read_only is off.
+func (m *OS) OpenPathHints() {
+	if !m.openHints(false, true) {
+		return
+	}
+	m.hints.openHere = true
+	text := "Type a label to open the path with the system app."
+	if w := m.GetFocusedWindow(); w != nil && m.paneFilesPlace(w).host != "" {
+		text = "Type a label to open a " + m.farCopyWord() + " here."
+	}
+	m.ShowNotification(text, "info", m.Settings.NotificationDuration)
+}
+
+func hintIsPath(match hintMatch) bool {
+	switch match.kind {
+	case hints.Path, hints.Diff:
+		return true
+	case hints.URL:
+		return strings.HasPrefix(strings.ToLower(match.openURL()), "file:")
+	}
+	return false
+}
 
 const hintsPaneStride = 1 << 24
 
-func (m *OS) openHints(all bool) {
+func (m *OS) openHints(all, pathsOnly bool) bool {
 	m.CloseHints()
 	window := m.GetFocusedWindow()
 	if window == nil || window.Terminal == nil {
 		m.ShowNotification("Open a pane first. Hints label the text in a pane.", "info", m.Settings.NotificationDuration)
-		return
+		return false
 	}
 	cfg := m.hintsConfig()
 	builtins, _ := hints.ParseBuiltins(cfg.Builtins)
@@ -160,7 +187,7 @@ func (m *OS) openHints(all bool) {
 		hidden = append(hidden, covered)
 		for _, match := range pane.find(matcher) {
 			at := match.cells[0]
-			if covered != nil && covered(at) {
+			if (covered != nil && covered(at)) || (pathsOnly && !hintIsPath(match)) {
 				continue
 			}
 			match.pane = len(state.panes)
@@ -192,15 +219,19 @@ func (m *OS) openHints(all bool) {
 		state.matches, targets = state.matches[:keep], targets[:keep]
 	}
 	if len(state.matches) == 0 {
-		if all {
+		switch {
+		case pathsOnly:
+			m.ShowNotification("No path to label in this pane.", "info", m.Settings.NotificationDuration)
+		case all:
 			m.ShowNotification("Nothing to label in the panes on this workspace.", "info", m.Settings.NotificationDuration)
-		} else {
+		default:
 			m.ShowNotification("Nothing to label in this pane.", "info", m.Settings.NotificationDuration)
 		}
-		return
+		return false
 	}
 	m.hints = state
 	m.CancelCopyFlash()
+	return true
 }
 
 func (m *OS) hintsWindows(focused *terminal.Window) []*terminal.Window {
@@ -427,12 +458,15 @@ func (m *OS) HintsPress(letter rune, action HintAction) tea.Cmd {
 		return nil
 	}
 	match := *hit
-	act := h.action
+	act, here := h.action, h.openHere
 	source := m.windowByID(h.panes[match.pane].windowID)
 	m.CloseHints()
 	if focused.InCopyMode() {
 		focused.ExitCopyMode()
 		focused.InvalidateCache()
+	}
+	if here {
+		return m.openHintHere(source, match)
 	}
 	return m.runHint(focused, source, match, act)
 }
@@ -524,6 +558,36 @@ func (m *OS) openHint(window *terminal.Window, match hintMatch) tea.Cmd {
 	default:
 		return m.copyHint(window, match, fmt.Sprintf("tuios opens only links and paths. Copied %d chars", hintChars(match.text)))
 	}
+}
+
+func (m *OS) openHintHere(window *terminal.Window, match hintMatch) tea.Cmd {
+	if match.kind == hints.URL {
+		if host, p, line, ok := m.farFileLink(m.placePaneFileURL(window, match.text)); ok {
+			m.CancelPendingCopy()
+			return m.pathAction(host, p, line, pathActSystem)
+		}
+		if why := m.hintFileBlocked(window); why != "" {
+			return m.copyHint(window, match, why+" Copied the link")
+		}
+		bare, _ := splitLineFragment(match.text)
+		p, ok := linkFilePath(bare)
+		if !ok {
+			return m.copyHint(window, match, "The link names a file on another machine. Copied the link")
+		}
+		m.CancelPendingCopy()
+		return m.pathAction("", p, 0, pathActSystem)
+	}
+	place := m.paneFilesPlace(window)
+	if place.why != "" {
+		return m.copyHint(window, match, place.why+" Copied the path")
+	}
+	p, why := m.panePathOn(window, place.host, match.text)
+	if why != "" {
+		return m.copyHint(window, match, why+" Copied the path")
+	}
+	_, line, _ := hints.SplitLineCol(match.text)
+	m.CancelPendingCopy()
+	return m.pathAction(place.host, p, line, pathActSystem)
 }
 
 var hintRemoteShells = []string{

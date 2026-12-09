@@ -12,7 +12,7 @@
     {
       "path": "appearance.background",
       "type": "string",
-      "description": "Background painted on every surface not set on its own (panes, desktop, window chrome, dock, rail): off (your terminal shows through), theme, or a colour (#rrggbb, 0-255, a slot name or a role name)",
+      "description": "Background of every surface that has no background of its own: panes, desktop, pane chrome, dock and rail. Use off (your terminal shows through), theme, or a colour (#rrggbb, 0-255, a slot name or a role name)",
       "default": "off",
       "accepted": [
         "off",
@@ -50,7 +50,7 @@
     {
       "path": "appearance.border_gradient_angle",
       "type": "int",
-      "description": "Direction of the focused border's gradient in degrees: 0 runs left to right, 90 top to bottom, 45 from the top left corner to the bottom right one",
+      "description": "Direction of the focused border's gradient, in degrees. 0 runs left to right, 90 top to bottom, 45 top left to bottom right",
       "default": "45",
       "max": 359
     },
@@ -309,7 +309,7 @@
     {
       "path": "appearance.pane_background",
       "type": "string",
-      "description": "Background behind pane content, the thin scrollbar over it and the scrollback browser: off, theme, or a colour (#rrggbb, 0-255, a slot name or a role name); empty follows appearance.background",
+      "description": "Background of pane content, its thin scrollbar and the scrollback browser. Use off, theme, or a colour (#rrggbb, 0-255, a slot name or a role name). Empty follows appearance.background",
       "default": "",
       "accepted": [
         "off",
@@ -334,7 +334,7 @@
     {
       "path": "appearance.popup_dim",
       "type": "int",
-      "description": "How much the screen behind a focused plain popup is darkened, as a percent. 0 is off; popup --dim overrides it.",
+      "description": "How much to darken the screen behind a focused plain popup, as a percent. 0 is off. popup --dim overrides it.",
       "default": "0",
       "max": 90
     },
@@ -525,7 +525,7 @@
     {
       "path": "appearance.sidebar.cursor_background",
       "type": "string",
-      "description": "Background of the row under the cursor while the rail has the keyboard: a colour (#rrggbb, 0-255, a slot name or a role name); empty keeps the theme's",
+      "description": "Background of the row under the cursor while the rail has the keyboard. Use a colour (#rrggbb, 0-255, a slot name or a role name). Empty keeps the theme's",
       "default": "",
       "color": true
     },
@@ -620,6 +620,7 @@
         "files",
         "agents",
         "git",
+        "projects",
         "spacer"
       ],
       "split": ","
@@ -702,7 +703,7 @@
     {
       "path": "appearance.window_chrome_background",
       "type": "string",
-      "description": "Background under pane borders and title bars, the lines between shared-border panes and the capture marquee: off, theme, or a colour (#rrggbb, 0-255, a slot name or a role name); empty follows appearance.background",
+      "description": "Background of pane borders, title bars, the lines between panes with shared borders and the capture marquee. Use off, theme, or a colour (#rrggbb, 0-255, a slot name or a role name). Empty follows appearance.background",
       "default": "",
       "accepted": [
         "off",
@@ -742,7 +743,7 @@
     {
       "path": "appearance.window_title_style",
       "type": "string",
-      "description": "Shape of a pane's title: pill is the name on a fill in the border's colour, with rounded caps; tab is the fill with no caps; plain is the name in the border's colour, with no fill",
+      "description": "Shape of a pane's title. pill: the name on a fill in the border's colour, with round caps. tab: the fill with no caps. plain: the name in the border's colour, with no fill",
       "default": "pill",
       "accepted": [
         "pill",

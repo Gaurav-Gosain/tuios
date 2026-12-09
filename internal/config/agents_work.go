@@ -217,7 +217,7 @@ func validateAgentWork(cfg *UserConfig, result *ValidationResult) {
 	}
 	if a := strings.TrimSpace(recap.Away); a != "" {
 		if d, err := time.ParseDuration(a); err != nil || d <= 0 {
-			warn("agents.recap", "away", fmt.Sprintf("'%s' is not a duration such as 10m; read as %s", recap.Away, DefaultRecapAway))
+			warn("agents.recap", "away", fmt.Sprintf("'%s' is not a duration such as 10m. tuios reads it as %s", recap.Away, DefaultRecapAway))
 		}
 	}
 	if h := strings.ToLower(strings.TrimSpace(cfg.Agents.HerdrProtocol)); h != "" && h != NormalizeHerdrProtocol(h) {
@@ -230,23 +230,23 @@ func validateAgentWork(cfg *UserConfig, result *ValidationResult) {
 	}
 	if v := strings.ToLower(strings.TrimSpace(cfg.Agents.SilentAfter)); v != "" && v != "off" {
 		if _, err := time.ParseDuration(v); err != nil {
-			warn("agents", "silent_after", fmt.Sprintf("'%s' is not a duration such as 10m; read as %s", cfg.Agents.SilentAfter, DefaultSilentAfter))
+			warn("agents", "silent_after", fmt.Sprintf("'%s' is not a duration such as 10m. tuios reads it as %s", cfg.Agents.SilentAfter, DefaultSilentAfter))
 		}
 	}
 	if k := cfg.Agents.Checkpoints.Keep; k < 0 || k > MaxCheckpointKeep {
 		warn("agents.checkpoints", "keep", fmt.Sprintf("%d is outside 1 to %d, so it reads as %d", k, MaxCheckpointKeep, cfg.Agents.Checkpoints.KeepCount()))
 	}
 	if q := cfg.Agents.Queue.Max; q < 0 || q > MaxQueueMax {
-		warn("agents.queue", "max", fmt.Sprintf("%d is outside 1 to %d; read as %d", q, MaxQueueMax, cfg.Agents.Queue.MaxEntries()))
+		warn("agents.queue", "max", fmt.Sprintf("%d is outside 1 to %d. tuios reads it as %d", q, MaxQueueMax, cfg.Agents.Queue.MaxEntries()))
 	}
 	for i, rule := range cfg.Agents.Approvals.Risk.Rules {
 		key := fmt.Sprintf("rule[%d]", i)
 		if strings.TrimSpace(rule.Name) == "" {
-			warn("agents.approvals.risk", key, "a rule has no name, so the Inbox could not say which rule matched; ignored")
+			warn("agents.approvals.risk", key, "a rule has no name, so the Inbox cannot say which rule matched. tuios ignores the rule")
 			continue
 		}
 		if _, err := regexp.Compile(rule.Pattern); err != nil || strings.TrimSpace(rule.Pattern) == "" {
-			warn("agents.approvals.risk", key, fmt.Sprintf("rule %q has no pattern RE2 can compile; ignored", rule.Name))
+			warn("agents.approvals.risk", key, fmt.Sprintf("rule %q has no pattern RE2 can compile. tuios ignores the rule", rule.Name))
 		}
 	}
 }

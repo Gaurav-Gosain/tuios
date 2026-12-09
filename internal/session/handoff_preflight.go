@@ -239,10 +239,10 @@ func (b UpgradeBinary) Unchanged() error {
 
 func checkBinaryInfo(path string, info os.FileInfo) error {
 	if uid, ok := fileUID(info); ok && uid != 0 && uid != os.Getuid() {
-		return errfmt.Errorf("%s is owned by user %d, not by you or root, so this daemon will not run it. Install it as yourself or as root", path, uid)
+		return errfmt.Errorf("user %[2]d owns %[1]s. You or root must own it, so this daemon does not run it. Install it as yourself or as root", path, uid)
 	}
 	if perm := info.Mode().Perm(); perm&0o022 != 0 {
-		return errfmt.Errorf("%s can be written by its group or by others (mode %04o), so this daemon will not run it. Make it writable only by its owner: chmod go-w %s", path, perm, path)
+		return errfmt.Errorf("its group or other users can write %s (mode %04o), so this daemon does not run it. Let only its owner write it: chmod go-w %s", path, perm, path)
 	}
 	return nil
 }

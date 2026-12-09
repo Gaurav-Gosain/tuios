@@ -31,7 +31,7 @@ type VerbClient struct {
 
 // ErrVerbClientBroken is wrapped by every call on a connection an earlier
 // call left out of step. Dial again.
-var ErrVerbClientBroken = errfmt.Errorf("the verb connection is out of step after an earlier failed call; dial again")
+var ErrVerbClientBroken = errfmt.Errorf("the verb connection is out of step after an earlier failed call. Dial again")
 
 // HostCallGuard, when set, is asked about every call a client makes to
 // another machine's daemon (a client that SetHost named). An error refuses

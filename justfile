@@ -264,6 +264,12 @@ test *args:
 test-pkg pkg *args:
     {{ NICE }} {{ TASKSET }} go test "$@"
 
+# Run it on the release commit, before the tag. See docs/CONTRIBUTING.md.
+# Record the daemon wire of this build as the fixtures of a release
+[group('test')]
+wire-fixtures version:
+    {{ NICE }} {{ TASKSET }} {{ quote(root / "scripts/wire-fixtures.sh") }} "$1"
+
 # Run the e2e suite, or the tests that match a pattern
 [group('test')]
 e2e pattern="" *args:

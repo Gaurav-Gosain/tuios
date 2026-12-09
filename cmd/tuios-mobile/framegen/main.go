@@ -1,0 +1,235 @@
+// Command framegen draws the phone app's screens with fixture data at the
+// sizes of design v2's frames, dark and light, through MyGo's headless
+// window. It is for comparing the screens with the design frames side by
+// side before a run on the emulator:
+//
+//	cd cmd/tuios-mobile && GOWORK=off go run ./framegen -out DIR
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"image/png"
+	"log"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/Gaurav-Gosain/mygo/ui"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+)
+
+var now = time.Date(2026, 12, 6, 9, 41, 0, 0, time.UTC)
+
+func ago(d time.Duration) int64 { return now.Add(-d).UnixNano() }
+
+type fixture struct {
+	machines []phone.Machine
+	fold     phone.Fold
+	keyboard bool
+	shared   bool
+}
+
+func (f *fixture) Snapshot() phone.Snapshot {
+	return phone.Snapshot{Machines: f.machines, Fold: f.fold, Keyboard: f.keyboard}
+}
+func (f *fixture) Approve(string, dc.AttentionItem, bool) error { return nil }
+func (f *fixture) Deny(string, dc.AttentionItem, string) error  { return nil }
+func (f *fixture) Reply(string, dc.Agent, string) error         { return nil }
+func (f *fixture) Thread(string, string) ([]dc.Message, error)  { return nil, nil }
+func (f *fixture) Windows(m, s string) ([]dc.WindowRow, error) {
+	return []dc.WindowRow{{ID: "w1", DisplayName: "auth-refresh"}, {ID: "w2", DisplayName: "shell"}}, nil
+}
+func (f *fixture) Layout(string, string) (*phone.Tree, error) {
+	return &phone.Tree{Row: true, Ratio: 0.58, A: &phone.Tree{Pane: "w1"}, B: &phone.Tree{Pane: "w2"}}, nil
+}
+func (f *fixture) SetLayout(string, string, *phone.Tree) error { return nil }
+func (f *fixture) OpenPane(m, s, w string, changed func()) phone.Pane {
+	screen := claudeScreen
+	if w == "w2" {
+		screen = shellScreen
+	}
+	p := &fakePane{screen: screen, shared: f.shared}
+	p.size(80, 24)
+	return p
+}
+func (f *fixture) Pair(context.Context, string, func(string)) error { return errors.New("no") }
+func (f *fixture) Add(context.Context, string, string) error        { return nil }
+func (f *fixture) Forget(string) error                              { return nil }
+func (f *fixture) Refresh()                                         {}
+func (f *fixture) PublicKey() string {
+	return "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyForFramesOnlyNotARealKey0000 tuios-mobile"
+}
+
+type fakePane struct {
+	t      *termview.Term
+	screen string
+	shared bool
+}
+
+func (p *fakePane) size(cols, rows int) {
+	if p.t == nil {
+		p.t = termview.New(cols, rows, termview.Palette{}, nil)
+	} else {
+		p.t.Resize(cols, rows)
+	}
+	_, _ = p.t.Write([]byte(esc + "[H" + esc + "[2J" + p.screen))
+}
+
+func (p *fakePane) Term() *termview.Term { return p.t }
+func (p *fakePane) Send([]byte)          {}
+func (p *fakePane) Err() string          { return "" }
+func (p *fakePane) Close()               {}
+func (p *fakePane) Fit(cols, rows int) {
+	f := p.t.Frame()
+	if p.shared || cols <= 0 || (f.Cols == cols && f.Rows == rows) {
+		return
+	}
+	p.size(cols, rows)
+}
+
+const esc = "\x1b"
+
+var claudeScreen = strings.Join([]string{
+	esc + "[32m●" + esc + "[0m " + esc + "[1mRead" + esc + "[0m(internal/auth/token.go)",
+	"  " + esc + "[2m⎿  Read 96 lines" + esc + "[0m",
+	esc + "[32m●" + esc + "[0m " + esc + "[1mUpdate" + esc + "[0m(internal/auth/token.go)",
+	"  " + esc + "[2m⎿  Updated token.go: 6 additions, 1 removal" + esc + "[0m",
+	esc + "[48;2;48;24;32m  42 " + esc + "[31m-  return time.Now().Before(t.ExpiresAt)" + esc + "[0m",
+	esc + "[48;2;24;40;24m  42 " + esc + "[32m+  return !t.ExpiresWithin(refreshSkew) " + esc + "[0m",
+	"",
+	"● The check used < and not <=, so a token at",
+	"  exactly 29 s never refreshed. Running the",
+	"  auth tests now.",
+	"",
+	esc + "[33m╭──────────────────────────────────────────╮" + esc + "[0m",
+	esc + "[33m│" + esc + "[0m " + esc + "[1mBash command" + esc + "[0m                             " + esc + "[33m│" + esc + "[0m",
+	esc + "[33m│" + esc + "[0m   go test ./internal/auth/... -run       " + esc + "[33m│" + esc + "[0m",
+	esc + "[33m│" + esc + "[0m     Refresh -count=1                     " + esc + "[33m│" + esc + "[0m",
+	esc + "[33m│" + esc + "[0m Do you want to proceed?                  " + esc + "[33m│" + esc + "[0m",
+	esc + "[33m│" + esc + "[0m " + esc + "[36m❯ 1. Yes" + esc + "[0m                                 " + esc + "[33m│" + esc + "[0m",
+	esc + "[33m│" + esc + "[0m   2. No, and tell Claude what to do      " + esc + "[33m│" + esc + "[0m",
+	esc + "[33m╰──────────────────────────────────────────╯" + esc + "[0m",
+}, "\r\n")
+
+var shellScreen = strings.Join([]string{
+	esc + "[34m~/src/web" + esc + "[0m " + esc + "[35mmain" + esc + "[0m",
+	"$ git status --short",
+	" M internal/auth/token.go",
+	" M internal/auth/token_test.go",
+	esc + "[34m~/src/web" + esc + "[0m " + esc + "[35mmain" + esc + "[0m",
+	"$ ",
+}, "\r\n")
+
+func fixtures() *fixture {
+	agents := []dc.Agent{
+		{Window: "w1", Session: "web", Name: "auth-refresh", Harness: "claude-code", State: dc.AgentNeedsInput, StateAt: ago(40 * time.Second), Cwd: "/home/me/src/web"},
+		{Window: "w3", Session: "api", Name: "flaky-tests", Harness: "codex", State: dc.AgentNeedsInput, StateAt: ago(2 * time.Minute)},
+		{Window: "w4", Session: "api", Name: "billing-split", Harness: "claude-code", State: dc.AgentWorking, StateAt: ago(4*time.Minute + 12*time.Second), Message: "Editing internal/billing/split.go"},
+	}
+	items := []dc.AttentionItem{
+		{ID: "a1", Kind: dc.AttentionApproval, Session: "web", Window: "w1", Harness: "claude-code", Name: "auth-refresh",
+			Summary: "approve Bash: go test ./internal/auth/... -run Refresh -count=1", RequestID: "r1", Options: []string{"once", "always", "deny"},
+			AlwaysScope: []string{"Bash(go test:*)"}, Since: ago(40 * time.Second)},
+		{ID: "a2", Kind: dc.AttentionQuestion, Session: "api", Window: "w3", Harness: "codex", Name: "flaky-tests",
+			Summary: "Quarantine TestUploadRetry, or fix the race in the upload queue?", Since: ago(2 * time.Minute)},
+	}
+	devbox := phone.Machine{Name: "devbox", Addr: "devbox:22", Via: "tuios://", Status: dc.TransportStatus{State: dc.TransportUp, Text: "Connected, tuios v0.14.0, 12 ms"}}
+	devbox.State = appui.State{Agents: agents, Items: items, Sessions: []dc.SessionRow{{Name: "web", Dir: "/home/me/src/web"}, {Name: "api", Dir: "/home/me/src/api"}}, Up: true}
+	devbox.State.Inbox = appui.BuildInbox(devbox.State.Agents, devbox.State.Items)
+
+	laptop := phone.Machine{Name: "laptop", Addr: "laptop:22", Via: "SSH", Status: dc.TransportStatus{State: dc.TransportUp, Text: "Connected over SSH, 31 ms"}}
+	lagents := []dc.Agent{{Window: "w9", Session: "tuios", Name: "docs-sync", Harness: "gemini", State: dc.AgentWorking, StateAt: ago(65 * time.Second), Message: "Reading cmd/tuios/flags.go"}}
+	laptop.State = appui.State{Agents: lagents, Sessions: []dc.SessionRow{{Name: "tuios", Dir: "/home/me/dev/tuios"}}, Up: true}
+	laptop.State.Inbox = appui.BuildInbox(lagents, nil)
+
+	build := phone.Machine{Name: "build-01", Addr: "build-01:22", Via: "SSH", Status: dc.TransportStatus{State: dc.TransportUp, Text: "Connected over SSH, 48 ms"}}
+	bagents := []dc.Agent{{Window: "w7", Session: "infra", Name: "migrations", Harness: "claude-code", State: dc.AgentErrored, StateAt: ago(6 * time.Minute), Reason: "relation users_v2 already exists"}}
+	build.State = appui.State{Agents: bagents, Sessions: []dc.SessionRow{{Name: "infra", Dir: "/srv/infra"}}, Up: true}
+	build.State.Inbox = appui.BuildInbox(bagents, nil)
+	return &fixture{machines: []phone.Machine{devbox, laptop, build}}
+}
+
+type shot struct {
+	name string
+	w, h int
+	fold phone.Fold
+	prep func(a *phone.App, f *fixture)
+}
+
+func main() {
+	out := flag.String("out", "frames", "folder for the PNG files")
+	only := flag.String("only", "", "draw only the frames whose name has this text")
+	flag.Parse()
+	if err := os.MkdirAll(*out, 0o755); err != nil {
+		log.Fatal(err)
+	}
+	pane := func(a *phone.App, f *fixture) {
+		a.Open(phone.Route{Kind: 0, Machine: "devbox", Session: "web", Window: "w1", Title: "auth-refresh", Harness: "claude-code"}, false)
+	}
+	shots := []shot{
+		{name: "phone-inbox", w: 393, h: 852},
+		{name: "phone-inbox-search", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.Search("api") }},
+		{name: "phone-inbox-nomatch", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.Search("deploy") }},
+		{name: "phone-inbox-one-machine", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { f.machines = f.machines[:1] }},
+		{name: "phone-approve", w: 393, h: 852, prep: func(a *phone.App, f *fixture) {
+			in := phone.BuildInbox(f.machines, "")
+			a.OpenItem(*in.Decision)
+		}},
+		{name: "phone-pane", w: 393, h: 852, prep: pane},
+		{name: "phone-pane-shared", w: 393, h: 852, prep: func(a *phone.App, f *fixture) {
+			f.shared = true
+			pane(a, f)
+		}},
+		{name: "phone-sessions", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.SetTab(phone.TabSessions) }},
+		{name: "phone-machines", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.SetTab(phone.TabMachines) }},
+		{name: "phone-settings", w: 393, h: 852, prep: func(a *phone.App, f *fixture) { a.SetTab(phone.TabSettings) }},
+		{name: "phone-landscape", w: 852, h: 393, prep: pane},
+		{name: "fold-open", w: 841, h: 701, prep: pane},
+		{name: "fold-book", w: 841, h: 701, fold: phone.Fold{Posture: appui.Book, Hinge: appui.Rect{X: 418, Y: 0, W: 6, H: 701}, Separating: true}, prep: pane},
+		{name: "fold-tabletop", w: 701, h: 841, fold: phone.Fold{Posture: appui.Tabletop, Hinge: appui.Rect{X: 0, Y: 418, W: 701, H: 6}, Separating: true}, prep: pane},
+		{name: "tablet", w: 1280, h: 800, prep: func(a *phone.App, f *fixture) {
+			a.Open(phone.Route{Kind: 1, Machine: "devbox", Session: "web", Title: "web"}, false)
+		}},
+	}
+	for _, sh := range shots {
+		for _, dark := range []bool{true, false} {
+			name := sh.name + map[bool]string{true: "-dark", false: "-light"}[dark]
+			if *only != "" && !strings.Contains(name, *only) {
+				continue
+			}
+			f := fixtures()
+			f.fold = sh.fold
+			app := phone.New(f, phone.Hooks{Version: "0.1.0"}, phone.Settings{Notifications: true})
+			app.SystemDark = dark
+			app.Now = func() time.Time { return now }
+			if sh.prep != nil {
+				sh.prep(app, f)
+			}
+			tt := ui.NewTesterWith(app.View, sh.w, sh.h, ui.TesterOptions{Dark: dark, Now: now})
+			tt.SetScale(2)
+			tt.SetInsets(24, 0, 16, 0)
+			for range 4 {
+				tt.Frame()
+			}
+			img := tt.Image()
+			path := filepath.Join(*out, name+".png")
+			fh, err := os.Create(path)
+			if err != nil {
+				log.Fatal(err)
+			}
+			if err := png.Encode(fh, img); err != nil {
+				log.Fatal(err)
+			}
+			_ = fh.Close()
+			fmt.Println(path)
+		}
+	}
+}

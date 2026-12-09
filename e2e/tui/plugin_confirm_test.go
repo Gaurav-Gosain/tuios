@@ -119,12 +119,16 @@ func TestPanePluginInstallConfirmedAtTheClient(t *testing.T) {
 	r.waitTrustDialog(t, term, "yes")
 	screen := squashed(term.Screen().Text())
 	for what, want := range map[string]string{
-		"pane":   "agent(pane" + r.agent[:min(8, len(r.agent))] + "insessione2e-trust-yes)askstoinstallthisplugin",
-		"id":     "e2e.trust1.0.0",
-		"runs":   "Itrunsonitsown,withyourrights:",
-		"grants": "Itcanusetuioswiththesegrants:",
-		"ui":     "uiShows",
-		"note":   "Grantsarenotasandbox.",
+		"pane":    "agent(pane" + r.agent[:min(8, len(r.agent))] + "insessione2e-trust-yes)askstoinstallthisplugin",
+		"id":      "e2e.trust1.0.0",
+		"runs":    "Itrunsonitsown,withyourrights:",
+		"grants":  "Itcanusetuioswiththesegrants:",
+		"ui":      "uiShows",
+		"note":    "Grantsarenotasandbox.",
+		"works":   "worksYes.Itusesplugin",
+		"kind":    "kindProcessplugin.",
+		"network": "networkNotdeclared.",
+		"licence": "licenceNolicencefile.",
 	} {
 		if !strings.Contains(screen, want) {
 			t.Errorf("ASSERTION: the dialog does not show the %s (%q):\n%s", what, want, term.Snapshot())

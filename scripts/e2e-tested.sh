@@ -27,7 +27,7 @@ set -uo pipefail
 repo=$1
 sha=$2
 
-runs=$(gh api "repos/$repo/actions/workflows/e2e-tui.yml/runs?head_sha=$sha&status=completed&per_page=20" \
+runs=$(gh api "repos/$repo/actions/workflows/e2e-tui.yml/runs?head_sha=$sha&per_page=20" \
 	--jq '.workflow_runs[] | select(.head_sha == "'"$sha"'" and (.event == "pull_request" or .event == "merge_group" or (.event == "push" and (.head_branch | startswith("land/"))))) | "\(.id) \(.html_url)"' 2>/dev/null) || exit 0
 
 while read -r id url; do

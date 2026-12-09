@@ -341,8 +341,10 @@ func (m *OS) sidebarClick(x, y int, right bool) bool {
 	}
 
 	switch hit.Kind {
-	case sidebarRowWindow, sidebarRowAgent:
+	case sidebarRowWindow, sidebarRowAgent, sidebarRowProjectPane:
 		m.sidebarFocusWindow(hit)
+	case sidebarRowProject:
+		m.SidebarToggleProjectCollapsed(hit.WindowID)
 	case sidebarRowAgentFilter:
 		m.SidebarCycleAgentsFilter()
 	case sidebarRowAgentSort:
@@ -533,8 +535,10 @@ func (m *OS) sidebarActivateRow(hit sidebarRowHit) {
 		m.sidebarSetCursorToHit(hit)
 	}
 	switch hit.Kind {
-	case sidebarRowWindow, sidebarRowAgent:
+	case sidebarRowWindow, sidebarRowAgent, sidebarRowProjectPane:
 		m.sidebarFocusWindow(hit)
+	case sidebarRowProject:
+		m.SidebarToggleProjectCollapsed(hit.WindowID)
 	case sidebarRowAgentFilter:
 		m.SidebarCycleAgentsFilter()
 	case sidebarRowAgentSort:
@@ -880,7 +884,7 @@ func (m *OS) openSidebarContextMenu(hit sidebarRowHit, x, y int) {
 	case sidebarRowFileCd, sidebarRowFileClose, sidebarRowFileUp, sidebarRowFileBack, sidebarRowFileEntry:
 		m.openFilesSectionMenu(x, y, m.fileMenuTargetFor(hit))
 		return
-	case sidebarRowWindow, sidebarRowAgent:
+	case sidebarRowWindow, sidebarRowAgent, sidebarRowProjectPane:
 		idx, ok := m.sidebarPickWindow(hit, false)
 		if !ok {
 			m.CloseContextMenu()

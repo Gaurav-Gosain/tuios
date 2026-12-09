@@ -8,7 +8,11 @@ import (
 )
 
 func waitingForChar(cm *terminal.CopyMode) bool {
-	return cm.Pending == terminal.CopyPendingChar
+	switch cm.Pending {
+	case terminal.CopyPendingChar, terminal.CopyPendingSetMark, terminal.CopyPendingJumpMark:
+		return true
+	}
+	return false
 }
 
 func takePendingG(cm *terminal.CopyMode, s *config.Settings) bool {
@@ -41,7 +45,11 @@ func armCharSearch(cm *terminal.CopyMode, key string, count int, fx *copyModeEff
 	fx.ShowNotification(key, "info", 0)
 }
 
-func takeSearchChar(keyStr string, cm *terminal.CopyMode, grid terminal.CopyGrid, fx *copyModeEffects) {
+func takeSearchChar(keyStr string, cm *terminal.CopyMode, grid terminal.CopyGrid, fx *copyModeEffects, s *config.Settings) {
+	if cm.Pending == terminal.CopyPendingSetMark || cm.Pending == terminal.CopyPendingJumpMark {
+		takeMarkChar(keyStr, cm, grid, fx, s)
+		return
+	}
 	cm.Pending = terminal.CopyPendingNone
 	fx.ShowNotification("", "info", 0)
 	if len(keyStr) != 1 || keyStr[0] < 32 || keyStr[0] > 126 {

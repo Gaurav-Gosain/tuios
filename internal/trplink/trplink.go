@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -35,6 +36,35 @@ type Message struct {
 	PaneSeq uint64
 }
 
+// Budget is a byte limit that several outboxes share, such as all the
+// attaches of one SSH key on a server.
+type Budget struct {
+	mu    sync.Mutex
+	used  int
+	limit int
+}
+
+// NewBudget allows up to limit bytes in all.
+func NewBudget(limit int) *Budget { return &Budget{limit: limit} }
+
+// Take reserves n bytes, or reports false when they do not fit.
+func (b *Budget) Take(n int) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.used+n > b.limit {
+		return false
+	}
+	b.used += n
+	return true
+}
+
+// Release gives back n bytes.
+func (b *Budget) Release(n int) {
+	b.mu.Lock()
+	b.used -= n
+	b.mu.Unlock()
+}
+
 // Outbox keeps the frames one side sent until the peer acknowledges them.
 type Outbox struct {
 	mu     sync.Mutex
@@ -43,6 +73,7 @@ type Outbox struct {
 	held   []msg.Attach
 	bytes  int
 	limit  int
+	budget *Budget
 	notify chan struct{}
 	err    error
 }
@@ -50,6 +81,15 @@ type Outbox struct {
 // NewOutbox keeps up to limit unacknowledged bytes.
 func NewOutbox(limit int) *Outbox {
 	return &Outbox{next: 1, limit: limit, notify: make(chan struct{})}
+}
+
+// NewSharedOutbox is NewOutbox whose bytes also count against b. The
+// outbox fails with ErrOutboxFull when b has no room, and gives its bytes
+// back to b when it is acknowledged or closed.
+func NewSharedOutbox(limit int, b *Budget) *Outbox {
+	o := NewOutbox(limit)
+	o.budget = b
+	return o
 }
 
 // Add splits m into frames and keeps them until they are acknowledged.
@@ -60,6 +100,12 @@ func (o *Outbox) Add(m Message) error {
 		return o.err
 	}
 	data := m.Data
+	if o.budget != nil && !o.budget.Take(len(data)) {
+		o.err = ErrOutboxFull
+		close(o.notify)
+		o.notify = make(chan struct{})
+		return o.err
+	}
 	for {
 		n := min(len(data), MaxPart)
 		f := msg.Attach{Seq: o.next, Data: append([]byte(nil), data[:n]...), More: n < len(data), Pane: m.Pane, PaneSeq: m.PaneSeq}
@@ -88,11 +134,16 @@ func (o *Outbox) Ack(seq uint64) {
 	}
 	o.acked = seq
 	i := 0
+	freed := 0
 	for i < len(o.held) && o.held[i].Seq <= seq {
-		o.bytes -= len(o.held[i].Data)
+		freed += len(o.held[i].Data)
 		i++
 	}
+	o.bytes -= freed
 	o.held = o.held[i:]
+	if o.budget != nil {
+		o.budget.Release(freed)
+	}
 }
 
 // Close ends the outbox with err. A Run on it returns err.
@@ -103,6 +154,11 @@ func (o *Outbox) Close(err error) {
 		o.err = err
 		close(o.notify)
 		o.notify = make(chan struct{})
+	}
+	if o.budget != nil {
+		o.budget.Release(o.bytes)
+		o.bytes = 0
+		o.held = nil
 	}
 }
 
@@ -226,6 +282,19 @@ func Run(ctx context.Context, st transport.Stream, out *Outbox, in *Inbox, deliv
 // attach id in StreamOpen.transfer.
 func PaneKey(id uint64, pane string) string {
 	return strconv.FormatUint(id, 16) + ":" + pane
+}
+
+// SplitPaneKey splits a key that PaneKey made.
+func SplitPaneKey(key string) (id uint64, pane string, ok bool) {
+	i := strings.IndexByte(key, ':')
+	if i <= 0 {
+		return 0, "", false
+	}
+	id, err := strconv.ParseUint(key[:i], 16, 64)
+	if err != nil {
+		return 0, "", false
+	}
+	return id, key[i+1:], true
 }
 
 // PeerError is the reason the peer gave when it ended the attach.

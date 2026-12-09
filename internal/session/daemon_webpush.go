@@ -59,6 +59,38 @@ type pushPayload struct {
 	Options   []string `json:"options,omitempty"`
 	Machine   string   `json:"machine"`
 	Truncated bool     `json:"truncated,omitempty"`
+
+	PromptID string       `json:"prompt_id,omitempty"`
+	Question string       `json:"question,omitempty"`
+	Choices  []pushChoice `json:"choices,omitempty"`
+	Actions  []string     `json:"actions,omitempty"`
+	PlanHead string       `json:"plan_head,omitempty"`
+}
+
+func contentFreePayload(typ, id string, count int) []byte {
+	data, _ := jsonx.Marshal(struct {
+		V           int    `json:"v"`
+		Type        string `json:"type"`
+		ID          string `json:"id"`
+		ContentFree bool   `json:"content_free"`
+		Count       int    `json:"count,omitempty"`
+	}{1, typ, id, true, count})
+	return data
+}
+
+type pushChoice struct {
+	N     int    `json:"n"`
+	Label string `json:"label"`
+}
+
+const pushQuestionMax = 200
+
+type pushExtras struct {
+	promptID string
+	question string
+	choices  []pushChoice
+	actions  []string
+	planHead string
 }
 
 const (
@@ -255,32 +287,97 @@ func (w *webPusher) list() []pushDevice {
 	return out
 }
 
-func pushSignature(it AttentionItem) string {
-	return it.Kind + "\x00" + it.RequestID + "\x00" + strings.Join(it.Options, ",") + "\x00" + strings.Join(it.Risk, ",")
+func pushSignature(it AttentionItem, ex pushExtras) string {
+	return it.Kind + "\x00" + it.RequestID + "\x00" + strings.Join(it.Options, ",") + "\x00" + strings.Join(it.Risk, ",") + "\x00" + ex.promptID + "\x00" + ex.planHead
+}
+
+func (w *webPusher) extras(it AttentionItem) pushExtras {
+	var ex pushExtras
+	d := w.n.d
+	switch it.Kind {
+	case AttentionAsk:
+		ex.question = pushnotify.Clip(it.Summary, pushQuestionMax)
+	case AttentionPlan:
+		if it.RequestID != "" && d.attention != nil {
+			if h, _, ok := d.attention.holdDetail(it.RequestID); ok {
+				ex.planHead = pushnotify.Clip(planHead(h.plan), pushQuestionMax)
+			}
+		}
+	}
+	if it.RequestID != "" || it.Session == "" || it.Window == "" || (it.Kind != AttentionApproval && it.Kind != AttentionQuestion) {
+		return ex
+	}
+	if d.manager == nil {
+		return ex
+	}
+	sess := d.manager.GetSession(it.Session)
+	if sess == nil {
+		return ex
+	}
+	look, verr := d.lookAtPrompt(sess, it.Window)
+	if verr != nil || !look.found || !look.prompt.Answerable() {
+		return ex
+	}
+	ex.promptID = look.id
+	q := printableLine(look.prompt.Message)
+	if q == "" {
+		q = it.Summary
+	}
+	ex.question = pushnotify.Clip(q, pushQuestionMax)
+	for _, o := range look.prompt.Options {
+		ex.choices = append(ex.choices, pushChoice{N: o.N, Label: printableLine(o.Label)})
+	}
+	ex.actions = look.prompt.Actions()
+	return ex
+}
+
+func planHead(plan string) string {
+	for line := range strings.Lines(plan) {
+		line = strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(line), "#"))
+		if line != "" {
+			return printableLine(line)
+		}
+	}
+	return ""
 }
 
 func (w *webPusher) note(action string, it AttentionItem) {
 	cfg := w.n.cfg.Load()
+	var ex pushExtras
+	if action != AttentionClosed && cfg != nil && cfg.On() {
+		ex = w.extras(it)
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.loadLocked()
 	if action == AttentionClosed {
 		delete(w.sent, it.ID)
-		w.enqueueLocked(it, pushClose)
+		w.enqueueLocked(it, pushClose, pushExtras{})
 		return
 	}
 	if cfg == nil || !cfg.On() {
 		return
 	}
-	sig := pushSignature(it)
+	sig := pushSignature(it, ex)
 	if prev, ok := w.sent[it.ID]; ok && prev == sig {
 		return
 	}
 	w.sent[it.ID] = sig
-	w.enqueueLocked(it, pushOpen)
+	w.enqueueLocked(it, pushOpen, ex)
 }
 
-func (w *webPusher) enqueueLocked(it AttentionItem, typ string) {
+func (w *webPusher) waitingLocked(dev *pushDevice) int {
+	n := 0
+	for _, sig := range w.sent {
+		kind, _, _ := strings.Cut(sig, "\x00")
+		if dev.wants(kind) {
+			n++
+		}
+	}
+	return n
+}
+
+func (w *webPusher) enqueueLocked(it AttentionItem, typ string, ex pushExtras) {
 	if len(w.devices) == 0 {
 		return
 	}
@@ -289,6 +386,7 @@ func (w *webPusher) enqueueLocked(it AttentionItem, typ string) {
 		V: 1, Type: typ, ID: it.ID, Kind: it.Kind, Session: it.Session, Window: it.Window,
 		Host: it.Host, Harness: it.Harness, Name: it.Name, Summary: it.Summary,
 		Risk: it.Risk, RequestID: it.RequestID, Options: it.Options, Machine: machine,
+		PromptID: ex.promptID, Question: ex.question, Choices: ex.choices, Actions: ex.actions, PlanHead: ex.planHead,
 	}
 	if typ == pushClose {
 		p = pushPayload{V: 1, Type: typ, ID: it.ID, Kind: it.Kind, Session: it.Session, Window: it.Window, Host: it.Host, Machine: machine}
@@ -307,6 +405,7 @@ func (w *webPusher) enqueueLocked(it AttentionItem, typ string) {
 	}
 	job := pushJob{payload: data, urgency: urgency, topic: pushnotify.Topic(machine + "\x00" + it.ID), ttl: ttl, itemID: it.ID, typ: typ}
 	cfg := w.n.cfg.Load()
+	contentFree := cfg != nil && cfg.WebPushContentFree()
 	now := time.Now()
 	for name, dev := range w.devices {
 		if !dev.wants(it.Kind) {
@@ -328,7 +427,11 @@ func (w *webPusher) enqueueLocked(it AttentionItem, typ string) {
 				w.hour[name] = append(times, now)
 			}
 		}
-		w.workerLocked(name).put(job)
+		j := job
+		if contentFree {
+			j.payload = contentFreePayload(typ, it.ID, w.waitingLocked(dev))
+		}
+		w.workerLocked(name).put(j)
 	}
 }
 
@@ -354,12 +457,21 @@ func fitPayload(p pushPayload) ([]byte, bool) {
 		}
 	}
 	p.Risk = nil
+	if len(p.Question) > 64 || len(p.PlanHead) > 64 {
+		p.Question, p.PlanHead = pushnotify.Clip(p.Question, 64), pushnotify.Clip(p.PlanHead, 64)
+		if data = marshal(p); len(data) <= pushnotify.MaxPayload {
+			return data, true
+		}
+	}
 	for limit := 512; ; limit /= 2 {
 		if data = marshal(p); len(data) <= pushnotify.MaxPayload || limit == 0 {
 			return data, true
 		}
-		for _, f := range []*string{&p.Summary, &p.Name, &p.Session, &p.Window, &p.Host, &p.Harness, &p.Machine} {
+		for _, f := range []*string{&p.Summary, &p.Name, &p.Session, &p.Window, &p.Host, &p.Harness, &p.Machine, &p.Question, &p.PlanHead} {
 			*f = pushnotify.Clip(*f, limit)
+		}
+		for i := range p.Choices {
+			p.Choices[i].Label = pushnotify.Clip(p.Choices[i].Label, limit)
 		}
 	}
 }

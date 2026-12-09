@@ -19,8 +19,8 @@ import (
 func newConfigCommand() *cobra.Command {
 	configCmd := &cobra.Command{
 		Use:   "config",
-		Short: "Manage TUIOS configuration",
-		Long:  `Manage TUIOS configuration file and settings`,
+		Short: "Show, edit and reset the config file",
+		Long:  `Show, edit and reset the tuios config file.`,
 	}
 
 	configCmd.AddCommand(
@@ -39,8 +39,8 @@ func newConfigCommand() *cobra.Command {
 func newConfigPathCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "path",
-		Short: "Print configuration file path",
-		Long:  `Print the path to the TUIOS configuration file`,
+		Short: "Print the path of the config file",
+		Long:  `Print the path of the tuios config file.`,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return printConfigPath()
 		},
@@ -50,8 +50,8 @@ func newConfigPathCommand() *cobra.Command {
 func newConfigEditCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "edit",
-		Short: "Edit configuration in $EDITOR",
-		Long: `Open the TUIOS configuration file in your default editor
+		Short: "Edit the config file in $EDITOR",
+		Long: `Open the tuios config file in your editor
 
 The editor is determined by checking $EDITOR, $VISUAL, or common editors
 like vim, vi, nano, and emacs in that order.`,
@@ -64,10 +64,10 @@ like vim, vi, nano, and emacs in that order.`,
 func newConfigResetCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "reset",
-		Short: "Reset configuration to defaults",
-		Long: `Reset the TUIOS configuration file to default settings
+		Short: "Reset the config file to the defaults",
+		Long: `Reset the tuios config file to the defaults.
 
-This will overwrite your existing configuration after confirmation.`,
+The command asks first. Then it overwrites your config file.`,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return resetConfigToDefaults()
 		},
@@ -217,7 +217,7 @@ func editConfigFile() error {
 		}
 	}
 	if editor == "" {
-		return errfmt.Errorf("no editor found. Please set $EDITOR environment variable")
+		return errfmt.Errorf("no editor found. Set the EDITOR environment variable and try again")
 	}
 
 	cmd := exec.Command(editor, configPath)
@@ -238,7 +238,7 @@ func resetConfigToDefaults() error {
 	}
 
 	if _, err := os.Stat(configPath); err == nil {
-		fmt.Printf("Warning: This will overwrite your existing configuration at:\n")
+		fmt.Printf("Warning: this overwrites your config file at:\n")
 		fmt.Printf("  %s\n\n", configPath)
 		fmt.Printf("Are you sure you want to reset to defaults? (yes/no): ")
 

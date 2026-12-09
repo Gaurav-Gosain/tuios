@@ -1,51 +1,83 @@
-# tuios-mobile (spike)
+# tuios-mobile
 
-The first tuios app for phones and tablets, on [MyGo](https://github.com/egoist/mygo)
-v0.11.1. It is a spike: it proves the path end to end and finds the walls. It is
-not a product yet.
+The tuios app for phones, foldables and tablets, on Android first. It is
+built with [MyGo](https://github.com/Gaurav-Gosain/mygo), from design v2.
 
-What it does:
+> **Experimental.** The app is new and has no release yet. Build it from
+> source as shown below.
 
-- Reaches the tuios daemon on a computer over the tuios host link. The phone has
-  no ssh binary, so the link's transport is an SSH client in Go
-  (golang.org/x/crypto/ssh) that runs `tuios stdio-proxy` on the computer. The
-  link layer itself is the desktop daemon's (`internal/federation`), run in the
-  app through `internal/dial`. Views talk to the `Transport` interface of
-  `internal/daemonclient`, which tuios:// (TRP over QUIC) fills next. The app
-  links the client side of tuios only, not the daemon.
-- Lists the sessions, their windows and the agents.
-- Shows a pane live: the daemon's stream of the pane into the apps' pane view
-  (`internal/appui/termview`, on `tuios.dev/vt`), drawn by MyGo's native UI,
-  with a key bar and a line of text to send. A tap on the pane brings up the keyboard; a hardware keyboard
-  types into the pane and hides the key bar.
-- Lays out by window size class (`internal/appui`): one screen at a time below
-  600 DIPs, the list beside a pane up to 840 DIPs, the list beside two panes
-  from 840 DIPs.
-- Puts an agent that waits for the person in a notification: what it asks, with
-  Approve, Deny and a reply typed in the notification. The answer goes to the
-  agent with the daemon's `respond` verb, as the person (`attach-presence` on a
-  link stream marked human). A reply to a menu goes to the agent as mail.
-  The notification is a MyGo plugin (`agentnotify`): Kotlin on Android, Swift
-  on iOS.
+It shows what your agents need from you and lets you answer:
+
+- **Inbox**: a search by agent, session, machine, harness and question,
+  and a machine pill. An approval as a card with Allow and Deny, an approve sheet
+  with Always allow, and a reply. Then what else waits, what works and
+  what failed.
+- **Agents** and their thread, **sessions** and their panes, **machines**
+  and **settings**.
+- **Panes**: one pane at a time on a compact screen, sized to fit the
+  screen while no TUI client shows its session (see below). On a large screen the
+  session's layout tree is drawn as tiles, the panes that wait first, with
+  chips for the panes that do not fit. A key bar shows only when no
+  hardware keyboard is there. Gestures run action ids
+  (`internal/appui/gestures.go`). A mouse and a trackpad work.
+- **Foldables**: the app reads the fold posture and keeps content off the
+  hinge (`fold`, FF1), and reads hardware keyboards and pointers
+  (`hwinput`, FF2).
+- **Notifications** with Allow, Deny and an inline reply, also from the
+  shade while the app is in the background. The app asks for the
+  permission once: after the first machine is added, or when the person
+  turns notifications on.
+
+The app links the client side of tuios only. It reaches the daemon with
+tuios:// (TRP) when the machine runs `tuios server --listen`, and
+otherwise over SSH with `tuios stdio-proxy`, through the desktop link
+layer (`internal/federation` by way of `internal/dial`).
+
+## Pane size
+
+On a compact screen the phone asks for the grid that fits it at the text
+size in use: about 45 columns on a phone. It holds a `yield` lease on the
+pane (docs/protocol.md, The size lease), renewed every 10 seconds:
+
+- While no TUI client shows the session, the daemon sizes the pane to the
+  phone.
+- While a TUI client shows the session, the pane keeps that client's size
+  and the phone draws it smaller, then pans it sideways (FORMFACTORS.md:
+  the pane is not made narrower for a phone that shares it).
+- Under `window_size latest`, the phone counts as a client: input from the
+  phone makes it the latest client, and input at the TUI client takes the
+  size back. This is the daemon's rule for every viewer.
+- On medium and larger screens the phone asks for no size.
+
+When the phone leaves the pane, the lease ends and the pane goes back to
+the size its clients asked for. Over a host link that is 15 seconds after
+the stream closes.
+
+## Pair
+
+On the machine, run `tuios pair` and scan the code. The phone sends its
+key and keeps the machine's host key. Or choose **Type an address**, give
+`host:port` for SSH or `tuios://host:port`, and add the key the app shows
+to authorized_keys on the machine with
+`command="tuios stdio-proxy --as phone"`.
 
 ## Build and run
 
-The module is its own: it needs MyGo v0.11.1, which the tuios module does not
-carry. Build it outside the workspace.
+The module is its own. Build it outside the workspace with the MyGo CLI
+of the fork:
 
 ```sh
-go install github.com/egoist/mygo/cmd/mygo@v0.11.1
+go install github.com/Gaurav-Gosain/mygo/cmd/mygo@<the version in go.mod>
 cd cmd/tuios-mobile
 GOWORK=off mygo build -platform android/arm64 .   # dist/android/*.apk
-GOWORK=off mygo dev -platform android .           # on the emulator or device adb reaches
+GOWORK=off mygo dev -platform android .           # on the device adb reaches
 ```
 
 ## Try it against a scratch daemon
 
-`devhost` is an SSH server for a computer whose own sshd you do not want to touch.
-It runs `tuios stdio-proxy --as DEVICE` for each session, the command that
-`tuios pair` forces for a phone's key, and takes the keys in its own
-authorized_keys file.
+`devhost` is an SSH server for a machine whose own sshd you do not want
+to touch. It runs `tuios stdio-proxy --as DEVICE` for each session and
+takes the keys in its own authorized_keys file.
 
 ```sh
 GOWORK=off go build -o devhost ./devhost
@@ -59,8 +91,47 @@ Give the daemon a policy for the device that allows answers:
 allow = ["list", "mail", "open", "write", "respond"]
 ```
 
-Add the key that the app shows on its first screen to STATE/authorized_keys. An
-Android emulator reaches the computer's 127.0.0.1 at 10.0.2.2.
+An Android emulator reaches the machine's 127.0.0.1 at 10.0.2.2.
 
-`TestAppTransportOverSSH` and `TestAppModelAnswersAnApprovalOverSSH` in
-`e2e/tui` drive the same path without a phone.
+## Check it
+
+- `qa/first10.sh` runs the first ten minutes of a new user on an emulator
+  against a scratch daemon, and checks each answer at the agent's hook.
+  `qa/mutants/allow-sends-deny.patch` is a bug it must catch.
+- `qa/fit.sh` checks that a pane fits the phone when the phone holds it
+  alone, keeps a TUI client's size while one shows the session, and keeps
+  its size on an open foldable and a tablet.
+  `qa/mutants/fit-without-yield.patch` is a bug it must catch. The QA
+  scripts share `qa/lib.sh`.
+- `qa/search.sh` checks the Inbox search: a search for one agent shows its
+  approval on the card, and Allow reaches that agent and not the other.
+  `qa/mutants/search-keeps-decision.patch` is a bug it must catch.
+- `qa/stale.sh` checks approvals that can no longer be answered: when the
+  program in a pane ends, its approval leaves the Inbox; when a hold ends,
+  the sheet and the row say why and offer no Allow button.
+- `qa/polish.sh` checks at phone width, with the on-screen keyboard: the
+  tab bar covers no part of a screen and hides with the keyboard, the key
+  bar shows only whole keys, the app asks for notifications once, after a
+  machine is added, and not when an approval comes while it is in the
+  background, and an ended hold keeps its reason after the app starts
+  again. Each `qa/mutants/polish-*.patch` is a bug it must catch.
+- `qa/background.sh` covers the app with the Settings app for 10 s, 30 s
+  and 120 s, then types into a pane at once: the text must reach the pane
+  and its output must show on the phone in 15 s. Android 15 and later ends
+  the sockets of an app in the background a few seconds after it leaves
+  the screen, so the pane must follow the link that the app makes again.
+  `qa/mutants/background-pane-keeps-client.patch` is a bug it must catch.
+  With `-t` the link is tuios:// (TRP over QUIC): a TRP server runs
+  beside the scratch daemon, the phone learns its pin over SSH, and the
+  script stops the SSH host, so only TRP carries the link. Both mutants
+  `background-pane-keeps-client.patch` and
+  `background-trp-never-dialled.patch` are bugs it must catch.
+- `qa/glyphs.sh` checks that block and box drawing characters show no
+  seam between cells at three text sizes, pixel by pixel on the frames.
+  `qa/mutants/glyphs-from-font.patch` is a bug it must catch.
+  `TestBlockArtHasNoSeams` checks the same without a device, at five
+  densities.
+- `framegen` draws every screen at phone, fold and tablet sizes, in dark
+  and light, without a device.
+- `TestAppTransportOverSSH` and `TestAppModelAnswersAnApprovalOverSSH` in
+  `e2e/tui` drive the link without a phone.

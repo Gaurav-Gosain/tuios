@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -90,6 +91,8 @@ var fileKeys = []FileKey{
 
 	{Path: "daemon.agent_binaries", Type: FileKeyList, Section: "daemon", Default: "[]",
 		Description: "More program names to treat as agents, added to the built-in list."},
+	{Path: "rex.servers", Type: FileKeyList, Section: "daemon", Default: "[]",
+		Description: "More Rex servers to list: a tailnet host, host:port, http://host:port or unix:///path. This machine's Rex server and its hosts are listed without it."},
 	{Path: "daemon.single_client", Type: OptionBool, Section: "daemon", Default: "false",
 		Description: "Keep one client for each session. Each attach detaches the other clients of the session, as tuios attach -d does."},
 	{Path: "daemon.ssh_agent", Type: OptionString, Section: "daemon", Default: "off", Accepted: []string{"off", "follow"},
@@ -97,7 +100,7 @@ var fileKeys = []FileKey{
 	{Path: "daemon.display", Type: OptionString, Section: "daemon", Default: "follow", Accepted: []string{"follow", "off"},
 		Description: "follow gives the new panes of a daemon with no display the display of the local client. off gives them none."},
 	{Path: "daemon.respond_from_shell", Type: OptionBool, Section: "daemon", Default: "false",
-		Description: "Let a program that runs outside every pane act for you: answer the prompt of an agent, answer an ask-human question and close an Inbox item. Rex actions use it. tuios refuses a caller inside a pane either way."},
+		Description: "Let a program outside every pane act for you. It can answer the prompt of an agent, answer an ask-human question and close an Inbox item. Rex actions use it. tuios refuses a caller inside a pane either way."},
 
 	{Path: "hosts.NAME.addr", Type: OptionString, Section: "hosts", Default: "required",
 		Description: "The address of the machine: anything ssh accepts, an ssh_config alias too. tuios ignores and logs a host with no addr, or with one that starts with -."},
@@ -152,7 +155,7 @@ var fileKeys = []FileKey{
 		Description: "The path to the tailscaled socket, when it is not in the usual place."},
 
 	{Path: "agents.herdr_protocol", Type: OptionString, Section: "agents", Default: "always", Accepted: []string{"always", "agents", "off"},
-		Description: "Which panes learn about the socket for the herdr pane state protocol: always for every pane, agents for a pane that starts such a harness, off for none."},
+		Description: "Which panes get the socket of the herdr pane state protocol. always: every pane. agents: a pane that starts such a harness. off: no pane."},
 	{Path: "agents.host_program_status", Type: OptionString, Section: "agents", Default: "session", Accepted: []string{"session", "panes", "off"},
 		Description: "How tuios reports the agent states of its panes to your terminal, with OSC 7501. session sends one record for the session, panes one for each pane. When it is not set, a client in a Rex block uses panes."},
 	{Path: "agents.silent_after", Type: OptionString, Section: "agents", Default: goDuration(DefaultSilentAfter),
@@ -188,7 +191,7 @@ var fileKeys = []FileKey{
 	{Path: "agents.mail.archive", Type: OptionBool, Section: "agents", Default: "true",
 		Description: "Keep the mail that a session's ring drops in a file in the state folder, until the session ends. The file holds the mail text."},
 	{Path: "agents.checkpoints.enabled", Type: OptionBool, Section: "agents", Default: "true",
-		Description: "Save the git work tree of the pane of an agent each time the agent ends a turn that changed a file."},
+		Description: "Save the git work tree of an agent pane when the agent ends a turn that changed a file."},
 	{Path: "agents.checkpoints.keep", Type: OptionInt, Section: "agents", Default: strconv.Itoa(DefaultCheckpointKeep),
 		Description: "How many checkpoints one pane keeps, at most 1000. 0 uses the default."},
 	{Path: "agents.checkpoints.max_untracked_mb", Type: OptionInt, Section: "agents", Default: strconv.Itoa(DefaultCheckpointMaxUntrackedMB),
@@ -217,16 +220,18 @@ var fileKeys = []FileKey{
 	{Path: "notify.triggers.mail", Type: OptionBool, Section: "notify", Default: "false", Description: "Notify for agent mail to you."},
 	{Path: "notify.triggers.errored", Type: OptionBool, Section: "notify", Default: "false", Description: "Notify for an agent that stopped on an error."},
 	{Path: "notify.triggers.finished", Type: OptionBool, Section: "notify", Default: "false", Description: "Notify for an agent that finished a turn."},
-	{Path: "notify.ntfy", Type: FileKeyTable, Section: "notify", FileOnly: "holds a secret token; not for a panel any client can open", Default: "none",
+	{Path: "notify.ntfy", Type: FileKeyTable, Section: "notify", FileOnly: "holds a secret token. A panel that any client can open does not show it", Default: "none",
 		Description: "Send with ntfy: url (the topic), priority (1 to 5), and token, token_env or token_file."},
-	{Path: "notify.pushover", Type: FileKeyTable, Section: "notify", FileOnly: "holds a secret user key and token; not for a panel any client can open", Default: "none",
+	{Path: "notify.pushover", Type: FileKeyTable, Section: "notify", FileOnly: "holds a secret user key and token. A panel that any client can open does not show it", Default: "none",
 		Description: "Send with Pushover: user and token, each also as _env or _file, and url for a relay."},
-	{Path: "notify.webhook", Type: FileKeyTable, Section: "notify", FileOnly: "holds a secret token; not for a panel any client can open", Default: "none",
+	{Path: "notify.webhook", Type: FileKeyTable, Section: "notify", FileOnly: "holds a secret token. A panel that any client can open does not show it", Default: "none",
 		Description: "Send a JSON POST to url. token, token_env or token_file adds an Authorization: Bearer header."},
 	{Path: "notify.webpush.subject", Type: OptionString, Section: "notify", Default: DefaultWebPushSubject,
 		Description: "The VAPID subject: an https URL or a mailto: address that a push service can use to contact you."},
 	{Path: "notify.webpush.allow_insecure", Type: OptionBool, Section: "notify", Default: "false",
 		Description: "Let tuios send to a push service on a loopback or private address, by https or http."},
+	{Path: "notify.webpush.content_free", Type: OptionBool, Section: "notify", Default: "false",
+		Description: "Send pushes with no names and no text. The phone shows how many items wait. You answer in the app."},
 
 	dockLookKey("dock.left"),
 	dockLookKey("dock.center"),
@@ -287,7 +292,7 @@ var fileKeys = []FileKey{
 		Description: "A rail on the left edge, apart from the main rail. Its keys: enabled, width, sections, session, session_workspace (1 to 9, or 0 for every workspace), custom, and the subagent keys of [appearance.sidebar]."},
 	{Path: "appearance.sidebar.right", Type: FileKeyTable, Section: "sidebar", Default: "none",
 		Description: "A rail on the right edge, with the same keys as appearance.sidebar.left."},
-	{Path: "appearance.sidebar.agent_row", Type: FileKeyTable, Section: "sidebar", FileOnly: "a free-form table of tokens and colour rules; the Agent row on the Sidebar tab shows its summary", Default: "built in",
+	{Path: "appearance.sidebar.agent_row", Type: FileKeyTable, Section: "sidebar", FileOnly: "a free-form table of tokens and colour rules. The Agent row on the Sidebar tab shows its summary", Default: "built in",
 		Description: "What an agent row of the rail shows, and the rules that colour its parts. See CONFIGURATION.md."},
 	{Path: "appearance.scroll_column_presets", Type: FileKeyList, Section: "appearance", Default: "[33, 50, 55, 67, 90, 100]",
 		Description: "The widths that scroll_cycle_width steps through in the scrolling layout, in percent of the screen."},
@@ -326,7 +331,7 @@ var fileKeys = []FileKey{
 		Description: "Actions of your own: a name, and a label, icon, key, targets, when and trusted. See CONFIGURATION.md."},
 	{Path: "menus.NAME", Type: FileKeyTable, Section: "actions and menus", Default: "none",
 		Description: "A menu of your own, or a change to a shipped menu: title, sticky, items, add, after and remove."},
-	{Path: "scratch.session", Type: OptionString, Section: "scratch", FileOnly: "no longer used; tuios names it when it loads a config that has it",
+	{Path: "scratch.session", Type: OptionString, Section: "scratch", FileOnly: "no longer used. tuios names it when it loads a config that has it",
 		Description: "No longer used. The scratch popup runs a plain shell. tuios names the key when it loads a config that has it."},
 	{Path: "plugins.enabled", Type: FileKeyList, Section: "plugins", Default: "[]",
 		Description: "The ids of the plugins that tuios runs. tuios plugins enable and disable change it."},
@@ -335,12 +340,16 @@ var fileKeys = []FileKey{
 }
 
 var fileKeysSkipped = map[string]string{
-	"keybindings": "a binding section; see KEYBINDINGS.md",
-	"hooks":       "a map of event to commands; see HOOKS.md",
+	"keybindings": "a binding section. See KEYBINDINGS.md",
+	"hooks":       "a map of event to commands. See HOOKS.md",
 }
 
 // FileKeys returns every file key, with the defaults that DefaultConfig sets.
 func FileKeys() []FileKey {
+	return slices.Clone(fileKeysWithDefaults())
+}
+
+var fileKeysWithDefaults = sync.OnceValue(func() []FileKey {
 	def := DefaultConfig()
 	out := slices.Clone(fileKeys)
 	for i, k := range out {
@@ -349,7 +358,7 @@ func FileKeys() []FileKey {
 		}
 	}
 	return out
-}
+})
 
 // IsFileKey reports whether path is a file key, or a key inside a table that
 // is one.

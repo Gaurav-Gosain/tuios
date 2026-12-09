@@ -3,11 +3,16 @@
   "name": "random-2",
   "message": "Welcome",
   "input": "random-2.bin",
-  "input_hex": "12031b5b6d18ffffffffffffffffff01",
-  "canonical_hex": "12031b5b6d18ffffffffffffffffff01",
+  "input_hex": "0a031b5b6d12051b5b6d00ff20012a01613204776f726b",
+  "canonical_hex": "0a031b5b6d12051b5b6d00ff20012a01613204776f726b",
   "value": {
-    "caps": "18446744073709551615",
-    "resume_token": "G1tt"
+    "principal": "a",
+    "resume_token": "G1ttAP8=",
+    "resumed": true,
+    "scopes": [
+      "work"
+    ],
+    "session_id": "G1tt"
   },
   "note": "random field values, fields in number order"
 }

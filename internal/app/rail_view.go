@@ -125,7 +125,9 @@ func (v *railView) click(x, y int) tea.Cmd {
 	v.note = ""
 	m := v.m
 	switch h.Kind {
-	case sidebarRowWindow, sidebarRowAgent:
+	case sidebarRowProject:
+		m.SidebarToggleProjectCollapsed(h.WindowID)
+	case sidebarRowWindow, sidebarRowAgent, sidebarRowProjectPane:
 		if h.WindowID == "" {
 			return nil
 		}

@@ -392,7 +392,7 @@ func ValidPath(path string) error {
 	case strings.ContainsRune(path, 0):
 		return errors.New("path holds a NUL byte")
 	case filepath.IsAbs(path) || strings.HasPrefix(path, "/") || strings.HasPrefix(path, "\\"):
-		return errfmt.Errorf("%q is absolute; name it relative to the repository root", path)
+		return errfmt.Errorf("%q is absolute. Name it relative to the repository root", path)
 	}
 	if slices.Contains(strings.FieldsFunc(path, func(r rune) bool { return r == '/' || r == '\\' }), "..") {
 		return errfmt.Errorf("%q leaves the repository", path)

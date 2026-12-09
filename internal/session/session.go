@@ -1154,6 +1154,8 @@ type PTY struct {
 	heldNanos                              atomic.Int64
 	terminalTook                           atomic.Uint64
 	spentAt                                uint64
+	framesRead                             atomic.Uint64
+	spentFrames                            uint64
 	pacingReportAt                         time.Time
 	pacingReported                         pacingCounts
 
@@ -1231,11 +1233,13 @@ type PTY struct {
 	lastProgress  atomic.Int64
 	agentNotify   atomic.Pointer[paneNotification]
 
-	progStatus        progstatus.Store
-	progStatusDirty   atomic.Bool
-	resume            *paneResume
-	chunkGroup        atomic.Int64
-	progStatusApplyMu sync.Mutex
+	progStatus         progstatus.Store
+	progStatusDirty    atomic.Bool
+	progStatusOriginMu sync.Mutex
+	progStatusOutside  bool
+	resume             *paneResume
+	chunkGroup         atomic.Int64
+	progStatusApplyMu  sync.Mutex
 
 	title    atomic.Pointer[string]
 	iconName atomic.Pointer[string]
@@ -1336,6 +1340,7 @@ type Session struct {
 
 	ptys                     map[string]*PTY
 	ptysMu                   sync.RWMutex
+	stopped                  bool
 	reportBgHex, reportFgHex string
 	reportBg, reportFg       color.Color
 	reportPalHex             string
@@ -1357,6 +1362,7 @@ type Session struct {
 	discardHistory   atomic.Bool
 
 	stateMu           sync.RWMutex
+	afterUnlock       []func()
 	snapSeq           atomic.Uint64
 	pushSeen          map[string]uint64
 	refusedOrigin     string
@@ -2033,6 +2039,9 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 
 	s.ptysMu.Lock()
 	defer s.ptysMu.Unlock()
+	if s.stopped {
+		return nil, errSessionStopped
+	}
 
 	id := uuid.New().String()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -2186,6 +2195,9 @@ func (s *Session) installPTY(ctx context.Context, cancel context.CancelFunc, id 
 		ev.PTYID = id
 		owner := pty.owner()
 		owner.emit(ev)
+		if ev.Type == EventWindowExit {
+			go owner.endAgentOnExit(sp.windowID)
+		}
 		if bit := paneMarkBit(ev.Type); bit != 0 && pty.raisePaneMark(bit) {
 			owner.notePaneMark(id, sp.windowID, bit)
 		}
@@ -2902,7 +2914,7 @@ func (s *Session) UpdateStateFrom(state *SessionState, seen bool) bool {
 
 func (s *Session) updateStateFrom(state *SessionState, seen bool) (accepted, behind bool, seq uint64) {
 	s.stateMu.Lock()
-	defer s.stateMu.Unlock()
+	defer s.unlockState()
 
 	origin := state.PushOrigin
 	s.notePushLocked(origin, state.PushSeq)
@@ -3106,7 +3118,7 @@ func (s *Session) mutateState(fn func(state *SessionState) error) error {
 
 func (s *Session) mutateStateLocked(fn func(state *SessionState) error) (*SessionState, error) {
 	s.stateMu.Lock()
-	defer s.stateMu.Unlock()
+	defer s.unlockState()
 
 	before := snapshotLifecycle(s.state)
 	focusBefore := focusViewOf(s.state)
@@ -3146,6 +3158,19 @@ func (s *Session) mutateStateLocked(fn func(state *SessionState) error) (*Sessio
 	s.noteStateChangeLocked()
 	s.emitLifecycleLocked(before)
 	return s.snapshotStateLocked(), nil
+}
+
+func (s *Session) afterStateUnlockLocked(fn func()) {
+	s.afterUnlock = append(s.afterUnlock, fn)
+}
+
+func (s *Session) unlockState() {
+	after := s.afterUnlock
+	s.afterUnlock = nil
+	s.stateMu.Unlock()
+	for _, fn := range after {
+		fn()
+	}
 }
 
 func (s *Session) emitLifecycleLocked(before lifecycleSnapshot) {
@@ -3194,6 +3219,7 @@ func (s *Session) Stop() {
 	defer s.holdPaneLife()()
 	s.ptysMu.Lock()
 	defer s.ptysMu.Unlock()
+	s.stopped = true
 
 	for id, pty := range s.ptys {
 		_ = pty.Close()
@@ -3884,6 +3910,8 @@ func (p *PTY) giveLargeSlot() {
 func (p *PTY) largeWriteWaiting() bool { return p.largeSince.Load() != 0 }
 
 var errPaneInputBusy = errors.New("the pane has not read the last large input yet")
+
+var errSessionStopped = errors.New("the session has ended")
 
 // Size returns the current PTY dimensions.
 func (p *PTY) Size() (width, height int) {
@@ -4656,6 +4684,11 @@ func (p *PTY) broadcast(chunk ptyChunk, seq int64) {
 	p.unbroadcast.Add(-int64(len(chunk.data)))
 	segs, saw := p.gfx.scan(chunk.data, seq)
 	p.gfx.pruneSpans(seq - int64(max(len(p.outputBuffer), outputRingMax)))
+	for _, sg := range segs {
+		if sg.frame && sg.last {
+			p.framesRead.Add(1)
+		}
+	}
 	if saw {
 		p.graphicsAt.Store(time.Now().UnixNano())
 	}
@@ -4683,10 +4716,7 @@ func (p *PTY) noteExit(code int) {
 
 	debugLog("[DEBUG] PTY %s: process exited with code %d", p.ID[:8], p.exitCode)
 
-	if p.progStatus.DropTransient() {
-		p.progStatusDirty.Store(true)
-		p.flushProgramStatus()
-	}
+	p.dropProgramStatusTransient()
 
 	if p.exitedAlone != nil && p.ctx.Err() == nil && p.keepOpen == nil {
 		p.exitedAlone(p.ID, p.ownShell, p.ExitSignal())

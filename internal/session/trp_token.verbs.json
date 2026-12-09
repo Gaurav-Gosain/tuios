@@ -1,0 +1,165 @@
+{
+  "trp-token-create": {
+    "description": "Make an agent token for the TRP server of this machine. An agent or a script on another machine gives the token in place of an SSH key, and gets only what the token names: pane grants, held by the daemon as for a pane, and TRP streams. A token that names no grant and no stream is refused, because it would grant nothing. The token is in the result once and is never shown again: the daemon keeps only its SHA-256. Only the person, or a pane that holds admin and every grant of the token, can make one, and never over a link. TRP is experimental.",
+    "params": [
+      {
+        "name": "label",
+        "description": "A name for the token, for the person, at most 64 bytes. Default: token and the start of its id."
+      },
+      {
+        "name": "grants",
+        "description": "Pane grants: read, write, mail, fan, respond, files, task or admin. See tuios pane-grants for what each allows. admin cannot be bound to a session or to panes."
+      },
+      {
+        "name": "streams",
+        "description": "TRP streams the token may open: attach (a full client, needs admin), transfer (tuios cp over TRP, needs admin), forward (a port forward). Default: none."
+      },
+      {
+        "name": "session",
+        "description": "Bind the grants to this session, by name or id. Every grant but admin needs it, as the grants of a pane reach the session of the pane. read also reaches its fan group."
+      },
+      {
+        "name": "panes",
+        "description": "The only panes of the session the token may type into, by name, index or id. Needs session, and write, fan or respond."
+      },
+      {
+        "name": "expires",
+        "description": "How long the token works: 30m, 8h or 7d, from 1 minute to 30 days."
+      }
+    ],
+    "returns": [
+      {
+        "name": "token",
+        "description": "The token: tt1_, the id, _ and the secret. Keep it secret. It is shown only here."
+      },
+      {
+        "name": "scopes",
+        "description": "The scopes a TRP Welcome gives a client of the token: each grant, stream:NAME, session:ID and pane:ID."
+      },
+      {
+        "name": "running",
+        "description": "True when a TRP server runs on this machine."
+      },
+      {
+        "name": "pin",
+        "description": "The pin of the TRP server key, for the client. Absent when no server runs."
+      },
+      {
+        "name": "port",
+        "description": "The port of the TRP server. Absent when no server runs."
+      },
+      {
+        "name": "id",
+        "description": "The id of the token. It names the token in trp-token-list and trp-token-revoke. It is not a secret."
+      },
+      {
+        "name": "label",
+        "description": "The label of the token, for the person."
+      },
+      {
+        "name": "grants",
+        "description": "The pane grants of the token. The daemon holds every verb and event of the token to them, as for a pane."
+      },
+      {
+        "name": "streams",
+        "description": "The TRP streams the token may open: attach, transfer or forward."
+      },
+      {
+        "name": "session",
+        "description": "The name of the session the token is bound to now. Absent for a token not bound to a session."
+      },
+      {
+        "name": "session_id",
+        "description": "The id of that session. The token follows the session by id, so a rename changes nothing."
+      },
+      {
+        "name": "panes",
+        "description": "The only panes the token may type into, by window id. Absent for no such limit."
+      },
+      {
+        "name": "created",
+        "description": "When the token was made, RFC 3339 in UTC."
+      },
+      {
+        "name": "expires",
+        "description": "When the token stops working, RFC 3339 in UTC."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"trp-token-create\",\"params\":{\"label\":\"ci reader\",\"grants\":[\"read\"],\"session\":\"work\",\"expires\":\"8h\"}}"
+    ]
+  },
+  "trp-token-list": {
+    "description": "List the agent tokens of the TRP server of this machine that have not expired, oldest first. It never shows a secret. Only the person, or a pane that holds admin, can list them, and never over a link.",
+    "params": [],
+    "returns": [
+      {
+        "name": "tokens",
+        "description": "One object per token: id, label, grants, streams, session, session_id, panes, created, expires."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"trp-token-list\"}"
+    ]
+  },
+  "trp-token-revoke": {
+    "description": "Revoke an agent token. A TRP server refuses it from then on, closes the connections that use it and ends their sessions, so a resume cannot bring them back. Only the person, or a pane that holds admin and every grant of the token, can revoke one, and never over a link.",
+    "params": [
+      {
+        "name": "id",
+        "description": "The id of the token, as trp-token-list gives it."
+      }
+    ],
+    "returns": [
+      {
+        "name": "id",
+        "description": "The id of the revoked token."
+      },
+      {
+        "name": "revoked",
+        "description": "True when the token was revoked."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"trp-token-revoke\",\"params\":{\"id\":\"mfrggzdfmztwq2lk\"}}"
+    ]
+  },
+  "restrict-to-grants": {
+    "description": "Hold this connection to pane grants for the rest of its life, as the daemon holds a pane. The TRP server calls it on each daemon connection of an agent token, before the first verb. A connection held to grants reaches only what they allow, its events come only from its session unless it holds admin, and it cannot make, list or revoke agent tokens. Without admin it may call only a fixed list of verbs, and each parameter that names a session, a session id or a pane must name its session or a pane in it. A parameter that names a local path, a process, another machine or more than one session is refused. The restriction cannot be changed or removed. A pane, a plugin, a link or a connection that is already restricted is refused, because it holds grants or a scope of its own.",
+    "params": [
+      {
+        "name": "grants",
+        "description": "The grants to hold the connection to: read, write, mail, fan, respond, files, task or admin. none holds it to the open verbs only."
+      },
+      {
+        "name": "session",
+        "description": "The session the grants reach, by name or id. Kept by id, so a rename changes nothing."
+      },
+      {
+        "name": "panes",
+        "description": "The only panes of the session the connection may type into, by name, index or id. Each typing verb must then name one of them with window, and other write verbs are refused. Needs session."
+      },
+      {
+        "name": "label",
+        "description": "A name for refusals and the daemon log, such as the id of the token. Default: the client id."
+      }
+    ],
+    "returns": [
+      {
+        "name": "grants",
+        "description": "The grants the connection holds now."
+      },
+      {
+        "name": "session",
+        "description": "The current name of the session the grants reach. Empty when none."
+      },
+      {
+        "name": "panes",
+        "description": "The window ids of the panes the connection may type into."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"restrict-to-grants\",\"params\":{\"grants\":[\"read\"],\"session\":\"work\",\"label\":\"ci-reader\"}}"
+    ]
+  }
+}

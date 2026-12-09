@@ -1,0 +1,581 @@
+// Package phone is the tuios phone app's screens: the Inbox with its
+// decision card and approve sheet, agents and their panes, sessions,
+// machines, settings and pairing, laid out by window size class
+// (internal/appui) to design v2. It reads and acts through a Backend, so
+// the same screens run on a phone, in tests and in frame renders.
+package phone
+
+import (
+	"time"
+
+	"github.com/Gaurav-Gosain/mygo/ui"
+
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
+)
+
+// Tab is a top level screen.
+type Tab int
+
+// The tabs, in the order of the navigation.
+const (
+	TabInbox Tab = iota
+	TabSessions
+	TabMachines
+	TabSettings
+)
+
+var tabs = []struct {
+	tab         Tab
+	icon, label string
+}{
+	{TabInbox, "inbox", "Inbox"},
+	{TabSessions, "layers", "Sessions"},
+	{TabMachines, "server", "Machines"},
+	{TabSettings, "settings-2", "Settings"},
+}
+
+type routeKind int
+
+const (
+	routePane routeKind = iota
+	routeSession
+	routeThread
+	routePair
+	routeAdd
+	routeMachine
+)
+
+// Route is a screen on the stack over a tab.
+type Route struct {
+	Kind                     routeKind
+	Machine, Session, Window string
+	Title, Harness           string
+}
+
+func (r Route) key() string { return r.Machine + "\x00" + r.Session + "\x00" + r.Window }
+
+// Appearance is the person's choice of light or dark.
+type Appearance int
+
+// The appearances.
+const (
+	AppearanceSystem Appearance = iota
+	AppearanceDark
+	AppearanceLight
+)
+
+// KeyBarMode says when the key bar shows.
+type KeyBarMode int
+
+// The key bar modes.
+const (
+	// KeyBarAuto shows the bar only without a hardware keyboard.
+	KeyBarAuto KeyBarMode = iota
+	// KeyBarAlways shows it with a keyboard too.
+	KeyBarAlways
+)
+
+// Settings are what the Settings screen changes.
+type Settings struct {
+	Appearance    Appearance
+	KeyBar        KeyBarMode
+	Notifications bool
+	// NotifyAsked is set once the app asked the system to let it show
+	// notifications. It asks only once.
+	NotifyAsked bool
+}
+
+// Hooks are what the screens need from the device.
+type Hooks struct {
+	// Scan shows the camera looking for a QR code, and calls found with
+	// each code it reads. Nil when there is no camera.
+	Scan func(c *ui.Context, found func(code string)) ui.Element
+	// ScanDone stops the camera when the pairing screen goes.
+	ScanDone func()
+	// SaveSettings keeps the settings.
+	SaveSettings func(Settings)
+	// Copy puts text on the clipboard.
+	Copy func(text string)
+	// Version is the app's version.
+	Version string
+	// AskNotify asks the system to let the app show notifications. The app
+	// calls it once, when the person first turns notifications on or adds a
+	// computer, so that the system's dialog never shows as the app goes to
+	// the background or comes back.
+	AskNotify func()
+	// NotifyBlocked reports whether the system does not let the app show
+	// notifications.
+	NotifyBlocked func() bool
+	// NotifySettings opens the system's settings of the app's notifications.
+	NotifySettings func()
+	// LoadHolds and SaveHolds keep the holds of approvals while the app is
+	// not running, so that an ended hold still says why (see Ended) after
+	// the app starts again.
+	LoadHolds func() []byte
+	SaveHolds func([]byte)
+}
+
+// App is the phone app's screens.
+type App struct {
+	B     Backend
+	Hooks Hooks
+	Set   Settings
+	// SystemDark is the system's appearance.
+	SystemDark bool
+	// Now is the clock, for ages; nil is time.Now.
+	Now func() time.Time
+
+	tab         Tab
+	stack       []Route
+	sheet       *Row
+	filter      string
+	query       string
+	searching   bool
+	focusSearch bool
+	drafts      map[string]*string
+	panes       map[string]Pane
+	bar         []termview.BarKey
+	barShown    bool
+	toast       string
+	toastAt     time.Time
+	riskyArm    string
+
+	pair pairState
+	add  addState
+
+	invalidate func()
+	pending    chan func()
+	stageKeys  []string
+	focusTerm  bool
+	flush      bool
+	scanDrawn  bool
+	snap       Snapshot
+	lay        appui.Layout
+	st         *Style
+	fontScale  float32
+	holds      map[string]hold
+}
+
+// New is the app over b.
+func New(b Backend, h Hooks, s Settings) *App {
+	RegisterFonts()
+	return &App{B: b, Hooks: h, Set: s, drafts: map[string]*string{}, panes: map[string]Pane{},
+		bar: termview.DefaultBar([]termview.BarAction{{Action: "gui_inbox", Label: "Inbox"}}), fontScale: 1, pending: make(chan func(), 64)}
+}
+
+func (a *App) now() time.Time {
+	if a.Now != nil {
+		return a.Now()
+	}
+	return time.Now()
+}
+
+// Style is the style the app draws with now.
+func (a *App) Style() *Style {
+	dark := a.SystemDark
+	switch a.Set.Appearance {
+	case AppearanceDark:
+		dark = true
+	case AppearanceLight:
+		dark = false
+	}
+	if a.st == nil || a.st.Dark != dark {
+		a.st = NewStyle(dark)
+	}
+	return a.st
+}
+
+// Open shows a route over the current tab, as the only route on compact
+// screens' stack when replace is set.
+func (a *App) Open(r Route, replace bool) {
+	if replace {
+		a.stack = a.stack[:0]
+	}
+	if n := len(a.stack); n > 0 && a.stack[n-1].key() == r.key() && a.stack[n-1].Kind == r.Kind {
+		return
+	}
+	a.stack = append(a.stack, r)
+}
+
+// Back leaves the route on top. It reports whether there was one.
+func (a *App) Back() bool {
+	if a.sheet != nil {
+		a.sheet = nil
+		return true
+	}
+	if a.searching && len(a.stack) == 0 && a.tab == TabInbox {
+		a.endSearch()
+		return true
+	}
+	if len(a.stack) == 0 {
+		if a.tab != TabInbox {
+			a.tab = TabInbox
+			return true
+		}
+		return false
+	}
+	a.stack = a.stack[:len(a.stack)-1]
+	return true
+}
+
+// SetTab shows a tab, with its stack emptied.
+func (a *App) SetTab(t Tab) {
+	a.tab, a.stack, a.sheet = t, nil, nil
+}
+
+// Search shows the Inbox with its search open and q in it.
+func (a *App) Search(q string) {
+	a.tab, a.stack, a.sheet = TabInbox, nil, nil
+	a.searching, a.query = true, q
+}
+
+// OpenItem opens the approve sheet of an Inbox row.
+func (a *App) OpenItem(r Row) {
+	a.tab = TabInbox
+	a.sheet = &r
+}
+
+// Toast shows a short line at the bottom for a few seconds.
+func (a *App) Toast(s string) {
+	a.toast, a.toastAt = s, a.now()
+	a.redraw()
+}
+
+// OpenLink takes a tuios://pair link the system opened the app with, as
+// from the system camera: it shows the pairing screen and pairs.
+func (a *App) OpenLink(link string) {
+	a.pending <- func() {
+		a.tab = TabMachines
+		a.stack = []Route{{Kind: routePair}}
+		if !a.pair.busy {
+			a.startPair(link)
+		}
+	}
+	a.redraw()
+}
+
+// Redraw asks for a new frame. It is safe on any goroutine.
+func (a *App) Redraw() { a.redraw() }
+
+// Settings are the settings in use.
+func (a *App) Settings() Settings { return a.Set }
+
+func (a *App) redraw() {
+	if a.invalidate != nil {
+		a.invalidate()
+	}
+}
+
+func (a *App) draft(key string) *string {
+	d := a.drafts[key]
+	if d == nil {
+		d = new(string)
+		a.drafts[key] = d
+	}
+	return d
+}
+
+func (a *App) top() *Route {
+	if n := len(a.stack); n > 0 {
+		return &a.stack[n-1]
+	}
+	return nil
+}
+
+func (a *App) window(w, h float32) appui.Window {
+	return appui.Window{W: w, H: h, Hinge: a.snap.Fold.Hinge, Separating: a.snap.Fold.Separating,
+		Posture: a.snap.Fold.Posture, Keyboard: a.snap.Keyboard, Pointer: a.snap.Pointer}
+}
+
+// View draws the app. Give it to ui.View.
+func (a *App) View(c *ui.Context) {
+	a.SystemDark = c.Theme().Dark
+	a.invalidate = c.Invalidate
+	for drained := false; !drained; {
+		select {
+		case fn := <-a.pending:
+			fn()
+		default:
+			drained = true
+		}
+	}
+	a.snap = a.B.Snapshot()
+	a.noteHolds()
+	if a.sheet != nil {
+		if r, ok := a.liveRow(*a.sheet); ok {
+			a.sheet = &r
+		} else {
+			a.sheet = nil
+			a.Toast("This question is closed.")
+		}
+	}
+	defer a.closeUnused()
+	scanned := a.scanDrawn
+	a.scanDrawn = false
+	defer func() {
+		if scanned && !a.scanDrawn && a.Hooks.ScanDone != nil {
+			a.Hooks.ScanDone()
+		}
+	}()
+	s := a.Style()
+	c.SetTheme(s.Theme())
+	w, h := c.Size()
+	a.lay = appui.LayoutFor(a.window(w, h))
+	ui.Column(c).Fill().Background(s.Ground).Children(func() {
+		switch {
+		case a.lay.Regions == 1 && a.lay.Nav == appui.NavTabs:
+			a.compact(c, s)
+		case a.snap.Fold.Posture == appui.Tabletop && !a.lay.First.Empty():
+			a.tabletop(c, s)
+		default:
+			a.regions(c, s)
+		}
+	})
+	if a.sheet != nil {
+		a.approveSheet(c, s, *a.sheet)
+	}
+	a.toastView(c, s)
+}
+
+func (a *App) compact(c *ui.Context, s *Style) {
+	if r := a.top(); r != nil {
+		a.route(c, s, *r, true)
+		return
+	}
+	_, _, bottom, _ := c.SafeArea()
+	tabs := bottom < keyboardAtLeast
+	room := float32(0)
+	if tabs {
+		room = capsuleBottom + capsuleHeight + capsuleGap
+	}
+	ui.Box(c).Grow(1).Basis(0).Children(func() {
+		ui.Column(c).Fill().Padding(0, 0, room, 0).Children(func() { a.tabScreen(c, s, true) })
+		if tabs {
+			a.capsule(c, s)
+		}
+	})
+}
+
+const (
+	capsuleHeight = 60
+	capsuleBottom = 16
+	capsuleGap    = 8
+)
+
+const keyboardAtLeast = 120
+
+func (a *App) regions(c *ui.Context, s *Style) {
+	l := a.lay
+	listW := l.List
+	gap := float32(0)
+	_, _, _, left := c.SafeArea()
+	if !l.First.Empty() && l.First.W < a.window(c.Size()).W {
+		listW = l.First.W - left - appui.RailWidth
+		gap = l.Second.X - l.First.W
+	}
+	ui.Row(c).Grow(1).Basis(0).AlignItems(ui.Stretch).Children(func() {
+		a.rail(c, s)
+		if l.Regions == 1 {
+			ui.Column(c.Key("one")).Grow(1).Basis(0).Children(func() {
+				if r := a.top(); r != nil {
+					a.route(c, s, *r, true)
+				} else {
+					a.tabScreen(c, s, false)
+				}
+			})
+			return
+		}
+		ui.Column(c.Key("list")).Width(listW).Shrink(0).Children(func() { a.tabScreen(c, s, false) })
+		if gap > 0 {
+			ui.Box(c.Key("hinge")).Width(gap).Shrink(0)
+		} else {
+			ui.Box(c).Width(1).Background(s.Line).Shrink(0)
+		}
+		ui.Column(c.Key("detail")).Grow(1).Basis(0).Background(s.Pane).Children(func() {
+			if r := a.top(); r != nil {
+				a.route(c, s, *r, false)
+			} else {
+				a.emptyDetail(c, s)
+			}
+		})
+	})
+}
+
+func (a *App) tabletop(c *ui.Context, s *Style) {
+	l := a.lay
+	r := a.top()
+	top, _, _, _ := c.SafeArea()
+	ui.Column(c.Key("top")).Height(l.First.H - top).Shrink(0).Children(func() {
+		if r != nil {
+			a.route(c, s, *r, false)
+		} else {
+			a.tabScreen(c, s, false)
+		}
+	})
+	ui.Box(c.Key("hinge")).Height(l.Second.Y - l.First.H).Shrink(0)
+	ui.Column(c.Key("bottom")).Grow(1).Basis(0).Children(func() {
+		if r != nil && r.Kind == routePane {
+			ui.Box(c).Height(12)
+			if ag, it := a.agentOf(r.Machine, r.Session, r.Window); it != nil && appui.Answerable(it) {
+				a.floatingBar(c, s, Row{Machine: r.Machine, Agent: ag, Item: it, Since: it.Since, State: stateOf(ag)}, "", "")
+			}
+			if p := a.panes[r.key()]; p != nil {
+				a.keyBar(c, s, p, *r)
+			}
+			a.paneReply(c, s, *r)
+			return
+		}
+		a.inboxActions(c, s)
+	})
+}
+
+func (a *App) tabScreen(c *ui.Context, s *Style, compact bool) {
+	switch a.tab {
+	case TabInbox:
+		a.inbox(c, s, compact)
+	case TabSessions:
+		a.sessions(c, s, compact)
+	case TabMachines:
+		a.machines(c, s, compact)
+	case TabSettings:
+		a.settings(c, s, compact)
+	}
+}
+
+func (a *App) route(c *ui.Context, s *Style, r Route, alone bool) {
+	switch r.Kind {
+	case routePane:
+		a.paneScreen(c, s, r, alone)
+	case routeSession:
+		a.sessionScreen(c, s, r, alone)
+	case routeThread:
+		a.threadScreen(c, s, r, alone)
+	case routePair:
+		a.pairScreen(c, s, alone)
+	case routeAdd:
+		a.addScreen(c, s, alone)
+	case routeMachine:
+		a.machineScreen(c, s, r, alone)
+	}
+}
+
+func (a *App) emptyDetail(c *ui.Context, s *Style) {
+	ui.Column(c).Fill().Center().Gap(8).Padding(24).Children(func() {
+		s.Txt(c, "Choose an agent or a pane.", fontHint, s.Text3).TextAlign(ui.Center).Wrap()
+	})
+}
+
+func (a *App) capsule(c *ui.Context, s *Style) {
+	inbox := BuildInbox(a.snap.Machines, "")
+	ui.Row(c.Key("capsule")).Absolute().Bottom(capsuleBottom).LeftPercent(50).TranslatePercent(-50, 0).
+		Height(capsuleHeight).Radius(capsuleHeight/2).Padding(6).Gap(4).Background(s.Raised).
+		Shadow(0, 12, 32, -8, ui.RGBA(0, 0, 0, shadowAlpha(s))).Border(1, s.Line).Children(func() {
+		for _, t := range tabs {
+			sel := a.tab == t.tab
+			b := ui.ButtonBase(c.Key(t.label)).Size(60, 48).Radius(24).Center().Label(t.label).Children(func() {
+				clr := s.Text3
+				if sel {
+					clr = s.Text
+				}
+				Icon(c, t.icon, 22, clr)
+				if t.tab == TabInbox && inbox.Count() > 0 {
+					ui.Box(c).Absolute().Top(8).Right(14).Size(10, 10).Radius(5).Background(s.Need).Border(2, s.Raised)
+				}
+			})
+			if sel {
+				b.Background(s.Fill2)
+			}
+			if b.Clicked() {
+				a.SetTab(t.tab)
+			}
+		}
+	})
+}
+
+func shadowAlpha(s *Style) float32 {
+	if s.Dark {
+		return 0.7
+	}
+	return 0.14
+}
+
+func (a *App) rail(c *ui.Context, s *Style) {
+	labels := a.lay.Nav == appui.NavRailLabels
+	inbox := BuildInbox(a.snap.Machines, "")
+	ui.Column(c.Key("rail")).Width(appui.RailWidth).Shrink(0).Padding(16, 0).Gap(8).AlignItems(ui.Center).Children(func() {
+		for _, t := range tabs {
+			sel := a.tab == t.tab
+			b := ui.ButtonBase(c.Key(t.label)).Column().Width(72).Padding(4).Gap(4).AlignItems(ui.Center).Label(t.label).Children(func() {
+				clr := s.Text3
+				if sel {
+					clr = s.Text
+				}
+				pill := ui.Box(c).Size(56, 32).Radius(16).Center().Children(func() {
+					Icon(c, t.icon, 20, clr)
+					if t.tab == TabInbox && inbox.Count() > 0 {
+						ui.Box(c).Absolute().Top(2).Right(12).Size(9, 9).Radius(4.5).Background(s.Need).Border(2, s.Ground)
+					}
+				})
+				if sel {
+					pill.Background(s.Fill2)
+				}
+				if labels {
+					s.Txt(c, t.label, appui.Font{Size: 12, Line: 16, Weight: 500}, clr)
+				}
+			})
+			if b.Clicked() {
+				a.SetTab(t.tab)
+			}
+		}
+	})
+}
+
+func (a *App) toastView(c *ui.Context, s *Style) {
+	if a.toast == "" {
+		return
+	}
+	if a.now().Sub(a.toastAt) > 4*time.Second {
+		a.toast = ""
+		return
+	}
+	c.After(4 * time.Second)
+	ui.Overlay(c, func() {
+		w, h := c.Size()
+		ui.Box(c.Key("toast")).Absolute().Left(20).Top(h - 140).Width(w - 40).Center().Children(func() {
+			ui.Box(c).Padding(12, 18).Radius(22).Background(s.PrimBg).Children(func() {
+				s.Txt(c, a.toast, s.Type.RowLine, s.PrimFg).Wrap()
+			})
+		})
+	})
+}
+
+func (a *App) header(c *ui.Context, s *Style, title, sub string, alone bool, right func()) {
+	ui.Row(c.Key("header")).Padding(12, 12, 12, 8).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
+		if alone {
+			if s.IconButton(c.Key("back"), "chevron-left", "Back", 44, false).Clicked() {
+				a.Back()
+			}
+		} else {
+			ui.Box(c).Width(8)
+		}
+		ui.Column(c).Grow(1).Basis(0).Children(func() {
+			s.Txt(c, title, fontHeader, s.Text).SingleLine().Ellipsis("...")
+			if sub != "" {
+				s.Txt(c, sub, fontSubhead, s.Text2).SingleLine().Ellipsis("...")
+			}
+		})
+		if right != nil {
+			right()
+		}
+	})
+}
+
+func (a *App) screenTitle(c *ui.Context, s *Style, title string, right func()) {
+	ui.Row(c.Key("title")).Padding(20, appui.PhoneMargin, 8, appui.PhoneMargin).AlignItems(ui.Center).Gap(8).Shrink(0).Children(func() {
+		s.Txt(c, title, s.Type.Title, s.Text).LetterSpacing(-0.6).Grow(1)
+		if right != nil {
+			right()
+		}
+	})
+}

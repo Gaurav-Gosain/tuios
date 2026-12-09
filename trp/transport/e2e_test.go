@@ -45,6 +45,7 @@ func startEcho(t *testing.T, opts ListenOptions) *server {
 			if err != nil {
 				return
 			}
+			Admit(c)
 			select {
 			case s.conns <- c:
 			default:
@@ -300,6 +301,7 @@ func TestE2EStalledStreamDoesNotBlockOthers(t *testing.T) {
 			go func() {
 				c, err := l.Accept(ctx)
 				if err == nil {
+					Admit(c)
 					srv <- c
 				}
 			}()

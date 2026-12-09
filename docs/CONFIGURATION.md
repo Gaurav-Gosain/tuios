@@ -908,7 +908,7 @@ These options are in the [option reference](config-options.md): [`motion.workspa
 
 `workspace`, `layout`, `zoom`, `overlays` and `scroll` also take `<name>_ms`,
 the length in milliseconds at speed 100, from 0 to 1000. 0 is a cut. The
-defaults are 200 for `workspace` and `zoom`, 300 for `layout` and `scroll`, and
+defaults are 200 for `workspace`, `zoom` and `layout`, 300 for `scroll`, and
 120 for `overlays`. `layout` also sets the snap and swap length, which is
 two thirds of `layout_ms`.
 
@@ -2847,6 +2847,33 @@ A layout with no `terminals` has it after `sessions`, and a layout with neither
 has it above `agents`. The section stays open for this client until you close it
 or the client exits. The value of [`appearance.sidebar.sections`](config-options.md#appearance.sidebar.sections) does not change.
 
+## The projects section
+
+The projects section groups the panes of every session by the git or jj
+repository they are in. Each project shows its name, and under it the panes
+whose shell is in that repository or in a folder inside it. A pane in a
+linked worktree goes under the main checkout of its repository. A pane in a
+session on another machine goes under the repository of its worktree session.
+A pane in no repository is not in the section. The terminals section still
+shows it.
+
+The section is not in the default layout. Add `projects` to
+[`appearance.sidebar.sections`](config-options.md#appearance.sidebar.sections),
+or open Settings, go to Sidebar, select Sections, and press enter on
+`projects`:
+
+```toml
+[appearance.sidebar]
+sections = "sessions:25,projects,terminals,agents:34"
+```
+
+Click a project, or press enter on it in the rail, to fold its panes away. A
+folded project shows how many panes it has, and the state of the agent that
+most needs you. Click it again to open it. The rail keeps the folded projects
+after a restart. Click a pane, or press enter on it, to focus it. A pane in
+another session shows the name of that session on the right, and a click
+switches to that session.
+
 ## Git marks in the files section
 
 In a git repository, the files section marks each file that git sees as
@@ -3322,9 +3349,18 @@ register a phone. A program in a pane cannot. See
 [notify.webpush]
 subject = "https://example.com/tuios-contact"   # optional
 allow_insecure = false
+content_free = false
 ```
 
-These options are in the [option reference](config-options.md): [`notify.webpush.subject`](config-options.md#notify.webpush.subject), [`notify.webpush.allow_insecure`](config-options.md#notify.webpush.allow_insecure).
+These options are in the [option reference](config-options.md): [`notify.webpush.subject`](config-options.md#notify.webpush.subject), [`notify.webpush.allow_insecure`](config-options.md#notify.webpush.allow_insecure), [`notify.webpush.content_free`](config-options.md#notify.webpush.content_free).
+
+When `content_free` is `true`, a push carries no name and no text: only the
+item id, open or close, and how many items of the phone's kinds wait. The
+phone shows that count, and you answer in the app. The push service never
+sees the content, in either mode. But it can tell the mode from the size: a
+content-free push always pads to the smallest size, 256 bytes, and a normal
+push is often larger. Use it when the phone's lock screen should show nothing
+about your work.
 
 When `allow_insecure` is `false`, tuios does not send to a loopback or
 private address. This applies also to a host name that resolves to one. tuios
@@ -4487,7 +4523,7 @@ The `[motion]` table turns each motion on or off by itself and sets how long it 
 
 These options are in the [option reference](config-options.md): [`motion.workspace`](config-options.md#motion.workspace), [`motion.layout`](config-options.md#motion.layout), [`motion.zoom`](config-options.md#motion.zoom), [`motion.overlays`](config-options.md#motion.overlays), [`motion.sidebar`](config-options.md#motion.sidebar), [`motion.scroll`](config-options.md#motion.scroll), [`motion.copy`](config-options.md#motion.copy), [`motion.confetti`](config-options.md#motion.confetti).
 
-`workspace`, `layout`, `zoom`, `overlays` and `scroll` also take `NAME_ms`, the length in milliseconds at speed 100, from 0 to 1000. `0` is a cut. The defaults are 200 for `workspace` and `zoom`, 300 for `layout` and `scroll`, and 120 for `overlays`. `layout_ms` also sets the snap and swap length, which is two thirds of it.
+`workspace`, `layout`, `zoom`, `overlays` and `scroll` also take `NAME_ms`, the length in milliseconds at speed 100, from 0 to 1000. `0` is a cut. The defaults are 200 for `workspace`, `zoom` and `layout`, 300 for `scroll`, and 120 for `overlays`. `layout_ms` also sets the snap and swap length, which is two thirds of it.
 
 ```toml
 [motion]
@@ -5201,9 +5237,11 @@ To change `window_size` for one session while it runs, use `tuios set-config dae
 
 `[startup]` decides how a new session starts. It never changes a running session.
 
-These options are in the [option reference](config-options.md): [`startup.daemon`](config-options.md#startup.daemon), [`startup.tiled`](config-options.md#startup.tiled), [`startup.layout`](config-options.md#startup.layout), [`startup.open_default_window`](config-options.md#startup.open_default_window), [`startup.start_in_terminal_mode`](config-options.md#startup.start_in_terminal_mode), [`startup.session`](config-options.md#startup.session), [`startup.window`](config-options.md#startup.window).
+These options are in the [option reference](config-options.md): [`startup.daemon`](config-options.md#startup.daemon), [`startup.tiled`](config-options.md#startup.tiled), [`startup.layout`](config-options.md#startup.layout), [`startup.open_default_window`](config-options.md#startup.open_default_window), [`startup.start_in_terminal_mode`](config-options.md#startup.start_in_terminal_mode), [`startup.release_notes`](config-options.md#startup.release_notes), [`startup.session`](config-options.md#startup.session), [`startup.window`](config-options.md#startup.window).
 
 When the file sets `layout` but not `tiled = true`, new sessions float and do not use the layout. TUIOS says so in the log viewer (<kbd>Ctrl</kbd>+<kbd>B</kbd> <kbd>D</kbd> <kbd>l</kbd>) and in `tuios config apply`: `[startup] layout is set, but [startup] tiled is off, so new sessions float and do not use the layout. Set tiled = true to use the layout.`
+
+After an update, the first client of the new version shows the release notes of that version once. Press <kbd>Esc</kbd> to close them. Set `release_notes = false` to keep them closed. The palette entry "Show the release notes" opens them at any time.
 
 `session` and `window` change a plain `tuios` only. Other commands use the session you give them. `session` uses the daemon even when `daemon` is `false`.
 
@@ -5376,13 +5414,17 @@ path = "{{ repo_path }}/.worktrees/{{ branch | slug }}"
 
 With `bridge = true`, the daemon keeps each Rex block that shows a tuios pane in step with that pane. Focus and zoom follow in both directions. The block label shows the pane name and the agent state. See [Rex](REX.md#keep-rex-and-tuios-in-step).
 
-These options are in the [option reference](config-options.md): [`rex.bridge`](config-options.md#rex.bridge), [`rex.server`](config-options.md#rex.server).
+With `list = true`, the default, the daemon lists the sessions and blocks of the Rex servers for `tuios rex ls`. It lists this machine's Rex server, the hosts in that server's host list, and the servers in `servers`. See [Rex sessions in tuios](REX.md#rex-sessions-in-tuios).
+
+These options are in the [option reference](config-options.md): [`rex.bridge`](config-options.md#rex.bridge), [`rex.server`](config-options.md#rex.server), [`rex.list`](config-options.md#rex.list), [`rex.servers`](config-options.md#rex.servers).
 
 ```toml
 [rex]
 bridge = true
 # Empty or "local" is the Rex server of this machine.
 server = ""
+# More Rex servers to list, such as a tailnet host.
+servers = ["box:7297"]
 ```
 
 The daemon reads the table when it starts and when the file changes. The bridge is off by default.
@@ -5443,6 +5485,7 @@ enabled = true          # off: a path of another machine is plain text
 preview = true          # ctrl+click opens the preview
 menu = true             # the rows for another machine on the path menu
 open_system = true      # Open with system app copies the file to the cache here
+read_only = true        # that copy is read-only
 copy_here = true        # Copy to this machine
 preview_ask_mb = 10     # above this size, the preview asks first
 cache_mb = 4096         # the most the cache of copies holds, in MiB
@@ -5459,6 +5502,9 @@ open_programs = false   # let the system app open a program or a script
 - `Open with system app` copies the file into a private cache folder. Only
   you can read it. The oldest copies go when the cache is full.
   `tuios transfers clear-opened` deletes all the copies.
+- The copy is read-only, so an app here cannot save a change that never
+  goes back to the file on the other machine. Set `read_only = false` to
+  make the copies writable. A change to a copy stays here in both cases.
 - `Open with system app` asks once in each run for each type of file that
   `open_types` does not list. It refuses a file with an execute bit, or a
   program or script extension, unless `open_programs` is on.
@@ -5824,9 +5870,10 @@ These options are in the [option reference](config-options.md): [`notify.enabled
 [notify.webpush]
 subject = "https://example.com/tuios-contact"   # optional
 allow_insecure = false
+content_free = false
 ```
 
-These options are in the [option reference](config-options.md): [`notify.webpush.subject`](config-options.md#notify.webpush.subject), [`notify.webpush.allow_insecure`](config-options.md#notify.webpush.allow_insecure).
+These options are in the [option reference](config-options.md): [`notify.webpush.subject`](config-options.md#notify.webpush.subject), [`notify.webpush.allow_insecure`](config-options.md#notify.webpush.allow_insecure), [`notify.webpush.content_free`](config-options.md#notify.webpush.content_free).
 
 See [Push Notifications](https://tuios.dev/docs/push-notifications#web-push-to-a-phone).
 

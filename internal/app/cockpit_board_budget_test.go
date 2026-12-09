@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"math/rand/v2"
+	"runtime"
 	"slices"
 	"strconv"
 	"testing"
@@ -17,17 +18,15 @@ import (
 // thousands of rows, and the rows are built again on every task event, every
 // change of the agents or the Inbox and every minute.
 //
-// The budget is wall time of boardStageItems on one Done column of 2000 cards
-// (two sessions of 1000), stage times shuffled with a fixed seed: the fastest
-// of 5 runs, because load only adds time, skipped under -race and -short. On
-// go1.27.4 on a Ryzen 5 5600, sorting the rows in place by insertion took
-// 22 to 25 ms at 1000 rows and 91 to 93 ms at 2000; sorting small keys and
-// placing each row once took 0.4 to 0.6 ms at 1000 rows and 1.3 to 2.4 ms at
-// 2000, and on CI up to 10.04 ms, most of it copying the large rows as the
-// columns grew and once more into their order. Sorting small picks and
-// building each row once, in its place, took 1.0 to 1.5 ms at 2000 rows on
-// an i7-10700 under load, and does not allocate per row.
-// The ceiling of 10 ms is about 4x above the second and 9x under the first.
+// The budget compares two Done columns timed in the same run: 2000 cards (two
+// sessions of 1000) and 500 cards (two of 250), stage times shuffled with a
+// fixed seed. Each column is sorted 9 times, the two in turn, after a GC, and
+// each keeps its fastest sort, because load only adds time. It is skipped
+// under -race and -short. A sort by keys costs n log n: on an i7-10700 the
+// larger column took 2.6 to 4 times as long in 20 runs, and the ceiling is 10
+// times. A sort by insertion costs n squared: it took 0.84 to 0.92 ms at 500
+// cards and 11.6 to 12.7 ms at 2000, 14 times as long. A fixed ceiling of 10
+// ms failed on a shared runner at 12.4 ms.
 //
 // The order is worked out here by its own rule: a blocked card first, then a
 // card whose holder needs the person, then the rest; within each, the oldest
@@ -43,8 +42,8 @@ import (
 //     and a card of the last rank older than a blocked card and than one
 //     whose holder needs the person. The fixture is checked for each.
 //   - Rows compared by position: a row is named by its card's session and id.
-//   - A budget so loose the base meets it: the ceiling is under a tenth of
-//     what insertion takes at 2000 rows.
+//   - A budget so loose the base meets it: insertion takes 14 times as long
+//     at 4 times the cards, over the ceiling of 10.
 //   - A column under the cutoff: the timed column holds 2000 rows, and every
 //     subtest checks the column holds the rows it was given.
 func TestBoardSortsALongColumnByItsKeys(t *testing.T) {
@@ -55,24 +54,34 @@ func TestBoardSortsALongColumnByItsKeys(t *testing.T) {
 		if raceEnabled {
 			t.Skip("timings are not meaningful under -race")
 		}
-		cards := append(boardSortCards("s", 1000, 91), boardSortCards("s2", 1000, 92)...)
-		m, done := boardSortOS(t, cards)
-		list := m.cockpitList()
-
-		const ceiling = 10 * time.Millisecond
-		best := time.Duration(1<<63 - 1)
-		var rows []ckRow
-		for range 5 {
-			start := time.Now()
-			rows = m.boardStageItems(list)[done]
-			best = min(best, time.Since(start))
+		type column struct {
+			m     *OS
+			list  []sidebarAgentEntry
+			done  int
+			cards int
+			best  time.Duration
 		}
-		if len(rows) != len(cards) {
-			t.Fatalf("the Done column holds %d rows, want the %d cards given", len(rows), len(cards))
+		open := func(per int) *column {
+			cards := append(boardSortCards("s", per, 91), boardSortCards("s2", per, 92)...)
+			m, done := boardSortOS(t, cards)
+			return &column{m: m, list: m.cockpitList(), done: done, cards: len(cards), best: time.Duration(1<<63 - 1)}
 		}
-		t.Logf("fastest of 5 sorts of a Done column of %d cards: %v", len(rows), best)
-		if best > ceiling {
-			t.Errorf("sorting a Done column of %d cards took %v at best, want at most %v", len(rows), best, ceiling)
+		small, large := open(250), open(1000)
+		for range 9 {
+			for _, c := range []*column{small, large} {
+				runtime.GC()
+				start := time.Now()
+				rows := c.m.boardStageItems(c.list)[c.done]
+				c.best = min(c.best, time.Since(start))
+				if len(rows) != c.cards {
+					t.Fatalf("the Done column holds %d rows, want the %d cards given", len(rows), c.cards)
+				}
+			}
+		}
+		const ceiling = 10
+		t.Logf("fastest of 9 sorts of a Done column: %v at %d cards, %v at %d", large.best, large.cards, small.best, small.cards)
+		if large.best > ceiling*small.best {
+			t.Errorf("sorting a Done column took %v at %d cards and %v at %d, want at most %d times as long for 4 times the cards", large.best, large.cards, small.best, small.cards, ceiling)
 		}
 	})
 

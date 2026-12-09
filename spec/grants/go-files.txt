@@ -30,6 +30,7 @@ internal/session/transfer_grants.go
 internal/session/transfer_speed.go
 internal/session/transfer_tree.go
 internal/session/trp_pin.go
+internal/session/trp_token.go
 internal/session/verb_agents.go
 internal/session/verb_buffers.go
 internal/session/verb_checkpoint.go
@@ -46,6 +47,7 @@ internal/session/verb_protocol.go
 internal/session/verb_protocol_agents.go
 internal/session/verb_protocol_task.go
 internal/session/verb_receipts.go
+internal/session/verb_rex.go
 internal/session/verb_ship.go
 internal/session/verb_start_agent.go
 internal/session/verb_task_dispatch.go

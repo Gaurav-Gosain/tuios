@@ -411,7 +411,7 @@ func (d *Daemon) verbAttachTask(cs *connState, params json.RawMessage) (any, *ve
 		return nil, invalidParam("content", "pass one of content, files, link, screenshot and capture")
 	case len(p.Files) > 0:
 		if p.Name != "" {
-			return nil, invalidParam("name", "files name each file; leave name out")
+			return nil, invalidParam("name", "files names each file. Leave name out")
 		}
 		if len(p.Files) > lim.perCard {
 			return nil, hintedVerbError(ErrVerbAttachmentLimit, strconv.Itoa(len(p.Files))+" files is more than a card holds", &VerbHint{
@@ -430,7 +430,7 @@ func (d *Daemon) verbAttachTask(cs *connState, params json.RawMessage) (any, *ve
 				return nil, verr
 			}
 			if seen[it.att.Name] {
-				return nil, invalidParam("files", "two files are called "+echoName(it.att.Name)+"; give each its own name")
+				return nil, invalidParam("files", "two files are called "+echoName(it.att.Name)+". Give each its own name")
 			}
 			seen[it.att.Name] = true
 			items = append(items, it)

@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -28,6 +29,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"github.com/Gaurav-Gosain/tuios/internal/trpinfo"
+	"github.com/Gaurav-Gosain/tuios/internal/trptoken"
 )
 
 // Config sets up a Server.
@@ -44,6 +46,11 @@ type Config struct {
 	// DetachGrace is how long the server keeps the state of a session after
 	// its connection is lost, for a resume. Zero means 10 minutes.
 	DetachGrace time.Duration
+	// Tokens is the store of the agent tokens the server takes. Nil means
+	// the store of this user, which tuios server token manages.
+	Tokens *trptoken.Store
+	// Limits caps what one SSH key may hold. A zero field takes its default.
+	Limits Limits
 }
 
 // Server serves one daemon over TRP.
@@ -54,8 +61,12 @@ type Server struct {
 	scfg     *session.ServerConfig
 	interval time.Duration
 
+	tokens     *trptoken.Store
+	tokenEvery time.Duration
+
 	mu       sync.Mutex
 	sessions map[session.SessionID]*clientSession
+	quotas   map[string]*quota
 }
 
 const (
@@ -71,6 +82,7 @@ func New(cfg Config) (*Server, error) {
 	if cfg.Logf == nil {
 		cfg.Logf = func(string, ...any) {}
 	}
+	cfg.Limits = cfg.Limits.withDefaults()
 	seed, err := trpinfo.Secret(keyFile, ed25519.SeedSize)
 	if err != nil {
 		return nil, errfmt.Errorf("cannot read the server key: %w", err)
@@ -103,8 +115,14 @@ func New(cfg Config) (*Server, error) {
 		ln:       ln,
 		interval: testknob.Millis("trp_beat"),
 		sessions: map[session.SessionID]*clientSession{},
+		tokens:   cfg.Tokens,
+		quotas:   map[string]*quota{},
 	}
-	s.scfg = &session.ServerConfig{Authorizer: auth, TokenKey: &tokenKey, EarlyVerbs: map[string]bool{}}
+	if s.tokens == nil {
+		s.tokens = trptoken.Open()
+	}
+	s.tokenEvery = time.Second
+	s.scfg = &session.ServerConfig{Authorizer: auth, Tokens: tokenAuth{store: s.tokens, logf: cfg.Logf}, TokenKey: &tokenKey, EarlyVerbs: map[string]bool{}, Caps: session.CapStateSync}
 	return s, nil
 }
 
@@ -127,6 +145,9 @@ func (s *Server) Info() trpinfo.Info {
 // every connection.
 func (s *Server) Serve(ctx context.Context) error {
 	go s.reap(ctx)
+	if s.tokens != nil {
+		go s.reapTokens(ctx)
+	}
 	defer func() {
 		_ = s.ln.Shutdown()
 		s.mu.Lock()
@@ -167,15 +188,46 @@ func (s *Server) reap(ctx context.Context) {
 	}
 }
 
-func (s *Server) session(ss *session.ServerSession) *clientSession {
+func (s *Server) session(ss *session.ServerSession) (*clientSession, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	cs := s.sessions[ss.ID]
-	if cs == nil {
-		cs = newClientSession(s, ss.Principal)
-		s.sessions[ss.ID] = cs
+	if cs := s.sessions[ss.ID]; cs != nil {
+		if (cs.token == nil) == (ss.Principal.Token == "") {
+			return cs, nil
+		}
+		go cs.end()
+		delete(s.sessions, ss.ID)
 	}
-	return cs
+	fp := ss.Principal.Fingerprint
+	n := 0
+	var oldest session.SessionID
+	var oldestIdle time.Duration
+	now := time.Now()
+	for id, cs := range s.sessions {
+		if cs.principal.Fingerprint != fp {
+			continue
+		}
+		n++
+		if idle, ok := cs.detachedFor(now); ok && idle >= oldestIdle {
+			oldest, oldestIdle = id, idle
+		}
+	}
+	if n >= s.cfg.Limits.MaxSessions {
+		cs := s.sessions[oldest]
+		if cs == nil || cs.principal.Fingerprint != fp {
+			return nil, errTooManySessions
+		}
+		cs.end()
+		delete(s.sessions, oldest)
+	}
+	q := s.quotas[fp]
+	if q == nil {
+		q = newQuota(s.cfg.Limits)
+		s.quotas[fp] = q
+	}
+	cs := newClientSession(s, ss.Principal, q)
+	s.sessions[ss.ID] = cs
+	return cs, nil
 }
 
 func (s *Server) serveConn(ctx context.Context, c transport.Conn) {
@@ -184,12 +236,20 @@ func (s *Server) serveConn(ctx context.Context, c transport.Conn) {
 		s.cfg.Logf("trp: refused %s: %v", c.RemoteAddr(), err)
 		return
 	}
-	cs := s.session(ss)
+	cs, err := s.session(ss)
+	if err != nil {
+		s.cfg.Logf("trp: refused a session for key %s from %s: %v", ss.Principal.Fingerprint, c.RemoteAddr(), err)
+		_ = c.CloseWithError(session.CodeNotAllowed, err.Error())
+		return
+	}
 	how := "new"
 	if ss.Resumed {
 		how = "resumed"
 	}
 	s.cfg.Logf("trp: %s session from %s, key %s, over %s", how, c.RemoteAddr(), ss.Principal.Fingerprint, c.Kind())
+	if cs.token != nil {
+		s.cfg.Logf("trp: agent token %s (%s) has scopes %s", cs.token.id, ss.Principal.Comment, strings.Join(ss.Principal.Scopes, " "))
+	}
 	ctl := session.ServerControl(ss, s.interval)
 	cctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -202,10 +262,16 @@ func (s *Server) serveConn(ctx context.Context, c transport.Conn) {
 		cancel()
 		_ = c.CloseWithError(session.CodeOK, "")
 	}()
-	lc := &linkConn{c: c, ctx: cctx, ctl: ctl, pacer: session.NewPacer(c.RTTStats), panes: paneSeqs(ss.Panes)}
+	lc := &linkConn{c: c, ctx: cctx, ctl: ctl, pacer: session.NewPacer(c.RTTStats), panes: paneSeqs(ss.Panes), stateSync: ss.Caps&session.CapStateSync != 0}
 	cs.connected(lc)
 	defer cs.disconnected(lc)
+	if cs.token != nil {
+		go s.watchToken(lc, ss.ID, cs.token)
+	}
 	go s.acceptStreams(lc, cs)
+	if lc.stateSync {
+		go readDatagrams(lc, cs)
+	}
 	for {
 		f, err := ctl.Recv(cctx)
 		if err != nil {
@@ -219,7 +285,15 @@ func (s *Server) serveConn(ctx context.Context, c transport.Conn) {
 			_ = c.CloseWithError(session.CodeProtocol, "malformed verb")
 			return
 		}
-		go cs.verb(lc, &v)
+		if !cs.q.takeVerb() {
+			res := msg.VerbResult{ID: v.ID, Error: errTooManyVerbs.Error()}
+			_ = ctl.Send(frame.TypeVerbResult, res.AppendProto(nil))
+			continue
+		}
+		go func() {
+			defer cs.q.giveVerb()
+			cs.verb(lc, &v)
+		}()
 	}
 }
 
@@ -237,6 +311,11 @@ func (s *Server) acceptStreams(lc *linkConn, cs *clientSession) {
 		if err != nil {
 			return
 		}
+		if why := cs.token.streamRefusal(frame.Family(open.Family)); why != "" {
+			s.cfg.Logf("trp: agent token %s refused a stream: %s", cs.token.id, why)
+			refuse(st, session.CodeNotAuthorized, why)
+			continue
+		}
 		switch frame.Family(open.Family) {
 		case frame.FamilyAttach:
 			go cs.serveAttach(lc, open.Transfer, st)
@@ -252,6 +331,29 @@ func (s *Server) acceptStreams(lc *linkConn, cs *clientSession) {
 	}
 }
 
+func readDatagrams(lc *linkConn, cs *clientSession) {
+	for {
+		b, err := lc.c.ReceiveDatagram(lc.ctx)
+		if err != nil {
+			return
+		}
+		for len(b) > 0 {
+			f, rest, err := frame.Parse(b)
+			if err != nil {
+				break
+			}
+			b = rest
+			if f.Type != frame.TypePaneStateAck {
+				continue
+			}
+			var ack msg.PaneStateAck
+			if ack.Unmarshal(f.Body) == nil {
+				cs.ackState(&ack)
+			}
+		}
+	}
+}
+
 func refuse(st transport.Stream, code uint64, why string) {
 	e := session.ErrorMsg{Code: code, Message: why}
 	_ = frame.NewWriter(st).WriteFrame(frame.TypeError, e.Append(nil))
@@ -259,16 +361,19 @@ func refuse(st transport.Stream, code uint64, why string) {
 }
 
 type linkConn struct {
-	c     transport.Conn
-	ctx   context.Context
-	ctl   *session.Control
-	pacer *session.Pacer
-	panes map[string]uint64
+	c         transport.Conn
+	ctx       context.Context
+	ctl       *session.Control
+	pacer     *session.Pacer
+	panes     map[string]uint64
+	stateSync bool
 }
 
 type clientSession struct {
 	s         *Server
 	principal session.Principal
+	token     *tokenScope
+	q         *quota
 	verbs     *verbPool
 
 	mu       sync.Mutex
@@ -284,8 +389,11 @@ type inputKey struct {
 	pane   string
 }
 
-func newClientSession(s *Server, p session.Principal) *clientSession {
-	return &clientSession{s: s, principal: p, verbs: newVerbPool(s.cfg.SocketPath), attaches: map[uint64]*attachment{}, inputs: map[inputKey]*session.InputState{}}
+func newClientSession(s *Server, p session.Principal, q *quota) *clientSession {
+	cs := &clientSession{s: s, principal: p, token: scopeOf(p), q: q, attaches: map[uint64]*attachment{}, inputs: map[inputKey]*session.InputState{}}
+	cs.verbs = newVerbPool(cs.dial)
+	q.addPool(cs.verbs)
+	return cs
 }
 
 func (cs *clientSession) connected(lc *linkConn) {
@@ -314,6 +422,15 @@ func (cs *clientSession) disconnected(lc *linkConn) {
 	}
 }
 
+func (cs *clientSession) detachedFor(now time.Time) (time.Duration, bool) {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	if cs.current != nil {
+		return 0, false
+	}
+	return now.Sub(cs.lost), true
+}
+
 func (cs *clientSession) idleSince(now time.Time) time.Duration {
 	cs.mu.Lock()
 	defer cs.mu.Unlock()
@@ -334,6 +451,7 @@ func (cs *clientSession) end() {
 		a.close(errors.New("the server ended the session"))
 	}
 	cs.verbs.close()
+	cs.q.removePool(cs.verbs)
 }
 
 func (cs *clientSession) inputState(attach uint64, pane string) *session.InputState {

@@ -11,7 +11,7 @@ import (
 )
 
 var idActions = map[string]bool{
-	"new_session": true, "add_machine": true, "new_agent": true, "open_mailbox": true, "theme_picker": true,
+	"new_session": true, "add_machine": true, "new_agent": true, "open_mailbox": true, "theme_picker": true, "edit_theme": true,
 	"last_session": true, "kill_session_next": true, "next_host": true, "prev_host": true,
 	"agent_reply": true, "agent_review": true, "agent_snooze": true, "inbox_ship": true,
 	"screenshot_window": true, "toggle_logs": true, "debug_prefix_logs": true, "toggle_tape_manager": true, "tape_prefix_review": true,
@@ -66,6 +66,8 @@ func (a *App) runIDAction(action string) bool {
 		a.openMailView()
 	case "theme_picker":
 		a.openSettings("appearance")
+	case "edit_theme":
+		a.editTheme(a.seenDark)
 	case "last_session":
 		if a.session(a.lastSession) == nil {
 			a.toast(locales.KeysNoLastSession())

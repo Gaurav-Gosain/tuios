@@ -23,8 +23,8 @@ func (d *Daemon) verbListDockComponents(cs *connState, params json.RawMessage) (
 	if tui == nil {
 		return nil, &verbError{
 			Code: ErrVerbNeedsClient,
-			Message: "no client is attached, so no dock is drawn and there are no components to list; " +
-				"attach the session first",
+			Message: "no client is attached, so there is no dock and no component to list. " +
+				"Attach the session first",
 		}
 	}
 	res, err := d.routeToTUISync(tui, uuid.New().String(), &RemoteCommandPayload{
@@ -63,8 +63,8 @@ func (d *Daemon) verbRefreshDock(cs *connState, params json.RawMessage) (any, *v
 	if tui == nil {
 		return nil, &verbError{
 			Code: ErrVerbNeedsClient,
-			Message: "no client is attached, so nothing is drawing the dock; " +
-				"a component refreshes itself when a client attaches",
+			Message: "no client is attached, so nothing draws the dock. " +
+				"A component refreshes itself when a client attaches",
 		}
 	}
 	name := strings.TrimSpace(p.Component)

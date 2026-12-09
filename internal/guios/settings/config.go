@@ -14,9 +14,9 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/remote"
 )
 
-// ConfigPath returns the configuration file: $KERO_CONFIG, else
-// $XDG_CONFIG_HOME/kero/config, else ~/.config/kero/config; kero-dev in
-// place of kero for a development build (proto.Name).
+// ConfigPath returns the configuration file: $GUIOS_CONFIG, else
+// $XDG_CONFIG_HOME/guios/config, else ~/.config/guios/config; guios-dev in
+// place of guios for a development build (proto.Name).
 func ConfigPath() string {
 	if p := os.Getenv("GUIOS_CONFIG"); p != "" {
 		return p
@@ -98,21 +98,21 @@ func mapChoice(name, doc string, f func(*Settings) *string, file, ours []string)
 var keys = []key{
 	mapChoice("new-session-directory", "where a new session starts", func(s *Settings) *string { return &s.NewSessionDir },
 		[]string{"current", "project", "home"}, []string{"current", "project", "home"}),
-	choiceKey("session-name", "what names a session you or an agent didn't: the program in the pane you're in, else in the one that most needs you; the program in the one that most needs you; or the first pane's folder",
+	choiceKey("session-name", "what names a session that you or an agent did not name. focused: the program in your pane, else in the pane that most needs you. lead: the program in the pane that most needs you. folder: the folder of the first pane",
 		func(s *Settings) *string { return &s.SessionName }, proto.NameFocused, proto.NameLead, proto.NameFolder),
-	choiceKey("sidebar-rows", "how the sidebar shows a session: detailed, with its status message, else its branch and changes, on a second line; or compact, on one line",
+	choiceKey("sidebar-rows", "how the sidebar shows a session. detailed: a second line with its status message, else its branch and changes. compact: one line",
 		func(s *Settings) *string { return &s.SidebarRows }, "detailed", "compact"),
 	boolKey("focus-follows-mouse", "focus the pane the pointer moves into", func(s *Settings) *bool { return &s.FocusFollowsMouse }),
 	boolKey("confirm-close", "ask before closing a pane a program runs in", func(s *Settings) *bool { return &s.ConfirmClose }),
 	boolKey("session-history", "list the coding agents' ended conversations in the sidebar, to resume or archive", func(s *Settings) *bool { return &s.SessionHistory }),
-	choiceKey("macos-show-app-icon", "where guios's icon shows; closing the window keeps guios running in the menu bar while it shows there. Windows and Linux always show it in the notification area",
+	choiceKey("macos-show-app-icon", "where the guios icon shows. While it shows in the menu bar, guios keeps running when you close the window. Windows and Linux always show it in the notification area",
 		func(s *Settings) *string { return &s.AppIcon }, AppIcons...),
 
 	choiceKey("window-theme", "the app's appearance", func(s *Settings) *string { return &s.Appearance }, "system", "light", "dark"),
-	choiceKey("language", "the app's language; system follows the system's", func(s *Settings) *string { return &s.Language }, append([]string{"system"}, Languages...)...),
+	choiceKey("language", "the language of the app. system follows the language of the system", func(s *Settings) *string { return &s.Language }, append([]string{"system"}, Languages...)...),
 	boolKey("window-translucent", "let the desktop show through the window", func(s *Settings) *bool { return &s.Vibrancy }),
 
-	stringKey("font-family", "the terminals' font: empty for JetBrainsMono Nerd Font Mono, which guios carries; monospace for the system's. A font that is not installed or not monospaced falls back to the one guios carries", func(s *Settings) *string { return &s.FontFamily }),
+	stringKey("font-family", "the font of the terminals. Empty is JetBrainsMono Nerd Font Mono, which guios carries. monospace is the monospace font of the system. A font that is missing or not monospaced falls back to the font guios carries", func(s *Settings) *string { return &s.FontFamily }),
 	numberKey("font-size", "in points", func(s *Settings) float64 { return float64(s.FontSize) }, func(s *Settings, n float64) { s.FontSize = float32(n) }),
 	numberKey("font-weight", "100 to 900", func(s *Settings) float64 { return float64(s.FontWeight) }, func(s *Settings, n float64) { s.FontWeight = int(n) }),
 	numberKey("line-height", "a multiple of the font's", func(s *Settings) float64 { return float64(s.LineHeight) }, func(s *Settings, n float64) { s.LineHeight = float32(n) }),
@@ -120,7 +120,7 @@ var keys = []key{
 	boolKey("font-thicken", "a heavier stroke, as Ghostty's", func(s *Settings) *bool { return &s.Thicken }),
 	numberKey("minimum-contrast", "the least contrast text keeps with its background, 1 (none) to 21, as Ghostty's", func(s *Settings) float64 { return float64(s.MinContrast) }, func(s *Settings, n float64) { s.MinContrast = float32(min(max(n, 1), 21)) }),
 	boolKey("dim-unfocused-terminals", "fade the terminals you're not in, when a session has several panes", func(s *Settings) *bool { return &s.DimUnfocused }),
-	{name: "theme", doc: "the theme of the window, its panes and terminals: tuios for the theme tuios uses (config.toml's appearance.theme, Omarchy's while tuios follows it), a tuios theme by its id (tuios list-themes), or light:<theme>,dark:<theme>",
+	{name: "theme", doc: "the theme of the window, its panes and terminals. tuios: the theme tuios uses (appearance.theme in config.toml, or the Omarchy theme while tuios follows it). Or a tuios theme by its id (tuios list-themes), or light:<theme>,dark:<theme>",
 		get: func(s *Settings) []string {
 			if s.LightTheme == s.DarkTheme {
 				return []string{s.LightTheme}
@@ -155,7 +155,7 @@ var keys = []key{
 	mapChoice("right-click-action", "", func(s *Settings) *string { return &s.RightClick },
 		[]string{"context-menu", "paste", "copy-or-paste"}, []string{"menu", "paste", "copyOrPaste"}),
 
-	{name: "mouse-scroll-multiplier", doc: "how far scrolling goes, as Ghostty's: precision:<n> scales a touchpad's, discrete:<n> is the rows a notch of a mouse wheel scrolls; both comma-separated, or one number for both",
+	{name: "mouse-scroll-multiplier", doc: "how far scrolling goes, as in Ghostty. precision:<n> scales a touchpad. discrete:<n> is the rows one notch of a mouse wheel scrolls. Give both, comma-separated, or one number for both",
 		get: func(s *Settings) []string {
 			f := func(n float32) string { return strconv.FormatFloat(float64(n), 'f', -1, 32) }
 			return []string{"precision:" + f(s.ScrollPrecision) + ",discrete:" + f(s.ScrollDiscrete)}
@@ -219,7 +219,7 @@ var keys = []key{
 	boolKey("dock-bounce", "once, when a session comes to need you", func(s *Settings) *bool { return &s.BounceDock }),
 	boolKey("tray-counts", "the number of agents that need you, next to the menu bar or tray icon", func(s *Settings) *bool { return &s.TrayCounts }),
 
-	{name: "host", doc: "another machine whose sessions the app shows, as name=address: [user@]host or ssh://… over SSH, wsl://distro, http(s)://… for the tuios daemon's tailnet listener; add color=red, orange, amber, green, teal, blue, purple or pink to mark its sessions; repeat it", list: true,
+	{name: "host", doc: "another machine whose sessions the app shows, as name=address. The address is [user@]host or ssh://… for SSH, wsl://distro, or http(s)://… for the tailnet listener of the tuios daemon. Add color=red, orange, amber, green, teal, blue, purple or pink to mark its sessions. Repeat the key for each machine", list: true,
 		get: func(s *Settings) []string {
 			var out []string
 			for _, h := range s.Hosts {
@@ -250,7 +250,7 @@ var keys = []key{
 			}
 			return nil
 		}},
-	{name: "listen", doc: "let guios on other machines reach this one's sessions: tailnet://:7373 on its Tailscale addresses, tailnet-serve:// for Tailscale Serve; repeat it", list: true,
+	{name: "listen", doc: "let guios on other machines reach the sessions of this machine. tailnet://:7373 listens on its Tailscale addresses. tailnet-serve:// uses Tailscale Serve. Repeat the key for each listener", list: true,
 		get: func(s *Settings) []string { return slices.Clone(s.Listen) },
 		set: func(s *Settings, v []string) error {
 			s.Listen = nil
@@ -267,7 +267,7 @@ var keys = []key{
 			}
 			return nil
 		}},
-	{name: "listen-allow", doc: "who besides this machine's owner may connect to a listener: a tailnet login, tag:name, or * for anyone on the tailnet; repeat it", list: true,
+	{name: "listen-allow", doc: "who other than the owner of this machine may connect to a listener: a tailnet login, tag:name, or * for anyone on the tailnet. Repeat the key for each one", list: true,
 		get: func(s *Settings) []string { return slices.Clone(s.ListenAllow) },
 		set: func(s *Settings, v []string) error {
 			s.ListenAllow = nil
@@ -281,10 +281,10 @@ var keys = []key{
 	boolKey("remote-updates", "let guios on another machine that connects update the guios app here to its version, which restarts it", func(s *Settings) *bool { return &s.RemoteUpdates }),
 	boolKey("git-status", "show the git branch and changes of each session", func(s *Settings) *bool { return &s.GitStatus }),
 	choiceKey("worktree-base", "what a session's own git worktree branches from: the repository's default branch, or the branch of the session you're in", func(s *Settings) *string { return &s.WorktreeBase }, "default", "current"),
-	stringKey("worktree-dir", "where sessions' own git worktrees go, each under its repository's name; empty for where tuios puts them", func(s *Settings) *string { return &s.WorktreeDir }),
+	stringKey("worktree-dir", "where the git worktrees of sessions go, each under the name of its repository. Empty uses the folder tuios uses", func(s *Settings) *string { return &s.WorktreeDir }),
 	choiceKey("diff-layout", "the changes panel's diffs: unified while the panel is narrow and side by side once it's wide, or always one", func(s *Settings) *string { return &s.DiffLayout }, "auto", "unified", "split"),
 	boolKey("browser-block-ads", "block ads and trackers in browser panes, with the browser-filter-list lists", func(s *Settings) *bool { return &s.BlockAds }),
-	{name: "browser-filter-list", doc: "a filter list browser-block-ads blocks with: " + strings.Join(adListIDs(), ", ") + ", or a list's https URL; repeat it, and leave it empty for none", list: true,
+	{name: "browser-filter-list", doc: "a filter list browser-block-ads blocks with: " + strings.Join(adListIDs(), ", ") + ", or the https URL of a list. Repeat the key for each list. Leave it empty for no list", list: true,
 		get: func(s *Settings) []string {
 			if len(s.AdLists) == 0 {
 				return []string{""}
@@ -542,6 +542,6 @@ func format(s Settings, data string) string {
 var header = []string{
 	"# guios's configuration, as Ghostty's: one setting a line, `key = value`.",
 	"# It holds what differs from the defaults. guios's Settings window edits",
-	"# it in place, keeping your comments; what you save here applies at once.",
+	"# it in place and keeps your comments. What you save here applies at once.",
 	"",
 }

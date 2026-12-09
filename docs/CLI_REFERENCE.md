@@ -976,6 +976,7 @@ with a warning.
 tuios worktree new <branch> [--repo <dir>] [--base <ref>] [--name <session>] [--agent <cli> [--prompt <text>]] [--setup <command> [--setup-async]] [--host <host> [--clone]] [--detach]
 tuios worktree ls [--repo <name>] [--group <stem>] [--host <host>] [--fast] [--json]
 tuios worktree rm [<host>:]<session> [--stash | --force] [--keep-session]
+tuios worktree unlock [<host>:]<session> [--force] [--yes] [--json]
 tuios worktree diff <session> [--stat]
 tuios worktree pull <host>:<session> [--repo <dir>] [--branch <name>] [--name <session>] [--detach] [--json]
 ```
@@ -988,6 +989,7 @@ tuios worktree new feat/retry --agent claude --detach --prompt 'Add a retry.'  #
 tuios worktree new feat/retry --agent claude --setup 'pnpm i'  # Install, then start Claude Code
 tuios worktree ls                                      # Repo, branch, agent state, changes, merged
 tuios worktree rm api-feat-retry --stash               # Keep the changes in git stash
+tuios worktree unlock api-feat-retry                   # Unlock a worktree a lock holds
 ```
 
 The session is named `<repo>-<branch>`, with every slash turned into a hyphen.
@@ -1024,6 +1026,16 @@ slow part of the listing, and leaves those columns empty.
 discards them, and is the only option that does. The branch is never deleted.
 A session whose worktree directory was removed under it shows `gone` in the
 listing and is kept.
+
+Agents lock their worktrees with `git worktree lock`, and an agent that ends
+can leave the lock. The LOCK column of `worktree ls` shows `locked` or
+`stale lock`, and a line under the table gives each lock reason. A lock is
+stale when the pid in its reason is gone, or when the reason names no pid and
+no pane of the session works in the worktree. The rail shows the same tag on
+the worktree row, and its menu has **Unlock worktree...**.
+`worktree unlock` asks before it unlocks, and `--yes` skips the question. It
+refuses a lock that a live process holds unless you add `--force`. The rail
+asks twice for a live lock.
 
 The MERGED column of `worktree ls` shows `into <ref>` when the branch is
 merged. A branch is merged when it has commits of its own, and merging it into
@@ -1737,7 +1749,7 @@ With attached clients the last line adds how many the upgrade dropped, such as `
 2. The daemon pauses every pane and writes its state down. A chatty program blocks in `write()` for the pause and loses nothing; 60 busy panes with 1000 rows of history each pause for about 0.3 s.
 3. Attached clients are told and dropped, and the daemon execs the new binary, which takes the panes over. Calls made during the swap wait in the socket's backlog and the new image answers them.
 
-**What is kept:** sessions and windows as they stand; each pane's screen, the alternate screen with the main one under it, terminal modes (bracketed paste, mouse, kitty keyboard flags), titles and the title stack; the last 1000 rows of history per pane (deeper history is not carried); the folder and branch the shell reported; OSC 133 marks and command history; program status (OSC 7501) and agent state; pane tokens, so `TUIOS_PANE_TOKEN` keeps verifying; agent mailboxes; exit statuses, including a pane that exits during the upgrade; the event stream's boot id and numbering, so `subscribe`, `stream-pane` and `pane-view` resume; a window's `close_on_exit`, and a popup or a plugin's pane closing when its program exits, including a program that exits during the upgrade; where a session goes when its workspace empties (`xpanes`' return and the trail of workspaces it showed); the colours the last client told the panes to report (OSC 10, 11 and 4), for a session with no client attached; which plugin opened a pane, the protocol of a `start-agent --protocol` pane, which pane opened another (the typing rule with the agent features off), and the session a moved window came from, so a hook naming that session still reaches it.
+**What is kept:** sessions and windows as they stand; each pane's screen, the alternate screen with the main one under it, terminal modes (bracketed paste, mouse, kitty keyboard flags), titles and the title stack; the last 1000 rows of history per pane (deeper history is not carried); the folder and branch the shell reported; OSC 133 marks and command history; program status (OSC 7501) and agent state; pane tokens, so `TUIOS_PANE_TOKEN` keeps verifying; agent mailboxes, and the mail wakes still waiting on them; exit statuses, including a pane that exits during the upgrade; the event stream's boot id and numbering, so `subscribe`, `stream-pane` and `pane-view` resume; a window's `close_on_exit`, and a popup or a plugin's pane closing when its program exits, including a program that exits during the upgrade; where a session goes when its workspace empties (`xpanes`' return and the trail of workspaces it showed); the colours the last client told the panes to report (OSC 10, 11 and 4), for a session with no client attached; which plugin opened a pane, the protocol of a `start-agent --protocol` pane, which pane opened another (the typing rule with the agent features off), and the session a moved window came from, so a hook naming that session still reaches it.
 
 **What ends:**
 - Attached clients are dropped. A tuios client on this machine waits up to 15 seconds for the new image, attaches to its session again by itself, and says `The daemon was upgraded. tuios reattached.` When the new image is a newer build than the client's, the client runs it instead: it starts the binary the upgrade named as `tuios attach <session>` in the same process and terminal, with the flags it was started with, and says `The daemon was upgraded to <version>. This window runs it too.` `daemon.client_follows_upgrade = false` keeps the old client. When the new image speaks another wire protocol than the client's build, the client finds it at the handshake, before it attaches, and prints `The daemon is being upgraded to <version>. Your programs are still running. Run 'tuios attach <session>' to continue.` and exits 0. It prints the same when no new image takes the session back within the wait, and so does a client attached to another machine's session. SSH and web clients say to connect again. A client from a build without live upgrades reports the daemon as lost. `tuios pane-view` reconnects on its own.
@@ -2033,6 +2045,22 @@ tuios new-window -s mysession dev
 tuios new-window --rex local
 tuios new-window --rex local --rex-block block:01a2...
 ```
+
+### `tuios rex`
+
+List, open, start and close the shells of Rex servers. See [Rex sessions in tuios](REX.md#rex-sessions-in-tuios).
+
+```bash
+tuios rex ls                 # the Rex servers, their sessions and blocks
+tuios rex open build         # show the block labelled build in a pane, or focus its pane
+tuios rex new studio         # a new shell of the Rex server studio, in a new pane
+tuios rex close a1b2c3d4     # close a block and end its shell
+```
+
+- `ls`: Each server shows its state: `up`, `connecting` or `down`, with the reason. Each block shows its short id, its label or title, and the pane that shows it. `--json` prints the list-rex answer. `--all` also shows this machine's server when no Rex server runs here.
+- `open BLOCK`: `BLOCK` is the block id, its short id or its label. When a pane shows the block, tuios focuses that pane. `--server` picks the server when two servers have a match. `-s` sets the session of a new pane.
+- `new [SERVER]`: `SERVER` is a name from `tuios rex ls`, or any target of `new-window --rex`. The default is `local`.
+- `close BLOCK`: Rex closes the block. The pane that shows it closes too.
 
 ### `tuios popup`
 
@@ -2618,10 +2646,10 @@ name alone. Some of them:
 | `hide_window_buttons` | `true`, `false` | Hide window buttons |
 | `window_button_style` | `pill`, `dots` | How the window controls are drawn. On the left, the pill order is close, zoom, minimize, so close sits at the outer corner |
 | `window_button_position` | `right`, `left` | Which end of the title bar they sit on |
-| `background` | `off`, `theme`, a colour | Background painted on every surface not set on its own: panes, desktop, window chrome, dock and rail (default `off`) |
+| `background` | `off`, `theme`, a colour | Background of every surface that has no background of its own: panes, desktop, pane chrome, dock and rail (default `off`) |
 | `pane_background` | `off`, `theme`, a colour, or empty | Background behind pane content where the program left the default; empty follows `background` |
 | `desktop_background` | `off`, `theme`, a colour, or empty | Background behind and between panes; empty follows `background` |
-| `window_chrome_background` | `off`, `theme`, a colour, or empty | Background under pane borders and title bars, which keep their own ink; empty follows `background` |
+| `window_chrome_background` | `off`, `theme`, a colour, or empty | Background of pane borders and title bars, which keep their own ink. Empty follows `background` |
 | `dock_background` | `off`, `theme`, a colour, or empty | Background under the dock; empty follows `background` |
 | `appearance.sidebar.background` | `off`, `theme`, a colour, or empty | Background under the rail; empty follows `background` |
 | `hints.all_panes` | `true`, `false` | The hints key puts labels on all panes on the workspace, not only on the focused pane (default `false`) |
@@ -5498,7 +5526,9 @@ hooks stay as you wrote them. The first rewrite of a file keeps the old file
 beside it with a `.tuios.bak` suffix.
 
 `rex` is not a harness. `tuios integration install rex` adds the tuios actions
-to the command palette of the Rex terminal. See [REX.md](REX.md).
+to the command palette of the Rex terminal. `--backend` also turns on backend
+mode and sets the Rex Startup command, so each new block is a tuios pane. See
+[REX.md](REX.md).
 
 `omarchy` is not a harness either. `tuios integration install omarchy` adds the
 tuios agents widget to the Omarchy bar and a tuios row to the Omarchy menu.
@@ -5875,12 +5905,12 @@ Run and manage tape scripts. See [TAPE_SCRIPTING.md](TAPE_SCRIPTING.md).
 | Command | What it does |
 |---------|--------------|
 | `tuios tape play <file.tape>` | Run a tape file in interactive mode |
-| `tuios tape exec <file.tape>` | Execute a tape file in a running session |
+| `tuios tape exec <file.tape>` | Run a tape file in a running session |
 | `tuios tape validate <file.tape>` | Validate a tape file without running it |
 | `tuios tape list` | List all saved tape recordings (`--json` for a script: `dir`, and `tapes` with `name`, `path`, `size` and `modified`) |
-| `tuios tape show <name>` | Display the contents of a tape file |
+| `tuios tape show <name>` | Print the contents of a tape file |
 | `tuios tape delete <name>` | Delete a tape recording |
-| `tuios tape dir` | Show the tape recordings directory path |
+| `tuios tape dir` | Print the folder of the tape recordings |
 
 `tape play` takes the interface flags of the root command.
 
@@ -6348,6 +6378,9 @@ TRP is experimental and off by default. See [TRP.md](TRP.md).
 ```bash
 tuios server --listen ADDR [--authorized-keys FILE]
 tuios server pin
+tuios server token create [--grants LIST] [--stream LIST] [-s SESSION] [--pane LIST] [--expires 1h] [--label TEXT]
+tuios server token list
+tuios server token revoke ID
 ```
 
 **Flags:**
@@ -6356,6 +6389,16 @@ tuios server pin
 
 `tuios server pin` prints the pin of the server key, for a client that gets
 the pin by hand.
+
+`tuios server token create` makes an agent token: an agent or a script on
+another machine uses it in place of an SSH key, and gets only what it names.
+`--grants` takes pane grants (see `tuios pane-grants`), `--stream` takes
+`attach`, `transfer` and `forward`, `-s` binds the grants to one session
+(every grant but `admin` needs it) and `--pane` limits typing to some panes
+of it. `--expires` is 1 hour by
+default, at most 30 days. A token that names nothing is refused. The token is
+shown once. `tuios server token list` shows the tokens that have not expired,
+and `tuios server token revoke ID` ends one. See [TRP.md](TRP.md).
 
 ### `tuios connect`
 
@@ -6377,6 +6420,9 @@ tuios connect HOST
 - `--params <json>`: Params of the `--call` verb
 - `--count <n>`: With `--call subscribe`, stop after this many events
 - `--log <file>`: Append a line to this file for each lost and each new connection
+- `--state-sync`: Show the newest screen of a pane that falls behind, in place of every byte of its output (experimental)
+- `--predict <off|on|always>`: Show typed text before the server echoes it, underlined until it does (experimental). `on` shows it when the round trip is longer than 30 ms
+- `--token-file <file>`: Read an agent token from this file and give it in place of an SSH key. `TUIOS_TRP_TOKEN` does the same. See `tuios server token`
 
 `tuios connect HOST`, with the name of a host in `[hosts]`, gets the pin of
 the TRP server of the host over the SSH host link, keeps it, and connects.
@@ -7455,9 +7501,9 @@ For complete documentation, see [Web Terminal Mode](WEB.md).
 Manage TUIOS configuration file.
 
 **Subcommands:**
-- `tuios config path`: Print configuration file path
-- `tuios config edit`: Edit configuration in $EDITOR
-- `tuios config reset`: Reset configuration to defaults
+- `tuios config path`: Print the path of the config file
+- `tuios config edit`: Edit the config file in $EDITOR
+- `tuios config reset`: Reset the config file to the defaults
 - `tuios config apply`: Apply `config.toml` to the running daemon and clients now
 - `tuios config browse`: Search the settable options and set one, in an explorer
 - `tuios config files`: List the files the config is read from

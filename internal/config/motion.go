@@ -66,8 +66,12 @@ func (s *Settings) SetAnimationsOn(on bool) {
 const (
 	// OverlayFadeDuration is how long an overlay takes to come up.
 	OverlayFadeDuration = 120 * time.Millisecond
-	// OverlayFadeFrame is the interval between the fade's frames.
+	// OverlayFadeFrame is the frame interval of the short sweeps and slides.
 	OverlayFadeFrame = time.Second / 60
+	// OverlayFadeSteps is how many frames the overlay fade draws after the
+	// first. Each step repaints the whole panel, so the fade takes a few
+	// even steps.
+	OverlayFadeSteps = 4
 )
 
 // ShimmerFrame is the interval between frames of the working-row shimmer: 8

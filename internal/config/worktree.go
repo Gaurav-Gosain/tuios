@@ -36,13 +36,13 @@ func validateWorktree(cfg *UserConfig, result *ValidationResult) {
 	if err := worktree.ValidatePathTemplate(cfg.Worktree.Path); err != nil {
 		result.Warnings = append(result.Warnings, ValidationError{
 			Field: "worktree", Key: "path",
-			Message: err.Error() + "; new worktrees are refused until it is fixed",
+			Message: err.Error() + ". tuios refuses new worktrees until you fix it",
 		})
 	}
 	if setup := cfg.Worktree.Setup; len(setup) > WorktreeSetupMaxBytes || strings.ContainsRune(setup, 0) {
 		result.Warnings = append(result.Warnings, ValidationError{
 			Field: "worktree", Key: "setup",
-			Message: fmt.Sprintf("setup is a shell line of at most %d bytes with no NUL byte; new worktrees run no setup until it is fixed", WorktreeSetupMaxBytes),
+			Message: fmt.Sprintf("setup is a shell line of at most %d bytes with no NUL byte. New worktrees run no setup until you fix it", WorktreeSetupMaxBytes),
 		})
 	}
 }

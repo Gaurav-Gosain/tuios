@@ -12,7 +12,13 @@ cmd/tuios-wasm/build.sh out/      # build the files the docs site needs
 node cmd/tuios-wasm/serve.mjs out/ 8765   # then open http://127.0.0.1:8765
 node cmd/tuios-wasm/smoke.mjs out/        # headless Chromium check
 node cmd/tuios-wasm/smoke-lessons.mjs out/ frames/ basics  # a track by show me, a frame per step
+node cmd/tuios-wasm/perf.mjs out/ perf.json --budget=cmd/tuios-wasm/perf-budget.json  # speed and size
 ```
+
+The page picks the canvas 2D renderer when WebGL runs without a GPU, and
+WebGL otherwise. `?renderer=webgl`, `canvas`, `dom` or `vtgl` picks one.
+A page that hosts the build, as tuios.dev/learn does, should pick the same way:
+copy `softwareWebgl` from `web/index.html`.
 
 `build.sh` writes:
 
@@ -22,7 +28,7 @@ node cmd/tuios-wasm/smoke-lessons.mjs out/ frames/ basics  # a track by show me,
 | `wasm_exec.js` | Go's loader, from the toolchain that built the wasm |
 | `webterm.js`, `webterm.css`, `xterm.css` | the renderer, sip's xterm.js bundle |
 | `webterm-vtgl.js` | the vtgl renderer, which the page loads only for `?renderer=vtgl`. Only a sip that ships it as its own file has it |
-| `fonts/*.woff2` | JetBrains Mono Nerd Font, regular and bold |
+| `fonts/*.woff2` | JetBrains Mono Nerd Font, regular and bold, cut down to the characters tuios can draw when `pyftsubset` is installed |
 | `lessons.json` | every lesson, the same bytes `tuios.lessons()` returns. A page that lists tracks reads it without loading the wasm |
 | `manifest.json` | the tuios commit, the sizes and the sha256 of every file. `lessons` is the sha256 of `lessons.json` |
 | `index.html` | a demo page with a five-step track, for trying a change. `?track=basics` runs a track of the lessons instead |

@@ -8,7 +8,5 @@ import (
 )
 
 func handleQuickLookCopyKey(msg tea.KeyPressMsg, o *app.OS, cm *terminal.CopyMode, grid terminal.CopyGrid) (*app.OS, tea.Cmd) {
-	fx := &copyModeEffects{}
-	runCopyModeKey(msg, copyModeAction(msg, o), cm, grid, fx, &o.Settings)
-	return fx.applyQuickLook(o)
+	return runOverCopyKey(msg, o, overCopy{cm: cm, grid: grid, end: o.QuickLookCopyEnd})
 }

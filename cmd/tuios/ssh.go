@@ -16,13 +16,13 @@ func newSSHCommand() *cobra.Command {
 
 	sshCmd := &cobra.Command{
 		Use:   "ssh",
-		Short: "Run TUIOS as SSH server",
-		Long: `Run TUIOS as an SSH server
+		Short: "Run tuios as an SSH server",
+		Long: `Run tuios as an SSH server.
 
-Allows remote connections to TUIOS via SSH. The server will generate
-a host key automatically if not specified.
+The server lets other machines connect to tuios over SSH. With no --host-key-path,
+the server makes a host key.
 
-By default, SSH sessions connect to the TUIOS daemon for persistent sessions.
+By default, an SSH session connects to the tuios daemon, so the session persists.
 Session selection priority:
   1. --default-session flag (if specified)
   2. SSH username (if not generic like "tuios", "root", "anonymous")

@@ -17,7 +17,7 @@ sha=$2
 e2e=$("$(dirname "$0")/e2e-tested.sh" "$repo" "$sha")
 
 ci=""
-runs=$(gh api "repos/$repo/actions/workflows/ci.yml/runs?head_sha=$sha&status=completed&per_page=20" \
+runs=$(gh api "repos/$repo/actions/workflows/ci.yml/runs?head_sha=$sha&per_page=20" \
 	--jq '.workflow_runs[] | select(.head_sha == "'"$sha"'" and (.event == "pull_request" or .event == "merge_group" or (.event == "push" and (.head_branch | startswith("land/"))))) | "\(.id) \(.html_url)"' 2>/dev/null) || runs=""
 while read -r id url; do
 	[ -n "$id" ] || continue

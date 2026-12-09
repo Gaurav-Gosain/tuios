@@ -3,12 +3,14 @@
   "name": "random-3",
   "message": "Welcome",
   "input": "random-3.bin",
-  "input_hex": "0a021b5b12041b5b6d002a083664636461666437",
-  "canonical_hex": "0a021b5b12041b5b6d002a083664636461666437",
+  "input_hex": "2001320a6c696e650a627265616b320161",
+  "canonical_hex": "2001320a6c696e650a627265616b320161",
   "value": {
-    "principal": "6dcdafd7",
-    "resume_token": "G1ttAA==",
-    "session_id": "G1s="
+    "resumed": true,
+    "scopes": [
+      "line\nbreak",
+      "a"
+    ]
   },
   "note": "random field values, fields in number order"
 }

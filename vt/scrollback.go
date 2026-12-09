@@ -56,6 +56,8 @@ type Scrollback struct {
 
 	lineLinks []uv.Link
 
+	slab []byte
+
 	cacheMu    sync.Mutex
 	cache      map[int]uv.Line
 	cacheGen   uint64
@@ -75,6 +77,11 @@ const cacheCap = 256
 const cacheCellCap = 1 << 16
 
 const sbLineSlack = 16
+
+const (
+	sbSlabMin = 1 << 10
+	sbSlabMax = 64 << 10
+)
 
 const (
 	sbStyle    = 0xFF
@@ -188,8 +195,10 @@ func (sb *Scrollback) pushFlagged(cells uv.Line, width int, f rowFlag) {
 		size := len(cells) + sbLineSlack
 		if cap(buf) > 0 && sb.holdTrims {
 			size = max(size, 2*cap(buf))
+			buf = make([]byte, 0, size)
+		} else {
+			buf = sb.carve(size)
 		}
-		buf = make([]byte, 0, size)
 	}
 	buf = sb.encodeLine(buf, cells, width)
 
@@ -220,6 +229,18 @@ func (sb *Scrollback) pushFlagged(cells uv.Line, width int, f rowFlag) {
 		sb.full = true
 	}
 	sb.gen++
+}
+
+func (sb *Scrollback) carve(size int) []byte {
+	if size > sbSlabMax/4 {
+		return make([]byte, 0, size)
+	}
+	if cap(sb.slab)-len(sb.slab) < size {
+		sb.slab = make([]byte, 0, min(max(2*cap(sb.slab), sbSlabMin), sbSlabMax))
+	}
+	n := len(sb.slab)
+	sb.slab = sb.slab[:n+size]
+	return sb.slab[n : n : n+size]
 }
 
 func (sb *Scrollback) truncate(n int) {
@@ -728,6 +749,7 @@ func (sb *Scrollback) Clear() {
 	sb.full = false
 	sb.lines = nil
 	sb.wraps = nil
+	sb.slab = nil
 	sb.base += int64(count)
 	sb.gen++
 	if sb.onTrim != nil && count > 0 {

@@ -87,7 +87,10 @@ func (m *OS) settingsLayout(cats []settingsCategory) (tabs []string, width, rows
 }
 
 func (m *OS) renderSettings() (string, overlay.Geometry, []overlayRowHit) {
-	cats := m.settingsCategories()
+	return m.renderSettingsWith(m.settingsCategories())
+}
+
+func (m *OS) renderSettingsWith(cats []settingsCategory) (string, overlay.Geometry, []overlayRowHit) {
 	if len(cats) == 0 {
 		return "", overlay.Geometry{}, nil
 	}

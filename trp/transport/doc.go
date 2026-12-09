@@ -37,8 +37,9 @@
 // stream or for the connection on stream 0), 6 datagram (stream 0), 7 close
 // (8 byte code and a reason, stream 0), 8 stop (the receiver reads no more),
 // 9 ping and 10 pong (an 8 byte sequence number, stream 0). While data flows,
-// each side sends a ping every 200 ms, so Conn.RTT includes the queue in the
-// kernel send buffer and on the path.
+// each side sends a ping every 200 ms. While bulk data flows, it sends the
+// next ping when the pong comes back, if the round trip was at least 5 ms.
+// So Conn.RTT includes the queue in the kernel send buffer and on the path.
 // The client opens odd stream ids and the server even ones, each in rising
 // order. Both ends start with a 1 MiB window per stream and 16 MiB per
 // connection, as QUIC does, so a reader that stops reading one stream cannot

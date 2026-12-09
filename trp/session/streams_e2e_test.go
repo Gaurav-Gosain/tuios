@@ -41,6 +41,7 @@ func pairShim(t *testing.T, quic bool, prof linkshim.Profile) (client, server tr
 	go func() {
 		c, err := l.Accept(ctx)
 		if err == nil {
+			transport.Admit(c)
 			got <- c
 		}
 	}()
@@ -143,10 +144,10 @@ func downWaits(sh *linkshim.Shim) (w [linkshim.WaitBuckets]int64) {
 	return w
 }
 
-func keysUnderBulk(t *testing.T, bulk, paced bool, dur time.Duration) echoRun {
+func keysUnderBulk(t *testing.T, quic, bulk, paced bool, dur time.Duration) echoRun {
 	t.Helper()
 	prof := linkshim.Profile{Delay: 25 * time.Millisecond, Rate: 20e6, Queue: 50 * time.Millisecond}
-	c, s, sh := pairShim(t, true, prof)
+	c, s, sh := pairShim(t, quic, prof)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() {
@@ -243,13 +244,25 @@ func keysUnderBulk(t *testing.T, bulk, paced bool, dur time.Duration) echoRun {
 // must be a small part of the full queue, which the unpaced tail shows. The
 // paced tail must stay under the unpaced tail, so the paced bulk never fills
 // the queue.
+//
+// Each carrier runs it, because each gives the pacer a different RTT feed:
+// QUIC a sample per ack, the TCP carrier a ping sample about once per round
+// trip while bulk data flows.
 func TestE2EPacedBulkKeepsKeystrokesFast(t *testing.T) {
 	if testing.Short() {
-		t.Skip("a timing test of 20 seconds")
+		t.Skip("a timing test of 40 seconds")
 	}
+	for _, quic := range []bool{true, false} {
+		t.Run(map[bool]string{true: "quic", false: "tcp"}[quic], func(t *testing.T) {
+			pacedKeysFast(t, quic)
+		})
+	}
+}
+
+func pacedKeysFast(t *testing.T, quic bool) {
 	const dur = 6 * time.Second
-	unpaced := keysUnderBulk(t, true, false, dur)
-	paced := keysUnderBulk(t, true, true, dur)
+	unpaced := keysUnderBulk(t, quic, true, false, dur)
+	paced := keysUnderBulk(t, quic, true, true, dur)
 	t.Logf("keystroke p95: unpaced %v, paced %v", unpaced.p95, paced.p95)
 	t.Logf("bottleneck wait p50: unpaced %v, paced %v", unpaced.queue50, paced.queue50)
 	t.Logf("bottleneck wait p95: unpaced %v, paced %v", unpaced.queue95, paced.queue95)

@@ -394,7 +394,7 @@ func (m *OS) drawImageSymbols(canvas *frameCanvas) {
 		if grown := pi.sym.bytes() - before; grown > 0 && pi.e.sym == pi.sym {
 			pi.e.bytes += grown
 			sp.byWindow[pi.e.windowID] += grown
-			sp.evictLocked(pi.e.windowID)
+			sp.evictLocked(pi.e.windowID, nil)
 		}
 		sp.mu.Unlock()
 	}

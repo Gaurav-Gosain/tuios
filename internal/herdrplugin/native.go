@@ -45,7 +45,8 @@ type rawNative struct {
 	MinTuios    *string   `toml:"min_tuios"`
 	Platforms   *[]string `toml:"platforms"`
 	Permissions struct {
-		Grants []string `toml:"grants"`
+		Grants  []string `toml:"grants"`
+		Network *bool    `toml:"network"`
 	} `toml:"permissions"`
 	Build   []rawCommand `toml:"build"`
 	Process []rawProcess `toml:"process"`
@@ -237,7 +238,7 @@ func parseNative(data []byte, root string) (*Plugin, *Error) {
 		p.MinHerdrVersion = ""
 		p.Warnings = slices.DeleteFunc(p.Warnings, func(w string) bool { return w == noPlatformsWarning })
 	}
-	p.Format, p.Grants = FormatTuios, grants
+	p.Format, p.Grants, p.Network = FormatTuios, grants, n.Permissions.Network
 	cells, warn, perr := parseCells(n.Cell, grants)
 	if perr != nil {
 		return nil, perr

@@ -23,6 +23,8 @@ const rexMarker = "-- added by tuios integration"
 
 const rexRequireLine = `require("tuios").setup{} ` + rexMarker
 
+const rexBackendLine = `require("tuios").setup{ backend = true } ` + rexMarker
+
 const rexHeader = "-- tuios for Rex:"
 
 var rexRequireRE = regexp.MustCompile(`(?m)^[ \t]*[^-\n]*require[ \t]*\(?[ \t]*["']tuios["']`)
@@ -91,6 +93,12 @@ type RexCheck struct {
 	// KeysNote names keys of setup{ keys = ... } that were not bound because
 	// no action has the name.
 	KeysNote string `json:"keys_note"`
+	// StartupCommand is the Startup command that makes each new Rex block a
+	// tuios pane, given in backend mode. StartupSet says whether tuios_check
+	// fix=true set it in the Rex app, and StartupNote says why not.
+	StartupCommand string `json:"startup_command"`
+	StartupSet     *bool  `json:"startup_set"`
+	StartupNote    string `json:"startup_note"`
 }
 
 // RexStatus is what integration status says about Rex.
@@ -158,8 +166,9 @@ func rexLine(init []byte) string {
 // then has Rex check the config, puts both files back when the check fails,
 // reloads the server and runs tuios_check as the proof. force replaces a
 // tuios.lua the person edited or wrote. A line of the person's own that
-// requires tuios is left as it is.
-func RexInstall(env Env, rex RexRunner, force bool) (RexResult, error) {
+// requires tuios is left as it is. backend turns on backend mode in the
+// marked line, and has tuios_check set the Startup command of the Rex app.
+func RexInstall(env Env, rex RexRunner, force, backend bool) (RexResult, error) {
 	cfg := RexConfigPath(env)
 	lua := filepath.Join(filepath.Dir(cfg), "tuios.lua")
 	res := RexResult{Config: cfg, Lua: lua}
@@ -174,7 +183,7 @@ func RexInstall(env Env, rex RexRunner, force bool) (RexResult, error) {
 			if state == "edited" {
 				what = "has changes of your own"
 			}
-			return res, errfmt.Errorf("%s %s, so it was left as it is. Run with --force to replace it; the file as it is now is kept as %s%s", lua, what, lua, BackupSuffix)
+			return res, errfmt.Errorf("%s %s, so it was left as it is. Run with --force to replace it. tuios then keeps the current file as %s%s", lua, what, lua, BackupSuffix)
 		}
 	case "older":
 		res.Notes = append(res.Notes, "Replaced tuios.lua version "+strconv.Itoa(version)+" with version "+strconv.Itoa(rexLuaVersion(RexLua()))+".")
@@ -193,17 +202,33 @@ func RexInstall(env Env, rex RexRunner, force bool) (RexResult, error) {
 		}
 		res.Notes = append(res.Notes, "Wrote "+lua+".")
 	}
+	line := rexRequireLine
+	if backend {
+		line = rexBackendLine
+	}
 	newInit := oldInit
 	switch rexLine(oldInit) {
 	case "marked":
+		if backend {
+			newInit = rexMarkedLine(oldInit, line)
+			if !bytes.Equal(newInit, oldInit) {
+				if err := writeAtomic(cfg, oldInit, newInit); err != nil {
+					return res, rexUndo(res, err, lua, oldLua, luaChanged, cfg, nil, false)
+				}
+				res.Notes = append(res.Notes, "Turned on backend mode in the require line of "+cfg+".")
+			}
+		}
 	case "by_hand":
 		res.Notes = append(res.Notes, cfg+" already requires tuios on a line of your own, so it was left as it is.")
+		if backend && !bytes.Contains(oldInit, []byte("backend")) {
+			res.Notes = append(res.Notes, "Add backend = true to setup{} in that line for backend mode.")
+		}
 	default:
 		newInit = append([]byte{}, oldInit...)
 		if len(newInit) > 0 && !bytes.HasSuffix(newInit, []byte("\n")) {
 			newInit = append(newInit, '\n')
 		}
-		newInit = append(newInit, []byte(rexRequireLine+"\n")...)
+		newInit = append(newInit, []byte(line+"\n")...)
 		if err := writeAtomic(cfg, oldInit, newInit); err != nil {
 			return res, rexUndo(res, err, lua, oldLua, luaChanged, cfg, nil, false)
 		}
@@ -217,12 +242,22 @@ func RexInstall(env Env, rex RexRunner, force bool) (RexResult, error) {
 		res.Notes = append(res.Notes, "Rex did not reload its config"+rexErr(err)+". The actions load when Rex next starts, or run rex config reload.")
 		return res, nil
 	}
-	check, note := RexRunCheck(rex)
+	check, note := RexRunCheck(rex, backend)
 	res.Check = check
 	if note != "" {
 		res.Notes = append(res.Notes, note)
 	}
 	return res, nil
+}
+
+func rexMarkedLine(init []byte, line string) []byte {
+	lines := strings.Split(string(init), "\n")
+	for i, l := range lines {
+		if strings.HasSuffix(strings.TrimSpace(l), rexMarker) {
+			lines[i] = line
+		}
+	}
+	return []byte(strings.Join(lines, "\n"))
 }
 
 func rexUndo(res RexResult, cause error, lua string, oldLua []byte, luaChanged bool, cfg string, oldInit []byte, initChanged bool) error {
@@ -326,15 +361,25 @@ func RexStatusOf(env Env, rex RexRunner) (RexStatus, error) {
 	}
 	st.Loaded = strings.Contains(out, "tuios_check")
 	if st.Loaded {
-		st.Check, st.CheckNote = RexRunCheck(rex)
+		st.Check, st.CheckNote = RexRunCheck(rex, false)
 	}
 	return st, nil
 }
 
 // RexRunCheck runs tuios_check inside Rex and reads its answer. The note says
-// why there is none.
-func RexRunCheck(rex RexRunner) (*RexCheck, string) {
-	out, err := rex("do", "tuios_check")
+// why there is none. fix runs it with fix=true for the first Rex app that
+// is connected, since only an app can set its own Startup command.
+func RexRunCheck(rex RexRunner, fix bool) (*RexCheck, string) {
+	args := []string{"do"}
+	if fix {
+		if id := rexAppClient(rex); id != "" {
+			args = append(args, "-C", id)
+		}
+		args = append(args, "tuios_check", "fix=true")
+	} else {
+		args = append(args, "tuios_check")
+	}
+	out, err := rex(args...)
 	if err != nil {
 		if strings.Contains(err.Error(), "no sessions") {
 			return nil, "Rex has no session open, so tuios_check could not run yet. Open one and run tuios: Check the Rex Integration from the palette."
@@ -350,6 +395,31 @@ func RexRunCheck(rex RexRunner) (*RexCheck, string) {
 		return nil, "tuios_check gave an answer tuios cannot read: " + oneLine(out)
 	}
 	return &c, ""
+}
+
+func rexAppClient(rex RexRunner) string {
+	out, err := rex("api", "call", "client.list")
+	i := strings.Index(out, "{")
+	if err != nil || i < 0 {
+		return ""
+	}
+	var list struct {
+		Clients []struct {
+			ID   string `json:"client_id"`
+			Info struct {
+				Kind string `json:"kind"`
+			} `json:"info"`
+		} `json:"clients"`
+	}
+	if jsonx.Unmarshal([]byte(out[i:]), &list) != nil {
+		return ""
+	}
+	for _, c := range list.Clients {
+		if c.ID != "" && c.Info.Kind != "" && c.Info.Kind != "cli" {
+			return c.ID
+		}
+	}
+	return ""
 }
 
 func rexErr(err error) string {

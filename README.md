@@ -36,7 +36,7 @@ Built on the Charm stack (Bubble Tea v2, Lipgloss v2), TUIOS features event-driv
 
 Full documentation is available at **[tuios.dev](https://tuios.dev)** (hosted) or in the [`docs/`](./docs/) folder. To try tuios without installing it, take the guided tour at **[tuios.dev/learn](https://tuios.dev/learn)**: the real app, compiled to WebAssembly, with a practice shell in every pane. Already installed it? Run `tuios tutor` for the same tour in your own terminal. It changes nothing on your machine.
 
-What changed in v0.10.1 is in the [release notes](docs/release-notes/v0.10.1.md).
+What changed in v0.13.3 is in the [release notes](docs/release-notes/v0.13.3.md).
 
 ### Quick Links
 - **[Getting Started](https://tuios.dev/docs/getting-started)**: Install and first session
@@ -53,6 +53,8 @@ What changed in v0.10.1 is in the [release notes](docs/release-notes/v0.10.1.md)
 - **[Agents](docs/AGENT_STATE.md)**: Running coding agents in tuios: state, the Inbox, approvals, fleets, other machines, grants and MCP
 - **[Program Status](docs/PROGRAM_STATUS.md)**: OSC 7501 from any program, `tuios status`, and the reports tuios sends to its own terminal
 - **[tmux Shim](docs/TMUX_SHIM.md)**: Run tools that drive tmux, such as Claude Code agent teams
+- **[Rex](docs/REX.md)**: Use tuios from the Rex terminal, and open Rex blocks as tuios panes
+- **[TRP](docs/TRP.md)**: Reach the daemon of another machine over the tuios remote protocol (experimental)
 - **[Control Protocol](docs/protocol.md)**: JSON verb protocol for driving the daemon
 - **[Architecture](docs/ARCHITECTURE.md)**: Technical design
 
@@ -95,7 +97,7 @@ yay -S tuios-bin
 
 **Nix:**
 ```bash
-nix run github:Gaurav-Gosain/tuios/v0.10.1#tuios   # a release
+nix run github:Gaurav-Gosain/tuios/v0.13.3#tuios   # a release
 nix run github:Gaurav-Gosain/tuios#tuios          # the latest main
 nix run nixpkgs#tuios                             # the nixpkgs package
 ```
@@ -211,6 +213,12 @@ The guide is [docs/AGENT_STATE.md](docs/AGENT_STATE.md).
 - **Hosted Panes**: `tuios new-window NAME --host build` runs one pane's process on another machine, in a session here
 - **Global Sessions**: `tuios new NAME --global` holds panes from several machines ([docs](docs/SESSIONS.md))
 - **Agents on Other Machines**: `tuios start-agent -s build:api` runs an agent there, its Inbox items show here, and `tuios worktree pull` brings its work back. Each machine's `[hosts]` policy says what the others may do
+- **TRP (experimental)**: `tuios server --listen :7878` serves this daemon over QUIC, and `tuios connect HOST` attaches to it. Off by default ([docs](docs/TRP.md))
+- **Rex**: `tuios integration install rex` adds tuios actions to Rex. `tuios rex ls` lists the sessions and blocks of Rex servers, and tuios can run as the backend of Rex ([docs](docs/REX.md))
+
+### Apps
+- **Desktop App (experimental)**: guios shows the sessions, panes and agents of the daemon in one window, on macOS, Linux and Windows ([docs](cmd/guios/README.md))
+- **Phone App (experimental)**: tuios-mobile shows the Inbox on Android. Answer approvals and open panes from the phone ([docs](cmd/tuios-mobile/README.md))
 
 ### Tiling
 - **BSP Tiling**: Binary Space Partitioning with spiral layout

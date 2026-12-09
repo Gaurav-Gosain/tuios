@@ -507,9 +507,11 @@ func (a *App) paneHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 	}
 	plan := a.planHeader(c, p, title, planDir, showDir, sameGit, pad, multi, top && right)
 	h := ui.Row(c.Key("hdr")).Height(paneHeaderH(top)).Shrink(0).AlignItems(ui.Center).Padding(0, headerEnd, 0, pad).Gap(sp2)
-	if h.Pressed() && c.Modifiers() == ui.Ctrl|ui.Shift && !p.Browser() {
-		sid, pid := s.ID, p.ID
-		a.defer_(func() { a.toggleMultifocusPane(a.session(sid), pid) })
+	if c.Modifiers() == ui.Cmd|ui.Shift && !p.Browser() {
+		if h.Clicked() {
+			sid, pid := s.ID, p.ID
+			a.defer_(func() { a.toggleMultifocusPane(a.session(sid), pid) })
+		}
 	} else if h.Pressed() && !focused {
 		a.setFocus(s, p.ID)
 		a.paneRef(p.ID).Focus()

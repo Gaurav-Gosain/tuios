@@ -37,6 +37,7 @@ type sidebarStateFile struct {
 	Collapsed              bool                `json:"collapsed,omitempty"`
 	SectionSplit           int                 `json:"section_split,omitempty"`
 	ReposCollapsed         []string            `json:"repos_collapsed,omitempty"`
+	ProjectsCollapsed      []string            `json:"projects_collapsed,omitempty"`
 	AgentsFolds            map[string]bool     `json:"agents_folds,omitempty"`
 	AgentsPins             []string            `json:"agents_pins,omitempty"`
 	BoardList              bool                `json:"board_list,omitempty"`
@@ -49,6 +50,7 @@ type sidebarStateFile struct {
 	HostsCollapsed         []string            `json:"hosts_collapsed,omitempty"`
 	HostSessionOrder       map[string][]string `json:"host_session_order,omitempty"`
 	Socket                 string              `json:"socket,omitempty"`
+	ReleaseNotes           string              `json:"release_notes,omitempty"`
 }
 
 func (m *OS) loadSidebarState() {
@@ -60,6 +62,7 @@ func (m *OS) loadSidebarState() {
 	if jsonx.Unmarshal(data, &st) != nil {
 		return
 	}
+	m.releaseNotesSeen = st.ReleaseNotes
 	if len(st.Order) > 0 {
 		m.SidebarOrder = st.Order
 	}
@@ -117,6 +120,12 @@ func (m *OS) loadSidebarState() {
 			m.SidebarCollapsedRepos[repo] = true
 		}
 	}
+	if len(st.ProjectsCollapsed) > 0 {
+		m.SidebarCollapsedProjects = make(map[string]bool, len(st.ProjectsCollapsed))
+		for _, key := range st.ProjectsCollapsed {
+			m.SidebarCollapsedProjects[key] = true
+		}
+	}
 	if len(st.HostsOrder) > 0 {
 		m.SidebarHostOrder = st.HostsOrder
 	}
@@ -149,6 +158,9 @@ func (m *OS) saveSidebarState() {
 	if data, err := os.ReadFile(filepath.Join(dir, sidebarStateFileName)); err == nil {
 		var disk sidebarStateFile
 		if jsonx.Unmarshal(data, &disk) == nil {
+			if m.releaseNotesSeen == "" {
+				m.releaseNotesSeen = disk.ReleaseNotes
+			}
 			for _, k := range disk.AgentNoticesDismissed {
 				if m.agentNoticesDismissed == nil {
 					m.agentNoticesDismissed = map[string]bool{}
@@ -195,10 +207,12 @@ func (m *OS) saveSidebarState() {
 		Collapsed:              m.SidebarCollapsed,
 		SectionSplit:           m.SidebarSectionSplit,
 		ReposCollapsed:         collapsedRepoList(m.SidebarCollapsedRepos),
+		ProjectsCollapsed:      collapsedRepoList(m.SidebarCollapsedProjects),
 		HostsOrder:             m.SidebarHostOrder,
 		HostsCollapsed:         collapsedRepoList(m.SidebarCollapsedHosts),
 		HostSessionOrder:       m.SidebarHostSessionOrder,
 		Socket:                 m.sidebarStateSocket,
+		ReleaseNotes:           m.releaseNotesSeen,
 	})
 	if err != nil {
 		return

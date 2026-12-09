@@ -78,7 +78,7 @@ func (m *OS) chooseDirectPane() directPane {
 		d.release()
 		return directPane{}
 	}
-	if screen.IsSyncActive() {
+	if screen.IsSyncActive() && w.SyncHoldFresh() {
 		if !m.directHeld(w) {
 			d.release()
 			return directPane{}
@@ -171,6 +171,9 @@ func (m *OS) copyDirectPane(canvas *frameCanvas, d *directPane, kept bool) {
 	w.CachedContent = ""
 	w.CachedContentCols, w.CachedContentRows = 0, 0
 	w.SyncHoldContent = ""
+	if !w.Terminal.IsSyncActive() {
+		w.ResetSyncHold()
+	}
 }
 
 func (m *OS) paneCells(canvas *frameCanvas, d *directPane, kept bool, rows []bool, held *uv.Buffer) {

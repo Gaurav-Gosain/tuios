@@ -333,6 +333,7 @@ type paneAuth struct {
 	hosted    bool
 	linkTable string
 	plugin    string
+	panes     []string
 }
 
 func (d *Daemon) addressesHostedPane(verb string, params json.RawMessage) bool {
@@ -404,7 +405,13 @@ func (d *Daemon) paneWriteReach(pa *paneAuth, target string) string {
 }
 
 func (d *Daemon) paneAuthority(cs *connState) *paneAuth {
-	if cs == nil || cs.viaLink || cs.paneOnly {
+	if cs == nil {
+		return nil
+	}
+	if ta := cs.tokenBound.Load(); ta != nil {
+		return d.tokenPaneAuth(ta)
+	}
+	if cs.viaLink || cs.paneOnly {
 		return nil
 	}
 	if pa := d.pluginAuthority(cs); pa != nil {
@@ -479,6 +486,11 @@ func grantKind(verb string) scopeKind {
 }
 
 func grantForbidden(verb string, pa *paneAuth, why string) *verbError {
+	if pa.via == viaToken {
+		return hintedVerbError(ErrVerbForbidden, verb+" is refused for agent token "+strings.TrimPrefix(pa.window, "token:")+": "+why, &VerbHint{
+			Detail: "The token holds " + pa.grants.String() + ". Nothing was done. The person sets what a token may do when they make it, with tuios server token create. Ask them for a new token if you need more.",
+		})
+	}
 	if pa.plugin != "" {
 		return hintedVerbError(ErrVerbForbidden, verb+" is refused for plugin "+pa.plugin+": "+why, &VerbHint{
 			Detail: "The plugin holds " + pa.grants.String() + ". Nothing was done. A plugin asks for grants in [permissions] of tuios-plugin.toml. " +
@@ -525,7 +537,7 @@ func (d *Daemon) checkGrants(cs *connState, verb string, params json.RawMessage)
 	if cs == nil || cs.viaLink || cs.paneOnly {
 		return params, nil
 	}
-	if cs.paneBound.Load() == nil && cs.pluginBound.Load() == nil && !d.manager.grants.mayMatter() && !d.nativePluginsRun() && !typingVerbs[verb] && grantKind(verb) != scopeSelf {
+	if cs.paneBound.Load() == nil && cs.pluginBound.Load() == nil && cs.tokenBound.Load() == nil && !d.manager.grants.mayMatter() && !d.nativePluginsRun() && !typingVerbs[verb] && grantKind(verb) != scopeSelf {
 		return params, nil
 	}
 	pa := d.paneAuthority(cs)
@@ -534,6 +546,27 @@ func (d *Daemon) checkGrants(cs *connState, verb string, params json.RawMessage)
 		return params, nil
 	}
 	cs.paneView.Store(pa)
+	if pa.via == viaToken {
+		return d.checkTokenGrants(cs, verb, pa, params)
+	}
+	return d.checkPaneGrants(cs, verb, pa, params)
+}
+
+func (d *Daemon) checkTokenGrants(cs *connState, verb string, pa *paneAuth, params json.RawMessage) (json.RawMessage, *verbError) {
+	if verr := d.holdTokenTarget(verb, pa, params); verr != nil {
+		return nil, verr
+	}
+	out, verr := d.checkPaneGrants(cs, verb, pa, params)
+	if verr != nil || pa.grants.Has(GrantAdmin) {
+		return out, verr
+	}
+	if verr := d.holdTokenParams(verb, pa, out); verr != nil {
+		return nil, verr
+	}
+	return out, nil
+}
+
+func (d *Daemon) checkPaneGrants(cs *connState, verb string, pa *paneAuth, params json.RawMessage) (json.RawMessage, *verbError) {
 	deny := func(why string) *verbError {
 		LogBasic("Pane %s%s (%s) refused %s: %s", shortWindowID(pa.window), pa.plugin, pa.grants.String(), verb, why)
 		return grantForbidden(verb, pa, why)
@@ -1301,7 +1334,7 @@ func (d *Daemon) verbSetPaneGrants(cs *connState, params json.RawMessage) (any, 
 	case p.Reset && p.Grants != nil:
 		return nil, invalidParam("reset", "pass grants or reset, not both")
 	case !p.Reset && p.Grants == nil:
-		return nil, invalidParam("grants", "grants is required: the grants to give, or none; or pass reset for the default", grantAccepted...)
+		return nil, invalidParam("grants", "give grants, or none. Or pass reset for the default", grantAccepted...)
 	}
 	var want *Grants
 	if p.Grants != nil {
@@ -1313,6 +1346,12 @@ func (d *Daemon) verbSetPaneGrants(cs *connState, params json.RawMessage) (any, 
 	}
 
 	caller := d.paneAuthority(cs)
+	if caller == nil && !cs.viaLink && d.connFromPane(cs) {
+		LogBasic("Client %s refused set-pane-grants: it runs in a pane that tuios cannot place", cs.clientID)
+		return nil, hintedVerbError(ErrVerbForbidden, "set-pane-grants is refused: the caller runs in a pane, and tuios cannot find which pane", &VerbHint{
+			Detail: "A process that left its pane keeps the environment of the pane, so tuios does not take it for the person. Run the command in a terminal outside tuios, or in the pane itself. Nothing was changed.",
+		})
+	}
 	if p.Session == "" && caller != nil && caller.session != "" {
 		p.Session = caller.session
 	}

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
@@ -60,93 +61,23 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 	}
 
 	if len(m.GetVisibleWindows()) == 0 && m.ViewContentWidth() > 0 && m.ViewUsableHeight() > 0 {
-		asciiArt := `████████╗██╗   ██╗██╗ ██████╗ ███████╗
-╚══██╔══╝██║   ██║██║██╔═══██╗██╔════╝
-   ██║   ██║   ██║██║██║   ██║███████╗
-   ██║   ██║   ██║██║██║   ██║╚════██║
-   ██║   ╚██████╔╝██║╚██████╔╝███████║
-   ╚═╝    ╚═════╝ ╚═╝ ╚═════╝ ╚══════╝`
-
-		const (
-			artCols      = 38
-			subtitleCols = 28
-			boxCols      = 6
-			boxRows      = 4
-		)
 		contentW, contentH := m.ViewContentWidth(), m.ViewUsableHeight()
-		avail := contentW - boxCols
-		availRows := max(contentH-boxRows, 1)
-
-		ui := theme.UI()
-		titleText := asciiArt
-		if avail < artCols || availRows < 12 {
-			titleText = "TUIOS"
-		}
-		title := lipgloss.NewStyle().
-			Foreground(ui.Accent).
-			Bold(true).
-			Render(titleText)
-
-		parts := []string{title}
-
-		if avail >= subtitleCols && availRows >= 8 {
-			parts = append(parts, "", lipgloss.NewStyle().
-				Foreground(ui.AccentBright).
-				Render("Terminal UI Operating System"))
-		}
-
-		hints := make([]string, 0, 4)
-		hintList := []overlay.Hint{
-			{Key: "n", Label: "new window"},
-			{Key: "N", Label: "new session"},
-			{Key: "?", Label: "help"},
-			{Key: ",", Label: "settings"},
-			m.welcomePresetChip(),
-		}
+		var centeredContent string
 		if m.WelcomeQuestionShown() {
-			hintList = nil
-		} else if m.Settings.Simple {
-			hintList = []overlay.Hint{{Key: "n", Label: "new terminal"}, {Key: "?", Label: "help"}, {Key: ",", Label: "settings"}}
-		}
-		for _, h := range hintList {
-			if h.Key == "" {
-				continue
-			}
-			hints = append(hints, overlay.KeyBadge(h.Key, ui)+
-				lipgloss.NewStyle().Foreground(ui.FgDim).Render(" "+h.Label))
-		}
-		if m.WelcomeQuestionShown() {
-			parts = append(parts, "", lipgloss.JoinVertical(lipgloss.Left, m.welcomeQuestionLines(avail)...))
-		} else {
-			parts = append(parts, "", lipgloss.NewStyle().
-				Align(lipgloss.Center).
-				Render(packHints(hints, avail)))
-		}
-
-		content := lipgloss.JoinVertical(lipgloss.Center, squeezeLines(parts, availRows)...)
-
-		boxStyle := lipgloss.NewStyle().
-			Border(getNormalBorder(&m.Settings)).
-			BorderForeground(ui.Accent).
-			Padding(1, 2).
-			MaxWidth(contentW)
-
-		box := boxStyle.Render(content)
-		if lipgloss.Width(box) > contentW || lipgloss.Height(box) > contentH {
-			box = lipgloss.NewStyle().
-				Foreground(ui.FgDim).
-				MaxWidth(contentW).
-				Render("n new window")
-		}
-
-		centeredContent := lipgloss.Place(
-			contentW, contentH,
-			lipgloss.Center, lipgloss.Center,
-			box,
-		)
-
-		if m.WelcomeQuestionShown() {
+			centeredContent = m.welcomeBox(contentW, contentH)
 			m.recordWelcomeChoices(centeredContent, m.viewReserve().Left, m.viewReserve().Top)
+		} else {
+			ui := theme.UI()
+			key := welcomeKey{
+				w: contentW, h: contentH, theme: theme.Generation(), depth: theme.Depth(),
+				colors: [4]uint32{packColor8(ui.Accent), packColor8(ui.AccentBright), packColor8(ui.FgDim), packColor8(ui.Card)},
+				simple: m.Settings.Simple, ascii: m.Settings.UseASCIIOnly, nerd: !m.Settings.NerdFontsOff(),
+				chip: m.welcomePresetChip(), border: getNormalBorder(&m.Settings),
+			}
+			if m.welcome.key != key || m.welcome.box == "" {
+				m.welcome = welcomeMemo{key: key, box: m.welcomeBox(contentW, contentH)}
+			}
+			centeredContent = m.welcome.box
 		}
 		welcomeLayer := lipgloss.NewLayer(centeredContent).
 			X(m.viewReserve().Left).Y(m.viewReserve().Top).Z(1).ID("welcome")
@@ -155,7 +86,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 	}
 
 	if m.ShowCommandPalette {
-		content, geo, rows := m.renderCommandPalette()
+		content, geo, rows := m.fadingPanel("palette", m.renderCommandPalette)
 		layers = m.placeOverlayPanel(layers, "palette", content, geo, rows)
 	}
 
@@ -216,7 +147,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 	}
 
 	if m.ShowSettings {
-		content, geo, rows := m.renderSettings()
+		content, geo, rows := m.fadingPanel("settings", m.renderSettings)
 		layers = m.placeOverlayPanel(layers, "settings", content, geo, rows)
 	}
 
@@ -374,13 +305,18 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 		layers = m.placeOverlayPanel(layers, overlayKindUpgradeConfirm, content, geo, rows)
 	}
 
+	if m.WorktreeUnlockOpen() {
+		content, geo, rows := m.renderWorktreeUnlock()
+		layers = m.placeOverlayPanel(layers, overlayKindWorktreeUnlock, content, geo, rows)
+	}
+
 	if m.AskpassOpen() {
 		content, geo := m.renderAskpass()
 		layers = m.placeOverlayPanel(layers, overlayKindAskpass, content, geo, nil)
 	}
 
 	if m.ShowHelp {
-		content, geo := m.RenderHelpMenu()
+		content, geo, _ := m.fadingPanel("help", m.renderHelpPanel)
 		layers = m.placeOverlayPanel(layers, "help", content, geo, nil)
 	}
 
@@ -445,6 +381,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 	}
 
 	layers = m.renderMessageView(layers)
+	layers = m.renderReleaseNotes(layers)
 
 	showScriptIndicator := m.tapeStatusShown()
 	if m.ScriptMode && !m.ScriptFinishedTime.IsZero() {
@@ -722,4 +659,107 @@ func (m *OS) badgeRowReserved() bool {
 	}
 	kind, _ := m.statusBadgeKind()
 	return kind == badgeRecording || kind == badgeNest || kind == badgeKeyMode
+}
+
+func (m *OS) welcomeBox(contentW, contentH int) string {
+	asciiArt := `████████╗██╗   ██╗██╗ ██████╗ ███████╗
+╚══██╔══╝██║   ██║██║██╔═══██╗██╔════╝
+   ██║   ██║   ██║██║██║   ██║███████╗
+   ██║   ██║   ██║██║██║   ██║╚════██║
+   ██║   ╚██████╔╝██║╚██████╔╝███████║
+   ╚═╝    ╚═════╝ ╚═╝ ╚═════╝ ╚══════╝`
+
+	const (
+		artCols      = 38
+		subtitleCols = 28
+		boxCols      = 6
+		boxRows      = 4
+	)
+	avail := contentW - boxCols
+	availRows := max(contentH-boxRows, 1)
+
+	ui := theme.UI()
+	titleText := asciiArt
+	if avail < artCols || availRows < 12 {
+		titleText = "TUIOS"
+	}
+	title := lipgloss.NewStyle().
+		Foreground(ui.Accent).
+		Bold(true).
+		Render(titleText)
+
+	parts := []string{title}
+
+	if avail >= subtitleCols && availRows >= 8 {
+		parts = append(parts, "", lipgloss.NewStyle().
+			Foreground(ui.AccentBright).
+			Render("Terminal UI Operating System"))
+	}
+
+	hints := make([]string, 0, 4)
+	hintList := []overlay.Hint{
+		{Key: "n", Label: "new window"},
+		{Key: "N", Label: "new session"},
+		{Key: "?", Label: "help"},
+		{Key: ",", Label: "settings"},
+		m.welcomePresetChip(),
+	}
+	if m.WelcomeQuestionShown() {
+		hintList = nil
+	} else if m.Settings.Simple {
+		hintList = []overlay.Hint{{Key: "n", Label: "new terminal"}, {Key: "?", Label: "help"}, {Key: ",", Label: "settings"}}
+	}
+	for _, h := range hintList {
+		if h.Key == "" {
+			continue
+		}
+		hints = append(hints, overlay.KeyBadge(h.Key, ui)+
+			lipgloss.NewStyle().Foreground(ui.FgDim).Render(" "+h.Label))
+	}
+	if m.WelcomeQuestionShown() {
+		parts = append(parts, "", lipgloss.JoinVertical(lipgloss.Left, m.welcomeQuestionLines(avail)...))
+	} else {
+		parts = append(parts, "", lipgloss.NewStyle().
+			Align(lipgloss.Center).
+			Render(packHints(hints, avail)))
+	}
+
+	content := lipgloss.JoinVertical(lipgloss.Center, squeezeLines(parts, availRows)...)
+
+	boxStyle := lipgloss.NewStyle().
+		Border(getNormalBorder(&m.Settings)).
+		BorderForeground(ui.Accent).
+		Padding(1, 2).
+		MaxWidth(contentW)
+
+	box := boxStyle.Render(content)
+	if lipgloss.Width(box) > contentW || lipgloss.Height(box) > contentH {
+		box = lipgloss.NewStyle().
+			Foreground(ui.FgDim).
+			MaxWidth(contentW).
+			Render("n new window")
+	}
+
+	return lipgloss.Place(
+		contentW, contentH,
+		lipgloss.Center, lipgloss.Center,
+		box,
+	)
+}
+
+type welcomeKey struct {
+	w, h   int
+	theme  uint64
+	depth  chromekit.Depth
+	colors [4]uint32
+	simple bool
+	ascii  bool
+	nerd   bool
+	chip   overlay.Hint
+	border lipgloss.Border
+}
+
+type welcomeMemo struct {
+	key welcomeKey
+	box string
 }

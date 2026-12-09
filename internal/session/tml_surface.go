@@ -649,12 +649,12 @@ func (d *Daemon) verbTMLInput(cs *connState, params json.RawMessage) (any, *verb
 	}
 	for _, e := range p.Events {
 		if len(e.Value) > s.limits.PatchBytes {
-			return nil, invalidParam("events", fmt.Sprintf("an event value is %d bytes; the limit is %d bytes, as for a patch", len(e.Value), s.limits.PatchBytes))
+			return nil, invalidParam("events", fmt.Sprintf("an event value is %d bytes. The limit is %d bytes, as for a patch", len(e.Value), s.limits.PatchBytes))
 		}
 	}
 	if view := bytes.TrimSpace(p.View); len(view) > 0 {
 		if len(view) > tmlMaxView {
-			return nil, invalidParam("view", fmt.Sprintf("the view is %d bytes; the limit is %d bytes", len(view), tmlMaxView))
+			return nil, invalidParam("view", fmt.Sprintf("the view is %d bytes. The limit is %d bytes", len(view), tmlMaxView))
 		}
 		d.tml.mu.Lock()
 		s.view = append(json.RawMessage(nil), view...)

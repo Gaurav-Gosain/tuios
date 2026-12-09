@@ -567,8 +567,14 @@ func (a *App) runKeyAction(action string) {
 		a.selectOffset(-1)
 	case "next_session":
 		a.selectOffset(1)
-	case "prefix_session_switcher", "goto_picker", "prefix_command_palette":
+	case "prefix_command_palette":
 		a.openPalette()
+	case "goto_picker":
+		a.openGoto("")
+		return
+	case "prefix_session_switcher":
+		a.openGoto("# ")
+		return
 	case "choose_tree":
 		a.openNavigator("")
 		return
@@ -615,8 +621,7 @@ func (a *App) runKeyAction(action string) {
 		a.jumpNewestMessage(action == "prefix_last_message")
 		return
 	case "prefix_workspace_switcher":
-		a.openPalette()
-		a.pal.query = locales.KeysWorkspaceQuery()
+		a.openGoto("! ")
 		return
 	case "paste_image":
 		a.pasteClipboardImage()

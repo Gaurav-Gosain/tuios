@@ -26,7 +26,7 @@ type shimmerSpan struct {
 
 func (m *OS) shimmerActive() bool {
 	return len(m.motion.rail) > 0 && !m.screensaver.active &&
-		m.Settings.MotionOn(config.AspectSidebar)
+		m.Settings.MotionOn(config.AspectSidebar) && m.HostLooking()
 }
 
 func shimmerIntensity(i, n int, since time.Duration) float64 {

@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // Action is an action name as config.toml, tape and the protocol spell it.
@@ -418,12 +420,33 @@ var actionTable = [...]ActionSpec{
 	{Name: "toggle_calm", Desc: "Calm mode"},
 	{Name: ActionLeaveMode, Desc: "Turn off the key mode on top"},
 	{Name: "hints_all_panes", Desc: "Label the text on all panes to copy it"},
+	{Name: "open_path_here", Desc: "Label the paths on the pane and open one with the system app here, as a read-only copy when it is on another machine"},
 
 	{Name: ActionEditScrollback, Desc: "Open the scrollback in the editor"},
 	{Name: ActionClearScrollback, Desc: "Clear the scrollback and the screen above the prompt"},
 
 	{Name: ActionCopyModeSearchForward, Desc: "Enter copy mode and search forward"},
 	{Name: ActionCopyModeSearchBackward, Desc: "Enter copy mode and search backward"},
+	{Name: ActionCopyModeSelect, Desc: "Copy mode: select by character", Run: RunView},
+	{Name: ActionCopyModeSelectLine, Desc: "Copy mode: select by line", Run: RunView},
+	{Name: ActionCopyModeSelectBlock, Desc: "Copy mode: select a block", Run: RunView},
+	{Name: ActionCopyModeSwapEnds, Desc: "Copy mode: go to the other end of the selection", Run: RunView},
+	{Name: ActionCopyModeYank, Desc: "Copy mode: copy the selection", Run: RunView},
+	{Name: ActionCopyModeCancel, Desc: "Copy mode: end the selection, or leave copy mode", Run: RunView},
+	{Name: ActionCopyModeTerminal, Desc: "Copy mode: leave copy mode and go to terminal mode", Run: RunView},
+	{Name: ActionCopyModeSearchNext, Desc: "Copy mode: go to the next match", Run: RunView},
+	{Name: ActionCopyModeSearchPrevious, Desc: "Copy mode: go to the previous match", Run: RunView},
+	{Name: ActionCopyModeClearSearch, Desc: "Copy mode: clear the search", Run: RunView},
+	{Name: ActionCopyModeFindChar, Desc: "Copy mode: go to the next character that you type", Run: RunView},
+	{Name: ActionCopyModeFindCharBack, Desc: "Copy mode: go to the previous character that you type", Run: RunView},
+	{Name: ActionCopyModeTillChar, Desc: "Copy mode: go to the cell before the next character that you type", Run: RunView},
+	{Name: ActionCopyModeTillCharBack, Desc: "Copy mode: go to the cell after the previous character that you type", Run: RunView},
+	{Name: ActionCopyModeTop, Desc: "Copy mode: go to the first line", Run: RunMotion},
+	{Name: ActionCopyModePromptPrevious, Desc: "Copy mode: go to the previous prompt", Run: RunMotion},
+	{Name: ActionCopyModePromptNext, Desc: "Copy mode: go to the next prompt", Run: RunMotion},
+	{Name: ActionCopyModeSetMark, Desc: "Copy mode: set a mark at the cursor", Run: RunView},
+	{Name: ActionCopyModeJumpMark, Desc: "Copy mode: go to a mark", Run: RunView},
+	{Name: ActionCopyModeAppend, Desc: "Copy mode: add the selection to the newest paste buffer", Run: RunView},
 	{Name: ActionCopyModeLeft, Desc: "Copy mode: move left", Run: RunMotion},
 	{Name: ActionCopyModeRight, Desc: "Copy mode: move right", Run: RunMotion},
 	{Name: ActionCopyModeUp, Desc: "Copy mode: move up", Run: RunMotion},
@@ -431,7 +454,7 @@ var actionTable = [...]ActionSpec{
 	{Name: ActionCopyModeLineStart, Desc: "Copy mode: go to the start of the line", Run: RunMotion},
 	{Name: ActionCopyModeFirstNonBlank, Desc: "Copy mode: go to the first nonblank character of the line", Run: RunMotion},
 	{Name: ActionCopyModeLineEnd, Desc: "Copy mode: go to the last nonblank character of the line", Run: RunMotion},
-	{Name: ActionCopyModeExit, Desc: "Copy mode: leave copy mode; from a selection, copy it first", Run: RunView},
+	{Name: ActionCopyModeExit, Desc: "Copy mode: leave copy mode. With a selection, copy it first", Run: RunView},
 	{Name: ActionCopyModeSinglePane, Desc: "Multi copy mode: keep copy mode on the focused pane only", Run: RunView},
 	{Name: ActionCopyModeAllPanes, Desc: "Copy mode: go to multi copy mode on the multifocus set", Run: RunView},
 	{Name: ActionCopyModeWordForward, Desc: "Copy mode: move forward a word", Run: RunMotion},
@@ -609,6 +632,7 @@ var actionTable = [...]ActionSpec{
 	{Name: "open_mailbox", Desc: "Open the agents' mailbox"},
 	{Name: "dispatch_pause", Desc: "Pause all task dispatch"},
 	{Name: "dispatch_resume", Desc: "Start task dispatch again"},
+	{Name: "release_notes", Desc: "Show the release notes"},
 	{Name: "multi_copy_mode", Desc: "Copy mode in every pane of the multifocus set"},
 
 	{Name: "minimize_prefix_focus_only", Hidden: true, GUI: true},
@@ -626,6 +650,7 @@ var actionTable = [...]ActionSpec{
 	{Name: "scroll_move_left", Hidden: true, Repeat: true},
 	{Name: "scroll_move_right", Hidden: true, Repeat: true},
 	{Name: "session_new_worktree", Hidden: true},
+	{Name: "session_unlock_worktree", Hidden: true},
 	{Name: "smart_split", Hidden: true},
 	{Name: "workspace_prefix_move_", Count: 9, Hidden: true, GUI: true},
 	{Name: "workspace_prefix_switch_", Count: 9, Hidden: true, GUI: true},
@@ -746,7 +771,7 @@ func MobileCommands() []MobileCommand {
 			spec = append(spec, s)
 		}
 	}
-	slices.SortFunc(spec, func(a, b ActionSpec) int { return int(a.Mobile.Order) - int(b.Mobile.Order) })
+	sortx.SortFunc(spec, func(a, b ActionSpec) int { return int(a.Mobile.Order) - int(b.Mobile.Order) })
 	out := make([]MobileCommand, len(spec))
 	for i, s := range spec {
 		out[i] = MobileCommand{Label: s.Mobile.Label, Action: s.Name}
@@ -787,7 +812,7 @@ func (t *HandlerTable[H]) Bind(a Action, fn H) {
 		panic("config: action " + a + " is bound to a handler but is not in the action table")
 	}
 	if spec.Name != a {
-		panic("config: action " + a + " is an alias of " + spec.Name + "; bind the action by its name")
+		panic("config: action " + a + " is an alias of " + spec.Name + ". Bind the action by its name")
 	}
 	if spec.Run != t.scope {
 		panic("config: action " + a + " is bound in a handler table of another scope")

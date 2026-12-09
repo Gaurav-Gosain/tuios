@@ -15,6 +15,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/vt"
 )
 
@@ -177,7 +178,7 @@ func (m *OS) GetCanvas(render bool) *frameCanvas {
 			window.CachedLayer != nil && !borderStale &&
 			window.CachedLayer.GetX() == window.X &&
 			window.CachedLayer.GetY() == window.Y &&
-			window.CachedLayer.GetZ() == zIndex {
+			window.CachedLayer.GetZ() == zIndex && window.SyncHoldFresh() {
 			if renderTraceEnabled {
 				traceLayerHold(window, isFocused, "sync-2026")
 			}
@@ -367,6 +368,34 @@ func fitToContentBox(content string, w, h int) string {
 	return lipgloss.NewStyle().MaxWidth(w).MaxHeight(h).Render(content)
 }
 
+func shapeGridToBox(content string, cols, w, h int) string {
+	if w < 1 || h < 1 {
+		return ""
+	}
+	lines := strings.Split(content, "\n")
+	if len(lines) > h {
+		lines = lines[:h]
+	}
+	for i, line := range lines {
+		width := cols
+		if cols > w {
+			line = ansi.Truncate(line, w, "")
+			width = w
+			if !isASCII(line) {
+				width = ansi.StringWidth(line)
+			}
+		}
+		if width < w {
+			line += strings.Repeat(" ", w-width)
+		}
+		lines[i] = line
+	}
+	for len(lines) < h {
+		lines = append(lines, strings.Repeat(" ", w))
+	}
+	return strings.Join(lines, "\n")
+}
+
 func (m *OS) zenBordersHidden(isFocused bool) bool {
 	switch m.Settings.ZenMode {
 	case config.ZenModeAlways:
@@ -400,7 +429,10 @@ func (m *OS) windowBox(window *terminal.Window, isFocused bool, borderColorObj c
 	preShaped := !preShapedDisabled &&
 		window.RenderedCols == window.ContentWidth() &&
 		window.RenderedRows == window.ContentHeight()
-	if !preShaped {
+	if !preShaped && !preShapedDisabled && window.RenderedCols > 0 && window.RenderedRows > 0 {
+		content = shapeGridToBox(content, window.RenderedCols, window.ContentWidth(), window.ContentHeight())
+		preShaped = true
+	} else if !preShaped {
 		content = fitToContentBox(content, window.ContentWidth(), window.ContentHeight())
 	}
 	if rendersBorderless(window) {
@@ -854,7 +886,7 @@ func (m *OS) flushGraphicsForView() {
 
 	hideImages := m.Resizing || m.ShowHelp || m.ShowCommandPalette || m.ShowLauncher || m.ShowAgentMail || m.ShowInbox ||
 		m.gotoPicker.open || m.buffers.open || m.navigator.open || m.ShowLayoutPicker || m.ShowHostPicker || m.ShowQuitMenu || m.DaemonRestartOpen() || m.ShowScrollbackBrowser ||
-		m.ShowLogs || m.msgView.open || m.ShowCacheStats ||
+		m.ShowLogs || m.msgView.open || m.relNotes.open || m.ShowCacheStats ||
 		m.ShowSettings || m.ShowThemePicker || m.themeEditor.open || m.presetPicker.open || m.ShowKeybindManager || m.ShowAccentPicker || m.ShowTapeManager || m.ShowTapeReview ||
 		m.ShotPreview.Open || m.review.open || m.quickLook.open
 	if m.KittyPassthrough != nil {

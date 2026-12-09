@@ -279,7 +279,7 @@ func jjRemove(path string, force bool) error {
 			return err
 		}
 		if len(left) > 0 {
-			return errfmt.Errorf("%s holds files jj did not record: %s; use force to delete them", path, strings.Join(left, ", "))
+			return errfmt.Errorf("%s holds files jj did not record: %s. Use force to delete them", path, strings.Join(left, ", "))
 		}
 	}
 	if _, err := jjRun(context.Background(), path, "workspace", "forget"); err != nil {

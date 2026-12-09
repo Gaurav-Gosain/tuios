@@ -54,17 +54,27 @@ func detectShell() (shell string, integration, login bool) {
 	return config.ResolveShell(cfg), cfg == nil || config.ShellIntegrationOn(cfg.Shell.Integration), cfg != nil && cfg.Shell.Login
 }
 
+type guestTerm struct {
+	envTerm, envColorTerm string
+	termType, colorTerm   string
+}
+
+var localGuestTerm atomic.Pointer[guestTerm]
+
 func getTerminalEnv() (termType, colorTerm string) {
-	localEnvOnce.Do(func() {
-		localTermType, localColorTerm = guestenv.DetectTerm()
-		if localTermType == "dumb" && !term.IsTerminal(int(os.Stdout.Fd())) {
-			if d := headlessGuestTerm.Load(); d != nil {
-				localTermType, localColorTerm = d.term, d.colorTerm
-			}
+	envTerm, envColorTerm := os.Getenv("TERM"), os.Getenv("COLORTERM")
+	if g := localGuestTerm.Load(); g != nil && g.envTerm == envTerm && g.envColorTerm == envColorTerm {
+		return g.termType, g.colorTerm
+	}
+	termType, colorTerm = guestenv.DetectTerm()
+	if termType == "dumb" && !term.IsTerminal(int(os.Stdout.Fd())) {
+		if d := headlessGuestTerm.Load(); d != nil {
+			termType, colorTerm = d.term, d.colorTerm
 		}
-		localTermType = guestenv.PaneTerm(localTermType)
-	})
-	return localTermType, localColorTerm
+	}
+	termType = guestenv.PaneTerm(termType)
+	localGuestTerm.Store(&guestTerm{envTerm: envTerm, envColorTerm: envColorTerm, termType: termType, colorTerm: colorTerm})
+	return termType, colorTerm
 }
 
 type guestTermDefault struct {

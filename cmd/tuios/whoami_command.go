@@ -225,7 +225,7 @@ func describeWhoami(res *whoamiResult) string {
 			if res.FocusedWindowID == res.WindowID {
 				focus += ", this pane"
 			}
-			fmt.Fprintf(&b, "The session shows workspace %d; the focused pane is %s.\n", res.CurrentWorkspace, focus)
+			fmt.Fprintf(&b, "The session shows workspace %d. The focused pane is %s.\n", res.CurrentWorkspace, focus)
 		}
 	} else {
 		b.WriteString("This command runs in no pane of tuios.\n")

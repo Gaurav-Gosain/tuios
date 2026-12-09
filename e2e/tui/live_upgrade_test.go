@@ -863,7 +863,7 @@ func TestDaemonUpgradePreflightRefusals(t *testing.T) {
 				t.Fatal(err)
 			}
 			return bin
-		}, "can be written by its group or by others (mode 0775), so this daemon will not run it. Make it writable only by its owner: chmod go-w"},
+		}, "(mode 0775), so this daemon does not run it. Let only its owner write it: chmod go-w"},
 		{"owned by another user", func(t *testing.T) string {
 			if os.Geteuid() != 0 {
 				t.Skip("giving the binary to another user needs root")
@@ -873,7 +873,7 @@ func TestDaemonUpgradePreflightRefusals(t *testing.T) {
 				t.Fatal(err)
 			}
 			return bin
-		}, "is owned by user 65534, not by you or root, so this daemon will not run it. Install it as yourself or as root"},
+		}, "user 65534 owns "},
 		{"no answer", func(t *testing.T) string { return script(t, "echo hello") },
 			"so it is not a tuios this daemon can upgrade to. Check the path names a tuios binary"},
 		{"another system", func(t *testing.T) string {

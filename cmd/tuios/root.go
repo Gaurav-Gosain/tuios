@@ -15,12 +15,11 @@ func newRootCommandBase() *cobra.Command {
 	rootCmd := &cobra.Command{
 		Use:   "tuios",
 		Short: "Terminal UI Operating System",
-		Long: `TUIOS: Terminal UI Operating System
+		Long: `tuios: Terminal UI Operating System
 
-A terminal-based window manager that provides a modern interface for managing
-multiple terminal sessions with workspace support, tiling modes, and
-comprehensive keyboard/mouse interactions.`,
-		Example: `  # Run TUIOS
+tuios is a window manager for the terminal. It runs your shells and programs in
+panes, on workspaces, with tiling. You use it with the keyboard and the mouse.`,
+		Example: `  # Run tuios
   tuios
 
   # Run with debug logging

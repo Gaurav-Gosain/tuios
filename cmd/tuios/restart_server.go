@@ -45,8 +45,8 @@ func newRestartServerCommand() *cobra.Command {
 	var opts restartOptions
 	cmd := &cobra.Command{
 		Use:   "restart-server",
-		Short: "Restart the TUIOS daemon with the newest tuios installed",
-		Long: `Stop the TUIOS daemon and start it again with the newest tuios installed.
+		Short: "Restart the tuios daemon with the newest tuios installed",
+		Long: `Stop the tuios daemon and start it again with the newest tuios installed.
 
 Use it after an update: the daemon runs the build it started with until it
 stops. The new daemon runs the newer of two binaries: the tuios at the path of

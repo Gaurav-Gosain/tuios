@@ -95,6 +95,17 @@ To make `Ctrl+B F` put labels on all panes, set `hints.all_panes`:
 all_panes = true
 ```
 
+## Open a path here
+
+The `open_path_here` action puts labels on the paths and file links of the
+focused pane only. A label opens its path with the system app of this
+machine. When the pane runs on another machine, tuios copies the file to the
+cache here and opens a read-only copy. The file on the other machine does
+not change. See
+[`[files.remote]`](CONFIGURATION.md#files-of-other-machines-the-filesremote-table)
+for the switches. The action has no default key. Bind it, or run it from the
+command palette.
+
 ## What hints mode finds
 
 | Name | Examples |

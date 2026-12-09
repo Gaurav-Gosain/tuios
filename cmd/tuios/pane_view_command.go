@@ -225,6 +225,9 @@ type paneView struct {
 	detached  atomic.Bool
 	leaving   atomic.Bool
 	rexView   string
+	keepPane  atomic.Bool
+	paneMu    sync.Mutex
+	paneDone  bool
 	sigs      chan os.Signal
 	ending    atomic.Bool
 	histFirst int64
@@ -267,9 +270,7 @@ func runPaneView(o paneViewOptions) error {
 	var restoreOnce sync.Once
 	restore := func() {
 		restoreOnce.Do(func() {
-			if v.rexView != "" {
-				_ = os.Remove(v.rexView)
-			}
+			v.dropRexView()
 			_, _ = io.WriteString(out, v.clearStatus()+paneViewReset)
 			_ = term.Restore(int(in.Fd()), old)
 		})
@@ -287,6 +288,9 @@ func runPaneView(o paneViewOptions) error {
 				continue
 			}
 			closed := isHangupSignal(sig) && v.blockClosedOnPurpose()
+			if isHangupSignal(sig) && !closed && !v.detached.Load() {
+				v.keepPane.Store(true)
+			}
 			v.leave(restore, closed, 128+signalNumber(sig))
 		}
 	}()

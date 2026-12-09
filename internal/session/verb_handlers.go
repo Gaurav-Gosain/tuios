@@ -49,6 +49,9 @@ func (d *Daemon) resolveVerbSession(cs *connState, name string) (*Session, *verb
 	}
 
 	available := d.sessionNames()
+	if name == "" && cs != nil && cs.tokenBound.Load() != nil {
+		return nil, hintedVerbError(ErrVerbSessionNotFound, "name the session: an agent token with no session of its own does not fall back to another session", &VerbHint{Param: "session"})
+	}
 	if name == "" {
 		return nil, hintedVerbError(ErrVerbSessionNotFound, "no sessions exist", &VerbHint{
 			Param:   "session",
@@ -1687,7 +1690,7 @@ func (d *Daemon) verbReportAgentActivity(cs *connState, params json.RawMessage) 
 	if !d.activityReports.take(windowID, time.Now(), agentActivityRate, agentActivityBurst) {
 		return nil, hintedVerbError(ErrVerbRateLimited, "this pane reports activity too fast", &VerbHint{
 			Param:  "activity",
-			Detail: fmt.Sprintf("a pane may report a burst of %d events, then %g a second. Nothing was recorded; report again later.", int(agentActivityBurst), agentActivityRate),
+			Detail: fmt.Sprintf("a pane may report a burst of %d events, then %g a second. Nothing was recorded. Report again later.", int(agentActivityBurst), agentActivityRate),
 		})
 	}
 	recorded := false
@@ -1735,7 +1738,7 @@ func (d *Daemon) verbSetAgentSession(cs *connState, params json.RawMessage) (any
 		return nil, invalidParam("agent_session_id", "agent_session_id is required: the harness's own id for the conversation")
 	}
 	if len(sid) > maxAgentSessionIDLen {
-		return nil, invalidParam("agent_session_id", fmt.Sprintf("agent_session_id is %d bytes; the limit is %d", len(sid), maxAgentSessionIDLen))
+		return nil, invalidParam("agent_session_id", fmt.Sprintf("agent_session_id is %d bytes. The limit is %d", len(sid), maxAgentSessionIDLen))
 	}
 	sess, verr := d.resolveVerbSession(cs, p.Session)
 	if verr != nil {

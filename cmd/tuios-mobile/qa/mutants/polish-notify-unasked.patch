@@ -1,0 +1,13 @@
+diff --git a/cmd/tuios-mobile/main.go b/cmd/tuios-mobile/main.go
+index f4119466c..900c986a9 100644
+--- a/cmd/tuios-mobile/main.go
++++ b/cmd/tuios-mobile/main.go
+@@ -149,7 +149,7 @@ func start() {
+ 			app.OpenLink(url)
+ 		}
+ 	})
+-	note = newNotifier(b, func() bool { return app.Settings().Notifications && allowed.Load() })
++	note = newNotifier(b, func() bool { return app.Settings().Notifications })
+ 	mygo.App.OnDidResignActive(func() { b.SetAway(true) })
+ 	mygo.App.OnDidBecomeActive(func() { b.SetAway(false) })
+ 

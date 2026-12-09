@@ -109,6 +109,7 @@ It also has more about the verbs that need it.
 - [`list-push`](#list-push)
 - [`list-queued`](#list-queued)
 - [`list-recordings`](#list-recordings)
+- [`list-rex`](#list-rex)
 - [`list-routes`](#list-routes)
 - [`list-sessions`](#list-sessions)
 - [`list-tasks`](#list-tasks)
@@ -172,12 +173,15 @@ It also has more about the verbs that need it.
 - [`respond`](#respond)
 - [`restore-checkpoint`](#restore-checkpoint)
 - [`restrict-connection`](#restrict-connection)
+- [`restrict-to-grants`](#restrict-to-grants)
 - [`resume-agent`](#resume-agent)
 - [`retry-host`](#retry-host)
 - [`review-diff`](#review-diff)
 - [`review-note`](#review-note)
 - [`review-revert`](#review-revert)
 - [`review-stage`](#review-stage)
+- [`rex-close`](#rex-close)
+- [`rex-pane`](#rex-pane)
 - [`run`](#run)
 - [`run-command`](#run-command)
 - [`run-task-verify`](#run-task-verify)
@@ -248,6 +252,10 @@ It also has more about the verbs that need it.
 - [`transfer-resume`](#transfer-resume)
 - [`transfer-start`](#transfer-start)
 - [`trp-pin`](#trp-pin)
+- [`trp-token-create`](#trp-token-create)
+- [`trp-token-list`](#trp-token-list)
+- [`trp-token-revoke`](#trp-token-revoke)
+- [`unlock-worktree`](#unlock-worktree)
 - [`unsubscribe`](#unsubscribe)
 - [`verify-fan`](#verify-fan)
 - [`wait-dir`](#wait-dir)
@@ -2787,6 +2795,22 @@ No params.
 {"id":1,"verb":"list-recordings","params":{}}
 ```
 
+### `list-rex`
+
+List the Rex servers tuios knows, with their sessions and blocks: this machine's server, the hosts in its host list, and [rex] servers. Each block names the tuios pane that shows it. [rex] list = false lists none.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `all` | bool |  | `false` | Also list this machine's server when no Rex server runs here. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `servers` | []object | One row per server: name, target, source (local, rex or config), status (up, connecting, down or absent), reason, last_ok (Unix nanoseconds), and sessions. A session has id, label and blocks. A block has id, label (empty for Rex's default label), title, window_id, window_label, detached, focused and pane (session and window of the tuios pane that shows it). |
+
+```json
+{"id":1,"verb":"list-rex"}
+```
+
 ### `list-routes`
 
 List the addresses this machine has now, so a phone paired on one network can reach it from another.
@@ -4408,6 +4432,27 @@ Give up authority on this connection for as long as it is open. scope own reache
 {"id":1,"verb":"restrict-connection","params":{"scope":"all","read_only":true}}
 ```
 
+### `restrict-to-grants`
+
+Hold this connection to pane grants for the rest of its life, as the daemon holds a pane. The TRP server calls it on each daemon connection of an agent token, before the first verb. A connection held to grants reaches only what they allow, its events come only from its session unless it holds admin, and it cannot make, list or revoke agent tokens. Without admin it may call only a fixed list of verbs, and each parameter that names a session, a session id or a pane must name its session or a pane in it. A parameter that names a local path, a process, another machine or more than one session is refused. The restriction cannot be changed or removed. A pane, a plugin, a link or a connection that is already restricted is refused, because it holds grants or a scope of its own.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `grants` | []string | yes |  | The grants to hold the connection to: read, write, mail, fan, respond, files, task or admin. none holds it to the open verbs only. One of `read`, `write`, `mail`, `fan`, `respond`, `files`, `task`, `admin` or `none`. |
+| `session` | string |  |  | The session the grants reach, by name or id. Kept by id, so a rename changes nothing. |
+| `panes` | []string |  |  | The only panes of the session the connection may type into, by name, index or id. Each typing verb must then name one of them with window, and other write verbs are refused. Needs session. |
+| `label` | string |  |  | A name for refusals and the daemon log, such as the id of the token. Default: the client id. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `grants` | []string | The grants the connection holds now. |
+| `session` | string | The current name of the session the grants reach. Empty when none. |
+| `panes` | []string | The window ids of the panes the connection may type into. |
+
+```json
+{"id":1,"verb":"restrict-to-grants","params":{"grants":["read"],"session":"work","label":"ci-reader"}}
+```
+
 ### `resume-agent`
 
 Resume the agent conversation recorded for a window's pane: type the harness's resume command, built from its manifest's [resume] template and the window's agent_session_id, into the pane's shell. It is how a pane restored after a daemon restart gets its conversation back; the old process does not survive a restart, so this starts a new one on the same conversation. It types only when the pane's own shell holds the terminal's foreground, so the command never lands in a running program, and it closes the pane's resume item in the Inbox. The command is fixed by the manifest and the id is one plain shell token, so the call can type nothing a caller chose.
@@ -4616,6 +4661,42 @@ Stage or unstage a change in the worktree of a pane. Name a whole file, one hunk
 
 ```json
 {"id":1,"verb":"review-stage","params":{"action":"undo","session":"work","window":"build","undo":{"entries":[{"path":"api/retry.go","mode":"100644","sha":"<sha>"}],"after":[{"path":"api/retry.go","mode":"100644","sha":"<sha>"}]}}}
+```
+
+### `rex-close`
+
+Close a block of a Rex server and end its program. A tuios pane that shows the block closes with it.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `server` | string | yes |  | The Rex server, by the name list-rex gives. |
+| `block_id` | string | yes |  | The block to close. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `closed` | bool | True when Rex closed the block. |
+
+```json
+{"id":1,"verb":"rex-close","params":{"server":"local","block_id":"block:01a2"}}
+```
+
+### `rex-pane`
+
+Report the Rex block that the calling pane shows. tuios rex-attach calls it. The pane then takes the block's label as its name, and list-rex names the pane on the block.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `target` | string |  |  | The Rex server as the pane was given it, such as local or a tailnet host. |
+| `endpoint` | string | yes |  | The address the pane reached the server at, such as unix:///run/user/1000/rex/server.sock. |
+| `session_id` | string | yes |  | The Rex session of the block. |
+| `block_id` | string | yes |  | The Rex block the pane shows. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `window_id` | string | The calling pane. |
+
+```json
+{"id":1,"verb":"rex-pane","params":{"target":"local","endpoint":"unix:///run/user/1000/rex/server.sock","session_id":"session:01a2","block_id":"block:01a2"}}
 ```
 
 ### `run`
@@ -6486,6 +6567,96 @@ No params.
 
 ```json
 {"id":1,"verb":"trp-pin"}
+```
+
+### `trp-token-create`
+
+Make an agent token for the TRP server of this machine. An agent or a script on another machine gives the token in place of an SSH key, and gets only what the token names: pane grants, held by the daemon as for a pane, and TRP streams. A token that names no grant and no stream is refused, because it would grant nothing. The token is in the result once and is never shown again: the daemon keeps only its SHA-256. Only the person, or a pane that holds admin and every grant of the token, can make one, and never over a link. TRP is experimental.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `label` | string |  |  | A name for the token, for the person, at most 64 bytes. Default: token and the start of its id. |
+| `grants` | []string |  |  | Pane grants: read, write, mail, fan, respond, files, task or admin. See tuios pane-grants for what each allows. admin cannot be bound to a session or to panes. One of `read`, `write`, `mail`, `fan`, `respond`, `files`, `task`, `admin` or `none`. |
+| `streams` | []string |  |  | TRP streams the token may open: attach (a full client, needs admin), transfer (tuios cp over TRP, needs admin), forward (a port forward). Default: none. One of `attach`, `transfer` or `forward`. |
+| `session` | string |  |  | Bind the grants to this session, by name or id. Every grant but admin needs it, as the grants of a pane reach the session of the pane. read also reaches its fan group. |
+| `panes` | []string |  |  | The only panes of the session the token may type into, by name, index or id. Needs session, and write, fan or respond. |
+| `expires` | string |  | `1h` | How long the token works: 30m, 8h or 7d, from 1 minute to 30 days. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `token` | string | The token: tt1_, the id, _ and the secret. Keep it secret. It is shown only here. |
+| `scopes` | []string | The scopes a TRP Welcome gives a client of the token: each grant, stream:NAME, session:ID and pane:ID. |
+| `running` | bool | True when a TRP server runs on this machine. |
+| `pin` | string | The pin of the TRP server key, for the client. Absent when no server runs. |
+| `port` | int | The port of the TRP server. Absent when no server runs. |
+| `id` | string | The id of the token. It names the token in trp-token-list and trp-token-revoke. It is not a secret. |
+| `label` | string | The label of the token, for the person. |
+| `grants` | []string | The pane grants of the token. The daemon holds every verb and event of the token to them, as for a pane. |
+| `streams` | []string | The TRP streams the token may open: attach, transfer or forward. |
+| `session` | string | The name of the session the token is bound to now. Absent for a token not bound to a session. |
+| `session_id` | string | The id of that session. The token follows the session by id, so a rename changes nothing. |
+| `panes` | []string | The only panes the token may type into, by window id. Absent for no such limit. |
+| `created` | string | When the token was made, RFC 3339 in UTC. |
+| `expires` | string | When the token stops working, RFC 3339 in UTC. |
+
+```json
+{"id":1,"verb":"trp-token-create","params":{"label":"ci reader","grants":["read"],"session":"work","expires":"8h"}}
+```
+
+### `trp-token-list`
+
+List the agent tokens of the TRP server of this machine that have not expired, oldest first. It never shows a secret. Only the person, or a pane that holds admin, can list them, and never over a link.
+
+No params.
+
+| Result field | Type | Description |
+|---|---|---|
+| `tokens` | []object | One object per token: id, label, grants, streams, session, session_id, panes, created, expires. |
+
+```json
+{"id":1,"verb":"trp-token-list"}
+```
+
+### `trp-token-revoke`
+
+Revoke an agent token. A TRP server refuses it from then on, closes the connections that use it and ends their sessions, so a resume cannot bring them back. Only the person, or a pane that holds admin and every grant of the token, can revoke one, and never over a link.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  | The id of the token, as trp-token-list gives it. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `id` | string | The id of the revoked token. |
+| `revoked` | bool | True when the token was revoked. |
+
+```json
+{"id":1,"verb":"trp-token-revoke","params":{"id":"mfrggzdfmztwq2lk"}}
+```
+
+### `unlock-worktree`
+
+Unlock a worktree session's worktree with git worktree unlock. An agent locks a worktree so git worktree prune keeps it, and an agent that ends can leave the lock. A stale lock, whose process is gone, is unlocked at once. A lock that a live process holds needs force.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | The worktree session to unlock. Never guessed. |
+| `force` | bool |  | `false` | Unlock a lock that a live process holds. Without it the verb refuses with worktree_lock_live. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `session` | string | The session the worktree belongs to. |
+| `branch` | string | The branch of the worktree. |
+| `path` | string | The worktree's directory. |
+| `reason` | string | The lock reason that was removed. |
+| `stale` | bool | True when no live process held the lock. |
+
+```json
+{"id":1,"verb":"unlock-worktree","params":{"session":"api-feat-retry"}}
+```
+
+```json
+{"id":1,"verb":"unlock-worktree","params":{"session":"api-feat-retry","force":true}}
 ```
 
 ### `unsubscribe`

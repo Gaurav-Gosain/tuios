@@ -97,6 +97,7 @@ func b2f(b bool) float32 {
 }
 
 func (a *App) view(c *ui.Context) {
+	a.seenDark = c.Theme().Dark
 	a.sbLabels = a.sessionLabels()
 	if a.dbg.on {
 		t0 := time.Now()
@@ -227,6 +228,7 @@ func (a *App) view(c *ui.Context) {
 	a.compareView(c, pal)
 	a.paletteView(c, pal)
 	a.navigatorView(c, pal)
+	a.gotoView(c, pal)
 	a.warmPalette(c)
 	a.helpView(c, pal)
 	a.transfersView(c, pal)

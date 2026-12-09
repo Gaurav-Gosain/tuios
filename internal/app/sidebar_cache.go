@@ -189,6 +189,13 @@ func (m *OS) sidebarSignature() uint64 {
 	}
 	mixI(m.SidebarScroll[sidebarSectionGit])
 	mixU(m.gitView.gen)
+	mixI(m.SidebarScroll[sidebarSectionProjects])
+	mixU(m.projects.gen)
+	if sidebarLayoutHas(sidebarSectionProjects, &m.Settings) {
+		for _, w := range m.Windows {
+			mixS(firstNonEmptyStr(w.Cwd, w.DaemonCwd))
+		}
+	}
 
 	mixB(m.agentsOn())
 	mixS(m.sidebarAgentsFilter())
@@ -335,6 +342,8 @@ func (m *OS) sidebarSignature() uint64 {
 		mixS(m.SessionWorktree.Repo)
 		mixS(m.SessionWorktree.Branch)
 		mixB(m.SessionWorktree.Gone)
+		mixB(m.SessionWorktree.Locked)
+		mixB(m.SessionWorktree.LockStale)
 		mixS(m.SessionWorktree.PR.Badge())
 		if s := m.SessionWorktree.Setup; s != nil {
 			mixS(s.State)
@@ -350,6 +359,7 @@ func (m *OS) sidebarSignature() uint64 {
 	}
 
 	mixU(m.federationGen)
+	mixU(m.rexGen)
 	if len(m.FederationHosts) > 0 {
 		now := m.railClock()
 		for _, h := range m.FederationHosts {

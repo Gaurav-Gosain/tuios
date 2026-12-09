@@ -44,12 +44,12 @@ func rexRunner() (integration.RexRunner, error) {
 	}, nil
 }
 
-func runRexInstall(force bool) error {
+func runRexInstall(force, backend bool) error {
 	rex, err := rexRunner()
 	if err != nil {
 		return err
 	}
-	res, err := integration.RexInstall(integration.SystemEnv(), rex, force)
+	res, err := integration.RexInstall(integration.SystemEnv(), rex, force, backend)
 	for _, n := range res.Notes {
 		fmt.Println(n)
 	}
@@ -158,6 +158,12 @@ func printRexCheck(w io.Writer, c *integration.RexCheck) {
 	}
 	if c.KeysNote != "" {
 		fmt.Fprintf(w, "Keys: %s\n", c.KeysNote)
+	}
+	switch {
+	case c.StartupSet != nil && *c.StartupSet:
+		fmt.Fprintf(w, "Rex starts each new block with %s, so each new block is a tuios pane.\n", c.StartupCommand)
+	case c.StartupNote != "":
+		fmt.Fprintf(w, "Startup command: %s\n", c.StartupNote)
 	}
 	if c.Agent != "" {
 		switch {

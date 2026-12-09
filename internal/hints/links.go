@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // LinkRuleSpec is one rule as the config file writes it: a regular expression
@@ -279,7 +280,7 @@ func Links(line string, rules *LinkRules) []Link {
 			out = append(out, Link{Start: s, End: e, Target: target, Rule: true})
 		}
 	}
-	slices.SortFunc(out, func(a, b Link) int { return a.Start - b.Start })
+	sortx.SortFunc(out, func(a, b Link) int { return a.Start - b.Start })
 	return out
 }
 

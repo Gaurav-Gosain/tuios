@@ -32,11 +32,13 @@ func (m *OS) screenFrame() viewContent {
 		if m.frameRowsAll {
 			rows = nil
 		}
+		m.screen.Sideways(m.wsSlide.running())
 		changed = m.screen.FrameRows(&canvas.Buffer, rows)
 		m.frameRowsAll = false
 		clear(m.frameRows)
 		frame = ""
 	} else {
+		m.screen.Sideways(m.wsSlide.running())
 		changed = m.screen.FrameString(frame, m.GetRenderWidth(), m.GetRenderHeight())
 	}
 	m.themeFx.lastText, m.themeFx.drawn = frame, true

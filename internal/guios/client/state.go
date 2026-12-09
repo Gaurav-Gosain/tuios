@@ -33,11 +33,13 @@ type sessionRow struct {
 	Width       int    `json:"width"`
 	Height      int    `json:"height"`
 	Worktree    *struct {
-		Repo     string `json:"repo"`
-		RepoRoot string `json:"repo_root"`
-		Branch   string `json:"branch"`
-		Path     string `json:"path"`
-		Main     bool   `json:"main"`
+		Repo      string `json:"repo"`
+		RepoRoot  string `json:"repo_root"`
+		Branch    string `json:"branch"`
+		Path      string `json:"path"`
+		Main      bool   `json:"main"`
+		Locked    bool   `json:"locked"`
+		LockStale bool   `json:"lock_stale"`
 	} `json:"worktree"`
 }
 
@@ -154,7 +156,8 @@ func (k *stateKeeper) build() (*proto.State, error) {
 		}
 		ks := proto.Session{ID: s.ID, Project: project, Name: userName(s.Name), Focus: wl.Focus, Workspace: ws}
 		if w := s.Worktree; w != nil && w.Repo != "" {
-			ks.Checkout = &proto.Checkout{Repo: w.Repo, RepoRoot: w.RepoRoot, Branch: w.Branch, Path: w.Path, Linked: !w.Main}
+			ks.Checkout = &proto.Checkout{Repo: w.Repo, RepoRoot: w.RepoRoot, Branch: w.Branch, Path: w.Path, Linked: !w.Main,
+				Locked: w.Locked, LockStale: w.LockStale}
 		}
 		ti := k.readTree(s.Name, ws)
 		gone, hide, end := exitedIn(wl.Windows, ws)

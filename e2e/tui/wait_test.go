@@ -183,6 +183,9 @@ func settleProbe(t failer, term *tuitest.Terminal, marks string) settleAnswer {
 		a, ok = readSettleAnswer(marks, id)
 		return ok, "no answer for probe " + id + " in " + marks
 	})
+	if n, ok := simSent(term); ok {
+		a.sent = n
+	}
 	if !a.screen {
 		return a
 	}

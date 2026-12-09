@@ -44,7 +44,7 @@ func findTuios(flag string) (string, error) {
 			return p, nil
 		}
 	}
-	return "", errors.New("tuios was not found. Install tuios, or start guios with --tuios PATH")
+	return "", errors.New("tuios was not found. Install tuios, or set GUIOS_TUIOS to the path of tuios")
 }
 
 func isExec(p string) bool {

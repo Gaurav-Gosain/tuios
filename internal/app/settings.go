@@ -357,6 +357,7 @@ func (m *OS) settingsCategories() []settingsCategory {
 			opt("files.remote.preview"),
 			opt("files.remote.menu"),
 			opt("files.remote.open_system"),
+			opt("files.remote.read_only"),
 			opt("files.remote.copy_here"),
 			opt("files.remote.preview_ask_mb"),
 			opt("files.remote.cache_mb"),
@@ -573,6 +574,7 @@ func (m *OS) settingsCategories() []settingsCategory {
 			opt("startup.tiled"),
 			opt("startup.layout"),
 			opt("startup.start_in_terminal_mode"),
+			opt("startup.release_notes"),
 			opt("startup.daemon"),
 			opt("startup.session"),
 			opt("startup.window"),
@@ -630,6 +632,12 @@ func (m *OS) settingsCategories() []settingsCategory {
 			opt("daemon.host_heartbeat_seconds"),
 			opt("daemon.host_heartbeat_timeout_seconds"),
 			opt("daemon.host_call_timeout_seconds"),
+			opt("daemon.trp_max_sessions"),
+			opt("daemon.trp_max_verbs"),
+			opt("daemon.trp_max_daemon_conns"),
+			opt("daemon.trp_max_attaches"),
+			opt("daemon.trp_attach_memory_mb"),
+			opt("rex.list"),
 			opt("rex.bridge"),
 			opt("rex.server"),
 			opt("scratch.width"),
@@ -665,6 +673,9 @@ func (m *OS) settingsCategories() []settingsCategory {
 	}
 	if m.DaemonRestartAvailable() {
 		daemon.Items = append([]settingItem{m.restartDaemonItem()}, daemon.Items...)
+	}
+	if m.agentTokensAvailable() {
+		daemon.Items = append(daemon.Items, m.agentTokensItem())
 	}
 
 	tape := settingsCategory{
@@ -960,7 +971,7 @@ func (m *OS) agentAlertsOpen() bool {
 func (m *OS) agentAlertsGroupItem() settingItem {
 	return settingItem{
 		Label:   "Agents",
-		Desc:    "Alerts about agents: which states alert, and how. Folded until an agent has run here; change this row to show or hide them.",
+		Desc:    "Alerts about agents: which states alert, and how. The row stays folded until an agent runs here. Change this row to show or hide them.",
 		Control: controlEnum,
 		value: func(m *OS) string {
 			if m.agentAlertsOpen() {

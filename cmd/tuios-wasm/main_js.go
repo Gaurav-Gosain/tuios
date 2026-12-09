@@ -13,7 +13,9 @@ import (
 	"bytes"
 	"os"
 	"sync"
+	"sync/atomic"
 	"syscall/js"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
@@ -35,7 +37,15 @@ type jsBridge struct {
 	event    js.Value
 	pending  [][]byte
 	pendingE []map[string]any
+
+	unshown atomic.Bool
+	armed   atomic.Int64
+	shown   js.Func
+	late    js.Func
+	onShown func()
 }
+
+const shownWait = 250 * time.Millisecond
 
 var bridge = &jsBridge{}
 
@@ -69,6 +79,31 @@ func (b *jsBridge) send(fn js.Value, p []byte) {
 	arr := js.Global().Get("Uint8Array").New(len(p))
 	js.CopyBytesToJS(arr, p)
 	fn.Invoke(arr)
+	if b.onShown != nil && b.unshown.CompareAndSwap(false, true) {
+		b.armed.Store(time.Now().UnixNano())
+		js.Global().Call("requestAnimationFrame", b.shown)
+		js.Global().Call("setTimeout", b.late, shownWait.Milliseconds())
+	}
+}
+
+func (b *jsBridge) paceFrames(onShown func()) {
+	b.onShown = onShown
+	b.shown = js.FuncOf(func(js.Value, []js.Value) any {
+		b.markShown()
+		return nil
+	})
+	b.late = js.FuncOf(func(js.Value, []js.Value) any {
+		if time.Since(time.Unix(0, b.armed.Load())) >= shownWait {
+			b.markShown()
+		}
+		return nil
+	})
+}
+
+func (b *jsBridge) markShown() {
+	if b.unshown.CompareAndSwap(true, false) {
+		b.onShown()
+	}
 }
 
 func (b *jsBridge) emit(ev map[string]any) {
@@ -127,15 +162,12 @@ func main() {
 	}
 	inputPipe := newInputPipe()
 	var model *learn.Model
-	tutor, err := learn.NewLessons(lessons.SurfaceWeb, learn.LessonHooks{
+	tutor := learn.NewLessons(lessons.SurfaceWeb, learn.LessonHooks{
 		Emit:  func(e learn.Event) { bridge.emit(e.ToMap()) },
 		Send:  func(msg tea.Msg) { prog.Send(msg) },
 		Input: func(s string) { inputPipe.write([]byte(s)) },
 		State: func() map[string]any { return model.State().ToMap() },
 	})
-	if err != nil {
-		panic(err)
-	}
 	model = learn.New(osModel, func(e learn.Event) {
 		bridge.emit(e.ToMap())
 		tutor.Observe(e)
@@ -152,6 +184,8 @@ func main() {
 	)
 	prog = tea.NewProgram(model, opts...)
 	osModel.BindProgram(prog)
+	bridge.paceFrames(func() { send(app.FrameShownMsg{}) })
+	osModel.SetFrameShown(func() bool { return !bridge.unshown.Load() })
 
 	api := js.Global().Get("Object").New()
 	api.Set("onOutput", js.FuncOf(func(_ js.Value, args []js.Value) any {
@@ -220,9 +254,9 @@ func main() {
 	api.Set("unavailable", js.FuncOf(func(_ js.Value, _ []js.Value) any {
 		return js.ValueOf(stringMap(app.LearnUnavailableActions()))
 	}))
-	lessonsJSON, _ := lessons.JSON()
 	api.Set("lessons", js.FuncOf(func(_ js.Value, _ []js.Value) any {
-		return string(lessonsJSON)
+		b, _ := lessons.JSON()
+		return string(b)
 	}))
 	api.Set("lesson", js.FuncOf(func(_ js.Value, args []js.Value) any {
 		if len(args) == 0 {

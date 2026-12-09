@@ -310,8 +310,7 @@ func parseWithRegex(term Source) []CommandBlock {
 		output := ""
 		styledOutput := ""
 		if outputEnd >= outputStart {
-			lines := allText[outputStart : outputEnd+1]
-			output = strings.TrimRight(strings.Join(lines, "\n"), "\n ")
+			output = strings.TrimRight(extractLinesText(term, outputStart, outputEnd), "\n ")
 			styledOutput = extractLinesStyledText(term, outputStart, outputEnd)
 			styledOutput = strings.TrimRight(styledOutput, "\n ")
 		}
@@ -362,40 +361,100 @@ func extractAbsLineText(term Source, absLine int) string {
 	return strings.TrimRight(sb.String(), " ")
 }
 
-func extractAbsLineStyledText(term Source, absLine int) string {
-	sbLen := term.ScrollbackLen()
-	if absLine < sbLen {
-		return lineToStyledText(term.ScrollbackLine(absLine))
-	}
-	screenY := absLine - sbLen
-	if screenY >= term.Height() {
-		return ""
-	}
-	w := term.Width()
-	cells := make([]uv.Cell, w)
-	for x := range w {
-		cell := term.CellAt(x, screenY)
-		if cell != nil {
-			cells[x] = *cell
-		}
-	}
-	return cellsToStyledText(cells)
-}
-
 func extractLinesText(term Source, from, to int) string {
-	var lines []string
-	for i := from; i <= to; i++ {
-		lines = append(lines, extractAbsLineText(term, i))
-	}
-	return strings.Join(lines, "\n")
+	return extractLines(term, from, to, false)
 }
 
 func extractLinesStyledText(term Source, from, to int) string {
-	var lines []string
-	for i := from; i <= to; i++ {
-		lines = append(lines, extractAbsLineStyledText(term, i))
+	return extractLines(term, from, to, true)
+}
+
+type wrapSource interface {
+	RowSoftWrapped(y int) (wrapped, known bool)
+	ScrollbackSoftWrapped(index int) (wrapped, known bool)
+	RowPadded(y int) bool
+	ScrollbackPadded(index int) bool
+}
+
+func rowWraps(term Source, absLine int) (wraps, padded bool) {
+	ws, ok := term.(wrapSource)
+	if !ok {
+		return false, false
 	}
-	return strings.Join(lines, "\n")
+	var known bool
+	if sbLen := term.ScrollbackLen(); absLine < sbLen {
+		wraps, known = ws.ScrollbackSoftWrapped(absLine)
+		padded = ws.ScrollbackPadded(absLine)
+	} else {
+		wraps, known = ws.RowSoftWrapped(absLine - sbLen)
+		padded = ws.RowPadded(absLine - sbLen)
+	}
+	return wraps && known, padded
+}
+
+func rowCells(term Source, absLine int) []uv.Cell {
+	sbLen := term.ScrollbackLen()
+	if absLine < sbLen {
+		return term.ScrollbackLine(absLine)
+	}
+	y := absLine - sbLen
+	if y >= term.Height() {
+		return nil
+	}
+	cells := make([]uv.Cell, term.Width())
+	for x := range cells {
+		if cell := term.CellAt(x, y); cell != nil {
+			cells[x] = *cell
+		}
+	}
+	return cells
+}
+
+func extractLines(term Source, from, to int, styled bool) string {
+	var sb strings.Builder
+	for i := from; i <= to; i++ {
+		cells := rowCells(term, i)
+		wraps, padded := false, false
+		if i < to {
+			wraps, padded = rowWraps(term, i)
+		}
+		if wraps && padded && len(cells) > 0 {
+			cells = cells[:len(cells)-1]
+		}
+		if styled {
+			sb.WriteString(cellsToStyledText(cells, wraps))
+		} else {
+			sb.WriteString(cellsToText(cells, wraps))
+		}
+		if i < to && !wraps {
+			sb.WriteByte('\n')
+		}
+	}
+	return sb.String()
+}
+
+func cellsToText(cells []uv.Cell, whole bool) string {
+	var sb strings.Builder
+	covered := 0
+	for i := range cells {
+		cell := &cells[i]
+		if covered > 0 {
+			covered--
+			if cell.Content == "" {
+				continue
+			}
+		}
+		if cell.Content == "" {
+			sb.WriteByte(' ')
+			continue
+		}
+		sb.WriteString(vt.CellText(cell.Content))
+		covered = max(cell.Width-1, 0)
+	}
+	if whole {
+		return sb.String()
+	}
+	return strings.TrimRightFunc(sb.String(), unicode.IsSpace)
 }
 
 func lineToText(line uv.Line) string {
@@ -413,26 +472,20 @@ func lineToText(line uv.Line) string {
 	return strings.TrimRightFunc(sb.String(), unicode.IsSpace)
 }
 
-func lineToStyledText(line uv.Line) string {
-	if len(line) == 0 {
-		return ""
-	}
-	cells := make([]uv.Cell, len(line))
-	copy(cells, line)
-	return cellsToStyledText(cells)
-}
-
-func cellsToStyledText(cells []uv.Cell) string {
+func cellsToStyledText(cells []uv.Cell, whole bool) string {
 	if len(cells) == 0 {
 		return ""
 	}
 
-	lastContent := -1
-	for i, cell := range slices.Backward(cells) {
-		c := string(cell.Content)
-		if c != "" && strings.TrimSpace(c) != "" {
-			lastContent = i
-			break
+	lastContent := len(cells) - 1
+	if !whole {
+		lastContent = -1
+		for i, cell := range slices.Backward(cells) {
+			c := string(cell.Content)
+			if c != "" && strings.TrimSpace(c) != "" {
+				lastContent = i
+				break
+			}
 		}
 	}
 	if lastContent < 0 {
@@ -440,9 +493,17 @@ func cellsToStyledText(cells []uv.Cell) string {
 	}
 
 	var sb strings.Builder
+	covered := 0
 	for i := 0; i <= lastContent; i++ {
 		cell := &cells[i]
 		content := string(cell.Content)
+		if covered > 0 {
+			covered--
+			if content == "" {
+				continue
+			}
+		}
+		covered = max(cell.Width-1, 0)
 		if content == "" {
 			content = " "
 		}

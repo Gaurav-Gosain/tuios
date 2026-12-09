@@ -138,7 +138,7 @@ func printDockComponentList(raw json.RawMessage) error {
 	fmt.Println(t.Render())
 	fmt.Printf("\n%s.\n", plural.Count(len(res.Components), "component"))
 	if broken > 0 {
-		fmt.Printf("%d is not drawing; the READS column carries the reason. "+
+		fmt.Printf("%d is not drawing. The READS column gives the reason. "+
 			"Fix the script and run 'tuios refresh-dock <name>'.\n", broken)
 	}
 	return nil

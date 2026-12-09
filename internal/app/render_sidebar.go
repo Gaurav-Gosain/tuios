@@ -54,6 +54,8 @@ const (
 	sidebarRowRailPaneStart
 	sidebarRowAgentKin
 	sidebarRowCustomLink
+	sidebarRowProject
+	sidebarRowProjectPane
 )
 
 func sidebarAddGlyph(s *config.Settings) string { return s.GetRailAddGlyph() }
@@ -133,6 +135,7 @@ const (
 	sidebarSectionGit
 	sidebarSectionCustom
 	sidebarSectionPane
+	sidebarSectionProjects
 	sidebarSectionCount
 )
 
@@ -143,6 +146,7 @@ type sidebarRowHit struct {
 	WindowID       string
 	WindowIndex    int
 	Control        bool
+	Cut            string
 }
 
 func (r sidebarRowHit) Contains(x, y int) bool {
@@ -1020,6 +1024,7 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 	}
 
 	gitRows := m.gitRows()
+	projectRows := m.sidebarProjectRows(sessions)
 	filesRows := len(files)
 	if filesRows == 0 && m.filesSectionEnabled() {
 		filesRows = 1
@@ -1049,6 +1054,7 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 		sidebarSectionGit:       len(gitRows),
 		sidebarSectionCustom:    nC,
 		sidebarSectionPane:      nP,
+		sidebarSectionProjects:  len(projectRows),
 	}
 	pinned := sidebarSectionCount
 	if sidebarLayoutPins(plans) {
@@ -1057,7 +1063,7 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 	plans = m.sidebarApplySplit(plans, pinned)
 
 	agentRowH := 1
-	rowH := [sidebarSectionCount]int{1, 1, agentRowH, 1, 1, 1, 1}
+	rowH := [sidebarSectionCount]int{1, 1, agentRowH, 1, 1, 1, 1, 1}
 
 	planRows := make([]int, len(plans))
 	planRowH := make([]int, len(plans))
@@ -1215,7 +1221,7 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 	}
 	m.sidebarRevealFocus(sessions, sessionRows, terminals, capRows[sidebarSectionTerminals], capRows[sidebarSectionSessions])
 	if m.sidebarRailFocused() && haveCursorTarget {
-		if sec, idx, ok := m.sidebarCursorIndex(cursorTarget, sessionRows, terminals, agents, files); ok {
+		if sec, idx, ok := m.sidebarCursorIndex(cursorTarget, sessionRows, terminals, agents, files, projectRows); ok {
 			if rows := capRows[sec]; rows > 0 {
 				fold := rows
 				if rows > 1 && rowsIn[sec] > rows && *scroll[sec] < rowsIn[sec]-rows {
@@ -1321,6 +1327,7 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 
 	nav := make([]sidebarNavRow, 0, nS+nT+nA+len(files)+2)
 	recordHit := func(kind sidebarRowKind, sessionID, windowID string, windowIndex, h int) {
+		m.railNameCut = ""
 		y := topMargin + len(lines)
 		m.SidebarHits = append(m.SidebarHits, sidebarRowHit{
 			X0: sidebarX, X1: sidebarX + w,
@@ -1410,6 +1417,7 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 			}
 			recordHit(sidebarRowSession, s.ID, "", -1, 1)
 			lines = append(lines, compose(st.mark(pal, m.sidebarSessionRow(s, sessionIdx[s.ID], variant, cw, pal, st, dragged, showCounts, numberedHead))))
+			m.noteRailCut()
 		}
 		if h := hidden[sidebarSectionSessions]; h > 0 {
 			lines = append(lines, overflowRow(h, m.sidebarRowIndent()))
@@ -1466,6 +1474,7 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 			st := m.railRowState(idx == hoverRow[sidebarSectionTerminals], isCursor(sidebarRowWindow, e.SessionID, e.WindowID))
 			recordHit(sidebarRowWindow, e.SessionID, e.WindowID, e.WindowIndex, 1)
 			lines = append(lines, compose(st.mark(pal, m.sidebarTerminalRow(e, cw, pal, st, peeking))))
+			m.noteRailCut()
 		}
 		if h := hidden[sidebarSectionTerminals]; h > 0 {
 			lines = append(lines, overflowRow(h, 0))
@@ -1528,6 +1537,30 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 			lines = append(lines, compose(st.mark(pal, m.sidebarGitRow(gitRows[idx], cw, pal, st))))
 		}
 		if h := hidden[sidebarSectionGit]; h > 0 {
+			lines = append(lines, overflowRow(h, 0))
+		}
+	}
+
+	drawProjects := func() {
+		lines = append(lines, compose(sidebarHeaderRowRuled("projects", "", cw, pal, &m.Settings)))
+		for i := range count[sidebarSectionProjects] {
+			idx := start[sidebarSectionProjects] + i
+			if idx >= len(projectRows) {
+				break
+			}
+			r := projectRows[idx]
+			if r.Header {
+				st := m.railRowState(idx == hoverRow[sidebarSectionProjects], isCursor(sidebarRowProject, "", r.Key))
+				recordHit(sidebarRowProject, "", r.Key, -1, 1)
+				lines = append(lines, compose(st.mark(pal, m.sidebarProjectRow(r, cw, pal, st))))
+				continue
+			}
+			e := r.Pane
+			st := m.railRowState(idx == hoverRow[sidebarSectionProjects], isCursor(sidebarRowProjectPane, e.SessionID, e.WindowID))
+			recordHit(sidebarRowProjectPane, e.SessionID, e.WindowID, e.WindowIndex, 1)
+			lines = append(lines, compose(st.mark(pal, m.sidebarTerminalRowIn(e, cw, pal, st, false, sidebarGroupIndent))))
+		}
+		if h := hidden[sidebarSectionProjects]; h > 0 {
 			lines = append(lines, overflowRow(h, 0))
 		}
 	}
@@ -1633,6 +1666,7 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 			tall := rowH[sidebarSectionAgents] > 1
 			recordHit(sidebarRowAgent, e.SessionID, e.WindowID, e.WindowIndex, rowH[sidebarSectionAgents])
 			row, bodyW := m.sidebarAgentRow(e, variant, cw, pal, st, tall, e.Focused && !focusDrawn)
+			m.noteRailCut()
 			if e.State == "working" && bodyW > 0 {
 				x0 := contentX0 + sidebarNameCol() + e.nestIndent()
 				m.motion.rail = append(m.motion.rail, shimmerSpan{
@@ -1682,6 +1716,7 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 		sidebarSectionGit:       drawGit,
 		sidebarSectionCustom:    drawCustom,
 		sidebarSectionPane:      drawPane,
+		sidebarSectionProjects:  drawProjects,
 	}
 	drawnAt := 0
 	for i, p := range plans {
@@ -1983,7 +2018,7 @@ func (m *OS) agentEntries(sessions []sessiontree.Node) []sidebarAgentEntry {
 }
 
 func (m *OS) sidebarCursorIndex(target sidebarNavRow, sessions []sessiontree.Node,
-	terminals []sidebarTerminalEntry, agents []sidebarAgentEntry, files []fileRowSpec,
+	terminals []sidebarTerminalEntry, agents []sidebarAgentEntry, files []fileRowSpec, projects []projectRow,
 ) (sidebarSection, int, bool) {
 	switch target.Kind {
 	case sidebarRowSession:
@@ -2018,6 +2053,13 @@ func (m *OS) sidebarCursorIndex(target sidebarNavRow, sessions []sessiontree.Nod
 		for i, e := range terminals {
 			if e.WindowID == target.WindowID {
 				return sidebarSectionTerminals, i, true
+			}
+		}
+	case sidebarRowProject, sidebarRowProjectPane:
+		for i, r := range projects {
+			if r.Header && target.Kind == sidebarRowProject && r.Key == target.WindowID ||
+				!r.Header && target.Kind == sidebarRowProjectPane && r.Pane.SessionID == target.SessionID && r.Pane.WindowID == target.WindowID {
+				return sidebarSectionProjects, i, true
 			}
 		}
 	case sidebarRowAgent:
@@ -2175,6 +2217,8 @@ func (m *OS) sidebarSessionRow(node sessiontree.Node, sessionIdx, variant, cw in
 	}
 	if node.Worktree != nil && node.Worktree.Gone && variant == sidebarVariantFull {
 		figures[1] = sidebarWorktreeGoneTag
+	} else if tag := sidebarLockTag(node.Worktree); tag != "" && variant == sidebarVariantFull {
+		figures[1] = tag
 	} else if tag := sidebarSetupTag(node.Worktree); tag != "" && variant == sidebarVariantFull {
 		figures[1] = tag
 	}
@@ -2287,6 +2331,10 @@ func (m *OS) terminalRowTint(e sidebarTerminalEntry, rowBg color.Color) color.Co
 }
 
 func (m *OS) sidebarTerminalRow(e sidebarTerminalEntry, cw int, pal chromekit.Palette, st sidebarRowState, peeked bool) string {
+	return m.sidebarTerminalRowIn(e, cw, pal, st, peeked, 0)
+}
+
+func (m *OS) sidebarTerminalRowIn(e sidebarTerminalEntry, cw int, pal chromekit.Palette, st sidebarRowState, peeked bool, indent int) string {
 	rowBg := sidebarRowBg(st, pal)
 
 	title := printableTitle(e.Title)
@@ -2356,7 +2404,7 @@ func (m *OS) sidebarTerminalRow(e sidebarTerminalEntry, cw int, pal chromekit.Pa
 	if !nameMarked {
 		capsW = 0
 	}
-	nameAvail := sidebarNameAvail(cw, rightW) - capsW
+	nameAvail := sidebarNameAvailIn(cw, rightW, indent) - capsW
 	quietMark := ""
 	if e.Quiet {
 		quietMark = sidebarQuietMark(nameAvail, lipgloss.Width(title), sidebarAgentSep())
@@ -2367,7 +2415,7 @@ func (m *OS) sidebarTerminalRow(e sidebarTerminalEntry, cw int, pal chromekit.Pa
 		name = railCurrentName(shown, m.terminalRowTint(e, rowBg), rowBg, pal, &m.Settings)
 	}
 	name += sidebarStyle(rowBg, pal.FgMute).Render(quietMark)
-	return sidebarComposeRow(gutter, sidebarGlyph(e.State, e.DoneSeen, e.Subagents, rowBg, pal, &m.Settings), name, right, cw, rowBg)
+	return sidebarComposeGroupRow(indent, gutter, sidebarGlyph(e.State, e.DoneSeen, e.Subagents, rowBg, pal, &m.Settings), name, right, cw, rowBg)
 }
 
 const sidebarScreenStopped = "screen stopped"

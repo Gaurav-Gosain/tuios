@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -78,6 +79,24 @@ func farCopyPath(base, farPath, name string) string {
 	return filepath.Join(farCopyRoot(base), "build", hex.EncodeToString(sum[:8]), name)
 }
 
+func waitFarCopy(t *testing.T, base, farPath, name string) string {
+	t.Helper()
+	sum := sha256.Sum256([]byte("build\x00" + farPath))
+	names := []string{farCopyPath(base, farPath, name),
+		filepath.Join(farCopyRoot(base), "build", hex.EncodeToString(sum[:8]), name)}
+	found := ""
+	waitUntil(t, "a copy of "+farPath+" in the cache", uiTimeout, func() (bool, string) {
+		for _, p := range names {
+			if _, err := os.Stat(p); err == nil {
+				found = p
+				return true, ""
+			}
+		}
+		return false, fmt.Sprintf("looked for %q", names)
+	})
+	return found
+}
+
 func farCopyRoot(base string) string {
 	return filepath.Join(xdgDir(base, "XDG_CACHE_HOME"), "tuios", "opened")
 }
@@ -149,11 +168,11 @@ func openFarCopies(t *testing.T, term *tuitest.Terminal, base string, env []stri
 	notes := filepath.Join(top, "notes.md")
 	notesCopy := farCopyPath(base, notes, "notes.md")
 	open("notes.md")
-	takeOffer(t, term, "notes.md is on build. Click to open a copy here.")
+	takeOffer(t, term, "notes.md is on build. Click to open a read-only copy here.")
 	want = append(want, systemOpener+" "+notesCopy)
 	waitOpenRecord(t, term, record, want, "the first open of a far file")
 	sameCopyBytes(t, notesCopy, notes, "the first open")
-	waitForAll(t, term, uiTimeout, "the note of the copy", "Opened a copy of notes.md with "+systemOpener+".")
+	waitForAll(t, term, uiTimeout, "the note of the copy", "Opened a read-only copy of notes.md from build.")
 	copiesFrame(t, term, "open-far-copy-opened")
 	saveArtifact(t, term, art, "open-far-copy-opened")
 	if n := farCopies(t, base, env, "notes.md"); n != 1 {
@@ -161,7 +180,7 @@ func openFarCopies(t *testing.T, term *tuitest.Terminal, base string, env []stri
 	}
 
 	open("notes.md")
-	waitForAll(t, term, uiTimeout, "the second offer", "notes.md is on build. Click to open a copy here.")
+	waitForAll(t, term, uiTimeout, "the second offer", "notes.md is on build. Click to open a read-only copy here.")
 	sendKeys(t, term, tuitest.Ctrl('b'), "j")
 	want = append(want, systemOpener+" "+notesCopy)
 	waitOpenRecord(t, term, record, want, "the second open of a far file")
@@ -177,7 +196,7 @@ func openFarCopies(t *testing.T, term *tuitest.Terminal, base string, env []stri
 		t.Fatal(err)
 	}
 	open("notes.md")
-	takeOffer(t, term, "notes.md is on build. Click to open a copy here.")
+	takeOffer(t, term, "notes.md is on build. Click to open a read-only copy here.")
 	want = append(want, systemOpener+" "+notesCopy)
 	waitOpenRecord(t, term, record, want, "the open after the far file changed")
 	sameCopyBytes(t, notesCopy, notes, "the open after the far file changed")
@@ -195,7 +214,7 @@ func openFarCopies(t *testing.T, term *tuitest.Terminal, base string, env []stri
 	waitForAll(t, term, uiTimeout, "the folder menu", "Open with system")
 	col, row, _ = findOnGrid(term.Screen(), "Open with system")
 	mouseClick(t, term, col+1, row, tuitest.MouseLeft, 0)
-	takeOffer(t, term, "inner is on build. Click to open a copy here.")
+	takeOffer(t, term, "inner is on build. Click to open a read-only copy here.")
 	want = append(want, systemOpener+" "+innerCopy)
 	waitOpenRecord(t, term, record, want, "the open of a far folder")
 	for _, f := range []string{"inner-keep.txt", "inner-gone.txt"} {
@@ -209,7 +228,7 @@ func openFarCopies(t *testing.T, term *tuitest.Terminal, base string, env []stri
 	big := filepath.Join(top, "zbig.bin")
 	bigCopy := farCopyPath(base, big, "zbig.bin")
 	open("zbig.bin")
-	takeOffer(t, term, "zbig.bin is on build. Click to open a copy here.")
+	takeOffer(t, term, "zbig.bin is on build. Click to open a read-only copy here.")
 	waitForAll(t, term, uiTimeout, "the size ask", "zbig.bin on build is 2 MiB. Click to copy it here and open it.")
 	copiesFrame(t, term, "open-far-copy-size-ask")
 	time.Sleep(500 * time.Millisecond)

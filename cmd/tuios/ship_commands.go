@@ -36,7 +36,7 @@ commit message and never forces a merge or a push. A merge that conflicts is
 undone, and the files that conflict are listed.
 
 A push and a pull request send work off this machine. The command shows what
-it will send and asks you first. Use --yes to skip the question. When the
+it sends and asks you first. Use --yes to skip the question. When the
 command runs inside a tuios pane, you must also allow it in the Inbox.`,
 		Example: `  tuios ship commit -w build -m 'Add a retry to the client'
   tuios ship merge -s api-feat-retry
@@ -322,7 +322,7 @@ func callOutbound(t *verbTarget, verb, action string, params map[string]any, f o
 	if !ok || callErr.Code != session.ErrVerbConfirmRequired || callErr.Hint == nil || callErr.Hint.Confirm == "" {
 		return nil, err
 	}
-	fmt.Fprintf(c.out, "tuios ship will:\n")
+	fmt.Fprintf(c.out, "tuios ship does these steps:\n")
 	for _, line := range callErr.Hint.Available {
 		fmt.Fprintln(c.out, "  "+plainLine(line))
 	}
@@ -354,7 +354,7 @@ func newShipPushCommand() *cobra.Command {
 as the branch's upstream. The remote is the one the branch follows, else the
 only one, else origin. Use --remote to name another.
 
-The command shows what it will push and asks you first. Use --yes to skip the
+The command shows what it pushes and asks you first. Use --yes to skip the
 question. A push is never forced. When the remote branch moved on, git
 refuses the push. Pull or rebase in the worktree, then push again.
 
@@ -409,7 +409,7 @@ to name another. With no --title, gh fills the title and the body from the
 commits. When the branch already has an open pull request, the push updates
 it and no new one is opened.
 
-The command shows what it will do and asks you first. Use --yes to skip the
+The command shows what it does and asks you first. Use --yes to skip the
 question. When the command runs inside a tuios pane, it also needs your yes
 in the Inbox.
 

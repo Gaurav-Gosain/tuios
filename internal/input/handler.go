@@ -363,6 +363,9 @@ func routeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if o.UpgradeConfirmOpen() {
 		return o, o.UpgradeConfirmKey(msg.String())
 	}
+	if o.WorktreeUnlockOpen() {
+		return o, o.WorktreeUnlockKey(msg.String())
+	}
 	if o.AskpassOpen() {
 		return o, o.AskpassKey(msg)
 	}
@@ -617,6 +620,36 @@ func handleLogViewerKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 
 func viewerTakesKey(msg tea.KeyPressMsg, o *app.OS) bool {
 	return !isLeaderKey(msg, &o.Settings, o.HostBaseCode(msg)) && !o.PrefixActive && o.SubMenu == app.SubMenuNone && o.Menu == ""
+}
+
+func handleReleaseNotesKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+	key := commandKey(msg)
+	switch key {
+	case "q", "esc", "enter":
+		o.CloseReleaseNotes()
+		return o, nil
+	case "ctrl+u":
+		o.ReleaseNotesPage(-1)
+		return o, nil
+	case "ctrl+d", "space":
+		o.ReleaseNotesPage(1)
+		return o, nil
+	}
+	switch o.ListKeys.Keys(key, true) {
+	case listnav.Up:
+		o.ReleaseNotesScroll(-1)
+	case listnav.Down:
+		o.ReleaseNotesScroll(1)
+	case listnav.PageUp:
+		o.ReleaseNotesPage(-1)
+	case listnav.PageDown:
+		o.ReleaseNotesPage(1)
+	case listnav.Home:
+		o.ReleaseNotesTop()
+	case listnav.End:
+		o.ReleaseNotesBottom()
+	}
+	return o, nil
 }
 
 func handleMessageViewKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {

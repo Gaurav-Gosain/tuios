@@ -296,7 +296,9 @@ func (m *OS) drawKittySymbols(win *terminal.Window, kp *KittyPassthrough, cmd *v
 	}
 	img := resampleKittySymbol(place.img, cols*cw, rows*ch)
 	cur := term.CursorPosition()
-	id := sp.RegisterImage(win.ID, img, cw, ch, rows, cols, symbolView(rows, cols, cur.X, term.Width(), term.Height()))
+	id := sp.RegisterImage(win.ID, img, cw, ch, rows, cols, symbolView(rows, cols, cur.X, term.Width(), term.Height()), func() map[uint32]bool {
+		return screenImageIDs(term, map[uint32]bool{})
+	})
 	if id == 0 {
 		return
 	}

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -68,13 +69,27 @@ func TestSettingsPanelLinesMatchGeometryWidth(t *testing.T) {
 // at every width the panel can be drawn at and requires the description box to
 // end where the panel ends. A description that overruns paints over whatever is
 // behind the overlay, which is the failure this pass was opened for.
+//
+// A screen width draws the panel from its layout alone: the panel width, the
+// rows, the description lines and the hints. A width whose layout one before
+// it already had draws the same panel, so it is skipped. Above the widest
+// panel every width is such a width. The categories do not change with the
+// cursor, so each width builds them once.
 func TestSettingsDescriptionStaysInsideThePanelAtEveryWidth(t *testing.T) {
+	drawn := map[string]bool{}
 	for w := 16; w <= 200; w++ {
 		m := newNarrowOS(t, w, 40)
-		for ci, cat := range m.settingsCategories() {
+		cats := m.settingsCategories()
+		_, width, rows, hints, descLines := m.settingsLayout(cats)
+		layout := fmt.Sprintf("%d/%d/%d/%v", width, rows, descLines, hints)
+		if drawn[layout] {
+			continue
+		}
+		drawn[layout] = true
+		for ci, cat := range cats {
 			for ii := range cat.Items {
 				m.SettingsCategory, m.settingsList.Cursor = ci, ii
-				content, geo, _ := m.renderSettings()
+				content, geo, _ := m.renderSettingsWith(cats)
 				for i, ln := range strings.Split(content, "\n") {
 					if lw := lipgloss.Width(ln); lw != geo.Width {
 						t.Fatalf("w=%d %s[%d]: line %d is %d cells, panel is %d: %q",

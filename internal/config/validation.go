@@ -189,7 +189,7 @@ func ValidateConfig(cfg *UserConfig) *ValidationResult {
 			result.Warnings = append(result.Warnings, ValidationError{
 				Field:   e.section,
 				Key:     e.action,
-				Message: fmt.Sprintf("Essential action '%s' has no keybinding, so TUIOS may be difficult to use", e.action),
+				Message: fmt.Sprintf("the action '%s' has no keybinding. Bind a key to it, because you need it to manage panes", e.action),
 			})
 		}
 	}
@@ -313,7 +313,7 @@ func validateNotificationsConfig(cfg *UserConfig, result *ValidationResult) {
 		result.Warnings = append(result.Warnings, ValidationError{
 			Field:   "notifications.agent",
 			Key:     "quiet_hours",
-			Message: fmt.Sprintf("%v; ignored, so alerts are never silenced by the clock", err),
+			Message: fmt.Sprintf("%v. tuios ignores it, so the clock never silences alerts", err),
 		})
 	}
 
@@ -332,7 +332,7 @@ func validateAppearance(cfg *UserConfig, result *ValidationResult) {
 		result.Warnings = append(result.Warnings, ValidationError{
 			Field:   "appearance",
 			Key:     "max_fps",
-			Message: fmt.Sprintf("'%s' is not a number or auto; read as %d", cfg.Appearance.MaxFPS, DefaultFPS),
+			Message: fmt.Sprintf("'%s' is not a number or auto. tuios reads it as %d", cfg.Appearance.MaxFPS, DefaultFPS),
 		})
 	}
 	for _, problem := range SidebarSectionProblems(cfg.Appearance.Sidebar.Sections) {
@@ -351,7 +351,7 @@ func validateAppearance(cfg *UserConfig, result *ValidationResult) {
 		result.Warnings = append(result.Warnings, ValidationError{
 			Field:   "appearance.sidebar",
 			Key:     "agent_rest_fold",
-			Message: fmt.Sprintf("'%s' is not a duration such as 1h, or off; read as 1h", cfg.Appearance.Sidebar.AgentRestFold),
+			Message: fmt.Sprintf("'%s' is not a duration such as 1h, or off. tuios reads it as 1h", cfg.Appearance.Sidebar.AgentRestFold),
 		})
 	}
 	validateSidebarSubagents(cfg.Appearance.Sidebar, result)
@@ -365,7 +365,7 @@ func validateAppearance(cfg *UserConfig, result *ValidationResult) {
 		result.Warnings = append(result.Warnings, ValidationError{
 			Field:   "appearance",
 			Key:     "drop_preview_delay",
-			Message: fmt.Sprintf("'%s' is not a duration such as 120ms, or 0; read as %s", cfg.Appearance.DropPreviewDelay, DefaultDropPreviewDelay),
+			Message: fmt.Sprintf("'%s' is not a duration such as 120ms, or 0. tuios reads it as %s", cfg.Appearance.DropPreviewDelay, DefaultDropPreviewDelay),
 		})
 	}
 	validateTitleFormat("appearance", "window_title_format", cfg.Appearance.WindowTitleFormat, knownTitlePlaceholders, result)
@@ -460,7 +460,7 @@ func validateClockFormat(format string, result *ValidationResult) {
 	result.Warnings = append(result.Warnings, ValidationError{
 		Field: "appearance",
 		Key:   "clock_format",
-		Message: fmt.Sprintf("'%s' formats to '%s', which has no time in it; see the Go time layout reference",
+		Message: fmt.Sprintf("'%s' formats to '%s', which has no time in it. See the Go time layout reference",
 			format, rendered),
 	})
 }
@@ -591,7 +591,7 @@ func validateScrollbar(cfg *UserConfig, result *ValidationResult) {
 		result.Warnings = append(result.Warnings, ValidationError{
 			Field:   "appearance",
 			Key:     "scrollbar." + key,
-			Message: fmt.Sprintf("'%s' is %d cells wide; the scrollbar is one column, so the default glyph is used instead", value, chromekit.Width(value)),
+			Message: fmt.Sprintf("'%s' is %d cells wide. The scrollbar is one column, so tuios uses the default glyph", value, chromekit.Width(value)),
 		})
 	}
 	checkGlyph("thumb", sb.Thumb)
@@ -623,7 +623,7 @@ func validateTitleFormat(field, key, format string, allowed []string, result *Va
 		result.Warnings = append(result.Warnings, ValidationError{
 			Field: field,
 			Key:   key,
-			Message: fmt.Sprintf("'%s' is not a known placeholder (allowed: %s); it will be shown literally",
+			Message: fmt.Sprintf("'%s' is not a known placeholder (allowed: %s). tuios shows it as written",
 				placeholder, strings.Join(allowed, ", ")),
 		})
 	}

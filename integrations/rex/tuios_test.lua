@@ -317,7 +317,7 @@ clients = {
 tuios.setup{ bin = "/opt/bin/tuios", keys = { tuios_prefix_inbox = "cmd+shift+a", tuios_mail = "cmd+shift+m" } }
 argv_is(execs[1], { "/opt/bin/tuios", "actions", "--json" }, "setup asks tuios for its actions")
 argv_is(order, { "tuios_new_window", "tuios_prefix_inbox", "tuios_prefix_mail", "tuios_prefix_next_attention", "tuios_goto_picker",
-  "tuios_prefix_selection", "tuios_start_agent", "tuios_switch_session", "tuios_open_pane", "tuios_mirror_session", "tuios_answer", "tuios_inbox", "tuios_next", "tuios_mail", "tuios_task", "tuios_checkpoint", "tuios_review", "tuios_rail", "tuios_rail_view", "tuios_check", "tuios_host_open", "tuios_fan", "tuios_layout_load", "tuios_pip", "tuios_cp" }, "one action per entry, in its order, once, without new_agent or a bad name")
+  "tuios_prefix_selection", "tuios_start_agent", "tuios_switch_session", "tuios_open_pane", "tuios_mirror_session", "tuios_answer", "tuios_inbox", "tuios_next", "tuios_mail", "tuios_task", "tuios_checkpoint", "tuios_review", "tuios_rail", "tuios_rail_view", "tuios_paste_buffer", "tuios_theme", "tuios_key", "tuios_check", "tuios_host_open", "tuios_fan", "tuios_layout_load", "tuios_pip", "tuios_cp" }, "one action per entry, in its order, once, without new_agent or a bad name")
 check(actions.tuios_prefix_inbox.title == "tuios: Agents: What Needs You", "title in Rex's style: " .. tostring(actions.tuios_prefix_inbox.title))
 check(actions.tuios_goto_picker.title == "tuios: Go To: An Agent, Session, Workspace or Pane", "go-to title: " .. tostring(actions.tuios_goto_picker.title))
 check(actions.tuios_new_window.description == "desc of new_window" and actions.tuios_new_window.category == "tuios", "description and category")
@@ -371,7 +371,7 @@ start_fail = false
 local c = actions.tuios_check.run(ctx, {})
 check(c.tuios == "/opt/bin/tuios" and c.version == "tuios version 9.9.9" and c.session == "work", "tuios_check reports the program, version and session")
 check(c.agent == "claude" and c.agent_installed == true, "tuios_check says the default agent is found")
-check(c.actions == 26 and c.actions_current == true and c.actions_note == nil, "tuios_check says Rex has the list tuios gives: " .. tostring(c.actions))
+check(c.actions == 29 and c.actions_current == true and c.actions_note == nil, "tuios_check says Rex has the list tuios gives: " .. tostring(c.actions))
 list_tbl.actions[#list_tbl.actions + 1] = row("layout_off", "Layout: off", "Layout")
 c = actions.tuios_check.run(ctx, {})
 check(c.actions_current == false, "tuios_check sees a list that changed since Rex loaded it")
@@ -390,7 +390,7 @@ c = actions.tuios_check.run(ctx, {})
 check(tostring(c.keys_note):find("tuios_nope", 1, true), "tuios_check names the unbound key: " .. tostring(c.keys_note))
 
 -- Each way the list can fail: no error, the fallback, and a note.
-local fallback = { "tuios_goto_picker", "tuios_prefix_inbox", "tuios_prefix_mail", "tuios_prefix_next_attention", "tuios_start_agent", "tuios_switch_session", "tuios_open_pane", "tuios_mirror_session", "tuios_answer", "tuios_inbox", "tuios_next", "tuios_mail", "tuios_task", "tuios_checkpoint", "tuios_review", "tuios_rail", "tuios_rail_view", "tuios_check", "tuios_host_open", "tuios_fan", "tuios_layout_load", "tuios_pip", "tuios_cp" }
+local fallback = { "tuios_goto_picker", "tuios_prefix_inbox", "tuios_prefix_mail", "tuios_prefix_next_attention", "tuios_start_agent", "tuios_switch_session", "tuios_open_pane", "tuios_mirror_session", "tuios_answer", "tuios_inbox", "tuios_next", "tuios_mail", "tuios_task", "tuios_checkpoint", "tuios_review", "tuios_rail", "tuios_rail_view", "tuios_paste_buffer", "tuios_theme", "tuios_key", "tuios_check", "tuios_host_open", "tuios_fan", "tuios_layout_load", "tuios_pip", "tuios_cp" }
 for _, case in ipairs({
   { mode = "old", note = "older than this tuios.lua" },
   { mode = "garbage", note = "gave no list" },
@@ -843,6 +843,48 @@ check(layout.split and layout.split.direction == "horizontal" and math.abs(layou
 local left = layout.split and layout.split.before.split
 check(left and left.direction == "vertical" and cmd_of(left.before) == "a" and cmd_of(left.after) == "b", "then one above the other")
 check(cmd_of(layout.split and layout.split.after) == "d", "a minimized pane is left out")
+
+-- The tuios mode with the whole prefix map: keys = "prefix".
+--
+-- How it could pass wrongly, written down first:
+--   - A key Rex names another way could bind to the wrong key: an upper-case
+--     letter and a shifted character must come out as shift and the key.
+--   - A sub-map key could bind as two keys at once: "ctrl+b t x" must be the
+--     sequence t>x, and the key that opens the sub-map must not bind, or it
+--     would hide the sequence.
+--   - A key outside the prefix map, or with another leader, could slip in.
+check(tuios.rex_key("P") == "shift+p" and tuios.rex_key("#") == "shift+3" and tuios.rex_key(">") == "shift+."
+  and tuios.rex_key("|") == "shift+\\" and tuios.rex_key("[") == "[" and tuios.rex_key("shift+tab") == "shift+tab",
+  "rex_key names a shifted key as shift and the key under it")
+local pk = tuios.prefix_keys({
+  { scope = "global", chord = "", action = "command_palette", keys = { "ctrl+p" } },
+  { scope = "prefix", chord = "ctrl+a", action = "new_window", keys = { "ctrl+a c" } },
+  { scope = "prefix", chord = "ctrl+a", action = "prefix_window", keys = { "ctrl+a t" } },
+  { scope = "prefix", chord = "ctrl+a", action = "split_vertical", keys = { "ctrl+a |", "ctrl+a \\" } },
+  { scope = "prefix", chord = "ctrl+a", action = "prefix_exit_mode", keys = { "ctrl+a esc" } },
+  { scope = "prefix.window", chord = "ctrl+a t", action = "close_window", keys = { "ctrl+a t x" } },
+  { scope = "prefix.window", chord = "ctrl+a t", action = "prefix_cancel", keys = { "ctrl+a t esc" } },
+  { scope = "prefix.menu.start", chord = "open_menu:start", action = "launcher", keys = { "open_menu:start a" } },
+  { scope = "window", chord = "", action = "close_window", keys = { "w" } },
+})
+local got_keys = {}
+for _, k in ipairs(pk) do
+  got_keys[#got_keys + 1] = k.key .. "=" .. k.action
+end
+check(table.concat(got_keys, " ") == "c=new_window shift+\\=split_vertical \\=split_vertical t>x=close_window",
+  "prefix_keys gives the prefix map under its own leader, sub-maps as sequences: " .. table.concat(got_keys, " "))
+check(#tuios.prefix_keys({}) == 0 and #tuios.prefix_keys(nil) == 0, "prefix_keys of no rows is empty")
+
+-- The Startup command for backend mode: the full path, quoted only when it
+-- needs it, and -s only for a session other than rex.
+check(tuios.startup_command("/opt/bin/tuios", "rex") == "/opt/bin/tuios pane-view --new", "startup_command for the session rex")
+check(tuios.startup_command("/Users/a b/tuios", "work") == "'/Users/a b/tuios' pane-view --new -s work", "startup_command quotes a path with a space and names another session")
+
+-- A tuios theme as Rex's set_theme takes it: a palette entry with no colour,
+-- or a line of another key, must not reach Rex.
+local tc = tuios.ghostty_colours("# tuios theme Day (day), light\npalette = 0=#000000\npalette = 1=red\nbackground = #fafafa\nforeground = #111111\ncursor-color = #222222\nfont-size = 12\n")
+check(tc.background == "#fafafa" and tc.foreground == "#111111" and tc.cursor == "#222222" and tc.scheme == "light"
+  and #tc.palette == 1 and tc.palette[1] == "0=#000000", "ghostty_colours reads the colours and the scheme only")
 
 if failed > 0 then
   io.stderr:write(failed .. " checks failed\n")

@@ -146,7 +146,7 @@ func runWorktreePull(target, repo, branch, name string, detach, jsonOutput bool)
 
 	if err := checkTransferShape(first); err != nil {
 		releaseTransfer(t, first)
-		return reportVerbError(errfmt.Errorf("%s answered with a transfer this tuios will not use: %w", host, err), jsonOutput)
+		return reportVerbError(errfmt.Errorf("%s answered with a transfer this tuios cannot use: %w", host, err), jsonOutput)
 	}
 	localBranch := branch
 	if localBranch == "" {
@@ -209,7 +209,7 @@ func runWorktreePull(target, repo, branch, name string, detach, jsonOutput bool)
 		if err := worktree.ApplyPatch(made.Path, patchPath); err != nil {
 			keep, kerr := keepFailedPatch(localBranch, data[first.BundleBytes:])
 			if kerr != nil {
-				patchNote = fmt.Sprintf("The uncommitted work did not apply (%v), and TUIOS could not keep it (%v).", err, kerr)
+				patchNote = fmt.Sprintf("The uncommitted work did not apply (%v), and tuios could not keep it (%v).", err, kerr)
 			} else {
 				patchNote = fmt.Sprintf("The uncommitted work did not apply (%v). It is kept at %s. Apply it with 'git apply %s' in %s.", err, keep, keep, made.Path)
 			}

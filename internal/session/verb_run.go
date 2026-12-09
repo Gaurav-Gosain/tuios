@@ -331,7 +331,7 @@ func (d *Daemon) verbRun(cs *connState, params json.RawMessage) (any, *verbError
 				Detail:  detail,
 			})
 		case <-gone:
-			return nil, newVerbError(ErrVerbInternal, "the caller went away; the command keeps running")
+			return nil, newVerbError(ErrVerbInternal, "the caller went away. The command keeps running")
 		case ev := <-sub.ch:
 			switch ev.Type {
 			case EventWindowExit, EventWindowClosed:
@@ -360,7 +360,7 @@ func (d *Daemon) verbRun(cs *connState, params json.RawMessage) (any, *verbError
 
 func captureLastCommandOutput(sess *Session, pty *PTY, window string, styled, unwrap, trim bool, start, end, lines int) (any, *verbError) {
 	if styled {
-		return nil, invalidParam("styled", "last-command-output is plain text; drop styled, ansi and resolved")
+		return nil, invalidParam("styled", "last-command-output is plain text. Leave out styled, ansi and resolved")
 	}
 	facts := pty.ShellFacts()
 	output, truncated, ok := pty.LastCommandOutput(unwrap)

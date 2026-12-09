@@ -113,7 +113,7 @@ func explainHostedVerb(t *verbTarget, verb string, err error) error {
 			return &diagnosticError{
 				What:  fmt.Sprintf("%s has no checkout of this repository.", t.host),
 				Cause: call.Message,
-				Fix: fmt.Sprintf("pass --clone to clone it there, set where %s keeps its checkouts with 'tuios hosts add %s <addr> --repos-root ~/src', or pass --repo with the directory on %s.",
+				Fix: fmt.Sprintf("pass --clone to clone it there, or pass --repo with its folder on %s. To set where %s keeps its checkouts, run 'tuios hosts add %s <addr> --repos-root ~/src'.",
 					t.host, t.host, t.host),
 			}
 		}

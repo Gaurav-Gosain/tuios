@@ -117,12 +117,6 @@ func (w *Window) IsAltScreen() bool { return w.isAltScreen.Load() }
 // SetAltScreen records whether the application is using the alternate screen buffer.
 func (w *Window) SetAltScreen(v bool) { w.isAltScreen.Store(v) }
 
-var (
-	localTermType  string
-	localColorTerm string
-	localEnvOnce   sync.Once
-)
-
 // Window represents a terminal window with its own shell process.
 // Each window maintains its own virtual terminal, PTY, and rendering cache.
 // Scrollback buffer support is provided by the vendored vt library.
@@ -173,6 +167,7 @@ type Window struct {
 	// rectangle can never be read against a frame it does not describe.
 	CachedContentCols, CachedContentRows int
 	cachedContentDim                     int
+	lastFrame                            lastFrame
 	// CachedCursor is what this window's cursor was the last time the render
 	// loop could read it outside a synchronized update: where it is, whether it
 	// is hidden, and the shape the guest asked for. Reading the live one needs
@@ -185,6 +180,10 @@ type Window struct {
 	// CachedCursorColor is the cursor colour the guest set with OSC 12, nil
 	// when it set none, so the host keeps its own.
 	CachedCursorColor color.Color
+	// SyncHoldSince is when the renderer began to hold this pane through the
+	// guest's open synchronized update, zero while it holds nothing. See
+	// SyncHoldFresh and ResetSyncHold.
+	SyncHoldSince time.Time
 	// SyncHoldContent is the last frame this window rendered from a guest that
 	// was not mid-update, kept solely so the synchronized-output hold (DEC 2026)
 	// has something complete to present. Every other cache here is invalidated
@@ -540,6 +539,10 @@ const (
 	CopyPendingG
 	// CopyPendingChar waits for the character after f, F, t or T.
 	CopyPendingChar
+	// CopyPendingSetMark waits for the letter of a mark to set.
+	CopyPendingSetMark
+	// CopyPendingJumpMark waits for the letter of a mark to go to.
+	CopyPendingJumpMark
 )
 
 // CopyMode holds all state for vim-style copy/scrollback mode
@@ -582,6 +585,9 @@ type CopyMode struct {
 	LastCharSearch     rune // Last searched character
 	LastCharSearchDir  int  // 1 for forward (f/t), -1 for backward (F/T)
 	LastCharSearchTill bool // true for till (t/T), false for find (f/F)
+
+	// Marks are the positions set with m, by letter, in absolute coordinates.
+	Marks map[rune]Position
 
 	// Count prefix (e.g., 10j means move down 10 times)
 	PendingCount   int       // Accumulated count (0 means no count)
@@ -929,6 +935,30 @@ func (w *Window) GuestCursor() (pos uv.Position, hidden, ok bool) {
 	return w.CachedCursor, w.CachedCursorHidden, true
 }
 
+// SyncHoldFresh reports whether the synchronized-output hold may go on, and
+// starts its clock. A render about to hold calls it: the first call of a hold
+// sets SyncHoldSince and returns true, a later one returns true while the hold
+// is younger than vt.SyncMaxHold. The emulator bounds one open update to that
+// long, but a guest that writes its updates back to back, faster than the pane
+// is read, has a new one open at almost every read and is never seen with none
+// open. Its hold then ends after the bound, and the pane shows the guest's
+// current state, as a terminal does when its own hold times out. A render that
+// sees no update open calls ResetSyncHold, so a pane that sat idle starts its
+// next hold with a full vt.SyncMaxHold.
+func (w *Window) SyncHoldFresh() bool {
+	if w.SyncHoldSince.IsZero() {
+		w.SyncHoldSince = time.Now()
+		return true
+	}
+	return time.Since(w.SyncHoldSince) < vt.SyncMaxHold
+}
+
+// ResetSyncHold ends the clock of the synchronized-output hold. A render calls
+// it when it sees the guest with no update open. See SyncHoldFresh.
+func (w *Window) ResetSyncHold() {
+	w.SyncHoldSince = time.Time{}
+}
+
 // SetHasFocus records whether this pane has focus on a screen someone could be
 // looking at. A local pane whose guest turns on focus reporting (DECSET 1004)
 // is sent the focus-in report when this is true, as xterm sends the current
@@ -949,3 +979,29 @@ func (w *Window) ProcessElsewhere() bool { return w.hostElsewhere.Load() }
 
 // SearchQuery is the search text.
 func (cm *CopyMode) SearchQuery() string { return cm.Search.String() }
+
+type lastFrame struct {
+	content    string
+	cols, rows int
+	dim        int
+	w, h       int
+}
+
+// KeepLastFrame records content as the last frame of the pane, rendered at
+// dim, with the display geometry cols by rows. MarkContentDirty keeps it.
+// While the output writer holds the I/O lock, the compositor draws this frame
+// instead of waiting for the lock, so a pane under an output flood cannot hold
+// up the frame and the pointer.
+func (w *Window) KeepLastFrame(content string, cols, rows, dim int) {
+	w.lastFrame = lastFrame{content: content, cols: cols, rows: rows, dim: dim, w: w.ContentWidth(), h: w.ContentHeight()}
+}
+
+// LastFrame returns the last frame of the pane and its display geometry, if
+// it was rendered at dim and the pane still has the same size.
+func (w *Window) LastFrame(dim int) (content string, cols, rows int, ok bool) {
+	f := w.lastFrame
+	if f.content == "" || f.dim != dim || f.w != w.ContentWidth() || f.h != w.ContentHeight() {
+		return "", 0, 0, false
+	}
+	return f.content, f.cols, f.rows, true
+}

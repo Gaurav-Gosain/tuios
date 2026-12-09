@@ -199,6 +199,23 @@ Run these from a terminal outside tuios. From a tuios pane, `install`, `update`,
 
 `tuios --skill plugins` prints this page's rules for an agent.
 
+### What the install shows
+
+Before `tuios plugins install` changes something, it shows a report and asks `Continue?`. `tuios plugins update` shows the same report, and `tuios plugins info ID` shows it for a plugin that is installed. The dialog for a change from a pane shows it too.
+
+| Line | What it says |
+|---|---|
+| `from` | The repository, the ref and the folder in the repository, or the folder on this machine. |
+| `commit` | The full commit that tuios installs and writes to `plugins.lock`. |
+| `works` | Whether the plugin works with this tuios: `min_tuios` against this version, and `platforms` against this machine. A plugin with a WASM part or a newer `api` does not install, and the error says why. |
+| `kind` | A process plugin, which runs programs, or a plugin of files only, such as themes and screen savers. It also counts the cells in the dock. |
+| `network` | `[permissions] network`. A plugin of files only uses no network. A plugin that runs programs and does not declare it can use the network. |
+| `licence` | The licence that tuios finds in a `LICENSE`, `LICENCE`, `COPYING` or `UNLICENSE` file of the plugin folder, or of the repository above it. tuios knows the MIT, Apache, BSD, ISC, MPL, GPL, LGPL, AGPL, Unlicense and CC0 texts, and an `SPDX-License-Identifier` line. |
+
+Then it lists the build commands, what runs when the plugin is enabled, and the grants. The declarations are what the author says. Grants are not a sandbox, and tuios does not stop a program that uses the network.
+
+`--yes` installs without the question, for a script. The report still prints. tuios asks again, also with `--yes`, when the manifest is different from the one approved in `plugins.lock`.
+
 ## The manifest
 
 `tuios-plugin.toml` is at the top of the plugin folder. tuios refuses a key it
@@ -214,6 +231,7 @@ does not know, so a typo fails at once.
 | `min_tuios` | no | The oldest tuios that runs this plugin. |
 | `platforms` | no | `linux`, `macos`, `windows`. Leave it out for every platform. tuios runs a tuios plugin on Linux and macOS only today. |
 | `[permissions] grants` | no | The grants the plugin asks for. Leave it out for none. |
+| `[permissions] network` | no | `true` when the programs of the plugin use the network, `false` when they do not. The install shows it. tuios does not enforce it. A plugin that sets it sets `min_tuios` to the next release. |
 | `[[build]] command` | no | A command that `install` runs in the plugin folder. |
 | `[[process]]` | no | A program that tuios runs. See below. |
 | `[[theme]] file` | no | A theme file in the plugin folder, such as `themes/dusk.json`. See below. |

@@ -17,7 +17,7 @@ func mobileBar(reg *config.KeybindRegistry, leader string) (sip.MobilePrefix, []
 	if ok {
 		if keys := commandKeys(reg, leader); len(keys) > 0 {
 			rows = append(rows, sip.MobileRow{
-				Label:       "TUIOS commands",
+				Label:       "tuios commands",
 				Keys:        keys,
 				Collapsible: true,
 			})

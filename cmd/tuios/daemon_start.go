@@ -27,11 +27,11 @@ func ensureDaemon() error {
 		return nil
 	}
 
-	n, _ := fmt.Println("Starting TUIOS daemon...")
+	n, _ := fmt.Println("Starting tuios daemon...")
 	testknob.Wrote(n + 1)
 	if err := spawnDaemon(); err != nil {
 		return &diagnosticError{
-			What:  fmt.Sprintf("The TUIOS daemon could not be started: %v.", err),
+			What:  fmt.Sprintf("The tuios daemon could not be started: %v.", err),
 			Cause: "the tuios binary could not be re-executed, or the socket directory is not writable.",
 			Fix:   "run 'tuios daemon' in another terminal to see why it fails to start.",
 			Err:   errfmt.Errorf("%w: %w", errDaemonUnreachable, err),

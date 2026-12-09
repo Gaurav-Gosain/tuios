@@ -69,7 +69,7 @@ func printRunResult(out, errs io.Writer, raw json.RawMessage) error {
 		fmt.Fprintln(out, res.Output)
 	}
 	if res.Truncated {
-		fmt.Fprintln(errs, "tuios: the output was cut; the lines above are its end")
+		fmt.Fprintln(errs, "tuios: the output was cut. The lines above are its end")
 	}
 	if res.ExitCode == nil {
 		fmt.Fprintln(errs, "tuios: the shell reported no exit status for this command")

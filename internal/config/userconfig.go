@@ -256,6 +256,9 @@ type StartupConfig struct {
 	OpenDefaultWindow   bool `toml:"open_default_window"`    // Open one terminal window automatically when a session starts with none (default: false)
 	Tiled               bool `toml:"tiled"`                  // Start a new session with tiling enabled instead of floating (default: true)
 	StartInTerminalMode bool `toml:"start_in_terminal_mode"` // Start focused in terminal mode so typing goes straight to the shell, when a window is present (default: false)
+	// ReleaseNotes shows the release notes of a new version once, the first
+	// time a client of that version starts (default: true).
+	ReleaseNotes *bool `toml:"release_notes"`
 	// Layout is the tiling scheme a new session arranges its panes with: bsp,
 	// master-stack or scrolling. It only ever decides where a session starts.
 	// Once one is running the scheme is the session's own and travels in its
@@ -383,6 +386,20 @@ type DaemonConfig struct {
 	// HostCallTimeoutSeconds is how long one listing over a live link may
 	// take before the link is torn down and dialed again. Zero uses 8.
 	HostCallTimeoutSeconds int `toml:"host_call_timeout_seconds"`
+	// TRPMaxSessions is the most TRP sessions one SSH key may hold, live or
+	// waiting for a resume. The TRP server reads it when it starts.
+	TRPMaxSessions int `toml:"trp_max_sessions"`
+	// TRPMaxVerbs is the most verbs one SSH key may run at the same time
+	// over TRP.
+	TRPMaxVerbs int `toml:"trp_max_verbs"`
+	// TRPMaxDaemonConns is the most daemon connections one SSH key may hold
+	// over TRP: verbs, events, attaches and daemon streams.
+	TRPMaxDaemonConns int `toml:"trp_max_daemon_conns"`
+	// TRPMaxAttaches is the most attaches one SSH key may hold over TRP.
+	TRPMaxAttaches int `toml:"trp_max_attaches"`
+	// TRPAttachMemoryMB is the most memory, in MiB, that the TRP attaches of
+	// one SSH key may use for output the client did not take yet.
+	TRPAttachMemoryMB int `toml:"trp_attach_memory_mb"`
 	// ReconnectSeconds is how long a client waits for a restarted daemon
 	// before it gives up. Zero uses 15.
 	ReconnectSeconds int `toml:"reconnect_seconds"`
@@ -660,7 +677,7 @@ type AppearanceConfig struct {
 	Glyphs                 string   `toml:"glyphs"`                    // Chrome glyph set: default, unicode, heavy, ascii, or one from ~/.config/tuios/glyphs
 	Gap                    int      `toml:"gap"`                       // Cells of empty space kept between neighbouring tiled panes (default: 0)
 	DropPreview            string   `toml:"drop_preview"`              // What a BSP drag shows where the pane would land: fill, outline, off (default: outline)
-	DropPreviewDelay       string   `toml:"drop_preview_delay"`        // How long the pointer rests on a drop zone before it shows: a duration such as 120ms, or 0 (default: 120ms)
+	DropPreviewDelay       string   `toml:"drop_preview_delay"`        // How long the pointer rests on a drop zone before it shows: a duration such as 120ms, or 0 (default: 0)
 	// TilingScheme is the BSP insertion scheme a workspace starts with the
 	// first time it is tiled: spiral, longest_side, alternate or smart_split.
 	// See TilingSchemes. A workspace that already has a tree keeps its own
@@ -1077,7 +1094,7 @@ type SidebarConfig struct {
 	// config file loads unchanged; validation warns once and nothing reads it.
 	Workspaces string `toml:"workspaces"`
 	Marquee    *bool  `toml:"marquee"`  // Scroll a hovered row's overflowing title (default: true)
-	Tooltips   *bool  `toml:"tooltips"` // Label the collapsed strip on hover (default: true)
+	Tooltips   *bool  `toml:"tooltips"` // Show hover labels: the collapsed strip, rail controls, and the whole name of a rail row or dock entry that is cut short (default: true)
 	// Peek shows a session's panes in the terminals section while the pointer
 	// or the rail cursor rests on that session's row (default: true).
 	Peek *bool `toml:"peek"`
@@ -1345,7 +1362,7 @@ func DefaultConfig() *UserConfig {
 	cfg := &UserConfig{
 		Motion: MotionConfig{
 			Workspace: WorkspaceTransitionSlide, WorkspaceMs: new(WorkspaceTransitionMsDefault),
-			Layout: MotionSwitchOn, LayoutMs: new(int(DefaultAnimationDuration.Milliseconds())),
+			Layout: MotionSwitchOn, LayoutMs: new(int(LayoutAnimationDuration.Milliseconds())),
 			Zoom: MotionSwitchOn, ZoomMs: new(int(FastAnimationDuration.Milliseconds())),
 			Overlays: MotionSwitchOn, OverlaysMs: new(int(OverlayFadeDuration.Milliseconds())),
 			Sidebar: MotionSwitchOn,
@@ -1461,6 +1478,11 @@ func DefaultConfig() *UserConfig {
 			HostHeartbeatTimeoutSeconds: DefaultHostHeartbeatTimeoutSeconds,
 			HostCallTimeoutSeconds:      DefaultHostCallTimeoutSeconds,
 			ReconnectSeconds:            DefaultReconnectSeconds,
+			TRPMaxSessions:              8,
+			TRPMaxVerbs:                 64,
+			TRPMaxDaemonConns:           64,
+			TRPMaxAttaches:              16,
+			TRPAttachMemoryMB:           256,
 		},
 		Startup: StartupConfig{
 			OpenDefaultWindow:   false,
@@ -3484,7 +3506,7 @@ func fillMissingKeybinds(cfg, defaultCfg *UserConfig) {
 	fillMapDefaults(cfg.Keybindings.Mail, defaultCfg.Keybindings.Mail)
 	fillMapDefaults(cfg.Keybindings.Transfers, defaultCfg.Keybindings.Transfers)
 	fillMapDefaults(cfg.Keybindings.Files, defaultCfg.Keybindings.Files)
-	fillMapDefaults(cfg.Keybindings.CopyMode, defaultCfg.Keybindings.CopyMode)
+	cfg.YieldedDefaults = append(cfg.YieldedDefaults, fillCopyModeDefaults(cfg.Keybindings.CopyMode, defaultCfg.Keybindings.CopyMode)...)
 	fillMapDefaults(cfg.Keybindings.Review, defaultCfg.Keybindings.Review)
 	fillMapDefaults(cfg.Keybindings.GUI, defaultCfg.Keybindings.GUI)
 

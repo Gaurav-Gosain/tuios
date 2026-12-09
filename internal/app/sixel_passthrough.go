@@ -203,7 +203,12 @@ func (sp *SixelPassthrough) Advertised() bool {
 // reader and not the UI. view is the part of the image, in cells, the pane
 // shows as it is drawn: the part drawn as glyphs now, on a host without
 // graphics (see symbolView).
-func (sp *SixelPassthrough) Register(windowID string, cmd *vt.SixelCommand, view image.Rectangle) uint32 {
+//
+// onScreen, when not nil, lists the images whose cells are on the pane's
+// screen now. It is asked only when the new image puts the pane over its
+// budget, so the eviction keeps a picture that is on screen but that no frame
+// has drawn yet: the reader can run far ahead of the frames.
+func (sp *SixelPassthrough) Register(windowID string, cmd *vt.SixelCommand, view image.Rectangle, onScreen func() map[uint32]bool) uint32 {
 	if cmd == nil {
 		return 0
 	}
@@ -233,6 +238,7 @@ func (sp *SixelPassthrough) Register(windowID string, cmd *vt.SixelCommand, view
 			sp.drawSymbolsOnReader(e, symbols, colors, view)
 		}
 	}
+	kept := sp.screenIfOver(windowID, e.bytes, onScreen)
 
 	sp.mu.Lock()
 	defer sp.mu.Unlock()
@@ -245,7 +251,7 @@ func (sp *SixelPassthrough) Register(windowID string, cmd *vt.SixelCommand, view
 	e.born = time.Now()
 	sp.images[id] = e
 	sp.byWindow[windowID] += e.bytes
-	sp.evictLocked(windowID)
+	sp.evictLocked(windowID, kept)
 	if e.sym != nil && e.sym.waiting {
 		sp.wakeWhenBudgetLocked(windowID)
 	}
@@ -268,8 +274,8 @@ func (sp *SixelPassthrough) DrawsSymbols() bool {
 // RegisterImage is Register for a picture already decoded, img, which is
 // cols cells of cellW pixels wide and rows of cellH high: a kitty image drawn
 // as glyphs (kitty_symbols.go). It returns the id its cells are marked with,
-// 0 when images are not drawn as glyphs.
-func (sp *SixelPassthrough) RegisterImage(windowID string, img *vt.SixelImage, cellW, cellH, rows, cols int, view image.Rectangle) uint32 {
+// 0 when images are not drawn as glyphs. onScreen is as for Register.
+func (sp *SixelPassthrough) RegisterImage(windowID string, img *vt.SixelImage, cellW, cellH, rows, cols int, view image.Rectangle, onScreen func() map[uint32]bool) uint32 {
 	if img == nil || cellW <= 0 || cellH <= 0 || rows <= 0 || cols <= 0 {
 		return 0
 	}
@@ -284,6 +290,7 @@ func (sp *SixelPassthrough) RegisterImage(windowID string, img *vt.SixelImage, c
 	if colors, colored := symbolColors(); colored {
 		sp.drawSymbolsOnReader(e, symbols, colors, view)
 	}
+	kept := sp.screenIfOver(windowID, e.bytes, onScreen)
 	sp.mu.Lock()
 	defer sp.mu.Unlock()
 	id := sp.allocateIDLocked()
@@ -295,7 +302,7 @@ func (sp *SixelPassthrough) RegisterImage(windowID string, img *vt.SixelImage, c
 	e.born = time.Now()
 	sp.images[id] = e
 	sp.byWindow[windowID] += e.bytes
-	sp.evictLocked(windowID)
+	sp.evictLocked(windowID, kept)
 	if e.sym != nil && e.sym.waiting {
 		sp.wakeWhenBudgetLocked(windowID)
 	}
@@ -329,7 +336,20 @@ func (sp *SixelPassthrough) allocateIDLocked() uint32 {
 	return 0
 }
 
-func (sp *SixelPassthrough) evictLocked(windowID string) {
+func (sp *SixelPassthrough) screenIfOver(windowID string, size int, onScreen func() map[uint32]bool) map[uint32]bool {
+	if onScreen == nil {
+		return nil
+	}
+	sp.mu.Lock()
+	over := sp.byWindow[windowID]+size > sixelWindowBudget || len(sp.images)+1 > sixelMaxImages
+	sp.mu.Unlock()
+	if !over {
+		return nil
+	}
+	return onScreen()
+}
+
+func (sp *SixelPassthrough) evictLocked(windowID string, kept map[uint32]bool) {
 	for sp.byWindow[windowID] > sixelWindowBudget || len(sp.images) > sixelMaxImages {
 		overCount := len(sp.images) > sixelMaxImages
 		var victim uint32
@@ -338,7 +358,7 @@ func (sp *SixelPassthrough) evictLocked(windowID string) {
 			if !overCount && e.windowID != windowID {
 				continue
 			}
-			if sp.frame.visible[id] || sp.frame.drawn[id] {
+			if sp.frame.visible[id] || sp.frame.drawn[id] || kept[id] {
 				continue
 			}
 			if victim == 0 || e.seq < oldest {
@@ -436,7 +456,9 @@ func (m *OS) setupSixelPassthrough(window *terminal.Window) {
 	sp.mu.Unlock()
 	window.Terminal.SetSixelPassthroughFunc(func(cmd *vt.SixelCommand, cursorX, _ int) uint32 {
 		rows, cols := vt.SixelCells(cmd, cmd.CellWidth, cmd.CellHeight)
-		return sp.Register(id, cmd, symbolView(rows, cols, cursorX, term.Width(), term.Height()))
+		return sp.Register(id, cmd, symbolView(rows, cols, cursorX, term.Width(), term.Height()), func() map[uint32]bool {
+			return screenImageIDs(term, map[uint32]bool{})
+		})
 	})
 	window.Terminal.SetSixelAdvertised(sp.Advertised)
 }

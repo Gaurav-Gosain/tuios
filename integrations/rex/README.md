@@ -9,7 +9,9 @@ harness, machine, folder and prompt in Rex's palette, Show a Pane Here and
 Mirror a Session, which show tuios panes in Rex splits, Switch or Attach a
 Session, Answer an Agent, which answers an agent that waits on an approval
 or a question, and a check. Keys are off until you choose some; `keys = "suggested"` binds
-`ctrl+cmd+t`, which enters a `tuios` key mode that holds the tuios keys. Each action works on the tuios session
+`ctrl+cmd+t`, which enters a `tuios` key mode that holds the tuios keys, and
+`keys = "prefix"` puts the whole tuios prefix map in that mode. `tuios_theme`
+imports the tuios theme into Rex. Each action works on the tuios session
 shown in the focused Rex pane. [docs/REX.md](../../docs/REX.md) has the list
 and the options.
 

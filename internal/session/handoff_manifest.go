@@ -79,6 +79,7 @@ type handoffDaemon struct {
 	PaneTokenKey []byte              `json:"pane_token_key,omitempty"`
 	Events       handoffEvents       `json:"events"`
 	Mail         handoffMail         `json:"mail"`
+	MailWakes    []handoffWake       `json:"mail_wakes,omitempty"`
 	Fallback     string              `json:"fallback"`
 	FallbackFD   int                 `json:"fallback_fd"`
 	Keeper       handoffKeeperRecord `json:"keeper"`

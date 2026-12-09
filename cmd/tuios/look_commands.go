@@ -164,8 +164,7 @@ same questions as "tuios look apply". Esc closes the list.`,
 				if err != nil {
 					fmt.Fprintln(cmd.OutOrStdout(), "Error:", err)
 				}
-				fmt.Fprint(cmd.OutOrStdout(), "\nPress Enter to close.")
-				_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
+				holdForKey(cmd.OutOrStdout())
 			}
 			return err
 		},
@@ -619,4 +618,16 @@ func fetchLook(u string) ([]byte, error) {
 		return nil, errfmt.Errorf("failed to download the look: %s", resp.Status)
 	}
 	return readCapped(resp.Body)
+}
+
+func holdForKey(w io.Writer) {
+	fmt.Fprint(w, "\nPress a key to close.")
+	fd := int(os.Stdin.Fd())
+	if st, err := term.MakeRaw(fd); err == nil {
+		defer func() { _ = term.Restore(fd, st) }()
+		var b [64]byte
+		_, _ = os.Stdin.Read(b[:])
+		return
+	}
+	_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
 }

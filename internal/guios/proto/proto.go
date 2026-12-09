@@ -497,6 +497,10 @@ type Checkout struct {
 	Branch   string `json:"branch"`
 	Path     string `json:"path"`
 	Linked   bool   `json:"linked,omitempty"`
+	// Locked says git worktree lock holds the checkout, and LockStale that no
+	// live process holds the lock.
+	Locked    bool `json:"locked,omitempty"`
+	LockStale bool `json:"lockStale,omitempty"`
 }
 
 // Losses writes what removing the worktree would lose, in English, as
@@ -787,9 +791,9 @@ func Name() string {
 	return "guios"
 }
 
-// Dir returns kero's directory: $KERO_HOME, else
-// ~/Library/Application Support/kero (~/.config/kero on Linux,
-// %AppData%\kero on Windows), of Name. The app, the daemon and the CLI of
+// Dir returns the guios directory: $GUIOS_HOME, else the user config
+// directory (~/Library/Application Support on macOS, ~/.config on Linux,
+// %AppData% on Windows) joined with Name. The app, the daemon and the CLI of
 // a build share it.
 func Dir() string {
 	if d := os.Getenv("GUIOS_HOME"); d != "" {

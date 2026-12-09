@@ -83,6 +83,7 @@ type dockWorkspaceArrowHit struct {
 
 type dockItemHit struct {
 	X0, X1, Y, WindowIndex int
+	Cut                    string
 }
 
 type dockOverflowHit struct {

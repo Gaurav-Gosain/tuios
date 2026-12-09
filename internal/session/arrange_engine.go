@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 
 	"github.com/adrg/xdg"
 
@@ -340,7 +341,7 @@ func (ti *ArrangeTree) Arrange(wins []WindowRow, focus string) *ArrangeView {
 		}
 	}
 	z := ti.LS.Z
-	slices.SortStableFunc(floats, func(x, y WindowRow) int { return z[x.ID] - z[y.ID] })
+	sortx.SortStableFunc(floats, func(x, y WindowRow) int { return z[x.ID] - z[y.ID] })
 	step := 0
 	for _, w := range floats {
 		r := layout.Rect{X: w.X, Y: w.Y, W: w.Width, H: w.Height}
@@ -424,7 +425,7 @@ func (e *engine) set(k string, v any) {
 		ls.Scroll.ViewportX = &x
 	case "order":
 		order := v.([]string)
-		slices.SortStableFunc(e.wins, func(a, b WindowRow) int { return slices.Index(order, a.ID) - slices.Index(order, b.ID) })
+		sortx.SortStableFunc(e.wins, func(a, b WindowRow) int { return slices.Index(order, a.ID) - slices.Index(order, b.ID) })
 	case "windows":
 		for _, r := range v.([]WindowRect) {
 			for i := range e.wins {
@@ -847,7 +848,7 @@ func (e *engine) minimize(p ArrangeParams) error {
 			}
 		}
 	}
-	slices.SortStableFunc(rows, func(a, b WindowRow) int { return cmp.Compare(a.MinimizedAt, b.MinimizedAt) })
+	sortx.SortStableFunc(rows, func(a, b WindowRow) int { return cmp.Compare(a.MinimizedAt, b.MinimizedAt) })
 	mins := make([]string, len(rows))
 	for i, w := range rows {
 		mins[i] = w.ID

@@ -20,7 +20,7 @@ func (d *Daemon) runSessionAction(sess *Session, name string, args []string, bas
 	}
 	if name == "set_session_accent" {
 		if len(args) != 1 {
-			return nil, true, invalidParam("args", "set_session_accent takes the accent, such as blue or #7aa2f7; an empty one clears it")
+			return nil, true, invalidParam("args", "set_session_accent takes the accent, such as blue or #7aa2f7. An empty accent clears it")
 		}
 	} else if len(args) != 0 {
 		return nil, true, invalidParam("args", name+" takes no arguments")

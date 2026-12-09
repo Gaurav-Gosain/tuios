@@ -31,6 +31,7 @@ The first time it rewrites `init.lua`, the file as it was is kept as
 `tuios.lua` that tuios wrote is replaced.
 
 ```sh
+tuios integration install rex --backend   # also turn on backend mode and set the Startup command
 tuios integration status rex      # the files, whether Rex loaded them, what tuios_check says
 tuios integration uninstall rex   # removes the marked line and tuios.lua, then reloads
 ```
@@ -81,7 +82,10 @@ These are written in `tuios.lua`:
 | `tuios_review` | tuios: Review an Agent's Changes | Shows what an agent changed in a floating layer, leaves a note on a line, or sends the notes to the agent |
 | `tuios_rail` | tuios: Agents and Panes | Lists the agents and the panes of this machine. Rex focuses the block that shows the one you pick, or shows it in a new split. See "See every agent and pane" |
 | `tuios_rail_view` | tuios: Show the Rail | Shows the tuios rail in a narrow split on the left. A click on a row shows that pane in Rex. See "See every agent and pane" |
-| `tuios_check` | tuios: Check the Rex Integration | Says which tuios the actions run, its version, the focused pane's session, whether the default agent is found, and whether Rex has the actions this tuios lists |
+| `tuios_paste_buffer` | tuios: Paste a Buffer | Lists the tuios paste buffers, and pastes the one you pick into the focused block. See "Paste buffers" |
+| `tuios_theme` | tuios: Use a tuios Theme in Rex | Imports a tuios theme into Rex, and gives its colours to each block that shows a tuios pane. See "Theme" |
+| `tuios_key` | tuios: Run a Key Action | Runs one tuios key action for the focused block. The keys of the tuios mode run it. See "The whole prefix map" |
+| `tuios_check` | tuios: Check the Rex Integration | Says which tuios the actions run, its version, the focused pane's session, whether the default agent is found, and whether Rex has the actions this tuios lists. With `fix=true` in backend mode, it also sets the Startup command of the Rex app |
 
 ### Start an agent
 
@@ -394,6 +398,137 @@ require("tuios").setup{
 `mode = false` binds the keys in the mode and no key to enter it. Bind
 `client.mode.enter` with `{ name = "tuios", once = true }` yourself then.
 
+### The whole prefix map
+
+`keys = "prefix"` puts every key of the tuios prefix map in the `tuios` mode.
+Press `ctrl+cmd+t`, then the key that you press after `ctrl+b` in tuios.
+
+```lua
+require("tuios").setup{ keys = "prefix" }
+
+-- The prefix map, and the suggested keys where the prefix map does not use the letter.
+require("tuios").setup{ keys = { prefix = true, suggested = true } }
+```
+
+| In tuios | In Rex |
+| --- | --- |
+| `ctrl+b c` | `ctrl+cmd+t`, then `c` |
+| `ctrl+b P` | `ctrl+cmd+t`, then `shift+p` |
+| `ctrl+b #` | `ctrl+cmd+t`, then `shift+3` |
+| `ctrl+b t x` | `ctrl+cmd+t`, then `t`, then `x` |
+
+- The keys come from `tuios keybinds list --json` each time Rex loads its
+  config. A key that you change in tuios's config.toml changes in Rex after
+  `rex config reload`.
+- Rex names a key by the key on a US keyboard and its modifiers. `#` is
+  `shift+3`, and an upper-case letter is `shift` and the letter.
+- A key of a sub-map, such as `t x`, is a Rex key sequence. The first key
+  starts the sequence. `Escape` cancels it.
+- Each key runs `tuios_key` with the tuios action name. The tuios client in
+  the focused block runs the action, as its key does.
+- A suggested key on a letter that the prefix map uses is left out, and
+  `tuios_check` names it in `key_clash`. A key that you name yourself in
+  `keys` replaces the prefix key.
+- `tuios_check` gives the number of prefix keys in `prefix_keys`. When Rex
+  refuses a key, or tuios cannot list its keys, `prefix_note` says why.
+
+#### Keys in a block that shows a tuios pane
+
+A block that runs `tuios pane-view`, such as a backend block, has no tuios
+client. For these keys, Rex does the work itself:
+
+| tuios action | Default key | What Rex does |
+| --- | --- | --- |
+| `split_vertical`, `split_horizontal` | `\|`, `-` | Opens a split to the right or down, with a new tuios pane in the session of the block |
+| `new_window` | `c` | Opens a split along the longer side, with a new tuios pane |
+| `close_window` | `x` | Closes the block (`pane.close`) |
+| `prefix_fullscreen` | `z` | Zooms the block (`pane.zoom`) |
+| `prefix_selection`, `prefix_scrollback` | `[`, `s` | Starts Rex's copy mode on the pane's history (`pane.copy_mode.enter`) |
+| `paste_buffer` | `]` | Pastes the newest tuios paste buffer that tuios named, as `tuios paste-buffer` does |
+| `choose_buffer` | `#` | Asks which tuios paste buffer to paste |
+| `focus_up`, `focus_down`, `terminal_focus_left`, `terminal_focus_right` | arrows | Moves the focus to the next block in that direction |
+| `prefix_next_window`, `prefix_prev_window` | `n`, `p` | Moves the focus to the next or the previous block |
+| `swap_up`, `swap_down`, `swap_left`, `swap_right` | `t` then `K`, `J`, `H`, `L` | Moves the block in that direction |
+| `equalize_splits` | `=` | Makes the splits the same size (`pane.balance`) |
+| `prefix_rename_window`, `window_prefix_rename` | `r` | Renames the block (`pane.rename`) |
+| `window_prefix_float` | `t` then `f` | Makes the block float (`pane.float`) |
+| `prefix_detach` | `d` | Closes the block, and the pane keeps running, as `tuios_detach_block` does |
+
+The palette rows of these actions do the same, such as
+"tuios: Toggle Fullscreen" in a backend block. Any other key action in such
+a block needs a tuios client that shows the session.
+
+### Paste buffers
+
+`tuios_paste_buffer` lists the tuios paste buffers, newest first, with the
+start of the text of each. Pick one, and it goes into the focused block:
+
+- A block that shows a tuios pane gets it through `tuios paste-buffer`.
+  The pane's bracketed paste mode applies.
+- A block with a tuios client gets it in the focused pane of that client.
+- Any other Rex block gets the text as a Rex paste.
+
+```sh
+rex do tuios_paste_buffer
+rex do tuios_paste_buffer buffer=deploy
+```
+
+A copy in tuios, a yank in tuios copy mode and `tuios set-buffer` add a
+buffer. A copy in Rex does not add a tuios buffer.
+
+## Theme
+
+`tuios_theme` gives Rex the colours of a tuios theme:
+
+1. It writes the theme as a Ghostty theme file, `rex-themes/tuios-THEME`,
+   in the folder of tuios's config.toml (`tuios config path`).
+2. It sets the colours of each Rex block that shows a tuios pane.
+3. It asks the Rex app to import the file and use it (`client.theme.import`).
+   Rex then shows the theme in Settings > Themes.
+
+With no argument, it uses the theme that config.toml sets. `theme` names
+another one:
+
+```sh
+rex do tuios_theme
+rex do tuios_theme theme=dracula
+```
+
+The import needs a Rex app on the machine of the Rex server, such as Rex for
+Mac. A `rex do` from a shell needs `-C` with the app's client, and Remote
+Control on in the app. With no app, the action still writes the file and sets
+the colours of the blocks. The result then has `imported` false and
+`import_note` says what to do. Import the file yourself in
+Settings > Themes > Import Theme.
+
+The colours of a block stay until Rex restarts the block. Run `tuios_theme`
+again after a new block opens or after you change the tuios theme.
+
+With the bridge on (`[rex] bridge = true`), you do not need to run it. The
+bridge reads the theme from config.toml:
+
+- It sets the colours of each block that shows a tuios pane, also of a
+  block that opens later.
+- It asks each Rex app to import the theme, once for each theme. A bridge
+  that connects again does not import the same theme again.
+- An app with Remote Control off refuses the import. The daemon log then
+  says so, and the bridge asks again when it connects the next time.
+- When you change the theme in config.toml, the bridge does all of this
+  again for the new theme.
+
+Rex applies block colours at once only to a block that no app owns. A block
+that an app shows follows the colours of that app, so the import is what
+changes it.
+
+The bridge shows in Rex's client list as `tuios bridge`.
+
+`tuios theme export --format ghostty` prints the same file, for Rex or for
+Ghostty:
+
+```sh
+tuios theme export --format ghostty > ~/.config/ghostty/themes/tuios
+```
+
 The names of the earlier `tuios.lua`, `tuios_agents`, `tuios_mail` and
 `tuios_next_waiting`, still bind the same actions. A key for an action Rex
 does not have is left unbound, and `tuios_check` names it, so a key for an
@@ -483,15 +618,31 @@ an empty screen, and tuios writes the history into it.
 ### New blocks that Rex opens itself
 
 The keys and actions cover the splits and tabs that you open. Rex opens a
-block of its own too, such as the first block of a new window. To make
-each of these a tuios pane, set the startup command in Rex for Mac:
+block of its own too, such as the first block of a new window. The Startup
+command of Rex for Mac makes each of these a tuios pane.
+
+`tuios integration install rex --backend` sets it for you:
+
+1. It writes `backend = true` into the marked `setup{}` line of
+   `init.lua`. A `require` line of your own is left alone, and the
+   command tells you to add `backend = true` yourself.
+2. It runs `tuios_check fix=true` in the Rex app. The check sets Startup
+   command to the full path of tuios, such as
+   `/opt/homebrew/bin/tuios pane-view --new`. A backend session other than
+   `rex` adds `-s NAME`.
+
+The Rex app must be open for step 2. When it is not open, the command
+prints the Startup command to set. Run `tuios_check fix=true` from the Rex
+palette later, or set it by hand:
 
 1. Open Settings, then Terminal, then Shell.
-2. Set Startup command to `tuios pane-view --new`.
+2. Set Startup command to the command that `tuios_check` gives in
+   `startup_command`.
 3. Open a new Rex window. `tuios list-windows -s rex` shows a new pane.
 
-When the shell that Rex starts does not find `tuios`, give the full path,
-such as `/opt/homebrew/bin/tuios pane-view --new`.
+`tuios_check` always gives `startup_command` in backend mode.
+`startup_set` says whether the check set it, and `startup_note` says why
+not.
 
 ### Test it on a Mac
 
@@ -517,8 +668,9 @@ such as `/opt/homebrew/bin/tuios pane-view --new`.
     gone from `tuios list-windows -s rex`.
 11. Press `cmd+d`, then press `cmd+w` in the new split. Within two
     seconds, the pane is gone from `tuios list-windows -s rex`.
-12. Set the startup command to `tuios pane-view --new` (see "New blocks
-    that Rex opens itself"), then open a new Rex window. Rex starts this
+12. Run `tuios integration install rex --backend` with the Rex app open.
+    It prints the Startup command it set. Settings, Terminal, Shell shows
+    the same command. Open a new Rex window. Rex starts this
     block through `/usr/bin/login`. Run `tuios_detach_block` in it. The
     block closes, and the pane is still in `tuios list-windows -s rex`.
 13. Open one more Rex window, and close it. Within two seconds, its pane is
@@ -803,6 +955,103 @@ message. The prompt is typed once the agent is ready.
 - When no block shows a backend pane, the pane takes the size of the tuios
   session. When a block shows it again, it takes the size of the block.
 
+
+## Rex sessions in tuios
+
+tuios lists the sessions and blocks of your Rex servers. Open a block from
+tuios, and it shows in a tuios pane. The shell stays on the Rex server.
+
+```sh
+tuios rex ls
+```
+
+```text
+local          up
+  tidal-cedar  1 blocks
+    81439b92   build   pane work:505c1e31
+  tuios        1 blocks
+    ab6646e8   ~/src/app - fish
+studio         down  The Rex server does not answer.
+```
+
+tuios lists these servers:
+
+- This machine's Rex server. When no Rex server runs here, it is not listed.
+- The hosts in that server's own host list (`rex hosts`). A host shows by
+  its label.
+- The servers in `[rex] servers` in tuios's `config.toml`.
+
+```toml
+[rex]
+servers = ["box:7297", "http://build.example:7297"]
+list = true  # false lists no Rex server
+```
+
+The tuios daemon holds one connection to each server, and follows Rex's
+events. A new session, a new block, a closed block or a new label shows
+at once. When a server stops, its rows stay for 10 seconds, marked
+`connecting`. Then it shows `down` with the reason. tuios tries again,
+first after 1 second, then up to every 30 seconds.
+
+### Open, start and close a block
+
+| Command | What it does |
+| --- | --- |
+| `tuios rex open BLOCK` | Shows the block in a new tuios pane, with its screen and scrollback. When a pane already shows the block, tuios focuses that pane. Closing the pane leaves the block running in Rex. |
+| `tuios rex new [SERVER]` | Starts a new shell on the server, in a new tuios pane. |
+| `tuios rex close BLOCK` | Closes the block and ends its shell. The pane that shows it closes too. |
+
+`BLOCK` is the block id, its short id or its label. The pane closes when
+its block ends, also when no tuios client is attached.
+
+### Labels
+
+A pane that shows a Rex block takes the block's label as its name. When the
+label changes in Rex, the pane name changes too. A name that you give the
+pane yourself is kept. Rex's default label, `shell`, gives no name.
+
+### The sidebar and the palette
+
+The sidebar shows each Rex server as a group, such as `Rex local`, below
+your tuios machines. The group lists the server's blocks by label. Fold and
+move the group as you do a machine group.
+
+- Click a block to open it in a pane. When a pane already shows the block,
+  tuios focuses that pane.
+- Click `+` on the group header to start a new shell on that server.
+- A server that stops shows `connecting`, then `offline`. Its rows stay.
+
+The command palette lists the same blocks as `Rex: LABEL @ SERVER`. It
+also has `Rex: new shell @ SERVER` and `Rex: close LABEL @ SERVER`.
+
+tuios shows Rex groups only while the client is attached to this machine's
+daemon.
+
+### Agents in Rex blocks
+
+A program in a Rex block can report its state with the Program Status
+sequence (OSC 7501), as Claude Code and other agents do. tuios reads these
+reports from Rex:
+
+- The block's row in the sidebar shows the agent state, and the group header
+  counts the blocks that wait for you.
+- A pane that shows the block takes the state, the kind and the message. The
+  pane shows in the Inbox and in the agents view like any other agent.
+- Answer the agent in that pane. The text goes to the program in the block.
+
+A block that no pane shows is not in the Inbox. Click its row to open it,
+and the Inbox lists it.
+
+Checked in a real Rex server (`e2e/tui/rex_directory_test.go`):
+
+- `TestRexDirectory`: the list, open, a second open that focuses the same
+  pane, typed text in the Rex block, a new label, a new block, a close, and
+  a server that stops and starts again.
+- `TestRexSidebar`: the Rex group in the sidebar, a click that opens the
+  block, a second click that focuses the same pane, and a server that stops.
+- `TestRexAgentState`: a blocked program in a Rex block puts its pane on
+  `needs_input` and in the Inbox, and an answer in the pane reaches the
+  program.
 
 ## Rex shells in tuios panes
 

@@ -370,6 +370,49 @@ func TestTailLinesReturnsOnlyWhatCameAfter(t *testing.T) {
 	}
 }
 
+// TestDiffScreenLinesCapturesReplyAboveTUIFooter is a regression test for
+// ask-agent screen capture on TUI agents without a transcript reader (such as
+// Antigravity CLI), where a short reply inserted above a multi-line bottom
+// input box fell above the raw before line count and was cut off.
+func TestDiffScreenLinesCapturesReplyAboveTUIFooter(t *testing.T) {
+	footer := "────────\n>\n────────\n? for shortcuts"
+	before := "old turn\n" + footer
+	after := "old turn\n> which model?\n  Gemini 4 Neon\n" + footer
+
+	got, truncated := diffScreenLines(before, after, 200)
+	if truncated {
+		t.Error("short reply should not be marked truncated")
+	}
+	want := "> which model?\n  Gemini 4 Neon"
+	if got != want {
+		t.Errorf("diffScreenLines = %q, want %q", got, want)
+	}
+
+	afterChangedFooter := "old turn\n> which model?\n  Gemini 4 Neon\n────────\n>\n────────\n? for shortcuts 12%"
+	got, _ = diffScreenLines(before, afterChangedFooter, 200)
+	if !strings.Contains(got, "Gemini 4 Neon") {
+		t.Errorf("reply lost when footer changed: %q", got)
+	}
+
+	beforeNotice := "banner\nnotice 1\nnotice 2\nnotice 3\n" + footer
+	afterShorter := "banner\n> hi\n  hello\n" + footer
+	got, _ = diffScreenLines(beforeNotice, afterShorter, 200)
+	if got != "> hi\n  hello" {
+		t.Errorf("shorter after diff = %q, want %q", got, "> hi\n  hello")
+	}
+
+	beforeRolled := "L0\nL1\nL2\nL3\nL4\n" + footer
+	afterRolled := "L2\nL3\nL4\n> q\n  a\n" + footer
+	got, _ = diffScreenLines(beforeRolled, afterRolled, 200)
+	if got != "> q\n  a" {
+		t.Errorf("rolled scrollback diff = %q, want %q", got, "> q\n  a")
+	}
+
+	if got, _ = diffScreenLines(before, before, 200); got != "" {
+		t.Errorf("unchanged screen = %q, want empty", got)
+	}
+}
+
 // TestFirstReadIsMarkedNew covers what ReadAt cannot say on the call that sets
 // it. A marking read stamps every message it returns, so without this a reader
 // could not tell the message that just arrived from the twenty it had already

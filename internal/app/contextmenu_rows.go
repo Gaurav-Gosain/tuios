@@ -41,6 +41,8 @@ const (
 	mfNoFocus
 	mfFar
 	mfFarMenu
+	mfLocked
+	mfReadOnly
 )
 
 func is(c bool, v menuFact) menuFact {
@@ -128,6 +130,7 @@ var (
 		{action: "prefix_session_switcher", icon: glyphSwitch, label: "Switch session..."},
 		{action: "prefix_workspace_switcher", icon: glyphSwitch, label: "Switch workspace...", dim: rowCond{none: mfAttached}},
 		{action: "session_new_worktree", icon: glyphNew, label: "New worktree...", dim: rowCond{all: mfNoWorktree}},
+		{action: "session_unlock_worktree", icon: glyphRestore, label: "Unlock worktree...", show: rowCond{all: mfLocked}},
 	}, menuFoldRows, []menuRow{
 		sep,
 		{action: "kill_session", icon: glyphClose, label: "Kill session", show: rowCond{none: mfAttached}, warn: true},
@@ -147,7 +150,8 @@ var (
 	menuPathRows = []menuRow{
 		{action: "path_preview", icon: glyphPalette, label: "Preview", dim: rowCond{none: mfCanOpen}},
 		{action: "path_edit", icon: glyphFile, label: "Open in editor", dim: rowCond{all: mfFar, none: mfFarMenu}},
-		{action: "path_open_system", icon: glyphFile, label: "Open with system app", dim: rowCond{none: mfOn}},
+		{action: "path_open_system", icon: glyphFile, label: "Open with system app", show: rowCond{none: mfReadOnly}, dim: rowCond{none: mfOn}},
+		{action: "path_open_system", icon: glyphFile, label: "Open a read-only copy here", show: rowCond{all: mfReadOnly}, dim: rowCond{none: mfOn}},
 		{action: "path_copy_here", icon: glyphCopy, label: "Copy to this machine...", show: rowCond{all: mfFar | mfFarMenu}, dim: rowCond{none: mfTarget}},
 		{action: "path_reveal", icon: glyphFolder, label: "Show in Files", dim: rowCond{all: mfFar, none: mfFarMenu}},
 		sep,

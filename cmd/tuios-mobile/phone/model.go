@@ -1,0 +1,414 @@
+package phone
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+)
+
+// Machine is one computer the phone knows, as the screens show it.
+type Machine struct {
+	// Name is the computer's name, as the pairing code gave it.
+	Name string
+	// Addr is where the phone reaches it: an ssh address or a tuios:// URI.
+	Addr string
+	// Via names the transport in use: "tuios://" or "SSH".
+	Via    string
+	Status dc.TransportStatus
+	State  appui.State
+}
+
+// Up reports whether the phone is connected to the machine.
+func (m Machine) Up() bool { return m.Status.State == dc.TransportUp }
+
+// Snapshot is what the screens show, read once a frame.
+type Snapshot struct {
+	Machines []Machine
+	// Keyboard is set while a hardware keyboard is attached (FF1).
+	Keyboard bool
+	// Pointer is set while a mouse or trackpad is present.
+	Pointer bool
+	// Fold is the posture and the hinge (FF2).
+	Fold Fold
+}
+
+// Fold is what the posture module reports.
+type Fold struct {
+	Posture    appui.Posture
+	Hinge      appui.Rect
+	Separating bool
+}
+
+// Backend gives the screens their data and runs what the person asks. The
+// app's own backend holds the links to the computers; tests give fixtures.
+// Calls that reach a computer may block: the screens call them off the
+// main thread.
+type Backend interface {
+	Snapshot() Snapshot
+	// Approve allows a held approval once, or always.
+	Approve(machine string, it dc.AttentionItem, always bool) error
+	// Deny refuses a held approval, with a message for the agent or none.
+	Deny(machine string, it dc.AttentionItem, message string) error
+	// Reply sends text to an agent: the answer to its open prompt when it
+	// takes text, else a message.
+	Reply(machine string, ag dc.Agent, text string) error
+	// Thread reads an agent's messages, the oldest first.
+	Thread(machine, session string) ([]dc.Message, error)
+	// Windows lists the panes of a session.
+	Windows(machine, session string) ([]dc.WindowRow, error)
+	// Layout reads the tiled layout of a session's workspace.
+	Layout(machine, session string) (*Tree, error)
+	// SetLayout writes a session's layout back, after a resize.
+	SetLayout(machine, session string, t *Tree) error
+	// OpenPane starts showing a pane. changed runs after each change of
+	// its screen.
+	OpenPane(machine, session, window string, changed func()) Pane
+	// Pair adds a computer from a tuios://pair link.
+	Pair(ctx context.Context, link string, progress func(string)) error
+	// Add adds a computer by address and user, for a key added by hand.
+	Add(ctx context.Context, addr, user string) error
+	// Forget removes a computer.
+	Forget(machine string) error
+	// Refresh reads every list again.
+	Refresh()
+	// PublicKey is this phone's public key line.
+	PublicKey() string
+}
+
+// Pane is a pane the phone shows.
+type Pane interface {
+	Term() *termview.Term
+	// Send writes bytes to the pane's program.
+	Send(b []byte)
+	// Err is why the pane stopped, or empty.
+	Err() string
+	// Fit asks the computer to show the pane at cols by rows, the grid
+	// that fits the phone's screen. The computer does this only while no
+	// TUI client shows the pane's session: with one, the pane keeps that
+	// client's size and the phone pans it sideways. Zero gives the size
+	// back.
+	Fit(cols, rows int)
+	Close()
+}
+
+// Tree is a session's tiled layout: a leaf names a pane, a split two
+// children.
+type Tree struct {
+	Pane  string
+	Row   bool
+	Ratio float64
+	A, B  *Tree
+}
+
+// Leaves are the panes of t in order.
+func (t *Tree) Leaves() []string {
+	if t == nil {
+		return nil
+	}
+	if t.A == nil && t.B == nil {
+		return []string{t.Pane}
+	}
+	return append(t.A.Leaves(), t.B.Leaves()...)
+}
+
+// Row is one line of a list: an agent, an Inbox item, or both.
+type Row struct {
+	Machine string
+	Agent   *dc.Agent
+	Item    *dc.AttentionItem
+	State   string
+	// Since is when the row's state began, unix nanoseconds.
+	Since int64
+}
+
+// Name is what to call the row.
+func (r Row) Name() string {
+	switch {
+	case r.Agent != nil && r.Agent.Name != "":
+		return r.Agent.Name
+	case r.Item != nil && r.Item.Name != "":
+		return r.Item.Name
+	case r.Agent != nil:
+		return r.Agent.Window
+	}
+	return "Agent"
+}
+
+// Session is the row's session.
+func (r Row) Session() string {
+	if r.Agent != nil {
+		return r.Agent.Session
+	}
+	if r.Item != nil {
+		return r.Item.Session
+	}
+	return ""
+}
+
+// Window is the row's pane.
+func (r Row) Window() string {
+	if r.Agent != nil {
+		return r.Agent.Window
+	}
+	if r.Item != nil {
+		return r.Item.Window
+	}
+	return ""
+}
+
+// Harness is the agent's harness id.
+func (r Row) Harness() string {
+	if r.Agent != nil && r.Agent.Harness != "" {
+		return r.Agent.Harness
+	}
+	if r.Item != nil {
+		return r.Item.Harness
+	}
+	return ""
+}
+
+// Line is the row's second line: the question, the error, or the activity.
+func (r Row) Line() string {
+	if r.Item != nil && r.Item.Summary != "" {
+		if r.Item.Kind == dc.AttentionApproval {
+			return "Allow " + summary(r.Item)
+		}
+		return r.Item.Summary
+	}
+	if r.Agent != nil {
+		if r.Agent.Message != "" {
+			return r.Agent.Message
+		}
+		if r.Agent.Reason != "" {
+			return r.Agent.Reason
+		}
+	}
+	return ""
+}
+
+// Key tells rows apart across machines.
+func (r Row) Key() string {
+	k := r.Machine + "\x00" + r.Session() + "\x00" + r.Window()
+	if r.Item != nil {
+		k += "\x00" + r.Item.ID
+	}
+	return k
+}
+
+// Match reports whether every word of q is in the row's name, session,
+// machine, harness or line, without regard to case. An empty q matches.
+func (r Row) Match(q string) bool {
+	words := strings.Fields(strings.ToLower(q))
+	if len(words) == 0 {
+		return true
+	}
+	hay := strings.ToLower(strings.Join([]string{r.Name(), r.Session(), r.Machine, r.Harness(), r.Line()}, "\n"))
+	for _, w := range words {
+		if !strings.Contains(hay, w) {
+			return false
+		}
+	}
+	return true
+}
+
+// Search keeps the rows of b that match q (Row.Match). The decision is
+// the oldest approval that matches.
+func (b Inbox) Search(q string) Inbox {
+	if strings.TrimSpace(q) == "" {
+		return b
+	}
+	keep := func(rows []Row) []Row {
+		var out []Row
+		for _, r := range rows {
+			if r.Match(q) {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
+	var out Inbox
+	need := b.Waiting
+	if b.Decision != nil {
+		need = append([]Row{*b.Decision}, b.Waiting...)
+	}
+	need = keep(need)
+	first := -1
+	for i, r := range need {
+		if appui.Answerable(r.Item) {
+			out.Approvals++
+			if first < 0 {
+				first = i
+			}
+		}
+	}
+	if first >= 0 {
+		d := need[first]
+		out.Decision = &d
+		need = slices.Delete(need, first, first+1)
+	}
+	out.Waiting = need
+	out.Working = keep(b.Working)
+	out.Failed = keep(b.Failed)
+	return out
+}
+
+// Inbox is the Inbox of every machine, merged.
+type Inbox struct {
+	Decision *Row
+	// Of says where the decision sits among the approvals: "1 of 2".
+	Approvals int
+	Waiting   []Row
+	Working   []Row
+	Failed    []Row
+}
+
+// Count is how many things wait for the person.
+func (b Inbox) Count() int {
+	n := len(b.Waiting) + len(b.Failed)
+	if b.Decision != nil {
+		n++
+	}
+	return n
+}
+
+// BuildInbox merges the Inbox of each machine the filter lets through
+// (empty: all).
+func BuildInbox(ms []Machine, filter string) Inbox {
+	var b Inbox
+	var decisions []Row
+	for _, m := range ms {
+		if filter != "" && m.Name != filter {
+			continue
+		}
+		st := m.State
+		in := st.Inbox
+		row := func(n appui.Need) Row {
+			r := Row{Machine: m.Name, Item: n.Item, Since: n.Since}
+			if n.Agent >= 0 && n.Agent < len(st.Agents) {
+				ag := st.Agents[n.Agent]
+				r.Agent, r.State = &ag, ag.State
+			}
+			return r
+		}
+		if in.Decision != nil {
+			decisions = append(decisions, row(*in.Decision))
+		}
+		for _, n := range in.Waiting {
+			r := row(n)
+			if appui.Answerable(n.Item) {
+				decisions = append(decisions, r)
+				continue
+			}
+			b.Waiting = append(b.Waiting, r)
+		}
+		for _, n := range in.Failed {
+			b.Failed = append(b.Failed, row(n))
+		}
+		for _, i := range in.Working {
+			ag := st.Agents[i]
+			b.Working = append(b.Working, Row{Machine: m.Name, Agent: &ag, State: ag.State, Since: ag.StateAt})
+		}
+	}
+	slices.SortStableFunc(decisions, func(x, y Row) int { return cmp64(x.Item.Since, y.Item.Since) })
+	b.Approvals = len(decisions)
+	if len(decisions) > 0 {
+		d := decisions[0]
+		b.Decision = &d
+		b.Waiting = append(decisions[1:], b.Waiting...)
+	}
+	slices.SortStableFunc(b.Working, func(x, y Row) int { return cmp64(x.Since, y.Since) })
+	return b
+}
+
+func cmp64(a, b int64) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
+}
+
+// Age is how long since unix nanoseconds t, short: "now", "2m", "4:12"
+// for a live timer, "3h", "2d".
+func Age(now time.Time, t int64, timer bool) string {
+	if t <= 0 {
+		return ""
+	}
+	d := now.Sub(time.Unix(0, t))
+	if d < 0 {
+		d = 0
+	}
+	if timer && d < time.Hour {
+		s := int(d.Seconds())
+		return itoa(s/60) + ":" + pad2(s%60)
+	}
+	switch {
+	case d < 45*time.Second:
+		return "now"
+	case d < time.Hour:
+		return itoa(int(d.Minutes()+0.5)) + "m"
+	case d < 48*time.Hour:
+		return itoa(int(d.Hours())) + "h"
+	}
+	return itoa(int(d.Hours()/24)) + "d"
+}
+
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var b []byte
+	neg := n < 0
+	if neg {
+		n = -n
+	}
+	for n > 0 {
+		b = append([]byte{byte('0' + n%10)}, b...)
+		n /= 10
+	}
+	if neg {
+		b = append([]byte{'-'}, b...)
+	}
+	return string(b)
+}
+
+func pad2(n int) string {
+	if n < 10 {
+		return "0" + itoa(n)
+	}
+	return itoa(n)
+}
+
+// Decision is the decision card's words for an approval: "Allow Bash?"
+// and the command.
+func Decision(it *dc.AttentionItem) (title, command string) {
+	if it == nil {
+		return "", ""
+	}
+	s := summary(it)
+	tool, rest, ok := strings.Cut(s, ":")
+	if ok && !strings.ContainsAny(tool, " \t") && tool != "" {
+		return "Allow " + tool + "?", strings.TrimSpace(rest)
+	}
+	if s == "" {
+		return "Allow this action?", ""
+	}
+	return "Allow this action?", s
+}
+
+func summary(it *dc.AttentionItem) string {
+	s := strings.TrimSpace(it.Summary)
+	if it.Kind == dc.AttentionApproval {
+		for _, p := range []string{"approve ", "Approve ", "allow ", "Allow "} {
+			s = strings.TrimPrefix(s, p)
+		}
+	}
+	return s
+}

@@ -17,8 +17,8 @@ events, pane output and input. It adds these properties:
 
 - A busy pane or a file transfer does not delay typing in another pane.
 - A session continues after a network change or a lost link.
-- An agent can connect with a short-lived token that has limited scopes.
-  Version 1 does not build this yet.
+- An agent can connect with a short-lived token that has limited scopes
+  (section 5.3.1).
 
 ### 1.1. Terms
 
@@ -108,8 +108,10 @@ bytes 5-8  payload length, big endian, at most 65536
   Each side uses its ids in rising order.
 - Each side starts with a window of 1 MiB per stream and 16 MiB per
   connection. A sender MUST NOT send data past the window of the receiver.
-- While data flows, each side sends a ping every 200 ms. The round trip
-  then includes the queue in the send buffer of the kernel and on the path.
+- While data flows, each side sends a ping every 200 ms. While bulk data
+  flows, it sends the next ping when the pong comes back, if the round trip
+  was at least 5 ms. The round trip then includes the queue in the send
+  buffer of the kernel and on the path.
 - A receiver MUST close the connection when a record breaks these rules,
   because it cannot trust the byte stream after that.
 
@@ -262,9 +264,27 @@ that it cannot decode, or whose frame type it does not expect.
 
 The client sends steps 1 and 2 together, with no wait for the server.
 
-- The server MUST get StreamOpen and Hello in 10 seconds. The whole setup
-  MUST be complete in 60 seconds. The time is long enough for an ssh-agent
-  confirm prompt or the touch of a hardware key.
+- The server MUST get StreamOpen and Hello in 10 seconds. It MUST get the
+  first Auth in 30 seconds after Hello. The whole setup MUST be complete in
+  60 seconds. The time is long enough for an ssh-agent confirm prompt or
+  the touch of a hardware key.
+- Before Welcome, the server takes only the control stream. It resets any
+  other stream that the client opens.
+- The server reads at most 16 Verb frames before Auth. One more closes the
+  connection with the code PROTOCOL.
+- The server limits the connections that have no Welcome yet: 64 in all and
+  8 for each IP address (each /56 for IPv6). It closes a connection over a
+  limit at once. The last 16 of the 64 are only for an address that has no
+  such connection, so a few busy addresses cannot lock out a new client.
+- After 8 failed setups from one address in a minute, the server refuses new
+  connections from that address for a time that starts at 1 second and grows
+  up to 30 seconds. A refused key and a broken rule are failed setups.
+- The server looks up the key of an Auth before it checks the signature.
+  It checks the signature for every key, also for a key it does not take.
+  A refusal before the signature verifies MUST NOT tell the peer whether
+  the server takes the key. The Go module sends "the key proof does not
+  verify" for each. It sends the reason for a refused key only after the
+  signature verifies.
 - The server MUST refuse an Auth that arrives before the TLS handshake is
   complete.
 - The server accepts at most 8 Auth frames on one connection. After that, it
@@ -291,7 +311,10 @@ The client sends steps 1 and 2 together, with no wait for the server.
   refuse a Welcome with an id of another length.
 - `Welcome.resume_token` is the token for the next resume.
 - `Welcome.principal` is the SHA256 fingerprint of the accepted key, as
-  `ssh-keygen -l` prints it.
+  `ssh-keygen -l` prints it. For an agent token, it is `token:` and the id
+  of the token.
+- `Welcome.scopes` are the scopes of the accepted agent token. A client can
+  use them to hide what it cannot do. They are empty for an SSH key.
 
 ### 5.3. Authentication
 
@@ -311,6 +334,42 @@ allowed, for example in an OpenSSH `authorized_keys` file. When either
 check fails, it sends AuthResult with `ok` false and a reason in
 `message`.
 
+#### 5.3.1. Agent tokens
+
+An agent or a script that holds no SSH key of the user can give an agent
+token in `Auth.token` in place of `Auth.sig`. The server issued the token
+earlier, with a list of scopes and an expiry. The client sets `sig` or
+`token`, never both. The server closes the connection with the code
+PROTOCOL when an Auth has both or neither.
+
+A token is a bearer secret: anyone who holds it can use it until it expires
+or the server revokes it. TLS with the pinned server key keeps it secret on
+the network. A client MUST NOT send a token on a connection whose server key
+it did not check.
+
+The server MUST:
+
+- Compare the secret part of the token in constant time, and keep only a
+  hash of it.
+- Refuse a token that is unknown, expired or revoked.
+- Refuse a token with no scope. A token grants only what its scopes name,
+  so a token with no scope would grant nothing.
+- Refuse a token whose scopes a client cannot read in Welcome: an empty
+  scope, a scope over 64 bytes, or more than 64 scopes.
+- Refuse each request that the scopes do not allow: a verb, a stream family
+  or an event. A family that the server does not know how to scope is
+  refused.
+- Close the connection of a token that expires or that the server revokes
+  while the connection is open, and not resume its session.
+
+The meaning of each scope is for the server application. `Welcome.scopes`
+tells the client what it got.
+
+A resume token (section 7.2) is bound to the agent token, as it is bound to
+a key for a key proof. A resume token of an agent token session does not
+resume with a key, and the reverse. A resume needs the agent token again, so
+a revoked token cannot resume its session.
+
 ### 5.4. Verbs before Auth
 
 The frames before Auth can be 0-RTT data, and an attacker can replay 0-RTT
@@ -318,9 +377,13 @@ data. The server answers a Verb before Auth only when both of these are
 true:
 
 - Hello holds a valid resume token (section 7.2). The server checks the
-  token, but not yet the key that it is bound to.
+  token, but not yet the key or the agent token that it is bound to.
 - The verb is on the early list of the server. The default list is
   `version`, `list-verbs` and `ping`.
+
+The server does not know the principal or the scopes before Auth, so an
+early verb MUST NOT depend on them: it answers only what any client of the
+server may know.
 
 For any other Verb before Auth, the server sends VerbResult with this
 `error`: "this verb is not allowed before authentication". The client then
@@ -384,7 +447,8 @@ stream.
 
 The server keeps the newest output of each pane in a ring. When a client
 falls so far behind that the ring drops bytes that the server did not send,
-the server ends the stream.
+the server ends the stream. It then opens a new pane-output stream for the
+pane, from the oldest byte that it holds, with `PaneOutputHeader.gap` set.
 
 `PaneOutputHeader.replay` is empty, or VT bytes that draw the screen of the
 pane at `seq`. The bytes start with RIS and are for a terminal of the size
@@ -398,8 +462,8 @@ To resume, a client opens a new connection. In Hello, it sends the
 `resume_token` of its last Welcome, and in `panes` the offset after the
 last byte that it holds for each pane.
 
-- When the token is valid and bound to the key that the client proves, the
-  server continues the session. `Welcome.session_id` is the earlier id and
+- When the token is valid and bound to the key or the agent token that the
+  client proves, the server continues the session. `Welcome.session_id` is the earlier id and
   `Welcome.resumed` is true.
 - Otherwise the server starts a new session. It does not send an error.
 - For each pane, the server sends the bytes after the offset of the client
@@ -410,11 +474,14 @@ last byte that it holds for each pane.
 - The client sends again each Input that the server did not acknowledge
   (section 7.4).
 
-A resume token is opaque to the client. The server MUST bind it to the key of
-the client and to the session, and MUST protect it from changes, for example
-with an HMAC. A token SHOULD expire after at most 24 hours. Each Welcome
-gives a new token. A token alone does not open a session: the client must
-prove its key on each connection.
+A resume token is opaque to the client. The server MUST bind it to the key
+or the agent token of the client and to the session, and MUST protect it
+from changes, for example with an HMAC. An agent token is bound by its id,
+so the server MUST NOT use an id again. A token SHOULD expire after at most
+24 hours. Each Welcome gives a new token. A token alone does not open a
+session: the client must prove its key or give its agent token again on each
+connection, and the server takes the scopes of the agent token from that
+check, not from the session.
 
 ### 7.3. Screen state
 
@@ -462,6 +529,11 @@ When to switch is the choice of the server. tuios does this:
 
 A client shows the newest screen on a slow link, and it does not get every
 byte. Scrollback that went past during screen state is not sent.
+
+Predictive echo is a client feature and needs no frame. The tuios client
+can draw a typed key before the echo comes back (`tuios connect
+--predict`). It underlines a key that the server did not echo yet. It
+removes a key that the server did not echo in time.
 
 ### 7.4. Input
 
@@ -520,6 +592,10 @@ A file transfer uses one transfer stream.
   queue does not delay keys and screen updates. The Go module paces the lane
   with a delay-based controller in the style of LEDBAT (RFC 6817). On the
   TCP carrier, the bulk lane also yields to the other streams.
+- A busy CPU makes the link look slow. A sender SHOULD NOT lower its
+  measure of the link rate from a round in which it did not send what its
+  pacer allowed. It SHOULD NOT count a queue from a round trip sample that
+  did not change since its last read.
 - Control, events, pane output and input are never paced.
 - Each peer sends Ping on the control stream every 15 seconds. The other peer
   answers with Pong, with the body of the Ping unchanged. Any frame from the
@@ -628,10 +704,16 @@ check passes, 1 when a check fails, and 2 when it cannot run the adapter.
   connection does not work on another connection.
 - 0-RTT data can be replayed. Section 5.4 limits it to verbs that only read
   and show no session data.
-- A resume token works only with the key that got it, and only after the
-  client proves that key again.
+- A resume token works only with the key or the agent token that got it,
+  and only after the client proves that key or gives that agent token again.
+- An agent token is a bearer secret. It is safe only on a connection with a
+  checked pin. The server keeps a hash, compares it in constant time, and
+  refuses a token with no scope (section 5.3.1).
 - A receiver limits frames to 1 MiB and checks every length before it reads
   the bytes.
+- A server limits what one key can hold: sessions, verbs at the same time,
+  connections to the daemon, attaches and the memory of the attaches. In
+  tuios, the `daemon.trp_*` options set these limits.
 - This protocol is experimental. It has had no outside security review.
   Default host links of tuios stay on SSH until that review is done.
 

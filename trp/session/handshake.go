@@ -3,6 +3,8 @@ package session
 import (
 	"context"
 	"errors"
+	"os"
+	"slices"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -22,6 +24,15 @@ const HandshakeTimeout = 10 * time.Second
 // a hardware key. A client that does not answer in time gets a closed
 // connection with CodeTimeout, never a silent hang.
 const AuthTimeout = 60 * time.Second
+
+// PreAuthTimeout bounds a server's wait from Hello to the first Auth. It
+// leaves time for an ssh-agent confirm prompt on the first key, and frees
+// the slot of a peer that never tries a key sooner than AuthTimeout would.
+const PreAuthTimeout = 30 * time.Second
+
+// MaxEarlyVerbs is the most Verb frames a server reads before Auth. One more
+// closes the connection with the code PROTOCOL.
+const MaxEarlyVerbs = 16
 
 // DefaultEarlyVerbs are the verbs a server answers before the key proof when
 // ServerConfig.EarlyVerbs is nil. None of them reveals session data: no pane
@@ -52,9 +63,11 @@ var (
 
 const errNotEarly = "this verb is not allowed before authentication"
 
-// EarlyFunc answers a verb that came before the client proved its key. The
-// token is valid for a key, but the frames may be a replay of 0-RTT data, so
-// the verb must not change anything.
+// EarlyFunc answers a verb that came before the client proved its key or its
+// agent token. The resume token is valid, but the frames may be a replay of
+// 0-RTT data, so the verb must not change anything. It gets no principal and
+// no scopes, so an early verb must not depend on them: answer only what any
+// client of the server may know.
 type EarlyFunc func(ctx context.Context, tok Token, v *Verb) ([]byte, error)
 
 // CapStateSync is the caps bit of screen state: the client takes PaneState
@@ -65,7 +78,9 @@ const CapStateSync = 1
 // ServerConfig sets how a server accepts sessions.
 type ServerConfig struct {
 	Authorizer Authorizer
-	TokenKey   *TokenKey
+	// Tokens checks agent tokens. Nil refuses every agent token.
+	Tokens   TokenAuthorizer
+	TokenKey *TokenKey
 	// TokenTTL overrides TokenTTL when not zero.
 	TokenTTL time.Duration
 	Caps     uint64
@@ -78,8 +93,10 @@ type ServerConfig struct {
 	EarlyVerbs map[string]bool
 	// AuthTimeout overrides AuthTimeout when not zero.
 	AuthTimeout time.Duration
-	EarlyVerb   EarlyFunc
-	now         func() time.Time
+	// PreAuthTimeout overrides PreAuthTimeout when not zero.
+	PreAuthTimeout time.Duration
+	EarlyVerb      EarlyFunc
+	now            func() time.Time
 }
 
 func (c *ServerConfig) clock() time.Time {
@@ -119,7 +136,8 @@ func handshakeDone(c transport.Conn) bool {
 }
 
 // Accept runs the server side of the handshake on a new connection. On
-// failure it closes the connection.
+// failure it closes the connection. A refused key or a broken setup counts
+// as a failure for the address of the peer (see transport.Fail).
 func Accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSession, error) {
 	limit := cfg.AuthTimeout
 	if limit == 0 {
@@ -127,10 +145,14 @@ func Accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSe
 	}
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	s, code, err := accept(ctx, c, cfg)
+	refused := false
+	s, code, err := accept(ctx, c, cfg, &refused)
 	if err != nil {
 		if code == CodeOK {
 			code = CodeProtocol
+		}
+		if refused || errors.Is(err, ErrProtocol) || errors.Is(err, errTooManyEarlyVerbs) {
+			transport.Fail(c)
 		}
 		_ = c.CloseWithError(uint64(code), err.Error())
 		return nil, err
@@ -138,7 +160,11 @@ func Accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSe
 	return s, nil
 }
 
-func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSession, int, error) {
+var errPreAuthTimeout = errors.New("trp: no key proof came in time")
+
+var errTooManyEarlyVerbs = errors.New("trp: too many verbs before authentication")
+
+func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig, refused *bool) (*ServerSession, int, error) {
 	hctx, hcancel := context.WithTimeout(ctx, HandshakeTimeout)
 	defer hcancel()
 	st, err := c.AcceptStream(hctx)
@@ -165,7 +191,12 @@ func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSe
 	if f.Type != frame.TypeHello || hello.Decode(f.Body) != nil || hello.Version != Version {
 		return nil, CodeProtocol, ErrProtocol
 	}
-	_ = st.SetReadDeadline(time.Time{})
+	pre := cfg.PreAuthTimeout
+	if pre == 0 {
+		pre = PreAuthTimeout
+	}
+	preDeadline := time.Now().Add(pre)
+	_ = st.SetReadDeadline(preDeadline)
 	early := cfg.EarlyVerbs
 	if early == nil {
 		early = DefaultEarlyVerbs
@@ -177,14 +208,21 @@ func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSe
 		tokOK = err == nil
 	}
 	sess := &ServerSession{Conn: c, Control: st, Reader: r, Writer: w, Panes: hello.Panes, Caps: hello.Caps & cfg.Caps}
-	tries := 0
+	tries, verbs := 0, 0
 	for {
 		f, err := r.Next()
 		if err != nil {
+			if tries == 0 && errors.Is(err, os.ErrDeadlineExceeded) && ctx.Err() == nil && !time.Now().Before(preDeadline) {
+				return nil, CodeTimeout, errPreAuthTimeout
+			}
 			return nil, CodeProtocol, err
 		}
 		switch f.Type {
 		case frame.TypeVerb:
+			verbs++
+			if verbs > MaxEarlyVerbs {
+				return nil, CodeProtocol, errTooManyEarlyVerbs
+			}
 			var v Verb
 			if v.Decode(f.Body) != nil {
 				return nil, CodeProtocol, ErrProtocol
@@ -209,23 +247,30 @@ func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSe
 				return nil, CodeProtocol, ErrProtocol
 			}
 			tries++
+			if tries == 1 {
+				if dl, ok := ctx.Deadline(); ok && ctx.Err() == nil {
+					_ = st.SetReadDeadline(dl)
+				}
+			}
 			if tries > maxAuthTries {
 				return nil, CodeNotAuthorized, ErrRefused
 			}
 			var a Auth
-			if a.Decode(f.Body) != nil {
+			if a.Decode(f.Body) != nil || (len(a.Sig) > 0) == (len(a.Token) > 0) {
 				return nil, CodeProtocol, ErrProtocol
 			}
 			p, err := checkAuth(c, cfg, &a)
 			if err != nil {
+				*refused = true
 				res := AuthResult{Message: err.Error()}
 				if err := w.WriteFrame(frame.TypeAuthResult, res.Append(nil)); err != nil {
 					return nil, CodeProtocol, err
 				}
 				continue
 			}
+			transport.Admit(c)
 			sess.Principal = p
-			if tokOK && tok.BoundTo(p.Key) {
+			if tokOK && tok.BoundToPrincipal(p) {
 				sess.ID, sess.Resumed = tok.Session, true
 			} else {
 				sess.ID = NewSessionID()
@@ -234,9 +279,9 @@ func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSe
 			if ttl == 0 {
 				ttl = TokenTTL
 			}
-			wel := Welcome{SessionID: sess.ID[:], Caps: sess.Caps, Resumed: sess.Resumed, Principal: p.Fingerprint}
+			wel := Welcome{SessionID: sess.ID[:], Caps: sess.Caps, Resumed: sess.Resumed, Principal: p.Fingerprint, Scopes: p.Scopes}
 			if cfg.TokenKey != nil {
-				wel.ResumeToken = cfg.TokenKey.Mint(sess.ID, p.Key, cfg.clock().Add(ttl))
+				wel.ResumeToken = cfg.TokenKey.MintFor(sess.ID, p, cfg.clock().Add(ttl))
 			}
 			if err := w.WriteFrame(frame.TypeWelcome, wel.Append(nil)); err != nil {
 				return nil, CodeProtocol, err
@@ -249,24 +294,67 @@ func accept(ctx context.Context, c transport.Conn, cfg *ServerConfig) (*ServerSe
 }
 
 func checkAuth(c transport.Conn, cfg *ServerConfig, a *Auth) (Principal, error) {
+	if len(a.Token) > 0 {
+		return checkToken(c, cfg, a.Token)
+	}
+	claimed, err := proofKey(a.Sig)
+	if err != nil {
+		return Principal{}, err
+	}
+	p, authErr := Principal{}, ErrNotAuthorized
+	if cfg.Authorizer != nil {
+		p, authErr = cfg.Authorizer.Authorize(claimed, c.RemoteAddr())
+	}
 	msg, err := c.ExportKeyingMaterial(ExporterLabel, nil, ExporterLen)
 	if err != nil {
 		return Principal{}, err
 	}
-	key, err := VerifyProof(a.Sig, msg)
+	if _, err := VerifyProof(a.Sig, msg); err != nil {
+		return Principal{}, ErrBadSignature
+	}
+	if authErr != nil {
+		return Principal{}, authErr
+	}
+	p.Token, p.Scopes = "", nil
+	return p, nil
+}
+
+func checkToken(c transport.Conn, cfg *ServerConfig, tok []byte) (Principal, error) {
+	if cfg.Tokens == nil {
+		return Principal{}, errNoTokens
+	}
+	p, err := cfg.Tokens.AuthorizeToken(tok, c.RemoteAddr())
 	if err != nil {
 		return Principal{}, err
 	}
-	if cfg.Authorizer == nil {
-		return Principal{}, ErrNotAuthorized
+	if p.Token == "" || p.Key != nil {
+		return Principal{}, ErrTokenRefused
 	}
-	return cfg.Authorizer.Authorize(key, c.RemoteAddr())
+	if len(p.Scopes) == 0 {
+		return Principal{}, errNoScope
+	}
+	if len(p.Token) > maxTokenID || len(p.Scopes) > maxScopes || slices.ContainsFunc(p.Scopes, func(s string) bool { return s == "" || len(s) > maxScope }) {
+		return Principal{}, errBadScopes
+	}
+	p.Fingerprint = "token:" + p.Token
+	return p, nil
 }
+
+const maxTokenID = 128
+
+var (
+	errNoTokens  = errors.New("trp: this server does not accept agent tokens")
+	errNoScope   = errors.New("trp: the agent token has no scope, so it grants nothing")
+	errBadScopes = errors.New("trp: the agent token has an id or scopes a client cannot read")
+)
 
 // ClientConfig sets how a client opens a session.
 type ClientConfig struct {
 	// Signers are the keys to try, in order.
-	Signers     []ssh.Signer
+	Signers []ssh.Signer
+	// Token is an agent token. When it is set, the client gives it in
+	// place of a key proof, and does not use Signers.
+	Token       []byte
 	ResumeToken []byte
 	Panes       []PaneSeq
 	Caps        uint64
@@ -286,8 +374,10 @@ type ClientSession struct {
 	ResumeToken []byte
 	Resumed     bool
 	Caps        uint64
-	// Key is the key the server accepted.
+	// Key is the key the server accepted. Nil for an agent token.
 	Key ssh.PublicKey
+	// Scopes are the scopes of the accepted agent token, from Welcome.
+	Scopes []string
 	// EarlyResults answer EarlyVerbs, in order.
 	EarlyResults []VerbResult
 }
@@ -296,7 +386,7 @@ type ClientSession struct {
 // early verbs at once, waits for the TLS handshake, then proves each key in
 // turn until the server accepts one.
 func Handshake(ctx context.Context, c transport.Conn, cfg *ClientConfig) (*ClientSession, error) {
-	if len(cfg.Signers) == 0 {
+	if len(cfg.Signers) == 0 && len(cfg.Token) == 0 {
 		return nil, errors.New("trp: no key to prove")
 	}
 	st, err := c.OpenStream(ctx)
@@ -334,6 +424,14 @@ func Handshake(ctx context.Context, c transport.Conn, cfg *ClientConfig) (*Clien
 	sess := &ClientSession{Conn: c, Control: st, Reader: r, Writer: w}
 	next := 0
 	sendNext := func() error {
+		if len(cfg.Token) > 0 {
+			if next > 0 {
+				return ErrRefused
+			}
+			next++
+			a := Auth{Token: cfg.Token}
+			return w.WriteFrame(frame.TypeAuth, a.Append(nil))
+		}
 		if next >= len(cfg.Signers) || next >= maxAuthTries {
 			return ErrRefused
 		}
@@ -361,6 +459,13 @@ func Handshake(ctx context.Context, c transport.Conn, cfg *ClientConfig) (*Clien
 			}
 			sess.EarlyResults = append(sess.EarlyResults, v)
 		case frame.TypeAuthResult:
+			if len(cfg.Token) > 0 {
+				var res AuthResult
+				if res.Decode(f.Body) != nil {
+					return nil, ErrProtocol
+				}
+				return nil, &TokenRefusedError{Reason: res.Message}
+			}
 			if err := sendNext(); err != nil {
 				return nil, err
 			}
@@ -373,13 +478,32 @@ func Handshake(ctx context.Context, c transport.Conn, cfg *ClientConfig) (*Clien
 			sess.ResumeToken = wel.ResumeToken
 			sess.Resumed = wel.Resumed
 			sess.Caps = wel.Caps
-			sess.Key = cfg.Signers[next-1].PublicKey()
+			sess.Scopes = wel.Scopes
+			if len(cfg.Token) == 0 {
+				sess.Key = cfg.Signers[next-1].PublicKey()
+			}
 			return sess, nil
 		default:
 			return nil, ErrProtocol
 		}
 	}
 }
+
+// TokenRefusedError reports an agent token that the server refused, with
+// the reason the server gave. It matches ErrRefused with errors.Is.
+type TokenRefusedError struct {
+	Reason string
+}
+
+func (e *TokenRefusedError) Error() string {
+	if e.Reason == "" {
+		return "trp: the server refused the agent token"
+	}
+	return "trp: the server refused the agent token: " + e.Reason
+}
+
+// Is makes errors.Is(err, ErrRefused) true.
+func (e *TokenRefusedError) Is(target error) bool { return target == ErrRefused }
 
 func closeCause(c transport.Conn, err error) error {
 	select {

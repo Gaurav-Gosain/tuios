@@ -703,6 +703,11 @@ func GetCommandPaletteItems() []CommandPaletteItem {
 			Category: "Session",
 		},
 		{
+			Name:     "Show the release notes",
+			Bind:     "release_notes",
+			Category: "Session",
+		},
+		{
 			Name:     "Show logs",
 			Bind:     "debug_prefix_logs",
 			Category: "Session",
@@ -761,6 +766,11 @@ func GetCommandPaletteItems() []CommandPaletteItem {
 			Name:     "Hints: label text on all panes to copy it",
 			Category: "Session",
 			Bind:     "hints_all_panes",
+		},
+		{
+			Name:     "Path: open a path here, a far one as a read-only copy",
+			Category: "Session",
+			Bind:     "open_path_here",
 		},
 		{
 			Name:     "Toggle show keys",

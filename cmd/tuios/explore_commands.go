@@ -92,7 +92,7 @@ func newHelpCommand() *cobra.Command {
 	var interactive, jsonOut bool
 	cmd := &cobra.Command{
 		Use:   "help [command]",
-		Short: "Help about any command",
+		Short: "Show help for a command",
 		Long: `Help prints the help of any command.
 Type tuios help [path to command] for full details.
 

@@ -131,6 +131,8 @@ const (
 	maxVerbName   = 64
 	maxVerbParams = 1 << 20
 	maxInput      = 64 << 10
+	maxScopes     = 64
+	maxScope      = 64
 )
 
 // StreamOpen is the first frame of every stream. It names the stream's family
@@ -233,20 +235,28 @@ func (m *Hello) Decode(b []byte) error {
 }
 
 // Auth proves the client's SSH key: Sig is an sshsig blob over the TLS
-// exporter value of this connection.
+// exporter value of this connection. Or it gives an agent token: Token. A
+// client sets one of the two.
 type Auth struct {
-	Sig []byte
+	Sig   []byte
+	Token []byte
 }
 
 // Append encodes m.
-func (m *Auth) Append(b []byte) []byte { return appendBytesField(b, 1, m.Sig) }
+func (m *Auth) Append(b []byte) []byte {
+	b = appendBytesField(b, 1, m.Sig)
+	return appendBytesField(b, 2, m.Token)
+}
 
 // Decode reads m from a frame body.
 func (m *Auth) Decode(b []byte) error {
 	*m = Auth{}
 	return walk(b, func(f field) (err error) {
-		if f.num == 1 {
+		switch f.num {
+		case 1:
 			m.Sig, err = f.bytes(maxSig)
+		case 2:
+			m.Token, err = f.bytes(maxToken)
 		}
 		return err
 	})
@@ -281,13 +291,15 @@ func (m *AuthResult) Decode(b []byte) error {
 }
 
 // Welcome accepts the client. It carries a fresh resume token bound to the
-// key the client proved.
+// key or the agent token the client proved.
 type Welcome struct {
 	SessionID   []byte
 	ResumeToken []byte
 	Caps        uint64
 	Resumed     bool
 	Principal   string
+	// Scopes are the scopes of an agent token. Empty for an SSH key.
+	Scopes []string
 }
 
 // Append encodes m.
@@ -296,7 +308,13 @@ func (m *Welcome) Append(b []byte) []byte {
 	b = appendBytesField(b, 2, m.ResumeToken)
 	b = appendVarintField(b, 3, m.Caps)
 	b = appendBoolField(b, 4, m.Resumed)
-	return appendStringField(b, 5, m.Principal)
+	b = appendStringField(b, 5, m.Principal)
+	for _, s := range m.Scopes {
+		b = appendTag(b, 6, wireBytes)
+		b = binary.AppendUvarint(b, uint64(len(s)))
+		b = append(b, s...)
+	}
+	return b
 }
 
 // Decode reads m from a frame body.
@@ -316,6 +334,14 @@ func (m *Welcome) Decode(b []byte) error {
 			m.Resumed = v != 0
 		case 5:
 			m.Principal, err = f.str(maxText)
+		case 6:
+			if len(m.Scopes) >= maxScopes {
+				return ErrMalformed
+			}
+			var s string
+			if s, err = f.str(maxScope); err == nil {
+				m.Scopes = append(m.Scopes, s)
+			}
 		}
 		return err
 	})

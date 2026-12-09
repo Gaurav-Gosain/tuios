@@ -351,7 +351,7 @@ func (in *installer) finish(e herdrplugin.LockEntry, p *herdrplugin.Plugin, fetc
 		}
 		source := shownSource(e.Source)
 		if e.Commit != "" {
-			source += " @ " + e.Commit[:min(12, len(e.Commit))]
+			source += " @ " + e.Commit
 		}
 		if err := paneConfirm(change, p.PluginID, p.PluginRoot, source); err != nil {
 			return err
@@ -717,12 +717,16 @@ func installPlan(p *herdrplugin.Plugin, e herdrplugin.LockEntry, folder string, 
 		if ref == "" {
 			ref = "default branch"
 		}
-		f(" @ %s = %.12s", ref, e.Commit)
+		f(" @ %s", ref)
 		if e.Subdir != "" {
 			f(", folder %s", e.Subdir)
 		}
+		f("\n  commit  %s", e.Commit)
 	}
 	f("\n  folder  %s\n", folder)
+	for _, line := range herdrplugin.ReportText(herdrplugin.Report(p, e.Release())) {
+		f("  %s\n", line)
+	}
 	head := "\nBuild commands (run now, in that folder, with your rights):\n"
 	switch {
 	case e.Release():

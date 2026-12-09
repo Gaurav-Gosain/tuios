@@ -1,0 +1,11 @@
+--- a/cmd/tuios-mobile/backend.go
++++ b/cmd/tuios-mobile/backend.go
+@@ -726,7 +726,7 @@
+ }
+ 
+ func (p *livePane) stream(ctx context.Context, r *dc.Remote, session, window string) (closed bool, err error) {
+-	params := map[string]any{"session": session, "window": window, "yield": true}
++	params := map[string]any{"session": session, "window": window}
+ 	p.mu.Lock()
+ 	fit := p.fit
+ 	p.mu.Unlock()

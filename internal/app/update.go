@@ -472,7 +472,7 @@ func (m *OS) Init() tea.Cmd {
 		cmds = append(cmds, m.foreignSessionRefreshTick(after))
 
 		m.federationPolling = true
-		cmds = append(cmds, refreshFederationCmd())
+		cmds = append(cmds, refreshFederationCmd(), refreshRexCmd())
 	}
 
 	return tea.Batch(cmds...)
@@ -524,6 +524,8 @@ func clientEventMsg(event ClientEvent) tea.Msg {
 		return InboxRewatchMsg{}
 	case "hosts-changed":
 		return HostsChangedMsg{}
+	case "rex-changed":
+		return RexChangedMsg{}
 	case "sessions-changed":
 		return SessionsChangedMsg{}
 	case "pane-mark":
@@ -554,12 +556,24 @@ func clientEventMsg(event ClientEvent) tea.Msg {
 func (m *OS) tickNeedsWork() bool {
 	return m.tickAtFrameRate() || len(m.Notifications) > 0 ||
 		len(m.pendingAgentAlerts) > 0 || m.programAlertHeld() || m.pointerMotionPending ||
-		m.cockpitHoldDue(time.Now()) || m.tickPolledWork()
+		m.cockpitHoldDue(time.Now()) || m.whichKeyWaits() || m.tickPolledWork()
 }
 
 func (m *OS) tickAtFrameRate() bool {
-	return m.InteractionMode || m.HasActiveAnimations() || m.PrefixActive || m.ScriptMode ||
+	return m.HasActiveAnimations() || m.ScriptMode ||
 		m.SidebarMarqueeActive() || m.TooltipPending() || m.sidebarTitlePending
+}
+
+func (m *OS) whichKeyWaits() bool {
+	return m.PrefixActive && !m.ShowHelp && m.Settings.WhichKeyEnabled && !m.whichKeyTicked.Equal(m.LastPrefixTime)
+}
+
+func (m *OS) whichKeyDue(now time.Time) bool {
+	if !m.whichKeyWaits() || now.Sub(m.LastPrefixTime) <= m.Settings.WhichKeyDelay() {
+		return false
+	}
+	m.whichKeyTicked = m.LastPrefixTime
+	return true
 }
 
 func (m *OS) tickPolledWork() bool {
@@ -760,6 +774,7 @@ type foreignSessionsChangedMsg struct{}
 // one somebody writes. One comparison, once, is the whole cost, and it answers
 // nil without allocating for a client whose rail has no files section.
 func (m *OS) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	m.noteStateChange(msg)
 	defer m.settleNest()
 	defer m.settleWindowModeOff()
 	if _, ok := msg.(flushMsg); ok {
@@ -887,6 +902,9 @@ func (m *OS) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.noteGitStale(msg)
 	m.gitShown = false
 	gitSync := m.GitSyncCmd()
+	if projects := m.ProjectsSyncCmd(); projects != nil {
+		gitSync = tea.Batch(gitSync, projects)
+	}
 	filesShown := m.filesSectionEnabled()
 	var secondFiles, secondGit tea.Cmd
 	if m.secondarySidebarWidth() > 0 {
@@ -1007,6 +1025,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.takeScreenBack()
 		return m.Update(msg.inner)
 
+	case FrameShownMsg:
+		return m, m.handleFrameShown()
+
 	case frameDueMsg:
 		m.frameRate.dueArmed = false
 		_, changed, due := m.takePaneOutput(time.Now())
@@ -1015,6 +1036,10 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case GitStateMsg:
 		m.ApplyGitState(msg)
+		return m, nil
+
+	case ProjectReposMsg:
+		m.ApplyProjectRepos(msg)
 		return m, nil
 
 	case PendingCopyMsg:
@@ -1177,6 +1202,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		if m.ShowInbox && m.cockpitAutoScroll() {
 			return m, autoScrollTick()
 		}
+		if m.scrollbackAutoScroll() {
+			return m, autoScrollTick()
+		}
 		if !m.AutoScrollActive || m.AutoScrollDir == 0 {
 			return m, nil
 		}
@@ -1278,7 +1306,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		hadAnimations := m.HasActiveAnimations()
 		m.UpdateAnimations()
 
+		held := m.Dragging || m.Resizing
 		m.endGestureWithoutButton()
+		gestureEnded := held && !m.Dragging && !m.Resizing
 
 		m.releaseStaleAnnounceHold()
 
@@ -1307,7 +1337,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			m.markZenDirty()
 		}
 
-		needsRender := hadAnimations || hasAnimations || m.InteractionMode || m.PrefixActive ||
+		whichKey := m.whichKeyDue(time.Now())
+
+		needsRender := hadAnimations || hasAnimations || gestureEnded || whichKey ||
 			hasBackgroundChanges || m.notifBurnMoved() || notifExpired || leftScriptMode ||
 			m.SidebarMarqueeActive() || m.TooltipPending() || railTitleChanged || zenCrossed ||
 			m.pointerMotionPending
@@ -1315,7 +1347,7 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			m.renderSkipped = true
 			return m, tea.Batch(cmds...)
 		}
-		m.quietFrame = !(hadAnimations || hasAnimations || m.InteractionMode || m.PrefixActive ||
+		m.quietFrame = !(hadAnimations || hasAnimations || gestureEnded || whichKey ||
 			hasBackgroundChanges || leftScriptMode || m.SidebarMarqueeActive() || m.TooltipPending() ||
 			railTitleChanged || zenCrossed || m.pointerMotionPending)
 		m.renderSkipped = false
@@ -1556,6 +1588,10 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case worktreeRemovedMsg:
 		return m, m.handleWorktreeRemoved(msg)
 
+	case worktreeUnlockedMsg:
+		m.handleWorktreeUnlocked(msg)
+		return m, nil
+
 	case worktreeTollMsg:
 		if m.ShowSessionClose && m.SessionCloseWindow == "" && m.SessionCloseWorkspace == 0 &&
 			m.sessionCloseTarget() == msg.Name {
@@ -1751,6 +1787,27 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.applyHostTest(msg)
 		return m, nil
 
+	case AgentTokensMsg:
+		m.applyAgentTokens(msg)
+		return m, nil
+
+	case AgentTokenMadeMsg:
+		return m, m.applyAgentTokenMade(msg)
+
+	case AgentTokenRevokedMsg:
+		return m, m.applyAgentTokenRevoked(msg)
+
+	case RexChangedMsg:
+		return m, tea.Batch(refreshRexCmd(), listenClientEventsUntil(m.stopSignal(), m.ClientEventChan))
+
+	case RexServersMsg:
+		m.applyRexServers(msg)
+		return m, nil
+
+	case rexActionMsg:
+		m.applyRexAction(msg)
+		return m, refreshRexCmd()
+
 	case FederationRefreshTickMsg:
 		if msg.Gen != m.federationTickGen {
 			return m, nil
@@ -1836,9 +1893,11 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			cmd = tea.Batch(cmd, saverCmd)
 		}
 
-		if _, isMotion := msg.(tea.MouseMotionMsg); isMotion {
+		switch msg.(type) {
+		case tea.MouseMotionMsg, tea.MouseWheelMsg:
 			m.budgetPointerMotion(time.Now())
 		}
+		m.holdInputFrame()
 		return newModel, cmd
 
 	case tea.WindowSizeMsg:
@@ -2034,6 +2093,9 @@ func (m *OS) handleMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case PasteBufferSaveFailedMsg:
 		m.handlePasteBufferSaveFailed(msg)
 		return m, nil
+
+	case PasteBufferAppendedMsg:
+		return m, m.handlePasteBufferAppended(msg)
 
 	case PasteBufferFetchedMsg:
 		cmd := m.handlePasteBufferFetched(msg)
