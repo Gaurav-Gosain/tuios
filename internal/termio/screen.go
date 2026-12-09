@@ -60,6 +60,7 @@ type Screen struct {
 	profile   colorprofile.Profile
 	output    Output
 	graphemes bool
+	sideways  bool
 }
 
 // Output says how the bytes reach the terminal, which decides how the diff
@@ -280,6 +281,11 @@ func (s *Screen) Sync() {
 	s.out.flush()
 }
 
+// Sideways says whether the frames staged from now on move sideways, as a
+// workspace slide does. No row of such a frame moved up or down, so the diff
+// skips the scroll optimizer, which hashes every row to look for one.
+func (s *Screen) Sideways(v bool) { s.sideways = v }
+
 func (s *Screen) diff(buf *uv.Buffer) {
 	w, h := buf.Width(), buf.Height()
 	full := s.shown.Width() != w || s.shown.Height() != h
@@ -321,13 +327,8 @@ func (s *Screen) diff(buf *uv.Buffer) {
 		s.touched[i] = uv.LineData{FirstCell: 0, LastCell: w}
 		s.rb.Touched[i] = &s.touched[i]
 	}
-	if one {
-		s.scr.SetScrollOptim(false)
-	}
+	s.scr.SetScrollOptim(!one && !s.sideways)
 	s.scr.Render(&s.rb)
-	if one {
-		s.scr.SetScrollOptim(true)
-	}
 	_ = s.scr.Flush()
 	if full {
 		copyCells(&s.shown, buf)
