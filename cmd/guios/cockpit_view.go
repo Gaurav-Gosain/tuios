@@ -164,6 +164,7 @@ func (a *App) cockpitHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown 
 		}
 	}
 	listShown := ck.view == viewAgents && !(ck.stacked && ck.stackFocus)
+	headShown := ck.view != viewAgents || !(ck.stacked && ck.stackFocus)
 	if ck.loaded {
 		n[ckNeeds] = len(ck.needs())
 	}
@@ -172,6 +173,12 @@ func (a *App) cockpitHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown 
 			ui.Row(c).Absolute().Left(a.chrome.buttonsLeft(bar)).Top(0).Bottom(0).AlignItems(ui.Center).Gap(2).Opacity(1 - 2*shown).Children(func() {
 				iconButton(c, "show-sidebar", sidebarIcon, a.tip(locales.SidebarShow(), "sidebar.toggle"), pal, a.toggleSidebar)
 			})
+		}
+		if headShown {
+			ui.Spacer(c)
+			iconButton(c, "ck-close", closeIcon, a.tip(locales.CockpitClose(), "agents.toggle"), pal, a.closeCockpit)
+			a.controlsRoom(c, 0)
+			return
 		}
 		ui.Row(c).Gap(sp2).AlignItems(ui.Center).Shrink(0).Children(func() {
 			a.tilly(c, pal, "tilly", 24, a.session(a.selected))

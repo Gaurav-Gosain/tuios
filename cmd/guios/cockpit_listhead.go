@@ -7,13 +7,16 @@ import (
 )
 
 const (
-	ckRowR    = 10
-	fsRowName = 14
+	ckRowR          = 10
+	fsRowName       = 14
+	ckHeadTitleMinW = 300
 )
 
 func (a *App) ckListHead(c *ui.Context, pal *palette) {
 	ui.Row(c.Key("ck-list-head")).Height(52).Shrink(0).Padding(0, 12, 0, 18).Gap(10).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, locales.CockpitTitle()).FontSize(fsTitle).FontWeight(wMedium).TextColor(pal.text).SingleLine().Shrink(0)
+		if a.ck.view != viewAgents || a.ck.stacked || a.ck.fleetW >= ckHeadTitleMinW {
+			ui.Text(c, locales.CockpitTitle()).FontSize(fsTitle).FontWeight(wMedium).TextColor(pal.text).SingleLine().Shrink(0)
+		}
 		ui.Spacer(c)
 		ui.Row(c).Gap(2).AlignItems(ui.Center).Shrink(0).Children(func() {
 			a.ckViewTab(c, pal, viewAgents, locales.CockpitTabList(), 0)
