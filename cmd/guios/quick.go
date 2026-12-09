@@ -425,6 +425,7 @@ func (a *App) dropQuick() {
 }
 
 func (a *App) quickView(c *ui.Context) {
+	a.stillWindow(c)
 	q := &a.quick
 	a.looks()
 	pal := paletteFor(c)

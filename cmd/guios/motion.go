@@ -20,6 +20,14 @@ const riseBy = 6
 
 var motionStill bool
 
+func (a *App) stillWindow(c *ui.Context) bool {
+	still := a.calm || a.set.ReduceMotion
+	if still {
+		c.DisableAnimations()
+	}
+	return still
+}
+
 var enterKeys = []ui.Keyframe{{At: 0, Value: 0}, {At: motionOpen.Duration, Value: 1, Ease: easeOut}}
 
 func dialogMotion(backdrop, panel ui.Element, scrim ui.Color) {

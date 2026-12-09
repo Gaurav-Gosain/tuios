@@ -400,6 +400,7 @@ func (a *App) popAnswer(e popEntry, decision string) {
 }
 
 func (a *App) popoverView(c *ui.Context) {
+	a.stillWindow(c)
 	pal := paletteFor(c)
 	t := popTokensFor(pal.dark)
 	c.SetTheme(borderless(c, pal))

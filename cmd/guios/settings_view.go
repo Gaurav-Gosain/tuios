@@ -193,6 +193,7 @@ func (a *App) closeSettings() {
 }
 
 func (a *App) settingsView(c *ui.Context) {
+	a.stillWindow(c)
 	a.looks()
 	pal := paletteFor(c)
 	c.SetTheme(borderless(c, pal))

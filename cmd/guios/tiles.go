@@ -376,6 +376,9 @@ func (a *App) tiled(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32,
 			}
 			t := target[id]
 			wrap := ui.Column(c.Key("tile-" + id)).Absolute().AlignItems(ui.Stretch)
+			if !motionStill && zoomed == "" && a.motion.top == "" && len(hidden) == 0 && !was {
+				wrap.Transition(paneLeave)
+			}
 			if b.W <= 0 || b.H <= 0 {
 				wrap.LeftPercent(float32(t.x * 100)).TopPercent(float32(t.y * 100)).WidthPercent(float32(t.w * 100)).HeightPercent(float32(t.h * 100))
 				half := float32(paneGap) / 2
