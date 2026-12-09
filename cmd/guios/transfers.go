@@ -117,44 +117,46 @@ func (a *App) transfersSection(c *ui.Context, pal *palette) {
 	if len(rows) == 0 {
 		return
 	}
-	inset := float32(rowInset)
-	if pal.dark {
-		inset++
-	}
 	ended := 0
 	for _, r := range rows {
 		if transferEnded(r.State) {
 			ended++
 		}
 	}
-	ui.Box(c).Height(1).Background(pal.text.Alpha(0.07)).Margin(0, 0, 4, 0)
-	ui.Row(c.Key("transfers")).Height(26).Margin(0, 0, 2, 0).Padding(0, 6, 0, inset).Gap(6).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, locales.TransfersTitle()).FontSize(12.5).FontWeight(600).TextColor(pal.textMuted).SingleLine()
-		ui.Textf(c, "%d", len(rows)).FontSize(12.5).TextColor(pal.textFaint).FontFeatures("tnum")
-		ui.Spacer(c)
-		if ended > 0 {
-			b := ui.ButtonBase(c.Key("clear")).Height(20).Padding(0, 6).Radius(5).AlignItems(ui.Center).Label(locales.TransferClear())
-			col := pal.textFaint
-			if b.Hovered() {
-				b.Background(pal.rowHover)
-				col = pal.text
+	sec := ui.Column(c.Key("transfers")).Margin(4, 0, 2, 0)
+	hover := sec.Hovered()
+	sec.Children(func() {
+		ui.Row(c.Key("xfer-hdr")).Height(28).Padding(0, 6, 0, rowInset).Gap(6).AlignItems(ui.Center).Children(func() {
+			oneLine(c, locales.TransfersTitle(), fsBody, wMedium).TextColor(pal.textMuted)
+			ui.Textf(c, "%d", len(rows)).FontSize(fsBody).FontWeight(wMedium).TextColor(pal.textFaint).FontFeatures("tnum").Shrink(0)
+			ui.Spacer(c)
+			if ended > 0 {
+				b := ui.ButtonBase(c.Key("clear")).Height(22).Padding(0, 6).Radius(rControl).AlignItems(ui.Center).Label(locales.TransferClear())
+				if !hover {
+					b.Invisible()
+				}
+				col := pal.textFaint
+				if b.Hovered() {
+					b.Background(pal.rowHover)
+					col = pal.text
+				}
+				b.Children(func() { ui.Text(c, locales.TransferClear()).FontSize(fsSmall).TextColor(col).SingleLine() })
+				if b.Clicked() {
+					a.clearTransfers()
+				}
 			}
-			b.Children(func() { ui.Text(c, locales.TransferClear()).FontSize(11.5).TextColor(col).SingleLine() })
-			if b.Clicked() {
-				a.clearTransfers()
+		})
+		for i, r := range rows {
+			if i == 3 {
+				break
 			}
+			a.transferRow(c, pal, r)
 		}
 	})
-	for i, r := range rows {
-		if i == 3 {
-			break
-		}
-		a.transferRow(c, pal, r)
-	}
 }
 
 func (a *App) transferRow(c *ui.Context, pal *palette, r client.Transfer) {
-	row := ui.Column(c.Key("xfer-"+r.ID)).Padding(5, 8, 6, rowInset).Gap(4).Radius(8)
+	row := ui.Column(c.Key("xfer-"+r.ID)).Padding(0, 8, 0, rowInset).Radius(rRow).Justify(ui.Center).MinHeight(sbPaneH)
 	hovered := row.Hovered()
 	if hovered {
 		row.Background(pal.rowHover)
@@ -165,23 +167,26 @@ func (a *App) transferRow(c *ui.Context, pal *palette, r client.Transfer) {
 	}
 	pointerTooltip(c, row, "tip-xfer-"+r.ID, tip)
 	row.Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, r.Name).FontSize(12.5).TextColor(pal.text).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
-			ui.Text(c, "→ "+transferPlace(r.Dst.Host)).FontSize(11.5).TextColor(pal.textFaint).SingleLine().Shrink(0)
+		ui.Row(c).Height(sbPaneH).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, r.Name).FontSize(fsBody).TextColor(pal.text).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
+			ui.Text(c, "→ "+transferPlace(r.Dst.Host)).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine().Ellipsis("…").MinWidth(0).Shrink(2)
 			ui.Spacer(c)
 			if hovered && !transferEnded(r.State) {
 				iconButton(c, "cancel", closeIcon, locales.TransferCancel(), pal, func() { a.cancelTransfer(r.ID) })
 				return
 			}
-			ui.Text(c, a.transferState(r)).FontSize(11.5).TextColor(transferColor(pal, r)).SingleLine().Shrink(0).FontFeatures("tnum")
+			if dot, ok := transferDot(pal, r); ok {
+				ui.Box(c).Size(7, 7).Radius(3.5).Background(dot).Shrink(0)
+			}
+			ui.Text(c, a.transferState(r)).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine().Shrink(0).FontFeatures("tnum")
 		})
 		if !transferEnded(r.State) {
 			frac := float32(0)
 			if r.Size > 0 {
 				frac = float32(r.Done) / float32(r.Size)
 			}
-			ui.Box(c).Height(3).Radius(1.5).Background(pal.text.Alpha(0.1)).Children(func() {
-				ui.Box(c).Height(3).WidthPercent(100 * min(frac, 1)).Radius(1.5).Background(pal.accent)
+			ui.Box(c).Height(2).Radius(1).Margin(0, 0, 6, 0).Background(pal.text.Alpha(0.08)).Children(func() {
+				ui.Box(c).Height(2).WidthPercent(100 * min(frac, 1)).Radius(1).Background(pal.textMuted)
 			})
 		}
 	})
@@ -194,21 +199,21 @@ func (a *App) transferState(r client.Transfer) string {
 			return fmt.Sprintf("%d%%", r.Done*100/r.Size)
 		}
 	case "done":
-		return "✓"
+		return locales.StatusDone()
+	case "failed":
+		return locales.StatusFailed()
 	}
 	return r.State
 }
 
-func transferColor(pal *palette, r client.Transfer) ui.Color {
+func transferDot(pal *palette, r client.Transfer) (ui.Color, bool) {
 	switch r.State {
 	case "failed":
-		return pal.danger
-	case "done":
-		return pal.linkUp()
+		return pal.danger, true
 	case "waiting", "conflict", "paused":
-		return pal.attention
+		return pal.attention, true
 	}
-	return pal.textFaint
+	return ui.Color{}, false
 }
 
 func (a *App) cancelTransfer(id string) {

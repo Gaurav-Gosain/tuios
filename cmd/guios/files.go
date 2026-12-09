@@ -250,7 +250,7 @@ func (a *App) filesSide(c *ui.Context, pal *palette, s *proto.Session) {
 				})
 			}
 			if focused && i == cur {
-				row.Border(1, pal.accent.Alpha(0.75))
+				row.Border(1, pal.textFaint.Alpha(0.5))
 			}
 			row.ContextMenu(func(m *ui.Menu) { a.entryMenu(m, s, pid, it) })
 		}).Grow(1).MinHeight(0).Padding(0, 10, 16, 10)
@@ -403,7 +403,7 @@ func (a *App) treeEntry(c *ui.Context, pal *palette, it fileItem, current bool, 
 	}
 	row.Children(func() {
 		ui.Box(c).Size(9, 9).Shrink(0)
-		fileIconImage(c, pal, it.Name, false, false)
+		fileIconImage(c, pal, it.Name, false, false).Opacity(0.7)
 		ui.Text(c, it.Name).FontSize(fsBody).TextColor(pal.text).SingleLine().Ellipsis("…").MinWidth(0)
 	})
 	return row

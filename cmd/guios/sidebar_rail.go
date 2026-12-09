@@ -21,7 +21,7 @@ const sbPaneInset = 22
 
 const sbPaneDot = 6
 
-const sbNeedsMax = 5
+const sbNeedsMax = 3
 
 func (a *App) railSearch(c *ui.Context, pal *palette) {
 	row := ui.Row(c.Key("rail-search")).Height(32).Margin(0, 0, 6, 0).Padding(0, 12, 0, 12).Gap(9).AlignItems(ui.Center).

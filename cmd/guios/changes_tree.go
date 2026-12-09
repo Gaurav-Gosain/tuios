@@ -140,7 +140,7 @@ type treeKey struct {
 }
 
 func treeRow(c *ui.Context, pal *palette, depth int, current bool) ui.Element {
-	row := ui.Row(c.Key("row")).Height(26).Padding(0, 8, 0, 6+12*float32(depth)).Gap(5).AlignItems(ui.Center).Radius(rRow)
+	row := ui.Row(c.Key("row")).Height(28).Padding(0, 8, 0, 6+12*float32(depth)).Gap(6).AlignItems(ui.Center).Radius(rRow)
 	if pal.dark {
 		row.Border(1, ui.Transparent)
 	}
@@ -165,8 +165,8 @@ func (a *App) treeFolder(c *ui.Context, pal *palette, name, tip string, depth in
 	row.Children(func() {
 		chev := ui.Icon(c, chevronIcon).Size(12, 12).TextColor(pal.textFaint).Shrink(0)
 		chev.Rotate(chev.AnimateTo("turn", 90*b2f(open), ui.Snappy))
-		fileIconImage(c, pal, name, true, open)
-		ui.Text(c, name).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine().Ellipsis("…").MinWidth(0)
+		fileIconImage(c, pal, name, true, open).Opacity(0.7)
+		ui.Text(c, name).FontSize(fsBody).TextColor(pal.text).SingleLine().Ellipsis("…").MinWidth(0)
 	})
 	return row
 }
