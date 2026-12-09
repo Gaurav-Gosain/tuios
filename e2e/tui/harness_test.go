@@ -240,6 +240,7 @@ type startOpts struct {
 	logPath       *string
 	logLimit      int64
 	wrap          []string
+	noChecks      bool
 }
 
 func start(t *testing.T, o startOpts) (*tuitest.Terminal, string) {
@@ -306,20 +307,22 @@ func startIn(t *testing.T, base string, o startOpts) *tuitest.Terminal {
 	}
 	eventsLog := filepath.Join(t.TempDir(), "events.log")
 	env = append(env, "TUIOS_EVENTS_LOG="+eventsLog)
-	railCheck := filepath.Join(t.TempDir(), "rail-check.log")
-	env = append(env, "TUIOS_RAIL_CHECK="+railCheck)
-	t.Cleanup(func() {
-		if b, err := os.ReadFile(railCheck); err == nil && len(b) > 0 {
-			t.Errorf("the rail cache served a stale rail:\n%s", b)
-		}
-	})
-	frameCheck := filepath.Join(t.TempDir(), "frame-check.log")
-	env = append(env, "TUIOS_FRAME_CHECK="+frameCheck)
-	t.Cleanup(func() {
-		if b, err := os.ReadFile(frameCheck); err == nil && len(b) > 0 {
-			t.Errorf("a frame differs from a fresh compose:\n%s", b)
-		}
-	})
+	if !o.noChecks {
+		railCheck := filepath.Join(t.TempDir(), "rail-check.log")
+		env = append(env, "TUIOS_RAIL_CHECK="+railCheck)
+		t.Cleanup(func() {
+			if b, err := os.ReadFile(railCheck); err == nil && len(b) > 0 {
+				t.Errorf("the rail cache served a stale rail:\n%s", b)
+			}
+		})
+		frameCheck := filepath.Join(t.TempDir(), "frame-check.log")
+		env = append(env, "TUIOS_FRAME_CHECK="+frameCheck)
+		t.Cleanup(func() {
+			if b, err := os.ReadFile(frameCheck); err == nil && len(b) > 0 {
+				t.Errorf("a frame differs from a fresh compose:\n%s", b)
+			}
+		})
+	}
 	env = append(env, o.env...)
 	env = withKnobs(append([]string{testknob.Env + "=notice_burn=off"}, env...))
 	marks := ""
