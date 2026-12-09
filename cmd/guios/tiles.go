@@ -63,6 +63,15 @@ func layoutFracs(l *proto.Layout, r frac, key string, fresh func(string) bool, o
 	layoutFracs(l.B, rb, key+"b", fresh, out, from, splits)
 }
 
+func (a *App) relayoutOnResize(el ui.Element, used ui.Rect) {
+	el.Draw(func(_ *ui.Painter, r ui.Rect) {
+		if a.win != nil && (math.Abs(float64(r.W-used.W)) > 0.5 || math.Abs(float64(r.H-used.H)) > 0.5) {
+			a.relayoutAsks++
+			a.win.Invalidate()
+		}
+	})
+}
+
 type splitGuess struct {
 	id     string
 	layout *proto.Layout
@@ -146,6 +155,7 @@ func (a *App) tiled(c *ui.Context, pal *palette, bar ui.TitleBar, shown float32,
 		b.W, b.H = max(b.W+a.winGrew[0], 1), max(b.H+a.winGrew[1], 1)
 	}
 	ew, eh := float64(b.W)+paneGap, float64(b.H)+paneGap
+	a.relayoutOnResize(area, b)
 
 	lay := s.Layout
 	g := a.guesses[s.ID]

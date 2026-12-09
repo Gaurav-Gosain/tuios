@@ -8064,6 +8064,16 @@ func (msgs Messages) CockpitAnswerInPane() string {
 	return Catalog.Format(msgs.locale, "cockpitAnswerInPane", nil)
 }
 
+// CockpitBarUnread says "guios cannot read this prompt on the screen."
+// in the language the app shows.
+func CockpitBarUnread() string { return In(i18n.Locale()).CockpitBarUnread() }
+
+// CockpitBarUnread says "guios cannot read this prompt on the screen."
+// in the language of msgs.
+func (msgs Messages) CockpitBarUnread() string {
+	return Catalog.Format(msgs.locale, "cockpitBarUnread", nil)
+}
+
 // CockpitHoldEnded says "The hold ended. Answer it in the pane."
 // in the language the app shows.
 func CockpitHoldEnded() string { return In(i18n.Locale()).CockpitHoldEnded() }

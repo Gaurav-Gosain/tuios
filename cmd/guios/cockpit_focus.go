@@ -838,13 +838,17 @@ func (a *App) ckHoldEnded(it daemonclient.AttentionItem) bool {
 }
 
 func (a *App) ckNeedIndex(it daemonclient.AttentionItem) (int, int) {
-	needs := a.ck.needs()
-	for i, n := range needs {
-		if n.Item != nil && n.Item.ID == it.ID {
-			return i + 1, len(needs)
+	at, n := 0, 0
+	for _, nd := range a.ck.needs() {
+		if nd.Item == nil || ckIsQuestion(*nd.Item) != ckIsQuestion(it) {
+			continue
+		}
+		n++
+		if nd.Item.ID == it.ID {
+			at = n
 		}
 	}
-	return 0, len(needs)
+	return at, n
 }
 
 func ckPillWords(d string) string {

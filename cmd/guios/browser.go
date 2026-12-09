@@ -273,7 +273,7 @@ func (a *App) browserBar(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 			rest.DragWindow()
 		}
 		ui.Row(c.Key("buttons")).AlignItems(ui.Center).Children(func() {
-			a.paneControls(c, pal, s, p, hovered && !dragging, multi)
+			a.paneControls(c, pal, s, p, hovered && !dragging, multi, false)
 			if top && right {
 				a.showRightButton(c, pal)
 			}
