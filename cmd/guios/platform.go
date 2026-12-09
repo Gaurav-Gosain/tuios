@@ -88,7 +88,7 @@ func framed(o mygo.WindowOptions) mygo.WindowOptions {
 	}
 	o.TitleBarStyle = mygo.TitleBarHiddenInset
 	o.TitleBarHeight = topBar
-	o.TrafficLightPosition = &mygo.Point{X: 18, Y: barMid - 7}
+	o.TrafficLightPosition = &mygo.Point{X: 20, Y: barMid - 7}
 	return o
 }
 

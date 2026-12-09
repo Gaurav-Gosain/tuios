@@ -14,7 +14,7 @@ func (a *App) gitChip(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pa
 	g := p.Git
 	compact := plan.gitCompact
 	summary := gitSummary(g)
-	b := ui.ButtonBase(c.Key("git")).Height(24).Padding(0, 8).Gap(5).Radius(rRow).AlignItems(ui.Center).Shrink(0).
+	b := ui.ButtonBase(c.Key("git")).Height(24).Padding(0, 4).Margin(0, 0, 0, -6).Gap(5).Radius(rRow).AlignItems(ui.Center).Shrink(0).
 		Label(summary).Tooltip(summary + "\n" + a.tip(locales.GitShowChanges(), "changes.toggle"))
 	if plan.sized {
 		b.MaxWidth(plan.gitW)
@@ -23,16 +23,14 @@ func (a *App) gitChip(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pa
 		b.Background(pal.rowHover)
 	}
 	b.Children(func() {
-		ui.Icon(c, branchIcon).Size(12, 12).TextColor(pal.textFaint).Shrink(0)
 		if compact && g.Files > 0 {
 			a.lineCounts(c, pal, g.Added, g.Removed, 12)
 			return
 		}
-		ui.Text(c, branchName(g)).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1).MaxWidth(180)
+		ui.Text(c, "· "+branchName(g)).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1).MaxWidth(180)
 		if st := gitState(g.State); st != "" {
-			ui.Text(c, st).FontSize(fsSmall).TextColor(pal.attnText).SingleLine().Shrink(0)
+			ui.Text(c, st).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine().Shrink(0)
 		}
-		a.lineCounts(c, pal, g.Added, g.Removed, 12)
 	})
 	if b.Clicked() {
 		a.defer_(func() { a.toggleSide(sideChanges) })

@@ -184,6 +184,9 @@
       }
     }
   },
+  "footerMachines": "Machines",
+  "footerMachinesUp": "{count, plural, one {# machine} other {# machines}}",
+  "sidebarAsks": "Asks",
   "footerWorking": "{count, plural, one {# session working} other {# sessions working}}",
   "@footerWorking": {
     "placeholders": {
@@ -1349,6 +1352,15 @@
   "cockpitTabCheckpoints": "Checkpoints",
   "cockpitTabMail": "Mail",
   "cockpitTabBoard": "Board",
+  "cockpitTabList": "List",
+  "cockpitWaitingForYou": "Waiting for you",
+  "cockpitNofM": "{n} of {total}",
+  "cockpitTellInstead": "Tell {name} what to do instead",
+  "cockpitStepSearch": "Search",
+  "cockpitStepFiles": "{count, plural, one {# file} other {# files}}",
+  "cockpitStepLines": "{count, plural, one {# line} other {# lines}}",
+  "cockpitPasteImage": "Paste an image",
+  "statusUnread": "Unread",
   "cockpitThought": "Thinking",
   "cockpitThreadEmpty": "No messages yet",
   "cockpitTodos": "To-dos",

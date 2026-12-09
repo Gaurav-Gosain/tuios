@@ -17,37 +17,37 @@ const sbPanesMax = 4
 
 const sbPaneH = 30
 
+const sbPaneInset = 22
+
+const sbPaneDot = 6
+
 const sbNeedsMax = 5
 
 func (a *App) railSearch(c *ui.Context, pal *palette) {
-	row := ui.Row(c.Key("rail-search")).Height(hControl).Margin(0, 0, 6, 0).Padding(0, 6, 0, 10).Gap(8).AlignItems(ui.Center).
-		Radius(rControl).Background(pal.chip).Cursor(ui.CursorPointer).Label(locales.CommonSearch())
+	row := ui.Row(c.Key("rail-search")).Height(32).Margin(0, 0, 6, 0).Padding(0, 12, 0, 12).Gap(9).AlignItems(ui.Center).
+		Radius(rControl).Background(wellColor(pal)).Cursor(ui.CursorPointer).Label(locales.CommonSearch())
 	if row.Hovered() {
-		row.Background(pal.rowHover).Border(1, pal.kbdBorder)
+		row.Background(pal.rowHover)
 	}
 	if row.Clicked() {
 		c.Invalidate()
 		a.openPalette()
 	}
 	row.Children(func() {
-		ui.Icon(c, searchIcon).Size(14, 14).TextColor(pal.textFaint).Shrink(0)
+		ui.Icon(c, lucideSearch).Size(15, 15).TextColor(pal.textFaint).Shrink(0)
 		oneLine(c, locales.CommonSearch(), fsBody, 0).TextColor(pal.textFaint)
 		ui.Spacer(c)
 		if k := a.keys("palette.open"); k != "" {
-			kbd(c, pal, k)
+			ui.Text(c, k).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine().Shrink(0)
 		}
 	})
 }
 
-func railHeader(c *ui.Context, pal *palette, key, name string, count int, fg ui.Color) {
-	inset := float32(rowInset)
-	if pal.dark {
-		inset++
-	}
-	ui.Row(c.Key(key)).Height(hControl).Margin(4, 0, 2, 0).Padding(0, 6, 0, inset).Gap(6).AlignItems(ui.Center).Children(func() {
-		oneLine(c, name, fsSmall, wMedium).TextColor(fg)
+func railHeader(c *ui.Context, pal *palette, key, name string, count int) {
+	ui.Row(c.Key(key)).Padding(18, 6, 6, rowInset).Gap(6).AlignItems(ui.Center).Children(func() {
+		oneLine(c, name, fsBody, wMedium).TextColor(pal.textMuted)
 		if count > 0 {
-			ui.Text(c, strconv.Itoa(count)).FontSize(fsSmall).TextColor(pal.textFaint).FontFeatures("tnum").Shrink(0)
+			ui.Text(c, strconv.Itoa(count)).FontSize(fsBody).FontWeight(wMedium).TextColor(pal.textFaint).FontFeatures("tnum").Shrink(0)
 		}
 	})
 }
@@ -65,11 +65,8 @@ func (a *App) needsSection(c *ui.Context, pal *palette) {
 	if shown == 0 {
 		return
 	}
-	ui.Column(c.Key("needs")).Margin(0, 0, 12, 0).Children(func() {
-		railHeader(c, pal, "needs-hdr", locales.StatusNeedsYou(), shown, pal.attnText)
-		if a.ck.open {
-			return
-		}
+	ui.Column(c.Key("needs")).Children(func() {
+		railHeader(c, pal, "needs-hdr", locales.StatusNeedsYou(), shown)
 		n := 0
 		for k := range a.sbNeeds {
 			nd := &a.sbNeeds[k]
@@ -143,9 +140,15 @@ func (a *App) shellPanes(s *proto.Session) ([]*proto.Pane, []string) {
 	}
 	h := a.hostOf(s.ID)
 	details := make([]string, len(panes))
+	names := map[string]int{}
+	for _, p := range panes {
+		names[p.PaneName()]++
+	}
 	seen := map[string]int{}
 	for k, p := range panes {
-		details[k] = paneFolder(s, p, h)
+		if names[p.PaneName()] > 1 {
+			details[k] = paneFolder(s, p, h)
+		}
 		seen[p.PaneName()+"\x00"+details[k]]++
 	}
 	for k, p := range panes {
@@ -235,7 +238,7 @@ func paneFolder(s *proto.Session, p *proto.Pane, h *host) string {
 }
 
 func (a *App) paneRow(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pane, detail string, focused bool, h *host) {
-	row := ui.Row(c.Key("pn-"+p.ID)).Height(sbPaneH).Padding(0, 10, 0, rowInset+4).Gap(8).AlignItems(ui.Center).Radius(rRow).
+	row := ui.Row(c.Key("pn-"+p.ID)).Height(sbPaneH).Padding(0, 10, 0, sbPaneInset).Gap(9).AlignItems(ui.Center).Radius(rControl).
 		Cursor(ui.CursorPointer).Label(p.PaneName()).KeepFocus()
 	switch {
 	case focused:
@@ -259,22 +262,22 @@ func (a *App) paneRow(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pa
 	}
 	rowTooltip(c, row, "pn-tip-"+p.ID, h.shortDir(p.WorkDir()))
 	row.Children(func() {
-		ui.Row(c).Width(12).Shrink(0).Justify(ui.Center).Children(func() {
+		ui.Row(c).Width(14).Shrink(0).Justify(ui.Center).Children(func() {
 			if p.Status == proto.Idle && !p.Unread || dotted(p.Status) {
-				icon := terminalIcon
+				icon := lucideTerminal
 				if p.Browser() {
 					icon = globeIcon
 				}
-				ui.Icon(c, icon).Size(12, 12).TextColor(pal.textFaint)
+				ui.Icon(c, icon).Size(14, 14).TextColor(pal.textFaint)
 			} else {
 				statusIconP(c, pal, p.Status, p.Unread, p.Progress, 12)
 			}
 		})
-		name := oneLine(c, p.PaneName(), fsSmall, wMedium).TextColor(pal.textMuted)
+		name := oneLine(c, p.PaneName(), fsBody, wRegular).TextColor(pal.textMuted)
 		if focused {
 			name.TextColor(pal.text)
 		}
-		railDot(c, pal, p.Status)
+		smallDot(c, pal, p.Status, sbPaneDot)
 		ui.Spacer(c)
 		if detail != "" {
 			ui.Text(c, detail).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine().Ellipsis("…").MinWidth(0).Shrink(2).MaxWidth(110)
@@ -283,6 +286,9 @@ func (a *App) paneRow(c *ui.Context, pal *palette, s *proto.Session, p *proto.Pa
 }
 
 func (a *App) newSessionRow(c *ui.Context, pal *palette) {
+	if len(a.st.Sessions) > 0 {
+		return
+	}
 	row := ui.Row(c.Key("rail-new-session")).Height(hControl).Margin(6, 0, 0, 0).Padding(0, 10, 0, rowInset).Gap(8).AlignItems(ui.Center).
 		Radius(rRow).Cursor(ui.CursorPointer).Label(locales.ActionNewSession())
 	hovered := row.Hovered()
@@ -310,8 +316,8 @@ func (a *App) filesRow(c *ui.Context, pal *palette) {
 		return
 	}
 	on := a.rightShown() && a.prefs.Side == sideFiles
-	row := ui.Row(c.Key("rail-files")).Height(hControl).Margin(10, 0, 0, 0).Padding(0, 10, 0, rowInset).Gap(8).AlignItems(ui.Center).
-		Radius(rRow).Cursor(ui.CursorPointer).Label(locales.SideFiles())
+	row := ui.Row(c.Key("rail-files")).Height(36).Padding(0, 10, 0, rowInset).Gap(9).AlignItems(ui.Center).
+		Radius(rControl).Cursor(ui.CursorPointer).Label(locales.SideFiles())
 	switch {
 	case on:
 		row.Background(pal.rowSelected)
@@ -324,8 +330,8 @@ func (a *App) filesRow(c *ui.Context, pal *palette) {
 		a.toggleSide(sideFiles)
 	}
 	row.Children(func() {
-		ui.Icon(c, folderIcon).Size(14, 14).TextColor(pal.textMuted).Shrink(0)
-		oneLine(c, locales.SideFiles(), fsBody, wMedium).TextColor(pal.text).Shrink(0)
+		ui.Icon(c, lucideFolder).Size(15, 15).TextColor(pal.textFaint).Shrink(0)
+		oneLine(c, locales.SideFiles(), fsBody, wRegular).TextColor(pal.textMuted).Shrink(0)
 		ui.Text(c, a.hostOf(s.ID).shortDir(s.WorkDir())).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
 	})
 }

@@ -7,6 +7,7 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo/ui"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 
@@ -60,7 +61,7 @@ func (a *App) agentRow(c *ui.Context, pal *palette, ag client.Agent, need *ckNee
 	if need != nil {
 		it = need.Item
 	}
-	row := ui.Row(c.Key("ag-"+ag.Window)).Height(sbAgentH).Padding(0, 10, 0, rowInset+4).Gap(8).AlignItems(ui.Center).Radius(rRow).
+	row := ui.Row(c.Key("ag-"+ag.Window)).MinHeight(sbAgentH).Padding(6, 10, 6, rowInset).Gap(10).AlignItems(ui.Start).Radius(rControl).
 		Cursor(ui.CursorPointer).Label(ag.Name)
 	if row.Hovered() {
 		row.Background(pal.rowHover)
@@ -72,28 +73,25 @@ func (a *App) agentRow(c *ui.Context, pal *palette, ag client.Agent, need *ckNee
 		a.showInCockpit(ag.Key())
 	}
 	verb, rest := ckLine2(ag, it)
+	if it != nil && (it.Kind == daemonclient.AttentionQuestion || it.Kind == daemonclient.AttentionAsk) {
+		verb = locales.SidebarAsks()
+	}
 	if ckSilent(ag) && it == nil {
 		c.After(time.Second)
 	}
 	pointerTooltip(c, row, "ag-tip-"+ag.Window, locales.SidebarAgentTip())
-	st, unread := a.ckShownStatus(ag, it)
+	st, _ := a.ckShownStatus(ag, it)
 	if need != nil && st != proto.Failed {
-		st, unread = proto.Waiting, true
+		st = proto.Waiting
 	}
 	row.Children(func() {
-		if dotted(st) {
-			agentIcon(c, pal, ag.Harness)
-		} else {
-			ui.Row(c).Size(20, 20).Shrink(0).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-				ckMark(c, pal, st, unread, 12)
-			})
-		}
+		brandTile(c, ag.Harness, 20).Margin(2, 0, 0, 0)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
 				if l := a.ckAttemptLetter(ag); l != "" {
 					attemptChip(c, pal, l)
 				}
-				oneLine(c, sbAgentName(a.ckAgentName(ag), ag.Harness), fsSmall, wMedium).TextColor(pal.text)
+				oneLine(c, sbAgentName(a.ckAgentName(ag), ag.Harness), fsBody, wMedium).TextColor(pal.text)
 				railDot(c, pal, st)
 				ui.Spacer(c)
 				if ag.StateAt > 0 && need != nil {
@@ -102,9 +100,6 @@ func (a *App) agentRow(c *ui.Context, pal *palette, ag client.Agent, need *ckNee
 			})
 			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 				if ag.Harness != "" {
-					if a.ck.agentHarnesses() > 1 {
-						ui.Icon(c, harnessIcon(ag.Harness)).Size(12, 12).TextColor(pal.textMuted).Shrink(0).Tooltip(harnessName(ag.Harness))
-					}
 					if verb == "" && rest == "" {
 						ui.Text(c, harnessName(ag.Harness)).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine().Shrink(0)
 					}

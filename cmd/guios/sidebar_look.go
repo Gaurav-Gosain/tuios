@@ -37,7 +37,7 @@ func (a *App) agentPaneRow(c *ui.Context, pal *palette, s *proto.Session, ag cli
 	if need != nil && st != proto.Failed {
 		st, unread = proto.Waiting, true
 	}
-	row := ui.Row(c.Key("pn-"+ag.Window)).Height(sbPaneH).Padding(0, 10, 0, rowInset+4).Gap(8).AlignItems(ui.Center).Radius(rRow).
+	row := ui.Row(c.Key("pn-"+ag.Window)).Height(sbPaneH).Padding(0, 10, 0, sbPaneInset).Gap(9).AlignItems(ui.Center).Radius(rControl).
 		Cursor(ui.CursorPointer).Label(ag.Name)
 	switch {
 	case focused:
@@ -53,18 +53,18 @@ func (a *App) agentPaneRow(c *ui.Context, pal *palette, s *proto.Session, ag cli
 	}
 	pointerTooltip(c, row, "pn-tip-"+ag.Window, locales.SidebarAgentTip())
 	row.Children(func() {
-		ui.Row(c).Width(12).Shrink(0).Justify(ui.Center).Children(func() {
+		ui.Row(c).Width(14).Shrink(0).Justify(ui.Center).Children(func() {
 			if st == proto.Idle && !unread || dotted(st) {
-				ui.Icon(c, harnessIcon(ag.Harness)).Size(12, 12).TextColor(pal.textFaint)
+				ui.Icon(c, lucideTerminal).Size(14, 14).TextColor(pal.textFaint)
 			} else {
 				ckMark(c, pal, st, unread, 12)
 			}
 		})
-		name := oneLine(c, sbAgentName(a.ckAgentName(ag), ag.Harness), fsSmall, wMedium).TextColor(pal.textMuted)
+		name := oneLine(c, sbAgentName(a.ckAgentName(ag), ag.Harness), fsBody, wRegular).TextColor(pal.textMuted)
 		if focused {
 			name.TextColor(pal.text)
 		}
-		railDot(c, pal, st)
+		smallDot(c, pal, st, sbPaneDot)
 		ui.Spacer(c)
 	})
 }

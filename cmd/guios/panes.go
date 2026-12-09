@@ -494,10 +494,7 @@ func (a *App) paneHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 	showDir := dir != title || hostOf.remote()
 	sameGit := false
 	if multi && !hostOf.remote() {
-		sdir, sbranch := sharedPlace(s)
-		if sdir != "" && p.WorkDir() == sdir {
-			showDir = false
-		}
+		_, sbranch := sharedPlace(s)
 		sameGit = p.Git != nil && sbranch != "" && branchName(p.Git) == sbranch
 	}
 	planDir := dir
@@ -505,7 +502,7 @@ func (a *App) paneHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 		planDir = hostOf.name + "\u2003\u2003" + dir
 	}
 	plan := a.planHeader(c, p, title, planDir, showDir, sameGit, pad, multi, top && right)
-	h := ui.Row(c.Key("hdr")).Height(paneHeaderH(top)).Shrink(0).AlignItems(ui.Center).Padding(0, headerEnd, 0, pad).Gap(sp2)
+	h := ui.Row(c.Key("hdr")).Height(paneHeaderH(top)).Shrink(0).AlignItems(ui.Center).Padding(0, headerEnd, 0, pad).Gap(9)
 	if c.Modifiers() == ui.Cmd|ui.Shift && !p.Browser() {
 		if h.Clicked() {
 			sid, pid := s.ID, p.ID
@@ -539,14 +536,14 @@ func (a *App) paneHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 			}
 		}
 		grip.Children(func() {
-			a.paneIcon(c, pal, p, 14)
+			a.paneTile(c, pal, p)
 			if plan.noTitle {
 				grip.Tooltip(title)
 				return
 			}
 			titleColor := pal.text
-			if multi && focused {
-				titleColor = pal.accentText
+			if multi && !focused {
+				titleColor = pal.textMuted
 			}
 			name := oneLine(c, title, fsBody, wMedium)
 			if !motionStill {
@@ -558,11 +555,14 @@ func (a *App) paneHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 			} else {
 				name.MinWidth(min(plan.titleW, titleKeep))
 			}
+			if st, _, _ := a.paneMark(p); dotted(st) {
+				railDot(c, pal, st)
+			}
 			if showDir && plan.folderW > 0 {
 				if !hostOf.remote() {
 					cut := startCut(c, dir, fsSmall, plan.folderW)
 					ui.Box(c.Key("folder")).Width(plan.folderW).Shrink(0).Clip().Children(func() {
-						t := ui.Text(c, cut).FontSize(fsSmall).TextColor(pal.textMuted).SingleLine()
+						t := ui.Text(c, cut).FontSize(fsSmall).TextColor(pal.textFaint).SingleLine()
 						if cut != dir {
 							t.Tooltip(dir)
 						}
@@ -577,7 +577,7 @@ func (a *App) paneHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 				}
 			}
 		})
-		if p.Git != nil && plan.git {
+		if p.Git != nil && plan.git && !plan.gitCompact {
 			a.gitChip(c, pal, s, p, plan)
 		}
 		a.paneChips(c, pal, p, multi, plan)
@@ -593,25 +593,15 @@ func (a *App) paneHeader(c *ui.Context, pal *palette, bar ui.TitleBar, shown flo
 			gap.DragWindow()
 		}
 		ui.Row(c.Key("buttons")).AlignItems(ui.Center).Shrink(0).Children(func() {
-			if top && right && !plan.noShowRight {
+			if top && right && !plan.noShowRight && (hovered || a.rightShown()) {
 				a.showRightButton(c, pal)
 			}
 		})
+		if plan.controls {
+			a.paneControls(c, pal, s, p, !dragging, multi)
+		}
 		if top && right {
 			a.controlsRoom(c, 8)
-		}
-		if plan.controls {
-			show := hovered && !dragging
-			strip := ui.Row(c.Key("controls-over")).Absolute().Top(0).Bottom(0).Right(headerEnd + a.cornerW(top && right)).AlignItems(ui.Center)
-			if !show {
-				strip.PassThrough()
-			}
-			strip.Opacity(strip.Animate("shown", b2f(show), dHoverOut)).Children(func() {
-				ui.Row(c.Key("controls-strip")).Radius(rControl).Padding(1).Background(pal.popover).Border(1, pal.kbdBorder).
-					Shadow(0, 1, 3, 0, pal.cardShadow).Children(func() {
-					a.paneControls(c, pal, s, p, show, multi)
-				})
-			})
 		}
 	})
 	return dragging
@@ -630,6 +620,33 @@ func (a *App) paneMark(p *proto.Pane) (st proto.Status, unread, mark bool) {
 		}
 	}
 	return proto.Idle, false, p.Agent != ""
+}
+
+func (a *App) paneTile(c *ui.Context, pal *palette, p *proto.Pane) {
+	if h := a.paneHarness(p); h != "" {
+		brandTile(c, h, 16)
+		return
+	}
+	if st, unread, mark := a.paneMark(p); mark && !dotted(st) && st != proto.Idle {
+		statusIconP(c, pal, st, unread, p.Progress, 14)
+		return
+	}
+	icon := programIcon(p)
+	if icon == terminalIcon {
+		icon = lucideTerminal
+	}
+	ui.Icon(c, icon).Size(15, 15).TextColor(pal.textFaint)
+}
+
+func (a *App) paneHarness(p *proto.Pane) string {
+	if a.ck.loaded && !a.hostOf(p.ID).remote() {
+		for _, ag := range a.ck.agents {
+			if ag.Host == "" && ag.Window == p.ID && ag.Harness != "" {
+				return ag.Harness
+			}
+		}
+	}
+	return p.Agent
 }
 
 func (a *App) paneIcon(c *ui.Context, pal *palette, p *proto.Pane, size float32) {
@@ -685,17 +702,16 @@ func (a *App) paneControls(c *ui.Context, pal *palette, s *proto.Session, p *pro
 		ctl.Invisible()
 	}
 	ctl.Opacity(ctl.Animate("shown", b2f(show), dHoverOut)).Children(func() {
-		iconButton(c, "split-r", splitRightIcon, a.tip(locales.ActionSplitRight(), "pane.split.right"), pal, func() { a.splitPane(s, p.ID, "right") })
-		iconButton(c, "split-d", splitDownIcon, a.tip(locales.ActionSplitDown(), "pane.split.down"), pal, func() { a.splitPane(s, p.ID, "down") })
+		iconButtonS(c, "split-r", lucideSplit, a.tip(locales.ActionSplitRight(), "pane.split.right"), pal, 15, func() { a.splitPane(s, p.ID, "right") })
 		if multi {
 			sid, pid := s.ID, p.ID
 			zoom := func() { a.defer_(func() { a.zoomPane(a.session(sid), pid) }) }
 			if s.Zoomed == p.ID {
-				iconButton(c, "zoom", unzoomIcon, a.tip(locales.PaneShowAll(), "pane.zoom"), pal, zoom)
+				iconButtonS(c, "zoom", unzoomIcon, a.tip(locales.PaneShowAll(), "pane.zoom"), pal, 15, zoom)
 			} else {
-				iconButton(c, "zoom", zoomIcon, a.tip(locales.ActionZoomPane(), "pane.zoom"), pal, zoom)
+				iconButtonS(c, "zoom", lucideZoom, a.tip(locales.ActionZoomPane(), "pane.zoom"), pal, 15, zoom)
 			}
-			iconButton(c, "close", closeIcon, a.tip(locales.PaneClose(), "pane.close"), pal, func() { a.defer_(func() { a.closePane(a.session(sid), pid, true) }) })
+			iconButtonS(c, "close", lucideClose, a.tip(locales.PaneClose(), "pane.close"), pal, 15, func() { a.defer_(func() { a.closePane(a.session(sid), pid, true) }) })
 		}
 	})
 }
@@ -792,12 +808,7 @@ type headerPlan struct {
 
 const headerEnd = 12
 
-func paneHeaderH(top bool) float32 {
-	if top {
-		return headerH
-	}
-	return hRow
-}
+func paneHeaderH(bool) float32 { return headerH }
 
 func sharedPlace(s *proto.Session) (dir, branch string) {
 	dirs, branches := map[string]int{}, map[string]int{}
@@ -940,7 +951,7 @@ func (a *App) planHeader(c *ui.Context, p *proto.Pane, title, dir string, showDi
 		stateN += sp2 + hControl
 		stateMin += sp2 + hControl
 	}
-	process := p.Process != "" && p.Status != proto.Exited && !strings.EqualFold(p.Process, title)
+	process := false
 	processN := float32(0)
 	if process {
 		processN = chipPad + natural(c, p.Process, fsSmall, 0) + 1
@@ -965,6 +976,9 @@ func (a *App) planHeader(c *ui.Context, p *proto.Pane, title, dir string, showDi
 	plan := headerPlan{sized: true}
 	room := w - pad - headerEnd - (14 + sp2 + sp2) - 2*sp2
 	plan.controls = w >= 260
+	if plan.controls {
+		room -= paneControlsW(multi)
+	}
 	room -= a.cornerW(corner)
 	if corner && room < 0 && !a.rightShown() {
 		plan.noShowRight = true

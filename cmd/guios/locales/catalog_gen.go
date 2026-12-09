@@ -1276,6 +1276,36 @@ func (msgs Messages) FooterNeedsYou(count int) string {
 	return Catalog.Format(msgs.locale, "footerNeedsYou", map[string]any{"count": count})
 }
 
+// FooterMachines says "Machines"
+// in the language the app shows.
+func FooterMachines() string { return In(i18n.Locale()).FooterMachines() }
+
+// FooterMachines says "Machines"
+// in the language of msgs.
+func (msgs Messages) FooterMachines() string {
+	return Catalog.Format(msgs.locale, "footerMachines", nil)
+}
+
+// FooterMachinesUp says "{count, plural, one {# machine} other {# machines}}"
+// in the language the app shows.
+func FooterMachinesUp(count int) string { return In(i18n.Locale()).FooterMachinesUp(count) }
+
+// FooterMachinesUp says "{count, plural, one {# machine} other {# machines}}"
+// in the language of msgs.
+func (msgs Messages) FooterMachinesUp(count int) string {
+	return Catalog.Format(msgs.locale, "footerMachinesUp", map[string]any{"count": count})
+}
+
+// SidebarAsks says "Asks"
+// in the language the app shows.
+func SidebarAsks() string { return In(i18n.Locale()).SidebarAsks() }
+
+// SidebarAsks says "Asks"
+// in the language of msgs.
+func (msgs Messages) SidebarAsks() string {
+	return Catalog.Format(msgs.locale, "sidebarAsks", nil)
+}
+
 // FooterWorking says "{count, plural, one {# session working} other {# sessions working}}"
 // in the language the app shows.
 func FooterWorking(count int) string { return In(i18n.Locale()).FooterWorking(count) }
@@ -7790,6 +7820,96 @@ func CockpitTabBoard() string { return In(i18n.Locale()).CockpitTabBoard() }
 // in the language of msgs.
 func (msgs Messages) CockpitTabBoard() string {
 	return Catalog.Format(msgs.locale, "cockpitTabBoard", nil)
+}
+
+// CockpitTabList says "List"
+// in the language the app shows.
+func CockpitTabList() string { return In(i18n.Locale()).CockpitTabList() }
+
+// CockpitTabList says "List"
+// in the language of msgs.
+func (msgs Messages) CockpitTabList() string {
+	return Catalog.Format(msgs.locale, "cockpitTabList", nil)
+}
+
+// CockpitWaitingForYou says "Waiting for you"
+// in the language the app shows.
+func CockpitWaitingForYou() string { return In(i18n.Locale()).CockpitWaitingForYou() }
+
+// CockpitWaitingForYou says "Waiting for you"
+// in the language of msgs.
+func (msgs Messages) CockpitWaitingForYou() string {
+	return Catalog.Format(msgs.locale, "cockpitWaitingForYou", nil)
+}
+
+// CockpitNofM says "{n} of {total}"
+// in the language the app shows.
+func CockpitNofM(n string, total string) string { return In(i18n.Locale()).CockpitNofM(n, total) }
+
+// CockpitNofM says "{n} of {total}"
+// in the language of msgs.
+func (msgs Messages) CockpitNofM(n string, total string) string {
+	return Catalog.Format(msgs.locale, "cockpitNofM", map[string]any{"n": n, "total": total})
+}
+
+// CockpitTellInstead says "Tell {name} what to do instead"
+// in the language the app shows.
+func CockpitTellInstead(name string) string { return In(i18n.Locale()).CockpitTellInstead(name) }
+
+// CockpitTellInstead says "Tell {name} what to do instead"
+// in the language of msgs.
+func (msgs Messages) CockpitTellInstead(name string) string {
+	return Catalog.Format(msgs.locale, "cockpitTellInstead", map[string]any{"name": name})
+}
+
+// CockpitStepSearch says "Search"
+// in the language the app shows.
+func CockpitStepSearch() string { return In(i18n.Locale()).CockpitStepSearch() }
+
+// CockpitStepSearch says "Search"
+// in the language of msgs.
+func (msgs Messages) CockpitStepSearch() string {
+	return Catalog.Format(msgs.locale, "cockpitStepSearch", nil)
+}
+
+// CockpitStepFiles says "{count, plural, one {# file} other {# files}}"
+// in the language the app shows.
+func CockpitStepFiles(count int) string { return In(i18n.Locale()).CockpitStepFiles(count) }
+
+// CockpitStepFiles says "{count, plural, one {# file} other {# files}}"
+// in the language of msgs.
+func (msgs Messages) CockpitStepFiles(count int) string {
+	return Catalog.Format(msgs.locale, "cockpitStepFiles", map[string]any{"count": count})
+}
+
+// CockpitStepLines says "{count, plural, one {# line} other {# lines}}"
+// in the language the app shows.
+func CockpitStepLines(count int) string { return In(i18n.Locale()).CockpitStepLines(count) }
+
+// CockpitStepLines says "{count, plural, one {# line} other {# lines}}"
+// in the language of msgs.
+func (msgs Messages) CockpitStepLines(count int) string {
+	return Catalog.Format(msgs.locale, "cockpitStepLines", map[string]any{"count": count})
+}
+
+// CockpitPasteImage says "Paste an image"
+// in the language the app shows.
+func CockpitPasteImage() string { return In(i18n.Locale()).CockpitPasteImage() }
+
+// CockpitPasteImage says "Paste an image"
+// in the language of msgs.
+func (msgs Messages) CockpitPasteImage() string {
+	return Catalog.Format(msgs.locale, "cockpitPasteImage", nil)
+}
+
+// StatusUnread says "Unread"
+// in the language the app shows.
+func StatusUnread() string { return In(i18n.Locale()).StatusUnread() }
+
+// StatusUnread says "Unread"
+// in the language of msgs.
+func (msgs Messages) StatusUnread() string {
+	return Catalog.Format(msgs.locale, "statusUnread", nil)
 }
 
 // CockpitThought says "Thinking"

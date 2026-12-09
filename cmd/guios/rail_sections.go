@@ -51,7 +51,7 @@ func (a *App) railSections(c *ui.Context, pal *palette) {
 			a.needsSection(c, pal)
 		case "sessions":
 			if local := a.local(); local.loaded {
-				for _, g := range a.hostGroups(local) {
+				for _, g := range a.withUpHosts(a.hostGroups(local)) {
 					a.groupView(c, pal, g, gi, &n)
 					gi++
 				}
@@ -61,7 +61,6 @@ func (a *App) railSections(c *ui.Context, pal *palette) {
 			}
 			a.machinesSection(c, pal, &gi, &n)
 		case "files":
-			a.filesRow(c, pal)
 		case config.SidebarSectionCustom:
 			a.railCustomView(c, pal)
 		case config.SidebarSectionPane:

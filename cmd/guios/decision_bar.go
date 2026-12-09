@@ -16,8 +16,8 @@ import (
 )
 
 const (
-	hDecisionBar = 44
-	barInset     = 8
+	hDecisionBar = 50
+	barInset     = 12
 )
 
 func (a *App) barLift(body ui.Element, t *terminal.Terminal, deciding bool) float32 {
@@ -81,19 +81,20 @@ func (a *App) decisionBar(c *ui.Context, pal *palette, p *proto.Pane, focused bo
 	if verb == "" {
 		verb = locales.CockpitWaits(ag.Name, ago(it.Since/int64(time.Millisecond), now))
 	}
-	bar := ui.Row(c.Key("decision")).Absolute().Left(barInset).Right(barInset).Bottom(barInset).Height(hDecisionBar).Padding(0, 6, 0, 14).Gap(10).
+	bar := ui.Row(c.Key("decision")).Absolute().Left(barInset).Right(barInset).Bottom(barInset).Height(hDecisionBar).Padding(0, 9, 0, 16).Gap(10).
 		Radius(rPane).AlignItems(ui.Center).Background(pal.popover).Transition(openMotion())
 	raised(bar, pal)
 	bar.Children(func() {
 		needDot(c, pal, 7)
-		oneLine(c, verb, fsBody, wSemibold).TextColor(pal.text).Shrink(0)
+		oneLine(c, verb, fsBody, wMedium).TextColor(pal.text).Shrink(0)
 		switch {
 		case armed:
-			oneLine(c, locales.CockpitClickAgain(), fsSmall, wMedium).TextColor(pal.attnText).Shrink(1)
+			oneLine(c, locales.CockpitClickAgain(), fsSmall, wMedium).TextColor(pal.text).Grow(1).Shrink(1)
 		case target != "":
-			oneLine(c, target, fsCode, 0).Font(a.termFamily()).TextColor(pal.textMuted).Shrink(1).Tooltip(target)
+			oneLine(c, target, fsCode, 0).Font(a.termFamily()).TextColor(pal.textMuted).Grow(1).Shrink(1).Tooltip(target)
+		default:
+			ui.Spacer(c)
 		}
-		ui.Spacer(c)
 		switch {
 		case unread:
 			oneLine(c, locales.CockpitAnswerInPane(), fsSmall, 0).TextColor(pal.textFaint).Shrink(0)
@@ -185,7 +186,7 @@ func barAskLines(lines []string) (string, string) {
 }
 
 func inkButton(c *ui.Context, key, label, keys string, primary bool, pal *palette) bool {
-	b := ui.ButtonBase(c.Key(key)).Height(hControl).Padding(0, sp3, 0, sp3).Gap(sp2).Radius(rControl).AlignItems(ui.Center).Shrink(0).Label(label)
+	b := ui.ButtonBase(c.Key(key)).Height(32).Padding(0, sp3, 0, sp3).Gap(sp2).Radius(rControl).AlignItems(ui.Center).Shrink(0).Label(label)
 	if keys != "" {
 		b.Tooltip(label + " (" + keys + ")")
 	}

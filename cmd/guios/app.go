@@ -826,7 +826,7 @@ func (a *App) ensureTerm(id string) {
 }
 
 const (
-	termPadX = 10
+	termPadX = 16
 	termPadY = 6
 )
 

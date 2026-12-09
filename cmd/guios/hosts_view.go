@@ -18,8 +18,38 @@ import (
 
 var hostIcon = glyph("f7-desktopcomputer")
 
+func (a *App) withUpHosts(gs []group) []group {
+	for _, h := range a.hosts[1:] {
+		if h.conn != connReady {
+			continue
+		}
+	next:
+		for _, g := range a.hostGroups(h) {
+			for i := range gs {
+				if strings.EqualFold(gs[i].project.Name, g.project.Name) {
+					gs[i].sessions = append(gs[i].sessions, g.sessions...)
+					continue next
+				}
+			}
+			gs = append(gs, g)
+		}
+	}
+	return gs
+}
+
+func (a *App) hostsDown() []*host {
+	var down []*host
+	for _, h := range a.hosts[1:] {
+		if h.conn != connReady {
+			down = append(down, h)
+		}
+	}
+	return down
+}
+
 func (a *App) machinesSection(c *ui.Context, pal *palette, gi, n *int) {
-	if len(a.hosts) < 2 {
+	down := a.hostsDown()
+	if len(down) == 0 {
 		return
 	}
 	top := float32(18)
@@ -32,7 +62,7 @@ func (a *App) machinesSection(c *ui.Context, pal *palette, gi, n *int) {
 	}
 	ui.Row(c.Key("machines")).Height(28).Margin(top, 0, 3, 0).Padding(0, 6, 0, inset).Gap(6).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, locales.MachinesTitle()).FontSize(12.5).FontWeight(600).TextColor(pal.textMuted).SingleLine()
-		ui.Textf(c, "%d", len(a.hosts)-1).FontSize(12.5).TextColor(pal.textFaint).FontFeatures("tnum")
+		ui.Textf(c, "%d", len(down)).FontSize(12.5).TextColor(pal.textFaint).FontFeatures("tnum")
 		ui.Spacer(c)
 		b := ui.ButtonBase(c.Key("add-machine")).Size(20, 20).Radius(5).Center().TextColor(pal.textFaint).
 			Label(locales.MachineAdd()).Tooltip(locales.MachineAdd())
@@ -45,7 +75,7 @@ func (a *App) machinesSection(c *ui.Context, pal *palette, gi, n *int) {
 		}
 	})
 	*gi++
-	for _, h := range a.hosts[1:] {
+	for _, h := range down {
 		a.machineRow(c, pal, h)
 		if a.prefs.Collapsed[machineKey(h)] {
 			continue
