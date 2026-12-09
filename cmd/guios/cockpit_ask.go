@@ -57,7 +57,7 @@ func (a *App) ckAskFor(what askWhat) {
 	q.target = name
 	switch what {
 	case askOnce, askAlways, askDeny:
-		if r.item == nil || !ckAnswerable(*r.item) {
+		if r.item == nil || !a.ckAnswerable(*r.item) {
 			return
 		}
 		if what == askDeny && !a.ckCanReject() {
@@ -140,7 +140,7 @@ func (a *App) ckAllowChord() {
 		return
 	}
 	r, ok := a.ckSelected()
-	if !ok || r.item == nil || !ckAnswerable(*r.item) || ckIsQuestion(*r.item) {
+	if !ok || r.item == nil || !a.ckAnswerable(*r.item) || ckIsQuestion(*r.item) {
 		a.ck.nothingAt, a.ck.nothingOff = time.Now(), false
 		a.ck.nothingQuestion = ok && r.item != nil && ckIsQuestion(*r.item)
 		return

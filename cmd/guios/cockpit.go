@@ -172,6 +172,16 @@ func (a *App) cockpitClient() *client.Client {
 	return nil
 }
 
+func (a *App) ckClientOf(host string) *client.Client {
+	if host == "" {
+		return a.cockpitClient()
+	}
+	if h := a.hostNamed(host); h != nil && h.conn == connReady {
+		return h.cl
+	}
+	return nil
+}
+
 func (a *App) toggleCockpit() {
 	if a.ck.open {
 		a.closeCockpit()
@@ -616,7 +626,7 @@ func (a *App) ckSelectedAgent() (client.Agent, bool) {
 func (a *App) goToAgent(ag client.Agent) {
 	var s *proto.Session
 	for i := range a.st.Sessions {
-		if t := &a.st.Sessions[i]; (t.Name == ag.Session || t.ID == ag.Session) && !a.hostOf(t.ID).remote() {
+		if t := &a.st.Sessions[i]; (t.Name == ag.Session || t.ID == ag.Session) && strings.EqualFold(a.hostOf(t.ID).name, ag.Host) {
 			s = t
 		}
 	}

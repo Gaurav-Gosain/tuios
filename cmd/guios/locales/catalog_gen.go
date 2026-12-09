@@ -11336,6 +11336,18 @@ func (msgs Messages) CockpitAnswerFailed() string {
 	return Catalog.Format(msgs.locale, "cockpitAnswerFailed", nil)
 }
 
+// CockpitAnswerNeedsGrant says "Not sent: {host} does not let this computer answer prompts. On {host}, add {grants} to allow in {table} in the tuios …"
+// in the language the app shows.
+func CockpitAnswerNeedsGrant(host string, grants string, table string) string {
+	return In(i18n.Locale()).CockpitAnswerNeedsGrant(host, grants, table)
+}
+
+// CockpitAnswerNeedsGrant says "Not sent: {host} does not let this computer answer prompts. On {host}, add {grants} to allow in {table} in the tuios …"
+// in the language of msgs.
+func (msgs Messages) CockpitAnswerNeedsGrant(host string, grants string, table string) string {
+	return Catalog.Format(msgs.locale, "cockpitAnswerNeedsGrant", map[string]any{"host": host, "grants": grants, "table": table})
+}
+
 // ToastPaneTooSmall says "This pane is too small to split. Close a pane or make the window wider."
 // in the language the app shows.
 func ToastPaneTooSmall() string { return In(i18n.Locale()).ToastPaneTooSmall() }

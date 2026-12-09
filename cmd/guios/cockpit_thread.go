@@ -83,7 +83,7 @@ type ckItem struct {
 func threadKey(ag client.Agent) string { return ag.Session + "\x00" + ag.Window }
 
 func (a *App) fetchThread(ag client.Agent, fresh bool) {
-	cl := a.cockpitClient()
+	cl := a.ckClientOf(ag.Host)
 	if cl == nil || ag.Window == "" {
 		return
 	}
