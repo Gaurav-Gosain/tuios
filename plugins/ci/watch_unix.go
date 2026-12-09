@@ -18,6 +18,10 @@ func hold(f *os.File) {
 	_ = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
 }
 
+func release(f *os.File) {
+	_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+}
+
 // held says a process holds the lock of f.
 func held(f *os.File) bool {
 	if syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB) == nil {

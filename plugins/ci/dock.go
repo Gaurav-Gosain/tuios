@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -157,10 +158,15 @@ func dockRun() int {
 			return 0
 		}
 	}
+	showBuild(f)
+	return 0
+}
+
+func showBuild(f focus) {
 	g, err := newGH()
 	if err != nil {
 		cell("")
-		return 0
+		return
 	}
 	b, ok, _, err := buildOf(g, f.Repo, f.SHA)
 	switch {
@@ -177,7 +183,6 @@ func dockRun() int {
 		// A build that passed some time ago says nothing.
 		cell("")
 	}
-	return 0
 }
 
 func newestFocus() bool {
@@ -318,6 +323,9 @@ type watcher struct {
 	text       string
 	okUntil    time.Time
 	quit       func()
+	failed     map[string]string
+	pokes      atomic.Int64
+	drawn      int64
 }
 
 // watchRun is "tuios-ci watch OWNER/REPO".
@@ -349,7 +357,7 @@ func watchRun(repo string) int {
 	m := newModel(g, repo, sha)
 	m.headless = true
 	msgs := make(chan Msg, 64)
-	w := &watcher{repo: repo, g: g, seen: map[string]bool{}, told: map[string]bool{}}
+	w := &watcher{repo: repo, g: g, seen: map[string]bool{}, told: map[string]bool{}, failed: map[string]string{}}
 	// observe runs in the loop, so the quit must not wait on the channel.
 	w.quit = func() {
 		select {
@@ -358,7 +366,10 @@ func watchRun(repo string) int {
 		}
 	}
 	m.observe = w.observe
-	onPoke(func() { msgs <- watchFocus{} })
+	onPoke(func() {
+		w.pokes.Add(1)
+		msgs <- watchFocus{}
+	})
 	go func() {
 		for {
 			time.Sleep(cellEvery)
@@ -367,13 +378,55 @@ func watchRun(repo string) int {
 	}()
 	run(m, msgs)
 	// "CI ok" stays a moment, then goes.
-	if wait := time.Until(w.okUntil); wait > 0 {
-		time.Sleep(wait)
-		if f := readFocus(); f.Repo == repo && w.shown == "ok" {
-			cell("")
+wait:
+	for d := time.Until(w.okUntil); d > 0; d = time.Until(w.okUntil) {
+		select {
+		case <-msgs:
+			f := readFocus()
+			if w.stale(m, f) {
+				break wait
+			}
+			w.draw(m, f)
+		case <-time.After(d):
 		}
 	}
+	w.finish(m, lock)
 	return 0
+}
+
+func (w *watcher) stale(m *model, f focus) bool {
+	if f.Repo != w.repo {
+		return false
+	}
+	b, found := buildIn(m, f.SHA)
+	return !found || active(b.State)
+}
+
+func buildIn(m *model, sha string) (Build, bool) {
+	for _, b := range m.all {
+		if b.IsBuild && b.SHA == sha {
+			return b, true
+		}
+	}
+	return Build{}, false
+}
+
+func (w *watcher) finish(m *model, lock *os.File) {
+	dl, err := os.OpenFile(filepath.Join(stateDir(), "dock.lock"), os.O_RDWR|os.O_CREATE, 0o600)
+	if err == nil {
+		defer dl.Close()
+		hold(dl)
+	}
+	f := readFocus()
+	stale := w.stale(m, f)
+	if !stale {
+		w.drawn = -1
+		w.draw(m, f)
+	}
+	release(lock)
+	if stale {
+		showBuild(f)
+	}
 }
 
 // focusOn moves the model to the commit of the focus, when it is in this
@@ -425,6 +478,7 @@ func (w *watcher) observe(m *model) {
 func (w *watcher) tell(b Build) {
 	switch b.State {
 	case "success":
+		w.okUntil = time.Now().Add(okFor)
 		notify("Build passed: "+b.Title, "info")
 	case "failure":
 		f := firstFailure(w.g, w.repo, b)
@@ -447,14 +501,7 @@ func (w *watcher) draw(m *model, f focus) {
 	if f.Repo != w.repo {
 		return
 	}
-	var b Build
-	found := false
-	for _, x := range m.all {
-		if x.IsBuild && x.SHA == f.SHA {
-			b, found = x, true
-			break
-		}
-	}
+	b, found := buildIn(m, f.SHA)
 	text, kind := "", ""
 	switch {
 	case !found:
@@ -465,19 +512,19 @@ func (w *watcher) draw(m *model, f focus) {
 		}
 		text, kind = runningText(b, fc), "running"
 	case b.State == "failure":
-		if w.shown == "failure:"+b.SHA {
-			return
+		t, ok := w.failed[b.SHA]
+		if !ok {
+			t = failedText(firstFailure(w.g, w.repo, b))
+			w.failed[b.SHA] = t
 		}
-		text, kind = failedText(firstFailure(w.g, w.repo, b)), "failure:"+b.SHA
-	case b.State == "success" && w.seen[b.SHA]:
-		if w.shown != "ok" {
-			w.okUntil = time.Now().Add(okFor)
-		}
+		text, kind = t, "failure:"+b.SHA
+	case b.State == "success" && w.seen[b.SHA] && time.Now().Before(w.okUntil):
 		text, kind = green+"CI ok"+plain, "ok"
 	}
-	if kind == w.shown && text == w.text {
+	pokes := w.pokes.Load()
+	if kind == w.shown && text == w.text && pokes == w.drawn {
 		return
 	}
-	w.shown, w.text = kind, text
+	w.shown, w.text, w.drawn = kind, text, pokes
 	cell(text)
 }
