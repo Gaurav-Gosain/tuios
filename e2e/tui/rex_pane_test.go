@@ -211,6 +211,61 @@ func TestRexPaneDetachAndReattach(t *testing.T) {
 	alive(t, term, "after the Rex pane round trip")
 }
 
+// TestRexPaneDropsTerminalStringsFromInput: rex-attach sends the keys of
+// its pane to the Rex shell. A keyboard never sends an OSC, DCS or APC
+// string, so an answer of the outer terminal must not reach the shell as
+// typed input. TestRexPaneDetachAndReattach shows that the detach key, an
+// APC string, still detaches.
+//
+// How it could pass wrongly, written down first:
+//   - The shell could read nothing at all: the plain keys typed between the
+//     strings must arrive, in order.
+//   - The program could read before the keys arrive: it waits for its ready
+//     line, and reads what the terminal holds two seconds later.
+//
+// NEGATIVE CONTROL: with rexForwardInput sending every read as it came, the
+// program reads the OSC 52, APC and DCS answers (1b5d, 1b5f, 1b50) and the
+// test fails.
+func TestRexPaneDropsTerminalStringsFromInput(t *testing.T) {
+	requireReal(t, "it runs a Rex server and a bridge process in a pane")
+	addr, _ := rexScratch(t)
+	base := t.TempDir()
+	term := startIn(t, base, startOpts{args: []string{"new", "work"}})
+	waitBoot(t, term)
+
+	if out, err := tuiosCLI(t, base, "new-window", "rx", "-s", "work", "--rex", addr); err != nil {
+		t.Fatalf("new-window --rex: %v\n%s", err, out)
+	}
+	capture := func() string {
+		out, _ := tuiosCLI(t, base, "capture-pane", "-s", "work", "-w", "rx", "--scrollback")
+		return out
+	}
+	if out, err := tuiosCLI(t, base, "send-text", "-s", "work", "-w", "rx", "echo REX-'4'2\n"); err != nil {
+		t.Fatalf("send-text: %v\n%s", err, out)
+	}
+	waitTextOf(t, "the Rex shell's answer in the pane", uiTimeout*3, capture,
+		func(s string) bool { return strings.Contains(s, "REX-42") })
+	if out, err := tuiosCLI(t, base, "send-text", "-s", "work", "-w", "rx",
+		"sh -c 'x=IN; stty raw -echo min 0 time 5; echo ready-$x-now; sleep 2; b=$(dd bs=256 count=1 2>/dev/null | od -An -tx1 | tr -d \" \\n\"); stty sane; echo got-$x-$b-end'\n"); err != nil {
+		t.Fatalf("send-text: %v\n%s", err, out)
+	}
+	waitTextOf(t, "the input reader ready in the Rex shell", uiTimeout*3, capture,
+		func(s string) bool { return strings.Contains(s, "ready-IN-now") })
+	typed := "a\x1b]52;c;c2VjcmV0\x1b\\b\x1b_Gi=31;OK\x1b\\c\x1bP1$r0m\x1b\\d"
+	if out, err := tuiosCLI(t, base, "send-text", "-s", "work", "-w", "rx", typed); err != nil {
+		t.Fatalf("send-text strings: %v\n%s", err, out)
+	}
+	read := waitTextOf(t, "what the program in the Rex shell read", uiTimeout*3, capture,
+		func(s string) bool { return strings.Contains(s, "got-IN-") && strings.Contains(s, "-end") })
+	read = read[strings.Index(read, "got-IN-")+len("got-IN-"):]
+	read = read[:strings.Index(read, "-end")]
+	saveText(t, "rex-input-read", read)
+	if read != "61626364" {
+		t.Errorf("ASSERTION: the program in the Rex shell read %s, want 61626364 (abcd, every string dropped)", read)
+	}
+	alive(t, term, "after terminal strings typed into a Rex pane")
+}
+
 // TestRexPaneLegacyMouse: a program in a Rex shell that asks for legacy
 // mouse reports (DECSET 1000, no SGR) reads a click past column 95 as the
 // raw bytes it asked for. Rex takes typed input as text, so the bridge sends

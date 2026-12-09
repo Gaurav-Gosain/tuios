@@ -244,50 +244,70 @@ func rexSeed(ctl *rexclient.Control, b rexclient.Block) error {
 }
 
 func rexForwardInput(ctl *rexclient.Control, b rexclient.Block, detach chan<- struct{}) {
-	var (
-		mu    sync.Mutex
-		held  []byte
-		timer *time.Timer
-		gen   int
-	)
-	buf := make([]byte, 32<<10)
-	for {
-		n, err := os.Stdin.Read(buf)
-		if err != nil {
-			return
-		}
-		mu.Lock()
-		if timer != nil {
-			timer.Stop()
-		}
-		gen++
-		data := append(held, buf[:n]...)
-		held = nil
-		if i := bytes.Index(data, []byte(rexclient.DetachSequence)); i >= 0 {
-			if i > 0 {
-				rexSend(ctl, b, data[:i])
+	keys := make(chan []byte, 16)
+	go func() {
+		defer close(keys)
+		buf := make([]byte, 32<<10)
+		for {
+			n, err := os.Stdin.Read(buf)
+			if n > 0 {
+				keys <- append([]byte(nil), buf[:n]...)
 			}
-			mu.Unlock()
-			detach <- struct{}{}
-			return
+			if err != nil {
+				return
+			}
 		}
-		if k := rexTail(data); k > 0 {
-			held = append([]byte(nil), data[len(data)-k:]...)
-			data = data[:len(data)-k]
-			g := gen
-			timer = time.AfterFunc(rexTailWait, func() {
-				mu.Lock()
-				defer mu.Unlock()
-				if g == gen && len(held) > 0 {
-					rexSend(ctl, b, held)
-					held = nil
-				}
-			})
+	}()
+	in := &rexInput{send: func(data []byte) { rexSend(ctl, b, data) }, detach: detach}
+	forwardKeys(&inputFilter{keep: rexclient.DetachSequence}, keys, in.write)
+}
+
+type rexInput struct {
+	send   func([]byte)
+	detach chan<- struct{}
+
+	mu       sync.Mutex
+	held     []byte
+	timer    *time.Timer
+	gen      int
+	detached bool
+}
+
+func (r *rexInput) write(p []byte) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.detached {
+		return
+	}
+	if r.timer != nil {
+		r.timer.Stop()
+	}
+	r.gen++
+	data := append(r.held, p...)
+	r.held = nil
+	if i := bytes.Index(data, []byte(rexclient.DetachSequence)); i >= 0 {
+		if i > 0 {
+			r.send(data[:i])
 		}
-		if len(data) > 0 {
-			rexSend(ctl, b, data)
-		}
-		mu.Unlock()
+		r.detached = true
+		r.detach <- struct{}{}
+		return
+	}
+	if k := rexTail(data); k > 0 {
+		r.held = append([]byte(nil), data[len(data)-k:]...)
+		data = data[:len(data)-k]
+		g := r.gen
+		r.timer = time.AfterFunc(rexTailWait, func() {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			if g == r.gen && len(r.held) > 0 && !r.detached {
+				r.send(r.held)
+				r.held = nil
+			}
+		})
+	}
+	if len(data) > 0 {
+		r.send(data)
 	}
 }
 

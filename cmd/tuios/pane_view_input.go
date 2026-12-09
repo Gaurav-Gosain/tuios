@@ -5,6 +5,8 @@ import "time"
 type inputFilter struct {
 	state inputState
 	intro byte
+	keep  string
+	match int
 }
 
 type inputState uint8
@@ -35,6 +37,10 @@ func (f *inputFilter) Write(b []byte) []byte {
 			case ']', 'P', '_', 'X', '^':
 				f.state = inIntro
 				f.intro = c
+				f.match = -1
+				if len(f.keep) > 4 && c == f.keep[1] {
+					f.match = 0
+				}
 			case esc:
 				out = append(out, esc)
 			default:
@@ -53,12 +59,20 @@ func (f *inputFilter) Write(b []byte) []byte {
 			case c < 0x20 || c == 0x7f:
 				f.state = inGround
 				out = append(out, c)
+			case f.match >= 0:
+				if body := f.keep[2 : len(f.keep)-2]; f.match < len(body) && body[f.match] == c {
+					f.match++
+				} else {
+					f.match = -1
+				}
 			}
 		case inStringEsc:
 			f.state = inGround
 			if c != '\\' {
 				f.state = inEsc
 				i--
+			} else if f.match == len(f.keep)-4 {
+				out = append(out, f.keep...)
 			}
 		}
 	}
