@@ -131,9 +131,7 @@ func TestPluginCIDock(t *testing.T) {
 		put := func(name string, v any) {
 			t.Helper()
 			b, _ := json.Marshal(v)
-			if err := os.WriteFile(filepath.Join(answers, name), b, 0o644); err != nil {
-				t.Fatal(err)
-			}
+			putAnswer(t, filepath.Join(answers, name), b)
 		}
 		put(filepath.Base(runsFile), map[string]any{"workflow_runs": runs})
 		for _, sha := range []string{workSHA, giftSHA, noneSHA, okSHA, passed} {

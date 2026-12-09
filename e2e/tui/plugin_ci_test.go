@@ -157,9 +157,7 @@ func ciFinish(t *testing.T, dir string, now time.Time) {
 	put := func(path string, b []byte) {
 		t.Helper()
 		name := strings.NewReplacer("/", "_", "?", "_", "&", "_", "=", "_", ",", "_").Replace(path)
-		if err := os.WriteFile(filepath.Join(dir, name), b, 0o644); err != nil {
-			t.Fatal(err)
-		}
+		putAnswer(t, filepath.Join(dir, name), b)
 	}
 	runsPath := filepath.Join(dir, "repos_acme_shop_actions_runs_per_page_100")
 	raw, err := os.ReadFile(runsPath)
@@ -177,8 +175,6 @@ func ciFinish(t *testing.T, dir string, now time.Time) {
 			r["status"], r["conclusion"], r["updated_at"] = "completed", "failure", at(5)
 		}
 	}
-	b, _ := json.Marshal(runs)
-	put("repos/acme/shop/actions/runs?per_page=100", b)
 	step := func(n int, name string, start, end float64, conclusion string) map[string]any {
 		return map[string]any{"number": n, "name": name, "status": "completed", "conclusion": conclusion, "started_at": at(start), "completed_at": at(end)}
 	}
@@ -190,7 +186,7 @@ func ciFinish(t *testing.T, dir string, now time.Time) {
 			"html_url": "https://github.com/acme/shop/actions/runs/101/job/1002", "started_at": at(260), "completed_at": at(8),
 			"steps": []map[string]any{step(1, "Set up job", 260, 259, "success"), step(2, "Run go test", 259, 10, "failure"), step(3, "Complete job", 9, 8, "success")}},
 	}}
-	b, _ = json.Marshal(jobs)
+	b, _ := json.Marshal(jobs)
 	put("repos/acme/shop/actions/runs/101/jobs?per_page=100", b)
 	var log strings.Builder
 	line := func(ago float64, s string) { fmt.Fprintf(&log, "%s %s\n", at(ago), s) }
@@ -207,6 +203,19 @@ func ciFinish(t *testing.T, dir string, now time.Time) {
 	line(11, "##[error]Process completed with exit code 1.")
 	line(9, "Cleaning up orphan processes")
 	put("repos/acme/shop/actions/jobs/1002/logs", []byte(log.String()))
+	b, _ = json.Marshal(runs)
+	put("repos/acme/shop/actions/runs?per_page=100", b)
+}
+
+func putAnswer(t *testing.T, path string, b []byte) {
+	t.Helper()
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		t.Fatal(err)
+	}
 }
 
 const fakeGH = `#!/bin/sh
