@@ -107,6 +107,7 @@ func isBlankRender(s string) bool {
 
 func cacheRender(window *terminal.Window, content string, cols, rows, dim int) {
 	if isBlankRender(content) {
+		window.KeepLastFrame(content, cols, rows, dim)
 		return
 	}
 	window.CachedContent = content
