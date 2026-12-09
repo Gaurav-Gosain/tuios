@@ -2280,11 +2280,11 @@ func (msgs Messages) SetSidebarRows() string {
 	return Catalog.Format(msgs.locale, "setSidebarRows", nil)
 }
 
-// SetSidebarRowsDetail says "Detailed rows add two lines under each session’s name: what its agent said last, else what runs; and its branch and…"
+// SetSidebarRowsDetail says "Detailed rows add two lines under the name of each session. One line shows what its agent said last, or what runs. Th…"
 // in the language the app shows.
 func SetSidebarRowsDetail() string { return In(i18n.Locale()).SetSidebarRowsDetail() }
 
-// SetSidebarRowsDetail says "Detailed rows add two lines under each session’s name: what its agent said last, else what runs; and its branch and…"
+// SetSidebarRowsDetail says "Detailed rows add two lines under the name of each session. One line shows what its agent said last, or what runs. Th…"
 // in the language of msgs.
 func (msgs Messages) SetSidebarRowsDetail() string {
 	return Catalog.Format(msgs.locale, "setSidebarRowsDetail", nil)
@@ -5400,11 +5400,11 @@ func (msgs Messages) ViewerSaveMany(count int) string {
 	return Catalog.Format(msgs.locale, "viewerSaveMany", map[string]any{"count": count})
 }
 
-// ViewerSaveDetail says "Your changes will be lost if you don't save them."
+// ViewerSaveDetail says "If you do not save, you lose your changes."
 // in the language the app shows.
 func ViewerSaveDetail() string { return In(i18n.Locale()).ViewerSaveDetail() }
 
-// ViewerSaveDetail says "Your changes will be lost if you don't save them."
+// ViewerSaveDetail says "If you do not save, you lose your changes."
 // in the language of msgs.
 func (msgs Messages) ViewerSaveDetail() string {
 	return Catalog.Format(msgs.locale, "viewerSaveDetail", nil)
@@ -6850,13 +6850,13 @@ func (msgs Messages) WorktreeRemoveUnmerged(path string, branch string) string {
 	return Catalog.Format(msgs.locale, "worktreeRemoveUnmerged", map[string]any{"path": path, "branch": branch})
 }
 
-// WorktreeRemoveDirty says "{count, plural, one {# changed file} other {# changed files}} in {path} will be lost. Its branch {branch} stays, with…"
+// WorktreeRemoveDirty says "You lose {count, plural, one {# changed file} other {# changed files}} in {path}. Its branch {branch} stays, with its…"
 // in the language the app shows.
 func WorktreeRemoveDirty(count int, path string, branch string) string {
 	return In(i18n.Locale()).WorktreeRemoveDirty(count, path, branch)
 }
 
-// WorktreeRemoveDirty says "{count, plural, one {# changed file} other {# changed files}} in {path} will be lost. Its branch {branch} stays, with…"
+// WorktreeRemoveDirty says "You lose {count, plural, one {# changed file} other {# changed files}} in {path}. Its branch {branch} stays, with its…"
 // in the language of msgs.
 func (msgs Messages) WorktreeRemoveDirty(count int, path string, branch string) string {
 	return Catalog.Format(msgs.locale, "worktreeRemoveDirty", map[string]any{"count": count, "path": path, "branch": branch})
